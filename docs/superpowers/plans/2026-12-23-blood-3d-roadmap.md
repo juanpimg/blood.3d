@@ -984,7 +984,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 **Objetivo.** Cargar assets grandes sin copiarlos, con handles y cancelación seguros, sin adelantar la infraestructura de workers.
 
 **Entregables.**
-- `blood3d.assets`: interfaz `ByteSource` + `SliceSource`; vistas `[u8]` sin copia; lector chunked con límites de recursos; `AssetStore` con handles generacionales y `AssetId`; caché LRU con presupuesto de bytes (`pkg/cache`); registro de loaders por MIME/extensión como `LoaderKind` cerrado; taxonomía `AssetError { kind, path, offset, detail }`.
+- `blood3d.assets`: interfaz `ByteSource` + `SliceSource`; acceso por scope (`with_view`) con `{off,len}` cacheado, nunca una vista dentro del struct que la posee (recon: una vista devuelta escapa sin diagnóstico); lector chunked con límites de recursos; `AssetStore` con handles generacionales y `AssetId`; caché LRU con presupuesto de bytes (`pkg/cache`); registro de loaders por MIME/extensión como `LoaderKind` cerrado + `match` (recon: las closures son second-class, una tabla de `fn(...)` no compila); taxonomía `AssetError { kind, path, offset, detail }`.
 - Proveedores fuera del núcleo: `MmapSource` en `loaders.io` (nativo) y `FetchSource` en `host.web` (wasm).
 - Carga asíncrona con `scope`/`fork`/`all`, progreso, cancelación y política de memoria, en single-thread.
 - `loaders.io` con `std.sys.Fs` y equivalentes de `FileLoader`, `LoadingManager` y `Cache`.
@@ -1005,14 +1005,14 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 **Objetivo.** Convertir bytes de imagen en texturas GPU-ready, con color correcto y memoria acotada.
 
 **Entregables.**
-- `blood3d.loaders.textures`: decode con `pkg/image` (PNG, JPEG, WebP, GIF, BMP, QOI, PPM), mips box y Kaiser, sRGB↔linear con `pkg/color`.
+- `blood3d.loaders.textures`: decode con `pkg/image` (PNG, JPEG, WebP, GIF, BMP, QOI, PPM — solo esos siete; KTX2/EXR/HDR/DDS/TGA se escriben aquí) como paquetes por formato (recon: decodificar PNG ya ocupa 222 KiB brotli, más de la mitad de `B-WASM-GLTF`), mips box y Kaiser construidos nivel a nivel liberando el anterior (recon: una cadena de mips 4K pica 143,9 MiB), sRGB↔linear con `pkg/color`.
 - KTX2 (contenedor, DFD, zstd/BasisLZ) y transcodificación ETC1S/UASTC a los formatos del host; HDR (RGBE, OpenEXR, KTX2 HDR); DDS/TGA opcionales. En wasm, el transcoder BasisU vive en `bindings.basisu` (FFI fuera del núcleo) y el núcleo solo consume texturas ya GPU-ready. En nativo se decodifica offline con `pkg/image` y la CLI.
 - Modelo de textura: `Texture`, `DataTexture`, `CubeTexture`, `DepthTexture`, `CompressedTexture`, `TextureSource` (según la decisión de M0); upload sin copia; presupuesto de memoria de texturas y streaming de mips.
 - P0: `LD-02`, `T-01`, `T-03`, `T-05`. **P1 del hito:** `M-28`, `T-02`, `T-06`, `T-07`, `LD-05`, `LD-10`.
 
 **Salida funcional.** 100 % del corpus KTX2 de referencia en nativo; en wasm, 100 % con `bindings.basisu` habilitado. Texturas sRGB correctas; cubemap y depth texture operativos; error tipado con offset ante formato corrupto.
 
-**Salida medible.** Una textura 4K usa ≤ 1,05× su tamaño en GPU (sin mips no usados); transcode 4K < 250 ms; ΔE2000 medio < 1 frente a la referencia de `pkg/color`; el import mínimo no enlaza `bindings.basisu`.
+**Salida medible.** Una textura 4K usa ≤ 1,05× su tamaño en GPU (sin mips no usados); transcode 4K < 250 ms; ΔE2000 medio < 1 frente a una implementación propia en `blood3d.testing` (recon: `pkg/color` no tiene ΔE); el import mínimo no enlaza `bindings.basisu`.
 
 **Depende de.** M15, M7, M9.
 
@@ -1025,7 +1025,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 **Objetivo.** El formato de intercambio de facto, completo en geometría, materiales, escenas y texturas, con un corpus que se pueda cumplir de verdad.
 
 **Entregables.**
-- `blood3d.loaders.gltf`: parser sobre `std.json` hacia un modelo tipado; buffers, bufferViews y accessors con validación de rangos, strides, normalización y sparse; escenas, nodos, mallas y primitivas; materiales PBR metallic-roughness; texturas, samplers y UV sets.
+- `blood3d.loaders.gltf`: parser sobre `std.json` (`Pull` para el esqueleto y `DocNode.elems` para arrays; recon: `DocNode.at(i)` es O(n) y 1 M elementos tardan 234 s) hacia un modelo tipado; buffers, bufferViews y accessors con validación de rangos, strides, normalización y sparse; escenas, nodos, mallas y primitivas; materiales PBR metallic-roughness; texturas, samplers y UV sets.
 - Extensiones core: `KHR_lights_punctual`, `KHR_texture_transform`, `KHR_materials_unlit`, `KHR_materials_emissive_strength`.
 - Validación estricta con la ruta JSON exacta y salida GPU-agnóstica (descriptores de recurso).
 - **Harness de conformance mínimo** (parsear corpus, comparar con resultados esperados, guardar manifiesto de licencias) como entregable propio, reutilizado por M19/M21 y consolidado en M25.
@@ -1074,7 +1074,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 
 **Entregables.**
 - Contenedor GLB (chunks JSON/BIN).
-- `KHR_draco_mesh_compression` (`bindings.draco`, FFI fuera del núcleo), `EXT_meshopt_compression` (port puro), `KHR_mesh_quantization`, `KHR_texture_basisu` (engancha con M16), `EXT_mesh_gpu_instancing`, `KHR_materials_variants` y `KHR_animation_pointer` (sobre la animación de M18).
+- `KHR_draco_mesh_compression` (`bindings.draco`, FFI fuera del núcleo), `EXT_meshopt_compression` (port puro con LEB128 de `pkg/binfmt`; recon: `std.bytes.Reader` no lo tiene), `KHR_mesh_quantization`, `KHR_texture_basisu` (engancha con M16), `EXT_mesh_gpu_instancing`, `KHR_materials_variants` y `KHR_animation_pointer` (sobre la animación de M18).
 - Fallbacks y errores claros; manifiesto completo heredado de M17; harness de conformance extendido.
 - Recalibración de `B-WASM-GLTF` con acta si el loader completo cambia el número.
 - **P1 del hito:** LD-04.
