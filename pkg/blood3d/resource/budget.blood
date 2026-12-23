@@ -1,0 +1,46 @@
+namespace blood3d.resource
+
+/// Accounting ceiling for the CPU memory a `ResourceStore` owns, in bytes.
+/// `create_*` is the only place that charges it and `gc` the only one that
+/// discharges it; an over-budget charge returns `.None` and never traps.
+@repr(C)
+@derive(Copy, Eq)
+pub struct MemoryBudget {
+    limit: u64
+    used: u64
+    peak: u64
+}
+
+/// Fresh budget with `limit` bytes available and nothing used.
+pub fn MemoryBudget.new(limit: u64) -> MemoryBudget {
+    MemoryBudget { limit, used: 0u64, peak: 0u64 }
+}
+
+/// The ceiling in bytes.
+pub fn MemoryBudget.limit(b: MemoryBudget) -> u64 { b.limit }
+
+/// Bytes currently charged.
+pub fn MemoryBudget.used(b: MemoryBudget) -> u64 { b.used }
+
+/// High-water mark of `used` since the budget was created.
+pub fn MemoryBudget.peak(b: MemoryBudget) -> u64 { b.peak }
+
+/// Bytes still available.
+pub fn MemoryBudget.remaining(b: MemoryBudget) -> u64 { b.limit - b.used }
+
+/// Charges `bytes` when they fit and returns the new `used`. Returns `.None`
+/// without mutating anything when they do not fit.
+pub fn MemoryBudget.try_charge(mut b: MemoryBudget, bytes: u64) -> Option<u64> {
+    if bytes > b.limit - b.used { return .None }
+    b.used += bytes
+    if b.used > b.peak { b.peak = b.used }
+    .Some(b.used)
+}
+
+/// Discharges `bytes` and returns true. Returns false without mutating when
+/// `bytes > used`, so `used` can never underflow.
+pub fn MemoryBudget.uncharge(mut b: MemoryBudget, bytes: u64) -> bool {
+    if bytes > b.used { return false }
+    b.used -= bytes
+    true
+}

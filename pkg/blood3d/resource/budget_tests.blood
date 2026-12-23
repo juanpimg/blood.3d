@@ -1,0 +1,36 @@
+namespace blood3d.resource
+
+test "resource: over budget returns None and never traps" {
+    let b = MemoryBudget.new(64)
+    assert b.try_charge(64) == .Some(64)
+    assert b.try_charge(1) == .None
+    assert b.used() == 64
+    assert b.remaining() == 0
+    assert b.peak() == 64
+    assert !b.uncharge(65)
+    assert b.used() == 64
+    assert b.uncharge(64)
+    assert b.used() == 0
+    assert b.peak() == 64
+}
+
+test "resource: a zero-byte charge is legal and does not move the peak" {
+    let b = MemoryBudget.new(8)
+    assert b.try_charge(0) == .Some(0)
+    assert b.peak() == 0
+    assert b.try_charge(4) == .Some(4)
+    assert b.peak() == 4
+    assert b.uncharge(4)
+    assert b.uncharge(0)
+    assert b.used() == 0
+}
+
+test "resource: an unlimited budget always charges" {
+    let b = MemoryBudget.new(std.u64.MAX)
+    assert b.try_charge(std.u64.MAX - 1) == .Some(std.u64.MAX - 1)
+    assert b.remaining() == 1
+}
+
+test "resource: the budget is 24 B" {
+    assert std.mem.size_of<MemoryBudget>() == 24
+}

@@ -1,0 +1,180 @@
+namespace blood3d.resource
+
+/// Owner of the CPU memory of buffers and textures. It charges the budget on
+/// `create_*`, moves `users` on `retain`/`release`, and only `gc` frees the
+/// entries whose `users` reached 0. `close` is the single public teardown and
+/// reports what was still alive.
+pub struct ResourceStore {
+    buffers: blood3d.core.Arena<Buffer>
+    textures: blood3d.core.Arena<Texture>
+    budget: MemoryBudget
+    revision: u32
+}
+
+/// Empty store that charges `budget`.
+pub fn ResourceStore.new(budget: MemoryBudget) -> ResourceStore {
+    ResourceStore {
+        buffers: blood3d.core.Arena<Buffer>.new()
+        textures: blood3d.core.Arena<Texture>.new()
+        budget
+        revision: 0u32
+    }
+}
+
+/// Creates a zeroed buffer of `desc.size` bytes. Returns `.None` when the size
+/// is 0 or the budget cannot take it; the store is unchanged in that case.
+pub fn ResourceStore.create_buffer(mut s: ResourceStore, desc: BufferDesc) -> Option<BufferId> {
+    if desc.size == 0u64 { return .None }
+    if s.budget.try_charge(desc.size).is_none() { return .None }
+    let h = s.buffers.insert(buffer_new(desc))
+    s.revision += 1u32
+    .Some(BufferId { h })
+}
+
+/// Creates a zeroed texture and charges `desc.byte_size()`. Returns `.None` when
+/// the descriptor does not validate or the budget cannot take it.
+pub fn ResourceStore.create_texture(mut s: ResourceStore, desc: TextureDesc) -> Option<TextureId> {
+    if !desc.validate() { return .None }
+    let bytes = desc.byte_size()
+    if bytes == 0u64 { return .None }
+    if s.budget.try_charge(bytes).is_none() { return .None }
+    let h = s.textures.insert(texture_new(desc))
+    s.revision += 1u32
+    .Some(TextureId { h })
+}
+
+/// Borrows the buffer behind `id`, or `.None` when it does not resolve.
+pub fn ResourceStore.buffer(s: ResourceStore, id: BufferId) -> Option<view Buffer> {
+    s.buffers.get(id.h)
+}
+
+/// Borrows the texture behind `id`, or `.None` when it does not resolve.
+pub fn ResourceStore.texture(s: ResourceStore, id: TextureId) -> Option<view Texture> {
+    s.textures.get(id.h)
+}
+
+/// Copies `bytes` into the buffer at `offset`. Returns `.None` (without
+/// mutating) when the range does not fit.
+pub fn ResourceStore.write_buffer(mut s: ResourceStore, id: BufferId, offset: u64, bytes: [u8]) -> Option<()> {
+    let wrote = s.buffers.with_mut(id.h, { mut b => buffer_write(mut b, offset, bytes) }) ?? false
+    if !wrote { return .None }
+    s.revision += 1u32
+    .Some(())
+}
+
+/// Copies `bytes` into the texture at `offset`. Returns `.None` (without
+/// mutating) when the range does not fit.
+pub fn ResourceStore.write_texture(mut s: ResourceStore, id: TextureId, offset: u64, bytes: [u8]) -> Option<()> {
+    let wrote = s.textures.with_mut(id.h, { mut t => texture_write(mut t, offset, bytes) }) ?? false
+    if !wrote { return .None }
+    s.revision += 1u32
+    .Some(())
+}
+
+/// True when the buffer behind `id` resolves and still has references.
+fn buffer_free(id: BufferId, buffers: blood3d.core.Arena<Buffer>) -> bool {
+    if buffers.get(id.h) is .Some(b) { return b.users() > 0u32 }
+    false
+}
+
+/// True when the texture behind `id` resolves and still has references.
+fn texture_free(id: TextureId, textures: blood3d.core.Arena<Texture>) -> bool {
+    if textures.get(id.h) is .Some(t) { return t.users() > 0u32 }
+    false
+}
+
+/// Raises `users` of `id` and returns the new count. `.None` when the id does
+/// not resolve or its count is already 0: a released entry never resurrects.
+pub fn ResourceStore.retain(mut s: ResourceStore, id: ResourceId) -> Option<u32> {
+    match id {
+        .Buffer(b) => {
+            if !buffer_free(b, s.buffers) { return .None }
+            s.buffers.with_mut(b.h, { mut v => buffer_retain(mut v) })
+        }
+        .Texture(t) => {
+            if !texture_free(t, s.textures) { return .None }
+            s.textures.with_mut(t.h, { mut v => texture_retain(mut v) })
+        }
+    }
+}
+
+/// Lowers `users` of `id` and returns the new count. `.None` when the id does
+/// not resolve or the count is already 0, so it can never underflow.
+pub fn ResourceStore.release(mut s: ResourceStore, id: ResourceId) -> Option<u32> {
+    match id {
+        .Buffer(b) => {
+            if !buffer_free(b, s.buffers) { return .None }
+            s.buffers.with_mut(b.h, { mut v => buffer_release(mut v) })
+        }
+        .Texture(t) => {
+            if !texture_free(t, s.textures) { return .None }
+            s.textures.with_mut(t.h, { mut v => texture_release(mut v) })
+        }
+    }
+}
+
+/// Frees every entry whose `users` is 0, discharges its bytes and returns how
+/// many bytes were freed.
+pub fn ResourceStore.gc(mut s: ResourceStore) -> u64 {
+    let freed = 0u64
+    let dead_buffers = Vec.new<blood3d.core.Handle>()
+    s.buffers.for_each { h, b => if b.users() == 0u32 { dead_buffers.push(h) } }
+    for i in 0..dead_buffers.len() {
+        let h = dead_buffers[i]
+        let moved = s.buffers.remove(h) ?? return freed
+        let bytes = moved.bytes().len()
+        freed += bytes
+        let _ = s.budget.uncharge(bytes)
+    }
+    let dead_textures = Vec.new<blood3d.core.Handle>()
+    s.textures.for_each { h, t => if t.users() == 0u32 { dead_textures.push(h) } }
+    for i in 0..dead_textures.len() {
+        let h = dead_textures[i]
+        let moved = s.textures.remove(h) ?? return freed
+        let bytes = moved.bytes().len()
+        freed += bytes
+        let _ = s.budget.uncharge(bytes)
+    }
+    if freed > 0u64 { s.revision += 1u32 }
+    freed
+}
+
+/// Bytes currently charged to the budget.
+pub fn ResourceStore.used_bytes(s: ResourceStore) -> u64 { s.budget.used() }
+
+/// Highest `used` the store ever reached.
+pub fn ResourceStore.peak_bytes(s: ResourceStore) -> u64 { s.budget.peak() }
+
+/// The store's revision: it rises with create, write, retain/release and a gc
+/// that freed something.
+pub fn ResourceStore.revision(s: ResourceStore) -> u32 { s.revision }
+
+/// The audit a `close` reports.
+@repr(C)
+@derive(Copy, Eq)
+pub struct ResourceAudit {
+    /// Buffers still alive at close.
+    pub buffers: u64
+    /// Textures still alive at close.
+    pub textures: u64
+    /// Bytes the live entries accounted for.
+    pub bytes: u64
+    /// Bytes still charged to the budget.
+    pub budget_used: u64
+}
+
+/// Empties the store and reports what was still alive, so the caller can
+/// require every counter to be 0.
+pub fn ResourceStore.close(mut s: ResourceStore) -> ResourceAudit {
+    let audit = ResourceAudit {
+        buffers: s.buffers.len()
+        textures: s.textures.len()
+        bytes: s.budget.used()
+        budget_used: s.budget.used()
+    }
+    s.buffers.clear()
+    s.textures.clear()
+    let _ = s.budget.uncharge(audit.bytes)
+    s.revision += 1u32
+    audit
+}

@@ -1,0 +1,95 @@
+namespace blood3d.resource
+
+test "resource: buffer usage bits are distinct and queryable" {
+    let u = BufferUsage.VERTEX
+    assert u.has(BufferUsage.VERTEX)
+    assert !u.has(BufferUsage.INDEX)
+    let both = BufferUsage.from_bits(BufferUsage.VERTEX.bits | BufferUsage.COPY_DST.bits)
+    assert both.has(BufferUsage.VERTEX)
+    assert both.has(BufferUsage.COPY_DST)
+    assert !both.has(BufferUsage.UNIFORM)
+    assert BufferUsage.from_bits(0).bits == 0
+    assert std.mem.size_of<BufferUsage>() == 4
+}
+
+test "resource: texture usage bits are distinct and queryable" {
+    let u = TextureUsage.SAMPLED
+    assert u.has(TextureUsage.SAMPLED)
+    assert !u.has(TextureUsage.STORAGE)
+    let both = TextureUsage.from_bits(TextureUsage.COPY_DST.bits | TextureUsage.RENDER_ATTACHMENT.bits)
+    assert both.has(TextureUsage.COPY_DST)
+    assert both.has(TextureUsage.RENDER_ATTACHMENT)
+    assert std.mem.size_of<TextureUsage>() == 4
+}
+
+test "resource: every texture format has a byte size and the depth flag" {
+    let depth_bytes = 0u32
+    let color_bytes = 0u32
+    for f in [
+        TextureFormat.R8Unorm, TextureFormat.Rg8Unorm, TextureFormat.Rgba8Unorm,
+        TextureFormat.Rgba8UnormSrgb, TextureFormat.Rgba16Float, TextureFormat.Rgba32Float,
+        TextureFormat.Depth16Unorm, TextureFormat.Depth24Plus, TextureFormat.Depth32Float,
+    ] {
+        if f.bytes_per_pixel() == 0 { assert false }
+        if f.is_depth() { depth_bytes += f.bytes_per_pixel() } else { color_bytes += f.bytes_per_pixel() }
+    }
+    assert depth_bytes == 2 + 4 + 4
+    assert color_bytes == 1 + 2 + 4 + 4 + 8 + 16
+    assert TextureFormat.Rgba8UnormSrgb.is_srgb()
+    assert !TextureFormat.Rgba8Unorm.is_srgb()
+    assert TextureFormat.Depth16Unorm.is_depth()
+    assert !TextureFormat.Rgba8Unorm.is_depth()
+}
+
+test "resource: texture desc validates and sizes the mip chain" {
+    let d = TextureDesc { width: 8, height: 8, format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED }
+    assert d.validate()
+    assert d.mip_count() == 4
+    assert d.byte_size() == 256
+    let full = TextureDesc { mip_levels: 4, width: 8, height: 8,
+        format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED }
+    assert full.validate()
+    assert full.byte_size() == 256 + 64 + 16 + 4
+    assert !TextureDesc { width: 0, height: 8, format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED }.validate()
+    assert !TextureDesc { width: 8, height: 8, format: TextureFormat.Rgba8Unorm,
+        usage: TextureUsage.SAMPLED, mip_levels: 0 }.validate()
+    assert !TextureDesc { width: 8, height: 8, format: TextureFormat.Rgba8Unorm,
+        usage: TextureUsage.SAMPLED, mip_levels: 5 }.validate()
+    assert !TextureDesc { width: 8, height: 8, format: TextureFormat.Rgba8Unorm,
+        usage: TextureUsage.SAMPLED, samples: 3 }.validate()
+}
+
+test "resource: a multisampled attachment forbids mips" {
+    let ok = TextureDesc { width: 8, height: 8, format: TextureFormat.Depth32Float,
+        usage: TextureUsage.RENDER_ATTACHMENT, samples: 4 }
+    assert ok.validate()
+    assert ok.byte_size() == 8 * 8 * 4 * 4
+    let mips = TextureDesc { width: 8, height: 8, format: TextureFormat.Depth32Float,
+        usage: TextureUsage.RENDER_ATTACHMENT, samples: 4, mip_levels: 2 }
+    assert !mips.validate()
+    let not_attachment = TextureDesc { width: 8, height: 8, format: TextureFormat.Depth32Float,
+        usage: TextureUsage.SAMPLED, samples: 4 }
+    assert !not_attachment.validate()
+}
+
+test "resource: ids are 8 B and the none ids never resolve" {
+    assert std.mem.size_of<BufferId>() == 8
+    assert std.mem.size_of<TextureId>() == 8
+    assert BUFFER_ID_NONE.is_none()
+    assert TEXTURE_ID_NONE.is_none()
+    assert !BufferId { h: blood3d.core.Handle.new(0, 1) }.is_none()
+}
+
+test "resource: loader kinds name a mime type and an extension" {
+    for k in [
+        LoaderKind.Png, LoaderKind.Jpeg, LoaderKind.Ktx2, LoaderKind.Exr, LoaderKind.Hdr,
+        LoaderKind.Dds, LoaderKind.Gltf, LoaderKind.Obj, LoaderKind.Ply, LoaderKind.Stl,
+    ] {
+        assert k.mime().len() > 0
+        assert k.extension().len() > 0
+        assert !k.extension().starts_with(".")
+    }
+    assert LoaderKind.Png.extension() == "png"
+    assert LoaderKind.Gltf.extension() == "gltf"
+    assert LoaderKind.Ktx2.mime() == "image/ktx2"
+}

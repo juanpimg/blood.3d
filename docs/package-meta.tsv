@@ -6,3 +6,4 @@ blood3d.bench	app	nativo	std
 wasm_smoke	app	wasm32	blood3d.core
 blood3d.scene	núcleo	nativo + wasm	std, math
 blood3d.render.cpu	núcleo	nativo + wasm	std
+blood3d.resource	núcleo	nativo + wasm	std, blood3d.core

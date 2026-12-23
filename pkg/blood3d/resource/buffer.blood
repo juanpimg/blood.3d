@@ -1,0 +1,59 @@
+namespace blood3d.resource
+
+/// CPU-side buffer: the bytes plus the bookkeeping the store needs
+/// (`users` for lifetime, `revision` for the uploader).
+pub struct Buffer {
+    data: Vec<u8>
+    usage: BufferUsage
+    users: u32
+    revision: u32
+}
+
+/// The buffer's bytes, zero-initialised at creation.
+pub fn Buffer.bytes(b: Buffer) -> [u8] { b.data.view_of() }
+
+/// Usages the buffer was created for.
+pub fn Buffer.usage(b: Buffer) -> BufferUsage { b.usage }
+
+/// Reference count; `1` right after creation.
+pub fn Buffer.users(b: Buffer) -> u32 { b.users }
+
+/// Content revision; it rises with every successful write.
+pub fn Buffer.revision(b: Buffer) -> u32 { b.revision }
+
+/// Allocates a zeroed buffer of `desc.size` bytes. The caller has already
+/// charged the budget.
+fn buffer_new(desc: BufferDesc) -> Buffer {
+    let data = Vec.zeroed_u8(desc.size)
+    Buffer { data: move data, usage: desc.usage, users: 1u32, revision: 0u32 }
+}
+
+/// Edits `[offset, offset + bytes.len)` in place and bumps the revision.
+/// Returns false (and mutates nothing) when the range does not fit.
+fn buffer_write(mut b: Buffer, offset: u64, bytes: [u8]) -> bool {
+    let size = b.data.len()
+    if offset > size { return false }
+    let len = bytes.len()
+    if len > size - offset { return false }
+    let i = 0u64
+    while i < len {
+        let put = try { b.data.set(offset + i, bytes[i])?; true }
+            catch { std.NotFound { .. } => false }
+        if !put { return false }
+        i += 1u64
+    }
+    b.revision += 1u32
+    true
+}
+
+/// Raises the reference count, saturating at `std.u32.MAX`.
+fn buffer_retain(mut b: Buffer) -> u32 {
+    if b.users < std.u32.MAX { b.users += 1u32 }
+    b.users
+}
+
+/// Lowers the reference count, saturating at `0`.
+fn buffer_release(mut b: Buffer) -> u32 {
+    if b.users > 0u32 { b.users -= 1u32 }
+    b.users
+}

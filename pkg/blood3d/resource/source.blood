@@ -1,0 +1,76 @@
+namespace blood3d.resource
+
+/// Where a texture's pixels come from. The core only carries the datum:
+/// resolving `File`, `DomImage` or `GpuTexture` is a host job. `File` holds the
+/// scene's interned name (`StrId`), never a borrowed `str` that could outlive
+/// its source.
+@derive(Copy, Eq, Show)
+pub enum TextureSource {
+    /// Pixels already in this store.
+    Memory(TextureId)
+    /// A file named by the scene interner; the loader resolves it.
+    File(blood3d.core.StrId)
+    /// An image element the host owns (browser handle).
+    DomImage(u32)
+    /// A GPU texture the host owns.
+    GpuTexture(u32)
+}
+
+/// Closed vocabulary of loaders. It is an enum, not a function table: 0.0.19
+/// requires binding a table entry before calling it, and the implementations
+/// only arrive in M15–M21.
+@derive(Copy, Eq, Show)
+pub enum LoaderKind {
+    /// PNG images.
+    Png
+    /// JPEG images.
+    Jpeg
+    /// KTX2 compressed textures.
+    Ktx2
+    /// OpenEXR images.
+    Exr
+    /// Radiance HDR images.
+    Hdr
+    /// DirectDraw Surface containers.
+    Dds
+    /// glTF 2.0 scenes.
+    Gltf
+    /// Wavefront OBJ meshes.
+    Obj
+    /// Stanford PLY meshes.
+    Ply
+    /// STL meshes.
+    Stl
+}
+
+/// MIME type of the container `k` reads.
+pub fn LoaderKind.mime(k: LoaderKind) -> str {
+    match k {
+        .Png => "image/png"
+        .Jpeg => "image/jpeg"
+        .Ktx2 => "image/ktx2"
+        .Exr => "image/x-exr"
+        .Hdr => "image/vnd.radiance"
+        .Dds => "image/vnd-ms.dds"
+        .Gltf => "model/gltf+json"
+        .Obj => "model/obj"
+        .Ply => "model/ply"
+        .Stl => "model/stl"
+    }
+}
+
+/// Canonical file extension of `k`, without the dot.
+pub fn LoaderKind.extension(k: LoaderKind) -> str {
+    match k {
+        .Png => "png"
+        .Jpeg => "jpg"
+        .Ktx2 => "ktx2"
+        .Exr => "exr"
+        .Hdr => "hdr"
+        .Dds => "dds"
+        .Gltf => "gltf"
+        .Obj => "obj"
+        .Ply => "ply"
+        .Stl => "stl"
+    }
+}

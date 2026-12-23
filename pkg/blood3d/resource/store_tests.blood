@@ -1,0 +1,153 @@
+namespace blood3d.resource
+
+test "resource: release at users == 0 waits for gc" {
+    let s = ResourceStore.new(MemoryBudget.new(64))
+    let created = s.create_buffer(BufferDesc { size: 64, usage: BufferUsage.VERTEX })
+    let id = created ?? BUFFER_ID_NONE
+    let rid = ResourceId.Buffer(id)
+    assert !id.is_none()
+    assert s.used_bytes() == 64
+    assert s.retain(rid) == .Some(2)
+    assert s.release(rid) == .Some(1)
+    assert s.gc() == 0
+    assert s.release(rid) == .Some(0)
+    assert s.used_bytes() == 64
+    assert s.release(rid) == .None
+    assert s.buffer(id).is_some()
+    assert s.retain(rid) == .None
+    assert s.gc() == 64
+    assert s.used_bytes() == 0
+    assert s.buffer(id).is_none()
+}
+
+test "resource: create and write keep the revision honest" {
+    let s = ResourceStore.new(MemoryBudget.new(8))
+    let created = s.create_buffer(BufferDesc { size: 8, usage: BufferUsage.VERTEX })
+    let a = created ?? BUFFER_ID_NONE
+    assert !a.is_none()
+    assert s.create_buffer(BufferDesc { size: 1, usage: BufferUsage.VERTEX }).is_none()
+    assert s.used_bytes() == 8
+    let r0 = s.revision()
+    assert s.write_buffer(a, 6, [1u8, 2u8]).is_some()
+    assert s.revision() == r0 + 1
+    assert s.write_buffer(a, 7, [1u8, 2u8]).is_none()
+    assert s.revision() == r0 + 1
+    assert s.used_bytes() == 8
+    if s.buffer(a) is .Some(b) {
+        assert b.bytes()[6] == 1u8
+        assert b.bytes()[7] == 2u8
+        assert b.revision() == 1
+        assert b.users() == 1
+    } else { assert false }
+}
+
+test "resource: a zero-size buffer is rejected without mutating" {
+    let s = ResourceStore.new(MemoryBudget.new(64))
+    let r0 = s.revision()
+    assert s.create_buffer(BufferDesc { size: 0, usage: BufferUsage.VERTEX }).is_none()
+    assert s.revision() == r0
+    assert s.used_bytes() == 0
+}
+
+test "resource: texture creation charges the mip chain and validates" {
+    let s = ResourceStore.new(MemoryBudget.new(1024))
+    let d = TextureDesc {
+        width: 4, height: 4, format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED
+    }
+    assert d.mip_count() == 3
+    let made = s.create_texture(TextureDesc { mip_levels: 3, width: 4, height: 4,
+        format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED })
+    let t = made ?? TEXTURE_ID_NONE
+    assert !t.is_none()
+    assert s.used_bytes() == 4 * 4 * 4 + 2 * 2 * 4 + 1 * 1 * 4
+    if s.texture(t) is .Some(view) {
+        assert view.desc().width == 4
+        assert view.bytes().len() == s.used_bytes()
+    } else { assert false }
+    let bad = s.create_texture(TextureDesc { mip_levels: 4, width: 4, height: 4,
+        format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED })
+    assert bad.is_none()
+    assert s.used_bytes() == 84
+}
+
+test "resource: gc only frees unreferenced entries and reports bytes" {
+    let s = ResourceStore.new(MemoryBudget.new(1024))
+    let made_a = s.create_buffer(BufferDesc { size: 16, usage: BufferUsage.INDEX })
+    let made_b = s.create_buffer(BufferDesc { size: 32, usage: BufferUsage.INDEX })
+    let a = made_a ?? BUFFER_ID_NONE
+    let b = made_b ?? BUFFER_ID_NONE
+    assert s.used_bytes() == 48
+    assert s.release(ResourceId.Buffer(a)) == .Some(0)
+    assert s.gc() == 16
+    assert s.used_bytes() == 32
+    assert s.buffer(a).is_none()
+    assert s.buffer(b).is_some()
+    assert s.gc() == 0
+    let audit = s.close()
+    assert audit.buffers == 1
+    assert audit.textures == 0
+    assert audit.bytes == 32
+    assert audit.budget_used == 32
+    assert s.used_bytes() == 0
+}
+
+test "resource: close of an empty store audits zero" {
+    let s = ResourceStore.new(MemoryBudget.new(16))
+    let audit = s.close()
+    assert audit.buffers == 0
+    assert audit.textures == 0
+    assert audit.bytes == 0
+    assert audit.budget_used == 0
+}
+
+test "resource: a dead id never resolves or retains" {
+    let s = ResourceStore.new(MemoryBudget.new(64))
+    let created = s.create_buffer(BufferDesc { size: 8, usage: BufferUsage.COPY_DST })
+    let a = created ?? BUFFER_ID_NONE
+    let rid = ResourceId.Buffer(a)
+    assert s.release(rid) == .Some(0)
+    assert s.gc() == 8
+    assert s.buffer(a).is_none()
+    assert s.retain(rid).is_none()
+    assert s.release(rid).is_none()
+    assert s.write_buffer(a, 0, [1u8]).is_none()
+    assert s.buffer(BUFFER_ID_NONE).is_none()
+    assert s.texture(TEXTURE_ID_NONE).is_none()
+}
+
+test "resource: property - used bytes never exceed the limit" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let limit = 4096u64
+        let s = ResourceStore.new(MemoryBudget.new(limit))
+        let live = Vec.new<ResourceId>()
+        let steps = t.uint_span(1, 24)
+        for _ in 0..steps {
+            match t.pick(4) {
+                0 => {
+                    let size = t.uint_span(1, 64)
+                    if s.create_buffer(BufferDesc { size: size, usage: BufferUsage.VERTEX }) is .Some(id) {
+                        live.push(ResourceId.Buffer(id))
+                    }
+                }
+                1 => {
+                    if live.len() > 0 {
+                        let i = t.pick(live.len())
+                        let _ = s.retain(live[i])
+                    }
+                }
+                2 => {
+                    if live.len() > 0 {
+                        let i = t.pick(live.len())
+                        let _ = s.release(live[i])
+                    }
+                }
+                _ => { let _ = s.gc() }
+            }
+            assert s.used_bytes() <= limit
+        }
+        let audit = s.close()
+        assert audit.budget_used == audit.bytes
+        assert audit.buffers >= 0u64
+        true
+    }
+}
