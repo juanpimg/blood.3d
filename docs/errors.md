@@ -33,3 +33,26 @@ el hito que los emite.
 4. Añade la fila a esta tabla con causa, sugerencia, primer hito y test.
 5. Añade el test que afirma el código (y el `describe` donde exista).
 6. `tools/check-b3d.sh` debe quedar en verde.
+
+## `blood3d.render` · `RenderError` (M3)
+
+Los catorce códigos del contrato de `Renderer`, en el orden del enum y
+consecutivos desde `B3D-0010`. `RenderError.describe` emite el diagnóstico
+completo y `RenderError.b3d_id` el código.
+
+| Code | Symbol | Cause | Suggestion | First seen | Test |
+|---|---|---|---|---|---|
+| B3D-0010 | `RenderError.UnknownFrame` | El id del token no es un frame vivo de este scope `Renderer`: obsoleto, forjado o de otro scope. | Usa un token de `begin_frame` de este scope, o aborta. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0011 | `RenderError.FramePoisoned` | El frame falló mientras estaba prestado; `finish` no puede cerrarlo. | Llama a `Renderer.abort` sobre el frame envenenado. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0012 | `RenderError.PassOpen` | Ya hay un pass abierto: solo puede haber uno a la vez. | Cierra el pass abierto con `Renderer.end_pass`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0013 | `RenderError.NoPass` | No hay pass abierto que cerrar. | Abre un pass con `Renderer.begin_pass`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0014 | `RenderError.InvalidTarget` | El target está vacío, supera `MAX_TARGET_DIM` o no tiene `samples == 1`. | Usa `1..=MAX_TARGET_DIM` en ambas dimensiones y `samples == 1`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0015 | `RenderError.UnsupportedTarget` | El id del target no es el que implementa este backend. | Usa `DEFAULT_TARGET` (id 0) en M3. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0016 | `RenderError.InvalidViewport` | El viewport está vacío o no cabe en el target. | Mantén el viewport no vacío y dentro del target. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0017 | `RenderError.TargetMismatch` | El pass nombra otro target que el frame. | Pasa a `begin_pass` el target del propio frame. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0018 | `RenderError.InvalidClear` | Un valor de clear está fuera de rango (`depth` fuera de `[0, 1]`) o no es finito. | Mantén `clear.depth` en `[0, 1]` y el color finito. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0019 | `RenderError.NothingToLoad` | El primer pass del frame pidió cargar contenido que no existe. | Haz que el primer pass use `LoadOp.Clear`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0020 | `RenderError.InvalidReadRect` | El rect de lectura está vacío, desborda `u32` o se sale del target. | Recorta el rect al target con `ReadRect.new`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect.byte_count()`. | Dimensiona `dst` a `rect.byte_count()`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait`. | Llama a `Renderer.wait` antes de `Renderer.read_pixels`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+| B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp.Discard`: el contenido no existe. | Usa `StoreOp.Store` en el último pass para leerlo. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
