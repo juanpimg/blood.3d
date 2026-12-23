@@ -6,6 +6,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | Package | Path | Layer | Target | Runtime | Deps | Test deps |
 |---|---|---|---|---|---|---|
 | blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene | — |
+| blood3d.controls | pkg/blood3d/controls | núcleo | nativo + wasm | math | math | verify |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.scene | pkg/blood3d/scene | núcleo | nativo + wasm | std, math | blood3d.core, math | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |

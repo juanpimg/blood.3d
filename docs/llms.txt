@@ -17,6 +17,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | Paquete | Capa | Target | Entry | Deps | Docs | Contexto |
 |---|---|---|---|---|---|---|
 | `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
+| `blood3d.controls` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) | [AGENTS.md](../pkg/blood3d/controls/AGENTS.md) |
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
 | `blood3d.scene` | núcleo | nativo + wasm | — | blood3d.core, math | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) | [AGENTS.md](../pkg/blood3d/scene/AGENTS.md) |
 | `blood3d.spikes` | test-only | nativo + wasm | `blood3d.spikes.wasm_probe.main` | — | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) | [AGENTS.md](../pkg/blood3d/spikes/AGENTS.md) |
@@ -105,10 +106,11 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | Paquete | Items `pub` documentados | Fichero |
 |---|---|---|
 | `blood3d.bench` | 12 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
+| `blood3d.controls` | 22 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 27 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.scene` | 157 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 46 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
 
-Total: 244 items `pub` documentados en 6 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 266 items `pub` documentados en 7 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
