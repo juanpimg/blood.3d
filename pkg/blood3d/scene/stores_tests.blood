@@ -1,0 +1,36 @@
+namespace blood3d.scene
+
+test "stores: generations and reuse keep ids honest" {
+    let s = Store<u64>.new()
+    let a = s.insert(10u64)
+    assert s.remove(a) == .Some(10u64)
+    let b = s.insert(20u64)
+    assert b.index == a.index
+    assert b.generation == a.generation + 1u32
+    assert s.get(a).is_none()
+    if s.get(b) is .Some(v) { assert v == 20u64 } else { assert false }
+}
+
+test "stores: swap_remove keeps the moved entry reachable" {
+    let s = Store<u64>.new()
+    let first = s.insert(10u64)
+    let second = s.insert(20u64)
+    let third = s.insert(30u64)
+    assert s.remove(second) == .Some(20u64)
+    if s.get(first) is .Some(v) { assert v == 10u64 } else { assert false }
+    if s.get(third) is .Some(v) { assert v == 30u64 } else { assert false }
+    assert s.get(second).is_none()
+}
+
+test "stores: clear returns the freed count" {
+    let s = Store<u64>.new()
+    let a = s.insert(1u64)
+    let b = s.insert(2u64)
+    let c = s.insert(3u64)
+    assert s.len() == 3u64
+    assert s.clear() == 3u64
+    assert s.len() == 0u64
+    assert s.get(a).is_none()
+    assert s.get(b).is_none()
+    assert s.get(c).is_none()
+}
