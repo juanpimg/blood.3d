@@ -1,0 +1,277 @@
+namespace blood3d.render.cpu
+
+/// A 2x2 RGBA8 texture description for the sampler tests.
+priv fn desc2x2(mips: u32) -> blood3d.resource.TextureDesc {
+    blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: mips
+        samples: 1u32
+    }
+}
+
+/// A 4x4 RGBA8 description.
+priv fn desc4x4(mips: u32) -> blood3d.resource.TextureDesc {
+    blood3d.resource.TextureDesc {
+        width: 4u32
+        height: 4u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: mips
+        samples: 1u32
+    }
+}
+
+/// Bytes of a 2x2 texture: (0,0) red, (1,0) green, (0,1) blue, (1,1) white.
+priv fn quad_bytes() -> Vec<u8> {
+    let b = Vec.with_capacity<u8>(16u64)
+    // (0,0) red
+    b.push(255u8); b.push(0u8); b.push(0u8); b.push(255u8)
+    // (1,0) green
+    b.push(0u8); b.push(255u8); b.push(0u8); b.push(255u8)
+    // (0,1) blue
+    b.push(0u8); b.push(0u8); b.push(255u8); b.push(255u8)
+    // (1,1) white
+    b.push(255u8); b.push(255u8); b.push(255u8); b.push(255u8)
+    b
+}
+
+/// True when two colors agree within `eps` on every channel.
+priv fn close4(a: [f32; 4], b: [f32; 4], eps: f32) -> bool {
+    let ok = true
+    for i in 0..4u64 {
+        let d = a[i] - b[i]
+        let ad = if d < 0.0f32 { -d } else { d }
+        if ad > eps { ok = false }
+    }
+    ok
+}
+
+test "texture: nearest sampling reads the texel under the sample point" {
+    let d = desc2x2(1u32)
+    let bytes = quad_bytes()
+    let s = SamplerState.nearest()
+    // The centre of each texel.
+    assert close4(sample_bytes(bytes.view_of(), d, s, 0.25f32, 0.25f32), [1.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+    assert close4(sample_bytes(bytes.view_of(), d, s, 0.75f32, 0.25f32), [0.0f32, 1.0f32, 0.0f32, 1.0f32], 1e-6f32)
+    assert close4(sample_bytes(bytes.view_of(), d, s, 0.25f32, 0.75f32), [0.0f32, 0.0f32, 1.0f32, 1.0f32], 1e-6f32)
+    assert close4(sample_bytes(bytes.view_of(), d, s, 0.75f32, 0.75f32), [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1e-6f32)
+}
+
+test "texture: bilinear across the middle of a 2x2 blends all four texels" {
+    let d = desc2x2(1u32)
+    let bytes = quad_bytes()
+    let s = SamplerState.linear()
+    // Exactly between the four texels: the average of red, green, blue, white.
+    let mid = sample_bytes(bytes.view_of(), d, s, 0.5f32, 0.5f32)
+    assert close4(mid, [0.5f32, 0.5f32, 0.5f32, 1.0f32], 1e-6f32)
+    // At a texel centre bilinear degenerates to nearest.
+    let centre = sample_bytes(bytes.view_of(), d, s, 0.25f32, 0.25f32)
+    assert close4(centre, [1.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+    // Along the top edge, halfway between red and green.
+    let edge = sample_bytes(bytes.view_of(), d, s, 0.5f32, 0.25f32)
+    assert close4(edge, [0.5f32, 0.5f32, 0.0f32, 1.0f32], 1e-6f32)
+}
+
+test "texture: wrap repeat tiles, clamp sticks and mirror folds" {
+    // Repetition is exact: the sample repeats with period 1.
+    assert wrap_coord(1.25f32, WrapMode.Repeat) == 0.25f32
+    assert wrap_coord(-0.25f32, WrapMode.Repeat) == 0.75f32
+    assert wrap_coord(3.0f32, WrapMode.Repeat) == 0.0f32
+    // Clamp pins to the ends.
+    assert wrap_coord(-2.0f32, WrapMode.ClampToEdge) == 0.0f32
+    assert wrap_coord(2.0f32, WrapMode.ClampToEdge) == 1.0f32
+    assert wrap_coord(0.3f32, WrapMode.ClampToEdge) == 0.3f32
+    // Mirror folds the odd period back on itself.
+    assert wrap_coord(0.25f32, WrapMode.MirroredRepeat) == 0.25f32
+    assert wrap_coord(0.75f32 + 1.0f32, WrapMode.MirroredRepeat) == 0.25f32
+    assert wrap_coord(1.25f32, WrapMode.MirroredRepeat) == 0.75f32
+    // A broken coordinate samples the origin instead of trapping.
+    assert wrap_coord(std.f32.NAN, WrapMode.Repeat) == 0.0f32
+    assert wrap_coord(std.f32.INFINITY, WrapMode.ClampToEdge) == 0.0f32
+}
+
+test "texture: a repeated sample identical to the in-range one" {
+    let d = desc2x2(1u32)
+    let bytes = quad_bytes()
+    let s = SamplerState.nearest()
+    let inside = sample_bytes(bytes.view_of(), d, s, 0.25f32, 0.25f32)
+    let repeated = sample_bytes(bytes.view_of(), d, s, 5.25f32, 3.25f32)
+    assert close4(inside, repeated, 0.0f32)
+}
+
+test "texture: clamp keeps the border texel when sampling past the edge" {
+    let d = desc2x2(1u32)
+    let bytes = quad_bytes()
+    let s = SamplerState {
+        wrap_u: WrapMode.ClampToEdge
+        wrap_v: WrapMode.ClampToEdge
+        mag_filter: FilterMode.Nearest
+        min_filter: FilterMode.Nearest
+        mip_filter: false
+        lod: 0.0f32
+    }
+    // Far to the right and down: the bottom-right (white) texel.
+    assert close4(sample_bytes(bytes.view_of(), d, s, 9.0f32, 9.0f32), [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1e-6f32)
+    // Far to the left and up: the top-left (red) texel.
+    assert close4(sample_bytes(bytes.view_of(), d, s, -9.0f32, -9.0f32), [1.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+}
+
+test "texture: sRGB textures decode to linear on sample" {
+    let d = blood3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.Rgba8UnormSrgb
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    // 128 in sRGB is about 0.2158 in linear, not 0.5.
+    let bytes = [128u8, 128u8, 128u8, 255u8]
+    let out = sample_bytes(bytes, d, SamplerState.nearest(), 0.5f32, 0.5f32)
+    let lin = srgb_decode(128.0f32 / 255.0f32)
+    assert close4(out, [lin, lin, lin, 1.0f32], 1e-6f32)
+    assert out[0u64] < 0.25f32
+    assert out[3u64] == 1.0f32
+}
+
+test "texture: single-channel and two-channel formats expand to RGBA" {
+    let d = blood3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.R8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let out = sample_bytes([255u8], d, SamplerState.nearest(), 0.5f32, 0.5f32)
+    assert close4(out, [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1e-6f32)
+    let rg = blood3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.Rg8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let two = sample_bytes([255u8, 0u8], rg, SamplerState.nearest(), 0.5f32, 0.5f32)
+    assert close4(two, [1.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+}
+
+test "texture: mip generation halves to the average of each 2x2 block" {
+    let d = desc4x4(3u32)
+    let storage = Vec.filled(d.byte_size(), 0u8)
+    let bytes = storage.items.slice_mut(0u64, d.byte_size())
+    // Level 0: every texel is 100 except the top-left 2x2 block, which is 200.
+    let px = 0u32
+    while px < 16u32 {
+        let x = px % 4u32
+        let y = px / 4u32
+        let v = if x < 2u32 && y < 2u32 { 200u8 } else { 100u8 }
+        let at = px.to_u64() * 4u64
+        bytes[at] = v
+        bytes[at + 1u64] = v
+        bytes[at + 2u64] = v
+        bytes[at + 3u64] = 255u8
+        px += 1u32
+    }
+    let filled = generate_mips(mut bytes, d)
+    assert filled == 2u32
+    // Level 1 is 2x2: (0,0) averages the 200 block, the rest averages 100.
+    let l1 = level_offset(d, 1u32)
+    assert bytes[l1] == 200u8
+    assert bytes[l1 + 4u64] == 100u8
+    assert bytes[l1 + 8u64] == 100u8
+    assert bytes[l1 + 12u64] == 100u8
+    // Level 2 is 1x1: the average of level 1.
+    let l2 = level_offset(d, 2u32)
+    assert bytes[l2] == 125u8
+    // Alpha survives the average.
+    assert bytes[l2 + 3u64] == 255u8
+}
+
+test "texture: level offsets account for every level of the chain" {
+    let d = desc4x4(3u32)
+    assert level_offset(d, 0u32) == 0u64
+    assert level_offset(d, 1u32) == 64u64
+    assert level_offset(d, 2u32) == 80u64
+    // The chain is 64 + 16 + 4 bytes.
+    assert d.byte_size() == 84u64
+    // A level past the chain is clamped by level_size, never negative.
+    assert level_width(d, 9u32) == 1u32
+    assert level_height(d, 9u32) == 1u32
+}
+
+test "texture: mip selection is nearest level, clamped to the chain" {
+    let d = desc4x4(3u32)
+    assert select_level(d, -1.0f32) == 0u32
+    assert select_level(d, 0.4f32) == 0u32
+    assert select_level(d, 0.6f32) == 1u32
+    assert select_level(d, 1.6f32) == 2u32
+    assert select_level(d, 99.0f32) == 2u32
+    assert select_level(d, std.f32.NAN) == 0u32
+}
+
+test "texture: sampling with mip_filter on reads the requested level" {
+    let d = desc4x4(2u32)
+    let storage = Vec.filled(d.byte_size(), 0u8)
+    let bytes = storage.items.slice_mut(0u64, d.byte_size())
+    // Level 0 is black, level 1 is white: the sample tells the level apart.
+    let i = 0u64
+    while i < 64u64 {
+        bytes[i] = 0u8
+        i += 1u64
+    }
+    let l1 = level_offset(d, 1u32)
+    let j = 0u64
+    while j < 4u64 {
+        let at = l1 + j * 4u64
+        bytes[at] = 255u8
+        bytes[at + 1u64] = 255u8
+        bytes[at + 2u64] = 255u8
+        bytes[at + 3u64] = 255u8
+        j += 1u64
+    }
+    let s = SamplerState {
+        mip_filter: true
+        lod: 1.0f32
+        mag_filter: FilterMode.Nearest
+        min_filter: FilterMode.Nearest
+        wrap_u: WrapMode.Repeat
+        wrap_v: WrapMode.Repeat
+    }
+    let out = sample_bytes(bytes, d, s, 0.5f32, 0.5f32)
+    assert close4(out, [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1e-6f32)
+}
+
+test "texture: samples are deterministic across a fixed sweep" {
+    let d = desc4x4(1u32)
+    let storage = Vec.filled(d.byte_size(), 0u8)
+    let bytes = storage.items.slice_mut(0u64, d.byte_size())
+    for i in 0..64u64 {
+        bytes[i] = (i * 37u64 % 256u64).to_u8()
+    }
+    let s = SamplerState.linear()
+    let first = 0u64
+    let second = 0u64
+    let k = 0u64
+    while k < 64u64 {
+        let u = (k % 8u64).to_f32() / 7.0f32
+        let v = (k / 8u64).to_f32() / 7.0f32
+        let a = sample_bytes(bytes, d, s, u, v)
+        let b = sample_bytes(bytes, d, s, u, v)
+        assert a == b
+        first = first.wrapping_add(std.f32.to_bits(a[0u64]).to_u64())
+        second = second.wrapping_add(std.f32.to_bits(b[0u64]).to_u64())
+        k += 1u64
+    }
+    assert first == second
+}
+
+test "texture: the published sampler layout stays small" {
+    assert std.mem.size_of<SamplerState>() == 12u64
+    assert std.mem.size_of<WrapMode>() == 1u64
+    assert std.mem.size_of<FilterMode>() == 1u64
+}

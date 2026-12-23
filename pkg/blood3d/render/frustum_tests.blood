@@ -1,0 +1,84 @@
+namespace blood3d.render
+
+/// A 640x360 perspective camera at z = 5 looking at the origin.
+priv fn camera() -> math.Mat4 {
+    let proj = math.Mat4.perspective_rh_zo(1.0471975511965976f32, 640.0f32 / 360.0f32, 0.1f32, 100.0f32)
+    let view = math.Mat4.look_at_rh(
+        math.Vec3.new(0.0f32, 0.0f32, 5.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    math.Mat4.mul(proj, view)
+}
+
+test "frustum: the six planes of a perspective camera reject the outside world" {
+    let f = Frustum.from_view_proj(camera())
+    // A unit box at the origin is inside.
+    assert f.test_aabb([-0.5f32, -0.5f32, -0.5f32], [0.5f32, 0.5f32, 0.5f32])
+    // Behind the camera.
+    assert !f.test_aabb([-0.5f32, -0.5f32, 6.0f32], [0.5f32, 0.5f32, 12.0f32])
+    // Far to the right, well outside the 60 degree horizontal cone.
+    assert !f.test_aabb([40.0f32, -1.0f32, 0.0f32], [42.0f32, 1.0f32, 2.0f32])
+    // Beyond the far plane.
+    assert !f.test_aabb([-1.0f32, -1.0f32, -200.0f32], [1.0f32, 1.0f32, -199.0f32])
+    // Closer than the near plane.
+    assert !f.test_aabb([-0.01f32, -0.01f32, 4.99f32], [0.01f32, 0.01f32, 5.01f32])
+}
+
+test "frustum: the infinite frustum keeps everything" {
+    let f = Frustum.infinite()
+    assert f.test_aabb([-1e30f32, -1e30f32, -1e30f32], [1e30f32, 1e30f32, 1e30f32])
+    assert f.test_sphere([1e30f32, 0.0f32, 0.0f32], 1.0f32)
+}
+
+test "frustum: the sphere test matches the aabb test on the canonical box" {
+    let f = Frustum.from_view_proj(camera())
+    // A sphere around the origin fits the box that is inside.
+    assert f.test_sphere([0.0f32, 0.0f32, 0.0f32], 0.5f32)
+    // A sphere behind the camera is rejected.
+    assert !f.test_sphere([0.0f32, 0.0f32, 10.0f32], 1.0f32)
+    // A negative or non-finite radius is treated as a point, never a rejection.
+    assert f.test_sphere([0.0f32, 0.0f32, 0.0f32], -3.0f32)
+    assert f.test_sphere([0.0f32, 0.0f32, 0.0f32], std.f32.NAN)
+}
+
+test "frustum: the aabb test never rejects a box the sphere test accepts" {
+    // Soundness cross-check with a fixed seed: whenever the inscribed sphere is
+    // visible the box must be too.
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0006u64, trials: 2_000u64, name: "frustum soundness" }) { mut t =>
+        let f = Frustum.from_view_proj(camera())
+        let cx = (t.int_span(-80_000i64, 80_000i64).to_f64() / 10_000.0f64).to_f32()
+        let cy = (t.int_span(-80_000i64, 80_000i64).to_f64() / 10_000.0f64).to_f32()
+        let cz = (t.int_span(-80_000i64, 80_000i64).to_f64() / 10_000.0f64).to_f32()
+        let r = (t.int_span(0i64, 20_000i64).to_f64() / 10_000.0f64).to_f32()
+        let min = [cx - r, cy - r, cz - r]
+        let max = [cx + r, cy + r, cz + r]
+        if f.test_sphere([cx, cy, cz], r) {
+            assert f.test_aabb(min, max)
+        }
+        true
+    }
+}
+
+test "frustum: the planes of a broken matrix contain everything" {
+    // A zero matrix produces degenerate rows: the frustum must stay neutral
+    // instead of rejecting the whole scene.
+    let f = Frustum.from_view_proj(math.Mat4.ZERO)
+    assert f.test_aabb([-1.0f32, -1.0f32, -1.0f32], [1.0f32, 1.0f32, 1.0f32])
+    assert f.test_sphere([5.0f32, 5.0f32, 5.0f32], 1.0f32)
+}
+
+test "frustum: sphere_hits_aabb is a closed test that includes touching" {
+    assert sphere_hits_aabb([0.0f32, 0.0f32, 0.0f32], 0.5f32, [-1.0f32, -1.0f32, -1.0f32], [1.0f32, 1.0f32, 1.0f32])
+    // A sphere exactly touching the box face counts as a hit.
+    assert sphere_hits_aabb([2.0f32, 0.0f32, 0.0f32], 1.0f32, [-1.0f32, -1.0f32, -1.0f32], [1.0f32, 1.0f32, 1.0f32])
+    assert !sphere_hits_aabb([2.5f32, 0.0f32, 0.0f32], 1.0f32, [-1.0f32, -1.0f32, -1.0f32], [1.0f32, 1.0f32, 1.0f32])
+}
+
+test "frustum: the published layout of Frustum and Plane stays compact" {
+    assert std.mem.size_of<Plane>() == 16u64
+    assert std.mem.size_of<Frustum>() == 96u64
+    assert std.mem.size_of<CullStats>() == 40u64
+    let c = CullStats.new()
+    assert c.considered == 0u64
+    assert c.kept == 0u64
+}

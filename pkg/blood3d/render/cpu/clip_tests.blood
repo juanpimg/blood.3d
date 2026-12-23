@@ -8,6 +8,8 @@ priv fn vert(x: f64, y: f64, z: f64, w: f64) -> ClipVertex {
         color: [x.to_f32(), y.to_f32(), z.to_f32()]
         uv: [x.to_f32(), y.to_f32()]
         normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [0.0f32, 0.0f32, 0.0f32]
+        mask: 0u32
     }
 }
 
@@ -181,7 +183,9 @@ test "clip: clipping a triangle is idempotent on its clipped result" {
     assert q.v[2u64] == p.v[2u64]
 }
 
-test "clip: a clipped vertex is 64 bytes and a polygon fits the stack" {
-    assert std.mem.size_of<ClipVertex>() == 64u64
-    assert std.mem.size_of<ClipPolygon>() == 584u64
+test "clip: a clipped vertex and a polygon stay inside their stack ceiling" {
+    // 4 f64 (32) + color 12 + uv 8 + normal 12 + tangent 12 + mask 4 = 80 B.
+    assert std.mem.size_of<ClipVertex>() == 80u64
+    // Nine vertices plus the length byte, rounded to the vertex alignment.
+    assert std.mem.size_of<ClipPolygon>() <= 728u64
 }
