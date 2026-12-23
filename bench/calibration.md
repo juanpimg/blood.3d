@@ -47,7 +47,7 @@ régimen estable por dos caminos independientes:
 
 **Memoria del framebuffer.** 640×360: `pixel_bytes() = 1 843 200 B` exactos
 (`640*360*4` de color + `640*360*4` de depth), más un overhead constante de
-`std.mem.size_of<Framebuffer>() = 56 B`. Medido: dos framebuffers idénticos
+`std.mem.size_of<Framebuffer>() = 64 B`. Medido: dos framebuffers idénticos
 suman exactamente los mismos bytes de heap, y ese delta está en
 `[pixel_bytes, pixel_bytes + 1024]` (metadata del allocator).
 

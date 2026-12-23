@@ -117,7 +117,10 @@ test "render: the published layouts keep their sizes" {
     assert std.mem.size_of<ReadRect>() == 16u64
     assert std.mem.size_of<Viewport>() == 16u64
     assert std.mem.size_of<ClearValue>() == 20u64
+    // The exact numbers docs/layouts.md publishes for M3.
+    assert std.mem.size_of<RenderTarget>() == 20u64
     assert std.mem.size_of<RenderTarget>() <= 32u64
+    assert std.mem.size_of<PassDesc>() == 60u64
     assert std.mem.size_of<PassDesc>() <= 64u64
 }
 

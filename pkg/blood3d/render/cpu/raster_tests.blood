@@ -365,10 +365,14 @@ test "raster: shade_fragment is the identity on color" {
 }
 
 test "raster: the published Vertex and Fragment layouts fit their ceilings" {
+    // The exact numbers are the ones docs/layouts.md publishes for M3.
+    assert std.mem.size_of<Vertex>() == 28u64
     assert std.mem.size_of<Vertex>() <= 32u64
+    assert std.mem.size_of<Fragment>() == 28u64
     assert std.mem.size_of<Fragment>() <= 32u64
     // Three f64 plus four f32: 40 B. It is an intermediate value, not a
     // published layout, so the ceiling is the only contract.
+    assert std.mem.size_of<ScreenVertex>() == 40u64
     assert std.mem.size_of<ScreenVertex>() <= 48u64
     assert std.mem.size_of<RasterState>() == 20u64
     assert std.mem.size_of<RasterStats>() == 32u64

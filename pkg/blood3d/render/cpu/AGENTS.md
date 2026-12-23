@@ -73,7 +73,7 @@ Todo item `pub` lleva doc comment `///`.
 - **`ColorBuffer` guarda RGBA8 ya codificado en sRGB y alfa lineal.**
   `encode_rgba8` es la única puerta; 0.5 lineal es 188, no 128. La misma función
   la reutilizan M8/M9 con el target lineal RGBA16F.
-- **`Framebuffer` ocupa `w*h*4 + w*h*4` bytes más un overhead constante de 56 B**
+- **`Framebuffer` ocupa `w*h*4 + w*h*4` bytes más un overhead constante de 64 B**
   (`std.mem.size_of<Framebuffer>()`), medido en `docs/layouts.md`.
 - **El estado vive en el `provide` scope de la capa** (`Shared<Mutex<CpuState>>`),
   nunca en un global. Dos scopes no comparten ids y ambos empiezan en 1.

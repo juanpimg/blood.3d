@@ -11,7 +11,11 @@ test "framebuffer: a 640x360 target holds exactly two RGBA8 planes of bytes" {
     assert fb.depth_values().len() == 230_400u64
 }
 
-test "framebuffer: overhead_bytes is the constant size_of of the struct" {
+test "framebuffer: overhead_bytes is the measured constant of the struct" {
+    // 64 B is the number docs/layouts.md publishes: two 32 B buffers.
+    assert Framebuffer.overhead_bytes() == 64u64
+    assert std.mem.size_of<ColorBuffer>() == 32u64
+    assert std.mem.size_of<DepthBuffer>() == 32u64
     assert Framebuffer.overhead_bytes() == std.mem.size_of<Framebuffer>()
     assert Framebuffer.overhead_bytes() <= 128u64
 }
