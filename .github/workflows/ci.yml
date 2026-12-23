@@ -8,33 +8,54 @@ on:
     branches: [main, m0-foundation]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blood 0.0.19
-        # The runner image provides the `blood` bootstrap binary; pin the
-        # toolchain the workspace declares and put it on PATH.
+      - name: Install OS dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Bootstrap Blood
+        # Official installer from the Blood README; puts `blood` in ~/.blood/bin.
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Pin Blood 0.0.19
         run: |
           blood toolchain install 0.0.19
           blood toolchain default 0.0.19
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Native lane
         run: tools/ci.sh native
 
   wasm:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blood 0.0.19
+      - name: Install OS dependencies
+        # clang compiles, lld provides wasm-ld, brotli feeds the size gate.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y brotli clang lld
+      - name: Bootstrap Blood
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Pin Blood 0.0.19
         run: |
           blood toolchain install 0.0.19
           blood toolchain default 0.0.19
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - name: Install wasm and size tooling
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y brotli lld
       - name: Wasm lane
         run: tools/ci.sh wasm
