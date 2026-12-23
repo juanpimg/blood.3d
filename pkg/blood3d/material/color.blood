@@ -1,0 +1,58 @@
+namespace blood3d.material
+
+/// Straight linear color without alpha (12 B). sRGB only exists at the boundary
+/// (I/O and the swapchain), never inside a material: `srgb_u8` on the way in and
+/// `to_srgb_u8` on the way out are the only encoders.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Color {
+    /// Linear red.
+    pub r: f32 = 0.0
+    /// Linear green.
+    pub g: f32 = 0.0
+    /// Linear blue.
+    pub b: f32 = 0.0
+}
+
+/// A color from linear components, used as given.
+pub fn Color.linear(r: f32, g: f32, b: f32) -> Color { Color { r, g, b } }
+
+/// A color from sRGB bytes, decoded to linear exactly once.
+pub fn Color.srgb_u8(r: u8, g: u8, b: u8) -> Color {
+    let c = color.Rgb.from_srgb_u8(r, g, b)
+    Color { r: c.r, g: c.g, b: c.b }
+}
+
+/// The sRGB bytes of `c`, encoded at the boundary.
+pub fn Color.to_srgb_u8(c: Color) -> [u8; 3] {
+    color.Rgb.to_srgb_u8(color.Rgb.new(c.r, c.g, c.b))
+}
+
+/// A color from a packed `0xRRGGBBAA` sRGB value.
+pub fn Color.from_rgba_u32(bits: u32) -> Color {
+    let c = color.from_rgba_u32(bits)
+    Color { r: c.r, g: c.g, b: c.b }
+}
+
+/// The packed `0xRRGGBBAA` sRGB value of `c` (alpha is always 255).
+pub fn Color.to_rgba_u32(c: Color) -> u32 {
+    color.to_rgba_u32(color.Rgba.new(c.r, c.g, c.b, 1.0))
+}
+
+/// `c` converted between color spaces, delegating to `color.convert_space`
+/// (which evaluates in `f64` and rounds once).
+pub fn Color.convert(c: Color, from: color.ColorSpace, to: color.ColorSpace) -> Color {
+    let out = color.convert_space(color.Rgb.new(c.r, c.g, c.b), from, to)
+    Color { r: out.r, g: out.g, b: out.b }
+}
+
+/// Linear interpolation from `a` to `b`.
+pub fn Color.lerp(a: Color, b: Color, t: f32) -> Color {
+    Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }
+}
+
+/// The `color.Rgb` view of `c`.
+pub fn Color.to_rgb(c: Color) -> color.Rgb { color.Rgb.new(c.r, c.g, c.b) }
+
+/// A `Color` copied from a `color.Rgb`.
+pub fn Color.from_rgb(c: color.Rgb) -> Color { Color { r: c.r, g: c.g, b: c.b } }

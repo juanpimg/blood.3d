@@ -15,13 +15,22 @@ el hito que lo cierra.
 | `CoreError` | `core` | v1 | enum: `InvalidHandle { index: u32, generation: u32 }`, `NameNotFound { index: u32, owner: u32 }`, `CapacityExceeded { requested: u64 }`, `OutOfMemory { requested: u64 }` | ≤ 24 B | congelado (M0) |
 | `Node` | `scene` | v1 | por definir | ≤ 192 B | open (cierra en M1) |
 | `Trs` | `scene` | v1 | por definir | 40 B | open (cierra en M1) |
-| `Camera` | `scene` | v1 | por definir | ≤ 256 B | open (cierra en M2) |
+| `Camera` | `scene` | v1 | `projection: Projection`, `view: Mat4`, `proj: Mat4`, `view_proj: Mat4`, `revision: u32`, `flags: u32` | 232 B | **congelado (M2, v1)** |
 | `PickHit` | `scene` | v1 | por definir | por definir | open (cierra en M6) |
 | `DrawItem` | `render` | v1 | por definir (versión v1 del layout en M4) | ≤ 56 B | open (cierra en M10) |
-| `Material` | `material` | v1 | por definir | ≤ 112 B | open (cierra en M9) |
+| `Material` | `material` | v1 | enum + 3 enums de 1 B, 2 `Color` (12 B), 5 `f32`, `Maps` (48 B), `flags: u32` | 100 B medidos (techo 112 B) | open (cierra en M9) |
+| `MaterialExt` | `material` | v1 | 7 `f32` + `Color` (12 B) | 40 B medidos | open (cierra en M9) |
+| `Maps` | `material` | v1 | `[TextureId; 6]` (6 × 8 B) | 48 B | **congelado (M2)** |
 | `Mesh` | `scene` | v1 | por definir | ≤ 64 B | open (cierra en M10) |
-| `Light` | `scene` | v1 | por definir (la sombra vive en `LightShadowStore`) | ≤ 36 B | open (cierra en M10) |
-| Vértice típico | `geometry` | v1 | por definir (interleaved) | 32 B | open (cierra en M2) |
+| `Light` | `scene` | v1 | `kind: LightKind` (1 B), `color: Color` (12 B), 4 `f32`, `flags: u16` + padding | 36 B medidos (techo 36 B) | open (cierra en M10) |
+| Vértice típico | `geometry` | v1 | `position f32x3 @0`, `normal f32x3 @12`, `uv0 f32x2 @24` | 32 B | **congelado (M2)** |
+| `VertexAttribute` | `geometry` | v1 | `semantic`, `format`, `offset: u32`, `shader_location: u32` | 12 B medidos | **congelado (M2)** |
+| `Color` | `material` | v1 | `r: f32`, `g: f32`, `b: f32` | 12 B | **congelado (M2)** |
+| `ResourceAudit` | `resource` | v1 | 4 `u64` | 32 B | **congelado (M2)** |
+| `MemoryBudget` | `resource` | v1 | `limit`, `used`, `peak` | 24 B | **congelado (M2)** |
+| `GeometryId` / `MaterialId` / `BufferId` / `TextureId` / `CameraId` / `LightId` | sus paquetes | v1 | `h: Handle` | 8 B | **congelado (M2)** |
+| `Clock` | `core` | v1 | `start_ns`, `last_ns`, `elapsed_ns`, `running`, `auto_start` | 32 B | **congelado (M2)** |
+| `Timer` | `core` | v1 | `elapsed_ns`, `duration_ns`, `running` | 24 B | **congelado (M2)** |
 
 Si el layout final no cabe en el techo, se decide por escrito (empaquetar ids,
 mover un campo a un store lateral) y no se recorta una feature en silencio. El

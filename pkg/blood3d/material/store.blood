@@ -1,0 +1,117 @@
+namespace blood3d.material
+
+/// Owner of the `Material` values of a scene, with the same lifetime rules as
+/// `GeometryStore`: generational ids, `retain`/`release` moving reference counts,
+/// `gc` freeing the ones at 0, and `close` as the single public teardown.
+///
+/// The reference count lives in a side table indexed by the id's slot, not in
+/// `Material`: the material is pure shading data (`Copy`, ≤ 112 B) and its
+/// lifetime is the store's business. The table is validated against the slot's
+/// generation, so a dead id never resolves.
+pub struct MaterialStore {
+    items: blood3d.core.Arena<Material>
+    users: Vec<u32>
+    revision: u32
+}
+
+/// Empty store.
+pub fn MaterialStore.new() -> MaterialStore {
+    MaterialStore { items: blood3d.core.Arena<Material>.new(), users: Vec.new(), revision: 0u32 }
+}
+
+/// Stores `m` by value (it is `Copy`, so the caller keeps its own) with one user.
+pub fn MaterialStore.insert(mut s: MaterialStore, m: Material) -> MaterialId {
+    let h = s.items.insert(m)
+    grow_users(mut s, h.index.to_u64())
+    s.users[h.index.to_u64()] = 1u32
+    s.revision += 1u32
+    MaterialId { h }
+}
+
+/// Borrows the material behind `id`, or `.None` when it does not resolve.
+pub fn MaterialStore.get(s: MaterialStore, id: MaterialId) -> Option<view Material> {
+    s.items.get(id.h)
+}
+
+/// Raises the reference count of `id`, or `.None` when it does not resolve or is
+/// already at 0 (a released material never resurrects).
+pub fn MaterialStore.retain(mut s: MaterialStore, id: MaterialId) -> Option<u32> {
+    if !alive(s, id) { return .None }
+    let slot = id.h.index.to_u64()
+    if s.users[slot] < std.u32.MAX { s.users[slot] += 1u32 }
+    s.revision += 1u32
+    .Some(s.users[slot])
+}
+
+/// Lowers the reference count of `id`, or `.None` when it does not resolve or is
+/// already at 0 (never underflows).
+pub fn MaterialStore.release(mut s: MaterialStore, id: MaterialId) -> Option<u32> {
+    if !alive(s, id) { return .None }
+    let slot = id.h.index.to_u64()
+    if s.users[slot] > 0u32 { s.users[slot] -= 1u32 }
+    s.revision += 1u32
+    .Some(s.users[slot])
+}
+
+/// Frees every material whose reference count is 0 and returns how many it freed.
+pub fn MaterialStore.gc(mut s: MaterialStore) -> u64 {
+    let dead = Vec.new<blood3d.core.Handle>()
+    s.items.for_each { h, _ => if s.users[h.index.to_u64()] == 0u32 { dead.push(h) } }
+    let freed = 0u64
+    for i in 0..dead.len() {
+        if s.items.remove(dead[i]).is_some() { freed += 1u64 }
+    }
+    if freed > 0u64 { s.revision += 1u32 }
+    freed
+}
+
+/// The store's revision: it rises with insert, retain/release and a gc that freed
+/// something.
+pub fn MaterialStore.revision(s: MaterialStore) -> u32 { s.revision }
+
+/// Number of live materials.
+pub fn MaterialStore.len(s: MaterialStore) -> u64 { s.items.len() }
+
+/// The reference count of `id`, or `.None` when it does not resolve.
+pub fn MaterialStore.users(s: MaterialStore, id: MaterialId) -> Option<u32> {
+    if !alive(s, id) { return .None }
+    .Some(s.users[id.h.index.to_u64()])
+}
+
+/// The audit a `close` reports.
+@repr(C)
+@derive(Copy, Eq)
+pub struct MaterialAudit {
+    /// Materials still alive at close.
+    pub live: u64
+    /// Reference counts they held, summed.
+    pub users: u64
+}
+
+/// Empties the store and reports what was still alive.
+pub fn MaterialStore.close(mut s: MaterialStore) -> MaterialAudit {
+    let users = 0u64
+    s.items.for_each { h, _ => users += s.users[h.index.to_u64()].to_u64() }
+    let audit = MaterialAudit { live: s.items.len(), users }
+    s.items.clear()
+    s.users.clear()
+    s.revision += 1u32
+    audit
+}
+
+/// True when `id` resolves and still holds a reference.
+fn alive(s: MaterialStore, id: MaterialId) -> bool {
+    if s.items.get(id.h) is .None { return false }
+    let slot = id.h.index.to_u64()
+    if slot >= s.users.len() { return false }
+    s.users[slot] > 0u32
+}
+
+/// Grows the user table so `slot` exists, filling the gap with 0 through
+/// `Vec.filled`, so the growth is one allocation with the final size.
+fn grow_users(mut s: MaterialStore, slot: u64) {
+    if slot < s.users.len() { return }
+    let need = slot + 1u64 - s.users.len()
+    let extra = Vec.filled(need, 0u32)
+    s.users.append_copy(extra)
+}

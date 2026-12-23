@@ -1,0 +1,73 @@
+namespace blood3d.material
+
+/// Identifier of a map slot.
+@derive(Copy, Eq, Show)
+pub enum MapSlot {
+    /// Base color / albedo.
+    BaseColor
+    /// Tangent-space normal.
+    Normal
+    /// Roughness in green, metalness in blue.
+    RoughnessMetalness
+    /// Emissive color.
+    Emissive
+    /// Ambient occlusion.
+    Occlusion
+    /// Alpha / opacity.
+    Alpha
+}
+
+/// Number of map slots.
+pub const MAP_SLOT_COUNT: u64 = 6u64
+
+/// The fixed-size table of texture ids of a material (48 B). Every slot defaults
+/// to `TEXTURE_ID_NONE`, so an empty `Maps` costs no memory beyond the table.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Maps {
+    slots: [blood3d.resource.TextureId; 6]
+}
+
+/// The maps of a material with no texture bound.
+pub const Maps.EMPTY: Maps = Maps { slots: [blood3d.resource.TEXTURE_ID_NONE; 6] }
+
+/// Six empty slots.
+pub fn Maps.new() -> Maps { Maps { slots: [blood3d.resource.TEXTURE_ID_NONE; 6] } }
+
+/// The texture bound to `slot`.
+pub fn Maps.get(m: Maps, slot: MapSlot) -> blood3d.resource.TextureId {
+    m.slots[slot_index(slot)]
+}
+
+/// A copy of `m` with `id` bound to `slot`.
+pub fn Maps.with(m: Maps, slot: MapSlot, id: blood3d.resource.TextureId) -> Maps {
+    let out = Maps { slots: m.slots }
+    out.slots[slot_index(slot)] = id
+    out
+}
+
+/// True when `slot` has a texture bound.
+pub fn Maps.has(m: Maps, slot: MapSlot) -> bool { !m.get(slot).is_none() }
+
+/// How many slots are bound.
+pub fn Maps.count(m: Maps) -> u8 {
+    let n = 0u8
+    let i = 0u64
+    while i < MAP_SLOT_COUNT {
+        if !m.slots[i].is_none() { n += 1u8 }
+        i += 1u64
+    }
+    n
+}
+
+/// Table index of `slot`.
+fn slot_index(slot: MapSlot) -> u64 {
+    match slot {
+        .BaseColor => 0u64
+        .Normal => 1u64
+        .RoughnessMetalness => 2u64
+        .Emissive => 3u64
+        .Occlusion => 4u64
+        .Alpha => 5u64
+    }
+}
