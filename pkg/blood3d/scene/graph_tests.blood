@@ -656,10 +656,12 @@ impl verify.Model<SceneShape, GraphAct> for GraphModel {
     fn init(_m: Self, mut out: Vec<SceneShape>) { out.push(initial_shape()) }
     fn actions(_m: Self, s: SceneShape, mut out: Vec<GraphAct>) {
         let n = s.parent.len()
-        if n < 3u64 { out.push(GraphAct.Add { parent: 0u32 }) }
+        if n < 4u64 {
+            for p in 0..n { out.push(GraphAct.Add { parent: p.to_u32() }) }
+        }
         for i in 1..n {
             out.push(GraphAct.Detach { node: i.to_u32() })
-            out.push(GraphAct.Reparent { node: i.to_u32(), parent: 0u32 })
+            for p in 0..n { out.push(GraphAct.Reparent { node: i.to_u32(), parent: p.to_u32() }) }
             out.push(GraphAct.Destroy { node: i.to_u32() })
             out.push(GraphAct.SetOrder { node: i.to_u32(), order: 1i16 })
             out.push(GraphAct.SetVisible { node: i.to_u32(), visible: false })
@@ -835,7 +837,7 @@ impl verify.Sut<SceneShape, GraphAct> for GraphSut {
 
 test "graph: model - add detach reparent destroy conform to the reference tree" {
     let space = verify.spec<GraphModel, SceneShape, GraphAct>(GraphModel {})
-        .explore(verify.ExploreOptions { max_states: .Some(5000u64), max_depth: .Some(12u64) })
+        .explore(verify.ExploreOptions { max_states: .Some(5000u64), max_depth: .Some(20u64) })
     let sut = GraphSut { g: SceneGraph.new(), roots: Vec.new<NodeId>() }
     verify.spec<GraphModel, SceneShape, GraphAct>(GraphModel {})
         .conform(space, mut sut, verify.ConformOptions { name: "graph: model - add detach reparent destroy" })

@@ -147,8 +147,8 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
 - `attach` preserva la matriz de mundo (tolerancia 1e-4) y rechaza una escala 0
   con `DegenerateTransform` sin mutar.
 - `render_order` sobrevive al reparent y por defecto es 0.
-- El test de modelo conforma con `Proof.Proved` dentro de
-  `max_states: 5000` / `max_depth: 12`.
+- El test de modelo conforma con `Proof.Proved` (985 estados, 18 053 aristas,
+  profundidad 13) dentro de `max_states: 5000` / `max_depth: 20`.
 
 ### Medible
 
@@ -187,10 +187,19 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
    reconstruir `NodeId.index()` (la free list de la arena depende de la
    historia). Se codifica el orden como `parent = -1 - rank` en `SceneShape`
    (cuatro campos exactos) y el `Sut` mantiene la misma regla append-on-detach.
-4. **Espacio de acciones del modelo acotado**: con el espacio literal el walk
-   llega a 5000 estados y `explore` (fail-by-default) rechaza `Bounded`; se
-   limita a add bajo la raíz con < 3 nodos y las seis acciones sobre cada nodo,
-   lo que agota el espacio y prueba `Proved` dentro de los límites del brief.
+4. **Espacio de acciones del modelo acotado, y ensanchado en reparent.** Con
+   el espacio literal el walk llega a 5000 estados y `explore` (fail-by-default)
+   rechaza `Bounded`. El espacio es add bajo **cualquier** nodo mientras el
+   grafo tenga < 4 nodos, y las seis acciones sobre cada nodo, con `Reparent`
+   hacia **cualquier** padre canónico. Así el walk explora el orden de
+   hermanos al reparentar sobre un padre no vacío (`Add` y `Reparent` dejan de
+   apuntar siempre al índice 0). Espacio final: `Proved` con 985 estados,
+   18 053 aristas y profundidad 13 dentro de `max_states: 5000` /
+   `max_depth: 20`; con `max_depth: 12` el mismo espacio queda `Bounded` a
+   profundidad 12, por eso ambos parámetros suben juntos. Mutante de
+   comprobación: insertar al principio en la rama `last.is_none() == false` de
+   `link_tail` produce `conform.drift ... reparent(1, 2)`; el código real
+   restaurado vuelve a `Proved`.
 5. **`rotation_only` es función libre**: 0.0.19 rechaza un método de extensión
    sobre `math.Mat4` de otro paquete.
 6. **`SceneGraph.collect_all` privado**: `Scene.close` debe liberar también los
@@ -203,9 +212,12 @@ Cada corte es un commit; los comandos se corrieron desde la raíz con
 
 - Solo quedan dos `advice` de lint (`lex_stutter_type`) en `SceneGraph` y
   `SceneShape`: son los nombres que fija el brief.
-- El test de modelo usa ≤ 3 nodos por el límite de exploración; cubre las seis
-  acciones pero no árboles profundos (eso lo cubren las properties y el test de
-  conformancia de árbol).
+- El test de modelo usa ≤ 4 nodos (985 estados, profundidad 13): cubre las seis
+  acciones con sus parámetros vivos —incluido el reparent sobre un padre no
+  vacío, que es donde vive el orden de hermanos— pero no árboles profundos ni
+  gráficos con más hermanos que 3 (eso lo cubren las properties y el test de
+  conformancia de árbol). Es la cota que impone `max_states: 5000`; ampliarla
+  exige medir el coste del walk antes de subir el techo.
 - La medición de `update_world` (0,091 ms p50) es provisional: `B-FRAME-CPU`
   no tiene gate hasta M10 y la máquina puede estar en `powersave`.
 - `MaterialStore`/`GeometryStore` quedan documentados pero sin tipo, como pide

@@ -77,12 +77,19 @@ M10, `B-ALLOC-HOT` es evidencia temprana y `B-TEST-TIME` sigue `provisional`.
    detach. `SceneShape` conserva exactamente los cuatro campos del brief, y el
    `Sut` mantiene la misma regla (append al detach, remove al reparent) para que
    modelo y `observe` normalicen idéntico.
-4. **Espacio de acciones del modelo reducido.** `Spec.explore` es
-   fail-by-default y rechaza un walk `Bounded`; con el espacio de acciones
-   literal (add bajo cualquier nodo, seis acciones por nodo) el walk llega a
-   5000 estados. Se acota a: add bajo la raíz mientras haya < 3 nodos, y las
-   seis acciones sobre cada nodo vivo. Así el espacio se agota y prueba
-   `Proved` dentro de `max_states: 5000` / `max_depth: 12`.
+4. **Espacio de acciones del modelo reducido, y reparent ensanchado.**
+   `Spec.explore` es fail-by-default y rechaza un walk `Bounded`; con el espacio
+   de acciones literal (add bajo cualquier nodo, seis acciones por nodo) el walk
+   llega a 5000 estados. Se acota a: add bajo cualquier nodo mientras el grafo
+   tenga < 4 nodos, y las seis acciones sobre cada nodo vivo, con `Reparent`
+   hacia cualquier padre canónico. Así el walk explora el orden de hermanos al
+   reparentar sobre un padre no vacío (no todas las acciones van al índice 0).
+   Espacio final: `Proved` con 985 estados, 18 053 aristas y profundidad 13
+   dentro de `max_states: 5000` / `max_depth: 20`; con `max_depth: 12` el mismo
+   espacio es `Bounded`, de modo que ambos parámetros deben subir juntos. Un
+   mutante que inserta al principio en la rama `last.is_none() == false` de
+   `link_tail` rompe el test con `conform.drift ... reparent(1, 2)`, lo que
+   demuestra que el ensanche cubre el orden de reparentado.
 5. **`rotation_only` es función libre, no método de `math.Mat4`.** 0.0.19
    rechaza métodos de extensión sobre tipos de otro paquete
    (`no trait impl providing ... for math.Mat4`).
@@ -96,8 +103,10 @@ M10, `B-ALLOC-HOT` es evidencia temprana y `B-TEST-TIME` sigue `provisional`.
 
 - `SceneGraph`/`SceneShape` producen `advice lint[lex_stutter_type]`: son los
   nombres que fija el brief; renombrarlos exige PR de contrato.
-- El test de modelo usa un grafo de ≤ 3 nodos por el límite de exploración;
-  cubre las seis acciones pero no árboles profundos (las properties y la
-  conformancia de árbol cubren el resto).
+- El test de modelo usa un grafo de ≤ 4 nodos (985 estados, profundidad 13);
+  cubre las seis acciones con parámetros vivos —incluido el reparent sobre un
+  padre no vacío, donde se juega el orden de hermanos— pero no árboles
+  profundos ni más de 3 hermanos (las properties y la conformancia de árbol
+  cubren el resto). Ampliarlo choca con el techo `max_states: 5000`.
 - `update_world` mide 0,091 ms p50 con 10k nodos y 1k sucios en esta máquina;
   el número es provisional hasta que `B-FRAME-CPU` tenga gate en M10.
