@@ -1,0 +1,137 @@
+namespace blood3d.testing.gpu_compat
+
+/// Depth/stencil comparison function of a sampler.
+@derive(Copy, Eq, Show)
+pub enum CompareOp { Never, Less, Equal, LessEqual, Greater, GreaterEqual, Always }
+
+/// How a render pass treats its attachment at the start.
+@derive(Copy, Eq, Show)
+pub enum LoadKind { Clear, Load }
+
+/// How a render pass treats its attachment at the end.
+@derive(Copy, Eq, Show)
+pub enum StoreKind { Store, Discard }
+
+/// Texel filtering mode of a sampler.
+@derive(Copy, Eq, Show)
+pub enum FilterKind { Nearest, Linear }
+
+/// Texture coordinate addressing mode of a sampler.
+@derive(Copy, Eq, Show)
+pub enum AddressMode { Repeat, ClampToEdge, MirrorRepeat }
+
+/// Sampler metadata that `pkg/gpu` 0.0.19 does not model: comparison function,
+/// addressing and filtering.
+@derive(Copy, Eq, Show)
+pub struct SamplerDesc { pub compare: CompareOp, pub address: AddressMode, pub filter: FilterKind }
+
+/// Arguments of an indirect draw: the GPU reads them from a buffer.
+@derive(Copy, Eq, Show)
+pub struct IndirectDraw { pub vertices: u32, pub instances: u32, pub first_vertex: u32, pub first_instance: u32 }
+
+/// A timestamp query scoped to one pass, in nanoseconds.
+@derive(Copy, Eq, Show)
+pub struct TimestampQuery { pub pass: u32, pub begin_ns: u64, pub end_ns: u64 }
+
+/// One recorded compatibility operation. This is metadata only: no variant
+/// owns a GPU resource.
+@derive(Copy, Eq, Show)
+pub enum CompatOp {
+    BeginRender { pass: u32, colors: u8, depth: bool, load: LoadKind, store: StoreKind }
+    Sampler { desc: SamplerDesc }
+    IndirectDraw { draw: IndirectDraw }
+    Timestamp { query: TimestampQuery }
+    ResourceUse { pass: u32, resource: u32, write: bool }
+    Barrier { pass: u32, resource: u32 }
+}
+
+/// Error of a compatibility recording that violates the use/barrier rules.
+@derive(Copy, Eq, Show)
+pub enum CompatError { MissingBarrier { resource: u32, written_in: u32, read_in: u32 } }
+
+/// Records the GPU metadata that `pkg/gpu` 0.0.19 does not model: attachment
+/// shape, samplers, indirect draws, timestamps and resource use/barriers.
+///
+/// It never owns a GPU handle: it is a pure metadata model, so it can be
+/// asserted in tests without a `Gpu` provider. `last_write` maps a resource id
+/// to the pass that last wrote it; `barriers` holds `(pass, resource)` pairs
+/// encoded as `(pass << 32) | resource`.
+pub struct CompatRecorder {
+    ops: Vec<CompatOp>,
+    last_write: Map<u64, u32>,
+    barriers: Set<u64>,
+    next_pass: u32,
+}
+
+/// Packs `(pass, resource)` into the key used by the barrier set.
+fn slot_key(pass: u32, resource: u32) -> u64 {
+    (pass.to_u64() << 32) | resource.to_u64()
+}
+
+/// Empty recorder with no operations, no pending writes and no barriers.
+pub fn CompatRecorder.new() -> CompatRecorder {
+    CompatRecorder {
+        ops: Vec.new(),
+        last_write: Map.new(),
+        barriers: Set.new(),
+        next_pass: 0u32,
+    }
+}
+
+/// Records a render pass with `colors` color attachments and an optional depth
+/// attachment. Returns the pass id (monotonic per recorder).
+pub fn CompatRecorder.begin_render(mut r: CompatRecorder, colors: u8, depth: bool, load: LoadKind, store: StoreKind) -> u32 {
+    let pass = r.next_pass
+    r.next_pass += 1u32
+    r.ops.push(.BeginRender { pass, colors, depth, load, store })
+    pass
+}
+
+/// Records a sampler description.
+pub fn CompatRecorder.sampler(mut r: CompatRecorder, desc: SamplerDesc) {
+    r.ops.push(.Sampler { desc })
+}
+
+/// Records an indirect draw.
+pub fn CompatRecorder.draw_indirect(mut r: CompatRecorder, draw: IndirectDraw) {
+    r.ops.push(.IndirectDraw { draw })
+}
+
+/// Records a timestamp query for `pass` and returns it.
+pub fn CompatRecorder.timestamp(mut r: CompatRecorder, pass: u32, begin_ns: u64, end_ns: u64) -> TimestampQuery {
+    let query = TimestampQuery { pass, begin_ns, end_ns }
+    r.ops.push(.Timestamp { query })
+    query
+}
+
+/// Records that `pass` uses `resource` for reading or writing.
+///
+/// A read in a pass other than the one that last wrote the resource fails with
+/// `MissingBarrier` unless a barrier was recorded for `(pass, resource)`. A
+/// write updates the pending write of the resource.
+pub fn CompatRecorder.use_resource(mut r: CompatRecorder, pass: u32, resource: u32, write: bool) fails { CompatError } {
+    if !write {
+        if r.last_write.lookup(resource.to_u64()) is .Some(written_in) {
+            if written_in != pass && !r.barriers.contains(slot_key(pass, resource)) {
+                fail .MissingBarrier { resource, written_in, read_in: pass }
+            }
+        }
+    } else {
+        r.last_write.insert(resource.to_u64(), pass)
+    }
+    r.ops.push(.ResourceUse { pass, resource, write })
+}
+
+/// Records a barrier for `(pass, resource)` and clears the resource's pending
+/// write, so a later pass may read it.
+pub fn CompatRecorder.barrier(mut r: CompatRecorder, pass: u32, resource: u32) {
+    let _ = r.last_write.remove(resource.to_u64())
+    r.barriers.insert(slot_key(pass, resource))
+    r.ops.push(.Barrier { pass, resource })
+}
+
+/// Number of recorded operations.
+pub fn CompatRecorder.len(r: CompatRecorder) -> u64 { r.ops.len() }
+
+/// Recorded operation at `i`, or `.None` when `i` is out of range.
+pub fn CompatRecorder.op(r: CompatRecorder, i: u64) -> Option<CompatOp> { r.ops.get_cloned(i) }

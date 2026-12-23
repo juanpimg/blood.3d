@@ -1,3 +1,4 @@
 blood3d.core	núcleo	nativo + wasm	std
 blood3d.spikes	test-only	nativo + wasm	std
+blood3d.testing	test-only	nativo + wasm	std
 wasm_smoke	app	wasm32	core
