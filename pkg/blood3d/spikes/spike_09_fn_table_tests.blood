@@ -1,0 +1,14 @@
+namespace blood3d.spikes
+
+fn twice(x: u64) -> u64 { x * 2 }
+fn square(x: u64) -> u64 { x * x }
+fn identity(x: u64) -> u64 { x }
+test "spike 09: table of function pointers" {
+    let table: [fn(u64) -> u64; 3] = [twice, square, identity]
+    let f0 = table[0]
+    let f1 = table[1]
+    let f2 = table[2]
+    assert f0(3) == 6
+    assert f1(3) == 9
+    assert f2(3) == 3
+}

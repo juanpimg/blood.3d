@@ -1,0 +1,10 @@
+namespace blood3d.spikes
+
+test "spike 07: std.simd on x86-64-v3 and wasm simd128" {
+    let a = std.simd.u32x4.from_array([1u32, 2u32, 3u32, 4u32])
+    let b = std.simd.u32x4.from_array([10u32, 20u32, 30u32, 40u32])
+    let c = std.simd.u32x4.max(a, b)
+    assert std.simd.u32x4.lane(c, 0) == 10
+    assert std.simd.u32x4.lane(c, 3) == 40
+    assert std.simd.u32x4.reduce_add(c) == 100
+}

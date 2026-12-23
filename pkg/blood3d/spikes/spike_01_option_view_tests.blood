@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+fn first_even(xs: [u64]) -> Option<view u64> {
+    for i in 0..xs.len() { if xs[i] % 2 == 0 { return .Some(xs[i]) } }
+    .None
+}
+test "spike 01: Option<view T>" {
+    let xs = [1u64, 3u64, 4u64, 6u64]
+    if first_even(xs) is .Some(v) { assert v == 4 } else { assert false }
+    assert first_even([1u64, 3u64]).is_none()
+}

@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+@derive(Copy, std.SoA)
+struct Particle { x: f32, y: f32, life: u16 }
+test "spike 10: @derive(std.SoA)" {
+    let ps = Particle.SoA.new()
+    ps.push(Particle { x: 1.0, y: 2.0, life: 3 })
+    ps.push(Particle { x: 4.0, y: 5.0, life: 6 })
+    assert ps.len() == 2
+    if ps.get_view(1) is .Some(p) { assert p.x == 4.0 } else { assert false }
+}

@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+fn apply(f: (u64) -> u64, x: u64) -> u64 { f(x) }
+fn run(f: () -> ()) { f() }
+test "spike 03: closure capture passed as an argument" {
+    let bump = 3u64
+    assert apply({ x => x + bump }, 4) == 7
+    let seen = 0u64
+    run({ => seen += 5 })
+    assert seen == 5
+}

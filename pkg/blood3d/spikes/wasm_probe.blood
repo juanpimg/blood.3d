@@ -1,0 +1,44 @@
+namespace blood3d.spikes.wasm_probe
+
+// Re-ejecuta en wasm32-unknown-unknown las features que no dependen de hilos
+// ni de host: SIMD (spike 07), tabla de punteros a función (spike 09) y cursor
+// JSON sobre bytes (spike 12). Devuelve el número del primer spike que falla,
+// o 0 si todos pasan.
+
+fn simd_ok() -> bool {
+    let a = std.simd.u32x4.from_array([1u32, 2u32, 3u32, 4u32])
+    let b = std.simd.u32x4.from_array([10u32, 20u32, 30u32, 40u32])
+    let c = std.simd.u32x4.max(a, b)
+    std.simd.u32x4.lane(c, 0) == 10
+        && std.simd.u32x4.lane(c, 3) == 40
+        && std.simd.u32x4.reduce_add(c) == 100
+}
+
+fn twice(x: u64) -> u64 { x * 2 }
+fn square(x: u64) -> u64 { x * x }
+fn identity(x: u64) -> u64 { x }
+
+fn fn_table_ok() -> bool {
+    let table: [fn(u64) -> u64; 3] = [twice, square, identity]
+    let f0 = table[0]
+    let f1 = table[1]
+    let f2 = table[2]
+    f0(3) == 6 && f1(3) == 9 && f2(3) == 3
+}
+
+fn json_ok() -> bool {
+    let bytes = std.bytes.of_str("{\"n\": 7, \"tag\": \"ok\"}")
+    let c = std.json.Cursor.new(bytes.view_of())
+    let n = try { c.field("n").as_u64()? } catch { std.json.Bad { .. } => 0 }
+    let tag = try { c.field("tag").as_str()? } catch { std.json.Bad { .. } => "bad" }
+    n == 7 && tag == "ok"
+}
+
+/// Punto de entrada del probe wasm: 0 si SIMD, tabla de punteros y JSON pasan;
+/// si no, el número del spike que falla.
+pub fn main() -> u8 {
+    if !simd_ok() { return 7u8 }
+    if !fn_table_ok() { return 9u8 }
+    if !json_ok() { return 12u8 }
+    0u8
+}

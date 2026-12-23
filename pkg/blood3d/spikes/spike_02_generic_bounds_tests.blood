@@ -1,0 +1,10 @@
+namespace blood3d.spikes
+
+struct Bag<T: Discard> { items: Vec<T> }
+fn Bag.push<T>(mut b: Bag<T>, move x: T) { b.items.push(move x) }
+test "spike 02: bounds on generic structs" {
+    let b: Bag<u64> = Bag { items: Vec.new() }
+    b.push(7)
+    assert b.items.len() == 1
+    assert b.items[0] == 7
+}

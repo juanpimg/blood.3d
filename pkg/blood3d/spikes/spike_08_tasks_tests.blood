@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+test "spike 08: std.tasks par_map with PoolTasks" {
+    provide { std.tasks.PoolTasks } {
+        let xs = [1u64, 2u64, 3u64, 4u64]
+        let ys = std.tasks.par_map(xs, { x => x * x })
+        assert ys.len() == 4
+        assert ys[0] == 1
+        assert ys[3] == 16
+    }
+}
