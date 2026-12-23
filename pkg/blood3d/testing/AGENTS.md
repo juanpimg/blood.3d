@@ -24,6 +24,12 @@ goldens de `golden.blood` y el arnés de bench de `bench.blood`.
   comparador de 1 LSB con regla de píxeles afectados exacta en enteros.
 - `golden_tests.blood` — round trip PNG exacto, tolerancia de 1 LSB, regla del
   0,1 % y error tipado de tamaño.
+- `frame_golden.blood` — fixtures de frame (`FrameFixture`), `build_fixture`,
+  `draw_triangle`, `draw_cube`, `hash_framebuffer`, `Golden.from_framebuffer`,
+  `dump_framebuffer`, `load_golden` y los hashes congelados `M3_*_HASH`.
+- `frame_golden_tests.blood` — fixtures, 100 ejecuciones por fixture, PNG exacto
+  y comparador de 1 LSB.
+- `goldens/m3_triangle.png` y `goldens/m3_cube.png` — goldens RGBA8 de 64×64.
 - `bench.blood` — arnés de bench: `BenchOptions`, `BenchEntry`, `Baseline`,
   `CompareLimits`, `Regression`, `percentile`, `measure` y el comparador de
   baselines con umbrales en per-mille.
@@ -54,6 +60,13 @@ goldens de `golden.blood` y el arnés de bench de `bench.blood`.
   y `SceneDesc.hash(s) -> [u8; 32]` (BLAKE3 del JSON codificado).
 - `Golden { w, h, pixels }`, `GoldenDiff { max_delta, affected, total }` y
   `GoldenError` (`Empty`, `SizeMismatch`, `PixelCountMismatch`).
+- `FrameFixture` (`Triangle`, `Cube`), `FRAME_GOLDEN_W/H`, `M3_TRIANGLE_PNG`,
+  `M3_CUBE_PNG`, `M3_TRIANGLE_HASH`, `M3_CUBE_HASH`, `FRAME_GOLDEN_BYTES`.
+- `build_fixture(which)`, `draw_triangle(mut fb, state)`, `draw_cube(mut fb, state)`,
+  `cube_vertex(i)`, `hash_bytes(bytes)`,
+  `hash_framebuffer(f) -> [u8; 32]`,
+  `Golden.from_framebuffer(f) fails { GoldenError }`,
+  `dump_framebuffer(f, path)`, `load_golden(path, caps)`.
 - `Golden.new(w, h, pixels) fails { GoldenError }`,
   `Golden.from_png(bytes, caps) fails { image.Error, GoldenError }`,
   `Golden.to_png(g) fails { image.Error }`,
@@ -103,9 +116,32 @@ Todo item `pub` lleva doc comment `///`.
   `affected * 1000 <= total * max_affected_per_mille`, exacto en enteros
   (`1` = 0,1 %).
 
+## Goldens de frame (M3)
+
+- **Dos fixtures, 64×64, todo fijado.** Triángulo con coordenadas NDC
+  fraccionarias y tres colores distintos; cubo indexado de 8 vértices y 36
+  índices con depth test y colores derivados de la posición. Sin cámara, sin
+  reloj y sin aleatoriedad: el hash solo depende del rasterizador y del encode
+  sRGB.
+- **El hash es BLAKE3 del plano de color**, no del depth. `hash_framebuffer`
+  hashea exactamente `Framebuffer.pixels()`.
+- **Los hashes están congelados** en `M3_TRIANGLE_HASH`/`M3_CUBE_HASH` tras
+  revisar el PNG. Un cambio en el rasterizador, en `srgb_encode` o en `mathdet`
+  los cambia y exige revisar el PNG y actualizar ambos en el mismo PR.
+- **El PNG versionado es byte a byte el que emite `Golden.to_png`**: el test
+  re-codifica el golden decodificado y compara los bytes con el fichero.
+- **100 ejecuciones por fixture** dan el mismo hash, y el golden es idéntico en
+  `--dev`, `--release` y `--release --guard`.
+- **Comparador de 1 LSB:** +1 LSB en ≤ 0,1 % de los píxeles acepta, +2 LSB en un
+  píxel rechaza, +1 LSB en > 0,1 % rechaza. Es la misma matriz que usará el carril
+  wasm cuando exista ejecución wasm (Q-12); los píxeles wasm reales quedan
+  pendientes.
+
 ## Frontera
 
-Este paquete puede depender de `gpu`, `image` y `verify` porque es test-only.
+Este paquete puede depender de `gpu`, `image`, `blood3d.render.cpu` y `verify`
+porque es test-only. `frame_golden.blood` **consume** el símbolo público de
+`render.cpu` y compara píxeles: no duplica el rasterizador.
 Una app o bundle de producción no lo incluye. `std.sys` solo se usa en
 `scene_tests.blood` (`provide { std.sys.Host }` para leer
 `scenes/canonical.json`), como permite R-A; `scene.blood` no nombra `std.sys`.

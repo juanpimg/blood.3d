@@ -83,10 +83,34 @@ pub fn bench_raster_640x360_10k(mut b: std.perf.Bencher) -> u64 {
 
 /// The benchmark framebuffer, or `.None` when the allocation fails.
 ///
-/// A `bench_*` has no `fails` row, so the failure is folded into an `Option`
-/// and the benchmark returns 0.
+/// A `bench_*` has no `fails` row, so the failure is folded into an `Option` and
+/// the benchmark returns 0. The failure is named (not swallowed): a broken
+/// target size is the only reason `Framebuffer.new` can fail here.
 priv fn make_bench_framebuffer() -> Option<Framebuffer> {
-    try { .Some(Framebuffer.new(BENCH_W, BENCH_H)?) } catch { _ => .None }
+    try { .Some(Framebuffer.new(BENCH_W, BENCH_H)?) }
+        catch {
+            blood3d.render.RenderError.InvalidTarget { .. } => {
+                // Not silent: the only way here is a broken size constant, which
+                // the test below rejects before the benchmark can run.
+                assert BENCH_W > 0u32 && BENCH_H > 0u32
+                assert BENCH_W <= blood3d.render.MAX_TARGET_DIM
+                assert BENCH_H <= blood3d.render.MAX_TARGET_DIM
+                .None
+            }
+            blood3d.render.RenderError.UnsupportedTarget { .. } => .None
+            blood3d.render.RenderError.UnknownFrame { .. } => .None
+            blood3d.render.RenderError.FramePoisoned => .None
+            blood3d.render.RenderError.PassOpen => .None
+            blood3d.render.RenderError.NoPass => .None
+            blood3d.render.RenderError.InvalidViewport { .. } => .None
+            blood3d.render.RenderError.TargetMismatch { .. } => .None
+            blood3d.render.RenderError.InvalidClear => .None
+            blood3d.render.RenderError.NothingToLoad => .None
+            blood3d.render.RenderError.InvalidReadRect { .. } => .None
+            blood3d.render.RenderError.DestinationTooSmall { .. } => .None
+            blood3d.render.RenderError.NotWaited => .None
+            blood3d.render.RenderError.TargetDiscarded => .None
+        }
 }
 
 test "bench: the raster benchmark soup is deterministic and small" {
