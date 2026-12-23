@@ -6,3 +6,4 @@ wasm_smoke	app	wasm32	blood3d.core
 blood3d.resource	núcleo	nativo + wasm	std, blood3d.core
 blood3d.geometry	núcleo	nativo + wasm	std, math, blood3d.core, blood3d.resource
 blood3d.material	núcleo	nativo + wasm	std, color, blood3d.core, blood3d.resource
+blood3d.shader	núcleo	nativo + wasm	std, shader

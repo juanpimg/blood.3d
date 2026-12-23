@@ -25,7 +25,13 @@ ya posee (`CoreError.describe`).
 | B3D-0008 | `GeometryError.TopologyMismatch` | Dos geometrías no coinciden en topología donde la operación exige que coincidan. | Fusiona o compara solo geometrías de la misma `Topology`. | M2 | `pkg/blood3d/geometry/utils_tests.blood` · `geometry utils: merge rejects a topology mismatch` |
 | B3D-0009 | `GeometryError.NotIndexed` | Una operación que necesita índices recibió geometría no indexada. | Indexa la geometría antes de pedir triángulos o grupos. | M2 | `pkg/blood3d/geometry/utils_tests.blood` · `geometry utils: merge rejects a topology mismatch` |
 
-Los cuatro viven en `blood3d.core` y se mapean con
+| B3D-0010 | `ShaderError.Misaligned` | El offset de un uniform no es múltiplo de su alineación WGSL. | Alinea el offset al `UniformKind.alignment(kind)` del tipo. | M2 | `pkg/blood3d/shader/uniform_tests.blood` · `shader: explicit misaligned uniform is rejected` |
+| B3D-0011 | `ShaderError.DuplicateName` | Otro uniform del grupo ya usa ese nombre. | Renombra el parámetro o reutiliza el existente con `offset_of`. | M2 | `pkg/blood3d/shader/uniform_tests.blood` · `shader: a duplicate name is rejected with its length` |
+| B3D-0012 | `ShaderError.TooLarge` | El grupo superaría `MAX_UNIFORM_BYTES` (64 KiB). | Divide los uniforms en dos grupos/frecuencias o reduce el tamaño. | M2 | `pkg/blood3d/shader/uniform_tests.blood` · `shader: a group over the 64 KiB binding limit fails` |
+| B3D-0013 | `ShaderError.Overlap` | El rango `[offset, offset + size)` de un uniform solapa otro. | Recoloca el offset después del anterior o usa `add` para que lo calcule. | M2 | `pkg/blood3d/shader/uniform_tests.blood` · `shader: an overlapping explicit uniform is rejected` |
+| B3D-0014 | `ShaderError.InvalidSource` | `pkg/shader` rechazó el módulo WGSL. | Corrige la línea que reporta `shader.Error` antes de cargar el programa. | M2 | `pkg/blood3d/shader/program_tests.blood` · `shader: a broken source fails instead of trapping` |
+
+Los cuatro de `core` viven en `blood3d.core` y se mapean con
 `CoreError.b3d_id(e)`; `CoreError.describe(e, mut out)` escribe el
 diagnóstico completo. Los códigos de paquetes posteriores se añaden aquí en
 el hito que los emite.

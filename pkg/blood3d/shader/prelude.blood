@@ -1,0 +1,45 @@
+namespace blood3d.shader
+
+/// Version of the prelude. It rises when a helper's signature or semantics
+/// change, so a cached programme cannot silently mix versions.
+pub const PRELUDE_VERSION: u32 = 1u32
+
+/// The blood.3d prelude: saturation, the linear/sRGB transfer pair and Rec.709
+/// luminance. Every function is pure and side-effect free; it is prepended to
+/// `pkg/shader`'s own prelude, so both sets of helpers are available.
+///
+/// - `b3d_saturate` clamps to `[0, 1]`.
+/// - `b3d_srgb_to_linear` and `b3d_linear_to_srgb` use the exact piecewise sRGB
+///   curve (0.04045 / 0.0031308 thresholds, 2.4 exponent), not a gamma-2.2
+///   approximation, so they invert each other.
+/// - `b3d_luminance` is the Rec.709 luma of a linear color.
+pub const PRELUDE: str = "// blood.3d prelude v1
+fn b3d_saturate(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+fn b3d_srgb_channel_to_linear(c: f32) -> f32 {
+    if c <= 0.04045 { return c / 12.92; }
+    return pow((c + 0.055) / 1.055, 2.4);
+}
+fn b3d_srgb_to_linear(c: vec3f) -> vec3f {
+    return vec3f(b3d_srgb_channel_to_linear(c.x), b3d_srgb_channel_to_linear(c.y), b3d_srgb_channel_to_linear(c.z));
+}
+fn b3d_linear_channel_to_srgb(c: f32) -> f32 {
+    if c <= 0.0031308 { return c * 12.92; }
+    return 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+fn b3d_linear_to_srgb(c: vec3f) -> vec3f {
+    return vec3f(b3d_linear_channel_to_srgb(c.x), b3d_linear_channel_to_srgb(c.y), b3d_linear_channel_to_srgb(c.z));
+}
+fn b3d_luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+"
+
+/// The prelude of `pkg/shader` followed by `PRELUDE`: the whole set of helpers in
+/// scope for a module. `Program.load` only prepends `PRELUDE` because
+/// `pkg/shader` already assembles its own; this function is for a caller that
+/// builds a module itself.
+pub fn full_prelude() -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str(shader.WGSL_PRELUDE)
+    out.push_str("\n")
+    out.push_str(PRELUDE)
+    out.to_str() ?? PRELUDE
+}

@@ -1,0 +1,177 @@
+namespace blood3d.shader
+
+/// Type of a uniform parameter.
+@derive(Copy, Eq, Show)
+pub enum UniformKind {
+    /// One `f32`.
+    F32
+    /// `vec2f`.
+    F32x2
+    /// `vec3f`.
+    F32x3
+    /// `vec4f`.
+    F32x4
+    /// `mat3x3f`; WGSL pads every column to 16 B, so it costs 48.
+    Mat3
+    /// `mat4x4f`.
+    Mat4
+    /// One `u32`.
+    U32
+    /// One `i32`.
+    I32
+    /// A `texture_2d` binding (it lives outside the buffer).
+    Texture2D
+    /// A sampler binding (it lives outside the buffer).
+    Sampler
+}
+
+/// WGSL byte size of `k`. Matrices count their padded columns, so `Mat3` is 48
+/// and `Mat4` is 64. Textures and samplers take no buffer space.
+pub fn UniformKind.byte_size(k: UniformKind) -> u32 {
+    match k {
+        .F32 => 4
+        .F32x2 => 8
+        .F32x3 => 12
+        .F32x4 => 16
+        .Mat3 => 48
+        .Mat4 => 64
+        .U32 => 4
+        .I32 => 4
+        .Texture2D => 0
+        .Sampler => 0
+    }
+}
+
+/// WGSL uniform alignment of `k`: 4 for scalars, 8 for `vec2f`, 16 for
+/// `vec3f`/`vec4f`/matrices and for textures and samplers (which occupy no
+/// buffer space but must still be placed legally).
+pub fn UniformKind.alignment(k: UniformKind) -> u32 {
+    match k {
+        .F32 => 4
+        .F32x2 => 8
+        .F32x3 => 16
+        .F32x4 => 16
+        .Mat3 => 16
+        .Mat4 => 16
+        .U32 => 4
+        .I32 => 4
+        .Texture2D => 16
+        .Sampler => 16
+    }
+}
+
+/// Descriptor of one uniform buffer parameter: its name, type, byte offset and
+/// byte size. It is data (D-04): there is no mutable uniform object and no global
+/// state.
+@derive(Eq)
+pub struct Uniform {
+    /// Name inside the WGSL struct.
+    pub name: str
+    /// Type of the parameter.
+    pub kind: UniformKind
+    /// Byte offset inside the buffer.
+    pub offset: u32
+    /// Byte size, as written in the schema.
+    pub size: u32
+}
+
+/// A group of uniforms of one frequency (D-04): a binding, its parameters and
+/// the raw end of the last placed uniform. `size()` reports it rounded up to 16,
+/// which is how WGSL lays the buffer out; the raw end is what the next offset is
+/// aligned from, so a scalar leaves a 4-byte hole instead of a 16-byte one.
+pub struct UniformsGroup {
+    binding: u32
+    uniforms: Vec<Uniform>
+    end: u32
+}
+
+/// Maximum size of one uniform buffer (the WebGPU binding limit): 64 KiB.
+pub const MAX_UNIFORM_BYTES: u32 = 65536u32
+
+/// Empty group bound at `binding`, with size 0.
+pub fn UniformsGroup.new(binding: u32) -> UniformsGroup {
+    UniformsGroup { binding, uniforms: Vec.new(), end: 0u32 }
+}
+
+/// Appends `name` of type `kind` at the next legally aligned offset and returns
+/// that offset. The name is copied once (owned `str`). The group size always ends
+/// rounded to 16; adding past `MAX_UNIFORM_BYTES` fails with `TooLarge` and leaves
+/// the group as it was.
+pub fn UniformsGroup.add(mut g: UniformsGroup, name: str, kind: UniformKind) -> u32 fails { ShaderError } {
+    if g.offset_of(name).is_some() {
+        fail .DuplicateName { name_len: name.len().to_u32() }
+    }
+    let size = kind.byte_size()
+    // A texture or sampler occupies no buffer space, but it still needs a slot:
+    // it advances the end by one byte so two of them cannot share an offset.
+    let advance = if size == 0u32 { 1u32 } else { size }
+    let align = kind.alignment()
+    let offset = round_up(g.end, align)
+    let end = offset + advance
+    let next = round_up(end, 16u32)
+    if next > MAX_UNIFORM_BYTES {
+        fail .TooLarge { size: next }
+    }
+    g.uniforms.push(Uniform { name: name.clone(), kind, offset, size })
+    g.end = end
+    offset
+}
+
+/// Appends an explicit descriptor. It fails when the offset is not aligned, when
+/// the range overlaps an existing uniform, or when the name repeats; the group is
+/// unchanged in every failure case.
+pub fn UniformsGroup.add_at(mut g: UniformsGroup, move u: Uniform) fails { ShaderError } {
+    let align = u.kind.alignment()
+    if align > 0u32 && u.offset % align != 0u32 {
+        fail .Misaligned { offset: u.offset, alignment: align }
+    }
+    for existing in g.uniforms {
+        if existing.name == u.name {
+            fail .DuplicateName { name_len: u.name.len().to_u32() }
+        }
+        let end = existing.offset + existing.size
+        if u.size > 0u32 && existing.size > 0u32 && u.offset < end && existing.offset < u.offset + u.size {
+            fail .Overlap { offset: u.offset, size: u.size }
+        }
+    }
+    let advance = if u.size == 0u32 { 1u32 } else { u.size }
+    let end = u.offset + advance
+    let next = round_up(end, 16u32)
+    if next > MAX_UNIFORM_BYTES {
+        fail .TooLarge { size: next }
+    }
+    g.uniforms.push(move u)
+    if end > g.end { g.end = end }
+}
+
+/// Offset of the uniform named `name`, or `.None`.
+pub fn UniformsGroup.offset_of(g: UniformsGroup, name: str) -> Option<u32> {
+    for i in 0..g.uniforms.len() {
+        if g.uniforms[i].name == name { return .Some(g.uniforms[i].offset) }
+    }
+    .None
+}
+
+/// The descriptor named `name`, or `.None`.
+pub fn UniformsGroup.uniform(g: UniformsGroup, name: str) -> Option<view Uniform> {
+    for i in 0..g.uniforms.len() {
+        if g.uniforms[i].name == name { return g.uniforms.get_view(i) }
+    }
+    .None
+}
+
+/// Number of uniforms in the group.
+pub fn UniformsGroup.len(g: UniformsGroup) -> u64 { g.uniforms.len() }
+
+/// Size of the group in bytes, always a multiple of 16.
+pub fn UniformsGroup.size(g: UniformsGroup) -> u32 { round_up(g.end, 16u32) }
+
+/// The `@group`/binding slot the group uploads to.
+pub fn UniformsGroup.binding(g: UniformsGroup) -> u32 { g.binding }
+
+/// Rounds `v` up to the next multiple of `to`.
+fn round_up(v: u32, to: u32) -> u32 {
+    if to == 0u32 { return v }
+    let rem = v % to
+    if rem == 0u32 { v } else { v + (to - rem) }
+}
