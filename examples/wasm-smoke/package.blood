@@ -1,0 +1,8 @@
+Package {
+    name: "wasm_smoke"
+    version: "0.1.0"
+    entry: "wasm_smoke.main"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
+    ]
+}
