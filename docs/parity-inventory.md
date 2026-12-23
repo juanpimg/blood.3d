@@ -6,53 +6,53 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 313 (P0 71 · P1 87 · P2 97 · P3 58).
-Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6f1b3`.
+Inventario sha256: `d596a81420b32e9fb44146487802e47b70f9bdb9c87d8f61d305b160b8212eba`.
 
 ## P0 (71)
 
 | ID | three.js | Estado | Hito | Test | Ejemplo | Decisión | Dueño |
 |---|---|---|---|---|---|---|---|
-| C-01 | Camera | pending | M2 | — | — | — | blood3d.scene |
-| C-02 | PerspectiveCamera | pending | M2 | — | — | — | blood3d.scene |
-| C-03 | OrthographicCamera | pending | M2 | — | — | — | blood3d.scene |
+| C-01 | Camera | covered | M2 | pkg/blood3d/scene/camera_tests.blood · camera: projection matches math and round-trips | data-smoke | — | blood3d.scene |
+| C-02 | PerspectiveCamera | covered | M2 | pkg/blood3d/scene/camera_tests.blood · camera: projection matches math and round-trips | data-smoke | — | blood3d.scene |
+| C-03 | OrthographicCamera | covered | M2 | pkg/blood3d/scene/camera_tests.blood · camera: orthographic projection matches math | data-smoke | — | blood3d.scene |
 | Ct-01 | OrbitControls | pending | M12 | — | — | — | blood3d.controls |
-| G-01 | BufferGeometry utilities | pending | M2 | — | — | — | blood3d.geometry |
-| G-02 | BoxGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-03 | PlaneGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-04 | SphereGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-05 | CylinderGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-16 | InstancedBufferGeometry | pending | M2 | — | — | — | blood3d.geometry |
+| G-01 | BufferGeometry utilities | covered | M2 | pkg/blood3d/geometry/utils_tests.blood · geometry utils: merge and to_non_indexed preserve triangles | geometry-gallery | — | blood3d.geometry |
+| G-02 | BoxGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
+| G-03 | PlaneGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: plane faces +Z with 0..1 uvs | geometry-gallery | — | blood3d.geometry |
+| G-04 | SphereGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: sphere normals point outwards and stay unit | geometry-gallery | — | blood3d.geometry |
+| G-05 | CylinderGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
+| G-16 | InstancedBufferGeometry | covered | M2 | pkg/blood3d/geometry/instanced_tests.blood · instanced: a real buffer id is accepted and instances are independent of the base | geometry-gallery | — | blood3d.geometry |
 | H-01 | GridHelper, AxesHelper | pending | M4 | — | — | — | blood3d.debug |
-| L-01 | Light | pending | M2 | — | — | — | blood3d.scene |
-| L-02 | AmbientLight | pending | M2 | — | — | — | blood3d.scene |
-| L-03 | DirectionalLight | pending | M2 | — | — | — | blood3d.scene |
-| L-04 | PointLight | pending | M2 | — | — | — | blood3d.scene |
-| L-05 | SpotLight | pending | M2 | — | — | — | blood3d.scene |
+| L-01 | Light | covered | M2 | pkg/blood3d/scene/light_tests.blood · light: every kind validates its own fields | data-smoke | — | blood3d.scene |
+| L-02 | AmbientLight | covered | M2 | pkg/blood3d/scene/light_tests.blood · light: every kind validates its own fields | data-smoke | — | blood3d.scene |
+| L-03 | DirectionalLight | covered | M2 | pkg/blood3d/scene/light_tests.blood · light: every kind validates its own fields | data-smoke | — | blood3d.scene |
+| L-04 | PointLight | covered | M2 | pkg/blood3d/scene/light_tests.blood · light: every kind validates its own fields | data-smoke | — | blood3d.scene |
+| L-05 | SpotLight | covered | M2 | pkg/blood3d/scene/light_tests.blood · light: fits the ceiling and validates cones | data-smoke | — | blood3d.scene |
 | L-09 | LightShadow | pending | M5 | — | — | — | blood3d.render |
 | L-10 | Shadow maps: Basic, PCF, PCFSoft | pending | M5 | — | — | — | blood3d.render |
 | LD-01 | FileLoader, Loader, LoadingManager, Cache | pending | M15 | — | — | — | blood3d.loaders |
 | LD-02 | Image and texture loaders | pending | M16 | — | — | — | blood3d.loaders.textures |
 | LD-03 | GLTFLoader | pending | M17 | — | — | — | blood3d.loaders.gltf |
-| M-01 | Vector2/3/4 | pending | M2 | — | — | — | blood3d.core |
-| M-02 | Matrix2/3/4 | pending | M2 | — | — | — | blood3d.core |
-| M-03 | Quaternion | pending | M2 | — | — | — | blood3d.core |
-| M-04 | Euler | pending | M2 | — | — | — | blood3d.core |
-| M-05 | Color, ColorManagement | pending | M2 | — | — | — | blood3d.core |
-| M-06 | Box3, Sphere, Plane, Ray, Frustum | pending | M2 | — | — | — | blood3d.core |
-| M-10 | MathUtils | pending | M2 | — | — | — | blood3d.core |
-| M-12 | BufferAttribute | pending | M2 | — | — | — | blood3d.geometry |
-| M-14 | InstancedBufferAttribute, InstancedInterleavedBuffer | pending | M2 | — | — | — | blood3d.geometry |
-| M-16 | BufferGeometry | pending | M2 | — | — | — | blood3d.geometry |
+| M-01 | Vector2/3/4 | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood · mathx: array bridges are lossless | data-smoke | — | blood3d.geometry |
+| M-02 | Matrix2/3/4 | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood · mathx: mat2 and mat3 inverse round-trip | data-smoke | — | blood3d.geometry |
+| M-03 | Quaternion | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood · mathx: quaternions normalize | data-smoke | — | blood3d.geometry |
+| M-04 | Euler | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood · mathx: euler to quaternion matches math and round-trips | data-smoke | — | blood3d.geometry |
+| M-05 | Color, ColorManagement | covered | M2 | pkg/blood3d/material/color_tests.blood · material: srgb round-trips for every byte | data-smoke | — | blood3d.material |
+| M-06 | Box3, Sphere, Plane, Ray, Frustum | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood · mathx: sphere contains, intersects and fits an aabb | data-smoke | — | blood3d.geometry |
+| M-10 | MathUtils | covered | M2 | pkg/blood3d/core/mathx_tests.blood · mathx: smoothstep, ping_pong and euclidean_mod | data-smoke | — | blood3d.core |
+| M-12 | BufferAttribute | covered | M2 | pkg/blood3d/geometry/layout_tests.blood · layout: the typical vertex is 32 B interleaved | data-smoke | — | blood3d.geometry |
+| M-14 | InstancedBufferAttribute, InstancedInterleavedBuffer | covered | M2 | pkg/blood3d/geometry/instanced_tests.blood · instanced: a real buffer id is accepted and instances are independent of the base | data-smoke | — | blood3d.geometry |
+| M-16 | BufferGeometry | covered | M2 | pkg/blood3d/geometry/geometry_tests.blood · geometry: push allocates nothing and reserves exactly | data-smoke | — | blood3d.geometry |
 | M-17 | Object3D, EventDispatcher, Layers | pending | M1 | — | — | — | blood3d.scene |
 | M-18 | Raycaster | pending | M6 | — | — | — | blood3d.scene |
 | M-19 | RenderTarget, RenderTarget3D | pending | M8 | — | — | — | blood3d.resource |
-| M-20 | Uniform, UniformsGroup | pending | M2 | — | — | — | blood3d.render |
-| M-21 | Clock | pending | M2 | — | — | — | blood3d.core |
+| M-20 | Uniform, UniformsGroup | covered | M2 | pkg/blood3d/shader/uniform_tests.blood · shader: uniform offsets follow WGSL alignment | data-smoke | — | blood3d.shader |
+| M-21 | Clock | covered | M2 | pkg/blood3d/core/clock_tests.blood · clock: virtual time only advances with the host timestamp | data-smoke | — | blood3d.core |
 | M-26 | PMREMGenerator | pending | M9 | — | — | — | blood3d.render |
-| Mat-01 | Material | pending | M2 | — | — | — | blood3d.material |
+| Mat-01 | Material | covered | M2 | pkg/blood3d/material/material_tests.blood · material: every MaterialKind has exactly one ShadingModel | data-smoke | — | blood3d.material |
 | Mat-02 | MeshBasicMaterial | pending | M4 | — | — | — | blood3d.material |
 | Mat-03 | MeshStandardMaterial | pending | M9 | — | — | — | blood3d.material |
-| Mat-08 | MeshDepthMaterial | pending | M2 | — | — | — | blood3d.material |
+| Mat-08 | MeshDepthMaterial | covered | M2 | pkg/blood3d/material/material_tests.blood · material: the builders produce the right kind and shading | data-smoke | — | blood3d.material |
 | Mat-12 | LineBasicMaterial | pending | M4 | — | — | — | blood3d.material |
 | Mat-14 | PointsMaterial | pending | M4 | — | — | — | blood3d.material |
 | Mat-16 | ShaderMaterial | pending | M4 | — | — | — | blood3d.material |
@@ -80,7 +80,7 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | S-01 | ShaderMaterial | pending | M4 | — | — | — | blood3d.shader |
 | S-02 | ShaderLib | pending | M7 | — | — | — | blood3d.shader |
 | S-03 | UniformsLib | pending | M7 | — | — | — | blood3d.shader |
-| T-01 | Texture | pending | M2 | — | — | — | blood3d.resource |
+| T-01 | Texture | covered | M2 | pkg/blood3d/resource/store_tests.blood · resource: release at users == 0 waits for gc | data-smoke | — | blood3d.resource |
 | T-03 | DataTexture | pending | M16 | — | — | — | blood3d.resource |
 | T-05 | CubeTexture | pending | M9 | — | — | — | blood3d.resource |
 
@@ -108,12 +108,12 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | E-01 | GLTFExporter | pending | M20 | — | — | — | blood3d.loaders.formats |
 | E-02 | OBJExporter | pending | M20 | — | — | — | blood3d.loaders.formats |
 | E-03 | USDZExporter | pending | M20 | — | — | — | blood3d.loaders.formats |
-| G-06 | TorusGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-07 | TorusKnotGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-08 | CapsuleGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-09 | CircleGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-10 | ConeGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| G-11 | RingGeometry | pending | M2 | — | — | — | blood3d.geometry |
+| G-06 | TorusGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: the closed builders are watertight | geometry-gallery | — | blood3d.geometry |
+| G-07 | TorusKnotGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: the closed builders are watertight | geometry-gallery | — | blood3d.geometry |
+| G-08 | CapsuleGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
+| G-09 | CircleGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
+| G-10 | ConeGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
+| G-11 | RingGeometry | covered | M2 | pkg/blood3d/geometry/builders_tests.blood · geometry: primitive counts are exact | geometry-gallery | — | blood3d.geometry |
 | G-12 | ShapeGeometry | pending | C1-07 | — | — | — | blood3d.geometry |
 | G-14 | ExtrudeGeometry | pending | C1-07 | — | — | — | blood3d.geometry |
 | G-17 | EdgesGeometry | pending | C1-07 | — | — | — | blood3d.geometry |
@@ -129,12 +129,12 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | LD-09 | FBXLoader | pending | M21 | — | — | — | blood3d.loaders.formats |
 | LD-10 | RGBELoader | pending | M16 | — | — | — | blood3d.loaders.textures |
 | LD-16 | Additional loader format | pending | C1-09 | — | — | — | blood3d.loaders.formats |
-| M-07 | InterleavedBuffer, InterleavedBufferAttribute | pending | M2 | — | — | — | blood3d.geometry |
+| M-07 | InterleavedBuffer, InterleavedBufferAttribute | covered | M2 | pkg/blood3d/geometry/instanced_tests.blood · instanced: an interleaved attribute resolves to its offset and stride | data-smoke | — | blood3d.geometry |
 | M-11 | AnimationUtils | pending | M18 | — | — | — | blood3d.animation |
-| M-13 | GLBufferAttribute | pending | M2 | — | — | — | blood3d.geometry |
-| M-22 | Timer | pending | M2 | — | — | — | blood3d.core |
-| M-23 | Curve, CurvePath | pending | M2 | — | — | — | blood3d.core |
-| M-24 | Shape, ShapePath, Path | pending | M2 | — | — | — | blood3d.core |
+| M-13 | GLBufferAttribute | covered | M2 | pkg/blood3d/geometry/instanced_tests.blood · instanced: an instance attribute needs a real buffer id | data-smoke | — | blood3d.geometry |
+| M-22 | Timer | covered | M2 | pkg/blood3d/core/clock_tests.blood · timer: fires once at the duration and stays finished | data-smoke | — | blood3d.core |
+| M-23 | Curve, CurvePath | covered | M2 | pkg/blood3d/geometry/curves_tests.blood · curves: a curve path concatenates its curves | geometry-gallery | — | blood3d.core |
+| M-24 | Shape, ShapePath, Path | covered | M2 | pkg/blood3d/geometry/curves_tests.blood · curves: a shape extracts its outline and holes | geometry-gallery | — | blood3d.core |
 | M-25 | Earcut | pending | C1-07 | — | — | — | blood3d.geometry |
 | M-28 | DataUtils, ImageUtils | pending | M16 | — | — | — | blood3d.core |
 | Mat-04 | MeshPhysicalMaterial | pending | C1-01 | — | — | — | blood3d.material |
@@ -171,10 +171,10 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | T-04 | Data3DTexture, DataArrayTexture | pending | C1-03 | — | — | — | blood3d.resource |
 | T-06 | VideoTexture | pending | M16 | — | — | — | blood3d.resource |
 | T-07 | CompressedTexture | pending | M16 | — | — | — | blood3d.resource |
-| U-03 | BufferGeometryUtils | pending | M2 | — | — | — | blood3d.geometry |
+| U-03 | BufferGeometryUtils | covered | M2 | pkg/blood3d/geometry/utils_tests.blood · geometry utils: edges and wireframe topology | geometry-gallery | — | blood3d.geometry |
 | U-05 | TextureUtils | pending | C1-03 | — | — | — | blood3d.resource |
 | U-06 | ColorUtils | pending | M9 | — | — | — | blood3d.core |
-| U-14 | ShapeUtils | pending | M2 | — | — | — | blood3d.geometry |
+| U-14 | ShapeUtils | covered | M2 | pkg/blood3d/geometry/shape_utils_tests.blood · shape utils: area, winding and triangulation | geometry-gallery | — | blood3d.geometry |
 
 ## P2 (97)
 
