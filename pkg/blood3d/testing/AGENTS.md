@@ -3,7 +3,8 @@
 Arnés **test-only** de `blood.3d`: compatibilidad GPU modelada como metadatos y
 smoke tests sobre `Gpu.Sim`. No entra en un bundle de producción, no nombra FFI
 ni `ui`, y no tiene código de producción propio salvo el modelo de
-`gpu_compat.blood` y la descripción de escena de `scene.blood`.
+`gpu_compat.blood`, la descripción de escena de `scene.blood` y el arnés de
+goldens de `golden.blood`.
 
 ## Ficheros
 
@@ -19,6 +20,10 @@ ni `ui`, y no tiene código de producción propio salvo el modelo de
   `hash`.
 - `scene_tests.blood` — carga de la escena canónica, round trip con hash
   estable y rechazo de escenas semánticamente rotas.
+- `golden.blood` — arnés de goldens PNG: `Golden` (RGBA8), `GoldenDiff` y el
+  comparador de 1 LSB con regla de píxeles afectados exacta en enteros.
+- `golden_tests.blood` — round trip PNG exacto, tolerancia de 1 LSB, regla del
+  0,1 % y error tipado de tamaño.
 - `scenes/canonical.json` — escena canónica de fixtures: una cámara
   perspectiva, una luz direccional y un cubo.
 
@@ -41,6 +46,13 @@ ni `ui`, y no tiene código de producción propio salvo el modelo de
 - `SceneDesc.decode(text) fails { std.json.Bad, SceneError }`,
   `SceneDesc.validate(s) fails { SceneError }`, `SceneDesc.encode(s) -> str`
   y `SceneDesc.hash(s) -> [u8; 32]` (BLAKE3 del JSON codificado).
+- `Golden { w, h, pixels }`, `GoldenDiff { max_delta, affected, total }` y
+  `GoldenError` (`Empty`, `SizeMismatch`, `PixelCountMismatch`).
+- `Golden.new(w, h, pixels) fails { GoldenError }`,
+  `Golden.from_png(bytes, caps) fails { image.Error, GoldenError }`,
+  `Golden.to_png(g) fails { image.Error }`,
+  `Golden.diff(expected, actual) fails { GoldenError }` y
+  `GoldenDiff.within(d, max_lsb, max_affected_per_mille) -> bool`.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -68,6 +80,16 @@ Todo item `pub` lleva doc comment `///`.
   norma 1 en rotaciones con tolerancia `1e-6`. Un vector mal formado se
   reporta con el error de su dueño (`UnknownCamera`, `UnknownLight` o
   `UnknownPrimitive`), porque `SceneError` no tiene una variante de longitud.
+- **Todo golden es RGBA8, decodifique lo que decodifique.** `Golden.from_png`
+  no mira `Header.channels`: `image.decode_into` siempre escribe RGBA8 (un PNG
+  opaco lleva 3 canales en el header pero 4 bytes por píxel), así que solo se
+  valida `w*h*4` bytes; por eso `GoldenError` no tiene variante "not RGBA".
+  `Golden.to_png` puede emitir RGB si todo alfa es 255; el round trip usa alfa
+  variado para ejercitar el camino RGBA.
+- **El comparador mide píxeles, no bytes.** `affected` cuenta píxeles con algún
+  canal distinto y `max_delta` es el máximo delta por canal; `within` usa
+  `affected * 1000 <= total * max_affected_per_mille`, exacto en enteros
+  (`1` = 0,1 %).
 
 ## Frontera
 
@@ -83,6 +105,7 @@ BLOOD="$HOME/.blood/bin/blood"
 
 "$BLOOD" test pkg/blood3d/testing     # tests del paquete
 "$BLOOD" test pkg/blood3d/testing -k scene   # solo la escena canónica
+"$BLOOD" test pkg/blood3d/testing -k golden  # solo los goldens PNG
 "$BLOOD" check                        # typecheck del workspace
 "$BLOOD" lint                         # 0 findings en código propio
 tools/gen-packages.sh --check         # tabla de paquetes al día

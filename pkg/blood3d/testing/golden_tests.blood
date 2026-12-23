@@ -1,0 +1,64 @@
+namespace blood3d.testing
+
+fn solid(w: u32, h: u32, value: u8) -> Golden fails { GoldenError } {
+    let n = w.to_u64() * h.to_u64()
+    let px = Vec.with_capacity<u8>(n * 4u64)
+    for _ in 0..n {
+        px.push(value); px.push(value); px.push(value); px.push(255u8)
+    }
+    Golden.new(w, h, px)?
+}
+
+test "golden: exact PNG round trip" {
+    let g = Golden.new(2u32, 2u32,
+        [10u8, 20u8, 30u8, 255u8, 1u8, 2u8, 3u8, 4u8,
+         5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8])?
+    let png = g.to_png()?
+    let back = Golden.from_png(png, image.Caps.default())?
+    assert back.w == 2
+    assert back.h == 2
+    let d = Golden.diff(g, back)?
+    assert d.max_delta == 0
+    assert d.affected == 0
+    assert d.within(0u8, 0u64)
+}
+
+test "golden: 1 LSB is accepted and 2 LSB rejected" {
+    let base = Golden.new(1u32, 1u32, [10u8, 20u8, 30u8, 255u8])?
+    let one = Golden.new(1u32, 1u32, [11u8, 20u8, 30u8, 255u8])?
+    let two = Golden.new(1u32, 1u32, [12u8, 20u8, 30u8, 255u8])?
+    let d1 = Golden.diff(base, one)?
+    assert d1.max_delta == 1
+    assert d1.affected == 1
+    assert d1.within(1u8, 1000u64)
+    assert !d1.within(0u8, 1000u64)
+    let d2 = Golden.diff(base, two)?
+    assert d2.max_delta == 2
+    assert !d2.within(1u8, 1000u64)
+}
+
+test "golden: the 0.1% pixel rule is exact" {
+    let a = solid(100u32, 100u32, 10u8)?
+    let b = solid(100u32, 100u32, 10u8)?
+    b.pixels[0] = 11u8
+    let d = Golden.diff(a, b)?
+    assert d.total == 10000
+    assert d.affected == 1
+    assert d.within(1u8, 1u64)
+    for i in 1..12u64 { b.pixels[i * 4u64] = 11u8 }
+    let d2 = Golden.diff(a, b)?
+    assert d2.affected == 12
+    assert !d2.within(1u8, 1u64)
+}
+
+test "golden: size mismatch is a typed error" {
+    let a = Golden.new(1u32, 1u32, [0u8, 0u8, 0u8, 255u8])?
+    let b = Golden.new(2u32, 1u32, [0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8])?
+    let got: Option<(u64, u64)> = try { Golden.diff(a, b)?; .None }
+        catch {
+            GoldenError.SizeMismatch { expected, actual } => .Some((expected, actual))
+            GoldenError.Empty => .None
+            GoldenError.PixelCountMismatch { .. } => .None
+        }
+    assert got == .Some((4u64, 8u64))
+}
