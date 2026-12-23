@@ -1,155 +1,155 @@
-P2-math-box2	P2	Box2	unassigned
-P2-math-cylindrical	P2	Cylindrical	unassigned
-P2-math-line3	P2	Line3	unassigned
-P2-math-spherical	P2	Spherical, SphericalHarmonics3	unassigned
-P2-math-triangle	P2	Triangle	unassigned
-P2-math-interpolant	P2	Interpolant	unassigned
-P2-curve-bezier	P2	CubicBezierCurve, CubicBezierCurve3, QuadraticBezierCurve, QuadraticBezierCurve3	unassigned
-P2-curve-arc-ellipse	P2	ArcCurve, EllipseCurve, LineCurve, LineCurve3, SplineCurve	unassigned
-P2-curve-nurbs	P2	NURBSCurve, NURBSSurface, NURBSVolume, NURBSUtils, CurveExtras	unassigned
-P2-extras-generators	P2	CubeMapGenerator, BackgroundBlurGenerator	unassigned
-P2-camera-array	P2	ArrayCamera	unassigned
-P2-camera-stereo	P2	StereoCamera	unassigned
-P2-object-line-loop	P2	LineLoop	unassigned
-P2-object-clipping-group	P2	ClippingGroup	unassigned
-P2-object-reflector	P2	Reflector, Refractor	unassigned
-P2-object-water	P2	Water, Water2Mesh, WaterMesh	unassigned
-P2-object-sky	P2	Sky, SkyMesh, GroundedSkybox	unassigned
-P2-object-marching-cubes	P2	MarchingCubes	unassigned
-P2-object-lensflare	P2	Lensflare, LensflareMesh	unassigned
-P2-object-gaussian-splat	P2	GaussianSplat, Impostor	unassigned
-P2-object-shadow-mesh	P2	ShadowMesh	unassigned
-P2-geometry-polyhedron	P2	PolyhedronGeometry, DodecahedronGeometry, IcosahedronGeometry, OctahedronGeometry, TetrahedronGeometry	unassigned
-P2-geometry-lathe	P2	LatheGeometry	unassigned
-P2-geometry-tube	P2	TubeGeometry	unassigned
-P2-geometry-wireframe	P2	WireframeGeometry	unassigned
-P2-geometry-parametric	P2	ParametricGeometry, ParametricFunctions	unassigned
-P2-geometry-convex	P2	ConvexGeometry	unassigned
-P2-geometry-rounded-box	P2	RoundedBoxGeometry	unassigned
-P2-geometry-decal	P2	DecalGeometry	unassigned
-P2-geometry-text	P2	TextGeometry, FontLoader	unassigned
-P2-texture-compressed	P2	CompressedArrayTexture, CompressedCubeTexture	unassigned
-P2-texture-depth	P2	DepthTexture, CubeDepthTexture	unassigned
-P2-texture-framebuffer	P2	FramebufferTexture, ExternalTexture	unassigned
-P2-texture-html	P2	HTMLTexture, VideoFrameTexture	unassigned
-P2-texture-source	P2	TextureSource	unassigned
-P2-light-rect-area	P2	RectAreaLight, RectAreaLightUniformsLib, RectAreaLightTexturesLib	unassigned
-P2-light-sun	P2	SunLight, SunLightShadow, SunShadowNode	unassigned
-P2-light-probe	P2	LightProbe, LightProbeGenerator	unassigned
-P2-light-ies	P2	IESSpotLight	unassigned
-P2-scene-fog	P2	Fog, FogExp2	unassigned
-P2-helper-light	P2	DirectionalLightHelper, HemisphereLightHelper, PointLightHelper, SpotLightHelper	unassigned
-P2-helper-box-plane	P2	Box3Helper, PlaneHelper	unassigned
-P2-helper-grid	P2	PolarGridHelper	unassigned
-P2-helper-skeleton	P2	SkeletonHelper	unassigned
-P2-helper-texture-view	P2	TextureHelper, ViewHelper	unassigned
-P2-helper-vertex-normals	P2	VertexNormalsHelper, VertexTangentsHelper	unassigned
-P2-helper-light-probe	P2	LightProbeHelper, LightProbeGridHelper	unassigned
-P2-helper-octree	P2	OctreeHelper	unassigned
-P2-controls-arcball	P2	ArcballControls	unassigned
-P2-controls-transform	P2	TransformControls	unassigned
-P2-effects-anaglyph	P2	AnaglyphEffect	unassigned
-P2-effects-ascii	P2	AsciiEffect	unassigned
-P2-effects-outline-stereo	P2	OutlineEffect, StereoEffect, ParallaxBarrierEffect	unassigned
-P2-environment-room	P2	RoomEnvironment	unassigned
-P2-environment-debug	P2	DebugEnvironment, ColorEnvironment	unassigned
-P2-exporter-draco	P2	DRACOExporter	unassigned
-P2-exporter-exr-ktx2	P2	EXRExporter, KTX2Exporter	unassigned
-P2-exporter-ply	P2	PLYExporter	unassigned
-P2-exporter-stl	P2	STLExporter	unassigned
-P2-generator-city	P2	CityGenerator, city/*	unassigned
-P2-generator-nature	P2	ForestGenerator, TerrainGenerator, TreeGenerator	unassigned
-P2-gpgpu-bitonic-sort	P2	BitonicSort	unassigned
-P2-gpgpu-prefix-sum	P2	PrefixSum, CountingSort	unassigned
-P2-interactive-html-mesh	P2	HTMLMesh	unassigned
-P2-interactive-group	P2	InteractiveGroup, InteractionManager	unassigned
-P2-interactive-selection	P2	SelectionBox, SelectionHelper	unassigned
-P2-lines-line2	P2	Line2, LineGeometry, LineMaterial	unassigned
-P2-lines-line-segments2	P2	LineSegments2, LineSegmentsGeometry	unassigned
-P2-lines-wireframe	P2	Wireframe, WireframeGeometry2	unassigned
-P2-loader-ktx2	P2	KTX2Loader	unassigned
-P2-loader-dds	P2	DDSLoader, PVRLoader, KTXLoader	unassigned
-P2-loader-hdr	P2	HDRLoader, HDRCubeTextureLoader, UltraHDRLoader	unassigned
-P2-loader-svg	P2	SVGLoader	unassigned
-P2-loader-usd	P2	USDLoader, USDZLoader, USDComposer	unassigned
-P2-loader-gaussian-splat	P2	SPLATLoader, KSPLATLoader, SPZLoader, GaussianSplatPLYLoader, GLTFGaussianSplatLoaderExtension	unassigned
-P2-post-bloom	P2	BloomPass	unassigned
-P2-post-bokeh	P2	BokehPass	unassigned
-P2-post-antialias	P2	SMAAPass, SSAARenderPass	unassigned
-P2-post-style	P2	DotScreenPass, HalftonePass, FilmPass, AfterimagePass, GlitchPass	unassigned
-P2-post-color	P2	LUTPass, TexturePass, CubeTexturePass, ClearPass, MaskPass	unassigned
-P2-post-pixelated	P2	RenderPixelatedPass, RenderTransitionPass	unassigned
-P2-modifier-curve	P2	CurveModifier, CurveModifierGPU	unassigned
-P2-modifier-simplify	P2	SimplifyModifier, EdgeSplitModifier, TessellateModifier	unassigned
-P2-utils-scene-optimizer	P2	SceneOptimizer	unassigned
-P2-utils-uv	P2	unwrapUVs, UVsDebug, GutterFillGenerator, SeamStitchGenerator	unassigned
-P2-utils-shadow-map-viewer	P2	ShadowMapViewer, ShadowMapViewerGPU	unassigned
-P2-utils-worker-pool	P2	WorkerPool, Reprojection	unassigned
-P2-tsl-display	P2	BloomNode, FXAANode, SMAANode, SSAONode, GTAONode, SSRNode, SSGINode, DepthOfFieldNode, MotionBlur, TAAUNode, TRAANode	unassigned
-P2-tsl-lighting	P2	ClusteredLightsNode, DynamicLightsNode, LightProbeGridNode, AmbientLightDataNode, DirectionalLightDataNode, HemisphereLightDataNode, PointLightDataNode, SpotLightDataNode	unassigned
-P2-tsl-utils	P2	Bayer, curlNoise, voronoiNoise, RNoise, Raymarching, SoftParticles, SpecularHelpers, TAAUtils	unassigned
-P2-webxr-buttons	P2	ARButton, VRButton, XRButton	unassigned
-P2-webxr-controllers	P2	XRControllerModelFactory, OculusHandModel, OculusHandPointerModel, XRHandMeshModel, XRHandModelFactory, XRHandPrimitiveModel	unassigned
-P2-webxr-planes	P2	XRPlanes, XREstimatedLight	unassigned
-P2-audio-listener	P2	AudioListener, Audio, PositionalAudio, AudioContext	unassigned
-P2-audio-analyser	P2	AudioAnalyser	unassigned
-P2-animation-ccdik	P2	CCDIKSolver	unassigned
-P2-shadow-vsm	P2	VSMShadowMap	unassigned
-P3-libs-draco	P3	draco	unassigned
-P3-libs-basis	P3	basis_transcoder	unassigned
-P3-libs-ktx-parse	P3	ktx-parse	unassigned
-P3-libs-meshopt	P3	meshopt_decoder, meshopt_simplifier, meshopt_clusterizer	unassigned
-P3-libs-fflate	P3	fflate	unassigned
-P3-libs-zstddec	P3	zstddec	unassigned
-P3-libs-utif	P3	utif	unassigned
-P3-libs-mikktspace	P3	mikktspace	unassigned
-P3-libs-lil-gui	P3	lil-gui	unassigned
-P3-libs-stats	P3	stats	unassigned
-P3-libs-chevrotain	P3	chevrotain	unassigned
-P3-libs-motion-controllers	P3	motion-controllers	unassigned
-P3-libs-potpack	P3	potpack	unassigned
-P3-libs-tween	P3	tween	unassigned
-P3-libs-demuxer-mp4	P3	demuxer_mp4	unassigned
-P3-shader-blur	P3	HorizontalBlurShader, VerticalBlurShader, TriangleBlurShader, FocusShader	unassigned
-P3-shader-color	P3	BrightnessContrastShader, ColorCorrectionShader, ColorifyShader, HueSaturationShader, LuminosityShader, SepiaShader, TechnicolorShader, VignetteShader, BleachBypassShader	unassigned
-P3-shader-glitch	P3	DigitalGlitch, RGBShiftShader, MirrorShader, KaleidoShader	unassigned
-P3-shader-halftone	P3	DotScreenShader, HalftoneShader	unassigned
-P3-shader-convolution	P3	ConvolutionShader, SobelOperatorShader	unassigned
-P3-shader-tilt-shift	P3	HorizontalTiltShiftShader, VerticalTiltShiftShader	unassigned
-P3-shader-film	P3	FilmShader, AfterimageShader, ToonShader, VelocityShader, VolumeShader	unassigned
-P3-shader-bokeh	P3	BokehShader, BokehShader2	unassigned
-P3-shader-copy-output	P3	CopyShader, OutputShader, LuminosityHighPassShader	unassigned
-P3-misc-gpu-computation	P3	GPUComputationRenderer	unassigned
-P3-misc-md2-character	P3	MD2Character, MD2CharacterComplex, MorphAnimMesh, MorphBlendMesh	unassigned
-P3-misc-sculptor	P3	Sculptor, SculptorMesh, SculptorTools, SculptorUtils	unassigned
-P3-misc-convex-object-breaker	P3	ConvexObjectBreaker	unassigned
-P3-misc-gyroscope	P3	Gyroscope	unassigned
-P3-misc-loading-screen	P3	LoadingScreen	unassigned
-P3-misc-progressive-light-map	P3	ProgressiveLightMapGPU	unassigned
-P3-misc-roller-coaster	P3	RollerCoaster	unassigned
-P3-misc-tube-painter	P3	TubePainter	unassigned
-P3-misc-volume	P3	Volume, VolumeSlice	unassigned
-P3-offscreencanvas-jank	P3	jank	unassigned
-P3-offscreencanvas-worker	P3	offscreen, scene	unassigned
-P3-physics-ammo	P3	AmmoPhysics	unassigned
-P3-physics-jolt	P3	JoltPhysics	unassigned
-P3-physics-rapier	P3	RapierPhysics	unassigned
-P3-renderer-css2d	P3	CSS2DRenderer, CSS3DRenderer	unassigned
-P3-renderer-svg	P3	SVGRenderer, Projector	unassigned
-P3-webxr-text2d	P3	Text2D	unassigned
-P3-webxr-webgl-fallback	P3	WebGLXRFallback	unassigned
-P3-inspector-ui	P3	Inspector, tabs/*, ui/*	unassigned
-P3-inspector-color-grading	P3	ColorGrading extension	unassigned
-P3-inspector-tsl-graph	P3	TSLGraphEditor, TSLGraphLoader	unassigned
-P3-transpiler	P3	Transpiler, AST, GLSLDecoder, ShaderToyDecoder, TSLEncoder, WGSLEncoder, Linker, TranspilerUtils	unassigned
-P3-pipeline-meshlet	P3	MeshletDrawingPipeline	unassigned
-P3-pipeline-visibility-buffer	P3	VisibilityBufferDrawingPipeline	unassigned
-P3-lighting-vxgi	P3	VXGI	unassigned
-P3-lighting-radiosity	P3	RayTracedRadiosity	unassigned
-P3-lighting-lightmapper	P3	LightMapper	unassigned
-P3-lighting-clustered	P3	ClusteredLighting	unassigned
-P3-csm	P3	CSM, CSMFrustum, CSMHelper, CSMShader, CSMShadowNode	unassigned
-P3-loader-tiff	P3	TIFFLoader	unassigned
-P3-loader-lut	P3	LUT3dlLoader, LUTCubeLoader, LUTImageLoader	unassigned
-P3-loader-ies	P3	IESLoader	unassigned
-P3-loader-vox-gcode	P3	VOXLoader, GCodeLoader	unassigned
+P2-animation-ccdik	P2	CCDIKSolver (examples/jsm/animation/CCDIKSolver.js)	blood3d.animation
+P2-audio-analyser	P2	AudioAnalyser (src/audio/AudioAnalyser.js)	blood3d.host.web.audio
+P2-audio-listener	P2	AudioListener (src/audio/AudioListener.js), Audio (src/audio/Audio.js), PositionalAudio (src/audio/PositionalAudio.js), AudioContext (src/audio/AudioContext.js)	blood3d.host.web.audio
+P2-camera-array	P2	ArrayCamera (src/cameras/ArrayCamera.js)	blood3d.scene
+P2-camera-stereo	P2	StereoCamera (src/cameras/StereoCamera.js)	blood3d.scene
+P2-controls-arcball	P2	ArcballControls (examples/jsm/controls/ArcballControls.js)	blood3d.controls
+P2-controls-transform	P2	TransformControls (examples/jsm/controls/TransformControls.js)	blood3d.controls
+P2-curve-arc-ellipse	P2	ArcCurve (src/extras/curves/ArcCurve.js), EllipseCurve (src/extras/curves/EllipseCurve.js), LineCurve (src/extras/curves/LineCurve.js), LineCurve3 (src/extras/curves/LineCurve3.js), SplineCurve (src/extras/curves/SplineCurve.js)	blood3d.core
+P2-curve-bezier	P2	CubicBezierCurve (src/extras/curves/CubicBezierCurve.js), CubicBezierCurve3 (src/extras/curves/CubicBezierCurve3.js), QuadraticBezierCurve (src/extras/curves/QuadraticBezierCurve.js), QuadraticBezierCurve3 (src/extras/curves/QuadraticBezierCurve3.js)	blood3d.core
+P2-curve-nurbs	P2	NURBSCurve (examples/jsm/curves/NURBSCurve.js), NURBSSurface (examples/jsm/curves/NURBSSurface.js), NURBSVolume (examples/jsm/curves/NURBSVolume.js), NURBSUtils (examples/jsm/curves/NURBSUtils.js), CurveExtras (examples/jsm/curves/CurveExtras.js)	blood3d.core
+P2-effects-anaglyph	P2	AnaglyphEffect (examples/jsm/effects/AnaglyphEffect.js), AnaglyphPassNode (examples/jsm/tsl/display/AnaglyphPassNode.js)	blood3d.render.post
+P2-effects-ascii	P2	AsciiEffect (examples/jsm/effects/AsciiEffect.js)	blood3d.host.web.dom
+P2-effects-outline-stereo	P2	OutlineEffect (examples/jsm/effects/OutlineEffect.js), StereoEffect (examples/jsm/effects/StereoEffect.js), ParallaxBarrierEffect (examples/jsm/effects/ParallaxBarrierEffect.js)	blood3d.render.post
+P2-environment-debug	P2	DebugEnvironment (examples/jsm/environments/DebugEnvironment.js), ColorEnvironment (examples/jsm/environments/ColorEnvironment.js)	blood3d.scene
+P2-environment-room	P2	RoomEnvironment (examples/jsm/environments/RoomEnvironment.js)	blood3d.scene
+P2-exporter-draco	P2	DRACOExporter (examples/jsm/exporters/DRACOExporter.js)	blood3d.loaders.formats
+P2-exporter-exr-ktx2	P2	EXRExporter (examples/jsm/exporters/EXRExporter.js), KTX2Exporter (examples/jsm/exporters/KTX2Exporter.js)	blood3d.loaders.formats
+P2-exporter-ply	P2	PLYExporter (examples/jsm/exporters/PLYExporter.js)	blood3d.loaders.formats
+P2-exporter-stl	P2	STLExporter (examples/jsm/exporters/STLExporter.js)	blood3d.loaders.formats
+P2-extras-generators	P2	CubeMapGenerator (src/extras/CubeMapGenerator.js), BackgroundBlurGenerator (src/extras/BackgroundBlurGenerator.js)	blood3d.render.gpu
+P2-generator-city	P2	CityGenerator (examples/jsm/generators/CityGenerator.js), city/* (examples/jsm/generators/city/)	blood3d.scene
+P2-generator-nature	P2	ForestGenerator (examples/jsm/generators/ForestGenerator.js), TerrainGenerator (examples/jsm/generators/TerrainGenerator.js), TreeGenerator (examples/jsm/generators/TreeGenerator.js)	blood3d.scene
+P2-geometry-convex	P2	ConvexGeometry (examples/jsm/geometries/ConvexGeometry.js), ConvexHull (examples/jsm/math/ConvexHull.js)	blood3d.geometry
+P2-geometry-decal	P2	DecalGeometry (examples/jsm/geometries/DecalGeometry.js)	blood3d.geometry
+P2-geometry-lathe	P2	LatheGeometry (src/geometries/LatheGeometry.js)	blood3d.geometry
+P2-geometry-parametric	P2	ParametricGeometry (examples/jsm/geometries/ParametricGeometry.js), ParametricFunctions (examples/jsm/geometries/ParametricFunctions.js)	blood3d.geometry
+P2-geometry-polyhedron	P2	PolyhedronGeometry (src/geometries/PolyhedronGeometry.js), DodecahedronGeometry (src/geometries/DodecahedronGeometry.js), IcosahedronGeometry (src/geometries/IcosahedronGeometry.js), OctahedronGeometry (src/geometries/OctahedronGeometry.js), TetrahedronGeometry (src/geometries/TetrahedronGeometry.js)	blood3d.geometry
+P2-geometry-rounded-box	P2	RoundedBoxGeometry (examples/jsm/geometries/RoundedBoxGeometry.js)	blood3d.geometry
+P2-geometry-text	P2	TextGeometry (examples/jsm/geometries/TextGeometry.js), FontLoader (examples/jsm/loaders/FontLoader.js)	blood3d.geometry
+P2-geometry-tube	P2	TubeGeometry (src/geometries/TubeGeometry.js)	blood3d.geometry
+P2-geometry-wireframe	P2	WireframeGeometry (src/geometries/WireframeGeometry.js)	blood3d.geometry
+P2-gpgpu-bitonic-sort	P2	BitonicSort (examples/jsm/gpgpu/BitonicSort.js), ComputeNode (src/nodes/gpgpu/ComputeNode.js)	blood3d.render.gpu
+P2-gpgpu-prefix-sum	P2	PrefixSum (examples/jsm/gpgpu/PrefixSum.js), CountingSort (examples/jsm/gpgpu/CountingSort.js)	blood3d.render.gpu
+P2-helper-box-plane	P2	Box3Helper (src/helpers/Box3Helper.js), PlaneHelper (src/helpers/PlaneHelper.js)	blood3d.debug
+P2-helper-grid	P2	PolarGridHelper (src/helpers/PolarGridHelper.js)	blood3d.debug
+P2-helper-light	P2	DirectionalLightHelper (src/helpers/DirectionalLightHelper.js), HemisphereLightHelper (src/helpers/HemisphereLightHelper.js), PointLightHelper (src/helpers/PointLightHelper.js), SpotLightHelper (src/helpers/SpotLightHelper.js), RectAreaLightHelper (examples/jsm/helpers/RectAreaLightHelper.js)	blood3d.debug
+P2-helper-light-probe	P2	LightProbeHelper (examples/jsm/helpers/LightProbeHelper.js), LightProbeGridHelper (examples/jsm/helpers/LightProbeGridHelper.js)	blood3d.debug
+P2-helper-octree	P2	OctreeHelper (examples/jsm/helpers/OctreeHelper.js), Octree (examples/jsm/math/Octree.js)	blood3d.debug
+P2-helper-skeleton	P2	SkeletonHelper (src/helpers/SkeletonHelper.js)	blood3d.debug
+P2-helper-texture-view	P2	TextureHelper (examples/jsm/helpers/TextureHelper.js), ViewHelper (examples/jsm/helpers/ViewHelper.js)	blood3d.debug
+P2-helper-vertex-normals	P2	VertexNormalsHelper (examples/jsm/helpers/VertexNormalsHelper.js), VertexTangentsHelper (examples/jsm/helpers/VertexTangentsHelper.js)	blood3d.debug
+P2-interactive-group	P2	InteractiveGroup (examples/jsm/interactive/InteractiveGroup.js), InteractionManager (examples/jsm/interaction/InteractionManager.js)	blood3d.host.web.dom
+P2-interactive-html-mesh	P2	HTMLMesh (examples/jsm/interactive/HTMLMesh.js)	blood3d.host.web.dom
+P2-interactive-selection	P2	SelectionBox (examples/jsm/interactive/SelectionBox.js), SelectionHelper (examples/jsm/interactive/SelectionHelper.js)	blood3d.debug
+P2-light-ies	P2	IESSpotLight (src/lights/webgpu/IESSpotLight.js), IESLoader (examples/jsm/loaders/IESLoader.js)	blood3d.scene
+P2-light-probe	P2	LightProbe (src/lights/LightProbe.js), LightProbeGenerator (examples/jsm/lights/LightProbeGenerator.js)	blood3d.scene
+P2-light-rect-area	P2	RectAreaLight (src/lights/RectAreaLight.js), RectAreaLightUniformsLib (examples/jsm/lights/RectAreaLightUniformsLib.js), RectAreaLightTexturesLib (examples/jsm/lights/RectAreaLightTexturesLib.js)	blood3d.scene
+P2-light-sun	P2	SunLight (examples/jsm/lights/SunLight.js), SunLightShadow (examples/jsm/lights/SunLightShadow.js), SunShadowNode (examples/jsm/lights/SunShadowNode.js)	blood3d.scene
+P2-lines-line-segments2	P2	LineSegments2 (examples/jsm/lines/LineSegments2.js), LineSegmentsGeometry (examples/jsm/lines/LineSegmentsGeometry.js)	blood3d.geometry
+P2-lines-line2	P2	Line2 (examples/jsm/lines/Line2.js), LineGeometry (examples/jsm/lines/LineGeometry.js), LineMaterial (examples/jsm/lines/LineMaterial.js)	blood3d.geometry
+P2-lines-wireframe	P2	Wireframe (examples/jsm/lines/Wireframe.js), WireframeGeometry2 (examples/jsm/lines/WireframeGeometry2.js)	blood3d.geometry
+P2-loader-dds	P2	DDSLoader (examples/jsm/loaders/DDSLoader.js), PVRLoader (examples/jsm/loaders/PVRLoader.js), KTXLoader (examples/jsm/loaders/KTXLoader.js)	blood3d.loaders.textures
+P2-loader-gaussian-splat	P2	SPLATLoader (examples/jsm/loaders/SPLATLoader.js), KSPLATLoader (examples/jsm/loaders/KSPLATLoader.js), SPZLoader (examples/jsm/loaders/SPZLoader.js), GaussianSplatPLYLoader (examples/jsm/loaders/GaussianSplatPLYLoader.js), GLTFGaussianSplatLoaderExtension (examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js)	blood3d.loaders.formats
+P2-loader-hdr	P2	HDRLoader (examples/jsm/loaders/HDRLoader.js), HDRCubeTextureLoader (examples/jsm/loaders/HDRCubeTextureLoader.js), UltraHDRLoader (examples/jsm/loaders/UltraHDRLoader.js)	blood3d.loaders.textures
+P2-loader-ktx2	P2	KTX2Loader (examples/jsm/loaders/KTX2Loader.js)	blood3d.loaders.textures
+P2-loader-svg	P2	SVGLoader (examples/jsm/loaders/SVGLoader.js)	blood3d.loaders.formats
+P2-loader-usd	P2	USDLoader (examples/jsm/loaders/USDLoader.js), USDZLoader (examples/jsm/loaders/USDZLoader.js), USDComposer (examples/jsm/loaders/usd/USDComposer.js)	blood3d.loaders.formats
+P2-math-box2	P2	Box2 (src/math/Box2.js)	blood3d.core
+P2-math-cylindrical	P2	Cylindrical (src/math/Cylindrical.js)	blood3d.core
+P2-math-interpolant	P2	Interpolant (src/math/Interpolant.js), interpolants/* (src/math/interpolants/)	blood3d.core
+P2-math-line3	P2	Line3 (src/math/Line3.js)	blood3d.core
+P2-math-spherical	P2	Spherical (src/math/Spherical.js), SphericalHarmonics3 (src/math/SphericalHarmonics3.js)	blood3d.core
+P2-math-triangle	P2	Triangle (src/math/Triangle.js)	blood3d.core
+P2-modifier-curve	P2	CurveModifier (examples/jsm/modifiers/CurveModifier.js), CurveModifierGPU (examples/jsm/modifiers/CurveModifierGPU.js)	blood3d.geometry
+P2-modifier-simplify	P2	SimplifyModifier (examples/jsm/modifiers/SimplifyModifier.js), EdgeSplitModifier (examples/jsm/modifiers/EdgeSplitModifier.js), TessellateModifier (examples/jsm/modifiers/TessellateModifier.js)	blood3d.geometry
+P2-object-clipping-group	P2	ClippingGroup (src/objects/ClippingGroup.js)	blood3d.scene
+P2-object-gaussian-splat	P2	GaussianSplat (examples/jsm/objects/GaussianSplat.js), Impostor (examples/jsm/objects/Impostor.js)	blood3d.scene
+P2-object-lensflare	P2	Lensflare (examples/jsm/objects/Lensflare.js), LensflareMesh (examples/jsm/objects/LensflareMesh.js)	blood3d.scene
+P2-object-line-loop	P2	LineLoop (src/objects/LineLoop.js)	blood3d.scene
+P2-object-marching-cubes	P2	MarchingCubes (examples/jsm/objects/MarchingCubes.js)	blood3d.scene
+P2-object-reflector	P2	Reflector (examples/jsm/objects/Reflector.js), ReflectorNode (src/nodes/utils/ReflectorNode.js)	blood3d.scene
+P2-object-shadow-mesh	P2	ShadowMesh (examples/jsm/objects/ShadowMesh.js)	blood3d.scene
+P2-object-sky	P2	Sky (examples/jsm/objects/Sky.js), SkyMesh (examples/jsm/objects/SkyMesh.js), GroundedSkybox (examples/jsm/objects/GroundedSkybox.js)	blood3d.scene
+P2-object-water	P2	Water (examples/jsm/objects/Water.js), WaterMesh (examples/jsm/objects/WaterMesh.js), Water2Mesh (examples/jsm/objects/Water2Mesh.js)	blood3d.scene
+P2-post-antialias	P2	SMAAPass (examples/jsm/postprocessing/SMAAPass.js), SSAARenderPass (examples/jsm/postprocessing/SSAARenderPass.js)	blood3d.render.post
+P2-post-bloom	P2	BloomPass (examples/jsm/postprocessing/BloomPass.js), BloomNode (examples/jsm/tsl/display/BloomNode.js)	blood3d.render.post
+P2-post-bokeh	P2	BokehPass (examples/jsm/postprocessing/BokehPass.js)	blood3d.render.post
+P2-post-color	P2	LUTPass (examples/jsm/postprocessing/LUTPass.js), TexturePass (examples/jsm/postprocessing/TexturePass.js), CubeTexturePass (examples/jsm/postprocessing/CubeTexturePass.js), ClearPass (examples/jsm/postprocessing/ClearPass.js), MaskPass (examples/jsm/postprocessing/MaskPass.js)	blood3d.render.post
+P2-post-pixelated	P2	RenderPixelatedPass (examples/jsm/postprocessing/RenderPixelatedPass.js), RenderTransitionPass (examples/jsm/postprocessing/RenderTransitionPass.js)	blood3d.render.post
+P2-post-style	P2	DotScreenPass (examples/jsm/postprocessing/DotScreenPass.js), HalftonePass (examples/jsm/postprocessing/HalftonePass.js), FilmPass (examples/jsm/postprocessing/FilmPass.js), AfterimagePass (examples/jsm/postprocessing/AfterimagePass.js), GlitchPass (examples/jsm/postprocessing/GlitchPass.js)	blood3d.render.post
+P2-scene-fog	P2	Fog (src/scenes/Fog.js), FogExp2 (src/scenes/FogExp2.js)	blood3d.scene
+P2-shadow-vsm	P2	VSMShadowMap (src/constants.js), vsm ShaderLib (src/renderers/shaders/ShaderLib/vsm.glsl.js), ShadowFilterNode (src/nodes/lighting/ShadowFilterNode.js)	blood3d.render
+P2-texture-compressed	P2	CompressedArrayTexture (src/textures/CompressedArrayTexture.js), CompressedCubeTexture (src/textures/CompressedCubeTexture.js)	blood3d.resource
+P2-texture-depth	P2	DepthTexture (src/textures/DepthTexture.js), CubeDepthTexture (src/textures/CubeDepthTexture.js)	blood3d.resource
+P2-texture-framebuffer	P2	FramebufferTexture (src/textures/FramebufferTexture.js), ExternalTexture (src/textures/ExternalTexture.js)	blood3d.resource
+P2-texture-html	P2	HTMLTexture (src/textures/HTMLTexture.js), VideoFrameTexture (src/textures/VideoFrameTexture.js)	blood3d.host.web.dom
+P2-texture-source	P2	TextureSource (src/textures/TextureSource.js)	blood3d.resource
+P2-tsl-display	P2	BloomNode (examples/jsm/tsl/display/BloomNode.js), FXAANode (examples/jsm/tsl/display/FXAANode.js), SMAANode (examples/jsm/tsl/display/SMAANode.js), SSAONode (examples/jsm/tsl/display/SSAONode.js), GTAONode (examples/jsm/tsl/display/GTAONode.js), SSRNode (examples/jsm/tsl/display/SSRNode.js), SSGINode (examples/jsm/tsl/display/SSGINode.js), DepthOfFieldNode (examples/jsm/tsl/display/DepthOfFieldNode.js), MotionBlur (examples/jsm/tsl/display/MotionBlur.js), TAAUNode (examples/jsm/tsl/display/TAAUNode.js), TRAANode (examples/jsm/tsl/display/TRAANode.js)	blood3d.shader
+P2-tsl-lighting	P2	ClusteredLightsNode (examples/jsm/tsl/lighting/ClusteredLightsNode.js), DynamicLightsNode (examples/jsm/tsl/lighting/DynamicLightsNode.js), LightProbeGridNode (examples/jsm/tsl/lighting/LightProbeGridNode.js), AmbientLightDataNode (examples/jsm/tsl/lighting/data/AmbientLightDataNode.js), DirectionalLightDataNode (examples/jsm/tsl/lighting/data/DirectionalLightDataNode.js), HemisphereLightDataNode (examples/jsm/tsl/lighting/data/HemisphereLightDataNode.js), PointLightDataNode (examples/jsm/tsl/lighting/data/PointLightDataNode.js), SpotLightDataNode (examples/jsm/tsl/lighting/data/SpotLightDataNode.js)	blood3d.shader
+P2-tsl-utils	P2	Bayer (examples/jsm/tsl/math/Bayer.js), curlNoise (examples/jsm/tsl/math/curlNoise.js), voronoiNoise (examples/jsm/tsl/math/voronoiNoise.js), RNoise (examples/jsm/tsl/utils/RNoise.js), Raymarching (examples/jsm/tsl/utils/Raymarching.js), SoftParticles (examples/jsm/tsl/utils/SoftParticles.js), SpecularHelpers (examples/jsm/tsl/utils/SpecularHelpers.js), TAAUtils (examples/jsm/tsl/utils/TAAUtils.js)	blood3d.shader
+P2-utils-scene-optimizer	P2	SceneOptimizer (examples/jsm/utils/SceneOptimizer.js)	blood3d.debug
+P2-utils-shadow-map-viewer	P2	ShadowMapViewer (examples/jsm/utils/ShadowMapViewer.js), ShadowMapViewerGPU (examples/jsm/utils/ShadowMapViewerGPU.js)	blood3d.debug
+P2-utils-uv	P2	unwrapUVs (examples/jsm/utils/unwrapUVs.js), UVsDebug (examples/jsm/utils/UVsDebug.js), GutterFillGenerator (examples/jsm/utils/GutterFillGenerator.js), SeamStitchGenerator (examples/jsm/utils/SeamStitchGenerator.js)	blood3d.geometry
+P2-utils-worker-pool	P2	WorkerPool (examples/jsm/utils/WorkerPool.js), Reprojection (examples/jsm/utils/Reprojection.js)	blood3d.host
+P2-webxr-buttons	P2	ARButton (examples/jsm/webxr/ARButton.js), VRButton (examples/jsm/webxr/VRButton.js), XRButton (examples/jsm/webxr/XRButton.js)	blood3d.host.web.xr
+P2-webxr-controllers	P2	XRControllerModelFactory (examples/jsm/webxr/XRControllerModelFactory.js), OculusHandModel (examples/jsm/webxr/OculusHandModel.js), OculusHandPointerModel (examples/jsm/webxr/OculusHandPointerModel.js), XRHandMeshModel (examples/jsm/webxr/XRHandMeshModel.js), XRHandModelFactory (examples/jsm/webxr/XRHandModelFactory.js), XRHandPrimitiveModel (examples/jsm/webxr/XRHandPrimitiveModel.js)	blood3d.host.web.xr
+P2-webxr-planes	P2	XRPlanes (examples/jsm/webxr/XRPlanes.js), XREstimatedLight (examples/jsm/webxr/XREstimatedLight.js)	blood3d.host.web.xr
+P3-csm	P3	CSM (examples/jsm/csm/CSM.js), CSMFrustum (examples/jsm/csm/CSMFrustum.js), CSMHelper (examples/jsm/csm/CSMHelper.js), CSMShader (examples/jsm/csm/CSMShader.js), CSMShadowNode (examples/jsm/csm/CSMShadowNode.js)	blood3d.render
+P3-inspector-color-grading	P3	ColorGrading (examples/jsm/inspector/extensions/color-grading/ColorGrading.js), modules/* (examples/jsm/inspector/extensions/color-grading/modules/)	blood3d.debug
+P3-inspector-tsl-graph	P3	TSLGraphEditor (examples/jsm/inspector/extensions/tsl-graph/TSLGraphEditor.js), TSLGraphLoader (examples/jsm/inspector/extensions/tsl-graph/TSLGraphLoader.js)	blood3d.debug
+P3-inspector-ui	P3	Inspector (examples/jsm/inspector/Inspector.js), tabs/* (examples/jsm/inspector/tabs/), ui/* (examples/jsm/inspector/ui/)	blood3d.debug
+P3-libs-basis	P3	basis_transcoder (examples/jsm/libs/basis/basis_transcoder.js)	bindings.basisu
+P3-libs-chevrotain	P3	chevrotain (examples/jsm/libs/chevrotain.module.min.js)	blood3d.shader
+P3-libs-demuxer-mp4	P3	demuxer_mp4 (examples/jsm/libs/demuxer_mp4.js)	blood3d.loaders.formats
+P3-libs-draco	P3	draco_decoder (examples/jsm/libs/draco/draco_decoder.js), draco_wasm_wrapper (examples/jsm/libs/draco/draco_wasm_wrapper.js), gltf decoder (examples/jsm/libs/draco/gltf/draco_decoder.js)	bindings.draco
+P3-libs-fflate	P3	fflate (examples/jsm/libs/fflate.module.js)	blood3d.loaders.formats
+P3-libs-ktx-parse	P3	ktx-parse (examples/jsm/libs/ktx-parse.module.js)	blood3d.loaders.textures
+P3-libs-lil-gui	P3	lil-gui (examples/jsm/libs/lil-gui.module.min.js)	blood3d.debug
+P3-libs-meshopt	P3	meshopt_decoder (examples/jsm/libs/meshopt_decoder.module.js), meshopt_simplifier (examples/jsm/libs/meshopt_simplifier.module.js), meshopt_clusterizer (examples/jsm/libs/meshopt_clusterizer.module.js)	blood3d.loaders.gltf
+P3-libs-mikktspace	P3	mikktspace (examples/jsm/libs/mikktspace.module.js)	blood3d.geometry
+P3-libs-motion-controllers	P3	motion-controllers (examples/jsm/libs/motion-controllers.module.js)	blood3d.host.web.xr
+P3-libs-potpack	P3	potpack (examples/jsm/libs/potpack.module.js)	blood3d.resource
+P3-libs-stats	P3	stats (examples/jsm/libs/stats.module.js)	blood3d.debug
+P3-libs-tween	P3	tween (examples/jsm/libs/tween.module.js)	blood3d.animation
+P3-libs-utif	P3	utif (examples/jsm/libs/utif.module.js)	blood3d.loaders.textures
+P3-libs-zstddec	P3	zstddec (examples/jsm/libs/zstddec.module.js)	blood3d.loaders.textures
+P3-lighting-clustered	P3	ClusteredLighting (examples/jsm/lighting/ClusteredLighting.js)	blood3d.render.gpu
+P3-lighting-lightmapper	P3	LightMapper (examples/jsm/lighting/LightMapper.js)	blood3d.render.gpu
+P3-lighting-radiosity	P3	RayTracedRadiosity (examples/jsm/lighting/RayTracedRadiosity.js)	blood3d.render.gpu
+P3-lighting-vxgi	P3	VXGINode (examples/jsm/lighting/vxgi/VXGINode.js), VXGIVolume (examples/jsm/lighting/vxgi/VXGIVolume.js), VXGISceneCollector (examples/jsm/lighting/vxgi/VXGISceneCollector.js), VXGIConeTracer (examples/jsm/lighting/vxgi/VXGIConeTracer.js)	blood3d.render.gpu
+P3-loader-ies	P3	IESLoader (examples/jsm/loaders/IESLoader.js)	blood3d.loaders.textures
+P3-loader-lut	P3	LUT3dlLoader (examples/jsm/loaders/LUT3dlLoader.js), LUTCubeLoader (examples/jsm/loaders/LUTCubeLoader.js), LUTImageLoader (examples/jsm/loaders/LUTImageLoader.js)	blood3d.loaders.textures
+P3-loader-tiff	P3	TIFFLoader (examples/jsm/loaders/TIFFLoader.js)	blood3d.loaders.textures
+P3-loader-vox-gcode	P3	VOXLoader (examples/jsm/loaders/VOXLoader.js), GCodeLoader (examples/jsm/loaders/GCodeLoader.js)	blood3d.loaders.formats
+P3-misc-convex-object-breaker	P3	ConvexObjectBreaker (examples/jsm/misc/ConvexObjectBreaker.js)	blood3d.geometry
+P3-misc-gpu-computation	P3	GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js)	blood3d.render.gpu
+P3-misc-gyroscope	P3	Gyroscope (examples/jsm/misc/Gyroscope.js)	blood3d.scene
+P3-misc-loading-screen	P3	LoadingScreen (examples/jsm/misc/LoadingScreen.js)	blood3d.debug
+P3-misc-md2-character	P3	MD2Character (examples/jsm/misc/MD2Character.js), MD2CharacterComplex (examples/jsm/misc/MD2CharacterComplex.js), MorphAnimMesh (examples/jsm/misc/MorphAnimMesh.js), MorphBlendMesh (examples/jsm/misc/MorphBlendMesh.js), MD2Loader (examples/jsm/loaders/MD2Loader.js)	blood3d.animation
+P3-misc-progressive-light-map	P3	ProgressiveLightMapGPU (examples/jsm/misc/ProgressiveLightMapGPU.js)	blood3d.render.gpu
+P3-misc-roller-coaster	P3	RollerCoaster (examples/jsm/misc/RollerCoaster.js)	blood3d.geometry
+P3-misc-sculptor	P3	Sculptor (examples/jsm/misc/Sculptor.js), SculptorMesh (examples/jsm/misc/SculptorMesh.js), SculptorTools (examples/jsm/misc/SculptorTools.js), SculptorUtils (examples/jsm/misc/SculptorUtils.js)	blood3d.debug
+P3-misc-tube-painter	P3	TubePainter (examples/jsm/misc/TubePainter.js)	blood3d.geometry
+P3-misc-volume	P3	Volume (examples/jsm/misc/Volume.js), VolumeSlice (examples/jsm/misc/VolumeSlice.js)	blood3d.loaders.formats
+P3-offscreencanvas-jank	P3	jank (examples/jsm/offscreen/jank.js)	blood3d.host.web
+P3-offscreencanvas-worker	P3	offscreen (examples/jsm/offscreen/offscreen.js), scene (examples/jsm/offscreen/scene.js)	blood3d.host.web
+P3-physics-ammo	P3	AmmoPhysics (examples/jsm/physics/AmmoPhysics.js)	blood3d.physics
+P3-physics-jolt	P3	JoltPhysics (examples/jsm/physics/JoltPhysics.js)	blood3d.physics
+P3-physics-rapier	P3	RapierPhysics (examples/jsm/physics/RapierPhysics.js)	blood3d.physics
+P3-pipeline-meshlet	P3	MeshletDrawingPipeline (examples/jsm/pipelines/MeshletDrawingPipeline.js), MeshletGeometryUtils (examples/jsm/utils/MeshletGeometryUtils.js)	blood3d.render.gpu
+P3-pipeline-visibility-buffer	P3	VisibilityBufferDrawingPipeline (examples/jsm/pipelines/VisibilityBufferDrawingPipeline.js)	blood3d.render.gpu
+P3-renderer-css2d	P3	CSS2DRenderer (examples/jsm/renderers/CSS2DRenderer.js), CSS3DRenderer (examples/jsm/renderers/CSS3DRenderer.js)	blood3d.host.web.dom
+P3-renderer-svg	P3	SVGRenderer (examples/jsm/renderers/SVGRenderer.js), Projector (examples/jsm/renderers/Projector.js)	blood3d.host.web.dom
+P3-shader-blur	P3	HorizontalBlurShader (examples/jsm/shaders/HorizontalBlurShader.js), VerticalBlurShader (examples/jsm/shaders/VerticalBlurShader.js), TriangleBlurShader (examples/jsm/shaders/TriangleBlurShader.js), FocusShader (examples/jsm/shaders/FocusShader.js)	blood3d.render.post
+P3-shader-bokeh	P3	BokehShader (examples/jsm/shaders/BokehShader.js), BokehShader2 (examples/jsm/shaders/BokehShader2.js)	blood3d.render.post
+P3-shader-color	P3	BrightnessContrastShader (examples/jsm/shaders/BrightnessContrastShader.js), ColorCorrectionShader (examples/jsm/shaders/ColorCorrectionShader.js), ColorifyShader (examples/jsm/shaders/ColorifyShader.js), HueSaturationShader (examples/jsm/shaders/HueSaturationShader.js), LuminosityShader (examples/jsm/shaders/LuminosityShader.js), SepiaShader (examples/jsm/shaders/SepiaShader.js), TechnicolorShader (examples/jsm/shaders/TechnicolorShader.js), VignetteShader (examples/jsm/shaders/VignetteShader.js), BleachBypassShader (examples/jsm/shaders/BleachBypassShader.js)	blood3d.render.post
+P3-shader-convolution	P3	ConvolutionShader (examples/jsm/shaders/ConvolutionShader.js), SobelOperatorShader (examples/jsm/shaders/SobelOperatorShader.js)	blood3d.render.post
+P3-shader-copy-output	P3	CopyShader (examples/jsm/shaders/CopyShader.js), OutputShader (examples/jsm/shaders/OutputShader.js), LuminosityHighPassShader (examples/jsm/shaders/LuminosityHighPassShader.js)	blood3d.render.post
+P3-shader-film	P3	FilmShader (examples/jsm/shaders/FilmShader.js), AfterimageShader (examples/jsm/shaders/AfterimageShader.js), ToonShader (examples/jsm/shaders/ToonShader.js), VelocityShader (examples/jsm/shaders/VelocityShader.js), VolumeShader (examples/jsm/shaders/VolumeShader.js)	blood3d.render.post
+P3-shader-glitch	P3	DigitalGlitch (examples/jsm/shaders/DigitalGlitch.js), RGBShiftShader (examples/jsm/shaders/RGBShiftShader.js), MirrorShader (examples/jsm/shaders/MirrorShader.js), KaleidoShader (examples/jsm/shaders/KaleidoShader.js)	blood3d.render.post
+P3-shader-halftone	P3	DotScreenShader (examples/jsm/shaders/DotScreenShader.js), HalftoneShader (examples/jsm/shaders/HalftoneShader.js)	blood3d.render.post
+P3-shader-tilt-shift	P3	HorizontalTiltShiftShader (examples/jsm/shaders/HorizontalTiltShiftShader.js), VerticalTiltShiftShader (examples/jsm/shaders/VerticalTiltShiftShader.js)	blood3d.render.post
+P3-transpiler	P3	Transpiler (examples/jsm/transpiler/Transpiler.js), AST (examples/jsm/transpiler/AST.js), GLSLDecoder (examples/jsm/transpiler/GLSLDecoder.js), ShaderToyDecoder (examples/jsm/transpiler/ShaderToyDecoder.js), TSLEncoder (examples/jsm/transpiler/TSLEncoder.js), WGSLEncoder (examples/jsm/transpiler/WGSLEncoder.js), Linker (examples/jsm/transpiler/Linker.js), TranspilerUtils (examples/jsm/transpiler/TranspilerUtils.js)	blood3d.shader
+P3-webxr-text2d	P3	Text2D (examples/jsm/webxr/Text2D.js)	blood3d.host.web.xr
+P3-webxr-webgl-fallback	P3	WebGLXRFallback (examples/jsm/webxr/WebGLXRFallback.js)	blood3d.host.web.xr
