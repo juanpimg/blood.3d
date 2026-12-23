@@ -1,0 +1,14 @@
+# Blood
+.blood/
+*.o
+
+# Builds
+/build/
+/dist/
+/target/
+
+# Scratch de planificación y SDD
+.superpowers/
+
+# Sistema
+.DS_Store
