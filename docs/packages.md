@@ -14,4 +14,6 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.shader | pkg/blood3d/shader | núcleo | nativo + wasm | std, shader | shader | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
 | blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image | — |
+| data_smoke | examples/data-smoke | app | nativo | std, math, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
+| geometry_gallery | examples/geometry-gallery | app | nativo | std, math, blood3d.core, blood3d.geometry | blood3d.core, blood3d.geometry, math | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |

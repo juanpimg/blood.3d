@@ -8,3 +8,5 @@ blood3d.geometry	núcleo	nativo + wasm	std, math, blood3d.core, blood3d.resource
 blood3d.material	núcleo	nativo + wasm	std, color, blood3d.core, blood3d.resource
 blood3d.shader	núcleo	nativo + wasm	std, shader
 blood3d.scene	núcleo	nativo + wasm	std, math, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource
+data_smoke	app	nativo	std, math, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene
+geometry_gallery	app	nativo	std, math, blood3d.core, blood3d.geometry
