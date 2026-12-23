@@ -1,0 +1,40 @@
+# Two lanes, both delegated to tools/ci.sh so CI and a local run are the same.
+#   native: check, tests, lint and every no-GPU gate plus the bench baseline.
+#   wasm:   builds wasm32-unknown-unknown artifacts and enforces the size gate.
+name: ci
+
+on:
+  push:
+    branches: [main, m0-foundation]
+  pull_request:
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.19
+        # The runner image provides the `blood` bootstrap binary; pin the
+        # toolchain the workspace declares and put it on PATH.
+        run: |
+          blood toolchain install 0.0.19
+          blood toolchain default 0.0.19
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Native lane
+        run: tools/ci.sh native
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.19
+        run: |
+          blood toolchain install 0.0.19
+          blood toolchain default 0.0.19
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Install wasm and size tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y brotli lld
+      - name: Wasm lane
+        run: tools/ci.sh wasm
