@@ -19,7 +19,8 @@ presupuestos y las puertas.
 ## Flujo
 
 1. Lee el `AGENTS.md` raíz y el del paquete que vas a tocar.
-2. Localiza el símbolo con `blood map --sig` o `blood show --sig`.
+2. Localiza el símbolo con `blood map --sig pkg/blood3d/core` o
+   `blood show --sig blood3d.core.Arena`.
 3. Escribe el test que falla (RED) en `*_tests.blood`.
 4. Cambia lo mínimo y mira el test pasar (GREEN).
 5. `tools/ai-gates.sh no-gpu` en verde.
