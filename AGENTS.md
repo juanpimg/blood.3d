@@ -29,7 +29,7 @@ README.md            qué es el proyecto
 docs/                roadmap, planes y documentación (arquitectura, determinismo,
                      rendimiento, layouts, contrato GPU, errores B3D, ai-eval)
 tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (M0: core, spikes, testing)
+pkg/blood3d/         paquetes de la biblioteca (M1: core, scene, spikes, testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
 bindings/            FFI fuera del núcleo (aún no existe en M0)
@@ -44,6 +44,7 @@ Paquetes de M0 y su `AGENTS.md`:
 | Paquete | Qué es |
 |---|---|
 | `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError` |
+| `pkg/blood3d/scene` | grafo de escena: `NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`, stores y revisiones |
 | `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
 | `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
 | `bench` | herramienta nativa: presupuestos y comparador de baselines |

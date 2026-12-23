@@ -19,6 +19,11 @@ ya posee (`CoreError.describe`).
 | B3D-0002 | `CoreError.NameNotFound` | Un `StrId` no pertenece a este interner (`index` fuera de rango u `owner` distinto). | Interna el nombre en este `Names` antes de resolverlo. | M0 · Task 3 | `pkg/blood3d/core/error_tests.blood` · `error: every code has a stable B3D id` |
 | B3D-0003 | `CoreError.CapacityExceeded` | Un store no puede crecer a `requested` entradas. | Sube la capacidad del store o libera entradas. | M0 · Task 3 | `pkg/blood3d/core/error_tests.blood` · `error: every code has a stable B3D id` |
 | B3D-0004 | `CoreError.OutOfMemory` | Falló la reserva de `requested` bytes. | Libera memoria o baja el tamaño pedido. | M0 · Task 3 | `pkg/blood3d/core/error_tests.blood` · `error: every code has a stable B3D id` |
+| B3D-0005 | `SceneError.NodeNotFound` | El `NodeId` no resuelve (slot libre o generación vieja). | Comprueba el id o usa `Scene.node` antes de mutar. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
+| B3D-0006 | `SceneError.ParentNotFound` | El padre de un alta o reparent no resuelve. | Usa un `NodeId` vivo de la misma escena. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
+| B3D-0007 | `SceneError.WouldCycle` | El reparent/attach crearía un ciclo. | Elige un padre fuera del subárbol del nodo. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
+| B3D-0008 | `SceneError.DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. | Usa escala distinta de 0 y finita. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
+| B3D-0009 | `SceneError.RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. | Crea un hijo o cierra la escena con `Scene.close`. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
 
 Los cuatro viven en `blood3d.core` y se mapean con
 `CoreError.b3d_id(e)`; `CoreError.describe(e, mut out)` escribe el

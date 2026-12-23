@@ -13,8 +13,8 @@ el hito que lo cierra.
 | `Handle` | `core` | v1 | `index: u32`, `generation: u32` | 8 B | congelado (M0) |
 | `StrId` | `core` | v1 | `index: u32`, `owner: u32` | 8 B | congelado (M0) |
 | `CoreError` | `core` | v1 | enum: `InvalidHandle { index: u32, generation: u32 }`, `NameNotFound { index: u32, owner: u32 }`, `CapacityExceeded { requested: u64 }`, `OutOfMemory { requested: u64 }` | ≤ 24 B | congelado (M0) |
-| `Node` | `scene` | v1 | por definir | ≤ 192 B | open (cierra en M1) |
-| `Trs` | `scene` | v1 | por definir | 40 B | open (cierra en M1) |
+| `Node` | `scene` | v1 | 13 campos (tabla en «Node v1») | 180 B (techo ≤ 192 B) | congelado (M1) |
+| `Trs` | `scene` | v1 | `translation: Vec3`, `rotation: Quat`, `scale: Vec3` | 40 B | congelado (M1) |
 | `Camera` | `scene` | v1 | por definir | ≤ 256 B | open (cierra en M2) |
 | `PickHit` | `scene` | v1 | por definir | por definir | open (cierra en M6) |
 | `DrawItem` | `render` | v1 | por definir (versión v1 del layout en M4) | ≤ 56 B | open (cierra en M10) |
@@ -27,3 +27,36 @@ Si el layout final no cabe en el techo, se decide por escrito (empaquetar ids,
 mover un campo a un store lateral) y no se recorta una feature en silencio. El
 dueño del layout y el modelo de owners/cierre están en
 [`docs/architecture.md`](architecture.md).
+
+## Node v1 (congelado en M1)
+
+`blood3d.scene.Node`, `@repr(C)`, medido con Blood 0.0.19 en `linux-x64`:
+`std.mem.size_of<Node>() == 180` (techo contractual ≤ 192). El orden de campos
+es parte del layout: primero los de 8 B, luego 4 y 2.
+
+| # | Campo (privado) | Tipo | Bytes | Offset | Contrato |
+|---|---|---:|---:|---:|---|
+| 1 | `parent` | `NodeId` | 8 | 0 | `NODE_NONE` en raíz |
+| 2 | `first_child` | `NodeId` | 8 | 8 | cabeza de hijos |
+| 3 | `last_child` | `NodeId` | 8 | 16 | cola de hijos (append O(1)) |
+| 4 | `next_sibling` | `NodeId` | 8 | 24 | siguiente hermano |
+| 5 | `prev_sibling` | `NodeId` | 8 | 32 | hermano anterior |
+| 6 | `name` | `StrId` | 8 | 40 | `STR_NONE` o nombre internado |
+| 7 | `payload` | `Payload` | 12 | 48 | 5 variantes finales |
+| 8 | `local` | `Trs` | 40 | 60 | TRS local |
+| 9 | `world` | `math.Mat4` | 64 | 100 | matriz de mundo column-major |
+| 10 | `layers` | `Layers` | 4 | 164 | máscara de canales |
+| 11 | `flags` | `NodeFlags` | 4 | 168 | visibilidad y suciedad |
+| 12 | `depth` | `u32` | 4 | 172 | profundidad cacheada (raíz 0) |
+| 13 | `render_order` | `i16` | 2 | 176 | default 0, admite negativos |
+|   | padding de cola | | 2 | 178 | relleno de `@repr(C)` |
+|   | **Total** | | **180** | | **≤ 192 (techo)** |
+
+Con `@repr(C)` y alineación 4, los offsets quedan determinados por el orden y
+los tamaños de cada campo; el test `node: node layout v1 fits the 192 byte
+ceiling` fija el tamaño total y los tamaños de los tipos de campo (`NodeId`,
+`MeshId`, `CameraId`, `LightId` = 8 B). Cambiar un campo u orden exige subir
+`LayoutVersion` y un PR con la decisión escrita.
+
+`Trs` es `@repr(C)` con `math.Vec3` (12) + `math.Quat` (16) + `math.Vec3`
+(12) = 40 B sin padding, y `math.Vec3`/`math.Quat` son `@repr(C)` de 12/16 B.

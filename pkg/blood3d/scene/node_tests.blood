@@ -6,6 +6,7 @@ test "node: trs layout is exactly 40 bytes" {
 
 test "node: node layout v1 fits the 192 byte ceiling" {
     assert std.mem.size_of<Node>() <= 192u64
+    assert std.mem.size_of<Node>() == 180u64
     assert std.mem.size_of<NodeId>() == 8u64
     assert std.mem.size_of<MeshId>() == 8u64
     assert std.mem.size_of<CameraId>() == 8u64
