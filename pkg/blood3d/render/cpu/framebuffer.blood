@@ -1,0 +1,173 @@
+namespace blood3d.render.cpu
+
+/// Bytes per RGBA8 pixel.
+const RGBA_BYTES: u64 = 4u64
+
+/// Bytes per f32 depth sample.
+const DEPTH_BYTES: u64 = 4u64
+
+/// True when `width` x `height` is a target this backend can allocate.
+priv fn extent_ok(width: u32, height: u32) -> bool {
+    if width == 0u32 || height == 0u32 { return false }
+    width <= blood3d.render.MAX_TARGET_DIM && height <= blood3d.render.MAX_TARGET_DIM
+}
+
+/// Tightly packed RGBA8 color attachment, row-major, top-left origin.
+///
+/// RGB is sRGB-encoded on write and alpha is linear: the buffer stores exactly
+/// the bytes a hardware sRGB target would expose on readback.
+pub struct ColorBuffer {
+    priv width: u32,
+    priv height: u32,
+    priv pixels: Vec<u8>,
+}
+
+/// Tightly packed f32 depth attachment in [0, 1] (ZO), row-major, top-left
+/// origin. Cleared to 1.0.
+pub struct DepthBuffer {
+    priv width: u32,
+    priv height: u32,
+    priv values: Vec<f32>,
+}
+
+/// CPU render target: color and depth share width and height.
+pub struct Framebuffer {
+    priv color: ColorBuffer,
+    priv depth: DepthBuffer,
+}
+
+/// Allocates a zeroed color buffer, or fails with `InvalidTarget`.
+pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { blood3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let n = width.to_u64() * height.to_u64() * RGBA_BYTES
+    ColorBuffer { width, height, pixels: Vec.filled(n, 0u8) }
+}
+
+/// Width in pixels.
+pub fn ColorBuffer.width(c: ColorBuffer) -> u32 { c.width }
+
+/// Height in pixels.
+pub fn ColorBuffer.height(c: ColorBuffer) -> u32 { c.height }
+
+/// Bytes of the pixel plane, `w * h * 4`.
+pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
+
+/// The pixels, row-major, tightly packed.
+pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
+
+/// Fills the whole plane with a linear RGBA color, encoded on write.
+pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
+    let px = encode_rgba8(rgba)
+    let n = c.pixels.len()
+    let at = 0u64
+    while at < n {
+        c.pixels[at] = px[0]
+        c.pixels[at + 1u64] = px[1]
+        c.pixels[at + 2u64] = px[2]
+        c.pixels[at + 3u64] = px[3]
+        at += RGBA_BYTES
+    }
+}
+
+/// Allocates a depth buffer cleared to 1.0, or fails with `InvalidTarget`.
+pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { blood3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let n = width.to_u64() * height.to_u64()
+    DepthBuffer { width, height, values: Vec.filled(n, 1.0f32) }
+}
+
+/// Width in pixels.
+pub fn DepthBuffer.width(d: DepthBuffer) -> u32 { d.width }
+
+/// Height in pixels.
+pub fn DepthBuffer.height(d: DepthBuffer) -> u32 { d.height }
+
+/// Bytes of the depth plane, `w * h * 4`.
+pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
+    d.values.len() * DEPTH_BYTES
+}
+
+/// The depth samples, row-major, tightly packed.
+pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
+
+/// Fills the whole plane with `value`, which must be in [0, 1].
+pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
+    requires value >= 0.0f32 && value <= 1.0f32 {
+    let n = d.values.len()
+    for i in 0..n { d.values[i] = value }
+}
+
+/// Allocates a color+depth target, or fails with `InvalidTarget`.
+pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.render.RenderError } {
+    if !extent_ok(width, height) {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    Framebuffer {
+        color: ColorBuffer.new(width, height)?,
+        depth: DepthBuffer.new(width, height)?,
+    }
+}
+
+/// Allocates the framebuffer described by `t`.
+///
+/// Fails with `InvalidTarget` when the descriptor is not valid and with
+/// `UnsupportedTarget` for any target id other than `DEFAULT_TARGET`: M3 has a
+/// single attachment set.
+pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget)
+    -> Framebuffer fails { blood3d.render.RenderError } {
+    if !t.is_valid() {
+        fail .InvalidTarget { width: t.width, height: t.height, samples: t.samples }
+    }
+    if t.id != blood3d.render.DEFAULT_TARGET {
+        fail .UnsupportedTarget { id: t.id }
+    }
+    Framebuffer.new(t.width, t.height)?
+}
+
+/// Width in pixels.
+pub fn Framebuffer.width(f: Framebuffer) -> u32 { f.color.width }
+
+/// Height in pixels.
+pub fn Framebuffer.height(f: Framebuffer) -> u32 { f.color.height }
+
+/// Pixel bytes only: `w*h*4` (color) + `w*h*4` (depth).
+pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64 {
+    f.color.bytes() + f.depth.bytes()
+}
+
+/// `std.mem.size_of<Framebuffer>()`: the constant overhead of the struct itself.
+pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
+
+/// The color plane, row-major RGBA8.
+pub fn Framebuffer.pixels(f: Framebuffer) -> [u8] { f.color.pixels.view_of() }
+
+/// The depth plane, row-major f32.
+pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
+
+/// Clears both planes: the color is linear RGBA and `depth` must be in [0, 1].
+pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
+    requires depth >= 0.0f32 && depth <= 1.0f32 {
+    f.color.clear(rgba)
+    f.depth.clear(depth)
+}
+
+/// Copies a validated rect, row by row, tightly packed. Returns bytes written.
+///
+/// Precondition: `rect` fits in `f` and `dst.len() >= rect.byte_count()`. The
+/// `Renderer` validates both before calling, so a bad rect is a caller bug and
+/// not a silent clamp.
+pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mut dst: [u8]) -> u64 {
+    let row_bytes = rect.width.to_u64() * RGBA_BYTES
+    let src = f.color.pixels.view_of()
+    let at = 0u64
+    for y in 0..rect.height.to_u64() {
+        let src_at = ((rect.y.to_u64() + y) * f.width().to_u64() + rect.x.to_u64()) * RGBA_BYTES
+        let _ = std.slice.copy_bytes(mut dst[at..at + row_bytes], src[src_at..src_at + row_bytes])
+        at += row_bytes
+    }
+    at
+}

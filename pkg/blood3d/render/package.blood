@@ -1,0 +1,4 @@
+Package {
+    name: "blood3d.render"
+    version: "0.1.0"
+}

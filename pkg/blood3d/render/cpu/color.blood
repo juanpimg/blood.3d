@@ -1,0 +1,55 @@
+namespace blood3d.render.cpu
+
+/// Standard sRGB transfer function, linear to encoded, clamped to [0, 1].
+///
+/// This is the one shared encoder M8 and M9 reuse: the rasterizer stores
+/// `ColorBuffer` bytes already encoded, so a hardware sRGB target and this
+/// function never disagree by more than the 8-bit rounding. `mathdet.pow`
+/// keeps it deterministic.
+pub fn srgb_encode(x: f32) -> f32 {
+    let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+    if v <= 0.0031308f32 {
+        12.92f32 * v
+    } else {
+        1.055f32 * mathdet.pow(v, 0.4166666666666667f32) - 0.055f32
+    }
+}
+
+/// Standard sRGB transfer function, encoded to linear, clamped to [0, 1].
+///
+/// Used by the tests and by M8 when a readback is compared against a linear
+/// target; the rasterizer never decodes.
+pub fn srgb_decode(x: f32) -> f32 {
+    let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+    if v <= 0.04045f32 {
+        v / 12.92f32
+    } else {
+        mathdet.pow((v + 0.055f32) / 1.055f32, 2.4f32)
+    }
+}
+
+/// Rounds `x` in [0, 1] to the nearest 8-bit code, half up.
+pub fn linear_u8(x: f32) -> u8 {
+    let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+    (std.f32.floor(v * 255.0f32 + 0.5f32)).to_u8()
+}
+
+/// Encodes a linear channel to its sRGB 8-bit code, half up.
+pub fn srgb_encode_u8(x: f32) -> u8 {
+    let s = srgb_encode(x)
+    let v = if s < 0.0f32 { 0.0f32 } else if s > 1.0f32 { 1.0f32 } else { s }
+    (std.f32.floor(v * 255.0f32 + 0.5f32)).to_u8()
+}
+
+/// Encodes linear RGBA to the RGBA8 bytes of a `ColorBuffer`.
+///
+/// RGB goes through sRGB; alpha stays linear, because it is coverage and not a
+/// color channel.
+pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4] {
+    [
+        srgb_encode_u8(rgba[0]),
+        srgb_encode_u8(rgba[1]),
+        srgb_encode_u8(rgba[2]),
+        linear_u8(rgba[3]),
+    ]
+}

@@ -1,0 +1,109 @@
+namespace blood3d.render
+
+/// Linear token for a frame being encoded.
+///
+/// `begin_pass` and `end_pass` borrow it with `mut`; `Renderer.finish` or
+/// `Renderer.abort` consume it exactly once, so using it afterwards does not
+/// compile.
+pub linear struct Frame {
+    priv id: u64
+}
+
+/// Linear token for a finished frame: `Renderer.submit` or `discard` consume it.
+pub linear struct EncodedFrame {
+    priv id: u64
+}
+
+/// Linear token for a submitted frame: `Renderer.present` consumes it, and
+/// `wait` / `read_pixels` only borrow it.
+pub linear struct Submitted {
+    priv id: u64
+}
+
+/// The opaque id behind `f`. Readable, but only `take` consumes the token.
+pub fn Frame.id(f: Frame) -> u64 { f.id }
+
+/// The opaque id behind `e`.
+pub fn EncodedFrame.id(e: EncodedFrame) -> u64 { e.id }
+
+/// The opaque id behind `s`.
+pub fn Submitted.id(s: Submitted) -> u64 { s.id }
+
+/// Wraps an id issued by this `Renderer` scope. Implementations of `Renderer`
+/// use it to hand a token back; a stale or forged id fails later with
+/// `RenderError.UnknownFrame`.
+pub fn Frame.from_id(id: u64) -> Frame { Frame { id } }
+
+/// Wraps an `EncodedFrame` id issued by this scope.
+pub fn EncodedFrame.from_id(id: u64) -> EncodedFrame { EncodedFrame { id } }
+
+/// Wraps a `Submitted` id issued by this scope.
+pub fn Submitted.from_id(id: u64) -> Submitted { Submitted { id } }
+
+/// Consumes `f` and returns its id. Implementations of `Renderer` use it at
+/// the consuming transitions (`finish`, `abort`).
+pub fn Frame.take(move f: Frame) -> u64 {
+    let Frame { id } = move f
+    id
+}
+
+/// Consumes `e` and returns its id.
+pub fn EncodedFrame.take(move e: EncodedFrame) -> u64 {
+    let EncodedFrame { id } = move e
+    id
+}
+
+/// Consumes `s` and returns its id.
+pub fn Submitted.take(move s: Submitted) -> u64 {
+    let Submitted { id } = move s
+    id
+}
+
+/// Backend-agnostic frame encoder.
+///
+/// `Renderer` is a service: the state lives in the layer that provides it, and
+/// the tokens are linear and local to that `provide` scope (the same rule the
+/// `Gpu` handles follow). The encoder never draws in M3: M4 adds `draw` on top
+/// of this contract.
+pub service Renderer {
+    /// Starts a frame over `desc.target` and returns its linear token.
+    fn begin_frame(desc: FrameDesc) -> Frame fails { RenderError }
+
+    /// Opens a pass and returns its index (0, 1, ...). Only one pass may be
+    /// open at a time.
+    fn begin_pass(mut frame: Frame, desc: PassDesc) -> u32 fails { RenderError }
+
+    /// Closes the open pass and appends its `PassStats`.
+    fn end_pass(mut frame: Frame) fails { RenderError }
+
+    /// Closes encoding and consumes the frame. Consumes the token even when it
+    /// fails, so `abort` is the recovery path for a poisoned frame.
+    fn finish(move frame: Frame) -> EncodedFrame fails { RenderError }
+
+    /// Releases the frame and everything it owns. Never fails and is
+    /// idempotent for an unknown id.
+    fn abort(move frame: Frame)
+
+    /// Copies the frame counters into `out` without allocating when
+    /// `out.per_pass` has enough capacity.
+    fn stats(frame: EncodedFrame, mut out: FrameStats)
+
+    /// Hands the finished frame to the backend and consumes the token, even
+    /// when it fails.
+    fn submit(move encoded: EncodedFrame) -> Submitted fails { RenderError }
+
+    /// Releases a finished frame without submitting it.
+    fn discard(move encoded: EncodedFrame)
+
+    /// Marks the submitted frame as available for `read_pixels`. Never call
+    /// this in the frame loop: it is for captures and tests.
+    fn wait(mut submitted: Submitted) fails { RenderError }
+
+    /// Copies `rect` from the target into `dst` and returns the bytes written.
+    /// Only valid after `wait`.
+    fn read_pixels(submitted: Submitted, mut dst: [u8], rect: ReadRect, format: PixelFormat) -> u64
+        fails { RenderError }
+
+    /// Consumes the submitted frame. `present` does not require `wait`.
+    fn present(move submitted: Submitted)
+}

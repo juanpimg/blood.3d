@@ -1,0 +1,164 @@
+namespace blood3d.render
+
+test "render: the fixed-point constants match the rasterizer contract" {
+    assert SUBPIXEL_BITS == 8u32
+    assert SUBPIXEL_UNITS == 256i64
+    assert MAX_SUBPIXEL_COORD == 67_108_864i64
+    assert MAX_SUBPIXEL_COORD == 1i64 << 26i64
+    assert MAX_TARGET_DIM == 16_384u32
+    assert DEFAULT_TARGET == 0u32
+}
+
+test "render: RenderTarget.default fills a valid single-sample target" {
+    let t = RenderTarget.default(640u32, 360u32)
+    assert t.id == DEFAULT_TARGET
+    assert t.width == 640
+    assert t.height == 360
+    assert t.color is .Rgba8Srgb
+    assert t.depth is .Depth32Float
+    assert t.samples == 1
+    assert t.is_valid()
+}
+
+test "render: RenderTarget.is_valid rejects the three ways a target is broken" {
+    let zero = RenderTarget.default(0u32, 360u32)
+    assert !zero.is_valid()
+    let zero_h = RenderTarget.default(640u32, 0u32)
+    assert !zero_h.is_valid()
+    let too_wide = RenderTarget.default(MAX_TARGET_DIM + 1u32, 360u32)
+    assert !too_wide.is_valid()
+    let too_tall = RenderTarget.default(640u32, MAX_TARGET_DIM + 1u32)
+    assert !too_tall.is_valid()
+    let msaa = RenderTarget { samples: 2, ..RenderTarget.default(64u32, 64u32) }
+    assert !msaa.is_valid()
+    let edge = RenderTarget.default(MAX_TARGET_DIM, MAX_TARGET_DIM)
+    assert edge.is_valid()
+}
+
+test "render: RenderTarget.pixel_bytes is color only and zero when invalid" {
+    let t = RenderTarget.default(640u32, 360u32)
+    assert t.pixel_bytes() == 640u64 * 360u64 * 4u64
+    assert t.pixel_bytes() == 921_600u64
+    assert RenderTarget.default(0u32, 0u32).pixel_bytes() == 0u64
+    assert RenderTarget.default(MAX_TARGET_DIM + 1u32, 1u32).pixel_bytes() == 0u64
+}
+
+test "render: ReadRect.new rejects empty and overflowing rectangles" {
+    assert ReadRect.new(0u32, 0u32, 0u32, 4u32).is_none()
+    assert ReadRect.new(0u32, 0u32, 4u32, 0u32).is_none()
+    assert ReadRect.new(std.u32.MAX, 0u32, 2u32, 1u32).is_none()
+    assert ReadRect.new(0u32, std.u32.MAX, 1u32, 2u32).is_none()
+    if ReadRect.new(2u32, 3u32, 4u32, 2u32) is .Some(r) {
+        assert r.x == 2
+        assert r.y == 3
+        assert r.width == 4
+        assert r.height == 2
+        assert r.pixel_count() == 8u64
+        assert r.byte_count() == 32u64
+    } else {
+        assert false
+    }
+}
+
+test "render: ReadRect.full looks like the whole target" {
+    let t = RenderTarget.default(8u32, 4u32)
+    let full = ReadRect.full(t)
+    assert full.x == 0
+    assert full.y == 0
+    assert full.width == 8
+    assert full.height == 4
+    assert full.pixel_count() == 32u64
+    assert full.byte_count() == 128u64
+}
+
+test "render: FrameDesc and PassDesc defaults are consistent" {
+    let t = RenderTarget.default(64u32, 64u32)
+    let fd = FrameDesc.default(64u32, 64u32)
+    assert fd.target == t
+    assert fd == FrameDesc.new(t)
+    let pd = PassDesc.default(t)
+    assert pd.target == t
+    assert pd.viewport == Viewport.full(t)
+    assert pd.load is .Clear
+    assert pd.store is .Store
+    let clear = ClearValue.default()
+    assert clear.color[0] == 0.0
+    assert clear.color[3] == 1.0
+    assert clear.depth == 1.0
+    assert pd.clear.color[0] == 0.0
+    assert pd.clear.depth == 1.0
+}
+
+test "render: Viewport.full covers the target from the origin" {
+    let t = RenderTarget.default(640u32, 360u32)
+    let vp = Viewport.full(t)
+    assert vp.x == 0
+    assert vp.y == 0
+    assert vp.width == 640
+    assert vp.height == 360
+}
+
+test "render: the linear tokens carry opaque ids and nothing else" {
+    let f = Frame.from_id(41u64)
+    assert f.id() == 41
+    let e = EncodedFrame.from_id(42u64)
+    assert e.id() == 42
+    let s = Submitted.from_id(43u64)
+    assert s.id() == 43
+    assert Frame.take(move f) == 41
+    assert EncodedFrame.take(move e) == 42
+    assert Submitted.take(move s) == 43
+}
+
+test "render: the published layouts keep their sizes" {
+    assert std.mem.size_of<Frame>() == 8u64
+    assert std.mem.size_of<EncodedFrame>() == 8u64
+    assert std.mem.size_of<Submitted>() == 8u64
+    assert std.mem.size_of<ReadRect>() == 16u64
+    assert std.mem.size_of<Viewport>() == 16u64
+    assert std.mem.size_of<ClearValue>() == 20u64
+    assert std.mem.size_of<RenderTarget>() <= 32u64
+    assert std.mem.size_of<PassDesc>() <= 64u64
+}
+
+test "render: FrameStats counts what the contract says it counts" {
+    let s = FrameStats.new(4u64)
+    assert s.cpu_ns == 0u64
+    assert s.gpu_ns == 0u64
+    assert s.per_pass.len() == 0u64
+    assert s.draws == 0u32
+    assert s.triangles == 0u64
+    assert s.passes == 0u32
+    assert s.pipeline_switches == 0u32
+    assert s.bind_group_binds == 0u32
+    assert s.encoders == 0u32
+    assert s.bytes_uploaded == 0u64
+    assert s.command_buffer_bytes == 0u64
+    assert s.readbacks == 0u32
+    s.passes = 3u32
+    s.readbacks = 2u32
+    s.reset()
+    assert s.passes == 0u32
+    assert s.readbacks == 0u32
+    assert s.per_pass.len() == 0u64
+}
+
+test "render: FrameStats.reset keeps the reserved capacity" {
+    let s = FrameStats.new(8u64)
+    s.per_pass.push(PassStats { index: 0u32, cpu_ns: 5u64, draws: 0u32, triangles: 0u64 })
+    s.reset()
+    assert s.per_pass.len() == 0u64
+    // Pushing again after reset must not grow the allocation: the reserved
+    // capacity survives the reset.
+    let before = std.perf.heap_allocs()
+    for i in 0..8u64 {
+        s.per_pass.push(PassStats {
+            index: i.to_u32(),
+            cpu_ns: i,
+            draws: 0u32,
+            triangles: 0u64,
+        })
+    }
+    assert s.per_pass.len() == 8u64
+    assert std.perf.heap_allocs() == before
+}

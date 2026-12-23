@@ -90,3 +90,29 @@ BLOOD="$HOME/.blood/bin/blood"
 
 `blood test` de 0.0.19 no acepta `--target`: el carril wasm es de compilación,
 no de ejecución (Q-12).
+
+## `mathdet` (M3)
+
+`mathdet.blood` es la única fuente de trascendentes del núcleo: `exp`, `log`,
+`pow`, `sin` y `cos` en f32, más `ulp_distance(a, b) -> u32`.
+
+- **API:** `mathdet.exp(x)`, `mathdet.log(x)`, `mathdet.pow(x, y)`,
+  `mathdet.sin(x)`, `mathdet.cos(x)`, `mathdet.ulp_distance(a, b)`.
+- **Prohibido** llamar a `std.f32.{exp,ln,pow,sin,cos}` ni a sus variantes f64
+  desde la implementación; los tests sí usan las f64 como oráculo. Nada de
+  `std.f32.fma`, `std.f64.fma` ni `@overflow(wrap)`.
+- **Cómo funciona:** reducción de rango en f64 (Cody-Waite para `pi/2`, `k*ln2`
+  partido en dos para `exp`/`log`), polinomios de Taylor con coeficientes fijos
+  y escalado exacto por potencia de dos; el resultado se estrecha a f32 una sola
+  vez. `pow(x, y) = exp(y * log(|x|))` con el signo resuelto aparte.
+- **Tabla ULP** (dominio, muestras, techo) en `docs/determinism.md`:
+  `exp` 2, `log` 2, `pow` 4, `sin` 2, `cos` 2. Medido 0 ULP en el barrido de
+  262 144 muestras por función.
+- **Fuera del dominio** el resultado es determinista pero sin garantía ULP:
+  `sin`/`cos` con `|x| >= 1e7` dan NaN, `pow` con base negativa y exponente no
+  entero da NaN, `log` de un negativo da NaN.
+- **La tabla es el golden.** Cambiar un coeficiente o el orden de las
+  operaciones cambia los bits y exige actualizar `docs/determinism.md` en el
+  mismo PR.
+- **No se usa en el bucle caliente todavía:** M3 la usa para el encode sRGB
+  (`pow`) y para el arnés BRDF; M4/M9 la conectan al intérprete de shaders.

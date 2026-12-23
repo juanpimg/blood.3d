@@ -1,0 +1,75 @@
+namespace blood3d.render.cpu
+
+test "color: sRGB encode hits the standard endpoints" {
+    assert srgb_encode(0.0) == 0.0
+    // The spec's own formula (1.055 * 1 - 0.055) lands one f32 ULP short of 1,
+    // so the exact endpoint is asserted where it matters: the 8-bit code.
+    assert mathdet.ulp_distance(srgb_encode(1.0), 1.0) <= 1u32
+    assert srgb_encode_u8(0.0) == 0u8
+    assert srgb_encode_u8(1.0) == 255u8
+    // The linear segment is exact below the knee.
+    assert srgb_encode(0.0031308) <= 0.04045f32 + 1.0e-6f32
+    assert srgb_encode(-1.0) == 0.0
+    assert mathdet.ulp_distance(srgb_encode(2.0), 1.0) <= 1u32
+    assert srgb_encode_u8(-1.0) == 0u8
+    assert srgb_encode_u8(2.0) == 255u8
+}
+
+test "color: sRGB encode is the standard curve, not a naive gamma" {
+    // 50% linear grey is 188/255 in sRGB, not 128: this catches a double
+    // encode and a plain sqrt curve.
+    assert srgb_encode_u8(0.5) == 188u8
+    assert srgb_encode_u8(0.18) == 118u8
+    assert srgb_encode_u8(0.25) == 137u8
+    assert srgb_encode_u8(0.75) == 225u8
+}
+
+test "color: sRGB decode inverts the encode" {
+    for i in 0..=255u64 {
+        let encoded = i.to_f32() / 255.0f32
+        let linear = srgb_decode(encoded)
+        let back = srgb_encode_u8(linear)
+        assert back == i.to_u8()
+    }
+    assert srgb_decode(0.0) == 0.0
+    assert srgb_decode(1.0) == 1.0
+    assert srgb_decode(-1.0) == 0.0
+    assert srgb_decode(2.0) == 1.0
+}
+
+test "color: encode_rgba8 encodes RGB and keeps alpha linear" {
+    let mid = encode_rgba8([0.5f32, 0.5f32, 0.5f32, 0.5f32])
+    assert mid[0] == 188u8
+    assert mid[1] == 188u8
+    assert mid[2] == 188u8
+    // Alpha is linear: 0.5 -> 128, never 188.
+    assert mid[3] == 128u8
+    let white = encode_rgba8([1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    assert white == [255u8, 255u8, 255u8, 255u8]
+    let black = encode_rgba8([0.0f32, 0.0f32, 0.0f32, 0.0f32])
+    assert black == [0u8, 0u8, 0u8, 0u8]
+    // A gradient keeps the order and stays monotone per channel.
+    let prev_r = 0u8
+    let prev_g = 0u8
+    let prev_b = 0u8
+    for i in 0..=64u64 {
+        let v = i.to_f32() / 64.0f32
+        let p = encode_rgba8([v, v * 0.5f32, 1.0f32 - v, 1.0f32])
+        assert p[0] >= prev_r
+        assert p[1] >= prev_g
+        assert p[2] <= prev_b || prev_b == 0u8
+        prev_r = p[0]
+        prev_g = p[1]
+        prev_b = p[2]
+    }
+}
+
+test "color: 50% grey through decode then encode keeps its byte" {
+    // A hardware-style sRGB pipeline that decodes and re-encodes the same value
+    // must not shift it: the round trip is exact at 8 bits.
+    for i in 0..=255u64 {
+        let stored = i.to_u8()
+        let linear = srgb_decode(stored.to_f32() / 255.0f32)
+        assert srgb_encode_u8(linear) == stored
+    }
+}

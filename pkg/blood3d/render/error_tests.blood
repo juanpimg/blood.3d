@@ -1,0 +1,61 @@
+namespace blood3d.render
+
+test "render: every RenderError variant has a stable consecutive B3D id" {
+    let cases = [
+        (RenderError.UnknownFrame { id: 1u64 }, "B3D-0010"),
+        (RenderError.FramePoisoned, "B3D-0011"),
+        (RenderError.PassOpen, "B3D-0012"),
+        (RenderError.NoPass, "B3D-0013"),
+        (RenderError.InvalidTarget { width: 0u32, height: 0u32, samples: 1u32 }, "B3D-0014"),
+        (RenderError.UnsupportedTarget { id: 1u32 }, "B3D-0015"),
+        (RenderError.InvalidViewport { x: 0u32, y: 0u32, width: 0u32, height: 0u32 }, "B3D-0016"),
+        (RenderError.TargetMismatch { expected: 0u32, actual: 1u32 }, "B3D-0017"),
+        (RenderError.InvalidClear, "B3D-0018"),
+        (RenderError.NothingToLoad, "B3D-0019"),
+        (RenderError.InvalidReadRect { x: 0u32, y: 0u32, width: 0u32, height: 0u32 }, "B3D-0020"),
+        (RenderError.DestinationTooSmall { needed: 8u64, actual: 4u64 }, "B3D-0021"),
+        (RenderError.NotWaited, "B3D-0022"),
+        (RenderError.TargetDiscarded, "B3D-0023"),
+    ]
+    for c in cases {
+        assert c.0.b3d_id() == c.1
+    }
+}
+
+test "render: RenderError.describe writes the code, the fields and a suggestion" {
+    let out = std.bytes.Bytes.new()
+    RenderError.InvalidTarget { width: 0u32, height: 4u32, samples: 2u32 }.describe(mut out)
+    let text = out.to_str()?
+    assert text.starts_with("B3D-0014: invalid render target")
+    assert text.contains("width=0")
+    assert text.contains("height=4")
+    assert text.contains("samples=2")
+    assert text.contains("suggestion: ")
+}
+
+test "render: describe covers every variant without panicking" {
+    let out = std.bytes.Bytes.new()
+    let errors = [
+        RenderError.UnknownFrame { id: 9u64 },
+        RenderError.FramePoisoned,
+        RenderError.PassOpen,
+        RenderError.NoPass,
+        RenderError.InvalidTarget { width: 0u32, height: 0u32, samples: 0u32 },
+        RenderError.UnsupportedTarget { id: 3u32 },
+        RenderError.InvalidViewport { x: 1u32, y: 2u32, width: 0u32, height: 4u32 },
+        RenderError.TargetMismatch { expected: 0u32, actual: 2u32 },
+        RenderError.InvalidClear,
+        RenderError.NothingToLoad,
+        RenderError.InvalidReadRect { x: 1u32, y: 2u32, width: 0u32, height: 4u32 },
+        RenderError.DestinationTooSmall { needed: 16u64, actual: 8u64 },
+        RenderError.NotWaited,
+        RenderError.TargetDiscarded,
+    ]
+    for e in errors {
+        out.clear()
+        e.describe(mut out)
+        let text = out.to_str()?
+        assert text.starts_with(e.b3d_id())
+        assert text.contains(" · suggestion: ")
+    }
+}
