@@ -10,8 +10,10 @@
 # - when they exist, docs/llms.txt is at most 32 KiB, docs/llms-full.txt
 #   (index) at most 32 KiB and each docs/llms-full/*.md at most 64 KiB.
 #
-# The generated docs are an M24 deliverable: in M0 a missing llms.txt is a
-# notice, not a failure.
+# Since M24 the generated docs exist and tools/gen-docs.sh --check (run by
+# tools/check-docs.sh) also enforces their presence and freshness; this script
+# keeps the size budgets, and a missing llms.txt is still a notice here so the
+# budget can be checked on its own.
 set -eu
 cd "$(dirname "$0")/.."
 agents=AGENTS.md
@@ -61,7 +63,7 @@ done
 if [ -f docs/llms.txt ]; then
     check_bytes docs/llms.txt 32768 || status=1
 else
-    echo "context: llms.txt not present (M24)" >&2
+    echo "context: llms.txt not present (tools/gen-docs.sh --write)" >&2
 fi
 if [ -f docs/llms-full.txt ]; then
     check_bytes docs/llms-full.txt 32768 || status=1
