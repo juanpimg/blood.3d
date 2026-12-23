@@ -1,0 +1,87 @@
+namespace blood3d.debug
+
+test "debug: axes emits three lines along +X, +Y, +Z" {
+    let out: Vec<Segment> = Vec.new()
+    let n = axes(mut out, 2.0)
+    assert n == 3
+    assert out.len() == 3
+    assert out[0].b.x == 2.0
+    assert out[1].b.y == 2.0
+    assert out[2].b.z == 2.0
+    assert out[0].color.x == 1.0
+    assert out[1].color.y == 1.0
+}
+
+test "debug: a non-positive axes size falls back to one unit" {
+    let out: Vec<Segment> = Vec.new()
+    let _ = axes(mut out, 0.0)
+    assert out[0].b.x == 1.0
+}
+
+test "debug: grid emits the expected segment count and spans the size" {
+    let out: Vec<Segment> = Vec.new()
+    let n = grid(mut out, 10.0, 4u32)
+    // (divisions + 1) lines per direction, two directions.
+    assert n == 10
+    assert out.len() == 10
+    assert out[0].a.z == -5.0
+    assert out[0].b.z == 5.0
+}
+
+test "debug: grid clamps absurd divisions instead of exploding" {
+    let out: Vec<Segment> = Vec.new()
+    let n = grid(mut out, 1.0, 100000u32)
+    assert n == 2050
+    assert out.len() == 2050
+}
+
+test "debug: box edges are the twelve edges of an AABB" {
+    let b = math.Aabb.new(math.Vec3.new(-1.0, -1.0, -1.0), math.Vec3.new(1.0, 1.0, 1.0))
+    let out: Vec<Segment> = Vec.new()
+    let n = box_edges(mut out, b, AXIS_X_COLOR)
+    assert n == 12
+    assert out.len() == 12
+    // Every endpoint is a corner of the box.
+    let i = 0u64
+    while i < 12u64 {
+        i += 1u64
+        assert std.f32.abs(out[i - 1u64].a.x) == 1.0
+        assert std.f32.abs(out[i - 1u64].a.y) == 1.0
+        assert std.f32.abs(out[i - 1u64].a.z) == 1.0
+    }
+}
+
+test "debug: an empty box emits no edges" {
+    let out: Vec<Segment> = Vec.new()
+    let n = box_edges(mut out, math.Aabb.EMPTY, GRID_COLOR)
+    assert n == 0
+}
+
+test "debug: an arrow is a shaft plus two barbs ending at the tip" {
+    let out: Vec<Segment> = Vec.new()
+    let n = arrow(mut out, math.Vec3.ZERO, math.Vec3.X, 2.0, AXIS_Y_COLOR)
+    assert n == 3
+    assert out[0].b.x == 2.0
+    assert out[1].a.x == 2.0
+    assert out[2].a.x == 2.0
+}
+
+test "debug: an arrow with a zero direction emits nothing" {
+    let out: Vec<Segment> = Vec.new()
+    assert arrow(mut out, math.Vec3.ZERO, math.Vec3.ZERO, 1.0, AXIS_Y_COLOR) == 0
+    assert arrow(mut out, math.Vec3.ZERO, math.Vec3.X, 0.0, AXIS_Y_COLOR) == 0
+}
+
+test "debug: the helpers allocate nothing" {
+    let out: Vec<Segment> = Vec.with_capacity<Segment>(64)
+    assert helpers_hot_path(mut out) > 0u64
+}
+
+/// Private wrapper under `@budget` that calls the same public helpers with a
+/// pre-sized output buffer.
+@budget(max_heap_allocs: 0)
+priv fn helpers_hot_path(mut out: Vec<Segment>) -> u64 {
+    let a = axes(mut out, 1.0)
+    let g = grid(mut out, 4.0, 2u32)
+    a + g
+}

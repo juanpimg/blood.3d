@@ -19,6 +19,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
 | `blood3d.controls` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) | [AGENTS.md](../pkg/blood3d/controls/AGENTS.md) |
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
+| `blood3d.debug` | núcleo opcional | nativo + wasm | — | math | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) | [AGENTS.md](../pkg/blood3d/debug/AGENTS.md) |
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
 | `blood3d.render.cpu` | opcional | nativo + wasm | — | blood3d.render, blood3d.core | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
@@ -125,6 +126,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.bench` | 12 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 40 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 33 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
+| `blood3d.debug` | 10 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 90 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
 | `blood3d.render.cpu` | 41 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
@@ -133,4 +135,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.testing` | 64 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
 
-Total: 458 items `pub` documentados en 10 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 468 items `pub` documentados en 11 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

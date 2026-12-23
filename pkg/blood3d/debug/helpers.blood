@@ -1,0 +1,126 @@
+namespace blood3d.debug
+
+/// A line segment in world space: the unit every debug helper emits.
+///
+/// Helpers never touch the renderer or the scene graph. They produce plain
+/// line vertex arrays, so a caller can feed them to any backend (CPU now, GPU
+/// later) and a test can assert on the numbers with no GPU at all.
+@derive(Copy, Eq)
+pub struct Segment {
+    /// Start of the segment.
+    pub a: math.Vec3
+    /// End of the segment.
+    pub b: math.Vec3
+    /// Linear RGBA colour in `[0, 1]`.
+    pub color: math.Vec4
+}
+
+/// The default helper grey (`three.js` uses `0x444444` for its grid).
+pub const GRID_COLOR: math.Vec4 = math.Vec4 { x: 0.27, y: 0.27, z: 0.27, w: 1.0 }
+/// Red X axis colour.
+pub const AXIS_X_COLOR: math.Vec4 = math.Vec4 { x: 1.0, y: 0.0, z: 0.0, w: 1.0 }
+/// Green Y axis colour.
+pub const AXIS_Y_COLOR: math.Vec4 = math.Vec4 { x: 0.0, y: 1.0, z: 0.0, w: 1.0 }
+/// Blue Z axis colour.
+pub const AXIS_Z_COLOR: math.Vec4 = math.Vec4 { x: 0.0, y: 0.0, z: 1.0, w: 1.0 }
+
+/// Number of segments an axes helper produces (three per axis).
+pub const AXES_SEGMENTS: u64 = 3u64
+
+/// Appends a segment to `out`.
+fn push_segment(mut out: Vec<Segment>, a: math.Vec3, b: math.Vec3, color: math.Vec4) {
+    out.push(Segment { a, b, color })
+}
+
+/// Three segments along `+X`, `+Y` and `+Z` from the origin, of `size` length.
+///
+/// Same shape as `three.AxesHelper`: three lines in red, green and blue.
+pub fn axes(mut out: Vec<Segment>, size: f32) -> u64 {
+    let s = if finite(size) && size > 0.0 { size } else { 1.0 }
+    let o = math.Vec3.ZERO
+    push_segment(mut out, o, math.Vec3.new(s, 0.0, 0.0), AXIS_X_COLOR)
+    push_segment(mut out, o, math.Vec3.new(0.0, s, 0.0), AXIS_Y_COLOR)
+    push_segment(mut out, o, math.Vec3.new(0.0, 0.0, s), AXIS_Z_COLOR)
+    AXES_SEGMENTS
+}
+
+/// True when `v` is a finite `f32`.
+fn finite(v: f32) -> bool {
+    v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY
+}
+
+/// A square grid on the XZ plane, `size` units wide with `divisions` cells per
+/// side: `2 * (divisions + 1)` segments, the same topology as `GridHelper`.
+///
+/// `divisions` is clamped to `[1, 1024]` so a typo cannot request a billion
+/// segments.
+pub fn grid(mut out: Vec<Segment>, size: f32, divisions: u32) -> u64 {
+    let s = if finite(size) && size > 0.0 { size } else { 10.0 }
+    let d = if divisions < 1u32 { 1u32 } else if divisions > 1024u32 { 1024u32 } else { divisions }
+    let half = s * 0.5
+    let step = s / d.to_f32()
+    let count = d
+    let i = 0u32
+    while i <= count {
+        i += 1u32
+        let k = -half + step * (i - 1u32).to_f32()
+        // Lines parallel to Z.
+        push_segment(mut out, math.Vec3.new(k, 0.0, -half), math.Vec3.new(k, 0.0, half), GRID_COLOR)
+        // Lines parallel to X.
+        push_segment(mut out, math.Vec3.new(-half, 0.0, k), math.Vec3.new(half, 0.0, k), GRID_COLOR)
+    }
+    (count.to_u64() + 1u64) * 2u64
+}
+
+/// The twelve edges of `box` as segments in `color`.
+///
+/// Same shape as `three.Box3Helper`/`BoxHelper`: a wireframe AABB.
+pub fn box_edges(mut out: Vec<Segment>, box: math.Aabb, color: math.Vec4) -> u64 {
+    let mn = box.min
+    let mx = box.max
+    if !finite(mn.x) || !finite(mx.x) { return 0u64 }
+    // Eight corners.
+    let c0 = math.Vec3.new(mn.x, mn.y, mn.z)
+    let c1 = math.Vec3.new(mx.x, mn.y, mn.z)
+    let c2 = math.Vec3.new(mx.x, mn.y, mx.z)
+    let c3 = math.Vec3.new(mn.x, mn.y, mx.z)
+    let c4 = math.Vec3.new(mn.x, mx.y, mn.z)
+    let c5 = math.Vec3.new(mx.x, mx.y, mn.z)
+    let c6 = math.Vec3.new(mx.x, mx.y, mx.z)
+    let c7 = math.Vec3.new(mn.x, mx.y, mx.z)
+    // Bottom ring.
+    push_segment(mut out, c0, c1, color)
+    push_segment(mut out, c1, c2, color)
+    push_segment(mut out, c2, c3, color)
+    push_segment(mut out, c3, c0, color)
+    // Top ring.
+    push_segment(mut out, c4, c5, color)
+    push_segment(mut out, c5, c6, color)
+    push_segment(mut out, c6, c7, color)
+    push_segment(mut out, c7, c4, color)
+    // Verticals.
+    push_segment(mut out, c0, c4, color)
+    push_segment(mut out, c1, c5, color)
+    push_segment(mut out, c2, c6, color)
+    push_segment(mut out, c3, c7, color)
+    12u64
+}
+
+/// A line from `origin` along `direction * length`, plus a two-segment arrow
+/// head, like `three.ArrowHelper`.
+pub fn arrow(mut out: Vec<Segment>, origin: math.Vec3, direction: math.Vec3,
+             length: f32, color: math.Vec4) -> u64 {
+    if !finite(length) || length <= 0.0 { return 0u64 }
+    let dir = direction.normalize_or_zero()
+    if dir == math.Vec3.ZERO { return 0u64 }
+    let tip = origin.add(dir.scale(length))
+    push_segment(mut out, origin, tip, color)
+    // Two short barbs, 20% of the length, tilted away from the shaft.
+    let head = length * 0.2
+    let side = if std.f32.abs(dir.y) < 0.9 { dir.cross(math.Vec3.Y) } else { dir.cross(math.Vec3.X) }
+    let s = side.normalize_or_zero().scale(head * 0.5)
+    let back = dir.scale(-head)
+    push_segment(mut out, tip, tip.add(back).add(s), color)
+    push_segment(mut out, tip, tip.add(back).sub(s), color)
+    3u64
+}
