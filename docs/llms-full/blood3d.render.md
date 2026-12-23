@@ -8,7 +8,7 @@
 | Ruta | `pkg/blood3d/render` |
 | Capa | núcleo |
 | Target | nativo + wasm |
-| Runtime | std |
+| Runtime | std, math |
 | Entry | — |
 | Deps | — |
 | Test deps | — |

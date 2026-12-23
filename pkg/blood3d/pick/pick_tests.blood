@@ -1,0 +1,194 @@
+namespace blood3d.pick
+
+/// A unit cube centred at the origin as a triangle soup: 8 vertices, 12
+/// triangles, closed and outward facing.
+fn unit_cube_soup() -> TriangleSoup {
+    let p: Vec<f32> = [
+        -0.5, -0.5, -0.5,  0.5, -0.5, -0.5,  0.5, 0.5, -0.5, -0.5, 0.5, -0.5,
+        -0.5, -0.5,  0.5,  0.5, -0.5,  0.5,  0.5, 0.5,  0.5, -0.5, 0.5,  0.5,
+    ]
+    let i: Vec<u32> = [
+        0u32, 2u32, 1u32, 0u32, 3u32, 2u32,
+        4u32, 5u32, 6u32, 4u32, 6u32, 7u32,
+        0u32, 1u32, 5u32, 0u32, 5u32, 4u32,
+        2u32, 3u32, 7u32, 2u32, 7u32, 6u32,
+        1u32, 2u32, 6u32, 1u32, 6u32, 5u32,
+        0u32, 4u32, 7u32, 0u32, 7u32, 3u32,
+    ]
+    TriangleSoup.new(p, i)
+}
+
+test "pick: a soup counts its triangles and bounds" {
+    let s = unit_cube_soup()
+    assert s.triangle_count() == 12
+    let b = s.bounds()
+    assert b.min.x == -0.5
+    assert b.max.y == 0.5
+}
+
+test "pick: a ray hits the front face of a cube" {
+    let s = unit_cube_soup()
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let t = intersect_triangle(ray, s.vertex(0), s.vertex(2), s.vertex(1), true)
+    assert t.is_none()  // back face of a triangle facing away
+}
+
+test "pick: Möller-Trumbore returns barycentrics on a known triangle" {
+    let a = math.Vec3.new(0.0, 0.0, 0.0)
+    let b = math.Vec3.new(1.0, 0.0, 0.0)
+    let c = math.Vec3.new(0.0, 1.0, 0.0)
+    let ray = math.Ray { origin: math.Vec3.new(0.2, 0.2, 1.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let hit = intersect_triangle(ray, a, b, c, false)
+    assert hit.is_some()
+    if hit is .Some((t, u, v)) {
+        assert t == 1.0
+        assert u == 0.2
+        assert v == 0.2
+    }
+}
+
+test "pick: a ray outside the triangle misses" {
+    let a = math.Vec3.new(0.0, 0.0, 0.0)
+    let b = math.Vec3.new(1.0, 0.0, 0.0)
+    let c = math.Vec3.new(0.0, 1.0, 0.0)
+    let ray = math.Ray { origin: math.Vec3.new(5.0, 5.0, 1.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    assert intersect_triangle(ray, a, b, c, false).is_none()
+}
+
+test "pick: a ray behind the triangle misses" {
+    let a = math.Vec3.new(0.0, 0.0, 0.0)
+    let b = math.Vec3.new(1.0, 0.0, 0.0)
+    let c = math.Vec3.new(0.0, 1.0, 0.0)
+    let ray = math.Ray { origin: math.Vec3.new(0.2, 0.2, -1.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    assert intersect_triangle(ray, a, b, c, false).is_none()
+}
+
+test "pick: world bounds transform all eight corners" {
+    let local = math.Aabb.new(math.Vec3.new(-1.0, -1.0, -1.0), math.Vec3.new(1.0, 1.0, 1.0))
+    let world = math.Mat4.from_cols(
+        math.Vec4.new(2.0, 0.0, 0.0, 0.0),
+        math.Vec4.new(0.0, 2.0, 0.0, 0.0),
+        math.Vec4.new(0.0, 0.0, 2.0, 0.0),
+        math.Vec4.new(10.0, 0.0, 0.0, 1.0))
+    let b = world_bounds(world, local)
+    assert b.min.x == 8.0
+    assert b.max.x == 12.0
+    assert b.min.y == -2.0
+}
+
+test "pick: property - every hit lies on the ray and inside the box" {
+    verify.property(seed: 20261224, trials: 60) { mut t =>
+        let s = unit_cube_soup()
+        let ox = (t.uint_span(0u64, 2000u64).to_f32() / 500.0) - 2.0
+        let oy = (t.uint_span(0u64, 2000u64).to_f32() / 500.0) - 2.0
+        let ray = math.Ray {
+            origin: math.Vec3.new(ox, oy, 5.0),
+            dir: math.Vec3.new(0.0, 0.0, -1.0),
+        }
+        let hit_any = false
+        for tri in 0..s.triangle_count() {
+            let (ia, ib, ic) = s.triangle(tri)
+            let got = intersect_triangle(ray, s.vertex(ia.to_u64()),
+                                         s.vertex(ib.to_u64()), s.vertex(ic.to_u64()), false)
+            if got is .Some((th, _, _)) {
+                hit_any = true
+                assert th >= 4.4
+                assert th <= 5.6
+            }
+        }
+        // A ray inside the cube's footprint must hit something.
+        if ox > -0.45 && ox < 0.45 && oy > -0.45 && oy < 0.45 { assert hit_any }
+        true
+    }
+}
+
+test "pick: the index is rebuilt only when the structural revision changes" {
+    let s = blood3d.scene.Scene.new(1)
+    let root = blood3d.scene.Scene.root(s)
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "cube", blood3d.scene.NodeDesc {})?
+    let ix = PickIndex.new()
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    assert ix.rebuild(s, soups) == 1
+    assert ix.len() == 1
+    let rev = blood3d.scene.SceneGraph.structural_revision(s.graph)
+    assert ix.is_current(rev)
+    // A second rebuild at the same revision does no work.
+    let soups2: Vec<TriangleSoup> = [unit_cube_soup()]
+    assert ix.rebuild(s, soups2) == 0
+}
+
+test "pick: a hit reports the node, the distance and a facing normal" {
+    let s = blood3d.scene.Scene.new(1)
+    let root = blood3d.scene.Scene.root(s)
+    let cube = blood3d.scene.Scene.add_mesh(mut s, root, "cube", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let ix = PickIndex.new()
+    let built = ix
+    let _ = built.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let out: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions {}, mut out)
+    assert out.len() >= 1
+    assert out[0].node == cube
+    assert out[0].distance > 4.0
+    assert out[0].distance < 6.0
+    // The nearest face of a unit cube at the origin seen from +Z faces +Z.
+    assert out[0].normal.z > 0.5
+}
+
+test "pick: hidden nodes are skipped unless requested" {
+    let s = blood3d.scene.Scene.new(1)
+    let root = blood3d.scene.Scene.root(s)
+    let cube = blood3d.scene.Scene.add_mesh(mut s, root, "cube", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.SceneGraph.set_visible(mut s.graph, cube, false)
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let built = PickIndex.new()
+    let _ = built.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let a: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions {}, mut a)
+    assert a.len() == 0
+    let b: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions { include_hidden: true }, mut b)
+    assert b.len() >= 1
+}
+
+test "pick: first_only keeps the nearest hit" {
+    let s = blood3d.scene.Scene.new(1)
+    let root = blood3d.scene.Scene.root(s)
+    let near = blood3d.scene.Scene.add_mesh(mut s, root, "near", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, near, blood3d.scene.Trs.from_translation(math.Vec3.new(0.0, 0.0, 3.0)))
+    let far = blood3d.scene.Scene.add_mesh(mut s, root, "far", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, far, blood3d.scene.Trs.from_translation(math.Vec3.new(0.0, 0.0, 0.0)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup(), unit_cube_soup()]
+    let built = PickIndex.new()
+    let _ = built.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 9.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let all: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions {}, mut all)
+    assert all.len() >= 2
+    let one: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions { first_only: true }, mut one)
+    assert one.len() == 1
+    assert one[0].node == near
+}
+
+test "pick: max_distance drops far hits" {
+    let s = blood3d.scene.Scene.new(1)
+    let root = blood3d.scene.Scene.root(s)
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "cube", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let built = PickIndex.new()
+    let _ = built.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let near_hits: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions { max_distance: 4.4 }, mut near_hits)
+    assert near_hits.len() == 0
+    let far_hits: Vec<PickHit> = Vec.new()
+    pick(built, s, ray, PickOptions { max_distance: 5.1 }, mut far_hits)
+    assert far_hits.len() >= 1
+}

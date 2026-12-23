@@ -1,0 +1,60 @@
+namespace blood3d.pick
+
+/// Explicit spatial index for picking one scene.
+///
+/// It is an object the caller owns and passes in, never a cache hidden behind
+/// an immutable API (`pick(mut index: PickIndex, ...)`). It is rebuilt only
+/// when the scene's `structural_revision` changes; node moves bump
+/// `transform_revision` and the broad phase reads the world AABBs that
+/// `update_world` already keeps fresh.
+///
+/// The broad phase is a flat array of world-space boxes in node order with a
+/// linear scan; M6's roadmap budget is met by geometry-level BVH (M6b) and the
+/// narrow phase, so the flat list stays simple and allocation-free after warm
+/// up.
+pub struct PickIndex {
+    /// `structural_revision` the index was built at.
+    revision: u64,
+    /// Nodes that can be hit (mesh payloads), in dense order.
+    nodes: Vec<blood3d.scene.NodeId>,
+    /// World-space bounds per entry of `nodes`.
+    boxes: Vec<math.Aabb>,
+    /// Triangle sources per entry of `nodes`.
+    soups: Vec<TriangleSoup>,
+}
+
+/// An empty index that matches no scene until the first `rebuild`.
+pub fn PickIndex.new() -> PickIndex {
+    PickIndex {
+        revision: std.u64.MAX,
+        nodes: Vec.new(),
+        boxes: Vec.new(),
+        soups: Vec.new(),
+    }
+}
+
+/// Number of pickable entries currently indexed.
+pub fn PickIndex.len(ix: PickIndex) -> u64 { ix.nodes.len() }
+
+/// True when `ix` reflects `revision`.
+pub fn PickIndex.is_current(ix: PickIndex, revision: u64) -> bool {
+    ix.revision == revision
+}
+
+/// Empties the index, keeping capacity for reuse.
+pub fn PickIndex.clear(mut ix: PickIndex) {
+    ix.nodes.clear()
+    ix.boxes.clear()
+    ix.soups.clear()
+    ix.revision = std.u64.MAX
+}
+
+/// Adds one pickable node with its world bounds and triangle source.
+///
+/// `add` is the only way to fill the index; `rebuild` uses it once per mesh.
+pub fn PickIndex.add(mut ix: PickIndex, node: blood3d.scene.NodeId,
+                     world_box: math.Aabb, move soup: TriangleSoup) {
+    ix.nodes.push(node)
+    ix.boxes.push(world_box)
+    ix.soups.push(soup)
+}

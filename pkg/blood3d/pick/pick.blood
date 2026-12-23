@@ -1,0 +1,125 @@
+namespace blood3d.pick
+
+/// Rebuilds `ix` from `s` when `s`'s structural revision changed, then stashes
+/// the revision it reflects. `soups` must hold one triangle source per mesh
+/// node, keyed by the node's index in dense order (the caller owns the
+/// geometry store; M6 keeps the index independent of it).
+///
+/// Returns the number of entries rebuilt (`0` when it was already current).
+pub fn PickIndex.rebuild(mut ix: PickIndex, s: blood3d.scene.Scene,
+                         soups: Vec<TriangleSoup>) -> u64 {
+    let revision = blood3d.scene.SceneGraph.structural_revision(s.graph)
+    if ix.revision == revision { return 0u64 }
+    ix.clear()
+    let i = 0u64
+    blood3d.scene.SceneGraph.for_each(s.graph, blood3d.scene.Scene.root(s)) { (id, node) -> () =>
+        if node.payload is .Mesh(_) {
+            if i < soups.len() {
+                if soups.get_cloned(i) is .Some(soup) {
+                    ix.add(id, world_bounds(node.world(), soup.bounds()), soup)
+                }
+            }
+            i += 1u64
+        }
+    }
+    ix.revision = revision
+    ix.len()
+}
+
+/// Picks against `ix` and appends the hits to `out` ordered by distance.
+///
+/// The ray is in world space; each candidate node's inverse world matrix moves
+/// it into the soup's local space, so scaling and rotation are honoured. A
+/// node whose matrix is singular (zero scale) is skipped, never trapped.
+pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
+            opts: PickOptions, mut out: Vec<PickHit>) {
+    out.clear()
+    let i = 0u64
+    while i < ix.len() {
+        i += 1u64
+        let node_id: blood3d.scene.NodeId = ix.nodes[i - 1u64]
+        let Some(node) = blood3d.scene.SceneGraph.get(s.graph, node_id) else { continue }
+        if !opts.include_hidden && !node.flags.has(blood3d.scene.NODE_VISIBLE) { continue }
+        if (node.layers.bits() & opts.layers) == 0u32 { continue }
+        let raw_box: math.Aabb = ix.boxes[i - 1u64]
+        if math.Ray.intersect_aabb(ray, raw_box).is_none() { continue }
+        let Some(inv) = math.Mat4.try_inverse(node.world()) else { continue }
+        let local_origin = inv.transform_point3(ray.origin)
+        let local_dir = inv.transform_vector3(ray.dir)
+        let local_ray = math.Ray { origin: local_origin, dir: local_dir }
+        let soup: TriangleSoup = ix.soups[i - 1u64]
+        let tris = soup.triangle_count()
+        let t_best = std.f32.INFINITY
+        let tri_best = 0u32
+        let normal_best = math.Vec3.ZERO
+        let t = 0u64
+        while t < tris {
+            t += 1u64
+            let (ia, ib, ic) = soup.triangle(t - 1u64)
+            let a = soup.vertex(ia.to_u64())
+            let b = soup.vertex(ib.to_u64())
+            let c = soup.vertex(ic.to_u64())
+            if intersect_triangle(local_ray, a, b, c, opts.cull_back_faces) is .Some((th, _, _)) {
+                if th >= 0.0 && th < t_best {
+                    t_best = th
+                    tri_best = (t - 1u64).to_u32()
+                    normal_best = b.sub(a).cross(c.sub(a)).normalize_or_zero()
+                }
+            }
+        }
+        if t_best == std.f32.INFINITY { continue }
+        // `t` was measured in local space; convert back to world distance by
+        // scaling with the world-space direction length ratio.
+        let world_point = ray.origin.add(ray.dir.scale(t_best_world(t_best, local_dir, ray.dir)))
+        let distance = t_best_world(t_best, local_dir, ray.dir)
+        if opts.max_distance > 0.0 && distance > opts.max_distance { continue }
+        let world_normal = math.Mat4.transform_vector3(node.world(), normal_best).normalize_or_zero()
+        out.push(PickHit {
+            node: node_id,
+            distance,
+            point: world_point,
+            normal: world_normal,
+            triangle: tri_best,
+        })
+    }
+    sort_hits(mut out)
+    if opts.first_only && out.len() > 1u64 {
+        out.truncate(1u64)
+    }
+}
+
+/// Bounds of `local_box` after `world` transforms the eight corners.
+pub fn world_bounds(world: math.Mat4, local_box: math.Aabb) -> math.Aabb {
+    let mn = local_box.min
+    let mx = local_box.max
+    let b = math.Aabb.EMPTY
+    for i in 0..8u64 {
+        let x = if (i & 1u64) == 0u64 { mn.x } else { mx.x }
+        let y = if (i & 2u64) == 0u64 { mn.y } else { mx.y }
+        let z = if (i & 4u64) == 0u64 { mn.z } else { mx.z }
+        b = b.expand(world.transform_point3(math.Vec3.new(x, y, z)))
+    }
+    b
+}
+
+/// Converts a local-space ray parameter into a world-space distance.
+fn t_best_world(t_local: f32, local_dir: math.Vec3, world_dir: math.Vec3) -> f32 {
+    let ld = local_dir.length()
+    if ld == 0.0 { return t_local }
+    let wd = world_dir.length()
+    t_local * ld / wd
+}
+
+/// Sorts `hits` by distance, ties broken by node identity so the result is
+/// deterministic.
+fn sort_hits(mut hits: Vec<PickHit>) {
+    hits.sort_by { (a, b) -> std.Ordering =>
+        if a.distance < b.distance { std.Ordering.Less }
+        else if a.distance > b.distance { std.Ordering.Greater }
+        else {
+            let ia = blood3d.scene.NodeId.index(a.node)
+            let ib = blood3d.scene.NodeId.index(b.node)
+            if ia < ib { std.Ordering.Less } else if ia > ib { std.Ordering.Greater } else { std.Ordering.Equal }
+        }
+    }
+}

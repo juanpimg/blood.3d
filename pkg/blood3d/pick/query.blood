@@ -1,0 +1,65 @@
+namespace blood3d.pick
+
+/// What a pick may hit: the layers and filters of one query.
+///
+/// Defaults: no distance limit, return every hit along the ray, hidden nodes
+/// excluded, all layers accepted.
+@derive(Copy, Eq, Show)
+pub struct PickOptions {
+    /// Ignore hits farther than this along the ray; `0` means no limit.
+    pub max_distance: f32 = 0.0
+    /// Return the closest hit only.
+    pub first_only: bool = false
+    /// Include nodes whose `NODE_VISIBLE` flag is clear.
+    pub include_hidden: bool = false
+    /// Layer categories the query belongs to; a node matches when its layer
+    /// mask shares any of them (same semantics as `Layers.test`).
+    pub layers: u32 = 1u32
+    /// Skip back faces of every triangle.
+    pub cull_back_faces: bool = true
+}
+
+/// One node hit by a pick, ordered by increasing `distance`.
+@derive(Copy, Eq)
+pub struct PickHit {
+    /// Node that was hit.
+    pub node: blood3d.scene.NodeId
+    /// Ray parameter of the hit (`t` such that `origin + dir * t` is the point).
+    pub distance: f32
+    /// Hit point in world space.
+    pub point: math.Vec3
+    /// Geometric normal of the triangle, in world space, facing the ray.
+    pub normal: math.Vec3
+    /// Triangle index inside the hit soup.
+    pub triangle: u32
+}
+
+/// Möller–Trumbore intersection of `ray` (already in the soup's local space)
+/// with triangle `(a, b, c)`. Returns `(t, u, v)` — the ray parameter and the
+/// two barycentric coordinates of `b` and `c` — or `.None` when the ray misses
+/// or hits the back face with `cull_back_faces`.
+pub fn intersect_triangle(ray: math.Ray, a: math.Vec3, b: math.Vec3,
+                          c: math.Vec3, cull_back_faces: bool) -> Option<(f32, f32, f32)> {
+    let edge1 = b.sub(a)
+    let edge2 = c.sub(a)
+    let pvec = ray.dir.cross(edge2)
+    let det = edge1.dot(pvec)
+    // A degenerate triangle has det == 0 and is never hit.
+    if det == 0.0 { return .None }
+    if cull_back_faces && det < 0.0 { return .None }
+    let inv_det = 1.0 / det
+    let tvec = ray.origin.sub(a)
+    let u = tvec.dot(pvec) * inv_det
+    if u < 0.0 || u > 1.0 { return .None }
+    let qvec = tvec.cross(edge1)
+    let v = ray.dir.dot(qvec) * inv_det
+    if v < 0.0 || u + v > 1.0 { return .None }
+    let t = edge2.dot(qvec) * inv_det
+    if t < 0.0 { return .None }
+    .Some((t, u, v))
+}
+
+/// Slab test of `ray` against `box`, returning the entry parameter.
+pub fn intersect_box(ray: math.Ray, box: math.Aabb) -> Option<f32> {
+    ray.intersect_aabb(box)
+}

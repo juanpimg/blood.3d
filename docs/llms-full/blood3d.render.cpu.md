@@ -7,8 +7,8 @@
 | Paquete | `blood3d.render.cpu` |
 | Ruta | `pkg/blood3d/render/cpu` |
 | Capa | opcional |
-| Target | nativo (no en wasm mínimo) |
-| Runtime | std, blood3d.render, blood3d.core |
+| Target | nativo + wasm |
+| Runtime | render, math, image |
 | Entry | — |
 | Deps | blood3d.render, blood3d.core |
 | Test deps | verify |

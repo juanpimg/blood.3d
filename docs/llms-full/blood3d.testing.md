@@ -8,7 +8,7 @@
 | Ruta | `pkg/blood3d/testing` |
 | Capa | test-only |
 | Target | nativo + wasm |
-| Runtime | std, gpu, image, blood3d.render.cpu |
+| Runtime | std, gpu, image |
 | Entry | — |
 | Deps | gpu, image, blood3d.render.cpu |
 | Test deps | — |
