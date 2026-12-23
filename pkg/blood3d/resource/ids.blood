@@ -1,0 +1,31 @@
+namespace blood3d.resource
+
+/// Handle to a CPU buffer owned by a `ResourceStore`.
+@derive(Copy, Eq, Show)
+pub struct BufferId { pub h: blood3d.core.Handle }
+
+/// Handle to a CPU texture owned by a `ResourceStore`.
+@derive(Copy, Eq, Show)
+pub struct TextureId { pub h: blood3d.core.Handle }
+
+/// The buffer id that names no buffer.
+pub const BUFFER_ID_NONE: BufferId = BufferId { h: blood3d.core.ID_NONE }
+
+/// The texture id that names no texture.
+pub const TEXTURE_ID_NONE: TextureId = TextureId { h: blood3d.core.ID_NONE }
+
+/// True when `id` names no buffer.
+pub fn BufferId.is_none(id: BufferId) -> bool { id.h.is_none() }
+
+/// True when `id` names no texture.
+pub fn TextureId.is_none(id: TextureId) -> bool { id.h.is_none() }
+
+/// Typed union of the ids a `ResourceStore` hands out, so `retain`/`release`
+/// take one argument.
+@derive(Copy, Eq, Show)
+pub enum ResourceId {
+    /// A buffer id.
+    Buffer(BufferId)
+    /// A texture id.
+    Texture(TextureId)
+}

@@ -1,0 +1,58 @@
+namespace blood3d.resource
+
+/// Storage format of a CPU texture. It is the closed vocabulary the renderer
+/// uploads in M7; `bytes_per_pixel` is the CPU accounting unit.
+@derive(Copy, Eq, Show)
+pub enum TextureFormat {
+    /// 8-bit single channel, linear.
+    R8Unorm
+    /// 8-bit two-channel, linear.
+    Rg8Unorm
+    /// 8-bit four-channel, linear (already linear in memory).
+    Rgba8Unorm
+    /// 8-bit four-channel stored as sRGB; decoded on sample.
+    Rgba8UnormSrgb
+    /// Half-float four-channel.
+    Rgba16Float
+    /// Full-float four-channel.
+    Rgba32Float
+    /// 16-bit depth.
+    Depth16Unorm
+    /// 24-bit depth (implementation may round up to 32).
+    Depth24Plus
+    /// 32-bit float depth.
+    Depth32Float
+}
+
+/// Bytes one texel of `f` occupies in the CPU store.
+pub fn TextureFormat.bytes_per_pixel(f: TextureFormat) -> u32 {
+    match f {
+        .R8Unorm => 1
+        .Rg8Unorm => 2
+        .Rgba8Unorm => 4
+        .Rgba8UnormSrgb => 4
+        .Rgba16Float => 8
+        .Rgba32Float => 16
+        .Depth16Unorm => 2
+        .Depth24Plus => 4
+        .Depth32Float => 4
+    }
+}
+
+/// True for the depth formats, which cannot be sampled as color.
+pub fn TextureFormat.is_depth(f: TextureFormat) -> bool {
+    match f {
+        .Depth16Unorm => true
+        .Depth24Plus => true
+        .Depth32Float => true
+        _ => false
+    }
+}
+
+/// True for the formats whose stored values are sRGB-encoded.
+pub fn TextureFormat.is_srgb(f: TextureFormat) -> bool {
+    match f {
+        .Rgba8UnormSrgb => true
+        _ => false
+    }
+}

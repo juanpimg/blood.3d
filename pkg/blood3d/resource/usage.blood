@@ -1,0 +1,62 @@
+namespace blood3d.resource
+
+/// Bit set of a buffer's usages. The bit values are the ones `pkg/gpu` 0.0.19
+/// publishes, so M7 only translates them into GPU flags.
+@derive(Copy, Eq)
+pub struct BufferUsage { pub bits: u32 }
+
+/// Usable as vertex data.
+pub const BufferUsage.VERTEX: BufferUsage = BufferUsage { bits: 0x0010 }
+
+/// Usable as index data.
+pub const BufferUsage.INDEX: BufferUsage = BufferUsage { bits: 0x0020 }
+
+/// Usable as a uniform buffer.
+pub const BufferUsage.UNIFORM: BufferUsage = BufferUsage { bits: 0x0040 }
+
+/// Usable as a storage buffer.
+pub const BufferUsage.STORAGE: BufferUsage = BufferUsage { bits: 0x0080 }
+
+/// Usable as an indirect draw argument buffer.
+pub const BufferUsage.INDIRECT: BufferUsage = BufferUsage { bits: 0x0100 }
+
+/// Readable as the source of a copy.
+pub const BufferUsage.COPY_SRC: BufferUsage = BufferUsage { bits: 0x0004 }
+
+/// Writable as the destination of a copy.
+pub const BufferUsage.COPY_DST: BufferUsage = BufferUsage { bits: 0x0008 }
+
+/// Builds a usage set from raw bits (unknown bits are kept, not rejected).
+pub fn BufferUsage.from_bits(bits: u32) -> BufferUsage { BufferUsage { bits } }
+
+/// True when every bit of `bit` is set in `usage`.
+pub fn BufferUsage.has(usage: BufferUsage, bit: BufferUsage) -> bool {
+    (usage.bits & bit.bits) == bit.bits
+}
+
+/// Bit set of a texture's usages, aligned with `pkg/gpu` 0.0.19.
+@derive(Copy, Eq)
+pub struct TextureUsage { pub bits: u32 }
+
+/// Readable as the source of a copy.
+pub const TextureUsage.COPY_SRC: TextureUsage = TextureUsage { bits: 0x0001 }
+
+/// Writable as the destination of a copy.
+pub const TextureUsage.COPY_DST: TextureUsage = TextureUsage { bits: 0x0002 }
+
+/// Readable by a shader.
+pub const TextureUsage.SAMPLED: TextureUsage = TextureUsage { bits: 0x0004 }
+
+/// Usable as a storage texture.
+pub const TextureUsage.STORAGE: TextureUsage = TextureUsage { bits: 0x0008 }
+
+/// Usable as a render pass attachment.
+pub const TextureUsage.RENDER_ATTACHMENT: TextureUsage = TextureUsage { bits: 0x0010 }
+
+/// Builds a usage set from raw bits.
+pub fn TextureUsage.from_bits(bits: u32) -> TextureUsage { TextureUsage { bits } }
+
+/// True when every bit of `bit` is set in `usage`.
+pub fn TextureUsage.has(usage: TextureUsage, bit: TextureUsage) -> bool {
+    (usage.bits & bit.bits) == bit.bits
+}
