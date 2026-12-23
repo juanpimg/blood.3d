@@ -1,0 +1,64 @@
+namespace blood3d.geometry
+
+/// Pushes one vertex through the exact path a builder uses. `@budget` proves the
+/// push allocates nothing once the capacity is there: no temporary buffer, no
+/// lateral copy, no growth.
+@budget(max_heap_allocs: 0)
+priv fn push_one(mut g: Geometry, v: [u8; 32]) fails { GeometryError } {
+    g.push_vertex(v)?
+}
+
+/// Pushes one index through the exact path a builder uses.
+@budget(max_heap_allocs: 0)
+priv fn push_one_index(mut g: Geometry, i: u32) fails { GeometryError } {
+    g.push_index(i)?
+}
+
+/// Packs one canonical vertex without allocating.
+@budget(max_heap_allocs: 0)
+priv fn packed(p: math.Vec3) -> [u8; 32] {
+    let out = [0u8; 32]
+    write_f32(mut out, 0u64, p.x)
+    write_f32(mut out, 4u64, p.y)
+    write_f32(mut out, 8u64, p.z)
+    write_f32(mut out, 12u64, 0.0)
+    write_f32(mut out, 16u64, 1.0)
+    write_f32(mut out, 20u64, 0.0)
+    write_f32(mut out, 24u64, 0.0)
+    write_f32(mut out, 28u64, 0.0)
+    out
+}
+
+test "geometry: push allocates nothing once the capacity is reserved" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(64, 192)
+    let i = 0u32
+    while i < 64u32 {
+        push_one(mut g, packed(math.Vec3.ZERO))?
+        i += 1u32
+    }
+    let j = 0u32
+    while j < 192u32 {
+        push_one_index(mut g, 0u32)?
+        j += 1u32
+    }
+    // `@budget` on the wrappers already proved the pushes do not allocate; these
+    // assert the buffers are exactly `count * stride`, so no lateral copy exists.
+    assert g.vertex_count() == 64u32
+    assert g.index_count() == 192u32
+    assert g.vertices().len() == 64u64 * 32u64
+    assert g.indices().len() == 192u64
+    assert g.growths() == 0u32
+}
+
+test "geometry: every builder leaves growths at zero" {
+    // The four builders with the most arithmetic, checked again here so a change
+    // in their reserve math fails this file too.
+    let built: [Geometry; 4] = [
+        box(math.Vec3.new(1.0, 2.0, 3.0), 3, 2, 4),
+        sphere(1.0, 12, 9),
+        torus_knot(1.0, 0.2, 16, 10, 2, 5),
+        capsule(0.5, 1.5, 6, 12),
+    ]
+    for g in built { assert g.growths() == 0u32 }
+}
