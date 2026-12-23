@@ -54,6 +54,7 @@ pub struct CameraDelta {
 
 /// Clamp `v` into `[lo, hi]`, tolerating `lo > hi` (swapped) by ordering first.
 pub fn clamp_ordered(v: f32, lo: f32, hi: f32) -> f32 {
+    if !finite(v) { return if finite(lo) { lo } else { 0.0 } }
     let a = if lo <= hi { lo } else { hi }
     let b = if lo <= hi { hi } else { lo }
     if v < a { a } else if v > b { b } else { v }

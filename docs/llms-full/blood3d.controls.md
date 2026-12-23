@@ -15,7 +15,101 @@
 
 Contexto local: [pkg/blood3d/controls/AGENTS.md](../../pkg/blood3d/controls/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 22 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 40 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/controls/first_person.blood`
+
+### `pub struct FirstPerson`
+
+First-person camera state: a position, a yaw/pitch look direction and a
+velocity, driven by keyboard and pointer look.
+
+It is the shared core of `FirstPerson`, `PointerLock` and `Fly`; the
+sub-types only differ in how they map input to movement.
+
+Invariants:
+- No field can be NaN (every write goes through `finite`).
+- `pitch` stays within `[-max_polar, max_polar]`.
+- `speed >= 0` and `look_speed >= 0`.
+
+**Miembros:**
+
+- `back`: Back input in `[0, 1]`.
+- `forward`: Forward input in `[-1, 1]`.
+- `left`: Left input in `[0, 1]`.
+- `looking`: True while a pointer button is held.
+- `right`: Right input in `[-1, 1]`.
+
+### `pub fn FirstPerson.apply(mut c: FirstPerson, input: ControlInput) -> CameraDelta`
+
+Feeds one abstract input and reports the move this frame.
+
+Movement inputs set a held direction; the actual displacement happens on
+`Tick`, scaled by `speed * dt`, so a frame costs one vector operation.
+
+### `pub fn FirstPerson.at(position: math.Vec3) -> FirstPerson`
+
+A first-person camera starting at `position` looking down `-Z`.
+
+### `pub fn FirstPerson.fly(mut c: FirstPerson, forward: f32, right: f32, up: f32)`
+
+Moves along the full look direction, including pitch (flying).
+
+### `pub fn FirstPerson.forward_vector(c: FirstPerson) -> math.Vec3`
+
+Unit forward vector of the current look direction (includes pitch).
+
+### `pub fn FirstPerson.new() -> FirstPerson`
+
+A walking camera at the origin looking down `-Z`.
+
+### `pub fn FirstPerson.pitch(c: FirstPerson) -> f32`
+
+Current pitch, radians.
+
+### `pub fn FirstPerson.pose(c: FirstPerson) -> CameraPose`
+
+The pose a camera should take: from `position` toward `position + forward`.
+
+### `pub fn FirstPerson.position(c: FirstPerson) -> math.Vec3`
+
+Current world position.
+
+### `pub fn FirstPerson.right_vector(c: FirstPerson) -> math.Vec3`
+
+Unit right vector of the current look direction (horizontal).
+
+### `pub fn FirstPerson.set_max_polar(mut c: FirstPerson, max_polar: f32)`
+
+Replaces the pitch limit.
+
+### `pub fn FirstPerson.set_speeds(mut c: FirstPerson, speed: f32, look_speed: f32)`
+
+Replaces movement and look speeds (both clamped to `>= 0`).
+
+### `pub fn FirstPerson.walk(mut c: FirstPerson, forward: f32, right: f32)`
+
+Moves along the horizontal plane by `forward`/`right` units (walking).
+
+### `pub fn FirstPerson.yaw(c: FirstPerson) -> f32`
+
+Current yaw, radians.
+
+### `pub const KEY_BACK: u32`
+
+Key code for "move back" (`S`).
+
+### `pub const KEY_FORWARD: u32`
+
+Key code for "move forward" (`W`).
+
+### `pub const KEY_LEFT: u32`
+
+Key code for "move left" (`A`).
+
+### `pub const KEY_RIGHT: u32`
+
+Key code for "move right" (`D`).
 
 ## `pkg/blood3d/controls/input.blood`
 

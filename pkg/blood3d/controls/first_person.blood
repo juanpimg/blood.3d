@@ -1,0 +1,189 @@
+namespace blood3d.controls
+
+/// First-person camera state: a position, a yaw/pitch look direction and a
+/// velocity, driven by keyboard and pointer look.
+///
+/// It is the shared core of `FirstPerson`, `PointerLock` and `Fly`; the
+/// sub-types only differ in how they map input to movement.
+///
+/// Invariants:
+/// - No field can be NaN (every write goes through `finite`).
+/// - `pitch` stays within `[-max_polar, max_polar]`.
+/// - `speed >= 0` and `look_speed >= 0`.
+@derive(Eq)
+pub struct FirstPerson {
+    position: math.Vec3,
+    yaw: f32,
+    pitch: f32,
+    speed: f32,
+    look_speed: f32,
+    max_polar: f32,
+    /// Forward input in `[-1, 1]`.
+    forward: f32,
+    /// Right input in `[-1, 1]`.
+    right: f32,
+    /// Back input in `[0, 1]`.
+    back: f32,
+    /// Left input in `[0, 1]`.
+    left: f32,
+    /// True while a pointer button is held.
+    looking: bool,
+    last_x: f32,
+    last_y: f32,
+}
+
+/// A walking camera at the origin looking down `-Z`.
+pub fn FirstPerson.new() -> FirstPerson {
+    FirstPerson {
+        position: math.Vec3.ZERO,
+        yaw: 0.0,
+        pitch: 0.0,
+        speed: 3.0,
+        look_speed: std.f32.PI * 2.0,
+        max_polar: std.f32.PI * 0.99 / 2.0,
+        forward: 0.0,
+        right: 0.0,
+        back: 0.0,
+        left: 0.0,
+        looking: false,
+        last_x: 0.0,
+        last_y: 0.0,
+    }
+}
+
+/// A first-person camera starting at `position` looking down `-Z`.
+pub fn FirstPerson.at(position: math.Vec3) -> FirstPerson {
+    let c = FirstPerson.new()
+    if finite3(position) { c.position = position }
+    c
+}
+
+/// Current world position.
+pub fn FirstPerson.position(c: FirstPerson) -> math.Vec3 { c.position }
+
+/// Current yaw, radians.
+pub fn FirstPerson.yaw(c: FirstPerson) -> f32 { c.yaw }
+
+/// Current pitch, radians.
+pub fn FirstPerson.pitch(c: FirstPerson) -> f32 { c.pitch }
+
+/// Unit forward vector of the current look direction (includes pitch).
+pub fn FirstPerson.forward_vector(c: FirstPerson) -> math.Vec3 {
+    let cp = std.f32.cos(c.pitch)
+    math.Vec3.new(cp * std.f32.sin(c.yaw), std.f32.sin(c.pitch), -cp * std.f32.cos(c.yaw))
+}
+
+/// Unit right vector of the current look direction (horizontal).
+pub fn FirstPerson.right_vector(c: FirstPerson) -> math.Vec3 {
+    math.Vec3.new(std.f32.cos(c.yaw), 0.0, std.f32.sin(c.yaw))
+}
+
+/// The pose a camera should take: from `position` toward `position + forward`.
+pub fn FirstPerson.pose(c: FirstPerson) -> CameraPose {
+    CameraPose { position: c.position, target: c.position.add(c.forward_vector()) }
+}
+
+/// Replaces movement and look speeds (both clamped to `>= 0`).
+pub fn FirstPerson.set_speeds(mut c: FirstPerson, speed: f32, look_speed: f32) {
+    if finite(speed) && speed >= 0.0 { c.speed = speed }
+    if finite(look_speed) && look_speed >= 0.0 { c.look_speed = look_speed }
+}
+
+/// Replaces the pitch limit.
+pub fn FirstPerson.set_max_polar(mut c: FirstPerson, max_polar: f32) {
+    if !finite(max_polar) { return }
+    c.max_polar = clamp_ordered(max_polar, 0.0, std.f32.PI / 2.0)
+    c.pitch = clamp_ordered(c.pitch, -c.max_polar, c.max_polar)
+}
+
+/// Moves along the horizontal plane by `forward`/`right` units (walking).
+pub fn FirstPerson.walk(mut c: FirstPerson, forward: f32, right: f32) {
+    if !finite(forward) || !finite(right) { return }
+    let f = c.forward_vector()
+    let flat = math.Vec3.new(f.x, 0.0, f.z).normalize_or_zero()
+    let r = c.right_vector()
+    let delta = flat.scale(forward).add(r.scale(right))
+    if finite3(delta) { c.position = c.position.add(delta) }
+}
+
+/// Moves along the full look direction, including pitch (flying).
+pub fn FirstPerson.fly(mut c: FirstPerson, forward: f32, right: f32, up: f32) {
+    if !finite(forward) || !finite(right) || !finite(up) { return }
+    let f = c.forward_vector()
+    let r = c.right_vector()
+    let world_up = math.Vec3.Y
+    let delta = f.scale(forward).add(r.scale(right)).add(world_up.scale(up))
+    if finite3(delta) { c.position = c.position.add(delta) }
+}
+
+/// Feeds one abstract input and reports the move this frame.
+///
+/// Movement inputs set a held direction; the actual displacement happens on
+/// `Tick`, scaled by `speed * dt`, so a frame costs one vector operation.
+pub fn FirstPerson.apply(mut c: FirstPerson, input: ControlInput) -> CameraDelta {
+    let out = CameraDelta {}
+    match input {
+        .Key { code, pressed } => {
+            let v = if pressed { 1.0 } else { 0.0 }
+            match code {
+                KEY_FORWARD => c.forward = v,
+                KEY_BACK => c.back = v,
+                KEY_RIGHT => c.right = v,
+                KEY_LEFT => c.left = v,
+                _ => {}
+            }
+        }
+        .PointerButton { x, y, pressed, .. } => {
+            c.looking = pressed
+            c.last_x = safe_or(x, c.last_x)
+            c.last_y = safe_or(y, c.last_y)
+        }
+        .PointerMove { x, y } => {
+            if c.looking && finite(x) && finite(y) {
+                let dx = x - c.last_x
+                let dy = y - c.last_y
+                c.last_x = x
+                c.last_y = y
+                c.yaw = wrap_angle(c.yaw - dx * c.look_speed)
+                c.pitch = clamp_ordered(c.pitch - dy * c.look_speed, -c.max_polar, c.max_polar)
+                out.orbit = math.Vec3.new(-dx, -dy, 0.0)
+                out.changed = true
+            }
+        }
+        .Drag { dx, dy } => {
+            c.yaw = wrap_angle(c.yaw - dx * c.look_speed)
+            c.pitch = clamp_ordered(c.pitch - dy * c.look_speed, -c.max_polar, c.max_polar)
+            out.changed = true
+        }
+        .Tick { dt } => {
+            if !finite(dt) || dt <= 0.0 { return out }
+            let step = c.speed * dt
+            let fwd = c.forward - c.back
+            let rgt = c.right - c.left
+            if fwd != 0.0 || rgt != 0.0 {
+                let before = c.position
+                c.walk(fwd * step, rgt * step)
+                out.changed = c.position != before
+            }
+        }
+        .Reset => {
+            c.forward = 0.0
+            c.right = 0.0
+            c.back = 0.0
+            c.left = 0.0
+            c.looking = false
+        }
+        .Wheel { .. } => {}
+    }
+    out
+}
+
+/// Key code for "move forward" (`W`).
+pub const KEY_FORWARD: u32 = 1u32
+/// Key code for "move right" (`D`).
+pub const KEY_RIGHT: u32 = 2u32
+/// Key code for "move back" (`S`).
+pub const KEY_BACK: u32 = 3u32
+/// Key code for "move left" (`A`).
+pub const KEY_LEFT: u32 = 4u32
+
