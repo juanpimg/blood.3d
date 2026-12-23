@@ -13,6 +13,10 @@ congelados en M0 y documentados en `docs/layouts.md`.
 - `CoreError` con las variantes `InvalidHandle`, `NameNotFound`,
   `CapacityExceeded` y `OutOfMemory`, más `CoreError.b3d_id(e)` y
   `CoreError.describe(e, mut out)`.
+- `SLOT_NONE` (`std.u32.MAX`) y `Arena<T: Discard>` con `Arena.new<T>()`,
+  `insert(mut a, move value)`, `remove(mut a, h)`, `get(a, h)`,
+  `with(a, h, f)`, `for_each(a, f)`, `for_each_mut(mut a, f)`, `clear(mut a)`,
+  `len(a)` y `contains(a, h)`.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -29,6 +33,19 @@ Todo item `pub` lleva doc comment `///`.
   `Map`. El id es `u32`: pasado `std.u32.MAX` entradas, `intern` trap por el
   contrato de `narrow_index` en vez de truncar en silencio.
 - **Sin `clear`:** el interner vive y muere con su escena (YAGNI).
+- **Arena generacional:** `generations` se indexa por slot lógico y empieza en
+  `FIRST_GENERATION`; liberar un slot la incrementa saturando en
+  `std.u32.MAX`, y un slot en `MAX` no se reutiliza. `insert` reutiliza
+  `free` en LIFO o añade slot; `remove` hace `swap_remove` denso y el valor
+  movido conserva slot y generación (solo se reescriben `index_of[dense]` y
+  `logical_of[slot]`); `get` resuelve solo con índice en rango, generación
+  igual y `logical_of[slot] != SLOT_NONE`; `clear` sube todas las
+  generaciones y rellena `free` en orden descendente (el siguiente `insert`
+  reusa el slot 0); la iteración va en orden denso.
+- **`for_each_mut` pasa el handle por `move`:** Blood 0.0.19 rechaza
+  (`view_escapes`) un agregado prestado de lectura junto a un argumento
+  `mut T` genérico en la misma llamada al closure. `Handle` es `Copy`, así
+  que `move` no cambia la semántica; el test de la property lo cubre.
 - Sin globales mutables ni singletons: todo estado es explícito.
 
 ## Layouts (M0, congelados)
@@ -52,12 +69,16 @@ contrato que exige PR.
 
 ## Cómo probar
 
+Los tests usan `verify.property(seed:, trials:)` de `pkg/verify`, declarado en
+`test_deps` (solo tests, no entra en un bundle de producción).
+
 ```sh
 BLOOD="$HOME/.blood/bin/blood"
 
 "$BLOOD" test pkg/blood3d/core     # tests del paquete
 "$BLOOD" check                    # typecheck del workspace
-"$BLOOD" lint                     # 0 findings
+"$BLOOD" lint                     # exit 0 (avisos solo del dep test-only verify)
+"$BLOOD" lint pkg examples        # ok: 0 lint findings en el código propio
 
 # desde examples/wasm-smoke
 "$BLOOD" build --release --target wasm32-unknown-unknown -o ../../dist/wasm-smoke.wasm

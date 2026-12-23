@@ -1,0 +1,158 @@
+namespace blood3d.core
+
+/// Sentinel for "this logical slot is not live" in `Arena.logical_of`.
+pub const SLOT_NONE: u32 = std.u32.MAX
+
+/// Generational arena: dense `values` plus a logical-slot layer that keeps a
+/// stale `Handle` from resolving after its slot is reused.
+///
+/// - `logical_of[slot]` is the dense index of the live value, or `SLOT_NONE`.
+/// - `index_of[dense]` is the logical slot that owns that dense entry.
+/// - `generations[slot]` invalidates every handle issued before a free.
+/// - `free` is a LIFO stack of reusable logical slots.
+pub struct Arena<T: Discard> {
+    values: Vec<T>,
+    logical_of: Vec<u32>,
+    index_of: Vec<u32>,
+    generations: Vec<u32>,
+    free: Vec<u32>,
+}
+
+/// Narrows a count to the `u32` slot space, keeping `SLOT_NONE` reserved.
+fn narrow_slot(n: u64) -> u32 requires n < std.u32.MAX_U64 { n.to_u32() }
+
+/// Bumps a generation, saturating at `std.u32.MAX`: a slot in `MAX` is never
+/// reused.
+fn bump_generation(g: u32) -> u32 {
+    if g < std.u32.MAX { g + 1u32 } else { std.u32.MAX }
+}
+
+/// Dense index behind `h`, or `.None` when the slot is out of range, stale or
+/// free.
+fn live_index<T>(a: Arena<T>, h: Handle) -> Option<u32> {
+    let slot = h.index.to_u64()
+    if slot >= a.generations.len() { return .None }
+    if a.generations[slot] != h.generation { return .None }
+    let dense = a.logical_of[slot]
+    if dense == SLOT_NONE { return .None }
+    .Some(dense)
+}
+
+/// Empty arena with no slots and no free list.
+pub fn Arena.new<T>() -> Arena<T> {
+    Arena {
+        values: Vec.new(),
+        logical_of: Vec.new(),
+        index_of: Vec.new(),
+        generations: Vec.new(),
+        free: Vec.new(),
+    }
+}
+
+/// Inserts `value` and returns its handle. Reuses the most recently freed
+/// logical slot (LIFO) or appends a new one at `FIRST_GENERATION`.
+pub fn Arena.insert<T>(mut a: Arena<T>, move value: T) -> Handle {
+    let dense = a.values.len()
+    let slot = if a.free.len() > 0 {
+        let last = a.free.len() - 1
+        let slot: u32 = a.free[last]
+        a.free.truncate(last)
+        slot
+    } else {
+        let slot = narrow_slot(a.generations.len())
+        a.generations.push(FIRST_GENERATION)
+        a.logical_of.push(SLOT_NONE)
+        slot
+    }
+    a.logical_of[slot.to_u64()] = narrow_slot(dense)
+    a.index_of.push(slot)
+    a.values.push(move value)
+    Handle.new(slot, a.generations[slot.to_u64()])
+}
+
+/// Removes the live value behind `h` and returns it, or `.None` when `h` is
+/// out of range, stale or already removed. The dense `swap_remove` moves the
+/// last value into the hole and that value keeps its logical slot and
+/// generation; the freed slot gets `SLOT_NONE`, a bumped generation and a
+/// place on the free list.
+pub fn Arena.remove<T>(mut a: Arena<T>, h: Handle) -> Option<T> {
+    let dense = match live_index(a, h) {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    let value: T = try { a.values.swap_remove(dense.to_u64())? }
+        catch { std.NotFound { .. } => return .None }
+    let remaining = a.values.len()
+    if dense.to_u64() < remaining {
+        let moved: u32 = a.index_of[remaining]
+        a.index_of[dense.to_u64()] = moved
+        a.logical_of[moved.to_u64()] = dense
+    }
+    a.index_of.truncate(remaining)
+    let slot = h.index.to_u64()
+    a.logical_of[slot] = SLOT_NONE
+    a.generations[slot] = bump_generation(a.generations[slot])
+    if a.generations[slot] < std.u32.MAX { a.free.push(h.index) }
+    .Some(value)
+}
+
+/// Borrows the live value behind `h`, or `.None` when `h` does not resolve.
+pub fn Arena.get<T>(a: Arena<T>, h: Handle) -> Option<view T> {
+    let dense = match live_index(a, h) {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    a.values.get_view(dense.to_u64())
+}
+
+/// Calls `f` with the live value behind `h` and returns its result, or
+/// `.None` when `h` does not resolve.
+pub fn Arena.with<T, U>(a: Arena<T>, h: Handle, f: (view T) -> U) -> Option<U> {
+    let dense = match live_index(a, h) {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    .Some(f(a.values[dense.to_u64()]))
+}
+
+/// Visits every live value in dense order with its current handle.
+pub fn Arena.for_each<T>(a: Arena<T>, f: (Handle, view T) -> ()) {
+    for dense in 0..a.values.len() {
+        let slot: u32 = a.index_of[dense]
+        f(Handle.new(slot, a.generations[slot.to_u64()]), a.values[dense])
+    }
+}
+
+/// Visits every live value in dense order with its current handle, allowing
+/// in-place edits. The handle is taken by `move` (it is `Copy`) because
+/// 0.0.19 rejects a read-borrowed aggregate next to a `mut` generic argument.
+pub fn Arena.for_each_mut<T>(mut a: Arena<T>, f: (move Handle, mut T) -> ()) {
+    for dense in 0..a.values.len() {
+        let slot: u32 = a.index_of[dense]
+        let generation: u32 = a.generations[slot.to_u64()]
+        f(move Handle.new(slot, generation), mut a.values[dense])
+    }
+}
+
+/// Removes every value, bumps every generation and refills the free list in
+/// descending slot order, so the next `insert` reuses slot 0.
+pub fn Arena.clear<T>(mut a: Arena<T>) {
+    a.values.clear()
+    a.index_of.clear()
+    a.free.clear()
+    let remaining = a.generations.len()
+    let i = remaining
+    while i > 0 {
+        i -= 1
+        let g = bump_generation(a.generations[i])
+        a.generations[i] = g
+        a.logical_of[i] = SLOT_NONE
+        if g < std.u32.MAX { a.free.push(narrow_slot(i)) }
+    }
+}
+
+/// Number of live values.
+pub fn Arena.len<T>(a: Arena<T>) -> u64 { a.values.len() }
+
+/// True when `h` names a live value.
+pub fn Arena.contains<T>(a: Arena<T>, h: Handle) -> bool { live_index(a, h).is_some() }

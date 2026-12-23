@@ -6,11 +6,13 @@ App wasm mínima de `blood.3d`. `package.blood` declara
 
 ## Comportamiento
 
-`wasm_smoke.main() -> u8` usa `Handle`, `ID_NONE` y `Names`:
+`wasm_smoke.main() -> u8` usa `Handle`, `ID_NONE`, `Names` y `Arena<u64>`:
 
 - `0`: todo bien.
 - `1`: `Names.resolve` no devuelve el nombre internado.
 - `2`: `ID_NONE.is_none()` es falso.
+- `3`: el `Arena` no devuelve el 42 recién insertado.
+- `4`: un handle viejo sigue resolviendo tras `remove`.
 
 ## Comandos
 
