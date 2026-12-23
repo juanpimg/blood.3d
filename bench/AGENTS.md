@@ -8,12 +8,13 @@ es una herramienta de desarrollo.
 ## Ficheros
 
 - `package.blood` — manifiesto `blood3d.bench`, entrada `blood3d.bench.main`,
-  deps por `.Path` a `blood3d.core` y `blood3d.testing`.
+  deps por `.Path` a `blood3d.core`, `blood3d.testing` y `blood3d.scene`.
 - `main.blood` — CLI: parsea `--compare BASE CAND` (compara baselines) o
   `--budgets [ID]` (valida la tabla de presupuestos o imprime una fila), y
   devuelve el exit code.
 - `benchmarks.blood` — micro-benchmarks con la firma que descubre `blood bench`:
-  `pub fn bench_*(mut b: std.perf.Bencher) -> u64`.
+  `pub fn bench_*(mut b: std.perf.Bencher) -> u64` (arena, validación de handle
+  y `bench_update_world`: 10 000 nodos con 1 000 transforms sucios por step).
 - `budgets.blood` — los 42 presupuestos `B-*` de §4 del roadmap como datos
   (`BUDGET_IDS`, `BUDGETS`) más `check_hierarchy` y `find`.
 - `budget_tests.blood` — tests de la tabla: 42 filas provisionales con ids

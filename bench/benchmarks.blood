@@ -23,3 +23,27 @@ pub fn bench_handle_validate(mut b: std.perf.Bencher) -> u64 {
     }
     hits
 }
+
+/// World update of a 10 000-node graph (root + 9 999 children) with 1 000
+/// dirty leaves per step: marks 1 000 leaves and sums the nodes `update_world`
+/// recomputes, so the work can never be optimized away.
+pub fn bench_update_world(mut b: std.perf.Bencher) -> u64 {
+    let g = blood3d.scene.SceneGraph.new()
+    let r = blood3d.scene.SceneGraph.root(g)
+    let leaves = Vec.new<blood3d.scene.NodeId>()
+    for _ in 0..9999u64 {
+        let id = blood3d.scene.SceneGraph.add(
+            mut g, r, blood3d.scene.NodeDesc {}, blood3d.scene.Payload.None,
+        ) ?? blood3d.scene.NODE_NONE
+        leaves.push(id)
+    }
+    let _ = blood3d.scene.SceneGraph.update_world(mut g)
+    let recomputed = 0u64
+    while b.step() {
+        for i in 0..1000u64 {
+            let _ = blood3d.scene.SceneGraph.mark_dirty(mut g, leaves[i])
+        }
+        recomputed += blood3d.scene.SceneGraph.update_world(mut g)
+    }
+    recomputed
+}
