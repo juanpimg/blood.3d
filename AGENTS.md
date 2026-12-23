@@ -17,7 +17,7 @@ workspace y la toolchain pinneada, los spikes del compilador, el núcleo
 mínimo (`core`), el contrato GPU y las puertas de calidad (paridad, tamaño,
 goldens, bench, IA) antes de escribir render.
 
-El roadmap completo (28 hitos) está en
+El roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
 de M0, en `docs/superpowers/plans/2026-12-23-m0-foundation-tasks.md`.
 
@@ -165,7 +165,7 @@ B3D, doc comments, presupuestos de contexto y comandos citados), la suite
 completa (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
 compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
 test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión
-abierta Q-09, documentada en `docs/spikes.md`).
+abierta Q-12, documentada en `docs/spikes.md`).
 
 ## Dónde leer
 

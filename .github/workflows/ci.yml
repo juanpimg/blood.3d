@@ -26,10 +26,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang
       - name: Bootstrap Blood
-        # Official installer from the Blood README; puts `blood` in ~/.blood/bin.
+        # Official installer pinned to the same tag as the toolchain; the
+        # script is deleted after use so it never reaches a later step.
         run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
           sh install.sh
+          rm -f install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Pin Blood 0.0.19
         run: |
@@ -50,8 +52,9 @@ jobs:
           sudo apt-get install -y brotli clang lld
       - name: Bootstrap Blood
         run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
           sh install.sh
+          rm -f install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Pin Blood 0.0.19
         run: |

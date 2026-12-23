@@ -5,7 +5,7 @@ Veredicto de las 12 features del compilador que M0 asume antes de escribir
 `linux-x64`. El carril wasm de M0 es de **compilación**
 (`blood build --target wasm32-unknown-unknown`), no de ejecución: `blood test`
 de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión abierta
-**Q-09**).
+**Q-12**).
 
 Regla del roadmap: **ningún hito depende de un spike rojo**. Si `Status` es
 `fallback`, el texto de `Fallback adopted` se adopta en la API antes de M1.
@@ -27,7 +27,9 @@ Regla del roadmap: **ningún hito depende de un spike rojo**. Si `Status` es
 
 `tools/spikes-check.sh` recorre esta tabla: cada fila `green` debe tener su
 `spike_NN_*_tests.blood` y pasar; las filas `fallback` se documentan aquí y su
-fichero queda deshabilitado como `*.blood.disabled`.
+fichero queda deshabilitado como `*.blood.disabled`. El fallback adoptado del
+spike 11 también se prueba de forma ejecutable en
+`spike_11b_two_stores_tests.blood`.
 
 ## Fallbacks pre-decididos
 
@@ -118,7 +120,7 @@ tools/spikes-check.sh
     --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
 # ok: built blood3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
 "$BLOOD" run blood3d.spikes.wasm_probe.main
-# exit 0 (en nativo; el wasm solo se compila, Q-09)
+# exit 0 (en nativo; el wasm solo se compila, Q-12)
 ```
 
 ## wasm_probe
@@ -141,7 +143,7 @@ Nota de 0.0.19: `blood build blood3d.spikes.wasm_probe` no resuelve
 también lo encuentra si se ejecuta dentro del paquete (desde la raíz del
 workspace hay que pasar el entry). El probe corre en nativo con
 `blood run blood3d.spikes.wasm_probe.main` (exit 0); en wasm solo se compila
-(Q-09). SIMD128 está activo por defecto en wasm32: el binario por defecto lleva
+(Q-12). SIMD128 está activo por defecto en wasm32: el binario por defecto lleva
 instrucciones SIMD y `BLOOD_CPU=-mno-simd128` compila igual pero sin ellas
 (verificado con `llvm-objdump -d`: hay `i32x4`/`v128` por defecto y ninguno con
 el flag; el build sigue siendo verde por el fallback escalar de `std.simd`).
@@ -161,8 +163,9 @@ tools/spikes-check.sh
 
 - **Q-08 (hilos wasm):** el spike 8 prueba `std.tasks.par_map` con
   `PoolTasks` en nativo; el lado wasm de tareas/hilos sigue siendo una decisión
-  abierta y no se compila en el probe.
-- **Q-09 (tests en wasm32):** `blood test` 0.0.19 no acepta `--target`; el
+  abierta y no se compila en el probe. El spike 8 está **verificado en nativo**,
+  no en wasm: su fila sigue `green` por el resultado nativo.
+- **Q-12 (tests en wasm32):** `blood test` 0.0.19 no acepta `--target`; el
   carril wasm de M0 es `blood check` + `blood build` + size gate.
 - Un spike rojo deja de serlo con otra versión de la toolchain: al subir el pin,
   se vuelve a correr todo y se actualiza esta tabla.

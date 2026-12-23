@@ -312,7 +312,7 @@ Las 71 familias P0. Cada fila tiene `test_id` y `example_id` en `docs/parity-sta
 | L-04 | `PointLight` | M2 | |
 | L-05 | `SpotLight` | M2 | |
 | L-09 | `LightShadow` y derivadas | M5, M10 | |
-| L-10 | Sombras `Basic`, `PCF`, `PCFSoft`, `VSM` | M5, M10 | `Basic`/`PCF`/`PCFSoft` P0; `VSM` P1 por D-09 ⁴ |
+| L-10 | Sombras `Basic`, `PCF`, `PCFSoft`, `VSM` | M5, M10 | `Basic`/`PCF`/`PCFSoft` P0; `VSM` P2 por D-09 ⁴ |
 | **Renderer y backend (13)** | | | |
 | R-01 | Renderer core (contexto, size, clear, render, sort, cull) | M3, M7 | `eq-diff` por API de servicio D-06 |
 | R-02 | Backend WebGL2 | M7, M11 | Smoke en M7; paridad completa en M11 ⁵ |
@@ -343,7 +343,7 @@ Las 71 familias P0. Cada fila tiene `test_id` y `example_id` en `docs/parity-sta
 ¹ `EventDispatcher` no existe: los eventos son mensajes tipados en la capa de app (D-03). Hay receta de migración en `docs/ai-recipes.md`.
 ² `Uniform` y `UniformsGroup` son descriptores de datos; el objeto uniform mutable de three.js no existe (D-04).
 ³ `override_material` en M4, `background` (color/textura/cube/equirect) en M8, `environment` en M9.
-⁴ `VSM` queda fuera del P0 y vive en C1-06; ningún entregable P0 puede contener lenguaje condicional ("si el presupuesto lo permite").
+⁴ `VSM` queda fuera del P0 y vive en C1-06 como overlay P2 de la partición de M0 (D-09); ningún entregable P0 puede contener lenguaje condicional ("si el presupuesto lo permite").
 ⁵ El backend WebGL2 comparte contrato pero tiene presupuestos propios (`B-FRAME-GPU-WEBGL2`, `B-DRAW-WEBGL2`, `B-GPU-MEM-WEBGL2`).
 ⁶ Los helpers puros (grid, axes, arrow, box) no esperan a la ventana nativa; el inspector y el resto de la UI de debug sí viven en M14.
 
@@ -1292,7 +1292,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 | Q9 | Layouts | Dueño por tipo, "≤" hasta que el tipo cierra | O6, R14 |
 | Q10 | Índices CPU/GPU | `u32` canónico en CPU; `u16` en GPU si el máximo vértice < 65536 | v1 |
 | Q11 | BVH | M6, lazy, con fallback lineal para mallas pequeñas | P23 |
-| Q12 | `L-10`/VSM | VSM es P1 (C1-06); P0 son Basic/PCF/PCFSoft | P2 |
+| Q12 | `L-10`/VSM | VSM es P2 en la partición (C1-06); P0 son Basic/PCF/PCFSoft | P2 |
 | Q13 | Dependencias de hitos | M12→M6; M14→M10/M12/M13; M19→M16/M17/M18; gate paralelo en M22 | O3, O4, P17 |
 | Q14 | MSAA/SSAA | Gate base con `samples = 1`; MSAA 4× con presupuestos y goldens separados | R12 |
 
@@ -1311,6 +1311,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 | Q-09 | Alcance de extensiones glTF y ubicación de los bindings | `loaders.gltf` | M17/M19 |
 | Q-10 | Texto 3D: atlas SDF propio o fuentes de `ui` | `geometry` | C1-07 |
 | Q-11 | Patrón de muestras de MSAA 4× de referencia | `render` | M8/M11 |
+| Q-12 | Ejecución de tests en `wasm32` (sin runtime wasm en M0; el carril wasm es compilación + size gate) | `core`/`host.web` | M7 |
 
 ---
 
@@ -1352,7 +1353,7 @@ Cada objeción de las cuatro críticas, con su id original (`P` = crítica de pa
 | ID | Estado | Justificación | Hito(s) |
 |---|---|---|---|
 | P1 | Aceptada | §3.1 declara el contrato exacto (100 % P0 + 67/87 P1) y cada P1 restante tiene C1 con dueño y salida; la cabecera no promete un superconjunto. | M0/M27 |
-| P2 | Aceptada | L-10 se parte por overlay (D-09): PCF/PCFSoft P0 con golden en M10, VSM P1 en C1-06, y lint contra lenguaje condicional en P0. | M10/M27 |
+| P2 | Aceptada | L-10 se parte por overlay (D-09): PCF/PCFSoft P0 con golden en M10, VSM P2 en C1-06, y lint contra lenguaje condicional en P0. | M10/M27 |
 | P3 | Parcial | Se adoptan `render_order`, `look_at`, `attach`, `user_data` y el rediseño de clave; los eventos se declaran `eq-diff` (D-03) con receta porque Blood no guarda closures en campos. | M1/M4/M24 |
 | P4 | Aceptada | `override_material` en M4, `background` color/textura/cube/equirect en M8 y `environment` en M9, con golden y fila de matriz. | M4/M8/M9 |
 | P5 | Aceptada | Manifiesto pinneado en M0, partición exacta y M27 exige P0 al 100 % cubierto, nunca "fuera de alcance". | M0/M27 |

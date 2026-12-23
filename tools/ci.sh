@@ -17,12 +17,31 @@ case "${1:-}" in
     tools/deps-check.sh
     tools/gen-packages.sh --check
     tools/parity/check.sh
+    tools/m0-closure-check.sh
     tools/ai-gates.sh no-gpu
+    # Negative parity fixtures: each must fail with its exact message.
+    for fixture in duplicate missing p0-difference bad-tier-count; do
+      case "$fixture" in
+        duplicate) expected="parity: duplicate id: M-01" ;;
+        missing) expected="parity: expected 313 rows, found 312" ;;
+        p0-difference) expected="parity: P0 row M-01 may not be intentional-difference" ;;
+        bad-tier-count) expected="parity: tier count mismatch: P2 expected 97, found 96" ;;
+      esac
+      if out=$(tools/parity/check.sh --status "tools/parity/fixtures/$fixture.json" 2>&1); then
+        echo "parity fixture $fixture: expected a failure, got success" >&2
+        exit 1
+      fi
+      case "$out" in
+        *"$expected"*) ;;
+        *) echo "parity fixture $fixture: expected '$expected', got '$out'" >&2; exit 1 ;;
+      esac
+    done
+    # The wasm artifacts also run natively: that is the only functional check
+    # possible while wasm execution is open (Q-12).
+    "$BLOOD" run wasm_smoke.main
+    "$BLOOD" run blood3d.spikes.wasm_probe.main
     "$BLOOD" bench --json --save bench/baselines/ci.json > bench/out/bench.json
-    if [ -f bench/baselines/m0.json ]; then
-      "$BLOOD" bench --compare bench/baselines/m0.json --json > bench/out/compare.json \
-        || echo "bench: regression advisory (B-BENCH is provisional)" >&2
-    fi
+    # bench compare advisory: B-BENCH sin calibrar (ver bench/calibration.md)
     ;;
   wasm)
     "$BLOOD" build wasm_smoke.main --release \

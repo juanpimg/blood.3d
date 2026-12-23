@@ -2,9 +2,7 @@ Package {
     name: "blood3d.testing"
     version: "0.1.0"
     deps: [
-        Dep { name: "blood3d.core", source: .Path { path: "../core" } }
         Dep { name: "gpu", source: .Blood }
         Dep { name: "image", source: .Blood }
-        Dep { name: "verify", source: .Blood }
     ]
 }

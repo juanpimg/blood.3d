@@ -21,4 +21,4 @@ coherente.
 | budgets | `blood test bench` + `tools/size-check.sh dist/wasm-smoke.wasm` | 42 provisionales, jerarquía verde, B-WASM-BASE publicado | pass | |
 | wasm | `tools/ci.sh wasm` | compila y mide wasm32-unknown-unknown | pass | |
 | ai-context | `tools/check-context.sh` + `tools/no-mutable-globals.sh` | presupuestos definidos y verdes; grep de globales 0 | pass | |
-| wasm-tests | `blood test --target wasm32-unknown-unknown` | no soportado por 0.0.19 | deviation | `blood test` no acepta target y no hay runtime wasm instalado; el carril wasm de M0 es compilación + size gate (Q-09), la ejecución llega con el navegador en M7 |
+| wasm-tests | `blood test --target wasm32-unknown-unknown` | no soportado por 0.0.19 | deviation | `blood test` no acepta target y no hay runtime wasm instalado; el carril wasm de M0 es compilación + size gate (Q-12), la ejecución llega con el navegador en M7 |

@@ -11,10 +11,10 @@ El roadmap completo está en
 
 ## Estado
 
-**M0 · Fundación.** Todavía no hay código de la biblioteca: M0 construye el
-workspace, los spikes del compilador 0.0.19, el núcleo mínimo (`core`), el
-contrato GPU y las puertas de calidad antes de escribir render. Los entregables
-de M0 están en §6 del roadmap.
+**M0 · Fundación.** Todavía no hay render: M0 construye el workspace, los
+spikes del compilador 0.0.19, el núcleo mínimo (`core`), el contrato GPU, el
+arnés de testing y las puertas de calidad antes de escribir render. Los
+entregables de M0 están en §6 del roadmap.
 
 Toolchain pinneada: **Blood 0.0.19** (`workspace.blood`).
 
@@ -30,9 +30,9 @@ tools/check-repo.sh         # puerta del esqueleto: ficheros, pin de toolchain y
 tools/ai-gates.sh <gate>     # puerta única de IA: check lint test goldens size bench docs no-gpu
 ```
 
-`tools/ai-gates.sh` se incorpora durante M0; hasta entonces solo existe
-`tools/check-repo.sh`. Las subórdenes no implementadas fallan con exit 2: no se
-omiten.
+`tools/ai-gates.sh` es la puerta única de IA y ya está cableada para
+`check`, `lint`, `test`, `goldens`, `size`, `docs` y `no-gpu`; las subórdenes
+no implementadas (`bench`) fallan con exit 2: no se omiten.
 
 ## Mapa del repositorio
 

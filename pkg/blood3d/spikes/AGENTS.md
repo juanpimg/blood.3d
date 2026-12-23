@@ -20,7 +20,7 @@ tools/spikes-check.sh                    # docs/spikes.md vs realidad
 ```
 
 `blood test` no acepta `--target` en 0.0.19: el carril wasm es solo de
-compilación (Q-09).
+compilación (Q-12).
 
 ## Layout
 
@@ -29,6 +29,8 @@ compilación (Q-09).
   uno por capa).
 - `spike_NN_<feature>_tests.blood.disabled`: spike rojo. No lo recoge
   `blood test`; conserva el snippet y el error del compilador como comentario.
+- `spike_11b_two_stores_tests.blood`: prueba ejecutable del fallback adoptado
+  del spike 11 (función libre con los dos stores como parámetros).
 - `wasm_probe.blood`: `namespace blood3d.spikes.wasm_probe` con
   `pub fn main() -> u8`, que re-ejecuta SIMD, tabla de punteros y cursor JSON y
   devuelve el número del spike que falla (0 si todos pasan).

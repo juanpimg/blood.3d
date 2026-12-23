@@ -85,11 +85,13 @@ case "$gate" in
         ;;
     docs)
         step docs tools/check-docs.sh
+        step ai-eval sha256sum -c tools/ai-eval.sha256
         finish
         ;;
     no-gpu)
         step goldens "$BLOOD" test pkg/blood3d/testing -k golden
         step docs tools/check-docs.sh
+        step ai-eval sha256sum -c tools/ai-eval.sha256
         step test "$BLOOD" test
         step no-mutable-globals tools/no-mutable-globals.sh
         finish

@@ -23,7 +23,7 @@ BLOOD="$HOME/.blood/bin/blood"
 "$BLOOD" build wasm_smoke.main --release \
     --target wasm32-unknown-unknown -o dist/wasm-smoke.wasm
 
-# nativo, para comprobar que devuelve 0 (el wasm solo se compila, Q-09)
+# nativo, para comprobar que devuelve 0 (el wasm solo se compila, Q-12)
 "$BLOOD" run wasm_smoke.main
 ```
 

@@ -2,8 +2,9 @@
 
 Resumen de §4 y §5.4 del
 [roadmap](superpowers/plans/2026-12-23-blood-3d-roadmap.md). La tabla completa
-de presupuestos `B-*` vive en el roadmap (§4) y, a partir de M0, en
-`bench/budgets.blood` y `size-budget.json`.
+de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
+`bench/budgets.blood`; los techos de tamaño wasm que aplica la CI están en
+`size-budget.json`.
 
 ## Unidades canónicas
 
@@ -40,6 +41,15 @@ congelan en M26 con acta en `bench/calibration.md`.
 
 **"Debe"** es una puerta de CI. **"Objetivo"** es un número inicial que se
 calibra con la primera medición real y luego se congela.
+
+### Dirección: techos y suelos
+
+Casi todos los `B-*` son **techos** (`measured ≤ ceiling`). `B-SIMD` es la
+excepción: mide el speedup SIMD en permille y es un **suelo** (`measured ≥
+floor`), porque más aceleración nunca es peor. Su `primary` (2000 = 2×) es el
+mínimo exigido, no un máximo; el campo `ordered` solo mantiene los mínimos en
+orden creciente. `bench/budgets.blood` documenta la misma regla en el campo
+`primary`.
 
 ## Doctrina techo + trinquete
 

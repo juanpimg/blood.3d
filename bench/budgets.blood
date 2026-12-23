@@ -29,7 +29,7 @@ pub struct Budget {
     pub id: str
     /// Canonical unit of every field (`bytes brotli`, `MiB`, `ms`, `draws`...).
     pub unit: str
-    /// Hard ceiling.
+    /// Hard ceiling, or the floor for rows gated with `>=` (`B-SIMD`).
     pub primary: u64 = 0u64
     /// Target ceiling (second field), or 0 when the row has none.
     pub secondary: u64 = 0u64
@@ -189,7 +189,8 @@ pub const BUDGETS: [Budget; 42] = [
              gate: .Dura, since: "M7" },
     Budget { id: "B-ALLOC-HOT", unit: "allocs, copies",
              gate: .Dura, since: "M3" },
-    // Shader bytes, variants, pipelines and speedup.
+    // Shader bytes, variants, pipelines and speedup. B-SIMD is a floor:
+    // its primary is the minimum speedup (permille), gated with >=.
     Budget { id: "B-SHADER", unit: "KiB", primary: 32u64, secondary: 64u64,
              tertiary: 512u64, gate: .Dura, since: "M9", ordered: true },
     Budget { id: "B-VARIANTS", unit: "variantes", primary: 64u64, secondary: 256u64,

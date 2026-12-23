@@ -130,9 +130,10 @@ recorta una feature en silencio.
 
 ## 4. Decisiones abiertas y desviaciones
 
-El registro canónico de preguntas abiertas es §7 del roadmap (`Q-01`–`Q-11`).
+El registro canónico de preguntas abiertas es §7 del roadmap (`Q-01`–`Q-12`).
 Las desviaciones de un hito se registran en su documento de cierre
 (`docs/m0-closure.md` para M0). La primera desviación conocida de M0: la
 ejecución de tests en `wasm32` queda pendiente de soporte del compilador o de un
-runtime, así que el carril wasm de M0 es de compilación (`blood check`,
-`blood build --target wasm32-unknown-unknown` y size gate), no de ejecución.
+runtime (decisión abierta **Q-12**), así que el carril wasm de M0 es de
+compilación (`blood check`, `blood build --target wasm32-unknown-unknown` y
+size gate), no de ejecución.
