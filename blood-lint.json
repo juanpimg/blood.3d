@@ -1,3 +1,4 @@
 {
+  "lexicon": true,
   "allow": ["lex_stutter_error"]
 }

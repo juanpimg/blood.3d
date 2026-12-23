@@ -43,9 +43,12 @@ Los tests de `std.mem.size_of` en `*_tests.blood` son la puerta.
 
 ## Lint
 
-`blood-lint.json` de la raíz permite la regla `lex_stutter_error`: el nombre
-`CoreError` lo fijan el plan M0 y `docs/layouts.md`, y renombrarlo a `Error`
-sería un cambio de contrato que exige PR.
+`blood-lint.json` de la raíz lleva `{"lexicon": true, "allow": ["lex_stutter_error"]}`.
+El waver es de todo el workspace porque 0.0.19 solo lee el config de la raíz
+(un `blood-lint.json` dentro del paquete se ignora, se corra `lint` desde donde
+se corra) y `allow` es la única supresión que funciona: el nombre `CoreError` lo
+fijan el plan M0 y `docs/layouts.md`, y renombrarlo a `Error` sería un cambio de
+contrato que exige PR.
 
 ## Cómo probar
 
