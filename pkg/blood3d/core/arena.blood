@@ -115,6 +115,16 @@ pub fn Arena.with<T, U>(a: Arena<T>, h: Handle, f: (view T) -> U) -> Option<U> {
     .Some(f(a.values[dense.to_u64()]))
 }
 
+/// Edits the live value behind `h` in place, without taking it out of the arena,
+/// and returns the closure's result. `.None` when `h` does not resolve.
+pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U> {
+    let dense = match live_index(a, h) {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    .Some(f(mut a.values[dense.to_u64()]))
+}
+
 /// Visits every live value in dense order with its current handle.
 pub fn Arena.for_each<T>(a: Arena<T>, f: (Handle, view T) -> ()) {
     for dense in 0..a.values.len() {
