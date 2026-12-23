@@ -1,0 +1,134 @@
+namespace blood3d.geometry
+
+// Instancing vocabulary. M2 only models the data: `InterleavedBuffer` keeps an
+// interleaved CPU stream, `GpuAttribute` names a buffer the renderer will bind
+// in M7, and `InstancedBufferGeometry` pairs a base `Geometry` with its
+// per-instance attributes.
+
+/// Attribute carved out of an `InterleavedBuffer` (the equivalent of
+/// `InterleavedBufferAttribute`).
+@repr(C)
+@derive(Copy, Eq)
+pub struct InterleavedAttribute {
+    /// Byte offset of the attribute inside one item.
+    pub offset: u32
+    /// Bytes one whole item occupies.
+    pub stride: u32
+    /// How the attribute is stored.
+    pub format: VertexFormat
+}
+
+/// Interleaved CPU stream: `stride` bytes per item, pushed whole.
+pub struct InterleavedBuffer {
+    data: Vec<u8>
+    stride: u32
+    count: u32
+    revision: u32
+}
+
+/// Empty stream of `stride`-byte items.
+pub fn InterleavedBuffer.new(stride: u32) -> InterleavedBuffer requires stride > 0u32 {
+    InterleavedBuffer { data: Vec.new(), stride, count: 0u32, revision: 0u32 }
+}
+
+/// Appends one whole item. Fails with `LayoutMismatch` when `bytes` is not
+/// exactly `stride` long.
+pub fn InterleavedBuffer.push(mut b: InterleavedBuffer, bytes: [u8]) fails { GeometryError } {
+    if bytes.len() != b.stride.to_u64() {
+        fail .LayoutMismatch { expected: b.stride, found: bytes.len().to_u32() }
+    }
+    b.data.push_bytes(bytes)
+    b.count += 1u32
+    b.revision += 1u32
+}
+
+/// Bytes per item.
+pub fn InterleavedBuffer.stride(b: InterleavedBuffer) -> u32 { b.stride }
+
+/// Number of whole items pushed.
+pub fn InterleavedBuffer.count(b: InterleavedBuffer) -> u32 { b.count }
+
+/// Content revision; it rises with every push.
+pub fn InterleavedBuffer.revision(b: InterleavedBuffer) -> u32 { b.revision }
+
+/// The raw stream, `count * stride` bytes.
+pub fn InterleavedBuffer.bytes(b: InterleavedBuffer) -> [u8] { b.data.view_of() }
+
+/// Describes the attribute at `offset` with `format`, or `.None` when it would
+/// run past the item's stride.
+pub fn InterleavedBuffer.attribute(b: InterleavedBuffer, offset: u32, format: VertexFormat) -> Option<InterleavedAttribute> {
+    if offset + format.byte_size() > b.stride { return .None }
+    .Some(InterleavedAttribute { offset, stride: b.stride, format })
+}
+
+/// Attribute backed by a resource buffer (the equivalent of
+/// `GLBufferAttribute`). M2 keeps only the binding vocabulary: the buffer is a
+/// `BufferId` the renderer resolves in M7.
+@repr(C)
+@derive(Copy, Eq)
+pub struct GpuAttribute {
+    /// The buffer that holds the attribute.
+    pub buffer: blood3d.resource.BufferId
+    /// Byte offset of the attribute inside one item.
+    pub offset: u32
+    /// Bytes one whole item occupies.
+    pub stride: u32
+    /// How the attribute is stored.
+    pub format: VertexFormat
+}
+
+/// One per-instance attribute binding.
+@repr(C)
+@derive(Copy, Eq)
+struct InstancedSlot {
+    semantic: Semantic
+    attribute: GpuAttribute
+}
+
+/// A base `Geometry` plus the per-instance attributes that describe how to draw
+/// it many times.
+pub struct InstancedBufferGeometry {
+    base: Geometry
+    instance_count: u32
+    attributes: Vec<InstancedSlot>
+}
+
+/// Wraps `base` with no attributes and zero instances.
+pub fn InstancedBufferGeometry.new(move base: Geometry) -> InstancedBufferGeometry {
+    InstancedBufferGeometry { base: move base, instance_count: 0u32, attributes: Vec.new() }
+}
+
+/// Sets how many instances to draw.
+pub fn InstancedBufferGeometry.set_instance_count(mut g: InstancedBufferGeometry, n: u32) {
+    g.instance_count = n
+}
+
+/// Number of instances to draw.
+pub fn InstancedBufferGeometry.instance_count(g: InstancedBufferGeometry) -> u32 {
+    g.instance_count
+}
+
+/// Binds `attr` to `semantic`. Returns false when `attr.buffer` names no
+/// buffer, and never touches the base geometry.
+pub fn InstancedBufferGeometry.set_attribute(mut g: InstancedBufferGeometry,
+                                              semantic: Semantic, attr: GpuAttribute) -> bool {
+    if attr.buffer.is_none() { return false }
+    g.attributes.push(InstancedSlot { semantic, attribute: attr })
+    true
+}
+
+/// The attribute bound to `semantic`, or `.None`.
+pub fn InstancedBufferGeometry.attribute(g: InstancedBufferGeometry, semantic: Semantic) -> Option<GpuAttribute> {
+    for i in 0..g.attributes.len() {
+        if g.attributes[i].semantic == semantic { return .Some(g.attributes[i].attribute) }
+    }
+    .None
+}
+
+/// Number of bound instance attributes.
+pub fn InstancedBufferGeometry.attribute_count(g: InstancedBufferGeometry) -> u64 {
+    g.attributes.len()
+}
+
+/// The base geometry, for inspection only.
+pub fn InstancedBufferGeometry.base(g: InstancedBufferGeometry) -> view Geometry { g.base }

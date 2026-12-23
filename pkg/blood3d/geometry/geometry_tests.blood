@@ -1,0 +1,136 @@
+namespace blood3d.geometry
+
+/// Pushes one canonical vertex, failing the test if the push fails.
+priv fn push_one_vertex(mut g: Geometry) fails { GeometryError } {
+    g.push_vertex(packed_vertex(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?
+}
+
+/// Position + normal + uv0 of one vertex, packed as `interleaved_32` lays it out.
+priv fn packed_vertex(p: math.Vec3, n: math.Vec3, uv: math.Vec2) -> Vec<u8> {
+    let bytes = Vec.with_capacity_u8(32)
+    bytes.push_u32_le(p.x.to_bits())
+    bytes.push_u32_le(p.y.to_bits())
+    bytes.push_u32_le(p.z.to_bits())
+    bytes.push_u32_le(n.x.to_bits())
+    bytes.push_u32_le(n.y.to_bits())
+    bytes.push_u32_le(n.z.to_bits())
+    bytes.push_u32_le(uv.x.to_bits())
+    bytes.push_u32_le(uv.y.to_bits())
+    bytes
+}
+
+test "geometry: push allocates nothing and reserves exactly" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(1000, 3000)
+    let i = 0u32
+    while i < 1000u32 {
+        push_one_vertex(mut g)?
+        i += 1u32
+    }
+    let j = 0u32
+    while j < 3000u32 {
+        g.push_index(0)?
+        j += 1u32
+    }
+    assert g.growths() == 0
+    assert g.vertices().len() == 1000 * 32
+    assert g.indices().len() == 3000
+    assert g.vertex_count() == 1000
+    assert g.index_count() == 3000
+}
+
+test "geometry: push_vertex rejects the wrong stride" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let short = try { g.push_vertex([0u8, 1u8, 2u8])?; true } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert !short
+    assert g.vertex_count() == 0
+    assert g.vertices().len() == 0
+}
+
+test "geometry: push_index rejects an out of range index" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.push_vertex(packed_vertex(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?
+    let bad = try { g.push_index(1)?; true } catch { GeometryError.InvalidIndex { .. } => false, _ => ? }
+    assert !bad
+    assert g.index_count() == 0
+    assert g.index_format() == IndexFormat.U16
+}
+
+test "geometry: bounds contain every vertex and are tight" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let g = Geometry.new(VertexLayout.interleaved_32())
+        let n = t.uint_span(3, 24)
+        let ok = true
+        let lowest = math.Vec3.splat(1.0e9)
+        let highest = math.Vec3.splat(-1.0e9)
+        for _ in 0..n {
+            let p = math.Vec3.new(
+                t.int_span(-1000, 1000).to_f32() * 0.25,
+                t.int_span(-1000, 1000).to_f32() * 0.25,
+                t.int_span(-1000, 1000).to_f32() * 0.25)
+            g.push_vertex(packed_vertex(p, math.Vec3.Y, math.Vec2.ZERO))?
+            lowest = math.Vec3.min(lowest, p)
+            highest = math.Vec3.max(highest, p)
+        }
+        let b = g.recompute_bounds()
+        for i in 0..n {
+            if g.position(i.to_u32()) is .Some(p) {
+                if !b.contains(p) { ok = false }
+            } else { ok = false }
+        }
+        if lowest.x != b.min.x { ok = false }
+        if highest.y != b.max.y { ok = false }
+        ok
+    }
+}
+
+test "geometry: the default group covers every index exactly once" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(3, 3)
+    for _ in 0..3 {
+        let _ = try { g.push_vertex(packed_vertex(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?; true }
+            catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    }
+    for i in 0..3 { let _ = try { g.push_index(i.to_u32())?; true } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? } }
+    assert g.groups().len() == 0
+    let _ = try { g.add_group(DrawGroup { index_start: 0, index_count: 3, material_slot: 0, flags: 0 })?; true }
+        catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert g.groups().len() == 1
+    let overrun = try {
+        g.add_group(DrawGroup { index_start: 1, index_count: 4, material_slot: 0, flags: 0 })?; true
+    } catch { GeometryError.InvalidIndex { .. } => false, _ => ? }
+    assert !overrun
+    assert g.groups().len() == 1
+}
+
+test "geometry: index format narrows only when the max index fits u16" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(2, 3)
+    g.push_vertex(packed_vertex(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?
+    assert g.index_format() == IndexFormat.U16
+    assert g.max_index() == 0
+    assert g.triangle_count() == 0
+}
+
+test "geometry: a missing position leaves the views empty" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    assert g.position(0).is_none()
+    assert g.normal(0).is_none()
+    assert g.uv0(0).is_none()
+    assert g.triangle_count() == 0
+    assert g.bounds().is_empty()
+}
+
+test "geometry: triangle_count only counts triangles" {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(3, 3)
+    for _ in 0..3 {
+        let _ = try { g.push_vertex(packed_vertex(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?; true }
+            catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    }
+    for i in 0..3 { let _ = try { g.push_index(i.to_u32())?; true } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? } }
+    assert g.triangle_count() == 1
+    g.set_topology(Topology.Lines)
+    assert g.triangle_count() == 0
+    assert g.index_count() == 3
+}

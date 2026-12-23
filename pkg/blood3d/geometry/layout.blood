@@ -1,0 +1,206 @@
+namespace blood3d.geometry
+
+/// Meaning of a vertex attribute.
+@derive(Copy, Eq, Show)
+pub enum Semantic {
+    /// Object-space position.
+    Position
+    /// Object-space normal.
+    Normal
+    /// Tangent with the handedness in `w`.
+    Tangent
+    /// First UV set.
+    Uv0
+    /// Second UV set.
+    Uv1
+    /// Vertex color.
+    Color
+    /// Skinning joint indices.
+    Joints
+    /// Skinning weights.
+    Weights
+    /// A caller-defined attribute.
+    Custom
+}
+
+/// Storage format of a vertex attribute.
+@derive(Copy, Eq, Show)
+pub enum VertexFormat {
+    /// One 32-bit float.
+    F32
+    /// Two 32-bit floats.
+    F32x2
+    /// Three 32-bit floats.
+    F32x3
+    /// Four 32-bit floats.
+    F32x4
+    /// Four unsigned bytes.
+    U8x4
+    /// Two unsigned 16-bit integers.
+    U16x2
+    /// Four unsigned 16-bit integers.
+    U16x4
+    /// One unsigned 32-bit integer.
+    U32
+    /// Two unsigned 32-bit integers.
+    U32x2
+    /// Three unsigned 32-bit integers.
+    U32x3
+    /// Four unsigned 32-bit integers.
+    U32x4
+}
+
+/// Bytes one attribute of format `f` occupies.
+pub fn VertexFormat.byte_size(f: VertexFormat) -> u32 {
+    match f {
+        .F32 => 4
+        .F32x2 => 8
+        .F32x3 => 12
+        .F32x4 => 16
+        .U8x4 => 4
+        .U16x2 => 4
+        .U16x4 => 8
+        .U32 => 4
+        .U32x2 => 8
+        .U32x3 => 12
+        .U32x4 => 16
+    }
+}
+
+/// Number of components of format `f`.
+pub fn VertexFormat.components(f: VertexFormat) -> u8 {
+    match f {
+        .F32 => 1
+        .F32x2 => 2
+        .F32x3 => 3
+        .F32x4 => 4
+        .U8x4 => 4
+        .U16x2 => 2
+        .U16x4 => 4
+        .U32 => 1
+        .U32x2 => 2
+        .U32x3 => 3
+        .U32x4 => 4
+    }
+}
+
+/// One attribute inside a vertex: what it means, how it is stored, where it
+/// starts and which shader location reads it.
+@repr(C)
+@derive(Copy, Eq)
+pub struct VertexAttribute {
+    /// What the attribute holds.
+    pub semantic: Semantic
+    /// How the attribute is stored.
+    pub format: VertexFormat
+    /// Byte offset from the start of the vertex.
+    pub offset: u32
+    /// `@location` the vertex shader reads it from.
+    pub shader_location: u32
+}
+
+/// Maximum number of attributes one vertex layout carries.
+pub const MAX_ATTRIBUTES: u8 = 8u8
+
+/// Interleaved vertex layout: one stride and the attributes inside it. The
+/// attributes are append-only and must not overlap or leave the stride.
+pub struct VertexLayout {
+    stride: u32
+    attrs: Vec<VertexAttribute>
+}
+
+/// Empty layout for vertices of `stride` bytes.
+pub fn VertexLayout.new(stride: u32) -> VertexLayout requires stride > 0u32 {
+    VertexLayout { stride, attrs: Vec.new() }
+}
+
+/// The M2 canonical vertex: position `f32x3` at 0, normal `f32x3` at 12 and
+/// `uv0` `f32x2` at 24, 32 bytes in total.
+pub fn VertexLayout.interleaved_32() -> VertexLayout {
+    let l = VertexLayout.new(32)
+    l.attrs.push(position_attr())
+    l.attrs.push(VertexAttribute { semantic: Semantic.Normal, format: VertexFormat.F32x3, offset: 12, shader_location: 1 })
+    l.attrs.push(VertexAttribute { semantic: Semantic.Uv0, format: VertexFormat.F32x2, offset: 24, shader_location: 2 })
+    l
+}
+
+/// The `Position` attribute of `interleaved_32`: `f32x3` at offset 0, location 0.
+pub fn position_attr() -> VertexAttribute {
+    VertexAttribute { semantic: Semantic.Position, format: VertexFormat.F32x3, offset: 0, shader_location: 0 }
+}
+
+/// Appends `a`. Fails with `AttributeOverflow` past `MAX_ATTRIBUTES`, with
+/// `LayoutMismatch` when the attribute leaves the stride, and when its semantic
+/// is already present.
+pub fn VertexLayout.push(mut l: VertexLayout, a: VertexAttribute) fails { GeometryError } {
+    if l.attrs.len() >= MAX_ATTRIBUTES.to_u64() {
+        fail .AttributeOverflow { max: MAX_ATTRIBUTES }
+    }
+    let end = a.offset + a.format.byte_size()
+    if end > l.stride {
+        fail .LayoutMismatch { expected: l.stride, found: end }
+    }
+    for existing in l.attrs {
+        if existing.semantic == a.semantic {
+            fail .LayoutMismatch { expected: l.stride, found: a.offset }
+        }
+        let existing_end = existing.offset + existing.format.byte_size()
+        if a.offset < existing_end && existing.offset < end {
+            fail .LayoutMismatch { expected: l.stride, found: a.offset }
+        }
+    }
+    l.attrs.push(a)
+}
+
+/// Bytes per vertex.
+pub fn VertexLayout.stride(l: VertexLayout) -> u32 { l.stride }
+
+/// Number of attributes.
+pub fn VertexLayout.count(l: VertexLayout) -> u64 { l.attrs.len() }
+
+/// The attribute at `i`, or `.None` when it is out of range.
+pub fn VertexLayout.attribute(l: VertexLayout, i: u64) -> Option<VertexAttribute> {
+    if i >= l.attrs.len() { return .None }
+    .Some(l.attrs[i])
+}
+
+/// Byte offset of the attribute with semantic `s`, or `.None` when the layout
+/// does not carry it.
+pub fn VertexLayout.offset_of(l: VertexLayout, s: Semantic) -> Option<u32> {
+    for i in 0..l.attrs.len() {
+        if l.attrs[i].semantic == s { return .Some(l.attrs[i].offset) }
+    }
+    .None
+}
+
+/// Format of the attribute with semantic `s`, or `.None`.
+pub fn VertexLayout.format_of(l: VertexLayout, s: Semantic) -> Option<VertexFormat> {
+    for i in 0..l.attrs.len() {
+        if l.attrs[i].semantic == s { return .Some(l.attrs[i].format) }
+    }
+    .None
+}
+
+/// Shader location of the attribute with semantic `s`, or `.None`.
+pub fn VertexLayout.location_of(l: VertexLayout, s: Semantic) -> Option<u32> {
+    for i in 0..l.attrs.len() {
+        if l.attrs[i].semantic == s { return .Some(l.attrs[i].shader_location) }
+    }
+    .None
+}
+
+/// True when two layouts describe exactly the same stride and attributes in
+/// the same order, which is what `merge` requires.
+pub fn VertexLayout.same(a: VertexLayout, b: VertexLayout) -> bool {
+    if a.stride != b.stride { return false }
+    if a.attrs.len() != b.attrs.len() { return false }
+    for i in 0..a.attrs.len() {
+        let x = a.attrs[i]
+        let y = b.attrs[i]
+        if x.semantic != y.semantic { return false }
+        if x.format != y.format { return false }
+        if x.offset != y.offset { return false }
+        if x.shader_location != y.shader_location { return false }
+    }
+    true
+}

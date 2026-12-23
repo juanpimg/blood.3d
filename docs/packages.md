@@ -7,6 +7,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 |---|---|---|---|---|---|---|
 | blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing | — |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
+| blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
 | blood3d.resource | pkg/blood3d/resource | núcleo | nativo + wasm | std, blood3d.core | blood3d.core | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
 | blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image | — |

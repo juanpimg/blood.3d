@@ -1,0 +1,49 @@
+namespace blood3d.geometry
+
+test "geometry store: dead ids do not resolve and close audits zero" {
+    let s = GeometryStore.new()
+    let id = s.insert(box(math.Vec3.ONE, 1, 1, 1))
+    assert s.get(id).is_some()
+    assert s.release(id) == .Some(0)
+    assert s.gc() == 1
+    assert s.get(id).is_none()
+    assert s.retain(id).is_none()
+    let audit = s.close()
+    assert audit.live == 0
+    assert audit.users == 0
+}
+
+test "geometry store: retain keeps a geometry alive through gc" {
+    let s = GeometryStore.new()
+    let id = s.insert(sphere(1.0, 8, 6))
+    assert s.retain(id) == .Some(2)
+    assert s.release(id) == .Some(1)
+    assert s.gc() == 0
+    assert s.get(id).is_some()
+    assert s.release(id) == .Some(0)
+    assert s.release(id).is_none()
+    assert s.gc() == 1
+    assert s.get(id).is_none()
+}
+
+test "geometry store: close reports what is still alive" {
+    let s = GeometryStore.new()
+    let a = s.insert(box(math.Vec3.ONE, 1, 1, 1))
+    let b = s.insert(plane(1.0, 1.0, 1, 1))
+    assert s.retain(b) == .Some(2)
+    let audit = s.close()
+    assert audit.live == 2
+    assert audit.users == 3
+    assert s.get(a).is_none()
+    assert s.get(b).is_none()
+    assert s.revision() > 0u32
+}
+
+test "geometry store: ids are 8 B and the none id never resolves" {
+    assert std.mem.size_of<GeometryId>() == 8
+    assert GEOMETRY_ID_NONE.is_none()
+    let s = GeometryStore.new()
+    assert s.get(GEOMETRY_ID_NONE).is_none()
+    assert s.retain(GEOMETRY_ID_NONE).is_none()
+    assert s.release(GEOMETRY_ID_NONE).is_none()
+}

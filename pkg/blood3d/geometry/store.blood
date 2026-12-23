@@ -1,0 +1,81 @@
+namespace blood3d.geometry
+
+/// Owner of the `Geometry` values of a scene. Every id is generational, so a
+/// released id never resolves again; `gc` frees the entries whose `users` is 0
+/// and `close` is the single public teardown.
+pub struct GeometryStore {
+    items: blood3d.core.Arena<Geometry>
+    revision: u32
+}
+
+/// Empty store.
+pub fn GeometryStore.new() -> GeometryStore {
+    GeometryStore { items: blood3d.core.Arena<Geometry>.new(), revision: 0u32 }
+}
+
+/// Stores `g` (owned, so the caller cannot keep mutating it behind the id).
+pub fn GeometryStore.insert(mut s: GeometryStore, move g: Geometry) -> GeometryId {
+    let h = s.items.insert(move g)
+    s.revision += 1u32
+    GeometryId { h }
+}
+
+/// Borrows the geometry behind `id`, or `.None` when it does not resolve.
+pub fn GeometryStore.get(s: GeometryStore, id: GeometryId) -> Option<view Geometry> {
+    s.items.get(id.h)
+}
+
+/// Raises the reference count of `id`, or `.None` when it does not resolve or is
+/// already at 0 (a released geometry never resurrects).
+pub fn GeometryStore.retain(mut s: GeometryStore, id: GeometryId) -> Option<u32> {
+    if !geometry_alive(id, s.items) { return .None }
+    s.items.with_mut(id.h, { mut g => g.retain() })
+}
+
+/// Lowers the reference count of `id`, or `.None` when it does not resolve or is
+/// already at 0 (never underflows).
+pub fn GeometryStore.release(mut s: GeometryStore, id: GeometryId) -> Option<u32> {
+    if !geometry_alive(id, s.items) { return .None }
+    s.items.with_mut(id.h, { mut g => g.release() })
+}
+
+/// True when `id` resolves and still holds a reference.
+fn geometry_alive(id: GeometryId, items: blood3d.core.Arena<Geometry>) -> bool {
+    if items.get(id.h) is .Some(g) { return g.users() > 0u32 }
+    false
+}
+
+/// Frees every geometry whose `users` is 0 and returns how many it freed.
+pub fn GeometryStore.gc(mut s: GeometryStore) -> u64 {
+    let dead = Vec.new<blood3d.core.Handle>()
+    s.items.for_each { h, g => if g.users() == 0u32 { dead.push(h) } }
+    let freed = 0u64
+    for i in 0..dead.len() {
+        if s.items.remove(dead[i]).is_some() { freed += 1u64 }
+    }
+    if freed > 0u64 { s.revision += 1u32 }
+    freed
+}
+
+/// The store's revision: it rises with insert and with a gc that freed something.
+pub fn GeometryStore.revision(s: GeometryStore) -> u32 { s.revision }
+
+/// The audit a `close` reports.
+@repr(C)
+@derive(Copy, Eq)
+pub struct GeometryAudit {
+    /// Geometries still alive at close.
+    pub live: u64
+    /// Reference counts they held, summed.
+    pub users: u64
+}
+
+/// Empties the store and reports what was still alive.
+pub fn GeometryStore.close(mut s: GeometryStore) -> GeometryAudit {
+    let users = 0u64
+    s.items.for_each { _, g => users += g.users().to_u64() }
+    let audit = GeometryAudit { live: s.items.len(), users }
+    s.items.clear()
+    s.revision += 1u32
+    audit
+}

@@ -1,0 +1,11 @@
+namespace blood3d.geometry
+
+/// Handle to a geometry owned by a `GeometryStore`.
+@derive(Copy, Eq, Show)
+pub struct GeometryId { pub h: blood3d.core.Handle }
+
+/// The geometry id that names no geometry.
+pub const GEOMETRY_ID_NONE: GeometryId = GeometryId { h: blood3d.core.ID_NONE }
+
+/// True when `id` names no geometry.
+pub fn GeometryId.is_none(id: GeometryId) -> bool { id.h.is_none() }

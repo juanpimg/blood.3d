@@ -1,0 +1,133 @@
+namespace blood3d.geometry
+
+// 1D sampling over time-value keys. M2 ships the pure interpolator and its
+// tests; the keyframe mixer that consumes it is M18, which keeps the M-11 row.
+// The cubic mode is the Catmull-Rom-style tangent blend three.js uses for
+// `CubicInterpolant`: the tangents come from the neighbouring keys.
+
+/// Which rule an `Interpolant` samples with.
+@derive(Copy, Eq, Show)
+pub enum InterpolantKind {
+    /// Straight line between the two surrounding keys.
+    Linear
+    /// Tangent-blended spline between the two surrounding keys.
+    Cubic
+    /// The value of the key at or before `t`.
+    Discrete
+}
+
+/// Sampler over increasing times and `stride`-component values.
+pub struct Interpolant {
+    kind: InterpolantKind
+    times: Vec<f32>
+    values: Vec<f32>
+    stride: u32
+}
+
+/// Interpolator over `times` and `values`, where `values[i * stride + c]` is
+/// component `c` of key `i`. The times must be non-decreasing; they are copied
+/// so the interpolant owns its data.
+pub fn Interpolant.new(kind: InterpolantKind, times: [f32], values: [f32], stride: u32) -> Interpolant
+    requires times.len() >= 1 && stride >= 1
+{
+    Interpolant { kind, times: times.to_vec(), values: values.to_vec(), stride }
+}
+
+/// Components per key.
+pub fn Interpolant.component_count(i: Interpolant) -> u32 { i.stride }
+
+/// Number of keys.
+pub fn Interpolant.key_count(i: Interpolant) -> u64 { i.times.len() }
+
+/// Writes the value at `t` into `out`. `t` outside the key range clamps to the
+/// first or last key, and `out` shorter than `stride` is left untouched.
+pub fn Interpolant.sample(i: Interpolant, t: f32, mut out: [f32]) {
+    if out.len() < i.stride.to_u64() { return }
+    if i.times.len() == 0u64 { return }
+    if i.times.len() == 1u64 {
+        copy_key(i, 0u64, mut out)
+        return
+    }
+    if t <= i.times[0] {
+        copy_key(i, 0u64, mut out)
+        return
+    }
+    let last = i.times.len() - 1u64
+    if t >= i.times[last] {
+        copy_key(i, last, mut out)
+        return
+    }
+    let hi = first_time_after(i, t)
+    if hi == 0u64 {
+        copy_key(i, 0u64, mut out)
+        return
+    }
+    let lo = hi - 1u64
+    match i.kind {
+        .Discrete => copy_key(i, lo, mut out)
+        .Linear => {
+            let span = i.times[hi] - i.times[lo]
+            let alpha = if span == 0.0 { 0.0 } else { (t - i.times[lo]) / span }
+            blend_linear(i, lo, hi, alpha, mut out)
+        }
+        .Cubic => {
+            let span = i.times[hi] - i.times[lo]
+            let alpha = if span == 0.0 { 0.0 } else { (t - i.times[lo]) / span }
+            blend_cubic(i, lo, hi, alpha, mut out)
+        }
+    }
+}
+
+/// Index of the first key strictly after `t`, or `times.len()` when none is.
+fn first_time_after(i: Interpolant, t: f32) -> u64 {
+    let k = 1u64
+    while k < i.times.len() {
+        if i.times[k] > t { return k }
+        k += 1u64
+    }
+    i.times.len()
+}
+
+/// Copies key `k` into `out`.
+fn copy_key(i: Interpolant, k: u64, mut out: [f32]) {
+    let c = 0u64
+    while c < i.stride.to_u64() {
+        out[c] = i.values[k * i.stride.to_u64() + c]
+        c += 1u64
+    }
+}
+
+/// Linear blend between keys `lo` and `hi`.
+fn blend_linear(i: Interpolant, lo: u64, hi: u64, alpha: f32, mut out: [f32]) {
+    let c = 0u64
+    while c < i.stride.to_u64() {
+        let a = i.values[lo * i.stride.to_u64() + c]
+        let b = i.values[hi * i.stride.to_u64() + c]
+        out[c] = a + (b - a) * alpha
+        c += 1u64
+    }
+}
+
+/// Cubic Hermite blend between keys `lo` and `hi`, with tangents estimated from
+/// the neighbouring keys (one-sided at the ends).
+fn blend_cubic(i: Interpolant, lo: u64, hi: u64, alpha: f32, mut out: [f32]) {
+    let n = i.times.len()
+    let before = if lo == 0u64 { lo } else { lo - 1u64 }
+    let after = if hi + 1u64 < n { hi + 1u64 } else { hi }
+    let t2 = alpha * alpha
+    let t3 = t2 * alpha
+    let h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+    let h10 = t3 - 2.0 * t2 + alpha
+    let h01 = -2.0 * t3 + 3.0 * t2
+    let h11 = t3 - t2
+    let c = 0u64
+    while c < i.stride.to_u64() {
+        let stride = i.stride.to_u64()
+        let p0 = i.values[lo * stride + c]
+        let p1 = i.values[hi * stride + c]
+        let m0 = (p1 - i.values[before * stride + c]) * 0.5
+        let m1 = (i.values[after * stride + c] - p0) * 0.5
+        out[c] = h00 * p0 + h10 * m0 + h01 * p1 + h11 * m1
+        c += 1u64
+    }
+}

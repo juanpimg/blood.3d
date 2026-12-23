@@ -1,0 +1,366 @@
+namespace blood3d.geometry
+
+// Geometry utilities: merge, de-indexing, normal rebuilding, edge extraction and
+// wireframe. They are pure functions of their `Geometry` and deterministic: the
+// output never depends on hash iteration order, so every table is a `Vec` in
+// first-appearance order plus a `Map` that only resolves positions in it.
+
+/// One undirected edge of a triangle mesh: its two positions (as they appear in
+/// the source), the faces that use it, and the key that identifies it.
+priv struct EdgeRec {
+    a: math.Vec3
+    b: math.Vec3
+    faces: Vec<u64>
+}
+
+/// Merges `geometries` into one. They must share layout and topology; index
+/// buffers are concatenated with the base vertex offset applied and every input
+/// group is carried over. An empty input gives an empty canonical geometry.
+pub fn merge(geometries: [Geometry]) -> Geometry fails { GeometryError } {
+    let out = Geometry.new(VertexLayout.interleaved_32())
+    if geometries.len() == 0u64 { return out }
+    let layout = geometries[0].layout()
+    let topology = geometries[0].topology()
+    let vertices = 0u64
+    let indices = 0u64
+    for i in 0..geometries.len() {
+        let part = geometries[i]
+        if !VertexLayout.same(part.layout(), layout) {
+            fail .LayoutMismatch { expected: layout.stride(), found: part.layout().stride() }
+        }
+        if part.topology() != topology {
+            fail .TopologyMismatch {
+                expected: topology_code(topology)
+                found: topology_code(part.topology())
+            }
+        }
+        vertices += part.vertex_count().to_u64()
+        indices += part.index_count().to_u64()
+    }
+    out.reserve(vertices.to_u32(), indices.to_u32())
+    // Pass 1: every vertex, remembering each part's base offset.
+    let bases = Vec.with_capacity(geometries.len())
+    for i in 0..geometries.len() {
+        let part = geometries[i]
+        bases.push(out.vertex_count)
+        out.vertices.push_bytes(part.vertices())
+        out.vertex_count += part.vertex_count()
+    }
+    // Pass 2: indices and groups, offset by the part's base.
+    for i in 0..geometries.len() {
+        let part = geometries[i]
+        let base = bases[i]
+        let part_indices = part.indices()
+        let part_groups = part.groups()
+        if part_groups.len() == 0u64 {
+            for k in 0..part_indices.len() {
+                append_index(mut out, part_indices[k] + base)
+            }
+        } else {
+            for gi in 0..part_groups.len() {
+                let group = part_groups[gi]
+                let start = out.index_count()
+                let end = group.index_start + group.index_count
+                let k = group.index_start.to_u64()
+                while k < end.to_u64() {
+                    append_index(mut out, part_indices[k] + base)
+                    k += 1u64
+                }
+                out.groups.push(DrawGroup {
+                    index_start: start
+                    index_count: out.index_count() - start
+                    material_slot: group.material_slot
+                    flags: group.flags
+                })
+            }
+        }
+    }
+    out.set_topology(topology)
+    let _ = out.recompute_bounds()
+    out
+}
+
+/// Stable numeric code of a topology, for the error payload.
+priv fn topology_code(t: Topology) -> u32 {
+    match t {
+        .Triangles => 0u32
+        .Lines => 1u32
+        .Points => 2u32
+    }
+}
+
+/// Appends an index the caller already validated against the merged vertices.
+priv fn append_index(mut g: Geometry, i: u32) {
+    if i > g.max_index { g.max_index = i }
+    g.indices.push(i)
+}
+
+/// Expands `g` to non-indexed form: each index becomes its own vertex, in index
+/// order, so `to_non_indexed(a)` triangle `i` covers the same positions as `a`
+/// triangle `i`. A non-indexed geometry has no draw groups: its whole vertex
+/// range is one run.
+pub fn to_non_indexed(g: Geometry) -> Geometry {
+    let out = Geometry.new(VertexLayout.interleaved_32())
+    let indices = g.indices()
+    let stride = g.layout().stride().to_u64()
+    let vertices = g.vertices()
+    out.reserve(indices.len().to_u32(), 0u32)
+    let i = 0u64
+    while i < indices.len() {
+        let from = indices[i].to_u64() * stride
+        out.vertices.push_bytes(vertices[from..from + stride])
+        i += 1u64
+    }
+    out.vertex_count = indices.len().to_u32()
+    out.max_index = 0u32
+    out.set_topology(g.topology())
+    out.bounds = g.bounds()
+    out
+}
+
+/// Recomputes area-weighted normals from the indexed triangles and writes them
+/// into the layout's `Normal` attribute.
+///
+/// Vertices are welded by `(position, current normal)` before accumulating, so
+/// the duplicated seam and pole rows of a smooth primitive share one averaged
+/// normal (the sphere's poles come out exactly along the pole axis) while a hard
+/// edge, whose two sides already carry different normals, stays hard. A
+/// geometry without `Normal` or without indices is left untouched.
+pub fn compute_normals(mut g: Geometry) {
+    let normal_offset = match g.layout().offset_of(Semantic.Normal) {
+        .Some(o) => o
+        .None => return,
+    }
+    if g.layout().offset_of(Semantic.Position).is_none() { return }
+    if g.index_count() == 0u32 { return }
+    let stride = g.layout().stride().to_u64()
+    // Weld key per vertex: same position and same current normal.
+    let slot_of = Map.new<str, u64>()
+    let slot_of_vertex = Vec.new<u64>()
+    let accum = Vec.new<math.Vec3>()
+    let v = 0u32
+    while v < g.vertex_count {
+        let p = g.position(v) ?? math.Vec3.ZERO
+        let n = g.normal(v) ?? math.Vec3.ZERO
+        let key = weld_key(p, n)
+        if slot_of.lookup(key) is .Some(slot) {
+            slot_of_vertex.push(slot)
+        } else {
+            slot_of.insert(key, accum.len())
+            slot_of_vertex.push(accum.len())
+            accum.push(math.Vec3.ZERO)
+        }
+        v += 1u32
+    }
+    let indices = g.indices()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let ia = indices[t]
+        let ib = indices[t + 1u64]
+        let ic = indices[t + 2u64]
+        let pa = g.position(ia) ?? math.Vec3.ZERO
+        let pb = g.position(ib) ?? math.Vec3.ZERO
+        let pc = g.position(ic) ?? math.Vec3.ZERO
+        let n = math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa)))
+        let sa = slot_of_vertex[ia.to_u64()]
+        let sb = slot_of_vertex[ib.to_u64()]
+        let sc = slot_of_vertex[ic.to_u64()]
+        accum[sa] = accum[sa].add(n.scale(corner_angle(pa, pb, pc)))
+        accum[sb] = accum[sb].add(n.scale(corner_angle(pb, pc, pa)))
+        accum[sc] = accum[sc].add(n.scale(corner_angle(pc, pa, pb)))
+        t += 3u64
+    }
+    let v = 0u32
+    while v < g.vertex_count {
+        let n = math.Vec3.normalize_or_zero(accum[slot_of_vertex[v.to_u64()]])
+        let base = v.to_u64() * stride + normal_offset.to_u64()
+        let bytes = g.vertices.view_of_mut()
+        write_f32(mut bytes, base, n.x)
+        write_f32(mut bytes, base + 4u64, n.y)
+        write_f32(mut bytes, base + 8u64, n.z)
+        v += 1u32
+    }
+    g.revision += 1u32
+}
+
+/// Angle at corner `at` of the triangle `at, u, v`, in radians. Angle weighting
+/// (the standard "angle-weighted normals" rule) keeps a lat-long sphere's
+/// normals radial even where its quads change size, which plain area weighting
+/// does not.
+fn corner_angle(at: math.Vec3, u: math.Vec3, v: math.Vec3) -> f32 {
+    let a = u.sub(at)
+    let b = v.sub(at)
+    let la = a.length()
+    let lb = b.length()
+    if la == 0.0 || lb == 0.0 { return 0.0 }
+    std.f32.acos(unit_clamp(a.dot(b) / (la * lb)))
+}
+
+/// Weld key of a vertex for `compute_normals`: its position and its current
+/// normal, both quantized, so a smooth seam welds and a hard edge does not.
+fn weld_key(p: math.Vec3, n: math.Vec3) -> str {
+    let key = std.bytes.Bytes.new()
+    key.push_str(point_key(p))
+    key.push_byte(124u8)
+    key.push_str(point_key(n))
+    key.to_str() ?? ""
+}
+
+/// The undirected edge table of an indexed triangle mesh, in first-appearance
+/// order. Seam duplicates collapse because edges are keyed by quantized
+/// position, not by vertex index.
+priv fn edge_table(g: Geometry) -> Vec<EdgeRec> {
+    let table = Vec.new<EdgeRec>()
+    let slot_of = Map.new<str, u64>()
+    let indices = g.indices()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t]
+        let b = indices[t + 1u64]
+        let c = indices[t + 2u64]
+        let face = t / 3u64
+        record_edge(mut table, mut slot_of, g, a, b, face)
+        record_edge(mut table, mut slot_of, g, b, c, face)
+        record_edge(mut table, mut slot_of, g, c, a, face)
+        t += 3u64
+    }
+    table
+}
+
+/// Records that `face` uses the edge between vertices `a` and `b`.
+priv fn record_edge(mut table: Vec<EdgeRec>, mut slot_of: Map<str, u64>, g: Geometry,
+                    a: u32, b: u32, face: u64) {
+    let pa = g.position(a) ?? math.Vec3.ZERO
+    let pb = g.position(b) ?? math.Vec3.ZERO
+    let key = undirected_key(pa, pb)
+    if slot_of.lookup(key) is .Some(slot) {
+        table[slot].faces.push(face)
+        return
+    }
+    let faces = Vec.new<u64>()
+    faces.push(face)
+    slot_of.insert(key, table.len())
+    table.push(EdgeRec { a: pa, b: pb, faces })
+}
+
+/// Canonical key of an undirected edge, independent of corner order.
+fn undirected_key(a: math.Vec3, b: math.Vec3) -> str {
+    let (lo, hi) = if point_less(a, b) { (a, b) } else { (b, a) }
+    let key = std.bytes.Bytes.new()
+    key.push_i64(quantize(lo.x))
+    key.push_byte(44u8)
+    key.push_i64(quantize(lo.y))
+    key.push_byte(44u8)
+    key.push_i64(quantize(lo.z))
+    key.push_byte(59u8)
+    key.push_i64(quantize(hi.x))
+    key.push_byte(44u8)
+    key.push_i64(quantize(hi.y))
+    key.push_byte(44u8)
+    key.push_i64(quantize(hi.z))
+    key.to_str() ?? ""
+}
+
+/// True when `a` sorts before `b` by quantized position.
+fn point_less(a: math.Vec3, b: math.Vec3) -> bool {
+    let ax = quantize(a.x)
+    let bx = quantize(b.x)
+    if ax != bx { return ax < bx }
+    let ay = quantize(a.y)
+    let by = quantize(b.y)
+    if ay != by { return ay < by }
+    quantize(a.z) <= quantize(b.z)
+}
+
+/// Canonical key of one position.
+fn point_key(p: math.Vec3) -> str {
+    let key = std.bytes.Bytes.new()
+    key.push_i64(quantize(p.x))
+    key.push_byte(44u8)
+    key.push_i64(quantize(p.y))
+    key.push_byte(44u8)
+    key.push_i64(quantize(p.z))
+    key.to_str() ?? ""
+}
+
+/// Clamps `x` to `[-1, 1]` so `acos` cannot see a rounding overshoot.
+fn unit_clamp(x: f32) -> f32 {
+    if x > 1.0 { return 1.0 }
+    if x < -1.0 { return -1.0 }
+    x
+}
+
+/// Edges of `g` that must be drawn as creases: boundary edges (used by one
+/// face), non-manifold edges (used by three or more) and edges whose two faces
+/// meet at more than `threshold_angle` radians. The result is a `Lines` geometry
+/// over the original positions.
+pub fn edges(g: Geometry, threshold_angle: f32) -> Geometry fails { GeometryError } {
+    if g.index_count() == 0u32 { fail .NotIndexed }
+    let out = Geometry.new(VertexLayout.interleaved_32())
+    let normals = face_normals(g)
+    let table = edge_table(g)
+    let kept = 0u64
+    for e in 0..table.len() {
+        let rec = table[e]
+        if classify_edge(rec, normals, threshold_angle) { kept += 1u64 }
+    }
+    out.reserve((kept * 2u64).to_u32(), (kept * 2u64).to_u32())
+    for e in 0..table.len() {
+        let rec = table[e]
+        if classify_edge(rec, normals, threshold_angle) {
+            append_line(mut out, rec.a, rec.b)
+        }
+    }
+    out.set_topology(Topology.Lines)
+    out
+}
+
+/// True when the edge of `rec` is a crease: a boundary, a non-manifold edge or a
+/// pair of faces sharper than `threshold_angle`.
+fn classify_edge(rec: EdgeRec, normals: Vec<math.Vec3>, threshold_angle: f32) -> bool {
+    if rec.faces.len() == 1u64 { return true }
+    if rec.faces.len() > 2u64 { return true }
+    let first = normals[rec.faces[0]]
+    let second = normals[rec.faces[1]]
+    std.f32.acos(unit_clamp(first.dot(second))) > threshold_angle
+}
+
+/// Normal of every triangle of `g`, in index order.
+fn face_normals(g: Geometry) -> Vec<math.Vec3> {
+    let normals = Vec.new<math.Vec3>()
+    let indices = g.indices()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let pa = g.position(indices[t]) ?? math.Vec3.ZERO
+        let pb = g.position(indices[t + 1u64]) ?? math.Vec3.ZERO
+        let pc = g.position(indices[t + 2u64]) ?? math.Vec3.ZERO
+        normals.push(math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa))))
+        t += 3u64
+    }
+    normals
+}
+
+/// Every unique triangle edge as a `Lines` geometry, deduplicated by position.
+pub fn wireframe(g: Geometry) -> Geometry {
+    let out = Geometry.new(VertexLayout.interleaved_32())
+    let table = edge_table(g)
+    out.reserve((table.len() * 2u64).to_u32(), (table.len() * 2u64).to_u32())
+    for e in 0..table.len() {
+        let rec = table[e]
+        append_line(mut out, rec.a, rec.b)
+    }
+    out.set_topology(Topology.Lines)
+    out
+}
+
+/// Appends one line segment of two canonical vertices plus its indices.
+priv fn append_line(mut out: Geometry, a: math.Vec3, b: math.Vec3) {
+    let stride = out.layout().stride().to_u64()
+    out.vertices.push_bytes(canonical_vertex(a, stride))
+    out.vertices.push_bytes(canonical_vertex(b, stride))
+    out.vertex_count += 2u32
+    out.indices.push(out.vertex_count - 2u32)
+    out.indices.push(out.vertex_count - 1u32)
+    out.max_index = out.vertex_count - 1u32
+    out.bounds = out.bounds.expand(a).expand(b)
+}

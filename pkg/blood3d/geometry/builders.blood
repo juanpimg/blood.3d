@@ -1,0 +1,678 @@
+namespace blood3d.geometry
+
+// Every builder computes its exact counts, reserves once and writes straight
+// into the final `Vec`s, so `growths()` stays 0. Winding is CCW seen from
+// outside (a single orientation helper fixes every quad), normals are unit and
+// UVs are finite. Seams are duplicated, so no UV interpolates across the seam.
+
+/// Packs position, normal and `uv0` the way `interleaved_32` lays them out.
+pub fn vertex_bytes(p: math.Vec3, n: math.Vec3, uv: math.Vec2) -> [u8; 32] {
+    let v = [0u8; 32]
+    write_f32(mut v, 0u64, p.x)
+    write_f32(mut v, 4u64, p.y)
+    write_f32(mut v, 8u64, p.z)
+    write_f32(mut v, 12u64, n.x)
+    write_f32(mut v, 16u64, n.y)
+    write_f32(mut v, 20u64, n.z)
+    write_f32(mut v, 24u64, uv.x)
+    write_f32(mut v, 28u64, uv.y)
+    v
+}
+
+/// Pushes one vertex. The builders always use `interleaved_32`, so the stride
+/// matches by construction and the failure cannot happen; the assertion makes
+/// that invariant loud instead of silently dropping vertices.
+priv fn put_vertex(mut g: Geometry, v: [u8; 32]) {
+    let ok = try { g.push_vertex(v)?; true }
+        catch {
+            GeometryError.LayoutMismatch { .. } => false
+            GeometryError.InvalidIndex { .. } => false
+            GeometryError.AttributeOverflow { .. } => false
+            GeometryError.TopologyMismatch { .. } => false
+            GeometryError.NotIndexed => false
+        }
+    assert ok
+}
+
+/// Pushes one index. The builders only index vertices they already pushed, so
+/// the failure cannot happen; the assertion makes that invariant loud.
+priv fn put_index(mut g: Geometry, i: u32) {
+    let ok = try { g.push_index(i)?; true }
+        catch {
+            GeometryError.InvalidIndex { .. } => false
+            GeometryError.LayoutMismatch { .. } => false
+            GeometryError.AttributeOverflow { .. } => false
+            GeometryError.TopologyMismatch { .. } => false
+            GeometryError.NotIndexed => false
+        }
+    assert ok
+}
+
+/// Adds the single default draw group that covers every index.
+priv fn put_default_group(mut g: Geometry) {
+    let ok = try {
+        g.add_group(DrawGroup {
+            index_start: 0u32
+            index_count: g.index_count()
+            material_slot: 0u16
+            flags: 0u16
+        })?; true
+    } catch {
+        GeometryError.InvalidIndex { .. } => false
+        GeometryError.LayoutMismatch { .. } => false
+        GeometryError.AttributeOverflow { .. } => false
+        GeometryError.TopologyMismatch { .. } => false
+        GeometryError.NotIndexed => false
+    }
+    assert ok
+}
+
+/// Emits one triangle, flipping the last two corners when its own winding does
+/// not face `hint` (the outward direction of the surface). A zero-area triangle
+/// is emitted as written: it has no orientation to fix.
+priv fn put_triangle(mut g: Geometry, i0: u32, i1: u32, i2: u32, hint: math.Vec3) {
+    let p0 = g.position(i0) ?? math.Vec3.ZERO
+    let p1 = g.position(i1) ?? math.Vec3.ZERO
+    let p2 = g.position(i2) ?? math.Vec3.ZERO
+    let n = p1.sub(p0).cross(p2.sub(p0))
+    if n.dot(hint) < 0.0 {
+        put_index(mut g, i0)
+        put_index(mut g, i2)
+        put_index(mut g, i1)
+        return
+    }
+    put_index(mut g, i0)
+    put_index(mut g, i1)
+    put_index(mut g, i2)
+}
+
+/// Emits the two triangles of the quad `a b / c d` (grid order), each oriented
+/// outwards against `hint`.
+priv fn put_quad(mut g: Geometry, a: u32, b: u32, c: u32, d: u32, hint: math.Vec3) {
+    put_triangle(mut g, a, b, d, hint)
+    put_triangle(mut g, a, d, c, hint)
+}
+
+/// Packs one vertex for a `stride`-byte layout with `Position` at 0, `Normal` at
+/// 12 and `uv0` at 24 when the layout is wide enough. Used by the edge
+/// utilities, which synthesise vertices outside the builders.
+fn canonical_vertex(p: math.Vec3, stride: u64) -> Vec<u8> {
+    let bytes = Vec.with_capacity_u8(stride)
+    bytes.push_u32_le(p.x.to_bits())
+    bytes.push_u32_le(p.y.to_bits())
+    bytes.push_u32_le(p.z.to_bits())
+    if stride >= 24u64 {
+        bytes.push_u32_le(math.Vec3.Y.x.to_bits())
+        bytes.push_u32_le(math.Vec3.Y.y.to_bits())
+        bytes.push_u32_le(math.Vec3.Y.z.to_bits())
+    }
+    if stride >= 32u64 {
+        bytes.push_u32_le(0.0f32.to_bits())
+        bytes.push_u32_le(0.0f32.to_bits())
+    }
+    bytes
+}
+
+/// A flat grid: `u_seg x v_seg` quads centred on `center`, spanning the axes
+/// `u` and `v` (each already scaled to its half-extent).
+priv fn add_grid(mut g: Geometry, center: math.Vec3, u: math.Vec3, v: math.Vec3,
+                 n: math.Vec3, u_seg: u32, v_seg: u32) {
+    let base = g.vertex_count()
+    let j = 0u32
+    while j <= v_seg {
+        let fv = j.to_f32() / v_seg.to_f32()
+        let on_v = v.scale(fv * 2.0 - 1.0)
+        let i = 0u32
+        while i <= u_seg {
+            let fu = i.to_f32() / u_seg.to_f32()
+            let p = center.add(on_v).add(u.scale(fu * 2.0 - 1.0))
+            put_vertex(mut g, vertex_bytes(p, n, math.Vec2.new(fu, 1.0 - fv)))
+            i += 1u32
+        }
+        j += 1u32
+    }
+    let stride = u_seg + 1u32
+    let row = 0u32
+    while row < v_seg {
+        let col = 0u32
+        while col < u_seg {
+            let a = base + row * stride + col
+            let b = a + 1u32
+            let c = a + stride
+            let d = c + 1u32
+            put_quad(mut g, a, b, c, d, n)
+            col += 1u32
+        }
+        row += 1u32
+    }
+}
+
+/// Axis-aligned box of `size`, `width_segments x height_segments x depth_segments`
+/// on the x, y and z axes. Six flat-shaded faces, watertight.
+pub fn box(size: math.Vec3, width_segments: u32, height_segments: u32, depth_segments: u32) -> Geometry
+    requires size.x > 0.0 && size.y > 0.0 && size.z > 0.0 && width_segments >= 1 && height_segments >= 1 && depth_segments >= 1
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let hx = size.x * 0.5
+    let hy = size.y * 0.5
+    let hz = size.z * 0.5
+    let ws = width_segments
+    let hs = height_segments
+    let ds = depth_segments
+    // +X/-X spend `ds x hs`, +Y/-Y spend `ws x ds` and +Z/-Z spend `ws x hs`.
+    let faces = 2u64 * ((ds + 1u32).to_u64() * (hs + 1u32).to_u64() +
+        (ws + 1u32).to_u64() * (ds + 1u32).to_u64() +
+        (ws + 1u32).to_u64() * (hs + 1u32).to_u64())
+    let quads = 2u64 * ((ds * hs).to_u64() + (ws * ds).to_u64() + (ws * hs).to_u64())
+    g.reserve(faces.to_u32(), (quads * 6u64).to_u32())
+    add_grid(mut g, math.Vec3.new(hx, 0.0, 0.0), math.Vec3.new(0.0, 0.0, hz),
+        math.Vec3.new(0.0, hy, 0.0), math.Vec3.X, ds, hs)
+    add_grid(mut g, math.Vec3.new(-hx, 0.0, 0.0), math.Vec3.new(0.0, 0.0, hz),
+        math.Vec3.new(0.0, hy, 0.0), math.Vec3.NEG_X, ds, hs)
+    add_grid(mut g, math.Vec3.new(0.0, hy, 0.0), math.Vec3.new(hx, 0.0, 0.0),
+        math.Vec3.new(0.0, 0.0, hz), math.Vec3.Y, ws, ds)
+    add_grid(mut g, math.Vec3.new(0.0, -hy, 0.0), math.Vec3.new(hx, 0.0, 0.0),
+        math.Vec3.new(0.0, 0.0, hz), math.Vec3.NEG_Y, ws, ds)
+    add_grid(mut g, math.Vec3.new(0.0, 0.0, hz), math.Vec3.new(hx, 0.0, 0.0),
+        math.Vec3.new(0.0, hy, 0.0), math.Vec3.Z, ws, hs)
+    add_grid(mut g, math.Vec3.new(0.0, 0.0, -hz), math.Vec3.new(hx, 0.0, 0.0),
+        math.Vec3.new(0.0, hy, 0.0), math.Vec3.NEG_Z, ws, hs)
+    put_default_group(mut g)
+    g
+}
+
+/// Flat quad of `width x height` in the XY plane, facing `+Z`, UVs `0..1`.
+pub fn plane(width: f32, height: f32, width_segments: u32, height_segments: u32) -> Geometry
+    requires width > 0.0 && height > 0.0 && width_segments >= 1 && height_segments >= 1
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let verts = (width_segments + 1u32).to_u64() * (height_segments + 1u32).to_u64()
+    let indices = (width_segments * height_segments).to_u64() * 6u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    add_grid(mut g, math.Vec3.ZERO, math.Vec3.new(width * 0.5, 0.0, 0.0),
+        math.Vec3.new(0.0, height * 0.5, 0.0), math.Vec3.Z, width_segments, height_segments)
+    put_default_group(mut g)
+    g
+}
+
+/// UV sphere of `radius`. Normals are the normalized position, the `u` seam is
+/// duplicated (`u == 0` and `u == 1`) and the poles emit one vertex row with a
+/// single triangle per segment, so no triangle has zero area.
+pub fn sphere(radius: f32, width_segments: u32, height_segments: u32) -> Geometry
+    requires radius > 0.0 && width_segments >= 3 && height_segments >= 2
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let ws = width_segments
+    let hs = height_segments
+    let verts = (ws + 1u32).to_u64() * (hs + 1u32).to_u64()
+    let indices = (ws * (hs - 1u32)).to_u64() * 6u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    let j = 0u32
+    while j <= hs {
+        let v = j.to_f32() / hs.to_f32()
+        let (sin_phi, cos_phi) = std.f32.sin_cos(v * std.f32.PI)
+        let i = 0u32
+        while i <= ws {
+            let u = i.to_f32() / ws.to_f32()
+            let (sin_theta, cos_theta) = std.f32.sin_cos(u * std.f32.TAU)
+            let n = math.Vec3.new(-sin_phi * cos_theta, cos_phi, sin_phi * sin_theta)
+            put_vertex(mut g, vertex_bytes(n.scale(radius), n, math.Vec2.new(u, 1.0 - v)))
+            i += 1u32
+        }
+        j += 1u32
+    }
+    let stride = ws + 1u32
+    let row = 0u32
+    while row < hs {
+        let col = 0u32
+        while col < ws {
+            let a = row * stride + col
+            let b = a + 1u32
+            let c = a + stride
+            let d = c + 1u32
+            let hint = quad_hint(g, a, b, c, d)
+            if row == 0u32 {
+                put_triangle(mut g, a, c, d, hint)
+            } else if row == hs - 1u32 {
+                put_triangle(mut g, a, b, c, hint)
+            } else {
+                put_quad(mut g, a, b, c, d, hint)
+            }
+            col += 1u32
+        }
+        row += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Outward direction of a grid quad, taken from the position of its corners
+/// relative to the primitive's centre (the origin for every builder here).
+priv fn quad_hint(g: Geometry, a: u32, b: u32, c: u32, d: u32) -> math.Vec3 {
+    let pa = g.position(a) ?? math.Vec3.ZERO
+    let pb = g.position(b) ?? math.Vec3.ZERO
+    let pc = g.position(c) ?? math.Vec3.ZERO
+    let pd = g.position(d) ?? math.Vec3.ZERO
+    pa.add(pb).add(pc).add(pd)
+}
+
+/// Cylinder of `height` centred on the origin, from `radius_bottom` at `-Y` to
+/// `radius_top` at `+Y`. Caps are flat-shaded and only built when `!open_ended`
+/// and the cap radius is greater than 0.
+pub fn cylinder(radius_top: f32, radius_bottom: f32, height: f32, radial_segments: u32,
+                height_segments: u32, open_ended: bool) -> Geometry
+    requires radius_top >= 0.0 && radius_bottom >= 0.0 && (radius_top > 0.0 || radius_bottom > 0.0) && height > 0.0 && radial_segments >= 3 && height_segments >= 1
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let rs = radial_segments
+    let hsg = height_segments
+    let torso = (rs + 1u32).to_u64() * (hsg + 1u32).to_u64()
+    let cap_rim = (rs + 2u32).to_u64()
+    let caps = if open_ended { 0u64 }
+        else { (if radius_top > 0.0 { cap_rim } else { 0u64 }) +
+               (if radius_bottom > 0.0 { cap_rim } else { 0u64 }) }
+    let torso_indices = (rs * hsg).to_u64() * 6u64
+    let cap_side = if open_ended { 0u64 } else { rs.to_u64() * 3u64 }
+    let cap_indices = (if radius_top > 0.0 { cap_side } else { 0u64 }) +
+        (if radius_bottom > 0.0 { cap_side } else { 0u64 })
+    g.reserve((torso + caps).to_u32(), (torso_indices + cap_indices).to_u32())
+    let base = g.vertex_count()
+    let y = 0u32
+    while y <= hsg {
+        let v = y.to_f32() / hsg.to_f32()
+        let radius = radius_bottom + (radius_top - radius_bottom) * v
+        let py = -height * 0.5 + height * v
+        let i = 0u32
+        while i <= rs {
+            let u = i.to_f32() / rs.to_f32()
+            let (sin_theta, cos_theta) = std.f32.sin_cos(u * std.f32.TAU)
+            let p = math.Vec3.new(radius * sin_theta, py, radius * cos_theta)
+            let n = math.Vec3.new(sin_theta, 0.0, cos_theta)
+            put_vertex(mut g, vertex_bytes(p, n, math.Vec2.new(u, v)))
+            i += 1u32
+        }
+        y += 1u32
+    }
+    let stride = rs + 1u32
+    let row = 0u32
+    while row < hsg {
+        let col = 0u32
+        while col < rs {
+            let a = base + row * stride + col
+            let b = a + 1u32
+            let c = a + stride
+            let d = c + 1u32
+            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            col += 1u32
+        }
+        row += 1u32
+    }
+    if !open_ended {
+        if radius_top > 0.0 {
+            add_cap(mut g, radius_top, height * 0.5, rs, true)
+        }
+        if radius_bottom > 0.0 {
+            add_cap(mut g, radius_bottom, -height * 0.5, rs, false)
+        }
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Flat cap at `y`, facing `+Y` when `up` and `-Y` otherwise. Adds the centre
+/// and `rs + 1` rim vertices, then `rs` triangles.
+priv fn add_cap(mut g: Geometry, radius: f32, y: f32, rs: u32, up: bool) {
+    let n = if up { math.Vec3.Y } else { math.Vec3.NEG_Y }
+    let center = g.vertex_count()
+    put_vertex(mut g, vertex_bytes(math.Vec3.new(0.0, y, 0.0), n, math.Vec2.new(0.5, 0.5)))
+    let rim = g.vertex_count()
+    let i = 0u32
+    while i <= rs {
+        let u = i.to_f32() / rs.to_f32()
+        let (sin_theta, cos_theta) = std.f32.sin_cos(u * std.f32.TAU)
+        let p = math.Vec3.new(radius * sin_theta, y, radius * cos_theta)
+        put_vertex(mut g, vertex_bytes(p, n, math.Vec2.new(sin_theta * 0.5 + 0.5, cos_theta * 0.5 + 0.5)))
+        i += 1u32
+    }
+    let seg = 0u32
+    while seg < rs {
+        put_triangle(mut g, center, rim + seg, rim + seg + 1u32, n)
+        seg += 1u32
+    }
+}
+
+/// Cone: a cylinder whose top radius is 0.
+///
+/// **Documented degenerate case.** The apex row keeps `radial_segments + 1`
+/// vertices at the apex position, each with its own lateral normal (so lighting
+/// is still per-segment there), exactly like three.js r188 `ConeGeometry`. That
+/// makes one triangle of every apex quad zero-area; it is the only builder with
+/// that exception and `builders_tests.blood` allows it explicitly while
+/// asserting the apex normals are distinct and unit.
+pub fn cone(radius: f32, height: f32, radial_segments: u32, height_segments: u32,
+            open_ended: bool) -> Geometry
+    requires radius > 0.0 && height > 0.0 && radial_segments >= 3 && height_segments >= 1
+{
+    cylinder(0.0, radius, height, radial_segments, height_segments, open_ended)
+}
+
+/// Filled disc of `radius` in the XY plane, facing `+Z`, from `theta_start`
+/// spanning `theta_length` radians.
+pub fn circle(radius: f32, segments: u32, theta_start: f32, theta_length: f32) -> Geometry
+    requires radius > 0.0 && segments >= 3 && theta_length > 0.0 && theta_length <= std.f32.TAU
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    g.reserve(segments + 2u32, segments * 3u32)
+    put_vertex(mut g, vertex_bytes(math.Vec3.ZERO, math.Vec3.Z, math.Vec2.new(0.5, 0.5)))
+    let i = 0u32
+    while i <= segments {
+        let t = i.to_f32() / segments.to_f32()
+        let (sin_theta, cos_theta) = std.f32.sin_cos(theta_start + t * theta_length)
+        let p = math.Vec3.new(radius * cos_theta, radius * sin_theta, 0.0)
+        let uv = math.Vec2.new(cos_theta * 0.5 + 0.5, sin_theta * 0.5 + 0.5)
+        put_vertex(mut g, vertex_bytes(p, math.Vec3.Z, uv))
+        i += 1u32
+    }
+    let seg = 0u32
+    while seg < segments {
+        put_triangle(mut g, 0u32, seg + 1u32, seg + 2u32, math.Vec3.Z)
+        seg += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Flat annulus in the XY plane, facing `+Z`, between `inner_radius` and
+/// `outer_radius`.
+pub fn ring(inner_radius: f32, outer_radius: f32, theta_segments: u32, phi_segments: u32,
+            theta_start: f32, theta_length: f32) -> Geometry
+    requires inner_radius >= 0.0 && outer_radius > inner_radius && theta_segments >= 3 && phi_segments >= 1 && theta_length > 0.0 && theta_length <= std.f32.TAU
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let ts = theta_segments
+    let ps = phi_segments
+    let verts = (ts + 1u32).to_u64() * (ps + 1u32).to_u64()
+    let indices = (ts * ps).to_u64() * 6u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    let j = 0u32
+    while j <= ps {
+        let r = inner_radius + (outer_radius - inner_radius) * (j.to_f32() / ps.to_f32())
+        let i = 0u32
+        while i <= ts {
+            let u = i.to_f32() / ts.to_f32()
+            let (sin_theta, cos_theta) = std.f32.sin_cos(theta_start + u * theta_length)
+            let p = math.Vec3.new(r * cos_theta, r * sin_theta, 0.0)
+            let uv = math.Vec2.new(cos_theta * 0.5 + 0.5, sin_theta * 0.5 + 0.5)
+            put_vertex(mut g, vertex_bytes(p, math.Vec3.Z, uv))
+            i += 1u32
+        }
+        j += 1u32
+    }
+    let stride = ts + 1u32
+    let jj = 0u32
+    while jj < ps {
+        let i = 0u32
+        while i < ts {
+            let a = jj * stride + i
+            let b = a + 1u32
+            let c = a + stride
+            let d = c + 1u32
+            put_quad(mut g, a, b, c, d, math.Vec3.Z)
+            i += 1u32
+        }
+        jj += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Torus of `radius` and `tube`, `radial_segments` around the tube and
+/// `tubular_segments` around the main ring, cut at `arc` radians.
+pub fn torus(radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> Geometry
+    requires radius > 0.0 && tube > 0.0 && radial_segments >= 3 && tubular_segments >= 3 && arc > 0.0 && arc <= std.f32.TAU
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let rs = radial_segments
+    let ts = tubular_segments
+    let verts = (ts + 1u32).to_u64() * (rs + 1u32).to_u64()
+    let indices = (ts * rs).to_u64() * 6u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    let j = 0u32
+    while j <= rs {
+        let v = j.to_f32() / rs.to_f32() * std.f32.TAU
+        let (sin_v, cos_v) = std.f32.sin_cos(v)
+        let i = 0u32
+        while i <= ts {
+            let u = i.to_f32() / ts.to_f32() * arc
+            let (sin_u, cos_u) = std.f32.sin_cos(u)
+            let cx = radius + tube * cos_v
+            let p = math.Vec3.new(cx * cos_u, tube * sin_v, cx * sin_u)
+            let n = math.Vec3.new(cos_v * cos_u, sin_v, cos_v * sin_u)
+            let uv = math.Vec2.new(i.to_f32() / ts.to_f32(), j.to_f32() / rs.to_f32())
+            put_vertex(mut g, vertex_bytes(p, n, uv))
+            i += 1u32
+        }
+        j += 1u32
+    }
+    let stride = ts + 1u32
+    let row = 0u32
+    while row < rs {
+        let col = 0u32
+        while col < ts {
+            let a = row * stride + col
+            let b = row * stride + col + 1u32
+            let c = (row + 1u32) * stride + col
+            let d = c + 1u32
+            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            col += 1u32
+        }
+        row += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// `(p, q)` torus knot of `radius` and `tube`. The tube follows the knot curve
+/// with a stable frame and the UV scheme is the torus one.
+pub fn torus_knot(radius: f32, tube: f32, tubular_segments: u32, radial_segments: u32,
+                  p: u32, q: u32) -> Geometry
+    requires radius > 0.0 && tube > 0.0 && tubular_segments >= 3 && radial_segments >= 3 && p >= 1 && q >= 1
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let ts = tubular_segments
+    let rs = radial_segments
+    let verts = (ts + 1u32).to_u64() * (rs + 1u32).to_u64()
+    let indices = (ts * rs).to_u64() * 6u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    let j = 0u32
+    while j <= rs {
+        let v = j.to_f32() / rs.to_f32() * std.f32.TAU
+        let (sin_v, cos_v) = std.f32.sin_cos(v)
+        let i = 0u32
+        while i <= ts {
+            let u = i.to_f32() / ts.to_f32() * std.f32.TAU * p.to_f32()
+            let (sin_u, cos_u) = std.f32.sin_cos(u)
+            let qu = q.to_f32() / p.to_f32() * u
+            let (sin_qu, cos_qu) = std.f32.sin_cos(qu)
+            let cx = radius * (2.0 + cos_qu) * 0.5
+            let p1 = math.Vec3.new(cx * cos_u, radius * (2.0 + cos_qu) * sin_u * 0.5,
+                radius * sin_qu * 0.5)
+            let u2 = u + 0.01
+            let (sin_u2, cos_u2) = std.f32.sin_cos(u2)
+            let qu2 = q.to_f32() / p.to_f32() * u2
+            let (sin_qu2, cos_qu2) = std.f32.sin_cos(qu2)
+            let cx2 = radius * (2.0 + cos_qu2) * 0.5
+            let p2 = math.Vec3.new(cx2 * cos_u2, radius * (2.0 + cos_qu2) * sin_u2 * 0.5,
+                radius * sin_qu2 * 0.5)
+            let t = p2.sub(p1)
+            let nrm = p2.add(p1)
+            let b = math.Vec3.normalize_or_zero(t.cross(nrm))
+            let nrm2 = math.Vec3.normalize_or_zero(b.cross(t))
+            let pos = p1.add(nrm2.scale(-tube * cos_v)).add(b.scale(tube * sin_v))
+            let n = math.Vec3.normalize_or_zero(pos.sub(p1))
+            let uv = math.Vec2.new(i.to_f32() / ts.to_f32(), j.to_f32() / rs.to_f32())
+            put_vertex(mut g, vertex_bytes(pos, n, uv))
+            i += 1u32
+        }
+        j += 1u32
+    }
+    let stride = ts + 1u32
+    let row = 0u32
+    while row < rs {
+        let col = 0u32
+        while col < ts {
+            let a = row * stride + col
+            let b = row * stride + col + 1u32
+            let c = (row + 1u32) * stride + col
+            let d = c + 1u32
+            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            col += 1u32
+        }
+        row += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Capsule of `radius` and cylinder `length`, with a hemispherical cap of
+/// `cap_segments` segments at each end. Rows go pole to equator, then equator
+/// to pole, so the profile has `2 * cap_segments + 2` rows and no duplicated
+/// equator.
+pub fn capsule(radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> Geometry
+    requires radius > 0.0 && length >= 0.0 && cap_segments >= 1 && radial_segments >= 3
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let cs = cap_segments
+    let rs = radial_segments
+    let rows = cs * 2u32 + 1u32
+    let verts = (rs + 1u32).to_u64() * rows.to_u64()
+    let gaps = rows - 1u32
+    let indices = (rs * (gaps - 2u32)).to_u64() * 6u64 + (rs * 2u32).to_u64() * 3u64
+    g.reserve(verts.to_u32(), indices.to_u32())
+    let half = length * 0.5
+    let row = 0u32
+    while row < rows {
+        let (py, ring_radius) = capsule_profile(radius, half, cs, row)
+        let i = 0u32
+        while i <= rs {
+            let u = i.to_f32() / rs.to_f32()
+            let (sin_theta, cos_theta) = std.f32.sin_cos(u * std.f32.TAU)
+            let p = math.Vec3.new(ring_radius * sin_theta, py, ring_radius * cos_theta)
+            let n = capsule_normal(cs, row, sin_theta, cos_theta)
+            put_vertex(mut g, vertex_bytes(p, n, math.Vec2.new(u, 1.0 - row.to_f32() / (rows - 1u32).to_f32())))
+            i += 1u32
+        }
+        row += 1u32
+    }
+    let stride = rs + 1u32
+    let band = 0u32
+    while band < gaps {
+        let col = 0u32
+        while col < rs {
+            let a = band * stride + col
+            let b = a + 1u32
+            let c = a + stride
+            let d = c + 1u32
+            let hint = quad_hint(g, a, b, c, d)
+            if band == 0u32 {
+                put_triangle(mut g, a, c, d, hint)
+            } else if band == gaps - 1u32 {
+                put_triangle(mut g, a, b, c, hint)
+            } else {
+                put_quad(mut g, a, b, c, d, hint)
+            }
+            col += 1u32
+        }
+        band += 1u32
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Height and ring radius of capsule row `row`: a quarter circle from the top
+/// pole to the equator, then one from the same equator to the bottom pole. Row
+/// `cs` is the equator and is emitted once, so nothing is duplicated.
+priv fn capsule_profile(radius: f32, half: f32, cs: u32, row: u32) -> (f32, f32) {
+    let angle = capsule_angle(cs, row)
+    let (sin_a, cos_a) = std.f32.sin_cos(angle)
+    let base = if row <= cs { half } else { -half }
+    (base + radius * cos_a, radius * sin_a)
+}
+
+/// Angle along the capsule profile: `0` at the top pole, `PI/2` at the equator
+/// (row `cs`) and `PI` at the bottom pole.
+priv fn capsule_angle(cs: u32, row: u32) -> f32 {
+    if row <= cs {
+        row.to_f32() / cs.to_f32() * std.f32.PI * 0.5
+    } else {
+        std.f32.PI * 0.5 + (row - cs).to_f32() / cs.to_f32() * std.f32.PI * 0.5
+    }
+}
+
+/// Unit normal of capsule row `row` at angular position `(sin_theta, cos_theta)`.
+priv fn capsule_normal(cs: u32, row: u32, sin_theta: f32, cos_theta: f32) -> math.Vec3 {
+    let (sin_a, cos_a) = std.f32.sin_cos(capsule_angle(cs, row))
+    math.Vec3.new(sin_a * sin_theta, cos_a, sin_a * cos_theta)
+}
+
+/// Convex polyhedron from `vertices` and triangle `indices`, projected onto a
+/// sphere of `radius`. Each level of `detail` splits every triangle into four,
+/// and every triangle keeps its own three vertices so normals stay flat.
+pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry
+    fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0
+{
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let base_triangles = indices.len() / 3u64
+    let triangles = base_triangles
+    let level = 0u32
+    while level < detail {
+        triangles *= 4u64
+        level += 1u32
+    }
+    let verts = triangles * 3u64
+    g.reserve(verts.to_u32(), verts.to_u32())
+    let vlen = vertices.len()
+    let t = 0u64
+    while t < base_triangles {
+        let i0 = indices[t * 3u64]
+        let i1 = indices[t * 3u64 + 1u64]
+        let i2 = indices[t * 3u64 + 2u64]
+        if i0.to_u64() >= vlen || i1.to_u64() >= vlen || i2.to_u64() >= vlen {
+            fail .InvalidIndex { index: i0, vertex_count: vlen.to_u32() }
+        }
+        subdivide(mut g, vertices[i0.to_u64()], vertices[i1.to_u64()], vertices[i2.to_u64()],
+            radius, detail)
+        t += 1u64
+    }
+    put_default_group(mut g)
+    g
+}
+
+/// Emits the `4^detail` flat triangles of one face, each projected to `radius`.
+priv fn subdivide(mut g: Geometry, a: math.Vec3, b: math.Vec3, c: math.Vec3,
+                  radius: f32, detail: u32) {
+    if detail == 0u32 {
+        emit_flat_triangle(mut g, a, b, c, radius)
+        return
+    }
+    let ab = a.add(b).scale(0.5)
+    let bc = b.add(c).scale(0.5)
+    let ca = c.add(a).scale(0.5)
+    subdivide(mut g, a, ab, ca, radius, detail - 1u32)
+    subdivide(mut g, ab, b, bc, radius, detail - 1u32)
+    subdivide(mut g, ca, bc, c, radius, detail - 1u32)
+    subdivide(mut g, ab, bc, ca, radius, detail - 1u32)
+}
+
+/// Appends one face with its own three vertices, oriented outwards.
+priv fn emit_flat_triangle(mut g: Geometry, a: math.Vec3, b: math.Vec3, c: math.Vec3, radius: f32) {
+    let pa = math.Vec3.normalize_or_zero(a).scale(radius)
+    let pb = math.Vec3.normalize_or_zero(b).scale(radius)
+    let pc = math.Vec3.normalize_or_zero(c).scale(radius)
+    let n = math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa)))
+    let i0 = g.vertex_count()
+    put_vertex(mut g, vertex_bytes(pa, n, math.Vec2.new(0.0, 0.0)))
+    put_vertex(mut g, vertex_bytes(pb, n, math.Vec2.new(1.0, 0.0)))
+    put_vertex(mut g, vertex_bytes(pc, n, math.Vec2.new(0.5, 1.0)))
+    put_triangle(mut g, i0, i0 + 1u32, i0 + 2u32, n)
+}

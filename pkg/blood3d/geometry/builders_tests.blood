@@ -1,0 +1,406 @@
+namespace blood3d.geometry
+
+/// True when every index names a vertex of `g`.
+priv fn indices_in_range(g: Geometry) -> bool {
+    let indices = g.indices()
+    let count = g.vertex_count()
+    let i = 0u64
+    while i < indices.len() {
+        if indices[i] >= count { return false }
+        i += 1u64
+    }
+    true
+}
+
+/// True when every normal of `g` is finite and unit length within 1e-4.
+priv fn normals_unit(g: Geometry, skip_zero: bool) -> bool {
+    let i = 0u32
+    while i < g.vertex_count() {
+        if g.normal(i) is .Some(n) {
+            if !std.f32.is_finite(n.x) || !std.f32.is_finite(n.y) || !std.f32.is_finite(n.z) { return false }
+            let len = n.length()
+            let zero = len == 0.0
+            if zero && !skip_zero { return false }
+            if !zero && (len - 1.0 > 1.0e-4 || 1.0 - len > 1.0e-4) { return false }
+        } else { return false }
+        i += 1u32
+    }
+    true
+}
+
+/// True when every `uv0` of `g` is finite.
+priv fn uvs_finite(g: Geometry) -> bool {
+    let i = 0u32
+    while i < g.vertex_count() {
+        if g.uv0(i) is .Some(uv) {
+            if !std.f32.is_finite(uv.x) || !std.f32.is_finite(uv.y) { return false }
+        } else { return false }
+        i += 1u32
+    }
+    true
+}
+
+/// Key of the undirected edge between the positions of vertices `a` and `b`.
+/// The two endpoints are sorted, so the two triangles that share an edge produce
+/// the same key whichever way each one winds.
+priv fn edge_key(g: Geometry, a: u32, b: u32) -> str {
+    let pa = g.position(a) ?? math.Vec3.ZERO
+    let pb = g.position(b) ?? math.Vec3.ZERO
+    let (lo, hi) = if key_less(pa, pb) { (pa, pb) } else { (pb, pa) }
+    let key = std.bytes.Bytes.new()
+    key.push_i64(quantize(lo.x))
+    key.push_byte(44u8)
+    key.push_i64(quantize(lo.y))
+    key.push_byte(44u8)
+    key.push_i64(quantize(lo.z))
+    key.push_byte(59u8)
+    key.push_i64(quantize(hi.x))
+    key.push_byte(44u8)
+    key.push_i64(quantize(hi.y))
+    key.push_byte(44u8)
+    key.push_i64(quantize(hi.z))
+    key.to_str() ?? ""
+}
+
+/// True when `a` sorts before `b` by quantized position.
+priv fn key_less(a: math.Vec3, b: math.Vec3) -> bool {
+    let ax = quantize(a.x)
+    let bx = quantize(b.x)
+    if ax != bx { return ax < bx }
+    let ay = quantize(a.y)
+    let by = quantize(b.y)
+    if ay != by { return ay < by }
+    quantize(a.z) <= quantize(b.z)
+}
+
+/// Adds one to the count of `key`.
+priv fn bump_edge(mut counts: Map<str, u32>, move key: str) {
+    let current = counts.get(key) ?? 0u32
+    counts.insert(move key, current + 1u32)
+}
+
+/// Number of zero-area triangles in `g` (by position, after quantizing).
+priv fn degenerate_count(g: Geometry) -> u64 {
+    let xs = g.indices()
+    let total = 0u64
+    let i = 0u64
+    while i < xs.len() {
+        let pa = g.position(xs[i]) ?? math.Vec3.ZERO
+        let pb = g.position(xs[i + 1u64]) ?? math.Vec3.ZERO
+        let pc = g.position(xs[i + 2u64]) ?? math.Vec3.ZERO
+        if same_point(pa, pb) || same_point(pb, pc) || same_point(pa, pc) { total += 1u64 }
+        i += 3u64
+    }
+    total
+}
+
+/// True when every edge of `g` is shared by exactly two triangles: the test of a
+/// closed surface.
+priv fn watertight(g: Geometry) -> bool {
+    if g.index_count() % 3u32 != 0u32 { return false }
+    let counts = Map.new<str, u32>()
+    let indices = g.indices()
+    let t = 0u64
+    while t < indices.len() {
+        let a = indices[t]
+        let b = indices[t + 1u64]
+        let c = indices[t + 2u64]
+        bump_edge(mut counts, edge_key(g, a, b))
+        bump_edge(mut counts, edge_key(g, b, c))
+        bump_edge(mut counts, edge_key(g, c, a))
+        t += 3u64
+    }
+    for key in counts.keys_view() {
+        if (counts.get(key) ?? 0) != 2u32 { return false }
+    }
+    true
+}
+
+/// True when no edge of `g` is shared by fewer than `least` triangles. Used for
+/// the cone, whose apex quads collapse to one triangle each so the apex edges
+/// are shared by four triangles instead of two.
+priv fn edge_count_at_least(g: Geometry, least: u32) -> bool {
+    if g.index_count() % 3u32 != 0u32 { return false }
+    let counts = Map.new<str, u32>()
+    let indices = g.indices()
+    let t = 0u64
+    while t < indices.len() {
+        let a = indices[t]
+        let b = indices[t + 1u64]
+        let c = indices[t + 2u64]
+        bump_edge(mut counts, edge_key(g, a, b))
+        bump_edge(mut counts, edge_key(g, b, c))
+        bump_edge(mut counts, edge_key(g, c, a))
+        t += 3u64
+    }
+    for key in counts.keys_view() {
+        if (counts.get(key) ?? 0) < least { return false }
+    }
+    true
+}
+
+test "geometry: primitive counts are exact" {
+    let b = box(math.Vec3.new(2.0, 2.0, 2.0), 1, 1, 1)
+    assert b.vertex_count() == 24
+    assert b.index_count() == 36
+    assert b.triangle_count() == 12
+    assert b.growths() == 0
+
+    let p = plane(2.0, 2.0, 1, 1)
+    assert p.vertex_count() == 4
+    assert p.index_count() == 6
+
+    let s = sphere(1.0, 8, 6)
+    assert s.vertex_count() == 63
+    assert s.index_count() == 240
+    assert s.triangle_count() == 80
+
+    let c = cylinder(1.0, 1.0, 2.0, 8, 1, false)
+    assert c.vertex_count() == 38
+    assert c.index_count() == 96
+
+    let co = cone(1.0, 2.0, 8, 1, false)
+    assert co.vertex_count() == 28
+    assert co.index_count() == 72
+
+    let ci = circle(1.0, 8, 0.0, std.f32.TAU)
+    assert ci.vertex_count() == 10
+    assert ci.index_count() == 24
+
+    let r = ring(1.0, 2.0, 8, 1, 0.0, std.f32.TAU)
+    assert r.vertex_count() == 18
+    assert r.index_count() == 48
+
+    let t = torus(1.0, 0.4, 8, 12, std.f32.TAU)
+    assert t.vertex_count() == 117
+    assert t.index_count() == 576
+
+    let k = torus_knot(1.0, 0.2, 12, 8, 2, 3)
+    assert k.vertex_count() == 117
+    assert k.index_count() == 576
+
+    let cap = capsule(1.0, 2.0, 4, 8)
+    assert cap.vertex_count() == 9 * 9
+    assert cap.index_count() == 8 * 6 * 6 + 8 * 2 * 3
+}
+
+test "geometry: every builder is u32, in range and reserves exactly" {
+    let built: [Geometry; 12] = [
+        box(math.Vec3.ONE, 2, 2, 2),
+        plane(1.0, 1.0, 2, 2),
+        sphere(1.0, 4, 3),
+        cylinder(1.0, 0.5, 2.0, 6, 2, false),
+        cylinder(1.0, 1.0, 2.0, 6, 1, true),
+        cone(1.0, 2.0, 6, 2, false),
+        circle(1.0, 6, 0.0, std.f32.TAU),
+        ring(0.5, 1.0, 6, 2, 0.0, std.f32.TAU),
+        torus(1.0, 0.25, 6, 8, std.f32.TAU),
+        torus_knot(1.0, 0.1, 8, 6, 3, 2),
+        capsule(1.0, 1.0, 2, 6),
+        box(math.Vec3.ONE, 1, 1, 1),
+    ]
+    assert built.len() == 12u64
+    let i = 0u64
+    while i < built.len() {
+        let g = built[i]
+        assert g.growths() == 0
+        assert indices_in_range(g)
+        // `cone` is the documented apex exception; every other builder is clean.
+        let cone_apex = i == 5u64
+        let degenerate = degenerate_count(g)
+        assert degenerate == (if cone_apex { 6u64 } else { 0u64 })
+        assert normals_unit(g, true)
+        assert uvs_finite(g)
+        assert g.indices().len() % 3u64 == 0
+        assert g.vertices().len() == g.vertex_count().to_u64() * 32u64
+        assert g.groups().len() == 1
+        assert g.groups()[0].index_count == g.index_count()
+        assert g.bounds().is_finite()
+        assert !g.bounds().is_empty()
+        i += 1u64
+    }
+}
+
+test "geometry: box bounds are exactly the size and it is watertight" {
+    let b = box(math.Vec3.new(2.0, 4.0, 6.0), 2, 3, 4)
+    assert b.bounds().min.x == -1.0
+    assert b.bounds().min.y == -2.0
+    assert b.bounds().min.z == -3.0
+    assert b.bounds().max.x == 1.0
+    assert b.bounds().max.y == 2.0
+    assert b.bounds().max.z == 3.0
+    assert b.vertex_count() == 94
+    assert watertight(b)
+}
+
+test "geometry: sphere normals point outwards and stay unit" {
+    let s = sphere(2.0, 8, 6)
+    assert normals_unit(s, false)
+    let checked = 0u32
+    let i = 0u32
+    while i < s.vertex_count() {
+        if s.position(i) is .Some(p) {
+            if s.normal(i) is .Some(n) {
+                if p.length() > 0.5 {
+                    assert math.Vec3.dot(n, math.Vec3.normalize_or_zero(p)) > 0.999
+                    checked += 1u32
+                }
+            } else { assert false }
+        } else { assert false }
+        i += 1u32
+    }
+    assert checked > 0u32
+    assert uvs_finite(s)
+}
+
+test "geometry: the sphere u seam is duplicated, not interpolated" {
+    let s = sphere(1.0, 4, 3)
+    let count_u0 = 0u32
+    let count_u1 = 0u32
+    let i = 0u32
+    while i < s.vertex_count() {
+        if s.uv0(i) is .Some(uv) {
+            if uv.x == 0.0 { count_u0 += 1u32 }
+            if uv.x == 1.0 { count_u1 += 1u32 }
+        }
+        i += 1u32
+    }
+    assert count_u0 == count_u1
+    assert count_u0 == 4
+}
+
+test "geometry: plane faces +Z with 0..1 uvs" {
+    let p = plane(2.0, 2.0, 1, 1)
+    let i = 0u32
+    while i < p.vertex_count() {
+        if p.normal(i) is .Some(n) { assert n.z == 1.0 }
+        if p.uv0(i) is .Some(uv) {
+            assert uv.x >= 0.0
+            assert uv.x <= 1.0
+            assert uv.y >= 0.0
+            assert uv.y <= 1.0
+        }
+        i += 1u32
+    }
+    assert p.bounds().min.z == 0.0
+    assert p.bounds().max.z == 0.0
+}
+
+test "geometry: primitives with 66049 vertices need 32-bit indices" {
+    let big = sphere(1.0, 256, 256)
+    assert big.vertex_count() == 66049
+    assert big.vertex_count() > 65535
+    assert big.index_format() == IndexFormat.U32
+    let small = box(math.Vec3.ONE, 1, 1, 1)
+    assert small.index_format() == IndexFormat.U16
+    let indices = big.indices()
+    let i = 0u64
+    while i < indices.len() {
+        assert indices[i] < big.vertex_count()
+        i += 1u64
+    }
+}
+
+test "geometry: builders are deterministic byte for byte" {
+    let a = sphere(1.0, 16, 12)
+    let k = torus_knot(1.0, 0.2, 12, 8, 2, 3)
+    for _ in 0..10 {
+        let b = sphere(1.0, 16, 12)
+        assert std.hash.blake3(a.vertices()) == std.hash.blake3(b.vertices())
+        assert std.hash.blake3(index_bytes(a).view_of()) == std.hash.blake3(index_bytes(b).view_of())
+        let j = torus_knot(1.0, 0.2, 12, 8, 2, 3)
+        assert std.hash.blake3(k.vertices()) == std.hash.blake3(j.vertices())
+        assert std.hash.blake3(index_bytes(k).view_of()) == std.hash.blake3(index_bytes(j).view_of())
+    }
+}
+
+test "geometry: open_ended leaves a cylinder without caps" {
+    let closed = cylinder(1.0, 1.0, 2.0, 8, 1, false)
+    let open = cylinder(1.0, 1.0, 2.0, 8, 1, true)
+    assert open.index_count() == 48
+    assert closed.index_count() == 96
+    assert open.vertex_count() == 18
+    assert !watertight(open)
+    assert watertight(closed)
+}
+
+test "geometry: polyhedron builds a subdivided icosahedron" {
+    let verts = Vec.new<math.Vec3>()
+    let tris = Vec.new<u32>()
+    // Tetrahedron: the smallest closed polyhedron.
+    verts.push(math.Vec3.new(1.0, 1.0, 1.0))
+    verts.push(math.Vec3.new(-1.0, -1.0, 1.0))
+    verts.push(math.Vec3.new(-1.0, 1.0, -1.0))
+    verts.push(math.Vec3.new(1.0, -1.0, -1.0))
+    tris.push(0u32)
+    tris.push(1u32)
+    tris.push(2u32)
+    tris.push(0u32)
+    tris.push(3u32)
+    tris.push(1u32)
+    tris.push(0u32)
+    tris.push(2u32)
+    tris.push(3u32)
+    tris.push(1u32)
+    tris.push(3u32)
+    tris.push(2u32)
+    let flat = polyhedron(verts.view_of(), tris.view_of(), 2.0, 0)?
+    assert flat.triangle_count() == 4
+    assert flat.vertex_count() == 12
+    assert watertight(flat)
+    let one = polyhedron(verts.view_of(), tris.view_of(), 2.0, 1)?
+    assert one.triangle_count() == 16
+    assert one.growths() == 0
+    let two = polyhedron(verts.view_of(), tris.view_of(), 2.0, 2)?
+    assert two.triangle_count() == 64
+}
+
+test "geometry: polyhedron rejects an out of range index" {
+    let verts = Vec.new<math.Vec3>()
+    verts.push(math.Vec3.new(0.0, 1.0, 0.0))
+    verts.push(math.Vec3.new(-1.0, -1.0, 1.0))
+    verts.push(math.Vec3.new(1.0, -1.0, -1.0))
+    let tris = Vec.new<u32>()
+    tris.push(0u32)
+    tris.push(1u32)
+    tris.push(9u32)
+    let refused = try { polyhedron(verts.view_of(), tris.view_of(), 2.0, 0)?; false }
+        catch { GeometryError.InvalidIndex { .. } => true, _ => ? }
+    assert refused
+}
+
+test "geometry: triangle normal, area and barycentric" {
+    let t = Triangle {
+        a: math.Vec3.ZERO
+        b: math.Vec3.X
+        c: math.Vec3.Y
+    }
+    assert t.normal().z == 1.0
+    assert t.area() == 0.5
+    if t.barycentric(math.Vec3.new(0.25, 0.25, 0.0)) is .Some(b) {
+        assert b.x > 0.49
+        assert b.x < 0.51
+        assert b.y > 0.24
+        assert b.y < 0.26
+        assert b.z > 0.24
+        assert b.z < 0.26
+    } else { assert false }
+    let flat = Triangle { a: math.Vec3.ZERO, b: math.Vec3.X, c: math.Vec3.new(2.0, 0.0, 0.0) }
+    assert flat.barycentric(math.Vec3.ZERO).is_none()
+}
+
+test "geometry: the closed builders are watertight" {
+    assert watertight(torus(1.0, 0.4, 8, 12, std.f32.TAU))
+    assert watertight(torus_knot(1.0, 0.2, 12, 8, 2, 3))
+    assert watertight(capsule(1.0, 2.0, 4, 8))
+    assert watertight(sphere(1.0, 8, 6))
+    assert watertight(cylinder(1.0, 0.5, 2.0, 6, 2, false))
+    // The cone's apex quads collapse to one triangle each (documented in
+    // `builders.blood`), so it has no orphan edge but does have apex edges
+    // shared by four faces.
+    assert edge_count_at_least(cone(1.0, 2.0, 6, 2, false), 2u32)
+    // Open surfaces are documented as open.
+    assert !watertight(plane(1.0, 1.0, 1, 1))
+    assert !watertight(circle(1.0, 6, 0.0, std.f32.TAU))
+    assert !watertight(ring(0.5, 1.0, 6, 1, 0.0, std.f32.TAU))
+}

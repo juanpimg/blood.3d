@@ -1,0 +1,180 @@
+namespace blood3d.geometry
+
+/// True when every entry of `m` is within `eps` of the identity matrix.
+priv fn near_identity(m: math.Mat4, eps: f32) -> bool {
+    let i = math.Mat4.IDENTITY
+    near_mat4(m, i, eps)
+}
+
+/// True when two `Mat4` agree component-wise within `eps`.
+priv fn near_mat4(a: math.Mat4, b: math.Mat4, eps: f32) -> bool {
+    near_vec4(a.x_axis, b.x_axis, eps) && near_vec4(a.y_axis, b.y_axis, eps) &&
+        near_vec4(a.z_axis, b.z_axis, eps) && near_vec4(a.w_axis, b.w_axis, eps)
+}
+
+/// True when two `Vec4` agree component-wise within `eps`.
+priv fn near_vec4(a: math.Vec4, b: math.Vec4, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps &&
+        std.f32.abs(a.z - b.z) <= eps && std.f32.abs(a.w - b.w) <= eps
+}
+
+/// True when every component of `m` is finite.
+priv fn finite_mat4(m: math.Mat4) -> bool {
+    m.is_finite()
+}
+
+test "mathx: matrix inverse round-trips" {
+    verify.property(seed: 20261223, trials: 100) { mut t =>
+        let q = math.Quat.normalize_or_identity(math.Quat.from_xyzw(
+            t.int_span(-1000, 1000).to_f32(), t.int_span(-1000, 1000).to_f32(),
+            t.int_span(-1000, 1000).to_f32(), t.int_span(-1000, 1000).to_f32()))
+        let m = math.Mat4.from_scale_rotation_translation(
+            math.Vec3.new(t.uint_span(1, 8).to_f32(), t.uint_span(1, 8).to_f32(),
+                t.uint_span(1, 8).to_f32()),
+            q,
+            math.Vec3.new(t.int_span(-1000, 1000).to_f32(), t.int_span(-1000, 1000).to_f32(),
+                t.int_span(-1000, 1000).to_f32()))
+        if math.Mat4.try_inverse(m) is .Some(inv) {
+            near_identity(m.mul(inv), 1.0e-2)
+        } else {
+            t.assume(false)
+            true
+        }
+    }
+}
+
+test "mathx: mat2 and mat3 inverse round-trip" {
+    let m2 = Mat2.from_rotation(0.7)
+    let inv2 = m2.try_inverse() ?? Mat2 {}
+    assert near_vec2(m2.mul(inv2).x_axis, math.Vec2.X, 1.0e-6)
+    assert near_vec2(m2.mul(inv2).y_axis, math.Vec2.Y, 1.0e-6)
+    assert std.f32.abs(m2.determinant() - 1.0) < 1.0e-6
+    let flat = Mat2 { x_axis: math.Vec2.X, y_axis: math.Vec2.new(2.0, 0.0) }
+    assert flat.determinant() == 0.0
+    assert flat.try_inverse().is_none()
+}
+
+test "mathx: quaternions normalize" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let q = math.Quat.from_xyzw(t.draw<f32>(), t.draw<f32>(), t.draw<f32>(), t.draw<f32>())
+        let n = math.Quat.normalize_or_identity(q)
+        blood3d.core.approximate_eq(n.length(), 1.0, 1.0e-5)
+    }
+}
+
+test "mathx: euler to quaternion matches math and round-trips" {
+    let e = Euler { x: 0.3, y: -0.4, z: 0.5, order: math.EulerRot.Xyz }
+    let q = e.to_quat()
+    let q2 = math.Quat.from_euler(math.EulerRot.Xyz, 0.3, -0.4, 0.5)
+    assert std.f32.abs(q.x - q2.x) < 1.0e-6
+    assert std.f32.abs(q.y - q2.y) < 1.0e-6
+    assert std.f32.abs(q.z - q2.z) < 1.0e-6
+    assert std.f32.abs(q.w - q2.w) < 1.0e-6
+    let back = Euler.from_quat(q, math.EulerRot.Xyz)
+    assert std.f32.abs(back.x - 0.3) < 1.0e-4
+    assert std.f32.abs(back.y + 0.4) < 1.0e-4
+    assert std.f32.abs(back.z - 0.5) < 1.0e-4
+}
+
+test "mathx: array bridges are lossless" {
+    let v = math.Vec3.new(1.0, -2.0, 3.5)
+    let a = vec3_to_array(v)
+    assert a[0] == 1.0
+    assert a[1] == -2.0
+    assert a[2] == 3.5
+    let back = vec3_from_array(a)
+    assert back.x == v.x
+    let v2 = vec2_from_array([0.25, 0.75])
+    assert vec2_to_array(v2)[1] == 0.75
+    let m = math.Mat4.from_translation(math.Vec3.new(1.0, 2.0, 3.0))
+    let cols = mat4_to_columns(m)
+    assert cols[12] == 1.0
+    assert cols[13] == 2.0
+    assert cols[14] == 3.0
+    assert cols[15] == 1.0
+    assert finite_mat4(mat4_from_columns(cols))
+}
+
+test "mathx: sphere contains, intersects and fits an aabb" {
+    let s = Sphere { center: math.Vec3.ZERO, radius: 1.0 }
+    assert s.contains_point(math.Vec3.ZERO)
+    assert s.contains_point(math.Vec3.new(0.6, 0.6, 0.0))
+    assert !s.contains_point(math.Vec3.new(1.0, 1.0, 0.0))
+    let inside = math.Aabb.new(math.Vec3.splat(-0.5), math.Vec3.splat(0.5))
+    assert s.intersects_aabb(inside)
+    let outside = math.Aabb.new(math.Vec3.splat(2.0), math.Vec3.splat(3.0))
+    assert !s.intersects_aabb(outside)
+    let b = math.Aabb.new(math.Vec3.new(-1.0, -1.0, -1.0), math.Vec3.new(1.0, 1.0, 1.0))
+    let fitted = aabb_to_sphere(b)
+    assert fitted.center.x == 0.0
+    assert std.f32.abs(fitted.radius - 1.7320508) < 1.0e-4
+    assert sphere_contains_aabb(fitted, b)
+}
+
+test "mathx: sphere from points is tight" {
+    let pts: [math.Vec3] = [
+        math.Vec3.new(0.0, 0.0, 0.0),
+        math.Vec3.new(2.0, 0.0, 0.0),
+        math.Vec3.new(0.0, 2.0, 0.0),
+    ]
+    let s = Sphere.from_points(pts)
+    let inside = 0u64
+    let i = 0u64
+    while i < pts.len() {
+        assert s.contains_point(pts[i])
+        inside += 1u64
+        i += 1u64
+    }
+    assert inside == 3u64
+}
+
+test "mathx: plane distance and classification" {
+    let p = Plane { normal: math.Vec3.Y, constant: 0.0 }
+    assert p.distance_to_point(math.Vec3.new(1.0, 2.0, 3.0)) == 2.0
+    assert p.classify(math.Vec3.new(0.0, 1.0, 0.0), 1.0e-6) == PlaneSide.Front
+    assert p.classify(math.Vec3.new(0.0, -1.0, 0.0), 1.0e-6) == PlaneSide.Back
+    assert p.classify(math.Vec3.new(5.0, 0.0, 5.0), 1.0e-6) == PlaneSide.On
+    let built = Plane.from_points(math.Vec3.ZERO, math.Vec3.X, math.Vec3.Y) ?? p
+    assert std.f32.abs(built.normal.z - 1.0) < 1.0e-6
+    let collinear = Plane.from_points(math.Vec3.ZERO, math.Vec3.X, math.Vec3.new(2.0, 0.0, 0.0))
+    assert collinear.is_none()
+}
+
+test "mathx: box2, line3, spherical and cylindrical" {
+    let b = Box2 {}
+    assert b.is_empty()
+    let grown = b.union(Box2 { min: math.Vec2.ZERO, max: math.Vec2.ONE })
+    assert !grown.is_empty()
+    assert grown.contains(math.Vec2.new(0.5, 0.5))
+    assert !grown.contains(math.Vec2.new(2.0, 0.5))
+    let l = Line3 { start: math.Vec3.ZERO, end: math.Vec3.new(2.0, 0.0, 0.0) }
+    let closest = l.closest_point(math.Vec3.new(1.0, 1.0, 0.0))
+    assert closest.x == 1.0
+    assert l.closest_point(math.Vec3.new(-5.0, 0.0, 0.0)).x == 0.0
+    assert std.f32.abs(l.distance_to_point(math.Vec3.new(1.0, 1.0, 0.0)) - 1.0) < 1.0e-6
+    let sp = Spherical { radius: 2.0, phi: 0.5, theta: 1.0 }
+    let v = sp.to_vec3()
+    assert std.f32.abs(v.length() - 2.0) < 1.0e-5
+    let back = Spherical.from_vec3(v)
+    assert std.f32.abs(back.radius - 2.0) < 1.0e-5
+    assert std.f32.abs(back.phi - 0.5) < 1.0e-5
+    assert std.f32.abs(back.theta - 1.0) < 1.0e-5
+    let cy = Cylindrical { radius: 3.0, theta: 0.25, y: -1.0 }
+    let cv = cy.to_vec3()
+    assert std.f32.abs(cv.y + 1.0) < 1.0e-6
+    let cb = Cylindrical.from_vec3(cv)
+    assert std.f32.abs(cb.radius - 3.0) < 1.0e-5
+    assert std.f32.abs(cb.theta - 0.25) < 1.0e-5
+    assert std.f32.abs(cb.y + 1.0) < 1.0e-6
+}
+
+test "mathx: layouts stay inside their ceilings" {
+    assert std.mem.size_of<Mat2>() == 16
+    assert std.mem.size_of<Euler>() <= 16
+    assert std.mem.size_of<Sphere>() == 16
+    assert std.mem.size_of<Plane>() == 16
+    assert std.mem.size_of<Box2>() == 16
+    assert std.mem.size_of<Line3>() == 24
+    assert std.mem.size_of<Spherical>() == 12
+    assert std.mem.size_of<Cylindrical>() == 12
+}

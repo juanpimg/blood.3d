@@ -1,0 +1,446 @@
+namespace blood3d.geometry
+
+// Curves, paths, shapes and ShapePath: the geometry-side curve vocabulary
+// `pkg/math` does not ship. Everything here is a data value with a
+// deterministic evaluation: the same parameters always give the same points.
+
+/// Family of a `Curve`.
+@derive(Copy, Eq, Show)
+pub enum CurveKind {
+    /// Straight segment between two points.
+    Line
+    /// Quadratic Bézier (3 control points).
+    QuadraticBezier
+    /// Cubic Bézier (4 control points).
+    CubicBezier
+    /// Catmull-Rom spline through every point.
+    CatmullRom
+}
+
+/// A 3D curve as data: its kind, the points it is built from, whether it closes
+/// and (for Catmull-Rom) its tension.
+pub struct Curve {
+    kind: CurveKind
+    points: Vec<math.Vec3>
+    closed: bool
+    tension: f32
+}
+
+/// Straight segment from `a` to `b`.
+pub fn Curve.line(a: math.Vec3, b: math.Vec3) -> Curve {
+    let points = Vec.with_capacity(2)
+    points.push(a)
+    points.push(b)
+    Curve { kind: CurveKind.Line, points: move points, closed: false, tension: 0.0 }
+}
+
+/// Quadratic Bézier through the control points `a`, `b`, `c`.
+pub fn Curve.quadratic(a: math.Vec3, b: math.Vec3, c: math.Vec3) -> Curve {
+    let points = Vec.with_capacity(3)
+    points.push(a)
+    points.push(b)
+    points.push(c)
+    Curve { kind: CurveKind.QuadraticBezier, points: move points, closed: false, tension: 0.0 }
+}
+
+/// Cubic Bézier through the control points `a`, `b`, `c`, `d`.
+pub fn Curve.cubic(a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3) -> Curve {
+    let points = Vec.with_capacity(4)
+    points.push(a)
+    points.push(b)
+    points.push(c)
+    points.push(d)
+    Curve { kind: CurveKind.CubicBezier, points: move points, closed: false, tension: 0.0 }
+}
+
+/// Catmull-Rom spline through `points`; `tension` 0.5 is the classic value.
+pub fn Curve.catmull_rom(points: [math.Vec3], closed: bool, tension: f32) -> Curve {
+    Curve { kind: CurveKind.CatmullRom, points: points.to_vec(), closed, tension }
+}
+
+/// The kind of the curve.
+pub fn Curve.kind(c: Curve) -> CurveKind { c.kind }
+
+/// Number of control points.
+pub fn Curve.point_count(c: Curve) -> u64 { c.points.len() }
+
+/// Position at parameter `t` in `[0, 1]`. `t` is clamped, so the endpoints are
+/// exact and no evaluation leaves the curve's hull.
+pub fn Curve.point(c: Curve, t: f32) -> math.Vec3 {
+    let tt = math_clamp(t, 0.0, 1.0)
+    match c.kind {
+        .Line => c.points[0].add(c.points[1].sub(c.points[0]).scale(tt))
+        .QuadraticBezier => {
+            let u = 1.0 - tt
+            c.points[0].scale(u * u).add(c.points[1].scale(2.0 * u * tt)).add(c.points[2].scale(tt * tt))
+        }
+        .CubicBezier => {
+            let u = 1.0 - tt
+            c.points[0].scale(u * u * u)
+                .add(c.points[1].scale(3.0 * u * u * tt))
+                .add(c.points[2].scale(3.0 * u * tt * tt))
+                .add(c.points[3].scale(tt * tt * tt))
+        }
+        .CatmullRom => catmull_rom_point(c, tt)
+    }
+}
+
+/// `divisions + 1` points from `t = 0` to `t = 1`, both ends included.
+pub fn Curve.get_points(c: Curve, divisions: u32) -> Vec<math.Vec3> {
+    let n = if divisions == 0u32 { 1u32 } else { divisions }
+    let out = Vec.with_capacity(n.to_u64() + 1u64)
+    let i = 0u32
+    while i <= n {
+        out.push(c.point(i.to_f32() / n.to_f32()))
+        i += 1u32
+    }
+    out
+}
+
+/// Polyline length of the curve sampled at `divisions` steps.
+pub fn Curve.length(c: Curve, divisions: u32) -> f32 {
+    let pts = c.get_points(divisions)
+    let total = 0.0
+    let i = 1u64
+    while i < pts.len() {
+        total += pts[i].sub(pts[i - 1u64]).length()
+        i += 1u64
+    }
+    total
+}
+
+/// Catmull-Rom evaluation over the control points, wrapping or clamping the
+/// neighbour indices at the ends.
+priv fn catmull_rom_point(c: Curve, t: f32) -> math.Vec3 {
+    let n = c.points.len()
+    if n == 0u64 { return math.Vec3.ZERO }
+    if n == 1u64 { return c.points[0] }
+    let segments = if c.closed { n } else { n - 1u64 }
+    let scaled = t * segments.to_f32()
+    let segment = to_u64_floor(scaled, segments - 1u64)
+    let local = scaled - segment.to_f32()
+    let p0 = c.points[neighbour(c, segment, 0u64)]
+    let p1 = c.points[neighbour(c, segment, 1u64)]
+    let p2 = c.points[neighbour(c, segment, 2u64)]
+    let p3 = c.points[neighbour(c, segment, 3u64)]
+    catmull_rom_segment(p0, p1, p2, p3, local, c.tension)
+}
+
+/// Index of the `offset`-th neighbour of `segment` in the control polygon.
+priv fn neighbour(c: Curve, segment: u64, offset: u64) -> u64 {
+    let n = c.points.len()
+    let raw = segment.to_i64() + offset.to_i64() - 1i64
+    if c.closed {
+        let m = n.to_i64()
+        let wrapped = ((raw % m) + m) % m
+        return wrapped.to_u64()
+    }
+    if raw < 0i64 { return 0u64 }
+    if raw.to_u64() >= n { return n - 1u64 }
+    raw.to_u64()
+}
+
+/// One Catmull-Rom span between `p1` and `p2`, with `p0`/`p3` as tangents.
+priv fn catmull_rom_segment(p0: math.Vec3, p1: math.Vec3, p2: math.Vec3, p3: math.Vec3,
+                            t: f32, tension: f32) -> math.Vec3 {
+    let t2 = t * t
+    let t3 = t2 * t
+    let m1 = p2.sub(p0).scale(tension)
+    let m2 = p3.sub(p1).scale(tension)
+    let a = p1.scale(2.0).sub(p2.scale(2.0)).add(m1).add(m2)
+    let b = p1.scale(-3.0).add(p2.scale(3.0)).sub(m1.scale(2.0)).sub(m2)
+    a.scale(t3).add(b.scale(t2)).add(m1.scale(t)).add(p1)
+}
+
+/// Clamps `x` to `[lo, hi]`.
+fn math_clamp(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    x
+}
+
+/// `floor(x)` as a `u64`, clamped to `[0, hi]`.
+fn to_u64_floor(x: f32, hi: u64) -> u64 {
+    if x <= 0.0 { return 0u64 }
+    let f = std.f32.floor(x)
+    let v = f.to_u64()
+    if v > hi { hi } else { v }
+}
+
+/// A sequence of curves evaluated as one path. A parameter `t` in `[0, 1]` maps
+/// onto the curves by arc-length share, so every curve contributes evenly.
+pub struct CurvePath {
+    curves: Vec<Curve>
+    auto_close: bool
+}
+
+/// Empty path.
+pub fn CurvePath.new() -> CurvePath {
+    CurvePath { curves: Vec.new(), auto_close: false }
+}
+
+/// Appends a curve to the path.
+pub fn CurvePath.add(mut p: CurvePath, move c: Curve) { p.curves.push(move c) }
+
+/// Number of curves in the path.
+pub fn CurvePath.len(p: CurvePath) -> u64 { p.curves.len() }
+
+/// Position at `t` in `[0, 1]`: `t` selects a curve at the midpoint of its share
+/// of the parameter range, so `t = 0` is the first endpoint and `t = 1` the last.
+pub fn CurvePath.point(p: CurvePath, t: f32) -> math.Vec3 {
+    let n = p.curves.len()
+    if n == 0u64 { return math.Vec3.ZERO }
+    let tt = math_clamp(t, 0.0, 1.0)
+    let scaled = tt * n.to_f32()
+    let index = to_u64_floor(scaled, n - 1u64)
+    let local = math_clamp(scaled - index.to_f32(), 0.0, 1.0)
+    p.curves[index].point(local)
+}
+
+/// Points sampled along the whole path: every curve contributes `divisions + 1`
+/// samples and the shared endpoint of consecutive curves is kept once, so two
+/// curves at `divisions = 2` give 5 points.
+pub fn CurvePath.get_points(p: CurvePath, divisions: u32) -> Vec<math.Vec3> {
+    let out = Vec.new<math.Vec3>()
+    let n = p.curves.len()
+    if n == 0u64 {
+        out.push(math.Vec3.ZERO)
+        return out
+    }
+    for i in 0..n {
+        let pts = p.curves[i].get_points(divisions)
+        let from = if i == 0u64 { 0u64 } else { 1u64 }
+        for k in from..pts.len() { out.push(pts[k]) }
+    }
+    out
+}
+
+/// One drawing command of a 2D `Path`.
+@derive(Copy, Eq, Show)
+pub enum PathCommand {
+    /// Starts a sub-path at `(x, y)`.
+    MoveTo { x: f32, y: f32 }
+    /// Straight line to `(x, y)`.
+    LineTo { x: f32, y: f32 }
+    /// Quadratic Bézier to `(x, y)` with control `(cx, cy)`.
+    QuadraticTo { cx: f32, cy: f32, x: f32, y: f32 }
+    /// Cubic Bézier to `(x, y)` with controls `(c1x, c1y)` and `(c2x, c2y)`.
+    CubicTo { c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32 }
+    /// Closes the current sub-path back to its first point.
+    Close
+}
+
+/// A 2D path built from commands; materializing it produces `Vec2` points.
+pub struct Path {
+    commands: Vec<PathCommand>
+    closed: bool
+}
+
+/// Empty path.
+pub fn Path.new() -> Path { Path { commands: Vec.new(), closed: false } }
+
+/// Number of commands recorded.
+pub fn Path.command_count(p: Path) -> u64 { p.commands.len() }
+
+/// Starts a sub-path at `(x, y)`.
+pub fn Path.move_to(mut p: Path, x: f32, y: f32) { p.commands.push(.MoveTo { x, y }) }
+
+/// Adds a straight line to `(x, y)`.
+pub fn Path.line_to(mut p: Path, x: f32, y: f32) { p.commands.push(.LineTo { x, y }) }
+
+/// Adds a quadratic Bézier to `(x, y)` controlled by `(cx, cy)`.
+pub fn Path.quadratic_curve_to(mut p: Path, cx: f32, cy: f32, x: f32, y: f32) {
+    p.commands.push(.QuadraticTo { cx, cy, x, y })
+}
+
+/// Adds a cubic Bézier to `(x, y)` controlled by `(c1x, c1y)` and `(c2x, c2y)`.
+pub fn Path.bezier_curve_to(mut p: Path, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+    p.commands.push(.CubicTo { c1x, c1y, c2x, c2y, x, y })
+}
+
+/// Closes the current sub-path; a further `move_to` starts a new one.
+pub fn Path.close_path(mut p: Path) {
+    p.commands.push(.Close)
+    p.closed = true
+}
+
+/// True when the path was closed at least once.
+pub fn Path.closed(p: Path) -> bool { p.closed }
+
+/// Materializes the path into `Vec2` points, sampling every Bézier with
+/// `divisions` steps. A `MoveTo` starts a new run of points, exactly like
+/// three.js `Path.getPoints`.
+pub fn Path.get_points(p: Path, divisions: u32) -> Vec<math.Vec2> {
+    let out = Vec.new<math.Vec2>()
+    let steps = if divisions == 0u32 { 1u32 } else { divisions }
+    let current = math.Vec2.ZERO
+    let started = false
+    let sub_start = math.Vec2.ZERO
+    for i in 0..p.commands.len() {
+        match p.commands[i] {
+            .MoveTo { x, y } => {
+                current = math.Vec2.new(x, y)
+                sub_start = current
+                out.push(current)
+                started = true
+            }
+            .LineTo { x, y } => {
+                if !started { out.push(current) }
+                current = math.Vec2.new(x, y)
+                out.push(current)
+                started = true
+            }
+            .QuadraticTo { cx, cy, x, y } => {
+                let c = math.Vec2.new(cx, cy)
+                let end = math.Vec2.new(x, y)
+                let k = 1u32
+                while k <= steps {
+                    out.push(quadratic_point(current, c, end, k.to_f32() / steps.to_f32()))
+                    k += 1u32
+                }
+                current = end
+                started = true
+            }
+            .CubicTo { c1x, c1y, c2x, c2y, x, y } => {
+                let c1 = math.Vec2.new(c1x, c1y)
+                let c2 = math.Vec2.new(c2x, c2y)
+                let end = math.Vec2.new(x, y)
+                let k = 1u32
+                while k <= steps {
+                    out.push(cubic_point(current, c1, c2, end, k.to_f32() / steps.to_f32()))
+                    k += 1u32
+                }
+                current = end
+                started = true
+            }
+            .Close => {
+                out.push(sub_start)
+                current = sub_start
+            }
+        }
+    }
+    out
+}
+
+/// Quadratic Bézier point in 2D.
+fn quadratic_point(a: math.Vec2, b: math.Vec2, c: math.Vec2, t: f32) -> math.Vec2 {
+    let u = 1.0 - t
+    math.Vec2.new(
+        a.x * u * u + b.x * 2.0 * u * t + c.x * t * t,
+        a.y * u * u + b.y * 2.0 * u * t + c.y * t * t)
+}
+
+/// Cubic Bézier point in 2D.
+fn cubic_point(a: math.Vec2, b: math.Vec2, c: math.Vec2, d: math.Vec2, t: f32) -> math.Vec2 {
+    let u = 1.0 - t
+    math.Vec2.new(
+        a.x * u * u * u + b.x * 3.0 * u * u * t + c.x * 3.0 * u * t * t + d.x * t * t * t,
+        a.y * u * u * u + b.y * 3.0 * u * u * t + c.y * 3.0 * u * t * t + d.y * t * t * t)
+}
+
+/// A closed 2D outline plus its holes. It is a `Path` with the hole paths
+/// attached, so one shape feeds the future triangulator without a second type.
+pub struct Shape {
+    path: Path
+    holes: Vec<Path>
+}
+
+/// Empty shape.
+pub fn Shape.new() -> Shape { Shape { path: Path.new(), holes: Vec.new() } }
+
+/// Number of holes.
+pub fn Shape.hole_count(s: Shape) -> u64 { s.holes.len() }
+
+/// Adds a hole to the shape.
+pub fn Shape.add_hole(mut s: Shape, move hole: Path) { s.holes.push(move hole) }
+
+/// Starts the outline at `(x, y)`.
+pub fn Shape.move_to(mut s: Shape, x: f32, y: f32) { s.path.move_to(x, y) }
+
+/// Adds a line to the outline.
+pub fn Shape.line_to(mut s: Shape, x: f32, y: f32) { s.path.line_to(x, y) }
+
+/// Adds a quadratic Bézier to the outline.
+pub fn Shape.quadratic_curve_to(mut s: Shape, cx: f32, cy: f32, x: f32, y: f32) {
+    s.path.quadratic_curve_to(cx, cy, x, y)
+}
+
+/// Adds a cubic Bézier to the outline.
+pub fn Shape.bezier_curve_to(mut s: Shape, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
+    s.path.bezier_curve_to(c1x, c1y, c2x, c2y, x, y)
+}
+
+/// Closes the outline.
+pub fn Shape.close_path(mut s: Shape) { s.path.close_path() }
+
+/// Every point of the outline, then every point of every hole.
+pub fn Shape.extract_points(s: Shape, divisions: u32) -> Vec<math.Vec2> {
+    let out = s.path.get_points(divisions)
+    for h in 0..s.holes.len() {
+        let hole = s.holes[h].get_points(divisions)
+        for k in 0..hole.len() { out.push(hole[k]) }
+    }
+    out
+}
+
+/// Records sub-paths with curves and turns them into `Shape`s. A `move_to`
+/// starts a new sub-path; `to_shapes` builds one shape per sub-path.
+pub struct ShapePath {
+    sub_paths: Vec<Path>
+}
+
+/// Empty shape path.
+pub fn ShapePath.new() -> ShapePath { ShapePath { sub_paths: Vec.new() } }
+
+/// Number of sub-paths recorded so far.
+pub fn ShapePath.count(s: ShapePath) -> u64 { s.sub_paths.len() }
+
+/// Starts a sub-path at `(x, y)`.
+pub fn ShapePath.move_to(mut s: ShapePath, x: f32, y: f32) {
+    let p = Path.new()
+    p.move_to(x, y)
+    s.sub_paths.push(move p)
+}
+
+/// Adds a line to the current sub-path; a leading `line_to` starts one at the
+/// origin, so the sequence is always valid.
+pub fn ShapePath.line_to(mut s: ShapePath, x: f32, y: f32) {
+    let index = open_sub_path(mut s)
+    s.sub_paths[index].line_to(x, y)
+}
+
+/// Adds a quadratic Bézier to the current sub-path.
+pub fn ShapePath.quadratic_curve_to(mut s: ShapePath, cx: f32, cy: f32, x: f32, y: f32) {
+    let index = open_sub_path(mut s)
+    s.sub_paths[index].quadratic_curve_to(cx, cy, x, y)
+}
+
+/// Adds a cubic Bézier to the current sub-path.
+pub fn ShapePath.bezier_curve_to(mut s: ShapePath, c1x: f32, c1y: f32, c2x: f32, c2y: f32,
+                                 x: f32, y: f32) {
+    let index = open_sub_path(mut s)
+    s.sub_paths[index].bezier_curve_to(c1x, c1y, c2x, c2y, x, y)
+}
+
+/// Closes the current sub-path.
+pub fn ShapePath.close_path(mut s: ShapePath) {
+    let index = open_sub_path(mut s)
+    s.sub_paths[index].close_path()
+}
+
+/// One `Shape` per recorded sub-path, in insertion order.
+pub fn ShapePath.to_shapes(s: ShapePath) -> Vec<Shape> {
+    let out = Vec.with_capacity(s.sub_paths.len())
+    for i in 0..s.sub_paths.len() {
+        let shape = Shape { path: s.sub_paths[i].clone(), holes: Vec.new() }
+        out.push(shape)
+    }
+    out
+}
+
+/// Index of the sub-path to append to, creating one at the origin when none is
+/// open yet.
+priv fn open_sub_path(mut s: ShapePath) -> u64 {
+    if s.sub_paths.len() == 0u64 { s.move_to(0.0, 0.0) }
+    s.sub_paths.len() - 1u64
+}
