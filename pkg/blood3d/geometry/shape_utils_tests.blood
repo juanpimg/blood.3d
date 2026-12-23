@@ -1,0 +1,73 @@
+namespace blood3d.geometry
+
+test "shape utils: area, winding and triangulation" {
+    let square: [math.Vec2] = [
+        math.Vec2.new(0.0, 0.0), math.Vec2.new(1.0, 0.0),
+        math.Vec2.new(1.0, 1.0), math.Vec2.new(0.0, 1.0),
+    ]
+    assert area(square) == 1.0
+    assert !is_clockwise(square)
+    let tris = triangulate(square, [])
+    assert tris.len() == 2u64
+    assert blood3d.core.approximate_eq(triangle_area_sum(square, tris), 1.0, 1.0e-6)
+    let reversed: [math.Vec2] = [square[3], square[2], square[1], square[0]]
+    assert is_clockwise(reversed)
+    assert area(reversed) == -1.0
+    // The outline is normalized to CCW before clipping, so a clockwise input
+    // still yields positively oriented triangles of the same magnitude.
+    let tris_rev = triangulate(reversed, [])
+    assert tris_rev.len() == 2u64
+    assert blood3d.core.approximate_eq(triangle_area_sum(reversed, tris_rev), 1.0, 1.0e-6)
+}
+
+test "shape utils: a hole is triangulated out of the area" {
+    let outline: [math.Vec2] = [
+        math.Vec2.new(0.0, 0.0), math.Vec2.new(3.0, 0.0),
+        math.Vec2.new(3.0, 3.0), math.Vec2.new(0.0, 3.0),
+    ]
+    let hole: [math.Vec2] = [
+        math.Vec2.new(1.0, 1.0), math.Vec2.new(1.0, 2.0),
+        math.Vec2.new(2.0, 2.0), math.Vec2.new(2.0, 1.0),
+    ]
+    let holes = Vec.new<[math.Vec2]>()
+    holes.push(hole)
+    let tris = triangulate(outline, holes.view_of())
+    assert tris.len() > 2u64
+    let total = triangle_area_sum_holes(outline, holes.view_of(), tris)
+    assert blood3d.core.approximate_eq(total, 9.0 - 1.0, 1.0e-3)
+}
+
+test "shape utils: fewer than three points have no triangles" {
+    let two: [math.Vec2] = [math.Vec2.ZERO, math.Vec2.ONE]
+    assert triangulate(two, []).len() == 0u64
+    let none: [math.Vec2] = []
+    assert area(none) == 0.0
+    assert !is_clockwise(none)
+}
+
+/// Sum of the signed areas of the triangles of `contour`.
+priv fn triangle_area_sum(contour: [math.Vec2], tris: Vec<[u32; 3]>) -> f32 {
+    let total = 0.0
+    for i in 0..tris.len() {
+        let t = tris[i]
+        total += signed_area_of(contour[t[0].to_u64()], contour[t[1].to_u64()],
+            contour[t[2].to_u64()])
+    }
+    total
+}
+
+/// Sum of the signed areas of the triangles over `contour ++ holes`.
+priv fn triangle_area_sum_holes(contour: [math.Vec2], holes: [[math.Vec2]], tris: Vec<[u32; 3]>) -> f32 {
+    let o = surface_points(contour, holes)
+    let total = 0.0
+    for i in 0..tris.len() {
+        let t = tris[i]
+        total += signed_area_of(o[t[0].to_u64()], o[t[1].to_u64()], o[t[2].to_u64()])
+    }
+    total
+}
+
+/// Signed area of the triangle `a b c` (positive when CCW).
+priv fn signed_area_of(a: math.Vec2, b: math.Vec2, c: math.Vec2) -> f32 {
+    ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) * 0.5
+}

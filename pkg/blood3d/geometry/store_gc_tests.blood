@@ -1,0 +1,14 @@
+namespace blood3d.geometry
+
+test "geometry store: gc counts freed geometries" {
+    let s = GeometryStore.new()
+    let a = s.insert(box(math.Vec3.ONE, 1, 1, 1))
+    let b = s.insert(box(math.Vec3.ONE, 1, 1, 1))
+    let c = s.insert(box(math.Vec3.ONE, 1, 1, 1))
+    let _ = s.release(a)
+    let _ = s.release(c)
+    assert s.gc() == 2
+    assert s.get(b).is_some()
+    let audit = s.close()
+    assert audit.live == 1
+}

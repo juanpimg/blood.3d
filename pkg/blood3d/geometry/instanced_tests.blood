@@ -1,0 +1,66 @@
+namespace blood3d.geometry
+
+test "instanced: an interleaved buffer counts whole items only" {
+    let b = InterleavedBuffer.new(8)
+    assert b.stride() == 8
+    assert b.count() == 0
+    assert b.revision() == 0
+    let item = Vec.with_capacity_u8(8)
+    for i in 0..8 { item.push_byte(i.to_u8()) }
+    b.push(item.view_of())?
+    assert b.count() == 1
+    assert b.revision() == 1
+    assert b.bytes().len() == 8
+    let wrong = try { b.push([0u8, 1u8, 2u8])?; true }
+        catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert !wrong
+    assert b.count() == 1
+    assert b.revision() == 1
+}
+
+test "instanced: an interleaved attribute resolves to its offset and stride" {
+    let b = InterleavedBuffer.new(16)
+    let attr = b.attribute(4u32, VertexFormat.F32x3) ?? InterleavedAttribute { offset: 0, stride: 0, format: VertexFormat.F32 }
+    assert attr.offset == 4
+    assert attr.stride == 16
+    assert attr.format == VertexFormat.F32x3
+    assert b.attribute(20u32, VertexFormat.F32).is_none()
+}
+
+test "instanced: an instance attribute needs a real buffer id" {
+    let base = box(math.Vec3.ONE, 1, 1, 1)
+    let g = InstancedBufferGeometry.new(base)
+    assert g.instance_count() == 0
+    assert g.base().vertex_count() == 24
+    let none = GpuAttribute {
+        buffer: blood3d.resource.BUFFER_ID_NONE
+        offset: 0
+        stride: 16
+        format: VertexFormat.F32x4
+    }
+    assert !g.set_attribute(Semantic.Custom, none)
+    assert g.attribute_count() == 0
+}
+
+test "instanced: a real buffer id is accepted and instances are independent of the base" {
+    let base = plane(1.0, 1.0, 1, 1)
+    let g = InstancedBufferGeometry.new(base)
+    let ok = GpuAttribute {
+        buffer: blood3d.resource.BufferId { h: blood3d.core.Handle.new(0, 1) }
+        offset: 0
+        stride: 64
+        format: VertexFormat.F32x4
+    }
+    assert g.set_attribute(Semantic.Custom, ok)
+    assert g.attribute_count() == 1
+    g.set_instance_count(64)
+    assert g.instance_count() == 64
+    assert g.base().vertex_count() == 4
+    assert g.base().index_count() == 6
+    assert g.base().growths() == 0
+}
+
+test "instanced: attribute layouts stay small" {
+    assert std.mem.size_of<InterleavedAttribute>() == 12
+    assert std.mem.size_of<GpuAttribute>() == 20
+}

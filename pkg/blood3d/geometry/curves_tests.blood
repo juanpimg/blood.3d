@@ -1,0 +1,108 @@
+namespace blood3d.geometry
+
+test "curves: a line interpolates its endpoints" {
+    let c = Curve.line(math.Vec3.ZERO, math.Vec3.new(10.0, 0.0, 0.0))
+    assert near_vec3(c.point(0.0), math.Vec3.ZERO, 1.0e-6)
+    assert near_vec3(c.point(0.5), math.Vec3.new(5.0, 0.0, 0.0), 1.0e-6)
+    assert near_vec3(c.point(1.0), math.Vec3.new(10.0, 0.0, 0.0), 1.0e-6)
+    assert std.f32.abs(c.length(16) - 10.0) < 1.0e-3
+    assert c.get_points(4).len() == 5u64
+}
+
+test "curves: a quadratic bezier hits the control point shape" {
+    let c = Curve.quadratic(math.Vec3.ZERO, math.Vec3.new(5.0, 10.0, 0.0),
+        math.Vec3.new(10.0, 0.0, 0.0))
+    assert near_vec3(c.point(0.0), math.Vec3.ZERO, 1.0e-6)
+    assert near_vec3(c.point(1.0), math.Vec3.new(10.0, 0.0, 0.0), 1.0e-6)
+    assert near_vec3(c.point(0.5), math.Vec3.new(5.0, 5.0, 0.0), 1.0e-6)
+    assert c.length(64) > 10.0
+    assert c.length(64) < 20.0
+}
+
+test "curves: a cubic bezier is symmetric" {
+    let c = Curve.cubic(math.Vec3.ZERO, math.Vec3.new(0.0, 5.0, 0.0),
+        math.Vec3.new(10.0, 5.0, 0.0), math.Vec3.new(10.0, 0.0, 0.0))
+    assert near_vec3(c.point(0.5), math.Vec3.new(5.0, 3.75, 0.0), 1.0e-5)
+    assert near_vec3(c.point(0.0), math.Vec3.ZERO, 1.0e-6)
+    assert near_vec3(c.point(1.0), math.Vec3.new(10.0, 0.0, 0.0), 1.0e-6)
+}
+
+test "curves: a catmull-rom passes through its points" {
+    let ps: [math.Vec3] = [
+        math.Vec3.ZERO,
+        math.Vec3.new(1.0, 0.0, 0.0),
+        math.Vec3.new(2.0, 1.0, 0.0),
+        math.Vec3.new(3.0, 0.0, 0.0),
+    ]
+    let c = Curve.catmull_rom(ps, false, 0.5)
+    assert near_vec3(c.point(0.0), ps[0], 1.0e-5)
+    assert near_vec3(c.point(1.0), ps[3], 1.0e-5)
+    let mid = c.point(0.5)
+    assert std.f32.is_finite(mid.x)
+    assert c.length(32) > 3.0
+}
+
+test "curves: a curve path concatenates its curves" {
+    let p = CurvePath.new()
+    p.add(Curve.line(math.Vec3.ZERO, math.Vec3.new(1.0, 0.0, 0.0)))
+    p.add(Curve.line(math.Vec3.new(1.0, 0.0, 0.0), math.Vec3.new(1.0, 1.0, 0.0)))
+    assert near_vec3(p.point(0.0), math.Vec3.ZERO, 1.0e-6)
+    assert near_vec3(p.point(1.0), math.Vec3.new(1.0, 1.0, 0.0), 1.0e-6)
+    assert near_vec3(p.point(0.5), math.Vec3.new(1.0, 0.0, 0.0), 1.0e-6)
+    assert p.get_points(2).len() == 5u64
+}
+
+test "curves: a path materializes its commands" {
+    let p = Path.new()
+    p.move_to(0.0, 0.0)
+    p.line_to(1.0, 0.0)
+    p.line_to(1.0, 1.0)
+    p.close_path()
+    let pts = p.get_points(2)
+    assert pts.len() >= 4u64
+    assert near_vec2(pts[0], math.Vec2.ZERO, 1.0e-6)
+    assert near_vec2(pts[1], math.Vec2.new(1.0, 0.0), 1.0e-6)
+    let quad = Path.new()
+    quad.move_to(0.0, 0.0)
+    quad.quadratic_curve_to(0.5, 1.0, 1.0, 0.0)
+    assert quad.get_points(4).len() >= 5u64
+    let cubic = Path.new()
+    cubic.move_to(0.0, 0.0)
+    cubic.bezier_curve_to(0.0, 1.0, 1.0, 1.0, 1.0, 0.0)
+    assert cubic.get_points(4).len() >= 5u64
+}
+
+test "curves: a shape extracts its outline and holes" {
+    let s = Shape.new()
+    s.move_to(0.0, 0.0)
+    s.line_to(4.0, 0.0)
+    s.line_to(4.0, 4.0)
+    s.line_to(0.0, 4.0)
+    s.close_path()
+    let outline = s.extract_points(2)
+    assert outline.len() >= 4u64
+    assert near_vec2(outline[0], math.Vec2.ZERO, 1.0e-6)
+    let hole = Path.new()
+    hole.move_to(1.0, 1.0)
+    hole.line_to(2.0, 1.0)
+    hole.line_to(2.0, 2.0)
+    hole.close_path()
+    s.add_hole(hole)
+    assert s.hole_count() == 1u64
+    let with_holes = s.extract_points(2)
+    assert with_holes.len() > outline.len()
+}
+
+test "curves: a shape path splits into shapes on close" {
+    let sp = ShapePath.new()
+    sp.move_to(0.0, 0.0)
+    sp.line_to(1.0, 0.0)
+    sp.line_to(1.0, 1.0)
+    sp.move_to(5.0, 5.0)
+    sp.line_to(6.0, 5.0)
+    sp.quadratic_curve_to(6.5, 6.0, 7.0, 5.0)
+    let shapes = sp.to_shapes()
+    assert shapes.len() == 2u64
+    assert shapes[0].extract_points(2).len() >= 3u64
+}
+

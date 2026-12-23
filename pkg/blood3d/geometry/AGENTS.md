@@ -1,0 +1,83 @@
+# AGENTS · blood3d.geometry
+
+Geometría indexada en CPU: vértices interleaved, índices canónicos `u32`,
+builders deterministas, utilidades, curvas y el vocabulario de instancing. Núcleo
+puro: nombra `std`, `math`, `blood3d.core` y `blood3d.resource`.
+
+## Mapa de ficheros
+
+| Fichero | Qué contiene |
+|---|---|
+| `ids.blood` | `GeometryId`, `GEOMETRY_ID_NONE` |
+| `error.blood` | `GeometryError` (B3D-0024..0028) |
+| `layout.blood` | `Semantic`, `VertexFormat`, `VertexAttribute`, `VertexLayout` |
+| `geometry.blood` | `Topology`, `IndexFormat`, `Triangle`, `DrawGroup`, `Geometry`, `compute_bounds` |
+| `builders.blood` | `box`, `plane`, `sphere`, `cylinder`, `cone`, `circle`, `ring`, `torus`, `torus_knot`, `capsule`, `polyhedron` |
+| `utils.blood` | `merge`, `to_non_indexed`, `compute_normals`, `edges`, `wireframe` |
+| `store.blood` | `GeometryStore`, `GeometryAudit` |
+| `mathx.blood` | `Mat2`, `Euler`, `Sphere`, `Plane`, `Box2`, `Line3`, `Spherical`, `Cylindrical` y los puentes array/columnas |
+| `curves.blood` | `Curve`, `CurvePath`, `Path`, `Shape`, `ShapePath` |
+| `shape_utils.blood` | `area`, `is_clockwise`, `surface_points`, `triangulate` |
+| `interpolant.blood` | `Interpolant`, `InterpolantKind` |
+| `instanced.blood` | `InterleavedBuffer`, `InterleavedAttribute`, `GpuAttribute`, `InstancedBufferGeometry` |
+| `test_support.blood` | helpers privados de los tests (`near_vec2`, `same_point`, …) |
+
+## Invariantes
+
+- **Vértice canónico de 32 B.** `VertexLayout.interleaved_32()` es
+  `position f32x3 @0` + `normal f32x3 @12` + `uv0 f32x2 @24`. Todo builder lo usa.
+- **Índices `u32` en CPU, siempre.** `index_format()` solo *informa* de a qué
+  ancho se puede estrechar en la subida: `U16` si `max_index < 65536`.
+- **`push_index(i)` exige `i < vertex_count`.** Un índice fuera de rango es
+  `GeometryError.InvalidIndex`, nunca un trap.
+- **Los builders reservan exacto.** `growths() == 0` para cualquier parámetro; el
+  `reserve` explícito no cuenta como crecimiento.
+- **Determinismo.** Mismos parámetros → mismos bytes (test con BLAKE3). Nada de
+  `Map` para producir datos; los `Map` solo resuelven índices en un `Vec` en
+  orden de aparición.
+- **Winding CCW hacia fuera.** `put_triangle` orienta cada triángulo contra la
+  dirección exterior de la superficie, así que ningún builder depende de que su
+  tabla de índices esté escrita en el orden correcto.
+- **Cerrado vs abierto se declara y se testea.** `box`, `sphere`, `cylinder`,
+  `cone`, `torus`, `torus_knot`, `capsule` y `polyhedron` son watertight (cada
+  arista compartida exactamente por dos triángulos); `plane`, `circle`, `ring` y
+  `open_ended` son abiertos por diseño.
+  **Excepción documentada:** el ápice del cono repite un vértice por segmento
+  (como three.js) para conservar normales laterales propias; esos cuadriláteros
+  colapsan a un triángulo de área cero por segmento, y el test lo afirma
+  explícitamente.
+- **Seams duplicados.** La esfera duplica `u == 0` y `u == 1` para que ninguna UV
+  interpole de vuelta por la costura.
+- **`compute_normals` suelda por `(posición, normal actual)`.** Una costura suave
+  se suelda y una arista dura se mantiene; usa ponderación por ángulo de esquina
+  para que una esfera lat-long quede radial.
+- **Nada de copias intermedias.** `push_vertex`/`push_index` escriben directo en
+  los `Vec` finales; no hay buffer lateral ni buffer temporal.
+
+## Layouts
+
+| Tipo | Tamaño | Test |
+|---|---|---|
+| Vértice típico (`interleaved_32`) | 32 B, offsets 0/12/24 | `layout_tests.blood` |
+| `VertexAttribute` | ≤ 16 B | `layout_tests.blood` |
+| `Triangle` | 36 B | `builders_tests.blood` |
+| `DrawGroup` | 12 B | `geometry_tests.blood` |
+| `GeometryId` | 8 B | `store_tests.blood` |
+| `GpuAttribute` | 20 B | `instanced_tests.blood` |
+
+`Geometry` no tiene techo en M2: es un valor con `Vec`s y lo cierra `DrawItem`
+en M10.
+
+## Cómo probar
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood test pkg/blood3d/geometry              # todo el paquete
+blood test pkg/blood3d/geometry -k builders  # solo los builders
+blood test pkg/blood3d/geometry -k mathx     # adaptadores de math
+blood check ; blood lint pkg
+```
+
+Los tests de `builders_tests.blood` son la puerta dura: conteos exactos por
+builder, índices en rango, `growths == 0`, normales unitarias, UVs finitas,
+watertight donde toca y determinismo byte a byte con BLAKE3.
