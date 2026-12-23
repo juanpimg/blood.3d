@@ -1,0 +1,604 @@
+namespace blood3d.scene
+
+/// Node arena with intrusive sibling lists, cached depth, world matrices and
+/// the three revision counters.
+///
+/// - `nodes` is a generational arena: a dead `NodeId` never resolves.
+/// - `root` is the single root node; `NODE_NONE` after `clear`.
+/// - `stack` is the retained explicit stack of `update_world` (cleared and
+///   reused every call, so the hot path does not allocate after warmup).
+/// - `structural`, `transform` and `deform` only grow; each operation bumps
+///   exactly what the operation table in the M1 brief says.
+pub struct SceneGraph {
+    nodes: blood3d.core.Arena<Node>,
+    root: NodeId,
+    structural: u64,
+    transform: u64,
+    deform: u64,
+    stack: Vec<NodeId>,
+}
+
+/// Pops the top of a non-empty stack (the caller checks `len() > 0`).
+fn pop_id(mut xs: Vec<NodeId>) -> NodeId {
+    let last = xs.len() - 1u64
+    let x: NodeId = xs[last]
+    xs.truncate(last)
+    x
+}
+
+/// Parent of `id`, or `NODE_NONE` when it is dead or a root.
+fn parent_of(g: SceneGraph, id: NodeId) -> NodeId {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.parent,
+        .None => NODE_NONE,
+    }
+}
+
+/// First child of `id`.
+fn first_child_of(g: SceneGraph, id: NodeId) -> NodeId {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.first_child,
+        .None => NODE_NONE,
+    }
+}
+
+/// Last child of `id`.
+fn last_child_of(g: SceneGraph, id: NodeId) -> NodeId {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.last_child,
+        .None => NODE_NONE,
+    }
+}
+
+/// Next sibling of `id`.
+fn next_sibling_of(g: SceneGraph, id: NodeId) -> NodeId {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.next_sibling,
+        .None => NODE_NONE,
+    }
+}
+
+/// Previous sibling of `id`.
+fn prev_sibling_of(g: SceneGraph, id: NodeId) -> NodeId {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.prev_sibling,
+        .None => NODE_NONE,
+    }
+}
+
+/// World matrix of `id`, identity when it is dead.
+fn world_of(g: SceneGraph, id: NodeId) -> math.Mat4 {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.world,
+        .None => math.Mat4.IDENTITY,
+    }
+}
+
+/// Payload of `id`, `Payload.None` when it is dead.
+fn payload_of(g: SceneGraph, id: NodeId) -> Payload {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.payload,
+        .None => .None,
+    }
+}
+
+/// Depth of `id`.
+fn depth_of(g: SceneGraph, id: NodeId) -> u32 {
+    match g.nodes.get(id.handle()) {
+        .Some(n) => n.depth,
+        .None => 0u32,
+    }
+}
+
+/// New graph with exactly one root node (a visible `Group` at depth 0, dirty
+/// local, identity TRS and world).
+pub fn SceneGraph.new() -> SceneGraph {
+    let nodes = blood3d.core.Arena.new<Node>()
+    let root = NodeId.from_handle(nodes.insert(Node.leaf(NodeDesc {}, Payload.Group)))
+    SceneGraph {
+        nodes,
+        root,
+        structural: 0u64,
+        transform: 0u64,
+        deform: 0u64,
+        stack: Vec.new(),
+    }
+}
+
+/// The root node id.
+pub fn SceneGraph.root(g: SceneGraph) -> NodeId { g.root }
+
+/// Number of live nodes (the root included).
+pub fn SceneGraph.len(g: SceneGraph) -> u64 { g.nodes.len() }
+
+/// True when `id` names a live node.
+pub fn SceneGraph.contains(g: SceneGraph, id: NodeId) -> bool { g.nodes.contains(id.handle()) }
+
+/// Borrows the node behind `id`, or `.None` when it is dead.
+pub fn SceneGraph.get(g: SceneGraph, id: NodeId) -> Option<view Node> { g.nodes.get(id.handle()) }
+
+/// Appends a child to `parent` with `desc` and `payload`.
+///
+/// `parent` must be live in this graph (`ParentNotFound` otherwise). The new
+/// node is dirty local and the structural revision grows by one.
+pub fn SceneGraph.add(mut g: SceneGraph, parent: NodeId, desc: NodeDesc,
+                      payload: Payload) -> NodeId fails { SceneError } {
+    if !g.nodes.contains(parent.handle()) { fail SceneError.ParentNotFound { id: parent } }
+    let depth = depth_of(g, parent) + 1u32
+    let last = last_child_of(g, parent)
+    let node = Node.leaf(desc, payload)
+    node.parent = parent
+    node.depth = depth
+    node.prev_sibling = last
+    let id = NodeId.from_handle(g.nodes.insert(move node))
+    if last.is_none() {
+        let _ = g.nodes.with_mut(parent.handle(), { mut p => p.first_child = id })
+    } else {
+        let _ = g.nodes.with_mut(last.handle(), { mut l => l.next_sibling = id })
+    }
+    let _ = g.nodes.with_mut(parent.handle(), { mut p => p.last_child = id })
+    g.structural += 1u64
+    id
+}
+
+/// Links the unlinked `id` at the tail of `parent`'s children.
+fn SceneGraph.link_tail(mut g: SceneGraph, id: NodeId, parent: NodeId) {
+    let last = last_child_of(g, parent)
+    let _ = g.nodes.with_mut(id.handle(), { mut n => {
+        n.parent = parent
+        n.prev_sibling = last
+        n.next_sibling = NODE_NONE
+    } })
+    if last.is_none() {
+        let _ = g.nodes.with_mut(parent.handle(), { mut p => p.first_child = id })
+    } else {
+        let _ = g.nodes.with_mut(last.handle(), { mut l => l.next_sibling = id })
+    }
+    let _ = g.nodes.with_mut(parent.handle(), { mut p => p.last_child = id })
+}
+
+/// Unlinks `id` from its parent's child list and clears its own links.
+fn SceneGraph.unlink(mut g: SceneGraph, id: NodeId) {
+    let parent = NODE_NONE
+    let prev = NODE_NONE
+    let next = NODE_NONE
+    match g.nodes.get(id.handle()) {
+        .Some(n) => {
+            parent = n.parent
+            prev = n.prev_sibling
+            next = n.next_sibling
+        }
+        .None => return,
+    }
+    if !parent.is_none() {
+        if prev.is_none() {
+            let _ = g.nodes.with_mut(parent.handle(), { mut p => p.first_child = next })
+        } else {
+            let _ = g.nodes.with_mut(prev.handle(), { mut p => p.next_sibling = next })
+        }
+        if next.is_none() {
+            let _ = g.nodes.with_mut(parent.handle(), { mut p => p.last_child = prev })
+        } else {
+            let _ = g.nodes.with_mut(next.handle(), { mut p => p.prev_sibling = prev })
+        }
+    }
+    let _ = g.nodes.with_mut(id.handle(), { mut n => {
+        n.parent = NODE_NONE
+        n.prev_sibling = NODE_NONE
+        n.next_sibling = NODE_NONE
+    } })
+}
+
+/// Recomputes the cached depth of `top` and its whole subtree, relative to
+/// `top`'s current parent (0 for an orphan).
+fn SceneGraph.refresh_depth(mut g: SceneGraph, top: NodeId) {
+    let stack = Vec.new<NodeId>()
+    stack.push(top)
+    while stack.len() > 0u64 {
+        let id = pop_id(mut stack)
+        let parent = parent_of(g, id)
+        let depth = if parent.is_none() { 0u32 } else { depth_of(g, parent) + 1u32 }
+        let last = last_child_of(g, id)
+        let _ = g.nodes.with_mut(id.handle(), { mut n => n.depth = depth })
+        let child = last
+        while !child.is_none() {
+            stack.push(child)
+            child = prev_sibling_of(g, child)
+        }
+    }
+}
+
+/// Unlinks `id` (never the root) from its parent and leaves it as an orphan
+/// subtree with relative depths recomputed from 0. Returns false for a dead id,
+/// the root or an already orphan node.
+pub fn SceneGraph.detach(mut g: SceneGraph, id: NodeId) -> bool {
+    if id == g.root { return false }
+    if !g.nodes.contains(id.handle()) { return false }
+    if parent_of(g, id).is_none() { return false }
+    g.unlink(id)
+    g.refresh_depth(id)
+    g.structural += 1u64
+    true
+}
+
+/// Moves `id` under `parent`, preserving its local TRS, refreshing the depth
+/// of the whole subtree and marking it dirty.
+///
+/// Errors: `NodeNotFound`, `RootImmutable`, `ParentNotFound`, `WouldCycle`
+/// (inclusive: `parent == id` or a descendant). Reparenting to the same parent
+/// is a no-op with no revision bump.
+pub fn SceneGraph.reparent(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError } {
+    if !g.nodes.contains(id.handle()) { fail SceneError.NodeNotFound { id } }
+    if id == g.root { fail SceneError.RootImmutable }
+    if !g.nodes.contains(parent.handle()) { fail SceneError.ParentNotFound { id: parent } }
+    if g.is_ancestor(id, parent) { fail SceneError.WouldCycle { node: id, parent } }
+    if parent_of(g, id) == parent { return }
+    g.unlink(id)
+    g.link_tail(id, parent)
+    g.refresh_depth(id)
+    let _ = g.nodes.with_mut(id.handle(), { mut n => n.flags = n.flags.with(NODE_DIRTY_LOCAL) })
+    g.structural += 1u64
+}
+
+/// Updates the world matrices of the tree that contains `id` (root tree or
+/// orphan subtree of its top ancestor).
+fn SceneGraph.refresh_tree(mut g: SceneGraph, id: NodeId) {
+    if !g.nodes.contains(id.handle()) { return }
+    let top = id
+    loop {
+        let parent = parent_of(g, top)
+        if parent.is_none() { break }
+        top = parent
+    }
+    if top == g.root {
+        let _ = g.update_world()
+    } else {
+        let _ = g.update_subtree(top)
+    }
+}
+
+/// Attaches `id` under `parent` preserving its world matrix
+/// (`three.Object3D.attach`): `local = inverse(parent.world) * id.world`,
+/// decomposed with `Trs.from_mat4`.
+///
+/// A singular or non-decomposable matrix fails with `DegenerateTransform`
+/// without mutating. Same-parent is a no-op. A successful change bumps the
+/// structural revision by one and the transform revision by one (plus the
+/// update done before reading the worlds).
+pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError } {
+    if !g.nodes.contains(id.handle()) { fail SceneError.NodeNotFound { id } }
+    if id == g.root { fail SceneError.RootImmutable }
+    if !g.nodes.contains(parent.handle()) { fail SceneError.ParentNotFound { id: parent } }
+    if g.is_ancestor(id, parent) { fail SceneError.WouldCycle { node: id, parent } }
+    if parent_of(g, id) == parent { return }
+    g.refresh_tree(id)
+    g.refresh_tree(parent)
+    let id_world = world_of(g, id)
+    let parent_world = world_of(g, parent)
+    let inv = match math.Mat4.try_inverse(parent_world) {
+        .Some(m) => m,
+        .None => fail SceneError.DegenerateTransform { node: id },
+    }
+    let local = match Trs.from_mat4(math.Mat4.mul(inv, id_world)) {
+        .Some(t) => t,
+        .None => fail SceneError.DegenerateTransform { node: id },
+    }
+    let _ = g.set_local(id, local)
+    g.reparent(id, parent)?
+}
+
+/// Inclusive ancestor test: `is_ancestor(a, a)` is true. It walks the parent
+/// chain and never crosses an orphan root.
+pub fn SceneGraph.is_ancestor(g: SceneGraph, ancestor: NodeId, id: NodeId) -> bool {
+    if ancestor == id { return true }
+    if !g.nodes.contains(id.handle()) { return false }
+    let cur = parent_of(g, id)
+    let guard = 0u64
+    while !cur.is_none() && guard <= g.nodes.len() {
+        if cur == ancestor { return true }
+        cur = parent_of(g, cur)
+        guard += 1u64
+    }
+    false
+}
+
+/// Sets the local TRS; false when unchanged. A change marks the node dirty
+/// local and bumps the transform revision by one.
+pub fn SceneGraph.set_local(mut g: SceneGraph, id: NodeId, local: Trs) -> bool {
+    let changed = g.nodes.with_mut(id.handle(), { mut n => n.set_local(local) }) ?? false
+    if changed { g.transform += 1u64 }
+    changed
+}
+
+/// Rotates `id` so its local +Z (or −Z for cameras and lights) points at
+/// `target`, preserving local translation and scale.
+///
+/// Mirrors `three.Object3D.lookAt`: the world is updated first, the fallback of
+/// `Matrix4.lookAt` keeps it finite, and with a parent the local rotation is
+/// the world one premultiplied by the inverse parent rotation. False for a dead
+/// id, non-finite target/up or a non-invertible parent rotation.
+pub fn SceneGraph.look_at(mut g: SceneGraph, id: NodeId, target: math.Vec3,
+                          up: math.Vec3) -> bool {
+    if !g.nodes.contains(id.handle()) { return false }
+    if !vec3_finite(target) || !vec3_finite(up) { return false }
+    g.refresh_tree(id)
+    let world = world_of(g, id)
+    let position = math.Vec3 { x: world.w_axis.x, y: world.w_axis.y, z: world.w_axis.z }
+    let camera_like = match payload_of(g, id) {
+        .Camera(_) => true,
+        .Light(_) => true,
+        _ => false,
+    }
+    let z = if camera_like {
+        math.Vec3.sub(position, target)
+    } else {
+        math.Vec3.sub(target, position)
+    }
+    let z = if math.Vec3.length_sq(z) == 0.0f32 { math.Vec3.Z } else { z }
+    let z = math.Vec3.normalize_or_zero(z)
+    let x = math.Vec3.cross(up, z)
+    let z = if math.Vec3.length_sq(x) == 0.0f32 {
+        let fixed = if up.z.abs() == 1.0f32 { math.Vec3 { x: z.x + 0.0001f32, y: z.y, z: z.z } }
+                    else { math.Vec3 { x: z.x, y: z.y, z: z.z + 0.0001f32 } }
+        math.Vec3.normalize_or_zero(fixed)
+    } else {
+        z
+    }
+    let x = math.Vec3.normalize_or_zero(math.Vec3.cross(up, z))
+    let y = math.Vec3.cross(z, x)
+    let rotation_matrix = math.Mat4.from_cols(
+        math.Vec4 { x: x.x, y: x.y, z: x.z, w: 0.0f32 },
+        math.Vec4 { x: y.x, y: y.y, z: y.z, w: 0.0f32 },
+        math.Vec4 { x: z.x, y: z.y, z: z.z, w: 0.0f32 },
+        math.Vec4 { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 1.0f32 })
+    let world_rotation = quat_from_rotation(rotation_matrix)
+    let local_rotation = world_rotation
+    let parent = parent_of(g, id)
+    if !parent.is_none() {
+        let parent_rotation = match rotation_only(world_of(g, parent)) {
+            .Some(q) => q,
+            .None => return false,
+        }
+        local_rotation = math.Quat.mul(math.Quat.inverse(parent_rotation), world_rotation)
+    }
+    let current = match g.nodes.get(id.handle()) {
+        .Some(n) => n.local,
+        .None => return false,
+    }
+    let _ = g.set_local(id, Trs {
+        translation: current.translation,
+        rotation: local_rotation,
+        scale: current.scale,
+    })
+    true
+}
+
+/// Sets visibility; false when unchanged. A change bumps the structural
+/// revision by one.
+pub fn SceneGraph.set_visible(mut g: SceneGraph, id: NodeId, visible: bool) -> bool {
+    let changed = g.nodes.with_mut(id.handle(), { mut n => n.set_visible(visible) }) ?? false
+    if changed { g.structural += 1u64 }
+    changed
+}
+
+/// Sets render order; false when unchanged. A change bumps the structural
+/// revision by one.
+pub fn SceneGraph.set_render_order(mut g: SceneGraph, id: NodeId, order: i16) -> bool {
+    let changed = g.nodes.with_mut(id.handle(), { mut n => n.set_render_order(order) }) ?? false
+    if changed { g.structural += 1u64 }
+    changed
+}
+
+/// Sets the layer mask; false when unchanged. A change bumps the structural
+/// revision by one.
+pub fn SceneGraph.set_layers(mut g: SceneGraph, id: NodeId, layers: Layers) -> bool {
+    let changed = g.nodes.with_mut(id.handle(), { mut n => n.set_layers(layers) }) ?? false
+    if changed { g.structural += 1u64 }
+    changed
+}
+
+/// Marks `id` dirty local and bumps the transform revision by one whenever it
+/// is alive.
+pub fn SceneGraph.mark_dirty(mut g: SceneGraph, id: NodeId) -> bool {
+    let live = g.nodes.with_mut(id.handle(), { mut n => n.flags = n.flags.with(NODE_DIRTY_LOCAL) })
+    if live.is_some() {
+        g.transform += 1u64
+        true
+    } else {
+        false
+    }
+}
+
+/// Bumps the deform revision by one whenever `id` is alive.
+pub fn SceneGraph.mark_deform_dirty(mut g: SceneGraph, id: NodeId) -> bool {
+    if !g.nodes.contains(id.handle()) { return false }
+    g.deform += 1u64
+    true
+}
+
+/// Recomputes the world matrices of every dirty node reachable from the root
+/// and returns how many it recomputed.
+///
+/// Iterative walk with the retained stack: a node recomputes when it has
+/// `DIRTY_LOCAL`/`DIRTY_WORLD`; recomputing marks every child `DIRTY_WORLD`
+/// (descendants are forced) and clears both flags. Orphans are not walked
+/// (they update when reattached). Bumps the transform revision by one when the
+/// count is positive; idempotent otherwise.
+pub fn SceneGraph.update_world(mut g: SceneGraph) -> u64 {
+    if g.root.is_none() { return 0u64 }
+    g.update_subtree(g.root)
+}
+
+/// `update_world` seeded at any node: `seed` is treated as a root, so the same
+/// walk works for an orphan subtree.
+fn SceneGraph.update_subtree(mut g: SceneGraph, seed: NodeId) -> u64 {
+    if !g.nodes.contains(seed.handle()) { return 0u64 }
+    g.stack.clear()
+    g.stack.push(seed)
+    let count = 0u64
+    while g.stack.len() > 0u64 {
+        let id = pop_id(mut g.stack)
+        let parent = NODE_NONE
+        let local = TRS_IDENTITY
+        let dirty = false
+        let last = NODE_NONE
+        match g.nodes.get(id.handle()) {
+            .Some(n) => {
+                parent = n.parent
+                local = n.local
+                dirty = n.flags.has(NODE_DIRTY_LOCAL) || n.flags.has(NODE_DIRTY_WORLD)
+                last = n.last_child
+            }
+            .None => continue,
+        }
+        if dirty {
+            let parent_world = if parent.is_none() { math.Mat4.IDENTITY } else { world_of(g, parent) }
+            let world = math.Mat4.mul(parent_world, Trs.to_mat4(local))
+            let _ = g.nodes.with_mut(id.handle(), { mut n => {
+                n.world = world
+                n.flags = n.flags.without(NODE_DIRTY_LOCAL).without(NODE_DIRTY_WORLD)
+            } })
+            count += 1u64
+        }
+        let child = last
+        while !child.is_none() {
+            if dirty {
+                let _ = g.nodes.with_mut(child.handle(), { mut c => {
+                    c.flags = c.flags.with(NODE_DIRTY_WORLD)
+                } })
+            }
+            g.stack.push(child)
+            child = prev_sibling_of(g, child)
+        }
+    }
+    if count > 0u64 { g.transform += 1u64 }
+    count
+}
+
+/// Appends the ids of `root`'s subtree in pre-order to `out` (root included,
+/// children in insertion order) and returns how many it added; `out` is not
+/// cleared.
+pub fn SceneGraph.collect_subtree(g: SceneGraph, root: NodeId, mut out: Vec<NodeId>) -> u64 {
+    if !g.nodes.contains(root.handle()) { return 0u64 }
+    let stack = Vec.new<NodeId>()
+    stack.push(root)
+    let added = 0u64
+    while stack.len() > 0u64 {
+        let id = pop_id(mut stack)
+        if g.nodes.contains(id.handle()) {
+            out.push(id)
+            added += 1u64
+            let child = last_child_of(g, id)
+            while !child.is_none() {
+                stack.push(child)
+                child = prev_sibling_of(g, child)
+            }
+        }
+    }
+    added
+}
+
+/// Visits `root`'s subtree in pre-order with a read-only view of each node.
+pub fn SceneGraph.for_each(g: SceneGraph, root: NodeId, f: (NodeId, view Node) -> ()) {
+    if !g.nodes.contains(root.handle()) { return }
+    let stack = Vec.new<NodeId>()
+    stack.push(root)
+    while stack.len() > 0u64 {
+        let id = pop_id(mut stack)
+        match g.nodes.get(id.handle()) {
+            .Some(n) => f(id, n),
+            .None => continue,
+        }
+        let child = last_child_of(g, id)
+        while !child.is_none() {
+            stack.push(child)
+            child = prev_sibling_of(g, child)
+        }
+    }
+}
+
+/// Visits `root`'s subtree in pre-order allowing in-place edits through the
+/// `Node.set_*` surface and returns how many nodes it visited.
+///
+/// Edits are aggregated: the structural revision grows at most once and the
+/// transform revision grows at most once per call, never once per node.
+pub fn SceneGraph.for_each_mut(mut g: SceneGraph, root: NodeId,
+                               f: (move NodeId, mut Node) -> ()) -> u64 {
+    let ids = Vec.new<NodeId>()
+    let _ = g.collect_subtree(root, mut ids)
+    let visited = 0u64
+    let structural_changed = false
+    let transform_changed = false
+    for i in 0..ids.len() {
+        let id = ids[i]
+        let outcome = g.nodes.with_mut(id.handle(), { mut n =>
+            let before_layers = n.layers
+            let before_order = n.render_order
+            let before_visible = n.flags.has(NODE_VISIBLE)
+            let before_local = n.local
+            f(move id, mut n)
+            (n.layers != before_layers || n.render_order != before_order ||
+             n.flags.has(NODE_VISIBLE) != before_visible,
+             n.local != before_local)
+        })
+        if outcome is .Some(changed) {
+            visited += 1u64
+            if changed.0 { structural_changed = true }
+            if changed.1 { transform_changed = true }
+        }
+    }
+    if structural_changed { g.structural += 1u64 }
+    if transform_changed { g.transform += 1u64 }
+    visited
+}
+
+/// Monotonic structural revision (adds, detaches, reparents, destroys,
+/// visibility/layer/order edits).
+pub fn SceneGraph.structural_revision(g: SceneGraph) -> u64 { g.structural }
+
+/// Monotonic transform revision (local edits, dirty marks and world updates).
+pub fn SceneGraph.transform_revision(g: SceneGraph) -> u64 { g.transform }
+
+/// Monotonic deform revision (marked by `mark_deform_dirty`).
+pub fn SceneGraph.deform_revision(g: SceneGraph) -> u64 { g.deform }
+
+/// Sets the interned name without touching revisions.
+fn SceneGraph.set_name(mut g: SceneGraph, id: NodeId, name: blood3d.core.StrId) -> bool {
+    g.nodes.with_mut(id.handle(), { mut n =>
+        if n.name == name { false } else { n.name = name; true }
+    }) ?? false
+}
+
+/// Sets the payload without touching revisions; the caller already counted
+/// the structural transition.
+fn SceneGraph.set_payload(mut g: SceneGraph, id: NodeId, payload: Payload) -> bool {
+    g.nodes.with_mut(id.handle(), { mut n =>
+        if n.payload == payload { false } else { n.payload = payload; true }
+    }) ?? false
+}
+
+/// Removes `id`'s subtree from the arena and returns how many nodes it freed
+/// (0 for a dead id or the root). Payloads are not touched: `Scene` owns them.
+fn SceneGraph.destroy(mut g: SceneGraph, id: NodeId) -> u64 {
+    if id == g.root { return 0u64 }
+    if !g.nodes.contains(id.handle()) { return 0u64 }
+    let ids = Vec.new<NodeId>()
+    let count = g.collect_subtree(id, mut ids)
+    if count == 0u64 { return 0u64 }
+    g.unlink(id)
+    for i in 0..ids.len() {
+        let _ = g.nodes.remove(ids[i].handle())
+    }
+    g.structural += 1u64
+    count
+}
+
+/// Empties the whole graph (root and orphans) and returns how many nodes it
+/// freed. `root` becomes `NODE_NONE`.
+fn SceneGraph.clear(mut g: SceneGraph) -> u64 {
+    let n = g.nodes.len()
+    g.nodes.clear()
+    g.stack.clear()
+    g.root = NODE_NONE
+    n
+}

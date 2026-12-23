@@ -1,0 +1,375 @@
+namespace blood3d.scene
+
+test "graph: add appends intrusive siblings" {
+    let g = SceneGraph.new()
+    assert SceneGraph.len(g) == 1u64
+    let r = g.root()
+    if g.get(r) is .Some(rootn) {
+        assert Node.payload(rootn) == .Group
+        assert Node.world(rootn) == math.Mat4.IDENTITY
+    } else {
+        assert false
+    }
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(r, NodeDesc {}, Payload.None)?
+    let c = g.add(r, NodeDesc {}, Payload.None)?
+    if g.get(r) is .Some(rn) { assert Node.first_child(rn) == a } else { assert false }
+    if g.get(a) is .Some(an) {
+        assert Node.next_sibling(an) == b
+        assert Node.parent(an) == r
+        assert Node.depth(an) == 1u32
+        assert Node.payload(an) == .None
+    } else {
+        assert false
+    }
+    if g.get(b) is .Some(bn) { assert Node.prev_sibling(bn) == a } else { assert false }
+    if g.get(c) is .Some(cn) {
+        assert Node.next_sibling(cn).is_none()
+    } else {
+        assert false
+    }
+    if g.get(r) is .Some(rn) { assert Node.last_child(rn) == c } else { assert false }
+    assert SceneGraph.len(g) == 4u64
+}
+
+test "graph: destroy subtree returns the freed count and invalidates ids" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.Group)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let c = g.add(a, NodeDesc {}, Payload.None)?
+    assert g.destroy(a) == 3u64
+    assert g.get(a).is_none()
+    assert g.get(b).is_none()
+    assert g.get(c).is_none()
+    if g.get(r) is .Some(rn) { assert Node.first_child(rn).is_none() } else { assert false }
+    assert SceneGraph.len(g) == 1u64
+}
+
+test "graph: swap_remove keeps the moved node id alive" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(r, NodeDesc {}, Payload.None)?
+    let c = g.add(r, NodeDesc {}, Payload.None)?
+    assert g.destroy(b) == 1u64
+    assert g.get(b).is_none()
+    assert g.get(a).is_some()
+    assert g.get(c).is_some()
+    if g.get(a) is .Some(an) { assert Node.next_sibling(an) == c } else { assert false }
+    if g.get(c) is .Some(cn) { assert Node.prev_sibling(cn) == a } else { assert false }
+    if g.get(r) is .Some(rn) { assert Node.last_child(rn) == c } else { assert false }
+}
+
+test "graph: detach leaves an orphan subtree" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let _c = g.add(a, NodeDesc {}, Payload.None)?
+    let before = SceneGraph.len(g)
+    assert g.detach(a)
+    assert SceneGraph.len(g) == before
+    if g.get(a) is .Some(an) {
+        assert Node.parent(an).is_none()
+        assert Node.depth(an) == 0u32
+    } else {
+        assert false
+    }
+    if g.get(r) is .Some(rn) { assert Node.first_child(rn).is_none() } else { assert false }
+    let out = Vec.new<NodeId>()
+    assert g.collect_subtree(a, mut out) == 3u64
+    assert !g.detach(r)
+    g.attach(a, r)?
+    if g.get(a) is .Some(an) { assert Node.depth(an) == 1u32 } else { assert false }
+    if g.get(b) is .Some(bn) { assert Node.depth(bn) == 2u32 } else { assert false }
+}
+
+test "graph: reparent refreshes depth for the whole subtree" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let c = g.add(b, NodeDesc {}, Payload.None)?
+    let d = g.add(r, NodeDesc {}, Payload.None)?
+    g.reparent(b, d)?
+    if g.get(d) is .Some(dn) {
+        assert Node.depth(dn) == 1u32
+        assert Node.first_child(dn) == b
+    } else {
+        assert false
+    }
+    if g.get(b) is .Some(bn) { assert Node.depth(bn) == 2u32 } else { assert false }
+    if g.get(c) is .Some(cn) { assert Node.depth(cn) == 3u32 } else { assert false }
+    if g.get(a) is .Some(an) { assert Node.first_child(an).is_none() } else { assert false }
+}
+
+test "graph: reparent into a descendant is rejected" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let c = g.add(b, NodeDesc {}, Payload.None)?
+    let rejected = try { g.reparent(a, c)?; false }
+        catch {
+            SceneError.WouldCycle { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert rejected
+    if g.get(a) is .Some(an) { assert Node.parent(an) == r } else { assert false }
+    if g.get(c) is .Some(cn) { assert Node.parent(cn) == b } else { assert false }
+    let self_cycle = try { g.reparent(a, a)?; false }
+        catch {
+            SceneError.WouldCycle { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert self_cycle
+}
+
+test "graph: root is immutable" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let before = SceneGraph.len(g)
+    assert !g.detach(r)
+    let reparented = try { g.reparent(r, a)?; false }
+        catch {
+            SceneError.RootImmutable => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+        }
+    assert reparented
+    let attached = try { g.attach(r, a)?; false }
+        catch {
+            SceneError.RootImmutable => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+        }
+    assert attached
+    assert g.destroy(r) == 0u64
+    assert SceneGraph.len(g) == before
+}
+
+test "graph: stale ids never resolve after slot reuse" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let old = g.add(r, NodeDesc {}, Payload.None)?
+    assert g.destroy(old) == 1u64
+    let fresh = g.add(r, NodeDesc {}, Payload.None)?
+    assert fresh.index() == old.index()
+    assert fresh.generation() != old.generation()
+    assert g.get(old).is_none()
+    assert g.get(fresh).is_some()
+}
+
+test "graph: is_ancestor is inclusive" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let c = g.add(b, NodeDesc {}, Payload.None)?
+    assert g.is_ancestor(a, a)
+    assert g.is_ancestor(r, c)
+    assert !g.is_ancestor(c, r)
+    assert g.detach(a)
+    assert !g.is_ancestor(r, b)
+    assert g.is_ancestor(a, b)
+}
+
+test "graph: collect_subtree is pre-order and appends" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let out = Vec.new<NodeId>()
+    out.push(NODE_NONE)
+    assert g.collect_subtree(r, mut out) == 3u64
+    assert out[0].is_none()
+    assert out[1] == r
+    assert out[2] == a
+    assert out[3] == b
+    assert g.collect_subtree(NODE_NONE, mut out) == 0u64
+}
+
+test "graph: for_each and for_each_mut keep one revision bump" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let _b = g.add(a, NodeDesc {}, Payload.None)?
+    let _c = g.add(r, NodeDesc {}, Payload.None)?
+    let expected = Vec.new<NodeId>()
+    let _ = g.collect_subtree(r, mut expected)
+    let seen = Vec.new<NodeId>()
+    g.for_each(r, { id, _ => seen.push(id) })
+    assert seen.len() == expected.len()
+    for i in 0..seen.len() { assert seen[i] == expected[i] }
+    let sb = g.structural_revision()
+    let tb = g.transform_revision()
+    let visited = g.for_each_mut(r, { move _, mut n => { let _ = n.set_render_order(2i16) } })
+    assert visited == 4u64
+    assert g.structural_revision() == sb + 1u64
+    assert g.transform_revision() == tb
+    let tb2 = g.transform_revision()
+    let sb2 = g.structural_revision()
+    let _ = g.for_each_mut(r, { move _, mut n => {
+        let _ = n.set_local(Trs.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    } })
+    assert g.transform_revision() == tb2 + 1u64
+    assert g.structural_revision() == sb2
+}
+
+test "graph: structural changes apply in two phases" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.Group)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let _c = g.add(b, NodeDesc {}, Payload.None)?
+    let ids = Vec.new<NodeId>()
+    let before = SceneGraph.len(g)
+    assert g.collect_subtree(a, mut ids) == 3u64
+    assert SceneGraph.len(g) == before
+    let freed = 0u64
+    let i = ids.len()
+    while i > 0u64 {
+        i -= 1u64
+        freed += g.destroy(ids[i])
+    }
+    assert freed == 3u64
+    for k in 0..ids.len() {
+        assert g.get(ids[k]).is_none()
+        for j in 0..ids.len() {
+            if k != j { assert ids[k] != ids[j] }
+        }
+    }
+    assert SceneGraph.len(g) == before - 3u64
+}
+
+/// Grows a random tree of `n` extra nodes under random live parents and
+/// returns every id (root first).
+fn grow_tree(mut t: std.Tape, mut g: SceneGraph, n: u64) -> Vec<NodeId> {
+    let ids = Vec.new<NodeId>()
+    ids.push(g.root())
+    for _ in 0..n {
+        let parent = ids[t.pick(ids.len())]
+        let id = g.add(parent, NodeDesc {}, Payload.None) ?? NODE_NONE
+        assert !id.is_none()
+        ids.push(id)
+    }
+    ids
+}
+
+/// Reparents ignoring the typed rejection; returns whether it moved.
+fn quiet_reparent(mut g: SceneGraph, id: NodeId, parent: NodeId) -> bool {
+    try { g.reparent(id, parent)?; true }
+    catch {
+        SceneError.WouldCycle { .. } => false
+        SceneError.RootImmutable => false
+        SceneError.NodeNotFound { .. } => false
+        SceneError.ParentNotFound { .. } => false
+        SceneError.DegenerateTransform { .. } => false
+    }
+}
+
+/// Parent id read through the public view.
+fn node_parent(g: SceneGraph, id: NodeId) -> NodeId {
+    if g.get(id) is .Some(n) { n.parent() } else { NODE_NONE }
+}
+
+test "graph: property - reparent never creates a cycle" {
+    verify.property(seed: 20261223, trials: 300) { mut t =>
+        let g = SceneGraph.new()
+        let ids = grow_tree(mut t, mut g, t.uint_span(1u64, 24u64))
+        let ops = t.uint_span(4u64, 12u64)
+        for _ in 0..ops {
+            let id = ids[t.pick(ids.len())]
+            let parent = ids[t.pick(ids.len())]
+            let _ = quiet_reparent(mut g, id, parent)
+        }
+        for i in 0..ids.len() {
+            let id = ids[i]
+            if g.contains(id) {
+                let seen = Vec.new<NodeId>()
+                let cur = id
+                let steps = 0u64
+                let ok = false
+                while steps <= ids.len() + 2u64 {
+                    if cur.is_none() { ok = true; break }
+                    if seen.contains(cur) { break }
+                    seen.push(cur)
+                    cur = node_parent(g, cur)
+                    steps += 1u64
+                }
+                assert ok
+            }
+        }
+        true
+    }
+}
+
+test "graph: property - stale ids never resolve" {
+    verify.property(seed: 20261223, trials: 400) { mut t =>
+        let g = SceneGraph.new()
+        let issued = Vec.new<NodeId>()
+        issued.push(g.root())
+        let model = Map.new<NodeId, bool>()
+        model.insert(g.root(), true)
+        let steps = t.uint_span(8u64, 40u64)
+        for _ in 0..steps {
+            match t.pick(3u64) {
+                0u64 => {
+                    let candidate = issued[t.pick(issued.len())]
+                    let parent = if g.contains(candidate) { candidate } else { g.root() }
+                    let id = g.add(parent, NodeDesc {}, Payload.None) ?? NODE_NONE
+                    assert !id.is_none()
+                    issued.push(id)
+                    model.insert(id, true)
+                }
+                1u64 => {
+                    let id = issued[t.pick(issued.len())]
+                    if !id.is_none() && g.contains(id) && id != g.root() {
+                        let sub = Vec.new<NodeId>()
+                        let _ = g.collect_subtree(id, mut sub)
+                        for k in 0..sub.len() { model.insert(sub[k], false) }
+                        let _ = g.destroy(id)
+                    }
+                }
+                _ => {
+                    let id = issued[t.pick(issued.len())]
+                    let parent = issued[t.pick(issued.len())]
+                    let _ = quiet_reparent(mut g, id, parent)
+                }
+            }
+            for k in 0..issued.len() {
+                assert g.contains(issued[k]) == (model.lookup(issued[k]) ?? false)
+            }
+        }
+        true
+    }
+}
+
+test "graph: property - destroy frees exactly the collected subtree" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let g = SceneGraph.new()
+        let ids = grow_tree(mut t, mut g, t.uint_span(1u64, 32u64))
+        let sub = ids[t.pick(ids.len())]
+        if sub != g.root() && g.contains(sub) {
+            let collected = Vec.new<NodeId>()
+            let n = g.collect_subtree(sub, mut collected)
+            let before = g.len()
+            assert g.destroy(sub) == n
+            for k in 0..collected.len() { assert !g.contains(collected[k]) }
+            assert g.len() == before - n
+        }
+        true
+    }
+}
