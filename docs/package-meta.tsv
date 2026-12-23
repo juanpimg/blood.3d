@@ -4,3 +4,4 @@ blood3d.testing	test-only	nativo + wasm	std, gpu, image
 blood3d.bench	app	nativo	std
 wasm_smoke	app	wasm32	blood3d.core
 blood3d.scene	núcleo	nativo + wasm	std, math
+blood3d.pick	núcleo	nativo + wasm	std, math, scene

@@ -1,0 +1,59 @@
+namespace blood3d.pick
+
+/// Source of triangles for picking, in local space of its node.
+///
+/// M6 defines this minimal vocabulary because `blood3d.geometry` (M2) was
+/// still in flight; M4/M7 replace it with the real `Geometry` behind this
+/// same function so the swap is mechanical.
+///
+/// `positions` holds 3 `f32` per vertex (`x, y, z`) and `indices` groups them
+/// in triples. A soup with no indices (`indices.len() == 0`) treats
+/// `positions` as an implicit triangle list.
+@derive(Eq, Show)
+pub struct TriangleSoup {
+    /// Vertex positions, three `f32` per vertex.
+    pub positions: Vec<f32>,
+    /// Vertex indices, three per triangle; empty means "implicit list".
+    pub indices: Vec<u32>,
+}
+
+/// Number of triangles in `s`.
+pub fn TriangleSoup.triangle_count(s: TriangleSoup) -> u64 {
+    if s.indices.len() > 0 {
+        s.indices.len() / 3
+    } else {
+        (s.positions.len() / 9)
+    }
+}
+
+/// Vertex position `i` of `s` (a view into `positions`).
+pub fn TriangleSoup.vertex(s: TriangleSoup, i: u64) -> math.Vec3 {
+    let base = i * 3
+    math.Vec3.new(s.positions[base], s.positions[base + 1], s.positions[base + 2])
+}
+
+/// The three vertex indices of triangle `t`.
+pub fn TriangleSoup.triangle(s: TriangleSoup, t: u64) -> (u32, u32, u32) {
+    if s.indices.len() > 0 {
+        let base = t * 3
+        (s.indices[base], s.indices[base + 1], s.indices[base + 2])
+    } else {
+        let base = (t * 3).to_u32()
+        (base, base + 1u32, base + 2u32)
+    }
+}
+
+/// Builds a soup from a flat position list and an optional index list.
+pub fn TriangleSoup.new(move positions: Vec<f32>, move indices: Vec<u32>) -> TriangleSoup {
+    TriangleSoup { positions, indices }
+}
+
+/// Axis-aligned bounds of `s` in its own space, or `Aabb.EMPTY` when empty.
+pub fn TriangleSoup.bounds(s: TriangleSoup) -> math.Aabb {
+    let count = s.positions.len() / 3
+    let b = math.Aabb.EMPTY
+    for i in 0..count {
+        b = b.expand(s.vertex(i))
+    }
+    b
+}

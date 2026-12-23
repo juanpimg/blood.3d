@@ -1,0 +1,12 @@
+Package {
+    name: "blood3d.pick"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../core" } }
+        Dep { name: "blood3d.scene", source: .Path { path: "../scene" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    test_deps: [
+        Dep { name: "verify", source: .Blood }
+    ]
+}
