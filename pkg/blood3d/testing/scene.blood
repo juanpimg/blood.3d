@@ -1,0 +1,155 @@
+namespace blood3d.testing
+
+/// Expected component count of a 3D vector field.
+const COMPONENTS_3D: u64 = 3u64
+
+/// Expected component count of a quaternion rotation.
+const COMPONENTS_QUAT: u64 = 4u64
+
+/// Tolerance of the unit-norm check applied to a rotation.
+const UNIT_EPSILON: f64 = 1e-6
+
+/// Camera of a scene description.
+///
+/// `position` and `target` are `Vec<f64>` because Blood 0.0.19 has no
+/// `std.Json` impl for fixed-size arrays; `validate` enforces 3 components.
+@derive(std.Json)
+pub struct CameraDesc {
+    pub kind: str
+    pub fov_y_deg: f64
+    pub near: f64
+    pub far: f64
+    pub position: Vec<f64>
+    pub target: Vec<f64>
+}
+
+/// One light of a scene description.
+///
+/// `color`, `position` and `target` are `Vec<f64>` because 0.0.19 has no
+/// `std.Json` impl for fixed-size arrays; `validate` enforces 3 components.
+@derive(std.Json)
+pub struct LightDesc {
+    pub kind: str
+    pub color: Vec<f64>
+    pub intensity: f64
+    pub position: Vec<f64>
+    pub target: Vec<f64>
+}
+
+/// One mesh instance of a scene description.
+///
+/// `position`, `rotation` and `scale` are `Vec<f64>` because 0.0.19 has no
+/// `std.Json` impl for fixed-size arrays; `validate` enforces 3 components
+/// (4 for the rotation) and a unit rotation.
+@derive(std.Json)
+pub struct MeshDesc {
+    pub name: str
+    pub primitive: str
+    pub position: Vec<f64>
+    pub rotation: Vec<f64>
+    pub scale: Vec<f64>
+}
+
+/// Declarative description of a test scene, loaded from JSON.
+@derive(std.Json)
+pub struct SceneDesc {
+    pub name: str
+    pub version: u32
+    pub camera: CameraDesc
+    pub lights: Vec<LightDesc>
+    pub meshes: Vec<MeshDesc>
+}
+
+/// Error of a scene that is valid JSON but semantically broken.
+@derive(Copy, Eq, Show)
+pub enum SceneError {
+    /// The scene name is empty.
+    EmptyName
+    /// The scene version is not the one this loader understands.
+    UnsupportedVersion { version: u32 }
+    /// The camera kind is unknown, or its vectors are malformed.
+    UnknownCamera
+    /// A light kind is unknown, or its vectors are malformed.
+    UnknownLight
+    /// A mesh primitive is unknown, or its vectors are malformed.
+    UnknownPrimitive
+    /// The scene has no lights.
+    NoLights
+    /// The scene has no meshes.
+    NoMeshes
+    /// A rotation is not a unit quaternion.
+    NonUnitRotation
+    /// The camera field of view is not positive.
+    NonPositiveFov
+    /// The camera near plane is not positive or not below the far plane.
+    NearFarInvalid
+}
+
+/// True when `v` has exactly 3 components.
+fn is_vec3(v: [f64]) -> bool { v.len() == COMPONENTS_3D }
+
+/// True for the camera kinds this loader understands.
+fn is_camera_kind(kind: str) -> bool { kind == "perspective" || kind == "orthographic" }
+
+/// True for the light kinds this loader understands.
+fn is_light_kind(kind: str) -> bool {
+    kind == "directional" || kind == "point" || kind == "spot" || kind == "ambient"
+}
+
+/// True for the mesh primitives this loader understands.
+fn is_primitive(primitive: str) -> bool {
+    primitive == "box" || primitive == "plane" || primitive == "sphere"
+}
+
+/// True when `q` is a 4-component quaternion of unit norm, up to
+/// `UNIT_EPSILON`.
+fn is_unit_quaternion(q: [f64]) -> bool {
+    if q.len() != COMPONENTS_QUAT { return false }
+    let norm_sq = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]
+    let delta = norm_sq - 1.0
+    delta <= UNIT_EPSILON && delta >= -UNIT_EPSILON
+}
+
+/// Decodes `text` as a scene and validates it.
+pub fn SceneDesc.decode(text: str) -> SceneDesc fails { std.json.Bad, SceneError } {
+    let s = std.json.decode<SceneDesc>(text)?
+    s.validate()?
+    s
+}
+
+/// Checks the scene semantics: non-empty name, known version, kinds,
+/// primitives, at least one light and one mesh, unit rotations, positive fov
+/// and `0 < near < far`.
+///
+/// Vector lengths are checked here because `Vec<f64>` does not carry them in
+/// the type: a malformed camera vector is `UnknownCamera`, a malformed light
+/// vector is `UnknownLight`, a malformed mesh vector is `UnknownPrimitive`,
+/// and a rotation that is not 4 components or not unit length is
+/// `NonUnitRotation`.
+pub fn SceneDesc.validate(s: SceneDesc) fails { SceneError } {
+    if s.name.len() == 0 { fail .EmptyName }
+    if s.version != 1u32 { fail .UnsupportedVersion { version: s.version } }
+    if !is_camera_kind(s.camera.kind) { fail .UnknownCamera }
+    if !is_vec3(s.camera.position) || !is_vec3(s.camera.target) { fail .UnknownCamera }
+    if !(s.camera.fov_y_deg > 0.0) { fail .NonPositiveFov }
+    if !(0.0 < s.camera.near && s.camera.near < s.camera.far) { fail .NearFarInvalid }
+    if s.lights.len() == 0 { fail .NoLights }
+    if s.meshes.len() == 0 { fail .NoMeshes }
+    for i in 0..s.lights.len() {
+        if !is_light_kind(s.lights[i].kind) { fail .UnknownLight }
+        if !is_vec3(s.lights[i].color) || !is_vec3(s.lights[i].position) || !is_vec3(s.lights[i].target) {
+            fail .UnknownLight
+        }
+    }
+    for i in 0..s.meshes.len() {
+        if !is_primitive(s.meshes[i].primitive) { fail .UnknownPrimitive }
+        if !is_vec3(s.meshes[i].position) || !is_vec3(s.meshes[i].scale) { fail .UnknownPrimitive }
+        if !is_unit_quaternion(s.meshes[i].rotation) { fail .NonUnitRotation }
+    }
+}
+
+/// Encodes the scene as JSON text.
+pub fn SceneDesc.encode(s: SceneDesc) -> str { std.json.encode(s) }
+
+/// BLAKE3 hash of the encoded scene, used as its identity.
+pub fn SceneDesc.hash(s: SceneDesc) -> [u8; 32] { std.hash.blake3(SceneDesc.encode(s)) }

@@ -1,0 +1,100 @@
+namespace blood3d.testing
+
+const CANONICAL: str = "pkg/blood3d/testing/scenes/canonical.json"
+
+fn verdict(s: SceneDesc) -> str {
+    try { s.validate()?; "ok" }
+    catch {
+        SceneError.EmptyName => "EmptyName"
+        SceneError.NonUnitRotation => "NonUnitRotation"
+        SceneError.NearFarInvalid => "NearFarInvalid"
+        SceneError.UnsupportedVersion { .. } => "UnsupportedVersion"
+        SceneError.UnknownCamera => "UnknownCamera"
+        SceneError.UnknownLight => "UnknownLight"
+        SceneError.UnknownPrimitive => "UnknownPrimitive"
+        SceneError.NoLights => "NoLights"
+        SceneError.NoMeshes => "NoMeshes"
+        SceneError.NonPositiveFov => "NonPositiveFov"
+    }
+}
+
+test "scene: canonical scene loads with exact counts" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(CANONICAL)?
+        let s = SceneDesc.decode(text)?
+        assert s.name == "canonical"
+        assert s.version == 1
+        assert s.camera.kind == "perspective"
+        assert s.camera.fov_y_deg == 60.0
+        assert s.camera.near == 0.1
+        assert s.camera.far == 100.0
+        assert s.lights.len() == 1
+        assert s.lights[0].kind == "directional"
+        assert s.meshes.len() == 1
+        assert s.meshes[0].name == "cube"
+        assert s.meshes[0].primitive == "box"
+        assert verdict(s) == "ok"
+    }
+}
+
+test "scene: encode/decode round trip preserves the hash" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(CANONICAL)?
+        let s = SceneDesc.decode(text)?
+        let again = SceneDesc.decode(SceneDesc.encode(s))?
+        assert again.hash() == s.hash()
+    }
+}
+
+test "scene: semantic validation rejects broken scenes" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(CANONICAL)?
+        let s = SceneDesc.decode(text)?
+        s.name = ""
+        assert verdict(s) == "EmptyName"
+        s.name = "canonical"
+        s.meshes[0].rotation = [0.0f64, 0.0, 0.0, 2.0].to_vec()
+        assert verdict(s) == "NonUnitRotation"
+        s.meshes[0].rotation = [0.0f64, 0.0, 0.0, 1.0].to_vec()
+        s.camera.near = 200.0
+        assert verdict(s) == "NearFarInvalid"
+    }
+}
+
+test "scene: every semantic error is reachable" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text(CANONICAL)?
+        let s = SceneDesc.decode(text)?
+        s.version = 2
+        assert verdict(s) == "UnsupportedVersion"
+        s.version = 1
+        s.camera.kind = "fisheye"
+        assert verdict(s) == "UnknownCamera"
+        s.camera.kind = "perspective"
+        s.camera.position = [0.0f64, 0.0].to_vec()
+        assert verdict(s) == "UnknownCamera"
+        s.camera.position = [0.0f64, 0.0, 5.0].to_vec()
+        s.camera.fov_y_deg = 0.0
+        assert verdict(s) == "NonPositiveFov"
+        s.camera.fov_y_deg = 60.0
+        s.lights[0].kind = "laser"
+        assert verdict(s) == "UnknownLight"
+        s.lights[0].kind = "directional"
+        s.lights[0].color = [1.0f64].to_vec()
+        assert verdict(s) == "UnknownLight"
+        s.lights[0].color = [1.0f64, 1.0, 1.0].to_vec()
+        s.meshes[0].primitive = "torus"
+        assert verdict(s) == "UnknownPrimitive"
+        s.meshes[0].primitive = "box"
+        s.meshes[0].scale = [1.0f64, 1.0].to_vec()
+        assert verdict(s) == "UnknownPrimitive"
+        s.meshes[0].scale = [1.0f64, 1.0, 1.0].to_vec()
+        s.meshes[0].rotation = [0.0f64, 0.0, 1.0].to_vec()
+        assert verdict(s) == "NonUnitRotation"
+        s.meshes[0].rotation = [0.0f64, 0.0, 0.0, 1.0].to_vec()
+        s.meshes = Vec.new()
+        assert verdict(s) == "NoMeshes"
+        s.lights = Vec.new()
+        assert verdict(s) == "NoLights"
+    }
+}

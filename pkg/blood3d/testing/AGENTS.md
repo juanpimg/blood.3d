@@ -3,7 +3,7 @@
 Arnés **test-only** de `blood.3d`: compatibilidad GPU modelada como metadatos y
 smoke tests sobre `Gpu.Sim`. No entra en un bundle de producción, no nombra FFI
 ni `ui`, y no tiene código de producción propio salvo el modelo de
-`gpu_compat.blood`.
+`gpu_compat.blood` y la descripción de escena de `scene.blood`.
 
 ## Ficheros
 
@@ -14,6 +14,13 @@ ni `ui`, y no tiene código de producción propio salvo el modelo de
   compare, indirect draw, timestamp, `MissingBarrier`).
 - `gpu_sim_tests.blood` — ciclo de vida real sobre `gpu.Gpu.Sim` y fallo
   inyectado determinista.
+- `scene.blood` — descripción de escena (`SceneDesc` con cámara, luces y
+  mallas), `SceneError`, y las operaciones `decode`, `validate`, `encode` y
+  `hash`.
+- `scene_tests.blood` — carga de la escena canónica, round trip con hash
+  estable y rechazo de escenas semánticamente rotas.
+- `scenes/canonical.json` — escena canónica de fixtures: una cámara
+  perspectiva, una luz direccional y un cubo.
 
 ## API pública
 
@@ -26,6 +33,14 @@ ni `ui`, y no tiene código de producción propio salvo el modelo de
 - `CompatRecorder` con `new()`, `begin_render(...) -> u32`, `sampler(...)`,
   `draw_indirect(...)`, `timestamp(...) -> TimestampQuery`,
   `use_resource(...) fails { CompatError }`, `barrier(...)`, `len()` y `op(i)`.
+- `CameraDesc`, `LightDesc`, `MeshDesc` y `SceneDesc`, todos con
+  `@derive(std.Json)`.
+- `SceneError` (`EmptyName`, `UnsupportedVersion`, `UnknownCamera`,
+  `UnknownLight`, `UnknownPrimitive`, `NoLights`, `NoMeshes`,
+  `NonUnitRotation`, `NonPositiveFov`, `NearFarInvalid`).
+- `SceneDesc.decode(text) fails { std.json.Bad, SceneError }`,
+  `SceneDesc.validate(s) fails { SceneError }`, `SceneDesc.encode(s) -> str`
+  y `SceneDesc.hash(s) -> [u8; 32]` (BLAKE3 del JSON codificado).
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -43,12 +58,23 @@ Todo item `pub` lleva doc comment `///`.
 - **Nada de handles lineales filtrados en tests de `Gpu.Sim`.** La secuencia
   fallible vive en un helper privado con `defer gpu.Gpu.destroy_*`; el test
   afirma después que `live_buffers`, `live_textures` e `in_flight_fences` son 0.
+- **La escena canónica es la identidad de los fixtures.** `SceneDesc.hash` es
+  BLAKE3 del JSON codificado, así que un round trip `decode → encode → decode`
+  debe conservar el hash; cualquier cambio en `scenes/canonical.json` cambia
+  la identidad de todos los goldens que la usen.
+- **Vectores como `Vec<f64>`, longitudes validadas.** Blood 0.0.19 no tiene
+  `std.Json` para arrays de tamaño fijo: los campos `[f64; 3]` / `[f64; 4]`
+  del plan son `Vec<f64>` y `validate` exige 3 componentes (4 en rotación) y
+  norma 1 en rotaciones con tolerancia `1e-6`. Un vector mal formado se
+  reporta con el error de su dueño (`UnknownCamera`, `UnknownLight` o
+  `UnknownPrimitive`), porque `SceneError` no tiene una variante de longitud.
 
 ## Frontera
 
 Este paquete puede depender de `gpu`, `image` y `verify` porque es test-only.
-Una app o bundle de producción no lo incluye. `std.sys` solo se permitiría en
-`*_tests.blood` si un fixture lo necesitara (R-A); hoy no se usa.
+Una app o bundle de producción no lo incluye. `std.sys` solo se usa en
+`scene_tests.blood` (`provide { std.sys.Host }` para leer
+`scenes/canonical.json`), como permite R-A; `scene.blood` no nombra `std.sys`.
 
 ## Cómo probar
 
@@ -56,6 +82,7 @@ Una app o bundle de producción no lo incluye. `std.sys` solo se permitiría en
 BLOOD="$HOME/.blood/bin/blood"
 
 "$BLOOD" test pkg/blood3d/testing     # tests del paquete
+"$BLOOD" test pkg/blood3d/testing -k scene   # solo la escena canónica
 "$BLOOD" check                        # typecheck del workspace
 "$BLOOD" lint                         # 0 findings en código propio
 tools/gen-packages.sh --check         # tabla de paquetes al día
