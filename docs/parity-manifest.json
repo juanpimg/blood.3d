@@ -1,0 +1,18 @@
+{
+  "three_version": "0.188.0",
+  "three_tag": "r188",
+  "three_commit": "ef8cc6431ec0caea30aa9326dcf5d55d83f77391",
+  "three_tag_object": "8fdbde6ae66652f1fe0f5017cb3bf19cf41b1c33",
+  "counts": {
+    "src_files": 767,
+    "src_js_files": 766,
+    "examples_jsm_files": 495,
+    "examples_jsm_js_files": 488,
+    "P0": 71,
+    "P1": 87,
+    "P2": 97,
+    "P3": 58,
+    "total": 313
+  },
+  "inventory_sha256": "4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6f1b3"
+}
