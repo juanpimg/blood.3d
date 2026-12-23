@@ -49,6 +49,8 @@ case "${1:-}" in
     tools/size-check.sh dist/wasm-smoke.wasm
     "$BLOOD" build blood3d.spikes.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
+    "$BLOOD" build blood3d.scene.wasm_probe.main --release \
+        --target wasm32-unknown-unknown -o dist/wasm-scene-probe.wasm
     ;;
   *) echo "usage: tools/ci.sh native|wasm" >&2; exit 2 ;;
 esac

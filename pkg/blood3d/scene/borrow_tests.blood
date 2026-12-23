@@ -1,0 +1,52 @@
+namespace blood3d.scene
+
+/// Visitor that mutates a lateral store while the graph is only read: the
+/// supported shape is a free function with the store as a separate parameter,
+/// never destructuring and never `scene.add_mesh(scene.root(), ...)`.
+fn visit(g: SceneGraph, mut counts: Store<u64>) -> u64 {
+    SceneGraph.for_each(g, SceneGraph.root(g), { _, _ =>
+        let _ = Store.insert(mut counts, 1u64)
+    })
+    Store.len(counts)
+}
+
+/// Four-node graph (root + three children).
+fn four_nodes() -> SceneGraph {
+    let g = SceneGraph.new()
+    let r = g.root()
+    for _ in 0..3u64 {
+        let _ = g.add(r, NodeDesc {}, Payload.None) ?? NODE_NONE
+    }
+    g
+}
+
+test "borrow: visitor mutates a lateral store while walking" {
+    let g = four_nodes()
+    let counts = Store<u64>.new()
+    assert visit(g, mut counts) == 4u64
+    assert Store.len(counts) == 4u64
+}
+
+test "borrow: closure captures and updates a counter" {
+    let g = four_nodes()
+    let r = g.root()
+    let seen = 0u64
+    SceneGraph.for_each(g, r, { _, _ => seen += 1u64 })
+    assert seen == 4u64
+}
+
+test "borrow: for_each_mut edits nodes without aliasing the graph" {
+    let g = four_nodes()
+    let r = g.root()
+    let sb = SceneGraph.structural_revision(g)
+    let visited = SceneGraph.for_each_mut(mut g, r, { move _, mut n =>
+        let _ = n.set_render_order(2i16)
+    })
+    assert visited == 4u64
+    let check = Vec.new<NodeId>()
+    let _ = g.collect_subtree(r, mut check)
+    for i in 0..check.len() {
+        if g.get(check[i]) is .Some(n) { assert n.render_order() == 2i16 } else { assert false }
+    }
+    assert SceneGraph.structural_revision(g) == sb + 1u64
+}

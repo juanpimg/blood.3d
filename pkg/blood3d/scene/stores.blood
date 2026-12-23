@@ -1,0 +1,110 @@
+namespace blood3d.scene
+
+/// Typed arena of one owner: generational ids, dense storage and a validated
+/// `swap_remove`, all from `blood3d.core.Arena`.
+pub struct Store<T: Discard> { entries: blood3d.core.Arena<T> }
+
+/// Empty store.
+pub fn Store.new<T>() -> Store<T> { Store { entries: blood3d.core.Arena.new<T>() } }
+
+/// Inserts `value` and returns its 8-byte handle.
+pub fn Store.insert<T>(mut s: Store<T>, move value: T) -> blood3d.core.Handle {
+    s.entries.insert(move value)
+}
+
+/// Removes the live entry behind `h` and returns it, or `.None` when `h` is
+/// stale or free.
+pub fn Store.remove<T>(mut s: Store<T>, h: blood3d.core.Handle) -> Option<T> {
+    s.entries.remove(h)
+}
+
+/// Borrows the live entry behind `h`.
+pub fn Store.get<T>(s: Store<T>, h: blood3d.core.Handle) -> Option<view T> {
+    s.entries.get(h)
+}
+
+/// True when `h` names a live entry.
+pub fn Store.contains<T>(s: Store<T>, h: blood3d.core.Handle) -> bool {
+    s.entries.contains(h)
+}
+
+/// Number of live entries.
+pub fn Store.len<T>(s: Store<T>) -> u64 { s.entries.len() }
+
+/// Removes every entry and returns how many were freed.
+pub fn Store.clear<T>(mut s: Store<T>) -> u64 {
+    let n = s.entries.len()
+    s.entries.clear()
+    n
+}
+
+/// Mesh payload: in M1 only the node that owns it (domain fields arrive in
+/// M2/M10).
+@derive(Copy, Eq, Show)
+pub struct Mesh { pub node: NodeId }
+
+/// Camera payload: in M1 only the node that owns it.
+@derive(Copy, Eq, Show)
+pub struct Camera { pub node: NodeId }
+
+/// Light payload: in M1 only the node that owns it.
+@derive(Copy, Eq, Show)
+pub struct Light { pub node: NodeId }
+
+/// Skin payload: in M1 only the node that owns it.
+@derive(Copy, Eq, Show)
+pub struct Skin { pub node: NodeId }
+
+/// Morph payload: in M1 only the node that owns it.
+@derive(Copy, Eq, Show)
+pub struct Morph { pub node: NodeId }
+
+/// Instance payload: in M1 only the node that owns it.
+@derive(Copy, Eq, Show)
+pub struct Instance { pub node: NodeId }
+
+/// Minimal typed user data of a node: a tag and one 64-bit value. M2 widens
+/// it if needed.
+@derive(Copy, Eq, Show)
+pub struct UserData { pub tag: u32, pub value: u64 }
+
+/// Live counts of every owner in a scene, used by `Scene.audit` and
+/// `CloseReport`.
+@derive(Copy, Eq, Show)
+pub struct StoreAudit {
+    /// Live nodes (the root included).
+    pub nodes: u64,
+    /// Live mesh entries.
+    pub meshes: u64,
+    /// Live camera entries.
+    pub cameras: u64,
+    /// Live light entries.
+    pub lights: u64,
+    /// Live skin entries.
+    pub skins: u64,
+    /// Live morph entries.
+    pub morphs: u64,
+    /// Live instance entries.
+    pub instances: u64,
+    /// Live user-data entries.
+    pub user_data: u64,
+}
+
+/// Sum over every count of `a`.
+pub fn StoreAudit.total(a: StoreAudit) -> u64 {
+    a.nodes + a.meshes + a.cameras + a.lights + a.skins + a.morphs + a.instances + a.user_data
+}
+
+/// True when every count is zero.
+pub fn StoreAudit.is_empty(a: StoreAudit) -> bool { StoreAudit.total(a) == 0u64 }
+
+/// Result of `Scene.close`: what was freed and what is left (always empty
+/// after a successful close). It is not `Copy` (128 bytes, above the lint
+/// limit); a close report is consumed once.
+@derive(Eq, Show)
+pub struct CloseReport {
+    /// Counts freed by the close.
+    pub freed: StoreAudit,
+    /// Counts still live after the close.
+    pub remaining: StoreAudit,
+}

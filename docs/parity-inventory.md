@@ -43,7 +43,7 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | M-12 | BufferAttribute | pending | M2 | — | — | — | blood3d.geometry |
 | M-14 | InstancedBufferAttribute, InstancedInterleavedBuffer | pending | M2 | — | — | — | blood3d.geometry |
 | M-16 | BufferGeometry | pending | M2 | — | — | — | blood3d.geometry |
-| M-17 | Object3D, EventDispatcher, Layers | pending | M1 | — | — | — | blood3d.scene |
+| M-17 | Object3D, EventDispatcher, Layers | pending | M1 | node: layers follow three.js channel semantics | — | — | blood3d.scene |
 | M-18 | Raycaster | pending | M6 | — | — | — | blood3d.scene |
 | M-19 | RenderTarget, RenderTarget3D | pending | M8 | — | — | — | blood3d.resource |
 | M-20 | Uniform, UniformsGroup | pending | M2 | — | — | — | blood3d.render |
@@ -56,14 +56,14 @@ Inventario sha256: `4370179afd14ca2784bc5e2fd4996ec74bccb9876790e739f05969292cc6
 | Mat-12 | LineBasicMaterial | pending | M4 | — | — | — | blood3d.material |
 | Mat-14 | PointsMaterial | pending | M4 | — | — | — | blood3d.material |
 | Mat-16 | ShaderMaterial | pending | M4 | — | — | — | blood3d.material |
-| O-01 | Object3D | pending | M1 | — | — | — | blood3d.scene |
-| O-02 | Group | pending | M1 | — | — | — | blood3d.scene |
-| O-03 | Mesh | pending | M1 | — | — | — | blood3d.scene |
+| O-01 | Object3D | pending | M1 | graph: add appends intrusive siblings | — | — | blood3d.scene |
+| O-02 | Group | pending | M1 | graph: reparent refreshes depth for the whole subtree | — | — | blood3d.scene |
+| O-03 | Mesh | pending | M1 | scene: add_mesh stores its payload and rolls back on a bad parent | — | — | blood3d.scene |
 | O-04 | InstancedMesh | pending | M10 | — | — | — | blood3d.scene |
 | O-06 | Line, LineSegments | pending | M4 | — | — | — | blood3d.scene |
 | O-08 | Points | pending | M4 | — | — | — | blood3d.scene |
-| O-13 | Scene | pending | M1 | — | — | — | blood3d.scene |
-| O-15 | Matrices, frustum culling, render order | pending | M1 | — | — | — | blood3d.scene |
+| O-13 | Scene | pending | M1 | scene: names are per scene and never cross | — | — | blood3d.scene |
+| O-15 | Matrices, frustum culling, render order | pending | M1 | transform: update_world recomputes only dirty nodes | — | — | blood3d.scene |
 | R-01 | Renderer core: context, size, clear, render, sort, cull | pending | M3 | — | — | — | blood3d.render |
 | R-02 | WebGL2 backend | pending | M7 | — | — | — | blood3d.host.web.gl |
 | R-04 | Capabilities and extensions | pending | M7 | — | — | — | blood3d.render.gpu |

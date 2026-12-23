@@ -15,8 +15,9 @@ congelados en M0 y documentados en `docs/layouts.md`.
   `CoreError.describe(e, mut out)`.
 - `SLOT_NONE` (`std.u32.MAX`) y `Arena<T: Discard>` con `Arena.new<T>()`,
   `insert(mut a, move value)`, `remove(mut a, h)`, `get(a, h)`,
-  `with(a, h, f)`, `for_each(a, f)`, `for_each_mut(mut a, f)`, `clear(mut a)`,
-  `len(a)` y `contains(a, h)`.
+  `with(a, h, f)`, `with_mut(mut a, h, f)` (edición mutable por handle; `f` no
+  corre si el handle no resuelve), `for_each(a, f)`, `for_each_mut(mut a, f)`,
+  `clear(mut a)`, `len(a)` y `contains(a, h)`.
 
 Todo item `pub` lleva doc comment `///`.
 

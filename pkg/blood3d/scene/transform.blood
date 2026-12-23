@@ -1,0 +1,104 @@
+namespace blood3d.scene
+
+/// True when every component of `v` is finite.
+fn vec3_finite(v: math.Vec3) -> bool {
+    std.f32.is_finite(v.x) && std.f32.is_finite(v.y) && std.f32.is_finite(v.z)
+}
+
+/// True when every component of `q` is finite.
+fn quat_finite(q: math.Quat) -> bool {
+    std.f32.is_finite(q.x) && std.f32.is_finite(q.y) &&
+    std.f32.is_finite(q.z) && std.f32.is_finite(q.w)
+}
+
+/// Composes `T * R * S` from `t`, the same convention as
+/// `three.Matrix4.compose`.
+pub fn Trs.to_mat4(t: Trs) -> math.Mat4 {
+    math.Mat4.mul(
+        math.Mat4.from_translation(t.translation),
+        math.Mat4.mul(math.Mat4.from_quat(t.rotation), math.Mat4.from_scale(t.scale)))
+}
+
+/// Quaternion of a pure rotation matrix (`three.Quaternion.setFromRotationMatrix`).
+///
+/// `m` must be a rotation (orthonormal columns); the formula picks the
+/// numerically best branch from the trace.
+fn quat_from_rotation(m: math.Mat4) -> math.Quat {
+    let m11 = m.x_axis.x
+    let m12 = m.y_axis.x
+    let m13 = m.z_axis.x
+    let m21 = m.x_axis.y
+    let m22 = m.y_axis.y
+    let m23 = m.z_axis.y
+    let m31 = m.x_axis.z
+    let m32 = m.y_axis.z
+    let m33 = m.z_axis.z
+    let trace = m11 + m22 + m33
+    if trace > 0.0f32 {
+        let s = 0.5f32 / (trace + 1.0f32).sqrt()
+        math.Quat { x: (m32 - m23) * s, y: (m13 - m31) * s, z: (m21 - m12) * s, w: 0.25f32 / s }
+    } else if m11 > m22 && m11 > m33 {
+        let s = 2.0f32 * (1.0f32 + m11 - m22 - m33).sqrt()
+        math.Quat { x: 0.25f32 * s, y: (m12 + m21) / s, z: (m13 + m31) / s, w: (m32 - m23) / s }
+    } else if m22 > m33 {
+        let s = 2.0f32 * (1.0f32 + m22 - m11 - m33).sqrt()
+        math.Quat { x: (m12 + m21) / s, y: 0.25f32 * s, z: (m23 + m32) / s, w: (m13 - m31) / s }
+    } else {
+        let s = 2.0f32 * (1.0f32 + m33 - m11 - m22).sqrt()
+        math.Quat { x: (m13 + m31) / s, y: (m23 + m32) / s, z: 0.25f32 * s, w: (m21 - m12) / s }
+    }
+}
+
+/// The rotation of `m` with its columns normalized
+/// (`three.Matrix4.extractRotation`), or `.None` when a column is zero or not
+/// finite.
+pub fn rotation_only(m: math.Mat4) -> Option<math.Quat> {
+    let sx = math.Vec4 { x: m.x_axis.x, y: m.x_axis.y, z: m.x_axis.z, w: 0.0f32 }
+    let sy = math.Vec4 { x: m.y_axis.x, y: m.y_axis.y, z: m.y_axis.z, w: 0.0f32 }
+    let sz = math.Vec4 { x: m.z_axis.x, y: m.z_axis.y, z: m.z_axis.z, w: 0.0f32 }
+    let lx = (sx.x * sx.x + sx.y * sx.y + sx.z * sx.z).sqrt()
+    let ly = (sy.x * sy.x + sy.y * sy.y + sy.z * sy.z).sqrt()
+    let lz = (sz.x * sz.x + sz.y * sz.y + sz.z * sz.z).sqrt()
+    if !(lx > 0.0f32) || !(ly > 0.0f32) || !(lz > 0.0f32) { return .None }
+    if !std.f32.is_finite(lx) || !std.f32.is_finite(ly) || !std.f32.is_finite(lz) {
+        return .None
+    }
+    let normalized = math.Mat4.from_cols(
+        math.Vec4 { x: sx.x / lx, y: sx.y / lx, z: sx.z / lx, w: 0.0f32 },
+        math.Vec4 { x: sy.x / ly, y: sy.y / ly, z: sy.z / ly, w: 0.0f32 },
+        math.Vec4 { x: sz.x / lz, y: sz.y / lz, z: sz.z / lz, w: 0.0f32 },
+        math.Vec4 { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 1.0f32 })
+    .Some(quat_from_rotation(normalized))
+}
+
+/// Decomposes `m` into `Trs`, replicating `three.Matrix4.decompose` +
+/// `Quaternion.setFromRotationMatrix`.
+///
+/// Scale is the length of each column, `scale.x` is negated when the
+/// determinant is negative and the rotation is normalized. Returns `.None`
+/// when a column measures zero or any component is not finite (three.js would
+/// produce NaN; here it is a typed error).
+pub fn Trs.from_mat4(m: math.Mat4) -> Option<Trs> {
+    if !math.Mat4.is_finite(m) { return .None }
+    let sx3 = math.Vec3 { x: m.x_axis.x, y: m.x_axis.y, z: m.x_axis.z }
+    let sy3 = math.Vec3 { x: m.y_axis.x, y: m.y_axis.y, z: m.y_axis.z }
+    let sz3 = math.Vec3 { x: m.z_axis.x, y: m.z_axis.y, z: m.z_axis.z }
+    let sx = math.Vec3.length(sx3)
+    let sy = math.Vec3.length(sy3)
+    let sz = math.Vec3.length(sz3)
+    if sx == 0.0f32 || sy == 0.0f32 || sz == 0.0f32 { return .None }
+    let det = math.Mat4.determinant(m)
+    let signed_x = if det < 0.0f32 { -sx } else { sx }
+    let translation = math.Vec3 { x: m.w_axis.x, y: m.w_axis.y, z: m.w_axis.z }
+    if !vec3_finite(translation) { return .None }
+    let rotation_m = math.Mat4.from_cols(
+        math.Vec4 { x: m.x_axis.x / signed_x, y: m.x_axis.y / signed_x, z: m.x_axis.z / signed_x, w: 0.0f32 },
+        math.Vec4 { x: m.y_axis.x / sy, y: m.y_axis.y / sy, z: m.y_axis.z / sy, w: 0.0f32 },
+        math.Vec4 { x: m.z_axis.x / sz, y: m.z_axis.y / sz, z: m.z_axis.z / sz, w: 0.0f32 },
+        math.Vec4 { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 1.0f32 })
+    let rotation = math.Quat.normalize_or_identity(quat_from_rotation(rotation_m))
+    if !quat_finite(rotation) { return .None }
+    let scale = math.Vec3 { x: signed_x, y: sy, z: sz }
+    if !vec3_finite(scale) { return .None }
+    .Some(Trs { translation, rotation, scale })
+}

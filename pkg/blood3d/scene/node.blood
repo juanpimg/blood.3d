@@ -1,0 +1,286 @@
+namespace blood3d.scene
+
+/// The empty interned name: `StrId` with the reserved index and owner 0.
+pub const STR_NONE: blood3d.core.StrId = blood3d.core.StrId { index: std.u32.MAX, owner: 0u32 }
+
+/// Local transform of a node: translation, rotation (quaternion) and scale.
+///
+/// It is stored as-is in `Node` (`@repr(C)`, 40 bytes: `Vec3` 12 + `Quat` 16 +
+/// `Vec3` 12, no padding). `Trs.to_mat4` composes `T * R * S`, the same
+/// convention as `three.Matrix4.compose`.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Trs {
+    /// Translation.
+    pub translation: math.Vec3,
+    /// Rotation.
+    pub rotation: math.Quat,
+    /// Scale.
+    pub scale: math.Vec3,
+}
+
+/// `Show` cannot be derived: `math.Vec3`/`math.Quat` have no `Show` impl in
+/// 0.0.19, so the components are formatted here.
+impl std.Show for Trs {
+    fn show(t: Trs, mut out: str) {
+        out.push("Trs(t=(${t.translation.x}, ${t.translation.y}, ${t.translation.z})")
+        out.push(" r=(${t.rotation.x}, ${t.rotation.y}, ${t.rotation.z}, ${t.rotation.w})")
+        out.push(" s=(${t.scale.x}, ${t.scale.y}, ${t.scale.z}))")
+    }
+}
+
+/// The identity transform: no translation, identity rotation, unit scale.
+pub const TRS_IDENTITY: Trs = Trs {
+    translation: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 },
+    rotation: math.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 },
+    scale: math.Vec3 { x: 1.0, y: 1.0, z: 1.0 },
+}
+
+/// The identity transform.
+pub fn Trs.identity() -> Trs { TRS_IDENTITY }
+
+/// A transform that only translates by `t` (identity rotation and scale).
+pub fn Trs.from_translation(t: math.Vec3) -> Trs {
+    Trs { translation: t, rotation: math.Quat.IDENTITY, scale: math.Vec3.ONE }
+}
+
+/// What a node represents: a pure transform, a group, or the typed id of an
+/// entry in one of the scene stores.
+///
+/// These five variants are final for the M1 `Node` layout: a sixth one reopens
+/// it and needs a written decision.
+@derive(Copy, Eq, Show)
+pub enum Payload {
+    /// A pure transform node.
+    None
+    /// A group without a store entry.
+    Group
+    /// A mesh store entry.
+    Mesh(MeshId)
+    /// A camera store entry.
+    Camera(CameraId)
+    /// A light store entry.
+    Light(LightId)
+}
+
+/// True for `Payload.None`.
+pub fn Payload.is_none(p: Payload) -> bool {
+    match p {
+        .None => true,
+        _ => false,
+    }
+}
+
+/// Bitmask of the per-node boolean state (visibility and dirty marks).
+///
+/// It is a pure mask: `with`/`without` return a new value and `has` tests one
+/// flag. `NODE_VISIBLE` is not inherited (a future culling pass checks
+/// ancestors), `NODE_DIRTY_LOCAL` marks an unapplied local TRS and
+/// `NODE_DIRTY_WORLD` marks a descendant whose world must be recomputed
+/// because an ancestor changed.
+@derive(Copy, Eq, Show)
+pub struct NodeFlags { bits: u32 }
+
+/// No flag set.
+pub const NODE_FLAGS_NONE: NodeFlags = NodeFlags { bits: 0u32 }
+/// The node is visible.
+pub const NODE_VISIBLE: NodeFlags = NodeFlags { bits: 1u32 }
+/// The local TRS changed and is not applied to the world matrix.
+pub const NODE_DIRTY_LOCAL: NodeFlags = NodeFlags { bits: 2u32 }
+/// The world matrix must be recomputed because an ancestor changed.
+pub const NODE_DIRTY_WORLD: NodeFlags = NodeFlags { bits: 4u32 }
+
+/// Raw bits of the mask.
+pub fn NodeFlags.bits(f: NodeFlags) -> u32 { f.bits }
+
+/// True when every bit of `flag` is set in `f`.
+pub fn NodeFlags.has(f: NodeFlags, flag: NodeFlags) -> bool { (f.bits & flag.bits) == flag.bits }
+
+/// `f` with the bits of `flag` set.
+pub fn NodeFlags.with(f: NodeFlags, flag: NodeFlags) -> NodeFlags {
+    NodeFlags { bits: f.bits | flag.bits }
+}
+
+/// `f` with the bits of `flag` cleared.
+pub fn NodeFlags.without(f: NodeFlags, flag: NodeFlags) -> NodeFlags {
+    NodeFlags { bits: f.bits & (flag.bits ^ std.u32.MAX) }
+}
+
+/// 32-channel layer mask, a copy of `three.Layers`: channel 0 is enabled by
+/// default and `test` is a non-empty intersection.
+@derive(Copy, Eq, Show)
+pub struct Layers { bits: u32 }
+
+/// The default mask: only channel 0.
+pub const LAYERS_DEFAULT: Layers = Layers { bits: 1u32 }
+
+/// The default mask (channel 0).
+pub fn Layers.default() -> Layers { LAYERS_DEFAULT }
+
+/// A mask with exactly `bits`.
+pub fn Layers.new(bits: u32) -> Layers { Layers { bits } }
+
+/// Raw mask.
+pub fn Layers.bits(l: Layers) -> u32 { l.bits }
+
+/// Replaces the mask with only `channel` (`1 << channel`).
+pub fn Layers.set(mut l: Layers, channel: u32) requires channel < 32u32 {
+    l.bits = 1u32 << channel
+}
+
+/// Enables `channel`.
+pub fn Layers.enable(mut l: Layers, channel: u32) requires channel < 32u32 {
+    l.bits = l.bits | (1u32 << channel)
+}
+
+/// Disables `channel`.
+pub fn Layers.disable(mut l: Layers, channel: u32) requires channel < 32u32 {
+    l.bits = l.bits & ((1u32 << channel) ^ std.u32.MAX)
+}
+
+/// Flips `channel`.
+pub fn Layers.toggle(mut l: Layers, channel: u32) requires channel < 32u32 {
+    l.bits = l.bits ^ (1u32 << channel)
+}
+
+/// True when `l` and `other` share at least one channel.
+pub fn Layers.test(l: Layers, other: Layers) -> bool { (l.bits & other.bits) != 0u32 }
+
+/// True when no channel is enabled.
+pub fn Layers.is_empty(l: Layers) -> bool { l.bits == 0u32 }
+
+/// Data of node creation: local transform, layers, render order and
+/// visibility. It carries no payload and no name; those are set by the owner.
+@derive(Copy, Eq, Show)
+pub struct NodeDesc {
+    /// Local transform.
+    pub local: Trs = TRS_IDENTITY,
+    /// Layer mask.
+    pub layers: Layers = LAYERS_DEFAULT,
+    /// Render order (may be negative).
+    pub render_order: i16 = 0i16,
+    /// Initial visibility.
+    pub visible: bool = true,
+}
+
+/// One node of the scene graph: intrusive sibling links, cached depth, local
+/// and world transforms, payload, layers, flags and render order.
+///
+/// Layout v1 (`@repr(C)`, 180 bytes, table in `docs/layouts.md`): 8-byte fields
+/// first (`parent`, `first_child`, `last_child`, `next_sibling`,
+/// `prev_sibling`, `name`), then `Payload` (12), `Trs` (40), `math.Mat4` (64),
+/// `Layers` (4), `NodeFlags` (4), `depth` (4), `render_order` (2) and 2 bytes
+/// of tail padding. The order is part of the frozen layout.
+@repr(C)
+pub struct Node {
+    parent: NodeId,
+    first_child: NodeId,
+    last_child: NodeId,
+    next_sibling: NodeId,
+    prev_sibling: NodeId,
+    name: blood3d.core.StrId,
+    payload: Payload,
+    local: Trs,
+    world: math.Mat4,
+    layers: Layers,
+    flags: NodeFlags,
+    depth: u32,
+    render_order: i16,
+}
+
+/// Parent of `n` (`NODE_NONE` for a root).
+pub fn Node.parent(n: Node) -> NodeId { n.parent }
+
+/// First child of `n`.
+pub fn Node.first_child(n: Node) -> NodeId { n.first_child }
+
+/// Last child of `n`.
+pub fn Node.last_child(n: Node) -> NodeId { n.last_child }
+
+/// Next sibling of `n`.
+pub fn Node.next_sibling(n: Node) -> NodeId { n.next_sibling }
+
+/// Previous sibling of `n`.
+pub fn Node.prev_sibling(n: Node) -> NodeId { n.prev_sibling }
+
+/// Cached depth (`0` for a root).
+pub fn Node.depth(n: Node) -> u32 { n.depth }
+
+/// Local transform.
+pub fn Node.local(n: Node) -> Trs { n.local }
+
+/// World matrix (column-major).
+pub fn Node.world(n: Node) -> math.Mat4 { n.world }
+
+/// Payload of the node.
+pub fn Node.payload(n: Node) -> Payload { n.payload }
+
+/// Layer mask.
+pub fn Node.layers(n: Node) -> Layers { n.layers }
+
+/// Render order.
+pub fn Node.render_order(n: Node) -> i16 { n.render_order }
+
+/// Visibility flag.
+pub fn Node.visible(n: Node) -> bool { n.flags.has(NODE_VISIBLE) }
+
+/// Interned name (`STR_NONE` when unnamed).
+pub fn Node.name(n: Node) -> blood3d.core.StrId { n.name }
+
+/// Sets the local transform and marks the node dirty; false when unchanged.
+pub fn Node.set_local(mut n: Node, local: Trs) -> bool {
+    if n.local == local { return false }
+    n.local = local
+    n.flags = n.flags.with(NODE_DIRTY_LOCAL)
+    true
+}
+
+/// Sets visibility; false when unchanged.
+pub fn Node.set_visible(mut n: Node, visible: bool) -> bool {
+    if n.visible() == visible { return false }
+    if visible {
+        n.flags = n.flags.with(NODE_VISIBLE)
+    } else {
+        n.flags = n.flags.without(NODE_VISIBLE)
+    }
+    true
+}
+
+/// Sets render order; false when unchanged.
+pub fn Node.set_render_order(mut n: Node, order: i16) -> bool {
+    if n.render_order == order { return false }
+    n.render_order = order
+    true
+}
+
+/// Sets the layer mask; false when unchanged.
+pub fn Node.set_layers(mut n: Node, layers: Layers) -> bool {
+    if n.layers == layers { return false }
+    n.layers = layers
+    true
+}
+
+/// Flags of a freshly created node: dirty local, visible when asked.
+fn Node.initial_flags(visible: bool) -> NodeFlags {
+    let flags = NODE_FLAGS_NONE.with(NODE_DIRTY_LOCAL)
+    if visible { flags.with(NODE_VISIBLE) } else { flags }
+}
+
+/// Fresh unlinked node from `desc` and `payload`, with identity world.
+fn Node.leaf(desc: NodeDesc, payload: Payload) -> Node {
+    Node {
+        parent: NODE_NONE,
+        first_child: NODE_NONE,
+        last_child: NODE_NONE,
+        next_sibling: NODE_NONE,
+        prev_sibling: NODE_NONE,
+        name: STR_NONE,
+        payload,
+        local: desc.local,
+        world: math.Mat4.IDENTITY,
+        layers: desc.layers,
+        flags: Node.initial_flags(desc.visible),
+        depth: 0u32,
+        render_order: desc.render_order,
+    }
+}

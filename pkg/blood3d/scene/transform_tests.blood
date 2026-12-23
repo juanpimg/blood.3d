@@ -1,0 +1,348 @@
+namespace blood3d.scene
+
+/// Tolerance of every geometric comparison in this file.
+const EPS: f32 = 0.0001f32
+
+/// True when `a` and `b` are within `EPS`.
+fn close(a: f32, b: f32) -> bool {
+    let d = a - b
+    if d < 0.0f32 { -d <= EPS } else { d <= EPS }
+}
+
+/// True when all 16 components of `a` and `b` are within `EPS`.
+fn close_mat(a: math.Mat4, b: math.Mat4) -> bool {
+    close(a.x_axis.x, b.x_axis.x) && close(a.x_axis.y, b.x_axis.y) &&
+    close(a.x_axis.z, b.x_axis.z) && close(a.x_axis.w, b.x_axis.w) &&
+    close(a.y_axis.x, b.y_axis.x) && close(a.y_axis.y, b.y_axis.y) &&
+    close(a.y_axis.z, b.y_axis.z) && close(a.y_axis.w, b.y_axis.w) &&
+    close(a.z_axis.x, b.z_axis.x) && close(a.z_axis.y, b.z_axis.y) &&
+    close(a.z_axis.z, b.z_axis.z) && close(a.z_axis.w, b.z_axis.w) &&
+    close(a.w_axis.x, b.w_axis.x) && close(a.w_axis.y, b.w_axis.y) &&
+    close(a.w_axis.z, b.w_axis.z) && close(a.w_axis.w, b.w_axis.w)
+}
+
+test "transform: trs to mat4 matches math" {
+    let trs = Trs {
+        translation: math.Vec3.new(1.0f32, 2.0f32, 3.0f32),
+        rotation: math.Quat.from_rotation_y(std.f32.PI * 0.5f32),
+        scale: math.Vec3.splat(2.0f32),
+    }
+    let expected = math.Mat4.mul(
+        math.Mat4.from_translation(trs.translation),
+        math.Mat4.mul(math.Mat4.from_quat(trs.rotation), math.Mat4.from_scale(trs.scale)))
+    assert close_mat(Trs.to_mat4(trs), expected)
+
+    let only_t = Trs.from_translation(math.Vec3.new(1.0f32, 2.0f32, 3.0f32))
+    let m = Trs.to_mat4(only_t)
+    assert m.w_axis.x == 1.0f32
+    assert m.w_axis.y == 2.0f32
+    assert m.w_axis.z == 3.0f32
+    assert m.w_axis.w == 1.0f32
+
+    if Trs.from_mat4(expected) is .Some(back) {
+        assert close_mat(Trs.to_mat4(back), expected)
+    } else {
+        assert false
+    }
+
+    let zero_x = math.Mat4.from_cols(
+        math.Vec4 { x: 0.0f32, y: 0.0f32, z: 0.0f32, w: 0.0f32 },
+        expected.y_axis, expected.z_axis, expected.w_axis)
+    assert Trs.from_mat4(zero_x).is_none()
+}
+
+/// World matrix of `id` read through the public view.
+fn world_view(g: SceneGraph, id: NodeId) -> math.Mat4 {
+    if g.get(id) is .Some(n) { n.world() } else { math.Mat4.IDENTITY }
+}
+
+/// Local TRS of `id` read through the public view.
+fn local_view(g: SceneGraph, id: NodeId) -> Trs {
+    if g.get(id) is .Some(n) { n.local() } else { TRS_IDENTITY }
+}
+
+/// Updates and returns the number of nodes it recomputed.
+@budget(max_heap_allocs: 0)
+fn budget_update_world(mut g: SceneGraph) -> u64 {
+    SceneGraph.update_world(mut g)
+}
+
+test "transform: update_world recomputes only dirty nodes" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let leaves = Vec.new<NodeId>()
+    for _ in 0..9999u64 {
+        let id = g.add(r, NodeDesc {}, Payload.None) ?? NODE_NONE
+        leaves.push(id)
+    }
+    assert g.update_world() == 10000u64
+    for i in 0..1000u64 {
+        let _ = g.set_local(leaves[i], Trs.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    }
+    assert g.update_world() == 1000u64
+    assert g.update_world() == 0u64
+}
+
+test "transform: parent change forces descendants" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let a = g.add(r, NodeDesc {}, Payload.None)?
+    let b = g.add(a, NodeDesc {}, Payload.None)?
+    let c = g.add(b, NodeDesc {}, Payload.None)?
+    assert g.update_world() == 4u64
+    let b_before = world_view(g, b)
+    let c_before = world_view(g, c)
+    let _ = g.set_local(a, Trs.from_translation(math.Vec3.new(2.0f32, 0.0f32, 0.0f32)))
+    assert g.update_world() == 3u64
+    assert world_view(g, b) != b_before
+    assert world_view(g, c) != c_before
+    assert g.update_world() == 0u64
+    g.reparent(b, r)?
+    assert g.update_world() == 2u64
+}
+
+test "transform: update_world is idempotent" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let ids = Vec.new<NodeId>()
+    ids.push(r)
+    for i in 0..10u64 {
+        let parent = ids[i % ids.len()]
+        let id = g.add(parent, NodeDesc {
+            local: Trs.from_translation(math.Vec3.new(1.0f32, 2.0f32, 3.0f32)),
+        }, Payload.None) ?? NODE_NONE
+        ids.push(id)
+    }
+    let _ = g.update_world()
+    let snapshot = Vec.new<math.Mat4>()
+    for i in 0..ids.len() { snapshot.push(world_view(g, ids[i])) }
+    assert g.update_world() == 0u64
+    for i in 0..ids.len() { assert world_view(g, ids[i]) == snapshot[i] }
+}
+
+test "transform: update_world performs zero heap allocations after warmup" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let leaves = Vec.new<NodeId>()
+    for _ in 0..10000u64 {
+        let id = g.add(r, NodeDesc {}, Payload.None) ?? NODE_NONE
+        leaves.push(id)
+    }
+    let _ = g.update_world()
+    for i in 0..1000u64 {
+        let _ = g.set_local(leaves[i], Trs.from_translation(math.Vec3.new(1.0f32, 0.0f32, 0.0f32)))
+    }
+    assert budget_update_world(mut g) == 1000u64
+}
+
+/// A signed value in [-1, 1] drawn from `t` with `span` steps.
+fn unit_signed(mut t: std.Tape, span: u64) -> f32 {
+    (t.uint_span(0u64, span).to_f32() / span.to_f32()) * 2.0f32 - 1.0f32
+}
+
+/// Random bounded TRS: translation in [-1, 1], unit rotation, scale in
+/// [0.9, 1.1].
+fn random_trs(mut t: std.Tape) -> Trs {
+    let q = math.Quat {
+        x: unit_signed(mut t, 1000u64),
+        y: unit_signed(mut t, 1000u64),
+        z: unit_signed(mut t, 1000u64),
+        w: unit_signed(mut t, 1000u64),
+    }
+    let sx = 0.9f32 + (t.uint_span(0u64, 201u64).to_f32() / 1000.0f32)
+    let sy = 0.9f32 + (t.uint_span(0u64, 201u64).to_f32() / 1000.0f32)
+    let sz = 0.9f32 + (t.uint_span(0u64, 201u64).to_f32() / 1000.0f32)
+    Trs {
+        translation: math.Vec3.new(unit_signed(mut t, 1000u64), unit_signed(mut t, 1000u64),
+                                   unit_signed(mut t, 1000u64)),
+        rotation: math.Quat.normalize_or_identity(q),
+        scale: math.Vec3.new(sx, sy, sz),
+    }
+}
+
+/// Random tree of up to 32 nodes with random local TRS; the root gets one too.
+fn random_tree(mut t: std.Tape, mut g: SceneGraph) -> Vec<NodeId> {
+    let ids = Vec.new<NodeId>()
+    ids.push(g.root())
+    let _ = g.set_local(g.root(), random_trs(mut t))
+    let n = t.uint_span(1u64, 32u64)
+    for _ in 0..n {
+        let parent = ids[t.pick(ids.len())]
+        let id = g.add(parent, NodeDesc { local: random_trs(mut t) }, Payload.None) ?? NODE_NONE
+        assert !id.is_none()
+        ids.push(id)
+    }
+    ids
+}
+
+test "transform: property - world equals the parent chain product" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let g = SceneGraph.new()
+        let ids = random_tree(mut t, mut g)
+        let _ = g.update_world()
+        for i in 0..ids.len() {
+            let chain = Vec.new<NodeId>()
+            let cur = ids[i]
+            while !cur.is_none() {
+                chain.push(cur)
+                if g.get(cur) is .Some(n) { cur = n.parent() } else { cur = NODE_NONE }
+            }
+            let acc = math.Mat4.IDENTITY
+            let k = chain.len()
+            while k > 0u64 {
+                k -= 1u64
+                acc = math.Mat4.mul(acc, Trs.to_mat4(local_view(g, chain[k])))
+            }
+            assert close_mat(acc, world_view(g, ids[i]))
+        }
+        true
+    }
+}
+
+test "transform: property - world matrices stay finite" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let g = SceneGraph.new()
+        let ids = random_tree(mut t, mut g)
+        let _ = g.update_world()
+        for i in 0..ids.len() {
+            assert math.Mat4.is_finite(world_view(g, ids[i]))
+        }
+        true
+    }
+}
+
+/// World matrix of a scene node.
+fn scene_world(s: Scene, id: NodeId) -> math.Mat4 {
+    if Scene.node(s, id) is .Some(n) { n.world() } else { math.Mat4.IDENTITY }
+}
+
+/// Local TRS of a scene node.
+fn scene_local(s: Scene, id: NodeId) -> Trs {
+    if Scene.node(s, id) is .Some(n) { n.local() } else { TRS_IDENTITY }
+}
+
+/// Asserts that the world +Z (objects) or -Z (cameras) maps to the target.
+fn points_at(world: math.Mat4, axis: math.Vec3, expected: math.Vec3) {
+    let fwd = math.Mat4.transform_vector3(world, axis)
+    assert close(fwd.x, expected.x)
+    assert close(fwd.y, expected.y)
+    assert close(fwd.z, expected.z)
+}
+
+test "transform: look_at matches three.js object and camera conventions" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let target = math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+    let obj = Scene.add_group(mut s, r, "obj", NodeDesc {})?
+    assert Scene.look_at(mut s, obj, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, obj), math.Vec3.Z, target)
+
+    let cam = Scene.add_camera(mut s, r, "cam", NodeDesc {})?
+    assert Scene.look_at(mut s, cam, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, cam), math.Vec3.NEG_Z, target)
+
+    let start = Trs {
+        translation: math.Vec3.new(5.0f32, 0.0f32, 0.0f32),
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.splat(2.0f32),
+    }
+    assert Scene.set_local(mut s, obj, start)
+    let _ = Scene.update_world(mut s)
+    assert Scene.look_at(mut s, obj, math.Vec3.new(5.0f32, 0.0f32, 9.0f32), math.Vec3.Y)
+    assert scene_local(s, obj).translation == start.translation
+    assert scene_local(s, obj).scale == start.scale
+
+    let parent = Scene.add_group(mut s, r, "p", NodeDesc {})?
+    assert Scene.set_local(mut s, parent, Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.from_rotation_y(std.f32.PI * 0.5f32),
+        scale: math.Vec3.ONE,
+    })
+    let child = Scene.add_group(mut s, parent, "ch", NodeDesc {})?
+    let _ = Scene.update_world(mut s)
+    assert Scene.look_at(mut s, child, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, child), math.Vec3.Z, target)
+}
+
+test "transform: look_at is finite on degenerate inputs" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let n = Scene.add_group(mut s, r, "n", NodeDesc {})?
+    assert Scene.set_local(mut s, n, Trs.from_translation(math.Vec3.new(1.0f32, 2.0f32, 3.0f32)))
+    let _ = Scene.update_world(mut s)
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 3.0f32), math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 9.0f32), math.Vec3.Z)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 9.0f32), math.Vec3.ZERO)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    let before = scene_local(s, n)
+    let bad = math.Vec3 { x: std.f32.INFINITY, y: 0.0f32, z: 0.0f32 }
+    assert !Scene.look_at(mut s, n, bad, math.Vec3.Y)
+    assert scene_local(s, n) == before
+}
+
+test "transform: attach preserves the world matrix" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc {})?
+    assert Scene.set_local(mut s, a, Trs {
+        translation: math.Vec3.new(1.0f32, 2.0f32, 3.0f32),
+        rotation: math.Quat.from_rotation_y(0.5f32),
+        scale: math.Vec3.splat(2.0f32),
+    })
+    assert Scene.set_local(mut s, b, Trs {
+        translation: math.Vec3.new(-1.0f32, 0.0f32, 4.0f32),
+        rotation: math.Quat.from_rotation_x(0.25f32),
+        scale: math.Vec3.splat(1.5f32),
+    })
+    let child = Scene.add_group(mut s, a, "child", NodeDesc { local: Trs {
+        translation: math.Vec3.new(0.5f32, 1.0f32, 0.0f32),
+        rotation: math.Quat.from_rotation_z(0.3f32),
+        scale: math.Vec3.splat(1.2f32),
+    } })?
+    let _ = Scene.update_world(mut s)
+    let w0 = scene_world(s, child)
+    let l0 = scene_local(s, child)
+    Scene.attach(mut s, child, b)?
+    let _ = Scene.update_world(mut s)
+    assert close_mat(w0, scene_world(s, child))
+    if Scene.node(s, child) is .Some(n) { assert n.parent() == b } else { assert false }
+    assert scene_local(s, child) != l0
+}
+
+test "transform: attach rejects a degenerate transform" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc {})?
+    let child = Scene.add_group(mut s, a, "child", NodeDesc { local: Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.ZERO,
+    } })?
+    let _ = Scene.update_world(mut s)
+    let w0 = scene_world(s, child)
+    let rejected = try { Scene.attach(mut s, child, b)?; false }
+        catch {
+            SceneError.DegenerateTransform { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert rejected
+    if Scene.node(s, child) is .Some(n) { assert n.parent() == a } else { assert false }
+    assert scene_world(s, child) == w0
+}

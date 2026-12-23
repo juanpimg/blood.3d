@@ -5,5 +5,6 @@ Package {
     deps: [
         Dep { name: "blood3d.core", source: .Path { path: "../pkg/blood3d/core" } }
         Dep { name: "blood3d.testing", source: .Path { path: "../pkg/blood3d/testing" } }
+        Dep { name: "blood3d.scene", source: .Path { path: "../pkg/blood3d/scene" } }
     ]
 }
