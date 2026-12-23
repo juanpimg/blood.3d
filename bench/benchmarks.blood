@@ -1,0 +1,25 @@
+namespace blood3d.bench
+
+/// Micro-benchmark of the generational arena: one insert and one remove per
+/// step. The removed value feeds the step counter so nothing is dead code.
+pub fn bench_arena_insert_remove(mut b: std.perf.Bencher) -> u64 {
+    let arena = blood3d.core.Arena.new<u64>()
+    let rounds = 0u64
+    while b.step() {
+        let h = arena.insert(rounds)
+        if arena.remove(h).is_some() { rounds = rounds + 1u64 }
+    }
+    rounds
+}
+
+/// Micro-benchmark of handle validation: one live handle resolved through
+/// `Arena.get` per step, counting the hits.
+pub fn bench_handle_validate(mut b: std.perf.Bencher) -> u64 {
+    let arena = blood3d.core.Arena.new<u64>()
+    let h = arena.insert(7u64)
+    let hits = 0u64
+    while b.step() {
+        if arena.get(h).is_some() { hits = hits + 1u64 }
+    }
+    hits
+}

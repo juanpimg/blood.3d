@@ -1,0 +1,21 @@
+namespace blood3d.spikes
+
+linear struct Token { id: u64 }
+fn take(move o: Option<Token>) -> u64 {
+    match move o {
+        .Some(t) => { let Token { id } = move t; id },
+        .None => 0,
+    }
+}
+test "spike 05: linear values inside Option and Vec" {
+    assert take(.Some(Token { id: 7 })) == 7
+    assert take(.None) == 0
+    let v = Vec.new_linear<Token>()
+    v.push_linear(Token { id: 9 })
+    assert v.len() == 1
+    let got: Token = try { v.pop_linear()? } catch { std.NotFound { .. } => Token { id: 0 } }
+    let Token { id } = move got
+    assert id == 9
+    v.push_linear(Token { id: 11 })
+    std.Vec.drain_with(move v) { move t => { let Token { id } = move t; assert id == 11 } }
+}

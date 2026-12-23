@@ -1,0 +1,139 @@
+# Arquitectura
+
+Resumen de la arquitectura de blood.3d a partir de §2 del roadmap
+([`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md)).
+El roadmap es la especificación: si algo diverge, manda el roadmap.
+
+## 1. Árbol de módulos
+
+```text
+pkg/blood3d/
+├── core/                  blood3d.core          ids, Handle, Arena<T>, Names, errores POD, mathdet
+├── resource/              blood3d.resource      buffers/texturas CPU, MemoryBudget, revisiones
+├── geometry/              blood3d.geometry      layouts, Geometry, MeshData, primitivas, bounds, BVH
+├── material/              blood3d.material      MaterialKind, Material, estados, slots de textura
+│   └── procedural/        blood3d.material.procedural
+├── shader/                blood3d.shader        WGSL como dato, variantes compile-time, referencia CPU
+├── scene/                 blood3d.scene         Node/Scene, stores, cámara, luz, Skin/Morph/Instance, picking
+├── animation/             blood3d.animation     clips, tracks tipados, mixer, acciones
+├── controls/              blood3d.controls      orbit/map/fly/transform como estado puro
+├── render/                blood3d.render        RenderList, culling, claves, servicio Renderer
+│   ├── cpu/               blood3d.render.cpu    OPCIONAL: rasterizador software determinista
+│   ├── gpu/               blood3d.render.gpu    grabación sobre gpu.Gpu, arenas, pipelines
+│   └── post/              blood3d.render.post   PassGraph, bloom, FXAA, tonemap, grading
+├── assets/                blood3d.assets        ByteSource, AssetStore, caché LRU, streaming
+├── loaders/               blood3d.loaders       tipos comunes, registro cerrado por MIME/extensión
+│   ├── gltf/              blood3d.loaders.gltf
+│   ├── obj/               blood3d.loaders.obj
+│   ├── formats/           blood3d.loaders.formats   PLY, STL, 3MF, FBX…
+│   ├── textures/          blood3d.loaders.textures  KTX2, EXR, HDR, DDS…
+│   └── io/                blood3d.loaders.io        HOST: Fs, MmapSource
+├── debug/                 blood3d.debug         helpers, stats, inspector, overlays
+├── testing/               blood3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
+├── spikes/                blood3d.spikes        TEST-ONLY: features del compilador 0.0.19
+└── host/                  blood3d.host          viewport, mensajes, bucle de app
+    ├── ui/                blood3d.host.ui       ventana nativa y presentación (pkg/ui)
+    ├── native/            blood3d.host.native   proveedor wgpu-native + surface
+    ├── web/               blood3d.host.web      ui.web + WebGPU + canvas (wasm32)
+    │   └── gl/            blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
+    └── headless/          blood3d.host.headless APP: CLI de render y assets (no es host de la biblioteca)
+
+bindings/                                         FFI fuera del núcleo: draco, basisu
+examples/
+```
+
+El namespace coincide con el nombre del paquete y cada paquete vive en
+`pkg/blood3d/<nombre>/`. La tabla generada de paquetes estará en
+[`docs/packages.md`](packages.md), generada desde los `package.blood` con check
+de diff en CI.
+
+## 2. Frontera núcleo / hosts / bindings
+
+**Reglas duras.**
+
+- Las dependencias van en un solo sentido. `scene` no depende de `render`;
+  `render` no depende de `render.gpu`; ningún paquete del núcleo depende de un
+  host, de `bindings/*` ni de las apps.
+- Solo `host/*`, `bindings/*`, `loaders.io` y las apps pueden nombrar FFI,
+  `std.sys` o `ui`. Un grep en CI lo verifica.
+- Las dependencias test-only (`verify`, `image` cuando solo se usa para
+  goldens) no entran en un bundle de producción.
+- `blood3d.assets` declara solo la interfaz `ByteSource` y `SliceSource`. Los
+  proveedores viven fuera: `MmapSource` en `loaders.io` y `FetchSource` en
+  `host.web`.
+- La tabla de paquetes se genera desde los ficheros `package.blood` en
+  `docs/packages.md` y la CI falla si hay diff: el árbol y la tabla no pueden
+  separarse de la realidad del código.
+
+La tabla completa de capa, runtime, target y test/build por paquete está en
+§2.2 del roadmap.
+
+## 3. Modelo de objetos, dueños y cierre
+
+`Object3D` no es una clase: la identidad es un `NodeId` de 8 bytes, el estado
+vive en `Node` y la especialización en un `Payload` (`None`, `Group`,
+`Mesh(MeshId)`, `Camera(CameraId)`, `Light(LightId)`). Los datos de malla,
+cámara, luz, material, skin, morph e instancia viven en stores laterales
+indexados por id. La arena es el único dueño de los nodos; los ids no poseen
+nada.
+
+**Dos dueños distintos por recurso.** El paquete de dominio es dueño del
+**tipo y el layout** (`Material` en `blood3d.material`, `Geometry` en
+`blood3d.geometry`); la `Scene` es dueña de la **vida** a través de sus stores.
+Un tipo no se libera nunca por su cuenta: `Scene.close()` es el único cierre
+público.
+
+| Store | Dueño del tipo | Dueño de la vida | Contenido |
+|---|---|---|---|
+| `MeshStore` | `scene` | `Scene` | `MeshId`: geometría, material, ids de instancia/skin/morph, bounds, flags |
+| `CameraStore` | `scene` | `Scene` | `CameraId` |
+| `LightStore` | `scene` | `Scene` | `LightId` |
+| `MaterialStore` | `material` | `Scene` | `MaterialId` |
+| `GeometryStore` | `geometry` | `Scene` | `GeometryId` |
+| `SkinStore` | `scene` | `Scene` | `SkeletonId`: joints (`NodeId`), inverse bind, revisión |
+| `MorphStore` | `scene` | `Scene` | `MorphId`: targets y pesos |
+| `InstanceStore` | `scene` | `Scene` | `InstanceId`: matrices y colores por instancia |
+| `MaterialExtStore` | `material` | `Scene` | IOR, coat, transmisión y demás parámetros extendidos |
+| `LightShadowStore` | `scene` | `Scene` | atlas, bias, radio y normal bias por luz |
+| `UserDataStore` | `scene` | `Scene` | datos tipados por nodo (`userData` equivalente) |
+
+**Regla de vida y destroy.**
+
+- Un id guarda índice y generación. Toda referencia entre stores es un id +
+  generación, nunca un puntero. Un id muerto no resuelve: los accesos devuelven
+  `Option.None`.
+- `SkinStore` valida la lista de joints en cada `update_world`. Si un joint
+  murió, la skin se marca inválida, se registra un error tipado y la malla cae a
+  bind pose documentada. Un `SkeletonId` no puede sobrevivir con joints
+  generacionalmente viejos.
+- `Scene.close()` sigue un único orden: grafo → payloads → stores de
+  material/geometría → skin/morph/instance → `ResourceStore.release` y `gc` solo
+  de lo que el `LeaseTracker` confirme fuera de vuelo → espera de fences →
+  auditoría de contadores por store (debe dar 0). El cierre de la app añade
+  `AssetStore.close()` después de las escenas, con la misma auditoría.
+- `SceneGraph.destroy` es privado o se documenta explícitamente que no libera
+  payloads; el camino público es `Scene.destroy_node`. `Scene.add_mesh` valida
+  el padre antes de insertar o hace rollback con `errdefer`.
+- La auditoría de handles vivos al cerrar es una salida de M8, M15 y M22, y
+  cubre **todas** las arenas, no solo los assets.
+
+**Multi-escena.** `RenderList` y `GpuResources` llevan un `SceneId` y rechazan
+ids de otra escena con un error tipado; `Names`/`StrId` son por escena y no
+comparables entre escenas. Hay un test negativo con dos escenas y dos devices.
+
+**Layouts.** Un layout se congela solo cuando tiene sus campos finales, y lo
+congela su dueño con un test de `std.mem.size_of` en el hito que lo cierra.
+Cada tipo tiene un `LayoutVersion` y una tabla campo a campo en
+[`docs/layouts.md`](layouts.md). Si el layout final no cabe en el techo, se
+decide por escrito (empaquetar ids, mover un campo a un store lateral) y no se
+recorta una feature en silencio.
+
+## 4. Decisiones abiertas y desviaciones
+
+El registro canónico de preguntas abiertas es §7 del roadmap (`Q-01`–`Q-12`).
+Las desviaciones de un hito se registran en su documento de cierre
+(`docs/m0-closure.md` para M0). La primera desviación conocida de M0: la
+ejecución de tests en `wasm32` queda pendiente de soporte del compilador o de un
+runtime (decisión abierta **Q-12**), así que el carril wasm de M0 es de
+compilación (`blood check`, `blood build --target wasm32-unknown-unknown` y
+size gate), no de ejecución.

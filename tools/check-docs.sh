@@ -1,0 +1,46 @@
+#!/bin/sh
+# check-docs: the documentation gates (roadmap §5.7).
+#
+#   tools/check-docs.sh
+#
+# 1. B3D registry: every emitted code is registered and vice versa.
+# 2. Doc comments: every `pub fn|struct|enum|const|trait|service|layer` has a
+#    `///` immediately before it (attributes such as @derive may sit between
+#    the doc comment and the item).
+# 3. Context budgets: AGENTS.md line limits (and llms.* sizes when present).
+# 4. Cited commands: every command in AGENTS.md and the blood3d skill exists.
+set -eu
+cd "$(dirname "$0")/.."
+
+tools/check-b3d.sh
+
+bad=0
+for f in $(find pkg examples bench -type f -name '*.blood' \
+        -not -path '*/.blood/*' | sort); do
+    out=$(awk -v file="$f" '
+        { line[NR] = $0 }
+        END {
+            for (i = 1; i <= NR; i++) {
+                if (line[i] ~ /^[[:space:]]*pub[[:space:]]+(fn|struct|enum|const|trait|service|layer)([^A-Za-z0-9_]|$)/) {
+                    j = i - 1
+                    while (j >= 1 && line[j] ~ /^[[:space:]]*@/) j--
+                    if (j < 1 || line[j] !~ /^[[:space:]]*\/\/\//)
+                        printf "%s:%d: %s\n", file, i, line[i]
+                }
+            }
+        }
+    ' "$f")
+    if [ -n "$out" ]; then
+        printf '%s\n' "$out" >&2
+        bad=1
+    fi
+done
+if [ "$bad" -ne 0 ]; then
+    echo "docs: pub items without a doc comment" >&2
+    exit 1
+fi
+
+tools/check-context.sh
+tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md
+
+echo "ok: docs gates"

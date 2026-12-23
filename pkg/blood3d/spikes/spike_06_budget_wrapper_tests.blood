@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+@budget(max_heap_allocs: 0)
+priv fn sum_no_alloc(xs: [u64]) -> u64 {
+    let total = 0u64
+    for x in xs { total += x }
+    total
+}
+test "spike 06: @budget on a private test wrapper" {
+    assert sum_no_alloc([1u64, 2u64, 3u64]) == 6
+}

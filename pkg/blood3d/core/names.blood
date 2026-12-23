@@ -1,0 +1,40 @@
+namespace blood3d.core
+
+/// Interned string id: `index` into one `Names` and the `owner` that issued it.
+/// An id is only meaningful in the interner that produced it.
+@derive(Copy, Eq, Show)
+pub struct StrId { pub index: u32, pub owner: u32 }
+
+/// String interner owned by one scene: it deduplicates text and hands out
+/// `StrId`s tagged with `owner`.
+pub struct Names { owner: u32, entries: Vec<str>, index: Map<str, u32> }
+
+/// Narrows an entry count to the `u32` id space. Traps instead of truncating
+/// when a `Names` would exceed `std.u32.MAX` entries.
+fn narrow_index(n: u64) -> u32 requires n <= std.u32.MAX_U64 { n.to_u32() }
+
+/// Empty interner for `owner`.
+pub fn Names.new(owner: u32) -> Names {
+    Names { owner, entries: Vec.new(), index: Map.new() }
+}
+
+/// Interns `s` and returns the same `StrId` for equal text. The text is copied
+/// once into `entries` and once as the map key. Traps past `std.u32.MAX`
+/// entries.
+pub fn Names.intern(mut n: Names, s: str) -> StrId {
+    if n.index.lookup(s) is .Some(i) { return StrId { index: i, owner: n.owner } }
+    let i = narrow_index(n.entries.len())
+    n.entries.push(s.clone())
+    n.index.insert(s.clone(), i)
+    StrId { index: i, owner: n.owner }
+}
+
+/// Text behind `id`, or `.None` when `id` came from another interner or names
+/// no entry. The returned view borrows this interner.
+pub fn Names.resolve(n: Names, id: StrId) -> Option<view str> {
+    if id.owner != n.owner { return .None }
+    n.entries.get_view(id.index.to_u64())
+}
+
+/// Number of distinct interned strings.
+pub fn Names.len(n: Names) -> u64 { n.entries.len() }

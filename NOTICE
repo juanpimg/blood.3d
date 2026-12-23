@@ -1,0 +1,21 @@
+# NOTICE
+
+blood.3d
+Copyright (c) 2026 blood.3d contributors
+
+## Dependencias directas previstas
+
+Todas MIT, de Anomaly, servidas desde el toolchain Blood 0.0.19:
+
+- Blood std
+- `verify`
+- `image`
+- `gpu`
+
+Cada paquete que se vendorice añadirá aquí su texto de licencia en el mismo PR
+que lo introduzca.
+
+## Referencia de paridad
+
+- three.js **r188** (MIT): se usa solo como referencia de comportamiento y de
+  cobertura de paridad. **No se distribuye** ni se enlaza en los artefactos.

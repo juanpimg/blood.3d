@@ -1,0 +1,21 @@
+namespace wasm_smoke
+
+/// Smoke entry for `wasm32-unknown-unknown`: exercises `Handle`, `ID_NONE`,
+/// `Names` and `Arena`. Returns 0 when all of them behave, or the number of
+/// the failing check.
+pub fn main() -> u8 {
+    let names = blood3d.core.Names.new(1)
+    let id = names.intern("wasm")
+    if names.resolve(id).is_none() { return 1u8 }
+    if !blood3d.core.ID_NONE.is_none() { return 2u8 }
+    let arena = blood3d.core.Arena.new<u64>()
+    let h = arena.insert(42)
+    if arena.get(h) is .Some(v) {
+        if v.to_owned() != 42 { return 3u8 }
+    } else {
+        return 3u8
+    }
+    let _ = arena.remove(h)
+    if arena.get(h).is_some() { return 4u8 }
+    0u8
+}

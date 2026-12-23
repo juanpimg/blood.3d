@@ -1,0 +1,164 @@
+namespace blood3d.bench
+
+/// Exit code: the candidate has no regression.
+const EXIT_OK: u8 = 0u8
+/// Exit code: the candidate regresses the reference.
+const EXIT_REGRESSION: u8 = 1u8
+/// Exit code: bad usage or an unreadable baseline.
+const EXIT_USAGE: u8 = 2u8
+
+/// Usage line of the comparator.
+fn usage() -> str {
+    "usage: blood3d.bench.main --compare <base.json> <cand.json> | --budgets [ID]"
+}
+
+/// Reads and decodes one baseline, or `.None` when the file is unreadable or
+/// is not a valid `Baseline`.
+fn load(path: str) -> Option<blood3d.testing.Baseline> needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => return .None,
+        std.Malformed { .. } => return .None,
+    }
+    try { .Some(std.json.decode<blood3d.testing.Baseline>(text)?) }
+    catch { std.json.Bad { .. } => .None }
+}
+
+/// Writes `s` and a newline to stdout, ignoring I/O errors.
+fn write_line(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(s) ?? ()
+    std.sys.Stdio.write_out("\n") ?? ()
+}
+
+/// Growth of `cand` over `base` in per-mille, or 0 when `base` is 0.
+fn growth_permille(base: u64, cand: u64) -> u64 {
+    if base == 0u64 { return 0u64 }
+    let delta = std.u64.saturating_sub(cand, base)
+    std.u64.saturating_mul(delta, 1000u64) / base
+}
+
+/// Per-mille as a percentage with one decimal: 51 -> "5.1".
+fn percent(permille: u64) -> str {
+    let whole = permille / 10u64
+    let tenth = permille % 10u64
+    "${whole}.${tenth}"
+}
+
+/// One human-readable line for `r`.
+fn describe(r: blood3d.testing.Regression) -> str {
+    match r {
+        blood3d.testing.Regression.Time { name, base_ns, cand_ns } => {
+            let p = growth_permille(base_ns, cand_ns)
+            "regression: time $name +${percent(p)}% ($base_ns -> $cand_ns ns)"
+        }
+        blood3d.testing.Regression.Memory { name, base_bytes, cand_bytes } => {
+            let p = growth_permille(base_bytes, cand_bytes)
+            "regression: memory $name +${percent(p)}% ($base_bytes -> $cand_bytes B)"
+        }
+        blood3d.testing.Regression.Noisy { name, spread_permille } =>
+            "regression: noisy $name spread ${spread_permille}/1000"
+        blood3d.testing.Regression.MissingMetric { name } =>
+            "regression: missing metric $name"
+        blood3d.testing.Regression.Hardware { base, cand } =>
+            "regression: hardware $base -> $cand"
+    }
+}
+
+/// One human-readable line for `v`.
+fn describe_violation(v: BudgetViolation) -> str {
+    match v {
+        BudgetViolation.SubsetOverSuperset { subset, superset } =>
+            "budget: subset $subset exceeds superset $superset",
+        BudgetViolation.UnknownSuperset { subset, superset } =>
+            "budget: $subset names unknown superset $superset",
+        BudgetViolation.OrderedFieldsBroken { id } =>
+            "budget: $id has ordered fields out of order",
+        BudgetViolation.MissingUnit { id } => "budget: $id has no unit",
+        BudgetViolation.DuplicateId { id } => "budget: duplicate id $id",
+    }
+}
+
+/// One human-readable line for `b`, every field named.
+fn describe_budget(b: view Budget) -> str {
+    "${b.id} unit=${b.unit} primary=${b.primary} secondary=${b.secondary} tertiary=${b.tertiary} gate=${b.gate} since=${b.since} subset_of=${b.subset_of} ordered=${b.ordered} state=${b.state}"
+}
+
+/// Body of `--budgets [ID]` found at `args[at]`: with an ID prints that row;
+/// without it validates the whole table and prints every violation. Exit 0
+/// when the table is valid (or the row exists), 1 on violations and 2 on an
+/// unknown ID.
+fn budgets_main(args: [str], at: u64) -> u8 needs { std.sys.Stdio } {
+    let id_at = at + 1u64
+    if args.len() > id_at {
+        if find(BUDGETS, args[id_at]) is .Some(b) {
+            write_line(describe_budget(b))
+            return EXIT_OK
+        }
+        std.sys.Stdio.eprintln("error: unknown budget ${args[id_at]}")
+        return EXIT_USAGE
+    }
+    let violations = check_hierarchy(BUDGETS)
+    for i in 0..violations.len() {
+        write_line(describe_violation(violations[i]))
+    }
+    if violations.len() > 0u64 {
+        return EXIT_REGRESSION
+    }
+    write_line("ok: ${BUDGETS.len()} budgets valid")
+    EXIT_OK
+}
+
+/// Body of `main`, inside the host layer.
+fn compare_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    for i in 0..args.len() {
+        if args[i] == "--budgets" {
+            return budgets_main(args, i)
+        }
+    }
+    let base_path = ""
+    let cand_path = ""
+    let found = for i in 0..args.len() {
+        if args[i] == "--compare" && i + 2u64 < args.len() {
+            base_path = args[i + 1u64].clone()
+            cand_path = args[i + 2u64].clone()
+            break true
+        }
+    } else { false }
+    if !found {
+        std.sys.Stdio.eprintln(usage())
+        return EXIT_USAGE
+    }
+    let base = match load(base_path) {
+        .Some(b) => b,
+        .None => {
+            std.sys.Stdio.eprintln("error: cannot read baseline $base_path")
+            return EXIT_USAGE
+        }
+    }
+    let cand = match load(cand_path) {
+        .Some(b) => b,
+        .None => {
+            std.sys.Stdio.eprintln("error: cannot read baseline $cand_path")
+            return EXIT_USAGE
+        }
+    }
+    let regressions = blood3d.testing.Baseline.compare(
+        base, cand, blood3d.testing.CompareLimits {})
+    if regressions.len() == 0u64 {
+        write_line("ok: no regressions")
+        return EXIT_OK
+    }
+    for i in 0..regressions.len() {
+        write_line(describe(regressions[i].clone()))
+    }
+    EXIT_REGRESSION
+}
+
+/// Entry point of the comparator: `blood run blood3d.bench.main --
+/// --compare <base.json> <cand.json>`.
+///
+/// Exit 0 without regressions, 1 with one printed line per regression and 2 on
+/// bad usage or an unreadable baseline.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { compare_main() }
+}

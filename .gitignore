@@ -7,6 +7,11 @@
 /dist/
 /target/
 
+# CI bench output (bench/baselines/m0.json is the committed baseline)
+/bench/out/
+/bench/baselines/ci.json
+/bench/baselines/*.lock
+
 # Scratch de planificación y SDD
 .superpowers/
 

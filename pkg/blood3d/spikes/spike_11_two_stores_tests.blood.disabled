@@ -1,0 +1,39 @@
+namespace blood3d.spikes
+
+// Spike 11 rojo en Blood 0.0.19: no se pueden prestar dos stores a la vez
+// destructureando un `mut p: Pair`. Fallback adoptado (docs/spikes.md):
+// funciones libres con ambos stores como parámetros, `fill(mut p.a, mut p.b)`,
+// que sí compila y pasa.
+//
+// El snippet del plan escribía `let Pair { mut a, mut b } = p`; en 0.0.19 los
+// bindings de patrón no admiten `mut`:
+//
+//   [load] rejected syntax_error: pattern bindings cannot be marked `mut`:
+//   pattern matching binds a value or copy rather than an in-place mutable
+//   alias into the scrutinee — omit `mut` to bind a local copy, or reconstruct
+//   and assign back to the scrutinee (spike_11_two_stores_tests.blood:5:16)
+//
+// Quitando los `mut` del patrón (la intención del spike), el compilador sigue
+// rechazándolo porque las bindings son copias de solo lectura:
+//
+//   [lower] unsupported ownership: BIR ownership rule BorrowedWrite: mutating
+//   or dropping a borrowed or lending slot (spike_11_two_stores_tests.blood:5:5)
+//   --> spike_11_two_stores_tests.blood:5:5
+//     |
+//   5 |     let Pair { a, b } = p
+//     |     -------------------- bound here
+//   6 |     a.push(1)
+//   7 |     b.push(2)
+
+struct Pair { a: Vec<u64>, b: Vec<u64> }
+fn fill(mut p: Pair) {
+    let Pair { a, b } = p
+    a.push(1)
+    b.push(2)
+}
+test "spike 11: destructure to borrow two stores at once" {
+    let p: Pair = Pair { a: Vec.new(), b: Vec.new() }
+    fill(mut p)
+    assert p.a.len() == 1
+    assert p.b.len() == 1
+}

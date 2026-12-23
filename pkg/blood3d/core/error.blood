@@ -1,0 +1,65 @@
+namespace blood3d.core
+
+/// POD error of the core: small, copyable and mapped to a stable `B3D-XXXX`
+/// code.
+@derive(Copy, Eq, Show)
+pub enum CoreError {
+    /// A handle's slot or generation is not live.
+    InvalidHandle { index: u32, generation: u32 }
+    /// A `StrId` is not in this interner.
+    NameNotFound { index: u32, owner: u32 }
+    /// A store cannot grow to `requested` entries.
+    CapacityExceeded { requested: u64 }
+    /// Allocating `requested` bytes failed.
+    OutOfMemory { requested: u64 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0001` .. `B3D-0004`.
+pub fn CoreError.b3d_id(e: CoreError) -> str {
+    match e {
+        .InvalidHandle { .. } => "B3D-0001",
+        .NameNotFound { .. } => "B3D-0002",
+        .CapacityExceeded { .. } => "B3D-0003",
+        .OutOfMemory { .. } => "B3D-0004",
+    }
+}
+
+/// Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+/// `out`, allocating nothing beyond what the caller's `Bytes` already owns.
+pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes) {
+    out.push_str(e.b3d_id())
+    out.push_str(": ")
+    match e {
+        .InvalidHandle { index, generation } => {
+            out.push_str("invalid handle (index=")
+            out.push_u64(index.to_u64())
+            out.push_str(" generation=")
+            out.push_u64(generation.to_u64())
+            out.push_str(")")
+        }
+        .NameNotFound { index, owner } => {
+            out.push_str("name not found (index=")
+            out.push_u64(index.to_u64())
+            out.push_str(" owner=")
+            out.push_u64(owner.to_u64())
+            out.push_str(")")
+        }
+        .CapacityExceeded { requested } => {
+            out.push_str("capacity exceeded (requested=")
+            out.push_u64(requested)
+            out.push_str(")")
+        }
+        .OutOfMemory { requested } => {
+            out.push_str("out of memory (requested=")
+            out.push_u64(requested)
+            out.push_str(")")
+        }
+    }
+    out.push_str(" · suggestion: ")
+    out.push_str(match e {
+        .InvalidHandle { .. } => "check index and generation, or use ID_NONE",
+        .NameNotFound { .. } => "intern the name in this Names before resolving it",
+        .CapacityExceeded { .. } => "raise the store's capacity or free entries",
+        .OutOfMemory { .. } => "free memory or lower the requested size",
+    })
+}

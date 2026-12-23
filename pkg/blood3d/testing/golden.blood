@@ -1,0 +1,106 @@
+namespace blood3d.testing
+
+/// Bytes per RGBA8 pixel.
+const RGBA_BYTES: u64 = 4u64
+
+/// Per-mille denominator used by `GoldenDiff.within`.
+const PER_MILLE: u64 = 1000u64
+
+/// An expected RGBA8 image: the reference side of a golden comparison.
+@derive(Eq, Show)
+pub struct Golden { pub w: u32, pub h: u32, pub pixels: Vec<u8> }
+
+/// Difference between two goldens.
+@derive(Copy, Eq, Show)
+pub struct GoldenDiff { pub max_delta: u8, pub affected: u64, pub total: u64 }
+
+/// Error of building or comparing goldens.
+///
+/// There is no "not RGBA" variant: `image.decode_into` always emits RGBA8, so
+/// a decoded buffer is validated by its byte count (`PixelCountMismatch`).
+@derive(Copy, Eq, Show)
+pub enum GoldenError {
+    /// The pixel buffer is empty.
+    Empty
+    /// The two goldens have different dimensions or byte lengths.
+    SizeMismatch { expected: u64, actual: u64 }
+    /// The pixel buffer is not `w * h * 4` bytes.
+    PixelCountMismatch { w: u32, h: u32, bytes: u64 }
+}
+
+/// Absolute difference between two 8-bit samples.
+fn channel_delta(a: u8, b: u8) -> u8 { if a > b { a - b } else { b - a } }
+
+/// Larger of two 8-bit samples.
+fn max_u8(a: u8, b: u8) -> u8 { if a > b { a } else { b } }
+
+/// Builds a golden from tightly packed RGBA8 pixels.
+///
+/// Copies `pixels` into a `Vec` owned by the golden and rejects an empty
+/// buffer or one whose length is not `w * h * 4`.
+pub fn Golden.new(w: u32, h: u32, pixels: [u8]) -> Golden fails { GoldenError } {
+    let bytes = pixels.len()
+    if bytes == 0u64 { fail GoldenError.Empty }
+    let expected = w.to_u64() * h.to_u64() * RGBA_BYTES
+    if bytes != expected {
+        fail GoldenError.PixelCountMismatch { w: w, h: h, bytes: bytes }
+    }
+    Golden { w: w, h: h, pixels: pixels.to_vec() }
+}
+
+/// Decodes a PNG into a golden.
+///
+/// `image.decode_into` always writes RGBA8 pixels even when the PNG header
+/// reports 3 channels (an opaque RGB PNG), so only the decoded byte count is
+/// checked, never `Header.channels`.
+pub fn Golden.from_png(bytes: [u8], caps: image.Caps) -> Golden fails { image.Error, GoldenError } {
+    let out = Vec.new<u8>()
+    let header = image.decode_into(bytes, caps, mut out)?
+    let expected = header.w.to_u64() * header.h.to_u64() * RGBA_BYTES
+    let decoded = out.len()
+    if decoded != expected {
+        fail GoldenError.PixelCountMismatch { w: header.w, h: header.h, bytes: decoded }
+    }
+    Golden { w: header.w, h: header.h, pixels: out }
+}
+
+/// Encodes a golden as PNG.
+pub fn Golden.to_png(g: view Golden) -> Vec<u8> fails { image.Error } {
+    image.png_encode(image.Image { w: g.w, h: g.h, pixels: g.pixels.clone() })?
+}
+
+/// Compares two goldens pixel by pixel.
+///
+/// `max_delta` is the largest per-channel absolute delta over all pixels and
+/// `affected` counts pixels with at least one channel different.
+pub fn Golden.diff(expected: view Golden, actual: view Golden) -> GoldenDiff fails { GoldenError } {
+    if expected.w != actual.w || expected.h != actual.h
+        || expected.pixels.len() != actual.pixels.len() {
+        fail GoldenError.SizeMismatch {
+            expected: expected.pixels.len(),
+            actual: actual.pixels.len(),
+        }
+    }
+    let total = expected.w.to_u64() * expected.h.to_u64()
+    let max_delta = 0u8
+    let affected = 0u64
+    for i in 0..total {
+        let at = i * RGBA_BYTES
+        let dr = channel_delta(expected.pixels[at], actual.pixels[at])
+        let dg = channel_delta(expected.pixels[at + 1u64], actual.pixels[at + 1u64])
+        let db = channel_delta(expected.pixels[at + 2u64], actual.pixels[at + 2u64])
+        let da = channel_delta(expected.pixels[at + 3u64], actual.pixels[at + 3u64])
+        let d = max_u8(max_u8(dr, dg), max_u8(db, da))
+        if d > 0u8 { affected = affected + 1u64 }
+        if d > max_delta { max_delta = d }
+    }
+    GoldenDiff { max_delta: max_delta, affected: affected, total: total }
+}
+
+/// True when the diff is within `max_lsb` and `max_affected_per_mille`.
+///
+/// The affected-pixel rule is exact in integers:
+/// `affected * 1000 <= total * max_affected_per_mille`, so `1` means 0,1 %.
+pub fn GoldenDiff.within(d: GoldenDiff, max_lsb: u8, max_affected_per_mille: u64) -> bool {
+    d.max_delta <= max_lsb && d.affected * PER_MILLE <= d.total * max_affected_per_mille
+}

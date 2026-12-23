@@ -1,0 +1,64 @@
+# Two lanes, both delegated to tools/ci.sh so CI and a local run are the same.
+#   native: check, tests, lint and every no-GPU gate plus the bench baseline.
+#   wasm:   builds wasm32-unknown-unknown artifacts and enforces the size gate.
+name: ci
+
+on:
+  push:
+    branches: [main, m0-foundation]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OS dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+      - name: Bootstrap Blood
+        # Official installer pinned to the same tag as the toolchain; the
+        # script is deleted after use so it never reaches a later step.
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
+          sh install.sh
+          rm -f install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Pin Blood 0.0.19
+        run: |
+          blood toolchain install 0.0.19
+          blood toolchain default 0.0.19
+      - name: Native lane
+        run: tools/ci.sh native
+
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OS dependencies
+        # clang compiles, lld provides wasm-ld, brotli feeds the size gate.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y brotli clang lld
+      - name: Bootstrap Blood
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/v0.0.19/tools/install/install.sh
+          sh install.sh
+          rm -f install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Pin Blood 0.0.19
+        run: |
+          blood toolchain install 0.0.19
+          blood toolchain default 0.0.19
+      - name: Wasm lane
+        run: tools/ci.sh wasm

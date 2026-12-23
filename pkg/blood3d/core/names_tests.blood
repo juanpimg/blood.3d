@@ -1,0 +1,30 @@
+namespace blood3d.core
+
+test "names: interning is stable and deduplicated" {
+    let n = Names.new(1)
+    let a = n.intern("mesh")
+    let b = n.intern("mesh")
+    let c = n.intern("camera")
+    assert a == b
+    assert a != c
+    assert n.len() == 2
+    if n.resolve(a) is .Some(s) { assert s == "mesh" } else { assert false }
+    if n.resolve(c) is .Some(s) { assert s == "camera" } else { assert false }
+}
+
+test "names: ids never cross interners" {
+    let a = Names.new(1)
+    let b = Names.new(2)
+    let id = a.intern("mesh")
+    assert a.resolve(id).is_some()
+    assert b.resolve(id).is_none()
+}
+
+test "names: StrId is 8 bytes" {
+    assert std.mem.size_of<StrId>() == 8
+}
+
+test "names: resolve rejects an out-of-range index" {
+    let n = Names.new(1)
+    assert n.resolve(StrId { index: 0, owner: 1 }).is_none()
+}

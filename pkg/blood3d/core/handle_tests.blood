@@ -1,0 +1,11 @@
+namespace blood3d.core
+
+test "handle: is 8 bytes" {
+    assert std.mem.size_of<Handle>() == 8
+}
+
+test "handle: ID_NONE names no slot" {
+    assert ID_NONE.is_none()
+    assert !Handle.new(0, FIRST_GENERATION).is_none()
+    assert Handle.new(std.u32.MAX, 0).is_none()
+}

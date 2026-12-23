@@ -1,0 +1,11 @@
+namespace blood3d.spikes
+
+service Answer { fn value() -> u64 }
+layer Answer.Fixed(): Answer { fn value() -> u64 { 42u64 } }
+layer Answer.Doubled(): Answer { fn value() -> u64 { 84u64 } }
+test "spike 04: service with two layers (A)" {
+    provide { Answer.Fixed } { assert Answer.value() == 42 }
+}
+test "spike 04: service with two layers (B)" {
+    provide { Answer.Doubled } { assert Answer.value() == 84 }
+}

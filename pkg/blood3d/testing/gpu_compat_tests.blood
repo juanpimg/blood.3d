@@ -1,0 +1,34 @@
+namespace blood3d.testing.gpu_compat
+
+test "gpu compat: depth-only, 2 MRT, compare sampler, indirect draw and timestamp" {
+    let r = CompatRecorder.new()
+    let depth_only = r.begin_render(0u8, true, .Clear, .Store)
+    let mrt = r.begin_render(2u8, true, .Load, .Store)
+    assert depth_only == 0
+    assert mrt == 1
+    let sampler = SamplerDesc { compare: .LessEqual, address: .ClampToEdge, filter: .Linear }
+    r.sampler(sampler)
+    let draw = IndirectDraw { vertices: 36u32, instances: 10u32, first_vertex: 0u32, first_instance: 0u32 }
+    r.draw_indirect(draw)
+    let q = r.timestamp(mrt, 1000u64, 2500u64)
+    assert q.begin_ns == 1000
+    assert q.end_ns == 2500
+    assert r.len() == 5
+    assert r.op(0) == .Some(CompatOp.BeginRender { pass: 0, colors: 0u8, depth: true, load: .Clear, store: .Store })
+    assert r.op(1) == .Some(CompatOp.BeginRender { pass: 1, colors: 2u8, depth: true, load: .Load, store: .Store })
+    assert r.op(2) == .Some(CompatOp.Sampler { desc: sampler })
+    assert r.op(3) == .Some(CompatOp.IndirectDraw { draw })
+    assert r.op(4) == .Some(CompatOp.Timestamp { query: TimestampQuery { pass: 1u32, begin_ns: 1000u64, end_ns: 2500u64 } })
+    assert r.op(5).is_none()
+}
+
+test "gpu compat: a write read in a later pass without barrier is rejected" {
+    let r = CompatRecorder.new()
+    r.use_resource(0u32, 7u32, true)?
+    let err: Option<(u32, u32, u32)> = try { r.use_resource(1u32, 7u32, false)?; Option.None }
+        catch { CompatError.MissingBarrier { resource, written_in, read_in } =>
+            Option.Some((resource, written_in, read_in)) }
+    assert err == .Some((7u32, 0u32, 1u32))
+    r.barrier(1u32, 7u32)
+    r.use_resource(1u32, 7u32, false)?
+}

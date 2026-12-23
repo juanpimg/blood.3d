@@ -1,0 +1,115 @@
+namespace blood3d.core
+
+/// Pops the top of a non-empty stack. The caller guarantees `xs.len() > 0`;
+/// `truncate` mirrors `Arena`'s own free-list pop (LIFO).
+fn pop_top(mut xs: Vec<u32>) -> u32 {
+    let last = xs.len() - 1
+    let x: u32 = xs[last]
+    xs.truncate(last)
+    x
+}
+
+test "arena: swap_remove keeps the moved value's generation" {
+    let a = Arena<u64>.new()
+    let ha = a.insert(10)
+    let hb = a.insert(20)
+    let hc = a.insert(30)
+    assert a.remove(hb) == .Some(20)
+    assert a.get(hb).is_none()
+    if a.get(ha) is .Some(v) { assert v == 10 } else { assert false }
+    if a.get(hc) is .Some(v) { assert v == 30 } else { assert false }
+    let hd = a.insert(40)
+    assert hd.index == hb.index
+    assert hd.generation == hb.generation + 1
+    assert a.get(hb).is_none()
+    if a.get(hd) is .Some(v) { assert v == 40 } else { assert false }
+}
+
+test "arena: clear invalidates handles and keeps the free order" {
+    let a = Arena<u64>.new()
+    let h0 = a.insert(1)
+    let _ = a.insert(2)
+    a.clear()
+    assert a.len() == 0
+    assert a.get(h0).is_none()
+    let h = a.insert(9)
+    assert h.index == 0
+    assert h.generation == h0.generation + 1
+}
+
+test "arena: with and iteration only see live values" {
+    let a = Arena<u64>.new()
+    let first = a.insert(10)
+    let second = a.insert(20)
+    let _ = a.insert(30)
+    assert (a.with(first, { v => v + 1 }) ?? 0) == 11
+    let _ = a.remove(second)
+    assert a.with(second, { v => v + 1 }).is_none()
+    let seen = Vec.new<u64>()
+    a.for_each { _, v => seen.push(v.to_owned()) }
+    assert seen.len() == 2
+    assert seen[0] == 10
+    assert seen[1] == 30
+    a.for_each_mut { move _, mut v => v += 1 }
+    if a.get(first) is .Some(v) { assert v == 11 } else { assert false }
+}
+
+test "arena: property - stale handles never resolve" {
+    verify.property(seed: 20261223, trials: 400) { mut t =>
+        let a = Arena.new<u64>()
+        let values = Vec.new<Option<u64>>()
+        let generations = Vec.new<u32>()
+        let free = Vec.new<u32>()
+        let issued = Vec.new<Handle>()
+        let steps = t.uint_span(8, 64)
+        for _ in 0..steps {
+            match t.pick(3) {
+                0 => {
+                    let value = t.draw<u64>()
+                    let h = a.insert(value)
+                    if free.len() > 0 {
+                        let reused = pop_top(mut free)
+                        assert h.index == reused
+                    } else {
+                        assert h.index.to_u64() == generations.len()
+                        generations.push(FIRST_GENERATION)
+                        values.push(.None)
+                    }
+                    values[h.index.to_u64()] = .Some(value)
+                    issued.push(h)
+                }
+                1 => {
+                    if issued.len() > 0 {
+                        let h = issued[t.pick(issued.len())]
+                        let live = h.index.to_u64() < generations.len() &&
+                                   generations[h.index.to_u64()] == h.generation
+                        let got = a.remove(h)
+                        if live {
+                            assert got.is_some()
+                            values[h.index.to_u64()] = .None
+                            generations[h.index.to_u64()] += 1
+                            free.push(h.index)
+                        } else {
+                            assert got.is_none()
+                        }
+                    }
+                }
+                _ => {
+                    if issued.len() > 0 {
+                        let h = issued[t.pick(issued.len())]
+                        let live = h.index.to_u64() < generations.len() &&
+                                   generations[h.index.to_u64()] == h.generation
+                        assert a.get(h).is_some() == live
+                    }
+                }
+            }
+        }
+        for i in 0..issued.len() {
+            let h = issued[i]
+            let live = h.index.to_u64() < generations.len() &&
+                       generations[h.index.to_u64()] == h.generation
+            assert a.contains(h) == live
+        }
+        true
+    }
+}

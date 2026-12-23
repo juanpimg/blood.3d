@@ -1,0 +1,45 @@
+# Decisiones de paridad
+
+Las diferencias intencionales con three.js y las decisiones de tier que las
+acompañan. Cada `D-xx` de esta tabla está referenciada desde
+`docs/parity-status.json` (`decision_id`) cuando una familia la necesita, y
+desde `docs/parity-inventory.md` en la columna `Decisión`.
+
+La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
+`docs/parity-manifest.json`.
+
+## Diferencias intencionales (`D-01`..`D-09`)
+
+| ID | three.js | blood.3d | Motivo | Receta de migración | Familias afectadas |
+|---|---|---|---|---|---|
+| D-01 | `Object3D` con herencia y banderas `is*` (`isMesh`, `isLight`…) | `NodeId` + `Node` + `Payload` + stores tipados | Blood no tiene herencia; la composición es nativa | Sustituir `new Mesh(geometry, material)` y los `if (obj.isMesh)` por un alta de nodo con su `kind`/`Payload` en la escena, y discriminar por el payload o el `kind`, nunca por bandera `is*` | M-17, O-01 |
+| D-02 | Mutación in-place (`mesh.position.x = …`, `obj.rotation.y = …`) | `graph.set_local(id, Trs…)` a través del dueño | Préstamos sin setters mágicos: el dueño de la escena controla cuándo cambia el grafo | Leer con `local(id)` solo durante la operación; escribir con `set_local`/`set_trs`; no guardar la referencia al `Trs` entre llamadas ni mutarla después | O-01 |
+| D-03 | `EventDispatcher` por objeto con closures en campos | Mensajes `Msg` tipados en la capa de app | Blood no guarda closures en campos; el despacho es explícito y testeable | Registrar handlers en un dispatcher de app por tipo de `Msg`; el objeto emite un `Msg` con su `NodeId`, no un callback; migrar `addEventListener`/`dispatchEvent` a ese registro | M-17 |
+| D-04 | Objetos `Uniform` mutables compartidos | Descriptores de datos + `FrameRing` | Uniforms por frecuencia, sin estado global mutable ni carreras entre frames | Declarar el layout del uniform como dato, escribir por frame en el `FrameRing` y enlazar por descriptor; eliminar el objeto uniform mutable compartido | M-20 |
+| D-05 | Grafo de nodos en runtime + TSL | Variantes tipadas en compile-time y WGSL como dato | Ligereza: cero objetos `Node` por frame y cero evaluación dinámica del grafo | Identificar las features del grafo, declararlas como variantes compile-time que generan WGSL; el TSL que no tenga variante equivalente se traduce a WGSL como escape o se descarta | S-01, S-02, S-03 |
+| D-06 | `WebGLRenderer` como objeto global con estado implícito | `service Renderer` con `Renderer.Cpu` / `Renderer.Gpu` | Backend inyectable y testable: software determinista y GPU real comparten contrato | Inyectar el servicio `Renderer` (instancia explícita o `needs`) en vez de instanciar un renderer global; el host crea contexto y surface, el servicio solo graba comandos | R-01 |
+| D-07 | Profundidad OpenGL `[-1, 1]` | `[0, 1]` (ZO) por defecto; variantes `*_rh_no` para OpenGL | WebGPU, Metal y Vulkan usan `[0, 1]`; solo el backend WebGL2/OpenGL necesita `[-1, 1]` | Convertir matrices de proyección y clear de profundidad al rango ZO; usar las variantes `_rh_no` únicamente en el backend WebGL2 (R-02) | C-01, C-02, C-03 |
+| D-08 | JS + DOM (`document`, `fetch`, `File`, workers) | Núcleo puro + hosts con traits | Portabilidad nativa y wasm: el núcleo no nombra FFI, `std.sys` ni `ui` | Mover toda dependencia de DOM, red o FS detrás de interfaces de host (`Fs`, `Http`, `Canvas`, colas de mensajes) implementadas por `host.web`/`host.native`; el núcleo recibe bytes y mensajes | LD-01 |
+| D-09 | `L-10` con `Basic`, `PCF`, `PCFSoft` y `VSM` en la misma familia P0 | `L-10` P0 = `Basic`/`PCF`/`PCFSoft`; `VSM` es un overlay aparte, P2 en la partición de M0 (C1-06) | El VSM no cabe en el camino P0 sin lenguaje condicional ("si el presupuesto lo permite"); moverlo a P1 rompería los conteos pinneados del manifiesto (71/87/97/58) | Tratar `VSM` como pase propio sobre `R-12` en C1-06; el camino P0 nunca lo menciona | L-10 |
+
+## Notas
+
+- **Commit y tag.** `three_commit` es el commit al que apunta el tag anotado
+  `r188` (`ef8cc643…`); el SHA del objeto tag (`8fdbde6a…`) se conserva en
+  `three_tag_object` porque no es un commit y nunca debe usarse como pin de
+  checkout (`git rev-parse HEAD` de un checkout de `r188` devuelve el commit).
+  Lo verifica `tools/parity/gen.sh --three-src`.
+- **Tiers.** `P0`/`P1` son las semillas fijadas por el plan y viven en
+  `tools/parity/gen.sh`; `P2`/`P3` se triagean en `tools/parity/p23.tsv`
+  (97/58) y se revisan en el PR. Una familia no cambia de tier sin actualizar
+  el manifiesto y este documento.
+- **Estados iniciales.** Todas las filas empiezan `pending`: P0/P1 con su
+  `milestone` del roadmap (o `C1-xx` si están en la cola 1.x) y P2/P3 con
+  `owner: unassigned`. `pending` no es estado final para P2/P3
+  (`check.sh --phase release` lo rechaza).
+- **VSM y `D-09`.** `L-10` se parte por overlay: P0 son `Basic`/`PCF`/`PCFSoft`
+  y `VSM` se entrega en C1-06. La partición de M0 mantiene `P2-shadow-vsm`
+  como P2: re-tirarlo a P1 exigiría tocar la semilla P1 de `tools/parity/gen.sh`
+  y los conteos pinneados del manifiesto (71/87/97/58), que `tools/parity/check.sh`
+  verifica. `D-09` fija el alcance (VSM nunca es P0) y el roadmap §3.3 lo
+  registra como P2.

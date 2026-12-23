@@ -1,0 +1,10 @@
+namespace blood3d.spikes
+
+test "spike 12: std.json over a byte buffer" {
+    let bytes = std.bytes.of_str("{\"n\": 7, \"tag\": \"ok\"}")
+    let c = std.json.Cursor.new(bytes.view_of())
+    let n = c.field("n").as_u64()?
+    let tag = c.field("tag").as_str()?
+    assert n == 7
+    assert tag == "ok"
+}

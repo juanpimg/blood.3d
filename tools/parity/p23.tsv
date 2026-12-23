@@ -1,0 +1,155 @@
+P2-math-box2	P2	Box2	unassigned
+P2-math-cylindrical	P2	Cylindrical	unassigned
+P2-math-line3	P2	Line3	unassigned
+P2-math-spherical	P2	Spherical, SphericalHarmonics3	unassigned
+P2-math-triangle	P2	Triangle	unassigned
+P2-math-interpolant	P2	Interpolant	unassigned
+P2-curve-bezier	P2	CubicBezierCurve, CubicBezierCurve3, QuadraticBezierCurve, QuadraticBezierCurve3	unassigned
+P2-curve-arc-ellipse	P2	ArcCurve, EllipseCurve, LineCurve, LineCurve3, SplineCurve	unassigned
+P2-curve-nurbs	P2	NURBSCurve, NURBSSurface, NURBSVolume, NURBSUtils, CurveExtras	unassigned
+P2-extras-generators	P2	CubeMapGenerator, BackgroundBlurGenerator	unassigned
+P2-camera-array	P2	ArrayCamera	unassigned
+P2-camera-stereo	P2	StereoCamera	unassigned
+P2-object-line-loop	P2	LineLoop	unassigned
+P2-object-clipping-group	P2	ClippingGroup	unassigned
+P2-object-reflector	P2	Reflector, Refractor	unassigned
+P2-object-water	P2	Water, Water2Mesh, WaterMesh	unassigned
+P2-object-sky	P2	Sky, SkyMesh, GroundedSkybox	unassigned
+P2-object-marching-cubes	P2	MarchingCubes	unassigned
+P2-object-lensflare	P2	Lensflare, LensflareMesh	unassigned
+P2-object-gaussian-splat	P2	GaussianSplat, Impostor	unassigned
+P2-object-shadow-mesh	P2	ShadowMesh	unassigned
+P2-geometry-polyhedron	P2	PolyhedronGeometry, DodecahedronGeometry, IcosahedronGeometry, OctahedronGeometry, TetrahedronGeometry	unassigned
+P2-geometry-lathe	P2	LatheGeometry	unassigned
+P2-geometry-tube	P2	TubeGeometry	unassigned
+P2-geometry-wireframe	P2	WireframeGeometry	unassigned
+P2-geometry-parametric	P2	ParametricGeometry, ParametricFunctions	unassigned
+P2-geometry-convex	P2	ConvexGeometry	unassigned
+P2-geometry-rounded-box	P2	RoundedBoxGeometry	unassigned
+P2-geometry-decal	P2	DecalGeometry	unassigned
+P2-geometry-text	P2	TextGeometry, FontLoader	unassigned
+P2-texture-compressed	P2	CompressedArrayTexture, CompressedCubeTexture	unassigned
+P2-texture-depth	P2	DepthTexture, CubeDepthTexture	unassigned
+P2-texture-framebuffer	P2	FramebufferTexture, ExternalTexture	unassigned
+P2-texture-html	P2	HTMLTexture, VideoFrameTexture	unassigned
+P2-texture-source	P2	TextureSource	unassigned
+P2-light-rect-area	P2	RectAreaLight, RectAreaLightUniformsLib, RectAreaLightTexturesLib	unassigned
+P2-light-sun	P2	SunLight, SunLightShadow, SunShadowNode	unassigned
+P2-light-probe	P2	LightProbe, LightProbeGenerator	unassigned
+P2-light-ies	P2	IESSpotLight	unassigned
+P2-scene-fog	P2	Fog, FogExp2	unassigned
+P2-helper-light	P2	DirectionalLightHelper, HemisphereLightHelper, PointLightHelper, SpotLightHelper	unassigned
+P2-helper-box-plane	P2	Box3Helper, PlaneHelper	unassigned
+P2-helper-grid	P2	PolarGridHelper	unassigned
+P2-helper-skeleton	P2	SkeletonHelper	unassigned
+P2-helper-texture-view	P2	TextureHelper, ViewHelper	unassigned
+P2-helper-vertex-normals	P2	VertexNormalsHelper, VertexTangentsHelper	unassigned
+P2-helper-light-probe	P2	LightProbeHelper, LightProbeGridHelper	unassigned
+P2-helper-octree	P2	OctreeHelper	unassigned
+P2-controls-arcball	P2	ArcballControls	unassigned
+P2-controls-transform	P2	TransformControls	unassigned
+P2-effects-anaglyph	P2	AnaglyphEffect	unassigned
+P2-effects-ascii	P2	AsciiEffect	unassigned
+P2-effects-outline-stereo	P2	OutlineEffect, StereoEffect, ParallaxBarrierEffect	unassigned
+P2-environment-room	P2	RoomEnvironment	unassigned
+P2-environment-debug	P2	DebugEnvironment, ColorEnvironment	unassigned
+P2-exporter-draco	P2	DRACOExporter	unassigned
+P2-exporter-exr-ktx2	P2	EXRExporter, KTX2Exporter	unassigned
+P2-exporter-ply	P2	PLYExporter	unassigned
+P2-exporter-stl	P2	STLExporter	unassigned
+P2-generator-city	P2	CityGenerator, city/*	unassigned
+P2-generator-nature	P2	ForestGenerator, TerrainGenerator, TreeGenerator	unassigned
+P2-gpgpu-bitonic-sort	P2	BitonicSort	unassigned
+P2-gpgpu-prefix-sum	P2	PrefixSum, CountingSort	unassigned
+P2-interactive-html-mesh	P2	HTMLMesh	unassigned
+P2-interactive-group	P2	InteractiveGroup, InteractionManager	unassigned
+P2-interactive-selection	P2	SelectionBox, SelectionHelper	unassigned
+P2-lines-line2	P2	Line2, LineGeometry, LineMaterial	unassigned
+P2-lines-line-segments2	P2	LineSegments2, LineSegmentsGeometry	unassigned
+P2-lines-wireframe	P2	Wireframe, WireframeGeometry2	unassigned
+P2-loader-ktx2	P2	KTX2Loader	unassigned
+P2-loader-dds	P2	DDSLoader, PVRLoader, KTXLoader	unassigned
+P2-loader-hdr	P2	HDRLoader, HDRCubeTextureLoader, UltraHDRLoader	unassigned
+P2-loader-svg	P2	SVGLoader	unassigned
+P2-loader-usd	P2	USDLoader, USDZLoader, USDComposer	unassigned
+P2-loader-gaussian-splat	P2	SPLATLoader, KSPLATLoader, SPZLoader, GaussianSplatPLYLoader, GLTFGaussianSplatLoaderExtension	unassigned
+P2-post-bloom	P2	BloomPass	unassigned
+P2-post-bokeh	P2	BokehPass	unassigned
+P2-post-antialias	P2	SMAAPass, SSAARenderPass	unassigned
+P2-post-style	P2	DotScreenPass, HalftonePass, FilmPass, AfterimagePass, GlitchPass	unassigned
+P2-post-color	P2	LUTPass, TexturePass, CubeTexturePass, ClearPass, MaskPass	unassigned
+P2-post-pixelated	P2	RenderPixelatedPass, RenderTransitionPass	unassigned
+P2-modifier-curve	P2	CurveModifier, CurveModifierGPU	unassigned
+P2-modifier-simplify	P2	SimplifyModifier, EdgeSplitModifier, TessellateModifier	unassigned
+P2-utils-scene-optimizer	P2	SceneOptimizer	unassigned
+P2-utils-uv	P2	unwrapUVs, UVsDebug, GutterFillGenerator, SeamStitchGenerator	unassigned
+P2-utils-shadow-map-viewer	P2	ShadowMapViewer, ShadowMapViewerGPU	unassigned
+P2-utils-worker-pool	P2	WorkerPool, Reprojection	unassigned
+P2-tsl-display	P2	BloomNode, FXAANode, SMAANode, SSAONode, GTAONode, SSRNode, SSGINode, DepthOfFieldNode, MotionBlur, TAAUNode, TRAANode	unassigned
+P2-tsl-lighting	P2	ClusteredLightsNode, DynamicLightsNode, LightProbeGridNode, AmbientLightDataNode, DirectionalLightDataNode, HemisphereLightDataNode, PointLightDataNode, SpotLightDataNode	unassigned
+P2-tsl-utils	P2	Bayer, curlNoise, voronoiNoise, RNoise, Raymarching, SoftParticles, SpecularHelpers, TAAUtils	unassigned
+P2-webxr-buttons	P2	ARButton, VRButton, XRButton	unassigned
+P2-webxr-controllers	P2	XRControllerModelFactory, OculusHandModel, OculusHandPointerModel, XRHandMeshModel, XRHandModelFactory, XRHandPrimitiveModel	unassigned
+P2-webxr-planes	P2	XRPlanes, XREstimatedLight	unassigned
+P2-audio-listener	P2	AudioListener, Audio, PositionalAudio, AudioContext	unassigned
+P2-audio-analyser	P2	AudioAnalyser	unassigned
+P2-animation-ccdik	P2	CCDIKSolver	unassigned
+P2-shadow-vsm	P2	VSMShadowMap	unassigned
+P3-libs-draco	P3	draco	unassigned
+P3-libs-basis	P3	basis_transcoder	unassigned
+P3-libs-ktx-parse	P3	ktx-parse	unassigned
+P3-libs-meshopt	P3	meshopt_decoder, meshopt_simplifier, meshopt_clusterizer	unassigned
+P3-libs-fflate	P3	fflate	unassigned
+P3-libs-zstddec	P3	zstddec	unassigned
+P3-libs-utif	P3	utif	unassigned
+P3-libs-mikktspace	P3	mikktspace	unassigned
+P3-libs-lil-gui	P3	lil-gui	unassigned
+P3-libs-stats	P3	stats	unassigned
+P3-libs-chevrotain	P3	chevrotain	unassigned
+P3-libs-motion-controllers	P3	motion-controllers	unassigned
+P3-libs-potpack	P3	potpack	unassigned
+P3-libs-tween	P3	tween	unassigned
+P3-libs-demuxer-mp4	P3	demuxer_mp4	unassigned
+P3-shader-blur	P3	HorizontalBlurShader, VerticalBlurShader, TriangleBlurShader, FocusShader	unassigned
+P3-shader-color	P3	BrightnessContrastShader, ColorCorrectionShader, ColorifyShader, HueSaturationShader, LuminosityShader, SepiaShader, TechnicolorShader, VignetteShader, BleachBypassShader	unassigned
+P3-shader-glitch	P3	DigitalGlitch, RGBShiftShader, MirrorShader, KaleidoShader	unassigned
+P3-shader-halftone	P3	DotScreenShader, HalftoneShader	unassigned
+P3-shader-convolution	P3	ConvolutionShader, SobelOperatorShader	unassigned
+P3-shader-tilt-shift	P3	HorizontalTiltShiftShader, VerticalTiltShiftShader	unassigned
+P3-shader-film	P3	FilmShader, AfterimageShader, ToonShader, VelocityShader, VolumeShader	unassigned
+P3-shader-bokeh	P3	BokehShader, BokehShader2	unassigned
+P3-shader-copy-output	P3	CopyShader, OutputShader, LuminosityHighPassShader	unassigned
+P3-misc-gpu-computation	P3	GPUComputationRenderer	unassigned
+P3-misc-md2-character	P3	MD2Character, MD2CharacterComplex, MorphAnimMesh, MorphBlendMesh	unassigned
+P3-misc-sculptor	P3	Sculptor, SculptorMesh, SculptorTools, SculptorUtils	unassigned
+P3-misc-convex-object-breaker	P3	ConvexObjectBreaker	unassigned
+P3-misc-gyroscope	P3	Gyroscope	unassigned
+P3-misc-loading-screen	P3	LoadingScreen	unassigned
+P3-misc-progressive-light-map	P3	ProgressiveLightMapGPU	unassigned
+P3-misc-roller-coaster	P3	RollerCoaster	unassigned
+P3-misc-tube-painter	P3	TubePainter	unassigned
+P3-misc-volume	P3	Volume, VolumeSlice	unassigned
+P3-offscreencanvas-jank	P3	jank	unassigned
+P3-offscreencanvas-worker	P3	offscreen, scene	unassigned
+P3-physics-ammo	P3	AmmoPhysics	unassigned
+P3-physics-jolt	P3	JoltPhysics	unassigned
+P3-physics-rapier	P3	RapierPhysics	unassigned
+P3-renderer-css2d	P3	CSS2DRenderer, CSS3DRenderer	unassigned
+P3-renderer-svg	P3	SVGRenderer, Projector	unassigned
+P3-webxr-text2d	P3	Text2D	unassigned
+P3-webxr-webgl-fallback	P3	WebGLXRFallback	unassigned
+P3-inspector-ui	P3	Inspector, tabs/*, ui/*	unassigned
+P3-inspector-color-grading	P3	ColorGrading extension	unassigned
+P3-inspector-tsl-graph	P3	TSLGraphEditor, TSLGraphLoader	unassigned
+P3-transpiler	P3	Transpiler, AST, GLSLDecoder, ShaderToyDecoder, TSLEncoder, WGSLEncoder, Linker, TranspilerUtils	unassigned
+P3-pipeline-meshlet	P3	MeshletDrawingPipeline	unassigned
+P3-pipeline-visibility-buffer	P3	VisibilityBufferDrawingPipeline	unassigned
+P3-lighting-vxgi	P3	VXGI	unassigned
+P3-lighting-radiosity	P3	RayTracedRadiosity	unassigned
+P3-lighting-lightmapper	P3	LightMapper	unassigned
+P3-lighting-clustered	P3	ClusteredLighting	unassigned
+P3-csm	P3	CSM, CSMFrustum, CSMHelper, CSMShader, CSMShadowNode	unassigned
+P3-loader-tiff	P3	TIFFLoader	unassigned
+P3-loader-lut	P3	LUT3dlLoader, LUTCubeLoader, LUTImageLoader	unassigned
+P3-loader-ies	P3	IESLoader	unassigned
+P3-loader-vox-gcode	P3	VOXLoader, GCodeLoader	unassigned

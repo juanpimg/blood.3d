@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "entries": [
+    { "id": "B-WASM-BASE", "artifact": "dist/wasm-smoke.wasm",
+      "compression": "brotli", "quality": 11, "ceiling_bytes": 51200,
+      "state": "provisional" }
+  ]
+}
