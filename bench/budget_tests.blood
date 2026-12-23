@@ -1,0 +1,51 @@
+namespace blood3d.bench
+
+fn row(id: str, primary: u64, subset: str) -> Budget {
+    Budget { id: id.clone(), unit: "u", primary, subset_of: subset.clone(), gate: .Dura, since: "M0" }
+}
+
+fn primary(id: str) -> Option<u64> {
+    if find(BUDGETS, id) is .Some(b) { .Some(b.primary) } else { .None }
+}
+
+test "budgets: 42 provisional rows with unique ids" {
+    assert BUDGETS.len() == 42
+    for i in 0..42u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
+    for b in BUDGETS { assert b.state == .Provisional }
+    assert check_hierarchy(BUDGETS).len() == 0
+}
+
+test "budgets: exact spot values" {
+    assert primary("B-WASM-BASE") == .Some(51200u64)
+    assert primary("B-WASM-PLAYGROUND") == .Some(1536000u64)
+    assert primary("B-READBACK") == .Some(0u64)
+    assert primary("B-ALLOC-HOT") == .Some(0u64)
+    assert primary("B-BENCH") == .Some(1000000u64)
+}
+
+test "budgets: subset over superset is rejected" {
+    let v = check_hierarchy([row("A", 10, ""), row("B", 11, "A")])
+    assert v.len() == 1
+    assert v[0] == BudgetViolation.SubsetOverSuperset { subset: "B", superset: "A" }
+}
+
+test "budgets: unknown superset, broken ordered fields and missing unit are rejected" {
+    let unknown = check_hierarchy([row("B", 1, "A")])
+    assert unknown.len() == 1
+    assert unknown[0] == BudgetViolation.UnknownSuperset { subset: "B", superset: "A" }
+    let bad = Budget { id: "C", unit: "u", primary: 5, secondary: 4, ordered: true,
+                       gate: .Dura, since: "M0" }
+    let ordered = check_hierarchy([bad])
+    assert ordered.len() == 1
+    assert ordered[0] == BudgetViolation.OrderedFieldsBroken { id: "C" }
+    let unitless = Budget { id: "D", unit: "", gate: .Dura, since: "M0" }
+    let missing = check_hierarchy([unitless])
+    assert missing.len() == 1
+    assert missing[0] == BudgetViolation.MissingUnit { id: "D" }
+}
+
+test "budgets: duplicate ids are rejected" {
+    let v = check_hierarchy([row("A", 1, ""), row("A", 2, "")])
+    assert v.len() == 1
+    assert v[0] == BudgetViolation.DuplicateId { id: "A" }
+}

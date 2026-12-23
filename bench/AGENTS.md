@@ -9,12 +9,24 @@ es una herramienta de desarrollo.
 
 - `package.blood` — manifiesto `blood3d.bench`, entrada `blood3d.bench.main`,
   deps por `.Path` a `blood3d.core` y `blood3d.testing`.
-- `main.blood` — CLI del comparador: parsea `--compare BASE CAND`, carga los
-  dos JSON, compara y devuelve el exit code.
+- `main.blood` — CLI: parsea `--compare BASE CAND` (compara baselines) o
+  `--budgets [ID]` (valida la tabla de presupuestos o imprime una fila), y
+  devuelve el exit code.
 - `benchmarks.blood` — micro-benchmarks con la firma que descubre `blood bench`:
   `pub fn bench_*(mut b: std.perf.Bencher) -> u64`.
+- `budgets.blood` — los 42 presupuestos `B-*` de §4 del roadmap como datos
+  (`BUDGET_IDS`, `BUDGETS`) más `check_hierarchy` y `find`.
+- `budget_tests.blood` — tests de la tabla: 42 filas provisionales con ids
+  únicos, valores puntuales, jerarquía subconjunto ≤ superconjunto, superset
+  desconocido, campos `ordered` rotos, unidad ausente e ids duplicados.
+- `HARDWARE.md` — hardware de referencia exacto de las mediciones.
+- `calibration.md` — acta de cambios de techo o estado (vacía hasta calibrar).
 - `baselines/base.json` y `baselines/regressed.json` — fixtures del CLI: mismo
   `hardware`, `blood` y `blood3d`, una entrada `frame` con `p95_ns` 1000 y 1051.
+
+En la raíz, `size-budget.json` declara los techos por artefacto (hoy solo
+`B-WASM-BASE` sobre `dist/wasm-smoke.wasm`) y `tools/size-check.sh` mide su
+tamaño brotli y lo compara con el techo.
 
 ## API pública
 
@@ -32,6 +44,18 @@ CLI de este paquete:
 - `percentile(sorted_ns, q) -> u64`, `measure(name, options, wasm_bytes, f) ->
   BenchEntry`, `BenchEntry.spread_permille(e) -> u64` y
   `Baseline.compare(base, cand, limits) -> Vec<Regression>`.
+
+En `blood3d.bench` (budgets):
+
+- `GateClass` (`Dura`, `Referencia`) y `BudgetState` (`Provisional`,
+  `Calibrado`, `Congelado`).
+- `Budget { id, unit, primary, secondary, tertiary, gate, since, subset_of,
+  ordered, state }` con defaults 0 / "" / false / `.Provisional`.
+- `BudgetViolation` (`SubsetOverSuperset`, `UnknownSuperset`,
+  `OrderedFieldsBroken`, `MissingUnit`, `DuplicateId`).
+- `BUDGET_IDS: [str; 42]`, `BUDGETS: [Budget; 42]`,
+  `check_hierarchy(rows) -> Vec<BudgetViolation>` y
+  `find(rows, id) -> Option<view Budget>`.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -54,6 +78,23 @@ Todo item `pub` lleva doc comment `///`.
 - **Los benchmarks devuelven trabajo real.** Cada `bench_*` itera con
   `while b.step()` y devuelve un contador que depende del trabajo medido, para
   que el medidor no pueda eliminarlo.
+- **La tabla de presupuestos es la fuente de §4.** Las 42 filas empiezan
+  `.Provisional`; `ordered` solo es cierto en `B-SHADER`, `B-VARIANTS` y
+  `B-SIMD`, y ahí los campos no nulos deben ser no decrecientes
+  (`p ≤ s ≤ t`, los 0 no cuentan). `check_hierarchy` agrupa las violaciones en
+  este orden: ids duplicados, unidad ausente, superset desconocido, subconjunto
+  por encima del superconjunto y `ordered` roto; dentro de cada grupo, en el
+  orden de la tabla.
+- **Un presupuesto sin unidad no es presupuesto.** `unit` vacía es una
+  violación, no un valor por defecto.
+- **La jerarquía es subconjunto ≤ superconjunto.** `subset_of` debe existir en
+  la tabla y su `primary` no puede superar el del superconjunto.
+- **El size gate no bloquea lo provisional.** `tools/size-check.sh` mide brotli
+  (`-q 11`) y solo falla con `--enforce` o si el estado no es `provisional`;
+  sin artefacto sale con 2.
+- **Estados:** `provisional` no bloquea; `calibrado` y `congelado` bloquean.
+  Cambiar un techo o un estado exige PR con medición y acta en
+  `calibration.md`.
 
 ## Frontera
 
@@ -66,9 +107,13 @@ Solo `main.blood` nombra `std.sys` (`Fs`, `Env`, `Stdio`) y lo hace dentro de
 ```sh
 BLOOD="$HOME/.blood/bin/blood"
 
-"$BLOOD" test pkg/blood3d/testing -k bench
+"$BLOOD" test bench                                  # tests de la tabla de presupuestos
+"$BLOOD" test pkg/blood3d/testing -k bench            # tests del arnés de bench
 "$BLOOD" run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
-"$BLOOD" run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+"$BLOOD" run blood3d.bench.main -- --budgets          # ok: 42 budgets valid
+"$BLOOD" run blood3d.bench.main -- --budgets B-BENCH  # una fila
 "$BLOOD" bench
 "$BLOOD" lint
+tools/size-check.sh dist/wasm-smoke.wasm              # mide el wasm brotli
+tools/size-check.sh --enforce /tmp/opencode/over.wasm # caso negativo: exit 1
 ```

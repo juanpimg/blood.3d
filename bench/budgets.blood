@@ -1,0 +1,275 @@
+namespace blood3d.bench
+
+/// Which CI lane a budget belongs to.
+@derive(Copy, Eq, Show)
+pub enum GateClass {
+    /// Runs on the normal CPU CI and blocks on a miss.
+    Dura,
+    /// Runs on a GPU runner and is published as a report, not blocking.
+    Referencia,
+}
+
+/// Lifecycle of a budget ceiling: `provisional` → `calibrado` → `congelado`.
+@derive(Copy, Eq, Show)
+pub enum BudgetState {
+    /// Measured and published, but never blocks CI.
+    Provisional,
+    /// Blocks CI; changing the ceiling or the state needs a PR with a
+    /// measurement and an entry in `bench/calibration.md`.
+    Calibrado,
+    /// Frozen at M26; only a new measurement PR may touch it.
+    Congelado,
+}
+
+/// One `B-*` row: a ceiling in a canonical unit plus its gate metadata. A
+/// number without a unit is not a budget, so `unit` is never empty.
+@derive(Eq, Show)
+pub struct Budget {
+    /// Stable id, `B-<AREA>`.
+    pub id: str
+    /// Canonical unit of every field (`bytes brotli`, `MiB`, `ms`, `draws`...).
+    pub unit: str
+    /// Hard ceiling.
+    pub primary: u64 = 0u64
+    /// Target ceiling (second field), or 0 when the row has none.
+    pub secondary: u64 = 0u64
+    /// Stretch ceiling (third field), or 0 when the row has none.
+    pub tertiary: u64 = 0u64
+    /// CI lane of the row.
+    pub gate: GateClass
+    /// Milestone that introduces the row.
+    pub since: str
+    /// Id of the budget this one must not exceed, or "" for a root budget.
+    pub subset_of: str = ""
+    /// Whether `primary ≤ secondary ≤ tertiary` must hold (zeros ignored).
+    pub ordered: bool = false
+    /// Current lifecycle state.
+    pub state: BudgetState = .Provisional
+}
+
+/// Why a set of rows is not a valid budget table.
+@derive(Eq, Show)
+pub enum BudgetViolation {
+    /// A subset's primary ceiling is above its superset's.
+    SubsetOverSuperset { subset: str, superset: str }
+    /// A row names a `subset_of` id that is not in the table.
+    UnknownSuperset { subset: str, superset: str }
+    /// An `ordered` row has non-zero fields out of order.
+    OrderedFieldsBroken { id: str }
+    /// A row has an empty unit.
+    MissingUnit { id: str }
+    /// Two rows share one id.
+    DuplicateId { id: str }
+}
+
+/// The 42 budget ids in table order, mirroring `BUDGETS[i].id`.
+pub const BUDGET_IDS: [str; 42] = [
+    "B-WASM-BASE",
+    "B-WASM-HELLO",
+    "B-WASM-CORE",
+    "B-WASM-GLTF",
+    "B-WASM-GLTF-EXT",
+    "B-WASM-P1",
+    "B-WASM-PLAYGROUND",
+    "B-JS-GLUE",
+    "B-NATIVE-CORE",
+    "B-NATIVE-VIEWER",
+    "B-NATIVE-CLI",
+    "B-GPU-MEM-WEBGPU",
+    "B-GPU-MEM-FULL",
+    "B-GPU-MEM-WEBGL2",
+    "B-RSS-1080P",
+    "B-RSS-CANON",
+    "B-SW-MEM",
+    "B-BVH-MEM",
+    "B-ASSET-PEAK",
+    "B-FRAME-CPU",
+    "B-SW-640",
+    "B-SW-SHADOW",
+    "B-ASSET-GLTF",
+    "B-START",
+    "B-PIPELINE-COLD",
+    "B-FRAME-GPU-WEBGPU",
+    "B-FRAME-GPU-FULL",
+    "B-FRAME-GPU-WEBGL2",
+    "B-DRAW-WEBGPU",
+    "B-DRAW-FULL",
+    "B-DRAW-10K",
+    "B-DRAW-INST",
+    "B-DRAW-WEBGL2",
+    "B-PASSES",
+    "B-READBACK",
+    "B-ALLOC-HOT",
+    "B-SHADER",
+    "B-VARIANTS",
+    "B-PIPELINES",
+    "B-SIMD",
+    "B-BENCH",
+    "B-TEST-TIME",
+]
+
+/// The 42 budgets of §4 of the roadmap, all `.Provisional` in M0. `ordered` is
+/// true only where a row has more than one ceiling to keep in order
+/// (`B-SHADER`, `B-VARIANTS`, `B-SIMD`).
+pub const BUDGETS: [Budget; 42] = [
+    // wasm size, brotli bytes: subset ≤ superset up to the playground.
+    Budget { id: "B-WASM-BASE", unit: "bytes brotli", primary: 51200u64,
+             gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO" },
+    Budget { id: "B-WASM-HELLO", unit: "bytes brotli", primary: 153600u64,
+             gate: .Dura, since: "M7", subset_of: "B-WASM-CORE" },
+    Budget { id: "B-WASM-CORE", unit: "bytes brotli", primary: 256000u64,
+             gate: .Dura, since: "M10", subset_of: "B-WASM-GLTF" },
+    Budget { id: "B-WASM-GLTF", unit: "bytes brotli", primary: 409600u64,
+             gate: .Dura, since: "M17", subset_of: "B-WASM-GLTF-EXT" },
+    Budget { id: "B-WASM-GLTF-EXT", unit: "bytes brotli", primary: 921600u64,
+             gate: .Dura, since: "M19", subset_of: "B-WASM-P1" },
+    Budget { id: "B-WASM-P1", unit: "bytes brotli", primary: 1228800u64,
+             gate: .Dura, since: "M26", subset_of: "B-WASM-PLAYGROUND" },
+    Budget { id: "B-WASM-PLAYGROUND", unit: "bytes brotli", primary: 1536000u64,
+             gate: .Dura, since: "M23" },
+    Budget { id: "B-JS-GLUE", unit: "bytes", primary: 20480u64,
+             gate: .Dura, since: "M7" },
+    // native binary size in KiB (1536 KiB = 1,5 MiB exacto, ver docs/performance.md).
+    Budget { id: "B-NATIVE-CORE", unit: "KiB", primary: 1536u64,
+             gate: .Dura, since: "M13", subset_of: "B-NATIVE-VIEWER" },
+    Budget { id: "B-NATIVE-VIEWER", unit: "KiB", primary: 4096u64,
+             gate: .Dura, since: "M13", subset_of: "B-NATIVE-CLI" },
+    Budget { id: "B-NATIVE-CLI", unit: "KiB", primary: 5120u64,
+             gate: .Dura, since: "M20" },
+    // GPU and process memory.
+    Budget { id: "B-GPU-MEM-WEBGPU", unit: "MiB", primary: 128u64,
+             gate: .Referencia, since: "M7", subset_of: "B-GPU-MEM-FULL" },
+    Budget { id: "B-GPU-MEM-FULL", unit: "MiB", primary: 256u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-GPU-MEM-WEBGL2", unit: "MiB", primary: 192u64,
+             gate: .Referencia, since: "M11" },
+    Budget { id: "B-RSS-1080P", unit: "MiB", primary: 64u64,
+             gate: .Referencia, since: "M10", subset_of: "B-RSS-CANON" },
+    Budget { id: "B-RSS-CANON", unit: "MiB", primary: 300u64,
+             gate: .Referencia, since: "M13" },
+    Budget { id: "B-SW-MEM", unit: "MiB", primary: 32u64,
+             gate: .Dura, since: "M5" },
+    Budget { id: "B-BVH-MEM", unit: "permille de geometría", primary: 1500u64,
+             gate: .Dura, since: "M6" },
+    Budget { id: "B-ASSET-PEAK", unit: "permille", primary: 1250u64,
+             gate: .Dura, since: "M15" },
+    // CPU and GPU time.
+    Budget { id: "B-FRAME-CPU", unit: "ms", primary: 2u64, secondary: 8u64,
+             gate: .Dura, since: "M10" },
+    Budget { id: "B-SW-640", unit: "ms", primary: 33u64, secondary: 16u64,
+             gate: .Dura, since: "M5" },
+    Budget { id: "B-SW-SHADOW", unit: "ms", primary: 4u64,
+             gate: .Dura, since: "M5" },
+    Budget { id: "B-ASSET-GLTF", unit: "ms", primary: 300u64, secondary: 120u64,
+             gate: .Dura, since: "M17" },
+    Budget { id: "B-START", unit: "ms", primary: 100u64,
+             gate: .Dura, since: "M13" },
+    Budget { id: "B-PIPELINE-COLD", unit: "ms", primary: 50u64,
+             gate: .Referencia, since: "M8" },
+    Budget { id: "B-FRAME-GPU-WEBGPU", unit: "ms", primary: 8u64, secondary: 2u64,
+             gate: .Referencia, since: "M7", subset_of: "B-FRAME-GPU-FULL" },
+    Budget { id: "B-FRAME-GPU-FULL", unit: "ms", primary: 16u64, secondary: 4u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-FRAME-GPU-WEBGL2", unit: "ms", primary: 16u64,
+             gate: .Referencia, since: "M11" },
+    // Draw calls, passes and readbacks.
+    Budget { id: "B-DRAW-WEBGPU", unit: "draws", primary: 150u64,
+             gate: .Referencia, since: "M7", subset_of: "B-DRAW-FULL" },
+    Budget { id: "B-DRAW-FULL", unit: "draws", primary: 256u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-DRAW-10K", unit: "draws", primary: 100u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-DRAW-INST", unit: "draws", primary: 1u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-DRAW-WEBGL2", unit: "draws", primary: 180u64,
+             gate: .Referencia, since: "M11" },
+    Budget { id: "B-PASSES", unit: "passes", primary: 4u64,
+             gate: .Referencia, since: "M8" },
+    Budget { id: "B-READBACK", unit: "readbacks/frame",
+             gate: .Dura, since: "M7" },
+    Budget { id: "B-ALLOC-HOT", unit: "allocs, copies",
+             gate: .Dura, since: "M3" },
+    // Shader bytes, variants, pipelines and speedup.
+    Budget { id: "B-SHADER", unit: "KiB", primary: 32u64, secondary: 64u64,
+             tertiary: 512u64, gate: .Dura, since: "M9", ordered: true },
+    Budget { id: "B-VARIANTS", unit: "variantes", primary: 64u64, secondary: 256u64,
+             gate: .Dura, since: "M9", ordered: true },
+    Budget { id: "B-PIPELINES", unit: "entries", primary: 512u64,
+             gate: .Referencia, since: "M10" },
+    Budget { id: "B-SIMD", unit: "permille speedup", primary: 2000u64,
+             secondary: 4000u64, gate: .Dura, since: "M10", ordered: true },
+    // Bench and test time.
+    Budget { id: "B-BENCH", unit: "ns/frame", primary: 1000000u64,
+             gate: .Dura, since: "M0" },
+    Budget { id: "B-TEST-TIME", unit: "minutes", primary: 10u64, secondary: 15u64,
+             gate: .Dura, since: "M5" },
+]
+
+/// Position of the first row whose id is `id`, or `.None`.
+fn index_of(rows: [Budget], id: str) -> Option<u64> {
+    for i in 0..rows.len() {
+        if rows[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+/// True when the non-zero fields of `b` are non-decreasing. A zero field is
+/// "not set" and does not participate, so a two-field row only compares two.
+fn ordered_ok(b: view Budget) -> bool {
+    let fields = [b.primary, b.secondary, b.tertiary]
+    let prev = 0u64
+    let seen = false
+    for i in 0..3u64 {
+        let x = fields[i]
+        if x > 0 {
+            if seen && x < prev { return false }
+            prev = x
+            seen = true
+        }
+    }
+    true
+}
+
+/// Every violation of `rows`, in table order and grouped by kind: duplicate
+/// ids, then missing units, unknown supersets, subsets over their superset and
+/// finally broken `ordered` rows. An empty result means the table is valid.
+pub fn check_hierarchy(rows: [Budget]) -> Vec<BudgetViolation> {
+    let out = Vec.new()
+    let seen = Set.new()
+    for i in 0..rows.len() {
+        if !seen.insert(rows[i].id.clone()) {
+            out.push(BudgetViolation.DuplicateId { id: rows[i].id.clone() })
+        }
+    }
+    for i in 0..rows.len() {
+        if rows[i].unit.is_empty() {
+            out.push(BudgetViolation.MissingUnit { id: rows[i].id.clone() })
+        }
+    }
+    for i in 0..rows.len() {
+        let superset = rows[i].subset_of
+        if !superset.is_empty() && index_of(rows, superset).is_none() {
+            out.push(BudgetViolation.UnknownSuperset { subset: rows[i].id.clone(), superset: superset.clone() })
+        }
+    }
+    for i in 0..rows.len() {
+        let superset = rows[i].subset_of
+        if !superset.is_empty() {
+            if index_of(rows, superset) is .Some(j) && rows[i].primary > rows[j].primary {
+                out.push(BudgetViolation.SubsetOverSuperset { subset: rows[i].id.clone(),
+                                               superset: superset.clone() })
+            }
+        }
+    }
+    for i in 0..rows.len() {
+        if rows[i].ordered && !ordered_ok(rows[i]) {
+            out.push(BudgetViolation.OrderedFieldsBroken { id: rows[i].id.clone() })
+        }
+    }
+    out
+}
+
+/// The row named `id`, or `.None` when the table has no such budget.
+pub fn find(rows: [Budget], id: str) -> Option<view Budget> {
+    if index_of(rows, id) is .Some(i) { .Some(rows[i]) } else { .None }
+}

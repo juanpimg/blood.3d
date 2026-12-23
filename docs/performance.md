@@ -9,7 +9,10 @@ de presupuestos `B-*` vive en el roadmap (§4) y, a partir de M0, en
 
 - **bytes brotli** para wasm: el artefacto exacto es wasm release + strip + WGSL
   embebido + glue JS minificado.
-- **MiB** para binarios nativos y memoria.
+- **MiB** para binarios nativos y memoria. La tabla de presupuestos escribe los
+  binarios nativos en **KiB** (`B-NATIVE-*`): es la misma unidad con otro
+  múltiplo y 1536 KiB = 1,5 MiB exacto, así que las cifras son comparables sin
+  redondear. El resto de medidas de memoria y RSS van en MiB.
 - **ms** para tiempo.
 - **cuentas** para draw calls, asignaciones, variantes y pipelines.
 

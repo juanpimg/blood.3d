@@ -9,7 +9,7 @@ const EXIT_USAGE: u8 = 2u8
 
 /// Usage line of the comparator.
 fn usage() -> str {
-    "usage: blood3d.bench.main --compare <base.json> <cand.json>"
+    "usage: blood3d.bench.main --compare <base.json> <cand.json> | --budgets [ID]"
 }
 
 /// Reads and decodes one baseline, or `.None` when the file is unreadable or
@@ -63,9 +63,58 @@ fn describe(r: blood3d.testing.Regression) -> str {
     }
 }
 
+/// One human-readable line for `v`.
+fn describe_violation(v: BudgetViolation) -> str {
+    match v {
+        BudgetViolation.SubsetOverSuperset { subset, superset } =>
+            "budget: subset $subset exceeds superset $superset",
+        BudgetViolation.UnknownSuperset { subset, superset } =>
+            "budget: $subset names unknown superset $superset",
+        BudgetViolation.OrderedFieldsBroken { id } =>
+            "budget: $id has ordered fields out of order",
+        BudgetViolation.MissingUnit { id } => "budget: $id has no unit",
+        BudgetViolation.DuplicateId { id } => "budget: duplicate id $id",
+    }
+}
+
+/// One human-readable line for `b`, every field named.
+fn describe_budget(b: view Budget) -> str {
+    "${b.id} unit=${b.unit} primary=${b.primary} secondary=${b.secondary} tertiary=${b.tertiary} gate=${b.gate} since=${b.since} subset_of=${b.subset_of} ordered=${b.ordered} state=${b.state}"
+}
+
+/// Body of `--budgets [ID]` found at `args[at]`: with an ID prints that row;
+/// without it validates the whole table and prints every violation. Exit 0
+/// when the table is valid (or the row exists), 1 on violations and 2 on an
+/// unknown ID.
+fn budgets_main(args: [str], at: u64) -> u8 needs { std.sys.Stdio } {
+    let id_at = at + 1u64
+    if args.len() > id_at {
+        if find(BUDGETS, args[id_at]) is .Some(b) {
+            write_line(describe_budget(b))
+            return EXIT_OK
+        }
+        std.sys.Stdio.eprintln("error: unknown budget ${args[id_at]}")
+        return EXIT_USAGE
+    }
+    let violations = check_hierarchy(BUDGETS)
+    for i in 0..violations.len() {
+        write_line(describe_violation(violations[i]))
+    }
+    if violations.len() > 0u64 {
+        return EXIT_REGRESSION
+    }
+    write_line("ok: ${BUDGETS.len()} budgets valid")
+    EXIT_OK
+}
+
 /// Body of `main`, inside the host layer.
 fn compare_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let args = std.os.args()
+    for i in 0..args.len() {
+        if args[i] == "--budgets" {
+            return budgets_main(args, i)
+        }
+    }
     let base_path = ""
     let cand_path = ""
     let found = for i in 0..args.len() {
