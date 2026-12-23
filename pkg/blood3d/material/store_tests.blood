@@ -1,0 +1,102 @@
+namespace blood3d.material
+
+test "material store: ids are generational and close audits what is alive" {
+    let s = MaterialStore.new()
+    let id = s.insert(pbr())
+    assert s.get(id).is_some()
+    assert s.release(id) == .Some(0)
+    assert s.gc() == 1
+    assert s.get(id).is_none()
+    assert s.retain(id).is_none()
+    let audit = s.close()
+    assert audit.live == 0
+    assert audit.users == 0
+}
+
+test "material store: retain keeps a material through gc" {
+    let s = MaterialStore.new()
+    let id = s.insert(unlit(Color.linear(1.0, 0.0, 0.0)))
+    assert s.retain(id) == .Some(2)
+    assert s.gc() == 0
+    if s.get(id) is .Some(m) { assert m.kind == MaterialKind.Unlit } else { assert false }
+    assert s.release(id) == .Some(1)
+    assert s.release(id) == .Some(0)
+    assert s.release(id).is_none()
+    assert s.gc() == 1
+}
+
+test "material store: close reports live materials and summed users" {
+    let s = MaterialStore.new()
+    let _ = s.insert(pbr())
+    let b = s.insert(depth())
+    assert s.retain(b) == .Some(2)
+    let audit = s.close()
+    assert audit.live == 2
+    assert audit.users == 3
+}
+
+test "material ext store: set, get, remove and dead ids" {
+    let materials = MaterialStore.new()
+    let a = materials.insert(pbr())
+    let b = materials.insert(pbr())
+    let ext = MaterialExtStore.new()
+    assert ext.get(a).is_none()
+    let first = MaterialExt { transmission: 0.5 }
+    assert ext.set(a, first).is_none()
+    if ext.get(a) is .Some(e) { assert e.transmission == 0.5 } else { assert false }
+    let replaced = MaterialExt { clearcoat: 1.0 }
+    if ext.set(a, replaced) is .Some(old) { assert old.transmission == 0.5 } else { assert false }
+    if ext.get(a) is .Some(e) {
+        assert e.clearcoat == 1.0
+        assert e.transmission == 0.0
+    } else { assert false }
+    assert ext.get(b).is_none()
+    assert ext.remove(a) is .Some
+    assert ext.get(a).is_none()
+    assert ext.remove(a).is_none()
+    let _ = materials.close()
+    let live = ext.close()
+    assert live == 0u64
+}
+
+test "material ext store: a reused slot never leaks the old extension" {
+    let materials = MaterialStore.new()
+    let ext = MaterialExtStore.new()
+    let first = materials.insert(pbr())
+    let _ = ext.set(first, MaterialExt { transmission: 0.9 })
+    let _ = materials.release(first)
+    assert materials.gc() == 1
+    // The arena reuses the slot with a bumped generation: the sidecar must not
+    // hand the old extension to the new material.
+    let second = materials.insert(depth())
+    assert second.h.index == first.h.index
+    assert second.h.generation != first.h.generation
+    // The new generation has no extension of its own...
+    assert ext.get(second).is_none()
+    // ...and the first `set` on it drops the old one instead of handing it back
+    // or leaving it reachable.
+    assert ext.set(second, MaterialExt { clearcoat: 0.5 }).is_none()
+    if ext.get(second) is .Some(e) { assert e.clearcoat == 0.5 } else { assert false }
+    assert ext.get(first).is_none()
+    let _ = materials.close()
+    let live = ext.close()
+    assert live == 1u64
+}
+
+test "material ext store: revision only moves on a real change" {
+    let materials = MaterialStore.new()
+    let id = materials.insert(pbr())
+    let ext = MaterialExtStore.new()
+    let r0 = ext.revision()
+    let _ = ext.set(id, MaterialExt {})
+    assert ext.revision() == r0 + 1u32
+    let _ = ext.get(id)
+    assert ext.revision() == r0 + 1u32
+    let _ = ext.set(id, MaterialExt {})
+    assert ext.revision() == r0 + 2u32
+    let _ = ext.remove(id)
+    assert ext.revision() == r0 + 3u32
+    let _ = materials.close()
+    let live = ext.close()
+    assert live == 0u64
+}

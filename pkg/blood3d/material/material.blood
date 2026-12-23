@@ -1,0 +1,189 @@
+namespace blood3d.material
+
+/// Identifier of a material owned by a `MaterialStore`.
+@derive(Copy, Eq, Show)
+pub struct MaterialId { pub h: blood3d.core.Handle }
+
+/// The material id that names no material.
+pub const MATERIAL_ID_NONE: MaterialId = MaterialId { h: blood3d.core.ID_NONE }
+
+/// True when `id` names no material.
+pub fn MaterialId.is_none(id: MaterialId) -> bool { id.h.is_none() }
+
+/// Depth test enabled.
+pub const FLAG_DEPTH_TEST: u32 = 1u32
+
+/// Depth writes enabled.
+pub const FLAG_DEPTH_WRITE: u32 = 2u32
+
+/// Read per-vertex colors.
+pub const FLAG_VERTEX_COLORS: u32 = 4u32
+
+/// Flat-shade instead of interpolating normals.
+pub const FLAG_FLAT_SHADING: u32 = 8u32
+
+/// The default `flags`: depth test and depth write on.
+pub const DEFAULT_FLAGS: u32 = 3u32
+
+/// The data of a material (≤ 112 B; the layout closes in M9). It is `Copy`: the
+/// stores and the scene pass it by value, never by borrow, so reading it never
+/// blocks a write.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Material {
+    /// What the material is.
+    pub kind: MaterialKind = MaterialKind.Unlit
+    /// How it treats alpha.
+    pub alpha_mode: AlphaMode = AlphaMode.Opaque
+    /// Blend equation; only meaningful with `AlphaMode.Blend`.
+    pub blend: Blend = Blend.None
+    /// Which faces are culled.
+    pub cull: Cull = Cull.Back
+    /// Linear base color.
+    pub color: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
+    /// Linear emissive color.
+    pub emissive: Color = Color { r: 0.0, g: 0.0, b: 0.0 }
+    /// Roughness in `[0, 1]`.
+    pub roughness: f32 = 1.0
+    /// Metalness in `[0, 1]`.
+    pub metalness: f32 = 0.0
+    /// Opacity in `[0, 1]`.
+    pub opacity: f32 = 1.0
+    /// Point size in pixels, for `Points`.
+    pub point_size: f32 = 1.0
+    /// Alpha test threshold in `[0, 1]`, for `Mask`.
+    pub alpha_cutoff: f32 = 0.5
+    /// The bound textures.
+    pub maps: Maps = Maps.EMPTY
+    /// `FLAG_*` bits.
+    pub flags: u32 = DEFAULT_FLAGS
+}
+
+/// The shading routine this material needs.
+pub fn Material.shading(m: Material) -> ShadingModel { ShadingModel.of(m.kind) }
+
+/// A copy of `m` with `c` as its base color.
+pub fn Material.with_color(m: Material, c: Color) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color: c,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}
+
+/// A copy of `m` with `mode` as its alpha mode.
+pub fn Material.with_alpha_mode(m: Material, mode: AlphaMode) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: mode, blend: m.blend, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}
+
+/// A copy of `m` with `b` as its blend equation.
+pub fn Material.with_blend(m: Material, b: Blend) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: b, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}
+
+/// A copy of `m` with `c` as its cull mode.
+pub fn Material.with_cull(m: Material, c: Cull) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: c, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}
+
+/// A copy of `m` with `c` as its opacity.
+pub fn Material.with_opacity(m: Material, c: f32) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: c, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}
+
+/// A copy of `m` with `id` bound to `slot`.
+pub fn Material.with_map(m: Material, slot: MapSlot, id: blood3d.resource.TextureId) -> Material {
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps.with(slot, id), flags: m.flags,
+    }
+}
+
+/// A copy of `m` with every bit of `flag` set to `on`.
+pub fn Material.with_flag(m: Material, flag: u32, on: bool) -> Material {
+    let bits = if on { m.flags | flag } else { m.flags & (std.u32.MAX ^ flag) }
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: m.point_size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: bits,
+    }
+}
+
+/// True when `flag` is set in `m`.
+pub fn Material.has_flag(m: Material, flag: u32) -> bool { (m.flags & flag) == flag }
+
+/// True when `m` is internally consistent: the numeric ranges hold and the alpha
+/// mode agrees with the blend equation (only `Blend` may blend).
+pub fn Material.validate(m: Material) -> bool {
+    if m.opacity < 0.0 || m.opacity > 1.0 { return false }
+    if m.alpha_cutoff < 0.0 || m.alpha_cutoff > 1.0 { return false }
+    if m.roughness < 0.0 || m.roughness > 1.0 { return false }
+    if m.metalness < 0.0 || m.metalness > 1.0 { return false }
+    if m.kind == MaterialKind.Points && !(m.point_size > 0.0) { return false }
+    if !std.f32.is_finite(m.color.r) || !std.f32.is_finite(m.color.g) ||
+        !std.f32.is_finite(m.color.b) { return false }
+    match m.alpha_mode {
+        .Blend => m.blend != Blend.None
+        _ => m.blend == Blend.None
+    }
+}
+
+/// Default PBR material: white dielectric, fully rough.
+pub fn pbr() -> Material { Material { kind: MaterialKind.Pbr } }
+
+/// PBR material with the given color, roughness and metalness.
+pub fn pbr_colored(color: Color, roughness: f32, metalness: f32) -> Material {
+    let m = Material { kind: MaterialKind.Pbr }
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color,
+        emissive: m.emissive, roughness, metalness, opacity: m.opacity,
+        point_size: m.point_size, alpha_cutoff: m.alpha_cutoff, maps: m.maps, flags: m.flags,
+    }
+}
+
+/// Unlit material of the given color.
+pub fn unlit(color: Color) -> Material { Material { kind: MaterialKind.Unlit, color } }
+
+/// Depth-only material: it writes depth and nothing else.
+pub fn depth() -> Material {
+    let m = Material { kind: MaterialKind.Depth }
+    m.with_flag(FLAG_DEPTH_WRITE, false)
+}
+
+/// Line material of the given color.
+pub fn line(color: Color) -> Material { Material { kind: MaterialKind.Line, color } }
+
+/// Point material of the given color and pixel size.
+pub fn points(color: Color, size: f32) -> Material {
+    let m = Material { kind: MaterialKind.Points, color }
+    Material {
+        kind: m.kind, alpha_mode: m.alpha_mode, blend: m.blend, cull: m.cull, color: m.color,
+        emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
+        opacity: m.opacity, point_size: size, alpha_cutoff: m.alpha_cutoff,
+        maps: m.maps, flags: m.flags,
+    }
+}

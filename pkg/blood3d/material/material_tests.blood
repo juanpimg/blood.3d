@@ -1,0 +1,105 @@
+namespace blood3d.material
+
+test "material: every MaterialKind has exactly one ShadingModel" {
+    assert MaterialKind.count() == 8
+    assert ShadingModel.count() == 8
+    let seen: [bool; 8] = [false; 8]
+    for ki in 0..8 {
+        let k = MATERIAL_KINDS[ki]
+        let s = ShadingModel.of(k)
+        let i = ShadingModel.to_index(s).to_u64()
+        assert !seen[i]
+        seen[i] = true
+        assert ShadingModel.from_index(i.to_u8()) == .Some(s)
+        assert SHADING_MODELS[i] == s
+    }
+    for i in 0..8 { assert seen[i] }
+}
+
+test "material: alpha mode and blend agree" {
+    assert Material.validate(pbr())
+    assert Material.validate(unlit(Color.linear(1.0, 1.0, 1.0)).with_alpha_mode(AlphaMode.Blend).with_blend(Blend.Normal))
+    assert !Material.validate(unlit(Color.linear(1.0, 1.0, 1.0)).with_alpha_mode(AlphaMode.Opaque).with_blend(Blend.Normal))
+}
+
+test "material: the builders produce the right kind and shading" {
+    assert pbr().kind == MaterialKind.Pbr
+    assert pbr().shading() == ShadingModel.Pbr
+    let painted = pbr_colored(Color.linear(0.2, 0.4, 0.6), 0.25, 0.75)
+    assert painted.roughness == 0.25
+    assert painted.metalness == 0.75
+    assert painted.color.b == 0.6
+    assert unlit(Color.linear(1.0, 0.0, 0.0)).kind == MaterialKind.Unlit
+    assert depth().kind == MaterialKind.Depth
+    assert !depth().has_flag(FLAG_DEPTH_WRITE)
+    assert line(Color.linear(0.0, 1.0, 0.0)).kind == MaterialKind.Line
+    let pts = points(Color.linear(1.0, 1.0, 1.0), 4.0)
+    assert pts.kind == MaterialKind.Points
+    assert pts.point_size == 4.0
+}
+
+test "material: flag helpers toggle single bits" {
+    let m = pbr()
+    assert m.has_flag(FLAG_DEPTH_TEST)
+    assert !m.has_flag(FLAG_VERTEX_COLORS)
+    let with_colors = m.with_flag(FLAG_VERTEX_COLORS, true)
+    assert with_colors.has_flag(FLAG_VERTEX_COLORS)
+    assert with_colors.has_flag(FLAG_DEPTH_TEST)
+    let without_depth = with_colors.with_flag(FLAG_DEPTH_TEST, false)
+    assert !without_depth.has_flag(FLAG_DEPTH_TEST)
+    assert without_depth.has_flag(FLAG_VERTEX_COLORS)
+}
+
+test "material: validate covers the numeric ranges" {
+    assert Material.validate(pbr())
+    assert !Material.validate(pbr().with_opacity(-0.1))
+    assert !Material.validate(pbr().with_opacity(1.1))
+    let bad_rough = Material { roughness: 2.0 }
+    assert !Material.validate(bad_rough)
+    let bad_cutoff = Material { alpha_mode: AlphaMode.Mask, alpha_cutoff: 1.5 }
+    assert !Material.validate(bad_cutoff)
+    let zero_size = Material { kind: MaterialKind.Points, point_size: 0.0 }
+    assert !Material.validate(zero_size)
+    let masked = unlit(Color.linear(1.0, 1.0, 1.0))
+        .with_alpha_mode(AlphaMode.Mask)
+    assert Material.validate(masked)
+    let blended = masked.with_alpha_mode(AlphaMode.Blend).with_blend(Blend.Additive)
+    assert Material.validate(blended)
+}
+
+test "material: maps are six slots of texture ids" {
+    assert MAP_SLOT_COUNT == 6u64
+    let m = Maps.new()
+    assert m.count() == 0
+    assert !m.has(MapSlot.BaseColor)
+    let id = blood3d.resource.TextureId { h: blood3d.core.Handle.new(0, 1) }
+    let with_base = m.with(MapSlot.BaseColor, id)
+    assert with_base.has(MapSlot.BaseColor)
+    assert with_base.count() == 1
+    assert with_base.get(MapSlot.BaseColor) == id
+    assert m.count() == 0
+    assert std.mem.size_of<Maps>() == 48
+}
+
+test "material: with_map routes to the right slot" {
+    let id = blood3d.resource.TextureId { h: blood3d.core.Handle.new(3, 1) }
+    let m = pbr().with_map(MapSlot.Normal, id)
+    assert m.maps.get(MapSlot.Normal) == id
+    assert !m.maps.has(MapSlot.BaseColor)
+    assert m.maps.count() == 1
+}
+
+test "material: size ceilings" {
+    assert std.mem.size_of<Material>() <= 112
+    assert std.mem.size_of<MaterialExt>() <= 64
+    assert std.mem.size_of<Maps>() == 48
+}
+
+test "material: the extended parameters live outside Material" {
+    let e = MaterialExt {}
+    assert e.ior == 1.5
+    assert e.clearcoat == 0.0
+    let moved = MaterialExt { transmission: 0.8 }
+    assert moved.transmission == 0.8
+    assert moved.ior == 1.5
+}
