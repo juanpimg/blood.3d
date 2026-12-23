@@ -179,6 +179,7 @@ abierta Q-12, documentada en `docs/spikes.md`).
 | errores y diagnósticos | `docs/errors.md` |
 | evaluar la IA | `docs/ai-eval.md` |
 | paridad con three.js | `docs/parity-inventory.md`, `docs/parity-decisions.md` |
+| qué NO tendrá la 1.0 | `docs/parity-gaps.md` |
 | trabajar con soltura | `skills/blood3d/SKILL.md` |
 | el plan | `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md` |
 | un paquete concreto | su `AGENTS.md` |
