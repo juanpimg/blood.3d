@@ -1,0 +1,20 @@
+namespace blood3d.scene
+
+// Shared helpers of the scene tests, in one file so every `*_tests.blood` can use
+// them without redeclaring (0.0.19 rejects duplicates across files of the same
+// namespace).
+
+/// True when every component of `m` is within `eps` of the identity.
+priv fn near_identity(m: math.Mat4, eps: f32) -> bool { near_mat4(m, math.Mat4.IDENTITY, eps) }
+
+/// True when two matrices agree component-wise within `eps`.
+priv fn near_mat4(a: math.Mat4, b: math.Mat4, eps: f32) -> bool {
+    near_vec4(a.x_axis, b.x_axis, eps) && near_vec4(a.y_axis, b.y_axis, eps) &&
+        near_vec4(a.z_axis, b.z_axis, eps) && near_vec4(a.w_axis, b.w_axis, eps)
+}
+
+/// True when two `Vec4` agree component-wise within `eps`.
+priv fn near_vec4(a: math.Vec4, b: math.Vec4, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps &&
+        std.f32.abs(a.z - b.z) <= eps && std.f32.abs(a.w - b.w) <= eps
+}

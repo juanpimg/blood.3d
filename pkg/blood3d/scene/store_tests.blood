@@ -1,0 +1,37 @@
+namespace blood3d.scene
+
+test "scene stores: cameras and lights validate generations and audit" {
+    let cameras = CameraStore.new()
+    let c = Camera.perspective(Perspective {})?
+    let id = cameras.insert(c)
+    assert cameras.get(id).is_some()
+    assert cameras.with_mut(id, { mut cam => let _ = cam.set_world(math.Mat4.from_translation(math.Vec3.new(1.0, 0.0, 0.0))) })
+    if cameras.get(id) is .Some(cam) {
+        assert near_mat4(cam.view(), math.Mat4.from_translation(math.Vec3.new(-1.0, 0.0, 0.0)), 1.0e-6)
+    } else { assert false }
+    // A singular world is refused by the camera, and `with_mut` still ran.
+    assert cameras.with_mut(id, { mut cam => let _ = cam.set_world(math.Mat4.from_scale(math.Vec3.new(1.0, 0.0, 1.0))) })
+    assert cameras.close() == 1u64
+    assert cameras.get(id).is_none()
+
+    let lights = LightStore.new()
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let lid = lights.insert(Light.ambient(white, 1.0)?)
+    assert lights.get(lid).is_some()
+    assert lights.with_mut(lid, { mut l => l.intensity = 2.0 })
+    if lights.get(lid) is .Some(l) { assert l.intensity == 2.0 } else { assert false }
+    assert lights.close() == 1u64
+    assert lights.get(lid).is_none()
+}
+
+test "scene stores: a dead id never resolves" {
+    let cameras = CameraStore.new()
+    let c = Camera.orthographic(Orthographic {})?
+    let id = cameras.insert(c)
+    let _ = cameras.remove(id)
+    assert cameras.get(id).is_none()
+    assert !cameras.with_mut(id, { mut cam => cam.set_depth_range(DepthRange.ZeroToOne) })
+    let lights = LightStore.new()
+    assert lights.get(LightId { h: blood3d.core.ID_NONE }).is_none()
+    assert cameras.get(CameraId { h: blood3d.core.ID_NONE }).is_none()
+}

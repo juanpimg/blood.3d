@@ -1,0 +1,94 @@
+namespace blood3d.scene
+
+test "light: fits the ceiling and validates cones" {
+    assert std.mem.size_of<Light>() <= 36
+    let l = Light.spot(blood3d.material.Color.linear(1.0, 1.0, 1.0), 10.0, 5.0, 0.2, 0.4)?
+    assert l.kind == LightKind.Spot
+    assert l.inner_cone == 0.2
+    assert l.outer_cone == 0.4
+    let bad = try { Light.spot(blood3d.material.Color.linear(1.0, 1.0, 1.0), 10.0, 5.0, 0.5, 0.2)?; false }
+        catch { LightError.InvalidCone => true, _ => ? }
+    assert bad
+}
+
+test "light: every kind validates its own fields" {
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let ambient = Light.ambient(white, 0.5)?
+    assert ambient.kind == LightKind.Ambient
+    assert ambient.intensity == 0.5
+    let directional = Light.directional(white, 2.0)?
+    assert directional.kind == LightKind.Directional
+    assert directional.range == 0.0
+    let point = Light.point(white, 3.0, 12.0)?
+    assert point.kind == LightKind.Point
+    assert point.range == 12.0
+    let spot = Light.spot(white, 1.0, 0.0, 0.1, 0.3)?
+    assert spot.range == 0.0
+}
+
+test "light: negative intensity and range are refused" {
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let neg: Option<LightError> = try { Light.point(white, -1.0, 1.0)?; Option.None }
+        catch { e => Option.Some(e) }
+    assert neg == .Some(LightError.NegativeIntensity)
+    let bad_range: Option<LightError> = try { Light.point(white, 1.0, -5.0)?; Option.None }
+        catch { e => Option.Some(e) }
+    assert bad_range == .Some(LightError.InvalidRange)
+    let too_wide: Option<LightError> = try {
+        Light.spot(white, 1.0, 0.0, 0.0, std.f32.PI)?; Option.None
+    } catch { e => Option.Some(e) }
+    assert too_wide == .Some(LightError.InvalidCone)
+    let negative_cone: Option<LightError> = try {
+        Light.spot(white, 1.0, 0.0, -0.1, 0.2)?; Option.None
+    } catch { e => Option.Some(e) }
+    assert negative_cone == .Some(LightError.InvalidCone)
+}
+
+test "light: codes and accessors" {
+    assert LightError.InvalidCone.b3d_id() == "B3D-0016"
+    assert LightError.NegativeIntensity.b3d_id() == "B3D-0017"
+    assert LightError.InvalidRange.b3d_id() == "B3D-0018"
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let l = Light.directional(white, 4.0)?
+    assert l.kind() == LightKind.Directional
+    assert l.intensity() == 4.0
+    assert l.color.r == 1.0
+    assert std.mem.size_of<LightKind>() <= 1
+}
+
+test "light: the shadow sidecar validates generations" {
+    let lights = LightStore.new()
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let id = lights.insert(Light.directional(white, 1.0)?)
+    let shadows = LightShadowStore.new()
+    assert shadows.get(id).is_none()
+    let shadow = LightShadow { atlas_page: 2, flags: 0u16, bias: -0.0005, normal_bias: 0.0, radius: 1.0, map_size: 2048 }
+    assert shadows.set(id, shadow).is_none()
+    if shadows.get(id) is .Some(s) {
+        assert s.atlas_page == 2
+        assert s.map_size == 2048
+    } else { assert false }
+    assert shadows.revision() > 0u32
+    assert shadows.remove(id) is .Some
+    assert shadows.get(id).is_none()
+    let _ = lights.close()
+    let live = shadows.close()
+    assert live == 0u64
+}
+
+test "light: a reused light slot never leaks its shadow" {
+    let lights = LightStore.new()
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let shadows = LightShadowStore.new()
+    let first = lights.insert(Light.point(white, 1.0, 5.0)?)
+    let _ = shadows.set(first, LightShadow { atlas_page: 0u16, flags: 0u16, bias: 0.0, normal_bias: 0.0, radius: 1.0, map_size: 512 })
+    let _ = lights.remove(first)
+    let second = lights.insert(Light.point(white, 1.0, 5.0)?)
+    assert second.h.index == first.h.index
+    assert second.h.generation != first.h.generation
+    assert shadows.get(second).is_none()
+    assert shadows.set(second, LightShadow { atlas_page: 0u16, flags: 0u16, bias: 0.0, normal_bias: 0.0, radius: 1.0, map_size: 1024 }).is_none()
+    if shadows.get(second) is .Some(s) { assert s.map_size == 1024 } else { assert false }
+    let _ = lights.close()
+    assert shadows.close() == 1u64
+}

@@ -31,6 +31,11 @@ ya posee (`CoreError.describe`).
 | B3D-0013 | `ShaderError.Overlap` | El rango `[offset, offset + size)` de un uniform solapa otro. | Recoloca el offset después del anterior o usa `add` para que lo calcule. | M2 | `pkg/blood3d/shader/uniform_tests.blood` · `shader: an overlapping explicit uniform is rejected` |
 | B3D-0014 | `ShaderError.InvalidSource` | `pkg/shader` rechazó el módulo WGSL. | Corrige la línea que reporta `shader.Error` antes de cargar el programa. | M2 | `pkg/blood3d/shader/program_tests.blood` · `shader: a broken source fails instead of trapping` |
 
+| B3D-0015 | `CameraError.InvalidProjection` | Los parámetros de `Perspective`/`Orthographic` no validan (`0 < fov_y < PI`, `aspect > 0`, `left < right`, `bottom < top`, `0 < z_near < z_far`). | Corrige los parámetros antes de construir o reconfigurar la cámara. | M2 | `pkg/blood3d/scene/camera_tests.blood` · `camera: invalid projections fail with a B3D code` |
+| B3D-0016 | `LightError.InvalidCone` | Los conos de un spot no cumplen `0 <= inner <= outer <= PI/2`. | Ajusta `inner_cone` y `outer_cone` dentro del rango. | M2 | `pkg/blood3d/scene/light_tests.blood` · `light: fits the ceiling and validates cones` |
+| B3D-0017 | `LightError.NegativeIntensity` | La intensidad de la luz es negativa. | Usa una intensidad `>= 0`; apaga la luz con 0. | M2 | `pkg/blood3d/scene/light_tests.blood` · `light: negative intensity and range are refused` |
+| B3D-0018 | `LightError.InvalidRange` | El alcance de la luz es negativo. | Usa `range >= 0`; `0` ya significa infinito. | M2 | `pkg/blood3d/scene/light_tests.blood` · `light: negative intensity and range are refused` |
+
 Los cuatro de `core` viven en `blood3d.core` y se mapean con
 `CoreError.b3d_id(e)`; `CoreError.describe(e, mut out)` escribe el
 diagnóstico completo. Los códigos de paquetes posteriores se añaden aquí en

@@ -1,0 +1,110 @@
+namespace blood3d.scene
+
+// Lights. M2 declares the data and its validation; shading, shadow maps and the
+// atlas arrive in M5/M10. `Light` does not close its layout in M2: the ceiling is
+// 36 B and M10 either closes it or moves `range`/the cones to a side store.
+
+/// What a light is.
+@derive(Copy, Eq, Show)
+pub enum LightKind {
+    /// Ambient light: uniform from every direction, no position.
+    Ambient
+    /// Directional light: parallel rays, no position, direction from the node.
+    Directional
+    /// Point light: radiates from the node in every direction.
+    Point
+    /// Spot light: a cone from the node.
+    Spot
+}
+
+/// Error of building a light.
+@derive(Copy, Eq, Show)
+pub enum LightError {
+    /// The spot cones violate `0 <= inner_cone <= outer_cone <= PI/2`.
+    InvalidCone
+    /// The intensity is negative.
+    NegativeIntensity
+    /// The range is negative.
+    InvalidRange
+}
+
+/// Stable diagnostic code of `e`: `B3D-0016` .. `B3D-0018`.
+pub fn LightError.b3d_id(e: LightError) -> str {
+    match e {
+        .InvalidCone => "B3D-0016",
+        .NegativeIntensity => "B3D-0017",
+        .InvalidRange => "B3D-0018",
+    }
+}
+
+/// Light data (36 B measured, ceiling 36 B; the layout closes in M10).
+///
+/// - `color` is linear, never sRGB.
+/// - `intensity` is in the units documented per `kind`; it is `>= 0`.
+/// - `range` is `>= 0`, and `0` means infinite.
+/// - `inner_cone`/`outer_cone` are in radians and only used by `Spot`;
+///   `Ambient` and `Directional` ignore them (documented, not validated against).
+///
+/// The shadow fields live in `LightShadowStore`, never in `Light`.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Light {
+    /// What the light is.
+    pub kind: LightKind
+    /// Linear color of the light.
+    pub color: blood3d.material.Color
+    /// Intensity; `>= 0`.
+    pub intensity: f32
+    /// Attenuation range; `0` is infinite.
+    pub range: f32
+    /// Inner cone angle in radians, for `Spot`.
+    pub inner_cone: f32
+    /// Outer cone angle in radians, for `Spot`.
+    pub outer_cone: f32
+    /// Reserved per-light flags; 0 in M2.
+    pub flags: u16
+}
+
+/// Ambient light of `intensity`.
+pub fn Light.ambient(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError } {
+    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    Light { kind: LightKind.Ambient, color, intensity, range: 0.0, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
+}
+
+/// Directional light of `intensity`; its direction comes from the node's world
+/// transform.
+pub fn Light.directional(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError } {
+    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    Light { kind: LightKind.Directional, color, intensity, range: 0.0, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
+}
+
+/// Point light of `intensity` and `range` (`0` = infinite).
+pub fn Light.point(color: blood3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError } {
+    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !(range >= 0.0) { fail .InvalidRange }
+    Light { kind: LightKind.Point, color, intensity, range, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
+}
+
+/// Spot light with a cone of `inner_cone`..`outer_cone` radians and `range`
+/// (`0` = infinite).
+pub fn Light.spot(color: blood3d.material.Color, intensity: f32, range: f32,
+                  inner_cone: f32, outer_cone: f32) -> Light fails { LightError } {
+    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !(range >= 0.0) { fail .InvalidRange }
+    if !cones_valid(inner_cone, outer_cone) { fail .InvalidCone }
+    Light { kind: LightKind.Spot, color, intensity, range, inner_cone, outer_cone, flags: 0u16 }
+}
+
+/// True when the cones satisfy `0 <= inner <= outer <= PI/2` and are finite.
+fn cones_valid(inner: f32, outer: f32) -> bool {
+    if !std.f32.is_finite(inner) || !std.f32.is_finite(outer) { return false }
+    if !(inner >= 0.0) { return false }
+    if !(inner <= outer) { return false }
+    outer <= std.f32.PI * 0.5
+}
+
+/// What the light is.
+pub fn Light.kind(l: Light) -> LightKind { l.kind }
+
+/// The light's intensity.
+pub fn Light.intensity(l: Light) -> f32 { l.intensity }
