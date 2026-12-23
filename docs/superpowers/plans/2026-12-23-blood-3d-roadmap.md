@@ -419,7 +419,7 @@ Cada entrada tiene dueño, objetivo y criterio de salida medible. No hay fecha.
 3. Una fila P1 está `covered`, `post-1.0` (con `C1-xx` y dueño) o `pending` antes de su hito.
 4. Una fila P2/P3 está en uno de los tres estados de §3.5 con `D-xx`; `pending` no es un estado final.
 5. Ningún entregable de una fila P0 puede contener lenguaje condicional ("si el presupuesto lo permite", "solo si", "opcional"); un lint sobre el roadmap y el manifiesto lo comprueba.
-6. En M27, las 313 filas tienen estado; P0 al 100 % `covered`; P1 cubiertas ≥ 60 (el plan entrega 67); el resto `post-1.0` con C1 y dueño; y un diff contra la release anterior no puede empeorar ningún estado.
+6. En M27, las 318 filas tienen estado; P0 al 100 % `covered`; P1 cubiertas ≥ 60 (el plan entrega 67); el resto `post-1.0` con C1 y dueño; y un diff contra la release anterior no puede empeorar ningún estado.
 
 El criterio de M27 no acepta "cubierto o explícitamente fuera de alcance" como suma: "fuera de alcance" no existe para P0 y para P1 solo vale como `post-1.0` con sección.
 
@@ -626,7 +626,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 
 | Principio | Instrumentos en v2 | Dónde se gatea |
 |---|---|---|
-| Paridad | Manifiesto de 313 familias pinneado, partición exacta, estados semánticos, P0 con test y ejemplo, P1 mínimo 60 | M0 (partición), cada hito (fila), M27 |
+| Paridad | Manifiesto de 318 familias pinneado, partición exacta, estados semánticos, P0 con test y ejemplo, P1 mínimo 60 | M0 (partición), cada hito (fila), M27 |
 | Eficiencia y ligereza | 42 `B-*` con techo y trinquete, ledger de frame, clases de puerta | Según "puerta desde" de cada fila; M26 |
 | AI-readiness | `ai-gates.sh` desde M0, `--no-gpu` desde M3, `AGENTS.md` por paquete, registro `B3D`, 6 tareas de evaluación, presupuestos de contexto | M0, M3, M24, M26, M27 |
 
@@ -648,7 +648,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 - `docs/gpu-contract.md` con las firmas exactas que blood.3d necesita: pass depth-only, vista del aspecto de profundidad, sampler de comparación, MRT, resolve de MSAA, vistas cube/array/3D, `copy_tex_to_tex`, `copy_buf_to_tex`, `write_texture` con padding de fila, load/store ops, layout de pipeline explícito, compute pass + storage buffers, timestamps dentro del pass, depth bias, tabla de límites/capabilities y device lost. `Gpu.Compat` (stub local) y `Gpu.Sim` extendido con metadatos de attachment, ciclo de vida de recursos, uso/barriers y errores inyectables. `docs/gpu-sim.md` con el modelo. Smoke test sobre `Gpu.Sim`: depth-only, 2 MRT, sampler compare, indirect draw y timestamp. Negociación upstream abierta desde M0; regla de decisión: al llegar M7, upstream aceptado o wrapper local testeado.
 - `pkg/blood3d/testing`: escena canónica en JSON, loader de escenas, plantilla de golden PNG con `pkg/image`, arnés de benchmark (warmup, p50/p95/p99, RSS, bytes de wasm) y comparador de baselines.
 - `bench/budgets.blood` y `size-budget.json` con las 42 filas `B-*` de §4 en estado `provisional`, con clase de puerta, "puerta desde" y chequeo de jerarquía.
-- `docs/parity-manifest.json` pinneado a `r188` con commit, conteos y hash; `docs/parity-inventory.md` generado; `docs/parity-status.json` con las 313 filas en estado inicial; `docs/parity-decisions.md` con los `D-xx`; y el **test de partición** de §3.7 en CI.
+- `docs/parity-manifest.json` pinneado a `r188` con commit, conteos y hash; `docs/parity-inventory.md` generado; `docs/parity-status.json` con las 318 filas en estado inicial; `docs/parity-decisions.md` con los `D-xx`; y el **test de partición** de §3.7 en CI.
 - `docs/architecture.md`, `docs/determinism.md`, `docs/performance.md`, `docs/layouts.md` (esqueleto) y `docs/packages.md` generado desde los `package.blood` con check de diff.
 - `AGENTS.md` raíz, `skills/blood3d/SKILL.md`, `tools/ai-gates.sh` con **todas** las subórdenes (`check lint test goldens size bench docs no-gpu`; las no implementadas fallan con exit 2 "not implemented"), registro `B3D-XXXX` con lint de "todo código emitido está registrado y documentado", lint de doc comments y presupuestos de contexto.
 - `docs/ai-eval.md`: rúbrica y las 6 tareas (T1–T6) fijadas y versionadas antes de cualquier resolución.
@@ -1241,12 +1241,12 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 **Objetivo.** Demostrar, fila a fila, que la cobertura es real, que las diferencias son intencionales y que una IA puede verificar el proyecto.
 
 **Entregables.**
-- Matriz de paridad con las 313 filas (estado, test, ejemplo, dueño) generada desde el manifiesto; harness de comparación lado a lado (mismas escenas, cámara y luces exportadas a glTF y renderizadas por ambos); dashboard de paridad y lista de diferencias intencionales con `D-xx`.
+- Matriz de paridad con las 318 filas (estado, test, ejemplo, dueño) generada desde el manifiesto; harness de comparación lado a lado (mismas escenas, cámara y luces exportadas a glTF y renderizadas por ambos); dashboard de paridad y lista de diferencias intencionales con `D-xx`.
 - Tres escenas showcase (una por backend) y un informe final de memoria.
 - Sección de **portabilidad de ejemplos**: N ejemplos oficiales de three.js portados a la 1.0, con la lista de lo que no se puede portar y por qué.
 - `bench/ai_readiness.md`: evaluación final con las 6 tareas de §5.7 (T1–T6), rúbrica, transcripts y diffs archivados, métricas de tokens, tiempo y comandos fallidos.
 
-**Salida funcional.** Las 313 filas tienen estado; P0 al 100 % `covered` con test y ejemplo (nunca "fuera de alcance"); P1 cubiertas ≥ 60 (el plan entrega 67), cada una con test y ejemplo, y el resto `post-1.0` con sección C1, dueño y criterio; P2/P3 cada una en uno de los tres estados con `D-xx`; 50 escenas de comparación dentro de tolerancia; las 3 showcase < 16,7 ms/frame a su resolución objetivo (referencia); informe con RSS pico, memoria GPU, tamaño wasm y pipelines en frío y en caliente; **evaluación de IA ≥ 5/6 con todas las puertas verdes, T5 resuelta correctamente y el delta del control T6 registrado**.
+**Salida funcional.** Las 318 filas tienen estado; P0 al 100 % `covered` con test y ejemplo (nunca "fuera de alcance"); P1 cubiertas ≥ 60 (el plan entrega 67), cada una con test y ejemplo, y el resto `post-1.0` con sección C1, dueño y criterio; P2/P3 cada una en uno de los tres estados con `D-xx`; 50 escenas de comparación dentro de tolerancia; las 3 showcase < 16,7 ms/frame a su resolución objetivo (referencia); informe con RSS pico, memoria GPU, tamaño wasm y pipelines en frío y en caliente; **evaluación de IA ≥ 5/6 con todas las puertas verdes, T5 resuelta correctamente y el delta del control T6 registrado**.
 
 **Salida medible.** Todos los presupuestos verdes y estables en 3 ejecuciones consecutivas; la matriz se actualiza en cada release y se enlaza desde la documentación; el diff de estados contra la release anterior no empeora ninguna fila.
 
@@ -1358,7 +1358,7 @@ Cada objeción de las cuatro críticas, con su id original (`P` = crítica de pa
 | P4 | Aceptada | `override_material` en M4, `background` color/textura/cube/equirect en M8 y `environment` en M9, con golden y fila de matriz. | M4/M8/M9 |
 | P5 | Aceptada | Manifiesto pinneado en M0, partición exacta y M27 exige P0 al 100 % cubierto, nunca "fuera de alcance". | M0/M27 |
 | P6 | Parcial | Se regenera la tabla desde el manifiesto y G-10/G-11 se entregan explícitamente en M2; el recuento real es 67+20=87 (el 88 de la crítica cuenta 7 en la fila de M12, que tiene 6), así que se acepta el mapeo nominal, no el descuadre. | M2/M9/M16 |
-| P7 | Aceptada | Las 313 filas tienen estado, dueño y enlace en `parity-status.json`; "diferencia intencional" exige `D-xx` y motivo. | M0/M27 |
+| P7 | Aceptada | Las 318 filas tienen estado, dueño y enlace en `parity-status.json`; "diferencia intencional" exige `D-xx` y motivo. | M0/M27 |
 | P8 | Aceptada | No se crea un hito nuevo: la cola C1-12..C1-15 cubre XR, audio, DOM y física con dueño y salida; workers ya tienen M22. | M22, C1 |
 | P9 | Aceptada | Manifiestos filtrados y versionados por hito; M17 exige el 100 % de `core-only` y M19 hereda el completo. | M17/M18/M19 |
 | P10 | Parcial | §3.1 se acota a funciones puras; el fragment canónico se añade solo si el spike de M0 confirma que el intérprete ejecuta WGSL completo; si no, se retira la fila "más". | M0/M9 |

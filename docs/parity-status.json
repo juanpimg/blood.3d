@@ -946,6 +946,17 @@
     "owner": "blood3d.core"
   },
   {
+    "id": "M-29",
+    "tier": "P1",
+    "three_subject": "CatmullRomCurve3",
+    "state": "pending",
+    "milestone": "M2",
+    "test_id": "",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.core"
+  },
+  {
     "id": "Mat-01",
     "tier": "P0",
     "three_subject": "Material (src/materials/Material.js)",
@@ -1094,6 +1105,50 @@
     "three_subject": "RawShaderMaterial (src/materials/RawShaderMaterial.js)",
     "state": "pending",
     "milestone": "M7",
+    "test_id": "",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.material"
+  },
+  {
+    "id": "Mat-18",
+    "tier": "P1",
+    "three_subject": "MeshNormalMaterial",
+    "state": "pending",
+    "milestone": "M9",
+    "test_id": "",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.material"
+  },
+  {
+    "id": "Mat-19",
+    "tier": "P1",
+    "three_subject": "MeshMatcapMaterial",
+    "state": "pending",
+    "milestone": "M9",
+    "test_id": "",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.material"
+  },
+  {
+    "id": "Mat-20",
+    "tier": "P1",
+    "three_subject": "ShadowMaterial",
+    "state": "pending",
+    "milestone": "M9",
+    "test_id": "",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.material"
+  },
+  {
+    "id": "Mat-21",
+    "tier": "P1",
+    "three_subject": "MeshDistanceMaterial",
+    "state": "pending",
+    "milestone": "M10",
     "test_id": "",
     "example_id": "",
     "decision_id": "",

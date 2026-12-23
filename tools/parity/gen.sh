@@ -13,7 +13,7 @@
 # The P0/P1 seed below is the partition fixed by the M0 plan, one row per
 # family: `id|tier|three_subject|milestone|owner`. P2/P3 families live in
 # tools/parity/p23.tsv (`id<TAB>tier<TAB>three_subject<TAB>owner`). The union
-# must be exactly the 313 rows of the status file.
+# must be exactly the 318 rows of the status file.
 #
 # --three-src verifies that the three.js checkout is at the pinned commit and
 # that its file counts match the manifest. It never clones anything.
@@ -183,6 +183,7 @@ M-13|P1|GLBufferAttribute|M2|blood3d.geometry
 M-22|P1|Timer|M2|blood3d.core
 M-23|P1|Curve, CurvePath|M2|blood3d.core
 M-24|P1|Shape, ShapePath, Path|M2|blood3d.core
+M-29|P1|CatmullRomCurve3|M2|blood3d.core
 G-06|P1|TorusGeometry|M2|blood3d.geometry
 G-07|P1|TorusKnotGeometry|M2|blood3d.geometry
 G-08|P1|CapsuleGeometry|M2|blood3d.geometry
@@ -201,6 +202,10 @@ P-04|P1|CopyPass|M8|blood3d.render.post
 P-06|P1|FXAAPass|M8|blood3d.render.post
 P-16|P1|BloomPass|M8|blood3d.render.post
 P-19|P1|OutputPass|M8|blood3d.render.post
+Mat-18|P1|MeshNormalMaterial|M9|blood3d.material
+Mat-19|P1|MeshMatcapMaterial|M9|blood3d.material
+Mat-20|P1|ShadowMaterial|M9|blood3d.material
+Mat-21|P1|MeshDistanceMaterial|M10|blood3d.material
 Mat-05|P1|MeshPhongMaterial|M9|blood3d.material
 Mat-06|P1|MeshLambertMaterial|M9|blood3d.material
 Mat-07|P1|MeshToonMaterial|M9|blood3d.material
@@ -404,7 +409,7 @@ else:
         data = data["rows"]
     rows = [normalise(row) for row in data]
 
-# 1. One row per family, 313 rows in total.
+# 1. One row per family, 318 rows in total.
 seen = set()
 for row in rows:
     if row["id"] in seen:

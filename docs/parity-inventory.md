@@ -5,8 +5,8 @@ y `docs/parity-status.json`. No editar a mano.
 
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
-Familias: 313 (P0 71 · P1 87 · P2 97 · P3 58).
-Inventario sha256: `2b496dad9a05d655c6eec973343d3c0e98fa33bdd06ae03e0fa6f4d9126a7114`.
+Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
+Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c85ea1`.
 
 ## P0 (71)
 
@@ -84,7 +84,7 @@ Inventario sha256: `2b496dad9a05d655c6eec973343d3c0e98fa33bdd06ae03e0fa6f4d9126a
 | T-03 | DataTexture (src/textures/DataTexture.js) | pending | M16 | — | — | — | blood3d.resource |
 | T-05 | CubeTexture (src/textures/CubeTexture.js) | pending | M9 | — | — | — | blood3d.resource |
 
-## P1 (87)
+## P1 (92)
 
 | ID | three.js | Estado | Hito | Test | Ejemplo | Decisión | Dueño |
 |---|---|---|---|---|---|---|---|
@@ -137,6 +137,7 @@ Inventario sha256: `2b496dad9a05d655c6eec973343d3c0e98fa33bdd06ae03e0fa6f4d9126a
 | M-24 | Shape (src/extras/core/Shape.js), ShapePath (src/extras/core/ShapePath.js), Path (src/extras/core/Path.js) | pending | M2 | — | — | — | blood3d.core |
 | M-25 | Earcut (src/extras/Earcut.js), earcut port (src/extras/lib/earcut.js) | pending | C1-07 | — | — | — | blood3d.geometry |
 | M-28 | DataUtils (src/extras/DataUtils.js), ImageUtils (src/extras/ImageUtils.js) | pending | M16 | — | — | — | blood3d.core |
+| M-29 | CatmullRomCurve3 | pending | M2 | — | — | — | blood3d.core |
 | Mat-04 | MeshPhysicalMaterial (src/materials/MeshPhysicalMaterial.js) | pending | C1-01 | — | — | — | blood3d.material |
 | Mat-05 | MeshPhongMaterial (src/materials/MeshPhongMaterial.js) | pending | M9 | — | — | — | blood3d.material |
 | Mat-06 | MeshLambertMaterial (src/materials/MeshLambertMaterial.js) | pending | M9 | — | — | — | blood3d.material |
@@ -144,6 +145,10 @@ Inventario sha256: `2b496dad9a05d655c6eec973343d3c0e98fa33bdd06ae03e0fa6f4d9126a
 | Mat-13 | LineDashedMaterial (src/materials/LineDashedMaterial.js), linedashed ShaderLib (src/renderers/shaders/ShaderLib/linedashed.glsl.js) | pending | C1-02 | — | — | — | blood3d.material |
 | Mat-15 | SpriteMaterial (src/materials/SpriteMaterial.js) | pending | M10 | — | — | — | blood3d.material |
 | Mat-17 | RawShaderMaterial (src/materials/RawShaderMaterial.js) | pending | M7 | — | — | — | blood3d.material |
+| Mat-18 | MeshNormalMaterial | pending | M9 | — | — | — | blood3d.material |
+| Mat-19 | MeshMatcapMaterial | pending | M9 | — | — | — | blood3d.material |
+| Mat-20 | ShadowMaterial | pending | M9 | — | — | — | blood3d.material |
+| Mat-21 | MeshDistanceMaterial | pending | M10 | — | — | — | blood3d.material |
 | O-05 | BatchedMesh (src/objects/BatchedMesh.js) | pending | C1-11 | — | — | — | blood3d.scene |
 | O-07 | SkinnedMesh (src/objects/SkinnedMesh.js) | pending | M10 | — | — | — | blood3d.scene |
 | O-09 | Skeleton (src/objects/Skeleton.js) | pending | M10 | — | — | — | blood3d.scene |
