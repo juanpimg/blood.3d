@@ -187,8 +187,10 @@ pub const BUDGETS: [Budget; 42] = [
              gate: .Referencia, since: "M8" },
     Budget { id: "B-READBACK", unit: "readbacks/frame",
              gate: .Dura, since: "M7" },
+    // M3 measured 0 allocs and 0 buffer copies in steady state (see
+    // bench/calibration.md), so the row is calibrated.
     Budget { id: "B-ALLOC-HOT", unit: "allocs, copies",
-             gate: .Dura, since: "M3" },
+             gate: .Dura, since: "M3", state: .Calibrado },
     // Shader bytes, variants, pipelines and speedup. B-SIMD is a floor:
     // its primary is the minimum speedup (permille), gated with >=.
     Budget { id: "B-SHADER", unit: "KiB", primary: 32u64, secondary: 64u64,

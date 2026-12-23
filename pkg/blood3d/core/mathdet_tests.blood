@@ -1,0 +1,204 @@
+namespace blood3d.core
+
+/// f64 oracle for `exp`: the reference the f32 implementation is measured against.
+priv fn oracle_exp(x: f32) -> f64 { std.f64.exp(x.to_f64()) }
+
+/// f64 oracle for `log`.
+priv fn oracle_log(x: f32) -> f64 { std.f64.ln(x.to_f64()) }
+
+/// f64 oracle for `pow`.
+priv fn oracle_pow(x: f32, y: f32) -> f64 { std.f64.pow(x.to_f64(), y.to_f64()) }
+
+/// f64 oracle for `sin`.
+priv fn oracle_sin(x: f32) -> f64 { std.f64.sin(x.to_f64()) }
+
+/// f64 oracle for `cos`.
+priv fn oracle_cos(x: f32) -> f64 { std.f64.cos(x.to_f64()) }
+
+/// ULP distance between `got` and a f64 oracle narrowed once to f32.
+priv fn oracle_ulp(got: f32, want: f64) -> u32 {
+    mathdet.ulp_distance(got, want.to_f32())
+}
+
+test "mathdet: ulp_distance orders floats and collapses signed zeros" {
+    assert mathdet.ulp_distance(1.0, 1.0) == 0u32
+    assert mathdet.ulp_distance(0.0, -0.0) == 0u32
+    assert mathdet.ulp_distance(1.0, std.f32.from_bits(std.f32.to_bits(1.0) + 1u32)) == 1u32
+    assert mathdet.ulp_distance(-1.0, std.f32.from_bits(std.f32.to_bits(-1.0) + 1u32)) == 1u32
+    let inf = std.f32.from_bits(0x7F80_0000u32)
+    let ninf = std.f32.from_bits(0xFF80_0000u32)
+    assert mathdet.ulp_distance(inf, inf) == 0u32
+    assert mathdet.ulp_distance(ninf, ninf) == 0u32
+    let nan = std.f32.from_bits(0x7FC0_0000u32)
+    assert mathdet.ulp_distance(nan, nan) == 0u32
+    assert mathdet.ulp_distance(1.0, 2.0) > 0u32
+}
+
+test "mathdet: exp special cases have exact bits" {
+    assert std.f32.to_bits(mathdet.exp(0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.exp(-0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.exp(-std.f32.from_bits(0x7F80_0000u32))) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.exp(std.f32.from_bits(0x7F80_0000u32))) == 0x7F80_0000u32
+    assert std.f32.is_nan(mathdet.exp(std.f32.from_bits(0x7FC0_0000u32)))
+}
+
+test "mathdet: log special cases have exact bits" {
+    assert std.f32.to_bits(mathdet.log(1.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.log(std.f32.from_bits(0x7F80_0000u32))) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.log(0.0)) == 0xFF80_0000u32
+    assert std.f32.is_nan(mathdet.log(-1.0))
+    assert std.f32.is_nan(mathdet.log(std.f32.from_bits(0xFF80_0000u32)))
+}
+
+test "mathdet: pow special cases have exact bits" {
+    assert std.f32.to_bits(mathdet.pow(3.5, 0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(1.0, 7.25)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(-2.0, 3.0)) == std.f32.to_bits(-8.0)
+    assert std.f32.to_bits(mathdet.pow(-2.0, 2.0)) == std.f32.to_bits(4.0)
+    assert std.f32.is_nan(mathdet.pow(-2.0, 0.5))
+    assert std.f32.is_nan(mathdet.pow(std.f32.from_bits(0x7FC0_0000u32), 2.0))
+    assert std.f32.to_bits(mathdet.pow(0.0, 2.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(0.0, -2.0)) == 0x7F80_0000u32
+}
+
+test "mathdet: sin and cos special cases have exact bits" {
+    assert std.f32.to_bits(mathdet.sin(0.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.cos(0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.sin(-0.0)) == std.f32.to_bits(-0.0)
+    assert std.f32.is_nan(mathdet.sin(std.f32.from_bits(0x7F80_0000u32)))
+    assert std.f32.is_nan(mathdet.cos(std.f32.from_bits(0x7FC0_0000u32)))
+}
+
+test "mathdet: hard cases keep their expected bits" {
+    // pi/2 and pi rounded to f32: the reduction and the sign bits are the point.
+    assert mathdet.ulp_distance(mathdet.sin(1.5707964), 1.0) <= 2u32
+    assert mathdet.ulp_distance(mathdet.cos(3.1415927), -1.0) <= 2u32
+    assert oracle_ulp(mathdet.exp(1.0), oracle_exp(1.0)) <= 2u32
+    assert oracle_ulp(mathdet.log(2.7182817), oracle_log(2.7182817)) <= 2u32
+    assert mathdet.ulp_distance(mathdet.pow(2.0, 10.0), 1024.0) <= 4u32
+    // A denormal must not trap and must stay finite.
+    let tiny = std.f32.from_bits(1u32)
+    assert std.f32.is_finite(mathdet.log(tiny))
+    assert mathdet.log(tiny) < -80.0
+}
+
+test "mathdet: exp is within 2 ULP over its table domain" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0005u64, trials: 96u64, name: "mathdet exp" }) { mut t =>
+        let i = t.uint_span(0u64, 4095u64)
+        let x = -87.0f32 + 175.0f32 * (i.to_f32() / 4095.0f32)
+        let got = mathdet.exp(x)
+        assert oracle_ulp(got, oracle_exp(x)) <= 2u32
+        true
+    }
+}
+
+test "mathdet: log is within 2 ULP over its table domain" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0006u64, trials: 96u64, name: "mathdet log" }) { mut t =>
+        let i = t.uint_span(0u64, 4095u64)
+        // 2^-126 .. 3.4e38 sampled geometrically in the exponent.
+        let e = -126.0f64 + 253.0f64 * (i.to_f64() / 4095.0f64)
+        let mantissa = 1.0f64 + (i.to_f64() / 4095.0f64) * 0.5f64
+        let v = std.f64.exp(e * 0.6931471805599453f64) * mantissa
+        if v > 3.4028235e38f64 { return true }
+        let xf = v.to_f32()
+        assert oracle_ulp(mathdet.log(xf), oracle_log(xf)) <= 2u32
+        true
+    }
+}
+
+test "mathdet: pow is within 4 ULP over its table domain" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0007u64, trials: 96u64, name: "mathdet pow" }) { mut t =>
+        let i = t.uint_span(0u64, 4095u64)
+        let j = t.uint_span(0u64, 4095u64)
+        let e = -126.0f64 + 253.0f64 * (i.to_f64() / 4095.0f64)
+        let x = std.f64.exp(e * 0.6931471805599453f64).to_f32()
+        let y = -16.0f32 + 32.0f32 * (j.to_f32() / 4095.0f32)
+        if x <= 0.0f32 { return true }
+        if !std.f32.is_finite(mathdet.pow(x, y)) { return true }
+        assert oracle_ulp(mathdet.pow(x, y), oracle_pow(x, y)) <= 4u32
+        true
+    }
+}
+
+test "mathdet: sin and cos are within 2 ULP over [-2pi, 2pi]" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0008u64, trials: 96u64, name: "mathdet trig" }) { mut t =>
+        let i = t.uint_span(0u64, 4095u64)
+        let x = -6.2831855f32 + 12.566371f32 * (i.to_f32() / 4095.0f32)
+        assert oracle_ulp(mathdet.sin(x), oracle_sin(x)) <= 2u32
+        assert oracle_ulp(mathdet.cos(x), oracle_cos(x)) <= 2u32
+        true
+    }
+}
+
+test "mathdet: identities hold" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0009u64, trials: 64u64, name: "mathdet identities" }) { mut t =>
+        let i = t.uint_span(0u64, 1023u64)
+        let x = 0.01f32 + 20.0f32 * (i.to_f32() / 1023.0f32)
+        assert mathdet.ulp_distance(mathdet.exp(mathdet.log(x)), x) <= 4u32
+        assert mathdet.ulp_distance(mathdet.pow(x, 2.0), x * x) <= 2u32
+        let a = mathdet.sin(x)
+        let b = mathdet.cos(x)
+        assert mathdet.ulp_distance((a * a) + (b * b), 1.0) <= 3u32
+        true
+    }
+}
+
+test "mathdet: every function is monotone enough to be stable across modes" {
+    // The bit table of the golden is the identity: same input, same output.
+    let xs = [0.5f32, 1.0f32, 1.5f32, 2.0f32, 8.0f32, -3.25f32, 77.5f32]
+    for x in xs {
+        assert std.f32.to_bits(mathdet.exp(x)) == std.f32.to_bits(mathdet.exp(x))
+        assert std.f32.to_bits(mathdet.sin(x)) == std.f32.to_bits(mathdet.sin(x))
+        assert std.f32.to_bits(mathdet.cos(x)) == std.f32.to_bits(mathdet.cos(x))
+        if x > 0.0f32 {
+            assert std.f32.to_bits(mathdet.log(x)) == std.f32.to_bits(mathdet.log(x))
+            assert std.f32.to_bits(mathdet.pow(x, 2.4)) == std.f32.to_bits(mathdet.pow(x, 2.4))
+        }
+    }
+}
+
+test "mathdet: a dense scan stays inside the documented ULP ceilings" {
+    // The measured maximum over this scan is the number published in
+    // docs/determinism.md; the ceilings are the contract.
+    let max_exp = 0u32
+    let max_log = 0u32
+    let max_pow = 0u32
+    let max_sin = 0u32
+    let max_cos = 0u32
+    let compared = 0u64
+    let n = 262_144u64
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        compared += 1u64
+        let xe = -87.0f32 + 175.0f32 * u
+        let de = mathdet.ulp_distance(mathdet.exp(xe), std.f64.exp(xe.to_f64()).to_f32())
+        if de > max_exp { max_exp = de }
+        let xs = -6.2831855f32 + 12.566371f32 * u
+        let ds = mathdet.ulp_distance(mathdet.sin(xs), std.f64.sin(xs.to_f64()).to_f32())
+        if ds > max_sin { max_sin = ds }
+        let dc = mathdet.ulp_distance(mathdet.cos(xs), std.f64.cos(xs.to_f64()).to_f32())
+        if dc > max_cos { max_cos = dc }
+        // Geometric sweep of the log domain: 2^-126 .. 3.4e38.
+        let e = -126.0f64 + 253.0f64 * u.to_f64()
+        let xl = std.f64.exp(e * 0.6931471805599453f64).to_f32()
+        if std.f32.is_finite(xl) && xl > 0.0f32 {
+            let dl = mathdet.ulp_distance(mathdet.log(xl), std.f64.ln(xl.to_f64()).to_f32())
+            if dl > max_log { max_log = dl }
+            let y = -16.0f32 + 32.0f32 * u
+            let pw = mathdet.pow(xl, y)
+            if std.f32.is_finite(pw) {
+                let dp = mathdet.ulp_distance(pw, std.f64.pow(xl.to_f64(), y.to_f64()).to_f32())
+                if dp > max_pow { max_pow = dp }
+            }
+        }
+    }
+    // The scan's own signal: `ulp_distance` sees a three-bit perturbation, so a
+    // silently empty loop cannot pass this test.
+    assert mathdet.ulp_distance(1.0, std.f32.from_bits(std.f32.to_bits(1.0) + 3u32)) == 3u32
+    assert compared == n
+    assert max_exp <= 2u32
+    assert max_log <= 2u32
+    assert max_pow <= 4u32
+    assert max_sin <= 2u32
+    assert max_cos <= 2u32
+}

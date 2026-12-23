@@ -4,5 +4,6 @@ Package {
     deps: [
         Dep { name: "gpu", source: .Blood }
         Dep { name: "image", source: .Blood }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../render/cpu" } }
     ]
 }

@@ -76,7 +76,12 @@ case "$gate" in
         finish
         ;;
     goldens)
-        step goldens "$BLOOD" test pkg/blood3d/testing -k golden
+        # The golden hash is the same in --dev, --release and --release --guard:
+        # a contraction or an overflow that behaves differently per mode shows
+        # up here (roadmap §5.2).
+        step goldens-dev "$BLOOD" test pkg/blood3d/testing -k golden --dev
+        step goldens-release "$BLOOD" test pkg/blood3d/testing -k golden --release
+        step goldens-guard "$BLOOD" test pkg/blood3d/testing -k golden --release --guard
         finish
         ;;
     size)
@@ -89,7 +94,9 @@ case "$gate" in
         finish
         ;;
     no-gpu)
-        step goldens "$BLOOD" test pkg/blood3d/testing -k golden
+        step goldens-dev "$BLOOD" test pkg/blood3d/testing -k golden --dev
+        step goldens-release "$BLOOD" test pkg/blood3d/testing -k golden --release
+        step goldens-guard "$BLOOD" test pkg/blood3d/testing -k golden --release --guard
         step docs tools/check-docs.sh
         step ai-eval sha256sum -c tools/ai-eval.sha256
         step test "$BLOOD" test

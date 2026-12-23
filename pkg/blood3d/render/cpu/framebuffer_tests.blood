@@ -1,0 +1,189 @@
+namespace blood3d.render.cpu
+
+test "framebuffer: a 640x360 target holds exactly two RGBA8 planes of bytes" {
+    let fb = Framebuffer.new(640u32, 360u32) ?? return
+    assert fb.width() == 640
+    assert fb.height() == 360
+    // w*h*4 (color) + w*h*4 (depth f32) = 1_843_200 B.
+    assert fb.pixel_bytes() == 1_843_200u64
+    assert fb.pixel_bytes() == 640u64 * 360u64 * 4u64 * 2u64
+    assert fb.pixels().len() == 921_600u64
+    assert fb.depth_values().len() == 230_400u64
+}
+
+test "framebuffer: overhead_bytes is the measured constant of the struct" {
+    // 64 B is the number docs/layouts.md publishes: two 32 B buffers.
+    assert Framebuffer.overhead_bytes() == 64u64
+    assert std.mem.size_of<ColorBuffer>() == 32u64
+    assert std.mem.size_of<DepthBuffer>() == 32u64
+    assert Framebuffer.overhead_bytes() == std.mem.size_of<Framebuffer>()
+    assert Framebuffer.overhead_bytes() <= 128u64
+}
+
+test "framebuffer: heap use is pixel_bytes plus a constant allocator overhead" {
+    // `std.perf.heap_bytes` is cumulative in 0.0.19 (it never shrinks on free),
+    // so the exact total is asserted twice: two identically sized framebuffers
+    // must add exactly the same number of bytes, and that number must be
+    // `pixel_bytes` plus a small constant allocator overhead.
+    let base = std.perf.heap_bytes()
+    let first = heap_after_one(0u64)?
+    let second = heap_after_one(first)?
+    let per_fb = second - first
+    assert per_fb == first - base
+    assert per_fb >= 1_843_200u64
+    assert per_fb <= 1_843_200u64 + 1024u64
+}
+
+/// Writes a known byte pattern into the color plane: every pixel gets `x * 16`
+/// in RGB and 255 in alpha. It touches the private plane because it lives in
+/// the package's home namespace, the same way the rasterizer does.
+priv fn write_pattern(mut fb: Framebuffer) {
+    let w = fb.width().to_u64()
+    let h = fb.height().to_u64()
+    for y in 0..h {
+        for x in 0..w {
+            let at = (y * w + x) * 4u64
+            let v = (x.to_u32() * 16u32).to_u8()
+            fb.color.pixels[at] = v
+            fb.color.pixels[at + 1u64] = v
+            fb.color.pixels[at + 2u64] = v
+            fb.color.pixels[at + 3u64] = 255u8
+        }
+    }
+}
+
+/// Builds a 640x360 framebuffer in its own scope and returns the cumulative
+/// heap bytes right after it exists. `previous` is the cumulative reading taken
+/// before the call.
+priv fn heap_after_one(previous: u64) -> u64 fails { blood3d.render.RenderError } {
+    let fb = Framebuffer.new(640u32, 360u32)?
+    assert fb.pixel_bytes() == 1_843_200u64
+    assert std.perf.heap_bytes() > previous
+    std.perf.heap_bytes()
+}
+
+test "framebuffer: new rejects invalid targets instead of allocating" {
+    assert new_failure(blood3d.render.RenderTarget.default(0u32, 16u32)) == "B3D-0014"
+    assert new_failure(blood3d.render.RenderTarget.default(16u32, 0u32)) == "B3D-0014"
+    let wide = blood3d.render.RenderTarget.default(blood3d.render.MAX_TARGET_DIM + 1u32, 1u32)
+    assert new_failure(wide) == "B3D-0014"
+    let tall = blood3d.render.RenderTarget.default(1u32, blood3d.render.MAX_TARGET_DIM + 1u32)
+    assert new_failure(tall) == "B3D-0014"
+    let edge = blood3d.render.RenderTarget.default(blood3d.render.MAX_TARGET_DIM, 1u32)
+    assert new_failure(edge) == ""
+}
+
+test "framebuffer: from_target rejects an unsupported id and an invalid target" {
+    let unsupported = blood3d.render.RenderTarget { id: 3u32, ..blood3d.render.RenderTarget.default(8u32, 8u32) }
+    assert target_failure(unsupported) == "B3D-0015"
+    let invalid = blood3d.render.RenderTarget.default(0u32, 8u32)
+    assert target_failure(invalid) == "B3D-0014"
+    let good = blood3d.render.RenderTarget.default(8u32, 8u32)
+    assert target_failure(good) == ""
+    let fb = Framebuffer.from_target(good) ?? return
+    assert fb.width() == 8
+    assert fb.height() == 8
+    assert fb.pixel_bytes() == 8u64 * 8u64 * 8u64
+}
+
+/// The `B3D` id of `Framebuffer.new`'s failure, or "" when it succeeded.
+priv fn new_failure(t: blood3d.render.RenderTarget) -> str {
+    try {
+        let fb = Framebuffer.new(t.width, t.height)?
+        let _ = fb
+        ""
+    } catch { e => e.b3d_id() }
+}
+
+/// The `B3D` id of `Framebuffer.from_target`'s failure, or "" on success.
+priv fn target_failure(t: blood3d.render.RenderTarget) -> str {
+    try {
+        let fb = Framebuffer.from_target(t)?
+        let _ = fb
+        ""
+    } catch { e => e.b3d_id() }
+}
+
+test "framebuffer: clear writes the sRGB color and the depth it was given" {
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.5f32, 0.25f32, 0.0f32, 1.0f32], 0.75f32)
+    let px = fb.pixels()
+    assert px.len() == 4u64 * 4u64 * 4u64
+    assert px[0] == 188u8
+    assert px[1] == 137u8
+    assert px[2] == 0u8
+    assert px[3] == 255u8
+    // Every pixel is the same: clear covers the whole target.
+    let last = px.len() - 4u64
+    assert px[last] == 188u8
+    assert px[last + 3u64] == 255u8
+    let d = fb.depth_values()
+    assert d.len() == 16u64
+    assert d[0] == 0.75
+    assert d[15] == 0.75
+}
+
+test "framebuffer: the default clear is opaque black at depth 1" {
+    let fb = Framebuffer.new(2u32, 2u32) ?? return
+    let c = blood3d.render.ClearValue.default()
+    fb.clear(c.color, c.depth)
+    assert fb.pixels()[0] == 0u8
+    assert fb.pixels()[3] == 255u8
+    assert fb.depth_values()[0] == 1.0
+}
+
+test "framebuffer: read_pixels copies a validated rect row by row, tight" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    // A known pattern: byte = (x * 16 + y) at every channel, alpha 255.
+    write_pattern(mut fb)
+    let rect = match blood3d.render.ReadRect.new(2u32, 3u32, 4u32, 2u32) {
+        .Some(r) => r,
+        .None => return,
+    }
+    let dst = Vec.filled(rect.byte_count(), 0u8)
+    let written = fb.read_pixels(rect, mut dst)
+    assert written == 32u64
+    assert dst.len() == 32u64
+    // Row 0 of the rect is source row 3, x = 2..6.
+    for row in 0..2u64 {
+        let src_y = 3u64 + row
+        for col in 0..4u64 {
+            let src_at = (src_y * 8u64 + 2u64 + col) * 4u64
+            let dst_at = (row * 4u64 + col) * 4u64
+            assert dst[dst_at] == fb.pixels()[src_at]
+            assert dst[dst_at + 3u64] == 255u8
+        }
+    }
+    assert dst[0] == 32u8
+    assert dst[4] == 48u8
+}
+
+test "framebuffer: ColorBuffer and DepthBuffer agree on size and clear" {
+    let c = ColorBuffer.new(3u32, 2u32) ?? return
+    assert c.width() == 3
+    assert c.height() == 2
+    assert c.bytes() == 24u64
+    assert c.pixels().len() == 24u64
+    c.clear([1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    assert c.pixels()[0] == 255u8
+    let d = DepthBuffer.new(3u32, 2u32) ?? return
+    assert d.width() == 3
+    assert d.height() == 2
+    assert d.bytes() == 24u64
+    assert d.values().len() == 6u64
+    d.clear(0.5f32)
+    assert d.values()[0] == 0.5
+}
+
+test "framebuffer: read_pixels writes every row of a full readback" {
+    let fb = Framebuffer.new(2u32, 2u32) ?? return
+    fb.clear([1.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let rect = blood3d.render.ReadRect.full(blood3d.render.RenderTarget.default(2u32, 2u32))
+    let dst = Vec.filled(rect.byte_count(), 0u8)
+    let written = fb.read_pixels(rect, mut dst)
+    assert written == 16u64
+    assert dst[0] == 255u8
+    assert dst[1] == 0u8
+    assert dst[12] == 255u8
+    assert dst[15] == 255u8
+}

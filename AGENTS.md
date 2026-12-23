@@ -12,10 +12,11 @@ paridad funcional con three.js (o más). Corre como wasm en el navegador
 asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
 draw calls que la CI hace cumplir.
 
-El proyecto está en **M0 · Fundación**: todavía no hay render. M0 construye el
-workspace y la toolchain pinneada, los spikes del compilador, el núcleo
-mínimo (`core`), el contrato GPU y las puertas de calidad (paridad, tamaño,
-goldens, bench, IA) antes de escribir render.
+El proyecto está en **M3 · Rasterizador CPU de referencia**: ya hay
+especificación ejecutable del pipeline. El núcleo (`core`, con `mathdet`), el
+contrato backend-agnóstico `render` y el rasterizador software determinista
+`render.cpu` existen, con goldens BLAKE3 de triángulo y cubo. Todavía no hay
+grafo de escena consumido por el render ni backend GPU: eso es M4/M7.
 
 El roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
@@ -30,7 +31,8 @@ docs/                roadmap, planes y documentación (arquitectura, determinism
                      rendimiento, layouts, contrato GPU, errores B3D, ai-eval);
                      docs/llms.txt y docs/llms-full/ son la API generada
 tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (M1: core, scene, spikes, testing)
+pkg/blood3d/         paquetes de la biblioteca (M3: core, render, render.cpu,
+                     scene, spikes, testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
 bindings/            FFI fuera del núcleo (aún no existe en M0)
@@ -44,8 +46,10 @@ Paquetes de M0 y su `AGENTS.md`:
 
 | Paquete | Qué es |
 |---|---|
-| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError` |
+| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `mathdet` |
 | `pkg/blood3d/scene` | grafo de escena: `NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`, stores y revisiones |
+| `pkg/blood3d/render` | contrato de render: `Renderer`, `Frame` lineal, `FrameStats`, `RenderError` |
+| `pkg/blood3d/render/cpu` | opcional: rasterizador CPU de referencia y `Renderer.Cpu` |
 | `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
 | `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
 | `bench` | herramienta nativa: presupuestos y comparador de baselines |
@@ -138,7 +142,9 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
   por autovectorización; RNG sembrado. Nada de reloj real ni aleatoriedad del
   sistema en la lógica.
 - **Layouts congelados en M0:** `Handle` = 8 B, `StrId` = 8 B, `CoreError` ≤
-  24 B. Todo tamaño se testea con `std.mem.size_of`.
+  24 B. Todo tamaño se testea con `std.mem.size_of`. En M3 se congelan además
+  los tokens lineales (`Frame`, `EncodedFrame`, `Submitted` a 8 B), `Viewport`
+  y `ReadRect` (16 B), `ClearValue` (20 B) y el overhead de `Framebuffer` (56 B).
 - **Sin globales mutables ni singletons ocultos** en el núcleo: servicios
   explícitos (`needs`), dueños visibles y cachés declaradas.
 - **Naming:** paquetes `blood3d.*` en `pkg/blood3d/*`, namespace igual al
@@ -162,14 +168,14 @@ Una sesión de IA debe poder comprobar su trabajo en una máquina sin GPU:
 tools/ai-gates.sh no-gpu
 ```
 
-Esa suborden ejecuta, en este orden: los goldens PNG software
-(`blood test pkg/blood3d/testing -k golden`), `tools/check-docs.sh` (registro
-B3D, doc comments, frescura de las docs generadas, presupuestos de contexto y
-comandos citados), la suite completa (`blood test`) y
-`tools/no-mutable-globals.sh`. El carril wasm es de compilación (`blood check`
-+ build wasm + size gate), no de ejecución: `blood test` de 0.0.19 no acepta
-`--target` y no hay runtime wasm instalado (decisión abierta Q-12, documentada
-en `docs/spikes.md`).
+Esa suborden ejecuta, en este orden: los goldens PNG software en `--dev`,
+`--release` y `--release --guard` (`blood test pkg/blood3d/testing -k golden`),
+`tools/check-docs.sh` (registro B3D, doc comments, frescura de las docs
+generadas, presupuestos de contexto y comandos citados), la suite completa
+(`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
+compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
+test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión
+abierta Q-12, documentada en `docs/spikes.md`).
 
 ## Dónde leer
 

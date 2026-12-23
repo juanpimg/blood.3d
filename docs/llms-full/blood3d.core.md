@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/core/AGENTS.md](../../pkg/blood3d/core/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 27 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 33 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/core/arena.blood`
 
@@ -135,6 +135,52 @@ Builds a handle from a slot index and a generation.
 
 The empty handle: it names no slot. It is only valid for `is_none` and as a
 placeholder.
+
+## `pkg/blood3d/core/mathdet.blood`
+
+### `pub fn mathdet.cos(x: f32) -> f32`
+
+Own `cos(x)` in f32: deterministic and within 2 ULP on `[-2pi, 2pi]`.
+
+Values with `|x| >= 1e7` have no representable reduction and return NaN;
+they are outside the table domain.
+
+### `pub fn mathdet.exp(x: f32) -> f32`
+
+Own `e^x` in f32: deterministic and within 2 ULP on `[-87, 88]`.
+
+The reduction, the polynomial and the scale all run in f64 with an
+explicit operation order; the result is narrowed exactly once. Outside the
+table domain the result is still deterministic but carries no ULP bound.
+
+### `pub fn mathdet.log(x: f32) -> f32`
+
+Own `ln(x)` in f32: deterministic and within 2 ULP on `[2^-126, 3.4e38]`.
+
+`0` maps to `-inf`, a negative argument to NaN, and `1` to `+0`.
+
+### `pub fn mathdet.pow(x: f32, y: f32) -> f32`
+
+Own `x^y` in f32: deterministic and within 4 ULP on the documented domain.
+
+`pow(x, 0) == 1`, `pow(1, y) == 1`, a negative base with a non-integer
+exponent is NaN and a negative base with an integer exponent keeps the
+sign of the odd case.
+
+### `pub fn mathdet.sin(x: f32) -> f32`
+
+Own `sin(x)` in f32: deterministic and within 2 ULP on `[-2pi, 2pi]`.
+
+Values with `|x| >= 1e7` have no representable reduction and return NaN;
+they are outside the table domain.
+
+### `pub fn mathdet.ulp_distance(a: f32, b: f32) -> u32`
+
+Order-preserving ULP distance between two f32 values.
+
+Two NaNs are 0 apart and `+0`/`-0` are 0 apart. A NaN compared with a finite
+value reports `std.u32.MAX` rather than a meaningless distance; the ULP
+tables never mix them.
 
 ## `pkg/blood3d/core/names.blood`
 

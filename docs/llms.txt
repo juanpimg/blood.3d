@@ -18,9 +18,11 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 |---|---|---|---|---|---|---|
 | `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
+| `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
+| `blood3d.render.cpu` | opcional | nativo (no en wasm mínimo) | — | blood3d.render, blood3d.core | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
 | `blood3d.scene` | núcleo | nativo + wasm | — | blood3d.core, math | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) | [AGENTS.md](../pkg/blood3d/scene/AGENTS.md) |
 | `blood3d.spikes` | test-only | nativo + wasm | `blood3d.spikes.wasm_probe.main` | — | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) | [AGENTS.md](../pkg/blood3d/spikes/AGENTS.md) |
-| `blood3d.testing` | test-only | nativo + wasm | — | gpu, image | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) | [AGENTS.md](../pkg/blood3d/testing/AGENTS.md) |
+| `blood3d.testing` | test-only | nativo + wasm | — | gpu, image, blood3d.render.cpu | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) | [AGENTS.md](../pkg/blood3d/testing/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | blood3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
 
 Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del paquete: firma exacta del compilador y su doc comment. La tabla generada de rutas, capas y runtime está en [`docs/packages.md`](packages.md).
@@ -82,6 +84,20 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | B3D-0007 | `SceneError.WouldCycle` | El reparent/attach crearía un ciclo. |
 | B3D-0008 | `SceneError.DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. |
 | B3D-0009 | `SceneError.RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. |
+| B3D-0010 | `RenderError.UnknownFrame` | El id del token no es un frame vivo de este scope `Renderer`: obsoleto, forjado o de otro scope. |
+| B3D-0011 | `RenderError.FramePoisoned` | El frame falló mientras estaba prestado; `finish` no puede cerrarlo. |
+| B3D-0012 | `RenderError.PassOpen` | Ya hay un pass abierto: solo puede haber uno a la vez. |
+| B3D-0013 | `RenderError.NoPass` | No hay pass abierto que cerrar. |
+| B3D-0014 | `RenderError.InvalidTarget` | El target está vacío, supera `MAX_TARGET_DIM` o no tiene `samples == 1`. |
+| B3D-0015 | `RenderError.UnsupportedTarget` | El id del target no es el que implementa este backend. |
+| B3D-0016 | `RenderError.InvalidViewport` | El viewport está vacío o no cabe en el target. |
+| B3D-0017 | `RenderError.TargetMismatch` | El pass nombra otro target que el frame. |
+| B3D-0018 | `RenderError.InvalidClear` | Un valor de clear está fuera de rango (`depth` fuera de `[0, 1]`) o no es finito. |
+| B3D-0019 | `RenderError.NothingToLoad` | El primer pass del frame pidió cargar contenido que no existe. |
+| B3D-0020 | `RenderError.InvalidReadRect` | El rect de lectura está vacío, desborda `u32` o se sale del target. |
+| B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect.byte_count()`. |
+| B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait`. |
+| B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp.Discard`: el contenido no existe. |
 
 ## Dónde leer
 
@@ -105,10 +121,12 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | Paquete | Items `pub` documentados | Fichero |
 |---|---|---|
 | `blood3d.bench` | 12 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
-| `blood3d.core` | 27 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
+| `blood3d.core` | 33 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
+| `blood3d.render` | 90 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
+| `blood3d.render.cpu` | 41 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
 | `blood3d.scene` | 157 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
-| `blood3d.testing` | 46 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
+| `blood3d.testing` | 64 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
 
-Total: 244 items `pub` documentados en 6 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 399 items `pub` documentados en 8 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

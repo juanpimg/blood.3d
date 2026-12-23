@@ -8,10 +8,24 @@ fn primary(id: str) -> Option<u64> {
     if find(BUDGETS, id) is .Some(b) { .Some(b.primary) } else { .None }
 }
 
-test "budgets: 42 provisional rows with unique ids" {
+test "budgets: 42 rows with unique ids and a legal state each" {
     assert BUDGETS.len() == 42
     for i in 0..42u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
-    for b in BUDGETS { assert b.state == .Provisional }
+    // M3 calibrated B-ALLOC-HOT (0 allocs, 0 copies: bench/calibration.md); every
+    // other row is still provisional.
+    let calibrated = 0u64
+    for b in BUDGETS {
+        if b.state == .Calibrado { calibrated += 1u64 }
+    }
+    assert calibrated == 1u64
+    if find(BUDGETS, "B-ALLOC-HOT") is .Some(b) {
+        assert b.state == .Calibrado
+    } else {
+        assert false
+    }
+    for b in BUDGETS {
+        if b.id != "B-ALLOC-HOT" { assert b.state == .Provisional }
+    }
     assert check_hierarchy(BUDGETS).len() == 0
 }
 

@@ -1,0 +1,833 @@
+namespace blood3d.render.cpu
+
+// The frame tests drive the linear contract. Every token is consumed on every
+// path: a test body is a root, so an early `?` there would leak a token and the
+// `CpuTape.live_frames() == 0` assertion could not tell. The `try_*` wrappers
+// turn each failing op into a `Result`, and every helper below consumes its
+// token before returning.
+
+/// `begin_frame` as a `Result`.
+priv fn try_begin_frame(desc: blood3d.render.FrameDesc) -> Result<blood3d.render.Frame, blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.begin_frame(desc)?) } catch { e => .Err(e) }
+}
+
+/// `begin_pass` as a `Result`.
+priv fn try_begin_pass(mut frame: blood3d.render.Frame, desc: blood3d.render.PassDesc) -> Result<u32, blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.begin_pass(mut frame, desc)?) } catch { e => .Err(e) }
+}
+
+/// `end_pass` as a `Result`.
+priv fn try_end_pass(mut frame: blood3d.render.Frame) -> Result<(), blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.end_pass(mut frame)?) } catch { e => .Err(e) }
+}
+
+/// `finish` as a `Result`.
+priv fn try_finish(move frame: blood3d.render.Frame) -> Result<blood3d.render.EncodedFrame, blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.finish(move frame)?) } catch { e => .Err(e) }
+}
+
+/// `submit` as a `Result`.
+priv fn try_submit(move encoded: blood3d.render.EncodedFrame) -> Result<blood3d.render.Submitted, blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.submit(move encoded)?) } catch { e => .Err(e) }
+}
+
+/// `wait` as a `Result`.
+priv fn try_wait(mut submitted: blood3d.render.Submitted) -> Result<(), blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.wait(mut submitted)?) } catch { e => .Err(e) }
+}
+
+/// `read_pixels` as a `Result`, with the only color format M3 has.
+priv fn try_read_pixels(submitted: blood3d.render.Submitted, mut dst: [u8], rect: blood3d.render.ReadRect) -> Result<u64, blood3d.render.RenderError>
+    needs { blood3d.render.Renderer } {
+    try { .Ok(blood3d.render.Renderer.read_pixels(submitted, mut dst, rect, .Rgba8Srgb)?) } catch { e => .Err(e) }
+}
+
+/// `begin_frame` on an explicit descriptor, consumed immediately: the `B3D` id
+/// of its failure, or "" when it succeeded.
+priv fn begin_code_of(desc: blood3d.render.FrameDesc) -> str needs { blood3d.render.Renderer } {
+    match try_begin_frame(desc) {
+        .Ok(frame) => {
+            blood3d.render.Renderer.abort(move frame)
+            ""
+        }
+        .Err(e) => e.b3d_id(),
+    }
+}
+
+/// `begin_frame` for a `w` x `h` frame, consumed immediately.
+priv fn begin_code(w: u32, h: u32) -> str needs { blood3d.render.Renderer } {
+    begin_code_of(frame_desc(w, h))
+}
+
+/// A frame whose first pass clears, then a second `begin_pass` without
+/// `end_pass`, then `finish`. Returns the two codes; `finish` consumes the token
+/// either way.
+priv fn poison_by_reentry() -> (str, str) needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return ("", ""),
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return ("", "")
+        }
+    }
+    let second = match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    let finished = match try_finish(move frame) {
+        .Ok(encoded) => {
+            blood3d.render.Renderer.discard(move encoded)
+            ""
+        }
+        .Err(e) => e.b3d_id(),
+    }
+    (second, finished)
+}
+
+/// A frame, an abort right after a double `begin_pass`: the live count before
+/// and after the abort plus the pooled bytes.
+priv fn abort_after_poison() -> (u64, u64, u64) needs { blood3d.render.Renderer, CpuTape } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return (0u64, 0u64, 0u64),
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64, 0u64)
+        }
+    }
+    let _ = try_begin_pass(mut frame, pass_clear(8u32, 8u32))
+    let before = CpuTape.live_frames()
+    blood3d.render.Renderer.abort(move frame)
+    (before, CpuTape.live_frames(), CpuTape.pixel_bytes())
+}
+
+/// `end_pass` with no open pass, then `abort`. Returns the code.
+priv fn poison_by_end_pass() -> str needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return "",
+    }
+    let code = match try_end_pass(mut frame) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    blood3d.render.Renderer.abort(move frame)
+    code
+}
+
+/// A `Load` first pass, then `abort`. Returns the code.
+priv fn first_pass_load_code() -> str needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return "",
+    }
+    let code = match try_begin_pass(mut frame, pass_load(8u32, 8u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    blood3d.render.Renderer.abort(move frame)
+    code
+}
+
+/// A pass whose descriptor is wrong in one way: the code of `begin_pass`, with
+/// the frame aborted.
+priv fn bad_pass_code(desc: blood3d.render.PassDesc) -> str needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return "",
+    }
+    let code = match try_begin_pass(mut frame, desc) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    blood3d.render.Renderer.abort(move frame)
+    code
+}
+
+/// Runs a full frame with one discarding pass and tries to read it back.
+priv fn discard_then_read_code() -> str needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return "",
+    }
+    match try_begin_pass(mut frame, pass_discard(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return ""
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return ""
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return "",
+    }
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return "",
+    }
+    match try_wait(mut submitted) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.present(move submitted)
+            return ""
+        }
+    }
+    let dst = Vec.filled(8u64 * 8u64 * 4u64, 0u8)
+    let code = match try_read_pixels(submitted, mut dst, full_rect(8u32, 8u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    blood3d.render.Renderer.present(move submitted)
+    code
+}
+
+/// The readback checks of one frame: before `wait`, a rect outside the target, a
+/// short destination and the valid copy.
+priv fn readback_codes() -> (str, str, str, u64) needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return ("", "", "", 0u64),
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return ("", "", "", 0u64)
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return ("", "", "", 0u64)
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return ("", "", "", 0u64),
+    }
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return ("", "", "", 0u64),
+    }
+    let full = Vec.filled(8u64 * 8u64 * 4u64, 0u8)
+    let early = match try_read_pixels(submitted, mut full, full_rect(8u32, 8u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    match try_wait(mut submitted) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.present(move submitted)
+            return (early, "", "", 0u64)
+        }
+    }
+    let outside = match try_read_pixels(submitted, mut full, rect_of(6u32, 0u32, 4u32, 4u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    let small = Vec.filled(8u64, 0u8)
+    let short = match try_read_pixels(submitted, mut small, rect_of(2u32, 3u32, 4u32, 2u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    let dst = Vec.filled(32u64, 0u8)
+    let written = match try_read_pixels(submitted, mut dst, rect_of(2u32, 3u32, 4u32, 2u32)) {
+        .Ok(n) => n,
+        .Err(_) => 0u64,
+    }
+    blood3d.render.Renderer.present(move submitted)
+    (early, outside, short, written)
+}
+
+/// A frame, an abort, and a forged token driven through `begin_pass` and
+/// `abort`. Returns the `UnknownFrame` code of the forged token.
+priv fn stale_token_code() -> str needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return "",
+    }
+    let old = frame.id()
+    blood3d.render.Renderer.abort(move frame)
+    let forged = blood3d.render.Frame.from_id(old)
+    let code = match try_begin_pass(mut forged, pass_clear(8u32, 8u32)) {
+        .Ok(_) => "",
+        .Err(e) => e.b3d_id(),
+    }
+    blood3d.render.Renderer.abort(move forged)
+    let unknown = blood3d.render.Frame.from_id(9_999u64)
+    blood3d.render.Renderer.abort(move unknown)
+    code
+}
+
+/// A valid frame with `passes` passes (the first clears, the rest load), and its
+/// stats copied into a caller-owned buffer with room for `passes` entries.
+priv fn stats_of(w: u32, h: u32, passes: u64) -> blood3d.render.FrameStats needs { blood3d.render.Renderer } {
+    let out = blood3d.render.FrameStats.new(passes)
+    let frame = match try_begin_frame(frame_desc(w, h)) {
+        .Ok(f) => f,
+        .Err(_) => return out,
+    }
+    for k in 0..passes {
+        let desc = if k == 0u64 { pass_clear(w, h) } else { pass_load(w, h) }
+        match try_begin_pass(mut frame, desc) {
+            .Ok(_) => (),
+            .Err(_) => {
+                blood3d.render.Renderer.abort(move frame)
+                return out
+            }
+        }
+        match try_end_pass(mut frame) {
+            .Ok(_) => (),
+            .Err(_) => {
+                blood3d.render.Renderer.abort(move frame)
+                return out
+            }
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return out,
+    }
+    blood3d.render.Renderer.stats(encoded, mut out)
+    blood3d.render.Renderer.discard(move encoded)
+    out
+}
+
+/// The pass index `begin_pass` returns for the second pass of a frame.
+priv fn second_pass_index() -> u32 needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(16u32, 16u32)) {
+        .Ok(f) => f,
+        .Err(_) => return 99u32,
+    }
+    match try_begin_pass(mut frame, pass_clear(16u32, 16u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return 99u32
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return 99u32
+        }
+    }
+    let index = match try_begin_pass(mut frame, pass_load(16u32, 16u32)) {
+        .Ok(i) => i,
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return 99u32
+        }
+    }
+    blood3d.render.Renderer.abort(move frame)
+    index
+}
+
+/// One whole steady-state frame: begin, one clearing pass, finish, submit,
+/// wait, read `rect` into `dst` and present.
+///
+/// Every buffer belongs to the caller, so a non-zero alloc count can only come
+/// from the backend. Returns the bytes written, or 0 when a step failed; the
+/// caller asserts `CpuTape.live_frames() == 0`, so a leaked token cannot hide.
+priv fn run_frame(mut stats: blood3d.render.FrameStats, mut dst: [u8], rect: blood3d.render.ReadRect) -> u64
+    needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return 0u64,
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return 0u64
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return 0u64
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return 0u64,
+    }
+    blood3d.render.Renderer.stats(encoded, mut stats)
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return 0u64,
+    }
+    match try_wait(mut submitted) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.present(move submitted)
+            return 0u64
+        }
+    }
+    let written = match try_read_pixels(submitted, mut dst, rect) {
+        .Ok(n) => n,
+        .Err(_) => 0u64,
+    }
+    blood3d.render.Renderer.present(move submitted)
+    written
+}
+
+/// A frame with a colored clear, read back through the renderer and through
+/// `Framebuffer.read_pixels`. Returns both byte counts, the first pixel's four
+/// bytes and the number of mismatching bytes.
+priv fn readback_after_clear() -> (u64, u64, [u8; 4], u64) needs { blood3d.render.Renderer } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return (0u64, 0u64, [0u8; 4], 0u64),
+    }
+    match try_begin_pass(mut frame, pass_clear_color(8u32, 8u32, [0.5f32, 0.25f32, 1.0f32, 1.0f32])) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64, [0u8; 4], 0u64)
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64, [0u8; 4], 0u64)
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return (0u64, 0u64, [0u8; 4], 0u64),
+    }
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return (0u64, 0u64, [0u8; 4], 0u64),
+    }
+    match try_wait(mut submitted) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.present(move submitted)
+            return (0u64, 0u64, [0u8; 4], 0u64)
+        }
+    }
+    let rect = rect_of(1u32, 2u32, 3u32, 2u32)
+    let via_renderer = Vec.filled(rect.byte_count(), 0u8)
+    let written = match try_read_pixels(submitted, mut via_renderer, rect) {
+        .Ok(n) => n,
+        .Err(_) => 0u64,
+    }
+    blood3d.render.Renderer.present(move submitted)
+    // The same rect through the framebuffer copy: the layer must not reorder
+    // rows or add padding.
+    let fb_result: Result<Framebuffer, blood3d.render.RenderError> =
+        try { .Ok(Framebuffer.new(8u32, 8u32)?) } catch { e => .Err(e) }
+    let fb = match fb_result {
+        .Ok(f) => f,
+        .Err(_) => return (written, 0u64, [0u8; 4], 0u64),
+    }
+    fb.clear([0.5f32, 0.25f32, 1.0f32, 1.0f32], 1.0f32)
+    let via_fb = Vec.filled(rect.byte_count(), 0u8)
+    let copied = fb.read_pixels(rect, mut via_fb)
+    let mismatches = 0u64
+    for i in 0..written {
+        if via_renderer[i] != via_fb[i] { mismatches += 1u64 }
+    }
+    (written, copied, [via_renderer[0], via_renderer[1], via_renderer[2], via_renderer[3]], mismatches)
+}
+
+/// Stats of a frame that reads 4x4 pixels back, taken from `CpuTape`.
+priv fn readback_last_stats() -> blood3d.render.FrameStats needs { blood3d.render.Renderer, CpuTape } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return blood3d.render.FrameStats.new(0u64),
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return blood3d.render.FrameStats.new(0u64)
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return blood3d.render.FrameStats.new(0u64)
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return blood3d.render.FrameStats.new(0u64),
+    }
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return blood3d.render.FrameStats.new(0u64),
+    }
+    match try_wait(mut submitted) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.present(move submitted)
+            return blood3d.render.FrameStats.new(0u64)
+        }
+    }
+    let dst = Vec.filled(64u64, 0u8)
+    let _ = match try_read_pixels(submitted, mut dst, rect_of(0u32, 0u32, 4u32, 4u32)) {
+        .Ok(n) => n,
+        .Err(_) => 0u64,
+    }
+    blood3d.render.Renderer.present(move submitted)
+    CpuTape.last_stats()
+}
+
+/// A two-pass frame's stats, copied into a caller-owned buffer; returns the
+/// number of passes it saw.
+priv fn two_pass_stats_len() -> u64 needs { blood3d.render.Renderer } {
+    let stats = blood3d.render.FrameStats.new(4u64)
+    let frame = match try_begin_frame(frame_desc(4u32, 4u32)) {
+        .Ok(f) => f,
+        .Err(_) => return 0u64,
+    }
+    for k in 0..2u64 {
+        let desc = if k == 0u64 { pass_clear(4u32, 4u32) } else { pass_load(4u32, 4u32) }
+        match try_begin_pass(mut frame, desc) {
+            .Ok(_) => (),
+            .Err(_) => {
+                blood3d.render.Renderer.abort(move frame)
+                return 0u64
+            }
+        }
+        match try_end_pass(mut frame) {
+            .Ok(_) => (),
+            .Err(_) => {
+                blood3d.render.Renderer.abort(move frame)
+                return 0u64
+            }
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return 0u64,
+    }
+    blood3d.render.Renderer.stats(encoded, mut stats)
+    blood3d.render.Renderer.discard(move encoded)
+    stats.per_pass.len()
+}
+
+/// A frame with one pass, discarded at the `EncodedFrame` stage.
+priv fn discard_encoded() -> (u64, u64) needs { blood3d.render.Renderer, CpuTape } {
+    let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+        .Ok(f) => f,
+        .Err(_) => return (0u64, 0u64),
+    }
+    match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64)
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64)
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return (0u64, 0u64),
+    }
+    blood3d.render.Renderer.discard(move encoded)
+    (CpuTape.live_frames(), CpuTape.pooled_targets())
+}
+
+test "frame: a plain frame opens, passes and finishes" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let stats = stats_of(64u32, 64u32, 1u64)
+        assert stats.passes == 1u32
+        assert stats.per_pass.len() == 1u64
+        assert stats.per_pass[0].index == 0u32
+        assert stats.per_pass[0].draws == 0u32
+        assert stats.per_pass[0].triangles == 0u64
+        assert stats.encoders == 1u32
+        assert stats.gpu_ns == 0u64
+        assert stats.draws == 0u32
+        assert stats.triangles == 0u64
+        assert stats.readbacks == 0u32
+        assert stats.cpu_ns > 0u64
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: two passes are numbered 0 and 1 in order" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert second_pass_index() == 1u32
+        let stats = stats_of(16u32, 16u32, 2u64)
+        assert stats.passes == 2u32
+        assert stats.per_pass.len() == 2u64
+        assert stats.per_pass[0].index == 0u32
+        assert stats.per_pass[1].index == 1u32
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: a second begin_pass without end_pass poisons the frame" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let (second, finished) = poison_by_reentry()
+        assert second == "B3D-0012"
+        assert finished == "B3D-0011"
+        // `finish` consumed the token even on failure: nothing stays alive.
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: abort closes a poisoned frame and pools its target" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let (before, after, bytes) = abort_after_poison()
+        assert before == 1u64
+        assert after == 0u64
+        assert CpuTape.pooled_targets() == 1u64
+        assert bytes == 8u64 * 8u64 * 4u64 * 2u64
+    }
+}
+
+test "frame: end_pass with no open pass is NoPass and poisons the frame" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert poison_by_end_pass() == "B3D-0013"
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: the first pass of a frame must clear" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert first_pass_load_code() == "B3D-0019"
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: StoreOp.Discard makes a later readback fail" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert discard_then_read_code() == "B3D-0023"
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: an invalid or unsupported target never grows live_frames" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert begin_code(0u32, 0u32) == "B3D-0014"
+        assert begin_code(0u32, 8u32) == "B3D-0014"
+        assert begin_code(blood3d.render.MAX_TARGET_DIM + 1u32, 8u32) == "B3D-0014"
+        assert begin_code(8u32, blood3d.render.MAX_TARGET_DIM + 1u32) == "B3D-0014"
+        let unsupported = blood3d.render.FrameDesc.new(
+            blood3d.render.RenderTarget { id: 1u32, ..blood3d.render.RenderTarget.default(8u32, 8u32) })
+        assert begin_code_of(unsupported) == "B3D-0015"
+        let msaa = blood3d.render.FrameDesc.new(
+            blood3d.render.RenderTarget { samples: 2u32, ..blood3d.render.RenderTarget.default(8u32, 8u32) })
+        assert begin_code_of(msaa) == "B3D-0014"
+        assert CpuTape.live_frames() == 0u64
+        // A valid edge-of-range target is accepted.
+        assert begin_code(blood3d.render.MAX_TARGET_DIM, 1u32) == ""
+    }
+}
+
+test "frame: a pass may not disagree with the frame's target, viewport or clear" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let other = blood3d.render.RenderTarget { id: 1u32, ..blood3d.render.RenderTarget.default(8u32, 8u32) }
+        assert bad_pass_code(blood3d.render.PassDesc.default(other)) == "B3D-0017"
+        assert bad_pass_code(pass_viewport(8u32, 8u32, 6u32, 0u32, 4u32, 4u32)) == "B3D-0016"
+        assert bad_pass_code(pass_viewport(8u32, 8u32, 0u32, 0u32, 0u32, 4u32)) == "B3D-0016"
+        assert bad_pass_code(pass_clear_depth(8u32, 8u32, 1.5f32)) == "B3D-0018"
+        assert bad_pass_code(pass_clear_depth(8u32, 8u32, -0.5f32)) == "B3D-0018"
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: read_pixels needs wait, a fitting rect and a big enough dst" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let (early, outside, short, written) = readback_codes()
+        assert early == "B3D-0022"
+        assert outside == "B3D-0020"
+        assert short == "B3D-0021"
+        // The valid readback writes exactly rect.width * rect.height * 4 bytes.
+        assert written == 32u64
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: a stale or forged id is UnknownFrame and abort still consumes it" {
+    provide { blood3d.render.Renderer.Cpu } {
+        assert stale_token_code() == "B3D-0010"
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: 100 steady-state frames allocate nothing and reuse one target" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let stats = blood3d.render.FrameStats.new(4u64)
+        let dst = Vec.filled(64u64 * 4u64, 0u8)
+        let rect = rect_of(0u32, 0u32, 8u32, 2u32)
+        // Warmup: 10 frames, so the pool and the allocator settle.
+        for _ in 0..10u64 {
+            assert run_frame(mut stats, mut dst, rect) == 64u64
+        }
+        let pooled = CpuTape.pooled_targets()
+        let pixels = CpuTape.pixel_bytes()
+        assert pooled == 1u64
+        assert pixels == 8u64 * 8u64 * 4u64 * 2u64
+        let allocs_before = std.perf.heap_allocs()
+        let copies_before = std.perf.buffer_copies()
+        for _ in 0..100u64 {
+            assert run_frame(mut stats, mut dst, rect) == 64u64
+        }
+        assert std.perf.heap_allocs() == allocs_before
+        assert std.perf.buffer_copies() == copies_before
+        assert CpuTape.pooled_targets() == pooled
+        assert CpuTape.pixel_bytes() == pixels
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: read_pixels agrees byte for byte with the framebuffer copy" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let (written, copied, first, mismatches) = readback_after_clear()
+        assert written == 24u64
+        assert copied == written
+        assert mismatches == 0u64
+        // The cleared color really is the sRGB-encoded one: 0.5 -> 188,
+        // 0.25 -> 137, 1.0 -> 255, alpha linear 1.0 -> 255.
+        assert first[0] == 188u8
+        assert first[1] == 137u8
+        assert first[2] == 255u8
+        assert first[3] == 255u8
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: the stats carry the readback count and a positive cpu time" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let last = readback_last_stats()
+        assert last.readbacks == 1u32
+        assert last.passes == 1u32
+        assert last.encoders == 1u32
+        assert last.cpu_ns > 0u64
+        assert last.per_pass.len() == 1u64
+        assert CpuTape.live_frames() == 0u64
+    }
+}
+
+test "frame: stats reuses the caller's capacity across frames" {
+    provide { blood3d.render.Renderer.Cpu } {
+        for _ in 0..20u64 {
+            assert two_pass_stats_len() == 2u64
+        }
+        assert CpuTape.live_frames() == 0u64
+        assert CpuTape.pooled_targets() == 1u64
+    }
+}
+
+test "frame: a discarded encoded frame leaves nothing alive" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let (live, pooled) = discard_encoded()
+        assert live == 0u64
+        assert pooled == 1u64
+    }
+}
+
+test "frame: each provide scope starts with fresh ids and no frames" {
+    provide { blood3d.render.Renderer.Cpu } {
+        let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+            .Ok(f) => f,
+            .Err(_) => return,
+        }
+        assert frame.id() == 1u64
+        blood3d.render.Renderer.abort(move frame)
+        assert CpuTape.live_frames() == 0u64
+    }
+    provide { blood3d.render.Renderer.Cpu } {
+        assert CpuTape.live_frames() == 0u64
+        assert CpuTape.pooled_targets() == 0u64
+        let frame = match try_begin_frame(frame_desc(8u32, 8u32)) {
+            .Ok(f) => f,
+            .Err(_) => return,
+        }
+        assert frame.id() == 1u64
+        blood3d.render.Renderer.abort(move frame)
+    }
+}
+
+/// The default frame descriptor of a `w` x `h` frame.
+priv fn frame_desc(w: u32, h: u32) -> blood3d.render.FrameDesc {
+    blood3d.render.FrameDesc.default(w, h)
+}
+
+/// A pass that clears the whole target with the default clear.
+priv fn pass_clear(w: u32, h: u32) -> blood3d.render.PassDesc {
+    blood3d.render.PassDesc.default(blood3d.render.RenderTarget.default(w, h))
+}
+
+/// A pass that clears the whole target with an explicit linear color.
+priv fn pass_clear_color(w: u32, h: u32, color: [f32; 4]) -> blood3d.render.PassDesc {
+    let base = pass_clear(w, h)
+    blood3d.render.PassDesc {
+        clear: blood3d.render.ClearValue { color, depth: 1.0f32 },
+        ..base
+    }
+}
+
+/// A pass that loads what the previous pass wrote.
+priv fn pass_load(w: u32, h: u32) -> blood3d.render.PassDesc {
+    blood3d.render.PassDesc { load: .Load, ..pass_clear(w, h) }
+}
+
+/// A pass that discards its contents at the end.
+priv fn pass_discard(w: u32, h: u32) -> blood3d.render.PassDesc {
+    blood3d.render.PassDesc { store: .Discard, ..pass_clear(w, h) }
+}
+
+/// A clearing pass with a depth outside [0, 1].
+priv fn pass_clear_depth(w: u32, h: u32, depth: f32) -> blood3d.render.PassDesc {
+    let base = pass_clear(w, h)
+    blood3d.render.PassDesc { clear: blood3d.render.ClearValue { depth, ..base.clear }, ..base }
+}
+
+/// A clearing pass with an explicit viewport.
+priv fn pass_viewport(w: u32, h: u32, vx: u32, vy: u32, vw: u32, vh: u32) -> blood3d.render.PassDesc {
+    let base = pass_clear(w, h)
+    blood3d.render.PassDesc {
+        viewport: blood3d.render.Viewport { x: vx, y: vy, width: vw, height: vh },
+        ..base
+    }
+}
+
+/// An explicit rectangle; the tests only pass values that fit.
+priv fn rect_of(x: u32, y: u32, w: u32, h: u32) -> blood3d.render.ReadRect {
+    blood3d.render.ReadRect.new(x, y, w, h)
+        ?? blood3d.render.ReadRect { x: 0u32, y: 0u32, width: 1u32, height: 1u32 }
+}
+
+/// The whole target as a rectangle.
+priv fn full_rect(w: u32, h: u32) -> blood3d.render.ReadRect {
+    blood3d.render.ReadRect.full(blood3d.render.RenderTarget.default(w, h))
+}

@@ -1,4 +1,7 @@
 {
   "lexicon": true,
-  "allow": ["lex_stutter_error"]
+  "allow": [
+    "lex_stutter_error",
+    "lex_stutter_type"
+  ]
 }

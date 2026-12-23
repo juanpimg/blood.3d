@@ -1,0 +1,10 @@
+namespace blood3d.render.cpu
+
+test "measure framebuffer layout" {
+    dbg(std.mem.size_of<Framebuffer>())
+    dbg(std.mem.size_of<ColorBuffer>())
+    dbg(std.mem.size_of<DepthBuffer>())
+    dbg(std.mem.size_of<blood3d.render.RenderTarget>())
+    dbg(std.mem.size_of<blood3d.render.PassDesc>())
+    assert true
+}

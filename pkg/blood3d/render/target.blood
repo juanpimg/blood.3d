@@ -1,0 +1,225 @@
+namespace blood3d.render
+
+/// Sub-pixel precision of the rasterizer: window positions snap to 1/256 px.
+pub const SUBPIXEL_BITS: u32 = 8u32
+
+/// Fixed-point units per pixel, `2^SUBPIXEL_BITS`.
+pub const SUBPIXEL_UNITS: i64 = 256i64
+
+/// Guard-band bound in sub-pixel units (±262144 px). Every i64 edge stays
+/// below 2^56 with it, so no edge function can overflow.
+pub const MAX_SUBPIXEL_COORD: i64 = 67_108_864i64
+
+/// Largest supported target width or height.
+pub const MAX_TARGET_DIM: u32 = 16_384u32
+
+/// Id of the frame's default color+depth target.
+pub const DEFAULT_TARGET: u32 = 0u32
+
+/// Bytes per RGBA8 pixel.
+pub const RGBA8_BYTES: u64 = 4u64
+
+/// Texel format of a color attachment. M3 only has one.
+@derive(Copy, Eq, Show)
+pub enum PixelFormat {
+    /// 8 bits per channel; RGB is sRGB-encoded on write and alpha is linear.
+    Rgba8Srgb
+}
+
+/// Depth attachment format. M3 only has one.
+@derive(Copy, Eq, Show)
+pub enum DepthFormat {
+    /// 32-bit float in [0, 1] (ZO), cleared to 1.
+    Depth32Float
+}
+
+/// Descriptor of one color+depth attachment set.
+///
+/// `samples` is 1 in M3: MSAA 4x gets its own budgets and goldens (Q-11).
+@derive(Copy, Eq, Show)
+pub struct RenderTarget {
+    /// Attachment-set id, unique inside one frame.
+    pub id: u32,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Color format.
+    pub color: PixelFormat,
+    /// Depth format.
+    pub depth: DepthFormat,
+    /// Sample count; M3 requires exactly 1.
+    pub samples: u32,
+}
+
+/// The default single-sample RGBA8 + depth f32 target of `width` x `height`.
+pub fn RenderTarget.default(width: u32, height: u32) -> RenderTarget {
+    RenderTarget {
+        id: DEFAULT_TARGET,
+        width,
+        height,
+        color: .Rgba8Srgb,
+        depth: .Depth32Float,
+        samples: 1u32,
+    }
+}
+
+/// True when both dimensions are in `1..=MAX_TARGET_DIM` and `samples == 1`.
+///
+/// Validation happens before any multiplication, so an invalid target never
+/// reaches `pixel_bytes`.
+pub fn RenderTarget.is_valid(t: RenderTarget) -> bool {
+    if t.width == 0u32 || t.height == 0u32 { return false }
+    if t.width > MAX_TARGET_DIM || t.height > MAX_TARGET_DIM { return false }
+    t.samples == 1u32
+}
+
+/// Color bytes only (`w * h * 4`), or 0 when the target is not valid.
+pub fn RenderTarget.pixel_bytes(t: RenderTarget) -> u64 {
+    if !t.is_valid() { return 0u64 }
+    t.width.to_u64() * t.height.to_u64() * RGBA8_BYTES
+}
+
+/// Tightly packed rectangle in target pixels, top-left origin.
+@derive(Copy, Eq, Show)
+pub struct ReadRect {
+    /// Left edge in pixels.
+    pub x: u32,
+    /// Top edge in pixels.
+    pub y: u32,
+    /// Width in pixels; never 0.
+    pub width: u32,
+    /// Height in pixels; never 0.
+    pub height: u32,
+}
+
+/// A non-empty rectangle whose right and bottom edges do not overflow `u32`.
+///
+/// `.None` when `width` or `height` is 0, or when `x + width` / `y + height`
+/// does not fit in `u32`.
+pub fn ReadRect.new(x: u32, y: u32, width: u32, height: u32) -> Option<ReadRect> {
+    if width == 0u32 || height == 0u32 { return .None }
+    let right = x.to_u64() + width.to_u64()
+    let bottom = y.to_u64() + height.to_u64()
+    if right > std.u32.MAX_U64 || bottom > std.u32.MAX_U64 { return .None }
+    .Some(ReadRect { x, y, width, height })
+}
+
+/// The whole target as a rectangle.
+///
+/// The caller only passes validated targets, so the result always fits.
+pub fn ReadRect.full(target: RenderTarget) -> ReadRect {
+    ReadRect { x: 0u32, y: 0u32, width: target.width, height: target.height }
+}
+
+/// Pixels covered by `r`.
+pub fn ReadRect.pixel_count(r: ReadRect) -> u64 {
+    r.width.to_u64() * r.height.to_u64()
+}
+
+/// Bytes written by a tightly packed readback of `r`.
+pub fn ReadRect.byte_count(r: ReadRect) -> u64 {
+    r.pixel_count() * RGBA8_BYTES
+}
+
+/// What a pass does with its attachments at the start.
+@derive(Copy, Eq, Show)
+pub enum LoadOp {
+    /// Keep the attachment contents; the first pass of a frame needs `Clear`.
+    Load
+    /// Clear the whole attachment, not only the viewport.
+    Clear
+}
+
+/// What a pass does with its attachments at the end.
+@derive(Copy, Eq, Show)
+pub enum StoreOp {
+    /// Keep the attachment contents.
+    Store
+    /// The contents are undefined afterwards; a later readback fails.
+    Discard
+}
+
+/// Attachment clear values: linear RGBA color and depth in [0, 1].
+@derive(Copy, Show)
+pub struct ClearValue {
+    /// Linear RGBA; the alpha is linear too.
+    pub color: [f32; 4],
+    /// Depth in [0, 1], ZO.
+    pub depth: f32,
+}
+
+/// Opaque black at depth 1: the only clear M3 needs by default.
+pub fn ClearValue.default() -> ClearValue {
+    ClearValue { color: [0.0f32, 0.0f32, 0.0f32, 1.0f32], depth: 1.0f32 }
+}
+
+/// Drawable sub-rectangle of a target, in pixels, top-left origin.
+@derive(Copy, Eq, Show)
+pub struct Viewport {
+    /// Left edge in pixels.
+    pub x: u32,
+    /// Top edge in pixels.
+    pub y: u32,
+    /// Width in pixels; never 0 for a valid viewport.
+    pub width: u32,
+    /// Height in pixels; never 0 for a valid viewport.
+    pub height: u32,
+}
+
+/// The whole target as a viewport.
+pub fn Viewport.full(target: RenderTarget) -> Viewport {
+    Viewport { x: 0u32, y: 0u32, width: target.width, height: target.height }
+}
+
+/// True when the viewport has a non-zero size and fits inside `target`.
+pub fn Viewport.fits(v: Viewport, target: RenderTarget) -> bool {
+    if v.width == 0u32 || v.height == 0u32 { return false }
+    let right = v.x.to_u64() + v.width.to_u64()
+    let bottom = v.y.to_u64() + v.height.to_u64()
+    right <= target.width.to_u64() && bottom <= target.height.to_u64()
+}
+
+/// One pass over one target.
+@derive(Copy, Show)
+pub struct PassDesc {
+    /// Target this pass writes.
+    pub target: RenderTarget,
+    /// Drawable sub-rectangle.
+    pub viewport: Viewport,
+    /// Start behaviour of the attachments.
+    pub load: LoadOp,
+    /// End behaviour of the attachments.
+    pub store: StoreOp,
+    /// Values used when `load` is `.Clear`.
+    pub clear: ClearValue,
+}
+
+/// A pass that clears the whole target, draws over the full viewport and
+/// stores the result.
+pub fn PassDesc.default(target: RenderTarget) -> PassDesc {
+    PassDesc {
+        target,
+        viewport: Viewport.full(target),
+        load: .Clear,
+        store: .Store,
+        clear: ClearValue.default(),
+    }
+}
+
+/// Description of one frame's attachments.
+@derive(Copy, Eq, Show)
+pub struct FrameDesc {
+    /// The only target M3 renders into.
+    pub target: RenderTarget,
+}
+
+/// A frame over `target`.
+pub fn FrameDesc.new(target: RenderTarget) -> FrameDesc {
+    FrameDesc { target }
+}
+
+/// A frame over the default target of `width` x `height`.
+pub fn FrameDesc.default(width: u32, height: u32) -> FrameDesc {
+    FrameDesc { target: RenderTarget.default(width, height) }
+}

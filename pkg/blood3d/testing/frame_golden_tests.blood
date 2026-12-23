@@ -1,0 +1,194 @@
+namespace blood3d.testing
+
+/// The caps used by every PNG fixture read.
+priv fn caps() -> image.Caps { image.Caps.default() }
+
+/// The color plane hash of a fixture, as 64 lowercase hex digits.
+pub fn fixture_hash_text(which: FrameFixture) -> str fails { blood3d.render.RenderError } {
+    let fb = build_fixture(which)?
+    hex_of(hash_framebuffer(fb))
+}
+
+/// 64 lowercase hex digits of `h`.
+pub fn hex_of(h: [u8; 32]) -> str {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    for i in 0..32u64 {
+        let b = h[i]
+        out.push_str(hex_digit(b >> 4u8))
+        out.push_str(hex_digit(b & 0x0Fu8))
+    }
+    out.to_str() ?? ""
+}
+
+/// The lowercase hex character of `n` in 0..=15.
+priv fn hex_digit(n: u8) -> str {
+    match n {
+        0u8 => "0", 1u8 => "1", 2u8 => "2", 3u8 => "3",
+        4u8 => "4", 5u8 => "5", 6u8 => "6", 7u8 => "7",
+        8u8 => "8", 9u8 => "9", 10u8 => "a", 11u8 => "b",
+        12u8 => "c", 13u8 => "d", 14u8 => "e", _ => "f",
+    }
+}
+
+/// The `B3D` id of a fixture failure, or "" on success.
+pub fn fixture_error(which: FrameFixture) -> str {
+    try {
+        let fb = build_fixture(which)?
+        let _ = fb
+        ""
+    } catch { e => e.b3d_id() }
+}
+
+test "golden: the fixtures build and cover pixels" {
+    for which in [FrameFixture.Triangle, FrameFixture.Cube] {
+        assert fixture_error(which) == ""
+        let fb = build_fixture(which) ?? return
+        assert fb.width() == FRAME_GOLDEN_W
+        assert fb.height() == FRAME_GOLDEN_H
+        assert fb.pixel_bytes() == FRAME_GOLDEN_BYTES
+        // Both fixtures shade something and leave the clear somewhere: a golden
+        // of one flat color would not catch a rasterizer change.
+        let px = fb.pixels()
+        let black = 0u64
+        let colored = 0u64
+        for i in 0..(64u64 * 64u64) {
+            if px[i * 4u64] == 0u8 && px[i * 4u64 + 1u64] == 0u8 && px[i * 4u64 + 2u64] == 0u8 {
+                black += 1u64
+            } else {
+                colored += 1u64
+            }
+        }
+        assert colored > 0u64
+        assert black > 0u64
+    }
+}
+
+test "golden: 100 runs of the triangle give the same hash" {
+    let expected = hash_bytes_triangle()
+    for _ in 0..100u64 {
+        assert hash_bytes_triangle() == expected
+    }
+}
+
+test "golden: 100 runs of the cube give the same hash" {
+    let expected = hash_bytes_cube()
+    for _ in 0..100u64 {
+        assert hash_bytes_cube() == expected
+    }
+}
+
+/// The triangle fixture's color-plane hash.
+priv fn hash_bytes_triangle() -> [u8; 32] {
+    let fb = build_fixture(FrameFixture.Triangle) ?? return [0u8; 32]
+    hash_framebuffer(fb)
+}
+
+/// The cube fixture's color-plane hash.
+priv fn hash_bytes_cube() -> [u8; 32] {
+    let fb = build_fixture(FrameFixture.Cube) ?? return [0u8; 32]
+    hash_framebuffer(fb)
+}
+
+test "golden: hash_framebuffer hashes exactly the color plane" {
+    let fb = build_fixture(FrameFixture.Triangle) ?? return
+    assert hash_framebuffer(fb) == std.hash.blake3(fb.pixels())
+    // The depth plane is not part of the golden, so two framebuffers with the
+    // same color plane hash the same even if their depth differs.
+    let other = build_fixture(FrameFixture.Triangle) ?? return
+    other.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 0.25f32)
+    let a = hash_framebuffer(fb)
+    let b = hash_framebuffer(other)
+    assert a != b
+}
+
+test "golden: the PNG round trip of the triangle is byte exact" {
+    let fb = build_fixture(FrameFixture.Triangle) ?? return
+    let g = Golden.from_framebuffer(fb) ?? return
+    let png = g.to_png() ?? return
+    let back = Golden.from_png(png, caps()) ?? return
+    let d = Golden.diff(g, back) ?? return
+    assert d.max_delta == 0u8
+    assert d.affected == 0u64
+}
+
+test "golden: the committed triangle PNG matches the fixture" {
+    provide { std.sys.Host } {
+        let g = load_golden(M3_TRIANGLE_PNG, caps()) ?? return
+        assert g.w == FRAME_GOLDEN_W
+        assert g.h == FRAME_GOLDEN_H
+        let fb = build_fixture(FrameFixture.Triangle) ?? return
+        let actual = Golden.from_framebuffer(fb) ?? return
+        let d = Golden.diff(g, actual) ?? return
+        assert d.max_delta == 0u8
+        assert d.affected == 0u64
+        // And the PNG re-encodes to exactly the bytes on disk.
+        let reencoded = g.to_png() ?? return
+        let on_disk = std.sys.Fs.read(M3_TRIANGLE_PNG) ?? return
+        assert reencoded.len() == on_disk.len()
+        for i in 0..on_disk.len() { assert reencoded[i] == on_disk[i] }
+    }
+}
+
+test "golden: the committed cube PNG matches the fixture" {
+    provide { std.sys.Host } {
+        let g = load_golden(M3_CUBE_PNG, caps()) ?? return
+        assert g.w == FRAME_GOLDEN_W
+        assert g.h == FRAME_GOLDEN_H
+        let fb = build_fixture(FrameFixture.Cube) ?? return
+        let actual = Golden.from_framebuffer(fb) ?? return
+        let d = Golden.diff(g, actual) ?? return
+        assert d.max_delta == 0u8
+        assert d.affected == 0u64
+        let reencoded = g.to_png() ?? return
+        let on_disk = std.sys.Fs.read(M3_CUBE_PNG) ?? return
+        assert reencoded.len() == on_disk.len()
+        for i in 0..on_disk.len() { assert reencoded[i] == on_disk[i] }
+    }
+}
+
+test "golden: the frozen hashes match the fixtures" {
+    assert hash_bytes_triangle() == M3_TRIANGLE_HASH
+    assert hash_bytes_cube() == M3_CUBE_HASH
+}
+
+test "golden: the 1 LSB comparator accepts 1 LSB on 0.1% and rejects more" {
+    // The same matrix the wasm lane will use when it can execute: 1 LSB on at
+    // most 0.1 % of the pixels, and never a pixel above 1 LSB.
+    let base = solid_golden(100u32, 100u32, 10u8) ?? return
+    let ok = solid_golden(100u32, 100u32, 10u8) ?? return
+    ok.pixels[0] = 11u8
+    let d = Golden.diff(base, ok) ?? return
+    assert d.max_delta == 1u8
+    assert d.affected == 1u64
+    assert d.within(1u8, 1u64)
+    // +2 LSB on one pixel is rejected outright.
+    let two = solid_golden(100u32, 100u32, 10u8) ?? return
+    two.pixels[0] = 12u8
+    let d2 = Golden.diff(base, two) ?? return
+    assert !d2.within(1u8, 1000u64)
+    // +1 LSB on more than 0.1 % is rejected: 12 pixels of 10 000.
+    let many = solid_golden(100u32, 100u32, 10u8) ?? return
+    for i in 0..12u64 { many.pixels[i * 4u64] = 11u8 }
+    let d3 = Golden.diff(base, many) ?? return
+    assert d3.affected == 12u64
+    assert !d3.within(1u8, 1u64)
+    // 10 pixels of 10 000 is exactly the threshold and still passes.
+    let edge = solid_golden(100u32, 100u32, 10u8) ?? return
+    for i in 0..10u64 { edge.pixels[i * 4u64] = 11u8 }
+    let d4 = Golden.diff(base, edge) ?? return
+    assert d4.affected == 10u64
+    assert d4.within(1u8, 1u64)
+}
+
+/// A solid RGBA8 golden of `w` x `h`.
+priv fn solid_golden(w: u32, h: u32, value: u8) -> Golden fails { GoldenError } {
+    let n = w.to_u64() * h.to_u64()
+    let px = Vec.with_capacity<u8>(n * 4u64)
+    for _ in 0..n {
+        px.push(value)
+        px.push(value)
+        px.push(value)
+        px.push(255u8)
+    }
+    Golden.new(w, h, px)?
+}

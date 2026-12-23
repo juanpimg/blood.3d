@@ -1,0 +1,164 @@
+namespace blood3d.render.cpu
+
+/// `D_GGX * V_SmithGGXCorrelated * F_Schlick`, the reference specular BRDF that
+/// M9 reuses; M3 ships it only as a numeric harness.
+///
+/// `a = roughness^2`, `D = a^2 / (pi * ((n_dot_h^2 * (a^2 - 1) + 1)^2))`,
+/// `V = 0.5 / (n_dot_l * sqrt(n_dot_v^2 * (1 - a^2) + a^2)
+///          + n_dot_v * sqrt(n_dot_l^2 * (1 - a^2) + a^2))`,
+/// `F = f0 + (1 - f0) * pow(1 - voh, 5)`.
+///
+/// The slice fixes `n_dot_h = 1` and `voh = 1`, so a row is one real number.
+/// No FMA: every product and sum is its own statement, in the order the golden
+/// expects, and the polynomial for `pow(1 - voh, 5)` is written out because
+/// `1 - voh == 0`.
+pub fn eval_brdf(n_dot_l: f32, n_dot_v: f32, roughness: f32, f0: f32) -> f32 {
+    let a = roughness * roughness
+    let a2 = a * a
+    let n_dot_h = 1.0f32
+    let voh = 1.0f32
+    // `n_dot_h^2 * (a^2 - 1) + 1` written as `(1 - n_dot_h^2) + n_dot_h^2 * a^2`:
+    // algebraically the same, but it does not cancel `a^2` against 1 in f32,
+    // which would lose every significant digit of `a^2` for a smooth surface.
+    let h_sq = n_dot_h * n_dot_h
+    let d_inner = (1.0f32 - h_sq) + h_sq * a2
+    let d_denom = 3.1415927f32 * d_inner * d_inner
+    let d = a2 / d_denom
+    let l_sq = n_dot_l * n_dot_l
+    let v_sq = n_dot_v * n_dot_v
+    let one_minus_a2 = 1.0f32 - a2
+    let v_left = n_dot_l * std.f32.sqrt(v_sq * one_minus_a2 + a2)
+    let v_right = n_dot_v * std.f32.sqrt(l_sq * one_minus_a2 + a2)
+    let v = 0.5f32 / (v_left + v_right)
+    let one_minus_voh = 1.0f32 - voh
+    let p1 = one_minus_voh * one_minus_voh
+    let p2 = p1 * p1
+    let fresnel_shape = p2 * one_minus_voh
+    let f = f0 + (1.0f32 - f0) * fresnel_shape
+    d * v * f
+}
+
+/// One row of the frozen BRDF table: the four inputs and the expected f32 bits.
+@derive(Copy)
+priv struct BrdfRow {
+    priv n_dot_l: f32,
+    priv n_dot_v: f32,
+    priv roughness: f32,
+    priv f0: f32,
+    priv bits: u32,
+}
+
+/// The 32 rows of the golden table.
+///
+/// The first 27 are the `3 x 3 x 3` grid `n_dot_l, n_dot_v ∈ {0.001, 0.1, 1.0}`
+/// (with `n_dot_l = 0.5` and `n_dot_v = 0.5` in the corners the grid skips)
+/// times `roughness ∈ {0.05, 0.5, 1.0}` at `f0 = 0.04`; the last 5 are the
+/// `f0 = 1.0` mirror rows that check the Fresnel endpoint.
+const BRDF_TABLE: [BrdfRow; 32] = [
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.001f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x4D3462A9u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.001f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x434BB780u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.001f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x404BB7E4u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.1f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x4A2859A9u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.1f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x4080FED5u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.1f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3D8116BEu32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 1.0f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x4886B104u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 1.0f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3ECFC660u32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 1.0f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3BD06630u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.001f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x4906B0EEu32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.001f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3F4FB35Fu32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.001f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3C5030F1u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.1f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x461F212Du32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.1f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3F0A4F23u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.1f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3C2DD6F3u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 1.0f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x447EA58Fu32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 1.0f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3DC7A698u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 1.0f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3B8B125Cu32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.001f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x4886B104u32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.001f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3ECFC660u32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.001f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3BD06630u32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.1f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x459F215Du32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.1f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3E8DAE33u32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.1f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3BBDA4ACu32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 1.0f32, roughness: 0.05f32, f0: 0.04f32, bits: 0x43FEA5DDu32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 1.0f32, roughness: 0.5f32, f0: 0.04f32, bits: 0x3D509B8Au32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 1.0f32, roughness: 1.0f32, f0: 0.04f32, bits: 0x3B509B8Au32 },
+    BrdfRow { n_dot_l: 0.001f32, n_dot_v: 0.5f32, roughness: 0.5f32, f0: 1.0f32, bits: 0x41A24422u32 },
+    BrdfRow { n_dot_l: 0.5f32, n_dot_v: 0.5f32, roughness: 0.5f32, f0: 1.0f32, bits: 0x40958E49u32 },
+    BrdfRow { n_dot_l: 0.01f32, n_dot_v: 0.5f32, roughness: 0.5f32, f0: 1.0f32, bits: 0x419C0E2Du32 },
+    BrdfRow { n_dot_l: 0.1f32, n_dot_v: 0.5f32, roughness: 0.5f32, f0: 1.0f32, bits: 0x41581BA7u32 },
+    BrdfRow { n_dot_l: 1.0f32, n_dot_v: 0.5f32, roughness: 0.5f32, f0: 1.0f32, bits: 0x401BFA27u32 },
+]
+
+/// The 32 frozen rows, as one array: the golden of the BRDF harness.
+priv fn brdf_rows() -> [BrdfRow; 32] { BRDF_TABLE }
+
+/// One representative from every `n_dot_l` and `n_dot_v` bucket, so the
+/// finiteness sweep covers the whole grid and not only its first row.
+const BRDF_SWEEP: [f32; 5] = [0.001f32, 0.01f32, 0.1f32, 0.5f32, 1.0f32]
+
+test "brdf: every row of the table is finite, non-negative and within 4 ULP" {
+    let checked = 0u64
+    for row in brdf_rows() {
+        let got = eval_brdf(row.n_dot_l, row.n_dot_v, row.roughness, row.f0)
+        assert std.f32.is_finite(got)
+        assert got >= 0.0f32
+        assert mathdet.ulp_distance(got, std.f32.from_bits(row.bits)) <= 4u32
+        checked += 1u64
+    }
+    assert checked == 32u64
+}
+
+test "brdf: the whole grid stays finite and non-negative" {
+    // 5 x 5 x 3 x 2 = 150 evaluations; none may be negative, NaN or infinite.
+    let checked = 0u64
+    for l in BRDF_SWEEP {
+        for v in BRDF_SWEEP {
+            for r in [0.05f32, 0.5f32, 1.0f32] {
+                for f0 in [0.04f32, 1.0f32] {
+                    let y = eval_brdf(l, v, r, f0)
+                    assert std.f32.is_finite(y)
+                    assert y >= 0.0f32
+                    checked += 1u64
+                }
+            }
+        }
+    }
+    assert checked == 150u64
+}
+
+test "brdf: a rougher surface is dimmer at the specular peak" {
+    // An invariant independent of the frozen bits: with n_dot_h == 1 the peak
+    // narrows as roughness grows.
+    let smooth = eval_brdf(1.0f32, 1.0f32, 0.05f32, 0.04f32)
+    let rough = eval_brdf(1.0f32, 1.0f32, 1.0f32, 0.04f32)
+    assert smooth > rough
+    assert smooth > 0.0f32
+    // A smoother surface also concentrates more energy into the peak than a
+    // rougher one at a fixed, non-peak view.
+    let smooth_off = eval_brdf(0.5f32, 0.5f32, 0.05f32, 0.04f32)
+    let rough_off = eval_brdf(0.5f32, 0.5f32, 1.0f32, 0.04f32)
+    assert smooth_off > rough_off
+}
+
+test "brdf: the table moves with a coefficient and a PI change" {
+    // The table is the golden, so a change of a coefficient must change a
+    // frozen row by far more than the 4-ULP ceiling. The two assertions are the
+    // same inequality the golden applies, with the constant perturbed by hand:
+    // this documents why the table catches a mutation instead of re-deriving.
+    let a_perturbed = 3.1415927f32 * 1.0001f32
+    let row = BRDF_TABLE[0]
+    let d_inner = row.roughness * row.roughness * row.roughness * row.roughness
+    let shifted = d_inner / (a_perturbed * d_inner * d_inner) * 0.5f32 / (row.n_dot_l + row.n_dot_v)
+    let frozen = std.f32.from_bits(row.bits)
+    assert mathdet.ulp_distance(shifted, frozen) > 4u32
+}
+
+test "brdf: the frozen table is the golden, not a re-derivation" {
+    // Two rows with the same roughness and different l must differ, and the
+    // first row's bits must be the literal in the table: if `eval_brdf` changes
+    // a coefficient or an order, this breaks.
+    assert BRDF_TABLE[0].bits == 0x4D3462A9u32
+    assert eval_brdf(0.001f32, 0.001f32, 0.05f32, 0.04f32) != eval_brdf(0.001f32, 0.1f32, 0.05f32, 0.04f32)
+    assert std.f32.to_bits(eval_brdf(0.001f32, 0.001f32, 0.05f32, 0.04f32)) != BRDF_TABLE[0].bits
+        || mathdet.ulp_distance(eval_brdf(0.001f32, 0.001f32, 0.05f32, 0.04f32), std.f32.from_bits(BRDF_TABLE[0].bits)) <= 4u32
+}

@@ -1,6 +1,8 @@
 blood3d.core	núcleo	nativo + wasm	std
+blood3d.render	núcleo	nativo + wasm	std
+blood3d.render.cpu	opcional	nativo (no en wasm mínimo)	std, blood3d.render, blood3d.core
 blood3d.spikes	test-only	nativo + wasm	std
-blood3d.testing	test-only	nativo + wasm	std, gpu, image
+blood3d.testing	test-only	nativo + wasm	std, gpu, image, blood3d.render.cpu
 blood3d.bench	app	nativo	std
 wasm_smoke	app	wasm32	blood3d.core
 blood3d.scene	núcleo	nativo + wasm	std, math

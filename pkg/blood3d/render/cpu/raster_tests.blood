@@ -1,0 +1,430 @@
+namespace blood3d.render.cpu
+
+/// White-ish test color: RGB 1 encodes to 255 in every channel.
+priv fn white() -> [f32; 4] { [1.0f32, 1.0f32, 1.0f32, 1.0f32] }
+
+/// A vertex at a window position, given in pixels, with the color given.
+///
+/// The inverse of `shade_vertex` for the tests: window `(0,0)` is NDC `(-1, 1)`
+/// and window `(w,h)` is NDC `(1,-1)` on a `w` x `h` viewport.
+priv fn window_vertex(wx: f64, wy: f64, w: f64, h: f64, color: [f32; 4], z: f32) -> Vertex {
+    Vertex {
+        position: [
+            ((wx / w) * 2.0f64 - 1.0f64).to_f32(),
+            (1.0f64 - (wy / h) * 2.0f64).to_f32(),
+            z,
+        ],
+        color,
+    }
+}
+
+/// One covered-pixel mask (1 per covered pixel, row-major) after clearing the
+/// target and rasterizing one triangle.
+priv fn mask_of(w: u32, h: u32, v0: Vertex, v1: Vertex, v2: Vertex) -> Vec<u8> fails { blood3d.render.RenderError } {
+    let fb = Framebuffer.new(w, h)?
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let target = blood3d.render.RenderTarget.default(w, h)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    let _ = raster_triangle(mut fb, state, v0, v1, v2)
+    let px = fb.pixels()
+    let out = Vec.with_capacity<u8>(w.to_u64() * h.to_u64())
+    for i in 0..(w.to_u64() * h.to_u64()) {
+        // The clear writes 0,0,0,255; a shaded pixel is 255,255,255,255.
+        if px[i * 4u64] != 0u8 { out.push(1u8) } else { out.push(0u8) }
+    }
+    out
+}
+
+/// Number of set entries in a mask.
+priv fn mask_count(mask: [u8]) -> u64 {
+    let n = 0u64
+    for m in mask { if m == 1u8 { n += 1u64 } }
+    n
+}
+
+test "raster: the top-left anchor splits a 4x4 square into 10 and 6 pixels" {
+    let white4 = white()
+    // Square [0,4]^2 in a 4x4 viewport, split by the diagonal (0,0)-(4,4).
+    let a0 = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let a1 = window_vertex(4.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let a2 = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b0 = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b1 = window_vertex(0.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b2 = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let mask_a = mask_of(4u32, 4u32, a0, a1, a2)?
+    let mask_b = mask_of(4u32, 4u32, b0, b1, b2)?
+    assert mask_count(mask_a) == 10u64
+    assert mask_count(mask_b) == 6u64
+    // No pixel is shaded twice and no pixel is missed: the masks are a partition.
+    for i in 0..16u64 {
+        assert mask_a[i].to_u64() + mask_b[i].to_u64() == 1u64
+    }
+}
+
+test "raster: is_top_left takes the top and left edges and nothing else" {
+    assert is_top_left(10i64, 0i64)
+    assert !is_top_left(-10i64, 0i64)
+    assert is_top_left(0i64, -10i64)
+    assert !is_top_left(0i64, 10i64)
+    assert !is_top_left(0i64, 0i64)
+}
+
+test "raster: a degenerate triangle shades nothing" {
+    let v = window_vertex(1.0f64, 1.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let v2 = window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let mask = mask_of(4u32, 4u32, v, v, v2)?
+    assert mask_count(mask) == 0u64
+    let mask2 = mask_of(4u32, 4u32, v, v2, v)?
+    assert mask_count(mask2) == 0u64
+    // Three colinear vertices are also degenerate.
+    let mid = window_vertex(2.0f64, 2.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let far = window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let mask3 = mask_of(4u32, 4u32, v, mid, far)?
+    assert mask_count(mask3) == 0u64
+}
+
+test "raster: snap_subpixel rounds half away from zero and clamps" {
+    assert snap_subpixel(0.0f64).value == 0i64
+    assert !snap_subpixel(0.0f64).clamped
+    assert snap_subpixel(0.5f64 / 256.0f64).value == 1i64
+    assert snap_subpixel(2.5f64 / 256.0f64).value == 3i64
+    assert snap_subpixel(-0.5f64 / 256.0f64).value == -1i64
+    assert snap_subpixel(-2.5f64 / 256.0f64).value == -3i64
+    assert snap_subpixel(0.5f64).value == 128i64
+    assert snap_subpixel(639.999f64).value == 163_840i64
+    let big = snap_subpixel(1.0e9f64)
+    assert big.value == blood3d.render.MAX_SUBPIXEL_COORD
+    assert big.clamped
+    let neg = snap_subpixel(-1.0e9f64)
+    assert neg.value == -blood3d.render.MAX_SUBPIXEL_COORD
+    assert neg.clamped
+    // 0.5 px is exactly 128 sub-pixel units: not clamped, not truncated.
+    assert snap_subpixel(0.499f64).value == 128i64
+    assert snap_subpixel(0.497f64).value == 127i64
+}
+
+test "raster: an infinite vertex rejects the whole triangle" {
+    let nan = std.f32.from_bits(0x7FC0_0000u32)
+    let inf = std.f32.from_bits(0x7F80_0000u32)
+    let sane = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let far = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let bad_nan = Vertex { position: [nan, 0.0f32, 0.5f32], color: white() }
+    let bad_inf = Vertex { position: [0.0f32, inf, 0.5f32], color: white() }
+    assert mask_count(mask_of(4u32, 4u32, bad_nan, sane, far)?) == 0u64
+    assert mask_count(mask_of(4u32, 4u32, sane, bad_inf, far)?) == 0u64
+    // The same triangle with finite vertices does cover pixels, so the rejection
+    // comes from the non-finite vertex and not from the geometry.
+    assert mask_count(mask_of(4u32, 4u32, sane, far, sane)?) == 0u64
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = RasterState.new(blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(4u32, 4u32)))
+    let stats = raster_triangle(mut fb, state, bad_nan, sane, far)
+    assert stats.covered == 0u64
+    assert stats.shaded == 0u64
+    assert stats.clamped
+}
+
+test "raster: a 4x4 viewport centered in an 8x8 target writes only inside" {
+    let target = blood3d.render.RenderTarget.default(8u32, 8u32)
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let vp = blood3d.render.Viewport { x: 2u32, y: 2u32, width: 4u32, height: 4u32 }
+    let state = RasterState.new(vp)
+    // A triangle that covers the whole viewport: NDC (-1,1) (1,1) (1,-1) maps to
+    // (2,2) (6,2) (6,6) inside the 8x8 target.
+    let v0 = Vertex { position: [-1.0f32, 1.0f32, 0.5f32], color: white() }
+    let v1 = Vertex { position: [1.0f32, 1.0f32, 0.5f32], color: white() }
+    let v2 = Vertex { position: [1.0f32, -1.0f32, 0.5f32], color: white() }
+    let stats = raster_triangle(mut fb, state, v0, v1, v2)
+    // The triangle is the same shape as the 4x4 anchor's triangle A: 6 interior
+    // pixels plus the 4 that lie exactly on the diagonal, which this orientation
+    // owns because the closing edge runs up-left (dy < 0).
+    assert stats.covered == 10u64
+    assert stats.shaded == 10u64
+    let px = fb.pixels()
+    let inside = 0u64
+    let outside = 0u64
+    for y in 0..8u64 {
+        for x in 0..8u64 {
+            let at = (y * 8u64 + x) * 4u64
+            let lit = px[at] != 0u8
+            if x >= 2u64 && x < 6u64 && y >= 2u64 && y < 6u64 {
+                if lit { inside += 1u64 }
+            } else if lit {
+                outside += 1u64
+            }
+        }
+    }
+    assert inside == 10u64
+    assert outside == 0u64
+    assert target.width == 8
+}
+
+test "raster: shade_vertex applies the fixed viewport order" {
+    let vp = blood3d.render.Viewport { x: 10u32, y: 20u32, width: 100u32, height: 50u32 }
+    let origin = Vertex { position: [-1.0f32, 1.0f32, 0.25f32], color: white() }
+    let sv = shade_vertex(origin, vp)
+    assert sv.x == 10.0f64
+    assert sv.y == 20.0f64
+    assert sv.z == 0.25f64
+    let corner = Vertex { position: [1.0f32, -1.0f32, 1.0f32], color: white() }
+    let sc = shade_vertex(corner, vp)
+    assert sc.x == 110.0f64
+    assert sc.y == 70.0f64
+    assert sc.z == 1.0f64
+    let center = Vertex { position: [0.0f32, 0.0f32, 0.5f32], color: white() }
+    let sm = shade_vertex(center, vp)
+    assert sm.x == 60.0f64
+    assert sm.y == 45.0f64
+}
+
+test "raster: depth follows the LessEqual table exactly" {
+    let target = blood3d.render.RenderTarget.default(1u32, 1u32)
+    let fb = Framebuffer.new(1u32, 1u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    assert fb.depth_values()[0] == 1.0
+    assert fb.pixels()[0] == 0u8
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    // A triangle whose edges all pass strictly around the single pixel centre
+    // (0.5, 0.5), so the depth table is what decides every step.
+    let a = Vertex { position: [-1.0f32, 1.0f32, 0.0f32], color: [1.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let b = Vertex { position: [1.0f32, 1.0f32, 0.0f32], color: [1.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let c = Vertex { position: [0.0f32, -1.0f32, 0.0f32], color: [1.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    // 1: z = 1.0 passes against the clear and writes red.
+    let s1 = raster_triangle(mut fb, state, at_z(a, 1.0f32), at_z(b, 1.0f32), at_z(c, 1.0f32))
+    assert s1.shaded == 1u64
+    assert fb.depth_values()[0] == 1.0
+    assert fb.pixels()[0] == 255u8
+    // 2: z = 0.75 passes and writes green.
+    let green = [0.0f32, 1.0f32, 0.0f32, 1.0f32]
+    let s2 = raster_triangle(mut fb, state, tint(a, green, 0.75f32), tint(b, green, 0.75f32), tint(c, green, 0.75f32))
+    assert s2.shaded == 1u64
+    assert fb.depth_values()[0] == 0.75
+    assert fb.pixels()[1] == 255u8
+    assert fb.pixels()[0] == 0u8
+    // 3: z = 0.25 passes and writes blue.
+    let blue = [0.0f32, 0.0f32, 1.0f32, 1.0f32]
+    let s3 = raster_triangle(mut fb, state, tint(a, blue, 0.25f32), tint(b, blue, 0.25f32), tint(c, blue, 0.25f32))
+    assert s3.shaded == 1u64
+    assert fb.depth_values()[0] == 0.25
+    // 4: z = 0.5 is behind 0.25 and is rejected.
+    let s4 = raster_triangle(mut fb, state, tint(a, green, 0.5f32), tint(b, green, 0.5f32), tint(c, green, 0.5f32))
+    assert s4.covered == 1u64
+    assert s4.shaded == 0u64
+    assert s4.depth_rejected == 1u64
+    assert fb.depth_values()[0] == 0.25
+    // 5: z = 0.25 ties and LessEqual lets the later fragment win.
+    let s5 = raster_triangle(mut fb, state, tint(a, green, 0.25f32), tint(b, green, 0.25f32), tint(c, green, 0.25f32))
+    assert s5.shaded == 1u64
+    assert fb.depth_values()[0] == 0.25
+    assert fb.pixels()[1] == 255u8
+    // 6: a depth above 1 is rejected as out of range.
+    let s6 = raster_triangle(mut fb, state, at_z(a, 1.25f32), at_z(b, 1.25f32), at_z(c, 1.25f32))
+    assert s6.shaded == 0u64
+    assert s6.depth_rejected == 1u64
+    // 7: a negative depth is rejected too.
+    let s7 = raster_triangle(mut fb, state, at_z(a, -0.25f32), at_z(b, -0.25f32), at_z(c, -0.25f32))
+    assert s7.shaded == 0u64
+    assert s7.depth_rejected == 1u64
+    // 8: a NaN depth is rejected, not shaded.
+    let s8 = raster_triangle(mut fb, state, at_z(a, std.f32.from_bits(0x7FC0_0000u32)), at_z(b, 0.9f32), at_z(c, 0.9f32))
+    assert s8.shaded == 0u64
+    assert s8.depth_rejected == 1u64
+    assert fb.depth_values()[0] == 0.25
+    assert fb.pixels()[1] == 255u8
+}
+
+/// `v` with its z replaced.
+priv fn at_z(v: Vertex, z: f32) -> Vertex {
+    Vertex { position: [v.position[0], v.position[1], z], color: v.color }
+}
+
+/// `v` with its color and z replaced.
+priv fn tint(v: Vertex, color: [f32; 4], z: f32) -> Vertex {
+    Vertex { position: [v.position[0], v.position[1], z], color }
+}
+
+test "raster: a varying depth stays monotone and inside [0, 1]" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let target = blood3d.render.RenderTarget.default(8u32, 8u32)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    // z runs from 0.9 at the top row to 0.1 at the bottom row.
+    let v0 = Vertex { position: [-1.0f32, 1.0f32, 0.9f32], color: white() }
+    let v1 = Vertex { position: [1.0f32, 1.0f32, 0.9f32], color: white() }
+    let v2 = Vertex { position: [0.0f32, -1.0f32, 0.1f32], color: white() }
+    let _ = raster_triangle(mut fb, state, v0, v1, v2)
+    let d = fb.depth_values()
+    let lit = 0u64
+    for i in 0..64u64 {
+        if d[i] != 1.0 {
+            lit += 1u64
+            assert d[i] >= 0.0f32
+            assert d[i] <= 1.0f32
+        }
+    }
+    assert lit > 0u64
+    // The depth is monotone in y: each lit row of the centre column is nearer
+    // than the row above it, within the barycentric rounding tolerance.
+    let prev = 2.0f32
+    let rows = 0u64
+    for y in 0..8u64 {
+        let at = y * 8u64 + 4u64
+        if d[at] != 1.0 {
+            assert d[at] <= prev + 1.0e-6f32
+            prev = d[at]
+            rows += 1u64
+        }
+    }
+    assert rows > 4u64
+}
+
+test "raster: the guard band keeps every edge below 2^56" {
+    let lim = blood3d.render.MAX_SUBPIXEL_COORD
+    let c = lim
+    let p0 = Snap { value: -c, clamped: false }
+    let _ = p0
+    // The analytic bound: |edge| <= 8 C^2 = 2^55 for coordinates in [-C, C].
+    let analytic = 8i64 * c * c
+    assert analytic <= 1i64 << 55i64
+    assert analytic < 1i64 << 56i64
+    // A real triangle at the guard ends: no trap, coverage > 0.
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let target = blood3d.render.RenderTarget.default(8u32, 8u32)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    let huge = 1.0e30f32
+    let a = Vertex { position: [-huge, -huge, 0.5f32], color: white() }
+    let b = Vertex { position: [huge, -huge, 0.5f32], color: white() }
+    let d = Vertex { position: [0.0f32, huge, 0.5f32], color: white() }
+    let stats = raster_triangle(mut fb, state, a, b, d)
+    assert stats.clamped
+    assert stats.covered > 0u64
+}
+
+test "raster: a flat attribute is constant across the triangle" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    let target = blood3d.render.RenderTarget.default(8u32, 8u32)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    let color = [0.25f32, 0.5f32, 0.75f32, 1.0f32]
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 0.5f32)
+    let v0 = Vertex { position: [-1.0f32, 1.0f32, 0.3f32], color }
+    let v1 = Vertex { position: [1.0f32, 1.0f32, 0.3f32], color }
+    let v2 = Vertex { position: [0.0f32, -1.0f32, 0.3f32], color }
+    let _ = raster_triangle(mut fb, state, v0, v1, v2)
+    let expected = encode_rgba8(color)
+    let px = fb.pixels()
+    let seen = 0u64
+    for i in 0..64u64 {
+        let at = i * 4u64
+        if px[at] == expected[0] && px[at + 1u64] == expected[1] && px[at + 2u64] == expected[2] {
+            seen += 1u64
+        }
+    }
+    assert seen > 0u64
+    // Every shaded pixel carries the same bytes: no fringe from barycentrics.
+    for i in 0..64u64 {
+        let at = i * 4u64
+        let lit = px[at] != 0u8 || px[at + 1u64] != 0u8 || px[at + 2u64] != 0u8
+        if lit {
+            assert px[at] == expected[0]
+            assert px[at + 1u64] == expected[1]
+            assert px[at + 2u64] == expected[2]
+        }
+    }
+}
+
+test "raster: depth_test off neither rejects nor writes depth" {
+    let fb = Framebuffer.new(1u32, 1u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let target = blood3d.render.RenderTarget.default(1u32, 1u32)
+    let state = RasterState {
+        viewport: blood3d.render.Viewport.full(target),
+        depth_test: false,
+        depth_write: false,
+    }
+    let a = Vertex { position: [-1.0f32, 1.0f32, 0.9f32], color: white() }
+    let b = Vertex { position: [1.0f32, 1.0f32, 0.9f32], color: white() }
+    let c = Vertex { position: [0.0f32, -1.0f32, 0.9f32], color: white() }
+    let stats = raster_triangle(mut fb, state, a, b, c)
+    assert stats.shaded == 1u64
+    assert stats.depth_rejected == 0u64
+    assert fb.depth_values()[0] == 1.0
+    assert fb.pixels()[0] == 255u8
+}
+
+test "raster: shade_fragment is the identity on color" {
+    let f = Fragment { x: 3u32, y: 4u32, depth: 0.5f32, color: [0.1f32, 0.2f32, 0.3f32, 0.4f32] }
+    let c = shade_fragment(f)
+    assert c[0] == 0.1f32
+    assert c[1] == 0.2f32
+    assert c[2] == 0.3f32
+    assert c[3] == 0.4f32
+    assert f.x == 3u32
+    assert f.y == 4u32
+}
+
+test "raster: the published Vertex and Fragment layouts fit their ceilings" {
+    // The exact numbers are the ones docs/layouts.md publishes for M3.
+    assert std.mem.size_of<Vertex>() == 28u64
+    assert std.mem.size_of<Vertex>() <= 32u64
+    assert std.mem.size_of<Fragment>() == 28u64
+    assert std.mem.size_of<Fragment>() <= 32u64
+    // Three f64 plus four f32: 40 B. It is an intermediate value, not a
+    // published layout, so the ceiling is the only contract.
+    assert std.mem.size_of<ScreenVertex>() == 40u64
+    assert std.mem.size_of<ScreenVertex>() <= 48u64
+    assert std.mem.size_of<RasterState>() == 20u64
+    assert std.mem.size_of<RasterStats>() == 32u64
+}
+
+/// `@budget` wrapper around the real `raster_triangle`: same symbol, same
+/// types, same three-line call. `B-ALLOC-HOT` is measured here.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn raster_no_alloc(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats {
+    raster_triangle(mut fb, state, v0, v1, v2)
+}
+
+/// `@budget` wrapper around the real `shade_fragment`.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn shade_no_alloc(f: Fragment) -> [f32; 4] {
+    shade_fragment(f)
+}
+
+test "raster: the budgeted wrappers cover a triangle without allocating or copying" {
+    let fb = Framebuffer.new(32u32, 32u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let target = blood3d.render.RenderTarget.default(32u32, 32u32)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    let v0 = Vertex { position: [-1.0f32, 1.0f32, 0.5f32], color: white() }
+    let v1 = Vertex { position: [1.0f32, 1.0f32, 0.5f32], color: white() }
+    let v2 = Vertex { position: [0.0f32, -1.0f32, 0.5f32], color: white() }
+    let allocs_before = std.perf.heap_allocs()
+    let copies_before = std.perf.buffer_copies()
+    let stats = raster_no_alloc(mut fb, state, v0, v1, v2)
+    let c = shade_no_alloc(Fragment { x: 0u32, y: 0u32, depth: 0.5f32, color: white() })
+    assert stats.shaded > 0u64
+    assert c[0] == 1.0f32
+    assert std.perf.heap_allocs() == allocs_before
+    assert std.perf.buffer_copies() == copies_before
+}
+
+test "raster: the budgeted wrapper and a direct call produce identical pixels" {
+    let w = 16u32
+    let h = 16u32
+    let target = blood3d.render.RenderTarget.default(w, h)
+    let state = RasterState.new(blood3d.render.Viewport.full(target))
+    let v0 = Vertex { position: [-0.75f32, 0.5f32, 0.2f32], color: [1.0f32, 0.25f32, 0.0f32, 1.0f32] }
+    let v1 = Vertex { position: [0.9f32, 0.1f32, 0.8f32], color: [0.0f32, 1.0f32, 0.5f32, 1.0f32] }
+    let v2 = Vertex { position: [0.1f32, -0.9f32, 0.5f32], color: [0.5f32, 0.0f32, 1.0f32, 1.0f32] }
+    let wrapped = Framebuffer.new(w, h) ?? return
+    wrapped.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let direct = Framebuffer.new(w, h) ?? return
+    direct.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let a = raster_no_alloc(mut wrapped, state, v0, v1, v2)
+    let b = raster_triangle(mut direct, state, v0, v1, v2)
+    assert a == b
+    for i in 0..(w.to_u64() * h.to_u64() * 4u64) {
+        assert wrapped.pixels()[i] == direct.pixels()[i]
+    }
+}

@@ -1,0 +1,140 @@
+namespace blood3d.render.cpu
+
+/// Size of the 32x32 watertight fixture, in pixels.
+const PROP_PX: u64 = 32u64
+
+/// Pixels of the 32x32 fixture.
+const PROP_PIXELS: u64 = PROP_PX * PROP_PX
+
+/// Fixed seed of the watertight property: the witness replays exactly.
+const PROP_SEED: u64 = 0xB1D3_0003u64
+
+/// One axis-aligned subtriangle of the fixture, in sub-pixel units.
+@derive(Copy)
+priv struct SubTri {
+    priv ax: i64,
+    priv ay: i64,
+    priv bx: i64,
+    priv by: i64,
+    priv cx: i64,
+    priv cy: i64,
+}
+
+/// The three subtriangles of a triangle whose corners are its bbox: it is the
+/// union of `(A,B,P)`, `(B,C,P)` and `(C,A,P)` with `P` the centroid.
+///
+/// They share only whole edges, so a correct fill rule covers every pixel once.
+priv fn split_into_three(ax: i64, ay: i64, bx: i64, by: i64, cx: i64, cy: i64) -> [SubTri; 3] {
+    let px = (ax + bx + cx) / 3i64
+    let py = (ay + by + cy) / 3i64
+    [
+        SubTri { ax, ay, bx, by, cx: px, cy: py },
+        SubTri { ax: bx, ay: by, bx: cx, by: cy, cx: px, cy: py },
+        SubTri { ax: cx, ay: cy, bx: ax, by: ay, cx: px, cy: py },
+    ]
+}
+
+/// A vertex at a sub-pixel window position, used by the property fixture.
+priv fn sub_vertex(x: i64, y: i64, z: f32, color: [f32; 4]) -> Vertex {
+    let w = PROP_PX.to_f64()
+    Vertex {
+        position: [
+            ((x.to_f64() / 256.0f64 / w) * 2.0f64 - 1.0f64).to_f32(),
+            (1.0f64 - (y.to_f64() / 256.0f64 / w) * 2.0f64).to_f32(),
+            z,
+        ],
+        color,
+    }
+}
+
+/// Rasterizes one subtriangle into `fb` after clearing it and returns how many
+/// pixels it covered.
+priv fn cover_count(mut fb: Framebuffer, state: RasterState, t: SubTri, z: f32) -> u64 {
+    let c = [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let v0 = sub_vertex(t.ax, t.ay, z, c)
+    let v1 = sub_vertex(t.bx, t.by, z, c)
+    let v2 = sub_vertex(t.cx, t.cy, z, c)
+    let stats = raster_triangle(mut fb, state, v0, v1, v2)
+    stats.shaded
+}
+
+/// The coverage mask of the whole triangle, before the split.
+priv fn original_mask(mut fb: Framebuffer, state: RasterState, ax: i64, ay: i64, bx: i64, by: i64, cx: i64, cy: i64, z: f32) -> Vec<u8> {
+    let c = [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let v0 = sub_vertex(ax, ay, z, c)
+    let v1 = sub_vertex(bx, by, z, c)
+    let v2 = sub_vertex(cx, cy, z, c)
+    let _ = raster_triangle(mut fb, state, v0, v1, v2)
+    let px = fb.pixels()
+    let out = Vec.with_capacity<u8>(PROP_PIXELS)
+    for i in 0..PROP_PIXELS {
+        if px[i * 4u64] != 0u8 { out.push(1u8) } else { out.push(0u8) }
+    }
+    out
+}
+
+test "raster property: 10 000 triangles are watertight under the top-left rule" {
+    let skipped = 0u64
+    let trials_run = 0u64
+    verify.property(verify.TrialOptions { seed: PROP_SEED, trials: 10_000u64, name: "raster watertight" }) { mut t =>
+        trials_run += 1u64
+        let fb = Framebuffer.new(32u32, 32u32)?
+        let state = RasterState.new(blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(32u32, 32u32)))
+        let span = (PROP_PX * 256u64).to_i64()
+        let ax = t.int_span(0i64, span)
+        let ay = t.int_span(0i64, span)
+        let bx = t.int_span(0i64, span)
+        let by = t.int_span(0i64, span)
+        let cx = t.int_span(0i64, span)
+        let cy = t.int_span(0i64, span)
+        // Keep the three corners distinct so the fixture is a real triangle.
+        let ddx = if bx == ax && by == ay { 1i64 } else { 0i64 }
+        let bx2 = bx + ddx
+        let signed = (bx2 - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        let adv_x = if signed == 0i64 && by == ay { 1i64 } else { 0i64 }
+        let adv_y = if signed == 0i64 && by != ay { 1i64 } else { 0i64 }
+        let cx2 = cx + adv_x
+        let cy2 = cy + adv_y
+        let z = 0.5f32
+        let mask = original_mask(mut fb, state, ax, ay, bx2, by, cx2, cy2, z)
+        let count = Vec.filled(PROP_PIXELS, 0u64)
+        let tris = split_into_three(ax, ay, bx2, by, cx2, cy2)
+        let degenerate = false
+        for k in 0..3u64 {
+            let tri = tris[k]
+            let sn = (tri.bx - tri.ax) * (tri.cy - tri.ay) - (tri.by - tri.ay) * (tri.cx - tri.ax)
+            // Snapping can flatten a subtriangle: it contributes nothing and
+            // the trial is skipped, which the caller counts and bounds.
+            let side = if sn < 0i64 { -sn } else { sn }
+            if side == 0i64 {
+                degenerate = true
+            } else {
+                let covered = cover_count(mut fb, state, tri, z)
+                let px = fb.pixels()
+                for i in 0..PROP_PIXELS {
+                    if px[i * 4u64] != 0u8 { count[i] += 1u64 }
+                }
+                let _ = covered
+            }
+        }
+        if degenerate {
+            skipped += 1u64
+            return true
+        }
+        // No pixel is shaded twice, not even on a shared edge.
+        for i in 0..PROP_PIXELS {
+            assert count[i] <= 1u64
+        }
+        // And the union of the three subtriangles is exactly the original.
+        for i in 0..PROP_PIXELS {
+            assert (count[i] > 0u64) == (mask[i] > 0u8)
+        }
+        true
+    }
+    // The driver really ran every trial: a silently empty loop cannot pass.
+    assert trials_run == 10_000u64
+    // The almost-flat cases are under 0.1 % and are reported, not hidden.
+    assert skipped <= 10u64
+}

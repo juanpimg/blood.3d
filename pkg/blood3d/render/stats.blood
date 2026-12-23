@@ -1,0 +1,85 @@
+namespace blood3d.render
+
+/// Counters of one pass, mirroring roadmap §2.4.
+@derive(Copy, Eq, Show)
+pub struct PassStats {
+    /// Pass index inside the frame, from 0.
+    pub index: u32,
+    /// CPU time spent inside the pass, in ns.
+    pub cpu_ns: u64,
+    /// Draw calls recorded in the pass.
+    pub draws: u32,
+    /// Triangles submitted in the pass.
+    pub triangles: u64,
+}
+
+/// Per-frame counters. Field order mirrors roadmap §2.4.
+///
+/// A backend that does not have a counter leaves it at 0 instead of inventing
+/// a value: in M3 `gpu_ns`, `draws`, `triangles`, `pipeline_switches`,
+/// `bind_group_binds`, `bytes_uploaded` and `command_buffer_bytes` stay 0, and
+/// M4/M7 fill them.
+@derive(Eq, Show)
+pub struct FrameStats {
+    /// CPU time between `begin_frame` and `finish`, in ns.
+    pub cpu_ns: u64,
+    /// GPU time; always 0 for a CPU backend.
+    pub gpu_ns: u64,
+    /// One entry per closed pass, in order.
+    pub per_pass: Vec<PassStats>,
+    /// Draw calls in the frame.
+    pub draws: u32,
+    /// Triangles in the frame.
+    pub triangles: u64,
+    /// Number of closed passes.
+    pub passes: u32,
+    /// Pipeline switches.
+    pub pipeline_switches: u32,
+    /// Bind-group binds.
+    pub bind_group_binds: u32,
+    /// Encoders finished; 1 after a successful `finish`.
+    pub encoders: u32,
+    /// Bytes uploaded from the CPU.
+    pub bytes_uploaded: u64,
+    /// Bytes of recorded command buffer.
+    pub command_buffer_bytes: u64,
+    /// `read_pixels` calls on this frame.
+    pub readbacks: u32,
+}
+
+/// Zeroed counters with `passes_capacity` pass slots already reserved.
+///
+/// The caller reserves once and `reset` keeps the capacity, so a steady-state
+/// frame does not allocate.
+pub fn FrameStats.new(passes_capacity: u64) -> FrameStats {
+    FrameStats {
+        cpu_ns: 0u64,
+        gpu_ns: 0u64,
+        per_pass: Vec.with_capacity<PassStats>(passes_capacity),
+        draws: 0u32,
+        triangles: 0u64,
+        passes: 0u32,
+        pipeline_switches: 0u32,
+        bind_group_binds: 0u32,
+        encoders: 0u32,
+        bytes_uploaded: 0u64,
+        command_buffer_bytes: 0u64,
+        readbacks: 0u32,
+    }
+}
+
+/// Zeroes every counter but keeps the reserved capacity of `per_pass`.
+pub fn FrameStats.reset(mut s: FrameStats) {
+    s.cpu_ns = 0u64
+    s.gpu_ns = 0u64
+    s.draws = 0u32
+    s.triangles = 0u64
+    s.passes = 0u32
+    s.pipeline_switches = 0u32
+    s.bind_group_binds = 0u32
+    s.encoders = 0u32
+    s.bytes_uploaded = 0u64
+    s.command_buffer_bytes = 0u64
+    s.readbacks = 0u32
+    s.per_pass.truncate(0u64)
+}

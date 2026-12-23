@@ -8,14 +8,14 @@
 | Ruta | `pkg/blood3d/testing` |
 | Capa | test-only |
 | Target | nativo + wasm |
-| Runtime | std, gpu, image |
+| Runtime | std, gpu, image, blood3d.render.cpu |
 | Entry | — |
-| Deps | gpu, image |
+| Deps | gpu, image, blood3d.render.cpu |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/testing/AGENTS.md](../../pkg/blood3d/testing/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 46 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 64 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/testing/bench.blood`
 
@@ -119,6 +119,101 @@ The rank is `ceil(q * n / 100)`, 1-based, so the result is element
 slice and `q = 100` the last one. `q > 100` is clamped to 100 and an empty
 slice returns 0. `sorted_ns` must be ascending; `measure` sorts before
 calling.
+
+## `pkg/blood3d/testing/frame_golden.blood`
+
+### `pub const FRAME_GOLDEN_BYTES: u64`
+
+Framebuffer bytes of one golden: `w * h * 4` color plus `w * h * 4` depth.
+
+### `pub const FRAME_GOLDEN_H: u32`
+
+Height of every M3 golden, in pixels.
+
+### `pub const FRAME_GOLDEN_SIDE: u32`
+
+Side of every M3 golden, in pixels.
+
+### `pub const FRAME_GOLDEN_W: u32`
+
+Width of every M3 golden, in pixels.
+
+### `pub enum FrameFixture`
+
+The two golden fixtures of M3: a triangle and an indexed cube.
+
+**Miembros:**
+
+- `Cube`: Eight vertices, 36 indices, depth test on, colors from the position.
+- `Triangle`: Three vertices in NDC with fractional coordinates and distinct colors.
+
+### `pub fn Golden.from_framebuffer(f: blood3d.render.cpu.Framebuffer) -> Golden fails { GoldenError }`
+
+The color plane of `f` as a golden, so the PNG dump and the golden
+comparator use the same RGBA8 bytes.
+
+### `pub const M3_CUBE_HASH: [u8; 32]`
+
+The BLAKE3 hash of the indexed cube fixture's color plane.
+
+### `pub const M3_CUBE_PNG: str`
+
+Path of the indexed cube golden, relative to the workspace root.
+
+### `pub const M3_TRIANGLE_HASH: [u8; 32]`
+
+The BLAKE3 hash of the triangle fixture's color plane.
+
+Frozen after reviewing the PNG in the commit that added it. If the
+rasterizer, the sRGB encode or `mathdet` change, this hash changes and the
+PNG must be reviewed again.
+
+### `pub const M3_TRIANGLE_PNG: str`
+
+Path of the triangle golden, relative to the workspace root.
+
+### `pub fn build_fixture(which: FrameFixture) -> blood3d.render.cpu.Framebuffer fails { blood3d.render.RenderError }`
+
+The fixtures, built the same way every time.
+
+Both are fully specified: no camera, no clock and no randomness, so the hash
+only depends on the rasterizer and the sRGB encode.
+
+### `pub fn cube_vertex(i: u64) -> blood3d.render.cpu.Vertex`
+
+Corner `i` as a vertex whose color comes from its own position.
+
+### `pub fn draw_cube(mut fb: blood3d.render.cpu.Framebuffer, state: blood3d.render.cpu.RasterState)`
+
+Fixture 2: the indexed cube, depth test on, colors derived from the position.
+
+The far face is drawn first and the near face last, so the `LessEqual` test
+is what makes the result correct and the golden sensitive to depth order.
+
+### `pub fn draw_triangle(mut fb: blood3d.render.cpu.Framebuffer, state: blood3d.render.cpu.RasterState)`
+
+Fixture 1: one triangle with fractional NDC coordinates and three distinct
+colors, ordered so both sides of the double-sided rasterizer are exercised.
+
+### `pub fn dump_framebuffer(f: blood3d.render.cpu.Framebuffer, path: str) needs { std.sys.Fs } fails { std.sys.IoError, image.Error, GoldenError }`
+
+Writes `f`'s color plane to `path` as a PNG.
+
+### `pub fn hash_bytes(bytes: [u8]) -> [u8; 32]`
+
+BLAKE3 of a tightly packed byte plane.
+
+This is the exact comparator of the M3 matrix: the hash of the framebuffer
+is bit-exact, never a perceptual comparison.
+
+### `pub fn hash_framebuffer(f: blood3d.render.cpu.Framebuffer) -> [u8; 32]`
+
+BLAKE3 of a framebuffer's **color plane only** (the depth plane is not part
+of the golden).
+
+### `pub fn load_golden(path: str, caps: image.Caps) -> Golden needs { std.sys.Fs } fails { std.sys.IoError, image.Error, GoldenError }`
+
+Reads a golden PNG from `path`.
 
 ## `pkg/blood3d/testing/golden.blood`
 
