@@ -1,0 +1,72 @@
+namespace blood3d.controls
+
+/// Abstract input the controls understand, decoupled from any platform.
+///
+/// A host (native window, `ui.web`, tests) translates its events into these
+/// and hands them to a controller. Nothing here touches DOM, files or FFI, so
+/// the whole package compiles to wasm without a host.
+@derive(Copy, Eq, Show)
+pub enum ControlInput {
+    /// Pointer moved to `x, y` in normalized viewport space `[0, 1]`.
+    PointerMove { x: f32, y: f32 }
+    /// Pointer button pressed or released at `x, y`.
+    PointerButton { x: f32, y: f32, pressed: bool, button: u8 }
+    /// Wheel or pinch; positive `delta` zooms out.
+    Wheel { delta: f32 }
+    /// A drag delta in normalized space while a button is held.
+    Drag { dx: f32, dy: f32 }
+    /// A key changed state.
+    Key { code: u32, pressed: bool }
+    /// Advance the controller by `dt` seconds.
+    Tick { dt: f32 }
+    /// Reset to the controller's initial state.
+    Reset
+}
+
+/// Which mouse button orbits, pans or zooms, matching three.js `OrbitControls`.
+@derive(Copy, Eq, Show)
+pub struct Bindings {
+    /// Button that orbits (default left).
+    pub orbit_button: u8 = 0u8
+    /// Button that pans (default right).
+    pub pan_button: u8 = 2u8
+    /// Button that dollies (default middle).
+    pub dolly_button: u8 = 1u8
+    /// Modifier bit that turns a drag into a pan.
+    pub pan_key: u32 = 0u32
+}
+
+/// Result of feeding one input: what the camera should do this frame.
+///
+/// Controllers return a *diff*, never a mutable camera, so the camera stays
+/// the scene's property and the controller stays pure state.
+@derive(Copy, Eq)
+pub struct CameraDelta {
+    /// Orbit around the target, in radians: yaw, pitch and roll.
+    pub orbit: math.Vec3 = math.Vec3.ZERO
+    /// Pan the target in view space.
+    pub pan: math.Vec3 = math.Vec3.ZERO
+    /// Multiplicative dolly applied to the distance (1.0 means no zoom).
+    pub dolly: f32 = 1.0
+    /// True when the camera should be marked dirty.
+    pub changed: bool = false
+}
+
+/// Clamp `v` into `[lo, hi]`, tolerating `lo > hi` (swapped) by ordering first.
+pub fn clamp_ordered(v: f32, lo: f32, hi: f32) -> f32 {
+    if !finite(v) { return if finite(lo) { lo } else { 0.0 } }
+    let a = if lo <= hi { lo } else { hi }
+    let b = if lo <= hi { hi } else { lo }
+    if v < a { a } else if v > b { b } else { v }
+}
+
+/// True when `v` is finite; every controller guards its state with this so a
+/// bad input can never poison the camera.
+pub fn finite(v: f32) -> bool {
+    v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY
+}
+
+/// A 3-component finite check.
+pub fn finite3(v: math.Vec3) -> bool {
+    finite(v.x) && finite(v.y) && finite(v.z)
+}

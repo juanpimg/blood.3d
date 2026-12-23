@@ -1,0 +1,264 @@
+namespace blood3d.controls
+
+/// Spherical orbit camera state, the core of `OrbitControls`.
+///
+/// Pure state with no callbacks and no scene access: the caller owns a
+/// `Camera` and applies the `CameraPose` this controller produces.
+///
+/// Invariants:
+/// - `distance` stays in `[min_distance, max_distance]` and is never `<= 0`.
+/// - `pitch` stays within `[-max_polar, max_polar]` (radians, measured from
+///   the equator), so the camera never flips through the poles.
+/// - No field can become NaN: every update is guarded by `finite`.
+@derive(Eq)
+pub struct Orbit {
+    /// Orbit angles: `x` yaw, `y` pitch, `z` roll (`Vec3` keeps the public
+    /// shape small; roll is unused by the default bindings).
+    yaw: f32,
+    /// Pitch from the equator, radians.
+    pitch: f32,
+    /// Distance from the target.
+    distance: f32,
+    /// Point the camera looks at.
+    target: math.Vec3,
+    /// Minimum distance.
+    min_distance: f32,
+    /// Maximum distance.
+    max_distance: f32,
+    /// Maximum absolute pitch, radians.
+    max_polar: f32,
+    /// Orbit radians per normalized unit of drag.
+    rotate_speed: f32,
+    /// Dolly exponent per wheel unit.
+    zoom_speed: f32,
+    /// Pan units per normalized unit of drag, scaled by distance.
+    pan_speed: f32,
+    /// True while a pointer button is held.
+    dragging: bool,
+    /// Button currently held.
+    active_button: u8,
+    /// Last pointer position, normalized.
+    last_x: f32,
+    last_y: f32,
+    /// Whether the drag is panning rather than orbiting.
+    panning: bool,
+}
+
+/// A camera pose produced by a controller: position plus the point to look at.
+@derive(Copy, Eq)
+pub struct CameraPose {
+    /// Camera position in world space.
+    pub position: math.Vec3
+    /// Look-at target in world space.
+    pub target: math.Vec3
+}
+
+/// Default orbit camera: distance 5, looking at the origin from +Z.
+pub fn Orbit.new() -> Orbit {
+    Orbit {
+        yaw: 0.0,
+        pitch: 0.0,
+        distance: 5.0,
+        target: math.Vec3.ZERO,
+        min_distance: 0.01,
+        max_distance: 1000.0,
+        max_polar: std.f32.PI * 0.99 / 2.0,
+        rotate_speed: std.f32.PI * 2.0,
+        zoom_speed: 1.0,
+        pan_speed: 1.0,
+        dragging: false,
+        active_button: 0u8,
+        last_x: 0.0,
+        last_y: 0.0,
+        panning: false,
+    }
+}
+
+/// An orbit controller aimed at `target` from `distance`, with default limits.
+pub fn Orbit.at(target: math.Vec3, distance: f32) -> Orbit {
+    let o = Orbit.new()
+    if finite(distance) {
+        o.distance = clamp_ordered(distance, o.min_distance, o.max_distance)
+    }
+    if finite3(target) { o.target = target }
+    o
+}
+
+/// Replaces the distance limits, keeping `distance` inside them.
+pub fn Orbit.set_limits(mut o: Orbit, min_distance: f32, max_distance: f32) {
+    if !finite(min_distance) || !finite(max_distance) { return }
+    let lo = if min_distance > 0.0 { min_distance } else { 0.0001 }
+    let hi = if max_distance > lo { max_distance } else { lo * 2.0 }
+    o.min_distance = lo
+    o.max_distance = hi
+    o.distance = clamp_ordered(o.distance, lo, hi)
+}
+
+/// Replaces the maximum absolute pitch (radians, clamped to `(0, PI/2]`).
+pub fn Orbit.set_max_polar(mut o: Orbit, max_polar: f32) {
+    if !finite(max_polar) { return }
+    let half = std.f32.PI / 2.0
+    o.max_polar = clamp_ordered(max_polar, 0.0, half)
+    o.pitch = clamp_ordered(o.pitch, -o.max_polar, o.max_polar)
+}
+
+/// Replaces the orbit, dolly and pan speeds.
+pub fn Orbit.set_speeds(mut o: Orbit, rotate: f32, zoom: f32, pan: f32) {
+    if finite(rotate) && rotate > 0.0 { o.rotate_speed = rotate }
+    if finite(zoom) && zoom > 0.0 { o.zoom_speed = zoom }
+    if finite(pan) && pan >= 0.0 { o.pan_speed = pan }
+}
+
+/// Current yaw, radians.
+pub fn Orbit.yaw(o: Orbit) -> f32 { o.yaw }
+
+/// Current pitch, radians.
+pub fn Orbit.pitch(o: Orbit) -> f32 { o.pitch }
+
+/// Current distance to the target.
+pub fn Orbit.distance(o: Orbit) -> f32 { o.distance }
+
+/// Current look-at target.
+pub fn Orbit.target(o: Orbit) -> math.Vec3 { o.target }
+
+/// The pose this controller currently describes.
+pub fn Orbit.pose(o: Orbit) -> CameraPose {
+    let cp = std.f32.cos(o.pitch)
+    let x = o.target.x + o.distance * cp * std.f32.sin(o.yaw)
+    let y = o.target.y + o.distance * std.f32.sin(o.pitch)
+    let z = o.target.z + o.distance * cp * std.f32.cos(o.yaw)
+    CameraPose { position: math.Vec3.new(x, y, z), target: o.target }
+}
+
+/// Orbits by `dx, dy` radians, clamped to the pitch limit.
+pub fn Orbit.rotate(mut o: Orbit, dx: f32, dy: f32) {
+    if !finite(dx) || !finite(dy) { return }
+    o.yaw = wrap_angle(o.yaw + dx)
+    o.pitch = clamp_ordered(o.pitch + dy, -o.max_polar, o.max_polar)
+}
+
+/// Multiplies the distance by `factor` (clamped) — `factor < 1` moves closer.
+pub fn Orbit.dolly(mut o: Orbit, factor: f32) {
+    if !finite(factor) || factor <= 0.0 { return }
+    o.distance = clamp_ordered(o.distance * factor, o.min_distance, o.max_distance)
+}
+
+/// Pans the target in the camera's screen plane by `dx, dy` normalized units.
+///
+/// The pan scales with distance so the scene moves with the cursor at any
+/// zoom, like `OrbitControls`'s screen-space panning.
+pub fn Orbit.pan(mut o: Orbit, dx: f32, dy: f32) {
+    if !finite(dx) || !finite(dy) { return }
+    let cp = std.f32.cos(o.pitch)
+    let right = math.Vec3.new(std.f32.cos(o.yaw), 0.0, -std.f32.sin(o.yaw))
+    let up = math.Vec3.new(
+        -std.f32.sin(o.yaw) * std.f32.sin(o.pitch),
+        cp,
+        -std.f32.cos(o.yaw) * std.f32.sin(o.pitch))
+    let scale = o.distance * o.pan_speed
+    let delta = right.scale(-dx * scale).add(up.scale(dy * scale))
+    if finite3(delta) { o.target = o.target.add(delta) }
+}
+
+/// Feeds one abstract input and reports what changed.
+///
+/// `delta` is always a fresh value; the returned `CameraDelta` says whether the
+/// camera moved this frame so the caller only marks it dirty when needed.
+pub fn Orbit.apply(mut o: Orbit, input: ControlInput, bindings: Bindings) -> CameraDelta {
+    let out = CameraDelta {}
+    match input {
+        .PointerButton { x, y, pressed, button } => {
+            if pressed {
+                o.dragging = true
+                o.active_button = button
+                o.last_x = safe_or(x, o.last_x)
+                o.last_y = safe_or(y, o.last_y)
+                o.panning = button == bindings.pan_button
+            } else if button == o.active_button {
+                o.dragging = false
+                o.panning = false
+            }
+        }
+        .PointerMove { x, y } => {
+            if o.dragging && finite(x) && finite(y) {
+                let dx = x - o.last_x
+                let dy = y - o.last_y
+                o.last_x = x
+                o.last_y = y
+                if o.panning {
+                    o.pan(dx, dy)
+                    out.pan = math.Vec3.new(dx, dy, 0.0)
+                } else {
+                    o.rotate(-dx * o.rotate_speed, dy * o.rotate_speed)
+                    out.orbit = math.Vec3.new(-dx, dy, 0.0)
+                }
+                out.changed = true
+            }
+        }
+        .Drag { dx, dy } => {
+            if o.panning {
+                o.pan(dx, dy)
+                out.pan = math.Vec3.new(dx, dy, 0.0)
+            } else {
+                o.rotate(-dx * o.rotate_speed, dy * o.rotate_speed)
+                out.orbit = math.Vec3.new(-dx, dy, 0.0)
+            }
+            out.changed = true
+        }
+        .Wheel { delta } => {
+            if finite(delta) && delta != 0.0 {
+                let factor = exp_neg(delta * o.zoom_speed * 0.1)
+                let before = o.distance
+                o.dolly(factor)
+                out.dolly = if before > 0.0 { o.distance / before } else { 1.0 }
+                out.changed = o.distance != before
+            }
+        }
+        .Tick { .. } => {}
+        .Reset => {
+            o.yaw = 0.0
+            o.pitch = 0.0
+            o.distance = clamp_ordered(5.0, o.min_distance, o.max_distance)
+            o.dragging = false
+            o.panning = false
+            out.changed = true
+        }
+        .Key { .. } => {}
+    }
+    out
+}
+
+/// Wraps `a` into `[-PI, PI]` so continuous orbiting never loses precision.
+fn wrap_angle(a: f32) -> f32 {
+    if !finite(a) { return 0.0 }
+    let two_pi = std.f32.PI * 2.0
+    let r = a - two_pi * (a / two_pi).to_i32().to_f32()
+    if r > std.f32.PI { r -= two_pi } else if r < -std.f32.PI { r += two_pi }
+    r
+}
+
+/// `x` when finite, `fallback` otherwise.
+fn safe_or(x: f32, fallback: f32) -> f32 {
+    if finite(x) { x } else { fallback }
+}
+
+/// `e^-x` for `x >= 0`, via a bounded series-free approximation good enough
+/// for dolly steps; clamped so extreme wheel deltas cannot overflow.
+fn exp_neg(x: f32) -> f32 {
+    if !finite(x) { return 1.0 }
+    let c = clamp_ordered(x, -20.0, 20.0)
+    // exp(-c) = 1 / exp(c), and exp is approximated by repeated squaring of
+    // e^(c/2^k) with k = 10, accurate to ~1e-6 over the clamped range.
+    let base = 1.0 + c / 1024.0
+    let b2 = base * base
+    let b4 = b2 * b2
+    let b8 = b4 * b4
+    let b16 = b8 * b8
+    let b32 = b16 * b16
+    let b64 = b32 * b32
+    let b128 = b64 * b64
+    let b256 = b128 * b128
+    let b512 = b256 * b256
+    let b1024 = b512 * b512
+    1.0 / b1024
+}

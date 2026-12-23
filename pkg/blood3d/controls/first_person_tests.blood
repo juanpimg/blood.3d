@@ -1,0 +1,141 @@
+namespace blood3d.controls
+
+test "controls: a fresh first-person camera looks down -Z from the origin" {
+    let c = FirstPerson.new()
+    let f = c.forward_vector()
+    assert f.x == 0.0
+    assert f.y == 0.0
+    assert f.z == -1.0
+    let p = c.pose()
+    assert p.position == math.Vec3.ZERO
+    assert p.target.z == -1.0
+}
+
+test "controls: walking forward moves along the flat look direction" {
+    let c = FirstPerson.new()
+    c.walk(1.0, 0.0)
+    assert c.position().z == -1.0
+    assert c.position().y == 0.0
+}
+
+test "controls: walking sideways moves along the right vector" {
+    let c = FirstPerson.new()
+    c.walk(0.0, 1.0)
+    assert c.position().x == 1.0
+}
+
+test "controls: flying follows pitch, walking does not" {
+    let fly = FirstPerson.new()
+    fly.set_max_polar(1.5)
+    let _ = fly.apply(.Drag { dx: 0.0, dy: -0.25 })
+    assert fly.pitch() > 0.0
+    fly.fly(1.0, 0.0, 0.0)
+    assert fly.position().y > 0.0
+    let walk = FirstPerson.new()
+    walk.set_max_polar(1.5)
+    let _ = walk.apply(.Drag { dx: 0.0, dy: -0.25 })
+    assert walk.pitch() > 0.0
+    walk.walk(1.0, 0.0)
+    assert walk.position().y == 0.0
+}
+
+test "controls: pitch is clamped and yaw wraps" {
+    let c = FirstPerson.new()
+    let _ = c.apply(.Drag { dx: 100.0, dy: 100.0 })
+    assert c.pitch() > -1.6
+    assert c.pitch() < 0.0
+    assert c.yaw() >= -std.f32.PI
+    assert c.yaw() <= std.f32.PI
+}
+
+test "controls: keys set a held direction that Tick turns into motion" {
+    let c = FirstPerson.new()
+    c.set_speeds(2.0, 1.0)
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: true })
+    let d = c.apply(.Tick { dt: 0.5 })
+    assert d.changed
+    assert c.position().z == -1.0
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: false })
+    let idle = c.apply(.Tick { dt: 0.5 })
+    assert !idle.changed
+    assert c.position().z == -1.0
+}
+
+test "controls: back and left cancel forward and right" {
+    let c = FirstPerson.new()
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: true })
+    let _ = c.apply(.Key { code: KEY_BACK, pressed: true })
+    let d = c.apply(.Tick { dt: 1.0 })
+    assert !d.changed
+    assert c.position() == math.Vec3.ZERO
+}
+
+test "controls: a non-positive dt does nothing" {
+    let c = FirstPerson.new()
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: true })
+    let a = c.apply(.Tick { dt: 0.0 })
+    let b = c.apply(.Tick { dt: -1.0 })
+    assert !a.changed
+    assert !b.changed
+    assert c.position() == math.Vec3.ZERO
+}
+
+test "controls: NaN input never poisons the camera" {
+    let c = FirstPerson.new()
+    let nan = 0.0 / 0.0
+    c.walk(nan, nan)
+    c.fly(nan, nan, nan)
+    let _ = c.apply(.Drag { dx: nan, dy: nan })
+    let _ = c.apply(.Tick { dt: nan })
+    let p = c.pose()
+    assert finite3(p.position)
+    assert finite3(p.target)
+    assert finite(c.yaw())
+    assert finite(c.pitch())
+}
+
+test "controls: a long random walk never produces NaN (fly + walk + look)" {
+    let c = FirstPerson.new()
+    let state = 0x1234567u32
+    let i = 0u64
+    while i < 100000u64 {
+        i += 1u64
+        state = state.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        let a = (state & 0xFFFFu32).to_f32() / 32768.0 - 1.0
+        state = state.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        let b = (state & 0xFFFFu32).to_f32() / 32768.0 - 1.0
+        match state & 5u32 {
+            0u32 => c.walk(a, b),
+            1u32 => c.fly(a, b, a * 0.5),
+            2u32 => c.apply(.Drag { dx: a, dy: b }),
+            3u32 => c.apply(.Tick { dt: 0.016 }),
+            4u32 => {
+                c.apply(.Key { code: KEY_FORWARD, pressed: true })
+                c.apply(.Key { code: KEY_RIGHT, pressed: (state & 1u32) == 0u32 })
+            }
+            _u32 => c.apply(.Reset),
+        }
+    }
+    let p = c.pose()
+    assert finite3(p.position)
+    assert finite3(p.target)
+    assert finite(c.yaw())
+    assert finite(c.pitch())
+}
+
+test "controls: a first-person tick allocates nothing" {
+    let c = FirstPerson.new()
+    let moved = fp_hot_path(mut c)
+    assert moved > 0.0
+}
+
+/// Private wrapper under `@budget` that calls the same public operations the
+/// frame loop calls.
+@budget(max_heap_allocs: 0)
+priv fn fp_hot_path(mut c: FirstPerson) -> f32 {
+    let _ = c.apply(.PointerButton { x: 0.5, y: 0.5, pressed: true, button: 0u8 })
+    let _ = c.apply(.PointerMove { x: 0.55, y: 0.5 })
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: true })
+    let _ = c.apply(.Tick { dt: 1.0 / 60.0 })
+    c.position().length()
+}

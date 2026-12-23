@@ -7,6 +7,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | Paquete | Fichero | Items | Bytes |
 |---|---|---|---|
 | `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 12 | 4250 |
+| `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 40 | 8699 |
 | `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 33 | 7187 |
 | `blood3d.render` | [`docs/llms-full/blood3d.render.md`](llms-full/blood3d.render.md) | 90 | 20077 |
 | `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 41 | 9172 |

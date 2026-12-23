@@ -1,0 +1,164 @@
+namespace blood3d.controls
+
+test "controls: a fresh orbit looks at the origin from +Z at distance 5" {
+    let o = Orbit.new()
+    let p = o.pose()
+    assert p.target == math.Vec3.ZERO
+    assert p.position.z == 5.0
+    assert p.position.x == 0.0
+}
+
+test "controls: orbiting moves the camera on a sphere of constant radius" {
+    let o = Orbit.new()
+    o.rotate(1.0, 0.4)
+    let p = o.pose()
+    let r = p.position.length()
+    assert r > 4.9999
+    assert r < 5.0001
+}
+
+test "controls: pitch is clamped to the polar limit" {
+    let o = Orbit.new()
+    o.set_max_polar(0.5)
+    o.rotate(0.0, 10.0)
+    assert o.pitch() == 0.5
+    o.rotate(0.0, -10.0)
+    assert o.pitch() == -0.5
+}
+
+test "controls: dolly respects the distance limits" {
+    let o = Orbit.new()
+    o.set_limits(2.0, 8.0)
+    o.dolly(0.0001)
+    assert o.distance() == 2.0
+    o.dolly(10000.0)
+    assert o.distance() == 8.0
+}
+
+test "controls: a non-positive dolly factor is ignored" {
+    let o = Orbit.new()
+    let before = o.distance()
+    o.dolly(0.0)
+    o.dolly(-2.0)
+    assert o.distance() == before
+}
+
+test "controls: panning moves the target but keeps the distance" {
+    let o = Orbit.new()
+    let before = o.distance()
+    o.pan(0.1, 0.1)
+    assert o.target().length() > 0.0
+    assert o.distance() == before
+}
+
+test "controls: yaw wraps into [-PI, PI]" {
+    let o = Orbit.new()
+    o.rotate(7.0, 0.0)
+    let y = o.yaw()
+    assert y >= -std.f32.PI
+    assert y <= std.f32.PI
+}
+
+test "controls: NaN input leaves the pose untouched" {
+    let o = Orbit.new()
+    let before = o.pose().position
+    let nan = 0.0 / 0.0
+    o.rotate(nan, nan)
+    o.pan(nan, nan)
+    o.dolly(nan)
+    let _ = o.apply(.PointerMove { x: nan, y: nan }, Bindings {})
+    let after = o.pose().position
+    assert after == before
+}
+
+test "controls: wheel zooms and reports the multiplicative delta" {
+    let o = Orbit.new()
+    let d = o.apply(.Wheel { delta: 1.0 }, Bindings {})
+    assert d.changed
+    assert d.dolly < 1.0
+    assert d.dolly > 0.5
+    assert o.distance() < 5.0
+}
+
+test "controls: a drag orbits only while a button is held" {
+    let o = Orbit.new()
+    let idle = o.apply(.PointerMove { x: 0.5, y: 0.5 }, Bindings {})
+    assert !idle.changed
+    let _ = o.apply(.PointerButton { x: 0.5, y: 0.5, pressed: true, button: 0u8 }, Bindings {})
+    let moved = o.apply(.PointerMove { x: 0.6, y: 0.5 }, Bindings {})
+    assert moved.changed
+    let _ = o.apply(.PointerButton { x: 0.6, y: 0.5, pressed: false, button: 0u8 }, Bindings {})
+    let after = o.apply(.PointerMove { x: 0.9, y: 0.5 }, Bindings {})
+    assert !after.changed
+}
+
+test "controls: the pan button pans instead of orbiting" {
+    let o = Orbit.new()
+    let _ = o.apply(.PointerButton { x: 0.5, y: 0.5, pressed: true, button: 2u8 }, Bindings {})
+    o.apply(.PointerMove { x: 0.7, y: 0.5 }, Bindings {})
+    assert o.target().length() > 0.0
+    assert o.yaw() == 0.0
+}
+
+test "controls: reset returns to the initial pose" {
+    let o = Orbit.new()
+    o.rotate(1.0, 0.3)
+    o.dolly(0.5)
+    let _ = o.apply(.Reset, Bindings {})
+    assert o.yaw() == 0.0
+    assert o.pitch() == 0.0
+    assert o.distance() == 5.0
+}
+
+test "controls: a long random walk never produces NaN" {
+    let o = Orbit.new()
+    // Deterministic LCG: no shrinker, no generator allocation, constant memory.
+    let state = 0x9E3779B9u32
+    let i = 0u64
+    while i < 200000u64 {
+        i += 1u64
+        state = state.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        let a = (state & 0xFFFFu32).to_f32() / 32768.0 - 1.0
+        state = state.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
+        let b = (state & 0xFFFFu32).to_f32() / 32768.0 - 1.0
+        let which = state & 7u32
+        match which {
+            0u32 => o.rotate(a * 10.0, b * 10.0),
+            1u32 => o.pan(a, b),
+            2u32 => o.dolly(a * 2.0),
+            3u32 => { let _ = o.apply(.Wheel { delta: b * 10.0 }, Bindings {}) }
+            4u32 => {
+                let _ = o.apply(.PointerButton { x: a, y: b, pressed: true, button: 0u8 }, Bindings {})
+                let _ = o.apply(.PointerMove { x: b, y: a }, Bindings {})
+            }
+            5u32 => { let _ = o.apply(.Reset, Bindings {}) }
+            _u32 => { let _ = o.apply(.Tick { dt: 0.016 }, Bindings {}) }
+        }
+    }
+    let p = o.pose()
+    assert finite(o.yaw())
+    assert finite(o.pitch())
+    assert finite(o.distance())
+    assert o.distance() > 0.0
+    assert finite3(p.position)
+    assert finite3(p.target)
+}
+
+test "controls: an orbit update allocates nothing" {
+    let o = Orbit.new()
+    let z = orbit_hot_path(mut o)
+    assert z > 0.0
+    assert z < 5.0
+}
+
+/// Private wrapper that runs the hot path under `@budget`. It calls the same
+/// public operations the frame loop calls, so it proves the real code path.
+@budget(max_heap_allocs: 0)
+priv fn orbit_hot_path(mut o: Orbit) -> f32 {
+    let b = Bindings {}
+    let _ = o.apply(.PointerButton { x: 0.5, y: 0.5, pressed: true, button: 0u8 }, b)
+    let _ = o.apply(.PointerMove { x: 0.6, y: 0.55 }, b)
+    let _ = o.apply(.Wheel { delta: 0.5 }, b)
+    let _ = o.apply(.Tick { dt: 1.0 / 60.0 }, b)
+    o.pose().position.z
+}
