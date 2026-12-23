@@ -1,0 +1,55 @@
+namespace blood3d.scene
+
+test "node: trs layout is exactly 40 bytes" {
+    assert std.mem.size_of<Trs>() == 40u64
+}
+
+test "node: node layout v1 fits the 192 byte ceiling" {
+    assert std.mem.size_of<Node>() <= 192u64
+    assert std.mem.size_of<NodeId>() == 8u64
+    assert std.mem.size_of<MeshId>() == 8u64
+    assert std.mem.size_of<CameraId>() == 8u64
+    assert std.mem.size_of<LightId>() == 8u64
+    assert NODE_NONE.is_none()
+    assert MESH_NONE.is_none()
+    assert CAMERA_NONE.is_none()
+    assert LIGHT_NONE.is_none()
+    assert !(NodeId { index: 0u32, generation: 1u32 }).is_none()
+}
+
+test "node: layers follow three.js channel semantics" {
+    assert Layers.default().bits() == 1u32
+    assert Layers.default().test(Layers.default())
+    assert !Layers.new(1u32).test(Layers.new(2u32))
+    let s = Layers.default()
+    s.set(3u32)
+    assert s.bits() == 8u32
+    let e = Layers.default()
+    e.enable(3u32)
+    assert e.bits() == 9u32
+    e.disable(0u32)
+    assert e.bits() == 8u32
+    let t = Layers.default()
+    t.toggle(2u32)
+    let once = t.bits()
+    t.toggle(2u32)
+    assert t.bits() == once ^ 4u32
+    assert t.bits() == 1u32
+    assert Layers.new(0u32).is_empty()
+}
+
+test "node: flags are a pure bitmask" {
+    let f = NODE_FLAGS_NONE.with(NODE_VISIBLE).with(NODE_DIRTY_LOCAL)
+    assert f.has(NODE_VISIBLE)
+    assert f.has(NODE_DIRTY_LOCAL)
+    assert !f.without(NODE_VISIBLE).has(NODE_VISIBLE)
+    assert NODE_FLAGS_NONE.bits() == 0u32
+}
+
+test "node: desc defaults are identity, layer 0, order 0 and visible" {
+    let d = NodeDesc {}
+    assert d.local == TRS_IDENTITY
+    assert d.layers == LAYERS_DEFAULT
+    assert d.render_order == 0i16
+    assert d.visible
+}
