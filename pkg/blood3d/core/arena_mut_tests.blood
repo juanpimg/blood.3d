@@ -1,0 +1,24 @@
+namespace blood3d.core
+
+test "arena: with_mut edits in place and reports a dead handle" {
+    let a = Arena<u64>.new()
+    let h = a.insert(10)
+    assert (a.with_mut(h, { mut v => v += 5 })).is_some()
+    if a.get(h) is .Some(v) { assert v == 15 } else { assert false }
+    let gone = a.remove(h) ?? 0
+    assert gone == 15
+    assert a.with_mut(h, { mut v => v += 1 }).is_none()
+}
+
+test "arena: with_mut returns the closure value" {
+    let a = Arena<u64>.new()
+    let h = a.insert(4)
+    assert (a.with_mut(h, { v => v * 3 }) ?? 0) == 12
+}
+
+test "arena: with_mut does not change the handle" {
+    let a = Arena<u64>.new()
+    let h = a.insert(1)
+    let _ = a.with_mut(h, { mut v => v = 2 })
+    assert a.contains(h)
+}

@@ -1,0 +1,64 @@
+namespace blood3d.core
+
+/// Degrees in one radian, truncated to `f32`: `180 / PI`.
+pub const RAD2DEG: f32 = 57.295776
+
+/// Radians in one degree, truncated to `f32`: `PI / 180`.
+pub const DEG2RAD: f32 = 0.017453292
+
+/// Smallest difference the `f32` mantissa can represent at `1.0`.
+pub const EPSILON: f32 = 1.1920929e-7
+
+/// Converts `degrees` to radians.
+pub fn deg_to_rad(degrees: f32) -> f32 { degrees * DEG2RAD }
+
+/// Converts `radians` to degrees.
+pub fn rad_to_deg(radians: f32) -> f32 { radians * RAD2DEG }
+
+/// Limits `x` to `[lo, hi]`.
+pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 requires lo <= hi {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    x
+}
+
+/// Linear interpolation from `a` (at `t == 0`) to `b` (at `t == 1`).
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+
+/// Position of `x` in `[a, b]` as a fraction, the inverse of `lerp`.
+pub fn inverse_lerp(a: f32, b: f32, x: f32) -> f32 requires a != b { (x - a) / (b - a) }
+
+/// Hermite interpolation of `x` between `edge0` and `edge1`, clamped to `[0, 1]`.
+pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 requires edge0 < edge1 {
+    let t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Bounces `x` back and forth in `[0, length]`, the way three.js `MathUtils.pingpong` does.
+pub fn ping_pong(x: f32, length: f32) -> f32 requires length > 0.0 {
+    let t = euclidean_mod(x, length * 2.0)
+    if t > length { length * 2.0 - t } else { t }
+}
+
+/// Remainder of `a / n` with the sign of `n`, so the result is always in `[0, n)`.
+pub fn euclidean_mod(a: f32, n: f32) -> f32 requires n > 0.0 {
+    let r = a - n * std.f32.floor(a / n)
+    if r < 0.0 { r + n } else { r }
+}
+
+/// True when `n` is a non-zero power of two.
+pub fn is_power_of_two(n: u64) -> bool { n != 0u64 && (n & (n - 1u64)) == 0u64 }
+
+/// Smallest power of two greater than or equal to `n` (`next_power_of_two(0) == 1`).
+pub fn next_power_of_two(n: u64) -> u64 {
+    if n <= 1u64 { return 1u64 }
+    let p = 1u64
+    while p < n { p = p << 1 }
+    p
+}
+
+/// True when `a` and `b` differ by at most `epsilon`; `.false` if either is `NaN`.
+pub fn approximate_eq(a: f32, b: f32, epsilon: f32) -> bool {
+    if std.f32.is_nan(a) || std.f32.is_nan(b) { return false }
+    std.f32.abs(a - b) <= epsilon
+}

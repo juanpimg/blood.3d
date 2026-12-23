@@ -115,9 +115,9 @@ pub fn Arena.with<T, U>(a: Arena<T>, h: Handle, f: (view T) -> U) -> Option<U> {
     .Some(f(a.values[dense.to_u64()]))
 }
 
-/// Borrows the live value behind `h` for the duration of `f` and returns its
-/// result, or `.None` when `h` does not resolve (out of range, stale
-/// generation or free slot); in that case `f` never runs.
+/// Edits the live value behind `h` in place, without taking it out of the arena,
+/// and returns the closure's result. `.None` when `h` does not resolve (out of
+/// range, stale generation or free slot); in that case `f` never runs.
 pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U> {
     let dense = match live_index(a, h) {
         .Some(d) => d,
