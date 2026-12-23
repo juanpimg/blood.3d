@@ -7,8 +7,12 @@
 # 2. Doc comments: every `pub fn|struct|enum|const|trait|service|layer` has a
 #    `///` immediately before it (attributes such as @derive may sit between
 #    the doc comment and the item).
-# 3. Context budgets: AGENTS.md line limits (and llms.* sizes when present).
-# 4. Cited commands: every command in AGENTS.md and the blood3d skill exists.
+# 3. Generated AI docs: docs/llms.txt, docs/llms-full.txt and
+#    docs/llms-full/*.md are exactly what tools/gen-docs.sh produces from the
+#    doc comments (stale = fail), and their relative links resolve.
+# 4. Context budgets: AGENTS.md line limits and llms.* sizes.
+# 5. Cited commands: every command in AGENTS.md, the blood3d skill, the
+#    generated index and the recipes exists.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -41,6 +45,7 @@ if [ "$bad" -ne 0 ]; then
 fi
 
 tools/check-context.sh
-tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md
+tools/gen-docs.sh --check
+tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md
 
 echo "ok: docs gates"

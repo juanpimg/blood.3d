@@ -27,7 +27,8 @@ de M0, en `docs/superpowers/plans/2026-12-23-m0-foundation-tasks.md`.
 AGENTS.md            este fichero (≤ 300 líneas)
 README.md            qué es el proyecto
 docs/                roadmap, planes y documentación (arquitectura, determinismo,
-                     rendimiento, layouts, contrato GPU, errores B3D, ai-eval)
+                     rendimiento, layouts, contrato GPU, errores B3D, ai-eval);
+                     docs/llms.txt y docs/llms-full/ son la API generada
 tools/               puertas deterministas sin GPU que ejecuta la CI
 pkg/blood3d/         paquetes de la biblioteca (M1: core, scene, spikes, testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
@@ -92,6 +93,7 @@ tools/deps-check.sh                  # cada pkg/* del roadmap existe a 0.0.19
 tools/size-check.sh dist/wasm-smoke.wasm   # tamaño brotli contra size-budget.json
 tools/check-repo.sh                   # esqueleto: ficheros raíz, pin y blood check
 tools/gen-packages.sh --check         # docs/packages.md al día (sin diff)
+tools/gen-docs.sh --check             # docs/llms.txt y docs/llms-full/*.md al día
 tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adoptado
 ```
 
@@ -162,16 +164,20 @@ tools/ai-gates.sh no-gpu
 
 Esa suborden ejecuta, en este orden: los goldens PNG software
 (`blood test pkg/blood3d/testing -k golden`), `tools/check-docs.sh` (registro
-B3D, doc comments, presupuestos de contexto y comandos citados), la suite
-completa (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
-compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
-test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión
-abierta Q-12, documentada en `docs/spikes.md`).
+B3D, doc comments, frescura de las docs generadas, presupuestos de contexto y
+comandos citados), la suite completa (`blood test`) y
+`tools/no-mutable-globals.sh`. El carril wasm es de compilación (`blood check`
++ build wasm + size gate), no de ejecución: `blood test` de 0.0.19 no acepta
+`--target` y no hay runtime wasm instalado (decisión abierta Q-12, documentada
+en `docs/spikes.md`).
 
 ## Dónde leer
 
 | Necesitas | Lee |
 |---|---|
+| el índice para IA (qué es, paquetes, comandos, enlaces) | `docs/llms.txt` |
+| la API de un paquete con firmas y doc comments | `docs/llms-full/<paquete>.md` |
+| una receta paso a paso (feature, loader, test, budget, golden, `B3D`) | `docs/ai-recipes.md` |
 | entender el sistema | `docs/architecture.md` |
 | reglas de determinismo | `docs/determinism.md` |
 | medir y presupuestar | `docs/performance.md`, `bench/HARDWARE.md`, `bench/calibration.md` |
@@ -184,6 +190,11 @@ abierta Q-12, documentada en `docs/spikes.md`).
 | trabajar con soltura | `skills/blood3d/SKILL.md` |
 | el plan | `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md` |
 | un paquete concreto | su `AGENTS.md` |
+
+`docs/llms.txt`, `docs/llms-full.txt` y `docs/llms-full/*.md` son generados:
+la fuente son los doc comments `///` y se regeneran con
+`tools/gen-docs.sh --write`. No se editan a mano; `tools/check-docs.sh` falla
+si hay diff.
 
 ## Reglas para agentes
 
