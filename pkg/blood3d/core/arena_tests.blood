@@ -37,6 +37,17 @@ test "arena: clear invalidates handles and keeps the free order" {
     assert h.generation == h0.generation + 1
 }
 
+test "arena: with_mut edits a live value and never runs for a stale handle" {
+    let a = Arena<u64>.new()
+    let h = a.insert(1u64)
+    assert a.with_mut(h, { mut v => v += 1u64 }).is_some()
+    if a.get(h) is .Some(v) { assert v == 2u64 } else { assert false }
+    assert a.remove(h) == .Some(2u64)
+    let ran = false
+    assert a.with_mut(h, { mut _ => ran = true }).is_none()
+    assert !ran
+}
+
 test "arena: with and iteration only see live values" {
     let a = Arena<u64>.new()
     let first = a.insert(10)

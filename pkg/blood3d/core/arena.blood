@@ -115,6 +115,17 @@ pub fn Arena.with<T, U>(a: Arena<T>, h: Handle, f: (view T) -> U) -> Option<U> {
     .Some(f(a.values[dense.to_u64()]))
 }
 
+/// Borrows the live value behind `h` for the duration of `f` and returns its
+/// result, or `.None` when `h` does not resolve (out of range, stale
+/// generation or free slot); in that case `f` never runs.
+pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U> {
+    let dense = match live_index(a, h) {
+        .Some(d) => d,
+        .None => return .None,
+    }
+    .Some(f(mut a.values[dense.to_u64()]))
+}
+
 /// Visits every live value in dense order with its current handle.
 pub fn Arena.for_each<T>(a: Arena<T>, f: (Handle, view T) -> ()) {
     for dense in 0..a.values.len() {
