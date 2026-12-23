@@ -1,0 +1,232 @@
+namespace blood3d.geometry
+
+// Shape utilities: signed area, winding and a deterministic ear-clipping
+// triangulator with hole bridging. This covers three.js `ShapeUtils` (U-14)
+// without anticipating `ShapeGeometry`/`ExtrudeGeometry`, which stay C1-07.
+
+/// Signed area of a 2D contour: positive counter-clockwise, negative clockwise.
+pub fn area(contour: [math.Vec2]) -> f32 {
+    let n = contour.len()
+    if n < 3u64 { return 0.0 }
+    let sum = 0.0
+    let i = 0u64
+    let j = n - 1u64
+    while i < n {
+        sum += (contour[j].x - contour[i].x) * (contour[j].y + contour[i].y)
+        j = i
+        i += 1u64
+    }
+    sum * 0.5
+}
+
+/// True when the contour winds clockwise. Exactly like three.js `ShapeUtils`, a
+/// zero-area contour counts as clockwise.
+pub fn is_clockwise(contour: [math.Vec2]) -> bool { area(contour) < 0.0 }
+
+/// Concatenation `contour ++ holes`: the point space the triangle indices of
+/// `triangulate` refer to.
+pub fn surface_points(contour: [math.Vec2], holes: [[math.Vec2]]) -> Vec<math.Vec2> {
+    let out = Vec.with_capacity(contour.len() + total_hole_points(holes))
+    for p in contour { out.push(p) }
+    for i in 0..holes.len() {
+        for p in holes[i] { out.push(p) }
+    }
+    out
+}
+
+/// Sum of the point counts of every hole.
+fn total_hole_points(holes: [[math.Vec2]]) -> u64 {
+    let total = 0u64
+    for i in 0..holes.len() { total += holes[i].len() }
+    total
+}
+
+/// Ear-clipping triangulation of `contour` with `holes` cut out, as indices over
+/// `contour ++ holes`.
+///
+/// The outline is normalized to counter-clockwise, every hole to clockwise and
+/// the holes are bridged into the outline by repeating the anchor and the hole's
+/// rightmost vertex (a zero-width bridge, exactly like `earcut`). The bridge
+/// duplicates produce zero-area ears, which the clipper removes on sight, so the
+/// emitted triangles cover the shape with the holes subtracted.
+///
+/// The algorithm is deterministic: no hashing, no randomness, first-ear order.
+pub fn triangulate(contour: [math.Vec2], holes: [[math.Vec2]]) -> Vec<[u32; 3]> {
+    let out = Vec.new<[u32; 3]>()
+    if contour.len() < 3u64 { return out }
+    let points = surface_points(contour, holes)
+    // Ring of the outline, always counter-clockwise.
+    let ring = Vec.with_capacity(points.len() * 2u64)
+    let clockwise = is_clockwise(contour)
+    let i = 0u64
+    while i < contour.len() {
+        let index = if clockwise { contour.len() - 1u64 - i } else { i }
+        ring.push(index.to_u32())
+        i += 1u64
+    }
+    // Bridge every hole, in input order, clockwise around the combined outline.
+    let base = contour.len()
+    let offset = 0u64
+    for h in 0..holes.len() {
+        let hole = holes[h]
+        let start = base + offset
+        offset += hole.len()
+        if hole.len() >= 3u64 { bridge_hole(mut ring, points.view_of(), hole, start) }
+    }
+    clip_ears(mut out, points.view_of(), mut ring)
+    out
+}
+
+/// Splices the hole that begins at `hole_start` into `ring` right after the
+/// outline vertex closest to the hole's rightmost point.
+priv fn bridge_hole(mut ring: Vec<u32>, points: [math.Vec2], hole: [math.Vec2], hole_start: u64) {
+    // The hole runs clockwise: reverse it when the input was counter-clockwise.
+    let reverse = !is_clockwise(hole)
+    // Index (in `hole`) of the rightmost point as traversed.
+    let right_traversed = rightmost_traversed(hole, reverse)
+    let anchor = hole[if reverse { hole.len() - 1u64 - right_traversed } else { right_traversed }]
+    // Closest outline vertex to that point.
+    let best = 0u64
+    let best_d = std.f32.INFINITY
+    for i in 0..ring.len() {
+        let p = points[ring[i].to_u64()]
+        let dx = p.x - anchor.x
+        let dy = p.y - anchor.y
+        let d = dx * dx + dy * dy
+        if d < best_d {
+            best = i
+            best_d = d
+        }
+    }
+    let anchor_index = ring[best]
+    // Insert after the anchor: the whole hole loop (starting and ending at its
+    // rightmost vertex), then the anchor again to close the bridge.
+    let inserted = Vec.with_capacity(hole.len() + 2u64)
+    let j = 0u64
+    while j < hole.len() {
+        let local = (right_traversed + j) % hole.len()
+        let index = if reverse { hole.len() - 1u64 - local } else { local }
+        inserted.push((hole_start + index).to_u32())
+        j += 1u64
+    }
+    // Repeat the hole's rightmost vertex and then the outline anchor: the
+    // zero-width bridge that lets the clipper walk from the hole back onto the
+    // outline. The two repeated corners are clipped as zero-area ears.
+    inserted.push((hole_start + (if reverse {
+        hole.len() - 1u64 - right_traversed
+    } else {
+        right_traversed
+    })).to_u32())
+    inserted.push(anchor_index)
+    // Rebuild the ring in order: everything up to and including the anchor, the
+    // inserted loop, then the rest.
+    let tail = Vec.with_capacity(ring.len() - best - 1u64)
+    for i in best + 1u64..ring.len() { tail.push(ring[i]) }
+    ring.truncate(best + 1u64)
+    for i in 0..inserted.len() { ring.push(inserted[i]) }
+    for i in 0..tail.len() { ring.push(tail[i]) }
+}
+
+/// Position (in traversal order) of the rightmost point of `hole`.
+priv fn rightmost_traversed(hole: [math.Vec2], reverse: bool) -> u64 {
+    let best = 0u64
+    let k = 1u64
+    while k < hole.len() {
+        let index = if reverse { hole.len() - 1u64 - k } else { k }
+        let current = if reverse { hole.len() - 1u64 - best } else { best }
+        if hole[index].x > hole[current].x { best = k }
+        k += 1u64
+    }
+    best
+}
+
+/// Clips ears off `ring` until three points remain, appending triangles to
+/// `out`. A ring that cannot be clipped (self-intersecting input) drops a vertex
+/// instead of looping forever.
+priv fn clip_ears(mut out: Vec<[u32; 3]>, points: [math.Vec2], mut ring: Vec<u32>) {
+    let guard = ring.len() * ring.len() + 8u64
+    let steps = 0u64
+    while ring.len() > 3u64 {
+        steps += 1u64
+        if steps > guard { break }
+        let ear = find_ear(ring, points)
+        if ear is .Some(found) {
+            let i = found
+            let prev = ring[(i + ring.len() - 1u64) % ring.len()]
+            let next = ring[(i + 1u64) % ring.len()]
+            // The bridge corners collapse to a line: clip them without emitting a
+            // zero-area triangle.
+            if !collinear(points[prev.to_u64()], points[ring[i].to_u64()], points[next.to_u64()]) {
+                out.push([prev, ring[i], next])
+            }
+            ring.remove_copy(i) ?? 0u32
+        } else {
+            // Degenerate run: drop one vertex and keep going.
+            ring.remove_copy(1u64) ?? 0u32
+        }
+    }
+    if ring.len() == 3u64 { out.push([ring[0], ring[1], ring[2]]) }
+}
+
+/// Index in `ring` of the first clipable ear, if any.
+priv fn find_ear(ring: Vec<u32>, points: [math.Vec2]) -> Option<u64> {
+    let n = ring.len()
+    let i = 0u64
+    while i < n {
+        let prev = ring[(i + n - 1u64) % n]
+        let cur = ring[i]
+        let next = ring[(i + 1u64) % n]
+        let a = points[prev.to_u64()]
+        let b = points[cur.to_u64()]
+        let c = points[next.to_u64()]
+        let cross = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+        // A zero-area corner (the bridge duplicate) is an ear with nothing to
+        // add, so it is clipped without emitting a triangle.
+        if cross == 0.0 { return .Some(i) }
+        if cross > 0.0 {
+            if !ring_contains_point(ring, i, points, a, b, c) { return .Some(i) }
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// True when a *reflex* vertex of `ring` lies inside the triangle `a b c` and is
+/// not one of its corners. Only reflex vertices can block an ear, and a bridge
+/// duplicates its anchor and its hole vertex, so coincident corners must not
+/// count.
+priv fn ring_contains_point(ring: Vec<u32>, ear: u64, points: [math.Vec2],
+                            a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool {
+    let n = ring.len()
+    let k = 0u64
+    while k < n {
+        if k != ear && k != (ear + 1u64) % n && k != (ear + n - 1u64) % n {
+            let p = points[ring[k].to_u64()]
+            if !same_point2(p, a) && !same_point2(p, b) && !same_point2(p, c) {
+                let prev = points[ring[(k + n - 1u64) % n].to_u64()]
+                let next = points[ring[(k + 1u64) % n].to_u64()]
+                let cross = (p.x - prev.x) * (next.y - p.y) - (next.x - p.x) * (p.y - prev.y)
+                if cross < 0.0 && strictly_inside(p, a, b, c) { return true }
+            }
+        }
+        k += 1u64
+    }
+    false
+}
+
+/// True when the three 2D points are collinear (the bridge corners are).
+priv fn collinear(a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool {
+    let cross = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+    cross == 0.0
+}
+
+/// True when two 2D points coincide exactly.
+priv fn same_point2(a: math.Vec2, b: math.Vec2) -> bool { a.x == b.x && a.y == b.y }
+
+/// True when `p` is strictly inside the counter-clockwise triangle `a b c`.
+priv fn strictly_inside(p: math.Vec2, a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool {
+    let d1 = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y)
+    let d2 = (c.x - b.x) * (p.y - b.y) - (p.x - b.x) * (c.y - b.y)
+    let d3 = (a.x - c.x) * (p.y - c.y) - (p.x - c.x) * (a.y - c.y)
+    d1 > 0.0 && d2 > 0.0 && d3 > 0.0
+}

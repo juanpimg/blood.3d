@@ -1,0 +1,108 @@
+namespace blood3d.scene
+
+/// Identifier of a camera owned by a `CameraStore`.
+@derive(Copy, Eq, Show)
+pub struct CameraId { pub h: blood3d.core.Handle }
+
+/// The camera id that names no camera.
+pub const CAMERA_ID_NONE: CameraId = CameraId { h: blood3d.core.ID_NONE }
+
+/// True when `id` names no camera.
+pub fn CameraId.is_none(id: CameraId) -> bool { id.h.is_none() }
+
+/// Owner of the `Camera` values of a scene.
+pub struct CameraStore {
+    items: blood3d.core.Arena<Camera>
+}
+
+/// Empty store.
+pub fn CameraStore.new() -> CameraStore {
+    CameraStore { items: blood3d.core.Arena<Camera>.new() }
+}
+
+/// Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
+/// time, which keeps a 232 B value from being duplicated by accident).
+pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId {
+    CameraId { h: s.items.insert(move c) }
+}
+
+/// Borrows the camera behind `id`, or `.None` when it does not resolve.
+pub fn CameraStore.get(s: CameraStore, id: CameraId) -> Option<view Camera> {
+    s.items.get(id.h)
+}
+
+/// Runs `f` on the camera behind `id` in place. Returns false when `id` does not
+/// resolve.
+pub fn CameraStore.with_mut(mut s: CameraStore, id: CameraId, f: (mut Camera) -> ()) -> bool {
+    if s.items.get(id.h) is .None { return false }
+    s.items.with_mut(id.h, { mut c => f(mut c) })
+    true
+}
+
+/// Removes the camera behind `id`, or `.None` when it does not resolve.
+pub fn CameraStore.remove(mut s: CameraStore, id: CameraId) -> Option<Camera> {
+    s.items.remove(id.h)
+}
+
+/// Number of live cameras.
+pub fn CameraStore.len(s: CameraStore) -> u64 { s.items.len() }
+
+/// Empties the store and returns how many cameras were still alive.
+pub fn CameraStore.close(mut s: CameraStore) -> u64 {
+    let live = s.items.len()
+    s.items.clear()
+    live
+}
+
+/// Identifier of a light owned by a `LightStore`.
+@derive(Copy, Eq, Show)
+pub struct LightId { pub h: blood3d.core.Handle }
+
+/// The light id that names no light.
+pub const LIGHT_ID_NONE: LightId = LightId { h: blood3d.core.ID_NONE }
+
+/// True when `id` names no light.
+pub fn LightId.is_none(id: LightId) -> bool { id.h.is_none() }
+
+/// Owner of the `Light` values of a scene.
+pub struct LightStore {
+    items: blood3d.core.Arena<Light>
+}
+
+/// Empty store.
+pub fn LightStore.new() -> LightStore {
+    LightStore { items: blood3d.core.Arena<Light>.new() }
+}
+
+/// Stores `l` (owned, like the camera: a light has one owner).
+pub fn LightStore.insert(mut s: LightStore, move l: Light) -> LightId {
+    LightId { h: s.items.insert(move l) }
+}
+
+/// Borrows the light behind `id`, or `.None` when it does not resolve.
+pub fn LightStore.get(s: LightStore, id: LightId) -> Option<view Light> {
+    s.items.get(id.h)
+}
+
+/// Runs `f` on the light behind `id` in place. Returns false when `id` does not
+/// resolve.
+pub fn LightStore.with_mut(mut s: LightStore, id: LightId, f: (mut Light) -> ()) -> bool {
+    if s.items.get(id.h) is .None { return false }
+    s.items.with_mut(id.h, { mut l => f(mut l) })
+    true
+}
+
+/// Removes the light behind `id`, or `.None` when it does not resolve.
+pub fn LightStore.remove(mut s: LightStore, id: LightId) -> Option<Light> {
+    s.items.remove(id.h)
+}
+
+/// Number of live lights.
+pub fn LightStore.len(s: LightStore) -> u64 { s.items.len() }
+
+/// Empties the store and returns how many lights were still alive.
+pub fn LightStore.close(mut s: LightStore) -> u64 {
+    let live = s.items.len()
+    s.items.clear()
+    live
+}

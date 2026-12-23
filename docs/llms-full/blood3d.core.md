@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/core/AGENTS.md](../../pkg/blood3d/core/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 33 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 61 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/core/arena.blood`
 
@@ -80,13 +80,79 @@ Calls `f` with the live value behind `h` and returns its result, or
 
 ### `pub fn Arena.with_mut<T, U>(mut a: Arena<T>, h: Handle, f: (mut T) -> U) -> Option<U>`
 
-Borrows the live value behind `h` for the duration of `f` and returns its
-result, or `.None` when `h` does not resolve (out of range, stale
-generation or free slot); in that case `f` never runs.
+Edits the live value behind `h` in place, without taking it out of the arena,
+and returns the closure's result. `.None` when `h` does not resolve (out of
+range, stale generation or free slot); in that case `f` never runs.
 
 ### `pub const SLOT_NONE: u32`
 
 Sentinel for "this logical slot is not live" in `Arena.logical_of`.
+
+## `pkg/blood3d/core/clock.blood`
+
+### `pub struct Clock`
+
+Virtual clock: it never reads the system clock. The host passes `now_ns` and
+the clock only derives deltas from it, so the same sequence of timestamps
+always yields the same virtual time.
+
+### `pub fn Clock.elapsed_ns(c: Clock) -> u64`
+
+Accumulated virtual time in ns.
+
+### `pub fn Clock.new() -> Clock`
+
+Stopped clock that only runs when `start` is called.
+
+### `pub fn Clock.running(c: Clock) -> bool`
+
+True while the clock accumulates time.
+
+### `pub fn Clock.start(mut c: Clock, now_ns: u64) -> u64`
+
+Starts (or resumes) the clock at `now_ns` and returns the elapsed time so
+far. Starting a running clock only moves its last timestamp.
+
+### `pub fn Clock.stop(mut c: Clock) -> u64`
+
+Stops the clock and returns the elapsed time. A stopped clock keeps its
+`elapsed_ns` for the next `start`.
+
+### `pub fn Clock.tick(mut c: Clock, now_ns: u64) -> u64`
+
+Advances the clock to `now_ns` and returns the delta in ns. A stopped clock
+with `auto_start` starts on this call and returns 0; a stopped clock without
+it returns 0 and mutates nothing.
+
+### `pub fn Clock.with_auto_start(auto: bool) -> Clock`
+
+Stopped clock that starts itself on the first `tick` when `auto` is true.
+
+### `pub struct Timer`
+
+Fixed-duration timer driven by explicit deltas. `tick` returns true exactly
+once, when the accumulated time crosses the duration.
+
+### `pub fn Timer.finished(t: Timer) -> bool`
+
+True when the timer has crossed its duration.
+
+### `pub fn Timer.new(duration_ns: u64) -> Timer requires duration_ns > 0u64`
+
+Armed timer of `duration_ns`.
+
+### `pub fn Timer.progress(t: Timer) -> f32`
+
+Fraction of the duration already elapsed, in `[0, 1]`.
+
+### `pub fn Timer.reset(mut t: Timer)`
+
+Rearms the timer with no elapsed time.
+
+### `pub fn Timer.tick(mut t: Timer, dt_ns: u64) -> bool`
+
+Adds `dt_ns` and returns true when this call crosses the duration. A finished
+timer ignores further ticks until `reset`.
 
 ## `pkg/blood3d/core/error.blood`
 
@@ -181,6 +247,64 @@ Order-preserving ULP distance between two f32 values.
 Two NaNs are 0 apart and `+0`/`-0` are 0 apart. A NaN compared with a finite
 value reports `std.u32.MAX` rather than a meaningless distance; the ULP
 tables never mix them.
+
+## `pkg/blood3d/core/mathx.blood`
+
+### `pub const DEG2RAD: f32`
+
+Radians in one degree, truncated to `f32`: `PI / 180`.
+
+### `pub const EPSILON: f32`
+
+Smallest difference the `f32` mantissa can represent at `1.0`.
+
+### `pub const RAD2DEG: f32`
+
+Degrees in one radian, truncated to `f32`: `180 / PI`.
+
+### `pub fn approximate_eq(a: f32, b: f32, epsilon: f32) -> bool`
+
+True when `a` and `b` differ by at most `epsilon`; `.false` if either is `NaN`.
+
+### `pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 requires lo <= hi`
+
+Limits `x` to `[lo, hi]`.
+
+### `pub fn deg_to_rad(degrees: f32) -> f32`
+
+Converts `degrees` to radians.
+
+### `pub fn euclidean_mod(a: f32, n: f32) -> f32 requires n > 0.0`
+
+Remainder of `a / n` with the sign of `n`, so the result is always in `[0, n)`.
+
+### `pub fn inverse_lerp(a: f32, b: f32, x: f32) -> f32 requires a != b`
+
+Position of `x` in `[a, b]` as a fraction, the inverse of `lerp`.
+
+### `pub fn is_power_of_two(n: u64) -> bool`
+
+True when `n` is a non-zero power of two.
+
+### `pub fn lerp(a: f32, b: f32, t: f32) -> f32`
+
+Linear interpolation from `a` (at `t == 0`) to `b` (at `t == 1`).
+
+### `pub fn next_power_of_two(n: u64) -> u64`
+
+Smallest power of two greater than or equal to `n` (`next_power_of_two(0) == 1`).
+
+### `pub fn ping_pong(x: f32, length: f32) -> f32 requires length > 0.0`
+
+Bounces `x` back and forth in `[0, length]`, the way three.js `MathUtils.pingpong` does.
+
+### `pub fn rad_to_deg(radians: f32) -> f32`
+
+Converts `radians` to degrees.
+
+### `pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 requires edge0 < edge1`
+
+Hermite interpolation of `x` between `edge0` and `edge1`, clamped to `[0, 1]`.
 
 ## `pkg/blood3d/core/names.blood`
 

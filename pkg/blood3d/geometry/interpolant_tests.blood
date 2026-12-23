@@ -1,0 +1,63 @@
+namespace blood3d.geometry
+
+test "interpolant: linear sampling hits the keys and lerps between them" {
+    let i = Interpolant.new(InterpolantKind.Linear, [0.0, 1.0, 2.0], [0.0, 10.0, 0.0], 1)
+    assert i.component_count() == 1
+    let out: [f32; 1] = [0.0; 1]
+    i.sample(0.0, mut out)
+    assert out[0] == 0.0
+    i.sample(1.0, mut out)
+    assert out[0] == 10.0
+    i.sample(0.5, mut out)
+    assert out[0] == 5.0
+    i.sample(1.5, mut out)
+    assert out[0] == 5.0
+}
+
+test "interpolant: linear clamps outside the time range" {
+    let i = Interpolant.new(InterpolantKind.Linear, [0.0, 1.0], [3.0, 4.0], 1)
+    let out: [f32; 1] = [0.0; 1]
+    i.sample(-5.0, mut out)
+    assert out[0] == 3.0
+    i.sample(5.0, mut out)
+    assert out[0] == 4.0
+}
+
+test "interpolant: discrete holds the previous key" {
+    let i = Interpolant.new(InterpolantKind.Discrete, [0.0, 1.0, 2.0], [1.0, 2.0, 3.0], 1)
+    let out: [f32; 1] = [0.0; 1]
+    i.sample(0.5, mut out)
+    assert out[0] == 1.0
+    i.sample(1.0, mut out)
+    assert out[0] == 2.0
+    i.sample(1.99, mut out)
+    assert out[0] == 2.0
+}
+
+test "interpolant: cubic interpolates each component independently" {
+    // Two keys of two components: key 0 = (0, 10), key 1 = (0, 20).
+    let i = Interpolant.new(InterpolantKind.Cubic, [0.0, 1.0], [0.0, 10.0, 0.0, 20.0], 2)
+    assert i.component_count() == 2
+    let out: [f32; 2] = [0.0; 2]
+    i.sample(0.0, mut out)
+    assert out[0] == 0.0
+    assert out[1] == 10.0
+    i.sample(1.0, mut out)
+    assert out[0] == 0.0
+    assert out[1] == 20.0
+    i.sample(0.5, mut out)
+    assert out[1] > 10.0
+    assert out[1] < 20.0
+}
+
+test "interpolant: sampling is deterministic" {
+    let i = Interpolant.new(InterpolantKind.Linear, [0.0, 0.5, 1.0], [1.0, -1.0, 4.0], 1)
+    let a: [f32; 1] = [0.0; 1]
+    let b: [f32; 1] = [0.0; 1]
+    for k in 0..10 {
+        let t = k.to_f32() / 10.0
+        i.sample(t, mut a)
+        i.sample(t, mut b)
+        assert a[0] == b[0]
+    }
+}

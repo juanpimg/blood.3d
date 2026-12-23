@@ -1,0 +1,386 @@
+namespace blood3d.geometry
+
+// `pkg/math` 0.0.19 already ships Vec2/3/4, Mat3/4, Quat, EulerRot, Transform,
+// Aabb and Ray; they are used as-is, never wrapped. This file owns only the
+// math types three.js has and `math` does not: Mat2, Euler, Sphere, Plane,
+// Box2, Line3, Spherical, Cylindrical, plus the array/column bridges the GPU
+// and the JSON boundary need.
+
+/// Column-major 2x2 matrix (16 B). Defaults to identity.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Mat2 {
+    /// First column.
+    pub x_axis: math.Vec2 = math.Vec2 { x: 1.0, y: 0.0 }
+    /// Second column.
+    pub y_axis: math.Vec2 = math.Vec2 { x: 0.0, y: 1.0 }
+}
+
+/// Rotation of `radians` about the origin.
+pub fn Mat2.from_rotation(radians: f32) -> Mat2 {
+    let (sin_a, cos_a) = std.f32.sin_cos(radians)
+    Mat2 { x_axis: math.Vec2.new(cos_a, sin_a), y_axis: math.Vec2.new(-sin_a, cos_a) }
+}
+
+/// `a` applied after `b`.
+pub fn Mat2.mul(a: Mat2, b: Mat2) -> Mat2 {
+    Mat2 { x_axis: a.mul_vec2(b.x_axis), y_axis: a.mul_vec2(b.y_axis) }
+}
+
+/// Linear map of `v` by `a`.
+pub fn Mat2.mul_vec2(a: Mat2, v: math.Vec2) -> math.Vec2 {
+    math.Vec2.new(a.x_axis.x * v.x + a.y_axis.x * v.y, a.x_axis.y * v.x + a.y_axis.y * v.y)
+}
+
+/// Determinant of `m`.
+pub fn Mat2.determinant(m: Mat2) -> f32 { m.x_axis.x * m.y_axis.y - m.y_axis.x * m.x_axis.y }
+
+/// Inverse of `m`, or `.None` when it is singular.
+pub fn Mat2.try_inverse(m: Mat2) -> Option<Mat2> {
+    let det = m.determinant()
+    if det == 0.0 || !std.f32.is_finite(det) { return .None }
+    let inv = 1.0 / det
+    .Some(Mat2 {
+        x_axis: math.Vec2.new(m.y_axis.y * inv, -m.x_axis.y * inv)
+        y_axis: math.Vec2.new(-m.y_axis.x * inv, m.x_axis.x * inv)
+    })
+}
+
+/// `XYZ` Euler angles in radians. `math` only ships `EulerRot`, so this carries
+/// the three angles next to the order.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Euler {
+    /// Rotation about X, in radians.
+    pub x: f32 = 0.0
+    /// Rotation about Y, in radians.
+    pub y: f32 = 0.0
+    /// Rotation about Z, in radians.
+    pub z: f32 = 0.0
+    /// Order the three rotations compose in.
+    pub order: math.EulerRot = math.EulerRot.Xyz
+}
+
+/// Quaternion of `e`, delegating to `math.Quat.from_euler`.
+pub fn Euler.to_quat(e: Euler) -> math.Quat {
+    math.Quat.from_euler(e.order, e.x, e.y, e.z)
+}
+
+/// Euler angles of `q` in `order`. The angles are recomputed from the rotation
+/// matrix, so they are unique up to the order's gimbal case.
+pub fn Euler.from_quat(q: math.Quat, order: math.EulerRot) -> Euler {
+    let m = math.Quat.normalize_or_identity(q).to_mat3()
+    // Column-major: m.n_axis[component].
+    let m00 = m.x_axis.x
+    let m01 = m.y_axis.x
+    let m02 = m.z_axis.x
+    let m10 = m.x_axis.y
+    let m11 = m.y_axis.y
+    let m12 = m.z_axis.y
+    let m20 = m.x_axis.z
+    let m21 = m.y_axis.z
+    let m22 = m.z_axis.z
+    match order {
+        .Xyz => {
+            let y = std.f32.asin(clamp_unit(m02))
+            if std.f32.abs(m02) < 0.9999999 {
+                Euler { x: std.f32.atan2(-m12, m22), y, z: std.f32.atan2(-m01, m00), order }
+            } else {
+                Euler { x: std.f32.atan2(m21, m11), y, z: 0.0, order }
+            }
+        }
+        .Xzy => {
+            let z = std.f32.asin(-clamp_unit(m01))
+            if std.f32.abs(m01) < 0.9999999 {
+                Euler { x: std.f32.atan2(m21, m11), y: std.f32.atan2(m02, m00), z, order }
+            } else {
+                Euler { x: std.f32.atan2(-m12, m22), y: 0.0, z, order }
+            }
+        }
+        .Yxz => {
+            let x = std.f32.asin(-clamp_unit(m12))
+            if std.f32.abs(m12) < 0.9999999 {
+                Euler { x, y: std.f32.atan2(m02, m22), z: std.f32.atan2(m10, m11), order }
+            } else {
+                Euler { x, y: 0.0, z: std.f32.atan2(-m01, m00), order }
+            }
+        }
+        .Yzx => {
+            let z = std.f32.asin(clamp_unit(m10))
+            if std.f32.abs(m10) < 0.9999999 {
+                Euler { x: std.f32.atan2(-m12, m11), y: std.f32.atan2(-m20, m00), z, order }
+            } else {
+                Euler { x: 0.0, y: std.f32.atan2(m02, m22), z, order }
+            }
+        }
+        .Zxy => {
+            let x = std.f32.asin(clamp_unit(m21))
+            if std.f32.abs(m21) < 0.9999999 {
+                Euler { x, y: std.f32.atan2(-m20, m22), z: std.f32.atan2(-m01, m11), order }
+            } else {
+                Euler { x, y: 0.0, z: std.f32.atan2(m10, m00), order }
+            }
+        }
+        .Zyx => {
+            let y = std.f32.asin(-clamp_unit(m20))
+            if std.f32.abs(m20) < 0.9999999 {
+                Euler { x: std.f32.atan2(m21, m22), y, z: std.f32.atan2(m10, m00), order }
+            } else {
+                Euler { x: 0.0, y, z: std.f32.atan2(-m01, m11), order }
+            }
+        }
+    }
+}
+
+/// Clamps `x` to `[-1, 1]` so `asin`/`acos` cannot see a rounding overshoot.
+fn clamp_unit(x: f32) -> f32 {
+    if x > 1.0 { return 1.0 }
+    if x < -1.0 { return -1.0 }
+    x
+}
+
+/// `Vec2` of a two-element array.
+pub fn vec2_from_array(a: [f32; 2]) -> math.Vec2 { math.Vec2.new(a[0], a[1]) }
+
+/// Two-element array of `v`.
+pub fn vec2_to_array(v: math.Vec2) -> [f32; 2] { [v.x, v.y] }
+
+/// `Vec3` of a three-element array.
+pub fn vec3_from_array(a: [f32; 3]) -> math.Vec3 { math.Vec3.new(a[0], a[1], a[2]) }
+
+/// Three-element array of `v`.
+pub fn vec3_to_array(v: math.Vec3) -> [f32; 3] { [v.x, v.y, v.z] }
+
+/// The 16 floats of `m` in column-major order, ready for a uniform buffer.
+pub fn mat4_to_columns(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+/// Rebuilds a column-major `Mat4` from its 16 floats.
+pub fn mat4_from_columns(a: [f32; 16]) -> math.Mat4 {
+    math.Mat4.from_cols(
+        math.Vec4.new(a[0], a[1], a[2], a[3]),
+        math.Vec4.new(a[4], a[5], a[6], a[7]),
+        math.Vec4.new(a[8], a[9], a[10], a[11]),
+        math.Vec4.new(a[12], a[13], a[14], a[15]))
+}
+
+/// Bounding sphere of `b`: its centre and the distance to a corner.
+pub fn aabb_to_sphere(b: math.Aabb) -> Sphere {
+    if b.is_empty() || !b.is_finite() { return Sphere {} }
+    Sphere { center: b.center(), radius: b.extents().length() * 0.5 }
+}
+
+/// True when every corner of `b` is inside `s`.
+pub fn sphere_contains_aabb(s: Sphere, b: math.Aabb) -> bool {
+    if b.is_empty() || !b.is_finite() { return false }
+    s.contains_point(b.min) && s.contains_point(b.max) &&
+        s.contains_point(math.Vec3.new(b.min.x, b.min.y, b.max.z)) &&
+        s.contains_point(math.Vec3.new(b.min.x, b.max.y, b.min.z)) &&
+        s.contains_point(math.Vec3.new(b.min.x, b.max.y, b.max.z)) &&
+        s.contains_point(math.Vec3.new(b.max.x, b.min.y, b.min.z)) &&
+        s.contains_point(math.Vec3.new(b.max.x, b.min.y, b.max.z)) &&
+        s.contains_point(math.Vec3.new(b.max.x, b.max.y, b.min.z))
+}
+
+/// Bounding sphere (16 B). Defaults to zero centre and radius, which contains
+/// exactly the origin's own point.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Sphere {
+    /// Centre of the sphere.
+    pub center: math.Vec3 = math.Vec3.ZERO
+    /// Radius, in world units.
+    pub radius: f32 = 0.0
+}
+
+/// True when `p` is inside or on the sphere.
+pub fn Sphere.contains_point(s: Sphere, p: math.Vec3) -> bool {
+    p.sub(s.center).length_sq() <= s.radius * s.radius
+}
+
+/// True when the box touches the sphere (the closed-form test in three.js).
+pub fn Sphere.intersects_aabb(s: Sphere, b: math.Aabb) -> bool {
+    if b.is_empty() || !b.is_finite() { return false }
+    let nearest = math.Vec3.new(
+        clamp_unit_range(s.center.x, b.min.x, b.max.x),
+        clamp_unit_range(s.center.y, b.min.y, b.max.y),
+        clamp_unit_range(s.center.z, b.min.z, b.max.z))
+    nearest.sub(s.center).length_sq() <= s.radius * s.radius
+}
+
+/// Clamps `x` to `[lo, hi]`.
+fn clamp_unit_range(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    x
+}
+
+/// Smallest sphere containing every point. Averages the points as the centre,
+/// then takes the farthest distance as the radius, so the sphere always
+/// contains its input.
+pub fn Sphere.from_points(points: [math.Vec3]) -> Sphere {
+    if points.len() == 0u64 { return Sphere {} }
+    let center = math.Vec3.ZERO
+    for p in points { center = center.add(p) }
+    center = center.scale(1.0 / points.len().to_f32())
+    let radius = 0.0
+    for p in points {
+        let d = p.sub(center).length()
+        if d > radius { radius = d }
+    }
+    Sphere { center, radius }
+}
+
+/// Plane `normal · p = constant` with a unit normal (16 B). Defaults to the
+/// `Y = 0` plane.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Plane {
+    /// Unit normal of the plane.
+    pub normal: math.Vec3 = math.Vec3.Y
+    /// Signed distance from the origin along `normal`.
+    pub constant: f32 = 0.0
+}
+
+/// Which side of a plane a point lies on.
+@derive(Copy, Eq, Show)
+pub enum PlaneSide {
+    /// Behind the plane (`distance < -epsilon`).
+    Back
+    /// On the plane (`|distance| <= epsilon`).
+    On
+    /// In front of the plane (`distance > epsilon`).
+    Front
+}
+
+/// Signed distance from `point` to `p`; positive on the `normal` side.
+pub fn Plane.distance_to_point(p: Plane, point: math.Vec3) -> f32 {
+    p.normal.dot(point) - p.constant
+}
+
+/// Side of `p` that `point` lies on, with `epsilon` as the band of `On`.
+pub fn Plane.classify(p: Plane, point: math.Vec3, epsilon: f32) -> PlaneSide {
+    let d = p.distance_to_point(point)
+    if d > epsilon { return PlaneSide.Front }
+    if d < -epsilon { return PlaneSide.Back }
+    PlaneSide.On
+}
+
+/// Plane through three points, or `.None` when they are collinear.
+pub fn Plane.from_points(a: math.Vec3, b: math.Vec3, c: math.Vec3) -> Option<Plane> {
+    let n = match b.sub(a).cross(c.sub(a)).try_normalize() {
+        .Some(v) => v
+        .None => return .None,
+    }
+    .Some(Plane { normal: n, constant: n.dot(a) })
+}
+
+/// Axis-aligned 2D box (16 B). Defaults to `Box2.EMPTY` (`min = +inf`,
+/// `max = -inf`), the identity of `union`.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Box2 {
+    /// Lower corner; `+inf` on both axes when empty.
+    pub min: math.Vec2 = math.Vec2 { x: std.f32.INFINITY, y: std.f32.INFINITY }
+    /// Upper corner; `-inf` on both axes when empty.
+    pub max: math.Vec2 = math.Vec2 { x: std.f32.NEG_INFINITY, y: std.f32.NEG_INFINITY }
+}
+
+/// True when `b` contains no point.
+pub fn Box2.is_empty(b: Box2) -> bool { !(b.min.x <= b.max.x && b.min.y <= b.max.y) }
+
+/// True when `p` is inside or on `b`.
+pub fn Box2.contains(b: Box2, p: math.Vec2) -> bool {
+    p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y && p.y <= b.max.y
+}
+
+/// Smallest box containing both `a` and `b`; an empty operand is the identity.
+pub fn Box2.union(a: Box2, b: Box2) -> Box2 {
+    if a.is_empty() { return b }
+    if b.is_empty() { return a }
+    Box2 { min: math.Vec2.min(a.min, b.min), max: math.Vec2.max(a.max, b.max) }
+}
+
+/// Closed 3D segment (24 B). Defaults to a zero-length segment at the origin.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Line3 {
+    /// First endpoint.
+    pub start: math.Vec3 = math.Vec3.ZERO
+    /// Second endpoint.
+    pub end: math.Vec3 = math.Vec3.ZERO
+}
+
+/// Point of `l` closest to `p`. A zero-length segment returns `start`.
+pub fn Line3.closest_point(l: Line3, p: math.Vec3) -> math.Vec3 {
+    let dir = l.end.sub(l.start)
+    let len_sq = dir.length_sq()
+    if len_sq == 0.0 { return l.start }
+    let t = clamp_unit_range(p.sub(l.start).dot(dir) / len_sq, 0.0, 1.0)
+    l.start.add(dir.scale(t))
+}
+
+/// Distance from `p` to `l`.
+pub fn Line3.distance_to_point(l: Line3, p: math.Vec3) -> f32 {
+    p.sub(l.closest_point(p)).length()
+}
+
+/// Spherical coordinates (12 B), `phi` measured from `+Y` and `theta` around
+/// `+Y`, both in radians.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Spherical {
+    /// Distance from the origin.
+    pub radius: f32 = 1.0
+    /// Polar angle from `+Y`, in radians.
+    pub phi: f32 = 0.0
+    /// Azimuth around `+Y`, in radians.
+    pub theta: f32 = 0.0
+}
+
+/// Cartesian form of `s`.
+pub fn Spherical.to_vec3(s: Spherical) -> math.Vec3 {
+    let (sin_phi, cos_phi) = std.f32.sin_cos(s.phi)
+    let (sin_theta, cos_theta) = std.f32.sin_cos(s.theta)
+    math.Vec3.new(s.radius * sin_phi * sin_theta, s.radius * cos_phi, s.radius * sin_phi * cos_theta)
+}
+
+/// Spherical form of `v`; `phi` is in `[0, PI]` and `theta` in `(-PI, PI]`.
+pub fn Spherical.from_vec3(v: math.Vec3) -> Spherical {
+    let radius = v.length()
+    if radius == 0.0 { return Spherical { radius: 0.0, phi: 0.0, theta: 0.0 } }
+    Spherical {
+        radius
+        phi: std.f32.acos(clamp_unit(v.y / radius))
+        theta: std.f32.atan2(v.x, v.z)
+    }
+}
+
+/// Cylindrical coordinates (12 B), `theta` around `+Y`, in radians.
+@repr(C)
+@derive(Eq, Copy)
+pub struct Cylindrical {
+    /// Distance from the `Y` axis.
+    pub radius: f32 = 1.0
+    /// Azimuth around `+Y`, in radians.
+    pub theta: f32 = 0.0
+    /// Height along `+Y`.
+    pub y: f32 = 0.0
+}
+
+/// Cartesian form of `c`.
+pub fn Cylindrical.to_vec3(c: Cylindrical) -> math.Vec3 {
+    let (sin_theta, cos_theta) = std.f32.sin_cos(c.theta)
+    math.Vec3.new(c.radius * sin_theta, c.y, c.radius * cos_theta)
+}
+
+/// Cylindrical form of `v`.
+pub fn Cylindrical.from_vec3(v: math.Vec3) -> Cylindrical {
+    Cylindrical { radius: std.f32.sqrt(v.x * v.x + v.z * v.z), theta: std.f32.atan2(v.x, v.z), y: v.y }
+}

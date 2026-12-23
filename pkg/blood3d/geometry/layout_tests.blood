@@ -1,0 +1,100 @@
+namespace blood3d.geometry
+
+/// The `i`-th of the nine semantics, so a layout can fill every slot.
+priv fn semantic_at(i: u64) -> Semantic {
+    match i {
+        0 => Semantic.Position
+        1 => Semantic.Normal
+        2 => Semantic.Tangent
+        3 => Semantic.Uv0
+        4 => Semantic.Uv1
+        5 => Semantic.Color
+        6 => Semantic.Joints
+        7 => Semantic.Weights
+        _ => Semantic.Custom
+    }
+}
+
+test "layout: the typical vertex is 32 B interleaved" {
+    let l = VertexLayout.interleaved_32()
+    assert l.stride() == 32
+    assert l.count() == 3
+    assert l.offset_of(Semantic.Position) == .Some(0)
+    assert l.offset_of(Semantic.Normal) == .Some(12)
+    assert l.offset_of(Semantic.Uv0) == .Some(24)
+    assert l.offset_of(Semantic.Tangent).is_none()
+    assert l.attribute(0) is .Some
+    assert l.attribute(3).is_none()
+}
+
+test "layout: vertex formats report their byte size and component count" {
+    let total_bytes = 0u32
+    let total_components = 0u32
+    for f in [
+        VertexFormat.F32, VertexFormat.F32x2, VertexFormat.F32x3, VertexFormat.F32x4,
+        VertexFormat.U8x4, VertexFormat.U16x2, VertexFormat.U16x4, VertexFormat.U32,
+        VertexFormat.U32x2, VertexFormat.U32x3, VertexFormat.U32x4,
+    ] {
+        if f.byte_size() == 0 { assert false }
+        if f.components() == 0 { assert false }
+        total_bytes += f.byte_size()
+        total_components += f.components().to_u32()
+    }
+    assert VertexFormat.F32.byte_size() == 4
+    assert VertexFormat.F32x3.byte_size() == 12
+    assert VertexFormat.U8x4.byte_size() == 4
+    assert VertexFormat.U16x2.byte_size() == 4
+    assert VertexFormat.U32x4.byte_size() == 16
+    assert total_bytes == 4 + 8 + 12 + 16 + 4 + 4 + 8 + 4 + 8 + 12 + 16
+    assert total_components == 1 + 2 + 3 + 4 + 4 + 2 + 4 + 1 + 2 + 3 + 4
+}
+
+test "layout: push rejects an offset that does not follow the stride" {
+    let l = VertexLayout.new(32)
+    let first = try {
+        l.push(VertexAttribute { semantic: Semantic.Position, format: VertexFormat.F32x3, offset: 0, shader_location: 0 })?; true
+    } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert first
+    let overlapping = try {
+        l.push(VertexAttribute { semantic: Semantic.Normal, format: VertexFormat.F32x3, offset: 8, shader_location: 1 })?; true
+    } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert !overlapping
+    let past_stride = try {
+        l.push(VertexAttribute { semantic: Semantic.Normal, format: VertexFormat.F32x3, offset: 24, shader_location: 1 })?; true
+    } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert !past_stride
+    assert l.count() == 1
+    let good = try {
+        l.push(VertexAttribute { semantic: Semantic.Normal, format: VertexFormat.F32x3, offset: 12, shader_location: 1 })?; true
+    } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert good
+    assert l.offset_of(Semantic.Normal) == .Some(12)
+}
+
+test "layout: push rejects a repeated semantic and more than eight attributes" {
+    let l = VertexLayout.interleaved_32()
+    let dup = try {
+        l.push(VertexAttribute { semantic: Semantic.Position, format: VertexFormat.F32x3, offset: 0, shader_location: 9 })?; true
+    } catch { GeometryError.LayoutMismatch { .. } => false, _ => ? }
+    assert !dup
+    assert l.count() == 3
+    let wide = VertexLayout.new(128)
+    let built = 0u32
+    let overflowed = false
+    for i in 0..9 {
+        let pushed = try {
+            wide.push(VertexAttribute { semantic: semantic_at(i), format: VertexFormat.F32x4,
+                offset: (i * 16u64).to_u32(), shader_location: i.to_u32() })?; true
+        } catch { GeometryError.AttributeOverflow { .. } => false, _ => ? }
+        if pushed { built += 1u32 } else { overflowed = true }
+    }
+    assert overflowed
+    assert built == 8
+    assert wide.count() == 8
+}
+
+test "layout: attribute fits in 16 B" {
+    assert std.mem.size_of<VertexAttribute>() <= 16
+    assert std.mem.size_of<Semantic>() <= 1
+    assert std.mem.size_of<VertexFormat>() <= 1
+}

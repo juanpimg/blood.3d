@@ -1,0 +1,330 @@
+namespace blood3d.geometry
+
+/// Primitive topology of an index buffer.
+@derive(Copy, Eq, Show)
+pub enum Topology {
+    /// Every three indices are one triangle.
+    Triangles
+    /// Every two indices are one line segment.
+    Lines
+    /// Every index is one point.
+    Points
+}
+
+/// Stored width of an index buffer. `Geometry` always keeps `u32` in CPU; the
+/// enum only reports what an upload may narrow to.
+@derive(Copy, Eq, Show)
+pub enum IndexFormat {
+    /// Indices fit in 16 bits.
+    U16
+    /// Indices need 32 bits.
+    U32
+}
+
+/// A triangle in object space.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Triangle {
+    /// First corner.
+    pub a: math.Vec3
+    /// Second corner.
+    pub b: math.Vec3
+    /// Third corner.
+    pub c: math.Vec3
+}
+
+/// Unnormalized normal `(b - a) x (c - a)`; its length is twice the area.
+pub fn Triangle.normal(t: Triangle) -> math.Vec3 { t.b.sub(t.a).cross(t.c.sub(t.a)) }
+
+/// Area of the triangle, in world units squared.
+pub fn Triangle.area(t: Triangle) -> f32 { t.normal().length() * 0.5 }
+
+/// Barycentric coordinates of `p` projected onto the triangle's plane, or
+/// `.None` when the triangle is degenerate.
+pub fn Triangle.barycentric(t: Triangle, p: math.Vec3) -> Option<math.Vec3> {
+    let v0 = t.b.sub(t.a)
+    let v1 = t.c.sub(t.a)
+    let v2 = p.sub(t.a)
+    let d00 = v0.dot(v0)
+    let d01 = v0.dot(v1)
+    let d11 = v1.dot(v1)
+    let d20 = v2.dot(v0)
+    let d21 = v2.dot(v1)
+    let denom = d00 * d11 - d01 * d01
+    if denom == 0.0 { return .None }
+    let v = (d11 * d20 - d01 * d21) / denom
+    let w = (d00 * d21 - d01 * d20) / denom
+    .Some(math.Vec3.new(1.0 - v - w, v, w))
+}
+
+/// A contiguous run of indices that shares one material slot.
+@repr(C)
+@derive(Copy, Eq)
+pub struct DrawGroup {
+    /// First index of the run.
+    pub index_start: u32
+    /// Number of indices in the run.
+    pub index_count: u32
+    /// Material slot the run draws with.
+    pub material_slot: u16
+    /// Reserved per-group flags; must be 0 in M2.
+    pub flags: u16
+}
+
+/// Indexed mesh data in CPU: interleaved vertices, canonical `u32` indices,
+/// draw groups, bounds and counters. It owns its `Vec`s and lives in a
+/// `GeometryStore`; it holds no system memory of its own.
+pub struct Geometry {
+    vertices: Vec<u8>
+    indices: Vec<u32>
+    layout: VertexLayout
+    groups: Vec<DrawGroup>
+    bounds: math.Aabb
+    topology: Topology
+    vertex_count: u32
+    max_index: u32
+    users: u32
+    revision: u32
+    growths: u32
+}
+
+/// Empty triangle geometry with `layout` and no vertices.
+pub fn Geometry.new(move layout: VertexLayout) -> Geometry {
+    Geometry {
+        vertices: Vec.new()
+        indices: Vec.new()
+        layout: move layout
+        groups: Vec.new()
+        bounds: math.Aabb.EMPTY
+        topology: Topology.Triangles
+        vertex_count: 0u32
+        max_index: 0u32
+        users: 1u32
+        revision: 0u32
+        growths: 0u32
+    }
+}
+
+/// Guarantees room for `vertices` vertices and `indices` indices in total. A
+/// no-op when the capacity is already there, so a builder that reserves its
+/// exact counts never grows.
+pub fn Geometry.reserve(mut g: Geometry, vertices: u32, indices: u32) {
+    let stride = g.layout.stride().to_u64()
+    let want_bytes = vertices.to_u64() * stride
+    if g.vertices.cap() < want_bytes { g.vertices.reserve(want_bytes - g.vertices.len()) }
+    let want_indices = indices.to_u64()
+    if g.indices.cap() < want_indices { g.indices.reserve(want_indices - g.indices.len()) }
+}
+
+/// Appends one vertex of `layout.stride()` bytes. Bumps the revision and keeps
+/// the bounds tight without rescanning the stream.
+pub fn Geometry.push_vertex(mut g: Geometry, bytes: [u8]) fails { GeometryError } {
+    let stride = g.layout.stride()
+    if bytes.len() != stride.to_u64() {
+        fail .LayoutMismatch { expected: stride, found: bytes.len().to_u32() }
+    }
+    let cap = g.vertices.cap()
+    g.vertices.push_bytes(bytes)
+    if g.vertices.cap() != cap { g.growths += 1u32 }
+    g.vertex_count += 1u32
+    g.revision += 1u32
+    if g.layout.offset_of(Semantic.Position) is .Some(offset) {
+        let p = math.Vec3.new(
+            read_f32(bytes, offset.to_u64()),
+            read_f32(bytes, offset.to_u64() + 4u64),
+            read_f32(bytes, offset.to_u64() + 8u64),
+        )
+        g.bounds = g.bounds.expand(p)
+    }
+}
+
+/// Appends one index. It must name an existing vertex, so the vertex must be
+/// pushed first.
+pub fn Geometry.push_index(mut g: Geometry, i: u32) fails { GeometryError } {
+    if i >= g.vertex_count { fail .InvalidIndex { index: i, vertex_count: g.vertex_count } }
+    if g.vertex_count > 0u32 {
+        if i > g.max_index { g.max_index = i }
+    }
+    let cap = g.indices.cap()
+    g.indices.push(i)
+    if g.indices.cap() != cap { g.growths += 1u32 }
+    g.revision += 1u32
+}
+
+/// Appends a draw group. It must stay inside the index buffer.
+pub fn Geometry.add_group(mut g: Geometry, group: DrawGroup) fails { GeometryError } {
+    let end = group.index_start + group.index_count
+    if end > g.index_count() { fail .InvalidIndex { index: end, vertex_count: g.vertex_count } }
+    g.groups.push(group)
+    g.revision += 1u32
+}
+
+/// Number of vertices pushed.
+pub fn Geometry.vertex_count(g: Geometry) -> u32 { g.vertex_count }
+
+/// Number of indices pushed.
+pub fn Geometry.index_count(g: Geometry) -> u32 { g.indices.len().to_u32() }
+
+/// `index_count / 3` for `Triangles`, and 0 for `Lines` and `Points`.
+pub fn Geometry.triangle_count(g: Geometry) -> u32 {
+    match g.topology {
+        .Triangles => g.index_count() / 3u32
+        _ => 0u32
+    }
+}
+
+/// The interleaved vertex bytes, `vertex_count * stride` long.
+pub fn Geometry.vertices(g: Geometry) -> [u8] { g.vertices.view_of() }
+
+/// The index buffer, always `u32` in CPU.
+pub fn Geometry.indices(g: Geometry) -> [u32] { g.indices.view_of() }
+
+/// The layout of the vertices.
+pub fn Geometry.layout(g: Geometry) -> view VertexLayout { g.layout }
+
+/// The current bounds. `push_vertex` keeps them tight; `recompute_bounds`
+/// rebuilds them from the stream.
+pub fn Geometry.bounds(g: Geometry) -> math.Aabb { g.bounds }
+
+/// Primitive topology.
+pub fn Geometry.topology(g: Geometry) -> Topology { g.topology }
+
+/// Sets the topology; it changes what `triangle_count` reports.
+pub fn Geometry.set_topology(mut g: Geometry, t: Topology) {
+    g.topology = t
+    g.revision += 1u32
+}
+
+/// Rebuilds the tight bounds from the position attribute of every vertex.
+pub fn Geometry.recompute_bounds(mut g: Geometry) -> math.Aabb {
+    let b = compute_bounds(g.vertices.view_of(), g.layout)
+    g.bounds = b
+    b
+}
+
+/// Stored width an upload may narrow to: `U16` when `max_index < 65536`.
+pub fn Geometry.index_format(g: Geometry) -> IndexFormat {
+    if g.max_index < 65536u32 { IndexFormat.U16 } else { IndexFormat.U32 }
+}
+
+/// Highest index pushed so far, or 0 when there is none.
+pub fn Geometry.max_index(g: Geometry) -> u32 { g.max_index }
+
+/// Position of vertex `i`, or `.None` when `i` is out of range or the layout
+/// has no `Position` attribute.
+pub fn Geometry.position(g: Geometry, i: u32) -> Option<math.Vec3> {
+    if i >= g.vertex_count { return .None }
+    let offset = match g.layout.offset_of(Semantic.Position) {
+        .Some(o) => o
+        .None => return .None,
+    }
+    let base = i.to_u64() * g.layout.stride().to_u64() + offset.to_u64()
+    .Some(math.Vec3.new(read_f32(g.vertices.view_of(), base),
+        read_f32(g.vertices.view_of(), base + 4u64),
+        read_f32(g.vertices.view_of(), base + 8u64)))
+}
+
+/// Normal of vertex `i`, or `.None` when `i` is out of range or the layout has
+/// no `Normal` attribute.
+pub fn Geometry.normal(g: Geometry, i: u32) -> Option<math.Vec3> {
+    if i >= g.vertex_count { return .None }
+    let offset = match g.layout.offset_of(Semantic.Normal) {
+        .Some(o) => o
+        .None => return .None,
+    }
+    let base = i.to_u64() * g.layout.stride().to_u64() + offset.to_u64()
+    .Some(math.Vec3.new(read_f32(g.vertices.view_of(), base),
+        read_f32(g.vertices.view_of(), base + 4u64),
+        read_f32(g.vertices.view_of(), base + 8u64)))
+}
+
+/// `uv0` of vertex `i`, or `.None` when `i` is out of range or the layout has
+/// no `Uv0` attribute.
+pub fn Geometry.uv0(g: Geometry, i: u32) -> Option<math.Vec2> {
+    if i >= g.vertex_count { return .None }
+    let offset = match g.layout.offset_of(Semantic.Uv0) {
+        .Some(o) => o
+        .None => return .None,
+    }
+    let base = i.to_u64() * g.layout.stride().to_u64() + offset.to_u64()
+    .Some(math.Vec2.new(read_f32(g.vertices.view_of(), base),
+        read_f32(g.vertices.view_of(), base + 4u64)))
+}
+
+/// The draw groups, in insertion order.
+pub fn Geometry.groups(g: Geometry) -> [DrawGroup] { g.groups.view_of() }
+
+/// Reference count; `1` right after a builder returns.
+pub fn Geometry.users(g: Geometry) -> u32 { g.users }
+
+/// Content revision; it rises with every push, group and topology change.
+pub fn Geometry.revision(g: Geometry) -> u32 { g.revision }
+
+/// How many pushes had to grow a `Vec`. A builder that reserved its exact
+/// counts leaves 0.
+pub fn Geometry.growths(g: Geometry) -> u32 { g.growths }
+
+/// Raises the reference count and returns the new value.
+pub fn Geometry.retain(mut g: Geometry) -> u32 {
+    if g.users < std.u32.MAX { g.users += 1u32 }
+    g.users
+}
+
+/// Lowers the reference count and returns the new value, saturating at 0.
+pub fn Geometry.release(mut g: Geometry) -> u32 {
+    if g.users > 0u32 { g.users -= 1u32 }
+    g.users
+}
+
+/// Reads a little-endian `f32` at `at` in `bytes`.
+fn read_f32(bytes: [u8], at: u64) -> f32 {
+    let bits = 0u32
+    let i = 0u64
+    while i < 4u64 {
+        bits = bits | (bytes[at + i].to_u32() << (i * 8u64).to_u32())
+        i += 1u64
+    }
+    std.f32.from_bits(bits)
+}
+
+/// Bounds of the stream, reading the `Position` attribute of the layout. An
+/// empty stream, or one without `Position`, gives `Aabb.EMPTY`.
+pub fn compute_bounds(vertices: [u8], layout: VertexLayout) -> math.Aabb {
+    let offset = match layout.offset_of(Semantic.Position) {
+        .Some(o) => o
+        .None => return math.Aabb.EMPTY,
+    }
+    let stride = layout.stride().to_u64()
+    if stride == 0u64 { return math.Aabb.EMPTY }
+    let count = vertices.len() / stride
+    let b = math.Aabb.EMPTY
+    let i = 0u64
+    while i < count {
+        let base = i * stride + offset.to_u64()
+        b = b.expand(math.Vec3.new(read_f32(vertices, base),
+            read_f32(vertices, base + 4u64), read_f32(vertices, base + 8u64)))
+        i += 1u64
+    }
+    b
+}
+
+/// Writes a little-endian `f32` into the mutable slice `out` at `at`.
+pub fn write_f32(mut out: [u8], at: u64, v: f32) {
+    let bits = v.to_bits()
+    out[at] = (bits & 0xffu32).to_u8()
+    out[at + 1u64] = ((bits >> 8u32) & 0xffu32).to_u8()
+    out[at + 2u64] = ((bits >> 16u32) & 0xffu32).to_u8()
+    out[at + 3u64] = ((bits >> 24u32) & 0xffu32).to_u8()
+}
+
+/// Recovers a `math.Vec3` from the position attribute at `index`.
+fn vertex_position(vertices: [u8], layout: VertexLayout, index: u32) -> Option<math.Vec3> {
+    let offset = match layout.offset_of(Semantic.Position) {
+        .Some(o) => o
+        .None => return .None,
+    }
+    let base = index.to_u64() * layout.stride().to_u64() + offset.to_u64()
+    .Some(math.Vec3.new(read_f32(vertices, base),
+        read_f32(vertices, base + 4u64),
+        read_f32(vertices, base + 8u64)))
+}

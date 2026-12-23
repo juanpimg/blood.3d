@@ -9,3 +9,9 @@ blood3d.controls	núcleo	nativo + wasm	math
 blood3d.render	núcleo	nativo + wasm	std, math
 blood3d.render.cpu	opcional	nativo + wasm	render, math, image
 blood3d.debug	núcleo opcional	nativo + wasm	math
+blood3d.resource	núcleo	nativo + wasm	std, math
+blood3d.geometry	núcleo	nativo + wasm	std, math
+blood3d.material	núcleo	nativo + wasm	std, math, color
+blood3d.shader	núcleo	nativo + wasm	std, shader
+data_smoke	app	nativo	blood3d.core, resource, geometry, material
+geometry_gallery	app	nativo	blood3d.core, geometry

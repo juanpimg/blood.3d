@@ -1,0 +1,35 @@
+namespace blood3d.geometry
+
+// Shared helpers of the geometry tests. They live in one file so every
+// `*_tests.blood` can use them without redeclaring (0.0.19 rejects duplicates
+// across files of the same namespace) and without entering the library proper:
+// nothing in the builders, utils or stores calls them.
+
+/// True when two `Vec2` agree component-wise within `eps`.
+priv fn near_vec2(a: math.Vec2, b: math.Vec2, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps
+}
+
+/// True when two `Vec3` agree component-wise within `eps`.
+priv fn near_vec3(a: math.Vec3, b: math.Vec3, eps: f32) -> bool {
+    std.f32.abs(a.x - b.x) <= eps && std.f32.abs(a.y - b.y) <= eps &&
+        std.f32.abs(a.z - b.z) <= eps
+}
+
+/// Quantizes a coordinate to `1e-4`, rounding rather than truncating so noise on
+/// either side of a grid line lands on the same value.
+priv fn quantize(v: f32) -> i64 { std.f32.round(v * 10000.0).to_i64() }
+
+/// True when two positions quantize to the same grid point.
+priv fn same_point(a: math.Vec3, b: math.Vec3) -> bool {
+    quantize(a.x) == quantize(b.x) && quantize(a.y) == quantize(b.y) &&
+        quantize(a.z) == quantize(b.z)
+}
+
+/// Packs `xs` little-endian so it can be hashed.
+priv fn index_bytes(g: Geometry) -> Vec<u8> {
+    let xs = g.indices()
+    let out = Vec.with_capacity_u8(xs.len() * 4u64)
+    for x in xs { out.push_u32_le(x) }
+    out
+}

@@ -43,14 +43,6 @@ pub fn Store.clear<T>(mut s: Store<T>) -> u64 {
 @derive(Copy, Eq, Show)
 pub struct Mesh { pub node: NodeId }
 
-/// Camera payload: in M1 only the node that owns it.
-@derive(Copy, Eq, Show)
-pub struct Camera { pub node: NodeId }
-
-/// Light payload: in M1 only the node that owns it.
-@derive(Copy, Eq, Show)
-pub struct Light { pub node: NodeId }
-
 /// Skin payload: in M1 only the node that owns it.
 @derive(Copy, Eq, Show)
 pub struct Skin { pub node: NodeId }

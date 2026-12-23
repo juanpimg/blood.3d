@@ -1,0 +1,10 @@
+Package {
+    name: "geometry_gallery"
+    version: "0.1.0"
+    entry: "geometry_gallery.main"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../../pkg/blood3d/geometry" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

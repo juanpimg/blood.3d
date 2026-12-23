@@ -43,3 +43,37 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
   y los conteos pinneados del manifiesto (71/87/97/58), que `tools/parity/check.sh`
   verifica. `D-09` fija el alcance (VSM nunca es P0) y el roadmap §3.3 lo
   registra como P2.
+
+## Correcciones de dueño en M2
+
+La regla dura "`blood3d.core` solo nombra `std`" (AGENTS.md raíz, §2.2) obliga a
+corregir el dueño de las familias que necesitan `math` o `color`. **No se duplica
+ningún tipo y no se cambia el tier**: solo cambia la columna `owner` del
+manifiesto para que apunte al paquete que de verdad implementa el adaptador.
+
+| Familia | Dueño en la semilla | Dueño real en M2 | Dónde vive |
+|---|---|---|---|
+| M-01 `Vector2/3/4` | `blood3d.core` | `blood3d.geometry` | reexportado tal cual desde `pkg/math`; `core` no puede nombrarlo |
+| M-02 `Matrix2/3/4` | `blood3d.core` | `blood3d.geometry` | `Mat2` es nuevo (`geometry.Mat2`), `Mat3/4` son de `math` |
+| M-03 `Quaternion` | `blood3d.core` | `blood3d.geometry` | `math.Quat` + `math.EulerRot`, sin envolver |
+| M-04 `Euler` | `blood3d.core` | `blood3d.geometry` | `geometry.Euler` (math solo trae `EulerRot`) |
+| M-05 `Color`, `ColorManagement` | `blood3d.core` | `blood3d.material` | `material.Color` sobre `color.Rgb`/`ColorSpace` |
+| M-06 `Box3, Sphere, Plane, Ray, Frustum` | `blood3d.core` | `blood3d.geometry` | `math.Aabb`/`math.Ray` reales; `Sphere`/`Plane` en `geometry`; `Frustum` en `scene` |
+
+Además:
+
+- **M-10 `MathUtils`** se queda en `blood3d.core`: son funciones escalares sobre
+  `std.f32`, sin `math`.
+- **M-20 `Uniform`, `UniformsGroup`** figuraba con dueño `blood3d.render`, pero
+  §6 de M2 lo entrega en `blood3d.shader`. El tipo vive ahí; `blood3d.render` lo
+  usará (y podrá reexportarlo) en M3/M4. La fila pasa a `covered` con dueño
+  `blood3d.shader` y nota, no se duplica el tipo.
+- **M-21 `Clock` y M-22 `Timer`** se entregan en `blood3d.core` porque son
+  relojes virtuales sobre `u64`, sin `math`. La fila de §6 de M2 los citaba como
+  extensiones de `scene`: la reconciliación está en `pkg/blood3d/core/AGENTS.md`
+  y `pkg/blood3d/scene/AGENTS.md`.
+- **M-23 `Curve, CurvePath` y M-24 `Shape, ShapePath, Path`** se entregan en
+  `blood3d.geometry` (no en `core`): usan `math.Vec2/3`.
+- **M-11 `Interpolant`** no está en esta lista: sigue siendo de M18 y la fila
+  sigue `pending`. M2 entrega el tipo puro `geometry.Interpolant` como
+  preparación, no como paridad cerrada.

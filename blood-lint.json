@@ -2,6 +2,7 @@
   "lexicon": true,
   "allow": [
     "lex_stutter_error",
-    "lex_stutter_type"
+    "lex_stutter_type",
+    "large_copy_struct"
   ]
 }

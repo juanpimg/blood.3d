@@ -1,0 +1,58 @@
+namespace blood3d.shader
+
+/// A minimal valid shader: one color parameter and a solid `shade` entry.
+/// `shade` reads the module's `params` binding, exactly like `pkg/shader`.
+priv fn solid_source() -> str {
+    "// @shader name(\"Solid\")
+struct Params {
+  // @color default(#3366ff) label(\"Fill\")
+  fill: vec3f,
+}
+fn shade(uv: vec2f, px: vec2f) -> vec4f {
+  return vec4f(params.fill, 1.0);
+}
+"
+}
+
+test "shader: a program loads, exposes its schema and renders on the CPU" {
+    let p = load("solid", solid_source())?
+    assert p.values().len() == 1u64
+    assert !p.gpu_safe()
+    let out = Vec.new<u8>()
+    p.render_cpu(4u64, 4u64, 0.0, mut out)?
+    assert out.len() == 4u64 * 4u64 * 4u64
+}
+
+test "shader: set routes by name and rejects an unknown one" {
+    let p = load("solid", solid_source())?
+    let before = p.values().len()
+    assert !p.set("nope", shader.vf1(1.0))
+    assert p.set("fill", shader.vf(3u8, 1.0, 0.0, 0.0, 0.0))
+    assert p.values().len() == before
+}
+
+test "shader: a broken source fails instead of trapping" {
+    let bad: Option<ShaderError> = try { load("bad", "fn shade( { ")?; Option.None }
+        catch { _ => Option.Some(ShaderError.InvalidSource { line: 0 }) }
+    assert bad is .Some
+}
+
+test "shader: the prelude is accepted by the parser" {
+    // The prelude is prepended to every module, so a shader that only calls it
+    // proves the helpers parse and link.
+    let src = "// @shader name(\"Prelude\")
+struct Params {
+  // @range(0, 2) step(0.01) default(1.0)
+  gain: f32,
+}
+fn shade(uv: vec2f, px: vec2f) -> vec4f {
+  let c = b3d_linear_to_srgb(vec3f(uv.x, uv.y, 0.5));
+  let l = b3d_luminance(c) * params.gain;
+  return vec4f(vec3f(b3d_saturate(l)), 1.0);
+}
+"
+    let p = load("prelude", src)?
+    let out = Vec.new<u8>()
+    p.render_cpu(2u64, 2u64, 0.0, mut out)?
+    assert out.len() == 16u64
+}

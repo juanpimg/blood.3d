@@ -1,0 +1,13 @@
+Package {
+    name: "data_smoke"
+    version: "0.1.0"
+    entry: "data_smoke.main"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../../pkg/blood3d/geometry" } }
+        Dep { name: "blood3d.material", source: .Path { path: "../../pkg/blood3d/material" } }
+        Dep { name: "blood3d.resource", source: .Path { path: "../../pkg/blood3d/resource" } }
+        Dep { name: "blood3d.scene", source: .Path { path: "../../pkg/blood3d/scene" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

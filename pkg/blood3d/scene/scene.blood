@@ -73,10 +73,10 @@ pub fn Scene.add_mesh(mut s: Scene, parent: NodeId, name: str,
 
 /// Adds a camera node and its camera store entry.
 pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str,
-                        desc: NodeDesc) -> NodeId fails { SceneError } {
+                        desc: NodeDesc, move cam: Camera) -> NodeId fails { SceneError } {
     if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
     let id = SceneGraph.add(mut s.graph, parent, desc, Payload.None)?
-    let cid = CameraId.from_handle(Store.insert(mut s.cameras, Camera { node: id }))
+    let cid = CameraId.from_handle(Store.insert(mut s.cameras, move cam))
     let _ = SceneGraph.set_payload(mut s.graph, id, Payload.Camera(cid))
     let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
     id
@@ -84,10 +84,10 @@ pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str,
 
 /// Adds a light node and its light store entry.
 pub fn Scene.add_light(mut s: Scene, parent: NodeId, name: str,
-                       desc: NodeDesc) -> NodeId fails { SceneError } {
+                       desc: NodeDesc, move light: Light) -> NodeId fails { SceneError } {
     if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
     let id = SceneGraph.add(mut s.graph, parent, desc, Payload.None)?
-    let lid = LightId.from_handle(Store.insert(mut s.lights, Light { node: id }))
+    let lid = LightId.from_handle(Store.insert(mut s.lights, move light))
     let _ = SceneGraph.set_payload(mut s.graph, id, Payload.Light(lid))
     let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
     id

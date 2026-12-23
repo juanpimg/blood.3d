@@ -1,0 +1,108 @@
+namespace data_smoke
+
+/// M2 data smoke test, without a GPU: it builds a cube and a sphere, one material
+/// per `MaterialKind`, a perspective camera and a directional light, then checks
+/// bounds, counts, projection, the material table and light validation. Returns 0
+/// when everything holds, or the number of the first failing check.
+pub fn main() -> u8 {
+    // 1. Geometry: a cube and a sphere with their exact counts.
+    let cube = blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1)
+    if cube.vertex_count() != 24u32 { return 1u8 }
+    if cube.index_count() != 36u32 { return 2u8 }
+    if cube.growths() != 0u32 { return 3u8 }
+    let sphere = blood3d.geometry.sphere(1.0, 8, 6)
+    if sphere.vertex_count() != 63u32 { return 4u8 }
+    if sphere.index_count() != 240u32 { return 5u8 }
+
+    // 2. Bounds: the unit cube is exactly [-0.5, 0.5] on every axis.
+    let b = cube.bounds()
+    if b.min.x != -0.5 || b.min.y != -0.5 || b.min.z != -0.5 { return 6u8 }
+    if b.max.x != 0.5 || b.max.y != 0.5 || b.max.z != 0.5 { return 7u8 }
+    if !b.contains(math.Vec3.ZERO) { return 8u8 }
+
+    // 3. Every MaterialKind has a shading model, and a material per kind validates.
+    if blood3d.material.MaterialKind.count() != 8u8 { return 9u8 }
+    let kinds: [blood3d.material.MaterialKind; 8] = blood3d.material.MATERIAL_KINDS
+    for k in kinds {
+        let m = blood3d.material.Material { kind: k }
+        if !blood3d.material.Material.validate(m) { return 10u8 }
+        let s = blood3d.material.ShadingModel.of(k)
+        if blood3d.material.ShadingModel.count() != 8u8 { return 11u8 }
+        if s != blood3d.material.ShadingModel.of(k) { return 12u8 }
+    }
+
+    // 4. A perspective camera projects and frustum-culls as documented.
+    let cam: Option<blood3d.scene.Camera> = try {
+        Option.Some(blood3d.scene.Camera.perspective(blood3d.scene.Perspective {
+            fov_y: std.f32.PI / 3.0
+            aspect: 16.0 / 9.0
+            z_near: 0.1
+            z_far: 100.0
+        })?)
+    } catch { blood3d.scene.CameraError.InvalidProjection => Option.None }
+    if cam is .None { return 13u8 }
+    let camera = cam ?? blood3d.scene.Camera.orthographic(blood3d.scene.Orthographic {
+        left: -1.0, right: 1.0, bottom: -1.0, top: 1.0, z_near: 0.1, z_far: 10.0
+    }) ?? return 13u8
+    if blood3d.scene.Camera.depth_range(camera) != blood3d.scene.DepthRange.ZeroToOne { return 14u8 }
+    let frustum = blood3d.scene.Camera.frustum(camera)
+    if !frustum.contains_point(math.Vec3.new(0.0, 0.0, -5.0)) { return 15u8 }
+    if frustum.contains_point(math.Vec3.new(0.0, 0.0, 5.0)) { return 16u8 }
+    if !frustum.intersects_aabb(b) { return 17u8 }
+
+    // 5. A directional light validates, and a bad cone is refused.
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let sun: Option<blood3d.scene.Light> = try {
+        Option.Some(blood3d.scene.Light.directional(white, 1.0)?)
+    } catch {
+        blood3d.scene.LightError.InvalidCone => Option.None
+        blood3d.scene.LightError.NegativeIntensity => Option.None
+        blood3d.scene.LightError.InvalidRange => Option.None
+    }
+    if sun is .None { return 18u8 }
+    let light = sun ?? blood3d.scene.Light.ambient(white, 1.0) ?? return 18u8
+    if blood3d.scene.Light.kind(light) != blood3d.scene.LightKind.Directional { return 19u8 }
+    // Every `LightError` variant is a refusal, so the catch is exhaustive by name.
+    let bad = try { blood3d.scene.Light.spot(white, 1.0, 0.0, 0.9, 0.1)?; false }
+        catch {
+            blood3d.scene.LightError.InvalidCone => true
+            blood3d.scene.LightError.NegativeIntensity => true
+            blood3d.scene.LightError.InvalidRange => true
+        }
+    if !bad { return 20u8 }
+
+    // 6. The resource budget refuses what does not fit and never traps.
+    let store = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(64))
+    let buffer = store.create_buffer(blood3d.resource.BufferDesc {
+        size: 64
+        usage: blood3d.resource.BufferUsage.VERTEX
+    })
+    if buffer.is_none() { return 21u8 }
+    if store.create_buffer(blood3d.resource.BufferDesc {
+        size: 1
+        usage: blood3d.resource.BufferUsage.VERTEX
+    }).is_some() { return 22u8 }
+    let audit = store.close()
+    if audit.budget_used != 64u64 { return 23u8 }
+
+    // 7. The geometry store closes with a zero audit after a release + gc.
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let id = geometries.insert(sphere)
+    if geometries.release(id) != .Some(0u32) { return 24u8 }
+    if geometries.gc() != 1u64 { return 25u8 }
+    let gaudit = geometries.close()
+    if gaudit.live != 0u64 { return 26u8 }
+    if gaudit.users != 0u64 { return 27u8 }
+
+    // 8. Clock and Timer are virtual: the same timestamps give the same time.
+    let clock = blood3d.core.Clock.with_auto_start(true)
+    let _ = clock.tick(1_000)
+    if clock.tick(1_001_000) != 1_000_000u64 { return 28u8 }
+    if clock.elapsed_ns() != 1_000_000u64 { return 29u8 }
+    let timer = blood3d.core.Timer.new(500)
+    if timer.tick(250) { return 30u8 }
+    if !timer.tick(250) { return 31u8 }
+    if !timer.finished() { return 32u8 }
+
+    0u8
+}

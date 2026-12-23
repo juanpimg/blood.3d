@@ -1,0 +1,98 @@
+namespace blood3d.scene
+
+test "camera: projection matches math and round-trips" {
+    let p = Perspective { fov_y: std.f32.PI / 3.0, aspect: 16.0 / 9.0, z_near: 0.1, z_far: 100.0 }
+    let c = Camera.perspective(p)?
+    assert near_mat4(c.projection_matrix(), math.Mat4.perspective_rh_zo(p.fov_y, p.aspect, p.z_near, p.z_far), 1.0e-6)
+    // `set_world` takes the camera-to-world matrix, so a camera at (0, 1, 5)
+    // looking at the origin is the inverse of `look_at_rh`.
+    let eye = math.Vec3.new(0.0, 1.0, 5.0)
+    let view = math.Mat4.look_at_rh(eye, math.Vec3.ZERO, math.Vec3.Y)
+    let world = math.Mat4.try_inverse(view) ?? math.Mat4.IDENTITY
+    assert c.set_world(world)
+    let vp = c.view_projection()
+    let inv = math.Mat4.try_inverse(vp) ?? math.Mat4.IDENTITY
+    assert near_identity(vp.mul(inv), 1.0e-4)
+
+    let f = c.frustum()
+    assert f.contains_point(math.Vec3.new(0.0, 0.0, 0.0))
+    assert !f.contains_point(math.Vec3.new(0.0, 0.0, 10.0))
+    assert f.intersects_aabb(math.Aabb.new(math.Vec3.new(-1.0, -1.0, -1.0), math.Vec3.new(1.0, 1.0, 1.0)))
+    assert !f.intersects_aabb(math.Aabb.new(math.Vec3.new(-1.0, -1.0, 10.0), math.Vec3.new(1.0, 1.0, 12.0)))
+}
+
+test "camera: invalid projections fail with a B3D code" {
+    let bad: Option<CameraError> = try { Camera.perspective(Perspective { z_near: 10.0, z_far: 1.0 })?; Option.None }
+        catch { e => Option.Some(e) }
+    assert bad == .Some(CameraError.InvalidProjection)
+    assert CameraError.InvalidProjection.b3d_id() == "B3D-0015"
+}
+
+test "camera: orthographic projection matches math" {
+    let o = Orthographic { left: -2.0, right: 2.0, bottom: -1.0, top: 1.0, z_near: 0.5, z_far: 20.0 }
+    let c = Camera.orthographic(o)?
+    assert near_mat4(c.projection_matrix(),
+        math.Mat4.orthographic_rh_zo(o.left, o.right, o.bottom, o.top, o.z_near, o.z_far), 1.0e-6)
+    let f = c.frustum()
+    assert f.contains_point(math.Vec3.new(0.0, 0.0, -1.0))
+    assert !f.contains_point(math.Vec3.new(0.0, 0.0, 1.0))
+}
+
+test "camera: depth range swaps the projection variant and sets the flag" {
+    let p = Perspective {}
+    let c = Camera.perspective(p)?
+    assert c.depth_range() == DepthRange.ZeroToOne
+    c.set_depth_range(DepthRange.NegativeOneToOne)
+    assert c.depth_range() == DepthRange.NegativeOneToOne
+    assert near_mat4(c.projection_matrix(),
+        math.Mat4.perspective_rh_no(p.fov_y, p.aspect, p.z_near, p.z_far), 1.0e-6)
+    c.set_depth_range(DepthRange.ZeroToOne)
+    assert near_mat4(c.projection_matrix(),
+        math.Mat4.perspective_rh_zo(p.fov_y, p.aspect, p.z_near, p.z_far), 1.0e-6)
+}
+
+test "camera: a singular world is refused and leaves the camera untouched" {
+    let c = Camera.perspective(Perspective {})?
+    let r0 = c.revision()
+    let singular = math.Mat4.from_scale(math.Vec3.new(1.0, 0.0, 1.0))
+    assert !c.set_world(singular)
+    assert c.revision() == r0
+    assert near_identity(c.view(), 1.0e-6)
+    assert c.set_world(math.Mat4.from_translation(math.Vec3.new(1.0, 2.0, 3.0)))
+    assert c.revision() > r0
+    assert near_mat4(c.view(), math.Mat4.from_translation(math.Vec3.new(-1.0, -2.0, -3.0)), 1.0e-6)
+}
+
+test "camera: setters validate and bump the revision" {
+    let c = Camera.perspective(Perspective {})?
+    let r0 = c.revision()
+    // `set_perspective` names only `CameraError.InvalidProjection`, so the catch
+    // arm must be exhaustive without a wildcard.
+    let bad: Option<CameraError> = try { c.set_perspective(Perspective { aspect: -1.0 })?; Option.None }
+        catch { e => Option.Some(e) }
+    assert bad == .Some(CameraError.InvalidProjection)
+    assert c.revision() == r0
+    c.set_perspective(Perspective { fov_y: 1.0 })?
+    assert c.revision() > r0
+    assert c.projection() is .Perspective
+}
+
+test "camera: projection validation rules" {
+    assert Perspective {}.validate()
+    assert !Perspective { fov_y: 0.0 }.validate()
+    assert !Perspective { fov_y: std.f32.PI }.validate()
+    assert !Perspective { aspect: 0.0 }.validate()
+    assert !Perspective { z_near: 0.0 }.validate()
+    assert !Perspective { z_near: 2.0, z_far: 1.0 }.validate()
+    assert Orthographic {}.validate()
+    assert !Orthographic { left: 1.0, right: -1.0 }.validate()
+    assert !Orthographic { bottom: 1.0, top: -1.0 }.validate()
+    assert !Orthographic { z_near: 5.0, z_far: 1.0 }.validate()
+}
+
+test "camera: layout is inside its ceiling and version" {
+    assert std.mem.size_of<Camera>() <= 256
+    assert std.mem.size_of<Camera>() == 228
+    assert Camera.LAYOUT_VERSION == 1u32
+    assert std.mem.size_of<CameraId>() == 8
+}

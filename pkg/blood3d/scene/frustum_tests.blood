@@ -1,0 +1,65 @@
+namespace blood3d.scene
+
+test "frustum: a plane group of a perspective camera rejects what is behind" {
+    let c = Camera.perspective(Perspective { fov_y: std.f32.PI / 2.0, aspect: 1.0, z_near: 1.0, z_far: 10.0 })?
+    let f = c.frustum()
+    assert f.contains_point(math.Vec3.new(0.0, 0.0, -5.0))
+    assert !f.contains_point(math.Vec3.new(0.0, 0.0, 5.0))
+    assert !f.contains_point(math.Vec3.new(0.0, 0.0, -0.5))
+    assert !f.contains_point(math.Vec3.new(0.0, 0.0, -20.0))
+    assert !f.contains_point(math.Vec3.new(10.0, 0.0, -5.0))
+}
+
+test "frustum: both depth conventions agree on what is inside" {
+    let c = Camera.perspective(Perspective { fov_y: std.f32.PI / 2.0, aspect: 1.0, z_near: 1.0, z_far: 10.0 })?
+    let zo = c.frustum()
+    c.set_depth_range(DepthRange.NegativeOneToOne)
+    let no = c.frustum()
+    // The camera looks down -Z from the origin, so the frustum starts one unit
+    // ahead: the near plane is at z = -z_near and its inward normal points to +Z.
+    let probes: [math.Vec3; 5] = [
+        math.Vec3.new(0.0, 0.0, -5.0),
+        math.Vec3.new(0.0, 0.0, 5.0),
+        math.Vec3.new(0.0, 0.0, -0.5),
+        math.Vec3.new(0.0, 0.0, -20.0),
+        math.Vec3.new(10.0, 0.0, -5.0),
+    ]
+    for p in probes { assert zo.contains_point(p) == no.contains_point(p) }
+    assert zo.contains_point(math.Vec3.new(0.0, 0.0, -5.0))
+    assert !zo.contains_point(math.Vec3.new(0.0, 0.0, 5.0))
+    assert !zo.contains_point(math.Vec3.new(0.0, 0.0, -0.5))
+    assert !zo.contains_point(math.Vec3.new(0.0, 0.0, -20.0))
+}
+
+test "frustum: planes point inwards and are unit length" {
+    let c = Camera.perspective(Perspective {})?
+    let f = c.frustum()
+    for which in [
+        FrustumPlane.Left, FrustumPlane.Right, FrustumPlane.Bottom,
+        FrustumPlane.Top, FrustumPlane.Near, FrustumPlane.Far,
+    ] {
+        let p = f.plane(which)
+        assert std.f32.abs(p.normal.length() - 1.0) < 1.0e-5
+        // A point five units ahead of an identity camera is inside every plane.
+        assert p.distance_to_point(math.Vec3.new(0.0, 0.0, -5.0)) >= 0.0
+    }
+    assert FRUSTUM_PLANE_COUNT == 6u64
+}
+
+test "frustum: spheres and boxes are tested conservatively" {
+    let c = Camera.perspective(Perspective { fov_y: std.f32.PI / 2.0, aspect: 1.0, z_near: 1.0, z_far: 10.0 })?
+    let f = c.frustum()
+    let inside = blood3d.geometry.Sphere { center: math.Vec3.new(0.0, 0.0, -5.0), radius: 0.5 }
+    assert f.intersects_sphere(inside)
+    let outside = blood3d.geometry.Sphere { center: math.Vec3.new(0.0, 0.0, 50.0), radius: 24.0 }
+    assert !f.intersects_sphere(outside)
+    let straddling = blood3d.geometry.Sphere { center: math.Vec3.new(0.0, 0.0, -5.0), radius: 100.0 }
+    assert f.intersects_sphere(straddling)
+    assert !f.intersects_aabb(math.Aabb.EMPTY)
+}
+
+test "frustum: a degenerate matrix never rejects geometry" {
+    let f = Frustum.from_view_projection(math.Mat4.from_scale(math.Vec3.ZERO))
+    assert f.contains_point(math.Vec3.ZERO)
+    assert f.contains_point(math.Vec3.splat(1000.0))
+}

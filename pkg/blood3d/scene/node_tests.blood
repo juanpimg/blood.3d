@@ -13,8 +13,8 @@ test "node: node layout v1 fits the 192 byte ceiling" {
     assert std.mem.size_of<LightId>() == 8u64
     assert NODE_NONE.is_none()
     assert MESH_NONE.is_none()
-    assert CAMERA_NONE.is_none()
-    assert LIGHT_NONE.is_none()
+    assert CAMERA_ID_NONE.is_none()
+    assert LIGHT_ID_NONE.is_none()
     assert !(NodeId { index: 0u32, generation: 1u32 }).is_none()
 }
 

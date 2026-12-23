@@ -1,0 +1,83 @@
+namespace blood3d.resource
+
+/// Creation parameters of a buffer.
+@derive(Copy, Eq)
+pub struct BufferDesc {
+    /// Size in bytes; `0` is rejected by `ResourceStore.create_buffer`.
+    pub size: u64
+    /// Usages the buffer is created for.
+    pub usage: BufferUsage
+}
+
+/// Creation parameters of a texture.
+@derive(Copy, Eq)
+pub struct TextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Storage format of every texel.
+    pub format: TextureFormat
+    /// Usages the texture is created for.
+    pub usage: TextureUsage
+    /// Number of mip levels, `1..=mip_count`.
+    pub mip_levels: u32 = 1
+    /// Sample count; `1` (or a power of two when multisampled).
+    pub samples: u32 = 1
+}
+
+/// Full mip chain length of a `width x height` texture: `floor(log2(max(w, h))) + 1`.
+pub fn TextureDesc.mip_count(d: TextureDesc) -> u32 {
+    let largest = if d.width > d.height { d.width } else { d.height }
+    let levels = 1u32
+    let size = largest
+    while size > 1u32 {
+        size = size / 2u32
+        levels += 1u32
+    }
+    levels
+}
+
+/// True when `d` is a legal CPU texture description:
+/// non-zero dimensions, `1 <= mip_levels <= mip_count`, a power-of-two `samples`,
+/// and a multisampled texture limited to one mip and the render-attachment usage.
+pub fn TextureDesc.validate(d: TextureDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 { return false }
+    if d.mip_levels == 0u32 || d.mip_levels > d.mip_count() { return false }
+    if d.samples == 0u32 { return false }
+    if !blood3d.core.is_power_of_two(d.samples.to_u64()) { return false }
+    if d.samples > 1u32 {
+        if d.mip_levels != 1u32 { return false }
+        if !d.usage.has(TextureUsage.RENDER_ATTACHMENT) { return false }
+    }
+    true
+}
+
+/// Total bytes of `d`: every mip level down the chain, times `samples` when
+/// multisampled. Returns 0 for an invalid description.
+pub fn TextureDesc.byte_size(d: TextureDesc) -> u64 {
+    if !d.validate() { return 0u64 }
+    let bpp = d.format.bytes_per_pixel().to_u64()
+    let levels = d.mip_levels
+    let total = 0u64
+    let level = 0u32
+    while level < levels {
+        let w = level_size(d.width, level)
+        let h = level_size(d.height, level)
+        total += w.to_u64() * h.to_u64() * bpp
+        level += 1u32
+    }
+    total * d.samples.to_u64()
+}
+
+/// Size in texels of one axis at mip `level`, never below 1.
+fn level_size(base: u32, level: u32) -> u32 {
+    let size = base
+    let i = 0u32
+    while i < level {
+        size = size / 2u32
+        if size == 0u32 { return 1u32 }
+        i += 1u32
+    }
+    if size == 0u32 { 1u32 } else { size }
+}

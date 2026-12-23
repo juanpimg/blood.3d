@@ -1,0 +1,138 @@
+namespace blood3d.material
+
+/// What a material *is*. The enum is closed: D-05 resolves the variant at
+/// compile time and the renderer's exhaustive `match` is the dispatch table.
+@derive(Copy, Eq, Show)
+pub enum MaterialKind {
+    /// Unlit color, no shading.
+    Unlit
+    /// Metallic-roughness PBR.
+    Pbr
+    /// Blinn-Phong.
+    Phong
+    /// Lambert diffuse.
+    Lambert
+    /// Normal as color, for debugging.
+    Normal
+    /// Depth-only, for shadow and depth prepasses.
+    Depth
+    /// Line segments.
+    Line
+    /// Point sprites.
+    Points
+}
+
+/// Which shading routine the rasterizer runs. It is 1:1 with `MaterialKind` in
+/// M2 on purpose: the simplest checkable contract. Splitting into 1:N needs a
+/// written decision and a test.
+@derive(Copy, Eq, Show)
+pub enum ShadingModel {
+    /// The unlit routine.
+    Unlit
+    /// The PBR routine.
+    Pbr
+    /// The Phong routine.
+    Phong
+    /// The Lambert routine.
+    Lambert
+    /// The normal-visualization routine.
+    Normal
+    /// The depth-only routine.
+    Depth
+    /// The line routine.
+    Line
+    /// The point routine.
+    Points
+}
+
+/// Every `MaterialKind`, in index order. The shading table is indexed by the
+/// same positions.
+pub const MATERIAL_KINDS: [MaterialKind; 8] = [
+    MaterialKind.Unlit, MaterialKind.Pbr, MaterialKind.Phong, MaterialKind.Lambert,
+    MaterialKind.Normal, MaterialKind.Depth, MaterialKind.Line, MaterialKind.Points,
+]
+
+/// Every `ShadingModel`, in index order.
+pub const SHADING_MODELS: [ShadingModel; 8] = [
+    ShadingModel.Unlit, ShadingModel.Pbr, ShadingModel.Phong, ShadingModel.Lambert,
+    ShadingModel.Normal, ShadingModel.Depth, ShadingModel.Line, ShadingModel.Points,
+]
+
+/// Number of material kinds.
+pub fn MaterialKind.count() -> u8 { 8u8 }
+
+/// Number of shading models.
+pub fn ShadingModel.count() -> u8 { 8u8 }
+
+/// The shading routine of `kind`. In M2 it is the identity mapping.
+pub fn ShadingModel.of(kind: MaterialKind) -> ShadingModel {
+    match kind {
+        .Unlit => ShadingModel.Unlit
+        .Pbr => ShadingModel.Pbr
+        .Phong => ShadingModel.Phong
+        .Lambert => ShadingModel.Lambert
+        .Normal => ShadingModel.Normal
+        .Depth => ShadingModel.Depth
+        .Line => ShadingModel.Line
+        .Points => ShadingModel.Points
+    }
+}
+
+/// Stable index of `s` for the rasterizer's dispatch table.
+pub fn ShadingModel.to_index(s: ShadingModel) -> u8 {
+    match s {
+        .Unlit => 0u8
+        .Pbr => 1u8
+        .Phong => 2u8
+        .Lambert => 3u8
+        .Normal => 4u8
+        .Depth => 5u8
+        .Line => 6u8
+        .Points => 7u8
+    }
+}
+
+/// The shading model at `i`, or `.None` when `i` is out of range.
+pub fn ShadingModel.from_index(i: u8) -> Option<ShadingModel> {
+    if i.to_u64() >= 8u64 { return .None }
+    .Some(SHADING_MODELS[i.to_u64()])
+}
+
+/// How a material treats alpha.
+@derive(Copy, Eq, Show)
+pub enum AlphaMode {
+    /// Alpha is ignored; the surface is fully opaque.
+    Opaque
+    /// Alpha below `alpha_cutoff` discards the fragment, the rest is opaque.
+    Mask
+    /// Alpha is blended with the framebuffer.
+    Blend
+}
+
+/// Blend equation of a transparent material.
+@derive(Copy, Eq, Show)
+pub enum Blend {
+    /// No blending; the surface writes its color directly.
+    None
+    /// Straight (non-premultiplied) alpha over the destination.
+    Normal
+    /// Additive.
+    Additive
+    /// Subtractive.
+    Subtractive
+    /// Multiplicative.
+    Multiply
+    /// Premultiplied alpha over the destination.
+    Premultiplied
+}
+
+/// Which faces are culled.
+@derive(Copy, Eq, Show)
+pub enum Cull {
+    /// Draw both sides.
+    None
+    /// Cull front faces.
+    Front
+    /// Cull back faces (the default).
+    Back
+}

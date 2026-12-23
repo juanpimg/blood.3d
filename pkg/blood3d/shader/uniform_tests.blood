@@ -1,0 +1,100 @@
+namespace blood3d.shader
+
+test "shader: uniform offsets follow WGSL alignment" {
+    let g = UniformsGroup.new(1)
+    assert g.add("time", UniformKind.F32)? == 0
+    assert g.add("resolution", UniformKind.F32x2)? == 8
+    assert g.add("eye", UniformKind.F32x3)? == 16
+    assert g.add("bias", UniformKind.F32)? == 28
+    assert g.add("model", UniformKind.Mat4)? == 32
+    assert g.size() == 96
+    assert g.size() % 16 == 0
+    assert g.offset_of("model") == .Some(32)
+    assert g.len() == 5u64
+    assert g.binding() == 1
+}
+
+test "shader: explicit misaligned uniform is rejected" {
+    let g = UniformsGroup.new(0)
+    let r: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "bad", kind: UniformKind.Mat4, offset: 2, size: 64 })?; Option.None
+    } catch { e => Option.Some(e) }
+    assert r == .Some(ShaderError.Misaligned { offset: 2, alignment: 16 })
+}
+
+test "shader: a duplicate name is rejected with its length" {
+    let g = UniformsGroup.new(0)
+    assert g.add("time", UniformKind.F32)? == 0
+    let dup: Option<ShaderError> = try { g.add("time", UniformKind.F32)?; Option.None }
+        catch { e => Option.Some(e) }
+    assert dup == .Some(ShaderError.DuplicateName { name_len: 4 })
+    let dup_explicit: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "time", kind: UniformKind.F32, offset: 16, size: 4 })?; Option.None
+    } catch { e => Option.Some(e) }
+    assert dup_explicit == .Some(ShaderError.DuplicateName { name_len: 4 })
+}
+
+test "shader: an overlapping explicit uniform is rejected" {
+    let g = UniformsGroup.new(0)
+    assert g.add("eye", UniformKind.F32x4)? == 0
+    let overlap: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "other", kind: UniformKind.F32x2, offset: 8, size: 8 })?; Option.None
+    } catch { e => Option.Some(e) }
+    assert overlap == .Some(ShaderError.Overlap { offset: 8, size: 8 })
+}
+
+test "shader: a group over the 64 KiB binding limit fails" {
+    let g = UniformsGroup.new(0)
+    let failed = false
+    let i = 0u32
+    while i < 1100u32 {
+        let name = uniform_name(i)
+        let added = try { g.add(name, UniformKind.Mat4)?; true }
+            catch { ShaderError.TooLarge { .. } => false, _ => ? }
+        if !added { failed = true; break }
+        i += 1u32
+    }
+    assert failed
+    assert g.size() <= MAX_UNIFORM_BYTES
+}
+
+test "shader: uniform kinds report the WGSL byte size and alignment" {
+    assert UniformKind.F32.byte_size() == 4
+    assert UniformKind.F32x2.byte_size() == 8
+    assert UniformKind.F32x3.byte_size() == 12
+    assert UniformKind.F32x4.byte_size() == 16
+    assert UniformKind.Mat3.byte_size() == 48
+    assert UniformKind.Mat4.byte_size() == 64
+    assert UniformKind.U32.byte_size() == 4
+    assert UniformKind.I32.byte_size() == 4
+    assert UniformKind.F32.alignment() == 4
+    assert UniformKind.F32x2.alignment() == 8
+    assert UniformKind.F32x3.alignment() == 16
+    assert UniformKind.F32x4.alignment() == 16
+    assert UniformKind.Mat3.alignment() == 16
+    assert UniformKind.Mat4.alignment() == 16
+}
+
+test "shader: the prelude is versioned and names its helpers" {
+    assert PRELUDE_VERSION == 1u32
+    assert PRELUDE.contains("b3d_saturate")
+    assert PRELUDE.contains("b3d_srgb_to_linear")
+    assert PRELUDE.contains("b3d_linear_to_srgb")
+    assert PRELUDE.contains("b3d_luminance")
+    assert PRELUDE.contains("0.2126")
+}
+
+test "shader: error codes are stable" {
+    assert ShaderError.Misaligned { offset: 0, alignment: 16 }.b3d_id() == "B3D-0010"
+    assert ShaderError.DuplicateName { name_len: 1 }.b3d_id() == "B3D-0011"
+    assert ShaderError.TooLarge { size: 1 }.b3d_id() == "B3D-0012"
+    assert ShaderError.Overlap { offset: 0, size: 1 }.b3d_id() == "B3D-0013"
+}
+
+/// A distinct name like `u0`, `u1`, ... for the size-limit test.
+priv fn uniform_name(i: u32) -> str {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("u")
+    bytes.push_u64(i.to_u64())
+    bytes.to_str() ?? "u"
+}

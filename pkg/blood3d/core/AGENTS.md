@@ -18,6 +18,12 @@ congelados en M0 y documentados en `docs/layouts.md`.
   `with(a, h, f)`, `with_mut(mut a, h, f)` (edición mutable por handle; `f` no
   corre si el handle no resuelve), `for_each(a, f)`, `for_each_mut(mut a, f)`,
   `clear(mut a)`, `len(a)` y `contains(a, h)`.
+- `MathUtils` escalar (M2): `DEG2RAD`, `RAD2DEG`, `EPSILON`, `deg_to_rad`,
+  `rad_to_deg`, `clamp`, `lerp`, `inverse_lerp`, `smoothstep`, `ping_pong`,
+  `euclidean_mod`, `is_power_of_two`, `next_power_of_two`,
+  `approximate_eq`. Todo sobre `std.f32`: `core` no nombra `math`.
+- `Clock` y `Timer` (M2): reloj y temporizador **virtuales**. El host pasa
+  `now_ns`; nunca se lee el reloj del sistema.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -48,6 +54,21 @@ Todo item `pub` lleva doc comment `///`.
   `mut T` genérico en la misma llamada al closure. `Handle` es `Copy`, así
   que `move` no cambia la semántica; el test de la property lo cubre.
 - Sin globales mutables ni singletons: todo estado es explícito.
+
+## Adiciones de M2
+
+- **`Arena.with_mut`** edita in situ y devuelve el valor del closure; `.None`
+  si el handle no resuelve. No saca el valor de la arena, así que no mueve ni
+  cambia la generación.
+- **`Clock`/`Timer` son virtuales por contrato.** `Clock.tick(now_ns)`
+  deriva el delta del timestamp del host; sin auto-start y parado devuelve 0 y
+  no muta nada; un `now_ns` menor que el último no genera delta negativo.
+  `Timer.tick(dt_ns)` devuelve `true` exactamente una vez al cruzar la
+  duración y queda agotado hasta `reset`. Hay un test de determinismo: la misma
+  secuencia de timestamps da el mismo `elapsed_ns`.
+- **`MathUtils` no exporta `math`.** `clamp`/`lerp`/`smoothstep`/`ping_pong`/
+  `euclidean_mod` son funciones escalares sobre `f32`; los tipos vectoriales y
+  matriciales son de `math` y se usan directamente en `geometry`/`scene`.
 
 ## Layouts (M0, congelados)
 

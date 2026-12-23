@@ -1,0 +1,230 @@
+namespace blood3d.scene
+
+// M2 scope of `blood3d.scene`: the camera, the frustum and the stores that own
+// them. The node graph (`NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`) belongs
+// to M1 and lives in its own files; nothing here depends on it.
+
+/// Projection of a camera. The enum is closed in M2: adding a projection is a
+/// layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
+@derive(Copy, Eq)
+pub enum Projection {
+    /// Perspective projection.
+    Perspective(Perspective)
+    /// Orthographic projection.
+    Orthographic(Orthographic)
+}
+
+/// Depth convention of the projection matrix.
+@derive(Copy, Eq, Show)
+pub enum DepthRange {
+    /// `z` in `[0, 1]` (D-07, the default; WebGPU).
+    ZeroToOne
+    /// `z` in `[-1, 1]` (the WebGL2 variant).
+    NegativeOneToOne
+}
+
+/// Perspective projection parameters. `fov_y` is the vertical field of view in
+/// radians (default 50°).
+@repr(C)
+@derive(Copy, Eq)
+pub struct Perspective {
+    /// Vertical field of view, in radians, in `(0, PI)`.
+    pub fov_y: f32 = 0.8726646
+    /// Width over height; must be positive.
+    pub aspect: f32 = 1.0
+    /// Near plane distance; must be positive and less than `z_far`.
+    pub z_near: f32 = 0.1
+    /// Far plane distance; must be greater than `z_near`.
+    pub z_far: f32 = 1000.0
+}
+
+/// Orthographic projection parameters.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Orthographic {
+    /// Left plane.
+    pub left: f32 = -1.0
+    /// Right plane; must be greater than `left`.
+    pub right: f32 = 1.0
+    /// Bottom plane.
+    pub bottom: f32 = -1.0
+    /// Top plane; must be greater than `bottom`.
+    pub top: f32 = 1.0
+    /// Near plane distance; must be positive and less than `z_far`.
+    pub z_near: f32 = 0.1
+    /// Far plane distance; must be greater than `z_near`.
+    pub z_far: f32 = 1000.0
+}
+
+/// True when `p` is a legal perspective projection: `0 < fov_y < PI`,
+/// `aspect > 0` and `0 < z_near < z_far`.
+pub fn Perspective.validate(p: Perspective) -> bool {
+    if !std.f32.is_finite(p.fov_y) || !(p.fov_y > 0.0) || !(p.fov_y < std.f32.PI) { return false }
+    if !std.f32.is_finite(p.aspect) || !(p.aspect > 0.0) { return false }
+    if !std.f32.is_finite(p.z_near) || !(p.z_near > 0.0) { return false }
+    if !std.f32.is_finite(p.z_far) || !(p.z_far > p.z_near) { return false }
+    true
+}
+
+/// True when `o` is a legal orthographic projection: `left < right`,
+/// `bottom < top` and `0 < z_near < z_far`.
+pub fn Orthographic.validate(o: Orthographic) -> bool {
+    if !std.f32.is_finite(o.left) || !std.f32.is_finite(o.right) { return false }
+    if !(o.left < o.right) { return false }
+    if !std.f32.is_finite(o.bottom) || !std.f32.is_finite(o.top) { return false }
+    if !(o.bottom < o.top) { return false }
+    if !std.f32.is_finite(o.z_near) || !(o.z_near > 0.0) { return false }
+    if !std.f32.is_finite(o.z_far) || !(o.z_far > o.z_near) { return false }
+    true
+}
+
+/// Error of building or reconfiguring a camera.
+@derive(Copy, Eq, Show)
+pub enum CameraError {
+    /// The projection parameters do not validate.
+    InvalidProjection
+}
+
+/// Stable diagnostic code of `e`: `B3D-0015`.
+pub fn CameraError.b3d_id(e: CameraError) -> str {
+    match e {
+        .InvalidProjection => "B3D-0015",
+    }
+}
+
+/// Bit 0 of `Camera.flags`: set when the depth range is `NegativeOneToOne`.
+const FLAG_NEGATIVE_ONE_TO_ONE: u32 = 1u32
+
+/// A camera: its projection, the three matrices the renderer needs and the
+/// revision that tells it when to re-upload them.
+///
+/// The layout is final in M2 (`LAYOUT_VERSION = 1`, 232 B, ceiling 256 B):
+/// `Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
+@repr(C)
+pub struct Camera {
+    projection: Projection
+    view: math.Mat4
+    proj: math.Mat4
+    view_proj: math.Mat4
+    revision: u32
+    flags: u32
+}
+
+/// Version of the frozen `Camera` layout.
+pub const Camera.LAYOUT_VERSION: u32 = 1u32
+
+/// A camera with `p` as its projection and an identity world.
+pub fn Camera.perspective(p: Perspective) -> Camera fails { CameraError } {
+    if !p.validate() { fail .InvalidProjection }
+    Camera {
+        projection: Projection.Perspective(p)
+        view: math.Mat4.IDENTITY
+        proj: math.Mat4.perspective_rh_zo(p.fov_y, p.aspect, p.z_near, p.z_far)
+        view_proj: math.Mat4.perspective_rh_zo(p.fov_y, p.aspect, p.z_near, p.z_far)
+        revision: 0u32
+        flags: 0u32
+    }
+}
+
+/// A camera with `o` as its projection and an identity world.
+pub fn Camera.orthographic(o: Orthographic) -> Camera fails { CameraError } {
+    if !o.validate() { fail .InvalidProjection }
+    Camera {
+        projection: Projection.Orthographic(o)
+        view: math.Mat4.IDENTITY
+        proj: math.Mat4.orthographic_rh_zo(o.left, o.right, o.bottom, o.top, o.z_near, o.z_far)
+        view_proj: math.Mat4.orthographic_rh_zo(o.left, o.right, o.bottom, o.top, o.z_near, o.z_far)
+        revision: 0u32
+        flags: 0u32
+    }
+}
+
+/// The camera's projection.
+pub fn Camera.projection(c: Camera) -> Projection { c.projection }
+
+/// The depth convention the projection matrix uses.
+pub fn Camera.depth_range(c: Camera) -> DepthRange {
+    if (c.flags & FLAG_NEGATIVE_ONE_TO_ONE) == FLAG_NEGATIVE_ONE_TO_ONE {
+        return DepthRange.NegativeOneToOne
+    }
+    DepthRange.ZeroToOne
+}
+
+/// Switches the depth convention and rebuilds the projection matrix. The world
+/// is unchanged, so the view stays valid.
+pub fn Camera.set_depth_range(mut c: Camera, r: DepthRange) {
+    c.flags = if r == DepthRange.NegativeOneToOne {
+        c.flags | FLAG_NEGATIVE_ONE_TO_ONE
+    } else {
+        c.flags & (std.u32.MAX ^ FLAG_NEGATIVE_ONE_TO_ONE)
+    }
+    c.proj = projection_matrix_for(c.projection, r)
+    c.view_proj = c.proj.mul(c.view)
+    c.revision += 1u32
+}
+
+/// Replaces the perspective parameters. Fails with `InvalidProjection` and leaves
+/// the camera untouched when they do not validate.
+pub fn Camera.set_perspective(mut c: Camera, p: Perspective) fails { CameraError } {
+    if !p.validate() { fail .InvalidProjection }
+    c.projection = Projection.Perspective(p)
+    c.proj = projection_matrix_for(c.projection, c.depth_range())
+    c.view_proj = c.proj.mul(c.view)
+    c.revision += 1u32
+}
+
+/// Replaces the orthographic parameters. Fails with `InvalidProjection` and
+/// leaves the camera untouched when they do not validate.
+pub fn Camera.set_orthographic(mut c: Camera, o: Orthographic) fails { CameraError } {
+    if !o.validate() { fail .InvalidProjection }
+    c.projection = Projection.Orthographic(o)
+    c.proj = projection_matrix_for(c.projection, c.depth_range())
+    c.view_proj = c.proj.mul(c.view)
+    c.revision += 1u32
+}
+
+/// Sets the world matrix and derives the view from it (`view = inverse(world)`).
+/// Returns false, leaving the camera untouched, when `world` is singular.
+pub fn Camera.set_world(mut c: Camera, world: math.Mat4) -> bool {
+    let inv = match world.try_inverse() {
+        .Some(m) => m
+        .None => return false,
+    }
+    c.view = inv
+    c.view_proj = c.proj.mul(inv)
+    c.revision += 1u32
+    true
+}
+
+/// The world-to-view matrix.
+pub fn Camera.view(c: Camera) -> math.Mat4 { c.view }
+
+/// The projection matrix, in the camera's depth convention.
+pub fn Camera.projection_matrix(c: Camera) -> math.Mat4 { c.proj }
+
+/// `proj * view`: the matrix that takes world space to clip space.
+pub fn Camera.view_projection(c: Camera) -> math.Mat4 { c.view_proj }
+
+/// The six frustum planes of the camera's current `view_projection`, in the
+/// camera's own depth convention.
+pub fn Camera.frustum(c: Camera) -> Frustum {
+    from_view_projection_range(c.view_proj, c.depth_range())
+}
+
+/// Revision of the camera's matrices: it rises with every mutation that changes
+/// them.
+pub fn Camera.revision(c: Camera) -> u32 { c.revision }
+
+/// Builds the projection matrix of `p` in the depth convention `r`.
+fn projection_matrix_for(p: Projection, r: DepthRange) -> math.Mat4 {
+    match p {
+        .Perspective(v) => match r {
+            .ZeroToOne => math.Mat4.perspective_rh_zo(v.fov_y, v.aspect, v.z_near, v.z_far)
+            .NegativeOneToOne => math.Mat4.perspective_rh_no(v.fov_y, v.aspect, v.z_near, v.z_far)
+        }
+        .Orthographic(v) => match r {
+            .ZeroToOne => math.Mat4.orthographic_rh_zo(v.left, v.right, v.bottom, v.top, v.z_near, v.z_far)
+            .NegativeOneToOne => math.Mat4.orthographic_rh_no(v.left, v.right, v.bottom, v.top, v.z_near, v.z_far)
+        }
+    }
+}

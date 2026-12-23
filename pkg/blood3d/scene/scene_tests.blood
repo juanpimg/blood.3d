@@ -44,7 +44,7 @@ test "scene: destroy_node frees the payloads of the subtree" {
     let r = Scene.root(s)
     let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
     let m = Scene.add_mesh(mut s, g, "m", NodeDesc {})?
-    let c = Scene.add_camera(mut s, g, "c", NodeDesc {})?
+    let c = Scene.add_camera(mut s, g, "c", NodeDesc {}, Camera.perspective(Perspective {})?)?
     assert Scene.set_user_data(mut s, m, UserData { tag: 1u32, value: 9u64 })
     assert Scene.audit(s).user_data == 1u64
     assert Scene.destroy_node(mut s, g) == 3u64
@@ -62,8 +62,8 @@ test "scene: close empties every store and leaves zero remaining" {
     let r = Scene.root(s)
     let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
     let m = Scene.add_mesh(mut s, g, "m", NodeDesc {})?
-    let _c = Scene.add_camera(mut s, g, "c", NodeDesc {})?
-    let _l = Scene.add_light(mut s, g, "l", NodeDesc {})?
+    let _c = Scene.add_camera(mut s, g, "c", NodeDesc {}, Camera.perspective(Perspective {})?)?
+    let _l = Scene.add_light(mut s, g, "l", NodeDesc {}, Light.ambient(blood3d.material.Color.linear(1.0, 1.0, 1.0), 1.0)?)?
     let _sk = Store.insert(mut s.skins, Skin { node: m })
     let _mo = Store.insert(mut s.morphs, Morph { node: m })
     let _in = Store.insert(mut s.instances, Instance { node: m })
@@ -293,14 +293,14 @@ test "scene: property - destroy_node leaves no payload behind" {
                             model_meshes += 1u64
                         }
                         2u64 => {
-                            let n = Scene.add_camera(mut s, parent, "c", NodeDesc {}) ?? NODE_NONE
+                            let n = Scene.add_camera(mut s, parent, "c", NodeDesc {}, Camera.perspective(Perspective {})?) ?? NODE_NONE
                             assert !n.is_none()
                             ids.push(n)
                             model_nodes += 1u64
                             model_cameras += 1u64
                         }
                         _ => {
-                            let n = Scene.add_light(mut s, parent, "l", NodeDesc {}) ?? NODE_NONE
+                            let n = Scene.add_light(mut s, parent, "l", NodeDesc {}, Light.ambient(blood3d.material.Color.linear(1.0, 1.0, 1.0), 1.0)?) ?? NODE_NONE
                             assert !n.is_none()
                             ids.push(n)
                             model_nodes += 1u64

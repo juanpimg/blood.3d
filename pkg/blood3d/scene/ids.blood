@@ -16,20 +16,6 @@ pub struct MeshId { index: u32, generation: u32 }
 /// The empty `MeshId`: it names no mesh.
 pub const MESH_NONE: MeshId = MeshId { index: std.u32.MAX, generation: 0u32 }
 
-/// Generational id of a camera entry inside one camera store.
-@derive(Copy, Eq, Hash, Show)
-pub struct CameraId { index: u32, generation: u32 }
-
-/// The empty `CameraId`: it names no camera.
-pub const CAMERA_NONE: CameraId = CameraId { index: std.u32.MAX, generation: 0u32 }
-
-/// Generational id of a light entry inside one light store.
-@derive(Copy, Eq, Hash, Show)
-pub struct LightId { index: u32, generation: u32 }
-
-/// The empty `LightId`: it names no light.
-pub const LIGHT_NONE: LightId = LightId { index: std.u32.MAX, generation: 0u32 }
-
 /// Logical slot of `id`.
 pub fn NodeId.index(id: NodeId) -> u32 { id.index }
 
@@ -48,24 +34,6 @@ pub fn MeshId.generation(id: MeshId) -> u32 { id.generation }
 
 /// True when `id` is the empty id.
 pub fn MeshId.is_none(id: MeshId) -> bool { id.index == std.u32.MAX }
-
-/// Logical slot of `id`.
-pub fn CameraId.index(id: CameraId) -> u32 { id.index }
-
-/// Generation of `id`.
-pub fn CameraId.generation(id: CameraId) -> u32 { id.generation }
-
-/// True when `id` is the empty id.
-pub fn CameraId.is_none(id: CameraId) -> bool { id.index == std.u32.MAX }
-
-/// Logical slot of `id`.
-pub fn LightId.index(id: LightId) -> u32 { id.index }
-
-/// Generation of `id`.
-pub fn LightId.generation(id: LightId) -> u32 { id.generation }
-
-/// True when `id` is the empty id.
-pub fn LightId.is_none(id: LightId) -> bool { id.index == std.u32.MAX }
 
 /// Handle of `id` in the arena that issued it.
 fn NodeId.handle(id: NodeId) -> blood3d.core.Handle {
@@ -88,21 +56,13 @@ fn MeshId.from_handle(h: blood3d.core.Handle) -> MeshId {
 }
 
 /// Handle of `id` in the arena that issued it.
-fn CameraId.handle(id: CameraId) -> blood3d.core.Handle {
-    blood3d.core.Handle.new(id.index, id.generation)
-}
+fn CameraId.handle(id: CameraId) -> blood3d.core.Handle { id.h }
 
 /// `CameraId` behind `h`.
-fn CameraId.from_handle(h: blood3d.core.Handle) -> CameraId {
-    CameraId { index: h.index, generation: h.generation }
-}
+fn CameraId.from_handle(h: blood3d.core.Handle) -> CameraId { CameraId { h } }
 
 /// Handle of `id` in the arena that issued it.
-fn LightId.handle(id: LightId) -> blood3d.core.Handle {
-    blood3d.core.Handle.new(id.index, id.generation)
-}
+fn LightId.handle(id: LightId) -> blood3d.core.Handle { id.h }
 
 /// `LightId` behind `h`.
-fn LightId.from_handle(h: blood3d.core.Handle) -> LightId {
-    LightId { index: h.index, generation: h.generation }
-}
+fn LightId.from_handle(h: blood3d.core.Handle) -> LightId { LightId { h } }

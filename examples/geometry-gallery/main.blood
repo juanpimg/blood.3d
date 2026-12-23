@@ -1,0 +1,108 @@
+namespace geometry_gallery
+
+/// Walks every builder of `blood3d.geometry` without rendering: it checks the
+/// counts, that every index is in range, that nothing grew, that bounds are
+/// finite, that normals are unit and UVs finite, and that the builders are
+/// deterministic byte for byte. It also exercises the curve and shape helpers.
+///
+/// Returns 0 when everything holds, or the number of the first failing check.
+pub fn main() -> u8 {
+    let built: [blood3d.geometry.Geometry; 11] = [
+        blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1),
+        blood3d.geometry.plane(2.0, 2.0, 1, 1),
+        blood3d.geometry.sphere(1.0, 8, 6),
+        blood3d.geometry.cylinder(1.0, 1.0, 2.0, 8, 1, false),
+        blood3d.geometry.cone(1.0, 2.0, 8, 1, false),
+        blood3d.geometry.circle(1.0, 8, 0.0, std.f32.TAU),
+        blood3d.geometry.ring(1.0, 2.0, 8, 1, 0.0, std.f32.TAU),
+        blood3d.geometry.torus(1.0, 0.4, 8, 12, std.f32.TAU),
+        blood3d.geometry.torus_knot(1.0, 0.2, 12, 8, 2, 3),
+        blood3d.geometry.capsule(1.0, 2.0, 4, 8),
+        blood3d.geometry.box(math.Vec3.new(2.0, 4.0, 6.0), 2, 3, 4),
+    ]
+    let i = 0u64
+    while i < built.len() {
+        let g = built[i]
+        // Reserving exact counts means no push ever had to grow.
+        if g.growths() != 0u32 { return (1u64 + i).to_u8() }
+        // Every index names a real vertex.
+        if !indices_in_range(g) { return (20u64 + i).to_u8() }
+        // Vertices are whole items of the canonical 32-byte vertex.
+        if g.vertices().len() != g.vertex_count().to_u64() * 32u64 { return (40u64 + i).to_u8() }
+        // One default group covers the whole index buffer.
+        if g.groups().len() != 1u64 { return (60u64 + i).to_u8() }
+        if g.groups()[0].index_count != g.index_count() { return (80u64 + i).to_u8() }
+        // Bounds are finite and non-empty; normals are unit; UVs are finite.
+        if !g.bounds().is_finite() || g.bounds().is_empty() { return (100u64 + i).to_u8() }
+        if !normals_unit(g) { return (120u64 + i).to_u8() }
+        if !uvs_finite(g) { return (140u64 + i).to_u8() }
+        i += 1u64
+    }
+
+    // Determinism: the same builder twice gives the same vertex bytes.
+    let a = blood3d.geometry.sphere(1.0, 16, 12)
+    let b = blood3d.geometry.sphere(1.0, 16, 12)
+    if std.hash.blake3(a.vertices()) != std.hash.blake3(b.vertices()) { return 160u8 }
+
+    // The utilities: merge keeps the triangle count and wireframe is a line set.
+    let merged = blood3d.geometry.merge([
+        blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1),
+        blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1),
+    ]) ?? blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1)
+    if merged.triangle_count() != 24u32 { return 161u8 }
+    let wire = blood3d.geometry.wireframe(blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1))
+    if wire.topology() != blood3d.geometry.Topology.Lines { return 162u8 }
+    if wire.index_count() != 36u32 { return 163u8 }
+
+    // Curves and shapes produce finite points.
+    let line = blood3d.geometry.Curve.line(math.Vec3.ZERO, math.Vec3.X)
+    if !(line.point(0.5).x == 0.5) { return 164u8 }
+    if line.get_points(4).len() != 5u64 { return 165u8 }
+    let square: [math.Vec2] = [
+        math.Vec2.new(0.0, 0.0), math.Vec2.new(1.0, 0.0),
+        math.Vec2.new(1.0, 1.0), math.Vec2.new(0.0, 1.0),
+    ]
+    if blood3d.geometry.area(square) != 1.0 { return 166u8 }
+    if blood3d.geometry.triangulate(square, []).len() != 2u64 { return 167u8 }
+
+    // The 32-bit index decision: a big sphere needs wide indices, a cube does not.
+    if blood3d.geometry.sphere(1.0, 256, 256).index_format() != blood3d.geometry.IndexFormat.U32 { return 168u8 }
+    if blood3d.geometry.box(math.Vec3.ONE, 1, 1, 1).index_format() != blood3d.geometry.IndexFormat.U16 { return 169u8 }
+
+    0u8
+}
+
+/// True when every index names an existing vertex.
+fn indices_in_range(g: blood3d.geometry.Geometry) -> bool {
+    let indices = g.indices()
+    let count = g.vertex_count()
+    for i in 0..indices.len() {
+        if indices[i] >= count { return false }
+    }
+    true
+}
+
+/// True when every normal is finite and unit length within 1e-4.
+fn normals_unit(g: blood3d.geometry.Geometry) -> bool {
+    for i in 0..g.vertex_count() {
+        if g.normal(i) is .Some(n) {
+            if !std.f32.is_finite(n.length()) { return false }
+            if std.f32.abs(n.length() - 1.0) > 1.0e-4 { return false }
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+/// True when every `uv0` is finite.
+fn uvs_finite(g: blood3d.geometry.Geometry) -> bool {
+    for i in 0..g.vertex_count() {
+        if g.uv0(i) is .Some(uv) {
+            if !std.f32.is_finite(uv.x) || !std.f32.is_finite(uv.y) { return false }
+        } else {
+            return false
+        }
+    }
+    true
+}

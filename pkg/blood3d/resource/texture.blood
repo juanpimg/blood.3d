@@ -1,0 +1,58 @@
+namespace blood3d.resource
+
+/// CPU-side texture: the description, its zeroed mip chain and the same
+/// lifetime/revision bookkeeping as `Buffer`.
+pub struct Texture {
+    desc: TextureDesc
+    data: Vec<u8>
+    users: u32
+    revision: u32
+}
+
+/// Creation parameters, including the resolved `mip_levels`.
+pub fn Texture.desc(t: Texture) -> TextureDesc { t.desc }
+
+/// The texel bytes, level after level, zero-initialised at creation.
+pub fn Texture.bytes(t: Texture) -> [u8] { t.data.view_of() }
+
+/// Reference count; `1` right after creation.
+pub fn Texture.users(t: Texture) -> u32 { t.users }
+
+/// Content revision; it rises with every successful write.
+pub fn Texture.revision(t: Texture) -> u32 { t.revision }
+
+/// Allocates a zeroed texture of `desc.byte_size()` bytes.
+fn texture_new(desc: TextureDesc) -> Texture {
+    let data = Vec.zeroed_u8(desc.byte_size())
+    Texture { desc, data: move data, users: 1u32, revision: 0u32 }
+}
+
+/// Edits `[offset, offset + bytes.len)` in place and bumps the revision.
+/// Returns false (and mutates nothing) when the range does not fit.
+fn texture_write(mut t: Texture, offset: u64, bytes: [u8]) -> bool {
+    let size = t.data.len()
+    if offset > size { return false }
+    let len = bytes.len()
+    if len > size - offset { return false }
+    let i = 0u64
+    while i < len {
+        let put = try { t.data.set(offset + i, bytes[i])?; true }
+            catch { std.NotFound { .. } => false }
+        if !put { return false }
+        i += 1u64
+    }
+    t.revision += 1u32
+    true
+}
+
+/// Raises the reference count, saturating at `std.u32.MAX`.
+fn texture_retain(mut t: Texture) -> u32 {
+    if t.users < std.u32.MAX { t.users += 1u32 }
+    t.users
+}
+
+/// Lowers the reference count, saturating at `0`.
+fn texture_release(mut t: Texture) -> u32 {
+    if t.users > 0u32 { t.users -= 1u32 }
+    t.users
+}

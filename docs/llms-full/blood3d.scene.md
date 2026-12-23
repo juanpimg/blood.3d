@@ -10,12 +10,150 @@
 | Target | nativo + wasm |
 | Runtime | std, math |
 | Entry | — |
-| Deps | blood3d.core, math |
+| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, math |
 | Test deps | verify |
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 157 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 217 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/scene/camera.blood`
+
+### `pub struct Camera`
+
+A camera: its projection, the three matrices the renderer needs and the
+revision that tells it when to re-upload them.
+
+The layout is final in M2 (`LAYOUT_VERSION = 1`, 232 B, ceiling 256 B):
+`Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
+
+### `pub const Camera.LAYOUT_VERSION: u32`
+
+Version of the frozen `Camera` layout.
+
+### `pub fn Camera.depth_range(c: Camera) -> DepthRange`
+
+The depth convention the projection matrix uses.
+
+### `pub fn Camera.frustum(c: Camera) -> Frustum`
+
+The six frustum planes of the camera's current `view_projection`, in the
+camera's own depth convention.
+
+### `pub fn Camera.orthographic(o: Orthographic) -> Camera fails { CameraError }`
+
+A camera with `o` as its projection and an identity world.
+
+### `pub fn Camera.perspective(p: Perspective) -> Camera fails { CameraError }`
+
+A camera with `p` as its projection and an identity world.
+
+### `pub fn Camera.projection(c: Camera) -> Projection`
+
+The camera's projection.
+
+### `pub fn Camera.projection_matrix(c: Camera) -> math.Mat4`
+
+The projection matrix, in the camera's depth convention.
+
+### `pub fn Camera.revision(c: Camera) -> u32`
+
+Revision of the camera's matrices: it rises with every mutation that changes
+them.
+
+### `pub fn Camera.set_depth_range(mut c: Camera, r: DepthRange)`
+
+Switches the depth convention and rebuilds the projection matrix. The world
+is unchanged, so the view stays valid.
+
+### `pub fn Camera.set_orthographic(mut c: Camera, o: Orthographic) fails { CameraError }`
+
+Replaces the orthographic parameters. Fails with `InvalidProjection` and
+leaves the camera untouched when they do not validate.
+
+### `pub fn Camera.set_perspective(mut c: Camera, p: Perspective) fails { CameraError }`
+
+Replaces the perspective parameters. Fails with `InvalidProjection` and leaves
+the camera untouched when they do not validate.
+
+### `pub fn Camera.set_world(mut c: Camera, world: math.Mat4) -> bool`
+
+Sets the world matrix and derives the view from it (`view = inverse(world)`).
+Returns false, leaving the camera untouched, when `world` is singular.
+
+### `pub fn Camera.view(c: Camera) -> math.Mat4`
+
+The world-to-view matrix.
+
+### `pub fn Camera.view_projection(c: Camera) -> math.Mat4`
+
+`proj * view`: the matrix that takes world space to clip space.
+
+### `pub enum CameraError`
+
+Error of building or reconfiguring a camera.
+
+**Miembros:**
+
+- `InvalidProjection`: The projection parameters do not validate.
+
+### `pub fn CameraError.b3d_id(e: CameraError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0015`.
+
+### `pub enum DepthRange`
+
+Depth convention of the projection matrix.
+
+**Miembros:**
+
+- `NegativeOneToOne`: `z` in `[-1, 1]` (the WebGL2 variant).
+- `ZeroToOne`: `z` in `[0, 1]` (D-07, the default; WebGPU).
+
+### `pub struct Orthographic`
+
+Orthographic projection parameters.
+
+**Miembros:**
+
+- `bottom`: Bottom plane.
+- `left`: Left plane.
+- `right`: Right plane; must be greater than `left`.
+- `top`: Top plane; must be greater than `bottom`.
+- `z_far`: Far plane distance; must be greater than `z_near`.
+- `z_near`: Near plane distance; must be positive and less than `z_far`.
+
+### `pub fn Orthographic.validate(o: Orthographic) -> bool`
+
+True when `o` is a legal orthographic projection: `left < right`,
+`bottom < top` and `0 < z_near < z_far`.
+
+### `pub struct Perspective`
+
+Perspective projection parameters. `fov_y` is the vertical field of view in
+radians (default 50°).
+
+**Miembros:**
+
+- `aspect`: Width over height; must be positive.
+- `fov_y`: Vertical field of view, in radians, in `(0, PI)`.
+- `z_far`: Far plane distance; must be greater than `z_near`.
+- `z_near`: Near plane distance; must be positive and less than `z_far`.
+
+### `pub fn Perspective.validate(p: Perspective) -> bool`
+
+True when `p` is a legal perspective projection: `0 < fov_y < PI`,
+`aspect > 0` and `0 < z_near < z_far`.
+
+### `pub enum Projection`
+
+Projection of a camera. The enum is closed in M2: adding a projection is a
+layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
+
+**Miembros:**
+
+- `Orthographic`: Orthographic projection.
+- `Perspective`: Perspective projection.
 
 ## `pkg/blood3d/scene/error.blood`
 
@@ -40,6 +178,66 @@ Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.
 
 Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 `out`, allocating nothing beyond what the caller's `Bytes` already owns.
+
+## `pkg/blood3d/scene/frustum.blood`
+
+### `pub const FRUSTUM_PLANE_COUNT: u64`
+
+Number of planes in a frustum.
+
+### `pub struct Frustum`
+
+Six planes with their normals pointing inwards: a point is inside when its
+signed distance to every plane is `>= 0`.
+
+### `pub fn Frustum.contains_point(f: Frustum, p: math.Vec3) -> bool`
+
+True when `p` is inside or on every plane.
+
+### `pub fn Frustum.from_view_projection(vp: math.Mat4) -> Frustum`
+
+Extracts the six planes from a `view_projection` matrix that uses the default
+`DepthRange.ZeroToOne` convention (D-07), with `vp = proj * view`.
+
+### `pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool`
+
+True when any part of `b` may be inside the frustum. The test is conservative:
+it only rejects a box that is entirely outside one plane.
+
+### `pub fn Frustum.intersects_sphere(f: Frustum, s: blood3d.geometry.Sphere) -> bool`
+
+True when any part of `s` may be inside the frustum (same conservative test as
+`intersects_aabb`).
+
+### `pub fn Frustum.plane(f: Frustum, which: FrustumPlane) -> blood3d.geometry.Plane`
+
+The plane `which`, with its inward normal.
+
+### `pub enum FrustumPlane`
+
+Which plane of the frustum to read.
+
+**Miembros:**
+
+- `Bottom`: Bottom side.
+- `Far`: Far plane.
+- `Left`: Left side.
+- `Near`: Near plane.
+- `Right`: Right side.
+- `Top`: Top side.
+
+### `pub fn from_view_projection_range(vp: math.Mat4, range: DepthRange) -> Frustum`
+
+Extracts the six planes from a `view_projection` matrix, column-major, with
+`vp = proj * view`, in the depth convention `range`.
+
+The convention cannot be recovered from the matrix alone (both variants have
+the same shape), so it is an explicit argument; `Camera.frustum` passes the
+camera's own. Rows of the matrix are
+`row i = (x_axis[i], y_axis[i], z_axis[i], w_axis[i])`. The clipping
+inequalities are `-w <= x <= w`, `-w <= y <= w` and, by convention,
+`0 <= z <= w` (`ZeroToOne`) or `-w <= z <= w` (`NegativeOneToOne`). Every plane
+is normalized and oriented inwards.
 
 ## `pkg/blood3d/scene/graph.blood`
 
@@ -197,46 +395,6 @@ count is positive; idempotent otherwise.
 
 ## `pkg/blood3d/scene/ids.blood`
 
-### `pub const CAMERA_NONE: CameraId`
-
-The empty `CameraId`: it names no camera.
-
-### `pub struct CameraId`
-
-Generational id of a camera entry inside one camera store.
-
-### `pub fn CameraId.generation(id: CameraId) -> u32`
-
-Generation of `id`.
-
-### `pub fn CameraId.index(id: CameraId) -> u32`
-
-Logical slot of `id`.
-
-### `pub fn CameraId.is_none(id: CameraId) -> bool`
-
-True when `id` is the empty id.
-
-### `pub const LIGHT_NONE: LightId`
-
-The empty `LightId`: it names no light.
-
-### `pub struct LightId`
-
-Generational id of a light entry inside one light store.
-
-### `pub fn LightId.generation(id: LightId) -> u32`
-
-Generation of `id`.
-
-### `pub fn LightId.index(id: LightId) -> u32`
-
-Logical slot of `id`.
-
-### `pub fn LightId.is_none(id: LightId) -> bool`
-
-True when `id` is the empty id.
-
 ### `pub const MESH_NONE: MeshId`
 
 The empty `MeshId`: it names no mesh.
@@ -279,6 +437,130 @@ Logical slot of `id`.
 
 True when `id` is the empty id (`index == std.u32.MAX`); a real id always
 carries `generation >= 1`.
+
+## `pkg/blood3d/scene/light.blood`
+
+### `pub struct Light`
+
+Light data (36 B measured, ceiling 36 B; the layout closes in M10).
+
+- `color` is linear, never sRGB.
+- `intensity` is in the units documented per `kind`; it is `>= 0`.
+- `range` is `>= 0`, and `0` means infinite.
+- `inner_cone`/`outer_cone` are in radians and only used by `Spot`;
+  `Ambient` and `Directional` ignore them (documented, not validated against).
+
+The shadow fields live in `LightShadowStore`, never in `Light`.
+
+**Miembros:**
+
+- `color`: Linear color of the light.
+- `flags`: Reserved per-light flags; 0 in M2.
+- `inner_cone`: Inner cone angle in radians, for `Spot`.
+- `intensity`: Intensity; `>= 0`.
+- `kind`: What the light is.
+- `outer_cone`: Outer cone angle in radians, for `Spot`.
+- `range`: Attenuation range; `0` is infinite.
+
+### `pub fn Light.ambient(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError }`
+
+Ambient light of `intensity`.
+
+### `pub fn Light.directional(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError }`
+
+Directional light of `intensity`; its direction comes from the node's world
+transform.
+
+### `pub fn Light.intensity(l: Light) -> f32`
+
+The light's intensity.
+
+### `pub fn Light.kind(l: Light) -> LightKind`
+
+What the light is.
+
+### `pub fn Light.point(color: blood3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError }`
+
+Point light of `intensity` and `range` (`0` = infinite).
+
+### `pub fn Light.spot(color: blood3d.material.Color, intensity: f32, range: f32, inner_cone: f32, outer_cone: f32) -> Light fails { LightError }`
+
+Spot light with a cone of `inner_cone`..`outer_cone` radians and `range`
+(`0` = infinite).
+
+### `pub enum LightError`
+
+Error of building a light.
+
+**Miembros:**
+
+- `InvalidCone`: The spot cones violate `0 <= inner_cone <= outer_cone <= PI/2`.
+- `InvalidRange`: The range is negative.
+- `NegativeIntensity`: The intensity is negative.
+
+### `pub fn LightError.b3d_id(e: LightError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0016` .. `B3D-0018`.
+
+### `pub enum LightKind`
+
+What a light is.
+
+**Miembros:**
+
+- `Ambient`: Ambient light: uniform from every direction, no position.
+- `Directional`: Directional light: parallel rays, no position, direction from the node.
+- `Point`: Point light: radiates from the node in every direction.
+- `Spot`: Spot light: a cone from the node.
+
+## `pkg/blood3d/scene/light_shadow.blood`
+
+### `pub struct LightShadow`
+
+Shadow parameters of a light. They live in a sidecar keyed by `LightId`, never
+in `Light`, so the light stays small. M2 declares and stores them; M5/M10 fill
+and consume them.
+
+**Miembros:**
+
+- `atlas_page`: Page of the shadow atlas this light renders into.
+- `bias`: Depth bias.
+- `flags`: Reserved per-shadow flags; 0 in M2.
+- `map_size`: Shadow map resolution in texels.
+- `normal_bias`: Normal-scaled depth bias.
+- `radius`: Filter radius in texels.
+
+### `pub struct LightShadowStore`
+
+Sidecar of `LightShadow` values keyed by `LightId`. Slots are indexed by the
+id's index and validated against its generation, so a dead or reused light
+never resolves to a stale shadow.
+
+### `pub fn LightShadowStore.close(mut s: LightShadowStore) -> u64`
+
+Empties the sidecar and returns how many shadows were still stored.
+
+### `pub fn LightShadowStore.get(s: LightShadowStore, id: LightId) -> Option<LightShadow>`
+
+The shadow of `id`, or `.None` when there is none or the generation does not
+match.
+
+### `pub fn LightShadowStore.new() -> LightShadowStore`
+
+Empty sidecar.
+
+### `pub fn LightShadowStore.remove(mut s: LightShadowStore, id: LightId) -> Option<LightShadow>`
+
+Removes and returns the shadow of `id`.
+
+### `pub fn LightShadowStore.revision(s: LightShadowStore) -> u32`
+
+The sidecar's revision: it rises with set and remove.
+
+### `pub fn LightShadowStore.set(mut s: LightShadowStore, id: LightId, v: LightShadow) -> Option<LightShadow>`
+
+Stores `v` for `id` and returns the previous value of *that same* light, or
+`.None` when `id` is `LIGHT_ID_NONE` or the slot held another generation.
 
 ## `pkg/blood3d/scene/node.blood`
 
@@ -521,7 +803,7 @@ Every resource has exactly one public close: `Scene.destroy_node` for a
 subtree and `Scene.close` for the whole scene. The internal close order is
 graph → payloads → stores.
 
-### `pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc) -> NodeId fails { SceneError }`
+### `pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc, move cam: Camera) -> NodeId fails { SceneError }`
 
 Adds a camera node and its camera store entry.
 
@@ -530,7 +812,7 @@ Adds a camera node and its camera store entry.
 Adds a group node. Fails with `ParentNotFound` when `parent` is not live
 (nothing is interned or inserted then).
 
-### `pub fn Scene.add_light(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc) -> NodeId fails { SceneError }`
+### `pub fn Scene.add_light(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc, move light: Light) -> NodeId fails { SceneError }`
 
 Adds a light node and its light store entry.
 
@@ -686,11 +968,100 @@ Recomputes the dirty world matrices and returns how many.
 
 Borrows the user data of node `id`.
 
+## `pkg/blood3d/scene/store.blood`
+
+### `pub const CAMERA_ID_NONE: CameraId`
+
+The camera id that names no camera.
+
+### `pub struct CameraId`
+
+Identifier of a camera owned by a `CameraStore`.
+
+### `pub fn CameraId.is_none(id: CameraId) -> bool`
+
+True when `id` names no camera.
+
+### `pub struct CameraStore`
+
+Owner of the `Camera` values of a scene.
+
+### `pub fn CameraStore.close(mut s: CameraStore) -> u64`
+
+Empties the store and returns how many cameras were still alive.
+
+### `pub fn CameraStore.get(s: CameraStore, id: CameraId) -> Option<view Camera>`
+
+Borrows the camera behind `id`, or `.None` when it does not resolve.
+
+### `pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId`
+
+Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
+time, which keeps a 232 B value from being duplicated by accident).
+
+### `pub fn CameraStore.len(s: CameraStore) -> u64`
+
+Number of live cameras.
+
+### `pub fn CameraStore.new() -> CameraStore`
+
+Empty store.
+
+### `pub fn CameraStore.remove(mut s: CameraStore, id: CameraId) -> Option<Camera>`
+
+Removes the camera behind `id`, or `.None` when it does not resolve.
+
+### `pub fn CameraStore.with_mut(mut s: CameraStore, id: CameraId, f: (mut Camera) -> ()) -> bool`
+
+Runs `f` on the camera behind `id` in place. Returns false when `id` does not
+resolve.
+
+### `pub const LIGHT_ID_NONE: LightId`
+
+The light id that names no light.
+
+### `pub struct LightId`
+
+Identifier of a light owned by a `LightStore`.
+
+### `pub fn LightId.is_none(id: LightId) -> bool`
+
+True when `id` names no light.
+
+### `pub struct LightStore`
+
+Owner of the `Light` values of a scene.
+
+### `pub fn LightStore.close(mut s: LightStore) -> u64`
+
+Empties the store and returns how many lights were still alive.
+
+### `pub fn LightStore.get(s: LightStore, id: LightId) -> Option<view Light>`
+
+Borrows the light behind `id`, or `.None` when it does not resolve.
+
+### `pub fn LightStore.insert(mut s: LightStore, move l: Light) -> LightId`
+
+Stores `l` (owned, like the camera: a light has one owner).
+
+### `pub fn LightStore.len(s: LightStore) -> u64`
+
+Number of live lights.
+
+### `pub fn LightStore.new() -> LightStore`
+
+Empty store.
+
+### `pub fn LightStore.remove(mut s: LightStore, id: LightId) -> Option<Light>`
+
+Removes the light behind `id`, or `.None` when it does not resolve.
+
+### `pub fn LightStore.with_mut(mut s: LightStore, id: LightId, f: (mut Light) -> ()) -> bool`
+
+Runs `f` on the light behind `id` in place. Returns false when `id` does not
+resolve.
+
 ## `pkg/blood3d/scene/stores.blood`
-
-### `pub struct Camera`
-
-Camera payload: in M1 only the node that owns it.
 
 ### `pub struct CloseReport`
 
@@ -706,10 +1077,6 @@ limit); a close report is consumed once.
 ### `pub struct Instance`
 
 Instance payload: in M1 only the node that owns it.
-
-### `pub struct Light`
-
-Light payload: in M1 only the node that owns it.
 
 ### `pub struct Mesh`
 

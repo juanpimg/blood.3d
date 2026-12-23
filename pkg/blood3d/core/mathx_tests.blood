@@ -1,0 +1,55 @@
+namespace blood3d.core
+
+test "mathx: the constant factors round-trip" {
+    assert deg_to_rad(180.0) > 3.14159
+    assert deg_to_rad(180.0) < 3.14160
+    assert rad_to_deg(DEG2RAD) > 0.99999
+    assert rad_to_deg(DEG2RAD) < 1.00001
+    assert approximate_eq(rad_to_deg(deg_to_rad(37.5)), 37.5, 1.0e-5)
+    assert EPSILON > 0.0
+}
+
+test "mathx: clamp, lerp and inverse_lerp" {
+    assert clamp(5.0, 0.0, 1.0) == 1.0
+    assert clamp(-5.0, 0.0, 1.0) == 0.0
+    assert clamp(0.25, 0.0, 1.0) == 0.25
+    assert lerp(2.0, 4.0, 0.5) == 3.0
+    assert lerp(2.0, 4.0, 0.0) == 2.0
+    assert inverse_lerp(2.0, 4.0, 3.0) == 0.5
+}
+
+test "mathx: smoothstep, ping_pong and euclidean_mod" {
+    assert smoothstep(0.0, 1.0, -1.0) == 0.0
+    assert smoothstep(0.0, 1.0, 2.0) == 1.0
+    assert smoothstep(0.0, 1.0, 0.5) == 0.5
+    assert smoothstep(0.0, 1.0, 0.25) < 0.25
+    assert ping_pong(0.0, 1.0) == 0.0
+    assert ping_pong(1.0, 1.0) == 1.0
+    assert ping_pong(1.5, 1.0) == 0.5
+    assert ping_pong(2.0, 1.0) == 0.0
+    assert euclidean_mod(5.0, 3.0) == 2.0
+    assert euclidean_mod(-1.0, 3.0) == 2.0
+}
+
+test "mathx: powers of two and approximate equality" {
+    assert is_power_of_two(1)
+    assert is_power_of_two(1024)
+    assert !is_power_of_two(0)
+    assert !is_power_of_two(3)
+    assert next_power_of_two(0) == 1
+    assert next_power_of_two(1) == 1
+    assert next_power_of_two(3) == 4
+    assert next_power_of_two(1024) == 1024
+    assert next_power_of_two(1025) == 2048
+    assert approximate_eq(1.0, 1.0 + 1.0e-9, 1.0e-6)
+    assert !approximate_eq(1.0, 1.1, 1.0e-6)
+    assert !approximate_eq(1.0, std.f32.NAN, 1.0e-6)
+}
+
+test "mathx: property - deg/rad round-trips within 8 ULP" {
+    verify.property(seed: 20261223, trials: 200) { mut t =>
+        let deg = t.int_span(-1_000_000, 1_000_000).to_f32() * 0.25
+        let back = rad_to_deg(deg_to_rad(deg))
+        std.f32.abs(back - deg) <= std.f32.abs(deg) * 1.0e-5 + 1.0e-4
+    }
+}

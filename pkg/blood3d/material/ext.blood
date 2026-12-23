@@ -1,0 +1,112 @@
+namespace blood3d.material
+
+/// Extended PBR parameters that do not fit in `Material` (the layout closes in
+/// M9, when the renderer starts sampling them). They live in a sidecar so the
+/// common material stays small.
+@repr(C)
+@derive(Copy, Eq)
+pub struct MaterialExt {
+    /// Index of refraction, `1.0` = air.
+    pub ior: f32 = 1.5
+    /// Transmission factor in `[0, 1]`.
+    pub transmission: f32 = 0.0
+    /// Volumetric thickness.
+    pub thickness: f32 = 0.0
+    /// Volume attenuation tint.
+    pub attenuation_color: Color = Color { r: 1.0, g: 1.0, b: 1.0 }
+    /// Volume attenuation distance; `0` disables it.
+    pub attenuation_distance: f32 = 0.0
+    /// Clearcoat layer strength.
+    pub clearcoat: f32 = 0.0
+    /// Clearcoat roughness.
+    pub clearcoat_roughness: f32 = 0.0
+    /// Thin-film iridescence strength.
+    pub iridescence: f32 = 0.0
+}
+
+/// Sidecar of `MaterialExt` values keyed by `MaterialId`. Slots are indexed by
+/// the id's index and validate its generation, so a dead material never resolves.
+pub struct MaterialExtStore {
+    values: Vec<Option<MaterialExt>>
+    owners: Vec<MaterialId>
+    revision: u32
+}
+
+/// Empty sidecar.
+pub fn MaterialExtStore.new() -> MaterialExtStore {
+    MaterialExtStore { values: Vec.new(), owners: Vec.new(), revision: 0u32 }
+}
+
+/// Stores `e` for `id` and returns the previous value of *that same* material,
+/// or `.None` when `id` is `MATERIAL_ID_NONE` or the slot held another
+/// generation. Reusing a slot therefore never hands the old extension back and
+/// never keeps it reachable: the first `set` on the new generation drops it.
+pub fn MaterialExtStore.set(mut s: MaterialExtStore, id: MaterialId, e: MaterialExt) -> Option<MaterialExt> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    grow_to(mut s, slot)
+    let same_owner = s.owners[slot] == id
+    let previous = if same_owner { s.values[slot] } else { .None }
+    s.values[slot] = .Some(e)
+    s.owners[slot] = id
+    s.revision += 1u32
+    previous
+}
+
+/// The value stored for `id`, or `.None` when there is none or the id's
+/// generation no longer matches.
+pub fn MaterialExtStore.get(s: MaterialExtStore, id: MaterialId) -> Option<MaterialExt> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    if slot >= s.values.len() { return .None }
+    if s.owners[slot] != id { return .None }
+    s.values[slot]
+}
+
+/// Removes and returns the value of `id`.
+pub fn MaterialExtStore.remove(mut s: MaterialExtStore, id: MaterialId) -> Option<MaterialExt> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    if slot >= s.values.len() { return .None }
+    if s.owners[slot] != id { return .None }
+    let previous = s.values[slot]
+    s.values[slot] = .None
+    s.revision += 1u32
+    previous
+}
+
+/// The sidecar's revision: it rises with set and remove.
+pub fn MaterialExtStore.revision(s: MaterialExtStore) -> u32 { s.revision }
+
+/// Number of stored values.
+pub fn MaterialExtStore.len(s: MaterialExtStore) -> u64 {
+    let n = 0u64
+    for v in s.values { if v.is_some() { n += 1u64 } }
+    n
+}
+
+/// Empties the sidecar and returns how many values were still stored.
+pub fn MaterialExtStore.close(mut s: MaterialExtStore) -> u64 {
+    let live = s.len()
+    s.values.clear()
+    s.owners.clear()
+    s.revision += 1u32
+    live
+}
+
+/// Table slot of `id`.
+fn slot_of(id: MaterialId) -> u64 { id.h.index.to_u64() }
+
+/// Grows the slot table so `slot` exists, filling the gap with `.None`. It
+/// reserves the whole gap first, so the growth is one allocation.
+fn grow_to(mut s: MaterialExtStore, slot: u64) {
+    if slot >= s.values.len() {
+        let extra = slot + 1u64 - s.values.len()
+        s.values.reserve(extra)
+        s.owners.reserve(extra)
+    }
+    while s.values.len() <= slot {
+        s.values.push(.None)
+        s.owners.push(MATERIAL_ID_NONE)
+    }
+}

@@ -1,0 +1,27 @@
+namespace blood3d.shader
+
+/// Error of declaring a uniform group. Each variant carries a stable `B3D` code.
+@derive(Copy, Eq, Show)
+pub enum ShaderError {
+    /// A uniform's offset is not a multiple of its WGSL alignment.
+    Misaligned { offset: u32, alignment: u32 }
+    /// Another uniform already uses the name.
+    DuplicateName { name_len: u32 }
+    /// The group would exceed `MAX_UNIFORM_BYTES`.
+    TooLarge { size: u32 }
+    /// A uniform's `[offset, offset + size)` range overlaps another one.
+    Overlap { offset: u32, size: u32 }
+    /// `pkg/shader` rejected the source.
+    InvalidSource { line: u64 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
+pub fn ShaderError.b3d_id(e: ShaderError) -> str {
+    match e {
+        .Misaligned { .. } => "B3D-0010",
+        .DuplicateName { .. } => "B3D-0011",
+        .TooLarge { .. } => "B3D-0012",
+        .Overlap { .. } => "B3D-0013",
+        .InvalidSource { .. } => "B3D-0014",
+    }
+}

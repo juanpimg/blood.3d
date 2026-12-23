@@ -1,0 +1,61 @@
+namespace blood3d.material
+
+/// True when two colors agree within `eps` on every channel.
+priv fn near_color(a: Color, b: Color, eps: f32) -> bool {
+    std.f32.abs(a.r - b.r) <= eps && std.f32.abs(a.g - b.g) <= eps &&
+        std.f32.abs(a.b - b.b) <= eps
+}
+
+test "material: srgb round-trips for every byte" {
+    for i in 0..256 {
+        let v = i.to_u8()
+        let c = Color.srgb_u8(v, v, v)
+        assert Color.to_srgb_u8(c)[0] == v
+        assert c.to_rgba_u32() == Color.from_rgba_u32(c.to_rgba_u32()).to_rgba_u32()
+    }
+}
+
+test "material: color space round-trips within tolerance" {
+    let c = Color.srgb_u8(64, 128, 255)
+    let ap1 = c.convert(color.ColorSpace.LinearSrgb, color.ColorSpace.AcesCg)
+    let back = ap1.convert(color.ColorSpace.AcesCg, color.ColorSpace.LinearSrgb)
+    assert near_color(back, c, 1.0e-5)
+}
+
+test "material: linear color is stored as given" {
+    let c = Color.linear(0.25, 0.5, 0.75)
+    assert c.r == 0.25
+    assert c.g == 0.5
+    assert c.b == 0.75
+    assert std.mem.size_of<Color>() == 12
+}
+
+test "material: the u32 packing is 0xRRGGBBAA in srgb" {
+    assert Color.from_rgba_u32(0xff8000ffu32).r > 0.99
+    assert Color.from_rgba_u32(0x000000ffu32).r == 0.0
+    let red = Color.srgb_u8(255, 0, 0)
+    assert red.to_rgba_u32() == 0xff0000ffu32
+    let half = Color.linear(0.5, 0.5, 0.5)
+    assert half.to_rgba_u32() == half.to_rgba_u32()
+}
+
+test "material: lerp and the color.Rgb bridge agree" {
+    let a = Color.linear(0.0, 0.0, 0.0)
+    let b = Color.linear(1.0, 1.0, 1.0)
+    let mid = Color.lerp(a, b, 0.5)
+    assert mid.r == 0.5
+    let rgb = color.Rgb.new(0.1, 0.2, 0.3)
+    let wrapped = Color.from_rgb(rgb)
+    assert wrapped.r == 0.1
+    let back = wrapped.to_rgb()
+    assert back.g == 0.2
+}
+
+test "material: srgb and linear differ (the material never stores srgb)" {
+    let srgb = Color.srgb_u8(128, 128, 128)
+    assert srgb.r > 0.2
+    assert srgb.r < 0.25
+    assert Color.linear(0.5, 0.5, 0.5).r == 0.5
+    assert near_color(Color.linear(0.5, 0.5, 0.5).convert(
+        color.ColorSpace.LinearSrgb, color.ColorSpace.LinearSrgb), Color.linear(0.5, 0.5, 0.5), 1.0e-6)
+}

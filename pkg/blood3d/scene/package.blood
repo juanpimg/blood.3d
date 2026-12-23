@@ -3,6 +3,9 @@ Package {
     version: "0.1.0"
     deps: [
         Dep { name: "blood3d.core", source: .Path { path: "../core" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../geometry" } }
+        Dep { name: "blood3d.material", source: .Path { path: "../material" } }
+        Dep { name: "blood3d.resource", source: .Path { path: "../resource" } }
         Dep { name: "math", source: .Blood }
     ]
     test_deps: [

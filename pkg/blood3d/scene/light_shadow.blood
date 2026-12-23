@@ -1,0 +1,98 @@
+namespace blood3d.scene
+
+/// Shadow parameters of a light. They live in a sidecar keyed by `LightId`, never
+/// in `Light`, so the light stays small. M2 declares and stores them; M5/M10 fill
+/// and consume them.
+@repr(C)
+@derive(Copy, Eq)
+pub struct LightShadow {
+    /// Page of the shadow atlas this light renders into.
+    pub atlas_page: u16
+    /// Reserved per-shadow flags; 0 in M2.
+    pub flags: u16
+    /// Depth bias.
+    pub bias: f32
+    /// Normal-scaled depth bias.
+    pub normal_bias: f32
+    /// Filter radius in texels.
+    pub radius: f32
+    /// Shadow map resolution in texels.
+    pub map_size: u32
+}
+
+/// Sidecar of `LightShadow` values keyed by `LightId`. Slots are indexed by the
+/// id's index and validated against its generation, so a dead or reused light
+/// never resolves to a stale shadow.
+pub struct LightShadowStore {
+    values: Vec<Option<LightShadow>>
+    owners: Vec<LightId>
+    revision: u32
+}
+
+/// Empty sidecar.
+pub fn LightShadowStore.new() -> LightShadowStore {
+    LightShadowStore { values: Vec.new(), owners: Vec.new(), revision: 0u32 }
+}
+
+/// Stores `v` for `id` and returns the previous value of *that same* light, or
+/// `.None` when `id` is `LIGHT_ID_NONE` or the slot held another generation.
+pub fn LightShadowStore.set(mut s: LightShadowStore, id: LightId, v: LightShadow) -> Option<LightShadow> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    grow_to(mut s, slot)
+    let same_owner = s.owners[slot] == id
+    let previous = if same_owner { s.values[slot] } else { .None }
+    s.values[slot] = .Some(v)
+    s.owners[slot] = id
+    s.revision += 1u32
+    previous
+}
+
+/// The shadow of `id`, or `.None` when there is none or the generation does not
+/// match.
+pub fn LightShadowStore.get(s: LightShadowStore, id: LightId) -> Option<LightShadow> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    if slot >= s.values.len() { return .None }
+    if s.owners[slot] != id { return .None }
+    s.values[slot]
+}
+
+/// Removes and returns the shadow of `id`.
+pub fn LightShadowStore.remove(mut s: LightShadowStore, id: LightId) -> Option<LightShadow> {
+    if id.is_none() { return .None }
+    let slot = slot_of(id)
+    if slot >= s.values.len() { return .None }
+    if s.owners[slot] != id { return .None }
+    let previous = s.values[slot]
+    s.values[slot] = .None
+    s.revision += 1u32
+    previous
+}
+
+/// The sidecar's revision: it rises with set and remove.
+pub fn LightShadowStore.revision(s: LightShadowStore) -> u32 { s.revision }
+
+/// Empties the sidecar and returns how many shadows were still stored.
+pub fn LightShadowStore.close(mut s: LightShadowStore) -> u64 {
+    let live = 0u64
+    for v in s.values { if v.is_some() { live += 1u64 } }
+    s.values.clear()
+    s.owners.clear()
+    s.revision += 1u32
+    live
+}
+
+/// Table slot of `id`.
+fn slot_of(id: LightId) -> u64 { id.h.index.to_u64() }
+
+/// Grows the slot table so `slot` exists, filling the gap with `.None`.
+fn grow_to(mut s: LightShadowStore, slot: u64) {
+    if slot >= s.values.len() {
+        let need = slot + 1u64 - s.values.len()
+        let values = Vec.filled(need, Option<LightShadow>.None)
+        s.values.append_copy(values)
+        let owners = Vec.filled(need, LIGHT_ID_NONE)
+        s.owners.append_copy(owners)
+    }
+}

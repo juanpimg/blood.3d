@@ -12,11 +12,12 @@ paridad funcional con three.js (o más). Corre como wasm en el navegador
 asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
 draw calls que la CI hace cumplir.
 
-El proyecto está en **M3 · Rasterizador CPU de referencia**: ya hay
-especificación ejecutable del pipeline. El núcleo (`core`, con `mathdet`), el
-contrato backend-agnóstico `render` y el rasterizador software determinista
-`render.cpu` existen, con goldens BLAKE3 de triángulo y cubo. Todavía no hay
-grafo de escena consumido por el render ni backend GPU: eso es M4/M7.
+El proyecto está en **M3 + M2 · Rasterizador CPU de referencia y datos de render**.
+El núcleo (`core` con `mathdet`), el contrato backend-agnóstico `render`, el
+rasterizador software determinista `render.cpu`, el grafo de escena y los datos
+de render (recursos, geometría, materiales, cámaras, luces y shaders) existen.
+Todavía no hay grafo de escena consumido por el render ni backend GPU: eso es
+M4/M7.
 
 El roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
@@ -31,10 +32,13 @@ docs/                roadmap, planes y documentación (arquitectura, determinism
                      rendimiento, layouts, contrato GPU, errores B3D, ai-eval);
                      docs/llms.txt y docs/llms-full/ son la API generada
 tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (M3: core, render, render.cpu,
-                     scene, spikes, testing)
+pkg/blood3d/         paquetes de la biblioteca (core, scene, resource, geometry,
+                     material, shader, render, render.cpu, pick, controls,
+                     debug, spikes, testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
+examples/data-smoke      app nativa: recursos, geometría, materiales, cámara, luz
+examples/geometry-gallery app nativa: todos los builders y utilidades
 bindings/            FFI fuera del núcleo (aún no existe en M0)
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)
@@ -42,18 +46,27 @@ size-budget.json     techos de tamaño por artefacto
 blood-lint.json      config de lint del workspace
 ```
 
-Paquetes de M0 y su `AGENTS.md`:
+Paquetes y su `AGENTS.md`:
 
 | Paquete | Qué es |
 |---|---|
-| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `mathdet` |
-| `pkg/blood3d/scene` | grafo de escena: `NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`, stores y revisiones |
+| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `mathdet`, `MathUtils`, `Clock`, `Timer` |
+| `pkg/blood3d/scene` | grafo de escena (`NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`) + cámara, frustum y luces |
+| `pkg/blood3d/resource` | memoria CPU de buffers y texturas con `MemoryBudget` y `ResourceStore` |
+| `pkg/blood3d/geometry` | geometría indexada: `Geometry`, 11 builders, utils, curvas, instancing |
+| `pkg/blood3d/material` | `MaterialKind` cerrado, `Material`, `Color` lineal, `MaterialExtStore` |
+| `pkg/blood3d/shader` | `Uniform`/`UniformsGroup` con layout WGSL sobre `pkg/shader` |
 | `pkg/blood3d/render` | contrato de render: `Renderer`, `Frame` lineal, `FrameStats`, `RenderError` |
 | `pkg/blood3d/render/cpu` | opcional: rasterizador CPU de referencia y `Renderer.Cpu` |
+| `pkg/blood3d/pick` | raycast: `PickIndex` explícito, Möller–Trumbore, `PickHit` |
+| `pkg/blood3d/controls` | estado puro de cámara: `Orbit`, `FirstPerson` |
+| `pkg/blood3d/debug` | helpers de depuración como datos (`axes`, `grid`, `box_edges`, `arrow`) |
 | `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
 | `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
 | `bench` | herramienta nativa: presupuestos y comparador de baselines |
 | `examples/wasm-smoke` | app wasm mínima del núcleo |
+| `examples/data-smoke` | app nativa que verifica los datos de M2 sin GPU |
+| `examples/geometry-gallery` | app nativa que recorre todos los builders sin render |
 
 ## Toolchain
 
@@ -176,6 +189,15 @@ generadas, presupuestos de contexto y comandos citados), la suite completa
 compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
 test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión
 abierta Q-12, documentada en `docs/spikes.md`).
+
+Los datos de M2 se verifican además de punta a punta sin GPU:
+
+```sh
+blood run data_smoke.main          # recursos, geometría, materiales, cámara, luz
+blood run geometry_gallery.main    # todos los builders y utilidades
+```
+
+Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 
 ## Dónde leer
 

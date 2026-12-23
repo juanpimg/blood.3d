@@ -1,0 +1,63 @@
+namespace blood3d.shader
+
+// WGSL as data. `Program` owns the live `pkg/shader` module plus the values of
+// its schema, and delegates parsing and CPU execution to `pkg/shader`: M2 does
+// not reimplement the interpreter.
+
+/// A compiled programme: the `pkg/shader` module and its current parameter
+/// values, in schema order.
+pub struct Program {
+    sh: shader.Shader
+    values: Vec<shader.V>
+}
+
+/// Loads a module for any target (the VM-checked subset of `pkg/shader`) with
+/// the blood.3d prelude available to it.
+///
+/// `pkg/shader` assembles its own prelude ahead of the module, so blood.3d's
+/// helpers are prepended to `source` instead: the helpers then sit after
+/// `pkg/shader`'s prelude in the assembled module and can call it.
+pub fn load(id: str, source: str) -> Program fails { shader.Error } {
+    let sh = shader.load_source(id, with_prelude(source))?
+    let values = shader.default_values(sh.schema)
+    Program { sh, values }
+}
+
+/// Loads a module restricted to the GPU-safe subset, with the blood.3d prelude
+/// available to it.
+pub fn gpu(id: str, source: str) -> Program fails { shader.Error } {
+    let sh = shader.gpu_source(id, with_prelude(source))?
+    let values = shader.default_values(sh.schema)
+    Program { sh, values }
+}
+
+/// `source` with the blood.3d prelude in front of it.
+fn with_prelude(source: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str(PRELUDE)
+    out.push_str("\n")
+    out.push_str(source)
+    out.to_str() ?? source.clone()
+}
+
+/// True when `p` is a GPU-safe module.
+pub fn Program.gpu_safe(p: Program) -> bool { p.sh.runs == shader.Runs.GpuOnly }
+
+/// The current parameter values, in schema order.
+pub fn Program.values(p: Program) -> [shader.V] { p.values.view_of() }
+
+/// Sets the value named `name`. Returns false when the schema has no such
+/// parameter (the values are unchanged).
+pub fn Program.set(mut p: Program, name: str, v: shader.V) -> bool {
+    let index = p.sh.schema.find(name) ?? return false
+    p.values[index] = v
+    true
+}
+
+/// Renders one CPU frame into `out` (RGBA8, `w * h * 4` bytes), delegating to
+/// `pkg/shader`. The frame uniforms carry `time` and a 1.0 device pixel ratio, and
+/// the pointer/seed channels are 0, which keeps a render reproducible.
+pub fn Program.render_cpu(p: Program, w: u64, h: u64, time: f32, mut out: Vec<u8>) fails { shader.Error } {
+    let frame = shader.frame_values(w, h, time, 1.0, 0.0, 0.0, 0.0)
+    p.sh.render_frame(p.values, frame, mut out)?
+}

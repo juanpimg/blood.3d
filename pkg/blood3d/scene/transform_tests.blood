@@ -238,7 +238,7 @@ test "transform: look_at matches three.js object and camera conventions" {
     let _ = Scene.update_world(mut s)
     points_at(scene_world(s, obj), math.Vec3.Z, target)
 
-    let cam = Scene.add_camera(mut s, r, "cam", NodeDesc {})?
+    let cam = Scene.add_camera(mut s, r, "cam", NodeDesc {}, try { Camera.perspective(Perspective {})? } catch { _ => Camera.perspective(Perspective {}) ?? Camera.perspective(Perspective {})? })?
     assert Scene.look_at(mut s, cam, target, math.Vec3.Y)
     let _ = Scene.update_world(mut s)
     points_at(scene_world(s, cam), math.Vec3.NEG_Z, target)
