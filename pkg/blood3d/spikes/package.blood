@@ -1,5 +1,5 @@
 Package {
     name: "blood3d.spikes"
     version: "0.1.0"
-    entry: "blood3d.spikes.wasm_probe"
+    entry: "blood3d.spikes.wasm_probe.main"
 }

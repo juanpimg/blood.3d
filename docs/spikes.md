@@ -84,6 +84,43 @@ con `blood guide std`, `blood map --sig` y compilando de verdad:
 - **Spike 12.** `??` no captura errores `fails` (`unhandled_failure`); dentro de
   un `test` se usa `?` directamente.
 
+## Evidencia (verificación independiente, 2026-12-23)
+
+Re-verificado en este repo con `blood 0.0.19 (#5e13f0cd, store vintage
+#c0ae8ad1)` en `linux-x64`, sin caché de veredictos
+(`BLOOD_NO_VERDICT_CACHE=1`). Un fichero por fila:
+
+| Spike | Comando | Resultado |
+|---|---|---|
+| S1 | `blood test pkg/blood3d/spikes/spike_01_option_view_tests.blood` | `passed=1 failed=0` |
+| S2 | `blood test pkg/blood3d/spikes/spike_02_generic_bounds_tests.blood` | `passed=1 failed=0` |
+| S3 | `blood test pkg/blood3d/spikes/spike_03_closure_capture_tests.blood` | `passed=1 failed=0` |
+| S4 | `blood test pkg/blood3d/spikes/spike_04_service_layers_tests.blood` | `passed=2 failed=0` |
+| S5 | `blood test pkg/blood3d/spikes/spike_05_linear_in_vec_tests.blood` | `passed=1 failed=0` |
+| S6 | `blood test pkg/blood3d/spikes/spike_06_budget_wrapper_tests.blood` | `passed=1 failed=0` |
+| S7 | `blood test pkg/blood3d/spikes/spike_07_simd_tests.blood` | `passed=1 failed=0` |
+| S8 | `blood test pkg/blood3d/spikes/spike_08_tasks_tests.blood` | `passed=1 failed=0` |
+| S9 | `blood test pkg/blood3d/spikes/spike_09_fn_table_tests.blood` | `passed=1 failed=0` |
+| S10 | `blood test pkg/blood3d/spikes/spike_10_derive_soa_tests.blood` | `passed=1 failed=0` |
+| S11 | `blood test` del `.disabled` (snippet con `let Pair { mut a, mut b } = p`) | rojo: `syntax_error: pattern bindings cannot be marked mut` |
+| S11 | ídem sin `mut` (`let Pair { a, b } = p` + `a.push`, `b.push`) | rojo: `[lower] unsupported ownership: BIR ownership rule BorrowedWrite` |
+| S11 | fallback en paquete aparte: `fill(mut a: Vec<u64>, mut b: Vec<u64>)` llamado `fill(mut p.a, mut p.b)` | `passed=1 failed=0` |
+
+El paquete completo (`blood test pkg/blood3d/spikes`, sin caché) da
+`picked=12 executed=12 passed=12 failed=0`. Además:
+
+```sh
+tools/spikes-check.sh
+# ok: 12 spikes (11 green, 1 fallback)
+"$BLOOD" lint
+# ok: 0 lint findings
+"$BLOOD" build blood3d.spikes.wasm_probe.main --release \
+    --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
+# ok: built blood3d.spikes.wasm_probe.main -> dist/wasm-spikes.wasm
+"$BLOOD" run blood3d.spikes.wasm_probe.main
+# exit 0 (en nativo; el wasm solo se compila, Q-09)
+```
+
 ## wasm_probe
 
 `pkg/blood3d/spikes/wasm_probe.blood` (`namespace
@@ -99,11 +136,15 @@ pasan):
 
 Nota de 0.0.19: `blood build blood3d.spikes.wasm_probe` no resuelve
 (`expected exactly one build entry`); el símbolo construible es
-`blood3d.spikes.wasm_probe.main`. Con `entry: "blood3d.spikes.wasm_probe"` en
-`package.blood`, `blood build` sin `ENTRY` también lo encuentra. El probe corre
-en nativo con `blood run blood3d.spikes.wasm_probe.main` (exit 0); en wasm solo
-se compila (Q-09). SIMD128 está activo por defecto en wasm32 (se desactiva con
-`BLOOD_CPU=-mno-simd128`).
+`blood3d.spikes.wasm_probe.main`. `package.blood` declara
+`entry: "blood3d.spikes.wasm_probe.main"`, así que `blood build` sin `ENTRY`
+también lo encuentra si se ejecuta dentro del paquete (desde la raíz del
+workspace hay que pasar el entry). El probe corre en nativo con
+`blood run blood3d.spikes.wasm_probe.main` (exit 0); en wasm solo se compila
+(Q-09). SIMD128 está activo por defecto en wasm32: el binario por defecto lleva
+instrucciones SIMD y `BLOOD_CPU=-mno-simd128` compila igual pero sin ellas
+(verificado con `llvm-objdump -d`: hay `i32x4`/`v128` por defecto y ninguno con
+el flag; el build sigue siendo verde por el fallback escalar de `std.simd`).
 
 ## Reproducir
 

@@ -16,5 +16,6 @@ test "spike 05: linear values inside Option and Vec" {
     let got: Token = try { v.pop_linear()? } catch { std.NotFound { .. } => Token { id: 0 } }
     let Token { id } = move got
     assert id == 9
-    std.Vec.drain_with(move v) { move t => { let Token { id } = move t; assert id == 0 } }
+    v.push_linear(Token { id: 11 })
+    std.Vec.drain_with(move v) { move t => { let Token { id } = move t; assert id == 11 } }
 }
