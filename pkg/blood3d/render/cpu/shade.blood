@@ -1,0 +1,21 @@
+namespace blood3d.render.cpu
+
+/// Input of the trivial fragment stage.
+///
+/// M3 has no textures, lights or materials, so the fragment carries only the
+/// interpolated depth and linear color; M4 adds the generic attributes and M9
+/// the `ShadingModel` dispatch.
+@derive(Copy, Show)
+pub struct Fragment {
+    /// Pixel column.
+    pub x: u32,
+    /// Pixel row.
+    pub y: u32,
+    /// Interpolated depth in [0, 1].
+    pub depth: f32,
+    /// Interpolated linear RGBA.
+    pub color: [f32; 4],
+}
+
+/// The trivial fragment stage: it returns the interpolated color unchanged.
+pub fn shade_fragment(f: Fragment) -> [f32; 4] { f.color }

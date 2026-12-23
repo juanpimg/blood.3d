@@ -1,0 +1,334 @@
+namespace blood3d.render.cpu
+
+/// Sub-pixel unit of one pixel, from the contract.
+const UNITS: i64 = blood3d.render.SUBPIXEL_UNITS
+
+/// Guard-band bound in sub-pixel units, from the contract.
+const MAX_COORD: i64 = blood3d.render.MAX_SUBPIXEL_COORD
+
+/// Half a pixel in sub-pixel units: the fixed sample point of a pixel is its
+/// top-left corner plus this offset.
+const HALF_UNIT: i64 = UNITS / 2i64
+
+/// Input vertex in NDC (`x`, `y` in [-1, 1], `z` in [0, 1]) with linear RGBA.
+@derive(Copy, Show)
+pub struct Vertex {
+    /// Position in NDC.
+    pub position: [f32; 3],
+    /// Linear RGBA.
+    pub color: [f32; 4],
+}
+
+/// Output of the trivial vertex stage: window-space f64 position.
+///
+/// `z` is copied straight through (M3 has no `w` and no near-plane clipping),
+/// so it is already in [0, 1] when the vertex was.
+@derive(Copy, Show)
+pub struct ScreenVertex {
+    /// Window x in pixels (Y-down, top-left origin).
+    pub x: f64,
+    /// Window y in pixels (Y-down, top-left origin).
+    pub y: f64,
+    /// Depth in [0, 1].
+    pub z: f64,
+    /// Linear RGBA.
+    pub color: [f32; 4],
+}
+
+/// Fixed-function state of a draw.
+@derive(Copy, Show)
+pub struct RasterState {
+    /// Drawable sub-rectangle in pixels.
+    pub viewport: blood3d.render.Viewport,
+    /// Compare the fragment depth against the depth buffer.
+    pub depth_test: bool,
+    /// Write the fragment depth when it passes.
+    pub depth_write: bool,
+}
+
+/// Outcome counters of one `raster_triangle`.
+///
+/// The rasterizer is total: a bad triangle is clamped or rejected and counted,
+/// it never fails.
+@derive(Copy, Eq, Show)
+pub struct RasterStats {
+    /// Pixels the triangle's edges include.
+    pub covered: u64,
+    /// Pixels that reached `shade_fragment` and were written.
+    pub shaded: u64,
+    /// Pixels rejected by the depth range or the depth test.
+    pub depth_rejected: u64,
+    /// A coordinate was clamped to the guard band or a vertex was rejected.
+    pub clamped: bool,
+}
+
+/// A snapped sub-pixel coordinate plus the fact that it hit the guard band.
+@derive(Copy)
+priv struct Snap {
+    priv value: i64,
+    priv clamped: bool,
+}
+
+/// A snapped vertex: fixed-point window position plus the interpolated
+/// attributes that travel with it.
+@derive(Copy)
+priv struct SnapVertex {
+    priv x: i64,
+    priv y: i64,
+    priv z: f64,
+    priv color: [f32; 4],
+}
+
+/// Depth test and depth write on, which is the default of a pass.
+pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState {
+    RasterState { viewport, depth_test: true, depth_write: true }
+}
+
+/// Window transform of the trivial vertex stage.
+///
+/// The evaluation order is fixed and normative:
+/// `wx = (x * 0.5 + 0.5) * width + x0` and `wy = (0.5 - y * 0.5) * height + y0`,
+/// left to right, with no fused multiply-add. `z` passes through untouched.
+pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex {
+    let x = v.position[0].to_f64()
+    let y = v.position[1].to_f64()
+    let w = viewport.width.to_f64()
+    let h = viewport.height.to_f64()
+    let wx = (x * 0.5f64 + 0.5f64) * w + viewport.x.to_f64()
+    let wy = (0.5f64 - y * 0.5f64) * h + viewport.y.to_f64()
+    ScreenVertex { x: wx, y: wy, z: v.position[2].to_f64(), color: v.color }
+}
+
+/// Rounds half away from zero, the one rounding rule of the rasterizer.
+priv fn round_half_away(x: f64) -> f64 {
+    if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { std.f64.ceil(x - 0.5f64) }
+}
+
+/// Snaps a window coordinate (pixels) to 1/256 px, rounding half away from
+/// zero and clamping to the guard band.
+///
+/// A non-finite coordinate becomes 0 and is marked clamped; that vertex fails
+/// the finiteness check before it gets here, so this is only a safety net.
+priv fn snap_subpixel(v: f64) -> Snap {
+    let s = v * UNITS.to_f64()
+    if !std.f64.is_finite(s) {
+        return Snap { value: 0i64, clamped: true }
+    }
+    if s >= MAX_COORD.to_f64() {
+        return Snap { value: MAX_COORD, clamped: true }
+    }
+    if s <= (-MAX_COORD).to_f64() {
+        return Snap { value: -MAX_COORD, clamped: true }
+    }
+    Snap { value: round_half_away(s).to_i64(), clamped: false }
+}
+
+/// Signed area times two of the triangle `a`, `b`, `c`, in sub-pixel units.
+///
+/// `(b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)` in exact i64; the
+/// guard band keeps it below 2^56, so it cannot overflow.
+priv fn area2(a: SnapVertex, b: SnapVertex, c: SnapVertex) -> i64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+/// Edge function `edge(a, b, p)` in exact i64.
+priv fn edge(a: SnapVertex, b: SnapVertex, px: i64, py: i64) -> i64 {
+    (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
+}
+
+/// Top-left rule of a directed edge: it owns the pixels exactly on the top and
+/// left boundaries, so a shared edge is shaded once.
+///
+/// `is_top_left(dx, dy) = dy < 0 || (dy == 0 && dx > 0)`, with the Y-down
+/// window space of the rasterizer.
+priv fn is_top_left(dx: i64, dy: i64) -> bool {
+    if dy < 0i64 { return true }
+    dy == 0i64 && dx > 0i64
+}
+
+/// Whether a pixel exactly on the edge is inside it.
+priv fn include_edge(e: i64, dx: i64, dy: i64) -> bool {
+    if e > 0i64 { return true }
+    e == 0i64 && is_top_left(dx, dy)
+}
+
+/// Floor division by 256, also for negative values: the bbox of a vertex left
+/// of the origin still starts at its own pixel.
+priv fn floor_div_units(v: i64) -> i64 {
+    if v >= 0i64 { v / UNITS } else { -(((-v) + UNITS - 1i64) / UNITS) }
+}
+
+/// Saturating conversion of a pixel bound to `u32`; the bbox is already clamped
+/// to the target, so the value is in range.
+priv fn to_u32_sat(v: i64) -> u32 {
+    if v <= 0i64 { return 0u32 }
+    if v > std.u32.MAX_U64.to_i64() { return std.u32.MAX }
+    v.to_u32()
+}
+
+/// Largest of two i64.
+priv fn max_i64(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+/// Smallest of two i64.
+priv fn min_i64(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+/// Interpolates one attribute with the fixed order
+/// `((l0 * a0) + (l1 * a1)) + (l2 * a2)`, or returns `a0` exactly when the three
+/// corners agree.
+priv fn affine(l0: f64, l1: f64, l2: f64, a0: f64, a1: f64, a2: f64) -> f64 {
+    if a0 == a1 && a1 == a2 { return a0 }
+    ((l0 * a0) + (l1 * a1)) + (l2 * a2)
+}
+
+/// Rasterizes one triangle into `fb` under `state`.
+///
+/// The triangle is double-sided: a negative area swaps `v1` and `v2` (with
+/// their attributes) so the fill rule works on the same orientation. A
+/// degenerate triangle (zero area) and one with a non-finite `x` or `y` cover
+/// nothing. Depth is `LessEqual` in ZO [0, 1]; interpolation is affine (no
+/// perspective correction until M4).
+pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats {
+    let zero = RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: false }
+    let s0v = shade_vertex(v0, state.viewport)
+    let s1v = shade_vertex(v1, state.viewport)
+    let s2v = shade_vertex(v2, state.viewport)
+    if !std.f64.is_finite(s0v.x) || !std.f64.is_finite(s0v.y) { return reject_all() }
+    if !std.f64.is_finite(s1v.x) || !std.f64.is_finite(s1v.y) { return reject_all() }
+    if !std.f64.is_finite(s2v.x) || !std.f64.is_finite(s2v.y) { return reject_all() }
+    let sx0 = snap_subpixel(s0v.x)
+    let sy0 = snap_subpixel(s0v.y)
+    let sx1 = snap_subpixel(s1v.x)
+    let sy1 = snap_subpixel(s1v.y)
+    let sx2 = snap_subpixel(s2v.x)
+    let sy2 = snap_subpixel(s2v.y)
+    let clamped = sx0.clamped || sy0.clamped || sx1.clamped || sy1.clamped || sx2.clamped
+    || sy2.clamped
+    let a = SnapVertex { x: sx0.value, y: sy0.value, z: s0v.z, color: s0v.color }
+    let b = SnapVertex { x: sx1.value, y: sy1.value, z: s1v.z, color: s1v.color }
+    let c = SnapVertex { x: sx2.value, y: sy2.value, z: s2v.z, color: s2v.color }
+    let signed = area2(a, b, c)
+    if signed == 0i64 { return zero }
+    let p0 = a
+    let p1 = if signed < 0i64 { c } else { b }
+    let p2 = if signed < 0i64 { b } else { c }
+    let area = if signed < 0i64 { -signed } else { signed }
+    // Directed edges 0->1, 1->2 and 2->0 own the fill rule of their own line.
+    let dx0 = p1.x - p0.x
+    let dy0 = p1.y - p0.y
+    let dx1 = p2.x - p1.x
+    let dy1 = p2.y - p1.y
+    let dx2 = p0.x - p2.x
+    let dy2 = p0.y - p2.y
+    let box = bounding_box(p0, p1, p2, state, fb)
+    let .Some(limits) = box else { return RasterStats { clamped, ..zero } }
+    let inv_area = 1.0f64 / area.to_f64()
+    let c0 = p0.color
+    let c1 = p1.color
+    let c2 = p2.color
+    let covered = 0u64
+    let shaded = 0u64
+    let rejected = 0u64
+    let w = fb.width().to_u64()
+    for py in limits.y0..=limits.y1 {
+        let py64 = py.to_i64()
+        let pyf = py64 * UNITS + HALF_UNIT
+        // Exact edge values at the first pixel of the row, then stepped in x.
+        let e0 = edge(p1, p2, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        let e1 = edge(p2, p0, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        let e2 = edge(p0, p1, limits.x0.to_i64() * UNITS + HALF_UNIT, pyf)
+        for px in limits.x0..=limits.x1 {
+            if include_edge(e0, dx1, dy1) && include_edge(e1, dx2, dy2) && include_edge(e2, dx0, dy0) {
+                covered += 1u64
+                let l0 = e0.to_f64() * inv_area
+                let l1 = e1.to_f64() * inv_area
+                let l2 = e2.to_f64() * inv_area
+                let z = affine(l0, l1, l2, p0.z, p1.z, p2.z)
+                let zf = narrow_f64(z)
+                let at = py.to_u64() * w + px.to_u64()
+                let keep = true
+                if !std.f32.is_finite(zf) || zf < 0.0f32 || zf > 1.0f32 {
+                    rejected += 1u64
+                    keep = false
+                } else if state.depth_test && !(zf <= fb.depth.values[at]) {
+                    rejected += 1u64
+                    keep = false
+                }
+                if keep {
+                    if state.depth_write { fb.depth.values[at] = zf }
+                    let cr = affine(l0, l1, l2, c0[0].to_f64(), c1[0].to_f64(), c2[0].to_f64())
+                    let cg = affine(l0, l1, l2, c0[1].to_f64(), c1[1].to_f64(), c2[1].to_f64())
+                    let cb = affine(l0, l1, l2, c0[2].to_f64(), c1[2].to_f64(), c2[2].to_f64())
+                    let ca = affine(l0, l1, l2, c0[3].to_f64(), c1[3].to_f64(), c2[3].to_f64())
+                    let f = Fragment {
+                        x: px,
+                        y: py,
+                        depth: zf,
+                        color: [narrow_f64(cr), narrow_f64(cg), narrow_f64(cb), narrow_f64(ca)],
+                    }
+                    let out = encode_rgba8(shade_fragment(f))
+                    let byte = at * 4u64
+                    fb.color.pixels[byte] = out[0]
+                    fb.color.pixels[byte + 1u64] = out[1]
+                    fb.color.pixels[byte + 2u64] = out[2]
+                    fb.color.pixels[byte + 3u64] = out[3]
+                    shaded += 1u64
+                }
+            }
+            // Stepping one pixel is 256 sub-pixel units, so each edge decreases
+            // by `dy * 256`. Still exact: |dy * 256| <= 2^35 and |e| <= 2^55.
+            e0 -= dy1 * UNITS
+            e1 -= dy2 * UNITS
+            e2 -= dy0 * UNITS
+        }
+    }
+    RasterStats { covered, shaded, depth_rejected: rejected, clamped }
+}
+
+/// Narrows a f64 attribute to f32 exactly once, saturating to infinity instead
+/// of trapping when the value is out of range.
+priv fn narrow_f64(x: f64) -> f32 {
+    if std.f64.is_nan(x) { return std.f32.from_bits(0x7FC0_0000u32) }
+    if x > 3.4028234663852886e38f64 { return std.f32.from_bits(0x7F80_0000u32) }
+    if x < -3.4028234663852886e38f64 { return std.f32.from_bits(0xFF80_0000u32) }
+    x.to_f32()
+}
+
+/// Stats of a triangle rejected for a non-finite vertex: nothing covered and
+/// `clamped` set, because the guard band swallowed it.
+priv fn reject_all() -> RasterStats {
+    RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: true }
+}
+
+/// The inclusive pixel bounds of the triangle, clipped to the viewport and to
+/// the framebuffer.
+@derive(Copy)
+priv struct Limits {
+    priv x0: u32,
+    priv x1: u32,
+    priv y0: u32,
+    priv y1: u32,
+}
+
+/// Bounding box of the triangle in pixels, clipped to the viewport and the
+/// target; `.None` when it is empty.
+///
+/// The viewport is a precondition of the contract, but the rasterizer is total:
+/// the target is intersected as well, so a bad viewport can never write outside
+/// the framebuffer.
+priv fn bounding_box(p0: SnapVertex, p1: SnapVertex, p2: SnapVertex, state: RasterState, fb: Framebuffer) -> Option<Limits> {
+    let min_x = floor_div_units(min_i64(min_i64(p0.x, p1.x), p2.x))
+    let max_x = floor_div_units(max_i64(max_i64(p0.x, p1.x), p2.x))
+    let min_y = floor_div_units(min_i64(min_i64(p0.y, p1.y), p2.y))
+    let max_y = floor_div_units(max_i64(max_i64(p0.y, p1.y), p2.y))
+    let vp = state.viewport
+    let lo_x = max_i64(min_x, vp.x.to_i64())
+    let hi_x = min_i64(max_x, vp.x.to_i64() + vp.width.to_i64() - 1i64)
+    let lo_y = max_i64(min_y, vp.y.to_i64())
+    let hi_y = min_i64(max_y, vp.y.to_i64() + vp.height.to_i64() - 1i64)
+    let x0 = max_i64(lo_x, 0i64)
+    let y0 = max_i64(lo_y, 0i64)
+    let x1 = min_i64(hi_x, fb.width().to_i64() - 1i64)
+    let y1 = min_i64(hi_y, fb.height().to_i64() - 1i64)
+    if x0 > x1 || y0 > y1 { return .None }
+    .Some(Limits { x0: to_u32_sat(x0), x1: to_u32_sat(x1), y0: to_u32_sat(y0), y1: to_u32_sat(y1) })
+}

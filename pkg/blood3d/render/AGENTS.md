@@ -78,6 +78,14 @@ Todo item `pub` lleva doc comment `///`.
   0. `FrameStats.new(capacity)` reserva `per_pass` una vez y `reset` conserva
   la capacidad, de modo que un frame en régimen estable no asigna.
 
+## Lint
+
+`blood-lint.json` de la raíz permite `lex_stutter_type` porque el contrato fija
+el nombre `RenderTarget` (y su gemelo `render.cpu.Framebuffer`); 0.0.19 solo lee
+el config de la raíz, así que el waiver es de todo el workspace y se comparte
+con M2. Renombrarlos a `Target`/`Buffer` sería un cambio de contrato que exige
+PR.
+
 ## Frontera
 
 `render` es núcleo: solo `std`. El backend software vive en
