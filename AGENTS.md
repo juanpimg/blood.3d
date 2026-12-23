@@ -12,10 +12,12 @@ paridad funcional con three.js (o más). Corre como wasm en el navegador
 asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
 draw calls que la CI hace cumplir.
 
-El proyecto está en **M0 · Fundación**: todavía no hay render. M0 construye el
-workspace y la toolchain pinneada, los spikes del compilador, el núcleo
-mínimo (`core`), el contrato GPU y las puertas de calidad (paridad, tamaño,
-goldens, bench, IA) antes de escribir render.
+El proyecto está en **M2 · Datos de render**: todavía no hay render. M0 construyó
+el workspace, la toolchain pinneada, los spikes del compilador, el núcleo mínimo
+(`core`), el contrato GPU y las puertas de calidad. M1 añade el grafo de escena.
+M2 modela todo lo que se dibuja y lo que lo describe: recursos CPU con
+presupuesto, geometría indexada con builders, materiales, cámaras, luces y
+descriptores de shader, sin rasterizar un píxel.
 
 El roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
@@ -29,9 +31,12 @@ README.md            qué es el proyecto
 docs/                roadmap, planes y documentación (arquitectura, determinismo,
                      rendimiento, layouts, contrato GPU, errores B3D, ai-eval)
 tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (M0: core, spikes, testing)
+pkg/blood3d/         paquetes de la biblioteca (M2: core, scene, resource,
+                     geometry, material, shader, spikes, testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
+examples/data-smoke      app nativa: recursos, geometría, materiales, cámara, luz
+examples/geometry-gallery app nativa: todos los builders y utilidades
 bindings/            FFI fuera del núcleo (aún no existe en M0)
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)
@@ -39,15 +44,22 @@ size-budget.json     techos de tamaño por artefacto
 blood-lint.json      config de lint del workspace
 ```
 
-Paquetes de M0 y su `AGENTS.md`:
+Paquetes y su `AGENTS.md`:
 
 | Paquete | Qué es |
 |---|---|
-| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError` |
+| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `MathUtils`, `Clock`, `Timer` |
+| `pkg/blood3d/scene` | grafo de escena (M1) + cámara, frustum, luces y sus stores (M2) |
+| `pkg/blood3d/resource` | memoria CPU de buffers y texturas con `MemoryBudget` y `ResourceStore` |
+| `pkg/blood3d/geometry` | geometría indexada: `Geometry`, 11 builders, utils, curvas, shape utils, instancing |
+| `pkg/blood3d/material` | `MaterialKind` cerrado, `Material` (≤112 B), `Color` lineal, `MaterialExtStore` |
+| `pkg/blood3d/shader` | `Uniform`/`UniformsGroup` con layout WGSL y `Program` sobre `pkg/shader` |
 | `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
 | `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
 | `bench` | herramienta nativa: presupuestos y comparador de baselines |
 | `examples/wasm-smoke` | app wasm mínima del núcleo |
+| `examples/data-smoke` | app nativa que verifica los datos de M2 sin GPU |
+| `examples/geometry-gallery` | app nativa que recorre todos los builders sin render |
 
 ## Toolchain
 
@@ -166,6 +178,15 @@ completa (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
 compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
 test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión
 abierta Q-12, documentada en `docs/spikes.md`).
+
+Los datos de M2 se verifican además de punta a punta sin GPU:
+
+```sh
+blood run data_smoke.main          # recursos, geometría, materiales, cámara, luz
+blood run geometry_gallery.main    # todos los builders y utilidades
+```
+
+Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 
 ## Dónde leer
 
