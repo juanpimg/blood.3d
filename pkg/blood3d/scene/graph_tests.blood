@@ -373,3 +373,471 @@ test "graph: property - destroy frees exactly the collected subtree" {
         true
     }
 }
+
+/// Canonical shape of the graph forest: parent index (`-1 - rank` for roots,
+/// rank 0 being the original root), depth, render order and visibility.
+/// Roots are ordered by rank, each tree in pre-order with children in
+/// insertion order; canonical indices are 0..n.
+@derive(Eq, Hash)
+struct SceneShape {
+    parent: Vec<i32>,
+    depth: Vec<u32>,
+    order: Vec<i16>,
+    visible: Vec<bool>,
+}
+
+/// One model action over canonical indices.
+@derive(Copy, Eq)
+enum GraphAct {
+    Add { parent: u32 }
+    Detach { node: u32 }
+    Reparent { node: u32, parent: u32 }
+    Destroy { node: u32 }
+    SetOrder { node: u32, order: i16 }
+    SetVisible { node: u32, visible: bool }
+}
+
+/// Reference tree model.
+@derive(Copy)
+struct GraphModel {}
+
+/// Shape of a graph with only its root.
+fn initial_shape() -> SceneShape {
+    let parent = Vec.new<i32>()
+    parent.push(-1i32)
+    let depth = Vec.new<u32>()
+    depth.push(0u32)
+    let order = Vec.new<i16>()
+    order.push(0i16)
+    let visible = Vec.new<bool>()
+    visible.push(true)
+    SceneShape { parent, depth, order, visible }
+}
+
+/// Exclusive end of `i`'s subtree in pre-order.
+fn subtree_end(s: SceneShape, i: u64) -> u64 {
+    let j = i + 1u64
+    while j < s.parent.len() && s.depth[j] > s.depth[i] { j += 1u64 }
+    j
+}
+
+/// Root start indices ordered by rank (parent value descending).
+fn root_order(s: SceneShape) -> Vec<u64> {
+    let roots = Vec.new<u64>()
+    for i in 0..s.parent.len() {
+        if s.parent[i] < 0 { roots.push(i) }
+    }
+    for a in 1..roots.len() {
+        let x = roots[a]
+        let b = a
+        while b > 0u64 && s.parent[roots[b - 1u64]] < s.parent[x] {
+            roots[b] = roots[b - 1u64]
+            b -= 1u64
+        }
+        roots[b] = x
+    }
+    roots
+}
+
+/// Rebuilds the shape with roots renumbered 0..k in rank order, each tree
+/// pre-order.
+fn normalize(s: SceneShape) -> SceneShape {
+    let n = s.parent.len()
+    let starts = root_order(s)
+    let mapping = Vec.new<u64>()
+    for _ in 0..n { mapping.push(0u64) }
+    let parent = Vec.new<i32>()
+    let depth = Vec.new<u32>()
+    let order = Vec.new<i16>()
+    let visible = Vec.new<bool>()
+    for k in 0..starts.len() {
+        let start = starts[k]
+        let end = subtree_end(s, start)
+        for j in start..end {
+            mapping[j] = parent.len()
+            parent.push(s.parent[j])
+            depth.push(s.depth[j])
+            order.push(s.order[j])
+            visible.push(s.visible[j])
+        }
+    }
+    for k in 0..starts.len() {
+        parent[mapping[starts[k]]] = -(k.to_i32() + 1i32)
+    }
+    for i in 0..n {
+        let p = parent[i]
+        if p >= 0 { parent[i] = mapping[p.to_u64()].to_i32() }
+    }
+    SceneShape { parent, depth, order, visible }
+}
+
+/// Appends a child to `parent`.
+fn model_add(s: SceneShape, parent: u32) -> Option<SceneShape> {
+    let p = parent.to_u64()
+    if p >= s.parent.len() { return .None }
+    let pos = subtree_end(s, p)
+    let parent_v = Vec.new<i32>()
+    let depth = Vec.new<u32>()
+    let order = Vec.new<i16>()
+    let visible = Vec.new<bool>()
+    for i in 0..s.parent.len() + 1u64 {
+        if i == pos {
+            parent_v.push(p.to_i32())
+            depth.push(s.depth[p] + 1u32)
+            order.push(0i16)
+            visible.push(true)
+        } else {
+            let j = if i < pos { i } else { i - 1u64 }
+            let pv = s.parent[j]
+            parent_v.push(if pv >= pos.to_i32() { pv + 1i32 } else { pv })
+            depth.push(s.depth[j])
+            order.push(s.order[j])
+            visible.push(s.visible[j])
+        }
+    }
+    .Some(SceneShape { parent: parent_v, depth, order, visible })
+}
+
+/// Detaches `node` as a new root appended after the existing ones.
+fn model_detach(s: SceneShape, node: u32) -> Option<SceneShape> {
+    let i = node.to_u64()
+    let n = s.parent.len()
+    if i >= n || s.parent[i] < 0 { return .None }
+    let base = s.depth[i]
+    let end = subtree_end(s, i)
+    let len = end - i
+    let next_rank = 0u64
+    for j in 0..n {
+        let p = s.parent[j]
+        if p < 0 {
+            let rank = (-p - 1i32).to_u64() + 1u64
+            if rank > next_rank { next_rank = rank }
+        }
+    }
+    let ip = Vec.new<i32>()
+    let idepth = Vec.new<u32>()
+    let iorder = Vec.new<i16>()
+    let ivisible = Vec.new<bool>()
+    for j in 0..n {
+        if j < i || j >= end {
+            let pv = s.parent[j]
+            ip.push(if pv >= end.to_i32() { pv - len.to_i32() } else { pv })
+            idepth.push(s.depth[j])
+            iorder.push(s.order[j])
+            ivisible.push(s.visible[j])
+        }
+    }
+    let parent = Vec.new<i32>()
+    let depth = Vec.new<u32>()
+    let order = Vec.new<i16>()
+    let visible = Vec.new<bool>()
+    for k in 0..ip.len() {
+        parent.push(ip[k])
+        depth.push(idepth[k])
+        order.push(iorder[k])
+        visible.push(ivisible[k])
+    }
+    for b in 0..len {
+        parent.push(if b == 0u64 {
+            -(next_rank.to_i32() + 1i32)
+        } else {
+            (ip.len() + (s.parent[i + b].to_u64() - i)).to_i32()
+        })
+        depth.push(s.depth[i + b] - base)
+        order.push(s.order[i + b])
+        visible.push(s.visible[i + b])
+    }
+    .Some(normalize(SceneShape { parent, depth, order, visible }))
+}
+
+/// Moves `node` under `parent`, appending it as the last child.
+fn model_reparent(s: SceneShape, node: u32, parent: u32) -> Option<SceneShape> {
+    let i = node.to_u64()
+    let p = parent.to_u64()
+    let n = s.parent.len()
+    if i == 0u64 || i >= n || p >= n || i == p { return .None }
+    let end = subtree_end(s, i)
+    if p > i && p < end { return .None }
+    if s.parent[i] == p.to_i32() { return .Some(s.clone()) }
+    let len = end - i
+    let base = s.depth[i]
+    let ip = Vec.new<i32>()
+    let idepth = Vec.new<u32>()
+    let iorder = Vec.new<i16>()
+    let ivisible = Vec.new<bool>()
+    for j in 0..n {
+        if j < i || j >= end {
+            let pv = s.parent[j]
+            ip.push(if pv >= end.to_i32() { pv - len.to_i32() } else { pv })
+            idepth.push(s.depth[j])
+            iorder.push(s.order[j])
+            ivisible.push(s.visible[j])
+        }
+    }
+    let p2 = if p < i { p } else { p - len }
+    let intermediate = SceneShape {
+        parent: ip.clone(), depth: idepth.clone(), order: iorder.clone(), visible: ivisible.clone(),
+    }
+    let pos = subtree_end(intermediate, p2)
+    let parent_depth = idepth[p2]
+    let fp = Vec.new<i32>()
+    let fdepth = Vec.new<u32>()
+    let forder = Vec.new<i16>()
+    let fvisible = Vec.new<bool>()
+    for k in 0..ip.len() + len {
+        if k < pos {
+            fp.push(ip[k])
+            fdepth.push(idepth[k])
+            forder.push(iorder[k])
+            fvisible.push(ivisible[k])
+        } else if k < pos + len {
+            let b = k - pos
+            fp.push(if b == 0u64 { p2.to_i32() } else { (pos + (s.parent[i + b].to_u64() - i)).to_i32() })
+            fdepth.push(parent_depth + 1u32 + (s.depth[i + b] - base))
+            forder.push(s.order[i + b])
+            fvisible.push(s.visible[i + b])
+        } else {
+            let pv = ip[k - len]
+            fp.push(if pv >= pos.to_i32() { pv + len.to_i32() } else { pv })
+            fdepth.push(idepth[k - len])
+            forder.push(iorder[k - len])
+            fvisible.push(ivisible[k - len])
+        }
+    }
+    .Some(normalize(SceneShape {
+        parent: fp, depth: fdepth, order: forder, visible: fvisible,
+    }))
+}
+
+/// Destroys `node`'s subtree.
+fn model_destroy(s: SceneShape, node: u32) -> Option<SceneShape> {
+    let i = node.to_u64()
+    let n = s.parent.len()
+    if i == 0u64 || i >= n { return .None }
+    let end = subtree_end(s, i)
+    let len = end - i
+    let parent = Vec.new<i32>()
+    let depth = Vec.new<u32>()
+    let order = Vec.new<i16>()
+    let visible = Vec.new<bool>()
+    for j in 0..n {
+        if j < i || j >= end {
+            let pv = s.parent[j]
+            parent.push(if pv >= end.to_i32() { pv - len.to_i32() } else { pv })
+            depth.push(s.depth[j])
+            order.push(s.order[j])
+            visible.push(s.visible[j])
+        }
+    }
+    .Some(normalize(SceneShape { parent, depth, order, visible }))
+}
+
+/// Sets the render order of `node`.
+fn model_set_order(s: SceneShape, node: u32, order: i16) -> Option<SceneShape> {
+    if node.to_u64() >= s.parent.len() { return .None }
+    let next = s.order.clone()
+    next[node.to_u64()] = order
+    .Some(SceneShape {
+        parent: s.parent.clone(), depth: s.depth.clone(), order: next, visible: s.visible.clone(),
+    })
+}
+
+/// Sets the visibility of `node`.
+fn model_set_visible(s: SceneShape, node: u32, visible: bool) -> Option<SceneShape> {
+    if node.to_u64() >= s.parent.len() { return .None }
+    let next = s.visible.clone()
+    next[node.to_u64()] = visible
+    .Some(SceneShape {
+        parent: s.parent.clone(), depth: s.depth.clone(), order: s.order.clone(), visible: next,
+    })
+}
+
+impl verify.Model<SceneShape, GraphAct> for GraphModel {
+    fn init(_m: Self, mut out: Vec<SceneShape>) { out.push(initial_shape()) }
+    fn actions(_m: Self, s: SceneShape, mut out: Vec<GraphAct>) {
+        let n = s.parent.len()
+        if n < 3u64 { out.push(GraphAct.Add { parent: 0u32 }) }
+        for i in 1..n {
+            out.push(GraphAct.Detach { node: i.to_u32() })
+            out.push(GraphAct.Reparent { node: i.to_u32(), parent: 0u32 })
+            out.push(GraphAct.Destroy { node: i.to_u32() })
+            out.push(GraphAct.SetOrder { node: i.to_u32(), order: 1i16 })
+            out.push(GraphAct.SetVisible { node: i.to_u32(), visible: false })
+        }
+    }
+    fn step(_m: Self, s: SceneShape, a: GraphAct) -> Option<SceneShape> {
+        match a {
+            .Add { parent } => model_add(s, parent),
+            .Detach { node } => model_detach(s, node),
+            .Reparent { node, parent } => model_reparent(s, node, parent),
+            .Destroy { node } => model_destroy(s, node),
+            .SetOrder { node, order } => model_set_order(s, node, order),
+            .SetVisible { node, visible } => model_set_visible(s, node, visible),
+        }
+    }
+}
+
+impl verify.Named<GraphAct> for GraphModel {
+    fn action_name(_m: Self, a: GraphAct) -> str {
+        match a {
+            .Add { parent } => "add(${parent})",
+            .Detach { node } => "detach(${node})",
+            .Reparent { node, parent } => "reparent(${node}, ${parent})",
+            .Destroy { node } => "destroy(${node})",
+            .SetOrder { node, order } => "order(${node}, ${order})",
+            .SetVisible { node, visible } => "visible(${node}, ${visible})",
+        }
+    }
+}
+
+/// The real graph under the model, plus the root order the canonical walk
+/// uses (the same append-on-detach / remove-on-reattach rule as the model).
+struct GraphSut {
+    g: SceneGraph,
+    roots: Vec<NodeId>,
+}
+
+/// Appends `root`'s subtree to `out` in pre-order.
+fn append_tree(g: SceneGraph, root: NodeId, mut out: Vec<NodeId>) {
+    let stack = Vec.new<NodeId>()
+    stack.push(root)
+    while stack.len() > 0u64 {
+        let id = pop_id(mut stack)
+        out.push(id)
+        let last = match g.get(id) {
+            .Some(n) => n.last_child(),
+            .None => NODE_NONE,
+        }
+        let child = last
+        while !child.is_none() {
+            stack.push(child)
+            child = match g.get(child) {
+                .Some(n) => n.prev_sibling(),
+                .None => NODE_NONE,
+            }
+        }
+    }
+}
+
+/// Canonical index to id: roots in root order, each tree in pre-order.
+fn canonical_ids(sut: GraphSut) -> Vec<NodeId> {
+    let out = Vec.new<NodeId>()
+    for k in 0..sut.roots.len() {
+        let r = sut.roots[k]
+        if SceneGraph.contains(sut.g, r) { append_tree(sut.g, r, mut out) }
+    }
+    out
+}
+
+/// Rank of `id` among the roots.
+fn root_rank(sut: GraphSut, id: NodeId) -> u64 {
+    for i in 0..sut.roots.len() {
+        if sut.roots[i] == id { return i }
+    }
+    0u64
+}
+
+/// Removes `id` from the root order if present.
+fn remove_root(mut roots: Vec<NodeId>, id: NodeId) {
+    for i in 0..roots.len() {
+        if roots[i] == id {
+            let _ = roots.remove(i) ?? NODE_NONE
+            return
+        }
+    }
+}
+
+impl verify.Sut<SceneShape, GraphAct> for GraphSut {
+    fn reset(mut sut: Self) {
+        sut.g = SceneGraph.new()
+        sut.roots = Vec.new<NodeId>()
+        sut.roots.push(SceneGraph.root(sut.g))
+    }
+    fn apply(mut sut: Self, a: GraphAct) fails { verify.Refused } {
+        let canon = canonical_ids(sut)
+        match a {
+            .Add { parent } => {
+                let p = canon[parent.to_u64()]
+                let added = try { SceneGraph.add(mut sut.g, p, NodeDesc {}, Payload.None)? }
+                    catch {
+                        SceneError.ParentNotFound { .. } => NODE_NONE
+                        SceneError.NodeNotFound { .. } => NODE_NONE
+                        SceneError.WouldCycle { .. } => NODE_NONE
+                        SceneError.DegenerateTransform { .. } => NODE_NONE
+                        SceneError.RootImmutable => NODE_NONE
+                    }
+                if added.is_none() { fail verify.Refused {} }
+            }
+            .Detach { node } => {
+                let id = canon[node.to_u64()]
+                if !SceneGraph.detach(mut sut.g, id) { fail verify.Refused {} }
+                sut.roots.push(id)
+            }
+            .Reparent { node, parent } => {
+                let id = canon[node.to_u64()]
+                let p = canon[parent.to_u64()]
+                let moved = try { SceneGraph.reparent(mut sut.g, id, p)?; true }
+                    catch {
+                        SceneError.WouldCycle { .. } => false
+                        SceneError.NodeNotFound { .. } => false
+                        SceneError.ParentNotFound { .. } => false
+                        SceneError.DegenerateTransform { .. } => false
+                        SceneError.RootImmutable => false
+                    }
+                if !moved { fail verify.Refused {} }
+                remove_root(mut sut.roots, id)
+            }
+            .Destroy { node } => {
+                let id = canon[node.to_u64()]
+                remove_root(mut sut.roots, id)
+                let _ = SceneGraph.destroy(mut sut.g, id)
+            }
+            .SetOrder { node, order } => {
+                let id = canon[node.to_u64()]
+                let _ = SceneGraph.set_render_order(mut sut.g, id, order)
+            }
+            .SetVisible { node, visible } => {
+                let id = canon[node.to_u64()]
+                let _ = SceneGraph.set_visible(mut sut.g, id, visible)
+            }
+        }
+    }
+    fn observe(sut: Self) -> SceneShape {
+        let canon = canonical_ids(sut)
+        let pos = Map.new<NodeId, u64>()
+        for i in 0..canon.len() { pos.insert(canon[i], i) }
+        let parent = Vec.new<i32>()
+        let depth = Vec.new<u32>()
+        let order = Vec.new<i16>()
+        let visible = Vec.new<bool>()
+        for i in 0..canon.len() {
+            let id = canon[i]
+            if SceneGraph.get(sut.g, id) is .Some(n) {
+                let p = n.parent()
+                parent.push(if p.is_none() {
+                    -(root_rank(sut, id).to_i32() + 1i32)
+                } else {
+                    (pos.lookup(p) ?? 0u64).to_i32()
+                })
+                depth.push(n.depth())
+                order.push(n.render_order())
+                visible.push(n.visible())
+            } else {
+                parent.push(-1i32)
+                depth.push(0u32)
+                order.push(0i16)
+                visible.push(true)
+            }
+        }
+        SceneShape { parent, depth, order, visible }
+    }
+}
+
+test "graph: model - add detach reparent destroy conform to the reference tree" {
+    let space = verify.spec<GraphModel, SceneShape, GraphAct>(GraphModel {})
+        .explore(verify.ExploreOptions { max_states: .Some(5000u64), max_depth: .Some(12u64) })
+    let sut = GraphSut { g: SceneGraph.new(), roots: Vec.new<NodeId>() }
+    verify.spec<GraphModel, SceneShape, GraphAct>(GraphModel {})
+        .conform(space, mut sut, verify.ConformOptions { name: "graph: model - add detach reparent destroy" })
+}
+

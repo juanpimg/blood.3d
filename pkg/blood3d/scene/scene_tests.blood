@@ -1,0 +1,351 @@
+namespace blood3d.scene
+
+test "scene: names are per scene and never cross" {
+    let a = Scene.new(1u32)
+    let b = Scene.new(2u32)
+    assert Scene.owner(a) == 1u32
+    let root_a = Scene.root(a)
+    let root_b = Scene.root(b)
+    let na = Scene.add_group(mut a, root_a, "sun", NodeDesc {})?
+    let nb = Scene.add_group(mut b, root_b, "moon", NodeDesc {})?
+    if Scene.name(a, na) is .Some(x) { assert x == "sun" } else { assert false }
+    if Scene.name(b, nb) is .Some(y) { assert y == "moon" } else { assert false }
+    let x = Scene.intern_name(mut a, "shared")
+    assert Scene.resolve_name(b, x).is_none()
+    if Scene.resolve_name(a, x) is .Some(y) { assert y == "shared" } else { assert false }
+    assert Scene.name(a, root_a).is_none()
+}
+
+test "scene: add_mesh stores its payload and rolls back on a bad parent" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let n = Scene.add_mesh(mut s, r, "m", NodeDesc {})?
+    if Scene.node(s, n) is .Some(nd) {
+        if nd.payload() is .Mesh(mid) { assert !mid.is_none() } else { assert false }
+    } else {
+        assert false
+    }
+    assert Scene.audit(s).meshes == 1u64
+    let rejected = try { Scene.add_mesh(mut s, NODE_NONE, "bad", NodeDesc {})?; false }
+        catch {
+            SceneError.ParentNotFound { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert rejected
+    assert Scene.audit(s).meshes == 1u64
+    assert Scene.len(s) == 2u64
+}
+
+test "scene: destroy_node frees the payloads of the subtree" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    let m = Scene.add_mesh(mut s, g, "m", NodeDesc {})?
+    let c = Scene.add_camera(mut s, g, "c", NodeDesc {})?
+    assert Scene.set_user_data(mut s, m, UserData { tag: 1u32, value: 9u64 })
+    assert Scene.audit(s).user_data == 1u64
+    assert Scene.destroy_node(mut s, g) == 3u64
+    assert Scene.audit(s).meshes == 0u64
+    assert Scene.audit(s).cameras == 0u64
+    assert Scene.audit(s).user_data == 0u64
+    assert Scene.audit(s).nodes == 1u64
+    assert Scene.node(s, g).is_none()
+    assert Scene.node(s, m).is_none()
+    assert Scene.node(s, c).is_none()
+}
+
+test "scene: close empties every store and leaves zero remaining" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    let m = Scene.add_mesh(mut s, g, "m", NodeDesc {})?
+    let _c = Scene.add_camera(mut s, g, "c", NodeDesc {})?
+    let _l = Scene.add_light(mut s, g, "l", NodeDesc {})?
+    let _sk = Store.insert(mut s.skins, Skin { node: m })
+    let _mo = Store.insert(mut s.morphs, Morph { node: m })
+    let _in = Store.insert(mut s.instances, Instance { node: m })
+    assert Scene.set_user_data(mut s, m, UserData { tag: 3u32, value: 4u64 })
+    let before = Scene.audit(s)
+    let report = Scene.close(mut s)
+    assert report.freed == before
+    assert report.remaining.is_empty()
+    assert Scene.audit(s).is_empty()
+    assert Scene.root(s).is_none()
+}
+
+test "scene: close is idempotent" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let _ = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    let _ = Scene.close(mut s)
+    let report = Scene.close(mut s)
+    assert report.freed.is_empty()
+    assert report.remaining.is_empty()
+}
+
+test "scene: add after close fails with ParentNotFound" {
+    let s = Scene.new(1u32)
+    let _ = Scene.close(mut s)
+    let r = Scene.root(s)
+    let rejected = try { Scene.add_group(mut s, r, "x", NodeDesc {})?; false }
+        catch {
+            SceneError.ParentNotFound { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert rejected
+}
+
+test "scene: structural revision follows the operation table" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let base = Scene.structural_revision(s)
+    let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    assert Scene.structural_revision(s) == base + 1u64
+    assert Scene.detach(mut s, g)
+    assert Scene.structural_revision(s) == base + 2u64
+    Scene.reparent(mut s, g, r)?
+    assert Scene.structural_revision(s) == base + 3u64
+    Scene.reparent(mut s, g, r)?
+    assert Scene.structural_revision(s) == base + 3u64
+    assert Scene.set_visible(mut s, g, false)
+    assert Scene.structural_revision(s) == base + 4u64
+    assert !Scene.set_visible(mut s, g, false)
+    assert Scene.structural_revision(s) == base + 4u64
+    assert Scene.set_render_order(mut s, g, 3i16)
+    assert Scene.structural_revision(s) == base + 5u64
+    assert Scene.set_layers(mut s, g, Layers.new(2u32))
+    assert Scene.structural_revision(s) == base + 6u64
+    assert Scene.set_name(mut s, g, "named")
+    assert Scene.structural_revision(s) == base + 6u64
+    assert Scene.destroy_node(mut s, g) == 1u64
+    assert Scene.structural_revision(s) == base + 7u64
+    assert Scene.destroy_node(mut s, g) == 0u64
+    assert Scene.structural_revision(s) == base + 7u64
+}
+
+test "scene: transform revision follows the operation table" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    let _ = Scene.update_world(mut s)
+    let base = Scene.transform_revision(s)
+    let moved = Trs.from_translation(math.Vec3.new(1.0f32, 2.0f32, 3.0f32))
+    assert Scene.set_local(mut s, g, moved)
+    assert Scene.transform_revision(s) == base + 1u64
+    assert !Scene.set_local(mut s, g, moved)
+    assert Scene.transform_revision(s) == base + 1u64
+    assert Scene.mark_dirty(mut s, g)
+    assert Scene.transform_revision(s) == base + 2u64
+    assert Scene.update_world(mut s) > 0u64
+    assert Scene.transform_revision(s) == base + 3u64
+    assert Scene.look_at(mut s, g, math.Vec3.new(0.0f32, 0.0f32, 1.0f32), math.Vec3.Y)
+    assert Scene.transform_revision(s) == base + 4u64
+    assert Scene.update_world(mut s) > 0u64
+    assert Scene.transform_revision(s) == base + 5u64
+    assert Scene.update_world(mut s) == 0u64
+    assert Scene.transform_revision(s) == base + 5u64
+}
+
+test "scene: deform revision only follows mark_deform_dirty" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let g = Scene.add_group(mut s, r, "g", NodeDesc {})?
+    let base = Scene.deform_revision(s)
+    let _ = Scene.add_group(mut s, g, "h", NodeDesc {})?
+    let _ = Scene.set_local(mut s, g, Trs.from_translation(math.Vec3.X))
+    let _ = Scene.update_world(mut s)
+    let _ = Scene.set_visible(mut s, g, false)
+    assert Scene.deform_revision(s) == base
+    assert Scene.mark_deform_dirty(mut s, g)
+    assert Scene.deform_revision(s) == base + 1u64
+}
+
+test "scene: no-op setters and failed ops do not bump revisions" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc {})?
+    let _ = Scene.update_world(mut s)
+    let sb = Scene.structural_revision(s)
+    let tb = Scene.transform_revision(s)
+    assert !Scene.set_local(mut s, a, TRS_IDENTITY)
+    assert !Scene.set_visible(mut s, a, true)
+    Scene.reparent(mut s, a, r)?
+    let cycle = try { Scene.reparent(mut s, a, a)?; false }
+        catch {
+            SceneError.WouldCycle { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.DegenerateTransform { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert cycle
+    let _ = Scene.destroy_node(mut s, b)
+    assert !Scene.mark_dirty(mut s, b)
+    assert Scene.structural_revision(s) == sb + 1u64
+    assert Scene.transform_revision(s) == tb
+}
+
+test "scene: render_order survives reparent and defaults to zero" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc { render_order: -3i16 })?
+    assert Scene.set_render_order(mut s, b, -3i16) == false
+    if Scene.node(s, b) is .Some(bn) { assert bn.render_order() == -3i16 } else { assert false }
+    Scene.reparent(mut s, b, a)?
+    if Scene.node(s, b) is .Some(bn) { assert bn.render_order() == -3i16 } else { assert false }
+    let fresh = Scene.add_group(mut s, r, "fresh", NodeDesc {})?
+    if Scene.node(s, fresh) is .Some(fn2) { assert fn2.render_order() == 0i16 } else { assert false }
+}
+
+test "scene: payload ids survive store swap_remove" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let n1 = Scene.add_mesh(mut s, r, "m1", NodeDesc {})?
+    let n2 = Scene.add_mesh(mut s, r, "m2", NodeDesc {})?
+    let _n3 = Scene.add_mesh(mut s, r, "m3", NodeDesc {})?
+    let id1 = payload_mesh(s, n1)
+    let id2 = payload_mesh(s, n2)
+    assert Scene.destroy_node(mut s, n1) == 1u64
+    assert Scene.mesh(s, id2).is_some()
+    assert Scene.mesh(s, id1).is_none()
+    if Scene.node(s, n2) is .Some(nd) {
+        if nd.payload() is .Mesh(mid) { assert mid == id2 } else { assert false }
+    } else {
+        assert false
+    }
+    let n4 = Scene.add_mesh(mut s, r, "m4", NodeDesc {})?
+    let id4 = payload_mesh(s, n4)
+    assert id4.index() == id1.index()
+    assert id4.generation() > id1.generation()
+}
+
+/// `MeshId` of a node known to carry a mesh payload.
+fn payload_mesh(s: Scene, id: NodeId) -> MeshId {
+    if Scene.node(s, id) is .Some(nd) {
+        if nd.payload() is .Mesh(mid) { return mid }
+    }
+    MESH_NONE
+}
+
+test "scene: two scenes have independent stores and names" {
+    let a = Scene.new(1u32)
+    let b = Scene.new(2u32)
+    let ra = Scene.root(a)
+    let _ = Scene.add_mesh(mut a, ra, "m", NodeDesc {})?
+    assert Scene.audit(a).meshes == 1u64
+    assert Scene.audit(b).meshes == 0u64
+    let id = Scene.intern_name(mut a, "only-a")
+    assert Scene.resolve_name(b, id).is_none()
+}
+
+test "stores: user data is keyed by node identity" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let n = Scene.add_group(mut s, r, "n", NodeDesc {})?
+    assert Scene.set_user_data(mut s, n, UserData { tag: 7u32, value: 42u64 })
+    if Scene.user_data(s, n) is .Some(d) {
+        assert d.tag == 7u32
+        assert d.value == 42u64
+    } else {
+        assert false
+    }
+    assert Scene.remove_user_data(mut s, n)
+    assert Scene.user_data(s, n).is_none()
+    assert !Scene.set_user_data(mut s, NODE_NONE, UserData { tag: 1u32, value: 1u64 })
+}
+
+test "scene: property - destroy_node leaves no payload behind" {
+    verify.property(seed: 20261223, trials: 150) { mut t =>
+        let s = Scene.new(1u32)
+        let ids = Vec.new<NodeId>()
+        ids.push(Scene.root(s))
+        let model_nodes = 1u64
+        let model_meshes = 0u64
+        let model_cameras = 0u64
+        let model_lights = 0u64
+        let model_user = 0u64
+        let steps = t.uint_span(8u64, 40u64)
+        for _ in 0..steps {
+            match t.pick(3u64) {
+                0u64 => {
+                    let picked = ids[t.pick(ids.len())]
+                    let parent = if Scene.node(s, picked).is_some() { picked } else { Scene.root(s) }
+                    match t.pick(4u64) {
+                        0u64 => {
+                            let n = Scene.add_group(mut s, parent, "g", NodeDesc {}) ?? NODE_NONE
+                            assert !n.is_none()
+                            ids.push(n)
+                            model_nodes += 1u64
+                        }
+                        1u64 => {
+                            let n = Scene.add_mesh(mut s, parent, "m", NodeDesc {}) ?? NODE_NONE
+                            assert !n.is_none()
+                            ids.push(n)
+                            model_nodes += 1u64
+                            model_meshes += 1u64
+                        }
+                        2u64 => {
+                            let n = Scene.add_camera(mut s, parent, "c", NodeDesc {}) ?? NODE_NONE
+                            assert !n.is_none()
+                            ids.push(n)
+                            model_nodes += 1u64
+                            model_cameras += 1u64
+                        }
+                        _ => {
+                            let n = Scene.add_light(mut s, parent, "l", NodeDesc {}) ?? NODE_NONE
+                            assert !n.is_none()
+                            ids.push(n)
+                            model_nodes += 1u64
+                            model_lights += 1u64
+                        }
+                    }
+                }
+                1u64 => {
+                    let id = ids[t.pick(ids.len())]
+                    if id != Scene.root(s) && Scene.node(s, id).is_some() {
+                        let sub = Vec.new<NodeId>()
+                        let _ = Scene.collect_subtree(s, id, mut sub)
+                        for k in 0..sub.len() {
+                            if Scene.node(s, sub[k]) is .Some(n) {
+                                match n.payload() {
+                                    .Mesh(_) => model_meshes -= 1u64,
+                                    .Camera(_) => model_cameras -= 1u64,
+                                    .Light(_) => model_lights -= 1u64,
+                                    _ => (),
+                                }
+                            }
+                            if Scene.user_data(s, sub[k]).is_some() { model_user -= 1u64 }
+                        }
+                        let freed = Scene.destroy_node(mut s, id)
+                        assert freed == sub.len()
+                        model_nodes -= freed
+                    }
+                }
+                _ => {
+                    let id = ids[t.pick(ids.len())]
+                    if Scene.node(s, id).is_some() {
+                        if Scene.user_data(s, id).is_none() { model_user += 1u64 }
+                        assert Scene.set_user_data(mut s, id, UserData { tag: 1u32, value: 2u64 })
+                    }
+                }
+            }
+            let au = Scene.audit(s)
+            assert au.nodes == model_nodes
+            assert au.meshes == model_meshes
+            assert au.cameras == model_cameras
+            assert au.lights == model_lights
+            assert au.user_data == model_user
+        }
+        let report = Scene.close(mut s)
+        assert report.remaining.is_empty()
+        true
+    }
+}

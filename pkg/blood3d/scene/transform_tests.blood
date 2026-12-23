@@ -210,3 +210,139 @@ test "transform: property - world matrices stay finite" {
         true
     }
 }
+
+/// World matrix of a scene node.
+fn scene_world(s: Scene, id: NodeId) -> math.Mat4 {
+    if Scene.node(s, id) is .Some(n) { n.world() } else { math.Mat4.IDENTITY }
+}
+
+/// Local TRS of a scene node.
+fn scene_local(s: Scene, id: NodeId) -> Trs {
+    if Scene.node(s, id) is .Some(n) { n.local() } else { TRS_IDENTITY }
+}
+
+/// Asserts that the world +Z (objects) or -Z (cameras) maps to the target.
+fn points_at(world: math.Mat4, axis: math.Vec3, expected: math.Vec3) {
+    let fwd = math.Mat4.transform_vector3(world, axis)
+    assert close(fwd.x, expected.x)
+    assert close(fwd.y, expected.y)
+    assert close(fwd.z, expected.z)
+}
+
+test "transform: look_at matches three.js object and camera conventions" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let target = math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+    let obj = Scene.add_group(mut s, r, "obj", NodeDesc {})?
+    assert Scene.look_at(mut s, obj, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, obj), math.Vec3.Z, target)
+
+    let cam = Scene.add_camera(mut s, r, "cam", NodeDesc {})?
+    assert Scene.look_at(mut s, cam, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, cam), math.Vec3.NEG_Z, target)
+
+    let start = Trs {
+        translation: math.Vec3.new(5.0f32, 0.0f32, 0.0f32),
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.splat(2.0f32),
+    }
+    assert Scene.set_local(mut s, obj, start)
+    let _ = Scene.update_world(mut s)
+    assert Scene.look_at(mut s, obj, math.Vec3.new(5.0f32, 0.0f32, 9.0f32), math.Vec3.Y)
+    assert scene_local(s, obj).translation == start.translation
+    assert scene_local(s, obj).scale == start.scale
+
+    let parent = Scene.add_group(mut s, r, "p", NodeDesc {})?
+    assert Scene.set_local(mut s, parent, Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.from_rotation_y(std.f32.PI * 0.5f32),
+        scale: math.Vec3.ONE,
+    })
+    let child = Scene.add_group(mut s, parent, "ch", NodeDesc {})?
+    let _ = Scene.update_world(mut s)
+    assert Scene.look_at(mut s, child, target, math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    points_at(scene_world(s, child), math.Vec3.Z, target)
+}
+
+test "transform: look_at is finite on degenerate inputs" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let n = Scene.add_group(mut s, r, "n", NodeDesc {})?
+    assert Scene.set_local(mut s, n, Trs.from_translation(math.Vec3.new(1.0f32, 2.0f32, 3.0f32)))
+    let _ = Scene.update_world(mut s)
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 3.0f32), math.Vec3.Y)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 9.0f32), math.Vec3.Z)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    assert Scene.look_at(mut s, n, math.Vec3.new(1.0f32, 2.0f32, 9.0f32), math.Vec3.ZERO)
+    let _ = Scene.update_world(mut s)
+    assert math.Mat4.is_finite(scene_world(s, n))
+
+    let before = scene_local(s, n)
+    let bad = math.Vec3 { x: std.f32.INFINITY, y: 0.0f32, z: 0.0f32 }
+    assert !Scene.look_at(mut s, n, bad, math.Vec3.Y)
+    assert scene_local(s, n) == before
+}
+
+test "transform: attach preserves the world matrix" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc {})?
+    assert Scene.set_local(mut s, a, Trs {
+        translation: math.Vec3.new(1.0f32, 2.0f32, 3.0f32),
+        rotation: math.Quat.from_rotation_y(0.5f32),
+        scale: math.Vec3.splat(2.0f32),
+    })
+    assert Scene.set_local(mut s, b, Trs {
+        translation: math.Vec3.new(-1.0f32, 0.0f32, 4.0f32),
+        rotation: math.Quat.from_rotation_x(0.25f32),
+        scale: math.Vec3.splat(1.5f32),
+    })
+    let child = Scene.add_group(mut s, a, "child", NodeDesc { local: Trs {
+        translation: math.Vec3.new(0.5f32, 1.0f32, 0.0f32),
+        rotation: math.Quat.from_rotation_z(0.3f32),
+        scale: math.Vec3.splat(1.2f32),
+    } })?
+    let _ = Scene.update_world(mut s)
+    let w0 = scene_world(s, child)
+    let l0 = scene_local(s, child)
+    Scene.attach(mut s, child, b)?
+    let _ = Scene.update_world(mut s)
+    assert close_mat(w0, scene_world(s, child))
+    if Scene.node(s, child) is .Some(n) { assert n.parent() == b } else { assert false }
+    assert scene_local(s, child) != l0
+}
+
+test "transform: attach rejects a degenerate transform" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let a = Scene.add_group(mut s, r, "a", NodeDesc {})?
+    let b = Scene.add_group(mut s, r, "b", NodeDesc {})?
+    let child = Scene.add_group(mut s, a, "child", NodeDesc { local: Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.ZERO,
+    } })?
+    let _ = Scene.update_world(mut s)
+    let w0 = scene_world(s, child)
+    let rejected = try { Scene.attach(mut s, child, b)?; false }
+        catch {
+            SceneError.DegenerateTransform { .. } => true
+            SceneError.NodeNotFound { .. } => false
+            SceneError.ParentNotFound { .. } => false
+            SceneError.WouldCycle { .. } => false
+            SceneError.RootImmutable => false
+        }
+    assert rejected
+    if Scene.node(s, child) is .Some(n) { assert n.parent() == a } else { assert false }
+    assert scene_world(s, child) == w0
+}

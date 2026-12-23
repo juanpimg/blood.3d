@@ -1,0 +1,296 @@
+namespace blood3d.scene
+
+/// The public owner of one scene: the node graph, its name interner, the
+/// lateral payload stores and the node-keyed user data.
+///
+/// Every resource has exactly one public close: `Scene.destroy_node` for a
+/// subtree and `Scene.close` for the whole scene. The internal close order is
+/// graph → payloads → stores.
+pub struct Scene {
+    graph: SceneGraph,
+    names: blood3d.core.Names,
+    meshes: Store<Mesh>,
+    cameras: Store<Camera>,
+    lights: Store<Light>,
+    skins: Store<Skin>,
+    morphs: Store<Morph>,
+    instances: Store<Instance>,
+    user_data: Map<NodeId, UserData>,
+    owner: u32,
+}
+
+/// New scene owned by `owner`: graph with its root, empty interner and stores.
+///
+/// `owner` must be unique among live scenes: it is the `StrId` owner, so name
+/// ids of one scene never resolve in another.
+pub fn Scene.new(owner: u32) -> Scene {
+    Scene {
+        graph: SceneGraph.new(),
+        names: blood3d.core.Names.new(owner),
+        meshes: Store.new<Mesh>(),
+        cameras: Store.new<Camera>(),
+        lights: Store.new<Light>(),
+        skins: Store.new<Skin>(),
+        morphs: Store.new<Morph>(),
+        instances: Store.new<Instance>(),
+        user_data: Map.new<NodeId, UserData>(),
+        owner,
+    }
+}
+
+/// Owner tag of the scene's name interner.
+pub fn Scene.owner(s: Scene) -> u32 { s.owner }
+
+/// Root node id (`NODE_NONE` after `close`).
+pub fn Scene.root(s: Scene) -> NodeId { SceneGraph.root(s.graph) }
+
+/// Number of live nodes.
+pub fn Scene.len(s: Scene) -> u64 { SceneGraph.len(s.graph) }
+
+/// Borrows the node behind `id`.
+pub fn Scene.node(s: Scene, id: NodeId) -> Option<view Node> { SceneGraph.get(s.graph, id) }
+
+/// Adds a group node. Fails with `ParentNotFound` when `parent` is not live
+/// (nothing is interned or inserted then).
+pub fn Scene.add_group(mut s: Scene, parent: NodeId, name: str,
+                       desc: NodeDesc) -> NodeId fails { SceneError } {
+    if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
+    let id = SceneGraph.add(mut s.graph, parent, desc, Payload.Group)?
+    let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
+    id
+}
+
+/// Adds a mesh node and its mesh store entry.
+pub fn Scene.add_mesh(mut s: Scene, parent: NodeId, name: str,
+                      desc: NodeDesc) -> NodeId fails { SceneError } {
+    if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
+    let id = SceneGraph.add(mut s.graph, parent, desc, Payload.None)?
+    let mid = MeshId.from_handle(Store.insert(mut s.meshes, Mesh { node: id }))
+    let _ = SceneGraph.set_payload(mut s.graph, id, Payload.Mesh(mid))
+    let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
+    id
+}
+
+/// Adds a camera node and its camera store entry.
+pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str,
+                        desc: NodeDesc) -> NodeId fails { SceneError } {
+    if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
+    let id = SceneGraph.add(mut s.graph, parent, desc, Payload.None)?
+    let cid = CameraId.from_handle(Store.insert(mut s.cameras, Camera { node: id }))
+    let _ = SceneGraph.set_payload(mut s.graph, id, Payload.Camera(cid))
+    let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
+    id
+}
+
+/// Adds a light node and its light store entry.
+pub fn Scene.add_light(mut s: Scene, parent: NodeId, name: str,
+                       desc: NodeDesc) -> NodeId fails { SceneError } {
+    if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
+    let id = SceneGraph.add(mut s.graph, parent, desc, Payload.None)?
+    let lid = LightId.from_handle(Store.insert(mut s.lights, Light { node: id }))
+    let _ = SceneGraph.set_payload(mut s.graph, id, Payload.Light(lid))
+    let _ = SceneGraph.set_name(mut s.graph, id, blood3d.core.Names.intern(mut s.names, name))
+    id
+}
+
+/// Borrows the mesh entry behind `id`.
+pub fn Scene.mesh(s: Scene, id: MeshId) -> Option<view Mesh> { Store.get(s.meshes, id.handle()) }
+
+/// Borrows the camera entry behind `id`.
+pub fn Scene.camera(s: Scene, id: CameraId) -> Option<view Camera> { Store.get(s.cameras, id.handle()) }
+
+/// Borrows the light entry behind `id`.
+pub fn Scene.light(s: Scene, id: LightId) -> Option<view Light> { Store.get(s.lights, id.handle()) }
+
+/// Destroys `id`'s subtree: graph first, then its payloads and user data.
+/// Returns how many nodes it freed (0 for a dead id or the root).
+pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64 {
+    if id == SceneGraph.root(s.graph) { return 0u64 }
+    if !SceneGraph.contains(s.graph, id) { return 0u64 }
+    let ids = Vec.new<NodeId>()
+    let _ = SceneGraph.collect_subtree(s.graph, id, mut ids)
+    let payloads = Vec.new<Payload>()
+    for i in 0..ids.len() {
+        if SceneGraph.get(s.graph, ids[i]) is .Some(n) {
+            payloads.push(n.payload())
+        } else {
+            payloads.push(Payload.None)
+        }
+    }
+    let freed = SceneGraph.destroy(mut s.graph, id)
+    for i in 0..ids.len() {
+        let _ = s.user_data.remove(ids[i])
+        free_payload(mut s, payloads[i])
+    }
+    freed
+}
+
+/// Frees the store entry behind one payload, if any.
+fn free_payload(mut s: Scene, payload: Payload) {
+    match payload {
+        .Mesh(mid) => { let _ = Store.remove(mut s.meshes, mid.handle()) }
+        .Camera(cid) => { let _ = Store.remove(mut s.cameras, cid.handle()) }
+        .Light(lid) => { let _ = Store.remove(mut s.lights, lid.handle()) }
+        .None => ()
+        .Group => ()
+    }
+}
+
+/// Detaches `id`'s subtree as an orphan; false for a dead id or the root.
+pub fn Scene.detach(mut s: Scene, id: NodeId) -> bool { SceneGraph.detach(mut s.graph, id) }
+
+/// Moves `id` under `parent`, preserving its local TRS.
+pub fn Scene.reparent(mut s: Scene, id: NodeId, parent: NodeId) -> () fails { SceneError } {
+    SceneGraph.reparent(mut s.graph, id, parent)?
+}
+
+/// Moves `id` under `parent`, preserving its world matrix.
+pub fn Scene.attach(mut s: Scene, id: NodeId, parent: NodeId) -> () fails { SceneError } {
+    SceneGraph.attach(mut s.graph, id, parent)?
+}
+
+/// Sets the local TRS; false when unchanged.
+pub fn Scene.set_local(mut s: Scene, id: NodeId, local: Trs) -> bool {
+    SceneGraph.set_local(mut s.graph, id, local)
+}
+
+/// Points `id` at `target`; false when it cannot.
+pub fn Scene.look_at(mut s: Scene, id: NodeId, target: math.Vec3, up: math.Vec3) -> bool {
+    SceneGraph.look_at(mut s.graph, id, target, up)
+}
+
+/// Sets visibility; false when unchanged.
+pub fn Scene.set_visible(mut s: Scene, id: NodeId, visible: bool) -> bool {
+    SceneGraph.set_visible(mut s.graph, id, visible)
+}
+
+/// Sets render order; false when unchanged.
+pub fn Scene.set_render_order(mut s: Scene, id: NodeId, order: i16) -> bool {
+    SceneGraph.set_render_order(mut s.graph, id, order)
+}
+
+/// Sets the layer mask; false when unchanged.
+pub fn Scene.set_layers(mut s: Scene, id: NodeId, layers: Layers) -> bool {
+    SceneGraph.set_layers(mut s.graph, id, layers)
+}
+
+/// Marks `id` dirty local; false for a dead id.
+pub fn Scene.mark_dirty(mut s: Scene, id: NodeId) -> bool { SceneGraph.mark_dirty(mut s.graph, id) }
+
+/// Bumps the deform revision; false for a dead id.
+pub fn Scene.mark_deform_dirty(mut s: Scene, id: NodeId) -> bool {
+    SceneGraph.mark_deform_dirty(mut s.graph, id)
+}
+
+/// Recomputes the dirty world matrices and returns how many.
+pub fn Scene.update_world(mut s: Scene) -> u64 { SceneGraph.update_world(mut s.graph) }
+
+/// Snapshot of `root`'s subtree into `out` (pre-order, appends).
+pub fn Scene.collect_subtree(s: Scene, root: NodeId, mut out: Vec<NodeId>) -> u64 {
+    SceneGraph.collect_subtree(s.graph, root, mut out)
+}
+
+/// Visits `root`'s subtree in pre-order.
+pub fn Scene.for_each(s: Scene, root: NodeId, f: (NodeId, view Node) -> ()) {
+    SceneGraph.for_each(s.graph, root, f)
+}
+
+/// Visits `root`'s subtree allowing aggregated `Node.set_*` edits.
+pub fn Scene.for_each_mut(mut s: Scene, root: NodeId,
+                          f: (move NodeId, mut Node) -> ()) -> u64 {
+    SceneGraph.for_each_mut(mut s.graph, root, f)
+}
+
+/// Interns `text` in this scene's interner.
+pub fn Scene.intern_name(mut s: Scene, text: str) -> blood3d.core.StrId {
+    blood3d.core.Names.intern(mut s.names, text)
+}
+
+/// Text behind `id`, when it belongs to this scene's interner.
+pub fn Scene.resolve_name(s: Scene, id: blood3d.core.StrId) -> Option<view str> {
+    blood3d.core.Names.resolve(s.names, id)
+}
+
+/// Name of node `id`, or `.None` when it is dead or unnamed.
+pub fn Scene.name(s: Scene, id: NodeId) -> Option<view str> {
+    if SceneGraph.get(s.graph, id) is .Some(n) {
+        blood3d.core.Names.resolve(s.names, n.name)
+    } else {
+        .None
+    }
+}
+
+/// Sets node `id`'s name, interning the text only when the node is alive.
+/// Returns false for a dead id; no revision changes (a name is not structure,
+/// transform or deform).
+pub fn Scene.set_name(mut s: Scene, id: NodeId, text: str) -> bool {
+    if !SceneGraph.contains(s.graph, id) { return false }
+    let sid = blood3d.core.Names.intern(mut s.names, text)
+    SceneGraph.set_name(mut s.graph, id, sid)
+}
+
+/// Sets (or replaces) the user data of node `id`; false for a dead id.
+pub fn Scene.set_user_data(mut s: Scene, id: NodeId, move data: UserData) -> bool {
+    if !SceneGraph.contains(s.graph, id) { return false }
+    s.user_data.insert(id, move data)
+    true
+}
+
+/// Borrows the user data of node `id`.
+pub fn Scene.user_data(s: Scene, id: NodeId) -> Option<view UserData> {
+    s.user_data.get_view(id)
+}
+
+/// Removes the user data of node `id`; true when it existed.
+pub fn Scene.remove_user_data(mut s: Scene, id: NodeId) -> bool {
+    s.user_data.remove(id).is_some()
+}
+
+/// Structural revision of the scene graph.
+pub fn Scene.structural_revision(s: Scene) -> u64 { SceneGraph.structural_revision(s.graph) }
+
+/// Transform revision of the scene graph.
+pub fn Scene.transform_revision(s: Scene) -> u64 { SceneGraph.transform_revision(s.graph) }
+
+/// Deform revision of the scene graph.
+pub fn Scene.deform_revision(s: Scene) -> u64 { SceneGraph.deform_revision(s.graph) }
+
+/// Live counts of nodes and every store.
+pub fn Scene.audit(s: Scene) -> StoreAudit {
+    StoreAudit {
+        nodes: SceneGraph.len(s.graph),
+        meshes: Store.len(s.meshes),
+        cameras: Store.len(s.cameras),
+        lights: Store.len(s.lights),
+        skins: Store.len(s.skins),
+        morphs: Store.len(s.morphs),
+        instances: Store.len(s.instances),
+        user_data: s.user_data.len(),
+    }
+}
+
+/// Closes the scene: frees every payload and user data (root and orphans),
+/// clears the graph and every store. The name interner is not reset (it lives
+/// and dies with the scene). Idempotent; afterwards the scene is inert.
+pub fn Scene.close(mut s: Scene) -> CloseReport {
+    let before = Scene.audit(s)
+    let ids = Vec.new<NodeId>()
+    SceneGraph.collect_all(s.graph, mut ids)
+    for i in 0..ids.len() {
+        let payload = match SceneGraph.get(s.graph, ids[i]) {
+            .Some(n) => n.payload(),
+            .None => Payload.None,
+        }
+        let _ = s.user_data.remove(ids[i])
+        free_payload(mut s, payload)
+    }
+    let _ = SceneGraph.clear(mut s.graph)
+    let _ = Store.clear(mut s.meshes)
+    let _ = Store.clear(mut s.cameras)
+    let _ = Store.clear(mut s.lights)
+    let _ = Store.clear(mut s.skins)
+    let _ = Store.clear(mut s.morphs)
+    let _ = Store.clear(mut s.instances)
+    let remaining = Scene.audit(s)
+    CloseReport { freed: before, remaining }
+}

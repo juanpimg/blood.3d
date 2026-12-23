@@ -475,6 +475,12 @@ fn SceneGraph.update_subtree(mut g: SceneGraph, seed: NodeId) -> u64 {
     count
 }
 
+/// Appends every live node id to `out` in arena (dense) order, orphans
+/// included. Used by `Scene.close` to free payloads before clearing.
+fn SceneGraph.collect_all(g: SceneGraph, mut out: Vec<NodeId>) {
+    g.nodes.for_each { h, _ => out.push(NodeId.from_handle(h)) }
+}
+
 /// Appends the ids of `root`'s subtree in pre-order to `out` (root included,
 /// children in insertion order) and returns how many it added; `out` is not
 /// cleared.
