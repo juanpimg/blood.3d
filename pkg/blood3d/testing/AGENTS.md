@@ -3,8 +3,8 @@
 Arnés **test-only** de `blood.3d`: compatibilidad GPU modelada como metadatos y
 smoke tests sobre `Gpu.Sim`. No entra en un bundle de producción, no nombra FFI
 ni `ui`, y no tiene código de producción propio salvo el modelo de
-`gpu_compat.blood`, la descripción de escena de `scene.blood` y el arnés de
-goldens de `golden.blood`.
+`gpu_compat.blood`, la descripción de escena de `scene.blood`, el arnés de
+goldens de `golden.blood` y el arnés de bench de `bench.blood`.
 
 ## Ficheros
 
@@ -24,6 +24,12 @@ goldens de `golden.blood`.
   comparador de 1 LSB con regla de píxeles afectados exacta en enteros.
 - `golden_tests.blood` — round trip PNG exacto, tolerancia de 1 LSB, regla del
   0,1 % y error tipado de tamaño.
+- `bench.blood` — arnés de bench: `BenchOptions`, `BenchEntry`, `Baseline`,
+  `CompareLimits`, `Regression`, `percentile`, `measure` y el comparador de
+  baselines con umbrales en per-mille.
+- `bench_tests.blood` — percentiles nearest-rank, umbrales exactos de tiempo y
+  memoria, banda de ruido, métrica ausente/hardware distinto y overhead del
+  arnés.
 - `scenes/canonical.json` — escena canónica de fixtures: una cámara
   perspectiva, una luz direccional y un cubo.
 
@@ -53,6 +59,12 @@ goldens de `golden.blood`.
   `Golden.to_png(g) fails { image.Error }`,
   `Golden.diff(expected, actual) fails { GoldenError }` y
   `GoldenDiff.within(d, max_lsb, max_affected_per_mille) -> bool`.
+- `BenchOptions`, `BenchEntry`, `Baseline` y `CompareLimits`, con sus defaults
+  de protocolo; `Regression` (`Time`, `Memory`, `Noisy`, `MissingMetric`,
+  `Hardware`).
+- `percentile(sorted_ns, q) -> u64`, `measure(name, options, wasm_bytes, f) ->
+  BenchEntry`, `BenchEntry.spread_permille(e) -> u64` y
+  `Baseline.compare(base, cand, limits) -> Vec<Regression>`.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -106,6 +118,7 @@ BLOOD="$HOME/.blood/bin/blood"
 "$BLOOD" test pkg/blood3d/testing     # tests del paquete
 "$BLOOD" test pkg/blood3d/testing -k scene   # solo la escena canónica
 "$BLOOD" test pkg/blood3d/testing -k golden  # solo los goldens PNG
+"$BLOOD" test pkg/blood3d/testing -k bench   # solo el arnés de bench
 "$BLOOD" check                        # typecheck del workspace
 "$BLOOD" lint                         # 0 findings en código propio
 tools/gen-packages.sh --check         # tabla de paquetes al día

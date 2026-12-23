@@ -1,0 +1,71 @@
+namespace blood3d.testing
+
+fn entry(name: str, p95: u64, rss: u64) -> BenchEntry {
+    BenchEntry { name: name.clone(), min_ns: p95, p50_ns: p95, p95_ns: p95, p99_ns: p95, rss_bytes: rss }
+}
+
+fn one(e: BenchEntry) -> Vec<BenchEntry> {
+    let v = Vec.new()
+    v.push(e.clone())
+    v
+}
+
+fn baseline(name: str, p95: u64, rss: u64) -> Baseline {
+    Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19", blood3d: "0.1.0",
+               entries: one(entry(name, p95, rss)) }
+}
+
+test "bench: percentiles are nearest-rank" {
+    let xs = [10u64, 20u64, 30u64, 40u64, 50u64]
+    assert percentile(xs, 0u64) == 10
+    assert percentile(xs, 50u64) == 30
+    assert percentile(xs, 95u64) == 50
+    assert percentile(xs, 99u64) == 50
+}
+
+test "bench: 5% time regression fails, exactly 5% passes" {
+    let base = baseline("frame", 1000u64, 100u64)
+    assert Baseline.compare(base, baseline("frame", 1050u64, 100u64), CompareLimits {}).len() == 0
+    let bad = Baseline.compare(base, baseline("frame", 1051u64, 100u64), CompareLimits {})
+    assert bad.len() == 1
+    assert bad[0] == Regression.Time { name: "frame", base_ns: 1000u64, cand_ns: 1051u64 }
+}
+
+test "bench: 10% memory regression fails, exactly 10% passes" {
+    let base = baseline("frame", 1000u64, 100u64)
+    assert Baseline.compare(base, baseline("frame", 1000u64, 110u64), CompareLimits {}).len() == 0
+    let bad = Baseline.compare(base, baseline("frame", 1000u64, 111u64), CompareLimits {})
+    assert bad.len() == 1
+    assert bad[0] == Regression.Memory { name: "frame", base_bytes: 100u64, cand_bytes: 111u64 }
+}
+
+test "bench: a noisy entry is rejected by the declared band" {
+    let noisy = entry("frame", 1100u64, 100u64)
+    noisy.p50_ns = 900u64
+    noisy.p99_ns = 1100u64
+    let base = Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19",
+                          blood3d: "0.1.0", entries: one(noisy) }
+    let v = Baseline.compare(base, baseline("frame", 1000u64, 100u64), CompareLimits {})
+    assert v.len() == 1
+    assert v[0] == Regression.Noisy { name: "frame", spread_permille: 222u64 }
+}
+
+test "bench: a missing metric or a different machine is a regression" {
+    let empty = Baseline { entries: Vec.new(), ..baseline("frame", 1000u64, 100u64) }
+    let missing = Baseline.compare(baseline("frame", 1000u64, 100u64), empty, CompareLimits {})
+    assert missing.len() == 1
+    assert missing[0] == Regression.MissingMetric { name: "frame" }
+    let other = baseline("frame", 1000u64, 100u64)
+    other.hardware = "other"
+    let hw = Baseline.compare(baseline("frame", 1000u64, 100u64), other, CompareLimits {})
+    assert hw.len() == 1
+    assert hw[0] == Regression.Hardware { base: "i7-12700H", cand: "other" }
+}
+
+test "bench: harness overhead stays under 1 ms per frame" {
+    let e = measure("empty", BenchOptions { warmup: 0u64, samples: 20u64, runs: 1u64 }, 1234u64, { => })
+    assert e.wasm_bytes == 1234
+    assert e.p50_ns <= e.p95_ns
+    assert e.p95_ns <= e.p99_ns
+    assert e.p95_ns <= 1_000_000u64
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "blood3d.bench"
+    version: "0.1.0"
+    entry: "blood3d.bench.main"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../pkg/blood3d/core" } }
+        Dep { name: "blood3d.testing", source: .Path { path: "../pkg/blood3d/testing" } }
+    ]
+}

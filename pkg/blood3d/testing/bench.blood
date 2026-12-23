@@ -1,0 +1,208 @@
+namespace blood3d.testing
+
+/// Per-mille denominator shared by every ratio in this file.
+const MILLE: u64 = 1000u64
+
+/// Percent denominator used by `percentile`.
+const PERCENT: u64 = 100u64
+
+/// Options of one `measure` run: warmup iterations, timed samples per run and
+/// how many runs to repeat.
+///
+/// The protocol is the one in `docs/performance.md`: 60 warmup iterations,
+/// 300 samples and 3 runs, keeping the best run.
+@derive(std.Json, Copy, Eq, Show)
+pub struct BenchOptions {
+    /// Untimed iterations before sampling.
+    pub warmup: u64 = 60u64
+    /// Timed samples per run.
+    pub samples: u64 = 300u64
+    /// Runs to repeat; the best one is kept.
+    pub runs: u64 = 3u64
+}
+
+/// One measured benchmark: latency percentiles in ns plus the memory and
+/// artifact sizes recorded when it ran.
+@derive(std.Json, Eq, Show)
+pub struct BenchEntry {
+    /// Benchmark name, unique inside a baseline.
+    pub name: str
+    /// Smallest sample of the kept run, in ns.
+    pub min_ns: u64
+    /// Median of the kept run, in ns.
+    pub p50_ns: u64
+    /// 95th percentile of the kept run, in ns.
+    pub p95_ns: u64
+    /// 99th percentile of the kept run, in ns.
+    pub p99_ns: u64
+    /// Peak resident set size at the end of the run, in bytes (0 unknown).
+    pub rss_bytes: u64 = 0u64
+    /// Size of the wasm artifact under test, in bytes (0 not applicable).
+    pub wasm_bytes: u64 = 0u64
+}
+
+/// A saved set of measurements: the reference a candidate is compared
+/// against, with the machine and toolchain versions that produced it.
+@derive(std.Json)
+pub struct Baseline {
+    /// Schema version of the file.
+    pub version: u32
+    /// Machine description; two different ones are never compared.
+    pub hardware: str
+    /// Blood toolchain version.
+    pub blood: str
+    /// blood.3d version.
+    pub blood3d: str
+    /// One entry per benchmark.
+    pub entries: Vec<BenchEntry>
+}
+
+/// Tolerance of a baseline comparison, in per-mille (50 = 5 %).
+@derive(Copy, Eq, Show)
+pub struct CompareLimits {
+    /// Allowed p95 time growth.
+    pub time_permille: u64 = 50u64
+    /// Allowed RSS growth.
+    pub memory_permille: u64 = 100u64
+    /// Entry spread above which a measurement is too noisy to compare.
+    pub noise_permille: u64 = 100u64
+}
+
+/// One reason a candidate baseline is rejected against a reference one.
+@derive(Eq, Show)
+pub enum Regression {
+    /// p95 time grew past `time_permille`.
+    Time { name: str, base_ns: u64, cand_ns: u64 }
+    /// RSS grew past `memory_permille`.
+    Memory { name: str, base_bytes: u64, cand_bytes: u64 }
+    /// An entry is too noisy to compare: its spread exceeds `noise_permille`.
+    Noisy { name: str, spread_permille: u64 }
+    /// The candidate has no entry with that name.
+    MissingMetric { name: str }
+    /// The two baselines were measured on different machines.
+    Hardware { base: str, cand: str }
+}
+
+/// Nearest-rank percentile of an ascending slice.
+///
+/// The rank is `ceil(q * n / 100)`, 1-based, so the result is element
+/// `rank - 1`: `q = 0` returns the first element, `q = 50` the median of an odd
+/// slice and `q = 100` the last one. `q > 100` is clamped to 100 and an empty
+/// slice returns 0. `sorted_ns` must be ascending; `measure` sorts before
+/// calling.
+pub fn percentile(sorted_ns: [u64], q: u64) -> u64 {
+    let n = sorted_ns.len()
+    if n == 0u64 { return 0u64 }
+    if q == 0u64 { return sorted_ns[0] }
+    let clamped = if q > PERCENT { PERCENT } else { q }
+    let rank = (clamped * n + PERCENT - 1u64) / PERCENT
+    let index = if rank == 0u64 { 0u64 } else { rank - 1u64 }
+    if index >= n { sorted_ns[n - 1u64] } else { sorted_ns[index] }
+}
+
+/// Times `f` and returns its entry.
+///
+/// Runs `warmup` untimed iterations, then `runs` runs of `samples` samples
+/// each; every run is sorted and the one with the smallest p95 is kept.
+/// `rss_bytes` is the process RSS at the end (0 when unavailable) and
+/// `wasm_bytes` is copied into the entry as given.
+pub fn measure(name: str, options: BenchOptions, wasm_bytes: u64, f: () -> ()) -> BenchEntry {
+    for _ in 0..options.warmup { f() }
+    let have = false
+    let best_min = 0u64
+    let best_p50 = 0u64
+    let best_p95 = 0u64
+    let best_p99 = 0u64
+    for _ in 0..options.runs {
+        let run = Vec.with_capacity<u64>(options.samples)
+        for _ in 0..options.samples {
+            let start = std.perf.now_ns()
+            f()
+            let end = std.perf.now_ns()
+            run.push(end - start)
+        }
+        run.sort()
+        let p50 = percentile(run.view_of(), 50u64)
+        let p95 = percentile(run.view_of(), 95u64)
+        let p99 = percentile(run.view_of(), 99u64)
+        let min = if run.len() > 0u64 { run[0] } else { 0u64 }
+        if !have || p95 < best_p95 {
+            best_min = min
+            best_p50 = p50
+            best_p95 = p95
+            best_p99 = p99
+            have = true
+        }
+    }
+    let rss = std.perf.rss_bytes() ?? 0u64
+    BenchEntry {
+        name: name.clone(),
+        min_ns: best_min,
+        p50_ns: best_p50,
+        p95_ns: best_p95,
+        p99_ns: best_p99,
+        rss_bytes: rss,
+        wasm_bytes: wasm_bytes,
+    }
+}
+
+/// Relative spread of an entry, in per-mille: `(p95 - p50) * 1000 / p50`.
+///
+/// A spread larger than a comparison's `noise_permille` means the entry is too
+/// noisy to compare. `p50 = 0` divides by 1 and `p95 < p50` counts as 0.
+pub fn BenchEntry.spread_permille(e: BenchEntry) -> u64 {
+    let spread = std.u64.saturating_sub(e.p95_ns, e.p50_ns)
+    let denominator = if e.p50_ns == 0u64 { 1u64 } else { e.p50_ns }
+    std.u64.saturating_mul(spread, MILLE) / denominator
+}
+
+/// Upper bound `base * (1000 + permille) / 1000`, saturating instead of
+/// trapping on absurd inputs.
+fn scaled_limit(base: u64, permille: u64) -> u64 {
+    let numerator = std.u64.saturating_mul(base, std.u64.saturating_add(MILLE, permille))
+    numerator / MILLE
+}
+
+/// First entry named `name`, as a view into `entries`.
+fn find_entry(entries: Vec<BenchEntry>, name: str) -> Option<view BenchEntry> {
+    for i in 0..entries.len() {
+        if entries[i].name == name { return .Some(entries[i]) }
+    }
+    .None
+}
+
+/// Compares a candidate baseline against a reference one.
+///
+/// Different `hardware` short-circuits to a single `.Hardware`. Otherwise every
+/// reference entry is checked by name, in order: a missing candidate entry is
+/// `.MissingMetric`; a spread above `noise_permille` on either side is
+/// `.Noisy`; a p95 above `base * (1 + time_permille/1000)` is `.Time`; and an
+/// RSS above `base * (1 + memory_permille/1000)` is `.Memory`. At most one
+/// regression is reported per entry.
+pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -> Vec<Regression> {
+    let out = Vec.new()
+    if base.hardware != cand.hardware {
+        out.push(Regression.Hardware { base: base.hardware.clone(), cand: cand.hardware.clone() })
+        return out
+    }
+    for i in 0..base.entries.len() {
+        let b = base.entries[i]
+        match find_entry(cand.entries, b.name) {
+            .None => out.push(Regression.MissingMetric { name: b.name.clone() }),
+            .Some(c) => {
+                let base_spread = b.spread_permille()
+                let cand_spread = c.spread_permille()
+                if base_spread > limits.noise_permille {
+                    out.push(Regression.Noisy { name: b.name.clone(), spread_permille: base_spread })
+                } else if cand_spread > limits.noise_permille {
+                    out.push(Regression.Noisy { name: b.name.clone(), spread_permille: cand_spread })
+                } else if c.p95_ns > scaled_limit(b.p95_ns, limits.time_permille) {
+                    out.push(Regression.Time { name: b.name.clone(), base_ns: b.p95_ns, cand_ns: c.p95_ns })
+                } else if c.rss_bytes > scaled_limit(b.rss_bytes, limits.memory_permille) {
+                    out.push(Regression.Memory { name: b.name.clone(), base_bytes: b.rss_bytes, cand_bytes: c.rss_bytes })
+                }
+            }
+        }
+    }
+    out
+}

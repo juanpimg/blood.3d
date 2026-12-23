@@ -1,0 +1,74 @@
+# AGENTS · blood3d.bench
+
+Herramienta **nativa** de medición de blood.3d: el comparador de baselines
+(`blood3d.bench.main`) y los micro-benchmarks que descubre `blood bench`. No es
+test-only (su CLI usa `std.sys`), pero tampoco entra en un bundle de producción:
+es una herramienta de desarrollo.
+
+## Ficheros
+
+- `package.blood` — manifiesto `blood3d.bench`, entrada `blood3d.bench.main`,
+  deps por `.Path` a `blood3d.core` y `blood3d.testing`.
+- `main.blood` — CLI del comparador: parsea `--compare BASE CAND`, carga los
+  dos JSON, compara y devuelve el exit code.
+- `benchmarks.blood` — micro-benchmarks con la firma que descubre `blood bench`:
+  `pub fn bench_*(mut b: std.perf.Bencher) -> u64`.
+- `baselines/base.json` y `baselines/regressed.json` — fixtures del CLI: mismo
+  `hardware`, `blood` y `blood3d`, una entrada `frame` con `p95_ns` 1000 y 1051.
+
+## API pública
+
+Todo vive en `blood3d.testing` (en `pkg/blood3d/testing/bench.blood`), salvo el
+CLI de este paquete:
+
+- `BenchOptions { warmup, samples, runs }` con los defaults del protocolo único
+  de `docs/performance.md` (60 / 300 / 3).
+- `BenchEntry { name, min_ns, p50_ns, p95_ns, p99_ns, rss_bytes, wasm_bytes }`.
+- `Baseline { version, hardware, blood, blood3d, entries }`, serializable con
+  `std.Json`.
+- `CompareLimits { time_permille, memory_permille, noise_permille }` con
+  defaults 50 / 100 / 100.
+- `Regression` (`Time`, `Memory`, `Noisy`, `MissingMetric`, `Hardware`).
+- `percentile(sorted_ns, q) -> u64`, `measure(name, options, wasm_bytes, f) ->
+  BenchEntry`, `BenchEntry.spread_permille(e) -> u64` y
+  `Baseline.compare(base, cand, limits) -> Vec<Regression>`.
+
+Todo item `pub` lleva doc comment `///`.
+
+## Invariantes
+
+- **Todo ratio es entero y en per-mille.** El techo de tiempo es
+  `base * (1000 + time_permille) / 1000` con saturación, no aritmética en coma
+  flotante: exactamente 5 % pasa y 5,1 % falla.
+- **El hardware se compara primero y corta.** Si `hardware` difiere, el
+  resultado es exactamente un `Regression.Hardware`; comparar máquinas
+  distintas no dice nada del código.
+- **La banda de ruido es por entrada.** `spread_permille = (p95 - p50) * 1000 /
+  max(p50, 1)`; por encima de `noise_permille` (en la base o en el candidato) la
+  entrada se rechaza como `.Noisy` y no se compara por tiempo ni memoria.
+- **Como mucho una regresión por entrada**, en el orden de `base.entries`:
+  `MissingMetric` → `Noisy` → `Time` → `Memory`.
+- **El CLI solo escribe en la salida estándar** una línea por regresión o
+  `ok: no regressions`; los errores de uso van a stderr. Exit 0 sin
+  regresiones, 1 con ellas, 2 con uso incorrecto o baseline ilegible.
+- **Los benchmarks devuelven trabajo real.** Cada `bench_*` itera con
+  `while b.step()` y devuelve un contador que depende del trabajo medido, para
+  que el medidor no pueda eliminarlo.
+
+## Frontera
+
+Solo `main.blood` nombra `std.sys` (`Fs`, `Env`, `Stdio`) y lo hace dentro de
+`provide { std.sys.Host }`; `benchmarks.blood` y `blood3d.testing` usan solo
+`std`. `blood3d.bench` no entra en el wasm de producción.
+
+## Cómo probar
+
+```sh
+BLOOD="$HOME/.blood/bin/blood"
+
+"$BLOOD" test pkg/blood3d/testing -k bench
+"$BLOOD" run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/base.json
+"$BLOOD" run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+"$BLOOD" bench
+"$BLOOD" lint
+```
