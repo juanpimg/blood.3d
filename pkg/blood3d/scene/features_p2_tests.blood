@@ -1,0 +1,145 @@
+namespace blood3d.scene
+
+test "P2-environment-debug: validates mip and exposure" {
+    let d = EnvironmentDebugDesc { mip: 2u32, exposure: 1.5f32, irradiance_only: false }
+    assert d.validate()
+    let bad = EnvironmentDebugDesc { mip: 2u32, exposure: 0.0f32, irradiance_only: false }
+    assert !bad.validate()
+}
+
+test "P2-light-ies: interpolates candela between vertical angles" {
+    let a: Vec<f32> = Vec.new(); a.push(0.0f32); a.push(45.0f32); a.push(90.0f32)
+    let c: Vec<f32> = Vec.new(); c.push(100.0f32); c.push(50.0f32); c.push(0.0f32)
+    let p = IesProfile { angles: a, candela: c }
+    assert p.intensity(0.0f32) == 100.0f32
+    assert std.f32.abs(p.intensity(22.5f32) - 75.0f32) < 0.001f32
+    assert p.intensity(90.0f32) == 0.0f32
+    assert p.intensity(120.0f32) == 0.0f32
+}
+
+test "P2-light-probe: selects the dominant face and scales by intensity" {
+    let faces: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(6u64)
+    faces.push([1.0f32, 0.0f32, 0.0f32])  // +X
+    faces.push([0.0f32, 0.0f32, 0.0f32])
+    faces.push([0.0f32, 1.0f32, 0.0f32])  // +Y
+    faces.push([0.0f32, 0.0f32, 0.0f32])
+    faces.push([0.0f32, 0.0f32, 1.0f32])  // +Z
+    faces.push([0.0f32, 0.0f32, 0.0f32])
+    let p = LightProbe { faces, intensity: 0.5f32 }
+    let s = p.sample([0.9f32, 0.1f32, 0.0f32])
+    assert std.f32.abs(s[0u64] - 0.5f32) < 0.001f32
+    let t = p.sample([0.0f32, 1.0f32, 0.0f32])
+    assert std.f32.abs(t[1u64] - 0.5f32) < 0.001f32
+    let empty = LightProbe { faces: Vec.new(), intensity: 1.0f32 }
+    assert empty.sample([1.0f32, 0.0f32, 0.0f32]) == [0.0f32; 3]
+}
+
+test "P2-light-sun: validates angular diameter and intensity" {
+    let s = SunDesc { angular_diameter: 0.53f32, intensity: 100000.0f32, horizon: -0.1f32 }
+    assert s.validate()
+    let bad = SunDesc { angular_diameter: 20.0f32, intensity: 1.0f32, horizon: 0.0f32 }
+    assert !bad.validate()
+}
+
+test "P2-generator-city: deterministic seeded block heights" {
+    let g = CityGenerator { grid: 8u32, spacing: 12.0f32, seed: 42u32 }
+    let h = g.height_at(3u32, 4u32)
+    assert h <= 4u32
+    assert g.height_at(3u32, 4u32) == h
+    assert g.height_at(8u32, 0u32) == 0u32
+    // At least one park and one tower across the grid.
+    let parks = 0u64
+    let towers = 0u64
+    let x = 0u32
+    while x < 8u32 {
+        let y = 0u32
+        while y < 8u32 {
+            let v = g.height_at(x, y)
+            if v == 0u32 { parks += 1u64 } else { towers += 1u64 }
+            y += 1u32
+        }
+        x += 1u32
+    }
+    assert parks > 0u64 && towers > 0u64
+}
+
+test "P2-generator-nature: elevation and tree placement are deterministic" {
+    let g = NatureGenerator { size: 32u32, seed: 7u32, tree_line: 0.4f32 }
+    let e = g.elevation(4.0f32, 9.0f32)
+    assert e >= 0.0f32 && e <= 1.0f32
+    assert g.elevation(4.0f32, 9.0f32) == e
+    assert g.has_tree(4u32, 9u32) == g.has_tree(4u32, 9u32)
+}
+
+test "P2-object-gaussian-splat: weight peaks at centre and truncates at 3 sigma" {
+    let s = GaussianSplat {
+        x: 10.0f32, y: 20.0f32, rx: 2.0f32, ry: 4.0f32, alpha: 0.8f32,
+        color: [1.0f32, 0.5f32, 0.2f32],
+    }
+    assert std.f32.abs(s.weight(10.0f32, 20.0f32) - 0.8f32) < 0.0001f32
+    assert s.weight(100.0f32, 20.0f32) == 0.0f32
+    let off = s.weight(12.0f32, 20.0f32)
+    assert off > 0.0f32 && off < 0.8f32
+}
+
+test "P2-object-lensflare: ghosts lie on the light-to-centre axis" {
+    let d = LensFlareDesc { ghosts: 3u32, scale: 0.2f32 }
+    assert d.ghost_position([100.0f32, 0.0f32], [0.0f32, 0.0f32], 0u32)
+        == [-100.0f32, 0.0f32]
+    assert d.ghost_position([100.0f32, 0.0f32], [0.0f32, 0.0f32], 1u32)
+        == [0.0f32, 0.0f32]
+    assert d.ghost_position([100.0f32, 0.0f32], [0.0f32, 0.0f32], 2u32)
+        == [100.0f32, 0.0f32]
+}
+
+test "P2-object-line-loop: closes a polyline" {
+    let idx = line_loop_indices(4u32)
+    assert idx.len() == 8u64
+    assert idx[0u64] == 0u32 && idx[1u64] == 1u32
+    assert idx[6u64] == 3u32 && idx[7u64] == 0u32
+}
+
+test "P2-object-reflector: reflection across y=0 negates y" {
+    let r = reflect_point([2.0f32, 3.0f32, -1.0f32], [0.0f32, 1.0f32, 0.0f32], 0.0f32)
+    assert r == [2.0f32, -3.0f32, -1.0f32]
+    let r2 = reflect_point(r, [0.0f32, 1.0f32, 0.0f32], 0.0f32)
+    assert r2 == [2.0f32, 3.0f32, -1.0f32]
+}
+
+test "P2-object-shadow-mesh: projects a triangle onto the ground plane" {
+    let tri = shadow_triangle(
+        [0.0f32, 2.0f32, 0.0f32], [1.0f32, 2.0f32, 0.0f32], [0.0f32, 2.0f32, 1.0f32],
+        [1.0f32, -1.0f32, 0.0f32], 0.0f32)
+    assert tri[0u64][1u64] == 0.0f32
+    assert std.f32.abs(tri[0u64][0u64] - 2.0f32) < 0.001f32
+    assert tri[1u64][0u64] == tri[0u64][0u64] + 1.0f32
+}
+
+test "P2-object-sky: interpolates zenith, horizon and ground" {
+    let s = SkyDesc {
+        zenith: [0.1f32, 0.2f32, 0.6f32],
+        horizon: [0.8f32, 0.7f32, 0.6f32],
+        ground: [0.2f32, 0.2f32, 0.2f32],
+    }
+    assert std.f32.abs(s.color([0.0f32, 1.0f32, 0.0f32])[0u64] - 0.1f32) < 0.001f32
+    assert std.f32.abs(s.color([1.0f32, 0.0f32, 0.0f32])[0u64] - 0.8f32) < 0.001f32
+    assert std.f32.abs(s.color([0.0f32, -1.0f32, 0.0f32])[0u64] - 0.2f32) < 0.001f32
+}
+
+test "P2-object-water: waves are periodic and zero amplitude is flat" {
+    assert water_height(1.0f32, 2.0f32, 0.0f32, 0.0f32, 4.0f32) == 0.0f32
+    let h = water_height(1.0f32, 2.0f32, 0.5f32, 0.2f32, 4.0f32)
+    let h2 = water_height(1.0f32, 2.0f32, 0.5f32 + std.f32.PI * 2.0f32, 0.2f32, 4.0f32)
+    assert std.f32.abs(h - h2) < 0.0001f32
+}
+
+test "P2-object-marching-cubes: an empty cell emits nothing, a crossing emits triangles" {
+    let empty = [1.0f32; 8]
+    let out = marching_cell(empty, 0.5f32, [0.0f32, 0.0f32, 0.0f32], 1.0f32)
+    assert out.len() == 0u64
+    let crossing = [-1.0f32, 1.0f32, 1.0f32, 1.0f32,
+                    1.0f32, 1.0f32, 1.0f32, 1.0f32]
+    let mesh = marching_cell(crossing, 0.0f32, [0.0f32, 0.0f32, 0.0f32], 2.0f32)
+    assert mesh.len() >= 9u64
+    assert mesh.len() % 9u64 == 0u64
+}

@@ -1,0 +1,114 @@
+namespace blood3d.core
+
+/// Point on an axis-aligned ellipse at parameter `t` radians.
+pub fn ellipse_point(rx: f32, ry: f32, t: f32) -> [f32; 2] {
+    [rx * std.f32.cos(t), ry * std.f32.sin(t)]
+}
+
+/// Arc length of an ellipse from `t0` to `t1`, integrated with composite
+/// Simpson's rule over an even number of intervals (deterministic, no RNG).
+pub fn ellipse_arc_length(rx: f32, ry: f32, t0: f32, t1: f32, intervals: u32)
+    -> f32 {
+    let n = if intervals < 2u32 { 2u32 } else if (intervals & 1u32) == 1u32 {
+        intervals + 1u32
+    } else { intervals }
+    let h = (t1 - t0) / n.to_f32()
+    let sum = speed(rx, ry, t0) + speed(rx, ry, t1)
+    let i = 1u32
+    while i < n {
+        let w = if (i & 1u32) == 1u32 { 4.0f32 } else { 2.0f32 }
+        sum += w * speed(rx, ry, t0 + h * i.to_f32())
+        i += 1u32
+    }
+    (h / 3.0f32) * sum.abs()
+}
+
+fn speed(rx: f32, ry: f32, t: f32) -> f32 {
+    let dx = -rx * std.f32.sin(t)
+    let dy = ry * std.f32.cos(t)
+    std.f32.sqrt(dx * dx + dy * dy)
+}
+
+/// Generates an open-uniform or clamped B-spline knot vector of length
+/// `controls + degree + 1`, non-decreasing in `[0, 1]`.
+pub fn nurbs_knots(controls: u32, degree: u32, clamped: bool) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity((controls + degree + 1u32).to_u64())
+    if clamped {
+        let i = 0u32
+        while i <= degree { out.push(0.0f32); i += 1u32 }
+        let inner = controls - degree
+        let j = 1u32
+        while j < inner {
+            out.push(j.to_f32() / inner.to_f32())
+            j += 1u32
+        }
+        let i = 0u32
+        while i <= degree { out.push(1.0f32); i += 1u32 }
+    } else {
+        let n = controls + degree + 1u32
+        let i = 0u32
+        while i < n { out.push(i.to_f32() / (n - 1u32).to_f32()); i += 1u32 }
+    }
+    out
+}
+
+/// Evaluates one nonzero B-spline basis function `N_{i,degree}(u)` via de Boor.
+pub fn nurbs_basis(knots: [f32], i: u32, degree: u32, u: f32) -> f32 {
+    if degree == 0u32 {
+        return if u >= knots[i.to_u64()] && u < knots[i.to_u64() + 1u64] {
+            1.0f32
+        } else { 0.0f32 }
+    }
+    let span = knots[i.to_u64() + degree.to_u64()] - knots[i.to_u64()]
+    let left = if span > 0.0f32 {
+        ((u - knots[i.to_u64()]) / span) * nurbs_basis(knots, i, degree - 1u32, u)
+    } else { 0.0f32 }
+    let span2 = knots[i.to_u64() + degree.to_u64() + 1u64] - knots[i.to_u64() + 1u64]
+    let right = if span2 > 0.0f32 {
+        ((knots[i.to_u64() + degree.to_u64() + 1u64] - u) / span2)
+            * nurbs_basis(knots, i + 1u32, degree - 1u32, u)
+    } else { 0.0f32 }
+    left + right
+}
+
+/// Evaluates a rational NURBS curve at `u`.
+///
+/// `controls` are packed homogeneous points `[x, y, z, w]` (4 floats each) and
+/// `knots` must be non-decreasing with length `control_count + degree + 1`.
+/// Returns `.None` for a malformed knot vector, invalid weights, or `u` outside
+/// the knot domain.
+pub fn nurbs_point(degree: u32, controls: [f32], knots: [f32], u: f32)
+    -> Option<[f32; 3]> {
+    let count = controls.len() / 4u64
+    if count == 0u64 || count <= degree.to_u64() { return .None }
+    if knots.len() != count + degree.to_u64() + 1u64 { return .None }
+    let lo = knots[0u64]
+    let hi = knots[knots.len() - 1u64]
+    if u < lo || u > hi { return .None }
+    let i = 0u64
+    while i + 1u64 < knots.len() {
+        if knots[i] > knots[i + 1u64] { return .None }
+        i += 1u64
+    }
+    let x = 0.0f32
+    let y = 0.0f32
+    let z = 0.0f32
+    let w = 0.0f32
+    let k = 0u32
+    while k.to_u64() < count {
+        let at = k.to_u64() * 4u64
+        let b = nurbs_basis(knots, k, degree, u)
+        let cw = controls[at + 3u64]
+        x += b * controls[at] * cw
+        y += b * controls[at + 1u64] * cw
+        z += b * controls[at + 2u64] * cw
+        w += b * cw
+        k += 1u32
+    }
+    if w <= 0.0f32 || !finite_scalar(w) { return .None }
+    .Some([x / w, y / w, z / w])
+}
+
+fn finite_scalar(v: f32) -> bool {
+    v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY
+}

@@ -1,0 +1,56 @@
+namespace blood3d.resource
+
+test "P2-texture-compressed: validates mip chain length and payload" {
+    let bytes: Vec<u8> = Vec.new()
+    bytes.push(1u8); bytes.push(2u8); bytes.push(3u8); bytes.push(4u8)
+    let good = CompressedTextureDesc {
+        width: 8u32, height: 8u32, levels: 4u32, four_cc: 0x31545844u32,
+        bytes,
+    }
+    assert good.validate()
+    let bad = good
+    bad.levels = 5u32
+    assert !bad.validate()
+    bad.levels = 4u32
+    bad.width = 0u32
+    assert !bad.validate()
+}
+
+test "P2-texture-depth: only depth formats are accepted" {
+    let d = DepthTextureDesc {
+        width: 1024u32, height: 1024u32, format: TextureFormat.Depth24Plus,
+    }
+    assert d.validate()
+    assert d.to_texture_desc().validate()
+    assert d.to_texture_desc().usage.has(TextureUsage.RENDER_ATTACHMENT)
+    let bad = DepthTextureDesc {
+        width: 64u32, height: 64u32, format: TextureFormat.Rgba8Unorm,
+    }
+    assert !bad.validate()
+}
+
+test "P2-texture-framebuffer: render attachment and power-of-two samples" {
+    let d = FramebufferTextureDesc {
+        width: 640u32, height: 360u32, format: TextureFormat.Rgba8Unorm, samples: 4u32,
+    }
+    assert d.validate()
+    let td = d.to_texture_desc()
+    assert td.samples == 4u32 && td.mip_levels == 1u32
+    let bad = d
+    bad.samples = 3u32
+    assert !bad.validate()
+    bad.samples = 4u32
+    bad.format = TextureFormat.Depth16Unorm
+    assert bad.validate() // depth attachments are valid framebuffer textures
+}
+
+test "P2-texture-source: subresource bindings stay in range" {
+    let b = TextureSourceBinding {
+        kind: .File, mip: 0u32, layer: 5u32, flip_y: true,
+    }
+    assert b.validate()
+    let bad = b
+    bad.mip = 32u32
+    assert !bad.validate()
+    assert TextureSourceKind.Memory != TextureSourceKind.GpuTexture
+}

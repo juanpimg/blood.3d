@@ -1,0 +1,55 @@
+namespace blood3d.core
+
+test "P2-curve-arc-ellipse: quarter of a circle integrates to pi/2" {
+    let a = ellipse_arc_length(1.0f32, 1.0f32, 0.0f32, std.f32.PI / 2.0f32, 64u32)
+    assert std.f32.abs(a - std.f32.PI / 2.0f32) < 0.0001f32
+    let full = ellipse_arc_length(1.0f32, 1.0f32, 0.0f32, std.f32.PI * 2.0f32, 128u32)
+    assert std.f32.abs(full - std.f32.PI * 2.0f32) < 0.001f32
+    let p = ellipse_point(2.0f32, 3.0f32, 0.0f32)
+    assert p[0u64] == 2.0f32 && p[1u64] == 0.0f32
+}
+
+test "P2-curve-arc-ellipse: elongated ellipse is longer than a circle" {
+    let c = ellipse_arc_length(1.0f32, 1.0f32, 0.0f32, std.f32.PI * 2.0f32, 64u32)
+    let e = ellipse_arc_length(2.0f32, 0.5f32, 0.0f32, std.f32.PI * 2.0f32, 64u32)
+    assert e > c * 1.2f32
+}
+
+test "P2-curve-nurbs: clamped quadratic reproduces a quadratic Bezier" {
+    // Three controls (0,0), (1,2), (2,0) with unit weights and clamped knots
+    // give exactly the quadratic Bezier curve.
+    let controls = [0.0f32, 0.0f32, 0.0f32, 1.0f32,
+                    1.0f32, 2.0f32, 0.0f32, 1.0f32,
+                    2.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let knots = nurbs_knots(3u32, 2u32, true)
+    assert knots.len() == 6u64
+    assert knots[0u64] == 0.0f32 && knots[5u64] == 1.0f32
+    let mid = nurbs_point(2u32, controls, knots.view_of(), 0.5f32) ?? return
+    assert std.f32.abs(mid[0u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(mid[1u64] - 1.0f32) < 0.0001f32
+    let start = nurbs_point(2u32, controls, knots.view_of(), 0.0f32) ?? return
+    assert start[0u64] == 0.0f32 && start[1u64] == 0.0f32
+    let end = nurbs_point(2u32, controls, knots.view_of(), 1.0f32) ?? return
+    assert end[0u64] == 2.0f32 && end[1u64] == 0.0f32
+}
+
+test "P2-curve-nurbs: rational weights pull the curve towards a control" {
+    let controls = [0.0f32, 0.0f32, 0.0f32, 1.0f32,
+                    1.0f32, 2.0f32, 0.0f32, 3.0f32,
+                    2.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let knots = nurbs_knots(3u32, 2u32, true)
+    let p = nurbs_point(2u32, controls, knots.view_of(), 0.5f32) ?? return
+    assert p[1u64] > 1.0f32  // pulled towards (1,2)
+    assert p[1u64] < 2.0f32
+}
+
+test "P2-curve-nurbs: malformed inputs are rejected" {
+    let controls = [0.0f32, 0.0f32, 0.0f32, 1.0f32,
+                    1.0f32, 2.0f32, 0.0f32, 1.0f32,
+                    2.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let knots = nurbs_knots(3u32, 2u32, true)
+    assert nurbs_point(2u32, controls, knots.view_of(), -0.1f32) is .None
+    assert nurbs_point(2u32, [0.0f32; 8], knots.view_of(), 0.5f32) is .None
+    let bad = [0.0f32, 0.5f32, 0.2f32, 1.0f32, 1.0f32, 1.0f32]
+    assert nurbs_point(2u32, controls, bad, 0.5f32) is .None
+}

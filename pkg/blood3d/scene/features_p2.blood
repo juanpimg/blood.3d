@@ -1,0 +1,339 @@
+namespace blood3d.scene
+
+/// Deterministic 2D value noise in `[0, 1]` from integer coordinates and seed.
+pub fn hash2(x: i32, y: i32, seed: u32) -> f32 {
+    // Use u64 intermediates so the hash never traps on u32 overflow.
+    let h = ((x.to_u32().to_u64() * 374761393u64)
+        ^ (y.to_u32().to_u64() * 668265263u64)
+        ^ (seed.to_u64() * 2246822519u64)) & 0xFFFFFFFFu64
+    let m = ((h ^ (h >> 13u32)) * 1274126177u64) & 0xFFFFFFFFu64
+    ((m ^ (m >> 16u32)).to_f64() / 4294967295.0f64).to_f32()
+}
+
+/// Bilinear value noise in `[0, 1]`, used by the terrain and water generators.
+pub fn value_noise2(x: f32, y: f32, seed: u32) -> f32 {
+    let xi = std.f32.floor(x).to_i32()
+    let yi = std.f32.floor(y).to_i32()
+    let fx = x - xi.to_f32()
+    let fy = y - yi.to_f32()
+    let u = fx * fx * (3.0f32 - 2.0f32 * fx)
+    let v = fy * fy * (3.0f32 - 2.0f32 * fy)
+    let a = hash2(xi, yi, seed)
+    let b = hash2(xi + 1i32, yi, seed)
+    let c = hash2(xi, yi + 1i32, seed)
+    let d = hash2(xi + 1i32, yi + 1i32, seed)
+    a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+/// Debug view of the environment map (P2-environment-debug).
+@derive(Copy, Eq)
+pub struct EnvironmentDebugDesc {
+    /// Level of detail shown, `0` = base mip.
+    pub mip: u32
+    /// Exposure multiplier.
+    pub exposure: f32
+    /// Show only the irradiance/ambient term.
+    pub irradiance_only: bool
+}
+
+/// True when `d` is a legal environment debug view.
+pub fn EnvironmentDebugDesc.validate(d: EnvironmentDebugDesc) -> bool {
+    d.mip < 16u32 && d.exposure > 0.0f32 && finite(d.exposure)
+}
+
+/// Photometric IES light profile sampled by polar angle (P2-light-ies).
+@derive(Eq)
+pub struct IesProfile {
+    /// Vertical angles in degrees, strictly increasing in `[0, 180]`.
+    pub angles: Vec<f32>
+    /// Candela values at each angle, non-negative.
+    pub candela: Vec<f32>
+}
+
+/// Evaluates an IES profile by linear interpolation at `degrees`.
+/// Returns `0` outside the profile range or for a malformed profile.
+pub fn IesProfile.intensity(p: IesProfile, degrees: f32) -> f32 {
+    if p.angles.len() == 0u64 || p.angles.len() != p.candela.len() { return 0.0f32 }
+    if degrees < p.angles[0u64] || degrees > p.angles[p.angles.len() - 1u64] { return 0.0f32 }
+    let i = 0u64
+    while i + 1u64 < p.angles.len() && p.angles[i + 1u64] < degrees { i += 1u64 }
+    if i + 1u64 >= p.angles.len() { return p.candela[i] }
+    let span = p.angles[i + 1u64] - p.angles[i]
+    if span <= 0.0f32 { return p.candela[i] }
+    let t = (degrees - p.angles[i]) / span
+    p.candela[i] + (p.candela[i + 1u64] - p.candela[i]) * t
+}
+
+/// Ambient light probe storing an irradiance cube (P2-light-probe).
+@derive(Eq)
+pub struct LightProbe {
+    /// Six face irradiance colours, in `+X,-X,+Y,-Y,+Z,-Z` order.
+    pub faces: Vec<[f32; 3]>
+    /// Overall probe intensity.
+    pub intensity: f32
+}
+
+/// Samples a light probe from a unit direction; returns black for an empty probe.
+pub fn LightProbe.sample(p: LightProbe, dir: [f32; 3]) -> [f32; 3] {
+    if p.faces.len() != 6u64 { return [0.0f32; 3] }
+    let ax = std.f32.abs(dir[0u64])
+    let ay = std.f32.abs(dir[1u64])
+    let az = std.f32.abs(dir[2u64])
+    let face = if ax >= ay && ax >= az {
+        if dir[0u64] >= 0.0f32 { 0u64 } else { 1u64 }
+    } else if ay >= az {
+        if dir[1u64] >= 0.0f32 { 2u64 } else { 3u64 }
+    } else if dir[2u64] >= 0.0f32 { 4u64 } else { 5u64 }
+    let c = p.faces[face]
+    [c[0u64] * p.intensity, c[1u64] * p.intensity, c[2u64] * p.intensity]
+}
+
+/// Physical sun disc parameters (P2-light-sun).
+@derive(Copy, Eq)
+pub struct SunDesc {
+    /// Angular diameter of the sun in degrees.
+    pub angular_diameter: f32
+    /// Illuminance in lux.
+    pub intensity: f32
+    /// Cosine of the elevation angle below which the sun sets.
+    pub horizon: f32
+}
+
+/// True when `d` describes a legal sun.
+pub fn SunDesc.validate(d: SunDesc) -> bool {
+    d.angular_diameter > 0.0f32 && d.angular_diameter <= 10.0f32
+        && d.intensity >= 0.0f32
+}
+
+/// Deterministic city block placement (P2-generator-city).
+@derive(Copy, Eq)
+pub struct CityGenerator {
+    /// Grid side in blocks.
+    pub grid: u32
+    /// World spacing between block centres.
+    pub spacing: f32
+    /// Seed for the deterministic PRNG.
+    pub seed: u32
+}
+
+/// Returns the number of buildings in a city block: `0` for parks, `1..4` for towers.
+pub fn CityGenerator.height_at(g: CityGenerator, x: u32, y: u32) -> u32 {
+    if x >= g.grid || y >= g.grid { return 0u32 }
+    let h = hash2(x.to_i32(), y.to_i32(), g.seed)
+    if h < 0.2f32 { 0u32 } else { 1u32 + (h * 4.0f32).to_u32() }
+}
+
+/// Deterministic tree placement on a heightfield (P2-generator-nature).
+@derive(Copy, Eq)
+pub struct NatureGenerator {
+    /// Side of the sampled area in cells.
+    pub size: u32
+    /// Terrain noise seed.
+    pub seed: u32
+    /// Minimum elevation for a tree to grow.
+    pub tree_line: f32
+}
+
+/// Elevation at `(x, y)` in `[0, 1]` from layered value noise.
+pub fn NatureGenerator.elevation(g: NatureGenerator, x: f32, y: f32) -> f32 {
+    let a = value_noise2(x * 0.08f32, y * 0.08f32, g.seed)
+    let b = value_noise2(x * 0.25f32, y * 0.25f32, g.seed + 1u32)
+    a * 0.75f32 + b * 0.25f32
+}
+
+/// True when a tree is placed at the given cell.
+pub fn NatureGenerator.has_tree(g: NatureGenerator, x: u32, y: u32) -> bool {
+    let e = g.elevation(x.to_f32(), y.to_f32())
+    e > g.tree_line && hash2(x.to_i32(), y.to_i32(), g.seed + 7u32) > 0.6f32
+}
+
+/// One 2D Gaussian splat: centre, radii, opacity and colour (P2-object-gaussian-splat).
+@derive(Copy, Eq)
+pub struct GaussianSplat {
+    /// Screen-space centre X.
+    pub x: f32
+    /// Screen-space centre Y.
+    pub y: f32
+    /// Horizontal radius in pixels.
+    pub rx: f32
+    /// Vertical radius in pixels.
+    pub ry: f32
+    /// Opacity in `[0, 1]`.
+    pub alpha: f32
+    /// Linear RGB.
+    pub color: [f32; 3]
+}
+
+/// Evaluates a Gaussian splat's weight at `(px, py)` in `[0, 1]`.
+pub fn GaussianSplat.weight(s: GaussianSplat, px: f32, py: f32) -> f32 {
+    if s.rx <= 0.0f32 || s.ry <= 0.0f32 { return 0.0f32 }
+    let dx = (px - s.x) / s.rx
+    let dy = (py - s.y) / s.ry
+    let d2 = dx * dx + dy * dy
+    if d2 > 9.0f32 { return 0.0f32 } // truncate past 3 sigma
+    s.alpha * std.f32.exp(-0.5f32 * d2)
+}
+
+/// Lens flare ghost descriptor (P2-object-lensflare).
+@derive(Copy, Eq)
+pub struct LensFlareDesc {
+    /// Number of ghost elements.
+    pub ghosts: u32
+    /// Scale of each ghost relative to screen height.
+    pub scale: f32
+}
+
+/// Screen-space position of ghost `i` on the line from the light to screen centre.
+pub fn LensFlareDesc.ghost_position(d: LensFlareDesc, light: [f32; 2], center: [f32; 2], i: u32)
+    -> [f32; 2] {
+    if d.ghosts == 0u32 { return center }
+    let t = -1.0f32 + 2.0f32 * i.to_f32() / (d.ghosts - 1u32).to_f32()
+    [center[0u64] + (light[0u64] - center[0u64]) * t,
+     center[1u64] + (light[1u64] - center[1u64]) * t]
+}
+
+/// Turns a polyline into a closed loop index list (`LineLoop`, P2-object-line-loop).
+pub fn line_loop_indices(count: u32) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(count.to_u64() * 2u64)
+    let i = 0u32
+    while i < count {
+        out.push(i)
+        out.push((i + 1u32) % count)
+        i += 1u32
+    }
+    out
+}
+
+/// Reflects a point across a plane with unit normal `n` at distance `d`
+/// (`Reflector`, P2-object-reflector).
+pub fn reflect_point(p: [f32; 3], n: [f32; 3], d: f32) -> [f32; 3] {
+    let dist = p[0u64] * n[0u64] + p[1u64] * n[1u64] + p[2u64] * n[2u64] - d
+    [p[0u64] - 2.0f32 * dist * n[0u64],
+     p[1u64] - 2.0f32 * dist * n[1u64],
+     p[2u64] - 2.0f32 * dist * n[2u64]]
+}
+
+/// Extrudes a triangle onto a horizontal plane at `y` for a planar shadow mesh
+/// (P2-object-shadow-mesh), given a directional light.
+pub fn shadow_triangle(
+    v0: [f32; 3], v1: [f32; 3], v2: [f32; 3], light_dir: [f32; 3], plane_y: f32,
+) -> [[f32; 3]; 3] {
+    [project_to_plane(v0, light_dir, plane_y),
+     project_to_plane(v1, light_dir, plane_y),
+     project_to_plane(v2, light_dir, plane_y)]
+}
+
+fn project_to_plane(v: [f32; 3], light_dir: [f32; 3], plane_y: f32) -> [f32; 3] {
+    if light_dir[1u64] >= -0.0001f32 { return [v[0u64], plane_y, v[2u64]] }
+    let t = (v[1u64] - plane_y) / (-light_dir[1u64])
+    [v[0u64] + light_dir[0u64] * t, plane_y, v[2u64] + light_dir[2u64] * t]
+}
+
+/// Sky gradient parameters (P2-object-sky).
+@derive(Copy, Eq)
+pub struct SkyDesc {
+    /// Zenith colour, linear.
+    pub zenith: [f32; 3]
+    /// Horizon colour, linear.
+    pub horizon: [f32; 3]
+    /// Ground colour, linear.
+    pub ground: [f32; 3]
+}
+
+/// Evaluates a sky gradient from a unit direction.
+pub fn SkyDesc.color(d: SkyDesc, dir: [f32; 3]) -> [f32; 3] {
+    let t = dir[1u64]
+    if t >= 0.0f32 {
+        [d.horizon[0u64] + (d.zenith[0u64] - d.horizon[0u64]) * t,
+         d.horizon[1u64] + (d.zenith[1u64] - d.horizon[1u64]) * t,
+         d.horizon[2u64] + (d.zenith[2u64] - d.horizon[2u64]) * t]
+    } else {
+        let k = 1.0f32 + t
+        [d.ground[0u64] + (d.horizon[0u64] - d.ground[0u64]) * k,
+         d.ground[1u64] + (d.horizon[1u64] - d.ground[1u64]) * k,
+         d.ground[2u64] + (d.horizon[2u64] - d.ground[2u64]) * k]
+    }
+}
+
+/// Gerstner-style wave height for a water surface (P2-object-water).
+pub fn water_height(x: f32, z: f32, time: f32, amplitude: f32, wavelength: f32) -> f32 {
+    if wavelength <= 0.0f32 { return 0.0f32 }
+    let k = std.f32.PI * 2.0f32 / wavelength
+    amplitude * std.f32.sin(k * x + time) * std.f32.cos(k * z * 0.5f32 + time)
+}
+
+/// Extracts triangles of an isosurface from one 3x3x3 scalar cell using the
+/// marching-tetrahedra decomposition of a cube (P2-object-marching-cubes).
+///
+/// Returns packed XYZ vertices (9 floats per triangle). The six tetrahedra of
+/// the cube share the same 6-split as marching cubes; each tetrahedron emits 0,
+/// 1 or 2 triangles by linear edge interpolation.
+pub fn marching_cell(values: [f32; 8], iso: f32, origin: [f32; 3], step: f32)
+    -> Vec<f32> {
+    let corners: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(8u64)
+    corners.push([0.0f32, 0.0f32, 0.0f32]); corners.push([1.0f32, 0.0f32, 0.0f32])
+    corners.push([1.0f32, 1.0f32, 0.0f32]); corners.push([0.0f32, 1.0f32, 0.0f32])
+    corners.push([0.0f32, 0.0f32, 1.0f32]); corners.push([1.0f32, 0.0f32, 1.0f32])
+    corners.push([1.0f32, 1.0f32, 1.0f32]); corners.push([0.0f32, 1.0f32, 1.0f32])
+    let tets = [
+        [0u32, 5u32, 1u32, 6u32], [0u32, 1u32, 2u32, 6u32],
+        [0u32, 2u32, 3u32, 6u32], [0u32, 3u32, 7u32, 6u32],
+        [0u32, 7u32, 4u32, 6u32], [0u32, 4u32, 5u32, 6u32],
+    ]
+    let out: Vec<f32> = Vec.new()
+    let t = 0u64
+    while t < tets.len() {
+        emit_tetra(values, iso, origin, step, corners, tets[t], mut out)
+        t += 1u64
+    }
+    out
+}
+
+fn emit_tetra(
+    values: [f32; 8], iso: f32, origin: [f32; 3], step: f32,
+    corners: [[f32; 3]], ids: [u32; 4], mut out: Vec<f32>,
+) {
+    let pts: [[f32; 3]; 4] = [
+        corner_pos(origin, step, corners[ids[0u64].to_u64()]),
+        corner_pos(origin, step, corners[ids[1u64].to_u64()]),
+        corner_pos(origin, step, corners[ids[2u64].to_u64()]),
+        corner_pos(origin, step, corners[ids[3u64].to_u64()]),
+    ]
+    let vals = [values[ids[0u64].to_u64()], values[ids[1u64].to_u64()],
+                values[ids[2u64].to_u64()], values[ids[3u64].to_u64()]]
+    let cut: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(6u64)
+        let a = 0u64
+    while a < 4u64 {
+        let b = a + 1u64
+        while b < 4u64 {
+            let va = vals[a] - iso
+            let vb = vals[b] - iso
+            if (va < 0.0f32) != (vb < 0.0f32) {
+                let t = va / (va - vb)
+                cut.push([pts[a][0u64] + (pts[b][0u64] - pts[a][0u64]) * t,
+                          pts[a][1u64] + (pts[b][1u64] - pts[a][1u64]) * t,
+                          pts[a][2u64] + (pts[b][2u64] - pts[a][2u64]) * t])
+            }
+            b += 1u64
+        }
+        a += 1u64
+    }
+    let n = cut.len()
+    let i = 1u64
+    while i + 1u64 < n {
+        append_vec3(mut out, cut[0u64]); append_vec3(mut out, cut[i])
+        append_vec3(mut out, cut[i + 1u64])
+        i += 1u64
+    }
+}
+
+fn corner_pos(origin: [f32; 3], step: f32, c: [f32; 3]) -> [f32; 3] {
+    [origin[0u64] + c[0u64] * step, origin[1u64] + c[1u64] * step,
+     origin[2u64] + c[2u64] * step]
+}
+
+fn append_vec3(mut out: Vec<f32>, v: [f32; 3]) {
+    out.push(v[0u64]); out.push(v[1u64]); out.push(v[2u64])
+}
+
+fn finite(v: f32) -> bool { v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY }

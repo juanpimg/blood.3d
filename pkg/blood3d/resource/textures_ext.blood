@@ -1,0 +1,113 @@
+namespace blood3d.resource
+
+/// A block-compressed or supercompressed texture stored as opaque bytes
+/// (`CompressedTexture`, P2-texture-compressed).
+@derive(Eq)
+pub struct CompressedTextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Number of mip levels.
+    pub levels: u32
+    /// FourCC or container format identifier.
+    pub four_cc: u32
+    /// Compressed payload bytes, levels concatenated in order.
+    pub bytes: Vec<u8>
+}
+
+/// True when `d` has legal dimensions, level count and a non-empty payload.
+pub fn CompressedTextureDesc.validate(d: CompressedTextureDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 || d.levels == 0u32 { return false }
+    let max = if d.width > d.height { d.width } else { d.height }
+    let levels = 1u32
+    while max > 1u32 { max /= 2u32; levels += 1u32 }
+    d.levels <= levels && d.bytes.len() > 0u64
+}
+
+/// A depth-only texture used as a shadow or depth attachment (P2-texture-depth).
+@derive(Copy, Eq)
+pub struct DepthTextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Storage format; must be a depth format.
+    pub format: TextureFormat
+    /// Whether hardware depth comparisons are enabled.
+    pub compare: bool = true
+}
+
+/// True when `d` describes a legal depth texture.
+pub fn DepthTextureDesc.validate(d: DepthTextureDesc) -> bool {
+    d.width > 0u32 && d.height > 0u32 && d.format.is_depth()
+}
+
+/// Converts `d` into a `TextureDesc` with render-attachment usage.
+pub fn DepthTextureDesc.to_texture_desc(d: DepthTextureDesc) -> TextureDesc {
+    TextureDesc {
+        width: d.width, height: d.height, format: d.format,
+        usage: TextureUsage.RENDER_ATTACHMENT,
+        mip_levels: 1u32, samples: 1u32,
+    }
+}
+
+/// A texture owned by a framebuffer attachment (P2-texture-framebuffer).
+@derive(Copy, Eq)
+pub struct FramebufferTextureDesc {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Texel format.
+    pub format: TextureFormat
+    /// MSAA sample count (power of two).
+    pub samples: u32 = 1
+}
+
+/// True when `d` can back a colour or depth framebuffer attachment.
+pub fn FramebufferTextureDesc.validate(d: FramebufferTextureDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 || d.samples == 0u32 { return false }
+    if !blood3d.core.is_power_of_two(d.samples.to_u64()) { return false }
+    d.to_texture_desc().validate()
+}
+
+/// Converts `d` into a `TextureDesc` with render-attachment usage.
+pub fn FramebufferTextureDesc.to_texture_desc(d: FramebufferTextureDesc) -> TextureDesc {
+    TextureDesc {
+        width: d.width, height: d.height, format: d.format,
+        usage: TextureUsage.RENDER_ATTACHMENT,
+        mip_levels: 1u32, samples: d.samples,
+    }
+}
+
+/// A named texture source and the subresource it refers to (P2-texture-source).
+@derive(Copy, Eq, Show)
+pub enum TextureSourceKind {
+    /// CPU pixel memory.
+    Memory
+    /// A file path or URL resolved by the host.
+    File
+    /// A host-owned image element.
+    DomImage
+    /// A host-owned GPU texture.
+    GpuTexture
+}
+
+/// One resolved subresource binding.
+@derive(Copy, Eq)
+pub struct TextureSourceBinding {
+    /// Where the pixels live.
+    pub kind: TextureSourceKind
+    /// Mip level to sample.
+    pub mip: u32
+    /// Array layer or cube face.
+    pub layer: u32
+    /// Flip the vertical axis on upload.
+    pub flip_y: bool
+}
+
+/// True when `b` names a valid subresource.
+pub fn TextureSourceBinding.validate(b: TextureSourceBinding) -> bool {
+    b.mip < 32u32 && b.layer < 32u32
+}
