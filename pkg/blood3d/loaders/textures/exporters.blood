@@ -1,0 +1,123 @@
+namespace blood3d.loaders.textures
+
+/// Encodes an `Rgba8Image` into binary PPM `P6` (round-trips through `decode_ppm`, M20).
+pub fn export_ppm(img: Rgba8Image) -> Vec<u8> {
+    let hdr = "P6\n"
+    hdr.push(std.text.show(img.width))
+    hdr.push(" ")
+    hdr.push(std.text.show(img.height))
+    hdr.push("\n255\n")
+    let bs = std.bytes.of_str(hdr)
+    let out = Vec.with_capacity<u8>(bs.len() + img.width.to_u64() * img.height.to_u64() * 3u64)
+    for b in bs { out.push(b) }
+    let i = 0u64
+    while i + 3u64 < img.pixels.len() {
+        out.push(img.pixels[i])
+        out.push(img.pixels[i + 1u64])
+        out.push(img.pixels[i + 2u64])
+        i += 4u64
+    }
+    out
+}
+
+/// Encodes an `Rgba8Image` into an uncompressed 32-bit top-down BGRA TGA (M20).
+pub fn export_tga(img: Rgba8Image) -> Vec<u8> {
+    let out = Vec.filled(18u64, 0u8)
+    out[2u64] = 2u8 // uncompressed true-color
+    out[12u64] = (img.width & 0xFFu32).to_u8()
+    out[13u64] = ((img.width >> 8u32) & 0xFFu32).to_u8()
+    out[14u64] = (img.height & 0xFFu32).to_u8()
+    out[15u64] = ((img.height >> 8u32) & 0xFFu32).to_u8()
+    out[16u64] = 32u8
+    out[17u64] = 0x20u8 // bit 5 = top-down origin
+    let i = 0u64
+    while i + 3u64 < img.pixels.len() {
+        out.push(img.pixels[i + 2u64]) // B
+        out.push(img.pixels[i + 1u64]) // G
+        out.push(img.pixels[i])        // R
+        out.push(img.pixels[i + 3u64]) // A
+        i += 4u64
+    }
+    out
+}
+
+/// Encodes linear RGB to 4-byte Radiance RGBE (`rgbe_to_linear` inverse).
+pub fn linear_to_rgbe(r: f32, g: f32, b: f32) -> [u8; 4] {
+    let max_c = if r > g { if r > b { r } else { b } } else { if g > b { g } else { b } }
+    if !(max_c > 1.0e-32f32) || !std.f32.is_finite(max_c) {
+        return [0u8, 0u8, 0u8, 0u8]
+    }
+    let exp = 128i32
+    let m = max_c
+    while m >= 1.0f32 && exp < 255i32 { m *= 0.5f32; exp += 1i32 }
+    while m < 0.5f32 && exp > 1i32 { m *= 2.0f32; exp -= 1i32 }
+    let scale = std.f32.pow(2.0f32, exp.to_f32() - 136.0f32)
+    [rgbe_quantize(r, scale), rgbe_quantize(g, scale), rgbe_quantize(b, scale), exp.to_u8()]
+}
+
+fn rgbe_quantize(v: f32, scale: f32) -> u8 {
+    let q = (v / scale + 0.5f32).to_i32()
+    if q < 0i32 { 0u8 } else if q > 255i32 { 255u8 } else { q.to_u8() }
+}
+
+/// Encodes an `HdrImage` into uncompressed Radiance HDR (`.hdr`, round-trips via `decode_rgbe_hdr`, M20).
+pub fn export_rgbe_hdr(img: HdrImage) -> Vec<u8> {
+    let hdr = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y "
+    hdr.push(std.text.show(img.height))
+    hdr.push(" +X ")
+    hdr.push(std.text.show(img.width))
+    hdr.push("\n")
+    let out = std.bytes.of_str(hdr)
+    let i = 0u64
+    while i + 3u64 < img.pixels.len() {
+        let px = linear_to_rgbe(img.pixels[i], img.pixels[i + 1u64], img.pixels[i + 2u64])
+        out.push(px[0]); out.push(px[1]); out.push(px[2]); out.push(px[3])
+        i += 4u64
+    }
+    out
+}
+
+/// Encodes an uncompressed scanline OpenEXR RGBA16F image (round-trips header via `parse_exr_header`, M20).
+pub fn export_exr_rgba16f(img: HdrImage) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    // Magic + version 2
+    out.push(0x76u8); out.push(0x2Fu8); out.push(0x31u8); out.push(0x01u8)
+    out.push(2u8); out.push(0u8); out.push(0u8); out.push(0u8)
+
+    // dataWindow attribute
+    push_cstr_exr(mut out, "dataWindow"); push_cstr_exr(mut out, "box2i")
+    push_u32_exr(mut out, 16u32)
+    push_u32_exr(mut out, 0u32); push_u32_exr(mut out, 0u32)
+    let max_x = if img.width > 0u32 { img.width - 1u32 } else { 0u32 }
+    let max_y = if img.height > 0u32 { img.height - 1u32 } else { 0u32 }
+    push_u32_exr(mut out, max_x); push_u32_exr(mut out, max_y)
+
+    // compression = NO_COMPRESSION (0)
+    push_cstr_exr(mut out, "compression"); push_cstr_exr(mut out, "compression")
+    push_u32_exr(mut out, 1u32); out.push(0u8)
+
+    // End header
+    out.push(0u8)
+
+    // Emit half-float pixels via DataUtils `f32_to_f16`.
+    let i = 0u64
+    while i < img.pixels.len() {
+        let h = f32_to_f16(img.pixels[i])
+        out.push((h & 0xFFu16).to_u8())
+        out.push(((h >> 8u16) & 0xFFu16).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+fn push_cstr_exr(mut out: Vec<u8>, s: str) {
+    for b in std.bytes.of_str(s) { out.push(b) }
+    out.push(0u8)
+}
+
+fn push_u32_exr(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}

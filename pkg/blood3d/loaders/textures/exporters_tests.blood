@@ -1,0 +1,25 @@
+namespace blood3d.loaders.textures
+
+test "m20: export_ppm, export_tga, export_rgbe_hdr and export_exr_rgba16f round-trip" {
+    let px: Vec<u8> = [255u8, 128u8, 0u8, 255u8,  0u8, 64u8, 255u8, 128u8]
+    let img = Rgba8Image { width: 2u32, height: 1u32, pixels: move px }
+
+    let ppm = export_ppm(img)
+    let dec_ppm = decode_ppm(ppm.view_of())?
+    assert dec_ppm.width == 2u32 && dec_ppm.pixels[0u64] == 255u8 && dec_ppm.pixels[5u64] == 64u8
+
+    let tga = export_tga(img)
+    let dec_tga = decode_tga(tga.view_of())?
+    assert dec_tga.width == 2u32 && dec_tga.pixels[0u64] == 255u8 && dec_tga.pixels[7u64] == 128u8
+
+    let hdr_px: Vec<f32> = [2.0f32, 1.0f32, 0.25f32, 1.0f32]
+    let hdr_img = HdrImage { width: 1u32, height: 1u32, pixels: move hdr_px }
+    let hdr_bytes = export_rgbe_hdr(hdr_img)
+    let dec_hdr = decode_rgbe_hdr(hdr_bytes.view_of())?
+    assert dec_hdr.width == 1u32
+    assert std.f32.abs(dec_hdr.pixels[0u64] - 2.0f32) < 0.05f32
+
+    let exr_bytes = export_exr_rgba16f(hdr_img)
+    let exr_hdr = parse_exr_header(exr_bytes.view_of())?
+    assert exr_hdr.width == 1u32 && exr_hdr.height == 1u32 && exr_hdr.compression == 0u8
+}
