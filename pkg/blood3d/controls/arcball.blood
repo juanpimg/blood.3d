@@ -1,0 +1,42 @@
+namespace blood3d.controls
+
+/// Manipulation mode for `TransformControls`.
+@derive(Copy, Eq, Show)
+pub enum TransformMode {
+    /// Translate along active axes.
+    Translate
+    /// Rotate around active axes.
+    Rotate
+    /// Scale along active axes.
+    Scale
+}
+
+/// Pure state machine for `TransformControls` (no DOM listeners).
+@derive(Copy, Eq, Show)
+pub struct TransformControlState {
+    /// Active manipulation mode.
+    pub mode: TransformMode
+    /// Optional snap increment (`0` disables snapping).
+    pub snap: f32
+    /// True while dragging a handle.
+    pub dragging: bool
+}
+
+/// Applies optional grid snapping to `value`.
+pub fn TransformControlState.apply_snap(st: TransformControlState, value: f32) -> f32 {
+    if st.snap <= 0.0f32 || !std.f32.is_finite(value) { return value }
+    let steps = (value / st.snap + (if value >= 0.0f32 { 0.5f32 } else { -0.5f32 })).to_i32().to_f32()
+    steps * st.snap
+}
+
+/// Projects screen coordinate `(x, y)` in `[-1, 1]` onto the unit virtual trackball
+/// hemisphere (`ArcballControls`).
+pub fn arcball_project(x: f32, y: f32) -> [f32; 3] {
+    let r2 = x * x + y * y
+    if r2 <= 1.0f32 {
+        [x, y, std.f32.sqrt(1.0f32 - r2)]
+    } else {
+        let inv = 1.0f32 / std.f32.sqrt(r2)
+        [x * inv, y * inv, 0.0f32]
+    }
+}

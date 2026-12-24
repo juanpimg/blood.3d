@@ -1,0 +1,12 @@
+namespace blood3d.controls
+
+test "p2: TransformControlState snap and arcball_project unit length" {
+    let tc = TransformControlState { mode: TransformMode.Translate, snap: 0.5f32, dragging: true }
+    assert std.f32.abs(tc.apply_snap(1.26f32) - 1.5f32) < 1.0e-5f32
+    assert std.f32.abs(tc.apply_snap(-1.26f32) + 1.5f32) < 1.0e-5f32
+
+    let v = arcball_project(0.0f32, 0.0f32)
+    assert v[2] == 1.0f32
+    let edge = arcball_project(2.0f32, 0.0f32)
+    assert std.f32.abs(edge[0] - 1.0f32) < 1.0e-5f32 && edge[2] == 0.0f32
+}
