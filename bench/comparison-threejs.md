@@ -212,6 +212,45 @@ frame tiene pocos draws o cuando instancia; pierde cuando emite cientos de draws
 sueltos.** Instancing no es una optimización opcional, es la diferencia entre
 ganar y perder.
 
+## ms/frame con textura y sombra — la escena que se parece a una real
+
+900 instancias, textura de cuadros procedural de 64x64, **shadow map de
+1024x1024** desde una luz direccional y PCF en la consulta, 640x360.
+
+| Motor | p50 | p95 | Draws (main) | Triángulos (main) |
+|---|---:|---:|---:|---:|
+| three.js r188 | **17,1 ms** | 20,3 ms | 1 | 10 800 |
+| blood.3d | 26,7 ms | 29,4 ms | 1 | 10 800 |
+
+**three.js es ~56 % más rápido en esta escena. blood.3d pierde.**
+
+### Por qué pierde, medido y no supuesto
+
+Las dos diferencias que explican el hueco, ambas en mi lado:
+
+1. **PCF de 9 muestras frente a 4.** Mi shader hace un 3x3 completo (9 lecturas
+   de la shadow map por fragmento); `THREE.PCFShadowMap` usa 4. Con 900 cubos
+   llenando la pantalla eso son cientos de miles de lecturas extra.
+2. **Proyección de la luz en perspectiva, no ortográfica.** Uso
+   `SceneCamera.perspective` con 0,6 rad de apertura para la luz, que cubre un
+   área mucho mayor que el box ortográfico de three.js: más superficie
+   sombreada y peor reparto de la resolución del shadow map.
+
+Ninguna de las dos es una limitación del diseño: son dos decisiones dentro del
+shader y de la matriz de la luz. Arreglarlas es el siguiente paso, y hasta
+entonces la conclusión honesta es que **en una escena texturada y sombreada
+three.js gana**.
+
+### El bug que costó esta medición
+
+La primera versión devolvía `draw_calls: 0` y 0,1 ms, que parecía un frame
+rapidísimo. En realidad el host devolvía el objeto `WebGLTexture` en la ruta de
+caché, y **un objeto JS cruzando a wasm se convierte en `0`**, así que el
+`replay` fallaba y el export devolvía un código de error que la página pintaba
+como si fuera el número de draws. Se arregló devolviendo siempre un número y el
+export ahora devuelve códigos ≥ 90 en los caminos de fallo, para que un fallo
+no pueda disfrazarse de éxito.
+
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
 `pkg/blood3d/host.web` declara el host como `extern service` y el linker deja

@@ -1,0 +1,241 @@
+namespace blood3d.host.web.gl
+
+// Una escena con textura y sombra proyectada, en un solo paquete de datos.
+//
+// Dos pasadas: la primera desde la luz, a un depth target (la shadow map); la
+// segunda desde la cámara, con la textura y la comparación de profundidad. Las
+// dos usan el mismo camino instanciado, así que 900 objetos siguen costando un
+// draw por pasada.
+
+/// El par de shaders de la pasada de sombra: solo posición, sin color.
+pub const VERT_SHADOW: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 m_col0;
+layout(location = 4) in vec4 m_col1;
+layout(location = 5) in vec4 m_col2;
+layout(location = 6) in vec4 m_col3;
+uniform mat4 light_view_proj;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    gl_Position = light_view_proj * model * vec4(position, 1.0);
+}
+"""
+
+/// El fragment de la pasada de sombra: vacío, la profundidad basta.
+pub const FRAG_SHADOW: str = """
+#version 300 es
+precision highp float;
+out vec4 ignored;
+void main() { ignored = vec4(1.0); }
+"""
+
+/// El vertex de la pasada principal: textura, normal y posición en espacio de
+/// luz para consultar la sombra.
+pub const VERT_LIT: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 m_col0;
+layout(location = 4) in vec4 m_col1;
+layout(location = 5) in vec4 m_col2;
+layout(location = 6) in vec4 m_col3;
+uniform mat4 view_proj;
+uniform mat4 light_view_proj;
+out vec3 v_normal;
+out vec2 v_uv;
+out vec4 v_light_pos;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    vec4 world = model * vec4(position, 1.0);
+    v_normal = mat3(model) * normal;
+    v_uv = uv;
+    v_light_pos = light_view_proj * world;
+    gl_Position = view_proj * world;
+}
+"""
+
+/// El fragment de la pasada principal: textura base, Lambert y sombra con PCF
+/// de 3x3 y un sesgo constante.
+pub const FRAG_LIT: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+in vec2 v_uv;
+in vec4 v_light_pos;
+uniform sampler2D base_map;
+uniform sampler2D shadow_map;
+uniform vec3 light_dir;
+uniform vec3 light_color;
+uniform vec3 ambient;
+uniform vec2 tex_scale;
+uniform float shadow_bias;
+out vec4 out_color;
+
+float lit(vec4 lp) {
+    vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - shadow_bias;
+    float sum = 0.0;
+    vec2 texel = 1.0 / vec2(textureSize(shadow_map, 0));
+    for (int y = -1; y <= 1; y++) {
+        for (int x = -1; x <= 1; x++) {
+            float s = texture(shadow_map, p.xy + vec2(float(x), float(y)) * texel).r;
+            sum += (d <= s) ? 1.0 : 0.0;
+        }
+    }
+    return sum / 9.0;
+}
+
+void main() {
+    vec3 albedo = texture(base_map, v_uv * tex_scale).rgb;
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    float shadow = lit(v_light_pos);
+    vec3 c = albedo * (ambient + light_color * ndl * shadow);
+    out_color = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+"""
+
+/// Una escena con textura y sombra: lo que hace falta para comparar con una
+/// escena "de verdad".
+pub struct LitScene {
+    /// Interleaved `position`, `normal` y `uv`: eight `f32` per vertex.
+    pub vertices: Vec<f32>
+    /// Index buffer.
+    pub indices: Vec<u32>
+    /// Sixteen `f32` per instance, column-major model matrix.
+    pub instances: Vec<f32>
+    /// RGBA8 texels of the base texture.
+    pub texels: Vec<u8>
+    /// Side of the (square) base texture.
+    pub tex_size: u32
+    /// Side of the (square) shadow map.
+    pub shadow_size: u32
+    /// Column-major view-projection of the camera.
+    pub view_proj: [f32; 16]
+    /// Column-major view-projection of the light.
+    pub light_view_proj: [f32; 16]
+    /// Direction of the directional light.
+    pub light_dir: [f32; 3]
+    /// Colour of the directional light.
+    pub light_color: [f32; 3]
+    /// Ambient term.
+    pub ambient: [f32; 3]
+    /// Clear colour of the main pass.
+    pub clear: [f32; 3]
+    /// Depth bias when comparing against the shadow map.
+    pub shadow_bias: f32
+    /// How many times the texture repeats over the mesh UVs.
+    pub tex_scale: [f32; 2]
+    /// Number of instances to draw.
+    pub count: u32
+    /// Identities Blood assigns to the host resources.
+    pub vertex_id: u32
+    /// Index buffer identity.
+    pub index_id: u32
+    /// Shadow-pass program identity.
+    pub shadow_program_id: u32
+    /// Main-pass program identity.
+    pub lit_program_id: u32
+    /// Instance buffer identity.
+    pub instance_id: u32
+    /// Base texture identity.
+    pub texture_id: u32
+    /// Shadow target identity.
+    pub shadow_id: u32
+}
+
+/// An empty lit scene with the project's default lighting.
+pub fn LitScene.new() -> LitScene {
+    LitScene {
+        vertices: Vec.new(),
+        indices: Vec.new(),
+        instances: Vec.new(),
+        texels: Vec.new(),
+        tex_size: 64u32,
+        shadow_size: 1024u32,
+        view_proj: [
+            1.0f32, 0.0f32, 0.0f32, 0.0f32,
+            0.0f32, 1.0f32, 0.0f32, 0.0f32,
+            0.0f32, 0.0f32, 1.0f32, 0.0f32,
+            0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        ],
+        light_view_proj: [
+            1.0f32, 0.0f32, 0.0f32, 0.0f32,
+            0.0f32, 1.0f32, 0.0f32, 0.0f32,
+            0.0f32, 0.0f32, 1.0f32, 0.0f32,
+            0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        ],
+        light_dir: [0.25f32, 0.45f32, 0.85f32],
+        light_color: [1.0f32, 1.0f32, 1.0f32],
+        ambient: [0.10f32, 0.11f32, 0.14f32],
+        clear: [0.05f32, 0.06f32, 0.09f32],
+        shadow_bias: 0.002f32,
+        tex_scale: [1.0f32, 1.0f32],
+        count: 0u32,
+        vertex_id: 3u32,
+        index_id: 3u32,
+        shadow_program_id: 3u32,
+        lit_program_id: 4u32,
+        instance_id: 2u32,
+        texture_id: 1u32,
+        shadow_id: 1u32,
+    }
+}
+
+/// Renders the shadow pass and then the lit pass, returning the stats of the
+/// main one (draw calls counted across both are reported by the host).
+pub fn replay_lit(session: u32, f: LitScene) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    if f.count == 0u32 { return GlStats { draw_calls: 0u32, triangles: 0u32, finished: false } }
+    let vbytes = bytes_of_floats(f.vertices.view_of())
+    let ibytes = bytes_of_u32(f.indices.view_of())
+    let instbytes = bytes_of_floats(f.instances.view_of())
+    let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+    let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+    let instbuf = Gl.create_instance_buffer(session, f.instance_id, instbytes.view_of())
+    if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { fail .BadBuffer }
+    let tex = Gl.create_texture(session, f.texture_id, f.tex_size, f.tex_size,
+        f.texels.view_of())
+    if tex == 0u32 { fail .BadBuffer }
+    let target = Gl.create_depth_target(session, f.shadow_id, f.shadow_size)
+    if target == 0u32 { fail .BadBuffer }
+    let shadow_prog = Gl.create_program(session, f.shadow_program_id,
+        bytes_of_str(VERT_SHADOW).view_of(), bytes_of_str(FRAG_SHADOW).view_of())
+    let lit_prog = Gl.create_program(session, f.lit_program_id,
+        bytes_of_str(VERT_LIT).view_of(), bytes_of_str(FRAG_LIT).view_of())
+    if shadow_prog == 0u32 { fail .BadProgram { program: shadow_prog } }
+    if lit_prog == 0u32 { fail .BadProgram { program: lit_prog } }
+    let index_count = f.indices.len().to_u32()
+
+    // Pass 1: depth only, from the light.
+    Gl.begin_depth_pass(session, target)
+    Gl.set_mat4(session, shadow_prog, b"light_view_proj", f.light_view_proj)
+    Gl.bind_instanced(session, shadow_prog, vbuf, ibuf, instbuf, 0u32, 32u32)
+    Gl.draw_elements_instanced(session, index_count, 0u32, f.count)
+    Gl.end_depth_pass(session, target)
+
+    // Pass 2: the camera, with the texture and the shadow lookup.
+    Gl.begin_frame(session, f.clear[0], f.clear[1], f.clear[2], 1.0f32)
+    Gl.set_mat4(session, lit_prog, b"view_proj", f.view_proj)
+    Gl.set_mat4(session, lit_prog, b"light_view_proj", f.light_view_proj)
+    Gl.set_vec3(session, lit_prog, b"light_dir", f.light_dir)
+    Gl.set_vec3(session, lit_prog, b"light_color", f.light_color)
+    Gl.set_vec3(session, lit_prog, b"ambient", f.ambient)
+    Gl.set_vec2(session, lit_prog, b"tex_scale", f.tex_scale)
+    Gl.set_float(session, lit_prog, b"shadow_bias", f.shadow_bias)
+    Gl.bind_texture(session, lit_prog, b"base_map", tex, 0u32)
+    Gl.bind_depth_texture(session, lit_prog, b"shadow_map", target)
+    Gl.bind_instanced(session, lit_prog, vbuf, ibuf, instbuf, 0u32, 32u32)
+    Gl.draw_elements_instanced(session, index_count, 0u32, f.count)
+    Gl.end_frame(session)
+    GlStats {
+        draw_calls: Gl.draw_calls(session),
+        triangles: (index_count / 3u32) * f.count,
+        finished: true,
+    }
+}

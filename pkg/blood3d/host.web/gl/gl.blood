@@ -26,6 +26,8 @@ extern service Gl {
     fn set_mat4(session: u32, program: u32, name: [u8], m: [f32]) = "gl_set_mat4";
     /// Sets a `vec3` uniform.
     fn set_vec3(session: u32, program: u32, name: [u8], v: [f32]) = "gl_set_vec3";
+    /// Sets a `vec2` uniform.
+    fn set_vec2(session: u32, program: u32, name: [u8], v: [f32]) = "gl_set_vec2";
     /// Sets a `vec4` uniform.
     fn set_vec4(session: u32, program: u32, name: [u8], v: [f32]) = "gl_set_vec4";
     /// Sets a `float` uniform.
@@ -47,6 +49,18 @@ extern service Gl {
     /// Issues one instanced indexed draw.
     fn draw_elements_instanced(session: u32, count: u32, offset: u32,
                                instances: u32) = "gl_draw_elements_instanced";
+    /// Uploads an RGBA8 texture that Blood calls `id` (nearest + repeat).
+    fn create_texture(session: u32, id: u32, w: u32, h: u32, data: [u8]) -> u32 = "gl_create_texture";
+    /// Binds a texture to a sampler uniform of `program`.
+    fn bind_texture(session: u32, program: u32, name: [u8], texture: u32, unit: u32) = "gl_bind_texture";
+    /// Creates a depth-only target that Blood calls `id` (a shadow map).
+    fn create_depth_target(session: u32, id: u32, size: u32) -> u32 = "gl_create_depth_target";
+    /// Starts the shadow pass: binds the depth target and clears it.
+    fn begin_depth_pass(session: u32, target: u32) = "gl_begin_depth_pass";
+    /// Ends the shadow pass and unbinds the depth target.
+    fn end_depth_pass(session: u32, target: u32) = "gl_end_depth_pass";
+    /// Binds the depth target as a sampler for the main pass.
+    fn bind_depth_texture(session: u32, program: u32, name: [u8], target: u32) = "gl_bind_depth_texture";
     /// Reads the number of draw calls the host issued this frame.
     fn draw_calls(session: u32) -> u32 = "gl_draw_calls";
     /// Returns the pixels of the last frame as RGBA8 into the module's memory,

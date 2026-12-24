@@ -1,0 +1,124 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<script type="module">
+// The same textured, shadowed, 900-instance scene in three.js: an
+// InstancedMesh with a procedural checker map and a PCF shadow map from one
+// directional light.
+import * as THREE from './three.module.min.js';
+
+const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
+const COUNT = 900, COLS = 30, STEP = 1.6;
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0f17);
+const camera = new THREE.PerspectiveCamera(51.6, W / H, 0.1, 200);
+camera.position.set(18, 14, 22);
+camera.lookAt(0, 0, 0);
+
+const light = new THREE.DirectionalLight(0xffffff, 1.0);
+light.position.set(0.25, 0.45, 0.85).normalize().multiplyScalar(60);
+light.castShadow = true;
+light.shadow.mapSize.set(1024, 1024);
+light.shadow.camera.far = 160;
+light.shadow.camera.left = -30; light.shadow.camera.right = 30;
+light.shadow.camera.top = 30; light.shadow.camera.bottom = -30;
+light.shadow.bias = -0.002;
+scene.add(light);
+scene.add(new THREE.AmbientLight(0xffffff, 0.1));
+
+// Procedural checker, the same one blood.3d generates in Blood.
+const size = 64, cells = 8, cell = size / cells;
+const data = new Uint8Array(size * size * 4);
+const a = [232, 196, 140], b = [178, 138, 92];
+for (let y = 0; y < size; y++) {
+  for (let x = 0; x < size; x++) {
+    const odd = ((Math.floor(x / cell) + Math.floor(y / cell)) % 2) === 1;
+    const c = odd ? b : a;
+    const o = (y * size + x) * 4;
+    data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
+  }
+}
+const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+tex.needsUpdate = true;
+tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+tex.minFilter = tex.magFilter = THREE.NearestFilter;
+
+const geo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+const mat = new THREE.MeshLambertMaterial({ map: tex });
+const mesh = new THREE.InstancedMesh(geo, mat, COUNT);
+mesh.castShadow = true;
+mesh.receiveShadow = true;
+const m4 = new THREE.Matrix4();
+const cols = COLS;
+const rows = Math.ceil(COUNT / cols);
+const halfW = (cols - 1) * 0.5;
+const halfH = (rows - 1) * 0.5;
+let live = 0;
+for (let i = 0; i < COUNT; i++) {
+  const cx = i % cols;
+  const cz = Math.floor(i / cols);
+  m4.makeTranslation((cx - halfW) * STEP, cz % 2 === 0 ? 0.4 : 1.0, (cz - halfH) * STEP);
+  mesh.setMatrixAt(live++, m4);
+}
+mesh.count = live;
+mesh.instanceMatrix.needsUpdate = true;
+scene.add(mesh);
+
+let draws = 0;
+const frame = () => {
+  renderer.render(scene, camera);
+  const gl = renderer.getContext();
+  gl.finish();
+  const px = new Uint8Array(4);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  draws = renderer.info.render.calls;
+};
+
+try {
+  for (let i = 0; i < WARMUP; i++) frame();
+  const times = [];
+  for (let i = 0; i < FRAMES; i++) {
+    const t0 = performance.now();
+    frame();
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
+  const sum = times.reduce((a, b) => a + b, 0);
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  report({
+    engine: 'three.js',
+    scene: 'textured-shadowed',
+    objects: COUNT,
+    api: 'WebGL2',
+    width: W, height: H, frames: times.length,
+    mean_ms: +(sum / times.length).toFixed(3),
+    p50_ms: +p(0.5).toFixed(3),
+    p95_ms: +p(0.95).toFixed(3),
+    draw_calls: draws,
+    triangles: renderer.info.render.triangles,
+    gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
+  });
+} catch (e) {
+  report({ error: String(e) });
+}
+</script>
+</body>
+</html>

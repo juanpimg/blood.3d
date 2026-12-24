@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 14 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 21 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -42,6 +42,65 @@ What one WebGL2 frame did, as the benchmark reports it.
 - `draw_calls`: Draw calls issued.
 - `finished`: True when the host finished the frame before the clock stopped.
 - `triangles`: Triangles submitted.
+
+## `pkg/blood3d/host.web/gl/lit.blood`
+
+### `pub const FRAG_LIT: str`
+
+El fragment de la pasada principal: textura base, Lambert y sombra con PCF
+de 3x3 y un sesgo constante.
+
+### `pub const FRAG_SHADOW: str`
+
+El fragment de la pasada de sombra: vacío, la profundidad basta.
+
+### `pub struct LitScene`
+
+Una escena con textura y sombra: lo que hace falta para comparar con una
+escena "de verdad".
+
+**Miembros:**
+
+- `ambient`: Ambient term.
+- `clear`: Clear colour of the main pass.
+- `count`: Number of instances to draw.
+- `index_id`: Index buffer identity.
+- `indices`: Index buffer.
+- `instance_id`: Instance buffer identity.
+- `instances`: Sixteen `f32` per instance, column-major model matrix.
+- `light_color`: Colour of the directional light.
+- `light_dir`: Direction of the directional light.
+- `light_view_proj`: Column-major view-projection of the light.
+- `lit_program_id`: Main-pass program identity.
+- `shadow_bias`: Depth bias when comparing against the shadow map.
+- `shadow_id`: Shadow target identity.
+- `shadow_program_id`: Shadow-pass program identity.
+- `shadow_size`: Side of the (square) shadow map.
+- `tex_scale`: How many times the texture repeats over the mesh UVs.
+- `tex_size`: Side of the (square) base texture.
+- `texels`: RGBA8 texels of the base texture.
+- `texture_id`: Base texture identity.
+- `vertex_id`: Identities Blood assigns to the host resources.
+- `vertices`: Interleaved `position`, `normal` y `uv`: eight `f32` per vertex.
+- `view_proj`: Column-major view-projection of the camera.
+
+### `pub fn LitScene.new() -> LitScene`
+
+An empty lit scene with the project's default lighting.
+
+### `pub const VERT_LIT: str`
+
+El vertex de la pasada principal: textura, normal y posición en espacio de
+luz para consultar la sombra.
+
+### `pub const VERT_SHADOW: str`
+
+El par de shaders de la pasada de sombra: solo posición, sin color.
+
+### `pub fn replay_lit(session: u32, f: LitScene) -> GlStats needs { Gl } fails { GlError }`
+
+Renders the shadow pass and then the lit pass, returning the stats of the
+main one (draw calls counted across both are reported by the host).
 
 ## `pkg/blood3d/host.web/gl/replay.blood`
 

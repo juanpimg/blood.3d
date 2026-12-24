@@ -1,0 +1,147 @@
+namespace web_shadow
+
+// 900 cubos texturados con sombra proyectada, en la GPU y desde Blood.
+//
+// Dos pasadas instanciadas: una desde la luz a la shadow map y otra desde la
+// cámara. Es la escena que se parece a una real: textura, luz direccional,
+// sombra con PCF y cientos de instancias.
+
+/// Una textura de cuadros RGBA8 de `size` x `size`, generada aquí para no
+/// depender de un fichero.
+fn checker(size: u32, a: [u8; 3], b: [u8; 3]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(size.to_u64() * size.to_u64() * 4u64)
+    let cells = 8u32
+    let cell = if size >= cells { size / cells } else { 1u32 }
+    let y = 0u32
+    while y < size {
+        let x = 0u32
+        while x < size {
+            let odd = ((x / cell) + (y / cell)) % 2u32 == 1u32
+            let c = if odd { b } else { a }
+            out.push(c[0]); out.push(c[1]); out.push(c[2]); out.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}
+
+/// Un `[f32; 16]` column-major a partir de una `Mat4`.
+fn cols16(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+/// Construye la escena: malla con UV, instancias culled, textura y matrices.
+fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.host.web.gl.LitScene
+    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+    let cube = blood3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let s = blood3d.host.web.gl.LitScene.new()
+    let v = 0u64
+    let n = cube.vertex_count().to_u64()
+    while v < n {
+        let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
+        let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        s.vertices.push(p.x); s.vertices.push(p.y); s.vertices.push(p.z)
+        s.vertices.push(nr.x); s.vertices.push(nr.y); s.vertices.push(nr.z)
+        // The box layout carries UVs after position and normal.
+        s.vertices.push(0.0f32); s.vertices.push(0.0f32)
+        v += 1u64
+    }
+    // Real UVs, read from the geometry when the layout has them.
+    let u = 0u64
+    while u < n {
+        if cube.uv0(u.to_u32()) is .Some(t) {
+            s.vertices[u * 8u64 + 6u64] = t.x
+            s.vertices[u * 8u64 + 7u64] = t.y
+        }
+        u += 1u64
+    }
+    let ix = cube.indices()
+    let k = 0u64
+    while k < ix.len() {
+        s.indices.push(ix[k])
+        k += 1u64
+    }
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
+        [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
+    // The light looks down its own direction from far away, with an
+    // orthographic box that covers the grid.
+    let light_eye = math.Vec3.new(0.25f32, 0.45f32, 0.85f32).normalize_or_zero().scale(60.0f32)
+    let light = blood3d.render.cpu.SceneCamera.perspective(
+        0.6f32, 1.0f32, 1.0f32, 160.0f32,
+        [light_eye.x, light_eye.y, light_eye.z], [0.0f32, 0.0f32, 0.0f32])
+    let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
+    let half = 0.4f32
+    let rows = (count + cols - 1u32) / cols
+    let half_w = (cols - 1u32).to_f32() * 0.5f32
+    let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let i = 0u32
+    let emitted = 0u32
+    while i < count {
+        let cx = (i % cols).to_f32()
+        let cz = (i / cols).to_f32()
+        let x = (cx - half_w) * step
+        let z = (cz - half_h) * step
+        let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
+        let mn = math.Vec3.new(x - half, y - half, z - half)
+        let mx = math.Vec3.new(x + half, y + half, z + half)
+        if blood3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+            s.instances.push(1.0f32); s.instances.push(0.0f32)
+            s.instances.push(0.0f32); s.instances.push(0.0f32)
+            s.instances.push(0.0f32); s.instances.push(1.0f32)
+            s.instances.push(0.0f32); s.instances.push(0.0f32)
+            s.instances.push(0.0f32); s.instances.push(0.0f32)
+            s.instances.push(1.0f32); s.instances.push(0.0f32)
+            s.instances.push(x); s.instances.push(y)
+            s.instances.push(z); s.instances.push(1.0f32)
+            emitted += 1u32
+        }
+        i += 1u32
+    }
+    s.count = emitted
+    s.texels = checker(s.tex_size, [232u8, 196u8, 140u8], [178u8, 138u8, 92u8])
+    s.view_proj = cols16(cam.view_proj)
+    s.light_view_proj = cols16(light.view_proj)
+    s.tex_scale = [1.0f32, 1.0f32]
+    s
+}
+
+/// Renderiza la escena con textura y sombra; devuelve los draw calls.
+@export("blood3d_gl_shadow")
+pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if count == 0u32 || cols == 0u32 || cols > count { return 90u32 }
+        let s = build(count, cols, 1.6f32, width, height)
+        if s.count == 0u32 { return 91u32 }
+        if s.texels.len() == 0u64 { return 92u32 }
+        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
+            try { .Ok(blood3d.host.web.gl.replay_lit(session, s)?) }
+            catch {
+                blood3d.host.web.gl.GlError.NoContext => .Err(.NoContext)
+                blood3d.host.web.gl.GlError.BadProgram { program } => .Err(.BadProgram { program })
+                blood3d.host.web.gl.GlError.BadBuffer => .Err(.BadBuffer)
+            }
+        if stats is .Err(e) {
+            match e {
+                .NoContext => return 96u32
+                .BadProgram { program } => return if program == 0u32 { 97u32 } else { 98u32 }
+                .BadBuffer => return 99u32
+            }
+        }
+        if stats is .Ok(r) {
+            if !r.finished { return 93u32 }
+            if r.draw_calls == 0u32 { return 94u32 }
+            return r.draw_calls
+        }
+        95u32
+    }
+}
+
+/// Entry point required by the package.
+pub fn main() -> u8 { 0u8 }

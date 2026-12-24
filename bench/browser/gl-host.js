@@ -15,6 +15,9 @@ export function createGlHost(canvas, getExports) {
   // id, so there is no content hashing and no recompile heuristic here.
   const programCache = new Map();
   const bufferCache = new Map();
+  const textureCache = new Map();
+  const depthTargets = new Map();
+  const textures = [];
   const arrays = [];
   const indices = [];
   const drawCalls = [];
@@ -195,6 +198,86 @@ export function createGlHost(canvas, getExports) {
       gl.drawElementsInstanced(gl.TRIANGLES, count >>> 0, gl.UNSIGNED_INT,
         offsetBytes >>> 0, instances >>> 0);
       drawCalls[(session >>> 0) - 1]++;
+    },
+
+    gl_set_vec2(session, prog, namePtr, nameLen, ptr) {
+      const p = progs[(prog >>> 0) - 1];
+      gl.useProgram(p);
+      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      gl.uniform2fv(loc, viewF32(ptr, 8));
+    },
+
+    gl_create_texture(session, id, w, h, ptr, len) {
+      const key = 't' + (id >>> 0);
+      if (textureCache.has(key)) return 1; // JS objects cannot cross into wasm
+      const t = gl.createTexture();
+      textures[0] = t;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w >>> 0, h >>> 0, 0,
+        gl.RGBA, gl.UNSIGNED_BYTE, view(ptr, len));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      textureCache.set(key, t);
+      return 1;
+    },
+
+    gl_bind_texture(session, prog, namePtr, nameLen, texture, unit) {
+      const p = progs[(prog >>> 0) - 1];
+      gl.useProgram(p);
+      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      gl.activeTexture(gl.TEXTURE0 + (unit >>> 0));
+      gl.bindTexture(gl.TEXTURE_2D, textures[0]);
+      gl.uniform1i(loc, unit >>> 0);
+    },
+
+    gl_create_depth_target(session, id, size) {
+      const key = 'd' + (id >>> 0);
+      if (depthTargets.has(key)) return 1;
+      const s = size >>> 0;
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, s, s, 0,
+        gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) return 0;
+      depthTargets.set(key, { fbo, tex, size: s });
+      return 1;
+    },
+
+    gl_begin_depth_pass(session, target) {
+      const t = depthTargets.get('d' + (target >>> 0));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+      gl.viewport(0, 0, t.size, t.size);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+    },
+
+    gl_end_depth_pass(session, target) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    },
+
+    gl_bind_depth_texture(session, prog, namePtr, nameLen, target) {
+      const p = progs[(prog >>> 0) - 1];
+      const t = depthTargets.get('d' + (target >>> 0));
+      gl.useProgram(p);
+      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      gl.activeTexture(gl.TEXTURE0 + 1);
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.uniform1i(loc, 1);
     },
 
     gl_draw_calls(session) { return drawCalls[(session >>> 0) - 1] | 0; },
