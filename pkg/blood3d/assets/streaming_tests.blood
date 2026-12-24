@@ -1,0 +1,50 @@
+namespace blood3d.assets
+
+test "m15: ChunkedReader reads slices and aborts cleanly with B3D-0055 on cancel" {
+    let tok = CancelToken.new()
+    let r = ChunkedReader.new(100u64, 40u64)
+    assert r.next_chunk(tok)? == .Some((0u64, 40u64))
+    assert r.next_chunk(tok)? == .Some((40u64, 40u64))
+    assert r.progress() > 0.7f32
+    assert r.next_chunk(tok)? == .Some((80u64, 20u64))
+    assert r.next_chunk(tok)? == .None
+
+    tok.cancel()
+    let canceled_err = try { let _ = r.next_chunk(tok)?; 0u32 }
+        catch {
+            AssetError.Canceled => 1u32
+            AssetError.BudgetExceeded { .. } => 2u32
+            AssetError.OutOfBounds { .. } => 3u32
+            AssetError.NotFound => 4u32
+        }
+    assert canceled_err == 1u32
+}
+
+test "m15: audit_corpus accepts valid licensed manifest entries" {
+    let corpus = [
+        CorpusAsset { name: "box.glb", license: LicenseKind.Cc0, byte_size: 1024u64 },
+        CorpusAsset { name: "helmet.glb", license: LicenseKind.CcBy4, byte_size: 4096u64 },
+    ]
+    assert audit_corpus(corpus) == true
+    assert audit_corpus([CorpusAsset { name: "", license: LicenseKind.Mit, byte_size: 10u64 }]) == false
+}
+
+test "m22: TaskScheduler enforces frame budget, priorities and zero-orphan shutdown" {
+    let sched = TaskScheduler.new(1024u64, 2u32)
+    sched.enqueue(ScheduledTask { id: 1u32, priority: TaskPriority.Low, upload_bytes: 512u64, work_units: 1u32 })
+    sched.enqueue(ScheduledTask { id: 2u32, priority: TaskPriority.High, upload_bytes: 512u64, work_units: 1u32 })
+    sched.enqueue(ScheduledTask { id: 3u32, priority: TaskPriority.Normal, upload_bytes: 768u64, work_units: 1u32 })
+    assert sched.pending() == 3u64
+
+    // Budget = 2 work units, 1024 upload bytes -> completes High (512B) then leaves Normal (768B > 512B rem).
+    let done1 = sched.step_frame(16.0f64)
+    assert done1 == 1u32
+    assert sched.completed_count == 1u64
+    assert std.f64.abs(sched.clock.now_ms - 16.0f64) < 1.0e-5f64
+
+    let done2 = sched.step_frame(16.0f64)
+    assert done2 == 1u32
+    assert sched.pending() == 1u64
+    let dropped = sched.shutdown()
+    assert dropped == 1u64 && sched.pending() == 0u64
+}

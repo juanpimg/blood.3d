@@ -1,0 +1,92 @@
+namespace blood3d.assets
+
+/// Cooperative cancellation token for async/chunked asset loading (M15/M22).
+@derive(Copy, Eq, Show)
+pub struct CancelToken {
+    /// True once cancellation has been requested.
+    pub canceled: bool
+}
+
+/// Creates an active non-canceled `CancelToken`.
+pub fn CancelToken.new() -> CancelToken { CancelToken { canceled: false } }
+
+/// Marks the token canceled.
+pub fn CancelToken.cancel(mut t: CancelToken) { t.canceled = true }
+
+/// True when canceled.
+pub fn CancelToken.is_canceled(t: CancelToken) -> bool { t.canceled }
+
+/// Incremental chunked reader over a `SliceSource` enforcing chunk limits and cancellation (M15).
+@derive(Copy, Eq, Show)
+pub struct ChunkedReader {
+    /// Current read cursor in bytes.
+    pub cursor: u64
+    /// Total byte length of the source.
+    pub total: u64
+    /// Maximum bytes read per `next_chunk` call.
+    pub chunk_size: u64
+}
+
+/// Creates a `ChunkedReader` over `total` bytes with `chunk_size` slices.
+pub fn ChunkedReader.new(total: u64, chunk_size: u64) -> ChunkedReader {
+    ChunkedReader {
+        cursor: 0u64,
+        total,
+        chunk_size: if chunk_size == 0u64 { 4096u64 } else { chunk_size },
+    }
+}
+
+/// Advances the cursor by at most `chunk_size`, returning the slice range `(offset, len)`
+/// or `.None` on EOF; fails with `AssetError.Canceled` if `token` was canceled.
+pub fn ChunkedReader.next_chunk(mut r: ChunkedReader,
+                                token: CancelToken) -> Option<(u64, u64)> fails { AssetError } {
+    if token.canceled { fail AssetError.Canceled }
+    if r.cursor >= r.total { return .None }
+    let rem = r.total - r.cursor
+    let take = if rem < r.chunk_size { rem } else { r.chunk_size }
+    let off = r.cursor
+    r.cursor += take
+    .Some((off, take))
+}
+
+/// Normalized reading progress in `[0, 1]`.
+pub fn ChunkedReader.progress(r: ChunkedReader) -> f32 {
+    if r.total == 0u64 { return 1.0f32 }
+    r.cursor.to_f32() / r.total.to_f32()
+}
+
+/// SPDX license category for conformance corpus auditing (M15).
+@derive(Copy, Eq, Show)
+pub enum LicenseKind {
+    /// Apache 2.0.
+    Apache2
+    /// MIT.
+    Mit
+    /// CC0 Public Domain.
+    Cc0
+    /// CC-BY 4.0 Attribution.
+    CcBy4
+}
+
+/// One asset entry in a conformance corpus manifest (M15).
+@derive(Eq)
+pub struct CorpusAsset {
+    /// Asset identifier or relative path.
+    pub name: str
+    /// Source license.
+    pub license: LicenseKind
+    /// Byte size on disk.
+    pub byte_size: u64
+}
+
+/// Verifies every corpus asset has non-empty name and non-zero size (`M15` audit).
+pub fn audit_corpus(assets: [CorpusAsset]) -> bool {
+    let i = 0u64
+    while i < assets.len() {
+        if assets[i].name.len() == 0u64 || assets[i].byte_size == 0u64 {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}

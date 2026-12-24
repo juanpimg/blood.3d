@@ -1,0 +1,136 @@
+namespace blood3d.assets
+
+/// Scheduling priority for asynchronous asset decode and GPU upload tasks (M22).
+@derive(Copy, Eq, Show)
+pub enum TaskPriority {
+    /// Immediate player-visible asset.
+    High
+    /// Nearby scene chunk.
+    Normal
+    /// Background prefetch.
+    Low
+}
+
+/// Rank helper (`0` = highest priority).
+fn TaskPriority.rank(p: TaskPriority) -> u8 {
+    match p {
+        .High => 0u8
+        .Normal => 1u8
+        .Low => 2u8
+    }
+}
+
+/// One queued streaming/upload work item inside `TaskScheduler`.
+@derive(Copy, Eq, Show)
+pub struct ScheduledTask {
+    /// Caller task id.
+    pub id: u32
+    /// Queue priority.
+    pub priority: TaskPriority
+    /// Estimated byte payload to upload on completion.
+    pub upload_bytes: u64
+    /// Remaining work units (`0` = ready to upload).
+    pub work_units: u32
+}
+
+/// Deterministic virtual simulation clock for worker/fiber concurrency tests (M22).
+@derive(Copy, Eq, Show)
+pub struct SimClock {
+    /// Current virtual timestamp in milliseconds.
+    pub now_ms: f64
+}
+
+/// Starts `SimClock` at 0 ms.
+pub fn SimClock.new() -> SimClock { SimClock { now_ms: 0.0f64 } }
+
+/// Advances the virtual clock by `delta_ms`.
+pub fn SimClock.advance(mut c: SimClock, delta_ms: f64) {
+    if delta_ms > 0.0f64 && std.f64.is_finite(delta_ms) {
+        c.now_ms += delta_ms
+    }
+}
+
+/// Priority scheduler enforcing per-frame upload byte budgets and clean shutdown (M22).
+pub struct TaskScheduler {
+    queue: Vec<ScheduledTask>
+    /// Maximum bytes uploaded per frame (`upload <= 2 ms/frame` guard).
+    pub max_upload_bytes_per_frame: u64
+    /// Maximum decode work units processed per frame.
+    pub max_work_units_per_frame: u32
+    /// Total tasks completed and uploaded.
+    pub completed_count: u64
+    /// Virtual clock for deterministic testing.
+    pub clock: SimClock
+}
+
+/// Creates a `TaskScheduler` with explicit per-frame upload and decode limits.
+pub fn TaskScheduler.new(max_upload_bytes_per_frame: u64,
+                         max_work_units_per_frame: u32) -> TaskScheduler {
+    TaskScheduler {
+        queue: Vec.new<ScheduledTask>(),
+        max_upload_bytes_per_frame,
+        max_work_units_per_frame,
+        completed_count: 0u64,
+        clock: SimClock.new(),
+    }
+}
+
+/// Enqueues a task keeping higher priorities ahead of lower priorities.
+pub fn TaskScheduler.enqueue(mut s: TaskScheduler, task: ScheduledTask) {
+    let at = 0u64
+    while at < s.queue.len() && s.queue[at].priority.rank() <= task.priority.rank() {
+        at += 1u64
+    }
+    s.queue.push(task)
+    let i = s.queue.len() - 1u64
+    while i > at {
+        let prev = s.queue[i - 1u64]
+        s.queue[i] = prev
+        i -= 1u64
+    }
+    s.queue[at] = task
+}
+
+/// Pending queued task count.
+pub fn TaskScheduler.pending(s: TaskScheduler) -> u64 { s.queue.len() }
+
+/// Advances one cooperative frame without exceeding upload/decode budgets,
+/// returning how many tasks completed this frame.
+pub fn TaskScheduler.step_frame(mut s: TaskScheduler, dt_ms: f64) -> u32 {
+    s.clock.advance(dt_ms)
+    let work_rem = s.max_work_units_per_frame
+    let bytes_rem = s.max_upload_bytes_per_frame
+    let done = 0u32
+    let i = 0u64
+    while i < s.queue.len() {
+        let t = s.queue[i]
+        if t.work_units > 0u32 && work_rem > 0u32 {
+            let step = if t.work_units < work_rem { t.work_units } else { work_rem }
+            t.work_units -= step
+            work_rem -= step
+            s.queue[i] = t
+        }
+        if t.work_units == 0u32 && t.upload_bytes <= bytes_rem {
+            bytes_rem -= t.upload_bytes
+            s.completed_count += 1u64
+            done += 1u32
+            // Remove index i preserving order.
+            let j = i
+            while j + 1u64 < s.queue.len() {
+                s.queue[j] = s.queue[j + 1u64]
+                j += 1u64
+            }
+            let _ = s.queue.pop() ?? ScheduledTask { id: 0u32, priority: .Low, upload_bytes: 0u64, work_units: 0u32 }
+        } else {
+            i += 1u64
+        }
+    }
+    done
+}
+
+/// Cancels and drops all pending tasks (0 orphan work on scene close).
+pub fn TaskScheduler.shutdown(mut s: TaskScheduler) -> u64 {
+    let dropped = s.queue.len()
+    s.queue.clear()
+    dropped
+}
