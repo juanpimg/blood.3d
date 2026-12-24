@@ -1,0 +1,181 @@
+namespace blood3d.render.cpu
+
+/// Procedural linear RGBA cube map (`6` faces of `size * size` texels).
+///
+/// Face order follows WebGPU/OpenGL convention: `+X, -X, +Y, -Y, +Z, -Z`.
+pub struct CubeTexture {
+    /// Edge size of each square face in texels.
+    pub size: u32
+    /// Packed linear RGBA floats (`6 * size * size * 4`).
+    pub data: Vec<f32>
+}
+
+/// Allocates a constant-color linear cube map.
+pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture {
+    let s = if size == 0u32 { 1u32 } else { size }
+    let n = 6u64 * s.to_u64() * s.to_u64()
+    let data = Vec.with_capacity<f32>(n * 4u64)
+    let i = 0u64
+    while i < n {
+        data.push(color[0u64])
+        data.push(color[1u64])
+        data.push(color[2u64])
+        data.push(color[3u64])
+        i += 1u64
+    }
+    CubeTexture { size: s, data }
+}
+
+/// Generates a vertical sky/ground gradient environment (`RoomEnvironment`-lite).
+pub fn CubeTexture.room(size: u32, sky: [f32; 3], ground: [f32; 3]) -> CubeTexture {
+    let s = if size == 0u32 { 1u32 } else { size }
+    let n = 6u64 * s.to_u64() * s.to_u64()
+    let data = Vec.with_capacity<f32>(n * 4u64)
+    let face = 0u32
+    while face < 6u32 {
+        let y = 0u32
+        while y < s {
+            let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+            let t = match face {
+                2u32 => 1.0f32 // +Y
+                3u32 => 0.0f32 // -Y
+                _ => clamp01_ibl((1.0f32 - v) * 0.5f32)
+            }
+            let r = ground[0u64] + (sky[0u64] - ground[0u64]) * t
+            let g = ground[1u64] + (sky[1u64] - ground[1u64]) * t
+            let b = ground[2u64] + (sky[2u64] - ground[2u64]) * t
+            let x = 0u32
+            while x < s {
+                data.push(r)
+                data.push(g)
+                data.push(b)
+                data.push(1.0f32)
+                x += 1u32
+            }
+            y += 1u32
+        }
+        face += 1u32
+    }
+    CubeTexture { size: s, data }
+}
+
+fn clamp01_ibl(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Samples `cube` along direction `dir` (nearest face texel, deterministic).
+pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3] {
+    let ax = std.f32.abs(dir[0u64])
+    let ay = std.f32.abs(dir[1u64])
+    let az = std.f32.abs(dir[2u64])
+    let face = 0u32
+    let uc = 0.0f32
+    let vc = 0.0f32
+    let ma = 1.0f32
+    if ax >= ay && ax >= az {
+        ma = ax
+        if dir[0u64] >= 0.0f32 { face = 0u32; uc = -dir[2u64]; vc = -dir[1u64] }
+        else { face = 1u32; uc = dir[2u64]; vc = -dir[1u64] }
+    } else if ay >= ax && ay >= az {
+        ma = ay
+        if dir[1u64] >= 0.0f32 { face = 2u32; uc = dir[0u64]; vc = dir[2u64] }
+        else { face = 3u32; uc = dir[0u64]; vc = -dir[2u64] }
+    } else {
+        ma = az
+        if dir[2u64] >= 0.0f32 { face = 4u32; uc = dir[0u64]; vc = -dir[1u64] }
+        else { face = 5u32; uc = -dir[0u64]; vc = -dir[1u64] }
+    }
+    let inv = if ma > 0.0f32 { 0.5f32 / ma } else { 0.0f32 }
+    let u = clamp01_ibl(uc * inv + 0.5f32)
+    let v = clamp01_ibl(vc * inv + 0.5f32)
+    let s = cube.size
+    let tx = (u * (s - 1u32).to_f32() + 0.5f32).to_u32()
+    let ty = (v * (s - 1u32).to_f32() + 0.5f32).to_u32()
+    let cx = if tx >= s { s - 1u32 } else { tx }
+    let cy = if ty >= s { s - 1u32 } else { ty }
+    let idx = (face.to_u64() * s.to_u64() * s.to_u64() + cy.to_u64() * s.to_u64() + cx.to_u64()) * 4u64
+    [cube.data[idx], cube.data[idx + 1u64], cube.data[idx + 2u64]]
+}
+
+/// Precomputed diffuse irradiance + roughness-weighted specular average
+/// derived from a `CubeTexture` (CPU `PMREMGenerator` equivalent, M9).
+@derive(Copy, Eq, Show)
+pub struct PmremEnv {
+    /// Average sky/upper hemisphere radiance.
+    pub sky: [f32; 3]
+    /// Average ground/lower hemisphere radiance.
+    pub ground: [f32; 3]
+    /// Global mean radiance across all six faces.
+    pub mean: [f32; 3]
+}
+
+/// Builds a `PmremEnv` by integrating the six faces of `cube`.
+pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv {
+    let s = cube.size.to_u64()
+    let face_elems = s * s
+    let sum_all = [0.0f32; 3]
+    let sum_sky = [0.0f32; 3]
+    let sum_gnd = [0.0f32; 3]
+    let face = 0u64
+    while face < 6u64 {
+        let p = 0u64
+        while p < face_elems {
+            let at = (face * face_elems + p) * 4u64
+            let r = cube.data[at]
+            let g = cube.data[at + 1u64]
+            let b = cube.data[at + 2u64]
+            sum_all[0u64] += r; sum_all[1u64] += g; sum_all[2u64] += b
+            if face == 2u64 {
+                sum_sky[0u64] += r; sum_sky[1u64] += g; sum_sky[2u64] += b
+            } else if face == 3u64 {
+                sum_gnd[0u64] += r; sum_gnd[1u64] += g; sum_gnd[2u64] += b
+            }
+            p += 1u64
+        }
+        face += 1u64
+    }
+    let inv_all = 1.0f32 / (6u64 * face_elems).to_f32()
+    let inv_face = 1.0f32 / face_elems.to_f32()
+    PmremEnv {
+        sky: [sum_sky[0u64] * inv_face, sum_sky[1u64] * inv_face, sum_sky[2u64] * inv_face],
+        ground: [sum_gnd[0u64] * inv_face, sum_gnd[1u64] * inv_face, sum_gnd[2u64] * inv_face],
+        mean: [sum_all[0u64] * inv_all, sum_all[1u64] * inv_all, sum_all[2u64] * inv_all],
+    }
+}
+
+/// Evaluates hemisphere light contribution for world-space unit normal `n`.
+pub fn hemisphere_light(n: [f32; 3], sky_color: [f32; 3],
+                        ground_color: [f32; 3], intensity: f32) -> [f32; 3] {
+    let w = clamp01_ibl(n[1u64] * 0.5f32 + 0.5f32)
+    let k = if intensity > 0.0f32 && std.f32.is_finite(intensity) { intensity } else { 0.0f32 }
+    [
+        (ground_color[0u64] + (sky_color[0u64] - ground_color[0u64]) * w) * k,
+        (ground_color[1u64] + (sky_color[1u64] - ground_color[1u64]) * w) * k,
+        (ground_color[2u64] + (sky_color[2u64] - ground_color[2u64]) * w) * k,
+    ]
+}
+
+/// Quantized toon diffuse shading (`steps` discrete bands, M9).
+pub fn shade_toon(base_color: [f32; 3], ndl: f32, steps: u32) -> [f32; 3] {
+    let n = if steps < 2u32 { 2u32 } else { steps }
+    let d = clamp01_ibl(ndl)
+    let band = (d * n.to_f32()).to_u32()
+    let clamped = if band >= n { n - 1u32 } else { band }
+    let q = (clamped.to_f32() + 0.5f32) / n.to_f32()
+    [base_color[0u64] * q, base_color[1u64] * q, base_color[2u64] * q]
+}
+
+/// Evaluates split diffuse + specular IBL radiance for `env`.
+pub fn ibl_radiance(env: PmremEnv, base_color: [f32; 3], metallic: f32,
+                    roughness: f32, n: [f32; 3]) -> [f32; 3] {
+    let m = clamp01_ibl(metallic)
+    let r = clamp01_ibl(roughness)
+    let diff_env = hemisphere_light(n, env.sky, env.ground, 1.0f32)
+    let spec_weight = 1.0f32 - r * 0.75f32
+    let inv_m = 1.0f32 - m
+    [
+        diff_env[0u64] * base_color[0u64] * inv_m + env.mean[0u64] * (0.04f32 + (base_color[0u64] - 0.04f32) * m) * spec_weight,
+        diff_env[1u64] * base_color[1u64] * inv_m + env.mean[1u64] * (0.04f32 + (base_color[1u64] - 0.04f32) * m) * spec_weight,
+        diff_env[2u64] * base_color[2u64] * inv_m + env.mean[2u64] * (0.04f32 + (base_color[2u64] - 0.04f32) * m) * spec_weight,
+    ]
+}

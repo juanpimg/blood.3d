@@ -1,0 +1,365 @@
+namespace blood3d.render.post
+
+/// Linear floating-point RGBA framebuffer used by post-processing passes.
+///
+/// Pixels are stored tightly packed (`[r, g, b, a]` per texel in linear space).
+/// No sRGB encoding happens until `output_pass`, preventing double encoding.
+pub struct HdrBuffer {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Interleaved linear RGBA values (`width * height * 4`).
+    pub data: Vec<f32>
+}
+
+/// Allocates a black HDR buffer of `width * height` pixels.
+pub fn HdrBuffer.new(width: u32, height: u32) -> HdrBuffer {
+    let len = width.to_u64() * height.to_u64() * 4u64
+    HdrBuffer { width, height, data: Vec.filled(len, 0.0f32) }
+}
+
+/// Total pixel count.
+pub fn HdrBuffer.pixels(b: HdrBuffer) -> u64 {
+    b.width.to_u64() * b.height.to_u64()
+}
+
+/// Writes linear RGBA `c` at `(x, y)` (ignored if out of bounds).
+pub fn HdrBuffer.set(mut b: HdrBuffer, x: u32, y: u32, c: [f32; 4]) {
+    if x >= b.width || y >= b.height { return }
+    let at = (y.to_u64() * b.width.to_u64() + x.to_u64()) * 4u64
+    b.data[at] = c[0u64]
+    b.data[at + 1u64] = c[1u64]
+    b.data[at + 2u64] = c[2u64]
+    b.data[at + 3u64] = c[3u64]
+}
+
+/// Reads linear RGBA at `(x, y)` (clamped to buffer borders).
+pub fn HdrBuffer.get_clamped(b: HdrBuffer, x: i32, y: i32) -> [f32; 4] {
+    if b.width == 0u32 || b.height == 0u32 { return [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let cx = if x < 0i32 { 0u32 } else if x >= b.width.to_i32() { b.width - 1u32 } else { x.to_u32() }
+    let cy = if y < 0i32 { 0u32 } else if y >= b.height.to_i32() { b.height - 1u32 } else { y.to_u32() }
+    let at = (cy.to_u64() * b.width.to_u64() + cx.to_u64()) * 4u64
+    [b.data[at], b.data[at + 1u64], b.data[at + 2u64], b.data[at + 3u64]]
+}
+
+/// Post-processing pass type (M8).
+@derive(Copy, Eq, Show)
+pub enum PostPassKind {
+    /// Scene render input pass.
+    Render
+    /// Straight copy (`CopyShader`).
+    Copy
+    /// Bright-pass extraction and separable box bloom (`BloomPass`).
+    Bloom
+    /// Luma-based edge smoothing (`FXAAPass`).
+    Fxaa
+    /// Exposure, tone mapping, and linear-to-sRGB encoding (`OutputPass`).
+    Output
+}
+
+/// Declarative description of one post-processing pass.
+@derive(Copy, Eq, Show)
+pub struct PostPass {
+    /// Stable pass identifier.
+    pub id: u32
+    /// Which operation runs.
+    pub kind: PostPassKind
+    /// Skip this pass when false.
+    pub enabled: bool
+    /// Input target index (`-1` for none).
+    pub input_target: i32
+    /// Output target index (`-1` for the final output buffer).
+    pub output_target: i32
+    /// Bloom luminance threshold.
+    pub threshold: f32
+    /// Bloom blend strength.
+    pub strength: f32
+    /// Output exposure multiplier.
+    pub exposure: f32
+    /// Tone mapper used by `Output`.
+    pub tonemap: blood3d.render.gpu.TonemapKind
+}
+
+/// Creates a `RenderPass` descriptor.
+pub fn render_pass(id: u32, output_target: i32) -> PostPass {
+    PostPass {
+        id, kind: .Render, enabled: true, input_target: -1i32, output_target,
+        threshold: 0.0f32, strength: 0.0f32, exposure: 1.0f32, tonemap: .Linear,
+    }
+}
+
+/// Creates a `CopyShader` pass descriptor.
+pub fn copy_pass_desc(id: u32, input_target: i32, output_target: i32) -> PostPass {
+    PostPass {
+        id, kind: .Copy, enabled: true, input_target, output_target,
+        threshold: 0.0f32, strength: 0.0f32, exposure: 1.0f32, tonemap: .Linear,
+    }
+}
+
+/// Creates a `BloomPass` descriptor.
+pub fn bloom_pass_desc(id: u32, input_target: i32, output_target: i32,
+                       threshold: f32, strength: f32) -> PostPass {
+    PostPass {
+        id, kind: .Bloom, enabled: true, input_target, output_target,
+        threshold, strength, exposure: 1.0f32, tonemap: .Linear,
+    }
+}
+
+/// Creates an `FXAAPass` descriptor.
+pub fn fxaa_pass_desc(id: u32, input_target: i32, output_target: i32) -> PostPass {
+    PostPass {
+        id, kind: .Fxaa, enabled: true, input_target, output_target,
+        threshold: 0.0f32, strength: 0.0f32, exposure: 1.0f32, tonemap: .Linear,
+    }
+}
+
+/// Creates an `OutputPass` descriptor.
+pub fn output_pass_desc(id: u32, input_target: i32, exposure: f32,
+                        tonemap: blood3d.render.gpu.TonemapKind) -> PostPass {
+    PostPass {
+        id, kind: .Output, enabled: true, input_target, output_target: -1i32,
+        threshold: 0.0f32, strength: 0.0f32, exposure, tonemap,
+    }
+}
+
+/// Copies `src` into `dst` without allocating.
+pub fn copy_pass(src: HdrBuffer, mut dst: HdrBuffer) {
+    let n = src.data.len()
+    if dst.data.len() < n { return }
+    let i = 0u64
+    while i < n {
+        dst.data[i] = src.data[i]
+        i += 1u64
+    }
+}
+
+/// Applies bright-pass extraction and a 3x3 weighted bloom halo into `dst`.
+///
+/// Uses only `src`, `scratch`, and `dst`, so steady frames allocate zero bytes.
+pub fn bloom_pass(src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
+                  threshold: f32, strength: f32) {
+    let w = src.width
+    let h = src.height
+    if dst.width != w || dst.height != h || scratch.width != w || scratch.height != h { return }
+    // Bright pass into scratch.
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let ext = blood3d.render.gpu.bloom_extract([p[0u64], p[1u64], p[2u64]], threshold)
+            scratch.set(x, y, [ext[0u64], ext[1u64], ext[2u64], 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    // 3x3 tent filter blended onto src.
+    let sy = 0u32
+    while sy < h {
+        let sx = 0u32
+        while sx < w {
+            let acc_r = 0.0f32
+            let acc_g = 0.0f32
+            let acc_b = 0.0f32
+            let wsum = 0.0f32
+            let dy = -1i32
+            while dy <= 1i32 {
+                let dx = -1i32
+                while dx <= 1i32 {
+                    let kw = if dx == 0i32 && dy == 0i32 { 4.0f32 }
+                             else if dx == 0i32 || dy == 0i32 { 2.0f32 }
+                             else { 1.0f32 }
+                    let s = scratch.get_clamped(sx.to_i32() + dx, sy.to_i32() + dy)
+                    acc_r += s[0u64] * kw
+                    acc_g += s[1u64] * kw
+                    acc_b += s[2u64] * kw
+                    wsum += kw
+                    dx += 1i32
+                }
+                dy += 1i32
+            }
+            let base = src.get_clamped(sx.to_i32(), sy.to_i32())
+            let inv = if wsum > 0.0f32 { strength / wsum } else { 0.0f32 }
+            dst.set(sx, sy, [
+                base[0u64] + acc_r * inv,
+                base[1u64] + acc_g * inv,
+                base[2u64] + acc_b * inv,
+                base[3u64],
+            ])
+            sx += 1u32
+        }
+        sy += 1u32
+    }
+}
+
+/// Applies deterministic luma-guided anti-aliasing (FXAA-lite) into `dst`.
+pub fn fxaa_pass(src: HdrBuffer, mut dst: HdrBuffer) {
+    let w = src.width
+    let h = src.height
+    if dst.width != w || dst.height != h { return }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            let l = src.get_clamped(x.to_i32() - 1i32, y.to_i32())
+            let r = src.get_clamped(x.to_i32() + 1i32, y.to_i32())
+            let u = src.get_clamped(x.to_i32(), y.to_i32() - 1i32)
+            let d = src.get_clamped(x.to_i32(), y.to_i32() + 1i32)
+            let lum_c = blood3d.render.gpu.luma_rec709([c[0u64], c[1u64], c[2u64]])
+            let lum_l = blood3d.render.gpu.luma_rec709([l[0u64], l[1u64], l[2u64]])
+            let lum_r = blood3d.render.gpu.luma_rec709([r[0u64], r[1u64], r[2u64]])
+            let lum_u = blood3d.render.gpu.luma_rec709([u[0u64], u[1u64], u[2u64]])
+            let lum_d = blood3d.render.gpu.luma_rec709([d[0u64], d[1u64], d[2u64]])
+            let min_l = std.f32.min(lum_c, std.f32.min(std.f32.min(lum_l, lum_r), std.f32.min(lum_u, lum_d)))
+            let max_l = std.f32.max(lum_c, std.f32.max(std.f32.max(lum_l, lum_r), std.f32.max(lum_u, lum_d)))
+            if max_l - min_l < 0.06f32 {
+                dst.set(x, y, c)
+            } else {
+                // Blend across the dominant edge axis.
+                let edge_h = std.f32.abs(lum_l - lum_r)
+                let edge_v = std.f32.abs(lum_u - lum_d)
+                let blend = if edge_h >= edge_v {
+                    [(l[0u64] + r[0u64]) * 0.5f32, (l[1u64] + r[1u64]) * 0.5f32, (l[2u64] + r[2u64]) * 0.5f32]
+                } else {
+                    [(u[0u64] + d[0u64]) * 0.5f32, (u[1u64] + d[1u64]) * 0.5f32, (u[2u64] + d[2u64]) * 0.5f32]
+                }
+                dst.set(x, y, [
+                    c[0u64] * 0.5f32 + blend[0u64] * 0.5f32,
+                    c[1u64] * 0.5f32 + blend[1u64] * 0.5f32,
+                    c[2u64] * 0.5f32 + blend[2u64] * 0.5f32,
+                    c[3u64],
+                ])
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Applies exposure, tone mapping, and linear-to-sRGB encoding into `dst`.
+pub fn output_pass(src: HdrBuffer, mut dst: HdrBuffer, exposure: f32,
+                   tonemap: blood3d.render.gpu.TonemapKind) {
+    let n = src.pixels()
+    if dst.pixels() < n { return }
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        let mapped = blood3d.render.gpu.tonemap_rgb(
+            [src.data[at], src.data[at + 1u64], src.data[at + 2u64]],
+            exposure,
+            tonemap,
+        )
+        dst.data[at] = blood3d.render.gpu.linear_to_srgb(mapped[0u64])
+        dst.data[at + 1u64] = blood3d.render.gpu.linear_to_srgb(mapped[1u64])
+        dst.data[at + 2u64] = blood3d.render.gpu.linear_to_srgb(mapped[2u64])
+        dst.data[at + 3u64] = src.data[at + 3u64]
+        i += 1u64
+    }
+}
+
+/// Equivalent of `EffectComposer`, backed by `blood3d.render.gpu.PassGraph`.
+pub struct EffectComposer {
+    /// Declared passes.
+    pub passes: Vec<PostPass>
+    /// Compiled execution order (indices into `passes`).
+    pub order: Vec<u64>
+    /// Ping-pong buffer A.
+    pub ping: HdrBuffer
+    /// Ping-pong buffer B.
+    pub pong: HdrBuffer
+    /// Scratch buffer used by separable filters like bloom.
+    pub scratch: HdrBuffer
+}
+
+/// New composer sized for `width * height` HDR frames.
+pub fn EffectComposer.new(width: u32, height: u32) -> EffectComposer {
+    EffectComposer {
+        passes: Vec.new(),
+        order: Vec.new(),
+        ping: HdrBuffer.new(width, height),
+        pong: HdrBuffer.new(width, height),
+        scratch: HdrBuffer.new(width, height),
+    }
+}
+
+/// Registers one pass in the composer.
+pub fn EffectComposer.add_pass(mut c: EffectComposer, pass: PostPass) {
+    c.passes.push(pass)
+}
+
+/// Compiles declared passes into deterministic topological order via `PassGraph`.
+pub fn EffectComposer.compile(mut c: EffectComposer) -> () fails { blood3d.render.gpu.PassGraphError } {
+    let g = blood3d.render.gpu.PassGraph.new()
+    let i = 0u64
+    while i < c.passes.len() {
+        let p = c.passes[i]
+        let kind = match p.kind {
+            .Render => blood3d.render.gpu.PassKind.Opaque
+            .Output => blood3d.render.gpu.PassKind.Post
+            _ => blood3d.render.gpu.PassKind.Post
+        }
+        blood3d.render.gpu.PassGraph.add(mut g, blood3d.render.gpu.PassDesc {
+            id: p.id,
+            kind,
+            input_target: p.input_target,
+            output_target: p.output_target,
+        })
+        i += 1u64
+    }
+    let compiled: Vec<blood3d.render.gpu.PassDesc> = Vec.with_capacity(c.passes.len())
+    blood3d.render.gpu.PassGraph.compile(g, mut compiled)?
+    c.order.clear()
+    let k = 0u64
+    while k < compiled.len() {
+        let target_id = compiled[k].id
+        let j = 0u64
+        while j < c.passes.len() {
+            if c.passes[j].id == target_id {
+                c.order.push(j)
+                break
+            }
+            j += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Executes all enabled passes from `input` into `output` without allocating.
+pub fn EffectComposer.execute(mut c: EffectComposer, input: HdrBuffer, mut output: HdrBuffer) -> u64 {
+    copy_pass(input, mut c.ping)
+    let read_ping = true
+    let ran = 0u64
+    let i = 0u64
+    while i < c.order.len() {
+        let p = c.passes[c.order[i]]
+        if p.enabled && p.kind != PostPassKind.Render {
+            match p.kind {
+                .Copy => {
+                    if read_ping { copy_pass(c.ping, mut c.pong) }
+                    else { copy_pass(c.pong, mut c.ping) }
+                }
+                .Bloom => {
+                    if read_ping { bloom_pass(c.ping, mut c.scratch, mut c.pong, p.threshold, p.strength) }
+                    else { bloom_pass(c.pong, mut c.scratch, mut c.ping, p.threshold, p.strength) }
+                }
+                .Fxaa => {
+                    if read_ping { fxaa_pass(c.ping, mut c.pong) }
+                    else { fxaa_pass(c.pong, mut c.ping) }
+                }
+                .Output => {
+                    if read_ping { output_pass(c.ping, mut c.pong, p.exposure, p.tonemap) }
+                    else { output_pass(c.pong, mut c.ping, p.exposure, p.tonemap) }
+                }
+                .Render => ()
+            }
+            read_ping = !read_ping
+            ran += 1u64
+        }
+        i += 1u64
+    }
+    if read_ping { copy_pass(c.ping, mut output) }
+    else { copy_pass(c.pong, mut output) }
+    ran
+}

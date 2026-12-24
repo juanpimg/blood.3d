@@ -1,0 +1,43 @@
+namespace blood3d.render.cpu
+
+test "m9: solid CubeTexture yields PMREM mean within 2% of analytical constant" {
+    let cube = CubeTexture.solid(4u32, [0.5f32, 0.25f32, 0.75f32, 1.0f32])
+    let s = cube.sample([1.0f32, 0.0f32, 0.0f32])
+    assert std.f32.abs(s[0u64] - 0.5f32) < 0.0001f32
+    let env = pmrem_from_cube(cube)
+    assert std.f32.abs(env.mean[0u64] - 0.5f32) < 0.005f32
+    assert std.f32.abs(env.mean[1u64] - 0.25f32) < 0.005f32
+    assert std.f32.abs(env.mean[2u64] - 0.75f32) < 0.005f32
+}
+
+test "m9: room environment sky is brighter than ground and hemisphere light matches" {
+    let cube = CubeTexture.room(4u32, [1.0f32, 1.0f32, 1.0f32], [0.2f32, 0.2f32, 0.2f32])
+    let env = pmrem_from_cube(cube)
+    assert env.sky[0u64] > env.ground[0u64]
+    let up = hemisphere_light([0.0f32, 1.0f32, 0.0f32], env.sky, env.ground, 1.0f32)
+    let down = hemisphere_light([0.0f32, -1.0f32, 0.0f32], env.sky, env.ground, 1.0f32)
+    assert std.f32.abs(up[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(down[0u64] - 0.2f32) < 0.001f32
+}
+
+test "m9: toon shading quantizes diffuse into discrete bands" {
+    let a = shade_toon([1.0f32, 1.0f32, 1.0f32], 0.1f32, 3u32)
+    let b = shade_toon([1.0f32, 1.0f32, 1.0f32], 0.2f32, 3u32)
+    let c = shade_toon([1.0f32, 1.0f32, 1.0f32], 0.9f32, 3u32)
+    assert a[0u64] == b[0u64]
+    assert c[0u64] > a[0u64]
+}
+
+test "m9: ibl_radiance allocates zero bytes" {
+    let env = PmremEnv {
+        sky: [1.0f32, 1.0f32, 1.0f32],
+        ground: [0.2f32, 0.2f32, 0.2f32],
+        mean: [0.6f32, 0.6f32, 0.6f32],
+    }
+    assert alloc_free_ibl(env) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_ibl(env: PmremEnv) -> f32 {
+    ibl_radiance(env, [0.8f32, 0.4f32, 0.2f32], 0.2f32, 0.4f32, [0.0f32, 1.0f32, 0.0f32])[0u64]
+}

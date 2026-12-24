@@ -8,6 +8,7 @@ Package {
     deps: [
         Dep { name: "blood3d.core", source: .Path { path: "../../core" } }
         Dep { name: "blood3d.render", source: .Path { path: "../../render" } }
+        Dep { name: "blood3d.render.gpu", source: .Path { path: "../../render/gpu" } }
         Dep { name: "math", source: .Blood }
     ]
 }

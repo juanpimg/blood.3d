@@ -1,0 +1,77 @@
+namespace blood3d.render.post
+
+test "post: EffectComposer orders passes deterministically via PassGraph" {
+    let c = EffectComposer.new(4u32, 4u32)
+    // Declare in reverse order; PassGraph must still sort Render -> Bloom -> FXAA -> Output.
+    EffectComposer.add_pass(mut c, output_pass_desc(3u32, 2i32, 1.0f32, .Aces))
+    EffectComposer.add_pass(mut c, fxaa_pass_desc(2u32, 1i32, 2i32))
+    EffectComposer.add_pass(mut c, bloom_pass_desc(1u32, 0i32, 1i32, 1.0f32, 0.5f32))
+    EffectComposer.add_pass(mut c, render_pass(0u32, 0i32))
+    EffectComposer.compile(mut c)?
+    assert c.order.len() == 4u64
+    assert c.passes[c.order[0u64]].kind == PostPassKind.Render
+    assert c.passes[c.order[1u64]].kind == PostPassKind.Bloom
+    assert c.passes[c.order[2u64]].kind == PostPassKind.Fxaa
+    assert c.passes[c.order[3u64]].kind == PostPassKind.Output
+}
+
+test "post: bloom with zero strength leaves input unchanged and bright pixel spreads halo" {
+    let src = HdrBuffer.new(3u32, 3u32)
+    HdrBuffer.set(mut src, 1u32, 1u32, [4.0f32, 4.0f32, 4.0f32, 1.0f32])
+    let scratch = HdrBuffer.new(3u32, 3u32)
+    let dst = HdrBuffer.new(3u32, 3u32)
+
+    bloom_pass(src, mut scratch, mut dst, 1.0f32, 0.0f32)
+    let same = dst.get_clamped(0i32, 1i32)
+    assert same[0u64] == 0.0f32
+
+    bloom_pass(src, mut scratch, mut dst, 1.0f32, 1.0f32)
+    let halo = dst.get_clamped(0i32, 1i32)
+    assert halo[0u64] > 0.2f32
+}
+
+test "post: FXAA smooths a high-contrast edge and preserves flat regions" {
+    let flat = HdrBuffer.new(3u32, 3u32)
+    let y = 0u32
+    while y < 3u32 {
+        let x = 0u32
+        while x < 3u32 {
+            HdrBuffer.set(mut flat, x, y, [0.5f32, 0.5f32, 0.5f32, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let out = HdrBuffer.new(3u32, 3u32)
+    fxaa_pass(flat, mut out)
+    assert out.get_clamped(1i32, 1i32)[0u64] == 0.5f32
+
+    let edge = HdrBuffer.new(3u32, 3u32)
+    HdrBuffer.set(mut edge, 0u32, 1u32, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    HdrBuffer.set(mut edge, 1u32, 1u32, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    HdrBuffer.set(mut edge, 2u32, 1u32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    fxaa_pass(edge, mut out)
+    let smoothed = out.get_clamped(1i32, 1i32)[0u64]
+    assert smoothed > 0.0f32 && smoothed < 1.0f32
+}
+
+test "post: full EffectComposer chain executes with zero steady-state allocations" {
+    let c = EffectComposer.new(4u32, 4u32)
+    EffectComposer.add_pass(mut c, render_pass(0u32, 0i32))
+    EffectComposer.add_pass(mut c, bloom_pass_desc(1u32, 0i32, 1i32, 0.5f32, 0.5f32))
+    EffectComposer.add_pass(mut c, fxaa_pass_desc(2u32, 1i32, 2i32))
+    EffectComposer.add_pass(mut c, output_pass_desc(3u32, 2i32, 1.0f32, .Aces))
+    EffectComposer.compile(mut c)?
+
+    let input = HdrBuffer.new(4u32, 4u32)
+    HdrBuffer.set(mut input, 2u32, 2u32, [2.0f32, 1.5f32, 1.0f32, 1.0f32])
+    let output = HdrBuffer.new(4u32, 4u32)
+
+    assert alloc_free_compose(mut c, input, mut output) == 3u64
+    let px = output.get_clamped(2i32, 2i32)
+    assert px[0u64] > 0.0f32 && px[0u64] <= 1.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_compose(mut c: EffectComposer, input: HdrBuffer, mut output: HdrBuffer) -> u64 {
+    EffectComposer.execute(mut c, input, mut output)
+}

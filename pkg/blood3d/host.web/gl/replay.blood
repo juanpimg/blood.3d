@@ -321,3 +321,43 @@ pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl
         finished: true,
     }
 }
+
+/// Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
+/// directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
+pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
+                       clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    Gl.begin_frame(session, clear[0u64], clear[1u64], clear[2u64], 1.0f32)
+    let cur_prog = 0u32
+    let cur_vb = 0u32
+    let cur_ib = 0u32
+    let tris = 0u32
+    let i = 0u64
+    while i < cmds.len() {
+        match cmds[i] {
+            .BindPipeline { id } => { cur_prog = id }
+            .BindGeometry { vertex_buffer, index_buffer } => {
+                cur_vb = vertex_buffer
+                cur_ib = index_buffer
+                Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
+            }
+            .DrawIndexed { index_start, index_count, instances } => {
+                if instances > 1u32 {
+                    Gl.draw_elements_instanced(session, index_count, index_start * 4u32, instances)
+                    tris += (index_count / 3u32) * instances
+                } else {
+                    Gl.draw_elements(session, index_count, index_start * 4u32)
+                    tris += index_count / 3u32
+                }
+            }
+        }
+        i += 1u64
+    }
+    Gl.end_frame(session)
+    GlStats {
+        draw_calls: Gl.draw_calls(session),
+        triangles: tris,
+        finished: true,
+    }
+}
+
