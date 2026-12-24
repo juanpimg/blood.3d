@@ -1,0 +1,76 @@
+namespace blood3d.animation
+
+/// Joint constraint for a planar 2D/3D Cyclic Coordinate Descent IK chain (`CCDIKSolver`).
+@derive(Copy, Eq, Show)
+pub struct IkJoint {
+    /// Local angle in radians around the chain's hinge axis.
+    pub angle: f32
+    /// Segment length to the next joint.
+    pub length: f32
+    /// Minimum allowed angle in radians.
+    pub min_angle: f32
+    /// Maximum allowed angle in radians.
+    pub max_angle: f32
+}
+
+/// Computes the world-space 2D end-effector position of `joints`.
+pub fn ik_end_effector(joints: [IkJoint]) -> [f32; 2] {
+    let x = 0.0f32
+    let y = 0.0f32
+    let acc_angle = 0.0f32
+    let i = 0u64
+    while i < joints.len() {
+        acc_angle += joints[i].angle
+        x += joints[i].length * mathdet.cos(acc_angle)
+        y += joints[i].length * mathdet.sin(acc_angle)
+        i += 1u64
+    }
+    [x, y]
+}
+
+/// Runs deterministic Cyclic Coordinate Descent IK iterations in place toward `target`
+/// (`CCDIKSolver`).
+pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32) {
+    let n = joints.len()
+    if n == 0u64 { return }
+    let it = 0u32
+    while it < iterations {
+        let j = n
+        while j > 0u64 {
+            j -= 1u64
+            // Compute origin of joint j.
+            let ox = 0.0f32
+            let oy = 0.0f32
+            let a = 0.0f32
+            let k = 0u64
+            while k < j {
+                a += joints[k].angle
+                ox += joints[k].length * mathdet.cos(a)
+                oy += joints[k].length * mathdet.sin(a)
+                k += 1u64
+            }
+            let eff = ik_end_effector(joints)
+            let to_eff_x = eff[0] - ox
+            let to_eff_y = eff[1] - oy
+            let to_tgt_x = target[0] - ox
+            let to_tgt_y = target[1] - oy
+            let len_e = std.f32.sqrt(to_eff_x * to_eff_x + to_eff_y * to_eff_y)
+            let len_t = std.f32.sqrt(to_tgt_x * to_tgt_x + to_tgt_y * to_tgt_y)
+            if len_e > 1.0e-5f32 && len_t > 1.0e-5f32 {
+                let cross = (to_eff_x * to_tgt_y - to_eff_y * to_tgt_x) / (len_e * len_t)
+                let dot = (to_eff_x * to_tgt_x + to_eff_y * to_tgt_y) / (len_e * len_t)
+                let delta = std.f32.atan2(cross, dot)
+                let next = joints[j].angle + delta
+                let clamped = if next < joints[j].min_angle {
+                    joints[j].min_angle
+                } else if next > joints[j].max_angle {
+                    joints[j].max_angle
+                } else {
+                    next
+                }
+                joints[j].angle = clamped
+            }
+        }
+        it += 1u32
+    }
+}

@@ -1,0 +1,14 @@
+namespace blood3d.animation
+
+test "p2: solve_ccdik drives two-link arm toward target within angle limits" {
+    let joints = [
+        IkJoint { angle: 0.0f32, length: 1.0f32, min_angle: -3.14f32, max_angle: 3.14f32 },
+        IkJoint { angle: 0.0f32, length: 1.0f32, min_angle: -3.14f32, max_angle: 3.14f32 },
+    ]
+    let target = [0.0f32, 1.5f32]
+    solve_ccdik(mut joints, target, 16u32)
+    let eff = ik_end_effector(joints)
+    let dx = eff[0] - target[0]
+    let dy = eff[1] - target[1]
+    assert std.f32.sqrt(dx * dx + dy * dy) < 0.05f32
+}
