@@ -1,0 +1,109 @@
+namespace blood3d.host.native
+
+/// Native presentation backend selected at startup (M13).
+@derive(Copy, Eq, Show)
+pub enum NativeBackend {
+    /// Hardware GPU presentation over wgpu-native (Vulkan/Metal/DX12).
+    WgpuNative
+    /// Deterministic headless CPU rasterizer fallback when no GPU adapter exists.
+    SoftwareHeadless
+}
+
+/// Native window/surface presentation configuration (M13).
+@derive(Copy, Eq, Show)
+pub struct NativeSurfaceConfig {
+    /// Surface width in pixels.
+    pub width: u32 = 1280u32
+    /// Surface height in pixels.
+    pub height: u32 = 720u32
+    /// Enable vertical sync.
+    pub vsync: bool = true
+    /// Prefer hardware GPU when available.
+    pub prefer_gpu: bool = true
+}
+
+/// Selects `WgpuNative` when hardware adapter is present and preferred,
+/// degrading cleanly to `SoftwareHeadless` without panicking.
+pub fn select_native_backend(has_gpu_adapter: bool, config: NativeSurfaceConfig) -> NativeBackend {
+    if has_gpu_adapter && config.prefer_gpu {
+        NativeBackend.WgpuNative
+    } else {
+        NativeBackend.SoftwareHeadless
+    }
+}
+
+/// Metadata emitted alongside every headless capture (`blood3d render` · M13/M20).
+@derive(Eq)
+pub struct CaptureMeta {
+    /// Backend label (`"cpu"`, `"wgpu-vulkan"`, `"wgpu-metal"`, `"webgl2"`).
+    pub backend: str
+    /// Driver/adapter description.
+    pub driver: str
+    /// Pixel format (`"rgba8-srgb"`, `"rgba16f-linear"`).
+    pub format: str
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Rendered frame index.
+    pub frame: u32
+    /// Fixed PRNG seed used.
+    pub seed: u64
+}
+
+/// Serializes `CaptureMeta` as deterministic JSON.
+pub fn capture_meta_json(m: CaptureMeta) -> str {
+    let out = "{\n  \"backend\": \""
+    out.push(m.backend); out.push("\",\n  \"driver\": \"")
+    out.push(m.driver); out.push("\",\n  \"format\": \"")
+    out.push(m.format); out.push("\",\n  \"width\": ")
+    out.push(std.text.show(m.width)); out.push(",\n  \"height\": ")
+    out.push(std.text.show(m.height)); out.push(",\n  \"frame\": ")
+    out.push(std.text.show(m.frame)); out.push(",\n  \"seed\": ")
+    out.push(std.text.show(m.seed)); out.push("\n}\n")
+    out
+}
+
+/// Parsed CLI flags for `blood3d render --scene X --frame N --out Y`.
+@derive(Eq)
+pub struct HeadlessCliArgs {
+    /// Scene name (`"canonical"` default).
+    pub scene: str
+    /// Frame index (`0` default).
+    pub frame: u32
+    /// Output image path (`"frame.png"` default).
+    pub out_path: str
+    /// Force software backend even if GPU exists.
+    pub force_software: bool
+}
+
+/// Parses headless CLI arguments into `HeadlessCliArgs`.
+pub fn parse_headless_args(args: [str]) -> HeadlessCliArgs {
+    let res = HeadlessCliArgs {
+        scene: "canonical",
+        frame: 0u32,
+        out_path: "frame.png",
+        force_software: false,
+    }
+    let i = 0u64
+    while i < args.len() {
+        let a = args[i]
+        if a == "--scene" && i + 1u64 < args.len() {
+            res.scene = args[i + 1u64].clone()
+            i += 2u64
+        } else if a == "--out" && i + 1u64 < args.len() {
+            res.out_path = args[i + 1u64].clone()
+            i += 2u64
+        } else if a == "--frame" && i + 1u64 < args.len() {
+            let f = std.num.parse_u64(args[i + 1u64]) ?? 0u64
+            res.frame = f.to_u32()
+            i += 2u64
+        } else if a == "--software" {
+            res.force_software = true
+            i += 1u64
+        } else {
+            i += 1u64
+        }
+    }
+    res
+}

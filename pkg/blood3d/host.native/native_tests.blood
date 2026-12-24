@@ -1,0 +1,29 @@
+namespace blood3d.host.native
+
+test "m13: select_native_backend degrades to SoftwareHeadless when no GPU exists" {
+    let cfg = NativeSurfaceConfig {}
+    assert select_native_backend(true, cfg) == NativeBackend.WgpuNative
+    assert select_native_backend(false, cfg) == NativeBackend.SoftwareHeadless
+    let force_sw = NativeSurfaceConfig { prefer_gpu: false }
+    assert select_native_backend(true, force_sw) == NativeBackend.SoftwareHeadless
+}
+
+test "m13: capture_meta_json and parse_headless_args" {
+    let meta = CaptureMeta {
+        backend: "cpu",
+        driver: "blood3d-sw",
+        format: "rgba8-srgb",
+        width: 640u32,
+        height: 360u32,
+        frame: 4u32,
+        seed: 42u64,
+    }
+    let js = capture_meta_json(meta)
+    assert js.len() > 60u64
+
+    let parsed = parse_headless_args(["--scene", "forest", "--frame", "12", "--out", "out.png", "--software"])
+    assert parsed.scene == "forest"
+    assert parsed.frame == 12u32
+    assert parsed.out_path == "out.png"
+    assert parsed.force_software == true
+}
