@@ -11,6 +11,9 @@ enlazar `pkg/image` en el core ni en wasm mínimo.
 - **PPM P6** (`decode_ppm`): binario RGB 8-bit → `Rgba8Image`.
 - **Mips box** (`downsample_box_rgba8`, `build_mip_chain_rgba8`): nivel a nivel.
 - Errores tipados `TextureError` (`B3D-0060..0062`).
+- Fachada de carga `load.blood` (`LD-02`): `detect_format`, `load_image`,
+  `load_data`, `load_cube`, `LoadedTexture.descriptor`; PNG/JPEG/EXR viajan
+  codificados al host, KTX2/DDS entregan metadatos, `LoadError` (`B3D-0065..0067`).
 
 ## Cómo probar
 

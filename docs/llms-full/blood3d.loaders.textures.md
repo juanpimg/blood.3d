@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 25 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 36 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -198,3 +198,81 @@ Parses a DDS container header (magic `DDS `, 124-byte header, optional DX10).
 ### `pub fn parse_ktx2_header(bytes: [u8]) -> Ktx2Header fails { TextureError }`
 
 Parses a KTX2 container header without decompressing payloads.
+
+## `pkg/blood3d/loaders/textures/load.blood`
+
+### `pub struct CubeTexture`
+
+Six faces of a cube texture, in `+X, -X, +Y, -Y, +Z, -Z` order.
+
+**Miembros:**
+
+- `faces`: The six faces.
+
+### `pub enum ImageFormat`
+
+Recognised image container formats. `Png` and `Jpeg` stay encoded: the host
+already has a decoder, so the core never carries one in a wasm bundle.
+
+**Miembros:**
+
+- `Dds`: DirectDraw Surface container, inspected without decoding the payload.
+- `Exr`: OpenEXR header, inspected without decoding the pixel payload.
+- `Hdr`: Radiance RGBE HDR, decoded to linear floats.
+- `Jpeg`: JPEG, carried as encoded bytes for the host.
+- `Ktx2`: KTX2 container, inspected without decoding the pixel payload.
+- `Png`: PNG, carried as encoded bytes for the host.
+- `Ppm`: Binary PPM P6, decoded to RGBA8.
+- `Tga`: Uncompressed TGA, decoded to RGBA8.
+
+### `pub enum LoadError`
+
+Error of the texture loading facade (`B3D-0065..0067`).
+
+**Miembros:**
+
+- `BadDimensions`: Zero or overflowing dimensions, or payload size mismatch.
+- `InvalidSource`: Unrecognised header, truncated header, or wrong cube face count.
+- `Unsupported`: Container is recognised but not supported by this build.
+
+### `pub fn LoadError.b3d_id(e: LoadError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0065` .. `B3D-0067`.
+
+### `pub enum LoadedTexture`
+
+A uniform texture source: any format a scene can refer to.
+
+**Miembros:**
+
+- `Compressed`: Compressed container payload plus its metadata.
+- `Encoded`: Still-encoded PNG or JPEG bytes for the host to decode.
+- `Hdr`: Decoded linear HDR floats.
+- `Rgba8`: Decoded 8-bit RGBA pixels.
+
+### `pub fn LoadedTexture.descriptor(t: LoadedTexture) -> blood3d.resource.TextureDesc`
+
+Storage descriptor for a decoded texture, used to create it in `ResourceStore`.
+
+### `pub fn LoadedTexture.dimensions(t: LoadedTexture) -> (u32, u32)`
+
+Dimensions of a loaded texture; `0` for encoded payloads with no header.
+
+### `pub fn detect_format(bytes: [u8]) -> Option<ImageFormat>`
+
+Identifies a container from its leading bytes, or `.None` when unknown.
+
+### `pub fn load_cube(faces: [LoadedTexture]) -> CubeTexture fails { LoadError }`
+
+Validates six cube faces: all must exist, be of one kind and share dimensions.
+
+### `pub fn load_data(width: u32, height: u32, pixels: [u8]) -> Rgba8Image fails { LoadError }`
+
+Wraps raw RGBA8 pixel data with strict dimension and size checks.
+
+### `pub fn load_image(bytes: [u8]) -> LoadedTexture fails { LoadError }`
+
+Loads one encoded image according to its detected format.
+
+Png and Jpeg return `Encoded` untouched; Hdr, Tga and Ppm are decoded here;
+Exr, Ktx2 and Dds return `Compressed` with their parsed header metadata.

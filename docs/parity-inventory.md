@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `9ba070e699e652a9617ffe95758f60e317c81577d85fdde582093da185531408`.
+Inventario sha256: `64e71af54afd021bba577c07ca9cc3d1f08064f0eab57fc726d9a3671f90ff0c`.
 
 ## P0 (71)
 
@@ -31,7 +31,7 @@ Inventario sha256: `9ba070e699e652a9617ffe95758f60e317c81577d85fdde582093da18553
 | L-09 | LightShadow (src/lights/LightShadow.js), DirectionalLightShadow (src/lights/DirectionalLightShadow.js), PointLightShadow (src/lights/PointLightShadow.js), SpotLightShadow (src/lights/SpotLightShadow.js) | covered | M5 | pkg/blood3d/render/cpu/shadow_tests.blood | — | — | blood3d.render.cpu |
 | L-10 | BasicShadowMap/PCFShadowMap/PCFSoftShadowMap constants (src/constants.js), WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js) | covered | M5 | pkg/blood3d/render/cpu/shadow_tests.blood | — | — | blood3d.render.cpu |
 | LD-01 | Loader (src/loaders/Loader.js), FileLoader (src/loaders/FileLoader.js), LoadingManager (src/loaders/LoadingManager.js), Cache (src/loaders/Cache.js) | covered | M15 | pkg/blood3d/assets/store_tests.blood | — | — | blood3d.loaders |
-| LD-02 | ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js) | pending | M16 | — | — | — | blood3d.loaders.textures |
+| LD-02 | ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js) | covered | M16 | pkg/blood3d/loaders/textures/load_tests.blood | — | — | blood3d.loaders.textures |
 | LD-03 | GLTFLoader (examples/jsm/loaders/GLTFLoader.js) | covered | M17 | pkg/blood3d/loaders/gltf/glb_tests.blood | examples/web-gltf | — | blood3d.loaders.gltf |
 | M-01 | Vector2 (src/math/Vector2.js), Vector3 (src/math/Vector3.js), Vector4 (src/math/Vector4.js) | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood | — | — | blood3d.core |
 | M-02 | Matrix2 (src/math/Matrix2.js), Matrix3 (src/math/Matrix3.js), Matrix4 (src/math/Matrix4.js) | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood | — | — | blood3d.core |

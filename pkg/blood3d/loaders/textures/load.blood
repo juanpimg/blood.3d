@@ -1,0 +1,227 @@
+namespace blood3d.loaders.textures
+
+/// Recognised image container formats. `Png` and `Jpeg` stay encoded: the host
+/// already has a decoder, so the core never carries one in a wasm bundle.
+@derive(Copy, Eq, Show)
+pub enum ImageFormat {
+    /// PNG, carried as encoded bytes for the host.
+    Png
+    /// JPEG, carried as encoded bytes for the host.
+    Jpeg
+    /// Radiance RGBE HDR, decoded to linear floats.
+    Hdr
+    /// Uncompressed TGA, decoded to RGBA8.
+    Tga
+    /// Binary PPM P6, decoded to RGBA8.
+    Ppm
+    /// OpenEXR header, inspected without decoding the pixel payload.
+    Exr
+    /// KTX2 container, inspected without decoding the pixel payload.
+    Ktx2
+    /// DirectDraw Surface container, inspected without decoding the payload.
+    Dds
+}
+
+/// A uniform texture source: any format a scene can refer to.
+@derive(Eq)
+pub enum LoadedTexture {
+    /// Decoded 8-bit RGBA pixels.
+    Rgba8(Rgba8Image)
+    /// Decoded linear HDR floats.
+    Hdr(HdrImage)
+    /// Compressed container payload plus its metadata.
+    Compressed(Vec<u8>, CompressedTextureInfo)
+    /// Still-encoded PNG or JPEG bytes for the host to decode.
+    Encoded(ImageFormat, Vec<u8>)
+}
+
+/// Six faces of a cube texture, in `+X, -X, +Y, -Y, +Z, -Z` order.
+@derive(Eq)
+pub struct CubeTexture {
+    /// The six faces.
+    pub faces: Vec<LoadedTexture>
+}
+
+/// Error of the texture loading facade (`B3D-0065..0067`).
+@derive(Copy, Eq, Show)
+pub enum LoadError {
+    /// Unrecognised header, truncated header, or wrong cube face count.
+    InvalidSource { offset: u64 }
+    /// Container is recognised but not supported by this build.
+    Unsupported
+    /// Zero or overflowing dimensions, or payload size mismatch.
+    BadDimensions { width: u32, height: u32 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0065` .. `B3D-0067`.
+pub fn LoadError.b3d_id(e: LoadError) -> str {
+    match e {
+        .InvalidSource { .. } => "B3D-0065"
+        .Unsupported => "B3D-0066"
+        .BadDimensions { .. } => "B3D-0067"
+    }
+}
+
+/// Identifies a container from its leading bytes, or `.None` when unknown.
+pub fn detect_format(bytes: [u8]) -> Option<ImageFormat> {
+    if bytes.len() >= 8u64
+        && bytes[0u64] == 0x89u8 && bytes[1u64] == 0x50u8
+        && bytes[2u64] == 0x4Eu8 && bytes[3u64] == 0x47u8
+    { return .Some(.Png) }
+    if bytes.len() >= 3u64 && bytes[0u64] == 0xFFu8 && bytes[1u64] == 0xD8u8 {
+        return .Some(.Jpeg)
+    }
+    if bytes.len() >= 11u64 && bytes[0u64] == 35u8 && bytes[1u64] == 63u8 {
+        return .Some(.Hdr)
+    }
+    if bytes.len() >= 2u64 && bytes[0u64] == 80u8 && bytes[1u64] == 54u8 {
+        return .Some(.Ppm)
+    }
+    if bytes.len() >= 12u64
+        && bytes[0u64] == 0xABu8 && bytes[1u64] == 0x4Bu8
+        && bytes[2u64] == 0x54u8 && bytes[3u64] == 0x58u8
+    { return .Some(.Ktx2) }
+    if bytes.len() >= 4u64 && bytes[0u64] == 0x44u8 && bytes[1u64] == 0x44u8
+        && bytes[2u64] == 0x53u8 && bytes[3u64] == 0x20u8
+    { return .Some(.Dds) }
+    if bytes.len() >= 4u64 && bytes[0u64] == 0x76u8 && bytes[1u64] == 0x2Fu8
+        && bytes[2u64] == 0x31u8 && bytes[3u64] == 0x01u8
+    { return .Some(.Exr) }
+    .None
+}
+
+/// Loads one encoded image according to its detected format.
+///
+/// Png and Jpeg return `Encoded` untouched; Hdr, Tga and Ppm are decoded here;
+/// Exr, Ktx2 and Dds return `Compressed` with their parsed header metadata.
+pub fn load_image(bytes: [u8]) -> LoadedTexture fails { LoadError } {
+    let fmt = detect_format(bytes) ?? fail LoadError.InvalidSource { offset: 0u64 }
+    match fmt {
+        .Png => LoadedTexture.Encoded(.Png, copy_bytes(bytes))
+        .Jpeg => LoadedTexture.Encoded(.Jpeg, copy_bytes(bytes))
+        .Hdr => {
+            let img: HdrImage = try { decode_rgbe_hdr(bytes)? } catch {
+                _ => fail LoadError.InvalidSource { offset: 0u64 }
+            }
+            LoadedTexture.Hdr(img)
+        }
+        .Tga => {
+            let img: Rgba8Image = try { decode_tga(bytes)? } catch {
+                _ => fail LoadError.InvalidSource { offset: 0u64 }
+            }
+            LoadedTexture.Rgba8(img)
+        }
+        .Ppm => {
+            let img: Rgba8Image = try { decode_ppm(bytes)? } catch {
+                _ => fail LoadError.InvalidSource { offset: 0u64 }
+            }
+            LoadedTexture.Rgba8(img)
+        }
+        .Ktx2 => {
+            let hdr: Ktx2Header = try { parse_ktx2_header(bytes)? } catch {
+                _ => fail LoadError.InvalidSource { offset: 0u64 }
+            }
+            let info = CompressedTextureInfo {
+                width: hdr.width, height: hdr.height,
+                mip_count: hdr.level_count, compressed: true,
+            }
+            LoadedTexture.Compressed(copy_bytes(bytes), info)
+        }
+        .Dds => {
+            let hdr: DdsHeader = try { parse_dds_header(bytes)? } catch {
+                _ => fail LoadError.InvalidSource { offset: 0u64 }
+            }
+            let info = CompressedTextureInfo {
+                width: hdr.width, height: hdr.height,
+                mip_count: hdr.mip_count, compressed: true,
+            }
+            LoadedTexture.Compressed(copy_bytes(bytes), info)
+        }
+        .Exr => LoadedTexture.Encoded(.Exr, copy_bytes(bytes))
+    }
+}
+
+/// Wraps raw RGBA8 pixel data with strict dimension and size checks.
+pub fn load_data(width: u32, height: u32, pixels: [u8]) -> Rgba8Image fails { LoadError } {
+    if width == 0u32 || height == 0u32 { fail LoadError.BadDimensions { width, height } }
+    if (width.to_u64() * height.to_u64()) > (0xFFFFFFFFu64 / 4u64) {
+        fail LoadError.BadDimensions { width, height }
+    }
+    let wanted = width.to_u64() * height.to_u64() * 4u64
+    if pixels.len() != wanted { fail LoadError.BadDimensions { width, height } }
+    let out = Vec.with_capacity<u8>(wanted)
+    let i = 0u64
+    while i < wanted {
+        out.push(pixels[i])
+        i += 1u64
+    }
+    Rgba8Image { width, height, pixels: out }
+}
+
+/// Validates six cube faces: all must exist, be of one kind and share dimensions.
+pub fn load_cube(faces: [LoadedTexture]) -> CubeTexture fails { LoadError } {
+    if faces.len() != 6u64 { fail LoadError.InvalidSource { offset: faces.len() } }
+    let first = faces[0u64]
+    let (w, h) = dimensions(first)
+    if w == 0u32 || h == 0u32 { fail LoadError.BadDimensions { width: w, height: h } }
+    let out = Vec.with_capacity<LoadedTexture>(6u64)
+    let i = 0u64
+    while i < 6u64 {
+        let (fw, fh) = dimensions(faces[i])
+        if fw != w || fh != h || !same_kind(first, faces[i]) {
+            fail LoadError.InvalidSource { offset: i }
+        }
+        out.push(faces[i].clone())
+        i += 1u64
+    }
+    CubeTexture { faces: out }
+}
+
+/// Dimensions of a loaded texture; `0` for encoded payloads with no header.
+pub fn LoadedTexture.dimensions(t: LoadedTexture) -> (u32, u32) {
+    dimensions(t)
+}
+
+fn dimensions(t: LoadedTexture) -> (u32, u32) {
+    match t {
+        .Rgba8(v) => (v.width, v.height)
+        .Hdr(v) => (v.width, v.height)
+        .Compressed(_, v) => (v.width, v.height)
+        .Encoded(_, _) => (0u32, 0u32)
+    }
+}
+
+fn same_kind(a: LoadedTexture, b: LoadedTexture) -> bool {
+    match a {
+        .Rgba8(_) => match b { .Rgba8(_) => true, _ => false }
+        .Hdr(_) => match b { .Hdr(_) => true, _ => false }
+        .Compressed(_, _) => match b { .Compressed(_, _) => true, _ => false }
+        .Encoded(x, _) => match b { .Encoded(y, _) => x == y, _ => false }
+    }
+}
+
+/// Storage descriptor for a decoded texture, used to create it in `ResourceStore`.
+pub fn LoadedTexture.descriptor(t: LoadedTexture) -> blood3d.resource.TextureDesc {
+    let (w, h) = dimensions(t)
+    let fmt = match t {
+        .Rgba8(_) => blood3d.resource.TextureFormat.Rgba8UnormSrgb
+        .Hdr(_) => blood3d.resource.TextureFormat.Rgba32Float
+        .Compressed(_, _) => blood3d.resource.TextureFormat.Rgba8Unorm
+        .Encoded(_, _) => blood3d.resource.TextureFormat.Rgba8UnormSrgb
+    }
+    blood3d.resource.TextureDesc {
+        width: w, height: h, format: fmt,
+        usage: blood3d.resource.TextureUsage.SAMPLED,
+        mip_levels: 1u32, samples: 1u32,
+    }
+}
+
+fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(bytes.len())
+    let i = 0u64
+    while i < bytes.len() {
+        out.push(bytes[i])
+        i += 1u64
+    }
+    out
+}

@@ -1,0 +1,177 @@
+namespace blood3d.loaders.textures
+
+fn ppm_sample() -> Vec<u8> {
+    let out = std.bytes.of_str("P6\n2 2\n255\n")
+    out.push(255u8); out.push(0u8); out.push(0u8)
+    out.push(0u8); out.push(255u8); out.push(0u8)
+    out.push(0u8); out.push(0u8); out.push(255u8)
+    out.push(255u8); out.push(128u8); out.push(0u8)
+    out
+}
+
+fn png_sample() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let b = [0x89u8, 0x50u8, 0x4Eu8, 0x47u8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8, 1u8, 2u8]
+    let i = 0u64
+    while i < b.len() { out.push(b[i]); i += 1u64 }
+    out
+}
+
+fn ktx2_sample() -> Vec<u8> {
+    let buf: Vec<u8> = Vec.new()
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8,
+                 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    let i = 0u64
+    while i < magic.len() { buf.push(magic[i]); i += 1u64 }
+    push_u32_le_load(mut buf, 37u32)
+    push_u32_le_load(mut buf, 1u32)
+    push_u32_le_load(mut buf, 8u32)
+    push_u32_le_load(mut buf, 8u32)
+    push_u32_le_load(mut buf, 0u32)
+    push_u32_le_load(mut buf, 0u32)
+    push_u32_le_load(mut buf, 1u32)
+    push_u32_le_load(mut buf, 2u32)
+    push_u32_le_load(mut buf, 0u32)
+    push_u32_le_load(mut buf, 0u32)
+    while buf.len() < 80u64 { buf.push(0u8) }
+    let i = 0u64
+    while i < 48u64 { buf.push(0u8); i += 1u64 }
+    buf
+}
+
+fn push_u32_le_load(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+fn hdr_sample(w: u32, h: u32) -> HdrImage {
+    let n = (w * h * 4u32).to_u64()
+    let out: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { out.push(1.0f32); i += 1u64 }
+    HdrImage { width: w, height: h, pixels: out }
+}
+
+fn sample_rgba8(w: u32, h: u32, v: u8) -> Rgba8Image {
+    let n = (w * h * 4u32).to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { out.push(v); i += 1u64 }
+    Rgba8Image { width: w, height: h, pixels: out }
+}
+
+fn load_error_invalid() -> LoadError { LoadError.InvalidSource { offset: 0u64 } }
+
+fn try_image(bytes: [u8]) -> Result<LoadedTexture, LoadError> {
+    try { .Ok(load_image(bytes)?) } catch { e => .Err(e) }
+}
+
+fn try_data(w: u32, h: u32, pixels: [u8]) -> Result<Rgba8Image, LoadError> {
+    try { .Ok(load_data(w, h, pixels)?) } catch { e => .Err(e) }
+}
+
+fn try_cube(faces: [LoadedTexture]) -> Result<CubeTexture, LoadError> {
+    try { .Ok(load_cube(faces)?) } catch { e => .Err(e) }
+}
+
+test "LD-02: detect_format recognises every supported container" {
+    if detect_format(png_sample().view_of()) is .Some(f) { assert f == .Png } else { assert false }
+    if detect_format([0xFFu8, 0xD8u8, 0xFFu8, 0xE0u8]) is .Some(f) { assert f == .Jpeg } else { assert false }
+    if detect_format([35u8, 63u8, 82u8, 65u8, 68u8, 73u8, 65u8, 78u8, 67u8, 69u8, 10u8]) is .Some(f) {
+        assert f == .Hdr
+    } else { assert false }
+    if detect_format(ppm_sample().view_of()) is .Some(f) { assert f == .Ppm } else { assert false }
+    if detect_format(ktx2_sample().view_of()) is .Some(f) { assert f == .Ktx2 } else { assert false }
+    if detect_format([0x44u8, 0x44u8, 0x53u8, 0x20u8]) is .Some(f) { assert f == .Dds } else { assert false }
+    if detect_format([0x76u8, 0x2Fu8, 0x31u8, 0x01u8]) is .Some(f) { assert f == .Exr } else { assert false }
+    assert detect_format([0u8, 1u8, 2u8, 3u8]) is .None
+    assert detect_format([0x89u8, 0x50u8]) is .None
+}
+
+test "LD-02: load_image decodes PPM and carries PNG untouched" {
+    match try_image(ppm_sample().view_of()) {
+        .Ok(.Rgba8(img)) => {
+            assert img.width == 2u32
+            assert img.height == 2u32
+            assert img.pixels.len() == 16u64
+            assert img.pixels[0u64] == 255u8
+            assert img.pixels[3u64] == 255u8
+            assert img.pixels[13u64] == 128u8
+        }
+        _ => assert false
+    }
+    match try_image(png_sample().view_of()) {
+        .Ok(.Encoded(fmt, bytes)) => {
+            assert fmt == .Png
+            assert bytes.len() == 10u64
+            assert bytes[0u64] == 0x89u8
+        }
+        _ => assert false
+    }
+}
+
+test "LD-02: load_image reports compressed KTX2 metadata" {
+    match try_image(ktx2_sample().view_of()) {
+        .Ok(.Compressed(bytes, info)) => {
+            assert bytes.len() == 128u64
+            assert info.width == 8u32
+            assert info.height == 8u32
+            assert info.mip_count == 2u32
+            assert info.compressed
+        }
+        _ => assert false
+    }
+}
+
+test "LD-02: load_data rejects zero dimensions and mismatched size" {
+    let px = [0u8; 16]
+    match try_data(2u32, 2u32, px) {
+        .Ok(v) => {
+            let img = v
+            assert img.width == 2u32
+            assert img.pixels.len() == 16u64
+        }
+        _ => assert false
+    }
+    let z = try_data(0u32, 2u32, px)
+    if z is .Err(e) { assert e.b3d_id() == "B3D-0067" } else { assert false }
+    let short = try_data(3u32, 3u32, px)
+    if short is .Err(e) { assert e.b3d_id() == "B3D-0067" } else { assert false }
+}
+
+test "LD-02: load_cube requires six matching faces" {
+    let one = LoadedTexture.Rgba8(sample_rgba8(1u32, 1u32, 7u8))
+    let five = [one.clone(), one.clone(), one.clone(), one.clone(), one.clone()]
+    let f = try_cube(five)
+    if f is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
+    let six = [one.clone(), one.clone(), one.clone(), one.clone(), one.clone(), one.clone()]
+    match try_cube(six) {
+        .Ok(c) => assert c.faces.len() == 6u64
+        .Err(_) => assert false
+    }
+    let other = LoadedTexture.Hdr(hdr_sample(1u32, 1u32))
+    let mixed = [one.clone(), other, one.clone(), one.clone(), one.clone(), one.clone()]
+    let m = try_cube(mixed)
+    if m is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
+}
+
+test "LD-02: descriptor maps decoded kinds to storage formats" {
+    let d = LoadedTexture.Rgba8(sample_rgba8(4u32, 2u32, 0u8)).descriptor()
+    assert d.width == 4u32
+    assert d.height == 2u32
+    assert d.format == blood3d.resource.TextureFormat.Rgba8UnormSrgb
+    assert d.validate()
+    let hd = LoadedTexture.Hdr(hdr_sample(4u32, 2u32)).descriptor()
+    assert hd.format == blood3d.resource.TextureFormat.Rgba32Float
+    assert hd.validate()
+}
+
+test "LD-02: B3D-0065 and B3D-0066 are stable" {
+    let bad = try_image([1u8, 2u8, 3u8, 4u8])
+    if bad is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
+    assert LoadError.InvalidSource { offset: 3u64 }.b3d_id() == "B3D-0065"
+    assert LoadError.Unsupported.b3d_id() == "B3D-0066"
+    assert LoadError.BadDimensions { width: 0u32, height: 0u32 }.b3d_id() == "B3D-0067"
+}

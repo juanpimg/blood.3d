@@ -575,9 +575,9 @@
     "id": "LD-02",
     "tier": "P0",
     "three_subject": "ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M16",
-    "test_id": "",
+    "test_id": "pkg/blood3d/loaders/textures/load_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.loaders.textures"
