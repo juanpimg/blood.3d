@@ -32,3 +32,4 @@ blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
 blood3d.assets	núcleo	nativo + wasm	core
 blood3d.loaders.formats	núcleo	nativo + wasm	core
 blood3d.loaders.textures	núcleo	nativo + wasm	core
+web_game	app	wasm32	host.web.gl, geometry, render, render.cpu, core, math

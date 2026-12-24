@@ -1,0 +1,1002 @@
+namespace web_game
+
+// NEXUS OVERDRIVE — 3D Arena Survival Shooter written in Blood 0.0.19 (WASM + WebGL2).
+// Exercises blood3d.geometry (7 procedural meshes), blood3d.render.Frustum culling,
+// 2-pass WebGL2 shadow mapping (4-tap PCF), rim/specular lighting + cyber-grid shader,
+// ray-plane cursor aiming, particles, waves, combo crystals, dash, and Overdrive.
+
+/// Required floats for the persistent flat game-state buffer.
+pub const GAME_STATE_FLOATS: u64 = 1600u64
+
+const MAX_ENEMIES: u64 = 32u64
+const ENEMY_BASE: u64 = 100u64
+const ENEMY_STRIDE: u64 = 8u64
+
+const MAX_PROJ: u64 = 40u64
+const PROJ_BASE: u64 = 380u64
+const PROJ_STRIDE: u64 = 7u64
+
+const MAX_CRYSTALS: u64 = 24u64
+const CRYSTAL_BASE: u64 = 680u64
+const CRYSTAL_STRIDE: u64 = 5u64
+
+const MAX_PARTS: u64 = 64u64
+const PART_BASE: u64 = 820u64
+const PART_STRIDE: u64 = 8u64
+
+const PILLAR_COUNT: u64 = 8u64
+const PILLAR_BASE: u64 = 1340u64
+
+const MESH_TABLE_BASE: u64 = 64u64
+const ARENA_HALF: f32 = 22.0f32
+
+const SHADOW_VS: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 light_mvp;
+void main() {
+    gl_Position = light_mvp * vec4(position, 1.0);
+}
+"""
+
+const SHADOW_FS: str = """
+#version 300 es
+precision highp float;
+out vec4 ignored;
+void main() { ignored = vec4(1.0); }
+"""
+
+const LIT_VS: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 view_proj;
+uniform mat4 model;
+uniform mat4 light_view_proj;
+out vec3 v_world;
+out vec3 v_normal;
+out vec4 v_light_pos;
+void main() {
+    vec4 wp = model * vec4(position, 1.0);
+    v_world = wp.xyz;
+    v_normal = mat3(model) * normal;
+    v_light_pos = light_view_proj * wp;
+    gl_Position = view_proj * wp;
+}
+"""
+
+const LIT_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_world;
+in vec3 v_normal;
+in vec4 v_light_pos;
+uniform sampler2D shadow_map;
+uniform vec3 base_color;
+uniform vec3 cam_pos;
+uniform vec3 light_dir;
+uniform float u_time;
+uniform float u_mode;
+out vec4 out_color;
+
+float shadow_pcf(vec4 lp) {
+    vec3 p = (lp.xyz / lp.w) * 0.5 + 0.5;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - 0.0035;
+    vec2 texel = 1.0 / vec2(textureSize(shadow_map, 0));
+    float s = 0.0;
+    s += (d <= texture(shadow_map, p.xy + texel * vec2(-0.6, -0.6)).r) ? 1.0 : 0.0;
+    s += (d <= texture(shadow_map, p.xy + texel * vec2( 0.6, -0.6)).r) ? 1.0 : 0.0;
+    s += (d <= texture(shadow_map, p.xy + texel * vec2(-0.6,  0.6)).r) ? 1.0 : 0.0;
+    s += (d <= texture(shadow_map, p.xy + texel * vec2( 0.6,  0.6)).r) ? 1.0 : 0.0;
+    return s * 0.25;
+}
+
+void main() {
+    vec3 n = normalize(v_normal);
+    vec3 l = normalize(light_dir);
+    vec3 v = normalize(cam_pos - v_world);
+    vec3 h = normalize(l + v);
+    float ndl = max(dot(n, l), 0.0);
+    float spec = pow(max(dot(n, h), 0.0), 40.0);
+    float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+    float sh = shadow_pcf(v_light_pos);
+
+    vec3 col;
+    if (u_mode > 0.5 && u_mode < 1.5) {
+        // Cyber-grid arena floor with radial glow and arena boundary ring.
+        vec2 g = abs(fract(v_world.xz * 0.5 - 0.5) - 0.5) / 0.03;
+        float line = 1.0 - min(min(g.x, g.y), 1.0);
+        vec2 g4 = abs(fract(v_world.xz * 0.125 - 0.5) - 0.5) / 0.015;
+        float major = 1.0 - min(min(g4.x, g4.y), 1.0);
+        float r = length(v_world.xz);
+        float ring = smoothstep(0.35, 0.0, abs(r - 22.0));
+        vec3 floor_base = mix(vec3(0.035, 0.045, 0.075), vec3(0.06, 0.16, 0.28), line * 0.55 + major * 0.85);
+        floor_base += vec3(0.95, 0.18, 0.28) * ring * (0.7 + 0.3 * sin(u_time * 4.0));
+        col = floor_base * (0.45 + 0.55 * sh) + vec3(0.05, 0.12, 0.2) * major * 0.25;
+    } else if (u_mode > 1.5 && u_mode < 2.5) {
+        // Emissive plasma / crystals / shields / laser bolts.
+        float pulse = 0.85 + 0.25 * sin(u_time * 8.0 + v_world.x + v_world.z);
+        col = base_color * (1.15 * pulse + rim * 0.9) + vec3(0.25) * spec;
+    } else if (u_mode > 2.5) {
+        // Hit-flash white highlight.
+        col = mix(base_color, vec3(1.0, 0.95, 0.9), 0.85);
+    } else {
+        // Lit metallic / armored surfaces with rim & PCF shadows.
+        vec3 ambient = vec3(0.11, 0.13, 0.18);
+        vec3 sun = vec3(1.05, 0.98, 0.92);
+        col = base_color * (ambient + sun * ndl * (0.25 + 0.75 * sh))
+            + vec3(0.65, 0.8, 1.0) * spec * 0.45 * sh
+            + base_color * rim * 0.55;
+    }
+
+    // Distance atmospheric fog + ACES-like filmic curve.
+    float dist = length(cam_pos - v_world);
+    float fog = clamp((dist - 24.0) / 48.0, 0.0, 1.0);
+    vec3 fog_col = vec3(0.025, 0.032, 0.06);
+    col = mix(col, fog_col, fog * fog);
+    col = (col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14);
+    col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+    out_color = vec4(col, 1.0);
+}
+"""
+
+fn mat4_cols16(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+fn trs_mat4(pos: [f32; 3], rot: math.Quat, scale: [f32; 3]) -> math.Mat4 {
+    let t = math.Mat4.from_translation(math.Vec3.new(pos[0], pos[1], pos[2]))
+    let r = math.Mat4.from_quat(rot)
+    let s = math.Mat4.from_scale(math.Vec3.new(scale[0], scale[1], scale[2]))
+    math.Mat4.mul(t, math.Mat4.mul(r, s))
+}
+
+fn project_ndc(inv_vp: math.Mat4, x: f32, y: f32, z: f32) -> math.Vec3 {
+    let cx = inv_vp.x_axis.x * x + inv_vp.y_axis.x * y + inv_vp.z_axis.x * z + inv_vp.w_axis.x
+    let cy = inv_vp.x_axis.y * x + inv_vp.y_axis.y * y + inv_vp.z_axis.y * z + inv_vp.w_axis.y
+    let cz = inv_vp.x_axis.z * x + inv_vp.y_axis.z * y + inv_vp.z_axis.z * z + inv_vp.w_axis.z
+    let cw = inv_vp.x_axis.w * x + inv_vp.y_axis.w * y + inv_vp.z_axis.w * z + inv_vp.w_axis.w
+    let inv_w = if std.f32.abs(cw) > 1.0e-6f32 { 1.0f32 / cw } else { 1.0f32 }
+    math.Vec3.new(cx * inv_w, cy * inv_w, cz * inv_w)
+}
+
+fn next_rand(mut st: [f32]) -> f32 {
+    let x = st[15u64] + 1.0f32
+    st[15u64] = x
+    let raw = mathdet.sin(x * 12.9898f32 + 78.233f32) * 43758.5453f32
+    let frac = raw - raw.to_i32().to_f32()
+    if frac < 0.0f32 { frac + 1.0f32 } else { frac }
+}
+
+fn append_geom(g: blood3d.geometry.Geometry, mut verts: Vec<f32>,
+               mut idxs: Vec<u32>, mut st: [f32], slot: u64) {
+    let v_base = (verts.len() / 6u64).to_u32()
+    let i_start = idxs.len().to_u32()
+    let vc = g.vertex_count().to_u64()
+    let i = 0u64
+    while i < vc {
+        let p = g.position(i.to_u32()) ?? math.Vec3.ZERO
+        let n = g.normal(i.to_u32()) ?? math.Vec3.new(0.0f32, 1.0f32, 0.0f32)
+        verts.push(p.x); verts.push(p.y); verts.push(p.z)
+        verts.push(n.x); verts.push(n.y); verts.push(n.z)
+        i += 1u64
+    }
+    let gi = g.indices()
+    let k = 0u64
+    while k < gi.len() {
+        idxs.push(gi[k] + v_base)
+        k += 1u64
+    }
+    st[MESH_TABLE_BASE + slot * 2u64] = i_start.to_f32()
+    st[MESH_TABLE_BASE + slot * 2u64 + 1u64] = g.index_count().to_f32()
+}
+
+fn build_octahedron() -> blood3d.geometry.Geometry {
+    let verts = [
+        math.Vec3.new( 1.0f32, 0.0f32,  0.0f32),
+        math.Vec3.new(-1.0f32, 0.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32, 1.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32,-1.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32, 0.0f32,  1.0f32),
+        math.Vec3.new( 0.0f32, 0.0f32, -1.0f32),
+    ]
+    let idxs = [
+        0u32, 2u32, 4u32,  4u32, 2u32, 1u32,  1u32, 2u32, 5u32,  5u32, 2u32, 0u32,
+        4u32, 3u32, 0u32,  1u32, 3u32, 4u32,  5u32, 3u32, 1u32,  0u32, 3u32, 5u32,
+    ]
+    blood3d.geometry.polyhedron(verts, idxs, 0.65f32, 0u32)
+        ?? blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+}
+
+fn build_boss_poly() -> blood3d.geometry.Geometry {
+    let verts = [
+        math.Vec3.new( 1.0f32, 0.0f32,  0.0f32),
+        math.Vec3.new(-1.0f32, 0.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32, 1.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32,-1.0f32,  0.0f32),
+        math.Vec3.new( 0.0f32, 0.0f32,  1.0f32),
+        math.Vec3.new( 0.0f32, 0.0f32, -1.0f32),
+    ]
+    let idxs = [
+        0u32, 2u32, 4u32,  4u32, 2u32, 1u32,  1u32, 2u32, 5u32,  5u32, 2u32, 0u32,
+        4u32, 3u32, 0u32,  1u32, 3u32, 4u32,  5u32, 3u32, 1u32,  0u32, 3u32, 5u32,
+    ]
+    blood3d.geometry.polyhedron(verts, idxs, 0.85f32, 1u32)
+        ?? blood3d.geometry.sphere(0.85f32, 10u32, 8u32)
+}
+
+/// Initializes a new game session state array.
+priv fn reset_game_state(mut st: [f32]) {
+    let i = 16u64
+    while i < 64u64 {
+        st[i] = 0.0f32
+        i += 1u64
+    }
+    let e = ENEMY_BASE
+    while e < PILLAR_BASE {
+        st[e] = 0.0f32
+        e += 1u64
+    }
+    st[7u64] = 1.0f32      // wave 1
+    st[8u64] = 0.0f32      // score
+    st[9u64] = 1.0f32      // combo x1
+    st[10u64] = 0.0f32     // combo timer
+    st[11u64] = 0.0f32     // overdrive 0..100
+    st[12u64] = 0.0f32     // overdrive timer
+    st[13u64] = 0.0f32     // state = playing
+    st[14u64] = 0.0f32     // trauma
+    st[15u64] = 1.0f32     // rng seed counter
+    st[20u64] = 0.0f32     // aim x
+    st[21u64] = -5.0f32    // aim z
+    st[23u64] = 100.0f32   // hp
+    st[24u64] = 100.0f32   // max hp
+    st[29u64] = 6.0f32     // enemies to spawn in wave 1
+    st[30u64] = 0.4f32     // initial spawn delay
+
+    // Place 8 cyber pillars symmetrically around the arena.
+    let k = 0u64
+    while k < PILLAR_COUNT {
+        let ang = k.to_f32() * 0.78539816f32 + 0.392699f32
+        let rad = if (k % 2u64) == 0u64 { 10.5f32 } else { 15.5f32 }
+        st[PILLAR_BASE + k * 2u64] = mathdet.cos(ang) * rad
+        st[PILLAR_BASE + k * 2u64 + 1u64] = mathdet.sin(ang) * rad
+        k += 1u64
+    }
+}
+
+fn spawn_particle(mut st: [f32], x: f32, y: f32, z: f32,
+                  vx: f32, vy: f32, vz: f32, life: f32) {
+    let i = 0u64
+    while i < MAX_PARTS {
+        let b = PART_BASE + i * PART_STRIDE
+        if st[b] < 0.5f32 {
+            st[b] = 1.0f32
+            st[b + 1u64] = x; st[b + 2u64] = y; st[b + 3u64] = z
+            st[b + 4u64] = vx; st[b + 5u64] = vy; st[b + 6u64] = vz
+            st[b + 7u64] = life
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn spawn_burst(mut st: [f32], x: f32, y: f32, z: f32, count: u32, speed: f32) {
+    let i = 0u32
+    while i < count {
+        let a = next_rand(mut st) * 6.283185f32
+        let sp = (0.35f32 + next_rand(mut st) * 0.65f32) * speed
+        let vy = 2.5f32 + next_rand(mut st) * speed * 0.8f32
+        spawn_particle(mut st, x, y, z, mathdet.cos(a) * sp, vy, mathdet.sin(a) * sp, 0.45f32 + next_rand(mut st) * 0.35f32)
+        i += 1u32
+    }
+}
+
+fn spawn_crystal(mut st: [f32], x: f32, z: f32) {
+    let i = 0u64
+    while i < MAX_CRYSTALS {
+        let b = CRYSTAL_BASE + i * CRYSTAL_STRIDE
+        if st[b] < 0.5f32 {
+            st[b] = 1.0f32
+            st[b + 1u64] = x
+            st[b + 2u64] = z
+            st[b + 3u64] = next_rand(mut st) * 6.28f32
+            st[b + 4u64] = 14.0f32
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn spawn_projectile(mut st: [f32], owner: f32, x: f32, z: f32, vx: f32, vz: f32) {
+    let i = 0u64
+    while i < MAX_PROJ {
+        let b = PROJ_BASE + i * PROJ_STRIDE
+        if st[b] < 0.5f32 {
+            st[b] = 1.0f32
+            st[b + 1u64] = owner
+            st[b + 2u64] = x
+            st[b + 3u64] = z
+            st[b + 4u64] = vx
+            st[b + 5u64] = vz
+            st[b + 6u64] = 1.6f32
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn spawn_enemy(mut st: [f32], wave: f32, is_boss: bool) -> bool {
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let b = ENEMY_BASE + i * ENEMY_STRIDE
+        if st[b] < 0.5f32 {
+            let ang = next_rand(mut st) * 6.283185f32
+            let rad = 20.5f32
+            let roll = next_rand(mut st)
+            let kind = if is_boss { 2.0f32 } else if wave >= 2.0f32 && roll > 0.72f32 { 1.0f32 } else { 0.0f32 }
+            let hp = if kind > 1.5f32 { 10.0f32 + wave * 2.0f32 } else if kind > 0.5f32 { 3.0f32 + wave * 0.5f32 } else { 1.0f32 }
+            st[b] = 1.0f32
+            st[b + 1u64] = kind
+            st[b + 2u64] = mathdet.cos(ang) * rad
+            st[b + 3u64] = mathdet.sin(ang) * rad
+            st[b + 4u64] = 0.0f32
+            st[b + 5u64] = 0.0f32
+            st[b + 6u64] = hp
+            st[b + 7u64] = 0.0f32
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+fn collide_pillars(x0: f32, z0: f32, radius: f32, st: [f32]) -> (f32, f32) {
+    let x = x0
+    let z = z0
+    let pr = 0.75f32 + radius
+    let k = 0u64
+    while k < PILLAR_COUNT {
+        let px = st[PILLAR_BASE + k * 2u64]
+        let pz = st[PILLAR_BASE + k * 2u64 + 1u64]
+        let dx = x - px
+        let dz = z - pz
+        let d2 = dx * dx + dz * dz
+        if d2 < pr * pr && d2 > 1.0e-5f32 {
+            let d = std.f32.sqrt(d2)
+            let push = pr - d
+            x += (dx / d) * push
+            z += (dz / d) * push
+        }
+        k += 1u64
+    }
+    if x > ARENA_HALF - radius { x = ARENA_HALF - radius }
+    if x < -ARENA_HALF + radius { x = -ARENA_HALF + radius }
+    if z > ARENA_HALF - radius { z = ARENA_HALF - radius }
+    if z < -ARENA_HALF + radius { z = -ARENA_HALF + radius }
+    (x, z)
+}
+
+/// Computes camera view-projection matrix matching current player & shake state.
+fn current_camera(st: [f32], aspect: f32) -> (blood3d.render.cpu.SceneCamera, [f32; 3]) {
+    let px = st[16u64]
+    let pz = st[18u64]
+    let sx = (mathdet.sin(st[6u64] * 47.0f32)) * st[14u64] * 0.45f32
+    let sy = (mathdet.cos(st[6u64] * 53.0f32)) * st[14u64] * 0.35f32
+    let eye = [px * 0.65f32 + sx, 16.5f32 + sy, pz * 0.65f32 + 17.5f32]
+    let target = [px * 0.78f32, 0.5f32, pz * 0.78f32 - 1.0f32]
+    let cam = blood3d.render.cpu.SceneCamera.perspective(0.78f32, aspect, 0.2f32, 120.0f32, eye, target)
+    (cam, eye)
+}
+
+/// Advances pure game simulation by `dt` seconds without touching WebGL.
+priv fn step_simulation(mut st: [f32], dt: f32, move_x: f32, move_z: f32,
+                       ndc_x: f32, ndc_y: f32, fire: bool, dash: bool, aspect: f32) {
+    if st[13u64] >= 0.5f32 { return }
+    let clamped_dt = if dt < 0.0f32 || !std.f32.is_finite(dt) { 0.0f32 } else if dt > 0.05f32 { 0.05f32 } else { dt }
+    st[6u64] += clamped_dt
+
+    // Decay trauma, combo, invulnerability, overdrive, cooldowns.
+    if st[14u64] > 0.0f32 { st[14u64] = if st[14u64] - clamped_dt * 2.2f32 < 0.0f32 { 0.0f32 } else { st[14u64] - clamped_dt * 2.2f32 } }
+    if st[10u64] > 0.0f32 {
+        st[10u64] -= clamped_dt
+        if st[10u64] <= 0.0f32 { st[9u64] = 1.0f32; st[10u64] = 0.0f32 }
+    }
+    if st[12u64] > 0.0f32 {
+        st[12u64] -= clamped_dt
+        st[11u64] = (st[12u64] / 6.0f32) * 100.0f32
+        if st[12u64] <= 0.0f32 { st[11u64] = 0.0f32; st[12u64] = 0.0f32 }
+    }
+    if st[25u64] > 0.0f32 { st[25u64] -= clamped_dt }
+    if st[26u64] > 0.0f32 { st[26u64] -= clamped_dt }
+    if st[27u64] > 0.0f32 { st[27u64] -= clamped_dt }
+    if st[28u64] > 0.0f32 { st[28u64] -= clamped_dt }
+
+    // Ray-plane intersection from NDC mouse coordinates onto y = 0.7 combat plane.
+    let (cam, _) = current_camera(st, aspect)
+    if math.Mat4.try_inverse(cam.view_proj) is .Some(inv_vp) {
+        let p_near = project_ndc(inv_vp, ndc_x, ndc_y, 0.0f32)
+        let p_far = project_ndc(inv_vp, ndc_x, ndc_y, 1.0f32)
+        let dy = p_far.y - p_near.y
+        if std.f32.abs(dy) > 1.0e-4f32 {
+            let t = (0.7f32 - p_near.y) / dy
+            if t > 0.0f32 && t < 150.0f32 {
+                st[20u64] = p_near.x + (p_far.x - p_near.x) * t
+                st[21u64] = p_near.z + (p_far.z - p_near.z) * t
+            }
+        }
+    }
+
+    let px = st[16u64]
+    let pz = st[18u64]
+    let adx = st[20u64] - px
+    let adz = st[21u64] - pz
+    if adx * adx + adz * adz > 1.0e-4f32 {
+        st[22u64] = std.f32.atan2(adx, adz)
+    }
+
+    // Movement + Phase Dash.
+    let mlen = std.f32.sqrt(move_x * move_x + move_z * move_z)
+    let nx = if mlen > 1.0e-4f32 { move_x / mlen } else { 0.0f32 }
+    let nz = if mlen > 1.0e-4f32 { move_z / mlen } else { 0.0f32 }
+    if dash && st[25u64] <= 0.0f32 {
+        let dx = if mlen > 0.1f32 { nx } else { mathdet.sin(st[22u64]) }
+        let dz = if mlen > 0.1f32 { nz } else { mathdet.cos(st[22u64]) }
+        st[17u64] = dx * 28.0f32
+        st[19u64] = dz * 28.0f32
+        st[25u64] = 1.15f32
+        st[26u64] = 0.22f32
+        st[28u64] = 0.32f32
+        st[14u64] = 0.22f32
+        spawn_burst(mut st, px, 0.7f32, pz, 10u32, 7.0f32)
+    }
+    let accel = if st[12u64] > 0.0f32 { 74.0f32 } else { 58.0f32 }
+    st[17u64] += nx * accel * clamped_dt
+    st[19u64] += nz * accel * clamped_dt
+    let damp = if st[26u64] > 0.0f32 { 0.96f32 } else { 0.86f32 }
+    st[17u64] *= damp
+    st[19u64] *= damp
+    let (cx, cz) = collide_pillars(px + st[17u64] * clamped_dt, pz + st[19u64] * clamped_dt, 0.85f32, st)
+    st[16u64] = cx
+    st[18u64] = cz
+
+    // Thruster wake particle.
+    if mlen > 0.2f32 && next_rand(mut st) > 0.45f32 {
+        spawn_particle(mut st, cx - mathdet.sin(st[22u64]) * 0.8f32, 0.55f32, cz - mathdet.cos(st[22u64]) * 0.8f32,
+            -st[17u64] * 0.25f32, 0.6f32, -st[19u64] * 0.25f32, 0.22f32)
+    }
+
+    // Dual / Overdrive Triple Plasma Cannons.
+    let od = st[12u64] > 0.0f32
+    if fire && st[27u64] <= 0.0f32 {
+        st[27u64] = if od { 0.075f32 } else { 0.12f32 }
+        let yaw = st[22u64]
+        let fx = mathdet.sin(yaw); let fz = mathdet.cos(yaw)
+        let rx = fz; let rz = -fx
+        if od {
+            spawn_projectile(mut st, 0.0f32, cx + fx * 0.9f32, cz + fz * 0.9f32, fx * 34.0f32, fz * 34.0f32)
+            let a1 = yaw - 0.18f32
+            let a2 = yaw + 0.18f32
+            spawn_projectile(mut st, 0.0f32, cx, cz, mathdet.sin(a1) * 32.0f32, mathdet.cos(a1) * 32.0f32)
+            spawn_projectile(mut st, 0.0f32, cx, cz, mathdet.sin(a2) * 32.0f32, mathdet.cos(a2) * 32.0f32)
+        } else {
+            spawn_projectile(mut st, 0.0f32, cx + rx * 0.35f32 + fx * 0.8f32, cz + rz * 0.35f32 + fz * 0.8f32, fx * 30.0f32, fz * 30.0f32)
+            spawn_projectile(mut st, 0.0f32, cx - rx * 0.35f32 + fx * 0.8f32, cz - rz * 0.35f32 + fz * 0.8f32, fx * 30.0f32, fz * 30.0f32)
+        }
+    }
+
+    // Wave spawning.
+    if st[29u64] > 0.5f32 {
+        st[30u64] -= clamped_dt
+        if st[30u64] <= 0.0f32 {
+            let is_boss = st[7u64].to_u32() % 3u32 == 0u32 && st[29u64] < 1.5f32
+            if spawn_enemy(mut st, st[7u64], is_boss) {
+                st[29u64] -= 1.0f32
+                st[30u64] = if 0.85f32 - st[7u64] * 0.05f32 > 0.25f32 { 0.85f32 - st[7u64] * 0.05f32 } else { 0.25f32 }
+            }
+        }
+    }
+
+    // Update projectiles & check hits.
+    let pi = 0u64
+    while pi < MAX_PROJ {
+        let pb = PROJ_BASE + pi * PROJ_STRIDE
+        if st[pb] > 0.5f32 {
+            st[pb + 2u64] += st[pb + 4u64] * clamped_dt
+            st[pb + 3u64] += st[pb + 5u64] * clamped_dt
+            st[pb + 6u64] -= clamped_dt
+            let bx = st[pb + 2u64]
+            let bz = st[pb + 3u64]
+            if st[pb + 6u64] <= 0.0f32 || std.f32.abs(bx) > ARENA_HALF || std.f32.abs(bz) > ARENA_HALF {
+                st[pb] = 0.0f32
+            } else {
+                // Hit pillar check.
+                let pk = 0u64
+                while pk < PILLAR_COUNT {
+                    let pdx = bx - st[PILLAR_BASE + pk * 2u64]
+                    let pdz = bz - st[PILLAR_BASE + pk * 2u64 + 1u64]
+                    if pdx * pdx + pdz * pdz < 0.72f32 {
+                        st[pb] = 0.0f32
+                        spawn_burst(mut st, bx, 0.75f32, bz, 3u32, 4.0f32)
+                        break
+                    }
+                    pk += 1u64
+                }
+                if st[pb] > 0.5f32 && st[pb + 1u64] < 0.5f32 {
+                    // Player bolt -> enemy hit check.
+                    let ei = 0u64
+                    while ei < MAX_ENEMIES {
+                        let eb = ENEMY_BASE + ei * ENEMY_STRIDE
+                        if st[eb] > 0.5f32 {
+                            let er = if st[eb + 1u64] > 1.5f32 { 1.45f32 } else if st[eb + 1u64] > 0.5f32 { 1.0f32 } else { 0.8f32 }
+                            let edx = bx - st[eb + 2u64]
+                            let edz = bz - st[eb + 3u64]
+                            if edx * edx + edz * edz <= er * er {
+                                st[pb] = 0.0f32
+                                st[eb + 6u64] -= 1.0f32
+                                st[eb + 7u64] = 0.14f32
+                                spawn_burst(mut st, bx, 0.8f32, bz, 4u32, 5.5f32)
+                                if st[eb + 6u64] <= 0.0f32 {
+                                    st[eb] = 0.0f32
+                                    st[31u64] += 1.0f32
+                                    let pts = if st[eb + 1u64] > 1.5f32 { 500.0f32 } else if st[eb + 1u64] > 0.5f32 { 220.0f32 } else { 100.0f32 }
+                                    st[8u64] += pts * st[9u64]
+                                    if st[8u64] > st[39u64] { st[39u64] = st[8u64] }
+                                    if st[12u64] <= 0.0f32 {
+                                        st[11u64] += if st[eb + 1u64] > 0.5f32 { 18.0f32 } else { 10.0f32 }
+                                        if st[11u64] >= 100.0f32 {
+                                            st[11u64] = 100.0f32
+                                            st[12u64] = 6.0f32
+                                        }
+                                    }
+                                    st[14u64] = if st[eb + 1u64] > 0.5f32 { 0.45f32 } else { 0.18f32 }
+                                    spawn_burst(mut st, st[eb + 2u64], 0.9f32, st[eb + 3u64], 12u32, 9.5f32)
+                                    spawn_crystal(mut st, st[eb + 2u64], st[eb + 3u64])
+                                }
+                                break
+                            }
+                        }
+                        ei += 1u64
+                    }
+                } else if st[pb] > 0.5f32 && st[pb + 1u64] > 0.5f32 {
+                    // Enemy bolt -> player check.
+                    let pdx = bx - cx; let pdz = bz - cz
+                    if pdx * pdx + pdz * pdz < 0.75f32 && st[28u64] <= 0.0f32 {
+                        st[pb] = 0.0f32
+                        st[23u64] -= 15.0f32
+                        st[28u64] = 0.75f32
+                        st[14u64] = 0.65f32
+                        st[9u64] = 1.0f32
+                        spawn_burst(mut st, cx, 0.8f32, cz, 10u32, 8.0f32)
+                        if st[23u64] <= 0.0f32 { st[23u64] = 0.0f32; st[13u64] = 1.0f32 }
+                    }
+                }
+            }
+        }
+        pi += 1u64
+    }
+
+    // Update enemies + count alive.
+    let alive_enemies = 0u32
+    let ei = 0u64
+    while ei < MAX_ENEMIES {
+        let eb = ENEMY_BASE + ei * ENEMY_STRIDE
+        if st[eb] > 0.5f32 {
+            alive_enemies += 1u32
+            if st[eb + 7u64] > 0.0f32 { st[eb + 7u64] -= clamped_dt }
+            let ex = st[eb + 2u64]; let ez = st[eb + 3u64]
+            let dx = cx - ex; let dz = cz - ez
+            let d = std.f32.sqrt(dx * dx + dz * dz)
+            let kind = st[eb + 1u64]
+            let spd = if kind > 1.5f32 { 3.1f32 + st[7u64] * 0.25f32 } else if kind > 0.5f32 { 4.2f32 + st[7u64] * 0.3f32 } else { 6.3f32 + st[7u64] * 0.4f32 }
+            if d > 0.01f32 {
+                st[eb + 4u64] = (dx / d) * spd
+                st[eb + 5u64] = (dz / d) * spd
+            }
+            let rad = if kind > 1.5f32 { 1.2f32 } else if kind > 0.5f32 { 0.85f32 } else { 0.65f32 }
+            let (nex, nez) = collide_pillars(ex + st[eb + 4u64] * clamped_dt, ez + st[eb + 5u64] * clamped_dt, rad, st)
+            st[eb + 2u64] = nex
+            st[eb + 3u64] = nez
+
+            // Heavy & Boss occasionally fire energy orbs.
+            if kind > 0.5f32 && d > 4.0f32 && next_rand(mut st) < clamped_dt * (if kind > 1.5f32 { 1.1f32 } else { 0.42f32 }) {
+                spawn_projectile(mut st, 1.0f32, nex, nez, (dx / d) * 12.5f32, (dz / d) * 12.5f32)
+            }
+
+            // Player collision check.
+            let hit_r = rad + 0.7f32
+            if d < hit_r && st[28u64] <= 0.0f32 {
+                st[23u64] -= if kind > 1.5f32 { 25.0f32 } else { 18.0f32 }
+                st[28u64] = 0.85f32
+                st[14u64] = 0.75f32
+                st[9u64] = 1.0f32
+                spawn_burst(mut st, cx, 0.8f32, cz, 12u32, 9.0f32)
+                if st[23u64] <= 0.0f32 { st[23u64] = 0.0f32; st[13u64] = 1.0f32 }
+            }
+        }
+        ei += 1u64
+    }
+
+    // Advance wave when all enemies cleared.
+    if st[29u64] < 0.5f32 && alive_enemies == 0u32 {
+        st[7u64] += 1.0f32
+        st[29u64] = 5.0f32 + st[7u64] * 3.0f32
+        st[30u64] = 1.0f32
+        st[23u64] = if st[23u64] + 15.0f32 > 100.0f32 { 100.0f32 } else { st[23u64] + 15.0f32 }
+    }
+
+    // Update crystals with magnetic pickup.
+    let ci = 0u64
+    while ci < MAX_CRYSTALS {
+        let cb = CRYSTAL_BASE + ci * CRYSTAL_STRIDE
+        if st[cb] > 0.5f32 {
+            st[cb + 4u64] -= clamped_dt
+            if st[cb + 4u64] <= 0.0f32 {
+                st[cb] = 0.0f32
+            } else {
+                let dx = cx - st[cb + 1u64]; let dz = cz - st[cb + 2u64]
+                let d2 = dx * dx + dz * dz
+                if d2 < 25.0f32 && d2 > 0.01f32 {
+                    let d = std.f32.sqrt(d2)
+                    let pull = 14.0f32 * clamped_dt
+                    st[cb + 1u64] += (dx / d) * pull
+                    st[cb + 2u64] += (dz / d) * pull
+                }
+                if d2 < 1.35f32 {
+                    st[cb] = 0.0f32
+                    st[9u64] = if st[9u64] < 8.0f32 { st[9u64] + 1.0f32 } else { 8.0f32 }
+                    st[10u64] = 4.5f32
+                    st[8u64] += 50.0f32 * st[9u64]
+                    if st[8u64] > st[39u64] { st[39u64] = st[8u64] }
+                    st[23u64] = if st[23u64] + 4.0f32 > 100.0f32 { 100.0f32 } else { st[23u64] + 4.0f32 }
+                    spawn_burst(mut st, cx, 0.9f32, cz, 5u32, 4.5f32)
+                }
+            }
+        }
+        ci += 1u64
+    }
+
+    // Update 3D particles with gravity & floor bounce.
+    let qi = 0u64
+    while qi < MAX_PARTS {
+        let qb = PART_BASE + qi * PART_STRIDE
+        if st[qb] > 0.5f32 {
+            st[qb + 7u64] -= clamped_dt
+            if st[qb + 7u64] <= 0.0f32 {
+                st[qb] = 0.0f32
+            } else {
+                st[qb + 5u64] -= 18.0f32 * clamped_dt
+                st[qb + 1u64] += st[qb + 4u64] * clamped_dt
+                st[qb + 2u64] += st[qb + 5u64] * clamped_dt
+                st[qb + 3u64] += st[qb + 6u64] * clamped_dt
+                if st[qb + 2u64] < 0.1f32 {
+                    st[qb + 2u64] = 0.1f32
+                    st[qb + 5u64] = -st[qb + 5u64] * 0.45f32
+                }
+            }
+        }
+        qi += 1u64
+    }
+}
+
+fn draw_mesh(session: u32, prog: u32, m_model: math.Mat4, color: [f32; 3],
+             mode: f32, st: [f32], slot: u64, tri_acc: u32) -> u32
+    needs { blood3d.host.web.gl.Gl } {
+    let idx_start = st[MESH_TABLE_BASE + slot * 2u64].to_u32()
+    let idx_count = st[MESH_TABLE_BASE + slot * 2u64 + 1u64].to_u32()
+    blood3d.host.web.gl.Gl.set_mat4(session, prog, b"model", mat4_cols16(m_model))
+    blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", color)
+    blood3d.host.web.gl.Gl.set_float(session, prog, b"u_mode", mode)
+    blood3d.host.web.gl.Gl.draw_elements(session, idx_count, idx_start * 4u32)
+    tri_acc + idx_count / 3u32
+}
+
+fn draw_shadow_mesh(session: u32, shadow_prog: u32, light_vp: math.Mat4,
+                    m_model: math.Mat4, st: [f32], slot: u64)
+    needs { blood3d.host.web.gl.Gl } {
+    let idx_start = st[MESH_TABLE_BASE + slot * 2u64].to_u32()
+    let idx_count = st[MESH_TABLE_BASE + slot * 2u64 + 1u64].to_u32()
+    let lmvp = math.Mat4.mul(light_vp, m_model)
+    blood3d.host.web.gl.Gl.set_mat4(session, shadow_prog, b"light_mvp", mat4_cols16(lmvp))
+    blood3d.host.web.gl.Gl.draw_elements(session, idx_count, idx_start * 4u32)
+}
+
+/// Initializes GPU meshes, shaders, depth shadow target, and game state in WASM.
+/// Returns `1` on success, `0` on failure.
+@export("blood3d_game_init")
+pub fn game_init(session: u32, mut st: [f32]) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 || st.len() < GAME_STATE_FLOATS { return 0u32 }
+        reset_game_state(mut st)
+
+        let verts = Vec.with_capacity<f32>(4096u64)
+        let idxs = Vec.with_capacity<u32>(8192u64)
+
+        // Build all 8 procedural meshes using blood3d.geometry!
+        let m_floor = blood3d.geometry.plane(48.0f32, 48.0f32, 1u32, 1u32)
+        let m_box = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+        let m_sphere = blood3d.geometry.sphere(0.62f32, 14u32, 10u32)
+        let m_cone = blood3d.geometry.cone(0.38f32, 1.0f32, 12u32, 1u32, false)
+        let m_torus = blood3d.geometry.torus(0.95f32, 0.11f32, 10u32, 20u32, 6.2831853f32)
+        let m_octa = build_octahedron()
+        let m_pillar = blood3d.geometry.cylinder(0.75f32, 0.75f32, 3.2f32, 12u32, 1u32, false)
+        let m_boss = build_boss_poly()
+
+        append_geom(m_floor, mut verts, mut idxs, mut st, 0u64)
+        append_geom(m_box, mut verts, mut idxs, mut st, 1u64)
+        append_geom(m_sphere, mut verts, mut idxs, mut st, 2u64)
+        append_geom(m_cone, mut verts, mut idxs, mut st, 3u64)
+        append_geom(m_torus, mut verts, mut idxs, mut st, 4u64)
+        append_geom(m_octa, mut verts, mut idxs, mut st, 5u64)
+        append_geom(m_pillar, mut verts, mut idxs, mut st, 6u64)
+        append_geom(m_boss, mut verts, mut idxs, mut st, 7u64)
+
+        let vbytes = blood3d.host.web.gl.floats_bytes(verts.view_of())
+        let ibytes = blood3d.host.web.gl.u32_bytes(idxs.view_of())
+        let vbuf = blood3d.host.web.gl.Gl.create_array_buffer(session, 10u32, vbytes.view_of())
+        let ibuf = blood3d.host.web.gl.Gl.create_index_buffer(session, 10u32, ibytes.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 { return 0u32 }
+
+        let shadow_prog = blood3d.host.web.gl.Gl.create_program(
+            session, 10u32,
+            blood3d.host.web.gl.bytes_of_str(SHADOW_VS).view_of(),
+            blood3d.host.web.gl.bytes_of_str(SHADOW_FS).view_of())
+        let lit_prog = blood3d.host.web.gl.Gl.create_program(
+            session, 11u32,
+            blood3d.host.web.gl.bytes_of_str(LIT_VS).view_of(),
+            blood3d.host.web.gl.bytes_of_str(LIT_FS).view_of())
+        if shadow_prog == 0u32 || lit_prog == 0u32 { return 0u32 }
+
+        let depth_target = blood3d.host.web.gl.Gl.create_depth_target(session, 1u32, 1024u32)
+        if depth_target == 0u32 { return 0u32 }
+
+        st[0u64] = shadow_prog.to_f32()
+        st[1u64] = lit_prog.to_f32()
+        st[2u64] = vbuf.to_f32()
+        st[3u64] = ibuf.to_f32()
+        st[4u64] = depth_target.to_f32()
+        st[5u64] = 1.0f32
+        1u32
+    }
+}
+
+/// Resets the current run while preserving uploaded GPU handles.
+@export("blood3d_game_restart")
+pub fn game_restart(mut st: [f32]) -> u32 {
+    if st.len() < GAME_STATE_FLOATS { return 0u32 }
+    reset_game_state(mut st)
+    1u32
+}
+
+/// Steps game simulation and renders the shadow + lit WebGL2 passes for one frame.
+/// Returns draw calls issued.
+@export("blood3d_game_tick")
+pub fn game_tick(session: u32, mut st: [f32], width: u32, height: u32,
+                 dt: f32, move_x: f32, move_z: f32, ndc_x: f32, ndc_y: f32,
+                 fire: u32, dash: u32, paused: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 || st.len() < GAME_STATE_FLOATS || st[5u64] < 0.5f32 { return 0u32 }
+        if paused != 0u32 {
+            if st[13u64] < 0.5f32 { st[13u64] = 2.0f32 }
+        } else if st[13u64] > 1.5f32 {
+            st[13u64] = 0.0f32
+        }
+        let aspect = if height > 0u32 { width.to_f32() / height.to_f32() } else { 1.777777f32 }
+        step_simulation(mut st, dt, move_x, move_z, ndc_x, ndc_y, fire != 0u32, dash != 0u32, aspect)
+
+        let shadow_prog = st[0u64].to_u32()
+        let lit_prog = st[1u64].to_u32()
+        let vbuf = st[2u64].to_u32()
+        let ibuf = st[3u64].to_u32()
+        let depth_target = st[4u64].to_u32()
+
+        let t = st[6u64]
+        let px = st[16u64]; let pz = st[18u64]; let yaw = st[22u64]
+        let od = st[12u64] > 0.0f32
+        let (cam, cam_eye) = current_camera(st, aspect)
+        let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
+
+        let light_dir = [0.35f32, 0.78f32, 0.52f32]
+        let light_eye = math.Vec3.new(light_dir[0], light_dir[1], light_dir[2]).normalize_or_zero().scale(42.0f32)
+        let light_view = math.Mat4.look_at_rh(light_eye, math.Vec3.ZERO, math.Vec3.Y)
+        let light_proj = math.Mat4.orthographic_rh_no(-28.0f32, 28.0f32, -28.0f32, 28.0f32, 1.0f32, 95.0f32)
+        let light_vp = math.Mat4.mul(light_proj, light_view)
+
+        let ship_rot = math.Quat.mul(
+            math.Quat.from_rotation_y(yaw),
+            math.Quat.from_rotation_z(-st[17u64] * 0.03f32))
+        let ship_model = trs_mat4([px, 0.75f32, pz], ship_rot, [1.2f32, 0.42f32, 1.45f32])
+        let wing_model = trs_mat4([px, 0.72f32, pz], ship_rot, [2.25f32, 0.14f32, 0.55f32])
+
+        // Pass 1: Depth-only directional shadow map.
+        blood3d.host.web.gl.Gl.begin_depth_pass(session, depth_target)
+        blood3d.host.web.gl.Gl.bind_draw(session, shadow_prog, vbuf, ibuf, 0u32, 24u32)
+        draw_shadow_mesh(session, shadow_prog, light_vp, ship_model, st, 1u64)
+        draw_shadow_mesh(session, shadow_prog, light_vp, wing_model, st, 1u64)
+        let pk = 0u64
+        while pk < PILLAR_COUNT {
+            let kx = st[PILLAR_BASE + pk * 2u64]; let kz = st[PILLAR_BASE + pk * 2u64 + 1u64]
+            let pm = trs_mat4([kx, 1.6f32, kz], math.Quat.IDENTITY, [1.0f32, 1.0f32, 1.0f32])
+            draw_shadow_mesh(session, shadow_prog, light_vp, pm, st, 6u64)
+            pk += 1u64
+        }
+        let ei = 0u64
+        while ei < MAX_ENEMIES {
+            let eb = ENEMY_BASE + ei * ENEMY_STRIDE
+            if st[eb] > 0.5f32 {
+                let kind = st[eb + 1u64]
+                let sc = if kind > 1.5f32 { 1.75f32 } else if kind > 0.5f32 { 1.25f32 } else { 0.85f32 }
+                let m = trs_mat4([st[eb + 2u64], 0.9f32, st[eb + 3u64]], math.Quat.from_rotation_y(t * 2.2f32), [sc, sc, sc])
+                let slot = if kind > 1.5f32 { 7u64 } else if kind > 0.5f32 { 2u64 } else { 5u64 }
+                draw_shadow_mesh(session, shadow_prog, light_vp, m, st, slot)
+            }
+            ei += 1u64
+        }
+        blood3d.host.web.gl.Gl.end_depth_pass(session, depth_target)
+
+        // Pass 2: Main lit pass with PCF shadows, specular/rim, and Frustum culling.
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.025f32, 0.032f32, 0.06f32, 1.0f32)
+        blood3d.host.web.gl.Gl.set_mat4(session, lit_prog, b"view_proj", mat4_cols16(cam.view_proj))
+        blood3d.host.web.gl.Gl.set_mat4(session, lit_prog, b"light_view_proj", mat4_cols16(light_vp))
+        blood3d.host.web.gl.Gl.set_vec3(session, lit_prog, b"cam_pos", cam_eye)
+        blood3d.host.web.gl.Gl.set_vec3(session, lit_prog, b"light_dir", light_dir)
+        blood3d.host.web.gl.Gl.set_float(session, lit_prog, b"u_time", t)
+        blood3d.host.web.gl.Gl.bind_depth_texture(session, lit_prog, b"shadow_map", depth_target)
+        blood3d.host.web.gl.Gl.bind_draw(session, lit_prog, vbuf, ibuf, 0u32, 24u32)
+
+        let tris = 0u32
+        let culled = 0u32
+        let active_ents = 0u32
+
+        // 1. Cyber grid floor (u_mode = 1.0).
+        let floor_m = trs_mat4([0.0f32, 0.0f32, 0.0f32], math.Quat.from_rotation_x(-1.5707963f32), [1.0f32, 1.0f32, 1.0f32])
+        tris = draw_mesh(session, lit_prog, floor_m, [0.1f32, 0.2f32, 0.35f32], 1.0f32, st, 0u64, tris)
+
+        // 2. Arena pillars + glowing top beacons.
+        pk = 0u64
+        while pk < PILLAR_COUNT {
+            let kx = st[PILLAR_BASE + pk * 2u64]; let kz = st[PILLAR_BASE + pk * 2u64 + 1u64]
+            if blood3d.render.Frustum.test_sphere(frustum, [kx, 1.6f32, kz], 2.2f32) {
+                let pm = trs_mat4([kx, 1.6f32, kz], math.Quat.IDENTITY, [1.0f32, 1.0f32, 1.0f32])
+                tris = draw_mesh(session, lit_prog, pm, [0.22f32, 0.26f32, 0.36f32], 0.0f32, st, 6u64, tris)
+                let cap_m = trs_mat4([kx, 3.28f32, kz], math.Quat.from_rotation_x(1.5707963f32), [0.85f32, 0.85f32, 0.85f32])
+                tris = draw_mesh(session, lit_prog, cap_m, [0.15f32, 0.78f32, 1.0f32], 2.0f32, st, 4u64, tris)
+            } else {
+                culled += 1u32
+            }
+            pk += 1u64
+        }
+
+        // 3. Player craft: hull + wings + nose cone + thruster + shield ring.
+        let ship_col = if st[28u64] > 0.0f32 && ((t * 20.0f32).to_u32() % 2u32 == 0u32) {
+            [1.0f32, 0.95f32, 0.9f32]
+        } else if od {
+            [1.0f32, 0.78f32, 0.18f32]
+        } else {
+            [0.18f32, 0.72f32, 1.0f32]
+        }
+        tris = draw_mesh(session, lit_prog, ship_model, ship_col, 0.0f32, st, 1u64, tris)
+        tris = draw_mesh(session, lit_prog, wing_model, [0.12f32, 0.32f32, 0.58f32], 0.0f32, st, 1u64, tris)
+        let fx = mathdet.sin(yaw); let fz = mathdet.cos(yaw)
+        let nose_rot = math.Quat.mul(ship_rot, math.Quat.from_rotation_x(1.5707963f32))
+        let nose_m = trs_mat4([px + fx * 0.9f32, 0.75f32, pz + fz * 0.9f32], nose_rot, [0.75f32, 0.75f32, 0.75f32])
+        tris = draw_mesh(session, lit_prog, nose_m, [0.95f32, 0.98f32, 1.0f32], 0.0f32, st, 3u64, tris)
+        let flame_sc = 0.55f32 + 0.25f32 * mathdet.sin(t * 28.0f32)
+        let flame_m = trs_mat4([px - fx * 0.95f32, 0.75f32, pz - fz * 0.95f32],
+            math.Quat.mul(ship_rot, math.Quat.from_rotation_x(-1.5707963f32)), [0.5f32, flame_sc, 0.5f32])
+        tris = draw_mesh(session, lit_prog, flame_m, if od { [1.0f32, 0.85f32, 0.2f32] } else { [0.25f32, 0.95f32, 1.0f32] }, 2.0f32, st, 3u64, tris)
+
+        if st[28u64] > 0.0f32 || od {
+            let halo_m = trs_mat4([px, 0.75f32, pz], math.Quat.mul(math.Quat.from_rotation_x(1.5707963f32), math.Quat.from_rotation_z(t * 4.0f32)), [1.45f32, 1.45f32, 1.45f32])
+            tris = draw_mesh(session, lit_prog, halo_m, if od { [1.0f32, 0.75f32, 0.1f32] } else { [0.4f32, 0.95f32, 1.0f32] }, 2.0f32, st, 4u64, tris)
+        }
+
+        // 4. 3D aiming reticle on combat plane.
+        let ret_m = trs_mat4([st[20u64], 0.12f32, st[21u64]],
+            math.Quat.mul(math.Quat.from_rotation_x(1.5707963f32), math.Quat.from_rotation_z(t * 3.0f32)), [0.75f32, 0.75f32, 0.75f32])
+        tris = draw_mesh(session, lit_prog, ret_m, [1.0f32, 0.35f32, 0.4f32], 2.0f32, st, 4u64, tris)
+
+        // 5. Enemies (frustum culled).
+        ei = 0u64
+        while ei < MAX_ENEMIES {
+            let eb = ENEMY_BASE + ei * ENEMY_STRIDE
+            if st[eb] > 0.5f32 {
+                active_ents += 1u32
+                let ex = st[eb + 2u64]; let ez = st[eb + 3u64]
+                if blood3d.render.Frustum.test_sphere(frustum, [ex, 0.9f32, ez], 2.0f32) {
+                    let kind = st[eb + 1u64]
+                    let bob = 0.9f32 + mathdet.sin(t * 4.5f32 + ei.to_f32()) * 0.22f32
+                    let flash = if st[eb + 7u64] > 0.0f32 { 3.0f32 } else { 0.0f32 }
+                    if kind > 1.5f32 {
+                        let bm = trs_mat4([ex, 1.35f32, ez], math.Quat.from_rotation_y(t * 1.6f32), [1.65f32, 1.65f32, 1.65f32])
+                        tris = draw_mesh(session, lit_prog, bm, [0.85f32, 0.14f32, 0.48f32], flash, st, 7u64, tris)
+                        let r1 = trs_mat4([ex, 1.35f32, ez], math.Quat.mul(math.Quat.from_rotation_x(t * 2.0f32), math.Quat.from_rotation_y(t)), [2.1f32, 2.1f32, 2.1f32])
+                        tris = draw_mesh(session, lit_prog, r1, [1.0f32, 0.28f32, 0.65f32], 2.0f32, st, 4u64, tris)
+                    } else if kind > 0.5f32 {
+                        let hm = trs_mat4([ex, 1.0f32, ez], math.Quat.from_rotation_y(t * 1.8f32), [1.35f32, 1.35f32, 1.35f32])
+                        tris = draw_mesh(session, lit_prog, hm, [0.95f32, 0.42f32, 0.12f32], flash, st, 2u64, tris)
+                        let ring_m = trs_mat4([ex, 1.0f32, ez], math.Quat.from_rotation_x(1.5707963f32 + mathdet.sin(t * 2.0f32) * 0.4f32), [1.25f32, 1.25f32, 1.25f32])
+                        tris = draw_mesh(session, lit_prog, ring_m, [1.0f32, 0.65f32, 0.18f32], 2.0f32, st, 4u64, tris)
+                    } else {
+                        let rot = math.Quat.mul(math.Quat.from_rotation_y(t * 3.0f32 + ei.to_f32()), math.Quat.from_rotation_x(0.4f32))
+                        let dm = trs_mat4([ex, bob, ez], rot, [0.9f32, 0.9f32, 0.9f32])
+                        tris = draw_mesh(session, lit_prog, dm, [0.98f32, 0.2f32, 0.28f32], flash, st, 5u64, tris)
+                    }
+                } else {
+                    culled += 1u32
+                }
+            }
+            ei += 1u64
+        }
+
+        // 6. Projectiles (frustum culled).
+        let pi = 0u64
+        while pi < MAX_PROJ {
+            let pb = PROJ_BASE + pi * PROJ_STRIDE
+            if st[pb] > 0.5f32 {
+                active_ents += 1u32
+                let bx = st[pb + 2u64]; let bz = st[pb + 3u64]
+                if blood3d.render.Frustum.test_sphere(frustum, [bx, 0.75f32, bz], 0.8f32) {
+                    if st[pb + 1u64] < 0.5f32 {
+                        let ang = std.f32.atan2(st[pb + 4u64], st[pb + 5u64])
+                        let pm = trs_mat4([bx, 0.75f32, bz], math.Quat.from_rotation_y(ang), [0.16f32, 0.16f32, 0.78f32])
+                        tris = draw_mesh(session, lit_prog, pm, if od { [1.0f32, 0.88f32, 0.25f32] } else { [0.25f32, 0.95f32, 1.0f32] }, 2.0f32, st, 1u64, tris)
+                    } else {
+                        let pm = trs_mat4([bx, 0.75f32, bz], math.Quat.IDENTITY, [0.42f32, 0.42f32, 0.42f32])
+                        tris = draw_mesh(session, lit_prog, pm, [1.0f32, 0.22f32, 0.55f32], 2.0f32, st, 2u64, tris)
+                    }
+                } else {
+                    culled += 1u32
+                }
+            }
+            pi += 1u64
+        }
+
+        // 7. Collectible Energy Crystals.
+        let ci = 0u64
+        while ci < MAX_CRYSTALS {
+            let cb = CRYSTAL_BASE + ci * CRYSTAL_STRIDE
+            if st[cb] > 0.5f32 {
+                active_ents += 1u32
+                let cx = st[cb + 1u64]; let cz = st[cb + 2u64]; let ph = st[cb + 3u64]
+                if blood3d.render.Frustum.test_sphere(frustum, [cx, 0.75f32, cz], 0.9f32) {
+                    let y = 0.75f32 + mathdet.sin(t * 5.0f32 + ph) * 0.2f32
+                    let cm = trs_mat4([cx, y, cz], math.Quat.from_rotation_y(t * 3.5f32 + ph), [0.48f32, 0.75f32, 0.48f32])
+                    tris = draw_mesh(session, lit_prog, cm, [0.22f32, 1.0f32, 0.62f32], 2.0f32, st, 5u64, tris)
+                } else {
+                    culled += 1u32
+                }
+            }
+            ci += 1u64
+        }
+
+        // 8. 3D Explosion & Dash Particles.
+        let qi = 0u64
+        while qi < MAX_PARTS {
+            let qb = PART_BASE + qi * PART_STRIDE
+            if st[qb] > 0.5f32 {
+                active_ents += 1u32
+                let sc = st[qb + 7u64] * 0.45f32
+                let pm = trs_mat4([st[qb + 1u64], st[qb + 2u64], st[qb + 3u64]], math.Quat.from_rotation_y(t * 8.0f32 + qi.to_f32()), [sc, sc, sc])
+                tris = draw_mesh(session, lit_prog, pm, [1.0f32, 0.65f32, 0.22f32], 2.0f32, st, 1u64, tris)
+            }
+            qi += 1u64
+        }
+
+        let dc = blood3d.host.web.gl.Gl.draw_calls(session)
+        st[32u64] = dc.to_f32()
+        st[33u64] = tris.to_f32()
+        st[34u64] = culled.to_f32()
+        st[35u64] = active_ents.to_f32()
+        dc
+    }
+}
+
+/// Entry point required by Blood package build.
+pub fn main() -> u8 { 0u8 }

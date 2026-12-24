@@ -34,6 +34,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `geometry_gallery` | [`docs/llms-full/geometry_gallery.md`](llms-full/geometry_gallery.md) | 1 | 1235 |
 | `scene_render` | [`docs/llms-full/scene_render.md`](llms-full/scene_render.md) | 1 | 1335 |
 | `wasm_smoke` | [`docs/llms-full/wasm_smoke.md`](llms-full/wasm_smoke.md) | 1 | 952 |
+| `web_game` | [`docs/llms-full/web_game.md`](llms-full/web_game.md) | 5 | 1621 |
 | `web_gltf` | [`docs/llms-full/web_gltf.md`](llms-full/web_gltf.md) | 6 | 2025 |
 | `web_instanced` | [`docs/llms-full/web_instanced.md`](llms-full/web_instanced.md) | 2 | 1115 |
 | `web_many` | [`docs/llms-full/web_many.md`](llms-full/web_many.md) | 2 | 1077 |
