@@ -38,6 +38,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | blood3d.core, blood3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | blood3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
+| `web_instanced` | app | wasm32 | `web_instanced.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_instanced.md](llms-full/web_instanced.md) | [AGENTS.md](../examples/web-instanced/AGENTS.md) |
 | `web_many` | app | wasm32 | `web_many.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_many.md](llms-full/web_many.md) | [AGENTS.md](../examples/web-many/AGENTS.md) |
 | `web_probe` | app | wasm32 | `web_probe.main` | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | [llms-full/web_probe.md](llms-full/web_probe.md) | [AGENTS.md](../examples/web-probe/AGENTS.md) |
 | `web_scene` | app | wasm32 | `web_scene.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_scene.md](llms-full/web_scene.md) | [AGENTS.md](../examples/web-scene/AGENTS.md) |
@@ -158,7 +159,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.debug` | 15 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.geometry` | 200 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
-| `blood3d.host.web.gl` | 9 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
+| `blood3d.host.web.gl` | 14 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
 | `blood3d.material` | 77 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
@@ -174,8 +175,9 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
 | `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
+| `web_instanced` | 2 | [llms-full/web_instanced.md](llms-full/web_instanced.md) |
 | `web_many` | 2 | [llms-full/web_many.md](llms-full/web_many.md) |
 | `web_probe` | 3 | [llms-full/web_probe.md](llms-full/web_probe.md) |
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 
-Total: 1165 items `pub` documentados en 25 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1172 items `pub` documentados en 26 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

@@ -179,6 +179,39 @@ con pocos draws; pierde en throughput con muchos draws.** Ganar de verdad exige
 reducir el coste por draw (instancing, batching y un estado de pipeline más
 barato), que es trabajo de M10.
 
+## ms/frame con instancing — 900 objetos en un solo draw
+
+La misma rejilla de 900 cubos, pero cada motor dibuja la escena entera con
+**una** llamada instanciada: en blood.3d un `drawElementsInstanced` con la
+matriz por instancia en cuatro `vec4` con divisor 1; en three.js un
+`InstancedMesh`. Culling de frustum en los dos.
+
+Dos pasadas de cada uno:
+
+| Motor | p50 (1) | p50 (2) | p95 | Draw calls | Triángulos |
+|---|---:|---:|---:|---:|---:|
+| three.js `InstancedMesh` | 7,10 ms | 7,10 ms | 8,30–8,50 ms | **1** | 10 800 |
+| **blood.3d instanciado** | **6,00 ms** | **5,90 ms** | 7,20–7,70 ms | **1** | 10 800 |
+
+**blood.3d es un ~16 % más rápido** con el mismo trabajo: 900 instancias,
+10 800 triángulos, 1 draw, y reproducible en las dos pasadas.
+
+### Lo que el instancing cambia
+
+| Escena (900 objetos) | Draw calls | blood.3d p50 | three.js p50 |
+|---|---:|---:|---:|
+| Un mesh por objeto | 745 / 750 | 8,60–9,60 ms | 8,00–8,40 ms |
+| Instanciado | 1 / 1 | **6,00 ms** | 7,10 ms |
+
+Pasar de 745 draws a 1 baja a blood.3d de ~9,1 a 6,0 ms: el coste por draw era
+el 34 % del frame. Y una vez que el coste por draw deja de dominar, la ventaja
+de sumisión de blood.3d vuelve a aparecer, ahora con trabajo real de GPU.
+
+Esa es la lección medible del proyecto hasta aquí: **blood.3d gana cuando el
+frame tiene pocos draws o cuando instancia; pierde cuando emite cientos de draws
+sueltos.** Instancing no es una optimización opcional, es la diferencia entre
+ganar y perder.
+
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
 `pkg/blood3d/host.web` declara el host como `extern service` y el linker deja

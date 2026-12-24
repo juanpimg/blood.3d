@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// The many-draws scene on blood.3d's WebGL2 host: 900 cubes, one uploaded
+// geometry, per-node matrices. This is where resource management shows up.
+import { createGlHost } from './gl-host.js';
+
+const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
+const COUNT = 900, COLS = 30, STEP = 1.6;
+const canvas = document.getElementById('c');
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+try {
+  let instanceRef = null;
+  const glHost = createGlHost(canvas, () => instanceRef.exports);
+  const res = await fetch('./web-instanced.wasm');
+  const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
+  instanceRef = instance;
+  glHost.setMemory(instance.exports.memory);
+  if (instance.exports.__wasm_call_ctors) instance.exports.__wasm_call_ctors();
+
+  const session = glHost.gl_create_session(W, H);
+  if (!session) throw new Error('no WebGL2 session');
+
+  const frame = () => instance.exports.blood3d_gl_instanced(COUNT, COLS, session, W, H) >>> 0;
+
+  for (let i = 0; i < WARMUP; i++) frame();
+
+  const times = [];
+  let draws = 0;
+  for (let i = 0; i < FRAMES; i++) {
+    const t0 = performance.now();
+    draws = frame();
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
+  const sum = times.reduce((a, b) => a + b, 0);
+  const gl = canvas.getContext('webgl2');
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+
+  report({
+    engine: 'blood.3d',
+    scene: 'instanced',
+    objects: COUNT,
+    api: 'WebGL2',
+    width: W, height: H, frames: times.length,
+    mean_ms: +(sum / times.length).toFixed(3),
+    p50_ms: +p(0.5).toFixed(3),
+    p95_ms: +p(0.95).toFixed(3),
+    draw_calls: draws,
+    triangles: COUNT * 12,
+    gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
+  });
+} catch (e) {
+  report({ error: String(e) });
+}
+</script>
+</body>
+</html>

@@ -39,6 +39,14 @@ extern service Gl {
                  index_type: u32, stride: u32) = "gl_bind_draw";
     /// Issues one indexed draw of `count` indices starting at `offset`.
     fn draw_elements(session: u32, count: u32, offset: u32) = "gl_draw_elements";
+    /// Uploads the per-instance `mat4` stream that Blood calls `id`.
+    fn create_instance_buffer(session: u32, id: u32, data: [u8]) -> u32 = "gl_create_instance_buffer";
+    /// Binds a program whose model matrix comes from the instance stream.
+    fn bind_instanced(session: u32, program: u32, array: u32, index: u32,
+                      instances: u32, index_type: u32, stride: u32) = "gl_bind_instanced";
+    /// Issues one instanced indexed draw.
+    fn draw_elements_instanced(session: u32, count: u32, offset: u32,
+                               instances: u32) = "gl_draw_elements_instanced";
     /// Reads the number of draw calls the host issued this frame.
     fn draw_calls(session: u32) -> u32 = "gl_draw_calls";
     /// Returns the pixels of the last frame as RGBA8 into the module's memory,

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 9 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 14 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -44,6 +44,10 @@ What one WebGL2 frame did, as the benchmark reports it.
 - `triangles`: Triangles submitted.
 
 ## `pkg/blood3d/host.web/gl/replay.blood`
+
+### `pub const FRAG_INSTANCED: str`
+
+The instanced fragment shader: one albedo for the whole batch.
 
 ### `pub const FRAG_SRC: str`
 
@@ -86,6 +90,37 @@ Everything the replay needs for one frame, produced without a GPU.
 
 An empty frame with the project's default lighting.
 
+### `pub struct GlInstancedFrame`
+
+A frame drawn as **one** instanced draw call: a shared mesh plus a
+per-instance `mat4` stream.
+
+**Miembros:**
+
+- `ambient`: Ambient term.
+- `clear`: Clear colour.
+- `color`: Linear RGB albedo, shared by the batch.
+- `count`: Number of instances.
+- `index_id`: Identity of the index buffer.
+- `indices`: Index buffer.
+- `instance_id`: Identity of the instance buffer.
+- `instances`: Sixteen `f32` per instance, column-major: the model matrix.
+- `light_color`: Directional light colour.
+- `light_dir`: Directional light direction.
+- `program_id`: Identity of the program.
+- `vertex_id`: Identity of the vertex buffer.
+- `vertices`: Interleaved `position` and `normal`, six `f32` per vertex.
+- `view_proj`: Column-major view-projection, one per batch.
+
+### `pub fn GlInstancedFrame.new() -> GlInstancedFrame`
+
+An empty instanced frame with the project's default lighting.
+
+### `pub const VERT_INSTANCED: str`
+
+The instanced shader pair: the model matrix comes from four per-instance
+`vec4` attributes, so 900 objects cost one draw call.
+
 ### `pub const VERT_SRC: str`
 
 The shader pair the replay uses, written once as WGSL-compatible GLSL ES
@@ -101,3 +136,7 @@ Uploads the frame and replays it on the GPU, returning what it drew.
 The resources it creates are released before it returns, so a measurement
 loop can call it per frame without leaking; a real host would cache them,
 which is what `blood3d.render.gpu` already plans.
+
+### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
+
+Replays `f` as a single instanced draw and returns the draw calls it made.

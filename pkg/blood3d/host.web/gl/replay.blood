@@ -36,6 +36,42 @@ void main() {
 }
 """
 
+/// The instanced shader pair: the model matrix comes from four per-instance
+/// `vec4` attributes, so 900 objects cost one draw call.
+pub const VERT_INSTANCED: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+out vec3 v_normal;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    v_normal = mat3(model) * normal;
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}
+"""
+
+/// The instanced fragment shader: one albedo for the whole batch.
+pub const FRAG_INSTANCED: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec3 base_color;
+uniform vec3 light_dir;
+uniform vec3 light_color;
+uniform vec3 ambient;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    out_color = vec4(clamp(base_color * (ambient + light_color * ndl), 0.0, 1.0), 1.0);
+}
+"""
+
 /// A draw the replay emits: one indexed range with its own model matrix and
 /// albedo.
 ///
@@ -195,4 +231,93 @@ fn bytes_of_str(s: str) -> Vec<u8> {
         i += 1u64
     }
     out
+}
+
+/// A frame drawn as **one** instanced draw call: a shared mesh plus a
+/// per-instance `mat4` stream.
+pub struct GlInstancedFrame {
+    /// Interleaved `position` and `normal`, six `f32` per vertex.
+    pub vertices: Vec<f32>
+    /// Index buffer.
+    pub indices: Vec<u32>
+    /// Sixteen `f32` per instance, column-major: the model matrix.
+    pub instances: Vec<f32>
+    /// Linear RGB albedo, shared by the batch.
+    pub color: [f32; 3]
+    /// Clear colour.
+    pub clear: [f32; 3]
+    /// Directional light direction.
+    pub light_dir: [f32; 3]
+    /// Directional light colour.
+    pub light_color: [f32; 3]
+    /// Ambient term.
+    pub ambient: [f32; 3]
+    /// Identity of the vertex buffer.
+    pub vertex_id: u32
+    /// Identity of the index buffer.
+    pub index_id: u32
+    /// Identity of the program.
+    pub program_id: u32
+    /// Identity of the instance buffer.
+    pub instance_id: u32
+    /// Number of instances.
+    pub count: u32
+    /// Column-major view-projection, one per batch.
+    pub view_proj: [f32; 16]
+}
+
+/// An empty instanced frame with the project's default lighting.
+pub fn GlInstancedFrame.new() -> GlInstancedFrame {
+    GlInstancedFrame {
+        vertices: Vec.new(),
+        indices: Vec.new(),
+        instances: Vec.new(),
+        color: [0.72f32, 0.45f32, 0.20f32],
+        clear: [0.05f32, 0.06f32, 0.09f32],
+        light_dir: [0.25f32, 0.45f32, 0.85f32],
+        light_color: [1.0f32, 1.0f32, 1.0f32],
+        ambient: [0.10f32, 0.11f32, 0.14f32],
+        vertex_id: 2u32,
+        index_id: 2u32,
+        program_id: 2u32,
+        instance_id: 1u32,
+        count: 0u32,
+        view_proj: [
+            1.0f32, 0.0f32, 0.0f32, 0.0f32,
+            0.0f32, 1.0f32, 0.0f32, 0.0f32,
+            0.0f32, 0.0f32, 1.0f32, 0.0f32,
+            0.0f32, 0.0f32, 0.0f32, 1.0f32,
+        ],
+    }
+}
+
+/// Replays `f` as a single instanced draw and returns the draw calls it made.
+pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    if f.count == 0u32 { return GlStats { draw_calls: 0u32, triangles: 0u32, finished: false } }
+    let vbytes = bytes_of_floats(f.vertices.view_of())
+    let ibytes = bytes_of_u32(f.indices.view_of())
+    let instbytes = bytes_of_floats(f.instances.view_of())
+    let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+    let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+    let instbuf = Gl.create_instance_buffer(session, f.instance_id, instbytes.view_of())
+    if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { fail .BadBuffer }
+    let vs = bytes_of_str(VERT_INSTANCED)
+    let fs = bytes_of_str(FRAG_INSTANCED)
+    let prog = Gl.create_program(session, f.program_id, vs.view_of(), fs.view_of())
+    if prog == 0u32 { fail .BadProgram { program: prog } }
+    Gl.begin_frame(session, f.clear[0], f.clear[1], f.clear[2], 1.0f32)
+    Gl.set_vec3(session, prog, b"light_dir", f.light_dir)
+    Gl.set_vec3(session, prog, b"light_color", f.light_color)
+    Gl.set_vec3(session, prog, b"ambient", f.ambient)
+    Gl.set_vec3(session, prog, b"base_color", f.color)
+    Gl.set_mat4(session, prog, b"view_proj", f.view_proj)
+    Gl.bind_instanced(session, prog, vbuf, ibuf, instbuf, 0u32, 24u32)
+    Gl.draw_elements_instanced(session, f.indices.len().to_u32(), 0u32, f.count)
+    Gl.end_frame(session)
+    GlStats {
+        draw_calls: Gl.draw_calls(session),
+        triangles: (f.indices.len().to_u32() / 3u32) * f.count,
+        finished: true,
+    }
 }

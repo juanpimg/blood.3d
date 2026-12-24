@@ -23,3 +23,4 @@ web_probe	app	wasm32	blood3d.host.web
 blood3d.host.web.gl	host	wasm32	core, render, math (FFI)
 web_scene	app	wasm32	host.web.gl, geometry, render.cpu
 web_many	app	wasm32	host.web.gl, geometry, render, math
+web_instanced	app	wasm32	host.web.gl, geometry, render, math

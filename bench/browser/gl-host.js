@@ -161,6 +161,42 @@ export function createGlHost(canvas, getExports) {
       drawCalls[(session >>> 0) - 1]++;
     },
 
+    gl_create_instance_buffer(session, id, ptr, len) {
+      const hit = bufferCache.get('n' + (id >>> 0));
+      if (hit) { arrays.push(hit); return arrays.length; }
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+      // The instance stream is the last entry pushed, and bind_instanced takes
+      // it by id, so it is also cached under its own key.
+      arrays.push(b);
+      bufferCache.set('n' + (id >>> 0), b);
+      return arrays.length;
+    },
+
+    gl_bind_instanced(session, prog, array, index, instances, indexType, stride) {
+      const p = progs[(prog >>> 0) - 1];
+      gl.useProgram(p);
+      gl.bindBuffer(gl.ARRAY_BUFFER, arrays[(array >>> 0) - 1]);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride >>> 0, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride >>> 0, 12);
+      gl.bindBuffer(gl.ARRAY_BUFFER, arrays[(instances >>> 0) - 1]);
+      for (let i = 0; i < 4; i++) {
+        gl.enableVertexAttribArray(2 + i);
+        gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
+        gl.vertexAttribDivisor(2 + i, 1);
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices[(index >>> 0) - 1]);
+    },
+
+    gl_draw_elements_instanced(session, count, offsetBytes, instances) {
+      gl.drawElementsInstanced(gl.TRIANGLES, count >>> 0, gl.UNSIGNED_INT,
+        offsetBytes >>> 0, instances >>> 0);
+      drawCalls[(session >>> 0) - 1]++;
+    },
+
     gl_draw_calls(session) { return drawCalls[(session >>> 0) - 1] | 0; },
 
     gl_read_pixels(session) {

@@ -1,0 +1,91 @@
+namespace web_instanced
+
+// 900 cubos en un solo draw instanciado.
+//
+// Es la respuesta al coste por draw: same scene as `web-many`, but the whole
+// batch is one `drawElementsInstanced`. The per-instance model matrix travels
+// as four `vec4` attributes with divisor 1, which is what `InstancedMesh` does
+// in three.js.
+
+/// Builds the instanced frame: one mesh plus 900 model matrices, culled.
+fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.host.web.gl.GlInstancedFrame
+    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+    let cube = blood3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let f = blood3d.host.web.gl.GlInstancedFrame.new()
+    let v = 0u64
+    let n = cube.vertex_count().to_u64()
+    while v < n {
+        let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
+        let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        f.vertices.push(p.x); f.vertices.push(p.y); f.vertices.push(p.z)
+        f.vertices.push(nr.x); f.vertices.push(nr.y); f.vertices.push(nr.z)
+        v += 1u64
+    }
+    let ix = cube.indices()
+    let k = 0u64
+    while k < ix.len() {
+        f.indices.push(ix[k])
+        k += 1u64
+    }
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
+        [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
+    let half = 0.4f32
+    let rows = (count + cols - 1u32) / cols
+    let half_w = (cols - 1u32).to_f32() * 0.5f32
+    let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let i = 0u32
+    let emitted = 0u32
+    while i < count {
+        let cx = (i % cols).to_f32()
+        let cz = (i / cols).to_f32()
+        let x = (cx - half_w) * step
+        let z = (cz - half_h) * step
+        let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
+        let mn = math.Vec3.new(x - half, y - half, z - half)
+        let mx = math.Vec3.new(x + half, y + half, z + half)
+        if blood3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+            // Column-major mat4: translation lives in the last column.
+            f.instances.push(1.0f32); f.instances.push(0.0f32)
+            f.instances.push(0.0f32); f.instances.push(0.0f32)
+            f.instances.push(0.0f32); f.instances.push(1.0f32)
+            f.instances.push(0.0f32); f.instances.push(0.0f32)
+            f.instances.push(0.0f32); f.instances.push(0.0f32)
+            f.instances.push(1.0f32); f.instances.push(0.0f32)
+            f.instances.push(x); f.instances.push(y)
+            f.instances.push(z); f.instances.push(1.0f32)
+            emitted += 1u32
+        }
+        i += 1u32
+    }
+    f.count = emitted
+    f.view_proj = [
+        cam.view_proj.x_axis.x, cam.view_proj.x_axis.y, cam.view_proj.x_axis.z, cam.view_proj.x_axis.w,
+        cam.view_proj.y_axis.x, cam.view_proj.y_axis.y, cam.view_proj.y_axis.z, cam.view_proj.y_axis.w,
+        cam.view_proj.z_axis.x, cam.view_proj.z_axis.y, cam.view_proj.z_axis.z, cam.view_proj.z_axis.w,
+        cam.view_proj.w_axis.x, cam.view_proj.w_axis.y, cam.view_proj.w_axis.z, cam.view_proj.w_axis.w,
+    ]
+    f
+}
+
+/// Renders `count` cubes as one instanced draw and returns the draw calls.
+@export("blood3d_gl_instanced")
+pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let f = batch(count, cols, 1.6f32, width, height)
+        if f.count == 0u32 { return 0u32 }
+        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
+            try { .Ok(blood3d.host.web.gl.replay_instanced(session, f)?) }
+            catch { _ => .Err(.BadProgram { program: 0u32 }) }
+        if stats is .Ok(s) {
+            if !s.finished { return 0u32 }
+            return s.draw_calls
+        }
+        0u32
+    }
+}
+
+/// Entry point required by the package.
+pub fn main() -> u8 { 0u8 }

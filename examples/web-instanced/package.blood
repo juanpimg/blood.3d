@@ -1,0 +1,17 @@
+Package {
+    name: "web_instanced"
+    version: "0.1.0"
+    entry: "web_instanced.main"
+    deps: [
+        Dep { name: "blood3d.host.web.gl", source: .Path { path: "../../pkg/blood3d/host.web/gl" }, allow_ffi: true }
+        Dep { name: "blood3d.render", source: .Path { path: "../../pkg/blood3d/render" } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../../pkg/blood3d/geometry" } }
+        Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["gl_*", "blood3d_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}
