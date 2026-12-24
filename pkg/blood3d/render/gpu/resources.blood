@@ -33,6 +33,8 @@ pub struct GpuResources {
     buffers: Vec<GpuBuffer>,
     textures: Vec<GpuTexture>,
     pipelines: Vec<GpuPipeline>,
+    /// Side index from `PipelineKey` to the index in `pipelines`.
+    pipeline_index: std.Map<PipelineKey, u32>,
     /// `structural_revision` the buffers were uploaded at.
     geometry_revision: u64,
     /// `revision` the pipelines were built at.
@@ -48,6 +50,7 @@ pub fn GpuResources.new(limits: Limits) -> GpuResources {
         buffers: Vec.new(),
         textures: Vec.new(),
         pipelines: Vec.new(),
+        pipeline_index: std.Map.new<PipelineKey, u32>(),
         geometry_revision: std.u64.MAX,
         pipeline_revision: std.u64.MAX,
         bytes: 0u64,
@@ -107,14 +110,13 @@ pub fn GpuResources.add_texture(mut r: GpuResources, width: u32, height: u32, mi
 /// Program caching by value key: the same key
 /// returns the same handle, and a new key costs one entry.
 pub fn GpuResources.pipeline_for(mut r: GpuResources, key: PipelineKey) -> Option<GpuPipeline> {
-    let i = 0u64
-    while i < r.pipelines.len() {
-        if r.pipelines[i].key == key { return .Some(r.pipelines[i]) }
-        i += 1u64
+    if r.pipeline_index.lookup(key) is .Some(id) {
+        return .Some(r.pipelines[id.to_u64()])
     }
     if r.pipelines.len() >= r.limits.max_pipelines { return .None }
     let p = GpuPipeline { id: r.pipelines.len().to_u32(), key }
     r.pipelines.push(p)
+    r.pipeline_index.put(key, p.id)
     .Some(p)
 }
 
@@ -144,6 +146,7 @@ pub fn GpuResources.close(mut r: GpuResources) -> u64 {
     r.buffers.clear()
     r.textures.clear()
     r.pipelines.clear()
+    r.pipeline_index.clear()
     r.bytes = 0u64
     r.geometry_revision = std.u64.MAX
     r.pipeline_revision = std.u64.MAX

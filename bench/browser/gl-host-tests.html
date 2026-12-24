@@ -11,6 +11,7 @@
 // Regression tests for the WebGL2 host: VAO isolation of vertexAttribDivisor,
 // simultaneous distinct textures, and depth-pass state restoration.
 import { createGlHost } from './gl-host.js';
+import { glHostAudit } from './gl-host-bench.js';
 
 const W = 320, H = 180;
 
@@ -224,6 +225,7 @@ try {
     vaos: { clean, shared, divisors, ok: vaosOk },
     textures: { tex0, tex1, center: texSample.center, ok: texturesOk },
     depth_state: { ok: stateOk },
+    audit: glHostAudit(),
     ok: vaosOk && texturesOk && stateOk,
   });
 } catch (err) {

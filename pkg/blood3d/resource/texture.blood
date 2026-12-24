@@ -34,13 +34,7 @@ fn texture_write(mut t: Texture, offset: u64, bytes: [u8]) -> bool {
     if offset > size { return false }
     let len = bytes.len()
     if len > size - offset { return false }
-    let i = 0u64
-    while i < len {
-        let put = try { t.data.set(offset + i, bytes[i])?; true }
-            catch { std.NotFound { .. } => false }
-        if !put { return false }
-        i += 1u64
-    }
+    std.slice.copy_bytes(mut t.data.slice_mut(offset, offset + len), bytes)
     t.revision += 1u32
     true
 }

@@ -26,4 +26,8 @@ test "P3-transpiler: emits a WGSL expression from a node graph" {
     assert wgsl.contains("u0") && wgsl.contains("u1")
     assert transpile_wgsl(.Const(0.0f32)) == "0.0"
     assert transpile_wgsl(.Uniform(3u32)) == "u3"
+    let nested: NodeExpr = .Add(.Mul(.Uniform(1234567890u32), .Const(0.5f32)),
+        .Div(.Saturate(.Uniform(7u32)), .Const(2.0f32)))
+    assert transpile_wgsl(nested)
+        == "((u1234567890 * 0.5) + (clamp(u7, 0.0, 1.0) / 2.0))"
 }

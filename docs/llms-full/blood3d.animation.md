@@ -269,7 +269,10 @@ Registers an action and returns its slot index.
 Evaluates `m` over `clips` into pre-allocated `out` (one blended sample per
 track of the first base action, plus any additive actions).
 
-Allocates zero bytes when `out` already has capacity for the tracks.
+Ordinals within a clip are counted with per-path cursors as tracks are
+visited once per action (O(A*T)); slots in `out` are resolved from a stack
+table built after the first base action. Allocates zero bytes when `out`
+already has capacity for the tracks.
 
 ### `pub fn PoseMixer.update(mut m: PoseMixer, dt: f32, durations: [f32])`
 

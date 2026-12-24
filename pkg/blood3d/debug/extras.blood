@@ -85,15 +85,19 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
     let child_counts = Vec.filled(n, 0u32)
     let first_child = Vec.filled(n, u32.MAX)
     let next_sibling = Vec.filled(n, u32.MAX)
-    let roots: Vec<u32> = Vec.new()
 
     // Build intrusive adjacency list in reverse to preserve ascending order.
+    // Roots go straight onto the traversal stack in the same order as the
+    // original `roots` vector, so no separate `roots` Vec is needed.
+    let stack_id: Vec<u32> = Vec.with_capacity(n)
+    let stack_depth: Vec<u32> = Vec.with_capacity(n)
     let i = n
     while i > 0u64 {
         i -= 1u64
         let p = parents[i]
         if p == u32.MAX || p.to_u64() >= n {
-            roots.push(i.to_u32())
+            stack_id.push(i.to_u32())
+            stack_depth.push(0u32)
         } else {
             let pu = p.to_u64()
             next_sibling[i] = first_child[pu]
@@ -103,17 +107,6 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
     }
 
     let nodes: Vec<InspectorNode> = Vec.with_capacity(n)
-    let stack_id: Vec<u32> = Vec.new()
-    let stack_depth: Vec<u32> = Vec.new()
-    let r = 0u64
-    while r < roots.len() {
-        stack_id.push(roots[r])
-        stack_depth.push(0u32)
-        r += 1u64
-    }
-
-    // Reused across all nodes so a deep tree does not allocate per node.
-    let children: Vec<u32> = Vec.new()
     let max_depth = 0u32
     while stack_id.len() > 0u64 {
         let top = stack_id.len() - 1u64
@@ -125,18 +118,23 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
         let idx = id.to_u64()
         nodes.push(InspectorNode { id, depth, child_count: child_counts[idx] })
 
-        // Collect children and push reversed so first child is popped first.
-        children.clear()
+        // Push the sibling chain directly and reverse just this segment in
+        // place: first child ends on top, with no `children` scratch Vec.
+        let base = stack_id.len()
         let c = first_child[idx]
         while c != u32.MAX {
-            children.push(c)
+            stack_id.push(c)
+            stack_depth.push(depth + 1u32)
             c = next_sibling[c.to_u64()]
         }
-        let k = children.len()
-        while k > 0u64 {
-            k -= 1u64
-            stack_id.push(children[k])
-            stack_depth.push(depth + 1u32)
+        let lo = base
+        let hi = stack_id.len()
+        while lo + 1u64 < hi {
+            let last = hi - 1u64
+            let tmp = stack_id[lo]
+            stack_id[lo] = stack_id[last]
+            stack_id[last] = tmp
+            lo += 1u64
         }
     }
 
@@ -219,16 +217,25 @@ pub fn polar_grid_helper(radius: f32, radials: u32, circles: u32,
         b.line(math.Vec3.ZERO, math.Vec3.new(x, 0.0f32, z), color)
         r += 1u32
     }
-    // Concentric circles.
+    // Concentric circles: one sin/cos table for all `segments` angles,
+    // reused by every circle.
+    let cos_t: Vec<f32> = Vec.with_capacity(segments.to_u64() + 1u64)
+    let sin_t: Vec<f32> = Vec.with_capacity(segments.to_u64() + 1u64)
+    let s = 0u32
+    while s <= segments {
+        let a = two_pi * s.to_f32() / segments.to_f32()
+        cos_t.push(mathdet.cos(a))
+        sin_t.push(mathdet.sin(a))
+        s += 1u32
+    }
     let c = 1u32
     while c <= circles {
         let rad = radius * c.to_f32() / circles.to_f32()
         let s = 0u32
         while s < segments {
-            let a0 = two_pi * s.to_f32() / segments.to_f32()
-            let a1 = two_pi * (s + 1u32).to_f32() / segments.to_f32()
-            let p0 = math.Vec3.new(mathdet.cos(a0) * rad, 0.0f32, mathdet.sin(a0) * rad)
-            let p1 = math.Vec3.new(mathdet.cos(a1) * rad, 0.0f32, mathdet.sin(a1) * rad)
+            let p0 = math.Vec3.new(cos_t[s.to_u64()] * rad, 0.0f32, sin_t[s.to_u64()] * rad)
+            let p1 = math.Vec3.new(cos_t[s.to_u64() + 1u64] * rad, 0.0f32,
+                                   sin_t[s.to_u64() + 1u64] * rad)
             b.line(p0, p1, color)
             s += 1u32
         }

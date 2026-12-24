@@ -9,6 +9,7 @@
 // Loads bench/browser/grid.glb, hands the bytes to Blood and renders it as one
 // instanced draw. The same file is loaded by three-gltf.html with GLTFLoader.
 import { createGlHost } from './gl-host.js';
+import { attachBenchHelpers } from './gl-host-bench.js';
 import { viewProj } from './cam.js';
 
 const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
@@ -21,7 +22,7 @@ function report(obj) {
 
 try {
   let instanceRef = null;
-  const glHost = createGlHost(canvas, () => instanceRef.exports);
+  const glHost = attachBenchHelpers(createGlHost(canvas, () => instanceRef.exports));
   const res = await fetch('./web-gltf.wasm');
   const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
   instanceRef = instance;
@@ -38,31 +39,31 @@ try {
   const session = glHost.gl_create_session(W, H);
   if (!session) throw new Error('no WebGL2 session');
 
-  // Load once: the host caches the decoded frame, so the loop only draws.
+  // Load once: Blood decodes the GLB a single time, uploads the buffers and
+  // reports the encoded image's offset/length in `meta`. The loop only draws.
   // The same 16 floats go to three.js in the other page.
   const vp = new Float32Array(viewProj(W, H));
   const vpPtr = e.blood_alloc(64, 4) >>> 0;
   if (!vpPtr) throw new Error('blood_alloc vp failed');
   new Float32Array(e.memory.buffer, vpPtr, 16).set(vp);
-  const stash = e.blood3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16) >>> 0;
+  const metaPtr = e.blood_alloc(16, 4) >>> 0;
+  if (!metaPtr) throw new Error('blood_alloc meta failed');
+  const stash = e.blood3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16, metaPtr, 4) >>> 0;
   if (!stash) throw new Error('gltf load failed');
   // The browser decodes the PNG: that is what keeps the wasm small.
+  const meta = new Uint32Array(e.memory.buffer, metaPtr, 3);
+  const imgOff = meta[0], imgLen = meta[1], imgCount = meta[2];
   let textured = 0;
-  if (e.blood3d_gltf_image_count(ptr, glb.length) >>> 0 > 0) {
-    const n = e.blood3d_gltf_image_into(ptr, glb.length, 0, 0, 0) >>> 0; // size probe
-    const dst = e.blood_alloc(200000, 4) >>> 0;
-    const got = e.blood3d_gltf_image_into(ptr, glb.length, 0, dst, 200000) >>> 0;
-    if (got) {
-      const png = new Uint8Array(e.memory.buffer, dst, got).slice();
-      const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
-      const cv = document.createElement('canvas');
-      cv.width = bmp.width; cv.height = bmp.height;
-      const ctx = cv.getContext('2d');
-      ctx.drawImage(bmp, 0, 0);
-      const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
-      textured = glHost.gl_stash_texture(session, stash, bmp.width, bmp.height, data) >>> 0;
-    }
-    console.log('image bytes', n, 'copied', got, 'textured', textured);
+  if (imgCount > 0 && imgLen > 0) {
+    const png = new Uint8Array(e.memory.buffer, ptr + imgOff, imgLen).slice();
+    const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    textured = glHost.gl_stash_texture(session, stash, bmp.width, bmp.height, data) >>> 0;
+    console.log('image bytes', imgLen, 'copied', imgLen, 'textured', textured);
   }
   const frame = () => e.blood3d_gltf_draw(session, stash) >>> 0;
 

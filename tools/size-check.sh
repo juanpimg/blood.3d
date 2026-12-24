@@ -1,7 +1,7 @@
 #!/bin/sh
 # size-check: brotli size of one wasm artifact against one size-budget entry.
 #
-#   tools/size-check.sh [--enforce] [--id B-WASM-BASE] [WASM]
+#   tools/size-check.sh [--enforce] [--id B-WASM-BASE] [--brotli SIZEFILE] [WASM]
 #
 # Without --id the entry is selected by matching `artifact` against WASM (exact
 # relative path or basename); when several entries share an artifact the
@@ -14,9 +14,15 @@ set -eu
 cd "$(dirname "$0")/.."
 enforce=0
 id=""
+brotli_file=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --enforce) enforce=1; shift ;;
+        --brotli)
+            [ "$#" -ge 2 ] || { echo "size-check: --brotli needs a file" >&2; exit 2; }
+            brotli_file=$2
+            shift 2
+            ;;
         --id)
             [ "$#" -ge 2 ] || { echo "size-check: --id needs a value" >&2; exit 2; }
             id=$2
@@ -72,7 +78,12 @@ state=${rest%% *}
 rest=${rest#* }
 entry_id=${rest%% *}
 quality=${rest#* }
-actual=$(brotli -q "$quality" -c "$wasm" | wc -c | tr -d ' ')
+if [ -n "$brotli_file" ]; then
+    [ -f "$brotli_file" ] || { echo "size-check: missing $brotli_file" >&2; exit 2; }
+    actual=$(tr -d ' \n' < "$brotli_file")
+else
+    actual=$(brotli -q "$quality" -c "$wasm" | wc -c | tr -d ' ')
+fi
 echo "size: $entry_id brotli=$actual ceiling=$ceiling state=$state"
 if [ "$actual" -gt "$ceiling" ]; then
     if [ "$enforce" -eq 1 ] || [ "$state" != "provisional" ]; then

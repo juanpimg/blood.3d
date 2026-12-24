@@ -11,12 +11,17 @@ namespace blood3d.material
 pub struct MaterialStore {
     items: blood3d.core.Arena<Material>
     users: Vec<u32>
+    // Parallels `users`: true exactly when the arena holds a live material at
+    // that slot. Lets `trim_users` find the high-water mark of live slots
+    // without rescanning the whole arena.
+    slot_live: Vec<bool>
     revision: u32
 }
 
 /// Empty store.
 pub fn MaterialStore.new() -> MaterialStore {
-    MaterialStore { items: blood3d.core.Arena<Material>.new(), users: Vec.new(), revision: 0u32 }
+    MaterialStore { items: blood3d.core.Arena<Material>.new(), users: Vec.new(),
+        slot_live: Vec.new(), revision: 0u32 }
 }
 
 /// Stores `m` by value (it is `Copy`, so the caller keeps its own) with one user.
@@ -24,6 +29,7 @@ pub fn MaterialStore.insert(mut s: MaterialStore, m: Material) -> MaterialId {
     let h = s.items.insert(m)
     grow_users(mut s, h.index.to_u64())
     s.users[h.index.to_u64()] = 1u32
+    s.slot_live[h.index.to_u64()] = true
     s.revision += 1u32
     MaterialId { h }
 }
@@ -60,21 +66,25 @@ pub fn MaterialStore.gc(mut s: MaterialStore) -> u64 {
     s.items.for_each { h, _ => if s.users[h.index.to_u64()] == 0u32 { dead.push(h) } }
     let freed = 0u64
     for i in 0..dead.len() {
-        if s.items.remove(dead[i]).is_some() { freed += 1u64 }
+        if s.items.remove(dead[i]).is_some() {
+            s.slot_live[dead[i].index.to_u64()] = false
+            freed += 1u64
+        }
     }
     s.trim_users()
     if freed > 0u64 { s.revision += 1u32 }
     freed
 }
 
-/// Truncates trailing `users` slots that no live material can reach.
+/// Truncates trailing `users` slots that no live material can reach. Each slot
+/// is stepped down once, so this is O(1) amortized instead of O(arena).
 fn MaterialStore.trim_users(mut s: MaterialStore) {
-    let needed = 0u64
-    s.items.for_each { h, _ =>
-        let end = h.index.to_u64() + 1u64
-        if end > needed { needed = end }
+    let needed = s.users.len()
+    while needed > 0u64 && !s.slot_live[needed - 1u64] { needed -= 1u64 }
+    if s.users.len() > needed {
+        s.users.truncate(needed)
+        s.slot_live.truncate(needed)
     }
-    if s.users.len() > needed { s.users.truncate(needed) }
 }
 
 /// The store's revision: it rises with insert, retain/release and a gc that freed
@@ -107,6 +117,7 @@ pub fn MaterialStore.close(mut s: MaterialStore) -> MaterialAudit {
     let audit = MaterialAudit { live: s.items.len(), users }
     s.items.clear()
     s.users.clear()
+    s.slot_live.clear()
     s.revision += 1u32
     audit
 }
@@ -126,4 +137,5 @@ fn grow_users(mut s: MaterialStore, slot: u64) {
     let need = slot + 1u64 - s.users.len()
     let extra = Vec.filled(need, 0u32)
     s.users.append_copy(extra)
+    s.slot_live.append_copy(Vec.filled(need, false))
 }

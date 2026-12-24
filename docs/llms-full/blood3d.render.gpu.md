@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 109 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 110 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -36,6 +36,7 @@ Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebG
 **Miembros:**
 
 - `bytes_uploaded`: Total bytes uploaded across all updates.
+- `index`: Side index from CPU attribute id to the index in `entries`.
 - `uploads`: Total uploads performed.
 
 ### `pub fn AttributeMirror.len(m: AttributeMirror) -> u64`
@@ -149,6 +150,7 @@ Pure mirror tracking GPU texture uploads (`WebGLTextures`).
 
 **Miembros:**
 
+- `index`: Side index from CPU texture id to the index in `entries`.
 - `resident_bytes`: Total resident texture bytes.
 - `uploads`: Total texture uploads performed.
 
@@ -374,6 +376,7 @@ be verified on a machine with no GPU at all.
 - `bytes_uploaded`: Bytes the frame would upload (uniforms plus changed geometry).
 - `pipeline_switches`: Pipeline switches between consecutive draws (a sorting quality metric).
 - `skipped`: Draws whose pipeline could not be created.
+- `uploaded_geometry`: Geometry ids whose index range was already counted in `bytes_uploaded`.
 
 ### `pub fn FrameRecording.bind_groups(r: FrameRecording) -> u64`
 
@@ -444,6 +447,11 @@ actually pay for. Geometry that has not changed since `geometry_revision`
 is not re-uploaded, which is where most of the per-frame CPU cost of a
 naive port goes.
 
+`bytes_uploaded` counts each distinct `geometry.index` once per structural
+revision (using the first draw's `index_count * 4` for that geometry), not
+once per draw: draws sharing a geometry share one index upload. The vertex
+stream is counted by the geometry mirror, not here.
+
 ## `pkg/blood3d/render/gpu/resources.blood`
 
 ### `pub struct GpuResources`
@@ -464,6 +472,7 @@ never reaches `progs[id - 1]`.
 
 - `bytes`: Bytes currently resident.
 - `geometry_revision`: `structural_revision` the buffers were uploaded at.
+- `pipeline_index`: Side index from `PipelineKey` to the index in `pipelines`.
 - `pipeline_revision`: `revision` the pipelines were built at.
 
 ### `pub fn GpuResources.add_buffer(mut r: GpuResources, bytes: u64, kind: BufferKind, ) -> Option<GpuBuffer>`
@@ -740,6 +749,15 @@ error. Index data and the packed mat4 instance stream are bounded by
 `maxBufferSize`; `max_storage_buffers` limits shader-stage bindings, not the
 number of instances in one draw. The host replays `commands` through its
 WebGPU backend; the planner itself is verified without hardware.
+
+### `pub fn WebGpuBackend.encode_into( adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc, mut sub: WebGpuSubmission, ) fails { GpuRenderError }`
+
+Encodes into a caller-owned `sub`, reusing `sub.commands`' capacity across
+frames so a warmed host performs zero allocations.
+
+Validation, draw/instance counting and command emission happen in a single
+pass over `rec.draws`; `sub.commands` is cleared first and stays empty when
+validation fails.
 
 ### `pub struct WebGpuLimits`
 

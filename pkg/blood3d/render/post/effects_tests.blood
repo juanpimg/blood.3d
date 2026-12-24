@@ -48,3 +48,24 @@ test "c1-10: ssao_pass darkens center pit and outline_pass marks mask border" {
     let corner = dst.get_clamped(0i32, 0i32)
     assert corner[0] == 0.0f32
 }
+
+test "c1-10: ssao_pass_into reuses an external output buffer with zero allocations" {
+    let depth = Vec.filled(25u64, 1.0f32)
+    depth[12u64] = 2.0f32
+    let params = SsaoParams { radius: 1i32, bias: 0.01f32, intensity: 1.0f32 }
+    let expected = ssao_pass(depth.view_of(), 5u32, 5u32, params)
+    let out: Vec<f32> = Vec.filled(25u64, 0.0f32)
+    assert alloc_free_ssao(depth.view_of(), 5u32, 5u32, params, mut out) > 0.0f32
+    let i = 0u64
+    while i < expected.len() {
+        assert out[i] == expected[i]
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_ssao(depth: [f32], width: u32, height: u32,
+                        params: SsaoParams, mut out: Vec<f32>) -> f32 {
+    ssao_pass_into(depth, width, height, params, mut out)
+    out[0u64]
+}

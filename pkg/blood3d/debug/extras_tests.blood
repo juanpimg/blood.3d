@@ -89,3 +89,47 @@ test "debug regression: InspectorSnapshot detects parent cycles" {
     assert s3.nodes.len() == 0u64
     assert s3.max_depth == 0u32
 }
+
+test "debug regression: InspectorSnapshot preserves ascending pre-order across roots" {
+    // Roots 0 and 3; children of 0 are 1, 2; child of 1 is 4; child of 3 is 5.
+    let parents: Vec<u32> = [u32.MAX, 0u32, 0u32, u32.MAX, 1u32, 3u32]
+    let snap = InspectorSnapshot.from_parents(parents.view_of())
+    assert snap.nodes.len() == 6u64
+    assert snap.max_depth == 2u32
+    let want_ids: Vec<u32> = [0u32, 1u32, 4u32, 2u32, 3u32, 5u32]
+    let want_depth: Vec<u32> = [0u32, 1u32, 2u32, 1u32, 0u32, 1u32]
+    let i = 0u64
+    while i < want_ids.len() {
+        assert snap.nodes[i].id == want_ids[i]
+        assert snap.nodes[i].depth == want_depth[i]
+        i += 1u64
+    }
+}
+
+test "debug regression: polar grid circle vertices match direct sin/cos expressions" {
+    let white = blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }
+    let radius = 5.0f32
+    let segments = 16u32
+    let circles = 3u32
+    let g = polar_grid_helper(radius, 0u32, circles, segments, white)?
+    assert g.vertex_count() == circles * segments * 2u32
+    let two_pi = 6.283185307179586f32
+    let s = 0u32
+    while s < segments {
+        let c = 1u32
+        while c <= circles {
+            let rad = radius * c.to_f32() / circles.to_f32()
+            let a0 = two_pi * s.to_f32() / segments.to_f32()
+            let a1 = two_pi * (s + 1u32).to_f32() / segments.to_f32()
+            let base_v = ((c - 1u32) * segments + s) * 2u32
+            let got0 = position_of(g, base_v)
+            let got1 = position_of(g, base_v + 1u32)
+            assert got0.x == mathdet.cos(a0) * rad
+            assert got0.z == mathdet.sin(a0) * rad
+            assert got1.x == mathdet.cos(a1) * rad
+            assert got1.z == mathdet.sin(a1) * rad
+            c += 1u32
+        }
+        s += 1u32
+    }
+}

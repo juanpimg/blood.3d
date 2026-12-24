@@ -86,10 +86,18 @@ pub struct Geometry {
     users: u32
     revision: u32
     growths: u32
+    // Cached attribute offsets, resolved once from `layout` so per-vertex
+    // reads avoid rescanning the attribute list.
+    pos_offset: Option<u32>
+    normal_offset: Option<u32>
+    uv0_offset: Option<u32>
 }
 
 /// Empty triangle geometry with `layout` and no vertices.
 pub fn Geometry.new(move layout: VertexLayout) -> Geometry {
+    let pos_offset = layout.offset_of(Semantic.Position)
+    let normal_offset = layout.offset_of(Semantic.Normal)
+    let uv0_offset = layout.offset_of(Semantic.Uv0)
     Geometry {
         vertices: Vec.new()
         indices: Vec.new()
@@ -102,6 +110,9 @@ pub fn Geometry.new(move layout: VertexLayout) -> Geometry {
         users: 1u32
         revision: 0u32
         growths: 0u32
+        pos_offset
+        normal_offset
+        uv0_offset
     }
 }
 
@@ -128,7 +139,7 @@ pub fn Geometry.push_vertex(mut g: Geometry, bytes: [u8]) fails { GeometryError 
     if g.vertices.cap() != cap { g.growths += 1u32 }
     g.vertex_count += 1u32
     g.revision += 1u32
-    if g.layout.offset_of(Semantic.Position) is .Some(offset) {
+    if g.pos_offset is .Some(offset) {
         let p = math.Vec3.new(
             read_f32(bytes, offset.to_u64()),
             read_f32(bytes, offset.to_u64() + 4u64),
@@ -197,7 +208,7 @@ pub fn Geometry.set_topology(mut g: Geometry, t: Topology) {
 
 /// Rebuilds the tight bounds from the position attribute of every vertex.
 pub fn Geometry.recompute_bounds(mut g: Geometry) -> math.Aabb {
-    let b = compute_bounds(g.vertices.view_of(), g.layout)
+    let b = bounds_at(g.vertices.view_of(), g.layout.stride().to_u64(), g.pos_offset)
     g.bounds = b
     b
 }
@@ -214,7 +225,7 @@ pub fn Geometry.max_index(g: Geometry) -> u32 { g.max_index }
 /// has no `Position` attribute.
 pub fn Geometry.position(g: Geometry, i: u32) -> Option<math.Vec3> {
     if i >= g.vertex_count { return .None }
-    let offset = match g.layout.offset_of(Semantic.Position) {
+    let offset = match g.pos_offset {
         .Some(o) => o
         .None => return .None,
     }
@@ -228,7 +239,7 @@ pub fn Geometry.position(g: Geometry, i: u32) -> Option<math.Vec3> {
 /// no `Normal` attribute.
 pub fn Geometry.normal(g: Geometry, i: u32) -> Option<math.Vec3> {
     if i >= g.vertex_count { return .None }
-    let offset = match g.layout.offset_of(Semantic.Normal) {
+    let offset = match g.normal_offset {
         .Some(o) => o
         .None => return .None,
     }
@@ -242,7 +253,7 @@ pub fn Geometry.normal(g: Geometry, i: u32) -> Option<math.Vec3> {
 /// no `Uv0` attribute.
 pub fn Geometry.uv0(g: Geometry, i: u32) -> Option<math.Vec2> {
     if i >= g.vertex_count { return .None }
-    let offset = match g.layout.offset_of(Semantic.Uv0) {
+    let offset = match g.uv0_offset {
         .Some(o) => o
         .None => return .None,
     }
@@ -276,31 +287,31 @@ pub fn Geometry.release(mut g: Geometry) -> u32 {
     g.users
 }
 
-/// Reads a little-endian `f32` at `at` in `bytes`.
+/// Reads a little-endian `f32` at `at` in `bytes`. Uses the byte-load intrinsic
+/// (bit-exact and unaligned) rather than a 16-byte SIMD load, which would read
+/// past the end of a 24-byte stride vertex's normal on the last vertex.
 fn read_f32(bytes: [u8], at: u64) -> f32 {
-    let bits = 0u32
-    let i = 0u64
-    while i < 4u64 {
-        bits = bits | (bytes[at + i].to_u32() << (i * 8u64).to_u32())
-        i += 1u64
-    }
-    std.f32.from_bits(bits)
+    std.f32.from_bits(std.bytes.load_u32_le(bytes, at))
 }
 
 /// Bounds of the stream, reading the `Position` attribute of the layout. An
 /// empty stream, or one without `Position`, gives `Aabb.EMPTY`.
 pub fn compute_bounds(vertices: [u8], layout: VertexLayout) -> math.Aabb {
-    let offset = match layout.offset_of(Semantic.Position) {
+    bounds_at(vertices, layout.stride().to_u64(), layout.offset_of(Semantic.Position))
+}
+
+/// Bounds of `vertices` given an already resolved position offset.
+fn bounds_at(vertices: [u8], stride: u64, offset: Option<u32>) -> math.Aabb {
+    let pos_offset = match offset {
         .Some(o) => o
         .None => return math.Aabb.EMPTY,
     }
-    let stride = layout.stride().to_u64()
     if stride == 0u64 { return math.Aabb.EMPTY }
     let count = vertices.len() / stride
     let b = math.Aabb.EMPTY
     let i = 0u64
     while i < count {
-        let base = i * stride + offset.to_u64()
+        let base = i * stride + pos_offset.to_u64()
         b = b.expand(math.Vec3.new(read_f32(vertices, base),
             read_f32(vertices, base + 4u64), read_f32(vertices, base + 8u64)))
         i += 1u64

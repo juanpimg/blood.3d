@@ -45,7 +45,17 @@ pub fn TextureError.b3d_id(e: TextureError) -> str {
 /// Converts one RGBE (Radiance 4-byte shared exponent) pixel to linear RGB.
 pub fn rgbe_to_linear(r: u8, g: u8, b: u8, e: u8) -> [f32; 3] {
     if e == 0u8 { return [0.0f32, 0.0f32, 0.0f32] }
-    let scale = std.f32.pow(2.0f32, e.to_f32() - 136.0f32)
+    // `2^(e-136)` for e in 1..=255 lies in [-135, 119], fully representable as
+    // an exact binary f32 (normal for e >= 11, subnormal below). Building the
+    // exponent bits directly avoids calling pow once per pixel while remaining
+    // bit-exact to `std.f32.pow(2.0, e - 136)` for every e.
+    let k = e.to_i32() - 136i32
+    let bits = if k >= -126i32 {
+        (k + 127i32).to_u32() << 23u32
+    } else {
+        1u32 << ((k + 149i32).to_u32())
+    }
+    let scale = std.f32.from_bits(bits)
     [r.to_f32() * scale, g.to_f32() * scale, b.to_f32() * scale]
 }
 

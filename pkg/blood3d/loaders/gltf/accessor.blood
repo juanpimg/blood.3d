@@ -215,20 +215,29 @@ fn read_floats(raw: RawDoc, accessor: u32, bin: [u8], comp: u32) -> Vec<f32> fai
     } else if acc.count > saturating_add(saturating_mul(bin.len(), 4u64), 1024u64) {
         fail GltfError.AccessorOutOfRange { accessor, wanted: acc.count, available: bin.len() }
     }
+    read_floats_of_span(raw, accessor, acc, span, bin, comp)?
+}
+
+/// Reads validated float data for `accessor` given its resolved `span`.
+fn read_floats_of_span(raw: RawDoc, accessor: u32, acc: RawAccessor, span: Option<Span>,
+                       bin: [u8], comp: u32) -> Vec<f32> fails { GltfError } {
     let cap = if span is .Some(s) { saturating_mul(s.count, comp.to_u64()) }
         else { saturating_mul(acc.count, comp.to_u64()) }
     let out = Vec.with_capacity<f32>(cap)
     if span is .Some(s) {
         let width = comp.to_u64() * 4u64
         let step = if s.stride == 0u64 { width } else { s.stride }
+        // Advance an explicit cursor: for tightly packed data (`step == width`)
+        // this walks contiguous little-endian f32 words with intrinsic loads.
+        let at = s.start
         let i = 0u64
         while i < s.count {
-            let at = s.start + i * step
             let lane = 0u64
             while lane < comp.to_u64() {
-                out.push(f32_at(bin, at + lane * 4u64))
+                out.push(std.f32.from_bits(std.bytes.load_u32_le(bin, at + lane * 4u64)))
                 lane += 1u64
             }
+            at += step
             i += 1u64
         }
     } else {
@@ -350,7 +359,7 @@ fn apply_sparse_joints(raw: RawDoc, accessor: u32, acc_count: u64,
 fn read_weights(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<f32> fails { GltfError } {
     let s = span_of(raw, accessor, bin)?
     if s.component == 5126u32 {
-        return read_floats(raw, accessor, bin, 4u32)?
+        return read_floats_of_span(raw, accessor, raw.accessors[accessor], .Some(s), bin, 4u32)?
     }
     if s.component != 5121u32 && s.component != 5123u32 {
         fail GltfError.UnsupportedComponent { component_type: s.component }
@@ -453,10 +462,7 @@ fn apply_sparse_indices(raw: RawDoc, accessor: u32, acc_count: u64,
 /// Little-endian `u32` at `at`.
 pub fn u32_at(b: [u8], at: u64) -> u32 {
     if at > b.len() || b.len() - at < 4u64 { return 0u32 }
-    b[at].to_u32()
-        | (b[at + 1u64].to_u32() << 8u32)
-        | (b[at + 2u64].to_u32() << 16u32)
-        | (b[at + 3u64].to_u32() << 24u32)
+    std.bytes.load_u32_le(b, at)
 }
 
 /// Little-endian `u32` at `at` reinterpreted as `f32`.
@@ -467,7 +473,7 @@ pub fn f32_at(b: [u8], at: u64) -> f32 {
 /// Little-endian `u16` at `at`.
 pub fn u16_at(b: [u8], at: u64) -> u16 {
     if at > b.len() || b.len() - at < 2u64 { return 0u16 }
-    b[at].to_u16() | (b[at + 1u64].to_u16() << 8u16)
+    std.bytes.load_u16_le(b, at)
 }
 
 /// Saturating u64 addition for diagnostic `wanted` fields.

@@ -22,6 +22,28 @@ test "m7: AttributeMirror and TextureMirror skip unchanged versions" {
     assert tm.sync(7u32, 1u64, 1024u64, false) == false
     assert tm.sync(7u32, 1u64, 1365u64, true) == true
     assert tm.uploads == 2u64 && tm.resident_bytes == 1365u64
+    // A size change with the same version and mip flag must still upload.
+    assert tm.sync(7u32, 1u64, 2048u64, true) == true
+    assert tm.sync(7u32, 1u64, 2048u64, true) == false
+    assert tm.uploads == 3u64 && tm.resident_bytes == 2048u64
+}
+
+test "m7: mirrors track hundreds of ids without confusing entries" {
+    let am = AttributeMirror.new()
+    let tm = TextureMirror.new()
+    let i = 0u32
+    while i < 256u32 {
+        assert am.sync(i, 1u64, i.to_u64() * 4u64 + 4u64) == true
+        assert tm.sync(i, 1u64, i.to_u64() * 8u64 + 8u64, false) == true
+        i += 1u32
+    }
+    assert am.len() == 256u64 && tm.len() == 256u64
+    assert am.sync(255u32, 1u64, 1024u64) == false
+    assert tm.sync(255u32, 1u64, 2048u64, false) == false
+    assert am.sync(255u32, 2u64, 2048u64) == true
+    assert tm.sync(255u32, 2u64, 2048u64, true) == true
+    assert am.uploads == 257u64
+    assert tm.uploads == 257u64
 }
 
 test "m7: FrameLoop clamps delta and accumulates fixed ticks" {

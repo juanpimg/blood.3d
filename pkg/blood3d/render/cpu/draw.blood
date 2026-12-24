@@ -260,6 +260,31 @@ priv fn include_edge_f64(e: f64, dx: f64, dy: f64) -> bool {
     e == 0.0f64 && top_left(dx, dy)
 }
 
+/// Which per-fragment attributes a draw actually reads.
+///
+/// `Surface` carries normal, UV and vertex color, but any of them can be dead
+/// for a given `(ShadeMaterial, BaseColorMap)`: skipping their perspective-
+/// correct interpolation saves work without changing any live value.
+@derive(Copy)
+priv struct AttrNeed {
+    priv normal: bool
+    priv uv: bool
+    priv color: bool
+}
+
+/// Computes the live attribute mask of `state` once per draw.
+priv fn attr_needs(state: DrawState) -> AttrNeed {
+    let shading = state.material.shading
+    AttrNeed {
+        normal: shading == blood3d.material.ShadingModel.Normal
+            || shading == blood3d.material.ShadingModel.Lambert
+            || shading == blood3d.material.ShadingModel.Phong
+            || shading == blood3d.material.ShadingModel.Pbr
+        uv: state.base_color_map.present
+        color: state.material.vertex_colors
+    }
+}
+
 /// Rasterizes one front-facing piece and shades its fragments.
 priv fn shade_piece(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: SnapV, b: SnapV, c: SnapV, stats0: DrawStats) -> DrawStats {
     let stats = stats0
@@ -281,6 +306,8 @@ priv fn shade_piece(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: S
     let box = bounds_of(p0, p1, p2, state, fb)
     if !box.ok { return stats }
     stats.pieces += 1u64
+    let needs = attr_needs(state)
+    let lc = LightingConst.of(state.lighting, state.material)
     let w = fb.width().to_u64()
     let py = box.y0
     while py <= box.y1 {
@@ -290,7 +317,7 @@ priv fn shade_piece(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: S
             let e1 = edge_at(p2, p0, px, py)
             let e2 = edge_at(p0, p1, px, py)
             if include_edge_f64(e0, dx1, dy1) && include_edge_f64(e1, dx2, dy2) && include_edge_f64(e2, dx0, dy0) {
-                stats = shade_pixel(mut fb, state, tex_bytes, p0, p1, p2, e0, e1, e2, inv_area, px, py, w, stats)
+                stats = shade_pixel(mut fb, state, tex_bytes, needs, lc, p0, p1, p2, e0, e1, e2, inv_area, px, py, w, stats)
             }
             px += 1i64
         }
@@ -300,7 +327,7 @@ priv fn shade_piece(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: S
 }
 
 /// Shades and writes one covered pixel of the piece, updating `stats`.
-priv fn shade_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], p0: SnapV, p1: SnapV, p2: SnapV, e0: f64, e1: f64, e2: f64, inv_area: f64, px: i64, py: i64, w: u64, stats0: DrawStats) -> DrawStats {
+priv fn shade_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], needs: AttrNeed, lc: LightingConst, p0: SnapV, p1: SnapV, p2: SnapV, e0: f64, e1: f64, e2: f64, inv_area: f64, px: i64, py: i64, w: u64, stats0: DrawStats) -> DrawStats {
     let stats = stats0
     let l0 = e0 * inv_area
     let l1 = e1 * inv_area
@@ -318,32 +345,48 @@ priv fn shade_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], p0: 
         return stats
     }
     // Perspective-correct attribute interpolation: weight by 1/w, then divide
-    // by the interpolated 1/w.
-    let iw = l0 * p0.inv_w + l1 * p1.inv_w + l2 * p2.inv_w
-    let iw_num = if iw == 0.0f64 { 1.0f64 } else { iw }
-    let inv = 1.0f64 / iw_num
-    let w0 = l0 * p0.inv_w * inv
-    let w1 = l1 * p1.inv_w * inv
-    let w2 = l2 * p2.inv_w * inv
-    let surface = Surface {
-        normal: [
-            narrow(w0 * p0.normal[0].to_f64() + w1 * p1.normal[0].to_f64() + w2 * p2.normal[0].to_f64())
-            narrow(w0 * p0.normal[1].to_f64() + w1 * p1.normal[1].to_f64() + w2 * p2.normal[1].to_f64())
-            narrow(w0 * p0.normal[2].to_f64() + w1 * p1.normal[2].to_f64() + w2 * p2.normal[2].to_f64())
-        ]
-        uv: [
-            narrow(w0 * p0.uv[0].to_f64() + w1 * p1.uv[0].to_f64() + w2 * p2.uv[0].to_f64())
-            narrow(w0 * p0.uv[1].to_f64() + w1 * p1.uv[1].to_f64() + w2 * p2.uv[1].to_f64())
-        ]
-        color: [
-            narrow(w0 * p0.color[0].to_f64() + w1 * p1.color[0].to_f64() + w2 * p2.color[0].to_f64())
-            narrow(w0 * p0.color[1].to_f64() + w1 * p1.color[1].to_f64() + w2 * p2.color[1].to_f64())
-            narrow(w0 * p0.color[2].to_f64() + w1 * p1.color[2].to_f64() + w2 * p2.color[2].to_f64())
-        ]
-        depth: zf
+    // by the interpolated 1/w. When no attribute is live, the whole division is
+    // skipped; live attributes use the exact original expression and order.
+    let surface = if needs.normal || needs.uv || needs.color {
+        let iw = l0 * p0.inv_w + l1 * p1.inv_w + l2 * p2.inv_w
+        let iw_num = if iw == 0.0f64 { 1.0f64 } else { iw }
+        let inv = 1.0f64 / iw_num
+        let w0 = l0 * p0.inv_w * inv
+        let w1 = l1 * p1.inv_w * inv
+        let w2 = l2 * p2.inv_w * inv
+        Surface {
+            normal: if needs.normal {
+                [
+                    narrow(w0 * p0.normal[0].to_f64() + w1 * p1.normal[0].to_f64() + w2 * p2.normal[0].to_f64())
+                    narrow(w0 * p0.normal[1].to_f64() + w1 * p1.normal[1].to_f64() + w2 * p2.normal[1].to_f64())
+                    narrow(w0 * p0.normal[2].to_f64() + w1 * p1.normal[2].to_f64() + w2 * p2.normal[2].to_f64())
+                ]
+            } else { [0.0f32, 0.0f32, 1.0f32] }
+            uv: if needs.uv {
+                [
+                    narrow(w0 * p0.uv[0].to_f64() + w1 * p1.uv[0].to_f64() + w2 * p2.uv[0].to_f64())
+                    narrow(w0 * p0.uv[1].to_f64() + w1 * p1.uv[1].to_f64() + w2 * p2.uv[1].to_f64())
+                ]
+            } else { [0.0f32, 0.0f32] }
+            color: if needs.color {
+                [
+                    narrow(w0 * p0.color[0].to_f64() + w1 * p1.color[0].to_f64() + w2 * p2.color[0].to_f64())
+                    narrow(w0 * p0.color[1].to_f64() + w1 * p1.color[1].to_f64() + w2 * p2.color[1].to_f64())
+                    narrow(w0 * p0.color[2].to_f64() + w1 * p1.color[2].to_f64() + w2 * p2.color[2].to_f64())
+                ]
+            } else { [1.0f32, 1.0f32, 1.0f32] }
+            depth: zf
+        }
+    } else {
+        Surface {
+            normal: [0.0f32, 0.0f32, 1.0f32]
+            uv: [0.0f32, 0.0f32]
+            color: [1.0f32, 1.0f32, 1.0f32]
+            depth: zf
+        }
     }
     let mat = apply_base_color_map(state.material, state.base_color_map, tex_bytes, surface.uv)
-    let color = shade_surface(surface, mat, state.lighting)
+    let color = shade_surface_pre(surface, mat, lc)
     if !alpha_passes(color[3], state.alpha_mode, state.alpha_cutoff) {
         stats.alpha_rejected += 1u64
         return stats
@@ -390,6 +433,8 @@ pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: Cli
     let oy = state.row_origin.to_i64()
     let py0 = imax(vy0, oy)
     let py1 = imin(vy1, oy + fy1)
+    let needs = attr_needs(state)
+    let lc = LightingConst.of(state.lighting, state.material)
     let i = 0i64
     while i <= n {
         let t = i.to_f64() / n.to_f64()
@@ -397,7 +442,7 @@ pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: Cli
         let py = std.f64.floor(a.y + dy * t).to_i64()
         if px >= imax(vx0, 0i64) && px <= imin(vx1, fx1)
             && py >= py0 && py <= py1 {
-            stats = shade_line_pixel(mut fb, state, tex_bytes, a, b, t, px, py, w, stats)
+            stats = shade_line_pixel(mut fb, state, tex_bytes, needs, lc, a, b, t, px, py, w, stats)
         }
         i += 1i64
     }
@@ -405,7 +450,7 @@ pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: Cli
 }
 
 /// Shades one pixel of a line segment at parameter `t`.
-priv fn shade_line_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: SnapV, b: SnapV, t: f64, px: i64, py: i64, w: u64, stats0: DrawStats) -> DrawStats {
+priv fn shade_line_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], needs: AttrNeed, lc: LightingConst, a: SnapV, b: SnapV, t: f64, px: i64, py: i64, w: u64, stats0: DrawStats) -> DrawStats {
     let stats = stats0
     let z = a.z + (b.z - a.z) * t
     let zf = narrow(z)
@@ -418,29 +463,44 @@ priv fn shade_line_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8],
         stats.depth_rejected += 1u64
         return stats
     }
-    let iw = a.inv_w + (b.inv_w - a.inv_w) * t
-    let inv = if iw == 0.0f64 { 1.0f64 } else { 1.0f64 / iw }
-    let w0 = (1.0f64 - t) * a.inv_w * inv
-    let w1 = t * b.inv_w * inv
-    let surface = Surface {
-        normal: [
-            narrow(w0 * a.normal[0].to_f64() + w1 * b.normal[0].to_f64())
-            narrow(w0 * a.normal[1].to_f64() + w1 * b.normal[1].to_f64())
-            narrow(w0 * a.normal[2].to_f64() + w1 * b.normal[2].to_f64())
-        ]
-        uv: [
-            narrow(w0 * a.uv[0].to_f64() + w1 * b.uv[0].to_f64())
-            narrow(w0 * a.uv[1].to_f64() + w1 * b.uv[1].to_f64())
-        ]
-        color: [
-            narrow(w0 * a.color[0].to_f64() + w1 * b.color[0].to_f64())
-            narrow(w0 * a.color[1].to_f64() + w1 * b.color[1].to_f64())
-            narrow(w0 * a.color[2].to_f64() + w1 * b.color[2].to_f64())
-        ]
-        depth: zf
+    let surface = if needs.normal || needs.uv || needs.color {
+        let iw = a.inv_w + (b.inv_w - a.inv_w) * t
+        let inv = if iw == 0.0f64 { 1.0f64 } else { 1.0f64 / iw }
+        let w0 = (1.0f64 - t) * a.inv_w * inv
+        let w1 = t * b.inv_w * inv
+        Surface {
+            normal: if needs.normal {
+                [
+                    narrow(w0 * a.normal[0].to_f64() + w1 * b.normal[0].to_f64())
+                    narrow(w0 * a.normal[1].to_f64() + w1 * b.normal[1].to_f64())
+                    narrow(w0 * a.normal[2].to_f64() + w1 * b.normal[2].to_f64())
+                ]
+            } else { [0.0f32, 0.0f32, 1.0f32] }
+            uv: if needs.uv {
+                [
+                    narrow(w0 * a.uv[0].to_f64() + w1 * b.uv[0].to_f64())
+                    narrow(w0 * a.uv[1].to_f64() + w1 * b.uv[1].to_f64())
+                ]
+            } else { [0.0f32, 0.0f32] }
+            color: if needs.color {
+                [
+                    narrow(w0 * a.color[0].to_f64() + w1 * b.color[0].to_f64())
+                    narrow(w0 * a.color[1].to_f64() + w1 * b.color[1].to_f64())
+                    narrow(w0 * a.color[2].to_f64() + w1 * b.color[2].to_f64())
+                ]
+            } else { [1.0f32, 1.0f32, 1.0f32] }
+            depth: zf
+        }
+    } else {
+        Surface {
+            normal: [0.0f32, 0.0f32, 1.0f32]
+            uv: [0.0f32, 0.0f32]
+            color: [1.0f32, 1.0f32, 1.0f32]
+            depth: zf
+        }
     }
     let mat = apply_base_color_map(state.material, state.base_color_map, tex_bytes, surface.uv)
-    let color = shade_surface(surface, mat, state.lighting)
+    let color = shade_surface_pre(surface, mat, lc)
     if !alpha_passes(color[3], state.alpha_mode, state.alpha_cutoff) {
         stats.alpha_rejected += 1u64
         return stats
@@ -533,6 +593,7 @@ pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: Cl
     let y1 = imin(imin(cy + hi, vy1), oy + fb.height().to_i64() - 1i64)
     if x0 > x1 || y0 > y1 { return stats }
     let w = fb.width().to_u64()
+    let lc = LightingConst.of(state.lighting, state.material)
     let py = y0
     while py <= y1 {
         let px = x0
@@ -544,7 +605,7 @@ pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: Cl
             if keep {
                 let surface = Surface { normal: p.normal, uv: p.uv, color: p.color, depth: zf }
                 let mat = apply_base_color_map(state.material, state.base_color_map, tex_bytes, surface.uv)
-                let color = shade_surface(surface, mat, state.lighting)
+                let color = shade_surface_pre(surface, mat, lc)
                 if alpha_passes(color[3], state.alpha_mode, state.alpha_cutoff) {
                     if state.depth_write { fb.depth.values[at] = zf }
                     write_pixel(mut fb, at * 4u64, color, state.blend)

@@ -130,6 +130,60 @@ pub fn BaseColorMap.none() -> BaseColorMap {
     }
 }
 
+/// Per-draw lighting and material constants that do not depend on the fragment.
+///
+/// Precomputing them once keeps the exact f32 arithmetic order of the original
+/// formulas while removing repeated normalization, division and `mathdet.pow`
+/// setup from every shaded pixel.
+@derive(Copy)
+pub struct LightingConst {
+    /// Unit direction from the surface to the light, in world space.
+    priv direction: [f32; 3]
+    /// Constant ambient contribution, linear RGB.
+    priv ambient: [f32; 3]
+    /// `light.color * light.intensity`.
+    priv radiance: [f32; 3]
+    /// Normalized `light.direction + (0, 0, 1)`, the fixed-eye half vector.
+    priv half: [f32; 3]
+    /// Blinn-Phong exponent derived from clamped roughness.
+    priv phong_shininess: f32
+    /// PBR `alpha^4`, where `alpha = clamp01(roughness)^2`.
+    priv pbr_a2: f32
+    /// PBR Smith visibility parameter `alpha * 0.5`.
+    priv pbr_k: f32
+    /// PBR Schlick base reflectance at normal incidence.
+    priv pbr_f0: f32
+    /// Diffuse weight `1 - metalness`.
+    priv kd: f32
+}
+
+/// Precomputes the fragment-independent constants of `lighting` and `mat`.
+pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst {
+    let radiance = scale3(lighting.light.color, lighting.light.intensity)
+    let l = lighting.light.direction
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let half = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let alpha = clamp01(mat.roughness)
+    let a2 = alpha * alpha
+    let shininess = if a2 <= 0.0f32 { 2048.0f32 } else { 2.0f32 / a2 - 2.0f32 }
+    let phong_shininess = if shininess < 1.0f32 { 1.0f32 } else if shininess > 2048.0f32 { 2048.0f32 } else { shininess }
+    let a = alpha * alpha
+    let pbr_a2 = a * a
+    let pbr_k = a * 0.5f32
+    let pbr_f0 = 0.04f32 + (1.0f32 - 0.04f32) * mat.metalness
+    LightingConst {
+        direction: lighting.light.direction
+        ambient: lighting.ambient
+        radiance
+        half
+        phong_shininess
+        pbr_a2
+        pbr_k
+        pbr_f0
+        kd: 1.0f32 - mat.metalness
+    }
+}
+
 /// Evaluates the base color of `s` under `mat` and `lighting`, without the
 /// bound texture: the shading-model dispatch of §2.4 (`MaterialKind` is closed,
 /// so this `match` is the dispatch table).
@@ -143,6 +197,15 @@ pub fn BaseColorMap.none() -> BaseColorMap {
 ///   the M4 reference approximation of the M9 model.
 /// - `Line` and `Points` are unlit flat colors.
 pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4] {
+    shade_surface_pre(s, mat, LightingConst.of(lighting, mat))
+}
+
+/// The shading-model dispatch of §2.4 with fragment-independent lighting
+/// constants already precomputed by `LightingConst.of`.
+///
+/// The per-fragment arithmetic is identical to `shade_surface`, in the same
+/// order, so the two paths are bit-exact for every input.
+pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4] {
     let vcolor = if mat.vertex_colors { s.color } else { [1.0f32, 1.0f32, 1.0f32] }
     let base = mul3(mat.base_color, vcolor)
     match mat.shading {
@@ -156,55 +219,49 @@ pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32
         .Depth => [s.depth, s.depth, s.depth, mat.opacity]
         .Lambert => {
             let n = normalize3(s.normal)
-            let ndl = max0(dot3(n, lighting.light.direction))
-            let radiance = scale3(lighting.light.color, lighting.light.intensity)
+            let ndl = max0(dot3(n, lc.direction))
             let lit = [
-                base[0] * (lighting.ambient[0] + ndl * radiance[0])
-                base[1] * (lighting.ambient[1] + ndl * radiance[1])
-                base[2] * (lighting.ambient[2] + ndl * radiance[2])
+                base[0] * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * (lc.ambient[2] + ndl * lc.radiance[2])
             ]
             [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
         }
         .Phong => {
             let n = normalize3(s.normal)
-            let l = lighting.light.direction
-            let ndl = max0(dot3(n, l))
-            let radiance = scale3(lighting.light.color, lighting.light.intensity)
+            let ndl = max0(dot3(n, lc.direction))
             let diffuse = [
-                base[0] * (lighting.ambient[0] + ndl * radiance[0])
-                base[1] * (lighting.ambient[1] + ndl * radiance[1])
-                base[2] * (lighting.ambient[2] + ndl * radiance[2])
+                base[0] * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * (lc.ambient[2] + ndl * lc.radiance[2])
             ]
             // Blinn-Phong highlight with the half vector against a fixed eye at +z.
-            let spec = blinn_highlight(n, l, [0.0f32, 0.0f32, 1.0f32], mat.roughness)
+            let spec = blinn_highlight_pre(n, lc.half, lc.phong_shininess, clamp01(mat.roughness))
             let lit = [
-                diffuse[0] + spec * radiance[0]
-                diffuse[1] + spec * radiance[1]
-                diffuse[2] + spec * radiance[2]
+                diffuse[0] + spec * lc.radiance[0]
+                diffuse[1] + spec * lc.radiance[1]
+                diffuse[2] + spec * lc.radiance[2]
             ]
             [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
         }
         .Pbr => {
             let n = normalize3(s.normal)
-            let l = lighting.light.direction
             let v = [0.0f32, 0.0f32, 1.0f32]
-            let ndl = max0(dot3(n, l))
+            let ndl = max0(dot3(n, lc.direction))
             let ndv = max0(dot3(n, v))
-            let radiance = scale3(lighting.light.color, lighting.light.intensity)
-            let spec = ggx_specular(n, l, v, ndl, ndv, mat.roughness, mat.metalness)
-            let kd = [1.0f32 - mat.metalness, 1.0f32 - mat.metalness, 1.0f32 - mat.metalness]
+            let spec = ggx_specular_pre(n, v, ndl, ndv, lc.half, lc.pbr_a2, lc.pbr_k, lc.pbr_f0)
             // Ambient is the only term a face turned away from the light sees:
             // without it the shadow side of a PBR surface is pure black, which
             // is both wrong and unreadable.
             let diffuse = [
-                base[0] * kd[0] * (lighting.ambient[0] + ndl * radiance[0])
-                base[1] * kd[1] * (lighting.ambient[1] + ndl * radiance[1])
-                base[2] * kd[2] * (lighting.ambient[2] + ndl * radiance[2])
+                base[0] * lc.kd * (lc.ambient[0] + ndl * lc.radiance[0])
+                base[1] * lc.kd * (lc.ambient[1] + ndl * lc.radiance[1])
+                base[2] * lc.kd * (lc.ambient[2] + ndl * lc.radiance[2])
             ]
             let lit = [
-                diffuse[0] + spec * radiance[0] + mat.emissive[0]
-                diffuse[1] + spec * radiance[1] + mat.emissive[1]
-                diffuse[2] + spec * radiance[2] + mat.emissive[2]
+                diffuse[0] + spec * lc.radiance[0] + mat.emissive[0]
+                diffuse[1] + spec * lc.radiance[1] + mat.emissive[1]
+                diffuse[2] + spec * lc.radiance[2] + mat.emissive[2]
             ]
             [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
         }
@@ -222,11 +279,17 @@ pub fn max0(x: f32) -> f32 {
 /// shininess derived from `roughness` (`2 / (r²) - 2`, clamped to [1, 2048]).
 pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32 {
     let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
-    let ndh = max0(dot3(n, h))
     let alpha = clamp01(roughness)
     let a2 = alpha * alpha
     let shininess = if a2 <= 0.0f32 { 2048.0f32 } else { 2.0f32 / a2 - 2.0f32 }
     let s = if shininess < 1.0f32 { 1.0f32 } else if shininess > 2048.0f32 { 2048.0f32 } else { shininess }
+    blinn_highlight_pre(n, h, s, alpha)
+}
+
+/// `blinn_highlight` with the half vector, exponent and clamped roughness
+/// precomputed by `LightingConst.of`.
+pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32 {
+    let ndh = max0(dot3(n, h))
     let lit = mathdet.pow(ndh, s)
     clamp01(lit) * (1.0f32 - alpha)
 }
@@ -236,18 +299,25 @@ pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) ->
 /// `D * G / (4 * ndl * ndv)`, with `D` the GGX distribution and `G` the Smith
 /// height-correlated visibility. Deterministic (`mathdet.pow`), no FMA.
 pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32 {
-    if ndl <= 0.0f32 || ndv <= 0.0f32 { return 0.0f32 }
     let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
-    let ndh = max0(dot3(n, h))
-    let vdh = max0(dot3(v, h))
     let alpha = clamp01(roughness)
     let a = alpha * alpha
     let a2 = a * a
+    let k = a * 0.5f32
+    let f0 = 0.04f32 + (1.0f32 - 0.04f32) * metalness
+    ggx_specular_pre(n, v, ndl, ndv, h, a2, k, f0)
+}
+
+/// `ggx_specular` with the half vector, `a²`, `k` and `f0` precomputed by
+/// `LightingConst.of`; the early-out and per-fragment expression order are
+/// unchanged.
+pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32 {
+    if ndl <= 0.0f32 || ndv <= 0.0f32 { return 0.0f32 }
+    let ndh = max0(dot3(n, h))
+    let vdh = max0(dot3(v, h))
     let denom = ndh * ndh * (a2 - 1.0f32) + 1.0f32
     let d = a2 / (3.141592653589793f32 * denom * denom)
-    let k = a * 0.5f32
     let g = (ndl / (ndl * (1.0f32 - k) + k)) * (ndv / (ndv * (1.0f32 - k) + k))
-    let f0 = 0.04f32 + (1.0f32 - 0.04f32) * metalness
     let fresnel = f0 + (1.0f32 - f0) * mathdet.pow(1.0f32 - vdh, 5.0f32)
     let spec = (d * g * fresnel) / (4.0f32 * ndl * ndv)
     if std.f32.is_nan(spec) { return 0.0f32 }

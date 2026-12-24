@@ -142,6 +142,12 @@ pub fn bloom_pass(src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
     let w = src.width
     let h = src.height
     if dst.width != w || dst.height != h || scratch.width != w || scratch.height != h { return }
+    // Exact invariant: zero strength copies src verbatim (including signed zero
+    // and NaN payloads) without touching scratch.
+    if strength == 0.0f32 {
+        copy_pass(src, mut dst)
+        return
+    }
     // Bright pass into scratch.
     let y = 0u32
     while y < h {
@@ -327,39 +333,81 @@ pub fn EffectComposer.compile(mut c: EffectComposer) -> () fails { blood3d.rende
 }
 
 /// Executes all enabled passes from `input` into `output` without allocating.
+///
+/// The first enabled pass reads `input` directly instead of copying it into
+/// `ping`, and a final `Output` pass writes straight into `output`; `input`
+/// must have the composer's dimensions and must not alias `ping` or `pong`.
 pub fn EffectComposer.execute(mut c: EffectComposer, input: HdrBuffer, mut output: HdrBuffer) -> u64 {
-    copy_pass(input, mut c.ping)
-    let read_ping = true
+    // Index in `c.order` of the last enabled non-Render pass, or -1.
+    let last = -1i64
+    let i = 0u64
+    while i < c.order.len() {
+        let p = c.passes[c.order[i]]
+        if p.enabled && p.kind != PostPassKind.Render { last = i.to_i64() }
+        i += 1u64
+    }
+    if last < 0i64 {
+        copy_pass(input, mut output)
+        return 0u64
+    }
+    // `read_ping` is true when `c.ping` holds the current frame.
+    let read_ping = false
+    let first = true
     let ran = 0u64
     let i = 0u64
     while i < c.order.len() {
         let p = c.passes[c.order[i]]
         if p.enabled && p.kind != PostPassKind.Render {
+            let direct_out = i == last.to_u64() && p.kind == PostPassKind.Output
             match p.kind {
                 .Copy => {
-                    if read_ping { copy_pass(c.ping, mut c.pong) }
-                    else { copy_pass(c.pong, mut c.ping) }
+                    if first { copy_pass(input, mut c.ping); read_ping = true }
+                    else if read_ping { copy_pass(c.ping, mut c.pong); read_ping = false }
+                    else { copy_pass(c.pong, mut c.ping); read_ping = true }
                 }
                 .Bloom => {
-                    if read_ping { bloom_pass(c.ping, mut c.scratch, mut c.pong, p.threshold, p.strength) }
-                    else { bloom_pass(c.pong, mut c.scratch, mut c.ping, p.threshold, p.strength) }
+                    if first {
+                        bloom_pass(input, mut c.scratch, mut c.ping, p.threshold, p.strength)
+                        read_ping = true
+                    } else if read_ping {
+                        bloom_pass(c.ping, mut c.scratch, mut c.pong, p.threshold, p.strength)
+                        read_ping = false
+                    } else {
+                        bloom_pass(c.pong, mut c.scratch, mut c.ping, p.threshold, p.strength)
+                        read_ping = true
+                    }
                 }
                 .Fxaa => {
-                    if read_ping { fxaa_pass(c.ping, mut c.pong) }
-                    else { fxaa_pass(c.pong, mut c.ping) }
+                    if first { fxaa_pass(input, mut c.ping); read_ping = true }
+                    else if read_ping { fxaa_pass(c.ping, mut c.pong); read_ping = false }
+                    else { fxaa_pass(c.pong, mut c.ping); read_ping = true }
                 }
                 .Output => {
-                    if read_ping { output_pass(c.ping, mut c.pong, p.exposure, p.tonemap) }
-                    else { output_pass(c.pong, mut c.ping, p.exposure, p.tonemap) }
+                    if direct_out {
+                        if first { output_pass(input, mut output, p.exposure, p.tonemap) }
+                        else if read_ping { output_pass(c.ping, mut output, p.exposure, p.tonemap) }
+                        else { output_pass(c.pong, mut output, p.exposure, p.tonemap) }
+                    } else if first {
+                        output_pass(input, mut c.ping, p.exposure, p.tonemap)
+                        read_ping = true
+                    } else if read_ping {
+                        output_pass(c.ping, mut c.pong, p.exposure, p.tonemap)
+                        read_ping = false
+                    } else {
+                        output_pass(c.pong, mut c.ping, p.exposure, p.tonemap)
+                        read_ping = true
+                    }
                 }
                 .Render => ()
             }
-            read_ping = !read_ping
+            first = false
             ran += 1u64
         }
         i += 1u64
     }
-    if read_ping { copy_pass(c.ping, mut output) }
-    else { copy_pass(c.pong, mut output) }
+    if c.passes[c.order[last.to_u64()]].kind != PostPassKind.Output {
+        if read_ping { copy_pass(c.ping, mut output) }
+        else { copy_pass(c.pong, mut output) }
+    }
     ran
 }

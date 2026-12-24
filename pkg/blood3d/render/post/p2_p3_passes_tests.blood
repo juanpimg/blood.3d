@@ -121,3 +121,88 @@ test "P3-shader-tilt-shift: focus band stays sharp, edges are blurred" {
     assert dst.get_clamped(7i32, 8i32)[0u64] == 0.0f32
     assert dst.get_clamped(7i32, 0i32)[0u64] > 0.0f32
 }
+
+test "P2-post-bloom: soft_bloom_pass_with_scratch matches soft_bloom_pass bit-exactly with 0 allocs" {
+    let src = solid_buffer(6u32, 6u32, [0.2f32, 0.3f32, 0.4f32, 1.0f32])
+    src.set(3u32, 3u32, [3.0f32, 2.0f32, 1.0f32, 1.0f32])
+    let scratch = HdrBuffer.new(6u32, 6u32)
+    let expected = HdrBuffer.new(6u32, 6u32)
+    soft_bloom_pass(src, mut scratch, mut expected, 0.5f32, 2i32, 0.4f32)
+
+    let s2 = HdrBuffer.new(6u32, 6u32)
+    let tmp = HdrBuffer.new(6u32, 6u32)
+    let blurred = HdrBuffer.new(6u32, 6u32)
+    let dst = HdrBuffer.new(6u32, 6u32)
+    assert alloc_free_soft_bloom(src, mut s2, mut tmp, mut blurred, mut dst) > 0.0f32
+    let i = 0u64
+    while i < expected.data.len() {
+        assert dst.data[i] == expected.data[i]
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_soft_bloom(src: HdrBuffer, mut scratch: HdrBuffer,
+                              mut tmp: HdrBuffer, mut blurred: HdrBuffer,
+                              mut dst: HdrBuffer) -> f32 {
+    soft_bloom_pass_with_scratch(src, mut scratch, mut tmp, mut blurred, mut dst,
+        0.5f32, 2i32, 0.4f32)
+    dst.get_clamped(3i32, 3i32)[0u64]
+}
+
+test "P3-shader-blur: precomputed Gaussian weights reproduce per-tap exp bit-exactly" {
+    let src = solid_buffer(5u32, 5u32, [0.2f32, 0.4f32, 0.6f32, 1.0f32])
+    src.set(2u32, 2u32, [2.0f32, 1.5f32, 1.0f32, 1.0f32])
+    let scratch = HdrBuffer.new(5u32, 5u32)
+    let dst = HdrBuffer.new(5u32, 5u32)
+    let radius = 2i32
+    assert alloc_free_gaussian(src, mut scratch, mut dst, radius) > 0.0f32
+    // Reference: identical expression `std.f32.exp` evaluated per tap, in the
+    // same k = -radius..radius order, with the exact same accumulation order.
+    let sigma = (radius.to_f32() / 2.0f32) + 0.5f32
+    let y = 0u32
+    while y < 5u32 {
+        let x = 0u32
+        while x < 5u32 {
+            let ah = [0.0f32; 4]
+            let hsum = 0.0f32
+            let k = -radius
+            while k <= radius {
+                let wk = std.f32.exp(-0.5f32 * (k.to_f32() / sigma) * (k.to_f32() / sigma))
+                let p = src.get_clamped(x.to_i32() + k, y.to_i32())
+                ah[0u64] += p[0u64] * wk
+                ah[1u64] += p[1u64] * wk
+                ah[2u64] += p[2u64] * wk
+                hsum += wk
+                k += 1
+            }
+            let h = [ah[0u64] / hsum, ah[1u64] / hsum, ah[2u64] / hsum, 1.0f32]
+            let av = [0.0f32; 4]
+            let vsum = 0.0f32
+            let k = -radius
+            while k <= radius {
+                let wk = std.f32.exp(-0.5f32 * (k.to_f32() / sigma) * (k.to_f32() / sigma))
+                let p = scratch.get_clamped(x.to_i32(), y.to_i32() + k)
+                av[0u64] += p[0u64] * wk
+                av[1u64] += p[1u64] * wk
+                av[2u64] += p[2u64] * wk
+                vsum += wk
+                k += 1
+            }
+            let got = dst.get_clamped(x.to_i32(), y.to_i32())
+            assert got[0u64] == av[0u64] / vsum
+            assert got[1u64] == av[1u64] / vsum
+            assert got[2u64] == av[2u64] / vsum
+            assert h[3u64] == 1.0f32
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_gaussian(src: HdrBuffer, mut scratch: HdrBuffer,
+                            mut dst: HdrBuffer, radius: i32) -> f32 {
+    gaussian_blur_pass(src, mut scratch, mut dst, radius)
+    dst.get_clamped(2i32, 2i32)[0u64]
+}

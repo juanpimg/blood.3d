@@ -112,7 +112,22 @@ pub struct SsaoParams {
 pub fn ssao_pass(depth: [f32], width: u32, height: u32, params: SsaoParams) -> Vec<f32> {
     let n = width.to_u64() * height.to_u64()
     let out = Vec.filled(n, 1.0f32)
-    if width == 0u32 || height == 0u32 || depth.len() < n { return out }
+    ssao_pass_into(depth, width, height, params, mut out)
+    out
+}
+
+/// Writes the `ssao_pass` factors into a caller-owned `out` vector of at least
+/// `width * height` elements, so steady frames perform zero allocations.
+pub fn ssao_pass_into(depth: [f32], width: u32, height: u32,
+                      params: SsaoParams, mut out: Vec<f32>) {
+    let n = width.to_u64() * height.to_u64()
+    if out.len() < n { return }
+    let i = 0u64
+    while i < n {
+        out[i] = 1.0f32
+        i += 1u64
+    }
+    if width == 0u32 || height == 0u32 || depth.len() < n { return }
     let r = if params.radius < 1i32 { 1i32 } else { params.radius }
     let y = 0u32
     while y < height {
@@ -145,7 +160,6 @@ pub fn ssao_pass(depth: [f32], width: u32, height: u32, params: SsaoParams) -> V
         }
         y += 1u32
     }
-    out
 }
 
 /// Parameters for selection-mask edge outlining (`OutlinePass`).

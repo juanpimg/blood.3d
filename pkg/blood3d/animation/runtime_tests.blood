@@ -201,6 +201,171 @@ test "animation regression: blending matches tracks by path, not position" {
     assert std.f32.abs(out[0u64].value[0u64] - 1.0f32) < 0.001f32
 }
 
+test "animation regression: sample_blended matches naive ordinal/slot lookup bit-exactly" {
+    let clips = runtime_test_clips()
+    let mixer = runtime_test_mixer()
+    let out: Vec<Sample> = Vec.with_capacity<Sample>(16u64)
+    let expected = naive_sample_blended(mixer, clips)
+    assert alloc_free_sample_blended(mixer, clips, mut out) == expected.len()
+    assert out.len() == expected.len()
+    let i = 0u64
+    while i < expected.len() {
+        assert out[i].path == expected[i].path
+        let k = 0u64
+        while k < 4u64 {
+            assert out[i].value[k] == expected[i].value[k]
+            assert std.f32.copysign(1.0f32, out[i].value[k])
+                == std.f32.copysign(1.0f32, expected[i].value[k])
+            k += 1u64
+        }
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample>) -> u64 {
+    PoseMixer.sample_blended(m, clips, mut out)
+    out.len()
+}
+
+priv fn runtime_test_track(path: Path, base: f32) -> Track {
+    let vals: Vec<f32> = if path == Path.Rotation {
+        [0.0f32, 0.0f32, 0.1f32, 1.0f32, 0.0f32, 0.0f32, base, 1.0f32]
+    } else {
+        [0.0f32, 0.0f32, 0.0f32, 0.0f32, base, base * 0.5f32, base * 0.25f32, 0.0f32]
+    }
+    Track { path, interpolation: .Linear, times: [0.0f32, 1.0f32],
+            values: vals, components: if path == Path.Rotation { 4u32 } else { 3u32 } }
+}
+
+priv fn runtime_test_clips() -> Vec<Clip> {
+    let v: Vec<Clip> = Vec.new()
+    v.push(Clip { name: "base", duration: 2.0f32, tracks: [
+        runtime_test_track(.Translation, 1.0f32),
+        runtime_test_track(.Rotation, 0.2f32),
+        runtime_test_track(.Scale, 2.0f32),
+        runtime_test_track(.Translation, 3.0f32),
+        runtime_test_track(.Rotation, 0.4f32),
+        runtime_test_track(.Weights, 5.0f32),
+    ] })
+    v.push(Clip { name: "other", duration: 2.0f32, tracks: [
+        runtime_test_track(.Rotation, 0.6f32),
+        runtime_test_track(.Translation, 4.0f32),
+        runtime_test_track(.Rotation, 0.8f32),
+        runtime_test_track(.Translation, 6.0f32),
+        runtime_test_track(.Scale, 1.5f32),
+        runtime_test_track(.Weights, 2.5f32),
+    ] })
+    v.push(Clip { name: "add", duration: 2.0f32, tracks: [
+        runtime_test_track(.Rotation, 0.1f32),
+        runtime_test_track(.Translation, 0.5f32),
+    ] })
+    v
+}
+
+priv fn runtime_test_mixer() -> PoseMixer {
+    let m = PoseMixer.new(4u64, 0u64)
+    let a0 = Action { clip: ClipId { index: 0u32 }, time: 0.3f32, weight: 0.5f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    let a1 = Action { clip: ClipId { index: 1u32 }, time: 0.7f32, weight: 0.25f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: false, paused: false, finished: false }
+    let a2 = Action { clip: ClipId { index: 2u32 }, time: 0.1f32, weight: 0.2f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.Repeat, clamp_when_finished: true,
+        additive: true, paused: false, finished: false }
+    m.actions.push(a0); m.actions.push(a1); m.actions.push(a2)
+    m
+}
+
+/// The original O(A*T^2) reference: scans tracks for the ordinal and `out`
+/// for the slot on every action and track.
+priv fn naive_sample_blended(m: PoseMixer, clips: [Clip]) -> Vec<Sample> {
+    let out: Vec<Sample> = Vec.new()
+    let total_weight = 0.0f32
+    let first = true
+    let i = 0u64
+    while i < m.actions.len() {
+        let a = m.actions[i]
+        let ci = a.clip.index.to_u64()
+        if ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            if !a.additive {
+                let c = clips[ci]
+                let ti = 0u64
+                while ti < c.tracks.len() {
+                    let v = [0.0f32; 4]
+                    if Track.sample(c.tracks[ti], a.time, mut v) {
+                        let path = c.tracks[ti].path
+                        let ordinal = 0u64
+                        let p = 0u64
+                        while p < ti {
+                            if c.tracks[p].path == path { ordinal += 1u64 }
+                            p += 1u64
+                        }
+                        let slot = u64.MAX
+                        let n = 0u64
+                        let q = 0u64
+                        while q < out.len() {
+                            if out[q].path == path {
+                                if n == ordinal { slot = q; break }
+                                n += 1u64
+                            }
+                            q += 1u64
+                        }
+                        if first {
+                            out.push(Sample { path, value: v })
+                        } else if slot < out.len() {
+                            out[slot] = blend_sample(out[slot], Sample { path, value: v },
+                                a.weight / (total_weight + a.weight))
+                        }
+                    }
+                    ti += 1u64
+                }
+                if first && out.len() > 0u64 { first = false }
+                total_weight += a.weight
+            }
+        }
+        i += 1u64
+    }
+    let j = 0u64
+    while j < m.actions.len() {
+        let a = m.actions[j]
+        let ci = a.clip.index.to_u64()
+        if a.additive && ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            let c = clips[ci]
+            let ti = 0u64
+            while ti < c.tracks.len() {
+                let v = [0.0f32; 4]
+                if Track.sample(c.tracks[ti], a.time, mut v) {
+                    let path = c.tracks[ti].path
+                    let ordinal = 0u64
+                    let p = 0u64
+                    while p < ti {
+                        if c.tracks[p].path == path { ordinal += 1u64 }
+                        p += 1u64
+                    }
+                    let slot = u64.MAX
+                    let n = 0u64
+                    let q = 0u64
+                    while q < out.len() {
+                        if out[q].path == path {
+                            if n == ordinal { slot = q; break }
+                            n += 1u64
+                        }
+                        q += 1u64
+                    }
+                    if slot < out.len() {
+                        out[slot] = add_sample(out[slot], Sample { path, value: v }, a.weight)
+                    }
+                }
+                ti += 1u64
+            }
+        }
+        j += 1u64
+    }
+    out
+}
+
 test "animation regression: additive rotation composes by Hamilton product" {
     let s45 = std.f32.sin(0.7853981633974483f32)
     let c45 = std.f32.cos(0.7853981633974483f32)

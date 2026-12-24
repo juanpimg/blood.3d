@@ -24,15 +24,13 @@ pub fn AudioAnalyser.new(fft_size: u32, smoothing: f32) -> AudioAnalyser {
 pub fn AudioAnalyser.smooth(mut a: AudioAnalyser, magnitudes: [f32]) -> Vec<f32> {
     let s = if a.smoothing < 0.0f32 { 0.0f32 } else if a.smoothing > 1.0f32 { 1.0f32 }
         else { a.smoothing }
-    let out: Vec<f32> = Vec.with_capacity(a.previous.len())
+    let n = if a.previous.len() < magnitudes.len() { a.previous.len() } else { magnitudes.len() }
     let i = 0u64
-    while i < a.previous.len() && i < magnitudes.len() {
-        let v = a.previous[i] * s + magnitudes[i] * (1.0f32 - s)
-        out.push(v)
+    while i < n {
+        a.previous[i] = a.previous[i] * s + magnitudes[i] * (1.0f32 - s)
         i += 1u64
     }
-    a.previous = out.clone()
-    out
+    a.previous.clone()
 }
 
 /// Reduces a magnitude spectrum into `bands` logarithmic-ish frequency bands.

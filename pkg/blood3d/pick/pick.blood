@@ -5,7 +5,9 @@ namespace blood3d.pick
 /// node, keyed by the node's index in dense order (the caller owns the
 /// geometry store; M6 keeps the index independent of it).
 ///
-/// Returns the number of entries rebuilt (`0` when it was already current).
+/// Caches each soup's immutable local bounds and builds its SAH BVH once per
+/// rebuild, so neither is recomputed on every pick. Returns the number of
+/// entries rebuilt (`0` when it was already current).
 pub fn PickIndex.rebuild(mut ix: PickIndex, s: blood3d.scene.Scene,
                          soups: Vec<TriangleSoup>) -> u64 {
     let revision = blood3d.scene.SceneGraph.structural_revision(s.graph)
@@ -16,7 +18,7 @@ pub fn PickIndex.rebuild(mut ix: PickIndex, s: blood3d.scene.Scene,
         if node.payload is .Mesh(_) {
             if i < soups.len() {
                 if soups.get_cloned(i) is .Some(soup) {
-                    ix.add(id, world_bounds(node.world(), soup.bounds()), soup)
+                    ix.add(id, soup.bounds(), soup)
                 }
             }
             i += 1u64
@@ -31,9 +33,16 @@ pub fn PickIndex.rebuild(mut ix: PickIndex, s: blood3d.scene.Scene,
 /// The ray is in world space; each candidate node's inverse world matrix moves
 /// it into the soup's local space, so scaling and rotation are honoured. A
 /// node whose matrix is singular (zero scale) is skipped, never trapped.
+/// The broad phase uses cached local bounds transformed by the CURRENT world
+/// matrix; the narrow phase traverses the soup's SAH BVH with the same
+/// Möller–Trumbore test and tie-breaking as a linear scan.
 pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
             opts: PickOptions, mut out: Vec<PickHit>) {
     out.clear()
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let dist_limit = if opts.max_distance > 0.0f32 { opts.max_distance } else { std.f32.INFINITY }
+    let best_any = std.f32.INFINITY
+    let best_node = std.u32.MAX
     let i = 0u64
     while i < ix.len() {
         i += 1u64
@@ -41,47 +50,56 @@ pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
         let Some(node) = blood3d.scene.SceneGraph.get(s.graph, node_id) else { continue }
         if !opts.include_hidden && !node.flags.has(blood3d.scene.NODE_VISIBLE) { continue }
         if (node.layers.bits() & opts.layers) == 0u32 { continue }
-        let soup: TriangleSoup = ix.soups[i - 1u64]
-        // Transform the local soup bounds by the CURRENT world matrix: a node
-        // moved after `rebuild` must still be found by the broad phase.
-        let world_box = world_bounds(node.world(), soup.bounds())
-        if math.Ray.intersect_aabb(ray, world_box).is_none() { continue }
+        // Transform the cached local soup bounds by the CURRENT world matrix:
+        // a node moved after `rebuild` must still be found by the broad phase.
+        let world_box = world_bounds(node.world(), ix.local_boxes[i - 1u64])
+        let Some(entry_t) = math.Ray.intersect_aabb(ray, world_box) else { continue }
+        let ni = blood3d.scene.NodeId.index(node_id)
+        // Conservative pruning for `first_only`: only skip a candidate whose
+        // box entry is farther than the current best hit, leaving exact ties
+        // to the NodeId tie-breaker below.
+        if opts.first_only && best_any != std.f32.INFINITY {
+            let tol = 1.0e-4f32 * (1.0f32 + best_any)
+            if entry_t > best_any + tol { continue }
+        }
         let Some(inv) = math.Mat4.try_inverse(node.world()) else { continue }
         let local_origin = inv.transform_point3(ray.origin)
         let local_dir = inv.transform_vector3(ray.dir)
         let local_ray = math.Ray { origin: local_origin, dir: local_dir }
-        let tris = soup.triangle_count()
-        let t_best = std.f32.INFINITY
-        let tri_best = 0u32
-        let normal_best = math.Vec3.ZERO
-        let t = 0u64
-        while t < tris {
-            t += 1u64
-            let (ia, ib, ic) = soup.triangle(t - 1u64)
-            let a = soup.vertex(ia.to_u64())
-            let b = soup.vertex(ib.to_u64())
-            let c = soup.vertex(ic.to_u64())
-            if intersect_triangle(local_ray, a, b, c, opts.cull_back_faces) is .Some((th, _, _)) {
-                if th >= 0.0 && th < t_best {
-                    t_best = th
-                    tri_best = (t - 1u64).to_u32()
-                    normal_best = b.sub(a).cross(c.sub(a)).normalize_or_zero()
-                }
-            }
+        let limit = dist_limit
+        if opts.first_only && best_any != std.f32.INFINITY && best_any < limit {
+            limit = best_any
         }
-        if t_best == std.f32.INFINITY { continue }
+        let soup: TriangleSoup = ix.soups[i - 1u64]
+        let Some((t_best, tri_best)) = Bvh.raycast_pick(
+            ix.bvhs[i - 1u64], soup, local_ray, limit, opts.cull_back_faces, mut stack)
+        else { continue }
+        // Under `first_only`, an exact tie with the best hit so far only wins
+        // for a lower NodeId; a strictly closer hit always wins.
+        if opts.first_only && best_any != std.f32.INFINITY
+           && (t_best > best_any || (t_best == best_any && ni >= best_node)) { continue }
         // Affine map: M(o + t*d) = M*o + t*M*d = O + t*D, because
         // local_dir = M^-1 * ray.dir. The local parameter IS the world t;
         // scaling it by |local_dir|/|ray.dir| was wrong under non-unit scale.
         let distance = t_best
         let world_point = ray.origin.add(ray.dir.scale(t_best))
-        if opts.max_distance > 0.0 && distance > opts.max_distance { continue }
+        if opts.max_distance > 0.0f32 && distance > opts.max_distance { continue }
         // Normals transform by the inverse-transpose of the upper 3x3, not by
         // the world matrix itself: `inv`'s upper 3x3 is A^-1, so transposing it
         // gives (A^-1)^T and keeps normals perpendicular under non-uniform
         // scale or reflection.
+        let idx = soup.triangle(tri_best.to_u64())
+        let a = soup.vertex(idx.0.to_u64())
+        let b = soup.vertex(idx.1.to_u64())
+        let c = soup.vertex(idx.2.to_u64())
+        let normal_best = b.sub(a).cross(c.sub(a)).normalize_or_zero()
         let normal_matrix = math.Mat4.transpose(inv)
         let world_normal = math.Mat4.transform_vector3(normal_matrix, normal_best).normalize_or_zero()
+        if opts.first_only {
+            best_any = distance
+            best_node = ni
+            out.clear()
+        }
         out.push(PickHit {
             node: node_id,
             distance,

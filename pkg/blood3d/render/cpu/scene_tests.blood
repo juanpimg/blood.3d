@@ -325,6 +325,57 @@ test "scene: the normal matrix keeps normals perpendicular under a non-uniform s
     assert close3([n[0], n[1], n[2]], [0.5f32, 0.0f32, 0.0f32], 1e-6f32)
 }
 
+test "scene: cached normal matrices are bit-exact when a node recurs in the list" {
+    let (scene, a) = one_mesh_scene()
+    let root = blood3d.scene.Scene.root(scene)
+    let b = blood3d.scene.Scene.add_mesh(mut scene, root, "b", blood3d.scene.NodeDesc {}) ?? return
+    let _ = blood3d.scene.Scene.set_local(mut scene, a, blood3d.scene.Trs {
+        translation: math.Vec3.new(-0.5f32, 0.0f32, 0.0f32)
+        rotation: blood3d.scene.TRS_IDENTITY.rotation
+        scale: math.Vec3.new(1.3f32, 0.7f32, 0.9f32)
+    })
+    let _ = blood3d.scene.Scene.set_local(mut scene, b, blood3d.scene.Trs {
+        translation: math.Vec3.new(0.5f32, 0.0f32, 0.2f32)
+        rotation: blood3d.scene.TRS_IDENTITY.rotation
+        scale: math.Vec3.new(0.8f32, 1.7f32, 0.6f32)
+    })
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mat = blood3d.material.unlit(blood3d.material.Color { r: 0.7f32, g: 0.3f32, b: 0.2f32 })
+    mat.kind = blood3d.material.MaterialKind.Phong
+    let mid = blood3d.material.MaterialStore.insert(mut mats, mat)
+    let draws = SceneDraws.new()
+    draws.bind(a, gid, mid)
+    draws.bind(b, gid, mid)
+    let two = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut two, scene, draws, geos, mats, cam(), ListOptions {})
+    let three = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut three, scene, draws, geos, mats, cam(), ListOptions {})
+    // Add a second item for node `a`, separated from the first by node `b`, so
+    // the one-entry cache misses, recomputes, and must produce identical bits.
+    let first = three.get(0u64) ?? return
+    if first.node.index == b.index() {
+        let _ = three.push(first)
+    } else {
+        let second = three.get(1u64) ?? return
+        let _ = three.push(second)
+    }
+    assert three.len() == 3u64
+    let textures = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+    let opts = SceneRenderOptions.new()
+    let fb2 = Framebuffer.new(64u32, 36u32) ?? return
+    fb2.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let fb3 = Framebuffer.new(64u32, 36u32) ?? return
+    fb3.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = render_list(mut fb2, two, scene, geos, mats, textures, cam(), opts, SceneStats.new())
+    let _ = render_list(mut fb3, three, scene, geos, mats, textures, cam(), opts, SceneStats.new())
+    for i in 0..fb2.pixels().len() { assert fb2.pixels()[i] == fb3.pixels()[i] }
+    for i in 0..fb2.depth_values().len() {
+        assert fb2.depth_values()[i].to_bits() == fb3.depth_values()[i].to_bits()
+    }
+}
+
 /// True when two 3-vectors agree within `eps`.
 priv fn close3(a: [f32; 3], b: [f32; 3], eps: f32) -> bool {
     let ok = true

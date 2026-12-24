@@ -34,6 +34,7 @@ export BLOOD
 exec python3 - "$mode" <<'PY'
 import json
 import os
+import os.path
 import pathlib
 import re
 import subprocess
@@ -111,13 +112,20 @@ def meta_rows():
     return rows
 
 
+def walk_files(base, suffix):
+    """Files ending in `suffix`, pruning .blood caches and .git."""
+    for cur, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if d != ".blood" and d != ".git"]
+        for name in files:
+            if name.endswith(suffix):
+                yield pathlib.Path(cur) / name
+
+
 def discover_packages():
     meta = meta_rows()
     found = []
-    for manifest in sorted(ROOT.rglob("package.blood")):
+    for manifest in sorted(walk_files(".", "package.blood")):
         path = manifest.as_posix()
-        if path.startswith(".blood/") or "/.blood/" in path:
-            continue
         text = manifest.read_text(encoding="utf-8")
         name = field(text, "name")
         if not name:
@@ -166,9 +174,7 @@ def declared_pub(package, packages):
     surprise, never something to hide."""
     names = []
     nested = nested_dirs(package, packages)
-    for path in sorted(pathlib.Path(package["dir"]).rglob("*.blood")):
-        if ".blood" in path.parts:
-            continue
+    for path in sorted(walk_files(package["dir"], ".blood")):
         if any(path.as_posix().startswith(prefix) for prefix in nested):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -177,18 +183,47 @@ def declared_pub(package, packages):
     return names
 
 
-def public_api(package, packages):
+def load_apis(packages):
+    """One `blood map` and one `blood show` for the entire workspace.
+
+    Both commands accept multiple paths/symbols, so 92 compiler invocations
+    become 2 without changing the resolved signatures or doc comments."""
+    raw = json.loads(run([BLOOD, "map", "--sig", "--docs", "--json",
+                          *[p["dir"] for p in packages]]))
+    sigs = [s for s in raw.get("sigs", []) if s["sig"].startswith("pub ")]
+    shown = json.loads(run([BLOOD, "show", "--docs", "--json",
+                            *[s["name"] for s in sigs]]))
+    items = shown["items"] if "items" in shown else [shown]
+    docs = {item["name"]: item for item in items}
+    # Mirror per-package `blood map` attribution: a sig belongs to the package
+    # owning its source directory, plus the package of its longest namespace
+    # prefix when that directory encloses the file (e.g. the pub layer
+    # blood3d.render.Renderer.Cpu defined under pkg/blood3d/render/cpu).
+    by_dir = sorted(packages, key=lambda p: len(p["dir"]), reverse=True)
+    by_ns = sorted(packages, key=lambda p: len(p["name"]), reverse=True)
+    by_module = {}
+    for sig in sigs:
+        owners = set()
+        d = next((p for p in by_dir if sig["file"].startswith(p["dir"] + "/")), None)
+        if d: owners.add(d["dir"])
+        n = next((p for p in by_ns if sig["name"].startswith(p["name"] + ".")), None)
+        if n and sig["file"].startswith(n["dir"] + "/"):
+            owners.add(n["dir"])
+        for od in owners:
+            by_module.setdefault(od, []).append(sig)
+    return by_module, docs
+
+
+def public_api(package, packages, by_module, docs):
     """Documented `pub` items of one package, as the compiler sees them.
 
     Symbols of a nested package are dropped: `blood3d.render.cpu` has its own
     page and its own budget."""
-    raw = json.loads(run([BLOOD, "map", "--sig", "--docs", "--json", package["dir"]]))
     inner = [other["name"] + "." for other in packages
              if other is not package and other["dir"].startswith(package["dir"] + "/")]
     sigs = [
-        s for s in raw.get("sigs", [])
-        if s["sig"].startswith("pub ")
-        and not any(s["name"].startswith(prefix) for prefix in inner)
+        s for s in by_module.get(package["dir"], [])
+        if not any(s["name"].startswith(prefix) for prefix in inner)
     ]
     declared = declared_pub(package, packages)
     if len(declared) != len(sigs) and os.environ.get("GENDOCS_VERBOSE") == "1":
@@ -202,12 +237,6 @@ def public_api(package, packages):
         )
     if not sigs:
         return []
-    # `show` returns every doc comment; batching keeps it to one call.
-    shown = json.loads(run([BLOOD, "show", "--docs", "--json", *[s["name"] for s in sigs]]))
-    items = shown["items"] if "items" in shown else [shown]
-    docs = {}
-    for item in items:
-        docs[item["name"]] = item
     out = []
     for sig in sigs:
         item = docs.get(sig["name"])
@@ -529,7 +558,9 @@ def main():
     packages = discover_packages()
     if not packages:
         die("no package.blood found")
-    apis = {package["name"]: public_api(package, packages) for package in packages}
+    by_module, docs = load_apis(packages)
+    apis = {package["name"]: public_api(package, packages, by_module, docs)
+            for package in packages}
 
     generated = {}
     sizes = {}

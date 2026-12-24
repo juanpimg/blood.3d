@@ -17,20 +17,17 @@
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
+export BLOOD
 CANONICAL="verify cache zip xml motion timeline materials noise shader gpu image color math ui ui.web log"
 list=${CANONICAL}
 [ "$#" -gt 0 ] && list="$*"
-missing=0
-for name in $list; do
-    status=0
-    (cd pkg/blood3d/core && "$BLOOD" pkg add --dry-run --test "$name" >/dev/null 2>&1) || status=$?
-    case "$status" in
-        0) ;;
-        3) ;; # Exists at 0.0.19 but needs ffi/caps authority (see header).
-        *)
-            echo "deps-check: missing pkg/$name at 0.0.19" >&2
-            missing=1 ;;
-    esac
-done
-[ "$missing" -eq 0 ] || exit 1
+printf '%s\n' $list | xargs -P4 -n1 sh -c '
+  name=$1
+  status=0
+  (cd pkg/blood3d/core && "$BLOOD" pkg add --dry-run --test "$name" >/dev/null 2>&1) || status=$?
+  case "$status" in
+      0|3) ;; # 3 = exists at 0.0.19 but needs ffi/caps authority (see header).
+      *) echo "deps-check: missing pkg/$name at 0.0.19" >&2; exit 1 ;;
+  esac
+' sh || exit 1
 echo "ok: $(printf '%s\n' $list | wc -l) packages available at 0.0.19"

@@ -52,18 +52,18 @@ pub fn line_vertex(p: math.Vec3, c: blood3d.material.Color) -> [u8; 28] {
 /// A builder of line geometry: `line(a, b, color)` appends a segment and
 /// `build` returns the `Lines` geometry.
 ///
-/// The builder keeps two parallel arrays, so it never binary-searches the
-/// vertex stream and a helper of `n` segments is exactly `2n` vertices and `2n`
-/// indices.
+/// The builder packs each segment's two vertices straight into `data`; the
+/// `Lines` indices are `0, 1, ..., 2n - 1` and are generated in `build`, so
+/// there is no second index array to grow. A helper of `n` segments is exactly
+/// `2n` vertices and `2n` indices.
 pub struct LineBuilder {
     data: Vec<u8>
-    indices: Vec<u32>
     count: u32
 }
 
 /// An empty line builder.
 pub fn LineBuilder.new() -> LineBuilder {
-    LineBuilder { data: Vec.new<u8>(), indices: Vec.new<u32>(), count: 0u32 }
+    LineBuilder { data: Vec.new<u8>(), count: 0u32 }
 }
 
 /// Appends the segment `a`-`b` with color `c`.
@@ -72,8 +72,6 @@ pub fn LineBuilder.line(mut b: LineBuilder, a: math.Vec3, z: math.Vec3, c: blood
     let v1 = line_vertex(z, c)
     b.data.push_bytes(v0)
     b.data.push_bytes(v1)
-    b.indices.push(b.count)
-    b.indices.push(b.count + 1u32)
     b.count += 2u32
 }
 
@@ -90,7 +88,7 @@ pub fn LineBuilder.vertex_count(b: LineBuilder) -> u32 { b.count }
 /// the builder considers valid and the caller must see it.
 pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
     let g = blood3d.geometry.Geometry.new(line_layout()?)
-    blood3d.geometry.Geometry.reserve(mut g, b.count, b.indices.len().to_u32())
+    blood3d.geometry.Geometry.reserve(mut g, b.count, b.count)
     let stride = LINE_STRIDE.to_u64()
     let bytes = b.data.view_of()
     let i = 0u64
@@ -99,8 +97,10 @@ pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails
         g.push_vertex(bytes[at..at + stride])?
         i += 1u64
     }
-    for idx in b.indices {
-        g.push_index(idx)?
+    let i = 0u32
+    while i < b.count {
+        g.push_index(i)?
+        i += 1u32
     }
     blood3d.geometry.Geometry.set_topology(mut g, blood3d.geometry.Topology.Lines)
     g

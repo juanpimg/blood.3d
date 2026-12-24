@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 218 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 227 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -276,6 +276,14 @@ clipped vertex inside the ZO frustum always has `w > 0`.
 
 ## `pkg/blood3d/render/cpu/color.blood`
 
+### `pub const SRGB_DECODE_BITS: [u32; 256]`
+
+Exact f32 bit patterns of `srgb_decode(b.to_f32() / 255.0f32)` for every
+8-bit code `b` in `0..=255`. Entries `0..=10` come from `v / 12.92f32`,
+entries `11..=255` from `mathdet.pow((v + 0.055f32) / 1.055f32, 2.4f32)`,
+with the f32 rounding of the toolchain, so lookup is bit-exact against the
+formula and needs no division or `mathdet.pow` per decoded texel.
+
 ### `pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]`
 
 Encodes linear RGBA to the RGBA8 bytes of a `ColorBuffer`.
@@ -292,7 +300,12 @@ Rounds `x` in [0, 1] to the nearest 8-bit code, half up.
 Standard sRGB transfer function, encoded to linear, clamped to [0, 1].
 
 Used by the tests and by M8 when a readback is compared against a linear
-target; the rasterizer never decodes.
+target; the rasterizer never decodes an arbitrary f32 in its hot path.
+
+### `pub fn srgb_decode_u8(b: u8) -> f32`
+
+Exact linear value of the 8-bit sRGB code `b`, bit-identical to
+`srgb_decode(b.to_f32() / 255.0f32)`.
 
 ### `pub fn srgb_encode(x: f32) -> f32`
 
@@ -457,6 +470,10 @@ Bytes of the pixel plane, `w * h * 4`.
 
 Fills the whole plane with a linear RGBA color, encoded on write.
 
+`std.slice.fill` fills one element value, so a four-byte RGBA pattern is
+splatted 32 bytes at a time with a bitwise SIMD store and finished with a
+scalar tail; the resulting bytes are identical to a per-pixel fill.
+
 ### `pub fn ColorBuffer.height(c: ColorBuffer) -> u32`
 
 Height in pixels.
@@ -502,6 +519,11 @@ Allocates a depth buffer cleared to 1.0, or fails with `InvalidTarget`.
 
 The depth samples, row-major, tightly packed.
 
+### `pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32]`
+
+Mutable view of the depth samples, for a resolve pass that writes every
+sample once.
+
 ### `pub fn DepthBuffer.width(d: DepthBuffer) -> u32`
 
 Width in pixels.
@@ -521,6 +543,10 @@ Mutable view of the color plane, for a resolve pass.
 ### `pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32]`
 
 The depth plane, row-major f32.
+
+### `pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32]`
+
+Mutable view of the depth plane, for a resolve pass.
 
 ### `pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget) -> Framebuffer fails { blood3d.render.RenderError }`
 
@@ -1197,6 +1223,30 @@ adds the rest).
 - `ambient`: Constant ambient contribution, linear RGB.
 - `light`: The single directional light.
 
+### `pub struct LightingConst`
+
+Per-draw lighting and material constants that do not depend on the fragment.
+
+Precomputing them once keeps the exact f32 arithmetic order of the original
+formulas while removing repeated normalization, division and `mathdet.pow`
+setup from every shaded pixel.
+
+**Miembros:**
+
+- `ambient`: Constant ambient contribution, linear RGB.
+- `direction`: Unit direction from the surface to the light, in world space.
+- `half`: Normalized `light.direction + (0, 0, 1)`, the fixed-eye half vector.
+- `kd`: Diffuse weight `1 - metalness`.
+- `pbr_a2`: PBR `alpha^4`, where `alpha = clamp01(roughness)^2`.
+- `pbr_f0`: PBR Schlick base reflectance at normal incidence.
+- `pbr_k`: PBR Smith visibility parameter `alpha * 0.5`.
+- `phong_shininess`: Blinn-Phong exponent derived from clamped roughness.
+- `radiance`: `light.color * light.intensity`.
+
+### `pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst`
+
+Precomputes the fragment-independent constants of `lighting` and `mat`.
+
 ### `pub struct ShadeMaterial`
 
 The material values the shading models read, flattened from
@@ -1247,6 +1297,11 @@ which is what makes a textured quad with a checker alpha blend correctly.
 Blinn-Phong highlight in [0, 1]: `pow(max(0, n·h), shininess)` with the
 shininess derived from `roughness` (`2 / (r²) - 2`, clamped to [1, 2048]).
 
+### `pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32`
+
+`blinn_highlight` with the half vector, exponent and clamped roughness
+precomputed by `LightingConst.of`.
+
 ### `pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32`
 
 Dot product of two 3-vectors.
@@ -1257,6 +1312,12 @@ GGX specular term of the PBR model, scaled by the Schlick fresnel.
 
 `D * G / (4 * ndl * ndv)`, with `D` the GGX distribution and `G` the Smith
 height-correlated visibility. Deterministic (`mathdet.pow`), no FMA.
+
+### `pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32`
+
+`ggx_specular` with the half vector, `a²`, `k` and `f0` precomputed by
+`LightingConst.of`; the early-out and per-fragment expression order are
+unchanged.
 
 ### `pub fn max0(x: f32) -> f32`
 
@@ -1288,6 +1349,14 @@ so this `match` is the dispatch table).
 - `Pbr` is a GGX specular plus the Lambert diffuse with a Schlick fresnel:
   the M4 reference approximation of the M9 model.
 - `Line` and `Points` are unlit flat colors.
+
+### `pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4]`
+
+The shading-model dispatch of §2.4 with fragment-independent lighting
+constants already precomputed by `LightingConst.of`.
+
+The per-fragment arithmetic is identical to `shade_surface`, in the same
+order, so the two paths are bit-exact for every input.
 
 ## `pkg/blood3d/render/cpu/shadow.blood`
 

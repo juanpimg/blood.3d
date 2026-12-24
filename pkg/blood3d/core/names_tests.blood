@@ -28,3 +28,16 @@ test "names: resolve rejects an out-of-range index" {
     let n = Names.new(1)
     assert n.resolve(StrId { index: 0, owner: 1 }).is_none()
 }
+
+test "names: insertion order is stable across duplicates" {
+    let n = Names.new(3)
+    let a = n.intern("alpha")
+    let _ = n.intern("beta")
+    let dup = n.intern("alpha")
+    let c = n.intern("gamma")
+    assert dup == a
+    assert n.len() == 3u64
+    if n.resolve(a) is .Some(s) { assert s == "alpha" } else { assert false }
+    if n.resolve(dup) is .Some(s) { assert s == "alpha" } else { assert false }
+    if n.resolve(c) is .Some(s) { assert s == "gamma" } else { assert false }
+}

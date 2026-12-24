@@ -65,14 +65,43 @@ pub fn edge_aa_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32) {
 }
 
 /// Separable Gaussian blur (P3-shader-blur) in two passes.
+///
+/// The `2 * radius + 1` weights are evaluated once with the exact per-tap
+/// `std.f32.exp` expression and reused by both directions, so the output is
+/// bit-exact with evaluating `gaussian_weight` for every tap.
 pub fn gaussian_blur_pass(
     src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, radius: i32,
 ) {
-    horizontal_blur(src, mut scratch, radius)
-    vertical_blur(scratch, mut dst, radius)
+    let n = if radius < 0i32 { 0u64 } else { (radius.to_u64() * 2u64) + 1u64 }
+    if n <= GAUSS_STACK_CAP {
+        let weights = [0.0f32; 128]
+        fill_gaussian_weights(radius, mut weights)
+        horizontal_blur(src, mut scratch, radius, weights)
+        vertical_blur(scratch, mut dst, radius, weights)
+    } else {
+        let weights: Vec<f32> = Vec.filled(n, 0.0f32)
+        fill_gaussian_weights(radius, mut weights)
+        horizontal_blur(src, mut scratch, radius, weights)
+        vertical_blur(scratch, mut dst, radius, weights)
+    }
 }
 
-fn horizontal_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
+/// Stack capacity for Gaussian weights covering radii up to 63.
+const GAUSS_STACK_CAP: u64 = 128u64
+
+fn fill_gaussian_weights(radius: i32, mut weights: [f32]) {
+    let sigma = (radius.to_f32() / 2.0f32) + 0.5f32
+    let k = -radius
+    let idx = 0u64
+    while k <= radius {
+        let x = k.to_f32() / sigma
+        weights[idx] = std.f32.exp(-0.5f32 * x * x)
+        idx += 1u64
+        k += 1
+    }
+}
+
+fn horizontal_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32, weights: [f32]) {
     let y = 0u32
     while y < src.height {
         let x = 0u32
@@ -80,13 +109,15 @@ fn horizontal_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
             let acc = [0.0f32; 4]
             let mut_total = 0.0f32
             let k = -radius
+            let wi = 0u64
             while k <= radius {
-                let w = gaussian_weight(k, radius)
+                let w = weights[wi]
                 let p = src.get_clamped(x.to_i32() + k, y.to_i32())
                 acc[0u64] += p[0u64] * w
                 acc[1u64] += p[1u64] * w
                 acc[2u64] += p[2u64] * w
                 mut_total += w
+                wi += 1u64
                 k += 1
             }
             dst.set(x, y, [acc[0u64] / mut_total, acc[1u64] / mut_total,
@@ -97,7 +128,7 @@ fn horizontal_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
     }
 }
 
-fn vertical_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
+fn vertical_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32, weights: [f32]) {
     let y = 0u32
     while y < src.height {
         let x = 0u32
@@ -105,13 +136,15 @@ fn vertical_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
             let acc = [0.0f32; 4]
             let mut_total = 0.0f32
             let k = -radius
+            let wi = 0u64
             while k <= radius {
-                let w = gaussian_weight(k, radius)
+                let w = weights[wi]
                 let p = src.get_clamped(x.to_i32(), y.to_i32() + k)
                 acc[0u64] += p[0u64] * w
                 acc[1u64] += p[1u64] * w
                 acc[2u64] += p[2u64] * w
                 mut_total += w
+                wi += 1u64
                 k += 1
             }
             dst.set(x, y, [acc[0u64] / mut_total, acc[1u64] / mut_total,
@@ -122,17 +155,32 @@ fn vertical_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
     }
 }
 
-fn gaussian_weight(k: i32, radius: i32) -> f32 {
-    let sigma = (radius.to_f32() / 2.0f32) + 0.5f32
-    let x = k.to_f32() / sigma
-    std.f32.exp(-0.5f32 * x * x)
-}
-
 /// Thresholded separable bloom (P2-post-bloom).
+///
+/// Allocates its two scratch buffers per call; for per-frame use, call
+/// `soft_bloom_pass_with_scratch` with buffers retained by the caller.
 pub fn soft_bloom_pass(
     src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
     threshold: f32, radius: i32, strength: f32,
 ) {
+    let tmp: HdrBuffer = HdrBuffer.new(scratch.width, scratch.height)
+    let blurred: HdrBuffer = HdrBuffer.new(scratch.width, scratch.height)
+    soft_bloom_pass_with_scratch(src, mut scratch, mut tmp, mut blurred, mut dst,
+        threshold, radius, strength)
+}
+
+/// Thresholded separable bloom using caller-owned `tmp` and `blurred` scratch
+/// buffers (steady frames perform zero heap allocations).
+///
+/// `tmp` and `blurred` must match `scratch`'s dimensions; buffers of another
+/// size are ignored.
+pub fn soft_bloom_pass_with_scratch(
+    src: HdrBuffer, mut scratch: HdrBuffer, mut tmp: HdrBuffer,
+    mut blurred: HdrBuffer, mut dst: HdrBuffer,
+    threshold: f32, radius: i32, strength: f32,
+) {
+    if tmp.width != scratch.width || tmp.height != scratch.height
+        || blurred.width != scratch.width || blurred.height != scratch.height { return }
     let y = 0u32
     while y < src.height {
         let x = 0u32
@@ -145,8 +193,6 @@ pub fn soft_bloom_pass(
         }
         y += 1u32
     }
-    let tmp: HdrBuffer = HdrBuffer.new(src.width, src.height)
-    let blurred: HdrBuffer = HdrBuffer.new(src.width, src.height)
     gaussian_blur_pass(scratch, mut tmp, mut blurred, radius)
     let y = 0u32
     while y < src.height {
@@ -272,7 +318,16 @@ pub fn tilt_shift_pass(
     src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
     focus_y: f32, band: f32, radius: i32,
 ) {
-    horizontal_blur(src, mut scratch, radius)
+    let n = if radius < 0i32 { 0u64 } else { (radius.to_u64() * 2u64) + 1u64 }
+    if n <= GAUSS_STACK_CAP {
+        let weights = [0.0f32; 128]
+        fill_gaussian_weights(radius, mut weights)
+        horizontal_blur(src, mut scratch, radius, weights)
+    } else {
+        let weights: Vec<f32> = Vec.filled(n, 0.0f32)
+        fill_gaussian_weights(radius, mut weights)
+        horizontal_blur(src, mut scratch, radius, weights)
+    }
     let y = 0u32
     while y < src.height {
         let x = 0u32

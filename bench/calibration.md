@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 910 tests) | **4,08 s** en caliente (156/910 ejecutados, 754 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 955 tests) | **6,61 s** en caliente (163/955 ejecutados, 792 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -267,3 +267,28 @@ añadir `decode_file` con lectura del BIN por ventanas de 1 MiB
 **259,6 MiB (1 013,9 ‰)**, frente a 973,1 MiB (3 801,6 ‰) del cierre anterior.
 Se restaura el techo original **4 000 → 1 250 ‰** y se promueve a
 `Congelado` (31 congeladas, 11 calibradas, 0 provisionales).
+
+## Acta de optimización · Lote 1 (2026-12-24)
+
+Mediciones en la misma máquina (governor `powersave`, sin GPU dedicada) antes/después del
+Lote 1 de optimización; techos y estados de los 42 presupuestos sin cambios.
+
+| Bench / métrica | Antes | Después | Mejora |
+|---|---:|---:|---:|
+| `bench_frame_cpu_submission` p50 | 172 923 ns (9 allocs / 301 176 B) | 5 861 ns (8 allocs / 30 528 B) | **29,5×** |
+| `bench_raster_640x360_10k` p50 | 18,38 ms | 11,49 ms | **1,60×** |
+| `bench_cube_floor_640` p50 | 46,98 ms | 27,08 ms | **1,73×** |
+| `canonical_640` p50 | 15,77 ms | 14,43 ms | **1,09×** |
+| `bench_shadow_1024` p50 | 105,2 µs | 91,4 µs | **1,15×** |
+| `bench_pick_linear_raycast` vs BVH | 15 590 ns | 160,9 ns | **~97×** |
+| Carga combinada núcleo (strip/sphere/torus/capsule/Names/Uniforms) | 1,212 s | 0,374 s | **~3,2×** |
+| `B-JS-GLUE` (`bench/browser/gl-host.js`) | 20 340 B | 17 206 B | −3 134 B |
+| `ci.sh native` | 1m11,3 s | 1m1,6 s | −14 % |
+| `ci.sh wasm` | 2,27 s | 1,23 s | −46 % |
+| `check-docs.sh` | 9,41 s | 1,75 s | ×5,4 |
+| `gen-docs.sh --check` | 7,18 s | 0,60 s | ×12 |
+| `spikes-check.sh` | 6,66 s | 1,77 s | ×3,8 |
+
+Bit-exactitud: goldens PNG en `--dev`, `--release` y `--release --guard`, `canonical`,
+BLAKE3 de builders `Geometry` y oráculos bit a bit de `compute_normals`, `shade_surface`,
+`srgb_decode_u8`, `rgbe_to_linear`, `PoseMixer` y `pick` lineales vs BVH.

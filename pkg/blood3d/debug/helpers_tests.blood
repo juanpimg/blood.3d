@@ -43,6 +43,7 @@ test "debug: an empty builder builds an empty line geometry" {
     let g = b.build()?
     assert g.index_format() == blood3d.geometry.IndexFormat.U16
     assert g.growths() == 0u32
+    assert g.index_count() == 0u32
 }
 
 test "debug: one segment becomes two vertices and two indices" {
@@ -67,6 +68,11 @@ test "debug: a grid of n divisions has 2(n+1) lines and no growth" {
     assert g.index_count() == 20u32
     assert g.vertex_count() == 20u32
     assert g.growths() == 0u32
+    let i = 0u32
+    while i < 20u32 {
+        assert g.indices()[i.to_u64()] == i
+        i += 1u32
+    }
     // The grid spans [-2, 2] on X and Z at the given height.
     let b = g.bounds()
     assert b.min.x >= -2.001f32 && b.min.x <= -1.999f32

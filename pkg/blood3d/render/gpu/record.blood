@@ -16,6 +16,8 @@ pub struct FrameRecording {
     bytes_uploaded: u64,
     /// Draws whose pipeline could not be created.
     skipped: u64,
+    /// Geometry ids whose index range was already counted in `bytes_uploaded`.
+    uploaded_geometry: std.Set<u32>,
 }
 
 /// An empty recording.
@@ -26,6 +28,7 @@ pub fn FrameRecording.new(capacity: u64) -> FrameRecording {
         bind_groups: 0u64,
         bytes_uploaded: 0u64,
         skipped: 0u64,
+        uploaded_geometry: std.Set.with_capacity<u32>(capacity),
     }
 }
 
@@ -61,6 +64,7 @@ pub fn FrameRecording.clear(mut r: FrameRecording) {
     r.bind_groups = 0u64
     r.bytes_uploaded = 0u64
     r.skipped = 0u64
+    r.uploaded_geometry.clear()
 }
 
 /// Builds the recording of `list` against `res`.
@@ -71,6 +75,11 @@ pub fn FrameRecording.clear(mut r: FrameRecording) {
 /// actually pay for. Geometry that has not changed since `geometry_revision`
 /// is not re-uploaded, which is where most of the per-frame CPU cost of a
 /// naive port goes.
+///
+/// `bytes_uploaded` counts each distinct `geometry.index` once per structural
+/// revision (using the first draw's `index_count * 4` for that geometry), not
+/// once per draw: draws sharing a geometry share one index upload. The vertex
+/// stream is counted by the geometry mirror, not here.
 pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
               mut res: GpuResources, structural_revision: u64) {
     rec.clear()
@@ -98,9 +107,9 @@ pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
         }
         previous_pipeline = p.id
         rec.bind_groups += 1u64
-        if upload_geometry {
-            // Four bytes per `u32` index; the vertex stream is counted by the
-            // geometry mirror, not by the item.
+        if upload_geometry && rec.uploaded_geometry.insert(item.geometry.index) {
+            // Four bytes per `u32` index, once per geometry per revision; the
+            // vertex stream is counted by the geometry mirror, not by the item.
             rec.bytes_uploaded += item.index_count.to_u64() * 4u64
         }
         rec.draws.push(DrawRecord {

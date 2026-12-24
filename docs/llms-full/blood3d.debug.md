@@ -127,9 +127,10 @@ The vertex stride of a debug line: position `f32x3` at 0 and color
 A builder of line geometry: `line(a, b, color)` appends a segment and
 `build` returns the `Lines` geometry.
 
-The builder keeps two parallel arrays, so it never binary-searches the
-vertex stream and a helper of `n` segments is exactly `2n` vertices and `2n`
-indices.
+The builder packs each segment's two vertices straight into `data`; the
+`Lines` indices are `0, 1, ..., 2n - 1` and are generated in `build`, so
+there is no second index array to grow. A helper of `n` segments is exactly
+`2n` vertices and `2n` indices.
 
 ### `pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
 
@@ -316,7 +317,8 @@ A directed node graph for the shader/TSL inspector (P3-inspector-tsl-graph).
 
 ### `pub fn InspectorGraph.has_cycle(g: InspectorGraph) -> bool`
 
-True when `g` has a directed cycle, found by DFS colouring.
+True when `g` has a directed cycle, found in `O(V + E)` by Kahn's
+topological sort over an intrusive adjacency index.
 
 ### `pub struct InspectorUiState`
 

@@ -80,12 +80,15 @@ pub fn Interpolant.sample(i: Interpolant, t: f32, mut out: [f32]) {
 
 /// Index of the first key strictly after `t`, or `times.len()` when none is.
 fn first_time_after(i: Interpolant, t: f32) -> u64 {
-    let k = 1u64
-    while k < i.times.len() {
-        if i.times[k] > t { return k }
-        k += 1u64
+    // Binary search over [1, len): the first key strictly after `t`. Starting
+    // at 1 preserves the original rule that index 0 is never returned.
+    let lo = 1u64
+    let hi = i.times.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        if i.times[mid] > t { hi = mid } else { lo = mid + 1u64 }
     }
-    i.times.len()
+    lo
 }
 
 /// Copies key `k` into `out`.

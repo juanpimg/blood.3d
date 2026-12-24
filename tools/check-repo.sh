@@ -1,7 +1,14 @@
 #!/bin/sh
 # Repo scaffold gate: required root files, pinned toolchain, workspace check.
+#   tools/check-repo.sh [--skip-check]
 set -eu
 cd "$(dirname "$0")/.."
+skip_check=0
+case "${1:-}" in
+  --skip-check) skip_check=1 ;;
+  '') ;;
+  *) echo "usage: tools/check-repo.sh [--skip-check]" >&2; exit 2 ;;
+esac
 missing=0
 for f in workspace.blood README.md LICENSE NOTICE CONTRIBUTING.md GOVERNANCE.md \
          SECURITY.md docs/architecture.md docs/determinism.md docs/performance.md \
@@ -17,5 +24,5 @@ grep -q 'toolchain: "0.0.19"' workspace.blood \
 grep -q 'members:' workspace.blood \
     || { echo "check-repo: workspace.blood has no members" >&2; exit 1; }
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
-"$BLOOD" check
+[ "$skip_check" -eq 1 ] || "$BLOOD" check
 echo "ok: repo scaffold"

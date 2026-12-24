@@ -96,8 +96,7 @@ pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError } {
         if start + len > bytes.len() {
             fail FormatError.Truncated { wanted: start + len, available: bytes.len() }
         }
-        let i = 0u64
-        while i < len { out.push(bytes[start + i]); i += 1u64 }
+        std.Vec.push_bytes(mut out, bytes[start..(start + len)])
         cursor = start + len
     }
     out

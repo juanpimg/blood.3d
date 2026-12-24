@@ -8,18 +8,29 @@ set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 mkdir -p dist bench/out
+
+wait_all() {
+    status=0
+    for pid in $1; do
+        wait "$pid" || status=1
+    done
+    [ "$status" -eq 0 ]
+}
+
 case "${1:-}" in
   native)
     "$BLOOD" check
     "$BLOOD" test
     "$BLOOD" lint
-    tools/check-repo.sh
+    # check-repo.sh already ran `blood check`; ai-gates.sh no-gpu already runs
+    # `blood test` (skipped here to keep a single invocation of each).
+    tools/check-repo.sh --skip-check
     tools/deps-check.sh
     tools/gen-packages.sh --check
     tools/parity/check.sh
     tools/m0-closure-check.sh
     tools/spikes-check.sh
-    tools/ai-gates.sh no-gpu
+    tools/ai-gates.sh no-gpu --skip-test
     # Negative parity fixtures: each must fail with its exact message.
     for fixture in duplicate missing p0-difference bad-tier-count; do
       case "$fixture" in
@@ -41,36 +52,39 @@ case "${1:-}" in
     # possible while wasm execution is open (Q-12).
     "$BLOOD" run wasm_smoke.main
     "$BLOOD" run blood3d.spikes.wasm_probe.main
-    "$BLOOD" bench --json --save bench/baselines/ci.json > bench/out/bench.json
-    # Bench hierarchy + reproducible ceilings, including B-BENCH (.Calibrado
-    # in bench/budgets.blood); see tools/check-budgets.sh and bench/calibration.md.
-    tools/ai-gates.sh bench
+    # One bench invocation feeds bench/out, bench/baselines/ci.json and every
+    # CPU-measurable B-* ceiling via check-budgets.sh --bench-json.
+    "$BLOOD" bench --samples 20 --json --save bench/baselines/ci.json > bench/out/bench.json
+    "$BLOOD" run blood3d.bench.main -- --budgets
+    tools/check-budgets.sh --bench-json bench/out/bench.json
     ;;
   wasm)
-    # Build every unique artifact named by a frozen entry in size-budget.json.
-    for artifact in dist/wasm-smoke.wasm dist/web-probe.wasm dist/web-scene.wasm \
-                    dist/web-gltf.wasm dist/web-shadow.wasm; do
-      case "$artifact" in
-        dist/wasm-smoke.wasm)
-          "$BLOOD" build wasm_smoke.main --release \
-              --target wasm32-unknown-unknown -o "$artifact" ;;
-        dist/web-*)
-          ex="examples/$(basename "$artifact" .wasm)"
-          "$BLOOD" build "$ex" --emit cdylib --release \
-              --target wasm32-unknown-unknown -o "$artifact" ;;
-        *) echo "ci.sh wasm: no build recipe for $artifact" >&2; exit 1 ;;
-      esac
+    # Build every unique artifact named by a frozen entry in size-budget.json
+    # plus the two compile-only probes. Blood's compiler cache has a single
+    # owner per source, so builds stay sequential; brotli is parallelised below.
+    "$BLOOD" build wasm_smoke.main --release \
+        --target wasm32-unknown-unknown -o dist/wasm-smoke.wasm
+    for ex in web-probe web-scene web-gltf web-shadow; do
+        "$BLOOD" build "examples/$ex" --emit cdylib --release \
+            --target wasm32-unknown-unknown -o "dist/$ex.wasm"
     done
-    # Additional wasm compile-only probes (not in size-budget.json).
     "$BLOOD" build blood3d.spikes.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
     "$BLOOD" build blood3d.scene.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-scene-probe.wasm
-    # Enforce every frozen entry against its declared artifact (B-WASM-BASE,
-    # B-WASM-HELLO, B-WASM-CORE, B-WASM-GLTF, B-WASM-GLTF-EXT, B-WASM-P1,
-    # B-WASM-PLAYGROUND).
+
+    # brotli -q 11 once per unique artifact (7 size rows share 5 wasm files).
+    sizes=$(mktemp -d)
     rows=$(mktemp)
-    trap 'rm -f "$rows"' EXIT INT TERM
+    pids=""
+    for artifact in dist/wasm-smoke.wasm dist/web-probe.wasm dist/web-scene.wasm \
+                    dist/web-gltf.wasm dist/web-shadow.wasm; do
+        ( brotli -q 11 -c "$artifact" | wc -c | tr -d ' ' \
+            > "$sizes/$(basename "$artifact").br" ) &
+        pids="$pids $!"
+    done
+    wait_all "$pids"
+    trap 'rm -rf "$sizes"; rm -f "$rows"' EXIT INT TERM
     python3 - "$rows" <<'PY'
 import json, sys
 entries = json.load(open("size-budget.json", encoding="utf-8"))["entries"]
@@ -79,7 +93,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as out:
         print(e["id"], e["artifact"], file=out)
 PY
     while read -r id artifact; do
-      tools/size-check.sh --id "$id" "$artifact"
+        tools/size-check.sh --id "$id" --brotli "$sizes/$(basename "$artifact").br" "$artifact"
     done < "$rows"
     ;;
   *) echo "usage: tools/ci.sh native|wasm" >&2; exit 2 ;;

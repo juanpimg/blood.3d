@@ -2,10 +2,7 @@ namespace blood3d.loaders.gltf
 
 /// Appends a little-endian `u32` to `out`.
 fn push_u32_le(mut out: Vec<u8>, v: u32) {
-    out.push((v & 0xFFu32).to_u8())
-    out.push(((v >> 8u32) & 0xFFu32).to_u8())
-    out.push(((v >> 16u32) & 0xFFu32).to_u8())
-    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+    std.Vec.push_u32_le(mut out, v)
 }
 
 /// Appends a little-endian `f32` to `out`.
@@ -13,27 +10,53 @@ fn push_f32_le(mut out: Vec<u8>, v: f32) {
     push_u32_le(mut out, v.to_bits())
 }
 
+/// Component `c` of normal `i`, with the same fallback as `Primitive.interleaved`.
+fn normal_at(p: Primitive, i: u64, c: u64) -> f32 {
+    let nb = i * 3u64
+    if nb + 2u64 < p.normals.len() { p.normals[nb + c] }
+    else if c == 2u64 { 1.0f32 } else { 0.0f32 }
+}
+
+/// Component `c` of UV `i`, with the same fallback as `Primitive.interleaved`.
+fn uv_at(p: Primitive, i: u64, c: u64) -> f32 {
+    let ub = i * 2u64
+    if ub + 1u64 < p.uvs.len() { p.uvs[ub + c] } else { 0.0f32 }
+}
+
 /// Exports `prim` as a Wavefront OBJ string (`v`, `vn`, `vt`, `f` 1-based).
 pub fn export_obj(prim: Primitive) -> str {
-    let out = ""
-    let stream = prim.interleaved()
-    let vcount = stream.len() / 8u64
+    let vcount = prim.positions.len() / 3u64
+    let out = std.bytes.Bytes.new()
     let i = 0u64
     while i < vcount {
-        let b = i * 8u64
-        out.push("v ${stream[b]} ${stream[b + 1u64]} ${stream[b + 2u64]}\n")
+        let b = i * 3u64
+        out.push_str("v ")
+        out.push_str(std.text.show(prim.positions[b]))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(prim.positions[b + 1u64]))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(prim.positions[b + 2u64]))
+        out.push_byte(10u8)
         i += 1u64
     }
     let j = 0u64
     while j < vcount {
-        let b = j * 8u64
-        out.push("vn ${stream[b + 3u64]} ${stream[b + 4u64]} ${stream[b + 5u64]}\n")
+        out.push_str("vn ")
+        out.push_str(std.text.show(normal_at(prim, j, 0u64)))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(normal_at(prim, j, 1u64)))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(normal_at(prim, j, 2u64)))
+        out.push_byte(10u8)
         j += 1u64
     }
     let k = 0u64
     while k < vcount {
-        let b = k * 8u64
-        out.push("vt ${stream[b + 6u64]} ${stream[b + 7u64]}\n")
+        out.push_str("vt ")
+        out.push_str(std.text.show(uv_at(prim, k, 0u64)))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(uv_at(prim, k, 1u64)))
+        out.push_byte(10u8)
         k += 1u64
     }
     let t = 0u64
@@ -41,17 +64,16 @@ pub fn export_obj(prim: Primitive) -> str {
         let a = prim.indices[t] + 1u32
         let b = prim.indices[t + 1u64] + 1u32
         let c = prim.indices[t + 2u64] + 1u32
-        out.push("f ${a}/${a}/${a} ${b}/${b}/${b} ${c}/${c}/${c}\n")
+        out.push_str("f ${a}/${a}/${a} ${b}/${b}/${b} ${c}/${c}/${c}\n")
         t += 3u64
     }
-    out
+    out.into_str() catch { _ => "" }
 }
 
 /// Exports a single `Primitive` into a self-contained GLB 2.0 byte buffer
 /// that round-trips cleanly through `blood3d.loaders.gltf.decode` (M20).
 pub fn export_glb(prim: Primitive) -> Vec<u8> {
-    let stream = prim.interleaved()
-    let vcount = stream.len() / 8u64
+    let vcount = prim.positions.len() / 3u64
     let icount = prim.indices.len()
     let bin: Vec<u8> = Vec.with_capacity(vcount * 32u64 + icount * 4u64 + 16u64)
 
@@ -66,10 +88,10 @@ pub fn export_glb(prim: Primitive) -> Vec<u8> {
     let pos_off = bin.len()
     let i = 0u64
     while i < vcount {
-        let b = i * 8u64
-        let x = stream[b]
-        let y = stream[b + 1u64]
-        let z = stream[b + 2u64]
+        let b = i * 3u64
+        let x = prim.positions[b]
+        let y = prim.positions[b + 1u64]
+        let z = prim.positions[b + 2u64]
         if x < min_x { min_x = x }; if x > max_x { max_x = x }
         if y < min_y { min_y = y }; if y > max_y { max_y = y }
         if z < min_z { min_z = z }; if z > max_z { max_z = z }
@@ -84,10 +106,9 @@ pub fn export_glb(prim: Primitive) -> Vec<u8> {
     let nrm_off = bin.len()
     let j = 0u64
     while j < vcount {
-        let b = j * 8u64
-        push_f32_le(mut bin, stream[b + 3u64])
-        push_f32_le(mut bin, stream[b + 4u64])
-        push_f32_le(mut bin, stream[b + 5u64])
+        push_f32_le(mut bin, normal_at(prim, j, 0u64))
+        push_f32_le(mut bin, normal_at(prim, j, 1u64))
+        push_f32_le(mut bin, normal_at(prim, j, 2u64))
         j += 1u64
     }
     let nrm_len = bin.len() - nrm_off
@@ -96,9 +117,8 @@ pub fn export_glb(prim: Primitive) -> Vec<u8> {
     let uv_off = bin.len()
     let k = 0u64
     while k < vcount {
-        let b = k * 8u64
-        push_f32_le(mut bin, stream[b + 6u64])
-        push_f32_le(mut bin, stream[b + 7u64])
+        push_f32_le(mut bin, uv_at(prim, k, 0u64))
+        push_f32_le(mut bin, uv_at(prim, k, 1u64))
         k += 1u64
     }
     let uv_len = bin.len() - uv_off
@@ -148,11 +168,7 @@ pub fn export_glb(prim: Primitive) -> Vec<u8> {
     // JSON chunk
     push_u32_le(mut out, jchunk_len.to_u32())
     out.push(0x4Au8); out.push(0x53u8); out.push(0x4Fu8); out.push(0x4Eu8)
-    let ji = 0u64
-    while ji < jlen {
-        out.push(jbytes[ji])
-        ji += 1u64
-    }
+    std.Vec.push_bytes(mut out, jbytes.view_of())
     let pi = 0u64
     while pi < jpad {
         out.push(0x20u8)
@@ -161,10 +177,6 @@ pub fn export_glb(prim: Primitive) -> Vec<u8> {
     // BIN chunk
     push_u32_le(mut out, bin.len().to_u32())
     out.push(0x42u8); out.push(0x49u8); out.push(0x4Eu8); out.push(0u8)
-    let bi = 0u64
-    while bi < bin.len() {
-        out.push(bin[bi])
-        bi += 1u64
-    }
+    std.Vec.push_bytes(mut out, bin.view_of())
     out
 }

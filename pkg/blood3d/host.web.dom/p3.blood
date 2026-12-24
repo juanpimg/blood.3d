@@ -34,34 +34,14 @@ pub fn Css2dLayout.project(
 
 /// Builds an SVG `<path d="...">` string from a polyline (P3-renderer-svg).
 pub fn svg_polyline(points: [[f32; 2]]) -> str {
-    let out = ""
+    let b = std.bytes.Bytes.with_capacity(points.len() * 16u64)
     let i = 0u64
     while i < points.len() {
-        let prefix = if i == 0u64 { "M" } else { " L" }
-        let x = int_str(points[i][0u64].to_i32())
-        let y = int_str(points[i][1u64].to_i32())
-        out = "${out}${prefix}${x},${y}"
+        if i == 0u64 { b.push_str("M") } else { b.push_str(" L") }
+        b.push_i64(points[i][0u64].to_i32().to_i64())
+        b.push_byte(44u8)
+        b.push_i64(points[i][1u64].to_i32().to_i64())
         i += 1u64
     }
-    out
-}
-
-fn int_str(v: i32) -> str {
-    let out_str = ""
-    let neg = v < 0i32
-    // Negate in i64 so i32.MIN (-2147483648) does not overflow its negation.
-    let n: i64 = if neg { -(v.to_i64()) } else { v.to_i64() }
-    let buf: Vec<u8> = Vec.new()
-    if n == 0i64 { buf.push(48u8) }
-    while n > 0i64 {
-        buf.push((48i64 + (n % 10i64)).to_u8())
-        n = n / 10i64
-    }
-    if neg { buf.push(45u8) }
-    let k = buf.len()
-    while k > 0u64 {
-        k -= 1u64
-        out_str = "${out_str}${std.text.from_scalar(buf[k].to_u32())}"
-    }
-    out_str
+    try { b.to_str()? } catch { _ => "" }
 }

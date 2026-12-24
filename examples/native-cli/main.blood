@@ -11,6 +11,13 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let argv = std.os.args()
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     let cfg = blood3d.host.native.parse_headless_args(argv)
+    // `info` reports the CLI is up without building a scene or rasterising
+    // 640x360; only `render` and `bench` pay for the canonical frame.
+    if cmd == "info" {
+        dbg(0u64)
+        return 0u8
+    }
+    if cmd != "render" && cmd != "bench" { return 6u8 }
     let s = blood3d.testing.canonical_scene(640u32, 360u32) ?? return 2u8
     let opts = blood3d.testing.canonical_options()
     let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return 3u8
@@ -26,10 +33,8 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         let out: Result<(), blood3d.testing.GoldenError> = try { blood3d.testing.dump_framebuffer(fb, cfg.out_path)?; .Ok(()) }
             catch { _ => .Err(.Empty) }
         if out is .Err(_) { return 5u8 }
-    } else if cmd == "bench" {
+    } else {
         dbg(dt)
-    } else if cmd != "info" {
-        return 6u8
     }
     dbg(st.fragments)
     0u8

@@ -30,11 +30,15 @@ priv struct EdgeKey {
 }
 
 /// One undirected edge of a triangle mesh: its two positions (as they appear in
-/// the source), the faces that use it, and the key that identifies it.
+/// the source) and the faces that use it. `f1 == f0` means one face (boundary);
+/// `overflow` is empty for one or two faces and holds the third and later faces
+/// only for non-manifold edges, so ordinary edges allocate no `Vec`.
 priv struct EdgeRec {
     a: math.Vec3
     b: math.Vec3
-    faces: Vec<u64>
+    f0: u64
+    f1: u64
+    overflow: Vec<u64>
 }
 
 /// Merges `geometries` into one. They must share layout and topology; index
@@ -185,13 +189,23 @@ pub fn compute_normals(mut g: Geometry) {
         let pa = g.position(ia) ?? math.Vec3.ZERO
         let pb = g.position(ib) ?? math.Vec3.ZERO
         let pc = g.position(ic) ?? math.Vec3.ZERO
-        let n = math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa)))
+        // Three edge vectors and three lengths replace the six square roots of
+        // three separate corner_angle calls. Negating a vector preserves its
+        // squared length and dot product bit for bit in IEEE-754.
+        let e_ab = pb.sub(pa)
+        let e_ac = pc.sub(pa)
+        let e_bc = pc.sub(pb)
+        let e_ba = pa.sub(pb)
+        let l_ab = e_ab.length()
+        let l_ac = e_ac.length()
+        let l_bc = e_bc.length()
+        let n = math.Vec3.normalize_or_zero(e_ab.cross(e_ac))
         let sa = slot_of_vertex[ia.to_u64()]
         let sb = slot_of_vertex[ib.to_u64()]
         let sc = slot_of_vertex[ic.to_u64()]
-        accum[sa] = accum[sa].add(n.scale(corner_angle(pa, pb, pc)))
-        accum[sb] = accum[sb].add(n.scale(corner_angle(pb, pc, pa)))
-        accum[sc] = accum[sc].add(n.scale(corner_angle(pc, pa, pb)))
+        accum[sa] = accum[sa].add(n.scale(angle_from(e_ab.dot(e_ac), l_ab, l_ac)))
+        accum[sb] = accum[sb].add(n.scale(angle_from(e_bc.dot(e_ba), l_bc, l_ab)))
+        accum[sc] = accum[sc].add(n.scale(angle_from(e_ac.dot(e_bc), l_ac, l_bc)))
         t += 3u64
     }
     let v = 0u32
@@ -207,17 +221,13 @@ pub fn compute_normals(mut g: Geometry) {
     g.revision += 1u32
 }
 
-/// Angle at corner `at` of the triangle `at, u, v`, in radians. Angle weighting
-/// (the standard "angle-weighted normals" rule) keeps a lat-long sphere's
-/// normals radial even where its quads change size, which plain area weighting
-/// does not.
-fn corner_angle(at: math.Vec3, u: math.Vec3, v: math.Vec3) -> f32 {
-    let a = u.sub(at)
-    let b = v.sub(at)
-    let la = a.length()
-    let lb = b.length()
+/// Angle at a triangle corner from the precomputed dot product of its two
+/// outgoing edges and their lengths. Angle weighting (the standard
+/// "angle-weighted normals" rule) keeps a lat-long sphere's normals radial even
+/// where its quads change size, which plain area weighting does not.
+fn angle_from(dot: f32, la: f32, lb: f32) -> f32 {
     if la == 0.0 || lb == 0.0 { return 0.0 }
-    std.f32.acos(unit_clamp(a.dot(b) / (la * lb)))
+    std.f32.acos(unit_clamp(dot / (la * lb)))
 }
 
 /// Quantizes a coordinate to `1e-4`, rounding rather than truncating so noise on
@@ -259,32 +269,44 @@ priv fn record_edge(mut table: Vec<EdgeRec>, mut slot_of: Map<EdgeKey, u64>, g: 
                     a: u32, b: u32, face: u64) {
     let pa = g.position(a) ?? math.Vec3.ZERO
     let pb = g.position(b) ?? math.Vec3.ZERO
-    let key = undirected_key(pa, pb)
+    // Quantize each endpoint once (6 quantizes instead of 12 for the key plus
+    // the ordering comparison).
+    let ka = point_key(pa)
+    let kb = point_key(pb)
+    let key = undirected_key_of(ka, kb)
     if slot_of.lookup(key) is .Some(slot) {
-        table[slot].faces.push(face)
+        if table[slot].overflow.len() > 0u64 || table[slot].f1 != table[slot].f0 {
+            table[slot].overflow.push(face)
+        } else {
+            table[slot].f1 = face
+        }
         return
     }
-    let faces = Vec.new<u64>()
-    faces.push(face)
     slot_of.insert(key, table.len())
-    table.push(EdgeRec { a: pa, b: pb, faces })
+    table.push(EdgeRec { a: pa, b: pb, f0: face, f1: face, overflow: Vec.new() })
 }
 
 /// Canonical key of an undirected edge, independent of corner order.
 fn undirected_key(a: math.Vec3, b: math.Vec3) -> EdgeKey {
-    let (lo, hi) = if point_less(a, b) { (a, b) } else { (b, a) }
-    let l = point_key(lo)
-    let h = point_key(hi)
-    EdgeKey { ax: l[0], ay: l[1], az: l[2], bx: h[0], by: h[1], bz: h[2] }
+    undirected_key_of(point_key(a), point_key(b))
+}
+
+/// Canonical key from already quantized endpoints.
+fn undirected_key_of(ka: [i64; 3], kb: [i64; 3]) -> EdgeKey {
+    let (lo, hi) = if quantized_less(ka, kb) { (ka, kb) } else { (kb, ka) }
+    EdgeKey { ax: lo[0], ay: lo[1], az: lo[2], bx: hi[0], by: hi[1], bz: hi[2] }
 }
 
 /// True when `a` sorts before `b` by quantized position.
 fn point_less(a: math.Vec3, b: math.Vec3) -> bool {
-    let ka = point_key(a)
-    let kb = point_key(b)
-    if ka[0] != kb[0] { return ka[0] < kb[0] }
-    if ka[1] != kb[1] { return ka[1] < kb[1] }
-    ka[2] <= kb[2]
+    quantized_less(point_key(a), point_key(b))
+}
+
+/// Lexicographic comparison of quantized positions (`<=` on the last component).
+fn quantized_less(a: [i64; 3], b: [i64; 3]) -> bool {
+    if a[0] != b[0] { return a[0] < b[0] }
+    if a[1] != b[1] { return a[1] < b[1] }
+    a[2] <= b[2]
 }
 
 /// Canonical numeric key of one quantized position.
@@ -308,15 +330,18 @@ pub fn edges(g: Geometry, threshold_angle: f32) -> Geometry fails { GeometryErro
     let out = Geometry.new(VertexLayout.interleaved_32())
     let normals = face_normals(g)
     let table = edge_table(g)
+    // Classify once per edge so each two-face edge computes a single `acos`.
+    let decisions = Vec.with_capacity(table.len())
     let kept = 0u64
     for e in 0..table.len() {
-        let rec = table[e]
-        if classify_edge(rec, normals, threshold_angle) { kept += 1u64 }
+        let is_crease = classify_edge(table[e], normals, threshold_angle)
+        if is_crease { kept += 1u64 }
+        decisions.push(is_crease)
     }
     out.reserve((kept * 2u64).to_u32(), (kept * 2u64).to_u32())
     for e in 0..table.len() {
-        let rec = table[e]
-        if classify_edge(rec, normals, threshold_angle) {
+        if decisions[e] {
+            let rec = table[e]
             append_line(mut out, rec.a, rec.b)
         }
     }
@@ -327,10 +352,10 @@ pub fn edges(g: Geometry, threshold_angle: f32) -> Geometry fails { GeometryErro
 /// True when the edge of `rec` is a crease: a boundary, a non-manifold edge or a
 /// pair of faces sharper than `threshold_angle`.
 fn classify_edge(rec: EdgeRec, normals: Vec<math.Vec3>, threshold_angle: f32) -> bool {
-    if rec.faces.len() == 1u64 { return true }
-    if rec.faces.len() > 2u64 { return true }
-    let first = normals[rec.faces[0]]
-    let second = normals[rec.faces[1]]
+    if rec.f1 == rec.f0 { return true }
+    if rec.overflow.len() > 0u64 { return true }
+    let first = normals[rec.f0]
+    let second = normals[rec.f1]
     std.f32.acos(unit_clamp(first.dot(second))) > threshold_angle
 }
 

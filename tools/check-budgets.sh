@@ -3,7 +3,10 @@
 # ceilings in bench/budgets.blood. Wired into `ai-gates.sh bench` and
 # `tools/ci.sh native`.
 #
-# Covered here: every .Dura row with a deterministic, CPU-reproducible metric.
+#   tools/check-budgets.sh [--bench-json FILE]
+#
+# Covered here: every .Dura row with a deterministic, CPU-reproducible metric,
+# including native --release binary sizes (B-NATIVE-CORE/VIEWER/CLI in KiB).
 # The remaining .Dura rows are checked elsewhere or need a fixture/GPU:
 #   B-WASM-*      -> tools/size-check.sh (tools/ci.sh wasm)
 #   B-SW-MEM, B-ASSET-PEAK, B-READBACK  -> fixture/GPU-dependent
@@ -13,22 +16,44 @@
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
+bench_json=""
+case "${1:-}" in
+  --bench-json)
+    [ "$#" -ge 2 ] || { echo "check-budgets: --bench-json needs a file" >&2; exit 2; }
+    bench_json=$2 ;;
+  '') ;;
+  *) echo "usage: tools/check-budgets.sh [--bench-json FILE]" >&2; exit 2 ;;
+esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
-"$BLOOD" bench --samples 20 --format=json > "$tmp/bench.json"
+if [ -n "$bench_json" ]; then
+  [ -f "$bench_json" ] || { echo "check-budgets: missing $bench_json" >&2; exit 2; }
+else
+  "$BLOOD" bench --samples 20 --format=json > "$tmp/bench.json"
+  bench_json="$tmp/bench.json"
+fi
 
-python3 - "$BLOOD" "$tmp" <<'PY'
+python3 - "$BLOOD" "$tmp" "$bench_json" <<'PY'
 import json, os, re, subprocess, sys
 
-blood, tmp = sys.argv[1], sys.argv[2]
+blood, tmp, bench_json = sys.argv[1], sys.argv[2], sys.argv[3]
 src = open("bench/budgets.blood", encoding="utf-8").read()
 ceil = {}
 for m in re.finditer(r'Budget \{ id: "(B-[A-Z0-9-]+)"(.*?)\},', src, re.S):
     p = re.search(r'primary: (\d+)u64', m.group(2))
     if p: ceil[m.group(1)] = int(p.group(1))
 
-d = json.load(open(os.path.join(tmp, "bench.json"), encoding="utf-8"))
-stats = {b["name"].split(".")[-1]: b["stats"] for b in d["benchmarks"]}
+d = json.load(open(bench_json, encoding="utf-8"))
+if "benchmarks" in d:
+    stats = {b["name"].split(".")[-1]: b["stats"] for b in d["benchmarks"]}
+else:
+    # `blood bench --json --save` baseline shape, reused by tools/ci.sh native.
+    stats = {r["name"].split(".")[-1]: {
+        "p95_ns_per_iter": r["p95_ns"],
+        "median_ns_per_iter": r["median_ns"],
+        "allocs_per_iter": r["allocs"],
+        "buffer_copies_per_iter": r["buffer_copies"],
+    } for r in d["baseline"]["rows"]}
 bad = 0
 
 def check(bid, got, want, unit=""):
@@ -78,10 +103,15 @@ check("B-SHADER", sum(len(x.encode("utf-8")) for x in shaders) / 1024,
       ceil["B-SHADER"], "KiB")
 check("B-VARIANTS", len(shaders), ceil["B-VARIANTS"], "variantes")
 
-core_exe = os.path.join(tmp, "core-probe")
-subprocess.check_call([blood, "build", "examples/core-probe", "--release", "-o", core_exe],
-                      stdout=subprocess.DEVNULL)
-check("B-NATIVE-CORE", os.path.getsize(core_exe) / 1024, ceil["B-NATIVE-CORE"], "KiB")
+for bid, example in [
+    ("B-NATIVE-CORE", "examples/core-probe"),
+    ("B-NATIVE-VIEWER", "examples/native-viewer"),
+    ("B-NATIVE-CLI", "examples/native-cli"),
+]:
+    exe = os.path.join(tmp, os.path.basename(example))
+    subprocess.check_call([blood, "build", example, "--release", "-o", exe],
+                          stdout=subprocess.DEVNULL)
+    check(bid, os.path.getsize(exe) / 1024, ceil[bid], "KiB")
 
 sys.exit(1 if bad else 0)
 PY

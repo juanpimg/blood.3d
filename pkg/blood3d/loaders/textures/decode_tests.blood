@@ -12,6 +12,26 @@ test "m16: RGBE HDR decodes uncompressed scanlines to linear radiance" {
     assert img.pixels[4u64] == 0.0f32
 }
 
+test "opt: rgbe_to_linear matches pow(2.0, e-136) bit-for-bit for every e 0..255" {
+    let e = 0u32
+    while e < 256u32 {
+        let k = e.to_i32() - 136i32
+        let bits = if e == 0u32 { 0u32 }
+            else if k >= -126i32 { ((k + 127i32).to_u32() << 23u32) }
+            else { 1u32 << ((k + 149i32).to_u32()) }
+        let scale = std.f32.from_bits(bits)
+        if e > 0u32 {
+            let pow_scale = std.f32.pow(2.0f32, e.to_f32() - 136.0f32)
+            assert std.f32.to_bits(scale) == std.f32.to_bits(pow_scale)
+        }
+        let rgb = rgbe_to_linear(255u8, 128u8, 1u8, e.to_u8())
+        assert std.f32.to_bits(rgb[0u64]) == std.f32.to_bits(255.0f32 * scale)
+        assert std.f32.to_bits(rgb[1u64]) == std.f32.to_bits(128.0f32 * scale)
+        assert std.f32.to_bits(rgb[2u64]) == std.f32.to_bits(1.0f32 * scale)
+        e += 1u32
+    }
+}
+
 test "m16: TGA decodes 24-bit bottom-up BGR and flips to RGBA8 top-down" {
     let tga = Vec.filled(18u64, 0u8)
     tga[2u64] = 2u8 // uncompressed true-color

@@ -3,23 +3,25 @@ namespace blood3d.pick
 /// Explicit spatial index for picking one scene.
 ///
 /// It is an object the caller owns and passes in, never a cache hidden behind
-/// an immutable API (`pick(mut index: PickIndex, ...)`). It is rebuilt only
-/// when the scene's `structural_revision` changes; node moves bump
-/// `transform_revision` without rebuilding it, because `pick` recomputes each
-/// candidate's world AABB from the node's current world matrix and the soup's
-/// local bounds before the broad-phase test.
+/// an immutable API. It is rebuilt only when the scene's
+/// `structural_revision` changes; node moves bump `transform_revision` without
+/// rebuilding it, because `pick` recomputes each candidate's world AABB from
+/// the node's current world matrix and the immutable local bounds cached here.
 ///
-/// `boxes` holds the world-space bounds captured at `rebuild` time; the broad
-/// phase itself is a linear scan over the live `nodes` in dense order. M6's
-/// roadmap budget is met by geometry-level BVH (M6b) and the narrow phase, so
-/// the flat list stays simple and allocation-free after warm up.
+/// `local_boxes` and `bvhs` are snapshots of each soup taken at `rebuild`
+/// time: local bounds avoid rescanning all vertices on every pick, and the SAH
+/// BVH turns the narrow phase into a logarithmic traversal. The broad phase
+/// itself remains a linear scan over the live `nodes` in dense order, keeping
+/// the index explicit and allocation-free after warm up.
 pub struct PickIndex {
     /// `structural_revision` the index was built at.
     revision: u64,
     /// Nodes that can be hit (mesh payloads), in dense order.
     nodes: Vec<blood3d.scene.NodeId>,
-    /// World-space bounds captured per entry of `nodes` at `rebuild` time.
-    boxes: Vec<math.Aabb>,
+    /// Immutable local-space bounds captured per entry of `nodes` at `rebuild`.
+    local_boxes: Vec<math.Aabb>,
+    /// SAH BVH over each soup in local space, built once per `rebuild`.
+    bvhs: Vec<Bvh>,
     /// Triangle sources per entry of `nodes`.
     soups: Vec<TriangleSoup>,
 }
@@ -29,7 +31,8 @@ pub fn PickIndex.new() -> PickIndex {
     PickIndex {
         revision: std.u64.MAX,
         nodes: Vec.new(),
-        boxes: Vec.new(),
+        local_boxes: Vec.new(),
+        bvhs: Vec.new(),
         soups: Vec.new(),
     }
 }
@@ -45,17 +48,20 @@ pub fn PickIndex.is_current(ix: PickIndex, revision: u64) -> bool {
 /// Empties the index, keeping capacity for reuse.
 pub fn PickIndex.clear(mut ix: PickIndex) {
     ix.nodes.clear()
-    ix.boxes.clear()
+    ix.local_boxes.clear()
+    ix.bvhs.clear()
     ix.soups.clear()
     ix.revision = std.u64.MAX
 }
 
-/// Adds one pickable node with its world bounds and triangle source.
+/// Adds one pickable node with its cached local bounds and triangle source.
 ///
-/// `add` is the only way to fill the index; `rebuild` uses it once per mesh.
+/// `add` is the only way to fill the index; `rebuild` uses it once per mesh,
+/// caching `local_box` and building the entry's SAH BVH from `soup`.
 pub fn PickIndex.add(mut ix: PickIndex, node: blood3d.scene.NodeId,
-                     world_box: math.Aabb, move soup: TriangleSoup) {
+                     local_box: math.Aabb, move soup: TriangleSoup) {
     ix.nodes.push(node)
-    ix.boxes.push(world_box)
+    ix.local_boxes.push(local_box)
+    ix.bvhs.push(Bvh.build(soup))
     ix.soups.push(soup)
 }

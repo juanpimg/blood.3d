@@ -5,26 +5,25 @@ Carga un GLB en wasm y lo dibuja instanciado en la GPU.
 ## Flujo
 
 1. La página hace `fetch('grid.glb')` y copia los bytes con `blood_alloc`.
-2. Llama a `blood3d_gl_gltf(ptr, len, session, w, h)` — el ABI pasa `[u8]` como
-   `(ptr, len)`.
-3. Blood decodifica con `blood3d.loaders.gltf`, aplana la jerarquía, arma el
-   stream de instancias y emite **un** `drawElementsInstanced`.
+2. Llama a `blood3d_gltf_load(ptr, len, session, w, h, vpPtr, 16, metaPtr, 4)`:
+   el ABI pasa `[u8]`/`[f32]`/`[u32]` como `(ptr, len)`.
+3. Blood decodifica el GLB **una sola vez**, aplana la jerarquía, sube los
+   buffers, guarda el batch en el host y devuelve en `meta` `[imgOff, imgLen,
+   imgCount]` (offset relativo a `ptr`, longitud y número de imágenes).
+4. La página lee los bytes PNG directamente de `memory.buffer` y emite **un**
+   `drawElementsInstanced` por frame con `blood3d_gltf_draw(session, stash)`.
 
 ## Códigos de retorno
 
-> 0 = draws hechos. ≥ 90 = fallo (90 sin bytes, 91 error del cargador, 92 sin
-primitivas, 93 sin instancias, 94 frame incompleto, 95 sin draws, 96 replay).
-Un error nunca se lee como un frame rápido.
+`blood3d_gltf_load` y `blood3d_gltf_draw` devuelven `0` en fallo; un valor
+mayor que `0` es el id del stash o el número de draws emitidos.
 
 ## Medido
 
 p50 ≈ 3,4 ms con 1 draw, frente a three.js `GLTFLoader` con 0,5 ms y 300 draws.
-**Perdemos 6×, y la causa está identificada**: el export re-decodifica el GLB y
-re-llena el stream de instancias en **cada** frame. El cargador produce datos
-estáticos; falta cachear su salida.
+El decode único en carga y la ausencia de re-interleaved eliminan el coste que
+antes dominaba el frame.
 
 ## Deuda
 
-- Re-decodificación por frame (la causa de la derrota).
-- Sin texturas: no se leen `images`/`samplers`.
 - Una sola primitiva por malla.

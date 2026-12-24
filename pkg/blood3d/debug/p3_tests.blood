@@ -7,6 +7,22 @@ test "P3-inspector-tsl-graph: detects acyclic and cyclic shader graphs" {
     assert cycle.has_cycle()
 }
 
+test "P3-inspector-tsl-graph regression: handles large DAGs, reversed edges and self-loops" {
+    let edges: Vec<(u32, u32)> = Vec.with_capacity(1024u64)
+    let i = 0u32
+    while i < 512u32 {
+        edges.push((i + 1u32, i))
+        i += 1u32
+    }
+    let dag = InspectorGraph { node_count: 513u32, edges }
+    assert !dag.has_cycle()
+
+    let bad: Vec<(u32, u32)> = [(1u32, 2u32), (2u32, 1u32), (9u32, 9u32), (99u32, 0u32)]
+    assert InspectorGraph { node_count: 4u32, edges: bad }.has_cycle()
+    let self_loop: Vec<(u32, u32)> = [(2u32, 2u32)]
+    assert InspectorGraph { node_count: 4u32, edges: self_loop }.has_cycle()
+}
+
 test "P3-inspector-ui and P3-libs-lil-gui: validate state and snap control values" {
     let ui = InspectorUiState { width: 320.0f32, scroll: 0u32, focused: u32.MAX, expanded: true }
     assert ui.validate()

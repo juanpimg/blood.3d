@@ -314,6 +314,40 @@ test "geometry: builders are deterministic byte for byte" {
     }
 }
 
+/// Lowercase hex of a 32-byte BLAKE3 digest, for golden byte locks.
+priv fn blake3_hex(bytes: [u8]) -> str {
+    let h = std.hash.blake3(bytes)
+    let out = std.bytes.Bytes.new()
+    let i = 0u64
+    while i < 32u64 {
+        out.push_hex(h[i].to_u64(), 2u64, std.enc.Case.Lower)
+        i += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+test "geometry: builder golden BLAKE3 locks the canonical bytes" {
+    let s = sphere(1.25, 16u32, 12u32)
+    assert blake3_hex(s.vertices()) == "a26de730f5fd739cccb27028027714ab76e93c1901ac924f5547780d63084169"
+    assert blake3_hex(index_bytes(s).view_of()) == "172cdfb5143299a082c322d2200e6602cf180a03427e7573a5eae9b24feb5a95"
+
+    let c = cylinder(0.75, 1.25, 2.0, 12u32, 3u32, false)
+    assert blake3_hex(c.vertices()) == "8073b99c7531ee2a4849d0ab6393fb4465732363f446faba33c97cce6e035b68"
+    assert blake3_hex(index_bytes(c).view_of()) == "a186773b45352183c198055b5c1a7e1b0b1636ef40a9f7338752a1c31b9f3004"
+
+    let t = torus(2.0, 0.5, 8u32, 12u32, 5.0)
+    assert blake3_hex(t.vertices()) == "60f05cac43904c215620e58937bf1391ba1256f17760692aca0d438511ae45af"
+    assert blake3_hex(index_bytes(t).view_of()) == "fd6b6de5560ab0b3a29af94624c3ec24fdb4a58e51c255dfae3f65177c8e5f1c"
+
+    let k = torus_knot(1.0, 0.25, 24u32, 8u32, 2u32, 3u32)
+    assert blake3_hex(k.vertices()) == "0f412adc7a2b109f44260ba22343bd8d24e3ef14a96dfbf594c97d1a2020f0c4"
+    assert blake3_hex(index_bytes(k).view_of()) == "bcec46ef8c0e5e7589281d1c2001e92818045158f08b2fbe90d6f359bc3a002c"
+
+    let p = capsule(0.6, 1.4, 5u32, 11u32)
+    assert blake3_hex(p.vertices()) == "e22807f8cc6e9230507777cae7450b7107cfb68a270f70bd03d811cc7040b796"
+    assert blake3_hex(index_bytes(p).view_of()) == "9d236aacede871f06a20a18774b232fe117d070afc45f5f4109e7802c4aa8ebe"
+}
+
 test "geometry: open_ended leaves a cylinder without caps" {
     let closed = cylinder(1.0, 1.0, 2.0, 8, 1, false)
     let open = cylinder(1.0, 1.0, 2.0, 8, 1, true)

@@ -2,8 +2,9 @@ namespace blood3d.host.web.gl
 
 /// Regression guard on the WebGL2 JS host: sessions are cleared on destroy,
 /// depth handles are monotonic and separate from logical ids, caches include
-/// content without growing per frame, bad programs return 0, and depth-pass
-/// state is saved and restored completely.
+/// content without growing per frame, uniform locations and active programs
+/// are cached per session, bad programs return 0, and depth-pass state is
+/// saved and restored completely.
 test "gl-host: JS host upholds the resource lifecycle audit invariants" {
     provide { std.sys.Host } {
         let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
@@ -37,7 +38,20 @@ test "gl-host: JS host upholds the resource lifecycle audit invariants" {
         assert js.contains("gl.blendEquationSeparate(st.blendEquationRGB, st.blendEquationAlpha)")
         assert js.contains("gl.clearDepth(st.clearDepth)")
         assert js.contains("gl.activeTexture(st.activeTexture)")
-        // Runtime audit helper for browser test harnesses.
-        assert js.contains("export function glHostAudit()")
+        // Uniform location cache per program+name and active program tracking.
+        assert js.contains("const use=(s,p)=>{if(curProg!==p){gl.useProgram(p);curProg=p}s.curProg=p}")
+        assert js.contains("const loc=(s,p,n)=>{let m=s.locs.get(p)")
+        assert js.contains("l=p?gl.getUniformLocation(p,n):null;m.set(n,l)")
+        assert js.contains("s.locs.delete(old)")
+        assert js.contains("gl.uniformMatrix4fv(loc(s,p,'view_proj'),false,x.vp)")
+        // Reusable 4-byte readback scratch and nested VAO key (no string concat).
+        assert js.contains("const dec=new TextDecoder(),px4=new Uint8Array(4);let mem=null,curProg=null")
+        assert js.contains("gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px4)")
+        assert js.contains("let m1=s.vaos.get(v)")
+        assert js.contains("let m2=m1.get(i)")
+        // Runtime audit helper for browser test harnesses lives in the bench module.
+        let bench = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        assert bench.contains("export function glHostAudit()")
+        assert bench.contains("export function attachBenchHelpers(host)")
     }
 }

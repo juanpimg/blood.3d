@@ -276,14 +276,38 @@ pub fn add_sample(base: Sample, delta: Sample, weight: f32) -> Sample {
     }
 }
 
+/// Paths per clip, matching `Path`.
+const SLOT_PATHS: u64 = 4u64
+
+/// Maximum tracks per path whose slot is resolved from the stack table.
+const SLOT_ORDINAL_CAP: u64 = 128u64
+
+fn path_index(p: Path) -> u64 {
+    match p {
+        .Translation => 0u64
+        .Rotation => 1u64
+        .Scale => 2u64
+        .Weights => 3u64
+    }
+}
+
 /// Evaluates `m` over `clips` into pre-allocated `out` (one blended sample per
 /// track of the first base action, plus any additive actions).
 ///
-/// Allocates zero bytes when `out` already has capacity for the tracks.
+/// Ordinals within a clip are counted with per-path cursors as tracks are
+/// visited once per action (O(A*T)); slots in `out` are resolved from a stack
+/// table built after the first base action. Allocates zero bytes when `out`
+/// already has capacity for the tracks.
 pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample>) {
     out.clear()
     let total_weight = 0.0f32
     let first = true
+    let slots = [0u64; 512]
+    let s = 0u64
+    while s < SLOT_PATHS * SLOT_ORDINAL_CAP {
+        slots[s] = u64.MAX
+        s += 1u64
+    }
     let i = 0u64
     while i < m.actions.len() {
         let a = m.actions[i]
@@ -291,22 +315,31 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
         if ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
             if !a.additive {
                 let c = clips[ci]
+                let ord = [0u64; 4]
                 let ti = 0u64
                 while ti < c.tracks.len() {
+                    let path = c.tracks[ti].path
+                    let pi = path_index(path)
+                    let ordinal = ord[pi]
+                    ord[pi] = ordinal + 1u64
                     let v = [0.0f32; 4]
                     if Track.sample(c.tracks[ti], a.time, mut v) {
-                        let path = c.tracks[ti].path
-                        let slot = path_slot(out.view_of(), path, ordinal_in_clip(c.tracks.view_of(), ti))
                         if first {
                             out.push(Sample { path, value: v })
-                        } else if slot < out.len() {
-                            out[slot] = blend_sample(out[slot], Sample { path, value: v },
-                                a.weight / (total_weight + a.weight))
+                        } else {
+                            let slot = slot_for(slots, pi, ordinal, out.view_of(), path)
+                            if slot < out.len() {
+                                out[slot] = blend_sample(out[slot], Sample { path, value: v },
+                                    a.weight / (total_weight + a.weight))
+                            }
                         }
                     }
                     ti += 1u64
                 }
-                if first && out.len() > 0u64 { first = false }
+                if first && out.len() > 0u64 {
+                    first = false
+                    build_slot_table(out.view_of(), mut slots)
+                }
                 total_weight += a.weight
             }
         }
@@ -318,12 +351,16 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
         let ci = a.clip.index.to_u64()
         if a.additive && ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
             let c = clips[ci]
+            let ord = [0u64; 4]
             let ti = 0u64
             while ti < c.tracks.len() {
+                let path = c.tracks[ti].path
+                let pi = path_index(path)
+                let ordinal = ord[pi]
+                ord[pi] = ordinal + 1u64
                 let v = [0.0f32; 4]
                 if Track.sample(c.tracks[ti], a.time, mut v) {
-                    let path = c.tracks[ti].path
-                    let slot = path_slot(out.view_of(), path, ordinal_in_clip(c.tracks.view_of(), ti))
+                    let slot = slot_for(slots, pi, ordinal, out.view_of(), path)
                     if slot < out.len() {
                         out[slot] = add_sample(out[slot], Sample { path, value: v }, a.weight)
                     }
@@ -335,15 +372,23 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
     }
 }
 
-/// Index of the `ordinal`-th track with `path` inside one clip.
-fn ordinal_in_clip(tracks: [Track], at: u64) -> u64 {
-    let n = 0u64
+fn build_slot_table(out: [Sample], mut slots: [u64]) {
+    let counts = [0u64; 4]
     let i = 0u64
-    while i < at {
-        if tracks[i].path == tracks[at].path { n += 1u64 }
+    while i < out.len() {
+        let pi = path_index(out[i].path)
+        let ord = counts[pi]
+        if ord < SLOT_ORDINAL_CAP {
+            slots[pi * SLOT_ORDINAL_CAP + ord] = i
+        }
+        counts[pi] = ord + 1u64
         i += 1u64
     }
-    n
+}
+
+fn slot_for(slots: [u64], pi: u64, ordinal: u64, out: [Sample], path: Path) -> u64 {
+    if ordinal < SLOT_ORDINAL_CAP { return slots[pi * SLOT_ORDINAL_CAP + ordinal] }
+    path_slot(out, path, ordinal)
 }
 
 /// Index in `out` of the `ordinal`-th sample with `path`, or `u64.MAX`.

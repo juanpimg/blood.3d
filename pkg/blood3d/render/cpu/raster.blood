@@ -172,11 +172,10 @@ priv fn max_i64(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
 /// Smallest of two i64.
 priv fn min_i64(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
 
-/// Interpolates one attribute with the fixed order
-/// `((l0 * a0) + (l1 * a1)) + (l2 * a2)`, or returns `a0` exactly when the three
-/// corners agree.
-priv fn affine(l0: f64, l1: f64, l2: f64, a0: f64, a1: f64, a2: f64) -> f64 {
-    if a0 == a1 && a1 == a2 { return a0 }
+/// Interpolation with the fixed order `((l0 * a0) + (l1 * a1)) + (l2 * a2)`,
+/// or `a0` exactly when `is_const` says the three corners agree.
+priv fn affine(l0: f64, l1: f64, l2: f64, a0: f64, a1: f64, a2: f64, is_const: bool) -> f64 {
+    if is_const { return a0 }
     ((l0 * a0) + (l1 * a1)) + (l2 * a2)
 }
 
@@ -225,6 +224,13 @@ pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: 
     let c0 = p0.color
     let c1 = p1.color
     let c2 = p2.color
+    // Hoist the five constant-channel checks out of the pixel loop: the same
+    // triangle is tested once instead of once per covered pixel.
+    let z_const = p0.z == p1.z && p1.z == p2.z
+    let cr_const = c0[0] == c1[0] && c1[0] == c2[0]
+    let cg_const = c0[1] == c1[1] && c1[1] == c2[1]
+    let cb_const = c0[2] == c1[2] && c1[2] == c2[2]
+    let ca_const = c0[3] == c1[3] && c1[3] == c2[3]
     let covered = 0u64
     let shaded = 0u64
     let rejected = 0u64
@@ -242,7 +248,7 @@ pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: 
                 let l0 = e0.to_f64() * inv_area
                 let l1 = e1.to_f64() * inv_area
                 let l2 = e2.to_f64() * inv_area
-                let z = affine(l0, l1, l2, p0.z, p1.z, p2.z)
+                let z = affine(l0, l1, l2, p0.z, p1.z, p2.z, z_const)
                 let zf = narrow_f64(z)
                 let at = py.to_u64() * w + px.to_u64()
                 let keep = true
@@ -255,10 +261,10 @@ pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: 
                 }
                 if keep {
                     if state.depth_write { fb.depth.values[at] = zf }
-                    let cr = affine(l0, l1, l2, c0[0].to_f64(), c1[0].to_f64(), c2[0].to_f64())
-                    let cg = affine(l0, l1, l2, c0[1].to_f64(), c1[1].to_f64(), c2[1].to_f64())
-                    let cb = affine(l0, l1, l2, c0[2].to_f64(), c1[2].to_f64(), c2[2].to_f64())
-                    let ca = affine(l0, l1, l2, c0[3].to_f64(), c1[3].to_f64(), c2[3].to_f64())
+                    let cr = affine(l0, l1, l2, c0[0].to_f64(), c1[0].to_f64(), c2[0].to_f64(), cr_const)
+                    let cg = affine(l0, l1, l2, c0[1].to_f64(), c1[1].to_f64(), c2[1].to_f64(), cg_const)
+                    let cb = affine(l0, l1, l2, c0[2].to_f64(), c1[2].to_f64(), c2[2].to_f64(), cb_const)
+                    let ca = affine(l0, l1, l2, c0[3].to_f64(), c1[3].to_f64(), c2[3].to_f64(), ca_const)
                     let f = Fragment {
                         x: px,
                         y: py,
@@ -287,6 +293,10 @@ pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: 
 /// Narrows a f64 attribute to f32 exactly once, saturating to infinity instead
 /// of trapping when the value is out of range.
 priv fn narrow_f64(x: f64) -> f32 {
+    // NaN fails both comparisons and takes the canonical path below.
+    if x >= -3.4028234663852886e38f64 && x <= 3.4028234663852886e38f64 {
+        return x.to_f32()
+    }
     if std.f64.is_nan(x) { return std.f32.from_bits(0x7FC0_0000u32) }
     if x > 3.4028234663852886e38f64 { return std.f32.from_bits(0x7F80_0000u32) }
     if x < -3.4028234663852886e38f64 { return std.f32.from_bits(0xFF80_0000u32) }

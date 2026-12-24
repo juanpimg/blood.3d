@@ -175,6 +175,23 @@ test "framebuffer: ColorBuffer and DepthBuffer agree on size and clear" {
     assert d.values()[0] == 0.5
 }
 
+test "framebuffer: clear fills every byte of a wide buffer with the RGBA pattern" {
+    let c = ColorBuffer.new(17u32, 3u32) ?? return
+    // 17*3*4 = 204 bytes: several 32-byte SIMD chunks plus a scalar tail.
+    c.clear([0.5f32, 0.25f32, 0.0f32, 1.0f32])
+    let px = c.pixels()
+    assert px.len() == 204u64
+    for at in 0..px.len() / 4u64 {
+        assert px[at * 4u64] == 188u8
+        assert px[at * 4u64 + 1u64] == 137u8
+        assert px[at * 4u64 + 2u64] == 0u8
+        assert px[at * 4u64 + 3u64] == 255u8
+    }
+    let d = DepthBuffer.new(17u32, 3u32) ?? return
+    d.clear(0.375f32)
+    for v in d.values() { assert v == 0.375f32 }
+}
+
 test "framebuffer: read_pixels writes every row of a full readback" {
     let fb = Framebuffer.new(2u32, 2u32) ?? return
     fb.clear([1.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)

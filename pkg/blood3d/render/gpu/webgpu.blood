@@ -113,12 +113,31 @@ pub fn WebGpuAdapter.supports_pass(a: WebGpuAdapter, d: WebGpuPassDesc) -> bool 
 pub fn WebGpuBackend.encode(
     adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
 ) -> WebGpuSubmission fails { GpuRenderError } {
+    let cap = rec.draws.len() * 3u64 + 4u64
+    let commands: Vec<GpuCommand> = Vec.with_capacity<GpuCommand>(cap)
+    let sub = WebGpuSubmission { commands, passes: 0u32, draws: 0u32, instances: 0u64 }
+    WebGpuBackend.encode_into(adapter, rec, desc, mut sub)?
+    sub
+}
+
+/// Encodes into a caller-owned `sub`, reusing `sub.commands`' capacity across
+/// frames so a warmed host performs zero allocations.
+///
+/// Validation, draw/instance counting and command emission happen in a single
+/// pass over `rec.draws`; `sub.commands` is cleared first and stays empty when
+/// validation fails.
+pub fn WebGpuBackend.encode_into(
+    adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
+    mut sub: WebGpuSubmission,
+) fails { GpuRenderError } {
+    sub.commands.clear()
     if !adapter.supports_pass(desc) {
         let max = adapter.limits.max_texture_dimension_2d
         fail GpuRenderError.TextureTooLarge {
             width: desc.width, height: desc.height, max,
         }
     }
+    let instances = 0u64
     let i = 0u64
     while i < rec.draws.len() {
         let d = rec.draws[i]
@@ -139,24 +158,14 @@ pub fn WebGpuBackend.encode(
                 max: adapter.limits.max_buffer_size,
             }
         }
+        instances += d.instances.to_u64()
         i += 1u64
     }
-    let commands: Vec<GpuCommand> = Vec.with_capacity(rec.draws.len())
-    rec.emit_commands(mut commands)
-    let draws = 0u32
-    let instances = 0u64
-    let k = 0u64
-    while k < commands.len() {
-        match commands[k] {
-            .DrawIndexed { instances: n, .. } => {
-                draws += 1u32
-                instances += n.to_u64()
-            }
-            _ => { }
-        }
-        k += 1u64
-    }
-    WebGpuSubmission { commands, passes: 1u32, draws, instances }
+    rec.emit_commands(mut sub.commands)
+    // `emit_commands` emits exactly one `DrawIndexed` per draw record.
+    sub.passes = 1u32
+    sub.draws = rec.draws.len().to_u32()
+    sub.instances = instances
 }
 
 /// True when the encoded submission replays the exact draws of `rec`, in order.

@@ -75,3 +75,56 @@ test "post: full EffectComposer chain executes with zero steady-state allocation
 priv fn alloc_free_compose(mut c: EffectComposer, input: HdrBuffer, mut output: HdrBuffer) -> u64 {
     EffectComposer.execute(mut c, input, mut output)
 }
+
+test "post: bloom with zero strength preserves every bit including negative zero" {
+    let src = HdrBuffer.new(3u32, 3u32)
+    HdrBuffer.set(mut src, 1u32, 1u32, [-0.0f32, 4.0f32, -0.0f32, 1.0f32])
+    let scratch = HdrBuffer.new(3u32, 3u32)
+    let dst = HdrBuffer.new(3u32, 3u32)
+    assert alloc_free_bloom_zero(src, mut scratch, mut dst) == 36u64
+    let i = 0u64
+    while i < src.data.len() {
+        assert dst.data[i] == src.data[i]
+        assert std.f32.copysign(1.0f32, dst.data[i]) == std.f32.copysign(1.0f32, src.data[i])
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_bloom_zero(src: HdrBuffer, mut scratch: HdrBuffer,
+                              mut dst: HdrBuffer) -> u64 {
+    bloom_pass(src, mut scratch, mut dst, 1.0f32, 0.0f32)
+    dst.data.len()
+}
+
+test "post: composer fuses the first input read and the final OutputPass bit-exactly" {
+    let c = EffectComposer.new(4u32, 4u32)
+    EffectComposer.add_pass(mut c, render_pass(0u32, 0i32))
+    EffectComposer.add_pass(mut c, output_pass_desc(1u32, 0i32, 0.75f32, .Aces))
+    EffectComposer.compile(mut c)?
+
+    let input = HdrBuffer.new(4u32, 4u32)
+    HdrBuffer.set(mut input, 2u32, 2u32, [1.7f32, 0.9f32, -0.0f32, 1.0f32])
+    let expected = HdrBuffer.new(4u32, 4u32)
+    output_pass(input, mut expected, 0.75f32, .Aces)
+    let output = HdrBuffer.new(4u32, 4u32)
+    assert EffectComposer.execute(mut c, input, mut output) == 1u64
+    let i = 0u64
+    while i < expected.data.len() {
+        assert output.data[i] == expected.data[i]
+        assert std.f32.copysign(1.0f32, output.data[i]) == std.f32.copysign(1.0f32, expected.data[i])
+        i += 1u64
+    }
+
+    // No enabled pass: the composer still forwards `input` to `output`.
+    let disabled = c
+    let p = disabled.passes[1u64]
+    disabled.passes[1u64] = PostPass { enabled: false, ..p }
+    let forwarded = HdrBuffer.new(4u32, 4u32)
+    assert EffectComposer.execute(mut disabled, input, mut forwarded) == 0u64
+    let i = 0u64
+    while i < input.data.len() {
+        assert forwarded.data[i] == input.data[i]
+        i += 1u64
+    }
+}

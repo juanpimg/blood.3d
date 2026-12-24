@@ -342,3 +342,54 @@ test "list: DrawItem is 56 bytes and the list overhead stays small" {
     assert std.mem.size_of<DrawItem>() == 56u64
     assert std.mem.size_of<RenderList>() <= 128u64
 }
+
+/// Builds an item from an arbitrary raw 64-bit key, so every byte digit of the
+/// key can be exercised by the sort.
+priv fn item_raw(node: u32, key: u64, pass: u8, order: i16) -> DrawItem {
+    item(node, 0u32, 0u32, 0u32)
+        .with_key(key)
+        .with_pass(pass)
+        .with_render_order(order)
+}
+
+test "list: full 64-bit keys and order extremes match the stable reference" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0011u64, trials: 256u64, name: "render list full-width radix" }) { mut t =>
+        let n = t.int_span(2i64, 120i64).to_u64()
+        let l = RenderList.new(1u64)
+        l.reserve(n)
+        for _ in 0..n {
+            let key = t.draw<u64>()
+            let pass = t.int_span(0i64, 3i64).to_u8()
+            let order = t.int_span(-32_768i64, 32_767i64).to_i16()
+            let node = t.int_span(0i64, 100_000i64).to_u32()
+            l.push(item_raw(node, key, pass, order))
+        }
+        let expected = reference_order(l.items())
+        l.sort()
+        assert l.len() == n
+        for i in 0..n { assert same(l.items()[i], expected[i]) }
+        true
+    }
+}
+
+test "list: all-constant digits skip cleanly and preserve the tiebreak order" {
+    let l = RenderList.new(0u64)
+    // Identical keys, pass and render_order: the tiebreak decides everything.
+    for i in 0..40u64 {
+        l.push(item_raw(40u32 - i.to_u32(), 0x1234_5678_9ABC_DEF0u64, 2u8, 7i16))
+    }
+    l.sort()
+    for i in 0..40u64 { assert node_at(l, i) == i.to_u32() + 1u32 }
+}
+
+test "list: a single varying high key byte still sorts all bytes correctly" {
+    let l = RenderList.new(0u64)
+    let base = 0x0000_0000_0000_00FFu64
+    l.push(item_raw(3u32, base + (3u64 << 56u64), 0u8, 0i16))
+    l.push(item_raw(1u32, base + (1u64 << 56u64), 0u8, 0i16))
+    l.push(item_raw(2u32, base + (2u64 << 56u64), 0u8, 0i16))
+    l.sort()
+    assert node_at(l, 0u64) == 1u32
+    assert node_at(l, 1u64) == 2u32
+    assert node_at(l, 2u64) == 3u32
+}

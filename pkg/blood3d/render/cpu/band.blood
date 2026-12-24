@@ -66,16 +66,12 @@ pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Fra
         while r < rows {
             let dst_row = (y0 + r) * w
             let src_row = r * w
-            let c = 0u64
-            while c < w * 4u64 {
-                dst.color.pixels[dst_row * 4u64 + c] = src_color[src_row * 4u64 + c]
-                c += 1u64
-            }
-            let d = 0u64
-            while d < w {
-                dst.depth.values[dst_row + d] = src_depth[src_row + d]
-                d += 1u64
-            }
+            let _ = std.slice.copy_bytes(
+                mut dst.color.pixels[dst_row * 4u64..dst_row * 4u64 + w * 4u64],
+                src_color[src_row * 4u64..src_row * 4u64 + w * 4u64])
+            let _ = std.slice.copy_from(
+                mut dst.depth.values[dst_row..dst_row + w],
+                src_depth[src_row..src_row + w])
             r += 1u64
         }
         i += 1u32
@@ -151,16 +147,12 @@ pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneSta
         while r < rows {
             let dst_row = (y0 + r) * w
             let src_row = r * w
-            let c = 0u64
-            while c < w * 4u64 {
-                dst.color.pixels[dst_row * 4u64 + c] = src_color[src_row * 4u64 + c]
-                c += 1u64
-            }
-            let d = 0u64
-            while d < w {
-                dst.depth.values[dst_row + d] = src_depth[src_row + d]
-                d += 1u64
-            }
+            let _ = std.slice.copy_bytes(
+                mut dst.color.pixels[dst_row * 4u64..dst_row * 4u64 + w * 4u64],
+                src_color[src_row * 4u64..src_row * 4u64 + w * 4u64])
+            let _ = std.slice.copy_from(
+                mut dst.depth.values[dst_row..dst_row + w],
+                src_depth[src_row..src_row + w])
             r += 1u64
         }
         stats.items += band.stats.items

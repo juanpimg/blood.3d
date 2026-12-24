@@ -50,8 +50,8 @@ pub fn Octree.insert(mut tree: Octree, id: u32, p: [f32; 3]) {
     }
     tree.items.push((id, p))
     if tree.items.len() > tree.capacity.to_u64() && tree.max_depth > 0u32 {
-        let old = tree.items.clone()
-        tree.items = Vec.new()
+        // Move the leaf items out without cloning or allocating a second Vec.
+        let old = std.mem.take(mut tree.items)
         tree.children = Vec.with_capacity<Octree>(8u64)
         let i = 0u64
         while i < 8u64 {

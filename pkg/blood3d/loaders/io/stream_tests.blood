@@ -91,6 +91,33 @@ test "audit-2: decode_file refuses an image without bufferView (external uri)" {
     }
 }
 
+test "opt: new_win reserves min(BIN length, STREAM_WINDOW) capacity" {
+    let small = new_win(20u64, 496u64)
+    assert small.bytes.cap() >= 496u64 && small.bytes.cap() < STREAM_WINDOW
+    assert small.bytes.len() == 0u64
+    assert small.base == 20u64
+    let big = new_win(20u64, STREAM_WINDOW * 2u64)
+    assert big.bytes.cap() == STREAM_WINDOW
+}
+
+test "opt: u16_at/u32_at/f32_at match explicit little-endian assembly" {
+    let b: Vec<u8> = [0x01u8, 0x23u8, 0x45u8, 0x67u8, 0x89u8, 0xABu8, 0xCDu8, 0xEFu8]
+    let i = 0u64
+    while i < 5u64 {
+        let u16_ref = b[i].to_u16() | (b[i + 1u64].to_u16() << 8u16)
+        assert blood3d.loaders.gltf.u16_at(b.view_of(), i) == u16_ref
+        let u32_ref = b[i].to_u32()
+            | (b[i + 1u64].to_u32() << 8u32)
+            | (b[i + 2u64].to_u32() << 16u32)
+            | (b[i + 3u64].to_u32() << 24u32)
+        assert blood3d.loaders.gltf.u32_at(b.view_of(), i) == u32_ref
+        assert std.f32.to_bits(blood3d.loaders.gltf.f32_at(b.view_of(), i)) == u32_ref
+        i += 1u64
+    }
+    assert blood3d.loaders.gltf.u16_at(b.view_of(), 7u64) == 0u16
+    assert blood3d.loaders.gltf.u32_at(b.view_of(), 6u64) == 0u32
+}
+
 test "stream: corpus/grid.glb matches the in-memory decoder" {
     provide { std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
@@ -107,6 +134,8 @@ test "stream: corpus/grid.glb matches the in-memory decoder" {
         assert a.primitives[0u64].indices == b.primitives[0u64].indices
         assert a.primitives[0u64].material == b.primitives[0u64].material
         assert a.images[0u64].bytes == b.images[0u64].bytes
+        assert a.images[0u64].bytes.cap() == b.images[0u64].bytes.cap()
+        assert a.images[0u64].bytes.cap() < 512u64
         assert a.draws[0u64].world == b.draws[0u64].world
         assert a.materials[0u64].base_texture == b.materials[0u64].base_texture
     }

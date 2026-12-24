@@ -177,3 +177,120 @@ test "geometry utils: weld, point and undirected keys allocate nothing" {
     assert point_key_alloc_free(p)
     assert undirected_key_alloc_free(p, n)
 }
+
+/// Original per-corner angle formula, kept as a bit-exactness oracle.
+priv fn reference_corner_angle(at: math.Vec3, u: math.Vec3, v: math.Vec3) -> f32 {
+    let a = u.sub(at)
+    let b = v.sub(at)
+    let la = a.length()
+    let lb = b.length()
+    if la == 0.0 || lb == 0.0 { return 0.0 }
+    let x = a.dot(b) / (la * lb)
+    let clamped = if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x }
+    std.f32.acos(clamped)
+}
+
+/// Original `compute_normals` accumulation, with the same operation order.
+priv fn reference_normals(g: Geometry) -> Vec<f32> {
+    let normal_offset = match g.layout().offset_of(Semantic.Normal) {
+        .Some(o) => o
+        .None => return Vec.new()
+    }
+    let stride = g.layout().stride().to_u64()
+    let slot_of = Map.new<WeldKey, u64>()
+    let slot_of_vertex = Vec.new<u64>()
+    let accum = Vec.new<math.Vec3>()
+    let v = 0u32
+    while v < g.vertex_count {
+        let p = reference_position(g, v)
+        let n = reference_normal(g, v, normal_offset.to_u64(), stride)
+        let key = weld_key(p, n)
+        if slot_of.lookup(key) is .Some(slot) {
+            slot_of_vertex.push(slot)
+        } else {
+            slot_of.insert(key, accum.len())
+            slot_of_vertex.push(accum.len())
+            accum.push(math.Vec3.ZERO)
+        }
+        v += 1u32
+    }
+    let indices = g.indices()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let ia = indices[t]
+        let ib = indices[t + 1u64]
+        let ic = indices[t + 2u64]
+        let pa = reference_position(g, ia)
+        let pb = reference_position(g, ib)
+        let pc = reference_position(g, ic)
+        let n = math.Vec3.normalize_or_zero(pb.sub(pa).cross(pc.sub(pa)))
+        let sa = slot_of_vertex[ia.to_u64()]
+        let sb = slot_of_vertex[ib.to_u64()]
+        let sc = slot_of_vertex[ic.to_u64()]
+        accum[sa] = accum[sa].add(n.scale(reference_corner_angle(pa, pb, pc)))
+        accum[sb] = accum[sb].add(n.scale(reference_corner_angle(pb, pc, pa)))
+        accum[sc] = accum[sc].add(n.scale(reference_corner_angle(pc, pa, pb)))
+        t += 3u64
+    }
+    let out = Vec.new<f32>()
+    let v = 0u32
+    while v < g.vertex_count {
+        let n = math.Vec3.normalize_or_zero(accum[slot_of_vertex[v.to_u64()]])
+        out.push(n.x); out.push(n.y); out.push(n.z)
+        v += 1u32
+    }
+    out
+}
+
+priv fn reference_position(g: Geometry, i: u32) -> math.Vec3 {
+    let base = i.to_u64() * g.layout().stride().to_u64()
+    math.Vec3.new(read_f32(g.vertices(), base),
+        read_f32(g.vertices(), base + 4u64), read_f32(g.vertices(), base + 8u64))
+}
+
+priv fn reference_normal(g: Geometry, i: u32, offset: u64, stride: u64) -> math.Vec3 {
+    let base = i.to_u64() * stride + offset
+    math.Vec3.new(read_f32(g.vertices(), base),
+        read_f32(g.vertices(), base + 4u64), read_f32(g.vertices(), base + 8u64))
+}
+
+/// Compares every recomputed normal component bit by bit with the oracle.
+priv fn check_normals_bit_exact(mut g: Geometry) {
+    let expected = reference_normals(g)
+    compute_normals(mut g)
+    let v = 0u32
+    while v < g.vertex_count {
+        let actual = g.normal(v) ?? math.Vec3.ZERO
+        let base = v.to_u64() * 3u64
+        assert actual.x.to_bits() == expected[base].to_bits()
+        assert actual.y.to_bits() == expected[base + 1u64].to_bits()
+        assert actual.z.to_bits() == expected[base + 2u64].to_bits()
+        v += 1u32
+    }
+}
+
+test "geometry utils: compute_normals stays bit-exact against the per-corner oracle" {
+    check_normals_bit_exact(mut sphere(1.0, 12u32, 9u32))
+    check_normals_bit_exact(mut torus(2.0, 0.5, 8u32, 11u32, std.f32.TAU))
+    check_normals_bit_exact(mut capsule(0.75f32, 1.5f32, 4u32, 9u32))
+    check_normals_bit_exact(mut box(math.Vec3.ONE, 2u32, 1u32, 3u32))
+}
+
+test "geometry utils: edges keeps a non-manifold edge above any angle threshold" {
+    let g = Geometry.new(pos_norm_layout()?)
+    let p = [
+        [0.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32],
+        [0.0f32, 1.0f32, 0.0f32], [1.0f32, -1.0f32, 0.0f32],
+        [0.0f32, 0.0f32, 1.0f32],
+    ]
+    for i in 0..p.len() { push_pos_norm(mut g, p[i], [0.0f32, 0.0f32, 1.0f32])? }
+    // Three faces share edge (0, 1); the first two are coplanar, the third is not.
+    g.push_index(0u32)?; g.push_index(1u32)?; g.push_index(2u32)?
+    g.push_index(1u32)?; g.push_index(0u32)?; g.push_index(3u32)?
+    g.push_index(0u32)?; g.push_index(1u32)?; g.push_index(4u32)?
+    let e = edges(g, 3.2f32)?
+    // 7 unique edges, all kept: 6 boundary + 1 non-manifold.
+    assert e.index_count() == 14u32
+    assert near_vec3(e.position(0u32) ?? math.Vec3.ZERO, math.Vec3.ZERO, 1.0e-6f32)
+    assert near_vec3(e.position(1u32) ?? math.Vec3.ZERO, math.Vec3.new(1.0, 0.0, 0.0), 1.0e-6f32)
+}

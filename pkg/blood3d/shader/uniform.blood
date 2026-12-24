@@ -82,6 +82,7 @@ pub struct Uniform {
 pub struct UniformsGroup {
     binding: u32
     uniforms: Vec<Uniform>
+    slot_of: Map<str, u64>
     end: u32
 }
 
@@ -90,7 +91,7 @@ pub const MAX_UNIFORM_BYTES: u32 = 65536u32
 
 /// Empty group bound at `binding`, with size 0.
 pub fn UniformsGroup.new(binding: u32) -> UniformsGroup {
-    UniformsGroup { binding, uniforms: Vec.new(), end: 0u32 }
+    UniformsGroup { binding, uniforms: Vec.new(), slot_of: Map.new(), end: 0u32 }
 }
 
 /// Appends `name` of type `kind` at the next legally aligned offset and returns
@@ -98,7 +99,7 @@ pub fn UniformsGroup.new(binding: u32) -> UniformsGroup {
 /// rounded to 16; adding past `MAX_UNIFORM_BYTES` fails with `TooLarge` and leaves
 /// the group as it was.
 pub fn UniformsGroup.add(mut g: UniformsGroup, name: str, kind: UniformKind) -> u32 fails { ShaderError } {
-    if g.offset_of(name).is_some() {
+    if g.slot_of.lookup_str(name).is_some() {
         fail .DuplicateName { name_len: name.len().to_u32() }
     }
     let size = kind.byte_size()
@@ -112,6 +113,7 @@ pub fn UniformsGroup.add(mut g: UniformsGroup, name: str, kind: UniformKind) -> 
     if next > MAX_UNIFORM_BYTES {
         fail .TooLarge { size: next }
     }
+    g.slot_of.insert(name.clone(), g.uniforms.len())
     g.uniforms.push(Uniform { name: name.clone(), kind, offset, size })
     g.end = end
     offset
@@ -139,32 +141,44 @@ pub fn UniformsGroup.add_at(mut g: UniformsGroup, move u: Uniform) fails { Shade
     if next > MAX_UNIFORM_BYTES.to_u64() {
         fail .TooLarge { size: saturating_u32(next) }
     }
-    for existing in g.uniforms {
-        if existing.name == u.name {
-            fail .DuplicateName { name_len: u.name.len().to_u32() }
+    if g.slot_of.lookup_str(u.name) is .Some(dup) {
+        // Keep the insertion-order error priority: an earlier overlapping
+        // uniform reports `Overlap` before `DuplicateName`.
+        let i = 0u64
+        while i < dup {
+            if ranges_overlap(g.uniforms[i], off, end, u.size) {
+                fail .Overlap { offset: u.offset, size: u.size }
+            }
+            i += 1u64
         }
-        let existing_end = existing.offset.to_u64() + existing.size.to_u64()
-        if u.size > 0u32 && existing.size > 0u32 && off < existing_end && existing.offset.to_u64() < end {
+        fail .DuplicateName { name_len: u.name.len().to_u32() }
+    }
+    for existing in g.uniforms {
+        if ranges_overlap(existing, off, end, u.size) {
             fail .Overlap { offset: u.offset, size: u.size }
         }
     }
+    g.slot_of.insert(u.name.clone(), g.uniforms.len())
     g.uniforms.push(move u)
     if end > g.end.to_u64() { g.end = end.to_u32() }
 }
 
+/// True when `[off, end)` overlaps the existing uniform's byte range.
+fn ranges_overlap(existing: view Uniform, off: u64, end: u64, size: u32) -> bool {
+    if size == 0u32 || existing.size == 0u32 { return false }
+    let existing_end = existing.offset.to_u64() + existing.size.to_u64()
+    off < existing_end && existing.offset.to_u64() < end
+}
+
 /// Offset of the uniform named `name`, or `.None`.
 pub fn UniformsGroup.offset_of(g: UniformsGroup, name: str) -> Option<u32> {
-    for i in 0..g.uniforms.len() {
-        if g.uniforms[i].name == name { return .Some(g.uniforms[i].offset) }
-    }
+    if g.slot_of.lookup_str(name) is .Some(slot) { return .Some(g.uniforms[slot].offset) }
     .None
 }
 
 /// The descriptor named `name`, or `.None`.
 pub fn UniformsGroup.uniform(g: UniformsGroup, name: str) -> Option<view Uniform> {
-    for i in 0..g.uniforms.len() {
-        if g.uniforms[i].name == name { return g.uniforms.get_view(i) }
-    }
+    if g.slot_of.lookup_str(name) is .Some(slot) { return g.uniforms.get_view(slot) }
     .None
 }
 
@@ -180,6 +194,11 @@ pub fn UniformsGroup.binding(g: UniformsGroup) -> u32 { g.binding }
 /// Rounds `v` up to the next multiple of `to`.
 fn round_up(v: u32, to: u32) -> u32 {
     if to == 0u32 { return v }
+    let wide = to.to_u64()
+    if wide & (wide - 1u64) == 0u64 {
+        let mask = std.u64.MAX - (wide - 1u64)
+        return ((v.to_u64() + wide - 1u64) & mask).to_u32()
+    }
     let rem = v % to
     if rem == 0u32 { v } else { v + (to - rem) }
 }
@@ -187,6 +206,10 @@ fn round_up(v: u32, to: u32) -> u32 {
 /// `u64` counterpart of `round_up`, used before narrowing to `u32`.
 fn round_up_u64(v: u64, to: u64) -> u64 {
     if to == 0u64 { return v }
+    if to & (to - 1u64) == 0u64 {
+        let mask = std.u64.MAX - (to - 1u64)
+        return (v + to - 1u64) & mask
+    }
     let rem = v % to
     if rem == 0u64 { v } else { v + (to - rem) }
 }

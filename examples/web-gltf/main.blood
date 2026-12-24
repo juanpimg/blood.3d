@@ -3,9 +3,22 @@ namespace web_gltf
 // Carga un GLB que llega desde JavaScript y lo dibuja instanciado en la GPU.
 //
 // La página hace `fetch('grid.glb')`, copia los bytes en la memoria de wasm y
-// llama al export con `(ptr, len)`. Blood decodifica, aplana la jerarquía y
-// emite **un** `drawElementsInstanced`: el mismo asset, el mismo trabajo que
-// hace `GLTFLoader` + `InstancedMesh` en three.js.
+// llama al export con `(ptr, len)`. Blood decodifica **una sola vez**, aplana la
+// jerarquía y emite **un** `drawElementsInstanced`: el mismo asset, el mismo
+// trabajo que hace `GLTFLoader` + `InstancedMesh` en three.js.
+
+/// Componente `c` de la normal `i`, con el mismo fallback que `interleaved`.
+fn normal_at(p: blood3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
+    let b = i * 3u64
+    if b + 2u64 < p.normals.len() { p.normals[b + c] }
+    else if c == 2u64 { 1.0f32 } else { 0.0f32 }
+}
+
+/// Componente `c` del UV `i`, con el mismo fallback que `interleaved`.
+fn uv_at(p: blood3d.loaders.gltf.Primitive, i: u64, c: u64) -> f32 {
+    let b = i * 2u64
+    if b + 1u64 < p.uvs.len() { p.uvs[b + c] } else { 0.0f32 }
+}
 
 /// La escena del fichero, como frame instanciado.
 ///
@@ -15,13 +28,21 @@ fn frame_of(g: blood3d.loaders.gltf.Gltf, vp: [f32]) -> blood3d.host.web.gl.GlIn
     let f = blood3d.host.web.gl.GlInstancedFrame.new()
     if g.primitives.len() == 0u64 { return f }
     let p = g.primitives[0u64]
-    // The shader reads position and normal at a 24-byte stride and the UV at
-    // offset 24, so the 8-float stream is built on demand from the separated
-    // attributes (only for small assets such as corpus/grid.glb).
-    let stream = p.interleaved()
+    // El shader lee posición y normal a stride 24 y el UV en el offset 24;
+    // se construye el stream de 8 floats directamente desde los atributos
+    // separados, sin materializar primero un `interleaved()` intermedio.
+    let vcount = p.positions.len() / 3u64
     let i = 0u64
-    while i < stream.len() {
-        f.vertices.push(stream[i])
+    while i < vcount {
+        let b = i * 3u64
+        f.vertices.push(p.positions[b])
+        f.vertices.push(p.positions[b + 1u64])
+        f.vertices.push(p.positions[b + 2u64])
+        f.vertices.push(normal_at(p, i, 0u64))
+        f.vertices.push(normal_at(p, i, 1u64))
+        f.vertices.push(normal_at(p, i, 2u64))
+        f.vertices.push(uv_at(p, i, 0u64))
+        f.vertices.push(uv_at(p, i, 1u64))
         i += 1u64
     }
     let k = 0u64
@@ -72,16 +93,48 @@ fn vp_of(vp: [f32]) -> [f32; 16] {
     out
 }
 
-/// Decodes the GLB **once**: uploads its buffers and stashes the per-frame
-/// parameters in the host, returning a stash id (`0` on failure).
+/// Returns `[image_offset, image_length, image_count]` for image 0 using only
+/// the GLB chunk headers and JSON (already linked by `decode`), so the page can
+/// hand the encoded PNG to the browser without a second decode.
+fn first_image_range(bytes: [u8]) -> (u32, u32, u32) {
+    let chunks: Result<blood3d.loaders.gltf.GlbChunks, blood3d.loaders.gltf.GltfError> =
+        try { .Ok(blood3d.loaders.gltf.parse_glb(bytes)?) }
+        catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+    match chunks {
+        .Err(_) => (0u32, 0u32, 0u32)
+        .Ok(ch) => {
+            let raw: Result<blood3d.loaders.gltf.RawDoc, blood3d.loaders.gltf.GltfError> =
+                try { .Ok(blood3d.loaders.gltf.decode_json(bytes, ch.json)?) }
+                catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+            match raw {
+                .Err(_) => (0u32, 0u32, 0u32)
+                .Ok(doc) => {
+                    let count = if doc.images is .Some(imgs) { imgs.len().to_u32() } else { 0u32 }
+                    let off = 0u32
+                    let len = 0u32
+                    if count > 0u32 && doc.images is .Some(imgs) {
+                        if imgs[0u64].bufferView is .Some(v) && v.to_u64() < doc.bufferViews.len() {
+                            let view = doc.bufferViews[v]
+                            off = (ch.bin.start + (view.byteOffset ?? 0u64)).to_u32()
+                            len = view.byteLength.to_u32()
+                        }
+                    }
+                    (off, len, count)
+                }
+            }
+        }
+    }
+}
+
+/// Decodes the GLB **once**: uploads its buffers, stashes the batch and writes
+/// `[image_offset, image_length, image_count]` into `meta` so the page can hand
+/// the encoded PNG straight to the browser without decoding the GLB again.
 ///
-/// This is what the frame loop was missing: before, every frame re-decoded the
-/// file, re-interleaved the vertices and re-filled the instance stream, and
-/// that cost dominated the draw by 6x.
+/// Returns the stash id (`0` on failure).
 @export("blood3d_gltf_load")
-pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32 {
+pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32 {
     provide { blood3d.host.web.gl.Gl } {
-        if bytes.len() == 0u64 { return 0u32 }
+        if bytes.len() == 0u64 || meta.len() < 3u64 { return 0u32 }
         let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
             try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
             catch { _ => .Err(.NotGltf { offset: 0u64 }) }
@@ -98,6 +151,10 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u3
         let ibuf = blood3d.host.web.gl.Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
         let instbuf = blood3d.host.web.gl.Gl.create_instance_buffer(session, f.instance_id, nbytes.view_of())
         if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
+        let range = first_image_range(bytes)
+        meta[0u64] = range.0
+        meta[1u64] = range.1
+        meta[2u64] = range.2
         let stash = blood3d.host.web.gl.Gl.stash_instanced(
             session, f.count, f.view_proj, f.color, vbuf, ibuf, instbuf,
             f.instances.view_of(), f.indices.len().to_u32())
@@ -117,68 +174,5 @@ pub fn draw(session: u32, stash: u32) -> u32 {
     }
 }
 
-/// The old one-shot path, kept for the single-frame check.
-@export("blood3d_gl_gltf")
-pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32 {
-    provide { blood3d.host.web.gl.Gl } {
-        if bytes.len() == 0u64 { return 90u32 }
-        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
-            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
-            catch { e => .Err(e) }
-        if decoded is .Err(e) { return 91u32 + e.b3d_id().len().to_u32() }
-        let g = match decoded { .Ok(v) => v, .Err(_) => return 91u32 }
-        if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 92u32 }
-        let f = frame_of(g, vp)
-        if f.count == 0u32 { return 93u32 }
-        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
-            try { .Ok(blood3d.host.web.gl.replay_instanced(session, f)?) }
-            catch { _ => .Err(.BadProgram { program: 0u32 }) }
-        if stats is .Ok(r) {
-            if !r.finished { return 94u32 }
-            if r.draw_calls == 0u32 { return 95u32 }
-            return r.draw_calls
-        }
-        96u32
-    }
-}
-
 /// Entry point required by the package.
 pub fn main() -> u8 { 0u8 }
-
-/// The number of images in the file, so the page knows whether to decode one.
-@export("blood3d_gltf_image_count")
-pub fn image_count(bytes: [u8]) -> u32 {
-    provide { blood3d.host.web.gl.Gl } {
-        let _ = 0u32
-        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
-            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
-            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
-        if decoded is .Ok(g) { return g.images.len().to_u32() }
-        0u32
-    }
-}
-
-/// Copies image `index`'s encoded bytes into `out` and returns how many.
-///
-/// The page decodes them with the browser's own PNG decoder: that is what keeps
-/// the wasm small. Returns 0 when `out` is too small or the index is missing.
-@export("blood3d_gltf_image_into")
-pub fn image_into(bytes: [u8], index: u32, mut out: [u8]) -> u32 {
-    provide { blood3d.host.web.gl.Gl } {
-        let _ = 0u32
-        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
-            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
-            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
-        if decoded is .Err(_) { return 0u32 }
-        let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
-        if index.to_u64() >= g.images.len() { return 0u32 }
-        let src = g.images[index].bytes
-        if out.len() < src.len() { return 0u32 }
-        let i = 0u64
-        while i < src.len() {
-            out[i] = src[i]
-            i += 1u64
-        }
-        src.len().to_u32()
-    }
-}

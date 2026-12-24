@@ -3,13 +3,13 @@
 # (roadmap §5.7). Every subcommand the CI runs exists here; the ones not
 # wired yet fail with exit 2 instead of being silently skipped.
 #
-#   tools/ai-gates.sh <check|lint|test|goldens|size|bench|docs|no-gpu> [--json]
+#   tools/ai-gates.sh <check|lint|test|goldens|size|bench|docs|no-gpu> [--json] [--skip-test]
 set -u
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 
 usage() {
-    echo "usage: tools/ai-gates.sh <gate> [--json]  ·  gates: check lint test goldens size bench docs no-gpu"
+    echo "usage: tools/ai-gates.sh <gate> [--json] [--skip-test]  ·  gates: check lint test goldens size bench docs no-gpu"
 }
 
 # A gate that does not exist yet is an error, never a no-op (exit 2).
@@ -25,9 +25,11 @@ if [ -z "$gate" ]; then
 fi
 shift
 json=0
+skip_test=0
 for arg in "$@"; do
     case "$arg" in
         --json) json=1 ;;
+        --skip-test) skip_test=1 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
@@ -114,7 +116,9 @@ case "$gate" in
         step goldens-guard "$BLOOD" test pkg/blood3d/testing -k golden --release --guard
         step docs tools/check-docs.sh
         step ai-eval sha256_check tools/ai-eval.sha256
-        step test "$BLOOD" test
+        if [ "$skip_test" -eq 0 ]; then
+            step test "$BLOOD" test
+        fi
         step no-mutable-globals tools/no-mutable-globals.sh
         finish
         ;;

@@ -204,14 +204,28 @@ fn build_range(soup: TriangleSoup, mut nodes: Vec<BvhNode>, mut order: Vec<u32>,
     build_range(soup, mut nodes, mut order, right_idx, start + left_count, count - left_count)
 }
 
+/// Conservative slack for BVH box pruning in ray-parameter units.
+///
+/// `intersect_triangle` runs in `f32`; on a grazing ray its hit parameter can
+/// fall a few ulps outside the exact `f64` slab interval of the triangle's
+/// bounding box. Padding the traversal interval prevents false negatives while
+/// the triangle test remains authoritative for the returned distance.
+fn slab_slack(max_t: f32) -> f64 {
+    let m = if std.f32.is_finite(max_t) { max_t.to_f64().abs() } else { 0.0f64 }
+    1.0e-5f64 * (1.0f64 + m)
+}
+
 /// Intersects one axis slab, narrowing `[tmin, tmax]` in place.
 fn clip_slab(o: f64, d: f64, lo: f64, hi: f64, mut tmin: f64, mut tmax: f64) -> bool {
+    let pad = 1.0e-5f64 * (1.0f64 + lo.abs() + hi.abs())
+    let lo_p = lo - pad
+    let hi_p = hi + pad
     if d == 0.0f64 {
-        return o >= lo && o <= hi
+        return o >= lo_p && o <= hi_p
     }
     let inv = 1.0f64 / d
-    let t0 = (lo - o) * inv
-    let t1 = (hi - o) * inv
+    let t0 = (lo_p - o) * inv
+    let t1 = (hi_p - o) * inv
     let a = if t0 < t1 { t0 } else { t1 }
     let b = if t0 > t1 { t0 } else { t1 }
     tmin = if a > tmin { a } else { tmin }
@@ -222,11 +236,13 @@ fn clip_slab(o: f64, d: f64, lo: f64, hi: f64, mut tmin: f64, mut tmax: f64) -> 
 /// Slab test returning true when `ray` intersects `b` within `[0, max_t]`.
 ///
 /// Runs in f64 with no parallel-axis epsilon so a near-parallel ray at long
-/// distance is never rejected by a fixed approximate inverse direction.
+/// distance is never rejected by a fixed approximate inverse direction, plus
+/// a small conservative slack for f32 triangle-intersection rounding.
 fn ray_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
     if b.min.x > b.max.x { return false }
-    let tmin = 0.0f64
-    let tmax = max_t.to_f64()
+    let slack = slab_slack(max_t)
+    let tmin = -slack
+    let tmax = max_t.to_f64() + slack
     if !clip_slab(ray.origin.x.to_f64(), ray.dir.x.to_f64(),
                   b.min.x.to_f64(), b.max.x.to_f64(), mut tmin, mut tmax) { return false }
     if !clip_slab(ray.origin.y.to_f64(), ray.dir.y.to_f64(),
@@ -236,21 +252,15 @@ fn ray_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
 }
 
 /// Möller–Trumbore ray/triangle distance (`>= 0`) or `.None`.
+///
+/// Delegates to the same `intersect_triangle` used by `pick`, so BVH and linear
+/// traversal agree on zero determinants and back-face culling.
 fn ray_triangle(ray: math.Ray, a: math.Vec3, b: math.Vec3, c: math.Vec3) -> Option<f32> {
-    let e1 = b.sub(a)
-    let e2 = c.sub(a)
-    let h = ray.dir.cross(e2)
-    let det = e1.dot(h)
-    if std.f32.abs(det) < 1e-7f32 { return .None }
-    let inv = 1.0f32 / det
-    let s = ray.origin.sub(a)
-    let u = inv * s.dot(h)
-    if u < 0.0f32 || u > 1.0f32 { return .None }
-    let q = s.cross(e1)
-    let v = inv * ray.dir.dot(q)
-    if v < 0.0f32 || u + v > 1.0f32 { return .None }
-    let t = inv * e2.dot(q)
-    if t >= 0.0f32 { .Some(t) } else { .None }
+    if intersect_triangle(ray, a, b, c, false) is .Some((t, _, _)) {
+        .Some(t)
+    } else {
+        .None
+    }
 }
 
 /// Closest triangle hit `(distance, triangle_index)` found by traversing `bvh`.
@@ -280,6 +290,54 @@ pub fn Bvh.raycast_closest(bvh: Bvh, soup: TriangleSoup, ray: math.Ray,
                                 soup.vertex(idx.1.to_u64()),
                                 soup.vertex(idx.2.to_u64())) is .Some(t) {
                     if t <= best_t {
+                        best_t = t
+                        best_tri = ti
+                        hit = true
+                    }
+                }
+                k += 1u32
+            }
+        } else {
+            stack.push(node.first)
+            stack.push(node.second)
+        }
+    }
+    if hit { .Some((best_t, best_tri)) } else { .None }
+}
+
+/// Closest triangle hit `(distance, triangle_index)` under the exact
+/// `intersect_triangle` semantics shared with `pick`.
+///
+/// Ties are broken by the lowest triangle index, so the result is identical to
+/// scanning `0..soup.triangle_count()` in order with a strict `<` update.
+/// Uses an explicit stack on the caller side (`stack`) so traversal stays
+/// allocation-free after warmup.
+pub fn Bvh.raycast_pick(bvh: Bvh, soup: TriangleSoup, ray: math.Ray,
+                        max_t: f32, cull_back_faces: bool,
+                        mut stack: Vec<u32>) -> Option<(f32, u32)> {
+    if bvh.nodes.len() == 0u64 { return .None }
+    stack.clear()
+    stack.push(0u32)
+    let best_t = max_t
+    let best_tri = std.u32.MAX
+    let hit = false
+    while stack.len() > 0u64 {
+        let last = stack.len() - 1u64
+        let ni = stack[last]
+        stack.truncate(last)
+        let node = bvh.nodes[ni.to_u64()]
+        if !ray_hits_aabb(ray, node.bounds, best_t) { continue }
+        if node.count > 0u32 {
+            let k = 0u32
+            while k < node.count {
+                let ti = bvh.tri_order[(node.first + k).to_u64()]
+                let idx = soup.triangle(ti.to_u64())
+                if intersect_triangle(ray, soup.vertex(idx.0.to_u64()),
+                                      soup.vertex(idx.1.to_u64()),
+                                      soup.vertex(idx.2.to_u64()),
+                                      cull_back_faces) is .Some((t, _, _)) {
+                    if t >= 0.0f32 && t <= best_t
+                       && (!hit || t < best_t || (t == best_t && ti < best_tri)) {
                         best_t = t
                         best_tri = ti
                         hit = true

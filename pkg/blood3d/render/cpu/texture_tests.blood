@@ -270,6 +270,98 @@ test "texture: samples are deterministic across a fixed sweep" {
     assert first == second
 }
 
+/// Canonical modulo-based wrap formula used as the oracle for `wrap_texel`.
+priv fn wrap_texel_ref(x: f32, size: u32, mode: WrapMode) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let n = size.to_i64()
+    let v = x.to_i64()
+    match mode {
+        .ClampToEdge => {
+            if v < 0i64 { 0u32 } else if v >= n { size - 1u32 } else { v.to_u32() }
+        }
+        .Repeat => (((v % n) + n) % n).to_u32()
+        .MirroredRepeat => {
+            let period = 2i64 * n
+            let m = ((v % period) + period) % period
+            if m < n { m.to_u32() } else { (period - 1i64 - m).to_u32() }
+        }
+    }
+}
+
+test "texture: conditional wrap matches the double-modulo oracle" {
+    let sizes = [1u32, 2u32, 3u32, 4u32, 7u32, 16u32]
+    let modes = [WrapMode.Repeat, WrapMode.ClampToEdge, WrapMode.MirroredRepeat]
+    for size in sizes {
+        for mode in modes {
+            for x in -40i64..=40i64 {
+                let got = wrap_texel(x.to_f32(), size, mode)
+                let want = wrap_texel_ref(x.to_f32(), size, mode)
+                assert got == want
+            }
+        }
+    }
+}
+
+test "texture: mip sampling matches a direct level_texel reference" {
+    let d = desc4x4(3u32)
+    let bytes = Vec.filled(d.byte_size(), 0u8)
+    for i in 0..bytes.len() {
+        bytes[i] = (i * 53u64 + 17u64).to_u8()
+    }
+    let plane = bytes.view_of()
+    let modes = [WrapMode.Repeat, WrapMode.ClampToEdge, WrapMode.MirroredRepeat]
+    for lod in [0.0f32, 1.0f32, 2.0f32] {
+        let level = select_level(d, lod)
+        let w = level_width(d, level)
+        let h = level_height(d, level)
+        for mode in modes {
+            for filter in [FilterMode.Nearest, FilterMode.Linear] {
+                let s = SamplerState {
+                    wrap_u: mode
+                    wrap_v: mode
+                    mag_filter: filter
+                    min_filter: filter
+                    mip_filter: true
+                    lod
+                }
+                let u = -0.37f32
+                let v = 1.61f32
+                let got = sample_bytes(plane, d, s, u, v)
+                let su = wrap_coord(u, mode)
+                let sv = wrap_coord(v, mode)
+                let want = if filter == FilterMode.Nearest {
+                    let x = texel_coord(su, w)
+                    let y = texel_coord(sv, h)
+                    decode_texel(plane, level_texel(d, level, x, y), d.format)
+                } else {
+                    let sxf = su * w.to_f32() - 0.5f32
+                    let syf = sv * h.to_f32() - 0.5f32
+                    let x0f = std.f32.floor(sxf)
+                    let y0f = std.f32.floor(syf)
+                    let fx = sxf - x0f
+                    let fy = syf - y0f
+                    let x0 = wrap_texel_ref(x0f, w, mode)
+                    let x1 = wrap_texel_ref(x0f + 1.0f32, w, mode)
+                    let y0 = wrap_texel_ref(y0f, h, mode)
+                    let y1 = wrap_texel_ref(y0f + 1.0f32, h, mode)
+                    let a = decode_texel(plane, level_texel(d, level, x0, y0), d.format)
+                    let b = decode_texel(plane, level_texel(d, level, x1, y0), d.format)
+                    let c = decode_texel(plane, level_texel(d, level, x0, y1), d.format)
+                    let e = decode_texel(plane, level_texel(d, level, x1, y1), d.format)
+                    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+                    for i in 0..4u64 {
+                        let top = a[i] + (b[i] - a[i]) * fx
+                        let bottom = c[i] + (e[i] - c[i]) * fx
+                        out[i] = top + (bottom - top) * fy
+                    }
+                    out
+                }
+                for i in 0..4u64 { assert got[i].to_bits() == want[i].to_bits() }
+            }
+        }
+    }
+}
+
 test "texture: the published sampler layout stays small" {
     assert std.mem.size_of<SamplerState>() == 12u64
     assert std.mem.size_of<WrapMode>() == 1u64

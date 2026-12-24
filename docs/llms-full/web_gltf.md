@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-gltf/AGENTS.md](../../examples/web-gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 3 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-gltf/main.blood`
 
@@ -23,29 +23,13 @@ API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vie
 
 Draws the stashed batch: one call, no decode, no upload.
 
-### `pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32`
+### `pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32`
 
-The old one-shot path, kept for the single-frame check.
+Decodes the GLB **once**: uploads its buffers, stashes the batch and writes
+`[image_offset, image_length, image_count]` into `meta` so the page can hand
+the encoded PNG straight to the browser without decoding the GLB again.
 
-### `pub fn image_count(bytes: [u8]) -> u32`
-
-The number of images in the file, so the page knows whether to decode one.
-
-### `pub fn image_into(bytes: [u8], index: u32, mut out: [u8]) -> u32`
-
-Copies image `index`'s encoded bytes into `out` and returns how many.
-
-The page decodes them with the browser's own PNG decoder: that is what keeps
-the wasm small. Returns 0 when `out` is too small or the index is missing.
-
-### `pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32`
-
-Decodes the GLB **once**: uploads its buffers and stashes the per-frame
-parameters in the host, returning a stash id (`0` on failure).
-
-This is what the frame loop was missing: before, every frame re-decoded the
-file, re-interleaved the vertices and re-filled the instance stream, and
-that cost dominated the draw by 6x.
+Returns the stash id (`0` on failure).
 
 ### `pub fn main() -> u8`
 

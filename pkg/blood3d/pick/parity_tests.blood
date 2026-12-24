@@ -1,0 +1,341 @@
+namespace blood3d.pick
+
+/// Bit-exact oracle: the linear narrow phase that `pick` used before the BVH
+/// traversal, kept in tests to verify that the accelerated path returns the
+/// exact same `PickHit` values under every option and geometry.
+fn reference_pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
+                  opts: PickOptions, mut out: Vec<PickHit>) {
+    out.clear()
+    let i = 0u64
+    while i < ix.len() {
+        i += 1u64
+        let node_id: blood3d.scene.NodeId = ix.nodes[i - 1u64]
+        let Some(node) = blood3d.scene.SceneGraph.get(s.graph, node_id) else { continue }
+        if !opts.include_hidden && !node.flags.has(blood3d.scene.NODE_VISIBLE) { continue }
+        if (node.layers.bits() & opts.layers) == 0u32 { continue }
+        let soup: TriangleSoup = ix.soups[i - 1u64]
+        let world_box = world_bounds(node.world(), soup.bounds())
+        if math.Ray.intersect_aabb(ray, world_box).is_none() { continue }
+        let Some(inv) = math.Mat4.try_inverse(node.world()) else { continue }
+        let local_origin = inv.transform_point3(ray.origin)
+        let local_dir = inv.transform_vector3(ray.dir)
+        let local_ray = math.Ray { origin: local_origin, dir: local_dir }
+        let tris = soup.triangle_count()
+        let t_best = std.f32.INFINITY
+        let tri_best = 0u32
+        let normal_best = math.Vec3.ZERO
+        let t = 0u64
+        while t < tris {
+            t += 1u64
+            let (ia, ib, ic) = soup.triangle(t - 1u64)
+            let a = soup.vertex(ia.to_u64())
+            let b = soup.vertex(ib.to_u64())
+            let c = soup.vertex(ic.to_u64())
+            if intersect_triangle(local_ray, a, b, c, opts.cull_back_faces) is .Some((th, _, _)) {
+                if th >= 0.0 && th < t_best {
+                    t_best = th
+                    tri_best = (t - 1u64).to_u32()
+                    normal_best = b.sub(a).cross(c.sub(a)).normalize_or_zero()
+                }
+            }
+        }
+        if t_best == std.f32.INFINITY { continue }
+        let distance = t_best
+        let world_point = ray.origin.add(ray.dir.scale(t_best))
+        if opts.max_distance > 0.0 && distance > opts.max_distance { continue }
+        let normal_matrix = math.Mat4.transpose(inv)
+        let world_normal = math.Mat4.transform_vector3(normal_matrix, normal_best).normalize_or_zero()
+        out.push(PickHit {
+            node: node_id,
+            distance,
+            point: world_point,
+            normal: world_normal,
+            triangle: tri_best,
+        })
+    }
+    sort_hits(mut out)
+    if opts.first_only && out.len() > 1u64 {
+        out.truncate(1u64)
+    }
+}
+
+/// Asserts exact equality of every field of every hit, in order.
+fn assert_hits_eq(a: Vec<PickHit>, b: Vec<PickHit>) {
+    assert a.len() == b.len()
+    let i = 0u64
+    while i < a.len() {
+        let x = a[i]
+        let y = b[i]
+        assert x.node == y.node
+        assert x.triangle == y.triangle
+        assert x.distance == y.distance
+        assert x.point == y.point
+        assert x.normal == y.normal
+        i += 1u64
+    }
+}
+
+/// Front-facing triangle in the plane `z = 0`, with winding reversed when
+/// `flip` is true. Used to build exact ties and back-face cases.
+fn quad_triangle(z: f32, flip: bool) -> TriangleSoup {
+    let p: Vec<f32> = if flip {
+        [0.0f32, 0.0f32, z,  0.0f32, 1.0f32, z,  1.0f32, 0.0f32, z]
+    } else {
+        [0.0f32, 0.0f32, z,  1.0f32, 0.0f32, z,  0.0f32, 1.0f32, z]
+    }
+    TriangleSoup.new(p, Vec.new<u32>())
+}
+
+/// A dense soup with `cols * rows * 2` triangles forming a sloped grid in
+/// `z = -0.01 * i`, big enough to force multi-level SAH BVH splits.
+fn grid_soup_large(cols: u32, rows: u32) -> TriangleSoup {
+    let pos: Vec<f32> = Vec.with_capacity(cols.to_u64() * rows.to_u64() * 18u64)
+    let idx: Vec<u32> = Vec.new()
+    let r = 0u32
+    while r < rows {
+        let c = 0u32
+        while c < cols {
+            let i = r * cols + c
+            let x = c.to_f32()
+            let y = r.to_f32()
+            let z = -(i.to_f32() * 0.01f32)
+            let o = i * 6u32
+            pos.push(x); pos.push(y); pos.push(z)
+            pos.push(x + 1.0f32); pos.push(y); pos.push(z)
+            pos.push(x + 0.5f32); pos.push(y + 1.0f32); pos.push(z)
+            idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
+            // Second triangle, opposite winding (back face for +z rays).
+            pos.push(x); pos.push(y); pos.push(z)
+            pos.push(x + 0.5f32); pos.push(y + 1.0f32); pos.push(z)
+            pos.push(x + 1.0f32); pos.push(y); pos.push(z)
+            idx.push(o + 3u32); idx.push(o + 4u32); idx.push(o + 5u32)
+            c += 1u32
+        }
+        r += 1u32
+    }
+    TriangleSoup.new(move pos, move idx)
+}
+
+test "pick parity: rebuild caches immutable local bounds and one BVH per entry" {
+    let soup = grid_soup_large(5u32, 5u32)
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, root, "grid", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let expected_bounds = soup.bounds()
+    let expected_nodes = Bvh.build(soup).nodes.len()
+    let soups: Vec<TriangleSoup> = [soup]
+    let ix = PickIndex.new()
+    assert ix.rebuild(s, soups) == 1u64
+    assert ix.local_boxes.len() == 1u64
+    assert ix.bvhs.len() == 1u64
+    assert ix.local_boxes[0u64] == expected_bounds
+    assert ix.bvhs[0u64].nodes.len() == expected_nodes
+    assert ix.bvhs[0u64].tri_order.len() == 50u64
+    // Moving the node does not rebuild the index or mutate the cached local bounds.
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(3.0f32, 0.0f32, 0.0f32)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    assert ix.local_boxes[0u64] == expected_bounds
+    assert ix.bvhs[0u64].nodes.len() == expected_nodes
+}
+
+test "pick parity: ties, back faces, degenerate triangles, max_distance and first_only" {
+    // Four overlapping soups at distinct and tied distances:
+    //   0: two coplanar front triangles at z = 0 (exact tie within one soup)
+    //   1: front triangle at z = 0 (exact tie with node 0)
+    //   2: back-facing triangle at z = 0 (invisible with culling, visible without)
+    //   3: degenerate triangle (det == 0) plus a near-degenerate one (det != 0)
+    let pos0: Vec<f32> = [
+        0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,  0.0f32, 1.0f32, 0.0f32,
+        0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,  0.0f32, 1.0f32, 0.0f32,
+    ]
+    let soup0 = TriangleSoup.new(pos0, Vec.new<u32>())
+    let soup1 = quad_triangle(0.0f32, false)
+    let soup2 = quad_triangle(0.0f32, true)
+    // Degenerate: all three vertices on the ray line. Near-degenerate: a tiny
+    // but nonzero det (~1e-9), which `intersect_triangle` accepts.
+    let pos3: Vec<f32> = [
+        0.25f32, 0.0f32, 0.0f32,  0.25f32, 0.0f32, 1.0f32,  0.25f32, 0.0f32, 2.0f32,
+        0.2f32, 0.0f32, 0.0f32,  1.2f32, 0.0f32, 0.0f32,  0.2f32, 1.0e-9f32, 0.0f32,
+    ]
+    let soup3 = TriangleSoup.new(pos3, Vec.new<u32>())
+
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "tie0", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "tie1", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "back", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "degen", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [soup0, soup1, soup2, soup3]
+    let ix = PickIndex.new()
+    assert ix.rebuild(s, soups) == 4u64
+
+    let rays: Vec<math.Ray> = [
+        math.Ray { origin: math.Vec3.new(0.25f32, 0.25f32, 5.0f32), dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32) },
+        math.Ray { origin: math.Vec3.new(0.25f32, 0.25f32, 5.0f32), dir: math.Vec3.new(0.0f32, 0.0f32, 1.0f32) },
+        math.Ray { origin: math.Vec3.new(0.25f32, 0.25f32, -5.0f32), dir: math.Vec3.new(0.0f32, 0.0f32, 1.0f32) },
+        math.Ray { origin: math.Vec3.new(2.0f32, 2.0f32, 5.0f32), dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32) },
+    ]
+    let opts: Vec<PickOptions> = [
+        PickOptions {},
+        PickOptions { cull_back_faces: false },
+        PickOptions { first_only: true },
+        PickOptions { max_distance: 4.9f32 },
+        PickOptions { max_distance: 5.1f32, first_only: true },
+        PickOptions { max_distance: 5.0f32, cull_back_faces: false, first_only: true },
+        PickOptions { include_hidden: true, layers: 1u32 },
+    ]
+    let ri = 0u64
+    while ri < rays.len() {
+        let oi = 0u64
+        while oi < opts.len() {
+            let got: Vec<PickHit> = Vec.new()
+            let want: Vec<PickHit> = Vec.new()
+            pick(ix, s, rays[ri], opts[oi], mut got)
+            reference_pick(ix, s, rays[ri], opts[oi], mut want)
+            assert_hits_eq(got, want)
+            oi += 1u64
+        }
+        ri += 1u64
+    }
+    // Tie checks: lowest NodeId and lowest triangle index win at distance 5.
+    let tie: Vec<PickHit> = Vec.new()
+    pick(ix, s, rays[0], PickOptions { first_only: true }, mut tie)
+    assert tie.len() == 1u64
+    assert tie[0u64].triangle == 0u32
+    assert tie[0u64].distance == 5.0f32
+}
+
+test "pick parity: large BVH soup under transforms, moves and many rays" {
+    let soup_a = grid_soup_large(10u32, 10u32)
+    let soup_b = grid_soup_large(10u32, 10u32)
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let a = blood3d.scene.Scene.add_mesh(mut s, root, "grid-a", blood3d.scene.NodeDesc {})?
+    let b = blood3d.scene.Scene.add_mesh(mut s, root, "grid-b", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, a, blood3d.scene.Trs {
+        translation: math.Vec3.new(0.0f32, 0.0f32, 2.0f32),
+        rotation: math.Quat.from_rotation_y(0.4f32),
+        scale: math.Vec3.new(1.0f32, 1.5f32, 2.0f32),
+    })
+    blood3d.scene.SceneGraph.set_local(mut s.graph, b,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(1.0f32, 0.0f32, -3.0f32)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [soup_a, soup_b]
+    let ix = PickIndex.new()
+    assert ix.rebuild(s, soups) == 2u64
+    assert ix.bvhs[0u64].nodes.len() > 1u64
+    // Move after rebuild: broad phase must still use the current world matrix.
+    blood3d.scene.SceneGraph.set_local(mut s.graph, b,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(2.0f32, 1.0f32, 1.0f32)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+
+    let opts: Vec<PickOptions> = [
+        PickOptions {},
+        PickOptions { first_only: true },
+        PickOptions { cull_back_faces: false },
+        PickOptions { max_distance: 7.0f32 },
+        PickOptions { max_distance: 12.0f32, first_only: true, cull_back_faces: false },
+    ]
+    let k = 0u32
+    while k < 60u32 {
+        let x = -1.0f32 + (k % 15u32).to_f32() * 0.8f32
+        let y = -1.0f32 + (k / 15u32).to_f32() * 0.9f32
+        let ray = math.Ray {
+            origin: math.Vec3.new(x, y, 12.0f32),
+            dir: math.Vec3.new(0.01f32 * (k % 5u32).to_f32(), -0.005f32 * (k % 3u32).to_f32(), -1.0f32),
+        }
+        let oi = 0u64
+        while oi < opts.len() {
+            let got: Vec<PickHit> = Vec.new()
+            let want: Vec<PickHit> = Vec.new()
+            pick(ix, s, ray, opts[oi], mut got)
+            reference_pick(ix, s, ray, opts[oi], mut want)
+            assert_hits_eq(got, want)
+            oi += 1u64
+        }
+        k += 1u32
+    }
+}
+
+test "pick parity: empty soup, singular transform, hidden and layer filters" {
+    let empty = TriangleSoup.new(Vec.new<f32>(), Vec.new<u32>())
+    let small_a = quad_triangle(0.0f32, false)
+    let small_b = quad_triangle(0.0f32, false)
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "empty", blood3d.scene.NodeDesc {})?
+    let singular = blood3d.scene.Scene.add_mesh(mut s, root, "singular", blood3d.scene.NodeDesc {})?
+    let hidden = blood3d.scene.Scene.add_mesh(mut s, root, "hidden", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, singular, blood3d.scene.Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.ZERO,
+    })
+    let _ = blood3d.scene.SceneGraph.set_visible(mut s.graph, hidden, false)
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [empty, small_a, small_b]
+    let ix = PickIndex.new()
+    assert ix.rebuild(s, soups) == 3u64
+    let ray = math.Ray {
+        origin: math.Vec3.new(0.25f32, 0.25f32, 5.0f32),
+        dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+    }
+    let opts: Vec<PickOptions> = [
+        PickOptions {},
+        PickOptions { include_hidden: true },
+        PickOptions { layers: 0u32 },
+        PickOptions { first_only: true, include_hidden: true },
+        PickOptions { max_distance: 4.0f32, include_hidden: true },
+    ]
+    let i = 0u64
+    while i < opts.len() {
+        let got: Vec<PickHit> = Vec.new()
+        let want: Vec<PickHit> = Vec.new()
+        pick(ix, s, ray, opts[i], mut got)
+        reference_pick(ix, s, ray, opts[i], mut want)
+        assert_hits_eq(got, want)
+        i += 1u64
+    }
+}
+
+test "pick parity: grazing rays on a distant, finely tessellated soup" {
+    let soup = grid_soup_large(20u32, 20u32)
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, root, "far", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(1000.0f32, -500.0f32, 0.0f32)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [soup]
+    let ix = PickIndex.new()
+    assert ix.rebuild(s, soups) == 1u64
+    let opts: Vec<PickOptions> = [
+        PickOptions {},
+        PickOptions { first_only: true },
+        PickOptions { cull_back_faces: false, max_distance: 1010.0f32 },
+    ]
+    let k = 0u32
+    while k < 40u32 {
+        let ray = math.Ray {
+            origin: math.Vec3.new(
+                999.0f32 + (k % 20u32).to_f32() + 0.5f32,
+                -501.0f32 + (k / 20u32).to_f32() * 10.0f32 + 0.25f32,
+                10.0f32),
+            dir: math.Vec3.new(0.0001f32 * (k % 7u32).to_f32(),
+                               -0.0001f32 * (k % 5u32).to_f32(), -1.0f32),
+        }
+        let oi = 0u64
+        while oi < opts.len() {
+            let got: Vec<PickHit> = Vec.new()
+            let want: Vec<PickHit> = Vec.new()
+            pick(ix, s, ray, opts[oi], mut got)
+            reference_pick(ix, s, ray, opts[oi], mut want)
+            assert_hits_eq(got, want)
+            oi += 1u64
+        }
+        k += 1u32
+    }
+}

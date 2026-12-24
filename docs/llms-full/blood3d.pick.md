@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/pick/AGENTS.md](../../pkg/blood3d/pick/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 23 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 24 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/pick/bvh.blood`
 
@@ -42,6 +42,16 @@ Closest triangle hit `(distance, triangle_index)` found by traversing `bvh`.
 Uses an explicit stack on the caller side (`stack`) so traversal avoids
 recursion and stays allocation-free after warmup.
 
+### `pub fn Bvh.raycast_pick(bvh: Bvh, soup: TriangleSoup, ray: math.Ray, max_t: f32, cull_back_faces: bool, mut stack: Vec<u32>) -> Option<(f32, u32)>`
+
+Closest triangle hit `(distance, triangle_index)` under the exact
+`intersect_triangle` semantics shared with `pick`.
+
+Ties are broken by the lowest triangle index, so the result is identical to
+scanning `0..soup.triangle_count()` in order with a strict `<` update.
+Uses an explicit stack on the caller side (`stack`) so traversal stays
+allocation-free after warmup.
+
 ### `pub struct BvhNode`
 
 Flat BVH node for SAH-accelerated triangle picking (M6b).
@@ -63,29 +73,31 @@ Leaf nodes store a range `[start, start + count)` in `Bvh.tri_order`.
 Explicit spatial index for picking one scene.
 
 It is an object the caller owns and passes in, never a cache hidden behind
-an immutable API (`pick(mut index: PickIndex, ...)`). It is rebuilt only
-when the scene's `structural_revision` changes; node moves bump
-`transform_revision` without rebuilding it, because `pick` recomputes each
-candidate's world AABB from the node's current world matrix and the soup's
-local bounds before the broad-phase test.
+an immutable API. It is rebuilt only when the scene's
+`structural_revision` changes; node moves bump `transform_revision` without
+rebuilding it, because `pick` recomputes each candidate's world AABB from
+the node's current world matrix and the immutable local bounds cached here.
 
-`boxes` holds the world-space bounds captured at `rebuild` time; the broad
-phase itself is a linear scan over the live `nodes` in dense order. M6's
-roadmap budget is met by geometry-level BVH (M6b) and the narrow phase, so
-the flat list stays simple and allocation-free after warm up.
+`local_boxes` and `bvhs` are snapshots of each soup taken at `rebuild`
+time: local bounds avoid rescanning all vertices on every pick, and the SAH
+BVH turns the narrow phase into a logarithmic traversal. The broad phase
+itself remains a linear scan over the live `nodes` in dense order, keeping
+the index explicit and allocation-free after warm up.
 
 **Miembros:**
 
-- `boxes`: World-space bounds captured per entry of `nodes` at `rebuild` time.
+- `bvhs`: SAH BVH over each soup in local space, built once per `rebuild`.
+- `local_boxes`: Immutable local-space bounds captured per entry of `nodes` at `rebuild`.
 - `nodes`: Nodes that can be hit (mesh payloads), in dense order.
 - `revision`: `structural_revision` the index was built at.
 - `soups`: Triangle sources per entry of `nodes`.
 
-### `pub fn PickIndex.add(mut ix: PickIndex, node: blood3d.scene.NodeId, world_box: math.Aabb, move soup: TriangleSoup)`
+### `pub fn PickIndex.add(mut ix: PickIndex, node: blood3d.scene.NodeId, local_box: math.Aabb, move soup: TriangleSoup)`
 
-Adds one pickable node with its world bounds and triangle source.
+Adds one pickable node with its cached local bounds and triangle source.
 
-`add` is the only way to fill the index; `rebuild` uses it once per mesh.
+`add` is the only way to fill the index; `rebuild` uses it once per mesh,
+caching `local_box` and building the entry's SAH BVH from `soup`.
 
 ### `pub fn PickIndex.clear(mut ix: PickIndex)`
 
@@ -112,7 +124,9 @@ the revision it reflects. `soups` must hold one triangle source per mesh
 node, keyed by the node's index in dense order (the caller owns the
 geometry store; M6 keeps the index independent of it).
 
-Returns the number of entries rebuilt (`0` when it was already current).
+Caches each soup's immutable local bounds and builds its SAH BVH once per
+rebuild, so neither is recomputed on every pick. Returns the number of
+entries rebuilt (`0` when it was already current).
 
 ### `pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray, opts: PickOptions, mut out: Vec<PickHit>)`
 
@@ -121,6 +135,9 @@ Picks against `ix` and appends the hits to `out` ordered by distance.
 The ray is in world space; each candidate node's inverse world matrix moves
 it into the soup's local space, so scaling and rotation are honoured. A
 node whose matrix is singular (zero scale) is skipped, never trapped.
+The broad phase uses cached local bounds transformed by the CURRENT world
+matrix; the narrow phase traverses the soup's SAH BVH with the same
+Möller–Trumbore test and tie-breaking as a linear scan.
 
 ### `pub fn world_bounds(world: math.Mat4, local_box: math.Aabb) -> math.Aabb`
 

@@ -1,0 +1,98 @@
+namespace blood3d.render.cpu
+
+/// Fills a framebuffer with a deterministic byte/value pattern for resolve tests.
+priv fn pattern_fb(w: u32, h: u32, seed: u64) -> Framebuffer fails { blood3d.render.RenderError } {
+    let fb = Framebuffer.new(w, h)?
+    let c = fb.color.pixels_mut()
+    for i in 0..c.len() {
+        c[i] = ((i * 37u64 + seed * 11u64) % 256u64).to_u8()
+    }
+    let d = fb.depth.values_mut()
+    for i in 0..d.len() {
+        d[i] = ((i.to_f32() + seed.to_f32()) / 1000.0f32) % 1.0f32
+    }
+    fb
+}
+
+/// True when two framebuffers have bit-identical color and depth planes.
+priv fn same_fb(a: Framebuffer, b: Framebuffer) -> bool {
+    if a.pixels().len() != b.pixels().len() { return false }
+    if a.depth_values().len() != b.depth_values().len() { return false }
+    for i in 0..a.pixels().len() {
+        if a.pixels()[i] != b.pixels()[i] { return false }
+    }
+    for i in 0..a.depth_values().len() {
+        if a.depth_values()[i].to_bits() != b.depth_values()[i].to_bits() { return false }
+    }
+    true
+}
+
+/// Copies rows `[y0, y0 + rows)` of `full` into `dst` element by element.
+priv fn copy_rows(full: Framebuffer, y0: u64, rows: u64, mut dst: Framebuffer) {
+    let w = dst.width().to_u64()
+    let src = full.pixels()
+    let dsrc = full.depth_values()
+    let out = dst.color.pixels_mut()
+    let dout = dst.depth.values_mut()
+    for r in 0..rows {
+        for x in 0..w {
+            let s = ((y0 + r) * w + x) * 4u64
+            let t = (r * w + x) * 4u64
+            out[t] = src[s]
+            out[t + 1u64] = src[s + 1u64]
+            out[t + 2u64] = src[s + 2u64]
+            out[t + 3u64] = src[s + 3u64]
+            dout[r * w + x] = dsrc[(y0 + r) * w + x]
+        }
+    }
+}
+
+test "band: bands_resolve reproduces the full framebuffer byte for byte" {
+    let w = 13u32
+    let h = 17u32
+    let count = 4u32
+    let full = pattern_fb(w, h, 3u64) ?? return
+    let bands = band_framebuffers(w, h, count) ?? return
+    let i = 0u32
+    while i < count {
+        copy_rows(full, band_first_row(h, count, i).to_u64(), band_rows(h, count, i).to_u64(), mut bands[i.to_u64()])
+        i += 1u32
+    }
+    let resolved = Framebuffer.new(w, h) ?? return
+    bands_resolve(bands.view_of(), h, count, mut resolved)
+    assert same_fb(full, resolved)
+}
+
+test "band: slots_resolve reproduces the full framebuffer and sums stats" {
+    let w = 9u32
+    let h = 11u32
+    let count = 3u32
+    let full = pattern_fb(w, h, 7u64) ?? return
+    let slots = band_slots(w, h, count) ?? return
+    let i = 0u32
+    while i < count {
+        copy_rows(full, band_first_row(h, count, i).to_u64(), band_rows(h, count, i).to_u64(), mut slots[i.to_u64()].fb)
+        slots[i.to_u64()].stats = SceneStats {
+            items: 1u64
+            draws: 1u64
+            primitives: 2u64
+            pieces: 3u64
+            fragments: 4u64
+            depth_rejected: 5u64
+            alpha_rejected: 6u64
+            skipped: 7u64
+        }
+        i += 1u32
+    }
+    let resolved = Framebuffer.new(w, h) ?? return
+    let stats = slots_resolve(mut slots, mut resolved)
+    assert same_fb(full, resolved)
+    assert stats.items == 3u64
+    assert stats.draws == 3u64
+    assert stats.primitives == 6u64
+    assert stats.pieces == 9u64
+    assert stats.fragments == 12u64
+    assert stats.depth_rejected == 15u64
+    assert stats.alpha_rejected == 18u64
+    assert stats.skipped == 21u64
+}

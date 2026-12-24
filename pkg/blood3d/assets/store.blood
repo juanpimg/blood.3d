@@ -99,12 +99,18 @@ pub struct AssetEntry {
     pub last_used: u64
     /// Pin count preventing LRU eviction while in use.
     pub pins: u32
+    /// Previous (older) entry in the intrusive LRU list.
+    prev: AssetId
+    /// Next (newer) entry in the intrusive LRU list.
+    next: AssetId
 }
 
 /// Generational asset store with a hard byte budget and LRU eviction.
 pub struct AssetStore {
     entries: blood3d.core.Arena<AssetEntry>,
-    keys: Vec<(str, AssetId)>,
+    keys: std.Map<str, AssetId>,
+    lru_head: AssetId,
+    lru_tail: AssetId,
     budget_bytes: u64,
     used_bytes: u64,
     tick: u64,
@@ -115,7 +121,9 @@ pub struct AssetStore {
 pub fn AssetStore.new(budget_bytes: u64) -> AssetStore {
     AssetStore {
         entries: blood3d.core.Arena.new(),
-        keys: Vec.new(),
+        keys: std.Map.new<str, AssetId>(),
+        lru_head: ASSET_NONE,
+        lru_tail: ASSET_NONE,
         budget_bytes,
         used_bytes: 0u64,
         tick: 0u64,
@@ -142,8 +150,7 @@ pub fn AssetStore.insert(mut s: AssetStore, key: str, kind: LoaderKind,
     if size > s.budget_bytes {
         fail AssetError.BudgetExceeded { requested: size, budget: s.budget_bytes }
     }
-    // A re-insert of an existing key replaces the previous entry and drops
-    // stale key records so `keys` stays bounded by live entries.
+    // A re-insert of an existing key replaces the previous entry in O(1).
     remove_key_entries(mut s, key)
     while size > s.budget_bytes - s.used_bytes {
         if !evict_one_lru(mut s) {
@@ -157,21 +164,24 @@ pub fn AssetStore.insert(mut s: AssetStore, key: str, kind: LoaderKind,
         bytes: move bytes,
         last_used: s.tick,
         pins: 0u32,
+        prev: ASSET_NONE,
+        next: ASSET_NONE,
     }
     let id = AssetId.from_handle(s.entries.insert(move entry))
-    s.keys.push((key.clone(), id))
+    s.keys.insert(key.clone(), id)
+    lru_link_tail(mut s, id)
     s.used_bytes += size
     id
 }
 
 /// Marks `id` as recently used for LRU eviction.
 pub fn AssetStore.touch(mut s: AssetStore, id: AssetId) -> bool {
+    if !s.entries.contains(id.handle()) { return false }
     s.tick += 1u64
     let now = s.tick
-    s.entries.with_mut(id.handle(), { mut e =>
-        e.last_used = now
-        true
-    }) ?? false
+    let _ = s.entries.with_mut(id.handle(), { mut e => e.last_used = now })
+    lru_touch(mut s, id)
+    true
 }
 
 /// Borrows the raw byte length of `id` and refreshes its LRU timestamp.
@@ -211,25 +221,22 @@ pub fn AssetStore.unpin(mut s: AssetStore, id: AssetId) -> bool {
 
 /// Explicitly removes `id` and frees its bytes from the budget.
 pub fn AssetStore.release(mut s: AssetStore, id: AssetId) -> bool {
+    if !s.entries.contains(id.handle()) { return false }
+    lru_unlink(mut s, id)
     if s.entries.remove(id.handle()) is .Some(e) {
         s.used_bytes -= e.bytes.len()
-        remove_key(mut s.keys, id)
+        let _ = s.keys.remove(e.key)
         return true
     }
     false
 }
 
-/// Looks up a live `AssetId` by `key`.
+/// Looks up a live `AssetId` by `key` in O(1).
 pub fn AssetStore.find(s: AssetStore, key: str) -> Option<AssetId> {
-    let i = 0u64
-    while i < s.keys.len() {
-        if s.keys[i].0 == key {
-            let id = s.keys[i].1
-            if s.entries.contains(id.handle()) { return .Some(id) }
-        }
-        i += 1u64
+    match s.keys.get_cloned_str(key) {
+        .Some(id) => if s.entries.contains(id.handle()) { .Some(id) } else { .None }
+        .None => .None
     }
-    .None
 }
 
 /// Closes the store: clears every entry and resets used bytes to zero.
@@ -238,66 +245,81 @@ pub fn AssetStore.close(mut s: AssetStore) -> u64 {
     s.entries.clear()
     s.keys.clear()
     s.used_bytes = 0u64
+    s.lru_head = ASSET_NONE
+    s.lru_tail = ASSET_NONE
     freed
 }
 
-/// Removes every key entry matching `key`, releasing a live previous entry.
+/// Replaces a live previous entry for `key`, if any, in O(1).
 fn remove_key_entries(mut s: AssetStore, key: str) {
-    let i = 0u64
-    while i < s.keys.len() {
-        let id = s.keys[i].1
-        let live = s.entries.get(id.handle())
-        let drop = match live {
-            .Some(e) => e.key == key
-            .None => true
-        }
-        if drop {
-            if live is .Some(e) {
-                if s.entries.remove(id.handle()) is .Some(old) {
-                    s.used_bytes -= old.bytes.len()
-                }
+    if s.keys.remove(key) is .Some(id) {
+        if s.entries.contains(id.handle()) {
+            lru_unlink(mut s, id)
+            if s.entries.remove(id.handle()) is .Some(old) {
+                s.used_bytes -= old.bytes.len()
             }
-            let last = s.keys.len() - 1u64
-            if i != last { s.keys[i] = s.keys[last].clone() }
-            s.keys.truncate(last)
-        } else {
-            i += 1u64
         }
     }
 }
 
-fn remove_key(mut keys: Vec<(str, AssetId)>, id: AssetId) {
-    let i = 0u64
-    while i < keys.len() {
-        if keys[i].1 == id {
-            let last = keys.len() - 1u64
-            if i != last { keys[i] = keys[last].clone() }
-            keys.truncate(last)
-            return
-        }
-        i += 1u64
-    }
-}
-
-fn evict_one_lru(mut s: AssetStore) -> bool {
-    let victim = ASSET_NONE
-    let oldest = std.u64.MAX
-    let i = 0u64
-    while i < s.keys.len() {
-        let id = s.keys[i].1
-        if s.entries.get(id.handle()) is .Some(e) {
-            if e.pins == 0u32 && e.last_used < oldest {
-                oldest = e.last_used
-                victim = id
-            }
-        }
-        i += 1u64
-    }
-    if victim.is_none() { return false }
-    if AssetStore.release(mut s, victim) {
-        s.evictions += 1u64
-        true
+/// Appends `id` to the MRU end of the intrusive LRU list.
+fn lru_link_tail(mut s: AssetStore, id: AssetId) {
+    let tail = s.lru_tail
+    let _ = s.entries.with_mut(id.handle(), { mut e =>
+        e.prev = tail
+        e.next = ASSET_NONE
+    })
+    if tail.is_none() {
+        s.lru_head = id
     } else {
-        false
+        let _ = s.entries.with_mut(tail.handle(), { mut e => e.next = id })
     }
+    s.lru_tail = id
+}
+
+/// Detaches `id` from the intrusive LRU list.
+fn lru_unlink(mut s: AssetStore, id: AssetId) {
+    let (prev, next) = match s.entries.get(id.handle()) {
+        .Some(e) => (e.prev, e.next)
+        .None => return ()
+    }
+    if prev.is_none() {
+        s.lru_head = next
+    } else {
+        let _ = s.entries.with_mut(prev.handle(), { mut e => e.next = next })
+    }
+    if next.is_none() {
+        s.lru_tail = prev
+    } else {
+        let _ = s.entries.with_mut(next.handle(), { mut e => e.prev = prev })
+    }
+    let _ = s.entries.with_mut(id.handle(), { mut e =>
+        e.prev = ASSET_NONE
+        e.next = ASSET_NONE
+    })
+}
+
+/// Moves `id` to the MRU end when it is not already there.
+fn lru_touch(mut s: AssetStore, id: AssetId) {
+    if s.lru_tail == id || !s.entries.contains(id.handle()) { return }
+    lru_unlink(mut s, id)
+    lru_link_tail(mut s, id)
+}
+
+/// Evicts the oldest unpinned entry by walking the LRU list from its head.
+fn evict_one_lru(mut s: AssetStore) -> bool {
+    let cur = s.lru_head
+    while !cur.is_none() {
+        match s.entries.get(cur.handle()) {
+            .Some(e) => {
+                if e.pins == 0u32 {
+                    s.evictions += 1u64
+                    return AssetStore.release(mut s, cur)
+                }
+                cur = e.next
+            }
+            .None => return false
+        }
+    }
+    false
 }

@@ -22,8 +22,7 @@ cd "$(dirname "$0")/.."
 tools/check-b3d.sh
 
 bad=0
-for f in $(find pkg examples bench -type f -name '*.blood' \
-        -not -path '*/.blood/*' | sort); do
+for f in $(tools/blood-sources.sh); do
     out=$(awk -v file="$f" '
         { line[NR] = $0 }
         END {
@@ -68,10 +67,18 @@ if find . -path ./.git -prune -o -path '*/.blood' -prune -o \
 fi
 
 python3 - <<'PY'
-import pathlib, re, sys
+import os, pathlib, re, sys
 
 root = pathlib.Path(".")
 errors = []
+
+def sources(base, suffix):
+    """Sorted files under base, pruning .blood caches instead of walking them."""
+    for cur, dirs, files in os.walk(root / base):
+        dirs[:] = [d for d in dirs if d != ".blood" and d != ".git"]
+        for name in files:
+            if name.endswith(suffix):
+                yield pathlib.Path(cur) / name
 
 def mismatch(loc, kind, published, expected):
     errors.append("docs: %s: published %s %d != real %d" % (loc, kind, published, expected))
@@ -80,7 +87,7 @@ def mismatch(loc, kind, published, expected):
 test_re = re.compile(r'^[ \t]*test "', re.M)
 real_tests = 0
 for base in ("pkg", "examples", "bench"):
-    for path in sorted((root / base).rglob("*.blood")):
+    for path in sorted(sources(base, ".blood")):
         if ".blood" in path.parts:
             continue
         real_tests += len(test_re.findall(path.read_text(encoding="utf-8", errors="replace")))
@@ -106,8 +113,7 @@ check_tests("docs/work-queue.md", r"\((\d+)/(\d+)[^)\n]*no-gpu", "verification t
 # 2. Package count: every package.blood under pkg/ and examples/ (bench is the
 #    benchmark harness, not a package).
 real_packages = sum(1 for base in ("pkg", "examples")
-                      for p in (root / base).rglob("package.blood")
-                      if ".blood" not in p.parts)
+                      for p in sources(base, "package.blood"))
 for file in ("README.md", "AGENTS.md"):
     text = (root / file).read_text(encoding="utf-8")
     matches = list(re.finditer(r"\b(\d+) paquetes\b", text))
@@ -143,7 +149,7 @@ overhead_re = re.compile(
 overhead_link_re = re.compile(
     r"assert\s+(?:[A-Za-z0-9_]+\.)*([A-Za-z_][A-Za-z0-9_]*)\.overhead_bytes\(\)\s*==\s*std\.mem\.size_of<")
 code_sizes = {}
-for path in sorted((root / "pkg/blood3d").rglob("*_tests.blood")):
+for path in sorted(sources("pkg/blood3d", "_tests.blood")):
     text = path.read_text(encoding="utf-8", errors="replace")
     for m in size_of_re.finditer(text):
         code_sizes.setdefault(m.group(1).split(".")[-1], set()).add(int(m.group(2)))

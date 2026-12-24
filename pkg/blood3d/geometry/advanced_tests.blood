@@ -32,6 +32,39 @@ test "c1-07: shape_geometry, extrude_geometry and edges_geometry" {
     assert edges.len() == 8u64
 }
 
+test "c1-07: edges_geometry deduplicates a large coplanar strip in first-appearance order" {
+    // 2 x n triangulated strip: 4n + 1 unique edges, of which 2n - 1 are
+    // interior (n diagonals + n - 1 verticals shared by two coplanar triangles).
+    // Only the 2n + 2 boundary edges survive the threshold.
+    let n = 4096u32
+    let pos: Vec<[f32; 3]> = Vec.new()
+    let idx: Vec<u32> = Vec.new()
+    let i = 0u32
+    while i <= n {
+        pos.push([i.to_f32(), 0.0f32, 0.0f32])
+        pos.push([i.to_f32(), 1.0f32, 0.0f32])
+        i += 1u32
+    }
+    let t = 0u32
+    while t < n {
+        let a = 2u32 * t
+        let b = a + 1u32
+        let c = a + 2u32
+        let d = a + 3u32
+        idx.push(a); idx.push(c); idx.push(b)
+        idx.push(c); idx.push(d); idx.push(b)
+        t += 1u32
+    }
+    let edges = edges_geometry(pos.view_of(), idx.view_of(), 10.0f32)
+    assert edges.len() == (4u64 * n.to_u64() + 4u64)
+    // First triangle (0, 2, 1): edge (0, 2) is a boundary, (1, 2) is a shared
+    // diagonal and (0, 1) is the left boundary, emitted in that order.
+    assert edges[0] == pos[0]
+    assert edges[1] == pos[2]
+    assert edges[2] == pos[0]
+    assert edges[3] == pos[1]
+}
+
 /// True when every wall of an extruded `n`-gon has a normal and a triangle
 /// winding that point away from `centre`.
 priv fn extrude_walls_outward(g: Geometry, n: u32, centre: [f32; 2]) -> bool {

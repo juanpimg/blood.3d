@@ -150,11 +150,7 @@ pub fn load_data(width: u32, height: u32, pixels: [u8]) -> Rgba8Image fails { Lo
     let wanted = width.to_u64() * height.to_u64() * 4u64
     if pixels.len() != wanted { fail LoadError.BadDimensions { width, height } }
     let out = Vec.with_capacity<u8>(wanted)
-    let i = 0u64
-    while i < wanted {
-        out.push(pixels[i])
-        i += 1u64
-    }
+    std.Vec.push_bytes(mut out, pixels)
     Rgba8Image { width, height, pixels: out }
 }
 
@@ -218,10 +214,6 @@ pub fn LoadedTexture.descriptor(t: LoadedTexture) -> blood3d.resource.TextureDes
 
 fn copy_bytes(bytes: [u8]) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(bytes.len())
-    let i = 0u64
-    while i < bytes.len() {
-        out.push(bytes[i])
-        i += 1u64
-    }
+    std.Vec.push_bytes(mut out, bytes)
     out
 }

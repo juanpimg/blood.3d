@@ -425,9 +425,9 @@ frame performs no allocation once the capacity is warm.
 
 The order (§2.4) is `pass` (u8), then `render_order` (i16), then the 64-bit
 key, then the deterministic tiebreak `(NodeId, instance_start,
-index_start)`. The key is sorted with four stable 16-bit radix passes; the
-two coarse levels come from one stable 16-bit and one stable 8-bit pass, so
-the whole order is lexicographic and stable.
+index_start)`. Every level is sorted with stable 8-bit radix passes (256
+buckets), skipping digits that are constant across the list; the whole order
+is lexicographic and stable.
 
 ### `pub fn RenderList.clear(mut l: RenderList)`
 
@@ -479,7 +479,9 @@ Sorts the list in place into the render order of §2.4 without allocating.
 
 The order is `pass`, `render_order`, `key`, then the tiebreak triple. The
 last level is applied first (an unstable sort is enough because the triple
-is unique), then the two coarse levels and the key with stable radix passes.
+is unique), then the two coarse levels and the key with stable 8-bit radix
+passes. Digits constant across the list are skipped; when an odd number of
+passes ran, the result is copied back from `scratch` into `items`.
 
 ### `pub fn depth_complement(d: u32) -> u32`
 

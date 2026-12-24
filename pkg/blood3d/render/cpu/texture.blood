@@ -127,9 +127,9 @@ pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat
             bytes[at + 3u64].to_f32() / 255.0f32,
         ]
         .Rgba8UnormSrgb => [
-            srgb_decode(bytes[at].to_f32() / 255.0f32)
-            srgb_decode(bytes[at + 1u64].to_f32() / 255.0f32)
-            srgb_decode(bytes[at + 2u64].to_f32() / 255.0f32)
+            srgb_decode_u8(bytes[at])
+            srgb_decode_u8(bytes[at + 1u64])
+            srgb_decode_u8(bytes[at + 2u64])
             bytes[at + 3u64].to_f32() / 255.0f32,
         ]
         .R8Unorm => {
@@ -173,17 +173,22 @@ pub fn sample(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v
 pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     let level = if state.mip_filter { select_level(desc, state.lod) } else { 0u32 }
     let filter = if state.mip_filter { state.min_filter } else { state.mag_filter }
+    // Resolve the mip offset, dimensions and bytes per pixel once per sample:
+    // the four bilinear reads then share the same base instead of each walking
+    // the level-offset loop again.
+    let base = level_offset(desc, level)
+    let w = level_width(desc, level)
+    let h = level_height(desc, level)
+    let bpp = desc.format.bytes_per_pixel().to_u64()
     match filter {
         .Nearest => {
-            let w = level_width(desc, level)
-            let h = level_height(desc, level)
             let su = wrap_coord(u, state.wrap_u)
             let sv = wrap_coord(v, state.wrap_v)
             let x = texel_coord(su, w)
             let y = texel_coord(sv, h)
-            decode_texel(bytes, level_texel(desc, level, x, y), desc.format)
+            decode_texel(bytes, texel_at(base, w, bpp, x, y), desc.format)
         }
-        .Linear => sample_bilinear(bytes, desc, level, state, u, v)
+        .Linear => sample_bilinear(bytes, desc.format, base, w, h, bpp, state, u, v)
     }
 }
 
@@ -197,17 +202,18 @@ pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32 {
     rounded.to_u32()
 }
 
-/// Byte offset of the texel `(x, y)` of `level`.
-priv fn level_texel(desc: blood3d.resource.TextureDesc, level: u32, x: u32, y: u32) -> u64 {
-    let w = level_width(desc, level)
-    let bpp = desc.format.bytes_per_pixel().to_u64()
-    level_offset(desc, level) + (y.to_u64() * w.to_u64() + x.to_u64()) * bpp
+/// Byte offset of the texel `(x, y)` from a resolved mip base and width.
+priv fn texel_at(base: u64, w: u32, bpp: u64, x: u32, y: u32) -> u64 {
+    base + (y.to_u64() * w.to_u64() + x.to_u64()) * bpp
 }
 
-/// Bilinear sample of `level`.
-priv fn sample_bilinear(bytes: [u8], desc: blood3d.resource.TextureDesc, level: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
-    let w = level_width(desc, level)
-    let h = level_height(desc, level)
+/// Byte offset of the texel `(x, y)` of `level`.
+priv fn level_texel(desc: blood3d.resource.TextureDesc, level: u32, x: u32, y: u32) -> u64 {
+    texel_at(level_offset(desc, level), level_width(desc, level), desc.format.bytes_per_pixel().to_u64(), x, y)
+}
+
+/// Bilinear sample of the level whose base, dimensions and bpp are resolved.
+priv fn sample_bilinear(bytes: [u8], format: blood3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     // Sample points sit at texel centers: subtract half a texel so `u = 0`
     // lands on the center of the first texel.
     let su = wrap_coord(u, state.wrap_u) * w.to_f32() - 0.5f32
@@ -220,10 +226,11 @@ priv fn sample_bilinear(bytes: [u8], desc: blood3d.resource.TextureDesc, level: 
     let x1 = wrap_texel(x0f + 1.0f32, w, state.wrap_u)
     let y0 = wrap_texel(y0f, h, state.wrap_v)
     let y1 = wrap_texel(y0f + 1.0f32, h, state.wrap_v)
-    let a = decode_texel(bytes, level_texel(desc, level, x0, y0), desc.format)
-    let b = decode_texel(bytes, level_texel(desc, level, x1, y0), desc.format)
-    let c = decode_texel(bytes, level_texel(desc, level, x0, y1), desc.format)
-    let d = decode_texel(bytes, level_texel(desc, level, x1, y1), desc.format)
+    let row_w = w.to_u64()
+    let a = decode_texel(bytes, base + (y0.to_u64() * row_w + x0.to_u64()) * bpp, format)
+    let b = decode_texel(bytes, base + (y0.to_u64() * row_w + x1.to_u64()) * bpp, format)
+    let c = decode_texel(bytes, base + (y1.to_u64() * row_w + x0.to_u64()) * bpp, format)
+    let d = decode_texel(bytes, base + (y1.to_u64() * row_w + x1.to_u64()) * bpp, format)
     let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
     let i = 0u64
     while i < 4u64 {
@@ -236,6 +243,10 @@ priv fn sample_bilinear(bytes: [u8], desc: blood3d.resource.TextureDesc, level: 
 }
 
 /// Wraps a texel index that may be out of `[0, size)` for `mode`.
+///
+/// `%` takes the left operand's sign, so one conditional correction after a
+/// single remainder is identical to `((v % n) + n) % n`, without the second
+/// division.
 priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
     if size == 0u32 { return 0u32 }
     let n = size.to_i64()
@@ -245,12 +256,13 @@ priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
             if v < 0i64 { 0u32 } else if v >= n { size - 1u32 } else { v.to_u32() }
         }
         .Repeat => {
-            let m = ((v % n) + n) % n
-            m.to_u32()
+            let r = v % n
+            (if r < 0i64 { r + n } else { r }).to_u32()
         }
         .MirroredRepeat => {
             let period = 2i64 * n
-            let m = ((v % period) + period) % period
+            let r = v % period
+            let m = if r < 0i64 { r + period } else { r }
             if m < n { m.to_u32() } else { (period - 1i64 - m).to_u32() }
         }
     }
@@ -268,6 +280,7 @@ pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32
     let bpp = desc.format.bytes_per_pixel()
     if bpp != 4u32 && bpp != 1u32 && bpp != 2u32 { return 0u32 }
     if desc.mip_levels <= 1u32 { return 0u32 }
+    let bpp64 = bpp.to_u64()
     let filled = 0u32
     let level = 1u32
     while level < desc.mip_levels {
@@ -275,6 +288,11 @@ pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32
         let src_h = level_height(desc, level - 1u32)
         let dst_w = level_width(desc, level)
         let dst_h = level_height(desc, level)
+        // Resolve the plane bases and row strides once per level.
+        let src_base = level_offset(desc, level - 1u32)
+        let src_stride = src_w.to_u64() * bpp64
+        let dst_base = level_offset(desc, level)
+        let dst_stride = dst_w.to_u64() * bpp64
         let ty = 0u32
         while ty < dst_h {
             let tx = 0u32
@@ -283,11 +301,11 @@ pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32
                 let sy = ty * 2u32
                 let sx1 = if sx + 1u32 < src_w { sx + 1u32 } else { sx }
                 let sy1 = if sy + 1u32 < src_h { sy + 1u32 } else { sy }
-                let at0 = level_texel(desc, level - 1u32, sx, sy)
-                let at1 = level_texel(desc, level - 1u32, sx1, sy)
-                let at2 = level_texel(desc, level - 1u32, sx, sy1)
-                let at3 = level_texel(desc, level - 1u32, sx1, sy1)
-                let dst = level_texel(desc, level, tx, ty)
+                let at0 = src_base + sy.to_u64() * src_stride + sx.to_u64() * bpp64
+                let at1 = src_base + sy.to_u64() * src_stride + sx1.to_u64() * bpp64
+                let at2 = src_base + sy1.to_u64() * src_stride + sx.to_u64() * bpp64
+                let at3 = src_base + sy1.to_u64() * src_stride + sx1.to_u64() * bpp64
+                let dst = dst_base + ty.to_u64() * dst_stride + tx.to_u64() * bpp64
                 let c = 0u32
                 while c < bpp {
                     let sum = bytes[at0 + c.to_u64()].to_u32()

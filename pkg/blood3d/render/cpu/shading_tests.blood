@@ -71,6 +71,51 @@ test "shading: unlit ignores the lighting entirely" {
     assert a[0] == 0.5f32
 }
 
+test "shading: precomputed lighting constants are bit-exact against the direct path" {
+    let models = [
+        blood3d.material.ShadingModel.Unlit
+        blood3d.material.ShadingModel.Normal
+        blood3d.material.ShadingModel.Depth
+        blood3d.material.ShadingModel.Lambert
+        blood3d.material.ShadingModel.Phong
+        blood3d.material.ShadingModel.Pbr
+        blood3d.material.ShadingModel.Line
+        blood3d.material.ShadingModel.Points
+    ]
+    let normals = [
+        [0.0f32, 0.0f32, 1.0f32]
+        [0.3f32, -0.5f32, 0.8f32]
+        [0.0f32, 0.0f32, -1.0f32]
+        [0.7f32, 0.2f32, -0.1f32]
+    ]
+    let roughnesses = [0.05f32, 0.25f32, 0.5f32, 0.9f32, 1.4f32]
+    let metalnesses = [0.0f32, 0.35f32, 1.0f32]
+    let light = DirLight {
+        direction: [0.4f32, 0.3f32, 0.8660254f32]
+        color: [0.9f32, 0.75f32, 0.6f32]
+        intensity: 2.3f32
+    }
+    let ambient = [0.07f32, 0.09f32, 0.11f32]
+    for model in models {
+        for r in roughnesses {
+            for m in metalnesses {
+                let mat = grey(model)
+                mat.roughness = r
+                mat.metalness = m
+                let pre = LightingConst.of(Lighting { light, ambient }, mat)
+                for n in normals {
+                    let s = Surface { normal: n, uv: [0.0f32, 0.0f32], color: [1.0f32, 1.0f32, 1.0f32], depth: 0.63f32 }
+                    let direct = shade_surface(s, mat, Lighting { light, ambient })
+                    let hoisted = shade_surface_pre(s, mat, pre)
+                    for c in 0..4u64 {
+                        assert direct[c].to_bits() == hoisted[c].to_bits()
+                    }
+                }
+            }
+        }
+    }
+}
+
 test "shading: every output channel stays in [0, 1] under a bright light" {
     let hot = front_light()
     hot.light.intensity = 100.0f32

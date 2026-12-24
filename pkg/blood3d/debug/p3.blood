@@ -9,33 +9,45 @@ pub struct InspectorGraph {
     pub edges: Vec<(u32, u32)>
 }
 
-/// True when `g` has a directed cycle, found by DFS colouring.
+/// True when `g` has a directed cycle, found in `O(V + E)` by Kahn's
+/// topological sort over an intrusive adjacency index.
 pub fn InspectorGraph.has_cycle(g: InspectorGraph) -> bool {
-    let color: Vec<u8> = Vec.with_capacity(g.node_count.to_u64())
-    let i = 0u32
-    while i < g.node_count { color.push(0u8); i += 1u32 }
-    let i = 0u32
-    while i < g.node_count {
-        if dfs_cycle(g, i, mut color) { return true }
-        i += 1u32
-    }
-    false
-}
-
-fn dfs_cycle(g: InspectorGraph, node: u32, mut color: Vec<u8>) -> bool {
-    if color[node.to_u64()] == 1u8 { return true }
-    if color[node.to_u64()] == 2u8 { return false }
-    color[node.to_u64()] = 1u8
+    let n = g.node_count.to_u64()
+    let first = Vec.filled(n, u64.MAX)
+    let next: Vec<u64> = Vec.with_capacity(g.edges.len())
+    let to: Vec<u32> = Vec.with_capacity(g.edges.len())
+    let indeg = Vec.filled(n, 0u32)
     let i = 0u64
     while i < g.edges.len() {
         let e = g.edges[i]
-        if e.0 == node && e.1 < g.node_count {
-            if dfs_cycle(g, e.1, mut color) { return true }
+        if e.0 < g.node_count && e.1 < g.node_count {
+            let u = e.0.to_u64()
+            to.push(e.1)
+            next.push(first[u])
+            first[u] = i
+            indeg[e.1.to_u64()] += 1u32
         }
         i += 1u64
     }
-    color[node.to_u64()] = 2u8
-    false
+    let queue: Vec<u32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if indeg[i] == 0u32 { queue.push(i.to_u32()) }
+        i += 1u64
+    }
+    let head = 0u64
+    while head < queue.len() {
+        let node = queue[head]
+        head += 1u64
+        let e = first[node.to_u64()]
+        while e != u64.MAX {
+            let dst = to[e].to_u64()
+            indeg[dst] -= 1u32
+            if indeg[dst] == 0u32 { queue.push(to[e]) }
+            e = next[e]
+        }
+    }
+    queue.len() < n
 }
 
 /// Panel state of the debug inspector UI (P3-inspector-ui).

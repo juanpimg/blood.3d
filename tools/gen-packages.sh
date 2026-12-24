@@ -25,7 +25,7 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-find . -name package.blood -not -path '*/.blood/*' | LC_ALL=C sort > "$tmp/manifests"
+find . -path './.git' -prune -o -path '*/.blood' -prune -o -name package.blood -print | LC_ALL=C sort > "$tmp/manifests"
 
 : > "$tmp/rows"
 while IFS= read -r file; do

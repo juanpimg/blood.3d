@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 43 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 45 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -42,6 +42,10 @@ Compiles declared passes into deterministic topological order via `PassGraph`.
 ### `pub fn EffectComposer.execute(mut c: EffectComposer, input: HdrBuffer, mut output: HdrBuffer) -> u64`
 
 Executes all enabled passes from `input` into `output` without allocating.
+
+The first enabled pass reads `input` directly instead of copying it into
+`ping`, and a final `Output` pass writes straight into `output`; `input`
+must have the composer's dimensions and must not alias `ping` or `pong`.
 
 ### `pub fn EffectComposer.new(width: u32, height: u32) -> EffectComposer`
 
@@ -183,6 +187,11 @@ non-zero pixel in `mask` (`OutlinePass`).
 Computes deterministic screen-space ambient occlusion factors in `[0, 1]`
 from a linear depth buffer (`width * height`).
 
+### `pub fn ssao_pass_into(depth: [f32], width: u32, height: u32, params: SsaoParams, mut out: Vec<f32>)`
+
+Writes the `ssao_pass` factors into a caller-owned `out` vector of at least
+`width * height` elements, so steady frames perform zero allocations.
+
 ### `pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams)`
 
 Applies bright extraction, separable box blur, and additive composite onto `dst`.
@@ -226,6 +235,10 @@ low-contrast neighbours so silhouettes stay sharp.
 
 Separable Gaussian blur (P3-shader-blur) in two passes.
 
+The `2 * radius + 1` weights are evaluated once with the exact per-tap
+`std.f32.exp` expression and reused by both directions, so the output is
+bit-exact with evaluating `gaussian_weight` for every tap.
+
 ### `pub fn halftone_pass(src: HdrBuffer, mut dst: HdrBuffer, cell: u32)`
 
 Ordered dot halftone screen (P3-shader-halftone).
@@ -233,6 +246,17 @@ Ordered dot halftone screen (P3-shader-halftone).
 ### `pub fn soft_bloom_pass( src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, threshold: f32, radius: i32, strength: f32, )`
 
 Thresholded separable bloom (P2-post-bloom).
+
+Allocates its two scratch buffers per call; for per-frame use, call
+`soft_bloom_pass_with_scratch` with buffers retained by the caller.
+
+### `pub fn soft_bloom_pass_with_scratch( src: HdrBuffer, mut scratch: HdrBuffer, mut tmp: HdrBuffer, mut blurred: HdrBuffer, mut dst: HdrBuffer, threshold: f32, radius: i32, strength: f32, )`
+
+Thresholded separable bloom using caller-owned `tmp` and `blurred` scratch
+buffers (steady frames perform zero heap allocations).
+
+`tmp` and `blurred` must match `scratch`'s dimensions; buffers of another
+size are ignored.
 
 ### `pub fn stereo_outline_pass( left_depth: [f32], right_depth: [f32], width: u32, height: u32, threshold: f32, mut dst: HdrBuffer, )`
 

@@ -5,7 +5,7 @@ namespace blood3d.host.web.dom
 pub fn ascii_render(rgba: [u8], width: u32, height: u32, ramp: str) -> str {
     let n = ramp.len()
     if n == 0u64 || width == 0u32 || height == 0u32 { return "" }
-    let bytes: Vec<u8> = Vec.new()
+    let b = std.bytes.Bytes.with_capacity(width.to_u64() * height.to_u64() + height.to_u64())
     let y = 0u32
     while y < height {
         let x = 0u32
@@ -15,15 +15,13 @@ pub fn ascii_render(rgba: [u8], width: u32, height: u32, ramp: str) -> str {
             let lum = (rgba[at].to_u64() * 77u64 + rgba[at + 1u64].to_u64() * 150u64
                 + rgba[at + 2u64].to_u64() * 29u64) / 256u64
             let idx = (lum * n) / 256u64
-            bytes.push(ramp.byte(idx))
+            b.push_byte(ramp.byte(idx))
             x += 1u32
         }
-        if y + 1u32 < height { bytes.push(10u8) }
+        if y + 1u32 < height { b.push_byte(10u8) }
         y += 1u32
     }
-    let out: str = try { std.text.from_utf8_slice(bytes.view_of())? }
-        catch { _ => "" }
-    out
+    try { b.to_str()? } catch { _ => "" }
 }
 
 /// Ordered group of interactive DOM overlays (P2-interactive-group).

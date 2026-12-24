@@ -122,6 +122,25 @@ test "R-03: instance count is bounded by maxBufferSize, not storage buffers" {
     assert z == "B3D-0036"
 }
 
+test "R-03: encode_into reuses a warmed command tape with zero allocations" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let commands: Vec<GpuCommand> = Vec.with_capacity<GpuCommand>(32u64)
+    let sub = WebGpuSubmission { commands, passes: 0u32, draws: 0u32, instances: 0u64 }
+    WebGpuBackend.encode_into(a, rec, pass_desc(), mut sub)?
+    assert sub.passes == 1u32 && sub.draws == 2u32 && sub.instances == 5u64
+    assert sub.matches(rec)
+    assert warm_encode_into(a, rec, pass_desc(), mut sub) == 5u64
+}
+
+@budget(max_heap_allocs: 0)
+priv fn warm_encode_into(a: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
+                         mut sub: WebGpuSubmission) -> u64 {
+    let r = try WebGpuBackend.encode_into(a, rec, desc, mut sub)
+    if r.is_err() { return 0u64 }
+    sub.instances
+}
+
 test "R-03 regression: matches rejects reordered draws" {
     let a = WebGpuAdapter.request(true, false) ?? return
     let rec = FrameRecording.new(8u64)

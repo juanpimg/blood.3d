@@ -4,74 +4,70 @@ namespace blood3d.loaders.formats
 pub fn export_ply_ascii(mesh: LoadedMesh) -> str {
     let vcount = mesh.positions.len() / 3u64
     let fcount = mesh.indices.len() / 3u64
-    let out = "ply\nformat ascii 1.0\nelement vertex "
-    out.push(std.text.show(vcount))
-    out.push("\nproperty float x\nproperty float y\nproperty float z\nelement face ")
-    out.push(std.text.show(fcount))
-    out.push("\nproperty list uchar int vertex_indices\nend_header\n")
+    let out = std.bytes.Bytes.new()
+    out.push_str("ply\nformat ascii 1.0\nelement vertex ")
+    out.push_u64(vcount)
+    out.push_str("\nproperty float x\nproperty float y\nproperty float z\nelement face ")
+    out.push_u64(fcount)
+    out.push_str("\nproperty list uchar int vertex_indices\nend_header\n")
     let i = 0u64
     while i + 2u64 < mesh.positions.len() {
-        out.push(std.text.show(mesh.positions[i]))
-        out.push(" ")
-        out.push(std.text.show(mesh.positions[i + 1u64]))
-        out.push(" ")
-        out.push(std.text.show(mesh.positions[i + 2u64]))
-        out.push("\n")
+        out.push_str(std.text.show(mesh.positions[i]))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(mesh.positions[i + 1u64]))
+        out.push_byte(32u8)
+        out.push_str(std.text.show(mesh.positions[i + 2u64]))
+        out.push_byte(10u8)
         i += 3u64
     }
     let f = 0u64
     while f + 2u64 < mesh.indices.len() {
-        out.push("3 ")
-        out.push(std.text.show(mesh.indices[f]))
-        out.push(" ")
-        out.push(std.text.show(mesh.indices[f + 1u64]))
-        out.push(" ")
-        out.push(std.text.show(mesh.indices[f + 2u64]))
-        out.push("\n")
+        out.push_str("3 ")
+        out.push_u64(mesh.indices[f].to_u64())
+        out.push_byte(32u8)
+        out.push_u64(mesh.indices[f + 1u64].to_u64())
+        out.push_byte(32u8)
+        out.push_u64(mesh.indices[f + 2u64].to_u64())
+        out.push_byte(10u8)
         f += 3u64
     }
-    out
+    out.into_str() catch { _ => "" }
 }
 
 /// Exports a `LoadedMesh` as ASCII STL (`STLExporter`).
 pub fn export_stl_ascii(mesh: LoadedMesh, name: str) -> str {
-    let out = "solid "
-    out.push(name)
-    out.push("\n")
+    let out = std.bytes.Bytes.new()
+    out.push_str("solid ")
+    out.push_str(name)
+    out.push_byte(10u8)
     let f = 0u64
     while f + 2u64 < mesh.indices.len() {
         let i0 = mesh.indices[f].to_u64() * 3u64
         let i1 = mesh.indices[f + 1u64].to_u64() * 3u64
         let i2 = mesh.indices[f + 2u64].to_u64() * 3u64
-        out.push("facet normal 0 0 1\n  outer loop\n")
-        out.push("    vertex "); out.push(std.text.show(mesh.positions[i0])); out.push(" "); out.push(std.text.show(mesh.positions[i0 + 1u64])); out.push(" "); out.push(std.text.show(mesh.positions[i0 + 2u64])); out.push("\n")
-        out.push("    vertex "); out.push(std.text.show(mesh.positions[i1])); out.push(" "); out.push(std.text.show(mesh.positions[i1 + 1u64])); out.push(" "); out.push(std.text.show(mesh.positions[i1 + 2u64])); out.push("\n")
-        out.push("    vertex "); out.push(std.text.show(mesh.positions[i2])); out.push(" "); out.push(std.text.show(mesh.positions[i2 + 1u64])); out.push(" "); out.push(std.text.show(mesh.positions[i2 + 2u64])); out.push("\n")
-        out.push("  endloop\nendfacet\n")
+        out.push_str("facet normal 0 0 1\n  outer loop\n")
+        out.push_str("    vertex "); out.push_str(std.text.show(mesh.positions[i0])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i0 + 1u64])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i0 + 2u64])); out.push_byte(10u8)
+        out.push_str("    vertex "); out.push_str(std.text.show(mesh.positions[i1])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i1 + 1u64])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i1 + 2u64])); out.push_byte(10u8)
+        out.push_str("    vertex "); out.push_str(std.text.show(mesh.positions[i2])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i2 + 1u64])); out.push_byte(32u8); out.push_str(std.text.show(mesh.positions[i2 + 2u64])); out.push_byte(10u8)
+        out.push_str("  endloop\nendfacet\n")
         f += 3u64
     }
-    out.push("endsolid ")
-    out.push(name)
-    out.push("\n")
-    out
-}
-
-fn push_u32_le_exp(mut out: Vec<u8>, v: u32) {
-    out.push((v & 0xFFu32).to_u8())
-    out.push(((v >> 8u32) & 0xFFu32).to_u8())
-    out.push(((v >> 16u32) & 0xFFu32).to_u8())
-    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+    out.push_str("endsolid ")
+    out.push_str(name)
+    out.push_byte(10u8)
+    out.into_str() catch { _ => "" }
 }
 
 fn push_f32_le_exp(mut out: Vec<u8>, v: f32) {
-    push_u32_le_exp(mut out, std.f32.to_bits(v))
+    std.Vec.push_u32_le(mut out, std.f32.to_bits(v))
 }
 
 /// Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).
 pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8> {
     let tris = mesh.indices.len() / 3u64
-    let out = Vec.filled(80u64, 0u8)
-    push_u32_le_exp(mut out, tris.to_u32())
+    let out = Vec.with_capacity<u8>(84u64 + tris * 50u64)
+    std.Vec.resize_u8(mut out, 84u64, 0u8)
+    std.Vec.put_u32_le(mut out, 80u64, tris.to_u32())
     let f = 0u64
     while f < tris {
         let i0 = mesh.indices[f * 3u64].to_u64() * 3u64

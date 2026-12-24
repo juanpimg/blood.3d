@@ -224,33 +224,42 @@ pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
         }
         pi += 1u64
     }
-    // World matrices, resolved lazily: a node needs its parent first, and the
-    // depth in the file is not guaranteed to be topological. Any node left
-    // unresolved after `len + 1` rounds belongs to a cycle and is rejected.
-    let worlds = Vec.with_capacity<math.Mat4>(raw.nodes.len())
+    // World matrices in pre-order: every node has at most one parent, so an
+    // iterative DFS from each root resolves the forest in O(N) regardless of
+    // the order in the file (a child's world composes its already-resolved
+    // parent). Any node not reached belongs to (or descends from) a cycle; the
+    // first unresolved index reproduces the exact `NotGltf` offset.
+    let worlds = Vec.filled(raw.nodes.len(), math.Mat4.IDENTITY)
+    let done = Vec.filled(raw.nodes.len(), false)
+    let stack: Vec<u64> = Vec.with_capacity(raw.nodes.len())
     let ri = 0u64
     while ri < raw.nodes.len() {
-        worlds.push(math.Mat4.IDENTITY)
-        ri += 1u64
-    }
-    let done = Vec.filled(raw.nodes.len(), false)
-    let rounds = 0u64
-    while rounds <= raw.nodes.len() {
-        let ni = 0u64
-        while ni < raw.nodes.len() {
-            if !done[ni] {
+        if parents[ri] < 0i32 && !done[ri] {
+            let sp = 0u64
+            stack.push(ri)
+            sp += 1u64
+            while sp > 0u64 {
+                sp -= 1u64
+                let ni = stack[sp]
+                stack.truncate(sp)
                 let parent = parents[ni]
-                if parent < 0i32 {
-                    worlds[ni] = node_world(raw.nodes[ni])
-                    done[ni] = true
-                } else if done[parent.to_u64()] {
-                    worlds[ni] = math.Mat4.mul(worlds[parent.to_u64()], node_world(raw.nodes[ni]))
-                    done[ni] = true
+                worlds[ni] = if parent < 0i32 {
+                    node_world(raw.nodes[ni])
+                } else {
+                    math.Mat4.mul(worlds[parent.to_u64()], node_world(raw.nodes[ni]))
+                }
+                done[ni] = true
+                if raw.nodes[ni].children is .Some(kids) {
+                    let k = kids.len()
+                    while k > 0u64 {
+                        k -= 1u64
+                        stack.push(kids[k].to_u64())
+                        sp += 1u64
+                    }
                 }
             }
-            ni += 1u64
         }
-        rounds += 1u64
+        ri += 1u64
     }
     let ni = 0u64
     while ni < raw.nodes.len() {
@@ -534,7 +543,6 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
         "image/png" => 0u32
         _ => 2u32
     }
-    let out = Vec.with_capacity<u8>(0u64)
     // An image without a `bufferView` is an external `uri`; refusing it here
     // avoids silently emitting an empty `ImageBytes` without a typed error.
     let v = img.bufferView ?? fail GltfError.MissingField { field: 36u32 }
@@ -551,11 +559,7 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
             accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
         }
     }
-    let bytes = bin[base..(base + view.byteLength)]
-    let i = 0u64
-    while i < bytes.len() {
-        out.push(bytes[i])
-        i += 1u64
-    }
+    let out = Vec.with_capacity<u8>(view.byteLength)
+    std.Vec.push_bytes(mut out, bin[base..(base + view.byteLength)])
     ImageBytes { kind, bytes: out }
 }

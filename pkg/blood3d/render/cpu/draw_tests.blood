@@ -570,6 +570,90 @@ test "draw: a degenerate triangle traps nothing and shades nothing" {
     assert lit_count(fb) == 0u64
 }
 
+/// Renders one small triangle with explicit per-vertex attributes and returns
+/// the color plane, for dead-attribute skipping tests.
+priv fn attrs_image(state: DrawState, tex: [u8], normals: [[f32; 3]; 3], uvs: [[f32; 2]; 3], colors: [[f32; 3]; 3]) -> Vec<u8> {
+    let fb = Framebuffer.new(12u32, 12u32) ?? return Vec.new<u8>()
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let a = cv(-0.6f32, 0.6f32, 0.5f32)
+    let b = cv(0.6f32, 0.6f32, 0.5f32)
+    let c = cv(0.0f32, -0.6f32, 0.5f32)
+    a.normal = normals[0]
+    a.uv = uvs[0]
+    a.color = colors[0]
+    b.normal = normals[1]
+    b.uv = uvs[1]
+    b.color = colors[1]
+    c.normal = normals[2]
+    c.uv = uvs[2]
+    c.color = colors[2]
+    let _ = draw_clip_triangle(mut fb, state, tex, a, b, c, DrawStats.new())
+    let out = Vec.with_capacity(fb.pixels().len())
+    for b in fb.pixels() { out.push(b) }
+    out
+}
+
+test "draw: unused attributes never change the shaded image" {
+    let n0 = [[0.0f32, 0.0f32, 1.0f32]; 3]
+    let n1 = [[0.3f32, -0.7f32, 0.4f32], [0.0f32, 1.0f32, 0.0f32], [-0.5f32, 0.0f32, 0.5f32]]
+    let uv0 = [[0.0f32, 0.0f32]; 3]
+    let uv1 = [[0.9f32, 0.2f32], [0.1f32, 0.7f32], [0.4f32, 0.3f32]]
+    let c0 = [[1.0f32, 1.0f32, 1.0f32]; 3]
+    let c1 = [[0.1f32, 0.4f32, 0.8f32], [0.9f32, 0.2f32, 0.0f32], [0.3f32, 0.7f32, 0.5f32]]
+
+    let models = [
+        blood3d.material.ShadingModel.Unlit
+        blood3d.material.ShadingModel.Normal
+        blood3d.material.ShadingModel.Depth
+        blood3d.material.ShadingModel.Lambert
+        blood3d.material.ShadingModel.Phong
+        blood3d.material.ShadingModel.Pbr
+        blood3d.material.ShadingModel.Line
+        blood3d.material.ShadingModel.Points
+    ]
+    for model in models {
+        let state = opaque_state(12u32, 12u32)
+        state.material.shading = model
+        let needs_normal = model == blood3d.material.ShadingModel.Normal
+            || model == blood3d.material.ShadingModel.Lambert
+            || model == blood3d.material.ShadingModel.Phong
+            || model == blood3d.material.ShadingModel.Pbr
+        // Only dead attributes are varied: changing live ones must of course
+        // change the image.
+        let a = attrs_image(state, [0u8], n0, uv0, c0)
+        let b = attrs_image(state, [0u8], if needs_normal { n0 } else { n1 }, uv1, c1)
+        assert a.len() == b.len()
+        for i in 0..a.len() { assert a[i] == b[i] }
+    }
+    // With vertex_colors on, Unlit reads the interpolated color.
+    let vc = opaque_state(12u32, 12u32)
+    vc.material.vertex_colors = true
+    let u0 = attrs_image(vc, [0u8], n0, uv0, c0)
+    let u1 = attrs_image(vc, [0u8], n0, uv0, c1)
+    assert u0 != u1
+    // With a base-color map bound, the UVs are live.
+    let tex: [u8; 16] = [
+        255u8, 0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8,
+        0u8, 0u8, 255u8, 255u8, 255u8, 255u8, 255u8, 255u8,
+    ]
+    let mapped = opaque_state(12u32, 12u32)
+    mapped.base_color_map = BaseColorMap {
+        present: true
+        desc: blood3d.resource.TextureDesc {
+            width: 2u32
+            height: 2u32
+            format: blood3d.resource.TextureFormat.Rgba8Unorm
+            usage: blood3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
+        }
+        sampler: SamplerState.nearest()
+    }
+    let m0 = attrs_image(mapped, tex, n0, uv0, c0)
+    let m1 = attrs_image(mapped, tex, n0, uv1, c0)
+    assert m0 != m1
+}
+
 test "draw: the DrawStats layout stays a plain counter block" {
     assert std.mem.size_of<DrawStats>() == 56u64
     let s = DrawStats.new()

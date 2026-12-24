@@ -88,3 +88,38 @@ test "assets: inserting the same key replaces the previous entry and bounds keys
     assert AssetStore.with_bytes(s, r, { v => v[0u64] })? == 42u8
     assert AssetStore.evictions(s) == 0u64
 }
+
+test "opt: LRU order follows touches, pins and release without rescanning" {
+    let s = AssetStore.new(12u64)
+    let i = 0u64
+    while i < 3u64 {
+        let payload: Vec<u8> = [i.to_u8(), 0u8, 0u8, 0u8]
+        let _ = AssetStore.insert(mut s, "k${i}", .Raw, move payload)?
+        i += 1u64
+    }
+    let k0 = AssetStore.find(s, "k0").unwrap_or(ASSET_NONE)
+    let k1 = AssetStore.find(s, "k1").unwrap_or(ASSET_NONE)
+    assert !k0.is_none() && !k1.is_none()
+    // Touch k0 so k1 becomes the oldest unpinned entry.
+    assert AssetStore.touch(mut s, k0)
+    let d: Vec<u8> = [9u8, 9u8, 9u8, 9u8]
+    let _ = AssetStore.insert(mut s, "k3", .Raw, move d)?
+    assert AssetStore.evictions(s) == 1u64
+    assert AssetStore.find(s, "k1").is_none()
+    assert AssetStore.find(s, "k0").is_some()
+    assert AssetStore.find(s, "k2").is_some()
+    assert AssetStore.find(s, "k3").is_some()
+    assert AssetStore.bytes_used(s) == 12u64
+    // Release the MRU entry and insert again: no eviction needed.
+    let k3 = AssetStore.find(s, "k3").unwrap_or(ASSET_NONE)
+    assert AssetStore.release(mut s, k3)
+    assert AssetStore.find(s, "k3").is_none()
+    assert s.keys.len() == 2u64
+    let e: Vec<u8> = [7u8]
+    let _ = AssetStore.insert(mut s, "k4", .Raw, move e)?
+    assert AssetStore.evictions(s) == 1u64
+    assert AssetStore.find(s, "k4").is_some()
+    assert AssetStore.close(mut s) == 3u64
+    assert s.keys.len() == 0u64
+    assert AssetStore.bytes_used(s) == 0u64
+}

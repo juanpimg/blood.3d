@@ -49,11 +49,7 @@ pub fn ShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> Sha
 
 /// Clears every depth texel to `1.0`.
 pub fn ShadowMap.clear(mut sm: ShadowMap) {
-    let i = 0u64
-    while i < sm.depth.len() {
-        sm.depth[i] = 1.0f32
-        i += 1u64
-    }
+    std.slice.fill(mut sm.depth.view_of_mut(), 1.0f32)
 }
 
 /// Writes `z` at texel `(x, y)` if it is closer than the stored depth.

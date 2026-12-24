@@ -1,0 +1,114 @@
+namespace blood3d.bench
+
+/// Deterministic soup of `cols * rows * 2` triangles in a sloped grid, large
+/// enough to force multi-level SAH BVH splits.
+fn pick_bench_soup(cols: u32, rows: u32) -> blood3d.pick.TriangleSoup {
+    let pos: Vec<f32> = Vec.with_capacity(cols.to_u64() * rows.to_u64() * 18u64)
+    let idx: Vec<u32> = Vec.new()
+    let r = 0u32
+    while r < rows {
+        let c = 0u32
+        while c < cols {
+            let i = r * cols + c
+            let x = c.to_f32()
+            let y = r.to_f32()
+            let z = -(i.to_f32() * 0.01f32)
+            let o = i * 6u32
+            pos.push(x); pos.push(y); pos.push(z)
+            pos.push(x + 1.0f32); pos.push(y); pos.push(z)
+            pos.push(x + 0.5f32); pos.push(y + 1.0f32); pos.push(z)
+            idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
+            pos.push(x); pos.push(y); pos.push(z)
+            pos.push(x + 0.5f32); pos.push(y + 1.0f32); pos.push(z)
+            pos.push(x + 1.0f32); pos.push(y); pos.push(z)
+            idx.push(o + 3u32); idx.push(o + 4u32); idx.push(o + 5u32)
+            c += 1u32
+        }
+        r += 1u32
+    }
+    blood3d.pick.TriangleSoup.new(move pos, move idx)
+}
+
+/// Pre-optimization narrow phase: O(V) `soup.bounds()` plus O(N_tris) linear
+/// Möller–Trumbore scan on every pick. Baseline for Lote 3.
+pub fn bench_pick_linear_raycast(mut b: std.perf.Bencher) -> u64 {
+    let soup = pick_bench_soup(24u32, 24u32)
+    let world = math.Mat4.IDENTITY
+    let ray = math.Ray {
+        origin: math.Vec3.new(12.25f32, 12.25f32, 12.0f32),
+        dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+    }
+    let n = soup.triangle_count()
+    let acc = 0u64
+    while b.step() {
+        let world_box = blood3d.pick.world_bounds(world, soup.bounds())
+        if math.Ray.intersect_aabb(ray, world_box).is_some() {
+            let t_best = std.f32.INFINITY
+            let tri_best = 0u32
+            let t = 0u64
+            while t < n {
+                let (ia, ib, ic) = soup.triangle(t)
+                if blood3d.pick.intersect_triangle(ray,
+                        soup.vertex(ia.to_u64()), soup.vertex(ib.to_u64()),
+                        soup.vertex(ic.to_u64()), true) is .Some((th, _, _)) {
+                    if th >= 0.0f32 && th < t_best {
+                        t_best = th
+                        tri_best = t.to_u32()
+                    }
+                }
+                t += 1u64
+            }
+            acc += tri_best.to_u64()
+        }
+    }
+    acc
+}
+
+/// Optimized narrow phase: cached local bounds + SAH BVH traversal with the
+/// shared `intersect_triangle` test (`Bvh.raycast_pick`).
+pub fn bench_pick_bvh_raycast(mut b: std.perf.Bencher) -> u64 {
+    let soup = pick_bench_soup(24u32, 24u32)
+    let local_box = soup.bounds()
+    let tree = blood3d.pick.Bvh.build(soup)
+    let world = math.Mat4.IDENTITY
+    let ray = math.Ray {
+        origin: math.Vec3.new(12.25f32, 12.25f32, 12.0f32),
+        dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+    }
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let acc = 0u64
+    while b.step() {
+        let world_box = blood3d.pick.world_bounds(world, local_box)
+        if math.Ray.intersect_aabb(ray, world_box).is_some() {
+            if blood3d.pick.Bvh.raycast_pick(tree, soup, ray, std.f32.INFINITY,
+                                              true, mut stack) is .Some((_, ti)) {
+                acc += ti.to_u64()
+            }
+        }
+    }
+    acc
+}
+
+/// End-to-end `PickIndex.rebuild` + `pick` over a scene with one mesh.
+pub fn bench_pick_index(mut b: std.perf.Bencher) -> u64 {
+    let soup = pick_bench_soup(24u32, 24u32)
+    let s = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(s)
+    let _ = blood3d.scene.Scene.add_mesh(mut s, root, "grid", blood3d.scene.NodeDesc {}) ?? return 0u64
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<blood3d.pick.TriangleSoup> = [soup]
+    let ix = blood3d.pick.PickIndex.new()
+    let _ = ix.rebuild(s, soups)
+    let ray = math.Ray {
+        origin: math.Vec3.new(12.25f32, 12.25f32, 12.0f32),
+        dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+    }
+    let opts = blood3d.pick.PickOptions {}
+    let acc = 0u64
+    let out: Vec<blood3d.pick.PickHit> = Vec.with_capacity(8u64)
+    while b.step() {
+        blood3d.pick.pick(ix, s, ray, opts, mut out)
+        if out.len() > 0u64 { acc += out[0u64].triangle.to_u64() }
+    }
+    acc
+}

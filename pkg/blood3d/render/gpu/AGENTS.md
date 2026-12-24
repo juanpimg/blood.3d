@@ -20,9 +20,13 @@ CI y que la comparación con three.js se pueda hacer en hardware modesto.
   escondida: se pasa `mut` explícitamente.
 - `PipelineKey`: **clave por valor** (`shader`, `layout`, `blend`, `cull`) en
   lugar del mapa de strings de programas de three.js. La misma clave devuelve
-  el mismo handle.
+  el mismo handle; `GpuResources` mantiene un índice lateral O(1) que conserva
+  exactamente el orden de creación y los ids 0-based.
 - `record(...)`: traduce la lista ordenada a draws, cuenta switches y solo
-  sube geometría cuando cambia `structural_revision`.
+  sube geometría cuando cambia `structural_revision`. `bytes_uploaded` cuenta
+  cada `geometry.index` **una sola vez por revisión** (con el `index_count * 4`
+  del primer draw de esa geometría), no una vez por draw; la subida de vértices
+  la contabiliza el espejo de geometría.
 - `FrameRecording.emit_commands(...)`: emite el stream `GpuCommand`
   (`BindPipeline`, `BindGeometry`, `DrawIndexed`) deduplicando estado
   redundante para WebGL2/WebGPU con IDs de Blood.
@@ -39,7 +43,8 @@ CI y que la comparación con three.js se pueda hacer en hardware modesto.
 1. Un recurso que supera `Limits` se **rechaza** (`Option.None`), nunca se
    recorta en silencio.
 2. `record` **no** reordena: hereda el orden determinista de `RenderList`.
-3. Geometría: una subida por `structural_revision`; mover un nodo no sube nada.
+3. Geometría: una subida por `structural_revision` y por `geometry.index`;
+   mover un nodo o compartir geometría entre draws no sube nada extra.
 4. `close()` libera todo y devuelve los bytes liberados.
 5. Las pruebas de `Gpu.Sim` dejan **0 handles vivos** incluso con fallo inyectado.
 

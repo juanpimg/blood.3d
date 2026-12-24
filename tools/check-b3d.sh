@@ -25,7 +25,7 @@ fi
 registry=docs/errors.md
 [ -f "$registry" ] || { echo "check-b3d: missing $registry" >&2; exit 1; }
 
-files=$(find pkg examples bench -type f -name '*.blood' -not -path '*/.blood/*' | sort)
+files=$(tools/blood-sources.sh)
 if [ -n "$extra" ]; then
     files="$files
 $extra"
@@ -56,9 +56,7 @@ seen = {}
 for path in (["pkg/blood3d/loaders/gltf/hardening_tests.blood"] if False else []):
     pass
 import subprocess
-files = subprocess.check_output(
-    ["find", "pkg", "examples", "bench", "-type", "f", "-name", "*.blood", "-not", "-path", "*/.blood/*"],
-    text=True).splitlines()
+files = subprocess.check_output(["tools/blood-sources.sh"], text=True).splitlines()
 for path in files:
     in_id = False
     for line in open(path, encoding="utf-8", errors="ignore"):

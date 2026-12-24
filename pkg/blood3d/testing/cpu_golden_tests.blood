@@ -180,8 +180,8 @@ test "golden: an indexed mesh renders the same with u16-shaped and u32 indices" 
     // is on.
     let small = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
     assert small.index_format() == blood3d.geometry.IndexFormat.U16
-    // A geometry with more than 65 536 vertices reports `u32`.
-    let big = blood3d.geometry.plane(1.0f32, 1.0f32, 260u32, 260u32)
+    // 257x257 = 66 049 vertices: past the 65 536 boundary, still `u32`.
+    let big = blood3d.geometry.plane(1.0f32, 1.0f32, 256u32, 256u32)
     assert big.vertex_count() > 65_536u32
     assert big.index_format() == blood3d.geometry.IndexFormat.U32
     // Both render through the same u32 loop.

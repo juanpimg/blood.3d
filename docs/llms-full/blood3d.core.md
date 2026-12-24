@@ -430,8 +430,8 @@ String interner owned by one scene: it deduplicates text and hands out
 ### `pub fn Names.intern(mut n: Names, s: str) -> StrId`
 
 Interns `s` and returns the same `StrId` for equal text. The text is copied
-once into `entries` and once as the map key. Traps past `std.u32.MAX`
-entries.
+once as the map key (insertion order is stable because `Names` never removes).
+Traps past `std.u32.MAX` entries.
 
 ### `pub fn Names.len(n: Names) -> u64`
 

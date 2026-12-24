@@ -24,3 +24,16 @@ test "m11: GlStateCache avoids redundant state switches" {
     assert c.apply(1u32, 10u32, true, 1u8, 0u8) == false
     assert c.avoided_switches >= 5u64
 }
+
+test "m11 regression: GlStateCache applies a cull mode change 1 -> 2" {
+    let c = GlStateCache.new()
+    assert c.apply(1u32, 10u32, true, 1u8, 0u8) == true
+    assert c.cull_mode == 1u8
+    let before = c.avoided_switches
+    assert c.apply(1u32, 10u32, true, 2u8, 0u8) == false
+    assert c.cull_mode == 2u8
+    // program, vao, depth and blend hit the cache; cull changed, so 4 avoided.
+    assert c.avoided_switches == before + 4u64
+    assert c.apply(1u32, 10u32, true, 2u8, 0u8) == false
+    assert c.avoided_switches == before + 9u64
+}

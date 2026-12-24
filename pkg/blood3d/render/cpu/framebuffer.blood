@@ -61,16 +61,30 @@ pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
 /// Fills the whole plane with a linear RGBA color, encoded on write.
+///
+/// `std.slice.fill` fills one element value, so a four-byte RGBA pattern is
+/// splatted 32 bytes at a time with a bitwise SIMD store and finished with a
+/// scalar tail; the resulting bytes are identical to a per-pixel fill.
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     let px = encode_rgba8(rgba)
     let n = c.pixels.len()
+    // Eight copies of the 4-byte pixel, in little-endian byte order.
+    let pattern: [u8; 32] = [
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+        px[0], px[1], px[2], px[3], px[0], px[1], px[2], px[3],
+    ]
+    let v = std.simd.u8x32.from_array(pattern)
+    let pixels = c.pixels.view_of_mut()
     let at = 0u64
+    while at + 32u64 <= n {
+        std.simd.u8x32.store_slice(v, mut pixels, at)
+        at += 32u64
+    }
     while at < n {
-        c.pixels[at] = px[0]
-        c.pixels[at + 1u64] = px[1]
-        c.pixels[at + 2u64] = px[2]
-        c.pixels[at + 3u64] = px[3]
-        at += RGBA_BYTES
+        c.pixels[at] = px[at % RGBA_BYTES]
+        at += 1u64
     }
 }
 
@@ -97,11 +111,14 @@ pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
 /// The depth samples, row-major, tightly packed.
 pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
 
+/// Mutable view of the depth samples, for a resolve pass that writes every
+/// sample once.
+pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32] { d.values.view_of_mut() }
+
 /// Fills the whole plane with `value`, which must be in [0, 1].
 pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
     requires value >= 0.0f32 && value <= 1.0f32 {
-    let n = d.values.len()
-    for i in 0..n { d.values[i] = value }
+    std.slice.fill(mut d.values.view_of_mut(), value)
 }
 
 /// Allocates a color+depth target, or fails with `InvalidTarget`.
@@ -153,6 +170,9 @@ pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8] { f.color.pixels
 
 /// The depth plane, row-major f32.
 pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
+
+/// Mutable view of the depth plane, for a resolve pass.
+pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32] { f.depth.values_mut() }
 
 /// Clears both planes: the color is linear RGBA and `depth` must be in [0, 1].
 pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)

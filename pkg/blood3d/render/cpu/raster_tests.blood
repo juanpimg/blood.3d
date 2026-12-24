@@ -409,6 +409,19 @@ test "raster: the budgeted wrappers cover a triangle without allocating or copyi
     assert std.perf.buffer_copies() == copies_before
 }
 
+test "raster: narrow_f64 saturates out-of-range and preserves NaN payload" {
+    let max = 3.4028234663852886e38f64
+    assert narrow_f64(0.0f64) == 0.0f32
+    assert narrow_f64(-max) == -std.f32.MAX
+    assert narrow_f64(max) == std.f32.MAX
+    assert narrow_f64(max * 2.0f64) == std.f32.INFINITY
+    assert narrow_f64(-max * 2.0f64) == std.f32.NEG_INFINITY
+    assert narrow_f64(std.f64.INFINITY) == std.f32.INFINITY
+    assert narrow_f64(std.f64.NEG_INFINITY) == std.f32.NEG_INFINITY
+    assert std.f32.is_nan(narrow_f64(std.f64.NAN))
+    assert narrow_f64(std.f64.NAN).to_bits() == 0x7FC0_0000u32
+}
+
 test "raster: the budgeted wrapper and a direct call produce identical pixels" {
     let w = 16u32
     let h = 16u32

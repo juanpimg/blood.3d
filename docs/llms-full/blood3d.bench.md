@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 19 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 22 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -69,6 +69,22 @@ filtered command tape, without rasterizing. Backs `B-FRAME-CPU`.
 
 Depth-only shadow map pass at 1024x1024 over a grid of triangles.
 Backs `B-SW-SHADOW`.
+
+## `bench/benchmarks_pick.blood`
+
+### `pub fn bench_pick_bvh_raycast(mut b: std.perf.Bencher) -> u64`
+
+Optimized narrow phase: cached local bounds + SAH BVH traversal with the
+shared `intersect_triangle` test (`Bvh.raycast_pick`).
+
+### `pub fn bench_pick_index(mut b: std.perf.Bencher) -> u64`
+
+End-to-end `PickIndex.rebuild` + `pick` over a scene with one mesh.
+
+### `pub fn bench_pick_linear_raycast(mut b: std.perf.Bencher) -> u64`
+
+Pre-optimization narrow phase: O(V) `soup.bounds()` plus O(N_tris) linear
+Möller–Trumbore scan on every pick. Baseline for Lote 3.
 
 ## `bench/benchmarks_simd.blood`
 

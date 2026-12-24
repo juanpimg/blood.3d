@@ -12,3 +12,21 @@ test "p2: lathe_vertices, wireframe_edges, clamp_bevel_radius and tube_ring_coun
     assert std.f32.abs(clamp_bevel_radius([2.0f32, 4.0f32, 6.0f32], 5.0f32) - 1.0f32) < 1.0e-5f32
     assert tube_ring_count(10u64, 8u32) == 80u64
 }
+
+test "p2: wireframe_edges deduplicates a large strip in first-appearance order" {
+    let n = 4096u32
+    let idx: Vec<u32> = Vec.new()
+    let t = 0u32
+    while t < n {
+        let a = 2u32 * t
+        idx.push(a); idx.push(a + 2u32); idx.push(a + 1u32)
+        idx.push(a + 2u32); idx.push(a + 3u32); idx.push(a + 1u32)
+        t += 1u32
+    }
+    let we = wireframe_edges(idx.view_of())
+    // n bottom + n top + n diagonals + (n + 1) verticals.
+    assert we.len() == 4u64 * n.to_u64() + 1u64
+    assert we[0] == (0u32, 2u32)
+    assert we[1] == (1u32, 2u32)
+    assert we[2] == (0u32, 1u32)
+}

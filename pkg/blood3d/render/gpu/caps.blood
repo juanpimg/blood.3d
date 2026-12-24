@@ -76,6 +76,8 @@ pub struct AttributeEntry {
 /// Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebGLAttributes`).
 pub struct AttributeMirror {
     entries: Vec<AttributeEntry>
+    /// Side index from CPU attribute id to the index in `entries`.
+    index: std.Map<u32, u64>
     /// Total uploads performed.
     pub uploads: u64
     /// Total bytes uploaded across all updates.
@@ -84,24 +86,26 @@ pub struct AttributeMirror {
 
 /// Creates an empty `AttributeMirror`.
 pub fn AttributeMirror.new() -> AttributeMirror {
-    AttributeMirror { entries: Vec.new<AttributeEntry>(), uploads: 0u64, bytes_uploaded: 0u64 }
+    AttributeMirror {
+        entries: Vec.new<AttributeEntry>(),
+        index: std.Map.new<u32, u64>(),
+        uploads: 0u64, bytes_uploaded: 0u64,
+    }
 }
 
 /// Records an attribute version; returns `true` when an upload is needed.
 pub fn AttributeMirror.sync(mut m: AttributeMirror, id: u32, version: u64, byte_size: u64) -> bool {
-    let i = 0u64
-    while i < m.entries.len() {
-        if m.entries[i].id == id {
-            if m.entries[i].version == version && m.entries[i].byte_size == byte_size {
-                return false
-            }
-            m.entries[i] = AttributeEntry { id, version, byte_size }
-            m.uploads += 1u64
-            m.bytes_uploaded += byte_size
-            return true
+    if m.index.lookup(id) is .Some(at) {
+        let i = at
+        if m.entries[i].version == version && m.entries[i].byte_size == byte_size {
+            return false
         }
-        i += 1u64
+        m.entries[i] = AttributeEntry { id, version, byte_size }
+        m.uploads += 1u64
+        m.bytes_uploaded += byte_size
+        return true
     }
+    m.index.put(id, m.entries.len())
     m.entries.push(AttributeEntry { id, version, byte_size })
     m.uploads += 1u64
     m.bytes_uploaded += byte_size
@@ -127,6 +131,8 @@ pub struct TextureEntry {
 /// Pure mirror tracking GPU texture uploads (`WebGLTextures`).
 pub struct TextureMirror {
     entries: Vec<TextureEntry>
+    /// Side index from CPU texture id to the index in `entries`.
+    index: std.Map<u32, u64>
     /// Total texture uploads performed.
     pub uploads: u64
     /// Total resident texture bytes.
@@ -135,26 +141,29 @@ pub struct TextureMirror {
 
 /// Creates an empty `TextureMirror`.
 pub fn TextureMirror.new() -> TextureMirror {
-    TextureMirror { entries: Vec.new<TextureEntry>(), uploads: 0u64, resident_bytes: 0u64 }
+    TextureMirror {
+        entries: Vec.new<TextureEntry>(),
+        index: std.Map.new<u32, u64>(),
+        uploads: 0u64, resident_bytes: 0u64,
+    }
 }
 
 /// Records a texture version; returns `true` when an upload is needed.
 pub fn TextureMirror.sync(mut m: TextureMirror, id: u32, version: u64,
                           byte_size: u64, has_mips: bool) -> bool {
-    let i = 0u64
-    while i < m.entries.len() {
-        if m.entries[i].id == id {
-            if m.entries[i].version == version && m.entries[i].has_mips == has_mips {
-                return false
-            }
-            let old = m.entries[i].byte_size
-            m.resident_bytes = m.resident_bytes - old + byte_size
-            m.entries[i] = TextureEntry { id, version, byte_size, has_mips }
-            m.uploads += 1u64
-            return true
+    if m.index.lookup(id) is .Some(at) {
+        let i = at
+        if m.entries[i].version == version && m.entries[i].byte_size == byte_size
+            && m.entries[i].has_mips == has_mips {
+            return false
         }
-        i += 1u64
+        let old = m.entries[i].byte_size
+        m.resident_bytes = m.resident_bytes - old + byte_size
+        m.entries[i] = TextureEntry { id, version, byte_size, has_mips }
+        m.uploads += 1u64
+        return true
     }
+    m.index.put(id, m.entries.len())
     m.entries.push(TextureEntry { id, version, byte_size, has_mips })
     m.resident_bytes += byte_size
     m.uploads += 1u64

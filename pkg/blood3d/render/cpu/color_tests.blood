@@ -73,3 +73,12 @@ test "color: 50% grey through decode then encode keeps its byte" {
         assert srgb_encode_u8(linear) == stored
     }
 }
+
+test "color: the sRGB decode LUT is bit-exact for all 256 byte codes" {
+    assert SRGB_DECODE_BITS.len() == 256u64
+    for i in 0..=255u64 {
+        let direct = srgb_decode(i.to_f32() / 255.0f32)
+        let lut = srgb_decode_u8(i.to_u8())
+        assert lut.to_bits() == direct.to_bits()
+    }
+}

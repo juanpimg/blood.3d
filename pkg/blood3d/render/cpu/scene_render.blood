@@ -75,6 +75,12 @@ pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: 
 pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, row_origin: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let stats = stats0
     stats.items += list.len()
+    // One-entry normal-matrix cache: `normal_matrix(world)` is a pure function
+    // of the node's world matrix, so repeated items for the same node produce
+    // the exact same bits without recomputing the inverse transpose.
+    let cache_index = std.u32.MAX
+    let cache_generation = std.u32.MAX
+    let cache_normal = math.Mat4.IDENTITY
     for k in 0..list.len() {
         let item = match list.get(k) {
             .Some(v) => v
@@ -105,12 +111,21 @@ pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, ro
         if !valid { stats.skipped += 1u64; continue }
         let world = node.world()
         let mvp = math.Mat4.mul(camera.view_proj, world)
-        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal_matrix(world), viewport }
-        // The base-color map of the material, when it has one.
-        let map = base_color_map_of(m, textures, options.sampler)
-        // The byte plane is only read when a map is bound, so an empty slice is
-        // a safe placeholder for the textureless draws.
-        let tex_bytes = base_color_bytes(m, textures)
+        let normal = if item.node.index == cache_index && item.node.generation == cache_generation {
+            cache_normal
+        } else {
+            let computed = normal_matrix(world)
+            cache_index = item.node.index
+            cache_generation = item.node.generation
+            cache_normal = computed
+            computed
+        }
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal, viewport }
+        // Resolve the base-color map descriptor and its byte plane in one
+        // texture lookup instead of two.
+        let bound = base_color_binding(m, textures, options.sampler)
+        let map = bound.map
+        let tex_bytes = bound.bytes
         let state = DrawState {
             viewport: stage.viewport
             winding: options.winding
@@ -174,26 +189,34 @@ pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
         math.Vec4.new(0.0f32, 0.0f32, 0.0f32, 1.0f32))
 }
 
-/// The base-color map descriptor of `m`, or `.none()`.
-pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap {
-    let id = m.maps.get(blood3d.material.MapSlot.BaseColor)
-    if id.is_none() { return BaseColorMap.none() }
-    match textures.texture(id) {
-        .Some(t) => BaseColorMap { present: true, desc: t.desc(), sampler }
-        .None => BaseColorMap.none()
-    }
+/// The base-color map descriptor and its byte plane, resolved in one lookup.
+@derive(Copy)
+priv struct BaseColorBinding {
+    priv map: BaseColorMap
+    priv bytes: [u8]
 }
 
-/// The byte plane of the base-color texture of `m`, borrowed from `textures`.
+/// The base-color map descriptor of `m`, or `.none()`.
+pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap {
+    base_color_binding(m, textures, sampler).map
+}
+
+/// Resolves the base-color map descriptor and byte plane of `m` with a single
+/// `textures.texture(id)` call.
 ///
-/// A released or missing texture reads as the empty slice, which the `.none()`
-/// map never samples.
-fn base_color_bytes(m: blood3d.material.Material, textures: blood3d.resource.ResourceStore) -> [u8] {
+/// A released or missing texture reads as `.none()` and an empty slice, which
+/// is never sampled.
+priv fn base_color_binding(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorBinding {
     let none: [u8] = []
     let id = m.maps.get(blood3d.material.MapSlot.BaseColor)
-    if id.is_none() { return none }
+    if id.is_none() {
+        return BaseColorBinding { map: BaseColorMap.none(), bytes: none }
+    }
     match textures.texture(id) {
-        .Some(t) => t.bytes()
-        .None => none
+        .Some(t) => BaseColorBinding {
+            map: BaseColorMap { present: true, desc: t.desc(), sampler }
+            bytes: t.bytes()
+        }
+        .None => BaseColorBinding { map: BaseColorMap.none(), bytes: none }
     }
 }

@@ -56,15 +56,15 @@ pub fn ComputeDispatch.total_invocations(d: ComputeDispatch) -> u64 {
 
 /// Declarative compile-time WGSL fragment assembly (replaces runtime `NodeBuilder` / `WGSLNodeBuilder` per D-05).
 pub fn build_wgsl_fragment(chunks: [ShaderChunkId], body: str) -> str {
-    let out = ""
+    let out = std.bytes.Bytes.new()
     let i = 0u64
     while i < chunks.len() {
-        out.push(shader_chunk_source(chunks[i]))
-        out.push("\n")
+        out.push_str(shader_chunk_source(chunks[i]))
+        out.push_byte(10u8)
         i += 1u64
     }
-    out.push("@fragment fn fs_main() -> @location(0) vec4f {\n")
-    out.push(body)
-    out.push("\n}\n")
-    out
+    out.push_str("@fragment fn fs_main() -> @location(0) vec4f {\n")
+    out.push_str(body)
+    out.push_str("\n}\n")
+    out.to_str() ?? ""
 }

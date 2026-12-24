@@ -153,7 +153,9 @@ Metadata + bytes stored inside `AssetStore`.
 - `key`: Key or path string.
 - `kind`: Format tag.
 - `last_used`: Logical clock tick when this entry was last accessed.
+- `next`: Next (newer) entry in the intrusive LRU list.
 - `pins`: Pin count preventing LRU eviction while in use.
+- `prev`: Previous (older) entry in the intrusive LRU list.
 
 ### `pub enum AssetError`
 
@@ -205,7 +207,7 @@ Total entries evicted to stay inside `budget_bytes`.
 
 ### `pub fn AssetStore.find(s: AssetStore, key: str) -> Option<AssetId>`
 
-Looks up a live `AssetId` by `key`.
+Looks up a live `AssetId` by `key` in O(1).
 
 ### `pub fn AssetStore.insert(mut s: AssetStore, key: str, kind: LoaderKind, move bytes: Vec<u8>) -> AssetId fails { AssetError }`
 

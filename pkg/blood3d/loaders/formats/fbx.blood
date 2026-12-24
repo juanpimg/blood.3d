@@ -225,23 +225,24 @@ fn read_props(
                 if cursor + 4u64 + n > limit {
         fail FormatError.Truncated { wanted: limit, available: cursor } }
                 let buf: Vec<u8> = Vec.with_capacity(n)
-                let k = 0u64
-                while k < n { buf.push(bytes[cursor + 4u64 + k]); k += 1u64 }
+                std.Vec.push_bytes(mut buf, bytes[(cursor + 4u64)..(cursor + 4u64 + n)])
                 out.push(.Bytes(buf))
                 cursor += 4u64 + n
             }
             105u8 => { // 'i' int32 array
-                let arr = read_array(bytes, mut cursor, limit, 1u64, 4u64)?
-                let vals: Vec<i32> = Vec.with_capacity(arr.len() / 4u64)
-                let k = 0u64
-                while k < arr.len() { vals.push(le_i32(arr.view_of(), k)); k += 4u64 }
+                let (pstart, pend) = read_array(bytes, cursor, limit, 1u64, 4u64)?
+                let vals: Vec<i32> = Vec.with_capacity((pend - pstart) / 4u64)
+                let k = pstart
+                while k < pend { vals.push(le_i32(bytes, k)); k += 4u64 }
+                cursor = pend
                 out.push(.IntArray(vals))
             }
             100u8 => { // 'd' float64 array
-                let arr = read_array(bytes, mut cursor, limit, 1u64, 8u64)?
-                let vals: Vec<f64> = Vec.with_capacity(arr.len() / 8u64)
-                let k = 0u64
-                while k < arr.len() { vals.push(le_f64(arr.view_of(), k)); k += 8u64 }
+                let (pstart, pend) = read_array(bytes, cursor, limit, 1u64, 8u64)?
+                let vals: Vec<f64> = Vec.with_capacity((pend - pstart) / 8u64)
+                let k = pstart
+                while k < pend { vals.push(le_f64(bytes, k)); k += 8u64 }
+                cursor = pend
                 out.push(.DoubleArray(vals))
             }
             _ => fail FormatError.UnsupportedVariant
@@ -251,25 +252,23 @@ fn read_props(
     cursor
 }
 
+/// Validates an FBX array header and returns the `[start, end)` payload range
+/// inside `bytes` so the caller can decode elements without an intermediate copy.
 fn read_array(
-    bytes: [u8], mut cursor: u64, limit: u64, elem: u64, width: u64,
-) -> Vec<u8> fails { FormatError } {
+    bytes: [u8], cursor: u64, limit: u64, elem: u64, width: u64,
+) -> (u64, u64) fails { FormatError } {
     if cursor + 12u64 > limit {
         fail FormatError.Truncated { wanted: limit, available: cursor } }
     let count = le_u(bytes, cursor, 4u64)
     let encoding = le_u(bytes, cursor + 4u64, 4u64)
     let comp_len = le_u(bytes, cursor + 8u64, 4u64)
-    cursor += 12u64
+    let start = cursor + 12u64
     if encoding != 0u64 { fail FormatError.UnsupportedVariant } // compressed arrays: FFI codec
     let total = count * elem * width
-    if total != comp_len || cursor + total > limit {
-        fail FormatError.Truncated { wanted: cursor + total, available: limit }
+    if total != comp_len || start + total > limit {
+        fail FormatError.Truncated { wanted: start + total, available: limit }
     }
-    let buf: Vec<u8> = Vec.with_capacity(total)
-    let k = 0u64
-    while k < total { buf.push(bytes[cursor + k]); k += 1u64 }
-    cursor += total
-    buf
+    (start, start + total)
 }
 
 /// Extracts the first `Geometry` node's vertices and polygon indices into `LoadedMesh`.

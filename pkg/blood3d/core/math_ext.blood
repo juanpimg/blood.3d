@@ -111,16 +111,23 @@ pub fn SphericalHarmonics3.get_irradiance(sh: SphericalHarmonics3, n: [f32; 3]) 
     let c2 = 2.0f32 * 0.429043f32
     let c3 = 0.743125f32
     let c4 = 0.247708f32
+    // Spatial terms are identical for all three channels; compute each once
+    // with the exact same expression and operation order.
+    let t_xy = c2 * x * y
+    let t_yz = c2 * y * z
+    let t_zz = c3 * z * z - c4
+    let t_xz = c2 * x * z
+    let t_xx_yy = 0.429043f32 * (x * x - y * y)
     let out = [0.0f32; 3]
     let ch = 0u64
     while ch < 3u64 {
         let v = sh.coeffs[ch] * c0
             + (sh.coeffs[3u64 + ch] * y + sh.coeffs[6u64 + ch] * z + sh.coeffs[9u64 + ch] * x) * c1
-            + sh.coeffs[12u64 + ch] * (c2 * x * y)
-            + sh.coeffs[15u64 + ch] * (c2 * y * z)
-            + sh.coeffs[18u64 + ch] * (c3 * z * z - c4)
-            + sh.coeffs[21u64 + ch] * (c2 * x * z)
-            + sh.coeffs[24u64 + ch] * (0.429043f32 * (x * x - y * y))
+            + sh.coeffs[12u64 + ch] * t_xy
+            + sh.coeffs[15u64 + ch] * t_yz
+            + sh.coeffs[18u64 + ch] * t_zz
+            + sh.coeffs[21u64 + ch] * t_xz
+            + sh.coeffs[24u64 + ch] * t_xx_yy
         out[ch] = if v > 0.0f32 { v } else { 0.0f32 }
         ch += 1u64
     }

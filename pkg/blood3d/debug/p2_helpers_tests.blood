@@ -12,6 +12,20 @@ test "P2-helper-octree: inserts points and subdivides without losing any" {
     assert tree.children.len() == 8u64
 }
 
+test "P2-helper-octree regression: subdivision partitions 200 points deterministically" {
+    let tree = Octree.new([0.0f32, 0.0f32, 0.0f32], 4.0f32, 3u32, 4u32)
+    let i = 0u32
+    while i < 200u32 {
+        let x = (i % 20u32).to_f32() * 0.2f32 - 2.0f32
+        let y = ((i / 20u32) % 10u32).to_f32() * 0.2f32 - 1.0f32
+        Octree.insert(mut tree, i, [x, y, 0.1f32])
+        i += 1u32
+    }
+    assert Octree.count(tree) == 200u64
+    assert tree.items.len() == 0u64
+    assert tree.children.len() == 8u64
+}
+
 test "P2-helper-vertex-normals: a flat XY triangle points along +Z" {
     let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
     let idx = [0u32, 1u32, 2u32]
