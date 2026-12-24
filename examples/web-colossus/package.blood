@@ -1,13 +1,15 @@
 Package {
-    name: "web_touch"
+    name: "web_colossus"
     version: "1.0.0"
-    entry: "web_touch.main"
+    entry: "web_colossus.main"
     deps: [
         Dep { name: "blood3d.game", source: .Path { path: "../../pkg/blood3d/game" } }
         Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
         Dep { name: "blood3d.host.web.gl", source: .Path { path: "../../pkg/blood3d/host.web/gl" }, allow_ffi: true }
         Dep { name: "blood3d.geometry", source: .Path { path: "../../pkg/blood3d/geometry" } }
+        Dep { name: "blood3d.render", source: .Path { path: "../../pkg/blood3d/render" } }
         Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../../pkg/blood3d/loaders/gltf" } }
         Dep { name: "math", source: .Blood }
     ]
     ffi: Ffi {

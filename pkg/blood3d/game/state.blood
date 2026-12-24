@@ -1,60 +1,182 @@
 namespace blood3d.game
 
-// Pulso de Cristal — juego 3D táctil para iPhone escrito en Blood 0.0.19.
+// El Coloso de Cristal: estado plano y determinista compartido con el host.
 //
-// El estado es un array plano de `STATE_FLOATS` floats que el host posee y
-// pasa a `step`/`draw` en cada frame: sin globales mutables, determinista y
-// verificable en tests nativos sin GPU.
-//
-// Layout del estado:
-//   0..15  cabecera (entrada táctil, jugador, puntuación, oleada, RNG...)
-//   20..   MAX_ENEMIES * 6   (x, z, hp, fase, vivo, velocidad)
-//   164..  MAX_PROJ * 5      (x, z, vx, vz, vivo)
-//   324..  MAX_CRYS * 4      (x, z, vivo, valor)
+// El host posee un buffer de `STATE_FLOATS` floats y lo pasa a `reset_state`,
+// `step_state` y las consultas sin globales mutables ni asignaciones calientes.
 
 /// Tamaño del buffer de estado compartido con el host (en floats).
-pub const STATE_FLOATS: u64 = 1024u64
+pub const STATE_FLOATS: u64 = 2048u64
 /// Paso fijo de simulación, en segundos.
 pub const FIXED_DT: f32 = 1.0f32 / 60.0f32
 
-const ENEMY_BASE: u64 = 20u64
-const ENEMY_STRIDE: u64 = 6u64
-const MAX_ENEMIES: u64 = 24u64
-const PROJ_BASE: u64 = 164u64
-const PROJ_STRIDE: u64 = 5u64
-const MAX_PROJ: u64 = 32u64
-const CRYS_BASE: u64 = 324u64
-const CRYS_STRIDE: u64 = 4u64
-const MAX_CRYS: u64 = 16u64
+/// Base de la tabla de enemigos.
+pub const ENEMY_BASE: u64 = 64u64
+/// Floats por enemigo: x, z, hp, phase, alive, kind, speed, attack_cd.
+pub const ENEMY_STRIDE: u64 = 8u64
+/// Número máximo de enemigos simultáneos.
+pub const MAX_ENEMIES: u64 = 40u64
+/// Base de la tabla de proyectiles.
+pub const PROJ_BASE: u64 = 384u64
+/// Floats por proyectil: x, z, vx, vz, alive, kind.
+pub const PROJ_STRIDE: u64 = 6u64
+/// Número máximo de proyectiles simultáneos.
+pub const MAX_PROJ: u64 = 64u64
+/// Base de la tabla de partículas.
+pub const PART_BASE: u64 = 768u64
+/// Floats por partícula: x, y, z, vx, vy, vz, life.
+pub const PART_STRIDE: u64 = 7u64
+/// Número máximo de partículas simultáneas.
+pub const MAX_PART: u64 = 160u64
+/// Base de la tabla de patas del jefe.
+pub const BOSS_LEGS_BASE: u64 = 1888u64
+/// Floats por pata: foot_x, foot_z, joint_x, joint_z.
+pub const BOSS_LEG_STRIDE: u64 = 4u64
+/// Número de patas del Coloso.
+pub const BOSS_LEGS: u64 = 8u64
+
+/// Base de la tabla de cristales recogibles (x, z, alive, valor).
+pub const CRYS_BASE: u64 = 1920u64
+/// Floats por cristal.
+pub const CRYS_STRIDE: u64 = 4u64
+/// Número máximo de cristales en el suelo.
+pub const MAX_CRYS: u64 = 32u64
+
+// Cabecera: 0..37 estado del juego, 38..47 entrada del host.
+const PX: u64 = 0u64
+const PZ: u64 = 1u64
+const PYAW: u64 = 2u64
+const HP: u64 = 3u64
+const ENERGY: u64 = 4u64
+const COMBO: u64 = 5u64
+const COMBO_TIMER: u64 = 6u64
+const WAVE: u64 = 7u64
+const PHASE_STATE: u64 = 8u64
+const SCORE: u64 = 9u64
+const CRYSTALS: u64 = 10u64
+const INVULN: u64 = 11u64
+const DASH_TIMER: u64 = 12u64
+const DASH_CD: u64 = 13u64
+const SPECIAL_CD: u64 = 14u64
+const TIME: u64 = 15u64
+const RNG: u64 = 16u64
+const CAM_YAW: u64 = 17u64
+const CAM_PITCH: u64 = 18u64
+const AIM_X: u64 = 19u64
+const AIM_Z: u64 = 20u64
+const FIRE_CD: u64 = 21u64
+const BOSS_HP: u64 = 22u64
+const BOSS_MAX_HP: u64 = 23u64
+const BOSS_PHASE: u64 = 24u64
+const BOSS_X: u64 = 25u64
+const BOSS_Z: u64 = 26u64
+const BOSS_TIMER: u64 = 27u64
+const ENEMY_COUNT: u64 = 28u64
+const HIT_FLASH: u64 = 29u64
+const SPAWN_TIMER: u64 = 30u64
+const KILLS: u64 = 31u64
+const SHAKE: u64 = 32u64
+const FAMILIAR_X: u64 = 33u64
+const FAMILIAR_Z: u64 = 34u64
+const FAMILIAR_PHASE: u64 = 35u64
+const GAME_OVER_TIMER: u64 = 36u64
+const DIFFICULTY: u64 = 37u64
+
+const JOY_X: u64 = 38u64
+const JOY_Y: u64 = 39u64
+const AIM_NX: u64 = 40u64
+const AIM_NY: u64 = 41u64
+const FIRE: u64 = 42u64
+const DASH: u64 = 43u64
+const SPECIAL: u64 = 44u64
+const POINTERS: u64 = 45u64
+const MUTE: u64 = 46u64
+const PAUSE_REQ: u64 = 47u64
+
+// Contadores internos (48..55), incluidos en `state_hash`.
+const SPAWNED: u64 = 48u64
+const WAVE_KILLS: u64 = 49u64
+const PULSE_FLASH: u64 = 50u64
+const FAMILIAR_CD: u64 = 51u64
+const AIM_TARGET: u64 = 52u64
+const DASH_DIR_X: u64 = 53u64
+const DASH_DIR_Z: u64 = 54u64
+const PAUSE_LATCH: u64 = 55u64
+
+const SEED: u32 = 44010293u32
+/// Radio de la arena cuadrada.
 const ARENA: f32 = 14.0f32
 
-/// Reinicia el juego con la semilla fija y devuelve 0.
+/// Reinicia el estado canónico del Coloso con la semilla fija y devuelve 0.
 pub fn reset_state(mut s: [f32]) -> u32 {
     let i = 0u64
     while i < STATE_FLOATS && i < s.len() {
         s[i] = 0.0f32
         i += 1u64
     }
-    s[6u64] = 5.0f32   // vida
-    s[8u64] = 1.0f32   // oleada
-    s[9u64] = 44010293.0f32 // semilla LCG
+    s[HP] = 100.0f32
+    s[ENERGY] = 100.0f32
+    s[WAVE] = 1.0f32
+    s[PHASE_STATE] = 1.0f32
+    s[BOSS_HP] = 600.0f32
+    s[BOSS_MAX_HP] = 600.0f32
+    s[BOSS_X] = 0.0f32
+    s[BOSS_Z] = 10.0f32
+    s[CAM_YAW] = 0.0f32
+    s[CAM_PITCH] = 0.6f32
+    s[AIM_X] = 0.0f32
+    s[AIM_Z] = 1.0f32
+    s[SPAWN_TIMER] = 0.30f32
+    s[DIFFICULTY] = 1.0f32
+    s[RNG] = std.f32.from_bits(SEED)
+    s[FAMILIAR_X] = 2.0f32
+    s[FAMILIAR_Z] = 0.0f32
+    s[AIM_TARGET] = -1.0f32
     0u32
 }
 
-/// LCG determinista sobre la ranura 9 del estado.
-fn rand01(mut s: [f32]) -> f32 {
-    let next = s[9u64].to_u32().wrapping_mul(1664525u32).wrapping_add(1013904223u32)
-    s[9u64] = next.to_f32()
-    (next.to_f64() / 4294967295.0f64).to_f32()
+/// Hash FNV-1a de 64 bits sobre los bits IEEE-754 de todos los floats del estado.
+pub fn state_hash(s: [f32]) -> u64 {
+    let h = 14695981039346656037u64
+    let i = 0u64
+    while i < s.len() {
+        h ^= std.f32.to_bits(s[i]).to_u64()
+        h = std.u64.wrapping_mul(h, 1099511628211u64)
+        i += 1u64
+    }
+    h
 }
 
-/// Devuelve el número de enemigos vivos.
+/// LCG determinista sobre la ranura 16, conservando los 32 bits del estado.
+fn rand_u32(mut s: [f32]) -> u32 {
+    let cur = std.f32.to_bits(s[RNG])
+    let next = std.u32.wrapping_add(std.u32.wrapping_mul(cur, 1664525u32), 1013904223u32)
+    s[RNG] = std.f32.from_bits(next)
+    next
+}
+
+/// Float determinista en [0, 1).
+fn rand01(mut s: [f32]) -> f32 {
+    (rand_u32(mut s).to_f64() / 4294967296.0f64).to_f32()
+}
+
+/// Acota `v` a la arena.
+fn clamp_arena(v: f32) -> f32 {
+    std.f32.clamp(v, -ARENA, ARENA)
+}
+
+/// Sustituye un valor no finito por `fallback`.
+fn safe_f32(v: f32, fallback: f32) -> f32 {
+    if std.f32.is_finite(v) { v } else { fallback }
+}
+
+/// Devuelve el número de enemigos vivos en la tabla de estados.
 pub fn alive_enemies(s: [f32]) -> u32 {
     let n = 0u32
     let i = 0u64
     while i < MAX_ENEMIES {
         let at = ENEMY_BASE + i * ENEMY_STRIDE
-        if at + 5u64 < s.len() && s[at + 4u64] > 0.0f32 { n += 1u32 }
+        if at + 7u64 < s.len() && s[at + 4u64] > 0.0f32 { n += 1u32 }
         i += 1u64
     }
     n
@@ -66,183 +188,20 @@ pub fn alive_projectiles(s: [f32]) -> u32 {
     let i = 0u64
     while i < MAX_PROJ {
         let at = PROJ_BASE + i * PROJ_STRIDE
-        if at + 4u64 < s.len() && s[at + 4u64] > 0.0f32 { n += 1u32 }
+        if at + 5u64 < s.len() && s[at + 4u64] > 0.0f32 { n += 1u32 }
         i += 1u64
     }
     n
 }
 
-/// Avanza un paso fijo `dt` de simulación.
-pub fn step_state(mut s: [f32], dt: f32) {
-    if s.len() < CRYS_BASE + MAX_CRYS * CRYS_STRIDE { return }
-    if s[12u64] > 0.0f32 || s[6u64] <= 0.0f32 { s[12u64] = 1.0f32; return }
-    if dt <= 0.0f32 || dt > 0.25f32 { return }
-    s[10u64] += dt
-    let px = s[4u64]
-    let pz = s[5u64]
-
-    // Apertura: objetivo táctil normalizado en [-1,1]^2 sobre el suelo.
-    let tx = s[0u64] * ARENA
-    let tz = s[1u64] * ARENA
-    let aimx = tx - px
-    let aimz = tz - pz
-    let aimlen = std.f32.sqrt(aimx * aimx + aimz * aimz)
-    let dx = if aimlen > 0.001f32 { aimx / aimlen } else { 0.0f32 }
-    let dz = if aimlen > 0.001f32 { aimz / aimlen } else { 1.0f32 }
-    // El jugador se desplaza suavemente hacia el toque.
-    if s[2u64] > 0.0f32 && aimlen > 1.2f32 {
-        s[4u64] = clamp_arena(px + dx * 2.4f32 * dt)
-        s[5u64] = clamp_arena(pz + dz * 2.4f32 * dt)
-    }
-
-    // Disparo automático mientras se toca la pantalla.
-    s[3u64] -= dt
-    if s[2u64] > 0.0f32 && s[3u64] <= 0.0f32 {
-        let slot = free_projectile(s)
-        if slot != u64.MAX {
-            let at = PROJ_BASE + slot * PROJ_STRIDE
-            s[at] = s[4u64]; s[at + 1u64] = s[5u64]
-            s[at + 2u64] = dx * 16.0f32
-            s[at + 3u64] = dz * 16.0f32
-            s[at + 4u64] = 1.0f32
-        }
-        s[3u64] = 0.16f32
-    }
-
-    // Spawn de enemigos por oleada.
-    s[14u64] -= dt
-    if s[14u64] <= 0.0f32 {
-        spawn_enemy(mut s)
-        s[14u64] = if s[8u64] > 4.0f32 { 0.55f32 } else { 1.1f32 - s[8u64] * 0.1f32 }
-    }
-
-    // Proyectiles.
+/// Devuelve el número de partículas vivas.
+pub fn alive_particles(s: [f32]) -> u32 {
+    let n = 0u32
     let i = 0u64
-    while i < MAX_PROJ {
-        let at = PROJ_BASE + i * PROJ_STRIDE
-        if s[at + 4u64] > 0.0f32 {
-            s[at] += s[at + 2u64] * dt
-            s[at + 1u64] += s[at + 3u64] * dt
-            if std.f32.abs(s[at]) > ARENA + 2.0f32 || std.f32.abs(s[at + 1u64]) > ARENA + 2.0f32 {
-                s[at + 4u64] = 0.0f32
-            } else {
-                hit_enemy(mut s, at)
-            }
-        }
+    while i < MAX_PART {
+        let at = PART_BASE + i * PART_STRIDE
+        if at + 6u64 < s.len() && s[at + 6u64] > 0.0f32 { n += 1u32 }
         i += 1u64
     }
-
-    // Enemigos persiguen al jugador.
-    let j = 0u64
-    while j < MAX_ENEMIES {
-        let at = ENEMY_BASE + j * ENEMY_STRIDE
-        if s[at + 4u64] > 0.0f32 {
-            let ex = s[at] - s[4u64]
-            let ez = s[at + 1u64] - s[5u64]
-            let d = std.f32.sqrt(ex * ex + ez * ez)
-            if d < 1.0f32 {
-                s[6u64] -= 1.0f32
-                s[at + 4u64] = 0.0f32
-                if s[6u64] <= 0.0f32 { s[12u64] = 1.0f32 }
-            } else if d > 0.001f32 {
-                let spd = s[at + 5u64]
-                s[at] -= (ex / d) * spd * dt
-                s[at + 1u64] -= (ez / d) * spd * dt
-            }
-            s[at + 3u64] += dt * 4.0f32
-        }
-        j += 1u64
-    }
-
-    // Cristales recogidos por proximidad.
-    let k = 0u64
-    while k < MAX_CRYS {
-        let at = CRYS_BASE + k * CRYS_STRIDE
-        if s[at + 2u64] > 0.0f32 {
-            let cx = s[at] - s[4u64]
-            let cz = s[at + 1u64] - s[5u64]
-            if cx * cx + cz * cz < 1.5f32 * 1.5f32 {
-                s[7u64] += s[at + 3u64]
-                s[13u64] += 1.0f32
-                s[at + 2u64] = 0.0f32
-            }
-        }
-        k += 1u64
-    }
+    n
 }
-
-fn clamp_arena(v: f32) -> f32 {
-    if v < -ARENA { -ARENA } else if v > ARENA { ARENA } else { v }
-}
-
-fn free_projectile(s: [f32]) -> u64 {
-    let i = 0u64
-    while i < MAX_PROJ {
-        let at = PROJ_BASE + i * PROJ_STRIDE
-        if at + 4u64 < s.len() && s[at + 4u64] == 0.0f32 { return i }
-        i += 1u64
-    }
-    u64.MAX
-}
-
-fn spawn_enemy(mut s: [f32]) {
-    let i = 0u64
-    while i < MAX_ENEMIES {
-        let at = ENEMY_BASE + i * ENEMY_STRIDE
-        if s[at + 4u64] == 0.0f32 {
-            let angle = rand01(mut s) * std.f32.PI * 2.0f32
-            s[at] = std.f32.cos(angle) * (ARENA - 1.0f32)
-            s[at + 1u64] = std.f32.sin(angle) * (ARENA - 1.0f32)
-            s[at + 2u64] = 1.0f32 + s[8u64] * 0.2f32
-            s[at + 3u64] = 0.0f32
-            s[at + 4u64] = 1.0f32
-            s[at + 5u64] = 1.6f32 + s[8u64] * 0.15f32
-            return
-        }
-        i += 1u64
-    }
-}
-
-fn hit_enemy(mut s: [f32], proj_at: u64) {
-    let px = s[proj_at]
-    let pz = s[proj_at + 1u64]
-    let i = 0u64
-    while i < MAX_ENEMIES {
-        let at = ENEMY_BASE + i * ENEMY_STRIDE
-        if s[at + 4u64] > 0.0f32 {
-            let dx = s[at] - px
-            let dz = s[at + 1u64] - pz
-            if dx * dx + dz * dz < 0.85f32 * 0.85f32 {
-                s[at + 2u64] -= 1.0f32
-                s[proj_at + 4u64] = 0.0f32
-                if s[at + 2u64] <= 0.0f32 {
-                    s[at + 4u64] = 0.0f32
-                    s[7u64] += 10.0f32
-                    s[11u64] += 1.0f32
-                    drop_crystal(mut s, s[at], s[at + 1u64])
-                    if s[11u64] >= s[8u64] * 6.0f32 {
-                        s[8u64] += 1.0f32
-                        s[6u64] = if s[6u64] < 5.0f32 { s[6u64] + 1.0f32 } else { 5.0f32 }
-                    }
-                }
-                return
-            }
-        }
-        i += 1u64
-    }
-}
-
-fn drop_crystal(mut s: [f32], x: f32, z: f32) {
-    let i = 0u64
-    while i < MAX_CRYS {
-        let at = CRYS_BASE + i * CRYS_STRIDE
-        if s[at + 2u64] == 0.0f32 {
-            s[at] = x; s[at + 1u64] = z
-            s[at + 2u64] = 1.0f32
-            s[at + 3u64] = 25.0f32
-            return
-        }
-        i += 1u64
-    }
-}
-

@@ -1,0 +1,581 @@
+namespace blood3d.game
+
+// Simulación determinista de El Coloso de Cristal: sin globales mutables,
+// sin asignaciones en el camino caliente y con RNG LCG sembrado en s[16].
+
+const WAVE1_KILLS: f32 = 4.0f32
+const WAVE2_KILLS: f32 = 10.0f32
+const WAVE3_KILLS: f32 = 18.0f32
+const PLAYER_SPEED: f32 = 6.5f32
+const DASH_SPEED: f32 = 22.0f32
+const DASH_TIME: f32 = 0.25f32
+const DASH_CD_SECS: f32 = 1.2f32
+const DASH_ENERGY: f32 = 10.0f32
+const SPECIAL_ENERGY: f32 = 40.0f32
+const SPECIAL_CD_SECS: f32 = 3.0f32
+const FIRE_CD_SECS: f32 = 0.14f32
+const SHOT_ENERGY: f32 = 0.5f32
+const ENERGY_REGEN: f32 = 6.0f32
+
+const BOSS_ATTACK_TICK: u64 = 56u64
+
+/// Avanza un paso fijo `dt` de la simulación cuando `phase_state == 1` (play).
+/// Ignora `dt <= 0` o `dt > 0.25`; en pausa, game over o victoria no simula.
+pub fn step_state(mut s: [f32], dt: f32) {
+    if s.len() < STATE_FLOATS { return }
+    if dt <= 0.0f32 || dt > 0.25f32 { return }
+    handle_pause(mut s)
+    if s[PHASE_STATE] != 1.0f32 { return }
+    s[TIME] += dt
+    tick_timers(mut s, dt)
+    if s[HP] <= 0.0f32 { s[PHASE_STATE] = 3.0f32; return }
+    update_player(mut s, dt)
+    update_aim_and_fire(mut s)
+    update_special(mut s)
+    update_waves(mut s, dt)
+    update_enemies(mut s, dt)
+    update_boss(mut s, dt)
+    update_projectiles(mut s, dt)
+    update_familiar(mut s, dt)
+    update_crystals(mut s)
+    update_particles(mut s, dt)
+    update_camera(mut s, 0.0f32, 0.0f32, dt)
+    if s[WAVE] >= 4.0f32 && s[BOSS_HP] > 0.0f32 {
+        solve_boss_legs(mut s, dt)
+    }
+    s[ENEMY_COUNT] = alive_enemies(s).to_f32()
+}
+
+fn handle_pause(mut s: [f32]) {
+    let req = s[PAUSE_REQ]
+    if req > 0.5f32 && s[PAUSE_LATCH] <= 0.5f32 {
+        if s[PHASE_STATE] == 1.0f32 {
+            s[PHASE_STATE] = 2.0f32
+        } else if s[PHASE_STATE] == 2.0f32 {
+            s[PHASE_STATE] = 1.0f32
+        }
+    }
+    s[PAUSE_LATCH] = req
+}
+
+fn decay(v: f32, dt: f32) -> f32 {
+    std.f32.max(v - dt, 0.0f32)
+}
+
+fn tick_timers(mut s: [f32], dt: f32) {
+    s[INVULN] = decay(s[INVULN], dt)
+    s[DASH_TIMER] = decay(s[DASH_TIMER], dt)
+    s[DASH_CD] = decay(s[DASH_CD], dt)
+    s[SPECIAL_CD] = decay(s[SPECIAL_CD], dt)
+    s[FIRE_CD] = decay(s[FIRE_CD], dt)
+    s[COMBO_TIMER] = decay(s[COMBO_TIMER], dt)
+    s[HIT_FLASH] = decay(s[HIT_FLASH], dt * 2.5f32)
+    s[SHAKE] = decay(s[SHAKE], dt * 2.0f32)
+    s[PULSE_FLASH] = decay(s[PULSE_FLASH], dt)
+    if s[COMBO_TIMER] <= 0.0f32 { s[COMBO] = 0.0f32 }
+    s[ENERGY] = std.f32.min(s[ENERGY] + ENERGY_REGEN * dt, 100.0f32)
+}
+
+fn update_player(mut s: [f32], dt: f32) {
+    let jx = std.f32.clamp(s[JOY_X], -1.0f32, 1.0f32)
+    let jy = std.f32.clamp(s[JOY_Y], -1.0f32, 1.0f32)
+    let cy = s[CAM_YAW]
+    let fx = std.f32.sin(cy)
+    let fz = std.f32.cos(cy)
+    let rx = std.f32.cos(cy)
+    let rz = -std.f32.sin(cy)
+    let mx = rx * jx + fx * jy
+    let mz = rz * jx + fz * jy
+    let mlen = std.f32.sqrt(mx * mx + mz * mz)
+    let ux = if mlen > 1.0e-4f32 { mx / mlen } else { 0.0f32 }
+    let uz = if mlen > 1.0e-4f32 { mz / mlen } else { 0.0f32 }
+
+    if s[DASH] > 0.5f32 && s[DASH_CD] <= 0.0f32 && s[ENERGY] >= DASH_ENERGY {
+        s[DASH_TIMER] = DASH_TIME
+        s[DASH_CD] = DASH_CD_SECS
+        s[INVULN] = std.f32.max(s[INVULN], DASH_TIME + 0.05f32)
+        s[ENERGY] -= DASH_ENERGY
+        s[DASH_DIR_X] = if mlen > 1.0e-4f32 { ux } else { s[AIM_X] }
+        s[DASH_DIR_Z] = if mlen > 1.0e-4f32 { uz } else { s[AIM_Z] }
+        emit_particles(mut s, s[PX], 0.4f32, s[PZ], 10u64, 3.0f32)
+    }
+
+    if s[DASH_TIMER] > 0.0f32 {
+        s[PX] = clamp_arena(s[PX] + s[DASH_DIR_X] * DASH_SPEED * dt)
+        s[PZ] = clamp_arena(s[PZ] + s[DASH_DIR_Z] * DASH_SPEED * dt)
+        spawn_particle(mut s, s[PX], 0.3f32, s[PZ],
+                       -s[DASH_DIR_X] * 1.5f32, 0.4f32, -s[DASH_DIR_Z] * 1.5f32, 0.25f32)
+    } else if mlen > 0.05f32 {
+        let scale = std.f32.min(mlen, 1.0f32) * PLAYER_SPEED * dt
+        s[PX] = clamp_arena(s[PX] + ux * scale)
+        s[PZ] = clamp_arena(s[PZ] + uz * scale)
+    }
+}
+
+fn update_aim_and_fire(mut s: [f32]) {
+    let cy = s[CAM_YAW]
+    let fx = std.f32.sin(cy)
+    let fz = std.f32.cos(cy)
+    let rx = std.f32.cos(cy)
+    let rz = -std.f32.sin(cy)
+    let wx = rx * s[AIM_NX] + fx * s[AIM_NY]
+    let wz = rz * s[AIM_NX] + fz * s[AIM_NY]
+    let wlen = std.f32.sqrt(wx * wx + wz * wz)
+    let bdx = if wlen > 0.05f32 { wx / wlen } else { s[AIM_X] }
+    let bdz = if wlen > 0.05f32 { wz / wlen } else { s[AIM_Z] }
+
+    // Apuntado analítico sin asignaciones sobre las mismas cajas que pick_target.
+    let target = aim_enemy_hit(s, s[PX], 0.9f32, s[PZ], bdx, -0.08f32, bdz)
+    if target >= 0i32 {
+        s[AIM_TARGET] = target.to_f32()
+        let at = ENEMY_BASE + target.to_u64() * ENEMY_STRIDE
+        let ex = s[at] - s[PX]
+        let ez = s[at + 1u64] - s[PZ]
+        let d = std.f32.sqrt(ex * ex + ez * ez)
+        if d > 0.001f32 {
+            s[AIM_X] = ex / d
+            s[AIM_Z] = ez / d
+        }
+    } else {
+        s[AIM_TARGET] = -1.0f32
+        s[AIM_X] = bdx
+        s[AIM_Z] = bdz
+    }
+    s[PYAW] = std.f32.atan2(s[AIM_X], s[AIM_Z])
+
+    if s[FIRE] > 0.5f32 && s[FIRE_CD] <= 0.0f32 && s[ENERGY] >= SHOT_ENERGY {
+        let slot = free_projectile(s)
+        if slot != u64.MAX {
+            let at = PROJ_BASE + slot * PROJ_STRIDE
+            s[at] = s[PX] + s[AIM_X] * 0.7f32
+            s[at + 1u64] = s[PZ] + s[AIM_Z] * 0.7f32
+            s[at + 2u64] = s[AIM_X] * 22.0f32
+            s[at + 3u64] = s[AIM_Z] * 22.0f32
+            s[at + 4u64] = 1.0f32
+            s[at + 5u64] = 1.0f32
+            s[ENERGY] -= SHOT_ENERGY
+            s[FIRE_CD] = FIRE_CD_SECS
+            emit_particles(mut s, s[at], 0.9f32, s[at + 1u64], 2u64, 1.2f32)
+        }
+    }
+}
+
+fn update_special(mut s: [f32]) {
+    if s[SPECIAL] <= 0.5f32 || s[SPECIAL_CD] > 0.0f32 || s[ENERGY] < SPECIAL_ENERGY { return }
+    s[ENERGY] -= SPECIAL_ENERGY
+    s[SPECIAL_CD] = SPECIAL_CD_SECS
+    s[PULSE_FLASH] = 0.4f32
+    s[SHAKE] = std.f32.min(s[SHAKE] + 0.6f32, 1.5f32)
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            let dx = s[at] - s[PX]
+            let dz = s[at + 1u64] - s[PZ]
+            if dx * dx + dz * dz < 36.0f32 {
+                s[at + 2u64] -= 25.0f32
+                if s[at + 2u64] <= 0.0f32 { kill_enemy(mut s, i) }
+            }
+        }
+        i += 1u64
+    }
+    if s[WAVE] >= 4.0f32 && s[BOSS_HP] > 0.0f32 {
+        let bx = s[BOSS_X] - s[PX]
+        let bz = s[BOSS_Z] - s[PZ]
+        if bx * bx + bz * bz < 49.0f32 { damage_boss(mut s, 25.0f32) }
+    }
+    let p = 0u64
+    while p < MAX_PROJ {
+        let at = PROJ_BASE + p * PROJ_STRIDE
+        if s[at + 4u64] > 0.0f32 && s[at + 5u64] == 2.0f32 {
+            let dx = s[at] - s[PX]
+            let dz = s[at + 1u64] - s[PZ]
+            if dx * dx + dz * dz < 36.0f32 { s[at + 4u64] = 0.0f32 }
+        }
+        p += 1u64
+    }
+    emit_particles(mut s, s[PX], 0.8f32, s[PZ], 24u64, 6.0f32)
+}
+
+fn wave_quota(wave: f32) -> u64 {
+    if wave < 2.0f32 { 4u64 } else if wave < 3.0f32 { 6u64 } else { 8u64 }
+}
+
+fn wave_kill_target(wave: f32) -> f32 {
+    if wave < 2.0f32 { WAVE1_KILLS }
+    else if wave < 3.0f32 { WAVE2_KILLS }
+    else { WAVE3_KILLS }
+}
+
+fn update_waves(mut s: [f32], dt: f32) {
+    if s[WAVE] >= 4.0f32 { return }
+    s[SPAWN_TIMER] = decay(s[SPAWN_TIMER], dt)
+    let quota = wave_quota(s[WAVE])
+    if s[SPAWNED] < quota.to_f32() && s[SPAWN_TIMER] <= 0.0f32 {
+        spawn_enemy(mut s)
+        s[SPAWNED] += 1.0f32
+        s[SPAWN_TIMER] = if s[WAVE] < 2.0f32 { 0.35f32 }
+            else if s[WAVE] < 3.0f32 { 0.30f32 } else { 0.25f32 }
+    }
+    if s[KILLS] >= wave_kill_target(s[WAVE]) {
+        s[WAVE] += 1.0f32
+        s[SPAWNED] = 0.0f32
+        s[WAVE_KILLS] = 0.0f32
+        s[SPAWN_TIMER] = 0.5f32
+        s[HP] = std.f32.min(s[HP] + 20.0f32, 100.0f32)
+        s[ENERGY] = std.f32.min(s[ENERGY] + 30.0f32, 100.0f32)
+        emit_particles(mut s, s[PX], 0.8f32, s[PZ], 16u64, 4.0f32)
+        if s[WAVE] >= 4.0f32 { spawn_boss(mut s) }
+    }
+}
+
+fn spawn_boss(mut s: [f32]) {
+    s[BOSS_HP] = s[BOSS_MAX_HP]
+    s[BOSS_PHASE] = 1.0f32
+    s[BOSS_X] = 0.0f32
+    s[BOSS_Z] = 10.0f32
+    s[BOSS_TIMER] = 0.0f32
+    s[BOSS_ATTACK_TICK] = 0.0f32
+    s[SHAKE] = 1.0f32
+    solve_boss_legs(mut s, FIXED_DT)
+}
+
+fn spawn_enemy(mut s: [f32]) {
+    let wave = s[WAVE]
+    let kind = if wave < 2.0f32 { 1u64 }
+        else if wave < 3.0f32 { if rand01(mut s) < 0.6f32 { 1u64 } else { 2u64 } }
+        else {
+            let r = rand01(mut s)
+            if r < 0.4f32 { 1u64 } else if r < 0.75f32 { 2u64 } else { 3u64 }
+        }
+    spawn_enemy_of_kind(mut s, kind)
+}
+
+fn spawn_enemy_of_kind(mut s: [f32], kind: u64) {
+    let slot = free_enemy(s)
+    if slot == u64.MAX { return }
+    let at = ENEMY_BASE + slot * ENEMY_STRIDE
+    let angle = rand01(mut s) * std.f32.TAU
+    let radius = ARENA - 1.5f32
+    let wave = s[WAVE]
+    s[at] = std.f32.cos(angle) * radius
+    s[at + 1u64] = std.f32.sin(angle) * radius
+    s[at + 2u64] = if kind == 3u64 { 70.0f32 } else if kind == 2u64 { 30.0f32 } else { 20.0f32 }
+        + (wave - 1.0f32) * 3.0f32
+    s[at + 3u64] = 0.0f32
+    s[at + 4u64] = 1.0f32
+    s[at + 5u64] = kind.to_f32()
+    s[at + 6u64] = if kind == 1u64 { 4.2f32 } else if kind == 2u64 { 2.0f32 } else { 1.6f32 }
+    s[at + 7u64] = 1.0f32 + rand01(mut s) * 1.5f32
+}
+
+fn update_enemies(mut s: [f32], dt: f32) {
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            let kind = s[at + 5u64]
+            s[at + 3u64] += dt
+            s[at + 7u64] = decay(s[at + 7u64], dt)
+            let dx = s[at] - s[PX]
+            let dz = s[at + 1u64] - s[PZ]
+            let d = std.f32.sqrt(dx * dx + dz * dz)
+            if d > 0.001f32 {
+                if kind == 2.0f32 && d < 8.0f32 {
+                    // Espectro: orbita y dispara orbes.
+                    s[at] = clamp_arena(s[at] + (-dz / d) * s[at + 6u64] * 0.5f32 * dt)
+                    s[at + 1u64] = clamp_arena(s[at + 1u64] + (dx / d) * s[at + 6u64] * 0.5f32 * dt)
+                } else if d > if kind == 2.0f32 { 7.0f32 } else { 1.0f32 } {
+                    s[at] = clamp_arena(s[at] - (dx / d) * s[at + 6u64] * dt)
+                    s[at + 1u64] = clamp_arena(s[at + 1u64] - (dz / d) * s[at + 6u64] * dt)
+                }
+            }
+            if kind == 2.0f32 && s[at + 7u64] <= 0.0f32 && d < 15.0f32 && d > 0.001f32 {
+                fire_enemy_orb(mut s, s[at], s[at + 1u64], -dx / d, -dz / d, 8.0f32)
+                s[at + 7u64] = 2.2f32
+            } else if kind != 2.0f32 {
+                let reach = if kind == 3.0f32 { 1.3f32 } else { 1.0f32 }
+                if d < reach {
+                    damage_player(mut s, if kind == 3.0f32 { 16.0f32 } else { 8.0f32 })
+                }
+            }
+        }
+        i += 1u64
+    }
+}
+
+fn update_boss(mut s: [f32], dt: f32) {
+    if s[WAVE] < 4.0f32 || s[BOSS_HP] <= 0.0f32 { return }
+    if s[BOSS_PHASE] < 2.0f32 && s[BOSS_HP] <= s[BOSS_MAX_HP] * 0.5f32 {
+        s[BOSS_PHASE] = 2.0f32
+        s[SHAKE] = 1.2f32
+        emit_particles(mut s, s[BOSS_X], 2.0f32, s[BOSS_Z], 24u64, 6.0f32)
+    }
+    s[BOSS_TIMER] += dt
+    let fast = if s[BOSS_PHASE] >= 2.0f32 { 1.6f32 } else { 1.0f32 }
+    let dx = s[PX] - s[BOSS_X]
+    let dz = s[PZ] - s[BOSS_Z]
+    let d = std.f32.sqrt(dx * dx + dz * dz)
+    if d > 4.0f32 && d > 0.001f32 {
+        s[BOSS_X] = clamp_arena(s[BOSS_X] + (dx / d) * 1.1f32 * fast * dt)
+        s[BOSS_Z] = clamp_arena(s[BOSS_Z] + (dz / d) * 1.1f32 * fast * dt)
+    }
+    if d < 2.0f32 { damage_player(mut s, 18.0f32) }
+    let period = if s[BOSS_PHASE] >= 2.0f32 { 1.5f32 } else { 2.5f32 }
+    let tick = std.f32.floor(s[BOSS_TIMER] / period)
+    if tick > s[BOSS_ATTACK_TICK] {
+        s[BOSS_ATTACK_TICK] = tick
+        if d > 0.001f32 {
+            let ux = dx / d
+            let uz = dz / d
+            let n = if s[BOSS_PHASE] >= 2.0f32 { 8u64 } else { 3u64 }
+            let k = 0u64
+            while k < n {
+                let a = if s[BOSS_PHASE] >= 2.0f32 {
+                    k.to_f32() * (std.f32.TAU / n.to_f32())
+                } else {
+                    (k.to_f32() - 1.0f32) * 0.25f32
+                }
+                let ca = std.f32.cos(a)
+                let sa = std.f32.sin(a)
+                fire_enemy_orb(mut s, s[BOSS_X], s[BOSS_Z], ux * ca - uz * sa,
+                               ux * sa + uz * ca, 8.5f32)
+                k += 1u64
+            }
+        }
+        if s[BOSS_PHASE] >= 2.0f32 {
+            let k = 0u64
+            while k < 2u64 {
+                spawn_enemy_of_kind(mut s, 1u64)
+                k += 1u64
+            }
+        }
+    }
+}
+
+fn fire_enemy_orb(mut s: [f32], x: f32, z: f32, ux: f32, uz: f32, speed: f32) {
+    let slot = free_projectile(s)
+    if slot == u64.MAX { return }
+    let at = PROJ_BASE + slot * PROJ_STRIDE
+    s[at] = x
+    s[at + 1u64] = z
+    s[at + 2u64] = ux * speed
+    s[at + 3u64] = uz * speed
+    s[at + 4u64] = 1.0f32
+    s[at + 5u64] = 2.0f32
+}
+
+fn update_projectiles(mut s: [f32], dt: f32) {
+    let i = 0u64
+    while i < MAX_PROJ {
+        let at = PROJ_BASE + i * PROJ_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            s[at] += s[at + 2u64] * dt
+            s[at + 1u64] += s[at + 3u64] * dt
+            if std.f32.abs(s[at]) > ARENA + 2.0f32 || std.f32.abs(s[at + 1u64]) > ARENA + 2.0f32 {
+                s[at + 4u64] = 0.0f32
+            } else if s[at + 5u64] == 1.0f32 {
+                hit_enemies_and_boss(mut s, at)
+            } else {
+                let dx = s[at] - s[PX]
+                let dz = s[at + 1u64] - s[PZ]
+                if dx * dx + dz * dz < 0.75f32 * 0.75f32 {
+                    s[at + 4u64] = 0.0f32
+                    damage_player(mut s, 10.0f32)
+                }
+            }
+        }
+        i += 1u64
+    }
+}
+
+fn hit_enemies_and_boss(mut s: [f32], proj_at: u64) {
+    let px = s[proj_at]
+    let pz = s[proj_at + 1u64]
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            let dx = s[at] - px
+            let dz = s[at + 1u64] - pz
+            if dx * dx + dz * dz < 0.9f32 * 0.9f32 {
+                s[at + 2u64] -= 12.0f32
+                s[proj_at + 4u64] = 0.0f32
+                emit_particles(mut s, px, 1.0f32, pz, 4u64, 2.5f32)
+                if s[at + 2u64] <= 0.0f32 { kill_enemy(mut s, i) }
+                return
+            }
+        }
+        i += 1u64
+    }
+    if s[WAVE] >= 4.0f32 && s[BOSS_HP] > 0.0f32 {
+        let bx = s[BOSS_X] - px
+        let bz = s[BOSS_Z] - pz
+        if bx * bx + bz * bz < 2.2f32 * 2.2f32 {
+            s[proj_at + 4u64] = 0.0f32
+            emit_particles(mut s, px, 1.2f32, pz, 4u64, 2.5f32)
+            damage_boss(mut s, 12.0f32)
+        }
+    }
+}
+
+fn damage_boss(mut s: [f32], amount: f32) {
+    s[BOSS_HP] = std.f32.max(s[BOSS_HP] - amount, 0.0f32)
+    s[HIT_FLASH] = std.f32.max(s[HIT_FLASH], 0.4f32)
+    s[SHAKE] = std.f32.min(s[SHAKE] + 0.25f32, 1.5f32)
+    if s[BOSS_HP] <= 0.0f32 {
+        s[PHASE_STATE] = 4.0f32
+        s[SCORE] += 1000.0f32
+        s[KILLS] += 1.0f32
+        s[BOSS_PHASE] = 0.0f32
+        emit_particles(mut s, s[BOSS_X], 2.0f32, s[BOSS_Z], 48u64, 9.0f32)
+    }
+}
+
+fn kill_enemy(mut s: [f32], index: u64) {
+    let at = ENEMY_BASE + index * ENEMY_STRIDE
+    let ex = s[at]
+    let ez = s[at + 1u64]
+    s[at + 4u64] = 0.0f32
+    s[KILLS] += 1.0f32
+    s[WAVE_KILLS] += 1.0f32
+    s[COMBO] += 1.0f32
+    s[COMBO_TIMER] = 2.5f32
+    s[SCORE] += 100.0f32 * (1.0f32 + std.f32.min(s[COMBO], 10.0f32) * 0.1f32)
+    drop_crystal(mut s, ex, ez)
+    emit_particles(mut s, ex, 0.9f32, ez, 10u64, 4.0f32)
+}
+
+fn damage_player(mut s: [f32], amount: f32) {
+    if s[INVULN] > 0.0f32 || s[DASH_TIMER] > 0.0f32 { return }
+    s[HP] = std.f32.max(s[HP] - amount, 0.0f32)
+    s[INVULN] = 0.55f32
+    s[HIT_FLASH] = 1.0f32
+    s[SHAKE] = std.f32.min(s[SHAKE] + 0.4f32, 1.5f32)
+    s[COMBO] = 0.0f32
+    s[COMBO_TIMER] = 0.0f32
+    if s[HP] <= 0.0f32 { s[PHASE_STATE] = 3.0f32 }
+}
+
+fn update_familiar(mut s: [f32], dt: f32) {
+    s[FAMILIAR_PHASE] += dt * 1.8f32
+    s[FAMILIAR_X] = s[PX] + std.f32.cos(s[FAMILIAR_PHASE]) * 2.2f32
+    s[FAMILIAR_Z] = s[PZ] + std.f32.sin(s[FAMILIAR_PHASE]) * 2.2f32
+    s[FAMILIAR_CD] = decay(s[FAMILIAR_CD], dt)
+    if s[FAMILIAR_CD] > 0.0f32 { return }
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            let dx = s[at] - s[FAMILIAR_X]
+            let dz = s[at + 1u64] - s[FAMILIAR_Z]
+            if dx * dx + dz * dz < 3.5f32 * 3.5f32 {
+                s[at + 2u64] -= 6.0f32
+                s[FAMILIAR_CD] = 0.8f32
+                if s[at + 2u64] <= 0.0f32 { kill_enemy(mut s, i) }
+                return
+            }
+        }
+        i += 1u64
+    }
+}
+
+fn update_crystals(mut s: [f32]) {
+    let i = 0u64
+    while i < MAX_CRYS {
+        let at = CRYS_BASE + i * CRYS_STRIDE
+        if s[at + 2u64] > 0.0f32 {
+            let dx = s[at] - s[PX]
+            let dz = s[at + 1u64] - s[PZ]
+            if dx * dx + dz * dz < 1.2f32 * 1.2f32 {
+                s[CRYSTALS] += 1.0f32
+                s[SCORE] += s[at + 3u64]
+                s[ENERGY] = std.f32.min(s[ENERGY] + 10.0f32, 100.0f32)
+                s[at + 2u64] = 0.0f32
+                emit_particles(mut s, s[at], 0.6f32, s[at + 1u64], 8u64, 3.0f32)
+            }
+        }
+        i += 1u64
+    }
+}
+
+fn drop_crystal(mut s: [f32], x: f32, z: f32) {
+    let i = 0u64
+    while i < MAX_CRYS {
+        let at = CRYS_BASE + i * CRYS_STRIDE
+        if s[at + 2u64] == 0.0f32 {
+            s[at] = x
+            s[at + 1u64] = z
+            s[at + 2u64] = 1.0f32
+            s[at + 3u64] = 25.0f32
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn update_particles(mut s: [f32], dt: f32) {
+    let i = 0u64
+    while i < MAX_PART {
+        let at = PART_BASE + i * PART_STRIDE
+        if s[at + 6u64] > 0.0f32 {
+            s[at] += s[at + 3u64] * dt
+            s[at + 1u64] += s[at + 4u64] * dt
+            s[at + 2u64] += s[at + 5u64] * dt
+            s[at + 4u64] -= 9.0f32 * dt
+            if s[at + 1u64] < 0.05f32 {
+                s[at + 1u64] = 0.05f32
+                s[at + 4u64] = -s[at + 4u64] * 0.3f32
+            }
+            s[at + 6u64] = decay(s[at + 6u64], dt)
+        }
+        i += 1u64
+    }
+}
+
+fn spawn_particle(mut s: [f32], x: f32, y: f32, z: f32,
+                  vx: f32, vy: f32, vz: f32, life: f32) {
+    let i = 0u64
+    while i < MAX_PART {
+        let at = PART_BASE + i * PART_STRIDE
+        if s[at + 6u64] <= 0.0f32 {
+            s[at] = x; s[at + 1u64] = y; s[at + 2u64] = z
+            s[at + 3u64] = vx; s[at + 4u64] = vy; s[at + 5u64] = vz
+            s[at + 6u64] = life
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn emit_particles(mut s: [f32], x: f32, y: f32, z: f32, count: u64, speed: f32) {
+    let i = 0u64
+    while i < count {
+        let a = rand01(mut s) * std.f32.TAU
+        let sp = (0.3f32 + 0.7f32 * rand01(mut s)) * speed
+        spawn_particle(mut s, x, y, z,
+                       std.f32.cos(a) * sp, 1.0f32 + rand01(mut s) * speed * 0.5f32,
+                       std.f32.sin(a) * sp, 0.35f32 + 0.4f32 * rand01(mut s))
+        i += 1u64
+    }
+}
+
+fn free_enemy(s: [f32]) -> u64 {
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] == 0.0f32 { return i }
+        i += 1u64
+    }
+    u64.MAX
+}
+
+fn free_projectile(s: [f32]) -> u64 {
+    let i = 0u64
+    while i < MAX_PROJ {
+        let at = PROJ_BASE + i * PROJ_STRIDE
+        if s[at + 4u64] == 0.0f32 { return i }
+        i += 1u64
+    }
+    u64.MAX
+}

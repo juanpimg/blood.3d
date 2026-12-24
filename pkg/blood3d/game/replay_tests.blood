@@ -1,0 +1,159 @@
+namespace blood3d.game
+
+fn scripted_input(mut s: [f32; 2048], step: u64) {
+    let phase = step % 180u64
+    s[38u64] = std.f32.sin(step.to_f32() * 0.03f32)
+    s[39u64] = std.f32.cos(step.to_f32() * 0.02f32)
+    s[40u64] = std.f32.sin(step.to_f32() * 0.05f32) * 0.8f32
+    s[41u64] = 0.5f32
+    s[42u64] = if phase < 90u64 { 1.0f32 } else { 0.0f32 }
+    s[43u64] = if phase == 20u64 { 1.0f32 } else { 0.0f32 }
+    s[44u64] = if phase == 60u64 { 1.0f32 } else { 0.0f32 }
+    s[45u64] = 2.0f32
+    s[47u64] = 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn step_no_alloc(mut s: [f32; 2048], dt: f32) {
+    step_state(mut s, dt)
+    solve_boss_legs(mut s, dt)
+    update_camera(mut s, 0.0f32, 0.0f32, dt)
+}
+
+test "replay: state_hash is identical after 600 steps in two runs" {
+    let a = [0.0f32; 2048]
+    let b = [0.0f32; 2048]
+    reset_state(mut a)
+    reset_state(mut b)
+    assert state_hash(a) == state_hash(b)
+    let i = 0u64
+    while i < 600u64 {
+        scripted_input(mut a, i)
+        scripted_input(mut b, i)
+        step_state(mut a, FIXED_DT)
+        step_state(mut b, FIXED_DT)
+        assert state_hash(a) == state_hash(b)
+        i += 1u64
+    }
+    assert state_hash(a) != 0u64
+    assert a[15u64] > 9.0f32
+}
+
+test "budget: step_state, solve_boss_legs and update_camera allocate zero heap bytes" {
+    let s = [0.0f32; 2048]
+    reset_state(mut s)
+    s[7u64] = 4.0f32
+    s[22u64] = 600.0f32
+    s[24u64] = 1.0f32
+    s[40u64] = 0.2f32
+    s[41u64] = 1.0f32
+    s[42u64] = 1.0f32
+    let i = 0u64
+    while i < 60u64 {
+        step_no_alloc(mut s, FIXED_DT)
+        i += 1u64
+    }
+    assert s[15u64] > 0.9f32
+}
+
+test "target: pick_target hits the closest live enemy box and misses otherwise" {
+    let s = [0.0f32; 2048]
+    reset_state(mut s)
+    s[ENEMY_BASE] = 0.0f32
+    s[ENEMY_BASE + 1u64] = 6.0f32
+    s[ENEMY_BASE + 4u64] = 1.0f32
+    s[ENEMY_BASE + ENEMY_STRIDE] = 0.0f32
+    s[ENEMY_BASE + ENEMY_STRIDE + 1u64] = 12.0f32
+    s[ENEMY_BASE + ENEMY_STRIDE + 4u64] = 1.0f32
+    assert pick_target(s, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32) == 0i32
+    assert pick_target(s, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, -1.0f32) == -1i32
+    s[ENEMY_BASE + 4u64] = 0.0f32
+    assert pick_target(s, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32) == 1i32
+}
+
+test "ik: solve_boss_legs is finite for reachable and out-of-reach targets" {
+    let s = [0.0f32; 2048]
+    reset_state(mut s)
+    s[7u64] = 4.0f32
+    s[22u64] = 600.0f32
+    s[24u64] = 1.0f32
+    s[25u64] = 3.0f32
+    s[26u64] = 8.0f32
+    solve_boss_legs(mut s, FIXED_DT)
+    let i = 0u64
+    while i < BOSS_LEGS {
+        let at = BOSS_LEGS_BASE + i * BOSS_LEG_STRIDE
+        assert std.f32.is_finite(s[at]) && std.f32.is_finite(s[at + 1u64])
+        assert std.f32.is_finite(s[at + 2u64]) && std.f32.is_finite(s[at + 3u64])
+        i += 1u64
+    }
+    assert i == BOSS_LEGS
+    // Difficulty inflates the stride so every foot target is well out of reach.
+    s[37u64] = 8.0f32
+    solve_boss_legs(mut s, FIXED_DT)
+    let j = 0u64
+    while j < BOSS_LEGS {
+        let at = BOSS_LEGS_BASE + j * BOSS_LEG_STRIDE
+        let dx = s[at] - s[25u64]
+        let dz = s[at + 1u64] - s[26u64]
+        assert std.f32.is_finite(s[at]) && std.f32.is_finite(s[at + 1u64])
+        assert std.f32.is_finite(s[at + 2u64]) && std.f32.is_finite(s[at + 3u64])
+        assert dx * dx + dz * dz < 36.0f32
+        j += 1u64
+    }
+    assert j == BOSS_LEGS
+}
+
+test "camera: update_camera clamps pitch and keeps yaw finite" {
+    let s = [0.0f32; 2048]
+    reset_state(mut s)
+    let i = 0u64
+    while i < 200u64 {
+        update_camera(mut s, 0.5f32, 2.0f32, FIXED_DT)
+        i += 1u64
+    }
+    assert s[18u64] <= 1.0f32 && s[18u64] >= 0.25f32
+    assert std.f32.is_finite(s[17u64])
+    let yaw_hi = s[17u64]
+    let k = 0u64
+    while k < 400u64 {
+        update_camera(mut s, 0.5f32, -2.0f32, FIXED_DT)
+        k += 1u64
+    }
+    assert s[18u64] >= 0.25f32 && s[18u64] <= 1.0f32
+    assert s[17u64] != yaw_hi
+}
+
+test "replay: all state floats stay finite and entity caps hold under stress" {
+    let s = [0.0f32; 2048]
+    reset_state(mut s)
+    let i = 0u64
+    while i < 900u64 {
+        if i == 300u64 {
+            s[7u64] = 4.0f32
+            s[22u64] = 600.0f32
+            s[24u64] = 1.0f32
+        }
+        scripted_input(mut s, i)
+        step_state(mut s, FIXED_DT)
+        i += 1u64
+    }
+    let k = 0u64
+    while k < STATE_FLOATS {
+        assert std.f32.is_finite(s[k])
+        k += 1u64
+    }
+    assert alive_particles(s) <= MAX_PART
+    assert alive_projectiles(s) <= MAX_PROJ
+    assert alive_enemies(s) <= MAX_ENEMIES
+    assert s[8u64] == 1.0f32 || s[8u64] == 3.0f32 || s[8u64] == 4.0f32
+}
+
+test "state: state_hash changes when one float bit changes" {
+    let a = [0.0f32; 2048]
+    let b = [0.0f32; 2048]
+    reset_state(mut a)
+    reset_state(mut b)
+    b[1919u64] = 1.0f32
+    assert state_hash(a) != state_hash(b)
+}

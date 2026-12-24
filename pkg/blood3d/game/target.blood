@@ -1,0 +1,131 @@
+namespace blood3d.game
+
+// Selección de objetivos mediante BVH SAH y cámara orbital determinista.
+
+/// Añade las 12 triangulaciones de una caja centrada en `(cx, cy, cz)`.
+fn push_box_triangles(mut pos: Vec<f32>, cx: f32, cy: f32, cz: f32,
+                      hx: f32, hy: f32, hz: f32) {
+    let x0 = cx - hx
+    let x1 = cx + hx
+    let y0 = cy - hy
+    let y1 = cy + hy
+    let z0 = cz - hz
+    let z1 = cz + hz
+    // Cara inferior
+    push_tri(mut pos, x0, y0, z0, x1, y0, z0, x1, y0, z1)
+    push_tri(mut pos, x0, y0, z0, x1, y0, z1, x0, y0, z1)
+    // Cara superior
+    push_tri(mut pos, x0, y1, z0, x1, y1, z0, x1, y1, z1)
+    push_tri(mut pos, x0, y1, z0, x1, y1, z1, x0, y1, z1)
+    // Frente y espalda
+    push_tri(mut pos, x0, y0, z0, x1, y0, z0, x1, y1, z0)
+    push_tri(mut pos, x0, y0, z0, x1, y1, z0, x0, y1, z0)
+    push_tri(mut pos, x0, y0, z1, x1, y0, z1, x1, y1, z1)
+    push_tri(mut pos, x0, y0, z1, x1, y1, z1, x0, y1, z1)
+    // Izquierda y derecha
+    push_tri(mut pos, x0, y0, z0, x0, y0, z1, x0, y1, z1)
+    push_tri(mut pos, x0, y0, z0, x0, y1, z1, x0, y1, z0)
+    push_tri(mut pos, x1, y0, z0, x1, y0, z1, x1, y1, z1)
+    push_tri(mut pos, x1, y0, z0, x1, y1, z1, x1, y1, z0)
+}
+
+fn push_tri(mut pos: Vec<f32>, ax: f32, ay: f32, az: f32,
+            bx: f32, by: f32, bz: f32, cx: f32, cy: f32, cz: f32) {
+    pos.push(ax); pos.push(ay); pos.push(az)
+    pos.push(bx); pos.push(by); pos.push(bz)
+    pos.push(cx); pos.push(cy); pos.push(cz)
+}
+
+/// Selecciona el enemigo vivo más cercano a lo largo del rayo usando
+/// `blood3d.pick.TriangleSoup` + `Bvh.build` + `raycast_closest` sobre sus cajas.
+/// Devuelve el índice del enemigo o `-1` si no hay impacto.
+pub fn pick_target(s: [f32], ox: f32, oy: f32, oz: f32,
+                   dx: f32, dy: f32, dz: f32) -> i32 {
+    if s.len() < ENEMY_BASE + MAX_ENEMIES * ENEMY_STRIDE { return -1i32 }
+    let pos: Vec<f32> = Vec.with_capacity(MAX_ENEMIES * 108u64)
+    let idx: Vec<u32> = Vec.new()
+    let owners: Vec<i32> = Vec.with_capacity(MAX_ENEMIES * 12u64)
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            push_box_triangles(mut pos, s[at], 0.9f32, s[at + 1u64], 0.9f32, 0.9f32, 0.9f32)
+            let t = 0u64
+            while t < 12u64 {
+                owners.push(i.to_i32())
+                t += 1u64
+            }
+        }
+        i += 1u64
+    }
+    if pos.len() == 0u64 { return -1i32 }
+    let soup = blood3d.pick.TriangleSoup.new(move pos, move idx)
+    let bvh = blood3d.pick.Bvh.build(soup)
+    let ray = math.Ray {
+        origin: math.Vec3.new(ox, oy, oz),
+        dir: math.Vec3.new(dx, dy, dz),
+    }
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    if blood3d.pick.Bvh.raycast_closest(bvh, soup, ray, 120.0f32, mut stack) is .Some(hit) {
+        return owners[hit.1.to_u64()]
+    }
+    -1i32
+}
+
+/// Variante sin asignaciones del test rayo-caja, usada por el bucle caliente.
+fn aim_enemy_hit(s: [f32], ox: f32, oy: f32, oz: f32,
+                 dx: f32, dy: f32, dz: f32) -> i32 {
+    let best_t = 40.0f32
+    let best_i = -1i32
+    let i = 0u64
+    while i < MAX_ENEMIES {
+        let at = ENEMY_BASE + i * ENEMY_STRIDE
+        if s[at + 4u64] > 0.0f32 {
+            let t = ray_box_t(ox, oy, oz, dx, dy, dz,
+                              s[at] - 0.9f32, 0.0f32, s[at + 1u64] - 0.9f32,
+                              s[at] + 0.9f32, 1.8f32, s[at + 1u64] + 0.9f32)
+            if t >= 0.0f32 && t <= best_t {
+                best_t = t
+                best_i = i.to_i32()
+            }
+        }
+        i += 1u64
+    }
+    best_i
+}
+
+fn ray_box_t(ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32,
+             x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> f32 {
+    let tmin = 0.0f32
+    let tmax = 40.0f32
+    let ix = if std.f32.abs(dx) > 1.0e-6f32 { 1.0f32 / dx } else { 1.0e30f32 }
+    let tx0 = (x0 - ox) * ix
+    let tx1 = (x1 - ox) * ix
+    let lo_x = std.f32.min(tx0, tx1)
+    let hi_x = std.f32.max(tx0, tx1)
+    tmin = std.f32.max(tmin, lo_x)
+    tmax = std.f32.min(tmax, hi_x)
+    if tmin > tmax { return -1.0f32 }
+    let iy = if std.f32.abs(dy) > 1.0e-6f32 { 1.0f32 / dy } else { 1.0e30f32 }
+    let ty0 = (y0 - oy) * iy
+    let ty1 = (y1 - oy) * iy
+    tmin = std.f32.max(tmin, std.f32.min(ty0, ty1))
+    tmax = std.f32.min(tmax, std.f32.max(ty0, ty1))
+    if tmin > tmax { return -1.0f32 }
+    let iz = if std.f32.abs(dz) > 1.0e-6f32 { 1.0f32 / dz } else { 1.0e30f32 }
+    let tz0 = (z0 - oz) * iz
+    let tz1 = (z1 - oz) * iz
+    tmin = std.f32.max(tmin, std.f32.min(tz0, tz1))
+    tmax = std.f32.min(tmax, std.f32.max(tz0, tz1))
+    if tmin > tmax { -1.0f32 } else { tmin }
+}
+
+/// Actualiza el yaw y el pitch orbitales del jugador, con pitch acotado a
+/// `[0.25, 1.0]` radianes.
+pub fn update_camera(mut s: [f32], drag_x: f32, drag_y: f32, dt: f32) {
+    if dt <= 0.0f32 || dt > 0.25f32 { return }
+    let yaw = safe_f32(s[CAM_YAW] + drag_x * 1.6f32 * dt, 0.0f32)
+    let pitch = safe_f32(s[CAM_PITCH] + drag_y * 1.6f32 * dt, 0.6f32)
+    s[CAM_YAW] = std.f32.rem_euclid(yaw + std.f32.PI, std.f32.TAU) - std.f32.PI
+    s[CAM_PITCH] = std.f32.clamp(pitch, 0.25f32, 1.0f32)
+}

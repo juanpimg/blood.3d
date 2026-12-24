@@ -35,7 +35,7 @@
 bench/browser/compare-current.sh   # blood.3d vs three.js r188 en GPU real
 tools/measure-gpu-budgets.sh       # mediciones de los presupuestos GPU-only
 tools/measure-budgets.sh           # mediciones de presupuestos CPU y tamaño
-tools/test-web-touch.sh            # smoke de Pulso de Cristal en viewport 375x667
+tools/test-web-colossus.sh         # smoke y estrés de El Coloso en viewport 375x667
 ```
 
 No se vendorean ficheros de three.js en el repo: el arnés los descarga a

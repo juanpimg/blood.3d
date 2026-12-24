@@ -1,0 +1,589 @@
+namespace web_colossus
+
+// El Coloso de Cristal — wasm shell: recursos, cámara, geometría procedural y
+// emisión de batches instanciados por el servicio `blood3d.host.web.gl.Gl`.
+//
+// Toda la simulación vive en `blood3d.game`; este módulo no tiene globales
+// mutables ni reloj propio.
+
+const VBO_ID: u32 = 1u32
+const IBO_ID: u32 = 2u32
+const SHADOW_ID: u32 = 3u32
+const TEX_ID: u32 = 4u32
+const SHADOW_PROG: u32 = 10u32
+const LIT_PROG: u32 = 11u32
+const GLOW_PROG: u32 = 12u32
+const POST_PROG: u32 = 20u32
+
+const B_FLOOR: u32 = 10u32
+const B_ENEMIES: u32 = 11u32
+const B_PLAYER: u32 = 12u32
+const B_BOSS: u32 = 13u32
+const B_LEGS: u32 = 14u32
+const B_PARTICLES: u32 = 15u32
+const B_GLOW: u32 = 16u32
+const B_RING: u32 = 17u32
+
+// Formas en el VBO/IBO compartidos: 0=cubo, 1=esfera, 2=cilindro, 3=cono, 4=toro.
+const SH_CUBE: u64 = 0u64
+const SH_SPHERE: u64 = 1u64
+const SH_CYLINDER: u64 = 2u64
+const SH_CONE: u64 = 3u64
+const SH_TORUS: u64 = 4u64
+
+/// Desplazamiento en bytes dentro del IBO de cada forma.
+fn shape_offset(shape: u64) -> u32 {
+    match shape {
+        0u64 => 0u32
+        1u64 => 144u32
+        2u64 => 1824u32
+        3u64 => 2304u32
+        4u64 => 2664u32
+        _ => 0u32
+    }
+}
+
+/// Número de índices de cada forma.
+fn shape_count(shape: u64) -> u32 {
+    match shape {
+        0u64 => 36u32
+        1u64 => 420u32
+        2u64 => 120u32
+        3u64 => 90u32
+        4u64 => 768u32
+        _ => 36u32
+    }
+}
+
+/// Escribe un f32 en little-endian en `out`.
+fn push_f32(mut out: Vec<u8>, v: f32) {
+    let bits = std.f32.to_bits(v)
+    out.push((bits & 0xFFu32).to_u8())
+    out.push(((bits >> 8u32) & 0xFFu32).to_u8())
+    out.push(((bits >> 16u32) & 0xFFu32).to_u8())
+    out.push(((bits >> 24u32) & 0xFFu32).to_u8())
+}
+
+/// Añade una instancia: mat4 column-major (rotación YXZ + escala + traslación)
+/// seguido del color RGBA por instancia (80 bytes en total).
+fn push_inst(mut out: Vec<u8>, x: f32, y: f32, z: f32,
+             sx: f32, sy: f32, sz: f32, yaw: f32, pitch: f32,
+             r: f32, g: f32, b: f32, a: f32) {
+    let (syaw, cyaw) = std.f32.sin_cos(yaw)
+    let (spitch, cpitch) = std.f32.sin_cos(pitch)
+    // columna 0 = Ry * Rx * (1,0,0) * sx
+    push_f32(mut out, cyaw * sx); push_f32(mut out, 0.0f32); push_f32(mut out, -syaw * sx)
+    push_f32(mut out, 0.0f32)
+    // columna 1 = Ry * Rx * (0,1,0) * sy
+    push_f32(mut out, syaw * spitch * sy); push_f32(mut out, cpitch * sy)
+    push_f32(mut out, cyaw * spitch * sy); push_f32(mut out, 0.0f32)
+    // columna 2 = Ry * Rx * (0,0,1) * sz
+    push_f32(mut out, -syaw * cpitch * sz); push_f32(mut out, -spitch * sz)
+    push_f32(mut out, cyaw * cpitch * sz); push_f32(mut out, 0.0f32)
+    // columna 3 = traslación
+    push_f32(mut out, x); push_f32(mut out, y); push_f32(mut out, z)
+    push_f32(mut out, 1.0f32)
+    // color de instancia
+    push_f32(mut out, r); push_f32(mut out, g); push_f32(mut out, b); push_f32(mut out, a)
+}
+
+/// Orienta un cilindro (eje Y local) desde `a` hasta `b` y lo añade a `out`.
+fn push_segment(mut out: Vec<u8>, ax: f32, ay: f32, az: f32,
+                bx: f32, by: f32, bz: f32, thick: f32,
+                r: f32, g: f32, b: f32, a: f32) {
+    let dx = bx - ax
+    let dy = by - ay
+    let dz = bz - az
+    let len = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+    if len < 0.001f32 { return }
+    let plan = std.f32.sqrt(dx * dx + dz * dz)
+    let yaw = std.f32.atan2(dx, dz)
+    let pitch = std.f32.atan2(plan, dy)
+    push_inst(mut out, (ax + bx) * 0.5f32, (ay + by) * 0.5f32, (az + bz) * 0.5f32,
+        thick, len, thick, yaw, pitch, r, g, b, a)
+}
+
+/// Textura RGBA8 de 64×64: damero rúnico de cristal cian y ámbar.
+fn runic_texture() -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(64u64 * 64u64 * 4u64)
+    let y = 0u32
+    while y < 64u32 {
+        let x = 0u32
+        while x < 64u32 {
+            let cx = x / 8u32
+            let cy = y / 8u32
+            let lx = x % 8u32
+            let ly = y % 8u32
+            let odd = (cx + cy) % 2u32 == 1u32
+            let dx = if lx >= 4u32 { lx - 4u32 } else { 4u32 - lx }
+            let dy = if ly >= 4u32 { ly - 4u32 } else { 4u32 - ly }
+            let diamond = dx + dy <= 2u32
+            let rune = ((lx == 2u32 || lx == 5u32) && ly >= 2u32 && ly <= 5u32) ||
+                (ly == 3u32 && lx >= 2u32 && lx <= 5u32)
+            let glyph = rune && (cx * 3u32 + cy * 5u32) % 3u32 == 0u32
+            let r = if glyph { 232u8 } else if diamond { 118u8 } else if odd { 44u8 } else { 30u8 }
+            let g = if glyph { 178u8 } else if diamond { 212u8 } else if odd { 86u8 } else { 58u8 }
+            let b = if glyph { 92u8 } else if diamond { 230u8 } else if odd { 106u8 } else { 78u8 }
+            out.push(r); out.push(g); out.push(b); out.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}
+
+/// Une los 5 builders en un único VBO (32 B/vértice) e IBO (u32).
+fn build_geometry() -> (Vec<u8>, Vec<u8>) {
+    let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let sphere = blood3d.geometry.sphere(0.5f32, 10u32, 8u32)
+    let cyl = blood3d.geometry.cylinder(0.5f32, 0.5f32, 1.0f32, 10u32, 1u32, false)
+    let cone = blood3d.geometry.cone(0.5f32, 1.0f32, 10u32, 1u32, false)
+    let torus = blood3d.geometry.torus(0.5f32, 0.12f32, 8u32, 16u32, std.f32.TAU)
+    let meshes = [cube, sphere, cyl, cone, torus]
+    let verts = Vec.with_capacity<u8>(32768u64)
+    let inds = Vec.with_capacity<u8>(8192u64)
+    let i = 0u64
+    while i < 5u64 {
+        let g = meshes[i]
+        let vb = g.vertices()
+        let v = 0u64
+        while v < vb.len() {
+            verts.push(vb[v])
+            v += 1u64
+        }
+        let base = g.vertex_count()
+        let ix = g.indices()
+        let k = 0u64
+        while k < ix.len() {
+            let idx = ix[k] + base
+            inds.push((idx & 0xFFu32).to_u8())
+            inds.push(((idx >> 8u32) & 0xFFu32).to_u8())
+            inds.push(((idx >> 16u32) & 0xFFu32).to_u8())
+            inds.push(((idx >> 24u32) & 0xFFu32).to_u8())
+            k += 1u64
+        }
+        i += 1u64
+    }
+    (verts, inds)
+}
+
+/// Sube textura, geometría, depth target y los 4 programas una sola vez.
+@export("blood3d_colossus_init")
+pub fn init(session: u32, w: u32, h: u32) -> u32 {
+    let _ = w
+    let _ = h
+    provide { blood3d.host.web.gl.Gl } {
+        if blood3d.host.web.gl.Gl.map_resource(session, 4u32, TEX_ID) != 0u32 { return 1u32 }
+        let p10 = blood3d.host.web.gl.Gl.create_program(
+            session, SHADOW_PROG, b"#version 300 es", b"void main(){}")
+        let p11 = blood3d.host.web.gl.Gl.create_program(
+            session, LIT_PROG, b"#version 300 es", b"void main(){}")
+        let p12 = blood3d.host.web.gl.Gl.create_program(
+            session, GLOW_PROG, b"#version 300 es", b"void main(){}")
+        let p20 = blood3d.host.web.gl.Gl.create_program(
+            session, POST_PROG, b"#version 300 es", b"void main(){}")
+        let tex = runic_texture()
+        let t = blood3d.host.web.gl.Gl.create_texture(session, TEX_ID, 64u32, 64u32, tex.view_of())
+        let (vbytes, ibytes) = build_geometry()
+        let vb = blood3d.host.web.gl.Gl.create_array_buffer(session, VBO_ID, vbytes.view_of())
+        let ib = blood3d.host.web.gl.Gl.create_index_buffer(session, IBO_ID, ibytes.view_of())
+        let dt = blood3d.host.web.gl.Gl.create_depth_target(session, SHADOW_ID, 1024u32)
+        if p10 == 0u32 || p11 == 0u32 || p12 == 0u32 || p20 == 0u32 { return 0u32 }
+        if t == 0u32 || vb == 0u32 || ib == 0u32 || dt == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Reinicia la simulación determinista.
+@export("blood3d_colossus_reset")
+pub fn reset(mut s: [f32]) -> u32 {
+    blood3d.game.reset_state(mut s)
+}
+
+/// Avanza un paso fijo: cámara orbital, IK de patas y simulación.
+@export("blood3d_colossus_step")
+pub fn step(mut s: [f32], dt: f32) -> u32 {
+    if s.len() < blood3d.game.STATE_FLOATS { return 1u32 }
+    blood3d.game.update_camera(mut s, s[40u64] * 0.06f32, 0.0f32, dt)
+    blood3d.game.solve_boss_legs(mut s, dt)
+    blood3d.game.step_state(mut s, dt)
+    if blood3d.game.state_hash(s) == 0u64 { return 2u32 }
+    0u32
+}
+
+/// Emite un batch instanciado: sube su stream, fija el color y dibuja la forma.
+fn draw_batch(session: u32, prog: u32, id: u32, data: [u8], shape: u64,
+              count: u32, color: [f32; 3]) needs { blood3d.host.web.gl.Gl } {
+    if count == 0u32 { return }
+    if prog == LIT_PROG || prog == GLOW_PROG {
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", color)
+    }
+    let inst = blood3d.host.web.gl.Gl.create_instance_buffer(session, id, data)
+    blood3d.host.web.gl.Gl.bind_instanced(session, prog, VBO_ID, IBO_ID, inst, 0u32, 32u32)
+    blood3d.host.web.gl.Gl.draw_elements_instanced(session,
+        shape_count(shape), shape_offset(shape), count)
+}
+
+/// Construye la arena y los pilares de cristal (forma cubo).
+fn batch_floor() -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(40u64 * 80u64)
+    let n = 0u32
+    push_inst(mut out, 0.0f32, -0.5f32, 0.0f32, 30.0f32, 1.0f32, 30.0f32,
+        0.0f32, 0.0f32, 0.14f32, 0.24f32, 0.34f32, 1.0f32)
+    n += 1u32
+    push_inst(mut out, 0.0f32, 0.7f32, -15.2f32, 30.6f32, 1.4f32, 0.6f32,
+        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
+    push_inst(mut out, 0.0f32, 0.7f32, 15.2f32, 30.6f32, 1.4f32, 0.6f32,
+        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
+    push_inst(mut out, -15.2f32, 0.7f32, 0.0f32, 0.6f32, 1.4f32, 30.6f32,
+        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
+    push_inst(mut out, 15.2f32, 0.7f32, 0.0f32, 0.6f32, 1.4f32, 30.6f32,
+        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
+    n += 4u32
+    let i = 0u64
+    while i < 8u64 {
+        let a = i.to_f32() * (std.f32.TAU / 8.0f32) + 0.39f32
+        let px = std.f32.cos(a) * 13.2f32
+        let pz = std.f32.sin(a) * 13.2f32
+        let tall = 2.8f32 + (i % 3u64).to_f32() * 0.9f32
+        push_inst(mut out, px, tall * 0.5f32, pz, 0.8f32, tall, 0.8f32,
+            a, 0.0f32, 0.32f32, 0.78f32, 0.92f32, 1.0f32)
+        n += 1u32
+        i += 1u64
+    }
+    (out, n)
+}
+
+/// Enemigos vivos (forma cono, 3 variedades por `kind`).
+fn batch_enemies(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(64u64 * 80u64)
+    let n = 0u32
+    let i = 0u64
+    while i < blood3d.game.MAX_ENEMIES {
+        let at = blood3d.game.ENEMY_BASE + i * blood3d.game.ENEMY_STRIDE
+        if at + 5u64 < s.len() && s[at + 4u64] > 0.5f32 {
+            let kind = s[at + 5u64]
+            let phase = s[at + 3u64]
+            let h = 1.2f32 + kind * 0.35f32
+            let rad = 0.65f32 + kind * 0.18f32
+            let bob = 0.10f32 * std.f32.sin(phase * 3.0f32)
+            let cr = if kind < 0.5f32 { 0.32f32 } else if kind < 1.5f32 { 0.66f32 } else { 0.98f32 }
+            let cg = if kind < 0.5f32 { 0.88f32 } else if kind < 1.5f32 { 0.46f32 } else { 0.62f32 }
+            let cb = if kind < 0.5f32 { 1.00f32 } else if kind < 1.5f32 { 0.96f32 } else { 0.24f32 }
+            push_inst(mut out, s[at], h * 0.5f32 + bob, s[at + 1u64],
+                rad, h, rad, phase, 0.08f32 * std.f32.sin(phase * 2.0f32),
+                cr, cg, cb, 1.0f32)
+            n += 1u32
+        }
+        i += 1u64
+    }
+    (out, n)
+}
+
+/// Jugador articulado (forma cilindro): torso, cabeza, brazos, piernas, arma.
+fn batch_player(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(16u64 * 80u64)
+    let n = 0u32
+    let px = s[0u64]
+    let pz = s[1u64]
+    let yaw = s[2u64]
+    let t = s[15u64]
+    let swing = 0.35f32 * std.f32.sin(t * 10.0f32)
+    let cy = std.f32.cos(yaw)
+    let sy = std.f32.sin(yaw)
+    let rx = cy
+    let rz = -sy
+    let fx = sy
+    let fz = cy
+    let flash = if s[11u64] > 0.0f32 { 1.0f32 } else { 0.0f32 }
+    let cr = 0.32f32 + flash * 0.68f32
+    let cg = 0.86f32 + flash * 0.14f32
+    let cb = 1.0f32
+    push_inst(mut out, px, 1.05f32, pz, 0.46f32, 0.92f32, 0.34f32,
+        yaw, 0.0f32, cr, cg, cb, 1.0f32)
+    push_inst(mut out, px, 1.78f32, pz, 0.34f32, 0.44f32, 0.34f32,
+        yaw, 0.0f32, 0.85f32, 0.96f32, 1.0f32, 1.0f32)
+    n += 2u32
+    let side = 0u64
+    while side < 2u64 {
+        let sgn = if side == 0u64 { -1.0f32 } else { 1.0f32 }
+        let sw = swing * sgn
+        push_inst(mut out,
+            px + rx * 0.55f32 * sgn + fx * sw * 0.25f32, 1.08f32,
+            pz + rz * 0.55f32 * sgn + fz * sw * 0.25f32,
+            0.15f32, 0.76f32, 0.15f32, yaw, sw, cr, cg, cb, 1.0f32)
+        push_inst(mut out,
+            px + rx * 0.22f32 * sgn - fx * sw * 0.35f32, 0.42f32,
+            pz + rz * 0.22f32 * sgn - fz * sw * 0.35f32,
+            0.18f32, 0.82f32, 0.18f32, yaw, -sw, 0.24f32, 0.58f32, 0.74f32, 1.0f32)
+        n += 2u32
+        side += 1u64
+    }
+    // Cañón de cristal apuntando hacia delante.
+    push_inst(mut out, px + fx * 0.62f32, 1.18f32, pz + fz * 0.62f32,
+        0.14f32, 0.92f32, 0.14f32, yaw, 1.40f32, 0.98f32, 0.72f32, 0.28f32, 1.0f32)
+    n += 1u32
+    (out, n)
+}
+
+/// Núcleo y corona del Coloso (forma esfera).
+fn batch_boss(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(12u64 * 80u64)
+    let n = 0u32
+    let bx = s[25u64]
+    let bz = s[26u64]
+    let boss_hp = s[22u64]
+    let phase = s[24u64]
+    let t = s[15u64]
+    if boss_hp > 0.5f32 {
+        let cr = if phase < 1.5f32 { 0.36f32 } else if phase < 2.5f32 { 0.96f32 } else { 1.0f32 }
+        let cg = if phase < 1.5f32 { 0.86f32 } else if phase < 2.5f32 { 0.68f32 } else { 0.32f32 }
+        let cb = if phase < 1.5f32 { 1.00f32 } else if phase < 2.5f32 { 0.28f32 } else { 0.24f32 }
+        push_inst(mut out, bx, 2.8f32 + 0.2f32 * std.f32.sin(t * 2.0f32), bz,
+            2.5f32, 2.5f32, 2.5f32, t * 0.4f32, 0.0f32, cr, cg, cb, 1.0f32)
+        n += 1u32
+        let i = 0u64
+        while i < 4u64 {
+            let a = i.to_f32() * (std.f32.TAU / 4.0f32) + t * 0.3f32
+            push_inst(mut out, bx + std.f32.cos(a) * 1.9f32, 4.1f32,
+                bz + std.f32.sin(a) * 1.9f32,
+                0.65f32, 1.5f32, 0.65f32, a, 0.18f32,
+                cr * 0.9f32, cg * 0.9f32, cb * 0.9f32, 1.0f32)
+            n += 1u32
+            i += 1u64
+        }
+    }
+    (out, n)
+}
+
+/// 8 patas IK del jefe, dos segmentos por pata (forma cilindro).
+fn batch_legs(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(24u64 * 80u64)
+    let n = 0u32
+    let bx = s[25u64]
+    let bz = s[26u64]
+    let t = s[15u64]
+    let i = 0u64
+    while i < blood3d.game.BOSS_LEGS {
+        let at = blood3d.game.BOSS_LEGS_BASE + i * blood3d.game.BOSS_LEG_STRIDE
+        if at + 3u64 >= s.len() { break }
+        let a = i.to_f32() * (std.f32.TAU / 8.0f32) + 0.2f32 * std.f32.sin(t * 2.0f32 + i.to_f32())
+        let hx = bx + std.f32.cos(a) * 0.9f32
+        let hz = bz + std.f32.sin(a) * 0.9f32
+        let jx = s[at + 2u64]
+        let jz = s[at + 3u64]
+        let fx = s[at]
+        let fz = s[at + 1u64]
+        push_segment(mut out, hx, 2.4f32, hz, jx, 1.35f32, jz, 0.30f32,
+            0.30f32, 0.74f32, 0.90f32, 1.0f32)
+        push_segment(mut out, jx, 1.35f32, jz, fx, 0.12f32, fz, 0.22f32,
+            0.88f32, 0.70f32, 0.36f32, 1.0f32)
+        n += 2u32
+        i += 1u64
+    }
+    (out, n)
+}
+
+/// Partículas vivas (forma cubo, esquirlas).
+fn batch_particles(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(160u64 * 80u64)
+    let n = 0u32
+    let i = 0u64
+    while i < blood3d.game.MAX_PART {
+        let at = blood3d.game.PART_BASE + i * blood3d.game.PART_STRIDE
+        if at + 6u64 < s.len() && s[at + 6u64] > 0.0f32 {
+            let life = std.f32.clamp(s[at + 6u64], 0.0f32, 1.0f32)
+            let sz = 0.10f32 + life * 0.22f32
+            push_inst(mut out, s[at], s[at + 1u64], s[at + 2u64],
+                sz, sz, sz, s[at + 3u64], 0.0f32,
+                0.45f32 + life * 0.55f32, 0.80f32, 1.0f32, life)
+            n += 1u32
+        }
+        i += 1u64
+    }
+    (out, n)
+}
+
+/// Proyectiles, cristales, familiar y objetivo señalado (esferas aditivas).
+fn batch_glow(s: [f32], mark_x: f32, mark_z: f32, marked: bool) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(180u64 * 80u64)
+    let n = 0u32
+    let t = s[15u64]
+    let i = 0u64
+    while i < blood3d.game.MAX_PROJ {
+        let at = blood3d.game.PROJ_BASE + i * blood3d.game.PROJ_STRIDE
+        if at + 4u64 < s.len() && s[at + 4u64] > 0.5f32 {
+            let amber = s[at + 5u64] > 0.5f32
+            push_inst(mut out, s[at], 1.0f32, s[at + 1u64],
+                0.32f32, 0.32f32, 0.32f32, t * 6.0f32, 0.0f32,
+                if amber { 1.0f32 } else { 0.42f32 },
+                if amber { 0.72f32 } else { 0.94f32 },
+                if amber { 0.24f32 } else { 1.0f32 }, 1.0f32)
+            n += 1u32
+        }
+        i += 1u64
+    }
+    let k = 0u64
+    while k < 32u64 {
+        let at = 1920u64 + k * 4u64
+        if at + 2u64 < s.len() && s[at + 2u64] > 0.5f32 {
+            let bob = 0.55f32 + 0.18f32 * std.f32.sin(t * 4.0f32 + k.to_f32())
+            push_inst(mut out, s[at], bob, s[at + 1u64],
+                0.36f32, 0.62f32, 0.36f32, t * 2.0f32 + k.to_f32(), 0.0f32,
+                1.0f32, 0.74f32, 0.24f32, 0.95f32)
+            n += 1u32
+        }
+        k += 1u64
+    }
+    // Aliado espectral (glTF companion orbita al jugador).
+    push_inst(mut out, s[33u64], 1.55f32 + 0.20f32 * std.f32.sin(t * 3.0f32), s[34u64],
+        0.32f32, 0.52f32, 0.32f32, s[35u64], 0.0f32,
+        0.44f32, 0.92f32, 1.0f32, 0.85f32)
+    n += 1u32
+    if marked {
+        push_inst(mut out, mark_x, 1.5f32, mark_z,
+            1.05f32, 0.10f32, 1.05f32, t * 3.0f32, 0.0f32,
+            1.0f32, 0.82f32, 0.30f32, 0.85f32)
+        n += 1u32
+    }
+    (out, n)
+}
+
+/// Anillos de energía y halo del aliado (toro aditivo).
+fn batch_rings(s: [f32]) -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(12u64 * 80u64)
+    let n = 0u32
+    let t = s[15u64]
+    push_inst(mut out, 0.0f32, 0.06f32, 0.0f32,
+        24.0f32, 0.12f32, 24.0f32, 0.0f32, 0.0f32,
+        0.20f32, 0.78f32, 1.0f32, 0.45f32)
+    n += 1u32
+    let bx = s[25u64]
+    let bz = s[26u64]
+    if s[22u64] > 0.5f32 {
+        let pulse = 1.0f32 + 0.08f32 * std.f32.sin(t * 3.0f32)
+        push_inst(mut out, bx, 0.10f32, bz,
+            8.0f32 * pulse, 0.14f32, 8.0f32 * pulse, t * 0.4f32, 0.0f32,
+            1.0f32, 0.62f32, 0.22f32, 0.65f32)
+        n += 1u32
+    }
+    push_inst(mut out, s[33u64], 1.2f32 + 0.2f32 * std.f32.sin(t * 3.0f32), s[34u64],
+        1.2f32, 0.10f32, 1.2f32, s[35u64], 0.0f32,
+        0.36f32, 0.90f32, 1.0f32, 0.70f32)
+    n += 1u32
+    (out, n)
+}
+
+/// Dibuja el frame en 3 pasadas (shadow, lit+glow, post) con ≤ 14 draws.
+@export("blood3d_colossus_draw")
+pub fn draw(mut s: [f32], session: u32, w: u32, h: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if s.len() < blood3d.game.STATE_FLOATS { return 0u32 }
+        let t = s[15u64]
+        let px = s[0u64]
+        let pz = s[1u64]
+        let yaw = s[17u64]
+        let pitch = s[18u64]
+        let shake = s[32u64]
+        let dist = 19.0f32
+        let horiz = std.f32.cos(pitch) * dist
+        let jitter = shake * 0.35f32
+        let eye: [f32; 3] = [
+            px + std.f32.sin(yaw) * horiz + jitter * std.f32.sin(t * 47.0f32),
+            2.0f32 + std.f32.sin(pitch) * dist + jitter * std.f32.cos(t * 53.0f32),
+            pz - std.f32.cos(yaw) * horiz,
+        ]
+        let target: [f32; 3] = [px, 1.1f32, pz + 1.5f32]
+        let cam = blood3d.render.cpu.SceneCamera.perspective(
+            0.95f32, w.to_f32() / if h > 0u32 { h.to_f32() } else { 1.0f32 },
+            0.1f32, 160.0f32, eye, target)
+        let vp = blood3d.host.web.gl.mat4_floats(cam.view_proj)
+        let lightdir: [f32; 3] = [0.35f32, 0.82f32, 0.45f32]
+        let le = math.Vec3.new(lightdir[0u64], lightdir[1u64], lightdir[2u64])
+            .normalize_or_zero().scale(46.0f32)
+        let lv = math.Mat4.look_at_rh(le, math.Vec3.ZERO, math.Vec3.Y)
+        let lp = math.Mat4.orthographic_rh_zo(-22.0f32, 22.0f32, -22.0f32, 22.0f32, 1.0f32, 110.0f32)
+        let lvp = blood3d.host.web.gl.mat4_floats(math.Mat4.mul(lp, lv))
+
+        // Selección BVH: resalta con un anillo al enemigo bajo la mira.
+        let dirx = target[0u64] - eye[0u64]
+        let diry = target[1u64] - eye[1u64]
+        let dirz = target[2u64] - eye[2u64]
+        let dlen = std.f32.sqrt(dirx * dirx + diry * diry + dirz * dirz)
+        let picked = blood3d.game.pick_target(s, eye[0u64], eye[1u64], eye[2u64],
+            dirx / dlen, diry / dlen, dirz / dlen)
+        let mark_x = if picked >= 0i32 {
+            s[blood3d.game.ENEMY_BASE + picked.to_u64() * blood3d.game.ENEMY_STRIDE]
+        } else { 0.0f32 }
+        let mark_z = if picked >= 0i32 {
+            s[blood3d.game.ENEMY_BASE + picked.to_u64() * blood3d.game.ENEMY_STRIDE + 1u64]
+        } else { 0.0f32 }
+
+        let (enemies, n_enemies) = batch_enemies(s)
+        let (player, n_player) = batch_player(s)
+        let (boss, n_boss) = batch_boss(s)
+        let (legs, n_legs) = batch_legs(s)
+
+        // Pasada 1: profundidad desde la luz (solo sombreadores sólidos).
+        blood3d.host.web.gl.Gl.begin_depth_pass(session, SHADOW_ID)
+        blood3d.host.web.gl.Gl.set_mat4(session, SHADOW_PROG, b"light_view_proj", lvp)
+        draw_batch(session, SHADOW_PROG, B_ENEMIES, enemies.view_of(), SH_CONE, n_enemies, [1.0f32; 3])
+        draw_batch(session, SHADOW_PROG, B_PLAYER, player.view_of(), SH_CYLINDER, n_player, [1.0f32; 3])
+        draw_batch(session, SHADOW_PROG, B_BOSS, boss.view_of(), SH_SPHERE, n_boss, [1.0f32; 3])
+        draw_batch(session, SHADOW_PROG, B_LEGS, legs.view_of(), SH_CYLINDER, n_legs, [1.0f32; 3])
+        blood3d.host.web.gl.Gl.end_depth_pass(session, SHADOW_ID)
+
+        // Pasada 2: color con textura, PCF, niebla y rim light.
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.039f32, 0.051f32, 0.090f32, 1.0f32)
+        blood3d.host.web.gl.Gl.set_mat4(session, LIT_PROG, b"view_proj", vp)
+        blood3d.host.web.gl.Gl.set_mat4(session, LIT_PROG, b"light_view_proj", lvp)
+        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"light_dir", lightdir)
+        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"cam_pos", eye)
+        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"fog_color", [0.035f32, 0.06f32, 0.11f32])
+        blood3d.host.web.gl.Gl.set_float(session, LIT_PROG, b"fog_density", 0.016f32)
+        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"rim_color", [0.28f32, 0.86f32, 1.0f32])
+        blood3d.host.web.gl.Gl.set_float(session, LIT_PROG, b"time", t)
+        blood3d.host.web.gl.Gl.bind_texture(session, LIT_PROG, b"base_map", TEX_ID, 0u32)
+        blood3d.host.web.gl.Gl.bind_depth_texture(session, LIT_PROG, b"shadow_map", SHADOW_ID)
+
+        let (floor, n_floor) = batch_floor()
+        let (parts, n_parts) = batch_particles(s)
+        draw_batch(session, LIT_PROG, B_FLOOR, floor.view_of(), SH_CUBE, n_floor,
+            [1.35f32, 1.45f32, 1.60f32])
+        draw_batch(session, LIT_PROG, B_ENEMIES, enemies.view_of(), SH_CONE, n_enemies, [1.0f32; 3])
+        draw_batch(session, LIT_PROG, B_PLAYER, player.view_of(), SH_CYLINDER, n_player, [1.0f32; 3])
+        draw_batch(session, LIT_PROG, B_BOSS, boss.view_of(), SH_SPHERE, n_boss, [1.0f32; 3])
+        draw_batch(session, LIT_PROG, B_LEGS, legs.view_of(), SH_CYLINDER, n_legs, [1.0f32; 3])
+        draw_batch(session, LIT_PROG, B_PARTICLES, parts.view_of(), SH_CUBE, n_parts, [1.0f32; 3])
+
+        // Glow aditivo: proyectiles, cristales, familiar, objetivo y anillos.
+        blood3d.host.web.gl.Gl.set_mat4(session, GLOW_PROG, b"view_proj", vp)
+        blood3d.host.web.gl.Gl.set_vec3(session, GLOW_PROG, b"cam_pos", eye)
+        let (glow, n_glow) = batch_glow(s, mark_x, mark_z, picked >= 0i32)
+        let (rings, n_rings) = batch_rings(s)
+        draw_batch(session, GLOW_PROG, B_GLOW, glow.view_of(), SH_SPHERE, n_glow, [1.0f32; 3])
+        draw_batch(session, GLOW_PROG, B_RING, rings.view_of(), SH_TORUS, n_rings, [1.0f32; 3])
+
+        // Pasada 3: post-proceso (uniformes desde Blood al programa 20).
+        blood3d.host.web.gl.Gl.set_float(session, POST_PROG, b"hit_flash", s[29u64])
+        blood3d.host.web.gl.Gl.set_float(session, POST_PROG, b"shake", shake)
+        blood3d.host.web.gl.Gl.set_float(session, POST_PROG, b"time", t)
+        blood3d.host.web.gl.Gl.end_frame(session)
+        blood3d.host.web.gl.Gl.draw_calls(session)
+    }
+}
+
+/// Decodifica `skinned.glb` con `blood3d.loaders.gltf.decode` y devuelve el
+/// número de pistas de animación; 0 si el fichero está corrupto.
+@export("blood3d_colossus_load_gltf")
+pub fn load_gltf(bytes: [u8]) -> u32 {
+    if bytes.len() == 0u64 { return 0u32 }
+    let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+        try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
+        catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+    if decoded is .Ok(g) { return g.animations.len().to_u32() }
+    0u32
+}
+
+/// Entry point requerido por el manifiesto.
+pub fn main() -> u8 { 0u8 }

@@ -10,18 +10,93 @@
 | Target | nativo + wasm |
 | Runtime | math |
 | Entry | — |
-| Deps | math |
+| Deps | math, blood3d.pick, blood3d.animation |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/game/AGENTS.md](../../pkg/blood3d/game/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 26 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/game/boss.blood`
+
+### `pub fn solve_boss_legs(mut s: [f32], dt: f32)`
+
+Resuelve las 8 patas del jefe con `blood3d.animation.solve_ccdik` hacia
+puntos de apoyo alrededor del jefe y escribe `BOSS_LEGS_BASE`.
+Los objetivos fuera de alcance se estiran al máximo sin producir NaN.
+
+## `pkg/blood3d/game/sim.blood`
+
+### `pub fn step_state(mut s: [f32], dt: f32)`
+
+Avanza un paso fijo `dt` de la simulación cuando `phase_state == 1` (play).
+Ignora `dt <= 0` o `dt > 0.25`; en pausa, game over o victoria no simula.
 
 ## `pkg/blood3d/game/state.blood`
+
+### `pub const BOSS_LEGS: u64`
+
+Número de patas del Coloso.
+
+### `pub const BOSS_LEGS_BASE: u64`
+
+Base de la tabla de patas del jefe.
+
+### `pub const BOSS_LEG_STRIDE: u64`
+
+Floats por pata: foot_x, foot_z, joint_x, joint_z.
+
+### `pub const CRYS_BASE: u64`
+
+Base de la tabla de cristales recogibles (x, z, alive, valor).
+
+### `pub const CRYS_STRIDE: u64`
+
+Floats por cristal.
+
+### `pub const ENEMY_BASE: u64`
+
+Base de la tabla de enemigos.
+
+### `pub const ENEMY_STRIDE: u64`
+
+Floats por enemigo: x, z, hp, phase, alive, kind, speed, attack_cd.
 
 ### `pub const FIXED_DT: f32`
 
 Paso fijo de simulación, en segundos.
+
+### `pub const MAX_CRYS: u64`
+
+Número máximo de cristales en el suelo.
+
+### `pub const MAX_ENEMIES: u64`
+
+Número máximo de enemigos simultáneos.
+
+### `pub const MAX_PART: u64`
+
+Número máximo de partículas simultáneas.
+
+### `pub const MAX_PROJ: u64`
+
+Número máximo de proyectiles simultáneos.
+
+### `pub const PART_BASE: u64`
+
+Base de la tabla de partículas.
+
+### `pub const PART_STRIDE: u64`
+
+Floats por partícula: x, y, z, vx, vy, vz, life.
+
+### `pub const PROJ_BASE: u64`
+
+Base de la tabla de proyectiles.
+
+### `pub const PROJ_STRIDE: u64`
+
+Floats por proyectil: x, z, vx, vz, alive, kind.
 
 ### `pub const STATE_FLOATS: u64`
 
@@ -29,7 +104,11 @@ Tamaño del buffer de estado compartido con el host (en floats).
 
 ### `pub fn alive_enemies(s: [f32]) -> u32`
 
-Devuelve el número de enemigos vivos.
+Devuelve el número de enemigos vivos en la tabla de estados.
+
+### `pub fn alive_particles(s: [f32]) -> u32`
+
+Devuelve el número de partículas vivas.
 
 ### `pub fn alive_projectiles(s: [f32]) -> u32`
 
@@ -37,8 +116,21 @@ Devuelve el número de proyectiles vivos.
 
 ### `pub fn reset_state(mut s: [f32]) -> u32`
 
-Reinicia el juego con la semilla fija y devuelve 0.
+Reinicia el estado canónico del Coloso con la semilla fija y devuelve 0.
 
-### `pub fn step_state(mut s: [f32], dt: f32)`
+### `pub fn state_hash(s: [f32]) -> u64`
 
-Avanza un paso fijo `dt` de simulación.
+Hash FNV-1a de 64 bits sobre los bits IEEE-754 de todos los floats del estado.
+
+## `pkg/blood3d/game/target.blood`
+
+### `pub fn pick_target(s: [f32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> i32`
+
+Selecciona el enemigo vivo más cercano a lo largo del rayo usando
+`blood3d.pick.TriangleSoup` + `Bvh.build` + `raycast_closest` sobre sus cajas.
+Devuelve el índice del enemigo o `-1` si no hay impacto.
+
+### `pub fn update_camera(mut s: [f32], drag_x: f32, drag_y: f32, dt: f32)`
+
+Actualiza el yaw y el pitch orbitales del jugador, con pitch acotado a
+`[0.25, 1.0]` radianes.
