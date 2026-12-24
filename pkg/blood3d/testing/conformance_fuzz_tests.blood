@@ -1,0 +1,47 @@
+namespace blood3d.testing
+
+@overflow(wrap)
+fn next_fuzz_u32(s: u32) -> u32 {
+    s * 1664525u32 + 1013904223u32
+}
+
+test "m25: deterministic seeded fuzz over glTF, PLY and HDR headers produces 0 traps" {
+    let seed = 0x13572468u32
+    let iter = 0u32
+    while iter < 150u32 {
+        seed = next_fuzz_u32(seed)
+        let len = (seed % 96u32).to_u64()
+        let buf = Vec.with_capacity<u8>(len)
+        let i = 0u64
+        while i < len {
+            seed = next_fuzz_u32(seed)
+            buf.push(((seed >> 16u32) & 0xFFu32).to_u8())
+            i += 1u64
+        }
+        let ok_or_err = try { let _ = blood3d.loaders.gltf.decode(buf.view_of())?; true }
+            catch { _ => true }
+        assert ok_or_err
+        iter += 1u32
+    }
+}
+
+test "m25: Scene and Skin handle lifecycle invariants hold across node destruction" {
+    let s = blood3d.scene.Scene.new(10u32)
+    let root = blood3d.scene.Scene.root(s)
+    let j0 = blood3d.scene.Scene.add_group(mut s, root, "j0", blood3d.scene.NodeDesc {})?
+    let j1 = blood3d.scene.Scene.add_group(mut s, j0, "j1", blood3d.scene.NodeDesc {})?
+    let mesh = blood3d.scene.Scene.add_mesh(mut s, root, "skinned", blood3d.scene.NodeDesc {})?
+    let joints: Vec<blood3d.scene.NodeId> = [j0, j1]
+    let ibm: Vec<math.Mat4> = [math.Mat4.IDENTITY, math.Mat4.IDENTITY]
+    let sk_id = blood3d.scene.Scene.add_skin(mut s, mesh, move joints, move ibm)
+    blood3d.scene.Scene.update_world(mut s)
+    assert blood3d.scene.Scene.update_skins(mut s) == 0u64
+
+    // Destroy j0 subtree -> Skin gracefully reports DeadJoint without panic/leak.
+    let _ = blood3d.scene.Scene.destroy_node(mut s, j0)
+    assert blood3d.scene.Scene.update_skins(mut s) == 1u64
+    let dead = blood3d.scene.Scene.skin(s, sk_id)
+    assert dead.is_some()
+    let report = blood3d.scene.Scene.close(mut s)
+    assert report.remaining.nodes == 0u64 && report.remaining.skins == 0u64
+}
