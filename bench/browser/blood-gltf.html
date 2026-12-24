@@ -46,6 +46,24 @@ try {
   new Float32Array(e.memory.buffer, vpPtr, 16).set(vp);
   const stash = e.blood3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16) >>> 0;
   if (!stash) throw new Error('gltf load failed');
+  // The browser decodes the PNG: that is what keeps the wasm small.
+  let textured = 0;
+  if (e.blood3d_gltf_image_count(ptr, glb.length) >>> 0 > 0) {
+    const n = e.blood3d_gltf_image_into(ptr, glb.length, 0, 0, 0) >>> 0; // size probe
+    const dst = e.blood_alloc(200000, 4) >>> 0;
+    const got = e.blood3d_gltf_image_into(ptr, glb.length, 0, dst, 200000) >>> 0;
+    if (got) {
+      const png = new Uint8Array(e.memory.buffer, dst, got).slice();
+      const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+      const cv = document.createElement('canvas');
+      cv.width = bmp.width; cv.height = bmp.height;
+      const ctx = cv.getContext('2d');
+      ctx.drawImage(bmp, 0, 0);
+      const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+      textured = glHost.gl_stash_texture(session, stash, bmp.width, bmp.height, data) >>> 0;
+    }
+    console.log('image bytes', n, 'copied', got, 'textured', textured);
+  }
   const frame = () => e.blood3d_gltf_draw(session, stash) >>> 0;
 
   for (let i = 0; i < WARMUP; i++) frame();
@@ -71,6 +89,7 @@ try {
   times.sort((a, b) => a - b);
   const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
   const sum = times.reduce((a, b) => a + b, 0);
+  const litPixels = verify();
   // Isolation: same buffers, same draw count, three shaders.
   const variants = [
     { name: 'lit (mat3 + normalize + dot)', p50: null, pixels: 0 },
@@ -84,7 +103,6 @@ try {
     variants[v].p50 = +glHost.gl_variant_bench(session, stash, v, 30).toFixed(2);
     variants[v].pixels = glHost.gl_count_lit_pixels(session);
   }
-  const litPixels = verify();
   {
     const gl = canvas.getContext('webgl2');
     const px = new Uint8Array(4);
@@ -96,6 +114,7 @@ try {
   report({
     lit_pixels: litPixels,
     variants,
+    textured,
     engine: 'blood.3d',
     scene: 'gltf-grid',
     asset_bytes: glb.length,

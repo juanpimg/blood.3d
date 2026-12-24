@@ -10,7 +10,8 @@ Añadir el decode de imágenes al loader glTF sube el wasm del ejemplo:
 | Artefacto | crudo | brotli |
 |---|---:|---:|
 | `web-gltf.wasm` sin texturas | ~233 KB | — |
-| `web-gltf.wasm` con `pkg/image` | **1 050 728 B** | **292 181 B** |
+| `web-gltf.wasm` con `pkg/image` | 1 050 728 B | 292 181 B |
+| **`web-gltf.wasm` con la textura y sin decoder** | **290 526 B** | **72 274 B** |
 
 Y el motor de referencia:
 
@@ -19,11 +20,17 @@ Y el motor de referencia:
 | `three.module.min.js` r188 | 76 116 B |
 | blood.3d (core + escena + GPU + **decodificadores de imagen**) | 292 181 B |
 
-Es decir: **con texturas, blood.3d deja de ganar en tamaño** (292 KB frente a
-76 KB). Confirma lo que el recon de assets ya avisaba: decodificar PNG y JPEG
-cuesta más que todo el resto del motor. La respuesta correcta es mover los
-decodificadores a paquetes por formato, como dice el roadmap en M16, en vez de
-meterlos en el núcleo del ejemplo.
+Es decir: **con el decoder dentro, blood.3d dejaba de ganar en tamaño** (292 KB
+frente a 76 KB).
+
+**Arreglado sacando el decoder del wasm.** El loader entrega ahora
+`ImageBytes` (los bytes PNG tal cual) y **el navegador decodifica** con su
+propio `createImageBitmap`. Resultado: el wasm vuelve a **72 274 B brotli**,
+por debajo de los 76 116 B de three.js, y sigue mostrando la textura.
+
+Es la misma decisión que toma three.js: no lleva un decoder, usa el del
+navegador. Los hosts nativos decodificarán offline o enlazarán `pkg/image`
+ellos mismos, que es lo que dice M16 para los formatos por paquete.
 
 ## Tamaño del motor
 
@@ -305,12 +312,16 @@ rasterizado con 900 cubos, o menos con 300).
 Mismo `grid.glb`, **misma view-projection** (`bench/browser/cam.js`) y la misma
 cobertura verificada, 640x360, 30 frames:
 
+Con textura en los dos (el corpus lleva un PNG de cuadros embebido, y blood.3d
+lo decodifica con el navegador):
+
 | Motor | p50 | p95 | Draws | Píxeles dibujados | ns por píxel |
 |---|---:|---:|---:|---:|---:|
 | **blood.3d** | **2,50 ms** | 2,60 ms | **1** | **58 362** | 42,8 |
-| three.js | 3,50 ms | 4,30 ms | 300 | **58 362** | 60,0 |
+| three.js | 3,50–3,60 ms | 4,30–4,50 ms | 300 | **58 362** | 60,0 |
 
-**Con los mismos píxeles y la misma matriz, blood.3d es un 29 % más rápido**
+**Con los mismos píxeles, la misma matriz y la misma textura, blood.3d es un
+~31 % más rápido**
 (2,50 frente a 3,50 ms) y **un 29 % más eficiente por píxel** (42,8 frente a 60,0
 ns). Es la primera fila del documento en la que las dos partes dibujan
 exactamente lo mismo.

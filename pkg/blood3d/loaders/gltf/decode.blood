@@ -220,31 +220,28 @@ fn sequential(count: u64) -> Vec<u32> {
     out
 }
 
-/// Decodes one image from its buffer view.
+/// Copies the still-encoded bytes of one image.
 ///
-/// glTF embeds PNG or JPEG; anything else is refused rather than guessed. A
-/// failed decode yields a 1x1 white image so a broken texture cannot take the
-/// whole model down, and the material keeps its base colour.
-fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> Image {
+/// No decoding here on purpose: the host already has a PNG/JPEG decoder, and
+/// carrying one in wasm cost 292 KB brotli.
+fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes {
+    let kind = match img.mimeType ?? "" {
+        "image/jpeg" => 1u32
+        "image/png" => 0u32
+        _ => 2u32
+    }
+    let out = Vec.with_capacity<u8>(0u64)
     if img.bufferView is .Some(v) && v.to_u64() < raw.bufferViews.len() {
         let view = raw.bufferViews[v]
         let base = view.byteOffset ?? 0u64
         if base + view.byteLength <= bin.len() {
             let bytes = bin[base..(base + view.byteLength)]
-            let caps = image.Caps.default()
-            let decoded: Result<image.Image, image.Error> =
-                try { .Ok(image.decode(bytes, caps)?) } catch { _ => .Err(.Unsupported) }
-            if decoded is .Ok(d) {
-                return Image { width: d.w, height: d.h, rgba: d.pixels }
+            let i = 0u64
+            while i < bytes.len() {
+                out.push(bytes[i])
+                i += 1u64
             }
         }
     }
-    Image { width: 1u32, height: 1u32, rgba: white_pixel() }
-}
-
-/// One opaque white texel.
-fn white_pixel() -> Vec<u8> {
-    let out = Vec.with_capacity<u8>(4u64)
-    out.push(255u8); out.push(255u8); out.push(255u8); out.push(255u8)
-    out
+    ImageBytes { kind, bytes: out }
 }

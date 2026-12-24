@@ -4,6 +4,5 @@ Package {
     deps: [
         Dep { name: "blood3d.core", source: .Path { path: "../../core" } }
         Dep { name: "math", source: .Blood }
-        Dep { name: "image", source: .Blood }
     ]
 }

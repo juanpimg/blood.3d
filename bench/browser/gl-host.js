@@ -27,6 +27,7 @@ export function createGlHost(canvas, getExports) {
   const INSTANCED_VS = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
+layout(location = 7) in vec2 uv;
 layout(location = 2) in vec4 m_col0;
 layout(location = 3) in vec4 m_col1;
 layout(location = 4) in vec4 m_col2;
@@ -367,6 +368,7 @@ void main() {
         vp: new Float32Array(viewF32(vpPtr, vpLen * 4)),
         color: new Float32Array(viewF32(colorPtr, colorLen * 4)),
         vbuf: arrays[(vbuf >>> 0) - 1],
+        texture: null,
         ibuf: indices[(ibuf >>> 0) - 1],
         instbuf: arrays[(instbuf >>> 0) - 1],
         // The instance stream is read back once so the per-node path can set a
@@ -392,10 +394,13 @@ void main() {
       // produced a 0.1 ms frame with zero pixels.
       gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
       gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
       gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
+      gl.enableVertexAttribArray(7);
+      gl.vertexAttribPointer(7, 2, gl.FLOAT, false, 32, 24);
       gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);
       for (let i = 0; i < 4; i++) {
         gl.enableVertexAttribArray(2 + i);
@@ -403,6 +408,12 @@ void main() {
         gl.vertexAttribDivisor(2 + i, 1);
       }
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
+      gl.uniform1i(gl.getUniformLocation(p, 'use_map'), s.texture ? 1 : 0);
+      if (s.texture) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, s.texture);
+        gl.uniform1i(gl.getUniformLocation(p, 'base_map'), 0);
+      }
       gl.drawElementsInstanced(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0, s.count);
       drawCalls[(session >>> 0) - 1]++;
       return drawCalls[(session >>> 0) - 1] | 0;
@@ -476,6 +487,21 @@ void main() {
         if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit++;
       }
       return lit;
+    },
+
+    /// Attaches an RGBA texture (already decoded by the browser) to a stash.
+    gl_stash_texture(session, stash, width, height, rgba) {
+      const s = stashes[(stash >>> 0) - 1];
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width >>> 0, height >>> 0, 0,
+        gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      s.texture = t;
+      return 1;
     },
 
     gl_draw_calls(session) { return drawCalls[(session >>> 0) - 1] | 0; },

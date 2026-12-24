@@ -31,15 +31,17 @@ pub struct Material {
     pub base_texture: i32
 }
 
-/// An RGBA8 image decoded from the file.
+/// The still-encoded bytes of one image.
+///
+/// The loader does **not** decode: a browser host already has a PNG and JPEG
+/// decoder, and shipping another one in wasm cost 292 KB brotli for the whole
+/// example. Native hosts decode offline or link `pkg/image` themselves.
 @derive(Eq)
-pub struct Image {
-    /// Width in texels.
-    pub width: u32,
-    /// Height in texels.
-    pub height: u32,
-    /// Tightly packed RGBA8.
-    pub rgba: Vec<u8>,
+pub struct ImageBytes {
+    /// `0` for PNG, `1` for JPEG, `2` for anything else.
+    pub kind: u32,
+    /// The file bytes exactly as they sit in the BIN chunk.
+    pub bytes: Vec<u8>,
 }
 
 /// One `KHR_lights_punctual` light.
@@ -88,8 +90,8 @@ pub struct Gltf {
     pub draws: Vec<NodeDraw>
     /// Direction of the file's directional light, if it declares one.
     pub light_dir: [f32; 3]
-    /// Decoded images, in file order.
-    pub images: Vec<Image>
+    /// Encoded images, in file order.
+    pub images: Vec<ImageBytes>
 }
 
 /// An error of the loader, with the JSON path or byte offset that caused it.

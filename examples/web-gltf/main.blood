@@ -19,16 +19,11 @@ fn frame_of(g: blood3d.loaders.gltf.Gltf, vp: [f32]) -> blood3d.host.web.gl.GlIn
     // instanced shader reads position and normal at a 24-byte stride, so the
     // UV pair is dropped here. Pushing all eight made every cube deform, which
     // is what made the coverage differ from three.js.
-    let verts = p.vertices.len() / 8u64
+    // All eight floats: position, normal and UV. The textured shader reads the
+    // UV at offset 24, so the stride is 32 bytes.
     let i = 0u64
-    while i < verts {
-        let base = i * 8u64
-        f.vertices.push(p.vertices[base])
-        f.vertices.push(p.vertices[base + 1u64])
-        f.vertices.push(p.vertices[base + 2u64])
-        f.vertices.push(p.vertices[base + 3u64])
-        f.vertices.push(p.vertices[base + 4u64])
-        f.vertices.push(p.vertices[base + 5u64])
+    while i < p.vertices.len() {
+        f.vertices.push(p.vertices[i])
         i += 1u64
     }
     let k = 0u64
@@ -151,3 +146,41 @@ pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u3
 
 /// Entry point required by the package.
 pub fn main() -> u8 { 0u8 }
+
+/// The number of images in the file, so the page knows whether to decode one.
+@export("blood3d_gltf_image_count")
+pub fn image_count(bytes: [u8]) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        let _ = 0u32
+        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
+            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+        if decoded is .Ok(g) { return g.images.len().to_u32() }
+        0u32
+    }
+}
+
+/// Copies image `index`'s encoded bytes into `out` and returns how many.
+///
+/// The page decodes them with the browser's own PNG decoder: that is what keeps
+/// the wasm small. Returns 0 when `out` is too small or the index is missing.
+@export("blood3d_gltf_image_into")
+pub fn image_into(bytes: [u8], index: u32, mut out: [u8]) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        let _ = 0u32
+        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
+            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+        if decoded is .Err(_) { return 0u32 }
+        let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
+        if index.to_u64() >= g.images.len() { return 0u32 }
+        let src = g.images[index].bytes
+        if out.len() < src.len() { return 0u32 }
+        let i = 0u64
+        while i < src.len() {
+            out[i] = src[i]
+            i += 1u64
+        }
+        src.len().to_u32()
+    }
+}
