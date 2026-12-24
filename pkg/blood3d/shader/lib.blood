@@ -1,0 +1,152 @@
+namespace blood3d.shader
+
+/// Raw custom shader descriptor bypassing built-in uniform injection
+/// (three.js `RawShaderMaterial`).
+pub struct RawShaderDesc {
+    /// Human-readable shader identifier.
+    pub name: str
+    /// Vertex stage WGSL source.
+    pub vertex_src: str
+    /// Fragment stage WGSL source.
+    pub fragment_src: str
+    /// Declared uniform layout group.
+    pub uniforms: UniformsGroup
+    /// Whether depth testing is enabled.
+    pub depth_test: bool
+    /// Whether depth writes are enabled.
+    pub depth_write: bool
+    /// Whether alpha blending is enabled.
+    pub transparent: bool
+}
+
+/// Constructs a `RawShaderDesc` with depth test/write enabled and opaque blending.
+pub fn RawShaderDesc.new(name: str, vertex_src: str, fragment_src: str,
+                         move uniforms: UniformsGroup) -> RawShaderDesc {
+    RawShaderDesc {
+        name: name.clone(),
+        vertex_src: vertex_src.clone(),
+        fragment_src: fragment_src.clone(),
+        uniforms: move uniforms,
+        depth_test: true,
+        depth_write: true,
+        transparent: false,
+    }
+}
+
+/// Returns `UniformsLib.common` layout (diffuse, opacity, UV transform).
+pub fn uniforms_common(binding: u32) -> UniformsGroup fails { ShaderError } {
+    let g = UniformsGroup.new(binding)
+    let _ = g.add("diffuse", UniformKind.F32x3)?
+    let _ = g.add("opacity", UniformKind.F32)?
+    let _ = g.add("uv_transform", UniformKind.Mat3)?
+    g
+}
+
+/// Returns `UniformsLib.lights` layout (ambient + directional light).
+pub fn uniforms_lights(binding: u32) -> UniformsGroup fails { ShaderError } {
+    let g = UniformsGroup.new(binding)
+    let _ = g.add("ambient_color", UniformKind.F32x3)?
+    let _ = g.add("dir_intensity", UniformKind.F32)?
+    let _ = g.add("dir_direction", UniformKind.F32x3)?
+    let _ = g.add("dir_color", UniformKind.F32x3)?
+    g
+}
+
+/// Returns `UniformsLib.pbr` layout (albedo, emissive, roughness, metalness).
+pub fn uniforms_pbr(binding: u32) -> UniformsGroup fails { ShaderError } {
+    let g = UniformsGroup.new(binding)
+    let _ = g.add("base_color", UniformKind.F32x4)?
+    let _ = g.add("emissive", UniformKind.F32x3)?
+    let _ = g.add("roughness", UniformKind.F32)?
+    let _ = g.add("metalness", UniformKind.F32)?
+    let _ = g.add("ao_intensity", UniformKind.F32)?
+    g
+}
+
+/// Returns `UniformsLib.aomap` layout (AO map intensity and UV index).
+pub fn uniforms_aomap(binding: u32) -> UniformsGroup fails { ShaderError } {
+    let g = UniformsGroup.new(binding)
+    let _ = g.add("ao_map_intensity", UniformKind.F32)?
+    let _ = g.add("ao_uv_channel", UniformKind.U32)?
+    g
+}
+
+/// Returns `UniformsLib.fog` layout (color, near, far, density).
+pub fn uniforms_fog(binding: u32) -> UniformsGroup fails { ShaderError } {
+    let g = UniformsGroup.new(binding)
+    let _ = g.add("fog_color", UniformKind.F32x3)?
+    let _ = g.add("fog_density", UniformKind.F32)?
+    let _ = g.add("fog_near", UniformKind.F32)?
+    let _ = g.add("fog_far", UniformKind.F32)?
+    g
+}
+
+/// Built-in shader preset identifier (`ShaderLib`).
+@derive(Copy, Eq, Show)
+pub enum ShaderLibId {
+    /// Unlit flat/textured shader (`MeshBasicMaterial`).
+    Basic
+    /// Diffuse Lambertian shader (`MeshLambertMaterial`).
+    Lambert
+    /// Blinn-Phong shader (`MeshPhongMaterial`).
+    Phong
+    /// Metallic-roughness PBR shader (`MeshStandardMaterial`).
+    Standard
+    /// World/view normal visualization (`MeshNormalMaterial`).
+    Normal
+    /// Linearized depth visualization (`MeshDepthMaterial`).
+    Depth
+    /// Unlit wireframe line shader (`LineBasicMaterial`).
+    Line
+    /// Point sprite shader (`PointsMaterial`).
+    Points
+}
+
+/// Entry descriptor returned by `shader_lib_entry` (`ShaderLib`).
+@derive(Eq)
+pub struct ShaderLibEntry {
+    /// Preset identifier.
+    pub id: ShaderLibId
+    /// Stable preset key matching three.js `ShaderLib`.
+    pub name: str
+    /// Expected uniform group binding size in bytes (16-byte aligned).
+    pub uniform_bytes: u32
+    /// Whether this shader consumes lighting uniforms.
+    pub lit: bool
+}
+
+/// Looks up built-in shader metadata for `id` (`ShaderLib`).
+pub fn shader_lib_entry(id: ShaderLibId) -> ShaderLibEntry fails { ShaderError } {
+    match id {
+        .Basic => {
+            let g = uniforms_common(0u32)?
+            ShaderLibEntry { id, name: "basic", uniform_bytes: g.size(), lit: false }
+        }
+        .Lambert => {
+            let g = uniforms_lights(0u32)?
+            ShaderLibEntry { id, name: "lambert", uniform_bytes: g.size(), lit: true }
+        }
+        .Phong => {
+            let g = uniforms_lights(0u32)?
+            ShaderLibEntry { id, name: "phong", uniform_bytes: g.size(), lit: true }
+        }
+        .Standard => {
+            let g = uniforms_pbr(0u32)?
+            ShaderLibEntry { id, name: "standard", uniform_bytes: g.size(), lit: true }
+        }
+        .Normal => {
+            ShaderLibEntry { id, name: "normal", uniform_bytes: 16u32, lit: false }
+        }
+        .Depth => {
+            ShaderLibEntry { id, name: "depth", uniform_bytes: 16u32, lit: false }
+        }
+        .Line => {
+            let g = uniforms_common(0u32)?
+            ShaderLibEntry { id, name: "line", uniform_bytes: g.size(), lit: false }
+        }
+        .Points => {
+            let g = uniforms_common(0u32)?
+            ShaderLibEntry { id, name: "points", uniform_bytes: g.size(), lit: false }
+        }
+    }
+}

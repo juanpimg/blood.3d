@@ -1,0 +1,32 @@
+namespace blood3d.shader
+
+test "m7: UniformsLib layouts align to 16 bytes" {
+    let common = uniforms_common(0u32)?
+    assert common.size() % 16u32 == 0u32
+    assert common.len() == 3u64
+
+    let lights = uniforms_lights(1u32)?
+    assert lights.size() % 16u32 == 0u32
+    assert lights.offset_of("dir_direction") != .None
+
+    let pbr = uniforms_pbr(2u32)?
+    assert pbr.size() % 16u32 == 0u32
+    assert pbr.offset_of("ao_intensity") != .None
+
+    let ao = uniforms_aomap(3u32)?
+    assert ao.size() == 16u32
+
+    let fog = uniforms_fog(4u32)?
+    assert fog.size() % 16u32 == 0u32
+}
+
+test "m7: ShaderLib entries and RawShaderDesc preserve metadata" {
+    let s = shader_lib_entry(ShaderLibId.Standard)?
+    assert s.name == "standard" && s.lit && s.uniform_bytes % 16u32 == 0u32
+    let n = shader_lib_entry(ShaderLibId.Normal)?
+    assert n.name == "normal" && !n.lit
+    let u = uniforms_common(0u32)?
+    let raw = RawShaderDesc.new("custom", "fn vs() {}", "fn fs() {}", move u)
+    assert raw.depth_test && raw.depth_write && !raw.transparent
+    assert raw.uniforms.len() == 3u64
+}
