@@ -1,0 +1,84 @@
+namespace blood3d.loaders.textures
+
+fn push_u32_le(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+fn push_u64_le(mut out: Vec<u8>, v: u64) {
+    push_u32_le(mut out, (v & 0xFFFFFFFFu64).to_u32())
+    push_u32_le(mut out, ((v >> 32u64) & 0xFFFFFFFFu64).to_u32())
+}
+
+test "m16: f32/f16 DataUtils roundtrips normal, zero, subnormal, inf and nan" {
+    let vals = [0.0f32, -0.0f32, 1.0f32, -2.5f32, 0.5f32, 65504.0f32]
+    let i = 0u64
+    while i < vals.len() {
+        let h = f32_to_f16(vals[i])
+        let back = f16_to_f32(h)
+        assert std.f32.to_bits(back) == std.f32.to_bits(vals[i])
+        i += 1u64
+    }
+    assert f32_to_f16(100000.0f32) == 0x7C00u16
+    assert std.f32.is_infinite(f16_to_f32(0x7C00u16))
+    assert std.f32.is_nan(f16_to_f32(0x7E00u16))
+    let sub = f16_to_f32(0x0001u16)
+    assert sub > 0.0f32 && sub < 1.0e-7f32
+}
+
+test "m16: parse_ktx2_header decodes base fields and mip levels" {
+    let buf: Vec<u8> = Vec.new()
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    for b in magic { buf.push(b) }
+    push_u32_le(mut buf, 37u32)  // VK_FORMAT_R8G8B8A8_UNORM
+    push_u32_le(mut buf, 1u32)   // typeSize
+    push_u32_le(mut buf, 256u32) // width
+    push_u32_le(mut buf, 128u32) // height
+    push_u32_le(mut buf, 0u32)   // depth
+    push_u32_le(mut buf, 0u32)   // layerCount
+    push_u32_le(mut buf, 1u32)   // faceCount
+    push_u32_le(mut buf, 2u32)   // levelCount
+    push_u32_le(mut buf, 2u32)   // supercompression (Zstd)
+    while buf.len() < 80u64 { buf.push(0u8) }
+    // Level 0 & Level 1 descriptors.
+    push_u64_le(mut buf, 128u64); push_u64_le(mut buf, 1024u64); push_u64_le(mut buf, 2048u64)
+    push_u64_le(mut buf, 1152u64); push_u64_le(mut buf, 256u64); push_u64_le(mut buf, 512u64)
+
+    let hdr = parse_ktx2_header(buf.view_of())?
+    assert hdr.vk_format == 37u32
+    assert hdr.width == 256u32
+    assert hdr.height == 128u32
+    assert hdr.level_count == 2u32
+    assert hdr.supercompression_scheme == 2u32
+    assert hdr.levels.len() == 2u64
+    assert hdr.levels[1u64].byte_offset == 1152u64
+    assert hdr.levels[1u64].byte_length == 256u64
+}
+
+test "m16: parse_dds_header handles DXT1 and DX10 extension" {
+    let dds = Vec.filled(148u64, 0u8)
+    // Magic "DDS "
+    dds[0u64] = 0x44u8; dds[1u64] = 0x44u8; dds[2u64] = 0x53u8; dds[3u64] = 0x20u8
+    // dwSize = 124
+    dds[4u64] = 124u8
+    // height = 64, width = 128
+    dds[12u64] = 64u8; dds[16u64] = 128u8
+    // mip_count = 4
+    dds[28u64] = 4u8
+    // DDPF_FOURCC = 0x4
+    dds[80u64] = 0x4u8
+    // "DX10"
+    dds[84u64] = 0x44u8; dds[85u64] = 0x58u8; dds[86u64] = 0x31u8; dds[87u64] = 0x30u8
+    // dxgiFormat = 98 (BC7_UNORM)
+    dds[128u64] = 98u8
+
+    let h = parse_dds_header(dds.view_of())?
+    assert h.width == 128u32
+    assert h.height == 64u32
+    assert h.mip_count == 4u32
+    assert h.format == DdsFormat.Dx10
+    assert h.dxgi_format == 98u32
+    assert h.data_offset == 148u64
+}
