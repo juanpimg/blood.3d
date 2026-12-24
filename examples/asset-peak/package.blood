@@ -1,0 +1,8 @@
+Package {
+    name: "asset_peak"
+    version: "0.1.0"
+    entry: "asset_peak.main"
+    deps: [
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../../pkg/blood3d/loaders/gltf" } }
+    ]
+}

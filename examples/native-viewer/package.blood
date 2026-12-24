@@ -1,0 +1,10 @@
+Package {
+    name: "native_viewer"
+    entry: "native_viewer.main"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.host.native", source: .Path { path: "../../pkg/blood3d/host.native" } }
+        Dep { name: "blood3d.testing", source: .Path { path: "../../pkg/blood3d/testing" } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
+    ]
+}

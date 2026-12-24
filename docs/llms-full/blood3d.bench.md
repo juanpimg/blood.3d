@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 17 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 19 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -69,6 +69,16 @@ filtered command tape, without rasterizing. Backs `B-FRAME-CPU`.
 
 Depth-only shadow map pass at 1024x1024 over a grid of triangles.
 Backs `B-SW-SHADOW`.
+
+## `bench/benchmarks_simd.blood`
+
+### `pub fn bench_transform_scalar(mut b: std.perf.Bencher) -> u64`
+
+Scalar SoA vertex transform (B-SIMD reference).
+
+### `pub fn bench_transform_simd(mut b: std.perf.Bencher) -> u64`
+
+SIMD SoA vertex transform (B-SIMD candidate).
 
 ## `bench/budgets.blood`
 

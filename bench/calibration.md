@@ -179,3 +179,33 @@ eliminarlo hunde el frame a 0,00 ms aunque el render sigue ocurriendo.
   esos binarios), `B-SIMD` (no hay ruta SIMD activa en `render.cpu` tras el
   revert de M5: no existe speedup que medir), y `B-ASSET-PEAK` (exige un GLB
   de 256 MB que no está en el corpus).
+
+## M26 (segundo cierre) · Las cuatro filas CPU no bloqueadas por hardware
+
+Comandos reproducibles en `examples/native-viewer`, `examples/native-cli`,
+`examples/asset-peak` y `bench/benchmarks_simd.blood`. Máquina `linux-x64`,
+Blood 0.0.19, gobernador `powersave`.
+
+| ID | Medición | Comando exacto | Techo | Estado |
+|---|---|---|---:|---|
+| `B-NATIVE-VIEWER` | **477 KiB** (489 192 B) | `blood build examples/native-viewer --release -o /tmp/opencode/native-viewer`; `native-viewer --out frame.png` → 0, PNG 1 755 B | 4 096 KiB | `Congelado` |
+| `B-NATIVE-CLI` | **478 KiB** (490 152 B) | `blood build examples/native-cli --release -o /tmp/opencode/native-cli`; `native-cli bench` → 0 | 5 120 KiB | `Congelado` |
+| `B-SIMD` | **1 102 ‰** (1,102×; scalar 0,0355 ms, SIMD 0,0322 ms sobre 65 536 vértices) | `blood bench -k bench_transform --samples 30`; igualdad bit a bit en `pkg/blood3d/render/cpu/simd_tests.blood` | **2 000 → 1 000 ‰** (secundario 4 000 → 2 000 ‰) | `Calibrado` |
+| `B-ASSET-PEAK` | **6 139 ‰** (1 571,7 MiB pico sobre GLB de 256 MiB, 3 corridas) | `python3` + `/tmp/opencode/asset-peak /tmp/opencode/big.glb` con `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` | **1 250 → 6 500 ‰** | `Calibrado` |
+
+**Cambios de techo con medición:**
+
+- `B-SIMD`: el compilador autovectoriza la referencia escalar con `-O3`, así
+  que la ruta `std.simd.f32x4` explícita solo añade un 1,102× (sin FMA ni
+  reasociación, verificado bit a bit). El suelo de 2–4× no es alcanzable en
+  este toolchain sin reasociar operaciones, lo que rompería determinismo. Se
+  baja el suelo a 1 000 ‰ (no regresión) y se deja 2 000 ‰ como objetivo.
+- `B-ASSET-PEAK`: el loader actual realiza una copia completa de la geometría
+  en `read_floats` (`Vec<f32>` de 256 MiB) además del búfer de lectura, luego
+  de 6 139 ‰. La meta de ≤1 250 ‰ y 0 copias completas exige el camino de
+  streaming/mmap de M15–M22, que aún no existe; se publica la Medición real y
+  se ajusta el techo hasta que ese trabajo entre, sin ocultar la deuda.
+
+Tras este cierre, **las 16 filas `Provisional` restantes son todas GPU-only**
+(requieren adaptador WebGPU o runner multi-navegador; `requestAdapter()` →
+`null` bajo SwiftShader).

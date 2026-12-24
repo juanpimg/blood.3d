@@ -1,0 +1,18 @@
+namespace asset_peak
+
+/// Decodes one GLB from the given path and reports its draw count.
+/// Used with `resource.getrusage` to measure B-ASSET-PEAK.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return run() }
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let argv = std.os.args()
+    if argv.len() == 0u64 { return 1u8 }
+    let bytes: std.bytes.Bytes = try { std.sys.Fs.read_regular_bounded(argv[0u64], 300000000u64)? }
+        catch { _ => return 2u8 }
+    let g: blood3d.loaders.gltf.Gltf = try { blood3d.loaders.gltf.decode(bytes.view_of())? }
+        catch { _ => return 3u8 }
+    dbg(g.draws.len())
+    0u8
+}

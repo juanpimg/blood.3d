@@ -5,6 +5,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 
 | Package | Path | Layer | Target | Runtime | Deps | Test deps |
 |---|---|---|---|---|---|---|
+| asset_peak | examples/asset-peak | app | nativo | loaders.gltf | blood3d.loaders.gltf | — |
 | bindings.basisu | pkg/bindings.basisu | bindings | nativo | core | — | — |
 | bindings.draco | pkg/bindings.draco | bindings | nativo | core | — | — |
 | blood3d.animation | pkg/blood3d/animation | núcleo | nativo + wasm | math | math | — |
@@ -38,6 +39,9 @@ y `docs/package-meta.tsv`. No editar a mano.
 | core_probe | examples/core-probe | app | wasm32 | core, scene, geometry, material, resource, render, render.cpu | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
 | data_smoke | examples/data-smoke | app | nativo | blood3d.core, resource, geometry, material | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
+| gltf_bench | examples/gltf-bench | app | nativo | loaders.gltf | blood3d.loaders.gltf | — |
+| native_cli | examples/native-cli | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
+| native_viewer | examples/native-viewer | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |
 | web_game | examples/web-game | app | wasm32 | host.web.gl, geometry, render, render.cpu, core, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | verify |

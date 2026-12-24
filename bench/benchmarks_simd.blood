@@ -1,0 +1,56 @@
+namespace blood3d.bench
+
+fn simd_fixture() -> (Vec<f32>, Vec<f32>, Vec<f32>, [f32; 16]) {
+    let n = 65536u64
+    let xs: Vec<f32> = Vec.with_capacity(n)
+    let ys: Vec<f32> = Vec.with_capacity(n)
+    let zs: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        xs.push(i.to_f32() * 0.01f32)
+        ys.push(i.to_f32() * 0.02f32 - 4.0f32)
+        zs.push(1.0f32 - i.to_f32() * 0.005f32)
+        i += 1u64
+    }
+    let m = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+             0.0f32, 1.0f32, 0.0f32, 0.0f32,
+             0.0f32, 0.0f32, 1.0f32, 0.0f32,
+             0.5f32, -0.25f32, 0.75f32, 1.0f32]
+    (xs, ys, zs, m)
+}
+
+/// Scalar SoA vertex transform (B-SIMD reference).
+pub fn bench_transform_scalar(mut b: std.perf.Bencher) -> u64 {
+    let f = simd_fixture()
+    let ox: Vec<f32> = Vec.with_capacity(65536u64)
+    let oy: Vec<f32> = Vec.with_capacity(65536u64)
+    let oz: Vec<f32> = Vec.with_capacity(65536u64)
+    let i = 0u64
+    while i < 65536u64 { ox.push(0.0f32); oy.push(0.0f32); oz.push(0.0f32); i += 1u64 }
+    let sum = 0.0f32
+    while b.step() {
+        blood3d.render.cpu.transform_soa3_scalar(
+            f.0.view_of(), f.1.view_of(), f.2.view_of(), f.3, 65536u64,
+            mut ox, mut oy, mut oz)
+        sum += ox[0u64]
+    }
+    sum.to_i64().to_u64()
+}
+
+/// SIMD SoA vertex transform (B-SIMD candidate).
+pub fn bench_transform_simd(mut b: std.perf.Bencher) -> u64 {
+    let f = simd_fixture()
+    let ox: Vec<f32> = Vec.with_capacity(65536u64)
+    let oy: Vec<f32> = Vec.with_capacity(65536u64)
+    let oz: Vec<f32> = Vec.with_capacity(65536u64)
+    let i = 0u64
+    while i < 65536u64 { ox.push(0.0f32); oy.push(0.0f32); oz.push(0.0f32); i += 1u64 }
+    let sum = 0.0f32
+    while b.step() {
+        blood3d.render.cpu.transform_soa3_simd(
+            f.0.view_of(), f.1.view_of(), f.2.view_of(), f.3, 65536u64,
+            mut ox, mut oy, mut oz)
+        sum += ox[0u64]
+    }
+    sum.to_i64().to_u64()
+}

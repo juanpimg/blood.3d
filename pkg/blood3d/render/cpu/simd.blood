@@ -1,0 +1,145 @@
+namespace blood3d.render.cpu
+
+/// Transforms `count` points held in structure-of-arrays layout by a
+/// column-major 4x4 matrix, writing packed XYZ into `dst` (`count * 3` floats).
+/// Scalar reference path for `B-SIMD`.
+pub fn transform_soa_scalar(
+    xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
+) {
+    let i = 0u64
+    while i < count && i < xs.len() && i < ys.len() && i < zs.len() {
+        let x = xs[i]
+        let y = ys[i]
+        let z = zs[i]
+        let at = i * 3u64
+        dst[at] = m[0u64] * x + m[4u64] * y + m[8u64] * z + m[12u64]
+        dst[at + 1u64] = m[1u64] * x + m[5u64] * y + m[9u64] * z + m[13u64]
+        dst[at + 2u64] = m[2u64] * x + m[6u64] * y + m[10u64] * z + m[14u64]
+        i += 1u64
+    }
+}
+
+/// Same transformation using `std.simd.f32x4` in groups of four points.
+/// Deterministic: no FMA contraction, no reassociation beyond lane pairing.
+pub fn transform_soa_simd(
+    xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
+) {
+    let c0 = std.simd.f32x4.splat(m[0u64])
+    let c1 = std.simd.f32x4.splat(m[1u64])
+    let c2 = std.simd.f32x4.splat(m[2u64])
+    let c4 = std.simd.f32x4.splat(m[4u64])
+    let c5 = std.simd.f32x4.splat(m[5u64])
+    let c6 = std.simd.f32x4.splat(m[6u64])
+    let c8 = std.simd.f32x4.splat(m[8u64])
+    let c9 = std.simd.f32x4.splat(m[9u64])
+    let c10 = std.simd.f32x4.splat(m[10u64])
+    let t12 = std.simd.f32x4.splat(m[12u64])
+    let t13 = std.simd.f32x4.splat(m[13u64])
+    let t14 = std.simd.f32x4.splat(m[14u64])
+    let i = 0u64
+    let lanes = count - (count & 3u64)
+    while i < lanes {
+        let vx = std.simd.f32x4.load_slice(xs, i)
+        let vy = std.simd.f32x4.load_slice(ys, i)
+        let vz = std.simd.f32x4.load_slice(zs, i)
+        let ax = std.simd.f32x4.to_array(std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c0, vx), std.simd.f32x4.mul(c4, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c8, vz), t12)))
+        let ay = std.simd.f32x4.to_array(std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c1, vx), std.simd.f32x4.mul(c5, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c9, vz), t13)))
+        let az = std.simd.f32x4.to_array(std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c2, vx), std.simd.f32x4.mul(c6, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c10, vz), t14)))
+        let at = i * 3u64
+        let k = 0u64
+        while k < 4u64 {
+            dst[at + k * 3u64] = ax[k]
+            dst[at + k * 3u64 + 1u64] = ay[k]
+            dst[at + k * 3u64 + 2u64] = az[k]
+            k += 1u64
+        }
+        i += 4u64
+    }
+    let rem = 0u64
+    while rem < count - lanes {
+        let j = lanes + rem
+        let x = xs[j]
+        let y = ys[j]
+        let z = zs[j]
+        let at = j * 3u64
+        dst[at] = m[0u64] * x + m[4u64] * y + m[8u64] * z + m[12u64]
+        dst[at + 1u64] = m[1u64] * x + m[5u64] * y + m[9u64] * z + m[13u64]
+        dst[at + 2u64] = m[2u64] * x + m[6u64] * y + m[10u64] * z + m[14u64]
+        rem += 1u64
+    }
+}
+
+/// SoA → SoA vertex transform, scalar reference (each output array has `count`
+/// floats). Used as the baseline for `B-SIMD`.
+pub fn transform_soa3_scalar(
+    xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
+    mut ox: [f32], mut oy: [f32], mut oz: [f32],
+) {
+    let i = 0u64
+    while i < count && i < xs.len() && i < ys.len() && i < zs.len() {
+        let x = xs[i]
+        let y = ys[i]
+        let z = zs[i]
+        ox[i] = m[0u64] * x + m[4u64] * y + m[8u64] * z + m[12u64]
+        oy[i] = m[1u64] * x + m[5u64] * y + m[9u64] * z + m[13u64]
+        oz[i] = m[2u64] * x + m[6u64] * y + m[10u64] * z + m[14u64]
+        i += 1u64
+    }
+}
+
+/// SoA → SoA vertex transform using four-wide SIMD loads and stores.
+/// Deterministic: no FMA contraction, no cross-lane reassociation.
+pub fn transform_soa3_simd(
+    xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
+    mut ox: [f32], mut oy: [f32], mut oz: [f32],
+) {
+    let c0 = std.simd.f32x4.splat(m[0u64])
+    let c1 = std.simd.f32x4.splat(m[1u64])
+    let c2 = std.simd.f32x4.splat(m[2u64])
+    let c4 = std.simd.f32x4.splat(m[4u64])
+    let c5 = std.simd.f32x4.splat(m[5u64])
+    let c6 = std.simd.f32x4.splat(m[6u64])
+    let c8 = std.simd.f32x4.splat(m[8u64])
+    let c9 = std.simd.f32x4.splat(m[9u64])
+    let c10 = std.simd.f32x4.splat(m[10u64])
+    let t12 = std.simd.f32x4.splat(m[12u64])
+    let t13 = std.simd.f32x4.splat(m[13u64])
+    let t14 = std.simd.f32x4.splat(m[14u64])
+    let i = 0u64
+    let lanes = count - (count & 3u64)
+    while i < lanes {
+        let vx = std.simd.f32x4.load_slice(xs, i)
+        let vy = std.simd.f32x4.load_slice(ys, i)
+        let vz = std.simd.f32x4.load_slice(zs, i)
+        let rx = std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c0, vx), std.simd.f32x4.mul(c4, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c8, vz), t12))
+        let ry = std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c1, vx), std.simd.f32x4.mul(c5, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c9, vz), t13))
+        let rz = std.simd.f32x4.add(
+            std.simd.f32x4.add(std.simd.f32x4.mul(c2, vx), std.simd.f32x4.mul(c6, vy)),
+            std.simd.f32x4.add(std.simd.f32x4.mul(c10, vz), t14))
+        std.simd.f32x4.store_slice(rx, mut ox, i)
+        std.simd.f32x4.store_slice(ry, mut oy, i)
+        std.simd.f32x4.store_slice(rz, mut oz, i)
+        i += 4u64
+    }
+    let rem = 0u64
+    while rem < count - lanes {
+        let j = lanes + rem
+        let x = xs[j]
+        let y = ys[j]
+        let z = zs[j]
+        ox[j] = m[0u64] * x + m[4u64] * y + m[8u64] * z + m[12u64]
+        oy[j] = m[1u64] * x + m[5u64] * y + m[9u64] * z + m[13u64]
+        oz[j] = m[2u64] * x + m[6u64] * y + m[10u64] * z + m[14u64]
+        rem += 1u64
+    }
+}

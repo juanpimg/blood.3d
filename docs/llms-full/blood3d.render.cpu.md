@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 214 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 218 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -1344,6 +1344,29 @@ Shadow filtering strategy: nearest, percentage-closer or soft PCF.
 - `Basic`: Single nearest-texel comparison.
 - `Pcf3x3`: Deterministic 3x3 percentage-closer filtering.
 - `PcfSoft5x5`: Deterministic 5x5 tent-weighted soft PCF filtering.
+
+## `pkg/blood3d/render/cpu/simd.blood`
+
+### `pub fn transform_soa3_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
+
+SoA → SoA vertex transform, scalar reference (each output array has `count`
+floats). Used as the baseline for `B-SIMD`.
+
+### `pub fn transform_soa3_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
+
+SoA → SoA vertex transform using four-wide SIMD loads and stores.
+Deterministic: no FMA contraction, no cross-lane reassociation.
+
+### `pub fn transform_soa_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
+
+Transforms `count` points held in structure-of-arrays layout by a
+column-major 4x4 matrix, writing packed XYZ into `dst` (`count * 3` floats).
+Scalar reference path for `B-SIMD`.
+
+### `pub fn transform_soa_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
+
+Same transformation using `std.simd.f32x4` in groups of four points.
+Deterministic: no FMA contraction, no reassociation beyond lane pairing.
 
 ## `pkg/blood3d/render/cpu/supersample.blood`
 

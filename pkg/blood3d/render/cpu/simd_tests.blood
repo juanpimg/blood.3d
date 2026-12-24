@@ -1,0 +1,79 @@
+namespace blood3d.render.cpu
+
+test "SIMD: four-wide SoA transform matches the scalar path bitwise" {
+    let n = 64u64
+    let xs: Vec<f32> = Vec.with_capacity(n)
+    let ys: Vec<f32> = Vec.with_capacity(n)
+    let zs: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        xs.push(i.to_f32() * 0.25f32 - 2.0f32)
+        ys.push(i.to_f32() * 0.1f32)
+        zs.push(1.0f32 - i.to_f32() * 0.05f32)
+        i += 1u64
+    }
+    let m = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+             0.0f32, 1.0f32, 0.0f32, 0.0f32,
+             0.0f32, 0.0f32, 1.0f32, 0.0f32,
+             0.5f32, -0.25f32, 0.75f32, 1.0f32]
+    let a: Vec<f32> = Vec.with_capacity(n * 3u64)
+    let b: Vec<f32> = Vec.with_capacity(n * 3u64)
+    let i = 0u64
+    while i < n * 3u64 { a.push(0.0f32); b.push(0.0f32); i += 1u64 }
+    transform_soa_scalar(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut a)
+    transform_soa_simd(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut b)
+    assert a.len() == b.len()
+    let k = 0u64
+    while k < a.len() {
+        assert std.f32.to_bits(a[k]) == std.f32.to_bits(b[k])
+        k += 1u64
+    }
+}
+
+test "SIMD: tail points past a multiple of four are transformed" {
+    let xs = [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 6.0f32]
+    let ys = [0.0f32; 6]
+    let zs = [0.0f32; 6]
+    let m = [2.0f32, 0.0f32, 0.0f32, 0.0f32,
+             0.0f32, 2.0f32, 0.0f32, 0.0f32,
+             0.0f32, 0.0f32, 2.0f32, 0.0f32,
+             0.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let a: Vec<f32> = Vec.with_capacity(18u64)
+    let b: Vec<f32> = Vec.with_capacity(18u64)
+    let i = 0u64
+    while i < 18u64 { a.push(0.0f32); b.push(0.0f32); i += 1u64 }
+    transform_soa_scalar(xs, ys, zs, m, 6u64, mut a)
+    transform_soa_simd(xs, ys, zs, m, 6u64, mut b)
+    assert a.len() == 18u64
+    assert a == b
+    assert b[15u64] == 12.0f32 && b[17u64] == 0.0f32
+}
+
+test "SIMD: SoA3 vector loads/stores match the scalar path bitwise" {
+    let n = 64u64
+    let xs: Vec<f32> = Vec.with_capacity(n)
+    let ys: Vec<f32> = Vec.with_capacity(n)
+    let zs: Vec<f32> = Vec.with_capacity(n)
+    let ax: Vec<f32> = Vec.with_capacity(n)
+    let ay: Vec<f32> = Vec.with_capacity(n)
+    let az: Vec<f32> = Vec.with_capacity(n)
+    let bx: Vec<f32> = Vec.with_capacity(n)
+    let by: Vec<f32> = Vec.with_capacity(n)
+    let bz: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        xs.push(i.to_f32() * 0.25f32)
+        ys.push(i.to_f32() * 0.1f32 - 1.0f32)
+        zs.push(1.0f32 - i.to_f32() * 0.05f32)
+        ax.push(0.0f32); ay.push(0.0f32); az.push(0.0f32)
+        bx.push(0.0f32); by.push(0.0f32); bz.push(0.0f32)
+        i += 1u64
+    }
+    let m = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+             0.0f32, 1.0f32, 0.0f32, 0.0f32,
+             0.0f32, 0.0f32, 1.0f32, 0.0f32,
+             0.5f32, -0.25f32, 0.75f32, 1.0f32]
+    transform_soa3_scalar(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut ax, mut ay, mut az)
+    transform_soa3_simd(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut bx, mut by, mut bz)
+    assert ax == bx && ay == by && az == bz
+}

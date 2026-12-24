@@ -1,0 +1,36 @@
+namespace native_cli
+
+/// Headless native CLI: `info`, `render` and `bench` subcommands over the
+/// canonical software renderer.
+/// Usage: `blood run native_cli.main -- info|render|bench [--out frame.png]`
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return run() }
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let argv = std.os.args()
+    let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
+    let cfg = blood3d.host.native.parse_headless_args(argv)
+    let s = blood3d.testing.canonical_scene(640u32, 360u32) ?? return 2u8
+    let opts = blood3d.testing.canonical_options()
+    let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return 3u8
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let t0 = std.perf.now_ns()
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = blood3d.testing.canonical_list(mut list, s)
+    let st = blood3d.render.cpu.render_list(mut fb, list, s.scene, s.geometries,
+        s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+    let dt = std.perf.now_ns() - t0
+    if st.fragments == 0u64 { return 4u8 }
+    if cmd == "render" {
+        let out: Result<(), blood3d.testing.GoldenError> = try { blood3d.testing.dump_framebuffer(fb, cfg.out_path)?; .Ok(()) }
+            catch { _ => .Err(.Empty) }
+        if out is .Err(_) { return 5u8 }
+    } else if cmd == "bench" {
+        dbg(dt)
+    } else if cmd != "info" {
+        return 6u8
+    }
+    dbg(st.fragments)
+    0u8
+}

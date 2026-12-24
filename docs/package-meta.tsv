@@ -41,3 +41,6 @@ bindings.basisu	bindings	nativo	core
 bindings.draco	bindings	nativo	core
 blood3d.physics	núcleo	nativo + wasm	core
 gltf_bench	app	nativo	loaders.gltf
+native_viewer	app	nativo	host.native, testing, render.cpu
+native_cli	app	nativo	host.native, testing, render.cpu
+asset_peak	app	nativo	loaders.gltf
