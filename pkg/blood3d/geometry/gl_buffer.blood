@@ -1,0 +1,53 @@
+namespace blood3d.geometry
+
+/// Descriptor for an externally owned GPU vertex attribute buffer
+/// (three.js `GLBufferAttribute`).
+@derive(Copy, Eq, Show)
+pub struct ExternalBufferAttr {
+    /// Opaque backend buffer identifier.
+    pub buffer_id: u32
+    /// Number of scalar components per element (e.g. 3 for position, 2 for UV).
+    pub component_count: u32
+    /// Byte size of one scalar component (e.g. 4 for `f32`, 2 for `u16`).
+    pub component_bytes: u32
+    /// Byte stride between consecutive elements (`0` means tightly packed).
+    pub stride: u32
+    /// Byte offset to the first element inside the buffer.
+    pub offset: u32
+    /// Total element count.
+    pub count: u32
+    /// Monotonic version counter bumped on external updates.
+    pub version: u64
+    /// Whether integer data should be normalized to `[0, 1]` or `[-1, 1]`.
+    pub normalized: bool
+}
+
+/// Creates a tightly packed `ExternalBufferAttr`.
+pub fn ExternalBufferAttr.new(buffer_id: u32, component_count: u32,
+                              component_bytes: u32, count: u32) -> ExternalBufferAttr {
+    ExternalBufferAttr {
+        buffer_id,
+        component_count,
+        component_bytes,
+        stride: component_count * component_bytes,
+        offset: 0u32,
+        count,
+        version: 0u64,
+        normalized: false,
+    }
+}
+
+/// Effective byte stride per element.
+pub fn ExternalBufferAttr.effective_stride(a: ExternalBufferAttr) -> u32 {
+    if a.stride == 0u32 { a.component_count * a.component_bytes } else { a.stride }
+}
+
+/// Total byte span referenced by `a`.
+pub fn ExternalBufferAttr.byte_length(a: ExternalBufferAttr) -> u64 {
+    a.effective_stride().to_u64() * a.count.to_u64()
+}
+
+/// Marks the external buffer contents updated.
+pub fn ExternalBufferAttr.mark_dirty(mut a: ExternalBufferAttr) {
+    a.version += 1u64
+}

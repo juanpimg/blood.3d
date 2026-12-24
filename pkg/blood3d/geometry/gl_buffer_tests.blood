@@ -1,0 +1,10 @@
+namespace blood3d.geometry
+
+test "m2: ExternalBufferAttr computes stride, byte_length and tracks dirty version" {
+    let a = ExternalBufferAttr.new(7u32, 3u32, 4u32, 100u32)
+    assert a.effective_stride() == 12u32
+    assert a.byte_length() == 1200u64
+    assert a.version == 0u64
+    a.mark_dirty()
+    assert a.version == 1u64
+}
