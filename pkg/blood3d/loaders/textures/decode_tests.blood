@@ -1,0 +1,48 @@
+namespace blood3d.loaders.textures
+
+test "m16: RGBE HDR decodes uncompressed scanlines to linear radiance" {
+    // Shared exponent 128 + 8 = 136 => scale 1.0, so RGB (2, 1, 0) => (2.0, 1.0, 0.0).
+    let hdr = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n")
+    hdr.push(2u8); hdr.push(1u8); hdr.push(0u8); hdr.push(136u8)
+    hdr.push(0u8); hdr.push(0u8); hdr.push(0u8); hdr.push(0u8)
+    let img = decode_rgbe_hdr(hdr.view_of())?
+    assert img.width == 2u32 && img.height == 1u32
+    assert std.f32.abs(img.pixels[0u64] - 2.0f32) < 0.001f32
+    assert std.f32.abs(img.pixels[1u64] - 1.0f32) < 0.001f32
+    assert img.pixels[4u64] == 0.0f32
+}
+
+test "m16: TGA decodes 24-bit bottom-up BGR and flips to RGBA8 top-down" {
+    let tga = Vec.filled(18u64, 0u8)
+    tga[2u64] = 2u8 // uncompressed true-color
+    tga[12u64] = 1u8; tga[14u64] = 2u8 // 1x2
+    tga[16u64] = 24u8
+    // Row 0 (bottom): blue (255, 0, 0) in BGR
+    tga.push(255u8); tga.push(0u8); tga.push(0u8)
+    // Row 1 (top): red (0, 0, 255) in BGR
+    tga.push(0u8); tga.push(0u8); tga.push(255u8)
+    let img = decode_tga(tga.view_of())?
+    assert img.width == 1u32 && img.height == 2u32
+    assert img.pixels[0u64] == 255u8 && img.pixels[2u64] == 0u8 // top pixel is red
+    assert img.pixels[4u64] == 0u8 && img.pixels[6u64] == 255u8 // bottom pixel is blue
+}
+
+test "m16: PPM P6 decodes and box downsample averages 2x2 to 1x1" {
+    let ppm = std.bytes.of_str("P6\n2 2\n255\n")
+    // 4 pixels: (100,0,0), (200,0,0), (0,0,0), (100,0,0) -> avg R = 100
+    ppm.push(100u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(200u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(0u8); ppm.push(0u8); ppm.push(0u8)
+    ppm.push(100u8); ppm.push(0u8); ppm.push(0u8)
+    let img = decode_ppm(ppm.view_of())?
+    assert img.width == 2u32 && img.height == 2u32
+    let mip = downsample_box_rgba8(img)
+    assert mip.width == 1u32 && mip.height == 1u32
+    assert mip.pixels[0u64] == 100u8
+}
+
+test "m16: TextureError codes are stable B3D-0060..0062" {
+    assert TextureError.BadHeader { offset: 0u64 }.b3d_id() == "B3D-0060"
+    assert TextureError.Truncated { wanted: 4u64, available: 2u64 }.b3d_id() == "B3D-0061"
+    assert TextureError.UnsupportedFormat.b3d_id() == "B3D-0062"
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 51 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 54 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -85,6 +85,7 @@ Un accessor: de dónde salen los datos de un atributo.
 - `max`: Upper bounds.
 - `min`: Bounds, required by the spec for `POSITION`.
 - `normalized`: Normalized flag.
+- `sparse`: Optional sparse override block.
 - `type`: `VEC3`, `VEC2`, `VEC4`, `MAT4`, `SCALAR`…
 
 ### `pub struct RawAnimChannel`
@@ -322,6 +323,35 @@ Una skin glTF.
 - `joints`: Node indices that form the skeleton palette.
 - `skeleton`: Optional root skeleton node index.
 
+### `pub struct RawSparse`
+
+Sparse override block of a glTF accessor.
+
+**Miembros:**
+
+- `count`: Number of overridden elements.
+- `indices`: Indices of overridden elements.
+- `values`: Replacement values.
+
+### `pub struct RawSparseIndices`
+
+Indices block of a glTF sparse accessor.
+
+**Miembros:**
+
+- `bufferView`: Buffer view index holding sparse indices.
+- `byteOffset`: Byte offset inside `bufferView`.
+- `componentType`: Component type (`5121` u8, `5123` u16, `5125` u32).
+
+### `pub struct RawSparseValues`
+
+Values block of a glTF sparse accessor.
+
+**Miembros:**
+
+- `bufferView`: Buffer view index holding sparse replacement values.
+- `byteOffset`: Byte offset inside `bufferView`.
+
 ### `pub struct RawTexRef`
 
 Una referencia a textura con su UV set.
@@ -427,6 +457,7 @@ The decoded contents of one glTF file.
 - `light_dir`: Direction of the file's directional light, if it declares one.
 - `lights`: Lights, in file order.
 - `materials`: Materials, in file order.
+- `mesh_primitives`: `(first_primitive, primitive_count)` for each glTF mesh.
 - `mesh_weights`: Default morph target weights per mesh (in `primitives` order).
 - `primitives`: Primitives, in file order.
 - `skins`: Skins, in file order.

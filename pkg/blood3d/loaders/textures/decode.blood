@@ -1,0 +1,301 @@
+namespace blood3d.loaders.textures
+
+/// Decoded 8-bit RGBA image (`width * height * 4` bytes).
+@derive(Eq)
+pub struct Rgba8Image {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Tightly packed RGBA8 pixels.
+    pub pixels: Vec<u8>
+}
+
+/// Decoded linear floating-point HDR RGBA image (`width * height * 4` floats).
+@derive(Eq)
+pub struct HdrImage {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Tightly packed linear RGBA floats.
+    pub pixels: Vec<f32>
+}
+
+/// Typed error reported by texture decoders (`B3D-0060..0062`).
+@derive(Copy, Eq, Show)
+pub enum TextureError {
+    /// Missing or invalid format header.
+    BadHeader { offset: u64 }
+    /// Input ended before all declared pixels arrived.
+    Truncated { wanted: u64, available: u64 }
+    /// Bit depth, encoding, or compression mode is unsupported.
+    UnsupportedFormat
+}
+
+/// Stable diagnostic code of `e`: `B3D-0060` .. `B3D-0062`.
+pub fn TextureError.b3d_id(e: TextureError) -> str {
+    match e {
+        .BadHeader { .. } => "B3D-0060"
+        .Truncated { .. } => "B3D-0061"
+        .UnsupportedFormat => "B3D-0062"
+    }
+}
+
+/// Converts one RGBE (Radiance 4-byte shared exponent) pixel to linear RGB.
+pub fn rgbe_to_linear(r: u8, g: u8, b: u8, e: u8) -> [f32; 3] {
+    if e == 0u8 { return [0.0f32, 0.0f32, 0.0f32] }
+    let scale = std.f32.pow(2.0f32, e.to_f32() - 136.0f32)
+    [r.to_f32() * scale, g.to_f32() * scale, b.to_f32() * scale]
+}
+
+/// Decodes a Radiance HDR (`.hdr`) image (`RGBE`, uncompressed or modern RLE).
+pub fn decode_rgbe_hdr(bytes: [u8]) -> HdrImage fails { TextureError } {
+    if bytes.len() < 11u64 || bytes[0u64] != 35u8 || bytes[1u64] != 63u8 {
+        fail TextureError.BadHeader { offset: 0u64 }
+    }
+    // Skip header lines until empty line.
+    let i = 0u64
+    let found_blank = false
+    while i < bytes.len() {
+        let start = i
+        while i < bytes.len() && bytes[i] != 10u8 { i += 1u64 }
+        let line_len = i - start
+        if i < bytes.len() { i += 1u64 }
+        if line_len == 0u64 || (line_len == 1u64 && bytes[start] == 13u8) {
+            found_blank = true
+            break
+        }
+    }
+    if !found_blank { fail TextureError.BadHeader { offset: i } }
+    // Parse resolution line `-Y H +X W`.
+    let rstart = i
+    while i < bytes.len() && bytes[i] != 10u8 { i += 1u64 }
+    let rend = if i > rstart && bytes[i - 1u64] == 13u8 { i - 1u64 } else { i }
+    if i < bytes.len() { i += 1u64 }
+    let res_line = slice_str(bytes, rstart, rend)
+    let dims = parse_hdr_dims(res_line) ?? fail TextureError.BadHeader { offset: rstart }
+    let w = dims.0
+    let h = dims.1
+    if w == 0u32 || h == 0u32 { fail TextureError.BadHeader { offset: rstart } }
+
+    let out: Vec<f32> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4u64)
+    let scan_rgbe = Vec.filled(w.to_u64() * 4u64, 0u8)
+    let y = 0u32
+    while y < h {
+        if i + 4u64 > bytes.len() {
+            fail TextureError.Truncated { wanted: i + 4u64, available: bytes.len() }
+        }
+        let is_rle = w >= 8u32 && w <= 0x7FFFu32
+            && bytes[i] == 2u8 && bytes[i + 1u64] == 2u8
+            && (((bytes[i + 2u64].to_u32() << 8u32) | bytes[i + 3u64].to_u32()) == w)
+        if is_rle {
+            i += 4u64
+            let ch = 0u64
+            while ch < 4u64 {
+                let x = 0u64
+                while x < w.to_u64() {
+                    if i >= bytes.len() {
+                        fail TextureError.Truncated { wanted: i + 1u64, available: bytes.len() }
+                    }
+                    let code = bytes[i]
+                    i += 1u64
+                    if code > 128u8 {
+                        let run = (code - 128u8).to_u64()
+                        if i >= bytes.len() || x + run > w.to_u64() {
+                            fail TextureError.Truncated { wanted: x + run, available: w.to_u64() }
+                        }
+                        let val = bytes[i]
+                        i += 1u64
+                        let r = 0u64
+                        while r < run {
+                            scan_rgbe[(x + r) * 4u64 + ch] = val
+                            r += 1u64
+                        }
+                        x += run
+                    } else {
+                        let run = code.to_u64()
+                        if i + run > bytes.len() || x + run > w.to_u64() {
+                            fail TextureError.Truncated { wanted: i + run, available: bytes.len() }
+                        }
+                        let r = 0u64
+                        while r < run {
+                            scan_rgbe[(x + r) * 4u64 + ch] = bytes[i + r]
+                            r += 1u64
+                        }
+                        i += run
+                        x += run
+                    }
+                }
+                ch += 1u64
+            }
+        } else {
+            let need = w.to_u64() * 4u64
+            if i + need > bytes.len() {
+                fail TextureError.Truncated { wanted: i + need, available: bytes.len() }
+            }
+            let p = 0u64
+            while p < need {
+                scan_rgbe[p] = bytes[i + p]
+                p += 1u64
+            }
+            i += need
+        }
+        let sx = 0u64
+        while sx < w.to_u64() {
+            let b = sx * 4u64
+            let rgb = rgbe_to_linear(scan_rgbe[b], scan_rgbe[b + 1u64], scan_rgbe[b + 2u64], scan_rgbe[b + 3u64])
+            out.push(rgb[0u64]); out.push(rgb[1u64]); out.push(rgb[2u64]); out.push(1.0f32)
+            sx += 1u64
+        }
+        y += 1u32
+    }
+    HdrImage { width: w, height: h, pixels: move out }
+}
+
+/// Decodes an uncompressed 24-bit or 32-bit true-color TGA image into RGBA8.
+pub fn decode_tga(bytes: [u8]) -> Rgba8Image fails { TextureError } {
+    if bytes.len() < 18u64 {
+        fail TextureError.Truncated { wanted: 18u64, available: bytes.len() }
+    }
+    let id_len = bytes[0u64].to_u64()
+    let img_type = bytes[2u64]
+    if img_type != 2u8 { fail TextureError.UnsupportedFormat }
+    let w = (bytes[12u64].to_u32() | (bytes[13u64].to_u32() << 8u32))
+    let h = (bytes[14u64].to_u32() | (bytes[15u64].to_u32() << 8u32))
+    let bpp = bytes[16u64]
+    if bpp != 24u8 && bpp != 32u8 { fail TextureError.UnsupportedFormat }
+    let top_origin = (bytes[17u64] & 0x20u8) != 0u8
+    let step = (bpp / 8u8).to_u64()
+    let base = 18u64 + id_len
+    let need = base + w.to_u64() * h.to_u64() * step
+    if bytes.len() < need {
+        fail TextureError.Truncated { wanted: need, available: bytes.len() }
+    }
+    let out: Vec<u8> = Vec.filled(w.to_u64() * h.to_u64() * 4u64, 255u8)
+    let y = 0u32
+    while y < h {
+        let dst_y = if top_origin { y } else { h - 1u32 - y }
+        let x = 0u32
+        while x < w {
+            let src = base + (y.to_u64() * w.to_u64() + x.to_u64()) * step
+            let dst = (dst_y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            // TGA stores BGR(A).
+            out[dst] = bytes[src + 2u64]
+            out[dst + 1u64] = bytes[src + 1u64]
+            out[dst + 2u64] = bytes[src]
+            out[dst + 3u64] = if step == 4u64 { bytes[src + 3u64] } else { 255u8 }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    Rgba8Image { width: w, height: h, pixels: move out }
+}
+
+/// Decodes a binary PPM (`P6`, maxval 255) image into RGBA8.
+pub fn decode_ppm(bytes: [u8]) -> Rgba8Image fails { TextureError } {
+    if bytes.len() < 7u64 || bytes[0u64] != 80u8 || bytes[1u64] != 54u8 {
+        fail TextureError.BadHeader { offset: 0u64 }
+    }
+    let cur = 2u64
+    let w = read_ppm_uint(bytes, mut cur) ?? fail TextureError.BadHeader { offset: cur }
+    let h = read_ppm_uint(bytes, mut cur) ?? fail TextureError.BadHeader { offset: cur }
+    let maxv = read_ppm_uint(bytes, mut cur) ?? fail TextureError.BadHeader { offset: cur }
+    if maxv != 255u32 || w == 0u32 || h == 0u32 { fail TextureError.UnsupportedFormat }
+    if cur >= bytes.len() {
+        fail TextureError.Truncated { wanted: cur + 1u64, available: bytes.len() }
+    }
+    cur += 1u64 // single whitespace byte after maxval
+    let count = w.to_u64() * h.to_u64()
+    if cur + count * 3u64 > bytes.len() {
+        fail TextureError.Truncated { wanted: cur + count * 3u64, available: bytes.len() }
+    }
+    let out: Vec<u8> = Vec.with_capacity(count * 4u64)
+    let p = 0u64
+    while p < count {
+        let s = cur + p * 3u64
+        out.push(bytes[s]); out.push(bytes[s + 1u64]); out.push(bytes[s + 2u64]); out.push(255u8)
+        p += 1u64
+    }
+    Rgba8Image { width: w, height: h, pixels: move out }
+}
+
+/// Generates the next box-filtered mip level (halving width and height).
+pub fn downsample_box_rgba8(src: Rgba8Image) -> Rgba8Image {
+    let nw = if src.width > 1u32 { src.width / 2u32 } else { 1u32 }
+    let nh = if src.height > 1u32 { src.height / 2u32 } else { 1u32 }
+    let out: Vec<u8> = Vec.with_capacity(nw.to_u64() * nh.to_u64() * 4u64)
+    let y = 0u32
+    while y < nh {
+        let y0 = if y * 2u32 < src.height { y * 2u32 } else { src.height - 1u32 }
+        let y1 = if y0 + 1u32 < src.height { y0 + 1u32 } else { y0 }
+        let x = 0u32
+        while x < nw {
+            let x0 = if x * 2u32 < src.width { x * 2u32 } else { src.width - 1u32 }
+            let x1 = if x0 + 1u32 < src.width { x0 + 1u32 } else { x0 }
+            let p00 = (y0.to_u64() * src.width.to_u64() + x0.to_u64()) * 4u64
+            let p10 = (y0.to_u64() * src.width.to_u64() + x1.to_u64()) * 4u64
+            let p01 = (y1.to_u64() * src.width.to_u64() + x0.to_u64()) * 4u64
+            let p11 = (y1.to_u64() * src.width.to_u64() + x1.to_u64()) * 4u64
+            let ch = 0u64
+            while ch < 4u64 {
+                let sum = src.pixels[p00 + ch].to_u32() + src.pixels[p10 + ch].to_u32()
+                    + src.pixels[p01 + ch].to_u32() + src.pixels[p11 + ch].to_u32()
+                out.push(((sum + 2u32) / 4u32).to_u8())
+                ch += 1u64
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    Rgba8Image { width: nw, height: nh, pixels: move out }
+}
+
+fn slice_str(b: [u8], start: u64, end: u64) -> str {
+    let out = ""
+    let i = start
+    while i < end && i < b.len() {
+        let c = b[i]
+        if c < 128u8 { out.push_byte(c) }
+        i += 1u64
+    }
+    out
+}
+
+fn parse_hdr_dims(line: str) -> Option<(u32, u32)> {
+    let i = 0u64
+    let n = line.len()
+    let nums: Vec<u32> = Vec.new()
+    while i < n {
+        while i < n && (line.byte(i) < 48u8 || line.byte(i) > 57u8) { i += 1u64 }
+        if i >= n { break }
+        let v = 0u32
+        while i < n && line.byte(i) >= 48u8 && line.byte(i) <= 57u8 {
+            v = v * 10u32 + (line.byte(i) - 48u8).to_u32()
+            i += 1u64
+        }
+        nums.push(v)
+    }
+    if nums.len() >= 2u64 { .Some((nums[1u64], nums[0u64])) } else { .None }
+}
+
+fn read_ppm_uint(b: [u8], mut cur: u64) -> Option<u32> {
+    let n = b.len()
+    while cur < n {
+        let c = b[cur]
+        if c == 32u8 || c == 9u8 || c == 10u8 || c == 13u8 {
+            cur += 1u64
+        } else if c == 35u8 {
+            while cur < n && b[cur] != 10u8 { cur += 1u64 }
+        } else {
+            break
+        }
+    }
+    if cur >= n || b[cur] < 48u8 || b[cur] > 57u8 { return .None }
+    let v = 0u32
+    while cur < n && b[cur] >= 48u8 && b[cur] <= 57u8 {
+        v = v * 10u32 + (b[cur] - 48u8).to_u32()
+        cur += 1u64
+    }
+    .Some(v)
+}
