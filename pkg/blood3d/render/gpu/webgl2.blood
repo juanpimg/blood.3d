@@ -1,0 +1,86 @@
+namespace blood3d.render.gpu
+
+/// Runtime backend selected by host capability detection (M11 / Q1).
+@derive(Copy, Eq, Show)
+pub enum BackendTarget {
+    /// Primary WebGPU backend.
+    WebGpu
+    /// Compatibility fallback backend over WebGL2 (`R-02`).
+    WebGl2
+    /// Pure CPU reference renderer (`blood3d.render.cpu`).
+    SoftwareFallback
+}
+
+/// Host backend availability flags for `select_backend`.
+@derive(Copy, Eq, Show)
+pub struct BackendSupport {
+    /// True when a WebGPU adapter is available.
+    pub webgpu: bool
+    /// True when a WebGL2 context is available.
+    pub webgl2: bool
+}
+
+/// Selects the highest-tier available backend cleanly without trapping.
+pub fn select_backend(support: BackendSupport) -> BackendTarget {
+    if support.webgpu { BackendTarget.WebGpu }
+    else if support.webgl2 { BackendTarget.WebGl2 }
+    else { BackendTarget.SoftwareFallback }
+}
+
+/// Remaps a clip-space matrix from `[0, 1]` depth (`_rh_zo`) to `[-1, 1]`
+/// OpenGL/WebGL2 NDC depth (`_rh_no`).
+pub fn zo_to_no_matrix(m: [f32; 16]) -> [f32; 16] {
+    [
+        m[0], m[1], m[2] * 2.0f32 - m[3], m[3],
+        m[4], m[5], m[6] * 2.0f32 - m[7], m[7],
+        m[8], m[9], m[10] * 2.0f32 - m[11], m[11],
+        m[12], m[13], m[14] * 2.0f32 - m[15], m[15],
+    ]
+}
+
+/// WebGL2 pipeline state cache deduplicating redundant driver state calls (M11).
+@derive(Copy, Eq, Show)
+pub struct GlStateCache {
+    /// Currently bound shader program id (`0` = none).
+    pub bound_program: u32
+    /// Currently bound VAO/buffer id (`0` = none).
+    pub bound_vao: u32
+    /// Depth test enabled.
+    pub depth_test: bool
+    /// Face culling mode (`0` = off, `1` = back, `2` = front).
+    pub cull_mode: u8
+    /// Blend mode (`0` = opaque, `1` = alpha).
+    pub blend_mode: u8
+    /// State changes skipped due to cache hits.
+    pub avoided_switches: u64
+}
+
+/// Fresh state cache matching WebGL2 initial defaults.
+pub fn GlStateCache.new() -> GlStateCache {
+    GlStateCache {
+        bound_program: 0u32,
+        bound_vao: 0u32,
+        depth_test: false,
+        cull_mode: 0u8,
+        blend_mode: 0u8,
+        avoided_switches: 0u64,
+    }
+}
+
+/// Applies `(program, vao, depth_test, cull, blend)` and returns `true` if a
+/// program switch occurred.
+pub fn GlStateCache.apply(mut c: GlStateCache, program: u32, vao: u32,
+                          depth_test: bool, cull: u8, blend: u8) -> bool {
+    let prog_changed = if c.bound_program == program {
+        c.avoided_switches += 1u64
+        false
+    } else {
+        c.bound_program = program
+        true
+    }
+    if c.bound_vao == vao { c.avoided_switches += 1u64 } else { c.bound_vao = vao }
+    if c.depth_test == depth_test { c.avoided_switches += 1u64 } else { c.depth_test = depth_test }
+    if c.cull_mode == cull { c.avoided_switches += 1u64 } else { c.cull_mode = cull }
+    if c.blend_mode == blend { c.avoided_switches += 1u64 } else { c.blend_mode = blend }
+    prog_changed
+}

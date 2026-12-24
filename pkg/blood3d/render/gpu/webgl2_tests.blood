@@ -1,0 +1,26 @@
+namespace blood3d.render.gpu
+
+test "m11: select_backend prefers WebGPU, falls back to WebGL2 then CPU" {
+    assert select_backend(BackendSupport { webgpu: true, webgl2: true }) == BackendTarget.WebGpu
+    assert select_backend(BackendSupport { webgpu: false, webgl2: true }) == BackendTarget.WebGl2
+    assert select_backend(BackendSupport { webgpu: false, webgl2: false }) == BackendTarget.SoftwareFallback
+}
+
+test "m11: zo_to_no_matrix remaps z in [0, 1] to [-1, 1]" {
+    let id = [
+        1.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32,
+        0.0f32, 0.0f32, 1.0f32, 0.0f32,
+        0.0f32, 0.0f32, 0.0f32, 1.0f32,
+    ]
+    let no = zo_to_no_matrix(id)
+    assert std.f32.abs(no[10] - 2.0f32) < 1.0e-5f32
+    assert std.f32.abs(no[14] + 1.0f32) < 1.0e-5f32
+}
+
+test "m11: GlStateCache avoids redundant state switches" {
+    let c = GlStateCache.new()
+    assert c.apply(1u32, 10u32, true, 1u8, 0u8) == true
+    assert c.apply(1u32, 10u32, true, 1u8, 0u8) == false
+    assert c.avoided_switches >= 5u64
+}
