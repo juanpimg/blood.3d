@@ -29,3 +29,15 @@ que el pipeline trabajó y no solo limpió el framebuffer.
 - Caras del cubo sombreadas con intensidad distinta (las normales llegan bien).
 - Suelo visible en escorzo: el clipping y la proyección funcionan.
 - 0 dependencias de GPU; corre en una máquina sin driver.
+
+## Supersampling
+
+El tercer argumento es el factor de SSAA (1..4):
+
+```sh
+blood run scene_render.main -- out.png 320 180 4
+```
+
+El render se hace a 4x y se promedia a la resolución pedida. Con `4` el número
+de fragmentos sube 16x (535 862 frente a 33 492 a 320x180) y los bordes del
+cubo y del suelo quedan suavizados.

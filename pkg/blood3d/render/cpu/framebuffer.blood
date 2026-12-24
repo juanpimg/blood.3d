@@ -57,6 +57,9 @@ pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
 /// The pixels, row-major, tightly packed.
 pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
+/// Mutable view of the pixels, for a resolve pass that writes every byte once.
+pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
+
 /// Fills the whole plane with a linear RGBA color, encoded on write.
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     let px = encode_rgba8(rgba)
@@ -144,6 +147,9 @@ pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
 
 /// The color plane, row-major RGBA8.
 pub fn Framebuffer.pixels(f: Framebuffer) -> [u8] { f.color.pixels.view_of() }
+
+/// Mutable view of the color plane, for a resolve pass.
+pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8] { f.color.pixels_mut() }
 
 /// The depth plane, row-major f32.
 pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
