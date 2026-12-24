@@ -29,6 +29,13 @@ pub struct DrawState {
     pub lighting: Lighting
     /// The base-color map slot; `.none()` for a textureless draw.
     pub base_color_map: BaseColorMap
+    /// First row of the frame this framebuffer holds.
+    ///
+    /// It is 0 for a single-framebuffer render and the band's first row for a
+    /// band: the viewport stays the frame's (so the window transform puts the
+    /// geometry where the frame wants it) while the framebuffer only stores
+    /// rows `[row_origin, row_origin + height)`.
+    pub row_origin: u32 = 0u32
 }
 
 /// Counters of one draw: how many triangles came in, how many survived culling
@@ -199,11 +206,14 @@ priv fn bounds_of(a: SnapV, b: SnapV, c: SnapV, state: DrawState, fb: Framebuffe
     let vy1 = vy0 + state.viewport.height.to_i64() - 1i64
     let fx1 = fb.width().to_i64() - 1i64
     let fy1 = fb.height().to_i64() - 1i64
+    // The viewport is the frame's, but the framebuffer only holds the band's
+    // rows: intersect the vertical bounds with `[row_origin, row_origin + h)`.
+    let oy = state.row_origin.to_i64()
+    let band_y0 = imax(imax(min_y, vy0), oy)
+    let band_y1 = imin(imin(max_y, vy1), oy + fy1)
     let x0 = imax(imax(min_x, vx0), 0i64)
-    let y0 = imax(imax(min_y, vy0), 0i64)
     let x1 = imin(imin(max_x, vx1), fx1)
-    let y1 = imin(imin(max_y, vy1), fy1)
-    Bounds { x0, x1, y0, y1, ok: x0 <= x1 && y0 <= y1 }
+    Bounds { x0, x1, y0: band_y0, y1: band_y1, ok: x0 <= x1 && band_y0 <= band_y1 }
 }
 
 /// Floor of a pixel coordinate, also for negatives.
@@ -302,7 +312,7 @@ priv fn shade_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], p0: 
         stats.depth_rejected += 1u64
         return stats
     }
-    let at = py.to_u64() * w + px.to_u64()
+    let at = (py.to_u64() - state.row_origin.to_u64()) * w + px.to_u64()
     if state.depth_test && !(zf <= fb.depth.values[at]) {
         stats.depth_rejected += 1u64
         return stats
@@ -400,7 +410,7 @@ priv fn shade_line_pixel(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8],
         stats.depth_rejected += 1u64
         return stats
     }
-    let at = py.to_u64() * w + px.to_u64()
+    let at = (py.to_u64() - state.row_origin.to_u64()) * w + px.to_u64()
     if state.depth_test && !(zf <= fb.depth.values[at]) {
         stats.depth_rejected += 1u64
         return stats
@@ -510,7 +520,7 @@ pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: Cl
     while py <= y1 {
         let px = x0
         while px <= x1 {
-            let at = py.to_u64() * w + px.to_u64()
+            let at = (py.to_u64() - state.row_origin.to_u64()) * w + px.to_u64()
             let zf = narrow(p.z)
             let keep = std.f32.is_finite(zf) && zf >= 0.0f32 && zf <= 1.0f32
                 && (!state.depth_test || zf <= fb.depth.values[at])

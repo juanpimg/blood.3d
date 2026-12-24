@@ -1,0 +1,192 @@
+namespace blood3d.render.cpu
+
+/// First row of band `i` of `count` bands over `height` rows.
+///
+/// The first `height % count` bands take one row more, so the row ranges of all
+/// bands are a partition of `[0, height)`: no pixel is covered twice and none is
+/// missed.
+pub fn band_first_row(height: u32, count: u32, i: u32) -> u32 {
+    if count == 0u32 || i >= count { return height }
+    let base = height / count
+    let extra = height % count
+    if i < extra { i * (base + 1u32) } else { extra * (base + 1u32) + (i - extra) * base }
+}
+
+/// Number of rows of band `i`.
+pub fn band_rows(height: u32, count: u32, i: u32) -> u32 {
+    if count == 0u32 || i >= count { return 0u32 }
+    let base = height / count
+    if i < height % count { base + 1u32 } else { base }
+}
+
+/// Allocates `count` bands over `width` x `height`: each band is a full-width
+/// framebuffer of its own rows.
+///
+/// The bands are owned by the caller and kept across frames, so a frame never
+/// allocates. It fails with `InvalidTarget` when `count` is 0 or an extent is
+/// illegal.
+pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError } {
+    if count == 0u32 {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let out = Vec.with_capacity<Framebuffer>(count.to_u64())
+    let i = 0u32
+    while i < count {
+        out.push(Framebuffer.new(width, band_rows(height, count, i))?)
+        i += 1u32
+    }
+    out
+}
+
+/// Total pixel bytes of every band: `w * h * 4` color plus `w * h * 4` depth.
+pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64 {
+    let total = 0u64
+    for f in bands { total += f.pixel_bytes() }
+    total
+}
+
+/// Clears every band to the same color and depth, in one pass per band.
+pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
+    for i in 0..bands.len() {
+        bands[i].clear(rgba, depth)
+    }
+}
+
+/// Copies every band into `dst` (the resolve of the parallel path).
+///
+/// Precondition: `dst` is the `width` x `height` target the bands partition.
+pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer) {
+    let w = dst.width().to_u64()
+    let i = 0u32
+    while i < count {
+        let band = bands[i.to_u64()]
+        let y0 = band_first_row(height, count, i).to_u64()
+        let rows = band.height().to_u64()
+        let src_color = band.pixels()
+        let src_depth = band.depth_values()
+        let r = 0u64
+        while r < rows {
+            let dst_row = (y0 + r) * w
+            let src_row = r * w
+            let c = 0u64
+            while c < w * 4u64 {
+                dst.color.pixels[dst_row * 4u64 + c] = src_color[src_row * 4u64 + c]
+                c += 1u64
+            }
+            let d = 0u64
+            while d < w {
+                dst.depth.values[dst_row + d] = src_depth[src_row + d]
+                d += 1u64
+            }
+            r += 1u64
+        }
+        i += 1u32
+    }
+}
+
+/// Renders `list` into one band and returns its counters.
+///
+/// The band's rows start at `y0` in the frame, so the viewport carries the row
+/// origin and the rasterizer's window transform lands on the band's own
+/// coordinates while the clip space stays the frame's.
+pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats {
+    let viewport = blood3d.render.Viewport {
+        x: 0u32
+        y: 0u32
+        width: fb.width()
+        height: if frame_height > 0u32 { frame_height } else { fb.height() }
+    }
+    render_list_at(mut fb, viewport, y0, list, scene, geometries, materials, textures, camera, options, SceneStats.new())
+}
+
+/// One band of a parallel render: its framebuffer, its first row and the
+/// counters of the render into it.
+///
+/// The counters live inside the band because a parallel callback may only write
+/// the slice it was handed, never a capture.
+pub struct BandSlot {
+    /// The band's color+depth plane.
+    pub fb: Framebuffer
+    /// First row of the band in the frame.
+    pub y0: u32
+    /// Height of the whole frame (the viewport the window transform uses).
+    pub frame_height: u32
+    /// Counters of the render into this band.
+    pub stats: SceneStats
+}
+
+/// Splits a `width` x `height` frame into `count` ready-to-render bands.
+pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { blood3d.render.RenderError } {
+    if count == 0u32 {
+        fail .InvalidTarget { width, height, samples: 1u32 }
+    }
+    let out = Vec.with_capacity<BandSlot>(count.to_u64())
+    let i = 0u32
+    while i < count {
+        out.push(BandSlot {
+            fb: Framebuffer.new(width, band_rows(height, count, i))?
+            y0: band_first_row(height, count, i)
+            frame_height: height
+            stats: SceneStats.new()
+        })
+        i += 1u32
+    }
+    out
+}
+
+/// Clears every band.
+pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
+    for i in 0..slots.len() {
+        slots[i].fb.clear(rgba, depth)
+    }
+}
+
+/// Copies every band into `dst` and returns the summed counters.
+pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats {
+    let stats = SceneStats.new()
+    for i in 0..slots.len() {
+        let band = slots[i]
+        let y0 = band.y0.to_u64()
+        let rows = band.fb.height().to_u64()
+        let w = dst.width().to_u64()
+        let src_color = band.fb.pixels()
+        let src_depth = band.fb.depth_values()
+        let r = 0u64
+        while r < rows {
+            let dst_row = (y0 + r) * w
+            let src_row = r * w
+            let c = 0u64
+            while c < w * 4u64 {
+                dst.color.pixels[dst_row * 4u64 + c] = src_color[src_row * 4u64 + c]
+                c += 1u64
+            }
+            let d = 0u64
+            while d < w {
+                dst.depth.values[dst_row + d] = src_depth[src_row + d]
+                d += 1u64
+            }
+            r += 1u64
+        }
+        stats.items += band.stats.items
+        stats.draws += band.stats.draws
+        stats.primitives += band.stats.primitives
+        stats.pieces += band.stats.pieces
+        stats.fragments += band.stats.fragments
+        stats.depth_rejected += band.stats.depth_rejected
+        stats.alpha_rejected += band.stats.alpha_rejected
+        stats.skipped += band.stats.skipped
+    }
+    stats
+}
+
+/// Renders every band in parallel over disjoint slices of `slots`.
+///
+/// Each worker owns one band (its own rows and its own framebuffer), so after
+/// `slots_resolve` the image is bit-identical to the sequential `render_list`.
+pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks } {
+    std.tasks.par_for_chunks_mut(mut slots.items.slice_mut(0u64, slots.len()), 1u64, { _index, mut chunk =>
+        for slot in mut chunk {
+            slot.stats = render_band(mut slot.fb, slot.y0, slot.frame_height, list, scene, geometries, materials, textures, camera, options)
+        }
+    })
+}

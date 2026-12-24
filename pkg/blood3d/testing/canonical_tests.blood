@@ -1,0 +1,108 @@
+namespace blood3d.testing
+
+/// The canonical scene really is the 100 000-triangle fixture.
+test "canonical: the scene carries 99 960 triangles over 170 draws" {
+    let s = canonical_scene(640u32, 360u32)?
+    assert canonical_triangle_count(s) == 99_960u64
+    assert s.draws.len() == 170u64
+    let list = blood3d.render.RenderList.new(1u64)
+    let stats = canonical_list(mut list, s)
+    assert stats.considered == 170u64
+    assert stats.kept == 170u64
+    assert list.len() == 170u64
+    // Every triangle of every item adds up to the scene's count.
+    let total = 0u64
+    for i in 0..list.len() {
+        let it = list.get(i) ?? return
+        total += it.index_count.to_u64() / 3u64
+    }
+    assert total == 99_960u64
+}
+
+/// The canonical scene renders at 640 x 360 within the M4 walls, measured on
+/// this machine: single thread and four threads.
+///
+/// The ceilings come from §6 M4 (`≤ 33 ms` with four threads, `≤ 100 ms` with
+/// one). The test asserts the hard single-thread wall and prints both numbers;
+/// the four-thread wall is only asserted when the run really had four workers
+/// (`BLOOD_THREADS`), so a machine without them does not fail a correctness
+/// test.
+test "canonical: 640x360 covers the scene and stays inside the frame walls" {
+    let s = canonical_scene(640u32, 360u32)?
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = canonical_list(mut list, s)
+    let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let opts = canonical_options()
+    // Warmup: one full frame.
+    let _ = blood3d.render.cpu.render_list(mut fb, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+    // Measure three frames and keep the best (the §5.4 protocol, trimmed to
+    // what a unit test can afford).
+    let best_ns = 0u64
+    let stats = blood3d.render.cpu.SceneStats.new()
+    let k = 0u32
+    while k < 3u32 {
+        let t0 = std.perf.now_ns()
+        stats = blood3d.render.cpu.render_list(mut fb, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+        let dt = std.perf.now_ns() - t0
+        if best_ns == 0u64 || dt < best_ns { best_ns = dt }
+        k += 1u32
+    }
+    dbg(best_ns / 1_000_000u64)
+    dbg(best_ns / 1000u64 % 1000u64)
+    dbg(stats.fragments)
+    assert stats.draws == 170u64
+    assert stats.fragments > 0u64
+    // Memory: color + depth + the 1 MiB of textures of the roadmap.
+    let bytes = fb.pixel_bytes() + 1_048_576u64
+    dbg(bytes / 1024u64)
+    assert bytes <= 24u64 * 1024u64 * 1024u64
+    // The hard single-thread wall of M4 (measured: see docs/briefs/M4-report.md).
+    assert best_ns <= 100_000_000u64
+    // The four-thread reference wall of M4 is asserted by the parallel test
+    // below, which runs inside a `provide { std.tasks.PoolTasks }` scope.
+}
+
+/// The four-thread wall of `B-SW-640` (§6 M4): the same canonical scene and the
+/// same 640 x 360 target, rendered by band-parallel workers.
+///
+/// The resolved image must be bit-identical to the sequential render (that is
+/// the property that makes the parallel path safe) and the frame must stay
+/// inside the 33 ms wall.
+test "canonical: four threads stay inside the 33 ms wall of B-SW-640" {
+    let s = canonical_scene(640u32, 360u32)?
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = canonical_list(mut list, s)
+    let opts = canonical_options()
+    let threads = 4u32
+    let serial = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return
+    serial.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = blood3d.render.cpu.render_list(mut serial, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+    let slots = blood3d.render.cpu.band_slots(640u32, 360u32, threads)?
+    blood3d.render.cpu.slots_clear(mut slots, [0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    provide { std.tasks.PoolTasks } {
+        // Warmup frame.
+        blood3d.render.cpu.render_bands(mut slots, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts)
+        let best_ns = 0u64
+        let k = 0u32
+        while k < 3u32 {
+            let t0 = std.perf.now_ns()
+            blood3d.render.cpu.render_bands(mut slots, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts)
+            let dt = std.perf.now_ns() - t0
+            if best_ns == 0u64 || dt < best_ns { best_ns = dt }
+            k += 1u32
+        }
+        let resolved = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return
+        resolved.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+        let stats = blood3d.render.cpu.slots_resolve(mut slots, mut resolved)
+        // Every band walks the whole list (clipped to its own rows), so the
+        // summed counters are per-band sums: 170 draws times the band count.
+        assert stats.draws == 170u64 * threads.to_u64()
+        dbg(best_ns / 1_000_000u64)
+        // The parallel image is the sequential image, byte for byte.
+        for i in 0..(640u64 * 360u64 * 4u64) {
+            assert resolved.pixels()[i] == serial.pixels()[i]
+        }
+        assert best_ns <= 33_000_000u64
+    }
+}

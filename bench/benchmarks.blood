@@ -47,3 +47,25 @@ pub fn bench_update_world(mut b: std.perf.Bencher) -> u64 {
     }
     recomputed
 }
+
+/// The canonical CPU scene at 640 x 360: the `B-SW-640` fixture (§6 M4).
+///
+/// It builds the scene once, renders one frame as warmup and then renders in
+/// the timed loop, returning the frames drawn so the work cannot be dead-code
+/// eliminated. The scene is the shared `blood3d.testing.canonical_scene`, so the
+/// number cites the same fixture the goldens use.
+pub fn bench_cpu_canonical_640(mut b: std.perf.Bencher) -> u64 {
+    let s = blood3d.testing.canonical_scene(640u32, 360u32) ?? return 0u64
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = blood3d.testing.canonical_list(mut list, s)
+    let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return 0u64
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let opts = blood3d.testing.canonical_options()
+    let frames = 0u64
+    while b.step() {
+        let st = blood3d.render.cpu.render_list(mut fb, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+        frames += st.fragments
+    }
+    frames
+}
+

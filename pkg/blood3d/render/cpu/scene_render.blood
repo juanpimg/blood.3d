@@ -65,6 +65,14 @@ pub fn SceneRenderOptions.new() -> SceneRenderOptions {
 /// It performs no allocation: everything it needs is either an argument or a
 /// value on the stack.
 pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
+    let whole = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(fb.width(), fb.height()))
+    render_list_at(mut fb, whole, 0u32, list, scene, geometries, materials, textures, camera, options, stats0)
+}
+
+/// `render_list` with an explicit viewport, which is what a band uses: the
+/// window transform lands the geometry in the frame's rows while the band's
+/// framebuffer only holds its own.
+pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, row_origin: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let stats = stats0
     stats.items += list.len()
     for k in 0..list.len() {
@@ -86,7 +94,7 @@ pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: 
         }
         let world = node.world()
         let mvp = math.Mat4.mul(camera.view_proj, world)
-        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal_matrix(world), viewport: default_viewport(fb, options) }
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal_matrix(world), viewport }
         // The base-color map of the material, when it has one.
         let map = base_color_map_of(m, textures, options.sampler)
         // The byte plane is only read when a map is bound, so an empty slice is
@@ -104,6 +112,7 @@ pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: 
             material: ShadeMaterial.of(m)
             lighting: options.lighting
             base_color_map: map
+            row_origin
         }
         let before = stats.fragments
         let d = draw_geometry(mut fb, state, tex_bytes, g, stage, item.index_start, item.index_count, DrawStats.new())

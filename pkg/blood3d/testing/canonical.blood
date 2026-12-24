@@ -1,0 +1,118 @@
+namespace blood3d.testing
+
+/// Number of cubes in the canonical CPU scene: 170 cubes of 588 triangles
+/// each is 99 960 triangles, the 100 000-triangle fixture of the roadmap.
+pub const CANONICAL_CUBES: u32 = 170u32
+
+/// Target triangle count of the canonical CPU scene.
+pub const CANONICAL_TRIANGLES: u32 = 100_000u32
+
+/// A complete renderable scene: the graph, the geometry and material stores,
+/// the resource store, the explicit node bindings and the camera.
+///
+/// It is the fixture the CPU performance and golden tests share, so every
+/// measurement cites the same scene (§5.4: "una cifra verde con una escena
+/// distinta por test no cuenta").
+pub struct CanonicalScene {
+    /// The scene graph.
+    pub scene: blood3d.scene.Scene
+    /// The geometry store.
+    pub geometries: blood3d.geometry.GeometryStore
+    /// The material store.
+    pub materials: blood3d.material.MaterialStore
+    /// The CPU resources (textures).
+    pub resources: blood3d.resource.ResourceStore
+    /// The node → mesh bindings.
+    pub draws: blood3d.render.cpu.SceneDraws
+    /// The camera.
+    pub camera: blood3d.render.cpu.SceneCamera
+    /// Width of the target the camera was built for.
+    pub width: u32
+    /// Height of the target the camera was built for.
+    pub height: u32
+}
+
+/// Builds the canonical scene at `width` x `height`.
+///
+/// 170 cubes on a 13 × 13 grid, all sharing one indexed box geometry (588
+/// triangles) and one unlit material, with a directional light. The camera sits
+/// at z = 26 looking at the origin so every cube is inside the frustum and the
+/// whole set is visible at 640 x 360.
+pub fn canonical_scene(width: u32, height: u32) -> CanonicalScene fails { blood3d.scene.SceneError } {
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let geometries = blood3d.geometry.GeometryStore.new()
+    // 7 x 7 segments per face: 6 faces * 49 quads * 2 triangles = 588 triangles.
+    let cube = blood3d.geometry.box(math.Vec3.ONE, 7u32, 7u32, 7u32)
+    let gid = blood3d.geometry.GeometryStore.insert(mut geometries, cube)
+    let materials = blood3d.material.MaterialStore.new()
+    let mat = blood3d.material.unlit(blood3d.material.Color { r: 0.8f32, g: 0.8f32, b: 0.85f32 })
+    let mid = blood3d.material.MaterialStore.insert(mut materials, mat)
+    let draws = blood3d.render.cpu.SceneDraws.new()
+    let i = 0u32
+    while i < CANONICAL_CUBES {
+        let col = i % 13u32
+        let row = i / 13u32
+        let x = col.to_f32() * 3.0f32 - 18.0f32
+        let y = row.to_f32() * 3.0f32 - 18.0f32
+        let t = blood3d.scene.Trs.from_translation(math.Vec3.new(x, y, 0.0f32))
+        let node = blood3d.scene.Scene.add_mesh(mut scene, root, "cube", blood3d.scene.NodeDesc { local: t })?
+        draws.bind(node, gid, mid)
+        i += 1u32
+    }
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let aspect = width.to_f32() / height.to_f32()
+    let camera = blood3d.render.cpu.SceneCamera.perspective(
+        1.0471975511965976f32, aspect, 0.1f32, 100.0f32,
+        [0.0f32, 0.0f32, 46.0f32], [0.0f32, 0.0f32, 0.0f32])
+    CanonicalScene {
+        scene
+        geometries
+        materials
+        resources: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(4u64 * 1024u64 * 1024u64))
+        draws
+        camera
+        width
+        height
+    }
+}
+
+/// The render options of the canonical scene: a light from +z plus ambient.
+pub fn canonical_options() -> blood3d.render.cpu.SceneRenderOptions {
+    let o = blood3d.render.cpu.SceneRenderOptions.new()
+    o.lighting = blood3d.render.cpu.Lighting {
+        light: blood3d.render.cpu.DirLight {
+            direction: [0.0f32, 0.0f32, 1.0f32]
+            color: [1.0f32, 1.0f32, 1.0f32]
+            intensity: 1.0f32
+        }
+        ambient: [0.2f32, 0.2f32, 0.2f32]
+    }
+    o
+}
+
+/// Total triangles the canonical scene draws.
+pub fn canonical_triangle_count(s: CanonicalScene) -> u64 {
+    let total = 0u64
+    let i = 0u64
+    while i < s.draws.len() {
+        let b = match s.draws.at(i) {
+            .Some(v) => v
+            .None => break
+        }
+        if s.geometries.get(b.geometry) is .Some(g) {
+            let count = if b.index_count == 0u32 { g.index_count() } else { b.index_count }
+            total += count.to_u64() / 3u64
+        }
+        i += 1u64
+    }
+    total
+}
+
+/// Builds the list of the canonical scene into `list` and returns the cull
+/// counters.
+pub fn canonical_list(mut list: blood3d.render.RenderList, s: CanonicalScene) -> blood3d.render.CullStats {
+    blood3d.render.cpu.build_scene_list(
+        mut list, s.scene, s.draws, s.geometries, s.materials, s.camera,
+        blood3d.render.cpu.ListOptions {})
+}
