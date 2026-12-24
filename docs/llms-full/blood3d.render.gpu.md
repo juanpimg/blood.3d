@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 99 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 101 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -163,6 +163,22 @@ Creates an empty `TextureMirror`.
 ### `pub fn TextureMirror.sync(mut m: TextureMirror, id: u32, version: u64, byte_size: u64, has_mips: bool) -> bool`
 
 Records a texture version; returns `true` when an upload is needed.
+
+## `pkg/blood3d/render/gpu/extras_gen.blood`
+
+### `pub enum ExtrasGenerator`
+
+A deterministic procedural generator descriptor (P2-extras-generators).
+
+**Miembros:**
+
+- `Checker`: Checkerboard with `cells` squares per axis.
+- `Gradient`: Linear gradient from `from` at row 0 to `to` at the last row.
+- `Lut`: 1D colour lookup table stretched horizontally.
+
+### `pub fn ExtrasGenerator.generate(g: ExtrasGenerator, width: u32, height: u32) -> Vec<u8>`
+
+Generates a tightly packed RGBA8 image for `g` of size `width x height`.
 
 ## `pkg/blood3d/render/gpu/pass_graph.blood`
 

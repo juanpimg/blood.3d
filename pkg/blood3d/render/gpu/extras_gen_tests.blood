@@ -1,0 +1,28 @@
+namespace blood3d.render.gpu
+
+test "P2-extras-generators: checker alternates two colours deterministically" {
+    let g = ExtrasGenerator.Checker {
+        cells: 2u32, a: [0.0f32, 0.0f32, 0.0f32], b: [1.0f32, 1.0f32, 1.0f32],
+    }
+    let img = g.generate(4u32, 4u32)
+    assert img.len() == 64u64
+    assert img[0u64] == 0u8
+    assert img[12u64] == 255u8 // pixel (3,0) -> other cell
+    assert img[3u64] == 255u8
+}
+
+test "P2-extras-generators: gradient reaches endpoints" {
+    let g = ExtrasGenerator.Gradient {
+        from: [0.0f32, 0.0f32, 0.0f32], to: [1.0f32, 1.0f32, 1.0f32],
+    }
+    let img = g.generate(2u32, 3u32)
+    assert img[0u64] == 0u8
+    assert img[16u64] == 255u8 // row 2, pixel 0
+}
+
+test "P2-extras-generators: LUT quantises into the requested stops" {
+    let g = ExtrasGenerator.Lut { stops: 4u32 }
+    let img = g.generate(9u32, 1u32)
+    assert img[0u64] == 0u8
+    assert img[8u64 * 4u64] == 255u8
+}

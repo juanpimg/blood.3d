@@ -1,0 +1,59 @@
+namespace blood3d.shader
+
+/// A node in a small shading-expression graph (TSL-style, P2-tsl-display and
+/// P2-tsl-lighting). The same tree can be printed to WGSL/GLSL or evaluated
+/// directly for deterministic CPU verification.
+@derive(Eq)
+pub enum NodeExpr {
+    /// A literal scalar.
+    Const(f32)
+    /// A uniform slot index.
+    Uniform(u32)
+    /// Sum of two expressions.
+    Add(NodeExpr, NodeExpr)
+    /// Product of two expressions.
+    Mul(NodeExpr, NodeExpr)
+    /// Quotient of two expressions (zero denominator yields zero).
+    Div(NodeExpr, NodeExpr)
+    /// Clamps a scalar into `[0, 1]`.
+    Saturate(NodeExpr)
+}
+
+/// Evaluates a node graph against `uniforms`; out-of-range slots read as zero.
+pub fn eval_node(node: NodeExpr, uniforms: [f32]) -> f32 {
+    match node {
+        .Const(v) => v
+        .Uniform(i) => if i.to_u64() < uniforms.len() { uniforms[i.to_u64()] } else { 0.0f32 }
+        .Add(a, b) => eval_node(a, uniforms) + eval_node(b, uniforms)
+        .Mul(a, b) => eval_node(a, uniforms) * eval_node(b, uniforms)
+        .Div(a, b) => {
+            let den = eval_node(b, uniforms)
+            if den == 0.0f32 { 0.0f32 } else { eval_node(a, uniforms) / den }
+        }
+        .Saturate(a) => {
+            let v = eval_node(a, uniforms)
+            if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+        }
+    }
+}
+
+/// Builds a Lambert + ambient lighting expression (P2-tsl-lighting).
+/// Uniform slots: `0` = N·L, `1` = albedo, `2` = ambient.
+pub fn tsl_lambert_node() -> NodeExpr {
+    .Add(
+        .Mul(.Uniform(1u32), .Saturate(.Uniform(0u32))),
+        .Mul(.Uniform(1u32), .Uniform(2u32)))
+}
+
+/// Builds an exposure + Reinhard tonemap expression (P2-tsl-display).
+/// Uniform slot `0` = HDR radiance, `1` = exposure.
+pub fn tsl_display_node() -> NodeExpr {
+    let exposed = NodeExpr.Mul(.Uniform(0u32), .Uniform(1u32))
+    .Div(exposed.clone(), .Add(.Const(1.0f32), exposed))
+}
+
+/// Reinhard tonemap of `x` at `exposure`, matching `tsl_display_node`.
+pub fn tsl_tonemap(x: f32, exposure: f32) -> f32 {
+    let v = if x * exposure > 0.0f32 { x * exposure } else { 0.0f32 }
+    v / (1.0f32 + v)
+}

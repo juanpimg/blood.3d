@@ -1,0 +1,20 @@
+namespace blood3d.host.web.audio
+
+test "P2-audio-analyser: smoothing converges towards new magnitudes" {
+    let a = AudioAnalyser.new(8u32, 0.5f32)
+    let spectrum = [1.0f32, 0.0f32, 0.5f32, 0.0f32]
+    let first = a.smooth(spectrum)
+    assert first.len() == 4u64
+    assert std.f32.abs(first[0u64] - 0.5f32) < 0.001f32
+    let second = a.smooth(spectrum)
+    assert std.f32.abs(second[0u64] - 0.75f32) < 0.001f32
+}
+
+test "P2-audio-analyser: bands average the spectrum and rms is exact" {
+    let spectrum = [0.0f32, 1.0f32, 0.0f32, 1.0f32]
+    let bands = spectrum_bands(spectrum, 2u32)
+    assert bands.len() == 2u64
+    assert std.f32.abs(bands[0u64] - 0.5f32) < 0.001f32
+    assert std.f32.abs(audio_rms([3.0f32, 4.0f32]) - 3.535534f32) < 0.001f32
+    assert audio_rms([0.0f32; 4]) == 0.0f32
+}

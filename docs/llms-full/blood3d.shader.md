@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/shader/AGENTS.md](../../pkg/blood3d/shader/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 42 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 47 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/shader/chunks.blood`
 
@@ -212,6 +212,41 @@ the blood.3d prelude available to it.
 `pkg/shader` assembles its own prelude ahead of the module, so blood.3d's
 helpers are prepended to `source` instead: the helpers then sit after
 `pkg/shader`'s prelude in the assembled module and can call it.
+
+## `pkg/blood3d/shader/tsl_p2.blood`
+
+### `pub enum NodeExpr`
+
+A node in a small shading-expression graph (TSL-style, P2-tsl-display and
+P2-tsl-lighting). The same tree can be printed to WGSL/GLSL or evaluated
+directly for deterministic CPU verification.
+
+**Miembros:**
+
+- `Add`: Sum of two expressions.
+- `Const`: A literal scalar.
+- `Div`: Quotient of two expressions (zero denominator yields zero).
+- `Mul`: Product of two expressions.
+- `Saturate`: Clamps a scalar into `[0, 1]`.
+- `Uniform`: A uniform slot index.
+
+### `pub fn eval_node(node: NodeExpr, uniforms: [f32]) -> f32`
+
+Evaluates a node graph against `uniforms`; out-of-range slots read as zero.
+
+### `pub fn tsl_display_node() -> NodeExpr`
+
+Builds an exposure + Reinhard tonemap expression (P2-tsl-display).
+Uniform slot `0` = HDR radiance, `1` = exposure.
+
+### `pub fn tsl_lambert_node() -> NodeExpr`
+
+Builds a Lambert + ambient lighting expression (P2-tsl-lighting).
+Uniform slots: `0` = N·L, `1` = albedo, `2` = ambient.
+
+### `pub fn tsl_tonemap(x: f32, exposure: f32) -> f32`
+
+Reinhard tonemap of `x` at `exposure`, matching `tsl_display_node`.
 
 ## `pkg/blood3d/shader/uniform.blood`
 

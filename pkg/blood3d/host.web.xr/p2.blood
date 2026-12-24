@@ -1,0 +1,71 @@
+namespace blood3d.host.web.xr
+
+/// State of one VR controller button (P2-webxr-buttons).
+@derive(Copy, Eq, Show)
+pub struct XrButton {
+    /// True while the button is held down.
+    pub pressed: bool
+    /// True on the frame the button was pressed.
+    pub just_pressed: bool
+    /// True on the frame the button was released.
+    pub just_released: bool
+    /// Analogue value in `[0, 1]`.
+    pub value: f32
+}
+
+/// Fresh released button.
+pub fn XrButton.new() -> XrButton {
+    XrButton { pressed: false, just_pressed: false, just_released: false, value: 0.0f32 }
+}
+
+/// Updates a button from a new pressed state, computing edge flags.
+pub fn XrButton.update(mut b: XrButton, pressed: bool, value: f32) {
+    b.just_pressed = pressed && !b.pressed
+    b.just_released = !pressed && b.pressed
+    b.pressed = pressed
+    b.value = if value < 0.0f32 { 0.0f32 } else if value > 1.0f32 { 1.0f32 } else { value }
+}
+
+/// One tracked XR controller pose and input (P2-webxr-controllers).
+@derive(Copy, Eq)
+pub struct XrController {
+    /// Handedness: `0` = left, `1` = right, `2` = other.
+    pub hand: u8
+    /// True when the pose is currently tracked.
+    pub tracked: bool
+    /// Controller position in world space.
+    pub position: [f32; 3]
+    /// Forward direction of the pointing ray, unit length.
+    pub ray_dir: [f32; 3]
+    /// Trigger button state.
+    pub trigger: XrButton
+}
+
+/// True when `c` has a finite, non-zero pointing ray.
+pub fn XrController.has_valid_ray(c: XrController) -> bool {
+    if !c.tracked { return false }
+    let d = c.ray_dir
+    let len2 = d[0u64] * d[0u64] + d[1u64] * d[1u64] + d[2u64] * d[2u64]
+    len2 > 0.0001f32 && len2 == len2
+}
+
+/// A detected AR/VR plane (P2-webxr-planes).
+@derive(Copy, Eq)
+pub struct XrPlane {
+    /// Plane centre in world space.
+    pub center: [f32; 3]
+    /// Unit plane normal.
+    pub normal: [f32; 3]
+    /// Half-extents along the plane's local X and Y axes.
+    pub extent: [f32; 2]
+    /// Orientation: `0` = horizontal, `1` = vertical.
+    pub alignment: u8
+}
+
+/// True when `p` is a bounded horizontal or vertical plane.
+pub fn XrPlane.validate(p: XrPlane) -> bool {
+    let n = p.normal
+    let len2 = n[0u64] * n[0u64] + n[1u64] * n[1u64] + n[2u64] * n[2u64]
+    p.extent[0u64] > 0.0f32 && p.extent[1u64] > 0u32.to_f32()
+        && p.alignment <= 1u8 && len2 > 0.0001f32
+}

@@ -1,0 +1,84 @@
+namespace blood3d.host.web.dom
+
+/// Renders an RGBA8 image as ASCII art using a luminance ramp
+/// (P2-effects-ascii). `ramp` goes from darkest to brightest.
+pub fn ascii_render(rgba: [u8], width: u32, height: u32, ramp: str) -> str {
+    let n = ramp.len()
+    if n == 0u64 || width == 0u32 || height == 0u32 { return "" }
+    let bytes: Vec<u8> = Vec.new()
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let at = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+            if at + 2u64 >= rgba.len() { return "" }
+            let lum = (rgba[at].to_u64() * 77u64 + rgba[at + 1u64].to_u64() * 150u64
+                + rgba[at + 2u64].to_u64() * 29u64) / 256u64
+            let idx = (lum * n) / 256u64
+            bytes.push(ramp.byte(idx))
+            x += 1u32
+        }
+        if y + 1u32 < height { bytes.push(10u8) }
+        y += 1u32
+    }
+    let out: str = try { std.text.from_utf8_slice(bytes.view_of())? }
+        catch { _ => "" }
+    out
+}
+
+/// Ordered group of interactive DOM overlays (P2-interactive-group).
+@derive(Eq)
+pub struct InteractiveGroup {
+    /// Number of active overlays.
+    pub count: u32
+    /// Topmost overlay index, or `u32.MAX` for none.
+    pub active: u32
+    /// Whether pointer events reach the underlying scene.
+    pub pass_through: bool
+}
+
+/// Fresh empty interactive group.
+pub fn InteractiveGroup.new() -> InteractiveGroup {
+    InteractiveGroup { count: 0u32, active: u32.MAX, pass_through: true }
+}
+
+/// Selects the topmost overlay at `index`, or clears on `u32.MAX`.
+pub fn InteractiveGroup.focus(mut g: InteractiveGroup, index: u32) {
+    g.active = if index < g.count { index } else { u32.MAX }
+}
+
+/// Descriptor of an HTML element placed in 3D (P2-interactive-html-mesh).
+@derive(Copy, Eq)
+pub struct HtmlMeshDesc {
+    /// Host element identifier.
+    pub element: u32
+    /// Width in layout units.
+    pub width: f32
+    /// Height in layout units.
+    pub height: f32
+    /// True when the element accepts pointer input.
+    pub interactive: bool
+}
+
+/// True when `d` has a positive size and a valid element handle.
+pub fn HtmlMeshDesc.validate(d: HtmlMeshDesc) -> bool {
+    d.element != u32.MAX && d.width > 0.0f32 && d.height > 0.0f32
+}
+
+/// Descriptor of a DOM element used as a texture source (P2-texture-html).
+@derive(Copy, Eq)
+pub struct HtmlTextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Monotonic repaint revision; changes trigger an upload.
+    pub revision: u32
+    /// Flip Y on upload, matching WebGL texture conventions.
+    pub flip_y: bool = true
+}
+
+/// True when `d` describes a legal DOM texture.
+pub fn HtmlTextureDesc.validate(d: HtmlTextureDesc) -> bool {
+    d.width > 0u32 && d.height > 0u32 && d.width <= 16384u32 && d.height <= 16384u32
+}

@@ -14,7 +14,10 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
 | blood3d.host.native | pkg/blood3d/host.native | host | nativo | core, render | blood3d.core, blood3d.render | verify |
 | blood3d.host.web | pkg/blood3d/host.web | host | wasm32 | std (FFI) | — | — |
+| blood3d.host.web.audio | pkg/blood3d/host.web.audio | host | wasm32 | core | blood3d.core | — |
+| blood3d.host.web.dom | pkg/blood3d/host.web.dom | host | wasm32 | core | blood3d.core | — |
 | blood3d.host.web.gl | pkg/blood3d/host.web/gl | host | wasm32 | core, render, math (FFI) | blood3d.core, blood3d.render, blood3d.render.gpu, math | — |
+| blood3d.host.web.xr | pkg/blood3d/host.web.xr | host | wasm32 | core | blood3d.core | — |
 | blood3d.loaders.formats | pkg/blood3d/loaders/formats | núcleo | nativo + wasm | core | blood3d.core | verify |
 | blood3d.loaders.gltf | pkg/blood3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | blood3d.core, math | — |
 | blood3d.loaders.textures | pkg/blood3d/loaders/textures | núcleo | nativo + wasm | core | blood3d.core | verify |

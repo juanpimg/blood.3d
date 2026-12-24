@@ -1,0 +1,185 @@
+namespace blood3d.debug
+
+/// A bounded octree node index for spatial debugging and broad-phase queries.
+/// Entries are bucketed in leaf cells up to `capacity`, then subdivided once.
+@derive(Eq)
+pub struct Octree {
+    /// Centre of the root cell.
+    pub center: [f32; 3]
+    /// Half-extent of the root cell.
+    pub half: f32
+    /// Maximum depth of subdivision.
+    pub max_depth: u32
+    /// Maximum points per leaf before splitting.
+    pub capacity: u32
+    /// Point ids and positions stored in this leaf.
+    pub items: Vec<(u32, [f32; 3])>
+    /// Child octants, in `(x,y,z)` bit order, empty for leaves.
+    pub children: Vec<Octree>
+}
+
+/// Creates an empty octree covering a cube of half-extent `half` at `center`.
+pub fn Octree.new(center: [f32; 3], half: f32, max_depth: u32, capacity: u32)
+    -> Octree {
+    let cap = if capacity == 0u32 { 8u32 } else { capacity }
+    Octree {
+        center, half, max_depth, capacity: cap,
+        items: Vec.new(), children: Vec.new(),
+    }
+}
+
+fn octant(center: [f32; 3], p: [f32; 3]) -> u32 {
+    (if p[0u64] >= center[0u64] { 1u32 } else { 0u32 })
+        | (if p[1u64] >= center[1u64] { 2u32 } else { 0u32 })
+        | (if p[2u64] >= center[2u64] { 4u32 } else { 0u32 })
+}
+
+fn child_center(center: [f32; 3], half: f32, oct: u32) -> [f32; 3] {
+    let q = half * 0.5f32
+    [center[0u64] + (if (oct & 1u32) != 0u32 { q } else { -q }),
+     center[1u64] + (if (oct & 2u32) != 0u32 { q } else { -q }),
+     center[2u64] + (if (oct & 4u32) != 0u32 { q } else { -q })]
+}
+
+/// Inserts a point id and its position, subdividing when a leaf fills.
+pub fn Octree.insert(mut tree: Octree, id: u32, p: [f32; 3]) {
+    if tree.children.len() == 8u64 {
+        let oct = octant(tree.center, p)
+        Octree.insert(mut tree.children[oct.to_u64()], id, p)
+        return
+    }
+    tree.items.push((id, p))
+    if tree.items.len() > tree.capacity.to_u64() && tree.max_depth > 0u32 {
+        let old = tree.items.clone()
+        tree.items = Vec.new()
+        tree.children = Vec.with_capacity<Octree>(8u64)
+        let i = 0u64
+        while i < 8u64 {
+            tree.children.push(Octree.new(
+                child_center(tree.center, tree.half, i.to_u32()),
+                tree.half * 0.5f32, tree.max_depth - 1u32, tree.capacity))
+            i += 1u64
+        }
+        let k = 0u64
+        while k < old.len() {
+            let item = old[k]
+            Octree.insert(mut tree, item.0, item.1)
+            k += 1u64
+        }
+    }
+}
+
+/// Counts all stored point ids in the octree.
+pub fn Octree.count(tree: Octree) -> u64 {
+    let n = tree.items.len()
+    let i = 0u64
+    while i < tree.children.len() { n += Octree.count(tree.children[i]); i += 1u64 }
+    n
+}
+
+/// Computes area-weighted vertex normals from packed positions and indices
+/// (P2-helper-vertex-normals). Returns 3 `f32` per vertex.
+pub fn vertex_normals(positions: [f32], indices: [u32]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity((positions.len() / 3u64) * 3u64)
+    let nverts = positions.len() / 3u64
+    let i = 0u64
+    while i < nverts * 3u64 { out.push(0.0f32); i += 1u64 }
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t].to_u64() * 3u64
+        let b = indices[t + 1u64].to_u64() * 3u64
+        let c = indices[t + 2u64].to_u64() * 3u64
+        if a + 2u64 < positions.len() && b + 2u64 < positions.len() && c + 2u64 < positions.len() {
+            let e1 = [positions[b] - positions[a], positions[b + 1u64] - positions[a + 1u64],
+                      positions[b + 2u64] - positions[a + 2u64]]
+            let e2 = [positions[c] - positions[a], positions[c + 1u64] - positions[a + 1u64],
+                      positions[c + 2u64] - positions[a + 2u64]]
+            let n = [e1[1u64] * e2[2u64] - e1[2u64] * e2[1u64],
+                     e1[2u64] * e2[0u64] - e1[0u64] * e2[2u64],
+                     e1[0u64] * e2[1u64] - e1[1u64] * e2[0u64]]
+            let k = 0u64
+            while k < 3u64 {
+                out[a + k] += n[k]; out[b + k] += n[k]; out[c + k] += n[k]
+                k += 1u64
+            }
+        }
+        t += 3u64
+    }
+    let i = 0u64
+    while i < out.len() {
+        let x = out[i]; let y = out[i + 1u64]; let z = out[i + 2u64]
+        let len = std.f32.sqrt(x * x + y * y + z * z)
+        if len > 0.0f32 {
+            out[i] = x / len; out[i + 1u64] = y / len; out[i + 2u64] = z / len
+        }
+        i += 3u64
+    }
+    out
+}
+
+/// Visualisation parameters for an environment light probe (P2-helper-light-probe).
+@derive(Copy, Eq)
+pub struct LightProbeHelperDesc {
+    /// Show irradiance instead of radiance.
+    pub irradiance: bool
+    /// Display scale applied to probe colours.
+    pub scale: f32
+    /// Which probe face to display (`0..6`, `6` = all).
+    pub face: u32
+}
+
+/// True when `d` is a legal probe view.
+pub fn LightProbeHelperDesc.validate(d: LightProbeHelperDesc) -> bool {
+    d.face <= 6u32 && d.scale > 0.0f32 && d.scale <= 100.0f32
+}
+
+/// Texture debug view: mip, array layer and channel swizzle (P2-helper-texture-view).
+@derive(Copy, Eq)
+pub struct TextureViewDesc {
+    /// Mip level to display.
+    pub mip: u32
+    /// Array layer or cube face.
+    pub layer: u32
+    /// Channel to map to luminance (`0`=R, `1`=G, `2`=B, `3`=A, `4`=RGB).
+    pub channel: u32
+}
+
+/// Extracts one channel as an RGBA8-like float quadruple from a texel.
+pub fn TextureViewDesc.select(d: TextureViewDesc, texel: [f32; 4]) -> [f32; 4] {
+    match d.channel {
+        0u32 => [texel[0u64], texel[0u64], texel[0u64], 1.0f32]
+        1u32 => [texel[1u64], texel[1u64], texel[1u64], 1.0f32]
+        2u32 => [texel[2u64], texel[2u64], texel[2u64], 1.0f32]
+        3u32 => [texel[3u64], texel[3u64], texel[3u64], 1.0f32]
+        _ => texel
+    }
+}
+
+/// Interactive selection state: hovered and selected object ids (P2-interactive-selection).
+@derive(Copy, Eq)
+pub struct SelectionState {
+    /// Object under the pointer, or `u32.MAX`.
+    pub hovered: u32
+    /// Selected object, or `u32.MAX`.
+    pub selected: u32
+    /// True when a drag is in progress.
+    pub dragging: bool
+}
+
+/// Fresh selection with nothing hovered or selected.
+pub fn SelectionState.new() -> SelectionState {
+    SelectionState { hovered: u32.MAX, selected: u32.MAX, dragging: false }
+}
+
+/// Handles a click over `hit`: selects it, or clears selection on empty space.
+pub fn SelectionState.click(mut s: SelectionState, hit: u32) {
+    s.selected = if hit == u32.MAX { u32.MAX } else { hit }
+}
+
+/// Shadow map visualiser: normalises linear depth into a display value
+/// (P2-utils-shadow-map-viewer).
+pub fn shadow_map_value(depth: f32, near: f32, far: f32) -> f32 {
+    if far <= near || depth <= near { return 0.0f32 }
+    let v = (depth - near) / (far - near)
+    if v > 1.0f32 { 1.0f32 } else { v }
+}

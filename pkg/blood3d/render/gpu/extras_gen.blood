@@ -1,0 +1,63 @@
+namespace blood3d.render.gpu
+
+/// A deterministic procedural generator descriptor (P2-extras-generators).
+@derive(Copy, Eq, Show)
+pub enum ExtrasGenerator {
+    /// Checkerboard with `cells` squares per axis.
+    Checker { cells: u32, a: [f32; 3], b: [f32; 3] }
+    /// Linear gradient from `from` at row 0 to `to` at the last row.
+    Gradient { from: [f32; 3], to: [f32; 3] }
+    /// 1D colour lookup table stretched horizontally.
+    Lut { stops: u32 }
+}
+
+/// Generates a tightly packed RGBA8 image for `g` of size `width x height`.
+pub fn ExtrasGenerator.generate(g: ExtrasGenerator, width: u32, height: u32)
+    -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(width.to_u64() * height.to_u64() * 4u64)
+    let cells = match g {
+        .Checker { cells, .. } => if cells == 0u32 { 1u32 } else { cells }
+        _ => 1u32
+    }
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let c = match g {
+                .Checker { a, b, .. } => {
+                    let cx = (x * cells) / width
+                    let cy = (y * cells) / height
+                    if ((cx + cy) & 1u32) == 0u32 { a } else { b }
+                }
+                .Gradient { from, to } => {
+                    let t = if height > 1u32 {
+                        y.to_f32() / (height - 1u32).to_f32()
+                    } else { 0.0f32 }
+                    [from[0u64] + (to[0u64] - from[0u64]) * t,
+                     from[1u64] + (to[1u64] - from[1u64]) * t,
+                     from[2u64] + (to[2u64] - from[2u64]) * t]
+                }
+                .Lut { stops } => {
+                    let n = if stops <= 1u32 { 1u32 } else { stops - 1u32 }
+                    let t = if width > 1u32 {
+                        (x.to_f32() / (width - 1u32).to_f32() * n.to_f32()).to_u32().to_f32()
+                            / n.to_f32()
+                    } else { 0.0f32 }
+                    [t, t, t]
+                }
+            }
+            out.push(clamp_byte(c[0u64]))
+            out.push(clamp_byte(c[1u64]))
+            out.push(clamp_byte(c[2u64]))
+            out.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}
+
+fn clamp_byte(v: f32) -> u8 {
+    let s = if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+    (s * 255.0f32).to_u8()
+}

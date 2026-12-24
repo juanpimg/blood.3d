@@ -1,0 +1,7 @@
+Package {
+    name: "blood3d.host.web.xr"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../core" } }
+    ]
+}

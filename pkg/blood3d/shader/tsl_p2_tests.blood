@@ -1,0 +1,18 @@
+namespace blood3d.shader
+
+test "P2-tsl-lighting: lambert expression equals albedo*(N.L + ambient)" {
+    let graph = tsl_lambert_node()
+    let uniforms = [0.75f32, 0.8f32, 0.1f32]
+    let got = eval_node(graph, uniforms)
+    assert std.f32.abs(got - 0.8f32 * (0.75f32 + 0.1f32)) < 0.0001f32
+    // Negative N.L is clamped to zero by Saturate.
+    assert std.f32.abs(eval_node(graph, [-0.5f32, 0.8f32, 0.1f32]) - 0.08f32) < 0.0001f32
+}
+
+test "P2-tsl-display: display expression matches the Reinhard reference" {
+    let graph = tsl_display_node()
+    let uniforms = [4.0f32, 0.5f32]
+    assert std.f32.abs(eval_node(graph, uniforms) - tsl_tonemap(4.0f32, 0.5f32)) < 0.0001f32
+    assert eval_node(graph, [0.0f32, 1.0f32]) == 0.0f32
+    assert eval_node(.Div(.Const(1.0f32), .Const(0.0f32)), uniforms) == 0.0f32
+}

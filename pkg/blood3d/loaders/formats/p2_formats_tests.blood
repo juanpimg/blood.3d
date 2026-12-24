@@ -1,0 +1,40 @@
+namespace blood3d.loaders.formats
+
+fn tiny_mesh() -> LoadedMesh {
+    let p: Vec<f32> = Vec.new()
+    p.push(0.0f32); p.push(0.0f32); p.push(0.0f32)
+    p.push(1.0f32); p.push(0.0f32); p.push(0.0f32)
+    p.push(0.0f32); p.push(1.0f32); p.push(0.0f32)
+    let idx: Vec<u32> = Vec.new()
+    idx.push(0u32); idx.push(1u32); idx.push(2u32)
+    LoadedMesh { positions: p, normals: Vec.new(), uvs: Vec.new(), colors: Vec.new(), indices: idx }
+}
+
+test "P2-exporter-draco: refuses without a linked codec and writes a header with one" {
+    let mesh = tiny_mesh()
+    let payload = [9u8, 8u8, 7u8]
+    let bad = try { export_draco_container(mesh, false, payload)?; "" } catch { e => e.b3d_id() }
+    assert bad == "B3D-0059"
+    let out = export_draco_container(mesh, true, payload)?
+    assert out.len() == 25u64
+    assert out[0u64] == 68u8 && out[4u64] == 79u8 // "DRACO"
+    assert out[5u64] == 210u8 // version 2.1.0
+    assert out[13u64] == 3u8  // attributes
+    assert out[17u64] == 3u8  // vertices
+    assert out[22u64] == 9u8  // payload
+}
+
+test "P2-loader-usd: parses points and face indices from ASCII USDA" {
+    let usda = "#usda 1.0\ndef Mesh \"Tri\" {\n    point3f[] points = [0 0 0, 1 0 0, 0 1 0]\n    int[] faceVertexIndices = [0, 1, 2]\n}\n"
+    let mesh = parse_usd_ascii(usda)?
+    assert mesh.positions.len() == 9u64
+    assert mesh.indices.len() == 3u64
+    assert std.f32.abs(mesh.positions[3u64] - 1.0f32) < 0.0001f32
+    assert mesh.indices[2u64] == 2u32
+}
+
+test "P2-loader-usd: missing brackets fail with a typed code" {
+    let broken = "def Mesh \"Bad\" {\n point3f[] points = [0 0 0\n"
+    let r = try { parse_usd_ascii(broken)?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0057"
+}

@@ -1,0 +1,124 @@
+namespace blood3d.loaders.formats
+
+/// Exports a mesh as a Draco-prefixed container (P2-exporter-draco).
+///
+/// Real entropy-coded Draco compression lives in `bindings.draco`; when no
+/// codec is linked the exporter refuses rather than writing an uncompressed
+/// payload that claims to be Draco. With `linked == true`, the host supplies
+/// the compressed payload bytes and this function writes the `DRACO` header.
+pub fn export_draco_container(mesh: LoadedMesh, linked: bool, payload: [u8])
+    -> Vec<u8> fails { FormatError } {
+    if !linked { fail FormatError.UnsupportedVariant }
+    let out: Vec<u8> = Vec.new()
+    let magic = std.bytes.of_str("DRACO")
+    let i = 0u64
+    while i < magic.len() { out.push(magic[i]); i += 1u64 }
+    push_u32_draco(mut out, 210u32)                       // version 2.1.0
+    push_u32_draco(mut out, 0u32)                         // flags
+    push_u32_draco(mut out, 3u32)                         // position, normal, uv
+    push_u32_draco(mut out, mesh.vertex_count().to_u32())
+    out.push(0u8)                                         // attribute metadata marker
+    let k = 0u64
+    while k < payload.len() { out.push(payload[k]); k += 1u64 }
+    out
+}
+
+fn push_u32_draco(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+/// Parses a minimal ASCII USDA file (`def Mesh`, `point3f[] points`,
+/// `int[] faceVertexIndices`) into `LoadedMesh` (P2-loader-usd).
+pub fn parse_usd_ascii(text: str) -> LoadedMesh fails { FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let i = 0u64
+    while i < text.len() {
+        if starts_at(text, i, "point3f[] points = [") {
+            let end = find_char(text, i + 20u64, 93u32)
+                ?? fail FormatError.Truncated { wanted: text.len(), available: i }
+            parse_float_list(text, i + 20u64, end, mut positions)?
+        }
+        if starts_at(text, i, "int[] faceVertexIndices = [") {
+            let end = find_char(text, i + 27u64, 93u32)
+                ?? fail FormatError.Truncated { wanted: text.len(), available: i }
+            parse_uint_list(text, i + 27u64, end, mut indices)?
+        }
+        i += 1u64
+    }
+    LoadedMesh {
+        positions, normals: Vec.new(), uvs: Vec.new(), colors: Vec.new(), indices,
+    }
+}
+
+fn starts_at(text: str, at: u64, needle: str) -> bool {
+    if at + needle.len() > text.len() { return false }
+    let i = 0u64
+    while i < needle.len() {
+        if text.byte(at + i) != needle.byte(i) { return false }
+        i += 1u64
+    }
+    true
+}
+
+fn find_char(text: str, from: u64, ch: u32) -> Option<u64> {
+    let i = from
+    while i < text.len() {
+        if text.scalar_at(i) == ch { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+fn is_num_char(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 46u8
+}
+
+fn parse_float_list(
+    text: str, from: u64, limit: u64, mut out: Vec<f32>,
+) -> u64 fails { FormatError } {
+    let i = from
+    while i < limit {
+        let b = text.byte(i)
+        if is_num_char(b) {
+            let start = i
+            while i < limit && is_num_char(text.byte(i)) { i += 1u64 }
+            let tok: Vec<u8> = Vec.with_capacity(i - start)
+            let k = start
+            while k < i { tok.push(text.byte(k)); k += 1u64 }
+            let s: str = try { std.text.from_utf8_slice(tok.view_of())? }
+                catch { _ => fail FormatError.InvalidData { offset: start } }
+            let v: f32 = try { std.num.parse_f32(s)? }
+                catch { _ => fail FormatError.InvalidData { offset: start } }
+            out.push(v)
+        } else { i += 1u64 }
+    }
+    out.len()
+}
+
+fn parse_uint_list(
+    text: str, from: u64, limit: u64, mut out: Vec<u32>,
+) -> u64 fails { FormatError } {
+    let i = from
+    while i < limit {
+        let b = text.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            let start = i
+            while i < limit && b_digit(text.byte(i)) { i += 1u64 }
+            let tok: Vec<u8> = Vec.with_capacity(i - start)
+            let k = start
+            while k < i { tok.push(text.byte(k)); k += 1u64 }
+            let s: str = try { std.text.from_utf8_slice(tok.view_of())? }
+                catch { _ => fail FormatError.InvalidData { offset: start } }
+            let v: u32 = try { std.num.parse_u32(s)? }
+                catch { _ => fail FormatError.InvalidData { offset: start } }
+            out.push(v)
+        } else { i += 1u64 }
+    }
+    out.len()
+}
+
+fn b_digit(b: u8) -> bool { b >= 48u8 && b <= 57u8 }

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/debug/AGENTS.md](../../pkg/blood3d/debug/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 30 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 43 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/debug/extras.blood`
 
@@ -200,3 +200,87 @@ can observe is a `LayoutMismatch` from a corrupted `LINE_STRIDE`.
 ### `pub fn line_vertex(p: math.Vec3, c: blood3d.material.Color) -> [u8; 28]`
 
 The 28 bytes of one debug line vertex.
+
+## `pkg/blood3d/debug/p2_helpers.blood`
+
+### `pub struct LightProbeHelperDesc`
+
+Visualisation parameters for an environment light probe (P2-helper-light-probe).
+
+**Miembros:**
+
+- `face`: Which probe face to display (`0..6`, `6` = all).
+- `irradiance`: Show irradiance instead of radiance.
+- `scale`: Display scale applied to probe colours.
+
+### `pub fn LightProbeHelperDesc.validate(d: LightProbeHelperDesc) -> bool`
+
+True when `d` is a legal probe view.
+
+### `pub struct Octree`
+
+A bounded octree node index for spatial debugging and broad-phase queries.
+Entries are bucketed in leaf cells up to `capacity`, then subdivided once.
+
+**Miembros:**
+
+- `capacity`: Maximum points per leaf before splitting.
+- `center`: Centre of the root cell.
+- `children`: Child octants, in `(x,y,z)` bit order, empty for leaves.
+- `half`: Half-extent of the root cell.
+- `items`: Point ids and positions stored in this leaf.
+- `max_depth`: Maximum depth of subdivision.
+
+### `pub fn Octree.count(tree: Octree) -> u64`
+
+Counts all stored point ids in the octree.
+
+### `pub fn Octree.insert(mut tree: Octree, id: u32, p: [f32; 3])`
+
+Inserts a point id and its position, subdividing when a leaf fills.
+
+### `pub fn Octree.new(center: [f32; 3], half: f32, max_depth: u32, capacity: u32) -> Octree`
+
+Creates an empty octree covering a cube of half-extent `half` at `center`.
+
+### `pub struct SelectionState`
+
+Interactive selection state: hovered and selected object ids (P2-interactive-selection).
+
+**Miembros:**
+
+- `dragging`: True when a drag is in progress.
+- `hovered`: Object under the pointer, or `u32.MAX`.
+- `selected`: Selected object, or `u32.MAX`.
+
+### `pub fn SelectionState.click(mut s: SelectionState, hit: u32)`
+
+Handles a click over `hit`: selects it, or clears selection on empty space.
+
+### `pub fn SelectionState.new() -> SelectionState`
+
+Fresh selection with nothing hovered or selected.
+
+### `pub struct TextureViewDesc`
+
+Texture debug view: mip, array layer and channel swizzle (P2-helper-texture-view).
+
+**Miembros:**
+
+- `channel`: Channel to map to luminance (`0`=R, `1`=G, `2`=B, `3`=A, `4`=RGB).
+- `layer`: Array layer or cube face.
+- `mip`: Mip level to display.
+
+### `pub fn TextureViewDesc.select(d: TextureViewDesc, texel: [f32; 4]) -> [f32; 4]`
+
+Extracts one channel as an RGBA8-like float quadruple from a texel.
+
+### `pub fn shadow_map_value(depth: f32, near: f32, far: f32) -> f32`
+
+Shadow map visualiser: normalises linear depth into a display value
+(P2-utils-shadow-map-viewer).
+
+### `pub fn vertex_normals(positions: [f32], indices: [u32]) -> Vec<f32>`
+
+Computes area-weighted vertex normals from packed positions and indices
+(P2-helper-vertex-normals). Returns 3 `f32` per vertex.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 22 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 24 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/formats/ascii_extras.blood`
 
@@ -118,6 +118,22 @@ Parses a Wavefront OBJ document (`v`, `vn`, `vt`, `f` tri/quad/n-gon fan).
 
 Produces one unshared vertex per face corner when normals or UVs are
 present so mixed attribute indices always stay exact.
+
+## `pkg/blood3d/loaders/formats/p2_formats.blood`
+
+### `pub fn export_draco_container(mesh: LoadedMesh, linked: bool, payload: [u8]) -> Vec<u8> fails { FormatError }`
+
+Exports a mesh as a Draco-prefixed container (P2-exporter-draco).
+
+Real entropy-coded Draco compression lives in `bindings.draco`; when no
+codec is linked the exporter refuses rather than writing an uncompressed
+payload that claims to be Draco. With `linked == true`, the host supplies
+the compressed payload bytes and this function writes the `DRACO` header.
+
+### `pub fn parse_usd_ascii(text: str) -> LoadedMesh fails { FormatError }`
+
+Parses a minimal ASCII USDA file (`def Mesh`, `point3f[] points`,
+`int[] faceVertexIndices`) into `LoadedMesh` (P2-loader-usd).
 
 ## `pkg/blood3d/loaders/formats/ply.blood`
 

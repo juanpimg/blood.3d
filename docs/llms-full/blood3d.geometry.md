@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 214 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 224 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1058,6 +1058,57 @@ Generates circular cross-section ring vertices along a polyline (`TubeGeometry`)
 ### `pub fn wireframe_edges(indices: [u32]) -> Vec<(u32, u32)>`
 
 Generates all unique wireframe edge endpoint pairs of a triangle index list (`WireframeGeometry`).
+
+## `pkg/blood3d/geometry/p2_more.blood`
+
+### `pub fn bend_along_arc(positions: [f32], radius: f32) -> Vec<f32>`
+
+Bends XY positions along a circular arc of radius `radius` (P2-modifier-curve).
+
+### `pub fn convex_hull2(points: [[f32; 2]]) -> Vec<[f32; 2]>`
+
+Andrew's monotone-chain 2D convex hull, CCW, without repeating the first
+point (P2-geometry-convex).
+
+### `pub fn cylindrical_uv(positions: [f32], height: f32) -> Vec<f32>`
+
+Cylindrical UVs around the Y axis (P2-utils-uv).
+
+### `pub fn decal_project( positions: [f32], indices: [u32], center: [f32; 3], half: [f32; 3], ) -> Vec<f32>`
+
+Clips triangles of a mesh against an axis-aligned decal box and projects
+them onto its -Z face (P2-geometry-decal).
+
+Returns packed XYZ positions of the resulting triangles, with UVs generated
+in `[0, 1]` from the box's XY extent.
+
+### `pub fn line2_geometry(points: [[f32; 2]]) -> (Vec<f32>, Vec<u32>)`
+
+Builds indexed 2D line geometry from a polyline (P2-lines-line2).
+Returns `(packed_xy, segment_indices)`.
+
+### `pub fn line_segments2(segments: [[f32; 4]]) -> Vec<f32>`
+
+Packs 2D line segments into a vertex array (P2-lines-line-segments2).
+
+### `pub fn parametric_grid( u_segments: u32, v_segments: u32, width: u32, height: u32, f: fn(f32, f32) -> [f32; 3], ) -> Vec<f32>`
+
+Samples a parametric surface `f(u, v)` on a `(u_segments+1) x (v_segments+1)`
+grid and returns its triangles as packed positions (P2-geometry-parametric).
+
+### `pub fn planar_uv(positions: [f32], min: [f32; 2], size: [f32; 2]) -> Vec<f32>`
+
+Planar UVs from XY positions in `[0, 1]` over `[min, max]` (P2-utils-uv).
+
+### `pub fn simplify_mesh(positions: [f32], indices: [u32], epsilon: f32) -> (Vec<f32>, Vec<u32>)`
+
+Welds vertices closer than `epsilon` to reduce triangle count
+(P2-modifier-simplify), returning `(positions, indices)`.
+
+### `pub fn text_glyph_quads(text: str, x: f32, y: f32, size: f32) -> Vec<f32>`
+
+Layouts one line of ASCII text as quads in the XY plane using a 5x7 glyph
+box (P2-geometry-text). Returns packed quad positions (18 floats per glyph).
 
 ## `pkg/blood3d/geometry/shape_utils.blood`
 

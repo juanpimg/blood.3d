@@ -1,0 +1,33 @@
+namespace blood3d.host.web.xr
+
+test "P2-webxr-buttons: press and release edges fire once" {
+    let b = XrButton.new()
+    XrButton.update(mut b, true, 0.8f32)
+    assert b.pressed && b.just_pressed && !b.just_released
+    XrButton.update(mut b, true, 1.5f32)
+    assert b.pressed && !b.just_pressed && b.value == 1.0f32
+    XrButton.update(mut b, false, 0.0f32)
+    assert !b.pressed && b.just_released
+}
+
+test "P2-webxr-controllers: rejects untracked or zero-length rays" {
+    let c = XrController {
+        hand: 1u8, tracked: true, position: [0.0f32; 3],
+        ray_dir: [0.0f32, 0.0f32, -1.0f32], trigger: XrButton.new(),
+    }
+    assert c.has_valid_ray()
+    let bad = XrController { ray_dir: [0.0f32; 3], ..c }
+    assert !bad.has_valid_ray()
+    let untracked = XrController { tracked: false, ..c }
+    assert !untracked.has_valid_ray()
+}
+
+test "P2-webxr-planes: validates normal and extent" {
+    let p = XrPlane {
+        center: [0.0f32, 0.0f32, 0.0f32], normal: [0.0f32, 1.0f32, 0.0f32],
+        extent: [2.0f32, 3.0f32], alignment: 0u8,
+    }
+    assert p.validate()
+    let bad = XrPlane { extent: [0.0f32, 1.0f32], ..p }
+    assert !bad.validate()
+}
