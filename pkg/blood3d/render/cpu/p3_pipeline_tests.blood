@@ -1,0 +1,21 @@
+namespace blood3d.render.cpu
+
+test "p2/p3: Meshlets, VisibilityBuffer, PrefixSum, ClusteredLighting and BitonicSort" {
+    let ms = build_meshlets(130u32, 64u32)
+    assert ms.len() == 3u64
+    assert ms[2u64].tri_offset == 128u32 && ms[2u64].tri_count == 2u32
+
+    let packed = pack_vis_id(42u16, 1337u16)
+    let (inst, tri) = unpack_vis_id(packed)
+    assert inst == 42u16 && tri == 1337u16
+
+    let pfx = exclusive_prefix_sum([3u32, 1u32, 4u32, 2u32])
+    assert pfx[0u64] == 0u32 && pfx[1u64] == 3u32 && pfx[2u64] == 4u32 && pfx[3u64] == 8u32
+
+    assert light_cluster_index(1u32, 2u32, 1u32, [4u32, 4u32, 4u32]) == .Some(25u32)
+    assert light_cluster_index(4u32, 0u32, 0u32, [4u32, 4u32, 4u32]) == .None
+
+    let arr = [7u32, 2u32, 5u32, 1u32, 8u32, 3u32, 6u32, 4u32]
+    bitonic_sort_u32(mut arr)
+    assert arr[0] == 1u32 && arr[3] == 4u32 && arr[7] == 8u32
+}

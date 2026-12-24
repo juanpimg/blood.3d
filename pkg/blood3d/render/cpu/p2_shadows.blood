@@ -1,0 +1,40 @@
+namespace blood3d.render.cpu
+
+/// First and second depth moments `(E[z], E[z^2])` for Variance Shadow Mapping (`VSMShadowMap`).
+@derive(Copy, Eq, Show)
+pub struct VsmMoments {
+    /// Mean occluder depth.
+    pub mean: f32
+    /// Mean squared occluder depth.
+    pub mean_sq: f32
+}
+
+/// Evaluates Chebyshev's upper bound visibility in `[0, 1]` for `VSMShadowMap`.
+pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32,
+                                min_variance: f32) -> f32 {
+    if receiver_depth <= moments.mean { return 1.0f32 }
+    let raw_var = moments.mean_sq - moments.mean * moments.mean
+    let variance = if raw_var < min_variance { min_variance } else { raw_var }
+    let d = receiver_depth - moments.mean
+    let p_max = variance / (variance + d * d)
+    if p_max < 0.0f32 { 0.0f32 } else if p_max > 1.0f32 { 1.0f32 } else { p_max }
+}
+
+/// Computes practical Cascaded Shadow Map split depths (`CSM`).
+///
+/// Blends logarithmic and uniform splits using `lambda` in `[0, 1]`.
+pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(cascades.to_u64())
+    if cascades == 0u32 || !(near > 0.0f32) || !(far > near) { return out }
+    let l = if lambda < 0.0f32 { 0.0f32 } else if lambda > 1.0f32 { 1.0f32 } else { lambda }
+    let ratio = far / near
+    let i = 1u32
+    while i <= cascades {
+        let p = i.to_f32() / cascades.to_f32()
+        let log_split = near * mathdet.pow(ratio, p)
+        let uni_split = near + (far - near) * p
+        out.push(l * log_split + (1.0f32 - l) * uni_split)
+        i += 1u32
+    }
+    out
+}
