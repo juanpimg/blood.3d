@@ -1,0 +1,234 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="a" width="320" height="180"></canvas>
+<canvas id="b" width="320" height="180"></canvas>
+<canvas id="c" width="320" height="180"></canvas>
+<script type="module">
+// Regression tests for the WebGL2 host: VAO isolation of vertexAttribDivisor,
+// simultaneous distinct textures, and depth-pass state restoration.
+import { createGlHost } from './gl-host.js';
+
+const W = 320, H = 180;
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+const INST_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 7) in vec2 uv;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
+const PLAIN_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 7) in vec2 uv;
+uniform mat4 view_proj;
+uniform mat4 model;
+void main() { gl_Position = view_proj * model * vec4(position, 1.0); }`;
+const SOLID_FS = `#version 300 es
+precision highp float;
+uniform vec3 base_color;
+out vec4 out_color;
+void main() { out_color = vec4(base_color, 1.0); }`;
+const TEX_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 7) in vec2 uv;
+out vec2 v_uv;
+void main() { v_uv = uv; gl_Position = vec4(position, 1.0); }`;
+const TEX_FS = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D tex_a;
+uniform sampler2D tex_b;
+out vec4 out_color;
+void main() {
+    out_color = vec4(texture(tex_a, v_uv).rgb + texture(tex_b, v_uv).rgb, 1.0);
+}`;
+
+const IDENTITY = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+// Quad in NDC with stride 32 (position, normal, uv).
+const QUAD = new Float32Array([
+  -0.5, -0.5, 0, 0, 0, 1, 0, 0,
+   0.5, -0.5, 0, 0, 0, 1, 1, 0,
+   0.5,  0.5, 0, 0, 0, 1, 1, 1,
+  -0.5,  0.5, 0, 0, 0, 1, 0, 1,
+]);
+const FULL = new Float32Array([
+  -1, -1, 0, 0, 0, 1, 0, 0,
+   1, -1, 0, 0, 0, 1, 1, 0,
+   1,  1, 0, 0, 0, 1, 1, 1,
+  -1,  1, 0, 0, 0, 1, 0, 1,
+]);
+const INDICES = new Uint32Array([0, 1, 2, 0, 2, 3]);
+
+try {
+  let instanceRef = null;
+  const hostA = createGlHost(document.getElementById('a'), () => instanceRef.exports);
+  const res = await fetch('./web-scene.wasm');
+  const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: hostA });
+  instanceRef = instance;
+  const e = instance.exports;
+  const alloc = (bytes, align = 4) => {
+    const ptr = e.blood_alloc(bytes.length, align) >>> 0;
+    if (!ptr) throw new Error('blood_alloc failed');
+    new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+    return ptr;
+  };
+  const f32 = (arr) => [alloc(new Uint8Array(new Float32Array(arr).buffer)), arr.length];
+  const u32 = (arr) => [alloc(new Uint8Array(new Uint32Array(arr).buffer)), arr.length];
+  const u8 = (arr) => [alloc(arr, 1), arr.length];
+  const bytesOf = (s) => new TextEncoder().encode(s);
+  const createProgram = (host, s, logical, vs, fs) => {
+    const [vp, vl] = u8(bytesOf(vs));
+    const [fp, fl] = u8(bytesOf(fs));
+    return host.gl_create_program(s, logical, vp, vl, fp, fl) >>> 0;
+  };
+  const setMat4 = (host, s, prog, name, m) => {
+    const [p] = f32(m), [np, nl] = u8(bytesOf(name));
+    host.gl_set_mat4(s, prog, np, nl, p);
+  };
+  const setVec3 = (host, s, prog, name, v) => {
+    const [p] = f32(v), [np, nl] = u8(bytesOf(name));
+    host.gl_set_vec3(s, prog, np, nl, p);
+  };
+  const bindTexture = (host, s, prog, name, tex, unit) => {
+    const [np, nl] = u8(bytesOf(name));
+    host.gl_bind_texture(s, prog, np, nl, tex, unit);
+  };
+  const litPixels = (canvas) => {
+    const gl = canvas.getContext('webgl2');
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let lit = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit++;
+    }
+    return { lit, center: Array.from(px.subarray(((H >> 1) * W + (W >> 1)) * 4, ((H >> 1) * W + (W >> 1)) * 4 + 3)) };
+  };
+
+  // ---- Test A: instanced draw followed by non-instanced draw ----
+  const hostB = createGlHost(document.getElementById('b'), () => instanceRef.exports);
+  hostA.setMemory(e.memory);
+  hostB.setMemory(e.memory);
+  const [qv, qvl] = f32(QUAD), [iv, ivl] = u32(INDICES);
+  const inst = new Float32Array(2 * 16);
+  inst.set(IDENTITY, 0);
+  inst.set(IDENTITY, 16);
+  const [nv, nvl] = f32(inst);
+
+  const setupA = (host) => {
+    const s = host.gl_create_session(W, H);
+    host.gl_create_array_buffer(s, 0, qv, qvl * 4);
+    host.gl_create_index_buffer(s, 0, iv, ivl * 4);
+    host.gl_create_instance_buffer(s, 0, nv, nvl * 4);
+    const instProg = createProgram(host, s, 0, INST_VS, SOLID_FS);
+    const plainProg = createProgram(host, s, 1, PLAIN_VS, SOLID_FS);
+    return { s, instProg, plainProg,
+      vb: host.gl_map_resource(s, 1, 0), ib: host.gl_map_resource(s, 2, 0),
+      buf: host.gl_map_resource(s, 3, 0) };
+  };
+  const rA = setupA(hostA), rB = setupA(hostB);
+
+  // Clean session: only the non-instanced draw.
+  hostA.gl_begin_frame(rA.s, 0.05, 0.06, 0.09, 1.0);
+  setMat4(hostA, rA.s, rA.plainProg, 'view_proj', IDENTITY);
+  setMat4(hostA, rA.s, rA.plainProg, 'model', IDENTITY);
+  setVec3(hostA, rA.s, rA.plainProg, 'base_color', [0.2, 0.8, 0.3]);
+  hostA.gl_bind_draw(rA.s, rA.plainProg, rA.vb, rA.ib, 0, 32);
+  hostA.gl_draw_elements(rA.s, 6, 0);
+  hostA.gl_end_frame(rA.s);
+  const clean = litPixels(document.getElementById('a'));
+
+  // Shared session: instanced draw first, then the identical non-instanced draw.
+  hostB.gl_begin_frame(rB.s, 0.05, 0.06, 0.09, 1.0);
+  setMat4(hostB, rB.s, rB.instProg, 'view_proj', IDENTITY);
+  setVec3(hostB, rB.s, rB.instProg, 'base_color', [0.9, 0.2, 0.2]);
+  hostB.gl_bind_instanced(rB.s, rB.instProg, rB.vb, rB.ib, rB.buf, 0, 32);
+  hostB.gl_draw_elements_instanced(rB.s, 6, 0, 2);
+  setMat4(hostB, rB.s, rB.plainProg, 'view_proj', IDENTITY);
+  setMat4(hostB, rB.s, rB.plainProg, 'model', IDENTITY);
+  setVec3(hostB, rB.s, rB.plainProg, 'base_color', [0.2, 0.8, 0.3]);
+  hostB.gl_bind_draw(rB.s, rB.plainProg, rB.vb, rB.ib, 0, 32);
+  hostB.gl_draw_elements(rB.s, 6, 0);
+  const divisors = [2, 3, 4, 5].map((i) =>
+    document.getElementById('b').getContext('webgl2').getVertexAttrib(i,
+      document.getElementById('b').getContext('webgl2').VERTEX_ATTRIB_ARRAY_DIVISOR));
+  hostB.gl_end_frame(rB.s);
+  const shared = litPixels(document.getElementById('b'));
+  const vaosOk = divisors.every((d) => d === 0)
+    && clean.lit === shared.lit
+    && clean.center.join() === shared.center.join()
+    && clean.lit > 0;
+
+  // ---- Test B: two simultaneous textures with distinct logical ids ----
+  const hostC = createGlHost(document.getElementById('c'), () => instanceRef.exports);
+  hostC.setMemory(e.memory);
+  const sC = hostC.gl_create_session(W, H);
+  const [fullV, fullVl] = f32(FULL), [indV, indVl] = u32(INDICES);
+  hostC.gl_create_array_buffer(sC, 0, fullV, fullVl * 4);
+  hostC.gl_create_index_buffer(sC, 0, indV, indVl * 4);
+  const TexVs = createProgram(hostC, sC, 0, TEX_VS, TEX_FS);
+  const vbC = hostC.gl_map_resource(sC, 1, 0), ibC = hostC.gl_map_resource(sC, 2, 0);
+  const red = new Uint8Array([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255]);
+  const green = new Uint8Array([0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255]);
+  const [rp, rl] = u8(red), [gp, gl] = u8(green);
+  hostC.gl_create_texture(sC, 0, 2, 2, rp, rl);
+  hostC.gl_create_texture(sC, 1, 2, 2, gp, gl);
+  const tex0 = hostC.gl_map_resource(sC, 4, 0) >>> 0;
+  const tex1 = hostC.gl_map_resource(sC, 4, 1) >>> 0;
+
+  // ---- Test C: depth pass saves and restores global state ----
+  const glC = document.getElementById('c').getContext('webgl2');
+  glC.enable(glC.BLEND);
+  glC.blendFunc(glC.SRC_ALPHA, glC.ONE_MINUS_SRC_ALPHA);
+  glC.depthMask(false);
+  glC.cullFace(glC.FRONT);
+  glC.activeTexture(glC.TEXTURE2);
+  hostC.gl_create_depth_target(sC, 0, 64);
+  hostC.gl_begin_depth_pass(sC, 0);
+  hostC.gl_end_depth_pass(sC, 0);
+  const stateOk = glC.getParameter(glC.DEPTH_WRITEMASK) === false
+    && glC.isEnabled(glC.BLEND) === true
+    && glC.getParameter(glC.BLEND_SRC_RGB) === glC.SRC_ALPHA
+    && glC.getParameter(glC.CULL_FACE_MODE) === glC.FRONT
+    && glC.isEnabled(glC.CULL_FACE) === true
+    && glC.getParameter(glC.ACTIVE_TEXTURE) === glC.TEXTURE2;
+  glC.disable(glC.BLEND);
+  glC.depthMask(true);
+  glC.cullFace(glC.BACK);
+
+  hostC.gl_begin_frame(sC, 0.05, 0.06, 0.09, 1.0);
+  bindTexture(hostC, sC, TexVs, 'tex_a', tex0, 0);
+  bindTexture(hostC, sC, TexVs, 'tex_b', tex1, 1);
+  hostC.gl_bind_draw(sC, TexVs, vbC, ibC, 0, 32);
+  hostC.gl_draw_elements(sC, 6, 0);
+  hostC.gl_end_frame(sC);
+  const texSample = litPixels(document.getElementById('c'));
+  const texturesOk = tex0 > 0 && tex1 > 0 && tex0 !== tex1
+    && texSample.center[0] > 245 && texSample.center[1] > 245 && texSample.center[2] < 10;
+
+  report({
+    engine: 'blood.3d', scene: 'gl-host-tests', api: 'WebGL2',
+    vaos: { clean, shared, divisors, ok: vaosOk },
+    textures: { tex0, tex1, center: texSample.center, ok: texturesOk },
+    depth_state: { ok: stateOk },
+    ok: vaosOk && texturesOk && stateOk,
+  });
+} catch (err) {
+  report({ error: String(err) });
+}
+</script>
+</body>
+</html>

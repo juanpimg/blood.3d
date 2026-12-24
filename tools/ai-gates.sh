@@ -104,6 +104,7 @@ case "$gate" in
         finish
         ;;
     bench)
+        step bench-hierarchy "$BLOOD" run blood3d.bench.main -- --budgets
         step bench "$BLOOD" bench
         finish
         ;;

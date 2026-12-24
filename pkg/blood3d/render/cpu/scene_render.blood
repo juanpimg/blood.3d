@@ -92,6 +92,17 @@ pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, ro
             .Some(n) => n
             .None => { stats.skipped += 1u64; continue }
         }
+        // A malformed run (out-of-range indices, short vertex stream or a
+        // vertex index past the stream) is reported as a skip, never a trap.
+        let valid = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !valid { stats.skipped += 1u64; continue }
         let world = node.world()
         let mvp = math.Mat4.mul(camera.view_proj, world)
         let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal_matrix(world), viewport }

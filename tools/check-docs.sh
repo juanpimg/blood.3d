@@ -48,4 +48,11 @@ tools/check-context.sh
 tools/gen-docs.sh --check
 tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md
 
+if find . -path ./.git -prune -o -path '*/.blood' -prune -o \
+        \( -name '*.md' -o -name '*.blood' \) -type f -print0 \
+    | xargs -0 grep -nE '^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)' 2>/dev/null; then
+    echo "docs: unresolved conflict markers" >&2
+    exit 1
+fi
+
 echo "ok: docs gates"

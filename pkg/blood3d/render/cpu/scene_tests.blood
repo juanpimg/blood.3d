@@ -242,6 +242,35 @@ test "scene: an out-of-range index is a typed error, not a trap" {
     assert (CpuDrawError.ShortVertexStream { expected: 96u64, found: 32u64 }).b3d_id() == "B3D-0031"
 }
 
+test "scene: a draw item with an out-of-range run is skipped, not trapped" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let g = geos.get(gid) ?? return
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }))
+    let list = blood3d.render.RenderList.new(7u64)
+    list.push(blood3d.render.DrawItem {
+        node: blood3d.core.Handle.new(node.index(), node.generation())
+        geometry: gid.h
+        material: mid.h
+        index_start: 0u32
+        index_count: g.index_count() + 3u32
+        instance_start: 0u32
+        instance_count: 1u32
+        key: 0u64
+        flags: blood3d.render.DRAW_FLAGS_DEFAULT
+    })
+    let fb = Framebuffer.new(32u32, 18u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let res = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+    let stats = render_list(mut fb, list, scene, geos, mats, res, cam(), SceneRenderOptions.new(), SceneStats.new())
+    assert stats.items == 1u64
+    assert stats.skipped == 1u64
+    assert stats.draws == 0u64
+    assert lit(fb) == 0u64
+}
+
 test "scene: SceneDraws replaces a binding and unbinds by node" {
     let d = SceneDraws.new()
     let node = blood3d.scene.NodeId { index: 3u32, generation: 1u32 }

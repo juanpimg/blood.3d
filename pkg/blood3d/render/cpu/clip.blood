@@ -181,6 +181,16 @@ pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: Clip
     count
 }
 
+/// A 3-vertex polygon without constructing a zero vertex for the dead slots.
+priv fn triangle_polygon(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon {
+    ClipPolygon { v: [a, b, c, a, a, a, a, a, a], len: 3u8 }
+}
+
+/// An empty polygon that reuses an existing vertex's bits for its dead slots.
+priv fn empty_like(v: ClipVertex) -> ClipPolygon {
+    ClipPolygon { v: [v; 9], len: 0u8 }
+}
+
 /// Clips `(a, b, c)` against all six planes and returns the resulting convex
 /// polygon (0, 3, 4, 5 or 6 vertices).
 ///
@@ -188,7 +198,9 @@ pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: Clip
 /// triangle entirely outside one plane is empty, a triangle entirely inside
 /// every plane comes back with its three corners untouched (which is what
 /// makes "clipping does not change the visible result" bit-exact), and only
-/// the straddling triangles pay for the ping-pong.
+/// the straddling triangles pay for the ping-pong. The two polygons are passed
+/// by mutable view between planes, so no 728-byte struct is copied and only
+/// the live slots are written.
 pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon {
     // Trivial reject: one plane with every corner strictly outside.
     let rejected = for plane in CLIP_PLANES {
@@ -198,32 +210,31 @@ pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon
             break true
         }
     } else { false }
-    if rejected { return ClipPolygon.empty() }
+    if rejected { return empty_like(a) }
     // Trivial accept: every corner on the inside of every plane.
     let accepted = for plane in CLIP_PLANES {
         if !clip_inside(a, plane) || !clip_inside(b, plane) || !clip_inside(c, plane) {
             break false
         }
     } else { true }
-    let buf_a = ClipPolygon.empty()
-    buf_a.v[0u64] = a
-    buf_a.v[1u64] = b
-    buf_a.v[2u64] = c
-    buf_a.len = 3u8
-    if accepted { return buf_a }
-    // General case: alternate two buffers, one plane at a time.
-    let buf_b = ClipPolygon.empty()
-    let src = buf_a
-    let dst = buf_b
+    let poly = triangle_polygon(a, b, c)
+    if accepted { return poly }
+    // General case: clip into a scratch polygon by mutable view, then copy
+    // only the live vertices back into `poly` before the next plane.
+    let scratch = empty_like(a)
+    let n = 3u8
     for plane in CLIP_PLANES {
-        let produced = clip_against(mut dst, src.v[0..src.len.to_u64()], src.len, plane)
-        if produced.to_u64() < 3u64 { return ClipPolygon.empty() }
-        // Swap: the destination of this plane is the source of the next.
-        let carry = src
-        src = dst
-        dst = carry
+        let produced = clip_against(mut scratch, poly.v[0..n.to_u64()], n, plane)
+        if produced.to_u64() < 3u64 { return empty_like(a) }
+        let i = 0u64
+        while i < produced.to_u64() {
+            poly.v[i] = scratch.v[i]
+            i += 1u64
+        }
+        poly.len = produced
+        n = produced
     }
-    src
+    poly
 }
 
 /// Narrows a f64 to f32 exactly once, saturating to infinity instead of

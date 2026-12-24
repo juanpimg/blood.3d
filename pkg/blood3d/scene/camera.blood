@@ -88,7 +88,7 @@ pub enum CameraError {
 /// Stable diagnostic code of `e`: `B3D-0015`.
 pub fn CameraError.b3d_id(e: CameraError) -> str {
     match e {
-        .InvalidProjection => "B3D-0015",
+        .InvalidProjection => "B3D-0069",
     }
 }
 

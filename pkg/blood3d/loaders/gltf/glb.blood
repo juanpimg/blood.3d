@@ -41,25 +41,32 @@ pub fn parse_glb(bytes: [u8]) -> GlbChunks fails { GltfError } {
     }
     let version = read_u32(bytes, 4u64) ?? 0u32
     if version != 2u32 { fail GltfError.BadVersion { major: version } }
+    let total = read_u32(bytes, 8u64) ?? 0u32
+    if total.to_u64() != bytes.len() { fail GltfError.NotGltf { offset: 8u64 } }
     let mut_json = Range { start: 0u64, len: 0u64 }
     let mut_bin = Range { start: 0u64, len: 0u64 }
     let mut_at = 12u64
     while mut_at + 8u64 <= bytes.len() {
+        if (mut_at & 3u64) != 0u64 { fail GltfError.NotGltf { offset: mut_at } }
         let len = read_u32(bytes, mut_at) ?? 0u32
         let kind = read_u32(bytes, mut_at + 4u64) ?? 0u32
         let data_start = mut_at + 8u64
         let data_len = len.to_u64()
-        if data_start + data_len > bytes.len() {
+        if (data_len & 3u64) != 0u64 { fail GltfError.NotGltf { offset: mut_at } }
+        if data_start > bytes.len() || data_len > bytes.len() - data_start {
             fail GltfError.NotGltf { offset: mut_at }
         }
         // 0x4E4F534A is "JSON"; 0x004E4942 is "BIN\0".
         if kind == 0x4E4F534Au32 {
+            if mut_json.len != 0u64 { fail GltfError.NotGltf { offset: mut_at } }
             mut_json = Range { start: data_start, len: data_len }
         } else if kind == 0x004E4942u32 {
+            if mut_bin.len != 0u64 { fail GltfError.NotGltf { offset: mut_at } }
             mut_bin = Range { start: data_start, len: data_len }
         }
         mut_at = data_start + data_len
     }
+    if mut_at != bytes.len() { fail GltfError.NotGltf { offset: mut_at } }
     if mut_json.len == 0u64 { fail GltfError.NotGltf { offset: 12u64 } }
     GlbChunks { json: mut_json, bin: mut_bin }
 }

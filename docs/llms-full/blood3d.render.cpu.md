@@ -252,7 +252,9 @@ Trivial reject and trivial accept are decided before any intersection: a
 triangle entirely outside one plane is empty, a triangle entirely inside
 every plane comes back with its three corners untouched (which is what
 makes "clipping does not change the visible result" bit-exact), and only
-the straddling triangles pay for the ping-pong.
+the straddling triangles pay for the ping-pong. The two polygons are passed
+by mutable view between planes, so no 728-byte struct is copied and only
+the live slots are written.
 
 ### `pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex`
 
@@ -1319,9 +1321,15 @@ Allocates a new `ShadowMap` cleared to far depth `1.0`.
 
 Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
 
+Points on or behind the light (`cw <= 0`) are rejected with the far depth
+sentinel so they can never produce spurious shadow coverage.
+
 ### `pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
 
 Rasterizes one world-space triangle into the depth-only shadow map.
+
+The triangle is first clipped against the light's homogeneous near plane
+(`cw > 0`), so fragments behind a perspective light never reach the map.
 
 ### `pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32`
 
@@ -1565,12 +1573,6 @@ zero.
 
 Builds the `ShaderVertex` of vertex `index` out of an interleaved stream,
 reading only the attributes `layout` declares.
-
-The generic attribute slots are filled from the layout's semantics:
-`Uv0` goes to `ATTR_UV0`, `Color` to `ATTR_COLOR` and `Tangent` to
-`ATTR_TANGENT`; `Normal` is carried on its own field and `Position` on the
-position field. A semantic the layout does not declare stays zero and its
-mask bit clear, so a fragment stage can tell "no UVs" from "UV (0, 0)".
 
 ### `pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }`
 

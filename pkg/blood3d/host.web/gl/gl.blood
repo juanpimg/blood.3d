@@ -7,8 +7,11 @@ namespace blood3d.host.web.gl
 /// command list it emits, and the JavaScript side is a thin table of `gl.*`
 /// calls with no logic of its own.
 ///
-/// Handles are `u32` ids minted by JavaScript; slices are passed as
-/// `(ptr, len)` into the module's own memory, which the host reads.
+/// Handles are `u32` ids: Blood's `GpuResources` mints **0-based logical ids**
+/// and JavaScript mints **1-based handles**. `map_resource` resolves a logical
+/// id to its materialized handle, so logical id `0` never indexes `-1`.
+/// Slices are passed as `(ptr, len)` into the module's own memory, which the
+/// host reads.
 extern service Gl {
     /// Creates the canvas context and returns a session id (`0` on failure).
     fn create_session(width: u32, height: u32) -> u32 = "gl_create_session";
@@ -76,6 +79,11 @@ extern service Gl {
     fn read_pixels(session: u32) -> u32 = "gl_read_pixels";
     /// Releases every GPU resource of the session.
     fn destroy_session(session: u32) = "gl_destroy_session";
+    /// Resolves a 0-based Blood logical `id` to the 1-based JS handle of a
+    /// materialized resource (`0` if it was never created). `kind` is
+    /// `0 = program`, `1 = array buffer`, `2 = index buffer`,
+    /// `3 = instance buffer`, `4 = texture`, `5 = depth target`.
+    fn map_resource(session: u32, kind: u32, id: u32) -> u32 = "gl_map_resource";
 }
 
 /// What one WebGL2 frame did, as the benchmark reports it.

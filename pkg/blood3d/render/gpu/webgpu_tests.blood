@@ -85,3 +85,28 @@ test "R-03: oversized pass and draw fail with typed B3D codes" {
     let r2 = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
     assert r2 == "B3D-0033"
 }
+
+test "R-03 regression: index_start is included in the buffer limit check" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(4u64)
+    rec.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 60_000_000u32, index_count: 40_000_000u32, instances: 1u32,
+    })
+    let r = try { WebGpuBackend.encode(a, rec, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0033"
+}
+
+test "R-03 regression: matches rejects reordered draws" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(8u64)
+    let d0 = DrawRecord { pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 12u32, instances: 1u32 }
+    let d1 = DrawRecord { index_start: 12u32, ..d0 }
+    rec.draws.push(d0); rec.draws.push(d1)
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.matches(rec)
+    let rev = FrameRecording.new(8u64)
+    rev.draws.push(d1); rev.draws.push(d0)
+    assert !sub.matches(rev)
+}

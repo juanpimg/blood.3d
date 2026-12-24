@@ -192,7 +192,7 @@ fn SceneGraph.unlink(mut g: SceneGraph, id: NodeId) {
 /// Recomputes the cached depth of `top` and its whole subtree, relative to
 /// `top`'s current parent (0 for an orphan).
 fn SceneGraph.refresh_depth(mut g: SceneGraph, top: NodeId) {
-    let stack = Vec.new<NodeId>()
+    let stack = std.mem.take(mut g.stack)
     stack.push(top)
     while stack.len() > 0u64 {
         let id = pop_id(mut stack)
@@ -206,6 +206,7 @@ fn SceneGraph.refresh_depth(mut g: SceneGraph, top: NodeId) {
             child = prev_sibling_of(g, child)
         }
     }
+    g.stack = move stack
 }
 
 /// Unlinks `id` (never the root) from its parent and leaves it as an orphan
@@ -531,7 +532,7 @@ pub fn SceneGraph.for_each(g: SceneGraph, root: NodeId, f: (NodeId, view Node) -
 /// transform revision grows at most once per call, never once per node.
 pub fn SceneGraph.for_each_mut(mut g: SceneGraph, root: NodeId,
                                f: (move NodeId, mut Node) -> ()) -> u64 {
-    let ids = Vec.new<NodeId>()
+    let ids = std.mem.take(mut g.stack)
     let _ = g.collect_subtree(root, mut ids)
     let visited = 0u64
     let structural_changed = false
@@ -554,6 +555,7 @@ pub fn SceneGraph.for_each_mut(mut g: SceneGraph, root: NodeId,
             if changed.1 { transform_changed = true }
         }
     }
+    g.stack = move ids
     if structural_changed { g.structural += 1u64 }
     if transform_changed { g.transform += 1u64 }
     visited
@@ -589,13 +591,14 @@ fn SceneGraph.set_payload(mut g: SceneGraph, id: NodeId, payload: Payload) -> bo
 fn SceneGraph.destroy(mut g: SceneGraph, id: NodeId) -> u64 {
     if id == g.root { return 0u64 }
     if !g.nodes.contains(id.handle()) { return 0u64 }
-    let ids = Vec.new<NodeId>()
+    let ids = std.mem.take(mut g.stack)
     let count = g.collect_subtree(id, mut ids)
-    if count == 0u64 { return 0u64 }
+    if count == 0u64 { g.stack = move ids; return 0u64 }
     g.unlink(id)
     for i in 0..ids.len() {
         let _ = g.nodes.remove(ids[i].handle())
     }
+    g.stack = move ids
     g.structural += 1u64
     count
 }

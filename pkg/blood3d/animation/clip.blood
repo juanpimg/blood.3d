@@ -108,18 +108,22 @@ pub fn Mixer.new() -> Mixer { Mixer { time: 0.0f32, speed: 1.0f32, looping: true
 pub fn Mixer.advance(mut m: Mixer, dt: f32, duration: f32) {
     if !finite(dt) || dt < 0.0f32 { return }
     if !finite(duration) || duration <= 0.0f32 { return }
-    let next = m.time + dt * m.speed
+    let next = m.time.to_f64() + (dt.to_f64() * m.speed.to_f64())
+    if !finite64(next) { return }
     if m.looping {
-        // Wrap into [0, duration) without a modulo of a negative number.
-        if next >= duration || next < 0.0f32 {
-            let shifted = next - duration * (next / duration).to_i32().to_f32()
-            m.time = if shifted < 0.0f32 { shifted + duration } else { shifted }
-        } else {
-            m.time = next
-        }
+        // f64 modulo avoids i32 overflow on extreme finite dt.
+        let dur = duration.to_f64()
+        let k = std.f64.floor(next / dur)
+        let wrapped = next - k * dur
+        let t = wrapped.to_f32()
+        m.time = if t < 0.0f32 || t >= duration { 0.0f32 } else { t }
     } else {
-        m.time = if next < 0.0f32 { 0.0f32 } else if next > duration { duration } else { next }
+        m.time = if next < 0.0f64 { 0.0f32 } else if next > duration.to_f64() { duration } else { next.to_f32() }
     }
+}
+
+fn finite64(v: f64) -> bool {
+    v == v && v > -std.f64.INFINITY && v < std.f64.INFINITY
 }
 
 /// True when `v` is a finite `f32`.

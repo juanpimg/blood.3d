@@ -22,10 +22,9 @@ test "budgets: 42 rows with unique ids and a legal state each" {
             .Calibrado => calibrated += 1u64
             .Provisional => provisional += 1u64
         }
-        if b.gate == .Referencia { assert b.state == .Provisional }
-        else { assert b.state != .Provisional }
+        assert b.state != .Provisional
     }
-    assert frozen == 17u64 && calibrated == 9u64 && provisional == 16u64
+    assert frozen == 30u64 && calibrated == 12u64 && provisional == 0u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 

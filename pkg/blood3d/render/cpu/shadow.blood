@@ -74,30 +74,78 @@ pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32 {
     sm.depth[cy.to_u64() * sm.width.to_u64() + cx.to_u64()]
 }
 
-/// Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
-pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3] {
-    let m = sm.light_view_proj
-    let x = world_pos[0]; let y = world_pos[1]; let z = world_pos[2]
-    let cx = m[0] * x + m[4] * y + m[8] * z + m[12]
-    let cy = m[1] * x + m[5] * y + m[9] * z + m[13]
-    let cz = m[2] * x + m[6] * y + m[10] * z + m[14]
-    let cw = m[3] * x + m[7] * y + m[11] * z + m[15]
-    if std.f32.abs(cw) < 1.0e-6f32 { return [-1.0f32, -1.0f32, 2.0f32] }
-    let inv_w = 1.0f32 / cw
-    [
-        cx * inv_w * 0.5f32 + 0.5f32,
-        cy * inv_w * 0.5f32 + 0.5f32,
-        cz * inv_w,
-    ]
+/// Smallest `cw` a light clip-space vertex may have to be in front of the light.
+priv const SHADOW_CW_EPS: f32 = 1.0e-6f32
+
+/// Homogeneous clip-space vertex of a light-space triangle.
+@derive(Copy)
+priv struct LightClipVertex { x: f32, y: f32, z: f32, w: f32 }
+
+/// Transforms `p` into light clip space (column-major `light_view_proj`).
+priv fn light_clip(m: [f32; 16], p: [f32; 3]) -> LightClipVertex {
+    let x = p[0]; let y = p[1]; let z = p[2]
+    LightClipVertex {
+        x: m[0] * x + m[4] * y + m[8] * z + m[12]
+        y: m[1] * x + m[5] * y + m[9] * z + m[13]
+        z: m[2] * x + m[6] * y + m[10] * z + m[14]
+        w: m[3] * x + m[7] * y + m[11] * z + m[15]
+    }
 }
 
-/// Rasterizes one world-space triangle into the depth-only shadow map.
-pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
-                                       p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
-    if sm.width == 0u32 || sm.height == 0u32 { return }
-    let a = sm.project(p0)
-    let b = sm.project(p1)
-    let c = sm.project(p2)
+/// Divides a clipped vertex by `w`, yielding UV, `z/w` and `1/w`.
+priv fn light_project(v: LightClipVertex) -> [f32; 4] {
+    let inv_w = 1.0f32 / v.w
+    [v.x * inv_w * 0.5f32 + 0.5f32, v.y * inv_w * 0.5f32 + 0.5f32, v.z * inv_w, inv_w]
+}
+
+/// Clips one light-space triangle against `w > SHADOW_CW_EPS`, returning a
+/// convex polygon of up to four vertices in winding order.
+priv fn clip_light_triangle(a: LightClipVertex, b: LightClipVertex, c: LightClipVertex) -> (u8, [LightClipVertex; 4]) {
+    let src = [a, b, c]
+    let out: [LightClipVertex; 4] = [a, a, a, a]
+    let count = 0u8
+    let i = 0u8
+    while i < 3u8 {
+        let cur = src[i.to_u64()]
+        let nxt = src[if i == 2u8 { 0u64 } else { i.to_u64() + 1u64 }]
+        let cur_in = cur.w > SHADOW_CW_EPS
+        let nxt_in = nxt.w > SHADOW_CW_EPS
+        if cur_in && count.to_u64() < 4u64 {
+            out[count.to_u64()] = cur
+            count += 1u8
+        }
+        if cur_in != nxt_in && count.to_u64() < 4u64 {
+            let t = cur.w / (cur.w - nxt.w)
+            out[count.to_u64()] = LightClipVertex {
+                x: cur.x + (nxt.x - cur.x) * t
+                y: cur.y + (nxt.y - cur.y) * t
+                z: cur.z + (nxt.z - cur.z) * t
+                w: cur.w + (nxt.w - cur.w) * t
+            }
+            count += 1u8
+        }
+        i += 1u8
+    }
+    (count, out)
+}
+
+/// Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
+///
+/// Points on or behind the light (`cw <= 0`) are rejected with the far depth
+/// sentinel so they can never produce spurious shadow coverage.
+pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3] {
+    let v = light_clip(sm.light_view_proj, world_pos)
+    if v.w <= SHADOW_CW_EPS { return [-1.0f32, -1.0f32, 2.0f32] }
+    let p = light_project(v)
+    [p[0], p[1], p[2]]
+}
+
+/// Rasterizes one clipped light-space triangle with perspective-correct depth.
+priv fn raster_light_triangle(mut sm: ShadowMap, v0: LightClipVertex,
+                              v1: LightClipVertex, v2: LightClipVertex) {
+    let a = light_project(v0)
+    let b = light_project(v1)
+    let c = light_project(v2)
     let wf = sm.width.to_f32()
     let hf = sm.height.to_f32()
     let ax = a[0] * wf; let ay = a[1] * hf
@@ -127,12 +175,33 @@ pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
             let w1 = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) * inv_area
             let w2 = 1.0f32 - w0 - w1
             if w0 >= 0.0f32 && w1 >= 0.0f32 && w2 >= 0.0f32 {
-                let z = w0 * a[2] + w1 * b[2] + w2 * c[2]
-                sm.write_depth(x.to_u32(), y.to_u32(), z)
+                // Perspective-correct interpolation of `cz/cw` with weight
+                // `1/w`: `cz = sum(l_i * (cz_i/cw_i)) / sum(l_i/cw_i)` and
+                // `cw = 1 / sum(l_i/cw_i)`, so `z = cz/cw`.
+                let inv_w = w0 * a[3] + w1 * b[3] + w2 * c[3]
+                let cz = (w0 * a[2] + w1 * b[2] + w2 * c[2]) / inv_w
+                let cw = 1.0f32 / inv_w
+                sm.write_depth(x.to_u32(), y.to_u32(), cz / cw)
             }
             x += 1i32
         }
         y += 1i32
+    }
+}
+
+/// Rasterizes one world-space triangle into the depth-only shadow map.
+///
+/// The triangle is first clipped against the light's homogeneous near plane
+/// (`cw > 0`), so fragments behind a perspective light never reach the map.
+pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
+                                       p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
+    if sm.width == 0u32 || sm.height == 0u32 { return }
+    let m = sm.light_view_proj
+    let (count, poly) = clip_light_triangle(light_clip(m, p0), light_clip(m, p1), light_clip(m, p2))
+    let k = 1u64
+    while k + 1u64 < count.to_u64() {
+        raster_light_triangle(mut sm, poly[0u64], poly[k], poly[k + 1u64])
+        k += 1u64
     }
 }
 

@@ -50,5 +50,39 @@ for code in $registered; do
     fi
 done
 [ "$status" -eq 0 ] || exit 1
+dups=$(python3 - <<'PY2'
+import glob, re
+seen = {}
+for path in (["pkg/blood3d/loaders/gltf/hardening_tests.blood"] if False else []):
+    pass
+import subprocess
+files = subprocess.check_output(
+    ["find", "pkg", "examples", "bench", "-type", "f", "-name", "*.blood", "-not", "-path", "*/.blood/*"],
+    text=True).splitlines()
+for path in files:
+    in_id = False
+    for line in open(path, encoding="utf-8", errors="ignore"):
+        if "b3d_id(" in line: in_id = True
+        elif in_id and line.startswith("pub fn "): in_id = False
+        if in_id:
+            m = re.search(r'=> "(B3D-[0-9]{4})"', line)
+            if m: seen.setdefault(m.group(1), set()).add(path)
+# A code must not be returned by more than one distinct b3d_id body.
+bodies = {}
+for path in files:
+    src = open(path, encoding="utf-8", errors="ignore").read()
+    for body in re.findall(r'pub fn [A-Za-z0-9_.]+\.b3d_id\([^)]*\) -> str \{.*?\n\}', src, re.S):
+        for code in re.findall(r'=> "(B3D-[0-9]{4})"', body):
+            bodies.setdefault(code, []).append(path + ":" + body.splitlines()[0])
+for code, locs in sorted(bodies.items()):
+    if len(set(locs)) > 1:
+        print(code)
+PY2
+)
+if [ -n "$dups" ]; then
+    echo "duplicate b3d_id arm:" >&2
+    printf '%s\n' "$dups" >&2
+    exit 1
+fi
 count=$(printf '%s\n' "$registered" | grep -c . || true)
-echo "ok: $count B3D codes registered and emitted"
+echo "ok: $count B3D codes registered and emitted, no duplicate arms"

@@ -47,6 +47,12 @@ estaban desplazadas y se perdía la traslación en `web-shadow`), y se ajustó
 `compare-current.sh` para usar por defecto las banderas de GPU real en vez de
 SwiftShader.
 
+Replay WebGPU real de `grid.glb` (`bench/browser/webgpu-replay.html`) sobre
+**NVIDIA RTX 4060**: 302 instancias, 1 draw, 1 pass, 1 pipeline, p50 **0,10 ms**
+/ p95 **0,80 ms**, 957 776 B de recursos GPU. El gate de píxeles se toma del
+mismo `grid.glb` renderizado en WebGL2 (58 344 píxeles en ambos motores),
+porque `mapAsync` sobre el canvas WebGPU falla en este driver headless.
+
 Sonda de presupuestos GPU (`gpu-budgets.html` sobre el mismo adaptador):
 `B-FRAME-GPU-WEBGL2` p50 0,60 / p95 1,10 ms, `B-DRAW-WEBGL2` 1 draw,
 `B-PASSES` 1, `B-DRAW-WEBGPU` 1, `B-PIPELINE-COLD` 77 ms (supera el techo

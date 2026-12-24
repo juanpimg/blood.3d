@@ -50,6 +50,52 @@ pub struct Material {
     pub uv_offset: [f32; 2] = [0.0f32, 0.0f32]
     /// UV scale from `KHR_texture_transform`.
     pub uv_scale: [f32; 2] = [1.0f32, 1.0f32]
+    /// Alpha component of `baseColorFactor`.
+    pub alpha: f32 = 1.0f32
+    /// Alpha blending mode resolved from glTF `"OPAQUE"`, `"MASK"`, `"BLEND"`.
+    pub alpha_mode: blood3d.material.AlphaMode = blood3d.material.AlphaMode.Opaque
+    /// Alpha cutoff for `"MASK"`.
+    pub alpha_cutoff: f32 = 0.5f32
+    /// True when both faces are rendered.
+    pub double_sided: bool = false
+    /// Linear emissive factor.
+    pub emissive_factor: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+}
+
+/// Converts a decoded glTF material into `blood3d.material.Material`.
+pub fn to_blood_material(m: Material) -> blood3d.material.Material {
+    let alpha_mode = m.alpha_mode
+    let blend = if alpha_mode == blood3d.material.AlphaMode.Blend {
+        blood3d.material.Blend.Normal
+    } else { blood3d.material.Blend.None }
+    let cull = if m.double_sided { blood3d.material.Cull.None }
+        else { blood3d.material.Cull.Back }
+    let kind = if m.unlit { blood3d.material.MaterialKind.Unlit }
+        else { blood3d.material.MaterialKind.Pbr }
+    let cutoff = if m.alpha_cutoff < 0.0f32 { 0.0f32 }
+        else if m.alpha_cutoff > 1.0f32 { 1.0f32 }
+        else { m.alpha_cutoff }
+    let opacity = if m.alpha < 0.0f32 { 0.0f32 }
+        else if m.alpha > 1.0f32 { 1.0f32 }
+        else { m.alpha }
+    let emissive = blood3d.material.Color.linear(
+        m.emissive_factor[0u64] * m.emissive_strength,
+        m.emissive_factor[1u64] * m.emissive_strength,
+        m.emissive_factor[2u64] * m.emissive_strength,
+    )
+    blood3d.material.Material {
+        kind, alpha_mode, blend, cull,
+        color: blood3d.material.Color.linear(
+            m.base_color[0u64], m.base_color[1u64], m.base_color[2u64]),
+        emissive,
+        roughness: m.roughness,
+        metalness: m.metallic,
+        opacity,
+        point_size: 1.0f32,
+        alpha_cutoff: cutoff,
+        maps: blood3d.material.Maps.EMPTY,
+        flags: blood3d.material.DEFAULT_FLAGS,
+    }
 }
 
 /// The still-encoded bytes of one image.

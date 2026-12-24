@@ -13,7 +13,7 @@ coherente.
 | goldens | `blood test pkg/blood3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
 | bench | `blood test pkg/blood3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
 | docs | `tools/check-docs.sh` | B3D registrado, doc comments, contexto y comandos citados | pass | |
-| gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench exit 2 | pass | |
+| gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench cableado (-k/--samples + --budgets) | pass | |
 | parity | `tools/parity/check.sh` + fixtures | partición inicial pasa; duplicado/faltante fallan | pass | |
 | spikes | `tools/spikes-check.sh` | 12 verdes o fallback adoptado | pass | 11 verdes y 1 fallback adoptado |
 | deps | `tools/deps-check.sh` | 16 paquetes disponibles | pass | la lista canónica de `deps-check.sh` tiene 16 nombres (el plan citaba 17) |

@@ -268,35 +268,27 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
         if ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
             if !a.additive {
                 let c = clips[ci]
-                if first {
-                    let ti = 0u64
-                    while ti < c.tracks.len() {
-                        let v = [0.0f32; 4]
-                        let _ = Track.sample(c.tracks[ti], a.time, mut v)
-                        out.push(Sample { path: c.tracks[ti].path, value: v })
-                        ti += 1u64
-                    }
-                    total_weight = a.weight
-                    first = false
-                } else {
-                    let denom = total_weight + a.weight
-                    let alpha = if denom > 0.0f32 { a.weight / denom } else { 0.0f32 }
-                    let ti = 0u64
-                    while ti < c.tracks.len() && ti < out.len() {
-                        let v = [0.0f32; 4]
-                        if Track.sample(c.tracks[ti], a.time, mut v) {
-                            let b = Sample { path: c.tracks[ti].path, value: v }
-                            out[ti] = blend_sample(out[ti], b, alpha)
+                let ti = 0u64
+                while ti < c.tracks.len() {
+                    let v = [0.0f32; 4]
+                    if Track.sample(c.tracks[ti], a.time, mut v) {
+                        let path = c.tracks[ti].path
+                        let slot = path_slot(out.view_of(), path, ordinal_in_clip(c.tracks.view_of(), ti))
+                        if first {
+                            out.push(Sample { path, value: v })
+                        } else if slot < out.len() {
+                            out[slot] = blend_sample(out[slot], Sample { path, value: v },
+                                a.weight / (total_weight + a.weight))
                         }
-                        ti += 1u64
                     }
-                    total_weight = denom
+                    ti += 1u64
                 }
+                if first && out.len() > 0u64 { first = false }
+                total_weight += a.weight
             }
         }
         i += 1u64
     }
-    if first { return }
     let j = 0u64
     while j < m.actions.len() {
         let a = m.actions[j]
@@ -304,11 +296,14 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
         if a.additive && ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
             let c = clips[ci]
             let ti = 0u64
-            while ti < c.tracks.len() && ti < out.len() {
+            while ti < c.tracks.len() {
                 let v = [0.0f32; 4]
                 if Track.sample(c.tracks[ti], a.time, mut v) {
-                    let d = Sample { path: c.tracks[ti].path, value: v }
-                    out[ti] = add_sample(out[ti], d, a.weight)
+                    let path = c.tracks[ti].path
+                    let slot = path_slot(out.view_of(), path, ordinal_in_clip(c.tracks.view_of(), ti))
+                    if slot < out.len() {
+                        out[slot] = add_sample(out[slot], Sample { path, value: v }, a.weight)
+                    }
                 }
                 ti += 1u64
             }
@@ -316,3 +311,29 @@ pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample
         j += 1u64
     }
 }
+
+/// Index of the `ordinal`-th track with `path` inside one clip.
+fn ordinal_in_clip(tracks: [Track], at: u64) -> u64 {
+    let n = 0u64
+    let i = 0u64
+    while i < at {
+        if tracks[i].path == tracks[at].path { n += 1u64 }
+        i += 1u64
+    }
+    n
+}
+
+/// Index in `out` of the `ordinal`-th sample with `path`, or `u64.MAX`.
+fn path_slot(out: [Sample], path: Path, ordinal: u64) -> u64 {
+    let n = 0u64
+    let i = 0u64
+    while i < out.len() {
+        if out[i].path == path {
+            if n == ordinal { return i }
+            n += 1u64
+        }
+        i += 1u64
+    }
+    u64.MAX
+}
+

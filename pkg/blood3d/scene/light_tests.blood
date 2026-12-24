@@ -45,9 +45,9 @@ test "light: negative intensity and range are refused" {
 }
 
 test "light: codes and accessors" {
-    assert LightError.InvalidCone.b3d_id() == "B3D-0016"
-    assert LightError.NegativeIntensity.b3d_id() == "B3D-0017"
-    assert LightError.InvalidRange.b3d_id() == "B3D-0018"
+    assert LightError.InvalidCone.b3d_id() == "B3D-0070"
+    assert LightError.NegativeIntensity.b3d_id() == "B3D-0071"
+    assert LightError.InvalidRange.b3d_id() == "B3D-0068"
     let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
     let l = Light.directional(white, 4.0)?
     assert l.kind() == LightKind.Directional

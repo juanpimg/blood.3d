@@ -176,7 +176,7 @@ pub fn u32_bytes(xs: [u32]) -> Vec<u8> {
 }
 
 /// The sixteen floats of `m`, column-major, as an owned array.
-fn mat4_floats(m: math.Mat4) -> [f32; 16] {
+pub fn mat4_floats(m: math.Mat4) -> [f32; 16] {
     [
         m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
         m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
@@ -223,7 +223,7 @@ pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError 
 }
 
 /// The UTF-8 bytes of `s`, for a shader upload.
-fn bytes_of_str(s: str) -> Vec<u8> {
+pub fn bytes_of_str(s: str) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(s.len())
     let i = 0u64
     while i < s.len() {
@@ -324,6 +324,10 @@ pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl
 
 /// Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
 /// directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
+///
+/// Commands carry 0-based logical ids from `GpuResources`; each bind resolves
+/// its id to the 1-based JS handle with `Gl.map_resource` before touching the
+/// driver, so id `0` never produces `undefined` on the host.
 pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
                        clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError } {
     if session == 0u32 { fail .NoContext }
@@ -331,25 +335,43 @@ pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
     let cur_prog = 0u32
     let cur_vb = 0u32
     let cur_ib = 0u32
+    let cur_inst = 0u32
     let tris = 0u32
     let i = 0u64
     while i < cmds.len() {
         match cmds[i] {
             .BindPipeline { id } => {
-                cur_prog = id
+                let p = Gl.map_resource(session, 0u32, id)
+                if p == 0u32 { fail .BadProgram { program: p } }
+                cur_prog = p
                 // A pipeline change without a geometry change must still reach
                 // the driver; otherwise the previous program stays bound.
                 if cur_vb != 0u32 && cur_ib != 0u32 {
-                    Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
+                    if cur_inst != 0u32 {
+                        Gl.bind_instanced(session, cur_prog, cur_vb, cur_ib, cur_inst, 0u32, stride)
+                    } else {
+                        Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
+                    }
                 }
             }
             .BindGeometry { vertex_buffer, index_buffer } => {
-                cur_vb = vertex_buffer
-                cur_ib = index_buffer
+                let vb = Gl.map_resource(session, 1u32, vertex_buffer)
+                let ib = Gl.map_resource(session, 2u32, index_buffer)
+                if vb == 0u32 || ib == 0u32 { fail .BadBuffer }
+                cur_vb = vb
+                cur_ib = ib
+                cur_inst = 0u32
                 Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
+            }
+            .BindInstances { buffer } => {
+                let inst = Gl.map_resource(session, 3u32, buffer)
+                if inst == 0u32 { fail .BadBuffer }
+                cur_inst = inst
+                Gl.bind_instanced(session, cur_prog, cur_vb, cur_ib, cur_inst, 0u32, stride)
             }
             .DrawIndexed { index_start, index_count, instances } => {
                 if instances > 1u32 {
+                    if cur_inst == 0u32 { fail .BadBuffer }
                     Gl.draw_elements_instanced(session, index_count, index_start * 4u32, instances)
                     tris += (index_count / 3u32) * instances
                 } else {

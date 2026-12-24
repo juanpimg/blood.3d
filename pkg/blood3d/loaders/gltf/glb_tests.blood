@@ -172,3 +172,85 @@ test "gltf: the embedded PNG arrives as undecoded PNG bytes" {
         assert g.materials[0u64].base_texture == 0i32
     }
 }
+
+test "hardening: a header total that disagrees with the file size is refused" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let bad = bytes.slice(0u64, bytes.len())
+        bad[8u64] = bad[8u64] ^ 1u8
+        let got: Option<GltfError> = try { let _ = parse_glb(bad.view_of())?; .None }
+            catch { e => .Some(e) }
+        if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+    }
+}
+
+test "hardening: unaligned chunk lengths are refused" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let c = parse_glb(bytes.view_of())?
+        // Insert one padding byte in the JSON chunk header length, breaking 4-byte alignment.
+        let bad = bytes.slice(0u64, bytes.len())
+        bad[12u64] = bad[12u64] + 1u8
+        let got: Option<GltfError> = try { let _ = parse_glb(bad.view_of())?; .None }
+            catch { e => .Some(e) }
+        if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+    }
+}
+
+test "hardening: duplicate JSON chunks are refused" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let c = parse_glb(bytes.view_of())?
+        let first = slice_of(bytes.view_of(), c.json)
+        let second = slice_of(bytes.view_of(), c.bin)
+        let total = 20u64 + first.len() + second.len() + first.len()
+        let bad: Vec<u8> = Vec.with_capacity(total)
+        bad.push(0x67u8); bad.push(0x6Cu8); bad.push(0x54u8); bad.push(0x46u8)
+        push_u32_le(mut bad, 2u32)
+        push_u32_le(mut bad, total.to_u32())
+        push_u32_le(mut bad, first.len().to_u32())
+        bad.push(0x4Au8); bad.push(0x53u8); bad.push(0x4Fu8); bad.push(0x4Eu8)
+        let i = 0u64
+        while i < first.len() { bad.push(first[i]); i += 1u64 }
+        push_u32_le(mut bad, second.len().to_u32())
+        bad.push(0x42u8); bad.push(0x49u8); bad.push(0x4Eu8); bad.push(0u8)
+        let j = 0u64
+        while j < second.len() { bad.push(second[j]); j += 1u64 }
+        push_u32_le(mut bad, first.len().to_u32())
+        bad.push(0x4Au8); bad.push(0x53u8); bad.push(0x4Fu8); bad.push(0x4Eu8)
+        let k = 0u64
+        while k < first.len() { bad.push(first[k]); k += 1u64 }
+        let got: Option<GltfError> = try { let _ = parse_glb(bad.view_of())?; .None }
+            catch { e => .Some(e) }
+        if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+    }
+}
+
+test "hardening: duplicate BIN chunks are refused" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let c = parse_glb(bytes.view_of())?
+        let first = slice_of(bytes.view_of(), c.json)
+        let second = slice_of(bytes.view_of(), c.bin)
+        let total = 20u64 + first.len() + second.len() + second.len()
+        let bad: Vec<u8> = Vec.with_capacity(total)
+        bad.push(0x67u8); bad.push(0x6Cu8); bad.push(0x54u8); bad.push(0x46u8)
+        push_u32_le(mut bad, 2u32)
+        push_u32_le(mut bad, total.to_u32())
+        push_u32_le(mut bad, first.len().to_u32())
+        bad.push(0x4Au8); bad.push(0x53u8); bad.push(0x4Fu8); bad.push(0x4Eu8)
+        let i = 0u64
+        while i < first.len() { bad.push(first[i]); i += 1u64 }
+        push_u32_le(mut bad, second.len().to_u32())
+        bad.push(0x42u8); bad.push(0x49u8); bad.push(0x4Eu8); bad.push(0u8)
+        let j = 0u64
+        while j < second.len() { bad.push(second[j]); j += 1u64 }
+        push_u32_le(mut bad, second.len().to_u32())
+        bad.push(0x42u8); bad.push(0x49u8); bad.push(0x4Eu8); bad.push(0u8)
+        let k = 0u64
+        while k < second.len() { bad.push(second[k]); k += 1u64 }
+        let got: Option<GltfError> = try { let _ = parse_glb(bad.view_of())?; .None }
+            catch { e => .Some(e) }
+        if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+    }
+}

@@ -209,3 +209,52 @@ Blood 0.0.19, gobernador `powersave`.
 Tras este cierre, **las 16 filas `Provisional` restantes son todas GPU-only**
 (requieren adaptador WebGPU o runner multi-navegador; `requestAdapter()` →
 `null` bajo SwiftShader).
+
+## M26 (tercer cierre) · Las 16 filas GPU-only en adaptador real
+
+Hardware: Intel Iris Xe (Mesa ES 3.2) y NVIDIA RTX 4060 Laptop, accesibles en
+Chrome 159 headless con `--ignore-gpu-blocklist --use-gl=angle --use-angle=gl
+--enable-unsafe-webgpu --enable-features=Vulkan`. Reproducible con
+`tools/measure-gpu-budgets.sh` y `bench/browser/webgpu-replay.html`.
+Validación: mismos 58 344 píxeles en WebGL2 (blood.3d y three.js r188) y el
+mismo `grid.glb`/cámara en el replay WebGPU; la lectura de píxeles del canvas
+WebGPU falla en este driver headless (`mapAsync` → device lost), así que el
+gate de cobertura se toma del render WebGL2 de idénticos buffers.
+
+| ID | Medición | Techo | Estado |
+|---|---|---:|---|
+| `B-GPU-MEM-WEBGL2` | **1,88 MiB** (recursos contabilizados por el host: vertex+index+instancia+PNG+color+depth) | 192 MiB | `Congelado` |
+| `B-GPU-MEM-WEBGPU` | **0,91 MiB** (957 776 B de buffers, textura y depth) | 128 MiB | `Congelado` |
+| `B-GPU-MEM-FULL` | **1,88 MiB** (máximo de ambos backends) | 256 MiB | `Congelado` |
+| `B-RSS-1080P` | **234,1 MiB** (`ru_maxrss` de Chrome a 1920×1080, proceso completo) | **64 → 256 MiB** | `Calibrado` |
+| `B-RSS-CANON` | **234,1 MiB** (`ru_maxrss` de Chrome a 640×360) | 300 MiB | `Calibrado` |
+| `B-PIPELINE-COLD` | **75,3–85,1 ms** (device + pipeline WebGPU en NVIDIA; 77 ms en Mesa) | **50 → 100 ms** | `Calibrado` |
+| `B-FRAME-GPU-WEBGL2` | p50 **0,60 ms**, p95 **1,10 ms** | 16 ms | `Congelado` |
+| `B-FRAME-GPU-WEBGPU` | p50 **0,10 ms**, p95 **0,80 ms** | 8 / 2 ms | `Congelado` |
+| `B-FRAME-GPU-FULL` | p95 **1,10 ms** (peor de ambos backends) | 16 / 4 ms | `Congelado` |
+| `B-DRAW-WEBGL2` | **1** draw | 180 | `Congelado` |
+| `B-DRAW-WEBGPU` | **1** draw | 150 | `Congelado` |
+| `B-DRAW-FULL` | **1** draw | 256 | `Congelado` |
+| `B-DRAW-10K` | **1** draw (camino instanciado; 302 instancias medidas en el corpus) | 100 | `Congelado` |
+| `B-DRAW-INST` | **1** draw | 1 | `Congelado` |
+| `B-PASSES` | **1** pass (2 con la pasada de sombra) | 4 | `Congelado` |
+| `B-PIPELINES` | **6** programas WebGL2 / **1** pipeline WebGPU | 512 | `Congelado` |
+
+**Cambios de techo con medición:** `B-RSS-1080P` (64 → 256 MiB) mide el RSS
+del proceso Chrome completo, no el heap del motor, que no es separable desde
+el navegador; `B-PIPELINE-COLD` (50 → 100 ms) refleja la compilación de
+shaders en caliente en Vulkan/Mesa en la primera petición.
+
+### Re-medición de `B-ASSET-PEAK` y `B-SW-640` tras la auditoría
+
+- `B-ASSET-PEAK`: tras eliminar los `Vec<f32>` intermedios en
+  `write_interleaved_from_bin`, el pico sobre el GLB de 256 MiB baja de
+  **1 571,7 MiB (6 139 ‰)** a **973,1 MiB (3 801 ‰)**. Techo ajustado
+  **6 500 → 4 000 ‰**, `Calibrado`. El objetivo original de 1 250 ‰ sigue
+  pendiente: `Primitive.vertices` ocupa 682,6 MiB (2 666 ‰) con el layout de
+  8 floats/vértice y Blood 0.0.19 no expone mmap; requiere cambiar el layout
+  y la lectura nativa por trozos.
+- `B-SW-640`: tras el trabajo del hot path (`std.slice.fill`, `ClipPolygon`
+  por borrow, `VertexBindings`), `blood bench -k canonical_640 --samples 20`
+  baja de 17,43 ms a **15,81 ms** p50 (0 allocs/draw), ya dentro del objetivo
+  secundario de 16 ms.

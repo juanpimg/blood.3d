@@ -1,0 +1,238 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Replays a GpuCommand tape (FrameRecording.emit_commands -> replay_commands)
+// on the real WebGL2 host with 0-based Blood logical ids: grid.glb as 300
+// instances plus a second BindPipeline with distinct geometry and shader.
+import { createGlHost } from './gl-host.js';
+import { viewProj } from './cam.js';
+
+const W = 640, H = 360, COUNT = 300;
+const canvas = document.getElementById('c');
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+const INSTANCED_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 7) in vec2 uv;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+out vec3 v_normal;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    v_normal = mat3(model) * normal;
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
+const INSTANCED_FS = `#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec3 base_color;
+uniform vec3 light_dir;
+uniform vec3 ambient;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    out_color = vec4(clamp(base_color * (ambient + vec3(0.9) * ndl), 0.0, 1.0), 1.0);
+}`;
+const ALBEDO_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+void main() { gl_Position = vec4(position, 1.0); }`;
+const ALBEDO_FS = `#version 300 es
+precision highp float;
+uniform vec3 base_color;
+out vec4 out_color;
+void main() { out_color = vec4(base_color, 1.0); }`;
+
+// Reads the single 8-vertex cube mesh out of grid.glb without any dependency.
+function decodeGrid(glb) {
+  const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const jsonLen = dv.getUint32(12, true);
+  const doc = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLen)));
+  const binOff = 20 + jsonLen + 8;
+  const bin = glb.subarray(binOff);
+  const prim = doc.meshes[0].primitives[0];
+  const readAccessor = (idx) => {
+    const acc = doc.accessors[idx];
+    const view = doc.bufferViews[acc.bufferView];
+    const start = (view.byteOffset || 0) + (acc.byteOffset || 0);
+    const stride = view.byteStride || 0;
+    const comps = acc.type === 'VEC3' ? 3 : acc.type === 'VEC2' ? 2 : 1;
+    const out = new Float32Array(acc.count * comps);
+    for (let i = 0; i < acc.count; i++) {
+      const off = start + i * (stride || comps * 4);
+      for (let k = 0; k < comps; k++) {
+        out[i * comps + k] = dv.getFloat32(off + k * 4, true);
+      }
+    }
+    return out;
+  };
+  const pos = readAccessor(prim.attributes.POSITION);
+  const nor = readAccessor(prim.attributes.NORMAL);
+  const uv = readAccessor(prim.attributes.TEXCOORD_0);
+  const n = pos.length / 3;
+  const vertices = new Float32Array(n * 8);
+  for (let i = 0; i < n; i++) {
+    vertices.set(pos.subarray(i * 3, i * 3 + 3), i * 8);
+    vertices.set(nor.subarray(i * 3, i * 3 + 3), i * 8 + 3);
+    vertices.set(uv.subarray(i * 2, i * 2 + 2), i * 8 + 6);
+  }
+  const idxAcc = doc.accessors[prim.indices];
+  const idxView = doc.bufferViews[idxAcc.bufferView];
+  const idxStart = (idxView.byteOffset || 0) + (idxAcc.byteOffset || 0);
+  const indices = new Uint32Array(idxAcc.count);
+  for (let i = 0; i < idxAcc.count; i++) {
+    indices[i] = dv.getUint16(idxStart + i * 2, true);
+  }
+  return { vertices, indices };
+}
+
+try {
+  let instanceRef = null;
+  const glHost = createGlHost(canvas, () => instanceRef.exports);
+  const res = await fetch('./web-scene.wasm');
+  const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
+  instanceRef = instance;
+  const e = instance.exports;
+  glHost.setMemory(e.memory);
+  if (e.__wasm_call_ctors) e.__wasm_call_ctors();
+
+  // Every binary argument crosses the ABI as a pointer into wasm memory.
+  const allocBytes = (bytes, align = 4) => {
+    const ptr = e.blood_alloc(bytes.length, align) >>> 0;
+    if (!ptr) throw new Error('blood_alloc failed');
+    new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+    return ptr;
+  };
+  const allocF32 = (arr) => [allocBytes(new Uint8Array(new Float32Array(arr).buffer)), arr.length];
+  const allocU32 = (arr) => [allocBytes(new Uint8Array(new Uint32Array(arr).buffer)), arr.length];
+  const namePtr = (s) => allocBytes(new TextEncoder().encode(s), 1);
+  const setMat4 = (s, prog, name, m) => {
+    const [p, n] = allocF32(m);
+    const np = namePtr(name);
+    glHost.gl_set_mat4(s, prog, np, name.length, p);
+  };
+  const setVec3 = (s, prog, name, v) => {
+    const [p, n] = allocF32(v);
+    const np = namePtr(name);
+    glHost.gl_set_vec3(s, prog, np, name.length, p);
+  };
+  const setFloat = (s, prog, name, v) => {
+    const np = namePtr(name);
+    glHost.gl_set_float(s, prog, np, name.length, v);
+  };
+  const createProgram = (s, logical, vs, fs) => {
+    const [vp, vl] = [allocBytes(new TextEncoder().encode(vs), 1), vs.length];
+    const [fp, fl] = [allocBytes(new TextEncoder().encode(fs), 1), fs.length];
+    return glHost.gl_create_program(s, logical, vp, vl, fp, fl) >>> 0;
+  };
+
+  const session = glHost.gl_create_session(W, H);
+  if (!session) throw new Error('no WebGL2 session');
+
+  const grid = decodeGrid(new Uint8Array(await (await fetch('./grid.glb')).arrayBuffer()));
+  const [vPtr, vLen] = allocF32(grid.vertices);
+  const [iPtr, iLen] = allocU32(grid.indices);
+  glHost.gl_create_array_buffer(session, 0, vPtr, vLen * 4);
+  glHost.gl_create_index_buffer(session, 0, iPtr, iLen * 4);
+
+  // 300 deterministic instance matrices: 20 x 15 grid of 0.6-scale cubes.
+  const instances = new Float32Array(COUNT * 16);
+  for (let k = 0; k < COUNT; k++) {
+    const col = k % 20, row = (k / 20) | 0;
+    const o = k * 16;
+    instances[o] = 0.6; instances[o + 5] = 0.6; instances[o + 10] = 0.6;
+    instances[o + 12] = (col - 9.5) * 1.6;
+    instances[o + 14] = (row - 7) * 1.6;
+    instances[o + 15] = 1;
+  }
+  const [instPtr, instLen] = allocF32(instances);
+  glHost.gl_create_instance_buffer(session, 0, instPtr, instLen * 4);
+
+  // Second pipeline: a distinct shader and a full-quad geometry in lower-left NDC.
+  const quadVerts = new Float32Array([
+    -0.8, -0.8, 0, 0, 0, 1, 0, 0,
+    -0.2, -0.8, 0, 0, 0, 1, 1, 0,
+    -0.2, -0.2, 0, 0, 0, 1, 1, 1,
+    -0.8, -0.2, 0, 0, 0, 1, 0, 1,
+  ]);
+  const quadIndices = new Uint32Array([0, 1, 2, 0, 2, 3]);
+  const [qvPtr, qvLen] = allocF32(quadVerts);
+  const [qiPtr, qiLen] = allocU32(quadIndices);
+  glHost.gl_create_array_buffer(session, 1, qvPtr, qvLen * 4);
+  glHost.gl_create_index_buffer(session, 1, qiPtr, qiLen * 4);
+
+  const prog0 = createProgram(session, 0, INSTANCED_VS, INSTANCED_FS);
+  const prog1 = createProgram(session, 1, ALBEDO_VS, ALBEDO_FS);
+  if (!prog0 || !prog1 || prog0 === prog1) throw new Error('program creation failed');
+
+  setMat4(session, prog0, 'view_proj', viewProj(W, H));
+  setVec3(session, prog0, 'base_color', [0.72, 0.45, 0.20]);
+  setVec3(session, prog0, 'light_dir', [0.25, 0.45, 0.85]);
+  setVec3(session, prog0, 'ambient', [0.12, 0.11, 0.14]);
+  setFloat(session, prog0, 'use_map', 0);
+  setVec3(session, prog1, 'base_color', [1.0, 0.0, 0.0]);
+
+  const map0 = glHost.gl_map_resource(session, 0, 0) >>> 0;
+  const map1 = glHost.gl_map_resource(session, 0, 1) >>> 0;
+  const mapVb = glHost.gl_map_resource(session, 1, 0) >>> 0;
+  const mapIb = glHost.gl_map_resource(session, 2, 0) >>> 0;
+  const mapInst = glHost.gl_map_resource(session, 3, 0) >>> 0;
+  if (!map0 || !map1 || map0 === map1 || !mapVb || !mapIb || !mapInst) {
+    throw new Error(' Blood -> JS resource map failed');
+  }
+
+  const gl = canvas.getContext('webgl2');
+  const readAll = () => {
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px;
+  };
+  const pixelAt = (px, x, y) => Array.from(px.subarray((y * W + x) * 4, (y * W + x) * 4 + 3));
+  const isRed = (p) => p[0] > 245 && p[1] < 10 && p[2] < 10;
+
+  const draws = e.blood3d_gl_replay_tape(session, COUNT, 1) >>> 0;
+  const pxBoth = readAll();
+  const quadPixel = pixelAt(pxBoth, 160, 90);
+  const litPixels = (() => {
+    let n = 0;
+    for (let i = 0; i < pxBoth.length; i += 4) {
+      if (Math.abs(pxBoth[i] - 13) > 6 || Math.abs(pxBoth[i + 1] - 15) > 6 || Math.abs(pxBoth[i + 2] - 23) > 6) n++;
+    }
+    return n;
+  })();
+
+  // Control: same 300 instances, single pipeline (no second BindPipeline).
+  const drawsControl = e.blood3d_gl_replay_tape(session, COUNT, 0) >>> 0;
+  const pxControl = readAll();
+  const quadControl = pixelAt(pxControl, 160, 90);
+
+  const result = {
+    engine: 'blood.3d', scene: 'replay-tape', api: 'WebGL2',
+    instances: COUNT, asset_bytes: grid.vertices.byteLength + grid.indices.byteLength,
+    draw_calls: draws, draws_control: drawsControl,
+    lit_pixels: litPixels,
+    quad_pixel: quadPixel, quad_control: quadControl,
+    map: { program0: map0, program1: map1, vertex: mapVb, index: mapIb, instance: mapInst },
+    ok: draws === 2 && drawsControl === 1 && litPixels > 0
+      && isRed(quadPixel) && !isRed(quadControl),
+  };
+  report(result);
+} catch (err) {
+  report({ error: String(err) });
+}
+</script>
+</body>
+</html>

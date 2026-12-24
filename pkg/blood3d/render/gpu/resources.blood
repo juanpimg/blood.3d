@@ -23,6 +23,11 @@ pub fn Limits.new() -> Limits { Limits {} }
 /// It is a plain struct with plain counters: no hidden global, no cache behind
 /// an immutable API. `GpuResources` is owned by the host and passed `mut` to
 /// the recorder, exactly as `RenderList` is.
+///
+/// IDs are **0-based logical ids** inside each resource kind. A WebGL2 host
+/// materializes them with `Gl.create_*` (which returns 1-based JS handles) and
+/// resolves them with `Gl.map_resource` before binding, so logical id `0`
+/// never reaches `progs[id - 1]`.
 pub struct GpuResources {
     limits: Limits,
     buffers: Vec<GpuBuffer>,
@@ -63,6 +68,13 @@ pub fn GpuResources.pipeline_count(r: GpuResources) -> u64 { r.pipelines.len() }
 
 /// The limits this store enforces.
 pub fn GpuResources.limits(r: GpuResources) -> Limits { r.limits }
+
+/// Logical id of the instance stream paired with geometry `geometry`.
+///
+/// Hosts keep kind namespaces separate: `Gl.create_instance_buffer` registers
+/// this id under kind `3`, and `Gl.map_resource` resolves it independently of
+/// the vertex and index buffers that share the geometry's logical id.
+pub fn GpuResources.instance_buffer_id(geometry: u32) -> u32 { geometry }
 
 /// Registers a buffer of `bytes`, refusing anything over the device limit.
 pub fn GpuResources.add_buffer(mut r: GpuResources, bytes: u64, kind: BufferKind,

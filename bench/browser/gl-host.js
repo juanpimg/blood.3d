@@ -6,6 +6,7 @@ export function createGlHost(canvas, getExports) {
   const programCache = new Map();
   const bufferCache = new Map();
   const textureCache = new Map();
+  const textureByHandle = new Map();
   const depthTargets = new Map();
   const textures = [];
   const stashes = [];
@@ -85,6 +86,29 @@ void main() {
   const arrays = [];
   const indices = [];
   const drawCalls = [];
+  // Explicit Blood (0-based logical id) -> JS (1-based handle) maps, per kind.
+  // `GpuCommand` tapes carry logical ids from Blood's GpuResources, so nothing
+  // may index `progs[id - 1]` with an unmapped id of 0.
+  const resourceMaps = {
+    program: new Map(),
+    array: new Map(),
+    index: new Map(),
+    instance: new Map(),
+    texture: new Map(),
+    depth: new Map(),
+  };
+  const mapKinds = ['program', 'array', 'index', 'instance', 'texture', 'depth'];
+  // One VAO per attribute layout: vertexAttribDivisor is VAO state, so an
+  // instanced draw can never leak divisor=1 into a following non-instanced draw.
+  const vaoCache = new Map();
+  const bufIds = new WeakMap();
+  let nextBufId = 1;
+  const bufKey = (b) => {
+    if (!b) return 0;
+    if (!bufIds.has(b)) bufIds.set(b, nextBufId++);
+    return bufIds.get(b);
+  };
+  let depthState = null;
   const view = (ptr, len) => new Uint8Array(memory().buffer, ptr >>> 0, len >>> 0);
   const decoder = new TextDecoder();
   const locCache = new Map();
@@ -119,8 +143,49 @@ void main() {
     gl.bindAttribLocation(p, 4, 'm_col2');
     gl.bindAttribLocation(p, 5, 'm_col3');
     gl.linkProgram(p);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     return p;
+  };
+  // Caches one VAO per (vertex, index, instance, stride) layout. Divisors and
+  // attribute enables live in the VAO, never in shared global state.
+  const bindLayout = (vbuf, ibuf, instbuf, stride) => {
+    const key = `${bufKey(vbuf)}:${bufKey(ibuf)}:${bufKey(instbuf)}:${stride >>> 0}`;
+    let vao = vaoCache.get(key);
+    if (!vao) {
+      vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.vertexAttribDivisor(0, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride, 12);
+      gl.vertexAttribDivisor(1, 0);
+      if (stride >= 32) {
+        gl.enableVertexAttribArray(7);
+        gl.vertexAttribPointer(7, 2, gl.FLOAT, false, stride, 24);
+        gl.vertexAttribDivisor(7, 0);
+      } else {
+        gl.disableVertexAttribArray(7);
+      }
+      if (instbuf) gl.bindBuffer(gl.ARRAY_BUFFER, instbuf);
+      for (let i = 2; i <= 5; i++) {
+        if (instbuf) {
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, (i - 2) * 16);
+          gl.vertexAttribDivisor(i, 1);
+        } else {
+          gl.disableVertexAttribArray(i);
+          gl.vertexAttribDivisor(i, 0);
+        }
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibuf);
+      gl.bindVertexArray(null);
+      vaoCache.set(key, vao);
+    }
+    gl.bindVertexArray(vao);
   };
   return {
     setMemory(m) { mem = m; },
@@ -144,44 +209,65 @@ void main() {
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
     gl_create_program(session, id, vsPtr, vsLen, fsPtr, fsLen) {
+      const logical = id >>> 0;
       const dec = new TextDecoder();
-      const hit = programCache.get(id >>> 0);
-      if (hit) { progs.push(hit); return progs.length; }
-      const vsSrc = dec.decode(view(vsPtr, vsLen)).trimStart();
-      const fsSrc = dec.decode(view(fsPtr, fsLen)).trimStart();
-      const vs = compile(gl.VERTEX_SHADER, vsSrc);
-      const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
-      const p = gl.createProgram();
-      gl.attachShader(p, vs);
-      gl.attachShader(p, fs);
-      gl.bindAttribLocation(p, 0, 'position');
-      gl.bindAttribLocation(p, 1, 'normal');
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-        throw new Error('link: ' + gl.getProgramInfoLog(p));
-      }
+      const hit = programCache.get(logical);
+      const p = hit || (() => {
+        const vsSrc = dec.decode(view(vsPtr, vsLen)).trimStart();
+        const fsSrc = dec.decode(view(fsPtr, fsLen)).trimStart();
+        const vs = compile(gl.VERTEX_SHADER, vsSrc);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.bindAttribLocation(prog, 0, 'position');
+        gl.bindAttribLocation(prog, 1, 'normal');
+        gl.bindAttribLocation(prog, 2, 'm_col0');
+        gl.bindAttribLocation(prog, 3, 'm_col1');
+        gl.bindAttribLocation(prog, 4, 'm_col2');
+        gl.bindAttribLocation(prog, 5, 'm_col3');
+        gl.bindAttribLocation(prog, 7, 'uv');
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error('link: ' + gl.getProgramInfoLog(prog));
+        }
+        programCache.set(logical, prog);
+        return prog;
+      })();
       progs.push(p);
-      programCache.set(id >>> 0, p);
+      resourceMaps.program.set(logical, progs.length);
       return progs.length;
     },
     gl_create_array_buffer(session, id, ptr, len) {
-      const hit = bufferCache.get('a' + (id >>> 0));
-      if (hit) { arrays.push(hit); return arrays.length; }
-      const b = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+      const logical = id >>> 0;
+      const hit = bufferCache.get('a' + logical);
+      const b = hit || (() => {
+        gl.bindVertexArray(null);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+        bufferCache.set('a' + logical, buf);
+        return buf;
+      })();
       arrays.push(b);
-      bufferCache.set('a' + (id >>> 0), b);
+      resourceMaps.array.set(logical, arrays.length);
       return arrays.length;
     },
     gl_create_index_buffer(session, id, ptr, len) {
-      const hit = bufferCache.get('i' + (id >>> 0));
-      if (hit) { indices.push(hit); return indices.length; }
-      const b = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+      const logical = id >>> 0;
+      const hit = bufferCache.get('i' + logical);
+      const b = hit || (() => {
+        gl.bindVertexArray(null);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+        bufferCache.set('i' + logical, buf);
+        return buf;
+      })();
       indices.push(b);
-      bufferCache.set('i' + (id >>> 0), b);
+      resourceMaps.index.set(logical, indices.length);
       return indices.length;
     },
     gl_set_mat4(session, prog, namePtr, nameLen, ptr) {
@@ -224,42 +310,32 @@ void main() {
     gl_bind_draw(session, prog, array, index, indexType, stride) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      gl.bindBuffer(gl.ARRAY_BUFFER, arrays[(array >>> 0) - 1]);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride >>> 0, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride >>> 0, 12);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices[(index >>> 0) - 1]);
+      bindLayout(arrays[(array >>> 0) - 1], indices[(index >>> 0) - 1], null, stride >>> 0);
     },
     gl_draw_elements(session, count, offsetBytes) {
       gl.drawElements(gl.TRIANGLES, count >>> 0, gl.UNSIGNED_INT, offsetBytes >>> 0);
       drawCalls[(session >>> 0) - 1]++;
     },
     gl_create_instance_buffer(session, id, ptr, len) {
-      const hit = bufferCache.get('n' + (id >>> 0));
-      if (hit) { arrays.push(hit); return arrays.length; }
-      const b = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+      const logical = id >>> 0;
+      const hit = bufferCache.get('n' + logical);
+      const b = hit || (() => {
+        gl.bindVertexArray(null);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
+        bufferCache.set('n' + logical, buf);
+        return buf;
+      })();
       arrays.push(b);
-      bufferCache.set('n' + (id >>> 0), b);
+      resourceMaps.instance.set(logical, arrays.length);
       return arrays.length;
     },
     gl_bind_instanced(session, prog, array, index, instances, indexType, stride) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      gl.bindBuffer(gl.ARRAY_BUFFER, arrays[(array >>> 0) - 1]);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride >>> 0, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride >>> 0, 12);
-      gl.bindBuffer(gl.ARRAY_BUFFER, arrays[(instances >>> 0) - 1]);
-      for (let i = 0; i < 4; i++) {
-        gl.enableVertexAttribArray(2 + i);
-        gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
-        gl.vertexAttribDivisor(2 + i, 1);
-      }
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices[(index >>> 0) - 1]);
+      bindLayout(arrays[(array >>> 0) - 1], indices[(index >>> 0) - 1],
+        arrays[(instances >>> 0) - 1], stride >>> 0);
     },
     gl_draw_elements_instanced(session, count, offsetBytes, instances) {
       gl.drawElementsInstanced(gl.TRIANGLES, count >>> 0, gl.UNSIGNED_INT,
@@ -273,10 +349,11 @@ void main() {
       gl.uniform2fv(loc, viewF32(ptr, 8));
     },
     gl_create_texture(session, id, w, h, ptr, len) {
-      const key = 't' + (id >>> 0);
-      if (textureCache.has(key)) return 1;
+      const logical = id >>> 0;
+      const key = 't' + logical;
+      const mapped = resourceMaps.texture.get(logical);
+      if (mapped) return mapped;
       const t = gl.createTexture();
-      textures[(id >>> 0) - 1] = t;
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w >>> 0, h >>> 0, 0,
         gl.RGBA, gl.UNSIGNED_BYTE, view(ptr, len));
@@ -285,14 +362,19 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
       textureCache.set(key, t);
-      return id >>> 0;
+      textures.push(t);
+      const handle = textures.length;
+      textureByHandle.set(handle, t);
+      resourceMaps.texture.set(logical, handle);
+      return handle;
     },
     gl_bind_texture(session, prog, namePtr, nameLen, texture, unit) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
       const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.activeTexture(gl.TEXTURE0 + (unit >>> 0));
-      gl.bindTexture(gl.TEXTURE_2D, textures[(texture >>> 0) - 1]);
+      gl.bindTexture(gl.TEXTURE_2D,
+        textureByHandle.get(texture >>> 0) || textures[(texture >>> 0) - 1]);
       gl.uniform1i(loc, unit >>> 0);
     },
     gl_create_depth_target(session, id, size) {
@@ -316,19 +398,49 @@ void main() {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (!ok) return 0;
       depthTargets.set(key, { fbo, tex, size: s });
+      resourceMaps.depth.set(id >>> 0, 1);
       return 1;
     },
     gl_begin_depth_pass(session, target) {
       const t = depthTargets.get('d' + (target >>> 0));
+      if (!t) return;
+      depthState = {
+        depthMask: gl.getParameter(gl.DEPTH_WRITEMASK),
+        depthTest: gl.isEnabled(gl.DEPTH_TEST),
+        depthFunc: gl.getParameter(gl.DEPTH_FUNC),
+        cullEnabled: gl.isEnabled(gl.CULL_FACE),
+        cullMode: gl.getParameter(gl.CULL_FACE_MODE),
+        blendEnabled: gl.isEnabled(gl.BLEND),
+        blendSrc: gl.getParameter(gl.BLEND_SRC_RGB),
+        blendDst: gl.getParameter(gl.BLEND_DST_RGB),
+        activeTexture: gl.getParameter(gl.ACTIVE_TEXTURE),
+        viewport: gl.getParameter(gl.VIEWPORT),
+      };
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       gl.viewport(0, 0, t.size, t.size);
+      gl.clearDepth(1.0);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.CULL_FACE);
+      gl.activeTexture(gl.TEXTURE0);
     },
     gl_end_depth_pass(session, target) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
+      if (depthState) {
+        const s = depthState;
+        depthState = null;
+        gl.depthMask(s.depthMask);
+        if (s.depthTest) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
+        gl.depthFunc(s.depthFunc);
+        if (s.cullEnabled) gl.enable(gl.CULL_FACE); else gl.disable(gl.CULL_FACE);
+        gl.cullFace(s.cullMode);
+        if (s.blendEnabled) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
+        gl.blendFunc(s.blendSrc, s.blendDst);
+        gl.activeTexture(s.activeTexture);
+      }
     },
     gl_bind_depth_texture(session, prog, namePtr, nameLen, target) {
       const p = progs[(prog >>> 0) - 1];
@@ -364,22 +476,7 @@ void main() {
       gl.useProgram(p);
       gl.uniformMatrix4fv(gl.getUniformLocation(p, 'view_proj'), false, s.vp);
       gl.uniform3fv(gl.getUniformLocation(p, 'base_color'), s.color);
-      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
-      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
-      gl.enableVertexAttribArray(7);
-      gl.vertexAttribPointer(7, 2, gl.FLOAT, false, 32, 24);
-      gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);
-      for (let i = 0; i < 4; i++) {
-        gl.enableVertexAttribArray(2 + i);
-        gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
-        gl.vertexAttribDivisor(2 + i, 1);
-      }
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
+      bindLayout(s.vbuf, s.ibuf, s.instbuf, 32);
       gl.uniform1i(gl.getUniformLocation(p, 'use_map'), s.texture ? 1 : 0);
       if (s.texture) {
         gl.activeTexture(gl.TEXTURE0);
@@ -410,22 +507,8 @@ void main() {
         gl.useProgram(p);
         gl.uniformMatrix4fv(gl.getUniformLocation(p, 'view_proj'), false, s.vp);
         gl.uniform3fv(gl.getUniformLocation(p, 'base_color'), s.color);
-        gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-        gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-        gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);
-        for (let i = 0; i < 4; i++) {
-          gl.enableVertexAttribArray(2 + i);
-          gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
-          gl.vertexAttribDivisor(2 + i, 1);
-        }
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
+        bindLayout(s.vbuf, s.ibuf, v === 4 ? null : s.instbuf, 24);
         if (v === 4) {
-          gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
-          gl.disableVertexAttribArray(4); gl.disableVertexAttribArray(5);
           const loc = gl.getUniformLocation(p, 'model');
           for (let k = 0; k < s.count; k++) {
             gl.uniformMatrix4fv(loc, false, s.mats.subarray(k * 16, k * 16 + 16));
@@ -474,7 +557,14 @@ void main() {
         new Uint8Array(memory().buffer, ptr, n));
       return ptr;
     },
+    gl_map_resource(session, kind, id) {
+      const name = mapKinds[kind >>> 0];
+      return name ? (resourceMaps[name].get(id >>> 0) || 0) >>> 0 : 0;
+    },
     gl_destroy_session(session) {
+      gl.bindVertexArray(null);
+      for (const vao of vaoCache.values()) gl.deleteVertexArray(vao);
+      vaoCache.clear();
       for (const p of progs) gl.deleteProgram(p);
       for (const b of arrays) gl.deleteBuffer(b);
       for (const b of indices) gl.deleteBuffer(b);
@@ -487,6 +577,9 @@ void main() {
       stashes.length = 0; drawCalls.length = 0;
       programCache.clear(); bufferCache.clear(); textureCache.clear(); depthTargets.clear();
       locCache.clear();
+      for (const m of Object.values(resourceMaps)) m.clear();
+      textureByHandle.clear();
+      depthState = null;
       if (instancedProg) gl.deleteProgram(instancedProg);
       instancedProg = null;
       for (const p of variantProgs) if (p) gl.deleteProgram(p);

@@ -9,6 +9,82 @@ fn identity_mat4() -> [f32; 16] {
     ]
 }
 
+/// Perspective light at the origin looking down -Z, ZO depth, near 1 / far 10.
+fn perspective_light_mat4() -> [f32; 16] {
+    [
+        1.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32,
+        0.0f32, 0.0f32, -10.0f32 / 9.0f32, -1.0f32,
+        0.0f32, 0.0f32, -10.0f32 / 9.0f32, 0.0f32,
+    ]
+}
+
+test "m5: ShadowMap.project clips points with cw <= 0" {
+    let sm = ShadowMap.new(16u32, 16u32, perspective_light_mat4())
+    // In front of the light (cw > 0) the point maps inside [0, 1].
+    let front = sm.project([0.0f32, 0.0f32, -2.0f32])
+    assert front[0] > 0.49f32 && front[0] < 0.51f32
+    assert front[2] > 0.55f32 && front[2] < 0.56f32
+    // On or behind the light (cw <= 0) the projection is rejected.
+    assert sm.project([0.0f32, 0.0f32, 0.0f32]) == [-1.0f32, -1.0f32, 2.0f32]
+    assert sm.project([0.0f32, 0.0f32, 2.0f32]) == [-1.0f32, -1.0f32, 2.0f32]
+}
+
+test "m5: a triangle crossing cw = 0 writes no spurious shadow coverage" {
+    let sm = ShadowMap.new(16u32, 16u32, perspective_light_mat4())
+    // A and B are in front of the light (cw = 2), C is behind it (cw = -2).
+    let a = [-1.0f32, -1.0f32, -2.0f32]
+    let b = [1.0f32, -1.0f32, -2.0f32]
+    let c = [0.0f32, 0.0f32, 2.0f32]
+    sm.raster_triangle_depth(a, b, c)
+    let written = 0u64
+    let y = 0u32
+    while y < sm.height {
+        let x = 0u32
+        while x < sm.width {
+            if sm.sample_raw(x.to_i32(), y.to_i32()) != 1.0f32 { written += 1u64 }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    assert written == 0u64
+}
+
+test "m5: perspective shadow depth matches the projective depth at an interior texel" {
+    let sm = ShadowMap.new(16u32, 16u32, perspective_light_mat4())
+    let a = [-1.0f32, -1.0f32, -2.0f32]
+    let b = [5.0f32, -1.0f32, -10.0f32]
+    let c = [-2.0f32, 3.0f32, -4.0f32]
+    sm.raster_triangle_depth(a, b, c)
+
+    // Screen-space barycentrics of texel (6, 7) centre over the projected
+    // triangle; the projective depth at that texel uses 1/cw weights on the
+    // clip-space coordinates (alpha_i proportional to lambda_i / cw_i).
+    let pa = sm.project(a)
+    let pb = sm.project(b)
+    let pc = sm.project(c)
+    let ax = pa[0] * 16.0f32
+    let ay = pa[1] * 16.0f32
+    let bx = pb[0] * 16.0f32
+    let by = pb[1] * 16.0f32
+    let cx = pc[0] * 16.0f32
+    let cy = pc[1] * 16.0f32
+    let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+    let px = 6.5f32
+    let py = 7.5f32
+    let l0 = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area
+    let l1 = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area
+    let l2 = 1.0f32 - l0 - l1
+    let cwa = -a[2]
+    let cwb = -b[2]
+    let cwc = -c[2]
+    let s = l0 / cwa + l1 / cwb + l2 / cwc
+    let zp = (l0 / cwa * a[2] + l1 / cwb * b[2] + l2 / cwc * c[2]) / s
+    let expected = (10.0f32 / 9.0f32) * (1.0f32 + 1.0f32 / zp)
+    let got = sm.sample_raw(6i32, 7i32)
+    assert std.f32.abs(got - expected) < 0.002f32
+}
+
 test "m5: ShadowMap occludes receiver behind caster across all modes" {
     let sm = ShadowMap.new(16u32, 16u32, identity_mat4())
     // Occluder quad covering the center at depth 0.3.

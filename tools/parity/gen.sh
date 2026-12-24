@@ -234,6 +234,7 @@ python3 - "$MANIFEST" "$STATUS" "$P23" "$tmp/p01.tsv" "$PHASE" "$mode" "$INVENTO
 import hashlib
 import json
 import os
+import os
 import re
 import sys
 from collections import Counter
@@ -376,6 +377,13 @@ for row in rows:
 for row in rows:
     if row["tier"] not in TIERS:
         fail(f"parity: unknown tier: {row['tier']} ({row['id']})")
+for row in rows:
+    if row["state"] == "covered":
+        tid = row["test_id"].strip()
+        if not tid or not os.path.isfile(tid):
+            fail(f"parity: covered row {row['id']} has a missing test_id {tid!r}")
+        if 'test "' not in open(tid, encoding="utf-8").read():
+            fail(f"parity: test_id {tid} declares no tests for {row['id']}")
 if len(rows) != counts["total"]:
     fail(f"parity: expected {counts['total']} rows, found {len(rows)}")
 

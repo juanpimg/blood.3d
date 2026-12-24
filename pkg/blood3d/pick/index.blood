@@ -5,19 +5,20 @@ namespace blood3d.pick
 /// It is an object the caller owns and passes in, never a cache hidden behind
 /// an immutable API (`pick(mut index: PickIndex, ...)`). It is rebuilt only
 /// when the scene's `structural_revision` changes; node moves bump
-/// `transform_revision` and the broad phase reads the world AABBs that
-/// `update_world` already keeps fresh.
+/// `transform_revision` without rebuilding it, because `pick` recomputes each
+/// candidate's world AABB from the node's current world matrix and the soup's
+/// local bounds before the broad-phase test.
 ///
-/// The broad phase is a flat array of world-space boxes in node order with a
-/// linear scan; M6's roadmap budget is met by geometry-level BVH (M6b) and the
-/// narrow phase, so the flat list stays simple and allocation-free after warm
-/// up.
+/// `boxes` holds the world-space bounds captured at `rebuild` time; the broad
+/// phase itself is a linear scan over the live `nodes` in dense order. M6's
+/// roadmap budget is met by geometry-level BVH (M6b) and the narrow phase, so
+/// the flat list stays simple and allocation-free after warm up.
 pub struct PickIndex {
     /// `structural_revision` the index was built at.
     revision: u64,
     /// Nodes that can be hit (mesh payloads), in dense order.
     nodes: Vec<blood3d.scene.NodeId>,
-    /// World-space bounds per entry of `nodes`.
+    /// World-space bounds captured per entry of `nodes` at `rebuild` time.
     boxes: Vec<math.Aabb>,
     /// Triangle sources per entry of `nodes`.
     soups: Vec<TriangleSoup>,

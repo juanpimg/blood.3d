@@ -85,10 +85,10 @@ test "shader: the prelude is versioned and names its helpers" {
 }
 
 test "shader: error codes are stable" {
-    assert ShaderError.Misaligned { offset: 0, alignment: 16 }.b3d_id() == "B3D-0010"
-    assert ShaderError.DuplicateName { name_len: 1 }.b3d_id() == "B3D-0011"
-    assert ShaderError.TooLarge { size: 1 }.b3d_id() == "B3D-0012"
-    assert ShaderError.Overlap { offset: 0, size: 1 }.b3d_id() == "B3D-0013"
+    assert ShaderError.Misaligned { offset: 0, alignment: 16 }.b3d_id() == "B3D-0072"
+    assert ShaderError.DuplicateName { name_len: 1 }.b3d_id() == "B3D-0073"
+    assert ShaderError.TooLarge { size: 1 }.b3d_id() == "B3D-0074"
+    assert ShaderError.Overlap { offset: 0, size: 1 }.b3d_id() == "B3D-0075"
 }
 
 /// A distinct name like `u0`, `u1`, ... for the size-limit test.

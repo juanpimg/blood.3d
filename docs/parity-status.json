@@ -3129,7 +3129,7 @@
     "three_subject": "WebGLRenderer (src/renderers/WebGLRenderer.js), WebGLUtils (src/renderers/webgl/WebGLUtils.js)",
     "state": "covered",
     "milestone": "M7",
-    "test_id": "pkg/blood3d/host.web/gl/replay.blood",
+    "test_id": "pkg/blood3d/render/gpu/webgl2_tests.blood",
     "example_id": "examples/web-scene",
     "decision_id": "",
     "owner": "blood3d.host.web.gl"

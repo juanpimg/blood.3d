@@ -113,11 +113,15 @@ pub fn WebGpuBackend.encode(
     let i = 0u64
     while i < rec.draws.len() {
         let d = rec.draws[i]
-        if d.index_count.to_u64() * 4u64 > adapter.limits.max_buffer_size {
+        let end_index = d.index_start.to_u64() + d.index_count.to_u64()
+        if end_index * 4u64 > adapter.limits.max_buffer_size {
             fail GpuRenderError.BufferTooLarge {
-                bytes: d.index_count.to_u64() * 4u64,
+                bytes: end_index * 4u64,
                 max: adapter.limits.max_buffer_size,
             }
+        }
+        if d.instances == 0u32 || d.instances.to_u64() > adapter.limits.max_storage_buffers.to_u64() * 1024u64 {
+            fail GpuRenderError.Device { code: 1u32 }
         }
         i += 1u64
     }
@@ -139,26 +143,22 @@ pub fn WebGpuBackend.encode(
     WebGpuSubmission { commands, passes: 1u32, draws, instances }
 }
 
-/// True when the encoded submission replays the exact draws of `rec`.
+/// True when the encoded submission replays the exact draws of `rec`, in order.
 pub fn WebGpuSubmission.matches(sub: WebGpuSubmission, rec: FrameRecording) -> bool {
-    if sub.draws.to_u64() != rec.draws.len() { return false }
+    if sub.draws.to_u64() != rec.draws.len() || sub.passes != 1u32 { return false }
     let i = 0u64
-    while i < rec.draws.len() {
-        let d = rec.draws[i]
-        let found = false
-        let k = 0u64
-        while k < sub.commands.len() {
-            match sub.commands[k] {
-                .DrawIndexed { index_start, index_count, instances }
-                    if index_start == d.index_start
-                        && index_count == d.index_count
-                        && instances == d.instances => { found = true }
-                _ => { }
+    let k = 0u64
+    while i < rec.draws.len() && k < sub.commands.len() {
+        match sub.commands[k] {
+            .DrawIndexed { index_start, index_count, instances } => {
+                let d = rec.draws[i]
+                if index_start != d.index_start || index_count != d.index_count
+                    || instances != d.instances { return false }
+                i += 1u64
             }
-            k += 1u64
+            _ => { }
         }
-        if !found { return false }
-        i += 1u64
+        k += 1u64
     }
-    true
+    i == rec.draws.len()
 }

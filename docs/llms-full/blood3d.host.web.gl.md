@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 24 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 26 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -188,6 +188,10 @@ The shader pair the replay uses, written once as WGSL-compatible GLSL ES
 They are the same model the CPU reference shades, so the two images should
 look alike — which is what makes the comparison honest.
 
+### `pub fn bytes_of_str(s: str) -> Vec<u8>`
+
+The UTF-8 bytes of `s`, for a shader upload.
+
 ### `pub fn floats_bytes(xs: [f32]) -> Vec<u8>`
 
 Uploads a `[f32]` view into the module's memory and returns its pointer.
@@ -195,6 +199,10 @@ Uploads a `[f32]` view into the module's memory and returns its pointer.
 It copies into a `Vec<u8>` that lives for the duration of the call: the
 slices the `Gl` service takes are ranges of this module's memory, so a view
 into another buffer would not be addressable.
+
+### `pub fn mat4_floats(m: math.Mat4) -> [f32; 16]`
+
+The sixteen floats of `m`, column-major, as an owned array.
 
 ### `pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError }`
 
@@ -208,6 +216,10 @@ which is what `blood3d.render.gpu` already plans.
 
 Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
 directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
+
+Commands carry 0-based logical ids from `GpuResources`; each bind resolves
+its id to the 1-based JS handle with `Gl.map_resource` before touching the
+driver, so id `0` never produces `undefined` on the host.
 
 ### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
 

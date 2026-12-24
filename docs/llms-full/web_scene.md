@@ -10,20 +10,38 @@
 | Target | wasm32 |
 | Runtime | host.web.gl, geometry, render.cpu |
 | Entry | `web_scene.main` |
-| Deps | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math |
+| Deps | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.render.gpu, blood3d.geometry, blood3d.core, math |
 | Test deps | — |
 
 Contexto local: [examples/web-scene/AGENTS.md](../../examples/web-scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 5 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-scene/main.blood`
 
 ### `pub fn cube_floor(width: u32, height: u32, session: u32) -> u32`
 
-Builds the frame, replays it and returns the draw calls it issued (`0` on a
-failure, so a silent no-op cannot look like a success).
+Legacy entry point kept for `blood-bench.html`: init once, then draw.
+
+### `pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32`
+
+One frame of the cached scene: uniforms and draws only, no geometry work.
 
 ### `pub fn main() -> u8`
 
-Entry point: the page calls the export, not this, but a package needs one.
+Entry point: the page calls the exports, not this, but a package needs one.
+
+### `pub fn replay_tape(session: u32, instances: u32, two_pipelines: u32) -> u32`
+
+Replays a recorded `GpuCommand` tape on WebGL2 with 0-based logical ids.
+
+`instances` draws the `grid.glb` batch (logical geometry 0, instance stream
+0, pipeline 0); `two_pipelines` adds a second draw with pipeline 1 and
+geometry 1 to prove a real shader and attribute-layout switch.
+
+### `pub fn scene_init(width: u32, height: u32, session: u32) -> u32`
+
+Uploads geometry, shader and program once; the host caches by logical id.
+
+Returns `1` on success, `0` on failure. IDs are 0-based Blood logical ids;
+the frame resolves them through `Gl.map_resource` to 1-based JS handles.

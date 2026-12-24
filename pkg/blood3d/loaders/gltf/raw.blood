@@ -278,6 +278,12 @@ pub struct RawMaterial {
     pub pbrMetallicRoughness: Option<RawPbr> = .None
     /// Linear RGB emissive factor.
     pub emissiveFactor: Option<Vec<f32>> = .None
+    /// Alpha mode: `OPAQUE`, `MASK` or `BLEND`.
+    pub alphaMode: Option<str> = .None
+    /// Alpha cutoff for `MASK`.
+    pub alphaCutoff: Option<f32> = .None
+    /// Render both faces when true.
+    pub doubleSided: Option<bool> = .None
     /// Extensiones por material.
     pub extensions: Option<RawMaterialExt> = .None
 }

@@ -37,6 +37,11 @@ pub fn FrameRecording.get(r: FrameRecording, i: u64) -> Option<DrawRecord> {
     r.draws.get_cloned(i)
 }
 
+/// Appends one draw record to the recording, in order.
+pub fn FrameRecording.push(mut r: FrameRecording, d: DrawRecord) {
+    r.draws.push(d)
+}
+
 /// Pipeline switches counted between consecutive draws.
 pub fn FrameRecording.pipeline_switches(r: FrameRecording) -> u64 { r.pipeline_switches }
 
@@ -115,8 +120,10 @@ pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
 pub enum GpuCommand {
     /// Bind compiled pipeline `id` (skipped when unchanged from previous draw).
     BindPipeline { id: u32 }
-    /// Bind vertex buffer `vb` and index buffer `ib`.
+    /// Bind vertex buffer `vb` and index buffer `ib` (non-instanced layout).
     BindGeometry { vertex_buffer: u32, index_buffer: u32 }
+    /// Bind the per-instance stream `buffer` with divisor 1 for instanced draws.
+    BindInstances { buffer: u32 }
     /// Issue an indexed (optionally instanced) draw call.
     DrawIndexed { index_start: u32, index_count: u32, instances: u32 }
 }
@@ -124,12 +131,16 @@ pub enum GpuCommand {
 /// Emits a redundant-state-filtered command stream for `rec` into `out`.
 ///
 /// Consecutive draws sharing a pipeline or geometry buffer skip the redundant
-/// bind commands, reducing driver overhead on both WebGL2 and WebGPU.
+/// bind commands, reducing driver overhead on both WebGL2 and WebGPU. Before
+/// any draw with `instances > 1`, `BindInstances` selects the instance stream
+/// (with `vertexAttribDivisor = 1` on WebGL2); returning to a single draw
+/// re-emits `BindGeometry` so the divisor state does not leak.
 pub fn FrameRecording.emit_commands(rec: FrameRecording, mut out: Vec<GpuCommand>) {
     out.clear()
     let cur_pipe = u32.MAX
     let cur_vb = u32.MAX
     let cur_ib = u32.MAX
+    let cur_inst = u32.MAX
     let i = 0u64
     while i < rec.draws.len() {
         let d = rec.draws[i]
@@ -144,6 +155,20 @@ pub fn FrameRecording.emit_commands(rec: FrameRecording, mut out: Vec<GpuCommand
             })
             cur_vb = d.vertex_buffer
             cur_ib = d.index_buffer
+            cur_inst = u32.MAX
+        }
+        if d.instances > 1u32 {
+            let inst = GpuResources.instance_buffer_id(d.index_buffer)
+            if cur_inst != inst {
+                out.push(GpuCommand.BindInstances { buffer: inst })
+                cur_inst = inst
+            }
+        } else if cur_inst != u32.MAX {
+            out.push(GpuCommand.BindGeometry {
+                vertex_buffer: d.vertex_buffer,
+                index_buffer: d.index_buffer,
+            })
+            cur_inst = u32.MAX
         }
         out.push(GpuCommand.DrawIndexed {
             index_start: d.index_start,

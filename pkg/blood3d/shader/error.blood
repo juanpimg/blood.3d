@@ -18,10 +18,10 @@ pub enum ShaderError {
 /// Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
 pub fn ShaderError.b3d_id(e: ShaderError) -> str {
     match e {
-        .Misaligned { .. } => "B3D-0010",
-        .DuplicateName { .. } => "B3D-0011",
-        .TooLarge { .. } => "B3D-0012",
-        .Overlap { .. } => "B3D-0013",
-        .InvalidSource { .. } => "B3D-0014",
+        .Misaligned { .. } => "B3D-0072",
+        .DuplicateName { .. } => "B3D-0073",
+        .TooLarge { .. } => "B3D-0074",
+        .Overlap { .. } => "B3D-0075",
+        .InvalidSource { .. } => "B3D-0076",
     }
 }

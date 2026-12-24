@@ -193,6 +193,73 @@ test "pick: max_distance drops far hits" {
     assert far_hits.len() >= 1
 }
 
+test "pick regression: non-unit scale and 45-degree rotation report analytic distance and point" {
+    let s = blood3d.scene.Scene.new(1u32)
+    let r = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, r, "tilted", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n, blood3d.scene.Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.from_rotation_y(0.7853981633974483),
+        scale: math.Vec3.new(1.0, 2.0, 3.0),
+    })
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let ix = PickIndex.new()
+    let _ = ix.rebuild(s, soups)
+    // Ray along the tilted +z face normal: hits its centre at distance 5.
+    let k = 0.7071067811865476
+    let ray = math.Ray {
+        origin: math.Vec3.new(6.5 * k, 0.0, 6.5 * k),
+        dir: math.Vec3.new(-k, 0.0, -k),
+    }
+    let hits: Vec<PickHit> = Vec.new()
+    pick(ix, s, ray, PickOptions {}, mut hits)
+    assert hits.len() == 1u64
+
+    // Analytic reference for the local z = +0.5 face under the affine map:
+    // the local ray parameter is the world distance, and the world point is
+    // the ray evaluated at that parameter.
+    let world = (blood3d.scene.SceneGraph.get(s.graph, n) ?? return).world()
+    let inv = world.try_inverse() ?? return
+    let local_o = inv.transform_point3(ray.origin)
+    let local_d = inv.transform_vector3(ray.dir)
+    let t_expected = (0.5 - local_o.z) / local_d.z
+    let p_expected = ray.origin.add(ray.dir.scale(t_expected))
+    assert std.f32.abs(t_expected - 5.0f32) < 0.001f32
+    // The sampled point lies inside the front face, not on its boundary.
+    let local_hit = inv.transform_point3(p_expected)
+    assert std.f32.abs(local_hit.x) < 0.49f32
+    assert std.f32.abs(local_hit.y) < 0.49f32
+    assert std.f32.abs(hits[0u64].distance - t_expected) < 0.001f32
+    assert std.f32.abs(hits[0u64].point.x - p_expected.x) < 0.001f32
+    assert std.f32.abs(hits[0u64].point.y - p_expected.y) < 0.001f32
+    assert std.f32.abs(hits[0u64].point.z - p_expected.z) < 0.001f32
+}
+
+test "pick regression: moving a node after rebuild updates the broad phase" {
+    let s = blood3d.scene.Scene.new(1u32)
+    let r = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, r, "moved", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let ix = PickIndex.new()
+    let _ = ix.rebuild(s, soups)
+    let structural = blood3d.scene.SceneGraph.structural_revision(s.graph)
+    // A transform change is not structural: the index stays current.
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n, blood3d.scene.Trs.from_translation(math.Vec3.new(0.0, 0.0, -3.0)))
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    assert blood3d.scene.SceneGraph.structural_revision(s.graph) == structural
+    assert !ix.is_current(blood3d.scene.SceneGraph.structural_revision(s.graph)) == false
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let hits: Vec<PickHit> = Vec.new()
+    pick(ix, s, ray, PickOptions {}, mut hits)
+    assert hits.len() == 1u64
+    assert hits[0u64].node == n
+    // The cube's front face moved from z = 0.5 to z = -2.5.
+    assert std.f32.abs(hits[0u64].distance - 7.5f32) < 0.001f32
+    assert std.f32.abs(hits[0u64].point.z + 2.5f32) < 0.001f32
+}
+
 test "pick regression: scaled node reports the true world distance" {
     let s = blood3d.scene.Scene.new(1u32)
     let r = blood3d.scene.Scene.root(s)

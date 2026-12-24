@@ -225,7 +225,7 @@ pub fn RenderList.new(scene: u64) -> RenderList {
         scene
         items: Vec.new<DrawItem>()
         scratch: Vec.new<DrawItem>()
-        histogram: Vec.with_capacity<u32>(65_536u64)
+        histogram: Vec.filled(65_536u64, 0u32)
     }
 }
 
@@ -252,8 +252,8 @@ pub fn RenderList.get(l: RenderList, i: u64) -> Option<DrawItem> {
 
 /// Reserves room for `n` items so a frame of that size never grows.
 pub fn RenderList.reserve(mut l: RenderList, n: u64) {
-    if l.items.cap() < n { l.items.reserve(n - l.items.len()) }
-    if l.scratch.cap() < n { l.scratch.reserve(n - l.scratch.len()) }
+    if l.items.cap() < n { l.items.reserve(n - l.items.cap()) }
+    if l.scratch.cap() < n { l.scratch.reserve(n - l.scratch.cap()) }
 }
 
 /// Empties the list, keeping the capacity.
@@ -288,35 +288,29 @@ priv fn tiebreak_cmp(a: DrawItem, b: DrawItem) -> std.Ordering {
     std.Ordering.Equal
 }
 
-/// Resets the histogram to `buckets` zeroes.
+/// Resets the first `buckets` entries of the retained histogram in place.
 priv fn histogram_reset(mut h: Vec<u32>, buckets: u32) {
-    h.clear()
-    let i = 0u32
-    while i < buckets {
-        h.push(0u32)
-        i += 1u32
-    }
+    std.slice.fill(mut h.items.slice_mut(0u64, buckets.to_u64()), 0u32)
 }
 
-/// Empties `v` and leaves it exactly `n` default items long, so a counting
-/// pass can scatter-assign by index without growing inside the loop.
+/// Keeps `v` at least `n` items long, reusing its retained length on every
+/// pass: the scatter loop below overwrites every slot `0..n`.
 priv fn fill_scratch(mut v: Vec<DrawItem>, n: u64) {
-    v.clear()
-    if v.cap() < n { v.reserve(n) }
-    let i = 0u64
-    while i < n {
-        v.push(DRAW_ITEM_NONE)
-        i += 1u64
+    if v.len() < n {
+        v.reserve(n - v.len())
+        while v.len() < n {
+            v.push(DRAW_ITEM_NONE)
+        }
     }
 }
 
-/// One stable counting pass over `src` into `dst` on the 16-bit digit at
+/// One stable counting pass over `src[0..n]` into `dst` on the 16-bit digit at
 /// `shift` of `key_of`, where `key_of` is `order_key` when `by_order` is set.
 ///
-/// Returns the number of items copied (always `src.len()`).
-priv fn radix_pass16(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>, shift: u64, by_order: bool) -> u64 {
-    histogram_reset(mut h, 65_536u32)
-    let n = src.len()
+/// Returns the number of items copied (always `n`).
+priv fn radix_pass16(mut dst: Vec<DrawItem>, src: [DrawItem], n: u64, mut h: Vec<u32>, shift: u64, by_order: bool) -> u64 {
+    let buckets = 65_536u64
+    histogram_reset(mut h, buckets.to_u32())
     let i = 0u64
     while i < n {
         let d = if by_order { order_key(src[i]).to_u32() } else { ((src[i].key >> shift) & 0xFFFFu64).to_u32() }
@@ -325,7 +319,7 @@ priv fn radix_pass16(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>, s
     }
     let total = 0u32
     let b = 0u64
-    while b < 65_536u64 {
+    while b < buckets {
         let count = h[b]
         h[b] = total
         total += count
@@ -343,10 +337,10 @@ priv fn radix_pass16(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>, s
     n
 }
 
-/// One stable counting pass over `src` into `dst` on the 8-bit pass field.
-priv fn radix_pass8(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>) -> u64 {
-    histogram_reset(mut h, 256u32)
-    let n = src.len()
+/// One stable counting pass over `src[0..n]` into `dst` on the 8-bit pass field.
+priv fn radix_pass8(mut dst: Vec<DrawItem>, src: [DrawItem], n: u64, mut h: Vec<u32>) -> u64 {
+    let buckets = 256u64
+    histogram_reset(mut h, buckets.to_u32())
     let i = 0u64
     while i < n {
         h[src[i].pass().to_u64()] += 1u32
@@ -354,7 +348,7 @@ priv fn radix_pass8(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>) ->
     }
     let total = 0u32
     let k = 0u64
-    while k < 256u64 {
+    while k < buckets {
         let count = h[k]
         h[k] = total
         total += count
@@ -384,13 +378,13 @@ pub fn RenderList.sort(mut l: RenderList) {
     //    ordering that depends on insertion order.
     l.items.sort_by { a, b => tiebreak_cmp(a, b) }
     // 2. Four stable 16-bit passes on the key (least significant digit first).
-    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 0u64, false)
-    let _ = radix_pass16(mut l.items, l.scratch.view_of(), mut l.histogram, 16u64, false)
-    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 32u64, false)
-    let _ = radix_pass16(mut l.items, l.scratch.view_of(), mut l.histogram, 48u64, false)
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), n, mut l.histogram, 0u64, false)
+    let _ = radix_pass16(mut l.items, l.scratch.view_of(), n, mut l.histogram, 16u64, false)
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), n, mut l.histogram, 32u64, false)
+    let _ = radix_pass16(mut l.items, l.scratch.view_of(), n, mut l.histogram, 48u64, false)
     // 3. Secondary level: render_order, then the primary level: pass.
-    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 0u64, true)
-    let _ = radix_pass8(mut l.items, l.scratch.view_of(), mut l.histogram)
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), n, mut l.histogram, 0u64, true)
+    let _ = radix_pass8(mut l.items, l.scratch.view_of(), n, mut l.histogram)
 }
 
 /// A 32-bit FNV-1a-style rolling hash of the list order, for order tests.

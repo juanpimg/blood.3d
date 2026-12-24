@@ -1,0 +1,69 @@
+namespace blood3d.loaders.gltf
+
+test "pbr: baseColorTexture resolves texture.source and maps alpha, cull and emissive" {
+    let bin: Vec<u8> = Vec.new()
+    // 3 vertices (36 B) + two tiny 4-byte image payloads at 36 and 40.
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    bin.push(0x89u8); bin.push(0x50u8); bin.push(0x4Eu8); bin.push(0x47u8)
+    bin.push(0xFFu8); bin.push(0xD8u8); bin.push(0xFFu8); bin.push(0xE0u8)
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0,\"mode\":4}]}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.2,0.4,0.6,0.7],\"metallicFactor\":0.4,\"roughnessFactor\":0.8,\"baseColorTexture\":{\"index\":0}},\"emissiveFactor\":[0.1,0.2,0.3],\"alphaMode\":\"BLEND\",\"alphaCutoff\":0.3,\"doubleSided\":true}],\"images\":[{\"bufferView\":1,\"mimeType\":\"image/png\"},{\"bufferView\":2,\"mimeType\":\"image/jpeg\"}],\"textures\":[{\"source\":1,\"sampler\":0}],\"samplers\":[{\"magFilter\":9729}],\"buffers\":[{\"byteLength\":44}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":4},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":4}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let g = decode(glb.view_of())?
+    assert g.materials.len() == 1u64
+    assert g.images.len() == 2u64
+    let m = g.materials[0u64]
+    assert m.base_texture == 1i32
+    assert std.f32.abs(m.alpha - 0.7f32) < 0.0001f32
+    assert m.alpha_mode == blood3d.material.AlphaMode.Blend
+    assert std.f32.abs(m.alpha_cutoff - 0.3f32) < 0.0001f32
+    assert m.double_sided
+    assert std.f32.abs(m.emissive_factor[0u64] - 0.1f32) < 0.0001f32
+    assert std.f32.abs(m.emissive_factor[1u64] - 0.2f32) < 0.0001f32
+    assert std.f32.abs(m.emissive_factor[2u64] - 0.3f32) < 0.0001f32
+
+    let core = to_blood_material(m)
+    assert std.f32.abs(core.opacity - 0.7f32) < 0.0001f32
+    assert core.alpha_mode == blood3d.material.AlphaMode.Blend
+    assert core.blend == blood3d.material.Blend.Normal
+    assert std.f32.abs(core.alpha_cutoff - 0.3f32) < 0.0001f32
+    assert core.cull == blood3d.material.Cull.None
+    assert std.f32.abs(core.color.r - 0.2f32) < 0.0001f32
+    assert std.f32.abs(core.color.g - 0.4f32) < 0.0001f32
+    assert std.f32.abs(core.color.b - 0.6f32) < 0.0001f32
+    assert std.f32.abs(core.emissive.r - 0.1f32) < 0.0001f32
+    assert std.f32.abs(core.emissive.g - 0.2f32) < 0.0001f32
+    assert std.f32.abs(core.emissive.b - 0.3f32) < 0.0001f32
+    assert std.f32.abs(core.roughness - 0.8f32) < 0.0001f32
+    assert std.f32.abs(core.metalness - 0.4f32) < 0.0001f32
+    assert core.kind == blood3d.material.MaterialKind.Pbr
+    assert core.validate()
+}
+
+test "pbr: MASK mode maps to AlphaMode.Mask and keeps back-face culling" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0,\"mode\":4}]}],\"materials\":[{\"alphaMode\":\"MASK\",\"alphaCutoff\":0.25,\"doubleSided\":false}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let g = decode(glb.view_of())?
+    let m = g.materials[0u64]
+    assert m.alpha_mode == blood3d.material.AlphaMode.Mask
+    assert std.f32.abs(m.alpha_cutoff - 0.25f32) < 0.0001f32
+    let core = to_blood_material(m)
+    assert core.alpha_mode == blood3d.material.AlphaMode.Mask
+    assert core.blend == blood3d.material.Blend.None
+    assert core.cull == blood3d.material.Cull.Back
+    assert std.f32.abs(core.alpha_cutoff - 0.25f32) < 0.0001f32
+    assert core.validate()
+}
+
+test "pbr: a texture source past the image list is refused" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0,\"mode\":4}]}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}}],\"images\":[],\"textures\":[{\"source\":3}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+}

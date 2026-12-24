@@ -18,7 +18,8 @@ Picking por raycast y aceleración espacial. Manual para una sesión de IA.
 
 1. Un nodo con matriz singular (escala 0) se salta, nunca trapa.
 2. El índice se invalida **solo** por `structural_revision`; mover un nodo no
-   lo reconstruye (la fase ancha lee los AABB de mundo de `update_world`).
+   lo reconstruye (`pick` recalcula el AABB mundial de cada candidato desde
+   `node.world()` y los límites locales de su `TriangleSoup`).
 3. `out` se vacía al empezar; la capacidad se reutiliza.
 4. El orden es determinista: distancia y, en empate, `NodeId.index`.
 5. Geometría deformada (skin/morph) se pickea de forma aproximada; es una

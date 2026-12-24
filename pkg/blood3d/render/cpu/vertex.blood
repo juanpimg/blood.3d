@@ -117,46 +117,86 @@ priv fn read_u32_at(bytes: [u8], at: u64) -> u32 {
         | (bytes[at + 3u64].to_u32() << 24u32)
 }
 
-/// Builds the `ShaderVertex` of vertex `index` out of an interleaved stream,
-/// reading only the attributes `layout` declares.
+/// One resolved attribute of an interleaved vertex stream.
+@derive(Copy)
+priv struct AttrBinding {
+    present: bool
+    offset: u64
+    format: blood3d.geometry.VertexFormat
+}
+
+/// Stride and attribute offsets/formats resolved once per draw.
+@derive(Copy)
+priv struct VertexBindings {
+    stride: u64
+    position: AttrBinding
+    normal: AttrBinding
+    uv0: AttrBinding
+    color: AttrBinding
+    tangent: AttrBinding
+}
+
+/// Looks up one semantic in `layout`, falling back to `default_format`.
+priv fn bind_attribute(layout: blood3d.geometry.VertexLayout, s: blood3d.geometry.Semantic, default_format: blood3d.geometry.VertexFormat) -> AttrBinding {
+    match layout.offset_of(s) {
+        .Some(o) => AttrBinding {
+            present: true
+            offset: o.to_u64()
+            format: layout.format_of(s) ?? default_format
+        }
+        .None => AttrBinding { present: false, offset: 0u64, format: default_format }
+    }
+}
+
+/// Resolves the stride and every semantic of `layout` once for a whole draw.
+priv fn resolve_bindings(layout: blood3d.geometry.VertexLayout) -> VertexBindings {
+    VertexBindings {
+        stride: layout.stride().to_u64()
+        position: bind_attribute(layout, blood3d.geometry.Semantic.Position, blood3d.geometry.VertexFormat.F32x3)
+        normal: bind_attribute(layout, blood3d.geometry.Semantic.Normal, blood3d.geometry.VertexFormat.F32x3)
+        uv0: bind_attribute(layout, blood3d.geometry.Semantic.Uv0, blood3d.geometry.VertexFormat.F32x2)
+        color: bind_attribute(layout, blood3d.geometry.Semantic.Color, blood3d.geometry.VertexFormat.F32x4)
+        tangent: bind_attribute(layout, blood3d.geometry.Semantic.Tangent, blood3d.geometry.VertexFormat.F32x4)
+    }
+}
+
+/// Builds the `ShaderVertex` of vertex `index` using pre-resolved bindings.
 ///
 /// The generic attribute slots are filled from the layout's semantics:
 /// `Uv0` goes to `ATTR_UV0`, `Color` to `ATTR_COLOR` and `Tangent` to
 /// `ATTR_TANGENT`; `Normal` is carried on its own field and `Position` on the
 /// position field. A semantic the layout does not declare stays zero and its
 /// mask bit clear, so a fragment stage can tell "no UVs" from "UV (0, 0)".
-pub fn read_vertex(bytes: [u8], layout: blood3d.geometry.VertexLayout, index: u32) -> ShaderVertex {
-    let stride = layout.stride().to_u64()
-    let base = index.to_u64() * stride
-    let pos = match layout.offset_of(blood3d.geometry.Semantic.Position) {
-        .Some(o) => read_attribute(bytes, base + o.to_u64(),
-            layout.format_of(blood3d.geometry.Semantic.Position) ?? blood3d.geometry.VertexFormat.F32x3)
-        .None => [0.0f32; 4]
-    }
-    let nrm = match layout.offset_of(blood3d.geometry.Semantic.Normal) {
-        .Some(o) => read_attribute(bytes, base + o.to_u64(),
-            layout.format_of(blood3d.geometry.Semantic.Normal) ?? blood3d.geometry.VertexFormat.F32x3)
-        .None => [0.0f32, 0.0f32, 1.0f32, 0.0f32]
-    }
+priv fn read_vertex_bound(bytes: [u8], b: VertexBindings, index: u32) -> ShaderVertex {
+    let base = index.to_u64() * b.stride
+    let pos = if b.position.present {
+        read_attribute(bytes, base + b.position.offset, b.position.format)
+    } else { [0.0f32; 4] }
+    let nrm = if b.normal.present {
+        read_attribute(bytes, base + b.normal.offset, b.normal.format)
+    } else { [0.0f32, 0.0f32, 1.0f32, 0.0f32] }
     let out = ShaderVertex {
         position: [pos[0u64], pos[1u64], pos[2u64]]
         normal: [nrm[0u64], nrm[1u64], nrm[2u64]]
         attrs: [[0.0f32; 4]; 4]
         mask: 0u32
     }
-    if layout.offset_of(blood3d.geometry.Semantic.Uv0) is .Some(o) {
-        let f = layout.format_of(blood3d.geometry.Semantic.Uv0) ?? blood3d.geometry.VertexFormat.F32x2
-        out = out.with_attr(ATTR_UV0, read_attribute(bytes, base + o.to_u64(), f))
+    if b.uv0.present {
+        out = out.with_attr(ATTR_UV0, read_attribute(bytes, base + b.uv0.offset, b.uv0.format))
     }
-    if layout.offset_of(blood3d.geometry.Semantic.Color) is .Some(o) {
-        let f = layout.format_of(blood3d.geometry.Semantic.Color) ?? blood3d.geometry.VertexFormat.F32x4
-        out = out.with_attr(ATTR_COLOR, read_attribute(bytes, base + o.to_u64(), f))
+    if b.color.present {
+        out = out.with_attr(ATTR_COLOR, read_attribute(bytes, base + b.color.offset, b.color.format))
     }
-    if layout.offset_of(blood3d.geometry.Semantic.Tangent) is .Some(o) {
-        let f = layout.format_of(blood3d.geometry.Semantic.Tangent) ?? blood3d.geometry.VertexFormat.F32x4
-        out = out.with_attr(ATTR_TANGENT, read_attribute(bytes, base + o.to_u64(), f))
+    if b.tangent.present {
+        out = out.with_attr(ATTR_TANGENT, read_attribute(bytes, base + b.tangent.offset, b.tangent.format))
     }
     out
+}
+
+/// Builds the `ShaderVertex` of vertex `index` out of an interleaved stream,
+/// reading only the attributes `layout` declares.
+pub fn read_vertex(bytes: [u8], layout: blood3d.geometry.VertexLayout, index: u32) -> ShaderVertex {
+    read_vertex_bound(bytes, resolve_bindings(layout), index)
 }
 
 /// Validates the draw run `[start, start + count)` of a geometry: it must stay
@@ -201,16 +241,16 @@ pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: 
     let stats = stats0
     let indices = g.indices()
     let vertices = g.vertices()
-    let layout = g.layout()
+    let bindings = resolve_bindings(g.layout())
     let topo = g.topology()
     let end = start.to_u64() + count.to_u64()
     match topo {
         .Triangles => {
             let i = start.to_u64()
             while i + 2u64 < end {
-                let a = read_vertex(vertices, layout, indices[i])
-                let b = read_vertex(vertices, layout, indices[i + 1u64])
-                let c = read_vertex(vertices, layout, indices[i + 2u64])
+                let a = read_vertex_bound(vertices, bindings, indices[i])
+                let b = read_vertex_bound(vertices, bindings, indices[i + 1u64])
+                let c = read_vertex_bound(vertices, bindings, indices[i + 2u64])
                 stats = draw_triangle_staged(mut fb, state, tex_bytes, stage, a, b, c, stats)
                 i += 3u64
             }
@@ -218,8 +258,8 @@ pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: 
         .Lines => {
             let i = start.to_u64()
             while i + 1u64 < end {
-                let a = read_vertex(vertices, layout, indices[i])
-                let b = read_vertex(vertices, layout, indices[i + 1u64])
+                let a = read_vertex_bound(vertices, bindings, indices[i])
+                let b = read_vertex_bound(vertices, bindings, indices[i + 1u64])
                 stats = draw_line_staged(mut fb, state, tex_bytes, stage, a, b, stats)
                 i += 2u64
             }
@@ -227,7 +267,7 @@ pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: 
         .Points => {
             let i = start.to_u64()
             while i < end {
-                let a = read_vertex(vertices, layout, indices[i])
+                let a = read_vertex_bound(vertices, bindings, indices[i])
                 stats = draw_point_staged(mut fb, state, tex_bytes, stage, a, stats)
                 i += 1u64
             }

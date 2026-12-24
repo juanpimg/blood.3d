@@ -1,0 +1,66 @@
+namespace blood3d.host.web.gl
+
+/// Builds a recording with `n` draws from `specs` (pipeline, geometry, instances).
+fn recording_of(specs: [(u32, u32, u32)]) -> blood3d.render.gpu.FrameRecording {
+    let rec = blood3d.render.gpu.FrameRecording.new(specs.len())
+    let i = 0u64
+    while i < specs.len() {
+        let spec = specs[i]
+        rec.draws.push(blood3d.render.gpu.DrawRecord {
+            pipeline: spec.0, vertex_buffer: spec.1, index_buffer: spec.1,
+            index_start: 0u32, index_count: 36u32, instances: spec.2,
+        })
+        i += 1u64
+    }
+    rec
+}
+
+/// Emits the command tape for `rec`.
+fn tape_of(rec: blood3d.render.gpu.FrameRecording) -> Vec<blood3d.render.gpu.GpuCommand> {
+    let cmds: Vec<blood3d.render.gpu.GpuCommand> =
+        Vec.with_capacity<blood3d.render.gpu.GpuCommand>(rec.len() * 4u64 + 4u64)
+    blood3d.render.gpu.FrameRecording.emit_commands(rec, mut cmds)
+    cmds
+}
+
+test "replay: tape with logical id 0 binds two distinct pipelines and geometries" {
+    let rec = recording_of([(0u32, 0u32, 1u32), (1u32, 1u32, 1u32)])
+    let cmds = tape_of(rec)
+    assert cmds.len() == 6u64
+    assert cmds[0u64] is .BindPipeline { id: 0u32 }
+    assert cmds[1u64] is .BindGeometry { vertex_buffer: 0u32, index_buffer: 0u32 }
+    assert cmds[2u64] is .DrawIndexed { index_count: 36u32, instances: 1u32 }
+    assert cmds[3u64] is .BindPipeline { id: 1u32 }
+    assert cmds[4u64] is .BindGeometry { vertex_buffer: 1u32, index_buffer: 1u32 }
+    assert cmds[5u64] is .DrawIndexed { index_count: 36u32, instances: 1u32 }
+}
+
+test "replay: pipeline switch without geometry change still emits BindPipeline" {
+    let rec = recording_of([(0u32, 0u32, 1u32), (1u32, 0u32, 1u32)])
+    let cmds = tape_of(rec)
+    // BindPipeline(0), BindGeometry(0), Draw, BindPipeline(1), Draw.
+    assert cmds.len() == 5u64
+    assert cmds[0u64] is .BindPipeline { id: 0u32 }
+    assert cmds[1u64] is .BindGeometry { vertex_buffer: 0u32, index_buffer: 0u32 }
+    assert cmds[2u64] is .DrawIndexed { .. }
+    assert cmds[3u64] is .BindPipeline { id: 1u32 }
+    assert cmds[4u64] is .DrawIndexed { .. }
+}
+
+test "replay: instanced draws bind the instance stream before drawing" {
+    let rec = recording_of([(0u32, 0u32, 300u32), (1u32, 1u32, 1u32)])
+    let cmds = tape_of(rec)
+    // Pipeline(0), Geometry(0), Instances(0), Draw(300),
+    // Pipeline(1), Geometry(1, resets divisor), Draw(1).
+    assert cmds.len() == 7u64
+    assert cmds[2u64] is .BindInstances { buffer: 0u32 }
+    assert cmds[3u64] is .DrawIndexed { index_count: 36u32, instances: 300u32 }
+    assert cmds[4u64] is .BindPipeline { id: 1u32 }
+    assert cmds[5u64] is .BindGeometry { vertex_buffer: 1u32, index_buffer: 1u32 }
+    assert cmds[6u64] is .DrawIndexed { instances: 1u32 }
+}
+
+test "replay: GpuResources logical instance ids stay 0-based" {
+    assert blood3d.render.gpu.GpuResources.instance_buffer_id(0u32) == 0u32
+    assert blood3d.render.gpu.GpuResources.instance_buffer_id(7u32) == 7u32
+}

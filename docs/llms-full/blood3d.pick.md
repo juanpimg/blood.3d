@@ -65,17 +65,18 @@ Explicit spatial index for picking one scene.
 It is an object the caller owns and passes in, never a cache hidden behind
 an immutable API (`pick(mut index: PickIndex, ...)`). It is rebuilt only
 when the scene's `structural_revision` changes; node moves bump
-`transform_revision` and the broad phase reads the world AABBs that
-`update_world` already keeps fresh.
+`transform_revision` without rebuilding it, because `pick` recomputes each
+candidate's world AABB from the node's current world matrix and the soup's
+local bounds before the broad-phase test.
 
-The broad phase is a flat array of world-space boxes in node order with a
-linear scan; M6's roadmap budget is met by geometry-level BVH (M6b) and the
-narrow phase, so the flat list stays simple and allocation-free after warm
-up.
+`boxes` holds the world-space bounds captured at `rebuild` time; the broad
+phase itself is a linear scan over the live `nodes` in dense order. M6's
+roadmap budget is met by geometry-level BVH (M6b) and the narrow phase, so
+the flat list stays simple and allocation-free after warm up.
 
 **Miembros:**
 
-- `boxes`: World-space bounds per entry of `nodes`.
+- `boxes`: World-space bounds captured per entry of `nodes` at `rebuild` time.
 - `nodes`: Nodes that can be hit (mesh payloads), in dense order.
 - `revision`: `structural_revision` the index was built at.
 - `soups`: Triangle sources per entry of `nodes`.

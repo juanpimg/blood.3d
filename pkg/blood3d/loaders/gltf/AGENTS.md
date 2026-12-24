@@ -51,7 +51,7 @@ blood test pkg/blood3d/loaders/gltf
 
 - **Solo la primera primitiva** de cada malla.
 - **Sin `KHR_texture_transform` / `KHR_materials_emissive_strength`** todavía.
-- **Sin sparse accessors** ni `KHR_draco`/`meshopt`.
+- Sparse accessors validados en todos los tipos de componente; `KHR_draco` requiere `bindings.draco`, `meshopt` se decodifica en el núcleo.
 
 - `draco.blood`: `parse_draco_header`, `decode_draco_header` y `DracoBinding`;
   el códec C++ queda fuera del wasm (`B3D-0063`, LD-04).

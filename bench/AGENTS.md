@@ -17,7 +17,7 @@ es una herramienta de desarrollo.
   y `bench_update_world`: 10 000 nodos con 1 000 transforms sucios por step).
 - `budgets.blood` — los 42 presupuestos `B-*` de §4 del roadmap como datos
   (`BUDGET_IDS`, `BUDGETS`) más `check_hierarchy` y `find`.
-- `budget_tests.blood` — tests de la tabla: 42 filas provisionales con ids
+- `budget_tests.blood` — tests de la tabla: 42 filas (30 congeladas, 12 calibradas) con ids
   únicos, valores puntuales, jerarquía subconjunto ≤ superconjunto, superset
   desconocido, campos `ordered` rotos, unidad ausente e ids duplicados.
 - `HARDWARE.md` — hardware de referencia exacto de las mediciones.
@@ -79,7 +79,7 @@ Todo item `pub` lleva doc comment `///`.
 - **Los benchmarks devuelven trabajo real.** Cada `bench_*` itera con
   `while b.step()` y devuelve un contador que depende del trabajo medido, para
   que el medidor no pueda eliminarlo.
-- **La tabla de presupuestos es la fuente de §4.** Las 42 filas empiezan
+- **La tabla de presupuestos es la fuente de §4.** Las 42 filas están calibradas o congeladas; empezaron
   `.Provisional`; `ordered` solo es cierto en `B-SHADER`, `B-VARIANTS` y
   `B-SIMD`, y ahí los campos no nulos deben ser no decrecientes
   (`p ≤ s ≤ t`, los 0 no cuentan). `check_hierarchy` agrupa las violaciones en

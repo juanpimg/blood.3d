@@ -10,12 +10,12 @@
 | Target | nativo + wasm |
 | Runtime | core, math, std.json |
 | Entry | — |
-| Deps | blood3d.core, math |
+| Deps | blood3d.core, blood3d.material, math |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 73 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 74 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/compression.blood`
 
@@ -335,6 +335,9 @@ Un material.
 
 **Miembros:**
 
+- `alphaCutoff`: Alpha cutoff for `MASK`.
+- `alphaMode`: Alpha mode: `OPAQUE`, `MASK` or `BLEND`.
+- `doubleSided`: Render both faces when true.
 - `emissiveFactor`: Linear RGB emissive factor.
 - `extensions`: Extensiones por material.
 - `pbrMetallicRoughness`: Nearest-filter block.
@@ -628,8 +631,13 @@ A material as glTF describes it, narrowed to what blood.3d shades.
 
 **Miembros:**
 
+- `alpha`: Alpha component of `baseColorFactor`.
+- `alpha_cutoff`: Alpha cutoff for `"MASK"`.
+- `alpha_mode`: Alpha blending mode resolved from glTF `"OPAQUE"`, `"MASK"`, `"BLEND"`.
 - `base_color`: Linear base colour.
 - `base_texture`: Index into `Gltf.images` for its base colour map, `-1` when none.
+- `double_sided`: True when both faces are rendered.
+- `emissive_factor`: Linear emissive factor.
 - `emissive_light`: Index into `Gltf.lights` when this material emits, `-1` otherwise.
 - `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
 - `metallic`: Metallic factor.
@@ -685,6 +693,10 @@ One decoded glTF skin.
 - `inverse_bind`: Inverse bind matrix per joint (identity when omitted in the file).
 - `joints`: Node indices in joint palette order.
 - `skeleton`: Root skeleton node index (`-1` when absent).
+
+### `pub fn to_blood_material(m: Material) -> blood3d.material.Material`
+
+Converts a decoded glTF material into `blood3d.material.Material`.
 
 ## `pkg/blood3d/loaders/gltf/usdz.blood`
 

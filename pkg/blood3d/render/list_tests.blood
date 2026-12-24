@@ -301,6 +301,27 @@ priv fn sort_warm_no_alloc(mut l: RenderList) -> u64 {
     l.len()
 }
 
+test "list: sorting a warm list ten times stays inside the allocation budget" {
+    let l = RenderList.new(0u64)
+    l.reserve(2u64)
+    l.push(item(1u32, 1u32, 0u32, 10u32))
+    l.push(item(2u32, 0u32, 0u32, 20u32))
+    // Warm the scratch and histogram once, then measure steady state.
+    l.sort()
+    assert sort_ten_no_alloc(mut l) == 2u64
+}
+
+/// Private `@budget` wrapper: ten consecutive sorts of a warm list.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn sort_ten_no_alloc(mut l: RenderList) -> u64 {
+    let k = 0u64
+    while k < 10u64 {
+        l.sort()
+        k += 1u64
+    }
+    l.len()
+}
+
 test "list: DrawItem is 56 bytes and the list overhead stays small" {
     assert std.mem.size_of<DrawItem>() == 56u64
     assert std.mem.size_of<RenderList>() <= 128u64

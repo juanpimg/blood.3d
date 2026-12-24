@@ -60,3 +60,227 @@ test "hardening: tiny byteStride is rejected by check_span_fit" {
         catch { e => e.b3d_id() }
     assert got == "B3D-0043"
 }
+
+test "hardening: unaligned bufferView offset fails before allocating" {
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView {
+        byteOffset: .Some(2u64), byteLength: 16u64, byteStride: .None,
+    })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 4u64, r#type: .Some("VEC3"),
+        min: .None, max: .None, sparse: .None,
+    })
+    let bin = [0u8; 32]
+    let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0043"
+}
+
+test "hardening: sparse count past the sparse index view fails with B3D-0043" {
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView { byteOffset: .None, byteLength: 12u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(12u64), byteLength: 2u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(16u64), byteLength: 12u64, byteStride: .None })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 3u64, r#type: .Some("VEC3"),
+        min: .None, max: .None,
+        sparse: .Some(RawSparse {
+            count: 100u64,
+            indices: RawSparseIndices { bufferView: 1u32, byteOffset: .None, componentType: 5123u32 },
+            values: RawSparseValues { bufferView: 2u32, byteOffset: .None },
+        }),
+    })
+    let bin = [0u8; 32]
+    let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0043"
+}
+
+test "hardening: cyclic node parents fail with GltfError" {
+    let bin: Vec<u8> = Vec.new()
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"children\":[1]},{\"children\":[0]}],\"meshes\":[],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+}
+
+test "hardening: NORMAL with a different count than POSITION fails" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 21u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1},\"mode\":4}]}],\"buffers\":[{\"byteLength\":84}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":48}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+}
+
+test "hardening: sampler.output past the accessor list fails with B3D-0043" {
+    let bin: Vec<u8> = Vec.new()
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"animations\":[{\"samplers\":[{\"input\":0,\"output\":99}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"translation\"}}]}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+}
+
+test "hardening: sampler.input past the accessor list fails with B3D-0043" {
+    let bin: Vec<u8> = Vec.new()
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"animations\":[{\"samplers\":[{\"input\":42,\"output\":0}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"translation\"}}]}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+}
+
+/// Builds a GLB where attribute `key` (accessor 1) has count 2 vs POSITION's 3.
+fn mismatched_attr_glb(key: str, acc_type: str, comp: u32) -> Vec<u8> {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 14u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let attrs = "{\"POSITION\":0,\"${key}\":1}"
+    let views = "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":20}"
+    let accs = "{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":${comp},\"count\":2,\"type\":\"${acc_type}\"}"
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":${attrs},\"mode\":4}]}],\"buffers\":[{\"byteLength\":56}],\"bufferViews\":[${views}],\"accessors\":[${accs}]}"
+    pack_glb(json, bin.view_of())
+}
+
+test "hardening: UV, joints, weights and morph counts must match POSITION" {
+    let cases: Vec<str> = ["TEXCOORD_0", "JOINTS_0", "WEIGHTS_0", "MORPH"]
+    let ci = 0u64
+    while ci < cases.len() {
+        let key = cases[ci]
+        let glb = if key == "MORPH" {
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"targets\":[{\"POSITION\":1}],\"mode\":4}]}],\"buffers\":[{\"byteLength\":56}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":20}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}]}"
+            pack_glb(json, [0u8; 56])
+        } else {
+            let comp = if key == "JOINTS_0" { 5123u32 } else { 5126u32 }
+            let acc_type = if key == "TEXCOORD_0" { "VEC2" } else { "VEC4" }
+            mismatched_attr_glb(key, acc_type, comp)
+        }
+        let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+        if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+        ci += 1u64
+    }
+}
+
+test "hardening: non-triangle primitive mode is refused" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":1}]}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    assert got is .Some(_)
+}
+
+test "hardening: material index past the material list is refused" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":5,\"mode\":4}]}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    assert got is .Some(_)
+}
+
+test "hardening: index >= vertex count is refused" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    bin.push(9u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    push_u32_le(mut bin, 0u32); push_u32_le(mut bin, 1u32); push_u32_le(mut bin, 9u32)
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"mode\":4}]}],\"buffers\":[{\"byteLength\":52}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5125,\"count\":3,\"type\":\"SCALAR\"}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+}
+
+test "hardening: POSITION without min/max fails with B3D-0042" {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":4}]}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}]}"
+    let glb = pack_glb(json, bin.view_of())
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+}
+
+test "hardening: sparse override applies to indices, joints and weights" {
+    let bin: Vec<u8> = Vec.new()
+    // Base indices: [0, 1, 2] (u16), sparse override index 1 -> 9.
+    bin.push(0u8); bin.push(0u8); bin.push(1u8); bin.push(0u8)
+    bin.push(2u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    // Sparse indices view (u8 [1], padded to 4 B).
+    bin.push(1u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    // Sparse values view (u32 [9]).
+    push_u32_le(mut bin, 9u32)
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView { byteOffset: .None, byteLength: 8u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(8u64), byteLength: 1u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(12u64), byteLength: 4u64, byteStride: .None })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5123u32,
+        normalized: .None, count: 3u64, r#type: .Some("SCALAR"),
+        min: .None, max: .None,
+        sparse: .Some(RawSparse {
+            count: 1u64,
+            indices: RawSparseIndices { bufferView: 1u32, byteOffset: .None, componentType: 5121u32 },
+            values: RawSparseValues { bufferView: 2u32, byteOffset: .None },
+        }),
+    })
+    let idx = read_indices_of(doc, 0u32, bin.view_of())?
+    assert idx.len() == 3u64
+    assert idx[0u64] == 0u32
+    assert idx[1u64] == 9u32
+    assert idx[2u64] == 2u32
+}
+
+test "hardening: sparse override applies to JOINTS_0 and WEIGHTS_0" {
+    let bin: Vec<u8> = Vec.new()
+    // 2 vertices of VEC4 u16 joints = 16 B: all zeros except sparse replacement.
+    let i = 0u64
+    while i < 16u64 { bin.push(0u8); i += 1u64 }
+    // Sparse indices: u16 [1] at offset 16.
+    bin.push(1u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    // Sparse joint values: VEC4 u16 [1,2,3,4] at offset 20.
+    bin.push(1u8); bin.push(0u8); bin.push(2u8); bin.push(0u8)
+    bin.push(3u8); bin.push(0u8); bin.push(4u8); bin.push(0u8)
+    // Base weights: 2 * VEC4 f32 = 32 B at offset 28.
+    let wi = 0u64
+    while wi < 32u64 { bin.push(0u8); wi += 1u64 }
+    // Sparse weight values: VEC4 f32 [0.1,0.2,0.3,0.4] at offset 60.
+    push_f32_le(mut bin, 0.1f32); push_f32_le(mut bin, 0.2f32)
+    push_f32_le(mut bin, 0.3f32); push_f32_le(mut bin, 0.4f32)
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView { byteOffset: .None, byteLength: 16u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(16u64), byteLength: 2u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(20u64), byteLength: 8u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(28u64), byteLength: 32u64, byteStride: .None })
+    doc.bufferViews.push(RawView { byteOffset: .Some(60u64), byteLength: 16u64, byteStride: .None })
+    let sp = RawSparse {
+        count: 1u64,
+        indices: RawSparseIndices { bufferView: 1u32, byteOffset: .None, componentType: 5123u32 },
+        values: RawSparseValues { bufferView: 2u32, byteOffset: .None },
+    }
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5123u32,
+        normalized: .None, count: 2u64, r#type: .Some("VEC4"),
+        min: .None, max: .None, sparse: .Some(sp),
+    })
+    let spw = sp
+    spw.values = RawSparseValues { bufferView: 4u32, byteOffset: .None }
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(3u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 2u64, r#type: .Some("VEC4"),
+        min: .None, max: .None, sparse: .Some(spw),
+    })
+    let j = read_joints(doc, 0u32, bin.view_of())?
+    assert j.len() == 8u64
+    assert j[0u64] == 0u16
+    assert j[4u64] == 1u16
+    assert j[7u64] == 4u16
+    let w = read_weights(doc, 1u32, bin.view_of())?
+    assert w.len() == 8u64
+    assert std.f32.abs(w[4u64] - 0.1f32) < 0.0001f32
+    assert std.f32.abs(w[7u64] - 0.4f32) < 0.0001f32
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 106 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 108 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -388,7 +388,10 @@ Empties the recording, keeping capacity.
 Emits a redundant-state-filtered command stream for `rec` into `out`.
 
 Consecutive draws sharing a pipeline or geometry buffer skip the redundant
-bind commands, reducing driver overhead on both WebGL2 and WebGPU.
+bind commands, reducing driver overhead on both WebGL2 and WebGPU. Before
+any draw with `instances > 1`, `BindInstances` selects the instance stream
+(with `vertexAttribDivisor = 1` on WebGL2); returning to a single draw
+re-emits `BindGeometry` so the divisor state does not leak.
 
 ### `pub fn FrameRecording.get(r: FrameRecording, i: u64) -> Option<DrawRecord>`
 
@@ -406,6 +409,10 @@ An empty recording.
 
 Pipeline switches counted between consecutive draws.
 
+### `pub fn FrameRecording.push(mut r: FrameRecording, d: DrawRecord)`
+
+Appends one draw record to the recording, in order.
+
 ### `pub fn FrameRecording.skipped(r: FrameRecording) -> u64`
 
 Draws skipped because no pipeline could be made.
@@ -417,7 +424,8 @@ Low-level command emitted from a `FrameRecording` for a host backend
 
 **Miembros:**
 
-- `BindGeometry`: Bind vertex buffer `vb` and index buffer `ib`.
+- `BindGeometry`: Bind vertex buffer `vb` and index buffer `ib` (non-instanced layout).
+- `BindInstances`: Bind the per-instance stream `buffer` with divisor 1 for instanced draws.
 - `BindPipeline`: Bind compiled pipeline `id` (skipped when unchanged from previous draw).
 - `DrawIndexed`: Issue an indexed (optionally instanced) draw call.
 
@@ -442,6 +450,11 @@ revision each was built at.
 It is a plain struct with plain counters: no hidden global, no cache behind
 an immutable API. `GpuResources` is owned by the host and passed `mut` to
 the recorder, exactly as `RenderList` is.
+
+IDs are **0-based logical ids** inside each resource kind. A WebGL2 host
+materializes them with `Gl.create_*` (which returns 1-based JS handles) and
+resolves them with `Gl.map_resource` before binding, so logical id `0`
+never reaches `progs[id - 1]`.
 
 **Miembros:**
 
@@ -472,6 +485,14 @@ Releases every logical resource and reports the bytes freed.
 ### `pub fn GpuResources.geometry_is_current(r: GpuResources, revision: u64) -> bool`
 
 True when the geometry mirror was built at `revision`.
+
+### `pub fn GpuResources.instance_buffer_id(geometry: u32) -> u32`
+
+Logical id of the instance stream paired with geometry `geometry`.
+
+Hosts keep kind namespaces separate: `Gl.create_instance_buffer` registers
+this id under kind `3`, and `Gl.map_resource` resolves it independently of
+the vertex and index buffers that share the geometry's logical id.
 
 ### `pub fn GpuResources.limits(r: GpuResources) -> Limits`
 
@@ -749,4 +770,4 @@ Deterministic summary of one WebGPU submission, replayable on a real device.
 
 ### `pub fn WebGpuSubmission.matches(sub: WebGpuSubmission, rec: FrameRecording) -> bool`
 
-True when the encoded submission replays the exact draws of `rec`.
+True when the encoded submission replays the exact draws of `rec`, in order.

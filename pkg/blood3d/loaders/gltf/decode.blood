@@ -33,12 +33,18 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         mesh_weights: Vec.new(),
         mesh_primitives: Vec.new(),
     }
+    let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
+    let images: Vec<RawImage> = raw.images ?? Vec.new()
     // Materials.
     if raw.materials is .Some(ms) {
         for m in ms {
             let rgb = [1.0f32, 1.0f32, 1.0f32]
+            let alpha = 1.0f32
             let metal = 0.0f32
             let rough = 1.0f32
+            let uv_offset = [0.0f32, 0.0f32]
+            let uv_scale = [1.0f32, 1.0f32]
+            let tex = -1i32
             if m.pbrMetallicRoughness is .Some(p) {
                 if p.baseColorFactor is .Some(bs) {
                     if bs.len() >= 3u64 {
@@ -46,33 +52,53 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
                         rgb[1u64] = bs[1u64]
                         rgb[2u64] = bs[2u64]
                     }
+                    if bs.len() >= 4u64 { alpha = bs[3u64] }
                 }
                 if p.metallicFactor is .Some(v) { metal = v }
                 if p.roughnessFactor is .Some(v) { rough = v }
+                // `baseColorTexture.index` names `textures[]`; its `source` names `images[]`.
+                if p.baseColorTexture is .Some(tr) {
+                    if tr.index.to_u64() >= textures.len() {
+                        fail GltfError.MissingField { field: 33u32 }
+                    }
+                    let src = textures[tr.index].source ?? fail GltfError.MissingField { field: 34u32 }
+                    if src.to_u64() >= images.len() {
+                        fail GltfError.MissingField { field: 35u32 }
+                    }
+                    tex = src.to_i32()
+                    if tr.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
+                        if tt.offset is .Some(off) && off.len() >= 2u64 {
+                            uv_offset[0u64] = off[0u64]; uv_offset[1u64] = off[1u64]
+                        }
+                        if tt.scale is .Some(sc) && sc.len() >= 2u64 {
+                            uv_scale[0u64] = sc[0u64]; uv_scale[1u64] = sc[1u64]
+                        }
+                    }
+                }
             }
             let unlit = m.extensions is .Some(e) && e.KHR_materials_unlit is .Some(_)
             let em_strength = if m.extensions is .Some(e2) && e2.KHR_materials_emissive_strength is .Some(es) {
                 es.emissiveStrength ?? 1.0f32
             } else { 1.0f32 }
-            let tex = if m.pbrMetallicRoughness is .Some(p2) && p2.baseColorTexture is .Some(tr) {
-                tr.index.to_i32()
-            } else { -1i32 }
-            let uv_offset = [0.0f32, 0.0f32]
-            let uv_scale = [1.0f32, 1.0f32]
-            if m.pbrMetallicRoughness is .Some(p3) && p3.baseColorTexture is .Some(tr2) {
-                if tr2.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
-                    if tt.offset is .Some(off) && off.len() >= 2u64 {
-                        uv_offset[0u64] = off[0u64]; uv_offset[1u64] = off[1u64]
-                    }
-                    if tt.scale is .Some(sc) && sc.len() >= 2u64 {
-                        uv_scale[0u64] = sc[0u64]; uv_scale[1u64] = sc[1u64]
-                    }
-                }
+            let emissive = [0.0f32, 0.0f32, 0.0f32]
+            if m.emissiveFactor is .Some(ef) && ef.len() >= 3u64 {
+                emissive[0u64] = ef[0u64]
+                emissive[1u64] = ef[1u64]
+                emissive[2u64] = ef[2u64]
+            }
+            let alpha_mode = match m.alphaMode ?? "OPAQUE" {
+                "BLEND" => blood3d.material.AlphaMode.Blend
+                "MASK" => blood3d.material.AlphaMode.Mask
+                _ => blood3d.material.AlphaMode.Opaque
             }
             out.materials.push(Material {
                 base_color: rgb, metallic: metal, roughness: rough, unlit,
                 emissive_light: -1i32, base_texture: tex,
                 emissive_strength: em_strength, uv_offset, uv_scale,
+                alpha, alpha_mode,
+                alpha_cutoff: m.alphaCutoff ?? 0.5f32,
+                double_sided: m.doubleSided ?? false,
+                emissive_factor: emissive,
             })
         }
     }
@@ -148,13 +174,20 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     while pi < raw.nodes.len() {
         if raw.nodes[pi].children is .Some(kids) {
             for k in kids {
-                if k.to_u64() < parents.len() { parents[k] = pi.to_i32() }
+                if k.to_u64() >= parents.len() {
+                    fail GltfError.NotGltf { offset: k.to_u64() }
+                }
+                if parents[k] >= 0i32 {
+                    fail GltfError.NotGltf { offset: k.to_u64() }
+                }
+                parents[k] = pi.to_i32()
             }
         }
         pi += 1u64
     }
     // World matrices, resolved lazily: a node needs its parent first, and the
-    // depth in the file is not guaranteed to be topological.
+    // depth in the file is not guaranteed to be topological. Any node left
+    // unresolved after `len + 1` rounds belongs to a cycle and is rejected.
     let worlds = Vec.with_capacity<math.Mat4>(raw.nodes.len())
     let ri = 0u64
     while ri < raw.nodes.len() {
@@ -179,6 +212,11 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             ni += 1u64
         }
         rounds += 1u64
+    }
+    let ni = 0u64
+    while ni < raw.nodes.len() {
+        if !done[ni] { fail GltfError.NotGltf { offset: ni } }
+        ni += 1u64
     }
     // Draws: every primitive of every node that names a mesh.
     let di = 0u64
@@ -236,6 +274,19 @@ fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fa
             fail GltfError.MissingField { field: 30u32 }
         }
         let smp = anim.samplers[ch.sampler]
+        // Validate both accessor indices BEFORE indexing `raw.accessors`.
+        if smp.input.to_u64() >= raw.accessors.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: smp.input, wanted: smp.input.to_u64() + 1u64,
+                available: raw.accessors.len(),
+            }
+        }
+        if smp.output.to_u64() >= raw.accessors.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: smp.output, wanted: smp.output.to_u64() + 1u64,
+                available: raw.accessors.len(),
+            }
+        }
         let times = read_floats(raw, smp.input, bin, 1u32)?
         if times.len() > 0u64 {
             let last = times[times.len() - 1u64]
@@ -252,14 +303,6 @@ fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fa
             "STEP" => AnimInterp.Step
             "CUBICSPLINE" => AnimInterp.CubicSpline
             _ => AnimInterp.Linear
-        }
-        // Validate the index BEFORE reading the accessor array: an out-of-range
-        // `output` must fail with a typed GltfError, never trap out of bounds.
-        if smp.output.to_u64() >= raw.accessors.len() {
-            fail GltfError.AccessorOutOfRange {
-                accessor: smp.output, wanted: smp.output.to_u64() + 1u64,
-                available: raw.accessors.len(),
-            }
         }
         let out_acc = raw.accessors[smp.output]
         let comp = component_count_of_type(out_acc.r#type ?? "SCALAR")
@@ -296,28 +339,195 @@ fn node_world(n: RawNode) -> math.Mat4 {
     math.Mat4.from_scale_rotation_translation(s, r, t)
 }
 
+/// Checks that accessor `accessor` exists and has exactly `expected` elements.
+fn check_accessor_count(raw: RawDoc, accessor: u32, expected: u64) -> () fails { GltfError } {
+    if accessor.to_u64() >= raw.accessors.len() {
+        fail GltfError.AccessorOutOfRange {
+            accessor, wanted: saturating_add(accessor.to_u64(), 1u64),
+            available: raw.accessors.len(),
+        }
+    }
+    let count = raw.accessors[accessor].count
+    if count != expected {
+        fail GltfError.AccessorOutOfRange { accessor, wanted: count, available: expected }
+    }
+}
+
+/// Validates the spec-required `min`/`max` of a `POSITION` accessor.
+fn check_position_bounds(raw: RawDoc, accessor: u32) -> () fails { GltfError } {
+    if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
+    let acc = raw.accessors[accessor]
+    let mn = acc.min ?? fail GltfError.MissingField { field: 25u32 }
+    let mx = acc.max ?? fail GltfError.MissingField { field: 26u32 }
+    if mn.len() < 3u64 || mx.len() < 3u64 {
+        fail GltfError.MissingField { field: 25u32 }
+    }
+}
+
+/// Sparse float overrides of one attribute, indexed by vertex.
+struct SparseF32 {
+    /// Overridden vertex index -> replacement component floats.
+    values: std.Map<u64, Vec<f32>>
+}
+
+/// Reads the `sparse` override map of a float attribute (empty when absent).
+fn read_sparse_f32(raw: RawDoc, accessor: u32, acc: RawAccessor,
+                   bin: [u8], comp: u32) -> SparseF32 fails { GltfError } {
+    let out = SparseF32 { values: std.Map.new<u64, Vec<f32>>() }
+    if acc.sparse is .Some(sp) {
+        if sp.count == 0u64 { return out }
+        let vwidth = comp.to_u64() * 4u64
+        let b = sparse_block(raw, accessor, sp, bin, acc.count, vwidth, 4u64)?
+        let i = 0u64
+        while i < b.count {
+            let idx = sparse_index_at(accessor, b, bin, acc.count, i)?
+            if out.values.contains(idx) {
+                fail GltfError.AccessorOutOfRange {
+                    accessor, wanted: idx, available: acc.count,
+                }
+            }
+            let vals = Vec.with_capacity<f32>(comp.to_u64())
+            let vat = b.vstart + i * vwidth
+            let lane = 0u64
+            while lane < comp.to_u64() {
+                vals.push(f32_at(bin, vat + lane * 4u64))
+                lane += 1u64
+            }
+            out.values.insert(idx, vals)
+            i += 1u64
+        }
+    }
+    out
+}
+
+/// Returns the sparse replacement for `(vertex, lane)`, if any.
+fn patch_lane(patch: SparseF32, vertex: u64, lane: u64) -> Option<f32> {
+    if patch.values.get_view(vertex) is .Some(vals) {
+        return .Some(vals[lane])
+    }
+    .None
+}
+
+/// Interleaves `POSITION`, `NORMAL` and `TEXCOORD_0` in a single pass straight
+/// from the BIN slice into `out`, with no full intermediate `Vec<f32>`.
+fn write_interleaved_from_bin(raw: RawDoc, prim: RawPrimitive, bin: [u8],
+                              mut out: Vec<f32>) -> () fails { GltfError } {
+    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: 0u32 }
+    let pos = span_of(raw, pos_acc, bin)?
+    check_stride(pos_acc, pos.stride, 12u64)?
+    let pos_step = if pos.stride == 0u64 { 12u64 } else { pos.stride }
+    check_span_fit(pos_acc, pos, 12u64, pos_step)?
+    let count = raw.accessors[pos_acc].count
+    let pos_patch = read_sparse_f32(raw, pos_acc, raw.accessors[pos_acc], bin, 3u32)?
+    let nrm: Option<Span> = .None
+    let nrm_patch: Option<SparseF32> = .None
+    if prim.attributes.NORMAL is .Some(na) {
+        let ns = span_of(raw, na, bin)?
+        check_stride(na, ns.stride, 12u64)?
+        let step = if ns.stride == 0u64 { 12u64 } else { ns.stride }
+        check_span_fit(na, ns, 12u64, step)?
+        nrm = .Some(ns)
+        nrm_patch = .Some(read_sparse_f32(raw, na, raw.accessors[na], bin, 3u32)?)
+    }
+    let uv: Option<Span> = .None
+    let uv_patch: Option<SparseF32> = .None
+    if prim.attributes.TEXCOORD_0 is .Some(ua) {
+        let us = span_of(raw, ua, bin)?
+        check_stride(ua, us.stride, 8u64)?
+        let step = if us.stride == 0u64 { 8u64 } else { us.stride }
+        check_span_fit(ua, us, 8u64, step)?
+        uv = .Some(us)
+        uv_patch = .Some(read_sparse_f32(raw, ua, raw.accessors[ua], bin, 2u32)?)
+    }
+    let i = 0u64
+    while i < count {
+        let lane = 0u64
+        while lane < 3u64 {
+            let v = if pos_patch.values.get_view(i) is .Some(pv) {
+                pv[lane]
+            } else {
+                f32_at(bin, pos.start + i * pos_step + lane * 4u64)
+            }
+            out.push(v)
+            lane += 1u64
+        }
+        if nrm is .Some(ns) {
+            let nstep = if ns.stride == 0u64 { 12u64 } else { ns.stride }
+            let lane = 0u64
+            while lane < 3u64 {
+                let v = if nrm_patch is .Some(np) {
+                    patch_lane(np, i, lane) ?? f32_at(bin, ns.start + i * nstep + lane * 4u64)
+                } else {
+                    f32_at(bin, ns.start + i * nstep + lane * 4u64)
+                }
+                out.push(v)
+                lane += 1u64
+            }
+        } else {
+            out.push(0.0f32); out.push(0.0f32); out.push(1.0f32)
+        }
+        if uv is .Some(us) {
+            let ustep = if us.stride == 0u64 { 8u64 } else { us.stride }
+            let lane = 0u64
+            while lane < 2u64 {
+                let v = if uv_patch is .Some(up) {
+                    patch_lane(up, i, lane) ?? f32_at(bin, us.start + i * ustep + lane * 4u64)
+                } else {
+                    f32_at(bin, us.start + i * ustep + lane * 4u64)
+                }
+                out.push(v)
+                lane += 1u64
+            }
+        } else {
+            out.push(0.0f32); out.push(0.0f32)
+        }
+        i += 1u64
+    }
+}
+
 /// Decodes primitive `prim_index` of mesh `index` into flat arrays.
 fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
                      bin: [u8]) -> Primitive fails { GltfError } {
     let mesh = raw.meshes[index]
     if prim_index >= mesh.primitives.len() { fail GltfError.NoPosition { mesh: index.to_u32() } }
     let prim = mesh.primitives[prim_index]
+    if (prim.mode ?? 4u32) != 4u32 {
+        fail GltfError.NotGltf { offset: prim_index }
+    }
     let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
-    let positions = read_floats(raw, pos_acc, bin, 3u32)?
-    let count = positions.len() / 3u64
+    check_position_bounds(raw, pos_acc)?
+    let count = raw.accessors[pos_acc].count
     if count == 0u64 { fail GltfError.NoPosition { mesh: index.to_u32() } }
-    let normals = if prim.attributes.NORMAL is .Some(a) {
-        read_floats(raw, a, bin, 3u32)?
-    } else {
-        default_normals(count)
+    if prim.material is .Some(m) && m.to_u64() >= materials_len(raw) {
+        fail GltfError.MissingField { field: 32u32 }
     }
-    let uvs = if prim.attributes.TEXCOORD_0 is .Some(a) {
-        read_floats(raw, a, bin, 2u32)?
-    } else {
-        Vec.filled(count * 2u64, 0.0f32)
+    // Validate every attribute count against POSITION before reading or reserving.
+    if prim.attributes.NORMAL is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.TEXCOORD_0 is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.JOINTS_0 is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.WEIGHTS_0 is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.targets is .Some(tgts) {
+        let ti = 0u64
+        while ti < tgts.len() {
+            if tgts[ti].POSITION is .Some(pa) { check_accessor_count(raw, pa, count)? }
+            if tgts[ti].NORMAL is .Some(na) { check_accessor_count(raw, na, count)? }
+            ti += 1u64
+        }
     }
+    let vertices = Vec.with_capacity<f32>(saturating_mul(count, 8u64))
+    write_interleaved_from_bin(raw, prim, bin, mut vertices)?
     let indices = if prim.indices is .Some(a) {
-        read_indices_of(raw, a, bin)?
+        let v = read_indices_of(raw, a, bin)?
+        let k = 0u64
+        while k < v.len() {
+            if v[k].to_u64() >= count {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: a, wanted: v[k].to_u64(), available: count,
+                }
+            }
+            k += 1u64
+        }
+        v
     } else {
         sequential(count)
     }
@@ -350,32 +560,13 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
             ti += 1u64
         }
     }
-    let vertices = Vec.with_capacity<f32>(count * 8u64)
-    let i = 0u64
-    while i < count {
-        vertices.push(positions[i * 3u64])
-        vertices.push(positions[i * 3u64 + 1u64])
-        vertices.push(positions[i * 3u64 + 2u64])
-        vertices.push(normals[i * 3u64])
-        vertices.push(normals[i * 3u64 + 1u64])
-        vertices.push(normals[i * 3u64 + 2u64])
-        vertices.push(uvs[i * 2u64])
-        vertices.push(uvs[i * 2u64 + 1u64])
-        i += 1u64
-    }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
     Primitive { vertices, indices, material, joints, weights, morph_targets }
 }
 
-/// `count` normals pointing at +Z, the fallback for a mesh without `NORMAL`.
-fn default_normals(count: u64) -> Vec<f32> {
-    let out = Vec.with_capacity<f32>(count * 3u64)
-    let i = 0u64
-    while i < count {
-        out.push(0.0f32); out.push(0.0f32); out.push(1.0f32)
-        i += 1u64
-    }
-    out
+/// Number of declared materials.
+fn materials_len(raw: RawDoc) -> u64 {
+    if raw.materials is .Some(ms) { ms.len() } else { 0u64 }
 }
 
 /// `0, 1, 2, …` as `u32`, for a mesh without indices.
@@ -403,14 +594,15 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
     if img.bufferView is .Some(v) {
         if v.to_u64() >= raw.bufferViews.len() {
             fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: v.to_u64() + 1u64, available: raw.bufferViews.len(),
+                accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
+                available: raw.bufferViews.len(),
             }
         }
         let view = raw.bufferViews[v]
         let base = view.byteOffset ?? 0u64
         if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
             fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: accessor_saturating_add(base, view.byteLength), available: bin.len(),
+                accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
             }
         }
         let bytes = bin[base..(base + view.byteLength)]
@@ -421,8 +613,4 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
         }
     }
     ImageBytes { kind, bytes: out }
-}
-
-fn accessor_saturating_add(a: u64, b: u64) -> u64 {
-    if a > 0xFFFFFFFFFFFFFFFFu64 - b { 0xFFFFFFFFFFFFFFFFu64 } else { a + b }
 }

@@ -7,6 +7,14 @@ namespace web_scene
 /// the same work: one 1 m cube over a 12 m floor, one directional light, one
 /// camera at `(4.5, 3.4, 5.5)`.
 ///
+/// Init and frame are separate: `scene_init` builds the geometry and uploads
+/// the vertex/index buffers and program once (0-based logical ids resolved by
+/// `Gl.map_resource`), while `cube_floor_frame` only sets uniforms and draws.
+const VERTEX_ID: u32 = 0u32
+const INDEX_ID: u32 = 0u32
+const PROGRAM_ID: u32 = 0u32
+const STRIDE: u32 = 24u32
+
 /// The interleaved `position` and `normal` of `g` as six floats per vertex.
 fn soup_of(g: blood3d.geometry.Geometry) -> Vec<f32> {
     let out = Vec.with_capacity<f32>(g.vertex_count().to_u64() * 6u64)
@@ -32,33 +40,61 @@ fn push_indices(mut out: Vec<u32>, g: blood3d.geometry.Geometry, base: u32) {
     }
 }
 
-/// Builds the frame, replays it and returns the draw calls it issued (`0` on a
-/// failure, so a silent no-op cannot look like a success).
-@export("blood3d_gl_cube_floor")
-pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
-    provide { blood3d.host.web.gl.Gl } {
-        let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
-        let floor = blood3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
-        let f = blood3d.host.web.gl.GlFrame.new()
-        // Vertices: cube first, then the floor, with the floor's indices offset.
-        let cube_verts = soup_of(cube)
-        let mut_v = 0u64
-        while mut_v < cube_verts.len() {
-            f.vertices.push(cube_verts[mut_v])
-            mut_v += 1u64
-        }
-        let cube_base = 0u32
-        push_indices(mut f.indices, cube, cube_base)
-        let floor_base = cube.vertex_count()
-        let floor_verts = soup_of(floor)
-        let mut_w = 0u64
-        while mut_w < floor_verts.len() {
-            f.vertices.push(floor_verts[mut_w])
-            mut_w += 1u64
-        }
-        push_indices(mut f.indices, floor, floor_base)
+/// Builds the interleaved cube-and-floor mesh once, as `(vertices, indices)`.
+fn scene_mesh() -> (Vec<f32>, Vec<u32>) {
+    let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let floor = blood3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
+    let vertices = Vec.with_capacity<f32>(288u64)
+    let indices = Vec.with_capacity<u32>(36u64)
+    let cube_verts = soup_of(cube)
+    let mut_v = 0u64
+    while mut_v < cube_verts.len() {
+        vertices.push(cube_verts[mut_v])
+        mut_v += 1u64
+    }
+    push_indices(mut indices, cube, 0u32)
+    let floor_base = cube.vertex_count()
+    let floor_verts = soup_of(floor)
+    let mut_w = 0u64
+    while mut_w < floor_verts.len() {
+        vertices.push(floor_verts[mut_w])
+        mut_w += 1u64
+    }
+    push_indices(mut indices, floor, floor_base)
+    (vertices, indices)
+}
 
-        // Camera and nodes.
+/// Uploads geometry, shader and program once; the host caches by logical id.
+///
+/// Returns `1` on success, `0` on failure. IDs are 0-based Blood logical ids;
+/// the frame resolves them through `Gl.map_resource` to 1-based JS handles.
+@export("blood3d_gl_scene_init")
+pub fn scene_init(width: u32, height: u32, session: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 { return 0u32 }
+        let (vertices, indices) = scene_mesh()
+        let vbytes = blood3d.host.web.gl.floats_bytes(vertices.view_of())
+        let ibytes = blood3d.host.web.gl.u32_bytes(indices.view_of())
+        let vbuf = blood3d.host.web.gl.Gl.create_array_buffer(session, VERTEX_ID, vbytes.view_of())
+        let ibuf = blood3d.host.web.gl.Gl.create_index_buffer(session, INDEX_ID, ibytes.view_of())
+        let vs = blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.VERT_SRC)
+        let fs = blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.FRAG_SRC)
+        let prog = blood3d.host.web.gl.Gl.create_program(
+            session, PROGRAM_ID, vs.view_of(), fs.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// One frame of the cached scene: uniforms and draws only, no geometry work.
+@export("blood3d_gl_cube_floor_frame")
+pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if scene == 0u32 || session == 0u32 { return 0u32 }
+        let prog = blood3d.host.web.gl.Gl.map_resource(session, 0u32, PROGRAM_ID)
+        let vbuf = blood3d.host.web.gl.Gl.map_resource(session, 1u32, VERTEX_ID)
+        let ibuf = blood3d.host.web.gl.Gl.map_resource(session, 2u32, INDEX_ID)
+        if prog == 0u32 || vbuf == 0u32 || ibuf == 0u32 { return 0u32 }
         let cam = blood3d.render.cpu.SceneCamera.perspective(
             0.8f32, width.to_f32() / height.to_f32(), 0.1f32, 100.0f32,
             [4.5f32, 3.4f32, 5.5f32], [0.0f32, 0.7f32, 0.0f32])
@@ -66,22 +102,64 @@ pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
         let floor_model = math.Mat4.mul(
             math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 0.0f32)),
             math.Quat.from_rotation_x(std.f32.PI / 2.0).to_mat4())
-        f.draws.push(blood3d.host.web.gl.GlDraw {
-            model: cube_model,
-            mvp: math.Mat4.mul(cam.view_proj, cube_model),
-            color: [0.85f32, 0.35f32, 0.12f32],
-            index_start: 0u32,
-            index_count: cube.index_count(),
-        })
-        f.draws.push(blood3d.host.web.gl.GlDraw {
-            model: floor_model,
-            mvp: math.Mat4.mul(cam.view_proj, floor_model),
-            color: [0.16f32, 0.17f32, 0.19f32],
-            index_start: cube.index_count(),
-            index_count: floor.index_count(),
-        })
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.05f32, 0.06f32, 0.09f32, 1.0f32)
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"light_dir", [0.25f32, 0.45f32, 0.85f32])
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"light_color", [1.0f32, 1.0f32, 1.0f32])
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"ambient", [0.10f32, 0.11f32, 0.14f32])
+        blood3d.host.web.gl.Gl.bind_draw(session, prog, vbuf, ibuf, 0u32, STRIDE)
+        blood3d.host.web.gl.Gl.set_mat4(session, prog, b"model_view_proj",
+            blood3d.host.web.gl.mat4_floats(math.Mat4.mul(cam.view_proj, cube_model)))
+        blood3d.host.web.gl.Gl.set_mat4(session, prog, b"model",
+            blood3d.host.web.gl.mat4_floats(cube_model))
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", [0.85f32, 0.35f32, 0.12f32])
+        blood3d.host.web.gl.Gl.draw_elements(session, 36u32, 0u32)
+        blood3d.host.web.gl.Gl.set_mat4(session, prog, b"model_view_proj",
+            blood3d.host.web.gl.mat4_floats(math.Mat4.mul(cam.view_proj, floor_model)))
+        blood3d.host.web.gl.Gl.set_mat4(session, prog, b"model",
+            blood3d.host.web.gl.mat4_floats(floor_model))
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", [0.16f32, 0.17f32, 0.19f32])
+        blood3d.host.web.gl.Gl.draw_elements(session, 6u32, 36u32 * 4u32)
+        blood3d.host.web.gl.Gl.end_frame(session)
+        blood3d.host.web.gl.Gl.draw_calls(session)
+    }
+}
+
+/// Legacy entry point kept for `blood-bench.html`: init once, then draw.
+@export("blood3d_gl_cube_floor")
+pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
+    let scene = scene_init(width, height, session)
+    if scene == 0u32 { return 0u32 }
+    cube_floor_frame(width, height, session, scene)
+}
+
+/// Replays a recorded `GpuCommand` tape on WebGL2 with 0-based logical ids.
+///
+/// `instances` draws the `grid.glb` batch (logical geometry 0, instance stream
+/// 0, pipeline 0); `two_pipelines` adds a second draw with pipeline 1 and
+/// geometry 1 to prove a real shader and attribute-layout switch.
+@export("blood3d_gl_replay_tape")
+pub fn replay_tape(session: u32, instances: u32, two_pipelines: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 { return 0u32 }
+        let rec = blood3d.render.gpu.FrameRecording.new(4u64)
+        if instances > 1u32 {
+            blood3d.render.gpu.FrameRecording.push(mut rec, blood3d.render.gpu.DrawRecord {
+                pipeline: 0u32, vertex_buffer: 0u32, index_buffer: 0u32,
+                index_start: 0u32, index_count: 36u32, instances,
+            })
+        }
+        if two_pipelines != 0u32 {
+            blood3d.render.gpu.FrameRecording.push(mut rec, blood3d.render.gpu.DrawRecord {
+                pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+                index_start: 0u32, index_count: 6u32, instances: 1u32,
+            })
+        }
+        let cmds: Vec<blood3d.render.gpu.GpuCommand> =
+            Vec.with_capacity<blood3d.render.gpu.GpuCommand>(rec.len() * 4u64 + 2u64)
+        blood3d.render.gpu.FrameRecording.emit_commands(rec, mut cmds)
         let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
-            try { .Ok(blood3d.host.web.gl.replay(session, f)?) }
+            try { .Ok(blood3d.host.web.gl.replay_commands(
+                session, cmds.view_of(), [0.05f32, 0.06f32, 0.09f32], 32u32)?) }
             catch { _ => .Err(.BadProgram { program: 0u32 }) }
         if stats is .Ok(s) {
             if !s.finished { return 0u32 }
@@ -91,5 +169,5 @@ pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
     }
 }
 
-/// Entry point: the page calls the export, not this, but a package needs one.
+/// Entry point: the page calls the exports, not this, but a package needs one.
 pub fn main() -> u8 { 0u8 }
