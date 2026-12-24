@@ -65,6 +65,18 @@ try {
   times.sort((a, b) => a - b);
   const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
   const sum = times.reduce((a, b) => a + b, 0);
+  // Isolation: same buffers, same draw count, three shaders.
+  const variants = [
+    { name: 'lit (mat3 + normalize + dot)', p50: null, pixels: 0 },
+    { name: 'albedo only (no normalize/dot)', p50: null, pixels: 0 },
+    { name: 'no mat3(model) in the vertex', p50: null, pixels: 0 },
+    { name: 'clear only (no draw)', p50: null, pixels: 0 },
+  ];
+  for (let v = 0; v < 4; v++) {
+    glHost.gl_variant_bench(session, stash, v, 5);          // warmup
+    variants[v].p50 = +glHost.gl_variant_bench(session, stash, v, 30).toFixed(2);
+    variants[v].pixels = glHost.gl_count_lit_pixels(session);
+  }
   const litPixels = verify();
   {
     const gl = canvas.getContext('webgl2');
@@ -76,6 +88,7 @@ try {
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   report({
     lit_pixels: litPixels,
+    variants,
     engine: 'blood.3d',
     scene: 'gltf-grid',
     asset_bytes: glb.length,

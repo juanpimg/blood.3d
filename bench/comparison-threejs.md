@@ -278,6 +278,32 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
+### Aislamiento del coste: no es el shader
+
+Mismos buffers, mismas 300 instancias, mismo draw, cuatro variantes medidas 30
+frames cada una, con `lit_pixels > 0` como puerta:
+
+| Variante | p50 | lit_pixels |
+|---|---:|---:|
+| lit (mat3 + normalize + dot) — la que se envía | 2,40 ms | 6 220 |
+| albedo only (sin normalize ni dot) | 2,50 ms | 6 220 |
+| sin `mat3(model)` en el vertex | 2,40 ms | 6 220 |
+| **solo clear (sin draw)** | **0,10 ms** | 0 |
+
+**El shader no cuesta nada**: las tres variantes que dibujan dan lo mismo con un
+margen de ruido. **El coste fijo del frame es 0,10 ms**; los 2,3 ms restantes son
+el `drawElementsInstanced` de 300 instancias (3 600 triángulos, 6 220 píxeles
+cubiertos).
+
+Es decir: ~0,64 µs por triángulo, frente a los ~0,14 µs que implican los 0,5 ms
+de three.js con los mismos 3 600 triángulos. La diferencia está en el **camino de
+instancing de SwiftShader**, no en el sombreado.
+
+Hipótesis que queda por medir: en este driver, 300 draws separados pueden salir
+más baratos que un draw instanciado, porque cada instancia se expande igualmente
+y los atributos con divisor añaden trabajo por instancia. Medirlo es el
+siguiente paso concreto.
+
 ### El cacheo: arreglado, y el diagnóstico era incompleto
 
 | Ruta de blood.3d | p50 | p95 | lit_pixels |

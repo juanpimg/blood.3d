@@ -21,6 +21,7 @@ export function createGlHost(canvas, getExports) {
   // Per-frame parameters stashed once at load time, so the frame loop only
   // issues a draw. This is the host-side cache of the decoded scene.
   const stashes = [];
+  const variantProgs = [null, null, null];
   let instancedProg = null;
   const instancedProgram = () => instancedProg;
   const INSTANCED_VS = `#version 300 es
@@ -36,6 +37,30 @@ void main() {
     mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
     v_normal = mat3(model) * normal;
     gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
+  const VERT_NO_MAT3 = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+out vec3 v_normal;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    // No mat3(model): the corpus is translation-only, so the normal is unchanged.
+    v_normal = normal;
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
+  const FRAG_ALBEDO = `#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec3 base_color;
+out vec4 out_color;
+void main() {
+    // Albedo only: no normalize, no dot, no lighting.
+    out_color = vec4(base_color, 1.0);
 }`;
   const INSTANCED_FS = `#version 300 es
 precision highp float;
@@ -365,6 +390,66 @@ void main() {
       gl.drawElementsInstanced(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0, s.count);
       drawCalls[(session >>> 0) - 1]++;
       return drawCalls[(session >>> 0) - 1] | 0;
+    },
+
+    /// Times `frames` frames of one shader variant on a stashed batch and
+    /// returns the median in ms. Variant 0 is the shipping shader, 1 is
+    /// albedo-only and 2 skips `mat3(model)`.
+    gl_variant_bench(session, stash, variant, frames) {
+      const s = stashes[(stash >>> 0) - 1];
+      const v = variant >>> 0;
+      if (!variantProgs[v]) {
+        if (v === 1) variantProgs[v] = compileProgram(INSTANCED_VS, FRAG_ALBEDO);
+        else if (v === 2) variantProgs[v] = compileProgram(VERT_NO_MAT3, INSTANCED_FS);
+        else if (v === 3) variantProgs[v] = compileProgram(INSTANCED_VS, INSTANCED_FS);
+        else variantProgs[v] = compileProgram(INSTANCED_VS, INSTANCED_FS);
+      }
+      const p = variantProgs[v];
+      const times = [];
+      for (let f = 0; f < (frames >>> 0); f++) {
+        const t0 = performance.now();
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0.05, 0.06, 0.09, 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.useProgram(p);
+        gl.uniformMatrix4fv(gl.getUniformLocation(p, 'view_proj'), false, s.vp);
+        gl.uniform3fv(gl.getUniformLocation(p, 'base_color'), s.color);
+        gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+        gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);
+        for (let i = 0; i < 4; i++) {
+          gl.enableVertexAttribArray(2 + i);
+          gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
+          gl.vertexAttribDivisor(2 + i, 1);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
+        // Variant 3 measures the fixed cost of the frame: clear, finish and
+        // readback, with no draw at all.
+        if (v !== 3) {
+          gl.drawElementsInstanced(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0, s.count);
+        }
+        gl.finish();
+        const px = new Uint8Array(4);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        times.push(performance.now() - t0);
+      }
+      times.sort((a, b) => a - b);
+      return times[Math.floor(times.length / 2)];
+    },
+
+    gl_count_lit_pixels(session) {
+      const n = canvas.width * canvas.height * 4;
+      const px = new Uint8Array(n);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let lit = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit++;
+      }
+      return lit;
     },
 
     gl_draw_calls(session) { return drawCalls[(session >>> 0) - 1] | 0; },
