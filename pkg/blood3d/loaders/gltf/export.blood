@@ -1,0 +1,168 @@
+namespace blood3d.loaders.gltf
+
+/// Appends a little-endian `u32` to `out`.
+fn push_u32_le(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+/// Appends a little-endian `f32` to `out`.
+fn push_f32_le(mut out: Vec<u8>, v: f32) {
+    push_u32_le(mut out, v.to_bits())
+}
+
+/// Exports `prim` as a Wavefront OBJ string (`v`, `vn`, `vt`, `f` 1-based).
+pub fn export_obj(prim: Primitive) -> str {
+    let out = ""
+    let vcount = prim.vertices.len() / 8u64
+    let i = 0u64
+    while i < vcount {
+        let b = i * 8u64
+        out.push("v ${prim.vertices[b]} ${prim.vertices[b + 1u64]} ${prim.vertices[b + 2u64]}\n")
+        i += 1u64
+    }
+    let j = 0u64
+    while j < vcount {
+        let b = j * 8u64
+        out.push("vn ${prim.vertices[b + 3u64]} ${prim.vertices[b + 4u64]} ${prim.vertices[b + 5u64]}\n")
+        j += 1u64
+    }
+    let k = 0u64
+    while k < vcount {
+        let b = k * 8u64
+        out.push("vt ${prim.vertices[b + 6u64]} ${prim.vertices[b + 7u64]}\n")
+        k += 1u64
+    }
+    let t = 0u64
+    while t + 2u64 < prim.indices.len() {
+        let a = prim.indices[t] + 1u32
+        let b = prim.indices[t + 1u64] + 1u32
+        let c = prim.indices[t + 2u64] + 1u32
+        out.push("f ${a}/${a}/${a} ${b}/${b}/${b} ${c}/${c}/${c}\n")
+        t += 3u64
+    }
+    out
+}
+
+/// Exports a single `Primitive` into a self-contained GLB 2.0 byte buffer
+/// that round-trips cleanly through `blood3d.loaders.gltf.decode` (M20).
+pub fn export_glb(prim: Primitive) -> Vec<u8> {
+    let vcount = prim.vertices.len() / 8u64
+    let icount = prim.indices.len()
+    let bin: Vec<u8> = Vec.with_capacity(vcount * 32u64 + icount * 4u64 + 16u64)
+
+    let min_x = 1e30f32
+    let min_y = 1e30f32
+    let min_z = 1e30f32
+    let max_x = -1e30f32
+    let max_y = -1e30f32
+    let max_z = -1e30f32
+
+    // 0: POSITION (VEC3 float)
+    let pos_off = bin.len()
+    let i = 0u64
+    while i < vcount {
+        let b = i * 8u64
+        let x = prim.vertices[b]
+        let y = prim.vertices[b + 1u64]
+        let z = prim.vertices[b + 2u64]
+        if x < min_x { min_x = x }; if x > max_x { max_x = x }
+        if y < min_y { min_y = y }; if y > max_y { max_y = y }
+        if z < min_z { min_z = z }; if z > max_z { max_z = z }
+        push_f32_le(mut bin, x)
+        push_f32_le(mut bin, y)
+        push_f32_le(mut bin, z)
+        i += 1u64
+    }
+    let pos_len = bin.len() - pos_off
+
+    // 1: NORMAL (VEC3 float)
+    let nrm_off = bin.len()
+    let j = 0u64
+    while j < vcount {
+        let b = j * 8u64
+        push_f32_le(mut bin, prim.vertices[b + 3u64])
+        push_f32_le(mut bin, prim.vertices[b + 4u64])
+        push_f32_le(mut bin, prim.vertices[b + 5u64])
+        j += 1u64
+    }
+    let nrm_len = bin.len() - nrm_off
+
+    // 2: TEXCOORD_0 (VEC2 float)
+    let uv_off = bin.len()
+    let k = 0u64
+    while k < vcount {
+        let b = k * 8u64
+        push_f32_le(mut bin, prim.vertices[b + 6u64])
+        push_f32_le(mut bin, prim.vertices[b + 7u64])
+        k += 1u64
+    }
+    let uv_len = bin.len() - uv_off
+
+    // 3: indices (SCALAR u32)
+    let idx_off = bin.len()
+    let t = 0u64
+    while t < icount {
+        push_u32_le(mut bin, prim.indices[t])
+        t += 1u64
+    }
+    let idx_len = bin.len() - idx_off
+    while (bin.len() % 4u64) != 0u64 { bin.push(0u8) }
+
+    if vcount == 0u64 {
+        min_x = 0.0f32; min_y = 0.0f32; min_z = 0.0f32
+        max_x = 0.0f32; max_y = 0.0f32; max_z = 0.0f32
+    }
+
+    let json = "{\"asset\":{\"version\":\"2.0\"},"
+    json.push("\"scene\":0,\"scenes\":[{\"nodes\":[0]}],")
+    json.push("\"nodes\":[{\"mesh\":0}],")
+    json.push("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"mode\":4}]}],")
+    json.push("\"buffers\":[{\"byteLength\":${bin.len()}}],")
+    json.push("\"bufferViews\":[")
+    json.push("{\"buffer\":0,\"byteOffset\":${pos_off},\"byteLength\":${pos_len}},")
+    json.push("{\"buffer\":0,\"byteOffset\":${nrm_off},\"byteLength\":${nrm_len}},")
+    json.push("{\"buffer\":0,\"byteOffset\":${uv_off},\"byteLength\":${uv_len}},")
+    json.push("{\"buffer\":0,\"byteOffset\":${idx_off},\"byteLength\":${idx_len}}],")
+    json.push("\"accessors\":[")
+    json.push("{\"bufferView\":0,\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC3\",\"min\":[${min_x},${min_y},${min_z}],\"max\":[${max_x},${max_y},${max_z}]},")
+    json.push("{\"bufferView\":1,\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC3\"},")
+    json.push("{\"bufferView\":2,\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC2\"},")
+    json.push("{\"bufferView\":3,\"componentType\":5125,\"count\":${icount},\"type\":\"SCALAR\"}]}")
+
+    let jbytes = std.bytes.of_str(json)
+    let jlen = jbytes.len()
+    let jpad = (4u64 - (jlen % 4u64)) % 4u64
+    let jchunk_len = jlen + jpad
+    let total = 12u64 + 8u64 + jchunk_len + 8u64 + bin.len()
+
+    let out: Vec<u8> = Vec.with_capacity(total)
+    // Header: magic "glTF", version 2, total byte length
+    out.push(0x67u8); out.push(0x6Cu8); out.push(0x54u8); out.push(0x46u8)
+    push_u32_le(mut out, 2u32)
+    push_u32_le(mut out, total.to_u32())
+    // JSON chunk
+    push_u32_le(mut out, jchunk_len.to_u32())
+    out.push(0x4Au8); out.push(0x53u8); out.push(0x4Fu8); out.push(0x4Eu8)
+    let ji = 0u64
+    while ji < jlen {
+        out.push(jbytes[ji])
+        ji += 1u64
+    }
+    let pi = 0u64
+    while pi < jpad {
+        out.push(0x20u8)
+        pi += 1u64
+    }
+    // BIN chunk
+    push_u32_le(mut out, bin.len().to_u32())
+    out.push(0x42u8); out.push(0x49u8); out.push(0x4Eu8); out.push(0u8)
+    let bi = 0u64
+    while bi < bin.len() {
+        out.push(bin[bi])
+        bi += 1u64
+    }
+    out
+}

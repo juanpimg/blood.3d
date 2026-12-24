@@ -185,6 +185,26 @@ pub struct RawTexRef {
     pub index: u32 = 0u32
     /// UV set (0 unless the asset uses more).
     pub texCoord: Option<u32> = .None
+    /// Optional `KHR_texture_transform`.
+    pub extensions: Option<RawTexRefExt> = .None
+}
+
+/// Extensiones de una referencia de textura.
+@derive(std.Json)
+pub struct RawTexRefExt {
+    /// UV offset/scale/rotation override.
+    pub KHR_texture_transform: Option<RawTexTransform> = .None
+}
+
+/// `KHR_texture_transform`.
+@derive(std.Json)
+pub struct RawTexTransform {
+    /// UV translation.
+    pub offset: Option<Vec<f32>> = .None
+    /// UV scale.
+    pub scale: Option<Vec<f32>> = .None
+    /// UV rotation in radians.
+    pub rotation: Option<f32> = .None
 }
 
 /// Una imagen: sus bytes viven en un buffer view.
@@ -223,8 +243,17 @@ pub struct RawSampler {
 pub struct RawMaterial {
     /// Nearest-filter block.
     pub pbrMetallicRoughness: Option<RawPbr> = .None
+    /// Linear RGB emissive factor.
+    pub emissiveFactor: Option<Vec<f32>> = .None
     /// Extensiones por material.
     pub extensions: Option<RawMaterialExt> = .None
+}
+
+/// `KHR_materials_emissive_strength`.
+@derive(Copy, std.Json)
+pub struct RawEmissiveStrength {
+    /// Multiplier for `emissiveFactor`.
+    pub emissiveStrength: Option<f32> = .None
 }
 
 /// Extensiones de un material.
@@ -232,6 +261,8 @@ pub struct RawMaterial {
 pub struct RawMaterialExt {
     /// Presencia de `KHR_materials_unlit`.
     pub KHR_materials_unlit: Option<RawEmpty> = .None
+    /// Multiplicador HDR para la emisión.
+    pub KHR_materials_emissive_strength: Option<RawEmissiveStrength> = .None
 }
 
 /// Un buffer declarado por el fichero.

@@ -1,0 +1,277 @@
+namespace blood3d.pick
+
+/// Flat BVH node for SAH-accelerated triangle picking (M6b).
+///
+/// Internal nodes store `left` and `right` child indices (`count == 0`).
+/// Leaf nodes store a range `[start, start + count)` in `Bvh.tri_order`.
+@derive(Copy, Eq)
+pub struct BvhNode {
+    /// World/local axis-aligned bounding box.
+    pub bounds: math.Aabb
+    /// Left child index (internal) or first triangle index (leaf).
+    pub first: u32
+    /// Right child index (internal) or `0` (leaf).
+    pub second: u32
+    /// Triangle count (`0` for internal nodes).
+    pub count: u32
+}
+
+/// Flat bounding volume hierarchy built over a `TriangleSoup`.
+///
+/// Small meshes (`<= 8` triangles) keep a single leaf node so picking falls
+/// back cleanly to a tight linear scan with zero tree overhead.
+pub struct Bvh {
+    /// Flat node array; root is index `0` when non-empty.
+    pub nodes: Vec<BvhNode>
+    /// Permutation of triangle indices referenced by leaf nodes.
+    pub tri_order: Vec<u32>
+}
+
+/// Surface area of an AABB (`0` when empty).
+fn aabb_area(b: math.Aabb) -> f32 {
+    if b.min.x > b.max.x { return 0.0f32 }
+    let dx = b.max.x - b.min.x
+    let dy = b.max.y - b.min.y
+    let dz = b.max.z - b.min.z
+    2.0f32 * (dx * dy + dy * dz + dz * dx)
+}
+
+/// Builds an AABB enclosing triangle `t` of `soup`.
+fn tri_bounds(soup: TriangleSoup, t: u32) -> math.Aabb {
+    let idx = soup.triangle(t.to_u64())
+    let b = math.Aabb.EMPTY
+    b = b.expand(soup.vertex(idx.0.to_u64()))
+    b = b.expand(soup.vertex(idx.1.to_u64()))
+    b = b.expand(soup.vertex(idx.2.to_u64()))
+    b
+}
+
+/// Centroid of triangle `t` along axis `axis` (`0=X, 1=Y, 2=Z`).
+fn tri_centroid_axis(soup: TriangleSoup, t: u32, axis: u32) -> f32 {
+    let idx = soup.triangle(t.to_u64())
+    let a = soup.vertex(idx.0.to_u64())
+    let b = soup.vertex(idx.1.to_u64())
+    let c = soup.vertex(idx.2.to_u64())
+    match axis {
+        0u32 => (a.x + b.x + c.x) / 3.0f32
+        1u32 => (a.y + b.y + c.y) / 3.0f32
+        _ => (a.z + b.z + c.z) / 3.0f32
+    }
+}
+
+/// Builds a SAH BVH over `soup` (falls back to a single leaf for `<= 8` tris).
+pub fn Bvh.build(soup: TriangleSoup) -> Bvh {
+    let n = soup.triangle_count().to_u32()
+    let tri_order: Vec<u32> = Vec.with_capacity(n.to_u64())
+    let i = 0u32
+    while i < n {
+        tri_order.push(i)
+        i += 1u32
+    }
+    let nodes: Vec<BvhNode> = Vec.new()
+    if n == 0u32 {
+        return Bvh { nodes, tri_order }
+    }
+    // Root slot reserved at index 0.
+    nodes.push(BvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    build_range(soup, mut nodes, mut tri_order, 0u32, 0u32, n)
+    Bvh { nodes, tri_order }
+}
+
+/// Component-wise union of two axis-aligned boxes.
+fn aabb_union(a: math.Aabb, b: math.Aabb) -> math.Aabb {
+    if a.min.x > a.max.x { return b }
+    if b.min.x > b.max.x { return a }
+    math.Aabb {
+        min: math.Vec3.new(
+            std.f32.min(a.min.x, b.min.x),
+            std.f32.min(a.min.y, b.min.y),
+            std.f32.min(a.min.z, b.min.z),
+        ),
+        max: math.Vec3.new(
+            std.f32.max(a.max.x, b.max.x),
+            std.f32.max(a.max.y, b.max.y),
+            std.f32.max(a.max.z, b.max.z),
+        ),
+    }
+}
+
+fn build_range(soup: TriangleSoup, mut nodes: Vec<BvhNode>, mut order: Vec<u32>,
+               node_idx: u32, start: u32, count: u32) {
+    let box_all = math.Aabb.EMPTY
+    let i = 0u32
+    while i < count {
+        box_all = aabb_union(box_all, tri_bounds(soup, order[(start + i).to_u64()]))
+        i += 1u32
+    }
+    if count <= 8u32 {
+        nodes[node_idx.to_u64()] = BvhNode {
+            bounds: box_all,
+            first: start,
+            second: 0u32,
+            count,
+        }
+        return
+    }
+    // Pick longest axis and evaluate midpoint split using SAH cost.
+    let ex = box_all.max.x - box_all.min.x
+    let ey = box_all.max.y - box_all.min.y
+    let ez = box_all.max.z - box_all.min.z
+    let axis = if ex >= ey && ex >= ez { 0u32 } else if ey >= ez { 1u32 } else { 2u32 }
+    let pivot = match axis {
+        0u32 => (box_all.min.x + box_all.max.x) * 0.5f32
+        1u32 => (box_all.min.y + box_all.max.y) * 0.5f32
+        _ => (box_all.min.z + box_all.max.z) * 0.5f32
+    }
+    // In-place partition around centroid midpoint.
+    let lo = start
+    let hi = start + count
+    while lo < hi {
+        if tri_centroid_axis(soup, order[lo.to_u64()], axis) < pivot {
+            lo += 1u32
+        } else {
+            hi -= 1u32
+            let tmp = order[lo.to_u64()]
+            order[lo.to_u64()] = order[hi.to_u64()]
+            order[hi.to_u64()] = tmp
+        }
+    }
+    let left_count = lo - start
+    if left_count == 0u32 || left_count == count {
+        left_count = count / 2u32
+    }
+    // Evaluate SAH: only split if splitting reduces expected traversal cost.
+    let lb = math.Aabb.EMPTY
+    let rb = math.Aabb.EMPTY
+    let li = 0u32
+    while li < left_count {
+        lb = aabb_union(lb, tri_bounds(soup, order[(start + li).to_u64()]))
+        li += 1u32
+    }
+    let ri = left_count
+    while ri < count {
+        rb = aabb_union(rb, tri_bounds(soup, order[(start + ri).to_u64()]))
+        ri += 1u32
+    }
+    let parent_area = aabb_area(box_all)
+    let split_cost = if parent_area > 0.0f32 {
+        1.0f32 + (aabb_area(lb) * left_count.to_f32() + aabb_area(rb) * (count - left_count).to_f32()) / parent_area
+    } else {
+        count.to_f32()
+    }
+    if split_cost >= count.to_f32() {
+        nodes[node_idx.to_u64()] = BvhNode {
+            bounds: box_all,
+            first: start,
+            second: 0u32,
+            count,
+        }
+        return
+    }
+    let left_idx = nodes.len().to_u32()
+    nodes.push(BvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    let right_idx = nodes.len().to_u32()
+    nodes.push(BvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    nodes[node_idx.to_u64()] = BvhNode {
+        bounds: box_all,
+        first: left_idx,
+        second: right_idx,
+        count: 0u32,
+    }
+    build_range(soup, mut nodes, mut order, left_idx, start, left_count)
+    build_range(soup, mut nodes, mut order, right_idx, start + left_count, count - left_count)
+}
+
+/// Slab test returning true when `ray` intersects `b` within `[0, max_t]`.
+fn ray_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
+    if b.min.x > b.max.x { return false }
+    let tmin = 0.0f32
+    let tmax = max_t
+    // X slab
+    let inv_x = if std.f32.abs(ray.dir.x) > 1e-8f32 { 1.0f32 / ray.dir.x } else { 1e30f32 }
+    let t0x = (b.min.x - ray.origin.x) * inv_x
+    let t1x = (b.max.x - ray.origin.x) * inv_x
+    let lo_x = if t0x < t1x { t0x } else { t1x }
+    let hi_x = if t0x > t1x { t0x } else { t1x }
+    tmin = if lo_x > tmin { lo_x } else { tmin }
+    tmax = if hi_x < tmax { hi_x } else { tmax }
+    if tmin > tmax { return false }
+    // Y slab
+    let inv_y = if std.f32.abs(ray.dir.y) > 1e-8f32 { 1.0f32 / ray.dir.y } else { 1e30f32 }
+    let t0y = (b.min.y - ray.origin.y) * inv_y
+    let t1y = (b.max.y - ray.origin.y) * inv_y
+    let lo_y = if t0y < t1y { t0y } else { t1y }
+    let hi_y = if t0y > t1y { t0y } else { t1y }
+    tmin = if lo_y > tmin { lo_y } else { tmin }
+    tmax = if hi_y < tmax { hi_y } else { tmax }
+    if tmin > tmax { return false }
+    // Z slab
+    let inv_z = if std.f32.abs(ray.dir.z) > 1e-8f32 { 1.0f32 / ray.dir.z } else { 1e30f32 }
+    let t0z = (b.min.z - ray.origin.z) * inv_z
+    let t1z = (b.max.z - ray.origin.z) * inv_z
+    let lo_z = if t0z < t1z { t0z } else { t1z }
+    let hi_z = if t0z > t1z { t0z } else { t1z }
+    tmin = if lo_z > tmin { lo_z } else { tmin }
+    tmax = if hi_z < tmax { hi_z } else { tmax }
+    tmin <= tmax
+}
+
+/// Möller–Trumbore ray/triangle distance (`>= 0`) or `.None`.
+fn ray_triangle(ray: math.Ray, a: math.Vec3, b: math.Vec3, c: math.Vec3) -> Option<f32> {
+    let e1 = b.sub(a)
+    let e2 = c.sub(a)
+    let h = ray.dir.cross(e2)
+    let det = e1.dot(h)
+    if std.f32.abs(det) < 1e-7f32 { return .None }
+    let inv = 1.0f32 / det
+    let s = ray.origin.sub(a)
+    let u = inv * s.dot(h)
+    if u < 0.0f32 || u > 1.0f32 { return .None }
+    let q = s.cross(e1)
+    let v = inv * ray.dir.dot(q)
+    if v < 0.0f32 || u + v > 1.0f32 { return .None }
+    let t = inv * e2.dot(q)
+    if t >= 0.0f32 { .Some(t) } else { .None }
+}
+
+/// Closest triangle hit `(distance, triangle_index)` found by traversing `bvh`.
+///
+/// Uses an explicit stack on the caller side (`stack`) so traversal avoids
+/// recursion and stays allocation-free after warmup.
+pub fn Bvh.raycast_closest(bvh: Bvh, soup: TriangleSoup, ray: math.Ray,
+                           max_dist: f32, mut stack: Vec<u32>) -> Option<(f32, u32)> {
+    if bvh.nodes.len() == 0u64 { return .None }
+    stack.clear()
+    stack.push(0u32)
+    let best_t = max_dist
+    let best_tri = 0u32
+    let hit = false
+    while stack.len() > 0u64 {
+        let last = stack.len() - 1u64
+        let ni = stack[last]
+        stack.truncate(last)
+        let node = bvh.nodes[ni.to_u64()]
+        if !ray_hits_aabb(ray, node.bounds, best_t) { continue }
+        if node.count > 0u32 {
+            let k = 0u32
+            while k < node.count {
+                let ti = bvh.tri_order[(node.first + k).to_u64()]
+                let idx = soup.triangle(ti.to_u64())
+                if ray_triangle(ray, soup.vertex(idx.0.to_u64()),
+                                soup.vertex(idx.1.to_u64()),
+                                soup.vertex(idx.2.to_u64())) is .Some(t) {
+                    if t <= best_t {
+                        best_t = t
+                        best_tri = ti
+                        hit = true
+                    }
+                }
+                k += 1u32
+            }
+        } else {
+            stack.push(node.first)
+            stack.push(node.second)
+        }
+    }
+    if hit { .Some((best_t, best_tri)) } else { .None }
+}

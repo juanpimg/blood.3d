@@ -1,0 +1,275 @@
+namespace blood3d.assets
+
+/// Generational id of one asset owned by an `AssetStore`.
+@derive(Copy, Eq, Hash, Show)
+pub struct AssetId {
+    /// Logical slot.
+    pub index: u32
+    /// Generation counter.
+    pub generation: u32
+}
+
+/// The empty `AssetId`.
+pub const ASSET_NONE: AssetId = AssetId { index: std.u32.MAX, generation: 0u32 }
+
+/// True when `id` is empty.
+pub fn AssetId.is_none(id: AssetId) -> bool { id.index == std.u32.MAX }
+
+fn AssetId.handle(id: AssetId) -> blood3d.core.Handle {
+    blood3d.core.Handle.new(id.index, id.generation)
+}
+
+fn AssetId.from_handle(h: blood3d.core.Handle) -> AssetId {
+    AssetId { index: h.index, generation: h.generation }
+}
+
+/// Closed registry of asset formats (closures cannot live in static tables).
+@derive(Copy, Eq, Show)
+pub enum LoaderKind {
+    /// glTF 2.0 / GLB container.
+    Gltf
+    /// Wavefront OBJ mesh.
+    Obj
+    /// Encoded image texture bytes.
+    Texture
+    /// Unparsed binary blob.
+    Raw
+}
+
+/// Typed error of asset loading and cache budgeting.
+@derive(Copy, Eq, Show)
+pub enum AssetError {
+    /// Inserting an asset would exceed `budget_bytes` even after LRU eviction.
+    BudgetExceeded { requested: u64, budget: u64 }
+    /// A scoped byte read fell outside the underlying source.
+    OutOfBounds { offset: u64, len: u64, available: u64 }
+    /// The asset id is stale or freed.
+    NotFound { index: u32, generation: u32 }
+    /// An in-flight load was canceled by the caller.
+    Canceled
+}
+
+/// Stable diagnostic code of `e`: `B3D-0052` .. `B3D-0055`.
+pub fn AssetError.b3d_id(e: AssetError) -> str {
+    match e {
+        .BudgetExceeded { .. } => "B3D-0052"
+        .OutOfBounds { .. } => "B3D-0053"
+        .NotFound { .. } => "B3D-0054"
+        .Canceled => "B3D-0055"
+    }
+}
+
+/// In-memory byte source that exposes bounded views without copying the whole
+/// buffer.
+pub struct SliceSource {
+    /// Logical path or asset label (for diagnostics).
+    pub path: str
+    /// Raw bytes owned by the source.
+    data: Vec<u8>
+}
+
+/// Creates a `SliceSource` owning `data`.
+pub fn SliceSource.new(path: str, move data: Vec<u8>) -> SliceSource {
+    SliceSource { path: path.clone(), data: move data }
+}
+
+/// Total byte length of `src`.
+pub fn SliceSource.len(src: SliceSource) -> u64 { src.data.len() }
+
+/// Calls `f` with the borrowed range `[offset, offset + len)`, failing cleanly
+/// when the range escapes the source.
+pub fn SliceSource.with_view<U>(src: SliceSource, offset: u64, len: u64,
+                                f: ([u8]) -> U) -> U fails { AssetError } {
+    let total = src.data.len()
+    if offset > total || len > total - offset {
+        fail AssetError.OutOfBounds { offset, len, available: total }
+    }
+    f(src.data[offset..(offset + len)])
+}
+
+/// Metadata + bytes stored inside `AssetStore`.
+pub struct AssetEntry {
+    /// Key or path string.
+    pub key: str
+    /// Format tag.
+    pub kind: LoaderKind
+    /// Owned byte payload.
+    pub bytes: Vec<u8>
+    /// Logical clock tick when this entry was last accessed.
+    pub last_used: u64
+    /// Pin count preventing LRU eviction while in use.
+    pub pins: u32
+}
+
+/// Generational asset store with a hard byte budget and LRU eviction.
+pub struct AssetStore {
+    entries: blood3d.core.Arena<AssetEntry>,
+    keys: Vec<(str, AssetId)>,
+    budget_bytes: u64,
+    used_bytes: u64,
+    tick: u64,
+    evictions: u64,
+}
+
+/// Empty store capped at `budget_bytes`.
+pub fn AssetStore.new(budget_bytes: u64) -> AssetStore {
+    AssetStore {
+        entries: blood3d.core.Arena.new(),
+        keys: Vec.new(),
+        budget_bytes,
+        used_bytes: 0u64,
+        tick: 0u64,
+        evictions: 0u64,
+    }
+}
+
+/// Live entry count.
+pub fn AssetStore.len(s: AssetStore) -> u64 { s.entries.len() }
+
+/// Currently resident bytes.
+pub fn AssetStore.bytes_used(s: AssetStore) -> u64 { s.used_bytes }
+
+/// Configured byte budget ceiling.
+pub fn AssetStore.budget(s: AssetStore) -> u64 { s.budget_bytes }
+
+/// Total entries evicted to stay inside `budget_bytes`.
+pub fn AssetStore.evictions(s: AssetStore) -> u64 { s.evictions }
+
+/// Inserts an asset, evicting unpinned least-recently-used entries if needed.
+pub fn AssetStore.insert(mut s: AssetStore, key: str, kind: LoaderKind,
+                         move bytes: Vec<u8>) -> AssetId fails { AssetError } {
+    let size = bytes.len()
+    if size > s.budget_bytes {
+        fail AssetError.BudgetExceeded { requested: size, budget: s.budget_bytes }
+    }
+    while s.used_bytes + size > s.budget_bytes {
+        if !evict_one_lru(mut s) {
+            fail AssetError.BudgetExceeded { requested: size, budget: s.budget_bytes }
+        }
+    }
+    s.tick += 1u64
+    let entry = AssetEntry {
+        key: key.clone(),
+        kind,
+        bytes: move bytes,
+        last_used: s.tick,
+        pins: 0u32,
+    }
+    let id = AssetId.from_handle(s.entries.insert(move entry))
+    s.keys.push((key.clone(), id))
+    s.used_bytes += size
+    id
+}
+
+/// Marks `id` as recently used for LRU eviction.
+pub fn AssetStore.touch(mut s: AssetStore, id: AssetId) -> bool {
+    s.tick += 1u64
+    let now = s.tick
+    s.entries.with_mut(id.handle(), { mut e =>
+        e.last_used = now
+        true
+    }) ?? false
+}
+
+/// Borrows the raw byte length of `id` and refreshes its LRU timestamp.
+pub fn AssetStore.read_first_byte(mut s: AssetStore, id: AssetId) -> u8 fails { AssetError } {
+    if !AssetStore.touch(mut s, id) {
+        fail AssetError.NotFound { index: id.index, generation: id.generation }
+    }
+    match s.entries.get(id.handle()) {
+        .Some(e) => if e.bytes.len() > 0u64 { e.bytes[0u64] } else { 0u8 }
+        .None => fail AssetError.NotFound { index: id.index, generation: id.generation }
+    }
+}
+
+/// Calls `f` with the byte slice behind `id`, failing if `id` is dead.
+pub fn AssetStore.with_bytes<U>(s: AssetStore, id: AssetId,
+                                f: ([u8]) -> U) -> U fails { AssetError } {
+    match s.entries.get(id.handle()) {
+        .Some(e) => f(e.bytes.view_of())
+        .None => fail AssetError.NotFound { index: id.index, generation: id.generation }
+    }
+}
+
+/// Pins `id` so LRU eviction skips it while in use.
+pub fn AssetStore.pin(mut s: AssetStore, id: AssetId) -> bool {
+    s.entries.with_mut(id.handle(), { mut e =>
+        e.pins += 1u32
+        true
+    }) ?? false
+}
+
+/// Releases one pin on `id`.
+pub fn AssetStore.unpin(mut s: AssetStore, id: AssetId) -> bool {
+    s.entries.with_mut(id.handle(), { mut e =>
+        if e.pins > 0u32 { e.pins -= 1u32; true } else { false }
+    }) ?? false
+}
+
+/// Explicitly removes `id` and frees its bytes from the budget.
+pub fn AssetStore.release(mut s: AssetStore, id: AssetId) -> bool {
+    if s.entries.remove(id.handle()) is .Some(e) {
+        s.used_bytes -= e.bytes.len()
+        remove_key(mut s.keys, id)
+        return true
+    }
+    false
+}
+
+/// Looks up a live `AssetId` by `key`.
+pub fn AssetStore.find(s: AssetStore, key: str) -> Option<AssetId> {
+    let i = 0u64
+    while i < s.keys.len() {
+        if s.keys[i].0 == key {
+            let id = s.keys[i].1
+            if s.entries.contains(id.handle()) { return .Some(id) }
+        }
+        i += 1u64
+    }
+    .None
+}
+
+/// Closes the store: clears every entry and resets used bytes to zero.
+pub fn AssetStore.close(mut s: AssetStore) -> u64 {
+    let freed = s.entries.len()
+    s.entries.clear()
+    s.keys.clear()
+    s.used_bytes = 0u64
+    freed
+}
+
+fn remove_key(mut keys: Vec<(str, AssetId)>, id: AssetId) {
+    let i = 0u64
+    while i < keys.len() {
+        if keys[i].1 == id {
+            let last = keys.len() - 1u64
+            if i != last { keys[i] = keys[last].clone() }
+            keys.truncate(last)
+            return
+        }
+        i += 1u64
+    }
+}
+
+fn evict_one_lru(mut s: AssetStore) -> bool {
+    let victim = ASSET_NONE
+    let oldest = std.u64.MAX
+    let i = 0u64
+    while i < s.keys.len() {
+        let id = s.keys[i].1
+        if s.entries.get(id.handle()) is .Some(e) {
+            if e.pins == 0u32 && e.last_used < oldest {
+                oldest = e.last_used
+                victim = id
+            }
+        }
+        i += 1u64
+    }
+    if victim.is_none() { return false }
+    if AssetStore.release(mut s, victim) {
+        s.evictions += 1u64
+        true
+    } else {
+        false
+    }
+}

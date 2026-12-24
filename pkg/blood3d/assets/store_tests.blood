@@ -1,0 +1,61 @@
+namespace blood3d.assets
+
+test "assets: SliceSource.with_view returns exact slice and rejects out-of-bounds" {
+    let raw: Vec<u8> = [10u8, 20u8, 30u8, 40u8]
+    let src = SliceSource.new("mem.bin", move raw)
+    let sum = SliceSource.with_view(src, 1u64, 2u64, { v =>
+        v[0u64].to_u64() + v[1u64].to_u64()
+    })?
+    assert sum == 50u64
+    let err: Option<AssetError> = try {
+        let _ = SliceSource.with_view(src, 3u64, 4u64, { v => v.len() })?
+        .None
+    } catch {
+        e => .Some(e)
+    }
+    if err is .Some(e) { assert e.b3d_id() == "B3D-0053" } else { assert false }
+}
+
+test "assets: LRU evicts oldest unpinned asset and respects pins" {
+    let s = AssetStore.new(8u64)
+    let a_bytes: Vec<u8> = [1u8, 2u8, 3u8, 4u8]
+    let b_bytes: Vec<u8> = [5u8, 6u8, 7u8, 8u8]
+    let c_bytes: Vec<u8> = [9u8, 10u8, 11u8, 12u8]
+    let a = AssetStore.insert(mut s, "a", .Raw, move a_bytes)?
+    let b = AssetStore.insert(mut s, "b", .Gltf, move b_bytes)?
+    assert AssetStore.pin(mut s, a)
+    // Inserting c forces eviction; a is pinned so b must be evicted.
+    let c = AssetStore.insert(mut s, "c", .Obj, move c_bytes)?
+    assert AssetStore.evictions(s) == 1u64
+    assert AssetStore.find(s, "a").is_some()
+    assert AssetStore.find(s, "b").is_none()
+    assert AssetStore.find(s, "c").is_some()
+    assert AssetStore.bytes_used(s) == 8u64
+    let _ = AssetStore.unpin(mut s, a)
+    assert AssetStore.touch(mut s, c)
+    assert AssetStore.with_bytes(s, c, { v => v[0u64] })? == 9u8
+    assert AssetStore.close(mut s) == 2u64
+    assert AssetStore.len(s) == 0u64
+    assert AssetStore.bytes_used(s) == 0u64
+    let _ = b
+}
+
+test "assets: oversize insert fails with B3D-0052 and leaves store intact" {
+    let s = AssetStore.new(2u64)
+    let big: Vec<u8> = [1u8, 2u8, 3u8, 4u8]
+    let err: Option<AssetError> = try {
+        let _ = AssetStore.insert(mut s, "big", .Raw, move big)?
+        .None
+    } catch {
+        e => .Some(e)
+    }
+    if err is .Some(e) { assert e.b3d_id() == "B3D-0052" } else { assert false }
+    assert AssetStore.len(s) == 0u64
+}
+
+test "assets: all AssetError codes are stable B3D-0052..0055" {
+    assert AssetError.BudgetExceeded { requested: 10u64, budget: 4u64 }.b3d_id() == "B3D-0052"
+    assert AssetError.OutOfBounds { offset: 0u64, len: 5u64, available: 2u64 }.b3d_id() == "B3D-0053"
+    assert AssetError.NotFound { index: 0u32, generation: 1u32 }.b3d_id() == "B3D-0054"
+    assert AssetError.Canceled.b3d_id() == "B3D-0055"
+}

@@ -1,0 +1,79 @@
+namespace blood3d.loaders.gltf
+
+test "m20: GLB export round-trips geometry counts and vertices through decode" {
+    let verts: Vec<f32> = [
+        0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 0.0f32,
+        1.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  1.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 1.0f32,
+    ]
+    let idxs: Vec<u32> = [0u32, 1u32, 2u32]
+    let prim = Primitive {
+        vertices: move verts,
+        indices: move idxs,
+        material: -1i32,
+        joints: Vec.new(),
+        weights: Vec.new(),
+        morph_targets: Vec.new(),
+    }
+    let glb = export_glb(prim)
+    let g = decode(glb.view_of())?
+    assert g.primitives.len() == 1u64
+    let p = g.primitives[0u64]
+    assert p.vertices.len() == 24u64
+    assert p.indices.len() == 3u64
+    assert p.indices[1u64] == 1u32
+    assert p.indices[2u64] == 2u32
+    assert std.f32.abs(p.vertices[8u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(p.vertices[17u64] - 1.0f32) < 0.0001f32
+}
+
+test "m20: OBJ export emits positions, normals, UVs, and 1-based faces" {
+    let verts: Vec<f32> = [
+        0.0f32, 0.0f32, 0.0f32,  0.0f32, 1.0f32, 0.0f32,  0.0f32, 0.0f32,
+        1.0f32, 0.0f32, 0.0f32,  0.0f32, 1.0f32, 0.0f32,  1.0f32, 0.0f32,
+        0.0f32, 0.0f32, 1.0f32,  0.0f32, 1.0f32, 0.0f32,  0.0f32, 1.0f32,
+    ]
+    let idxs: Vec<u32> = [0u32, 1u32, 2u32]
+    let prim = Primitive {
+        vertices: move verts,
+        indices: move idxs,
+        material: -1i32,
+        joints: Vec.new(),
+        weights: Vec.new(),
+        morph_targets: Vec.new(),
+    }
+    let obj = export_obj(prim)
+    assert obj.contains("v ")
+    assert obj.contains("vn ")
+    assert obj.contains("vt ")
+    assert obj.contains("f 1/1/1 2/2/2 3/3/3")
+}
+
+test "m17: truncated GLB prefixes are rejected cleanly without trapping" {
+    let verts: Vec<f32> = [
+        0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 0.0f32,
+        1.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  1.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 1.0f32,
+    ]
+    let idxs: Vec<u32> = [0u32, 1u32, 2u32]
+    let prim = Primitive {
+        vertices: move verts,
+        indices: move idxs,
+        material: -1i32,
+        joints: Vec.new(),
+        weights: Vec.new(),
+        morph_targets: Vec.new(),
+    }
+    let full = export_glb(prim)
+    let len = 0u64
+    while len < full.len() {
+        let failed = try {
+            let _ = decode(full[0u64..len])?
+            false
+        } catch {
+            _ => true
+        }
+        assert failed
+        len += 17u64
+    }
+}

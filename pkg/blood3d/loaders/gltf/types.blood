@@ -44,6 +44,12 @@ pub struct Material {
     pub emissive_light: i32
     /// Index into `Gltf.images` for its base colour map, `-1` when none.
     pub base_texture: i32
+    /// Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
+    pub emissive_strength: f32 = 1.0f32
+    /// UV offset from `KHR_texture_transform`.
+    pub uv_offset: [f32; 2] = [0.0f32, 0.0f32]
+    /// UV scale from `KHR_texture_transform`.
+    pub uv_scale: [f32; 2] = [1.0f32, 1.0f32]
 }
 
 /// The still-encoded bytes of one image.

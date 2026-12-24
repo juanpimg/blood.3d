@@ -50,12 +50,28 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
                 if p.roughnessFactor is .Some(v) { rough = v }
             }
             let unlit = m.extensions is .Some(e) && e.KHR_materials_unlit is .Some(_)
+            let em_strength = if m.extensions is .Some(e2) && e2.KHR_materials_emissive_strength is .Some(es) {
+                es.emissiveStrength ?? 1.0f32
+            } else { 1.0f32 }
             let tex = if m.pbrMetallicRoughness is .Some(p2) && p2.baseColorTexture is .Some(tr) {
                 tr.index.to_i32()
             } else { -1i32 }
+            let uv_offset = [0.0f32, 0.0f32]
+            let uv_scale = [1.0f32, 1.0f32]
+            if m.pbrMetallicRoughness is .Some(p3) && p3.baseColorTexture is .Some(tr2) {
+                if tr2.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
+                    if tt.offset is .Some(off) && off.len() >= 2u64 {
+                        uv_offset[0u64] = off[0u64]; uv_offset[1u64] = off[1u64]
+                    }
+                    if tt.scale is .Some(sc) && sc.len() >= 2u64 {
+                        uv_scale[0u64] = sc[0u64]; uv_scale[1u64] = sc[1u64]
+                    }
+                }
+            }
             out.materials.push(Material {
                 base_color: rgb, metallic: metal, roughness: rough, unlit,
                 emissive_light: -1i32, base_texture: tex,
+                emissive_strength: em_strength, uv_offset, uv_scale,
             })
         }
     }
