@@ -217,29 +217,27 @@ ganar y perder.
 900 instancias, textura de cuadros procedural de 64x64, **shadow map de
 1024x1024** desde una luz direccional y PCF en la consulta, 640x360.
 
-| Motor | p50 | p95 | Draws (main) | Triángulos (main) |
-|---|---:|---:|---:|---:|
-| three.js r188 | **17,1 ms** | 20,3 ms | 1 | 10 800 |
-| blood.3d | 26,7 ms | 29,4 ms | 1 | 10 800 |
+| Versión de blood.3d | p50 | p95 | three.js | Resultado |
+|---|---:|---:|---:|---|
+| PCF 3x3 y luz en perspectiva | 26,7 ms | 29,4 ms | 17,1 ms | **pierde 56 %** |
+| **PCF 4 taps y luz ortográfica** | **18,2 ms** | 20,4 ms | 17,1 ms | **pierde ~6 %** |
 
-**three.js es ~56 % más rápido en esta escena. blood.3d pierde.**
+Los dos diagnósticos eran correctos: arreglarlos bajó el frame de **26,7 a
+18,2 ms**, un 32 % menos. El mismo shader, el mismo número de draws, el mismo
+shadow map de 1024x1024.
 
-### Por qué pierde, medido y no supuesto
+### Por qué perdía, medido y no supuesto
 
-Las dos diferencias que explican el hueco, ambas en mi lado:
+1. **PCF de 9 muestras frente a 4.** Un 3x3 completo son 9 lecturas de la shadow
+   map por fragmento; `THREE.PCFShadowMap` usa 4. Con 900 cubos llenando la
+   pantalla eso son cientos de miles de lecturas extra por frame.
+2. **Proyección de la luz en perspectiva, no ortográfica.** Una luz en
+   perspectiva desperdicia resolución del shadow map en un cono y cubre mucha
+   más superficie que la rejilla.
 
-1. **PCF de 9 muestras frente a 4.** Mi shader hace un 3x3 completo (9 lecturas
-   de la shadow map por fragmento); `THREE.PCFShadowMap` usa 4. Con 900 cubos
-   llenando la pantalla eso son cientos de miles de lecturas extra.
-2. **Proyección de la luz en perspectiva, no ortográfica.** Uso
-   `SceneCamera.perspective` con 0,6 rad de apertura para la luz, que cubre un
-   área mucho mayor que el box ortográfico de three.js: más superficie
-   sombreada y peor reparto de la resolución del shadow map.
-
-Ninguna de las dos es una limitación del diseño: son dos decisiones dentro del
-shader y de la matriz de la luz. Arreglarlas es el siguiente paso, y hasta
-entonces la conclusión honesta es que **en una escena texturada y sombreada
-three.js gana**.
+Ninguna era una limitación de diseño: eran dos decisiones mías dentro del shader
+y de la matriz de luz. Queda un **~6 % de desventaja** que no está diagnosticado
+todavía.
 
 ### El bug que costó esta medición
 

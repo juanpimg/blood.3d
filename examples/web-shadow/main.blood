@@ -71,11 +71,13 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.h
         0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
         [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
     // The light looks down its own direction from far away, with an
-    // orthographic box that covers the grid.
+    // ORTHOGRAPHIC box: a perspective light wastes shadow-map resolution on a
+    // cone and covers far more surface than the grid needs.
     let light_eye = math.Vec3.new(0.25f32, 0.45f32, 0.85f32).normalize_or_zero().scale(60.0f32)
-    let light = blood3d.render.cpu.SceneCamera.perspective(
-        0.6f32, 1.0f32, 1.0f32, 160.0f32,
-        [light_eye.x, light_eye.y, light_eye.z], [0.0f32, 0.0f32, 0.0f32])
+    let light_view = math.Mat4.look_at_rh(light_eye, math.Vec3.ZERO, math.Vec3.Y)
+    let span = (cols - 1u32).to_f32() * 1.6f32 * 0.5f32 + 4.0f32
+    let light_proj = math.Mat4.orthographic_rh_zo(-span, span, -span, span, 1.0f32, 160.0f32)
+    let light_view_proj = math.Mat4.mul(light_proj, light_view)
     let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
     let half = 0.4f32
     let rows = (count + cols - 1u32) / cols
@@ -107,7 +109,7 @@ fn build(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.h
     s.count = emitted
     s.texels = checker(s.tex_size, [232u8, 196u8, 140u8], [178u8, 138u8, 92u8])
     s.view_proj = cols16(cam.view_proj)
-    s.light_view_proj = cols16(light.view_proj)
+    s.light_view_proj = cols16(light_view_proj)
     s.tex_scale = [1.0f32, 1.0f32]
     s
 }
