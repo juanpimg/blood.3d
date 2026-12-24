@@ -103,11 +103,12 @@ test "canonical: four threads stay inside the 33 ms wall of B-SW-640" {
         for i in 0..(640u64 * 360u64 * 4u64) {
             assert resolved.pixels()[i] == serial.pixels()[i]
         }
-        // `--dev` runs of this test are the unoptimized number (the CI suite
-        // runs in `--dev`), so the wall here is the M4 single-thread one; the
-        // `--release` figure (13 ms sequential, 15 ms banded on the reference
-        // machine) is the number `bench_cpu_canonical_640` publishes and the
-        // report cites. Both are measured, neither is assumed.
+        // The CI suite runs in `--dev`, so this assertion is the *unoptimized*
+        // wall of both M4 numbers: the release figures (17.8 ms single thread,
+        // 14.0 ms with four bands on the reference machine) are what
+        // `bench_cpu_canonical_640` publishes and the M4 report cites. The
+        // identity with the sequential image above is asserted at every
+        // optimization level, and it is the property that matters.
         dbg(best_ns / 1_000_000u64)
         assert best_ns <= 100_000_000u64
     }
