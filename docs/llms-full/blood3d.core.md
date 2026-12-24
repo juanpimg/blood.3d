@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/core/AGENTS.md](../../pkg/blood3d/core/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 75 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 80 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/core/arena.blood`
 
@@ -153,6 +153,35 @@ Rearms the timer with no elapsed time.
 
 Adds `dt_ns` and returns true when this call crosses the duration. A finished
 timer ignores further ticks until `reset`.
+
+## `pkg/blood3d/core/curves.blood`
+
+### `pub fn ellipse_arc_length(rx: f32, ry: f32, t0: f32, t1: f32, intervals: u32) -> f32`
+
+Arc length of an ellipse from `t0` to `t1`, integrated with composite
+Simpson's rule over an even number of intervals (deterministic, no RNG).
+
+### `pub fn ellipse_point(rx: f32, ry: f32, t: f32) -> [f32; 2]`
+
+Point on an axis-aligned ellipse at parameter `t` radians.
+
+### `pub fn nurbs_basis(knots: [f32], i: u32, degree: u32, u: f32) -> f32`
+
+Evaluates one nonzero B-spline basis function `N_{i,degree}(u)` via de Boor.
+
+### `pub fn nurbs_knots(controls: u32, degree: u32, clamped: bool) -> Vec<f32>`
+
+Generates an open-uniform or clamped B-spline knot vector of length
+`controls + degree + 1`, non-decreasing in `[0, 1]`.
+
+### `pub fn nurbs_point(degree: u32, controls: [f32], knots: [f32], u: f32) -> Option<[f32; 3]>`
+
+Evaluates a rational NURBS curve at `u`.
+
+`controls` are packed homogeneous points `[x, y, z, w]` (4 floats each) and
+`knots` must be non-decreasing with length `control_count + degree + 1`.
+Returns `.None` for a malformed knot vector, invalid weights, or `u` outside
+the knot domain.
 
 ## `pkg/blood3d/core/error.blood`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 32 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 42 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -186,6 +186,50 @@ from a linear depth buffer (`width * height`).
 ### `pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams)`
 
 Applies bright extraction, separable box blur, and additive composite onto `dst`.
+
+## `pkg/blood3d/render/post/p2_p3_passes.blood`
+
+### `pub fn anaglyph_pass(left: HdrBuffer, right: HdrBuffer, mut dst: HdrBuffer)`
+
+Anaglyph stereo encoding: left eye to red, right eye to cyan (P2-effects-anaglyph).
+
+### `pub fn bokeh_pass( src: HdrBuffer, depth: [f32], mut dst: HdrBuffer, focus: f32, aperture: f32, radius: i32, )`
+
+Depth-of-field bokeh weighted by circle-of-confusion (P2-post-bokeh).
+
+### `pub fn convolution_pass(src: HdrBuffer, mut dst: HdrBuffer, kernel: [f32; 9])`
+
+3x3 convolution with a caller-provided kernel (P3-shader-convolution).
+
+### `pub fn copy_output_pass(src: HdrBuffer, mut dst: HdrBuffer, exposure: f32)`
+
+Copies the source into the destination with exposure and sRGB-like encode
+(P3-shader-copy-output).
+
+### `pub fn edge_aa_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32)`
+
+Edge-directed antialias blend (P2-post-antialias): smooths only across
+low-contrast neighbours so silhouettes stay sharp.
+
+### `pub fn gaussian_blur_pass( src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, radius: i32, )`
+
+Separable Gaussian blur (P3-shader-blur) in two passes.
+
+### `pub fn halftone_pass(src: HdrBuffer, mut dst: HdrBuffer, cell: u32)`
+
+Ordered dot halftone screen (P3-shader-halftone).
+
+### `pub fn soft_bloom_pass( src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, threshold: f32, radius: i32, strength: f32, )`
+
+Thresholded separable bloom (P2-post-bloom).
+
+### `pub fn stereo_outline_pass( left_depth: [f32], right_depth: [f32], width: u32, height: u32, threshold: f32, mut dst: HdrBuffer, )`
+
+Edge outline over a stereo depth pair (P2-effects-outline-stereo).
+
+### `pub fn tilt_shift_pass( src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, focus_y: f32, band: f32, radius: i32, )`
+
+Tilt-shift: sharp in a horizontal band, blurred towards the edges (P3-shader-tilt-shift).
 
 ## `pkg/blood3d/render/post/p2_passes.blood`
 

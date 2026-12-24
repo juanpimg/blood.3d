@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/resource/AGENTS.md](../../pkg/blood3d/resource/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 93 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 104 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/resource/budget.blood`
 
@@ -422,6 +422,89 @@ Content revision; it rises with every successful write.
 ### `pub fn Texture.users(t: Texture) -> u32`
 
 Reference count; `1` right after creation.
+
+## `pkg/blood3d/resource/textures_ext.blood`
+
+### `pub struct CompressedTextureDesc`
+
+A block-compressed or supercompressed texture stored as opaque bytes
+(`CompressedTexture`, P2-texture-compressed).
+
+**Miembros:**
+
+- `bytes`: Compressed payload bytes, levels concatenated in order.
+- `four_cc`: FourCC or container format identifier.
+- `height`: Height in texels.
+- `levels`: Number of mip levels.
+- `width`: Width in texels.
+
+### `pub fn CompressedTextureDesc.validate(d: CompressedTextureDesc) -> bool`
+
+True when `d` has legal dimensions, level count and a non-empty payload.
+
+### `pub struct DepthTextureDesc`
+
+A depth-only texture used as a shadow or depth attachment (P2-texture-depth).
+
+**Miembros:**
+
+- `compare`: Whether hardware depth comparisons are enabled.
+- `format`: Storage format; must be a depth format.
+- `height`: Height in texels.
+- `width`: Width in texels.
+
+### `pub fn DepthTextureDesc.to_texture_desc(d: DepthTextureDesc) -> TextureDesc`
+
+Converts `d` into a `TextureDesc` with render-attachment usage.
+
+### `pub fn DepthTextureDesc.validate(d: DepthTextureDesc) -> bool`
+
+True when `d` describes a legal depth texture.
+
+### `pub struct FramebufferTextureDesc`
+
+A texture owned by a framebuffer attachment (P2-texture-framebuffer).
+
+**Miembros:**
+
+- `format`: Texel format.
+- `height`: Height in pixels.
+- `samples`: MSAA sample count (power of two).
+- `width`: Width in pixels.
+
+### `pub fn FramebufferTextureDesc.to_texture_desc(d: FramebufferTextureDesc) -> TextureDesc`
+
+Converts `d` into a `TextureDesc` with render-attachment usage.
+
+### `pub fn FramebufferTextureDesc.validate(d: FramebufferTextureDesc) -> bool`
+
+True when `d` can back a colour or depth framebuffer attachment.
+
+### `pub struct TextureSourceBinding`
+
+One resolved subresource binding.
+
+**Miembros:**
+
+- `flip_y`: Flip the vertical axis on upload.
+- `kind`: Where the pixels live.
+- `layer`: Array layer or cube face.
+- `mip`: Mip level to sample.
+
+### `pub fn TextureSourceBinding.validate(b: TextureSourceBinding) -> bool`
+
+True when `b` names a valid subresource.
+
+### `pub enum TextureSourceKind`
+
+A named texture source and the subresource it refers to (P2-texture-source).
+
+**Miembros:**
+
+- `DomImage`: A host-owned image element.
+- `File`: A file path or URL resolved by the host.
+- `GpuTexture`: A host-owned GPU texture.
+- `Memory`: CPU pixel memory.
 
 ## `pkg/blood3d/resource/usage.blood`
 

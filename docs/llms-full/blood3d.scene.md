@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 307 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 333 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -496,6 +496,174 @@ Returns `true` when pixel `(x, y)` passes at visibility `coverage` in `[0, 1]`.
 ### `pub fn sprite_corners(sprite: SpriteDesc, cam_right: [f32; 3], cam_up: [f32; 3]) -> [[f32; 3]; 4]`
 
 Computes the 4 billboard corner positions of `sprite` facing `(cam_right, cam_up)`.
+
+## `pkg/blood3d/scene/features_p2.blood`
+
+### `pub struct CityGenerator`
+
+Deterministic city block placement (P2-generator-city).
+
+**Miembros:**
+
+- `grid`: Grid side in blocks.
+- `seed`: Seed for the deterministic PRNG.
+- `spacing`: World spacing between block centres.
+
+### `pub fn CityGenerator.height_at(g: CityGenerator, x: u32, y: u32) -> u32`
+
+Returns the number of buildings in a city block: `0` for parks, `1..4` for towers.
+
+### `pub struct EnvironmentDebugDesc`
+
+Debug view of the environment map (P2-environment-debug).
+
+**Miembros:**
+
+- `exposure`: Exposure multiplier.
+- `irradiance_only`: Show only the irradiance/ambient term.
+- `mip`: Level of detail shown, `0` = base mip.
+
+### `pub fn EnvironmentDebugDesc.validate(d: EnvironmentDebugDesc) -> bool`
+
+True when `d` is a legal environment debug view.
+
+### `pub struct GaussianSplat`
+
+One 2D Gaussian splat: centre, radii, opacity and colour (P2-object-gaussian-splat).
+
+**Miembros:**
+
+- `alpha`: Opacity in `[0, 1]`.
+- `color`: Linear RGB.
+- `rx`: Horizontal radius in pixels.
+- `ry`: Vertical radius in pixels.
+- `x`: Screen-space centre X.
+- `y`: Screen-space centre Y.
+
+### `pub fn GaussianSplat.weight(s: GaussianSplat, px: f32, py: f32) -> f32`
+
+Evaluates a Gaussian splat's weight at `(px, py)` in `[0, 1]`.
+
+### `pub struct IesProfile`
+
+Photometric IES light profile sampled by polar angle (P2-light-ies).
+
+**Miembros:**
+
+- `angles`: Vertical angles in degrees, strictly increasing in `[0, 180]`.
+- `candela`: Candela values at each angle, non-negative.
+
+### `pub fn IesProfile.intensity(p: IesProfile, degrees: f32) -> f32`
+
+Evaluates an IES profile by linear interpolation at `degrees`.
+Returns `0` outside the profile range or for a malformed profile.
+
+### `pub struct LensFlareDesc`
+
+Lens flare ghost descriptor (P2-object-lensflare).
+
+**Miembros:**
+
+- `ghosts`: Number of ghost elements.
+- `scale`: Scale of each ghost relative to screen height.
+
+### `pub fn LensFlareDesc.ghost_position(d: LensFlareDesc, light: [f32; 2], center: [f32; 2], i: u32) -> [f32; 2]`
+
+Screen-space position of ghost `i` on the line from the light to screen centre.
+
+### `pub struct LightProbe`
+
+Ambient light probe storing an irradiance cube (P2-light-probe).
+
+**Miembros:**
+
+- `faces`: Six face irradiance colours, in `+X,-X,+Y,-Y,+Z,-Z` order.
+- `intensity`: Overall probe intensity.
+
+### `pub fn LightProbe.sample(p: LightProbe, dir: [f32; 3]) -> [f32; 3]`
+
+Samples a light probe from a unit direction; returns black for an empty probe.
+
+### `pub struct NatureGenerator`
+
+Deterministic tree placement on a heightfield (P2-generator-nature).
+
+**Miembros:**
+
+- `seed`: Terrain noise seed.
+- `size`: Side of the sampled area in cells.
+- `tree_line`: Minimum elevation for a tree to grow.
+
+### `pub fn NatureGenerator.elevation(g: NatureGenerator, x: f32, y: f32) -> f32`
+
+Elevation at `(x, y)` in `[0, 1]` from layered value noise.
+
+### `pub fn NatureGenerator.has_tree(g: NatureGenerator, x: u32, y: u32) -> bool`
+
+True when a tree is placed at the given cell.
+
+### `pub struct SkyDesc`
+
+Sky gradient parameters (P2-object-sky).
+
+**Miembros:**
+
+- `ground`: Ground colour, linear.
+- `horizon`: Horizon colour, linear.
+- `zenith`: Zenith colour, linear.
+
+### `pub fn SkyDesc.color(d: SkyDesc, dir: [f32; 3]) -> [f32; 3]`
+
+Evaluates a sky gradient from a unit direction.
+
+### `pub struct SunDesc`
+
+Physical sun disc parameters (P2-light-sun).
+
+**Miembros:**
+
+- `angular_diameter`: Angular diameter of the sun in degrees.
+- `horizon`: Cosine of the elevation angle below which the sun sets.
+- `intensity`: Illuminance in lux.
+
+### `pub fn SunDesc.validate(d: SunDesc) -> bool`
+
+True when `d` describes a legal sun.
+
+### `pub fn hash2(x: i32, y: i32, seed: u32) -> f32`
+
+Deterministic 2D value noise in `[0, 1]` from integer coordinates and seed.
+
+### `pub fn line_loop_indices(count: u32) -> Vec<u32>`
+
+Turns a polyline into a closed loop index list (`LineLoop`, P2-object-line-loop).
+
+### `pub fn marching_cell(values: [f32; 8], iso: f32, origin: [f32; 3], step: f32) -> Vec<f32>`
+
+Extracts triangles of an isosurface from one 3x3x3 scalar cell using the
+marching-tetrahedra decomposition of a cube (P2-object-marching-cubes).
+
+Returns packed XYZ vertices (9 floats per triangle). The six tetrahedra of
+the cube share the same 6-split as marching cubes; each tetrahedron emits 0,
+1 or 2 triangles by linear edge interpolation.
+
+### `pub fn reflect_point(p: [f32; 3], n: [f32; 3], d: f32) -> [f32; 3]`
+
+Reflects a point across a plane with unit normal `n` at distance `d`
+(`Reflector`, P2-object-reflector).
+
+### `pub fn shadow_triangle( v0: [f32; 3], v1: [f32; 3], v2: [f32; 3], light_dir: [f32; 3], plane_y: f32, ) -> [[f32; 3]; 3]`
+
+Extrudes a triangle onto a horizontal plane at `y` for a planar shadow mesh
+(P2-object-shadow-mesh), given a directional light.
+
+### `pub fn value_noise2(x: f32, y: f32, seed: u32) -> f32`
+
+Bilinear value noise in `[0, 1]`, used by the terrain and water generators.
+
+### `pub fn water_height(x: f32, z: f32, time: f32, amplitude: f32, wavelength: f32) -> f32`
+
+Gerstner-style wave height for a water surface (P2-object-water).
 
 ## `pkg/blood3d/scene/frustum.blood`
 

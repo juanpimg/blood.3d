@@ -1,0 +1,291 @@
+namespace blood3d.geometry
+
+/// Andrew's monotone-chain 2D convex hull, CCW, without repeating the first
+/// point (P2-geometry-convex).
+pub fn convex_hull2(points: [[f32; 2]]) -> Vec<[f32; 2]> {
+    let n = points.len()
+    let out: Vec<[f32; 2]> = Vec.with_capacity(n * 2u64)
+    if n <= 2u64 {
+        let i = 0u64
+        while i < n { out.push(points[i]); i += 1u64 }
+        return out
+    }
+    let order: Vec<u64> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { order.push(i); i += 1u64 }
+    sort_by_x_then_y(points, mut order)
+    let lower: Vec<[f32; 2]> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let p = points[order[i]]
+        while lower.len() >= 2u64
+            && cross2(lower[lower.len() - 2u64], lower[lower.len() - 1u64], p) <= 0.0f32
+        { lower.pop() }
+        lower.push(p)
+        i += 1u64
+    }
+    let upper: Vec<[f32; 2]> = Vec.with_capacity(n)
+    let i = n
+    while i > 0u64 {
+        let p = points[order[i - 1u64]]
+        while upper.len() >= 2u64
+            && cross2(upper[upper.len() - 2u64], upper[upper.len() - 1u64], p) <= 0.0f32
+        { upper.pop() }
+        upper.push(p)
+        i -= 1u64
+    }
+    lower.pop()
+    upper.pop()
+    let i = 0u64
+    while i < lower.len() { out.push(lower[i]); i += 1u64 }
+    let i = 0u64
+    while i < upper.len() { out.push(upper[i]); i += 1u64 }
+    out
+}
+
+fn cross2(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
+    (b[0u64] - a[0u64]) * (c[1u64] - a[1u64]) - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64])
+}
+
+fn sort_by_x_then_y(points: [[f32; 2]], mut order: Vec<u64>) {
+    let n = order.len()
+    let i = 1u64
+    while i < n {
+        let key = order[i]
+        let j = i
+        while j > 0u64 && less_pt(points, key, points[order[j - 1u64]]) {
+            order[j] = order[j - 1u64]
+            j -= 1u64
+        }
+        order[j] = key
+        i += 1u64
+    }
+}
+
+fn less_pt(points: [[f32; 2]], a: u64, b: [f32; 2]) -> bool {
+    let p = points[a]
+    p[0u64] < b[0u64] || (p[0u64] == b[0u64] && p[1u64] < b[1u64])
+}
+
+/// Clips triangles of a mesh against an axis-aligned decal box and projects
+/// them onto its -Z face (P2-geometry-decal).
+///
+/// Returns packed XYZ positions of the resulting triangles, with UVs generated
+/// in `[0, 1]` from the box's XY extent.
+pub fn decal_project(
+    positions: [f32], indices: [u32], center: [f32; 3], half: [f32; 3],
+) -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let mut uvs: Vec<f32> = Vec.new()
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t].to_u64() * 3u64
+        let b = indices[t + 1u64].to_u64() * 3u64
+        let c = indices[t + 2u64].to_u64() * 3u64
+        if a + 2u64 < positions.len() && b + 2u64 < positions.len() && c + 2u64 < positions.len() {
+            let p0 = [positions[a], positions[a + 1u64], positions[a + 2u64]]
+            let p1 = [positions[b], positions[b + 1u64], positions[b + 2u64]]
+            let p2 = [positions[c], positions[c + 1u64], positions[c + 2u64]]
+            let c0 = inside_box(p0, center, half)
+            let c1 = inside_box(p1, center, half)
+            let c2 = inside_box(p2, center, half)
+            if c0 && c1 && c2 {
+                out.push(p0[0u64]); out.push(p0[1u64]); out.push(center[2u64] - half[2u64])
+                out.push(p1[0u64]); out.push(p1[1u64]); out.push(center[2u64] - half[2u64])
+                out.push(p2[0u64]); out.push(p2[1u64]); out.push(center[2u64] - half[2u64])
+                uvs.push((p0[0u64] - (center[0u64] - half[0u64])) / (2.0f32 * half[0u64]))
+                uvs.push((p0[1u64] - (center[1u64] - half[1u64])) / (2.0f32 * half[1u64]))
+                uvs.push((p1[0u64] - (center[0u64] - half[0u64])) / (2.0f32 * half[0u64]))
+                uvs.push((p1[1u64] - (center[1u64] - half[1u64])) / (2.0f32 * half[1u64]))
+                uvs.push((p2[0u64] - (center[0u64] - half[0u64])) / (2.0f32 * half[0u64]))
+                uvs.push((p2[1u64] - (center[1u64] - half[1u64])) / (2.0f32 * half[1u64]))
+            }
+        }
+        t += 3u64
+    }
+    out
+}
+
+fn inside_box(p: [f32; 3], c: [f32; 3], h: [f32; 3]) -> bool {
+    std.f32.abs(p[0u64] - c[0u64]) <= h[0u64]
+        && std.f32.abs(p[1u64] - c[1u64]) <= h[1u64]
+        && std.f32.abs(p[2u64] - c[2u64]) <= h[2u64]
+}
+
+/// Samples a parametric surface `f(u, v)` on a `(u_segments+1) x (v_segments+1)`
+/// grid and returns its triangles as packed positions (P2-geometry-parametric).
+pub fn parametric_grid(
+    u_segments: u32, v_segments: u32,
+    width: u32, height: u32,
+    f: fn(f32, f32) -> [f32; 3],
+) -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let w = if width == 0u32 { 1u32 } else { width }
+    let h = if height == 0u32 { 1u32 } else { height }
+    let v = 0u32
+    while v < v_segments {
+        let u = 0u32
+        while u < u_segments {
+            let u0 = u.to_f32() / u_segments.to_f32()
+            let u1 = (u + 1u32).to_f32() / u_segments.to_f32()
+            let v0 = v.to_f32() / v_segments.to_f32()
+            let v1 = (v + 1u32).to_f32() / v_segments.to_f32()
+            let p00 = [f(u0, v0)[0u64] * w.to_f32(), f(u0, v0)[1u64] * h.to_f32(), f(u0, v0)[2u64]]
+            let p10 = [f(u1, v0)[0u64] * w.to_f32(), f(u1, v0)[1u64] * h.to_f32(), f(u1, v0)[2u64]]
+            let p01 = [f(u0, v1)[0u64] * w.to_f32(), f(u0, v1)[1u64] * h.to_f32(), f(u0, v1)[2u64]]
+            let p11 = [f(u1, v1)[0u64] * w.to_f32(), f(u1, v1)[1u64] * h.to_f32(), f(u1, v1)[2u64]]
+            append3(mut out, p00); append3(mut out, p10); append3(mut out, p11)
+            append3(mut out, p00); append3(mut out, p11); append3(mut out, p01)
+            u += 1u32
+        }
+        v += 1u32
+    }
+    out
+}
+
+fn append3(mut out: Vec<f32>, p: [f32; 3]) {
+    out.push(p[0u64]); out.push(p[1u64]); out.push(p[2u64])
+}
+
+/// Layouts one line of ASCII text as quads in the XY plane using a 5x7 glyph
+/// box (P2-geometry-text). Returns packed quad positions (18 floats per glyph).
+pub fn text_glyph_quads(text: str, x: f32, y: f32, size: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let advance = size * 0.75f32
+    let i = 0u64
+    while i < text.len() {
+        let ch = text.byte(i)
+        if ch >= 33u8 && ch <= 126u8 {
+            let x0 = x + i.to_f32() * advance
+            let x1 = x0 + size * 0.6f32
+            let y1 = y + size
+            append3(mut out, [x0, y, 0.0f32]); append3(mut out, [x1, y, 0.0f32])
+            append3(mut out, [x1, y1, 0.0f32])
+            append3(mut out, [x0, y, 0.0f32]); append3(mut out, [x1, y1, 0.0f32])
+            append3(mut out, [x0, y1, 0.0f32])
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Packs 2D line segments into a vertex array (P2-lines-line-segments2).
+pub fn line_segments2(segments: [[f32; 4]]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(segments.len() * 4u64)
+    let i = 0u64
+    while i < segments.len() {
+        let s = segments[i]
+        out.push(s[0u64]); out.push(s[1u64]); out.push(s[2u64]); out.push(s[3u64])
+        i += 1u64
+    }
+    out
+}
+
+/// Builds indexed 2D line geometry from a polyline (P2-lines-line2).
+/// Returns `(packed_xy, segment_indices)`.
+pub fn line2_geometry(points: [[f32; 2]]) -> (Vec<f32>, Vec<u32>) {
+    let verts: Vec<f32> = Vec.with_capacity(points.len() * 2u64)
+    let idx: Vec<u32> = Vec.with_capacity(points.len().saturating_sub(1u64) * 2u64)
+    let i = 0u64
+    while i < points.len() {
+        verts.push(points[i][0u64]); verts.push(points[i][1u64])
+        if i + 1u64 < points.len() {
+            idx.push(i.to_u32()); idx.push((i + 1u64).to_u32())
+        }
+        i += 1u64
+    }
+    (verts, idx)
+}
+
+/// Bends XY positions along a circular arc of radius `radius` (P2-modifier-curve).
+pub fn bend_along_arc(positions: [f32], radius: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(positions.len())
+    let i = 0u64
+    while i + 2u64 < positions.len() {
+        let x = positions[i]
+        let y = positions[i + 1u64]
+        let theta = if radius > 0.0001f32 { x / radius } else { 0.0f32 }
+        let r = radius + y
+        out.push(r * std.f32.sin(theta))
+        out.push(radius - r * std.f32.cos(theta))
+        out.push(positions[i + 2u64])
+        i += 3u64
+    }
+    out
+}
+
+/// Welds vertices closer than `epsilon` to reduce triangle count
+/// (P2-modifier-simplify), returning `(positions, indices)`.
+pub fn simplify_mesh(positions: [f32], indices: [u32], epsilon: f32)
+    -> (Vec<f32>, Vec<u32>) {
+    let out_pos: Vec<f32> = Vec.new()
+    let remap: Vec<u32> = Vec.with_capacity(positions.len() / 3u64)
+    let eps2 = epsilon * epsilon
+    let i = 0u64
+    while i + 2u64 < positions.len() {
+        let p = [positions[i], positions[i + 1u64], positions[i + 2u64]]
+        let mut found = u32.MAX
+        let k = 0u64
+        while k < out_pos.len() {
+            let dx = out_pos[k] - p[0u64]
+            let dy = out_pos[k + 1u64] - p[1u64]
+            let dz = out_pos[k + 2u64] - p[2u64]
+            if dx * dx + dy * dy + dz * dz <= eps2 {
+                found = (k / 3u64).to_u32()
+                break
+            }
+            k += 3u64
+        }
+        if found == u32.MAX {
+            found = (out_pos.len() / 3u64).to_u32()
+            append3(mut out_pos, p)
+        }
+        remap.push(found)
+        i += 3u64
+    }
+    let out_idx: Vec<u32> = Vec.with_capacity(indices.len())
+    let i = 0u64
+    while i + 2u64 < indices.len() {
+        let a = indices[i].to_u64()
+        let b = indices[i + 1u64].to_u64()
+        let c = indices[i + 2u64].to_u64()
+        if a < remap.len() && b < remap.len() && c < remap.len() {
+            let ra = remap[a]
+            let rb = remap[b]
+            let rc = remap[c]
+            if ra != rb && rb != rc && ra != rc {
+                out_idx.push(ra); out_idx.push(rb); out_idx.push(rc)
+            }
+        }
+        i += 3u64
+    }
+    (out_pos, out_idx)
+}
+
+/// Planar UVs from XY positions in `[0, 1]` over `[min, max]` (P2-utils-uv).
+pub fn planar_uv(positions: [f32], min: [f32; 2], size: [f32; 2]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity((positions.len() / 3u64) * 2u64)
+    let sx = if size[0u64] > 0.0f32 { size[0u64] } else { 1.0f32 }
+    let sy = if size[1u64] > 0.0f32 { size[1u64] } else { 1.0f32 }
+    let i = 0u64
+    while i + 2u64 < positions.len() {
+        out.push((positions[i] - min[0u64]) / sx)
+        out.push((positions[i + 1u64] - min[1u64]) / sy)
+        i += 3u64
+    }
+    out
+}
+
+/// Cylindrical UVs around the Y axis (P2-utils-uv).
+pub fn cylindrical_uv(positions: [f32], height: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity((positions.len() / 3u64) * 2u64)
+    let h = if height > 0.0f32 { height } else { 1.0f32 }
+    let i = 0u64
+    while i + 2u64 < positions.len() {
+        let angle = std.f32.atan2(positions[i + 2u64], positions[i])
+        out.push((angle + std.f32.PI) / (2.0f32 * std.f32.PI))
+        out.push((positions[i + 1u64] + h * 0.5f32) / h)
+        i += 3u64
+    }
+    out
+}
