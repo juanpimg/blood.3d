@@ -1,0 +1,120 @@
+namespace blood3d.core
+
+/// Axis-aligned 2D bounding box (`Box2`).
+@derive(Copy, Eq, Show)
+pub struct Box2 {
+    /// Minimum `(x, y)` corner.
+    pub min: [f32; 2]
+    /// Maximum `(x, y)` corner.
+    pub max: [f32; 2]
+}
+
+/// Expands `b` to include point `p`.
+pub fn Box2.expand(mut b: Box2, p: [f32; 2]) {
+    if p[0] < b.min[0] { b.min[0] = p[0] }
+    if p[1] < b.min[1] { b.min[1] = p[1] }
+    if p[0] > b.max[0] { b.max[0] = p[0] }
+    if p[1] > b.max[1] { b.max[1] = p[1] }
+}
+
+/// True when `p` lies inside `[b.min, b.max]`.
+pub fn Box2.contains(b: Box2, p: [f32; 2]) -> bool {
+    p[0] >= b.min[0] && p[0] <= b.max[0] && p[1] >= b.min[1] && p[1] <= b.max[1]
+}
+
+/// Width and height of `b`.
+pub fn Box2.size(b: Box2) -> [f32; 2] {
+    [b.max[0] - b.min[0], b.max[1] - b.min[1]]
+}
+
+/// Cylindrical coordinates `(radius, theta, y)` (`Cylindrical`).
+@derive(Copy, Eq, Show)
+pub struct Cylindrical {
+    /// Radial distance from the Y axis.
+    pub radius: f32
+    /// Azimuthal angle around Y in radians.
+    pub theta: f32
+    /// Vertical height along Y.
+    pub y: f32
+}
+
+/// Converts cylindrical coordinates to Cartesian `(x, y, z)`.
+pub fn Cylindrical.to_cartesian(c: Cylindrical) -> [f32; 3] {
+    [c.radius * mathdet.sin(c.theta), c.y, c.radius * mathdet.cos(c.theta)]
+}
+
+/// Spherical coordinates `(radius, phi, theta)` (`Spherical`).
+@derive(Copy, Eq, Show)
+pub struct Spherical {
+    /// Radial distance from the origin.
+    pub radius: f32
+    /// Polar angle from `+Y` in radians.
+    pub phi: f32
+    /// Azimuthal angle around Y in radians.
+    pub theta: f32
+}
+
+/// Converts spherical coordinates to Cartesian `(x, y, z)`.
+pub fn Spherical.to_cartesian(s: Spherical) -> [f32; 3] {
+    let sin_phi = mathdet.sin(s.phi) * s.radius
+    [sin_phi * mathdet.sin(s.theta), mathdet.cos(s.phi) * s.radius, sin_phi * mathdet.cos(s.theta)]
+}
+
+/// 3D finite line segment `[start, end]` (`Line3`).
+@derive(Copy, Eq, Show)
+pub struct Line3 {
+    /// Start point.
+    pub start: [f32; 3]
+    /// End point.
+    pub end: [f32; 3]
+}
+
+/// Length of `line`.
+pub fn Line3.length(line: Line3) -> f32 {
+    let dx = line.end[0] - line.start[0]
+    let dy = line.end[1] - line.start[1]
+    let dz = line.end[2] - line.start[2]
+    std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+}
+
+/// Closest point on the finite segment `line` to `point`.
+pub fn Line3.closest_point(line: Line3, point: [f32; 3]) -> [f32; 3] {
+    let sx = line.end[0] - line.start[0]
+    let sy = line.end[1] - line.start[1]
+    let sz = line.end[2] - line.start[2]
+    let denom = sx * sx + sy * sy + sz * sz
+    if denom <= 1.0e-12f32 { return line.start }
+    let t_raw = ((point[0] - line.start[0]) * sx
+        + (point[1] - line.start[1]) * sy
+        + (point[2] - line.start[2]) * sz) / denom
+    let t = if t_raw < 0.0f32 { 0.0f32 } else if t_raw > 1.0f32 { 1.0f32 } else { t_raw }
+    [line.start[0] + sx * t, line.start[1] + sy * t, line.start[2] + sz * t]
+}
+
+/// 9-band RGB spherical harmonics irradiance probe (`SphericalHarmonics3`).
+@derive(Copy, Eq, Show)
+pub struct SphericalHarmonics3 {
+    /// Packed RGB coefficients (`9 * 3 = 27` floats).
+    pub coeffs: [f32; 27]
+}
+
+/// Zero-initialized `SphericalHarmonics3`.
+pub fn SphericalHarmonics3.zero() -> SphericalHarmonics3 {
+    SphericalHarmonics3 { coeffs: [0.0f32; 27] }
+}
+
+/// Evaluates diffuse irradiance along unit normal `n`.
+pub fn SphericalHarmonics3.get_irradiance(sh: SphericalHarmonics3, n: [f32; 3]) -> [f32; 3] {
+    let x = n[0]; let y = n[1]; let z = n[2]
+    let c0 = 0.886227f32
+    let c1 = 2.0f32 * 0.511664f32
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let v = sh.coeffs[ch] * c0
+            + (sh.coeffs[3u64 + ch] * y + sh.coeffs[6u64 + ch] * z + sh.coeffs[9u64 + ch] * x) * c1
+        out[ch] = if v > 0.0f32 { v } else { 0.0f32 }
+        ch += 1u64
+    }
+    out
+}
