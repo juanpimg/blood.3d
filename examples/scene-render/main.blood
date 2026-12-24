@@ -30,7 +30,7 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let height = dim(args.get_cloned(2u64), 360u32)
 
     // 1. Framebuffer, supersampled when asked (SSAA is the CPU answer to MSAA).
-    let ss_arg = if args.get_cloned(3u64) is .Some(t) { std.num.parse_u64(t) ?? 1u64 } else { 1u64 }
+    let ss_arg = if args.get_view(3u64) is .Some(t) { std.num.parse_u64(t) ?? 1u64 } else { 1u64 }
     let ss = blood3d.render.cpu.Supersample.new(ss_arg.to_u32())
     let (sw, sh) = ss.scaled_size(width, height)
     let fb = blood3d.render.cpu.Framebuffer.new(sw, sh) ?? return 1u8

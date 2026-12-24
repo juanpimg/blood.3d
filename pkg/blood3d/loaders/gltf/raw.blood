@@ -89,7 +89,7 @@ pub struct RawAccessor {
 }
 
 /// Una buffer view: un rango del BIN.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawView {
     /// Byte offset inside the BIN chunk.
     pub byteOffset: Option<u64> = .None
@@ -100,7 +100,7 @@ pub struct RawView {
 }
 
 /// Los atributos de una primitiva.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawAttributes {
     /// Position accessor.
     pub POSITION: Option<u32> = .None
@@ -115,7 +115,7 @@ pub struct RawAttributes {
 }
 
 /// Un morph target de una primitiva.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawMorphTarget {
     /// Position delta accessor.
     pub POSITION: Option<u32> = .None
@@ -250,7 +250,7 @@ pub struct RawImage {
 }
 
 /// Una textura: fuente y sampler.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawTexture {
     /// Index into `images`.
     pub source: Option<u32> = .None
@@ -259,7 +259,7 @@ pub struct RawTexture {
 }
 
 /// Un sampler: filtros y wrap.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawSampler {
     /// Magnification filter (`9728` nearest, `9729` linear).
     pub magFilter: Option<u32> = .None
@@ -296,7 +296,7 @@ pub struct RawEmissiveStrength {
 }
 
 /// Extensiones de un material.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawMaterialExt {
     /// Presencia de `KHR_materials_unlit`.
     pub KHR_materials_unlit: Option<RawEmpty> = .None
@@ -305,14 +305,14 @@ pub struct RawMaterialExt {
 }
 
 /// Un buffer declarado por el fichero.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawBuffer {
     /// Its length in bytes.
     pub byteLength: u64 = 0u64
 }
 
 /// Un objeto JSON vacío, para marcar una extensión presente.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct RawEmpty {
     /// Ignored.
     pub unused: Option<bool> = .None

@@ -64,35 +64,44 @@ pub fn Action.advance(mut a: Action, dt: f32, duration: f32) {
     if a.paused || a.finished { return }
     if !finite(dt) || dt < 0.0f32 { return }
     if !finite(duration) || duration <= 0.0f32 { return }
-    let next = a.time + dt * a.time_scale
+    let next = a.time.to_f64() + (dt.to_f64() * a.time_scale.to_f64())
+    if !finite64(next) { return }
+    let dur = duration.to_f64()
     match a.loop_mode {
         .Once => {
-            if next >= duration {
+            if next >= dur {
                 a.time = duration
                 a.finished = true
-            } else if next <= 0.0f32 && a.time_scale < 0.0f32 {
+            } else if next <= 0.0f64 && a.time_scale < 0.0f32 {
                 a.time = 0.0f32
                 a.finished = true
             } else {
-                a.time = if next < 0.0f32 { 0.0f32 } else { next }
+                a.time = if next < 0.0f64 { 0.0f32 } else { next.to_f32() }
             }
         }
         .Repeat => {
-            if next >= duration || next < 0.0f32 {
-                let shifted = next - duration * (next / duration).to_i32().to_f32()
-                a.time = if shifted < 0.0f32 { shifted + duration } else { shifted }
+            if next >= dur || next < 0.0f64 {
+                // f64 floor modulo avoids i32 overflow on extreme finite dt.
+                let k = std.f64.floor(next / dur)
+                let wrapped = if finite64(k) { next - k * dur } else { 0.0f64 }
+                let t = wrapped.to_f32()
+                a.time = if t < 0.0f32 || t >= duration { 0.0f32 } else { t }
             } else {
-                a.time = next
+                a.time = next.to_f32()
             }
         }
         .PingPong => {
-            let period = duration * 2.0f32
+            let period = dur * 2.0f64
             let m = next
-            if m >= period || m < 0.0f32 {
-                let shifted = m - period * (m / period).to_i32().to_f32()
-                m = if shifted < 0.0f32 { shifted + period } else { shifted }
+            if m >= period || m < 0.0f64 {
+                let k = std.f64.floor(m / period)
+                let wrapped = if finite64(k) { m - k * period } else { 0.0f64 }
+                m = wrapped
             }
-            a.time = if m > duration { period - m } else { m }
+            let t = m.to_f32()
+            let p = period.to_f32()
+            let folded = if t > duration { p - t } else { t }
+            a.time = if folded < 0.0f32 || folded > duration { 0.0f32 } else { folded }
         }
     }
 }
@@ -241,16 +250,30 @@ pub fn blend_sample(a: Sample, b: Sample, alpha: f32) -> Sample {
 }
 
 /// Blends an additive sample onto a base sample scaled by `weight`.
+///
+/// Rotations compose by Hamilton product with a shortest-path scaled delta
+/// `slerp(identity, delta, weight)`; all other paths blend linearly.
 pub fn add_sample(base: Sample, delta: Sample, weight: f32) -> Sample {
     let w = if finite(weight) { weight } else { 0.0f32 }
-    let out = [
-        base.value[0u64] + delta.value[0u64] * w,
-        base.value[1u64] + delta.value[1u64] * w,
-        base.value[2u64] + delta.value[2u64] * w,
-        base.value[3u64] + delta.value[3u64] * w,
-    ]
-    if base.path == Path.Rotation { normalize_quat(mut out) }
-    Sample { path: base.path, value: out }
+    if base.path == Path.Rotation {
+        let qb = math.Quat.from_xyzw(base.value[0u64], base.value[1u64],
+                                     base.value[2u64], base.value[3u64])
+        let qd = math.Quat.from_xyzw(delta.value[0u64], delta.value[1u64],
+                                     delta.value[2u64], delta.value[3u64])
+        let step = math.Quat.slerp(math.Quat.IDENTITY, qd, w)
+        let q = math.Quat.mul(qb, step).normalize_or_identity()
+        Sample { path: base.path, value: [q.x, q.y, q.z, q.w] }
+    } else {
+        Sample {
+            path: base.path,
+            value: [
+                base.value[0u64] + delta.value[0u64] * w,
+                base.value[1u64] + delta.value[1u64] * w,
+                base.value[2u64] + delta.value[2u64] * w,
+                base.value[3u64] + delta.value[3u64] * w,
+            ],
+        }
+    }
 }
 
 /// Evaluates `m` over `clips` into pre-allocated `out` (one blended sample per

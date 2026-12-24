@@ -1,6 +1,11 @@
 # AGENTS · blood3d.loaders.gltf
 
-Cargador glTF 2.0 (GLB) en Blood puro, sin FFI.
+Cargador glTF 2.0 (GLB) en Blood puro, sin FFI ni `std.sys` en código de
+producción: solo procesa bytes ya en memoria (`decode`). El streaming desde
+fichero (`decode_file`, ventana deslizante de 1 MiB) vive en
+`blood3d.loaders.io`, que depende de este paquete y reutiliza sus helpers
+`pub` de validación de accessors; **esta dirección es la única permitida**,
+sin dependencia de vuelta (ni en `test_deps`).
 
 ## Qué soporta
 
@@ -45,6 +50,7 @@ python3 tools/gen-skinned-glb.py pkg/blood3d/loaders/gltf/corpus/skinned.glb
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
 blood test pkg/blood3d/loaders/gltf
+blood test pkg/blood3d/loaders/io
 ```
 
 ## Deuda conocida

@@ -16,7 +16,10 @@ Estado puro de cámara e interacción. Manual para una sesión de IA.
    ignora. Hay un barrido determinista de 200 000 eventos que lo prueba.
 2. `distance` siempre en `[min_distance, max_distance]` y `> 0`.
 3. `pitch` en `[-max_polar, max_polar]`: la cámara nunca cruza los polos.
-4. `yaw` se envuelve a `[-PI, PI]` para no perder precisión.
+4. `yaw` se envuelve a `[-PI, PI]` mediante reducción `f64.floor` repetida
+   (sin desbordamiento para ángulos extremos) para no perder precisión.
+   `.Reset` restaura la pose completa de `new()` (incluido `target`, `position`,
+   botones y teclas mantenidas).
 5. `apply` **no muta la cámara**: devuelve un `CameraDelta`; el dueño de la
    escena decide si marca el nodo sucio.
 6. 0 asignaciones en el camino caliente (`@budget` en `orbit_hot_path`).

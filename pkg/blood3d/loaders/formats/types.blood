@@ -67,27 +67,58 @@ fn parse_u64_ascii(s: str) -> Option<u64> {
     while i < s.len() {
         let b = s.byte(i)
         if b < 48u8 || b > 57u8 { return .None }
-        acc = acc * 10u64 + (b - 48u8).to_u64()
+        acc = digit_u64(acc, (b - 48u8).to_u64()) ?? return .None
         i += 1u64
     }
     .Some(acc)
 }
 
-/// Parses an ASCII signed integer (`i64`).
+/// Accumulates one decimal digit into `acc` with checked `u64` arithmetic.
+fn digit_u64(acc: u64, d: u64) -> Option<u64> {
+    try {
+        let t = std.u64.checked_mul(acc, 10u64)?
+        let s = std.u64.checked_add(t, d)?
+        .Some(s)
+    } catch {
+        std.Overflow => .None
+    }
+}
+
+/// Accumulates one decimal digit into `acc` with checked `i32` arithmetic.
+fn digit_i32(acc: i32, d: i32) -> Option<i32> {
+    try {
+        let t = std.i32.checked_mul(acc, 10i32)?
+        let s = std.i32.checked_add(t, d)?
+        .Some(s)
+    } catch {
+        std.Overflow => .None
+    }
+}
+
+/// Parses an ASCII signed integer (`i64`), including `i64::MIN`.
 fn parse_i64_ascii(s: str) -> Option<i64> {
     if s.len() == 0u64 { return .None }
     let neg = s.byte(0u64) == 45u8
     let start = if neg || s.byte(0u64) == 43u8 { 1u64 } else { 0u64 }
     if start >= s.len() { return .None }
-    let acc = 0i64
+    let max_mag = std.i64.MAX.to_u64()
+    let limit = if neg { max_mag + 1u64 } else { max_mag }
+    let acc = 0u64
     let i = start
     while i < s.len() {
         let b = s.byte(i)
         if b < 48u8 || b > 57u8 { return .None }
-        acc = acc * 10i64 + (b - 48u8).to_i64()
+        let next = digit_u64(acc, (b - 48u8).to_u64()) ?? return .None
+        if next > limit { return .None }
+        acc = next
         i += 1u64
     }
-    .Some(if neg { -acc } else { acc })
+    if neg {
+        if acc == max_mag + 1u64 { return .Some(std.i64.MIN) }
+        .Some(-(acc.to_i64()))
+    } else {
+        .Some(acc.to_i64())
+    }
 }
 
 /// Parses an ASCII floating-point number (optional sign, fraction, exponent).
@@ -124,7 +155,7 @@ fn parse_f32_ascii(s: str) -> Option<f32> {
         let exp = 0i32
         let ed = 0u64
         while i < n && s.byte(i) >= 48u8 && s.byte(i) <= 57u8 {
-            exp = exp * 10i32 + (s.byte(i) - 48u8).to_i32()
+            exp = digit_i32(exp, (s.byte(i) - 48u8).to_i32()) ?? return .None
             ed += 1u64
             i += 1u64
         }

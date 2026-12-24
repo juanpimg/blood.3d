@@ -4,5 +4,6 @@ Package {
     entry: "asset_peak.main"
     deps: [
         Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../../pkg/blood3d/loaders/gltf" } }
+        Dep { name: "blood3d.loaders.io", source: .Path { path: "../../pkg/blood3d/loaders/io" } }
     ]
 }

@@ -89,6 +89,26 @@ test "scene: an invisible node never reaches the list" {
     assert list.len() == 0u64
 }
 
+test "scene: an invisible ancestor hides a visible descendant mesh" {
+    let s = blood3d.scene.Scene.new(7u32)
+    let root = blood3d.scene.Scene.root(s)
+    let group = blood3d.scene.Scene.add_group(mut s, root, "group", blood3d.scene.NodeDesc {}) ?? return
+    let node = blood3d.scene.Scene.add_mesh(mut s, group, "mesh", blood3d.scene.NodeDesc {}) ?? return
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let _ = blood3d.scene.Scene.set_visible(mut s, group, false)
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let stats = build_scene_list(mut list, s, draws, geos, mats, cam(), ListOptions {})
+    assert stats.considered == 1u64
+    assert stats.hidden == 1u64
+    assert stats.kept == 0u64
+    assert list.len() == 0u64
+}
+
 test "scene: a node outside the camera layers is filtered" {
     let (scene, node) = one_mesh_scene()
     let geos = blood3d.geometry.GeometryStore.new()

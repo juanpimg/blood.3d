@@ -60,4 +60,8 @@ libera hasta `gc`, el presupuesto excedido da `Option.None` y nunca trapa, y
 pasa del límite en 200 secuencias de create/retain/release/gc.
 
 - `dynamic.blood`: `CanvasTexture` y `VideoTexture` con revisiones y dirty
-  tracking determinista (T-02, T-06).
+  tracking determinista (T-02, T-06). `fill_rect` recorta en `u64` (sin
+  desbordar `x + w` ni `y + h` con `std.u32.MAX`). `push_frame` valida en u64
+  con `checked_mul`/`checked_add` que `src.len() >= (h-1)*row_stride + w*4`
+  **antes** de escribir ningún píxel: un frame truncado o un `row_stride`
+  extremo devuelve `false` dejando `pixels`, `frame` y `dirty` intactos.

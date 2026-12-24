@@ -54,6 +54,64 @@ test "gpu: identical pipeline keys are cached, distinct ones are not" {
     assert GpuResources.pipeline_count(res) == 2u64
 }
 
+test "gpu: pipeline key derives blend and cull from item flags, not pass bits" {
+    let res = GpuResources.new(Limits.new())
+    let rec = FrameRecording.new(8u64)
+    let base = blood3d.render.DrawItem {
+        node: blood3d.core.Handle.new(1u32, 1u32),
+        geometry: blood3d.core.Handle.new(2u32, 1u32),
+        material: blood3d.core.Handle.new(3u32, 1u32),
+        index_start: 0u32, index_count: 3u32, instance_start: 0u32,
+        instance_count: 1u32, key: 1u64,
+        flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+    }
+    // All three share pass 0 and render_order 0; only item flags differ.
+    let opaque = base.with_pass(blood3d.render.PASS_OPAQUE)
+    let transparent = opaque.with_flag(blood3d.render.DRAW_TRANSPARENT, true)
+    let no_cull = opaque.with_flag(blood3d.render.DRAW_CULL_NONE, true)
+    let l = blood3d.render.RenderList.new(1u64)
+    blood3d.render.RenderList.push(mut l, opaque)
+    blood3d.render.RenderList.push(mut l, transparent)
+    blood3d.render.RenderList.push(mut l, no_cull)
+    record(mut rec, l, mut res, 1u64)
+    assert rec.len() == 3u64
+    assert GpuResources.pipeline_count(res) == 3u64
+    assert res.pipelines[0u64].key.blend == 0u32
+    assert res.pipelines[0u64].key.cull == 1u32
+    assert res.pipelines[1u64].key.blend == 1u32
+    assert res.pipelines[1u64].key.cull == 1u32
+    assert res.pipelines[2u64].key.blend == 0u32
+    assert res.pipelines[2u64].key.cull == 0u32
+}
+
+test "gpu: a different render_order in the same pass does not change the pipeline key" {
+    let res = GpuResources.new(Limits.new())
+    let rec = FrameRecording.new(8u64)
+    let base = blood3d.render.DrawItem {
+        node: blood3d.core.Handle.new(1u32, 1u32),
+        geometry: blood3d.core.Handle.new(2u32, 1u32),
+        material: blood3d.core.Handle.new(3u32, 1u32),
+        index_start: 0u32, index_count: 3u32, instance_start: 0u32,
+        instance_count: 1u32, key: 1u64,
+        flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+    }
+    let l = blood3d.render.RenderList.new(1u64)
+    blood3d.render.RenderList.push(mut l, base)
+    blood3d.render.RenderList.push(mut l, base.with_render_order(5i16))
+    record(mut rec, l, mut res, 1u64)
+    assert rec.len() == 2u64
+    assert GpuResources.pipeline_count(res) == 1u64
+    assert rec.pipeline_switches() == 0u64
+}
+
+test "gpu: add_texture accounts for every mip level" {
+    let res = GpuResources.new(Limits.new())
+    let _ = GpuResources.add_texture(mut res, 16u32, 16u32, 3u32) ?? return
+    // 16x16 + 8x8 + 4x4 texels at 4 B/texel = 1024 + 256 + 64.
+    assert GpuResources.bytes(res) == 1344u64
+    assert GpuResources.close(mut res) == 1344u64
+}
+
 test "gpu: pipeline switches count only real changes" {
     // Three items, one pipeline: no switch after the first draw.
     let res = GpuResources.new(Limits.new())

@@ -25,7 +25,7 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-find . -name package.blood -not -path '*/.blood/*' | sort > "$tmp/manifests"
+find . -name package.blood -not -path '*/.blood/*' | LC_ALL=C sort > "$tmp/manifests"
 
 : > "$tmp/rows"
 while IFS= read -r file; do
@@ -156,7 +156,7 @@ awk -F '\t' '
         exit bad ? 1 : 0
     }
 ' "$META" "$tmp/rows" > "$tmp/joined"
-sort -t '	' -k1,1 "$tmp/joined" > "$tmp/table"
+LC_ALL=C sort -t '	' -k1,1 "$tmp/joined" > "$tmp/table"
 
 {
     printf '# Paquetes\n\n'

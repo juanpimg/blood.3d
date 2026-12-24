@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 114 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 121 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/renderer.blood`
 
@@ -232,6 +232,24 @@ Largest value the 24-bit depth field holds.
 Item flag: the item was culled by this list build and must be skipped by
 the backend without being counted as a draw.
 
+### `pub const DRAW_CULL_FRONT: u32`
+
+Item flag: cull front faces (the `Cull.Front` state).
+
+### `pub const DRAW_CULL_MASK: u32`
+
+Mask of the two cull-state bits inside `item_flags()`.
+
+### `pub const DRAW_CULL_NONE: u32`
+
+Item flag: draw both sides (the `Cull.None` state).
+
+Zero cull bits mean `Cull.Back`, the material default.
+
+### `pub const DRAW_CULL_SHIFT: u32`
+
+Shift of the two cull-state bits inside `item_flags()`.
+
 ### `pub const DRAW_DEPTH_WRITE: u32`
 
 Item flag: the draw writes depth.
@@ -322,6 +340,16 @@ depth lives (it is not duplicated in a field).
 - `material`: The material drawn with (opaque handle of a `material.MaterialId`).
 - `node`: The node that owns this draw (opaque handle of a `scene.NodeId`).
 
+### `pub fn DrawItem.blend_mode(i: DrawItem) -> u32`
+
+Blend state code of `i` (`0` = opaque, `1` = alpha blended), matching
+`GlStateCache.blend_mode`.
+
+### `pub fn DrawItem.cull_mode(i: DrawItem) -> u32`
+
+Cull state code of `i` (`0` = off, `1` = back, `2` = front), matching
+`GlStateCache.cull_mode`. Zero cull bits mean back-face culling.
+
 ### `pub fn DrawItem.has_flag(i: DrawItem, flag: u32) -> bool`
 
 True when every bit of `flag` is set in `i`'s item flags.
@@ -345,6 +373,10 @@ Pass of `i`, from the low byte of its flags.
 ### `pub fn DrawItem.render_order(i: DrawItem) -> i16`
 
 `render_order` of `i`, from bits 8..24 of its flags (may be negative).
+
+### `pub fn DrawItem.with_cull_mode(i: DrawItem, mode: u32) -> DrawItem`
+
+A copy of `i` with cull state code `mode` (`0` = off, `1` = back, `2` = front).
 
 ### `pub fn DrawItem.with_flag(i: DrawItem, flag: u32, on: bool) -> DrawItem`
 

@@ -27,3 +27,33 @@ test "m13: capture_meta_json and parse_headless_args" {
     assert parsed.out_path == "out.png"
     assert parsed.force_software == true
 }
+
+test "m13: capture_meta_json escapes quotes, backslashes and control characters" {
+    let meta = CaptureMeta {
+        backend: "cpu\"\\",
+        driver: "swift\"shader\\vulkan\n\r\t\x01",
+        format: "rgba8-\"srgb\"",
+        width: 320u32,
+        height: 180u32,
+        frame: 7u32,
+        seed: 9007199254740993u64,
+    }
+    let js = capture_meta_json(meta)
+    assert js.contains("\\\"")
+    assert js.contains("\\\\")
+    assert js.contains("\\n")
+    assert js.contains("\\r")
+    assert js.contains("\\t")
+    assert js.contains("\\u0001")
+    let back = std.json.decode<CaptureMeta>(js) ?? return
+    assert back == meta
+}
+
+test "m13: --frame saturates u64 values above u32.MAX" {
+    let cli = parse_headless_args(["--frame", "4294967296"])
+    assert cli.frame == std.u32.MAX
+    let huge = parse_headless_args(["--frame", "18446744073709551615"])
+    assert huge.frame == std.u32.MAX
+    let exact = parse_headless_args(["--frame", "4294967295"])
+    assert exact.frame == std.u32.MAX
+}

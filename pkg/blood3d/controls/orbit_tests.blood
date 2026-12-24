@@ -162,3 +162,39 @@ priv fn orbit_hot_path(mut o: Orbit) -> f32 {
     let _ = o.apply(.Tick { dt: 1.0 / 60.0 }, b)
     o.pose().position.z
 }
+
+test "controls regression: extreme rotations keep yaw in [-PI, PI]" {
+    let o = Orbit.new()
+    let i = 0u64
+    while i < 100u64 {
+        o.rotate(1.0e10f32, 0.0f32)
+        assert o.yaw() >= -std.f32.PI && o.yaw() <= std.f32.PI
+        o.rotate(1.0e30f32, 0.0f32)
+        assert o.yaw() >= -std.f32.PI && o.yaw() <= std.f32.PI
+        o.rotate(-1.0e30f32, 0.0f32)
+        assert o.yaw() >= -std.f32.PI && o.yaw() <= std.f32.PI
+        i += 1u64
+    }
+    o.rotate(std.f32.MAX, 0.0f32)
+    assert o.yaw() >= -std.f32.PI && o.yaw() <= std.f32.PI
+    o.rotate(-std.f32.MAX, 0.0f32)
+    assert o.yaw() >= -std.f32.PI && o.yaw() <= std.f32.PI
+    assert finite(o.pose().position.x)
+}
+
+test "controls regression: reset restores target, pose and pointer state" {
+    let o = Orbit.new()
+    let _ = o.apply(.PointerButton { x: 0.5, y: 0.5, pressed: true, button: 2u8 }, Bindings {})
+    let _ = o.apply(.PointerMove { x: 0.8, y: 0.4 }, Bindings {})
+    let _ = o.apply(.Wheel { delta: -2.0 }, Bindings {})
+    assert o.target().length() > 0.0f32
+    assert o.distance() != 5.0f32
+    let d = o.apply(.Reset, Bindings {})
+    assert d.changed
+    assert o.target() == math.Vec3.ZERO
+    assert o.pose() == Orbit.new().pose()
+    // No button is held after reset.
+    let moved = o.apply(.PointerMove { x: 0.9, y: 0.9 }, Bindings {})
+    assert !moved.changed
+    assert o.yaw() == 0.0f32
+}

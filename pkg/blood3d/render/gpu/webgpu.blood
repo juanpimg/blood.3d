@@ -1,5 +1,12 @@
 namespace blood3d.render.gpu
 
+/// Bytes per instance in the packed mat4 instance stream of an indexed draw.
+///
+/// WebGPU has no per-draw instance-count limit tied to
+/// `maxStorageBuffersPerShaderStage`; instance data is bounded by
+/// `maxBufferSize` instead.
+pub const WEBGPU_INSTANCE_STRIDE_BYTES: u64 = 64u64
+
 /// Limits a WebGPU adapter reports at `requestAdapter`/`requestDevice`.
 @derive(Copy, Eq, Show)
 pub struct WebGpuLimits {
@@ -99,8 +106,10 @@ pub fn WebGpuAdapter.supports_pass(a: WebGpuAdapter, d: WebGpuPassDesc) -> bool 
 ///
 /// Validates the pass and every draw against adapter limits before emitting
 /// anything, so an oversized frame fails with a `B3D` code rather than a device
-/// error. The host replays `commands` through its WebGPU backend; the planner
-/// itself is verified without hardware.
+/// error. Index data and the packed mat4 instance stream are bounded by
+/// `maxBufferSize`; `max_storage_buffers` limits shader-stage bindings, not the
+/// number of instances in one draw. The host replays `commands` through its
+/// WebGPU backend; the planner itself is verified without hardware.
 pub fn WebGpuBackend.encode(
     adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
 ) -> WebGpuSubmission fails { GpuRenderError } {
@@ -120,8 +129,15 @@ pub fn WebGpuBackend.encode(
                 max: adapter.limits.max_buffer_size,
             }
         }
-        if d.instances == 0u32 || d.instances.to_u64() > adapter.limits.max_storage_buffers.to_u64() * 1024u64 {
+        if d.instances == 0u32 {
             fail GpuRenderError.Device { code: 1u32 }
+        }
+        let instance_bytes = d.instances.to_u64() * WEBGPU_INSTANCE_STRIDE_BYTES
+        if instance_bytes > adapter.limits.max_buffer_size {
+            fail GpuRenderError.BufferTooLarge {
+                bytes: instance_bytes,
+                max: adapter.limits.max_buffer_size,
+            }
         }
         i += 1u64
     }

@@ -8,7 +8,9 @@ fn next_fuzz_u32(s: u32) -> u32 {
 test "m25: deterministic seeded fuzz over glTF, PLY and HDR headers produces 0 traps" {
     let seed = 0x13572468u32
     let iter = 0u32
+    let checked = 0u64
     while iter < 150u32 {
+        checked += 1u64
         seed = next_fuzz_u32(seed)
         let len = (seed % 96u32).to_u64()
         let buf = Vec.with_capacity<u8>(len)
@@ -18,11 +20,29 @@ test "m25: deterministic seeded fuzz over glTF, PLY and HDR headers produces 0 t
             buf.push(((seed >> 16u32) & 0xFFu32).to_u8())
             i += 1u64
         }
-        let ok_or_err = try { let _ = blood3d.loaders.gltf.decode(buf.view_of())?; true }
-            catch { _ => true }
-        assert ok_or_err
+        // Only GltfError is answered here: any trap or other error fails the
+        // test, so this is a no-trap + postcondition check, not a tautology.
+        let res: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(buf.view_of())?) }
+            catch { e => .Err(e) }
+        match res {
+            .Ok(g) => {
+                // Every decoded primitive has whole vertices, whole triangles
+                // and in-range indices.
+                for p in g.primitives {
+                    let vertices = p.positions.len() / 3u64
+                    assert p.positions.len() % 3u64 == 0u64
+                    assert p.indices.len() % 3u64 == 0u64
+                    assert p.normals.len() == p.positions.len() || p.normals.len() == 0u64
+                    assert p.uvs.len() == vertices * 2u64 || p.uvs.len() == 0u64
+                    for idx in p.indices { assert (idx.to_u64()) < vertices }
+                }
+            }
+            .Err(e) => assert e.b3d_id().starts_with("B3D-"),
+        }
         iter += 1u32
     }
+    assert checked == 150u64
 }
 
 test "m25: Scene and Skin handle lifecycle invariants hold across node destruction" {

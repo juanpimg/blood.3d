@@ -139,13 +139,17 @@ pub fn Material.has_flag(m: Material, flag: u32) -> bool { (m.flags & flag) == f
 /// True when `m` is internally consistent: the numeric ranges hold and the alpha
 /// mode agrees with the blend equation (only `Blend` may blend).
 pub fn Material.validate(m: Material) -> bool {
-    if m.opacity < 0.0 || m.opacity > 1.0 { return false }
-    if m.alpha_cutoff < 0.0 || m.alpha_cutoff > 1.0 { return false }
-    if m.roughness < 0.0 || m.roughness > 1.0 { return false }
-    if m.metalness < 0.0 || m.metalness > 1.0 { return false }
-    if m.kind == MaterialKind.Points && !(m.point_size > 0.0) { return false }
+    if !(m.opacity >= 0.0 && m.opacity <= 1.0) { return false }
+    if !(m.alpha_cutoff >= 0.0 && m.alpha_cutoff <= 1.0) { return false }
+    if !(m.roughness >= 0.0 && m.roughness <= 1.0) { return false }
+    if !(m.metalness >= 0.0 && m.metalness <= 1.0) { return false }
+    if m.kind == MaterialKind.Points && !(m.point_size > 0.0 && std.f32.is_finite(m.point_size)) {
+        return false
+    }
     if !std.f32.is_finite(m.color.r) || !std.f32.is_finite(m.color.g) ||
         !std.f32.is_finite(m.color.b) { return false }
+    if !std.f32.is_finite(m.emissive.r) || !std.f32.is_finite(m.emissive.g) ||
+        !std.f32.is_finite(m.emissive.b) { return false }
     match m.alpha_mode {
         .Blend => m.blend != Blend.None
         _ => m.blend == Blend.None

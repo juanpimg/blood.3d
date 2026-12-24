@@ -24,7 +24,9 @@ pub fn Css2dLayout.project(
     let cy = vp[1u64] * p[0u64] + vp[5u64] * p[1u64] + vp[9u64] * p[2u64] + vp[13u64]
     let cz = vp[2u64] * p[0u64] + vp[6u64] * p[1u64] + vp[10u64] * p[2u64] + vp[14u64]
     let cw = vp[3u64] * p[0u64] + vp[7u64] * p[1u64] + vp[11u64] * p[2u64] + vp[15u64]
-    if cw <= 0.00001f32 { return .None }
+    // Reject NaN as well as zero and negative w: a comparison with NaN is
+    // always false, so `cw <= eps` would let a non-finite w through.
+    if !(cw > 0.00001f32) { return .None }
     let sx = ((cx / cw) * 0.5f32 + 0.5f32) * width
     let sy = (0.5f32 - (cy / cw) * 0.5f32) * height
     .Some(Css2dLayout { x: sx, y: sy, width: 0.0f32, height: 0.0f32, depth: cz / cw })
@@ -32,7 +34,7 @@ pub fn Css2dLayout.project(
 
 /// Builds an SVG `<path d="...">` string from a polyline (P3-renderer-svg).
 pub fn svg_polyline(points: [[f32; 2]]) -> str {
-    let out = "".clone()
+    let out = ""
     let i = 0u64
     while i < points.len() {
         let prefix = if i == 0u64 { "M" } else { " L" }
@@ -45,14 +47,15 @@ pub fn svg_polyline(points: [[f32; 2]]) -> str {
 }
 
 fn int_str(v: i32) -> str {
-    let out_str = "".clone()
+    let out_str = ""
     let neg = v < 0i32
-    let n = if neg { -v } else { v }
+    // Negate in i64 so i32.MIN (-2147483648) does not overflow its negation.
+    let n: i64 = if neg { -(v.to_i64()) } else { v.to_i64() }
     let buf: Vec<u8> = Vec.new()
-    if n == 0i32 { buf.push(48u8) }
-    while n > 0i32 {
-        buf.push((48i32 + (n % 10i32)).to_u8())
-        n = n / 10i32
+    if n == 0i64 { buf.push(48u8) }
+    while n > 0i64 {
+        buf.push((48i64 + (n % 10i64)).to_u8())
+        n = n / 10i64
     }
     if neg { buf.push(45u8) }
     let k = buf.len()

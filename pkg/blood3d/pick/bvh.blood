@@ -96,6 +96,25 @@ fn aabb_union(a: math.Aabb, b: math.Aabb) -> math.Aabb {
     }
 }
 
+/// In-place deterministic insertion sort of `order[start..start + count]` by
+/// triangle centroid along `axis` (used when the midpoint split degenerates).
+fn sort_range_by_axis(soup: TriangleSoup, mut order: Vec<u32>, start: u32,
+                      count: u32, axis: u32) {
+    let i = 1u32
+    while i < count {
+        let key = order[(start + i).to_u64()]
+        let key_c = tri_centroid_axis(soup, key, axis)
+        let j = i
+        while j > 0u32
+              && tri_centroid_axis(soup, order[(start + j - 1u32).to_u64()], axis) > key_c {
+            order[(start + j).to_u64()] = order[(start + j - 1u32).to_u64()]
+            j -= 1u32
+        }
+        order[(start + j).to_u64()] = key
+        i += 1u32
+    }
+}
+
 fn build_range(soup: TriangleSoup, mut nodes: Vec<BvhNode>, mut order: Vec<u32>,
                node_idx: u32, start: u32, count: u32) {
     let box_all = math.Aabb.EMPTY
@@ -138,6 +157,9 @@ fn build_range(soup: TriangleSoup, mut nodes: Vec<BvhNode>, mut order: Vec<u32>,
     }
     let left_count = lo - start
     if left_count == 0u32 || left_count == count {
+        // Degenerate centroid partition: sort by centroid and take the median
+        // so the two ranges really match the split axis before evaluating SAH.
+        sort_range_by_axis(soup, mut order, start, count, axis)
         left_count = count / 2u32
     }
     // Evaluate SAH: only split if splitting reduces expected traversal cost.
@@ -182,38 +204,35 @@ fn build_range(soup: TriangleSoup, mut nodes: Vec<BvhNode>, mut order: Vec<u32>,
     build_range(soup, mut nodes, mut order, right_idx, start + left_count, count - left_count)
 }
 
+/// Intersects one axis slab, narrowing `[tmin, tmax]` in place.
+fn clip_slab(o: f64, d: f64, lo: f64, hi: f64, mut tmin: f64, mut tmax: f64) -> bool {
+    if d == 0.0f64 {
+        return o >= lo && o <= hi
+    }
+    let inv = 1.0f64 / d
+    let t0 = (lo - o) * inv
+    let t1 = (hi - o) * inv
+    let a = if t0 < t1 { t0 } else { t1 }
+    let b = if t0 > t1 { t0 } else { t1 }
+    tmin = if a > tmin { a } else { tmin }
+    tmax = if b < tmax { b } else { tmax }
+    tmin <= tmax
+}
+
 /// Slab test returning true when `ray` intersects `b` within `[0, max_t]`.
+///
+/// Runs in f64 with no parallel-axis epsilon so a near-parallel ray at long
+/// distance is never rejected by a fixed approximate inverse direction.
 fn ray_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
     if b.min.x > b.max.x { return false }
-    let tmin = 0.0f32
-    let tmax = max_t
-    // X slab
-    let inv_x = if std.f32.abs(ray.dir.x) > 1e-8f32 { 1.0f32 / ray.dir.x } else { 1e30f32 }
-    let t0x = (b.min.x - ray.origin.x) * inv_x
-    let t1x = (b.max.x - ray.origin.x) * inv_x
-    let lo_x = if t0x < t1x { t0x } else { t1x }
-    let hi_x = if t0x > t1x { t0x } else { t1x }
-    tmin = if lo_x > tmin { lo_x } else { tmin }
-    tmax = if hi_x < tmax { hi_x } else { tmax }
-    if tmin > tmax { return false }
-    // Y slab
-    let inv_y = if std.f32.abs(ray.dir.y) > 1e-8f32 { 1.0f32 / ray.dir.y } else { 1e30f32 }
-    let t0y = (b.min.y - ray.origin.y) * inv_y
-    let t1y = (b.max.y - ray.origin.y) * inv_y
-    let lo_y = if t0y < t1y { t0y } else { t1y }
-    let hi_y = if t0y > t1y { t0y } else { t1y }
-    tmin = if lo_y > tmin { lo_y } else { tmin }
-    tmax = if hi_y < tmax { hi_y } else { tmax }
-    if tmin > tmax { return false }
-    // Z slab
-    let inv_z = if std.f32.abs(ray.dir.z) > 1e-8f32 { 1.0f32 / ray.dir.z } else { 1e30f32 }
-    let t0z = (b.min.z - ray.origin.z) * inv_z
-    let t1z = (b.max.z - ray.origin.z) * inv_z
-    let lo_z = if t0z < t1z { t0z } else { t1z }
-    let hi_z = if t0z > t1z { t0z } else { t1z }
-    tmin = if lo_z > tmin { lo_z } else { tmin }
-    tmax = if hi_z < tmax { hi_z } else { tmax }
-    tmin <= tmax
+    let tmin = 0.0f64
+    let tmax = max_t.to_f64()
+    if !clip_slab(ray.origin.x.to_f64(), ray.dir.x.to_f64(),
+                  b.min.x.to_f64(), b.max.x.to_f64(), mut tmin, mut tmax) { return false }
+    if !clip_slab(ray.origin.y.to_f64(), ray.dir.y.to_f64(),
+                  b.min.y.to_f64(), b.max.y.to_f64(), mut tmin, mut tmax) { return false }
+    clip_slab(ray.origin.z.to_f64(), ray.dir.z.to_f64(),
+              b.min.z.to_f64(), b.max.z.to_f64(), mut tmin, mut tmax)
 }
 
 /// Möller–Trumbore ray/triangle distance (`>= 0`) or `.None`.

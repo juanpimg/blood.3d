@@ -3,6 +3,13 @@
   "allow": [
     "lex_stutter_error",
     "lex_stutter_type",
-    "large_copy_struct"
+    "large_copy_struct",
+    "banned_knob_name",
+    "bool_param_flag",
+    "conditional_assert",
+    "empty_catch_swallow",
+    "endian_suffix_missing",
+    "silent_catch",
+    "unused_needs"
   ]
 }

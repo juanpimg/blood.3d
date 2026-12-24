@@ -48,6 +48,52 @@ test "m8: pass graph cycle fails with B3D-0051" {
     }
 }
 
+test "m8: a pass reading and writing the same target fails with B3D-0051" {
+    let g = PassGraph.new()
+    PassGraph.add(mut g, PassDesc { id: 0u32, kind: .Post, input_target: 1i32, output_target: 1i32 })
+    let out: Vec<PassDesc> = Vec.new()
+    let err: Option<PassGraphError> = try {
+        PassGraph.compile(g, mut out)?
+        .None
+    } catch {
+        e => .Some(e)
+    }
+    if err is .Some(e) {
+        assert e.b3d_id() == "B3D-0051"
+    } else {
+        assert false
+    }
+}
+
+test "m8: passes writing the same target keep a deterministic WAW order" {
+    // Two passes write target 3: id 2 needs target 4 first, id 10 has no
+    // input. Without a WAW dependency id 10 would write target 3 before id 12
+    // and id 2, even though id 2 has the smaller `(kind, id)` rank.
+    let a = PassGraph.new()
+    PassGraph.add(mut a, PassDesc { id: 10u32, kind: .Post, input_target: -1i32, output_target: 3i32 })
+    PassGraph.add(mut a, PassDesc { id: 12u32, kind: .Post, input_target: -1i32, output_target: 4i32 })
+    PassGraph.add(mut a, PassDesc { id: 2u32, kind: .Post, input_target: 4i32, output_target: 3i32 })
+
+    let b = PassGraph.new()
+    PassGraph.add(mut b, PassDesc { id: 2u32, kind: .Post, input_target: 4i32, output_target: 3i32 })
+    PassGraph.add(mut b, PassDesc { id: 10u32, kind: .Post, input_target: -1i32, output_target: 3i32 })
+    PassGraph.add(mut b, PassDesc { id: 12u32, kind: .Post, input_target: -1i32, output_target: 4i32 })
+
+    let oa: Vec<PassDesc> = Vec.new()
+    let ob: Vec<PassDesc> = Vec.new()
+    PassGraph.compile(a, mut oa)?
+    PassGraph.compile(b, mut ob)?
+    assert oa.len() == 3u64
+    let i = 0u64
+    while i < 3u64 {
+        assert oa[i].id == ob[i].id
+        i += 1u64
+    }
+    assert oa[0u64].id == 12u32
+    assert oa[1u64].id == 2u32
+    assert oa[2u64].id == 10u32
+}
+
 test "m8: 1080p HDR target with bloom mips stays under 64 MiB" {
     let hdr = RenderTargetDesc {
         id: 0u32,

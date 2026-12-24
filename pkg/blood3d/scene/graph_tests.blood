@@ -104,6 +104,55 @@ test "graph: reparent refreshes depth for the whole subtree" {
     if g.get(a) is .Some(an) { assert Node.first_child(an).is_none() } else { assert false }
 }
 
+test "graph: a failed attach leaves worlds, locals and revisions intact" {
+    let g = SceneGraph.new()
+    let r = g.root()
+    let id = g.add(r, NodeDesc {
+        local: Trs.from_translation(math.Vec3.new(1.0, 0.0, 0.0)),
+    }, Payload.None)?
+    let bad_local = Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.new(1.0, 0.0, 1.0),
+    }
+    let singular = g.add(r, NodeDesc { local: bad_local }, Payload.None)?
+    let _ = SceneGraph.update_world(mut g)
+    let _ = SceneGraph.mark_dirty(mut g, id)
+    let rev_s = SceneGraph.structural_revision(g)
+    let rev_t = SceneGraph.transform_revision(g)
+    let world_id = match g.get(id) { .Some(n) => n.world(), .None => math.Mat4.IDENTITY }
+    let world_sing = match g.get(singular) { .Some(n) => n.world(), .None => math.Mat4.IDENTITY }
+    let err1: Option<SceneError> = try { g.attach(id, singular)?; Option.None }
+        catch { e => Option.Some(e) }
+    assert err1 == .Some(SceneError.DegenerateTransform { node: id })
+    assert SceneGraph.structural_revision(g) == rev_s
+    assert SceneGraph.transform_revision(g) == rev_t
+    if g.get(id) is .Some(n) {
+        assert n.world() == world_id
+        assert n.local().translation.x == 1.0f32
+        assert n.parent() == r
+    } else { assert false }
+    if g.get(singular) is .Some(n) { assert n.world() == world_sing } else { assert false }
+
+    // A singular `id` world fails `Trs.from_mat4` even with an invertible parent.
+    let other = g.add(r, NodeDesc {}, Payload.None)?
+    let _ = SceneGraph.set_local(mut g, id, Trs {
+        translation: math.Vec3.new(2.0, 0.0, 0.0),
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.new(1.0, 0.0, 1.0),
+    })
+    let _ = SceneGraph.update_world(mut g)
+    let _ = SceneGraph.mark_dirty(mut g, other)
+    let rev_s2 = SceneGraph.structural_revision(g)
+    let rev_t2 = SceneGraph.transform_revision(g)
+    let err2: Option<SceneError> = try { g.attach(id, other)?; Option.None }
+        catch { e => Option.Some(e) }
+    assert err2 == .Some(SceneError.DegenerateTransform { node: id })
+    assert SceneGraph.structural_revision(g) == rev_s2
+    assert SceneGraph.transform_revision(g) == rev_t2
+    if g.get(id) is .Some(n) { assert n.parent() == r } else { assert false }
+}
+
 test "graph: reparent into a descendant is rejected" {
     let g = SceneGraph.new()
     let r = g.root()

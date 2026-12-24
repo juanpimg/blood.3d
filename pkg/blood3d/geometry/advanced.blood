@@ -154,12 +154,17 @@ pub fn extrude_geometry(points: [[f32; 2]], depth: f32) -> Geometry fails { Geom
         g.push_index(base + tris[t])?; g.push_index(base + tris[t + 1u64])?; g.push_index(base + tris[t + 2u64])?
         t += 3u64
     }
-    // Side walls.
+    // Side walls. Earcut normalises the caps to CCW, so for a CW contour we
+    // walk the boundary in reverse: that keeps `(dy, -dx)` outward and the wall
+    // winding consistent with the caps.
+    let ccw = polygon_signed_area(points) >= 0.0f32
     let e = 0u64
     while e < n {
         let e2 = (e + 1u64) % n
-        let p0 = points[e]
-        let p1 = points[e2]
+        let k0 = if ccw { e } else { n - 1u64 - e }
+        let k1 = if ccw { e2 } else { n - 1u64 - e2 }
+        let p0 = points[k0]
+        let p1 = points[k1]
         let dx = p1[0] - p0[0]; let dy = p1[1] - p0[1]
         let len = std.f32.sqrt(dx * dx + dy * dy)
         let nx = if len > 1.0e-6f32 { dy / len } else { 0.0f32 }

@@ -10,7 +10,7 @@ namespace blood3d.controls
 /// - `pitch` stays within `[-max_polar, max_polar]` (radians, measured from
 ///   the equator), so the camera never flips through the poles.
 /// - No field can become NaN: every update is guarded by `finite`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Orbit {
     /// Orbit angles: `x` yaw, `y` pitch, `z` roll (`Vec3` keeps the public
     /// shape small; roll is unused by the default bindings).
@@ -220,11 +220,7 @@ pub fn Orbit.apply(mut o: Orbit, input: ControlInput, bindings: Bindings) -> Cam
         }
         .Tick { .. } => {}
         .Reset => {
-            o.yaw = 0.0
-            o.pitch = 0.0
-            o.distance = clamp_ordered(5.0, o.min_distance, o.max_distance)
-            o.dragging = false
-            o.panning = false
+            o = Orbit.new()
             out.changed = true
         }
         .Key { .. } => {}
@@ -234,11 +230,25 @@ pub fn Orbit.apply(mut o: Orbit, input: ControlInput, bindings: Bindings) -> Cam
 
 /// Wraps `a` into `[-PI, PI]` so continuous orbiting never loses precision.
 fn wrap_angle(a: f32) -> f32 {
-    if !finite(a) { return 0.0 }
-    let two_pi = std.f32.PI * 2.0
-    let r = a - two_pi * (a / two_pi).to_i32().to_f32()
-    if r > std.f32.PI { r -= two_pi } else if r < -std.f32.PI { r += two_pi }
-    r
+    if !finite(a) { return 0.0f32 }
+    let two_pi = std.f32.PI * 2.0f32
+    let two_pi64 = two_pi.to_f64()
+    let r = a.to_f64()
+    // f64 floor avoids i32 overflow; repeating the reduction recovers low bits
+    // lost when a huge angle is cancelled against its floor multiple.
+    let pass = 0u32
+    while pass < 4u32 {
+        if r >= two_pi64 || r < 0.0f64 {
+            let k = std.f64.floor(r / two_pi64)
+            r = r - k * two_pi64
+        } else {
+            break
+        }
+        pass += 1u32
+    }
+    let out = r.to_f32()
+    if out > two_pi || !finite(out) { return 0.0f32 }
+    if out > std.f32.PI { out - two_pi } else { out }
 }
 
 /// `x` when finite, `fallback` otherwise.

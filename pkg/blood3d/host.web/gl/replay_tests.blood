@@ -64,3 +64,84 @@ test "replay: GpuResources logical instance ids stay 0-based" {
     assert blood3d.render.gpu.GpuResources.instance_buffer_id(0u32) == 0u32
     assert blood3d.render.gpu.GpuResources.instance_buffer_id(7u32) == 7u32
 }
+
+/// Resolves every logical id to a 1-based handle; `missing` is never mapped.
+fn valid_handle(kind: u32, id: u32) -> u32 {
+    if id == 0xFFFF_FFFFu32 { 0u32 } else { id + 1u32 }
+}
+
+fn bad_handle(kind: u32, id: u32) -> u32 { 0u32 }
+
+fn draw(count: u32, instances: u32) -> blood3d.render.gpu.GpuCommand {
+    blood3d.render.gpu.GpuCommand.DrawIndexed {
+        index_start: 0u32, index_count: count, instances,
+    }
+}
+
+test "replay_commands: validation rejects commands before a pipeline is bound" {
+    let no_prog: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindGeometry {
+            vertex_buffer: 0u32, index_buffer: 0u32,
+        },
+        draw(36u32, 1u32),
+    ]
+    assert validate_tape(no_prog, valid_handle) is .BadProgram { program: 0u32 }
+    let no_prog_draw: [blood3d.render.gpu.GpuCommand] = [draw(36u32, 1u32)]
+    assert validate_tape(no_prog_draw, valid_handle) is .BadProgram { program: 0u32 }
+    let no_prog_inst: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindInstances { buffer: 0u32 },
+    ]
+    assert validate_tape(no_prog_inst, valid_handle) is .BadProgram { program: 0u32 }
+}
+
+test "replay_commands: validation rejects unmapped resources and missing instance streams" {
+    let good: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 },
+        blood3d.render.gpu.GpuCommand.BindGeometry {
+            vertex_buffer: 0u32, index_buffer: 0u32,
+        },
+        draw(36u32, 1u32),
+    ]
+    assert validate_tape(good, valid_handle) is .Ok
+    assert validate_tape(good, bad_handle) is .BadProgram { program: 0u32 }
+    let unmapped_vb: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 },
+        blood3d.render.gpu.GpuCommand.BindGeometry {
+            vertex_buffer: 0xFFFF_FFFFu32, index_buffer: 0u32,
+        },
+    ]
+    assert validate_tape(unmapped_vb, valid_handle) is .BadBuffer
+    let no_instances: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 },
+        blood3d.render.gpu.GpuCommand.BindGeometry {
+            vertex_buffer: 0u32, index_buffer: 0u32,
+        },
+        draw(36u32, 4u32),
+    ]
+    assert validate_tape(no_instances, valid_handle) is .BadBuffer
+    let instanced: [blood3d.render.gpu.GpuCommand] = [
+        blood3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 },
+        blood3d.render.gpu.GpuCommand.BindGeometry {
+            vertex_buffer: 0u32, index_buffer: 0u32,
+        },
+        blood3d.render.gpu.GpuCommand.BindInstances { buffer: 0u32 },
+        draw(36u32, 4u32),
+    ]
+    assert validate_tape(instanced, valid_handle) is .Ok
+}
+
+test "replay_commands: end_frame follows the validated replay unconditionally" {
+    provide { std.sys.Host } {
+        let src = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/replay.blood") ?? return
+        assert src.contains("let err = validate_tape(cmds,")
+        assert src.contains("Gl.begin_frame(session, clear[0u64], clear[1u64], clear[2u64], 1.0f32)")
+        assert src.contains("let tris = replay_tape(session, cmds, stride)")
+        assert src.contains("Gl.end_frame(session)")
+        // No `fail` between begin_frame and end_frame: the replay helper is infallible.
+        let open = src.find("Gl.begin_frame(session, clear[0u64]") ?? return
+        let close = std.text.find_from(src, "Gl.end_frame(session)", open) ?? return
+        assert close > open
+        let between = src[open..close]
+        assert !between.contains("fail ")
+    }
+}

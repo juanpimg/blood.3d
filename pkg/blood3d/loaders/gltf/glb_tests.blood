@@ -189,7 +189,7 @@ test "hardening: a header total that disagrees with the file size is refused" {
 test "hardening: unaligned chunk lengths are refused" {
     provide { std.sys.Host } {
         let bytes = corpus()?
-        let c = parse_glb(bytes.view_of())?
+        let _c = parse_glb(bytes.view_of())?
         // Insert one padding byte in the JSON chunk header length, breaking 4-byte alignment.
         let bad = bytes.slice(0u64, bytes.len())
         bad[12u64] = bad[12u64] + 1u8

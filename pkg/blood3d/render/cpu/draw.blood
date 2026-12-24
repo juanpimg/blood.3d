@@ -119,7 +119,7 @@ priv fn snap_vertex(v: WindowVertex) -> SnapV {
 /// A fully clipped or fully culled triangle writes nothing and is counted.
 pub fn draw_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: ShaderVertex, b: ShaderVertex, c: ShaderVertex) -> DrawStats {
     let stats = DrawStats.new()
-    stats.primitives = 1u64
+    // `draw_clip_triangle` counts the primitive; do not count it twice.
     let stage = VertexStage {
         model_view_proj: math.Mat4.IDENTITY
         normal_matrix: math.Mat4.IDENTITY
@@ -494,7 +494,11 @@ pub fn clip_segment(a: ClipVertex, b: ClipVertex) -> ClipSegment {
 }
 
 /// Rasterizes one point as a square of `size` pixels centred on the projected
-/// position.
+/// position, clipped to `state.viewport` and the framebuffer.
+///
+/// `size` is rounded half up to an integer pixel span and split around the
+/// centre pixel: odd spans are symmetric, even spans add one pixel to the
+/// right and bottom. The snapped centre pixel is always included.
 pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, stats0: DrawStats) -> DrawStats {
     let stats = stats0
     stats.primitives += 1u64
@@ -510,14 +514,23 @@ pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: Cl
         return stats
     }
     let p = snap_vertex(clip_to_window(cp, state.viewport))
-    let half = if std.f32.is_finite(size) && size > 0.0f32 { (size * 0.5f32).to_i64() } else { 0i64 }
+    let span = if std.f32.is_finite(size) && size > 0.0f32 {
+        let rounded = std.f64.floor(size.to_f64() + 0.5f64).to_i64()
+        if rounded < 1i64 { 1i64 } else { rounded }
+    } else { 1i64 }
+    let lo = (span - 1i64) / 2i64
+    let hi = span / 2i64
     let cx = std.f64.floor(p.x).to_i64()
     let cy = std.f64.floor(p.y).to_i64()
     let oy = state.row_origin.to_i64()
-    let x0 = imax(cx - half, 0i64)
-    let y0 = imax(cy - half, oy)
-    let x1 = imin(cx + half, fb.width().to_i64() - 1i64)
-    let y1 = imin(cy + half, oy + fb.height().to_i64() - 1i64)
+    let vx0 = state.viewport.x.to_i64()
+    let vy0 = state.viewport.y.to_i64()
+    let vx1 = vx0 + state.viewport.width.to_i64() - 1i64
+    let vy1 = vy0 + state.viewport.height.to_i64() - 1i64
+    let x0 = imax(imax(cx - lo, vx0), 0i64)
+    let y0 = imax(imax(cy - lo, vy0), oy)
+    let x1 = imin(imin(cx + hi, vx1), fb.width().to_i64() - 1i64)
+    let y1 = imin(imin(cy + hi, vy1), oy + fb.height().to_i64() - 1i64)
     if x0 > x1 || y0 > y1 { return stats }
     let w = fb.width().to_u64()
     let py = y0

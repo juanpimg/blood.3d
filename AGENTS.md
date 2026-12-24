@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 42 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 46 paquetes, 841 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 47 paquetes, 927 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados y 11
 calibrados, backend WebGL2 real desde wasm, replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -29,7 +29,7 @@ README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores B3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores y arnés de medición
-pkg/blood3d/         46 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/blood3d/         47 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            16 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
@@ -44,8 +44,8 @@ Paquetes principales y su `AGENTS.md`:
 | Paquete | Qué es |
 |---|---|
 | `core`, `scene`, `resource`, `geometry`, `material`, `shader` | núcleo puro: handles, grafo, memoria, builders, materiales, uniforms |
-| `render`, `render/cpu`, `render/gpu`, `render/post` | `RenderList` (56 B), raster determinista, `GpuCommand`/`PassGraph`, post-proceso |
-| `loaders/gltf`, `loaders/formats`, `loaders/textures`, `assets` | glTF 2.0 con streaming por ventanas, OBJ/PLY/STL/FBX/USD, texturas, LRU |
+| `render`, `render/cpu`, `render/gpu`, `render/post` | `DrawItem` (56 B) / `RenderList` (≤ 128 B), raster determinista, `GpuCommand`/`PassGraph`, post-proceso |
+| `loaders/gltf`, `loaders/io`, `loaders/formats`, `loaders/textures`, `assets` | glTF 2.0 en memoria, streaming GLB por ventanas (`loaders.io`), OBJ/PLY/STL/FBX/USD, texturas, LRU |
 | `host.web`, `host.web.*`, `host.native`, `bindings.*` | puentes wasm↔JS, backend nativo y FFI opcional C++ |
 | `animation`, `assets`, `controls`, `debug`, `pick` | clips/IK, caché LRU, 9 controles, helpers, BVH SAH |
 | `spikes`, `testing` | test-only: spikes 0.0.19, escena canónica, goldens y bench |
@@ -98,10 +98,9 @@ tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adop
 ```
 
 `tools/ai-gates.sh --help` lista las ocho subórdenes:
-`check lint test goldens size bench docs no-gpu`. Las no implementadas fallan
-con **exit 2** (`not implemented: <gate>`), nunca se omiten: en M0 solo
-`bench` está sin cablear (el B-BENCH provisional se publica con `blood bench`
-directo). `--json` imprime una línea JSON por puerta.
+`check lint test goldens size bench docs no-gpu`. Todas están cableadas;
+las no implementadas fallan con **exit 2** (`not implemented: <gate>`),
+nunca se omiten. `--json` imprime una línea JSON por puerta.
 
 ## Localizar y leer código
 
@@ -140,7 +139,7 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 - **Layouts congelados en M0:** `Handle` = 8 B, `StrId` = 8 B, `CoreError` ≤
   24 B. Todo tamaño se testea con `std.mem.size_of`. En M3 se congelan además
   los tokens lineales (`Frame`, `EncodedFrame`, `Submitted` a 8 B), `Viewport`
-  y `ReadRect` (16 B), `ClearValue` (20 B) y el overhead de `Framebuffer` (56 B).
+  y `ReadRect` (16 B), `ClearValue` (20 B) y el overhead de `Framebuffer` (64 B).
 - **Sin globales mutables ni singletons ocultos** en el núcleo: servicios
   explícitos (`needs`), dueños visibles y cachés declaradas.
 - **Naming:** paquetes `blood3d.*` en `pkg/blood3d/*`, namespace igual al

@@ -1,5 +1,11 @@
 # Huecos de paridad con three.js
 
+> **Nota histórica (M0):** este documento refleja la partición inicial de 313
+> filas. La partición vigente en Release 1.0 es **318/318 familias cubiertas**
+> (`docs/parity-status.json`, verificada por `tools/parity/check.sh`); los cinco
+> «huecos del manifiesto» listados abajo ya están `covered` en P1. Las secciones
+> de conteo se conservan como acta histórica, no como estado actual.
+
 Lista honesta de lo que three.js **0.188.0** (tag `r188`, commit
 `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y blood.3d **no va a tener en
 la 1.0**. Cada entrada dice el motivo, qué tier la cubre (si alguno) y qué

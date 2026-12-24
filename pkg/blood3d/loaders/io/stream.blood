@@ -1,4 +1,4 @@
-namespace blood3d.loaders.gltf
+namespace blood3d.loaders.io
 
 // Streaming GLB decoder: reads the BIN chunk through a fixed 1 MiB window so
 // a large asset never materialises the binary chunk in memory. All accessor
@@ -36,21 +36,21 @@ fn new_win(base: u64, len: u64) -> Win {
 }
 
 /// Builds the `NotGltf` error used for I/O failures at `offset`.
-fn io_err(offset: u64) -> GltfError {
-    GltfError.NotGltf { offset }
+fn io_err(offset: u64) -> blood3d.loaders.gltf.GltfError {
+    blood3d.loaders.gltf.GltfError.NotGltf { offset }
 }
 
 /// Reads exactly `len` bytes at absolute offset `at`.
-fn read_exact_fd(fd: std.os.Fd, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { GltfError } {
+fn read_exact_fd(fd: std.os.Fd, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     std.sys.Fs.read_exact_at(fd, at, len) catch { _ => fail io_err(at) }
 }
 
 /// Ensures that `[at, at + width)` of the BIN chunk is resident in `w.bytes`.
 fn win_load(fd: std.os.Fd, mut w: Win, at: u64, width: u64) -> ()
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     if at > w.len || width > w.len - at {
-        fail GltfError.AccessorOutOfRange {
-            accessor: 0u32, wanted: saturating_add(at, width), available: w.len,
+        fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
+            accessor: 0u32, wanted: blood3d.loaders.gltf.saturating_add(at, width), available: w.len,
         }
     }
     if at >= w.start {
@@ -67,7 +67,7 @@ needs { std.sys.Fs } fails { GltfError } {
 
 /// Little-endian `u8` at BIN-relative offset `at`.
 fn win_u8(fd: std.os.Fd, mut w: Win, at: u64) -> u8
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     win_load(fd, mut w, at, 1u64)?
     let rel = at - w.start
     w.bytes[rel]
@@ -75,40 +75,40 @@ needs { std.sys.Fs } fails { GltfError } {
 
 /// Little-endian `u16` at BIN-relative offset `at`.
 fn win_u16(fd: std.os.Fd, mut w: Win, at: u64) -> u16
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     win_load(fd, mut w, at, 2u64)?
     let rel = at - w.start
     let b = w.bytes.view_of()
-    u16_at(b, rel)
+    blood3d.loaders.gltf.u16_at(b, rel)
 }
 
 /// Little-endian `u32` at BIN-relative offset `at`.
 fn win_u32(fd: std.os.Fd, mut w: Win, at: u64) -> u32
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     win_load(fd, mut w, at, 4u64)?
     let rel = at - w.start
     let b = w.bytes.view_of()
-    u32_at(b, rel)
+    blood3d.loaders.gltf.u32_at(b, rel)
 }
 
 /// Little-endian `f32` at BIN-relative offset `at`.
 fn win_f32(fd: std.os.Fd, mut w: Win, at: u64) -> f32
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     win_load(fd, mut w, at, 4u64)?
     let rel = at - w.start
     let b = w.bytes.view_of()
-    f32_at(b, rel)
+    blood3d.loaders.gltf.f32_at(b, rel)
 }
 
 /// Reads `s.count` float elements of `comp` components straight into `out`,
 /// applying `patch` on the fly and using the 1 MiB sliding window.
-fn win_read_floats(fd: std.os.Fd, mut w: Win, accessor: u32, s: Span,
+fn win_read_floats(fd: std.os.Fd, mut w: Win, accessor: u32, s: blood3d.loaders.gltf.Span,
                    comp: u32, patch: SparseF32, mut out: Vec<f32>) -> ()
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let width = comp.to_u64() * 4u64
     let step = if s.stride == 0u64 { width } else { s.stride }
-    check_stride(accessor, s.stride, width)?
-    check_span_fit(accessor, s, width, step)?
+    blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+    blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
     let i = 0u64
     while i < s.count {
         let replacement = patch.values.get_view(i)
@@ -128,13 +128,13 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Reads the sparse override map of a float accessor through the window.
-fn read_sparse_f32_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                      accessor: u32, acc: RawAccessor, comp: u32) -> SparseF32
-needs { std.sys.Fs } fails { GltfError } {
+fn read_sparse_f32_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                      accessor: u32, acc: blood3d.loaders.gltf.RawAccessor, comp: u32) -> SparseF32
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let out = SparseF32 { values: std.Map.new<u64, Vec<f32>>() }
     if acc.sparse is .Some(sp) && sp.count > 0u64 {
         let vwidth = comp.to_u64() * 4u64
-        let b = sparse_block_len(raw, accessor, sp, w.len, acc.count, vwidth, 4u64)?
+        let b = blood3d.loaders.gltf.sparse_block_len(raw, accessor, sp, w.len, acc.count, vwidth, 4u64)?
         let i = 0u64
         while i < b.count {
             let iat = b.istart + i * b.iwidth
@@ -143,9 +143,9 @@ needs { std.sys.Fs } fails { GltfError } {
                 5123u32 => win_u16(fd, mut w, iat)?.to_u64()
                 _ => win_u32(fd, mut w, iat)?.to_u64()
             }
-            sparse_index_check(accessor, idx, acc.count)?
+            blood3d.loaders.gltf.sparse_index_check(accessor, idx, acc.count)?
             if out.values.contains(idx) {
-                fail GltfError.AccessorOutOfRange {
+                fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
                     accessor, wanted: idx, available: acc.count,
                 }
             }
@@ -156,7 +156,7 @@ needs { std.sys.Fs } fails { GltfError } {
             let vals = Vec.with_capacity<f32>(comp.to_u64())
             let lane = 0u64
             while lane < comp.to_u64() {
-                vals.push(f32_at(bytes, rel + lane * 4u64))
+                vals.push(blood3d.loaders.gltf.f32_at(bytes, rel + lane * 4u64))
                 lane += 1u64
             }
             out.values.insert(idx, vals)
@@ -167,28 +167,28 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Windowed equivalent of `read_floats`, with identical validation and errors.
-fn read_floats_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
+fn read_floats_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
                   accessor: u32, comp: u32) -> Vec<f32>
-needs { std.sys.Fs } fails { GltfError } {
-    if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    if accessor.to_u64() >= raw.accessors.len() { fail blood3d.loaders.gltf.GltfError.MissingField { field: 20u32 } }
     let acc = raw.accessors[accessor]
     if acc.componentType != 5126u32 {
-        fail GltfError.UnsupportedComponent { component_type: acc.componentType }
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: acc.componentType }
     }
-    let span: Option<Span> = .None
+    let span: Option<blood3d.loaders.gltf.Span> = .None
     if acc.bufferView is .Some(_) {
-        let s = span_of_len(raw, accessor, w.len)?
+        let s = blood3d.loaders.gltf.span_of_len(raw, accessor, w.len)?
         let width = comp.to_u64() * 4u64
         let step = if s.stride == 0u64 { width } else { s.stride }
-        check_stride(accessor, s.stride, width)?
-        check_span_fit(accessor, s, width, step)?
+        blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+        blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
         span = .Some(s)
-    } else if acc.count > saturating_add(saturating_mul(w.len, 4u64), 1024u64) {
-        fail GltfError.AccessorOutOfRange { accessor, wanted: acc.count, available: w.len }
+    } else if acc.count > blood3d.loaders.gltf.saturating_add(blood3d.loaders.gltf.saturating_mul(w.len, 4u64), 1024u64) {
+        fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange { accessor, wanted: acc.count, available: w.len }
     }
     let patch = read_sparse_f32_fd(fd, mut w, raw, accessor, acc, comp)?
-    let cap = if span is .Some(s) { saturating_mul(s.count, comp.to_u64()) }
-        else { saturating_mul(acc.count, comp.to_u64()) }
+    let cap = if span is .Some(s) { blood3d.loaders.gltf.saturating_mul(s.count, comp.to_u64()) }
+        else { blood3d.loaders.gltf.saturating_mul(acc.count, comp.to_u64()) }
     let out = Vec.with_capacity<f32>(cap)
     if span is .Some(s) {
         win_read_floats(fd, mut w, accessor, s, comp, patch, mut out)?
@@ -207,11 +207,11 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Applies sparse replacements to a `SCALAR` u32 index accessor.
-fn apply_sparse_indices_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                           accessor: u32, acc_count: u64, sp: RawSparse,
+fn apply_sparse_indices_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                           accessor: u32, acc_count: u64, sp: blood3d.loaders.gltf.RawSparse,
                            mut out: Vec<u32>) -> ()
-needs { std.sys.Fs } fails { GltfError } {
-    let b = sparse_block_len(raw, accessor, sp, w.len, acc_count, 4u64, 4u64)?
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let b = blood3d.loaders.gltf.sparse_block_len(raw, accessor, sp, w.len, acc_count, 4u64, 4u64)?
     let i = 0u64
     while i < b.count {
         let iat = b.istart + i * b.iwidth
@@ -220,24 +220,24 @@ needs { std.sys.Fs } fails { GltfError } {
             5123u32 => win_u16(fd, mut w, iat)?.to_u64()
             _ => win_u32(fd, mut w, iat)?.to_u64()
         }
-        sparse_index_check(accessor, idx, acc_count)?
+        blood3d.loaders.gltf.sparse_index_check(accessor, idx, acc_count)?
         out[idx] = win_u32(fd, mut w, b.vstart + i * 4u64)?
         i += 1u64
     }
 }
 
 /// Windowed equivalent of `read_indices_of`, with identical validation.
-fn read_indices_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
+fn read_indices_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
                    accessor: u32) -> Vec<u32>
-needs { std.sys.Fs } fails { GltfError } {
-    let s = span_of_len(raw, accessor, w.len)?
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let s = blood3d.loaders.gltf.span_of_len(raw, accessor, w.len)?
     if s.component != 5123u32 && s.component != 5125u32 {
-        fail GltfError.UnsupportedComponent { component_type: s.component }
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: s.component }
     }
     let width = if s.component == 5123u32 { 2u64 } else { 4u64 }
     let step = if s.stride == 0u64 { width } else { s.stride }
-    check_stride(accessor, s.stride, width)?
-    check_span_fit(accessor, s, width, step)?
+    blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+    blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
     let out = Vec.with_capacity<u32>(s.count)
     let i = 0u64
     while i < s.count {
@@ -256,12 +256,16 @@ needs { std.sys.Fs } fails { GltfError } {
     out
 }
 
-/// Applies sparse replacements to a `VEC4` u16 joint accessor.
-fn apply_sparse_joints_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                          accessor: u32, acc_count: u64, sp: RawSparse,
-                          mut out: Vec<u16>) -> ()
-needs { std.sys.Fs } fails { GltfError } {
-    let b = sparse_block_len(raw, accessor, sp, w.len, acc_count, 8u64, 2u64)?
+/// Applies sparse replacements to a `VEC4` u8/u16 joint accessor.
+fn apply_sparse_joints_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                          accessor: u32, acc_count: u64, sp: blood3d.loaders.gltf.RawSparse,
+                          component: u32, mut out: Vec<u16>) -> ()
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    if component != 5121u32 && component != 5123u32 {
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: component }
+    }
+    let elem = if component == 5121u32 { 1u64 } else { 2u64 }
+    let b = blood3d.loaders.gltf.sparse_block_len(raw, accessor, sp, w.len, acc_count, elem * 4u64, elem)?
     let i = 0u64
     while i < b.count {
         let iat = b.istart + i * b.iwidth
@@ -270,14 +274,18 @@ needs { std.sys.Fs } fails { GltfError } {
             5123u32 => win_u16(fd, mut w, iat)?.to_u64()
             _ => win_u32(fd, mut w, iat)?.to_u64()
         }
-        sparse_index_check(accessor, idx, acc_count)?
-        let vat = b.vstart + i * 8u64
-        win_load(fd, mut w, vat, 8u64)?
+        blood3d.loaders.gltf.sparse_index_check(accessor, idx, acc_count)?
+        let vat = b.vstart + i * elem * 4u64
+        win_load(fd, mut w, vat, elem * 4u64)?
         let rel = vat - w.start
         let bytes = w.bytes.view_of()
         let lane = 0u64
         while lane < 4u64 {
-            out[idx * 4u64 + lane] = u16_at(bytes, rel + lane * 2u64)
+            out[idx * 4u64 + lane] = if component == 5121u32 {
+                bytes[rel + lane].to_u16()
+            } else {
+                blood3d.loaders.gltf.u16_at(bytes, rel + lane * 2u64)
+            }
             lane += 1u64
         }
         i += 1u64
@@ -285,19 +293,19 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Windowed equivalent of `read_joints`.
-fn read_joints_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
+fn read_joints_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
                   accessor: u32) -> Vec<u16>
-needs { std.sys.Fs } fails { GltfError } {
-    let s = span_of_len(raw, accessor, w.len)?
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let s = blood3d.loaders.gltf.span_of_len(raw, accessor, w.len)?
     if s.component != 5121u32 && s.component != 5123u32 {
-        fail GltfError.UnsupportedComponent { component_type: s.component }
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: s.component }
     }
     let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
     let width = elem * 4u64
     let step = if s.stride == 0u64 { width } else { s.stride }
-    check_stride(accessor, s.stride, width)?
-    check_span_fit(accessor, s, width, step)?
-    let out = Vec.with_capacity<u16>(saturating_mul(s.count, 4u64))
+    blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+    blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
+    let out = Vec.with_capacity<u16>(blood3d.loaders.gltf.saturating_mul(s.count, 4u64))
     let i = 0u64
     while i < s.count {
         let at = s.start + i * step
@@ -309,7 +317,7 @@ needs { std.sys.Fs } fails { GltfError } {
             out.push(if s.component == 5121u32 {
                 bytes[rel + lane].to_u16()
             } else {
-                u16_at(bytes, rel + lane * 2u64)
+                blood3d.loaders.gltf.u16_at(bytes, rel + lane * 2u64)
             })
             lane += 1u64
         }
@@ -317,21 +325,22 @@ needs { std.sys.Fs } fails { GltfError } {
     }
     let acc = raw.accessors[accessor]
     if acc.sparse is .Some(sp) && sp.count > 0u64 {
-        apply_sparse_joints_fd(fd, mut w, raw, accessor, acc.count, sp, mut out)?
+        apply_sparse_joints_fd(fd, mut w, raw, accessor, acc.count, sp,
+                               s.component, mut out)?
     }
     out
 }
 
 /// Applies sparse replacements to a normalized `u8`/`u16` weight accessor.
-fn apply_sparse_norm_weights_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                                accessor: u32, acc_count: u64, sp: RawSparse,
+fn apply_sparse_norm_weights_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                                accessor: u32, acc_count: u64, sp: blood3d.loaders.gltf.RawSparse,
                                 component: u32, mut out: Vec<f32>) -> ()
-needs { std.sys.Fs } fails { GltfError } {
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     if component != 5121u32 && component != 5123u32 {
-        fail GltfError.UnsupportedComponent { component_type: component }
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: component }
     }
     let elem = if component == 5121u32 { 1u64 } else { 2u64 }
-    let b = sparse_block_len(raw, accessor, sp, w.len, acc_count, elem * 4u64, elem)?
+    let b = blood3d.loaders.gltf.sparse_block_len(raw, accessor, sp, w.len, acc_count, elem * 4u64, elem)?
     let denom = if component == 5121u32 { 255.0f32 } else { 65535.0f32 }
     let i = 0u64
     while i < b.count {
@@ -341,7 +350,7 @@ needs { std.sys.Fs } fails { GltfError } {
             5123u32 => win_u16(fd, mut w, iat)?.to_u64()
             _ => win_u32(fd, mut w, iat)?.to_u64()
         }
-        sparse_index_check(accessor, idx, acc_count)?
+        blood3d.loaders.gltf.sparse_index_check(accessor, idx, acc_count)?
         let vat = b.vstart + i * elem * 4u64
         win_load(fd, mut w, vat, elem * 4u64)?
         let rel = vat - w.start
@@ -351,7 +360,7 @@ needs { std.sys.Fs } fails { GltfError } {
             let raw_val = if component == 5121u32 {
                 bytes[rel + lane].to_f32()
             } else {
-                u16_at(bytes, rel + lane * 2u64).to_f32()
+                blood3d.loaders.gltf.u16_at(bytes, rel + lane * 2u64).to_f32()
             }
             out[idx * 4u64 + lane] = raw_val / denom
             lane += 1u64
@@ -361,22 +370,22 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Windowed equivalent of `read_weights`.
-fn read_weights_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
+fn read_weights_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
                    accessor: u32) -> Vec<f32>
-needs { std.sys.Fs } fails { GltfError } {
-    let s = span_of_len(raw, accessor, w.len)?
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let s = blood3d.loaders.gltf.span_of_len(raw, accessor, w.len)?
     if s.component == 5126u32 {
         return read_floats_fd(fd, mut w, raw, accessor, 4u32)?
     }
     if s.component != 5121u32 && s.component != 5123u32 {
-        fail GltfError.UnsupportedComponent { component_type: s.component }
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: s.component }
     }
     let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
     let width = elem * 4u64
     let step = if s.stride == 0u64 { width } else { s.stride }
-    check_stride(accessor, s.stride, width)?
-    check_span_fit(accessor, s, width, step)?
-    let out = Vec.with_capacity<f32>(saturating_mul(s.count, 4u64))
+    blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+    blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
+    let out = Vec.with_capacity<f32>(blood3d.loaders.gltf.saturating_mul(s.count, 4u64))
     let i = 0u64
     while i < s.count {
         let at = s.start + i * step
@@ -388,7 +397,7 @@ needs { std.sys.Fs } fails { GltfError } {
             out.push(if s.component == 5121u32 {
                 bytes[rel + lane].to_f32() / 255.0f32
             } else {
-                u16_at(bytes, rel + lane * 2u64).to_f32() / 65535.0f32
+                blood3d.loaders.gltf.u16_at(bytes, rel + lane * 2u64).to_f32() / 65535.0f32
             })
             lane += 1u64
         }
@@ -403,53 +412,54 @@ needs { std.sys.Fs } fails { GltfError } {
 }
 
 /// Copies the still-encoded bytes of one image through the window.
-fn read_image_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                 img: RawImage) -> ImageBytes
-needs { std.sys.Fs } fails { GltfError } {
+fn read_image_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                 img: blood3d.loaders.gltf.RawImage) -> blood3d.loaders.gltf.ImageBytes
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let kind = match img.mimeType ?? "" {
         "image/jpeg" => 1u32
         "image/png" => 0u32
         _ => 2u32
     }
     let out = Vec.with_capacity<u8>(0u64)
-    if img.bufferView is .Some(v) {
-        if v.to_u64() >= raw.bufferViews.len() {
-            fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
-                available: raw.bufferViews.len(),
-            }
-        }
-        let view = raw.bufferViews[v]
-        let base = view.byteOffset ?? 0u64
-        if view.byteLength > w.len || base > w.len - view.byteLength {
-            fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: saturating_add(base, view.byteLength), available: w.len,
-            }
-        }
-        let at = base
-        while at < base + view.byteLength {
-            let chunk_len = if base + view.byteLength - at < STREAM_WINDOW {
-                base + view.byteLength - at
-            } else { STREAM_WINDOW }
-            win_load(fd, mut w, at, chunk_len)?
-            let rel = at - w.start
-            let bytes = w.bytes.view_of()
-            std.Vec.push_bytes(mut out, bytes[rel..(rel + chunk_len)])
-            at += chunk_len
+    // Same strict rule as `read_image`: a missing `bufferView` (external `uri`)
+    // must fail with a typed error, not produce an empty `ImageBytes`.
+    let v = img.bufferView ?? fail blood3d.loaders.gltf.GltfError.MissingField { field: 36u32 }
+    if v.to_u64() >= raw.bufferViews.len() {
+        fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
+            accessor: v, wanted: blood3d.loaders.gltf.saturating_add(v.to_u64(), 1u64),
+            available: raw.bufferViews.len(),
         }
     }
-    ImageBytes { kind, bytes: out }
+    let view = raw.bufferViews[v]
+    let base = view.byteOffset ?? 0u64
+    if view.byteLength > w.len || base > w.len - view.byteLength {
+        fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
+            accessor: v, wanted: blood3d.loaders.gltf.saturating_add(base, view.byteLength), available: w.len,
+        }
+    }
+    let at = base
+    while at < base + view.byteLength {
+        let chunk_len = if base + view.byteLength - at < STREAM_WINDOW {
+            base + view.byteLength - at
+        } else { STREAM_WINDOW }
+        win_load(fd, mut w, at, chunk_len)?
+        let rel = at - w.start
+        let bytes = w.bytes.view_of()
+        std.Vec.push_bytes(mut out, bytes[rel..(rel + chunk_len)])
+        at += chunk_len
+    }
+    blood3d.loaders.gltf.ImageBytes { kind, bytes: out }
 }
 
 /// Decodes primitive `prim_index` of mesh `index` through the window.
-fn read_primitive_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                     index: u64, prim_index: u64) -> Primitive
-needs { std.sys.Fs } fails { GltfError } {
+fn read_primitive_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                     index: u64, prim_index: u64) -> blood3d.loaders.gltf.Primitive
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let mesh = raw.meshes[index]
-    if prim_index >= mesh.primitives.len() { fail GltfError.NoPosition { mesh: index.to_u32() } }
+    if prim_index >= mesh.primitives.len() { fail blood3d.loaders.gltf.GltfError.NoPosition { mesh: index.to_u32() } }
     let prim = mesh.primitives[prim_index]
-    let count = check_prim_structure(raw, index, prim)?
-    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
+    let count = blood3d.loaders.gltf.check_prim_structure(raw, index, prim)?
+    let pos_acc = prim.attributes.POSITION ?? fail blood3d.loaders.gltf.GltfError.NoPosition { mesh: index.to_u32() }
     let positions = read_floats_fd(fd, mut w, raw, pos_acc, 3u32)?
     let normals: Vec<f32> = if prim.attributes.NORMAL is .Some(na) {
         read_floats_fd(fd, mut w, raw, na, 3u32)?
@@ -462,7 +472,7 @@ needs { std.sys.Fs } fails { GltfError } {
         let k = 0u64
         while k < v.len() {
             if v[k].to_u64() >= count {
-                fail GltfError.AccessorOutOfRange {
+                fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
                     accessor: a, wanted: v[k].to_u64(), available: count,
                 }
             }
@@ -470,7 +480,7 @@ needs { std.sys.Fs } fails { GltfError } {
         }
         v
     } else {
-        sequential(count)
+        blood3d.loaders.gltf.sequential(count)
     }
     let joints: Vec<u16> = if prim.attributes.JOINTS_0 is .Some(a) {
         read_joints_fd(fd, mut w, raw, a)?
@@ -478,7 +488,7 @@ needs { std.sys.Fs } fails { GltfError } {
     let weights: Vec<f32> = if prim.attributes.WEIGHTS_0 is .Some(a) {
         read_weights_fd(fd, mut w, raw, a)?
     } else { Vec.new() }
-    let morph_targets: Vec<MorphTargetData> = Vec.new()
+    let morph_targets: Vec<blood3d.loaders.gltf.MorphTargetData> = Vec.new()
     if prim.targets is .Some(tgts) {
         let ti = 0u64
         while ti < tgts.len() {
@@ -491,18 +501,18 @@ needs { std.sys.Fs } fails { GltfError } {
             let mn: Vec<f32> = if tg.NORMAL is .Some(na) {
                 read_floats_fd(fd, mut w, raw, na, 3u32)?
             } else { Vec.new() }
-            morph_targets.push(MorphTargetData { positions: move mp, normals: move mn })
+            morph_targets.push(blood3d.loaders.gltf.MorphTargetData { positions: move mp, normals: move mn })
             ti += 1u64
         }
     }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
-    Primitive { positions, normals, uvs, indices, material, joints, weights, morph_targets }
+    blood3d.loaders.gltf.Primitive { positions, normals, uvs, indices, material, joints, weights, morph_targets }
 }
 
 /// Decodes one skin through the window.
-fn read_skin_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                sk: RawSkin) -> SkinData
-needs { std.sys.Fs } fails { GltfError } {
+fn read_skin_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                sk: blood3d.loaders.gltf.RawSkin) -> blood3d.loaders.gltf.SkinData
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let joints: Vec<u32> = Vec.with_capacity(sk.joints.len())
     let ji = 0u64
     while ji < sk.joints.len() {
@@ -510,7 +520,7 @@ needs { std.sys.Fs } fails { GltfError } {
         ji += 1u64
     }
     let inverse_bind: Vec<math.Mat4> = if sk.inverseBindMatrices is .Some(acc) {
-        mat4s_of(read_floats_fd(fd, mut w, raw, acc, 16u32)?)
+        blood3d.loaders.gltf.mat4s_of(read_floats_fd(fd, mut w, raw, acc, 16u32)?)
     } else {
         let id = Vec.with_capacity<math.Mat4>(joints.len())
         let k = 0u64
@@ -521,30 +531,30 @@ needs { std.sys.Fs } fails { GltfError } {
         id
     }
     let skeleton = if sk.skeleton is .Some(sn) { sn.to_i32() } else { -1i32 }
-    SkinData { joints, inverse_bind, skeleton }
+    blood3d.loaders.gltf.SkinData { joints, inverse_bind, skeleton }
 }
 
 /// Decodes one animation clip through the window.
-fn read_animation_fd(fd: std.os.Fd, mut w: Win, raw: RawDoc,
-                     anim: RawAnimation) -> AnimClipData
-needs { std.sys.Fs } fails { GltfError } {
-    let channels: Vec<AnimChannelData> = Vec.with_capacity(anim.channels.len())
+fn read_animation_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                     anim: blood3d.loaders.gltf.RawAnimation) -> blood3d.loaders.gltf.AnimClipData
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let channels: Vec<blood3d.loaders.gltf.AnimChannelData> = Vec.with_capacity(anim.channels.len())
     let duration = 0.0f32
     let ci = 0u64
     while ci < anim.channels.len() {
         let ch = anim.channels[ci]
         if ch.sampler.to_u64() >= anim.samplers.len() {
-            fail GltfError.MissingField { field: 30u32 }
+            fail blood3d.loaders.gltf.GltfError.MissingField { field: 30u32 }
         }
         let smp = anim.samplers[ch.sampler]
         if smp.input.to_u64() >= raw.accessors.len() {
-            fail GltfError.AccessorOutOfRange {
+            fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
                 accessor: smp.input, wanted: smp.input.to_u64() + 1u64,
                 available: raw.accessors.len(),
             }
         }
         if smp.output.to_u64() >= raw.accessors.len() {
-            fail GltfError.AccessorOutOfRange {
+            fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
                 accessor: smp.output, wanted: smp.output.to_u64() + 1u64,
                 available: raw.accessors.len(),
             }
@@ -555,22 +565,22 @@ needs { std.sys.Fs } fails { GltfError } {
             if last > duration { duration = last }
         }
         let path = match ch.target.path {
-            "translation" => AnimPath.Translation
-            "rotation" => AnimPath.Rotation
-            "scale" => AnimPath.Scale
-            "weights" => AnimPath.Weights
-            _ => AnimPath.Translation
+            "translation" => blood3d.loaders.gltf.AnimPath.Translation
+            "rotation" => blood3d.loaders.gltf.AnimPath.Rotation
+            "scale" => blood3d.loaders.gltf.AnimPath.Scale
+            "weights" => blood3d.loaders.gltf.AnimPath.Weights
+            _ => blood3d.loaders.gltf.AnimPath.Translation
         }
         let interpolation = match smp.interpolation ?? "LINEAR" {
-            "STEP" => AnimInterp.Step
-            "CUBICSPLINE" => AnimInterp.CubicSpline
-            _ => AnimInterp.Linear
+            "STEP" => blood3d.loaders.gltf.AnimInterp.Step
+            "CUBICSPLINE" => blood3d.loaders.gltf.AnimInterp.CubicSpline
+            _ => blood3d.loaders.gltf.AnimInterp.Linear
         }
         let out_acc = raw.accessors[smp.output]
-        let comp = component_count_of_type(out_acc.r#type ?? "SCALAR")
+        let comp = blood3d.loaders.gltf.component_count_of_type(out_acc.r#type ?? "SCALAR")
         let values = read_floats_fd(fd, mut w, raw, smp.output, comp)?
         let target_node = if ch.target.node is .Some(n) { n.to_i32() } else { -1i32 }
-        channels.push(AnimChannelData {
+        channels.push(blood3d.loaders.gltf.AnimChannelData {
             target_node,
             path,
             interpolation,
@@ -581,30 +591,30 @@ needs { std.sys.Fs } fails { GltfError } {
         ci += 1u64
     }
     let clip_name = if anim.name is .Some(nm) { nm.clone() } else { "" }
-    AnimClipData { name: clip_name, duration, channels }
+    blood3d.loaders.gltf.AnimClipData { name: clip_name, duration, channels }
 }
 
 /// Parses the GLB container from `fd` with the same strictness as `parse_glb`,
 /// reading only the 12-byte header and each 8-byte chunk header.
-fn parse_glb_fd(fd: std.os.Fd, total: u64) -> GlbChunks
-needs { std.sys.Fs } fails { GltfError } {
+fn parse_glb_fd(fd: std.os.Fd, total: u64) -> blood3d.loaders.gltf.GlbChunks
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     if total < 20u64 { fail io_err(0u64) }
     let head = read_exact_fd(fd, 0u64, 12u64)?
     if head[0u64] != 0x67u8 || head[1u64] != 0x6Cu8
         || head[2u64] != 0x54u8 || head[3u64] != 0x46u8 {
         fail io_err(0u64)
     }
-    let version = u32_at(head.view_of(), 4u64)
-    if version != 2u32 { fail GltfError.BadVersion { major: version } }
-    if u32_at(head.view_of(), 8u64).to_u64() != total { fail io_err(8u64) }
-    let mut_json = Range { start: 0u64, len: 0u64 }
-    let mut_bin = Range { start: 0u64, len: 0u64 }
+    let version = blood3d.loaders.gltf.u32_at(head.view_of(), 4u64)
+    if version != 2u32 { fail blood3d.loaders.gltf.GltfError.BadVersion { major: version } }
+    if blood3d.loaders.gltf.u32_at(head.view_of(), 8u64).to_u64() != total { fail io_err(8u64) }
+    let mut_json = blood3d.loaders.gltf.Range { start: 0u64, len: 0u64 }
+    let mut_bin = blood3d.loaders.gltf.Range { start: 0u64, len: 0u64 }
     let at = 12u64
     while at + 8u64 <= total {
         if (at & 3u64) != 0u64 { fail io_err(at) }
         let ch = read_exact_fd(fd, at, 8u64)?
-        let len = u32_at(ch.view_of(), 0u64).to_u64()
-        let kind = u32_at(ch.view_of(), 4u64)
+        let len = blood3d.loaders.gltf.u32_at(ch.view_of(), 0u64).to_u64()
+        let kind = blood3d.loaders.gltf.u32_at(ch.view_of(), 4u64)
         let data_start = at + 8u64
         if (len & 3u64) != 0u64 { fail io_err(at) }
         if data_start > total || len > total - data_start { fail io_err(at) }
@@ -612,16 +622,16 @@ needs { std.sys.Fs } fails { GltfError } {
         if kind == 0x4E4F534Au32 {
             if mut_json.len != 0u64 { fail io_err(at) }
             if len > STREAM_MAX_JSON { fail io_err(at) }
-            mut_json = Range { start: data_start, len }
+            mut_json = blood3d.loaders.gltf.Range { start: data_start, len }
         } else if kind == 0x004E4942u32 {
             if mut_bin.len != 0u64 { fail io_err(at) }
-            mut_bin = Range { start: data_start, len }
+            mut_bin = blood3d.loaders.gltf.Range { start: data_start, len }
         }
         at = data_start + len
     }
     if at != total { fail io_err(at) }
     if mut_json.len == 0u64 { fail io_err(12u64) }
-    GlbChunks { json: mut_json, bin: mut_bin }
+    blood3d.loaders.gltf.GlbChunks { json: mut_json, bin: mut_bin }
 }
 
 /// Decodes a GLB file from disk without materialising its BIN chunk.
@@ -630,17 +640,17 @@ needs { std.sys.Fs } fails { GltfError } {
 /// only byte buffers read from the file; all accessor validation and error
 /// codes match `decode`. Geometry attributes stay separated in `Primitive`
 /// (`positions`, `normals`, `uvs`) so no 8-float interleaved copy is built.
-pub fn decode_file(path: str) -> Gltf needs { std.sys.Fs } fails { GltfError } {
+pub fn decode_file(path: str) -> blood3d.loaders.gltf.Gltf needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let fd = std.sys.Fs.open(path, std.sys.OpenHow.Read) catch { _ => fail io_err(0u64) }
-    let out: Gltf = try {
+    let out: blood3d.loaders.gltf.Gltf = try {
         let total = std.sys.Fs.size(fd) catch { _ => fail io_err(0u64) }
         let chunks = parse_glb_fd(fd, total)?
         let body = read_exact_fd(fd, chunks.json.start, chunks.json.len)?
-        let raw = decode_json(body.view_of(), Range { start: 0u64, len: chunks.json.len })?
+        let raw = blood3d.loaders.gltf.decode_json(body.view_of(), blood3d.loaders.gltf.Range { start: 0u64, len: chunks.json.len })?
         let w = new_win(chunks.bin.start, chunks.bin.len)
-        let g = empty_gltf()
-        decode_materials(raw, mut g)?
-        decode_lights(raw, mut g)
+        let g = blood3d.loaders.gltf.empty_gltf()
+        blood3d.loaders.gltf.decode_materials(raw, mut g)?
+        blood3d.loaders.gltf.decode_lights(raw, mut g)
         if raw.images is .Some(imgs) {
             for img in imgs {
                 g.images.push(read_image_fd(fd, mut w, raw, img)?)
@@ -650,7 +660,7 @@ pub fn decode_file(path: str) -> Gltf needs { std.sys.Fs } fails { GltfError } {
         while mi < raw.meshes.len() {
             let mesh = raw.meshes[mi]
             if mesh.primitives.len() == 0u64 {
-                fail GltfError.NoPosition { mesh: mi.to_u32() }
+                fail blood3d.loaders.gltf.GltfError.NoPosition { mesh: mi.to_u32() }
             }
             let first_prim = g.primitives.len().to_u32()
             let pi = 0u64
@@ -684,7 +694,7 @@ pub fn decode_file(path: str) -> Gltf needs { std.sys.Fs } fails { GltfError } {
                 ai += 1u64
             }
         }
-        decode_nodes(raw, mut g)?
+        blood3d.loaders.gltf.decode_nodes(raw, mut g)?
         std.sys.Fs.close_quiet(move fd)
         g
     } catch { e => {

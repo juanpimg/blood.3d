@@ -1,5 +1,12 @@
 # blood.3d vs three.js — mediciones
 
+> **Estado del acta:** las secciones «GPU real», «WebGPU no es medible en esta
+> máquina» y «Lo que todavía NO está comparado» son actas históricas de distintas
+> máquinas/fechas y se conservan con ese fin; el estado vigente de cobertura,
+> adaptador y píxeles igualados es el de la sección superior «Comparativa en GPU
+> real (Intel Iris Xe, 2026-12-24)». Los comandos reproducibles actuales son
+> `bench/browser/compare-current.sh` y `tools/measure-gpu-budgets.sh`.
+
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 

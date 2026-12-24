@@ -54,6 +54,18 @@ puro: nombra `std`, `math`, `blood3d.core` y `blood3d.resource`.
   para que una esfera lat-long quede radial.
 - **Nada de copias intermedias.** `push_vertex`/`push_index` escriben directo en
   los `Vec` finales; no hay buffer lateral ni buffer temporal.
+- **Layouts no canónicos.** `to_non_indexed` hereda el `VertexLayout` de
+  entrada (`g.layout().to_owned()`), así que conserva stride y atributos de
+  geometrías de 24 B u otros anchos.
+- **Extrusión y claves numéricas.** `extrude_geometry` invierte el recorrido del
+  contorno cuando `polygon_signed_area(points) < 0` (CW) para que paredes y
+  tapas concuerden en normal y winding. `compute_normals`, `edges` y `wireframe`
+  usan claves POD `WeldKey`/`EdgeKey` (`@derive(Copy, Eq, Hash)` sobre 6 `i64`
+  cuantizados) en vez de `Bytes`/`str` por vértice o arista: 0 asignaciones en
+  las claves. `quantize` vive en `utils.blood` y lo comparten los tests.
+- **Lectura de esquinas en builders.** `builder_position`, `quad_corners` y
+  `put_triangle_at`/`put_quad_at` leen cada posición una vez por quad desde el
+  stream canónico de 32 B, sin re-barrer el layout; el output es bit-exacto.
 
 ## Layouts
 

@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | loaders.gltf |
 | Entry | `asset_peak.main` |
-| Deps | blood3d.loaders.gltf |
+| Deps | blood3d.loaders.gltf, blood3d.loaders.io |
 | Test deps | — |
 
 Contexto local: [examples/asset-peak/AGENTS.md](../../examples/asset-peak/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

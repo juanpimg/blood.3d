@@ -22,7 +22,11 @@ Picking por raycast y aceleración espacial. Manual para una sesión de IA.
    `node.world()` y los límites locales de su `TriangleSoup`).
 3. `out` se vacía al empezar; la capacidad se reutiliza.
 4. El orden es determinista: distancia y, en empate, `NodeId.index`.
-5. Geometría deformada (skin/morph) se pickea de forma aproximada; es una
+   La normal mundial usa la inversa-transpuesta de la submatriz 3×3
+   (`transpose(inv)`), correcta bajo escalado no uniforme o reflexión.
+5. El BVH SAH reordena por centroide cuando la partición degenera y usa
+   slab test en `f64` sin epsilon fijo para rayos casi paralelos.
+6. Geometría deformada (skin/morph) se pickea de forma aproximada; es una
    diferencia intencional documentada.
 
 ## Cómo probar

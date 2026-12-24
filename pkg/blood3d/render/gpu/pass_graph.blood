@@ -128,11 +128,21 @@ pub fn PassGraph.add(mut g: PassGraph, p: PassDesc) {
 /// Number of declared passes.
 pub fn PassGraph.len(g: PassGraph) -> u64 { g.passes.len() }
 
+/// Deterministic execution rank of `p`, used for tie-breaking and write-write
+/// dependencies between passes that target the same resource.
+fn PassDesc.rank(p: PassDesc) -> u64 {
+    (p.kind.order().to_u64() << 32u64) | p.id.to_u64()
+}
+
 /// Compiles `g` into `out` in deterministic topological order.
 ///
 /// Dependencies come from `input_target == producer.output_target` (when
-/// `input_target >= 0`). Ties are broken by `(PassKind.order, id)`, so any
-/// permutation of `PassGraph.add` calls produces the exact same sequence.
+/// `input_target >= 0`) and from write-write conflicts on `output_target >= 0`:
+/// among passes writing the same target, the lower `(PassKind.order, id)` rank
+/// goes first. A pass whose `input_target == output_target >= 0` is a feedback
+/// loop and fails with `PassGraphError.Cycle`. Ties are broken by
+/// `(PassKind.order, id)`, so any permutation of `PassGraph.add` calls produces
+/// the exact same sequence.
 pub fn PassGraph.compile(g: PassGraph, mut out: Vec<PassDesc>) -> () fails { PassGraphError } {
     out.clear()
     let n = g.passes.len()
@@ -144,11 +154,27 @@ pub fn PassGraph.compile(g: PassGraph, mut out: Vec<PassDesc>) -> () fails { Pas
         while i < n {
             if !done[i] {
                 let p = g.passes[i]
+                // A pass cannot read the target it writes: no topological order
+                // can satisfy a self-feedback loop.
+                if p.input_target >= 0i32 && p.input_target == p.output_target {
+                    fail PassGraphError.Cycle { remaining: (n - placed).to_u32() }
+                }
                 let ready = true
                 if p.input_target >= 0i32 {
                     let j = 0u64
                     while j < n {
                         if !done[j] && j != i && g.passes[j].output_target == p.input_target {
+                            ready = false
+                            break
+                        }
+                        j += 1u64
+                    }
+                }
+                if ready && p.output_target >= 0i32 {
+                    let j = 0u64
+                    while j < n {
+                        if !done[j] && j != i && g.passes[j].output_target == p.output_target
+                            && g.passes[j].rank() < p.rank() {
                             ready = false
                             break
                         }

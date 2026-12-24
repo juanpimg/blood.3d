@@ -21,7 +21,7 @@ pub fn CameraStore.new() -> CameraStore {
 }
 
 /// Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
-/// time, which keeps a 232 B value from being duplicated by accident).
+/// time, which keeps a 228 B value from being duplicated by accident).
 pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId {
     CameraId { h: s.items.insert(move c) }
 }

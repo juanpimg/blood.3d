@@ -1,0 +1,20 @@
+namespace blood3d.host.web.gl
+
+/// Verifies that the lit vertex shader and the WebGL2 host agree on the
+/// `uv` attribute: 8 floats (32 bytes) per vertex, `uv` at offset 24 and
+/// attribute location 7.
+test "lit: VERT_LIT declares uv at location 7 coherently with the host layout" {
+    provide { std.sys.Host } {
+        let host = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        assert host.contains("if (stride >= 32)")
+        assert host.contains("gl.enableVertexAttribArray(7)")
+        assert host.contains("gl.vertexAttribPointer(7, 2, gl.FLOAT, false, stride, 24)")
+        assert host.contains("gl.bindAttribLocation(prog, 7, 'uv')")
+        assert VERT_LIT.contains("v_uv = uv;")
+        assert VERT_LIT.contains("layout(location = 7) in vec2 uv;")
+        let scene = LitScene.new()
+        // position (3) + normal (3) + uv (2) = 8 floats = 32 bytes per vertex.
+        assert FRAG_LIT.contains("in vec2 v_uv;")
+        assert scene.shadow_size == 1024u32
+    }
+}

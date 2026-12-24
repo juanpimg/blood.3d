@@ -16,10 +16,6 @@ priv fn near_vec3(a: math.Vec3, b: math.Vec3, eps: f32) -> bool {
         std.f32.abs(a.z - b.z) <= eps
 }
 
-/// Quantizes a coordinate to `1e-4`, rounding rather than truncating so noise on
-/// either side of a grid line lands on the same value.
-priv fn quantize(v: f32) -> i64 { std.f32.round(v * 10000.0).to_i64() }
-
 /// True when two positions quantize to the same grid point.
 priv fn same_point(a: math.Vec3, b: math.Vec3) -> bool {
     quantize(a.x) == quantize(b.x) && quantize(a.y) == quantize(b.y) &&

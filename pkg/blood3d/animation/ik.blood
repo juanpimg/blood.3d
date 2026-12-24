@@ -13,6 +13,30 @@ pub struct IkJoint {
     pub max_angle: f32
 }
 
+/// Wraps `a` into `(-PI, PI]` using deterministic f64 floor reduction.
+fn wrap_pi(a: f32) -> f32 {
+    if a != a || a <= -std.f32.INFINITY || a >= std.f32.INFINITY { return 0.0f32 }
+    let pi = std.f32.PI
+    let two_pi = pi * 2.0f32
+    let pi64 = pi.to_f64()
+    let two_pi64 = two_pi.to_f64()
+    let r = a.to_f64()
+    // Repeated reduction recovers low bits lost when a large angle is
+    // cancelled against its floor multiple in f64.
+    let pass = 0u32
+    while pass < 4u32 {
+        if r > pi64 || r <= -pi64 {
+            let k = std.f64.floor((r + pi64) / two_pi64)
+            r = r - k * two_pi64
+        } else {
+            break
+        }
+        pass += 1u32
+    }
+    let out = r.to_f32()
+    if out > pi { out - two_pi } else if out <= -pi { out + two_pi } else { out }
+}
+
 /// Computes the world-space 2D end-effector position of `joints`.
 pub fn ik_end_effector(joints: [IkJoint]) -> [f32; 2] {
     let x = 0.0f32
@@ -20,7 +44,7 @@ pub fn ik_end_effector(joints: [IkJoint]) -> [f32; 2] {
     let acc_angle = 0.0f32
     let i = 0u64
     while i < joints.len() {
-        acc_angle += joints[i].angle
+        acc_angle = wrap_pi(acc_angle + joints[i].angle)
         x += joints[i].length * mathdet.cos(acc_angle)
         y += joints[i].length * mathdet.sin(acc_angle)
         i += 1u64
@@ -44,7 +68,7 @@ pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32) {
             let a = 0.0f32
             let k = 0u64
             while k < j {
-                a += joints[k].angle
+                a = wrap_pi(a + joints[k].angle)
                 ox += joints[k].length * mathdet.cos(a)
                 oy += joints[k].length * mathdet.sin(a)
                 k += 1u64
@@ -60,7 +84,8 @@ pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32) {
                 let cross = (to_eff_x * to_tgt_y - to_eff_y * to_tgt_x) / (len_e * len_t)
                 let dot = (to_eff_x * to_tgt_x + to_eff_y * to_tgt_y) / (len_e * len_t)
                 let delta = std.f32.atan2(cross, dot)
-                let next = joints[j].angle + delta
+                // Wrap before clamping so angles near +/-PI can cross the seam.
+                let next = wrap_pi(joints[j].angle + delta)
                 let clamped = if next < joints[j].min_angle {
                     joints[j].min_angle
                 } else if next > joints[j].max_angle {
@@ -68,7 +93,7 @@ pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32) {
                 } else {
                     next
                 }
-                joints[j].angle = clamped
+                joints[j].angle = wrap_pi(clamped)
             }
         }
         it += 1u32

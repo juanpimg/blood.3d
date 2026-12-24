@@ -258,25 +258,47 @@ fn SceneGraph.refresh_tree(mut g: SceneGraph, id: NodeId) {
     }
 }
 
+/// Effective world matrix of `id` without mutating the graph: walks the
+/// ancestor chain and applies the same local-to-world recurrence as
+/// `update_subtree`, so dirty locals are reflected in the result.
+fn SceneGraph.effective_world(g: SceneGraph, id: NodeId) -> math.Mat4 {
+    let chain = Vec.new<NodeId>()
+    let cur = id
+    while !cur.is_none() {
+        chain.push(cur)
+        cur = parent_of(g, cur)
+    }
+    let world = math.Mat4.IDENTITY
+    let i = chain.len()
+    while i > 0u64 {
+        i -= 1u64
+        let local = match g.nodes.get(chain[i].handle()) {
+            .Some(n) => n.local,
+            .None => TRS_IDENTITY,
+        }
+        world = math.Mat4.mul(world, Trs.to_mat4(local))
+    }
+    world
+}
+
 /// Attaches `id` under `parent` preserving its world matrix
 /// Reparents while preserving the child's world transform:
 /// `local = inverse(parent.world) * id.world`,
 /// decomposed with `Trs.from_mat4`.
 ///
-/// A singular or non-decomposable matrix fails with `DegenerateTransform`
-/// without mutating. Same-parent is a no-op. A successful change bumps the
-/// structural revision by one and the transform revision by one (plus the
-/// update done before reading the worlds).
+/// The effective worlds and the decomposition are computed read-only first: a
+/// singular or non-decomposable matrix fails with `DegenerateTransform` leaving
+/// worlds, flags and revisions untouched. Same-parent is a no-op. On success
+/// the tree is refreshed, `reparent` runs before `set_local`, and the structural
+/// and transform revisions grow by one (plus the refresh before reading worlds).
 pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError } {
     if !g.nodes.contains(id.handle()) { fail SceneError.NodeNotFound { id } }
     if id == g.root { fail SceneError.RootImmutable }
     if !g.nodes.contains(parent.handle()) { fail SceneError.ParentNotFound { id: parent } }
     if g.is_ancestor(id, parent) { fail SceneError.WouldCycle { node: id, parent } }
     if parent_of(g, id) == parent { return }
-    g.refresh_tree(id)
-    g.refresh_tree(parent)
-    let id_world = world_of(g, id)
-    let parent_world = world_of(g, parent)
+    let id_world = SceneGraph.effective_world(g, id)
+    let parent_world = SceneGraph.effective_world(g, parent)
     let inv = match math.Mat4.try_inverse(parent_world) {
         .Some(m) => m,
         .None => fail SceneError.DegenerateTransform { node: id },
@@ -285,8 +307,10 @@ pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fa
         .Some(t) => t,
         .None => fail SceneError.DegenerateTransform { node: id },
     }
-    let _ = g.set_local(id, local)
+    g.refresh_tree(id)
+    g.refresh_tree(parent)
     g.reparent(id, parent)?
+    let _ = g.set_local(id, local)
 }
 
 /// Inclusive ancestor test: `is_ancestor(a, a)` is true. It walks the parent

@@ -133,3 +133,47 @@ test "geometry utils: edges keeps the sharp angle of a sphere subdivision" {
     assert smooth.index_count() == 0
     assert sharp.index_count() > 0
 }
+
+test "geometry utils: to_non_indexed preserves a 24-byte vertex layout" {
+    let g = Geometry.new(pos_norm_layout()?)
+    push_pos_norm(mut g, [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 1.0f32])?
+    push_pos_norm(mut g, [1.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32])?
+    push_pos_norm(mut g, [0.0f32, 1.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])?
+    g.push_index(2u32)?; g.push_index(1u32)?; g.push_index(0u32)?
+    let flat = to_non_indexed(g)
+    assert VertexLayout.same(flat.layout(), g.layout())
+    assert flat.layout().stride() == 24u32
+    assert flat.vertex_count() == 3u32
+    assert flat.index_count() == 0u32
+    assert flat.vertices().len() == 3u64 * 24u64
+    assert flat.growths() == 0u32
+    assert near_vec3(flat.position(0u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 1.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.position(1u32) ?? math.Vec3.ZERO, math.Vec3.new(1.0, 0.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.position(2u32) ?? math.Vec3.ZERO, math.Vec3.ZERO, 1.0e-5f32)
+    assert near_vec3(flat.normal(0u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 1.0, 0.0), 1.0e-5f32)
+    assert near_vec3(flat.normal(2u32) ?? math.Vec3.ZERO, math.Vec3.new(0.0, 0.0, 1.0), 1.0e-5f32)
+}
+
+/// @budget wrappers proving the weld/edge keys allocate nothing per vertex or edge.
+@budget(max_heap_allocs: 0)
+priv fn weld_key_alloc_free(p: math.Vec3, n: math.Vec3) -> bool {
+    weld_key(p, n) == weld_key(p, n)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn point_key_alloc_free(p: math.Vec3) -> bool {
+    point_key(p) == point_key(p)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn undirected_key_alloc_free(a: math.Vec3, b: math.Vec3) -> bool {
+    undirected_key(a, b) == undirected_key(b, a)
+}
+
+test "geometry utils: weld, point and undirected keys allocate nothing" {
+    let p = math.Vec3.new(0.5, -0.25, 1.0)
+    let n = math.Vec3.new(0.0, 0.0, 1.0)
+    assert weld_key_alloc_free(p, n)
+    assert point_key_alloc_free(p)
+    assert undirected_key_alloc_free(p, n)
+}

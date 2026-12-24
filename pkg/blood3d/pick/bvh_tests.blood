@@ -68,3 +68,64 @@ test "bvh: matches brute force across 64 triangles with zero false negatives" {
     assert brute_force_closest(soup, miss_ray, 100.0f32).is_none()
     assert Bvh.raycast_closest(bvh, soup, miss_ray, 100.0f32, mut stack).is_none()
 }
+
+test "bvh regression: degenerate centroid split orders triangles by centroid" {
+    // All centroids lie on one side of the bounding-box midpoint on the
+    // longest axis (x ~ 6.67..7.4 vs midpoint 5.55), so the midpoint
+    // partition is degenerate. Y increases with x so a centroid-ordered
+    // median split reduces SAH, while the shuffled soup order does not.
+    let order = [7u32, 2u32, 11u32, 0u32, 5u32, 9u32, 1u32, 10u32, 4u32, 8u32, 3u32, 6u32]
+    let pos: Vec<f32> = Vec.with_capacity(12u64 * 9u64)
+    let idx: Vec<u32> = Vec.new()
+    let i = 0u32
+    while i < 12u32 {
+        let t = order[i.to_u64()].to_f32()
+        let bx = 10.0f32 + t * 0.1f32
+        let y = t * 0.5f32
+        pos.push(0.0f32); pos.push(y - 0.02f32); pos.push(0.0f32)
+        pos.push(bx); pos.push(y - 0.02f32); pos.push(0.0f32)
+        pos.push(bx); pos.push(y + 0.02f32); pos.push(0.0f32)
+        i += 1u32
+    }
+    let soup = TriangleSoup.new(move pos, move idx)
+    let bvh = Bvh.build(soup)
+    assert bvh.nodes.len() >= 3u64
+    let root = bvh.nodes[0u64]
+    assert root.count == 0u32
+    let left = bvh.nodes[root.first.to_u64()]
+    let right = bvh.nodes[root.second.to_u64()]
+    assert left.count == 6u32
+    assert right.count == 6u32
+    assert left.first == 0u32
+    assert right.first == left.count
+    let max_left = -1.0f32
+    let min_right = 100.0f32
+    let k = 0u32
+    while k < left.count {
+        let c = tri_centroid_axis(soup, bvh.tri_order[(left.first + k).to_u64()], 0u32)
+        if c > max_left { max_left = c }
+        k += 1u32
+    }
+    let j = 0u32
+    while j < right.count {
+        let c = tri_centroid_axis(soup, bvh.tri_order[(right.first + j).to_u64()], 0u32)
+        if c < min_right { min_right = c }
+        j += 1u32
+    }
+    assert max_left <= min_right
+}
+
+test "bvh regression: near-parallel rays use a precise slab test at long distance" {
+    let b = math.Aabb.new(math.Vec3.new(0.0f32, -1.0f32, -1.0f32),
+                          math.Vec3.new(1.0f32, 1.0f32, 1.0f32))
+    let ray = math.Ray {
+        origin: math.Vec3.new(-1.0e-6f32, 0.0f32, 1.0e6f32),
+        dir: math.Vec3.new(1.0e-9f32, 0.0f32, -1.0f32),
+    }
+    assert ray_hits_aabb(ray, b, 2.0e6f32)
+    let outside = math.Ray {
+        origin: math.Vec3.new(-1.0f32, 0.0f32, 1.0e6f32),
+        dir: math.Vec3.new(1.0e-9f32, 0.0f32, -1.0f32),
+    }
+    assert !ray_hits_aabb(outside, b, 2.0e6f32)
+}

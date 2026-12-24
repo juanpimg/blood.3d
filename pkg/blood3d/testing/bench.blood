@@ -185,6 +185,16 @@ pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -
         out.push(Regression.Hardware { base: base.hardware.clone(), cand: cand.hardware.clone() })
         return out
     }
+    // Toolchain versions are part of the measurement context: comparing
+    // baselines from different `blood` or `blood3d` builds says nothing about
+    // the code, just like comparing different machines. Short-circuit with one
+    // `.Hardware` carrying the full context so the enum stays unchanged.
+    if base.blood != cand.blood || base.blood3d != cand.blood3d {
+        let bctx = "${base.hardware} (blood ${base.blood}, blood3d ${base.blood3d})"
+        let cctx = "${cand.hardware} (blood ${cand.blood}, blood3d ${cand.blood3d})"
+        out.push(Regression.Hardware { base: bctx, cand: cctx })
+        return out
+    }
     for i in 0..base.entries.len() {
         let b = base.entries[i]
         match find_entry(cand.entries, b.name) {

@@ -42,7 +42,7 @@ pub fn DracoBinding.default() -> DracoBinding {
 /// The on-wire prefix is `DRACO` followed by version (`u32` LE), flags
 /// (`u32` LE), attribute count (`u32` LE) and vertex count (`u32` LE).
 pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError } {
-    if bytes.len() < 20u64 || bytes[0u64] != 68u8 || bytes[1u64] != 82u8
+    if bytes.len() < 21u64 || bytes[0u64] != 68u8 || bytes[1u64] != 82u8
         || bytes[2u64] != 65u8 || bytes[3u64] != 67u8 || bytes[4u64] != 79u8
     { fail GltfCompError.CorruptStream { offset: 0u64 } }
     let version = read_le_u32(bytes, 5u64)

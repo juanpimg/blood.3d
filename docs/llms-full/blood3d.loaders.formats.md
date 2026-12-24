@@ -200,8 +200,9 @@ Trilinearly samples a 3D scalar volume (P3-misc-volume).
 
 Parses an ASCII or `binary_little_endian` PLY mesh (M21, `LD-06`).
 
-Supports `float` `x/y/z`, optional `uchar` RGB (`red/green/blue`), and
-polygon faces (fan-triangulated).
+Supports `float` `x/y/z` in any property order, optional `uchar` or `float`
+RGB (`red/green/blue`), and polygon faces (fan-triangulated). Declared
+counts are validated against the available payload before any allocation.
 
 ## `pkg/blood3d/loaders/formats/stl.blood`
 

@@ -25,6 +25,29 @@ test "material store: retain keeps a material through gc" {
     assert s.gc() == 1
 }
 
+test "material store: gc trims trailing dead user slots" {
+    let s = MaterialStore.new()
+    let a = s.insert(pbr())
+    let _b = s.insert(pbr())
+    let c = s.insert(pbr())
+    assert s.users.len() == 3u64
+    assert s.release(c) == .Some(0)
+    assert s.gc() == 1
+    assert s.users.len() == 2u64
+    assert s.get(a).is_some()
+    assert s.get(c).is_none()
+    assert s.release(a) == .Some(0)
+    assert s.gc() == 1
+    assert s.users.len() == 2u64
+    assert s.get(_b).is_some()
+    assert s.release(_b) == .Some(0)
+    assert s.gc() == 1
+    assert s.users.len() == 0u64
+    let audit = s.close()
+    assert audit.live == 0
+    assert audit.users == 0
+}
+
 test "material store: close reports live materials and summed users" {
     let s = MaterialStore.new()
     let _ = s.insert(pbr())

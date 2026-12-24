@@ -75,12 +75,13 @@ pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError } {
     let count = 0u64
     // Top-level nodes end at the file's null footer; stop there or at EOF.
     while cursor + 25u64 <= bytes.len() && count < 20_000u64 {
+        // A footer of null bytes marks the end of the node tree (9 B before
+        // 7.5, 13 B from 7.5 on); check it before reading `end_offset`.
+        if is_zero(bytes, cursor, null_size) { break }
         let end = le_u(bytes, cursor, 8u64)
-        if end == 0u64 || end > bytes.len() {
+        if end <= cursor || end > bytes.len() {
             fail FormatError.Truncated { wanted: end, available: bytes.len() }
         }
-        // A footer of null bytes marks the end of the node tree.
-        if is_zero(bytes, cursor, 13u64) { break }
         let nprops = le_u(bytes, cursor + 8u64, 8u64)
         let plen = le_u(bytes, cursor + 16u64, 8u64)
         let nlen = bytes[cursor + 24u64].to_u64()
@@ -98,7 +99,7 @@ pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError } {
         let child_end = end - null_size
         if pos < child_end {
             let depth = 0u64
-            read_nodes(bytes, pos, child_end, mut children, mut depth, mut count)?
+            read_nodes(bytes, pos, child_end, null_size, mut children, mut depth, mut count)?
         }
         nodes.push(FbxNode { name, props, children })
         cursor = end
@@ -118,23 +119,23 @@ fn is_zero(bytes: [u8], at: u64, n: u64) -> bool {
 }
 
 fn read_nodes(
-    bytes: [u8], start: u64, limit: u64, mut out: Vec<FbxNode>,
+    bytes: [u8], start: u64, limit: u64, null_size: u64, mut out: Vec<FbxNode>,
     mut depth: u64, mut count: u64,
 ) -> u64 fails { FormatError } {
     if depth > 64u64 { fail FormatError.InvalidData { offset: start } }
     depth += 1u64
     let cursor = start
     while cursor + 25u64 <= limit && count < 20_000u64 {
+        if is_zero(bytes, cursor, null_size) { break }
         let end = le_u(bytes, cursor, 8u64)
-        if end == 0u64 || end <= cursor || end > limit {
+        if end <= cursor || end > limit {
             fail FormatError.Truncated { wanted: end, available: limit }
         }
-        if is_zero(bytes, cursor, 13u64) { break }
         let nprops = le_u(bytes, cursor + 8u64, 8u64)
         let plen = le_u(bytes, cursor + 16u64, 8u64)
         let nlen = bytes[cursor + 24u64].to_u64()
         let name_at = cursor + 25u64
-        if name_at + nlen + plen + 13u64 > end {
+        if name_at + nlen + plen + null_size > end {
             fail FormatError.Truncated { wanted: end, available: limit }
         }
         let name: str = try { std.text.from_utf8_slice(bytes[name_at..(name_at + nlen)])? }
@@ -143,9 +144,9 @@ fn read_nodes(
         let props: Vec<FbxProp> = Vec.new()
         let pos = read_props(bytes, p_start, p_start + plen, nprops, mut props)?
         let children: Vec<FbxNode> = Vec.new()
-        let child_end = end - 13u64
+        let child_end = end - null_size
         if pos < child_end {
-            let sub = read_nodes(bytes, pos, child_end, mut children, mut depth, mut count)?
+            let sub = read_nodes(bytes, pos, child_end, null_size, mut children, mut depth, mut count)?
             if sub > child_end { fail FormatError.InvalidData { offset: sub } }
         }
         out.push(FbxNode { name, props, children })
@@ -296,7 +297,7 @@ pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError } {
                 }
                 if child.name == "PolygonVertexIndex" && child.props.len() >= 1u64 {
                     match child.props[0u64] {
-                        .IntArray(v) => fan_triangulate(v.view_of(), mut indices)?,
+                        .IntArray(v) => fan_triangulate(v.view_of(), positions.len() / 3u64, mut indices)?,
                         _ => { }
                     }
                 }
@@ -310,7 +311,7 @@ pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError } {
     fail FormatError.BadHeader { offset: 0u64 }
 }
 
-fn fan_triangulate(v: [i32], mut out: Vec<u32>) -> u64 fails { FormatError } {
+fn fan_triangulate(v: [i32], vertex_count: u64, mut out: Vec<u32>) -> u64 fails { FormatError } {
     let first = 0u32
     let prev = 0u32
     let count = 0u64
@@ -318,7 +319,13 @@ fn fan_triangulate(v: [i32], mut out: Vec<u32>) -> u64 fails { FormatError } {
     while i < v.len() {
         let raw = v[i]
         let last = raw < 0i32
-        let idx = if last { (-raw - 1i32).to_u32() } else { raw.to_u32() }
+        // For negative terminators `-raw - 1` would overflow at i32::MIN;
+        // `-(raw + 1)` is safe for every negative `i32`.
+        let idx64 = if last { (-(raw + 1i32)).to_u64() } else { raw.to_u64() }
+        if idx64 >= vertex_count || idx64 > std.u32.MAX_U64 {
+            fail FormatError.InvalidData { offset: i }
+        }
+        let idx = idx64.to_u32()
         if count >= 2u64 { out.push(first); out.push(prev); out.push(idx) }
         else if count == 0u64 { first = idx }
         prev = idx

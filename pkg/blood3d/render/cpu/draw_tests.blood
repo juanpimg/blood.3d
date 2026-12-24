@@ -432,6 +432,51 @@ test "draw: a point rasterizes its pixel square with a size" {
     assert draw_point(mut fb, state, [0u8], behind, 2.0f32, DrawStats.new()).clipped == 1u64
 }
 
+test "draw: draw_triangle counts exactly one primitive" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let stats = draw_triangle(mut fb, opaque_state(8u32, 8u32), [0u8],
+        ShaderVertex.at(-1.0f32, 1.0f32, 0.5f32),
+        ShaderVertex.at(1.0f32, 1.0f32, 0.5f32),
+        ShaderVertex.at(1.0f32, -1.0f32, 0.5f32))
+    assert stats.primitives == 1u64
+    assert stats.culled == 0u64
+    assert stats.clipped == 0u64
+    assert stats.shaded > 0u64
+}
+
+test "draw: keep_face discards zero-area triangles under both back and front culling" {
+    assert !keep_face(0.0f64, Winding.Ccw, blood3d.material.Cull.Back)
+    assert !keep_face(0.0f64, Winding.Ccw, blood3d.material.Cull.Front)
+    assert !keep_face(0.0f64, Winding.Cw, blood3d.material.Cull.Back)
+    assert !keep_face(0.0f64, Winding.Cw, blood3d.material.Cull.Front)
+    assert keep_face(0.0f64, Winding.Ccw, blood3d.material.Cull.None)
+    assert keep_face(4.0f64, Winding.Ccw, blood3d.material.Cull.Back)
+    assert !keep_face(4.0f64, Winding.Ccw, blood3d.material.Cull.Front)
+}
+
+test "draw: a point of even size covers exactly size by size pixels" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(8u32, 8u32)
+    // Clip (0, 0) maps to window (4, 4) in an 8x8 viewport.
+    let stats = draw_point(mut fb, state, [0u8], cv(0.0f32, 0.0f32, 0.5f32), 2.0f32, DrawStats.new())
+    assert stats.primitives == 1u64
+    assert stats.shaded == 4u64
+    assert lit_count(fb) == 4u64
+}
+
+test "draw: draw_point clips against the viewport, not just the framebuffer" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(8u32, 8u32)
+    state.viewport = blood3d.render.Viewport { x: 2u32, y: 2u32, width: 2u32, height: 2u32 }
+    // Clip (0, 0) maps to window (3, 3); size 5 reaches outside the viewport.
+    let stats = draw_point(mut fb, state, [0u8], cv(0.0f32, 0.0f32, 0.5f32), 5.0f32, DrawStats.new())
+    assert stats.shaded == 4u64
+    assert lit_count(fb) == 4u64
+}
+
 test "draw: an opaque draw of a full quad allocates nothing after warmup" {
     let fb = Framebuffer.new(64u32, 64u32) ?? return
     fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)

@@ -117,31 +117,39 @@ pub fn UniformsGroup.add(mut g: UniformsGroup, name: str, kind: UniformKind) -> 
     offset
 }
 
-/// Appends an explicit descriptor. It fails when the offset is not aligned, when
-/// the range overlaps an existing uniform, or when the name repeats; the group is
-/// unchanged in every failure case.
+/// Appends an explicit descriptor. It fails when the declared size differs from
+/// `u.kind.byte_size()`, when the offset is not aligned, when the range overlaps
+/// an existing uniform, when the name repeats, or when the group would exceed
+/// `MAX_UNIFORM_BYTES`; the group is unchanged in every failure case. All
+/// range arithmetic is done in `u64` so a near-`u32::MAX` offset returns
+/// `TooLarge` instead of trapping.
 pub fn UniformsGroup.add_at(mut g: UniformsGroup, move u: Uniform) fails { ShaderError } {
+    let expected = u.kind.byte_size()
+    if u.size != expected {
+        fail .InvalidSize { size: u.size }
+    }
     let align = u.kind.alignment()
     if align > 0u32 && u.offset % align != 0u32 {
         fail .Misaligned { offset: u.offset, alignment: align }
+    }
+    let off = u.offset.to_u64()
+    let advance = if u.size == 0u32 { 1u64 } else { u.size.to_u64() }
+    let end = off + advance
+    let next = round_up_u64(end, 16u64)
+    if next > MAX_UNIFORM_BYTES.to_u64() {
+        fail .TooLarge { size: saturating_u32(next) }
     }
     for existing in g.uniforms {
         if existing.name == u.name {
             fail .DuplicateName { name_len: u.name.len().to_u32() }
         }
-        let end = existing.offset + existing.size
-        if u.size > 0u32 && existing.size > 0u32 && u.offset < end && existing.offset < u.offset + u.size {
+        let existing_end = existing.offset.to_u64() + existing.size.to_u64()
+        if u.size > 0u32 && existing.size > 0u32 && off < existing_end && existing.offset.to_u64() < end {
             fail .Overlap { offset: u.offset, size: u.size }
         }
     }
-    let advance = if u.size == 0u32 { 1u32 } else { u.size }
-    let end = u.offset + advance
-    let next = round_up(end, 16u32)
-    if next > MAX_UNIFORM_BYTES {
-        fail .TooLarge { size: next }
-    }
     g.uniforms.push(move u)
-    if end > g.end { g.end = end }
+    if end > g.end.to_u64() { g.end = end.to_u32() }
 }
 
 /// Offset of the uniform named `name`, or `.None`.
@@ -174,4 +182,16 @@ fn round_up(v: u32, to: u32) -> u32 {
     if to == 0u32 { return v }
     let rem = v % to
     if rem == 0u32 { v } else { v + (to - rem) }
+}
+
+/// `u64` counterpart of `round_up`, used before narrowing to `u32`.
+fn round_up_u64(v: u64, to: u64) -> u64 {
+    if to == 0u64 { return v }
+    let rem = v % to
+    if rem == 0u64 { v } else { v + (to - rem) }
+}
+
+/// Saturates `v` into the `u32` range for diagnostic payloads.
+fn saturating_u32(v: u64) -> u32 {
+    if v > std.u32.MAX.to_u64() { std.u32.MAX } else { v.to_u32() }
 }

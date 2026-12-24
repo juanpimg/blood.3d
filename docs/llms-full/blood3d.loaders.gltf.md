@@ -15,7 +15,58 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 76 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 94 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/loaders/gltf/accessor.blood`
+
+### `pub fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError }`
+
+Validates that `count` elements of `width` bytes with `step` fit inside `s.end`.
+
+### `pub fn check_stride(accessor: u32, stride: u64, width: u64) -> () fails { GltfError }`
+
+Validates glTF `byteStride`: `[width, 252]`, a multiple of 4.
+
+### `pub fn component_count_of_type(t: str) -> u32`
+
+Number of scalar components for a glTF accessor `type` string.
+
+### `pub fn f32_at(b: [u8], at: u64) -> f32`
+
+Little-endian `u32` at `at` reinterpreted as `f32`.
+
+### `pub fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4>`
+
+Packs flat column-major `MAT4` floats into `math.Mat4` values.
+
+### `pub fn saturating_add(a: u64, b: u64) -> u64`
+
+Saturating u64 addition for diagnostic `wanted` fields.
+
+### `pub fn saturating_mul(a: u64, b: u64) -> u64`
+
+Saturating u64 multiplication for diagnostic `wanted` fields.
+
+### `pub fn span_of_len(raw: RawDoc, accessor: u32, bin_len: u64) -> Span fails { GltfError }`
+
+Same strict validation as `span_of`, with the BIN length given directly so a
+streaming decoder does not need to materialise the BIN chunk.
+
+### `pub fn sparse_block_len(raw: RawDoc, accessor: u32, sp: RawSparse, bin_len: u64, acc_count: u64, vwidth: u64, v_align: u64) -> SparseBlock fails { GltfError }`
+
+Same strict validation as `sparse_block` with an explicit BIN length.
+
+### `pub fn sparse_index_check(accessor: u32, idx: u64, acc_count: u64) -> u64 fails { GltfError }`
+
+Validates sparse index `idx` against `acc_count`.
+
+### `pub fn u16_at(b: [u8], at: u64) -> u16`
+
+Little-endian `u16` at `at`.
+
+### `pub fn u32_at(b: [u8], at: u64) -> u32`
+
+Little-endian `u32` at `at`.
 
 ## `pkg/blood3d/loaders/gltf/compression.blood`
 
@@ -84,6 +135,11 @@ ZigZag decode mapping unsigned `u32` varints to signed `i32` (`EXT_meshopt_compr
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
+### `pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError }`
+
+Validates a primitive's mode, `POSITION` bounds and all attribute counts,
+returning the vertex count. Shared by the in-memory and streaming decoders.
+
 ### `pub fn decode(bytes: [u8]) -> Gltf fails { GltfError }`
 
 Decodes a GLB into `Gltf`.
@@ -91,6 +147,30 @@ Decodes a GLB into `Gltf`.
 It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
 colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
 refused with a typed error rather than turned into a silently wrong mesh.
+
+### `pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError }`
+
+Strictly decodes the JSON chunk of a GLB, trimming its 4-byte padding.
+
+### `pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> ()`
+
+Decodes `KHR_lights_punctual` lights of `raw` into `out`.
+
+### `pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }`
+
+Decodes all materials of `raw` into `out`.
+
+### `pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError }`
+
+Flattens `raw`'s node hierarchy into world-space draws in `out`.
+
+### `pub fn empty_gltf() -> Gltf`
+
+A fresh, empty decoded glTF document.
+
+### `pub fn sequential(count: u64) -> Vec<u32>`
+
+`0, 1, 2, …` as `u32`, for a mesh without indices.
 
 ## `pkg/blood3d/loaders/gltf/draco.blood`
 
@@ -511,17 +591,6 @@ Una buffer view: un rango del BIN.
 - `byteLength`: Length in bytes.
 - `byteOffset`: Byte offset inside the BIN chunk.
 - `byteStride`: Byte stride, for interleaved data.
-
-## `pkg/blood3d/loaders/gltf/stream.blood`
-
-### `pub fn decode_file(path: str) -> Gltf needs { std.sys.Fs } fails { GltfError }`
-
-Decodes a GLB file from disk without materialising its BIN chunk.
-
-The JSON chunk and a fixed 1 MiB sliding window over the BIN chunk are the
-only byte buffers read from the file; all accessor validation and error
-codes match `decode`. Geometry attributes stay separated in `Primitive`
-(`positions`, `normals`, `uvs`) so no 8-float interleaved copy is built.
 
 ## `pkg/blood3d/loaders/gltf/types.blood`
 

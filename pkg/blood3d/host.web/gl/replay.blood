@@ -187,9 +187,9 @@ pub fn mat4_floats(m: math.Mat4) -> [f32; 16] {
 
 /// Uploads the frame and replays it on the GPU, returning what it drew.
 ///
-/// The resources it creates are released before it returns, so a measurement
-/// loop can call it per frame without leaking; a real host would cache them,
-/// which is what `blood3d.render.gpu` already plans.
+/// The host caches buffers and programs by Blood's logical ids and keeps them
+/// until `Gl.destroy_session` releases the session's resources, so a
+/// measurement loop can call it per frame without recompiling or leaking.
 pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError } {
     if session == 0u32 { fail .NoContext }
     let stride = 24u32
@@ -322,16 +322,69 @@ pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl
     }
 }
 
-/// Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
-/// directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
+/// Outcome of validating a `GpuCommand` tape, without a failing signature so
+/// the caller can decide when to open a frame.
+@derive(Copy, Eq)
+priv enum TapeError {
+    /// The tape is valid.
+    Ok
+    /// A pipeline id did not resolve, or a command ran before any pipeline.
+    BadProgram { program: u32 }
+    /// A geometry/instance id did not resolve, or an instanced draw had no stream.
+    BadBuffer
+}
+
+/// Validates `cmds` against a logical-id resolver `(kind, id) -> handle`.
 ///
-/// Commands carry 0-based logical ids from `GpuResources`; each bind resolves
-/// its id to the 1-based JS handle with `Gl.map_resource` before touching the
-/// driver, so id `0` never produces `undefined` on the host.
-pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
-                       clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError } {
-    if session == 0u32 { fail .NoContext }
-    Gl.begin_frame(session, clear[0u64], clear[1u64], clear[2u64], 1.0f32)
+/// `kind` is `0 = pipeline`, `1 = vertex buffer`, `2 = index buffer`,
+/// `3 = instance buffer`, matching `Gl.map_resource`. A handle of `0` means the
+/// resource was never created; a command before `BindPipeline` leaves
+/// `cur_prog == 0` and is rejected before any GL call can use it.
+priv fn validate_tape(cmds: [blood3d.render.gpu.GpuCommand],
+                      map: (u32, u32) -> u32) -> TapeError {
+    let cur_prog = 0u32
+    let cur_vb = 0u32
+    let cur_ib = 0u32
+    let cur_inst = 0u32
+    let i = 0u64
+    while i < cmds.len() {
+        match cmds[i] {
+            .BindPipeline { id } => {
+                let p = map(0u32, id)
+                if p == 0u32 { return TapeError.BadProgram { program: p } }
+                cur_prog = p
+            }
+            .BindGeometry { vertex_buffer, index_buffer } => {
+                if cur_prog == 0u32 { return TapeError.BadProgram { program: 0u32 } }
+                let vb = map(1u32, vertex_buffer)
+                let ib = map(2u32, index_buffer)
+                if vb == 0u32 || ib == 0u32 { return TapeError.BadBuffer }
+                cur_vb = vb
+                cur_ib = ib
+                cur_inst = 0u32
+            }
+            .BindInstances { buffer } => {
+                if cur_prog == 0u32 { return TapeError.BadProgram { program: 0u32 } }
+                if cur_vb == 0u32 || cur_ib == 0u32 { return TapeError.BadBuffer }
+                let inst = map(3u32, buffer)
+                if inst == 0u32 { return TapeError.BadBuffer }
+                cur_inst = inst
+            }
+            .DrawIndexed { index_count, instances, .. } => {
+                if cur_prog == 0u32 { return TapeError.BadProgram { program: 0u32 } }
+                if cur_vb == 0u32 || cur_ib == 0u32 { return TapeError.BadBuffer }
+                if instances > 1u32 && cur_inst == 0u32 { return TapeError.BadBuffer }
+            }
+        }
+        i += 1u64
+    }
+    TapeError.Ok
+}
+
+/// Emits a pre-validated tape on the host, counting its triangles along the way.
+/// No `fail` path exists here, so `end_frame` is always reached.
+priv fn replay_tape(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
+                    stride: u32) -> u32 needs { Gl } {
     let cur_prog = 0u32
     let cur_vb = 0u32
     let cur_ib = 0u32
@@ -341,9 +394,7 @@ pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
     while i < cmds.len() {
         match cmds[i] {
             .BindPipeline { id } => {
-                let p = Gl.map_resource(session, 0u32, id)
-                if p == 0u32 { fail .BadProgram { program: p } }
-                cur_prog = p
+                cur_prog = Gl.map_resource(session, 0u32, id)
                 // A pipeline change without a geometry change must still reach
                 // the driver; otherwise the previous program stays bound.
                 if cur_vb != 0u32 && cur_ib != 0u32 {
@@ -355,23 +406,17 @@ pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
                 }
             }
             .BindGeometry { vertex_buffer, index_buffer } => {
-                let vb = Gl.map_resource(session, 1u32, vertex_buffer)
-                let ib = Gl.map_resource(session, 2u32, index_buffer)
-                if vb == 0u32 || ib == 0u32 { fail .BadBuffer }
-                cur_vb = vb
-                cur_ib = ib
+                cur_vb = Gl.map_resource(session, 1u32, vertex_buffer)
+                cur_ib = Gl.map_resource(session, 2u32, index_buffer)
                 cur_inst = 0u32
                 Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
             }
             .BindInstances { buffer } => {
-                let inst = Gl.map_resource(session, 3u32, buffer)
-                if inst == 0u32 { fail .BadBuffer }
-                cur_inst = inst
+                cur_inst = Gl.map_resource(session, 3u32, buffer)
                 Gl.bind_instanced(session, cur_prog, cur_vb, cur_ib, cur_inst, 0u32, stride)
             }
             .DrawIndexed { index_start, index_count, instances } => {
                 if instances > 1u32 {
-                    if cur_inst == 0u32 { fail .BadBuffer }
                     Gl.draw_elements_instanced(session, index_count, index_start * 4u32, instances)
                     tris += (index_count / 3u32) * instances
                 } else {
@@ -382,6 +427,28 @@ pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
         }
         i += 1u64
     }
+    tris
+}
+
+/// Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
+/// directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
+///
+/// Commands carry 0-based logical ids from `GpuResources`; each bind resolves
+/// its id to the 1-based JS handle with `Gl.map_resource` before touching the
+/// driver, so id `0` never produces `undefined` on the host. The whole tape is
+/// validated, and `cur_prog != 0` is required, before `begin_frame` opens a
+/// frame; `end_frame` is then called unconditionally on that open frame.
+pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
+                       clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    let err = validate_tape(cmds, { kind, id => Gl.map_resource(session, kind, id) })
+    match err {
+        .Ok => {}
+        .BadProgram { program } => fail .BadProgram { program }
+        .BadBuffer => fail .BadBuffer
+    }
+    Gl.begin_frame(session, clear[0u64], clear[1u64], clear[2u64], 1.0f32)
+    let tris = replay_tape(session, cmds, stride)
     Gl.end_frame(session)
     GlStats {
         draw_calls: Gl.draw_calls(session),

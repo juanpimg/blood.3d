@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 42 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 43 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -186,6 +186,17 @@ from a linear depth buffer (`width * height`).
 ### `pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams)`
 
 Applies bright extraction, separable box blur, and additive composite onto `dst`.
+
+Allocates its two scratch buffers per call; for per-frame use, call
+`unreal_bloom_pass_with_scratch` with buffers retained by the caller.
+
+### `pub fn unreal_bloom_pass_with_scratch(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams, mut bright: HdrBuffer, mut temp: HdrBuffer)`
+
+Applies bright extraction, separable box blur, and additive composite onto
+`dst`, using caller-owned `bright` and `temp` scratch buffers.
+
+With preallocated scratch matching `src`'s dimensions, steady frames perform
+zero heap allocations. Buffers of a different size are ignored.
 
 ## `pkg/blood3d/render/post/p2_p3_passes.blood`
 

@@ -62,6 +62,29 @@ test "bench: a missing metric or a different machine is a regression" {
     assert hw[0] == Regression.Hardware { base: "i7-12700H", cand: "other" }
 }
 
+test "bench: a different blood or blood3d toolchain short-circuits the comparison" {
+    let base = baseline("frame", 1000u64, 100u64)
+    let new_blood = baseline("frame", 1000u64, 100u64)
+    new_blood.blood = "0.0.20"
+    let tb = Baseline.compare(base, new_blood, CompareLimits {})
+    assert tb.len() == 1
+    assert tb[0] is .Hardware { .. }
+
+    let new_b3d = baseline("frame", 1000u64, 100u64)
+    new_b3d.blood3d = "0.2.0"
+    let t3 = Baseline.compare(base, new_b3d, CompareLimits {})
+    assert t3.len() == 1
+    assert t3[0] is .Hardware { .. }
+
+    // Hardware still takes precedence when both differ.
+    let both = baseline("frame", 1000u64, 100u64)
+    both.hardware = "other"
+    both.blood = "0.0.20"
+    let hb = Baseline.compare(base, both, CompareLimits {})
+    assert hb.len() == 1
+    assert hb[0] == Regression.Hardware { base: "i7-12700H", cand: "other" }
+}
+
 test "bench: harness overhead stays under 1 ms per frame" {
     let e = measure("empty", BenchOptions { warmup: 0u64, samples: 20u64, runs: 1u64 }, 1234u64, { => })
     assert e.wasm_bytes == 1234

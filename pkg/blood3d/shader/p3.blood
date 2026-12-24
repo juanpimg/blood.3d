@@ -56,15 +56,13 @@ fn is_ident_cont(b: u8) -> bool {
 }
 
 /// Translates a `NodeExpr` tree into a WGSL expression string
-/// (P3-transpiler). Uniforms are named `u0`, `u1`, ...
+/// (P3-transpiler). Uniforms are named `u0`, `u1`, ...; finite constants keep
+/// their fractional value via `std.text.show`, while non-finite constants map
+/// explicitly to finite WGSL literals (NaN to 0.0, ±inf to ±f32::MAX) so the
+/// transpiler never traps or emits invalid WGSL.
 pub fn transpile_wgsl(node: NodeExpr) -> str {
     match node {
-        .Const(v) => {
-            let sign = if v < 0.0f32 { "-" } else { "" }
-            let a = std.f32.abs(v)
-            let whole = u64_str(a.to_u64())
-            "${sign}${whole}.0"
-        }
+        .Const(v) => wgsl_f32(v)
         .Uniform(i) => "u${u64_str(i.to_u64())}"
         .Add(a, b) => "(${transpile_wgsl(a)} + ${transpile_wgsl(b)})"
         .Mul(a, b) => "(${transpile_wgsl(a)} * ${transpile_wgsl(b)})"
@@ -73,8 +71,17 @@ pub fn transpile_wgsl(node: NodeExpr) -> str {
     }
 }
 
+/// Formats `v` as a WGSL float literal, substituting explicit finite values for
+/// NaN and infinities.
+fn wgsl_f32(v: f32) -> str {
+    if std.f32.is_nan(v) { return "0.0" }
+    if v == std.f32.INFINITY { return "3.4028235e38" }
+    if v == std.f32.NEG_INFINITY { return "-3.4028235e38" }
+    std.text.show(v)
+}
+
 fn u64_str(x: u64) -> str {
-    let out = "".clone()
+    let out = ""
     let n = x
     if n == 0u64 { return "0" }
     let buf: Vec<u8> = Vec.new()

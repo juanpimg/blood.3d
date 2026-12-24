@@ -9,7 +9,7 @@ nombra `std` y `shader`.
 | Fichero | Qué contiene |
 |---|---|
 | `uniform.blood` | `UniformKind`, `Uniform`, `UniformsGroup`, `MAX_UNIFORM_BYTES` |
-| `error.blood` | `ShaderError` (B3D-0010..0014) |
+| `error.blood` | `ShaderError` (B3D-0072..0076) |
 | `program.blood` | `Program` sobre `shader.Shader`, con `load`, `gpu`, `set`, `render_cpu` |
 | `prelude.blood` | `PRELUDE`, `PRELUDE_VERSION`, `full_prelude()` |
 
@@ -24,8 +24,11 @@ nombra `std` y `shader`.
 - **`add` coloca en el siguiente offset alineado** y copia el nombre una vez
   (owned `str`). Falla con `DuplicateName` o `TooLarge`; en ambos casos el grupo
   queda como estaba.
-- **`add_at` es estricto:** rechaza offset no alineado (`Misaligned`), solape
-  (`Overlap`) y nombre repetido (`DuplicateName`), y no muta nada al fallar.
+- **`add_at` es estricto:** rechaza tamaño distinto de `kind.byte_size()`
+  (`InvalidSize`, código `B3D-0072`), offset no alineado (`Misaligned`), solape
+  (`Overlap`), nombre repetido (`DuplicateName`) y paso de `MAX_UNIFORM_BYTES`
+  (`TooLarge`), y no muta nada al fallar. Todo el cálculo de rangos es `u64`,
+  así que un offset cercano a `u32::MAX` devuelve `TooLarge` sin hacer trap.
 - **Un texture/sampler ocupa 0 B de buffer** pero sí un slot: avanza el end un
   byte, así que dos bindings nunca comparten offset.
 - **`Program` no reimplementa el intérprete.** `load`/`gpu` delegan en

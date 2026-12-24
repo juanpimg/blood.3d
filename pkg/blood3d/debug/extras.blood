@@ -77,6 +77,9 @@ pub struct InspectorSnapshot {
 
 /// Builds a pre-order `InspectorSnapshot` from a `parents` array (`u32.MAX` = root)
 /// using an explicit stack so deep trees never overflow the call stack.
+///
+/// Returns an empty snapshot when `parents` contains a cycle (some node has no
+/// root ancestor), so a malformed hierarchy never yields a partial result.
 pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
     let n = parents.len()
     let child_counts = Vec.filled(n, 0u32)
@@ -109,6 +112,8 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
         r += 1u64
     }
 
+    // Reused across all nodes so a deep tree does not allocate per node.
+    let children: Vec<u32> = Vec.new()
     let max_depth = 0u32
     while stack_id.len() > 0u64 {
         let top = stack_id.len() - 1u64
@@ -121,7 +126,7 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
         nodes.push(InspectorNode { id, depth, child_count: child_counts[idx] })
 
         // Collect children and push reversed so first child is popped first.
-        let children: Vec<u32> = Vec.new()
+        children.clear()
         let c = first_child[idx]
         while c != u32.MAX {
             children.push(c)
@@ -135,6 +140,11 @@ pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
         }
     }
 
+    // With one parent per node, any node unreachable from a root belongs to a
+    // cycle: reject the snapshot instead of silently dropping those nodes.
+    if nodes.len() < n {
+        return InspectorSnapshot { nodes: Vec.new<InspectorNode>(), max_depth: 0u32 }
+    }
     InspectorSnapshot { nodes: move nodes, max_depth }
 }
 
@@ -196,7 +206,9 @@ pub fn plane_helper(normal: math.Vec3, d: f32, size: f32, color: blood3d.materia
 pub fn polar_grid_helper(radius: f32, radials: u32, circles: u32,
                          segments: u32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
     let b = LineBuilder.new()
-    if !(radius > 0.0f32) || segments < 3u32 { return b.build()? }
+    if !(radius > 0.0f32) || !std.f32.is_finite(radius) || segments < 3u32 {
+        return b.build()?
+    }
     let two_pi = 6.283185307179586f32
     // Radial spokes.
     let r = 0u32

@@ -142,7 +142,10 @@ pub fn AssetStore.insert(mut s: AssetStore, key: str, kind: LoaderKind,
     if size > s.budget_bytes {
         fail AssetError.BudgetExceeded { requested: size, budget: s.budget_bytes }
     }
-    while s.used_bytes + size > s.budget_bytes {
+    // A re-insert of an existing key replaces the previous entry and drops
+    // stale key records so `keys` stays bounded by live entries.
+    remove_key_entries(mut s, key)
+    while size > s.budget_bytes - s.used_bytes {
         if !evict_one_lru(mut s) {
             fail AssetError.BudgetExceeded { requested: size, budget: s.budget_bytes }
         }
@@ -236,6 +239,31 @@ pub fn AssetStore.close(mut s: AssetStore) -> u64 {
     s.keys.clear()
     s.used_bytes = 0u64
     freed
+}
+
+/// Removes every key entry matching `key`, releasing a live previous entry.
+fn remove_key_entries(mut s: AssetStore, key: str) {
+    let i = 0u64
+    while i < s.keys.len() {
+        let id = s.keys[i].1
+        let live = s.entries.get(id.handle())
+        let drop = match live {
+            .Some(e) => e.key == key
+            .None => true
+        }
+        if drop {
+            if live is .Some(e) {
+                if s.entries.remove(id.handle()) is .Some(old) {
+                    s.used_bytes -= old.bytes.len()
+                }
+            }
+            let last = s.keys.len() - 1u64
+            if i != last { s.keys[i] = s.keys[last].clone() }
+            s.keys.truncate(last)
+        } else {
+            i += 1u64
+        }
+    }
 }
 
 fn remove_key(mut keys: Vec<(str, AssetId)>, id: AssetId) {

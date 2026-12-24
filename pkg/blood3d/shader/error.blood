@@ -11,17 +11,20 @@ pub enum ShaderError {
     TooLarge { size: u32 }
     /// A uniform's `[offset, offset + size)` range overlaps another one.
     Overlap { offset: u32, size: u32 }
+    /// A uniform's declared size differs from its WGSL kind's byte size.
+    InvalidSize { size: u32 }
     /// `pkg/shader` rejected the source.
     InvalidSource { line: u64 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
+/// Stable diagnostic code of `e`: `B3D-0072` .. `B3D-0076`.
 pub fn ShaderError.b3d_id(e: ShaderError) -> str {
     match e {
         .Misaligned { .. } => "B3D-0072",
         .DuplicateName { .. } => "B3D-0073",
         .TooLarge { .. } => "B3D-0074",
         .Overlap { .. } => "B3D-0075",
+        .InvalidSize { .. } => "B3D-0072",
         .InvalidSource { .. } => "B3D-0076",
     }
 }

@@ -187,8 +187,10 @@ Marks the presented frame as consumed and bumps the upload revision.
 
 Stores one decoded RGBA8 frame, respecting `row_stride`.
 
-Returns `false` when `frame` is not larger than the current one or the
-buffer is too short, so a stale or partial decode never overwrites a frame.
+Returns `false` when `frame` is not larger than the current one, the length
+calculation overflows, or the buffer is too short. The entire frame is
+validated before anything is written, so a partial decode never corrupts
+the currently presented pixels.
 
 ### `pub struct VideoTextureDesc`
 

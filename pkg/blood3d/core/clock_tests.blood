@@ -36,6 +36,16 @@ test "clock: the same sequence gives the same virtual time" {
     }
 }
 
+test "clock: a backwards host timestamp cannot rewind or recount time" {
+    let c = Clock.with_auto_start(true)
+    assert c.tick(1_000) == 0
+    assert c.tick(2_000) == 1_000
+    assert c.tick(500) == 0
+    assert c.tick(1_500) == 0
+    assert c.tick(3_000) == 1_000
+    assert c.elapsed_ns() == 2_000
+}
+
 test "timer: fires once at the duration and stays finished" {
     let t = Timer.new(500)
     assert !t.tick(250)

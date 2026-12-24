@@ -67,13 +67,22 @@ priv fn put_default_group(mut g: Geometry) {
     assert ok
 }
 
+/// Reads a position straight from the canonical 32-byte vertex stream. Every
+/// builder uses `VertexLayout.interleaved_32()`, so `Position` is at offset 0
+/// with stride 32; this avoids rescanning the layout on every corner.
+priv fn builder_position(g: Geometry, i: u32) -> math.Vec3 {
+    let bytes = g.vertices()
+    let base = i.to_u64() * 32u64
+    math.Vec3.new(read_f32(bytes, base), read_f32(bytes, base + 4u64),
+        read_f32(bytes, base + 8u64))
+}
+
 /// Emits one triangle, flipping the last two corners when its own winding does
 /// not face `hint` (the outward direction of the surface). A zero-area triangle
-/// is emitted as written: it has no orientation to fix.
-priv fn put_triangle(mut g: Geometry, i0: u32, i1: u32, i2: u32, hint: math.Vec3) {
-    let p0 = g.position(i0) ?? math.Vec3.ZERO
-    let p1 = g.position(i1) ?? math.Vec3.ZERO
-    let p2 = g.position(i2) ?? math.Vec3.ZERO
+/// is emitted as written: it has no orientation to fix. Corner positions are
+/// passed by the caller so a quad reads them only once.
+priv fn put_triangle_at(mut g: Geometry, i0: u32, i1: u32, i2: u32,
+                        p0: math.Vec3, p1: math.Vec3, p2: math.Vec3, hint: math.Vec3) {
     let n = p1.sub(p0).cross(p2.sub(p0))
     if n.dot(hint) < 0.0 {
         put_index(mut g, i0)
@@ -86,11 +95,37 @@ priv fn put_triangle(mut g: Geometry, i0: u32, i1: u32, i2: u32, hint: math.Vec3
     put_index(mut g, i2)
 }
 
-/// Emits the two triangles of the quad `a b / c d` (grid order), each oriented
-/// outwards against `hint`.
+/// Emits one triangle against `hint`, reading its three corners once.
+priv fn put_triangle(mut g: Geometry, i0: u32, i1: u32, i2: u32, hint: math.Vec3) {
+    let p0 = builder_position(g, i0)
+    let p1 = builder_position(g, i1)
+    let p2 = builder_position(g, i2)
+    put_triangle_at(mut g, i0, i1, i2, p0, p1, p2, hint)
+}
+
+/// Reads the four corners of a grid quad once and returns their outward hint
+/// (their sum relative to the origin) together with the corner positions.
+priv fn quad_corners(g: Geometry, a: u32, b: u32, c: u32, d: u32)
+    -> (math.Vec3, [math.Vec3; 4]) {
+    let p = [builder_position(g, a), builder_position(g, b),
+             builder_position(g, c), builder_position(g, d)]
+    (p[0].add(p[1]).add(p[2]).add(p[3]), p)
+}
+
+/// Emits the two triangles of the quad `a b / c d` (grid order) from positions
+/// already read by the caller, each oriented outwards against `hint`.
+priv fn put_quad_at(mut g: Geometry, a: u32, b: u32, c: u32, d: u32,
+                    p: [math.Vec3; 4], hint: math.Vec3) {
+    put_triangle_at(mut g, a, b, d, p[0], p[1], p[3], hint)
+    put_triangle_at(mut g, a, d, c, p[0], p[3], p[2], hint)
+}
+
+/// Emits the two triangles of the quad `a b / c d` (grid order), reading its
+/// four corners once and orienting each outwards against `hint`.
 priv fn put_quad(mut g: Geometry, a: u32, b: u32, c: u32, d: u32, hint: math.Vec3) {
-    put_triangle(mut g, a, b, d, hint)
-    put_triangle(mut g, a, d, c, hint)
+    let p = [builder_position(g, a), builder_position(g, b),
+             builder_position(g, c), builder_position(g, d)]
+    put_quad_at(mut g, a, b, c, d, p, hint)
 }
 
 /// Packs one vertex for a `stride`-byte layout with `Position` at 0, `Normal` at
@@ -230,13 +265,13 @@ pub fn sphere(radius: f32, width_segments: u32, height_segments: u32) -> Geometr
             let b = a + 1u32
             let c = a + stride
             let d = c + 1u32
-            let hint = quad_hint(g, a, b, c, d)
+            let (hint, corners) = quad_corners(g, a, b, c, d)
             if row == 0u32 {
-                put_triangle(mut g, a, c, d, hint)
+                put_triangle_at(mut g, a, c, d, corners[0], corners[2], corners[3], hint)
             } else if row == hs - 1u32 {
-                put_triangle(mut g, a, b, c, hint)
+                put_triangle_at(mut g, a, b, c, corners[0], corners[1], corners[2], hint)
             } else {
-                put_quad(mut g, a, b, c, d, hint)
+                put_quad_at(mut g, a, b, c, d, corners, hint)
             }
             col += 1u32
         }
@@ -244,16 +279,6 @@ pub fn sphere(radius: f32, width_segments: u32, height_segments: u32) -> Geometr
     }
     put_default_group(mut g)
     g
-}
-
-/// Outward direction of a grid quad, taken from the position of its corners
-/// relative to the primitive's centre (the origin for every builder here).
-priv fn quad_hint(g: Geometry, a: u32, b: u32, c: u32, d: u32) -> math.Vec3 {
-    let pa = g.position(a) ?? math.Vec3.ZERO
-    let pb = g.position(b) ?? math.Vec3.ZERO
-    let pc = g.position(c) ?? math.Vec3.ZERO
-    let pd = g.position(d) ?? math.Vec3.ZERO
-    pa.add(pb).add(pc).add(pd)
 }
 
 /// Cylinder of `height` centred on the origin, from `radius_bottom` at `-Y` to
@@ -302,7 +327,8 @@ pub fn cylinder(radius_top: f32, radius_bottom: f32, height: f32, radial_segment
             let b = a + 1u32
             let c = a + stride
             let d = c + 1u32
-            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            let (hint, corners) = quad_corners(g, a, b, c, d)
+            put_quad_at(mut g, a, b, c, d, corners, hint)
             col += 1u32
         }
         row += 1u32
@@ -463,7 +489,8 @@ pub fn torus(radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32
             let b = row * stride + col + 1u32
             let c = (row + 1u32) * stride + col
             let d = c + 1u32
-            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            let (hint, corners) = quad_corners(g, a, b, c, d)
+            put_quad_at(mut g, a, b, c, d, corners, hint)
             col += 1u32
         }
         row += 1u32
@@ -525,7 +552,8 @@ pub fn torus_knot(radius: f32, tube: f32, tubular_segments: u32, radial_segments
             let b = row * stride + col + 1u32
             let c = (row + 1u32) * stride + col
             let d = c + 1u32
-            put_quad(mut g, a, b, c, d, quad_hint(g, a, b, c, d))
+            let (hint, corners) = quad_corners(g, a, b, c, d)
+            put_quad_at(mut g, a, b, c, d, corners, hint)
             col += 1u32
         }
         row += 1u32
@@ -573,13 +601,13 @@ pub fn capsule(radius: f32, length: f32, cap_segments: u32, radial_segments: u32
             let b = a + 1u32
             let c = a + stride
             let d = c + 1u32
-            let hint = quad_hint(g, a, b, c, d)
+            let (hint, corners) = quad_corners(g, a, b, c, d)
             if band == 0u32 {
-                put_triangle(mut g, a, c, d, hint)
+                put_triangle_at(mut g, a, c, d, corners[0], corners[2], corners[3], hint)
             } else if band == gaps - 1u32 {
-                put_triangle(mut g, a, b, c, hint)
+                put_triangle_at(mut g, a, b, c, corners[0], corners[1], corners[2], hint)
             } else {
-                put_quad(mut g, a, b, c, d, hint)
+                put_quad_at(mut g, a, b, c, d, corners, hint)
             }
             col += 1u32
         }

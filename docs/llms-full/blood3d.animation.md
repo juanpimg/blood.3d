@@ -281,6 +281,9 @@ Advances all actions and crossfades by `dt` seconds without allocating.
 
 Blends an additive sample onto a base sample scaled by `weight`.
 
+Rotations compose by Hamilton product with a shortest-path scaled delta
+`slerp(identity, delta, weight)`; all other paths blend linearly.
+
 ### `pub fn blend_sample(a: Sample, b: Sample, alpha: f32) -> Sample`
 
 Blends two pose samples using shortest-path nlerp for rotations and linear

@@ -80,13 +80,14 @@ pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
     while i < list.len() {
         i += 1u64
         let Some(item) = blood3d.render.RenderList.get(list, i - 1u64) else { continue }
-        // The key is a value: material and geometry identity plus the two
-        // state bits that change the compiled shader or the rasterizer state.
+        // The key is a value: material and geometry identity plus the blend
+        // and cull state decoded from the item flags — never from the pass or
+        // render-order bits of `flags`.
         let key = PipelineKey {
             shader: item.material.index,
             layout: item.geometry.index,
-            blend: item.flags & 0x3u32,
-            cull: (item.flags >> 2u32) & 0x3u32,
+            blend: item.blend_mode(),
+            cull: item.cull_mode(),
         }
         let Some(p) = GpuResources.pipeline_for(mut res, key) else {
             rec.skipped += 1u64

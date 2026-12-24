@@ -69,6 +69,14 @@ Todo item `pub` lleva doc comment `///`.
 - **`MathUtils` no exporta `math`.** `clamp`/`lerp`/`smoothstep`/`ping_pong`/
   `euclidean_mod` son funciones escalares sobre `f32`; los tipos vectoriales y
   matriciales son de `math` y se usan directamente en `geometry`/`scene`.
+- **`SphericalHarmonics3.get_irradiance` incluye las tres bandas** (constantes
+  de three.js r188: `0.886227`, `2*0.511664`, `2*0.429043`, `0.743125`,
+  `0.247708`, `0.429043`) y recorta a 0 los negativos. `Clock.tick` mantiene
+  `last_ns = max(last_ns, now_ns)` para que un timestamp host que retrocede no
+  permita recontar un intervalo ya consumido. `ellipse_arc_length` ordena los
+  extremos y siempre devuelve longitud no negativa; `nurbs_knots` devuelve un
+  vector vacío cuando `controls == 0` o `controls < degree` (evita underflow
+  `u32`) y usa aritmética `u64` para la longitud y el bucle.
 
 ## Layouts (M0, congelados)
 

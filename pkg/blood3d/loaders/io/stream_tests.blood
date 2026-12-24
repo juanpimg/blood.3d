@@ -1,10 +1,50 @@
-namespace blood3d.loaders.gltf
+namespace blood3d.loaders.io
+
+/// Appends a little-endian `u32` to `out` (test helper).
+fn push_u32_le(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+/// Appends a little-endian `f32` to `out` (test helper).
+fn push_f32_le(mut out: Vec<u8>, v: f32) {
+    push_u32_le(mut out, v.to_bits())
+}
+
+/// Builds a GLB 2.0 container in memory from a raw JSON string and BIN bytes.
+fn pack_glb(json: str, bin: [u8]) -> Vec<u8> {
+    let jbytes = std.bytes.of_str(json)
+    let jpad = (4u64 - (jbytes.len() % 4u64)) % 4u64
+    let jlen = jbytes.len() + jpad
+    let bpad = (4u64 - (bin.len() % 4u64)) % 4u64
+    let blen = bin.len() + bpad
+    let total = 12u64 + 8u64 + jlen + 8u64 + blen
+    let out: Vec<u8> = Vec.with_capacity(total)
+    out.push(0x67u8); out.push(0x6Cu8); out.push(0x54u8); out.push(0x46u8)
+    push_u32_le(mut out, 2u32)
+    push_u32_le(mut out, total.to_u32())
+    push_u32_le(mut out, jlen.to_u32())
+    out.push(0x4Au8); out.push(0x53u8); out.push(0x4Fu8); out.push(0x4Eu8)
+    let ji = 0u64
+    while ji < jbytes.len() { out.push(jbytes[ji]); ji += 1u64 }
+    let jp = 0u64
+    while jp < jpad { out.push(0x20u8); jp += 1u64 }
+    push_u32_le(mut out, blen.to_u32())
+    out.push(0x42u8); out.push(0x49u8); out.push(0x4Eu8); out.push(0u8)
+    let bi = 0u64
+    while bi < bin.len() { out.push(bin[bi]); bi += 1u64 }
+    let bp = 0u64
+    while bp < bpad { out.push(0u8); bp += 1u64 }
+    out
+}
 
 /// Writes `bytes` to a temporary file and streams it through `decode_file`.
-fn decode_streamed(bytes: [u8]) -> Gltf
-needs { std.sys.Env, std.sys.Fs } fails { GltfError, std.sys.IoError } {
+fn decode_streamed(bytes: [u8]) -> blood3d.loaders.gltf.Gltf
+needs { std.sys.Env, std.sys.Fs } fails { blood3d.loaders.gltf.GltfError, std.sys.IoError } {
     let td = std.r#test.TempDir.with_prefix("b3d_stream")?
-    let g: Gltf = try {
+    let g: blood3d.loaders.gltf.Gltf = try {
         let path = std.r#test.TempDir.join(td, "test.glb")?
         let owned: Vec<u8> = Vec.with_capacity(bytes.len())
         std.Vec.push_bytes(mut owned, bytes)
@@ -19,10 +59,42 @@ needs { std.sys.Env, std.sys.Fs } fails { GltfError, std.sys.IoError } {
     g
 }
 
+/// Writes `bytes` to a temporary file and returns the exact `GltfError` from
+/// `decode_file` (or `NotGltf` when the file decoded successfully).
+fn stream_decode_error(bytes: [u8]) -> blood3d.loaders.gltf.GltfError
+needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let td = std.r#test.TempDir.with_prefix("b3d_stream_err")?
+    let err: blood3d.loaders.gltf.GltfError = try {
+        let path = std.r#test.TempDir.join(td, "test.glb")?
+        let owned: Vec<u8> = Vec.with_capacity(bytes.len())
+        std.Vec.push_bytes(mut owned, bytes)
+        std.sys.Fs.write(path, owned)?
+        let e = try {
+            let _ = decode_file(path)?
+            .NotGltf { offset: 0u64 }
+        } catch { e => e }
+        std.r#test.TempDir.close_quiet(move td)
+        e
+    } catch { e => {
+        std.r#test.TempDir.close_quiet(move td)
+        fail e
+    } }
+    err
+}
+
+test "audit-2: decode_file refuses an image without bufferView (external uri)" {
+    provide { std.sys.Host } {
+        let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"images\":[{\"uri\":\"external.png\",\"mimeType\":\"image/png\"}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+        let glb = pack_glb(json, [])
+        let err = stream_decode_error(glb.view_of())?
+        assert err.b3d_id() == "B3D-0042"
+    }
+}
+
 test "stream: corpus/grid.glb matches the in-memory decoder" {
     provide { std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
-        let a = decode(bytes.view_of())?
+        let a = blood3d.loaders.gltf.decode(bytes.view_of())?
         let b = decode_file("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
         assert a.primitives.len() == b.primitives.len()
         assert a.draws.len() == b.draws.len()
@@ -43,7 +115,7 @@ test "stream: corpus/grid.glb matches the in-memory decoder" {
 test "stream: skinned.glb matches skins, weights, morph targets and animations" {
     provide { std.sys.Host } {
         let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/skinned.glb")?
-        let a = decode(bytes.view_of())?
+        let a = blood3d.loaders.gltf.decode(bytes.view_of())?
         let b = decode_streamed(bytes.view_of())?
         assert a.primitives[0u64].positions == b.primitives[0u64].positions
         assert a.primitives[0u64].joints == b.primitives[0u64].joints
@@ -134,7 +206,7 @@ test "stream: byteStride and sparse overrides work across window boundaries" {
         assert p.positions[3u64 * 87382u64] == 87382.0f32
         assert p.normals[3u64 * 87381u64 + 1u64] == 1.0f32
         assert p.uvs[2u64 * 87381u64 + 1u64] == 0.75f32
-        let direct = decode(glb.view_of())?
+        let direct = blood3d.loaders.gltf.decode(glb.view_of())?
         assert direct.primitives[0u64].positions == p.positions
         assert direct.primitives[0u64].normals == p.normals
         assert direct.primitives[0u64].uvs == p.uvs
@@ -146,12 +218,68 @@ test "stream: malformed GLB header and truncated file are refused" {
         let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
         let bad = bytes.slice(0u64, bytes.len())
         bad[8u64] = bad[8u64] ^ 1u8
-        let e: Option<GltfError> = try { let _ = decode_streamed(bad.view_of())?; .None }
+        let e: Option<blood3d.loaders.gltf.GltfError> = try { let _ = decode_streamed(bad.view_of())?; .None }
             catch { _ => .Some(.NotGltf { offset: 0u64 }) }
         assert e is .Some(_)
         let trunc = bytes.slice(0u64, 40u64)
-        let e2: Option<GltfError> = try { let _ = decode_streamed(trunc.view_of())?; .None }
+        let e2: Option<blood3d.loaders.gltf.GltfError> = try { let _ = decode_streamed(trunc.view_of())?; .None }
             catch { _ => .Some(.NotGltf { offset: 0u64 }) }
         assert e2 is .Some(_)
+    }
+}
+
+/// GLB with a `VEC4` `UNSIGNED_BYTE` (5121) `JOINTS_0` accessor whose vertex 1
+/// is overridden by one sparse entry.
+fn sparse_u8_joints_glb() -> Vec<u8> {
+    let bin: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
+    // Base joints: 3 * VEC4 u8.
+    bin.push(0u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    bin.push(1u8); bin.push(2u8); bin.push(3u8); bin.push(4u8)
+    bin.push(5u8); bin.push(6u8); bin.push(7u8); bin.push(8u8)
+    // Sparse index (u8 [1]) at offset 48.
+    bin.push(1u8)
+    bin.push(0u8); bin.push(0u8); bin.push(0u8)
+    // Sparse value (VEC4 u8 [9, 10, 11, 12]) at offset 52.
+    bin.push(9u8); bin.push(10u8); bin.push(11u8); bin.push(12u8)
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"JOINTS_0\":1},\"mode\":4}]}],\"buffers\":[{\"byteLength\":56}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":12},{\"buffer\":0,\"byteOffset\":48,\"byteLength\":1},{\"buffer\":0,\"byteOffset\":52,\"byteLength\":4}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\",\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":2,\"componentType\":5121},\"values\":{\"bufferView\":3}}}]}"
+    pack_glb(json, bin.view_of())
+}
+
+test "audit-3: sparse JOINTS_0 UNSIGNED_BYTE matches decode and decode_file" {
+    provide { std.sys.Host } {
+        let glb = sparse_u8_joints_glb()
+        let expected = [0u16, 0u16, 0u16, 0u16,
+                        9u16, 10u16, 11u16, 12u16,
+                        5u16, 6u16, 7u16, 8u16]
+        let mem = blood3d.loaders.gltf.decode(glb.view_of())?
+        assert mem.primitives[0u64].joints == expected
+        let stream = decode_streamed(glb.view_of())?
+        assert stream.primitives[0u64].joints == expected
+    }
+}
+
+test "audit-5: out-of-range node.mesh is refused by decode and decode_file" {
+    provide { std.sys.Host } {
+        let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":7}],\"meshes\":[],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+        let glb = pack_glb(json, [])
+        let e1: Option<blood3d.loaders.gltf.GltfError> = try { let _ = blood3d.loaders.gltf.decode(glb.view_of())?; .None }
+            catch { e => .Some(e) }
+        if e1 is .Some(er) { assert er.b3d_id() == "B3D-0043" } else { assert false }
+        let e2 = stream_decode_error(glb.view_of())?
+        assert e2.b3d_id() == "B3D-0043"
+    }
+}
+
+test "audit-5: out-of-range node.skin is refused by decode and decode_file" {
+    provide { std.sys.Host } {
+        let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0,\"skin\":3}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":4}]}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}]}"
+        let glb = pack_glb(json, [])
+        let e1: Option<blood3d.loaders.gltf.GltfError> = try { let _ = blood3d.loaders.gltf.decode(glb.view_of())?; .None }
+            catch { e => .Some(e) }
+        if e1 is .Some(er) { assert er.b3d_id() == "B3D-0043" } else { assert false }
+        let e2 = stream_decode_error(glb.view_of())?
+        assert e2.b3d_id() == "B3D-0043"
     }
 }

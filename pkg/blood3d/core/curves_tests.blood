@@ -53,3 +53,20 @@ test "P2-curve-nurbs: malformed inputs are rejected" {
     let bad = [0.0f32, 0.5f32, 0.2f32, 1.0f32, 1.0f32, 1.0f32]
     assert nurbs_point(2u32, controls, bad, 0.5f32) is .None
 }
+
+test "P2-curve-arc-ellipse: reversed endpoints give the same positive length" {
+    let fwd = ellipse_arc_length(1.0f32, 1.0f32, 0.0f32, std.f32.PI / 2.0f32, 64u32)
+    let rev = ellipse_arc_length(1.0f32, 1.0f32, std.f32.PI / 2.0f32, 0.0f32, 64u32)
+    assert rev == fwd
+    assert rev > 0.0f32
+    let fwd_e = ellipse_arc_length(2.0f32, 0.5f32, 0.3f32, 2.0f32, 32u32)
+    let rev_e = ellipse_arc_length(2.0f32, 0.5f32, 2.0f32, 0.3f32, 32u32)
+    assert std.f32.abs(fwd_e - rev_e) < 1.0e-5f32
+}
+
+test "P2-curve-nurbs: knots reject degree greater than control count" {
+    assert nurbs_knots(2u32, 3u32, true).len() == 0u64
+    assert nurbs_knots(2u32, 3u32, false).len() == 0u64
+    let ok = nurbs_knots(2u32, 2u32, true)
+    assert ok.len() == 5u64
+}

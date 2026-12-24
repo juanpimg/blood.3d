@@ -44,6 +44,30 @@ test "light: negative intensity and range are refused" {
     assert negative_cone == .Some(LightError.InvalidCone)
 }
 
+test "light: non-finite intensity and range are refused" {
+    let white = blood3d.material.Color.linear(1.0, 1.0, 1.0)
+    let inf = std.f32.INFINITY
+    let nan = std.f32.NAN
+    let cases: [Option<LightError>; 8] = [
+        try { Light.ambient(white, inf)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.ambient(white, nan)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.directional(white, inf)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.point(white, inf, 1.0)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.point(white, 1.0, inf)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.point(white, 1.0, nan)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.spot(white, inf, 1.0, 0.1, 0.3)?; Option.None } catch { e => Option.Some(e) },
+        try { Light.spot(white, 1.0, inf, 0.1, 0.3)?; Option.None } catch { e => Option.Some(e) },
+    ]
+    assert cases[0u64] == .Some(LightError.NegativeIntensity)
+    assert cases[1u64] == .Some(LightError.NegativeIntensity)
+    assert cases[2u64] == .Some(LightError.NegativeIntensity)
+    assert cases[3u64] == .Some(LightError.NegativeIntensity)
+    assert cases[4u64] == .Some(LightError.InvalidRange)
+    assert cases[5u64] == .Some(LightError.InvalidRange)
+    assert cases[6u64] == .Some(LightError.NegativeIntensity)
+    assert cases[7u64] == .Some(LightError.InvalidRange)
+}
+
 test "light: codes and accessors" {
     assert LightError.InvalidCone.b3d_id() == "B3D-0070"
     assert LightError.NegativeIntensity.b3d_id() == "B3D-0071"

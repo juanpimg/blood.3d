@@ -91,6 +91,36 @@ test "shader: error codes are stable" {
     assert ShaderError.Overlap { offset: 0, size: 1 }.b3d_id() == "B3D-0075"
 }
 
+test "shader: add_at rejects near-u32 offsets and inconsistent sizes" {
+    let g = UniformsGroup.new(0)
+    let huge: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "huge", kind: UniformKind.F32, offset: 0xFFFFFFF0, size: 4 })?
+        Option.None
+    } catch { e => Option.Some(e) }
+    assert huge == .Some(ShaderError.TooLarge { size: std.u32.MAX })
+    assert g.len() == 0u64
+    let too_big: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "big", kind: UniformKind.F32, offset: 0, size: 8 })?
+        Option.None
+    } catch { e => Option.Some(e) }
+    assert too_big == .Some(ShaderError.InvalidSize { size: 8 })
+    let too_small: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "small", kind: UniformKind.Mat4, offset: 0, size: 16 })?
+        Option.None
+    } catch { e => Option.Some(e) }
+    assert too_small == .Some(ShaderError.InvalidSize { size: 16 })
+    assert g.len() == 0u64
+    g.add_at(Uniform { name: "top", kind: UniformKind.F32, offset: 65532u32, size: 4u32 })?
+    assert g.offset_of("top") == .Some(65532)
+    assert g.size() == 65536
+    let past: Option<ShaderError> = try {
+        g.add_at(Uniform { name: "past", kind: UniformKind.F32, offset: 65536u32, size: 4u32 })?
+        Option.None
+    } catch { e => Option.Some(e) }
+    assert past == .Some(ShaderError.TooLarge { size: 65552 })
+    assert g.len() == 1u64
+}
+
 /// A distinct name like `u0`, `u1`, ... for the size-limit test.
 priv fn uniform_name(i: u32) -> str {
     let bytes = std.bytes.Bytes.new()

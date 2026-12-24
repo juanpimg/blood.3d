@@ -81,13 +81,48 @@ fn push_inst(mut out: Vec<u8>, x: f32, y: f32, z: f32,
     push_f32(mut out, syaw * spitch * sy); push_f32(mut out, cpitch * sy)
     push_f32(mut out, cyaw * spitch * sy); push_f32(mut out, 0.0f32)
     // columna 2 = Ry * Rx * (0,0,1) * sz
-    push_f32(mut out, -syaw * cpitch * sz); push_f32(mut out, -spitch * sz)
+    push_f32(mut out, syaw * cpitch * sz); push_f32(mut out, -spitch * sz)
     push_f32(mut out, cyaw * cpitch * sz); push_f32(mut out, 0.0f32)
     // columna 3 = traslación
     push_f32(mut out, x); push_f32(mut out, y); push_f32(mut out, z)
     push_f32(mut out, 1.0f32)
     // color de instancia
     push_f32(mut out, r); push_f32(mut out, g); push_f32(mut out, b); push_f32(mut out, a)
+}
+
+/// Lee un f32 little-endian desde `b[at..]`.
+fn read_f32(b: [u8], at: u64) -> f32 {
+    let bits = b[at].to_u32() |
+        (b[at + 1u64].to_u32() << 8u32) |
+        (b[at + 2u64].to_u32() << 16u32) |
+        (b[at + 3u64].to_u32() << 24u32)
+    std.f32.from_bits(bits)
+}
+
+/// Determinante de la submatriz 3x3 de una instancia escrita por `push_inst`.
+fn inst_det(b: [u8]) -> f32 {
+    let c0x = read_f32(b, 0u64); let c0y = read_f32(b, 4u64); let c0z = read_f32(b, 8u64)
+    let c1x = read_f32(b, 16u64); let c1y = read_f32(b, 20u64); let c1z = read_f32(b, 24u64)
+    let c2x = read_f32(b, 32u64); let c2y = read_f32(b, 36u64); let c2z = read_f32(b, 40u64)
+    c0x * (c1y * c2z - c1z * c2y) - c1x * (c0y * c2z - c0z * c2y)
+        + c2x * (c0y * c1z - c0z * c1y)
+}
+
+/// Posición del ojo de la cámara orbital con `yaw` fijo: detrás del jugador
+/// según `forward = (sin yaw, cos yaw)`, igual que la simulación.
+fn camera_eye(px: f32, pz: f32, yaw: f32, pitch: f32, t: f32,
+              shake: f32, aspect: f32) -> [f32; 3] {
+    let dist = if aspect < 1.45f32 { 23.0f32 } else { 20.0f32 }
+    let horiz = std.f32.cos(pitch) * dist
+    let jitter = shake * 0.32f32
+    [px - std.f32.sin(yaw) * horiz + jitter * std.f32.sin(t * 47.0f32),
+     1.5f32 + std.f32.sin(pitch) * dist + jitter * std.f32.cos(t * 53.0f32),
+     pz - std.f32.cos(yaw) * horiz]
+}
+
+/// Punto al que mira la cámara orbital, ligeramente delante del jugador.
+fn camera_target(px: f32, pz: f32, yaw: f32) -> [f32; 3] {
+    [px + std.f32.sin(yaw) * 0.8f32, 0.9f32, pz + std.f32.cos(yaw) * 0.8f32]
 }
 
 /// Orienta un cilindro (eje Y local) desde `a` hasta `b` y lo añade a `out`.
@@ -205,16 +240,21 @@ pub fn reset(mut s: [f32]) -> u32 {
     blood3d.game.reset_state(mut s)
 }
 
-/// Avanza un paso fijo: cámara orbital, IK de patas y simulación.
+/// Avanza un paso fijo: solo `step_state` (cámara fija sin deriva, IK y
+/// simulación únicamente cuando `phase_state == 1`).
 @export("blood3d_colossus_step")
 pub fn step(mut s: [f32], dt: f32) -> u32 {
     if s.len() < blood3d.game.STATE_FLOATS { return 1u32 }
-    let dyaw = std.f32.rem_euclid(s[2u64] - s[17u64] + std.f32.PI, std.f32.TAU) - std.f32.PI
-    blood3d.game.update_camera(mut s, dyaw * 0.35f32, 0.0f32, dt)
-    blood3d.game.solve_boss_legs(mut s, dt)
     blood3d.game.step_state(mut s, dt)
     if blood3d.game.state_hash(s) == 0u64 { return 2u32 }
     0u32
+}
+
+/// Consulta BVH de selección bajo demanda (sin coste por frame).
+@export("blood3d_colossus_pick_target")
+pub fn pick_target(s: [f32], ox: f32, oy: f32, oz: f32,
+                   dx: f32, dy: f32, dz: f32) -> i32 {
+    blood3d.game.pick_target(s, ox, oy, oz, dx, dy, dz)
 }
 
 /// Emite un batch instanciado: sube su stream, fija el color y dibuja la forma.
@@ -242,8 +282,8 @@ fn draw_batch_uv(session: u32, prog: u32, id: u32, data: [u8], shape: u64,
 fn batch_floor() -> (Vec<u8>, u32) {
     let out = Vec.with_capacity<u8>(2u64 * 80u64)
     let n = 0u32
-    // Plataforma circular elevada (cilindro achatado).
-    push_inst(mut out, 0.0f32, -0.30f32, 0.0f32, 27.0f32, 0.60f32, 27.0f32,
+    // Plataforma circular elevada (cilindro achatado, radio 21 ≥ 14*sqrt(2)).
+    push_inst(mut out, 0.0f32, -0.30f32, 0.0f32, 42.0f32, 0.60f32, 42.0f32,
         0.0f32, 0.0f32, 0.15f32, 0.20f32, 0.34f32, 1.0f32)
     n += 1u32
     // Vacío exterior oscuro bajo la plataforma (misma forma, otra escala).
@@ -479,9 +519,9 @@ fn batch_rings(s: [f32]) -> (Vec<u8>, u32) {
     let out = Vec.with_capacity<u8>(12u64 * 80u64)
     let n = 0u32
     let t = s[15u64]
-    // Borde luminoso fino de la plataforma.
+    // Borde luminoso fino de la plataforma (radio ≈ 21).
     push_inst(mut out, 0.0f32, 0.04f32, 0.0f32,
-        26.6f32, 0.06f32, 26.6f32, 0.0f32, 0.0f32,
+        41.5f32, 0.06f32, 41.5f32, 0.0f32, 0.0f32,
         0.22f32, 0.68f32, 0.98f32, 0.55f32)
     n += 1u32
     // Anillo interior que late con el tiempo.
@@ -505,16 +545,8 @@ pub fn draw(mut s: [f32], session: u32, w: u32, h: u32) -> u32 {
         let pitch = s[18u64]
         let shake = s[32u64]
         let aspect = w.to_f32() / if h > 0u32 { h.to_f32() } else { 1.0f32 }
-        let dist = if aspect < 1.1f32 { 23.0f32 }
-            else if aspect < 1.45f32 { 23.0f32 } else { 20.0f32 }
-        let horiz = std.f32.cos(pitch) * dist
-        let jitter = shake * 0.32f32
-        let eye: [f32; 3] = [
-            px + std.f32.sin(yaw) * horiz + jitter * std.f32.sin(t * 47.0f32),
-            1.5f32 + std.f32.sin(pitch) * dist + jitter * std.f32.cos(t * 53.0f32),
-            pz - std.f32.cos(yaw) * horiz,
-        ]
-        let target: [f32; 3] = [px, 0.9f32, pz + 0.8f32]
+        let eye: [f32; 3] = camera_eye(px, pz, yaw, pitch, t, shake, aspect)
+        let target: [f32; 3] = camera_target(px, pz, yaw)
         let cam = blood3d.render.cpu.SceneCamera.perspective(
             0.85f32, aspect, 0.1f32, 180.0f32, eye, target)
         let vp = blood3d.host.web.gl.mat4_floats(cam.view_proj)
@@ -525,13 +557,9 @@ pub fn draw(mut s: [f32], session: u32, w: u32, h: u32) -> u32 {
         let lp = math.Mat4.orthographic_rh_zo(-22.0f32, 22.0f32, -22.0f32, 22.0f32, 1.0f32, 110.0f32)
         let lvp = blood3d.host.web.gl.mat4_floats(math.Mat4.mul(lp, lv))
 
-        // Selección BVH: resalta con un anillo al enemigo bajo la mira.
-        let dirx = target[0u64] - eye[0u64]
-        let diry = target[1u64] - eye[1u64]
-        let dirz = target[2u64] - eye[2u64]
-        let dlen = std.f32.sqrt(dirx * dirx + diry * diry + dirz * dirz)
-        let picked = blood3d.game.pick_target(s, eye[0u64], eye[1u64], eye[2u64],
-            dirx / dlen, diry / dlen, dirz / dlen)
+        // Objetivo bajo la mira ya calculado por la simulación (s[52],
+        // AIM_TARGET): sin reconstruir la BVH en el camino de render.
+        let picked = s[52u64].to_i32()
         let mark_x = if picked >= 0i32 {
             s[blood3d.game.ENEMY_BASE + picked.to_u64() * blood3d.game.ENEMY_STRIDE]
         } else { 0.0f32 }
@@ -606,6 +634,89 @@ pub fn load_gltf(bytes: [u8]) -> u32 {
         catch { _ => .Err(.NotGltf { offset: 0u64 }) }
     if decoded is .Ok(g) { return g.animations.len().to_u32() }
     0u32
+}
+
+/// Verifica el determinante de `push_inst`, la convención cámara/entrada y la
+/// ausencia de animación en pausa/gameover/victoria. Bitmask de fallos (0 = OK).
+@export("blood3d_colossus_self_test")
+pub fn self_test(mut s: [f32]) -> u32 {
+    let fail_mask = 0u32
+    if s.len() < blood3d.game.STATE_FLOATS { return 1u32 }
+    let yaws = [0.0f32, 0.4f32, 1.2f32, -2.1f32, 3.0f32]
+    let pitches = [0.0f32, 0.35f32, -0.8f32]
+    let yi = 0u64
+    while yi < yaws.len() {
+        let pi = 0u64
+        while pi < pitches.len() {
+            let out = Vec.with_capacity<u8>(80u64)
+            push_inst(mut out, 1.0f32, 2.0f32, 3.0f32,
+                1.3f32, 2.1f32, 0.7f32, yaws[yi], pitches[pi],
+                1.0f32, 1.0f32, 1.0f32, 1.0f32)
+            let det = inst_det(out.view_of())
+            if std.f32.abs(det - 1.3f32 * 2.1f32 * 0.7f32) > 0.001f32 {
+                fail_mask |= 1u32
+            }
+            pi += 1u64
+        }
+        yi += 1u64
+    }
+    reset(mut s)
+    let eye0 = camera_eye(0.0f32, 0.0f32, s[17u64], s[18u64], 0.0f32, 0.0f32, 0.7f32)
+    let tgt0 = camera_target(0.0f32, 0.0f32, s[17u64])
+    // En yaw=0 la cámara mira +z y screen-right debe ser -x = -sim.right.
+    let sr_x = -(tgt0[2u64] - eye0[2u64])
+    let sr_z = tgt0[0u64] - eye0[0u64]
+    let fx = std.f32.sin(s[17u64])
+    let fz = std.f32.cos(s[17u64])
+    let rx = std.f32.cos(s[17u64])
+    let rz = -std.f32.sin(s[17u64])
+    if sr_x * rx + sr_z * rz > -0.5f32 || sr_x * fx + sr_z * fz > 0.001f32 {
+        fail_mask |= 2u32
+    }
+    // Entrada espejada (joyX/aimNx negados por el host) mueve/apunta a -x.
+    s[8u64] = 1.0f32
+    s[2u64] = 1.0f32
+    s[38u64] = -0.8f32
+    s[39u64] = 0.0f32
+    s[40u64] = -0.8f32
+    s[41u64] = 0.0f32
+    s[42u64] = 0.0f32
+    step(mut s, blood3d.game.FIXED_DT)
+    if s[0u64] >= 0.0f32 || s[19u64] >= 0.0f32 { fail_mask |= 4u32 }
+    if std.f32.abs(s[17u64]) > 0.001f32 { fail_mask |= 8u32 }
+    let phases = [2.0f32, 3.0f32, 4.0f32]
+    let ki = 0u64
+    while ki < phases.len() {
+        reset(mut s)
+        s[8u64] = phases[ki]
+        s[blood3d.game.BOSS_LEGS_BASE] = 1.2345f32
+        step(mut s, blood3d.game.FIXED_DT)
+        if std.f32.abs(s[17u64]) > 0.0001f32 ||
+           std.f32.abs(s[blood3d.game.BOSS_LEGS_BASE] - 1.2345f32) > 0.0001f32 {
+            fail_mask |= 16u32
+        }
+        ki += 1u64
+    }
+    // 4. Marcador bajo la mira: s[52] coincide con el rayo BVH del jugador.
+    reset(mut s)
+    s[8u64] = 1.0f32
+    s[40u64] = -0.8f32
+    let i = 0u64
+    while i < 40u64 {
+        step(mut s, blood3d.game.FIXED_DT)
+        i += 1u64
+    }
+    let bvh_hit = pick_target(s, s[0u64], 0.9f32, s[1u64],
+        s[19u64], -0.08f32, s[20u64])
+    if s[52u64].to_i32() != bvh_hit { fail_mask |= 32u32 }
+    // 5. La plataforma cubre la arena cuadrada ±14 (esquina ≈ 19,8 u).
+    let (floor, n_floor) = batch_floor()
+    if n_floor != 2u32 { fail_mask |= 64u32 }
+    if read_f32(floor.view_of(), 0u64) * 0.5f32 < 20.0f32 ||
+       read_f32(floor.view_of(), 40u64) * 0.5f32 < 20.0f32 {
+        fail_mask |= 64u32
+    }
+    fail_mask
 }
 
 /// Entry point requerido por el manifiesto.

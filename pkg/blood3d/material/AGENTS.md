@@ -28,9 +28,12 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
 - **`Material` es `Copy` y no lleva `users`.** La vida la lleva el store en una
   tabla lateral indexada por el slot del id y validada por generación. Copiar o
   leer un material nunca bloquea una escritura.
-- **`validate` es la única puerta de coherencia:** rangos numéricos en `[0,1]`,
-  `point_size > 0` para `Points`, color finito, y el modo de alfa debe concordar
-  con el blend (solo `AlphaMode.Blend` puede mezclar).
+- **`validate` es la única puerta de coherencia:** rangos numéricos en `[0,1]`
+  con comparación invertida (rechaza NaN e Inf), `point_size > 0` finito para
+  `Points`, color y `emissive` finitos, y el modo de alfa debe concordar con el
+  blend (solo `AlphaMode.Blend` puede mezclar).
+- **`MaterialStore.gc` recorta `users`:** los slots muertos al final de la tabla
+  lateral se truncan tras liberar, así que no crece hasta el máximo slot usado.
 - **`MaterialExtStore` no filtra generaciones.** Si el arena reutiliza un slot
   con otra generación, `get` devuelve `.None` y el primer `set` de la nueva
   generación descarta el valor viejo en vez de devolverlo.

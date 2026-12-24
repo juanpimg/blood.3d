@@ -25,8 +25,14 @@ pub fn decode_leb128_u32(bytes: [u8], offset: u64) -> (u32, u64) fails { GltfCom
     let pos = offset
     while pos < bytes.len() && shift <= 28u32 {
         let b = bytes[pos]
+        let payload = b & 0x7Fu8
+        // A `u32` has only 4 bits left at `shift == 28`; reject payloads that
+        // would be truncated or that continue into a sixth byte.
+        if shift == 28u32 && (payload > 0x0Fu8 || (b & 0x80u8) != 0u8) {
+            fail GltfCompError.CorruptStream { offset: pos }
+        }
         pos += 1u64
-        val = val | ((b & 0x7Fu8).to_u32() << shift)
+        val = val | (payload.to_u32() << shift)
         if (b & 0x80u8) == 0u8 {
             return (val, pos)
         }
@@ -50,7 +56,11 @@ pub fn meshopt_decode_deltas(encoded: [u8], count: u64) -> Vec<i32> fails { Gltf
     while i < count {
         let (raw, next_pos) = decode_leb128_u32(encoded, pos)?
         pos = next_pos
-        acc += zigzag_decode_i32(raw)
+        let sum = acc.to_i64() + zigzag_decode_i32(raw).to_i64()
+        if sum < -2147483648i64 || sum > 2147483647i64 {
+            fail GltfCompError.CorruptStream { offset: pos }
+        }
+        acc = sum.to_i32()
         out.push(acc)
         i += 1u64
     }

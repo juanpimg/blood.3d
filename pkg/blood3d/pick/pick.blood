@@ -76,7 +76,12 @@ pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
         let distance = t_best
         let world_point = ray.origin.add(ray.dir.scale(t_best))
         if opts.max_distance > 0.0 && distance > opts.max_distance { continue }
-        let world_normal = math.Mat4.transform_vector3(node.world(), normal_best).normalize_or_zero()
+        // Normals transform by the inverse-transpose of the upper 3x3, not by
+        // the world matrix itself: `inv`'s upper 3x3 is A^-1, so transposing it
+        // gives (A^-1)^T and keeps normals perpendicular under non-uniform
+        // scale or reflection.
+        let normal_matrix = math.Mat4.transpose(inv)
+        let world_normal = math.Mat4.transform_vector3(normal_matrix, normal_best).normalize_or_zero()
         out.push(PickHit {
             node: node_id,
             distance,

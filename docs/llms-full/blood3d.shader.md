@@ -67,6 +67,7 @@ Error of declaring a uniform group. Each variant carries a stable `B3D` code.
 **Miembros:**
 
 - `DuplicateName`: Another uniform already uses the name.
+- `InvalidSize`: A uniform's declared size differs from its WGSL kind's byte size.
 - `InvalidSource`: `pkg/shader` rejected the source.
 - `Misaligned`: A uniform's offset is not a multiple of its WGSL alignment.
 - `Overlap`: A uniform's `[offset, offset + size)` range overlaps another one.
@@ -74,7 +75,7 @@ Error of declaring a uniform group. Each variant carries a stable `B3D` code.
 
 ### `pub fn ShaderError.b3d_id(e: ShaderError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
+Stable diagnostic code of `e`: `B3D-0072` .. `B3D-0076`.
 
 ## `pkg/blood3d/shader/lib.blood`
 
@@ -177,7 +178,10 @@ Tokenises a WGSL-like source string without allocating token text.
 ### `pub fn transpile_wgsl(node: NodeExpr) -> str`
 
 Translates a `NodeExpr` tree into a WGSL expression string
-(P3-transpiler). Uniforms are named `u0`, `u1`, ...
+(P3-transpiler). Uniforms are named `u0`, `u1`, ...; finite constants keep
+their fractional value via `std.text.show`, while non-finite constants map
+explicitly to finite WGSL literals (NaN to 0.0, ±inf to ±f32::MAX) so the
+transpiler never traps or emits invalid WGSL.
 
 ## `pkg/blood3d/shader/prelude.blood`
 
@@ -343,9 +347,12 @@ the group as it was.
 
 ### `pub fn UniformsGroup.add_at(mut g: UniformsGroup, move u: Uniform) fails { ShaderError }`
 
-Appends an explicit descriptor. It fails when the offset is not aligned, when
-the range overlaps an existing uniform, or when the name repeats; the group is
-unchanged in every failure case.
+Appends an explicit descriptor. It fails when the declared size differs from
+`u.kind.byte_size()`, when the offset is not aligned, when the range overlaps
+an existing uniform, when the name repeats, or when the group would exceed
+`MAX_UNIFORM_BYTES`; the group is unchanged in every failure case. All
+range arithmetic is done in `u64` so a near-`u32::MAX` offset returns
+`TooLarge` instead of trapping.
 
 ### `pub fn UniformsGroup.binding(g: UniformsGroup) -> u32`
 

@@ -28,7 +28,7 @@ pub enum LightError {
     InvalidRange
 }
 
-/// Stable diagnostic code of `e`: `B3D-0016` .. `B3D-0018`.
+/// Stable diagnostic code of `e`: `B3D-0068`, `B3D-0070`, `B3D-0071`.
 pub fn LightError.b3d_id(e: LightError) -> str {
     match e {
         .InvalidCone => "B3D-0070",
@@ -67,21 +67,21 @@ pub struct Light {
 
 /// Ambient light of `intensity`.
 pub fn Light.ambient(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError } {
-    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !std.f32.is_finite(intensity) || !(intensity >= 0.0) { fail .NegativeIntensity }
     Light { kind: LightKind.Ambient, color, intensity, range: 0.0, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
 }
 
 /// Directional light of `intensity`; its direction comes from the node's world
 /// transform.
 pub fn Light.directional(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError } {
-    if !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !std.f32.is_finite(intensity) || !(intensity >= 0.0) { fail .NegativeIntensity }
     Light { kind: LightKind.Directional, color, intensity, range: 0.0, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
 }
 
 /// Point light of `intensity` and `range` (`0` = infinite).
 pub fn Light.point(color: blood3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError } {
-    if !(intensity >= 0.0) { fail .NegativeIntensity }
-    if !(range >= 0.0) { fail .InvalidRange }
+    if !std.f32.is_finite(intensity) || !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !std.f32.is_finite(range) || !(range >= 0.0) { fail .InvalidRange }
     Light { kind: LightKind.Point, color, intensity, range, inner_cone: 0.0, outer_cone: 0.0, flags: 0u16 }
 }
 
@@ -89,8 +89,8 @@ pub fn Light.point(color: blood3d.material.Color, intensity: f32, range: f32) ->
 /// (`0` = infinite).
 pub fn Light.spot(color: blood3d.material.Color, intensity: f32, range: f32,
                   inner_cone: f32, outer_cone: f32) -> Light fails { LightError } {
-    if !(intensity >= 0.0) { fail .NegativeIntensity }
-    if !(range >= 0.0) { fail .InvalidRange }
+    if !std.f32.is_finite(intensity) || !(intensity >= 0.0) { fail .NegativeIntensity }
+    if !std.f32.is_finite(range) || !(range >= 0.0) { fail .InvalidRange }
     if !cones_valid(inner_cone, outer_cone) { fail .InvalidCone }
     Light { kind: LightKind.Spot, color, intensity, range, inner_cone, outer_cone, flags: 0u16 }
 }

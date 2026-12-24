@@ -72,9 +72,9 @@ Todo item `pub` lleva doc comment `///`.
 - **Tres revisiones monótonas.** `structural`, `transform` y `deform` empiezan
   en 0 y solo crecen con la tabla del brief de M1; las no-op y las fallidas no
   las suben. `for_each_mut` agrega: como mucho +1 por contador y llamada.
-- **Cierre único.** `Scene.destroy_node` (subárbol) y `Scene.close` (todo) son
-  los únicos cierres públicos; el orden interno es grafo → payloads → stores.
-  `close` es idempotente y no resetea el interner de nombres.
+- **Cierre único.** `Scene.destroy_node` y `Scene.close` son los únicos cierres
+  públicos (grafo → payloads → stores); `destroy_node` purga
+  skins/morphs/instances, `attach` valida antes de mutar, `close` es idempotente.
 - **Nombres por dueño.** `StrId.owner` ata un nombre a su escena: un id de una
   escena no resuelve en otra.
 - **Dos fases.** Los cambios estructurales durante un recorrido se hacen con
@@ -165,9 +165,9 @@ ficheros y M1 añade los suyos; nada de aquí depende del grafo.
   la forma explícita; `Camera.frustum()` pasa la del propio camera. Los planos se
   normalizan y se orientan hacia dentro; una matriz degenerada produce el plano
   "todo dentro" en vez de rechazar geometría en silencio.
-- **`Light` no cierra en M2.** 36 B medidos y el techo es 36 B; M10 lo cierra o
-  mueve `range`/conos a `LightShadowStore`. El color es lineal, `intensity >= 0`,
-  `range >= 0` (0 = infinito) y `0 <= inner_cone <= outer_cone <= PI/2` para spot.
+- **`Light` no cierra en M2.** 36 B medidos (techo 36 B); M10 lo cierra o mueve
+  `range`/conos a `LightShadowStore`. `intensity`/`range` finitos `>= 0`, y
+  `0 <= inner <= outer <= PI/2`.
   `Ambient`/`Directional` ignoran `range` y conos: se documenta, no se valida en
   contra.
 - **La sombra nunca vive en `Light`.** Viaja en `LightShadowStore`, indexada por

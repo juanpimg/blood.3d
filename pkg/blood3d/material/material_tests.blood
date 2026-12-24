@@ -67,6 +67,24 @@ test "material: validate covers the numeric ranges" {
     assert Material.validate(blended)
 }
 
+test "material: validate rejects NaN and infinite numeric fields" {
+    let nan = std.f32.NAN
+    let inf = std.f32.INFINITY
+    assert !Material.validate(pbr().with_opacity(nan))
+    assert !Material.validate(pbr().with_opacity(inf))
+    assert !Material.validate(Material { alpha_cutoff: nan })
+    assert !Material.validate(Material { alpha_cutoff: inf })
+    assert !Material.validate(Material { roughness: nan })
+    assert !Material.validate(Material { roughness: inf })
+    assert !Material.validate(Material { metalness: nan })
+    assert !Material.validate(Material { metalness: inf })
+    assert !Material.validate(Material { emissive: Color.linear(nan, 0.0, 0.0) })
+    assert !Material.validate(Material { emissive: Color.linear(0.0, inf, 0.0) })
+    assert !Material.validate(Material { emissive: Color.linear(0.0, 0.0, -inf) })
+    assert !Material.validate(points(Color.linear(1.0, 1.0, 1.0), inf))
+    assert Material.validate(Material { emissive: Color.linear(1.0, 2.0, 3.0) })
+}
+
 test "material: maps are six slots of texture ids" {
     assert MAP_SLOT_COUNT == 6u64
     let m = Maps.new()

@@ -61,6 +61,39 @@ test "scene: skin updates joint palette and falls back to bind pose when a joint
     assert report.remaining.is_empty()
 }
 
+test "scene: skin palette revision only moves when a joint matrix changes" {
+    let s = Scene.new(1u32)
+    let r = Scene.root(s)
+    let j = Scene.add_group(mut s, r, "j", NodeDesc {})?
+    let m = Scene.add_mesh(mut s, r, "m", NodeDesc {})?
+    let _ = Scene.update_world(mut s)
+    let joints: Vec<NodeId> = [j]
+    let ibm: Vec<math.Mat4> = [math.Mat4.IDENTITY]
+    let skin_id = Scene.add_skin(mut s, m, move joints, move ibm)
+
+    let errs0 = Scene.update_skins(mut s)
+    assert errs0 == 0u64
+    let rev0 = match Scene.skin(s, skin_id) { .Some(sk) => sk.revision, .None => 9u64 }
+    assert rev0 == 0u64
+    let errs1 = Scene.update_skins(mut s)
+    assert errs1 == 0u64
+    if Scene.skin(s, skin_id) is .Some(sk) {
+        assert sk.revision == rev0
+        assert sk.valid
+    } else { assert false }
+
+    let _ = Scene.set_local(mut s, j, Trs.from_translation(math.Vec3.new(3.0, 0.0, 0.0)))
+    let _ = Scene.update_world(mut s)
+    assert Scene.update_skins(mut s) == 0u64
+    if Scene.skin(s, skin_id) is .Some(sk) {
+        assert sk.revision == rev0 + 1u64
+        assert std.f32.abs(sk.palette[0u64].w_axis.x - 3.0f32) < 0.0001f32
+    } else { assert false }
+
+    let report = Scene.close(mut s)
+    assert report.remaining.is_empty()
+}
+
 test "scene: morph store tracks weights, ignores non-finite, and bumps deform revision" {
     let s = Scene.new(1u32)
     let r = Scene.root(s)

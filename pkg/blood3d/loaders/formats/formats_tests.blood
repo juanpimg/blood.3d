@@ -81,3 +81,86 @@ test "m21: FormatError codes are stable B3D-0056..0059" {
     assert FormatError.InvalidData { offset: 2u64 }.b3d_id() == "B3D-0058"
     assert FormatError.UnsupportedVariant.b3d_id() == "B3D-0059"
 }
+
+test "audit: overflowing ASCII numbers in OBJ, MTL and PLY return typed errors" {
+    let r1 = try { let _ = parse_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 99999999999999999999 1 2\n")?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0058"
+    let r2 = try { let _ = parse_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nf -9223372036854775808 1 2\n")?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0058"
+    let r3 = try { let _ = parse_obj("v 1e999999999999 0 0\n")?; "" } catch { e => e.b3d_id() }
+    assert r3 == "B3D-0058"
+    let r4 = try { let _ = parse_mtl("newmtl x\nd 1e999999999999\n")?; "" } catch { e => e.b3d_id() }
+    assert r4 == "B3D-0058"
+    let r5 = try { let _ = parse_mtl("newmtl x\nKd 1e999999999999 0 0\n")?; "" } catch { e => e.b3d_id() }
+    assert r5 == "B3D-0058"
+    let r6 = try {
+        let _ = parse_ply(std.bytes.of_str("ply\nformat ascii 1.0\nelement vertex 99999999999999999999\nproperty float x\nproperty float y\nproperty float z\nend_header\n").view_of())?
+        ""
+    } catch { e => e.b3d_id() }
+    assert r6 == "B3D-0056"
+    // Exact i64 boundaries remain parseable.
+    let m = parse_obj("v -9223372036854775808 9223372036854775807 0\nf 1 1 1\n")?
+    assert m.positions.len() == 9u64
+}
+
+test "audit: PLY validates counts against payload before allocating and honors property order" {
+    // Huge vertex count with stride overflow must fail with a typed header error.
+    let huge_v = "ply\nformat binary_little_endian 1.0\nelement vertex 18446744073709551615\nproperty float x\nproperty float y\nproperty float z\nend_header\n"
+    let r1 = try { let _ = parse_ply(std.bytes.of_str(huge_v).view_of())?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0056" || r1 == "B3D-0057"
+
+    // Declared vertex count exceeds actual payload: truncated, no allocation.
+    let trunc_v = "ply\nformat binary_little_endian 1.0\nelement vertex 1000000\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n"
+    let bv = std.bytes.of_str(trunc_v)
+    push_f32(mut bv, 0.0f32); push_f32(mut bv, 0.0f32); push_f32(mut bv, 0.0f32)
+    let r2 = try { let _ = parse_ply(bv.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0057"
+
+    // Huge face count must not overflow fcount * 3.
+    let huge_f = "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nelement face 18446744073709551615\nproperty list uchar int vertex_indices\nend_header\n"
+    let bf = std.bytes.of_str(huge_f)
+    push_f32(mut bf, 0.0f32); push_f32(mut bf, 0.0f32); push_f32(mut bf, 0.0f32)
+    let r3 = try { let _ = parse_ply(bf.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r3 == "B3D-0057"
+
+    // Reordered properties with uchar colors in ASCII and binary.
+    let reord = "ply\nformat ascii 1.0\nelement vertex 1\nproperty float y\nproperty uchar red\nproperty float x\nproperty uchar green\nproperty float z\nproperty uchar blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n1 255 2 128 3 64\n3 0 0 0\n"
+    let ma = parse_ply(std.bytes.of_str(reord).view_of())?
+    assert std.f32.abs(ma.positions[0u64] - 2.0f32) < 0.001f32
+    assert std.f32.abs(ma.positions[1u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(ma.positions[2u64] - 3.0f32) < 0.001f32
+    assert std.f32.abs(ma.colors[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(ma.colors[1u64] - 128.0f32 / 255.0f32) < 0.001f32
+    assert std.f32.abs(ma.colors[2u64] - 64.0f32 / 255.0f32) < 0.001f32
+
+    let hdr_b = "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float y\nproperty uchar red\nproperty float x\nproperty uchar green\nproperty float z\nproperty uchar blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n"
+    let mb = std.bytes.of_str(hdr_b)
+    push_f32(mut mb, 1.0f32); mb.push(255u8)
+    push_f32(mut mb, 2.0f32); mb.push(128u8)
+    push_f32(mut mb, 3.0f32); mb.push(64u8)
+    mb.push(3u8); push_u32(mut mb, 0u32); push_u32(mut mb, 0u32); push_u32(mut mb, 0u32)
+    let m2 = parse_ply(mb.view_of())?
+    assert std.f32.abs(m2.positions[0u64] - 2.0f32) < 0.001f32
+    assert std.f32.abs(m2.positions[1u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(m2.positions[2u64] - 3.0f32) < 0.001f32
+    assert std.f32.abs(m2.colors[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(m2.colors[1u64] - 128.0f32 / 255.0f32) < 0.001f32
+    assert std.f32.abs(m2.colors[2u64] - 64.0f32 / 255.0f32) < 0.001f32
+
+    // Float colors must be used directly, not divided by 255.
+    let fcol = "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float red\nproperty float green\nproperty float blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0 0.25 0.5 1.0\n3 0 0 0\n"
+    let m3 = parse_ply(std.bytes.of_str(fcol).view_of())?
+    assert std.f32.abs(m3.colors[0u64] - 0.25f32) < 0.001f32
+    assert std.f32.abs(m3.colors[1u64] - 0.5f32) < 0.001f32
+    assert std.f32.abs(m3.colors[2u64] - 1.0f32) < 0.001f32
+
+    let hdr_f = "ply\nformat binary_little_endian 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nproperty float red\nproperty float green\nproperty float blue\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n"
+    let mf = std.bytes.of_str(hdr_f)
+    push_f32(mut mf, 0.0f32); push_f32(mut mf, 0.0f32); push_f32(mut mf, 0.0f32)
+    push_f32(mut mf, 0.25f32); push_f32(mut mf, 0.5f32); push_f32(mut mf, 1.0f32)
+    mf.push(3u8); push_u32(mut mf, 0u32); push_u32(mut mf, 0u32); push_u32(mut mf, 0u32)
+    let m4 = parse_ply(mf.view_of())?
+    assert std.f32.abs(m4.colors[0u64] - 0.25f32) < 0.001f32
+    assert std.f32.abs(m4.colors[1u64] - 0.5f32) < 0.001f32
+    assert std.f32.abs(m4.colors[2u64] - 1.0f32) < 0.001f32
+}

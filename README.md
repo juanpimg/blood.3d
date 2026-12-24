@@ -1,7 +1,7 @@
 # blood.3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.19-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-841%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-927%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-42%20frozen%20%2B%20calibrated-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@ paridad funcional con three.js r188, diseñada para correr como
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 46 paquetes, 841 tests en verde,
+**M28 · Release 1.0.** Estado completo: 47 paquetes, 927 tests en verde,
 318/318 familias de paridad cubiertas, 42 presupuestos calibrados o congelados,
 18 goldens PNG bit-exactos en `--dev`, `--release` y `--release --guard`.
 
@@ -41,7 +41,7 @@ blood build examples/web-gltf --emit cdylib --release \
 | **Núcleo** | `Handle`/`StrId` de 8 B, `Arena` generacional, `Names`, `mathdet`, `Clock`, geometría matemática determinista |
 | **Escena** | grafo denso con generaciones, TRS/cámaras/luces, LOD, niebla, `ParticleSystem`, `Skin`/`Morph`/`Instance`, audio espacial |
 | **Geometría y materiales** | 11 builders, curvas, extrusión, `#include`-free `ShaderLib`, `MaterialKind` cerrado, PBR metallic-roughness |
-| **Render CPU** | clipping homogéneo, perspectiva-correcta, texturas, blending, sombras (PCF/VSM/CSM), `RenderList` de 56 B, 0 allocs/draw |
+| **Render CPU** | clipping homogéneo, perspectiva-correcta, texturas, blending, sombras (PCF/VSM/CSM), `DrawItem` de 56 B / `RenderList` ≤ 128 B, 0 allocs/draw |
 | **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 real desde wasm y planificador WebGPU |
 | **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, multi-primitiva), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
 | **Interacción y depuración** | picking con BVH SAH, 9 controles de cámara, `Stats`, `InspectorSnapshot`, helpers de línea |
@@ -69,7 +69,7 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            este fichero
 LICENSE / NOTICE     MIT
-pkg/blood3d/         46 paquetes: core, scene, geometry, material, shader, render,
+pkg/blood3d/         47 paquetes: core, scene, geometry, material, shader, render,
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)

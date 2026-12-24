@@ -471,6 +471,7 @@ Empties the store and reports what was still alive.
 ### `pub fn MaterialStore.gc(mut s: MaterialStore) -> u64`
 
 Frees every material whose reference count is 0 and returns how many it freed.
+Trailing dead slots of the reference-count side table are trimmed afterwards.
 
 ### `pub fn MaterialStore.get(s: MaterialStore, id: MaterialId) -> Option<view Material>`
 

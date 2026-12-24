@@ -5,6 +5,30 @@ namespace blood3d.geometry
 // output never depends on hash iteration order, so every table is a `Vec` in
 // first-appearance order plus a `Map` that only resolves positions in it.
 
+/// Numeric weld key: quantized position and current normal (3 x `i64` each).
+/// POD with derived `Eq + Hash`, so `compute_normals` allocates no `Bytes`/`str`
+/// per vertex.
+@derive(Copy, Eq, Hash)
+priv struct WeldKey {
+    px: i64
+    py: i64
+    pz: i64
+    nx: i64
+    ny: i64
+    nz: i64
+}
+
+/// Numeric undirected edge key: two quantized endpoints in lexicographic order.
+@derive(Copy, Eq, Hash)
+priv struct EdgeKey {
+    ax: i64
+    ay: i64
+    az: i64
+    bx: i64
+    by: i64
+    bz: i64
+}
+
 /// One undirected edge of a triangle mesh: its two positions (as they appear in
 /// the source), the faces that use it, and the key that identifies it.
 priv struct EdgeRec {
@@ -100,7 +124,7 @@ priv fn append_index(mut g: Geometry, i: u32) {
 /// triangle `i`. A non-indexed geometry has no draw groups: its whole vertex
 /// range is one run.
 pub fn to_non_indexed(g: Geometry) -> Geometry {
-    let out = Geometry.new(VertexLayout.interleaved_32())
+    let out = Geometry.new(g.layout().to_owned())
     let indices = g.indices()
     let stride = g.layout().stride().to_u64()
     let vertices = g.vertices()
@@ -135,7 +159,7 @@ pub fn compute_normals(mut g: Geometry) {
     if g.index_count() == 0u32 { return }
     let stride = g.layout().stride().to_u64()
     // Weld key per vertex: same position and same current normal.
-    let slot_of = Map.new<str, u64>()
+    let slot_of = Map.new<WeldKey, u64>()
     let slot_of_vertex = Vec.new<u64>()
     let accum = Vec.new<math.Vec3>()
     let v = 0u32
@@ -196,14 +220,17 @@ fn corner_angle(at: math.Vec3, u: math.Vec3, v: math.Vec3) -> f32 {
     std.f32.acos(unit_clamp(a.dot(b) / (la * lb)))
 }
 
+/// Quantizes a coordinate to `1e-4`, rounding rather than truncating so noise on
+/// either side of a grid line lands on the same value.
+priv fn quantize(v: f32) -> i64 { std.f32.round(v * 10000.0).to_i64() }
+
 /// Weld key of a vertex for `compute_normals`: its position and its current
 /// normal, both quantized, so a smooth seam welds and a hard edge does not.
-fn weld_key(p: math.Vec3, n: math.Vec3) -> str {
-    let key = std.bytes.Bytes.new()
-    key.push_str(point_key(p))
-    key.push_byte(124u8)
-    key.push_str(point_key(n))
-    key.to_str() ?? ""
+/// Numeric keys avoid allocating `Bytes`/`str` for every vertex.
+fn weld_key(p: math.Vec3, n: math.Vec3) -> WeldKey {
+    let a = point_key(p)
+    let b = point_key(n)
+    WeldKey { px: a[0], py: a[1], pz: a[2], nx: b[0], ny: b[1], nz: b[2] }
 }
 
 /// The undirected edge table of an indexed triangle mesh, in first-appearance
@@ -211,7 +238,7 @@ fn weld_key(p: math.Vec3, n: math.Vec3) -> str {
 /// position, not by vertex index.
 priv fn edge_table(g: Geometry) -> Vec<EdgeRec> {
     let table = Vec.new<EdgeRec>()
-    let slot_of = Map.new<str, u64>()
+    let slot_of = Map.new<EdgeKey, u64>()
     let indices = g.indices()
     let t = 0u64
     while t + 2u64 < indices.len() {
@@ -228,7 +255,7 @@ priv fn edge_table(g: Geometry) -> Vec<EdgeRec> {
 }
 
 /// Records that `face` uses the edge between vertices `a` and `b`.
-priv fn record_edge(mut table: Vec<EdgeRec>, mut slot_of: Map<str, u64>, g: Geometry,
+priv fn record_edge(mut table: Vec<EdgeRec>, mut slot_of: Map<EdgeKey, u64>, g: Geometry,
                     a: u32, b: u32, face: u64) {
     let pa = g.position(a) ?? math.Vec3.ZERO
     let pb = g.position(b) ?? math.Vec3.ZERO
@@ -244,43 +271,25 @@ priv fn record_edge(mut table: Vec<EdgeRec>, mut slot_of: Map<str, u64>, g: Geom
 }
 
 /// Canonical key of an undirected edge, independent of corner order.
-fn undirected_key(a: math.Vec3, b: math.Vec3) -> str {
+fn undirected_key(a: math.Vec3, b: math.Vec3) -> EdgeKey {
     let (lo, hi) = if point_less(a, b) { (a, b) } else { (b, a) }
-    let key = std.bytes.Bytes.new()
-    key.push_i64(quantize(lo.x))
-    key.push_byte(44u8)
-    key.push_i64(quantize(lo.y))
-    key.push_byte(44u8)
-    key.push_i64(quantize(lo.z))
-    key.push_byte(59u8)
-    key.push_i64(quantize(hi.x))
-    key.push_byte(44u8)
-    key.push_i64(quantize(hi.y))
-    key.push_byte(44u8)
-    key.push_i64(quantize(hi.z))
-    key.to_str() ?? ""
+    let l = point_key(lo)
+    let h = point_key(hi)
+    EdgeKey { ax: l[0], ay: l[1], az: l[2], bx: h[0], by: h[1], bz: h[2] }
 }
 
 /// True when `a` sorts before `b` by quantized position.
 fn point_less(a: math.Vec3, b: math.Vec3) -> bool {
-    let ax = quantize(a.x)
-    let bx = quantize(b.x)
-    if ax != bx { return ax < bx }
-    let ay = quantize(a.y)
-    let by = quantize(b.y)
-    if ay != by { return ay < by }
-    quantize(a.z) <= quantize(b.z)
+    let ka = point_key(a)
+    let kb = point_key(b)
+    if ka[0] != kb[0] { return ka[0] < kb[0] }
+    if ka[1] != kb[1] { return ka[1] < kb[1] }
+    ka[2] <= kb[2]
 }
 
-/// Canonical key of one position.
-fn point_key(p: math.Vec3) -> str {
-    let key = std.bytes.Bytes.new()
-    key.push_i64(quantize(p.x))
-    key.push_byte(44u8)
-    key.push_i64(quantize(p.y))
-    key.push_byte(44u8)
-    key.push_i64(quantize(p.z))
-    key.to_str() ?? ""
+/// Canonical numeric key of one quantized position.
+fn point_key(p: math.Vec3) -> [i64; 3] {
+    [quantize(p.x), quantize(p.y), quantize(p.z)]
 }
 
 /// Clamps `x` to `[-1, 1]` so `acos` cannot see a rounding overshoot.

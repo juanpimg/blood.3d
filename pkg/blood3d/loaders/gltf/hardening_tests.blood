@@ -235,6 +235,13 @@ test "hardening: sparse override applies to indices, joints and weights" {
     assert idx[2u64] == 2u32
 }
 
+test "audit-2: decode refuses an image without bufferView (external uri)" {
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"images\":[{\"uri\":\"external.png\",\"mimeType\":\"image/png\"}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
+    let glb = pack_glb(json, [])
+    let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+}
+
 test "hardening: sparse override applies to JOINTS_0 and WEIGHTS_0" {
     let bin: Vec<u8> = Vec.new()
     // 2 vertices of VEC4 u16 joints = 16 B: all zeros except sparse replacement.

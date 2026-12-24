@@ -97,6 +97,31 @@ test "R-03 regression: index_start is included in the buffer limit check" {
     assert r == "B3D-0033"
 }
 
+test "R-03: instance count is bounded by maxBufferSize, not storage buffers" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = FrameRecording.new(4u64)
+    rec.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 8193u32,
+    })
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.instances == 8193u64
+    let huge = FrameRecording.new(4u64)
+    huge.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 5_000_000u32,
+    })
+    let r = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0033"
+    let zero = FrameRecording.new(4u64)
+    zero.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 3u32, instances: 0u32,
+    })
+    let z = try { WebGpuBackend.encode(a, zero, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert z == "B3D-0036"
+}
+
 test "R-03 regression: matches rejects reordered draws" {
     let a = WebGpuAdapter.request(true, false) ?? return
     let rec = FrameRecording.new(8u64)

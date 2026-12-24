@@ -27,7 +27,8 @@ CI y que la comparación con three.js se pueda hacer en hardware modesto.
   (`BindPipeline`, `BindGeometry`, `DrawIndexed`) deduplicando estado
   redundante para WebGL2/WebGPU con IDs de Blood.
 - `pass_graph.blood`: `PassGraph` declarativo con orden topológico determinista
-  (`PassGraphError.Cycle` = `B3D-0051`), `RenderTargetDesc`, `TonemapKind`
+  (validando auto-bucles y conflictos WAW; `PassGraphError.Cycle` =
+  `B3D-0051`), `RenderTargetDesc`, `TonemapKind`
   (`Linear`, `Reinhard`, `Aces`, `Neutral`, `Agx`), `bloom_extract`, sRGB y BRDF
   PBR Cook-Torrance (`ndf_ggx`, `geom_smith`, `fresnel_schlick`,
   `pbr_direct_radiance`).
@@ -57,5 +58,7 @@ blood test pkg/blood3d/render/gpu
   `docs/gpu-contract.md`).
 
 - `webgpu.blood`: `WebGpuAdapter`, `WebGpuPassDesc` y `WebGpuBackend.encode`
-  producen una cinta de comandos validada contra límites del adaptador (R-03).
+  producen una cinta de comandos validada contra límites del adaptador (R-03):
+  los datos de índices e instancias (`WEBGPU_INSTANCE_STRIDE_BYTES`) se
+  acotan por `maxBufferSize`, no por `maxStorageBuffersPerShaderStage`.
   La ejecución en GPU real requiere hardware; el planner se verifica sin él.

@@ -21,7 +21,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
 }
 
 /// Strictly decodes the JSON chunk of a GLB, trimming its 4-byte padding.
-fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
+pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
     let raw = slice_of(bytes, json)
     let end = raw.len()
     while end > 0u64 && (raw[end - 1u64] == 0x20u8 || raw[end - 1u64] == 0u8) {
@@ -36,7 +36,7 @@ fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
 }
 
 /// A fresh, empty decoded glTF document.
-fn empty_gltf() -> Gltf {
+pub fn empty_gltf() -> Gltf {
     Gltf {
         primitives: Vec.new(),
         materials: Vec.new(),
@@ -52,7 +52,7 @@ fn empty_gltf() -> Gltf {
 }
 
 /// Decodes all materials of `raw` into `out`.
-fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
+pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
     let images: Vec<RawImage> = raw.images ?? Vec.new()
     // Materials.
@@ -125,7 +125,7 @@ fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
 }
 
 /// Decodes `KHR_lights_punctual` lights of `raw` into `out`.
-fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
+pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
     if raw.extensions is .Some(ext) {
         if ext.KHR_lights_punctual is .Some(lp) {
             for l in lp.lights {
@@ -206,7 +206,7 @@ fn decode_animations(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfEr
 }
 
 /// Flattens `raw`'s node hierarchy into world-space draws in `out`.
-fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
+pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     // Parents, so a child's world can be composed from its ancestors.
     let parents = Vec.filled(raw.nodes.len(), -1i32)
     let pi = 0u64
@@ -261,8 +261,22 @@ fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     let di = 0u64
     while di < raw.nodes.len() {
         let n = raw.nodes[di]
-        if n.mesh is .Some(m) && m.to_u64() < out.mesh_primitives.len() {
-            let sk = if n.skin is .Some(sidx) { sidx.to_i32() } else { -1i32 }
+        let sk = if n.skin is .Some(sidx) {
+            if sidx.to_u64() >= out.skins.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: sidx, wanted: saturating_add(sidx.to_u64(), 1u64),
+                    available: out.skins.len(),
+                }
+            }
+            sidx.to_i32()
+        } else { -1i32 }
+        if n.mesh is .Some(m) {
+            if m.to_u64() >= out.mesh_primitives.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: m, wanted: saturating_add(m.to_u64(), 1u64),
+                    available: out.mesh_primitives.len(),
+                }
+            }
             let range = out.mesh_primitives[m.to_u64()]
             let k = 0u32
             while k < range.1 {
@@ -404,7 +418,7 @@ fn check_position_bounds(raw: RawDoc, accessor: u32) -> () fails { GltfError } {
 
 /// Validates a primitive's mode, `POSITION` bounds and all attribute counts,
 /// returning the vertex count. Shared by the in-memory and streaming decoders.
-fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError } {
+pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError } {
     if (prim.mode ?? 4u32) != 4u32 {
         fail GltfError.NotGltf { offset: index }
     }
@@ -500,7 +514,7 @@ fn materials_len(raw: RawDoc) -> u64 {
 }
 
 /// `0, 1, 2, …` as `u32`, for a mesh without indices.
-fn sequential(count: u64) -> Vec<u32> {
+pub fn sequential(count: u64) -> Vec<u32> {
     let out = Vec.with_capacity<u32>(count)
     let i = 0u64
     while i < count {
@@ -521,26 +535,27 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
         _ => 2u32
     }
     let out = Vec.with_capacity<u8>(0u64)
-    if img.bufferView is .Some(v) {
-        if v.to_u64() >= raw.bufferViews.len() {
-            fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
-                available: raw.bufferViews.len(),
-            }
+    // An image without a `bufferView` is an external `uri`; refusing it here
+    // avoids silently emitting an empty `ImageBytes` without a typed error.
+    let v = img.bufferView ?? fail GltfError.MissingField { field: 36u32 }
+    if v.to_u64() >= raw.bufferViews.len() {
+        fail GltfError.AccessorOutOfRange {
+            accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
+            available: raw.bufferViews.len(),
         }
-        let view = raw.bufferViews[v]
-        let base = view.byteOffset ?? 0u64
-        if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
-            fail GltfError.AccessorOutOfRange {
-                accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
-            }
+    }
+    let view = raw.bufferViews[v]
+    let base = view.byteOffset ?? 0u64
+    if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
+        fail GltfError.AccessorOutOfRange {
+            accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
         }
-        let bytes = bin[base..(base + view.byteLength)]
-        let i = 0u64
-        while i < bytes.len() {
-            out.push(bytes[i])
-            i += 1u64
-        }
+    }
+    let bytes = bin[base..(base + view.byteLength)]
+    let i = 0u64
+    while i < bytes.len() {
+        out.push(bytes[i])
+        i += 1u64
     }
     ImageBytes { kind, bytes: out }
 }

@@ -410,7 +410,11 @@ with the segment's two `1/w` weights.
 ### `pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, stats0: DrawStats) -> DrawStats`
 
 Rasterizes one point as a square of `size` pixels centred on the projected
-position.
+position, clipped to `state.viewport` and the framebuffer.
+
+`size` is rounded half up to an integer pixel span and split around the
+centre pixel: odd spans are symmetric, even spans add one pixel to the
+right and bottom. The snapped centre pixel is always included.
 
 ### `pub fn draw_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: ShaderVertex, b: ShaderVertex, c: ShaderVertex) -> DrawStats`
 

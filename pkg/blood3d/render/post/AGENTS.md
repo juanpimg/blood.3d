@@ -8,8 +8,9 @@ Cadena de post-proceso declarativa sobre `blood3d.render.gpu.PassGraph` (M8).
 - `PostPassKind` / `PostPass`: `Render`, `Copy`, `Bloom`, `Fxaa`, `Output`.
 - `EffectComposer`: compila los passes en orden topológico determinista con
   `PassGraph` y los ejecuta en software HDR sobre buffers ping-pong.
-- `copy_pass`, `bloom_pass`, `fxaa_pass`, `output_pass`: rutinas puras con
-  0 asignaciones por frame en steady state.
+- `copy_pass`, `bloom_pass`, `fxaa_pass`, `output_pass` y
+  `unreal_bloom_pass_with_scratch`: rutinas puras con 0 asignaciones por frame
+  en steady state.
 
 ## Invariantes
 

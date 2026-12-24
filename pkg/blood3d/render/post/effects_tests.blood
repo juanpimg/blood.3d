@@ -9,6 +9,29 @@ test "c1-06: unreal_bloom_pass spreads bright center energy to neighbors" {
     assert nbr[0] > 0.1f32
 }
 
+test "c1-06: unreal_bloom_pass_with_scratch runs with zero steady-state allocations" {
+    let src = HdrBuffer.new(5u32, 5u32)
+    src.set(2u32, 2u32, [4.0f32, 4.0f32, 4.0f32, 1.0f32])
+    let dst = HdrBuffer.new(5u32, 5u32)
+    let bright = HdrBuffer.new(5u32, 5u32)
+    let temp = HdrBuffer.new(5u32, 5u32)
+    unreal_bloom_pass_with_scratch(src, mut dst,
+        UnrealBloomParams { threshold: 1.0f32, strength: 1.0f32, radius: 1u32 },
+        mut bright, mut temp)
+    let nbr = dst.get_clamped(2i32, 1i32)
+    assert nbr[0] > 0.1f32
+    assert alloc_free_bloom(src, mut dst, mut bright, mut temp) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_bloom(src: HdrBuffer, mut dst: HdrBuffer,
+                         mut bright: HdrBuffer, mut temp: HdrBuffer) -> f32 {
+    unreal_bloom_pass_with_scratch(src, mut dst,
+        UnrealBloomParams { threshold: 1.0f32, strength: 1.0f32, radius: 1u32 },
+        mut bright, mut temp)
+    dst.get_clamped(2i32, 1i32)[0u64]
+}
+
 test "c1-10: ssao_pass darkens center pit and outline_pass marks mask border" {
     let depth = Vec.filled(25u64, 1.0f32)
     depth[12u64] = 2.0f32 // deep pit surrounded by closer occluders

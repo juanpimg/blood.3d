@@ -1,0 +1,43 @@
+namespace blood3d.host.web.gl
+
+/// Regression guard on the WebGL2 JS host: sessions are cleared on destroy,
+/// depth handles are monotonic and separate from logical ids, caches include
+/// content without growing per frame, bad programs return 0, and depth-pass
+/// state is saved and restored completely.
+test "gl-host: JS host upholds the resource lifecycle audit invariants" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        // Sessions and per-session draw-call counters.
+        assert js.contains("sessions.length = 0")
+        assert js.contains("drawCalls: 0")
+        assert js.contains("s.drawCalls = 0")
+        assert js.contains("gl_draw_calls(session)")
+        // Monotonic depth handles; logical -> handle and handle -> target maps.
+        assert js.contains("const depthAt = (s, h) => s.depthTargets[(h >>> 0) - 1] || null")
+        assert js.contains("const handle = prevHandle || (s.depthTargets.length + 1)")
+        assert js.contains("s.resourceMaps.depth.set(logical, handle)")
+        assert js.contains("s.depthByKey.set(cacheKey, handle)")
+        assert js.contains("if (rb) gl.deleteRenderbuffer(rb)")
+        assert js.contains("if (fbo) gl.deleteFramebuffer(fbo)")
+        assert js.contains("if (tex) gl.deleteTexture(tex)")
+        // Content-aware caches: early return on hit, slot reuse on miss.
+        assert js.contains("function hashBytes(bytes)")
+        assert js.contains("hashBytes(data)")
+        assert js.contains("s.bufferByKey.get(")
+        assert js.contains("s.programByKey.get(")
+        assert js.contains("s.textureByKey.get(")
+        assert js.contains("const handle = prevHandle || (list.length + 1)")
+        // Bad shader or link failure logs and returns 0, never throws.
+        assert js.contains("return fail(s, msg)")
+        assert js.contains("console.error('[blood3d.gl] ' + msg)")
+        // Full depth-pass state save and restore.
+        assert js.contains("clearDepth: gl.getParameter(gl.DEPTH_CLEAR_VALUE)")
+        assert js.contains("blendSrcAlpha: gl.getParameter(gl.BLEND_SRC_ALPHA)")
+        assert js.contains("gl.blendFuncSeparate(st.blendSrcRGB, st.blendDstRGB,")
+        assert js.contains("gl.blendEquationSeparate(st.blendEquationRGB, st.blendEquationAlpha)")
+        assert js.contains("gl.clearDepth(st.clearDepth)")
+        assert js.contains("gl.activeTexture(st.activeTexture)")
+        // Runtime audit helper for browser test harnesses.
+        assert js.contains("export function glHostAudit()")
+    }
+}

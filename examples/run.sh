@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 
 list() {
-    echo "Nativos: core-probe data-smoke geometry-gallery scene-render wasm-smoke gltf-bench asset-peak native-viewer native-cli"
+    echo "Nativos: core-probe data-smoke geometry-gallery scene-render gltf-bench asset-peak native-viewer native-cli"
+    echo "Wasm32: wasm-smoke web-probe web-scene web-many web-instanced web-shadow web-gltf web-colossus"
 }
 
 run_one() {
@@ -30,6 +31,7 @@ run_one() {
         web-instanced) "$BLOOD" build web_instanced.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-instanced.wasm ;;
         web-shadow) "$BLOOD" build web_shadow.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-shadow.wasm ;;
         web-gltf) "$BLOOD" build web_gltf.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-gltf.wasm ;;
+        web-colossus) "$BLOOD" build examples/web-colossus --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-colossus.wasm ;;
         *) echo "ejemplo desconocido: $name" >&2; list >&2; exit 2 ;;
     esac
 }

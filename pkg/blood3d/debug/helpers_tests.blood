@@ -157,3 +157,12 @@ test "debug: a 32-segment grid stays a small u16 geometry" {
     assert g.index_format() == blood3d.geometry.IndexFormat.U16
     assert g.max_index() == 131u32
 }
+
+test "debug regression: grid rejects infinite size and non-finite y" {
+    let g1 = grid(std.f32.INFINITY, 4u32, 0.0f32, GridColors {})?
+    assert g1.index_count() == 0u32 && g1.vertex_count() == 0u32
+    let g2 = grid(4.0f32, 4u32, std.f32.INFINITY, GridColors {})?
+    assert g2.index_count() == 0u32 && g2.vertex_count() == 0u32
+    let g3 = grid(4.0f32, 4u32, std.f32.NAN, GridColors {})?
+    assert g3.index_count() == 0u32 && g3.vertex_count() == 0u32
+}

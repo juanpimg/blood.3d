@@ -25,3 +25,23 @@ test "p2: Box2, Cylindrical, Spherical, Line3 and SphericalHarmonics3" {
     let irr = sh.get_irradiance([0.0f32, 1.0f32, 0.0f32])
     assert irr[0] > 0.8f32 && irr[1] == 0.0f32
 }
+
+test "p2: SphericalHarmonics3 band 2 matches three.js r188 irradiance" {
+    let sh = SphericalHarmonics3.zero()
+    // Band 2, m=0 (3 z^2 - 1), red channel: 0.743125 * z^2 - 0.247708.
+    sh.coeffs[18u64] = 1.0f32
+    let up = sh.get_irradiance([0.0f32, 0.0f32, 1.0f32])
+    assert std.f32.abs(up[0u64] - (0.743125f32 - 0.247708f32)) < 1.0e-5f32
+    sh.coeffs[18u64] = 0.0f32
+    // Band 2, x*y, red channel: 2 * 0.429043 * x * y.
+    sh.coeffs[12u64] = 1.0f32
+    let diag = sh.get_irradiance([0.6f32, 0.8f32, 0.0f32])
+    assert std.f32.abs(diag[0u64] - (2.0f32 * 0.429043f32 * 0.48f32)) < 1.0e-5f32
+    sh.coeffs[12u64] = 0.0f32
+    // Band 2, x*x - y*y, blue channel: 0.429043 * (x*x - y*y).
+    sh.coeffs[26u64] = 1.0f32
+    let along_x = sh.get_irradiance([1.0f32, 0.0f32, 0.0f32])
+    assert std.f32.abs(along_x[2u64] - 0.429043f32) < 1.0e-5f32
+    // Negative irradiance is clamped to zero by `get_irradiance`.
+    assert sh.get_irradiance([0.0f32, 1.0f32, 0.0f32])[2u64] == 0.0f32
+}

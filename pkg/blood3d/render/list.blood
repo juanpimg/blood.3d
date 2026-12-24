@@ -63,6 +63,20 @@ pub const DRAW_NO_DEPTH_TEST: u32 = 16u32
 /// the backend without being counted as a draw.
 pub const DRAW_CULLED: u32 = 32u32
 
+/// Shift of the two cull-state bits inside `item_flags()`.
+pub const DRAW_CULL_SHIFT: u32 = 6u32
+
+/// Mask of the two cull-state bits inside `item_flags()`.
+pub const DRAW_CULL_MASK: u32 = 3u32 << DRAW_CULL_SHIFT
+
+/// Item flag: cull front faces (the `Cull.Front` state).
+pub const DRAW_CULL_FRONT: u32 = 2u32 << DRAW_CULL_SHIFT
+
+/// Item flag: draw both sides (the `Cull.None` state).
+///
+/// Zero cull bits mean `Cull.Back`, the material default.
+pub const DRAW_CULL_NONE: u32 = 1u32 << DRAW_CULL_SHIFT
+
 /// One draw of a `RenderList`: 56 bytes, the frozen v1 layout of `docs/layouts.md`.
 ///
 /// Every id is an opaque `Handle` so `blood3d.render` never depends on `scene`,
@@ -172,6 +186,30 @@ pub fn DrawItem.item_flags(i: DrawItem) -> u32 {
 /// True when every bit of `flag` is set in `i`'s item flags.
 pub fn DrawItem.has_flag(i: DrawItem, flag: u32) -> bool {
     (i.item_flags() & flag) == flag
+}
+
+/// Blend state code of `i` (`0` = opaque, `1` = alpha blended), matching
+/// `GlStateCache.blend_mode`.
+pub fn DrawItem.blend_mode(i: DrawItem) -> u32 {
+    if i.has_flag(DRAW_TRANSPARENT) { 1u32 } else { 0u32 }
+}
+
+/// Cull state code of `i` (`0` = off, `1` = back, `2` = front), matching
+/// `GlStateCache.cull_mode`. Zero cull bits mean back-face culling.
+pub fn DrawItem.cull_mode(i: DrawItem) -> u32 {
+    let bits = i.item_flags() & DRAW_CULL_MASK
+    if bits == DRAW_CULL_NONE { 0u32 }
+    else if bits == DRAW_CULL_FRONT { 2u32 }
+    else { 1u32 }
+}
+
+/// A copy of `i` with cull state code `mode` (`0` = off, `1` = back, `2` = front).
+pub fn DrawItem.with_cull_mode(i: DrawItem, mode: u32) -> DrawItem {
+    let bits = if mode == 0u32 { DRAW_CULL_NONE }
+               else if mode == 2u32 { DRAW_CULL_FRONT }
+               else { 0u32 }
+    let keep = (DRAW_CULL_MASK << DRAW_FLAGS_SHIFT) ^ std.u32.MAX
+    DrawItem { flags: (i.flags & keep) | (bits << DRAW_FLAGS_SHIFT), ..i }
 }
 
 /// A copy of `i` with `pass` in the pass field.

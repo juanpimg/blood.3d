@@ -16,4 +16,23 @@ test "P3-renderer-svg: builds a polyline path" {
     let d = svg_polyline([[0.0f32, 0.0f32], [10.0f32, 20.0f32]])
     assert d == "M0,0 L10,20"
     assert svg_polyline([]) == ""
+    assert svg_polyline([[-2147483648.0f32, 0.0f32]]) == "M-2147483648,0"
+}
+
+test "P3-renderer-css2d: rejects non-finite w instead of projecting NaN" {
+    let vp = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+              0.0f32, 1.0f32, 0.0f32, 0.0f32,
+              0.0f32, 0.0f32, 0.5f32, 0.0f32,
+              0.0f32, 0.0f32, 0.5f32, 1.0f32]
+    let nan_w = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+                 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+                 0.0f32, 0.0f32, 0.5f32, 0.0f32,
+                 0.0f32, 0.0f32, 0.5f32, std.f32.NAN]
+    let inf_w = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+                 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+                 0.0f32, 0.0f32, 0.5f32, 0.0f32,
+                 0.0f32, 0.0f32, 0.5f32, std.f32.INFINITY]
+    assert Css2dLayout.project(nan_w, [0.0f32; 3], 640.0f32, 360.0f32) is .None
+    assert Css2dLayout.project(inf_w, [0.0f32; 3], 640.0f32, 360.0f32) is .Some(_)
+    assert Css2dLayout.project(vp, [0.0f32; 3], 640.0f32, 360.0f32) is .Some(_)
 }

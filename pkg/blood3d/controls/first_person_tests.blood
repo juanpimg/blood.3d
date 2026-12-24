@@ -139,3 +139,37 @@ priv fn fp_hot_path(mut c: FirstPerson) -> f32 {
     let _ = c.apply(.Tick { dt: 1.0 / 60.0 })
     c.position().length()
 }
+
+test "controls regression: extreme drags keep yaw in [-PI, PI]" {
+    let c = FirstPerson.new()
+    let i = 0u64
+    while i < 50u64 {
+        let _ = c.apply(.Drag { dx: 1.0e10f32, dy: 0.0f32 })
+        assert c.yaw() >= -std.f32.PI && c.yaw() <= std.f32.PI
+        let _ = c.apply(.Drag { dx: 1.0e30f32, dy: 0.0f32 })
+        assert c.yaw() >= -std.f32.PI && c.yaw() <= std.f32.PI
+        let _ = c.apply(.Drag { dx: -1.0e30f32, dy: 0.0f32 })
+        assert c.yaw() >= -std.f32.PI && c.yaw() <= std.f32.PI
+        i += 1u64
+    }
+}
+
+test "controls regression: first-person reset restores position, look and held keys" {
+    let c = FirstPerson.new()
+    let _ = c.apply(.Key { code: KEY_FORWARD, pressed: true })
+    let _ = c.apply(.Tick { dt: 1.0f32 })
+    let _ = c.apply(.Drag { dx: 0.2f32, dy: -0.1f32 })
+    assert c.position().length() > 0.0f32
+    assert c.yaw() != 0.0f32
+    let d = c.apply(.Reset)
+    assert d.changed
+    assert c.position() == math.Vec3.ZERO
+    assert c.yaw() == 0.0f32
+    assert c.pitch() == 0.0f32
+    // Held movement keys are released and no pointer button is held.
+    let tick = c.apply(.Tick { dt: 1.0f32 })
+    assert !tick.changed
+    assert c.position() == math.Vec3.ZERO
+    let moved = c.apply(.PointerMove { x: 0.9f32, y: 0.9f32 })
+    assert !moved.changed
+}

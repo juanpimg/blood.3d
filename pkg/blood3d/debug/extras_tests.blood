@@ -64,3 +64,28 @@ test "m14: debug wireframe helpers emit expected segment counts" {
     let gizmo = transform_gizmo(1.0f32)?
     assert gizmo.index_count() == 18u32
 }
+
+test "debug regression: polar grid rejects non-finite radius" {
+    let white = blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }
+    let g1 = polar_grid_helper(std.f32.INFINITY, 8u32, 3u32, 16u32, white)?
+    assert g1.index_count() == 0u32 && g1.vertex_count() == 0u32
+    let g2 = polar_grid_helper(std.f32.NAN, 8u32, 3u32, 16u32, white)?
+    assert g2.index_count() == 0u32 && g2.vertex_count() == 0u32
+}
+
+test "debug regression: InspectorSnapshot detects parent cycles" {
+    let self_cycle: Vec<u32> = [0u32]
+    let s1 = InspectorSnapshot.from_parents(self_cycle.view_of())
+    assert s1.nodes.len() == 0u64
+    assert s1.max_depth == 0u32
+
+    let two_cycle: Vec<u32> = [1u32, 0u32]
+    let s2 = InspectorSnapshot.from_parents(two_cycle.view_of())
+    assert s2.nodes.len() == 0u64
+
+    // Root 0 is valid, but 1 <-> 2 is a cycle: reject the whole snapshot.
+    let partial_cycle: Vec<u32> = [u32.MAX, 2u32, 1u32]
+    let s3 = InspectorSnapshot.from_parents(partial_cycle.view_of())
+    assert s3.nodes.len() == 0u64
+    assert s3.max_depth == 0u32
+}

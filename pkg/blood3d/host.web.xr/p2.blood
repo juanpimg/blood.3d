@@ -45,8 +45,10 @@ pub struct XrController {
 pub fn XrController.has_valid_ray(c: XrController) -> bool {
     if !c.tracked { return false }
     let d = c.ray_dir
+    if !std.f32.is_finite(d[0u64]) || !std.f32.is_finite(d[1u64])
+        || !std.f32.is_finite(d[2u64]) { return false }
     let len2 = d[0u64] * d[0u64] + d[1u64] * d[1u64] + d[2u64] * d[2u64]
-    len2 > 0.0001f32 && len2 == len2
+    len2 > 0.0001f32
 }
 
 /// A detected AR/VR plane (P2-webxr-planes).
@@ -65,6 +67,9 @@ pub struct XrPlane {
 /// True when `p` is a bounded horizontal or vertical plane.
 pub fn XrPlane.validate(p: XrPlane) -> bool {
     let n = p.normal
+    if !std.f32.is_finite(n[0u64]) || !std.f32.is_finite(n[1u64])
+        || !std.f32.is_finite(n[2u64]) { return false }
+    if !std.f32.is_finite(p.extent[0u64]) || !std.f32.is_finite(p.extent[1u64]) { return false }
     let len2 = n[0u64] * n[0u64] + n[1u64] * n[1u64] + n[2u64] * n[2u64]
     p.extent[0u64] > 0.0f32 && p.extent[1u64] > 0u32.to_f32()
         && p.alignment <= 1u8 && len2 > 0.0001f32

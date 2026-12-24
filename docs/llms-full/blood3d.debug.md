@@ -43,6 +43,9 @@ Flat iterative snapshot of a scene hierarchy (safe for 10,000+ nodes).
 Builds a pre-order `InspectorSnapshot` from a `parents` array (`u32.MAX` = root)
 using an explicit stack so deep trees never overflow the call stack.
 
+Returns an empty snapshot when `parents` contains a cycle (some node has no
+root ancestor), so a malformed hierarchy never yields a partial result.
+
 ### `pub struct Stats`
 
 Per-frame performance snapshot as pure data.

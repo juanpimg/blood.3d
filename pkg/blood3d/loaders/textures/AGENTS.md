@@ -10,6 +10,8 @@ enlazar `pkg/image` en el core ni en wasm mínimo.
 - **TGA** (`decode_tga`): RGB/RGBA sin comprimir (24/32-bit, origen top/bottom).
 - **PPM P6** (`decode_ppm`): binario RGB 8-bit → `Rgba8Image`.
 - **Mips box** (`downsample_box_rgba8`, `build_mip_chain_rgba8`): nivel a nivel.
+- Acumulación de enteros en `u64` con techo `u32::MAX` y validación de
+  dimensiones contra el payload (saturating) antes de reservar buffers.
 - Errores tipados `TextureError` (`B3D-0060..0062`).
 - Fachada de carga `load.blood` (`LD-02`): `detect_format`, `load_image`,
   `load_data`, `load_cube`, `LoadedTexture.descriptor`; PNG/JPEG/EXR viajan

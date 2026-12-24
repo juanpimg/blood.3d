@@ -172,7 +172,19 @@ pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scen
             .Some(n) => n
             .None => { stats.hidden += 1u64; continue }
         }
-        if !node.visible() {
+        // Visibility is inherited: an invisible ancestor hides the whole
+        // subtree, even when the mesh node itself is visible.
+        let mut_visible = node.visible()
+        let cur = node.parent()
+        while mut_visible && !blood3d.scene.NodeId.is_none(cur) {
+            let anc = match scene.node(cur) {
+                .Some(v) => v
+                .None => break
+            }
+            if !anc.visible() { mut_visible = false }
+            cur = anc.parent()
+        }
+        if !mut_visible {
             stats.hidden += 1u64
             continue
         }
@@ -249,12 +261,18 @@ pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scen
             key
             flags: blood3d.render.DRAW_FLAGS_DEFAULT
         }
+        let cull_mode = match m.cull {
+            .None => 0u32
+            .Front => 2u32
+            .Back => 1u32
+        }
         let item = item
             .with_pass(if transparent { blood3d.render.PASS_TRANSPARENT } else { blood3d.render.PASS_OPAQUE })
             .with_render_order(node.render_order())
             .with_flag(topo_flag, true)
             .with_flag(blood3d.render.DRAW_TRANSPARENT, transparent)
             .with_flag(blood3d.render.DRAW_DEPTH_WRITE, m.has_flag(blood3d.material.FLAG_DEPTH_WRITE))
+            .with_cull_mode(cull_mode)
         list.push(item)
         stats.kept += 1u64
     }

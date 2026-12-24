@@ -82,13 +82,31 @@ priv fn hash_bytes_cube() -> [u8; 32] {
 test "golden: hash_framebuffer hashes exactly the color plane" {
     let fb = build_fixture(FrameFixture.Triangle) ?? return
     assert hash_framebuffer(fb) == std.hash.blake3(fb.pixels())
-    // The depth plane is not part of the golden, so two framebuffers with the
-    // same color plane hash the same even if their depth differs.
-    let other = build_fixture(FrameFixture.Triangle) ?? return
-    other.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 0.25f32)
-    let a = hash_framebuffer(fb)
-    let b = hash_framebuffer(other)
-    assert a != b
+    // Rebuild two framebuffers with the same black color clear but different
+    // depth clears, then draw the same fixture into both with depth_test off so
+    // the color planes are identical while the depth planes differ.
+    let a = blood3d.render.cpu.Framebuffer.new(FRAME_GOLDEN_W, FRAME_GOLDEN_H)?
+    a.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let b = blood3d.render.cpu.Framebuffer.new(FRAME_GOLDEN_W, FRAME_GOLDEN_H)?
+    b.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 0.25f32)
+    let target = blood3d.render.RenderTarget.default(FRAME_GOLDEN_W, FRAME_GOLDEN_H)
+    let state = blood3d.render.cpu.RasterState {
+        viewport: blood3d.render.Viewport.full(target),
+        depth_test: false,
+        depth_write: true,
+    }
+    draw_triangle(mut a, state)
+    draw_triangle(mut b, state)
+    assert hash_framebuffer(a) == hash_framebuffer(b)
+    assert hash_framebuffer(a) == M3_TRIANGLE_HASH
+    let da = a.depth_values()
+    let db = b.depth_values()
+    assert da.len() == db.len()
+    let different = 0u64
+    for i in 0..da.len() {
+        if da[i] != db[i] { different += 1u64 }
+    }
+    assert different > 0u64
 }
 
 test "golden: the PNG round trip of the triangle is byte exact" {

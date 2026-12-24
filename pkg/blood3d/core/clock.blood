@@ -63,8 +63,12 @@ pub fn Clock.tick(mut c: Clock, now_ns: u64) -> u64 {
         c.last_ns = now_ns
         return 0u64
     }
-    let delta = if now_ns >= c.last_ns { now_ns - c.last_ns } else { 0u64 }
-    c.last_ns = now_ns
+    // The host timestamp is monotonic by contract for the clock's lifetime: a
+    // backwards value must neither produce a negative delta nor rewind `last_ns`
+    // so an already-counted interval can be counted again.
+    let last = if now_ns > c.last_ns { now_ns } else { c.last_ns }
+    let delta = last - c.last_ns
+    c.last_ns = last
     c.elapsed_ns += delta
     delta
 }

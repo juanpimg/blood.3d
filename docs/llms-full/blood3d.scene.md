@@ -116,7 +116,7 @@ Returns `(forward, up)` unit basis vectors for cubemap face `0..5`
 A camera: its projection, the three matrices the renderer needs and the
 revision that tells it when to re-upload them.
 
-The layout is final in M2 (`LAYOUT_VERSION = 1`, 232 B, ceiling 256 B):
+The layout is final in M2 (`LAYOUT_VERSION = 1`, 228 B, ceiling 256 B):
 `Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
 
 ### `pub const Camera.LAYOUT_VERSION: u32`
@@ -191,7 +191,7 @@ Error of building or reconfiguring a camera.
 
 ### `pub fn CameraError.b3d_id(e: CameraError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0015`.
+Stable diagnostic code of `e`: `B3D-0069`.
 
 ### `pub enum DepthRange`
 
@@ -753,10 +753,11 @@ Reparents while preserving the child's world transform:
 `local = inverse(parent.world) * id.world`,
 decomposed with `Trs.from_mat4`.
 
-A singular or non-decomposable matrix fails with `DegenerateTransform`
-without mutating. Same-parent is a no-op. A successful change bumps the
-structural revision by one and the transform revision by one (plus the
-update done before reading the worlds).
+The effective worlds and the decomposition are computed read-only first: a
+singular or non-decomposable matrix fails with `DegenerateTransform` leaving
+worlds, flags and revisions untouched. Same-parent is a no-op. On success
+the tree is refreshed, `reparent` runs before `set_local`, and the structural
+and transform revisions grow by one (plus the refresh before reading worlds).
 
 ### `pub fn SceneGraph.collect_subtree(g: SceneGraph, root: NodeId, mut out: Vec<NodeId>) -> u64`
 
@@ -1047,7 +1048,7 @@ Error of building a light.
 
 ### `pub fn LightError.b3d_id(e: LightError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0016` .. `B3D-0018`.
+Stable diagnostic code of `e`: `B3D-0068`, `B3D-0070`, `B3D-0071`.
 
 ### `pub enum LightKind`
 
@@ -1439,7 +1440,8 @@ Deform revision of the scene graph.
 
 ### `pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64`
 
-Destroys `id`'s subtree: graph first, then its payloads and user data.
+Destroys `id`'s subtree: graph first, then its payloads, user data and any
+skins, morphs or instance batches owned by the destroyed nodes.
 Returns how many nodes it freed (0 for a dead id or the root).
 
 ### `pub fn Scene.detach(mut s: Scene, id: NodeId) -> bool`
@@ -1645,7 +1647,7 @@ Borrows the camera behind `id`, or `.None` when it does not resolve.
 ### `pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId`
 
 Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
-time, which keeps a 232 B value from being duplicated by accident).
+time, which keeps a 228 B value from being duplicated by accident).
 
 ### `pub fn CameraStore.len(s: CameraStore) -> u64`
 
@@ -1801,7 +1803,8 @@ equal to the shorter of `joints` and `inverse_bind`.
 
 ### `pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError>`
 
-Recomputes `skin.palette` from `graph`.
+Recomputes `skin.palette` from `graph`, bumping `revision` only when a
+palette matrix actually changes.
 
 Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
 identity if any joint is no longer alive.

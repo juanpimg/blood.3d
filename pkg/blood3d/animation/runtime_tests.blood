@@ -200,3 +200,57 @@ test "animation regression: blending matches tracks by path, not position" {
     assert out[0u64].path == .Translation
     assert std.f32.abs(out[0u64].value[0u64] - 1.0f32) < 0.001f32
 }
+
+test "animation regression: additive rotation composes by Hamilton product" {
+    let s45 = std.f32.sin(0.7853981633974483f32)
+    let c45 = std.f32.cos(0.7853981633974483f32)
+    let base = Sample { path: Path.Rotation, value: [0.0f32, 0.0f32, s45, c45] }
+    let identity = Sample { path: Path.Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+
+    // An identity delta at any weight must preserve the base rotation.
+    let kept = add_sample(base, identity, 0.5f32)
+    assert std.f32.abs(kept.value[2u64] - base.value[2u64]) < 1.0e-5f32
+    assert std.f32.abs(kept.value[3u64] - base.value[3u64]) < 1.0e-5f32
+
+    // 90 deg base + half of a 90 deg delta about Z = 135 deg about Z (not ~60.7 deg).
+    let half = add_sample(base, base, 0.5f32)
+    let s675 = std.f32.sin(1.1780972450961724f32)
+    let c675 = std.f32.cos(1.1780972450961724f32)
+    assert std.f32.abs(half.value[2u64] - s675) < 1.0e-4f32
+    assert std.f32.abs(half.value[3u64] - c675) < 1.0e-4f32
+
+    // Non-commuting axes: base * delta matches the Hamilton product exactly.
+    let qb = math.Quat.from_rotation_x(1.5707963267948966f32)
+    let qd = math.Quat.from_rotation_y(1.5707963267948966f32)
+    let qbase = Sample { path: Path.Rotation, value: [qb.x, qb.y, qb.z, qb.w] }
+    let qdelta = Sample { path: Path.Rotation, value: [qd.x, qd.y, qd.z, qd.w] }
+    let composed = add_sample(qbase, qdelta, 1.0f32)
+    let expected = qb.mul(qd)
+    assert std.f32.abs(composed.value[0u64] - expected.x) < 1.0e-5f32
+    assert std.f32.abs(composed.value[1u64] - expected.y) < 1.0e-5f32
+    assert std.f32.abs(composed.value[2u64] - expected.z) < 1.0e-5f32
+    assert std.f32.abs(composed.value[3u64] - expected.w) < 1.0e-5f32
+
+    // Translation and scale keep linear additive blending.
+    let t = add_sample(Sample { path: Path.Translation, value: [2.0f32, 0.0f32, 0.0f32, 0.0f32] },
+                       Sample { path: Path.Translation, value: [0.0f32, 4.0f32, 0.0f32, 0.0f32] },
+                       0.5f32)
+    assert std.f32.abs(t.value[0u64] - 2.0f32) < 1.0e-5f32
+    assert std.f32.abs(t.value[1u64] - 2.0f32) < 1.0e-5f32
+}
+
+test "animation regression: Action.advance wraps extreme dt inside [0, duration]" {
+    let rep = Action.new(ClipId { index: 0u32 })
+    Action.advance(mut rep, 1.0e10f32, 0.7f32)
+    assert rep.time >= 0.0f32 && rep.time <= 0.7f32
+    Action.advance(mut rep, 1.0e30f32, 1.0f32)
+    assert rep.time >= 0.0f32 && rep.time <= 1.0f32
+
+    let pp = Action { clip: ClipId { index: 0u32 }, time: 0.0f32, weight: 1.0f32,
+        time_scale: 1.0f32, loop_mode: LoopMode.PingPong, clamp_when_finished: false,
+        additive: false, paused: false, finished: false }
+    Action.advance(mut pp, 1.0e10f32, 0.7f32)
+    assert pp.time >= 0.0f32 && pp.time <= 0.7f32
+    Action.advance(mut pp, 1.0e30f32, 1.0f32)
+    assert pp.time >= 0.0f32 && pp.time <= 1.0f32
+}

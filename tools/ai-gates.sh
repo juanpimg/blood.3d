@@ -44,6 +44,18 @@ step() {
     fi
 }
 
+# sha256sum is GNU coreutils; macOS ships shasum instead.
+sha256_check() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum -c "$1"
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 -c "$1"
+    else
+        echo "ai-gates: no sha256sum or shasum available" >&2
+        return 127
+    fi
+}
+
 finish() {
     if [ "$json" -eq 1 ]; then
         if [ "$fail" -eq 0 ]; then
@@ -68,7 +80,9 @@ case "$gate" in
         finish
         ;;
     lint)
-        step lint "$BLOOD" lint
+        # Only workspace sources: `.blood/pkgs/*` holds cached compiler packages
+        # (image, verify), whose lint findings are outside this repo.
+        step lint "$BLOOD" lint pkg examples bench
         finish
         ;;
     test)
@@ -90,7 +104,7 @@ case "$gate" in
         ;;
     docs)
         step docs tools/check-docs.sh
-        step ai-eval sha256sum -c tools/ai-eval.sha256
+        step ai-eval sha256_check tools/ai-eval.sha256
         finish
         ;;
     no-gpu)
@@ -98,7 +112,7 @@ case "$gate" in
         step goldens-release "$BLOOD" test pkg/blood3d/testing -k golden --release
         step goldens-guard "$BLOOD" test pkg/blood3d/testing -k golden --release --guard
         step docs tools/check-docs.sh
-        step ai-eval sha256sum -c tools/ai-eval.sha256
+        step ai-eval sha256_check tools/ai-eval.sha256
         step test "$BLOOD" test
         step no-mutable-globals tools/no-mutable-globals.sh
         finish
@@ -106,6 +120,7 @@ case "$gate" in
     bench)
         step bench-hierarchy "$BLOOD" run blood3d.bench.main -- --budgets
         step bench "$BLOOD" bench
+        step check-budgets tools/check-budgets.sh
         finish
         ;;
     --help|-h)

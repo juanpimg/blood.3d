@@ -193,7 +193,8 @@ pub fn Scene.push_instance(mut s: Scene, id: InstanceId, matrix: math.Mat4,
     res ?? false
 }
 
-/// Destroys `id`'s subtree: graph first, then its payloads and user data.
+/// Destroys `id`'s subtree: graph first, then its payloads, user data and any
+/// skins, morphs or instance batches owned by the destroyed nodes.
 /// Returns how many nodes it freed (0 for a dead id or the root).
 pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64 {
     if id == SceneGraph.root(s.graph) { return 0u64 }
@@ -213,7 +214,41 @@ pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64 {
         let _ = s.user_data.remove(ids[i])
         free_payload(mut s, payloads[i])
     }
+    purge_node_entries(mut s, ids)
     freed
+}
+
+/// True when `id` is in `ids`.
+fn contains_node(ids: [NodeId], id: NodeId) -> bool {
+    for i in 0..ids.len() {
+        if ids[i] == id { return true }
+    }
+    false
+}
+
+/// Removes skin, morph and instance entries whose owning node was destroyed.
+fn purge_node_entries(mut s: Scene, ids: [NodeId]) {
+    let dead_skins: Vec<blood3d.core.Handle> = Vec.new()
+    Store.for_each_mut(mut s.skins, { move h, mut sk =>
+        if contains_node(ids, sk.node) { dead_skins.push(h) }
+    })
+    for i in 0..dead_skins.len() {
+        let _ = Store.remove(mut s.skins, dead_skins[i])
+    }
+    let dead_morphs: Vec<blood3d.core.Handle> = Vec.new()
+    Store.for_each_mut(mut s.morphs, { move h, mut mo =>
+        if contains_node(ids, mo.node) { dead_morphs.push(h) }
+    })
+    for i in 0..dead_morphs.len() {
+        let _ = Store.remove(mut s.morphs, dead_morphs[i])
+    }
+    let dead_instances: Vec<blood3d.core.Handle> = Vec.new()
+    Store.for_each_mut(mut s.instances, { move h, mut inst =>
+        if contains_node(ids, inst.node) { dead_instances.push(h) }
+    })
+    for i in 0..dead_instances.len() {
+        let _ = Store.remove(mut s.instances, dead_instances[i])
+    }
 }
 
 /// Frees the store entry behind one payload, if any.

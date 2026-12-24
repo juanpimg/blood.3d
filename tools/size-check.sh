@@ -3,8 +3,11 @@
 #
 #   tools/size-check.sh [--enforce] [--id B-WASM-BASE] [WASM]
 #
-# The default id is the first entry of size-budget.json and the default
-# artifact is dist/wasm-smoke.wasm, so the no-argument behaviour is unchanged.
+# Without --id the entry is selected by matching `artifact` against WASM (exact
+# relative path or basename); when several entries share an artifact the
+# strictest (smallest) ceiling is enforced. With --id the measured file must
+# match that entry's `artifact`, so a budget can never be checked against the
+# wrong wasm. The default artifact is dist/wasm-smoke.wasm.
 # A provisional entry only reports an overrun; --enforce or a calibrated or
 # frozen entry blocks.
 set -eu
@@ -26,28 +29,50 @@ while [ "$#" -gt 0 ]; do
 done
 wasm="${1:-dist/wasm-smoke.wasm}"
 [ -f "$wasm" ] || { echo "size-check: missing $wasm (build it first)" >&2; exit 2; }
-row=$(python3 - "$id" <<'PY'
-import json
-import sys
+row=$(python3 - "$id" "$wasm" <<'PY'
+import json, os, sys
 
-want = sys.argv[1]
-entries = json.load(open("size-budget.json"))["entries"]
+want, wasm = sys.argv[1], sys.argv[2]
+entries = json.load(open("size-budget.json", encoding="utf-8"))["entries"]
+
+def norm(p):
+    p = p.replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p
+
+def matches(path, artifact):
+    a, b = norm(path), norm(artifact)
+    return a == b or os.path.basename(a) == os.path.basename(b)
+
 if want:
-    matches = [entry for entry in entries if entry.get("id") == want]
-    if not matches:
+    found = [e for e in entries if e.get("id") == want]
+    if not found:
         print(f"size-check: no size-budget entry with id {want}", file=sys.stderr)
         sys.exit(1)
-    entry = matches[0]
+    entry = found[0]
+    if not matches(wasm, entry["artifact"]):
+        print(f"size-check: --id {want} expects artifact '{entry['artifact']}', got '{wasm}'",
+              file=sys.stderr)
+        sys.exit(1)
 else:
-    entry = entries[0]
-print(entry["ceiling_bytes"], entry["state"], entry["id"])
+    found = [e for e in entries if matches(wasm, e["artifact"])]
+    if not found:
+        print(f"size-check: no size-budget entry for artifact '{wasm}' (pass --id to select one)",
+              file=sys.stderr)
+        sys.exit(1)
+    entry = min(found, key=lambda e: int(e["ceiling_bytes"]))
+
+print(entry["ceiling_bytes"], entry["state"], entry["id"], entry.get("quality", 11))
 PY
 )
 ceiling=${row%% *}
 rest=${row#* }
 state=${rest%% *}
-entry_id=${rest#* }
-actual=$(brotli -q 11 -c "$wasm" | wc -c)
+rest=${rest#* }
+entry_id=${rest%% *}
+quality=${rest#* }
+actual=$(brotli -q "$quality" -c "$wasm" | wc -c | tr -d ' ')
 echo "size: $entry_id brotli=$actual ceiling=$ceiling state=$state"
 if [ "$actual" -gt "$ceiling" ]; then
     if [ "$enforce" -eq 1 ] || [ "$state" != "provisional" ]; then

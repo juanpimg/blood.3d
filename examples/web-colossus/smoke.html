@@ -183,7 +183,7 @@
         </div>
       </div>
       <div class="stats glass">
-        <span class="stat hp">Vida <b id="hp">5</b></span>
+        <span class="stat hp">Vida <b id="hp">100</b></span>
         <span class="stat energy">Energía <b id="energy">100</b></span>
         <span class="stat">Oleada <b id="wave">1</b></span>
         <span class="stat">Puntos <b id="score">0</b></span>
@@ -241,7 +241,8 @@
   <div id="error">Este navegador no dispone de WebGL2. Abre la página en Safari 15+ o Chrome móvil.</div>
   <script type="module" src="./host.js"></script>
   <script type="module">
-    // Deterministic iPhone smoke: two simultaneous pointers + dash + 900 steps + draw + pixel gate.
+    // Deterministic iPhone smoke: two simultaneous pointers + dash + empty-frame
+    // control + 900 steps + draw + pixel/GL/input gates.
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     await sleep(700);
     const g = window.__colossus;
@@ -251,28 +252,66 @@
       const enter = document.getElementById('enter');
       if (enter) enter.click();
       await sleep(120);
-      const before = Array.from(g.state.slice(0, 38));
+      const before = Array.from(g.state.slice(38, 46));
       const evt = (type, id, x, y) => new PointerEvent(type, {
         pointerId: id, clientX: x, clientY: y, bubbles: true, cancelable: true });
       c.dispatchEvent(evt('pointerdown', 1, 90, 480));   // joystick izquierdo
       c.dispatchEvent(evt('pointerdown', 2, 280, 260));  // aim derecho
       c.dispatchEvent(evt('pointermove', 1, 130, 450));
       const dash = document.getElementById('dash');
-      if (dash) dash.click();
+      if (dash) {
+        dash.dispatchEvent(new PointerEvent('pointerdown', {
+          pointerId: 3, clientX: 300, clientY: 600, bubbles: true, cancelable: true }));
+        dash.dispatchEvent(new PointerEvent('pointerup', {
+          pointerId: 3, clientX: 300, clientY: 600, bubbles: true, cancelable: true }));
+      }
+      // Dos frames del bucle real para que el host lea punteros y el edge.
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const input = Array.from(g.state.slice(38, 46));
+      // Consume el edge de dash en un paso y mide su cooldown.
+      for (let i = 0; i < 3; i++) g.e.blood3d_colossus_step(g.state.byteOffset, 2048, 1 / 60);
+      const dash_cd = g.state[13];
       const t0 = performance.now();
-      for (let i = 0; i < 900; i++) g.e.blood3d_colossus_step(g.state.byteOffset, 2048, 1/60);
+      for (let i = 0; i < 897; i++) g.e.blood3d_colossus_step(g.state.byteOffset, 2048, 1 / 60);
       const stress_ms = (performance.now() - t0) / 900;
+      // Control de frame vacío: clear + post sin geometría no debe iluminar
+      // el centro (la viñeta y el grano no cuentan como píxeles lit).
+      g.host.imports.gl_begin_frame(1, 0.024, 0.036, 0.066, 1);
+      g.host.imports.gl_end_frame(1);
+      const empty_lit = g.host.litPixels ? g.host.litPixels() : -1;
       g.e.blood3d_colossus_draw(g.state.byteOffset, 2048, 1, c.width, c.height);
+      const lit = g.host.litPixels ? g.host.litPixels() : 0;
+      const gl_error = g.host.glError ? g.host.glError() : -1;
+      const draws = g.host.drawCalls();
       const after = Array.from(g.state.slice(0, 38));
+      const self_test = g.e.blood3d_colossus_self_test
+        ? g.e.blood3d_colossus_self_test(g.state.byteOffset, 2048) : -1;
+      // Escenario acotado con jefe activo (oleada 4): presupuesto de draws y GL.
+      const sBoss = g.state;
+      sBoss[7] = 4; sBoss[8] = 1; sBoss[22] = 600; sBoss[23] = 600;
+      sBoss[24] = 1; sBoss[25] = 0; sBoss[26] = 10;
+      for (let i = 0; i < 8; i++) g.e.blood3d_colossus_step(sBoss.byteOffset, 2048, 1 / 60);
+      g.e.blood3d_colossus_draw(sBoss.byteOffset, 2048, 1, c.width, c.height);
+      const boss_draws = g.host.drawCalls();
+      const boss_gl_error = g.host.glError();
+      const boss_hp = g.state[22];
+      const boss_leg_x = g.state[1888];
+      // ABI de `blood3d.host.web.gl.Gl.read_pixels`: RGBA8 en memoria wasm.
+      const read_pixels_ptr = g.host.imports.gl_read_pixels(1);
+      const read_pixels_bytes = read_pixels_ptr
+        ? new Uint8Array(g.e.memory.buffer, read_pixels_ptr, c.width * c.height * 4).length : 0;
       c.dispatchEvent(evt('pointerup', 1, 130, 450));
       c.dispatchEvent(evt('pointerup', 2, 280, 260));
-      const lit = g.host.litPixels ? g.host.litPixels() : 0;
       report({
-        lit_pixels: lit,
-        draws: g.host.drawCalls(),
-        gl_error: g.host.glError ? g.host.glError() : 0,
+        lit_pixels: lit, empty_lit_pixels: empty_lit,
+        draws, gl_error, self_test,
+        boss_draws, boss_gl_error, boss_hp, boss_leg_x, read_pixels_bytes,
         canvas: [c.width, c.height],
-        state_changed: before.some((v, i) => v !== after[i]),
+        state_changed: before.some((v, i) => v !== input[i]),
+        input: {
+          joy_x: input[0], joy_y: input[1], aim_nx: input[2], aim_ny: input[3],
+          fire: input[4], pointers: input[7], dash_cd,
+        },
         wave: after[7], phase: after[8], hp: after[3], score: after[9],
         boss_phase: after[24], stress_ms: +stress_ms.toFixed(3),
         gltf_clips: g.gltfClips || 0, gltf_info: g.gltfInfo || null, gltf_error: g.gltfError || null,

@@ -281,3 +281,31 @@ test "pick regression: scaled node reports the true world distance" {
     assert std.f32.abs(hits[0u64].distance - 4.0f32) < 0.001f32
     assert std.f32.abs(hits[0u64].point.z - 1.0f32) < 0.001f32
 }
+
+test "pick regression: world normal uses inverse-transpose under non-uniform scale" {
+    // Slanted local triangle in the plane z = y, local normal (0, -1, 1)/sqrt(2).
+    let p: Vec<f32> = [0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,  0.0f32, 1.0f32, 1.0f32]
+    let soup = TriangleSoup.new(p, Vec.new<u32>())
+    let s = blood3d.scene.Scene.new(1u32)
+    let r = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, r, "slant", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n, blood3d.scene.Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.new(1.0f32, 2.0f32, 1.0f32),
+    })
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [soup]
+    let ix = PickIndex.new()
+    let _ = ix.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.25f32, 0.25f32, 2.0f32),
+                         dir: math.Vec3.new(0.0f32, 0.0f32, -1.0f32) }
+    let hits: Vec<PickHit> = Vec.new()
+    pick(ix, s, ray, PickOptions {}, mut hits)
+    assert hits.len() == 1u64
+    let normal = hits[0u64].normal
+    // Transformed tangents: (1, 0, 0) and (0, 2, 1).
+    assert std.f32.abs(normal.dot(math.Vec3.new(1.0f32, 0.0f32, 0.0f32))) < 1.0e-4f32
+    assert std.f32.abs(normal.dot(math.Vec3.new(0.0f32, 2.0f32, 1.0f32))) < 1.0e-4f32
+    assert normal.y < 0.0f32 && normal.z > 0.0f32
+}

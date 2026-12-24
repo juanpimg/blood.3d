@@ -59,3 +59,32 @@ test "assets: all AssetError codes are stable B3D-0052..0055" {
     assert AssetError.NotFound { index: 0u32, generation: 1u32 }.b3d_id() == "B3D-0054"
     assert AssetError.Canceled.b3d_id() == "B3D-0055"
 }
+
+test "assets: inserting the same key replaces the previous entry and bounds keys" {
+    let s = AssetStore.new(16u64)
+    let i = 0u64
+    while i < 12u64 {
+        let payload: Vec<u8> = [i.to_u8(), 7u8, 3u8, 9u8]
+        let _ = AssetStore.insert(mut s, "same", .Raw, move payload)?
+        assert AssetStore.find(s, "same").is_some()
+        assert s.keys.len() == 1u64
+        assert AssetStore.len(s) == 1u64
+        assert AssetStore.bytes_used(s) == 4u64
+        i += 1u64
+    }
+    let id = AssetStore.find(s, "same").unwrap_or(ASSET_NONE)
+    assert !id.is_none()
+    assert AssetStore.with_bytes(s, id, { v => v[0u64] })? == 11u8
+
+    // Replacement also accounts for the budget when other keys exist.
+    let other: Vec<u8> = [1u8, 2u8, 3u8, 4u8]
+    let o = AssetStore.insert(mut s, "other", .Obj, move other)?
+    assert AssetStore.bytes_used(s) == 8u64
+    let repl: Vec<u8> = [42u8, 42u8, 42u8, 42u8, 42u8, 42u8, 42u8, 42u8]
+    let r = AssetStore.insert(mut s, "same", .Raw, move repl)?
+    assert AssetStore.bytes_used(s) == 12u64
+    assert AssetStore.find(s, "other") == .Some(o)
+    assert s.keys.len() == 2u64
+    assert AssetStore.with_bytes(s, r, { v => v[0u64] })? == 42u8
+    assert AssetStore.evictions(s) == 0u64
+}

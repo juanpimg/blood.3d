@@ -123,7 +123,9 @@ pub struct GridColors {
 /// The two lines through the origin use `colors.axis`.
 pub fn grid(size: f32, divisions: u32, y: f32, colors: GridColors) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
     let b = LineBuilder.new()
-    if divisions == 0u32 || !(size > 0.0f32) { return b.build()? }
+    if divisions == 0u32 || !(size > 0.0f32) || !std.f32.is_finite(size) || !std.f32.is_finite(y) {
+        return b.build()?
+    }
     let half = size * 0.5f32
     let step = size / divisions.to_f32()
     let i = 0u32

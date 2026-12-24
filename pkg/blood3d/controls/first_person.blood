@@ -10,7 +10,7 @@ namespace blood3d.controls
 /// - No field can be NaN (every write goes through `finite`).
 /// - `pitch` stays within `[-max_polar, max_polar]`.
 /// - `speed >= 0` and `look_speed >= 0`.
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct FirstPerson {
     position: math.Vec3,
     yaw: f32,
@@ -167,11 +167,8 @@ pub fn FirstPerson.apply(mut c: FirstPerson, input: ControlInput) -> CameraDelta
             }
         }
         .Reset => {
-            c.forward = 0.0
-            c.right = 0.0
-            c.back = 0.0
-            c.left = 0.0
-            c.looking = false
+            c = FirstPerson.new()
+            out.changed = true
         }
         .Wheel { .. } => {}
     }

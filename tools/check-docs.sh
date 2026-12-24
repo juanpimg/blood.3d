@@ -48,6 +48,15 @@ tools/check-context.sh
 tools/gen-docs.sh --check
 tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md
 
+# Every tools/*.sh path cited anywhere in AGENTS.md must exist and be
+# executable (catches dangling references left by retired scripts).
+grep -oE 'tools/[A-Za-z0-9_./-]+\.sh' AGENTS.md | LC_ALL=C sort -u | while IFS= read -r script; do
+    if [ ! -x "$script" ]; then
+        echo "docs: AGENTS.md cites missing or non-executable script: $script" >&2
+        exit 1
+    fi
+done || exit 1
+
 if find . -path ./.git -prune -o -path '*/.blood' -prune -o \
         \( -name '*.md' -o -name '*.blood' \) -type f -print0 \
     | xargs -0 grep -nE '^(<<<<<<<|=======|>>>>>>>|\|\|\|\|\|\|\|)' 2>/dev/null; then

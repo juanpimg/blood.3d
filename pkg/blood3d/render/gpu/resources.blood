@@ -94,9 +94,11 @@ pub fn GpuResources.add_texture(mut r: GpuResources, width: u32, height: u32, mi
     }
     let t = GpuTexture { id: r.textures.len().to_u32(), width, height, mips }
     r.textures.push(t)
-    let level_bytes = width.to_u64() * height.to_u64() * 4u64
-    let total = if mips > 1u32 { level_bytes * 2u64 } else { level_bytes }
-    r.bytes += total
+    // RGBA8 single-sample texture: sum the base level and every mip level.
+    let desc = RenderTargetDesc {
+        id: 0u32, width, height, format: .Rgba8Unorm, samples: 1u32, mips,
+    }
+    r.bytes += desc.byte_size()
     .Some(t)
 }
 

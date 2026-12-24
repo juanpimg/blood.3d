@@ -24,6 +24,10 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
 
 ## Notas
 
+- **Conteos vigentes:** los conteos `71/87/97/58` citados en `D-09` y abajo
+  pertenecen a la partición M0. En Release 1.0 el manifiesto tiene 318 filas
+  (`71/92/97/58`), todos cubiertos; `D-09` mantiene vigente el alcance de VSM.
+
 - **Commit y tag.** `three_commit` es el commit al que apunta el tag anotado
   `r188` (`ef8cc643…`); el SHA del objeto tag (`8fdbde6a…`) se conserva en
   `three_tag_object` porque no es un commit y nunca debe usarse como pin de

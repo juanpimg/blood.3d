@@ -33,9 +33,12 @@ argumentos.
 
 - **Datos, no dibujo.** Un helper devuelve `Geometry`; qué material, qué cámara y
   qué pase lo dibuja es decisión del llamador.
-- **Sin sorpresas en los bordes.** `divisions == 0`, una `size` no positiva, una
-  longitud no finita o una extensión negativa devuelven una geometría **vacía**,
-  nunca líneas invertidas ni un `trap`.
+- **Sin sorpresas en los bordes.** `divisions == 0`, una `size` no positiva o no
+  finita, un `y`/`radius` no finito, una longitud no finita o una extensión
+  negativa devuelven una geometría **vacía**, nunca vértices NaN, líneas
+  invertidas ni un `trap`. `InspectorSnapshot.from_parents` devuelve un
+  snapshot vacío si `parents` contiene un ciclo y reutiliza el buffer de
+  hijos entre nodos.
 - **Sin crecimiento.** El builder reserva los vértices y los índices exactos, así
   que `Geometry.growths()` es 0 en toda geometría de helper.
 - **La rejilla es exacta.** Las líneas del medio (las que pasan por el origen)

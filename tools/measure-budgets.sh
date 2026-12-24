@@ -6,11 +6,14 @@ set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
 echo "=== bench (30 samples) ==="
-"$BLOOD" bench --samples 30 --format=json > /tmp/opencode/bench-cpu.json
-python3 - <<'PY'
-import json
-d = json.load(open('/tmp/opencode/bench-cpu.json'))
+"$BLOOD" bench --samples 30 --format=json > "$tmp/bench-cpu.json"
+python3 - "$tmp/bench-cpu.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
 for b in d['benchmarks']:
     s = b['stats']
     print('%-38s p50=%.4f ms p95=%.4f ms allocs=%s' % (
@@ -25,19 +28,19 @@ echo "=== wasm brotli ==="
 for ex in wasm-smoke web-probe web-scene web-shadow web-gltf web-colossus; do
     if [ "$ex" = "wasm-smoke" ]; then
         "$BLOOD" build "examples/$ex" --release --target wasm32-unknown-unknown \
-            -o "/tmp/opencode/$ex.wasm" >/dev/null
+            -o "$tmp/$ex.wasm" >/dev/null
     else
         "$BLOOD" build "examples/$ex" --emit cdylib --release \
-            --target wasm32-unknown-unknown -o "/tmp/opencode/$ex.wasm" >/dev/null
+            --target wasm32-unknown-unknown -o "$tmp/$ex.wasm" >/dev/null
     fi
-    printf "%-14s %s B brotli\n" "$ex" "$(brotli -q 11 -c "/tmp/opencode/$ex.wasm" | wc -c)"
+    printf "%-14s %s B brotli\n" "$ex" "$(brotli -q 11 -c "$tmp/$ex.wasm" | wc -c | tr -d ' ')"
 done
 
 echo "=== native startup, core size and JS glue ==="
-start=$(date +%s%N)
+start=$(python3 -c 'import time; print(time.monotonic_ns())')
 "$BLOOD" run core_probe.main
-end=$(date +%s%N)
+end=$(python3 -c 'import time; print(time.monotonic_ns())')
 echo "B-START wall_ms=$(( (end - start) / 1000000 ))"
-"$BLOOD" build examples/core-probe --release -o /tmp/opencode/core-probe-exe >/dev/null
-echo "B-NATIVE-CORE $(stat -c%s /tmp/opencode/core-probe-exe) B"
-echo "B-JS-GLUE $(stat -c%s bench/browser/gl-host.js) B"
+"$BLOOD" build examples/core-probe --release -o "$tmp/core-probe-exe" >/dev/null
+echo "B-NATIVE-CORE $(wc -c < "$tmp/core-probe-exe" | tr -d ' ') B"
+echo "B-JS-GLUE $(wc -c < bench/browser/gl-host.js | tr -d ' ') B"

@@ -31,3 +31,63 @@ test "c1-07: shape_geometry, extrude_geometry and edges_geometry" {
     let edges = edges_geometry(pos, idx, 10.0f32)
     assert edges.len() == 8u64
 }
+
+/// True when every wall of an extruded `n`-gon has a normal and a triangle
+/// winding that point away from `centre`.
+priv fn extrude_walls_outward(g: Geometry, n: u32, centre: [f32; 2]) -> bool {
+    let idx = g.indices()
+    let w = 0u32
+    while w < n {
+        let base = 2u32 * n + w * 4u32
+        let p0 = g.position(base) ?? math.Vec3.ZERO
+        let p1 = g.position(base + 1u32) ?? math.Vec3.ZERO
+        let n0 = g.normal(base) ?? math.Vec3.ZERO
+        let mid = [(p0.x + p1.x) * 0.5 - centre[0], (p0.y + p1.y) * 0.5 - centre[1]]
+        if n0.x * mid[0] + n0.y * mid[1] <= 0.0 { return false }
+        // Earclip emits `n - 2` triangles per cap, so wall indices start there.
+        let cap_indices = 6u64 * (n.to_u64() - 2u64)
+        let t = 0u64
+        while t < 2u64 {
+            let k = cap_indices + (w.to_u64() * 2u64 + t) * 3u64
+            let pa = g.position(idx[k]) ?? math.Vec3.ZERO
+            let pb = g.position(idx[k + 1u64]) ?? math.Vec3.ZERO
+            let pc = g.position(idx[k + 2u64]) ?? math.Vec3.ZERO
+            if pb.sub(pa).cross(pc.sub(pa)).dot(n0) <= 0.0 { return false }
+            t += 1u64
+        }
+        w += 1u32
+    }
+    true
+}
+
+/// True when every triangle's geometric winding agrees with its vertex normals.
+priv fn extrude_caps_consistent(g: Geometry) -> bool {
+    let idx = g.indices()
+    let t = 0u64
+    while t + 2u64 < idx.len() {
+        let pa = g.position(idx[t]) ?? math.Vec3.ZERO
+        let pb = g.position(idx[t + 1u64]) ?? math.Vec3.ZERO
+        let pc = g.position(idx[t + 2u64]) ?? math.Vec3.ZERO
+        let na = g.normal(idx[t]) ?? math.Vec3.ZERO
+        let nb = g.normal(idx[t + 1u64]) ?? math.Vec3.ZERO
+        let nc = g.normal(idx[t + 2u64]) ?? math.Vec3.ZERO
+        if pb.sub(pa).cross(pc.sub(pa)).dot(na.add(nb).add(nc)) <= 0.0 { return false }
+        t += 3u64
+    }
+    true
+}
+
+test "c1-07: extrude_geometry orients walls outward for CW and CCW contours" {
+    let ccw = [[0.0f32, 0.0f32], [2.0f32, 0.0f32], [2.0f32, 1.0f32], [0.0f32, 1.0f32]]
+    let cw = [[0.0f32, 0.0f32], [0.0f32, 1.0f32], [2.0f32, 1.0f32], [2.0f32, 0.0f32]]
+    assert polygon_signed_area(ccw) > 0.0f32
+    assert polygon_signed_area(cw) < 0.0f32
+    let a = extrude_geometry(ccw, 1.0f32)?
+    let b = extrude_geometry(cw, 1.0f32)?
+    assert a.vertex_count() == 24u32 && a.index_count() == 36u32
+    assert b.vertex_count() == 24u32 && b.index_count() == 36u32
+    assert extrude_walls_outward(a, 4u32, [1.0f32, 0.5f32])
+    assert extrude_walls_outward(b, 4u32, [1.0f32, 0.5f32])
+    assert extrude_caps_consistent(a)
+    assert extrude_caps_consistent(b)
+}

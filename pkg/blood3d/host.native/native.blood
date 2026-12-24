@@ -33,7 +33,7 @@ pub fn select_native_backend(has_gpu_adapter: bool, config: NativeSurfaceConfig)
 }
 
 /// Metadata emitted alongside every headless capture (`blood3d render` · M13/M20).
-@derive(Eq)
+@derive(std.Json, Eq)
 pub struct CaptureMeta {
     /// Backend label (`"cpu"`, `"wgpu-vulkan"`, `"wgpu-metal"`, `"webgl2"`).
     pub backend: str
@@ -53,15 +53,23 @@ pub struct CaptureMeta {
 
 /// Serializes `CaptureMeta` as deterministic JSON.
 pub fn capture_meta_json(m: CaptureMeta) -> str {
-    let out = "{\n  \"backend\": \""
-    out.push(m.backend); out.push("\",\n  \"driver\": \"")
-    out.push(m.driver); out.push("\",\n  \"format\": \"")
-    out.push(m.format); out.push("\",\n  \"width\": ")
-    out.push(std.text.show(m.width)); out.push(",\n  \"height\": ")
-    out.push(std.text.show(m.height)); out.push(",\n  \"frame\": ")
-    out.push(std.text.show(m.frame)); out.push(",\n  \"seed\": ")
-    out.push(std.text.show(m.seed)); out.push("\n}\n")
-    out
+    let out = std.bytes.Bytes.with_capacity(160u64)
+    out.push_str("{\n  \"backend\": ")
+    std.json.push_str_with(mut out, m.backend, std.json.PutStrOptions {})
+    out.push_str(",\n  \"driver\": ")
+    std.json.push_str_with(mut out, m.driver, std.json.PutStrOptions {})
+    out.push_str(",\n  \"format\": ")
+    std.json.push_str_with(mut out, m.format, std.json.PutStrOptions {})
+    out.push_str(",\n  \"width\": ")
+    out.push_u64(m.width.to_u64())
+    out.push_str(",\n  \"height\": ")
+    out.push_u64(m.height.to_u64())
+    out.push_str(",\n  \"frame\": ")
+    out.push_u64(m.frame.to_u64())
+    out.push_str(",\n  \"seed\": ")
+    out.push_u64(m.seed)
+    out.push_str("\n}\n")
+    out.to_str() ?? ""
 }
 
 /// Parsed CLI flags for `blood3d render --scene X --frame N --out Y`.
@@ -96,7 +104,8 @@ pub fn parse_headless_args(args: [str]) -> HeadlessCliArgs {
             i += 2u64
         } else if a == "--frame" && i + 1u64 < args.len() {
             let f = std.num.parse_u64(args[i + 1u64]) ?? 0u64
-            res.frame = f.to_u32()
+            // Saturate instead of truncating a u64 frame index into u32.
+            res.frame = std.num.min(f, std.u32.MAX.to_u64()).to_u32()
             i += 2u64
         } else if a == "--software" {
             res.force_software = true

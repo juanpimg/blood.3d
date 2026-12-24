@@ -172,7 +172,8 @@ Evaluates one nonzero B-spline basis function `N_{i,degree}(u)` via de Boor.
 ### `pub fn nurbs_knots(controls: u32, degree: u32, clamped: bool) -> Vec<f32>`
 
 Generates an open-uniform or clamped B-spline knot vector of length
-`controls + degree + 1`, non-decreasing in `[0, 1]`.
+`controls + degree + 1`, non-decreasing in `[0, 1]`. Returns an empty vector
+when `controls == 0` or `controls < degree`.
 
 ### `pub fn nurbs_point(degree: u32, controls: [f32], knots: [f32], u: f32) -> Option<[f32; 3]>`
 

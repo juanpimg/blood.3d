@@ -27,7 +27,7 @@ fn check_range(accessor: u32, base: u64, len: u64, available: u64) -> () fails {
 }
 
 /// Validates glTF `byteStride`: `[width, 252]`, a multiple of 4.
-fn check_stride(accessor: u32, stride: u64, width: u64) -> () fails { GltfError } {
+pub fn check_stride(accessor: u32, stride: u64, width: u64) -> () fails { GltfError } {
     if stride != 0u64 && (stride < width || (stride & 3u64) != 0u64 || stride > 252u64) {
         fail GltfError.AccessorOutOfRange { accessor, wanted: stride, available: width }
     }
@@ -40,7 +40,7 @@ fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
 
 /// Same strict validation as `span_of`, with the BIN length given directly so a
 /// streaming decoder does not need to materialise the BIN chunk.
-fn span_of_len(raw: RawDoc, accessor: u32, bin_len: u64) -> Span fails { GltfError } {
+pub fn span_of_len(raw: RawDoc, accessor: u32, bin_len: u64) -> Span fails { GltfError } {
     if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
     let acc = raw.accessors[accessor]
     let view_index = acc.bufferView ?? fail GltfError.MissingField { field: 21u32 }
@@ -70,7 +70,7 @@ fn span_of_len(raw: RawDoc, accessor: u32, bin_len: u64) -> Span fails { GltfErr
 }
 
 /// Validates that `count` elements of `width` bytes with `step` fit inside `s.end`.
-fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError } {
+pub fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError } {
     if s.count == 0u64 { return () }
     let available = s.end - s.start
     // Avoid overflow on `(count - 1) * step + width` by dividing instead.
@@ -85,7 +85,7 @@ fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { G
 }
 
 /// Number of scalar components for a glTF accessor `type` string.
-fn component_count_of_type(t: str) -> u32 {
+pub fn component_count_of_type(t: str) -> u32 {
     match t {
         "SCALAR" => 1u32
         "VEC2" => 2u32
@@ -122,7 +122,7 @@ fn sparse_block(raw: RawDoc, accessor: u32, sp: RawSparse, bin: [u8],
 }
 
 /// Same strict validation as `sparse_block` with an explicit BIN length.
-fn sparse_block_len(raw: RawDoc, accessor: u32, sp: RawSparse, bin_len: u64,
+pub fn sparse_block_len(raw: RawDoc, accessor: u32, sp: RawSparse, bin_len: u64,
                     acc_count: u64, vwidth: u64, v_align: u64) -> SparseBlock fails { GltfError } {
     let iv_idx = sp.indices.bufferView
     let vv_idx = sp.values.bufferView
@@ -173,7 +173,7 @@ fn sparse_block_len(raw: RawDoc, accessor: u32, sp: RawSparse, bin_len: u64,
 }
 
 /// Validates sparse index `idx` against `acc_count`.
-fn sparse_index_check(accessor: u32, idx: u64, acc_count: u64) -> u64 fails { GltfError } {
+pub fn sparse_index_check(accessor: u32, idx: u64, acc_count: u64) -> u64 fails { GltfError } {
     if idx >= acc_count {
         fail GltfError.AccessorOutOfRange {
             accessor, wanted: saturating_add(idx, 1u64), available: acc_count,
@@ -265,7 +265,7 @@ fn apply_sparse_floats(raw: RawDoc, accessor: u32, acc_count: u64,
 }
 
 /// Packs flat column-major `MAT4` floats into `math.Mat4` values.
-fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4> {
+pub fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4> {
     let count = vals.len() / 16u64
     let out = Vec.with_capacity<math.Mat4>(count)
     let i = 0u64
@@ -320,21 +320,26 @@ fn read_joints(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<u16> fails { GltfEr
     out
 }
 
-/// Applies `sparse` replacements to a `VEC4` u16 joint accessor.
+/// Applies `sparse` replacements to a `VEC4` u8/u16 joint accessor.
 fn apply_sparse_joints(raw: RawDoc, accessor: u32, acc_count: u64,
                        sp: RawSparse, bin: [u8], component: u32,
                        mut out: Vec<u16>) -> () fails { GltfError } {
-    if component != 5123u32 {
+    if component != 5121u32 && component != 5123u32 {
         fail GltfError.UnsupportedComponent { component_type: component }
     }
-    let b = sparse_block(raw, accessor, sp, bin, acc_count, 8u64, 2u64)?
+    let elem = if component == 5121u32 { 1u64 } else { 2u64 }
+    let b = sparse_block(raw, accessor, sp, bin, acc_count, elem * 4u64, elem)?
     let i = 0u64
     while i < b.count {
         let idx = sparse_index_at(accessor, b, bin, acc_count, i)?
-        let vat = b.vstart + i * 8u64
+        let vat = b.vstart + i * elem * 4u64
         let lane = 0u64
         while lane < 4u64 {
-            out[idx * 4u64 + lane] = u16_at(bin, vat + lane * 2u64)
+            out[idx * 4u64 + lane] = if component == 5121u32 {
+                bin[vat + lane].to_u16()
+            } else {
+                u16_at(bin, vat + lane * 2u64)
+            }
             lane += 1u64
         }
         i += 1u64
@@ -446,7 +451,7 @@ fn apply_sparse_indices(raw: RawDoc, accessor: u32, acc_count: u64,
 }
 
 /// Little-endian `u32` at `at`.
-fn u32_at(b: [u8], at: u64) -> u32 {
+pub fn u32_at(b: [u8], at: u64) -> u32 {
     if at > b.len() || b.len() - at < 4u64 { return 0u32 }
     b[at].to_u32()
         | (b[at + 1u64].to_u32() << 8u32)
@@ -455,22 +460,22 @@ fn u32_at(b: [u8], at: u64) -> u32 {
 }
 
 /// Little-endian `u32` at `at` reinterpreted as `f32`.
-fn f32_at(b: [u8], at: u64) -> f32 {
+pub fn f32_at(b: [u8], at: u64) -> f32 {
     std.f32.from_bits(u32_at(b, at))
 }
 
 /// Little-endian `u16` at `at`.
-fn u16_at(b: [u8], at: u64) -> u16 {
+pub fn u16_at(b: [u8], at: u64) -> u16 {
     if at > b.len() || b.len() - at < 2u64 { return 0u16 }
     b[at].to_u16() | (b[at + 1u64].to_u16() << 8u16)
 }
 
 /// Saturating u64 addition for diagnostic `wanted` fields.
-fn saturating_add(a: u64, b: u64) -> u64 {
+pub fn saturating_add(a: u64, b: u64) -> u64 {
     if a > 0xFFFFFFFFFFFFFFFFu64 - b { 0xFFFFFFFFFFFFFFFFu64 } else { a + b }
 }
 
 /// Saturating u64 multiplication for diagnostic `wanted` fields.
-fn saturating_mul(a: u64, b: u64) -> u64 {
+pub fn saturating_mul(a: u64, b: u64) -> u64 {
     if a != 0u64 && b > 0xFFFFFFFFFFFFFFFFu64 / a { 0xFFFFFFFFFFFFFFFFu64 } else { a * b }
 }

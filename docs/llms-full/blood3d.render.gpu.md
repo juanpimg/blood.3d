@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 108 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 109 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -235,8 +235,12 @@ Declares one pass. Declaration order does not change the compiled order.
 Compiles `g` into `out` in deterministic topological order.
 
 Dependencies come from `input_target == producer.output_target` (when
-`input_target >= 0`). Ties are broken by `(PassKind.order, id)`, so any
-permutation of `PassGraph.add` calls produces the exact same sequence.
+`input_target >= 0`) and from write-write conflicts on `output_target >= 0`:
+among passes writing the same target, the lower `(PassKind.order, id)` rank
+goes first. A pass whose `input_target == output_target >= 0` is a feedback
+loop and fails with `PassGraphError.Cycle`. Ties are broken by
+`(PassKind.order, id)`, so any permutation of `PassGraph.add` calls produces
+the exact same sequence.
 
 ### `pub fn PassGraph.len(g: PassGraph) -> u64`
 
@@ -697,6 +701,14 @@ OpenGL/WebGL2 NDC depth (`_rh_no`).
 
 ## `pkg/blood3d/render/gpu/webgpu.blood`
 
+### `pub const WEBGPU_INSTANCE_STRIDE_BYTES: u64`
+
+Bytes per instance in the packed mat4 instance stream of an indexed draw.
+
+WebGPU has no per-draw instance-count limit tied to
+`maxStorageBuffersPerShaderStage`; instance data is bounded by
+`maxBufferSize` instead.
+
 ### `pub struct WebGpuAdapter`
 
 An adapter selected by the host, with its limits and fallback status.
@@ -724,8 +736,10 @@ Encodes a `FrameRecording` into a deterministic WebGPU command tape.
 
 Validates the pass and every draw against adapter limits before emitting
 anything, so an oversized frame fails with a `B3D` code rather than a device
-error. The host replays `commands` through its WebGPU backend; the planner
-itself is verified without hardware.
+error. Index data and the packed mat4 instance stream are bounded by
+`maxBufferSize`; `max_storage_buffers` limits shader-stage bindings, not the
+number of instances in one draw. The host replays `commands` through its
+WebGPU backend; the planner itself is verified without hardware.
 
 ### `pub struct WebGpuLimits`
 

@@ -199,6 +199,7 @@ pub fn is_front_face(area2: f64, winding: Winding) -> bool {
 /// `Front` and `Back` culling discard it and `None` keeps it (and the
 /// rasterizer then shades nothing, because it has no area).
 pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool {
+    if area2 == 0.0f64 { return cull == blood3d.material.Cull.None }
     match cull {
         .None => true
         .Back => is_front_face(area2, winding)

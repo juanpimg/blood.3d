@@ -9,7 +9,7 @@ pub fn main() -> u8 {
 fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let argv = std.os.args()
     if argv.len() == 0u64 { return 1u8 }
-    let g: blood3d.loaders.gltf.Gltf = try { blood3d.loaders.gltf.decode_file(argv[0u64])? }
+    let g: blood3d.loaders.gltf.Gltf = try { blood3d.loaders.io.decode_file(argv[0u64])? }
         catch { _ => return 2u8 }
     dbg(g.draws.len())
     0u8

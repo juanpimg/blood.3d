@@ -46,3 +46,24 @@ test "m16: TextureError codes are stable B3D-0060..0062" {
     assert TextureError.Truncated { wanted: 4u64, available: 2u64 }.b3d_id() == "B3D-0061"
     assert TextureError.UnsupportedFormat.b3d_id() == "B3D-0062"
 }
+
+test "audit: HDR and PPM reject extreme dimensions and integer overflow without OOM" {
+    let hdr_huge = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 65535 +X 65535\n")
+    let i = 0u64
+    while i < 40u64 { hdr_huge.push(0u8); i += 1u64 }
+    let r1 = try { let _ = decode_rgbe_hdr(hdr_huge.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0061"
+
+    let hdr_ovf = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 99999999999999999999 +X 2\n")
+    hdr_ovf.push(0u8); hdr_ovf.push(0u8); hdr_ovf.push(0u8); hdr_ovf.push(0u8)
+    let r2 = try { let _ = decode_rgbe_hdr(hdr_ovf.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0060"
+
+    let ppm_ovf = std.bytes.of_str("P6\n99999999999999999999 2\n255\n")
+    let r3 = try { let _ = decode_ppm(ppm_ovf.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r3 == "B3D-0060"
+
+    let ppm_huge = std.bytes.of_str("P6\n4294967295 4294967295\n255\n")
+    let r4 = try { let _ = decode_ppm(ppm_huge.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r4 == "B3D-0061"
+}

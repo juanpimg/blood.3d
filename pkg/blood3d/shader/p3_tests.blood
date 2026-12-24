@@ -1,5 +1,16 @@
 namespace blood3d.shader
 
+test "P3-transpiler: fractional constants and non-finite values are handled" {
+    assert transpile_wgsl(.Const(0.5f32)) == "0.5"
+    assert transpile_wgsl(.Const(-0.5f32)) == "-0.5"
+    assert transpile_wgsl(.Const(1.25f32)) == "1.25"
+    assert transpile_wgsl(.Const(0.0f32)) == "0.0"
+    assert transpile_wgsl(.Const(1.0f32)) == "1.0"
+    assert transpile_wgsl(.Const(std.f32.NAN)) == "0.0"
+    assert transpile_wgsl(.Const(std.f32.INFINITY)) == "3.4028235e38"
+    assert transpile_wgsl(.Const(std.f32.NEG_INFINITY)) == "-3.4028235e38"
+}
+
 test "P3-libs-chevrotain: lexes identifiers, numbers and punctuation" {
     let toks = lex_shader("fn main() { let x = 1.5; }")
     assert toks.len() == 11u64

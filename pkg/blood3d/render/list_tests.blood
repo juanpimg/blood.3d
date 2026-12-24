@@ -44,6 +44,22 @@ priv fn node_at(l: RenderList, i: u64) -> u32 {
     }
 }
 
+test "list: cull and blend state round-trip in the item flags" {
+    let base = item(1u32, 2u32, 3u32, 4u32)
+    assert base.blend_mode() == 0u32
+    assert base.cull_mode() == 1u32
+    let none = base.with_cull_mode(0u32)
+    assert none.cull_mode() == 0u32
+    assert none.with_cull_mode(1u32).cull_mode() == 1u32
+    assert none.with_cull_mode(2u32).cull_mode() == 2u32
+    let blend = base.with_flag(DRAW_TRANSPARENT, true)
+    assert blend.blend_mode() == 1u32
+    assert blend.cull_mode() == 1u32
+    // Pass and render_order changes never alter the resolved rasterizer state.
+    assert blend.with_pass(PASS_TRANSPARENT).with_render_order(-12i16).blend_mode() == 1u32
+    assert std.mem.size_of<DrawItem>() == 56u64
+}
+
 test "list: every DrawItem field has its documented width" {
     let i = DrawItem.none()
     let one = item(1u32, 2u32, 3u32, 4u32)

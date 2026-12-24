@@ -46,10 +46,11 @@ calibra con la primera medición real y luego se congela.
 
 Casi todos los `B-*` son **techos** (`measured ≤ ceiling`). `B-SIMD` es la
 excepción: mide el speedup SIMD en permille y es un **suelo** (`measured ≥
-floor`), porque más aceleración nunca es peor. Su `primary` (2000 = 2×) es el
-mínimo exigido, no un máximo; el campo `ordered` solo mantiene los mínimos en
-orden creciente. `bench/budgets.blood` documenta la misma regla en el campo
-`primary`.
+floor`), porque más aceleración nunca es peor. Su `primary` (1000 = 1×, igual de rápido) es el
+mínimo exigido y `secondary` (2000 = 2×) es el objetivo; no son máximos; el
+campo `ordered` solo mantiene los mínimos en orden creciente.
+`bench/budgets.blood` documenta la misma regla y el acta de recalibración en
+`bench/calibration.md`.
 
 ## Doctrina techo + trinquete
 

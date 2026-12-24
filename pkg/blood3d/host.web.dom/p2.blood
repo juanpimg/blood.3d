@@ -27,7 +27,7 @@ pub fn ascii_render(rgba: [u8], width: u32, height: u32, ramp: str) -> str {
 }
 
 /// Ordered group of interactive DOM overlays (P2-interactive-group).
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct InteractiveGroup {
     /// Number of active overlays.
     pub count: u32

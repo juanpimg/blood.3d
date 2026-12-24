@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-colossus/AGENTS.md](../../examples/web-colossus/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 6 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 8 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-colossus/main.blood`
 
@@ -36,10 +36,20 @@ número de pistas de animación; 0 si el fichero está corrupto.
 
 Entry point requerido por el manifiesto.
 
+### `pub fn pick_target(s: [f32], ox: f32, oy: f32, oz: f32, dx: f32, dy: f32, dz: f32) -> i32`
+
+Consulta BVH de selección bajo demanda (sin coste por frame).
+
 ### `pub fn reset(mut s: [f32]) -> u32`
 
 Reinicia la simulación determinista.
 
+### `pub fn self_test(mut s: [f32]) -> u32`
+
+Verifica el determinante de `push_inst`, la convención cámara/entrada y la
+ausencia de animación en pausa/gameover/victoria. Bitmask de fallos (0 = OK).
+
 ### `pub fn step(mut s: [f32], dt: f32) -> u32`
 
-Avanza un paso fijo: cámara orbital, IK de patas y simulación.
+Avanza un paso fijo: solo `step_state` (cámara fija sin deriva, IK y
+simulación únicamente cuando `phase_state == 1`).

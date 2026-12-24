@@ -1,9 +1,34 @@
 namespace blood3d.loaders.formats
 
+/// Location and normalization of one vertex property in a PLY header.
+@derive(Copy)
+struct PlyChannel {
+    found: bool
+    tok: u64
+    off: u64
+    scale: f32
+    is_float: bool
+}
+
+fn PlyChannel.absent() -> PlyChannel {
+    PlyChannel { found: false, tok: 0u64, off: 0u64, scale: 1.0f32, is_float: false }
+}
+
+fn PlyChannel.declared(tok: u64, off: u64, scale: f32, is_float: bool) -> PlyChannel {
+    PlyChannel { found: true, tok, off, scale, is_float }
+}
+
+/// Reads one color channel at `cur` according to its declared binary type.
+fn ply_color_value(bytes: [u8], at: u64, ch: PlyChannel) -> f32 {
+    let raw = if ch.is_float { f32_le(bytes, at) } else { bytes[at].to_f32() }
+    raw / ch.scale
+}
+
 /// Parses an ASCII or `binary_little_endian` PLY mesh (M21, `LD-06`).
 ///
-/// Supports `float` `x/y/z`, optional `uchar` RGB (`red/green/blue`), and
-/// polygon faces (fan-triangulated).
+/// Supports `float` `x/y/z` in any property order, optional `uchar` or `float`
+/// RGB (`red/green/blue`), and polygon faces (fan-triangulated). Declared
+/// counts are validated against the available payload before any allocation.
 pub fn parse_ply(bytes: [u8]) -> LoadedMesh fails { FormatError } {
     if bytes.len() < 4u64 || bytes[0u64] != 112u8 || bytes[1u64] != 108u8 || bytes[2u64] != 121u8 {
         fail FormatError.BadHeader { offset: 0u64 }
@@ -39,9 +64,14 @@ pub fn parse_ply(bytes: [u8]) -> LoadedMesh fails { FormatError } {
     let vcount = 0u64
     let fcount = 0u64
     let in_vertex = false
-    let v_floats = 0u64
-    let has_color = false
     let v_stride = 0u64
+    let v_toks = 0u64
+    let x = PlyChannel.absent()
+    let y = PlyChannel.absent()
+    let z = PlyChannel.absent()
+    let r = PlyChannel.absent()
+    let g = PlyChannel.absent()
+    let b = PlyChannel.absent()
     let lines = split_lines(hdr_bytes)
     let li = 0u64
     while li < lines.len() {
@@ -67,84 +97,137 @@ pub fn parse_ply(bytes: [u8]) -> LoadedMesh fails { FormatError } {
                 }
             } else if toks[0u64] == "property" && in_vertex && toks.len() >= 3u64 {
                 let ptype = toks[1u64]
+                let name = toks[2u64]
+                let width = 0u64
+                let scale = 1.0f32
+                let is_float = false
                 if ptype == "float" || ptype == "float32" {
-                    v_floats += 1u64
-                    v_stride += 4u64
+                    width = 4u64
+                    is_float = true
                 } else if ptype == "uchar" || ptype == "uint8" {
-                    has_color = true
-                    v_stride += 1u64
+                    width = 1u64
+                    scale = 255.0f32
                 } else {
                     fail FormatError.UnsupportedVariant
                 }
+                let chan = 0u64
+                if name == "x" { chan = 1u64 }
+                else if name == "y" { chan = 2u64 }
+                else if name == "z" { chan = 3u64 }
+                else if name == "red" { chan = 4u64 }
+                else if name == "green" { chan = 5u64 }
+                else if name == "blue" { chan = 6u64 }
+                // Positions must be floating-point; colors can be float or uchar.
+                if chan >= 1u64 && chan <= 3u64 && !is_float {
+                    fail FormatError.UnsupportedVariant
+                }
+                if v_stride > std.u64.MAX - width {
+                    fail FormatError.BadHeader { offset: li }
+                }
+                let ch = PlyChannel.declared(v_toks, v_stride, scale, is_float)
+                if chan == 1u64 { x = ch }
+                else if chan == 2u64 { y = ch }
+                else if chan == 3u64 { z = ch }
+                else if chan == 4u64 { r = ch }
+                else if chan == 5u64 { g = ch }
+                else if chan == 6u64 { b = ch }
+                v_stride += width
+                v_toks += 1u64
             }
         }
         li += 1u64
     }
-    if v_floats < 3u64 { fail FormatError.BadHeader { offset: 0u64 } }
+    if !x.found || !y.found || !z.found { fail FormatError.BadHeader { offset: 0u64 } }
+    let has_color = r.found || g.found || b.found
+    if has_color && (!r.found || !g.found || !b.found) {
+        fail FormatError.BadHeader { offset: 0u64 }
+    }
+
+    // Validate declared counts against the payload with integer divisions
+    // before allocating (never multiply unchecked counts by strides).
+    let payload = bytes.len() - end_hdr
+    let blines: Vec<str> = Vec.new()
+    if !is_binary {
+        let body = std.text.from_utf8_slice(bytes[end_hdr..bytes.len()]) catch { _ =>
+            fail FormatError.InvalidData { offset: end_hdr }
+        }
+        blines = split_lines(body)
+        if vcount > blines.len() || fcount > blines.len() - vcount {
+            fail FormatError.Truncated {
+                wanted: vcount.saturating_add(fcount), available: blines.len()
+            }
+        }
+    } else {
+        if vcount > payload / v_stride {
+            fail FormatError.Truncated {
+                wanted: vcount.saturating_mul(v_stride), available: payload
+            }
+        }
+        let rem = payload - vcount * v_stride
+        // Each face needs at least one count byte plus a 3-corner triangle.
+        if fcount > rem / 13u64 {
+            fail FormatError.Truncated {
+                wanted: fcount.saturating_mul(13u64), available: rem
+            }
+        }
+    }
 
     let positions: Vec<f32> = Vec.with_capacity(vcount * 3u64)
     let colors: Vec<f32> = if has_color { Vec.with_capacity(vcount * 3u64) } else { Vec.new() }
     let indices: Vec<u32> = Vec.with_capacity(fcount * 3u64)
 
     if !is_binary {
-        let body = std.text.from_utf8_slice(bytes[end_hdr..bytes.len()]) catch { _ =>
-            fail FormatError.InvalidData { offset: end_hdr }
-        }
-        let blines = split_lines(body)
-        if blines.len() < vcount + fcount {
-            fail FormatError.Truncated { wanted: vcount + fcount, available: blines.len() }
-        }
         let vi = 0u64
         while vi < vcount {
             let toks = split_ws(blines[vi])
-            if toks.len() < 3u64 { fail FormatError.InvalidData { offset: vi } }
-            positions.push(parse_f32_ascii(toks[0u64]) ?? fail FormatError.InvalidData { offset: vi })
-            positions.push(parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: vi })
-            positions.push(parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: vi })
-            if has_color && toks.len() >= v_floats + 3u64 {
-                colors.push((parse_f32_ascii(toks[v_floats]) ?? 0.0f32) / 255.0f32)
-                colors.push((parse_f32_ascii(toks[v_floats + 1u64]) ?? 0.0f32) / 255.0f32)
-                colors.push((parse_f32_ascii(toks[v_floats + 2u64]) ?? 0.0f32) / 255.0f32)
+            if toks.len() < v_toks { fail FormatError.InvalidData { offset: vi } }
+            positions.push(parse_f32_ascii(toks[x.tok]) ?? fail FormatError.InvalidData { offset: vi })
+            positions.push(parse_f32_ascii(toks[y.tok]) ?? fail FormatError.InvalidData { offset: vi })
+            positions.push(parse_f32_ascii(toks[z.tok]) ?? fail FormatError.InvalidData { offset: vi })
+            if has_color {
+                colors.push((parse_f32_ascii(toks[r.tok]) ?? fail FormatError.InvalidData { offset: vi }) / r.scale)
+                colors.push((parse_f32_ascii(toks[g.tok]) ?? fail FormatError.InvalidData { offset: vi }) / g.scale)
+                colors.push((parse_f32_ascii(toks[b.tok]) ?? fail FormatError.InvalidData { offset: vi }) / b.scale)
             }
             vi += 1u64
         }
         let fi = 0u64
         while fi < fcount {
             let toks = split_ws(blines[vcount + fi])
-            if toks.len() < 4u64 { fail FormatError.InvalidData { offset: vcount + fi } }
+            if toks.len() < 1u64 { fail FormatError.InvalidData { offset: vcount + fi } }
             let n = parse_u64_ascii(toks[0u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }
-            if n < 3u64 || toks.len() < n + 1u64 {
+            if n < 3u64 || n > toks.len() - 1u64 {
                 fail FormatError.InvalidData { offset: vcount + fi }
             }
-            let a = (parse_u64_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }).to_u32()
+            let a64 = parse_u64_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }
+            if a64 >= vcount || a64 > std.u32.MAX_U64 {
+                fail FormatError.InvalidData { offset: vcount + fi }
+            }
+            let a = a64.to_u32()
             let k = 1u64
             while k + 1u64 < n {
-                let b = (parse_u64_ascii(toks[k + 1u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }).to_u32()
-                let c = (parse_u64_ascii(toks[k + 2u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }).to_u32()
-                if a.to_u64() >= vcount || b.to_u64() >= vcount || c.to_u64() >= vcount {
+                let b64 = parse_u64_ascii(toks[k + 1u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }
+                let c64 = parse_u64_ascii(toks[k + 2u64]) ?? fail FormatError.InvalidData { offset: vcount + fi }
+                if b64 >= vcount || c64 >= vcount
+                    || b64 > std.u32.MAX_U64 || c64 > std.u32.MAX_U64 {
                     fail FormatError.InvalidData { offset: vcount + fi }
                 }
-                indices.push(a); indices.push(b); indices.push(c)
+                indices.push(a); indices.push(b64.to_u32()); indices.push(c64.to_u32())
                 k += 1u64
             }
             fi += 1u64
         }
     } else {
         let cur = end_hdr
-        let need_v = vcount * v_stride
-        if cur + need_v > bytes.len() {
-            fail FormatError.Truncated { wanted: cur + need_v, available: bytes.len() }
-        }
         let vi = 0u64
         while vi < vcount {
-            positions.push(f32_le(bytes, cur))
-            positions.push(f32_le(bytes, cur + 4u64))
-            positions.push(f32_le(bytes, cur + 8u64))
-            if has_color && v_stride >= v_floats * 4u64 + 3u64 {
-                let cb = cur + v_floats * 4u64
-                colors.push(bytes[cb].to_f32() / 255.0f32)
-                colors.push(bytes[cb + 1u64].to_f32() / 255.0f32)
-                colors.push(bytes[cb + 2u64].to_f32() / 255.0f32)
+            positions.push(f32_le(bytes, cur + x.off))
+            positions.push(f32_le(bytes, cur + y.off))
+            positions.push(f32_le(bytes, cur + z.off))
+            if has_color {
+                colors.push(ply_color_value(bytes, cur + r.off, r))
+                colors.push(ply_color_value(bytes, cur + g.off, g))
+                colors.push(ply_color_value(bytes, cur + b.off, b))
             }
             cur += v_stride
             vi += 1u64
@@ -156,8 +239,10 @@ pub fn parse_ply(bytes: [u8]) -> LoadedMesh fails { FormatError } {
             }
             let n = bytes[cur].to_u64()
             cur += 1u64
-            if n < 3u64 || cur + n * 4u64 > bytes.len() {
-                fail FormatError.Truncated { wanted: cur + n * 4u64, available: bytes.len() }
+            if n < 3u64 || n * 4u64 > bytes.len() - cur {
+                fail FormatError.Truncated {
+                    wanted: cur.saturating_add(n * 4u64), available: bytes.len()
+                }
             }
             let a = u32_le(bytes, cur)
             let k = 1u64

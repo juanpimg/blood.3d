@@ -48,7 +48,14 @@ void main() {
   mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
   vec4 wp = model * vec4(position, 1.0);
   v_pos = wp.xyz;
-  v_normal = mat3(model) * normal;
+  // mat3(model) = R * S (rotación ortonormal * escala diagonal);
+  // inversa-transpuesta = R * S^-1 = mat3(model) * S^-2.
+  mat3 m3 = mat3(model);
+  vec3 inv_s = vec3(
+    1.0 / max(length(m3[0]), 1e-6),
+    1.0 / max(length(m3[1]), 1e-6),
+    1.0 / max(length(m3[2]), 1e-6));
+  v_normal = m3 * (normal * (inv_s * inv_s));
   v_uv = uv;
   v_inst_color = inst_color;
   v_shadow = light_view_proj * wp;
@@ -198,6 +205,7 @@ function createGlHost(gl) {
   const uniforms = new Map();
   const boundTextures = new Map();
   let memory = null;
+  let alloc = null;
   let currentProg = 0;
   let frameDraws = 0;
   let colorTarget = null;
@@ -601,17 +609,15 @@ function createGlHost(gl) {
     gl_draw_calls(session) { void session; return frameDraws | 0; },
     gl_read_pixels(session) {
       void session;
-      const w = canvas.width, h = canvas.height;
-      const px = new Uint8Array(w * h * 4);
+      const w = canvas.width >>> 0, h = canvas.height >>> 0;
+      const n = w * h * 4;
+      if (!alloc || !memory || n === 0) return 0;
+      const ptr = alloc(n, 4) >>> 0;
+      if (!ptr || ptr + n > memory.buffer.byteLength) return 0;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
-      let lit = 0;
-      for (let i = 0; i < px.length; i += 4) {
-        if (Math.abs(px[i] - 10) > 6 || Math.abs(px[i + 1] - 13) > 6 ||
-            Math.abs(px[i + 2] - 23) > 6) lit++;
-      }
-      lastLitPixels = lit;
-      return lit;
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE,
+        new Uint8Array(memory.buffer, ptr, n));
+      return ptr;
     },
     gl_destroy_session(session) {
       void session;
@@ -648,12 +654,35 @@ function createGlHost(gl) {
       return 0;
     },
   };
+  // Auxiliar del smoke: cuenta píxeles iluminados en la región central,
+  // descartando la viñeta y el grano del post-proceso (un frame vacío da 0).
+  function litPixels() {
+    const w = canvas.width >>> 0, h = canvas.height >>> 0;
+    if (!w || !h) return 0;
+    const px = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const x0 = Math.floor(w * 0.25), x1 = Math.ceil(w * 0.75);
+    const y0 = Math.floor(h * 0.25), y1 = Math.ceil(h * 0.75);
+    let lit = 0;
+    for (let y = y0; y < y1; y += 2) {
+      for (let x = x0; x < x1; x += 2) {
+        const i = (y * w + x) * 4;
+        if (px[i] + px[i + 1] + px[i + 2] > 150) lit++;
+      }
+    }
+    lastLitPixels = lit;
+    return lit;
+  }
+
   return {
     imports,
     setMemory(m) { memory = m; },
+    setExports(exports) { alloc = exports && exports.blood_alloc ? exports.blood_alloc : null; },
     drawCalls() { return frameDraws | 0; },
     draw_calls() { return frameDraws | 0; },
-    litPixels() { return imports.gl_read_pixels(1); },
+    glError() { return gl.getError(); },
+    litPixels,
     ids: GL_IDS,
     get lastLitPixels() { return lastLitPixels; },
   };
@@ -767,6 +796,7 @@ if (!gl) {
     });
     host.setMemory(instance.exports.memory);
     const e = instance.exports;
+    host.setExports(e);
     if (e.__wasm_call_ctors) e.__wasm_call_ctors();
     // Reserve the state inside the wasm heap once, then rebuild the JS view
     // whenever memory.grow detaches the previous ArrayBuffer (ABI rule 3).
@@ -842,8 +872,11 @@ if (!gl) {
         if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
       }
       joyX = jx; joyY = jy; aimNx = ax; aimNy = ay; fire = f;
-      state[38] = joyX; state[39] = joyY;
-      state[40] = aimNx; state[41] = aimNy;
+      // La sim usa forward=(sin yaw, cos yaw), right=(cos yaw, -sin yaw),
+      // mientras que la cámara mirando +z tiene screen-right=-x: se espeja
+      // joyX y aimNx para que pantalla, joystick y mira coincidan.
+      state[38] = -joyX; state[39] = joyY;
+      state[40] = -aimNx; state[41] = aimNy;
       state[42] = fire;
       state[45] = n;
     }
@@ -899,14 +932,15 @@ if (!gl) {
       if (!el) return;
       el.addEventListener('pointerdown', (ev) => {
         ev.preventDefault(); ev.stopPropagation();
+        try { el.setPointerCapture(ev.pointerId); } catch (_) {}
         audio.unlock(); startGame();
         edges[field] = 1;
         el.classList.add('pressed');
       }, { passive: false });
       const up = () => el.classList.remove('pressed');
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-      el.addEventListener('lostpointercapture', up);
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        el.addEventListener(type, up);
+      }
     };
     bindBtn('dash', 'dash');
     bindBtn('pulse', 'special');
@@ -975,25 +1009,26 @@ if (!gl) {
 
     // --- Event-driven synth audio ------------------------------------------
     const prev = {
-      proj: 0, kills: 0, crystals: 0, bossHp: 0, bossPhase: 0,
+      fireCd: 0, kills: 0, crystals: 0, bossHp: 0, bossPhase: 0,
       wave: 1, phase: 0, hitFlash: 0, dash: 0, combo: 0,
     };
-    function audioEvents() {
-      const fireNow = state[42] > 0.5 && state[4] > 0.5 && state[8] === 1;
-      if (fireNow && (prev.proj++ % 9) === 0) audio.play('shoot');
+    function audioEvents(stepsRan) {
+      // FIRE_CD se reinicia a 0.14 s en cada disparo real de la simulación.
+      if (state[21] > prev.fireCd + 0.05) audio.play('shoot');
       if (state[31] > prev.kills) audio.play('impact');
       if (state[10] > prev.crystals) audio.play('crystal');
       if (state[22] < prev.bossHp - 0.5) audio.play('boss_hit');
       if (state[24] > prev.bossPhase) audio.play('phase');
       if (state[7] > prev.wave) audio.play('wave');
       if (state[29] > prev.hitFlash + 0.15) audio.play('impact');
-      if (edges.dash) audio.play('dash');
-      if (edges.special) audio.play('pulse');
+      if (stepsRan && edges.dash) audio.play('dash');
+      if (stepsRan && edges.special) audio.play('pulse');
       const ph = Math.round(state[8]);
       if (ph !== prev.phase) {
         if (ph === 4) audio.play('victory');
         if (ph === 3) audio.play('defeat');
       }
+      prev.fireCd = state[21];
       prev.kills = state[31]; prev.crystals = state[10];
       prev.bossHp = state[22]; prev.bossPhase = state[24];
       prev.wave = state[7]; prev.hitFlash = state[29]; prev.phase = ph;
@@ -1021,11 +1056,15 @@ if (!gl) {
           state[43] = 0; state[44] = 0; state[47] = 0;
         }
       }
-      edges.dash = 0; edges.special = 0; edges.pause = 0;
       e.blood3d_colossus_draw(state.byteOffset, STATE_FLOATS, session,
         canvas.width, canvas.height);
       state = stateView();
-      audioEvents();
+      audioEvents(steps > 0);
+      // Conserva los edges hasta que un `blood3d_colossus_step` los consuma:
+      // a 120 Hz varios frames pueden correr con steps == 0.
+      if (steps > 0) {
+        edges.dash = 0; edges.special = 0; edges.pause = 0;
+      }
       updateHud();
       runtime.frames++;
       requestAnimationFrame(loop);

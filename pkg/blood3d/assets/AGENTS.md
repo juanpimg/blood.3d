@@ -17,7 +17,8 @@ sin copias (M15). Paquete de núcleo puro: solo `std` y `blood3d.core`.
 ## Invariantes
 
 1. `insert` nunca supera `budget_bytes`: expulsa entradas LRU o rechaza con
-   `AssetError.BudgetExceeded` (`B3D-0052`).
+   `AssetError.BudgetExceeded` (`B3D-0052`). Reinsertar una clave existente
+   reemplaza y libera la entrada previa, manteniendo `keys` acotado.
 2. `with_view` valida `[off, off + len)` contra la longitud del origen
    (`OutOfBounds`, `B3D-0053`).
 3. `close()` deja `len() == 0` y `bytes_used() == 0`.

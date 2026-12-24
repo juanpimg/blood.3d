@@ -12,12 +12,14 @@ pub fn ellipse_arc_length(rx: f32, ry: f32, t0: f32, t1: f32, intervals: u32)
     let n = if intervals < 2u32 { 2u32 } else if (intervals & 1u32) == 1u32 {
         intervals + 1u32
     } else { intervals }
-    let h = (t1 - t0) / n.to_f32()
-    let sum = speed(rx, ry, t0) + speed(rx, ry, t1)
+    let a = if t0 <= t1 { t0 } else { t1 }
+    let b = if t0 <= t1 { t1 } else { t0 }
+    let h = (b - a) / n.to_f32()
+    let sum = speed(rx, ry, a) + speed(rx, ry, b)
     let i = 1u32
     while i < n {
         let w = if (i & 1u32) == 1u32 { 4.0f32 } else { 2.0f32 }
-        sum += w * speed(rx, ry, t0 + h * i.to_f32())
+        sum += w * speed(rx, ry, a + h * i.to_f32())
         i += 1u32
     }
     (h / 3.0f32) * sum.abs()
@@ -30,24 +32,32 @@ fn speed(rx: f32, ry: f32, t: f32) -> f32 {
 }
 
 /// Generates an open-uniform or clamped B-spline knot vector of length
-/// `controls + degree + 1`, non-decreasing in `[0, 1]`.
+/// `controls + degree + 1`, non-decreasing in `[0, 1]`. Returns an empty vector
+/// when `controls == 0` or `controls < degree`.
 pub fn nurbs_knots(controls: u32, degree: u32, clamped: bool) -> Vec<f32> {
-    let out: Vec<f32> = Vec.with_capacity((controls + degree + 1u32).to_u64())
+    let out: Vec<f32> = Vec.new()
+    // A B-spline needs at least as many controls as its degree; otherwise the
+    // clamped inner count would underflow u32.
+    if controls < degree || controls == 0u32 { return out }
+    let total = controls.to_u64() + degree.to_u64() + 1u64
+    out.reserve(total)
+    let d = degree.to_u64()
     if clamped {
-        let i = 0u32
-        while i <= degree { out.push(0.0f32); i += 1u32 }
-        let inner = controls - degree
-        let j = 1u32
+        let i = 0u64
+        while i <= d { out.push(0.0f32); i += 1u64 }
+        let inner = controls.to_u64() - d
+        let j = 1u64
         while j < inner {
             out.push(j.to_f32() / inner.to_f32())
-            j += 1u32
+            j += 1u64
         }
-        let i = 0u32
-        while i <= degree { out.push(1.0f32); i += 1u32 }
+        let ones = total - out.len()
+        let i = 0u64
+        while i < ones { out.push(1.0f32); i += 1u64 }
     } else {
-        let n = controls + degree + 1u32
-        let i = 0u32
-        while i < n { out.push(i.to_f32() / (n - 1u32).to_f32()); i += 1u32 }
+        let n = controls.to_u64() + d + 1u64
+        let i = 0u64
+        while i < n { out.push(i.to_f32() / (n - 1u64).to_f32()); i += 1u64 }
     }
     out
 }

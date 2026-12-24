@@ -15,7 +15,7 @@ el hito que lo cierra.
 | `CoreError` | `core` | v1 | enum: `InvalidHandle { index: u32, generation: u32 }`, `NameNotFound { index: u32, owner: u32 }`, `CapacityExceeded { requested: u64 }`, `OutOfMemory { requested: u64 }` | ≤ 24 B | congelado (M0) |
 | `Node` | `scene` | v1 | 13 campos (tabla en «Node v1») | 180 B (techo ≤ 192 B) | congelado (M1) |
 | `Trs` | `scene` | v1 | `translation: Vec3`, `rotation: Quat`, `scale: Vec3` | 40 B | congelado (M1) |
-| `Camera` | `scene` | v1 | `projection: Projection`, `view: Mat4`, `proj: Mat4`, `view_proj: Mat4`, `revision: u32`, `flags: u32` | 232 B | **congelado (M2, v1)** |
+| `Camera` | `scene` | v1 | `projection: Projection`, `view: Mat4`, `proj: Mat4`, `view_proj: Mat4`, `revision: u32`, `flags: u32` | 228 B medidos | **congelado (M2, v1)** |
 | `PickHit` | `scene` | v1 | por definir | por definir | open (cierra en M6) |
 | `DrawItem` | `render` | v1 | `node: Handle` (8), `geometry: Handle` (8), `material: Handle` (8), 4 `u32` (16), `key: u64` (8), `flags: u32` (4) + 4 de padding | 56 B medidos | **congelado (M4)** |
 | `Material` | `material` | v1 | enum + 3 enums de 1 B, 2 `Color` (12 B), 5 `f32`, `Maps` (48 B), `flags: u32` | 100 B medidos (techo 112 B) | open (cierra en M9) |
@@ -41,7 +41,7 @@ el hito que lo cierra.
 | `PassDesc` | `render` | v1 | `target: RenderTarget`, `viewport: Viewport`, `load: LoadOp`, `store: StoreOp`, `clear: ClearValue` | ≤ 64 B | open (cierra en M8) |
 | `Vertex` | `render.cpu` | v1 | `position: [f32; 3]`, `color: [f32; 4]` | 28 B medidos (techo ≤ 32 B) | **congelado (M4)** |
 | `Fragment` | `render.cpu` | v1 | `x: u32`, `y: u32`, `depth: f32`, `color: [f32; 4]` | 28 B medidos (techo ≤ 32 B) | **congelado (M4)** |
-| `Framebuffer` | `render.cpu` | v1 | `color: ColorBuffer`, `depth: DepthBuffer` | overhead constante 56 B | congelado (M3) |
+| `Framebuffer` | `render.cpu` | v1 | `color: ColorBuffer`, `depth: DepthBuffer` | overhead constante 64 B medidos | congelado (M3) |
 
 | `ClipVertex` | `render.cpu` | v1 | 4 `f64` (32), `color: [f32; 3]` (12), `uv: [f32; 2]` (8), `normal: [f32; 3]` (12), `tangent: [f32; 3]` (12), `mask: u32` (4) | 80 B medidos | **congelado (M4)** |
 | `ClipPolygon` | `render.cpu` | v1 | `v: [ClipVertex; 9]`, `len: u8` | 728 B medidos (techo ≤ 728 B) | **congelado (M4)** |

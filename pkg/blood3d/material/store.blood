@@ -54,6 +54,7 @@ pub fn MaterialStore.release(mut s: MaterialStore, id: MaterialId) -> Option<u32
 }
 
 /// Frees every material whose reference count is 0 and returns how many it freed.
+/// Trailing dead slots of the reference-count side table are trimmed afterwards.
 pub fn MaterialStore.gc(mut s: MaterialStore) -> u64 {
     let dead = Vec.new<blood3d.core.Handle>()
     s.items.for_each { h, _ => if s.users[h.index.to_u64()] == 0u32 { dead.push(h) } }
@@ -61,8 +62,19 @@ pub fn MaterialStore.gc(mut s: MaterialStore) -> u64 {
     for i in 0..dead.len() {
         if s.items.remove(dead[i]).is_some() { freed += 1u64 }
     }
+    s.trim_users()
     if freed > 0u64 { s.revision += 1u32 }
     freed
+}
+
+/// Truncates trailing `users` slots that no live material can reach.
+fn MaterialStore.trim_users(mut s: MaterialStore) {
+    let needed = 0u64
+    s.items.for_each { h, _ =>
+        let end = h.index.to_u64() + 1u64
+        if end > needed { needed = end }
+    }
+    if s.users.len() > needed { s.users.truncate(needed) }
 }
 
 /// The store's revision: it rises with insert, retain/release and a gc that freed

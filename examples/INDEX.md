@@ -28,6 +28,7 @@
 | `web-instanced` | 900 objetos en 1 draw | `blood build examples/web-instanced --emit cdylib --release -o dist/web-instanced.wasm` |
 | `web-shadow` | textura + shadow map 1024 | `blood build examples/web-shadow --emit cdylib --release -o dist/web-shadow.wasm` |
 | `web-gltf` | glTF texturizado y export de imagen al host | `blood build examples/web-gltf --emit cdylib --release -o dist/web-gltf.wasm` |
+| `web-colossus` | juego 3D táctil WebGL2 (sombras, post, IK, BVH, glTF, audio) | `blood build examples/web-colossus --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-colossus.wasm` |
 
 ## Arnés de comparación y presupuestos
 

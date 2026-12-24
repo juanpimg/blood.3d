@@ -128,7 +128,8 @@ pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>,
     }
 }
 
-/// Recomputes `skin.palette` from `graph`.
+/// Recomputes `skin.palette` from `graph`, bumping `revision` only when a
+/// palette matrix actually changes.
 ///
 /// Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
 /// identity if any joint is no longer alive.
@@ -140,24 +141,33 @@ pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinErro
         if !SceneGraph.contains(graph, jid) {
             skin.valid = false
             skin.errors += 1u64
+            let changed = false
             let k = 0u64
             while k < n {
-                skin.palette[k] = math.Mat4.IDENTITY
+                if skin.palette[k] != math.Mat4.IDENTITY {
+                    skin.palette[k] = math.Mat4.IDENTITY
+                    changed = true
+                }
                 k += 1u64
             }
-            skin.revision += 1u64
+            if changed { skin.revision += 1u64 }
             return .Some(SkinError.DeadJoint { node: jid })
         }
         i += 1u64
     }
+    let changed = false
     let j = 0u64
     while j < n {
         let w = world_of(graph, skin.joints[j])
-        skin.palette[j] = math.Mat4.mul(w, skin.inverse_bind[j])
+        let next = math.Mat4.mul(w, skin.inverse_bind[j])
+        if next != skin.palette[j] {
+            skin.palette[j] = next
+            changed = true
+        }
         j += 1u64
     }
     skin.valid = true
-    skin.revision += 1u64
+    if changed { skin.revision += 1u64 }
     .None
 }
 

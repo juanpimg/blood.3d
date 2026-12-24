@@ -107,8 +107,11 @@ pub fn CanvasTexture.fill_rect(
     let ch = t.desc.height
     let x0 = if x < cw { x } else { cw }
     let y0 = if y < ch { y } else { ch }
-    let x1 = if x + w < cw { x + w } else { cw }
-    let y1 = if y + h < ch { y + h } else { ch }
+    // Sum in u64 so `x + w` / `y + h` cannot overflow u32 at std.u32.MAX.
+    let x_end = x0.to_u64() + w.to_u64()
+    let y_end = y0.to_u64() + h.to_u64()
+    let x1 = if x_end < cw.to_u64() { x_end.to_u32() } else { cw }
+    let y1 = if y_end < ch.to_u64() { y_end.to_u32() } else { ch }
     if x0 >= x1 || y0 >= y1 { return }
     let row = y0
     while row < y1 {
@@ -145,24 +148,40 @@ pub fn VideoTexture.new(d: VideoTextureDesc) -> Option<VideoTexture> {
     .Some(VideoTexture { desc: d, pixels: px, frame: 0u64, revision: 0u32, dirty: false })
 }
 
+/// Minimum `src` length for one decoded frame, or `.None` when `(h - 1) *
+/// row_stride + w * 4` overflows `u64`.
+fn frame_required_bytes(d: VideoTextureDesc) -> Option<u64> {
+    try {
+        let offset = std.u64.checked_mul(d.height.to_u64() - 1u64, d.row_stride)?
+        let needed = std.u64.checked_add(offset, d.width.to_u64() * 4u64)?
+        .Some(needed)
+    } catch {
+        std.Overflow => .None
+    }
+}
+
 /// Stores one decoded RGBA8 frame, respecting `row_stride`.
 ///
-/// Returns `false` when `frame` is not larger than the current one or the
-/// buffer is too short, so a stale or partial decode never overwrites a frame.
+/// Returns `false` when `frame` is not larger than the current one, the length
+/// calculation overflows, or the buffer is too short. The entire frame is
+/// validated before anything is written, so a partial decode never corrupts
+/// the currently presented pixels.
 pub fn VideoTexture.push_frame(
     mut t: VideoTexture, frame: u64, src: [u8],
 ) -> bool {
     if frame <= t.frame { return false }
+    if !t.desc.auto_update { return false }
+    let needed = frame_required_bytes(t.desc) ?? return false
+    if needed > src.len() { return false }
     let w = t.desc.width.to_u64()
     let h = t.desc.height.to_u64()
-    if !t.desc.auto_update { return false }
+    let row_bytes = w * 4u64
     let i = 0u64
     while i < h {
-        let dst = i * w * 4u64
+        let dst = i * row_bytes
         let from = i * t.desc.row_stride
-        if from + w * 4u64 > src.len() { return false }
         let k = 0u64
-        while k < w * 4u64 {
+        while k < row_bytes {
             t.pixels[dst + k] = src[from + k]
             k += 1u64
         }

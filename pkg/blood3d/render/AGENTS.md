@@ -47,8 +47,8 @@ culling. No conoce ningún backend: no nombra `render.cpu`, `gpu`, `std.sys` ni
 - `DrawItem` (56 B) con `node`, `geometry`, `material` (handles opacos),
   `index_start`/`index_count`, `instance_start`/`instance_count`, `key` y
   `flags`; `DrawItem.pass|render_order|item_flags|has_flag|with_*`,
-  `DRAW_ITEM_NONE`, `DRAW_FLAGS_DEFAULT`, los `DRAW_*` y `PASS_OPAQUE|
-  PASS_TRANSPARENT`.
+  `DRAW_ITEM_NONE`, `DRAW_FLAGS_DEFAULT`, los `DRAW_*`, `DRAW_CULL_*` y
+  `PASS_OPAQUE|PASS_TRANSPARENT`; `DrawItem.blend_mode|cull_mode|with_cull_mode`.
 - Claves: `key_pack|material|geometry|depth`, `KEY_*_MASK`, `DEPTH_QUANT_MAX`,
   `depth_quantize`, `depth_complement`.
 - `RenderList.new(scene)`, `scene`, `set_scene`, `len`, `is_empty`, `items`,

@@ -1,9 +1,9 @@
 #!/bin/sh
-# ci.sh: the two CI lanes of M0, native and wasm. The GitHub workflow only
-# calls this script, so a lane can be reproduced locally with the same result.
+# ci.sh: the two CI lanes, native and wasm. The GitHub workflow only calls
+# this script, so a lane can be reproduced locally with the same result.
 #
-#   tools/ci.sh native   # check, tests, lint and every no-GPU gate + bench
-#   tools/ci.sh wasm     # build wasm32-unknown-unknown and enforce the size gate
+#   tools/ci.sh native   # check, tests, lint, every no-GPU gate + bench budgets
+#   tools/ci.sh wasm     # build wasm32-unknown-unknown and enforce every frozen size budget
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
@@ -23,7 +23,7 @@ case "${1:-}" in
     for fixture in duplicate missing p0-difference bad-tier-count; do
       case "$fixture" in
         duplicate) expected="parity: duplicate id: M-01" ;;
-        missing) expected="parity: expected 313 rows, found 312" ;;
+        missing) expected="parity: expected 318 rows, found 317" ;;
         p0-difference) expected="parity: P0 row M-01 may not be intentional-difference" ;;
         bad-tier-count) expected="parity: tier count mismatch: P2 expected 97, found 96" ;;
       esac
@@ -41,16 +41,45 @@ case "${1:-}" in
     "$BLOOD" run wasm_smoke.main
     "$BLOOD" run blood3d.spikes.wasm_probe.main
     "$BLOOD" bench --json --save bench/baselines/ci.json > bench/out/bench.json
-    # bench compare advisory: B-BENCH sin calibrar (ver bench/calibration.md)
+    # Bench hierarchy + reproducible ceilings, including B-BENCH (.Calibrado
+    # in bench/budgets.blood); see tools/check-budgets.sh and bench/calibration.md.
+    tools/ai-gates.sh bench
     ;;
   wasm)
-    "$BLOOD" build wasm_smoke.main --release \
-        --target wasm32-unknown-unknown -o dist/wasm-smoke.wasm
-    tools/size-check.sh dist/wasm-smoke.wasm
+    # Build every unique artifact named by a frozen entry in size-budget.json.
+    for artifact in dist/wasm-smoke.wasm dist/web-probe.wasm dist/web-scene.wasm \
+                    dist/web-gltf.wasm dist/web-colossus.wasm; do
+      case "$artifact" in
+        dist/wasm-smoke.wasm)
+          "$BLOOD" build wasm_smoke.main --release \
+              --target wasm32-unknown-unknown -o "$artifact" ;;
+        dist/web-*)
+          ex="examples/$(basename "$artifact" .wasm)"
+          "$BLOOD" build "$ex" --emit cdylib --release \
+              --target wasm32-unknown-unknown -o "$artifact" ;;
+        *) echo "ci.sh wasm: no build recipe for $artifact" >&2; exit 1 ;;
+      esac
+    done
+    # Additional wasm compile-only probes (not in size-budget.json).
     "$BLOOD" build blood3d.spikes.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
     "$BLOOD" build blood3d.scene.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-scene-probe.wasm
+    # Enforce every frozen entry against its declared artifact (B-WASM-BASE,
+    # B-WASM-HELLO, B-WASM-CORE, B-WASM-GLTF, B-WASM-GLTF-EXT, B-WASM-P1,
+    # B-WASM-PLAYGROUND).
+    rows=$(mktemp)
+    trap 'rm -f "$rows"' EXIT INT TERM
+    python3 - "$rows" <<'PY'
+import json, sys
+entries = json.load(open("size-budget.json", encoding="utf-8"))["entries"]
+with open(sys.argv[1], "w", encoding="utf-8") as out:
+    for e in entries:
+        print(e["id"], e["artifact"], file=out)
+PY
+    while read -r id artifact; do
+      tools/size-check.sh --id "$id" "$artifact"
+    done < "$rows"
     ;;
   *) echo "usage: tools/ci.sh native|wasm" >&2; exit 2 ;;
 esac

@@ -85,7 +85,7 @@ pub enum CameraError {
     InvalidProjection
 }
 
-/// Stable diagnostic code of `e`: `B3D-0015`.
+/// Stable diagnostic code of `e`: `B3D-0069`.
 pub fn CameraError.b3d_id(e: CameraError) -> str {
     match e {
         .InvalidProjection => "B3D-0069",
@@ -98,7 +98,7 @@ const FLAG_NEGATIVE_ONE_TO_ONE: u32 = 1u32
 /// A camera: its projection, the three matrices the renderer needs and the
 /// revision that tells it when to re-upload them.
 ///
-/// The layout is final in M2 (`LAYOUT_VERSION = 1`, 232 B, ceiling 256 B):
+/// The layout is final in M2 (`LAYOUT_VERSION = 1`, 228 B, ceiling 256 B):
 /// `Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
 @repr(C)
 pub struct Camera {

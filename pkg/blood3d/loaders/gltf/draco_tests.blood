@@ -48,6 +48,18 @@ test "LD-04: corrupt or truncated Draco prefixes fail with B3D-0064" {
     assert r2 == "B3D-0064"
 }
 
+test "audit-1: a 20-byte Draco prefix fails with B3D-0064 instead of trapping" {
+    let short = [68u8, 82u8, 65u8, 67u8, 79u8,
+                 210u8, 0u8, 0u8, 0u8,
+                 0u8, 0u8, 0u8, 0u8,
+                 3u8, 0u8, 0u8, 0u8,
+                 36u8, 0u8, 0u8]
+    assert short.len() == 20u64
+    let got = try { let _ = parse_draco_header(short)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0064"
+}
+
 test "LD-04: DracoBinding names the FFI surface the host must provide" {
     let b = DracoBinding.default()
     assert b.decode_symbol == "b3d_draco_decode_mesh"

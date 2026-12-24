@@ -208,9 +208,9 @@ The sixteen floats of `m`, column-major, as an owned array.
 
 Uploads the frame and replays it on the GPU, returning what it drew.
 
-The resources it creates are released before it returns, so a measurement
-loop can call it per frame without leaking; a real host would cache them,
-which is what `blood3d.render.gpu` already plans.
+The host caches buffers and programs by Blood's logical ids and keeps them
+until `Gl.destroy_session` releases the session's resources, so a
+measurement loop can call it per frame without recompiling or leaking.
 
 ### `pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand], clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError }`
 
@@ -219,7 +219,9 @@ directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
 
 Commands carry 0-based logical ids from `GpuResources`; each bind resolves
 its id to the 1-based JS handle with `Gl.map_resource` before touching the
-driver, so id `0` never produces `undefined` on the host.
+driver, so id `0` never produces `undefined` on the host. The whole tape is
+validated, and `cur_prog != 0` is required, before `begin_frame` opens a
+frame; `end_frame` is then called unconditionally on that open frame.
 
 ### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
 

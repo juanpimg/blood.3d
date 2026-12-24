@@ -41,6 +41,7 @@ layout(location = 2) in vec4 m_col0;
 layout(location = 3) in vec4 m_col1;
 layout(location = 4) in vec4 m_col2;
 layout(location = 5) in vec4 m_col3;
+layout(location = 7) in vec2 uv;
 uniform mat4 view_proj;
 uniform mat4 light_view_proj;
 out vec3 v_normal;

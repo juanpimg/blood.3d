@@ -61,7 +61,10 @@ fn vertices_prop() -> Vec<u8> {
 }
 
 fn indices_prop() -> Vec<u8> {
-    let vals = [0i32, 1i32, -3i32, 1i32, 2i32, 3i32, -1i32]
+    indices_prop_vals([0i32, 1i32, -3i32, 1i32, 2i32, 3i32, -1i32])
+}
+
+fn indices_prop_vals(vals: [i32]) -> Vec<u8> {
     let out: Vec<u8> = Vec.new()
     out.push(105u8) // 'i'
     push_u32_fbx(mut out, vals.len().to_u32())
@@ -75,25 +78,27 @@ fn indices_prop() -> Vec<u8> {
     out
 }
 
-fn fbx_sample() -> Vec<u8> {
+fn fbx_sample() -> Vec<u8> { fbx_sample_v(7500u32, 13u64) }
+
+fn fbx_sample_v(version: u32, null_size: u64) -> Vec<u8> {
     let out: Vec<u8> = Vec.new()
     let magic = std.bytes.of_str("Kaydara FBX Binary  \0\x1a\0")
     let i = 0u64
     while i < magic.len() { out.push(magic[i]); i += 1u64 }
-    push_u32_fbx(mut out, 7500u32)
+    push_u32_fbx(mut out, version)
     let empty: Vec<u8> = Vec.new()
     let objects = begin_node(mut out, "Objects", empty.view_of(), 0u64)
     let geom = begin_node(mut out, "Geometry", empty.view_of(), 0u64)
     let v = vertices_prop()
     let vnode = begin_node(mut out, "Vertices", v.view_of(), 1u64)
-    end_node(mut out, vnode, 13u64)
+    end_node(mut out, vnode, null_size)
     let idx = indices_prop()
     let inode = begin_node(mut out, "PolygonVertexIndex", idx.view_of(), 1u64)
-    end_node(mut out, inode, 13u64)
-    end_node(mut out, geom, 13u64)
-    end_node(mut out, objects, 13u64)
+    end_node(mut out, inode, null_size)
+    end_node(mut out, geom, null_size)
+    end_node(mut out, objects, null_size)
     let i = 0u64
-    while i < 13u64 { out.push(0u8); i += 1u64 }
+    while i < null_size { out.push(0u8); i += 1u64 }
     out
 }
 
@@ -164,5 +169,57 @@ test "LD-09: compressed FBX arrays are refused, not silently dropped" {
     broken[p + 5u64] = 1u8 // compressed array encoding
     let r = try { decode_fbx_mesh(broken.view_of())?; "" } catch { e => e.b3d_id() }
     assert r == "B3D-0059"
+}
+
+test "LD-09: null footer of 25+ bytes terminates the top-level node tree" {
+    let data = fbx_sample()
+    let i = 0u64
+    while i < 30u64 { data.push(0u8); i += 1u64 }
+    let doc = parse_fbx(data.view_of())?
+    assert doc.version == 7500u32
+    assert doc.nodes.len() == 1u64
+    assert doc.nodes[0u64].name == "Objects"
+}
+
+test "LD-09: FBX 7.4 nested nodes use a 9-byte null terminator" {
+    let data = fbx_sample_v(7400u32, 9u64)
+    let doc = parse_fbx(data.view_of())?
+    assert doc.version == 7400u32
+    assert doc.nodes.len() == 1u64
+    assert doc.nodes[0u64].children.len() == 1u64
+    let mesh = decode_fbx_mesh(data.view_of())?
+    assert mesh.positions.len() == 12u64
+    assert mesh.indices.len() == 9u64
+}
+
+fn fbx_doc_with_indices(vals: [i32]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let magic = std.bytes.of_str("Kaydara FBX Binary  \0\x1a\0")
+    let i = 0u64
+    while i < magic.len() { out.push(magic[i]); i += 1u64 }
+    push_u32_fbx(mut out, 7500u32)
+    let empty: Vec<u8> = Vec.new()
+    let objects = begin_node(mut out, "Objects", empty.view_of(), 0u64)
+    let geom = begin_node(mut out, "Geometry", empty.view_of(), 0u64)
+    let v = vertices_prop()
+    let vnode = begin_node(mut out, "Vertices", v.view_of(), 1u64)
+    end_node(mut out, vnode, 13u64)
+    let idx = indices_prop_vals(vals)
+    let inode = begin_node(mut out, "PolygonVertexIndex", idx.view_of(), 1u64)
+    end_node(mut out, inode, 13u64)
+    end_node(mut out, geom, 13u64)
+    end_node(mut out, objects, 13u64)
+    let i = 0u64
+    while i < 13u64 { out.push(0u8); i += 1u64 }
+    out
+}
+
+test "LD-09: i32.MIN and out-of-range polygon indices return typed errors" {
+    let min_doc = fbx_doc_with_indices([std.i32.MIN, 1i32, -3i32])
+    let r1 = try { let _ = decode_fbx_mesh(min_doc.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0058"
+    let oor_doc = fbx_doc_with_indices([0i32, 1i32, 99i32, -1i32])
+    let r2 = try { let _ = decode_fbx_mesh(oor_doc.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0058"
 }
 
