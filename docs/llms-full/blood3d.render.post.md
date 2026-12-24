@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 27 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 32 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -186,3 +186,32 @@ from a linear depth buffer (`width * height`).
 ### `pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams)`
 
 Applies bright extraction, separable box blur, and additive composite onto `dst`.
+
+## `pkg/blood3d/render/post/p2_passes.blood`
+
+### `pub struct ColorGradingParams`
+
+Color grading parameters (`ColorGrading` / `BrightnessContrastShader` / `LUTPass`).
+
+**Miembros:**
+
+- `brightness`: Additive brightness offset.
+- `contrast`: Contrast multiplier around mid-gray `0.5`.
+- `exposure`: Linear exposure multiplier.
+- `saturation`: Saturation multiplier (`0` = grayscale, `1` = unchanged).
+
+### `pub fn color_grade_pass(src: HdrBuffer, mut dst: HdrBuffer, params: ColorGradingParams)`
+
+Applies deterministic color grading from `src` into `dst`.
+
+### `pub fn film_grain_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32, seed: u32)`
+
+Adds deterministic seeded film grain (`FilmShader`).
+
+### `pub fn pixelate_pass(src: HdrBuffer, mut dst: HdrBuffer, pixel_size: u32)`
+
+Pixelates `src` into `pixel_size x pixel_size` blocks (`RenderPixelatedPass`).
+
+### `pub fn rgb_shift_pass(src: HdrBuffer, mut dst: HdrBuffer, offset_px: i32)`
+
+Applies horizontal RGB chromatic aberration (`RGBShiftShader` / `DigitalGlitch`).

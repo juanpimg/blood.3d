@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 210 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 214 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1039,6 +1039,25 @@ Two-element array of `v`.
 ### `pub fn vec3_to_array(v: math.Vec3) -> [f32; 3]`
 
 Three-element array of `v`.
+
+## `pkg/blood3d/geometry/p2_geoms.blood`
+
+### `pub fn clamp_bevel_radius(size: [f32; 3], radius: f32) -> f32`
+
+Computes the rounded-box corner radius offset clamped to half the smallest extent (`RoundedBoxGeometry`).
+
+### `pub fn lathe_vertices(profile: [[f32; 2]], segments: u32) -> Vec<[f32; 3]>`
+
+Revolves a 2D `(radius, y)` profile around `+Y` producing `(segments + 1) * profile.len()`
+3D ring vertices (`LatheGeometry`).
+
+### `pub fn tube_ring_count(path_points: u64, radial_segments: u32) -> u64`
+
+Generates circular cross-section ring vertices along a polyline (`TubeGeometry`).
+
+### `pub fn wireframe_edges(indices: [u32]) -> Vec<(u32, u32)>`
+
+Generates all unique wireframe edge endpoint pairs of a triangle index list (`WireframeGeometry`).
 
 ## `pkg/blood3d/geometry/shape_utils.blood`
 

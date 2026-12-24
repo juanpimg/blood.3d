@@ -15,7 +15,46 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 10 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 17 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/loaders/formats/ascii_extras.blood`
+
+### `pub struct SplatRecord`
+
+One decoded 32-byte Gaussian splat record (`SPLATLoader`).
+
+**Miembros:**
+
+- `color`: RGBA8 color.
+- `position`: World-space center `(x, y, z)`.
+- `rotation`: Quantized quaternion `(w, x, y, z)`.
+- `scale`: Anisotropic scale `(sx, sy, sz)`.
+
+### `pub fn count_3mf_mesh_elements(xml: str) -> (u32, u32)`
+
+Counts `<vertex` and `<triangle` XML mesh tags in a 3MF model stream (`3MFLoader`, slot `LD-16`).
+
+### `pub fn count_svg_commands(d: str) -> u32`
+
+Counts path commands (`M`, `L`, `H`, `V`, `Z`) in an SVG path `d` string (`SVGLoader`).
+
+### `pub fn parse_splat_records(bytes: [u8]) -> Vec<SplatRecord>`
+
+Decodes tightly packed 32-byte `.splat` records (`SPLATLoader`).
+
+## `pkg/blood3d/loaders/formats/exporters.blood`
+
+### `pub fn export_ply_ascii(mesh: LoadedMesh) -> str`
+
+Exports a `LoadedMesh` as ASCII PLY (`PLYExporter`).
+
+### `pub fn export_stl_ascii(mesh: LoadedMesh, name: str) -> str`
+
+Exports a `LoadedMesh` as ASCII STL (`STLExporter`).
+
+### `pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8>`
+
+Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).
 
 ## `pkg/blood3d/loaders/formats/obj.blood`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 49 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 52 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -130,6 +130,28 @@ one the value is held, which is what glTF specifies.
 ### `pub fn Track.validate(track: Track, index: u32) -> Option<AnimError>`
 
 Validates one track's shape, so a bad clip fails at load and not mid-frame.
+
+## `pkg/blood3d/animation/ik.blood`
+
+### `pub struct IkJoint`
+
+Joint constraint for a planar 2D/3D Cyclic Coordinate Descent IK chain (`CCDIKSolver`).
+
+**Miembros:**
+
+- `angle`: Local angle in radians around the chain's hinge axis.
+- `length`: Segment length to the next joint.
+- `max_angle`: Maximum allowed angle in radians.
+- `min_angle`: Minimum allowed angle in radians.
+
+### `pub fn ik_end_effector(joints: [IkJoint]) -> [f32; 2]`
+
+Computes the world-space 2D end-effector position of `joints`.
+
+### `pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32)`
+
+Runs deterministic Cyclic Coordinate Descent IK iterations in place toward `target`
+(`CCDIKSolver`).
 
 ## `pkg/blood3d/animation/runtime.blood`
 

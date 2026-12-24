@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/core/AGENTS.md](../../pkg/blood3d/core/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 61 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 75 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/core/arena.blood`
 
@@ -201,6 +201,90 @@ Builds a handle from a slot index and a generation.
 
 The empty handle: it names no slot. It is only valid for `is_none` and as a
 placeholder.
+
+## `pkg/blood3d/core/math_ext.blood`
+
+### `pub struct Box2`
+
+Axis-aligned 2D bounding box (`Box2`).
+
+**Miembros:**
+
+- `max`: Maximum `(x, y)` corner.
+- `min`: Minimum `(x, y)` corner.
+
+### `pub fn Box2.contains(b: Box2, p: [f32; 2]) -> bool`
+
+True when `p` lies inside `[b.min, b.max]`.
+
+### `pub fn Box2.expand(mut b: Box2, p: [f32; 2])`
+
+Expands `b` to include point `p`.
+
+### `pub fn Box2.size(b: Box2) -> [f32; 2]`
+
+Width and height of `b`.
+
+### `pub struct Cylindrical`
+
+Cylindrical coordinates `(radius, theta, y)` (`Cylindrical`).
+
+**Miembros:**
+
+- `radius`: Radial distance from the Y axis.
+- `theta`: Azimuthal angle around Y in radians.
+- `y`: Vertical height along Y.
+
+### `pub fn Cylindrical.to_cartesian(c: Cylindrical) -> [f32; 3]`
+
+Converts cylindrical coordinates to Cartesian `(x, y, z)`.
+
+### `pub struct Line3`
+
+3D finite line segment `[start, end]` (`Line3`).
+
+**Miembros:**
+
+- `end`: End point.
+- `start`: Start point.
+
+### `pub fn Line3.closest_point(line: Line3, point: [f32; 3]) -> [f32; 3]`
+
+Closest point on the finite segment `line` to `point`.
+
+### `pub fn Line3.length(line: Line3) -> f32`
+
+Length of `line`.
+
+### `pub struct Spherical`
+
+Spherical coordinates `(radius, phi, theta)` (`Spherical`).
+
+**Miembros:**
+
+- `phi`: Polar angle from `+Y` in radians.
+- `radius`: Radial distance from the origin.
+- `theta`: Azimuthal angle around Y in radians.
+
+### `pub fn Spherical.to_cartesian(s: Spherical) -> [f32; 3]`
+
+Converts spherical coordinates to Cartesian `(x, y, z)`.
+
+### `pub struct SphericalHarmonics3`
+
+9-band RGB spherical harmonics irradiance probe (`SphericalHarmonics3`).
+
+**Miembros:**
+
+- `coeffs`: Packed RGB coefficients (`9 * 3 = 27` floats).
+
+### `pub fn SphericalHarmonics3.get_irradiance(sh: SphericalHarmonics3, n: [f32; 3]) -> [f32; 3]`
+
+Evaluates diffuse irradiance along unit normal `n`.
+
+### `pub fn SphericalHarmonics3.zero() -> SphericalHarmonics3`
+
+Zero-initialized `SphericalHarmonics3`.
 
 ## `pkg/blood3d/core/mathdet.blood`
 

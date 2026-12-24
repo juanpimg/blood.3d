@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 294 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 307 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -246,6 +246,63 @@ layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
 
 - `Orthographic`: Orthographic projection.
 - `Perspective`: Perspective projection.
+
+## `pkg/blood3d/scene/cameras_ext.blood`
+
+### `pub struct ArrayCamera`
+
+Collection of sub-cameras rendered into partitioned viewports (`ArrayCamera`).
+
+### `pub fn ArrayCamera.add_view(mut ac: ArrayCamera, view: SubCameraView)`
+
+Adds a sub-camera viewport.
+
+### `pub fn ArrayCamera.len(ac: ArrayCamera) -> u64`
+
+Number of sub-camera viewports.
+
+### `pub fn ArrayCamera.new() -> ArrayCamera`
+
+Creates an empty `ArrayCamera`.
+
+### `pub struct RectAreaLight`
+
+Rectangular area light descriptor (`RectAreaLight`).
+
+**Miembros:**
+
+- `color`: Linear RGB color.
+- `height`: Emitter height in world units.
+- `intensity`: Intensity multiplier.
+- `width`: Emitter width in world units.
+
+### `pub fn RectAreaLight.power(l: RectAreaLight) -> f32`
+
+Luminous power estimate (`intensity * area`).
+
+### `pub struct StereoCamera`
+
+Stereoscopic camera pair descriptor (`StereoCamera`).
+
+**Miembros:**
+
+- `aspect`: Camera aspect ratio.
+- `eye_sep`: Inter-ocular separation distance in world units.
+
+### `pub fn StereoCamera.eye_offsets(sc: StereoCamera) -> (f32, f32)`
+
+Left and right eye X-axis offsets from the camera center.
+
+### `pub struct SubCameraView`
+
+Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
+
+**Miembros:**
+
+- `height`: Viewport height in normalized `[0, 1]`.
+- `width`: Viewport width in normalized `[0, 1]`.
+- `x`: Viewport X origin in normalized `[0, 1]`.
+- `y`: Viewport Y origin in normalized `[0, 1]`.
 
 ## `pkg/blood3d/scene/distance_mat.blood`
 
@@ -1331,6 +1388,35 @@ Recomputes the dirty world matrices and returns how many.
 ### `pub fn Scene.user_data(s: Scene, id: NodeId) -> Option<view UserData>`
 
 Borrows the user data of node `id`.
+
+## `pkg/blood3d/scene/spatial.blood`
+
+### `pub struct OptimizerStats`
+
+Summary metrics reported by a scene draw-call optimization pass (`SceneOptimizer`).
+
+**Miembros:**
+
+- `draws_after`: Output draw count after merging by material.
+- `draws_before`: Input mesh/draw count before merging.
+- `unique_materials`: Unique materials encountered.
+
+### `pub struct SpatialAudioGain`
+
+Spatial audio listener and attenuation result (`AudioListener` / `PositionalAudio`).
+
+**Miembros:**
+
+- `gain`: Distance attenuation factor in `[0, 1]`.
+- `pan`: Stereo pan in `[-1, 1]` (`-1` = left, `+1` = right).
+
+### `pub fn compute_spatial_audio(source_pos: [f32; 3], listener_pos: [f32; 3], listener_right: [f32; 3], ref_distance: f32, rolloff: f32) -> SpatialAudioGain`
+
+Evaluates inverse-distance attenuation and stereo pan relative to a listener.
+
+### `pub fn estimate_optimized_draws(material_ids: [u32]) -> OptimizerStats`
+
+Counts unique material ids to estimate post-batching draw calls (`SceneOptimizer`).
 
 ## `pkg/blood3d/scene/store.blood`
 

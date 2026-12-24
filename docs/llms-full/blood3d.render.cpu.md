@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 204 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 214 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -628,6 +628,63 @@ Evaluates a procedural matcap shading response (`MeshMatcapMaterial`).
 
 Evaluates shadow-catcher shading (`Mesh` with `ShadowMaterial`):
 fully transparent where lit, colored alpha `(1 - visibility) * opacity` where shadowed.
+
+## `pkg/blood3d/render/cpu/p2_shadows.blood`
+
+### `pub struct VsmMoments`
+
+First and second depth moments `(E[z], E[z^2])` for Variance Shadow Mapping (`VSMShadowMap`).
+
+**Miembros:**
+
+- `mean`: Mean occluder depth.
+- `mean_sq`: Mean squared occluder depth.
+
+### `pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32>`
+
+Computes practical Cascaded Shadow Map split depths (`CSM`).
+
+Blends logarithmic and uniform splits using `lambda` in `[0, 1]`.
+
+### `pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32, min_variance: f32) -> f32`
+
+Evaluates Chebyshev's upper bound visibility in `[0, 1]` for `VSMShadowMap`.
+
+## `pkg/blood3d/render/cpu/p3_pipeline.blood`
+
+### `pub struct MeshletDesc`
+
+Descriptor for one GPU meshlet cluster (`MeshletDrawingPipeline`).
+
+**Miembros:**
+
+- `tri_count`: Number of triangles in this meshlet (`<= max_tris`).
+- `tri_offset`: First triangle index in the source index buffer.
+
+### `pub fn bitonic_sort_u32(mut data: [u32])`
+
+Deterministic ascending bitonic sort for power-of-two `u32` slices (`BitonicSort`).
+
+### `pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc>`
+
+Partitions `total_triangles` into contiguous meshlet descriptors (`MeshletDrawingPipeline`).
+
+### `pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32>`
+
+Computes the exclusive prefix sum of `values` (`PrefixSum`).
+
+### `pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32>`
+
+Maps 3D froxel coordinates `(x, y, z)` to a flat light-cluster index (`ClusteredLighting`).
+
+### `pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32`
+
+Packs `(instance_id, triangle_id)` into a 32-bit visibility buffer ID
+(`VisibilityBufferDrawingPipeline`: 16-bit instance, 16-bit triangle).
+
+### `pub fn unpack_vis_id(packed: u32) -> (u16, u16)`
+
+Unpacks a 32-bit visibility buffer ID into `(instance_id, triangle_id)`.
 
 ## `pkg/blood3d/render/cpu/pipeline.blood`
 

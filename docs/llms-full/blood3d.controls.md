@@ -15,7 +15,38 @@
 
 Contexto local: [pkg/blood3d/controls/AGENTS.md](../../pkg/blood3d/controls/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 59 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 63 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/controls/arcball.blood`
+
+### `pub struct TransformControlState`
+
+Pure state machine for `TransformControls` (no DOM listeners).
+
+**Miembros:**
+
+- `dragging`: True while dragging a handle.
+- `mode`: Active manipulation mode.
+- `snap`: Optional snap increment (`0` disables snapping).
+
+### `pub fn TransformControlState.apply_snap(st: TransformControlState, value: f32) -> f32`
+
+Applies optional grid snapping to `value`.
+
+### `pub enum TransformMode`
+
+Manipulation mode for `TransformControls`.
+
+**Miembros:**
+
+- `Rotate`: Rotate around active axes.
+- `Scale`: Scale along active axes.
+- `Translate`: Translate along active axes.
+
+### `pub fn arcball_project(x: f32, y: f32) -> [f32; 3]`
+
+Projects screen coordinate `(x, y)` in `[-1, 1]` onto the unit virtual trackball
+hemisphere (`ArcballControls`).
 
 ## `pkg/blood3d/controls/extra.blood`
 

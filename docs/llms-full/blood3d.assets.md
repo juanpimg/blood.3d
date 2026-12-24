@@ -15,7 +15,56 @@
 
 Contexto local: [pkg/blood3d/assets/AGENTS.md](../../pkg/blood3d/assets/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 26 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 35 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/assets/pool.blood`
+
+### `pub struct LoadingProgress`
+
+Deterministic loading progress tracker (`LoadingScreen`).
+
+**Miembros:**
+
+- `failed`: Items that failed.
+- `loaded`: Items completed so far.
+- `total`: Total items scheduled.
+
+### `pub fn LoadingProgress.fraction(p: LoadingProgress) -> f32`
+
+Normalized completion fraction in `[0, 1]`.
+
+### `pub struct WorkerQueue`
+
+Deterministic bounded FIFO work queue descriptor (`WorkerPool`).
+
+**Miembros:**
+
+- `completed`: Total completed job count.
+- `concurrency`: Maximum concurrent workers configured.
+
+### `pub fn WorkerQueue.enqueue(mut q: WorkerQueue, job_id: u32)`
+
+Enqueues a job id.
+
+### `pub fn WorkerQueue.len(q: WorkerQueue) -> u64`
+
+Number of queued jobs remaining.
+
+### `pub fn WorkerQueue.new(concurrency: u32) -> WorkerQueue`
+
+Creates a `WorkerQueue` with `concurrency` slots.
+
+### `pub fn WorkerQueue.next_job(mut q: WorkerQueue) -> Option<u32>`
+
+Dequeues the next job id in FIFO order.
+
+### `pub fn ease_in_out_cubic(t: f32) -> f32`
+
+Cubic ease-in-out interpolation in `[0, 1]` (`tween`).
+
+### `pub fn tween_lerp(from: f32, to: f32, t: f32) -> f32`
+
+Evaluates a scalar tween from `from` to `to` at normalized `t`.
 
 ## `pkg/blood3d/assets/store.blood`
 
