@@ -1,0 +1,318 @@
+namespace blood3d.animation
+
+/// Typed id of a clip inside one clip list.
+@derive(Copy, Eq, Hash, Show)
+pub struct ClipId {
+    /// Index in the clip table.
+    pub index: u32
+}
+
+/// How an `Action` behaves when its time reaches a clip boundary.
+@derive(Copy, Eq, Show)
+pub enum LoopMode {
+    /// Stop at `duration` (or `0` when playing backwards).
+    Once
+    /// Wrap around seamlessly.
+    Repeat
+    /// Bounce back and forth between `0` and `duration`.
+    PingPong
+}
+
+/// Playback state of one clip inside a `PoseMixer`.
+@derive(Copy, Eq, Show)
+pub struct Action {
+    /// Which clip this action plays.
+    pub clip: ClipId
+    /// Current playback time in seconds (`[0, duration]`).
+    pub time: f32
+    /// Blend weight (`>= 0`).
+    pub weight: f32
+    /// Playback speed multiplier (negative reverses playback, zero pauses).
+    pub time_scale: f32
+    /// Boundary behavior.
+    pub loop_mode: LoopMode
+    /// Hold the last frame when a `Once` action finishes instead of marking it inactive.
+    pub clamp_when_finished: bool
+    /// Add this action's delta on top of base poses instead of averaging.
+    pub additive: bool
+    /// Pause playback without losing time or weight.
+    pub paused: bool
+    /// True once a `Once` action hits its end.
+    pub finished: bool
+}
+
+/// Default looping action playing `clip` at full weight and normal speed.
+pub fn Action.new(clip: ClipId) -> Action {
+    Action {
+        clip,
+        time: 0.0f32,
+        weight: 1.0f32,
+        time_scale: 1.0f32,
+        loop_mode: LoopMode.Repeat,
+        clamp_when_finished: false,
+        additive: false,
+        paused: false,
+        finished: false,
+    }
+}
+
+/// Advances `a` by `dt` seconds for a clip of length `duration`.
+///
+/// Non-finite or negative `dt`, paused actions, and non-positive durations are
+/// ignored so bad inputs never poison the pose.
+pub fn Action.advance(mut a: Action, dt: f32, duration: f32) {
+    if a.paused || a.finished { return }
+    if !finite(dt) || dt < 0.0f32 { return }
+    if !finite(duration) || duration <= 0.0f32 { return }
+    let next = a.time + dt * a.time_scale
+    match a.loop_mode {
+        .Once => {
+            if next >= duration {
+                a.time = duration
+                a.finished = true
+            } else if next <= 0.0f32 && a.time_scale < 0.0f32 {
+                a.time = 0.0f32
+                a.finished = true
+            } else {
+                a.time = if next < 0.0f32 { 0.0f32 } else { next }
+            }
+        }
+        .Repeat => {
+            if next >= duration || next < 0.0f32 {
+                let shifted = next - duration * (next / duration).to_i32().to_f32()
+                a.time = if shifted < 0.0f32 { shifted + duration } else { shifted }
+            } else {
+                a.time = next
+            }
+        }
+        .PingPong => {
+            let period = duration * 2.0f32
+            let m = next
+            if m >= period || m < 0.0f32 {
+                let shifted = m - period * (m / period).to_i32().to_f32()
+                m = if shifted < 0.0f32 { shifted + period } else { shifted }
+            }
+            a.time = if m > duration { period - m } else { m }
+        }
+    }
+}
+
+/// Linear crossfade between two action slots inside a `PoseMixer`.
+@derive(Copy, Eq, Show)
+pub struct Crossfade {
+    /// Slot fading out.
+    pub from: u32
+    /// Slot fading in.
+    pub to: u32
+    /// Elapsed fade time in seconds.
+    pub elapsed: f32
+    /// Total fade duration in seconds.
+    pub duration: f32
+}
+
+/// A deterministic event marker inside a clip (no callbacks: D-03).
+@derive(Copy, Eq, Show)
+pub struct EventMarker {
+    /// Time in seconds when the event fires.
+    pub time: f32
+    /// Caller-defined event id.
+    pub id: u32
+}
+
+/// Appends the ids of markers crossed in `(prev_time, next_time]` into `out`.
+///
+/// Reuses `out`'s existing capacity so steady frames allocate nothing.
+pub fn collect_markers(markers: [EventMarker], prev_time: f32, next_time: f32,
+                       mut out: Vec<u32>) {
+    out.clear()
+    let i = 0u64
+    while i < markers.len() {
+        let mk = markers[i]
+        if mk.time > prev_time && mk.time <= next_time {
+            out.push(mk.id)
+        }
+        i += 1u64
+    }
+}
+
+/// Multi-action animation mixer with zero allocations after warmup.
+pub struct PoseMixer {
+    /// Active action slots.
+    pub actions: Vec<Action>
+    /// Active crossfades.
+    pub fades: Vec<Crossfade>
+    /// Clock time accumulated in seconds.
+    pub elapsed: f32
+}
+
+/// Empty mixer with reserved capacities.
+pub fn PoseMixer.new(action_capacity: u64, fade_capacity: u64) -> PoseMixer {
+    PoseMixer {
+        actions: Vec.with_capacity<Action>(action_capacity),
+        fades: Vec.with_capacity<Crossfade>(fade_capacity),
+        elapsed: 0.0f32,
+    }
+}
+
+/// Registers an action and returns its slot index.
+pub fn PoseMixer.play(mut m: PoseMixer, action: Action) -> u32 {
+    let slot = m.actions.len().to_u32()
+    m.actions.push(action)
+    slot
+}
+
+/// Starts a linear crossfade from slot `from` to slot `to` over `duration`
+/// seconds.
+pub fn PoseMixer.crossfade(mut m: PoseMixer, from: u32, to: u32, duration: f32) {
+    if duration <= 0.0f32 || !finite(duration) {
+        if from.to_u64() < m.actions.len() { m.actions[from].weight = 0.0f32 }
+        if to.to_u64() < m.actions.len() { m.actions[to].weight = 1.0f32 }
+        return
+    }
+    m.fades.push(Crossfade { from, to, elapsed: 0.0f32, duration })
+}
+
+/// Advances all actions and crossfades by `dt` seconds without allocating.
+///
+/// `durations[clip.index]` gives each clip's length in seconds.
+pub fn PoseMixer.update(mut m: PoseMixer, dt: f32, durations: [f32]) {
+    if !finite(dt) || dt < 0.0f32 { return }
+    m.elapsed += dt
+    let i = 0u64
+    while i < m.actions.len() {
+        let a = m.actions[i]
+        let ci = a.clip.index.to_u64()
+        if ci < durations.len() {
+            Action.advance(mut a, dt, durations[ci])
+            m.actions[i] = a
+        }
+        i += 1u64
+    }
+    let f = 0u64
+    let write = 0u64
+    while f < m.fades.len() {
+        let fd = m.fades[f]
+        fd.elapsed += dt
+        let t = clamp01(fd.elapsed / fd.duration)
+        if fd.from.to_u64() < m.actions.len() {
+            let a_from = m.actions[fd.from]
+            a_from.weight = 1.0f32 - t
+            m.actions[fd.from] = a_from
+        }
+        if fd.to.to_u64() < m.actions.len() {
+            let a_to = m.actions[fd.to]
+            a_to.weight = t
+            m.actions[fd.to] = a_to
+        }
+        if t < 1.0f32 {
+            m.fades[write] = fd
+            write += 1u64
+        }
+        f += 1u64
+    }
+    m.fades.truncate(write)
+}
+
+/// Blends two pose samples using shortest-path nlerp for rotations and linear
+/// blending for vectors/weights.
+///
+/// `alpha == 0` preserves `a` exactly; `alpha == 1` produces `b` exactly.
+pub fn blend_sample(a: Sample, b: Sample, alpha: f32) -> Sample {
+    let t = clamp01(alpha)
+    let out = [0.0f32; 4]
+    if a.path == Path.Rotation {
+        let dot = a.value[0u64] * b.value[0u64] + a.value[1u64] * b.value[1u64]
+            + a.value[2u64] * b.value[2u64] + a.value[3u64] * b.value[3u64]
+        let sign = if dot < 0.0f32 { -1.0f32 } else { 1.0f32 }
+        let k = 0u64
+        while k < 4u64 {
+            out[k] = a.value[k] + (b.value[k] * sign - a.value[k]) * t
+            k += 1u64
+        }
+        normalize_quat(mut out)
+    } else {
+        let k = 0u64
+        while k < 4u64 {
+            out[k] = a.value[k] + (b.value[k] - a.value[k]) * t
+            k += 1u64
+        }
+    }
+    Sample { path: a.path, value: out }
+}
+
+/// Blends an additive sample onto a base sample scaled by `weight`.
+pub fn add_sample(base: Sample, delta: Sample, weight: f32) -> Sample {
+    let w = if finite(weight) { weight } else { 0.0f32 }
+    let out = [
+        base.value[0u64] + delta.value[0u64] * w,
+        base.value[1u64] + delta.value[1u64] * w,
+        base.value[2u64] + delta.value[2u64] * w,
+        base.value[3u64] + delta.value[3u64] * w,
+    ]
+    if base.path == Path.Rotation { normalize_quat(mut out) }
+    Sample { path: base.path, value: out }
+}
+
+/// Evaluates `m` over `clips` into pre-allocated `out` (one blended sample per
+/// track of the first base action, plus any additive actions).
+///
+/// Allocates zero bytes when `out` already has capacity for the tracks.
+pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample>) {
+    out.clear()
+    let total_weight = 0.0f32
+    let first = true
+    let i = 0u64
+    while i < m.actions.len() {
+        let a = m.actions[i]
+        let ci = a.clip.index.to_u64()
+        if ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            if !a.additive {
+                let c = clips[ci]
+                if first {
+                    let ti = 0u64
+                    while ti < c.tracks.len() {
+                        let v = [0.0f32; 4]
+                        let _ = Track.sample(c.tracks[ti], a.time, mut v)
+                        out.push(Sample { path: c.tracks[ti].path, value: v })
+                        ti += 1u64
+                    }
+                    total_weight = a.weight
+                    first = false
+                } else {
+                    let denom = total_weight + a.weight
+                    let alpha = if denom > 0.0f32 { a.weight / denom } else { 0.0f32 }
+                    let ti = 0u64
+                    while ti < c.tracks.len() && ti < out.len() {
+                        let v = [0.0f32; 4]
+                        if Track.sample(c.tracks[ti], a.time, mut v) {
+                            let b = Sample { path: c.tracks[ti].path, value: v }
+                            out[ti] = blend_sample(out[ti], b, alpha)
+                        }
+                        ti += 1u64
+                    }
+                    total_weight = denom
+                }
+            }
+        }
+        i += 1u64
+    }
+    if first { return }
+    let j = 0u64
+    while j < m.actions.len() {
+        let a = m.actions[j]
+        let ci = a.clip.index.to_u64()
+        if a.additive && ci < clips.len() && a.weight > 0.0f32 && (!a.finished || a.clamp_when_finished) {
+            let c = clips[ci]
+            let ti = 0u64
+            while ti < c.tracks.len() && ti < out.len() {
+                let v = [0.0f32; 4]
+                if Track.sample(c.tracks[ti], a.time, mut v) {
+                    let d = Sample { path: c.tracks[ti].path, value: v }
+                    out[ti] = add_sample(out[ti], d, a.weight)
+                }
+                ti += 1u64
+            }
+        }
+        j += 1u64
+    }
+}

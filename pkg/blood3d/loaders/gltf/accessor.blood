@@ -7,6 +7,8 @@ namespace blood3d.loaders.gltf
 struct Span {
     /// First byte of the data.
     start: u64
+    /// End byte of the owning bufferView.
+    end: u64
     /// Bytes per element (`0` is tightly packed).
     stride: u64
     /// Element count.
@@ -30,20 +32,57 @@ fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
             available: bin.len(),
         }
     }
+    let start = base + (acc.byteOffset ?? 0u64)
+    let end = base + view.byteLength
+    if start > end {
+        fail GltfError.AccessorOutOfRange {
+            accessor,
+            wanted: start,
+            available: end,
+        }
+    }
     Span {
-        start: base + (acc.byteOffset ?? 0u64),
+        start,
+        end,
         stride: view.byteStride ?? 0u64,
         count: acc.count,
         component: acc.componentType,
     }
 }
 
-/// Reads accessor `accessor` as `comp` floats per element (`3` or `2`).
+/// Validates that `count` elements of `width` bytes with `step` fit inside `s.end`.
+fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError } {
+    if s.count == 0u64 { return () }
+    let needed = (s.count - 1u64) * step + width
+    let available = s.end - s.start
+    if needed > available {
+        fail GltfError.AccessorOutOfRange {
+            accessor,
+            wanted: needed,
+            available,
+        }
+    }
+}
+
+/// Number of scalar components for a glTF accessor `type` string.
+fn component_count_of_type(t: str) -> u32 {
+    match t {
+        "SCALAR" => 1u32
+        "VEC2" => 2u32
+        "VEC3" => 3u32
+        "VEC4" => 4u32
+        "MAT4" => 16u32
+        _ => 1u32
+    }
+}
+
+/// Reads accessor `accessor` as `comp` floats per element.
 fn read_floats(raw: RawDoc, accessor: u32, bin: [u8], comp: u32) -> Vec<f32> fails { GltfError } {
     let s = span_of(raw, accessor, bin)?
     if s.component != 5126u32 { fail GltfError.UnsupportedComponent { component_type: s.component } }
-    let width = if comp == 3u32 { 12u64 } else { 8u64 }
+    let width = comp.to_u64() * 4u64
     let step = if s.stride == 0u64 { width } else { s.stride }
+    check_span_fit(accessor, s, width, step)?
     let out = Vec.with_capacity<f32>(s.count * comp.to_u64())
     let i = 0u64
     while i < s.count {
@@ -51,6 +90,84 @@ fn read_floats(raw: RawDoc, accessor: u32, bin: [u8], comp: u32) -> Vec<f32> fai
         let lane = 0u64
         while lane < comp.to_u64() {
             out.push(f32_at(bin, at + lane * 4u64))
+            lane += 1u64
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Reads `MAT4` accessor `accessor` into column-major `math.Mat4` values.
+fn read_mat4s(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<math.Mat4> fails { GltfError } {
+    let vals = read_floats(raw, accessor, bin, 16u32)?
+    let count = vals.len() / 16u64
+    let out = Vec.with_capacity<math.Mat4>(count)
+    let i = 0u64
+    while i < count {
+        let b = i * 16u64
+        out.push(math.Mat4.from_cols(
+            math.Vec4.new(vals[b], vals[b + 1u64], vals[b + 2u64], vals[b + 3u64]),
+            math.Vec4.new(vals[b + 4u64], vals[b + 5u64], vals[b + 6u64], vals[b + 7u64]),
+            math.Vec4.new(vals[b + 8u64], vals[b + 9u64], vals[b + 10u64], vals[b + 11u64]),
+            math.Vec4.new(vals[b + 12u64], vals[b + 13u64], vals[b + 14u64], vals[b + 15u64]),
+        ))
+        i += 1u64
+    }
+    out
+}
+
+/// Reads `JOINTS_0` (`VEC4` of `UNSIGNED_BYTE` 5121 or `UNSIGNED_SHORT` 5123).
+fn read_joints(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<u16> fails { GltfError } {
+    let s = span_of(raw, accessor, bin)?
+    if s.component != 5121u32 && s.component != 5123u32 {
+        fail GltfError.UnsupportedComponent { component_type: s.component }
+    }
+    let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
+    let width = elem * 4u64
+    let step = if s.stride == 0u64 { width } else { s.stride }
+    check_span_fit(accessor, s, width, step)?
+    let out = Vec.with_capacity<u16>(s.count * 4u64)
+    let i = 0u64
+    while i < s.count {
+        let at = s.start + i * step
+        let lane = 0u64
+        while lane < 4u64 {
+            if s.component == 5121u32 {
+                out.push(bin[at + lane].to_u16())
+            } else {
+                out.push(u16_at(bin, at + lane * 2u64))
+            }
+            lane += 1u64
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Reads `WEIGHTS_0` (`VEC4` of `FLOAT` 5126, normalized `u8` 5121, or `u16` 5123).
+fn read_weights(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<f32> fails { GltfError } {
+    let s = span_of(raw, accessor, bin)?
+    if s.component == 5126u32 {
+        return read_floats(raw, accessor, bin, 4u32)?
+    }
+    if s.component != 5121u32 && s.component != 5123u32 {
+        fail GltfError.UnsupportedComponent { component_type: s.component }
+    }
+    let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
+    let width = elem * 4u64
+    let step = if s.stride == 0u64 { width } else { s.stride }
+    check_span_fit(accessor, s, width, step)?
+    let out = Vec.with_capacity<f32>(s.count * 4u64)
+    let i = 0u64
+    while i < s.count {
+        let at = s.start + i * step
+        let lane = 0u64
+        while lane < 4u64 {
+            if s.component == 5121u32 {
+                out.push(bin[at + lane].to_f32() / 255.0f32)
+            } else {
+                out.push(u16_at(bin, at + lane * 2u64).to_f32() / 65535.0f32)
+            }
             lane += 1u64
         }
         i += 1u64
@@ -66,6 +183,7 @@ fn read_indices_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<u32> fails { Gl
     }
     let width = if s.component == 5123u32 { 2u64 } else { 4u64 }
     let step = if s.stride == 0u64 { width } else { s.stride }
+    check_span_fit(accessor, s, width, step)?
     let out = Vec.with_capacity<u32>(s.count)
     let i = 0u64
     while i < s.count {
@@ -73,20 +191,25 @@ fn read_indices_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<u32> fails { Gl
         if s.component == 5123u32 {
             out.push(u16_at(bin, at).to_u32())
         } else {
-            out.push(f32_at(bin, at).to_bits())
+            out.push(u32_at(bin, at))
         }
         i += 1u64
     }
     out
 }
 
-/// Little-endian `u32` at `at` reinterpreted as `f32`.
-fn f32_at(b: [u8], at: u64) -> f32 {
-    if at + 4u64 > b.len() { return 0.0f32 }
-    std.f32.from_bits(b[at].to_u32()
+/// Little-endian `u32` at `at`.
+fn u32_at(b: [u8], at: u64) -> u32 {
+    if at + 4u64 > b.len() { return 0u32 }
+    b[at].to_u32()
         | (b[at + 1u64].to_u32() << 8u32)
         | (b[at + 2u64].to_u32() << 16u32)
-        | (b[at + 3u64].to_u32() << 24u32))
+        | (b[at + 3u64].to_u32() << 24u32)
+}
+
+/// Little-endian `u32` at `at` reinterpreted as `f32`.
+fn f32_at(b: [u8], at: u64) -> f32 {
+    std.f32.from_bits(u32_at(b, at))
 }
 
 /// Little-endian `u16` at `at`.

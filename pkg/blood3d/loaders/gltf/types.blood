@@ -1,5 +1,14 @@
 namespace blood3d.loaders.gltf
 
+/// Position and optional normal deltas for one morph target.
+@derive(Eq)
+pub struct MorphTargetData {
+    /// Position deltas: three `f32` per vertex.
+    pub positions: Vec<f32>
+    /// Normal deltas: three `f32` per vertex (empty when absent).
+    pub normals: Vec<f32>
+}
+
 /// One primitive of a glTF mesh, decoded into flat arrays the renderer can use.
 ///
 /// Vertices are interleaved `position` (3 `f32`), `normal` (3) and `uv` (2), so
@@ -12,6 +21,12 @@ pub struct Primitive {
     pub indices: Vec<u32>
     /// Material this primitive uses (`-1` when it has none).
     pub material: i32
+    /// Skin joint indices: four `u16` per vertex (empty when unskinned).
+    pub joints: Vec<u16>
+    /// Skin joint weights: four `f32` per vertex (empty when unskinned).
+    pub weights: Vec<f32>
+    /// Morph targets attached to this primitive.
+    pub morph_targets: Vec<MorphTargetData>
 }
 
 /// A material as glTF describes it, narrowed to what blood.3d shades.
@@ -39,7 +54,7 @@ pub struct Material {
 @derive(Eq)
 pub struct ImageBytes {
     /// `0` for PNG, `1` for JPEG, `2` for anything else.
-    pub kind: u32,
+    pub kind: u32
     /// The file bytes exactly as they sit in the BIN chunk.
     pub bytes: Vec<u8>,
 }
@@ -66,6 +81,69 @@ pub struct Light {
     pub intensity: f32
 }
 
+/// One decoded glTF skin.
+@derive(Eq)
+pub struct SkinData {
+    /// Node indices in joint palette order.
+    pub joints: Vec<u32>
+    /// Inverse bind matrix per joint (identity when omitted in the file).
+    pub inverse_bind: Vec<math.Mat4>
+    /// Root skeleton node index (`-1` when absent).
+    pub skeleton: i32
+}
+
+/// Interpolation mode of one glTF animation channel.
+@derive(Copy, Eq, Show)
+pub enum AnimInterp {
+    /// Hold previous value (`STEP`).
+    Step
+    /// Linear interpolation (`LINEAR`).
+    Linear
+    /// Cubic Hermite spline (`CUBICSPLINE`).
+    CubicSpline
+}
+
+/// Property driven by one glTF animation channel.
+@derive(Copy, Eq, Show)
+pub enum AnimPath {
+    /// Node translation (`VEC3`).
+    Translation
+    /// Node rotation quaternion (`VEC4`).
+    Rotation
+    /// Node scale (`VEC3`).
+    Scale
+    /// Morph target weights (`SCALAR` array per keyframe).
+    Weights
+}
+
+/// One decoded glTF animation channel.
+@derive(Eq)
+pub struct AnimChannelData {
+    /// Target node index (`-1` when omitted).
+    pub target_node: i32
+    /// Animated property.
+    pub path: AnimPath
+    /// Interpolation mode.
+    pub interpolation: AnimInterp
+    /// Keyframe timestamps in seconds.
+    pub times: Vec<f32>
+    /// Packed keyframe output floats.
+    pub values: Vec<f32>
+    /// Components per value (1, 3, or 4).
+    pub components: u32
+}
+
+/// One decoded glTF animation clip.
+@derive(Eq)
+pub struct AnimClipData {
+    /// Clip name (empty when unnamed).
+    pub name: str
+    /// Maximum keyframe time in seconds.
+    pub duration: f32
+    /// Channels in file order.
+    pub channels: Vec<AnimChannelData>
+}
+
 /// One node of the file's scene graph, already resolved to world space.
 ///
 /// glTF stores a hierarchy; the loader flattens it because that is what a draw
@@ -74,6 +152,8 @@ pub struct Light {
 pub struct NodeDraw {
     /// Mesh index this node draws (`-1` for a group or a light).
     pub mesh: i32
+    /// Skin index this node uses (`-1` when unskinned).
+    pub skin: i32
     /// Column-major world matrix.
     pub world: math.Mat4
 }
@@ -92,6 +172,12 @@ pub struct Gltf {
     pub light_dir: [f32; 3]
     /// Encoded images, in file order.
     pub images: Vec<ImageBytes>
+    /// Skins, in file order.
+    pub skins: Vec<SkinData>
+    /// Animation clips, in file order.
+    pub animations: Vec<AnimClipData>
+    /// Default morph target weights per mesh (in `primitives` order).
+    pub mesh_weights: Vec<Vec<f32>>
 }
 
 /// An error of the loader, with the JSON path or byte offset that caused it.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 178 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 181 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -304,6 +304,31 @@ keeps it deterministic.
 ### `pub fn srgb_encode_u8(x: f32) -> u8`
 
 Encodes a linear channel to its sRGB 8-bit code, half up.
+
+## `pkg/blood3d/render/cpu/deform.blood`
+
+### `pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32], weights: [f32], mut out_positions: [f32])`
+
+Applies morph target position deltas into `out_positions` without allocating.
+
+`base_positions` is tightly packed XYZ (`vertex_count * 3`).
+`target_deltas` packs `target_count` consecutive buffers, each of length
+`vertex_count * 3`. `weights` supplies one weight per target.
+
+### `pub fn skin_mesh(base_positions: [f32], base_normals: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], mut out_positions: [f32], mut out_normals: [f32])`
+
+Skins tightly packed XYZ position and normal buffers with 4-bone LBS.
+
+Allocates zero bytes: callers supply `out_positions` and `out_normals` with
+at least `vertex_count * 3` elements.
+
+### `pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
+
+Applies 4-bone linear blend skinning to one position and normal.
+
+Out-of-range joint indices fall back to the identity matrix so malformed
+assets never trap or read out of bounds. Weights are normalized when their
+sum is positive and finite.
 
 ## `pkg/blood3d/render/cpu/draw.blood`
 

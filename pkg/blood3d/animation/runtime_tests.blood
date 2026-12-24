@@ -1,0 +1,169 @@
+namespace blood3d.animation
+
+test "anim runtime: once mode stops at duration and clamps" {
+    let a = Action {
+        clip: ClipId { index: 0u32 },
+        time: 0.0f32,
+        weight: 1.0f32,
+        time_scale: 1.0f32,
+        loop_mode: LoopMode.Once,
+        clamp_when_finished: true,
+        additive: false,
+        paused: false,
+        finished: false,
+    }
+    Action.advance(mut a, 1.5f32, 1.0f32)
+    assert a.time == 1.0f32
+    assert a.finished
+}
+
+test "anim runtime: pingpong bounces smoothly inside [0, duration]" {
+    let a = Action {
+        clip: ClipId { index: 0u32 },
+        time: 0.0f32,
+        weight: 1.0f32,
+        time_scale: 1.0f32,
+        loop_mode: LoopMode.PingPong,
+        clamp_when_finished: false,
+        additive: false,
+        paused: false,
+        finished: false,
+    }
+    Action.advance(mut a, 1.25f32, 1.0f32)
+    assert std.f32.abs(a.time - 0.75f32) < 0.0001f32
+    Action.advance(mut a, 1.0f32, 1.0f32)
+    assert std.f32.abs(a.time - 0.25f32) < 0.0001f32
+}
+
+test "anim runtime: crossfade blends weights from 1/0 to 0/1 and finishes" {
+    let m = PoseMixer.new(4u64, 2u64)
+    let idle = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let walk = Action.new(ClipId { index: 1u32 })
+    walk.weight = 0.0f32
+    let walk_slot = PoseMixer.play(mut m, walk)
+    PoseMixer.crossfade(mut m, idle, walk_slot, 1.0f32)
+
+    let durs: Vec<f32> = [2.0f32, 2.0f32]
+    PoseMixer.update(mut m, 0.5f32, durs.view_of())
+    assert std.f32.abs(m.actions[idle].weight - 0.5f32) < 0.0001f32
+    assert std.f32.abs(m.actions[walk_slot].weight - 0.5f32) < 0.0001f32
+    assert m.fades.len() == 1u64
+
+    PoseMixer.update(mut m, 0.5f32, durs.view_of())
+    assert std.f32.abs(m.actions[idle].weight - 0.0f32) < 0.0001f32
+    assert std.f32.abs(m.actions[walk_slot].weight - 1.0f32) < 0.0001f32
+    assert m.fades.len() == 0u64
+}
+
+test "anim runtime: blended sampling matches exact weight 0/1 and midpoint" {
+    let t0 = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let t1 = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [10.0f32, 0.0f32, 0.0f32, 10.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let clips: Vec<Clip> = [
+        Clip { name: "zero", duration: 1.0f32, tracks: [t0] },
+        Clip { name: "ten", duration: 1.0f32, tracks: [t1] },
+    ]
+    let m = PoseMixer.new(2u64, 1u64)
+    let a0 = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let a1 = Action.new(ClipId { index: 1u32 })
+    a1.weight = 1.0f32
+    let _ = PoseMixer.play(mut m, a1)
+    let buf: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert buf.len() == 1u64
+    assert std.f32.abs(buf[0u64].value[0u64] - 5.0f32) < 0.0001f32
+
+    m.actions[a0].weight = 0.0f32
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert std.f32.abs(buf[0u64].value[0u64] - 10.0f32) < 0.0001f32
+}
+
+test "anim runtime: additive layer adds scaled delta on top of base" {
+    let base_t = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [2.0f32, 0.0f32, 0.0f32, 2.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let add_t = Track {
+        path: .Translation,
+        interpolation: .Linear,
+        times: [0.0f32, 1.0f32],
+        values: [0.0f32, 4.0f32, 0.0f32, 0.0f32, 4.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let clips: Vec<Clip> = [
+        Clip { name: "base", duration: 1.0f32, tracks: [base_t] },
+        Clip { name: "add", duration: 1.0f32, tracks: [add_t] },
+    ]
+    let m = PoseMixer.new(2u64, 0u64)
+    let _ = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let layer = Action.new(ClipId { index: 1u32 })
+    layer.additive = true
+    layer.weight = 0.5f32
+    let _ = PoseMixer.play(mut m, layer)
+    let buf: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+    PoseMixer.sample_blended(m, clips.view_of(), mut buf)
+    assert std.f32.abs(buf[0u64].value[0u64] - 2.0f32) < 0.0001f32
+    assert std.f32.abs(buf[0u64].value[1u64] - 2.0f32) < 0.0001f32
+}
+
+test "anim runtime: event markers fire when crossed in (prev, next]" {
+    let markers: Vec<EventMarker> = [
+        EventMarker { time: 0.2f32, id: 1u32 },
+        EventMarker { time: 0.5f32, id: 2u32 },
+        EventMarker { time: 0.9f32, id: 3u32 },
+    ]
+    let fired: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    collect_markers(markers.view_of(), 0.2f32, 0.6f32, mut fired)
+    assert fired.len() == 1u64
+    assert fired[0u64] == 2u32
+}
+
+test "anim runtime: cubic spline matches analytical Hermite midpoint and endpoints" {
+    let track = Track {
+        path: .Scale,
+        interpolation: .CubicSpline,
+        times: [0.0f32, 2.0f32],
+        // (in, value, out) per key, 3 components per key.
+        values: [
+            0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,
+            1.0f32, 0.0f32, 0.0f32,  2.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,
+        ],
+        components: 3u32,
+    }
+    let out = [0.0f32; 4]
+    assert Track.sample(track, 0.0f32, mut out)
+    assert std.f32.abs(out[0u64] - 0.0f32) < 0.0001f32
+    assert Track.sample(track, 1.0f32, mut out)
+    // Exact linear function y(t)=t has slope 1, so Hermite reproduces 1.0.
+    assert std.f32.abs(out[0u64] - 1.0f32) < 0.0001f32
+    assert Track.sample(track, 2.0f32, mut out)
+    assert std.f32.abs(out[0u64] - 2.0f32) < 0.0001f32
+}
+
+test "anim runtime: mixer update allocates zero bytes in steady state" {
+    let m = PoseMixer.new(2u64, 2u64)
+    let _ = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let durs: Vec<f32> = [2.0f32]
+    assert alloc_free_mixer_update(mut m, durs.view_of()) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_mixer_update(mut m: PoseMixer, durs: [f32]) -> f32 {
+    PoseMixer.update(mut m, 0.016f32, durs)
+    m.elapsed
+}

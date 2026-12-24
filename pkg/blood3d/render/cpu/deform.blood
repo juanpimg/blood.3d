@@ -1,0 +1,139 @@
+namespace blood3d.render.cpu
+
+/// Applies morph target position deltas into `out_positions` without allocating.
+///
+/// `base_positions` is tightly packed XYZ (`vertex_count * 3`).
+/// `target_deltas` packs `target_count` consecutive buffers, each of length
+/// `vertex_count * 3`. `weights` supplies one weight per target.
+pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
+                             weights: [f32], mut out_positions: [f32]) {
+    let n = base_positions.len()
+    if out_positions.len() < n { return }
+    let i = 0u64
+    while i < n {
+        out_positions[i] = base_positions[i]
+        i += 1u64
+    }
+    let t = 0u64
+    while t < weights.len() {
+        let w = weights[t]
+        if w != 0.0f32 && std.f32.is_finite(w) {
+            let base = t * n
+            if base + n <= target_deltas.len() {
+                let k = 0u64
+                while k < n {
+                    out_positions[k] += target_deltas[base + k] * w
+                    k += 1u64
+                }
+            }
+        }
+        t += 1u64
+    }
+}
+
+/// Applies 4-bone linear blend skinning to one position and normal.
+///
+/// Out-of-range joint indices fall back to the identity matrix so malformed
+/// assets never trap or read out of bounds. Weights are normalized when their
+/// sum is positive and finite.
+pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
+                   weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
+    let wsum = weights[0u64] + weights[1u64] + weights[2u64] + weights[3u64]
+    if wsum <= 0.0f32 || !std.f32.is_finite(wsum) {
+        return (pos, nrm)
+    }
+    let inv = 1.0f32 / wsum
+    let px = 0.0f32
+    let py = 0.0f32
+    let pz = 0.0f32
+    let nx = 0.0f32
+    let ny = 0.0f32
+    let nz = 0.0f32
+    let lane = 0u64
+    while lane < 4u64 {
+        let w = weights[lane] * inv
+        if w != 0.0f32 {
+            let ji = joints[lane].to_u64()
+            let m = if ji < palette.len() { palette[ji] } else { math.Mat4.IDENTITY }
+            let tp = math.Mat4.mul_vec4(m, math.Vec4.new(pos.x, pos.y, pos.z, 1.0f32))
+            let tn = math.Mat4.mul_vec4(m, math.Vec4.new(nrm.x, nrm.y, nrm.z, 0.0f32))
+            px += tp.x * w
+            py += tp.y * w
+            pz += tp.z * w
+            nx += tn.x * w
+            ny += tn.y * w
+            nz += tn.z * w
+        }
+        lane += 1u64
+    }
+    let nlen2 = nx * nx + ny * ny + nz * nz
+    let out_n = if nlen2 > 0.0f32 && std.f32.is_finite(nlen2) {
+        let ninv = 1.0f32 / std.f32.sqrt(nlen2)
+        math.Vec3.new(nx * ninv, ny * ninv, nz * ninv)
+    } else {
+        nrm
+    }
+    (math.Vec3.new(px, py, pz), out_n)
+}
+
+/// Skins tightly packed XYZ position and normal buffers with 4-bone LBS.
+///
+/// Allocates zero bytes: callers supply `out_positions` and `out_normals` with
+/// at least `vertex_count * 3` elements.
+pub fn skin_mesh(base_positions: [f32], base_normals: [f32],
+                 joints: [u16], weights: [f32], palette: [math.Mat4],
+                 mut out_positions: [f32], mut out_normals: [f32]) {
+    let vcount = base_positions.len() / 3u64
+    if out_positions.len() < vcount * 3u64 { return }
+    let has_nrm = base_normals.len() >= vcount * 3u64 && out_normals.len() >= vcount * 3u64
+    let i = 0u64
+    while i < vcount {
+        let p = math.Vec3.new(
+            base_positions[i * 3u64],
+            base_positions[i * 3u64 + 1u64],
+            base_positions[i * 3u64 + 2u64],
+        )
+        let n = if has_nrm {
+            math.Vec3.new(
+                base_normals[i * 3u64],
+                base_normals[i * 3u64 + 1u64],
+                base_normals[i * 3u64 + 2u64],
+            )
+        } else {
+            math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        }
+        if i * 4u64 + 4u64 <= joints.len() && i * 4u64 + 4u64 <= weights.len() {
+            let j4 = [
+                joints[i * 4u64],
+                joints[i * 4u64 + 1u64],
+                joints[i * 4u64 + 2u64],
+                joints[i * 4u64 + 3u64],
+            ]
+            let w4 = [
+                weights[i * 4u64],
+                weights[i * 4u64 + 1u64],
+                weights[i * 4u64 + 2u64],
+                weights[i * 4u64 + 3u64],
+            ]
+            let res = skin_vertex(p, n, j4, w4, palette)
+            out_positions[i * 3u64] = res.0.x
+            out_positions[i * 3u64 + 1u64] = res.0.y
+            out_positions[i * 3u64 + 2u64] = res.0.z
+            if has_nrm {
+                out_normals[i * 3u64] = res.1.x
+                out_normals[i * 3u64 + 1u64] = res.1.y
+                out_normals[i * 3u64 + 2u64] = res.1.z
+            }
+        } else {
+            out_positions[i * 3u64] = p.x
+            out_positions[i * 3u64 + 1u64] = p.y
+            out_positions[i * 3u64 + 2u64] = p.z
+            if has_nrm {
+                out_normals[i * 3u64] = n.x
+                out_normals[i * 3u64 + 1u64] = n.y
+                out_normals[i * 3u64 + 2u64] = n.z
+            }
+        }
+        i += 1u64
+    }
+}

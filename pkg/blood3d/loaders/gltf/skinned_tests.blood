@@ -1,0 +1,68 @@
+namespace blood3d.loaders.gltf
+
+fn skinned_corpus() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/skinned.glb")?
+}
+
+test "gltf m18a: decodes skin joints, inverse bind matrices, and vertex weights" {
+    provide { std.sys.Host } {
+        let bytes = skinned_corpus()?
+        let g = decode(bytes.view_of())?
+        assert g.skins.len() == 1u64
+        let sk = g.skins[0u64]
+        assert sk.joints.len() == 2u64
+        assert sk.joints[0u64] == 0u32
+        assert sk.joints[1u64] == 1u32
+        assert sk.skeleton == 0i32
+        assert sk.inverse_bind.len() == 2u64
+        assert std.f32.abs(sk.inverse_bind[1u64].w_axis.y + 1.0f32) < 0.0001f32
+
+        let p = g.primitives[0u64]
+        assert p.joints.len() == 6u64 * 4u64
+        assert p.weights.len() == 6u64 * 4u64
+        // Vertex 2 blends 50/50 between joint 0 and joint 1.
+        assert p.joints[8u64] == 0u16
+        assert p.joints[9u64] == 1u16
+        assert std.f32.abs(p.weights[8u64] - 0.5f32) < 0.0001f32
+        assert std.f32.abs(p.weights[9u64] - 0.5f32) < 0.0001f32
+
+        assert g.draws.len() == 1u64
+        assert g.draws[0u64].skin == 0i32
+    }
+}
+
+test "gltf m18a: decodes morph targets and default mesh weights" {
+    provide { std.sys.Host } {
+        let bytes = skinned_corpus()?
+        let g = decode(bytes.view_of())?
+        let p = g.primitives[0u64]
+        assert p.morph_targets.len() == 1u64
+        assert p.morph_targets[0u64].positions.len() == 6u64 * 3u64
+        // Top vertex (index 5) moves +0.5 on Y.
+        assert std.f32.abs(p.morph_targets[0u64].positions[16u64] - 0.5f32) < 0.0001f32
+        assert g.mesh_weights.len() == 1u64
+        assert g.mesh_weights[0u64].len() == 1u64
+        assert std.f32.abs(g.mesh_weights[0u64][0u64] - 0.25f32) < 0.0001f32
+    }
+}
+
+test "gltf m18a: decodes animation clip with LINEAR, STEP, CUBICSPLINE, and weights" {
+    provide { std.sys.Host } {
+        let bytes = skinned_corpus()?
+        let g = decode(bytes.view_of())?
+        assert g.animations.len() == 1u64
+        let clip = g.animations[0u64]
+        assert clip.name == "bend"
+        assert std.f32.abs(clip.duration - 1.0f32) < 0.0001f32
+        assert clip.channels.len() == 4u64
+        assert clip.channels[0u64].path == AnimPath.Translation
+        assert clip.channels[0u64].interpolation == AnimInterp.Linear
+        assert clip.channels[1u64].path == AnimPath.Scale
+        assert clip.channels[1u64].interpolation == AnimInterp.Step
+        assert clip.channels[2u64].path == AnimPath.Rotation
+        assert clip.channels[2u64].interpolation == AnimInterp.CubicSpline
+        assert clip.channels[2u64].values.len() == 24u64
+        assert clip.channels[3u64].path == AnimPath.Weights
+        assert clip.channels[3u64].target_node == 2i32
+    }
+}

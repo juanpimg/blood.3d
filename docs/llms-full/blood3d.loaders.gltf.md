@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 34 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 46 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -69,12 +69,50 @@ Un accessor: de dónde salen los datos de un atributo.
 
 - `bufferView`: Buffer view it reads from.
 - `byteOffset`: Byte offset inside the view.
-- `componentType`: glTF component type (`5126` float, `5123` u16, `5125` u32).
+- `componentType`: glTF component type (`5126` float, `5123` u16, `5125` u32, `5121` u8).
 - `count`: Number of elements.
 - `max`: Upper bounds.
 - `min`: Bounds, required by the spec for `POSITION`.
 - `normalized`: Normalized flag.
-- `type`: `VEC3`, `VEC2`, `SCALAR`…
+- `type`: `VEC3`, `VEC2`, `VEC4`, `MAT4`, `SCALAR`…
+
+### `pub struct RawAnimChannel`
+
+Un canal de animación glTF.
+
+**Miembros:**
+
+- `sampler`: Sampler index inside the parent animation.
+- `target`: Target node and property.
+
+### `pub struct RawAnimSampler`
+
+Un sampler de animación glTF.
+
+**Miembros:**
+
+- `input`: Accessor index holding keyframe timestamps.
+- `interpolation`: `"LINEAR"`, `"STEP"` or `"CUBICSPLINE"`.
+- `output`: Accessor index holding keyframe values.
+
+### `pub struct RawAnimTarget`
+
+El destino de un canal de animación glTF.
+
+**Miembros:**
+
+- `node`: Target node index.
+- `path`: `"translation"`, `"rotation"`, `"scale"` or `"weights"`.
+
+### `pub struct RawAnimation`
+
+Un clip de animación glTF.
+
+**Miembros:**
+
+- `channels`: Animated property channels.
+- `name`: Optional clip name.
+- `samplers`: Samplers referenced by `channels`.
 
 ### `pub struct RawAsset`
 
@@ -90,9 +128,11 @@ Los atributos de una primitiva.
 
 **Miembros:**
 
+- `JOINTS_0`: Skin joint indices (`VEC4` of u8/u16).
 - `NORMAL`: Normal accessor.
 - `POSITION`: Position accessor.
 - `TEXCOORD_0`: UV accessor.
+- `WEIGHTS_0`: Skin joint weights (`VEC4` of f32/u8/u16).
 
 ### `pub struct RawBuffer`
 
@@ -109,6 +149,7 @@ El documento completo, en el subconjunto que el cargador soporta.
 **Miembros:**
 
 - `accessors`: Accessors.
+- `animations`: Animations.
 - `asset`: `asset`.
 - `bufferViews`: Buffer views.
 - `buffers`: Buffer list; only its presence matters, the BIN chunk holds the bytes.
@@ -120,6 +161,7 @@ El documento completo, en el subconjunto que el cargador soporta.
 - `samplers`: Samplers.
 - `scene`: Default scene index.
 - `scenes`: Scene list and default scene index; the loader walks every node.
+- `skins`: Skins.
 - `textures`: Textures (source + sampler).
 
 ### `pub struct RawEmpty`
@@ -181,6 +223,16 @@ Una malla.
 **Miembros:**
 
 - `primitives`: Its primitives.
+- `weights`: Default morph target weights.
+
+### `pub struct RawMorphTarget`
+
+Un morph target de una primitiva.
+
+**Miembros:**
+
+- `NORMAL`: Normal delta accessor.
+- `POSITION`: Position delta accessor.
 
 ### `pub struct RawNode`
 
@@ -190,9 +242,12 @@ Un nodo: o dibuja una malla, o agrupa.
 
 - `children`: Children indices.
 - `mesh`: Mesh index, when the node draws.
+- `name`: Optional node name.
 - `rotation`: Local rotation (quaternion).
 - `scale`: Local scale.
+- `skin`: Skin index, when the node is skinned.
 - `translation`: Local translation.
+- `weights`: Per-node morph target weights override.
 
 ### `pub struct RawPbr`
 
@@ -215,6 +270,7 @@ Una primitiva.
 - `indices`: Index accessor.
 - `material`: Material index.
 - `mode`: Topology (`4` is triangles).
+- `targets`: Morph targets.
 
 ### `pub struct RawRootExt`
 
@@ -234,6 +290,16 @@ Un sampler: filtros y wrap.
 - `minFilter`: Minification filter.
 - `wrapS`: Wrap in S.
 - `wrapT`: Wrap in T.
+
+### `pub struct RawSkin`
+
+Una skin glTF.
+
+**Miembros:**
+
+- `inverseBindMatrices`: Optional accessor index holding `MAT4` inverse bind matrices.
+- `joints`: Node indices that form the skeleton palette.
+- `skeleton`: Optional root skeleton node index.
 
 ### `pub struct RawTexRef`
 
@@ -265,18 +331,65 @@ Una buffer view: un rango del BIN.
 
 ## `pkg/blood3d/loaders/gltf/types.blood`
 
+### `pub struct AnimChannelData`
+
+One decoded glTF animation channel.
+
+**Miembros:**
+
+- `components`: Components per value (1, 3, or 4).
+- `interpolation`: Interpolation mode.
+- `path`: Animated property.
+- `target_node`: Target node index (`-1` when omitted).
+- `times`: Keyframe timestamps in seconds.
+- `values`: Packed keyframe output floats.
+
+### `pub struct AnimClipData`
+
+One decoded glTF animation clip.
+
+**Miembros:**
+
+- `channels`: Channels in file order.
+- `duration`: Maximum keyframe time in seconds.
+- `name`: Clip name (empty when unnamed).
+
+### `pub enum AnimInterp`
+
+Interpolation mode of one glTF animation channel.
+
+**Miembros:**
+
+- `CubicSpline`: Cubic Hermite spline (`CUBICSPLINE`).
+- `Linear`: Linear interpolation (`LINEAR`).
+- `Step`: Hold previous value (`STEP`).
+
+### `pub enum AnimPath`
+
+Property driven by one glTF animation channel.
+
+**Miembros:**
+
+- `Rotation`: Node rotation quaternion (`VEC4`).
+- `Scale`: Node scale (`VEC3`).
+- `Translation`: Node translation (`VEC3`).
+- `Weights`: Morph target weights (`SCALAR` array per keyframe).
+
 ### `pub struct Gltf`
 
 The decoded contents of one glTF file.
 
 **Miembros:**
 
+- `animations`: Animation clips, in file order.
 - `draws`: Drawable nodes, flattened to world space.
 - `images`: Encoded images, in file order.
 - `light_dir`: Direction of the file's directional light, if it declares one.
 - `lights`: Lights, in file order.
 - `materials`: Materials, in file order.
+- `mesh_weights`: Default morph target weights per mesh (in `primitives` order).
 - `primitives`: Primitives, in file order.
+- `skins`: Skins, in file order.
 
 ### `pub enum GltfError`
 
@@ -341,6 +454,15 @@ A material as glTF describes it, narrowed to what blood.3d shades.
 - `roughness`: Roughness factor.
 - `unlit`: `KHR_materials_unlit` present.
 
+### `pub struct MorphTargetData`
+
+Position and optional normal deltas for one morph target.
+
+**Miembros:**
+
+- `normals`: Normal deltas: three `f32` per vertex (empty when absent).
+- `positions`: Position deltas: three `f32` per vertex.
+
 ### `pub struct NodeDraw`
 
 One node of the file's scene graph, already resolved to world space.
@@ -351,6 +473,7 @@ list needs, and keeping the tree would only add a copy.
 **Miembros:**
 
 - `mesh`: Mesh index this node draws (`-1` for a group or a light).
+- `skin`: Skin index this node uses (`-1` when unskinned).
 - `world`: Column-major world matrix.
 
 ### `pub struct Primitive`
@@ -363,5 +486,18 @@ this feeds the GPU path without a second pass over the accessors.
 **Miembros:**
 
 - `indices`: Triangle indices.
+- `joints`: Skin joint indices: four `u16` per vertex (empty when unskinned).
 - `material`: Material this primitive uses (`-1` when it has none).
+- `morph_targets`: Morph targets attached to this primitive.
 - `vertices`: Interleaved position, normal and UV: eight `f32` per vertex.
+- `weights`: Skin joint weights: four `f32` per vertex (empty when unskinned).
+
+### `pub struct SkinData`
+
+One decoded glTF skin.
+
+**Miembros:**
+
+- `inverse_bind`: Inverse bind matrix per joint (identity when omitted in the file).
+- `joints`: Node indices in joint palette order.
+- `skeleton`: Root skeleton node index (`-1` when absent).

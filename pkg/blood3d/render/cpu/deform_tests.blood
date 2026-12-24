@@ -1,0 +1,78 @@
+namespace blood3d.render.cpu
+
+test "deform: morph positions apply weighted deltas accurately" {
+    let base: Vec<f32> = [0.0f32, 0.0f32, 0.0f32,  1.0f32, 2.0f32, 3.0f32]
+    let deltas: Vec<f32> = [
+        0.0f32, 1.0f32, 0.0f32,  0.0f32, 2.0f32, 0.0f32,
+        4.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 10.0f32,
+    ]
+    let weights: Vec<f32> = [0.5f32, 0.25f32]
+    let out = [0.0f32; 6]
+    apply_morph_positions(base.view_of(), deltas.view_of(), weights.view_of(), mut out)
+    assert std.f32.abs(out[0u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(out[1u64] - 0.5f32) < 0.0001f32
+    assert std.f32.abs(out[4u64] - 3.0f32) < 0.0001f32
+    assert std.f32.abs(out[5u64] - 5.5f32) < 0.0001f32
+}
+
+test "deform: skinning matches naive 2-bone blend and normalizes weights" {
+    let pos: Vec<f32> = [0.0f32, 1.0f32, 0.0f32,  0.0f32, 2.0f32, 0.0f32]
+    let nrm: Vec<f32> = [0.0f32, 0.0f32, 1.0f32,  0.0f32, 0.0f32, 1.0f32]
+    let joints: Vec<u16> = [0u16, 1u16, 0u16, 0u16,  1u16, 0u16, 0u16, 0u16]
+    // Unnormalized weights (1, 1, 0, 0) -> 50/50 blend.
+    let weights: Vec<f32> = [1.0f32, 1.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let palette: Vec<math.Mat4> = [
+        math.Mat4.IDENTITY,
+        math.Mat4.from_translation(math.Vec3.new(4.0, 0.0, 0.0)),
+    ]
+    let out_pos = [0.0f32; 6]
+    let out_nrm = [0.0f32; 6]
+    skin_mesh(pos.view_of(), nrm.view_of(), joints.view_of(), weights.view_of(),
+              palette.view_of(), mut out_pos, mut out_nrm)
+    // Vertex 0: half at (0,1,0) and half at (4,1,0) -> (2,1,0)
+    assert std.f32.abs(out_pos[0u64] - 2.0f32) < 0.0001f32
+    assert std.f32.abs(out_pos[1u64] - 1.0f32) < 0.0001f32
+    // Vertex 1: fully joint 1 -> (4,2,0)
+    assert std.f32.abs(out_pos[3u64] - 4.0f32) < 0.0001f32
+    assert std.f32.abs(out_pos[4u64] - 2.0f32) < 0.0001f32
+    // Normal remains unit +Z
+    assert std.f32.abs(out_nrm[2u64] - 1.0f32) < 0.0001f32
+}
+
+test "deform: out-of-range joint index falls back to identity safely" {
+    let joints = [99u16, 0u16, 0u16, 0u16]
+    let weights = [1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let palette: Vec<math.Mat4> = [math.Mat4.from_translation(math.Vec3.new(10.0, 0.0, 0.0))]
+    let res = skin_vertex(math.Vec3.new(1.0, 2.0, 3.0), math.Vec3.new(0.0, 1.0, 0.0),
+                          joints, weights, palette.view_of())
+    assert res.0.x == 1.0f32
+    assert res.0.y == 2.0f32
+    assert res.0.z == 3.0f32
+}
+
+test "deform: skin_mesh and apply_morph_positions allocate zero bytes" {
+    let base: Vec<f32> = [0.0f32, 1.0f32, 0.0f32]
+    let nrm: Vec<f32> = [0.0f32, 0.0f32, 1.0f32]
+    let deltas: Vec<f32> = [0.5f32, 0.0f32, 0.0f32]
+    let mweights: Vec<f32> = [1.0f32]
+    let joints: Vec<u16> = [0u16, 0u16, 0u16, 0u16]
+    let sweights: Vec<f32> = [1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let palette: Vec<math.Mat4> = [math.Mat4.IDENTITY]
+    let tmp = [0.0f32; 3]
+    let out_p = [0.0f32; 3]
+    let out_n = [0.0f32; 3]
+    assert std.f32.abs(alloc_free_deform(
+        base.view_of(), deltas.view_of(), mweights.view_of(),
+        nrm.view_of(), joints.view_of(), sweights.view_of(), palette.view_of(),
+        mut tmp, mut out_p, mut out_n,
+    ) - 0.5f32) < 0.0001f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_deform(base: [f32], deltas: [f32], mweights: [f32],
+                          nrm: [f32], joints: [u16], sweights: [f32], palette: [math.Mat4],
+                          mut tmp: [f32], mut out_p: [f32], mut out_n: [f32]) -> f32 {
+    apply_morph_positions(base, deltas, mweights, mut tmp)
+    skin_mesh(tmp, nrm, joints, sweights, palette, mut out_p, mut out_n)
+    out_p[0u64]
+}

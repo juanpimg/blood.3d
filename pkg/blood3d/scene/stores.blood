@@ -31,6 +31,17 @@ pub fn Store.contains<T>(s: Store<T>, h: blood3d.core.Handle) -> bool {
 /// Number of live entries.
 pub fn Store.len<T>(s: Store<T>) -> u64 { s.entries.len() }
 
+/// Borrows the live entry behind `h` mutably and returns `f`'s result.
+pub fn Store.with_mut<T, U>(mut s: Store<T>, h: blood3d.core.Handle,
+                            f: (mut T) -> U) -> Option<U> {
+    s.entries.with_mut(h, f)
+}
+
+/// Visits every live entry mutably.
+pub fn Store.for_each_mut<T>(mut s: Store<T>, f: (move blood3d.core.Handle, mut T) -> ()) {
+    s.entries.for_each_mut(f)
+}
+
 /// Removes every entry and returns how many were freed.
 pub fn Store.clear<T>(mut s: Store<T>) -> u64 {
     let n = s.entries.len()
@@ -43,17 +54,170 @@ pub fn Store.clear<T>(mut s: Store<T>) -> u64 {
 @derive(Copy, Eq, Show)
 pub struct Mesh { pub node: NodeId }
 
-/// Skin payload: in M1 only the node that owns it.
+/// Typed error reported when validating a skin's joint references.
 @derive(Copy, Eq, Show)
-pub struct Skin { pub node: NodeId }
+pub enum SkinError {
+    /// A joint referenced by a skin no longer resolves in the scene graph.
+    DeadJoint { node: NodeId }
+}
 
-/// Morph payload: in M1 only the node that owns it.
-@derive(Copy, Eq, Show)
-pub struct Morph { pub node: NodeId }
+/// Stable diagnostic code of `e`: `B3D-0050`.
+pub fn SkinError.b3d_id(e: SkinError) -> str {
+    match e {
+        .DeadJoint { .. } => "B3D-0050"
+    }
+}
 
-/// Instance payload: in M1 only the node that owns it.
-@derive(Copy, Eq, Show)
-pub struct Instance { pub node: NodeId }
+/// Skin payload: joint node references, inverse bind matrices, and computed
+/// palette (`joint_world * inverse_bind`).
+///
+/// Every update validates all joints generationally. If any joint is dead, the
+/// skin is marked invalid, `errors` is incremented, and the whole palette falls
+/// back to identity (bind pose) so no stale matrix ever leaks to rendering.
+pub struct Skin {
+    /// Mesh node that owns this skin.
+    pub node: NodeId
+    /// Joint nodes in palette order.
+    pub joints: Vec<NodeId>
+    /// Inverse bind matrix per joint.
+    pub inverse_bind: Vec<math.Mat4>
+    /// Computed skinning matrices (`joint_world * inverse_bind`).
+    pub palette: Vec<math.Mat4>
+    /// Monotonic revision incremented whenever `palette` changes.
+    pub revision: u64
+    /// True when every joint resolved on the last update.
+    pub valid: bool
+    /// Number of failed joint validations observed on this skin.
+    pub errors: u64
+}
+
+/// Empty skin attached to `node`.
+pub fn Skin.empty(node: NodeId) -> Skin {
+    Skin {
+        node,
+        joints: Vec.new(),
+        inverse_bind: Vec.new(),
+        palette: Vec.new(),
+        revision: 0u64,
+        valid: true,
+        errors: 0u64,
+    }
+}
+
+/// Builds a skin for `node` from `joints` and `inverse_bind`.
+///
+/// The palette starts initialized to identity matrices (bind pose) with length
+/// equal to the shorter of `joints` and `inverse_bind`.
+pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>,
+                move inverse_bind: Vec<math.Mat4>) -> Skin {
+    let n = if joints.len() < inverse_bind.len() { joints.len() } else { inverse_bind.len() }
+    let palette = Vec.with_capacity<math.Mat4>(n)
+    let i = 0u64
+    while i < n {
+        palette.push(math.Mat4.IDENTITY)
+        i += 1u64
+    }
+    Skin {
+        node,
+        joints: move joints,
+        inverse_bind: move inverse_bind,
+        palette,
+        revision: 0u64,
+        valid: true,
+        errors: 0u64,
+    }
+}
+
+/// Recomputes `skin.palette` from `graph`.
+///
+/// Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
+/// identity if any joint is no longer alive.
+pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError> {
+    let n = skin.palette.len()
+    let i = 0u64
+    while i < n {
+        let jid = skin.joints[i]
+        if !SceneGraph.contains(graph, jid) {
+            skin.valid = false
+            skin.errors += 1u64
+            let k = 0u64
+            while k < n {
+                skin.palette[k] = math.Mat4.IDENTITY
+                k += 1u64
+            }
+            skin.revision += 1u64
+            return .Some(SkinError.DeadJoint { node: jid })
+        }
+        i += 1u64
+    }
+    let j = 0u64
+    while j < n {
+        let w = world_of(graph, skin.joints[j])
+        skin.palette[j] = math.Mat4.mul(w, skin.inverse_bind[j])
+        j += 1u64
+    }
+    skin.valid = true
+    skin.revision += 1u64
+    .None
+}
+
+/// Morph payload: per-target weights for one mesh node.
+pub struct Morph {
+    /// Mesh node that owns these morph weights.
+    pub node: NodeId
+    /// Weight per morph target.
+    pub weights: Vec<f32>
+    /// Monotonic revision incremented when a weight changes.
+    pub revision: u64
+}
+
+/// Empty morph state attached to `node`.
+pub fn Morph.empty(node: NodeId) -> Morph {
+    Morph { node, weights: Vec.new(), revision: 0u64 }
+}
+
+/// Sets morph weight `index` to `value`, ignoring non-finite or out-of-range
+/// updates. Returns true when the weight changed.
+pub fn Morph.set_weight(mut m: Morph, index: u64, value: f32) -> bool {
+    if index >= m.weights.len() { return false }
+    if !std.f32.is_finite(value) { return false }
+    if m.weights[index] == value { return false }
+    m.weights[index] = value
+    m.revision += 1u64
+    true
+}
+
+/// Instance batch payload: per-instance world matrices and RGBA colors.
+pub struct Instance {
+    /// Mesh node that owns this instance batch.
+    pub node: NodeId
+    /// Column-major world matrix per instance.
+    pub matrices: Vec<math.Mat4>
+    /// Linear RGBA color per instance.
+    pub colors: Vec<[f32; 4]>
+    /// Monotonic revision incremented when instances change.
+    pub revision: u64
+}
+
+/// Empty instance batch attached to `node` with reserved capacity.
+pub fn Instance.new(node: NodeId, capacity: u64) -> Instance {
+    Instance {
+        node,
+        matrices: Vec.with_capacity<math.Mat4>(capacity),
+        colors: Vec.with_capacity<[f32; 4]>(capacity),
+        revision: 0u64,
+    }
+}
+
+/// Number of instances stored in `inst`.
+pub fn Instance.count(inst: Instance) -> u64 { inst.matrices.len() }
+
+/// Appends one instance transform and linear RGBA color.
+pub fn Instance.push(mut inst: Instance, matrix: math.Mat4, color: [f32; 4]) {
+    inst.matrices.push(matrix)
+    inst.colors.push(color)
+    inst.revision += 1u64
+}
 
 /// Minimal typed user data of a node: a tag and one 64-bit value. M2 widens
 /// it if needed.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 13 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 29 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -91,6 +91,7 @@ Which property of a node a track drives.
 - `Rotation`: `Trs.rotation`, as a quaternion.
 - `Scale`: `Trs.scale`.
 - `Translation`: `Trs.translation`.
+- `Weights`: Morph target weights.
 
 ### `pub struct Sample`
 
@@ -129,3 +130,123 @@ one the value is held, which is what glTF specifies.
 ### `pub fn Track.validate(track: Track, index: u32) -> Option<AnimError>`
 
 Validates one track's shape, so a bad clip fails at load and not mid-frame.
+
+## `pkg/blood3d/animation/runtime.blood`
+
+### `pub struct Action`
+
+Playback state of one clip inside a `PoseMixer`.
+
+**Miembros:**
+
+- `additive`: Add this action's delta on top of base poses instead of averaging.
+- `clamp_when_finished`: Hold the last frame when a `Once` action finishes instead of marking it inactive.
+- `clip`: Which clip this action plays.
+- `finished`: True once a `Once` action hits its end.
+- `loop_mode`: Boundary behavior.
+- `paused`: Pause playback without losing time or weight.
+- `time`: Current playback time in seconds (`[0, duration]`).
+- `time_scale`: Playback speed multiplier (negative reverses playback, zero pauses).
+- `weight`: Blend weight (`>= 0`).
+
+### `pub fn Action.advance(mut a: Action, dt: f32, duration: f32)`
+
+Advances `a` by `dt` seconds for a clip of length `duration`.
+
+Non-finite or negative `dt`, paused actions, and non-positive durations are
+ignored so bad inputs never poison the pose.
+
+### `pub fn Action.new(clip: ClipId) -> Action`
+
+Default looping action playing `clip` at full weight and normal speed.
+
+### `pub struct ClipId`
+
+Typed id of a clip inside one clip list.
+
+**Miembros:**
+
+- `index`: Index in the clip table.
+
+### `pub struct Crossfade`
+
+Linear crossfade between two action slots inside a `PoseMixer`.
+
+**Miembros:**
+
+- `duration`: Total fade duration in seconds.
+- `elapsed`: Elapsed fade time in seconds.
+- `from`: Slot fading out.
+- `to`: Slot fading in.
+
+### `pub struct EventMarker`
+
+A deterministic event marker inside a clip (no callbacks: D-03).
+
+**Miembros:**
+
+- `id`: Caller-defined event id.
+- `time`: Time in seconds when the event fires.
+
+### `pub enum LoopMode`
+
+How an `Action` behaves when its time reaches a clip boundary.
+
+**Miembros:**
+
+- `Once`: Stop at `duration` (or `0` when playing backwards).
+- `PingPong`: Bounce back and forth between `0` and `duration`.
+- `Repeat`: Wrap around seamlessly.
+
+### `pub struct PoseMixer`
+
+Multi-action animation mixer with zero allocations after warmup.
+
+**Miembros:**
+
+- `actions`: Active action slots.
+- `elapsed`: Clock time accumulated in seconds.
+- `fades`: Active crossfades.
+
+### `pub fn PoseMixer.crossfade(mut m: PoseMixer, from: u32, to: u32, duration: f32)`
+
+Starts a linear crossfade from slot `from` to slot `to` over `duration`
+seconds.
+
+### `pub fn PoseMixer.new(action_capacity: u64, fade_capacity: u64) -> PoseMixer`
+
+Empty mixer with reserved capacities.
+
+### `pub fn PoseMixer.play(mut m: PoseMixer, action: Action) -> u32`
+
+Registers an action and returns its slot index.
+
+### `pub fn PoseMixer.sample_blended(m: PoseMixer, clips: [Clip], mut out: Vec<Sample>)`
+
+Evaluates `m` over `clips` into pre-allocated `out` (one blended sample per
+track of the first base action, plus any additive actions).
+
+Allocates zero bytes when `out` already has capacity for the tracks.
+
+### `pub fn PoseMixer.update(mut m: PoseMixer, dt: f32, durations: [f32])`
+
+Advances all actions and crossfades by `dt` seconds without allocating.
+
+`durations[clip.index]` gives each clip's length in seconds.
+
+### `pub fn add_sample(base: Sample, delta: Sample, weight: f32) -> Sample`
+
+Blends an additive sample onto a base sample scaled by `weight`.
+
+### `pub fn blend_sample(a: Sample, b: Sample, alpha: f32) -> Sample`
+
+Blends two pose samples using shortest-path nlerp for rotations and linear
+blending for vectors/weights.
+
+`alpha == 0` preserves `a` exactly; `alpha == 1` produces `b` exactly.
+
+### `pub fn collect_markers(markers: [EventMarker], prev_time: f32, next_time: f32, mut out: Vec<u32>)`
+
+Appends the ids of markers crossed in `(prev_time, next_time]` into `out`.
+
+Reuses `out`'s existing capacity so steady frames allocate nothing.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 217 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 253 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/camera.blood`
 
@@ -395,9 +395,33 @@ count is positive; idempotent otherwise.
 
 ## `pkg/blood3d/scene/ids.blood`
 
+### `pub const INSTANCE_NONE: InstanceId`
+
+The empty `InstanceId`: it names no instance batch.
+
+### `pub struct InstanceId`
+
+Generational id of an instance batch inside one scene's instance store.
+
+### `pub fn InstanceId.generation(id: InstanceId) -> u32`
+
+Generation of `id`.
+
+### `pub fn InstanceId.index(id: InstanceId) -> u32`
+
+Logical slot of `id`.
+
+### `pub fn InstanceId.is_none(id: InstanceId) -> bool`
+
+True when `id` is the empty id.
+
 ### `pub const MESH_NONE: MeshId`
 
 The empty `MeshId`: it names no mesh.
+
+### `pub const MORPH_NONE: MorphId`
+
+The empty `MorphId`: it names no morph target set.
 
 ### `pub struct MeshId`
 
@@ -412,6 +436,22 @@ Generation of `id`.
 Logical slot of `id`.
 
 ### `pub fn MeshId.is_none(id: MeshId) -> bool`
+
+True when `id` is the empty id.
+
+### `pub struct MorphId`
+
+Generational id of a morph entry inside one scene's morph store.
+
+### `pub fn MorphId.generation(id: MorphId) -> u32`
+
+Generation of `id`.
+
+### `pub fn MorphId.index(id: MorphId) -> u32`
+
+Logical slot of `id`.
+
+### `pub fn MorphId.is_none(id: MorphId) -> bool`
 
 True when `id` is the empty id.
 
@@ -437,6 +477,26 @@ Logical slot of `id`.
 
 True when `id` is the empty id (`index == std.u32.MAX`); a real id always
 carries `generation >= 1`.
+
+### `pub const SKIN_NONE: SkinId`
+
+The empty `SkinId`: it names no skin.
+
+### `pub struct SkinId`
+
+Generational id of a skin entry inside one scene's skin store.
+
+### `pub fn SkinId.generation(id: SkinId) -> u32`
+
+Generation of `id`.
+
+### `pub fn SkinId.index(id: SkinId) -> u32`
+
+Logical slot of `id`.
+
+### `pub fn SkinId.is_none(id: SkinId) -> bool`
+
+True when `id` is the empty id.
 
 ## `pkg/blood3d/scene/light.blood`
 
@@ -812,6 +872,10 @@ Adds a camera node and its camera store entry.
 Adds a group node. Fails with `ParentNotFound` when `parent` is not live
 (nothing is interned or inserted then).
 
+### `pub fn Scene.add_instance(mut s: Scene, node: NodeId, capacity: u64) -> InstanceId`
+
+Registers an instance batch for `node` with reserved `capacity`.
+
 ### `pub fn Scene.add_light(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc, move light: Light) -> NodeId fails { SceneError }`
 
 Adds a light node and its light store entry.
@@ -819,6 +883,17 @@ Adds a light node and its light store entry.
 ### `pub fn Scene.add_mesh(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc) -> NodeId fails { SceneError }`
 
 Adds a mesh node and its mesh store entry.
+
+### `pub fn Scene.add_morph(mut s: Scene, node: NodeId, move weights: Vec<f32>) -> MorphId`
+
+Registers morph weights for `node`. Returns `MORPH_NONE` for a dead node.
+
+### `pub fn Scene.add_skin(mut s: Scene, node: NodeId, move joints: Vec<NodeId>, move inverse_bind: Vec<math.Mat4>) -> SkinId`
+
+Registers a skin for `node` with `joints` and `inverse_bind`.
+
+Returns `SKIN_NONE` if `node` is not alive or if `joints` and `inverse_bind`
+differ in length.
 
 ### `pub fn Scene.attach(mut s: Scene, id: NodeId, parent: NodeId) -> () fails { SceneError }`
 
@@ -863,6 +938,10 @@ Visits `root`'s subtree in pre-order.
 
 Visits `root`'s subtree allowing aggregated `Node.set_*` edits.
 
+### `pub fn Scene.instance(s: Scene, id: InstanceId) -> Option<view Instance>`
+
+Borrows the instance batch behind `id`.
+
 ### `pub fn Scene.intern_name(mut s: Scene, text: str) -> blood3d.core.StrId`
 
 Interns `text` in this scene's interner.
@@ -891,6 +970,10 @@ Marks `id` dirty local; false for a dead id.
 
 Borrows the mesh entry behind `id`.
 
+### `pub fn Scene.morph(s: Scene, id: MorphId) -> Option<view Morph>`
+
+Borrows the morph entry behind `id`.
+
 ### `pub fn Scene.name(s: Scene, id: NodeId) -> Option<view str>`
 
 Name of node `id`, or `.None` when it is dead or unnamed.
@@ -909,6 +992,10 @@ Borrows the node behind `id`.
 ### `pub fn Scene.owner(s: Scene) -> u32`
 
 Owner tag of the scene's name interner.
+
+### `pub fn Scene.push_instance(mut s: Scene, id: InstanceId, matrix: math.Mat4, color: [f32; 4]) -> bool`
+
+Appends one instance matrix and RGBA color to `id`.
 
 ### `pub fn Scene.remove_user_data(mut s: Scene, id: NodeId) -> bool`
 
@@ -934,6 +1021,11 @@ Sets the layer mask; false when unchanged.
 
 Sets the local TRS; false when unchanged.
 
+### `pub fn Scene.set_morph_weight(mut s: Scene, id: MorphId, index: u64, value: f32) -> bool`
+
+Sets morph weight `index` to `value` and bumps `deform_revision` if it
+changed.
+
 ### `pub fn Scene.set_name(mut s: Scene, id: NodeId, text: str) -> bool`
 
 Sets node `id`'s name, interning the text only when the node is alive.
@@ -952,6 +1044,10 @@ Sets (or replaces) the user data of node `id`; false for a dead id.
 
 Sets visibility; false when unchanged.
 
+### `pub fn Scene.skin(s: Scene, id: SkinId) -> Option<view Skin>`
+
+Borrows the skin entry behind `id`.
+
 ### `pub fn Scene.structural_revision(s: Scene) -> u64`
 
 Structural revision of the scene graph.
@@ -959,6 +1055,13 @@ Structural revision of the scene graph.
 ### `pub fn Scene.transform_revision(s: Scene) -> u64`
 
 Transform revision of the scene graph.
+
+### `pub fn Scene.update_skins(mut s: Scene) -> u64`
+
+Recomputes every skin's joint palette against the scene graph.
+
+Returns the number of skins that failed validation because a joint died.
+Valid skins bump `deform_revision` once when at least one skin updated.
 
 ### `pub fn Scene.update_world(mut s: Scene) -> u64`
 
@@ -1076,7 +1179,26 @@ limit); a close report is consumed once.
 
 ### `pub struct Instance`
 
-Instance payload: in M1 only the node that owns it.
+Instance batch payload: per-instance world matrices and RGBA colors.
+
+**Miembros:**
+
+- `colors`: Linear RGBA color per instance.
+- `matrices`: Column-major world matrix per instance.
+- `node`: Mesh node that owns this instance batch.
+- `revision`: Monotonic revision incremented when instances change.
+
+### `pub fn Instance.count(inst: Instance) -> u64`
+
+Number of instances stored in `inst`.
+
+### `pub fn Instance.new(node: NodeId, capacity: u64) -> Instance`
+
+Empty instance batch attached to `node` with reserved capacity.
+
+### `pub fn Instance.push(mut inst: Instance, matrix: math.Mat4, color: [f32; 4])`
+
+Appends one instance transform and linear RGBA color.
 
 ### `pub struct Mesh`
 
@@ -1085,11 +1207,71 @@ M2/M10).
 
 ### `pub struct Morph`
 
-Morph payload: in M1 only the node that owns it.
+Morph payload: per-target weights for one mesh node.
+
+**Miembros:**
+
+- `node`: Mesh node that owns these morph weights.
+- `revision`: Monotonic revision incremented when a weight changes.
+- `weights`: Weight per morph target.
+
+### `pub fn Morph.empty(node: NodeId) -> Morph`
+
+Empty morph state attached to `node`.
+
+### `pub fn Morph.set_weight(mut m: Morph, index: u64, value: f32) -> bool`
+
+Sets morph weight `index` to `value`, ignoring non-finite or out-of-range
+updates. Returns true when the weight changed.
 
 ### `pub struct Skin`
 
-Skin payload: in M1 only the node that owns it.
+Skin payload: joint node references, inverse bind matrices, and computed
+palette (`joint_world * inverse_bind`).
+
+Every update validates all joints generationally. If any joint is dead, the
+skin is marked invalid, `errors` is incremented, and the whole palette falls
+back to identity (bind pose) so no stale matrix ever leaks to rendering.
+
+**Miembros:**
+
+- `errors`: Number of failed joint validations observed on this skin.
+- `inverse_bind`: Inverse bind matrix per joint.
+- `joints`: Joint nodes in palette order.
+- `node`: Mesh node that owns this skin.
+- `palette`: Computed skinning matrices (`joint_world * inverse_bind`).
+- `revision`: Monotonic revision incremented whenever `palette` changes.
+- `valid`: True when every joint resolved on the last update.
+
+### `pub fn Skin.empty(node: NodeId) -> Skin`
+
+Empty skin attached to `node`.
+
+### `pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>, move inverse_bind: Vec<math.Mat4>) -> Skin`
+
+Builds a skin for `node` from `joints` and `inverse_bind`.
+
+The palette starts initialized to identity matrices (bind pose) with length
+equal to the shorter of `joints` and `inverse_bind`.
+
+### `pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError>`
+
+Recomputes `skin.palette` from `graph`.
+
+Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
+identity if any joint is no longer alive.
+
+### `pub enum SkinError`
+
+Typed error reported when validating a skin's joint references.
+
+**Miembros:**
+
+- `DeadJoint`: A joint referenced by a skin no longer resolves in the scene graph.
+
+### `pub fn SkinError.b3d_id(e: SkinError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0050`.
 
 ### `pub struct Store<T: Discard>`
 
@@ -1103,6 +1285,10 @@ Removes every entry and returns how many were freed.
 ### `pub fn Store.contains<T>(s: Store<T>, h: blood3d.core.Handle) -> bool`
 
 True when `h` names a live entry.
+
+### `pub fn Store.for_each_mut<T>(mut s: Store<T>, f: (move blood3d.core.Handle, mut T) -> ())`
+
+Visits every live entry mutably.
 
 ### `pub fn Store.get<T>(s: Store<T>, h: blood3d.core.Handle) -> Option<view T>`
 
@@ -1124,6 +1310,10 @@ Empty store.
 
 Removes the live entry behind `h` and returns it, or `.None` when `h` is
 stale or free.
+
+### `pub fn Store.with_mut<T, U>(mut s: Store<T>, h: blood3d.core.Handle, f: (mut T) -> U) -> Option<U>`
+
+Borrows the live entry behind `h` mutably and returns `f`'s result.
 
 ### `pub struct StoreAudit`
 

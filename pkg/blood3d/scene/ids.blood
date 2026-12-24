@@ -66,3 +66,82 @@ fn LightId.handle(id: LightId) -> blood3d.core.Handle { id.h }
 
 /// `LightId` behind `h`.
 fn LightId.from_handle(h: blood3d.core.Handle) -> LightId { LightId { h } }
+
+/// Generational id of a skin entry inside one scene's skin store.
+@derive(Copy, Eq, Hash, Show)
+pub struct SkinId { index: u32, generation: u32 }
+
+/// The empty `SkinId`: it names no skin.
+pub const SKIN_NONE: SkinId = SkinId { index: std.u32.MAX, generation: 0u32 }
+
+/// Logical slot of `id`.
+pub fn SkinId.index(id: SkinId) -> u32 { id.index }
+
+/// Generation of `id`.
+pub fn SkinId.generation(id: SkinId) -> u32 { id.generation }
+
+/// True when `id` is the empty id.
+pub fn SkinId.is_none(id: SkinId) -> bool { id.index == std.u32.MAX }
+
+/// Handle of `id` in the arena that issued it.
+fn SkinId.handle(id: SkinId) -> blood3d.core.Handle {
+    blood3d.core.Handle.new(id.index, id.generation)
+}
+
+/// `SkinId` behind `h`.
+fn SkinId.from_handle(h: blood3d.core.Handle) -> SkinId {
+    SkinId { index: h.index, generation: h.generation }
+}
+
+/// Generational id of a morph entry inside one scene's morph store.
+@derive(Copy, Eq, Hash, Show)
+pub struct MorphId { index: u32, generation: u32 }
+
+/// The empty `MorphId`: it names no morph target set.
+pub const MORPH_NONE: MorphId = MorphId { index: std.u32.MAX, generation: 0u32 }
+
+/// Logical slot of `id`.
+pub fn MorphId.index(id: MorphId) -> u32 { id.index }
+
+/// Generation of `id`.
+pub fn MorphId.generation(id: MorphId) -> u32 { id.generation }
+
+/// True when `id` is the empty id.
+pub fn MorphId.is_none(id: MorphId) -> bool { id.index == std.u32.MAX }
+
+/// Handle of `id` in the arena that issued it.
+fn MorphId.handle(id: MorphId) -> blood3d.core.Handle {
+    blood3d.core.Handle.new(id.index, id.generation)
+}
+
+/// `MorphId` behind `h`.
+fn MorphId.from_handle(h: blood3d.core.Handle) -> MorphId {
+    MorphId { index: h.index, generation: h.generation }
+}
+
+/// Generational id of an instance batch inside one scene's instance store.
+@derive(Copy, Eq, Hash, Show)
+pub struct InstanceId { index: u32, generation: u32 }
+
+/// The empty `InstanceId`: it names no instance batch.
+pub const INSTANCE_NONE: InstanceId = InstanceId { index: std.u32.MAX, generation: 0u32 }
+
+/// Logical slot of `id`.
+pub fn InstanceId.index(id: InstanceId) -> u32 { id.index }
+
+/// Generation of `id`.
+pub fn InstanceId.generation(id: InstanceId) -> u32 { id.generation }
+
+/// True when `id` is the empty id.
+pub fn InstanceId.is_none(id: InstanceId) -> bool { id.index == std.u32.MAX }
+
+/// Handle of `id` in the arena that issued it.
+fn InstanceId.handle(id: InstanceId) -> blood3d.core.Handle {
+    blood3d.core.Handle.new(id.index, id.generation)
+}
+
+/// `InstanceId` behind `h`.
+fn InstanceId.from_handle(h: blood3d.core.Handle) -> InstanceId {
+    InstanceId { index: h.index, generation: h.generation }
+}
+

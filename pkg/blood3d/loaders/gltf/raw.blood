@@ -16,8 +16,12 @@ pub struct RawAsset {
 /// Un nodo: o dibuja una malla, o agrupa.
 @derive(std.Json)
 pub struct RawNode {
+    /// Optional node name.
+    pub name: Option<str> = .None
     /// Mesh index, when the node draws.
     pub mesh: Option<u32> = .None
+    /// Skin index, when the node is skinned.
+    pub skin: Option<u32> = .None
     /// Children indices.
     pub children: Option<Vec<u32>> = .None
     /// Local translation.
@@ -26,6 +30,8 @@ pub struct RawNode {
     pub rotation: Option<Vec<f32>> = .None
     /// Local scale.
     pub scale: Option<Vec<f32>> = .None
+    /// Per-node morph target weights override.
+    pub weights: Option<Vec<f32>> = .None
 }
 
 /// Un accessor: de dónde salen los datos de un atributo.
@@ -35,11 +41,11 @@ pub struct RawAccessor {
     pub bufferView: Option<u32> = .None
     /// Byte offset inside the view.
     pub byteOffset: Option<u64> = .None
-    /// glTF component type (`5126` float, `5123` u16, `5125` u32).
+    /// glTF component type (`5126` float, `5123` u16, `5125` u32, `5121` u8).
     pub componentType: u32 = 5126u32
     /// Number of elements.
     pub count: u64 = 0u64
-    /// `VEC3`, `VEC2`, `SCALAR`…
+    /// `VEC3`, `VEC2`, `VEC4`, `MAT4`, `SCALAR`…
     pub r#type: Option<str> = .None
     /// Normalized flag.
     pub normalized: Option<bool> = .None
@@ -69,6 +75,19 @@ pub struct RawAttributes {
     pub NORMAL: Option<u32> = .None
     /// UV accessor.
     pub TEXCOORD_0: Option<u32> = .None
+    /// Skin joint indices (`VEC4` of u8/u16).
+    pub JOINTS_0: Option<u32> = .None
+    /// Skin joint weights (`VEC4` of f32/u8/u16).
+    pub WEIGHTS_0: Option<u32> = .None
+}
+
+/// Un morph target de una primitiva.
+@derive(std.Json)
+pub struct RawMorphTarget {
+    /// Position delta accessor.
+    pub POSITION: Option<u32> = .None
+    /// Normal delta accessor.
+    pub NORMAL: Option<u32> = .None
 }
 
 /// Una primitiva.
@@ -76,6 +95,8 @@ pub struct RawAttributes {
 pub struct RawPrimitive {
     /// Attribute accessors.
     pub attributes: RawAttributes
+    /// Morph targets.
+    pub targets: Option<Vec<RawMorphTarget>> = .None
     /// Index accessor.
     pub indices: Option<u32> = .None
     /// Material index.
@@ -89,6 +110,59 @@ pub struct RawPrimitive {
 pub struct RawMesh {
     /// Its primitives.
     pub primitives: Vec<RawPrimitive>
+    /// Default morph target weights.
+    pub weights: Option<Vec<f32>> = .None
+}
+
+/// Una skin glTF.
+@derive(std.Json)
+pub struct RawSkin {
+    /// Optional accessor index holding `MAT4` inverse bind matrices.
+    pub inverseBindMatrices: Option<u32> = .None
+    /// Node indices that form the skeleton palette.
+    pub joints: Vec<u32>
+    /// Optional root skeleton node index.
+    pub skeleton: Option<u32> = .None
+}
+
+/// Un sampler de animación glTF.
+@derive(std.Json)
+pub struct RawAnimSampler {
+    /// Accessor index holding keyframe timestamps.
+    pub input: u32 = 0u32
+    /// Accessor index holding keyframe values.
+    pub output: u32 = 0u32
+    /// `"LINEAR"`, `"STEP"` or `"CUBICSPLINE"`.
+    pub interpolation: Option<str> = .None
+}
+
+/// El destino de un canal de animación glTF.
+@derive(std.Json)
+pub struct RawAnimTarget {
+    /// Target node index.
+    pub node: Option<u32> = .None
+    /// `"translation"`, `"rotation"`, `"scale"` or `"weights"`.
+    pub path: str
+}
+
+/// Un canal de animación glTF.
+@derive(std.Json)
+pub struct RawAnimChannel {
+    /// Sampler index inside the parent animation.
+    pub sampler: u32 = 0u32
+    /// Target node and property.
+    pub target: RawAnimTarget
+}
+
+/// Un clip de animación glTF.
+@derive(std.Json)
+pub struct RawAnimation {
+    /// Optional clip name.
+    pub name: Option<str> = .None
+    /// Samplers referenced by `channels`.
+    pub samplers: Vec<RawAnimSampler>
+    /// Animated property channels.
+    pub channels: Vec<RawAnimChannel>
 }
 
 /// El bloque PBR de un material.
@@ -208,6 +282,10 @@ pub struct RawDoc {
     pub nodes: Vec<RawNode>
     /// Meshes.
     pub meshes: Vec<RawMesh>
+    /// Skins.
+    pub skins: Option<Vec<RawSkin>> = .None
+    /// Animations.
+    pub animations: Option<Vec<RawAnimation>> = .None
     /// Materials.
     pub materials: Option<Vec<RawMaterial>> = .None
     /// Accessors.

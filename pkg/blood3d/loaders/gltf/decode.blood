@@ -28,6 +28,9 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         draws: Vec.new(),
         light_dir: [0.25f32, 0.45f32, 0.85f32],
         images: Vec.new(),
+        skins: Vec.new(),
+        animations: Vec.new(),
+        mesh_weights: Vec.new(),
     }
     // Materials.
     if raw.materials is .Some(ms) {
@@ -75,17 +78,42 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             }
         }
     }
-    // Images: bytes in a buffer view, decoded to RGBA8.
+    // Images: bytes in a buffer view, decoded by the host.
     if raw.images is .Some(imgs) {
         for img in imgs {
             out.images.push(read_image(raw, img, bin))
         }
     }
-    // Primitives, one per mesh (first primitive).
+    // Primitives, one per mesh (first primitive), plus default morph weights.
     let mi = 0u64
     while mi < raw.meshes.len() {
         out.primitives.push(read_primitive(raw, mi, bin)?)
+        let mw: Vec<f32> = Vec.new()
+        if raw.meshes[mi].weights is .Some(ws) {
+            let wi = 0u64
+            while wi < ws.len() {
+                mw.push(ws[wi])
+                wi += 1u64
+            }
+        }
+        out.mesh_weights.push(move mw)
         mi += 1u64
+    }
+    // Skins.
+    if raw.skins is .Some(skins) {
+        let si = 0u64
+        while si < skins.len() {
+            out.skins.push(read_skin(raw, skins[si], bin)?)
+            si += 1u64
+        }
+    }
+    // Animations.
+    if raw.animations is .Some(anims) {
+        let ai = 0u64
+        while ai < anims.len() {
+            out.animations.push(read_animation(raw, anims[ai], bin)?)
+            ai += 1u64
+        }
     }
     // Parents, so a child's world can be composed from its ancestors.
     let parents = Vec.filled(raw.nodes.len(), -1i32)
@@ -125,22 +153,93 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         }
         rounds += 1u64
     }
-    // Draws: every node that names a mesh, now with its composed world.
+    // Draws: every node that names a mesh, now with its composed world and skin.
     let di = 0u64
     while di < raw.nodes.len() {
         let n = raw.nodes[di]
         if n.mesh is .Some(m) && m < out.primitives.len().to_u32() {
-            out.draws.push(NodeDraw { mesh: m.to_i32(), world: worlds[di] })
+            let sk = if n.skin is .Some(sidx) { sidx.to_i32() } else { -1i32 }
+            out.draws.push(NodeDraw { mesh: m.to_i32(), skin: sk, world: worlds[di] })
         }
         di += 1u64
     }
     out
 }
 
+/// Decodes one skin's joint indices and inverse bind matrices.
+fn read_skin(raw: RawDoc, sk: RawSkin, bin: [u8]) -> SkinData fails { GltfError } {
+    let joints: Vec<u32> = Vec.with_capacity(sk.joints.len())
+    let ji = 0u64
+    while ji < sk.joints.len() {
+        joints.push(sk.joints[ji])
+        ji += 1u64
+    }
+    let inverse_bind: Vec<math.Mat4> = if sk.inverseBindMatrices is .Some(acc) {
+        read_mat4s(raw, acc, bin)?
+    } else {
+        let id = Vec.with_capacity<math.Mat4>(joints.len())
+        let k = 0u64
+        while k < joints.len() {
+            id.push(math.Mat4.IDENTITY)
+            k += 1u64
+        }
+        id
+    }
+    let skeleton = if sk.skeleton is .Some(sn) { sn.to_i32() } else { -1i32 }
+    SkinData { joints, inverse_bind, skeleton }
+}
+
+/// Decodes one animation clip's channels and samplers.
+fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fails { GltfError } {
+    let channels: Vec<AnimChannelData> = Vec.with_capacity(anim.channels.len())
+    let duration = 0.0f32
+    let ci = 0u64
+    while ci < anim.channels.len() {
+        let ch = anim.channels[ci]
+        if ch.sampler.to_u64() >= anim.samplers.len() {
+            fail GltfError.MissingField { field: 30u32 }
+        }
+        let smp = anim.samplers[ch.sampler]
+        let times = read_floats(raw, smp.input, bin, 1u32)?
+        if times.len() > 0u64 {
+            let last = times[times.len() - 1u64]
+            if last > duration { duration = last }
+        }
+        let path = match ch.target.path {
+            "translation" => AnimPath.Translation
+            "rotation" => AnimPath.Rotation
+            "scale" => AnimPath.Scale
+            "weights" => AnimPath.Weights
+            _ => AnimPath.Translation
+        }
+        let interpolation = match smp.interpolation ?? "LINEAR" {
+            "STEP" => AnimInterp.Step
+            "CUBICSPLINE" => AnimInterp.CubicSpline
+            _ => AnimInterp.Linear
+        }
+        let out_acc = raw.accessors[smp.output]
+        let comp = if smp.output.to_u64() < raw.accessors.len() {
+            component_count_of_type(out_acc.r#type ?? "SCALAR")
+        } else {
+            1u32
+        }
+        let values = read_floats(raw, smp.output, bin, comp)?
+        let target_node = if ch.target.node is .Some(n) { n.to_i32() } else { -1i32 }
+        channels.push(AnimChannelData {
+            target_node,
+            path,
+            interpolation,
+            times,
+            values,
+            components: comp,
+        })
+        ci += 1u64
+    }
+    let clip_name = if anim.name is .Some(nm) { nm.clone() } else { "" }
+    AnimClipData { name: clip_name, duration, channels }
+}
+
 /// A node's world matrix from its local TRS.
-///
-/// The corpus is flat, so a node's world is its local transform; composing the
-/// hierarchy is the next step and the reason `draws` is already flattened.
 fn node_world(n: RawNode) -> math.Mat4 {
     let t = math.Vec3.ZERO
     let r = math.Quat.IDENTITY
@@ -181,6 +280,35 @@ fn read_primitive(raw: RawDoc, index: u64, bin: [u8]) -> Primitive fails { GltfE
     } else {
         sequential(count)
     }
+    let joints: Vec<u16> = if prim.attributes.JOINTS_0 is .Some(a) {
+        read_joints(raw, a, bin)?
+    } else {
+        Vec.new()
+    }
+    let weights: Vec<f32> = if prim.attributes.WEIGHTS_0 is .Some(a) {
+        read_weights(raw, a, bin)?
+    } else {
+        Vec.new()
+    }
+    let morph_targets: Vec<MorphTargetData> = Vec.new()
+    if prim.targets is .Some(tgts) {
+        let ti = 0u64
+        while ti < tgts.len() {
+            let tg = tgts[ti]
+            let mp: Vec<f32> = if tg.POSITION is .Some(pa) {
+                read_floats(raw, pa, bin, 3u32)?
+            } else {
+                Vec.filled(count * 3u64, 0.0f32)
+            }
+            let mn: Vec<f32> = if tg.NORMAL is .Some(na) {
+                read_floats(raw, na, bin, 3u32)?
+            } else {
+                Vec.new()
+            }
+            morph_targets.push(MorphTargetData { positions: move mp, normals: move mn })
+            ti += 1u64
+        }
+    }
     let vertices = Vec.with_capacity<f32>(count * 8u64)
     let i = 0u64
     while i < count {
@@ -195,7 +323,7 @@ fn read_primitive(raw: RawDoc, index: u64, bin: [u8]) -> Primitive fails { GltfE
         i += 1u64
     }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
-    Primitive { vertices, indices, material }
+    Primitive { vertices, indices, material, joints, weights, morph_targets }
 }
 
 /// `count` normals pointing at +Z, the fallback for a mesh without `NORMAL`.

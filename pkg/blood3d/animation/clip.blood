@@ -20,6 +20,8 @@ pub enum Path {
     Rotation
     /// `Trs.scale`.
     Scale
+    /// Morph target weights.
+    Weights
 }
 
 /// One animated property: key times and their values.
@@ -154,7 +156,11 @@ pub fn Track.sample(track: Track, t: f32, mut out: [f32]) -> bool {
     let i = key_before(track.times.view_of(), t)
     let i0 = if i >= n { n - 1u64 } else { i }
     if i0 + 1u64 >= n {
-        copy_value(track.values.view_of(), i0, comp, mut out)
+        copy_key_value(track, i0, comp, mut out)
+        return true
+    }
+    if t <= track.times[i0] {
+        copy_key_value(track, i0, comp, mut out)
         return true
     }
     let t0 = track.times[i0]
@@ -162,7 +168,7 @@ pub fn Track.sample(track: Track, t: f32, mut out: [f32]) -> bool {
     let span = t1 - t0
     let mut_u = if span > 0.0f32 { clamp01((t - t0) / span) } else { 0.0f32 }
     match track.interpolation {
-.Step => { copy_value(track.values.view_of(), i0, comp, mut out); true }
+        .Step => { copy_value(track.values.view_of(), i0, comp, mut out); true }
         .Linear => {
             let mut_a = [0.0f32; 4]
             let mut_b = [0.0f32; 4]
@@ -183,8 +189,8 @@ pub fn Track.sample(track: Track, t: f32, mut out: [f32]) -> bool {
             let mut_v1 = [0.0f32; 4]
             let mut_out0 = [0.0f32; 4]
             let mut_in1 = [0.0f32; 4]
-            cubic_values(track.values.view_of(), i0, comp, mut mut_v0, mut mut_out0)
-            cubic_values(track.values.view_of(), i0 + 1u64, comp, mut mut_v1, mut mut_in1)
+            cubic_values(track.values.view_of(), i0, comp, false, mut mut_v0, mut mut_out0)
+            cubic_values(track.values.view_of(), i0 + 1u64, comp, true, mut mut_v1, mut mut_in1)
             let dt = span
             let u2 = mut_u * mut_u
             let u3 = u2 * mut_u
@@ -213,14 +219,32 @@ fn copy_value(values: [f32], key: u64, comp: u64, mut out: [f32]) {
     }
 }
 
-/// Reads the value and out-tangent of cubic key `key`, and its in-tangent.
-fn cubic_values(values: [f32], key: u64, comp: u64, mut value: [f32], mut tangent: [f32]) {
+/// Copies the value of key `key`, skipping the leading in-tangent when the
+/// track uses glTF `CubicSpline` layout `(in, value, out)`.
+fn copy_key_value(track: Track, key: u64, comp: u64, mut out: [f32]) {
+    let base = if track.interpolation == .CubicSpline {
+        key * comp * 3u64 + comp
+    } else {
+        key * comp
+    }
+    let k = 0u64
+    while k < comp {
+        out[k] = track.values[base + k]
+        k += 1u64
+    }
+}
+
+/// Reads the value and either the in-tangent (`use_in == true`) or the
+/// out-tangent (`use_in == false`) of cubic key `key`.
+fn cubic_values(values: [f32], key: u64, comp: u64, use_in: bool,
+                mut value: [f32], mut tangent: [f32]) {
     let stride = comp * 3u64
     let base = key * stride
+    let tan_off = if use_in { 0u64 } else { comp * 2u64 }
     let k = 0u64
     while k < comp {
         value[k] = values[base + comp + k]
-        tangent[k] = values[base + comp * 2u64 + k]
+        tangent[k] = values[base + tan_off + k]
         k += 1u64
     }
 }

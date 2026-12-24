@@ -64,9 +64,9 @@ test "scene: close empties every store and leaves zero remaining" {
     let m = Scene.add_mesh(mut s, g, "m", NodeDesc {})?
     let _c = Scene.add_camera(mut s, g, "c", NodeDesc {}, Camera.perspective(Perspective {})?)?
     let _l = Scene.add_light(mut s, g, "l", NodeDesc {}, Light.ambient(blood3d.material.Color.linear(1.0, 1.0, 1.0), 1.0)?)?
-    let _sk = Store.insert(mut s.skins, Skin { node: m })
-    let _mo = Store.insert(mut s.morphs, Morph { node: m })
-    let _in = Store.insert(mut s.instances, Instance { node: m })
+    let _sk = Store.insert(mut s.skins, Skin.empty(m))
+    let _mo = Store.insert(mut s.morphs, Morph.empty(m))
+    let _in = Store.insert(mut s.instances, Instance.new(m, 0u64))
     assert Scene.set_user_data(mut s, m, UserData { tag: 3u32, value: 4u64 })
     let before = Scene.audit(s)
     let report = Scene.close(mut s)
