@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 28 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 29 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -92,6 +92,14 @@ Los atributos de una primitiva.
 - `POSITION`: Position accessor.
 - `TEXCOORD_0`: UV accessor.
 
+### `pub struct RawBuffer`
+
+Un buffer declarado por el fichero.
+
+**Miembros:**
+
+- `byteLength`: Its length in bytes.
+
 ### `pub struct RawDoc`
 
 El documento completo, en el subconjunto que el cargador soporta.
@@ -101,10 +109,13 @@ El documento completo, en el subconjunto que el cargador soporta.
 - `accessors`: Accessors.
 - `asset`: `asset`.
 - `bufferViews`: Buffer views.
+- `buffers`: Buffer list; only its presence matters, the BIN chunk holds the bytes.
 - `extensions`: Root extensions.
 - `materials`: Materials.
 - `meshes`: Meshes.
 - `nodes`: Nodes.
+- `scene`: Default scene index.
+- `scenes`: Scene list and default scene index; the loader walks every node.
 
 ### `pub struct RawEmpty`
 

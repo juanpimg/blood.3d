@@ -77,14 +77,52 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         out.primitives.push(read_primitive(raw, mi, bin)?)
         mi += 1u64
     }
-    // Draws: every node that names a mesh, with its world matrix.
-    let ni = 0u64
-    while ni < raw.nodes.len() {
-        let n = raw.nodes[ni]
-        if n.mesh is .Some(m) && m < out.primitives.len().to_u32() {
-            out.draws.push(NodeDraw { mesh: m.to_i32(), world: node_world(n) })
+    // Parents, so a child's world can be composed from its ancestors.
+    let parents = Vec.filled(raw.nodes.len(), -1i32)
+    let pi = 0u64
+    while pi < raw.nodes.len() {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() < parents.len() { parents[k] = pi.to_i32() }
+            }
         }
-        ni += 1u64
+        pi += 1u64
+    }
+    // World matrices, resolved lazily: a node needs its parent first, and the
+    // depth in the file is not guaranteed to be topological.
+    let worlds = Vec.with_capacity<math.Mat4>(raw.nodes.len())
+    let ri = 0u64
+    while ri < raw.nodes.len() {
+        worlds.push(math.Mat4.IDENTITY)
+        ri += 1u64
+    }
+    let done = Vec.filled(raw.nodes.len(), false)
+    let rounds = 0u64
+    while rounds <= raw.nodes.len() {
+        let ni = 0u64
+        while ni < raw.nodes.len() {
+            if !done[ni] {
+                let parent = parents[ni]
+                if parent < 0i32 {
+                    worlds[ni] = node_world(raw.nodes[ni])
+                    done[ni] = true
+                } else if done[parent.to_u64()] {
+                    worlds[ni] = math.Mat4.mul(worlds[parent.to_u64()], node_world(raw.nodes[ni]))
+                    done[ni] = true
+                }
+            }
+            ni += 1u64
+        }
+        rounds += 1u64
+    }
+    // Draws: every node that names a mesh, now with its composed world.
+    let di = 0u64
+    while di < raw.nodes.len() {
+        let n = raw.nodes[di]
+        if n.mesh is .Some(m) && m < out.primitives.len().to_u32() {
+            out.draws.push(NodeDraw { mesh: m.to_i32(), world: worlds[di] })
+        }
+        di += 1u64
     }
     out
 }

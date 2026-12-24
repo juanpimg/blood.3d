@@ -249,6 +249,42 @@ como si fuera el número de draws. Se arregló devolviendo siempre un número y 
 export ahora devuelve códigos ≥ 90 en los caminos de fallo, para que un fallo
 no pueda disfrazarse de éxito.
 
+## ms/frame con un asset glTF real
+
+Mismo fichero (`bench/browser/grid.glb`, 14 660 B, 300 cubos en rejilla con un
+grupo anidado), misma cámara derivada de sus bounds, culling de frustum
+desactivado en los dos motores, 640x360.
+
+| Motor | p50 | p95 | Draw calls | Cómo lo dibuja |
+|---|---:|---:|---:|---|
+| three.js `GLTFLoader` | **0,5 ms** | 1,0 ms | 300 | 300 mallas, una por nodo |
+| blood.3d | 3,4 ms | 3,6 ms | **1** | un `drawElementsInstanced` |
+
+**blood.3d pierde por ~6× dibujando 300 objetos con 1 draw frente a los 300
+draws de three.js.** Es el resultado más informativo del proyecto hasta ahora,
+porque contradice la intuición:
+
+- Emitir 300 draws en three.js cuesta **0,5 ms**; emitir **1** en blood.3d cuesta
+  **3,4 ms**. El coste no está en el número de draws.
+- Tres.js gana aquí porque su escena ya está **compilada y cacheada**: los 300
+  objetos son instancias de un mismo programa con estado de WebGL ya ordenado.
+- blood.3d paga, en cada frame, reconstruir la escena desde el fichero: el export
+  vuelve a decodificar el GLB, vuelve a interleaved los vértices y vuelve a
+  llenar el stream de instancias. **Ese es el coste, no el dibujo.**
+
+Es decir: el trabajo pendiente no es "menos draws", es **no re-decodificar por
+frame**. El loader ya produce datos estáticos; el siguiente paso es cachear su
+salida en el host (o hacer que el export reciba el frame ya construido), y
+entonces el número debería caer al orden de la escena instanciada (≈6 ms de
+rasterizado con 900 cubos, o menos con 300).
+
+### Lo que este experimento ya demuestra
+
+El cargador glTF funciona de punta a punta en wasm: la página lee el GLB, lo
+copia en memoria de wasm, Blood lo decodifica (contenedor, accessors con stride,
+material, luz y **jerarquía compuesta**) y lo dibuja en la GPU. Los mismos bytes
+los carga three.js sin cambios.
+
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
 `pkg/blood3d/host.web` declara el host como `extern service` y el linker deja

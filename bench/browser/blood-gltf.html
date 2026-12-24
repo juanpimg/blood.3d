@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Loads bench/browser/grid.glb, hands the bytes to Blood and renders it as one
+// instanced draw. The same file is loaded by three-gltf.html with GLTFLoader.
+import { createGlHost } from './gl-host.js';
+
+const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
+const canvas = document.getElementById('c');
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+try {
+  let instanceRef = null;
+  const glHost = createGlHost(canvas, () => instanceRef.exports);
+  const res = await fetch('./web-gltf.wasm');
+  const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
+  instanceRef = instance;
+  glHost.setMemory(instance.exports.memory);
+  const e = instance.exports;
+  if (e.__wasm_call_ctors) e.__wasm_call_ctors();
+
+  // Copy the asset into the module's memory once.
+  const glb = new Uint8Array(await (await fetch('./grid.glb')).arrayBuffer());
+  const ptr = e.blood_alloc(glb.length, 4) >>> 0;
+  if (!ptr) throw new Error('blood_alloc failed');
+  new Uint8Array(e.memory.buffer, ptr, glb.length).set(glb);
+
+  const session = glHost.gl_create_session(W, H);
+  if (!session) throw new Error('no WebGL2 session');
+
+  const frame = () => e.blood3d_gl_gltf(ptr, glb.length, session, W, H) >>> 0;
+
+  for (let i = 0; i < WARMUP; i++) frame();
+
+  const times = [];
+  let draws = 0;
+  for (let i = 0; i < FRAMES; i++) {
+    const t0 = performance.now();
+    draws = frame();
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
+  const sum = times.reduce((a, b) => a + b, 0);
+  const gl = canvas.getContext('webgl2');
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  report({
+    engine: 'blood.3d',
+    scene: 'gltf-grid',
+    asset_bytes: glb.length,
+    api: 'WebGL2',
+    width: W, height: H, frames: times.length,
+    mean_ms: +(sum / times.length).toFixed(3),
+    p50_ms: +p(0.5).toFixed(3),
+    p95_ms: +p(0.95).toFixed(3),
+    draw_calls: draws,
+    gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
+  });
+} catch (err) {
+  report({ error: String(err) });
+}
+</script>
+</body>
+</html>

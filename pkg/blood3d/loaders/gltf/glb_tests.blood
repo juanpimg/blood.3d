@@ -103,3 +103,20 @@ test "diag: which error does decode report" {
         }
     }
 }
+
+test "gltf: a nested node composes its parent's transform" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes)?
+        // The corpus nests cube 0 under a group at +10x scaled by 2, so its
+        // world column is 10 + 2 * local, not the local translation alone.
+        let w0 = g.draws[0u64].world
+        assert std.f32.abs(w0.x_axis.x - 2.0f32) < 0.0001f32
+        // 10 + 2 * local_x: the group's scale applies to the child's offset.
+        assert w0.w_axis.x < -19.0f32
+        assert w0.w_axis.x > -21.0f32
+        // A sibling that is not under the group keeps its own translation.
+        let w1 = g.draws[1u64].world
+        assert std.f32.abs(w1.x_axis.x - 1.0f32) < 0.0001f32
+    }
+}

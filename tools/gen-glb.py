@@ -87,11 +87,18 @@ def build(count, cols, step=1.6):
                 round((cz - half_h) * step, 4),
             ],
         })
-    nodes.append({"children": list(range(count))})
+    # A nested group with its own transform: proves the loader composes
+    # parent * local and not just the local TRS.
+    group = len(nodes)
+    nodes.append({"children": [0], "translation": [10.0, 0.0, 0.0],
+                  "scale": [2.0, 2.0, 2.0]})
+    nodes.append({"children": [group, *range(1, count)]})
     root = len(nodes) - 1
 
     doc = {
         "asset": {"version": "2.0"},
+        "scene": 0,
+        "scenes": [{"nodes": [root]}],
                 "nodes": nodes,
         "meshes": [{
             "primitives": [{
@@ -117,6 +124,7 @@ def build(count, cols, step=1.6):
                 }],
             },
         },
+        "buffers": [{"byteLength": len(blob)}],
         "bufferViews": views,
         "accessors": accessors
     }

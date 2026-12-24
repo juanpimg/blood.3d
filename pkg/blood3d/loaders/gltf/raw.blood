@@ -114,6 +114,13 @@ pub struct RawMaterialExt {
     pub KHR_materials_unlit: Option<RawEmpty> = .None
 }
 
+/// Un buffer declarado por el fichero.
+@derive(std.Json)
+pub struct RawBuffer {
+    /// Its length in bytes.
+    pub byteLength: u64 = 0u64
+}
+
 /// Un objeto JSON vacío, para marcar una extensión presente.
 @derive(std.Json)
 pub struct RawEmpty {
@@ -163,4 +170,10 @@ pub struct RawDoc {
     pub bufferViews: Vec<RawView>
     /// Root extensions.
     pub extensions: Option<RawRootExt> = .None
+    /// Buffer list; only its presence matters, the BIN chunk holds the bytes.
+    pub buffers: Option<Vec<RawBuffer>> = .None
+    /// Scene list and default scene index; the loader walks every node.
+    pub scenes: Option<Vec<RawEmpty>> = .None
+    /// Default scene index.
+    pub scene: Option<u32> = .None
 }

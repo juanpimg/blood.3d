@@ -1,0 +1,117 @@
+namespace web_gltf
+
+// Carga un GLB que llega desde JavaScript y lo dibuja instanciado en la GPU.
+//
+// La página hace `fetch('grid.glb')`, copia los bytes en la memoria de wasm y
+// llama al export con `(ptr, len)`. Blood decodifica, aplana la jerarquía y
+// emite **un** `drawElementsInstanced`: el mismo asset, el mismo trabajo que
+// hace `GLTFLoader` + `InstancedMesh` en three.js.
+
+/// La escena del fichero, como frame instanciado.
+///
+/// Todos los draws de un GLB de una sola primitiva comparten la malla, así que
+/// las matrices de los nodos caben en el stream de instancias.
+fn frame_of(g: blood3d.loaders.gltf.Gltf) -> blood3d.host.web.gl.GlInstancedFrame {
+    let f = blood3d.host.web.gl.GlInstancedFrame.new()
+    if g.primitives.len() == 0u64 { return f }
+    let p = g.primitives[0u64]
+    let i = 0u64
+    while i < p.vertices.len() {
+        f.vertices.push(p.vertices[i])
+        i += 1u64
+    }
+    let k = 0u64
+    while k < p.indices.len() {
+        f.indices.push(p.indices[k])
+        k += 1u64
+    }
+    // One instance per draw whose mesh is primitive 0.
+    let d = 0u64
+    let emitted = 0u32
+    while d < g.draws.len() {
+        if g.draws[d].mesh == 0i32 {
+            let m = g.draws[d].world
+            f.instances.push(m.x_axis.x); f.instances.push(m.x_axis.y)
+            f.instances.push(m.x_axis.z); f.instances.push(m.x_axis.w)
+            f.instances.push(m.y_axis.x); f.instances.push(m.y_axis.y)
+            f.instances.push(m.y_axis.z); f.instances.push(m.y_axis.w)
+            f.instances.push(m.z_axis.x); f.instances.push(m.z_axis.y)
+            f.instances.push(m.z_axis.z); f.instances.push(m.z_axis.w)
+            f.instances.push(m.w_axis.x); f.instances.push(m.w_axis.y)
+            f.instances.push(m.w_axis.z); f.instances.push(m.w_axis.w)
+            emitted += 1u32
+        }
+        d += 1u64
+    }
+    f.count = emitted
+    // Material colour from the file, and the camera from the grid bounds.
+    if p.material >= 0i32 && p.material.to_u64() < g.materials.len() {
+        let mat = g.materials[p.material.to_u64()]
+        f.color = [mat.base_color[0u64], mat.base_color[1u64], mat.base_color[2u64]]
+    }
+    f.view_proj = grid_camera(g)
+    f
+}
+
+/// A camera that frames the asset: it looks at the centroid of the draws from
+/// a distance that covers their spread.
+fn grid_camera(g: blood3d.loaders.gltf.Gltf) -> [f32; 16] {
+    let lo = math.Vec3.new(1e9f32, 1e9f32, 1e9f32)
+    let hi = math.Vec3.new(-1e9f32, -1e9f32, -1e9f32)
+    let i = 0u64
+    while i < g.draws.len() {
+        let t = g.draws[i].world.w_axis
+        let p = math.Vec3.new(t.x, t.y, t.z)
+        if p.x < lo.x { lo.x = p.x }
+        if p.y < lo.y { lo.y = p.y }
+        if p.z < lo.z { lo.z = p.z }
+        if p.x > hi.x { hi.x = p.x }
+        if p.y > hi.y { hi.y = p.y }
+        if p.z > hi.z { hi.z = p.z }
+        i += 1u64
+    }
+    let center = lo.add(hi).scale(0.5f32)
+    let extent = hi.sub(lo).length()
+    let eye = center.add(math.Vec3.new(0.6f32, 0.5f32, 0.75f32).normalize_or_zero().scale(extent * 1.6f32))
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.9f32, 1.5f32, 0.1f32, extent * 8.0f32,
+        [eye.x, eye.y, eye.z], [center.x, center.y, center.z])
+    let m = cam.view_proj
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+/// Carga el GLB en `ptr`/`len` y lo dibuja; devuelve los draws (>0) o un código
+/// de fallo (>= 90) para que un error no se lea como un frame rápido.
+/// The export takes `[u8]`, which the wasm ABI passes as `(ptr, len)`: the
+/// host copies the file into the module's memory and calls with both halves.
+@export("blood3d_gl_gltf")
+pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if bytes.len() == 0u64 { return 90u32 }
+        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
+            catch { e => .Err(e) }
+        if decoded is .Err(e) { return 91u32 + e.b3d_id().len().to_u32() }
+        let g = match decoded { .Ok(v) => v, .Err(_) => return 91u32 }
+        if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 92u32 }
+        let f = frame_of(g)
+        if f.count == 0u32 { return 93u32 }
+        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
+            try { .Ok(blood3d.host.web.gl.replay_instanced(session, f)?) }
+            catch { _ => .Err(.BadProgram { program: 0u32 }) }
+        if stats is .Ok(r) {
+            if !r.finished { return 94u32 }
+            if r.draw_calls == 0u32 { return 95u32 }
+            return r.draw_calls
+        }
+        96u32
+    }
+}
+
+/// Entry point required by the package.
+pub fn main() -> u8 { 0u8 }
