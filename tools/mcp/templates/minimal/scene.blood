@@ -1,0 +1,60 @@
+namespace film
+
+/// Deterministic procedural frame: a vertical gradient with two animated discs.
+/// Time comes exclusively from the harness (`t = frame_index / fps`); there is
+/// no wall clock, no system randomness and no direct host I/O.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return blood3d.video.run(shoot) }
+}
+
+fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
+    let w = ctx.width
+    let h = ctx.height
+    let mut px = ctx.pixels_mut()
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let phase = 6.2831853f32 * t
+    let cx0 = (0.34f32 + 0.16f32 * blood3d.core.mathdet.sin(phase)) * wf
+    let cy0 = 0.5f32 * hf
+    let cx1 = (0.66f32 - 0.16f32 * blood3d.core.mathdet.sin(phase)) * wf
+    let cy1 = (0.5f32 + 0.18f32 * blood3d.core.mathdet.cos(phase)) * hf
+    let r0 = 0.22f32 * hf
+    let r1 = 0.14f32 * hf
+    let mut y: u32 = 0u32
+    while y < h {
+        let v = y.to_f32() / hf
+        let mut x: u32 = 0u32
+        while x < w {
+            let u = x.to_f32() / wf
+            let r = 0.06f32 + 0.22f32 * v
+            let g = 0.10f32 + 0.30f32 * u
+            let b = 0.30f32 + 0.45f32 * (1.0f32 - v)
+            let dx0 = x.to_f32() - cx0
+            let dy0 = y.to_f32() - cy0
+            let d0 = std.f32.sqrt(dx0 * dx0 + dy0 * dy0) / r0
+            if d0 < 1.0f32 {
+                let k = 1.0f32 - d0
+                r = r + 0.72f32 * k
+                g = g + 0.26f32 * k
+                b = b + 0.10f32 * k
+            }
+            let dx1 = x.to_f32() - cx1
+            let dy1 = y.to_f32() - cy1
+            let d1 = std.f32.sqrt(dx1 * dx1 + dy1 * dy1) / r1
+            if d1 < 1.0f32 {
+                let k = 1.0f32 - d1
+                r = r + 0.12f32 * k
+                g = g + 0.68f32 * k
+                b = b + 0.55f32 * k
+            }
+            let off = ((y * w).to_u64() + x.to_u64()) * 4u64
+            px[off] = std.num.clamp(r, 0.0f32, 1.0f32).to_u8()
+            px[off + 1u64] = std.num.clamp(g, 0.0f32, 1.0f32).to_u8()
+            px[off + 2u64] = std.num.clamp(b, 0.0f32, 1.0f32).to_u8()
+            px[off + 3u64] = 255u8
+            x = x + 1u32
+        }
+        y = y + 1u32
+    }
+    0u8
+}

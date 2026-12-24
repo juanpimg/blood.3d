@@ -1,0 +1,145 @@
+namespace film_sample
+
+/// Minimal deterministic sample video for the blood3d MCP harness.
+///
+/// The contract is the standard `blood3d.video.run(shoot)` entry point: the
+/// harness owns argv, `film.json`, frame timing, PNG/raw/stats output and all
+/// error codes; this file owns only the pixels.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return blood3d.video.run(shoot) }
+}
+
+/// Paints one frame using only `t`, `ctx.seed` and the engine's deterministic
+/// software rasterizer. No wall clock, no system randomness, no mutable globals.
+fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
+    paint_background(mut ctx, t)
+    paint_pinwheel(mut ctx, t)
+    paint_comet(mut ctx, t)
+    0u8
+}
+
+/// Clamps a linear channel to `[0, 1]`.
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Animated gradient, interference waves and a travelling radial glow,
+/// encoded with the engine's exact sRGB transfer function.
+fn paint_background(mut ctx: blood3d.video.FrameCtx, t: f32) {
+    let width = ctx.width
+    let height = ctx.height
+    let w = width.to_f32()
+    let h = height.to_f32()
+    let aspect = w / h
+    let phase = ctx.seed.to_f32() * 0.0001f32
+    let cx = 0.5f32 + 0.22f32 * std.f32.cos(2.0f32 * t)
+    let cy = 0.5f32 + 0.22f32 * std.f32.sin(2.0f32 * t)
+    let px = ctx.pixels_mut()
+    let y = 0u32
+    while y < height {
+        let v = y.to_f32() / h
+        let row = y.to_u64() * width.to_u64() * 4u64
+        let x = 0u32
+        while x < width {
+            let u = x.to_f32() / w
+            let wave = 0.5f32 + 0.5f32 * std.f32.sin(5.0f32 * u + 3.0f32 * v - 2.4f32 * t + phase)
+            let band = 0.5f32 + 0.5f32 * std.f32.sin(11.0f32 * (u - 0.4f32) + 1.2f32 * t)
+            let du = (u - cx) * aspect
+            let dv = v - cy
+            let r2 = du * du + dv * dv
+            let glow = 0.35f32 / (0.03f32 + r2)
+            let r = clamp01(0.05f32 + 0.30f32 * v + 0.22f32 * wave + 0.55f32 * glow)
+            let g = clamp01(0.04f32 + 0.16f32 * (1.0f32 - u) + 0.14f32 * band + 0.24f32 * glow)
+            let b = clamp01(0.18f32 + 0.40f32 * (1.0f32 - v) + 0.20f32 * wave + 0.10f32 * glow)
+            let at = row + x.to_u64() * 4u64
+            px[at] = blood3d.render.cpu.srgb_encode_u8(r)
+            px[at + 1u64] = blood3d.render.cpu.srgb_encode_u8(g)
+            px[at + 2u64] = blood3d.render.cpu.srgb_encode_u8(b)
+            px[at + 3u64] = 255u8
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Fixed-function raster state covering the full frame without depth test.
+fn draw_state(ctx: blood3d.video.FrameCtx) -> blood3d.render.cpu.RasterState {
+    blood3d.render.cpu.RasterState {
+        viewport: blood3d.render.Viewport.full(
+            blood3d.render.RenderTarget.default(ctx.width, ctx.height))
+        depth_test: false
+        depth_write: false
+    }
+}
+
+/// Point at angle `a` and radius `r` in NDC, corrected for the frame aspect.
+fn polar(a: f32, r: f32, aspect: f32) -> [f32; 3] {
+    [r * std.f32.cos(a) * aspect, r * std.f32.sin(a), 0.5f32]
+}
+
+/// Eight rotating coloured blades rasterized with `raster_triangle`.
+fn paint_pinwheel(mut ctx: blood3d.video.FrameCtx, t: f32) {
+    let state = draw_state(ctx)
+    let aspect = ctx.height.to_f32() / ctx.width.to_f32()
+    let spin = 1.6f32 * t
+    let step = 6.2831853f32 / 8.0f32
+    let k = 0u64
+    while k < 8u64 {
+        let kf = k.to_f32()
+        let a0 = spin + kf * step
+        let a1 = a0 + step * 0.82f32
+        let pulse = 0.5f32 + 0.5f32 * std.f32.sin(3.0f32 * t + kf)
+        let v0 = blood3d.render.cpu.Vertex {
+            position: polar(a0, 0.10f32, aspect)
+            color: [0.95f32, 0.92f32, 0.85f32, 1.0f32]
+        }
+        let v1 = blood3d.render.cpu.Vertex {
+            position: polar(a0, 0.58f32 + 0.08f32 * pulse, aspect)
+            color: [0.15f32 + 0.70f32 * pulse, 0.12f32, 0.35f32, 1.0f32]
+        }
+        let v2 = blood3d.render.cpu.Vertex {
+            position: polar(a1, 0.58f32 + 0.08f32 * pulse, aspect)
+            color: [0.10f32, 0.40f32 + 0.45f32 * pulse, 0.85f32, 1.0f32]
+        }
+        let _ = blood3d.render.cpu.raster_triangle(mut ctx.fb, state, v0, v1, v2)
+        k += 1u64
+    }
+}
+
+/// A bright triangular comet sweeping across the frame, plus a small core.
+fn paint_comet(mut ctx: blood3d.video.FrameCtx, t: f32) {
+    let state = draw_state(ctx)
+    let aspect = ctx.height.to_f32() / ctx.width.to_f32()
+    let orbit = 2.0f32 * t + 0.4f32
+    let ox = 0.55f32 * std.f32.cos(orbit) * aspect
+    let oy = 0.55f32 * std.f32.sin(orbit)
+    let size = 0.12f32 + 0.04f32 * std.f32.sin(4.0f32 * t)
+    let v0 = blood3d.render.cpu.Vertex {
+        position: [ox + size * aspect, oy, 0.5f32]
+        color: [1.0f32, 0.9f32, 0.25f32, 1.0f32]
+    }
+    let v1 = blood3d.render.cpu.Vertex {
+        position: [ox - size * 0.8f32 * aspect, oy + size * 0.9f32, 0.5f32]
+        color: [0.95f32, 0.20f32, 0.35f32, 1.0f32]
+    }
+    let v2 = blood3d.render.cpu.Vertex {
+        position: [ox - size * 0.8f32 * aspect, oy - size * 0.9f32, 0.5f32]
+        color: [0.20f32, 0.85f32, 0.95f32, 1.0f32]
+    }
+    let _ = blood3d.render.cpu.raster_triangle(mut ctx.fb, state, v0, v1, v2)
+
+    let core = 0.055f32
+    let c0 = blood3d.render.cpu.Vertex {
+        position: [0.0f32, core, 0.5f32]
+        color: [1.0f32, 0.98f32, 0.90f32, 1.0f32]
+    }
+    let c1 = blood3d.render.cpu.Vertex {
+        position: [-core * aspect, -core * 0.7f32, 0.5f32]
+        color: [0.98f32, 0.75f32, 0.30f32, 1.0f32]
+    }
+    let c2 = blood3d.render.cpu.Vertex {
+        position: [core * aspect, -core * 0.7f32, 0.5f32]
+        color: [0.98f32, 0.75f32, 0.30f32, 1.0f32]
+    }
+    let _ = blood3d.render.cpu.raster_triangle(mut ctx.fb, state, c0, c1, c2)
+}

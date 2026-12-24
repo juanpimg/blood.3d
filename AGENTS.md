@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 45 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 47 paquetes, 988 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 48 paquetes, 998 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados, 11
 calibrados y 3 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -28,8 +28,8 @@ AGENTS.md            este fichero (≤ 300 líneas)
 README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores B3D, migration-threejs, llms.txt y llms-full/
-tools/               puertas deterministas de CI, generadores y arnés de medición
-pkg/blood3d/         47 paquetes de la biblioteca (núcleo, render, assets, hosts)
+tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
+pkg/blood3d/         48 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            16 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
@@ -47,7 +47,7 @@ Paquetes principales y su `AGENTS.md`:
 | `render`, `render/cpu`, `render/gpu`, `render/post` | `DrawItem` (56 B) / `RenderList` (≤ 128 B), raster determinista, `GpuCommand`/`PassGraph`, post-proceso |
 | `loaders/gltf`, `loaders/io`, `loaders/formats`, `loaders/textures`, `assets` | glTF 2.0 en memoria, streaming GLB por ventanas (`loaders.io`), OBJ/PLY/STL/FBX/USD, texturas, LRU |
 | `host.web`, `host.web.*`, `host.native`, `bindings.*` | puentes wasm↔JS, backend nativo y FFI opcional C++ |
-| `animation`, `assets`, `controls`, `debug`, `pick` | clips/IK, caché LRU, 9 controles, helpers, BVH SAH |
+| `animation`, `assets`, `controls`, `debug`, `pick`, `video` | clips/IK, caché LRU, 9 controles, helpers, BVH SAH, arnés determinista de vídeo |
 | `spikes`, `testing` | test-only: spikes 0.0.19, escena canónica, goldens y bench |
 | `bench`, `examples/*` | herramienta de presupuestos y aplicaciones de verificación |
 
@@ -123,8 +123,10 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 
 - **Toolchain pinneada:** Blood 0.0.19. No actualices la versión ni el lock sin
   un PR que lo explique.
-- **Frontera núcleo/hosts/bindings:** solo `host/*`, `bindings/*`, `loaders.io`
-  y las apps nombran FFI, `std.sys` o `ui`. `blood3d.core` solo nombra `std`.
+- **Frontera núcleo/hosts/bindings:** solo `host/*`, `bindings/*`, `loaders.io`,
+  `blood3d.video` (excepción acotada: E/S de assets declarados, PNG/raw/stats del
+  proyecto; sin reloj real, red ni entorno de negocio) y las apps nombran FFI,
+  `std.sys` o `ui`. `blood3d.core` solo nombra `std`.
   `spikes` y `testing` son test-only: no entran en un bundle de producción.
 - **Unidades canónicas:** bytes brotli (wasm), MiB (nativo y memoria), ms
   (tiempo), cuentas (draw calls, allocs, variantes, pipelines). Una cifra sin

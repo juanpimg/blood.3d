@@ -1,0 +1,81 @@
+namespace blood3d.video
+
+/// Lowercase hexadecimal digit of `v` (`0..=15`).
+priv fn hex_digit(v: u8) -> u8 {
+    if v < 10u8 { 48u8 + v } else { 87u8 + v }
+}
+
+/// Lowercase hex of `std.hash.blake3(bytes)` (64 ASCII characters).
+pub fn hex_blake3(bytes: [u8]) -> str {
+    let digest = std.hash.blake3(bytes)
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let i = 0u64
+    while i < 32u64 {
+        let b = digest[i]
+        out.push_byte(hex_digit(b / 16u8))
+        out.push_byte(hex_digit(b % 16u8))
+        i += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+/// Deterministic PNG bytes of `fb`'s RGBA8 color plane.
+///
+/// Shared by `write_rgba_png` and `run` so preview and video use the exact
+/// same encoder path.
+pub fn png_bytes(fb: blood3d.render.cpu.Framebuffer) -> Vec<u8> fails { image.Error } {
+    image.png_encode(image.Image {
+        w: fb.width()
+        h: fb.height()
+        pixels: fb.pixels().to_vec()
+    })?
+}
+
+/// Writes `fb`'s color plane to `path` as a deterministic PNG.
+pub fn write_rgba_png(fb: blood3d.render.cpu.Framebuffer, path: str)
+    needs { std.sys.Fs } fails { std.sys.IoError, image.Error } {
+    let png = png_bytes(fb)?
+    std.sys.Fs.write(path, png)?
+}
+
+/// Writes exactly `width * height * 4` RGBA8 bytes of `fb` to `path`.
+pub fn write_rgba_raw(fb: blood3d.render.cpu.Framebuffer, path: str)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, fb.pixels().to_vec())?
+}
+
+/// Deterministic stats document with a fixed key order and no paths or clock.
+/// Encoded by `@derive(std.Json)` in declaration order.
+@derive(std.Json)
+pub struct FrameStats {
+    /// Zero-based frame index.
+    pub frame_index: u64
+    /// Canonical time of the frame, `frame_index / fps`.
+    pub time_s: f64
+    /// Frame width in pixels.
+    pub width: u32
+    /// Frame height in pixels.
+    pub height: u32
+    /// Lowercase hex BLAKE3 of the RGBA8 color plane.
+    pub pixel_blake3: str
+    /// Effective seed used to render the frame.
+    pub seed: u64
+}
+
+/// Canonical JSON stats line for one frame.
+///
+/// Keys are always emitted in this exact order:
+/// `frame_index`, `time_s`, `width`, `height`, `pixel_blake3`, `seed`.
+pub fn stats_json(
+    frame_index: u64, time_s: f64, width: u32, height: u32,
+    pixel_blake3: str, seed: u64,
+) -> str {
+    std.json.encode(FrameStats {
+        frame_index: frame_index
+        time_s: time_s
+        width: width
+        height: height
+        pixel_blake3: pixel_blake3.clone()
+        seed: seed
+    })
+}

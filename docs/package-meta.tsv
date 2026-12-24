@@ -22,6 +22,7 @@ blood3d.host.web	host	wasm32	std (FFI)
 web_probe	app	wasm32	blood3d.host.web
 blood3d.host.web.gl	host	wasm32	core, render, math (FFI)
 blood3d.host.web.wgpu	host	wasm32	render.gpu (FFI)
+blood3d.video	núcleo	nativo + wasm	render.cpu, render, scene, image (std.sys acotado)
 web_scene	app	wasm32	host.web.gl, geometry, render.cpu
 web_many	app	wasm32	host.web.gl, geometry, render, math
 web_instanced	app	wasm32	host.web.gl, geometry, render, math
@@ -30,6 +31,7 @@ blood3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json
 blood3d.loaders.io	núcleo	nativo + wasm	core, math, std.sys
 web_gltf	app	wasm32	loaders.gltf, host.web.gl, render, math
 web_wgpu	app	wasm32	host.web.wgpu, render.gpu, math
+film_sample	app	nativo + wasm	blood3d.video, render.cpu
 blood3d.animation	núcleo	nativo + wasm	math
 blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
 blood3d.assets	núcleo	nativo + wasm	core

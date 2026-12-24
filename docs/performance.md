@@ -186,3 +186,24 @@ real en `bench/browser/wgpu-host.js` sobre `WebGpuSubmission`/tape de
 2 repeticiones idénticas en píxeles y tiempo GPU. Sin adaptador la página
 publica `adapter: null` y no inventa cifras. El detalle está en
 `bench/calibration.md` y la ABI en `pkg/blood3d/host.web.wgpu/AGENTS.md`.
+
+## MCP determinista de vídeo (validación de extremo a extremo)
+
+`tools/mcp/blood3d_mcp.py` (protocolo MCP `2025-03-26` sobre stdio, 7
+herramientas y 4 recursos) gobierna `pkg/blood3d/video` y `ffmpeg` bitexact.
+Sobre `tools/mcp/sample-film` (320×180, 24 fps, 1,0 s, 24 frames, semilla
+`45523`), la sesión real mostró:
+
+```text
+initialize -> 2025-03-26 · 7 herramientas · 56 recursos
+project_validate -> frame_count=24, recipe_hash=5f04e97794aa6cd6a33beb2446542d65cd7901bb33776f69594591131e95202c
+preview_frame(frame=12) -> pixel_blake3=c2aa4f71c5462ccfb9eb93a35801b40882a3981179d37d18e2c911153d998c27
+render_video(format=mp4) -> 24 frames, video_sha256=bf3fb50300d9da0938fbe4cc035dd7ec83b028c35383fea6e74eb12e5441d4dc
+verify_artifact -> ok=true, checked_frames=[0,12,23], mismatches=[]
+```
+
+`preview_frame` coincide con el `--stats` del binario compilado
+(`pixel_blake3` del RGBA8) y con el manifiesto del vídeo final; dos
+codificaciones idénticas producen el mismo `video_sha256`. Los 10 tests
+`tools/mcp/test_blood3d_mcp.py` cubren protocolo, política, caché, formatos,
+límite/timeout y re-renderizado/verificación, y se ejecutan en `tools/ci.sh native`.

@@ -1,0 +1,14 @@
+{
+  "title": "blood.3d MCP minimal sample film (320x180, 24 fps, 1.0 s)",
+  "width": 320,
+  "height": 180,
+  "fps": 24,
+  "duration_s": 1.0,
+  "shots": [
+    { "id": "opening", "start_s": 0.0, "end_s": 0.5 },
+    { "id": "finale", "start_s": 0.5, "end_s": 1.0 }
+  ],
+  "poster_time_s": 0.75,
+  "assets": [],
+  "seed": 45523
+}

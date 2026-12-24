@@ -1,0 +1,13 @@
+{
+  "title": "Minimal blood.3d film",
+  "width": 320,
+  "height": 180,
+  "fps": 24,
+  "duration_s": 1.0,
+  "shots": [
+    {"id": "intro", "start_s": 0.0, "end_s": 1.0}
+  ],
+  "poster_time_s": 0.5,
+  "assets": [],
+  "seed": 42
+}

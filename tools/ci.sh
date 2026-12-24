@@ -64,6 +64,8 @@ case "${1:-}" in
     "$BLOOD" run blood3d.bench.main -- --budgets
     "$BLOOD" run blood3d.bench.main -- --compare bench/baselines/ci.json bench/baselines/ci.json
     tools/check-budgets.sh --bench-json bench/out/bench.json
+    # MCP de vídeo determinista (protocolo, política, render/verify de extremo a extremo)
+    python3 -m unittest discover -s tools/mcp -p "test_*.py"
     ;;
   wasm)
     # Build every unique artifact named by a frozen entry in size-budget.json

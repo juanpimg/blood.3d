@@ -49,8 +49,11 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `blood3d.shader` | núcleo | nativo + wasm | — | shader | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) | [AGENTS.md](../pkg/blood3d/shader/AGENTS.md) |
 | `blood3d.spikes` | test-only | nativo + wasm | `blood3d.spikes.wasm_probe.main` | — | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) | [AGENTS.md](../pkg/blood3d/spikes/AGENTS.md) |
 | `blood3d.testing` | test-only | nativo + wasm | — | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) | [AGENTS.md](../pkg/blood3d/testing/AGENTS.md) |
+| `blood3d.video` | núcleo | nativo + wasm | — | image, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, math | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) | [AGENTS.md](../pkg/blood3d/video/AGENTS.md) |
+| `blood3d_film` | — | — | `film.main` | blood3d.video, blood3d.core, math | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) | [AGENTS.md](../tools/mcp/templates/minimal/AGENTS.md) |
 | `core_probe` | app | wasm32 | `core_probe.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/core_probe.md](llms-full/core_probe.md) | [AGENTS.md](../examples/core-probe/AGENTS.md) |
 | `data_smoke` | app | nativo | `data_smoke.main` | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | [llms-full/data_smoke.md](llms-full/data_smoke.md) | [AGENTS.md](../examples/data-smoke/AGENTS.md) |
+| `film_sample` | app | nativo + wasm | `film_sample.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/film_sample.md](llms-full/film_sample.md) | [AGENTS.md](../tools/mcp/sample-film/AGENTS.md) |
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | blood3d.core, blood3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
 | `gltf_bench` | app | nativo | — | blood3d.loaders.gltf | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) | [AGENTS.md](../examples/gltf-bench/AGENTS.md) |
 | `native_cli` | app | nativo | `native_cli.main` | blood3d.host.native, blood3d.testing, blood3d.render.cpu | [llms-full/native_cli.md](llms-full/native_cli.md) | [AGENTS.md](../examples/native-cli/AGENTS.md) |
@@ -245,8 +248,11 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
+| `blood3d.video` | 34 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
 | `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
+| `film_sample` | 1 | [llms-full/film_sample.md](llms-full/film_sample.md) |
 | `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
 | `gltf_bench` | 1 | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) |
 | `native_cli` | 1 | [llms-full/native_cli.md](llms-full/native_cli.md) |
@@ -261,4 +267,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 2079 items `pub` documentados en 48 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 2114 items `pub` documentados en 51 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

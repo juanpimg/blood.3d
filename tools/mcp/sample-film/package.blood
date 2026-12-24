@@ -1,0 +1,13 @@
+Package {
+    name: "film_sample"
+    entry: "film_sample.main"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.video", source: .Path { path: "../../../pkg/blood3d/video" } }
+        Dep { name: "blood3d.render", source: .Path { path: "../../../pkg/blood3d/render" } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../../../pkg/blood3d/render/cpu" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../../../pkg/blood3d/geometry" } }
+        Dep { name: "blood3d.core", source: .Path { path: "../../../pkg/blood3d/core" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

@@ -175,7 +175,7 @@ siempre que respeten los contratos y garantías anteriores.
    [u8]` o equivalente), cargados y hasheados por el harness. Las rutas se
    resuelven siempre relativas al directorio del proyecto y se comprueban contra
    `film.json.assets`.
-4. **Protocolo MCP:** versión `2024-11-05`, `initialize` con `protocolVersion`
+4. **Protocolo MCP:** versión `2025-03-26`, `initialize` con `protocolVersion`
    negociada/eco, capacidades `tools` y `resources`, framing JSON por línea
    (newline-delimited) sobre stdio, códigos de error JSON-RPC estándar.
 5. **Entrega de artefactos:** previsualizaciones (fotograma y hoja de contactos)

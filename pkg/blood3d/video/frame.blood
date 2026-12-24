@@ -1,0 +1,276 @@
+namespace blood3d.video
+
+/// Success: the frame was rendered and all requested outputs were written.
+pub const ERR_OK: u8 = 0u8
+/// Invalid or missing command-line argument.
+pub const ERR_ARG: u8 = 1u8
+/// `film.json` is not valid JSON or does not match `FilmSpec`.
+pub const ERR_JSON: u8 = 2u8
+/// Film limits or requested frame bounds were violated.
+pub const ERR_LIMIT: u8 = 3u8
+/// Failed to read or write a file.
+pub const ERR_IO: u8 = 4u8
+/// Failed to create the framebuffer.
+pub const ERR_RENDER: u8 = 5u8
+/// Failed to encode the PNG.
+pub const ERR_IMAGE: u8 = 6u8
+
+/// Error of parsing the deterministic command-line arguments.
+@derive(Copy, Eq, Show)
+pub enum JobError {
+    /// A flag is unknown, missing its value, malformed or duplicated in
+    /// conflict (`--time-s` together with `--frame`, or neither).
+    BadArg
+}
+
+/// Parsed command-line arguments of `blood3d.video.run`.
+pub struct JobArgs {
+    /// Directory holding `film.json` (`--film`, default `"."`).
+    pub film_dir: str
+    /// Required PNG output path (`--out`).
+    pub out_path: str
+    /// Optional RGBA8 raw output path (`--raw`).
+    pub raw_path: Option<str>
+    /// Optional deterministic JSON stats path (`--stats`).
+    pub stats_path: Option<str>
+    /// Requested time in seconds (`--time-s`).
+    pub time_arg: Option<f64>
+    /// Requested zero-based frame index (`--frame`).
+    pub frame_arg: Option<u64>
+    /// Optional width override (`--width`).
+    pub width_override: Option<u32>
+    /// Optional height override (`--height`).
+    pub height_override: Option<u32>
+    /// Optional seed override (`--seed`).
+    pub seed_override: Option<u64>
+}
+
+/// Empty argument set used as a fallback when parsing fails.
+pub fn JobArgs.default() -> JobArgs {
+    JobArgs {
+        film_dir: "."
+        out_path: ""
+        raw_path: .None
+        stats_path: .None
+        time_arg: .None
+        frame_arg: .None
+        width_override: .None
+        height_override: .None
+        seed_override: .None
+    }
+}
+
+/// Resolved, validated parameters of one frame.
+@derive(Copy, Eq, Show)
+pub struct FramePlan {
+    /// Zero-based frame index.
+    pub frame_index: u64
+    /// Canonical time `frame_index / fps`, in seconds.
+    pub time_s: f64
+    /// Effective frame width, in pixels.
+    pub width: u32
+    /// Effective frame height, in pixels.
+    pub height: u32
+    /// Effective seed.
+    pub seed: u64
+}
+
+/// Parses the flags of the single-frame render harness.
+///
+/// Accepted flags: `--film <dir>`, `--out <png>`, `--raw <rgba>`,
+/// `--stats <json>`, `--time-s <f64>` or `--frame <u64>` (exactly one),
+/// `--width <u32>`, `--height <u32>`, `--seed <u64>`.
+pub fn parse_args(args: [str]) -> JobArgs fails { JobError } {
+    let res = JobArgs.default()
+    let i = 0u64
+    while i < args.len() {
+        let a = args[i]
+        if i + 1u64 >= args.len() { fail .BadArg }
+        let v = args[i + 1u64]
+        if a == "--film" {
+            res.film_dir = v.clone()
+            i += 2u64
+        } else if a == "--out" {
+            res.out_path = v.clone()
+            i += 2u64
+        } else if a == "--raw" {
+            res.raw_path = .Some(v.clone())
+            i += 2u64
+        } else if a == "--stats" {
+            res.stats_path = .Some(v.clone())
+            i += 2u64
+        } else if a == "--frame" {
+            let n: Option<u64> = try { .Some(std.num.parse_u64(v)?) }
+                catch { std.Malformed => .None, std.Overflow => .None }
+            let .Some(n) = n else { fail .BadArg }
+            res.frame_arg = .Some(n)
+            i += 2u64
+        } else if a == "--time-s" {
+            let t: Option<f64> = try { .Some(std.num.parse_f64(v)?) }
+                catch { std.Malformed => .None }
+            let .Some(t) = t else { fail .BadArg }
+            if !std.f64.is_finite(t) { fail .BadArg }
+            res.time_arg = .Some(t)
+            i += 2u64
+        } else if a == "--width" {
+            let n: Option<u64> = try { .Some(std.num.parse_u64(v)?) }
+                catch { std.Malformed => .None, std.Overflow => .None }
+            let .Some(n) = n else { fail .BadArg }
+            if n > std.u32.MAX.to_u64() { fail .BadArg }
+            res.width_override = .Some(n.to_u32())
+            i += 2u64
+        } else if a == "--height" {
+            let n: Option<u64> = try { .Some(std.num.parse_u64(v)?) }
+                catch { std.Malformed => .None, std.Overflow => .None }
+            let .Some(n) = n else { fail .BadArg }
+            if n > std.u32.MAX.to_u64() { fail .BadArg }
+            res.height_override = .Some(n.to_u32())
+            i += 2u64
+        } else if a == "--seed" {
+            let n: Option<u64> = try { .Some(std.num.parse_u64(v)?) }
+                catch { std.Malformed => .None, std.Overflow => .None }
+            let .Some(n) = n else { fail .BadArg }
+            res.seed_override = .Some(n)
+            i += 2u64
+        } else {
+            fail .BadArg
+        }
+    }
+    if res.out_path.len() == 0u64 { fail .BadArg }
+    if res.time_arg.is_some() == res.frame_arg.is_some() { fail .BadArg }
+    res
+}
+
+/// Validates the film and resolves `--time-s`/`--frame` plus overrides into
+/// one canonical `(frame_index, time_s)` pair.
+pub fn resolve_frame(film: FilmSpec, args: JobArgs) -> FramePlan fails { FilmError } {
+    film.validate()?
+    let width = args.width_override.unwrap_or(film.width)
+    let height = args.height_override.unwrap_or(film.height)
+    let seed = args.seed_override.unwrap_or(film.seed)
+    if width == 0u32 || height == 0u32 { fail .EmptyDimension }
+    if width > MAX_WIDTH || height > MAX_HEIGHT { fail .OversizedDimension }
+    let frame_index = match args.frame_arg {
+        .Some(n) => n
+        .None => frame_index_at(args.time_arg.unwrap_or(0.0), film.fps)
+    }
+    if frame_index >= film.total_frames() { fail .FrameOutOfRange }
+    FramePlan {
+        frame_index: frame_index
+        time_s: frame_time(frame_index, film.fps)
+        width: width
+        height: height
+        seed: seed
+    }
+}
+
+/// State handed to one frame callback: fixed time, film metadata, seed and
+/// the software framebuffer ready to be painted.
+///
+/// The callback may draw through `ctx.fb` directly (for example
+/// `ctx.fb.clear(...)` or `blood3d.render.cpu.raster_triangle(mut ctx.fb, ...)`)
+/// or write RGBA8 samples via `ctx.pixels_mut()`. No wall clock, no
+/// nondeterministic randomness and no mutable global state is available.
+pub struct FrameCtx {
+    /// Effective frame width, in pixels.
+    pub width: u32
+    /// Effective frame height, in pixels.
+    pub height: u32
+    /// Canonical time of this frame, `frame_index / fps`, in seconds.
+    pub time_s: f64
+    /// Zero-based frame index.
+    pub frame_index: u64
+    /// Effective seed.
+    pub seed: u64
+    /// Decoded and validated film description.
+    pub film: FilmSpec
+    /// RGBA8 color plane plus depth buffer of this frame.
+    pub fb: blood3d.render.cpu.Framebuffer
+}
+
+/// Exclusive access to the RGBA8 color plane (`width * height * 4` bytes).
+pub fn FrameCtx.pixels_mut(mut ctx: FrameCtx) -> [u8] {
+    ctx.fb.color_pixels_mut()
+}
+
+/// Writes the PNG, optional raw RGBA8 and optional stats JSON.
+fn write_outputs(
+    args: JobArgs, fb: blood3d.render.cpu.Framebuffer, png: Vec<u8>,
+    hash: str, plan: FramePlan,
+) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(args.out_path, png)?
+    if args.raw_path is .Some(raw) { write_rgba_raw(fb, raw)? }
+    if args.stats_path is .Some(stats) {
+        let json = stats_json(
+            plan.frame_index, plan.time_s, plan.width, plan.height,
+            hash, plan.seed,
+        )
+        std.sys.write_text(stats, json)?
+    }
+}
+
+/// Entry point of a `scene.blood` video program.
+///
+/// Parses argv, reads and validates `film.json`, creates the framebuffer,
+/// calls `frame(time_s, ctx)` and writes the PNG, optional raw RGBA8 and
+/// optional deterministic stats JSON. Returns `0` on success and a stable
+/// `ERR_*` code on harness failure; a nonzero code from `frame` is returned
+/// unchanged. Nothing nondeterministic is printed.
+pub fn run(frame: (f32, mut FrameCtx) -> u8) -> u8
+    needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let argv = std.os.args()
+    let parsed: Result<JobArgs, JobError> = try parse_args(argv)
+    let args = match parsed {
+        .Ok(v) => v
+        .Err(_) => return ERR_ARG
+    }
+    let film_path = std.path.join(args.film_dir, "film.json")
+    let raw: Result<Vec<u8>, std.sys.IoError> = try std.sys.Fs.read(film_path)
+    let bytes = match raw {
+        .Ok(v) => v
+        .Err(_) => return ERR_IO
+    }
+    let text: Result<str, std.Malformed> = try std.text.from_utf8_slice(bytes.view_of())
+    let film_text = match text {
+        .Ok(v) => v
+        .Err(_) => return ERR_JSON
+    }
+    let decoded: Result<FilmSpec, std.json.Bad> = try std.json.decode<FilmSpec>(film_text)
+    let film = match decoded {
+        .Ok(v) => v
+        .Err(_) => return ERR_JSON
+    }
+    let planned: Result<FramePlan, FilmError> = try resolve_frame(film.clone(), args)
+    let plan = match planned {
+        .Ok(v) => v
+        .Err(_) => return ERR_LIMIT
+    }
+    let created: Result<blood3d.render.cpu.Framebuffer, blood3d.render.RenderError> =
+        try blood3d.render.cpu.Framebuffer.new(plan.width, plan.height)
+    let fb = match created {
+        .Ok(v) => v
+        .Err(_) => return ERR_RENDER
+    }
+    let ctx = FrameCtx {
+        width: plan.width
+        height: plan.height
+        time_s: plan.time_s
+        frame_index: plan.frame_index
+        seed: plan.seed
+        film: film.clone()
+        fb: fb
+    }
+    let rc = frame(plan.time_s.to_f32(), mut ctx)
+    if rc != 0u8 { return rc }
+    let hash = hex_blake3(ctx.fb.pixels())
+    let encoded: Result<Vec<u8>, image.Error> = try png_bytes(ctx.fb)
+    let png = match encoded {
+        .Ok(v) => v
+        .Err(_) => return ERR_IMAGE
+    }
+    let written: Result<(), std.sys.IoError> = try write_outputs(args, ctx.fb, png, hash, plan)
+    match written {
+        .Ok(()) => ERR_OK
+        .Err(_) => ERR_IO
+    }
+}

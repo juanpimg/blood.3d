@@ -1,0 +1,10 @@
+Package {
+    name: "blood3d_film"
+    version: "0.1.0"
+    entry: "film.main"
+    deps: [
+        Dep { name: "blood3d.video", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/video" } }
+        Dep { name: "blood3d.core", source: .Path { path: "__WORKSPACE_ROOT__/pkg/blood3d/core" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

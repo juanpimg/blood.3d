@@ -1,0 +1,119 @@
+namespace blood3d.video
+
+/// Maximum allowed frame width, in pixels.
+pub const MAX_WIDTH: u32 = 4096u32
+
+/// Maximum allowed frame height, in pixels.
+pub const MAX_HEIGHT: u32 = 4096u32
+
+/// Maximum allowed frames per second.
+pub const MAX_FPS: u32 = 240u32
+
+/// Maximum allowed film duration, in seconds.
+pub const MAX_DURATION_S: f64 = 3600.0f64
+
+/// One shot of a film's timeline, in seconds.
+@derive(std.Json)
+pub struct Shot {
+    /// Stable identifier returned by `shot_at`.
+    pub id: str
+    /// Start of the shot, inclusive, in seconds.
+    pub start_s: f64
+    /// End of the shot, exclusive, in seconds.
+    pub end_s: f64
+}
+
+/// Declarative film format and timeline, decoded from `film.json`.
+///
+/// Only format and timeline live here; all pixels are produced by the
+/// `scene.blood` callback with full access to the engine.
+@derive(std.Json)
+pub struct FilmSpec {
+    /// Human-readable title of the film.
+    pub title: str
+    /// Frame width, in pixels (`1..=4096`).
+    pub width: u32
+    /// Frame height, in pixels (`1..=4096`).
+    pub height: u32
+    /// Fixed timestep denominator (`1..=240`).
+    pub fps: u32
+    /// Total duration, in seconds (`0 < duration_s <= 3600`).
+    pub duration_s: f64
+    /// Ordered, non-overlapping shots covering the timeline.
+    pub shots: Vec<Shot>
+    /// Recommended poster time, in seconds.
+    pub poster_time_s: f64
+    /// Declared relative asset paths.
+    pub assets: Vec<str>
+    /// Explicit seed for deterministic procedural content.
+    pub seed: u64
+}
+
+/// Semantic error of a `FilmSpec` or of a requested frame.
+@derive(Copy, Eq, Show)
+pub enum FilmError {
+    /// Width or height is zero.
+    EmptyDimension
+    /// Width or height exceeds the limit.
+    OversizedDimension
+    /// `fps` is zero or exceeds `MAX_FPS`.
+    InvalidFps
+    /// `duration_s` is not finite, not positive or exceeds `MAX_DURATION_S`.
+    InvalidDuration
+    /// A shot, `poster_time_s` or a timeline bound is invalid or non-finite.
+    InvalidShot
+    /// A duration or timeline field is NaN or infinite.
+    NonFinite
+    /// The requested frame index is at or beyond `total_frames()`.
+    FrameOutOfRange
+}
+
+/// Canonical time of `frame` at `fps` seconds per frame.
+///
+/// This is the single time source shared by preview and final render:
+/// `frame_index / fps`, with no wall clock involved.
+pub fn frame_time(frame: u64, fps: u32) -> f64 {
+    frame.to_f64() / fps.to_f64()
+}
+
+/// Frame index containing `time_s` at `fps`: `floor(time_s * fps)`.
+pub fn frame_index_at(time_s: f64, fps: u32) -> u64 {
+    std.f64.floor(time_s * fps.to_f64()).to_u64()
+}
+
+/// Identifier of the shot covering `t` in `[start_s, end_s)`, or `""` when
+/// no shot covers it.
+pub fn shot_at(film: FilmSpec, t: f64) -> str {
+    let i = 0u64
+    while i < film.shots.len() {
+        let s = film.shots[i]
+        if t >= s.start_s && t < s.end_s { return s.id.clone() }
+        i += 1u64
+    }
+    ""
+}
+
+/// Number of frames in `film`: `ceil(duration_s * fps)`.
+pub fn FilmSpec.total_frames(f: FilmSpec) -> u64 {
+    std.f64.ceil(f.duration_s * f.fps.to_f64()).to_u64()
+}
+
+/// Checks format limits, finite times and shot ordering against `duration_s`.
+pub fn FilmSpec.validate(f: FilmSpec) -> () fails { FilmError } {
+    if f.width == 0u32 || f.height == 0u32 { fail .EmptyDimension }
+    if f.width > MAX_WIDTH || f.height > MAX_HEIGHT { fail .OversizedDimension }
+    if f.fps == 0u32 || f.fps > MAX_FPS { fail .InvalidFps }
+    if !std.f64.is_finite(f.duration_s) || !std.f64.is_finite(f.poster_time_s) { fail .NonFinite }
+    if !(f.duration_s > 0.0 && f.duration_s <= MAX_DURATION_S) { fail .InvalidDuration }
+    if !(f.poster_time_s >= 0.0 && f.poster_time_s <= f.duration_s) { fail .InvalidShot }
+    let i = 0u64
+    while i < f.shots.len() {
+        let s = f.shots[i]
+        if !std.f64.is_finite(s.start_s) || !std.f64.is_finite(s.end_s) { fail .NonFinite }
+        if s.id.len() == 0u64 || !(s.start_s >= 0.0 && s.start_s < s.end_s && s.end_s <= f.duration_s) {
+            fail .InvalidShot
+        }
+        if i > 0u64 && s.start_s < f.shots[i - 1u64].end_s { fail .InvalidShot }
+        i += 1u64
+    }
+}

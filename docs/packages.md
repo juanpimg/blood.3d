@@ -38,8 +38,10 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.shader | pkg/blood3d/shader | núcleo | nativo + wasm | std, shader | shader | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
 | blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | verify, blood3d.animation, blood3d.loaders.gltf |
+| blood3d.video | pkg/blood3d/video | núcleo | nativo + wasm | render.cpu, render, scene, image (std.sys acotado) | image, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, math | verify |
 | core_probe | examples/core-probe | app | wasm32 | core, scene, geometry, material, resource, render, render.cpu | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
 | data_smoke | examples/data-smoke | app | nativo | blood3d.core, resource, geometry, material | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
+| film_sample | tools/mcp/sample-film | app | nativo + wasm | blood3d.video, render.cpu | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
 | gltf_bench | examples/gltf-bench | app | nativo | loaders.gltf | blood3d.loaders.gltf | — |
 | native_cli | examples/native-cli | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
