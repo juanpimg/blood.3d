@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | core, math, std.json |
 | Entry | — |
-| Deps | blood3d.core, math, image |
+| Deps | blood3d.core, math |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -272,7 +272,7 @@ The decoded contents of one glTF file.
 **Miembros:**
 
 - `draws`: Drawable nodes, flattened to world space.
-- `images`: Decoded images, in file order.
+- `images`: Encoded images, in file order.
 - `light_dir`: Direction of the file's directional light, if it declares one.
 - `lights`: Lights, in file order.
 - `materials`: Materials, in file order.
@@ -295,15 +295,18 @@ An error of the loader, with the JSON path or byte offset that caused it.
 
 Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.
 
-### `pub struct Image`
+### `pub struct ImageBytes`
 
-An RGBA8 image decoded from the file.
+The still-encoded bytes of one image.
+
+The loader does **not** decode: a browser host already has a PNG and JPEG
+decoder, and shipping another one in wasm cost 292 KB brotli for the whole
+example. Native hosts decode offline or link `pkg/image` themselves.
 
 **Miembros:**
 
-- `height`: Height in texels.
-- `rgba`: Tightly packed RGBA8.
-- `width`: Width in texels.
+- `bytes`: The file bytes exactly as they sit in the BIN chunk.
+- `kind`: `0` for PNG, `1` for JPEG, `2` for anything else.
 
 ### `pub struct Light`
 

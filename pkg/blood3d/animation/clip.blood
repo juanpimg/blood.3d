@@ -1,0 +1,280 @@
+namespace blood3d.animation
+
+/// How a track interpolates between two keys.
+@derive(Copy, Eq, Show)
+pub enum Interpolation {
+    /// Hold the previous value until the next key.
+    Step
+    /// Straight line between keys.
+    Linear
+    /// Cubic spline with tangents (glTF `CUBICSPLINE`).
+    CubicSpline
+}
+
+/// Which property of a node a track drives.
+@derive(Copy, Eq, Show)
+pub enum Path {
+    /// `Trs.translation`.
+    Translation
+    /// `Trs.rotation`, as a quaternion.
+    Rotation
+    /// `Trs.scale`.
+    Scale
+}
+
+/// One animated property: key times and their values.
+///
+/// Times are strictly increasing seconds from the start of the clip. Values are
+/// packed by component: three `f32` for translation and scale, four for
+/// rotation. For `CubicSpline` each key is stored as `in tangent, value, out
+/// tangent`, which is the glTF layout.
+@derive(Eq)
+pub struct Track {
+    /// What it drives.
+    pub path: Path
+    /// How it interpolates.
+    pub interpolation: Interpolation
+    /// Key times, seconds, strictly increasing.
+    pub times: Vec<f32>
+    /// Packed values.
+    pub values: Vec<f32>
+    /// Components per key value (3 or 4).
+    pub components: u32
+}
+
+/// A value sampled from a track.
+@derive(Copy, Eq, Show)
+pub struct Sample {
+    /// Which property it drives.
+    pub path: Path
+    /// Up to four components; the rest are zero.
+    pub value: [f32; 4]
+}
+
+/// A named set of tracks with a duration.
+@derive(Eq)
+pub struct Clip {
+    /// Clip name, for diagnostics.
+    pub name: str
+    /// Length in seconds.
+    pub duration: f32
+    /// Its tracks.
+    pub tracks: Vec<Track>
+}
+
+/// Playback state: where in a clip we are and how fast it advances.
+@derive(Copy, Eq, Show)
+pub struct Mixer {
+    /// Current time, seconds.
+    pub time: f32
+    /// Playback speed; negative plays backwards, zero pauses.
+    pub speed: f32
+    /// Wrap at the end instead of clamping.
+    pub looping: bool
+}
+
+/// An error of the animation data.
+@derive(Copy, Eq, Show)
+pub enum AnimError {
+    /// A track has no keys.
+    EmptyTrack { track: u32 }
+    /// `times` and `values` disagree on the number of keys.
+    KeyCountMismatch { track: u32, times: u64, values: u64 }
+    /// Times are not strictly increasing.
+    UnsortedTimes { track: u32, at: u64 }
+    /// A cubic track needs three values per key and a multiple of five inputs.
+    BadCubicLayout { track: u32 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0046` .. `B3D-0049`.
+pub fn AnimError.b3d_id(e: AnimError) -> str {
+    match e {
+        .EmptyTrack { .. } => "B3D-0046"
+        .KeyCountMismatch { .. } => "B3D-0047"
+        .UnsortedTimes { .. } => "B3D-0048"
+        .BadCubicLayout { .. } => "B3D-0049"
+    }
+}
+
+/// A stopped mixer at time zero, looping at normal speed.
+pub fn Mixer.new() -> Mixer { Mixer { time: 0.0f32, speed: 1.0f32, looping: true } }
+
+/// Advances `m` by `dt` seconds, wrapping or clamping to `[0, duration]`.
+///
+/// A non-finite or negative `dt` is ignored rather than propagated: a bad frame
+/// time must not poison the clip position.
+pub fn Mixer.advance(mut m: Mixer, dt: f32, duration: f32) {
+    if !finite(dt) || dt < 0.0f32 { return }
+    if !finite(duration) || duration <= 0.0f32 { return }
+    let next = m.time + dt * m.speed
+    if m.looping {
+        // Wrap into [0, duration) without a modulo of a negative number.
+        if next >= duration || next < 0.0f32 {
+            let shifted = next - duration * (next / duration).to_i32().to_f32()
+            m.time = if shifted < 0.0f32 { shifted + duration } else { shifted }
+        } else {
+            m.time = next
+        }
+    } else {
+        m.time = if next < 0.0f32 { 0.0f32 } else if next > duration { duration } else { next }
+    }
+}
+
+/// True when `v` is a finite `f32`.
+fn finite(v: f32) -> bool {
+    v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY
+}
+
+/// The index of the key at or before `t` (0 when `t` precedes every key).
+fn key_before(times: [f32], t: f32) -> u64 {
+    let lo = 0u64
+    let hi = times.len()
+    // Binary search: clips can carry thousands of keys and this runs per frame.
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        if times[mid] <= t { lo = mid + 1u64 } else { hi = mid }
+    }
+    if lo == 0u64 { 0u64 } else { lo - 1u64 }
+}
+
+/// Clamps `v` into `[a, b]`.
+fn clamp01(v: f32) -> f32 {
+    if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+}
+
+/// Samples `track` at `t` and writes the value into `out`.
+///
+/// Returns `false` when the track has no keys, so a caller can tell "not
+/// animated" from "animated to zero". Before the first key and after the last
+/// one the value is held, which is what glTF specifies.
+pub fn Track.sample(track: Track, t: f32, mut out: [f32]) -> bool {
+    let n = track.times.len()
+    if n == 0u64 { return false }
+    let comp = track.components.to_u64()
+    let i = key_before(track.times.view_of(), t)
+    let i0 = if i >= n { n - 1u64 } else { i }
+    if i0 + 1u64 >= n {
+        copy_value(track.values.view_of(), i0, comp, mut out)
+        return true
+    }
+    let t0 = track.times[i0]
+    let t1 = track.times[i0 + 1u64]
+    let span = t1 - t0
+    let mut_u = if span > 0.0f32 { clamp01((t - t0) / span) } else { 0.0f32 }
+    match track.interpolation {
+.Step => { copy_value(track.values.view_of(), i0, comp, mut out); true }
+        .Linear => {
+            let mut_a = [0.0f32; 4]
+            let mut_b = [0.0f32; 4]
+            copy_value(track.values.view_of(), i0, comp, mut mut_a)
+            copy_value(track.values.view_of(), i0 + 1u64, comp, mut mut_b)
+            let k = 0u64
+            while k < comp {
+                out[k] = mut_a[k] + (mut_b[k] - mut_a[k]) * mut_u
+                k += 1u64
+            }
+            if track.path == Path.Rotation { normalize_quat(mut out) }
+            true
+        }
+        .CubicSpline => {
+            // glTF stores (in tangent, value, out tangent) per key, so a cubic
+            // key is three values wide.
+            let mut_v0 = [0.0f32; 4]
+            let mut_v1 = [0.0f32; 4]
+            let mut_out0 = [0.0f32; 4]
+            let mut_in1 = [0.0f32; 4]
+            cubic_values(track.values.view_of(), i0, comp, mut mut_v0, mut mut_out0)
+            cubic_values(track.values.view_of(), i0 + 1u64, comp, mut mut_v1, mut mut_in1)
+            let dt = span
+            let u2 = mut_u * mut_u
+            let u3 = u2 * mut_u
+            let h00 = 2.0f32 * u3 - 3.0f32 * u2 + 1.0f32
+            let h10 = u3 - 2.0f32 * u2 + mut_u
+            let h01 = -2.0f32 * u3 + 3.0f32 * u2
+            let h11 = u3 - u2
+            let k = 0u64
+            while k < comp {
+                out[k] = h00 * mut_v0[k] + h10 * dt * mut_out0[k]
+                    + h01 * mut_v1[k] + h11 * dt * mut_in1[k]
+                k += 1u64
+            }
+            if track.path == Path.Rotation { normalize_quat(mut out) }
+            true
+        }
+    }
+}
+
+/// Copies `comp` floats of key `key` from a packed linear buffer.
+fn copy_value(values: [f32], key: u64, comp: u64, mut out: [f32]) {
+    let k = 0u64
+    while k < comp {
+        out[k] = values[key * comp + k]
+        k += 1u64
+    }
+}
+
+/// Reads the value and out-tangent of cubic key `key`, and its in-tangent.
+fn cubic_values(values: [f32], key: u64, comp: u64, mut value: [f32], mut tangent: [f32]) {
+    let stride = comp * 3u64
+    let base = key * stride
+    let k = 0u64
+    while k < comp {
+        value[k] = values[base + comp + k]
+        tangent[k] = values[base + comp * 2u64 + k]
+        k += 1u64
+    }
+}
+
+/// Normalizes a quaternion in place; a degenerate one becomes identity.
+fn normalize_quat(mut q: [f32]) {
+    let n = q[0u64] * q[0u64] + q[1u64] * q[1u64]
+        + q[2u64] * q[2u64] + q[3u64] * q[3u64]
+    if n <= 0.0f32 || !finite(n) {
+        q[0u64] = 0.0f32; q[1u64] = 0.0f32; q[2u64] = 0.0f32; q[3u64] = 1.0f32
+        return
+    }
+    let inv = 1.0f32 / std.f32.sqrt(n)
+    q[0u64] *= inv; q[1u64] *= inv; q[2u64] *= inv; q[3u64] *= inv
+}
+
+/// Samples every track of `clip` at `t`, appending to `out`.
+///
+/// `out` is cleared first; its capacity is reused, so a steady frame does not
+/// allocate.
+pub fn Clip.sample(clip: Clip, t: f32, mut out: Vec<Sample>) {
+    out.clear()
+    let i = 0u64
+    while i < clip.tracks.len() {
+        let tr = clip.tracks[i]
+        let v = [0.0f32; 4]
+        if Track.sample(tr, t, mut v) {
+            out.push(Sample { path: tr.path, value: v })
+        }
+        i += 1u64
+    }
+}
+
+/// Validates one track's shape, so a bad clip fails at load and not mid-frame.
+pub fn Track.validate(track: Track, index: u32) -> Option<AnimError> {
+    if track.times.len() == 0u64 { return .Some(.EmptyTrack { track: index }) }
+    let comp = track.components.to_u64()
+    if comp != 3u64 && comp != 4u64 {
+        return .Some(.BadCubicLayout { track: index })
+    }
+    let per_key = if track.interpolation == .CubicSpline { comp * 3u64 } else { comp }
+    if track.values.len() != track.times.len() * per_key {
+        return .Some(.KeyCountMismatch {
+            track: index,
+            times: track.times.len(),
+            values: track.values.len(),
+        })
+    }
+    let i = 1u64
+    while i < track.times.len() {
+        if track.times[i] <= track.times[i - 1u64] {
+            return .Some(.UnsortedTimes { track: index, at: i })
+        }
+        i += 1u64
+    }
+    .None
+}
