@@ -1,0 +1,27 @@
+namespace blood3d.scene
+
+/// Material descriptor encoding radial distance from a reference point
+/// (three.js `MeshDistanceMaterial`, used for point-light shadow maps).
+@derive(Copy, Eq, Show)
+pub struct DistanceMaterial {
+    /// World-space light/reference origin.
+    pub reference_position: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+    /// Distance mapped to encoded depth `0.0`.
+    pub near_distance: f32 = 1.0f32
+    /// Distance mapped to encoded depth `1.0`.
+    pub far_distance: f32 = 1000.0f32
+    /// Optional alpha discard threshold (`0` disables).
+    pub alpha_test: f32 = 0.0f32
+}
+
+/// Encodes normalized distance in `[0, 1]` from `mat.reference_position` to `world_pos`.
+pub fn DistanceMaterial.encode_depth(mat: DistanceMaterial, world_pos: [f32; 3]) -> f32 {
+    let dx = world_pos[0] - mat.reference_position[0]
+    let dy = world_pos[1] - mat.reference_position[1]
+    let dz = world_pos[2] - mat.reference_position[2]
+    let dist = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+    let span = mat.far_distance - mat.near_distance
+    if span <= 0.0f32 || !std.f32.is_finite(dist) { return 0.0f32 }
+    let t = (dist - mat.near_distance) / span
+    if t < 0.0f32 { 0.0f32 } else if t > 1.0f32 { 1.0f32 } else { t }
+}

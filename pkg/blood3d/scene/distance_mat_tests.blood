@@ -1,0 +1,8 @@
+namespace blood3d.scene
+
+test "m10: DistanceMaterial encodes radial depth in [0, 1]" {
+    let m = DistanceMaterial { reference_position: [0.0f32; 3], near_distance: 2.0f32, far_distance: 12.0f32, alpha_test: 0.0f32 }
+    assert m.encode_depth([1.0f32, 0.0f32, 0.0f32]) == 0.0f32
+    assert std.f32.abs(m.encode_depth([7.0f32, 0.0f32, 0.0f32]) - 0.5f32) < 1.0e-5f32
+    assert m.encode_depth([20.0f32, 0.0f32, 0.0f32]) == 1.0f32
+}
