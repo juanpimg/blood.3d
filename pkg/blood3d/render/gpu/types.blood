@@ -1,0 +1,148 @@
+namespace blood3d.render.gpu
+
+/// One vertex or index buffer living on the GPU, with the geometry and range it
+/// was uploaded from.
+///
+/// `blood3d.render.gpu` never owns the scene: it keeps a *mirror* of what the
+/// render list asks for, keyed by the scene's revision counters, so a rebuild
+/// uploads only what changed.
+@derive(Copy, Eq, Show)
+pub struct GpuBuffer {
+    /// Logical id inside `GpuResources`.
+    pub id: u32
+    /// Bytes the buffer holds.
+    pub bytes: u64
+    /// Which use the buffer was created for.
+    pub kind: BufferKind
+}
+
+/// What a GPU buffer is for.
+@derive(Copy, Eq, Show)
+pub enum BufferKind {
+    /// Vertex attributes.
+    Vertex
+    /// Triangle or line indices.
+    Index
+    /// Uniform data uploaded every frame from the frame ring.
+    Uniform
+    /// Staging, for a texture upload.
+    Staging
+}
+
+/// A texture on the GPU with the descriptor it was created from.
+@derive(Copy, Eq, Show)
+pub struct GpuTexture {
+    /// Logical id inside `GpuResources`.
+    pub id: u32
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Levels including the base.
+    pub mips: u32
+}
+
+/// A compiled render pipeline together with the description that produced it.
+///
+/// The key is what the cache compares: two draws with the same key share one
+/// pipeline, which is the whole point of the pass (three.js rebuilds programs
+/// through a string map; here the key is a value).
+@derive(Copy, Eq, Show)
+pub struct PipelineKey {
+    /// Shader the pipeline runs.
+    pub shader: u32
+    /// Vertex layout signature.
+    pub layout: u32
+    /// Blend mode.
+    pub blend: u32
+    /// Which faces are culled.
+    pub cull: u32
+}
+
+/// A live pipeline.
+@derive(Copy, Eq, Show)
+pub struct GpuPipeline {
+    /// Logical id inside `GpuResources`.
+    pub id: u32
+    /// The description it was created from.
+    pub key: PipelineKey
+}
+
+/// One draw the backend recorded, as the tests and the tape read it back.
+///
+/// It is a value, not a command: the backend keeps a flat list per frame so a
+/// test can assert on the exact sequence without a GPU.
+@derive(Copy, Eq, Show)
+pub struct DrawRecord {
+    /// Pipeline the draw used.
+    pub pipeline: u32
+    /// Vertex buffer it read.
+    pub vertex_buffer: u32
+    /// Index buffer it read (`0` when the draw is not indexed).
+    pub index_buffer: u32
+    /// First index.
+    pub index_start: u32
+    /// Index count.
+    pub index_count: u32
+    /// Instances to draw.
+    pub instances: u32
+}
+
+/// An error of the GPU backend, mapped to a stable `B3D` code.
+@derive(Copy, Eq, Show)
+pub enum GpuRenderError {
+    /// A buffer exceeded the device limit.
+    BufferTooLarge { bytes: u64, max: u64 }
+    /// A texture exceeded the device limit.
+    TextureTooLarge { width: u32, height: u32, max: u32 }
+    /// The scene asked for more draw slots than the frame ring holds.
+    TooManyDraws { requested: u64, capacity: u64 }
+    /// The underlying device call failed.
+    Device { code: u32 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0033` .. `B3D-0036`.
+pub fn GpuRenderError.b3d_id(e: GpuRenderError) -> str {
+    match e {
+        .BufferTooLarge { .. } => "B3D-0033",
+        .TextureTooLarge { .. } => "B3D-0034",
+        .TooManyDraws { .. } => "B3D-0035",
+        .Device { .. } => "B3D-0036",
+    }
+}
+
+/// Writes `B3D-000N: <cause> · suggestion: <hint>` into `out`.
+pub fn GpuRenderError.describe(e: GpuRenderError, mut out: std.bytes.Bytes) {
+    out.push_str(e.b3d_id())
+    out.push_str(": ")
+    match e {
+        .BufferTooLarge { bytes, max } => {
+            out.push_str("buffer of ")
+            out.push_u64(bytes)
+            out.push_str(" bytes exceeds the device limit of ")
+            out.push_u64(max)
+            out.push_str(" · suggestion: split the mesh or upload it in chunks")
+        }
+        .TextureTooLarge { width, height, max } => {
+            out.push_str("texture ")
+            out.push_u64(width.to_u64())
+            out.push_str("x")
+            out.push_u64(height.to_u64())
+            out.push_str(" exceeds the limit of ")
+            out.push_u64(max.to_u64())
+            out.push_str(" · suggestion: resize the texture before uploading")
+        }
+        .TooManyDraws { requested, capacity } => {
+            out.push_str("frame requested ")
+            out.push_u64(requested)
+            out.push_str(" draws for a ring of ")
+            out.push_u64(capacity)
+            out.push_str(" · suggestion: raise the ring size or split the frame")
+        }
+        .Device { code } => {
+            out.push_str("device call failed (code=")
+            out.push_u64(code.to_u64())
+            out.push_str(") · suggestion: recreate the device and re-upload the resources")
+        }
+    }
+}

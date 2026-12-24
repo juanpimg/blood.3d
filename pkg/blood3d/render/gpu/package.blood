@@ -1,0 +1,10 @@
+Package {
+    name: "blood3d.render.gpu"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../../core" } }
+        Dep { name: "blood3d.render", source: .Path { path: ".." } }
+        Dep { name: "gpu", source: .Blood }
+        Dep { name: "math", source: .Blood }
+    ]
+}

@@ -14,6 +14,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.pick | pkg/blood3d/pick | núcleo | nativo + wasm | std, math, scene | blood3d.core, blood3d.scene, math | verify |
 | blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std | — | — |
 | blood3d.render.cpu | pkg/blood3d/render/cpu | núcleo | nativo + wasm | std, math | blood3d.render, blood3d.core | verify |
+| blood3d.render.gpu | pkg/blood3d/render/gpu | núcleo | nativo + wasm | core, render, gpu, math | blood3d.core, blood3d.render, gpu, math | — |
 | blood3d.resource | pkg/blood3d/resource | núcleo | nativo + wasm | std, blood3d.core | blood3d.core | verify |
 | blood3d.scene | pkg/blood3d/scene | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, math | verify |
 | blood3d.shader | pkg/blood3d/shader | núcleo | nativo + wasm | std, shader | shader | verify |

@@ -1,0 +1,77 @@
+namespace blood3d.render.gpu
+
+/// One complete offscreen frame against the simulated device: create a color
+/// target and a staging buffer, record an empty pass, submit it and wait.
+///
+/// Every linear handle is released by `defer`, so an injected fault on any step
+/// cannot leak — the same discipline the GPU contract asks of the real host.
+fn sim_frame() -> u32 needs { gpu.Gpu } fails { gpu.Error } {
+    let t = gpu.Gpu.create_texture(gpu.TextureDesc {
+        width: 64u32,
+        height: 64u32,
+        format: gpu.TextureFormat.Rgba8Unorm,
+        usage: gpu.TextureUsage.from_bits(gpu.TEX_RENDER_ATTACHMENT),
+    })?
+    defer gpu.Gpu.destroy_texture(move t)
+    let staging = gpu.Gpu.create_buffer(gpu.BufferDesc {
+        size: 256u64,
+        usage: gpu.BufferUsage.from_bits(gpu.BUF_COPY_SRC | gpu.BUF_COPY_DST),
+    })?
+    defer gpu.Gpu.destroy_buffer(move staging)
+    gpu.Gpu.write_buffer(mut staging, 0u64, [7u8, 8u8, 9u8, 10u8])?
+    let e = gpu.Gpu.begin_encoder()?
+    let p = gpu.Gpu.begin_render(move e, t, gpu.LoadOp.Clear, gpu.StoreOp.Store,
+        gpu.ClearColor { r: 0.1f32, g: 0.2f32, b: 0.3f32, a: 1.0f32 })?
+    let e2 = gpu.Gpu.end_render(move p)?
+    let cmd = gpu.Gpu.finish(move e2)?
+    let fence = gpu.Gpu.submit(move cmd)?
+    gpu.Gpu.wait_fence(fence)?
+    0u32
+}
+
+test "gpu: a full offscreen frame leaves zero live device handles" {
+    provide { gpu.Gpu.Sim } {
+        let res: Result<u32, gpu.Error> = try { .Ok(sim_frame()?) } catch { e => .Err(e) }
+        assert res == .Ok(0u32)
+        assert gpu.SimGpuTape.live_buffers() == 0u64
+        assert gpu.SimGpuTape.live_textures() == 0u64
+        assert gpu.SimGpuTape.in_flight_fences() == 0u64
+    }
+}
+
+test "gpu: an injected create fault is reported, not swallowed" {
+    provide { gpu.Gpu.Sim } {
+        gpu.SimGpuTape.inject_fault(gpu.SimFaultKind.CreateTexture, 0u32, 1u32)
+        let res: Result<u32, gpu.Error> = try { .Ok(sim_frame()?) } catch { e => .Err(e) }
+        assert res == .Err(.OutOfMemory)
+        // The defer released the staging buffer that did exist.
+        assert gpu.SimGpuTape.live_buffers() == 0u64
+        assert gpu.SimGpuTape.live_textures() == 0u64
+    }
+}
+
+test "gpu: a recording of a real list maps every item to a device draw" {
+    provide { gpu.Gpu.Sim } {
+        let l = blood3d.render.RenderList.new(1u64)
+        let i = 0u64
+        while i < 5u64 {
+            i += 1u64
+            blood3d.render.RenderList.push(mut l, blood3d.render.DrawItem {
+                node: blood3d.core.Handle.new(i.to_u32(), 1u32),
+                geometry: blood3d.core.Handle.new(i.to_u32(), 1u32),
+                material: blood3d.core.Handle.new(i.to_u32(), 1u32),
+                index_start: 0u32, index_count: 36u32, instance_start: 0u32,
+                instance_count: 1u32, key: i,
+                flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+            })
+        }
+        let res = GpuResources.new(Limits.new())
+        let rec = FrameRecording.new(8u64)
+        record(mut rec, l, mut res, 1u64)
+        assert rec.len() == 5u64
+        assert rec.skipped() == 0u64
+        // Five distinct materials mean five pipelines and four switches.
+        assert GpuResources.pipeline_count(res) == 5u64
+        assert rec.pipeline_switches() == 4u64
+    }
+}

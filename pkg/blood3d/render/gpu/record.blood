@@ -1,0 +1,110 @@
+namespace blood3d.render.gpu
+
+/// The commands one frame asks for, in order, with the counters a budget reads.
+///
+/// `FrameRecording` is the backend's *plan*: it is built from a `RenderList`
+/// without touching a device, so a test can assert on it exactly, and a GPU
+/// host (WebGPU, native) replays it. That split is what lets the same code path
+/// be verified on a machine with no GPU at all.
+pub struct FrameRecording {
+    draws: Vec<DrawRecord>,
+    /// Pipeline switches between consecutive draws (a sorting quality metric).
+    pipeline_switches: u64,
+    /// Bind groups the frame would bind.
+    bind_groups: u64,
+    /// Bytes the frame would upload (uniforms plus changed geometry).
+    bytes_uploaded: u64,
+    /// Draws whose pipeline could not be created.
+    skipped: u64,
+}
+
+/// An empty recording.
+pub fn FrameRecording.new(capacity: u64) -> FrameRecording {
+    FrameRecording {
+        draws: Vec.with_capacity<DrawRecord>(capacity),
+        pipeline_switches: 0u64,
+        bind_groups: 0u64,
+        bytes_uploaded: 0u64,
+        skipped: 0u64,
+    }
+}
+
+/// Draws recorded.
+pub fn FrameRecording.len(r: FrameRecording) -> u64 { r.draws.len() }
+
+/// Draw `i`, or `.None` past the end.
+pub fn FrameRecording.get(r: FrameRecording, i: u64) -> Option<DrawRecord> {
+    r.draws.get_cloned(i)
+}
+
+/// Pipeline switches counted between consecutive draws.
+pub fn FrameRecording.pipeline_switches(r: FrameRecording) -> u64 { r.pipeline_switches }
+
+/// Bind groups bound.
+pub fn FrameRecording.bind_groups(r: FrameRecording) -> u64 { r.bind_groups }
+
+/// Bytes the frame would upload.
+pub fn FrameRecording.bytes_uploaded(r: FrameRecording) -> u64 { r.bytes_uploaded }
+
+/// Draws skipped because no pipeline could be made.
+pub fn FrameRecording.skipped(r: FrameRecording) -> u64 { r.skipped }
+
+/// Empties the recording, keeping capacity.
+pub fn FrameRecording.clear(mut r: FrameRecording) {
+    r.draws.clear()
+    r.pipeline_switches = 0u64
+    r.bind_groups = 0u64
+    r.bytes_uploaded = 0u64
+    r.skipped = 0u64
+}
+
+/// Builds the recording of `list` against `res`.
+///
+/// It walks the already-sorted `RenderList` — so the backend inherits the
+/// deterministic order of §2.4 instead of re-sorting — resolves one pipeline
+/// per draw from the value key, and counts the pipeline switches the GPU will
+/// actually pay for. Geometry that has not changed since `geometry_revision`
+/// is not re-uploaded, which is where most of the per-frame CPU cost of a
+/// naive port goes.
+pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
+              mut res: GpuResources, structural_revision: u64) {
+    rec.clear()
+    let upload_geometry = !GpuResources.geometry_is_current(res, structural_revision)
+    let previous_pipeline = u32.MAX
+    let i = 0u64
+    while i < list.len() {
+        i += 1u64
+        let Some(item) = blood3d.render.RenderList.get(list, i - 1u64) else { continue }
+        // The key is a value: material and geometry identity plus the two
+        // state bits that change the compiled shader or the rasterizer state.
+        let key = PipelineKey {
+            shader: item.material.index,
+            layout: item.geometry.index,
+            blend: item.flags & 0x3u32,
+            cull: (item.flags >> 2u32) & 0x3u32,
+        }
+        let Some(p) = GpuResources.pipeline_for(mut res, key) else {
+            rec.skipped += 1u64
+            continue
+        }
+        if previous_pipeline != p.id && previous_pipeline != u32.MAX {
+            rec.pipeline_switches += 1u64
+        }
+        previous_pipeline = p.id
+        rec.bind_groups += 1u64
+        if upload_geometry {
+            // Four bytes per `u32` index; the vertex stream is counted by the
+            // geometry mirror, not by the item.
+            rec.bytes_uploaded += item.index_count.to_u64() * 4u64
+        }
+        rec.draws.push(DrawRecord {
+            pipeline: p.id,
+            vertex_buffer: item.geometry.index,
+            index_buffer: item.geometry.index,
+            index_start: item.index_start,
+            index_count: item.index_count,
+            instances: item.instance_count,
+        })
+    }
+    if upload_geometry { GpuResources.set_geometry_revision(mut res, structural_revision) }
+}

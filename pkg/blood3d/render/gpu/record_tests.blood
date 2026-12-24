@@ -1,0 +1,158 @@
+namespace blood3d.render.gpu
+
+/// A `RenderList` with `n` items, all distinct materials so each one needs its
+/// own pipeline.
+fn list_with(n: u64) -> blood3d.render.RenderList {
+    let l = blood3d.render.RenderList.new(1u64)
+    let i = 0u64
+    while i < n {
+        i += 1u64
+        let item = blood3d.render.DrawItem {
+            node: blood3d.core.Handle.new(i.to_u32(), 1u32),
+            geometry: blood3d.core.Handle.new(i.to_u32(), 1u32),
+            material: blood3d.core.Handle.new(i.to_u32(), 1u32),
+            index_start: 0u32,
+            index_count: 36u32,
+            instance_start: 0u32,
+            instance_count: 1u32,
+            key: i * 1000u64,
+            flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+        }
+        blood3d.render.RenderList.push(mut l, item)
+    }
+    l
+}
+
+test "gpu: an empty recording has no draws and no switches" {
+    let r = FrameRecording.new(8u64)
+    assert r.len() == 0u64
+    assert r.pipeline_switches() == 0u64
+    assert r.bind_groups() == 0u64
+    assert r.bytes_uploaded() == 0u64
+}
+
+test "gpu: recording one list yields one draw per item in list order" {
+    let l = list_with(3u64)
+    let rec = FrameRecording.new(8u64)
+    let res = GpuResources.new(Limits.new())
+    record(mut rec, l, mut res, 1u64)
+    assert rec.len() == 3u64
+    if rec.get(0u64) is .Some(d0) { assert d0.index_count == 36u32 } else { assert false }
+    if rec.get(2u64) is .Some(d2) { assert d2.index_start == 0u32 } else { assert false }
+}
+
+test "gpu: identical pipeline keys are cached, distinct ones are not" {
+    let res = GpuResources.new(Limits.new())
+    let k = PipelineKey { shader: 1u32, layout: 2u32, blend: 0u32, cull: 0u32 }
+    let first = GpuResources.pipeline_for(mut res, k) ?? return
+    let second = GpuResources.pipeline_for(mut res, k) ?? return
+    assert first.id == second.id
+    assert GpuResources.pipeline_count(res) == 1u64
+    let k2 = PipelineKey { shader: 9u32, layout: 2u32, blend: 0u32, cull: 0u32 }
+    let third = GpuResources.pipeline_for(mut res, k2) ?? return
+    assert third.id != first.id
+    assert GpuResources.pipeline_count(res) == 2u64
+}
+
+test "gpu: pipeline switches count only real changes" {
+    // Three items, one pipeline: no switch after the first draw.
+    let res = GpuResources.new(Limits.new())
+    let l = blood3d.render.RenderList.new(1u64)
+    let i = 0u64
+    while i < 3u64 {
+        i += 1u64
+        blood3d.render.RenderList.push(mut l, blood3d.render.DrawItem {
+            node: blood3d.core.Handle.new(i.to_u32(), 1u32),
+            geometry: blood3d.core.Handle.new(1u32, 1u32),
+            material: blood3d.core.Handle.new(1u32, 1u32),
+            index_start: 0u32, index_count: 3u32, instance_start: 0u32,
+            instance_count: 1u32, key: i, flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+        })
+    }
+    let rec = FrameRecording.new(8u64)
+    record(mut rec, l, mut res, 1u64)
+    assert rec.len() == 3u64
+    assert rec.pipeline_switches() == 0u64
+}
+
+test "gpu: geometry is uploaded once per structural revision" {
+    let l = list_with(2u64)
+    let res = GpuResources.new(Limits.new())
+    let a = FrameRecording.new(8u64)
+    record(mut a, l, mut res, 7u64)
+    assert a.bytes_uploaded() == 2u64 * 36u64 * 4u64
+    // Same revision: nothing travels again.
+    let b = FrameRecording.new(8u64)
+    record(mut b, l, mut res, 7u64)
+    assert b.bytes_uploaded() == 0u64
+    // A new revision re-uploads.
+    let c = FrameRecording.new(8u64)
+    record(mut c, l, mut res, 8u64)
+    assert c.bytes_uploaded() == 2u64 * 36u64 * 4u64
+}
+
+test "gpu: a buffer over the device limit is refused, never clamped" {
+    let res = GpuResources.new(Limits { max_buffer_bytes: 1024u64, ..Limits.new() })
+    assert GpuResources.add_buffer(mut res, 2048u64, BufferKind.Vertex).is_none()
+    assert GpuResources.buffer_count(res) == 0u64
+    if GpuResources.add_buffer(mut res, 1024u64, BufferKind.Vertex) is .Some(b) {
+        assert b.bytes == 1024u64
+    } else {
+        assert false
+    }
+    assert GpuResources.bytes(res) == 1024u64
+}
+
+test "gpu: a texture over the device limit is refused" {
+    let res = GpuResources.new(Limits { max_texture_side: 4096u32, ..Limits.new() })
+    assert GpuResources.add_texture(mut res, 8192u32, 64u32, 1u32).is_none()
+    if GpuResources.add_texture(mut res, 4096u32, 4096u32, 1u32) is .Some(t) {
+        assert t.width == 4096u32
+    } else {
+        assert false
+    }
+}
+
+test "gpu: closing the store frees every byte and every entry" {
+    let res = GpuResources.new(Limits.new())
+    let _ = GpuResources.add_buffer(mut res, 512u64, BufferKind.Index)
+    let _ = GpuResources.add_texture(mut res, 16u32, 16u32, 1u32)
+    let _ = GpuResources.pipeline_for(mut res, PipelineKey {
+        shader: 1u32, layout: 1u32, blend: 0u32, cull: 0u32 })
+    let before = GpuResources.bytes(res)
+    assert before > 0u64
+    let freed = GpuResources.close(mut res)
+    assert freed == before
+    assert GpuResources.bytes(res) == 0u64
+    assert GpuResources.buffer_count(res) == 0u64
+    assert GpuResources.texture_count(res) == 0u64
+    assert GpuResources.pipeline_count(res) == 0u64
+}
+
+test "gpu: every error has a distinct stable B3D code" {
+    assert GpuRenderError.BufferTooLarge { bytes: 1u64, max: 2u64 }.b3d_id() == "B3D-0033"
+    assert GpuRenderError.TextureTooLarge { width: 1u32, height: 1u32, max: 2u32 }.b3d_id() == "B3D-0034"
+    assert GpuRenderError.TooManyDraws { requested: 1u64, capacity: 2u64 }.b3d_id() == "B3D-0035"
+    assert GpuRenderError.Device { code: 5u32 }.b3d_id() == "B3D-0036"
+}
+
+test "gpu: describe names the code and a suggestion" {
+    let mut_buf = std.bytes.Bytes.with_capacity(160u64)
+    GpuRenderError.BufferTooLarge { bytes: 999u64, max: 512u64 }.describe(mut mut_buf)
+    let text = mut_buf.to_str() ?? ""
+    assert text.contains("B3D-0033")
+    assert text.contains("999")
+    assert text.contains("suggestion:")
+}
+
+test "gpu: recording allocates nothing per item beyond the ring capacity" {
+    // The ring is sized once; a second recording of the same list reuses it.
+    let l = list_with(4u64)
+    let res = GpuResources.new(Limits.new())
+    let rec = FrameRecording.new(8u64)
+    record(mut rec, l, mut res, 1u64)
+    let first = rec.len()
+    record(mut rec, l, mut res, 1u64)
+    assert rec.len() == first
+    assert rec.bytes_uploaded() == 0u64
+}

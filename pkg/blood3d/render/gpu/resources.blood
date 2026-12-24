@@ -1,0 +1,137 @@
+namespace blood3d.render.gpu
+
+/// Device limits the backend refuses to exceed, mirroring what a WebGPU
+/// adapter reports for the base profile.
+@derive(Copy, Eq, Show)
+pub struct Limits {
+    /// Largest single buffer, in bytes.
+    pub max_buffer_bytes: u64 = 268_435_456u64
+    /// Largest texture side, in texels.
+    pub max_texture_side: u32 = 8192u32
+    /// Draws the frame ring can hold.
+    pub max_draws: u64 = 4096u64
+    /// Pipelines the cache can hold before it recycles.
+    pub max_pipelines: u64 = 512u64
+}
+
+/// The default limits: 256 MiB buffers, 8192-texel textures, 4096 draws.
+pub fn Limits.new() -> Limits { Limits {} }
+
+/// The GPU mirror of one scene: buffers, textures and pipelines, plus the
+/// revision each was built at.
+///
+/// It is a plain struct with plain counters: no hidden global, no cache behind
+/// an immutable API. `GpuResources` is owned by the host and passed `mut` to
+/// the recorder, exactly as `RenderList` is.
+pub struct GpuResources {
+    limits: Limits,
+    buffers: Vec<GpuBuffer>,
+    textures: Vec<GpuTexture>,
+    pipelines: Vec<GpuPipeline>,
+    /// `structural_revision` the buffers were uploaded at.
+    geometry_revision: u64,
+    /// `revision` the pipelines were built at.
+    pipeline_revision: u64,
+    /// Bytes currently resident.
+    bytes: u64,
+}
+
+/// Empty resources with `limits`.
+pub fn GpuResources.new(limits: Limits) -> GpuResources {
+    GpuResources {
+        limits,
+        buffers: Vec.new(),
+        textures: Vec.new(),
+        pipelines: Vec.new(),
+        geometry_revision: std.u64.MAX,
+        pipeline_revision: std.u64.MAX,
+        bytes: 0u64,
+    }
+}
+
+/// Bytes resident on the device.
+pub fn GpuResources.bytes(r: GpuResources) -> u64 { r.bytes }
+
+/// Live buffers.
+pub fn GpuResources.buffer_count(r: GpuResources) -> u64 { r.buffers.len() }
+
+/// Live textures.
+pub fn GpuResources.texture_count(r: GpuResources) -> u64 { r.textures.len() }
+
+/// Live pipelines.
+pub fn GpuResources.pipeline_count(r: GpuResources) -> u64 { r.pipelines.len() }
+
+/// The limits this store enforces.
+pub fn GpuResources.limits(r: GpuResources) -> Limits { r.limits }
+
+/// Registers a buffer of `bytes`, refusing anything over the device limit.
+pub fn GpuResources.add_buffer(mut r: GpuResources, bytes: u64, kind: BufferKind,
+                               ) -> Option<GpuBuffer> {
+    if bytes > r.limits.max_buffer_bytes { return .None }
+    let b = GpuBuffer { id: r.buffers.len().to_u32(), bytes, kind }
+    r.buffers.push(b)
+    r.bytes += bytes
+    .Some(b)
+}
+
+/// Registers a texture, refusing anything over the device limit.
+pub fn GpuResources.add_texture(mut r: GpuResources, width: u32, height: u32, mips: u32,
+                                ) -> Option<GpuTexture> {
+    if width > r.limits.max_texture_side || height > r.limits.max_texture_side {
+        return .None
+    }
+    let t = GpuTexture { id: r.textures.len().to_u32(), width, height, mips }
+    r.textures.push(t)
+    let level_bytes = width.to_u64() * height.to_u64() * 4u64
+    let total = if mips > 1u32 { level_bytes * 2u64 } else { level_bytes }
+    r.bytes += total
+    .Some(t)
+}
+
+/// The pipeline for `key`, creating it when it is not cached yet.
+///
+/// This is the three.js `programCache` replaced by a value key: the same key
+/// returns the same handle, and a new key costs one entry.
+pub fn GpuResources.pipeline_for(mut r: GpuResources, key: PipelineKey) -> Option<GpuPipeline> {
+    let i = 0u64
+    while i < r.pipelines.len() {
+        if r.pipelines[i].key == key { return .Some(r.pipelines[i]) }
+        i += 1u64
+    }
+    if r.pipelines.len() >= r.limits.max_pipelines { return .None }
+    let p = GpuPipeline { id: r.pipelines.len().to_u32(), key }
+    r.pipelines.push(p)
+    .Some(p)
+}
+
+/// True when the geometry mirror was built at `revision`.
+pub fn GpuResources.geometry_is_current(r: GpuResources, revision: u64) -> bool {
+    r.geometry_revision == revision
+}
+
+/// Marks the geometry mirror as built at `revision`.
+pub fn GpuResources.set_geometry_revision(mut r: GpuResources, revision: u64) {
+    r.geometry_revision = revision
+}
+
+/// True when the pipeline cache was built at `revision`.
+pub fn GpuResources.pipelines_are_current(r: GpuResources, revision: u64) -> bool {
+    r.pipeline_revision == revision
+}
+
+/// Marks the pipeline cache as built at `revision`.
+pub fn GpuResources.set_pipeline_revision(mut r: GpuResources, revision: u64) {
+    r.pipeline_revision = revision
+}
+
+/// Releases every logical resource and reports the bytes freed.
+pub fn GpuResources.close(mut r: GpuResources) -> u64 {
+    let freed = r.bytes
+    r.buffers.clear()
+    r.textures.clear()
+    r.pipelines.clear()
+    r.bytes = 0u64
+    r.geometry_revision = std.u64.MAX
+    r.pipeline_revision = std.u64.MAX
+    freed
+}
