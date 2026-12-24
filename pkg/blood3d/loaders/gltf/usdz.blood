@@ -1,0 +1,37 @@
+namespace blood3d.loaders.gltf
+
+/// Exports a single `Primitive` (8-float interleaved `pos, norm, uv`) as a
+/// minimal valid USD ASCII (`.usda`) stage (`USDZExporter` text stage representation).
+pub fn export_usda(prim: Primitive) -> str {
+    let out = "#usda 1.0\n(\n    upAxis = \"Y\"\n)\n\ndef Mesh \"Mesh\"\n{\n"
+    let tri_count = prim.indices.len() / 3u64
+    out.push("    int[] faceVertexCounts = [")
+    let t = 0u64
+    while t < tri_count {
+        if t > 0u64 { out.push(", ") }
+        out.push("3")
+        t += 1u64
+    }
+    out.push("]\n    int[] faceVertexIndices = [")
+    let k = 0u64
+    while k < prim.indices.len() {
+        if k > 0u64 { out.push(", ") }
+        out.push(std.text.show(prim.indices[k]))
+        k += 1u64
+    }
+    out.push("]\n    point3f[] points = [")
+    let v = 0u64
+    while v + 7u64 < prim.vertices.len() {
+        if v > 0u64 { out.push(", ") }
+        out.push("(")
+        out.push(std.text.show(prim.vertices[v]))
+        out.push(", ")
+        out.push(std.text.show(prim.vertices[v + 1u64]))
+        out.push(", ")
+        out.push(std.text.show(prim.vertices[v + 2u64]))
+        out.push(")")
+        v += 8u64
+    }
+    out.push("]\n}\n")
+    out
+}
