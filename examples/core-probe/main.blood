@@ -1,0 +1,39 @@
+namespace core_probe
+
+/// Builds a scene, a cube and a material, renders one frame at 64x64 and reads
+/// the buffer back. It is the smallest program that exercises the whole M0-M4
+/// stack, so its wasm size is the honest "core library" number to compare with
+/// a bundled three.js.
+pub fn main() -> u8 {
+    let fb = blood3d.render.cpu.Framebuffer.new(64u32, 64u32) ?? return 1u8
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let g = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let m = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Lambert,
+        color: blood3d.material.Color.linear(0.8f32, 0.4f32, 0.2f32),
+        roughness: 0.5f32,
+        metalness: 0.0f32,
+    }
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let node = blood3d.scene.Scene.add_mesh(mut scene, root, "cube",
+        blood3d.scene.NodeDesc {}) ?? return 2u8
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, g)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, m)
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.9f32, 1.0f32, 0.1f32, 100.0f32, [2.5f32, 2.0f32, 3.5f32], [0.0f32, 0.0f32, 0.0f32])
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let draws = blood3d.render.cpu.SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = blood3d.render.cpu.build_scene_list(mut list, scene, draws, geos, mats, cam,
+        blood3d.render.cpu.ListOptions {})
+    let tex = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1048576u64))
+    let st = blood3d.render.cpu.render_list(mut fb, list, scene, geos, mats, tex, cam,
+        blood3d.render.cpu.SceneRenderOptions.new(), blood3d.render.cpu.SceneStats.new())
+    if st.fragments == 0u64 { return 3u8 }
+    if fb.pixels()[0u64] == 0u8 { return 4u8 }
+    0u8
+}

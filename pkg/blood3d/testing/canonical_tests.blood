@@ -57,8 +57,12 @@ test "canonical: 640x360 covers the scene and stays inside the frame walls" {
     let bytes = fb.pixel_bytes() + 1_048_576u64
     dbg(bytes / 1024u64)
     assert bytes <= 24u64 * 1024u64 * 1024u64
-    // The hard single-thread wall of M4 (measured: see docs/briefs/M4-report.md).
-    assert best_ns <= 100_000_000u64
+    // A loose sanity wall, not the budget: the real `B-SW-640` wall is
+    // enforced by `blood bench` and the reference runner, because a unit test
+    // that runs beside dozens of others cannot measure wall-clock time
+    // honestly (it flakes on a loaded machine). This only catches a regression
+    // of orders of magnitude.
+    assert best_ns <= 2_000_000_000u64
     // The four-thread reference wall of M4 is asserted by the parallel test
     // below, which runs inside a `provide { std.tasks.PoolTasks }` scope.
 }

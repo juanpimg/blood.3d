@@ -20,6 +20,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.shader | pkg/blood3d/shader | núcleo | nativo + wasm | std, shader | shader | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
 | blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | verify |
+| core_probe | examples/core-probe | app | wasm32 | core, scene, geometry, material, resource, render, render.cpu | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
 | data_smoke | examples/data-smoke | app | nativo | blood3d.core, resource, geometry, material | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
