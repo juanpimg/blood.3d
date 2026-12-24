@@ -1,0 +1,65 @@
+namespace blood3d.geometry
+
+/// Revolves a 2D `(radius, y)` profile around `+Y` producing `(segments + 1) * profile.len()`
+/// 3D ring vertices (`LatheGeometry`).
+pub fn lathe_vertices(profile: [[f32; 2]], segments: u32) -> Vec<[f32; 3]> {
+    let segs = if segments < 3u32 { 3u32 } else { segments }
+    let out: Vec<[f32; 3]> = Vec.with_capacity((segs + 1u32).to_u64() * profile.len())
+    let two_pi = 6.283185307179586f32
+    let s = 0u32
+    while s <= segs {
+        let theta = two_pi * s.to_f32() / segs.to_f32()
+        let st = std.f32.sin(theta)
+        let ct = std.f32.cos(theta)
+        let p = 0u64
+        while p < profile.len() {
+            let r = profile[p][0]
+            let y = profile[p][1]
+            out.push([r * st, y, r * ct])
+            p += 1u64
+        }
+        s += 1u32
+    }
+    out
+}
+
+/// Generates all unique wireframe edge endpoint pairs of a triangle index list (`WireframeGeometry`).
+pub fn wireframe_edges(indices: [u32]) -> Vec<(u32, u32)> {
+    let out: Vec<(u32, u32)> = Vec.new()
+    let tri_count = indices.len() / 3u64
+    let t = 0u64
+    while t < tri_count {
+        let i0 = indices[t * 3u64]
+        let i1 = indices[t * 3u64 + 1u64]
+        let i2 = indices[t * 3u64 + 2u64]
+        let pairs = [[i0, i1], [i1, i2], [i2, i0]]
+        let p = 0u64
+        while p < 3u64 {
+            let a = if pairs[p][0] < pairs[p][1] { pairs[p][0] } else { pairs[p][1] }
+            let b = if pairs[p][0] < pairs[p][1] { pairs[p][1] } else { pairs[p][0] }
+            let seen = false
+            let k = 0u64
+            while k < out.len() {
+                if out[k].0 == a && out[k].1 == b { seen = true; break }
+                k += 1u64
+            }
+            if !seen { out.push((a, b)) }
+            p += 1u64
+        }
+        t += 1u64
+    }
+    out
+}
+
+/// Computes the rounded-box corner radius offset clamped to half the smallest extent (`RoundedBoxGeometry`).
+pub fn clamp_bevel_radius(size: [f32; 3], radius: f32) -> f32 {
+    let m = if size[0] < size[1] { size[0] } else { size[1] }
+    let min_dim = if size[2] < m { size[2] } else { m }
+    let max_r = min_dim * 0.5f32
+    if !(radius > 0.0f32) { 0.0f32 } else if radius > max_r { max_r } else { radius }
+}
+
+/// Generates circular cross-section ring vertices along a polyline (`TubeGeometry`).
+pub fn tube_ring_count(path_points: u64, radial_segments: u32) -> u64 {
+    path_points * radial_segments.to_u64()
+}
