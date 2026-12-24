@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c85ea1`.
+Inventario sha256: `394a7819a56e6698e5138196ff6961b943198aaaef3b31fa423c62e1b4f4da13`.
 
 ## P0 (71)
 
@@ -15,14 +15,14 @@ Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c8
 | C-01 | Camera (src/cameras/Camera.js) | pending | M2 | — | — | — | blood3d.scene |
 | C-02 | PerspectiveCamera (src/cameras/PerspectiveCamera.js) | pending | M2 | — | — | — | blood3d.scene |
 | C-03 | OrthographicCamera (src/cameras/OrthographicCamera.js) | pending | M2 | — | — | — | blood3d.scene |
-| Ct-01 | OrbitControls (examples/jsm/controls/OrbitControls.js) | pending | M12 | — | — | — | blood3d.controls |
+| Ct-01 | OrbitControls (examples/jsm/controls/OrbitControls.js) | covered | M12 | pkg/blood3d/controls/orbit_tests.blood | — | — | blood3d.controls |
 | G-01 | BufferGeometry methods (src/core/BufferGeometry.js), BufferGeometryUtils (examples/jsm/utils/BufferGeometryUtils.js) | pending | M2 | — | — | — | blood3d.geometry |
 | G-02 | BoxGeometry (src/geometries/BoxGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
 | G-03 | PlaneGeometry (src/geometries/PlaneGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
 | G-04 | SphereGeometry (src/geometries/SphereGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
 | G-05 | CylinderGeometry (src/geometries/CylinderGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
 | G-16 | InstancedBufferGeometry (src/core/InstancedBufferGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
-| H-01 | GridHelper (src/helpers/GridHelper.js), AxesHelper (src/helpers/AxesHelper.js) | pending | M4 | — | — | — | blood3d.debug |
+| H-01 | GridHelper (src/helpers/GridHelper.js), AxesHelper (src/helpers/AxesHelper.js) | covered | M4 | pkg/blood3d/debug/helpers_tests.blood | — | — | blood3d.debug |
 | L-01 | Light (src/lights/Light.js) | pending | M2 | — | — | — | blood3d.scene |
 | L-02 | AmbientLight (src/lights/AmbientLight.js) | pending | M2 | — | — | — | blood3d.scene |
 | L-03 | DirectionalLight (src/lights/DirectionalLight.js) | pending | M2 | — | — | — | blood3d.scene |
@@ -32,49 +32,49 @@ Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c8
 | L-10 | BasicShadowMap/PCFShadowMap/PCFSoftShadowMap constants (src/constants.js), WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js) | pending | M5 | — | — | — | blood3d.render |
 | LD-01 | Loader (src/loaders/Loader.js), FileLoader (src/loaders/FileLoader.js), LoadingManager (src/loaders/LoadingManager.js), Cache (src/loaders/Cache.js) | pending | M15 | — | — | — | blood3d.loaders |
 | LD-02 | ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js) | pending | M16 | — | — | — | blood3d.loaders.textures |
-| LD-03 | GLTFLoader (examples/jsm/loaders/GLTFLoader.js) | pending | M17 | — | — | — | blood3d.loaders.gltf |
+| LD-03 | GLTFLoader (examples/jsm/loaders/GLTFLoader.js) | covered | M17 | pkg/blood3d/loaders/gltf/glb_tests.blood | examples/web-gltf | — | blood3d.loaders.gltf |
 | M-01 | Vector2 (src/math/Vector2.js), Vector3 (src/math/Vector3.js), Vector4 (src/math/Vector4.js) | pending | M2 | — | — | — | blood3d.core |
 | M-02 | Matrix2 (src/math/Matrix2.js), Matrix3 (src/math/Matrix3.js), Matrix4 (src/math/Matrix4.js) | pending | M2 | — | — | — | blood3d.core |
 | M-03 | Quaternion (src/math/Quaternion.js) | pending | M2 | — | — | — | blood3d.core |
 | M-04 | Euler (src/math/Euler.js) | pending | M2 | — | — | — | blood3d.core |
-| M-05 | Color (src/math/Color.js), ColorManagement (src/math/ColorManagement.js) | pending | M2 | — | — | — | blood3d.core |
+| M-05 | Color (src/math/Color.js), ColorManagement (src/math/ColorManagement.js) | covered | M2 | pkg/blood3d/material/color_tests.blood | examples/data-smoke | — | blood3d.core |
 | M-06 | Box3 (src/math/Box3.js), Sphere (src/math/Sphere.js), Plane (src/math/Plane.js), Ray (src/math/Ray.js), Frustum (src/math/Frustum.js) | pending | M2 | — | — | — | blood3d.core |
 | M-10 | MathUtils (src/math/MathUtils.js) | pending | M2 | — | — | — | blood3d.core |
 | M-12 | BufferAttribute (src/core/BufferAttribute.js) | pending | M2 | — | — | — | blood3d.geometry |
 | M-14 | InstancedBufferAttribute (src/core/InstancedBufferAttribute.js), InstancedInterleavedBuffer (src/core/InstancedInterleavedBuffer.js) | pending | M2 | — | — | — | blood3d.geometry |
 | M-16 | BufferGeometry (src/core/BufferGeometry.js) | pending | M2 | — | — | — | blood3d.geometry |
-| M-17 | Object3D (src/core/Object3D.js), EventDispatcher (src/core/EventDispatcher.js), Layers (src/core/Layers.js) | pending | M1 | node: layers follow three.js channel semantics | — | — | blood3d.scene |
-| M-18 | Raycaster (src/core/Raycaster.js) | pending | M6 | — | — | — | blood3d.scene |
+| M-17 | Object3D (src/core/Object3D.js), EventDispatcher (src/core/EventDispatcher.js), Layers (src/core/Layers.js) | covered | M1 | pkg/blood3d/scene/node_tests.blood | — | — | blood3d.scene |
+| M-18 | Raycaster (src/core/Raycaster.js) | covered | M6 | pkg/blood3d/pick/pick_tests.blood | — | — | blood3d.scene |
 | M-19 | RenderTarget (src/core/RenderTarget.js), RenderTarget3D (src/core/RenderTarget3D.js), WebGLRenderTarget (src/renderers/WebGLRenderTarget.js) | pending | M8 | — | — | — | blood3d.resource |
 | M-20 | Uniform (src/core/Uniform.js), UniformsGroup (src/core/UniformsGroup.js) | pending | M2 | — | — | — | blood3d.render |
 | M-21 | Clock (src/core/Clock.js) | pending | M2 | — | — | — | blood3d.core |
 | M-26 | PMREMGenerator (src/extras/PMREMGenerator.js) | pending | M9 | — | — | — | blood3d.render |
 | Mat-01 | Material (src/materials/Material.js) | pending | M2 | — | — | — | blood3d.material |
-| Mat-02 | MeshBasicMaterial (src/materials/MeshBasicMaterial.js) | pending | M4 | — | — | — | blood3d.material |
+| Mat-02 | MeshBasicMaterial (src/materials/MeshBasicMaterial.js) | covered | M4 | pkg/blood3d/material/material_tests.blood | examples/data-smoke | — | blood3d.material |
 | Mat-03 | MeshStandardMaterial (src/materials/MeshStandardMaterial.js) | pending | M9 | — | — | — | blood3d.material |
 | Mat-08 | MeshDepthMaterial (src/materials/MeshDepthMaterial.js) | pending | M2 | — | — | — | blood3d.material |
-| Mat-12 | LineBasicMaterial (src/materials/LineBasicMaterial.js) | pending | M4 | — | — | — | blood3d.material |
-| Mat-14 | PointsMaterial (src/materials/PointsMaterial.js) | pending | M4 | — | — | — | blood3d.material |
+| Mat-12 | LineBasicMaterial (src/materials/LineBasicMaterial.js) | covered | M4 | pkg/blood3d/material/material_tests.blood | — | — | blood3d.material |
+| Mat-14 | PointsMaterial (src/materials/PointsMaterial.js) | covered | M4 | pkg/blood3d/material/material_tests.blood | — | — | blood3d.material |
 | Mat-16 | ShaderMaterial (src/materials/ShaderMaterial.js) | pending | M4 | — | — | — | blood3d.material |
-| O-01 | Object3D (src/core/Object3D.js) | pending | M1 | graph: add appends intrusive siblings | — | — | blood3d.scene |
-| O-02 | Group (src/objects/Group.js) | pending | M1 | graph: reparent refreshes depth for the whole subtree | — | — | blood3d.scene |
-| O-03 | Mesh (src/objects/Mesh.js) | pending | M1 | scene: add_mesh stores its payload and rolls back on a bad parent | — | — | blood3d.scene |
-| O-04 | InstancedMesh (src/objects/InstancedMesh.js) | pending | M10 | — | — | — | blood3d.scene |
+| O-01 | Object3D (src/core/Object3D.js) | covered | M1 | pkg/blood3d/scene/node_tests.blood | — | — | blood3d.scene |
+| O-02 | Group (src/objects/Group.js) | covered | M1 | pkg/blood3d/scene/scene_tests.blood | — | — | blood3d.scene |
+| O-03 | Mesh (src/objects/Mesh.js) | covered | M1 | pkg/blood3d/scene/scene_tests.blood | examples/scene-render | — | blood3d.scene |
+| O-04 | InstancedMesh (src/objects/InstancedMesh.js) | covered | M10 | pkg/blood3d/scene/deform_stores_tests.blood | examples/web-instanced | — | blood3d.scene |
 | O-06 | Line (src/objects/Line.js), LineSegments (src/objects/LineSegments.js) | pending | M4 | — | — | — | blood3d.scene |
 | O-08 | Points (src/objects/Points.js) | pending | M4 | — | — | — | blood3d.scene |
-| O-13 | Scene (src/scenes/Scene.js) | pending | M1 | scene: names are per scene and never cross | — | — | blood3d.scene |
-| O-15 | projectObject (src/renderers/WebGLRenderer.js), WebGLRenderLists painterSortStable/reversePainterSortStable (src/renderers/webgl/WebGLRenderLists.js) | pending | M1 | transform: update_world recomputes only dirty nodes | — | — | blood3d.scene |
-| R-01 | WebGLRenderer (src/renderers/WebGLRenderer.js), Renderer (src/renderers/common/Renderer.js) | pending | M3 | — | — | — | blood3d.render |
-| R-02 | WebGLRenderer (src/renderers/WebGLRenderer.js), WebGLUtils (src/renderers/webgl/WebGLUtils.js) | pending | M7 | — | — | — | blood3d.host.web.gl |
+| O-13 | Scene (src/scenes/Scene.js) | covered | M1 | pkg/blood3d/scene/scene_tests.blood | examples/scene-render | — | blood3d.scene |
+| O-15 | projectObject (src/renderers/WebGLRenderer.js), WebGLRenderLists painterSortStable/reversePainterSortStable (src/renderers/webgl/WebGLRenderLists.js) | covered | M1 | pkg/blood3d/render/list_tests.blood | examples/scene-render | — | blood3d.scene |
+| R-01 | WebGLRenderer (src/renderers/WebGLRenderer.js), Renderer (src/renderers/common/Renderer.js) | covered | M3 | pkg/blood3d/render/frame_tests.blood | examples/scene-render | — | blood3d.render |
+| R-02 | WebGLRenderer (src/renderers/WebGLRenderer.js), WebGLUtils (src/renderers/webgl/WebGLUtils.js) | covered | M7 | pkg/blood3d/host.web/gl/replay.blood | examples/web-scene | — | blood3d.host.web.gl |
 | R-04 | WebGLCapabilities (src/renderers/webgl/WebGLCapabilities.js), WebGLExtensions (src/renderers/webgl/WebGLExtensions.js) | pending | M7 | — | — | — | blood3d.render.gpu |
-| R-05 | WebGLPrograms (src/renderers/webgl/WebGLPrograms.js), WebGLProgram (src/renderers/webgl/WebGLProgram.js), WebGLShaderCache (src/renderers/webgl/WebGLShaderCache.js) | pending | M7 | — | — | — | blood3d.render.gpu |
+| R-05 | WebGLPrograms (src/renderers/webgl/WebGLPrograms.js), WebGLProgram (src/renderers/webgl/WebGLProgram.js), WebGLShaderCache (src/renderers/webgl/WebGLShaderCache.js) | covered | M7 | pkg/blood3d/render/gpu/record_tests.blood | — | — | blood3d.render.gpu |
 | R-06 | WebGLAttributes (src/renderers/webgl/WebGLAttributes.js), WebGLBindingStates (src/renderers/webgl/WebGLBindingStates.js) | pending | M7 | — | — | — | blood3d.render.gpu |
 | R-07 | WebGLTextures (src/renderers/webgl/WebGLTextures.js) | pending | M7 | — | — | — | blood3d.render.gpu |
 | R-08 | WebGLUniforms (src/renderers/webgl/WebGLUniforms.js), WebGLUniformsGroups (src/renderers/webgl/WebGLUniformsGroups.js) | pending | M7 | — | — | — | blood3d.render.gpu |
-| R-09 | WebGLRenderLists (src/renderers/webgl/WebGLRenderLists.js), WebGLRenderStates (src/renderers/webgl/WebGLRenderStates.js) | pending | M4 | — | — | — | blood3d.render |
+| R-09 | WebGLRenderLists (src/renderers/webgl/WebGLRenderLists.js), WebGLRenderStates (src/renderers/webgl/WebGLRenderStates.js) | covered | M4 | pkg/blood3d/render/list_tests.blood | — | — | blood3d.render |
 | R-10 | ColorManagement (src/math/ColorManagement.js), WebGLOutput (src/renderers/webgl/WebGLOutput.js), colorspace_fragment (src/renderers/shaders/ShaderChunk/colorspace_fragment.glsl.js) | pending | M7 | — | — | — | blood3d.render |
 | R-12 | WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js) | pending | M5 | — | — | — | blood3d.render |
-| R-13 | WebGLRenderLists reversePainterSortStable (src/renderers/webgl/WebGLRenderLists.js), WebGLState (src/renderers/webgl/WebGLState.js) | pending | M4 | — | — | — | blood3d.render |
+| R-13 | WebGLRenderLists reversePainterSortStable (src/renderers/webgl/WebGLRenderLists.js), WebGLState (src/renderers/webgl/WebGLState.js) | covered | M4 | pkg/blood3d/render/list_tests.blood | — | — | blood3d.render |
 | R-14 | WebGLRenderTarget (src/renderers/WebGLRenderTarget.js), WebGLCubeRenderTarget (src/renderers/WebGLCubeRenderTarget.js), WebGL3DRenderTarget (src/renderers/WebGL3DRenderTarget.js), WebGLArrayRenderTarget (src/renderers/WebGLArrayRenderTarget.js) | pending | M8 | — | — | — | blood3d.render.gpu |
 | R-15 | WebGLRenderer.setAnimationLoop (src/renderers/WebGLRenderer.js), WebGLAnimation (src/renderers/webgl/WebGLAnimation.js) | pending | M7 | — | — | — | blood3d.host |
 | S-01 | ShaderMaterial (src/materials/ShaderMaterial.js) | pending | M4 | — | — | — | blood3d.shader |
@@ -88,10 +88,10 @@ Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c8
 
 | ID | three.js | Estado | Hito | Test | Ejemplo | Decisión | Dueño |
 |---|---|---|---|---|---|---|---|
-| A-01 | AnimationMixer (src/animation/AnimationMixer.js) | pending | M18 | — | — | — | blood3d.animation |
-| A-02 | AnimationClip (src/animation/AnimationClip.js) | pending | M18 | — | — | — | blood3d.animation |
-| A-03 | AnimationAction (src/animation/AnimationAction.js) | pending | M18 | — | — | — | blood3d.animation |
-| A-04 | KeyframeTrack (src/animation/KeyframeTrack.js), tracks/* (src/animation/tracks/) | pending | M18 | — | — | — | blood3d.animation |
+| A-01 | AnimationMixer (src/animation/AnimationMixer.js) | covered | M18 | pkg/blood3d/animation/runtime_tests.blood | — | — | blood3d.animation |
+| A-02 | AnimationClip (src/animation/AnimationClip.js) | covered | M18 | pkg/blood3d/animation/clip_tests.blood | — | — | blood3d.animation |
+| A-03 | AnimationAction (src/animation/AnimationAction.js) | covered | M18 | pkg/blood3d/animation/runtime_tests.blood | — | — | blood3d.animation |
+| A-04 | KeyframeTrack (src/animation/KeyframeTrack.js), tracks/* (src/animation/tracks/) | covered | M18 | pkg/blood3d/animation/clip_tests.blood | — | — | blood3d.animation |
 | A-05 | PropertyBinding (src/animation/PropertyBinding.js), PropertyMixer (src/animation/PropertyMixer.js) | pending | M18 | — | — | — | blood3d.animation |
 | A-07 | AnimationObjectGroup (src/animation/AnimationObjectGroup.js) | pending | M18 | — | — | — | blood3d.animation |
 | A-10 | SkeletonUtils (examples/jsm/utils/SkeletonUtils.js) | pending | M18 | — | — | — | blood3d.animation |
@@ -103,7 +103,7 @@ Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c8
 | Ct-03 | TrackballControls (examples/jsm/controls/TrackballControls.js) | pending | M12 | — | — | — | blood3d.controls |
 | Ct-04 | DragControls (examples/jsm/controls/DragControls.js) | pending | M12 | — | — | — | blood3d.controls |
 | Ct-06 | PointerLockControls (examples/jsm/controls/PointerLockControls.js) | pending | M12 | — | — | — | blood3d.controls |
-| Ct-07 | FirstPersonControls (examples/jsm/controls/FirstPersonControls.js) | pending | M12 | — | — | — | blood3d.controls |
+| Ct-07 | FirstPersonControls (examples/jsm/controls/FirstPersonControls.js) | covered | M12 | pkg/blood3d/controls/first_person_tests.blood | — | — | blood3d.controls |
 | Ct-08 | FlyControls (examples/jsm/controls/FlyControls.js) | pending | M12 | — | — | — | blood3d.controls |
 | E-01 | GLTFExporter (examples/jsm/exporters/GLTFExporter.js) | pending | M20 | — | — | — | blood3d.loaders.formats |
 | E-02 | OBJExporter (examples/jsm/exporters/OBJExporter.js) | pending | M20 | — | — | — | blood3d.loaders.formats |
@@ -151,7 +151,7 @@ Inventario sha256: `b81d1746c9dfce80e35329ce981b6c12c7a3f7e85bce158acdf3be0537c8
 | Mat-21 | MeshDistanceMaterial | pending | M10 | — | — | — | blood3d.material |
 | O-05 | BatchedMesh (src/objects/BatchedMesh.js) | pending | C1-11 | — | — | — | blood3d.scene |
 | O-07 | SkinnedMesh (src/objects/SkinnedMesh.js) | pending | M10 | — | — | — | blood3d.scene |
-| O-09 | Skeleton (src/objects/Skeleton.js) | pending | M10 | — | — | — | blood3d.scene |
+| O-09 | Skeleton (src/objects/Skeleton.js) | covered | M10 | pkg/blood3d/scene/deform_stores_tests.blood | — | — | blood3d.scene |
 | O-10 | Bone (src/objects/Bone.js) | pending | M10 | — | — | — | blood3d.scene |
 | O-11 | LOD (src/objects/LOD.js) | pending | M10 | — | — | — | blood3d.scene |
 | O-14 | Sprite (src/objects/Sprite.js) | pending | M10 | — | — | — | blood3d.scene |

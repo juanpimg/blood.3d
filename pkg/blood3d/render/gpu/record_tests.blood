@@ -156,3 +156,26 @@ test "gpu: recording allocates nothing per item beyond the ring capacity" {
     assert rec.len() == first
     assert rec.bytes_uploaded() == 0u64
 }
+
+test "gpu: emit_commands suppresses redundant pipeline and geometry binds" {
+    let res = GpuResources.new(Limits.new())
+    let l = blood3d.render.RenderList.new(1u64)
+    let i = 0u64
+    while i < 3u64 {
+        i += 1u64
+        blood3d.render.RenderList.push(mut l, blood3d.render.DrawItem {
+            node: blood3d.core.Handle.new(i.to_u32(), 1u32),
+            geometry: blood3d.core.Handle.new(7u32, 1u32),
+            material: blood3d.core.Handle.new(3u32, 1u32),
+            index_start: 0u32, index_count: 12u32, instance_start: 0u32,
+            instance_count: 1u32, key: i, flags: blood3d.render.DRAW_FLAGS_DEFAULT,
+        })
+    }
+    let rec = FrameRecording.new(8u64)
+    record(mut rec, l, mut res, 1u64)
+    let cmds: Vec<GpuCommand> = Vec.with_capacity<GpuCommand>(8u64)
+    FrameRecording.emit_commands(rec, mut cmds)
+    // 1 BindPipeline + 1 BindGeometry + 3 DrawIndexed = 5 commands.
+    assert cmds.len() == 5u64
+}
+

@@ -104,7 +104,8 @@ case "$gate" in
         finish
         ;;
     bench)
-        not_implemented bench
+        step bench "$BLOOD" bench
+        finish
         ;;
     --help|-h)
         usage

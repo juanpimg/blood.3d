@@ -108,3 +108,49 @@ pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList,
     }
     if upload_geometry { GpuResources.set_geometry_revision(mut res, structural_revision) }
 }
+
+/// Low-level command emitted from a `FrameRecording` for a host backend
+/// (WebGL2, WebGPU, native) to replay using Blood-owned resource IDs.
+@derive(Copy, Eq, Show)
+pub enum GpuCommand {
+    /// Bind compiled pipeline `id` (skipped when unchanged from previous draw).
+    BindPipeline { id: u32 }
+    /// Bind vertex buffer `vb` and index buffer `ib`.
+    BindGeometry { vertex_buffer: u32, index_buffer: u32 }
+    /// Issue an indexed (optionally instanced) draw call.
+    DrawIndexed { index_start: u32, index_count: u32, instances: u32 }
+}
+
+/// Emits a redundant-state-filtered command stream for `rec` into `out`.
+///
+/// Consecutive draws sharing a pipeline or geometry buffer skip the redundant
+/// bind commands, reducing driver overhead on both WebGL2 and WebGPU.
+pub fn FrameRecording.emit_commands(rec: FrameRecording, mut out: Vec<GpuCommand>) {
+    out.clear()
+    let cur_pipe = u32.MAX
+    let cur_vb = u32.MAX
+    let cur_ib = u32.MAX
+    let i = 0u64
+    while i < rec.draws.len() {
+        let d = rec.draws[i]
+        if d.pipeline != cur_pipe {
+            out.push(GpuCommand.BindPipeline { id: d.pipeline })
+            cur_pipe = d.pipeline
+        }
+        if d.vertex_buffer != cur_vb || d.index_buffer != cur_ib {
+            out.push(GpuCommand.BindGeometry {
+                vertex_buffer: d.vertex_buffer,
+                index_buffer: d.index_buffer,
+            })
+            cur_vb = d.vertex_buffer
+            cur_ib = d.index_buffer
+        }
+        out.push(GpuCommand.DrawIndexed {
+            index_start: d.index_start,
+            index_count: d.index_count,
+            instances: d.instances,
+        })
+        i += 1u64
+    }
+}
+

@@ -15,7 +15,151 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 36 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 61 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/gpu/pass_graph.blood`
+
+### `pub struct PassDesc`
+
+One declarative render pass node.
+
+**Miembros:**
+
+- `id`: Stable pass identifier.
+- `input_target`: Target read as input (`-1` for none).
+- `kind`: Pass stage.
+- `output_target`: Target written as output (`-1` for the swapchain/backbuffer).
+
+### `pub struct PassGraph`
+
+Declarative pass graph compiled into a deterministic execution order.
+
+### `pub fn PassGraph.add(mut g: PassGraph, p: PassDesc)`
+
+Declares one pass. Declaration order does not change the compiled order.
+
+### `pub fn PassGraph.compile(g: PassGraph, mut out: Vec<PassDesc>) -> () fails { PassGraphError }`
+
+Compiles `g` into `out` in deterministic topological order.
+
+Dependencies come from `input_target == producer.output_target` (when
+`input_target >= 0`). Ties are broken by `(PassKind.order, id)`, so any
+permutation of `PassGraph.add` calls produces the exact same sequence.
+
+### `pub fn PassGraph.len(g: PassGraph) -> u64`
+
+Number of declared passes.
+
+### `pub fn PassGraph.new() -> PassGraph`
+
+Empty pass graph.
+
+### `pub enum PassGraphError`
+
+Error raised when compiling a `PassGraph`.
+
+**Miembros:**
+
+- `Cycle`: Target dependencies form a cycle and cannot be ordered.
+
+### `pub fn PassGraphError.b3d_id(e: PassGraphError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0051`.
+
+### `pub enum PassKind`
+
+Logical role of one pass inside a `PassGraph`.
+
+**Miembros:**
+
+- `Background`: Scene background (solid color, cubemap, or equirect skybox).
+- `DepthPrepass`: Depth-only prepass.
+- `Opaque`: Opaque geometry pass.
+- `Post`: Screen-space post-processing pass (bloom, tonemap, FXAA).
+- `Transparent`: Alpha-blended pass ordered back to front.
+
+### `pub struct RenderTargetDesc`
+
+Description of an offscreen render target (M8).
+
+**Miembros:**
+
+- `format`: Storage format.
+- `height`: Height in pixels.
+- `id`: Caller-assigned target id (`>= 0`).
+- `mips`: Mip levels (`1` for no mip chain).
+- `samples`: Sample count (`1` for non-MSAA).
+- `width`: Width in pixels.
+
+### `pub fn RenderTargetDesc.byte_size(d: RenderTargetDesc) -> u64`
+
+Estimated resident bytes for `d` including any mip chain and MSAA samples.
+
+### `pub enum TargetFormat`
+
+Pixel format of an offscreen `RenderTargetDesc`.
+
+**Miembros:**
+
+- `Depth32Float`: 32-bit floating-point depth (4 B/texel).
+- `Rgba16Float`: 16-bit floating-point HDR RGBA (8 B/texel).
+- `Rgba8Srgb`: 8-bit sRGB RGBA (4 B/texel).
+- `Rgba8Unorm`: 8-bit unsigned normalized RGBA (4 B/texel).
+
+### `pub fn TargetFormat.bytes_per_texel(f: TargetFormat) -> u64`
+
+Bytes per texel of `f`.
+
+### `pub enum TonemapKind`
+
+Tone-mapping operator applied in the M8 output pass.
+
+**Miembros:**
+
+- `Aces`: Narkowicz ACES filmic approximation.
+- `Agx`: Simplified AgX display transform.
+- `Linear`: Pass-through clamped to `[0, 1]`.
+- `Neutral`: Khronos PBR Neutral curve.
+- `Reinhard`: Simple Reinhard curve `c / (1 + c)`.
+
+### `pub fn bloom_extract(c: [f32; 3], threshold: f32) -> [f32; 3]`
+
+Extracts bright pixels above `threshold` for bloom downsample passes.
+
+### `pub fn fresnel_schlick(vdh: f32, f0: [f32; 3]) -> [f32; 3]`
+
+Schlick Fresnel reflectance `F(v·h, F0)`.
+
+### `pub fn geom_smith(ndv: f32, ndl: f32, roughness: f32) -> f32`
+
+Combined Smith geometry term `G(N, V, L)`.
+
+### `pub fn linear_to_srgb(c: f32) -> f32`
+
+Encodes one linear `[0, 1]` channel to sRGB (IEC 61966-2-1).
+
+### `pub fn luma_rec709(c: [f32; 3]) -> f32`
+
+Rec.709 relative luminance of linear RGB `c`.
+
+### `pub fn ndf_ggx(ndh: f32, roughness: f32) -> f32`
+
+GGX / Trowbridge-Reitz normal distribution function (M9).
+
+### `pub fn pbr_direct_radiance(base_color: [f32; 3], metallic: f32, roughness: f32, ndv: f32, ndl: f32, ndh: f32, vdh: f32) -> [f32; 3]`
+
+Evaluates energy-conserving metallic-roughness Cook-Torrance BRDF * `N·L`.
+
+The result is linear HDR radiance for a unit white directional light,
+reciprocal in `ndv`/`ndl` and energy-conserving (`kd + ks <= 1`).
+
+### `pub fn srgb_to_linear(c: f32) -> f32`
+
+Decodes one sRGB `[0, 1]` channel to linear light (IEC 61966-2-1).
+
+### `pub fn tonemap_rgb(c: [f32; 3], exposure: f32, kind: TonemapKind) -> [f32; 3]`
+
+Applies exposure and `kind` tone mapping to linear HDR RGB `c`.
 
 ## `pkg/blood3d/render/gpu/record.blood`
 
@@ -47,6 +191,13 @@ Bytes the frame would upload.
 
 Empties the recording, keeping capacity.
 
+### `pub fn FrameRecording.emit_commands(rec: FrameRecording, mut out: Vec<GpuCommand>)`
+
+Emits a redundant-state-filtered command stream for `rec` into `out`.
+
+Consecutive draws sharing a pipeline or geometry buffer skip the redundant
+bind commands, reducing driver overhead on both WebGL2 and WebGPU.
+
 ### `pub fn FrameRecording.get(r: FrameRecording, i: u64) -> Option<DrawRecord>`
 
 Draw `i`, or `.None` past the end.
@@ -66,6 +217,17 @@ Pipeline switches counted between consecutive draws.
 ### `pub fn FrameRecording.skipped(r: FrameRecording) -> u64`
 
 Draws skipped because no pipeline could be made.
+
+### `pub enum GpuCommand`
+
+Low-level command emitted from a `FrameRecording` for a host backend
+(WebGL2, WebGPU, native) to replay using Blood-owned resource IDs.
+
+**Miembros:**
+
+- `BindGeometry`: Bind vertex buffer `vb` and index buffer `ib`.
+- `BindPipeline`: Bind compiled pipeline `id` (skipped when unchanged from previous draw).
+- `DrawIndexed`: Issue an indexed (optionally instanced) draw call.
 
 ### `pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList, mut res: GpuResources, structural_revision: u64)`
 

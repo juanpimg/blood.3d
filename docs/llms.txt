@@ -10,7 +10,7 @@ Este fichero es el índice: qué es el proyecto, qué paquetes hay, qué comando
 
 ## Estado
 
-Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paquetes de la biblioteca y del arnés son los de la tabla de abajo; el roadmap completo (29 hitos) está en [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); el mapa del repositorio y las convenciones duras, en [`AGENTS.md`](../AGENTS.md).
+Estado declarado en [`README.md`](../README.md): **milestone sin declarar en README.md**. Los paquetes de la biblioteca y del arnés son los de la tabla de abajo; el roadmap completo (29 hitos) está en [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); el mapa del repositorio y las convenciones duras, en [`AGENTS.md`](../AGENTS.md).
 
 ## Paquetes
 
@@ -146,6 +146,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | B3D-0048 | `AnimError.UnsortedTimes` | Las claves no están en orden creciente. |
 | B3D-0049 | `AnimError.BadCubicLayout` | Un spline cúbico no tiene el layout `(in, value, out)` por clave. |
 | B3D-0050 | `SkinError.DeadJoint` | Un joint referenciado por una skin ya no existe en el grafo de escena. |
+| B3D-0051 | `PassGraphError.Cycle` | Dos o más passes forman un ciclo por sus `input_target`/`output_target`. |
 
 ## Dónde leer
 
@@ -181,7 +182,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
 | `blood3d.render.cpu` | 181 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
-| `blood3d.render.gpu` | 36 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
+| `blood3d.render.gpu` | 61 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.resource` | 72 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
 | `blood3d.scene` | 253 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
 | `blood3d.shader` | 26 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
@@ -199,4 +200,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1303 items `pub` documentados en 30 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1328 items `pub` documentados en 30 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

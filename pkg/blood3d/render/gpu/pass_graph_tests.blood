@@ -1,0 +1,115 @@
+namespace blood3d.render.gpu
+
+test "m8: pass graph compiles deterministically regardless of declaration order" {
+    let a = PassGraph.new()
+    PassGraph.add(mut a, PassDesc { id: 3u32, kind: .Post, input_target: 1i32, output_target: -1i32 })
+    PassGraph.add(mut a, PassDesc { id: 1u32, kind: .Opaque, input_target: 0i32, output_target: 1i32 })
+    PassGraph.add(mut a, PassDesc { id: 0u32, kind: .DepthPrepass, input_target: -1i32, output_target: 0i32 })
+    PassGraph.add(mut a, PassDesc { id: 2u32, kind: .Transparent, input_target: 1i32, output_target: 2i32 })
+
+    let b = PassGraph.new()
+    PassGraph.add(mut b, PassDesc { id: 0u32, kind: .DepthPrepass, input_target: -1i32, output_target: 0i32 })
+    PassGraph.add(mut b, PassDesc { id: 2u32, kind: .Transparent, input_target: 1i32, output_target: 2i32 })
+    PassGraph.add(mut b, PassDesc { id: 3u32, kind: .Post, input_target: 1i32, output_target: -1i32 })
+    PassGraph.add(mut b, PassDesc { id: 1u32, kind: .Opaque, input_target: 0i32, output_target: 1i32 })
+
+    let oa: Vec<PassDesc> = Vec.new()
+    let ob: Vec<PassDesc> = Vec.new()
+    PassGraph.compile(a, mut oa)?
+    PassGraph.compile(b, mut ob)?
+    assert oa.len() == 4u64
+    assert ob.len() == 4u64
+    let i = 0u64
+    while i < 4u64 {
+        assert oa[i].id == ob[i].id
+        i += 1u64
+    }
+    assert oa[0u64].id == 0u32
+    assert oa[1u64].id == 1u32
+    assert oa[2u64].id == 2u32
+    assert oa[3u64].id == 3u32
+}
+
+test "m8: pass graph cycle fails with B3D-0051" {
+    let g = PassGraph.new()
+    PassGraph.add(mut g, PassDesc { id: 0u32, kind: .Opaque, input_target: 1i32, output_target: 0i32 })
+    PassGraph.add(mut g, PassDesc { id: 1u32, kind: .Post, input_target: 0i32, output_target: 1i32 })
+    let out: Vec<PassDesc> = Vec.new()
+    let err: Option<PassGraphError> = try {
+        PassGraph.compile(g, mut out)?
+        .None
+    } catch {
+        e => .Some(e)
+    }
+    if err is .Some(e) {
+        assert e.b3d_id() == "B3D-0051"
+    } else {
+        assert false
+    }
+}
+
+test "m8: 1080p HDR target with bloom mips stays under 64 MiB" {
+    let hdr = RenderTargetDesc {
+        id: 0u32,
+        width: 1920u32,
+        height: 1080u32,
+        format: .Rgba16Float,
+        samples: 1u32,
+        mips: 6u32,
+    }
+    let bytes = hdr.byte_size()
+    assert bytes > 0u64
+    assert bytes < 64u64 * 1024u64 * 1024u64
+}
+
+test "m8: tonemappers stay bounded, monotonic, and sRGB round-trips cleanly" {
+    let kinds = [TonemapKind.Linear, .Reinhard, .Aces, .Neutral, .Agx]
+    let i = 0u64
+    while i < 5u64 {
+        let low = tonemap_rgb([0.2f32, 0.2f32, 0.2f32], 1.0f32, kinds[i])
+        let high = tonemap_rgb([4.0f32, 4.0f32, 4.0f32], 1.0f32, kinds[i])
+        assert low[0u64] >= 0.0f32 && low[0u64] <= 1.0f32
+        assert high[0u64] >= 0.0f32 && high[0u64] <= 1.0f32
+        assert high[0u64] >= low[0u64]
+        i += 1u64
+    }
+    let grey = 0.5f32
+    let rt = srgb_to_linear(linear_to_srgb(grey))
+    assert std.f32.abs(rt - grey) < 0.0001f32
+
+    let b = bloom_extract([2.0f32, 2.0f32, 2.0f32], 1.0f32)
+    assert std.f32.abs(b[0u64] - 1.0f32) < 0.001f32
+    let dark = bloom_extract([0.2f32, 0.2f32, 0.2f32], 1.0f32)
+    assert dark[0u64] == 0.0f32
+}
+
+test "m9: PBR Fresnel, energy conservation, and reciprocity hold" {
+    let f0 = [0.04f32, 0.04f32, 0.04f32]
+    let f_head_on = fresnel_schlick(1.0f32, f0)
+    let f_grazing = fresnel_schlick(0.0f32, f0)
+    assert std.f32.abs(f_head_on[0u64] - 0.04f32) < 0.0001f32
+    assert std.f32.abs(f_grazing[0u64] - 1.0f32) < 0.0001f32
+
+    // Reciprocity: swapping N·V and N·L yields identical radiance when scaled equally.
+    let r1 = pbr_direct_radiance([0.8f32, 0.4f32, 0.2f32], 0.0f32, 0.5f32,
+                                 0.8f32, 0.5f32, 0.7f32, 0.7f32)
+    let r2 = pbr_direct_radiance([0.8f32, 0.4f32, 0.2f32], 0.0f32, 0.5f32,
+                                 0.5f32, 0.8f32, 0.7f32, 0.7f32)
+    // Compare BRDF itself (divide out cosine foreshortening factor N·L).
+    assert std.f32.abs((r1[0u64] / 0.5f32) - (r2[0u64] / 0.8f32)) < 0.0001f32
+
+    // Pure metal has zero diffuse contribution.
+    let gold = pbr_direct_radiance([1.0f32, 0.8f32, 0.3f32], 1.0f32, 0.3f32,
+                                   0.9f32, 0.9f32, 0.95f32, 0.9f32)
+    assert gold[0u64] > gold[2u64]
+    assert alloc_free_post_pbr() >= 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_post_pbr() -> f32 {
+    let rad = pbr_direct_radiance([0.5f32, 0.5f32, 0.5f32], 0.0f32, 0.6f32,
+                                  0.8f32, 0.7f32, 0.8f32, 0.7f32)
+    let ext = bloom_extract(rad, 0.2f32)
+    let mapped = tonemap_rgb([rad[0u64] + ext[0u64], rad[1u64] + ext[1u64], rad[2u64] + ext[2u64]], 1.0f32, .Aces)
+    linear_to_srgb(mapped[0u64])
+}

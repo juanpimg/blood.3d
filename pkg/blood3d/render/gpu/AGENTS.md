@@ -23,7 +23,15 @@ CI y que la comparación con three.js se pueda hacer en hardware modesto.
   el mismo handle.
 - `record(...)`: traduce la lista ordenada a draws, cuenta switches y solo
   sube geometría cuando cambia `structural_revision`.
-- `GpuRenderError`: códigos `B3D-0029..0032`.
+- `FrameRecording.emit_commands(...)`: emite el stream `GpuCommand`
+  (`BindPipeline`, `BindGeometry`, `DrawIndexed`) deduplicando estado
+  redundante para WebGL2/WebGPU con IDs de Blood.
+- `pass_graph.blood`: `PassGraph` declarativo con orden topológico determinista
+  (`PassGraphError.Cycle` = `B3D-0051`), `RenderTargetDesc`, `TonemapKind`
+  (`Linear`, `Reinhard`, `Aces`, `Neutral`, `Agx`), `bloom_extract`, sRGB y BRDF
+  PBR Cook-Torrance (`ndf_ggx`, `geom_smith`, `fresnel_schlick`,
+  `pbr_direct_radiance`).
+- `GpuRenderError`: códigos `B3D-0033..0036`.
 
 ## Invariantes
 

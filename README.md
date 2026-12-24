@@ -11,10 +11,14 @@ El roadmap completo está en
 
 ## Estado
 
-**M0 · Fundación.** Todavía no hay render: M0 construye el workspace, los
-spikes del compilador 0.0.19, el núcleo mínimo (`core`), el contrato GPU, el
-arnés de testing y las puertas de calidad antes de escribir render. Los
-entregables de M0 están en §6 del roadmap.
+**M0–M4 completos · M7/M8/M9/M10/M11/M12/M13/M16/M17/M18 en marcha y verificados sin GPU.**
+El motor ya incluye grafo de escena con `SkinStore`/`MorphStore`/`InstanceStore`,
+geometría, materiales, shaders, rasterizador CPU determinista con deformación
+(skinning LBS + morph), planificación GPU (`FrameRecording`, `GpuCommand`,
+`PassGraph`, tonemap/bloom/sRGB y BRDF PBR metallic-roughness), puente wasm↔WebGL2,
+cargador glTF 2.0 (GLB con jerarquía, texturas PNG delegadas al host, skins,
+morphs y animaciones), y `blood3d.animation` (`Clip`, `Track`, `PoseMixer`,
+`Action`, `Crossfade`, `EventMarker`).
 
 Toolchain pinneada: **Blood 0.0.19** (`workspace.blood`).
 
@@ -30,19 +34,21 @@ tools/check-repo.sh         # puerta del esqueleto: ficheros, pin de toolchain y
 tools/ai-gates.sh <gate>     # puerta única de IA: check lint test goldens size bench docs no-gpu
 ```
 
-`tools/ai-gates.sh` es la puerta única de IA y ya está cableada para
-`check`, `lint`, `test`, `goldens`, `size`, `docs` y `no-gpu`; las subórdenes
-no implementadas (`bench`) fallan con exit 2: no se omiten.
+`tools/ai-gates.sh` es la puerta única de IA y está cableada para
+`check`, `lint`, `test`, `goldens`, `size`, `bench`, `docs` y `no-gpu`.
 
 ## Mapa del repositorio
 
 ```text
-docs/            roadmap, planes y documentación base (arquitectura, determinismo, rendimiento, layouts)
+docs/            roadmap, planes y documentación (arquitectura, determinismo, rendimiento, layouts, llms.txt)
 tools/           puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/     paquetes de la biblioteca (M0: core, spikes, testing)
-bench/           presupuestos, baselines y calibración
-examples/        apps de ejemplo (wasm-smoke)
-bindings/        FFI fuera del núcleo (draco, basisu)
+pkg/blood3d/     paquetes de la biblioteca (core, scene, resource, geometry, material, shader,
+                 render, render.cpu, render.gpu, host.web, host.web.gl, loaders.gltf,
+                 animation, pick, controls, debug, spikes, testing)
+bench/           presupuestos, baselines, calibración y comparativa vs three.js
+examples/        apps nativas y wasm (wasm-smoke, core-probe, data-smoke, geometry-gallery,
+                 scene-render, web-probe, web-scene, web-many, web-instanced, web-shadow, web-gltf)
+bindings/        FFI fuera del núcleo (aún no existe)
 ```
 
 La documentación de arquitectura empieza en

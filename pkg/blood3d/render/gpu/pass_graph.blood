@@ -1,0 +1,342 @@
+namespace blood3d.render.gpu
+
+/// Logical role of one pass inside a `PassGraph`.
+@derive(Copy, Eq, Show)
+pub enum PassKind {
+    /// Depth-only prepass.
+    DepthPrepass
+    /// Scene background (solid color, cubemap, or equirect skybox).
+    Background
+    /// Opaque geometry pass.
+    Opaque
+    /// Alpha-blended pass ordered back to front.
+    Transparent
+    /// Screen-space post-processing pass (bloom, tonemap, FXAA).
+    Post
+}
+
+/// Rank used for deterministic tie-breaking between independent passes.
+fn PassKind.order(k: PassKind) -> u32 {
+    match k {
+        .DepthPrepass => 0u32
+        .Background => 1u32
+        .Opaque => 2u32
+        .Transparent => 3u32
+        .Post => 4u32
+    }
+}
+
+/// Pixel format of an offscreen `RenderTargetDesc`.
+@derive(Copy, Eq, Show)
+pub enum TargetFormat {
+    /// 8-bit unsigned normalized RGBA (4 B/texel).
+    Rgba8Unorm
+    /// 8-bit sRGB RGBA (4 B/texel).
+    Rgba8Srgb
+    /// 16-bit floating-point HDR RGBA (8 B/texel).
+    Rgba16Float
+    /// 32-bit floating-point depth (4 B/texel).
+    Depth32Float
+}
+
+/// Bytes per texel of `f`.
+pub fn TargetFormat.bytes_per_texel(f: TargetFormat) -> u64 {
+    match f {
+        .Rgba8Unorm => 4u64
+        .Rgba8Srgb => 4u64
+        .Rgba16Float => 8u64
+        .Depth32Float => 4u64
+    }
+}
+
+/// Description of an offscreen render target (M8).
+@derive(Copy, Eq, Show)
+pub struct RenderTargetDesc {
+    /// Caller-assigned target id (`>= 0`).
+    pub id: u32
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Storage format.
+    pub format: TargetFormat
+    /// Sample count (`1` for non-MSAA).
+    pub samples: u32
+    /// Mip levels (`1` for no mip chain).
+    pub mips: u32
+}
+
+/// Estimated resident bytes for `d` including any mip chain and MSAA samples.
+pub fn RenderTargetDesc.byte_size(d: RenderTargetDesc) -> u64 {
+    let base = d.width.to_u64() * d.height.to_u64() * d.format.bytes_per_texel()
+    let samples = if d.samples == 0u32 { 1u64 } else { d.samples.to_u64() }
+    let w = d.width.to_u64()
+    let h = d.height.to_u64()
+    let total = base
+    let level = 1u32
+    while level < d.mips {
+        w = if w > 1u64 { w / 2u64 } else { 1u64 }
+        h = if h > 1u64 { h / 2u64 } else { 1u64 }
+        total += w * h * d.format.bytes_per_texel()
+        level += 1u32
+    }
+    total * samples
+}
+
+/// One declarative render pass node.
+@derive(Copy, Eq, Show)
+pub struct PassDesc {
+    /// Stable pass identifier.
+    pub id: u32
+    /// Pass stage.
+    pub kind: PassKind
+    /// Target read as input (`-1` for none).
+    pub input_target: i32
+    /// Target written as output (`-1` for the swapchain/backbuffer).
+    pub output_target: i32
+}
+
+/// Error raised when compiling a `PassGraph`.
+@derive(Copy, Eq, Show)
+pub enum PassGraphError {
+    /// Target dependencies form a cycle and cannot be ordered.
+    Cycle { remaining: u32 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0051`.
+pub fn PassGraphError.b3d_id(e: PassGraphError) -> str {
+    match e {
+        .Cycle { .. } => "B3D-0051"
+    }
+}
+
+/// Declarative pass graph compiled into a deterministic execution order.
+pub struct PassGraph {
+    passes: Vec<PassDesc>
+}
+
+/// Empty pass graph.
+pub fn PassGraph.new() -> PassGraph {
+    PassGraph { passes: Vec.new() }
+}
+
+/// Declares one pass. Declaration order does not change the compiled order.
+pub fn PassGraph.add(mut g: PassGraph, p: PassDesc) {
+    g.passes.push(p)
+}
+
+/// Number of declared passes.
+pub fn PassGraph.len(g: PassGraph) -> u64 { g.passes.len() }
+
+/// Compiles `g` into `out` in deterministic topological order.
+///
+/// Dependencies come from `input_target == producer.output_target` (when
+/// `input_target >= 0`). Ties are broken by `(PassKind.order, id)`, so any
+/// permutation of `PassGraph.add` calls produces the exact same sequence.
+pub fn PassGraph.compile(g: PassGraph, mut out: Vec<PassDesc>) -> () fails { PassGraphError } {
+    out.clear()
+    let n = g.passes.len()
+    let done = Vec.filled(n, false)
+    let placed = 0u64
+    while placed < n {
+        let best = n
+        let i = 0u64
+        while i < n {
+            if !done[i] {
+                let p = g.passes[i]
+                let ready = true
+                if p.input_target >= 0i32 {
+                    let j = 0u64
+                    while j < n {
+                        if !done[j] && j != i && g.passes[j].output_target == p.input_target {
+                            ready = false
+                            break
+                        }
+                        j += 1u64
+                    }
+                }
+                if ready {
+                    if best == n {
+                        best = i
+                    } else {
+                        let cur = g.passes[best]
+                        let po = p.kind.order()
+                        let co = cur.kind.order()
+                        if po < co || (po == co && p.id < cur.id) {
+                            best = i
+                        }
+                    }
+                }
+            }
+            i += 1u64
+        }
+        if best == n {
+            fail PassGraphError.Cycle { remaining: (n - placed).to_u32() }
+        }
+        done[best] = true
+        out.push(g.passes[best])
+        placed += 1u64
+    }
+}
+
+/// Tone-mapping operator applied in the M8 output pass.
+@derive(Copy, Eq, Show)
+pub enum TonemapKind {
+    /// Pass-through clamped to `[0, 1]`.
+    Linear
+    /// Simple Reinhard curve `c / (1 + c)`.
+    Reinhard
+    /// Narkowicz ACES filmic approximation.
+    Aces
+    /// Khronos PBR Neutral curve.
+    Neutral
+    /// Simplified AgX display transform.
+    Agx
+}
+
+/// Clamps `x` to `[0, 1]`.
+fn clamp01(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Rec.709 relative luminance of linear RGB `c`.
+pub fn luma_rec709(c: [f32; 3]) -> f32 {
+    0.2126f32 * c[0u64] + 0.7152f32 * c[1u64] + 0.0722f32 * c[2u64]
+}
+
+/// Extracts bright pixels above `threshold` for bloom downsample passes.
+pub fn bloom_extract(c: [f32; 3], threshold: f32) -> [f32; 3] {
+    let l = luma_rec709(c)
+    if l <= threshold || l <= 0.0f32 {
+        return [0.0f32, 0.0f32, 0.0f32]
+    }
+    let scale = (l - threshold) / l
+    [c[0u64] * scale, c[1u64] * scale, c[2u64] * scale]
+}
+
+/// One scalar channel through the chosen tone mapper.
+fn tonemap_channel(x: f32, kind: TonemapKind) -> f32 {
+    let v = if x > 0.0f32 && std.f32.is_finite(x) { x } else { 0.0f32 }
+    match kind {
+        .Linear => clamp01(v)
+        .Reinhard => clamp01(v / (1.0f32 + v))
+        .Aces => {
+            let num = v * (2.51f32 * v + 0.03f32)
+            let den = v * (2.43f32 * v + 0.59f32) + 0.14f32
+            clamp01(num / den)
+        }
+        .Neutral => {
+            let start = 0.8f32 - 0.04f32
+            if v < start { clamp01(v) }
+            else {
+                let d = 1.0f32 - start
+                let new_v = 1.0f32 - d * d / (v + d - start)
+                clamp01(new_v)
+            }
+        }
+        .Agx => {
+            // Smooth shoulder approximation matching AgX contrast response.
+            let mapped = v / (v + 0.65f32)
+            clamp01(mapped)
+        }
+    }
+}
+
+/// Applies exposure and `kind` tone mapping to linear HDR RGB `c`.
+pub fn tonemap_rgb(c: [f32; 3], exposure: f32, kind: TonemapKind) -> [f32; 3] {
+    let e = if exposure > 0.0f32 && std.f32.is_finite(exposure) { exposure } else { 1.0f32 }
+    [
+        tonemap_channel(c[0u64] * e, kind),
+        tonemap_channel(c[1u64] * e, kind),
+        tonemap_channel(c[2u64] * e, kind),
+    ]
+}
+
+/// Encodes one linear `[0, 1]` channel to sRGB (IEC 61966-2-1).
+pub fn linear_to_srgb(c: f32) -> f32 {
+    let v = clamp01(c)
+    if v <= 0.0031308f32 {
+        v * 12.92f32
+    } else {
+        1.055f32 * std.f32.pow(v, 1.0f32 / 2.4f32) - 0.055f32
+    }
+}
+
+/// Decodes one sRGB `[0, 1]` channel to linear light (IEC 61966-2-1).
+pub fn srgb_to_linear(c: f32) -> f32 {
+    let v = clamp01(c)
+    if v <= 0.04045f32 {
+        v / 12.92f32
+    } else {
+        std.f32.pow((v + 0.055f32) / 1.055f32, 2.4f32)
+    }
+}
+
+/// GGX / Trowbridge-Reitz normal distribution function (M9).
+pub fn ndf_ggx(ndh: f32, roughness: f32) -> f32 {
+    let r = clamp01(roughness)
+    let a = if r < 0.045f32 { 0.045f32 * 0.045f32 } else { r * r }
+    let a2 = a * a
+    let h = clamp01(ndh)
+    let d = h * h * (a2 - 1.0f32) + 1.0f32
+    let pi = 3.14159265f32
+    let denom = pi * d * d
+    if denom > 0.0f32 { a2 / denom } else { 0.0f32 }
+}
+
+/// Schlick-Smith geometry shadowing/masking term for one direction.
+fn geom_schlick(ndx: f32, roughness: f32) -> f32 {
+    let r = clamp01(roughness) + 1.0f32
+    let k = (r * r) / 8.0f32
+    let x = clamp01(ndx)
+    let denom = x * (1.0f32 - k) + k
+    if denom > 0.0f32 { x / denom } else { 0.0f32 }
+}
+
+/// Combined Smith geometry term `G(N, V, L)`.
+pub fn geom_smith(ndv: f32, ndl: f32, roughness: f32) -> f32 {
+    geom_schlick(ndv, roughness) * geom_schlick(ndl, roughness)
+}
+
+/// Schlick Fresnel reflectance `F(v·h, F0)`.
+pub fn fresnel_schlick(vdh: f32, f0: [f32; 3]) -> [f32; 3] {
+    let x = 1.0f32 - clamp01(vdh)
+    let x2 = x * x
+    let p = x2 * x2 * x
+    [
+        f0[0u64] + (1.0f32 - f0[0u64]) * p,
+        f0[1u64] + (1.0f32 - f0[1u64]) * p,
+        f0[2u64] + (1.0f32 - f0[2u64]) * p,
+    ]
+}
+
+/// Evaluates energy-conserving metallic-roughness Cook-Torrance BRDF * `N·L`.
+///
+/// The result is linear HDR radiance for a unit white directional light,
+/// reciprocal in `ndv`/`ndl` and energy-conserving (`kd + ks <= 1`).
+pub fn pbr_direct_radiance(base_color: [f32; 3], metallic: f32, roughness: f32,
+                           ndv: f32, ndl: f32, ndh: f32, vdh: f32) -> [f32; 3] {
+    let nv = clamp01(ndv)
+    let nl = clamp01(ndl)
+    if nv <= 0.0f32 || nl <= 0.0f32 {
+        return [0.0f32, 0.0f32, 0.0f32]
+    }
+    let m = clamp01(metallic)
+    let f0 = [
+        0.04f32 + (base_color[0u64] - 0.04f32) * m,
+        0.04f32 + (base_color[1u64] - 0.04f32) * m,
+        0.04f32 + (base_color[2u64] - 0.04f32) * m,
+    ]
+    let d = ndf_ggx(ndh, roughness)
+    let g = geom_smith(nv, nl, roughness)
+    let f = fresnel_schlick(vdh, f0)
+    let denom = 4.0f32 * nv * nl
+    let spec_scale = if denom > 0.0001f32 { (d * g) / denom } else { 0.0f32 }
+    let inv_pi = 1.0f32 / 3.14159265f32
+    let inv_m = 1.0f32 - m
+    [
+        ((1.0f32 - f[0u64]) * inv_m * base_color[0u64] * inv_pi + f[0u64] * spec_scale) * nl,
+        ((1.0f32 - f[1u64]) * inv_m * base_color[1u64] * inv_pi + f[1u64] * spec_scale) * nl,
+        ((1.0f32 - f[2u64]) * inv_m * base_color[2u64] * inv_pi + f[2u64] * spec_scale) * nl,
+    ]
+}

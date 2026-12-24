@@ -10,28 +10,34 @@ Cargador glTF 2.0 (GLB) en Blood puro, sin FFI.
 - Materiales: `baseColorFactor`, `metallicFactor`, `roughnessFactor` y
   `KHR_materials_unlit`.
 - Luces: `KHR_lights_punctual` (`directional`, `point`, `spot`).
-- Nodos: `translation`, `rotation`, `scale`, aplanados a matrices de mundo.
+- Nodos: `translation`, `rotation`, `scale`, jerarquía compuesta a matrices de mundo.
+- Texturas embebidas: entregadas como `ImageBytes` (bytes PNG/JPEG sin decodificar
+  para que el navegador use `createImageBitmap`, manteniendo el wasm en ~72 KB brotli).
+- Skins (`joints`, `inverseBindMatrices`, `JOINTS_0`, `WEIGHTS_0`), morph targets
+  (`targets` + `mesh_weights`) y animaciones (`STEP`, `LINEAR`, `CUBICSPLINE`,
+  incluyendo `weights`).
 
-Salida: `Gltf { primitives, materials, lights, draws, light_dir }` con los
-vértices ya interleaved a ocho `f32` (posición, normal, UV), que es el layout
-que consume el camino GPU.
+Salida: `Gltf { primitives, materials, lights, draws, light_dir, images, skins,
+animations, mesh_weights }` con validación estricta de rangos en accessors.
 
 ## Reglas
 
 1. Un fichero que no encaja se **rechaza** con `GltfError` y su código `B3D`;
    nunca se produce una malla silenciosamente incorrecta.
-2. Los rangos se validan contra el BIN (`AccessorOutOfRange`), así un GLB
-   truncado no lee memoria fuera del chunk.
+2. Los rangos se validan contra el BIN (`AccessorOutOfRange`), tanto a nivel de
+   `bufferView` como por elemento (`count`/`stride`/`width`).
 3. El chunk JSON se recorta de su padding (espacios o NULs) antes del decode
    estricto de RFC 8259.
 
 ## Corpus
 
 `corpus/grid.glb` lo genera `tools/gen-glb.py` (300 cubos en rejilla, 14,5 KB).
-Es reproducible sin red y se versiona. Regenerar:
+`corpus/skinned.glb` lo genera `tools/gen-skinned-glb.py` (2 huesos, morph target y clip).
+Ambos son reproducibles sin red y se versionan. Regenerar:
 
 ```sh
 python3 tools/gen-glb.py pkg/blood3d/loaders/gltf/corpus/grid.glb 300 20
+python3 tools/gen-skinned-glb.py pkg/blood3d/loaders/gltf/corpus/skinned.glb
 ```
 
 ## Cómo probar
@@ -43,10 +49,6 @@ blood test pkg/blood3d/loaders/gltf
 
 ## Deuda conocida
 
-- **Solo la primera primitiva** de cada malla (el corpus tiene una; un asset
-  real tendrá varias).
-- **Sin jerarquía**: `node_world` usa el TRS local. Componer padres es el
-  siguiente paso.
-- **Sin texturas**: no se leen `images`, `textures` ni `samplers`; falta el
-  decode de PNG (`pkg/image`) y todavía no hay UVs con sampler en el camino GPU.
+- **Solo la primera primitiva** de cada malla.
+- **Sin `KHR_texture_transform` / `KHR_materials_emissive_strength`** todavía.
 - **Sin sparse accessors** ni `KHR_draco`/`meshopt`.
