@@ -257,8 +257,8 @@ desactivado en los dos motores, 640x360.
 
 | Motor | p50 | p95 | Draw calls | Cómo lo dibuja |
 |---|---:|---:|---:|---|
-| three.js `GLTFLoader` | **0,5 ms** | 1,0 ms | 300 | 300 mallas, una por nodo |
-| blood.3d | 3,4 ms | 3,6 ms | **1** | un `drawElementsInstanced` |
+| three.js `GLTFLoader` | **0,5–0,6 ms** | 0,9–1,0 ms | 300 | 300 mallas, una por nodo |
+| blood.3d | 3,4 ms | 3,6–3,7 ms | **1** | un `drawElementsInstanced` |
 
 **blood.3d pierde por ~6× dibujando 300 objetos con 1 draw frente a los 300
 draws de three.js.** Es el resultado más informativo del proyecto hasta ahora,
