@@ -146,8 +146,8 @@ void main() {
       const dec = new TextDecoder();
       const hit = programCache.get(id >>> 0);
       if (hit) { progs.push(hit); return progs.length; }
-      const vsSrc = dec.decode(view(vsPtr, vsLen));
-      const fsSrc = dec.decode(view(fsPtr, fsLen));
+      const vsSrc = dec.decode(view(vsPtr, vsLen)).trimStart();
+      const fsSrc = dec.decode(view(fsPtr, fsLen)).trimStart();
       const vs = compile(gl.VERTEX_SHADER, vsSrc);
       const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
       const p = gl.createProgram();
