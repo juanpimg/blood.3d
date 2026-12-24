@@ -22,7 +22,7 @@ test "state: reset restores canonical colossus state" {
     assert s[4u64] == 100.0f32
     assert s[7u64] == 1.0f32
     assert s[8u64] == 1.0f32
-    assert s[22u64] == 600.0f32
+    assert s[22u64] == 0.0f32
     assert s[23u64] == 600.0f32
     assert s[33u64] == 2.0f32 && s[34u64] == 0.0f32
     assert std.f32.to_bits(s[16u64]) == 44010293u32

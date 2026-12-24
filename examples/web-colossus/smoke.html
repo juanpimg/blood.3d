@@ -53,15 +53,17 @@
     .top { display: flex; flex-direction: column; gap: 8px; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .brand {
-      font-size: 11px; font-weight: 700; letter-spacing: .16em;
+      font-size: 10px; font-weight: 700; letter-spacing: .16em;
       text-transform: uppercase; color: var(--cyan); opacity: .9;
     }
     .stats {
-      display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
-      padding: 8px 12px; font-size: 12px; font-variant-numeric: tabular-nums;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3px 8px; padding: 7px 10px; font-size: 10px;
+      letter-spacing: .02em; font-variant-numeric: tabular-nums;
     }
-    .stat { display: inline-flex; gap: 5px; align-items: baseline; color: #a8bfd6; }
-    .stat b { color: #f2fbff; font-size: 14px; }
+    .stat { display: flex; justify-content: space-between; gap: 4px;
+      align-items: baseline; color: #9fb6cc; white-space: nowrap; }
+    .stat b { color: #f2fbff; font-size: 12px; }
     .stat.hp b { color: #ff7a8a; }
     .stat.energy b { color: var(--cyan); }
     .stat.crystals b { color: var(--amber); }
@@ -88,14 +90,17 @@
       background: linear-gradient(90deg, #f5b95b, #ff6b6b);
       transition: width .12s linear;
     }
-    .bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .bottom { display: flex; justify-content: flex-end; align-items: flex-end; gap: 12px; }
     .hint {
-      align-self: flex-end; font-size: 10px; letter-spacing: .05em;
-      color: #9db7ce; padding: 5px 10px; margin-bottom: 6px;
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 90px);
+      font-size: 10px; letter-spacing: .04em; white-space: nowrap;
+      color: #9db7ce; padding: 5px 10px;
     }
+    .hint.hidden { display: none; }
     .actions { display: flex; gap: 10px; pointer-events: auto; }
     .action {
-      position: relative; width: 72px; height: 72px; border-radius: 50%;
+      position: relative; width: 64px; height: 64px; border-radius: 50%;
       border: 1px solid var(--line); background: var(--panel);
       color: #eaf6ff; font-size: 11px; font-weight: 800; letter-spacing: .08em;
       overflow: hidden; cursor: pointer; touch-action: none;

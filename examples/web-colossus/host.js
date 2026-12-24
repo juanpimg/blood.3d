@@ -58,7 +58,13 @@ void main() {
 const FS_SHADOW = `#version 300 es
 precision highp float;
 out vec4 out_color;
-void main() { out_color = vec4(1.0); }`;
+void main() {
+  float d = gl_FragCoord.z;
+  vec4 enc = vec4(1.0, 255.0, 65025.0, 16581375.0) * d;
+  enc = fract(enc);
+  enc -= enc.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+  out_color = enc;
+}`;
 
 const FS_LIT = `#version 300 es
 precision highp float;
@@ -76,17 +82,25 @@ uniform vec3 fog_color;
 uniform float fog_density;
 uniform vec3 rim_color;
 uniform float time;
+uniform float uv_scale;
 out vec4 out_color;
+float unpack_depth(vec4 c) {
+  return dot(c, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+}
+float shadow_at(vec2 uv, float z) {
+  return unpack_depth(texture(shadow_map, uv)) < z ? 0.0 : 1.0;
+}
 float pcf_shadow(vec4 sc) {
   vec3 p = sc.xyz / sc.w * 0.5 + 0.5;
   if (p.z > 1.0 || p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
-  float bias = 0.0025;
+  float bias = 0.004;
+  float z = p.z - bias;
   vec2 t = 1.5 / vec2(textureSize(shadow_map, 0));
   float s = 0.0;
-  s += texture(shadow_map, p.xy + vec2(-t.x, -t.y)).r < p.z - bias ? 0.0 : 1.0;
-  s += texture(shadow_map, p.xy + vec2( t.x, -t.y)).r < p.z - bias ? 0.0 : 1.0;
-  s += texture(shadow_map, p.xy + vec2(-t.x,  t.y)).r < p.z - bias ? 0.0 : 1.0;
-  s += texture(shadow_map, p.xy + vec2( t.x,  t.y)).r < p.z - bias ? 0.0 : 1.0;
+  s += shadow_at(p.xy + vec2(-t.x, -t.y), z);
+  s += shadow_at(p.xy + vec2( t.x, -t.y), z);
+  s += shadow_at(p.xy + vec2(-t.x,  t.y), z);
+  s += shadow_at(p.xy + vec2( t.x,  t.y), z);
   return s * 0.25;
 }
 void main() {
@@ -97,14 +111,16 @@ void main() {
   float sh = pcf_shadow(v_shadow);
   float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   float spec = pow(max(dot(n, normalize(l + v)), 0.0), 40.0) * 0.5;
-  vec3 tex = texture(base_map, v_uv * 2.0).rgb;
-  vec3 albedo = base_color * v_inst_color.rgb * (0.55 + 0.45 * tex);
-  vec3 col = albedo * (vec3(0.24, 0.32, 0.44) + vec3(0.98, 0.94, 0.88) * ndl * sh);
-  col += vec3(0.55, 0.90, 1.0) * spec * sh;
-  col += rim_color * fres * (0.35 + 0.65 * sh) * (0.30 + 0.70 * v_inst_color.a);
+  vec3 tex = texture(base_map, v_uv * uv_scale).rgb;
+  vec3 albedo = base_color * v_inst_color.rgb * (0.62 + 0.38 * tex);
+  vec3 col = albedo * (vec3(0.18, 0.24, 0.36) + vec3(1.10, 1.00, 0.86) * ndl * (0.22 + 0.78 * sh));
+  float ndl2 = max(dot(n, normalize(vec3(-0.55, 0.35, -0.60))), 0.0);
+  col += albedo * vec3(0.95, 0.42, 0.22) * ndl2 * 0.30;
+  col += vec3(0.55, 0.85, 1.0) * spec * sh * 0.65;
+  col += rim_color * fres * (0.25 + 0.75 * sh) * (0.22 + 0.78 * v_inst_color.a) * 0.55;
   float dist = length(cam_pos - v_pos);
   float fog = 1.0 - exp(-fog_density * fog_density * dist * dist);
-  col = mix(col, fog_color, clamp(fog, 0.0, 0.86));
+  col = mix(col, fog_color, clamp(fog, 0.0, 0.72));
   out_color = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
@@ -128,11 +144,12 @@ void main() {
 }`;
 
 const VS_POST = `#version 300 es
+layout(location = 0) in vec2 a_pos;
+layout(location = 1) in vec2 a_uv;
 out vec2 v_uv;
 void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  v_uv = p;
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  v_uv = a_uv;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
 }`;
 
 const FS_POST = `#version 300 es
@@ -142,6 +159,7 @@ uniform sampler2D scene_map;
 uniform float hit_flash;
 uniform float shake;
 uniform float time;
+uniform float uv_scale;
 out vec4 out_color;
 float grain_hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -159,7 +177,8 @@ void main() {
   col *= 1.0 - smoothstep(0.32, 0.85, r) * 0.62;
   col = mix(col, vec3(1.0, 0.18, 0.12), clamp(hit_flash, 0.0, 0.62));
   col += (grain_hash(floor(uv * 640.0) + floor(time * 60.0)) - 0.5) * 0.03;
-  out_color = vec4(clamp(col, 0.0, 1.0), 1.0);
+  col = pow(clamp(col, 0.0, 1.0), vec3(0.92));
+  out_color = vec4(col, 1.0);
 }`;
 
 const SHADER_BY_ID = {
@@ -440,21 +459,23 @@ function createGlHost(gl) {
         ? 512 : Math.min(1024, size >>> 0);
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, s, s, 0,
-        gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, s, s, 0,
+        gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const depth = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, s, s);
       const fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, tex, 0);
-      gl.drawBuffers([gl.NONE]);
-      gl.readBuffer(gl.NONE);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
       const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (!ok) { fail('WebGL2 depth framebuffer incomplete'); return 0; }
-      depthTargets.set(key, { fbo, tex, size: s });
+      if (!ok) { fail('WebGL2 shadow framebuffer incomplete'); return 0; }
+      depthTargets.set(key, { fbo, tex, depth, size: s });
       return key;
     },
     gl_begin_depth_pass(session, target) {
@@ -468,11 +489,13 @@ function createGlHost(gl) {
       };
       gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
       gl.viewport(0, 0, t.size, t.size);
-      gl.clearDepth(1.0);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
+      gl.colorMask(true, true, true, true);
       gl.depthMask(true);
-      gl.colorMask(false, false, false, false);
+      gl.clearColor(1.0, 0.0, 0.0, 0.0);
+      gl.clearDepth(1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.FRONT);
@@ -499,6 +522,7 @@ function createGlHost(gl) {
       gl.clearDepth(1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
@@ -510,6 +534,14 @@ function createGlHost(gl) {
     },
     gl_bind_instanced(session, prog, array, index, instances, indexType, stride) {
       useProgram(prog);
+      if ((prog >>> 0) === GL_IDS.glowProg) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.depthMask(false);
+      } else {
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+      }
       bindLayout(bufOf(array), bufOf(index), bufOf(instances), stride >>> 0);
     },
     gl_draw_elements(session, count, offset) {
@@ -537,6 +569,7 @@ function createGlHost(gl) {
       gl.disable(gl.DEPTH_TEST);
       gl.depthMask(false);
       gl.disable(gl.BLEND);
+      gl.depthMask(true);
       gl.disable(gl.CULL_FACE);
       useProgram(GL_IDS.postProg);
       const ct = ensureColorTarget();
@@ -544,14 +577,26 @@ function createGlHost(gl) {
       gl.bindTexture(gl.TEXTURE_2D, ct.tex);
       const loc = gl.getUniformLocation(program(GL_IDS.postProg), 'scene_map');
       if (loc !== null) gl.uniform1i(loc, 0);
-      if (!postVao) postVao = gl.createVertexArray();
+      if (!postVao) {
+        postVao = gl.createVertexArray();
+        gl.bindVertexArray(postVao);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        const quad = new Float32Array([
+          -1, -1, 0, 0,  1, -1, 1, 0,  1, 1, 1, 1,
+          -1, -1, 0, 0,  1, 1, 1, 1,  -1, 1, 0, 1,
+        ]);
+        gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+        gl.bindVertexArray(null);
+      }
       gl.bindVertexArray(postVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
       frameDraws++;
       gl.bindVertexArray(null);
-      gl.finish();
-      const px = new Uint8Array(4);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     },
     gl_draw_calls(session) { void session; return frameDraws | 0; },
     gl_read_pixels(session) {
@@ -585,7 +630,7 @@ function createGlHost(gl) {
       for (const t of textures.values()) gl.deleteTexture(t);
       textures.clear();
       for (const d of depthTargets.values()) {
-        gl.deleteFramebuffer(d.fbo); gl.deleteTexture(d.tex);
+        gl.deleteFramebuffer(d.fbo); gl.deleteTexture(d.tex); gl.deleteRenderbuffer(d.depth);
       }
       depthTargets.clear();
       uniforms.clear(); boundTextures.clear();
@@ -807,6 +852,8 @@ if (!gl) {
       audio.unlock();
       const intro = document.getElementById('intro');
       if (intro) intro.classList.add('hidden');
+      const hint = document.querySelector('.hint');
+      if (hint) hint.classList.add('hidden');
       if (state[8] < 0.5) state[8] = 1;
       if (navigator.userActivation && navigator.userActivation.hasBeenActive &&
           document.fullscreenEnabled && !document.fullscreenElement &&
@@ -911,7 +958,7 @@ if (!gl) {
         const pct = bmax > 0 ? Math.max(0, Math.min(100, (bhp / bmax) * 100)) : 0;
         hud['boss-bar'].style.width = pct + '%';
       }
-      if (hud['boss-hud']) hud['boss-hud'].classList.toggle('show', bhp > 0 && state[8] === 1);
+      if (hud['boss-hud']) hud['boss-hud'].classList.toggle('show', bhp > 0.5 && state[24] >= 0.5 && state[8] === 1);
       set(hud['boss-phase'], state[24] > 0 ? 'FASE ' + Math.round(state[24]) : '');
       if (hud['dash-cd']) hud['dash-cd'].style.height =
         (Math.max(0, Math.min(1, state[13])) * 100) + '%';

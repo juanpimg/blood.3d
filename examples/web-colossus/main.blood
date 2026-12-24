@@ -30,6 +30,7 @@ const SH_SPHERE: u64 = 1u64
 const SH_CYLINDER: u64 = 2u64
 const SH_CONE: u64 = 3u64
 const SH_TORUS: u64 = 4u64
+const SH_PLANE: u64 = 5u64
 
 /// Desplazamiento en bytes dentro del IBO de cada forma.
 fn shape_offset(shape: u64) -> u32 {
@@ -39,6 +40,7 @@ fn shape_offset(shape: u64) -> u32 {
         2u64 => 1824u32
         3u64 => 2304u32
         4u64 => 2664u32
+        5u64 => 7272u32
         _ => 0u32
     }
 }
@@ -50,7 +52,8 @@ fn shape_count(shape: u64) -> u32 {
         1u64 => 420u32
         2u64 => 120u32
         3u64 => 90u32
-        4u64 => 768u32
+        4u64 => 1152u32
+        5u64 => 6u32
         _ => 36u32
     }
 }
@@ -138,12 +141,14 @@ fn build_geometry() -> (Vec<u8>, Vec<u8>) {
     let sphere = blood3d.geometry.sphere(0.5f32, 10u32, 8u32)
     let cyl = blood3d.geometry.cylinder(0.5f32, 0.5f32, 1.0f32, 10u32, 1u32, false)
     let cone = blood3d.geometry.cone(0.5f32, 1.0f32, 10u32, 1u32, false)
-    let torus = blood3d.geometry.torus(0.5f32, 0.12f32, 8u32, 16u32, std.f32.TAU)
-    let meshes = [cube, sphere, cyl, cone, torus]
+    let torus = blood3d.geometry.torus(0.5f32, 0.006f32, 8u32, 24u32, std.f32.TAU)
+    let plane = blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32)
+    let meshes = [cube, sphere, cyl, cone, torus, plane]
     let verts = Vec.with_capacity<u8>(32768u64)
     let inds = Vec.with_capacity<u8>(8192u64)
     let i = 0u64
-    while i < 5u64 {
+    let vbase = 0u32
+    while i < 6u64 {
         let g = meshes[i]
         let vb = g.vertices()
         let v = 0u64
@@ -151,17 +156,17 @@ fn build_geometry() -> (Vec<u8>, Vec<u8>) {
             verts.push(vb[v])
             v += 1u64
         }
-        let base = g.vertex_count()
         let ix = g.indices()
         let k = 0u64
         while k < ix.len() {
-            let idx = ix[k] + base
+            let idx = ix[k] + vbase
             inds.push((idx & 0xFFu32).to_u8())
             inds.push(((idx >> 8u32) & 0xFFu32).to_u8())
             inds.push(((idx >> 16u32) & 0xFFu32).to_u8())
             inds.push(((idx >> 24u32) & 0xFFu32).to_u8())
             k += 1u64
         }
+        vbase += g.vertex_count()
         i += 1u64
     }
     (verts, inds)
@@ -204,7 +209,8 @@ pub fn reset(mut s: [f32]) -> u32 {
 @export("blood3d_colossus_step")
 pub fn step(mut s: [f32], dt: f32) -> u32 {
     if s.len() < blood3d.game.STATE_FLOATS { return 1u32 }
-    blood3d.game.update_camera(mut s, s[40u64] * 0.06f32, 0.0f32, dt)
+    let dyaw = std.f32.rem_euclid(s[2u64] - s[17u64] + std.f32.PI, std.f32.TAU) - std.f32.PI
+    blood3d.game.update_camera(mut s, dyaw * 0.35f32, 0.0f32, dt)
     blood3d.game.solve_boss_legs(mut s, dt)
     blood3d.game.step_state(mut s, dt)
     if blood3d.game.state_hash(s) == 0u64 { return 2u32 }
@@ -214,9 +220,17 @@ pub fn step(mut s: [f32], dt: f32) -> u32 {
 /// Emite un batch instanciado: sube su stream, fija el color y dibuja la forma.
 fn draw_batch(session: u32, prog: u32, id: u32, data: [u8], shape: u64,
               count: u32, color: [f32; 3]) needs { blood3d.host.web.gl.Gl } {
+    draw_batch_uv(session, prog, id, data, shape, count, color, 1.0f32)
+}
+
+fn draw_batch_uv(session: u32, prog: u32, id: u32, data: [u8], shape: u64,
+              count: u32, color: [f32; 3], uv_scale: f32) needs { blood3d.host.web.gl.Gl } {
     if count == 0u32 { return }
     if prog == LIT_PROG || prog == GLOW_PROG {
         blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", color)
+    }
+    if prog == LIT_PROG {
+        blood3d.host.web.gl.Gl.set_float(session, prog, b"uv_scale", uv_scale)
     }
     let inst = blood3d.host.web.gl.Gl.create_instance_buffer(session, id, data)
     blood3d.host.web.gl.Gl.bind_instanced(session, prog, VBO_ID, IBO_ID, inst, 0u32, 32u32)
@@ -226,28 +240,38 @@ fn draw_batch(session: u32, prog: u32, id: u32, data: [u8], shape: u64,
 
 /// Construye la arena y los pilares de cristal (forma cubo).
 fn batch_floor() -> (Vec<u8>, u32) {
-    let out = Vec.with_capacity<u8>(40u64 * 80u64)
+    let out = Vec.with_capacity<u8>(2u64 * 80u64)
     let n = 0u32
-    push_inst(mut out, 0.0f32, -0.5f32, 0.0f32, 30.0f32, 1.0f32, 30.0f32,
-        0.0f32, 0.0f32, 0.14f32, 0.24f32, 0.34f32, 1.0f32)
+    // Plataforma circular elevada (cilindro achatado).
+    push_inst(mut out, 0.0f32, -0.30f32, 0.0f32, 27.0f32, 0.60f32, 27.0f32,
+        0.0f32, 0.0f32, 0.15f32, 0.20f32, 0.34f32, 1.0f32)
     n += 1u32
-    push_inst(mut out, 0.0f32, 0.7f32, -15.2f32, 30.6f32, 1.4f32, 0.6f32,
-        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
-    push_inst(mut out, 0.0f32, 0.7f32, 15.2f32, 30.6f32, 1.4f32, 0.6f32,
-        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
-    push_inst(mut out, -15.2f32, 0.7f32, 0.0f32, 0.6f32, 1.4f32, 30.6f32,
-        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
-    push_inst(mut out, 15.2f32, 0.7f32, 0.0f32, 0.6f32, 1.4f32, 30.6f32,
-        0.0f32, 0.0f32, 0.20f32, 0.44f32, 0.56f32, 1.0f32)
-    n += 4u32
+    // Vacío exterior oscuro bajo la plataforma (misma forma, otra escala).
+    push_inst(mut out, 0.0f32, -1.25f32, 0.0f32, 160.0f32, 0.30f32, 160.0f32,
+        0.0f32, 0.0f32, 0.045f32, 0.060f32, 0.110f32, 1.0f32)
+    n += 1u32
+    (out, n)
+}
+
+/// 8 pilares de cristal alrededor de la arena.
+fn batch_pillars() -> (Vec<u8>, u32) {
+    let out = Vec.with_capacity<u8>(16u64 * 80u64)
+    let n = 0u32
     let i = 0u64
     while i < 8u64 {
         let a = i.to_f32() * (std.f32.TAU / 8.0f32) + 0.39f32
-        let px = std.f32.cos(a) * 13.2f32
-        let pz = std.f32.sin(a) * 13.2f32
-        let tall = 2.8f32 + (i % 3u64).to_f32() * 0.9f32
-        push_inst(mut out, px, tall * 0.5f32, pz, 0.8f32, tall, 0.8f32,
-            a, 0.0f32, 0.32f32, 0.78f32, 0.92f32, 1.0f32)
+        let px = std.f32.cos(a) * 10.8f32
+        let pz = std.f32.sin(a) * 10.8f32
+        let tall = 2.6f32 + (i % 3u64).to_f32() * 0.8f32
+        push_inst(mut out, px, tall * 0.5f32, pz, 1.0f32, tall, 1.0f32,
+            a, 0.0f32, 0.18f32, 0.32f32, 0.52f32, 1.0f32)
+        n += 1u32
+        let a2 = a + 0.16f32
+        let px2 = std.f32.cos(a2) * 9.4f32
+        let pz2 = std.f32.sin(a2) * 9.4f32
+        let tall2 = 1.2f32 + ((i + 1u64) % 3u64).to_f32() * 0.5f32
+        push_inst(mut out, px2, tall2 * 0.5f32, pz2, 0.62f32, tall2, 0.62f32,
+            a2, 0.22f32 * std.f32.sin(a * 3.0f32), 0.24f32, 0.44f32, 0.68f32, 1.0f32)
         n += 1u32
         i += 1u64
     }
@@ -264,12 +288,12 @@ fn batch_enemies(s: [f32]) -> (Vec<u8>, u32) {
         if at + 5u64 < s.len() && s[at + 4u64] > 0.5f32 {
             let kind = s[at + 5u64]
             let phase = s[at + 3u64]
-            let h = 1.2f32 + kind * 0.35f32
-            let rad = 0.65f32 + kind * 0.18f32
+            let h = 1.55f32 + kind * 0.45f32
+            let rad = 0.82f32 + kind * 0.22f32
             let bob = 0.10f32 * std.f32.sin(phase * 3.0f32)
-            let cr = if kind < 0.5f32 { 0.32f32 } else if kind < 1.5f32 { 0.66f32 } else { 0.98f32 }
-            let cg = if kind < 0.5f32 { 0.88f32 } else if kind < 1.5f32 { 0.46f32 } else { 0.62f32 }
-            let cb = if kind < 0.5f32 { 1.00f32 } else if kind < 1.5f32 { 0.96f32 } else { 0.24f32 }
+            let cr = if kind < 0.5f32 { 0.98f32 } else if kind < 1.5f32 { 0.72f32 } else { 1.00f32 }
+            let cg = if kind < 0.5f32 { 0.26f32 } else if kind < 1.5f32 { 0.38f32 } else { 0.60f32 }
+            let cb = if kind < 0.5f32 { 0.34f32 } else if kind < 1.5f32 { 0.98f32 } else { 0.18f32 }
             push_inst(mut out, s[at], h * 0.5f32 + bob, s[at + 1u64],
                 rad, h, rad, phase, 0.08f32 * std.f32.sin(phase * 2.0f32),
                 cr, cg, cb, 1.0f32)
@@ -299,9 +323,9 @@ fn batch_player(s: [f32]) -> (Vec<u8>, u32) {
     let cr = 0.32f32 + flash * 0.68f32
     let cg = 0.86f32 + flash * 0.14f32
     let cb = 1.0f32
-    push_inst(mut out, px, 1.05f32, pz, 0.46f32, 0.92f32, 0.34f32,
+    push_inst(mut out, px, 1.15f32, pz, 0.62f32, 1.15f32, 0.46f32,
         yaw, 0.0f32, cr, cg, cb, 1.0f32)
-    push_inst(mut out, px, 1.78f32, pz, 0.34f32, 0.44f32, 0.34f32,
+    push_inst(mut out, px, 2.05f32, pz, 0.46f32, 0.56f32, 0.46f32,
         yaw, 0.0f32, 0.85f32, 0.96f32, 1.0f32, 1.0f32)
     n += 2u32
     let side = 0u64
@@ -309,19 +333,19 @@ fn batch_player(s: [f32]) -> (Vec<u8>, u32) {
         let sgn = if side == 0u64 { -1.0f32 } else { 1.0f32 }
         let sw = swing * sgn
         push_inst(mut out,
-            px + rx * 0.55f32 * sgn + fx * sw * 0.25f32, 1.08f32,
-            pz + rz * 0.55f32 * sgn + fz * sw * 0.25f32,
-            0.15f32, 0.76f32, 0.15f32, yaw, sw, cr, cg, cb, 1.0f32)
+            px + rx * 0.72f32 * sgn + fx * sw * 0.25f32, 1.18f32,
+            pz + rz * 0.72f32 * sgn + fz * sw * 0.25f32,
+            0.20f32, 0.96f32, 0.20f32, yaw, sw, cr, cg, cb, 1.0f32)
         push_inst(mut out,
-            px + rx * 0.22f32 * sgn - fx * sw * 0.35f32, 0.42f32,
-            pz + rz * 0.22f32 * sgn - fz * sw * 0.35f32,
-            0.18f32, 0.82f32, 0.18f32, yaw, -sw, 0.24f32, 0.58f32, 0.74f32, 1.0f32)
+            px + rx * 0.28f32 * sgn - fx * sw * 0.38f32, 0.48f32,
+            pz + rz * 0.28f32 * sgn - fz * sw * 0.38f32,
+            0.24f32, 1.0f32, 0.24f32, yaw, -sw, 0.24f32, 0.58f32, 0.74f32, 1.0f32)
         n += 2u32
         side += 1u64
     }
     // Cañón de cristal apuntando hacia delante.
-    push_inst(mut out, px + fx * 0.62f32, 1.18f32, pz + fz * 0.62f32,
-        0.14f32, 0.92f32, 0.14f32, yaw, 1.40f32, 0.98f32, 0.72f32, 0.28f32, 1.0f32)
+    push_inst(mut out, px + fx * 0.78f32, 1.30f32, pz + fz * 0.78f32,
+        0.18f32, 1.05f32, 0.18f32, yaw, 1.45f32, 0.98f32, 0.72f32, 0.28f32, 1.0f32)
     n += 1u32
     (out, n)
 }
@@ -335,7 +359,7 @@ fn batch_boss(s: [f32]) -> (Vec<u8>, u32) {
     let boss_hp = s[22u64]
     let phase = s[24u64]
     let t = s[15u64]
-    if boss_hp > 0.5f32 {
+    if boss_hp > 0.5f32 && phase >= 0.5f32 {
         let cr = if phase < 1.5f32 { 0.36f32 } else if phase < 2.5f32 { 0.96f32 } else { 1.0f32 }
         let cg = if phase < 1.5f32 { 0.86f32 } else if phase < 2.5f32 { 0.68f32 } else { 0.32f32 }
         let cb = if phase < 1.5f32 { 1.00f32 } else if phase < 2.5f32 { 0.28f32 } else { 0.24f32 }
@@ -360,6 +384,7 @@ fn batch_boss(s: [f32]) -> (Vec<u8>, u32) {
 fn batch_legs(s: [f32]) -> (Vec<u8>, u32) {
     let out = Vec.with_capacity<u8>(24u64 * 80u64)
     let n = 0u32
+    if s[22u64] <= 0.5f32 || s[24u64] < 0.5f32 { return (out, n) }
     let bx = s[25u64]
     let bz = s[26u64]
     let t = s[15u64]
@@ -454,22 +479,16 @@ fn batch_rings(s: [f32]) -> (Vec<u8>, u32) {
     let out = Vec.with_capacity<u8>(12u64 * 80u64)
     let n = 0u32
     let t = s[15u64]
-    push_inst(mut out, 0.0f32, 0.06f32, 0.0f32,
-        24.0f32, 0.12f32, 24.0f32, 0.0f32, 0.0f32,
-        0.20f32, 0.78f32, 1.0f32, 0.45f32)
+    // Borde luminoso fino de la plataforma.
+    push_inst(mut out, 0.0f32, 0.04f32, 0.0f32,
+        26.6f32, 0.06f32, 26.6f32, 0.0f32, 0.0f32,
+        0.22f32, 0.68f32, 0.98f32, 0.55f32)
     n += 1u32
-    let bx = s[25u64]
-    let bz = s[26u64]
-    if s[22u64] > 0.5f32 {
-        let pulse = 1.0f32 + 0.08f32 * std.f32.sin(t * 3.0f32)
-        push_inst(mut out, bx, 0.10f32, bz,
-            8.0f32 * pulse, 0.14f32, 8.0f32 * pulse, t * 0.4f32, 0.0f32,
-            1.0f32, 0.62f32, 0.22f32, 0.65f32)
-        n += 1u32
-    }
-    push_inst(mut out, s[33u64], 1.2f32 + 0.2f32 * std.f32.sin(t * 3.0f32), s[34u64],
-        1.2f32, 0.10f32, 1.2f32, s[35u64], 0.0f32,
-        0.36f32, 0.90f32, 1.0f32, 0.70f32)
+    // Anillo interior que late con el tiempo.
+    let pulse = 0.5f32 + 0.5f32 * std.f32.sin(t * 2.2f32)
+    push_inst(mut out, 0.0f32, 0.03f32, 0.0f32,
+        9.0f32 + pulse * 0.6f32, 0.05f32, 9.0f32 + pulse * 0.6f32,
+        t * 0.25f32, 0.0f32, 0.18f32, 0.52f32, 0.82f32, 0.16f32 + 0.22f32 * pulse)
     n += 1u32
     (out, n)
 }
@@ -485,18 +504,19 @@ pub fn draw(mut s: [f32], session: u32, w: u32, h: u32) -> u32 {
         let yaw = s[17u64]
         let pitch = s[18u64]
         let shake = s[32u64]
-        let dist = 19.0f32
+        let aspect = w.to_f32() / if h > 0u32 { h.to_f32() } else { 1.0f32 }
+        let dist = if aspect < 1.1f32 { 23.0f32 }
+            else if aspect < 1.45f32 { 23.0f32 } else { 20.0f32 }
         let horiz = std.f32.cos(pitch) * dist
-        let jitter = shake * 0.35f32
+        let jitter = shake * 0.32f32
         let eye: [f32; 3] = [
             px + std.f32.sin(yaw) * horiz + jitter * std.f32.sin(t * 47.0f32),
-            2.0f32 + std.f32.sin(pitch) * dist + jitter * std.f32.cos(t * 53.0f32),
+            1.5f32 + std.f32.sin(pitch) * dist + jitter * std.f32.cos(t * 53.0f32),
             pz - std.f32.cos(yaw) * horiz,
         ]
-        let target: [f32; 3] = [px, 1.1f32, pz + 1.5f32]
+        let target: [f32; 3] = [px, 0.9f32, pz + 0.8f32]
         let cam = blood3d.render.cpu.SceneCamera.perspective(
-            0.95f32, w.to_f32() / if h > 0u32 { h.to_f32() } else { 1.0f32 },
-            0.1f32, 160.0f32, eye, target)
+            0.85f32, aspect, 0.1f32, 180.0f32, eye, target)
         let vp = blood3d.host.web.gl.mat4_floats(cam.view_proj)
         let lightdir: [f32; 3] = [0.35f32, 0.82f32, 0.45f32]
         let le = math.Vec3.new(lightdir[0u64], lightdir[1u64], lightdir[2u64])
@@ -534,22 +554,25 @@ pub fn draw(mut s: [f32], session: u32, w: u32, h: u32) -> u32 {
         blood3d.host.web.gl.Gl.end_depth_pass(session, SHADOW_ID)
 
         // Pasada 2: color con textura, PCF, niebla y rim light.
-        blood3d.host.web.gl.Gl.begin_frame(session, 0.039f32, 0.051f32, 0.090f32, 1.0f32)
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.024f32, 0.036f32, 0.066f32, 1.0f32)
         blood3d.host.web.gl.Gl.set_mat4(session, LIT_PROG, b"view_proj", vp)
         blood3d.host.web.gl.Gl.set_mat4(session, LIT_PROG, b"light_view_proj", lvp)
         blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"light_dir", lightdir)
         blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"cam_pos", eye)
-        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"fog_color", [0.035f32, 0.06f32, 0.11f32])
-        blood3d.host.web.gl.Gl.set_float(session, LIT_PROG, b"fog_density", 0.016f32)
+        blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"fog_color", [0.024f32, 0.036f32, 0.066f32])
+        blood3d.host.web.gl.Gl.set_float(session, LIT_PROG, b"fog_density", 0.0075f32)
         blood3d.host.web.gl.Gl.set_vec3(session, LIT_PROG, b"rim_color", [0.28f32, 0.86f32, 1.0f32])
         blood3d.host.web.gl.Gl.set_float(session, LIT_PROG, b"time", t)
         blood3d.host.web.gl.Gl.bind_texture(session, LIT_PROG, b"base_map", TEX_ID, 0u32)
         blood3d.host.web.gl.Gl.bind_depth_texture(session, LIT_PROG, b"shadow_map", SHADOW_ID)
 
         let (floor, n_floor) = batch_floor()
+        let (pillars, n_pillars) = batch_pillars()
         let (parts, n_parts) = batch_particles(s)
-        draw_batch(session, LIT_PROG, B_FLOOR, floor.view_of(), SH_CUBE, n_floor,
-            [1.35f32, 1.45f32, 1.60f32])
+        draw_batch_uv(session, LIT_PROG, B_FLOOR, floor.view_of(), SH_CYLINDER, n_floor,
+            [0.92f32, 1.02f32, 1.15f32], 11.0f32)
+        draw_batch_uv(session, LIT_PROG, 18u32, pillars.view_of(), SH_CONE, n_pillars,
+            [1.0f32, 1.0f32, 1.0f32], 2.0f32)
         draw_batch(session, LIT_PROG, B_ENEMIES, enemies.view_of(), SH_CONE, n_enemies, [1.0f32; 3])
         draw_batch(session, LIT_PROG, B_PLAYER, player.view_of(), SH_CYLINDER, n_player, [1.0f32; 3])
         draw_batch(session, LIT_PROG, B_BOSS, boss.view_of(), SH_SPHERE, n_boss, [1.0f32; 3])

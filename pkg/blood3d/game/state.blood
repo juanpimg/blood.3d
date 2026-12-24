@@ -118,12 +118,12 @@ pub fn reset_state(mut s: [f32]) -> u32 {
     s[ENERGY] = 100.0f32
     s[WAVE] = 1.0f32
     s[PHASE_STATE] = 1.0f32
-    s[BOSS_HP] = 600.0f32
+    s[BOSS_HP] = 0.0f32
     s[BOSS_MAX_HP] = 600.0f32
     s[BOSS_X] = 0.0f32
     s[BOSS_Z] = 10.0f32
     s[CAM_YAW] = 0.0f32
-    s[CAM_PITCH] = 0.6f32
+    s[CAM_PITCH] = 0.82f32
     s[AIM_X] = 0.0f32
     s[AIM_Z] = 1.0f32
     s[SPAWN_TIMER] = 0.30f32
