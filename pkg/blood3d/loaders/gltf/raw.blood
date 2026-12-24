@@ -43,6 +43,10 @@ pub struct RawAccessor {
     pub r#type: Option<str> = .None
     /// Normalized flag.
     pub normalized: Option<bool> = .None
+    /// Bounds, required by the spec for `POSITION`.
+    pub min: Option<Vec<f32>> = .None
+    /// Upper bounds.
+    pub max: Option<Vec<f32>> = .None
 }
 
 /// Una buffer view: un rango del BIN.

@@ -11,7 +11,7 @@ namespace web_gltf
 ///
 /// Todos los draws de un GLB de una sola primitiva comparten la malla, así que
 /// las matrices de los nodos caben en el stream de instancias.
-fn frame_of(g: blood3d.loaders.gltf.Gltf) -> blood3d.host.web.gl.GlInstancedFrame {
+fn frame_of(g: blood3d.loaders.gltf.Gltf, width: u32, height: u32) -> blood3d.host.web.gl.GlInstancedFrame {
     let f = blood3d.host.web.gl.GlInstancedFrame.new()
     if g.primitives.len() == 0u64 { return f }
     let p = g.primitives[0u64]
@@ -49,33 +49,17 @@ fn frame_of(g: blood3d.loaders.gltf.Gltf) -> blood3d.host.web.gl.GlInstancedFram
         let mat = g.materials[p.material.to_u64()]
         f.color = [mat.base_color[0u64], mat.base_color[1u64], mat.base_color[2u64]]
     }
-    f.view_proj = grid_camera(g)
+    f.view_proj = grid_camera(g, width, height)
     f
 }
 
-/// A camera that frames the asset: it looks at the centroid of the draws from
-/// a distance that covers their spread.
-fn grid_camera(g: blood3d.loaders.gltf.Gltf) -> [f32; 16] {
-    let lo = math.Vec3.new(1e9f32, 1e9f32, 1e9f32)
-    let hi = math.Vec3.new(-1e9f32, -1e9f32, -1e9f32)
-    let i = 0u64
-    while i < g.draws.len() {
-        let t = g.draws[i].world.w_axis
-        let p = math.Vec3.new(t.x, t.y, t.z)
-        if p.x < lo.x { lo.x = p.x }
-        if p.y < lo.y { lo.y = p.y }
-        if p.z < lo.z { lo.z = p.z }
-        if p.x > hi.x { hi.x = p.x }
-        if p.y > hi.y { hi.y = p.y }
-        if p.z > hi.z { hi.z = p.z }
-        i += 1u64
-    }
-    let center = lo.add(hi).scale(0.5f32)
-    let extent = hi.sub(lo).length()
-    let eye = center.add(math.Vec3.new(0.6f32, 0.5f32, 0.75f32).normalize_or_zero().scale(extent * 1.6f32))
+/// The fixed camera both engines use for the asset comparison, so the two
+/// frames cover exactly the same pixels.
+fn grid_camera(g: blood3d.loaders.gltf.Gltf, width: u32, height: u32) -> [f32; 16] {
+    let _ = g
     let cam = blood3d.render.cpu.SceneCamera.perspective(
-        0.9f32, 1.5f32, 0.1f32, extent * 8.0f32,
-        [eye.x, eye.y, eye.z], [center.x, center.y, center.z])
+        0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 400.0f32,
+        [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
     let m = cam.view_proj
     [
         m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
@@ -85,8 +69,6 @@ fn grid_camera(g: blood3d.loaders.gltf.Gltf) -> [f32; 16] {
     ]
 }
 
-/// Carga el GLB en `ptr`/`len` y lo dibuja; devuelve los draws (>0) o un código
-/// de fallo (>= 90) para que un error no se lea como un frame rápido.
 /// Decodes the GLB **once**: uploads its buffers and stashes the per-frame
 /// parameters in the host, returning a stash id (`0` on failure).
 ///
@@ -103,7 +85,7 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
         if decoded is .Err(_) { return 0u32 }
         let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
         if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 0u32 }
-        let f = frame_of(g)
+        let f = frame_of(g, width, height)
         if f.count == 0u32 { return 0u32 }
         // Upload once; the host caches by the ids Blood assigns.
         let vbytes = blood3d.host.web.gl.floats_bytes(f.vertices.view_of())
@@ -143,7 +125,7 @@ pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
         if decoded is .Err(e) { return 91u32 + e.b3d_id().len().to_u32() }
         let g = match decoded { .Ok(v) => v, .Err(_) => return 91u32 }
         if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 92u32 }
-        let f = frame_of(g)
+        let f = frame_of(g, width, height)
         if f.count == 0u32 { return 93u32 }
         let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
             try { .Ok(blood3d.host.web.gl.replay_instanced(session, f)?) }

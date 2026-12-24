@@ -67,10 +67,13 @@ def build(count, cols, step=1.6):
     v_idx = add(idx, 34963)
 
     accessors = [
-        {"bufferView": v_pos, "componentType": 5126, "count": len(CUBE_POS), "kind": "VEC3"},
-        {"bufferView": v_nrm, "componentType": 5126, "count": len(CUBE_NRM), "kind": "VEC3"},
-        {"bufferView": v_uv, "componentType": 5126, "count": len(CUBE_UV), "kind": "VEC2"},
-        {"bufferView": v_idx, "componentType": 5123, "count": len(CUBE_IDX), "kind": "SCALAR"},
+        # `min` and `max` are REQUIRED for POSITION: without them three.js
+        # cannot compute bounds and frames the camera inside the mesh.
+        {"bufferView": v_pos, "componentType": 5126, "count": len(CUBE_POS), "type": "VEC3",
+         "min": [-0.5, -0.5, -0.5], "max": [0.5, 0.5, 0.5]},
+        {"bufferView": v_nrm, "componentType": 5126, "count": len(CUBE_NRM), "type": "VEC3"},
+        {"bufferView": v_uv, "componentType": 5126, "count": len(CUBE_UV), "type": "VEC2"},
+        {"bufferView": v_idx, "componentType": 5123, "count": len(CUBE_IDX), "type": "SCALAR"},
     ]
 
     half_w = (cols - 1) * 0.5

@@ -278,6 +278,27 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
+### Primera comparación de asset válida (los dos motores dibujan)
+
+Mismo `grid.glb`, **misma cámara fija** (`eye (18,14,22)`, target origen, fov
+0,9 rad), 640x360, 30 frames:
+
+| Motor | p50 | p95 | Draws | Píxeles dibujados | ns por píxel |
+|---|---:|---:|---:|---:|---:|
+| **blood.3d** | **2,50 ms** | 2,90 ms | **1** | 35 383 | 70,7 |
+| three.js | 3,40 ms | 4,10 ms | 300 | 58 362 | 58,2 |
+
+**blood.3d gana en tiempo de reloj (2,50 vs 3,40 ms), pero cubre 1,65× menos
+píxeles.** Por píxel, three.js es un ~18 % más eficiente (58,2 vs 70,7 ns). Con
+coberturas distintas no se puede afirmar que uno dibuje más rápido que el otro:
+lo que se puede afirmar es que **blood.3d emite 1 draw donde three.js emite 300
+y acaba antes en reloj**.
+
+La diferencia de cobertura (35 383 vs 58 362 píxeles) no está explicada. Las dos
+páginas usan el mismo ojo, target y fov, así que apunta a una diferencia sutil en
+la proyección o en el tamaño con que cada motor interpreta la malla. Es el
+siguiente punto a comprobar antes de dar esta fila por buena.
+
 ### La fila de three.js no pasaba la puerta de píxeles
 
 Al aplicar a la página de three.js el mismo contador de píxeles que ya usaba la
@@ -285,7 +306,11 @@ de blood.3d, el resultado es **`lit_pixels: 0`**: con `scene.background` igual a
 color de clear y sus 300 draws, **no hay ni un píxel distinto del fondo**. Su
 0,5–0,6 ms era otro frame vacío.
 
-Consecuencia: **la comparación de glTF de las filas anteriores no es válida**.
+Causa raíz encontrada: mi generador omitía `min`/`max` del accessor `POSITION`
+(obligatorios en la spec) y escribía `kind` en vez de `type`, así que three.js no
+podía calcular bounds y dejaba la cámara dentro de la malla. Corregido el corpus,
+la página dibuja. Consecuencia de lo anterior: **la comparación de glTF de las
+filas previas no era válida**.
 Ni la derrota de ~5× ni la de ~6× están demostradas; las dos partes necesitan
 pasar la puerta de píxeles antes de que sus números cuenten. Lo que sí queda
 medido de blood.3d es real (`lit_pixels: 6220`), pero comparado contra nada.

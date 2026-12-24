@@ -28,7 +28,7 @@ try {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0d0f17);
-  const camera = new THREE.PerspectiveCamera(51.6, W / H, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(0.9 * 180 / Math.PI, W / H, 0.1, 400);
 
   const light = new THREE.DirectionalLight(0xffffff, 1.0);
   light.position.set(0.25, 0.45, 0.85).normalize().multiplyScalar(60);
@@ -42,12 +42,13 @@ try {
   gltf.scene.traverse((o) => { o.frustumCulled = false; });
   scene.add(gltf.scene);
 
-  const box = new THREE.Box3().setFromObject(gltf.scene);
-  const center = box.getCenter(new THREE.Vector3());
-  const extent = box.getSize(new THREE.Vector3()).length();
-  const eye = center.clone().add(new THREE.Vector3(0.6, 0.5, 0.75).normalize().multiplyScalar(extent * 1.6));
-  camera.position.copy(eye);
-  camera.lookAt(center);
+  gltf.scene.updateMatrixWorld(true);
+
+  // The same fixed camera as the blood.3d page: the comparison only means
+  // something if both frames cover the same pixels.
+  camera.position.set(18, 14, 22);
+  camera.lookAt(0, 0, 0);
+
 
   let draws = 0, tris = 0;
   const frame = () => {
