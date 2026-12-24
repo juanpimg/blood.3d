@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `ec628c12a7b8904fbcaad85a7ed7e4d786405086d06b554d1342817ba6479839`.
+Inventario sha256: `fd4e7b24bb2df9fa714f53065d0c58e11ed6783a3f762bdb31adbf2025e5a4c2`.
 
 ## P0 (71)
 
@@ -164,7 +164,7 @@ Inventario sha256: `ec628c12a7b8904fbcaad85a7ed7e4d786405086d06b554d1342817ba647
 | P-15 | OutlinePass (examples/jsm/postprocessing/OutlinePass.js) | covered | C1-06 | pkg/blood3d/render/post/effects_tests.blood | — | — | blood3d.render.post |
 | P-16 | BloomPass (examples/jsm/postprocessing/BloomPass.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | P-19 | OutputPass (examples/jsm/postprocessing/OutputPass.js), OutputShader (examples/jsm/shaders/OutputShader.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
-| R-03 | WebGPURenderer (src/renderers/webgpu/WebGPURenderer.js), WebGPUBackend (src/renderers/webgpu/WebGPUBackend.js) | pending | M7 | — | — | — | blood3d.render.gpu |
+| R-03 | WebGPURenderer (src/renderers/webgpu/WebGPURenderer.js), WebGPUBackend (src/renderers/webgpu/WebGPUBackend.js) | covered | M7 | pkg/blood3d/render/gpu/webgpu_tests.blood | — | — | blood3d.render.gpu |
 | R-11 | EffectComposer (examples/jsm/postprocessing/EffectComposer.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | R-16 | ClippingContext (src/renderers/common/ClippingContext.js), WebGLClipping (src/renderers/webgl/WebGLClipping.js), ClippingGroup (src/objects/ClippingGroup.js) | covered | C1-03 | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
 | R-17 | ComputeNode (src/nodes/gpgpu/ComputeNode.js), ComputePipeline (src/renderers/common/ComputePipeline.js), GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js) | covered | C1-04 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |

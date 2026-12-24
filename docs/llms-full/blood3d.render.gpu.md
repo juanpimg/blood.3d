@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 90 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 99 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -628,3 +628,80 @@ Selects the highest-tier available backend cleanly without trapping.
 
 Remaps a clip-space matrix from `[0, 1]` depth (`_rh_zo`) to `[-1, 1]`
 OpenGL/WebGL2 NDC depth (`_rh_no`).
+
+## `pkg/blood3d/render/gpu/webgpu.blood`
+
+### `pub struct WebGpuAdapter`
+
+An adapter selected by the host, with its limits and fallback status.
+
+**Miembros:**
+
+- `features`: Bitmask of optional features enabled on the device.
+- `is_fallback_adapter`: True when the host had to fall back to a software adapter.
+- `limits`: Device limits.
+
+### `pub fn WebGpuAdapter.request(available: bool, fallback: bool) -> Option<WebGpuAdapter>`
+
+Returns the baseline adapter when the host reports a WebGPU device, else `.None`.
+
+Hardware execution still requires a real adapter; this function only
+records the selection so the encoder can be validated without one.
+
+### `pub fn WebGpuAdapter.supports_pass(a: WebGpuAdapter, d: WebGpuPassDesc) -> bool`
+
+True when `desc` fits the adapter's declared limits.
+
+### `pub fn WebGpuBackend.encode( adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc, ) -> WebGpuSubmission fails { GpuRenderError }`
+
+Encodes a `FrameRecording` into a deterministic WebGPU command tape.
+
+Validates the pass and every draw against adapter limits before emitting
+anything, so an oversized frame fails with a `B3D` code rather than a device
+error. The host replays `commands` through its WebGPU backend; the planner
+itself is verified without hardware.
+
+### `pub struct WebGpuLimits`
+
+Limits a WebGPU adapter reports at `requestAdapter`/`requestDevice`.
+
+**Miembros:**
+
+- `max_bind_groups`: `maxBindGroups`.
+- `max_buffer_size`: `maxBufferSize` in bytes.
+- `max_color_bytes_per_sample`: `maxColorAttachmentBytesPerSample`.
+- `max_storage_buffers`: `maxStorageBuffersPerShaderStage`.
+- `max_texture_dimension_2d`: `maxTextureDimension2D`.
+- `max_vertex_buffers`: `maxVertexBuffers`.
+
+### `pub fn WebGpuLimits.baseline() -> WebGpuLimits`
+
+Baseline adapter matching `GpuCapabilities.webgpu_baseline`.
+
+### `pub struct WebGpuPassDesc`
+
+A WebGPU render pass attachment description.
+
+**Miembros:**
+
+- `bind_groups`: Bind group count required by the pass pipeline.
+- `height`: Colour attachment height in pixels.
+- `load_op`: Colour load op (`0` = clear, `1` = load).
+- `sample_count`: MSAA sample count (`1` or `4`).
+- `store_op`: Colour store op (`0` = store, `1` = discard).
+- `width`: Colour attachment width in pixels.
+
+### `pub struct WebGpuSubmission`
+
+Deterministic summary of one WebGPU submission, replayable on a real device.
+
+**Miembros:**
+
+- `commands`: Filtered command tape (`GpuCommand`) the host replays.
+- `draws`: Number of draws encoded.
+- `instances`: Total instances across all draws.
+- `passes`: Number of render passes encoded.
+
+### `pub fn WebGpuSubmission.matches(sub: WebGpuSubmission, rec: FrameRecording) -> bool`
+
+True when the encoded submission replays the exact draws of `rec`.

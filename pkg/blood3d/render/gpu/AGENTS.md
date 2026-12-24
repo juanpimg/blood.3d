@@ -55,3 +55,7 @@ blood test pkg/blood3d/render/gpu
   con M13; hoy el plan se verifica contra `Gpu.Sim`.
 - Sin depth-only pass ni MRT: `pkg/gpu` 0.0.19 no los expone (ver
   `docs/gpu-contract.md`).
+
+- `webgpu.blood`: `WebGpuAdapter`, `WebGpuPassDesc` y `WebGpuBackend.encode`
+  producen una cinta de comandos validada contra límites del adaptador (R-03).
+  La ejecución en GPU real requiere hardware; el planner se verifica sin él.

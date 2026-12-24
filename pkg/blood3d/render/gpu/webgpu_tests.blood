@@ -1,0 +1,87 @@
+namespace blood3d.render.gpu
+
+fn pass_desc() -> WebGpuPassDesc {
+    WebGpuPassDesc {
+        width: 640u32, height: 360u32, sample_count: 1u32,
+        bind_groups: 2u32, load_op: 0u8, store_op: 0u8,
+    }
+}
+
+fn sample_recording() -> FrameRecording {
+    let rec = FrameRecording.new(8u64)
+    let d0 = DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 36u32, instances: 1u32,
+    }
+    let d1 = DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 36u32, index_count: 36u32, instances: 4u32,
+    }
+    rec.draws.push(d0)
+    rec.draws.push(d1)
+    rec
+}
+
+test "R-03: adapter request follows host availability" {
+    assert WebGpuAdapter.request(false, false) is .None
+    let a = WebGpuAdapter.request(true, false) ?? return
+    assert !a.is_fallback_adapter
+    assert a.limits.max_texture_dimension_2d == 8192u32
+    assert a.limits.max_bind_groups == 4u32
+    let sw = WebGpuAdapter.request(true, true) ?? return
+    assert sw.is_fallback_adapter
+}
+
+test "R-03: pass validation enforces adapter limits" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    assert a.supports_pass(pass_desc())
+    let big = pass_desc()
+    big.width = 16384u32
+    assert !a.supports_pass(big)
+    let groups = pass_desc()
+    groups.bind_groups = 8u32
+    assert !a.supports_pass(groups)
+    let zero = pass_desc()
+    zero.height = 0u32
+    assert !a.supports_pass(zero)
+    let samples = pass_desc()
+    samples.sample_count = 2u32
+    assert !a.supports_pass(samples)
+}
+
+test "R-03: encode produces a deterministic command tape matching the recording" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let sub = WebGpuBackend.encode(a, rec, pass_desc())?
+    assert sub.passes == 1u32
+    assert sub.draws == 2u32
+    assert sub.instances == 5u64
+    assert sub.matches(rec)
+    // Two draws share both pipeline and geometry: redundant binds are filtered.
+    let binds = 0u64
+    let i = 0u64
+    while i < sub.commands.len() {
+        match sub.commands[i] {
+            .BindPipeline { .. } => binds += 1u64
+            _ => { }
+        }
+        i += 1u64
+    }
+    assert binds == 1u64
+}
+
+test "R-03: oversized pass and draw fail with typed B3D codes" {
+    let a = WebGpuAdapter.request(true, false) ?? return
+    let rec = sample_recording()
+    let big = pass_desc()
+    big.width = 16384u32
+    let r1 = try { WebGpuBackend.encode(a, rec, big)?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0034"
+    let huge = FrameRecording.new(8u64)
+    huge.draws.push(DrawRecord {
+        pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
+        index_start: 0u32, index_count: 100_000_000u32, instances: 1u32,
+    })
+    let r2 = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0033"
+}

@@ -1,0 +1,164 @@
+namespace blood3d.render.gpu
+
+/// Limits a WebGPU adapter reports at `requestAdapter`/`requestDevice`.
+@derive(Copy, Eq, Show)
+pub struct WebGpuLimits {
+    /// `maxTextureDimension2D`.
+    pub max_texture_dimension_2d: u32
+    /// `maxBufferSize` in bytes.
+    pub max_buffer_size: u64
+    /// `maxBindGroups`.
+    pub max_bind_groups: u32
+    /// `maxVertexBuffers`.
+    pub max_vertex_buffers: u32
+    /// `maxStorageBuffersPerShaderStage`.
+    pub max_storage_buffers: u32
+    /// `maxColorAttachmentBytesPerSample`.
+    pub max_color_bytes_per_sample: u32
+}
+
+/// An adapter selected by the host, with its limits and fallback status.
+@derive(Copy, Eq, Show)
+pub struct WebGpuAdapter {
+    /// Device limits.
+    pub limits: WebGpuLimits
+    /// Bitmask of optional features enabled on the device.
+    pub features: u32
+    /// True when the host had to fall back to a software adapter.
+    pub is_fallback_adapter: bool
+}
+
+/// A WebGPU render pass attachment description.
+@derive(Copy, Eq, Show)
+pub struct WebGpuPassDesc {
+    /// Colour attachment width in pixels.
+    pub width: u32
+    /// Colour attachment height in pixels.
+    pub height: u32
+    /// MSAA sample count (`1` or `4`).
+    pub sample_count: u32
+    /// Bind group count required by the pass pipeline.
+    pub bind_groups: u32
+    /// Colour load op (`0` = clear, `1` = load).
+    pub load_op: u8
+    /// Colour store op (`0` = store, `1` = discard).
+    pub store_op: u8
+}
+
+/// Deterministic summary of one WebGPU submission, replayable on a real device.
+@derive(Eq)
+pub struct WebGpuSubmission {
+    /// Filtered command tape (`GpuCommand`) the host replays.
+    pub commands: Vec<GpuCommand>
+    /// Number of render passes encoded.
+    pub passes: u32
+    /// Number of draws encoded.
+    pub draws: u32
+    /// Total instances across all draws.
+    pub instances: u64
+}
+
+/// Baseline adapter matching `GpuCapabilities.webgpu_baseline`.
+pub fn WebGpuLimits.baseline() -> WebGpuLimits {
+    WebGpuLimits {
+        max_texture_dimension_2d: 8192u32,
+        max_buffer_size: 256u64 * 1024u64 * 1024u64,
+        max_bind_groups: 4u32,
+        max_vertex_buffers: 8u32,
+        max_storage_buffers: 8u32,
+        max_color_bytes_per_sample: 32u32,
+    }
+}
+
+/// Returns the baseline adapter when the host reports a WebGPU device, else `.None`.
+///
+/// Hardware execution still requires a real adapter; this function only
+/// records the selection so the encoder can be validated without one.
+pub fn WebGpuAdapter.request(available: bool, fallback: bool)
+    -> Option<WebGpuAdapter> {
+    if !available { return .None }
+    .Some(WebGpuAdapter {
+        limits: WebGpuLimits.baseline(),
+        features: 0u32,
+        is_fallback_adapter: fallback,
+    })
+}
+
+/// True when `desc` fits the adapter's declared limits.
+pub fn WebGpuAdapter.supports_pass(a: WebGpuAdapter, d: WebGpuPassDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 { return false }
+    if d.width > a.limits.max_texture_dimension_2d
+        || d.height > a.limits.max_texture_dimension_2d { return false }
+    if d.bind_groups > a.limits.max_bind_groups { return false }
+    if d.sample_count != 1u32 && d.sample_count != 4u32 { return false }
+    if d.load_op > 1u8 || d.store_op > 1u8 { return false }
+    true
+}
+
+/// Encodes a `FrameRecording` into a deterministic WebGPU command tape.
+///
+/// Validates the pass and every draw against adapter limits before emitting
+/// anything, so an oversized frame fails with a `B3D` code rather than a device
+/// error. The host replays `commands` through its WebGPU backend; the planner
+/// itself is verified without hardware.
+pub fn WebGpuBackend.encode(
+    adapter: WebGpuAdapter, rec: FrameRecording, desc: WebGpuPassDesc,
+) -> WebGpuSubmission fails { GpuRenderError } {
+    if !adapter.supports_pass(desc) {
+        let max = adapter.limits.max_texture_dimension_2d
+        fail GpuRenderError.TextureTooLarge {
+            width: desc.width, height: desc.height, max,
+        }
+    }
+    let i = 0u64
+    while i < rec.draws.len() {
+        let d = rec.draws[i]
+        if d.index_count.to_u64() * 4u64 > adapter.limits.max_buffer_size {
+            fail GpuRenderError.BufferTooLarge {
+                bytes: d.index_count.to_u64() * 4u64,
+                max: adapter.limits.max_buffer_size,
+            }
+        }
+        i += 1u64
+    }
+    let commands: Vec<GpuCommand> = Vec.with_capacity(rec.draws.len())
+    rec.emit_commands(mut commands)
+    let draws = 0u32
+    let instances = 0u64
+    let k = 0u64
+    while k < commands.len() {
+        match commands[k] {
+            .DrawIndexed { instances: n, .. } => {
+                draws += 1u32
+                instances += n.to_u64()
+            }
+            _ => { }
+        }
+        k += 1u64
+    }
+    WebGpuSubmission { commands, passes: 1u32, draws, instances }
+}
+
+/// True when the encoded submission replays the exact draws of `rec`.
+pub fn WebGpuSubmission.matches(sub: WebGpuSubmission, rec: FrameRecording) -> bool {
+    if sub.draws.to_u64() != rec.draws.len() { return false }
+    let i = 0u64
+    while i < rec.draws.len() {
+        let d = rec.draws[i]
+        let found = false
+        let k = 0u64
+        while k < sub.commands.len() {
+            match sub.commands[k] {
+                .DrawIndexed { index_start, index_count, instances }
+                    if index_start == d.index_start
+                        && index_count == d.index_count
+                        && instances == d.instances => { found = true }
+                _ => { }
+            }
+            k += 1u64
+        }
+        if !found { return false }
+        i += 1u64
+    }
+    true
+}

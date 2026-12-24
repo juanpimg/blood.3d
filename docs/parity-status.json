@@ -3138,9 +3138,9 @@
     "id": "R-03",
     "tier": "P1",
     "three_subject": "WebGPURenderer (src/renderers/webgpu/WebGPURenderer.js), WebGPUBackend (src/renderers/webgpu/WebGPUBackend.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M7",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/gpu/webgpu_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.render.gpu"
