@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/shader/AGENTS.md](../../pkg/blood3d/shader/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 26 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 36 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/shader/error.blood`
 
@@ -34,6 +34,77 @@ Error of declaring a uniform group. Each variant carries a stable `B3D` code.
 ### `pub fn ShaderError.b3d_id(e: ShaderError) -> str`
 
 Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
+
+## `pkg/blood3d/shader/lib.blood`
+
+### `pub struct RawShaderDesc`
+
+Raw custom shader descriptor bypassing built-in uniform injection
+(three.js `RawShaderMaterial`).
+
+**Miembros:**
+
+- `depth_test`: Whether depth testing is enabled.
+- `depth_write`: Whether depth writes are enabled.
+- `fragment_src`: Fragment stage WGSL source.
+- `name`: Human-readable shader identifier.
+- `transparent`: Whether alpha blending is enabled.
+- `uniforms`: Declared uniform layout group.
+- `vertex_src`: Vertex stage WGSL source.
+
+### `pub fn RawShaderDesc.new(name: str, vertex_src: str, fragment_src: str, move uniforms: UniformsGroup) -> RawShaderDesc`
+
+Constructs a `RawShaderDesc` with depth test/write enabled and opaque blending.
+
+### `pub struct ShaderLibEntry`
+
+Entry descriptor returned by `shader_lib_entry` (`ShaderLib`).
+
+**Miembros:**
+
+- `id`: Preset identifier.
+- `lit`: Whether this shader consumes lighting uniforms.
+- `name`: Stable preset key matching three.js `ShaderLib`.
+- `uniform_bytes`: Expected uniform group binding size in bytes (16-byte aligned).
+
+### `pub enum ShaderLibId`
+
+Built-in shader preset identifier (`ShaderLib`).
+
+**Miembros:**
+
+- `Basic`: Unlit flat/textured shader (`MeshBasicMaterial`).
+- `Depth`: Linearized depth visualization (`MeshDepthMaterial`).
+- `Lambert`: Diffuse Lambertian shader (`MeshLambertMaterial`).
+- `Line`: Unlit wireframe line shader (`LineBasicMaterial`).
+- `Normal`: World/view normal visualization (`MeshNormalMaterial`).
+- `Phong`: Blinn-Phong shader (`MeshPhongMaterial`).
+- `Points`: Point sprite shader (`PointsMaterial`).
+- `Standard`: Metallic-roughness PBR shader (`MeshStandardMaterial`).
+
+### `pub fn shader_lib_entry(id: ShaderLibId) -> ShaderLibEntry fails { ShaderError }`
+
+Looks up built-in shader metadata for `id` (`ShaderLib`).
+
+### `pub fn uniforms_aomap(binding: u32) -> UniformsGroup fails { ShaderError }`
+
+Returns `UniformsLib.aomap` layout (AO map intensity and UV index).
+
+### `pub fn uniforms_common(binding: u32) -> UniformsGroup fails { ShaderError }`
+
+Returns `UniformsLib.common` layout (diffuse, opacity, UV transform).
+
+### `pub fn uniforms_fog(binding: u32) -> UniformsGroup fails { ShaderError }`
+
+Returns `UniformsLib.fog` layout (color, near, far, density).
+
+### `pub fn uniforms_lights(binding: u32) -> UniformsGroup fails { ShaderError }`
+
+Returns `UniformsLib.lights` layout (ambient + directional light).
+
+### `pub fn uniforms_pbr(binding: u32) -> UniformsGroup fails { ShaderError }`
+
+Returns `UniformsLib.pbr` layout (albedo, emissive, roughness, metalness).
 
 ## `pkg/blood3d/shader/prelude.blood`
 

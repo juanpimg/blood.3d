@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 18 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 20 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -72,6 +72,25 @@ Generates the next box-filtered mip level (halving width and height).
 ### `pub fn rgbe_to_linear(r: u8, g: u8, b: u8, e: u8) -> [f32; 3]`
 
 Converts one RGBE (Radiance 4-byte shared exponent) pixel to linear RGB.
+
+## `pkg/blood3d/loaders/textures/exr.blood`
+
+### `pub struct ExrHeader`
+
+Parsed OpenEXR file header metadata (`EXRLoader`).
+
+**Miembros:**
+
+- `channel_names`: Channel names found in the `channels` attribute.
+- `compression`: Compression id (`0` = none, `1` = RLE, `2` = ZIPS, `3` = ZIP, `4` = PIZ, …).
+- `flags`: Version flag bits (bit 9 = tiled, bit 10 = long names, bit 11 = deep, bit 12 = multipart).
+- `height`: Height from `dataWindow` (`max_y - min_y + 1`).
+- `version`: EXR format version (typically `2`).
+- `width`: Width from `dataWindow` (`max_x - min_x + 1`).
+
+### `pub fn parse_exr_header(bytes: [u8]) -> ExrHeader fails { TextureError }`
+
+Parses an OpenEXR header (magic `0x01312f76`, version field, and attribute list).
 
 ## `pkg/blood3d/loaders/textures/extra.blood`
 

@@ -15,7 +15,154 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 61 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 83 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/gpu/caps.blood`
+
+### `pub struct AttributeEntry`
+
+Version tracking entry for uploaded vertex/index attribute buffers (`WebGLAttributes`).
+
+**Miembros:**
+
+- `byte_size`: Size of the GPU buffer in bytes.
+- `id`: CPU attribute id.
+- `version`: Last uploaded version counter.
+
+### `pub struct AttributeMirror`
+
+Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebGLAttributes`).
+
+**Miembros:**
+
+- `bytes_uploaded`: Total bytes uploaded across all updates.
+- `uploads`: Total uploads performed.
+
+### `pub fn AttributeMirror.len(m: AttributeMirror) -> u64`
+
+Number of tracked attributes.
+
+### `pub fn AttributeMirror.new() -> AttributeMirror`
+
+Creates an empty `AttributeMirror`.
+
+### `pub fn AttributeMirror.sync(mut m: AttributeMirror, id: u32, version: u64, byte_size: u64) -> bool`
+
+Records an attribute version; returns `true` when an upload is needed.
+
+### `pub struct ExtendedTargetDesc`
+
+Extended offscreen render target descriptor covering 2D, Cube, 3D, and Array targets.
+
+**Miembros:**
+
+- `base`: Base 2D description (id, width, height, format, samples, mips).
+- `depth_or_layers`: Depth slices for `Tex3D` or layer count for `Tex2DArray` (`1` for `Tex2D`/`Cube`).
+- `kind`: Target dimensionality.
+
+### `pub fn ExtendedTargetDesc.byte_size(d: ExtendedTargetDesc) -> u64`
+
+Resident byte estimate for `d` accounting for cube faces, 3D slices, or array layers.
+
+### `pub struct FrameLoop`
+
+Deterministic headless animation loop state (`setAnimationLoop` / `WebGLAnimation`).
+
+**Miembros:**
+
+- `accumulator_ms`: Accumulated unconsumed time in milliseconds.
+- `fixed_step_ms`: Fixed simulation step in milliseconds.
+- `frames`: Total rendered frames recorded.
+- `max_delta_ms`: Maximum frame delta clamped to prevent spiral of death.
+- `running`: Whether the loop is currently active.
+- `ticks`: Total fixed ticks executed.
+
+### `pub fn FrameLoop.new(fixed_step_ms: f32, max_delta_ms: f32) -> FrameLoop`
+
+Creates a stopped `FrameLoop` targeting `fixed_step_ms`.
+
+### `pub fn FrameLoop.start(mut lp: FrameLoop)`
+
+Starts the loop.
+
+### `pub fn FrameLoop.step(mut lp: FrameLoop, delta_ms: f32) -> u32`
+
+Advances the loop by `delta_ms` and returns the number of fixed ticks to run.
+
+### `pub fn FrameLoop.stop(mut lp: FrameLoop)`
+
+Stops the loop.
+
+### `pub struct GpuCapabilities`
+
+Reported hardware/backend capabilities (`WebGLCapabilities` / adapter limits).
+
+**Miembros:**
+
+- `float_textures`: Whether float16/float32 render targets are supported.
+- `instancing`: Whether instanced drawing is supported.
+- `max_anisotropy`: Maximum anisotropic filtering level.
+- `max_cube_map_size`: Maximum cube map face dimension in pixels.
+- `max_samples`: Maximum MSAA sample count.
+- `max_texture_size`: Maximum 2D texture dimension in pixels.
+- `max_texture_units`: Maximum bound texture units per draw.
+- `max_uniform_buffer_bytes`: Maximum uniform buffer binding size in bytes.
+- `max_vertex_attribs`: Maximum vertex attributes per pipeline.
+
+### `pub fn GpuCapabilities.supports_target(caps: GpuCapabilities, desc: RenderTargetDesc) -> bool`
+
+True when a `RenderTargetDesc` fits within `caps`.
+
+### `pub fn GpuCapabilities.webgl2_baseline() -> GpuCapabilities`
+
+Baseline WebGL2 capability profile.
+
+### `pub fn GpuCapabilities.webgpu_baseline() -> GpuCapabilities`
+
+Baseline WebGPU capability profile.
+
+### `pub enum RenderTargetKind`
+
+Dimensionality of an offscreen render target (M8: `WebGLRenderTarget` variants).
+
+**Miembros:**
+
+- `Cube`: Six-face cube render target (`WebGLCubeRenderTarget`).
+- `Tex2D`: Standard 2D render target (`WebGLRenderTarget`).
+- `Tex2DArray`: Layered 2D array render target (`WebGLArrayRenderTarget`).
+- `Tex3D`: Volumetric 3D render target (`WebGL3DRenderTarget`).
+
+### `pub struct TextureEntry`
+
+Version tracking entry for uploaded GPU textures (`WebGLTextures`).
+
+**Miembros:**
+
+- `byte_size`: Resident bytes on GPU.
+- `has_mips`: Whether mipmaps have been generated.
+- `id`: CPU texture id.
+- `version`: Last uploaded version counter.
+
+### `pub struct TextureMirror`
+
+Pure mirror tracking GPU texture uploads (`WebGLTextures`).
+
+**Miembros:**
+
+- `resident_bytes`: Total resident texture bytes.
+- `uploads`: Total texture uploads performed.
+
+### `pub fn TextureMirror.len(m: TextureMirror) -> u64`
+
+Number of tracked textures.
+
+### `pub fn TextureMirror.new() -> TextureMirror`
+
+Creates an empty `TextureMirror`.
+
+### `pub fn TextureMirror.sync(mut m: TextureMirror, id: u32, version: u64, byte_size: u64, has_mips: bool) -> bool`
+
+Records a texture version; returns `true` when an upload is needed.
 
 ## `pkg/blood3d/render/gpu/pass_graph.blood`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 45 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 49 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -250,6 +250,27 @@ blending for vectors/weights.
 Appends the ids of markers crossed in `(prev_time, next_time]` into `out`.
 
 Reuses `out`'s existing capacity so steady frames allocate nothing.
+
+## `pkg/blood3d/animation/skeleton_utils.blood`
+
+### `pub fn clone_skeleton_parents(parents: [u32]) -> Vec<u32>`
+
+Clones a skeleton parent-index array (`SkeletonUtils.clone` hierarchy helper).
+
+### `pub fn compute_joint_world_positions(parents: [u32], local_positions: [[f32; 3]]) -> Vec<[f32; 3]>`
+
+Computes additive world-space joint positions from parent indices and local offsets
+(`u32.MAX` marks a root joint).
+
+### `pub fn map_joint_names(src_names: [str], dst_names: [str]) -> Vec<u32>`
+
+Maps each source joint index to its matching destination joint index by exact name
+(`u32.MAX` when unmatched).
+
+### `pub fn retarget_translation_clip(clip: Clip, src_hip_height: f32, dst_hip_height: f32) -> Clip`
+
+Retargets translation tracks by scaling offsets by `dst_hip_height / src_hip_height`
+(`SkeletonUtils.retargetClip` hip-proportional helper).
 
 ## `pkg/blood3d/animation/utils.blood`
 

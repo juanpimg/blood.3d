@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 276 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 278 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/camera.blood`
 
@@ -154,6 +154,24 @@ layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
 
 - `Orthographic`: Orthographic projection.
 - `Perspective`: Perspective projection.
+
+## `pkg/blood3d/scene/distance_mat.blood`
+
+### `pub struct DistanceMaterial`
+
+Material descriptor encoding radial distance from a reference point
+(three.js `MeshDistanceMaterial`, used for point-light shadow maps).
+
+**Miembros:**
+
+- `alpha_test`: Optional alpha discard threshold (`0` disables).
+- `far_distance`: Distance mapped to encoded depth `1.0`.
+- `near_distance`: Distance mapped to encoded depth `0.0`.
+- `reference_position`: World-space light/reference origin.
+
+### `pub fn DistanceMaterial.encode_depth(mat: DistanceMaterial, world_pos: [f32; 3]) -> f32`
+
+Encodes normalized distance in `[0, 1]` from `mat.reference_position` to `world_pos`.
 
 ## `pkg/blood3d/scene/error.blood`
 

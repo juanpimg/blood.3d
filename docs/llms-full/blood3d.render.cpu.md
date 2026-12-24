@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 200 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 204 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -607,6 +607,27 @@ Builds a `PmremEnv` by integrating the six faces of `cube`.
 ### `pub fn shade_toon(base_color: [f32; 3], ndl: f32, steps: u32) -> [f32; 3]`
 
 Quantized toon diffuse shading (`steps` discrete bands, M9).
+
+## `pkg/blood3d/render/cpu/materials_ext.blood`
+
+### `pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]`
+
+Applies an ambient occlusion map sample to indirect diffuse irradiance
+(mirrors three.js `aomap_fragment`).
+
+### `pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]`
+
+Projects a view-space unit normal onto spherical matcap UV coordinates in `[0, 1]`
+(mirrors three.js `MeshMatcapMaterial`).
+
+### `pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]`
+
+Evaluates a procedural matcap shading response (`MeshMatcapMaterial`).
+
+### `pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4]`
+
+Evaluates shadow-catcher shading (`Mesh` with `ShadowMaterial`):
+fully transparent where lit, colored alpha `(1 - visibility) * opacity` where shadowed.
 
 ## `pkg/blood3d/render/cpu/pipeline.blood`
 

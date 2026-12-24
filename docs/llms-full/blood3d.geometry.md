@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 200 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 205 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/builders.blood`
 
@@ -506,6 +506,40 @@ empty stream, or one without `Position`, gives `Aabb.EMPTY`.
 ### `pub fn write_f32(mut out: [u8], at: u64, v: f32)`
 
 Writes a little-endian `f32` into the mutable slice `out` at `at`.
+
+## `pkg/blood3d/geometry/gl_buffer.blood`
+
+### `pub struct ExternalBufferAttr`
+
+Descriptor for an externally owned GPU vertex attribute buffer
+(three.js `GLBufferAttribute`).
+
+**Miembros:**
+
+- `buffer_id`: Opaque backend buffer identifier.
+- `component_bytes`: Byte size of one scalar component (e.g. 4 for `f32`, 2 for `u16`).
+- `component_count`: Number of scalar components per element (e.g. 3 for position, 2 for UV).
+- `count`: Total element count.
+- `normalized`: Whether integer data should be normalized to `[0, 1]` or `[-1, 1]`.
+- `offset`: Byte offset to the first element inside the buffer.
+- `stride`: Byte stride between consecutive elements (`0` means tightly packed).
+- `version`: Monotonic version counter bumped on external updates.
+
+### `pub fn ExternalBufferAttr.byte_length(a: ExternalBufferAttr) -> u64`
+
+Total byte span referenced by `a`.
+
+### `pub fn ExternalBufferAttr.effective_stride(a: ExternalBufferAttr) -> u32`
+
+Effective byte stride per element.
+
+### `pub fn ExternalBufferAttr.mark_dirty(mut a: ExternalBufferAttr)`
+
+Marks the external buffer contents updated.
+
+### `pub fn ExternalBufferAttr.new(buffer_id: u32, component_count: u32, component_bytes: u32, count: u32) -> ExternalBufferAttr`
+
+Creates a tightly packed `ExternalBufferAttr`.
 
 ## `pkg/blood3d/geometry/ids.blood`
 
