@@ -34,11 +34,57 @@ un material, una cámara, culla, ordena la lista y renderiza un frame completo
 comprobando que hay fragmentos y píxeles no negros. Es el mínimo que ejercita
 M0–M4 entero.
 
+## ms/frame en navegador — la misma escena en los dos motores
+
+Escena idéntica: un cubo de 1 m sobre un plano de 12 m, una luz direccional,
+ambiente bajo, cámara en `(4.5, 3.4, 5.5)` mirando a `(0, 0.7, 0)`, 640x360,
+fondo `#0d0f17`. **2 draw calls y 14 triángulos** en ambos.
+
+| Motor | Cómo renderiza | p50 | p95 | Draw calls |
+|---|---|---:|---:|---:|
+| three.js r188 | WebGL2 sobre **SwiftShader** (software, headless) | **1,30 ms** | 1,80 ms | 2 |
+| blood.3d | Rasterizador **CPU** propio, un hilo | **32,39 ms** | 32,55 ms | 2 |
+
+**three.js es ~24× más rápido en esta configuración.** Es el resultado medido y
+no se maquilla: SwiftShader es un rasterizador vectorizado y multihilo muy
+optimizado, y blood.3d todavía no tiene backend GPU. La distancia a cerrar es
+esta, no la que yo quisiera.
+
+### Metodología
+
+three.js: `bench/browser/three-bench.html`, 10 frames de calentamiento y 120
+medidos, `performance.now()` alrededor de `render()` seguido de `gl.finish()` y
+un `readPixels` de un píxel —sin ese readback el driver difiere los comandos y
+el número sale falso (se midió: 0,045 ms con solo `finish()`).
+
+```sh
+cd bench/browser
+python3 serve.py &                      # sirve y registra el resultado
+google-chrome-stable --headless=new --no-sandbox \
+  --enable-unsafe-swiftshader --window-size=640,360 \
+  --user-data-dir=/tmp/three-prof \
+  "http://127.0.0.1:8792/three-bench.html"
+cat result.json
+```
+
+blood.3d: `blood bench -k cube_floor`, el `bench_cube_floor_640` de
+`bench/benchmarks.blood`, que construye esa misma escena y la renderiza con el
+pipeline CPU.
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood bench -k cube_floor
+```
+
+Hardware: la misma máquina de `bench/HARDWARE.md`; en el navegador el
+rastrerizado lo hace SwiftShader (Vulkan 1.3, Subzero), no la RTX 4060, porque
+el runner es headless. Con GPU real three.js sería aún más rápido: este número
+es un **suelo**, no un techo, para la comparación.
+
 ## Lo que todavía NO está comparado
 
-- **ms/frame en GPU**: blood.3d aún no tiene backend WebGPU ejecutable
-  (M7 entrega el espejo de recursos y el plan de comandos, verificado contra
-  `Gpu.Sim`; el replay en navegador llega con `ui.web`).
+- **ms/frame con GPU real**: la tabla de arriba mide three.js sobre SwiftShader.
+  Falta el backend WebGPU de blood.3d para una comparación GPU contra GPU.
 - **Carga de glTF, animación y post-proceso**: sin implementar (M15–M21, M18,
   M8).
 - **Draw calls reales**: `FrameRecording` ya los cuenta y los switches de

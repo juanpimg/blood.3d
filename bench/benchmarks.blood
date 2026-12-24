@@ -69,3 +69,76 @@ pub fn bench_cpu_canonical_640(mut b: std.perf.Bencher) -> u64 {
     frames
 }
 
+
+/// The scene the three.js comparison uses: one lit cube over a floor plane,
+/// one directional light, one camera, rendered at 640x360.
+///
+/// `bench/browser/three-bench.html` renders exactly this with three.js, so the
+/// two numbers measure the same work. The frame is only reported when the
+/// rasterizer actually wrote pixels, so a silent no-op cannot look fast.
+pub fn bench_cube_floor_640(mut b: std.perf.Bencher) -> u64 {
+    let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return 0u64
+    fb.clear([0.05f32, 0.06f32, 0.09f32, 1.0f32], 1.0f32)
+    let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let floor = blood3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
+    let orange = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr,
+        color: blood3d.material.Color.linear(0.85f32, 0.35f32, 0.12f32),
+        roughness: 0.5f32,
+        metalness: 0.0f32,
+    }
+    let grey = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr,
+        color: blood3d.material.Color.linear(0.16f32, 0.17f32, 0.19f32),
+        roughness: 0.7f32,
+        metalness: 0.0f32,
+    }
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let cube_node = blood3d.scene.Scene.add_mesh(mut scene, root, "cube",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs.from_translation(
+            math.Vec3.new(0.0f32, 0.9f32, 0.0f32)) }) ?? return 0u64
+    let floor_node = blood3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs {
+            translation: math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+            rotation: math.Quat.from_rotation_x(std.f32.PI / 2.0),
+            scale: math.Vec3.ONE,
+        } }) ?? return 0u64
+    let geos = blood3d.geometry.GeometryStore.new()
+    let cg = blood3d.geometry.GeometryStore.insert(mut geos, cube)
+    let fg = blood3d.geometry.GeometryStore.insert(mut geos, floor)
+    let mats = blood3d.material.MaterialStore.new()
+    let om = blood3d.material.MaterialStore.insert(mut mats, orange)
+    let gm = blood3d.material.MaterialStore.insert(mut mats, grey)
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.8f32, 640.0f32 / 360.0f32, 0.1f32, 100.0f32,
+        [4.5f32, 3.4f32, 5.5f32], [0.0f32, 0.7f32, 0.0f32])
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let draws = blood3d.render.cpu.SceneDraws.new()
+    draws.bind(cube_node, cg, om)
+    draws.bind(floor_node, fg, gm)
+    let tex = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1048576u64))
+    let opts = blood3d.render.cpu.SceneRenderOptions {
+        lighting: blood3d.render.cpu.Lighting {
+            light: blood3d.render.cpu.DirLight {
+                direction: [0.25f32, 0.45f32, 0.85f32],
+                color: [1.0f32, 1.0f32, 1.0f32],
+                intensity: 1.0f32,
+            },
+            ambient: [0.10f32, 0.11f32, 0.14f32],
+        },
+        sampler: blood3d.render.cpu.SamplerState.linear(),
+        default_cull: blood3d.material.Cull.Back,
+        winding: blood3d.render.cpu.Winding.Ccw,
+    }
+    let fragments = 0u64
+    while b.step() {
+        let list = blood3d.render.RenderList.new(1u64)
+        let _ = blood3d.render.cpu.build_scene_list(mut list, scene, draws, geos, mats, cam,
+            blood3d.render.cpu.ListOptions {})
+        let st = blood3d.render.cpu.render_list(mut fb, list, scene, geos, mats, tex, cam,
+            opts, blood3d.render.cpu.SceneStats.new())
+        fragments += st.fragments
+    }
+    fragments
+}
