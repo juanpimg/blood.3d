@@ -115,7 +115,7 @@ pub fn load(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
         if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
         let stash = blood3d.host.web.gl.Gl.stash_instanced(
             session, f.count, f.view_proj, f.color, vbuf, ibuf, instbuf,
-            f.indices.len().to_u32())
+            f.instances.view_of(), f.indices.len().to_u32())
         stash
     }
 }

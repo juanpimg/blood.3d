@@ -38,6 +38,16 @@ void main() {
     v_normal = mat3(model) * normal;
     gl_Position = view_proj * model * vec4(position, 1.0);
 }`;
+  const VERT_PER_NODE = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 view_proj;
+uniform mat4 model;
+out vec3 v_normal;
+void main() {
+    v_normal = mat3(model) * normal;
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
   const VERT_NO_MAT3 = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
@@ -351,7 +361,7 @@ void main() {
     },
 
     // A `[f32]` argument arrives as (ptr, len): both halves are in the signature.
-    gl_stash_instanced(session, count, vpPtr, vpLen, colorPtr, colorLen, vbuf, ibuf, instbuf, indexCount) {
+    gl_stash_instanced(session, count, vpPtr, vpLen, colorPtr, colorLen, vbuf, ibuf, instbuf, instPtr, instLen, indexCount) {
       stashes.push({
         prog: null,
         vp: new Float32Array(viewF32(vpPtr, vpLen * 4)),
@@ -359,6 +369,12 @@ void main() {
         vbuf: arrays[(vbuf >>> 0) - 1],
         ibuf: indices[(ibuf >>> 0) - 1],
         instbuf: arrays[(instbuf >>> 0) - 1],
+        // The instance stream is read back once so the per-node path can set a
+        // `model` uniform per draw without touching wasm again.
+        mats: (() => {
+          const src = viewF32(instPtr, instLen * 4);
+          return new Float32Array(src);
+        })(),
         count: count >>> 0,
         indexCount: indexCount >>> 0,
       });
@@ -402,6 +418,7 @@ void main() {
         if (v === 1) variantProgs[v] = compileProgram(INSTANCED_VS, FRAG_ALBEDO);
         else if (v === 2) variantProgs[v] = compileProgram(VERT_NO_MAT3, INSTANCED_FS);
         else if (v === 3) variantProgs[v] = compileProgram(INSTANCED_VS, INSTANCED_FS);
+        else if (v === 4) variantProgs[v] = compileProgram(VERT_PER_NODE, INSTANCED_FS);
         else variantProgs[v] = compileProgram(INSTANCED_VS, INSTANCED_FS);
       }
       const p = variantProgs[v];
@@ -429,7 +446,16 @@ void main() {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
         // Variant 3 measures the fixed cost of the frame: clear, finish and
         // readback, with no draw at all.
-        if (v !== 3) {
+        if (v === 4) {
+          // One draw per node with a `model` uniform, no instanced attributes.
+          gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
+          gl.disableVertexAttribArray(4); gl.disableVertexAttribArray(5);
+          const loc = gl.getUniformLocation(p, 'model');
+          for (let k = 0; k < s.count; k++) {
+            gl.uniformMatrix4fv(loc, false, s.mats.subarray(k * 16, k * 16 + 16));
+            gl.drawElements(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0);
+          }
+        } else if (v !== 3) {
           gl.drawElementsInstanced(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0, s.count);
         }
         gl.finish();

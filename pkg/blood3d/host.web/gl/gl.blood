@@ -65,7 +65,8 @@ extern service Gl {
     /// the host keeps them so the frame loop does not rebuild the scene.
     fn stash_instanced(session: u32, count: u32, view_proj: [f32], color: [f32],
                        vertex_buffer: u32, index_buffer: u32,
-                       instance_buffer: u32, index_count: u32) -> u32 = "gl_stash_instanced";
+                       instance_buffer: u32, instances: [f32],
+                       index_count: u32) -> u32 = "gl_stash_instanced";
     /// Draws a stashed batch: one call, no re-decode, no re-upload.
     fn draw_stashed(session: u32, stash: u32) -> u32 = "gl_draw_stashed";
     /// Reads the number of draw calls the host issued this frame.

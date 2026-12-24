@@ -278,6 +278,21 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
+### La fila de three.js no pasaba la puerta de píxeles
+
+Al aplicar a la página de three.js el mismo contador de píxeles que ya usaba la
+de blood.3d, el resultado es **`lit_pixels: 0`**: con `scene.background` igual al
+color de clear y sus 300 draws, **no hay ni un píxel distinto del fondo**. Su
+0,5–0,6 ms era otro frame vacío.
+
+Consecuencia: **la comparación de glTF de las filas anteriores no es válida**.
+Ni la derrota de ~5× ni la de ~6× están demostradas; las dos partes necesitan
+pasar la puerta de píxeles antes de que sus números cuenten. Lo que sí queda
+medido de blood.3d es real (`lit_pixels: 6220`), pero comparado contra nada.
+
+Queda anotado como el fallo más grave del documento: una medición sin contador
+de píxeles no es una medición.
+
 ### Aislamiento del coste: no es el shader
 
 Mismos buffers, mismas 300 instancias, mismo draw, cuatro variantes medidas 30
@@ -299,10 +314,12 @@ Es decir: ~0,64 µs por triángulo, frente a los ~0,14 µs que implican los 0,5 
 de three.js con los mismos 3 600 triángulos. La diferencia está en el **camino de
 instancing de SwiftShader**, no en el sombreado.
 
-Hipótesis que queda por medir: en este driver, 300 draws separados pueden salir
-más baratos que un draw instanciado, porque cada instancia se expande igualmente
-y los atributos con divisor añaden trabajo por instancia. Medirlo es el
-siguiente paso concreto.
+**La hipótesis del instancing está refutada**: 300 draws separados con un
+`model` por nodo cuestan **2,80 ms**, más que los 2,50 ms del draw instanciado.
+En este driver el instancing no es el problema; es ligeramente mejor.
+
+Así que en blood.3d el coste es 2,4 ms de draw sobre 6 220 píxeles, y **no hay
+todavía una comparación válida contra three.js** con la que oponerlo.
 
 ### El cacheo: arreglado, y el diagnóstico era incompleto
 

@@ -71,8 +71,9 @@ try {
     { name: 'albedo only (no normalize/dot)', p50: null, pixels: 0 },
     { name: 'no mat3(model) in the vertex', p50: null, pixels: 0 },
     { name: 'clear only (no draw)', p50: null, pixels: 0 },
+    { name: '300 per-node draws (uniform model)', p50: null, pixels: 0 },
   ];
-  for (let v = 0; v < 4; v++) {
+  for (let v = 0; v < 5; v++) {
     glHost.gl_variant_bench(session, stash, v, 5);          // warmup
     variants[v].p50 = +glHost.gl_variant_bench(session, stash, v, 30).toFixed(2);
     variants[v].pixels = glHost.gl_count_lit_pixels(session);
