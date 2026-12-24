@@ -20,6 +20,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.host.web.audio | pkg/blood3d/host.web.audio | host | wasm32 | core | blood3d.core | — |
 | blood3d.host.web.dom | pkg/blood3d/host.web.dom | host | wasm32 | core | blood3d.core | — |
 | blood3d.host.web.gl | pkg/blood3d/host.web/gl | host | wasm32 | core, render, math (FFI) | blood3d.core, blood3d.render, blood3d.render.gpu, math | — |
+| blood3d.host.web.wgpu | pkg/blood3d/host.web.wgpu | host | wasm32 | render.gpu (FFI) | blood3d.render.gpu | — |
 | blood3d.host.web.xr | pkg/blood3d/host.web.xr | host | wasm32 | core | blood3d.core | — |
 | blood3d.loaders.formats | pkg/blood3d/loaders/formats | núcleo | nativo + wasm | core | blood3d.core | verify |
 | blood3d.loaders.gltf | pkg/blood3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | blood3d.core, blood3d.material, math | — |
@@ -51,3 +52,4 @@ y `docs/package-meta.tsv`. No editar a mano.
 | web_probe | examples/web-probe | app | wasm32 | blood3d.host.web | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | — |
 | web_scene | examples/web-scene | app | wasm32 | host.web.gl, geometry, render.cpu | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.render.gpu, blood3d.geometry, blood3d.core, math | — |
 | web_shadow | examples/web-shadow | app | wasm32 | host.web.gl, geometry, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
+| web_wgpu | examples/web-wgpu | app | wasm32 | host.web.wgpu, render.gpu, math | blood3d.host.web.wgpu, blood3d.render.gpu | — |

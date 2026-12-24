@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 983 tests) | **9,07 s** en caliente (176/983 ejecutados, 807 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 988 tests) | **5.83 s** en caliente (177/988 ejecutados, 811 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -124,9 +124,9 @@ cumple el techo duro de 33 ms.
 
 - **GPU / referencia** (`gate: .Referencia`): `B-GPU-MEM-*`, `B-RSS-*`,
   `B-PIPELINE-COLD`, `B-FRAME-GPU-*`, `B-DRAW-*`, `B-PASSES`, `B-PIPELINES`.
-  No hay adaptador WebGPU ni runner multi-navegador en esta máquina
-  (`requestAdapter()` devuelve `null` bajo SwiftShader); el backend real es
-  WebGL2 sobre SwiftShader, que no mide throughput de GPU de producción.
+  Nota histórica (M26): bajo SwiftShader `requestAdapter()` devolvía `null`;
+  con `--enable-unsafe-webgpu --enable-features=Vulkan` sobre GPU real las filas
+  GPU se midieron en Intel Iris Xe y NVIDIA RTX 4060 (ver M26 abajo).
 - **Binarios nativos** (`B-NATIVE-CORE`, `B-NATIVE-VIEWER`, `B-NATIVE-CLI`):
   M13 entrega el backend nativo de fallback, no los artefactos binarios de
   ventana/CLI que definen estas filas.
@@ -207,8 +207,8 @@ Blood 0.0.19, gobernador `powersave`.
   se ajusta el techo hasta que ese trabajo entre, sin ocultar la deuda.
 
 Tras este cierre, **las 16 filas `Provisional` restantes son todas GPU-only**
-(requieren adaptador WebGPU o runner multi-navegador; `requestAdapter()` →
-`null` bajo SwiftShader).
+(requieren adaptador WebGPU o runner multi-navegador; se midieron en M26 sobre
+GPU real con `--enable-unsafe-webgpu --enable-features=Vulkan`).
 
 ## M26 (tercer cierre) · Las 16 filas GPU-only en adaptador real
 
@@ -337,3 +337,126 @@ del reloj.
 exit 1 si cualquier fila bloqueante (`.Calibrado`/`.Congelado`) excede su techo;
 las tres filas `.Provisional` se publican y no promueven el estado hasta
 calibrarlas con acta y PR.
+
+## Acta · Especialización determinista de `mathdet.pow` (Lote 3 diferido, 2026-12-24)
+
+Máquina `linux-x64`, Blood 0.0.19 pinneada, gobernador `powersave`, sin GPU
+dedicada. **Ningún techo ni estado `B-*` cambia** (45 filas: 31 congeladas,
+11 calibradas, 3 provisionales) y **ningún golden cambia**: no hay acta de
+actualización de fixtures. El oráculo ULP y los goldens PNG/hash se comprueban
+en `docs/determinism.md`.
+
+### Trade-off ULP por exponente especializado
+
+Despacho por igualdad exacta de `f32` sobre `{1, 2, 3, 4, 5, 0.5, -1, -2}`
+después de los casos especiales (`y == 0`, `x == 1`, NaN canónico, `±0`,
+`±inf`, base negativa con exponente no entero). Las bases `±inf` quedan en la
+ruta genérica `pow_generic` para conservar bit a bit los ceros/infinitos con
+signo. `y == 0.5` se comprueba antes que la rama entera, de modo que el encode
+sRGB (`0.4166666865`) solo paga una comparación adicional.
+
+| `y` | Ruta fast (f64, estrechada una vez) | ULP vs oráculo `std.f64.pow` | ULP vs `pow_generic` | ULP vs cadena f32 pura |
+|---:|---|---:|---:|---:|
+| `1` | `x` | ≤ 1 | ≤ 1 | ≤ 2 |
+| `2` | `narrow(ax·ax)` | ≤ 1 | ≤ 1 | ≤ 2 |
+| `3` | `narrow(ax²·ax)` con signo impar | ≤ 1 | ≤ 1 | ≤ 2 |
+| `4` | `narrow(ax²·ax²)` | ≤ 1 | ≤ 1 | ≤ 2 |
+| `5` | `narrow(ax⁴·ax)` con signo impar | ≤ 1 | ≤ 1 | ≤ 2 |
+| `0.5` | `narrow(sqrt(ax))` | ≤ 1 | ≤ 1 | ≤ 2 |
+| `-1` | `narrow(1/ax)` con signo impar | ≤ 1 | ≤ 1 | ≤ 2 |
+| `-2` | `narrow((1/ax)²)` | ≤ 1 | ≤ 1 | ≤ 2 |
+
+Medición: `pkg/blood3d/core/mathdet_tests.blood` · `mathdet: specialized pow
+exponents sweep within 1 ULP of the oracle`, **82 198 pares** verificados con
+`compared == 82_198u64` (señal propia contra barridos vacíos): barrido
+geométrico `2^-126..3.4e38` con cuatro mantisas y ambos signos, barrido lineal
+en `[0, 4]`, bordes de overflow/underflow a ±1..4 ULP del base, subnormales,
+potencias de 2, NaN/Inf y `±0`. Cada par comprueba determinismo bit a bit
+(`to_bits` en dos llamadas), oráculo f64, `pow_generic` y cadena f32. El techo
+del contrato sigue siendo 4 ULP; la divergencia de Libm en `±0` y
+`(-inf)^fraccionario` se resuelve a favor de `pow_generic` y se verifica bit a
+bit en `mathdet: pow fast paths keep exact special-case bits`.
+
+### Medición de tiempo: antes / después
+
+Microbench temporal (`pub fn bench_mathdet_pow_{2,5,srgb}` añadidos solo
+durante la medición y retirados antes de entregar): `1 000 000` llamadas por
+iteración con `x = 0.25 + 0.5 * i / 1_000_000`, `acc = acc + pow(x, y)`,
+devolviendo `std.f32.to_bits(acc).to_u64()` para impedir eliminación de
+código muerto. Comando: `blood bench -k mathdet_pow --samples 10`.
+
+| Caso (1M llamadas, mediana) | Antes | Después | Mejora |
+|---|---:|---:|---:|
+| `pow(x, 2.0)` | 25 876 144 ns (25,88 ms) | 1 723 476 ns (1,72 ms) | **15,0×** |
+| `pow(x, 5.0)` | 25 776 137 ns (25,78 ms) | 2 109 414 ns (2,11 ms) | **12,2×** |
+| `pow(x, 0.4166666666666667)` (genérica, encode sRGB) | 25 767 400 ns (25,77 ms) | 26 238 153 ns (26,24 ms) | 0,98× (+0,47 ms por la comparación de despacho) |
+
+Escenas completas, antes y después en la misma máquina:
+
+| Bench | Antes (mediana / p95) | Después (mediana / p95) | Mejora |
+|---|---:|---:|---:|
+| `blood bench -k cube_floor_640 --samples 30` | 26 082 264 / 26 399 669 ns | 20 996 105 / 21 023 153 ns | **1,24×** (−19,5 % mediana) |
+| `blood bench -k canonical_640 --samples 20` | 14 603 886 / 14 803 114 ns | 14 460 035 / 14 568 276 ns | 1,01× (dentro del ruido) |
+
+`cube_floor_640` ejecuta `pow(1 - vdh, 5.0)` por fragmento PBR (GGX Fresnel),
+de ahí la ganancia; `canonical_640` solo usa la ruta genérica del encode sRGB
+y no regresa. La dispersión entre corridas en esta máquina con gobernador
+`powersave` y otras cargas concurrentes es de hasta ~15 %, por lo que se
+publican las cifras exactas de las corridas reproducibles citadas y el
+microbench aislado como señal de decisión.
+
+### Estado de goldens y verificación
+
+Los goldens PNG de M3 (`m3_triangle.png`, `m3_cube.png`), los hashes congelados
+`M3_TRIANGLE_HASH`/`M3_CUBE_HASH`, la tabla BRDF y los fixtures canónicos
+**no cambian** (el encode sRGB usa `y = 0.4166666865`, que permanece en la ruta
+genérica): no se ha modificado ningún fichero bajo
+`pkg/blood3d/testing/goldens/**` ni `canonical_tests.blood`.
+
+```sh
+blood check pkg/blood3d/core pkg/blood3d/testing                     # ok: check
+BLOOD_NO_VERDICT_CACHE=1 blood test pkg/blood3d/core pkg/blood3d/testing pkg/blood3d/render
+                                                                     # ok picked=396 passed=396 failed=0
+blood test pkg/blood3d/core pkg/blood3d/render --release --guard     # ok picked=353 passed=353 failed=0
+blood test pkg/blood3d/testing -k golden --dev                       # ok picked=18 passed=18 failed=0 (6 ejecutados, 12 cacheados)
+blood test pkg/blood3d/testing -k golden --release                   # ok picked=18 passed=18 failed=0
+blood test pkg/blood3d/testing -k golden --release --guard           # ok picked=18 passed=18 failed=0
+blood test pkg/blood3d/testing -k canonical                         # ok picked=5 passed=5 failed=0
+tools/no-mutable-globals.sh                                          # ok: no mutable globals in core packages
+```
+
+## Cierre del Lote 3 · Servicio Wgpu ejecutable desde wasm (2026-12-24)
+
+`pkg/blood3d/host.web.wgpu` declara `extern service Wgpu` (18 imports `wgpu_*`)
+y `bench/browser/wgpu-host.js` los implementa con la API real de WebGPU:
+`requestAdapter`/`requestDevice`, shaders WGSL, render pipeline, buffers,
+bind groups, render pass offscreen con depth, `copyTextureToBuffer` +
+`mapAsync` para readback, `pushErrorScope`/`popErrorScope` y
+`timestamp-query`. `examples/web-wgpu` compila a wasm32 (16 671 B) y
+`bench/browser/webgpu-wasm.html` lo ejecuta y mide. Sin adaptador, los imports
+devuelven 0 y la página publica `adapter: null` sin cifras inventadas.
+
+Hardware: NVIDIA RTX 4060 Laptop (Lovelace), Chrome headless con
+`--enable-unsafe-webgpu --enable-features=Vulkan`, 640×360, 30 frames:
+
+```json
+{"engine":"blood.3d wasm WebGPU","api":"WebGPU","wasm_bytes":16671,
+ "adapter":{"vendor":"nvidia","architecture":"lovelace","features":1,
+            "is_fallback_adapter":false},
+ "frames":30,"p50_ms":2.8,"p95_ms":3.3,"gpu_p50_ms":0.004,"gpu_p95_ms":0.005,
+ "timer_source":1,"draw_calls":1,"lit_pixels":74448,"readback_bytes":921600,
+ "clear_rgb":[13,15,23],"center_rgb":[255,203,85],"max_rgb":[255,203,85],
+ "gpu_error":null}
+```
+
+`timer_source: 1` confirma `timestamp-query` GPU; `lit_pixels = 74 448 > 0`
+verificado por readback offscreen (`copyTextureToBuffer`), 2 repeticiones
+idénticas en píxeles y tiempo GPU. Nota de driver: `copyTextureToTexture` al
+canvas WebGPU headless provoca `device lost` en este entorno, por eso el
+target offscreen es la autoridad y se lee de vuelta.
+
+Tests nativos (`pkg/blood3d/host.web.wgpu`, 3): coherencia ABI ↔ host JS
+(18/18 imports, API real, error scopes, timestamp-query, `mapAsync`, sin
+`Math.random`), `parse_device_info` (cabecera, strings, truncado, UTF-8
+inválido, sin adaptador) y helpers de tape. `examples/web-wgpu` se compila como
+probe adicional en `tools/ci.sh wasm`.

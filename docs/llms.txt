@@ -31,6 +31,7 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `blood3d.host.web.audio` | host | wasm32 | — | blood3d.core | [llms-full/blood3d.host.web.audio.md](llms-full/blood3d.host.web.audio.md) | [AGENTS.md](../pkg/blood3d/host.web.audio/AGENTS.md) |
 | `blood3d.host.web.dom` | host | wasm32 | — | blood3d.core | [llms-full/blood3d.host.web.dom.md](llms-full/blood3d.host.web.dom.md) | [AGENTS.md](../pkg/blood3d/host.web.dom/AGENTS.md) |
 | `blood3d.host.web.gl` | host | wasm32 | — | blood3d.core, blood3d.render, blood3d.render.gpu, math | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) | [AGENTS.md](../pkg/blood3d/host.web/gl/AGENTS.md) |
+| `blood3d.host.web.wgpu` | host | wasm32 | — | blood3d.render.gpu | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) | [AGENTS.md](../pkg/blood3d/host.web.wgpu/AGENTS.md) |
 | `blood3d.host.web.xr` | host | wasm32 | — | blood3d.core | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) | [AGENTS.md](../pkg/blood3d/host.web.xr/AGENTS.md) |
 | `blood3d.loaders.formats` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) | [AGENTS.md](../pkg/blood3d/loaders/formats/AGENTS.md) |
 | `blood3d.loaders.gltf` | núcleo | nativo + wasm | — | blood3d.core, blood3d.material, math | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) | [AGENTS.md](../pkg/blood3d/loaders/gltf/AGENTS.md) |
@@ -62,6 +63,7 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `web_probe` | app | wasm32 | `web_probe.main` | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | [llms-full/web_probe.md](llms-full/web_probe.md) | [AGENTS.md](../examples/web-probe/AGENTS.md) |
 | `web_scene` | app | wasm32 | `web_scene.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.render.gpu, blood3d.geometry, blood3d.core, math | [llms-full/web_scene.md](llms-full/web_scene.md) | [AGENTS.md](../examples/web-scene/AGENTS.md) |
 | `web_shadow` | app | wasm32 | `web_shadow.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
+| `web_wgpu` | app | wasm32 | `web_wgpu.main` | blood3d.host.web.wgpu, blood3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
 Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del paquete: firma exacta del compilador y su doc comment. La tabla generada de rutas, capas y runtime está en [`docs/packages.md`](packages.md).
 
@@ -225,6 +227,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.host.web.audio` | 5 | [llms-full/blood3d.host.web.audio.md](llms-full/blood3d.host.web.audio.md) |
 | `blood3d.host.web.dom` | 16 | [llms-full/blood3d.host.web.dom.md](llms-full/blood3d.host.web.dom.md) |
 | `blood3d.host.web.gl` | 32 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
+| `blood3d.host.web.wgpu` | 20 | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) |
 | `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
 | `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
 | `blood3d.loaders.gltf` | 94 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
@@ -256,5 +259,6 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_probe` | 3 | [llms-full/web_probe.md](llms-full/web_probe.md) |
 | `web_scene` | 5 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
+| `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 2049 items `pub` documentados en 46 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 2079 items `pub` documentados en 48 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

@@ -221,11 +221,48 @@ pub fn mathdet.log(x: f32) -> f32 {
     narrow(log_f64(x.to_f64()))
 }
 
+/// Generic `x^y` path: `exp(y * log(|x|))` in f64, narrowed once to f32.
+///
+/// Also the reference the deterministic fast paths below are measured against.
+priv fn pow_generic(x: f32, y: f32) -> f32 {
+    if y == 0.0f32 { return 1.0f32 }
+    if x == 1.0f32 { return 1.0f32 }
+    let xf = x.to_f64()
+    let yf = y.to_f64()
+    if std.f64.is_nan(xf) || std.f64.is_nan(yf) { return std.f32.from_bits(NAN_BITS) }
+    if xf == 0.0f64 {
+        if yf > 0.0f64 { return 0.0f32 } else { return std.f32.from_bits(INF_BITS) }
+    }
+    if !std.f64.is_finite(yf) { return std.f32.from_bits(NAN_BITS) }
+    let neg = xf < 0.0f64
+    let is_int = yf == std.f64.floor(yf)
+    if neg && !is_int { return std.f32.from_bits(NAN_BITS) }
+    let ax = if neg { -xf } else { xf }
+    let t = yf * log_f64(ax)
+    let mag = exp_f64(t)
+    if !neg { return narrow(mag) }
+    let odd = (yf * 0.5f64) != std.f64.floor(yf * 0.5f64)
+    if odd { narrow(-mag) } else { narrow(mag) }
+}
+
+/// Applies the sign of a negative base raised to an odd integer exponent to
+/// a non-negative magnitude, preserving the sign of a zero magnitude.
+priv fn pow_signed(mag: f32, neg: bool, odd: bool) -> f32 {
+    if neg && odd { -mag } else { mag }
+}
+
 /// Own `x^y` in f32: deterministic and within 4 ULP on the documented domain.
 ///
 /// `pow(x, 0) == 1`, `pow(1, y) == 1`, a negative base with a non-integer
 /// exponent is NaN and a negative base with an integer exponent keeps the
 /// sign of the odd case.
+///
+/// Fixed exponents used by BRDF/shading take deterministic fast paths:
+/// exact exponentiation by squaring (or `sqrt` / reciprocal) in f64 on the
+/// exactly widened f32 base, narrowed once. Every path skips `log_f64` and
+/// `exp_f64`, keeps the same special cases as `pow_generic` and stays within
+/// 1 ULP of the f64 oracle and of `pow_generic`. Non-finite bases stay on the
+/// generic path so `±inf` signs and zeros are bit-identical.
 pub fn mathdet.pow(x: f32, y: f32) -> f32 {
     if y == 0.0f32 { return 1.0f32 }
     if x == 1.0f32 { return 1.0f32 }
@@ -240,6 +277,35 @@ pub fn mathdet.pow(x: f32, y: f32) -> f32 {
     let is_int = yf == std.f64.floor(yf)
     if neg && !is_int { return std.f32.from_bits(NAN_BITS) }
     let ax = if neg { -xf } else { xf }
+
+    // Non-integer exponents (sRGB encode/decode) only pay one comparison;
+    // negative bases with y == 0.5 were already rejected as NaN above.
+    if y == 0.5f32 { return narrow(std.f64.sqrt(ax)) }
+    // Integer fast paths ordered by hot callers. Non-finite bases stay on the
+    // generic path so `±inf` signs and zeros are bit-identical.
+    if is_int && std.f64.is_finite(ax) {
+        if y == 5.0f32 {
+            let a2 = ax * ax
+            let a4 = a2 * a2
+            return pow_signed(narrow(a4 * ax), neg, true)
+        }
+        if y == 2.0f32 { return narrow(ax * ax) }
+        if y == 3.0f32 {
+            let a2 = ax * ax
+            return pow_signed(narrow(a2 * ax), neg, true)
+        }
+        if y == 4.0f32 {
+            let a2 = ax * ax
+            return narrow(a2 * a2)
+        }
+        if y == 1.0f32 { return x }
+        if y == -1.0f32 { return pow_signed(narrow(1.0f64 / ax), neg, true) }
+        if y == -2.0f32 {
+            let inv = 1.0f64 / ax
+            return narrow(inv * inv)
+        }
+    }
+
     let t = yf * log_f64(ax)
     let mag = exp_f64(t)
     if !neg { return narrow(mag) }

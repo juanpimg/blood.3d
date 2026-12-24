@@ -45,6 +45,9 @@ Los `@export("nombre")` son la otra dirección: JS llama a Blood.
 
 ## Deuda conocida
 
-- `navigator.gpu` existe en Chrome headless pero `requestAdapter()` devuelve
-  `null` con SwiftShader: **WebGPU no es medible en esta máquina**. El backend
-  ejecutable aquí tiene que ser WebGL2 sobre este mismo puente.
+- `navigator.gpu` con SwiftShader no ofrece adaptador (`requestAdapter()` →
+  `null`), pero con `--enable-unsafe-webgpu --enable-features=Vulkan` sobre la
+  GPU real sí lo hay: el servicio `Wgpu` de `blood3d.host.web.wgpu` ejecuta el
+  tape de comandos desde wasm contra un adaptador real (`bench/browser/wgpu-host.js`,
+  `bench/browser/webgpu-wasm.html`) y lee píxeles por buffer offscreen
+  (`copyTextureToBuffer`). El backend por defecto sobre este puente sigue siendo WebGL2.

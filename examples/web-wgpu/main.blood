@@ -1,0 +1,210 @@
+namespace web_wgpu
+
+// Drives the `blood3d.host.web.wgpu.Wgpu` extern service from wasm32 against
+// the real WebGPU adapter supplied by `bench/browser/wgpu-host.js`.
+//
+// The app uploads a lit quad (4 vertices, 6 indices, identity view-projection
+// and one identity instance) and replays a one-draw `GpuCommand` tape through
+// the service. The page reads pixels back into wasm memory to prove that the
+// frame has lit pixels, then reports adapter info, validation status and
+// frame timings measured on the real device.
+
+const HANDLES_LEN: u64 = 9u64
+const CLEAR: [f32; 4] = [0.05f32, 0.06f32, 0.09f32, 1.0f32]
+
+/// Column-major 4x4 identity as 16 little-endian floats.
+fn identity_floats() -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let i = 0u64
+    while i < 16u64 {
+        out.push(if i % 5u64 == 0u64 { 1.0f32 } else { 0.0f32 })
+        i += 1u64
+    }
+    out
+}
+
+/// Interleaved quad: position (vec3), normal (vec3), UV (vec2), 32 B/vertex.
+fn quad_vertices() -> Vec<f32> {
+    let v: Vec<f32> = Vec.new()
+    let coords = [
+        -0.62f32, -0.52f32, 0.62f32, -0.52f32,
+         0.62f32,  0.52f32, -0.62f32,  0.52f32,
+    ]
+    let uvs = [0.0f32, 1.0f32]
+    let i = 0u64
+    while i < 4u64 {
+        v.push(coords[i * 2u64])
+        v.push(coords[i * 2u64 + 1u64])
+        v.push(0.0f32)
+        v.push(0.0f32)
+        v.push(0.0f32)
+        v.push(1.0f32)
+        v.push(uvs[(i + 1u64) % 2u64])
+        v.push(uvs[i / 2u64])
+        i += 1u64
+    }
+    v
+}
+
+/// Two counter-clockwise triangles covering the centre of the canvas.
+fn quad_indices() -> Vec<u32> {
+    let idx: Vec<u32> = Vec.new()
+    idx.push(0u32); idx.push(1u32); idx.push(2u32)
+    idx.push(0u32); idx.push(2u32); idx.push(3u32)
+    idx
+}
+
+/// A one-draw command tape describing the frame, without touching the device.
+fn frame_tape() -> blood3d.host.web.wgpu.WgpuFrame {
+    let commands: Vec<blood3d.render.gpu.GpuCommand> = Vec.new()
+    commands.push(blood3d.render.gpu.GpuCommand.BindPipeline { id: 0u32 })
+    commands.push(blood3d.render.gpu.GpuCommand.BindGeometry {
+        vertex_buffer: 0u32, index_buffer: 0u32,
+    })
+    commands.push(blood3d.render.gpu.GpuCommand.BindInstances { buffer: 0u32 })
+    commands.push(blood3d.render.gpu.GpuCommand.DrawIndexed {
+        index_start: 0u32, index_count: 6u32, instances: 1u32,
+    })
+    blood3d.host.web.wgpu.WgpuFrame {
+        clear: CLEAR,
+        commands,
+    }
+}
+
+/// Creates the WebGPU session, uploads the quad and writes adapter info and
+/// 1-based resource handles into the caller's buffers.
+///
+/// `handles` receives `[session, shader, pipeline, vertex, index, uniform,
+/// instance, bind_group, device_info_bytes]`. Returns the session id (`0` on
+/// failure). All exceptions come from the host, never from Blood: a missing
+/// adapter makes `create_session` return `0`.
+@export("blood3d_wgpu_init")
+pub fn init(width: u32, height: u32, info: [u8], mut handles: [u32]) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        if handles.len() < HANDLES_LEN { return 0u32 }
+        let session = blood3d.host.web.wgpu.Wgpu.create_session(width, height)
+        if session == 0u32 { return 0u32 }
+        let info_bytes = blood3d.host.web.wgpu.Wgpu.device_info(info)
+        let src = blood3d.host.web.wgpu.WGSL_LIT_INSTANCED
+        let wgsl = blood3d.host.web.wgpu.str_bytes(src)
+        let shader = blood3d.host.web.wgpu.Wgpu.create_shader(session, 0u32, wgsl.view_of())
+        let instanced = 1u32
+        let pipeline = blood3d.host.web.wgpu.Wgpu.create_pipeline(
+            session, 0u32, shader, 32u32, instanced)
+        if pipeline == 0u32 {
+            // Fall back to the non-instanced shader if the device rejects slot 1.
+            let plain = blood3d.host.web.wgpu.str_bytes(blood3d.host.web.wgpu.WGSL_LIT)
+            let plain_shader = blood3d.host.web.wgpu.Wgpu.create_shader(session, 1u32, plain.view_of())
+            pipeline = blood3d.host.web.wgpu.Wgpu.create_pipeline(
+                session, 1u32, plain_shader, 32u32, 0u32)
+            instanced = 0u32
+        }
+        if shader == 0u32 || pipeline == 0u32 || info_bytes == 0u32 { return 0u32 }
+
+        let verts = blood3d.host.web.wgpu.floats_bytes(quad_vertices().view_of())
+        let indices = blood3d.host.web.wgpu.u32_bytes(quad_indices().view_of())
+        let vp = blood3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
+        let inst = blood3d.host.web.wgpu.floats_bytes(identity_floats().view_of())
+        let vertex = blood3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, blood3d.host.web.wgpu.WGPU_USAGE_VERTEX, verts.view_of())
+        let index = blood3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, blood3d.host.web.wgpu.WGPU_USAGE_INDEX, indices.view_of())
+        let uniform = blood3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, blood3d.host.web.wgpu.WGPU_USAGE_UNIFORM, vp.view_of())
+        let instance = blood3d.host.web.wgpu.Wgpu.create_buffer(
+            session, 0u32, blood3d.host.web.wgpu.WGPU_USAGE_INSTANCE, inst.view_of())
+        if vertex == 0u32 || index == 0u32 || uniform == 0u32 || instance == 0u32 {
+            return 0u32
+        }
+        let bind_group = blood3d.host.web.wgpu.Wgpu.bind_uniform(session, pipeline, uniform)
+        if bind_group == 0u32 { return 0u32 }
+
+        handles[0u64] = session
+        handles[1u64] = shader
+        handles[2u64] = pipeline
+        handles[3u64] = vertex
+        handles[4u64] = index
+        handles[5u64] = uniform
+        handles[6u64] = if instanced == 1u32 { instance } else { 0u32 }
+        handles[7u64] = bind_group
+        handles[8u64] = info_bytes
+        session
+    }
+}
+
+/// Replays one frame of the quad through `Wgpu`; returns draws issued (`0` on
+/// failure).
+@export("blood3d_wgpu_frame")
+pub fn frame(session: u32, handles: [u32]) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        if handles.len() < HANDLES_LEN || session == 0u32 { return 0u32 }
+        let bindings = blood3d.host.web.wgpu.WgpuBindings {
+            pipeline: handles[2u64],
+            vertex: handles[3u64],
+            index: handles[4u64],
+            instance: handles[6u64],
+            bind_group: handles[7u64],
+        }
+        let stats = blood3d.host.web.wgpu.replay(session, frame_tape(), bindings)
+        stats.draws
+    }
+}
+
+/// Requests an asynchronous readback of the next submitted frame.
+@export("blood3d_wgpu_begin_readback")
+pub fn begin_readback(session: u32) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.begin_readback(session)
+    }
+}
+
+/// Copies the completed readback into `out`; returns bytes written.
+@export("blood3d_wgpu_read_pixels")
+pub fn read_pixels(session: u32, out: [u8]) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.read_pixels(session, out)
+    }
+}
+
+/// Copies the last host/validation error into `out`; returns bytes written.
+@export("blood3d_wgpu_last_error")
+pub fn last_error(out: [u8]) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.last_error(out)
+    }
+}
+
+/// Last completed frame duration in nanoseconds.
+@export("blood3d_wgpu_time_ns")
+pub fn time_ns(session: u32) -> u64 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.frame_time_ns(session)
+    }
+}
+
+/// Source of the frame duration: `1` = timestamp-query, `2` = CPU wall clock.
+@export("blood3d_wgpu_timer_source")
+pub fn timer_source(session: u32) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.timer_source(session)
+    }
+}
+
+/// Draws issued by the last frame.
+@export("blood3d_wgpu_draw_calls")
+pub fn draw_calls(session: u32) -> u32 {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.draw_calls(session)
+    }
+}
+
+/// Releases every GPU resource of `session`.
+@export("blood3d_wgpu_destroy")
+pub fn destroy(session: u32) {
+    provide { blood3d.host.web.wgpu.Wgpu } {
+        blood3d.host.web.wgpu.Wgpu.destroy_session(session)
+    }
+}
+
+/// Entry point required by the package.
+pub fn main() -> u8 { 0u8 }

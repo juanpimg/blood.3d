@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Runs `examples/web-wgpu` (wasm32) against the real WebGPU adapter through
+// `bench/browser/wgpu-host.js`. Every import of the wasm module is a `wgpu_*`
+// call implemented with the WebGPU API; the page only orchestrates the async
+// host sides (`wgpu_sync`, `wgpu_readback_ready`) and reports measurements.
+import { createWgpuHost } from './wgpu-host.js';
+
+const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
+const canvas = document.getElementById('c');
+
+function report(o) {
+  document.title = 'RESULT ' + JSON.stringify(o);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(o))).catch(() => {});
+}
+
+const pct = (xs, q) => {
+  const a = xs.slice().sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.floor(a.length * q))];
+};
+
+try {
+  const host = await createWgpuHost(canvas);
+  if (!host.ready) {
+    report({
+      engine: 'blood.3d wasm WebGPU', api: 'WebGPU',
+      adapter: null, adapter_info: null, gpu_adapter: null,
+      reason: host.error || 'WebGPU adapter unavailable',
+      gpu_error: host.error || 'WebGPU adapter unavailable',
+      lit_pixels: 0, frames: 0, p50_ms: null, p95_ms: null,
+    });
+  } else {
+    const res = await fetch('./web-wgpu.wasm');
+    const wasmBytes = await res.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(wasmBytes, { env: host });
+    const e = instance.exports;
+    host.setMemory(e.memory);
+    if (e.__wasm_call_ctors) e.__wasm_call_ctors();
+
+    const infoPtr = e.blood_alloc(256, 4) >>> 0;
+    const handlePtr = e.blood_alloc(36, 4) >>> 0;
+    const pxPtr = e.blood_alloc(W * H * 4, 4) >>> 0;
+    const errPtr = e.blood_alloc(256, 4) >>> 0;
+    if (!infoPtr || !handlePtr || !pxPtr || !errPtr) throw new Error('blood_alloc failed');
+
+    const session = e.blood3d_wgpu_init(W, H, infoPtr, 256, handlePtr, 9) >>> 0;
+    if (!session) {
+      const n = e.blood3d_wgpu_last_error(errPtr, 256) >>> 0;
+      const msg = n ? new TextDecoder().decode(new Uint8Array(e.memory.buffer, errPtr, n)) : 'init failed';
+      throw new Error(msg);
+    }
+
+    const infoMem = new DataView(e.memory.buffer, infoPtr, 256);
+    const vlen = infoMem.getUint32(12, true);
+    const alen = infoMem.getUint32(16, true);
+    const dlen = infoMem.getUint32(20, true);
+    const dec = new TextDecoder();
+    const at = (o, l) => dec.decode(new Uint8Array(e.memory.buffer, infoPtr + o, l));
+    const adapterInfo = {
+      vendor: at(24, vlen),
+      architecture: at(24 + vlen, alen),
+      description: at(24 + vlen + alen, dlen),
+      features: infoMem.getUint32(4, true),
+      is_fallback_adapter: infoMem.getUint32(8, true) !== 0,
+    };
+    const adapterName = adapterInfo.description || adapterInfo.vendor || 'present';
+
+    const frame = () => e.blood3d_wgpu_frame(session, handlePtr, 9) >>> 0;
+    for (let i = 0; i < WARMUP; i++) {
+      if (!frame()) throw new Error('warmup frame failed');
+      await host.wgpu_sync(session);
+    }
+
+    const times = [], frameNs = [];
+    let draws = 0;
+    for (let i = 0; i < FRAMES; i++) {
+      const t0 = performance.now();
+      draws = frame();
+      await host.wgpu_sync(session);
+      times.push(performance.now() - t0);
+      frameNs.push(Number(e.blood3d_wgpu_time_ns(session)));
+    }
+    const timerSource = e.blood3d_wgpu_timer_source(session) >>> 0;
+
+    // Read back the last offscreen colour target into wasm memory and count
+    // pixels that differ from the clear colour sampled at the top-left corner.
+    if (!e.blood3d_wgpu_begin_readback(session)) throw new Error('begin_readback failed');
+    if (!frame()) throw new Error('readback frame failed');
+    await host.wgpu_sync(session);
+    const ready = await host.wgpu_readback_ready(session);
+    const got = ready ? (e.blood3d_wgpu_read_pixels(session, pxPtr, W * H * 4) >>> 0) : 0;
+    let litPixels = 0;
+    let clearRGB = null, litRGB = null, centerRGB = null, maxRGB = [0, 0, 0];
+    if (got === W * H * 4) {
+      const px = new Uint8Array(e.memory.buffer, pxPtr, got);
+      clearRGB = [px[0], px[1], px[2]];
+      const mid = ((H >> 1) * W + (W >> 1)) * 4;
+      centerRGB = [px[mid], px[mid + 1], px[mid + 2]];
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] > maxRGB[0]) maxRGB[0] = px[i];
+        if (px[i + 1] > maxRGB[1]) maxRGB[1] = px[i + 1];
+        if (px[i + 2] > maxRGB[2]) maxRGB[2] = px[i + 2];
+        const d = Math.max(
+          Math.abs(px[i] - clearRGB[0]),
+          Math.abs(px[i + 1] - clearRGB[1]),
+          Math.abs(px[i + 2] - clearRGB[2]));
+        if (d > 24) {
+          litPixels++;
+          if (!litRGB) litRGB = [px[i], px[i + 1], px[i + 2]];
+        }
+      }
+    }
+    const errLen = e.blood3d_wgpu_last_error(errPtr, 256) >>> 0;
+    const gpuError = errLen
+      ? dec.decode(new Uint8Array(e.memory.buffer, errPtr, errLen))
+      : (host.error || null);
+
+    report({
+      engine: 'blood.3d wasm WebGPU',
+      api: 'WebGPU',
+      wasm_bytes: wasmBytes.byteLength,
+      adapter: adapterInfo,
+      adapter_info: adapterName,
+      gpu_adapter: adapterName,
+      width: W, height: H,
+      frames: times.length,
+      p50_ms: +pct(times, 0.5).toFixed(3),
+      p95_ms: +pct(times, 0.95).toFixed(3),
+      gpu_p50_ms: +(pct(frameNs, 0.5) / 1e6).toFixed(3),
+      gpu_p95_ms: +(pct(frameNs, 0.95) / 1e6).toFixed(3),
+      timer_source: timerSource,
+      draw_calls: draws,
+      lit_pixels: litPixels,
+      readback_bytes: got,
+      clear_rgb: clearRGB,
+      center_rgb: centerRGB,
+      max_rgb: maxRGB,
+      lit_rgb: litRGB,
+      gpu_error: gpuError,
+    });
+    e.blood3d_wgpu_destroy(session);
+  }
+} catch (err) {
+  report({ error: String(err) });
+}
+</script>
+</body>
+</html>

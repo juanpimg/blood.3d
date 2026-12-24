@@ -67,7 +67,7 @@ case "${1:-}" in
     ;;
   wasm)
     # Build every unique artifact named by a frozen entry in size-budget.json
-    # plus the two compile-only probes. Blood's compiler cache has a single
+    # plus the compile-only probes. Blood's compiler cache has a single
     # owner per source, so builds stay sequential; brotli is parallelised below.
     "$BLOOD" build wasm_smoke.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-smoke.wasm
@@ -79,6 +79,8 @@ case "${1:-}" in
         --target wasm32-unknown-unknown -o dist/wasm-spikes.wasm
     "$BLOOD" build blood3d.scene.wasm_probe.main --release \
         --target wasm32-unknown-unknown -o dist/wasm-scene-probe.wasm
+    "$BLOOD" build examples/web-wgpu --emit cdylib --release \
+        --target wasm32-unknown-unknown -o dist/web-wgpu.wasm
 
     # brotli -q 11 once per unique artifact (7 size rows share 5 wasm files).
     sizes=$(mktemp -d)

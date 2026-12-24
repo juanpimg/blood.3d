@@ -12,9 +12,9 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 45 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 45 paquetes, 983 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 47 paquetes, 988 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados, 11
-calibrados y 3 provisionales, backend WebGL2 real desde wasm, replay WebGPU sobre adaptador real
+calibrados y 3 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
 
@@ -29,9 +29,9 @@ README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores B3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores y arnés de medición
-pkg/blood3d/         45 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/blood3d/         47 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
-examples/            15 apps nativas y wasm (índice en examples/INDEX.md)
+examples/            16 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)

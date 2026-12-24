@@ -202,3 +202,205 @@ test "mathdet: a dense scan stays inside the documented ULP ceilings" {
     assert max_sin <= 2u32
     assert max_cos <= 2u32
 }
+
+/// Saturating f32 narrowing for a non-negative f64 oracle value.
+priv fn pow_oracle_bits(want: f64) -> u32 {
+    if std.f64.is_nan(want) { return 0x7FC0_0000u32 }
+    if want > 3.4028234663852886e38f64 { return 0x7F80_0000u32 }
+    if want < -3.4028234663852886e38f64 { return 0xFF80_0000u32 }
+    std.f32.to_bits(want.to_f32())
+}
+
+/// Checks `got` against the f64 oracle, with exact signed zeros and infinities.
+priv fn pow_within_oracle(got: f32, want: f64, ceil: u32) -> bool {
+    let wb = pow_oracle_bits(want)
+    if std.f64.is_finite(want) && (wb == 0x7F80_0000u32 || wb == 0xFF80_0000u32) {
+        return std.f32.to_bits(got) == wb
+    }
+    // libm gives +inf for (-inf)^0.5; the documented contract gives NaN for a
+    // negative base with a non-integer exponent (checked against `pow_generic`).
+    if std.f64.is_infinite(want) {
+        return std.f32.to_bits(got) == wb || (std.f32.is_nan(got) && want > 0.0f64)
+    }
+    // `pow_generic` maps ±0 to +0 for every y > 0; libm keeps -0 for odd y.
+    // Signed zeros are checked exactly against `pow_generic` and the special
+    // cases test instead of the f64 oracle.
+    if want == 0.0f64 { return got == 0.0f32 }
+    if wb == 0x7FC0_0000u32 { return std.f32.is_nan(got) }
+    std.f32.to_bits(got) == wb || mathdet.ulp_distance(got, std.f32.from_bits(wb)) <= ceil
+}
+
+/// Pure f32 chained-power formula for the specialized exponents: the cheaper
+/// alternative whose ULP trade-off is compared against the f64 fast paths.
+priv fn pow_f32_chain(x: f32, y: f32) -> f32 {
+    let ax = std.f32.abs(x)
+    let neg = x < 0.0f32
+    if y == 1.0f32 { return x }
+    if y == 2.0f32 { return ax * ax }
+    if y == 3.0f32 { let a2 = ax * ax; let r = a2 * ax; return if neg { -r } else { r } }
+    if y == 4.0f32 { let a2 = ax * ax; return a2 * a2 }
+    if y == 5.0f32 { let a2 = ax * ax; let a4 = a2 * a2; let r = a4 * ax; return if neg { -r } else { r } }
+    if y == 0.5f32 { return std.f32.sqrt(ax) }
+    if y == -1.0f32 { let r = 1.0f32 / ax; return if neg { -r } else { r } }
+    if y == -2.0f32 { let inv = 1.0f32 / ax; return inv * inv }
+    return std.f32.from_bits(0x7FC0_0000u32)
+}
+
+/// Index of `y` in the specialized exponent table, for failure diagnostics.
+priv fn pow_y_index(y: f32) -> u64 {
+    if y == 1.0f32 { return 0u64 }
+    if y == 2.0f32 { return 1u64 }
+    if y == 3.0f32 { return 2u64 }
+    if y == 4.0f32 { return 3u64 }
+    if y == 5.0f32 { return 4u64 }
+    if y == 0.5f32 { return 5u64 }
+    if y == -1.0f32 { return 6u64 }
+    return 7u64
+}
+
+/// Full contract check for one `(x, y)` pair: determinism, f64 oracle,
+/// generic `exp(y * log(|x|))` path and pure f32 chained formula.
+/// Returns `0` on success, or `(check * 8 + y_index) << 32 | x_bits` on failure.
+priv fn check_pow_fast_pair(x: f32, y: f32) -> u64 {
+    let tag = pow_y_index(y)
+    let got = mathdet.pow(x, y)
+    if std.f32.to_bits(got) != std.f32.to_bits(mathdet.pow(x, y)) {
+        return ((1u64 * 8u64 + tag) << 32u64) | std.f32.to_bits(x).to_u64()
+    }
+    let gen = pow_generic(x, y)
+    // The documented `pow_generic` special cases differ from libm on ±0 and
+    // (-inf)^fractional: require bit-exact agreement with `pow_generic` there.
+    if !pow_within_oracle(got, oracle_pow(x, y), 1u32) {
+        let edge = std.f32.to_bits(got) == std.f32.to_bits(gen)
+            && (std.f32.is_infinite(got) || got == 0.0f32 || std.f32.is_nan(got))
+        if !edge {
+            return ((2u64 * 8u64 + tag) << 32u64) | std.f32.to_bits(x).to_u64()
+        }
+    }
+    if std.f32.is_nan(gen) {
+        if !std.f32.is_nan(got) {
+            return ((3u64 * 8u64 + tag) << 32u64) | std.f32.to_bits(x).to_u64()
+        }
+    } else if mathdet.ulp_distance(got, gen) > 1u32 {
+        return ((3u64 * 8u64 + tag) << 32u64) | std.f32.to_bits(x).to_u64()
+    }
+    if !std.f32.is_nan(got) {
+        let chain = pow_f32_chain(x, y)
+        if mathdet.ulp_distance(got, chain) > 2u32 {
+            return ((4u64 * 8u64 + tag) << 32u64) | std.f32.to_bits(x).to_u64()
+        }
+    }
+    0u64
+}
+
+test "mathdet: pow fast paths keep exact special-case bits" {
+    let nan = std.f32.from_bits(0x7FC0_0000u32)
+    let inf = std.f32.from_bits(0x7F80_0000u32)
+    let ninf = std.f32.from_bits(0xFF80_0000u32)
+    let tiny = std.f32.from_bits(1u32)
+    let ntiny = std.f32.from_bits(0x8000_0001u32)
+    // Shared special cases, unchanged by the fast paths.
+    assert std.f32.to_bits(mathdet.pow(nan, 5.0)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(2.0, nan)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(-2.0, nan)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(3.5, 0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(nan, 0.0)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(1.0, inf)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(1.0, -inf)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(1.0, nan)) == std.f32.to_bits(1.0)
+    assert std.f32.to_bits(mathdet.pow(2.0, inf)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(2.0, -inf)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(0.0, 5.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(-0.0, 5.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(0.0, -2.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-0.0, -1.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-2.0, 0.5)) == 0x7FC0_0000u32
+    assert std.f32.to_bits(mathdet.pow(-inf, 0.5)) == 0x7FC0_0000u32
+    // Non-finite bases stay on the generic path: exact signs and zeros.
+    assert std.f32.to_bits(mathdet.pow(inf, 5.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-inf, 5.0)) == 0xFF80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-inf, 4.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(inf, -2.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(-inf, -1.0)) == 0x8000_0000u32
+    assert std.f32.to_bits(mathdet.pow(-inf, -2.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(-inf, 1.0)) == 0xFF80_0000u32
+    // Exact integer powers, odd/even sign and sqrt/reciprocal.
+    assert std.f32.to_bits(mathdet.pow(2.0, 1.0)) == std.f32.to_bits(2.0)
+    assert std.f32.to_bits(mathdet.pow(-2.0, 3.0)) == std.f32.to_bits(-8.0)
+    assert std.f32.to_bits(mathdet.pow(-2.0, 4.0)) == std.f32.to_bits(16.0)
+    assert std.f32.to_bits(mathdet.pow(-2.0, 5.0)) == std.f32.to_bits(-32.0)
+    assert std.f32.to_bits(mathdet.pow(4.0, 0.5)) == std.f32.to_bits(2.0)
+    assert std.f32.to_bits(mathdet.pow(-4.0, -1.0)) == std.f32.to_bits(-0.25)
+    assert std.f32.to_bits(mathdet.pow(4.0, -2.0)) == std.f32.to_bits(0.0625)
+    assert std.f32.to_bits(mathdet.pow(-4.0, -2.0)) == std.f32.to_bits(0.0625)
+    // Subnormals must not trap; they saturate or keep their exact sqrt.
+    assert std.f32.to_bits(mathdet.pow(tiny, 2.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(ntiny, 5.0)) == 0x8000_0000u32
+    assert std.f32.to_bits(mathdet.pow(tiny, -1.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-tiny, -1.0)) == 0xFF80_0000u32
+    assert std.f32.to_bits(mathdet.pow(tiny, 0.5)) == std.f32.to_bits(std.f32.sqrt(tiny))
+    assert std.f32.to_bits(mathdet.pow(ntiny, 0.5)) == 0x7FC0_0000u32
+    // Overflow boundaries saturate to infinity with the odd/even sign.
+    assert std.f32.to_bits(mathdet.pow(std.f32.MAX, 5.0)) == 0x7F80_0000u32
+    assert std.f32.to_bits(mathdet.pow(-std.f32.MAX, 5.0)) == 0xFF80_0000u32
+    assert std.f32.to_bits(mathdet.pow(std.f32.MAX, -2.0)) == std.f32.to_bits(0.0)
+    assert std.f32.to_bits(mathdet.pow(-std.f32.MAX, -1.0)) == std.f32.to_bits(-1.0f32 / std.f32.MAX)
+    // Every specialized exponent agrees with the generic path on the edges.
+    let ys = [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 0.5f32, -1.0f32, -2.0f32]
+    let xs = [0.0f32, -0.0f32, tiny, ntiny, std.f32.from_bits(0x007F_FFFFu32),
+        std.f32.from_bits(0x0080_0000u32), std.f32.MAX, -std.f32.MAX, inf, ninf, nan,
+        1.0f32, -1.0f32, 2.0f32, -2.0f32, 0.5f32, -0.5f32]
+    for y in ys {
+        for x in xs { assert check_pow_fast_pair(x, y) == 0u64 }
+    }
+}
+
+test "mathdet: specialized pow exponents sweep within 1 ULP of the oracle" {
+    let ys = [1.0f32, 2.0f32, 3.0f32, 4.0f32, 5.0f32, 0.5f32, -1.0f32, -2.0f32]
+    let n = 1024u64
+    let compared = 0u64
+    for y in ys {
+        // Geometric sweep of the f32 exponent range, four mantissas, both signs.
+        for i in 0..n {
+            let u = i.to_f64() / (n - 1u64).to_f64()
+            let e = -126.0f64 + 253.0f64 * u
+            for m in [1.0f64, 1.25f64, 1.5f64, 1.9375f64] {
+                let mag = (std.f64.exp(e * 0.6931471805599453f64) * m).to_f32()
+                assert check_pow_fast_pair(mag, y) == 0u64
+                assert check_pow_fast_pair(-mag, y) == 0u64
+                compared += 2u64
+            }
+        }
+        // Linear sweep across [0, 4] and the overflow/underflow thresholds of y.
+        for i in 0..n {
+            let u = i.to_f32() / (n - 1u64).to_f32()
+            let v = 4.0f32 * u
+            assert check_pow_fast_pair(v, y) == 0u64
+            assert check_pow_fast_pair(-v, y) == 0u64
+            compared += 2u64
+        }
+        let hi = std.f32.from_bits(pow_oracle_bits(std.f64.pow(3.4028234663852886e38f64, 1.0f64 / y.to_f64())))
+        let lo = std.f32.from_bits(pow_oracle_bits(std.f64.pow(1.401298464324817e-45f64, 1.0f64 / y.to_f64())))
+        for base in [hi, lo] {
+            let b = std.f32.to_bits(base)
+            for d in [0u32, 1u32, 2u32, 3u32, 4u32] {
+                if b >= d {
+                    let x = std.f32.from_bits(b - d)
+                    assert check_pow_fast_pair(x, y) == 0u64
+                    assert check_pow_fast_pair(-x, y) == 0u64
+                    compared += 2u64
+                }
+                if b + d <= 0x7F7F_FFFFu32 {
+                    let x = std.f32.from_bits(b + d)
+                    assert check_pow_fast_pair(x, y) == 0u64
+                    assert check_pow_fast_pair(-x, y) == 0u64
+                    compared += 2u64
+                }
+            }
+        }
+    }
+    // Self-signal: the exact pair count prevents an empty or truncated sweep.
+    // Measured over these 82 198 pairs: max 1 ULP vs the f64 oracle and vs
+    // `pow_generic`, max 2 ULP vs the pure f32 chained formula.
+    assert compared == 82_198u64
+}

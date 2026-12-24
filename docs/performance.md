@@ -137,3 +137,52 @@ frame en `gl-host.js` y `gl-host-bench.js`; las capturas completas de pantalla
 se ejecutan una vez por página, fuera del bucle de frames). `B-SIMD` se publica
 como diagnóstico: el suelo de 1000 ‰ tiene un margen menor que el ruido entre
 corridas en CI compartida y por eso no se cablea como fila bloqueante.
+
+## Especialización determinista de `mathdet.pow` (Lote 3 diferido)
+
+Los exponentes fijos `{1, 2, 3, 4, 5, 0.5, -1, -2}` evitan `log_f64`/`exp_f64`
+con potencias encadenadas en f64 y un único estrechamiento a f32, con el mismo
+tratamiento de NaN/Inf/±0 y ≤ 1 ULP frente al oráculo f64 y frente a la ruta
+genérica (≤ 2 ULP frente a la cadena f32 pura, techo del contrato 4 ULP).
+En 1M llamadas: `pow(x, 2.0)` baja de 25,88 ms a 1,72 ms (**15,0×**) y
+`pow(x, 5.0)` de 25,78 ms a 2,11 ms (**12,2×**); la ruta genérica no
+especializada (encode sRGB) sube 0,47 ms (1,8 %) por una comparación de
+despacho. En escenas completas: `cube_floor_640` 26,08 → 21,00 ms (**1,24×**)
+y `canonical_640` 14,60 → 14,46 ms (dentro del ruido). Los 45 techos y estados
+`B-*` y los goldens no cambian; el acta completa está en
+`bench/calibration.md` y la tabla ULP en `docs/determinism.md`.
+
+## Decisiones estructurales del Lote 3 (raster y formas de fan)
+
+- **Tiles 32×32 y early-Z jerárquico: no aplicados en esta iteración.** El
+  binning determinista por bandas (`render_bands`, `pkg/blood3d/render/cpu/band.blood`)
+  ya elimina el trabajo redundante de transformar/clipar cada draw en cada banda
+  (T1→T4 2,08×, salida byte a byte idéntica a `render_list`) y los tiles
+  exigen rehacer `row_origin`/top-left con riesgo de bits. El early-Z
+  conservador por tile se midió sin ganancia en el fixture `bench_raster_640x360_10k`
+  (`z = 0.5` constante con test `LessEqual`); queda pendiente para el pase M5
+  de raster por tiles, con goldens y fixture de overdraw dedicados.
+- **`DrawState`/`DrawStats` por préstamo (`view`/`mut view`): descartado por
+  medición.** Atravesar `mut stats` hasta `shade_pixel` encareció
+  `canonical_640` un +35 % por el aliasaje del préstamo exclusivo con
+  `Framebuffer`; la cadena `draw_*_into` y `draw_geometry_into` sí usan
+  `mut stats` + `ClipScratch` reutilizable (0 allocs, `@budget`) mientras la
+  ruta caliente pública conserva `DrawStats` por valor y la caché de esquinas
+  del fan (una sola división `to_ndc` por vértice).
+- **`ClipScratch` en la ruta pública:** `clip_triangle_into`/`draw_clip_triangle_into`
+  ofrecen la variante sin retorno de 728 B; la ruta caliente mantiene
+  `clip_triangle` (structs locales SROA) porque el scratch explícito medía
+  +5–10 % en `canonical_640`. Ambas rutas son bit-idénticas (`clip_tests.blood`,
+  `draw_tests.blood`).
+
+## Servicio WebGPU ejecutable desde wasm (Lote 3 diferido)
+
+`pkg/blood3d/host.web.wgpu` expone `extern service Wgpu` (18 imports) con host
+real en `bench/browser/wgpu-host.js` sobre `WebGpuSubmission`/tape de
+`blood3d.render.gpu`; `examples/web-wgpu` lo ejecuta desde wasm32 en
+`bench/browser/webgpu-wasm.html`. En RTX 4060 Laptop (Lovelace), 640×360 y
+30 frames: `lit_pixels = 74 448`, `gpu_p50 = 0,004 ms` con
+`timestamp-query` (`timer_source = 1`), `gpu_error = null`, wasm de 16 671 B;
+2 repeticiones idénticas en píxeles y tiempo GPU. Sin adaptador la página
+publica `adapter: null` y no inventa cifras. El detalle está en
+`bench/calibration.md` y la ABI en `pkg/blood3d/host.web.wgpu/AGENTS.md`.

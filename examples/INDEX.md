@@ -1,6 +1,6 @@
 # Índice de ejemplos · blood.3d
 
-15 aplicaciones ejecutables del workspace. Lista el catálogo con
+16 aplicaciones ejecutables del workspace. Lista el catálogo con
 `./examples/run.sh --list`, ejecuta todos los nativos con
 `./examples/run.sh --all-native` o uno concreto con `./examples/run.sh <nombre>`.
 
@@ -28,6 +28,7 @@
 | `web-instanced` | 900 objetos en 1 draw | `blood build examples/web-instanced --emit cdylib --release -o dist/web-instanced.wasm` |
 | `web-shadow` | textura + shadow map 1024 | `blood build examples/web-shadow --emit cdylib --release -o dist/web-shadow.wasm` |
 | `web-gltf` | glTF texturizado y export de imagen al host | `blood build examples/web-gltf --emit cdylib --release -o dist/web-gltf.wasm` |
+| `web-wgpu` | servicio `Wgpu` ejecutable desde wasm en adaptador WebGPU real | `blood build examples/web-wgpu --emit cdylib --release -o dist/web-wgpu.wasm` |
 
 ## Arnés de comparación y presupuestos
 

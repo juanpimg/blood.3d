@@ -1,0 +1,140 @@
+namespace blood3d.host.web.wgpu
+
+/// The `Wgpu` ABI is one-to-one: every `= "wgpu_*"` import declared in
+/// `wgpu.blood` has a matching method in `bench/browser/wgpu-host.js`, and the
+/// JS host uses the real WebGPU API with validation scopes, readback and
+/// timestamp queries rather than inventing results.
+test "wgpu-host: ABI imports and real WebGPU host invariants stay coherent" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/wgpu.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
+        let parts = abi.split("= \"wgpu_")
+        // 18 imports => 18 separators => 19 parts.
+        assert parts.len() == 19u64
+        let i = 1u64
+        while i < parts.len() {
+            let tail = parts[i]
+            let end = tail.find("\"") ?? return
+            let name = "wgpu_${tail[0u64..end]}"
+            assert js.contains("${name} = function")
+            i += 1u64
+        }
+        assert js.contains("export async function createWgpuHost(")
+        assert js.contains("navigator.gpu.requestAdapter()")
+        assert js.contains("adapter.requestDevice({ requiredFeatures })")
+        assert js.contains("device.createShaderModule({ code })")
+        assert js.contains("device.createRenderPipeline({")
+        assert js.contains("device.createBindGroup({ layout, entries:")
+        assert js.contains("device.createCommandEncoder()")
+        assert js.contains("enc.beginRenderPass({")
+        assert js.contains("device.queue.submit([enc.finish()])")
+        assert js.contains("device.pushErrorScope('validation')")
+        assert js.contains("await device.popErrorScope()")
+        assert js.contains("device.addEventListener('uncapturederror'")
+        assert js.contains("adapter.features.has('timestamp-query')")
+        assert js.contains("enc.writeTimestamp(s.querySet, 0)")
+        assert js.contains("enc.writeTimestamp(s.querySet, 1)")
+        assert js.contains("enc.resolveQuerySet(s.querySet, 0, 2, s.queryResolve, 0)")
+        assert js.contains("await device.queue.onSubmittedWorkDone()")
+        assert js.contains("enc.copyTextureToBuffer(")
+        assert js.contains("s.readbackBuf.mapAsync(GPUMapMode.READ)")
+        assert js.contains("new BigUint64Array(s.queryRead.getMappedRange())")
+        assert js.contains("host.error = 'requestAdapter() returned null'")
+        assert !js.contains("Math.random")
+        assert js.len() <= 24576u64
+    }
+}
+
+/// The fixed 24-byte adapter info record decodes exactly, and malformed
+/// records are rejected instead of producing empty strings.
+test "wgpu-host: parse_device_info decodes vendor, architecture and description" {
+    let info = [0u8; 64]
+    info[0u64] = 1u8
+    info[4u64] = 1u8
+    info[8u64] = 0u8
+    info[12u64] = 6u8
+    info[16u64] = 8u8
+    info[20u64] = 8u8
+    let vendor = "nvidia"
+    let arch = "lovelace"
+    let desc = "RTX 4060"
+    let i = 0u64
+    while i < vendor.len() {
+        info[24u64 + i] = vendor.byte(i)
+        i += 1u64
+    }
+    let j = 0u64
+    while j < arch.len() {
+        info[30u64 + j] = arch.byte(j)
+        j += 1u64
+    }
+    let k = 0u64
+    while k < desc.len() {
+        info[38u64 + k] = desc.byte(k)
+        k += 1u64
+    }
+    let parsed = parse_device_info(info) ?? return
+    assert parsed.available
+    assert parsed.features == 1u32
+    assert !parsed.is_fallback
+    assert parsed.vendor == vendor
+    assert parsed.architecture == arch
+    assert parsed.description == desc
+    assert parse_device_info([0u8; 23]).is_none()
+    assert parse_device_info(info[0u64..45]).is_none()
+    let empty = [0u8; 24]
+    let none = parse_device_info(empty) ?? return
+    assert !none.available
+    assert none.features == 0u32
+    assert none.vendor.is_empty()
+}
+
+/// Pure byte and tape helpers used by the wasm replay are exact and
+/// deterministic without any GPU device.
+test "wgpu-host: byte helpers and command tape counting are exact" {
+    let vf = floats_bytes([1.0f32, -2.0f32])
+    assert vf.len() == 8u64
+    assert vf[0u64] == 0u8
+    assert vf[3u64] == 0x3Fu8
+    assert vf[4u64] == 0u8
+    assert vf[7u64] == 0xC0u8
+    let vu = u32_bytes([0x04030201u32])
+    assert vu.len() == 4u64
+    assert vu[0u64] == 1u8 && vu[1u64] == 2u8 && vu[2u64] == 3u8 && vu[3u64] == 4u8
+    let vs = str_bytes("vs")
+    assert vs.len() == 2u64 && vs[0u64] == 118u8 && vs[1u64] == 115u8
+    assert WGPU_INFO_HEADER_BYTES == 24u64
+    assert WGPU_USAGE_VERTEX == 1u32 && WGPU_USAGE_INDEX == 2u32
+    assert WGPU_USAGE_UNIFORM == 4u32 && WGPU_USAGE_INSTANCE == 8u32
+    assert WGSL_LIT.contains("@group(0) @binding(0) var<uniform> vp: VP;")
+    assert WGSL_LIT_INSTANCED.contains("@location(6) c3: vec4f")
+    assert WGSL_SOLID.contains("@fragment fn fs()")
+
+    let cmds: Vec<blood3d.render.gpu.GpuCommand> = Vec.new()
+    cmds.push(blood3d.render.gpu.GpuCommand.BindPipeline { id: 1u32 })
+    cmds.push(blood3d.render.gpu.GpuCommand.BindGeometry {
+        vertex_buffer: 1u32, index_buffer: 1u32,
+    })
+    cmds.push(blood3d.render.gpu.GpuCommand.DrawIndexed {
+        index_start: 0u32, index_count: 6u32, instances: 1u32,
+    })
+    cmds.push(blood3d.render.gpu.GpuCommand.BindInstances { buffer: 2u32 })
+    cmds.push(blood3d.render.gpu.GpuCommand.DrawIndexed {
+        index_start: 0u32, index_count: 6u32, instances: 3u32,
+    })
+    let counted = count_tape(cmds.view_of())
+    assert counted.0 == 2u32
+    assert counted.1 == 8u32
+    let no_cmds: [blood3d.render.gpu.GpuCommand; 0] = []
+    assert count_tape(no_cmds).0 == 0u32
+
+    let sub = blood3d.render.gpu.WebGpuSubmission {
+        commands: cmds, passes: 1u32, draws: 2u32, instances: 4u64,
+    }
+    let frame = WgpuFrame.from_submission(sub, [0.05f32, 0.06f32, 0.09f32, 1.0f32])
+    assert frame.commands.len() == 5u64
+    assert frame.clear[0u64] == 0.05f32
+    let empty = WgpuFrame.new()
+    assert empty.commands.len() == 0u64
+    assert empty.clear[3u64] == 1.0f32
+}

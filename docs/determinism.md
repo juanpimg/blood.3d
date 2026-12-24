@@ -27,7 +27,7 @@ operaciones explícito; el resultado se estrecha a f32 **una vez**. Sin FMA, sin
 |---|---|---|---:|---:|
 | `exp` | `[-87.0, 88.0]` | 262 144 | 0 | 2 |
 | `log` | `[2^-126, 3.4e38]` | 262 144 | 0 | 2 |
-| `pow` | `x ∈ [2^-126, 3.4e38]`, `y ∈ [-16, 16]` | 262 144 | 0 | 4 |
+| `pow` | `x ∈ [2^-126, 3.4e38]`, `y ∈ [-16, 16]` | 262 144 + 82 198 | 0 (genérica) / ≤ 1 (fast paths) | 4 |
 | `sin` | `[-2π, 2π]` | 262 144 | 0 | 2 |
 | `cos` | `[-2π, 2π]` | 262 144 | 0 | 2 |
 
@@ -37,6 +37,41 @@ operaciones explícito; el resultado se estrecha a f32 **una vez**. Sin FMA, sin
   stays inside the documented ULP ceilings` (linux-x64, Blood 0.0.19,
   2026-12-23). El test tiene señal propia: afirma que `ulp_distance` ve una
   perturbación de tres bits, así que un barrido vacío no puede pasar.
+- **Especialización determinista de `pow`:** los exponentes fijos
+  `y ∈ {1, 2, 3, 4, 5, 0.5, -1, -2}` se despachan por igualdad exacta de `f32`
+  y se evalúan con potencias enteras encadenadas en f64 sobre la base f32
+  ensanchada exactamente (`x²`, `x²·x`, `x²·x²`, `x⁴·x`), `std.f64.sqrt` para
+  `0.5` y recíproco para `-1`/`-2`, estrechando una sola vez con `narrow`. Se
+  saltan `log_f64` y `exp_f64`; el signo de la base negativa con exponente
+  entero impar se aplica con `pow_signed`, que conserva el signo del cero. Las
+  bases no finitas (`±inf`) permanecen en la ruta genérica `pow_generic` para
+  mantener bit a bit los ceros e infinitos con signo. Los casos especiales
+  (`y == 0`, `x == 1`, NaN canónico, `±0`, `±inf`, base negativa con exponente
+  no entero) se resuelven **antes** del despacho y no cambian. El despacho de
+  `y == 0.5` va antes que la rama entera para que los exponentes no enteros
+  (encode sRGB, `0.4166666865`) paguen una sola comparación adicional.
+
+  | `y` | Ruta fast | Techo verificado vs oráculo f64 | Techo verificado vs `pow_generic` | Techo verificado vs cadena f32 |
+  |---:|---|---:|---:|---:|
+  | `1` | `x` | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `2` | `narrow(ax·ax)` | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `3` | `narrow(ax²·ax)` con signo | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `4` | `narrow(ax²·ax²)` | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `5` | `narrow(ax⁴·ax)` con signo | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `0.5` | `narrow(sqrt(ax))` | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `-1` | `narrow(1/ax)` con signo | ≤ 1 | ≤ 1 | ≤ 2 |
+  | `-2` | `narrow((1/ax)²)` | ≤ 1 | ≤ 1 | ≤ 2 |
+
+  Medición: `pkg/blood3d/core/mathdet_tests.blood` · `mathdet: pow fast paths
+  keep exact special-case bits` y `mathdet: specialized pow exponents sweep
+  within 1 ULP of the oracle` (82 198 pares: barrido geométrico de
+  `2^-126..3.4e38` con cuatro mantisas y ambos signos, barrido lineal en
+  `[0, 4]`, subnormales, potencias de 2, bordes de overflow/underflow a ±1..4
+  ULP del base, NaN/Inf y `±0`, con determinismo bit a bit por duplicación de
+  cada llamada). El techo del contrato sigue siendo **4 ULP**; las sustituciones
+  de Libm en `±0` y `(-inf)^fraccionario` se comprueban bit a bit contra
+  `pow_generic`, que es la referencia congelada de los goldens. Trade-offs y
+  medición de tiempo en `bench/calibration.md`.
 - **Fuera del dominio** de la tabla el resultado sigue siendo determinista pero
   no tiene garantía ULP. Casos declarados: `|x| >= 1e7` en `sin`/`cos` (la
   reducción no es representable) devuelve NaN; `pow` con exponente no entero y

@@ -1,0 +1,14 @@
+Package {
+    name: "web_wgpu"
+    version: "0.1.0"
+
+    entry: "web_wgpu.main"
+    deps: [
+        Dep { name: "blood3d.host.web.wgpu", source: .Path { path: "../../pkg/blood3d/host.web.wgpu" }, allow_ffi: true }
+        Dep { name: "blood3d.render.gpu", source: .Path { path: "../../pkg/blood3d/render/gpu" } }
+    ]
+    ffi: Ffi {
+        symbols: ["wgpu_*", "blood3d_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

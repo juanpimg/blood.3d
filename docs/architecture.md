@@ -35,7 +35,8 @@ pkg/blood3d/
     ├── ui/                blood3d.host.ui       ventana nativa y presentación (pkg/ui)
     ├── native/            blood3d.host.native   proveedor wgpu-native + surface
     ├── web/               blood3d.host.web      ui.web + WebGPU + canvas (wasm32)
-    │   └── gl/            blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
+    │   ├── gl/            blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
+    │   └── wgpu/          blood3d.host.web.wgpu servicio WebGPU real ejecutable desde wasm
     └── headless/          blood3d.host.headless APP: CLI de render y assets (no es host de la biblioteca)
 
 bindings/                                         FFI fuera del núcleo: draco, basisu

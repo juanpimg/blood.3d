@@ -347,6 +347,13 @@ Own `x^y` in f32: deterministic and within 4 ULP on the documented domain.
 exponent is NaN and a negative base with an integer exponent keeps the
 sign of the odd case.
 
+Fixed exponents used by BRDF/shading take deterministic fast paths:
+exact exponentiation by squaring (or `sqrt` / reciprocal) in f64 on the
+exactly widened f32 base, narrowed once. Every path skips `log_f64` and
+`exp_f64`, keeps the same special cases as `pow_generic` and stays within
+1 ULP of the f64 oracle and of `pow_generic`. Non-finite bases stay on the
+generic path so `±inf` signs and zeros are bit-identical.
+
 ### `pub fn mathdet.sin(x: f32) -> f32`
 
 Own `sin(x)` in f32: deterministic and within 2 ULP on `[-2pi, 2pi]`.

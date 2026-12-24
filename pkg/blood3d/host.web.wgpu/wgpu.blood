@@ -1,0 +1,82 @@
+namespace blood3d.host.web.wgpu
+
+/// The WebGPU calls the wasm replay needs, as `extern service` functions.
+///
+/// Each `fn` becomes one `wgpu_*` import of the wasm module, implemented by
+/// `bench/browser/wgpu-host.js` with the real WebGPU API (`requestAdapter`,
+/// `requestDevice`, buffers, WGSL shader modules, render pipelines, bind groups,
+/// command encoders, render passes, `submit`, `copyTextureToBuffer`/`mapAsync`
+/// readback and `timestamp-query` when the adapter offers it).
+///
+/// Slices are passed as `(ptr, len)` in elements into the module's memory; the
+/// host rebuilds its views on every call because `memory.grow` invalidates them.
+/// Handles are 1-based `u32` ids minted by JavaScript; `0` always means failure.
+/// `u64` return values (`frame_time_ns`) arrive in JavaScript as `BigInt`.
+/// All WebGPU work is asynchronous on the host side: the caller yields to the
+/// JS event loop (`await host.wgpu_sync(session)` and `await
+/// host.wgpu_readback_ready(session)`) between the wasm calls that need a
+/// completed submission or a mapped readback buffer.
+extern service Wgpu {
+    /// Creates a WebGPU session on the canvas and its offscreen colour/depth
+    /// targets. Returns a 1-based session id (`0` on failure or no adapter).
+    fn create_session(width: u32, height: u32) -> u32 = "wgpu_create_session";
+    /// Releases every GPU resource of `session`.
+    fn destroy_session(session: u32) = "wgpu_destroy_session";
+    /// Writes the little-endian adapter/device info record into `out`:
+    /// 24-byte header (status, feature flags, is_fallback, vendor_len,
+    /// architecture_len, description_len as `u32`s) followed by the UTF-8
+    /// vendor, architecture and description strings in that order.
+    /// Returns the number of bytes written (`0` when `out` is too small).
+    fn device_info(out: [u8]) -> u32 = "wgpu_device_info";
+    /// Compiles the WGSL source `wgsl` into a shader module under logical `id`.
+    /// Returns a 1-based handle, reusing the cached module on identical content.
+    fn create_shader(session: u32, id: u32, wgsl: [u8]) -> u32 = "wgpu_create_shader";
+    /// Creates a render pipeline under logical `id` from `shader` (1-based).
+    /// `vertex_stride` is the byte stride of vertex slot 0 (12, 24 or 32);
+    /// `instanced = 1` adds the 64-byte per-instance mat4 slot 1.
+    /// Returns a 1-based handle (`0` on validation failure).
+    fn create_pipeline(session: u32, id: u32, shader: u32, vertex_stride: u32,
+                       instanced: u32) -> u32 = "wgpu_create_pipeline";
+    /// Creates a GPU buffer under logical `id` and uploads `data`.
+    /// `usage` is a bitmask: 1 = VERTEX, 2 = INDEX, 4 = UNIFORM, 8 = INSTANCE.
+    /// Returns a 1-based handle (`0` on failure).
+    fn create_buffer(session: u32, id: u32, usage: u32, data: [u8]) -> u32 = "wgpu_create_buffer";
+    /// Updates `[offset, offset + data.len())` bytes of `buffer` in place via
+    /// `queue.writeBuffer`. Returns `1` on success, `0` otherwise.
+    fn write_buffer(session: u32, buffer: u32, offset: u32, data: [u8]) -> u32 = "wgpu_write_buffer";
+    /// Creates a bind group for `pipeline`'s group 0 with `buffer` at binding 0.
+    /// Returns a 1-based handle (`0` when the pipeline declares no bindings).
+    fn bind_uniform(session: u32, pipeline: u32, buffer: u32) -> u32 = "wgpu_bind_uniform";
+    /// Begins a render pass on the offscreen colour target, clearing to
+    /// `(r, g, b, a)` and clearing depth to `1.0`. Returns `1` on success.
+    fn begin_frame(session: u32, r: f32, g: f32, b: f32, a: f32) -> u32 = "wgpu_begin_frame";
+    /// Sets the pass state for the next `draw`: pipeline, vertex buffer, index
+    /// buffer, optional instance buffer (`0` = none) and optional bind group
+    /// (`0` = none).
+    fn bind(session: u32, pipeline: u32, vertex: u32, index: u32,
+            instances: u32, bind_group: u32) = "wgpu_bind";
+    /// Issues `drawIndexed(index_count, instance_count, index_start, 0, 0)`.
+    fn draw(session: u32, index_count: u32, index_start: u32,
+            instance_count: u32) = "wgpu_draw";
+    /// Ends the pass, copies the colour target to the canvas, submits the
+    /// command buffer and opens a validation error scope for the next sync.
+    /// Returns `1` on success, `0` on failure.
+    fn end_frame(session: u32) -> u32 = "wgpu_end_frame";
+    /// Enqueues `copyTextureToBuffer` for the last offscreen colour target and
+    /// starts `mapAsync`. Returns `1` when accepted, `0` otherwise.
+    fn begin_readback(session: u32) -> u32 = "wgpu_begin_readback";
+    /// Copies `width * height * 4` RGBA/BGRA bytes from the mapped readback
+    /// buffer into `out` and unmaps it. Returns bytes written (`0` if not ready).
+    fn read_pixels(session: u32, out: [u8]) -> u32 = "wgpu_read_pixels";
+    /// Duration of the last completed frame in nanoseconds: `timestamp-query`
+    /// GPU time when available, else CPU wall time of submit +
+    /// `onSubmittedWorkDone`.
+    fn frame_time_ns(session: u32) -> u64 = "wgpu_frame_time_ns";
+    /// Source of `frame_time_ns`: `0` = none, `1` = timestamp-query, `2` = CPU.
+    fn timer_source(session: u32) -> u32 = "wgpu_timer_source";
+    /// Copies the last host or validation error message (UTF-8) into `out`.
+    /// Returns bytes written (`0` when there was no error).
+    fn last_error(out: [u8]) -> u32 = "wgpu_last_error";
+    /// Number of draws issued in the last frame.
+    fn draw_calls(session: u32) -> u32 = "wgpu_draw_calls";
+}

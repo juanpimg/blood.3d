@@ -13,7 +13,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.assets` | [`docs/llms-full/blood3d.assets.md`](llms-full/blood3d.assets.md) | 57 | 9839 |
 | `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 23 | 7349 |
 | `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 63 | 12945 |
-| `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 80 | 13999 |
+| `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 80 | 14420 |
 | `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 50 | 11942 |
 | `blood3d.geometry` | [`docs/llms-full/blood3d.geometry.md`](llms-full/blood3d.geometry.md) | 228 | 41709 |
 | `blood3d.host.native` | [`docs/llms-full/blood3d.host.native.md`](llms-full/blood3d.host.native.md) | 7 | 2569 |
@@ -21,6 +21,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.host.web.audio` | [`docs/llms-full/blood3d.host.web.audio.md`](llms-full/blood3d.host.web.audio.md) | 5 | 1630 |
 | `blood3d.host.web.dom` | [`docs/llms-full/blood3d.host.web.dom.md`](llms-full/blood3d.host.web.dom.md) | 16 | 3957 |
 | `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 32 | 10021 |
+| `blood3d.host.web.wgpu` | [`docs/llms-full/blood3d.host.web.wgpu.md`](llms-full/blood3d.host.web.wgpu.md) | 20 | 4539 |
 | `blood3d.host.web.xr` | [`docs/llms-full/blood3d.host.web.xr.md`](llms-full/blood3d.host.web.xr.md) | 13 | 3370 |
 | `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 33 | 8536 |
 | `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 94 | 22355 |
@@ -52,3 +53,4 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `web_probe` | [`docs/llms-full/web_probe.md`](llms-full/web_probe.md) | 3 | 1213 |
 | `web_scene` | [`docs/llms-full/web_scene.md`](llms-full/web_scene.md) | 5 | 1947 |
 | `web_shadow` | [`docs/llms-full/web_shadow.md`](llms-full/web_shadow.md) | 2 | 1088 |
+| `web_wgpu` | [`docs/llms-full/web_wgpu.md`](llms-full/web_wgpu.md) | 10 | 2201 |

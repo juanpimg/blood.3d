@@ -1,0 +1,296 @@
+namespace blood3d.host.web.wgpu
+
+/// Byte length of the fixed header of `Wgpu.device_info`.
+pub const WGPU_INFO_HEADER_BYTES: u64 = 24u64
+
+/// Usage bits accepted by `Wgpu.create_buffer`.
+pub const WGPU_USAGE_VERTEX: u32 = 1u32
+/// Index buffer usage bit.
+pub const WGPU_USAGE_INDEX: u32 = 2u32
+/// Uniform buffer usage bit.
+pub const WGPU_USAGE_UNIFORM: u32 = 4u32
+/// Per-instance vertex buffer usage bit.
+pub const WGPU_USAGE_INSTANCE: u32 = 8u32
+
+/// WGSL shader for a lit quad: 8 floats/vertex (position, normal, UV),
+/// a `view_proj` uniform at group 0 binding 0, no instance stream.
+pub const WGSL_LIT: str = """
+struct VP { m: mat4x4f };
+@group(0) @binding(0) var<uniform> vp: VP;
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) normal: vec3f,
+};
+@vertex fn vs(
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv: vec2f) -> VSOut {
+    var o: VSOut;
+    o.normal = normal;
+    o.pos = vp.m * vec4f(position, 1.0);
+    return o;
+}
+@fragment fn fs(i: VSOut) -> @location(0) vec4f {
+    let n = normalize(i.normal);
+    let ndl = max(dot(n, normalize(vec3f(0.25, 0.45, 0.85))), 0.0);
+    return vec4f(clamp(vec3f(0.95, 0.72, 0.30) * (0.25 + ndl), vec3f(0.0), vec3f(1.0)), 1.0);
+}
+"""
+
+/// WGSL shader for an instanced lit quad: the same uniform plus a 64-byte
+/// per-instance `mat4x4f` in vertex slot 1 (locations 3..6).
+pub const WGSL_LIT_INSTANCED: str = """
+struct VP { m: mat4x4f };
+@group(0) @binding(0) var<uniform> vp: VP;
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) normal: vec3f,
+};
+@vertex fn vs(
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv: vec2f,
+    @location(3) c0: vec4f,
+    @location(4) c1: vec4f,
+    @location(5) c2: vec4f,
+    @location(6) c3: vec4f) -> VSOut {
+    let model = mat4x4f(c0, c1, c2, c3);
+    var o: VSOut;
+    o.normal = (model * vec4f(normal, 0.0)).xyz;
+    o.pos = vp.m * model * vec4f(position, 1.0);
+    return o;
+}
+@fragment fn fs(i: VSOut) -> @location(0) vec4f {
+    let n = normalize(i.normal);
+    let ndl = max(dot(n, normalize(vec3f(0.25, 0.45, 0.85))), 0.0);
+    return vec4f(clamp(vec3f(0.95, 0.72, 0.30) * (0.25 + ndl), vec3f(0.0), vec3f(1.0)), 1.0);
+}
+"""
+
+/// Minimal WGSL shader for a solid-colour triangle: 3 floats/vertex, no
+/// bind group and no instance stream.
+pub const WGSL_SOLID: str = """
+@vertex fn vs(@location(0) position: vec3f) -> @builtin(position) vec4f {
+    return vec4f(position, 1.0);
+}
+@fragment fn fs() -> @location(0) vec4f {
+    return vec4f(0.92, 0.78, 0.32, 1.0);
+}
+"""
+
+/// Adapter and device description decoded from `Wgpu.device_info`.
+@derive(Eq, Show)
+pub struct WgpuDeviceInfo {
+    /// True when an adapter and device were created.
+    pub available: bool
+    /// Bit 0 = `timestamp-query` enabled on the device.
+    pub features: u32
+    /// True when the adapter is a software fallback.
+    pub is_fallback: bool
+    /// `adapter.info.vendor`.
+    pub vendor: str
+    /// `adapter.info.architecture`.
+    pub architecture: str
+    /// `adapter.info.description` (or `adapter.info.device`).
+    pub description: str
+}
+
+/// Decodes the little-endian record written by `wgpu_device_info`.
+///
+/// Returns `.None` on a short header, a truncated body or invalid UTF-8, so a
+/// broken host cannot silently produce an empty adapter description.
+pub fn parse_device_info(bytes: [u8]) -> Option<WgpuDeviceInfo> {
+    if bytes.len() < WGPU_INFO_HEADER_BYTES { return .None }
+    let status = read_u32(bytes, 0u64)
+    let features = read_u32(bytes, 4u64)
+    let fallback = read_u32(bytes, 8u64)
+    let vlen = read_u32(bytes, 12u64).to_u64()
+    let alen = read_u32(bytes, 16u64).to_u64()
+    let dlen = read_u32(bytes, 20u64).to_u64()
+    let total = WGPU_INFO_HEADER_BYTES + vlen + alen + dlen
+    if bytes.len() < total { return .None }
+    let vs = WGPU_INFO_HEADER_BYTES
+    let as_ = vs + vlen
+    let ds = as_ + alen
+    let vendor: Result<str, std.Malformed> = try { std.text.from_utf8_slice(bytes[vs..as_])? }
+    let arch: Result<str, std.Malformed> = try { std.text.from_utf8_slice(bytes[as_..ds])? }
+    let desc: Result<str, std.Malformed> = try { std.text.from_utf8_slice(bytes[ds..total])? }
+    if vendor is .Err(_) || arch is .Err(_) || desc is .Err(_) { return .None }
+    .Some(WgpuDeviceInfo {
+        available: status != 0u32,
+        features,
+        is_fallback: fallback != 0u32,
+        vendor: match vendor { .Ok(v) => v, .Err(_) => "" },
+        architecture: match arch { .Ok(v) => v, .Err(_) => "" },
+        description: match desc { .Ok(v) => v, .Err(_) => "" },
+    })
+}
+
+/// Reads one little-endian `u32` from `bytes` at `off`.
+fn read_u32(bytes: [u8], off: u64) -> u32 {
+    (bytes[off].to_u32())
+        | (bytes[off + 1u64].to_u32() << 8u32)
+        | (bytes[off + 2u64].to_u32() << 16u32)
+        | (bytes[off + 3u64].to_u32() << 24u32)
+}
+
+/// What one WebGPU frame did, as the benchmark reports it.
+@derive(Copy, Eq, Show)
+pub struct WgpuStats {
+    /// Draw calls issued.
+    pub draws: u32
+    /// Triangles submitted.
+    pub triangles: u32
+    /// Duration of the last completed frame in ns.
+    pub frame_time_ns: u64
+    /// `0` = none, `1` = timestamp-query, `2` = CPU wall clock.
+    pub timer_source: u32
+}
+
+/// 1-based JS handles a `GpuCommand` tape replays against.
+@derive(Copy, Eq, Show)
+pub struct WgpuBindings {
+    /// Render pipeline handle.
+    pub pipeline: u32
+    /// Vertex buffer handle.
+    pub vertex: u32
+    /// Index buffer handle.
+    pub index: u32
+    /// Instance buffer handle (`0` when unused).
+    pub instance: u32
+    /// Bind group handle for group 0 (`0` when unused).
+    pub bind_group: u32
+}
+
+/// A deterministic frame description built without a GPU device.
+@derive(Eq)
+pub struct WgpuFrame {
+    /// Clear colour `(r, g, b, a)`.
+    pub clear: [f32; 4]
+    /// Command tape in submission order.
+    pub commands: Vec<blood3d.render.gpu.GpuCommand>
+}
+
+/// An empty frame with the dark clear used by the browser harnesses.
+pub fn WgpuFrame.new() -> WgpuFrame {
+    WgpuFrame {
+        clear: [0.05f32, 0.06f32, 0.09f32, 1.0f32],
+        commands: Vec.new(),
+    }
+}
+
+/// Builds a frame from a validated `WebGpuSubmission`, preserving its order.
+pub fn WgpuFrame.from_submission(sub: blood3d.render.gpu.WebGpuSubmission,
+                                 clear: [f32; 4]) -> WgpuFrame {
+    let commands: Vec<blood3d.render.gpu.GpuCommand> = Vec.new()
+    let i = 0u64
+    while i < sub.commands.len() {
+        commands.push(sub.commands[i])
+        i += 1u64
+    }
+    WgpuFrame { clear, commands }
+}
+
+/// Counts `(draws, triangles)` in a `GpuCommand` tape.
+///
+/// Non-instanced indexed draws consume `index_count / 3` triangles; instanced
+/// draws multiply by `instances`, matching `WebGpuSubmission.instances`.
+pub fn count_tape(cmds: [blood3d.render.gpu.GpuCommand]) -> (u32, u32) {
+    let draws = 0u32
+    let triangles = 0u32
+    let i = 0u64
+    while i < cmds.len() {
+        match cmds[i] {
+            .DrawIndexed { index_count, instances, .. } => {
+                let inst = if instances == 0u32 { 1u32 } else { instances }
+                draws += 1u32
+                triangles += (index_count / 3u32) * inst
+            }
+            _ => { }
+        }
+        i += 1u64
+    }
+    (draws, triangles)
+}
+
+/// Uploads a `[f32]` view as little-endian bytes into the module's memory.
+pub fn floats_bytes(xs: [f32]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(xs.len() * 4u64)
+    let i = 0u64
+    while i < xs.len() {
+        let bits = std.f32.to_bits(xs[i])
+        out.push((bits & 0xFFu32).to_u8())
+        out.push(((bits >> 8u32) & 0xFFu32).to_u8())
+        out.push(((bits >> 16u32) & 0xFFu32).to_u8())
+        out.push(((bits >> 24u32) & 0xFFu32).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+/// Uploads a `[u32]` view as little-endian bytes.
+pub fn u32_bytes(xs: [u32]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(xs.len() * 4u64)
+    let i = 0u64
+    while i < xs.len() {
+        let v = xs[i]
+        out.push((v & 0xFFu32).to_u8())
+        out.push(((v >> 8u32) & 0xFFu32).to_u8())
+        out.push(((v >> 16u32) & 0xFFu32).to_u8())
+        out.push(((v >> 24u32) & 0xFFu32).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+/// Uploads a `str` (WGSL source or diagnostic text) as UTF-8 bytes.
+pub fn str_bytes(s: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(s.len())
+    let i = 0u64
+    while i < s.len() {
+        out.push(s.byte(i))
+        i += 1u64
+    }
+    out
+}
+
+/// Replays `frame` through `Wgpu` using the 1-based `bindings` handles.
+///
+/// Binds the handles once before the pass and emits each `DrawIndexed` in tape
+/// order. Returns the draw and triangle counts plus the last measured frame
+/// duration; on `begin_frame` or `end_frame` failure draws and triangles are 0.
+pub fn replay(session: u32, frame: WgpuFrame, bindings: WgpuBindings)
+    -> WgpuStats needs { Wgpu } {
+    let counts = count_tape(frame.commands.view_of())
+    if Wgpu.begin_frame(session, frame.clear[0u64], frame.clear[1u64],
+                        frame.clear[2u64], frame.clear[3u64]) == 0u32 {
+        return WgpuStats {
+            draws: 0u32, triangles: 0u32,
+            frame_time_ns: Wgpu.frame_time_ns(session),
+            timer_source: Wgpu.timer_source(session),
+        }
+    }
+    // The instance stream (when present) stays bound for the whole pass: an
+    // instanced pipeline expects vertex slot 1 even when `instance_count == 1`.
+    Wgpu.bind(session, bindings.pipeline, bindings.vertex, bindings.index,
+              bindings.instance, bindings.bind_group)
+    let i = 0u64
+    while i < frame.commands.len() {
+        match frame.commands[i] {
+            .DrawIndexed { index_count, index_start, instances } => {
+                Wgpu.draw(session, index_count, index_start, instances)
+            }
+            _ => { }
+        }
+        i += 1u64
+    }
+    let ok = Wgpu.end_frame(session)
+    let draws = if ok == 0u32 { 0u32 } else { counts.0 }
+    let triangles = if ok == 0u32 { 0u32 } else { counts.1 }
+    WgpuStats {
+        draws,
+        triangles,
+        frame_time_ns: Wgpu.frame_time_ns(session),
+        timer_source: Wgpu.timer_source(session),
+    }
+}

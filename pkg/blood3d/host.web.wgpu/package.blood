@@ -1,0 +1,10 @@
+Package {
+    name: "blood3d.host.web.wgpu"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["wgpu_*"]
+    }
+    deps: [
+        Dep { name: "blood3d.render.gpu", source: .Path { path: "../render/gpu" } }
+    ]
+}
