@@ -1,0 +1,16 @@
+namespace blood3d.resource
+
+test "c1-03: Data3DTextureDesc, DataArrayTextureDesc and TextureUtils" {
+    let t3d = Data3DTextureDesc { width: 4u32, height: 4u32, depth: 8u32, bytes_per_texel: 4u32 }
+    assert t3d.byte_size() == 512u64
+    assert t3d.offset_of(0u32, 0u32, 1u32) == .Some(64u64)
+    assert t3d.offset_of(4u32, 0u32, 0u32) == .None
+
+    let arr = DataArrayTextureDesc { width: 8u32, height: 8u32, layers: 4u32, bytes_per_texel: 4u32 }
+    assert arr.byte_size() == 1024u64
+    assert arr.layer_offset(2u32) == .Some(512u64)
+    assert arr.layer_offset(4u32) == .None
+
+    assert mip_level_count(16u32, 16u32, 1u32) == 5u32
+    assert texture_byte_length(4u32, 4u32, 1u32, 4u32, true) == (16u64 + 4u64 + 1u64) * 4u64
+}

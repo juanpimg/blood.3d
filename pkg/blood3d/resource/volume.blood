@@ -1,0 +1,84 @@
+namespace blood3d.resource
+
+/// Descriptor for a volumetric 3D texture (`Data3DTexture`).
+@derive(Copy, Eq, Show)
+pub struct Data3DTextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Depth slices in texels.
+    pub depth: u32
+    /// Bytes per texel.
+    pub bytes_per_texel: u32
+}
+
+/// Total resident bytes of a `Data3DTextureDesc`.
+pub fn Data3DTextureDesc.byte_size(d: Data3DTextureDesc) -> u64 {
+    d.width.to_u64() * d.height.to_u64() * d.depth.to_u64() * d.bytes_per_texel.to_u64()
+}
+
+/// Byte offset of texel `(x, y, z)`, or `.None` if out of bounds.
+pub fn Data3DTextureDesc.offset_of(d: Data3DTextureDesc, x: u32, y: u32, z: u32) -> Option<u64> {
+    if x >= d.width || y >= d.height || z >= d.depth { return .None }
+    let idx = (z.to_u64() * d.height.to_u64() + y.to_u64()) * d.width.to_u64() + x.to_u64()
+    .Some(idx * d.bytes_per_texel.to_u64())
+}
+
+/// Descriptor for a layered 2D texture array (`DataArrayTexture`).
+@derive(Copy, Eq, Show)
+pub struct DataArrayTextureDesc {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+    /// Number of 2D layers.
+    pub layers: u32
+    /// Bytes per texel.
+    pub bytes_per_texel: u32
+}
+
+/// Total resident bytes of a `DataArrayTextureDesc`.
+pub fn DataArrayTextureDesc.byte_size(d: DataArrayTextureDesc) -> u64 {
+    d.width.to_u64() * d.height.to_u64() * d.layers.to_u64() * d.bytes_per_texel.to_u64()
+}
+
+/// Byte offset of the start of `layer`, or `.None` out of bounds.
+pub fn DataArrayTextureDesc.layer_offset(d: DataArrayTextureDesc, layer: u32) -> Option<u64> {
+    if layer >= d.layers { return .None }
+    let per_layer = d.width.to_u64() * d.height.to_u64() * d.bytes_per_texel.to_u64()
+    .Some(layer.to_u64() * per_layer)
+}
+
+/// Computes the full mipmap chain level count for a texture (`TextureUtils`).
+pub fn mip_level_count(width: u32, height: u32, depth: u32) -> u32 {
+    let m = if width > height { width } else { height }
+    let max_dim = if depth > m { depth } else { m }
+    if max_dim == 0u32 { return 0u32 }
+    let levels = 1u32
+    let s = max_dim
+    while s > 1u32 {
+        s = s / 2u32
+        levels += 1u32
+    }
+    levels
+}
+
+/// Computes total byte size for a 2D/3D texture including optional full mip chain (`TextureUtils`).
+pub fn texture_byte_length(width: u32, height: u32, depth: u32,
+                           bytes_per_texel: u32, mipmaps: bool) -> u64 {
+    if width == 0u32 || height == 0u32 || depth == 0u32 { return 0u64 }
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let d = depth.to_u64()
+    let bpt = bytes_per_texel.to_u64()
+    let total = w * h * d * bpt
+    if !mipmaps { return total }
+    while w > 1u64 || h > 1u64 || d > 1u64 {
+        w = if w > 1u64 { w / 2u64 } else { 1u64 }
+        h = if h > 1u64 { h / 2u64 } else { 1u64 }
+        d = if d > 1u64 { d / 2u64 } else { 1u64 }
+        total += w * h * d * bpt
+    }
+    total
+}
