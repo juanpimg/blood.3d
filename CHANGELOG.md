@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.1.0-dev (en progreso sobre Blood 0.0.19)
+## 1.0.0 (Blood 0.0.19)
+
+Hito M28 completo. 46 paquetes, 841 tests en verde, 318/318 familias de paridad
+cubiertas, 75 códigos `B3D` registrados sin duplicados, 42 presupuestos
+calibrados o congelados (`bench/calibration.md`), 18 goldens bit-exactos,
+comparativa por píxeles igualados frente a three.js r188 en GPU real
+(`bench/comparison-threejs.md`) y auditoría de corrección cerrada
+(`docs/superpowers/plans/2026-12-24-audit-remediation.md`).
+
+### Cambios de esta versión
 
 ### Núcleo, Escena y Pipeline (M0–M10, M12, M14, C1-01..C1-11)
 - `blood3d.core`: `Handle` (8 B), `StrId` (8 B), `Names`, `Arena`, `CoreError` (`B3D-0001..0014`), `mathdet`, `Clock`, `Timer`, `Box2`, `Cylindrical`, `Spherical`, `Line3`, `SphericalHarmonics3`.

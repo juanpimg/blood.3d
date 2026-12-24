@@ -1,58 +1,92 @@
 # blood.3d
 
-Biblioteca de gráficos 3D en tiempo real escrita en Blood, con paridad
-funcional con three.js (o más), pensada para correr como wasm en el navegador
-(`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin
-asignaciones en el camino caliente y con presupuestos de memoria, tamaño y draw
-calls que la CI hace cumplir.
+[![Blood](https://img.shields.io/badge/Blood-0.0.19-6f42c1)](workspace.blood)
+[![Tests](https://img.shields.io/badge/tests-841%20passing-brightgreen)](bench/calibration.md)
+[![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
+[![Presupuestos](https://img.shields.io/badge/budgets-42%20frozen%20%2B%20calibrated-brightgreen)](bench/budgets.blood)
+[![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-El roadmap completo está en
-[`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md).
+Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.19**, con
+paridad funcional con three.js r188, diseñada para correr como
+`wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS.
+Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
+presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-## Estado
+**M28 · Release 1.0.** Estado completo: 46 paquetes, 841 tests en verde,
+318/318 familias de paridad cubiertas, 42 presupuestos calibrados o congelados,
+18 goldens PNG bit-exactos en `--dev`, `--release` y `--release --guard`.
 
-**M0–M4 completos · M7/M8/M9/M10/M11/M12/M13/M16/M17/M18 en marcha y verificados sin GPU.**
-El motor ya incluye grafo de escena con `SkinStore`/`MorphStore`/`InstanceStore`,
-geometría, materiales, shaders, rasterizador CPU determinista con deformación
-(skinning LBS + morph), planificación GPU (`FrameRecording`, `GpuCommand`,
-`PassGraph`, tonemap/bloom/sRGB y BRDF PBR metallic-roughness), puente wasm↔WebGL2,
-cargador glTF 2.0 (GLB con jerarquía, texturas PNG delegadas al host, skins,
-morphs y animaciones), y `blood3d.animation` (`Clip`, `Track`, `PoseMixer`,
-`Action`, `Crossfade`, `EventMarker`).
-
-Toolchain pinneada: **Blood 0.0.19** (`workspace.blood`).
-
-## Comandos
-
-Requiere Blood 0.0.19 (en la máquina de desarrollo, `~/.blood/bin/blood`, que
-no está en `PATH`).
+## Inicio rápido
 
 ```sh
-blood check                 # typecheck y ownership de todo el workspace
-blood test                  # tests de todos los miembros
-tools/check-repo.sh         # puerta del esqueleto: ficheros, pin de toolchain y blood check
-tools/ai-gates.sh <gate>     # puerta única de IA: check lint test goldens size bench docs no-gpu
+export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.19, no está en PATH por defecto
+blood toolchain install 0.0.19         # si no está instalada
+blood check && blood test
+tools/ai-gates.sh no-gpu               # verificación completa sin GPU
+examples/run.sh --all-native           # ejemplos nativos de punta a punta
 ```
 
-`tools/ai-gates.sh` es la puerta única de IA y está cableada para
-`check`, `lint`, `test`, `goldens`, `size`, `bench`, `docs` y `no-gpu`.
+Renderizar la escena canónica a PNG, o construir el ejemplo wasm con WebGL2:
+
+```sh
+blood run scene_render.main -- dist/scene-render.png 640 360
+blood build examples/web-gltf --emit cdylib --release \
+  --target wasm32-unknown-unknown -o dist/web-gltf.wasm
+```
+
+## Qué incluye
+
+| Área | Capacidades |
+|---|---|
+| **Núcleo** | `Handle`/`StrId` de 8 B, `Arena` generacional, `Names`, `mathdet`, `Clock`, geometría matemática determinista |
+| **Escena** | grafo denso con generaciones, TRS/cámaras/luces, LOD, niebla, `ParticleSystem`, `Skin`/`Morph`/`Instance`, audio espacial |
+| **Geometría y materiales** | 11 builders, curvas, extrusión, `#include`-free `ShaderLib`, `MaterialKind` cerrado, PBR metallic-roughness |
+| **Render CPU** | clipping homogéneo, perspectiva-correcta, texturas, blending, sombras (PCF/VSM/CSM), `RenderList` de 56 B, 0 allocs/draw |
+| **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 real desde wasm y planificador WebGPU |
+| **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, multi-primitiva), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
+| **Interacción y depuración** | picking con BVH SAH, 9 controles de cámara, `Stats`, `InspectorSnapshot`, helpers de línea |
+| **Hosts y herramientas** | puente wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks y comparativa |
+
+## Rendimiento medido
+
+Mismo `grid.glb` (300 cubos, textura PNG embebida), misma cámara y **58 344
+píxeles dibujados en ambos motores**, 640×360, 30 frames:
+
+| Backend | blood.3d | three.js r188 | Draws |
+|---|---:|---:|---:|
+| **Intel Iris Xe (Mesa)** | **0,80 ms** | 1,50 ms | 1 vs 300 |
+| **NVIDIA RTX 4060 (WebGPU)** | **0,10 ms** | — | 1 |
+| SwiftShader WebGL2 | 0,60–0,70 ms | 3,60–3,80 ms | 1 vs 300 |
+
+`examples/web-gltf.wasm`: 91 798 B brotli con el servicio WebGL2 completo;
+`dist/wasm-smoke.wasm`: 5 804 B brotli. Todas las cifras, comandos y actas en
+[`bench/comparison-threejs.md`](bench/comparison-threejs.md) y
+[`bench/calibration.md`](bench/calibration.md).
 
 ## Mapa del repositorio
 
 ```text
-docs/            roadmap, planes y documentación (arquitectura, determinismo, rendimiento, layouts, llms.txt)
-tools/           puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/     paquetes de la biblioteca (core, scene, resource, geometry, material, shader,
-                 render, render.cpu, render.gpu, host.web, host.web.gl, loaders.gltf,
-                 animation, pick, controls, debug, spikes, testing)
-bench/           presupuestos, baselines, calibración y comparativa vs three.js
-examples/        apps nativas y wasm (wasm-smoke, core-probe, data-smoke, geometry-gallery,
-                 scene-render, web-probe, web-scene, web-many, web-instanced, web-shadow, web-gltf)
-bindings/        FFI fuera del núcleo (aún no existe)
+AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
+README.md            este fichero
+LICENSE / NOTICE     MIT
+pkg/blood3d/         46 paquetes: core, scene, geometry, material, shader, render,
+                     render.cpu, render.gpu, render.post, loaders, host.web,
+                     host.native, animation, assets, controls, debug, pick, ...
+pkg/bindings/        FFI opcional (basisu, draco)
+examples/            16 apps nativas y wasm (ver examples/INDEX.md)
+bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
+tools/               puertas deterministas de CI y generadores de documentación
+docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
+                     guía de migración, llms.txt y docs/llms-full/
 ```
 
-La documentación de arquitectura empieza en
-[`docs/architecture.md`](docs/architecture.md).
+## Documentación
+
+- [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md)
+- [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
+- [Paridad con three.js](docs/parity-inventory.md) · [Guía de migración](docs/migration-threejs.md)
+- [Índice para IA](docs/llms.txt) y [API generada](docs/llms-full.txt)
+- [Recetas de tareas](docs/ai-recipes.md) · [Contribuir](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## Licencia
 

@@ -5,7 +5,7 @@ name: ci
 
 on:
   push:
-    branches: [main, m0-foundation]
+    branches: [main]
   pull_request:
 
 permissions:

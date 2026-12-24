@@ -7,17 +7,16 @@ fichero es el mapa y las reglas que valen en todo el workspace.
 ## Qué es blood.3d
 
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.19, con
-paridad funcional con three.js (o más). Corre como wasm en el navegador
+paridad funcional con three.js r188. Corre como wasm en el navegador
 (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin
-asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
-draw calls que la CI hace cumplir.
+asignaciones en el camino caliente, determinismo bit-exacto y 42 presupuestos
+`B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M4 · Pipeline CPU completo, `RenderList` y escena
-canónica**: el grafo de escena se renderiza entero en software, con clipping
-homogéneo, interpolación perspectiva-correcta, texturas, blending y orden
-determinista. Sobre eso, los datos de render (M2), el contrato `render` (M3) y
-los helpers de depuración (M14). Todavía no hay backend GPU (`M7–M11`) ni
-loaders (`M15–M21`).
+El proyecto está en **M28 · Release 1.0**: 46 paquetes, 841 tests verdes,
+318/318 familias de paridad cubiertas, 31 presupuestos congelados y 11
+calibrados, backend WebGL2 real desde wasm, replay WebGPU sobre adaptador real
+y comparativa por píxeles igualados frente a three.js r188
+(`bench/comparison-threejs.md`).
 
 El roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
@@ -26,46 +25,31 @@ El roadmap completo (29 hitos) está en
 
 ```text
 AGENTS.md            este fichero (≤ 300 líneas)
-README.md            qué es el proyecto
-docs/                roadmap, planes y documentación (arquitectura, determinismo,
-                     rendimiento, layouts, contrato GPU, errores B3D, ai-eval);
-                     docs/llms.txt y docs/llms-full/ son la API generada
-tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (core, scene, resource, geometry,
-                     material, shader, render, render.cpu, pick, controls,
-                     debug, spikes, testing)
-bench/               presupuestos B-*, baselines, calibración y hardware
-examples/wasm-smoke  app wasm mínima (compilación + size gate)
-examples/data-smoke      app nativa: recursos, geometría, materiales, cámara, luz
-examples/geometry-gallery app nativa: todos los builders y utilidades
-bindings/            FFI fuera del núcleo (aún no existe)
+README.md            portada, inicio rápido y estado
+docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
+                     paridad, errores B3D, migration-threejs, llms.txt y llms-full/
+tools/               puertas deterministas de CI, generadores y arnés de medición
+pkg/blood3d/         46 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/bindings/        FFI opcional: basisu, draco
+examples/            16 apps nativas y wasm (índice en examples/INDEX.md)
+bench/               presupuestos B-*, baselines, calibración y comparativa web
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)
-size-budget.json     techos de tamaño por artefacto
+size-budget.json     techos brotli enforceables por tools/size-check.sh
 blood-lint.json      config de lint del workspace
 ```
 
-Paquetes y su `AGENTS.md`:
+Paquetes principales y su `AGENTS.md`:
 
 | Paquete | Qué es |
 |---|---|
-| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `mathdet`, `MathUtils`, `Clock`, `Timer` |
-| `pkg/blood3d/scene` | grafo de escena (`NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`) + cámara, frustum y luces |
-| `pkg/blood3d/resource` | memoria CPU de buffers y texturas con `MemoryBudget` y `ResourceStore` |
-| `pkg/blood3d/geometry` | geometría indexada: `Geometry`, 11 builders, utils, curvas, instancing |
-| `pkg/blood3d/material` | `MaterialKind` cerrado, `Material`, `Color` lineal, `MaterialExtStore` |
-| `pkg/blood3d/shader` | `Uniform`/`UniformsGroup` con layout WGSL sobre `pkg/shader` |
-| `pkg/blood3d/render` | contrato de render + `RenderList`, `DrawItem` de 56 B, claves y frustum |
-| `pkg/blood3d/render/cpu` | opcional: pipeline CPU completo (clip, raster, texturas, blend, escena) |
-| `pkg/blood3d/pick` | raycast: `PickIndex` explícito, Möller–Trumbore, `PickHit` |
-| `pkg/blood3d/controls` | estado puro de cámara: `Orbit`, `FirstPerson` |
-| `pkg/blood3d/debug` | helpers de depuración como datos (`axes`, `grid`, `box_edges`, `arrow`) |
-| `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
-| `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
-| `bench` | herramienta nativa: presupuestos y comparador de baselines |
-| `examples/wasm-smoke` | app wasm mínima del núcleo |
-| `examples/data-smoke` | app nativa que verifica los datos de M2 sin GPU |
-| `examples/geometry-gallery` | app nativa que recorre todos los builders sin render |
+| `core`, `scene`, `resource`, `geometry`, `material`, `shader` | núcleo puro: handles, grafo, memoria, builders, materiales, uniforms |
+| `render`, `render/cpu`, `render/gpu`, `render/post` | `RenderList` (56 B), raster determinista, `GpuCommand`/`PassGraph`, post-proceso |
+| `loaders/gltf`, `loaders/formats`, `loaders/textures`, `assets` | glTF 2.0 con streaming por ventanas, OBJ/PLY/STL/FBX/USD, texturas, LRU |
+| `host.web`, `host.web.*`, `host.native`, `bindings.*` | puentes wasm↔JS, backend nativo y FFI opcional C++ |
+| `animation`, `assets`, `controls`, `debug`, `pick` | clips/IK, caché LRU, 9 controles, helpers, BVH SAH |
+| `spikes`, `testing` | test-only: spikes 0.0.19, escena canónica, goldens y bench |
+| `bench`, `examples/*` | herramienta de presupuestos y aplicaciones de verificación |
 
 ## Toolchain
 
