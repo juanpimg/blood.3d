@@ -1,0 +1,95 @@
+namespace blood3d.loaders.formats
+
+/// Parses a binary or ASCII STL mesh (M21, `LD-07`).
+///
+/// Binary STL is identified strictly by exact byte length (`84 + 50 * tris`)
+/// rather than trusting the `"solid"` prefix, which some binary exporters emit.
+pub fn parse_stl(bytes: [u8]) -> LoadedMesh fails { FormatError } {
+    if bytes.len() >= 84u64 {
+        let tri_count = u32_le(bytes, 80u64).to_u64()
+        let expected = 84u64 + tri_count * 50u64
+        if bytes.len() == expected {
+            return parse_stl_binary(bytes, tri_count)
+        }
+    }
+    let text = std.text.from_utf8_slice(bytes) catch { _ =>
+        fail FormatError.BadHeader { offset: 0u64 }
+    }
+    if text.contains("solid") && text.contains("facet") {
+        return parse_stl_ascii(text)?
+    }
+    if bytes.len() >= 84u64 {
+        let tri_count = u32_le(bytes, 80u64).to_u64()
+        fail FormatError.Truncated { wanted: 84u64 + tri_count * 50u64, available: bytes.len() }
+    }
+    fail FormatError.Truncated { wanted: 84u64, available: bytes.len() }
+}
+
+fn parse_stl_binary(bytes: [u8], tri_count: u64) -> LoadedMesh {
+    let positions: Vec<f32> = Vec.with_capacity(tri_count * 9u64)
+    let normals: Vec<f32> = Vec.with_capacity(tri_count * 9u64)
+    let indices: Vec<u32> = Vec.with_capacity(tri_count * 3u64)
+    let i = 0u64
+    while i < tri_count {
+        let base = 84u64 + i * 50u64
+        let nx = f32_le(bytes, base)
+        let ny = f32_le(bytes, base + 4u64)
+        let nz = f32_le(bytes, base + 8u64)
+        let v = 0u64
+        while v < 3u64 {
+            let vb = base + 12u64 + v * 12u64
+            positions.push(f32_le(bytes, vb))
+            positions.push(f32_le(bytes, vb + 4u64))
+            positions.push(f32_le(bytes, vb + 8u64))
+            normals.push(nx); normals.push(ny); normals.push(nz)
+            indices.push((i * 3u64 + v).to_u32())
+            v += 1u64
+        }
+        i += 1u64
+    }
+    LoadedMesh {
+        positions: move positions,
+        normals: move normals,
+        uvs: Vec.new(),
+        colors: Vec.new(),
+        indices: move indices,
+    }
+}
+
+fn parse_stl_ascii(text: str) -> LoadedMesh fails { FormatError } {
+    let positions: Vec<f32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let cur_n = [0.0f32, 0.0f32, 1.0f32]
+    let lines = split_lines(text)
+    let li = 0u64
+    while li < lines.len() {
+        let toks = split_ws(lines[li])
+        if toks.len() >= 5u64 && toks[0u64] == "facet" && toks[1u64] == "normal" {
+            cur_n = [
+                parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li },
+                parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li },
+                parse_f32_ascii(toks[4u64]) ?? fail FormatError.InvalidData { offset: li },
+            ]
+        } else if toks.len() >= 4u64 && toks[0u64] == "vertex" {
+            let x = parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li }
+            let y = parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li }
+            let z = parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li }
+            let id = (positions.len() / 3u64).to_u32()
+            positions.push(x); positions.push(y); positions.push(z)
+            normals.push(cur_n[0u64]); normals.push(cur_n[1u64]); normals.push(cur_n[2u64])
+            indices.push(id)
+        }
+        li += 1u64
+    }
+    if indices.len() % 3u64 != 0u64 {
+        fail FormatError.InvalidData { offset: lines.len() }
+    }
+    LoadedMesh {
+        positions: move positions,
+        normals: move normals,
+        uvs: Vec.new(),
+        colors: Vec.new(),
+        indices: move indices,
+    }
+}

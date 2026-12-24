@@ -1,0 +1,155 @@
+namespace blood3d.loaders.formats
+
+/// Resolves an OBJ index (1-based positive or negative relative to `count`)
+/// into a 0-based index.
+fn resolve_obj_index(tok: str, count: u64, offset: u64) -> u64 fails { FormatError } {
+    let raw = parse_i64_ascii(tok) ?? fail FormatError.InvalidData { offset }
+    if raw == 0i64 { fail FormatError.InvalidData { offset } }
+    let idx = if raw > 0i64 { raw - 1i64 } else { count.to_i64() + raw }
+    if idx < 0i64 || idx.to_u64() >= count {
+        fail FormatError.InvalidData { offset }
+    }
+    idx.to_u64()
+}
+
+/// Parses a Wavefront OBJ document (`v`, `vn`, `vt`, `f` tri/quad/n-gon fan).
+///
+/// Produces one unshared vertex per face corner when normals or UVs are
+/// present so mixed attribute indices always stay exact.
+pub fn parse_obj(text: str) -> LoadedMesh fails { FormatError } {
+    let raw_pos: Vec<f32> = Vec.new()
+    let raw_nrm: Vec<f32> = Vec.new()
+    let raw_uv: Vec<f32> = Vec.new()
+    let out_pos: Vec<f32> = Vec.new()
+    let out_nrm: Vec<f32> = Vec.new()
+    let out_uv: Vec<f32> = Vec.new()
+    let out_idx: Vec<u32> = Vec.new()
+
+    let lines = split_lines(text)
+    let li = 0u64
+    while li < lines.len() {
+        let toks = split_ws(lines[li])
+        if toks.len() > 0u64 {
+            let head = toks[0u64]
+            if head == "v" {
+                if toks.len() < 4u64 { fail FormatError.InvalidData { offset: li } }
+                let x = parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li }
+                let y = parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li }
+                let z = parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li }
+                raw_pos.push(x); raw_pos.push(y); raw_pos.push(z)
+            } else if head == "vn" {
+                if toks.len() < 4u64 { fail FormatError.InvalidData { offset: li } }
+                let x = parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li }
+                let y = parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li }
+                let z = parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li }
+                raw_nrm.push(x); raw_nrm.push(y); raw_nrm.push(z)
+            } else if head == "vt" {
+                if toks.len() < 3u64 { fail FormatError.InvalidData { offset: li } }
+                let u = parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li }
+                let v = parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li }
+                raw_uv.push(u); raw_uv.push(v)
+            } else if head == "f" {
+                if toks.len() < 4u64 { fail FormatError.InvalidData { offset: li } }
+                let corner_start = (out_pos.len() / 3u64).to_u32()
+                let corners = toks.len() - 1u64
+                let ci = 0u64
+                while ci < corners {
+                    let parts = split_byte(toks[ci + 1u64], 47u8) // '/'
+                    let vi = resolve_obj_index(parts[0u64], raw_pos.len() / 3u64, li)?
+                    out_pos.push(raw_pos[vi * 3u64])
+                    out_pos.push(raw_pos[vi * 3u64 + 1u64])
+                    out_pos.push(raw_pos[vi * 3u64 + 2u64])
+                    if parts.len() >= 2u64 && parts[1u64].len() > 0u64 {
+                        let ti = resolve_obj_index(parts[1u64], raw_uv.len() / 2u64, li)?
+                        out_uv.push(raw_uv[ti * 2u64])
+                        out_uv.push(raw_uv[ti * 2u64 + 1u64])
+                    } else if raw_uv.len() > 0u64 {
+                        out_uv.push(0.0f32); out_uv.push(0.0f32)
+                    }
+                    if parts.len() >= 3u64 && parts[2u64].len() > 0u64 {
+                        let ni = resolve_obj_index(parts[2u64], raw_nrm.len() / 3u64, li)?
+                        out_nrm.push(raw_nrm[ni * 3u64])
+                        out_nrm.push(raw_nrm[ni * 3u64 + 1u64])
+                        out_nrm.push(raw_nrm[ni * 3u64 + 2u64])
+                    } else if raw_nrm.len() > 0u64 {
+                        out_nrm.push(0.0f32); out_nrm.push(1.0f32); out_nrm.push(0.0f32)
+                    }
+                    ci += 1u64
+                }
+                // Fan triangulate (0, k, k+1) for quads and n-gons.
+                let k = 1u64
+                while k + 1u64 < corners {
+                    out_idx.push(corner_start)
+                    out_idx.push(corner_start + k.to_u32())
+                    out_idx.push(corner_start + (k + 1u64).to_u32())
+                    k += 1u64
+                }
+            }
+        }
+        li += 1u64
+    }
+    LoadedMesh {
+        positions: move out_pos,
+        normals: move out_nrm,
+        uvs: move out_uv,
+        colors: Vec.new(),
+        indices: move out_idx,
+    }
+}
+
+/// Parses Wavefront MTL material definitions (`newmtl`, `Ka`, `Kd`, `Ks`, `d`).
+pub fn parse_mtl(text: str) -> Vec<LoadedMaterial> fails { FormatError } {
+    let out: Vec<LoadedMaterial> = Vec.new()
+    let has_current = false
+    let cur = LoadedMaterial {
+        name: "",
+        ambient: [0.0f32, 0.0f32, 0.0f32],
+        diffuse: [0.8f32, 0.8f32, 0.8f32],
+        specular: [0.0f32, 0.0f32, 0.0f32],
+        opacity: 1.0f32,
+    }
+    let lines = split_lines(text)
+    let li = 0u64
+    while li < lines.len() {
+        let toks = split_ws(lines[li])
+        if toks.len() > 0u64 {
+            let head = toks[0u64]
+            if head == "newmtl" {
+                if has_current { out.push(cur) }
+                let name = if toks.len() >= 2u64 { toks[1u64].clone() } else { "" }
+                cur = LoadedMaterial {
+                    name,
+                    ambient: [0.0f32, 0.0f32, 0.0f32],
+                    diffuse: [0.8f32, 0.8f32, 0.8f32],
+                    specular: [0.0f32, 0.0f32, 0.0f32],
+                    opacity: 1.0f32,
+                }
+                has_current = true
+            } else if has_current && head == "Ka" && toks.len() >= 4u64 {
+                cur.ambient = [
+                    parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li },
+                ]
+            } else if has_current && head == "Kd" && toks.len() >= 4u64 {
+                cur.diffuse = [
+                    parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li },
+                ]
+            } else if has_current && head == "Ks" && toks.len() >= 4u64 {
+                cur.specular = [
+                    parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[2u64]) ?? fail FormatError.InvalidData { offset: li },
+                    parse_f32_ascii(toks[3u64]) ?? fail FormatError.InvalidData { offset: li },
+                ]
+            } else if has_current && (head == "d" || head == "Tr") && toks.len() >= 2u64 {
+                let v = parse_f32_ascii(toks[1u64]) ?? fail FormatError.InvalidData { offset: li }
+                cur.opacity = if head == "Tr" { 1.0f32 - v } else { v }
+            }
+        }
+        li += 1u64
+    }
+    if has_current { out.push(cur) }
+    out
+}
