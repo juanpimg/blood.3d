@@ -120,3 +120,36 @@ test "gltf: a nested node composes its parent's transform" {
         assert std.f32.abs(w1.x_axis.x - 1.0f32) < 0.0001f32
     }
 }
+
+test "gltf: decoded world translations match the generator's grid" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes)?
+        // 300 cubes in 20 columns, step 1.6, centred on the origin. The first
+        // cube is nested under a group at +10x scaled by 2, so its x is
+        // 10 + 2 * (-9.5 * 1.6); the rest are plain grid positions.
+        assert g.draws.len() == 300u64
+        let w0 = g.draws[0u64].world.w_axis
+        assert std.f32.abs(w0.x - (10.0f32 - 30.4f32)) < 0.001f32
+        // Cube 1 is at column 1: (-9.5 + 1) * 1.6 = -13.6 in x, row 0 in z.
+        let w1 = g.draws[1u64].world.w_axis
+        assert std.f32.abs(w1.x + 13.6f32) < 0.001f32
+        // The scale column is identity for the plain cubes and 2 for cube 0.
+        assert std.f32.abs(g.draws[1u64].world.x_axis.x - 1.0f32) < 0.001f32
+        assert std.f32.abs(g.draws[0u64].world.x_axis.x - 2.0f32) < 0.001f32
+        // Every cube has a distinct position: no two share w_axis.
+        let dup = 0u64
+        let i = 0u64
+        while i < 300u64 {
+            let a = g.draws[i].world.w_axis
+            let j = i + 1u64
+            while j < 300u64 {
+                let b = g.draws[j].world.w_axis
+                if a.x == b.x && a.z == b.z { dup += 1u64 }
+                j += 1u64
+            }
+            i += 1u64
+        }
+        assert dup == 0u64
+    }
+}

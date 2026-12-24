@@ -278,21 +278,40 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
-### Primera comparación de asset válida (los dos motores dibujan)
+### Comparación de asset con píxeles idénticos
 
-Mismo `grid.glb`, **misma cámara fija** (`eye (18,14,22)`, target origen, fov
-0,9 rad), 640x360, 30 frames:
+Mismo `grid.glb`, **misma view-projection** (`bench/browser/cam.js`) y la misma
+cobertura verificada, 640x360, 30 frames:
 
 | Motor | p50 | p95 | Draws | Píxeles dibujados | ns por píxel |
 |---|---:|---:|---:|---:|---:|
-| **blood.3d** | **2,50 ms** | 2,90 ms | **1** | 35 383 | 70,7 |
-| three.js | 3,40 ms | 4,10 ms | 300 | 58 362 | 58,2 |
+| **blood.3d** | **2,50 ms** | 2,60 ms | **1** | **58 362** | 42,8 |
+| three.js | 3,50 ms | 4,30 ms | 300 | **58 362** | 60,0 |
 
-**blood.3d gana en tiempo de reloj (2,50 vs 3,40 ms), pero cubre 1,65× menos
-píxeles.** Por píxel, three.js es un ~18 % más eficiente (58,2 vs 70,7 ns). Con
-coberturas distintas no se puede afirmar que uno dibuje más rápido que el otro:
-lo que se puede afirmar es que **blood.3d emite 1 draw donde three.js emite 300
-y acaba antes en reloj**.
+**Con los mismos píxeles y la misma matriz, blood.3d es un 29 % más rápido**
+(2,50 frente a 3,50 ms) y **un 29 % más eficiente por píxel** (42,8 frente a 60,0
+ns). Es la primera fila del documento en la que las dos partes dibujan
+exactamente lo mismo.
+
+Lo que la sostiene: 1 `drawElementsInstanced` frente a 300 `drawElements`, con la
+geometría subida una vez y el frame cacheado en el host.
+
+### La causa de la cobertura: el stride del vértice
+
+La cobertura distinta no era la cámara ni el culling. Era el **stride**:
+
+- `blood3d.loaders.gltf` emite **8 `f32` por vértice** (posición, normal, UV): 32 B.
+- El shader instanciado lee posición y normal con stride **24 B**.
+
+Con stride 24 sobre datos de 32 B, cada vértice de la GPU mezclaba la normal con
+la UV del vértice anterior: los 300 cubos salían **deformados**, y por eso se
+cubrían menos píxeles con la misma matriz. Corregido empaquetando solo los seis
+floats que el shader lee, **las dos páginas dan exactamente 58 362 píxeles**.
+
+Y una lección de validación: un test que comprueba que las matrices decodificadas
+coinciden con las del generador (traslaciones, escala y ausencia de duplicados)
+pasaba **antes** del arreglo — porque el fallo estaba en el layout del vértice, no
+en la geometría. La puerta que lo cazó fue `lit_pixels`.
 
 **La cobertura ya no depende de la cámara.** Las dos páginas calculan la misma
 matriz con `bench/browser/cam.js` (que reproduce `perspective_rh_zo * look_at_rh`

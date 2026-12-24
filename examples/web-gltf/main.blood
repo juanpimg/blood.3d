@@ -15,9 +15,20 @@ fn frame_of(g: blood3d.loaders.gltf.Gltf, vp: [f32]) -> blood3d.host.web.gl.GlIn
     let f = blood3d.host.web.gl.GlInstancedFrame.new()
     if g.primitives.len() == 0u64 { return f }
     let p = g.primitives[0u64]
+    // The loader emits eight floats per vertex (position, normal, UV); the
+    // instanced shader reads position and normal at a 24-byte stride, so the
+    // UV pair is dropped here. Pushing all eight made every cube deform, which
+    // is what made the coverage differ from three.js.
+    let verts = p.vertices.len() / 8u64
     let i = 0u64
-    while i < p.vertices.len() {
-        f.vertices.push(p.vertices[i])
+    while i < verts {
+        let base = i * 8u64
+        f.vertices.push(p.vertices[base])
+        f.vertices.push(p.vertices[base + 1u64])
+        f.vertices.push(p.vertices[base + 2u64])
+        f.vertices.push(p.vertices[base + 3u64])
+        f.vertices.push(p.vertices[base + 4u64])
+        f.vertices.push(p.vertices[base + 5u64])
         i += 1u64
     }
     let k = 0u64
