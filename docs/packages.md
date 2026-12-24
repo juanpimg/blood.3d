@@ -10,7 +10,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | bindings.draco | pkg/bindings.draco | bindings | nativo | core | — | — |
 | blood3d.animation | pkg/blood3d/animation | núcleo | nativo + wasm | math | math | — |
 | blood3d.assets | pkg/blood3d/assets | núcleo | nativo + wasm | core | blood3d.core | verify |
-| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
+| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math | — |
 | blood3d.controls | pkg/blood3d/controls | núcleo | nativo + wasm | math | math | verify |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |

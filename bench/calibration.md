@@ -56,27 +56,27 @@ suman exactamente los mismos bytes de heap, y ese delta está en
 `B-READBACK` sigue `provisional` (M7): en M3 solo hay readback en capturas y
 tests. `B-BENCH` no se recalibra.
 
-## Deuda: `bench --compare` todavía no compara
+## Resuelta: deuda de `bench --compare` / `CHECKSUM_MISMATCH`
 
-`bench/baselines/m0.json` no se puede comparar con una ejecución nueva:
-`blood bench --compare` valida primero el checksum `ck` de cada benchmark y
-`ck` depende del número de iteraciones que el arnés calibra en cada ejecución
-(`ips` cambia entre corridas). La comparación falla siempre con
+`blood bench --compare` valida literalmente el checksum `ck` del compilador,
+que escala con `ips` (iteraciones por muestra autocalibradas). Por eso dos
+corridas tranquilas del mismo build fallaban con
 `CHECKSUM_MISMATCH ... baseline expected=<ck> got=<ck>`, no por una regresión.
 
-- Evidencia (2026-12-23, `linux-x64`, Blood 0.0.19):
+- Evidencia histórica (2026-12-23, `linux-x64`, Blood 0.0.19):
   `CHECKSUM_MISMATCH blood3d.bench.bench_handle_validate baseline
   expected=334845269 got=167073109`.
-- Fijar el gobernador en `performance` no lo arregla: el checksum no mide
-  frecuencia, mide el contador que el benchmark devuelve, y ese contador escala
-  con las iteraciones. En este entorno no hay sudo sin contraseña para cambiar
-  el gobernador (`powersave`), así que la regeneración del baseline no se pudo
-  intentar en condiciones.
-- Decisión: `B-BENCH` sigue `provisional`; `tools/ci.sh` mide y publica
-  (`bench/baselines/ci.json`) pero **no** finge una puerta de comparación. El
-  paso queda como comentario de deuda hasta que el arnés fije las iteraciones
-  (o compare métricas normalizadas en vez de checksums) y se calibre el
-  baseline en la máquina de referencia.
+- Resolución (Lote 3, 2026-12-24): `tools/bench-baseline.py` normaliza cada
+  `ck` dividiéndolo por `ips` (`ck = raw_ck / ips`, checksum por iteración) y
+  escribe un `Baseline` con `hardware`, `blood`, `blood3d`, `head`, `target` y
+  `entries` en ns/iteración (`f64`), con `rss_bytes = 0` (RSS de proceso
+  demasiado ruidoso). `bench/baselines/m0.json` y `bench/baselines/ci.json`
+  usan ese formato; `blood3d.bench.main -- --compare BASE CAND` compara `hardware`,
+  `blood` y `blood3d` primero, ignora `head`/`ck` como procedencia y aplica la
+  banda de ruido de 250 ‰ más el umbral de +5 % en p95. Protocolo completo en
+  `docs/performance.md`.
+- `B-BENCH` permanece `Calibrado` (no se cambia su techo); la comparación de
+  regresiones se documenta y ejecuta sin falsos positivos por `ips`.
 
 ## M26 · Calibración final de presupuestos CPU y tamaño (2026-12-24)
 
@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 955 tests) | **6,61 s** en caliente (163/955 ejecutados, 792 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 983 tests) | **9,07 s** en caliente (176/983 ejecutados, 807 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -271,7 +271,7 @@ Se restaura el techo original **4 000 → 1 250 ‰** y se promueve a
 ## Acta de optimización · Lote 1 (2026-12-24)
 
 Mediciones en la misma máquina (governor `powersave`, sin GPU dedicada) antes/después del
-Lote 1 de optimización; techos y estados de los 42 presupuestos sin cambios.
+Lote 1 de optimización; techos y estados de los 42 presupuestos de entonces sin cambios (hoy 45).
 
 | Bench / métrica | Antes | Después | Mejora |
 |---|---:|---:|---:|
@@ -282,13 +282,58 @@ Lote 1 de optimización; techos y estados de los 42 presupuestos sin cambios.
 | `bench_shadow_1024` p50 | 105,2 µs | 91,4 µs | **1,15×** |
 | `bench_pick_linear_raycast` vs BVH | 15 590 ns | 160,9 ns | **~97×** |
 | Carga combinada núcleo (strip/sphere/torus/capsule/Names/Uniforms) | 1,212 s | 0,374 s | **~3,2×** |
-| `B-JS-GLUE` (`bench/browser/gl-host.js`) | 20 340 B | 17 206 B | −3 134 B |
+| `B-JS-GLUE` (`bench/browser/gl-host.js`) | 20 340 B | 18 899 B | −1 441 B (31 imports, updates incrementales) |
 | `ci.sh native` | 1m11,3 s | 1m1,6 s | −14 % |
 | `ci.sh wasm` | 2,27 s | 1,23 s | −46 % |
 | `check-docs.sh` | 9,41 s | 1,75 s | ×5,4 |
 | `gen-docs.sh --check` | 7,18 s | 0,60 s | ×12 |
 | `spikes-check.sh` | 6,66 s | 1,77 s | ×3,8 |
+| `render_bands` (fixture 640×360, T1→T4) | 1,27× | 2,08× | binning por bandas |
+| Pase de sombra PCF 3×3 (64×64, mapa 32×32) | — | 115 µs | 0 allocs/copies |
+| Presupuestos `B-*` | 42 | 45 (31+11+3 provisionales) | `B-ALLOC-LIST`, `B-ALLOC-DECODE`, `B-GLUE-LOADER` |
 
 Bit-exactitud: goldens PNG en `--dev`, `--release` y `--release --guard`, `canonical`,
 BLAKE3 de builders `Geometry` y oráculos bit a bit de `compute_normals`, `shade_surface`,
 `srgb_decode_u8`, `rgbe_to_linear`, `PoseMixer` y `pick` lineales vs BVH.
+
+## Acta · Lote 3 (BENCHMARKS/TOOLING/CI, 2026-12-24)
+
+Máquina `linux-x64`, Blood 0.0.19 pinneada, gobernador `powersave`. Tres filas
+nuevas **`.Provisional`** (publicadas, no bloquean CI) y una fila `.Calibrado`
+(`B-READBACK`) con comprobación determinista en `tools/check-budgets.sh`.
+Ningún techo existente cambia: **42 → 45 presupuestos** (31 congelados,
+11 calibrados, 3 provisionales).
+
+| ID | Estado | Medición | Comando exacto | Techo |
+|---|---|---|---|---|
+| `B-ALLOC-LIST` | `.Provisional` | **30 528 B, 8 allocs/iter** (`bench_frame_cpu_submission`) | `blood bench --samples 20 --format=json` → `heap_bytes_per_iter`, `allocs_per_iter` | 40 000 B, 8 allocs |
+| `B-ALLOC-DECODE` | `.Provisional` | **4 copies, 370 allocs, 316 178 B/decode** (`grid.glb`, 15 088 B, ventana 1 MiB) | `blood run blood3d.bench.main -- --measure-decode` | 8 copies, 800 allocs, 600 000 B |
+| `B-GLUE-LOADER` | `.Provisional` | **1 399 B** (`bench/browser/blood-loader.js`) | `wc -c bench/browser/blood-loader.js` | 2 048 B |
+| `B-READBACK` | `.Calibrado` (enforced) | **1 `readPixels` de 1×1 px por frame** en `gl-host.js` y `gl-host-bench.js` | recuento estático de la ruta por frame en `tools/check-budgets.sh` | 1 readback/frame |
+
+`B-ALLOC-DECODE` mide el camino de streaming real (`blood3d.loaders.io.decode_file`)
+sobre una copia temporal de `pkg/blood3d/loaders/gltf/corpus/grid.glb`, tras una
+decodificación de calentamiento; los contadores son `std.perf.heap_allocs()`,
+`std.perf.buffer_copies()` y `std.perf.heap_bytes()` (con el número de draws
+sumado para impedir eliminación de código muerto). Es determinista y no depende
+del reloj.
+
+### Cobertura de filas `.Dura` en `tools/check-budgets.sh`
+
+| Filas | Comprobación |
+|---|---|
+| `B-SW-640`, `B-FRAME-CPU`, `B-SW-SHADOW`, `B-BENCH` | `p95`/`median` ns/iter de `blood bench --samples 20 --format=json` |
+| `B-ALLOC-HOT`, `B-ALLOC-LIST` | `allocs_per_iter`, `buffer_copies_per_iter`, `heap_bytes_per_iter` del JSON de bench |
+| `B-ALLOC-DECODE` | `--measure-decode` (copies, allocs, heap) |
+| `B-ASSET-GLTF`, `B-BVH-MEM` | `blood run gltf_bench.main` |
+| `B-JS-GLUE`, `B-SHADER`, `B-VARIANTS`, `B-GLUE-LOADER`, `B-READBACK` | tamaño, literales GLSL y ruta por-frame de `bench/browser/*` |
+| `B-NATIVE-CORE`, `B-NATIVE-VIEWER`, `B-NATIVE-CLI` | `blood build --release` en KiB |
+| `B-WASM-*` | `tools/size-check.sh` en el carril wasm |
+| `B-SW-MEM` | tests del framebuffer software |
+| `B-START`, `B-TEST-TIME` | arranque en frío y duración de `blood test` (ruido de runner) |
+| `B-SIMD` | **no cableado**: suelo 1000 ‰ frente a ~748–1102 ‰ medidos, margen más estrecho que el ruido entre corridas en CI compartida; publicado como `info:` |
+
+`tools/check-budgets.sh` imprime una línea `ok:` por fila cubierta y falla con
+exit 1 si cualquier fila bloqueante (`.Calibrado`/`.Congelado`) excede su techo;
+las tres filas `.Provisional` se publican y no promueven el estado hasta
+calibrarlas con acta y PR.

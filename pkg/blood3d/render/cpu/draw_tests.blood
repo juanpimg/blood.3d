@@ -661,3 +661,120 @@ test "draw: the DrawStats layout stays a plain counter block" {
     assert s.shaded == 0u64
     assert std.mem.size_of<DrawState>() <= 160u64
 }
+
+/// Comparison of the full DrawStats counter block.
+priv fn same_stats(a: DrawStats, b: DrawStats) -> bool {
+    a.primitives == b.primitives
+        && a.culled == b.culled
+        && a.clipped == b.clipped
+        && a.pieces == b.pieces
+        && a.shaded == b.shaded
+        && a.depth_rejected == b.depth_rejected
+        && a.alpha_rejected == b.alpha_rejected
+}
+
+/// Bit-exact comparison of two framebuffers (color and depth bits).
+priv fn same_draw_fb(a: Framebuffer, b: Framebuffer) -> bool {
+    let ac = a.pixels()
+    let bc = b.pixels()
+    let ad = a.depth_values()
+    let bd = b.depth_values()
+    if ac.len() != bc.len() || ad.len() != bd.len() { return false }
+    for i in 0..ac.len() { if ac[i] != bc[i] { return false } }
+    for i in 0..ad.len() { if ad[i].to_bits() != bd[i].to_bits() { return false } }
+    true
+}
+
+/// Runs one triangle through both the public wrapper and the reusable `_into`
+/// path, asserting bit-identical color, depth and counters.
+priv fn assert_draw_into_matches(mut scratch: ClipScratch, state: DrawState, a: ClipVertex, b: ClipVertex, c: ClipVertex) {
+    let ref_fb = Framebuffer.new(state.viewport.width, state.viewport.height) ?? return
+    ref_fb.clear([0.02f32, 0.03f32, 0.04f32, 1.0f32], 0.8f32)
+    let got_fb = Framebuffer.new(state.viewport.width, state.viewport.height) ?? return
+    got_fb.clear([0.02f32, 0.03f32, 0.04f32, 1.0f32], 0.8f32)
+    let ref_stats = draw_clip_triangle(mut ref_fb, state, [0u8], a, b, c, DrawStats.new())
+    let got_stats = DrawStats.new()
+    draw_clip_triangle_into(mut got_fb, state, [0u8], a, b, c, mut got_stats, mut scratch)
+    assert same_stats(got_stats, ref_stats)
+    assert same_draw_fb(got_fb, ref_fb)
+}
+
+test "draw: draw_clip_triangle_into is bit-exact with the value path" {
+    let state = opaque_state(32u32, 32u32)
+    let scratch = ClipScratch.new()
+    let c = [1.0f32, 0.5f32, 0.25f32]
+    // Inside all planes (including a non-unit w to exercise the perspective divide).
+    let i0 = ClipVertex { x: -0.4f64, y: -0.3f64, z: 0.4f64, w: 1.0f64, color: c, uv: [0.1f32, 0.2f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32; 3], mask: 0u32 }
+    let i1 = ClipVertex { x: 0.5f64, y: -0.2f64, z: 0.6f64, w: 1.5f64, color: c, uv: [0.3f32, 0.4f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32; 3], mask: 0u32 }
+    let i2 = ClipVertex { x: 0.0f64, y: 0.6f64, z: 0.5f64, w: 2.0f64, color: c, uv: [0.5f32, 0.6f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32; 3], mask: 0u32 }
+    assert_draw_into_matches(mut scratch, state, i0, i1, i2)
+    // Fully outside the near plane.
+    assert_draw_into_matches(mut scratch, state,
+        ClipVertex.at(0.0f64, 0.0f64, -1.0f64, 1.0f64),
+        ClipVertex.at(0.5f64, 0.0f64, -0.5f64, 1.0f64),
+        ClipVertex.at(0.0f64, 0.5f64, -0.8f64, 1.0f64))
+    // Fully outside the right plane.
+    assert_draw_into_matches(mut scratch, state,
+        ClipVertex.at(2.0f64, 0.0f64, 0.5f64, 1.0f64),
+        ClipVertex.at(3.0f64, 0.2f64, 0.5f64, 1.0f64),
+        ClipVertex.at(2.5f64, -0.3f64, 0.5f64, 1.0f64))
+    // Crossing the near plane: the fan needs more than three corners.
+    assert_draw_into_matches(mut scratch, state,
+        ClipVertex.at(0.0f64, 0.0f64, -0.5f64, 1.0f64),
+        ClipVertex.at(-0.9f64, -0.9f64, 0.5f64, 1.0f64),
+        ClipVertex.at(0.9f64, -0.9f64, 0.5f64, 1.0f64))
+    // Crossing several planes at once.
+    assert_draw_into_matches(mut scratch, state,
+        ClipVertex.at(10.0f64, 10.0f64, -10.0f64, 1.0f64),
+        ClipVertex.at(-10.0f64, -10.0f64, 10.0f64, 1.0f64),
+        ClipVertex.at(10.0f64, -10.0f64, 10.0f64, 1.0f64))
+    // Guard band: huge clip coordinates.
+    assert_draw_into_matches(mut scratch, state,
+        ClipVertex.at(1e7f64, 1e7f64, 1e7f64, 1e7f64),
+        ClipVertex.at(-1e7f64, -1e7f64, 1e7f64, 1e7f64),
+        ClipVertex.at(0.0f64, 1e7f64, 0.0f64, 1e7f64))
+    // Back-facing inside triangle (exercises the cull counter).
+    assert_draw_into_matches(mut scratch, state, i0, i2, i1)
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn draw_scratch_hot(mut fb: Framebuffer, state: DrawState, mut stats: DrawStats, mut scratch: ClipScratch, a: ClipVertex, b: ClipVertex, c: ClipVertex) {
+    draw_clip_triangle_into(mut fb, state, [0u8], a, b, c, mut stats, mut scratch)
+}
+
+test "draw: the reusable scratch path has zero heap allocations and buffer copies" {
+    let fb = Framebuffer.new(32u32, 32u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(32u32, 32u32)
+    let stats = DrawStats.new()
+    let scratch = ClipScratch.new()
+    let a = ClipVertex.at(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let b = ClipVertex.at(0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = ClipVertex.at(0.0f64, 0.5f64, 0.5f64, 1.0f64)
+    // Front-facing order in window space (Y down).
+    let _ = draw_scratch_hot(mut fb, state, mut stats, mut scratch, a, c, b)
+    let _ = draw_scratch_hot(mut fb, state, mut stats, mut scratch, a, c, b)
+    assert stats.shaded > 0u64
+    assert lit_count(fb) > 0u64
+}
+
+test "draw: draw_geometry and draw_geometry_into are bit-exact with shared scratch" {
+    let g = blood3d.geometry.box(math.Vec3.new(0.5f32, 0.5f32, 0.5f32), 2u32, 2u32, 2u32)
+    let state = opaque_state(48u32, 48u32)
+    // Translate the box across the near plane so clipping produces fan pieces.
+    let stage = VertexStage {
+        model_view_proj: math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, -0.3f32))
+        normal_matrix: math.Mat4.IDENTITY
+        viewport: vp(48u32, 48u32)
+    }
+    let ref_fb = Framebuffer.new(48u32, 48u32) ?? return
+    ref_fb.clear([0.01f32, 0.02f32, 0.03f32, 1.0f32], 0.85f32)
+    let got_fb = Framebuffer.new(48u32, 48u32) ?? return
+    got_fb.clear([0.01f32, 0.02f32, 0.03f32, 1.0f32], 0.85f32)
+    let ref_stats = draw_geometry(mut ref_fb, state, [0u8], g, stage, 0u32, g.index_count(), DrawStats.new())
+    let got_stats = DrawStats.new()
+    let scratch = ClipScratch.new()
+    draw_geometry_into(mut got_fb, state, [0u8], g, stage, 0u32, g.index_count(), mut got_stats, mut scratch)
+    assert same_stats(got_stats, ref_stats)
+    assert same_draw_fb(got_fb, ref_fb)
+}

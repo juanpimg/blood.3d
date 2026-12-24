@@ -21,24 +21,28 @@ pub struct BenchOptions {
     pub runs: u64 = 3u64
 }
 
-/// One measured benchmark: latency percentiles in ns plus the memory and
-/// artifact sizes recorded when it ran.
+/// One measured benchmark: latency percentiles in ns/iteration plus the memory
+/// and artifact sizes recorded when it ran. Times are `f64` so sub-10 ns
+/// micro-benchmarks keep enough precision for a 5 % p95 comparison.
 @derive(std.Json, Eq, Show)
 pub struct BenchEntry {
     /// Benchmark name, unique inside a baseline.
     pub name: str
-    /// Smallest sample of the kept run, in ns.
-    pub min_ns: u64
-    /// Median of the kept run, in ns.
-    pub p50_ns: u64
-    /// 95th percentile of the kept run, in ns.
-    pub p95_ns: u64
-    /// 99th percentile of the kept run, in ns.
-    pub p99_ns: u64
+    /// Smallest sample of the kept run, in ns/iteration.
+    pub min_ns: f64
+    /// Median of the kept run, in ns/iteration.
+    pub p50_ns: f64
+    /// 95th percentile of the kept run, in ns/iteration.
+    pub p95_ns: f64
+    /// 99th percentile of the kept run, in ns/iteration.
+    pub p99_ns: f64
     /// Peak resident set size at the end of the run, in bytes (0 unknown).
     pub rss_bytes: u64 = 0u64
     /// Size of the wasm artifact under test, in bytes (0 not applicable).
     pub wasm_bytes: u64 = 0u64
+    /// Normalized work checksum per iteration (`raw_ck / ips`), 0 when unknown.
+    /// Provenance only: never used as a comparison gate.
+    pub ck: u64 = 0u64
 }
 
 /// A saved set of measurements: the reference a candidate is compared
@@ -53,6 +57,8 @@ pub struct Baseline {
     pub blood: str
     /// blood.3d version.
     pub blood3d: str
+    /// Git HEAD of the build that produced the baseline (provenance only).
+    pub head: str = ""
     /// One entry per benchmark.
     pub entries: Vec<BenchEntry>
 }
@@ -64,15 +70,16 @@ pub struct CompareLimits {
     pub time_permille: u64 = 50u64
     /// Allowed RSS growth.
     pub memory_permille: u64 = 100u64
-    /// Entry spread above which a measurement is too noisy to compare.
-    pub noise_permille: u64 = 100u64
+    /// Entry spread above which a measurement is too noisy to compare:
+    /// 250 ‰ covers tail latency of short micro-benchmarks on shared runners.
+    pub noise_permille: u64 = 250u64
 }
 
 /// One reason a candidate baseline is rejected against a reference one.
 @derive(Eq, Show)
 pub enum Regression {
-    /// p95 time grew past `time_permille`.
-    Time { name: str, base_ns: u64, cand_ns: u64 }
+    /// p95 time grew past `time_permille`, in ns/iteration.
+    Time { name: str, base_ns: f64, cand_ns: f64 }
     /// RSS grew past `memory_permille`.
     Memory { name: str, base_bytes: u64, cand_bytes: u64 }
     /// An entry is too noisy to compare: its spread exceeds `noise_permille`.
@@ -137,13 +144,22 @@ pub fn measure(name: str, options: BenchOptions, wasm_bytes: u64, f: () -> ()) -
     let rss = std.perf.rss_bytes() ?? 0u64
     BenchEntry {
         name: name.clone(),
-        min_ns: best_min,
-        p50_ns: best_p50,
-        p95_ns: best_p95,
-        p99_ns: best_p99,
+        min_ns: best_min.to_f64(),
+        p50_ns: best_p50.to_f64(),
+        p95_ns: best_p95.to_f64(),
+        p99_ns: best_p99.to_f64(),
         rss_bytes: rss,
         wasm_bytes: wasm_bytes,
     }
+}
+
+/// Normalizes the compiler's `ck` by the autocalibrated iterations per sample
+/// (`ips`), producing an ips-invariant per-iteration work checksum. `ips = 0`
+/// divides by 1 instead of trapping. See `docs/performance.md` for the baseline
+/// comparison protocol.
+pub fn normalize_checksum(raw_ck: u64, ips: u64) -> u64 {
+    let denom = if ips == 0u64 { 1u64 } else { ips }
+    raw_ck / denom
 }
 
 /// Relative spread of an entry, in per-mille: `(p95 - p50) * 1000 / p50`.
@@ -151,16 +167,15 @@ pub fn measure(name: str, options: BenchOptions, wasm_bytes: u64, f: () -> ()) -
 /// A spread larger than a comparison's `noise_permille` means the entry is too
 /// noisy to compare. `p50 = 0` divides by 1 and `p95 < p50` counts as 0.
 pub fn BenchEntry.spread_permille(e: BenchEntry) -> u64 {
-    let spread = std.u64.saturating_sub(e.p95_ns, e.p50_ns)
-    let denominator = if e.p50_ns == 0u64 { 1u64 } else { e.p50_ns }
-    std.u64.saturating_mul(spread, MILLE) / denominator
+    let spread = if e.p95_ns > e.p50_ns { e.p95_ns - e.p50_ns } else { 0.0 }
+    let denominator = if e.p50_ns <= 0.0 { 1.0 } else { e.p50_ns }
+    let permille = (spread * MILLE.to_f64()) / denominator
+    if permille < 0.0 { 0u64 } else { permille.to_u64() }
 }
 
-/// Upper bound `base * (1000 + permille) / 1000`, saturating instead of
-/// trapping on absurd inputs.
-fn scaled_limit(base: u64, permille: u64) -> u64 {
-    let numerator = std.u64.saturating_mul(base, std.u64.saturating_add(MILLE, permille))
-    numerator / MILLE
+/// Upper bound `base * (1000 + permille) / 1000`.
+fn scaled_limit(base: f64, permille: u64) -> f64 {
+    base * (MILLE + permille).to_f64() / MILLE.to_f64()
 }
 
 /// First entry named `name`, as a view into `entries`.
@@ -173,12 +188,14 @@ fn find_entry(entries: Vec<BenchEntry>, name: str) -> Option<view BenchEntry> {
 
 /// Compares a candidate baseline against a reference one.
 ///
-/// Different `hardware` short-circuits to a single `.Hardware`. Otherwise every
-/// reference entry is checked by name, in order: a missing candidate entry is
-/// `.MissingMetric`; a spread above `noise_permille` on either side is
-/// `.Noisy`; a p95 above `base * (1 + time_permille/1000)` is `.Time`; and an
-/// RSS above `base * (1 + memory_permille/1000)` is `.Memory`. At most one
-/// regression is reported per entry.
+/// Different `hardware`, `blood` or `blood3d` short-circuits to a single
+/// `.Hardware`. `head` and `Entry.ck` are provenance and never gate the
+/// comparison. Otherwise every reference entry is checked by name, in order: a
+/// missing candidate entry is `.MissingMetric`; a spread above `noise_permille`
+/// (250 ‰ by default) on either side is `.Noisy`; a p95 above
+/// `base * (1 + time_permille/1000)` is `.Time`; and an RSS above
+/// `base * (1 + memory_permille/1000)` is `.Memory`. At most one regression is
+/// reported per entry.
 pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -> Vec<Regression> {
     let out = Vec.new()
     if base.hardware != cand.hardware {
@@ -207,8 +224,9 @@ pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -
                 } else if cand_spread > limits.noise_permille {
                     out.push(Regression.Noisy { name: b.name.clone(), spread_permille: cand_spread })
                 } else if c.p95_ns > scaled_limit(b.p95_ns, limits.time_permille) {
-                    out.push(Regression.Time { name: b.name.clone(), base_ns: b.p95_ns, cand_ns: c.p95_ns })
-                } else if c.rss_bytes > scaled_limit(b.rss_bytes, limits.memory_permille) {
+                    out.push(Regression.Time { name: b.name.clone(),
+                        base_ns: b.p95_ns, cand_ns: c.p95_ns })
+                } else if c.rss_bytes.to_f64() > scaled_limit(b.rss_bytes.to_f64(), limits.memory_permille) {
                     out.push(Regression.Memory { name: b.name.clone(), base_bytes: b.rss_bytes, cand_bytes: c.rss_bytes })
                 }
             }

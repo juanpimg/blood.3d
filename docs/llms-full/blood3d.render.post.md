@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 45 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 51 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -148,6 +148,40 @@ Creates a `RenderPass` descriptor.
 
 ## `pkg/blood3d/render/post/effects.blood`
 
+### `pub const BLOOM_PYRAMID_MAX_LEVELS: u32`
+
+Maximum number of half-resolution levels of a `BloomPyramidScratch`.
+
+### `pub struct BloomPyramidParams`
+
+Parameters for the optional multilevel bloom pyramid.
+
+This is a new optional path: `bloom_pass`, `unreal_bloom_pass` and all goldens
+keep their existing bit-exact output.
+
+**Miembros:**
+
+- `levels`: Number of half-resolution levels (`0..=4`; `3` = 1/2, 1/4, 1/8).
+- `strength`: Additive bloom intensity multiplier.
+- `threshold`: Luminance threshold above which pixels contribute to the pyramid.
+
+### `pub struct BloomPyramidScratch`
+
+Caller-owned scratch buffers of a bloom pyramid, sized for one frame and
+reused every frame without heap allocations.
+
+**Miembros:**
+
+- `bright`: Full-resolution bright-pass extraction.
+- `eighth`: Eighth resolution.
+- `half`: Half resolution (`ceil(w/2) x ceil(h/2)`).
+- `quarter`: Quarter resolution.
+- `sixteenth`: Sixteenth resolution.
+
+### `pub fn BloomPyramidScratch.new(width: u32, height: u32) -> BloomPyramidScratch`
+
+Allocates the pyramid scratch for `width x height` source frames.
+
 ### `pub struct OutlineParams`
 
 Parameters for selection-mask edge outlining (`OutlinePass`).
@@ -176,6 +210,14 @@ Parameters for multi-level `UnrealBloomPass`.
 - `radius`: Kernel blur radius in pixels.
 - `strength`: Additive bloom intensity multiplier.
 - `threshold`: Luminance threshold above which pixels bloom.
+
+### `pub fn bloom_pyramid_pass(src: HdrBuffer, mut dst: HdrBuffer, params: BloomPyramidParams, mut scratch: BloomPyramidScratch)`
+
+Applies bright extraction, a 2x2 downsample pyramid and deterministic
+additive bilinear upsampling into `dst`, reusing caller-owned `scratch`.
+
+`strength == 0` or `levels == 0` copies `src` verbatim (including signed
+zero). Scratch buffers of unexpected dimensions are ignored.
 
 ### `pub fn outline_pass(mask: [u8], width: u32, height: u32, mut dst: HdrBuffer, params: OutlineParams)`
 
@@ -206,6 +248,10 @@ Applies bright extraction, separable box blur, and additive composite onto
 
 With preallocated scratch matching `src`'s dimensions, steady frames perform
 zero heap allocations. Buffers of a different size are ignored.
+
+### `pub fn unreal_bloom_pyramid(src: HdrBuffer, mut dst: HdrBuffer, params: BloomPyramidParams)`
+
+Convenience form of `bloom_pyramid_pass` that allocates its scratch.
 
 ## `pkg/blood3d/render/post/p2_p3_passes.blood`
 

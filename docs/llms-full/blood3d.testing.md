@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/testing/AGENTS.md](../../pkg/blood3d/testing/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 74 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 75 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/testing/bench.blood`
 
@@ -30,31 +30,36 @@ against, with the machine and toolchain versions that produced it.
 - `blood3d`: blood.3d version.
 - `entries`: One entry per benchmark.
 - `hardware`: Machine description; two different ones are never compared.
+- `head`: Git HEAD of the build that produced the baseline (provenance only).
 - `version`: Schema version of the file.
 
 ### `pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -> Vec<Regression>`
 
 Compares a candidate baseline against a reference one.
 
-Different `hardware` short-circuits to a single `.Hardware`. Otherwise every
-reference entry is checked by name, in order: a missing candidate entry is
-`.MissingMetric`; a spread above `noise_permille` on either side is
-`.Noisy`; a p95 above `base * (1 + time_permille/1000)` is `.Time`; and an
-RSS above `base * (1 + memory_permille/1000)` is `.Memory`. At most one
-regression is reported per entry.
+Different `hardware`, `blood` or `blood3d` short-circuits to a single
+`.Hardware`. `head` and `Entry.ck` are provenance and never gate the
+comparison. Otherwise every reference entry is checked by name, in order: a
+missing candidate entry is `.MissingMetric`; a spread above `noise_permille`
+(250 ‰ by default) on either side is `.Noisy`; a p95 above
+`base * (1 + time_permille/1000)` is `.Time`; and an RSS above
+`base * (1 + memory_permille/1000)` is `.Memory`. At most one regression is
+reported per entry.
 
 ### `pub struct BenchEntry`
 
-One measured benchmark: latency percentiles in ns plus the memory and
-artifact sizes recorded when it ran.
+One measured benchmark: latency percentiles in ns/iteration plus the memory
+and artifact sizes recorded when it ran. Times are `f64` so sub-10 ns
+micro-benchmarks keep enough precision for a 5 % p95 comparison.
 
 **Miembros:**
 
-- `min_ns`: Smallest sample of the kept run, in ns.
+- `ck`: Normalized work checksum per iteration (`raw_ck / ips`), 0 when unknown. Provenance only: never used as a comparison gate.
+- `min_ns`: Smallest sample of the kept run, in ns/iteration.
 - `name`: Benchmark name, unique inside a baseline.
-- `p50_ns`: Median of the kept run, in ns.
-- `p95_ns`: 95th percentile of the kept run, in ns.
-- `p99_ns`: 99th percentile of the kept run, in ns.
+- `p50_ns`: Median of the kept run, in ns/iteration.
+- `p95_ns`: 95th percentile of the kept run, in ns/iteration.
+- `p99_ns`: 99th percentile of the kept run, in ns/iteration.
 - `rss_bytes`: Peak resident set size at the end of the run, in bytes (0 unknown).
 - `wasm_bytes`: Size of the wasm artifact under test, in bytes (0 not applicable).
 
@@ -86,7 +91,7 @@ Tolerance of a baseline comparison, in per-mille (50 = 5 %).
 **Miembros:**
 
 - `memory_permille`: Allowed RSS growth.
-- `noise_permille`: Entry spread above which a measurement is too noisy to compare.
+- `noise_permille`: Entry spread above which a measurement is too noisy to compare: 250 ‰ covers tail latency of short micro-benchmarks on shared runners.
 - `time_permille`: Allowed p95 time growth.
 
 ### `pub enum Regression`
@@ -99,7 +104,7 @@ One reason a candidate baseline is rejected against a reference one.
 - `Memory`: RSS grew past `memory_permille`.
 - `MissingMetric`: The candidate has no entry with that name.
 - `Noisy`: An entry is too noisy to compare: its spread exceeds `noise_permille`.
-- `Time`: p95 time grew past `time_permille`.
+- `Time`: p95 time grew past `time_permille`, in ns/iteration.
 
 ### `pub fn measure(name: str, options: BenchOptions, wasm_bytes: u64, f: () -> ()) -> BenchEntry`
 
@@ -109,6 +114,13 @@ Runs `warmup` untimed iterations, then `runs` runs of `samples` samples
 each; every run is sorted and the one with the smallest p95 is kept.
 `rss_bytes` is the process RSS at the end (0 when unavailable) and
 `wasm_bytes` is copied into the entry as given.
+
+### `pub fn normalize_checksum(raw_ck: u64, ips: u64) -> u64`
+
+Normalizes the compiler's `ck` by the autocalibrated iterations per sample
+(`ips`), producing an ips-invariant per-iteration work checksum. `ips = 0`
+divides by 1 instead of trapping. See `docs/performance.md` for the baseline
+comparison protocol.
 
 ### `pub fn percentile(sorted_ns: [u64], q: u64) -> u64`
 

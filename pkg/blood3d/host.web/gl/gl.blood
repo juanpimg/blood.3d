@@ -84,6 +84,17 @@ extern service Gl {
     /// `0 = program`, `1 = array buffer`, `2 = index buffer`,
     /// `3 = instance buffer`, `4 = texture`, `5 = depth target`.
     fn map_resource(session: u32, kind: u32, id: u32) -> u32 = "gl_map_resource";
+    /// Updates `[offset, offset + data.len())` bytes of a resident buffer in
+    /// place via `bufferSubData`. `kind` is `1 = array`, `2 = index`,
+    /// `3 = instance`; `id` is Blood's 0-based logical id. Returns `1` on
+    /// success, `0` if the session, resource or range is invalid.
+    fn update_buffer(session: u32, kind: u32, id: u32, offset: u32,
+                     data: [u8]) -> u32 = "gl_update_buffer";
+    /// Updates the `w x h` RGBA8 rectangle at `(x, y)` of a resident texture
+    /// in place via `texSubImage2D`. `id` is Blood's 0-based logical id and
+    /// `data` holds `w * h * 4` bytes. Returns `1` on success, `0` otherwise.
+    fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,
+                      data: [u8]) -> u32 = "gl_update_texture";
 }
 
 /// What one WebGL2 frame did, as the benchmark reports it.

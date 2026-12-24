@@ -1,9 +1,9 @@
 # blood.3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.19-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-955%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-983%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
-[![Presupuestos](https://img.shields.io/badge/budgets-42%20frozen%20%2B%20calibrated-brightgreen)](bench/budgets.blood)
+[![Presupuestos](https://img.shields.io/badge/budgets-45%20total%20%2B%203%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.19**, con
@@ -12,9 +12,10 @@ paridad funcional con three.js r188, diseñada para correr como
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 45 paquetes, 955 tests en verde,
-318/318 familias de paridad cubiertas, 42 presupuestos calibrados o congelados,
-18 goldens PNG bit-exactos en `--dev`, `--release` y `--release --guard`.
+**M28 · Release 1.0.** Estado completo: 45 paquetes, 983 tests en verde,
+318/318 familias de paridad cubiertas, 45 presupuestos (31 congelados, 11
+calibrados y 3 provisionales de hot paths), 18 goldens PNG bit-exactos en
+`--dev`, `--release` y `--release --guard`.
 
 ## Inicio rápido
 

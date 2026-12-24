@@ -96,3 +96,217 @@ test "band: slots_resolve reproduces the full framebuffer and sums stats" {
     assert stats.alpha_rejected == 18u64
     assert stats.skipped == 21u64
 }
+
+/// A deterministic multi-draw scene spanning all four bands: three small boxes
+/// at different heights, a big floor plane crossing every band and a second
+/// pass of overlapping geometry to exercise the depth buffer.
+priv struct BinFixture {
+    scene: blood3d.scene.Scene
+    geos: blood3d.geometry.GeometryStore
+    mats: blood3d.material.MaterialStore
+    texs: blood3d.resource.ResourceStore
+    list: blood3d.render.RenderList
+    camera: SceneCamera
+    options: SceneRenderOptions
+}
+
+priv fn bin_fixture(w: u32, h: u32) -> BinFixture {
+    let scene = blood3d.scene.Scene.new(11u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let geos = blood3d.geometry.GeometryStore.new()
+    let mats = blood3d.material.MaterialStore.new()
+    let draws = SceneDraws.new()
+    let gbox = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.new(0.5f32, 0.5f32, 0.5f32), 1u32, 1u32, 1u32))
+    let gplane = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.plane(6.0f32, 6.0f32, 1u32, 1u32))
+    let cols = [
+        blood3d.material.Color { r: 0.9f32, g: 0.2f32, b: 0.1f32 }
+        blood3d.material.Color { r: 0.1f32, g: 0.8f32, b: 0.3f32 }
+        blood3d.material.Color { r: 0.2f32, g: 0.3f32, b: 0.9f32 }
+        blood3d.material.Color { r: 0.6f32, g: 0.6f32, b: 0.6f32 }
+    ]
+    let y_pos = [1.6f32, 0.0f32, -1.6f32]
+    let x_pos = [-1.2f32, 0.3f32, 1.1f32]
+    let i = 0u64
+    while i < 3u64 {
+        let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(cols[i]))
+        let node = blood3d.scene.Scene.add_mesh(mut scene, root, "box",
+            blood3d.scene.NodeDesc { local: blood3d.scene.Trs.from_translation(math.Vec3.new(x_pos[i], y_pos[i], 0.0f32)) }) ?? break
+        draws.bind(node, gbox, mid)
+        i += 1u64
+    }
+    let floor_mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(cols[3u64]))
+    let floor_node = blood3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs { translation: math.Vec3.new(0.0f32, 0.0f32, -0.8f32), rotation: math.Quat.IDENTITY, scale: math.Vec3.ONE } }) ?? return BinFixture {
+            scene, geos, mats, texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+            list: blood3d.render.RenderList.new(11u64),
+            camera: SceneCamera.perspective(0.9f32, w.to_f32() / h.to_f32(), 0.1f32, 100.0f32, [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32]),
+            options: SceneRenderOptions.new()
+        }
+    draws.bind(floor_node, gplane, floor_mid)
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let camera = SceneCamera.perspective(0.9f32, w.to_f32() / h.to_f32(), 0.1f32, 100.0f32, [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let list = blood3d.render.RenderList.new(11u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, camera, ListOptions {})
+    BinFixture {
+        scene, geos, mats, texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        list, camera, options: SceneRenderOptions.new()
+    }
+}
+
+/// `render_bands` with binned draws must match the sequential `render_list`
+/// byte for byte (color and depth) for every band count, and preserve the
+/// per-band draw counters of the full list.
+test "band: binned render_bands is byte-identical to render_list for 1..4 bands" {
+    let w = 64u32
+    let h = 64u32
+    let f = bin_fixture(w, h)
+    assert f.list.len() == 4u64
+    let serial = Framebuffer.new(w, h) ?? return
+    serial.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let sstats = render_list(mut serial, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options, SceneStats.new())
+    assert sstats.fragments > 0u64
+    provide { std.tasks.PoolTasks } {
+        let count = 1u32
+        while count <= 4u32 {
+            let slots = band_slots(w, h, count) ?? return
+            slots_clear(mut slots, [0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+            render_bands(mut slots, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options)
+            let resolved = Framebuffer.new(w, h) ?? return
+            resolved.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+            let stats = slots_resolve(mut slots, mut resolved)
+            assert same_fb(serial, resolved)
+            assert stats.draws == f.list.len() * count.to_u64()
+            assert stats.items == f.list.len() * count.to_u64()
+            assert stats.fragments == sstats.fragments
+            assert stats.depth_rejected == sstats.depth_rejected
+            count += 1u32
+        }
+    }
+}
+
+/// Bins must respect `row_origin`: a draw that straddles two bands lands in
+/// both, while a draw wholly inside one band is assigned only there.
+test "band: projected_y_range bounds every vertex of a draw" {
+    let scene = blood3d.scene.Scene.new(3u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let node = blood3d.scene.Scene.add_mesh(mut scene, root, "box", blood3d.scene.NodeDesc {}) ?? return
+    let geos = blood3d.geometry.GeometryStore.new()
+    let g = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let camera = SceneCamera.perspective(0.9f32, 1.0f32, 0.1f32, 100.0f32, [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let n = match scene.node(node) { .Some(v) => v, .None => return }
+    let geo = match geos.get(g) { .Some(v) => v, .None => return }
+    let mvp = math.Mat4.mul(camera.view_proj, n.world())
+    let viewport = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(64u32, 64u32))
+    let stage = VertexStage { model_view_proj: mvp, normal_matrix: math.Mat4.IDENTITY, viewport }
+    let range = projected_y_range(geo, stage, 0u32, 36u32, 2.0f64)
+    assert range[0u64] < range[1u64]
+    assert range[0u64] >= 0.0f64 && range[1u64] <= 64.0f64
+}
+
+/// A larger deterministic scene for the band-parallel benchmark: 48 shaded
+/// boxes spread over the frame plus a full-screen floor, ~10k triangles.
+priv fn bands_bench_fixture(w: u32, h: u32) -> BinFixture {
+    let scene = blood3d.scene.Scene.new(49u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let geos = blood3d.geometry.GeometryStore.new()
+    let mats = blood3d.material.MaterialStore.new()
+    let draws = SceneDraws.new()
+    let gbox = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.new(0.4f32, 0.4f32, 0.4f32), 4u32, 4u32, 4u32))
+    let gplane = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.plane(8.0f32, 6.0f32, 2u32, 2u32))
+    let i = 0u64
+    while i < 48u64 {
+        let col = blood3d.material.Color { r: (0.15f32 + 0.7f32 * (i.to_f32() / 48.0f32)), g: 0.4f32, b: 0.7f32 }
+        let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(col))
+        let x = -2.8f32 + 0.8f32 * (i % 8u64).to_f32()
+        let y = -1.5f32 + 0.6f32 * (i / 8u64).to_f32()
+        let node = blood3d.scene.Scene.add_mesh(mut scene, root, "box",
+            blood3d.scene.NodeDesc { local: blood3d.scene.Trs.from_translation(math.Vec3.new(x, y, 0.0f32)) }) ?? break
+        draws.bind(node, gbox, mid)
+        i += 1u64
+    }
+    let floor_mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 0.2f32, g: 0.2f32, b: 0.25f32 }))
+    let floor_node = blood3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs { translation: math.Vec3.new(0.0f32, 0.0f32, -1.0f32), rotation: math.Quat.IDENTITY, scale: math.Vec3.ONE } }) ?? return BinFixture {
+            scene, geos, mats, texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+            list: blood3d.render.RenderList.new(49u64),
+            camera: SceneCamera.perspective(0.9f32, w.to_f32() / h.to_f32(), 0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32]),
+            options: SceneRenderOptions.new()
+        }
+    draws.bind(floor_node, gplane, floor_mid)
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let camera = SceneCamera.perspective(0.9f32, w.to_f32() / h.to_f32(), 0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let list = blood3d.render.RenderList.new(49u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, camera, ListOptions {})
+    BinFixture {
+        scene, geos, mats, texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        list, camera, options: SceneRenderOptions.new()
+    }
+}
+
+/// Measures one binned band-parallel frame (best of three) on the 640x360
+/// fixture, printing the milliseconds and returning the shaded count so the
+/// work cannot be eliminated. `BLOOD_THREADS` controls the worker width.
+test "band: binned render_bands on the 640x360 fixture" {
+    let w = 640u32
+    let h = 360u32
+    let f = bands_bench_fixture(w, h)
+    assert f.list.len() == 49u64
+    let slots = band_slots(w, h, 4u32) ?? return
+    let dst = Framebuffer.new(w, h) ?? return
+    provide { std.tasks.PoolTasks } {
+        slots_clear(mut slots, [0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+        let _ = render_bands(mut slots, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options)
+        let best = 0u64
+        let fragments = 0u64
+        let k = 0u32
+        while k < 3u32 {
+            slots_clear(mut slots, [0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+            let t0 = std.perf.now_ns()
+            render_bands(mut slots, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options)
+            let dt = std.perf.now_ns() - t0
+            if best == 0u64 || dt < best { best = dt }
+            let st = slots_resolve(mut slots, mut dst)
+            fragments = st.fragments
+            k += 1u32
+        }
+        dbg(best / 1_000_000u64)
+        assert fragments > 0u64
+    }
+}
+
+/// Bins must be ordered subsequences of the list and may only contain draws
+/// whose projected y span intersects the band's rows.
+test "band: band_bins assigns each draw to intersecting bands in list order" {
+    let w = 64u32
+    let h = 64u32
+    let f = bin_fixture(w, h)
+    let slots = band_slots(w, h, 4u32) ?? return
+    let (bins, valid, skipped) = band_bins(4u64, slots.view_of(), f.list, f.scene, f.geos, f.mats, f.camera, f.options)
+    assert bins.len() == 4u64
+    assert valid == f.list.len()
+    assert skipped == 0u64
+    let b = 0u64
+    while b < 4u64 {
+        let band = bins[b]
+        let slot = slots[b]
+        let lo = slot.y0.to_f64() - 1.0f64
+        let hi = (slot.y0 + slot.fb.height()).to_f64() + 1.0f64
+        let prev = 0u64
+        let k = 0u64
+        while k < band.len() {
+            let item = band.get(k) ?? return
+            assert item.node.index >= prev
+            prev = item.node.index.to_u64()
+            let g = match f.geos.get(blood3d.geometry.GeometryId { h: item.geometry }) { .Some(v) => v, .None => return }
+            let n = match f.scene.node(blood3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) { .Some(v) => v, .None => return }
+            let mvp = math.Mat4.mul(f.camera.view_proj, n.world())
+            let vp = blood3d.render.Viewport { x: 0u32, y: 0u32, width: w, height: h }
+            let stage = VertexStage { model_view_proj: mvp, normal_matrix: math.Mat4.IDENTITY, viewport: vp }
+            let range = projected_y_range(g, stage, item.index_start, item.index_count, 2.0f64)
+            assert range[0u64] <= hi && range[1u64] >= lo
+            k += 1u64
+        }
+        b += 1u64
+    }
+}

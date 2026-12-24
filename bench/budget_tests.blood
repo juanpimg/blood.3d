@@ -8,11 +8,12 @@ fn primary(id: str) -> Option<u64> {
     if find(BUDGETS, id) is .Some(b) { .Some(b.primary) } else { .None }
 }
 
-test "budgets: 42 rows with unique ids and a legal state each" {
-    assert BUDGETS.len() == 42
-    for i in 0..42u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
-    // M26 calibrated/froze the CPU and wasm rows with published measurements;
-    // GPU-only and fixture-less rows stay provisional (bench/calibration.md).
+test "budgets: 45 rows with unique ids and a legal state each" {
+    assert BUDGETS.len() == 45
+    for i in 0..45u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
+    // M26 calibrated/froze 42 CPU, size and GPU rows with published
+    // measurements; the three M28 hot-path rows are provisional and do not
+    // block CI (bench/calibration.md).
     let frozen = 0u64
     let calibrated = 0u64
     let provisional = 0u64
@@ -22,9 +23,8 @@ test "budgets: 42 rows with unique ids and a legal state each" {
             .Calibrado => calibrated += 1u64
             .Provisional => provisional += 1u64
         }
-        assert b.state != .Provisional
     }
-    assert frozen == 31u64 && calibrated == 11u64 && provisional == 0u64
+    assert frozen == 31u64 && calibrated == 11u64 && provisional == 3u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 
@@ -35,6 +35,19 @@ test "budgets: exact spot values" {
     assert primary("B-START") == .Some(1200u64)
     assert primary("B-ALLOC-HOT") == .Some(0u64)
     assert primary("B-BENCH") == .Some(1000000u64)
+    assert primary("B-ALLOC-LIST") == .Some(40000u64)
+    assert primary("B-ALLOC-DECODE") == .Some(8u64)
+    assert primary("B-GLUE-LOADER") == .Some(2048u64)
+}
+
+test "budgets: the three M28 rows are provisional" {
+    for id in ["B-ALLOC-LIST", "B-ALLOC-DECODE", "B-GLUE-LOADER"] {
+        if find(BUDGETS, id) is .Some(b) {
+            assert b.state == .Provisional
+            assert b.gate == .Dura
+            assert b.since == "M28"
+        } else { assert false }
+    }
 }
 
 test "budgets: subset over superset is rejected" {

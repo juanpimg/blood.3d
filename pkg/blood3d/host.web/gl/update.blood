@@ -1,0 +1,62 @@
+namespace blood3d.host.web.gl
+
+/// Which resident buffer family an incremental update targets.
+///
+/// The codes match the buffer kinds of `Gl.map_resource`:
+/// `1 = array`, `2 = index`, `3 = instance`.
+@derive(Copy, Eq, Show)
+pub enum GlBufferKind {
+    /// Interleaved vertex buffer (`1`).
+    Array
+    /// Index buffer (`2`).
+    Index
+    /// Per-instance attribute buffer (`3`).
+    Instance
+}
+
+/// The `Gl.map_resource` / `Gl.update_buffer` code of `k`.
+pub fn GlBufferKind.code(k: GlBufferKind) -> u32 {
+    match k {
+        .Array => 1u32,
+        .Index => 2u32,
+        .Instance => 3u32,
+    }
+}
+
+/// Updates `data` at byte `offset` of the resident buffer `id` in `session`.
+///
+/// `id` is Blood's 0-based logical id; the host resolves it to its 1-based
+/// handle and returns `false` when the resource was never created or the range
+/// exceeds the buffer's allocation. The host refreshes its content cache from
+/// a CPU shadow copy, so a later `create_*` with the same id cannot revert the
+/// incremental update through a stale cache hit.
+pub fn update_buffer(session: u32, kind: GlBufferKind, id: u32,
+                     offset: u32, data: [u8]) -> bool needs { Gl } {
+    if session == 0u32 { return false }
+    Gl.update_buffer(session, GlBufferKind.code(kind), id, offset, data) == 1u32
+}
+
+/// Updates `values` at element offset `offset` (in `f32`) of a resident buffer.
+pub fn update_f32_buffer(session: u32, kind: GlBufferKind, id: u32,
+                         offset: u32, values: [f32]) -> bool needs { Gl } {
+    let bytes = floats_bytes(values)
+    update_buffer(session, kind, id, offset * 4u32, bytes.view_of())
+}
+
+/// Updates `values` at element offset `offset` (in `u32`) of a resident buffer.
+pub fn update_u32_buffer(session: u32, kind: GlBufferKind, id: u32,
+                         offset: u32, values: [u32]) -> bool needs { Gl } {
+    let bytes = u32_bytes(values)
+    update_buffer(session, kind, id, offset * 4u32, bytes.view_of())
+}
+
+/// Updates the `w x h` RGBA8 rectangle at `(x, y)` of the resident texture `id`.
+///
+/// `data` must hold at least `w * h * 4` bytes in row-major RGBA8 order and the
+/// rectangle must fit inside the texture created by `Gl.create_texture`.
+/// Returns `false` if the session or texture is missing or the range is invalid.
+pub fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,
+                      data: [u8]) -> bool needs { Gl } {
+    if session == 0u32 || w == 0u32 || h == 0u32 { return false }
+    Gl.update_texture(session, id, x, y, w, h, data) == 1u32
+}

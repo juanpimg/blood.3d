@@ -83,13 +83,16 @@ try {
   const times = [];
   let draws = 0;
   for (let i = 0; i < FRAMES; i++) {
+    glHost.gpuTimer.begin();
     const t0 = performance.now();
     draws = frame();
     times.push(performance.now() - t0);
+    glHost.gpuTimer.end();
   }
   times.sort((a, b) => a - b);
   const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
   const sum = times.reduce((a, b) => a + b, 0);
+  const gpuMs = glHost.gpuTimer.collect();
   const litPixels = verify();
   // Isolation: same buffers, same draw count, three shaders.
   const variants = [
@@ -124,6 +127,7 @@ try {
     mean_ms: +(sum / times.length).toFixed(3),
     p50_ms: +p(0.5).toFixed(3),
     p95_ms: +p(0.95).toFixed(3),
+    gpu_ms: gpuMs === null ? null : +gpuMs.toFixed(3),
     draw_calls: draws,
     gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
   });

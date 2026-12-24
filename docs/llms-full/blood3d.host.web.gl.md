@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 26 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 32 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -230,3 +230,48 @@ Replays `f` as a single instanced draw and returns the draw calls it made.
 ### `pub fn u32_bytes(xs: [u32]) -> Vec<u8>`
 
 Uploads a `[u32]` view as little-endian bytes.
+
+## `pkg/blood3d/host.web/gl/update.blood`
+
+### `pub enum GlBufferKind`
+
+Which resident buffer family an incremental update targets.
+
+The codes match the buffer kinds of `Gl.map_resource`:
+`1 = array`, `2 = index`, `3 = instance`.
+
+**Miembros:**
+
+- `Array`: Interleaved vertex buffer (`1`).
+- `Index`: Index buffer (`2`).
+- `Instance`: Per-instance attribute buffer (`3`).
+
+### `pub fn GlBufferKind.code(k: GlBufferKind) -> u32`
+
+The `Gl.map_resource` / `Gl.update_buffer` code of `k`.
+
+### `pub fn update_buffer(session: u32, kind: GlBufferKind, id: u32, offset: u32, data: [u8]) -> bool needs { Gl }`
+
+Updates `data` at byte `offset` of the resident buffer `id` in `session`.
+
+`id` is Blood's 0-based logical id; the host resolves it to its 1-based
+handle and returns `false` when the resource was never created or the range
+exceeds the buffer's allocation. The host refreshes its content cache from
+a CPU shadow copy, so a later `create_*` with the same id cannot revert the
+incremental update through a stale cache hit.
+
+### `pub fn update_f32_buffer(session: u32, kind: GlBufferKind, id: u32, offset: u32, values: [f32]) -> bool needs { Gl }`
+
+Updates `values` at element offset `offset` (in `f32`) of a resident buffer.
+
+### `pub fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32, data: [u8]) -> bool needs { Gl }`
+
+Updates the `w x h` RGBA8 rectangle at `(x, y)` of the resident texture `id`.
+
+`data` must hold at least `w * h * 4` bytes in row-major RGBA8 order and the
+rectangle must fit inside the texture created by `Gl.create_texture`.
+Returns `false` if the session or texture is missing or the range is invalid.
+
+### `pub fn update_u32_buffer(session: u32, kind: GlBufferKind, id: u32, offset: u32, values: [u32]) -> bool needs { Gl }`
+
+Updates `values` at element offset `offset` (in `u32`) of a resident buffer.

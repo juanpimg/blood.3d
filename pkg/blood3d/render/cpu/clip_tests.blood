@@ -189,3 +189,110 @@ test "clip: a clipped vertex and a polygon stay inside their stack ceiling" {
     // Nine vertices plus the length byte, rounded to the vertex alignment.
     assert std.mem.size_of<ClipPolygon>() <= 728u64
 }
+
+/// Bit-exact comparison of the live vertices and length of two polygons.
+priv fn same_clip_poly(a: ClipPolygon, b: ClipPolygon) -> bool {
+    if a.len != b.len { return false }
+    let i = 0u64
+    while i < a.len.to_u64() {
+        if a.v[i] != b.v[i] { return false }
+        i += 1u64
+    }
+    true
+}
+
+/// Checks that `clip_triangle_into` (with a reused scratch buffer across calls)
+/// produces the exact same polygon as `clip_triangle`.
+priv fn assert_into_matches(mut s: ClipScratch, a: ClipVertex, b: ClipVertex, c: ClipVertex) {
+    let expected = clip_triangle(a, b, c)
+    let got = clip_triangle_into(mut s, a, b, c)
+    assert got == expected.len
+    assert same_clip_poly(s.poly(), expected)
+    // Reusing the same scratch must give the same result again.
+    let again = clip_triangle_into(mut s, a, b, c)
+    assert again == expected.len
+    assert same_clip_poly(s.poly(), expected)
+}
+
+test "clip: clip_triangle_into matches clip_triangle inside, outside and crossing planes" {
+    let s = ClipScratch.new()
+    // Fully inside all six planes.
+    assert_into_matches(mut s,
+        vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64),
+        vert(0.5f64, -0.5f64, 0.5f64, 1.0f64),
+        vert(0.0f64, 0.5f64, 0.5f64, 1.0f64))
+    // Fully outside each of the six planes.
+    assert_into_matches(mut s,
+        vert(2.0f64, 0.0f64, 0.5f64, 1.0f64),
+        vert(3.0f64, 0.2f64, 0.6f64, 1.0f64),
+        vert(2.5f64, -0.3f64, 0.4f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(-3.0f64, 0.0f64, 0.5f64, 1.0f64),
+        vert(-2.0f64, 0.2f64, 0.6f64, 1.0f64),
+        vert(-2.5f64, -0.3f64, 0.4f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(0.0f64, 0.0f64, -1.0f64, 1.0f64),
+        vert(0.2f64, 0.0f64, -0.5f64, 1.0f64),
+        vert(0.0f64, 0.2f64, -0.9f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(0.0f64, 0.0f64, 2.0f64, 1.0f64),
+        vert(0.2f64, 0.0f64, 1.5f64, 1.0f64),
+        vert(0.0f64, 0.2f64, 1.9f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(0.0f64, 2.0f64, 0.5f64, 1.0f64),
+        vert(0.2f64, 3.0f64, 0.5f64, 1.0f64),
+        vert(-0.2f64, 2.5f64, 0.5f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(0.0f64, -2.0f64, 0.5f64, 1.0f64),
+        vert(0.2f64, -3.0f64, 0.5f64, 1.0f64),
+        vert(-0.2f64, -2.5f64, 0.5f64, 1.0f64))
+    // Crossing each plane and several planes at once.
+    assert_into_matches(mut s,
+        vert(0.0f64, 0.0f64, -0.5f64, 1.0f64),
+        vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64),
+        vert(0.5f64, -0.5f64, 0.5f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(1.5f64, 0.0f64, 0.5f64, 1.0f64),
+        vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64),
+        vert(-0.5f64, 0.5f64, 0.5f64, 1.0f64))
+    assert_into_matches(mut s,
+        vert(10.0f64, 10.0f64, -10.0f64, 1.0f64),
+        vert(-10.0f64, -10.0f64, 10.0f64, 1.0f64),
+        vert(10.0f64, -10.0f64, 10.0f64, 1.0f64))
+    // Guard band: huge coordinates and w, near/far grazing.
+    assert_into_matches(mut s,
+        vert(1e7f64, 1e7f64, 1e7f64, 1e7f64),
+        vert(-1e7f64, -1e7f64, 1e7f64, 1e7f64),
+        vert(0.0f64, 1e7f64, 0.0f64, 1e7f64))
+    assert_into_matches(mut s,
+        vert(0.0f64, 0.0f64, 0.0f64, 1.0f64),
+        vert(1.0f64, 1.0f64, 1.0f64, 1.0f64),
+        vert(-1.0f64, 1.0f64, 1.0f64, 1.0f64))
+    // Degenerate colinear triangle.
+    assert_into_matches(mut s,
+        vert(-0.5f64, 0.0f64, 0.5f64, 1.0f64),
+        vert(0.0f64, 0.0f64, 0.5f64, 1.0f64),
+        vert(0.5f64, 0.0f64, 0.5f64, 1.0f64))
+}
+
+test "clip: clip_polygon_into skips trivial planes bit-identically" {
+    let tmp = ClipPolygon.empty()
+    let out = ClipPolygon.empty()
+    let a = vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let b = vert(0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(0.0f64, 0.5f64, 0.5f64, 1.0f64)
+    let poly = triangle_polygon(a, b, c)
+    for plane in CLIP_PLANES {
+        let n_ref = clip_against(mut tmp, poly.v[0..3u64], 3u8, plane)
+        let n_got = clip_polygon_into(mut out, poly.v[0..3u64], 3u8, plane)
+        assert n_ref == n_got
+        assert same_clip_poly(tmp, out)
+    }
+    // A straddling plane takes the intersection path with the same bits.
+    let d = vert(2.5f64, 0.0f64, 0.5f64, 1.0f64)
+    let cross = triangle_polygon(d, b, c)
+    let n_ref = clip_against(mut tmp, cross.v[0..3u64], 3u8, ClipSide.Right)
+    let n_got = clip_polygon_into(mut out, cross.v[0..3u64], 3u8, ClipSide.Right)
+    assert n_ref == n_got
+    assert same_clip_poly(tmp, out)
+}

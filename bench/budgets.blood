@@ -62,8 +62,8 @@ pub enum BudgetViolation {
     DuplicateId { id: str }
 }
 
-/// The 42 budget ids in table order, mirroring `BUDGETS[i].id`.
-pub const BUDGET_IDS: [str; 42] = [
+/// The 45 budget ids in table order, mirroring `BUDGETS[i].id`.
+pub const BUDGET_IDS: [str; 45] = [
     "B-WASM-BASE",
     "B-WASM-HELLO",
     "B-WASM-CORE",
@@ -106,12 +106,17 @@ pub const BUDGET_IDS: [str; 42] = [
     "B-SIMD",
     "B-BENCH",
     "B-TEST-TIME",
+    "B-ALLOC-LIST",
+    "B-ALLOC-DECODE",
+    "B-GLUE-LOADER",
 ]
 
-/// The 42 budgets of §4 of the roadmap, all `.Provisional` in M0. `ordered` is
-/// true only where a row has more than one ceiling to keep in order
-/// (`B-SHADER`, `B-VARIANTS`, `B-SIMD`).
-pub const BUDGETS: [Budget; 42] = [
+/// The 45 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0)
+/// plus three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
+/// `B-GLUE-LOADER`). `ordered` is true only where a row has more than one
+/// ceiling of the same kind to keep in order (`B-SHADER`, `B-VARIANTS`,
+/// `B-SIMD`, `B-ALLOC-DECODE`).
+pub const BUDGETS: [Budget; 45] = [
     // wasm size, brotli bytes: subset ≤ superset up to the playground.
     Budget { id: "B-WASM-BASE", unit: "bytes brotli", primary: 51200u64,
              gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO", state: .Congelado },
@@ -206,6 +211,19 @@ pub const BUDGETS: [Budget; 42] = [
              gate: .Dura, since: "M0", state: .Calibrado },
     Budget { id: "B-TEST-TIME", unit: "minutes", primary: 10u64, secondary: 15u64,
              gate: .Dura, since: "M5", state: .Calibrado },
+    // M28 hot-path provisional rows (published, never block CI).
+    // B-ALLOC-LIST: heap bytes/iter and allocs/iter of `bench_frame_cpu_submission`.
+    Budget { id: "B-ALLOC-LIST", unit: "bytes/iter, allocs/iter",
+             primary: 40000u64, secondary: 8u64,
+             gate: .Dura, since: "M28", state: .Provisional },
+    // B-ALLOC-DECODE: buffer copies, heap allocs and heap bytes of one
+    // streaming-window decode of `grid.glb` (`blood3d.bench.main -- --measure-decode`).
+    Budget { id: "B-ALLOC-DECODE", unit: "copies, allocs, bytes/decode",
+             primary: 8u64, secondary: 800u64, tertiary: 600000u64,
+             gate: .Dura, since: "M28", ordered: true, state: .Provisional },
+    // B-GLUE-LOADER: byte size of `bench/browser/blood-loader.js`.
+    Budget { id: "B-GLUE-LOADER", unit: "bytes", primary: 2048u64,
+             gate: .Dura, since: "M28", state: .Provisional },
 ]
 
 /// Position of the first row whose id is `id`, or `.None`.

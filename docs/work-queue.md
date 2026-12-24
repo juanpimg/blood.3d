@@ -13,5 +13,5 @@ pasada al final del plan.
 | `LD-02` (P0) | sesión actual | `main` | hecho (`73be069`) |
 | `T-02`, `T-06`, `LD-04`, `LD-09`, `R-03` (P1) | sesión actual | `main` | hecho (`2ef0822`, `323ffdc`, `feb50f8`) |
 | 54 P2 + 46 P3 | sesión actual | `main` | hecho (318/318) |
-| Calibración de 42 presupuestos | sesión actual | `main` | 31 congelados, 11 calibrados, 0 pendientes |
-| Verificación única final | sesión actual | `main` | hecho (955/955, no-gpu verde) |
+| Calibración de 45 presupuestos | sesión actual | `main` | 31 congelados, 11 calibrados, 3 provisionales (hot paths) |
+| Verificación única final | sesión actual | `main` | hecho (983/983, no-gpu verde) |

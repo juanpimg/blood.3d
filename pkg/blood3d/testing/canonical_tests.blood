@@ -117,3 +117,28 @@ test "canonical: four threads stay inside the 33 ms wall of B-SW-640" {
         assert best_ns <= 2_000_000_000u64
     }
 }
+
+/// The opt-in shadow entry point with `enabled == false` is bit-identical to
+/// `render_list` on the canonical 640x360 scene, so no existing golden changes.
+test "canonical: render_list_with_shadows disabled is bit-identical to render_list" {
+    let s = canonical_scene(640u32, 360u32)?
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = canonical_list(mut list, s)
+    let opts = canonical_options()
+    let plain = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return
+    plain.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let sp = blood3d.render.cpu.render_list(mut plain, list, s.scene, s.geometries, s.materials, s.resources, s.camera, opts, blood3d.render.cpu.SceneStats.new())
+    let with_opt = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return
+    with_opt.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let sm = blood3d.render.cpu.ShadowMap.new(32u32, 32u32, blood3d.render.cpu.SHADOW_IDENTITY_MAT4)
+    let shadow_opts = blood3d.render.cpu.ShadowRenderOptions { enabled: false }
+    let (so, ss) = blood3d.render.cpu.render_list_with_shadows(
+        mut with_opt, list, s.scene, s.geometries, s.materials, s.resources,
+        s.camera, opts, shadow_opts, mut sm, blood3d.render.cpu.SceneStats.new())
+    assert so.fragments == sp.fragments && so.draws == sp.draws
+    assert ss.triangles == 0u64 && ss.shadowed_pixels == 0u64
+    for i in 0..plain.pixels().len() { assert with_opt.pixels()[i] == plain.pixels()[i] }
+    for i in 0..plain.depth_values().len() {
+        assert with_opt.depth_values()[i].to_bits() == plain.depth_values()[i].to_bits()
+    }
+}

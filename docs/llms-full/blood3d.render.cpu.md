@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 227 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 249 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -36,20 +36,13 @@ the slice it was handed, never a capture.
 
 ### `pub fn band_first_row(height: u32, count: u32, i: u32) -> u32`
 
-First row of band `i` of `count` bands over `height` rows.
-
-The first `height % count` bands take one row more, so the row ranges of all
-bands are a partition of `[0, height)`: no pixel is covered twice and none is
-missed.
+First row of band `i` of `count` over `height`; first `height % count`
+bands take one extra row so bands partition `[0, height)`.
 
 ### `pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError }`
 
-Allocates `count` bands over `width` x `height`: each band is a full-width
-framebuffer of its own rows.
-
-The bands are owned by the caller and kept across frames, so a frame never
-allocates. It fails with `InvalidTarget` when `count` is 0 or an extent is
-illegal.
+Allocates `count` full-width bands over `width` x `height` (caller-owned,
+reused across frames). Fails with `InvalidTarget` on bad extents/count.
 
 ### `pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64`
 
@@ -75,18 +68,12 @@ Precondition: `dst` is the `width` x `height` target the bands partition.
 
 ### `pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats`
 
-Renders `list` into one band and returns its counters.
-
-The band's rows start at `y0` in the frame, so the viewport carries the row
-origin and the rasterizer's window transform lands on the band's own
-coordinates while the clip space stays the frame's.
+Renders `list` into one band starting at frame row `y0` and returns its counters.
 
 ### `pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }`
 
-Renders every band in parallel over disjoint slices of `slots`.
-
-Each worker owns one band (its own rows and its own framebuffer), so after
-`slots_resolve` the image is bit-identical to the sequential `render_list`.
+Renders bands in parallel over disjoint `slots`, binning draws once by
+projected y span; output is bit-identical to `render_list`.
 
 ### `pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
 
@@ -153,6 +140,24 @@ never allocates.
 
 An empty polygon.
 
+### `pub struct ClipScratch`
+
+Caller-owned two-buffer ping-pong scratch (no 728-byte return, no alloc).
+
+**Miembros:**
+
+- `a`: First polygon buffer.
+- `b`: Second polygon buffer.
+- `current`: Which buffer holds the live result (`0` = `a`, `1` = `b`).
+
+### `pub fn ClipScratch.new() -> ClipScratch`
+
+A fresh scratch with two empty polygons and `a` selected.
+
+### `pub fn ClipScratch.poly(s: view ClipScratch) -> view ClipPolygon`
+
+View of the polygon holding the result of the last clip.
+
 ### `pub enum ClipSide`
 
 The six clip planes of the ZO clip volume (`-w <= x,y <= w`, `0 <= z <= w`).
@@ -168,13 +173,8 @@ The six clip planes of the ZO clip volume (`-w <= x,y <= w`, `0 <= z <= w`).
 
 ### `pub struct ClipVertex`
 
-Homogeneous clip-space vertex: clip `xyz`, `w` and the attributes that
-travel with it.
-
-The position is kept in f64 because a clipped corner is the result of a
-division and a rasterizer that snaps to 1/256 px must not lose that
-precision first; the attributes are the vertex data (f32) and are
-interpolated with the f64 ratio in the fixed order `a + (b - a) * t`.
+Homogeneous clip-space vertex: clip `xyz`, `w` and its attributes.
+Position is f64 (keeps snap precision); attributes interpolate as `a + (b - a) * t`.
 
 **Miembros:**
 
@@ -216,12 +216,8 @@ NDC vertex with its attributes and the reciprocal `w` of the clip vertex.
 
 ### `pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8`
 
-Clips the polygon `poly[0..n]` against one plane with Sutherland-Hodgman
-and writes the result into `out`.
-
-Returns the number of output vertices. The winding order is preserved; when
-`out` aliases `poly` the caller must pass a distinct buffer (this function
-is written for a two-buffer ping-pong).
+Sutherland-Hodgman clip of `poly[0..n]` against one plane into `out`.
+Returns output vertex count; winding is preserved (`out` must not alias `poly`).
 
 ### `pub fn clip_distance(p: ClipVertex, plane: ClipSide) -> f64`
 
@@ -243,18 +239,20 @@ ratio `da / (da - db)`, the distances the caller already computed.
 A zero denominator (the segment lies on the plane) returns `a` untouched
 instead of dividing by zero.
 
+### `pub fn clip_polygon_into(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8`
+
+Clips `poly[0..n]` into `out`, skipping passes whose vertices are all inside
+(bit-identical to `clip_against`). Returns live vertices.
+
 ### `pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon`
 
-Clips `(a, b, c)` against all six planes and returns the resulting convex
-polygon (0, 3, 4, 5 or 6 vertices).
+Clips `(a, b, c)` against all six planes (0, 3..6 vertices).
+Trivial reject/accept avoid intersections; straddling cases ping-pong by view.
 
-Trivial reject and trivial accept are decided before any intersection: a
-triangle entirely outside one plane is empty, a triangle entirely inside
-every plane comes back with its three corners untouched (which is what
-makes "clipping does not change the visible result" bit-exact), and only
-the straddling triangles pay for the ping-pong. The two polygons are passed
-by mutable view between planes, so no 728-byte struct is copied and only
-the live slots are written.
+### `pub fn clip_triangle_into(mut scratch: ClipScratch, a: ClipVertex, b: ClipVertex, c: ClipVertex) -> u8`
+
+Clips `(a, b, c)` into `scratch`; trivial accept/reject skip all passes.
+`ClipScratch.poly(scratch)` holds the bit-identical polygon.
 
 ### `pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex`
 
@@ -268,11 +266,8 @@ trapping on an out-of-range value.
 
 ### `pub fn to_ndc(v: ClipVertex) -> Perspective`
 
-Divides a clipped vertex by `w`: NDC position plus the reciprocal `w` that
-perspective-correct interpolation needs, with the attributes carried over.
-
-A non-finite or zero `w` is treated as 1 so the function stays total; a
-clipped vertex inside the ZO frustum always has `w > 0`.
+Divides by `w`: NDC position, reciprocal `w` and attributes.
+Non-finite/zero `w` is treated as 1 (ZO frustum vertices have `w > 0`).
 
 ## `pkg/blood3d/render/cpu/color.blood`
 
@@ -401,52 +396,56 @@ An empty counter.
 
 ### `pub fn clip_segment(a: ClipVertex, b: ClipVertex) -> ClipSegment`
 
-Clips the segment `a`-`b` against the six planes with the Liang-Barsky
-parameter interval, which is the exact equivalent of clipping a polygon of
-two vertices.
+Clips segment `a`-`b` with Liang-Barsky against the six planes.
 
 ### `pub fn draw_clip_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, stats0: DrawStats) -> DrawStats`
 
 Rasterizes one already-clipped-space triangle: the entry point a caller with
 its own vertex shader uses.
 
+The fan snaps each corner exactly once, carrying the previous snapped corner
+to the next piece instead of recomputing `to_ndc` / `clip_to_window`.
+
+### `pub fn draw_clip_triangle_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, mut stats: DrawStats, mut scratch: ClipScratch)`
+
+`draw_clip_triangle` with a mutable view of `stats` and reusable clip
+scratch; bit-identical to the value path.
+
 ### `pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, stats0: DrawStats) -> DrawStats`
 
-Rasterizes one line segment between two already-clipped-space vertices.
+Rasterizes a clipped-space line segment. DDA in window space:
+`ceil(max(|dx|, |dy|)) + 1` pixels, `LessEqual` depth and perspective-
+correct interpolation with the segment's two `1/w` weights.
 
-The line is a DDA in window space: the pixel count is
-`ceil(max(|dx|, |dy|)) + 1`, every pixel takes its attributes from the
-normalized parameter, and the depth test is the same `LessEqual` the
-triangles use. Perspective-correct interpolation applies as on a triangle,
-with the segment's two `1/w` weights.
+### `pub fn draw_line_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, mut stats: DrawStats)`
+
+`draw_line` with a mutable view of `stats`.
 
 ### `pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, stats0: DrawStats) -> DrawStats`
 
-Rasterizes one point as a square of `size` pixels centred on the projected
-position, clipped to `state.viewport` and the framebuffer.
+Rasterizes a `size` square point clipped to viewport/framebuffer.
+Span rounds half up: odd symmetric, even adds right/bottom; centre included.
 
-`size` is rounded half up to an integer pixel span and split around the
-centre pixel: odd spans are symmetric, even spans add one pixel to the
-right and bottom. The snapped centre pixel is always included.
+### `pub fn draw_point_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, mut stats: DrawStats)`
+
+`draw_point` with a mutable view of `stats`.
 
 ### `pub fn draw_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: ShaderVertex, b: ShaderVertex, c: ShaderVertex) -> DrawStats`
 
-Rasterizes the clipped triangle `(a, b, c)` into `fb` under `state`.
-
-The pipeline is the graphics one, in the fixed order of the roadmap: the
-polygon is clipped against the six planes, its NDC corners are snapped to
-1/256 px, backface culling runs on the *snapped* signed area, the covered
-pixels come from the same integer edge functions M3 froze, and every
-attribute is interpolated perspective-correctly
-(`sum(l_i * a_i * 1/w_i) / sum(l_i * 1/w_i)`) with the depth interpolated
-affinely in window space.
-
-A fully clipped or fully culled triangle writes nothing and is counted.
+Rasterizes clipped triangle `(a, b, c)` into `fb` under `state`.
+Pipeline order: clip six planes, snap to 1/256 px, backface on snapped area,
+integer edge functions, perspective-correct attributes and affine depth.
+Fully clipped/culled triangles write nothing and are counted.
 
 ### `pub fn draw_triangle_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
 The full draw of one object-space triangle with an explicit vertex stage:
 what a mesh draw calls per index triple.
+
+### `pub fn draw_triangle_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, mut stats: DrawStats, mut scratch: ClipScratch)`
+
+`draw_triangle_staged` with a mutable view of `stats` and caller-owned clip
+scratch, for the internal draw chain.
 
 ### `pub fn snap_window(x: f64) -> f64`
 
@@ -1155,6 +1154,11 @@ value on the stack.
 window transform lands the geometry in the frame's rows while the band's
 framebuffer only holds its own.
 
+### `pub fn render_list_with_shadows( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap, stats0: SceneStats, ) -> (SceneStats, ShadowPassStats)`
+
+`render_list` plus the opt-in shadow pass when `shadow_opts.enabled`.
+Disabled, the output is bit-identical to `render_list` and `shadow_map` is untouched.
+
 ## `pkg/blood3d/render/cpu/shade.blood`
 
 ### `pub struct Fragment`
@@ -1360,6 +1364,10 @@ order, so the two paths are bit-exact for every input.
 
 ## `pkg/blood3d/render/cpu/shadow.blood`
 
+### `pub const SHADOW_IDENTITY_MAT4: [f32; 16]`
+
+Identity 4x4 matrix in the column-major layout of `ShadowMap.light_view_proj`.
+
 ### `pub struct ShadowConfig`
 
 Shadow sampling configuration attached to a shadow-casting light.
@@ -1425,6 +1433,49 @@ Shadow filtering strategy: nearest, percentage-closer or soft PCF.
 - `Basic`: Single nearest-texel comparison.
 - `Pcf3x3`: Deterministic 3x3 percentage-closer filtering.
 - `PcfSoft5x5`: Deterministic 5x5 tent-weighted soft PCF filtering.
+
+### `pub struct ShadowPassStats`
+
+Counters of one shadow pass.
+
+**Miembros:**
+
+- `draws`: Items that drew.
+- `items`: Items seen.
+- `shadowed_pixels`: Pixels attenuated.
+- `triangles`: Triangles rasterized.
+
+### `pub fn ShadowPassStats.new() -> ShadowPassStats`
+
+Empty shadow pass counters.
+
+### `pub struct ShadowRenderOptions`
+
+Opt-in CPU shadow pass options (off by default, keeps `render_list` bit-exact).
+
+**Miembros:**
+
+- `ambient_floor`: Ambient floor kept in full shadow.
+- `config`: Bias, PCF mode and strength.
+- `enabled`: Enable shadow rasterization and attenuation.
+- `light_view_proj`: Column-major light view-projection.
+
+### `pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats`
+
+Post-shadow attenuation of a shaded `fb` via depth reconstruction and PCF.
+Only occluded pixels are rewritten; lit pixels stay byte-identical.
+
+### `pub fn render_shadow_map(mut sm: ShadowMap, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats`
+
+Clears `sm` and rasterizes every triangle of `list` from the light.
+
+### `pub fn shadow_light_view_proj(direction: [f32; 3], center: [f32; 3], half_extent: f32, near: f32, far: f32) -> [f32; 16]`
+
+Orthographic light view-projection from `direction` toward `center`.
+
+### `pub fn shadow_mat4_columns(m: math.Mat4) -> [f32; 16]`
+
+Converts a `math.Mat4` into the column-major `[f32; 16]` of `ShadowMap`.
 
 ## `pkg/blood3d/render/cpu/simd.blood`
 
@@ -1624,13 +1675,35 @@ The vertices go through `stage` (the model-view-projection of the draw) and
 the triangles, lines or points go to the matching rasterizer. The run must
 already be valid; `validate_run` is the door that proves it.
 
+### `pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch)`
+
+`draw_geometry` with a mutable view of `stats` and caller-owned clip
+scratch reused across every primitive of the run.
+
+`DrawState` is a read borrow throughout the chain; `DrawStats` is written
+through a mutable borrow once per primitive, never inside the fragment loop.
+
 ### `pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
 Draws one object-space line segment through `stage`.
 
+### `pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats)`
+
+`draw_line_staged` with a mutable view of `stats`.
+
 ### `pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
 Draws one object-space point through `stage`.
+
+### `pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats)`
+
+`draw_point_staged` with a mutable view of `stats`.
+
+### `pub fn projected_y_range(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2]`
+
+Conservative snapped window-y span `[min, max]` of a validated run under
+`stage`; `[0, -1]` is empty, `pad` adds a row margin for point size and
+pixel rounding. Used by band binning to avoid transforming per band.
 
 ### `pub fn read_attribute(bytes: [u8], at: u64, format: blood3d.geometry.VertexFormat) -> [f32; 4]`
 

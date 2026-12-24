@@ -1,0 +1,49 @@
+namespace blood3d.host.web.gl
+
+/// Buffer kind codes stay aligned with `Gl.map_resource`.
+test "update: buffer kind codes match the map_resource buffer kinds" {
+    assert GlBufferKind.code(.Array) == 1u32
+    assert GlBufferKind.code(.Index) == 2u32
+    assert GlBufferKind.code(.Instance) == 3u32
+}
+
+/// The JS host implements the two incremental-update imports and upholds the
+/// documented cache-coherence semantics (CPU shadows of resident content).
+test "update: JS host upholds the incremental ABI and cache coherence" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        // Logical 0-based id -> 1-based handle, never a full re-upload on update.
+        assert js.contains("gl_update_buffer(x,kind,id,off,p,l){")
+        assert js.contains("gl_update_texture(x,id,x0,y0,w0,h0,p,l){")
+        assert js.contains("h=k?s.resourceMaps[k].get(lg):0")
+        assert js.contains("gl.bufferSubData(tgt,off,")
+        assert js.contains("gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,w0,h0,gl.RGBA,gl.UNSIGNED_BYTE,d.subarray(0,w0*h0*4))")
+        // Bounds checks reject out-of-range updates with 0.
+        assert js.contains("off+l0<=sh.length")
+        assert js.contains("x0+w0<=sz[0]&&y0+h0<=sz[1]")
+        assert js.contains("d.length>=w0*h0*4")
+        // Content caches are refreshed from the shadow, so stale keys are gone.
+        assert js.contains("s.bufferByKey.delete(")
+        assert js.contains("s.textureByKey.delete(")
+        assert js.contains("ck=lk+':'+hashBytes(sh)")
+        assert js.contains("ck=lg+':'+sz[0]+':'+sz[1]+':'+hashBytes(sh)")
+        // Session teardown clears the shadow maps too.
+        assert js.contains("'bufShadow','texShadow','texSize'")
+    }
+}
+
+/// The ABI declarations and high-level helpers agree on argument order and
+/// units (byte offset for buffers, pixel rectangle for textures).
+test "update: ABI signatures match the Blood helpers" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/gl.blood") ?? return
+        let src = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/update.blood") ?? return
+        assert abi.contains("fn update_buffer(session: u32, kind: u32, id: u32, offset: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_buffer\";")
+        assert abi.contains("fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_texture\";")
+        assert src.contains("Gl.update_buffer(session, GlBufferKind.code(kind), id, offset, data) == 1u32")
+        assert src.contains("Gl.update_texture(session, id, x, y, w, h, data) == 1u32")
+        assert src.contains("update_buffer(session, kind, id, offset * 4u32, bytes.view_of())")
+    }
+}

@@ -3,8 +3,9 @@
 Resumen de §4 y §5.4 del
 [roadmap](superpowers/plans/2026-12-23-blood-3d-roadmap.md). La tabla completa
 de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
-`bench/budgets.blood`; los techos de tamaño wasm que aplica la CI están en
-`size-budget.json`.
+`bench/budgets.blood` (45 filas: 31 congeladas, 11 calibradas y 3
+provisionales de hot paths añadidas en M28); los techos de tamaño wasm que
+aplica la CI están en `size-budget.json`.
 
 ## Unidades canónicas
 
@@ -88,3 +89,51 @@ sección; no hay un segundo protocolo.
   incertidumbre declarada.
 - **Reproducibilidad:** semilla fija, sin reloj real en la lógica, sin
   aleatoriedad del sistema.
+
+### Protocolo de comparación normalizada de baselines
+
+`blood bench --compare` compara el checksum `ck` del compilador literalmente,
+pero `ck` escala con `ips` (iteraciones por muestra, autocalibradas en cada
+ejecución): dos corridas tranquilas del mismo build producen `ips` distintos y
+fallan con `CHECKSUM_MISMATCH`, no por una regresión. El protocolo de blood.3d
+normaliza antes de comparar:
+
+1. **Normalización** (`tools/bench-baseline.py normalize`, cableada en
+   `tools/ci.sh native`): convierte `blood bench --format=json` o el NDJSON de
+   `--save` en un `Baseline` con `version`, `hardware`, `blood`, `blood3d`,
+   `head`, `target`, `protocol: "normalized-v1"` y `entries`. Cada entrada
+   guarda `min_ns`, `p50_ns`, `p95_ns` y `p99_ns` **en ns por iteración**
+   (`f64`, para conservar precisión por debajo de 10 ns), más
+   `ck = raw_ck / ips` (checksum de trabajo por iteración,
+   independiente de la autocalibración) y `allocs`/`heap_bytes`/
+   `buffer_copies` como procedencia. `rss_bytes = 0`: el pico RSS del proceso
+   varía >10 % entre corridas, así que la memoria se gatea por
+   `B-ALLOC-*` y no por RSS de bench.
+2. **Comparación** (`blood run blood3d.bench.main -- --compare <base.json> <cand.json>`):
+   `hardware`, `blood` y `blood3d` se comparan primero y cortan con una única
+   `Regression.Hardware`; `head` y `ck` son procedencia y **nunca** gatean.
+   Para cada entrada del base, en orden: `MissingMetric` → `Noisy` (spread
+   `(p95 - p50) / p50` > 250 ‰ en cualquiera de los dos) → `Time`
+   (`p95_cand > p95_base * 1,05`) → `Memory` (`rss_cand > rss_base * 1,10`,
+   solo si RSS es conocido). Como máximo una regresión por entrada. La banda
+   de ruido de 250 ‰ absorbe la cola de benchmarks cortos en runners compartidos
+   sin ensanchar el umbral del 5 % en entradas estables.
+3. **Ejecución:** comparar siempre en la misma máquina, con el mismo toolchain
+   y sin compilaciones concurrentes; el baseline versionado es
+   `bench/baselines/m0.json` y la última corrida de CI se publica en
+   `bench/baselines/ci.json` (un solo objeto normalizado, sin líneas
+   acumuladas).
+
+```sh
+blood bench --samples 20 --json > /tmp/opencode/new.json
+python3 tools/bench-baseline.py /tmp/opencode/new.json -o /tmp/opencode/new.b.json
+blood run blood3d.bench.main -- --compare bench/baselines/m0.json /tmp/opencode/new.b.json
+blood run blood3d.bench.main -- --compare bench/baselines/base.json bench/baselines/regressed.json
+```
+
+`tools/check-budgets.sh` complementa la comparación con techos por benchmark y
+con la verificación estática de `B-READBACK` (≤ 1 `readPixels` de 1×1 px por
+frame en `gl-host.js` y `gl-host-bench.js`; las capturas completas de pantalla
+se ejecutan una vez por página, fuera del bucle de frames). `B-SIMD` se publica
+como diagnóstico: el suelo de 1000 ‰ tiene un margen menor que el ruido entre
+corridas en CI compartida y por eso no se cablea como fila bloqueante.

@@ -54,6 +54,11 @@ try {
 
   const gl = canvas.getContext('webgl2');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const px = new Uint8Array(W * H * 4);
+  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let lit_pixels = 0;
+  for (let i = 0; i < px.length; i += 4)
+    if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit_pixels++;
   report({
     engine: 'blood.3d',
     api: 'WebGL2',
@@ -63,7 +68,9 @@ try {
     p95_ms: +p(0.95).toFixed(3),
     draw_calls: draws,
     triangles: 14,
+    lit_pixels,
     gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
+    gpu_adapter: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
   });
 } catch (e) {
   report({ error: String(e) });

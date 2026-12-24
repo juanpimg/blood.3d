@@ -1,0 +1,189 @@
+namespace blood3d.render.cpu
+
+/// Minimal plane + box + directional light scene for the opt-in shadow pass.
+priv struct ShadowFixture {
+    scene: blood3d.scene.Scene
+    geos: blood3d.geometry.GeometryStore
+    mats: blood3d.material.MaterialStore
+    texs: blood3d.resource.ResourceStore
+    draws: SceneDraws
+    list: blood3d.render.RenderList
+    camera: SceneCamera
+    options: SceneRenderOptions
+    shadow_opts: ShadowRenderOptions
+}
+
+fn shadow_fixture() -> ShadowFixture {
+    let scene = blood3d.scene.Scene.new(7u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let floor = blood3d.scene.Scene.add_mesh(mut scene, root, "floor", blood3d.scene.NodeDesc {}) ?? return ShadowFixture {
+        scene, geos: blood3d.geometry.GeometryStore.new(), mats: blood3d.material.MaterialStore.new(),
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws: SceneDraws.new(), list: blood3d.render.RenderList.new(7u64),
+        camera: SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        options: SceneRenderOptions.new(), shadow_opts: ShadowRenderOptions {},
+    }
+    let box_node = blood3d.scene.Scene.add_mesh(mut scene, root, "box", blood3d.scene.NodeDesc {}) ?? return ShadowFixture {
+        scene, geos: blood3d.geometry.GeometryStore.new(), mats: blood3d.material.MaterialStore.new(),
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws: SceneDraws.new(), list: blood3d.render.RenderList.new(7u64),
+        camera: SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        options: SceneRenderOptions.new(), shadow_opts: ShadowRenderOptions {},
+    }
+    let _ = blood3d.scene.Scene.set_local(mut scene, box_node,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(0.6f32, 0.6f32, 0.6f32)))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+
+    let geos = blood3d.geometry.GeometryStore.new()
+    let g_floor = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.plane(6.0f32, 6.0f32, 1u32, 1u32))
+    let g_box = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32))
+
+    let mats = blood3d.material.MaterialStore.new()
+    let mat = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Lambert
+        color: blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32)
+        ..blood3d.material.Material {}
+    }
+    let mid = blood3d.material.MaterialStore.insert(mut mats, mat)
+
+    let draws = SceneDraws.new()
+    draws.bind(floor, g_floor, mid)
+    draws.bind(box_node, g_box, mid)
+    let camera = SceneCamera.perspective(1.0471975511965976f32, 1.0f32,
+        0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, camera, ListOptions {})
+
+    let light_dir = normalize3([0.6f32, 0.6f32, 0.5f32])
+    let options = SceneRenderOptions {
+        lighting: Lighting {
+            light: DirLight { direction: light_dir, color: [1.0f32, 1.0f32, 1.0f32], intensity: 1.0f32 }
+            ambient: [0.08f32, 0.08f32, 0.08f32]
+        }
+        ..SceneRenderOptions.new()
+    }
+    let shadow_opts = ShadowRenderOptions {
+        enabled: true
+        light_view_proj: shadow_light_view_proj(light_dir, [0.0f32, 0.0f32, 0.4f32], 4.0f32, 0.1f32, 20.0f32)
+        config: ShadowConfig { bias: 0.005f32, normal_bias: 0.01f32, mode: ShadowMode.Pcf3x3, strength: 1.0f32 }
+        ambient_floor: 0.15f32
+    }
+    ShadowFixture {
+        scene, geos, mats,
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws, list, camera, options, shadow_opts,
+    }
+}
+
+/// Counts pixels that got darker between `a` and `b`, and their maximum delta.
+fn shadow_diff(a: Framebuffer, b: Framebuffer) -> (u64, u8) {
+    let count = 0u64
+    let max_delta = 0u8
+    let i = 0u64
+    while i < a.pixels().len() {
+        let d = if a.pixels()[i] > b.pixels()[i] { a.pixels()[i] - b.pixels()[i] } else { 0u8 }
+        if d > 0u8 { count += 1u64 }
+        if d > max_delta { max_delta = d }
+        i += 1u64
+    }
+    (count, max_delta)
+}
+
+test "shadow: disabled option leaves render_list bit-identical and the map untouched" {
+    let f = shadow_fixture()
+    let sm = ShadowMap.new(32u32, 32u32, f.shadow_opts.light_view_proj)
+    let plain = Framebuffer.new(64u32, 64u32)?
+    plain.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let s_plain = render_list(mut plain, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options, SceneStats.new())
+    let opt_fb = Framebuffer.new(64u32, 64u32)?
+    opt_fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let off = ShadowRenderOptions { enabled: false, ..f.shadow_opts }
+    let (stats, sstats) = render_list_with_shadows(mut opt_fb, f.list, f.scene, f.geos, f.mats,
+        f.texs, f.camera, f.options, off, mut sm, SceneStats.new())
+    assert stats.fragments == s_plain.fragments && stats.draws == s_plain.draws
+    assert sstats.triangles == 0u64 && sstats.shadowed_pixels == 0u64
+    for i in 0..plain.pixels().len() { assert opt_fb.pixels()[i] == plain.pixels()[i] }
+    for i in 0..plain.depth_values().len() {
+        assert opt_fb.depth_values()[i].to_bits() == plain.depth_values()[i].to_bits()
+    }
+    // The shadow map was never cleared or rasterized.
+    for y in 0u32..32u32 {
+        for x in 0u32..32u32 { assert sm.sample_raw(x.to_i32(), y.to_i32()) == 1.0f32 }
+    }
+}
+
+test "shadow: enabled pass rasterizes the list and darkens the plane under the box" {
+    let f = shadow_fixture()
+    let sm = ShadowMap.new(32u32, 32u32, f.shadow_opts.light_view_proj)
+    let off_fb = Framebuffer.new(64u32, 64u32)?
+    off_fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let off_opts = ShadowRenderOptions { enabled: false, ..f.shadow_opts }
+    let _ = render_list_with_shadows(mut off_fb, f.list, f.scene, f.geos, f.mats,
+        f.texs, f.camera, f.options, off_opts, mut sm, SceneStats.new())
+
+    let on_fb = Framebuffer.new(64u32, 64u32)?
+    on_fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let (_, sstats) = render_list_with_shadows(mut on_fb, f.list, f.scene, f.geos, f.mats,
+        f.texs, f.camera, f.options, f.shadow_opts, mut sm, SceneStats.new())
+    assert sstats.items == 2u64 && sstats.draws == 2u64 && sstats.triangles == 14u64
+    assert sstats.shadowed_pixels > 0u64
+    let (darkened, delta) = shadow_diff(off_fb, on_fb)
+    assert darkened >= 20u64
+    assert delta >= 20u8
+    dbg(darkened)
+    dbg(delta)
+
+    // Reusing the same ShadowMap on a second frame is bit-exact.
+    let again = Framebuffer.new(64u32, 64u32)?
+    again.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let (_, s2) = render_list_with_shadows(mut again, f.list, f.scene, f.geos, f.mats,
+        f.texs, f.camera, f.options, f.shadow_opts, mut sm, SceneStats.new())
+    assert s2.shadowed_pixels == sstats.shadowed_pixels
+    for i in 0..on_fb.pixels().len() { assert again.pixels()[i] == on_fb.pixels()[i] }
+}
+
+test "shadow: enabled pass allocates nothing and copies no buffer in steady state" {
+    let f = shadow_fixture()
+    let sm = ShadowMap.new(32u32, 32u32, f.shadow_opts.light_view_proj)
+    let fb = Framebuffer.new(64u32, 64u32)?
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = hot_shadow(f, mut fb, mut sm)
+    assert hot_shadow(f, mut fb, mut sm) > 0u64
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn hot_shadow(f: ShadowFixture, mut fb: Framebuffer, mut sm: ShadowMap) -> u64 {
+    let (_, ss) = render_list_with_shadows(mut fb, f.list, f.scene, f.geos, f.mats,
+        f.texs, f.camera, f.options, f.shadow_opts, mut sm, SceneStats.new())
+    ss.shadowed_pixels
+}
+
+test "shadow: benchmark the opt-in pass on a 64x64 plane plus box" {
+    let f = shadow_fixture()
+    let sm = ShadowMap.new(32u32, 32u32, f.shadow_opts.light_view_proj)
+    let fb = Framebuffer.new(64u32, 64u32)?
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    // Warm the shadow map and the pass.
+    let _ = hot_shadow(f, mut fb, mut sm)
+    let best_ns = 0u64
+    let k = 0u32
+    while k < 5u32 {
+        let t0 = std.perf.now_ns()
+        let _ = hot_shadow(f, mut fb, mut sm)
+        let dt = std.perf.now_ns() - t0
+        if best_ns == 0u64 || dt < best_ns { best_ns = dt }
+        k += 1u32
+    }
+    dbg(best_ns / 1000u64)
+    assert best_ns < 2_000_000_000u64
+}
+
+test "shadow: light helper builds a valid orthographic light view-projection" {
+    let m = shadow_light_view_proj([0.0f32, 0.0f32, 1.0f32], [0.0f32, 0.0f32, 0.0f32], 2.0f32, 0.1f32, 10.0f32)
+    let sm = ShadowMap.new(16u32, 16u32, m)
+    let center = sm.project([0.0f32, 0.0f32, 0.0f32])
+    assert center[0u64] > 0.49f32 && center[0u64] < 0.51f32
+    assert center[1u64] > 0.49f32 && center[1u64] < 0.51f32
+    assert center[2u64] > 0.0f32 && center[2u64] < 1.0f32
+    assert shadow_mat4_columns(math.Mat4.IDENTITY) == SHADOW_IDENTITY_MAT4
+}

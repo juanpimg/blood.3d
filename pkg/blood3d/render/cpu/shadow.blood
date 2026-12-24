@@ -256,3 +256,211 @@ pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3],
     }
     1.0f32 - config.strength * (1.0f32 - lit)
 }
+
+/// Identity 4x4 matrix in the column-major layout of `ShadowMap.light_view_proj`.
+pub const SHADOW_IDENTITY_MAT4: [f32; 16] = [
+    1.0f32, 0.0f32, 0.0f32, 0.0f32,
+    0.0f32, 1.0f32, 0.0f32, 0.0f32,
+    0.0f32, 0.0f32, 1.0f32, 0.0f32,
+    0.0f32, 0.0f32, 0.0f32, 1.0f32,
+]
+
+/// Opt-in CPU shadow pass options (off by default, keeps `render_list` bit-exact).
+@derive(Copy, Show)
+pub struct ShadowRenderOptions {
+    /// Enable shadow rasterization and attenuation.
+    pub enabled: bool = false
+    /// Column-major light view-projection.
+    pub light_view_proj: [f32; 16] = SHADOW_IDENTITY_MAT4
+    /// Bias, PCF mode and strength.
+    pub config: ShadowConfig = ShadowConfig {}
+    /// Ambient floor kept in full shadow.
+    pub ambient_floor: f32 = 0.15f32
+}
+
+/// Counters of one shadow pass.
+@derive(Copy, Eq, Show)
+pub struct ShadowPassStats {
+    /// Items seen.
+    pub items: u64
+    /// Items that drew.
+    pub draws: u64
+    /// Triangles rasterized.
+    pub triangles: u64
+    /// Pixels attenuated.
+    pub shadowed_pixels: u64
+}
+
+/// Empty shadow pass counters.
+pub fn ShadowPassStats.new() -> ShadowPassStats {
+    ShadowPassStats { items: 0u64, draws: 0u64, triangles: 0u64, shadowed_pixels: 0u64 }
+}
+
+/// Converts a `math.Mat4` into the column-major `[f32; 16]` of `ShadowMap`.
+pub fn shadow_mat4_columns(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+/// Orthographic light view-projection from `direction` toward `center`.
+pub fn shadow_light_view_proj(direction: [f32; 3], center: [f32; 3],
+                              half_extent: f32, near: f32, far: f32) -> [f32; 16] {
+    let d = normalize3(direction)
+    let up = if std.f32.abs(d[1u64]) > 0.99f32 {
+        [0.0f32, 0.0f32, 1.0f32]
+    } else {
+        [0.0f32, 1.0f32, 0.0f32]
+    }
+    // The eye sits `half_extent + far` from `center` along `direction`, so a
+    // scene spanning ±half_extent around `center` falls inside the frustum.
+    let dist = half_extent + far
+    let eye = [center[0u64] + d[0u64] * dist, center[1u64] + d[1u64] * dist, center[2u64] + d[2u64] * dist]
+    let view = math.Mat4.look_at_rh(
+        math.Vec3.new(eye[0u64], eye[1u64], eye[2u64]),
+        math.Vec3.new(center[0u64], center[1u64], center[2u64]),
+        math.Vec3.new(up[0u64], up[1u64], up[2u64]))
+    let proj = math.Mat4.orthographic_rh_zo(-half_extent, half_extent,
+        -half_extent, half_extent, near, far + 2.0f32 * half_extent)
+    shadow_mat4_columns(math.Mat4.mul(proj, view))
+}
+
+/// Clears `sm` and rasterizes every triangle of `list` from the light.
+pub fn render_shadow_map(mut sm: ShadowMap, list: blood3d.render.RenderList,
+                         scene: blood3d.scene.Scene,
+                         geometries: view blood3d.geometry.GeometryStore,
+                         opts: ShadowRenderOptions,
+                         stats0: ShadowPassStats) -> ShadowPassStats {
+    let stats = stats0
+    stats.items += list.len()
+    sm.light_view_proj = opts.light_view_proj
+    sm.clear()
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        if !item.has_flag(blood3d.render.DRAW_TRIANGLES) { continue }
+        let g = match geometries.get(blood3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => continue
+        }
+        let node = match scene.node(blood3d.scene.NodeId {
+            index: item.node.index, generation: item.node.generation
+        }) {
+            .Some(n) => n
+            .None => continue
+        }
+        let valid = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !valid { continue }
+        let world = node.world()
+        let indices = g.indices()
+        let start = item.index_start.to_u64()
+        let end = start + item.index_count.to_u64()
+        let drew = false
+        let i = start
+        while i + 2u64 < end {
+            let i0 = indices[i]
+            let i1 = indices[i + 1u64]
+            let i2 = indices[i + 2u64]
+            match (g.position(i0), g.position(i1), g.position(i2)) {
+                (.Some(a), .Some(b), .Some(c)) => {
+                    let p0 = transform_point(world, [a.x, a.y, a.z])
+                    let p1 = transform_point(world, [b.x, b.y, b.z])
+                    let p2 = transform_point(world, [c.x, c.y, c.z])
+                    sm.raster_triangle_depth(p0, p1, p2)
+                    stats.triangles += 1u64
+                    drew = true
+                }
+                _ => ()
+            }
+            i += 3u64
+        }
+        if drew { stats.draws += 1u64 }
+    }
+    stats
+}
+
+/// Cross product of two 3-vectors.
+fn shadow_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1u64] * b[2u64] - a[2u64] * b[1u64],
+        a[2u64] * b[0u64] - a[0u64] * b[2u64],
+        a[0u64] * b[1u64] - a[1u64] * b[0u64],
+    ]
+}
+
+/// Post-shadow attenuation of a shaded `fb` via depth reconstruction and PCF.
+/// Only occluded pixels are rewritten; lit pixels stay byte-identical.
+pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera,
+                         opts: ShadowRenderOptions,
+                         stats0: ShadowPassStats) -> ShadowPassStats {
+    let stats = stats0
+    if !opts.enabled || sm.width == 0u32 || sm.height == 0u32 { return stats }
+    let inv = match math.Mat4.try_inverse(camera.view_proj) {
+        .Some(m) => m
+        .None => return stats
+    }
+    let w = fb.width()
+    let h = fb.height()
+    let floor = clamp01(opts.ambient_floor)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let di = y.to_u64() * w.to_u64() + x.to_u64()
+            let d = fb.depth.values[di]
+            if d < 1.0f32 && std.f32.is_finite(d) {
+                let nx = ((x.to_f32() + 0.5f32) / w.to_f32()) * 2.0f32 - 1.0f32
+                let ny = 1.0f32 - ((y.to_f32() + 0.5f32) / h.to_f32()) * 2.0f32
+                let clip = mul_vec4(inv, [nx, ny, d, 1.0f32])
+                if clip[3u64] != 0.0f32 && std.f32.is_finite(clip[3u64]) {
+                    let inv_cw = 1.0f32 / clip[3u64]
+                    let p = [clip[0u64] * inv_cw, clip[1u64] * inv_cw, clip[2u64] * inv_cw]
+                    if std.f32.is_finite(p[0u64]) && std.f32.is_finite(p[1u64]) && std.f32.is_finite(p[2u64]) {
+                        let dx = [
+                            (inv.x_axis.x - p[0u64] * inv.x_axis.w) * inv_cw,
+                            (inv.x_axis.y - p[1u64] * inv.x_axis.w) * inv_cw,
+                            (inv.x_axis.z - p[2u64] * inv.x_axis.w) * inv_cw,
+                        ]
+                        let dy = [
+                            (inv.y_axis.x - p[0u64] * inv.y_axis.w) * inv_cw,
+                            (inv.y_axis.y - p[1u64] * inv.y_axis.w) * inv_cw,
+                            (inv.y_axis.z - p[2u64] * inv.y_axis.w) * inv_cw,
+                        ]
+                        let n = normalize3(shadow_cross3(dx, dy))
+                        let view = [camera.position[0u64] - p[0u64],
+                                    camera.position[1u64] - p[1u64],
+                                    camera.position[2u64] - p[2u64]]
+                        if dot3(n, view) < 0.0f32 { n = scale3(n, -1.0f32) }
+                        let vis = sm.visibility(p, n, opts.config)
+                        if vis < 1.0f32 {
+                            let factor = floor + (1.0f32 - floor) * vis
+                            let at = di * 4u64
+                            let r = srgb_decode_u8(fb.color.pixels[at]) * factor
+                            let g = srgb_decode_u8(fb.color.pixels[at + 1u64]) * factor
+                            let b = srgb_decode_u8(fb.color.pixels[at + 2u64]) * factor
+                            fb.color.pixels[at] = srgb_encode_u8(r)
+                            fb.color.pixels[at + 1u64] = srgb_encode_u8(g)
+                            fb.color.pixels[at + 2u64] = srgb_encode_u8(b)
+                            stats.shadowed_pixels += 1u64
+                        }
+                    }
+                }
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    stats
+}

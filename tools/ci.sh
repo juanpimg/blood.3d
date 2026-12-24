@@ -31,7 +31,11 @@ case "${1:-}" in
     tools/m0-closure-check.sh
     tools/spikes-check.sh
     tools/ai-gates.sh no-gpu --skip-test
-    # Negative parity fixtures: each must fail with its exact message.
+    # Negative parity fixtures: derived on the fly from docs/parity-status.json
+    # with the four exact defects; nothing ~400 KiB is versioned (gen-fixtures.py).
+    fixtures=$(mktemp -d)
+    trap 'rm -rf "$fixtures"' EXIT INT TERM
+    python3 tools/parity/gen-fixtures.py "$fixtures"
     for fixture in duplicate missing p0-difference bad-tier-count; do
       case "$fixture" in
         duplicate) expected="parity: duplicate id: M-01" ;;
@@ -39,7 +43,7 @@ case "${1:-}" in
         p0-difference) expected="parity: P0 row M-01 may not be intentional-difference" ;;
         bad-tier-count) expected="parity: tier count mismatch: P2 expected 97, found 96" ;;
       esac
-      if out=$(tools/parity/check.sh --status "tools/parity/fixtures/$fixture.json" 2>&1); then
+      if out=$(tools/parity/check.sh --status "$fixtures/$fixture.json" 2>&1); then
         echo "parity fixture $fixture: expected a failure, got success" >&2
         exit 1
       fi
@@ -52,10 +56,13 @@ case "${1:-}" in
     # possible while wasm execution is open (Q-12).
     "$BLOOD" run wasm_smoke.main
     "$BLOOD" run blood3d.spikes.wasm_probe.main
-    # One bench invocation feeds bench/out, bench/baselines/ci.json and every
-    # CPU-measurable B-* ceiling via check-budgets.sh --bench-json.
-    "$BLOOD" bench --samples 20 --json --save bench/baselines/ci.json > bench/out/bench.json
+    # One bench invocation feeds bench/out, the normalized baseline in
+    # bench/baselines/ci.json (no accumulated NDJSON lines, ips-invariant ck)
+    # and every CPU-measurable B-* ceiling via check-budgets.sh --bench-json.
+    "$BLOOD" bench --samples 20 --json > bench/out/bench.json
+    python3 tools/bench-baseline.py bench/out/bench.json -o bench/baselines/ci.json
     "$BLOOD" run blood3d.bench.main -- --budgets
+    "$BLOOD" run blood3d.bench.main -- --compare bench/baselines/ci.json bench/baselines/ci.json
     tools/check-budgets.sh --bench-json bench/out/bench.json
     ;;
   wasm)

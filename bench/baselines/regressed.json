@@ -3,6 +3,8 @@
   "hardware": "i7-12700H",
   "blood": "0.0.19",
   "blood3d": "0.1.0",
+  "head": "2646240bbbbbbbbbbbb",
+  "protocol": "normalized-v1",
   "entries": [
     {
       "name": "frame",
@@ -11,7 +13,8 @@
       "p95_ns": 1051,
       "p99_ns": 1000,
       "rss_bytes": 100,
-      "wasm_bytes": 0
+      "wasm_bytes": 0,
+      "ck": 19
     }
   ]
 }

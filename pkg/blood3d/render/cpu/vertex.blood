@@ -232,6 +232,34 @@ pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -
     }
 }
 
+/// Conservative snapped window-y span `[min, max]` of a validated run under
+/// `stage`; `[0, -1]` is empty, `pad` adds a row margin for point size and
+/// pixel rounding. Used by band binning to avoid transforming per band.
+pub fn projected_y_range(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2] {
+    let indices = g.indices()
+    let vertices = g.vertices()
+    let bindings = resolve_bindings(g.layout())
+    let end = start.to_u64() + count.to_u64()
+    let lo0 = 0.0f64
+    let hi0 = -1.0f64
+    let extra = if pad > 2.0f64 { pad } else { 2.0f64 }
+    let i = start.to_u64()
+    while i < end {
+        let v = read_vertex_bound(vertices, bindings, indices[i])
+        let cv = shade_shader_vertex(v, stage)
+        let y = snap_window(clip_to_window(cv, stage.viewport).y)
+        if lo0 > hi0 {
+            lo0 = y - extra
+            hi0 = y + extra
+        } else {
+            if y - extra < lo0 { lo0 = y - extra }
+            if y + extra > hi0 { hi0 = y + extra }
+        }
+        i += 1u64
+    }
+    [lo0, hi0]
+}
+
 /// Draws one validated run of geometry with `state`, dispatching on topology.
 ///
 /// The vertices go through `stage` (the model-view-projection of the draw) and
@@ -276,6 +304,48 @@ pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: 
     stats
 }
 
+/// `draw_geometry` with a mutable view of `stats` and caller-owned clip
+/// scratch reused across every primitive of the run.
+///
+/// `DrawState` is a read borrow throughout the chain; `DrawStats` is written
+/// through a mutable borrow once per primitive, never inside the fragment loop.
+pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch) {
+    let indices = g.indices()
+    let vertices = g.vertices()
+    let bindings = resolve_bindings(g.layout())
+    let topo = g.topology()
+    let end = start.to_u64() + count.to_u64()
+    match topo {
+        .Triangles => {
+            let i = start.to_u64()
+            while i + 2u64 < end {
+                let a = read_vertex_bound(vertices, bindings, indices[i])
+                let b = read_vertex_bound(vertices, bindings, indices[i + 1u64])
+                let c = read_vertex_bound(vertices, bindings, indices[i + 2u64])
+                draw_triangle_staged_into(mut fb, state, tex_bytes, stage, a, b, c, mut stats, mut scratch)
+                i += 3u64
+            }
+        }
+        .Lines => {
+            let i = start.to_u64()
+            while i + 1u64 < end {
+                let a = read_vertex_bound(vertices, bindings, indices[i])
+                let b = read_vertex_bound(vertices, bindings, indices[i + 1u64])
+                draw_line_staged_into(mut fb, state, tex_bytes, stage, a, b, mut stats)
+                i += 2u64
+            }
+        }
+        .Points => {
+            let i = start.to_u64()
+            while i < end {
+                let a = read_vertex_bound(vertices, bindings, indices[i])
+                draw_point_staged_into(mut fb, state, tex_bytes, stage, a, mut stats)
+                i += 1u64
+            }
+        }
+    }
+}
+
 /// Draws one object-space line segment through `stage`.
 pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats {
     let ca = shade_shader_vertex(a, stage)
@@ -283,8 +353,21 @@ pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], 
     draw_line(mut fb, state, tex_bytes, ca, cb, stats0)
 }
 
+/// `draw_line_staged` with a mutable view of `stats`.
+pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats) {
+    let ca = shade_shader_vertex(a, stage)
+    let cb = shade_shader_vertex(b, stage)
+    draw_line_into(mut fb, state, tex_bytes, ca, cb, mut stats)
+}
+
 /// Draws one object-space point through `stage`.
 pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats {
     let ca = shade_shader_vertex(a, stage)
     draw_point(mut fb, state, tex_bytes, ca, state.material.point_size, stats0)
+}
+
+/// `draw_point_staged` with a mutable view of `stats`.
+pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats) {
+    let ca = shade_shader_vertex(a, stage)
+    draw_point_into(mut fb, state, tex_bytes, ca, state.material.point_size, mut stats)
 }

@@ -153,6 +153,28 @@ pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, ro
     stats
 }
 
+/// `render_list` plus the opt-in shadow pass when `shadow_opts.enabled`.
+/// Disabled, the output is bit-identical to `render_list` and `shadow_map` is untouched.
+pub fn render_list_with_shadows(
+    mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene,
+    geometries: view blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    textures: view blood3d.resource.ResourceStore,
+    camera: SceneCamera, options: SceneRenderOptions,
+    shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap,
+    stats0: SceneStats,
+) -> (SceneStats, ShadowPassStats) {
+    let stats = render_list(mut fb, list, scene, geometries, materials, textures,
+        camera, options, stats0)
+    if !shadow_opts.enabled {
+        return (stats, ShadowPassStats.new())
+    }
+    let map_stats = render_shadow_map(mut shadow_map, list, scene, geometries,
+        shadow_opts, ShadowPassStats.new())
+    let apply_stats = apply_shadow_pass(mut fb, shadow_map, camera, shadow_opts, map_stats)
+    (stats, apply_stats)
+}
+
 /// The viewport of a render: the whole color target.
 pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render.Viewport {
     let _ = o

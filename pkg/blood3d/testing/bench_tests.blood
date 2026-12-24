@@ -1,6 +1,6 @@
 namespace blood3d.testing
 
-fn entry(name: str, p95: u64, rss: u64) -> BenchEntry {
+fn entry(name: str, p95: f64, rss: u64) -> BenchEntry {
     BenchEntry { name: name.clone(), min_ns: p95, p50_ns: p95, p95_ns: p95, p99_ns: p95, rss_bytes: rss }
 }
 
@@ -10,7 +10,7 @@ fn one(e: BenchEntry) -> Vec<BenchEntry> {
     v
 }
 
-fn baseline(name: str, p95: u64, rss: u64) -> Baseline {
+fn baseline(name: str, p95: f64, rss: u64) -> Baseline {
     Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19", blood3d: "0.1.0",
                entries: one(entry(name, p95, rss)) }
 }
@@ -24,60 +24,60 @@ test "bench: percentiles are nearest-rank" {
 }
 
 test "bench: 5% time regression fails, exactly 5% passes" {
-    let base = baseline("frame", 1000u64, 100u64)
-    assert Baseline.compare(base, baseline("frame", 1050u64, 100u64), CompareLimits {}).len() == 0
-    let bad = Baseline.compare(base, baseline("frame", 1051u64, 100u64), CompareLimits {})
+    let base = baseline("frame", 1000.0, 100u64)
+    assert Baseline.compare(base, baseline("frame", 1050.0, 100u64), CompareLimits {}).len() == 0
+    let bad = Baseline.compare(base, baseline("frame", 1051.0, 100u64), CompareLimits {})
     assert bad.len() == 1
-    assert bad[0] == Regression.Time { name: "frame", base_ns: 1000u64, cand_ns: 1051u64 }
+    assert bad[0] == Regression.Time { name: "frame", base_ns: 1000.0, cand_ns: 1051.0 }
 }
 
 test "bench: 10% memory regression fails, exactly 10% passes" {
-    let base = baseline("frame", 1000u64, 100u64)
-    assert Baseline.compare(base, baseline("frame", 1000u64, 110u64), CompareLimits {}).len() == 0
-    let bad = Baseline.compare(base, baseline("frame", 1000u64, 111u64), CompareLimits {})
+    let base = baseline("frame", 1000.0, 100u64)
+    assert Baseline.compare(base, baseline("frame", 1000.0, 110u64), CompareLimits {}).len() == 0
+    let bad = Baseline.compare(base, baseline("frame", 1000.0, 111u64), CompareLimits {})
     assert bad.len() == 1
     assert bad[0] == Regression.Memory { name: "frame", base_bytes: 100u64, cand_bytes: 111u64 }
 }
 
 test "bench: a noisy entry is rejected by the declared band" {
-    let noisy = entry("frame", 1100u64, 100u64)
-    noisy.p50_ns = 900u64
-    noisy.p99_ns = 1100u64
+    let noisy = entry("frame", 1200.0, 100u64)
+    noisy.p50_ns = 900.0
+    noisy.p99_ns = 1200.0
     let base = Baseline { version: 1, hardware: "i7-12700H", blood: "0.0.19",
                           blood3d: "0.1.0", entries: one(noisy) }
-    let v = Baseline.compare(base, baseline("frame", 1000u64, 100u64), CompareLimits {})
+    let v = Baseline.compare(base, baseline("frame", 1000.0, 100u64), CompareLimits {})
     assert v.len() == 1
-    assert v[0] == Regression.Noisy { name: "frame", spread_permille: 222u64 }
+    assert v[0] == Regression.Noisy { name: "frame", spread_permille: 333u64 }
 }
 
 test "bench: a missing metric or a different machine is a regression" {
-    let empty = Baseline { entries: Vec.new(), ..baseline("frame", 1000u64, 100u64) }
-    let missing = Baseline.compare(baseline("frame", 1000u64, 100u64), empty, CompareLimits {})
+    let empty = Baseline { entries: Vec.new(), ..baseline("frame", 1000.0, 100u64) }
+    let missing = Baseline.compare(baseline("frame", 1000.0, 100u64), empty, CompareLimits {})
     assert missing.len() == 1
     assert missing[0] == Regression.MissingMetric { name: "frame" }
-    let other = baseline("frame", 1000u64, 100u64)
+    let other = baseline("frame", 1000.0, 100u64)
     other.hardware = "other"
-    let hw = Baseline.compare(baseline("frame", 1000u64, 100u64), other, CompareLimits {})
+    let hw = Baseline.compare(baseline("frame", 1000.0, 100u64), other, CompareLimits {})
     assert hw.len() == 1
     assert hw[0] == Regression.Hardware { base: "i7-12700H", cand: "other" }
 }
 
 test "bench: a different blood or blood3d toolchain short-circuits the comparison" {
-    let base = baseline("frame", 1000u64, 100u64)
-    let new_blood = baseline("frame", 1000u64, 100u64)
+    let base = baseline("frame", 1000.0, 100u64)
+    let new_blood = baseline("frame", 1000.0, 100u64)
     new_blood.blood = "0.0.20"
     let tb = Baseline.compare(base, new_blood, CompareLimits {})
     assert tb.len() == 1
     assert tb[0] is .Hardware { .. }
 
-    let new_b3d = baseline("frame", 1000u64, 100u64)
+    let new_b3d = baseline("frame", 1000.0, 100u64)
     new_b3d.blood3d = "0.2.0"
     let t3 = Baseline.compare(base, new_b3d, CompareLimits {})
     assert t3.len() == 1
     assert t3[0] is .Hardware { .. }
 
     // Hardware still takes precedence when both differ.
-    let both = baseline("frame", 1000u64, 100u64)
+    let both = baseline("frame", 1000.0, 100u64)
     both.hardware = "other"
     both.blood = "0.0.20"
     let hb = Baseline.compare(base, both, CompareLimits {})
@@ -90,5 +90,38 @@ test "bench: harness overhead stays under 1 ms per frame" {
     assert e.wasm_bytes == 1234
     assert e.p50_ns <= e.p95_ns
     assert e.p95_ns <= e.p99_ns
-    assert e.p95_ns <= 1_000_000u64
+    assert e.p95_ns <= 1_000_000.0
+}
+
+test "bench: normalize_checksum removes the autocalibrated ips dependence" {
+    // The compiler's ck grows linearly with ips; dividing by ips yields the
+    // per-iteration work checksum (19 for the same build at 1M and 8M ips).
+    assert normalize_checksum(20927829u64, 1048576u64) == 19u64
+    assert normalize_checksum(167597397u64, 8388608u64) == 19u64
+    assert normalize_checksum(335369557u64, 16777216u64) == 19u64
+    assert normalize_checksum(42u64, 0u64) == 42u64
+}
+
+test "bench: head and normalized ck are provenance, never a regression" {
+    let base = baseline("frame", 1000.0, 100u64)
+    base.head = "ecad852aaaa"
+    base.entries[0u64].ck = 19u64
+    let cand = baseline("frame", 1030.0, 100u64)
+    cand.head = "2646240bbbb"
+    cand.entries[0u64].ck = 19u64
+    assert Baseline.compare(base, cand, CompareLimits {}).len() == 0u64
+}
+
+test "bench: run-to-run jitter inside the 5% p95 band passes without false positives" {
+    let base = baseline("frame", 1000.0, 0u64)
+    base.entries[0u64].p95_ns = 1100.0
+    let cand = baseline("frame", 1030.0, 0u64)
+    cand.entries[0u64].p95_ns = 1130.0
+    assert Baseline.compare(base, cand, CompareLimits {}).len() == 0u64
+    // The same jitter plus a >5% p95 growth is still caught.
+    let regressed = baseline("frame", 1030.0, 0u64)
+    regressed.entries[0u64].p95_ns = 1160.0
+    let v = Baseline.compare(base, regressed, CompareLimits {})
+    assert v.len() == 1u64
+    assert v[0u64] is .Time { .. }
 }

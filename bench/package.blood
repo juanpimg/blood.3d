@@ -11,6 +11,8 @@ Package {
         Dep { name: "blood3d.resource", source: .Path { path: "../pkg/blood3d/resource" } }
         Dep { name: "blood3d.render", source: .Path { path: "../pkg/blood3d/render" } }
         Dep { name: "blood3d.render.cpu", source: .Path { path: "../pkg/blood3d/render/cpu" } }
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../pkg/blood3d/loaders/gltf" } }
+        Dep { name: "blood3d.loaders.io", source: .Path { path: "../pkg/blood3d/loaders/io" } }
         Dep { name: "math", source: .Blood }
     ]
 }

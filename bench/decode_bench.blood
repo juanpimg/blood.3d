@@ -1,0 +1,35 @@
+namespace blood3d.bench
+
+/// Deterministic streaming-window decode measurement for `B-ALLOC-DECODE`.
+///
+/// Copies the corpus `grid.glb` (300 meshes, embedded PNG) into a temporary
+/// file, warms up with one `decode_file`, then measures `heap_allocs`,
+/// `buffer_copies` and `heap_bytes` around a second streaming decode through
+/// 1 MiB windows. The decoded draw count is folded into the returned heap
+/// value so the work cannot be optimized away.
+pub fn measure_stream_decode() -> Result<(u64, u64, u64), std.sys.IoError>
+needs { std.sys.Env, std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")? }
+                catch { e => return .Err(e) }
+    let td = try { std.r#test.TempDir.with_prefix("b3d_decode_bench")? }
+             catch { e => return .Err(e) }
+    let res = try {
+        let path = std.r#test.TempDir.join(td, "grid.glb")?
+        std.sys.Fs.write(path, bytes)?
+        let warm: blood3d.loaders.gltf.Gltf = try {
+            blood3d.loaders.io.decode_file(path)?
+        } catch { _ => fail std.sys.io(std.sys.IoKind.UnexpectedEof, path) }
+        let allocs0 = std.perf.heap_allocs()
+        let copies0 = std.perf.buffer_copies()
+        let heap0 = std.perf.heap_bytes()
+        let decoded: blood3d.loaders.gltf.Gltf = try {
+            blood3d.loaders.io.decode_file(path)?
+        } catch { _ => fail std.sys.io(std.sys.IoKind.UnexpectedEof, path) }
+        let allocs = std.perf.heap_allocs() - allocs0
+        let copies = std.perf.buffer_copies() - copies0
+        let heap = std.perf.heap_bytes() - heap0 + decoded.draws.len() + warm.draws.len()
+        .Ok((allocs, copies, heap))
+    } catch { e => .Err(e) }
+    std.r#test.TempDir.close_quiet(move td)
+    res
+}

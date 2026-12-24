@@ -53,5 +53,49 @@ test "gl-host: JS host upholds the resource lifecycle audit invariants" {
         let bench = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
         assert bench.contains("export function glHostAudit()")
         assert bench.contains("export function attachBenchHelpers(host)")
+        // Incremental GPU updates: bufferSubData / texSubImage2D on resident
+        // resources, with CPU shadow copies keeping the content caches exact.
+        assert js.contains("gl.bufferSubData(tgt,off,")
+        assert js.contains("gl.texSubImage2D(gl.TEXTURE_2D,0,x0,y0,w0,h0,gl.RGBA,gl.UNSIGNED_BYTE,d.subarray(0,w0*h0*4))")
+        assert js.contains("gl_update_buffer(")
+        assert js.contains("gl_update_texture(")
+        assert js.contains("s.bufShadow")
+        assert js.contains("s.texShadow")
+        assert js.contains("s.texSize")
+        assert js.contains("s.bufShadow.set(handle,")
+        assert js.contains("s.texShadow.set(handle,")
+        assert js.contains("s.bufferByKey.delete(")
+        assert js.contains("s.textureByKey.delete(")
+        // Timestamp queries live in the bench module, never in the frozen glue.
+        assert bench.contains("EXT_disjoint_timer_query_webgl2")
+        assert bench.contains("export function attachGpuTimer(gl)")
+        assert !js.contains("EXT_disjoint_timer_query_webgl2")
+    }
+}
+
+/// The `Gl` ABI is one-to-one: every `= "gl_*"` import declared in `gl.blood`
+/// has a matching method in `gl-host.js`, the shader literal count is frozen,
+/// and the JS glue stays inside the `B-JS-GLUE` budget.
+test "gl-host: ABI imports, shader variants and B-JS-GLUE stay coherent" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/gl.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        let parts = abi.split("= \"gl_")
+        // 29 original imports + 2 incremental-update imports = 31 separators.
+        assert parts.len() == 32u64
+        let i = 1u64
+        while i < parts.len() {
+            let tail = parts[i]
+            let end = tail.find("\"") ?? return
+            let name = "gl_${tail[0u64..end]}"
+            assert js.contains("${name}(")
+            i += 1u64
+        }
+        assert js.split("#version 300 es").len() == 6u64
+        assert js.len() <= 20480u64
+        assert abi.contains("fn update_buffer(session: u32, kind: u32, id: u32, offset: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_buffer\";")
+        assert abi.contains("fn update_texture(session: u32, id: u32, x: u32, y: u32, w: u32, h: u32,")
+        assert abi.contains("data: [u8]) -> u32 = \"gl_update_texture\";")
     }
 }

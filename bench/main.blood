@@ -9,7 +9,7 @@ const EXIT_USAGE: u8 = 2u8
 
 /// Usage line of the comparator.
 fn usage() -> str {
-    "usage: blood3d.bench.main --compare <base.json> <cand.json> | --budgets [ID]"
+    "usage: blood3d.bench.main --compare <base.json> <cand.json> | --budgets [ID] | --measure-decode"
 }
 
 /// Reads and decodes one baseline, or `.None` when the file is unreadable or
@@ -30,10 +30,10 @@ fn write_line(s: str) needs { std.sys.Stdio } {
 }
 
 /// Growth of `cand` over `base` in per-mille, or 0 when `base` is 0.
-fn growth_permille(base: u64, cand: u64) -> u64 {
-    if base == 0u64 { return 0u64 }
-    let delta = std.u64.saturating_sub(cand, base)
-    std.u64.saturating_mul(delta, 1000u64) / base
+fn growth_permille(base: f64, cand: f64) -> u64 {
+    if base <= 0.0 { return 0u64 }
+    let delta = if cand > base { cand - base } else { 0.0 }
+    ((delta * 1000.0) / base).to_u64()
 }
 
 /// Per-mille as a percentage with one decimal: 51 -> "5.1".
@@ -51,7 +51,7 @@ fn describe(r: blood3d.testing.Regression) -> str {
             "regression: time $name +${percent(p)}% ($base_ns -> $cand_ns ns)"
         }
         blood3d.testing.Regression.Memory { name, base_bytes, cand_bytes } => {
-            let p = growth_permille(base_bytes, cand_bytes)
+            let p = growth_permille(base_bytes.to_f64(), cand_bytes.to_f64())
             "regression: memory $name +${percent(p)}% ($base_bytes -> $cand_bytes B)"
         }
         blood3d.testing.Regression.Noisy { name, spread_permille } =>
@@ -107,12 +107,30 @@ fn budgets_main(args: [str], at: u64) -> u8 needs { std.sys.Stdio } {
     EXIT_OK
 }
 
+/// Prints the deterministic streaming-window decode measurement for
+/// `B-ALLOC-DECODE`, or exits 2 when the fixture cannot be read or decoded.
+fn measure_decode_main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    match measure_stream_decode() {
+        .Err(_) => {
+            std.sys.Stdio.eprintln("error: streaming decode measurement failed")
+            EXIT_USAGE
+        }
+        .Ok(v) => {
+            write_line("decode_allocs=${v.0} decode_copies=${v.1} decode_heap=${v.2}")
+            EXIT_OK
+        }
+    }
+}
+
 /// Body of `main`, inside the host layer.
 fn compare_main() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let args = std.os.args()
     for i in 0..args.len() {
         if args[i] == "--budgets" {
             return budgets_main(args, i)
+        }
+        if args[i] == "--measure-decode" {
+            return measure_decode_main()
         }
     }
     let base_path = ""

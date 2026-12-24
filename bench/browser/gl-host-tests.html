@@ -11,7 +11,7 @@
 // Regression tests for the WebGL2 host: VAO isolation of vertexAttribDivisor,
 // simultaneous distinct textures, and depth-pass state restoration.
 import { createGlHost } from './gl-host.js';
-import { glHostAudit } from './gl-host-bench.js';
+import { glHostAudit, attachGpuTimer } from './gl-host-bench.js';
 
 const W = 320, H = 180;
 
@@ -210,23 +210,64 @@ try {
   glC.depthMask(true);
   glC.cullFace(glC.BACK);
 
+  const timer = attachGpuTimer(glC);
+  timer.begin();
   hostC.gl_begin_frame(sC, 0.05, 0.06, 0.09, 1.0);
   bindTexture(hostC, sC, TexVs, 'tex_a', tex0, 0);
   bindTexture(hostC, sC, TexVs, 'tex_b', tex1, 1);
   hostC.gl_bind_draw(sC, TexVs, vbC, ibC, 0, 32);
   hostC.gl_draw_elements(sC, 6, 0);
   hostC.gl_end_frame(sC);
+  timer.end();
+  const gpuMs = timer.collect();
+  timer.destroy();
   const texSample = litPixels(document.getElementById('c'));
   const texturesOk = tex0 > 0 && tex1 > 0 && tex0 !== tex1
     && texSample.center[0] > 245 && texSample.center[1] > 245 && texSample.center[2] < 10;
+
+  // ---- Test D: incremental buffer and texture updates keep content caches exact ----
+  const glH = hostC.bench();
+  const [up, ul] = u8(new Uint8Array(new Float32Array([9, 1, 2]).buffer));
+  const vUp = hostC.gl_create_array_buffer(sC, 9, indV, indVl * 4);
+  const bufUpd = hostC.gl_update_buffer(sC, 1, 9, 0, up, ul) === 1;
+  const bufHit = hostC.gl_create_array_buffer(sC, 9, up, ul) === vUp;
+  const bufRead = new Float32Array(3);
+  glC.bindBuffer(glC.ARRAY_BUFFER, glH.S(sC).arrays[vUp - 1]);
+  glC.getBufferSubData(glC.ARRAY_BUFFER, 0, bufRead);
+  const bufOk = vUp > 0 && bufUpd && bufHit
+    && hostC.gl_map_resource(sC, 1, 9) === vUp
+    && bufRead[0] === 9 && bufRead[1] === 1 && bufRead[2] === 2
+    && hostC.gl_update_buffer(sC, 1, 9, ul - 4, up, ul) === 0
+    && hostC.gl_update_buffer(sC, 1, 77, 0, up, ul) === 0;
+  const blue = new Uint8Array([0, 0, 255, 255, 0, 0, 255, 255,
+    0, 0, 255, 255, 0, 0, 255, 255]);
+  const updated = new Uint8Array(blue);
+  updated.set([255, 255, 0, 255], 12);
+  const patch = new Uint8Array([255, 255, 0, 255]);
+  const [bp2, bl2] = u8(blue), [up2, ul2] = u8(updated), [pp, pl] = u8(patch);
+  const tUp = hostC.gl_create_texture(sC, 9, 2, 2, bp2, bl2);
+  const texUpd = hostC.gl_update_texture(sC, 9, 1, 1, 1, 1, pp, pl) === 1;
+  const texHit = hostC.gl_create_texture(sC, 9, 2, 2, up2, ul2) === tUp;
+  const texRead = new Uint8Array(16);
+  glC.bindTexture(glC.TEXTURE_2D, glH.S(sC).textures[tUp - 1]);
+  glC.getTexImage(glC.TEXTURE_2D, 0, glC.RGBA, glC.UNSIGNED_BYTE, texRead);
+  const texOk = tUp > 0 && texUpd && texHit
+    && hostC.gl_map_resource(sC, 4, 9) === tUp
+    && texRead[0] === 0 && texRead[2] === 255
+    && texRead[12] === 255 && texRead[13] === 255 && texRead[14] === 0
+    && hostC.gl_update_texture(sC, 9, 2, 0, 1, 1, pp, pl) === 0
+    && hostC.gl_update_texture(sC, 77, 0, 0, 1, 1, pp, pl) === 0;
+  const incrementalOk = bufOk && texOk;
 
   report({
     engine: 'blood.3d', scene: 'gl-host-tests', api: 'WebGL2',
     vaos: { clean, shared, divisors, ok: vaosOk },
     textures: { tex0, tex1, center: texSample.center, ok: texturesOk },
     depth_state: { ok: stateOk },
+    incremental: { bufOk, texOk, ok: incrementalOk },
+    gpu_ms: gpuMs === null ? null : +gpuMs.toFixed(3),
     audit: glHostAudit(),
-    ok: vaosOk && texturesOk && stateOk,
+    ok: vaosOk && texturesOk && stateOk && incrementalOk,
   });
 } catch (err) {
   report({ error: String(err) });

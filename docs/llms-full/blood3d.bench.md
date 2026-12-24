@@ -10,12 +10,12 @@
 | Target | nativo |
 | Runtime | std |
 | Entry | `blood3d.bench.main` |
-| Deps | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math |
+| Deps | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math |
 | Test deps | — |
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 22 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 23 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -98,15 +98,17 @@ SIMD SoA vertex transform (B-SIMD candidate).
 
 ## `bench/budgets.blood`
 
-### `pub const BUDGETS: [Budget; 42]`
+### `pub const BUDGETS: [Budget; 45]`
 
-The 42 budgets of §4 of the roadmap, all `.Provisional` in M0. `ordered` is
-true only where a row has more than one ceiling to keep in order
-(`B-SHADER`, `B-VARIANTS`, `B-SIMD`).
+The 45 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0)
+plus three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
+`B-GLUE-LOADER`). `ordered` is true only where a row has more than one
+ceiling of the same kind to keep in order (`B-SHADER`, `B-VARIANTS`,
+`B-SIMD`, `B-ALLOC-DECODE`).
 
-### `pub const BUDGET_IDS: [str; 42]`
+### `pub const BUDGET_IDS: [str; 45]`
 
-The 42 budget ids in table order, mirroring `BUDGETS[i].id`.
+The 45 budget ids in table order, mirroring `BUDGETS[i].id`.
 
 ### `pub struct Budget`
 
@@ -166,6 +168,18 @@ finally broken `ordered` rows. An empty result means the table is valid.
 ### `pub fn find(rows: [Budget], id: str) -> Option<view Budget>`
 
 The row named `id`, or `.None` when the table has no such budget.
+
+## `bench/decode_bench.blood`
+
+### `pub fn measure_stream_decode() -> Result<(u64, u64, u64), std.sys.IoError> needs { std.sys.Env, std.sys.Fs }`
+
+Deterministic streaming-window decode measurement for `B-ALLOC-DECODE`.
+
+Copies the corpus `grid.glb` (300 meshes, embedded PNG) into a temporary
+file, warms up with one `decode_file`, then measures `heap_allocs`,
+`buffer_copies` and `heap_bytes` around a second streaming decode through
+1 MiB windows. The decoded draw count is folded into the returned heap
+value so the work cannot be optimized away.
 
 ## `bench/main.blood`
 

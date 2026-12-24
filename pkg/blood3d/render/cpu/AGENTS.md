@@ -20,16 +20,18 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `draw.blood` | `DrawState`, `DrawStats`, `draw_clip_triangle`, `draw_line`, `draw_point` |
 | `vertex.blood` | `CpuDrawError`, `read_vertex` (layout declarativo), `validate_run`, `draw_geometry` |
 | `scene.blood` | `SceneDraws`, `SceneCamera`, `ListOptions`, `build_scene_list` (culling + orden) |
-| `scene_render.blood` | `render_list`, `SceneStats`, `normal_matrix`, la resolución de material y textura |
-| `band.blood` | `BandSlot`, `band_slots`, `render_bands` (camino de 4 hilos), `slots_resolve` |
+| `scene_render.blood` | `render_list`, `render_list_with_shadows`, `SceneStats`, `normal_matrix`, la resolución de material y textura |
+| `shadow.blood` | `ShadowMap`, `ShadowConfig`, pase de sombras opcional (`render_shadow_map`, `apply_shadow_pass`) |
+| `band.blood` | `BandSlot`, `band_slots`, `render_bands` (binning por bandas), `slots_resolve` |
 
 ## API pública (resumen)
 
 - `Framebuffer.new(w, h)`, `from_target(t)`, `pixel_bytes`, `pixels`, `depth_values`,
   `clear`, `read_pixels`.
 - `ClipVertex`, `ClipSide`, `CLIP_PLANES`, `MAX_CLIPPED_VERTICES`, `ClipPolygon`,
-  `clip_distance`, `clip_inside`, `clip_intersect`, `clip_against`, `clip_triangle`,
-  `to_ndc`, `Perspective`, `narrow`.
+  `ClipScratch`, `clip_distance`, `clip_inside`, `clip_intersect`, `clip_against`,
+  `clip_polygon_into`, `clip_triangle`, `clip_triangle_into`, `to_ndc`,
+  `Perspective`, `narrow`.
 - `ShaderVertex` (`at`, `attr`, `with_attr`), `ATTR_UV0|COLOR|NORMAL|TANGENT`,
   `VertexStage`, `Winding`, `shade_shader_vertex`, `clip_to_window`,
   `signed_area2`, `is_front_face`, `keep_face`.
@@ -40,13 +42,20 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 - `ShadeMaterial.of(m)`, `Surface`, `Lighting`, `DirLight`, `BaseColorMap`,
   `shade_surface`, `blinn_highlight`, `ggx_specular`, `apply_base_color_map`.
 - `DrawState`, `DrawStats`, `draw_triangle`, `draw_triangle_staged`,
-  `draw_clip_triangle`, `draw_line`, `clip_segment`, `draw_point`.
+  `draw_triangle_staged_into`, `draw_clip_triangle`, `draw_clip_triangle_into`,
+  `draw_line`, `draw_line_into`, `clip_segment`, `draw_point`, `draw_point_into`.
 - `CpuDrawError` (`B3D-0029`..`B3D-0031`), `read_attribute`, `read_vertex`,
-  `validate_run`, `draw_geometry`, `draw_line_staged`, `draw_point_staged`.
+  `validate_run`, `projected_y_range`, `draw_geometry`, `draw_geometry_into`,
+  `draw_line_staged`, `draw_line_staged_into`, `draw_point_staged`,
+  `draw_point_staged_into`.
 - `MeshBinding`, `SceneDraws`, `SceneCamera`, `OverrideMaterial`, `ListOptions`,
   `build_scene_list`, `mul_vec4`, `transform_point`.
 - `SceneStats`, `SceneRenderOptions`, `render_list`, `render_list_at`,
-  `normal_matrix`, `base_color_map_of`.
+  `render_list_with_shadows`, `normal_matrix`, `base_color_map_of`.
+- `ShadowMode`, `ShadowConfig`, `ShadowMap`, `ShadowRenderOptions`,
+  `ShadowPassStats`, `SHADOW_IDENTITY_MAT4`, `shadow_mat4_columns`,
+  `shadow_light_view_proj`, `render_shadow_map`, `apply_shadow_pass`.
+- `VsmMoments`, `vsm_chebyshev_visibility`, `compute_csm_splits` (`p2_shadows.blood`).
 - `BandSlot`, `band_slots`, `slots_clear`, `slots_resolve`, `render_bands`,
   `band_first_row`, `band_rows`.
 
@@ -66,8 +75,60 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 - **Clipping no cambia lo visible.** Aceptación y rechazo triviales antes de
   cualquier intersección; una re-clip de un polígono ya recortado es idéntica.
 - **`DrawState` es un valor.** Un draw lleva su viewport, winding, cull, blend,
-  material, luz y mapa: nunca lee estado ambiente ni caches ocultas.
+  material, luz y mapa: nunca lee estado ambiente ni caches ocultas. Toda la
+  cadena interna lo pasa por préstamo de lectura (`view DrawState`).
 - **Cero asignaciones por draw.** `draw_clip_triangle`, `draw_line`,
   `draw_point` y `draw_geometry` no reservan: el polígono recortado, los
   vértices y los contadores viven en la pila (`B-ALLOC-HOT`).
-- **`row_origin`** permite escribir un *band* en su propio framebuffer: el
+- **Ownership del camino `_into`.** `ClipScratch` (dos `ClipPolygon` en ping-pong,
+  propiedad del llamador) permite `clip_triangle_into`, `clip_polygon_into`,
+  `draw_clip_triangle_into` y `draw_geometry_into` sin devolver un `ClipPolygon`
+  de 728 B ni asignar. `DrawStats` se pasa por préstamo exclusivo (`mut stats`)
+  en la cadena `_into`, y por valor en el bucle de fragmentos: medir en
+  `canonical_640` mostró que atravesar `mut stats` hasta `shade_pixel` cuesta
+  ~35 % por aliasaje con `Framebuffer`, mientras que mantenerlo como valor en
+  el bucle caliente deja el rendimiento equivalente al de la ruta original.
+  Las variantes `_into` y las públicas son bit-idénticas (tests de igualdad
+  color + profundidad + contadores y `@budget(0 allocs, 0 copies)`).
+- **Fan de recorte:** cada esquina del polígono recortado se transforma y
+  redondea una sola vez; el vértice anterior se arrastra al siguiente triángulo
+  del abanico en vez de recalcular `to_ndc`/`clip_to_window`.
+- **Binning determinista de bandas.** `render_bands` proyecta el rango Y de
+  cada draw una sola vez (`projected_y_range`) y asigna cada draw, en orden de
+  lista, a las bandas cuyo rango de filas intersecta su bbox proyectado (con
+  margen conservador de 2 px + 1 fila). Cada banda conserva su `row_origin` y
+  su framebuffer; con una sola banda toma la ruta sin binning. Los contadores
+  `items`/`draws`/`skipped` de cada banda reflejan todos los items considerados
+  en el binning, así que `slots_resolve` suma los mismos totales que la ruta
+  secuencial y la imagen es byte a byte idéntica.
+- **`row_origin`** permite escribir un *band* en su propio framebuffer: el window
+  transform usa `row_origin` como origen de filas mientras el framebuffer solo
+  guarda las filas del band.
+
+## Pase de sombras opcional (arquitectura)
+
+`render_list_with_shadows` es la única puerta de entrada del pase de sombras y
+**está desactivada por defecto** (`ShadowRenderOptions.enabled == false`). Con la
+opción apagada devuelve exactamente el framebuffer de `render_list` y no toca el
+`ShadowMap`, por lo que los goldens PNG y la escena canónica siguen bit-idénticos.
+
+Cuando se activa, el pase sigue dos fases sin tocar `shading.blood` ni
+`draw.blood` (propiedad de otro agente):
+
+1. **Profundidad desde la luz** (`render_shadow_map` en `shadow.blood`): limpia y
+   reutiliza el `ShadowMap` del llamador, adopta `light_view_proj` y proyecta /
+   rasteriza todos los triángulos del `RenderList` mediante
+   `ShadowMap.raster_triangle_depth`. Devuelve `ShadowPassStats` (items, draws,
+   triangles, shadowed_pixels).
+2. **Atenuación post-sombreado** (`apply_shadow_pass` en `shadow.blood`): para
+   cada píxel con `depth < 1`, reconstruye la posición mundial desde
+   `inv(camera.view_proj)` y estima la normal con las derivadas de la base de
+   esa inversa (orientada hacia la cámara), consulta
+   `ShadowMap.visibility` (Basic / PCF3x3 / PCFSoft5x5) y atenúa solo los
+   píxeles ocultos en espacio lineal (`srgb_decode_u8` → factor →
+   `srgb_encode_u8`), manteniendo alfa y sin reescribir píxeles iluminados.
+
+Es un pase de post-sombreado explícito porque el `Framebuffer` ya almacena color
+RGBA8 sRGB: multiplicar el factor de visibilidad en el shading exigiría
+tocar `shading.blood`/`draw.blood`. El coste se mide con `@budget` (0 allocs,
+0 copies) y cronómetro en `shadow_integration_tests.blood`.
