@@ -1,0 +1,338 @@
+namespace blood3d.scene
+
+/// One discrete level-of-detail threshold inside a `LodGroup`.
+@derive(Copy, Eq, Show)
+pub struct LodLevel {
+    /// Minimum camera distance at which this level becomes active.
+    pub min_distance: f32
+    /// Mesh or group id to render for this level.
+    pub object_id: u32
+    /// Hysteresis margin preventing rapid popping near the threshold.
+    pub hysteresis: f32 = 0.0f32
+}
+
+/// Discrete level-of-detail selector with deterministic Bayer 4x4 dithering.
+@derive(Eq)
+pub struct LodGroup {
+    /// Levels sorted by ascending `min_distance`.
+    pub levels: Vec<LodLevel>
+    /// Currently selected level index.
+    pub current_level: u32
+    /// Optional crossfade factor in `[0, 1]` between `current_level` and the next.
+    pub blend: f32
+}
+
+/// Creates an empty `LodGroup`.
+pub fn LodGroup.new() -> LodGroup {
+    LodGroup { levels: Vec.new<LodLevel>(), current_level: 0u32, blend: 0.0f32 }
+}
+
+/// Adds `level` keeping `levels` ordered by ascending `min_distance`.
+pub fn LodGroup.add_level(mut g: LodGroup, level: LodLevel) {
+    let at = 0u64
+    while at < g.levels.len() && g.levels[at].min_distance <= level.min_distance {
+        at += 1u64
+    }
+    g.levels.push(level)
+    let i = g.levels.len() - 1u64
+    while i > at {
+        let prev = g.levels[i - 1u64]
+        g.levels[i] = prev
+        i -= 1u64
+    }
+    g.levels[at] = level
+}
+
+/// Number of configured LOD levels.
+pub fn LodGroup.level_count(g: LodGroup) -> u64 { g.levels.len() }
+
+/// Selects the active LOD level for `distance`, applying per-level hysteresis.
+///
+/// Returns the selected level's `object_id`, or `0` if the group is empty.
+pub fn LodGroup.select(mut g: LodGroup, distance: f32) -> u32 {
+    let n = g.levels.len()
+    if n == 0u64 { return 0u32 }
+    let d = if distance < 0.0f32 || !std.f32.is_finite(distance) { 0.0f32 } else { distance }
+    let chosen = 0u64
+    let i = 1u64
+    while i < n {
+        let lvl = g.levels[i]
+        let cur = g.current_level.to_u64()
+        let threshold = if i == cur && lvl.hysteresis > 0.0f32 {
+            lvl.min_distance * (1.0f32 - lvl.hysteresis)
+        } else {
+            lvl.min_distance
+        }
+        if d >= threshold { chosen = i }
+        i += 1u64
+    }
+    g.current_level = chosen.to_u32()
+    g.levels[chosen].object_id
+}
+
+/// Normalized 4x4 ordered Bayer threshold in `[0, 1)` for pixel `(x, y)`.
+pub fn bayer4x4(x: u32, y: u32) -> f32 {
+    let px = x & 3u32
+    let py = y & 3u32
+    let idx = py * 4u32 + px
+    let v = match idx {
+        0u32 => 0u32
+        1u32 => 8u32
+        2u32 => 2u32
+        3u32 => 10u32
+        4u32 => 12u32
+        5u32 => 4u32
+        6u32 => 14u32
+        7u32 => 6u32
+        8u32 => 3u32
+        9u32 => 11u32
+        10u32 => 1u32
+        11u32 => 9u32
+        12u32 => 15u32
+        13u32 => 7u32
+        14u32 => 13u32
+        _ => 5u32
+    }
+    (v.to_f32() + 0.5f32) / 16.0f32
+}
+
+/// Deterministic screen-door dither test for LOD transitions.
+///
+/// Returns `true` when pixel `(x, y)` passes at visibility `coverage` in `[0, 1]`.
+pub fn lod_dither_pass(x: u32, y: u32, coverage: f32) -> bool {
+    if coverage >= 1.0f32 { return true }
+    if coverage <= 0.0f32 || !std.f32.is_finite(coverage) { return false }
+    coverage >= bayer4x4(x, y)
+}
+
+/// Pure data description of a camera-facing sprite (`Sprite` + `SpriteMaterial`).
+@derive(Copy, Eq, Show)
+pub struct SpriteDesc {
+    /// World-space anchor position.
+    pub position: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+    /// Width and height in world units.
+    pub scale: [f32; 2] = [1.0f32, 1.0f32]
+    /// Pivot point in normalized sprite coordinates `(0.5, 0.5)` = center.
+    pub center: [f32; 2] = [0.5f32, 0.5f32]
+    /// In-plane rotation around `center`, radians.
+    pub rotation: f32 = 0.0f32
+    /// Linear tint RGB.
+    pub color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Opacity multiplier in `[0, 1]`.
+    pub opacity: f32 = 1.0f32
+    /// UV sub-rectangle `[u0, v0, u1, v1]`.
+    pub uv_rect: [f32; 4] = [0.0f32, 0.0f32, 1.0f32, 1.0f32]
+    /// Texture handle id in the material/resource layer.
+    pub texture_id: u32 = 0u32
+    /// Whether the sprite scales with distance to the camera.
+    pub size_attenuation: bool = true
+}
+
+/// Computes the 4 billboard corner positions of `sprite` facing `(cam_right, cam_up)`.
+pub fn sprite_corners(sprite: SpriteDesc, cam_right: [f32; 3], cam_up: [f32; 3]) -> [[f32; 3]; 4] {
+    let lx0 = -sprite.center[0] * sprite.scale[0]
+    let lx1 = (1.0f32 - sprite.center[0]) * sprite.scale[0]
+    let ly0 = -sprite.center[1] * sprite.scale[1]
+    let ly1 = (1.0f32 - sprite.center[1]) * sprite.scale[1]
+    let c = mathdet.cos(sprite.rotation)
+    let s = mathdet.sin(sprite.rotation)
+    let local = [
+        [lx0, ly0],
+        [lx1, ly0],
+        [lx1, ly1],
+        [lx0, ly1],
+    ]
+    let out = [[0.0f32; 3]; 4]
+    let i = 0u64
+    while i < 4u64 {
+        let rx = local[i][0] * c - local[i][1] * s
+        let ry = local[i][0] * s + local[i][1] * c
+        out[i] = [
+            sprite.position[0] + cam_right[0] * rx + cam_up[0] * ry,
+            sprite.position[1] + cam_right[1] * rx + cam_up[1] * ry,
+            sprite.position[2] + cam_right[2] * rx + cam_up[2] * ry,
+        ]
+        i += 1u64
+    }
+    out
+}
+
+/// One simulated billboard particle inside `ParticleSystem`.
+@derive(Copy, Eq, Show)
+pub struct Particle {
+    /// World-space position.
+    pub position: [f32; 3]
+    /// Velocity in units per second.
+    pub velocity: [f32; 3]
+    /// Remaining lifetime in seconds.
+    pub life: f32
+    /// Initial lifetime in seconds.
+    pub max_life: f32
+    /// Quad size in world units.
+    pub size: f32
+    /// Linear RGBA color.
+    pub color: [f32; 4]
+    /// Active flag.
+    pub alive: bool
+}
+
+/// Fixed-capacity deterministic CPU particle simulator (zero allocations per `step`).
+pub struct ParticleSystem {
+    particles: Vec<Particle>
+    /// Constant acceleration applied each step (e.g. gravity).
+    pub acceleration: [f32; 3]
+    /// Deterministic PRNG state (LCG).
+    rng_state: u32
+    /// Number of currently alive particles.
+    pub alive_count: u32
+}
+
+/// Creates a `ParticleSystem` with pre-allocated `capacity` slots and deterministic `seed`.
+pub fn ParticleSystem.new(capacity: u64, seed: u32) -> ParticleSystem {
+    let ps = Vec.with_capacity<Particle>(capacity)
+    let empty = Particle {
+        position: [0.0f32; 3],
+        velocity: [0.0f32; 3],
+        life: 0.0f32,
+        max_life: 1.0f32,
+        size: 1.0f32,
+        color: [1.0f32; 4],
+        alive: false,
+    }
+    let i = 0u64
+    while i < capacity {
+        ps.push(empty)
+        i += 1u64
+    }
+    ParticleSystem {
+        particles: move ps,
+        acceleration: [0.0f32, -9.81f32, 0.0f32],
+        rng_state: if seed == 0u32 { 0x6D2B79F5u32 } else { seed },
+        alive_count: 0u32,
+    }
+}
+
+/// Pre-allocated particle capacity.
+pub fn ParticleSystem.capacity(sys: ParticleSystem) -> u64 { sys.particles.len() }
+
+/// Borrows particle slot `index`, or `.None` out of bounds.
+pub fn ParticleSystem.get(sys: ParticleSystem, index: u64) -> Option<Particle> {
+    sys.particles.get_cloned(index)
+}
+
+/// Deterministic uniform float in `[0, 1)` from the system's internal LCG.
+pub fn ParticleSystem.next_rand01(mut sys: ParticleSystem) -> f32 {
+    sys.rng_state = sys.rng_state * 1664525u32 + 1013904223u32
+    (sys.rng_state >> 8u32).to_f32() / 16777216.0f32
+}
+
+/// Spawns one particle in the first free slot. Returns `false` when at capacity.
+pub fn ParticleSystem.emit(mut sys: ParticleSystem, position: [f32; 3],
+                           velocity: [f32; 3], life: f32, size: f32,
+                           color: [f32; 4]) -> bool {
+    if !std.f32.is_finite(life) || life <= 0.0f32 { return false }
+    let i = 0u64
+    while i < sys.particles.len() {
+        if !sys.particles[i].alive {
+            sys.particles[i] = Particle {
+                position,
+                velocity,
+                life,
+                max_life: life,
+                size,
+                color,
+                alive: true,
+            }
+            sys.alive_count += 1u32
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+/// Advances every live particle by `dt` seconds without heap allocation.
+@budget(max_heap_allocs: 0)
+pub fn ParticleSystem.step(mut sys: ParticleSystem, dt: f32) {
+    if !std.f32.is_finite(dt) || dt <= 0.0f32 { return }
+    let alive = 0u32
+    let i = 0u64
+    while i < sys.particles.len() {
+        let p = sys.particles[i]
+        if p.alive {
+            let rem = p.life - dt
+            if rem <= 0.0f32 {
+                p.alive = false
+                p.life = 0.0f32
+            } else {
+                p.velocity = [
+                    p.velocity[0] + sys.acceleration[0] * dt,
+                    p.velocity[1] + sys.acceleration[1] * dt,
+                    p.velocity[2] + sys.acceleration[2] * dt,
+                ]
+                p.position = [
+                    p.position[0] + p.velocity[0] * dt,
+                    p.position[1] + p.velocity[1] * dt,
+                    p.position[2] + p.velocity[2] * dt,
+                ]
+                p.life = rem
+                alive += 1u32
+            }
+            sys.particles[i] = p
+        }
+        i += 1u64
+    }
+    sys.alive_count = alive
+}
+
+/// Attenuation curve of scene fog.
+@derive(Copy, Eq, Show)
+pub enum FogKind {
+    /// Linear ramp from `near` to `far` (`Fog`).
+    Linear
+    /// Exponential-squared density falloff (`FogExp2`).
+    Exp2
+}
+
+/// Scene fog parameters (`Fog` and `FogExp2` in three.js).
+@derive(Copy, Eq, Show)
+pub struct Fog {
+    /// Linear or exponential-squared falloff.
+    pub kind: FogKind
+    /// Linear RGB fog color.
+    pub color: [f32; 3]
+    /// Start distance for linear fog.
+    pub near: f32
+    /// End distance for linear fog.
+    pub far: f32
+    /// Density parameter for `FogExp2`.
+    pub density: f32
+}
+
+/// Creates linear fog ramping from `near` to `far`.
+pub fn Fog.linear(color: [f32; 3], near: f32, far: f32) -> Fog {
+    Fog { kind: FogKind.Linear, color, near, far, density: 0.0f32 }
+}
+
+/// Creates exponential-squared fog (`FogExp2`).
+pub fn Fog.exp2(color: [f32; 3], density: f32) -> Fog {
+    Fog { kind: FogKind.Exp2, color, near: 0.0f32, far: 0.0f32, density }
+}
+
+/// Evaluates fog blend factor in `[0, 1]` at view `distance` (`0` = clear, `1` = full fog).
+pub fn Fog.factor(fog: Fog, distance: f32) -> f32 {
+    if !std.f32.is_finite(distance) || distance <= 0.0f32 { return 0.0f32 }
+    match fog.kind {
+        .Linear => {
+            let span = fog.far - fog.near
+            if span <= 0.0f32 { return if distance >= fog.near { 1.0f32 } else { 0.0f32 } }
+            let t = (distance - fog.near) / span
+            if t < 0.0f32 { 0.0f32 } else if t > 1.0f32 { 1.0f32 } else { t }
+        }
+        .Exp2 => {
+            let x = fog.density * distance
+            let f = 1.0f32 - mathdet.exp(-(x * x))
+            if f < 0.0f32 { 0.0f32 } else if f > 1.0f32 { 1.0f32 } else { f }
+        }
+    }
+}
