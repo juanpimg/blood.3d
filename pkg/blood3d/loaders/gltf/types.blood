@@ -27,6 +27,19 @@ pub struct Material {
     pub unlit: bool
     /// Index into `Gltf.lights` when this material emits, `-1` otherwise.
     pub emissive_light: i32
+    /// Index into `Gltf.images` for its base colour map, `-1` when none.
+    pub base_texture: i32
+}
+
+/// An RGBA8 image decoded from the file.
+@derive(Eq)
+pub struct Image {
+    /// Width in texels.
+    pub width: u32,
+    /// Height in texels.
+    pub height: u32,
+    /// Tightly packed RGBA8.
+    pub rgba: Vec<u8>,
 }
 
 /// One `KHR_lights_punctual` light.
@@ -75,6 +88,8 @@ pub struct Gltf {
     pub draws: Vec<NodeDraw>
     /// Direction of the file's directional light, if it declares one.
     pub light_dir: [f32; 3]
+    /// Decoded images, in file order.
+    pub images: Vec<Image>
 }
 
 /// An error of the loader, with the JSON path or byte offset that caused it.

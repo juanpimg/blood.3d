@@ -10,12 +10,12 @@
 | Target | nativo + wasm |
 | Runtime | core, math, std.json |
 | Entry | — |
-| Deps | blood3d.core, math |
+| Deps | blood3d.core, math, image |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 29 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 34 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -71,6 +71,8 @@ Un accessor: de dónde salen los datos de un atributo.
 - `byteOffset`: Byte offset inside the view.
 - `componentType`: glTF component type (`5126` float, `5123` u16, `5125` u32).
 - `count`: Number of elements.
+- `max`: Upper bounds.
+- `min`: Bounds, required by the spec for `POSITION`.
 - `normalized`: Normalized flag.
 - `type`: `VEC3`, `VEC2`, `SCALAR`…
 
@@ -111,11 +113,14 @@ El documento completo, en el subconjunto que el cargador soporta.
 - `bufferViews`: Buffer views.
 - `buffers`: Buffer list; only its presence matters, the BIN chunk holds the bytes.
 - `extensions`: Root extensions.
+- `images`: Images (their bytes live in a buffer view).
 - `materials`: Materials.
 - `meshes`: Meshes.
 - `nodes`: Nodes.
+- `samplers`: Samplers.
 - `scene`: Default scene index.
 - `scenes`: Scene list and default scene index; the loader walks every node.
+- `textures`: Textures (source + sampler).
 
 ### `pub struct RawEmpty`
 
@@ -124,6 +129,15 @@ Un objeto JSON vacío, para marcar una extensión presente.
 **Miembros:**
 
 - `unused`: Ignored.
+
+### `pub struct RawImage`
+
+Una imagen: sus bytes viven en un buffer view.
+
+**Miembros:**
+
+- `bufferView`: Where its bytes are.
+- `mimeType`: `image/png` or `image/jpeg`.
 
 ### `pub struct RawLight`
 
@@ -187,6 +201,7 @@ El bloque PBR de un material.
 **Miembros:**
 
 - `baseColorFactor`: RGBA base colour.
+- `baseColorTexture`: Base colour texture reference.
 - `metallicFactor`: Metallic factor.
 - `roughnessFactor`: Roughness factor.
 
@@ -209,6 +224,35 @@ El bloque de extensiones de la raíz.
 
 - `KHR_lights_punctual`: Lights extension.
 
+### `pub struct RawSampler`
+
+Un sampler: filtros y wrap.
+
+**Miembros:**
+
+- `magFilter`: Magnification filter (`9728` nearest, `9729` linear).
+- `minFilter`: Minification filter.
+- `wrapS`: Wrap in S.
+- `wrapT`: Wrap in T.
+
+### `pub struct RawTexRef`
+
+Una referencia a textura con su UV set.
+
+**Miembros:**
+
+- `index`: Index into `textures`.
+- `texCoord`: UV set (0 unless the asset uses more).
+
+### `pub struct RawTexture`
+
+Una textura: fuente y sampler.
+
+**Miembros:**
+
+- `sampler`: Index into `samplers`.
+- `source`: Index into `images`.
+
 ### `pub struct RawView`
 
 Una buffer view: un rango del BIN.
@@ -228,6 +272,7 @@ The decoded contents of one glTF file.
 **Miembros:**
 
 - `draws`: Drawable nodes, flattened to world space.
+- `images`: Decoded images, in file order.
 - `light_dir`: Direction of the file's directional light, if it declares one.
 - `lights`: Lights, in file order.
 - `materials`: Materials, in file order.
@@ -249,6 +294,16 @@ An error of the loader, with the JSON path or byte offset that caused it.
 ### `pub fn GltfError.b3d_id(e: GltfError) -> str`
 
 Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.
+
+### `pub struct Image`
+
+An RGBA8 image decoded from the file.
+
+**Miembros:**
+
+- `height`: Height in texels.
+- `rgba`: Tightly packed RGBA8.
+- `width`: Width in texels.
 
 ### `pub struct Light`
 
@@ -277,6 +332,7 @@ A material as glTF describes it, narrowed to what blood.3d shades.
 **Miembros:**
 
 - `base_color`: Linear base colour.
+- `base_texture`: Index into `Gltf.images` for its base colour map, `-1` when none.
 - `emissive_light`: Index into `Gltf.lights` when this material emits, `-1` otherwise.
 - `metallic`: Metallic factor.
 - `roughness`: Roughness factor.

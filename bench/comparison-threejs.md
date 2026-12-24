@@ -3,6 +3,28 @@
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 
+## El precio de las texturas (medido hoy)
+
+Añadir el decode de imágenes al loader glTF sube el wasm del ejemplo:
+
+| Artefacto | crudo | brotli |
+|---|---:|---:|
+| `web-gltf.wasm` sin texturas | ~233 KB | — |
+| `web-gltf.wasm` con `pkg/image` | **1 050 728 B** | **292 181 B** |
+
+Y el motor de referencia:
+
+| Artefacto | brotli |
+|---|---:|
+| `three.module.min.js` r188 | 76 116 B |
+| blood.3d (core + escena + GPU + **decodificadores de imagen**) | 292 181 B |
+
+Es decir: **con texturas, blood.3d deja de ganar en tamaño** (292 KB frente a
+76 KB). Confirma lo que el recon de assets ya avisaba: decodificar PNG y JPEG
+cuesta más que todo el resto del motor. La respuesta correcta es mover los
+decodificadores a paquetes por formato, como dice el roadmap en M16, en vez de
+meterlos en el núcleo del ejemplo.
+
 ## Tamaño del motor
 
 | Artefacto | Crudo | Brotli | Qué incluye |

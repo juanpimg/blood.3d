@@ -27,6 +27,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         lights: Vec.new(),
         draws: Vec.new(),
         light_dir: [0.25f32, 0.45f32, 0.85f32],
+        images: Vec.new(),
     }
     // Materials.
     if raw.materials is .Some(ms) {
@@ -46,9 +47,12 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
                 if p.roughnessFactor is .Some(v) { rough = v }
             }
             let unlit = m.extensions is .Some(e) && e.KHR_materials_unlit is .Some(_)
+            let tex = if m.pbrMetallicRoughness is .Some(p2) && p2.baseColorTexture is .Some(tr) {
+                tr.index.to_i32()
+            } else { -1i32 }
             out.materials.push(Material {
                 base_color: rgb, metallic: metal, roughness: rough, unlit,
-                emissive_light: -1i32,
+                emissive_light: -1i32, base_texture: tex,
             })
         }
     }
@@ -69,6 +73,12 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
                 }
                 out.lights.push(Light { kind, color: c, intensity: l.intensity ?? 1.0f32 })
             }
+        }
+    }
+    // Images: bytes in a buffer view, decoded to RGBA8.
+    if raw.images is .Some(imgs) {
+        for img in imgs {
+            out.images.push(read_image(raw, img, bin))
         }
     }
     // Primitives, one per mesh (first primitive).
@@ -207,5 +217,34 @@ fn sequential(count: u64) -> Vec<u32> {
         out.push(i.to_u32())
         i += 1u64
     }
+    out
+}
+
+/// Decodes one image from its buffer view.
+///
+/// glTF embeds PNG or JPEG; anything else is refused rather than guessed. A
+/// failed decode yields a 1x1 white image so a broken texture cannot take the
+/// whole model down, and the material keeps its base colour.
+fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> Image {
+    if img.bufferView is .Some(v) && v.to_u64() < raw.bufferViews.len() {
+        let view = raw.bufferViews[v]
+        let base = view.byteOffset ?? 0u64
+        if base + view.byteLength <= bin.len() {
+            let bytes = bin[base..(base + view.byteLength)]
+            let caps = image.Caps.default()
+            let decoded: Result<image.Image, image.Error> =
+                try { .Ok(image.decode(bytes, caps)?) } catch { _ => .Err(.Unsupported) }
+            if decoded is .Ok(d) {
+                return Image { width: d.w, height: d.h, rgba: d.pixels }
+            }
+        }
+    }
+    Image { width: 1u32, height: 1u32, rgba: white_pixel() }
+}
+
+/// One opaque white texel.
+fn white_pixel() -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(4u64)
+    out.push(255u8); out.push(255u8); out.push(255u8); out.push(255u8)
     out
 }

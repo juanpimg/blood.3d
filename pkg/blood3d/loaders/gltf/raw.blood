@@ -100,6 +100,48 @@ pub struct RawPbr {
     pub metallicFactor: Option<f32> = .None
     /// Roughness factor.
     pub roughnessFactor: Option<f32> = .None
+    /// Base colour texture reference.
+    pub baseColorTexture: Option<RawTexRef> = .None
+}
+
+/// Una referencia a textura con su UV set.
+@derive(std.Json)
+pub struct RawTexRef {
+    /// Index into `textures`.
+    pub index: u32 = 0u32
+    /// UV set (0 unless the asset uses more).
+    pub texCoord: Option<u32> = .None
+}
+
+/// Una imagen: sus bytes viven en un buffer view.
+@derive(std.Json)
+pub struct RawImage {
+    /// Where its bytes are.
+    pub bufferView: Option<u32> = .None
+    /// `image/png` or `image/jpeg`.
+    pub mimeType: Option<str> = .None
+}
+
+/// Una textura: fuente y sampler.
+@derive(std.Json)
+pub struct RawTexture {
+    /// Index into `images`.
+    pub source: Option<u32> = .None
+    /// Index into `samplers`.
+    pub sampler: Option<u32> = .None
+}
+
+/// Un sampler: filtros y wrap.
+@derive(std.Json)
+pub struct RawSampler {
+    /// Magnification filter (`9728` nearest, `9729` linear).
+    pub magFilter: Option<u32> = .None
+    /// Minification filter.
+    pub minFilter: Option<u32> = .None
+    /// Wrap in S.
+    pub wrapS: Option<u32> = .None
+    /// Wrap in T.
+    pub wrapT: Option<u32> = .None
 }
 
 /// Un material.
@@ -180,4 +222,10 @@ pub struct RawDoc {
     pub scenes: Option<Vec<RawEmpty>> = .None
     /// Default scene index.
     pub scene: Option<u32> = .None
+    /// Images (their bytes live in a buffer view).
+    pub images: Option<Vec<RawImage>> = .None
+    /// Textures (source + sampler).
+    pub textures: Option<Vec<RawTexture>> = .None
+    /// Samplers.
+    pub samplers: Option<Vec<RawSampler>> = .None
 }

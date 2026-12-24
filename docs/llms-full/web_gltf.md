@@ -23,14 +23,12 @@ API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vie
 
 Draws the stashed batch: one call, no decode, no upload.
 
-### `pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32) -> u32`
+### `pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32`
 
 The old one-shot path, kept for the single-frame check.
 
-### `pub fn load(bytes: [u8], session: u32, width: u32, height: u32) -> u32`
+### `pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32]) -> u32`
 
-Carga el GLB en `ptr`/`len` y lo dibuja; devuelve los draws (>0) o un código
-de fallo (>= 90) para que un error no se lea como un frame rápido.
 Decodes the GLB **once**: uploads its buffers and stashes the per-frame
 parameters in the host, returning a stash id (`0` on failure).
 

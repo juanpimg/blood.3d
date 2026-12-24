@@ -16,6 +16,7 @@ Usage: python3 tools/gen-glb.py OUT.glb [count] [cols]
 import json
 import struct
 import sys
+import zlib
 
 CUBE_POS = [
     (-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, 0.5, -0.5),
@@ -37,6 +38,24 @@ CUBE_IDX = [
     1, 5, 6, 1, 6, 2,   # right
     0, 3, 7, 0, 7, 4,   # left
 ]
+
+
+def png_checker(size=64, cells=8, a=(232, 196, 140), b=(178, 138, 92)):
+    """A minimal RGB PNG: IHDR, one IDAT and IEND, no external deps."""
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+    raw = bytearray()
+    cell = max(1, size // cells)
+    for y in range(size):
+        raw.append(0)  # filter: none
+        for x in range(size):
+            c = b if (((x // cell) + (y // cell)) % 2) else a
+            raw += bytes(c)
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
 
 
 def pad4(b):
@@ -65,6 +84,9 @@ def build(count, cols, step=1.6):
     v_nrm = add(nrm, 34962)
     v_uv = add(uv, 34962)
     v_idx = add(idx, 34963)
+
+    png = png_checker()
+    v_png = add(png)
 
     accessors = [
         # `min` and `max` are REQUIRED for POSITION: without them three.js
@@ -116,8 +138,12 @@ def build(count, cols, step=1.6):
                 "baseColorFactor": [0.85, 0.45, 0.2, 1.0],
                 "metallicFactor": 0.0,
                 "roughnessFactor": 0.6,
+                "baseColorTexture": {"index": 0},
             },
         }],
+        "images": [{"bufferView": v_png, "mimeType": "image/png"}],
+        "samplers": [{"magFilter": 9728, "minFilter": 9728}],
+        "textures": [{"source": 0, "sampler": 0}],
         "extensions": {
             "KHR_lights_punctual": {
                 "lights": [{

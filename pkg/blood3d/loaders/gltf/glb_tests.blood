@@ -153,3 +153,22 @@ test "gltf: decoded world translations match the generator's grid" {
         assert dup == 0u64
     }
 }
+
+test "gltf: the embedded PNG decodes to the checker the generator wrote" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes)?
+        assert g.images.len() == 1u64
+        let img = g.images[0u64]
+        assert img.width == 64u32
+        assert img.height == 64u32
+        assert img.rgba.len() == 64u64 * 64u64 * 4u64
+        // The material points at image 0 and the first texel is opaque.
+        assert g.materials[0u64].base_texture == 0i32
+        assert img.rgba[3u64] == 255u8
+        // Two different colours alternate on the 8x8 cell grid.
+        let a = img.rgba[0u64]
+        let b = img.rgba[(8u64 * 4u64)]
+        assert a != b
+    }
+}
