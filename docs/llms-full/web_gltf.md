@@ -15,16 +15,28 @@
 
 Contexto local: [examples/web-gltf/AGENTS.md](../../examples/web-gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-gltf/main.blood`
 
+### `pub fn draw(session: u32, stash: u32) -> u32`
+
+Draws the stashed batch: one call, no decode, no upload.
+
 ### `pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32) -> u32`
+
+The old one-shot path, kept for the single-frame check.
+
+### `pub fn load(bytes: [u8], session: u32, width: u32, height: u32) -> u32`
 
 Carga el GLB en `ptr`/`len` y lo dibuja; devuelve los draws (>0) o un código
 de fallo (>= 90) para que un error no se lea como un frame rápido.
-The export takes `[u8]`, which the wasm ABI passes as `(ptr, len)`: the
-host copies the file into the module's memory and calls with both halves.
+Decodes the GLB **once**: uploads its buffers and stashes the per-frame
+parameters in the host, returning a stash id (`0` on failure).
+
+This is what the frame loop was missing: before, every frame re-decoded the
+file, re-interleaved the vertices and re-filled the instance stream, and
+that cost dominated the draw by 6x.
 
 ### `pub fn main() -> u8`
 

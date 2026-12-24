@@ -87,8 +87,52 @@ fn grid_camera(g: blood3d.loaders.gltf.Gltf) -> [f32; 16] {
 
 /// Carga el GLB en `ptr`/`len` y lo dibuja; devuelve los draws (>0) o un código
 /// de fallo (>= 90) para que un error no se lea como un frame rápido.
-/// The export takes `[u8]`, which the wasm ABI passes as `(ptr, len)`: the
-/// host copies the file into the module's memory and calls with both halves.
+/// Decodes the GLB **once**: uploads its buffers and stashes the per-frame
+/// parameters in the host, returning a stash id (`0` on failure).
+///
+/// This is what the frame loop was missing: before, every frame re-decoded the
+/// file, re-interleaved the vertices and re-filled the instance stream, and
+/// that cost dominated the draw by 6x.
+@export("blood3d_gltf_load")
+pub fn load(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if bytes.len() == 0u64 { return 0u32 }
+        let decoded: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes)?) }
+            catch { _ => .Err(.NotGltf { offset: 0u64 }) }
+        if decoded is .Err(_) { return 0u32 }
+        let g = match decoded { .Ok(v) => v, .Err(_) => return 0u32 }
+        if g.primitives.len() == 0u64 || g.draws.len() == 0u64 { return 0u32 }
+        let f = frame_of(g)
+        if f.count == 0u32 { return 0u32 }
+        // Upload once; the host caches by the ids Blood assigns.
+        let vbytes = blood3d.host.web.gl.floats_bytes(f.vertices.view_of())
+        let ibytes = blood3d.host.web.gl.u32_bytes(f.indices.view_of())
+        let nbytes = blood3d.host.web.gl.floats_bytes(f.instances.view_of())
+        let vbuf = blood3d.host.web.gl.Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+        let ibuf = blood3d.host.web.gl.Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+        let instbuf = blood3d.host.web.gl.Gl.create_instance_buffer(session, f.instance_id, nbytes.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
+        let stash = blood3d.host.web.gl.Gl.stash_instanced(
+            session, f.count, f.view_proj, f.color, vbuf, ibuf, instbuf,
+            f.indices.len().to_u32())
+        stash
+    }
+}
+
+/// Draws the stashed batch: one call, no decode, no upload.
+@export("blood3d_gltf_draw")
+pub fn draw(session: u32, stash: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if stash == 0u32 { return 0u32 }
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.05f32, 0.06f32, 0.09f32, 1.0f32)
+        let draws = blood3d.host.web.gl.Gl.draw_stashed(session, stash)
+        blood3d.host.web.gl.Gl.end_frame(session)
+        draws
+    }
+}
+
+/// The old one-shot path, kept for the single-frame check.
 @export("blood3d_gl_gltf")
 pub fn gltf(bytes: [u8], session: u32, width: u32, height: u32) -> u32 {
     provide { blood3d.host.web.gl.Gl } {

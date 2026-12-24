@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 21 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 23 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -188,6 +188,14 @@ The shader pair the replay uses, written once as WGSL-compatible GLSL ES
 They are the same model the CPU reference shades, so the two images should
 look alike — which is what makes the comparison honest.
 
+### `pub fn floats_bytes(xs: [f32]) -> Vec<u8>`
+
+Uploads a `[f32]` view into the module's memory and returns its pointer.
+
+It copies into a `Vec<u8>` that lives for the duration of the call: the
+slices the `Gl` service takes are ranges of this module's memory, so a view
+into another buffer would not be addressable.
+
 ### `pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError }`
 
 Uploads the frame and replays it on the GPU, returning what it drew.
@@ -199,3 +207,7 @@ which is what `blood3d.render.gpu` already plans.
 ### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
 
 Replays `f` as a single instanced draw and returns the draw calls it made.
+
+### `pub fn u32_bytes(xs: [u32]) -> Vec<u8>`
+
+Uploads a `[u32]` view as little-endian bytes.

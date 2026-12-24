@@ -278,6 +278,24 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
+### Un resultado falso que había que cazar
+
+El primer intento de cachear el frame dio **0,1 ms con 1 draw**: 34× mejor que
+los 3,4 ms. Era mentira. La página ahora cuenta los píxeles que difieren del
+color de fondo, y ese frame daba **`lit_pixels: 0`**: no se dibujaba nada.
+
+La causa: el host, en su ruta `gl_draw_stashed`, no bindea el `ARRAY_BUFFER`
+antes de fijar los atributos con offset, y WebGL rechaza el `vertexAttribPointer`
+con `INVALID_OPERATION`; la llamada y el `drawElementsInstanced` siguen, pero no
+dibujan. El contador de draws subía y el reloj corría.
+
+Estado: el split `blood3d_gltf_load` + `blood3d_gltf_draw` **existe** pero no
+está cableado; la página usa el camino de un solo paso, que sí dibuja
+(`lit_pixels: 6220`, p50 ≈ 2,8–3,4 ms).
+
+**Regla que se queda**: ninguna medición de este documento vale sin un contador
+de píxeles. Un frame vacío es el frame más rápido posible.
+
 ### Lo que este experimento ya demuestra
 
 El cargador glTF funciona de punta a punta en wasm: la página lee el GLB, lo

@@ -146,7 +146,7 @@ fn push_floats(mut out: Vec<f32>, src: [f32]) {
 /// It copies into a `Vec<u8>` that lives for the duration of the call: the
 /// slices the `Gl` service takes are ranges of this module's memory, so a view
 /// into another buffer would not be addressable.
-fn bytes_of_floats(xs: [f32]) -> Vec<u8> {
+pub fn floats_bytes(xs: [f32]) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(xs.len() * 4u64)
     let i = 0u64
     while i < xs.len() {
@@ -161,7 +161,7 @@ fn bytes_of_floats(xs: [f32]) -> Vec<u8> {
 }
 
 /// Uploads a `[u32]` view as little-endian bytes.
-fn bytes_of_u32(xs: [u32]) -> Vec<u8> {
+pub fn u32_bytes(xs: [u32]) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(xs.len() * 4u64)
     let i = 0u64
     while i < xs.len() {
@@ -193,8 +193,8 @@ fn mat4_floats(m: math.Mat4) -> [f32; 16] {
 pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError } {
     if session == 0u32 { fail .NoContext }
     let stride = 24u32
-    let vbytes = bytes_of_floats(f.vertices.view_of())
-    let ibytes = bytes_of_u32(f.indices.view_of())
+    let vbytes = floats_bytes(f.vertices.view_of())
+    let ibytes = u32_bytes(f.indices.view_of())
     let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
     let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
     if vbuf == 0u32 || ibuf == 0u32 { fail .BadBuffer }
@@ -295,9 +295,9 @@ pub fn GlInstancedFrame.new() -> GlInstancedFrame {
 pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError } {
     if session == 0u32 { fail .NoContext }
     if f.count == 0u32 { return GlStats { draw_calls: 0u32, triangles: 0u32, finished: false } }
-    let vbytes = bytes_of_floats(f.vertices.view_of())
-    let ibytes = bytes_of_u32(f.indices.view_of())
-    let instbytes = bytes_of_floats(f.instances.view_of())
+    let vbytes = floats_bytes(f.vertices.view_of())
+    let ibytes = u32_bytes(f.indices.view_of())
+    let instbytes = floats_bytes(f.instances.view_of())
     let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
     let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
     let instbuf = Gl.create_instance_buffer(session, f.instance_id, instbytes.view_of())

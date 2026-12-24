@@ -196,9 +196,9 @@ pub fn LitScene.new() -> LitScene {
 pub fn replay_lit(session: u32, f: LitScene) -> GlStats needs { Gl } fails { GlError } {
     if session == 0u32 { fail .NoContext }
     if f.count == 0u32 { return GlStats { draw_calls: 0u32, triangles: 0u32, finished: false } }
-    let vbytes = bytes_of_floats(f.vertices.view_of())
-    let ibytes = bytes_of_u32(f.indices.view_of())
-    let instbytes = bytes_of_floats(f.instances.view_of())
+    let vbytes = floats_bytes(f.vertices.view_of())
+    let ibytes = u32_bytes(f.indices.view_of())
+    let instbytes = floats_bytes(f.instances.view_of())
     let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
     let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
     let instbuf = Gl.create_instance_buffer(session, f.instance_id, instbytes.view_of())

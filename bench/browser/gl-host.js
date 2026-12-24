@@ -18,6 +18,35 @@ export function createGlHost(canvas, getExports) {
   const textureCache = new Map();
   const depthTargets = new Map();
   const textures = [];
+  // Per-frame parameters stashed once at load time, so the frame loop only
+  // issues a draw. This is the host-side cache of the decoded scene.
+  const stashes = [];
+  let instancedProg = null;
+  const instancedProgram = () => instancedProg;
+  const INSTANCED_VS = `#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+out vec3 v_normal;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    v_normal = mat3(model) * normal;
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}`;
+  const INSTANCED_FS = `#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec3 base_color;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(vec3(0.25, 0.45, 0.85))), 0.0);
+    out_color = vec4(clamp(base_color * (0.12 + ndl), 0.0, 1.0), 1.0);
+}`;
   const arrays = [];
   const indices = [];
   const drawCalls = [];
@@ -36,6 +65,22 @@ export function createGlHost(canvas, getExports) {
     }
     return sh;
   }
+
+  const compileProgram = (vsSrc, fsSrc) => {
+    const vs = compile(gl.VERTEX_SHADER, vsSrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
+    gl.bindAttribLocation(p, 0, 'position');
+    gl.bindAttribLocation(p, 1, 'normal');
+    gl.bindAttribLocation(p, 2, 'm_col0');
+    gl.bindAttribLocation(p, 3, 'm_col1');
+    gl.bindAttribLocation(p, 4, 'm_col2');
+    gl.bindAttribLocation(p, 5, 'm_col3');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  };
 
   return {
     setMemory(m) { mem = m; },
@@ -278,6 +323,44 @@ export function createGlHost(canvas, getExports) {
       gl.activeTexture(gl.TEXTURE0 + 1);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       gl.uniform1i(loc, 1);
+    },
+
+    gl_stash_instanced(session, count, vpPtr, colorPtr, vbuf, ibuf, instbuf, indexCount) {
+      stashes.push({
+        prog: null,
+        vp: new Float32Array(viewF32(vpPtr, 64)),
+        color: new Float32Array(viewF32(colorPtr, 12)),
+        vbuf: arrays[(vbuf >>> 0) - 1],
+        ibuf: indices[(ibuf >>> 0) - 1],
+        instbuf: arrays[(instbuf >>> 0) - 1],
+        count: count >>> 0,
+        indexCount: indexCount >>> 0,
+      });
+      return stashes.length;
+    },
+
+    gl_draw_stashed(session, stash) {
+      const s = stashes[(stash >>> 0) - 1];
+      if (!instancedProg) instancedProg = compileProgram(INSTANCED_VS, INSTANCED_FS);
+      const p = instancedProg;
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(gl.getUniformLocation(p, 'view_proj'), false, s.vp);
+      gl.uniform3fv(gl.getUniformLocation(p, 'base_color'), s.color);
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);
+      for (let i = 0; i < 4; i++) {
+        gl.enableVertexAttribArray(2 + i);
+        gl.vertexAttribPointer(2 + i, 4, gl.FLOAT, false, 64, i * 16);
+        gl.vertexAttribDivisor(2 + i, 1);
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, s.ibuf);
+      gl.drawElementsInstanced(gl.TRIANGLES, s.indexCount, gl.UNSIGNED_INT, 0, s.count);
+      drawCalls[(session >>> 0) - 1]++;
+      return drawCalls[(session >>> 0) - 1] | 0;
     },
 
     gl_draw_calls(session) { return drawCalls[(session >>> 0) - 1] | 0; },

@@ -37,10 +37,24 @@ try {
   const session = glHost.gl_create_session(W, H);
   if (!session) throw new Error('no WebGL2 session');
 
+  // The load/draw split exists (blood3d_gltf_load + blood3d_gltf_draw) but the
+  // host's stashed instanced draw does not bind its attributes correctly yet,
+  // so the page uses the one-shot path that is known to render.
   const frame = () => e.blood3d_gl_gltf(ptr, glb.length, session, W, H) >>> 0;
 
   for (let i = 0; i < WARMUP; i++) frame();
 
+  // Prove the frame has pixels: count how many differ from the clear colour.
+  const verify = () => {
+    const gl = canvas.getContext('webgl2');
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    let lit = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit++;
+    }
+    return lit;
+  };
   const times = [];
   let draws = 0;
   for (let i = 0; i < FRAMES; i++) {
@@ -51,9 +65,11 @@ try {
   times.sort((a, b) => a - b);
   const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
   const sum = times.reduce((a, b) => a + b, 0);
+  const litPixels = verify();
   const gl = canvas.getContext('webgl2');
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
   report({
+    lit_pixels: litPixels,
     engine: 'blood.3d',
     scene: 'gltf-grid',
     asset_bytes: glb.length,

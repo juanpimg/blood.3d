@@ -168,7 +168,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.debug` | 15 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.geometry` | 200 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
-| `blood3d.host.web.gl` | 21 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
+| `blood3d.host.web.gl` | 23 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
 | `blood3d.loaders.gltf` | 29 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.material` | 77 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
@@ -185,11 +185,11 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
 | `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
-| `web_gltf` | 2 | [llms-full/web_gltf.md](llms-full/web_gltf.md) |
+| `web_gltf` | 4 | [llms-full/web_gltf.md](llms-full/web_gltf.md) |
 | `web_instanced` | 2 | [llms-full/web_instanced.md](llms-full/web_instanced.md) |
 | `web_many` | 2 | [llms-full/web_many.md](llms-full/web_many.md) |
 | `web_probe` | 3 | [llms-full/web_probe.md](llms-full/web_probe.md) |
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1212 items `pub` documentados en 29 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1216 items `pub` documentados en 29 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
