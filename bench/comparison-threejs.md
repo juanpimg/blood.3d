@@ -3,6 +3,31 @@
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 
+## Comparativa válida sobre `main` actual (M26, 2026-12-24)
+
+Reconstruida sobre `origin/main` (`80e83a7`) con `grid.glb` (300 cubos, textura
+PNG embebida), **la misma view-projection** (`bench/browser/cam.js`) y la misma
+puerta `lit_pixels` en las dos páginas, 640x360, 30 frames tras 5 de warmup,
+SwiftShader WebGL2. three.js es r188 (`ef8cc643`), sin ficheros vendidos en el
+repo: el arnés descarga los módulos a `/tmp` con `bench/browser/compare-current.sh`.
+
+| Pasada | Motor | p50 | p95 | Draws | Píxeles | ns/píxel |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | **blood.3d** | **2,40 ms** | 2,70 ms | **1** | **58 362** | 41,1 |
+| 1 | three.js r188 | 3,80 ms | 4,40 ms | 300 | **58 362** | 65,1 |
+| 2 | **blood.3d** | **2,50 ms** | 2,80 ms | **1** | **58 362** | 42,8 |
+| 2 | three.js r188 | 3,60 ms | 4,20 ms | 300 | **58 362** | 61,7 |
+
+**blood.3d es un ~35 % más rápido en las dos pasadas** con cobertura idéntica y
+1 draw frente a 300. Es la primera comparación válida del motor posterior a
+M5/M13; las filas de abajo son históricas y se conservan con sus advertencias.
+
+El `web-gltf.wasm` actual pesa **91 798 B brotli** (incluye el servicio `Gl`
+completo de M7/M11), por encima de los 76 116 B de `three.module.min.js` r188.
+La ventaja de velocidad se mantiene; la de tamaño en el ejemplo texturizado ya
+no. Ambas cifras quedan registradas en `bench/calibration.md`.
+
+
 ## El precio de las texturas (medido hoy)
 
 Añadir el decode de imágenes al loader glTF sube el wasm del ejemplo:

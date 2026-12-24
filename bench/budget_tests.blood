@@ -11,21 +11,27 @@ fn primary(id: str) -> Option<u64> {
 test "budgets: 42 rows with unique ids and a legal state each" {
     assert BUDGETS.len() == 42
     for i in 0..42u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
-    // M3 calibrated B-ALLOC-HOT (0 allocs, 0 copies: bench/calibration.md); every
-    // other row is still provisional.
+    // M26 calibrated/froze the CPU and wasm rows with published measurements;
+    // GPU-only and fixture-less rows stay provisional (bench/calibration.md).
+    let frozen = 0u64
     let calibrated = 0u64
+    let provisional = 0u64
     for b in BUDGETS {
-        if b.state == .Calibrado { calibrated += 1u64 }
+        match b.state {
+            .Congelado => frozen += 1u64
+            .Calibrado => calibrated += 1u64
+            .Provisional => provisional += 1u64
+        }
+        let measured = b.id == "B-ALLOC-HOT" || b.id == "B-SW-640"
+            || b.id == "B-BENCH" || b.id == "B-TEST-TIME"
+        let sized = b.id == "B-WASM-BASE" || b.id == "B-WASM-HELLO"
+            || b.id == "B-WASM-CORE" || b.id == "B-WASM-GLTF"
+            || b.id == "B-WASM-GLTF-EXT" || b.id == "B-WASM-PLAYGROUND"
+        if sized { assert b.state == .Congelado }
+        else if measured { assert b.state == .Calibrado }
+        else { assert b.state == .Provisional }
     }
-    assert calibrated == 1u64
-    if find(BUDGETS, "B-ALLOC-HOT") is .Some(b) {
-        assert b.state == .Calibrado
-    } else {
-        assert false
-    }
-    for b in BUDGETS {
-        if b.id != "B-ALLOC-HOT" { assert b.state == .Provisional }
-    }
+    assert frozen == 6u64 && calibrated == 4u64 && provisional == 32u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 

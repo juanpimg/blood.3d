@@ -77,3 +77,62 @@ tests. `B-BENCH` no se recalibra.
   paso queda como comentario de deuda hasta que el arnés fije las iteraciones
   (o compare métricas normalizadas en vez de checksums) y se calibre el
   baseline en la máquina de referencia.
+
+## M26 · Calibración final de presupuestos CPU y tamaño (2026-12-24)
+
+Máquina: `linux-x64`, Blood 0.0.19 pinneada, gobernador `powersave`,
+SwiftShader para el arnés de navegador. Todas las cifras son de esta sesión y
+se reproducen con los comandos exactos que se indican. Ningún techo cambia:
+solo se publica la medición y se promueve el estado del presupuesto.
+
+### Tamaño wasm (brotli, `brotli -q 11`) → `Congelado`
+
+Comandos: `blood build examples/<app> --release --target wasm32-unknown-unknown -o /tmp/opencode/<app>.wasm`
+(para los `web-*`, añadir `--emit cdylib`). Toolchain fijada en `workspace.blood`,
+así que el tamaño es reproducible con el mismo entry point.
+
+| ID | Medición | Techo | Estado nuevo |
+|---|---:|---:|---|
+| `B-WASM-BASE` (`wasm-smoke`) | **5 790 B** | 51 200 B | `Congelado` |
+| `B-WASM-HELLO` (`web-probe`) | **1 506 B** | 153 600 B | `Congelado` |
+| `B-WASM-CORE` (`web-scene` / `web-shadow`) | **9 197 / 11 017 B** | 256 000 B | `Congelado` |
+| `B-WASM-GLTF` (`web-gltf`) | **91 798 B** | 409 600 B | `Congelado` |
+| `B-WASM-GLTF-EXT` (`web-gltf`) | **91 798 B** | 921 600 B | `Congelado` |
+| `B-WASM-PLAYGROUND` (`web-game`) | **34 637 B** | 1 536 000 B | `Congelado` |
+
+Nota honesta: `web-gltf` en `main` pesa **91 798 B brotli**, por encima de los
+76 116 B de `three.module.min.js` r188: M7/M11 añadió el servicio `Gl` completo
+al ejemplo. El techo `B-WASM-GLTF` (409 600 B) se cumple con margen, pero la
+ventaja de tamaño del ejemplo glTF ya no se da por supuesta.
+
+### Tiempo CPU → `Calibrado`
+
+Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
+
+| ID | Medición | Techo | Estado nuevo |
+|---|---:|---:|---|
+| `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
+| `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 786 tests) | **4,76 s** en caliente (649/786 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
+
+`B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
+supera el 3 % y el p95 (16,73 ms) rebasa el objetivo secundario de 16 ms aunque
+cumple el techo duro de 33 ms.
+
+### Pendiente de hardware o de fixture (`Provisional`)
+
+- **GPU / referencia** (`gate: .Referencia`): `B-GPU-MEM-*`, `B-RSS-*`,
+  `B-PIPELINE-COLD`, `B-FRAME-GPU-*`, `B-DRAW-*`, `B-PASSES`, `B-PIPELINES`.
+  No hay adaptador WebGPU ni runner multi-navegador en esta máquina
+  (`requestAdapter()` devuelve `null` bajo SwiftShader); el backend real es
+  WebGL2 sobre SwiftShader, que no mide throughput de GPU de producción.
+- **Binarios nativos** (`B-NATIVE-CORE`, `B-NATIVE-VIEWER`, `B-NATIVE-CLI`):
+  M13 entrega el backend nativo de fallback, no los artefactos binarios de
+  ventana/CLI que definen estas filas.
+- **CPU sin fixture equivalente**: `B-FRAME-CPU`, `B-SW-SHADOW`, `B-ASSET-GLTF`,
+  `B-START`, `B-SW-MEM`, `B-BVH-MEM`, `B-ASSET-PEAK`, `B-SHADER`, `B-VARIANTS`,
+  `B-SIMD`, `B-READBACK`, `B-JS-GLUE`. De estas, `B-JS-GLUE` mide
+  **21 153 B** (`bench/browser/gl-host.js`) frente a un techo provisional de
+  20 480 B: **excede el techo**, se registra aquí y no se eleva el techo sin
+  reducir el host o aprobar una revisión del presupuesto.

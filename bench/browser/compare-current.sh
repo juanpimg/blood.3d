@@ -1,0 +1,56 @@
+#!/bin/sh
+# Reproduces the pixel-equal blood.3d vs three.js r188 glTF comparison without
+# vendoring any three.js code into the repository.
+#
+# Run from the workspace root:
+#   bench/browser/compare-current.sh
+#
+# Downloads the pinned r188 modules into /tmp/opencode/bench-current, builds
+# examples/web-gltf from the current checkout, serves the harness on 127.0.0.1:8795
+# and runs Chrome headless over both pages. The /r?data= report lands in
+# /tmp/opencode/bench-current/result.json for each page.
+set -eu
+cd "$(dirname "$0")/../.."
+ROOT=$(pwd)
+WORK=/tmp/opencode/bench-current
+BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
+THREE_VER=0.188.0
+PORT=8795
+URL="https://cdn.jsdelivr.net/npm/three@${THREE_VER}"
+
+mkdir -p "$WORK/utils"
+cp bench/browser/*.html bench/browser/*.js bench/browser/grid.glb bench/browser/serve.py "$WORK/"
+cp examples/web-gltf/main.blood "$WORK/" 2>/dev/null || true
+
+for f in build/three.module.min.js build/three.core.js \
+         examples/jsm/loaders/GLTFLoader.js \
+         examples/jsm/utils/BufferGeometryUtils.js \
+         examples/jsm/utils/SkeletonUtils.js; do
+    base=$(basename "$f")
+    case "$f" in
+        examples/jsm/utils/*) dest="$WORK/utils/$base" ;;
+        *) dest="$WORK/$base" ;;
+    esac
+    [ -s "$dest" ] || curl -fsSL "$URL/$f" -o "$dest"
+done
+
+# three-gltf.html lives in git history: no vendored three.js benchmark files
+# are kept in main (alcance A).
+git show ecad852:bench/browser/three-gltf.html > "$WORK/three-gltf.html"
+sed -i "s/8792/$PORT/" "$WORK/serve.py"
+
+"$BLOOD" build examples/web-gltf --emit cdylib --release \
+    --target wasm32-unknown-unknown -o "$WORK/web-gltf.wasm"
+
+( cd "$WORK" && python3 serve.py >"$WORK/serve.log" 2>&1 & )
+sleep 1
+
+for page in blood-gltf.html three-gltf.html; do
+    rm -f "$WORK/result.json"
+    timeout 110 google-chrome-stable --headless=new --no-sandbox \
+        --disable-dev-shm-usage --enable-unsafe-swiftshader \
+        --user-data-dir="/tmp/opencode/bench/compare-$page" \
+        --window-size=640,360 "http://127.0.0.1:$PORT/$page" >/dev/null 2>&1
+    printf '%s: ' "$page"
+    python3 -c "import json; d=json.load(open('$WORK/result.json')); print('lit=%d p50=%.2f p95=%.2f draws=%d' % (d['lit_pixels'], d['p50_ms'], d['p95_ms'], d['draw_calls']))"
+done

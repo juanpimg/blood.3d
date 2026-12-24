@@ -114,19 +114,19 @@ pub const BUDGET_IDS: [str; 42] = [
 pub const BUDGETS: [Budget; 42] = [
     // wasm size, brotli bytes: subset ≤ superset up to the playground.
     Budget { id: "B-WASM-BASE", unit: "bytes brotli", primary: 51200u64,
-             gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO" },
+             gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO", state: .Congelado },
     Budget { id: "B-WASM-HELLO", unit: "bytes brotli", primary: 153600u64,
-             gate: .Dura, since: "M7", subset_of: "B-WASM-CORE" },
+             gate: .Dura, since: "M7", subset_of: "B-WASM-CORE", state: .Congelado },
     Budget { id: "B-WASM-CORE", unit: "bytes brotli", primary: 256000u64,
-             gate: .Dura, since: "M10", subset_of: "B-WASM-GLTF" },
+             gate: .Dura, since: "M10", subset_of: "B-WASM-GLTF", state: .Congelado },
     Budget { id: "B-WASM-GLTF", unit: "bytes brotli", primary: 409600u64,
-             gate: .Dura, since: "M17", subset_of: "B-WASM-GLTF-EXT" },
+             gate: .Dura, since: "M17", subset_of: "B-WASM-GLTF-EXT", state: .Congelado },
     Budget { id: "B-WASM-GLTF-EXT", unit: "bytes brotli", primary: 921600u64,
-             gate: .Dura, since: "M19", subset_of: "B-WASM-P1" },
+             gate: .Dura, since: "M19", subset_of: "B-WASM-P1", state: .Congelado },
     Budget { id: "B-WASM-P1", unit: "bytes brotli", primary: 1228800u64,
              gate: .Dura, since: "M26", subset_of: "B-WASM-PLAYGROUND" },
     Budget { id: "B-WASM-PLAYGROUND", unit: "bytes brotli", primary: 1536000u64,
-             gate: .Dura, since: "M23" },
+             gate: .Dura, since: "M23", state: .Congelado },
     Budget { id: "B-JS-GLUE", unit: "bytes", primary: 20480u64,
              gate: .Dura, since: "M7" },
     // native binary size in KiB (1536 KiB = 1,5 MiB exacto, ver docs/performance.md).
@@ -157,7 +157,7 @@ pub const BUDGETS: [Budget; 42] = [
     Budget { id: "B-FRAME-CPU", unit: "ms", primary: 2u64, secondary: 8u64,
              gate: .Dura, since: "M10" },
     Budget { id: "B-SW-640", unit: "ms", primary: 33u64, secondary: 16u64,
-             gate: .Dura, since: "M5" },
+             gate: .Dura, since: "M5", state: .Calibrado },
     Budget { id: "B-SW-SHADOW", unit: "ms", primary: 4u64,
              gate: .Dura, since: "M5" },
     Budget { id: "B-ASSET-GLTF", unit: "ms", primary: 300u64, secondary: 120u64,
@@ -203,9 +203,9 @@ pub const BUDGETS: [Budget; 42] = [
              secondary: 4000u64, gate: .Dura, since: "M10", ordered: true },
     // Bench and test time.
     Budget { id: "B-BENCH", unit: "ns/frame", primary: 1000000u64,
-             gate: .Dura, since: "M0" },
+             gate: .Dura, since: "M0", state: .Calibrado },
     Budget { id: "B-TEST-TIME", unit: "minutes", primary: 10u64, secondary: 15u64,
-             gate: .Dura, since: "M5" },
+             gate: .Dura, since: "M5", state: .Calibrado },
 ]
 
 /// Position of the first row whose id is `id`, or `.None`.
