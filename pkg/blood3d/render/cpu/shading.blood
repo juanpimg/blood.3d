@@ -1,0 +1,273 @@
+namespace blood3d.render.cpu
+
+/// One directional light of the CPU reference shading: direction *to* the
+/// light, linear color and intensity.
+///
+/// M2 owns the scene lights; this is the flat value the CPU shading models
+/// consume, so a draw never reaches into a store.
+@derive(Copy, Show)
+pub struct DirLight {
+    /// Unit direction from the surface to the light, in world space.
+    pub direction: [f32; 3] = [0.0f32, 0.0f32, 1.0f32]
+    /// Linear RGB of the light.
+    pub color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Multiplier of `color`.
+    pub intensity: f32 = 1.0f32
+}
+
+/// The lighting environment of the CPU reference renderer: one directional
+/// light plus a constant ambient term.
+///
+/// One light keeps the model deterministic and cheap; the scene's light list is
+/// folded into `DirLight` + `ambient` by the pass (M4 renders one light, M9
+/// adds the rest).
+@derive(Copy, Show)
+pub struct Lighting {
+    /// The single directional light.
+    pub light: DirLight = DirLight {}
+    /// Constant ambient contribution, linear RGB.
+    pub ambient: [f32; 3] = [0.08f32, 0.08f32, 0.08f32]
+}
+
+/// Input of one fragment to the shading models.
+///
+/// `normal` is the interpolated object-space normal (denormalized: the models
+/// normalize it), `uv` the interpolated first UV set, `color` the interpolated
+/// vertex color, `depth` the window-space depth and `y` the window row, which
+/// the `Depth` model turns into a gray ramp.
+@derive(Copy)
+pub struct Surface {
+    /// Interpolated object-space normal.
+    pub normal: [f32; 3]
+    /// Interpolated first UV set.
+    pub uv: [f32; 2]
+    /// Interpolated vertex color (linear RGB).
+    pub color: [f32; 3]
+    /// Window-space depth in [0, 1].
+    pub depth: f32
+}
+
+/// The material values the shading models read, flattened from
+/// `blood3d.material.Material` so a draw carries plain values.
+@derive(Copy)
+pub struct ShadeMaterial {
+    /// What the surface is.
+    pub shading: blood3d.material.ShadingModel
+    /// Linear base color.
+    pub base_color: [f32; 3]
+    /// Linear emissive color.
+    pub emissive: [f32; 3]
+    /// Roughness in [0, 1].
+    pub roughness: f32
+    /// Metalness in [0, 1].
+    pub metalness: f32
+    /// Opacity in [0, 1].
+    pub opacity: f32
+    /// Point size in pixels, for the `Points` topology.
+    pub point_size: f32
+    /// Read the interpolated vertex color and multiply it in.
+    pub vertex_colors: bool
+}
+
+/// The flattened material of `m`.
+pub fn ShadeMaterial.of(m: blood3d.material.Material) -> ShadeMaterial {
+    ShadeMaterial {
+        shading: m.shading()
+        base_color: [m.color.r, m.color.g, m.color.b]
+        emissive: [m.emissive.r, m.emissive.g, m.emissive.b]
+        roughness: m.roughness
+        metalness: m.metalness
+        opacity: m.opacity
+        point_size: m.point_size
+        vertex_colors: m.has_flag(blood3d.material.FLAG_VERTEX_COLORS)
+    }
+}
+
+/// Normalizes `v`, returning `(0, 0, 1)` when it is zero or not finite.
+pub fn normalize3(v: [f32; 3]) -> [f32; 3] {
+    let len = std.f32.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if !(len > 0.0f32) || !std.f32.is_finite(len) { return [0.0f32, 0.0f32, 1.0f32] }
+    let inv = 1.0f32 / len
+    [v[0] * inv, v[1] * inv, v[2] * inv]
+}
+
+/// Dot product of two 3-vectors.
+pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+/// Component-wise `a * b`.
+pub fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] * b[0], a[1] * b[1], a[2] * b[2]] }
+
+/// Component-wise `a * s`.
+pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3] { [a[0] * s, a[1] * s, a[2] * s] }
+
+/// Points sampled from the base-color map of a draw, if it has one.
+///
+/// It carries a borrowed view of the texture bytes plus the description, so the
+/// shading models sample without owning anything.
+@derive(Copy)
+pub struct BaseColorMap {
+    /// True when a texture is bound to the base-color slot.
+    pub present: bool
+    /// The texture description (dimensions, format, mip count).
+    pub desc: blood3d.resource.TextureDesc
+    /// The sampler state of the draw.
+    pub sampler: SamplerState
+}
+
+/// No base-color texture.
+pub fn BaseColorMap.none() -> BaseColorMap {
+    BaseColorMap {
+        present: false
+        desc: blood3d.resource.TextureDesc {
+            width: 1u32
+            height: 1u32
+            format: blood3d.resource.TextureFormat.Rgba8Unorm
+            usage: blood3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
+        }
+        sampler: SamplerState.nearest()
+    }
+}
+
+/// Evaluates the base color of `s` under `mat` and `lighting`, without the
+/// bound texture: the shading-model dispatch of §2.4 (`MaterialKind` is closed,
+/// so this `match` is the dispatch table).
+///
+/// - `Unlit` returns `base * (vertex color)`.
+/// - `Normal` returns `normal * 0.5 + 0.5`, the debug view.
+/// - `Depth` returns the window depth as a gray ramp.
+/// - `Lambert` is `base * (ambient + max(0, n·l) * light_color)`.
+/// - `Phong` adds the Blinn-Phong highlight to `Lambert`.
+/// - `Pbr` is a GGX specular plus the Lambert diffuse with a Schlick fresnel:
+///   the M4 reference approximation of the M9 model.
+/// - `Line` and `Points` are unlit flat colors.
+pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4] {
+    let vcolor = if mat.vertex_colors { s.color } else { [1.0f32, 1.0f32, 1.0f32] }
+    let base = mul3(mat.base_color, vcolor)
+    match mat.shading {
+        .Unlit => [base[0], base[1], base[2], mat.opacity]
+        .Line => [base[0], base[1], base[2], mat.opacity]
+        .Points => [base[0], base[1], base[2], mat.opacity]
+        .Normal => {
+            let n = normalize3(s.normal)
+            [n[0] * 0.5f32 + 0.5f32, n[1] * 0.5f32 + 0.5f32, n[2] * 0.5f32 + 0.5f32, mat.opacity]
+        }
+        .Depth => [s.depth, s.depth, s.depth, mat.opacity]
+        .Lambert => {
+            let n = normalize3(s.normal)
+            let ndl = max0(dot3(n, lighting.light.direction))
+            let radiance = scale3(lighting.light.color, lighting.light.intensity)
+            let lit = [
+                base[0] * (lighting.ambient[0] + ndl * radiance[0])
+                base[1] * (lighting.ambient[1] + ndl * radiance[1])
+                base[2] * (lighting.ambient[2] + ndl * radiance[2])
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+        .Phong => {
+            let n = normalize3(s.normal)
+            let l = lighting.light.direction
+            let ndl = max0(dot3(n, l))
+            let radiance = scale3(lighting.light.color, lighting.light.intensity)
+            let diffuse = [
+                base[0] * (lighting.ambient[0] + ndl * radiance[0])
+                base[1] * (lighting.ambient[1] + ndl * radiance[1])
+                base[2] * (lighting.ambient[2] + ndl * radiance[2])
+            ]
+            // Blinn-Phong highlight with the half vector against a fixed eye at +z.
+            let spec = blinn_highlight(n, l, [0.0f32, 0.0f32, 1.0f32], mat.roughness)
+            let lit = [
+                diffuse[0] + spec * radiance[0]
+                diffuse[1] + spec * radiance[1]
+                diffuse[2] + spec * radiance[2]
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+        .Pbr => {
+            let n = normalize3(s.normal)
+            let l = lighting.light.direction
+            let v = [0.0f32, 0.0f32, 1.0f32]
+            let ndl = max0(dot3(n, l))
+            let ndv = max0(dot3(n, v))
+            let radiance = scale3(lighting.light.color, lighting.light.intensity)
+            let spec = ggx_specular(n, l, v, ndl, ndv, mat.roughness, mat.metalness)
+            let kd = [1.0f32 - mat.metalness, 1.0f32 - mat.metalness, 1.0f32 - mat.metalness]
+            let diffuse = mul3(mul3(base, kd), scale3(radiance, ndl))
+            let lit = [
+                diffuse[0] + spec * radiance[0] + mat.emissive[0]
+                diffuse[1] + spec * radiance[1] + mat.emissive[1]
+                diffuse[2] + spec * radiance[2] + mat.emissive[2]
+            ]
+            [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
+        }
+    }
+}
+
+/// `max(0, x)` that also drops a NaN.
+pub fn max0(x: f32) -> f32 {
+    if std.f32.is_nan(x) { return 0.0f32 }
+    if x < 0.0f32 { return 0.0f32 }
+    x
+}
+
+/// Blinn-Phong highlight in [0, 1]: `pow(max(0, n·h), shininess)` with the
+/// shininess derived from `roughness` (`2 / (r²) - 2`, clamped to [1, 2048]).
+pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32 {
+    let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let ndh = max0(dot3(n, h))
+    let alpha = clamp01(roughness)
+    let a2 = alpha * alpha
+    let shininess = if a2 <= 0.0f32 { 2048.0f32 } else { 2.0f32 / a2 - 2.0f32 }
+    let s = if shininess < 1.0f32 { 1.0f32 } else if shininess > 2048.0f32 { 2048.0f32 } else { shininess }
+    let lit = mathdet.pow(ndh, s)
+    clamp01(lit) * (1.0f32 - alpha)
+}
+
+/// GGX specular term of the PBR model, scaled by the Schlick fresnel.
+///
+/// `D * G / (4 * ndl * ndv)`, with `D` the GGX distribution and `G` the Smith
+/// height-correlated visibility. Deterministic (`mathdet.pow`), no FMA.
+pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32 {
+    if ndl <= 0.0f32 || ndv <= 0.0f32 { return 0.0f32 }
+    let h = normalize3([l[0] + v[0], l[1] + v[1], l[2] + v[2]])
+    let ndh = max0(dot3(n, h))
+    let vdh = max0(dot3(v, h))
+    let alpha = clamp01(roughness)
+    let a = alpha * alpha
+    let a2 = a * a
+    let denom = ndh * ndh * (a2 - 1.0f32) + 1.0f32
+    let d = a2 / (3.141592653589793f32 * denom * denom)
+    let k = a * 0.5f32
+    let g = (ndl / (ndl * (1.0f32 - k) + k)) * (ndv / (ndv * (1.0f32 - k) + k))
+    let f0 = 0.04f32 + (1.0f32 - 0.04f32) * metalness
+    let fresnel = f0 + (1.0f32 - f0) * mathdet.pow(1.0f32 - vdh, 5.0f32)
+    let spec = (d * g * fresnel) / (4.0f32 * ndl * ndv)
+    if std.f32.is_nan(spec) { return 0.0f32 }
+    max0(spec)
+}
+
+/// Samples the base-color map of `map` with the bytes of the texture and mixes
+/// it into `mat.base_color`.
+///
+/// A draw without a texture returns `mat` unchanged. With one, the sampled
+/// linear RGBA multiplies the base color and the alpha multiplies the opacity,
+/// which is what makes a textured quad with a checker alpha blend correctly.
+pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial {
+    if !map.present { return mat }
+    let texel = sample_bytes(tex_bytes, map.desc, map.sampler, uv[0], uv[1])
+    ShadeMaterial {
+        shading: mat.shading
+        base_color: [
+            mat.base_color[0] * texel[0]
+            mat.base_color[1] * texel[1]
+            mat.base_color[2] * texel[2]
+        ]
+        emissive: mat.emissive
+        roughness: mat.roughness
+        metalness: mat.metalness
+        opacity: mat.opacity * texel[3]
+        point_size: mat.point_size
+        vertex_colors: mat.vertex_colors
+    }
+}

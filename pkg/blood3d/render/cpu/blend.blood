@@ -1,0 +1,90 @@
+namespace blood3d.render.cpu
+
+/// Alpha test: true when a fragment with `alpha` survives `mode`.
+///
+/// `Opaque` and `Blend` never discard; `Mask` discards below `cutoff`
+/// (`alpha < cutoff`), which is three.js's `alphaTest` comparison.
+pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool {
+    match mode {
+        .Mask => alpha >= cutoff
+        _ => true
+    }
+}
+
+/// Composites `src` (linear RGBA) over `dst` (linear RGBA) with `blend`.
+///
+/// The equations are the three.js ones, with the destination alpha kept at 1
+/// because the CPU target is a single opaque layer:
+/// `None` replaces, `Normal` is `src + dst * (1 - a)`, `Premultiplied` is
+/// `src.rgb + dst * (1 - a)` with `src` assumed already multiplied,
+/// `Additive` is `src.rgb * a + dst`, `Subtractive` is `dst * (1 - a)`, and
+/// `Multiply` is `src * dst`. The result is clamped to `[0, 1]`.
+pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4] {
+    let a = clamp01(src[3])
+    let rgb = match blend {
+        .None => [src[0], src[1], src[2]]
+        .Normal => [
+            src[0] * a + dst[0] * (1.0f32 - a),
+            src[1] * a + dst[1] * (1.0f32 - a),
+            src[2] * a + dst[2] * (1.0f32 - a),
+        ]
+        .Premultiplied => [
+            src[0] + dst[0] * (1.0f32 - a),
+            src[1] + dst[1] * (1.0f32 - a),
+            src[2] + dst[2] * (1.0f32 - a),
+        ]
+        .Additive => [
+            src[0] * a + dst[0],
+            src[1] * a + dst[1],
+            src[2] * a + dst[2],
+        ]
+        .Subtractive => [
+            dst[0] * (1.0f32 - a),
+            dst[1] * (1.0f32 - a),
+            dst[2] * (1.0f32 - a),
+        ]
+        .Multiply => [src[0] * dst[0], src[1] * dst[1], src[2] * dst[2]],
+    }
+    [clamp01(rgb[0]), clamp01(rgb[1]), clamp01(rgb[2]), 1.0f32]
+}
+
+/// Clamps `x` to `[0, 1]`; a NaN becomes 0.
+pub fn clamp01(x: f32) -> f32 {
+    if std.f32.is_nan(x) { return 0.0f32 }
+    if x < 0.0f32 { return 0.0f32 }
+    if x > 1.0f32 { return 1.0f32 }
+    x
+}
+
+/// Decodes the RGBA8 pixel `at` of a `ColorBuffer` to linear RGBA.
+pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
+    [
+        srgb_decode(bytes[at].to_f32() / 255.0f32)
+        srgb_decode(bytes[at + 1u64].to_f32() / 255.0f32)
+        srgb_decode(bytes[at + 2u64].to_f32() / 255.0f32)
+        bytes[at + 3u64].to_f32() / 255.0f32,
+    ]
+}
+
+/// Writes a linear RGBA color into byte `at` of `fb`'s color plane, blending it
+/// with the color already there when `blend` is not `None`.
+///
+/// An opaque write skips the decode of the destination entirely: that is the
+/// hot path of the opaque pass.
+pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend) {
+    if blend == blood3d.material.Blend.None {
+        let out = encode_rgba8(color)
+        fb.color.pixels[at] = out[0]
+        fb.color.pixels[at + 1u64] = out[1]
+        fb.color.pixels[at + 2u64] = out[2]
+        fb.color.pixels[at + 3u64] = out[3]
+        return
+    }
+    let dst = decode_pixel(fb.color.pixels.view_of(), at)
+    let mixed = blend_rgba(dst, color, blend)
+    let out = encode_rgba8(mixed)
+    fb.color.pixels[at] = out[0]
+    fb.color.pixels[at + 1u64] = out[1]
+    fb.color.pixels[at + 2u64] = out[2]
+    fb.color.pixels[at + 3u64] = out[3]
+}

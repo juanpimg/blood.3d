@@ -1,0 +1,263 @@
+namespace blood3d.render.cpu
+
+/// What one scene node draws: the geometry and material of its mesh.
+///
+/// M4 has no `scene.Mesh` geometry/material fields yet (M2 owns them), so the
+/// binding lives here as an explicit table the caller owns:
+/// `// TODO(M2/M10): replace with the mesh payload's geometry and material.`
+@derive(Copy, Eq, Show)
+pub struct MeshBinding {
+    /// The node the mesh hangs from.
+    pub node: blood3d.scene.NodeId
+    /// Its geometry.
+    pub geometry: blood3d.geometry.GeometryId
+    /// Its material in the scene's material store.
+    pub material: blood3d.material.MaterialId
+    /// First index of the run inside the geometry (0 draws from the start).
+    pub index_start: u32 = 0u32
+    /// Number of indices of the run (0 means "the whole geometry").
+    pub index_count: u32 = 0u32
+}
+
+/// The explicit table of node → mesh bindings a scene pass draws.
+///
+/// It is an object the caller owns and passes by `mut`, never a hidden cache:
+/// `bind` appends or replaces, `get(node)` resolves, and `clear` keeps the
+/// capacity for the next frame.
+pub struct SceneDraws {
+    bindings: Vec<MeshBinding>
+}
+
+/// An empty table.
+pub fn SceneDraws.new() -> SceneDraws { SceneDraws { bindings: Vec.new<MeshBinding>() } }
+
+/// Number of bindings.
+pub fn SceneDraws.len(d: SceneDraws) -> u64 { d.bindings.len() }
+
+/// The binding at `i`, or `.None`.
+pub fn SceneDraws.at(d: SceneDraws, i: u64) -> Option<MeshBinding> {
+    if i >= d.bindings.len() { return .None }
+    .Some(d.bindings[i])
+}
+
+/// The binding of `node`, or `.None` when the node draws nothing.
+pub fn SceneDraws.get(d: SceneDraws, node: blood3d.scene.NodeId) -> Option<MeshBinding> {
+    for b in d.bindings {
+        if b.node == node { return .Some(b) }
+    }
+    .None
+}
+
+/// Binds `node` to `(geometry, material)`, replacing an existing binding.
+pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId) {
+    let i = 0u64
+    while i < d.bindings.len() {
+        if d.bindings[i].node == node {
+            d.bindings[i] = MeshBinding { node, geometry, material, index_start: 0u32, index_count: 0u32 }
+            return
+        }
+        i += 1u64
+    }
+    d.bindings.push(MeshBinding { node, geometry, material, index_start: 0u32, index_count: 0u32 })
+}
+
+/// Binds a whole run of `node`, replacing an existing binding.
+pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId, index_start: u32, index_count: u32) {
+    let i = 0u64
+    while i < d.bindings.len() {
+        if d.bindings[i].node == node {
+            d.bindings[i] = MeshBinding { node, geometry, material, index_start, index_count }
+            return
+        }
+        i += 1u64
+    }
+    d.bindings.push(MeshBinding { node, geometry, material, index_start, index_count })
+}
+
+/// Drops the binding of `node`; true when it existed.
+pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool {
+    let i = 0u64
+    while i < d.bindings.len() {
+        if d.bindings[i].node == node {
+            d.bindings[i] = d.bindings[d.bindings.len() - 1u64]
+            let _ = d.bindings.pop() ?? return false
+            return true
+        }
+        i += 1u64
+    }
+    false
+}
+
+/// Empties the table, keeping capacity.
+pub fn SceneDraws.clear(mut d: SceneDraws) { d.bindings.clear() }
+
+/// The camera of a CPU scene pass: an explicit view-projection plus the
+/// position the depth key sorts by.
+///
+/// `// TODO(M2): replace with blood3d.scene.Camera's view_proj and position.`
+@derive(Copy)
+pub struct SceneCamera {
+    /// `proj * view`, column-major.
+    pub view_proj: math.Mat4
+    /// Eye position in world space.
+    pub position: [f32; 3]
+    /// Layer mask the camera sees.
+    pub layers: blood3d.scene.Layers
+    /// The frustum, extracted once from `view_proj`.
+    pub frustum: blood3d.render.Frustum
+}
+
+/// A perspective camera at `(0, 0, 5)` looking at the origin, the canonical
+/// test frame.
+pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera {
+    let proj = math.Mat4.perspective_rh_zo(fov_y_rad, aspect, near, far)
+    let view = math.Mat4.look_at_rh(
+        math.Vec3.new(eye[0], eye[1], eye[2]),
+        math.Vec3.new(target[0], target[1], target[2]),
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32))
+    let vp = math.Mat4.mul(proj, view)
+    SceneCamera {
+        view_proj: vp
+        position: eye
+        layers: blood3d.scene.Layers.default()
+        frustum: blood3d.render.Frustum.from_view_proj(vp)
+    }
+}
+
+/// The material used for every draw of a pass instead of the bound one.
+@derive(Copy, Eq, Show)
+pub struct OverrideMaterial {
+    /// True when the override is active.
+    pub present: bool
+    /// The material to use.
+    pub material: blood3d.material.MaterialId
+}
+
+/// No override: the pass uses each binding's material.
+pub fn OverrideMaterial.none() -> OverrideMaterial {
+    OverrideMaterial { present: false, material: blood3d.material.MATERIAL_ID_NONE }
+}
+
+/// Options of one scene-list build.
+@derive(Copy, Eq, Show)
+pub struct ListOptions {
+    /// A material that replaces every draw's own, when present.
+    pub override_material: OverrideMaterial = OverrideMaterial.none()
+    /// Apply the camera frustum. Off keeps every draw (useful for tests).
+    pub cull: bool = true
+}
+
+/// Builds the `RenderList` of `scene` for `camera`, culling with the frustum
+/// and sorting with the §2.4 order.
+///
+/// The build walks the bindings, resolves the node's world matrix, tests the
+/// node's world-space bounds against the frustum, computes the depth key from
+/// the node's centre distance and pushes one item per (node, group). Opaque
+/// items land in `PASS_OPAQUE` with the depth ascending; `AlphaMode.Blend`
+/// items land in `PASS_TRANSPARENT` with the depth complemented.
+///
+/// It returns the counters of the cull; the list is sorted before returning.
+pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scene.Scene, draws: SceneDraws, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: ListOptions) -> blood3d.render.CullStats {
+    let stats = blood3d.render.CullStats.new()
+    list.clear()
+    let i = 0u64
+    while i < draws.len() {
+        let b = match draws.at(i) {
+            .Some(v) => v
+            .None => break
+        }
+        i += 1u64
+        stats.considered += 1u64
+        let node = match scene.node(b.node) {
+            .Some(n) => n
+            .None => { stats.hidden += 1u64; continue }
+        }
+        if !node.visible() {
+            stats.hidden += 1u64
+            continue
+        }
+        if !blood3d.scene.Layers.test(node.layers(), camera.layers) {
+            stats.filtered += 1u64
+            continue
+        }
+        let g = match geometries.get(b.geometry) {
+            .Some(v) => v
+            .None => { stats.culled += 1u64; continue }
+        }
+        // World-space bounds of the geometry.
+        let bounds = g.bounds()
+        let world = node.world()
+        let min = transform_point(world, [bounds.min.x, bounds.min.y, bounds.min.z])
+        let max = transform_point(world, [bounds.max.x, bounds.max.y, bounds.max.z])
+        let lo = [fmin(min[0], max[0]), fmin(min[1], max[1]), fmin(min[2], max[2])]
+        let hi = [fmax(min[0], max[0]), fmax(min[1], max[1]), fmax(min[2], max[2])]
+        if options.cull && !camera.frustum.test_aabb(lo, hi) {
+            stats.culled += 1u64
+            continue
+        }
+        let material_id = if options.override_material.present { options.override_material.material } else { b.material }
+        let m = match materials.get(material_id) {
+            .Some(v) => v
+            .None => { stats.culled += 1u64; continue }
+        }
+        // Depth of the draw: the view-space distance of the box centre, mapped
+        // to [0, 1] by the near/far of the projection is not available here, so
+        // the key uses the NDC z of the centre through the camera matrix.
+        let center = [(lo[0] + hi[0]) * 0.5f32, (lo[1] + hi[1]) * 0.5f32, (lo[2] + hi[2]) * 0.5f32]
+        let clip = mul_vec4(camera.view_proj, [center[0], center[1], center[2], 1.0f32])
+        let ndc_z = if clip[3] != 0.0f32 { clip[2] / clip[3] } else { 1.0f32 }
+        let d = blood3d.render.depth_quantize(ndc_z)
+        let transparent = m.alpha_mode == blood3d.material.AlphaMode.Blend
+        let depth = if transparent { blood3d.render.depth_complement(d) } else { d }
+        let key = blood3d.render.key_pack(material_id.h.index, b.geometry.h.index, depth)
+        let count = if b.index_count == 0u32 { g.index_count() } else { b.index_count }
+        let topo_flag = match g.topology() {
+            .Triangles => blood3d.render.DRAW_TRIANGLES
+            .Lines => blood3d.render.DRAW_LINES
+            .Points => blood3d.render.DRAW_POINTS
+        }
+        let item = blood3d.render.DrawItem {
+            node: blood3d.core.Handle.new(b.node.index(), b.node.generation())
+            geometry: b.geometry.h
+            material: material_id.h
+            index_start: b.index_start
+            index_count: count
+            instance_start: 0u32
+            instance_count: 1u32
+            key
+            flags: blood3d.render.DRAW_FLAGS_DEFAULT
+        }
+        let item = item
+            .with_pass(if transparent { blood3d.render.PASS_TRANSPARENT } else { blood3d.render.PASS_OPAQUE })
+            .with_render_order(node.render_order())
+            .with_flag(topo_flag, true)
+            .with_flag(blood3d.render.DRAW_TRANSPARENT, transparent)
+            .with_flag(blood3d.render.DRAW_DEPTH_WRITE, m.has_flag(blood3d.material.FLAG_DEPTH_WRITE))
+        list.push(item)
+        stats.kept += 1u64
+    }
+    blood3d.render.RenderList.sort(mut list)
+    stats
+}
+
+/// Smaller of two f32.
+pub fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+/// Larger of two f32.
+pub fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+/// `m * v` for a 4-vector.
+pub fn mul_vec4(m: math.Mat4, v: [f32; 4]) -> [f32; 4] {
+    [
+        m.x_axis.x * v[0] + m.y_axis.x * v[1] + m.z_axis.x * v[2] + m.w_axis.x * v[3]
+        m.x_axis.y * v[0] + m.y_axis.y * v[1] + m.z_axis.y * v[2] + m.w_axis.y * v[3]
+        m.x_axis.z * v[0] + m.y_axis.z * v[1] + m.z_axis.z * v[2] + m.w_axis.z * v[3]
+        m.x_axis.w * v[0] + m.y_axis.w * v[1] + m.z_axis.w * v[2] + m.w_axis.w * v[3]
+    ]
+}
+
+/// `m * p` for a point (w = 1).
+pub fn transform_point(m: math.Mat4, p: [f32; 3]) -> [f32; 3] {
+    let v = mul_vec4(m, [p[0], p[1], p[2], 1.0f32])
+    [v[0], v[1], v[2]]
+}

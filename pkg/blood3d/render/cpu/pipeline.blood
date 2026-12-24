@@ -82,11 +82,16 @@ pub struct VertexStage {
 }
 
 /// Which winding of a triangle is its front face.
+///
+/// The winding is stated **in NDC** (Y up), the space a caller builds meshes in.
+/// Because the window transform flips Y, a counter-clockwise NDC triangle has a
+/// *positive* signed area in the Y-down window space of the rasterizer, which is
+/// the convention the culling test in `is_front_face` encodes.
 @derive(Copy, Eq, Show)
 pub enum Winding {
-    /// Counter-clockwise in window space is front (the three.js default).
+    /// Counter-clockwise in NDC is front (the three.js default).
     Ccw
-    /// Clockwise in window space is front.
+    /// Clockwise in NDC is front.
     Cw
 }
 
@@ -176,12 +181,15 @@ pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// True when a triangle with `area2` (twice its signed window area) is a front
-/// face under `winding`.
+/// True when a triangle with `area2` (twice its signed *window* area, Y down)
+/// is a front face under `winding`, which is stated in NDC (Y up).
+///
+/// The Y flip of the window transform inverts the sign: a counter-clockwise NDC
+/// triangle has a positive window area.
 pub fn is_front_face(area2: f64, winding: Winding) -> bool {
     match winding {
-        .Ccw => area2 < 0.0f64
-        .Cw => area2 > 0.0f64
+        .Ccw => area2 > 0.0f64
+        .Cw => area2 < 0.0f64
     }
 }
 

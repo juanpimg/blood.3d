@@ -1,0 +1,250 @@
+namespace blood3d.render.cpu
+
+/// Error of reading vertices or indices out of a geometry.
+///
+/// It is typed, never a trap: a mesh with an index past its vertex buffer is a
+/// caller bug the renderer reports and skips.
+@derive(Copy, Eq, Show)
+pub enum CpuDrawError {
+    /// A vertex index of the run names a vertex past `vertex_count`.
+    IndexOutOfRange { index: u32, vertex_count: u32 }
+    /// The run `[index_start, index_start + index_count)` leaves the index
+    /// buffer.
+    RunOutOfRange { start: u32, count: u32, index_count: u32 }
+    /// The vertex stream is shorter than `vertex_count * stride`.
+    ShortVertexStream { expected: u64, found: u64 }
+}
+
+/// Stable diagnostic code of `e`.
+pub fn CpuDrawError.b3d_id(e: CpuDrawError) -> str {
+    match e {
+        .IndexOutOfRange { .. } => "B3D-0029"
+        .RunOutOfRange { .. } => "B3D-0030"
+        .ShortVertexStream { .. } => "B3D-0031"
+    }
+}
+
+/// Reads one little-endian f32 at `at` of `bytes`, or 0 when out of range.
+priv fn read_f32_at(bytes: [u8], at: u64) -> f32 {
+    if at + 4u64 > bytes.len() { return 0.0f32 }
+    let bits = bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+    std.f32.from_bits(bits)
+}
+
+/// Reads one attribute of `format` at `at` into a `[f32; 4]`, normalizing the
+/// integer formats.
+///
+/// The decoder covers the formats `geometry.VertexLayout` can declare: the f32
+/// family directly, `U8x4` and the `U16` family normalized to `[0, 1]`, and the
+/// `U32` family as raw integers. Anything past the end of the stream reads as
+/// zero.
+pub fn read_attribute(bytes: [u8], at: u64, format: blood3d.geometry.VertexFormat) -> [f32; 4] {
+    let out = [0.0f32; 4]
+    match format {
+        .F32 => { out[0u64] = read_f32_at(bytes, at) }
+        .F32x2 => {
+            out[0u64] = read_f32_at(bytes, at)
+            out[1u64] = read_f32_at(bytes, at + 4u64)
+        }
+        .F32x3 => {
+            out[0u64] = read_f32_at(bytes, at)
+            out[1u64] = read_f32_at(bytes, at + 4u64)
+            out[2u64] = read_f32_at(bytes, at + 8u64)
+        }
+        .F32x4 => {
+            out[0u64] = read_f32_at(bytes, at)
+            out[1u64] = read_f32_at(bytes, at + 4u64)
+            out[2u64] = read_f32_at(bytes, at + 8u64)
+            out[3u64] = read_f32_at(bytes, at + 12u64)
+        }
+        .U8x4 => {
+            let b0 = if at < bytes.len() { bytes[at] } else { 0u8 }
+            let b1 = if at + 1u64 < bytes.len() { bytes[at + 1u64] } else { 0u8 }
+            let b2 = if at + 2u64 < bytes.len() { bytes[at + 2u64] } else { 0u8 }
+            let b3 = if at + 3u64 < bytes.len() { bytes[at + 3u64] } else { 0u8 }
+            out[0u64] = b0.to_f32() / 255.0f32
+            out[1u64] = b1.to_f32() / 255.0f32
+            out[2u64] = b2.to_f32() / 255.0f32
+            out[3u64] = b3.to_f32() / 255.0f32
+        }
+        .U16x2 => {
+            let a = read_u16_at(bytes, at)
+            let b = read_u16_at(bytes, at + 2u64)
+            out[0u64] = a.to_f32() / 65_535.0f32
+            out[1u64] = b.to_f32() / 65_535.0f32
+        }
+        .U16x4 => {
+            out[0u64] = read_u16_at(bytes, at).to_f32() / 65_535.0f32
+            out[1u64] = read_u16_at(bytes, at + 2u64).to_f32() / 65_535.0f32
+            out[2u64] = read_u16_at(bytes, at + 4u64).to_f32() / 65_535.0f32
+            out[3u64] = read_u16_at(bytes, at + 6u64).to_f32() / 65_535.0f32
+        }
+        .U32 => { out[0u64] = read_u32_at(bytes, at).to_f32() }
+        .U32x2 => {
+            out[0u64] = read_u32_at(bytes, at).to_f32()
+            out[1u64] = read_u32_at(bytes, at + 4u64).to_f32()
+        }
+        .U32x3 => {
+            out[0u64] = read_u32_at(bytes, at).to_f32()
+            out[1u64] = read_u32_at(bytes, at + 4u64).to_f32()
+            out[2u64] = read_u32_at(bytes, at + 8u64).to_f32()
+        }
+        .U32x4 => {
+            out[0u64] = read_u32_at(bytes, at).to_f32()
+            out[1u64] = read_u32_at(bytes, at + 4u64).to_f32()
+            out[2u64] = read_u32_at(bytes, at + 8u64).to_f32()
+            out[3u64] = read_u32_at(bytes, at + 12u64).to_f32()
+        }
+    }
+    out
+}
+
+/// Reads one little-endian u16 at `at` of `bytes`, or 0.
+priv fn read_u16_at(bytes: [u8], at: u64) -> u16 {
+    if at + 2u64 > bytes.len() { return 0u16 }
+    ((bytes[at].to_u32() | (bytes[at + 1u64].to_u32() << 8u32)) & 0xFFFFu32).to_u16()
+}
+
+/// Reads one little-endian u32 at `at` of `bytes`, or 0.
+priv fn read_u32_at(bytes: [u8], at: u64) -> u32 {
+    if at + 4u64 > bytes.len() { return 0u32 }
+    bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+}
+
+/// Builds the `ShaderVertex` of vertex `index` out of an interleaved stream,
+/// reading only the attributes `layout` declares.
+///
+/// The generic attribute slots are filled from the layout's semantics:
+/// `Uv0` goes to `ATTR_UV0`, `Color` to `ATTR_COLOR` and `Tangent` to
+/// `ATTR_TANGENT`; `Normal` is carried on its own field and `Position` on the
+/// position field. A semantic the layout does not declare stays zero and its
+/// mask bit clear, so a fragment stage can tell "no UVs" from "UV (0, 0)".
+pub fn read_vertex(bytes: [u8], layout: blood3d.geometry.VertexLayout, index: u32) -> ShaderVertex {
+    let stride = layout.stride().to_u64()
+    let base = index.to_u64() * stride
+    let pos = match layout.offset_of(blood3d.geometry.Semantic.Position) {
+        .Some(o) => read_attribute(bytes, base + o.to_u64(),
+            layout.format_of(blood3d.geometry.Semantic.Position) ?? blood3d.geometry.VertexFormat.F32x3)
+        .None => [0.0f32; 4]
+    }
+    let nrm = match layout.offset_of(blood3d.geometry.Semantic.Normal) {
+        .Some(o) => read_attribute(bytes, base + o.to_u64(),
+            layout.format_of(blood3d.geometry.Semantic.Normal) ?? blood3d.geometry.VertexFormat.F32x3)
+        .None => [0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    }
+    let out = ShaderVertex {
+        position: [pos[0u64], pos[1u64], pos[2u64]]
+        normal: [nrm[0u64], nrm[1u64], nrm[2u64]]
+        attrs: [[0.0f32; 4]; 4]
+        mask: 0u32
+    }
+    if layout.offset_of(blood3d.geometry.Semantic.Uv0) is .Some(o) {
+        let f = layout.format_of(blood3d.geometry.Semantic.Uv0) ?? blood3d.geometry.VertexFormat.F32x2
+        out = out.with_attr(ATTR_UV0, read_attribute(bytes, base + o.to_u64(), f))
+    }
+    if layout.offset_of(blood3d.geometry.Semantic.Color) is .Some(o) {
+        let f = layout.format_of(blood3d.geometry.Semantic.Color) ?? blood3d.geometry.VertexFormat.F32x4
+        out = out.with_attr(ATTR_COLOR, read_attribute(bytes, base + o.to_u64(), f))
+    }
+    if layout.offset_of(blood3d.geometry.Semantic.Tangent) is .Some(o) {
+        let f = layout.format_of(blood3d.geometry.Semantic.Tangent) ?? blood3d.geometry.VertexFormat.F32x4
+        out = out.with_attr(ATTR_TANGENT, read_attribute(bytes, base + o.to_u64(), f))
+    }
+    out
+}
+
+/// Validates the draw run `[start, start + count)` of a geometry: it must stay
+/// inside the index buffer, and every index it names must be a live vertex.
+///
+/// Returns the count of primitives the run describes (triangles, lines or
+/// points) so the caller does not recompute it.
+pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError } {
+    let total = g.index_count()
+    let end = start.to_u64() + count.to_u64()
+    if end > total.to_u64() {
+        fail .RunOutOfRange { start, count, index_count: total }
+    }
+    let stride = g.layout().stride()
+    if g.vertex_count().to_u64() * stride.to_u64() > g.vertices().len() {
+        fail .ShortVertexStream {
+            expected: g.vertex_count().to_u64() * stride.to_u64()
+            found: g.vertices().len()
+        }
+    }
+    let indices = g.indices()
+    let vertices = g.vertex_count()
+    let i = start.to_u64()
+    while i < end {
+        let idx = indices[i]
+        if idx >= vertices { fail .IndexOutOfRange { index: idx, vertex_count: vertices } }
+        i += 1u64
+    }
+    match g.topology() {
+        .Triangles => count.to_u64() / 3u64
+        .Lines => count.to_u64() / 2u64
+        .Points => count.to_u64()
+    }
+}
+
+/// Draws one validated run of geometry with `state`, dispatching on topology.
+///
+/// The vertices go through `stage` (the model-view-projection of the draw) and
+/// the triangles, lines or points go to the matching rasterizer. The run must
+/// already be valid; `validate_run` is the door that proves it.
+pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, stats0: DrawStats) -> DrawStats {
+    let stats = stats0
+    let indices = g.indices()
+    let vertices = g.vertices()
+    let layout = g.layout()
+    let topo = g.topology()
+    let end = start.to_u64() + count.to_u64()
+    match topo {
+        .Triangles => {
+            let i = start.to_u64()
+            while i + 2u64 < end {
+                let a = read_vertex(vertices, layout, indices[i])
+                let b = read_vertex(vertices, layout, indices[i + 1u64])
+                let c = read_vertex(vertices, layout, indices[i + 2u64])
+                stats = draw_triangle_staged(mut fb, state, tex_bytes, stage, a, b, c, stats)
+                i += 3u64
+            }
+        }
+        .Lines => {
+            let i = start.to_u64()
+            while i + 1u64 < end {
+                let a = read_vertex(vertices, layout, indices[i])
+                let b = read_vertex(vertices, layout, indices[i + 1u64])
+                stats = draw_line_staged(mut fb, state, tex_bytes, stage, a, b, stats)
+                i += 2u64
+            }
+        }
+        .Points => {
+            let i = start.to_u64()
+            while i < end {
+                let a = read_vertex(vertices, layout, indices[i])
+                stats = draw_point_staged(mut fb, state, tex_bytes, stage, a, stats)
+                i += 1u64
+            }
+        }
+    }
+    stats
+}
+
+/// Draws one object-space line segment through `stage`.
+pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats {
+    let ca = shade_shader_vertex(a, stage)
+    let cb = shade_shader_vertex(b, stage)
+    draw_line(mut fb, state, tex_bytes, ca, cb, stats0)
+}
+
+/// Draws one object-space point through `stage`.
+pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats {
+    let ca = shade_shader_vertex(a, stage)
+    draw_point(mut fb, state, tex_bytes, ca, state.material.point_size, stats0)
+}

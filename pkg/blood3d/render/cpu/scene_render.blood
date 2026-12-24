@@ -1,0 +1,179 @@
+namespace blood3d.render.cpu
+
+/// Counters of one scene render: what the pass drew and what it skipped.
+@derive(Copy, Eq, Show)
+pub struct SceneStats {
+    /// Draw items the list carried.
+    pub items: u64,
+    /// Items that produced at least one primitive.
+    pub draws: u64,
+    /// Triangles, lines or points submitted to the rasterizer.
+    pub primitives: u64,
+    /// Pieces of the rasterizer that wrote pixels.
+    pub pieces: u64,
+    /// Fragments written.
+    pub fragments: u64,
+    /// Fragments the depth test rejected.
+    pub depth_rejected: u64,
+    /// Fragments the alpha test rejected.
+    pub alpha_rejected: u64,
+    /// Items skipped because their geometry or material did not resolve.
+    pub skipped: u64,
+}
+
+/// An empty counter.
+pub fn SceneStats.new() -> SceneStats {
+    SceneStats {
+        items: 0u64, draws: 0u64, primitives: 0u64, pieces: 0u64,
+        fragments: 0u64, depth_rejected: 0u64, alpha_rejected: 0u64, skipped: 0u64,
+    }
+}
+
+/// The lighting, textures and options of one scene render.
+///
+/// `// TODO(M2/M9): replace with the scene's light list and the material maps`
+/// — M4 renders one directional light and the base-color map only.
+@derive(Copy)
+pub struct SceneRenderOptions {
+    /// The lighting of the pass.
+    pub lighting: Lighting
+    /// The sampler used for every base-color map.
+    pub sampler: SamplerState
+    /// Which faces are culled when the material does not say.
+    pub default_cull: blood3d.material.Cull
+    /// Which winding is the front face.
+    pub winding: Winding
+}
+
+/// The M4 defaults: one white light from +z, no culling changes.
+pub fn SceneRenderOptions.new() -> SceneRenderOptions {
+    SceneRenderOptions {
+        lighting: Lighting {}
+        sampler: SamplerState.linear()
+        default_cull: blood3d.material.Cull.Back
+        winding: Winding.Ccw
+    }
+}
+
+/// Renders every item of `list` into `fb`, in list order.
+///
+/// The order is the list's (already sorted): opaque items first, then the
+/// transparent pass back to front, then the `render_order` groups inside each.
+/// The function resolves each item's geometry, material and base-color texture,
+/// builds the `DrawState` of the draw and dispatches on the item's topology.
+///
+/// It performs no allocation: everything it needs is either an argument or a
+/// value on the stack.
+pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
+    let stats = stats0
+    stats.items += list.len()
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(blood3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let m = match materials.get(blood3d.material.MaterialId { h: item.material }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let node = match scene.node(blood3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let world = node.world()
+        let mvp = math.Mat4.mul(camera.view_proj, world)
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal_matrix(world), viewport: default_viewport(fb, options) }
+        // The base-color map of the material, when it has one.
+        let map = base_color_map_of(m, textures, options.sampler)
+        // The byte plane is only read when a map is bound, so an empty slice is
+        // a safe placeholder for the textureless draws.
+        let tex_bytes = base_color_bytes(m, textures)
+        let state = DrawState {
+            viewport: stage.viewport
+            winding: options.winding
+            cull: m.cull
+            depth_test: m.has_flag(blood3d.material.FLAG_DEPTH_TEST)
+            depth_write: m.has_flag(blood3d.material.FLAG_DEPTH_WRITE)
+            alpha_mode: m.alpha_mode
+            alpha_cutoff: m.alpha_cutoff
+            blend: m.blend
+            material: ShadeMaterial.of(m)
+            lighting: options.lighting
+            base_color_map: map
+        }
+        let before = stats.fragments
+        let d = draw_geometry(mut fb, state, tex_bytes, g, stage, item.index_start, item.index_count, DrawStats.new())
+        stats.draws += 1u64
+        stats.primitives += d.primitives
+        stats.pieces += d.pieces
+        stats.fragments += d.shaded
+        stats.depth_rejected += d.depth_rejected
+        stats.alpha_rejected += d.alpha_rejected
+        let _ = before
+    }
+    stats
+}
+
+/// The viewport of a render: the whole color target.
+pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render.Viewport {
+    let _ = o
+    blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(f.width(), f.height()))
+}
+
+/// The inverse-transpose of the upper 3x3 of `m` baked into a `Mat4`, so a
+/// non-uniform scale keeps normals perpendicular to the surface.
+pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
+    let a = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z)
+    let b = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z)
+    let c = math.Vec3.new(m.z_axis.x, m.z_axis.y, m.z_axis.z)
+    // For a rigid transform with uniform scale the normal matrix is the rotation
+    // itself; for a general one it is the inverse transpose. Use the inverse
+    // transpose when the 3x3 is invertible and fall back to `m` otherwise.
+    let det = a.x * (b.y * c.z - b.z * c.y) - b.x * (a.y * c.z - a.z * c.y) + c.x * (a.y * b.z - a.z * b.y)
+    if det == 0.0f32 || !std.f32.is_finite(det) { return m }
+    let inv = 1.0f32 / det
+    // Inverse of the 3x3 (columns a, b, c), then transposed.
+    let i00 = (b.y * c.z - b.z * c.y) * inv
+    let i01 = (b.z * c.x - b.x * c.z) * inv
+    let i02 = (b.x * c.y - b.y * c.x) * inv
+    let i10 = (a.z * c.y - a.y * c.z) * inv
+    let i11 = (a.x * c.z - a.z * c.x) * inv
+    let i12 = (a.y * c.x - a.x * c.y) * inv
+    let i20 = (a.y * b.z - a.z * b.y) * inv
+    let i21 = (a.z * b.x - a.x * b.z) * inv
+    let i22 = (a.x * b.y - a.y * b.x) * inv
+    // Inverse already holds row-major entries; the transpose swaps the pairs.
+    math.Mat4.from_cols(
+        math.Vec4.new(i00, i10, i20, 0.0f32),
+        math.Vec4.new(i01, i11, i21, 0.0f32),
+        math.Vec4.new(i02, i12, i22, 0.0f32),
+        math.Vec4.new(0.0f32, 0.0f32, 0.0f32, 1.0f32))
+}
+
+/// The base-color map descriptor of `m`, or `.none()`.
+pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap {
+    let id = m.maps.get(blood3d.material.MapSlot.BaseColor)
+    if id.is_none() { return BaseColorMap.none() }
+    match textures.texture(id) {
+        .Some(t) => BaseColorMap { present: true, desc: t.desc(), sampler }
+        .None => BaseColorMap.none()
+    }
+}
+
+/// The byte plane of the base-color texture of `m`, borrowed from `textures`.
+///
+/// A released or missing texture reads as the empty slice, which the `.none()`
+/// map never samples.
+fn base_color_bytes(m: blood3d.material.Material, textures: blood3d.resource.ResourceStore) -> [u8] {
+    let none: [u8] = []
+    let id = m.maps.get(blood3d.material.MapSlot.BaseColor)
+    if id.is_none() { return none }
+    match textures.texture(id) {
+        .Some(t) => t.bytes()
+        .None => none
+    }
+}
