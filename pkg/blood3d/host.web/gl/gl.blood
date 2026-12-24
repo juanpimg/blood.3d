@@ -1,0 +1,78 @@
+namespace blood3d.host.web.gl
+
+/// The WebGL2 calls the replay needs, as `extern service` functions.
+///
+/// Each `fn` becomes one import of the wasm module, implemented by
+/// `gl-host.js`. Keeping them one-to-one means the Blood side reads like the
+/// command list it emits, and the JavaScript side is a thin table of `gl.*`
+/// calls with no logic of its own.
+///
+/// Handles are `u32` ids minted by JavaScript; slices are passed as
+/// `(ptr, len)` into the module's own memory, which the host reads.
+extern service Gl {
+    /// Creates the canvas context and returns a session id (`0` on failure).
+    fn create_session(width: u32, height: u32) -> u32 = "gl_create_session";
+    /// Resizes the drawing buffer of `session`.
+    fn resize(session: u32, width: u32, height: u32) = "gl_resize";
+    /// Compiles and links one program; returns its id (`0` on failure).
+    fn create_program(session: u32, vs: [u8], fs: [u8]) -> u32 = "gl_create_program";
+    /// Uploads a float attribute buffer; returns its id.
+    fn create_array_buffer(session: u32, data: [u8]) -> u32 = "gl_create_array_buffer";
+    /// Uploads an element index buffer; returns its id.
+    fn create_index_buffer(session: u32, data: [u8]) -> u32 = "gl_create_index_buffer";
+    /// Sets the uniform `name` of `program` to a column-major `mat4`.
+    fn set_mat4(session: u32, program: u32, name: [u8], m: [f32]) = "gl_set_mat4";
+    /// Sets a `vec3` uniform.
+    fn set_vec3(session: u32, program: u32, name: [u8], v: [f32]) = "gl_set_vec3";
+    /// Sets a `vec4` uniform.
+    fn set_vec4(session: u32, program: u32, name: [u8], v: [f32]) = "gl_set_vec4";
+    /// Sets a `float` uniform.
+    fn set_float(session: u32, program: u32, name: [u8], v: f32) = "gl_set_float";
+    /// Begins a frame: viewport, clear color and clear.
+    fn begin_frame(session: u32, r: f32, g: f32, b: f32, a: f32) = "gl_begin_frame";
+    /// Ends a frame and blocks until the GPU finished, so the clock is honest.
+    fn end_frame(session: u32) = "gl_end_frame";
+    /// Binds a program and its attribute layout for the next draw.
+    fn bind_draw(session: u32, program: u32, array: u32, index: u32,
+                 index_type: u32, stride: u32) = "gl_bind_draw";
+    /// Issues one indexed draw of `count` indices starting at `offset`.
+    fn draw_elements(session: u32, count: u32, offset: u32) = "gl_draw_elements";
+    /// Reads the number of draw calls the host issued this frame.
+    fn draw_calls(session: u32) -> u32 = "gl_draw_calls";
+    /// Returns the pixels of the last frame as RGBA8 into the module's memory,
+    /// writing `width * height * 4` bytes; returns the pointer (`0` on failure).
+    fn read_pixels(session: u32) -> u32 = "gl_read_pixels";
+    /// Releases every GPU resource of the session.
+    fn destroy_session(session: u32) = "gl_destroy_session";
+}
+
+/// What one WebGL2 frame did, as the benchmark reports it.
+@derive(Copy, Eq, Show)
+pub struct GlStats {
+    /// Draw calls issued.
+    pub draw_calls: u32
+    /// Triangles submitted.
+    pub triangles: u32
+    /// True when the host finished the frame before the clock stopped.
+    pub finished: bool
+}
+
+/// An error of the WebGL2 host.
+@derive(Copy, Eq, Show)
+pub enum GlError {
+    /// The canvas context could not be created.
+    NoContext
+    /// A shader or program failed to compile or link.
+    BadProgram { program: u32 }
+    /// A buffer upload failed.
+    BadBuffer
+}
+
+/// Stable diagnostic code of `e`: `B3D-0037` .. `B3D-0039`.
+pub fn GlError.b3d_id(e: GlError) -> str {
+    match e {
+        .NoContext => "B3D-0037",
+        .BadProgram { .. } => "B3D-0038",
+        .BadBuffer => "B3D-0039",
+    }
+}

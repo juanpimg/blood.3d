@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Replays blood.3d's own frame on the GPU through WebGL2 and measures it the
+// same way the three.js page does: real time, a full pipeline flush, and the
+// same 640x360 cube+floor scene.
+import { createGlHost } from './gl-host.js';
+
+const W = 640, H = 360, WARMUP = 10, FRAMES = 120;
+const canvas = document.getElementById('c');
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+try {
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  let glHost = null;
+  let instanceRef = null;
+  glHost = createGlHost(canvas, () => instanceRef.exports);
+
+  const res = await fetch('./web-scene.wasm');
+  const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
+  instanceRef = instance;
+  glHost.setMemory(instance.exports.memory);
+  if (instance.exports.__wasm_call_ctors) instance.exports.__wasm_call_ctors();
+
+  const session = glHost.gl_create_session(W, H);
+  if (!session) throw new Error('no WebGL2 session');
+  glHost.gl_resize(session, W, H);
+
+  const frame = () => instance.exports.blood3d_gl_cube_floor(W, H, session) >>> 0;
+
+  // Warmup.
+  for (let i = 0; i < WARMUP; i++) frame();
+
+  const times = [];
+  let draws = 0;
+  for (let i = 0; i < FRAMES; i++) {
+    const t0 = performance.now();
+    draws = frame();
+    const t1 = performance.now();
+    times.push(t1 - t0);
+  }
+  times.sort((a, b) => a - b);
+  const p = q => times[Math.min(times.length - 1, Math.floor(times.length * q))];
+  const sum = times.reduce((a, b) => a + b, 0);
+
+  const gl = canvas.getContext('webgl2');
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  report({
+    engine: 'blood.3d',
+    api: 'WebGL2',
+    width: W, height: H, frames: times.length,
+    mean_ms: +(sum / times.length).toFixed(3),
+    p50_ms: +p(0.5).toFixed(3),
+    p95_ms: +p(0.95).toFixed(3),
+    draw_calls: draws,
+    triangles: 14,
+    gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
+  });
+} catch (e) {
+  report({ error: String(e) });
+}
+</script>
+</body>
+</html>

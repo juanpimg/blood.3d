@@ -11,6 +11,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
 | blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
 | blood3d.host.web | pkg/blood3d/host.web | host | wasm32 | std (FFI) | — | — |
+| blood3d.host.web.gl | pkg/blood3d/host.web/gl | host | wasm32 | core, render, math (FFI) | blood3d.core, blood3d.render, math | — |
 | blood3d.material | pkg/blood3d/material | núcleo | nativo + wasm | std, color, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, color | verify |
 | blood3d.pick | pkg/blood3d/pick | núcleo | nativo + wasm | std, math, scene | blood3d.core, blood3d.scene, math | verify |
 | blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std | — | — |
@@ -27,3 +28,4 @@ y `docs/package-meta.tsv`. No editar a mano.
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |
 | web_probe | examples/web-probe | app | wasm32 | blood3d.host.web | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | — |
+| web_scene | examples/web-scene | app | wasm32 | host.web.gl, geometry, render.cpu | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |

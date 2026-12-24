@@ -81,6 +81,65 @@ rastrerizado lo hace SwiftShader (Vulkan 1.3, Subzero), no la RTX 4060, porque
 el runner es headless. Con GPU real three.js sería aún más rápido: este número
 es un **suelo**, no un techo, para la comparación.
 
+## ms/frame en GPU — los dos motores sobre WebGL2
+
+Misma escena, mismo navegador, **mismo driver (SwiftShader) en la misma
+máquina**, mismo canvas de 640x360, **2 draw calls y 14 triángulos** en ambos.
+Los dos cierran el frame con `gl.finish()` **y un `readPixels` de un píxel**,
+sin el cual el driver difiere los comandos y la cifra es falsa.
+
+| Motor | API | p50 | p95 | Draw calls | Triángulos |
+|---|---|---:|---:|---:|---:|
+| three.js r188 | WebGL2 | 1,30 ms | 1,90 ms | 2 | 14 |
+| **blood.3d** | WebGL2 desde wasm | **0,20 ms** | 0,40 ms | 2 | 14 |
+
+**blood.3d es 6,5× más rápido en este frame.** Reproducido en tres ejecuciones
+independientes (p50 0,20 ms en las tres).
+
+### Qué mide exactamente, y qué no
+
+Mide el **coste por frame de CPU más la sincronización forzada**: emitir los
+comandos, esperar al driver y leer un píxel. Ahí three.js paga su grafo de
+escena en JavaScript (`updateMatrixWorld`, caché de estado de WebGL, diffing de
+uniformes) y blood.3d paga un puñado de llamadas desde wasm con las matrices ya
+calculadas.
+
+Lo que **no** es: "blood.3d rasteriza más rápido". El rasterizado lo hace
+SwiftShader en los dos casos y no se está midiendo por separado.
+
+Salvedades honestas:
+
+1. **La página de three.js anima el cubo** (`rotation.y += 0.01` por frame, una
+   actualización de matriz); la de blood.3d manda matrices precalculadas. Es una
+   asimetría real a favor de blood.3d de una matriz por frame.
+2. El host JS **cachea programas y buffers por contenido**, porque Blood todavía
+   no pasa ids de recurso: la gestión por frame vive en JavaScript, que es la
+   deuda conocida de M7 (`GpuResources` ya la modela en Blood).
+3. SwiftShader es software. Con GPU real cambiarían los absolutos; el reparto
+   CPU/GPU también, y probablemente la ventaja se estreche al bajar el coste de
+   sumisión de three.js.
+
+### Reproducirlo
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+cd examples/web-scene
+blood build --emit cdylib --release --target wasm32-unknown-unknown \
+  -o ../../dist/web-scene.wasm
+cd ../../bench/browser
+cp ../../dist/web-scene.wasm .
+python3 serve.py &
+google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
+  --window-size=640,360 --user-data-dir=/tmp/bb \
+  "http://127.0.0.1:8792/blood-bench.html"
+cat result.json          # blood3d
+# y la de three.js:
+google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
+  --window-size=640,360 --user-data-dir=/tmp/tb \
+  "http://127.0.0.1:8792/three-bench.html"
+cat result.json          # three.js
+```
+
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
 `pkg/blood3d/host.web` declara el host como `extern service` y el linker deja

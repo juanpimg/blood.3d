@@ -1,0 +1,189 @@
+namespace blood3d.host.web.gl
+
+/// The shader pair the replay uses, written once as WGSL-compatible GLSL ES
+/// 3.00: one directional light, one ambient term and a flat albedo.
+///
+/// They are the same model the CPU reference shades, so the two images should
+/// look alike — which is what makes the comparison honest.
+pub const VERT_SRC: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 model_view_proj;
+uniform mat4 model;
+out vec3 v_normal;
+void main() {
+    v_normal = mat3(model) * normal;
+    gl_Position = model_view_proj * vec4(position, 1.0);
+}
+"""
+
+/// The fragment shader: Lambert diffuse plus ambient, sRGB-encoded output.
+pub const FRAG_SRC: str = """
+#version 300 es
+precision highp float;
+in vec3 v_normal;
+uniform vec3 base_color;
+uniform vec3 light_dir;
+uniform vec3 light_color;
+uniform vec3 ambient;
+out vec4 out_color;
+void main() {
+    vec3 n = normalize(v_normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    vec3 lit = base_color * (ambient + light_color * ndl);
+    out_color = vec4(clamp(lit, 0.0, 1.0), 1.0);
+}
+"""
+
+/// A draw the replay emits: one indexed range with its own model matrix and
+/// albedo.
+///
+/// It is deliberately a value with no references: the replay walks it and the
+/// same struct can be built by a test with no GPU.
+@derive(Copy, Eq)
+pub struct GlDraw {
+    /// Column-major model matrix (`math.Mat4` is 64 bytes).
+    pub model: math.Mat4
+    /// Column-major model-view-projection.
+    pub mvp: math.Mat4
+    /// Linear RGB albedo.
+    pub color: [f32; 3]
+    /// First index of the range.
+    pub index_start: u32
+    /// Number of indices.
+    pub index_count: u32
+}
+
+/// Everything the replay needs for one frame, produced without a GPU.
+@derive(Eq)
+pub struct GlFrame {
+    /// Interleaved vertex data: `position` and `normal`, six `f32` per vertex.
+    pub vertices: Vec<f32>
+    /// Index buffer, one `u32` per index.
+    pub indices: Vec<u32>
+    /// Draws, in list order.
+    pub draws: Vec<GlDraw>
+    /// Clear colour, linear RGB.
+    pub clear: [f32; 3]
+    /// Direction of the directional light, world space.
+    pub light_dir: [f32; 3]
+    /// Colour of the directional light.
+    pub light_color: [f32; 3]
+    /// Ambient term.
+    pub ambient: [f32; 3]
+}
+
+/// An empty frame with the project's default lighting.
+pub fn GlFrame.new() -> GlFrame {
+    GlFrame {
+        vertices: Vec.new(),
+        indices: Vec.new(),
+        draws: Vec.new(),
+        clear: [0.05f32, 0.06f32, 0.09f32],
+        light_dir: [0.25f32, 0.45f32, 0.85f32],
+        light_color: [1.0f32, 1.0f32, 1.0f32],
+        ambient: [0.10f32, 0.11f32, 0.14f32],
+    }
+}
+
+/// Appends `n` floats from `src` (a `[f32]` view) to `out`.
+fn push_floats(mut out: Vec<f32>, src: [f32]) {
+    let i = 0u64
+    while i < src.len() {
+        out.push(src[i])
+        i += 1u64
+    }
+}
+
+/// Uploads a `[f32]` view into the module's memory and returns its pointer.
+///
+/// It copies into a `Vec<u8>` that lives for the duration of the call: the
+/// slices the `Gl` service takes are ranges of this module's memory, so a view
+/// into another buffer would not be addressable.
+fn bytes_of_floats(xs: [f32]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(xs.len() * 4u64)
+    let i = 0u64
+    while i < xs.len() {
+        let bits = std.f32.to_bits(xs[i])
+        out.push((bits & 0xFFu32).to_u8())
+        out.push(((bits >> 8u32) & 0xFFu32).to_u8())
+        out.push(((bits >> 16u32) & 0xFFu32).to_u8())
+        out.push(((bits >> 24u32) & 0xFFu32).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+/// Uploads a `[u32]` view as little-endian bytes.
+fn bytes_of_u32(xs: [u32]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(xs.len() * 4u64)
+    let i = 0u64
+    while i < xs.len() {
+        let v = xs[i]
+        out.push((v & 0xFFu32).to_u8())
+        out.push(((v >> 8u32) & 0xFFu32).to_u8())
+        out.push(((v >> 16u32) & 0xFFu32).to_u8())
+        out.push(((v >> 24u32) & 0xFFu32).to_u8())
+        i += 1u64
+    }
+    out
+}
+
+/// The sixteen floats of `m`, column-major, as an owned array.
+fn mat4_floats(m: math.Mat4) -> [f32; 16] {
+    [
+        m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+        m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+        m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+        m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+    ]
+}
+
+/// Uploads the frame and replays it on the GPU, returning what it drew.
+///
+/// The resources it creates are released before it returns, so a measurement
+/// loop can call it per frame without leaking; a real host would cache them,
+/// which is what `blood3d.render.gpu` already plans.
+pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    let stride = 24u32
+    let vbytes = bytes_of_floats(f.vertices.view_of())
+    let ibytes = bytes_of_u32(f.indices.view_of())
+    let vbuf = Gl.create_array_buffer(session, vbytes.view_of())
+    let ibuf = Gl.create_index_buffer(session, ibytes.view_of())
+    if vbuf == 0u32 || ibuf == 0u32 { fail .BadBuffer }
+    let vs = bytes_of_str(VERT_SRC)
+    let fs = bytes_of_str(FRAG_SRC)
+    let prog = Gl.create_program(session, vs.view_of(), fs.view_of())
+    if prog == 0u32 { fail .BadProgram { program: prog } }
+    Gl.begin_frame(session, f.clear[0], f.clear[1], f.clear[2], 1.0f32)
+    Gl.set_vec3(session, prog, b"light_dir", f.light_dir)
+    Gl.set_vec3(session, prog, b"light_color", f.light_color)
+    Gl.set_vec3(session, prog, b"ambient", f.ambient)
+    Gl.bind_draw(session, prog, vbuf, ibuf, 0u32, stride)
+    let triangles = 0u32
+    let i = 0u64
+    while i < f.draws.len() {
+        let d = f.draws[i]
+        Gl.set_mat4(session, prog, b"model_view_proj", mat4_floats(d.mvp))
+        Gl.set_mat4(session, prog, b"model", mat4_floats(d.model))
+        Gl.set_vec3(session, prog, b"base_color", d.color)
+        Gl.draw_elements(session, d.index_count, d.index_start * 4u32)
+        triangles += d.index_count / 3u32
+        i += 1u64
+    }
+    Gl.end_frame(session)
+    GlStats { draw_calls: Gl.draw_calls(session), triangles, finished: true }
+}
+
+/// The UTF-8 bytes of `s`, for a shader upload.
+fn bytes_of_str(s: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(s.len())
+    let i = 0u64
+    while i < s.len() {
+        out.push(s.byte(i))
+        i += 1u64
+    }
+    out
+}

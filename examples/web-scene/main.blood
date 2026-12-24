@@ -1,0 +1,95 @@
+namespace web_scene
+
+/// The cube-and-floor scene, rendered on the GPU through the WebGL2 host.
+///
+/// This is the same scene the three.js page renders and the same one
+/// `bench_cube_floor_640` rasterizes on the CPU, so all three numbers measure
+/// the same work: one 1 m cube over a 12 m floor, one directional light, one
+/// camera at `(4.5, 3.4, 5.5)`.
+///
+/// The interleaved `position` and `normal` of `g` as six floats per vertex.
+fn soup_of(g: blood3d.geometry.Geometry) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(g.vertex_count().to_u64() * 6u64)
+    let i = 0u64
+    let n = g.vertex_count().to_u64()
+    while i < n {
+        let p = g.position(i.to_u32()) ?? math.Vec3.ZERO
+        let nr = g.normal(i.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        out.push(p.x); out.push(p.y); out.push(p.z)
+        out.push(nr.x); out.push(nr.y); out.push(nr.z)
+        i += 1u64
+    }
+    out
+}
+
+/// Appends the indices of `g` to `out`, offset by `base`.
+fn push_indices(mut out: Vec<u32>, g: blood3d.geometry.Geometry, base: u32) {
+    let idx = g.indices()
+    let i = 0u64
+    while i < idx.len() {
+        out.push(idx[i] + base)
+        i += 1u64
+    }
+}
+
+/// Builds the frame, replays it and returns the draw calls it issued (`0` on a
+/// failure, so a silent no-op cannot look like a success).
+@export("blood3d_gl_cube_floor")
+pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+        let floor = blood3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
+        let f = blood3d.host.web.gl.GlFrame.new()
+        // Vertices: cube first, then the floor, with the floor's indices offset.
+        let cube_verts = soup_of(cube)
+        let mut_v = 0u64
+        while mut_v < cube_verts.len() {
+            f.vertices.push(cube_verts[mut_v])
+            mut_v += 1u64
+        }
+        let cube_base = 0u32
+        push_indices(mut f.indices, cube, cube_base)
+        let floor_base = cube.vertex_count()
+        let floor_verts = soup_of(floor)
+        let mut_w = 0u64
+        while mut_w < floor_verts.len() {
+            f.vertices.push(floor_verts[mut_w])
+            mut_w += 1u64
+        }
+        push_indices(mut f.indices, floor, floor_base)
+
+        // Camera and nodes.
+        let cam = blood3d.render.cpu.SceneCamera.perspective(
+            0.8f32, width.to_f32() / height.to_f32(), 0.1f32, 100.0f32,
+            [4.5f32, 3.4f32, 5.5f32], [0.0f32, 0.7f32, 0.0f32])
+        let cube_model = math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.9f32, 0.0f32))
+        let floor_model = math.Mat4.mul(
+            math.Mat4.from_translation(math.Vec3.new(0.0f32, 0.0f32, 0.0f32)),
+            math.Quat.from_rotation_x(std.f32.PI / 2.0).to_mat4())
+        f.draws.push(blood3d.host.web.gl.GlDraw {
+            model: cube_model,
+            mvp: math.Mat4.mul(cam.view_proj, cube_model),
+            color: [0.85f32, 0.35f32, 0.12f32],
+            index_start: 0u32,
+            index_count: cube.index_count(),
+        })
+        f.draws.push(blood3d.host.web.gl.GlDraw {
+            model: floor_model,
+            mvp: math.Mat4.mul(cam.view_proj, floor_model),
+            color: [0.16f32, 0.17f32, 0.19f32],
+            index_start: cube.index_count(),
+            index_count: floor.index_count(),
+        })
+        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
+            try { .Ok(blood3d.host.web.gl.replay(session, f)?) }
+            catch { _ => .Err(.BadProgram { program: 0u32 }) }
+        if stats is .Ok(s) {
+            if !s.finished { return 0u32 }
+            return s.draw_calls
+        }
+        0u32
+    }
+}
+
+/// Entry point: the page calls the export, not this, but a package needs one.
+pub fn main() -> u8 { 0u8 }

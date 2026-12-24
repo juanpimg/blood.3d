@@ -81,3 +81,6 @@ primitivas del run cuando pasa.
 | B3D-0034 | `GpuRenderError.TextureTooLarge` | Una textura supera el lado máximo del dispositivo. | Redimensiona antes de subir. | M7 | `pkg/blood3d/render/gpu/record_tests.blood` · `gpu: every error has a distinct stable B3D code` |
 | B3D-0035 | `GpuRenderError.TooManyDraws` | El frame pide más draws que el ring. | Sube el ring o parte el frame. | M7 | `pkg/blood3d/render/gpu/record_tests.blood` · `gpu: every error has a distinct stable B3D code` |
 | B3D-0036 | `GpuRenderError.Device` | Falló una llamada al dispositivo. | Recrea el device y resube los recursos. | M7 | `pkg/blood3d/render/gpu/record_tests.blood` · `gpu: every error has a distinct stable B3D code` |
+| B3D-0037 | `GlError.NoContext` | El canvas no dio contexto WebGL2. | Comprueba que el navegador soporta WebGL2 o pide un adaptador con GPU. | M13 | `pkg/blood3d/host.web/gl/gl.blood` · `GlError.b3d_id` |
+| B3D-0038 | `GlError.BadProgram` | Un shader o programa no compiló ni enlazó. | Revisa el log del driver; el id del programa identifica el fallo. | M13 | `pkg/blood3d/host.web/gl/gl.blood` · `GlError.b3d_id` |
+| B3D-0039 | `GlError.BadBuffer` | Una subida de buffer falló. | Comprueba tamaño y que el contexto sigue vivo. | M13 | `pkg/blood3d/host.web/gl/gl.blood` · `GlError.b3d_id` |
