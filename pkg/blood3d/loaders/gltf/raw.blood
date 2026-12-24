@@ -34,6 +34,37 @@ pub struct RawNode {
     pub weights: Option<Vec<f32>> = .None
 }
 
+/// Indices block of a glTF sparse accessor.
+@derive(Copy, std.Json)
+pub struct RawSparseIndices {
+    /// Buffer view index holding sparse indices.
+    pub bufferView: u32 = 0u32
+    /// Byte offset inside `bufferView`.
+    pub byteOffset: Option<u64> = .None
+    /// Component type (`5121` u8, `5123` u16, `5125` u32).
+    pub componentType: u32 = 5123u32
+}
+
+/// Values block of a glTF sparse accessor.
+@derive(Copy, std.Json)
+pub struct RawSparseValues {
+    /// Buffer view index holding sparse replacement values.
+    pub bufferView: u32 = 0u32
+    /// Byte offset inside `bufferView`.
+    pub byteOffset: Option<u64> = .None
+}
+
+/// Sparse override block of a glTF accessor.
+@derive(Copy, std.Json)
+pub struct RawSparse {
+    /// Number of overridden elements.
+    pub count: u64 = 0u64
+    /// Indices of overridden elements.
+    pub indices: RawSparseIndices
+    /// Replacement values.
+    pub values: RawSparseValues
+}
+
 /// Un accessor: de dónde salen los datos de un atributo.
 @derive(std.Json)
 pub struct RawAccessor {
@@ -53,6 +84,8 @@ pub struct RawAccessor {
     pub min: Option<Vec<f32>> = .None
     /// Upper bounds.
     pub max: Option<Vec<f32>> = .None
+    /// Optional sparse override block.
+    pub sparse: Option<RawSparse> = .None
 }
 
 /// Una buffer view: un rango del BIN.

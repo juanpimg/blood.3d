@@ -184,6 +184,8 @@ pub struct Gltf {
     pub animations: Vec<AnimClipData>
     /// Default morph target weights per mesh (in `primitives` order).
     pub mesh_weights: Vec<Vec<f32>>
+    /// `(first_primitive, primitive_count)` for each glTF mesh.
+    pub mesh_primitives: Vec<(u32, u32)>
 }
 
 /// An error of the loader, with the JSON path or byte offset that caused it.

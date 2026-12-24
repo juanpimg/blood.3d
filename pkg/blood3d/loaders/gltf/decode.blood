@@ -31,6 +31,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         skins: Vec.new(),
         animations: Vec.new(),
         mesh_weights: Vec.new(),
+        mesh_primitives: Vec.new(),
     }
     // Materials.
     if raw.materials is .Some(ms) {
@@ -100,12 +101,22 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             out.images.push(read_image(raw, img, bin))
         }
     }
-    // Primitives, one per mesh (first primitive), plus default morph weights.
+    // All primitives of every mesh, plus default morph weights.
     let mi = 0u64
     while mi < raw.meshes.len() {
-        out.primitives.push(read_primitive(raw, mi, bin)?)
+        let mesh = raw.meshes[mi]
+        if mesh.primitives.len() == 0u64 {
+            fail GltfError.NoPosition { mesh: mi.to_u32() }
+        }
+        let first_prim = out.primitives.len().to_u32()
+        let pi = 0u64
+        while pi < mesh.primitives.len() {
+            out.primitives.push(read_primitive_at(raw, mi, pi, bin)?)
+            pi += 1u64
+        }
+        out.mesh_primitives.push((first_prim, mesh.primitives.len().to_u32()))
         let mw: Vec<f32> = Vec.new()
-        if raw.meshes[mi].weights is .Some(ws) {
+        if mesh.weights is .Some(ws) {
             let wi = 0u64
             while wi < ws.len() {
                 mw.push(ws[wi])
@@ -169,13 +180,22 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         }
         rounds += 1u64
     }
-    // Draws: every node that names a mesh, now with its composed world and skin.
+    // Draws: every primitive of every node that names a mesh.
     let di = 0u64
     while di < raw.nodes.len() {
         let n = raw.nodes[di]
-        if n.mesh is .Some(m) && m < out.primitives.len().to_u32() {
+        if n.mesh is .Some(m) && m.to_u64() < out.mesh_primitives.len() {
             let sk = if n.skin is .Some(sidx) { sidx.to_i32() } else { -1i32 }
-            out.draws.push(NodeDraw { mesh: m.to_i32(), skin: sk, world: worlds[di] })
+            let range = out.mesh_primitives[m.to_u64()]
+            let k = 0u32
+            while k < range.1 {
+                out.draws.push(NodeDraw {
+                    mesh: (range.0 + k).to_i32(),
+                    skin: sk,
+                    world: worlds[di],
+                })
+                k += 1u32
+            }
         }
         di += 1u64
     }
@@ -272,11 +292,12 @@ fn node_world(n: RawNode) -> math.Mat4 {
     math.Mat4.from_scale_rotation_translation(s, r, t)
 }
 
-/// Decodes mesh `index`'s first primitive into flat arrays.
-fn read_primitive(raw: RawDoc, index: u64, bin: [u8]) -> Primitive fails { GltfError } {
+/// Decodes primitive `prim_index` of mesh `index` into flat arrays.
+fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
+                     bin: [u8]) -> Primitive fails { GltfError } {
     let mesh = raw.meshes[index]
-    if mesh.primitives.len() == 0u64 { fail GltfError.NoPosition { mesh: index.to_u32() } }
-    let prim = mesh.primitives[0u64]
+    if prim_index >= mesh.primitives.len() { fail GltfError.NoPosition { mesh: index.to_u32() } }
+    let prim = mesh.primitives[prim_index]
     let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
     let positions = read_floats(raw, pos_acc, bin, 3u32)?
     let count = positions.len() / 3u64
