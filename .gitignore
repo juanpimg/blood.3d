@@ -22,4 +22,4 @@
 /bench/browser/*.wasm
 /bench/browser/result.json
 
-/web-touch.wasm
+/examples/web-touch/web-touch.wasm
