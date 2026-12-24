@@ -147,14 +147,17 @@ direccional, cámara en `(18, 14, 22)`, 640x360. Geometría subida **una vez** y
 reutilizada por todos los nodos; matrices por nodo; **culling de frustum activo
 en los dos motores**.
 
-| Motor | p50 | p95 | Draw calls | Triángulos |
-|---|---:|---:|---:|---:|
-| three.js r188 | **8,40 ms** | 9,10 ms | 750 | 9 000 |
-| blood.3d | 8,60 ms | 9,80 ms | 745 | 10 800 |
+Dos pasadas de cada uno, mismo Chrome y mismo driver:
 
-**Paridad a escala: 8,60 frente a 8,40 ms (2 %).** Con 900 objetos el coste lo
-domina el rasterizado de SwiftShader, no la sumisión de comandos, y ahí los dos
-motores se igualan.
+| Motor | p50 (pasada 1) | p50 (pasada 2) | p95 | Draw calls |
+|---|---:|---:|---:|---:|
+| three.js r188 | **8,40 ms** | **8,00 ms** | 9,10 ms | 750 |
+| blood.3d | 8,60 ms | 9,60 ms | 11,70 ms | 745 |
+
+**three.js es un ~11 % más rápido a esta escala** (mediana 8,20 frente a 9,10
+ms). No es paridad: es una derrota estrecha. Con 745 draws el coste lo domina el
+rasterizado de SwiftShader y three.js sale algo mejor porque su estado de
+pipeline está más pulido.
 
 El detalle que explica las cifras: **`blood.3d` emite 745 draws y three.js 750**
 —cada motor culla lo suyo y coinciden en 5 objetos de 900—, y `blood.3d` manda
@@ -164,11 +167,17 @@ contabilidad, no de trabajo.
 
 ### Lo que esto corrige de la medición anterior
 
-Con **2 draws** blood.3d ganaba 6,5× (0,20 vs 1,30 ms). Con **745 draws** la
-ventaja desaparece. La lectura honesta: aquella victoria medía el coste de
-*sumisión* de comandos por frame —donde three.js paga su grafo de escena en
-JavaScript y blood.3d no— y **no** un rasterizado más rápido. A escala, el
-rasterizado domina y los dos empatan.
+Con **2 draws** blood.3d ganaba 6,5× (0,20 vs 1,30 ms). Con **745 draws** pierde
+un 11 %. La lectura honesta: aquella victoria medía el coste de *sumisión* de
+comandos por frame —donde three.js paga su grafo de escena en JavaScript y
+blood.3d no— y **no** un rasterizado más rápido. Cuando el frame tiene trabajo
+real de GPU, esa ventaja de sumisión deja de importar y three.js vuelve a
+delante.
+
+Conclusión del estado actual: **blood.3d gana en tamaño y en coste de sumisión
+con pocos draws; pierde en throughput con muchos draws.** Ganar de verdad exige
+reducir el coste por draw (instancing, batching y un estado de pipeline más
+barato), que es trabajo de M10.
 
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
