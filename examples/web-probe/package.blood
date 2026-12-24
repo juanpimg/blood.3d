@@ -1,0 +1,18 @@
+Package {
+    name: "web_probe"
+    version: "0.1.0"
+
+    entry: "web_probe.main"
+    deps: [
+        Dep { name: "blood3d.host.web", source: .Path { path: "../../pkg/blood3d/host.web" }, allow_ffi: true }
+        Dep { name: "blood3d.core", source: .Path { path: "../../pkg/blood3d/core" } }
+        Dep { name: "blood3d.render", source: .Path { path: "../../pkg/blood3d/render" } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
+        Dep { name: "math", source: .Blood }
+        Dep { name: "image", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["js_log", "js_now_ms", "blood3d_*"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

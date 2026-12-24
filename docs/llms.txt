@@ -21,6 +21,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
 | `blood3d.debug` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, math | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) | [AGENTS.md](../pkg/blood3d/debug/AGENTS.md) |
 | `blood3d.geometry` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, math | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) | [AGENTS.md](../pkg/blood3d/geometry/AGENTS.md) |
+| `blood3d.host.web` | host | wasm32 | — | — | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) | [AGENTS.md](../pkg/blood3d/host.web/AGENTS.md) |
 | `blood3d.material` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, color | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) | [AGENTS.md](../pkg/blood3d/material/AGENTS.md) |
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
@@ -36,6 +37,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | blood3d.core, blood3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | blood3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
+| `web_probe` | app | wasm32 | `web_probe.main` | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | [llms-full/web_probe.md](llms-full/web_probe.md) | [AGENTS.md](../examples/web-probe/AGENTS.md) |
 
 Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del paquete: firma exacta del compilador y su doc comment. La tabla generada de rutas, capas y runtime está en [`docs/packages.md`](packages.md).
 
@@ -149,6 +151,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.core` | 61 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.debug` | 15 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.geometry` | 200 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
+| `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
 | `blood3d.material` | 77 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
@@ -164,5 +167,6 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
 | `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
+| `web_probe` | 3 | [llms-full/web_probe.md](llms-full/web_probe.md) |
 
-Total: 1149 items `pub` documentados en 20 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1152 items `pub` documentados en 22 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

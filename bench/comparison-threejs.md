@@ -81,6 +81,31 @@ rastrerizado lo hace SwiftShader (Vulkan 1.3, Subzero), no la RTX 4060, porque
 el runner es headless. Con GPU real three.js sería aún más rápido: este número
 es un **suelo**, no un techo, para la comparación.
 
+## Puente wasm ↔ JavaScript (base del backend GPU)
+
+`pkg/blood3d/host.web` declara el host como `extern service` y el linker deja
+los símbolos sin definir (`--allow-undefined`). El loader vive en
+`bench/browser/blood-loader.js`.
+
+Verificado en Chrome headless el 2026-12-24:
+
+```json
+{"engine":"blood.3d wasm bridge","boot_status":0,
+ "log":["blood3d: bridge up","blood3d: clock ok"],
+ "js_called_blood":42,"bridge_ok":true}
+```
+
+Ida: `boot_status: 0` significa que Blood llamó a `js_log` y a `js_now_ms` y el
+reloj del navegador volvió. Vuelta: JS llamó a `blood3d_add(20, 22)` y leyó
+`42`. Es la base sobre la que se emiten comandos de GPU.
+
+### WebGPU no es medible en esta máquina
+
+Chrome headless expone `navigator.gpu`, pero `requestAdapter()` devuelve
+`null` con SwiftShader: no hay adaptador WebGPU. Por eso la comparación de
+arriba usa WebGL2, y el backend ejecutable aquí tiene que ser WebGL2 sobre este
+mismo puente. WebGPU queda para una máquina con GPU real.
+
 ## Lo que todavía NO está comparado
 
 - **ms/frame con GPU real**: la tabla de arriba mide three.js sobre SwiftShader.

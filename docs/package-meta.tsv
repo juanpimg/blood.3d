@@ -18,3 +18,5 @@ geometry_gallery	app	nativo	blood3d.core, geometry
 scene_render	app	nativo	blood3d.*, math, image
 blood3d.render.gpu	núcleo	nativo + wasm	core, render, gpu, math
 core_probe	app	wasm32	core, scene, geometry, material, resource, render, render.cpu
+blood3d.host.web	host	wasm32	std (FFI)
+web_probe	app	wasm32	blood3d.host.web

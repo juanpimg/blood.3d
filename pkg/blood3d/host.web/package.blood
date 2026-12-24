@@ -1,0 +1,8 @@
+Package {
+    name: "blood3d.host.web"
+    version: "0.1.0"
+    ffi: Ffi {
+        symbols: ["js_log", "js_now_ms"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

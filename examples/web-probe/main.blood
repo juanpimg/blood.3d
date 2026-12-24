@@ -1,0 +1,25 @@
+namespace web_probe
+
+/// Runs the bridge both ways and asserts the clock came from JavaScript.
+///
+/// The import cannot be provided without a local FFI package, so the boot
+/// export owns the `provide`.
+pub fn main() -> u8 { boot() }
+
+/// Exported so the page drives the run and can read the status.
+@export("blood3d_boot")
+pub fn boot() -> u8 {
+    provide { blood3d.host.web.Js } {
+        blood3d.host.web.Js.log(b"blood3d: bridge up")
+        let t0 = blood3d.host.web.Js.now_ms()
+        let t1 = blood3d.host.web.Js.now_ms()
+        if t1 < t0 { return 1u8 }
+        if t1 == 0.0f64 { return 2u8 }
+        blood3d.host.web.Js.log(b"blood3d: clock ok")
+        0u8
+    }
+}
+
+/// Adds two numbers: JavaScript calls in, reads the result back.
+@export("blood3d_add")
+pub fn add(a: i32, b: i32) -> i32 { a + b }

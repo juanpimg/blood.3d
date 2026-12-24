@@ -1,0 +1,14 @@
+namespace blood3d.host.web
+
+/// The JavaScript host functions the wasm module imports.
+///
+/// The linker leaves them undefined (`--allow-undefined`), so the loader that
+/// instantiates the module is the only place that knows about the DOM. This is
+/// the whole surface a browser host needs: log for diagnostics and a clock for
+/// timing. A GPU backend adds one service per device operation.
+extern service Js {
+    /// Appends `s` to the host log.
+    fn log(s: [u8]) = "js_log";
+    /// Browser clock in milliseconds.
+    fn now_ms() -> f64 = "js_now_ms";
+}

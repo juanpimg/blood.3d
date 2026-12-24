@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title></head>
+<body>
+<script type="module">
+// Proves the Blood <-> JavaScript bridge both ways: wasm calls the host log and
+// clock, and JavaScript calls a `@export`ed Blood function and reads the value
+// back. This is the foundation the GPU backend needs.
+import { loadBlood } from './blood-loader.js';
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+try {
+  const wasm = await loadBlood('./web-probe.wasm');
+  const status = wasm.bridgeStatus();
+  const sum = wasm.add(20, 22);
+  report({
+    engine: 'blood.3d wasm bridge',
+    boot_status: status,
+    log: wasm.log,
+    js_called_blood: sum,
+    bridge_ok: status === 0 && sum === 42 && wasm.log.length >= 2,
+  });
+} catch (e) {
+  report({ error: String(e) });
+}
+</script>
+</body>
+</html>
