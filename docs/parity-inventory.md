@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `fe0386df4d8d8a59e313c04c9e4ec718698d455e8ce156be812da935377eeffd`.
+Inventario sha256: `9ba070e699e652a9617ffe95758f60e317c81577d85fdde582093da185531408`.
 
 ## P0 (71)
 
@@ -201,7 +201,7 @@ Inventario sha256: `fe0386df4d8d8a59e313c04c9e4ec718698d455e8ce156be812da935377e
 | P2-environment-debug | DebugEnvironment (examples/jsm/environments/DebugEnvironment.js), ColorEnvironment (examples/jsm/environments/ColorEnvironment.js) | pending | — | — | — | — | blood3d.scene |
 | P2-environment-room | RoomEnvironment (examples/jsm/environments/RoomEnvironment.js) | covered | — | pkg/blood3d/render/cpu/ibl_tests.blood | — | — | blood3d.render.cpu |
 | P2-exporter-draco | DRACOExporter (examples/jsm/exporters/DRACOExporter.js) | pending | — | — | — | — | blood3d.loaders.formats |
-| P2-exporter-exr-ktx2 | EXRExporter (examples/jsm/exporters/EXRExporter.js), KTX2Exporter (examples/jsm/exporters/KTX2Exporter.js) | pending | — | — | — | — | blood3d.loaders.formats |
+| P2-exporter-exr-ktx2 | EXRExporter (examples/jsm/exporters/EXRExporter.js), KTX2Exporter (examples/jsm/exporters/KTX2Exporter.js) | covered | M20 | pkg/blood3d/loaders/textures/exporters_tests.blood | — | — | blood3d.loaders.textures |
 | P2-exporter-ply | PLYExporter (examples/jsm/exporters/PLYExporter.js) | covered | — | pkg/blood3d/loaders/formats/exporters_tests.blood | — | — | blood3d.loaders.formats |
 | P2-exporter-stl | STLExporter (examples/jsm/exporters/STLExporter.js) | covered | — | pkg/blood3d/loaders/formats/exporters_tests.blood | — | — | blood3d.loaders.formats |
 | P2-extras-generators | CubeMapGenerator (src/extras/CubeMapGenerator.js), BackgroundBlurGenerator (src/extras/BackgroundBlurGenerator.js) | pending | — | — | — | — | blood3d.render.gpu |
@@ -298,7 +298,7 @@ Inventario sha256: `fe0386df4d8d8a59e313c04c9e4ec718698d455e8ce156be812da935377e
 | P3-libs-fflate | fflate (examples/jsm/libs/fflate.module.js) | pending | — | — | — | — | blood3d.loaders.formats |
 | P3-libs-ktx-parse | ktx-parse (examples/jsm/libs/ktx-parse.module.js) | pending | — | — | — | — | blood3d.loaders.textures |
 | P3-libs-lil-gui | lil-gui (examples/jsm/libs/lil-gui.module.min.js) | pending | — | — | — | — | blood3d.debug |
-| P3-libs-meshopt | meshopt_decoder (examples/jsm/libs/meshopt_decoder.module.js), meshopt_simplifier (examples/jsm/libs/meshopt_simplifier.module.js), meshopt_clusterizer (examples/jsm/libs/meshopt_clusterizer.module.js) | pending | — | — | — | — | blood3d.loaders.gltf |
+| P3-libs-meshopt | meshopt_decoder (examples/jsm/libs/meshopt_decoder.module.js), meshopt_simplifier (examples/jsm/libs/meshopt_simplifier.module.js), meshopt_clusterizer (examples/jsm/libs/meshopt_clusterizer.module.js) | covered | M19 | pkg/blood3d/loaders/gltf/compression_tests.blood | — | — | blood3d.loaders.gltf |
 | P3-libs-mikktspace | mikktspace (examples/jsm/libs/mikktspace.module.js) | pending | — | — | — | — | blood3d.geometry |
 | P3-libs-motion-controllers | motion-controllers (examples/jsm/libs/motion-controllers.module.js) | pending | — | — | — | — | blood3d.host.web.xr |
 | P3-libs-potpack | potpack (examples/jsm/libs/potpack.module.js) | pending | — | — | — | — | blood3d.resource |

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 83 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 90 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -576,3 +576,55 @@ through a string map; here the key is a value).
 - `cull`: Which faces are culled.
 - `layout`: Vertex layout signature.
 - `shader`: Shader the pipeline runs.
+
+## `pkg/blood3d/render/gpu/webgl2.blood`
+
+### `pub struct BackendSupport`
+
+Host backend availability flags for `select_backend`.
+
+**Miembros:**
+
+- `webgl2`: True when a WebGL2 context is available.
+- `webgpu`: True when a WebGPU adapter is available.
+
+### `pub enum BackendTarget`
+
+Runtime backend selected by host capability detection (M11 / Q1).
+
+**Miembros:**
+
+- `SoftwareFallback`: Pure CPU reference renderer (`blood3d.render.cpu`).
+- `WebGl2`: Compatibility fallback backend over WebGL2 (`R-02`).
+- `WebGpu`: Primary WebGPU backend.
+
+### `pub struct GlStateCache`
+
+WebGL2 pipeline state cache deduplicating redundant driver state calls (M11).
+
+**Miembros:**
+
+- `avoided_switches`: State changes skipped due to cache hits.
+- `blend_mode`: Blend mode (`0` = opaque, `1` = alpha).
+- `bound_program`: Currently bound shader program id (`0` = none).
+- `bound_vao`: Currently bound VAO/buffer id (`0` = none).
+- `cull_mode`: Face culling mode (`0` = off, `1` = back, `2` = front).
+- `depth_test`: Depth test enabled.
+
+### `pub fn GlStateCache.apply(mut c: GlStateCache, program: u32, vao: u32, depth_test: bool, cull: u8, blend: u8) -> bool`
+
+Applies `(program, vao, depth_test, cull, blend)` and returns `true` if a
+program switch occurred.
+
+### `pub fn GlStateCache.new() -> GlStateCache`
+
+Fresh state cache matching WebGL2 initial defaults.
+
+### `pub fn select_backend(support: BackendSupport) -> BackendTarget`
+
+Selects the highest-tier available backend cleanly without trapping.
+
+### `pub fn zo_to_no_matrix(m: [f32; 16]) -> [f32; 16]`
+
+Remaps a clip-space matrix from `[0, 1]` depth (`_rh_zo`) to `[-1, 1]`
+OpenGL/WebGL2 NDC depth (`_rh_no`).

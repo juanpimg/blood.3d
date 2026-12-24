@@ -15,7 +15,72 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 55 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 68 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/loaders/gltf/compression.blood`
+
+### `pub enum GltfCompError`
+
+Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).
+
+**Miembros:**
+
+- `CorruptStream`: Corrupt LEB128 varint or compressed attribute stream.
+- `DracoNotLinked`: `KHR_draco_mesh_compression` requires linking `bindings.draco`.
+
+### `pub fn GltfCompError.b3d_id(e: GltfCompError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0063` .. `B3D-0064`.
+
+### `pub struct MaterialVariantEntry`
+
+One variant override entry for `KHR_materials_variants` (M19).
+
+**Miembros:**
+
+- `material_id`: Override material index.
+- `variant_id`: Variant index.
+
+### `pub fn decode_gpu_instances(translations: [[f32; 3]], rotations: [[f32; 4]], scales: [[f32; 3]]) -> Vec<[f32; 16]>`
+
+Builds column-major instance matrices from `EXT_mesh_gpu_instancing` TRS streams.
+
+### `pub fn decode_leb128_u32(bytes: [u8], offset: u64) -> (u32, u64) fails { GltfCompError }`
+
+Unsigned LEB128 varint decoder used by `EXT_meshopt_compression` (M19).
+Returns `(value, next_offset)`.
+
+### `pub fn dequantize_snorm16(v: i16) -> f32`
+
+Dequantizes a signed normalized 16-bit integer (`KHR_mesh_quantization` `SHORT` normalized).
+
+### `pub fn dequantize_snorm8(v: i8) -> f32`
+
+Dequantizes a signed normalized 8-bit integer (`KHR_mesh_quantization` `BYTE` normalized).
+
+### `pub fn dequantize_unorm16(v: u16) -> f32`
+
+Dequantizes an unsigned normalized 16-bit integer (`KHR_mesh_quantization` `UNSIGNED_SHORT` normalized).
+
+### `pub fn dequantize_unorm8(v: u8) -> f32`
+
+Dequantizes an unsigned normalized 8-bit integer (`KHR_mesh_quantization` `UNSIGNED_BYTE` normalized).
+
+### `pub fn meshopt_decode_deltas(encoded: [u8], count: u64) -> Vec<i32> fails { GltfCompError }`
+
+Reconstructs `u32` deltas encoded via ZigZag-varint (`EXT_meshopt_compression` filter).
+
+### `pub fn require_draco_bindings(linked: bool) fails { GltfCompError }`
+
+Guard called when a mesh requests `KHR_draco_mesh_compression` without Draco bindings.
+
+### `pub fn resolve_material_variant(entries: [MaterialVariantEntry], variant_id: u32, default_material: u32) -> u32`
+
+Resolves the override material for `variant_id`, or `default_material`.
+
+### `pub fn zigzag_decode_i32(v: u32) -> i32`
+
+ZigZag decode mapping unsigned `u32` varints to signed `i32` (`EXT_meshopt_compression`).
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 

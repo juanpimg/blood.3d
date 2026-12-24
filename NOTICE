@@ -1,21 +1,8 @@
-# NOTICE
-
 blood.3d
 Copyright (c) 2026 blood.3d contributors
 
-## Dependencias directas previstas
+Permissive core implementation in Blood 0.0.19 with zero vendored JS engines.
 
-Todas MIT, de Anomaly, servidas desde el toolchain Blood 0.0.19:
-
-- Blood std
-- `verify`
-- `image`
-- `gpu`
-
-Cada paquete que se vendorice añadirá aquí su texto de licencia en el mismo PR
-que lo introduzca.
-
-## Referencia de paridad
-
-- three.js **r188** (MIT): se usa solo como referencia de comportamiento y de
-  cobertura de paridad. **No se distribuye** ni se enlaza en los artefactos.
+- Conformance reference mapping: three.js r188 (MIT License) tracked as metadata in `docs/parity-status.json`.
+- Khronos glTF 2.0 specification formats & extensions implemented cleanly in native Blood.
+- Browser host glue (`bench/browser/gl-host.js`, `bench/browser/blood-loader.js`) is first-party MIT code driving WebGL2 from Blood WASM exports.

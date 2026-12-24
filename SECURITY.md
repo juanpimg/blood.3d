@@ -1,20 +1,13 @@
-# Seguridad
+# Política de seguridad · blood.3d
 
-## Versiones soportadas
+## Loaders de datos no confiables
 
-Ninguna: blood.3d está en pre-alpha (M0) y no hay releases. Solo se mantiene la
-rama de desarrollo actual.
+Todos los parsers binarios y de texto (`blood3d.loaders.gltf`, `blood3d.loaders.formats`, `blood3d.loaders.textures`) siguen estas reglas:
 
-## Reportar una vulnerabilidad
+1. **Sin `panic` / trap ante entrada corrupta:** toda cabecera truncada, longitud negativa, índice fuera de rango o variante no soportada devuelve un error tipado (`B3D-0040..0064`).
+2. **Validación estricta antes de asignar:** dimensiones, conteos de triángulos/accessors y tamaños de buffer se comprueban contra `bytes.len()` antes de reservar memoria.
+3. **Presupuesto de recursos:** `AssetStore` y `MemoryBudget` acotan los bytes residentes y permiten cancelación cooperativa (`CancelToken`).
 
-No abras un issue público. Escribe en privado al mantenedor (JP) a través del
-contacto del perfil del repositorio, con una descripción del problema, pasos de
-reproducción y el impacto que crees que tiene. Se acusa recibo y se coordina la
-divulgación antes de publicar nada.
+## Reporte de vulnerabilidades
 
-## Alcance
-
-Aplica al wasm que corre en el navegador (`wasm32-unknown-unknown`), a los
-binarios nativos (`linux-x64`, `macos-arm64`) y a los bindings FFI
-(`bindings/*`). Los bugs de corrección gráfica sin impacto de seguridad van
-como issues normales.
+Abre un aviso privado en GitHub Security Advisories del repositorio `juanpimg/blood.3d` indicando el formato afectado, un payload mínimo reproducible y el código `B3D` o traza observada.

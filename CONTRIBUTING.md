@@ -1,25 +1,13 @@
-# Contribuir
+# Contribuir a blood.3d
 
-## Reglas
-
-- **TDD obligatorio:** cada cambio empieza por un test que falla y termina con
-  todos los tests en verde (`blood check`, `blood lint` y los tests del
-  paquete). No se empieza una tarea con la anterior en rojo.
-- **Un commit por tarea**, con el formato `m0(N): <qué>` que usa el plan por
-  tareas.
-- **Formato de plan por tareas:** cada hito genera su plan en
-  `docs/superpowers/plans/` con una sección por tarea (Files, Interfaces,
-  Steps con test que falla, implementación, verificación y commit).
-- **No se commitea** `.blood/` ni `dist/` (ya están en `.gitignore`).
-- **No se sube un umbral sin medición:** cambiar un techo o un estado de
-  presupuesto exige un PR con la medición adjunta y un acta en
-  `bench/calibration.md`.
-- **Naming en inglés** para ficheros, funciones, tipos y comandos; la prosa y
-  los documentos en español. Paquetes `blood3d.*`, ficheros y funciones
-  `snake_case`, tipos `UpperCamel`, tests en `*_tests.blood`.
-- **No se inventan APIs de std:** toda firma dudosa se comprueba con
-  `blood guide std` o `blood map --sig '<patrón>'`.
-- Todo item `pub` lleva doc comment `///`.
-
-Antes de abrir un PR, ejecuta `tools/check-repo.sh` y, cuando exista,
-`tools/ai-gates.sh check`.
+1. Lee el `AGENTS.md` raíz y el del paquete que vayas a modificar.
+2. Escribe primero el test que falla (RED) y luego la implementación mínima (GREEN).
+3. Documenta cada ítem `pub` con `///` y registra cualquier nuevo código `B3D-XXXX` en `docs/errors.md`.
+4. Mantén 0 globales mutables en `pkg/blood3d` (`tools/no-mutable-globals.sh`).
+5. Antes de abrir PR o pushear, pasa las puertas locales:
+   - `tools/ai-gates.sh check`
+   - `blood lint`
+   - `blood test`
+   - `tools/gen-packages.sh --write && tools/gen-docs.sh --write && tools/check-docs.sh`
+   - `tools/parity/check.sh`
+   - `tools/ai-gates.sh goldens`

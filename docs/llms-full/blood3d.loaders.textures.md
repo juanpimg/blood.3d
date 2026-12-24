@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 20 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 25 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -72,6 +72,28 @@ Generates the next box-filtered mip level (halving width and height).
 ### `pub fn rgbe_to_linear(r: u8, g: u8, b: u8, e: u8) -> [f32; 3]`
 
 Converts one RGBE (Radiance 4-byte shared exponent) pixel to linear RGB.
+
+## `pkg/blood3d/loaders/textures/exporters.blood`
+
+### `pub fn export_exr_rgba16f(img: HdrImage) -> Vec<u8>`
+
+Encodes an uncompressed scanline OpenEXR RGBA16F image (round-trips header via `parse_exr_header`, M20).
+
+### `pub fn export_ppm(img: Rgba8Image) -> Vec<u8>`
+
+Encodes an `Rgba8Image` into binary PPM `P6` (round-trips through `decode_ppm`, M20).
+
+### `pub fn export_rgbe_hdr(img: HdrImage) -> Vec<u8>`
+
+Encodes an `HdrImage` into uncompressed Radiance HDR (`.hdr`, round-trips via `decode_rgbe_hdr`, M20).
+
+### `pub fn export_tga(img: Rgba8Image) -> Vec<u8>`
+
+Encodes an `Rgba8Image` into an uncompressed 32-bit top-down BGRA TGA (M20).
+
+### `pub fn linear_to_rgbe(r: f32, g: f32, b: f32) -> [u8; 4]`
+
+Encodes linear RGB to 4-byte Radiance RGBE (`rgbe_to_linear` inverse).
 
 ## `pkg/blood3d/loaders/textures/exr.blood`
 

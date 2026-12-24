@@ -23,6 +23,7 @@ Estado declarado en [`README.md`](../README.md): **milestone sin declarar en REA
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
 | `blood3d.debug` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, math | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) | [AGENTS.md](../pkg/blood3d/debug/AGENTS.md) |
 | `blood3d.geometry` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, math | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) | [AGENTS.md](../pkg/blood3d/geometry/AGENTS.md) |
+| `blood3d.host.native` | host | nativo | — | blood3d.core, blood3d.render | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) | [AGENTS.md](../pkg/blood3d/host.native/AGENTS.md) |
 | `blood3d.host.web` | host | wasm32 | — | — | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) | [AGENTS.md](../pkg/blood3d/host.web/AGENTS.md) |
 | `blood3d.host.web.gl` | host | wasm32 | — | blood3d.core, blood3d.render, blood3d.render.gpu, math | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) | [AGENTS.md](../pkg/blood3d/host.web/gl/AGENTS.md) |
 | `blood3d.loaders.formats` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) | [AGENTS.md](../pkg/blood3d/loaders/formats/AGENTS.md) |
@@ -163,6 +164,8 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | B3D-0060 | `TextureError.BadHeader` | Cabecera RGBE HDR o PPM P6 inválida. |
 | B3D-0061 | `TextureError.Truncated` | Los datos de imagen acabaron antes de completar todos los píxeles. |
 | B3D-0062 | `TextureError.UnsupportedFormat` | Profundidad de bits o compresión de TGA/PPM no soportada. |
+| B3D-0063 | `GltfCompError.DracoNotLinked` | La malla usa `KHR_draco_mesh_compression` pero no se enlazó `bindings.draco`. |
+| B3D-0064 | `GltfCompError.CorruptStream` | Stream LEB128/meshopt truncado o corrupto en `offset`. |
 
 ## Dónde leer
 
@@ -186,22 +189,23 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | Paquete | Items `pub` documentados | Fichero |
 |---|---|---|
 | `blood3d.animation` | 52 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
-| `blood3d.assets` | 35 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
+| `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
 | `blood3d.bench` | 14 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 75 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.debug` | 30 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.geometry` | 214 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
+| `blood3d.host.native` | 7 | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
 | `blood3d.host.web.gl` | 24 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
 | `blood3d.loaders.formats` | 17 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 55 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
-| `blood3d.loaders.textures` | 20 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
+| `blood3d.loaders.gltf` | 68 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
+| `blood3d.loaders.textures` | 25 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 84 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 23 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
 | `blood3d.render.cpu` | 214 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
-| `blood3d.render.gpu` | 83 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
+| `blood3d.render.gpu` | 90 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.render.post` | 32 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
 | `blood3d.resource` | 80 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
 | `blood3d.scene` | 307 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
@@ -221,4 +225,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1680 items `pub` documentados en 35 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1734 items `pub` documentados en 36 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

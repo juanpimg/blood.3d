@@ -1587,12 +1587,12 @@
     "id": "P2-exporter-exr-ktx2",
     "tier": "P2",
     "three_subject": "EXRExporter (examples/jsm/exporters/EXRExporter.js), KTX2Exporter (examples/jsm/exporters/KTX2Exporter.js)",
-    "state": "pending",
-    "milestone": "",
-    "test_id": "",
+    "state": "covered",
+    "milestone": "M20",
+    "test_id": "pkg/blood3d/loaders/textures/exporters_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.loaders.formats"
+    "owner": "blood3d.loaders.textures"
   },
   {
     "id": "P2-exporter-ply",
@@ -2599,9 +2599,9 @@
     "id": "P3-libs-meshopt",
     "tier": "P3",
     "three_subject": "meshopt_decoder (examples/jsm/libs/meshopt_decoder.module.js), meshopt_simplifier (examples/jsm/libs/meshopt_simplifier.module.js), meshopt_clusterizer (examples/jsm/libs/meshopt_clusterizer.module.js)",
-    "state": "pending",
-    "milestone": "",
-    "test_id": "",
+    "state": "covered",
+    "milestone": "M19",
+    "test_id": "pkg/blood3d/loaders/gltf/compression_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.loaders.gltf"

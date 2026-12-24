@@ -12,6 +12,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
 | blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
+| blood3d.host.native | pkg/blood3d/host.native | host | nativo | core, render | blood3d.core, blood3d.render | verify |
 | blood3d.host.web | pkg/blood3d/host.web | host | wasm32 | std (FFI) | — | — |
 | blood3d.host.web.gl | pkg/blood3d/host.web/gl | host | wasm32 | core, render, math (FFI) | blood3d.core, blood3d.render, blood3d.render.gpu, math | — |
 | blood3d.loaders.formats | pkg/blood3d/loaders/formats | núcleo | nativo + wasm | core | blood3d.core | verify |

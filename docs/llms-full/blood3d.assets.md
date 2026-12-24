@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/assets/AGENTS.md](../../pkg/blood3d/assets/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 35 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 57 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/assets/pool.blood`
 
@@ -65,6 +65,77 @@ Cubic ease-in-out interpolation in `[0, 1]` (`tween`).
 ### `pub fn tween_lerp(from: f32, to: f32, t: f32) -> f32`
 
 Evaluates a scalar tween from `from` to `to` at normalized `t`.
+
+## `pkg/blood3d/assets/scheduler.blood`
+
+### `pub struct ScheduledTask`
+
+One queued streaming/upload work item inside `TaskScheduler`.
+
+**Miembros:**
+
+- `id`: Caller task id.
+- `priority`: Queue priority.
+- `upload_bytes`: Estimated byte payload to upload on completion.
+- `work_units`: Remaining work units (`0` = ready to upload).
+
+### `pub struct SimClock`
+
+Deterministic virtual simulation clock for worker/fiber concurrency tests (M22).
+
+**Miembros:**
+
+- `now_ms`: Current virtual timestamp in milliseconds.
+
+### `pub fn SimClock.advance(mut c: SimClock, delta_ms: f64)`
+
+Advances the virtual clock by `delta_ms`.
+
+### `pub fn SimClock.new() -> SimClock`
+
+Starts `SimClock` at 0 ms.
+
+### `pub enum TaskPriority`
+
+Scheduling priority for asynchronous asset decode and GPU upload tasks (M22).
+
+**Miembros:**
+
+- `High`: Immediate player-visible asset.
+- `Low`: Background prefetch.
+- `Normal`: Nearby scene chunk.
+
+### `pub struct TaskScheduler`
+
+Priority scheduler enforcing per-frame upload byte budgets and clean shutdown (M22).
+
+**Miembros:**
+
+- `clock`: Virtual clock for deterministic testing.
+- `completed_count`: Total tasks completed and uploaded.
+- `max_upload_bytes_per_frame`: Maximum bytes uploaded per frame (`upload <= 2 ms/frame` guard).
+- `max_work_units_per_frame`: Maximum decode work units processed per frame.
+
+### `pub fn TaskScheduler.enqueue(mut s: TaskScheduler, task: ScheduledTask)`
+
+Enqueues a task keeping higher priorities ahead of lower priorities.
+
+### `pub fn TaskScheduler.new(max_upload_bytes_per_frame: u64, max_work_units_per_frame: u32) -> TaskScheduler`
+
+Creates a `TaskScheduler` with explicit per-frame upload and decode limits.
+
+### `pub fn TaskScheduler.pending(s: TaskScheduler) -> u64`
+
+Pending queued task count.
+
+### `pub fn TaskScheduler.shutdown(mut s: TaskScheduler) -> u64`
+
+Cancels and drops all pending tasks (0 orphan work on scene close).
+
+### `pub fn TaskScheduler.step_frame(mut s: TaskScheduler, dt_ms: f64) -> u32`
+
+Advances one cooperative frame without exceeding upload/decode budgets,
+returning how many tasks completed this frame.
 
 ## `pkg/blood3d/assets/store.blood`
 
@@ -205,3 +276,73 @@ Creates a `SliceSource` owning `data`.
 
 Calls `f` with the borrowed range `[offset, offset + len)`, failing cleanly
 when the range escapes the source.
+
+## `pkg/blood3d/assets/streaming.blood`
+
+### `pub struct CancelToken`
+
+Cooperative cancellation token for async/chunked asset loading (M15/M22).
+
+**Miembros:**
+
+- `canceled`: True once cancellation has been requested.
+
+### `pub fn CancelToken.cancel(mut t: CancelToken)`
+
+Marks the token canceled.
+
+### `pub fn CancelToken.is_canceled(t: CancelToken) -> bool`
+
+True when canceled.
+
+### `pub fn CancelToken.new() -> CancelToken`
+
+Creates an active non-canceled `CancelToken`.
+
+### `pub struct ChunkedReader`
+
+Incremental chunked reader over a `SliceSource` enforcing chunk limits and cancellation (M15).
+
+**Miembros:**
+
+- `chunk_size`: Maximum bytes read per `next_chunk` call.
+- `cursor`: Current read cursor in bytes.
+- `total`: Total byte length of the source.
+
+### `pub fn ChunkedReader.new(total: u64, chunk_size: u64) -> ChunkedReader`
+
+Creates a `ChunkedReader` over `total` bytes with `chunk_size` slices.
+
+### `pub fn ChunkedReader.next_chunk(mut r: ChunkedReader, token: CancelToken) -> Option<(u64, u64)> fails { AssetError }`
+
+Advances the cursor by at most `chunk_size`, returning the slice range `(offset, len)`
+or `.None` on EOF; fails with `AssetError.Canceled` if `token` was canceled.
+
+### `pub fn ChunkedReader.progress(r: ChunkedReader) -> f32`
+
+Normalized reading progress in `[0, 1]`.
+
+### `pub struct CorpusAsset`
+
+One asset entry in a conformance corpus manifest (M15).
+
+**Miembros:**
+
+- `byte_size`: Byte size on disk.
+- `license`: Source license.
+- `name`: Asset identifier or relative path.
+
+### `pub enum LicenseKind`
+
+SPDX license category for conformance corpus auditing (M15).
+
+**Miembros:**
+
+- `Apache2`: Apache 2.0.
+- `Cc0`: CC0 Public Domain.
+- `CcBy4`: CC-BY 4.0 Attribution.
+- `Mit`: MIT.
+
+### `pub fn audit_corpus(assets: [CorpusAsset]) -> bool`
+
+Verifies every corpus asset has non-empty name and non-zero size (`M15` audit).
