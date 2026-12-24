@@ -1,0 +1,408 @@
+namespace blood3d.render
+
+/// Bits 0..8 of `DrawItem.flags`: the pass index (0..=255), the primary level
+/// of the render order (§2.4).
+pub const DRAW_PASS_SHIFT: u32 = 0u32
+
+/// Bits 8..24 of `DrawItem.flags`: `render_order` biased by
+/// `RENDER_ORDER_BIAS`, the secondary level of the render order.
+pub const DRAW_ORDER_SHIFT: u32 = 8u32
+
+/// Bits 24..32 of `DrawItem.flags`: the item flags (`DRAW_*`).
+pub const DRAW_FLAGS_SHIFT: u32 = 24u32
+
+/// The bias that maps the whole `i16` range of `render_order` onto `u16`.
+pub const RENDER_ORDER_BIAS: u16 = 32_768u16
+
+/// Mask of the pass field inside `flags`.
+pub const DRAW_PASS_MASK: u32 = 0xFFu32
+
+/// Mask of the biased `render_order` field inside `flags`.
+pub const DRAW_ORDER_MASK: u32 = 0xFFFFu32
+
+/// Mask of the low item-flags byte inside `flags`.
+pub const DRAW_FLAGS_MASK: u32 = 0xFFu32
+
+/// The bit pattern of `render_order = 0`: `RENDER_ORDER_BIAS` in bits 8..24.
+pub const DRAW_ORDER_ZERO: u32 = 32_768u32 << 8u32
+
+/// The `flags` of an item with `pass = 0` and `render_order = 0`: the biased
+/// order field (0 + bias) lives in bits 8..24, so a literal `0` would decode as
+/// `-32768`.
+pub const DRAW_FLAGS_DEFAULT: u32 = DRAW_ORDER_ZERO
+
+/// The pass that carries opaque and alpha-masked geometry.
+pub const PASS_OPAQUE: u8 = 0u8
+
+/// The pass that carries alpha-blended geometry, back to front.
+pub const PASS_TRANSPARENT: u8 = 1u8
+
+/// Item flag: the draw is alpha-blended (it lives in `PASS_TRANSPARENT` and its
+/// depth is complemented).
+pub const DRAW_TRANSPARENT: u32 = 1u32
+
+/// Item flag: the draw is a `Triangles` topology.
+pub const DRAW_TRIANGLES: u32 = 0u32
+
+/// Item flag: the draw is a `Lines` topology.
+pub const DRAW_LINES: u32 = 2u32
+
+/// Item flag: the draw is a `Points` topology.
+pub const DRAW_POINTS: u32 = 4u32
+
+/// Mask of the topology bits.
+pub const DRAW_TOPOLOGY_MASK: u32 = 6u32
+
+/// Item flag: the draw writes depth.
+pub const DRAW_DEPTH_WRITE: u32 = 8u32
+
+/// Item flag: the draw ignores the depth test (drawn last within its group).
+pub const DRAW_NO_DEPTH_TEST: u32 = 16u32
+
+/// Item flag: the item was culled by this list build and must be skipped by
+/// the backend without being counted as a draw.
+pub const DRAW_CULLED: u32 = 32u32
+
+/// One draw of a `RenderList`: 56 bytes, the frozen v1 layout of `docs/layouts.md`.
+///
+/// Every id is an opaque `Handle` so `blood3d.render` never depends on `scene`,
+/// `geometry` or `material`; the pass builder converts the typed ids. `key`
+/// carries `[material:20][geometry:20][depth:24]` and is the only place the
+/// depth lives (it is not duplicated in a field).
+@repr(C)
+@derive(Copy, Eq)
+pub struct DrawItem {
+    /// The node that owns this draw (opaque handle of a `scene.NodeId`).
+    pub node: blood3d.core.Handle
+    /// The geometry drawn (opaque handle of a `geometry.GeometryId`).
+    pub geometry: blood3d.core.Handle
+    /// The material drawn with (opaque handle of a `material.MaterialId`).
+    pub material: blood3d.core.Handle
+    /// First index of the run inside the geometry.
+    pub index_start: u32
+    /// Number of indices in the run.
+    pub index_count: u32
+    /// First instance of the run.
+    pub instance_start: u32
+    /// Number of instances of the run.
+    pub instance_count: u32
+    /// Sort key `[material:20][geometry:20][depth:24]`.
+    pub key: u64
+    /// Packed `pass`, `render_order` and item flags (see `DRAW_*_SHIFT`).
+    pub flags: u32
+}
+
+/// The empty item: no node, no geometry, no material and an all-zero key.
+pub const DRAW_ITEM_NONE: DrawItem = DrawItem {
+    node: blood3d.core.ID_NONE,
+    geometry: blood3d.core.ID_NONE,
+    material: blood3d.core.ID_NONE,
+    index_start: 0u32,
+    index_count: 0u32,
+    instance_start: 0u32,
+    instance_count: 0u32,
+    key: 0u64,
+    flags: DRAW_FLAGS_DEFAULT,
+}
+
+/// The empty item.
+pub fn DrawItem.none() -> DrawItem { DRAW_ITEM_NONE }
+
+/// Mask of the material field inside a key.
+pub const KEY_MATERIAL_MASK: u64 = (1u64 << 20u64) - 1u64
+
+/// Mask of the geometry field inside a key.
+pub const KEY_GEOMETRY_MASK: u64 = (1u64 << 20u64) - 1u64
+
+/// Mask of the depth field inside a key.
+pub const KEY_DEPTH_MASK: u64 = (1u64 << 24u64) - 1u64
+
+/// Largest value the 24-bit depth field holds.
+pub const DEPTH_QUANT_MAX: u32 = 16_777_215u32
+
+/// Packs the three key fields into the 64-bit sort key.
+pub fn key_pack(material: u32, geometry: u32, depth: u32) -> u64 {
+    let m = material.to_u64() & KEY_MATERIAL_MASK
+    let g = geometry.to_u64() & KEY_GEOMETRY_MASK
+    let d = depth.to_u64() & KEY_DEPTH_MASK
+    (m << 44u64) | (g << 24u64) | d
+}
+
+/// The `[material:20]` field of `key`.
+pub fn key_material(key: u64) -> u32 { ((key >> 44u64) & KEY_MATERIAL_MASK).to_u32() }
+
+/// The `[geometry:20]` field of `key`.
+pub fn key_geometry(key: u64) -> u32 { ((key >> 24u64) & KEY_GEOMETRY_MASK).to_u32() }
+
+/// The `[depth:24]` field of `key`.
+pub fn key_depth(key: u64) -> u32 { (key & KEY_DEPTH_MASK).to_u32() }
+
+/// Quantizes a window-space depth in `[0, 1]` to the 24-bit key field, half up.
+///
+/// The function is total: NaN becomes 0, `+inf` saturates to
+/// `DEPTH_QUANT_MAX` and `-inf` to 0, and an out-of-range value is clamped.
+pub fn depth_quantize(z: f32) -> u32 {
+    if std.f32.is_nan(z) { return 0u32 }
+    if z <= 0.0f32 { return 0u32 }
+    if z >= 1.0f32 { return DEPTH_QUANT_MAX }
+    let scaled = z * DEPTH_QUANT_MAX.to_f32() + 0.5f32
+    (std.f32.floor(scaled)).to_u32() & DEPTH_QUANT_MAX
+}
+
+/// The complement of a 24-bit depth field: the transparent pass sorts back to
+/// front with the same ascending key.
+pub fn depth_complement(d: u32) -> u32 { DEPTH_QUANT_MAX - (d & DEPTH_QUANT_MAX) }
+
+/// Pass of `i`, from the low byte of its flags.
+pub fn DrawItem.pass(i: DrawItem) -> u8 {
+    ((i.flags >> DRAW_PASS_SHIFT) & DRAW_PASS_MASK).to_u8()
+}
+
+/// `render_order` of `i`, from bits 8..24 of its flags (may be negative).
+pub fn DrawItem.render_order(i: DrawItem) -> i16 {
+    let biased = (i.flags >> DRAW_ORDER_SHIFT) & DRAW_ORDER_MASK
+    (biased.to_u16() ^ RENDER_ORDER_BIAS).to_i16()
+}
+
+/// The low item-flags byte of `i`.
+pub fn DrawItem.item_flags(i: DrawItem) -> u32 {
+    (i.flags >> DRAW_FLAGS_SHIFT) & DRAW_FLAGS_MASK
+}
+
+/// True when every bit of `flag` is set in `i`'s item flags.
+pub fn DrawItem.has_flag(i: DrawItem, flag: u32) -> bool {
+    (i.item_flags() & flag) == flag
+}
+
+/// A copy of `i` with `pass` in the pass field.
+pub fn DrawItem.with_pass(i: DrawItem, pass: u8) -> DrawItem {
+    let keep = ((DRAW_PASS_MASK << DRAW_PASS_SHIFT) ^ std.u32.MAX)
+    DrawItem { flags: (i.flags & keep) | (pass.to_u32() << DRAW_PASS_SHIFT), ..i }
+}
+
+/// A copy of `i` with `order` in the `render_order` field.
+pub fn DrawItem.with_render_order(i: DrawItem, order: i16) -> DrawItem {
+    let biased = (order.to_u16() ^ RENDER_ORDER_BIAS).to_u32()
+    let clear = (DRAW_ORDER_MASK << DRAW_ORDER_SHIFT) ^ std.u32.MAX
+    DrawItem { flags: (i.flags & clear) | (biased << DRAW_ORDER_SHIFT), ..i }
+}
+
+/// A copy of `i` with every bit of `flag` set to `on` in the item flags.
+pub fn DrawItem.with_flag(i: DrawItem, flag: u32, on: bool) -> DrawItem {
+    let item = if on { i.item_flags() | flag } else { i.item_flags() & (DRAW_FLAGS_MASK ^ flag) }
+    let keep = (DRAW_FLAGS_MASK << DRAW_FLAGS_SHIFT) ^ std.u32.MAX
+    DrawItem { flags: (i.flags & keep) | (item << DRAW_FLAGS_SHIFT), ..i }
+}
+
+/// A copy of `i` carrying `key`.
+pub fn DrawItem.with_key(i: DrawItem, key: u64) -> DrawItem {
+    DrawItem { key, ..i }
+}
+
+/// Number of live items.
+pub fn DrawItem.is_none(i: DrawItem) -> bool {
+    blood3d.core.Handle.is_none(i.node) && blood3d.core.Handle.is_none(i.geometry)
+}
+
+/// A `std.Vec`-backed draw list with retained scratch: pushing and sorting a
+/// frame performs no allocation once the capacity is warm.
+///
+/// The order (§2.4) is `pass` (u8), then `render_order` (i16), then the 64-bit
+/// key, then the deterministic tiebreak `(NodeId, instance_start,
+/// index_start)`. The key is sorted with four stable 16-bit radix passes; the
+/// two coarse levels come from one stable 16-bit and one stable 8-bit pass, so
+/// the whole order is lexicographic and stable.
+pub struct RenderList {
+    scene: u64
+    items: Vec<DrawItem>
+    scratch: Vec<DrawItem>
+    histogram: Vec<u32>
+}
+
+/// Empty list tagged with scene `scene`.
+pub fn RenderList.new(scene: u64) -> RenderList {
+    RenderList {
+        scene
+        items: Vec.new<DrawItem>()
+        scratch: Vec.new<DrawItem>()
+        histogram: Vec.with_capacity<u32>(65_536u64)
+    }
+}
+
+/// The scene tag of the list.
+pub fn RenderList.scene(l: RenderList) -> u64 { l.scene }
+
+/// Retags the list.
+pub fn RenderList.set_scene(mut l: RenderList, scene: u64) { l.scene = scene }
+
+/// Number of items.
+pub fn RenderList.len(l: RenderList) -> u64 { l.items.len() }
+
+/// True when the list carries no item.
+pub fn RenderList.is_empty(l: RenderList) -> bool { l.items.len() == 0u64 }
+
+/// The items, in insertion order before `sort`, in render order after it.
+pub fn RenderList.items(l: RenderList) -> [DrawItem] { l.items.view_of() }
+
+/// The item at `i`, or `.None` when `i` is out of range.
+pub fn RenderList.get(l: RenderList, i: u64) -> Option<DrawItem> {
+    if i >= l.items.len() { return .None }
+    .Some(l.items[i])
+}
+
+/// Reserves room for `n` items so a frame of that size never grows.
+pub fn RenderList.reserve(mut l: RenderList, n: u64) {
+    if l.items.cap() < n { l.items.reserve(n - l.items.len()) }
+    if l.scratch.cap() < n { l.scratch.reserve(n - l.scratch.len()) }
+}
+
+/// Empties the list, keeping the capacity.
+pub fn RenderList.clear(mut l: RenderList) { l.items.clear() }
+
+/// Appends `i`; the list keeps insertion order until `sort`.
+pub fn RenderList.push(mut l: RenderList, i: DrawItem) { l.items.push(i) }
+
+/// The biased 16-bit `render_order` digit used by the radix pass.
+priv fn order_key(i: DrawItem) -> u16 {
+    (i.render_order().to_u16() ^ RENDER_ORDER_BIAS)
+}
+
+/// Ascending comparison of the tiebreak `(NodeId, instance_start, index_start)`.
+///
+/// `NodeId` is compared as `(index, generation)`, the pair that identifies a
+/// live node. The triple is unique inside a list, so an unstable sort is enough
+/// to make the order independent of insertion order.
+priv fn tiebreak_cmp(a: DrawItem, b: DrawItem) -> std.Ordering {
+    let an = a.node.index
+    let bn = b.node.index
+    if an != bn { return if an < bn { std.Ordering.Less } else { std.Ordering.Greater } }
+    let ag = a.node.generation
+    let bg = b.node.generation
+    if ag != bg { return if ag < bg { std.Ordering.Less } else { std.Ordering.Greater } }
+    if a.instance_start != b.instance_start {
+        return if a.instance_start < b.instance_start { std.Ordering.Less } else { std.Ordering.Greater }
+    }
+    if a.index_start != b.index_start {
+        return if a.index_start < b.index_start { std.Ordering.Less } else { std.Ordering.Greater }
+    }
+    std.Ordering.Equal
+}
+
+/// Resets the histogram to `buckets` zeroes.
+priv fn histogram_reset(mut h: Vec<u32>, buckets: u32) {
+    h.clear()
+    let i = 0u32
+    while i < buckets {
+        h.push(0u32)
+        i += 1u32
+    }
+}
+
+/// Empties `v` and leaves it exactly `n` default items long, so a counting
+/// pass can scatter-assign by index without growing inside the loop.
+priv fn fill_scratch(mut v: Vec<DrawItem>, n: u64) {
+    v.clear()
+    if v.cap() < n { v.reserve(n) }
+    let i = 0u64
+    while i < n {
+        v.push(DRAW_ITEM_NONE)
+        i += 1u64
+    }
+}
+
+/// One stable counting pass over `src` into `dst` on the 16-bit digit at
+/// `shift` of `key_of`, where `key_of` is `order_key` when `by_order` is set.
+///
+/// Returns the number of items copied (always `src.len()`).
+priv fn radix_pass16(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>, shift: u64, by_order: bool) -> u64 {
+    histogram_reset(mut h, 65_536u32)
+    let n = src.len()
+    let i = 0u64
+    while i < n {
+        let d = if by_order { order_key(src[i]).to_u32() } else { ((src[i].key >> shift) & 0xFFFFu64).to_u32() }
+        h[d.to_u64()] += 1u32
+        i += 1u64
+    }
+    let total = 0u32
+    let b = 0u64
+    while b < 65_536u64 {
+        let count = h[b]
+        h[b] = total
+        total += count
+        b += 1u64
+    }
+    fill_scratch(mut dst, n)
+    let j = 0u64
+    while j < n {
+        let d = if by_order { order_key(src[j]).to_u32() } else { ((src[j].key >> shift) & 0xFFFFu64).to_u32() }
+        let at = h[d.to_u64()].to_u64()
+        h[d.to_u64()] = h[d.to_u64()] + 1u32
+        dst[at] = src[j]
+        j += 1u64
+    }
+    n
+}
+
+/// One stable counting pass over `src` into `dst` on the 8-bit pass field.
+priv fn radix_pass8(mut dst: Vec<DrawItem>, src: [DrawItem], mut h: Vec<u32>) -> u64 {
+    histogram_reset(mut h, 256u32)
+    let n = src.len()
+    let i = 0u64
+    while i < n {
+        h[src[i].pass().to_u64()] += 1u32
+        i += 1u64
+    }
+    let total = 0u32
+    let k = 0u64
+    while k < 256u64 {
+        let count = h[k]
+        h[k] = total
+        total += count
+        k += 1u64
+    }
+    fill_scratch(mut dst, n)
+    let j = 0u64
+    while j < n {
+        let p = src[j].pass().to_u64()
+        let at = h[p].to_u64()
+        h[p] = h[p] + 1u32
+        dst[at] = src[j]
+        j += 1u64
+    }
+    n
+}
+
+/// Sorts the list in place into the render order of §2.4 without allocating.
+///
+/// The order is `pass`, `render_order`, `key`, then the tiebreak triple. The
+/// last level is applied first (an unstable sort is enough because the triple
+/// is unique), then the two coarse levels and the key with stable radix passes.
+pub fn RenderList.sort(mut l: RenderList) {
+    let n = l.items.len()
+    if n < 2u64 { return }
+    // 1. Deterministic tiebreak, so the stable radix passes below never see an
+    //    ordering that depends on insertion order.
+    l.items.sort_by { a, b => tiebreak_cmp(a, b) }
+    // 2. Four stable 16-bit passes on the key (least significant digit first).
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 0u64, false)
+    let _ = radix_pass16(mut l.items, l.scratch.view_of(), mut l.histogram, 16u64, false)
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 32u64, false)
+    let _ = radix_pass16(mut l.items, l.scratch.view_of(), mut l.histogram, 48u64, false)
+    // 3. Secondary level: render_order, then the primary level: pass.
+    let _ = radix_pass16(mut l.scratch, l.items.view_of(), mut l.histogram, 0u64, true)
+    let _ = radix_pass8(mut l.items, l.scratch.view_of(), mut l.histogram)
+}
+
+/// A 32-bit FNV-1a-style rolling hash of the list order, for order tests.
+pub fn RenderList.hash(l: RenderList) -> u64 {
+    let h = 0xcbf29ce484222325u64
+    for i in 0..l.items.len() {
+        let it = l.items[i]
+        h = (h ^ it.key).wrapping_mul(0x100000001b3u64)
+        h = (h ^ it.flags.to_u64()).wrapping_mul(0x100000001b3u64)
+        h = (h ^ it.node.index.to_u64()).wrapping_mul(0x100000001b3u64)
+        h = (h ^ it.instance_start.to_u64()).wrapping_mul(0x100000001b3u64)
+        h = (h ^ it.index_start.to_u64()).wrapping_mul(0x100000001b3u64)
+    }
+    h
+}

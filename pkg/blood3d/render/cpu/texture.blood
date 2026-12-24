@@ -1,0 +1,308 @@
+namespace blood3d.render.cpu
+
+/// How a sampler resolves a UV outside `[0, 1]`.
+@derive(Copy, Eq, Show)
+pub enum WrapMode {
+    /// Tile: `u - floor(u)`.
+    Repeat
+    /// Clamp to the edge texel.
+    ClampToEdge
+    /// Tile with the odd periods mirrored: `1 - |frac - 1|` style.
+    MirroredRepeat
+}
+
+/// How a sampler reads one texel of the chain.
+@derive(Copy, Eq, Show)
+pub enum FilterMode {
+    /// The texel under the sample point.
+    Nearest
+    /// The bilinear blend of the four texels around the sample point.
+    Linear
+}
+
+/// The full sampler state of one draw: wrap per axis, magnification and
+/// minification filters, and whether the mip chain participates.
+@derive(Copy, Eq, Show)
+pub struct SamplerState {
+    /// Horizontal wrap.
+    pub wrap_u: WrapMode = WrapMode.Repeat
+    /// Vertical wrap.
+    pub wrap_v: WrapMode = WrapMode.Repeat
+    /// Filter used when the sample is magnified or level 0 is sampled.
+    pub mag_filter: FilterMode = FilterMode.Linear
+    /// Filter used inside a mip level when `mip_filter` is not `Nearest`.
+    pub min_filter: FilterMode = FilterMode.Linear
+    /// Level selection: `false` always samples level 0.
+    pub mip_filter: bool = false
+    /// The level `mip_filter` picks when it is on and no derivative is known.
+    pub lod: f32 = 0.0
+}
+
+/// The default sampler: repeat, bilinear, level 0.
+pub fn SamplerState.linear() -> SamplerState { SamplerState {} }
+
+/// Nearest sampling with repeat, the cheapest determinstic sampler.
+pub fn SamplerState.nearest() -> SamplerState {
+    SamplerState {
+        wrap_u: WrapMode.Repeat
+        wrap_v: WrapMode.Repeat
+        mag_filter: FilterMode.Nearest
+        min_filter: FilterMode.Nearest
+        mip_filter: false
+        lod: 0.0f32
+    }
+}
+
+/// Byte offset of mip `level` inside a texture's byte plane.
+///
+/// The layout is level after level, each tightly packed, which is the one
+/// `blood3d.resource.TextureDesc.byte_size` accounts for.
+pub fn level_offset(desc: blood3d.resource.TextureDesc, level: u32) -> u64 {
+    let bpp = desc.format.bytes_per_pixel().to_u64()
+    let at = 0u64
+    let i = 0u32
+    while i < level && i < desc.mip_levels {
+        let w = level_size(desc.width, i)
+        let h = level_size(desc.height, i)
+        at += w.to_u64() * h.to_u64() * bpp * desc.samples.to_u64()
+        i += 1u32
+    }
+    at
+}
+
+/// Width of mip `level`, never below 1.
+pub fn level_width(desc: blood3d.resource.TextureDesc, level: u32) -> u32 {
+    level_size(desc.width, level)
+}
+
+/// Height of mip `level`, never below 1.
+pub fn level_height(desc: blood3d.resource.TextureDesc, level: u32) -> u32 {
+    level_size(desc.height, level)
+}
+
+/// One axis of `base` halved `level` times, floored at 1.
+priv fn level_size(base: u32, level: u32) -> u32 {
+    let size = base
+    let i = 0u32
+    while i < level {
+        size = size / 2u32
+        if size == 0u32 { return 1u32 }
+        i += 1u32
+    }
+    if size == 0u32 { 1u32 } else { size }
+}
+
+/// Wraps one normalized coordinate into `[0, 1)` for `mode`.
+///
+/// A non-finite coordinate becomes 0, so a broken UV samples the origin instead
+/// of trapping.
+pub fn wrap_coord(u: f32, mode: WrapMode) -> f32 {
+    if !std.f32.is_finite(u) { return 0.0f32 }
+    match mode {
+        .Repeat => {
+            let f = u - std.f32.floor(u)
+            if f < 0.0f32 { 0.0f32 } else if f >= 1.0f32 { 0.0f32 } else { f }
+        }
+        .ClampToEdge => if u < 0.0f32 { 0.0f32 } else if u > 1.0f32 { 1.0f32 } else { u }
+        .MirroredRepeat => {
+            let f = u - std.f32.floor(u)
+            let period = std.f32.floor(u)
+            let odd = (period * 0.5f32) != std.f32.floor(period * 0.5f32)
+            if odd { 1.0f32 - f } else { f }
+        }
+    }
+}
+
+/// Decodes texel `at` of `bytes` to linear RGBA for `format`.
+///
+/// Only the formats the CPU reference sampler understands are decoded:
+/// `Rgba8Unorm`, `Rgba8UnormSrgb`, `R8Unorm` and `Rg8Unorm`. The other formats
+/// return zero, and M16 gives them a decoder.
+pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat) -> [f32; 4] {
+    match format {
+        .Rgba8Unorm => [
+            bytes[at].to_f32() / 255.0f32,
+            bytes[at + 1u64].to_f32() / 255.0f32,
+            bytes[at + 2u64].to_f32() / 255.0f32,
+            bytes[at + 3u64].to_f32() / 255.0f32,
+        ]
+        .Rgba8UnormSrgb => [
+            srgb_decode(bytes[at].to_f32() / 255.0f32)
+            srgb_decode(bytes[at + 1u64].to_f32() / 255.0f32)
+            srgb_decode(bytes[at + 2u64].to_f32() / 255.0f32)
+            bytes[at + 3u64].to_f32() / 255.0f32,
+        ]
+        .R8Unorm => {
+            let r = bytes[at].to_f32() / 255.0f32
+            [r, r, r, 1.0f32]
+        }
+        .Rg8Unorm => [
+            bytes[at].to_f32() / 255.0f32,
+            bytes[at + 1u64].to_f32() / 255.0f32,
+            0.0f32,
+            1.0f32,
+        ]
+        _ => [0.0f32, 0.0f32, 0.0f32, 0.0f32],
+    }
+}
+
+/// Texel column of the wrapped coordinate `s`, clamped to the level.
+pub fn texel_coord(s: f32, size: u32) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let f = std.f32.floor(s * size.to_f32())
+    if f < 0.0f32 { return 0u32 }
+    if f >= size.to_f32() { return size - 1u32 }
+    f.to_u32()
+}
+
+/// Samples `tex` at normalized `(u, v)` with the wrap and filter of `state`.
+///
+/// The level is `state.lod` rounded to the nearest integer when
+/// `state.mip_filter` is on, and level 0 otherwise; there is no derivative in
+/// the CPU reference path, so the level is explicit. Bilinear filtering reads
+/// the four texels around the sample point with the fixed order
+/// `(a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy`, which
+/// blends horizontally first and then vertically.
+pub fn sample(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let desc = tex.desc()
+    let bytes = tex.bytes()
+    return sample_bytes(bytes, desc, state, u, v)
+}
+
+/// Samples a concatenated mip plane `bytes` described by `desc`.
+pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let level = if state.mip_filter { select_level(desc, state.lod) } else { 0u32 }
+    let filter = if state.mip_filter { state.min_filter } else { state.mag_filter }
+    match filter {
+        .Nearest => {
+            let w = level_width(desc, level)
+            let h = level_height(desc, level)
+            let su = wrap_coord(u, state.wrap_u)
+            let sv = wrap_coord(v, state.wrap_v)
+            let x = texel_coord(su, w)
+            let y = texel_coord(sv, h)
+            decode_texel(bytes, level_texel(desc, level, x, y), desc.format)
+        }
+        .Linear => sample_bilinear(bytes, desc, level, state, u, v)
+    }
+}
+
+/// The mip level `lod` selects: nearest level, clamped to the chain.
+pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32 {
+    if !std.f32.is_finite(lod) { return 0u32 }
+    if lod <= 0.0f32 { return 0u32 }
+    let max_level = desc.mip_levels - 1u32
+    let rounded = std.f32.floor(lod + 0.5f32)
+    if rounded >= max_level.to_f32() { return max_level }
+    rounded.to_u32()
+}
+
+/// Byte offset of the texel `(x, y)` of `level`.
+priv fn level_texel(desc: blood3d.resource.TextureDesc, level: u32, x: u32, y: u32) -> u64 {
+    let w = level_width(desc, level)
+    let bpp = desc.format.bytes_per_pixel().to_u64()
+    level_offset(desc, level) + (y.to_u64() * w.to_u64() + x.to_u64()) * bpp
+}
+
+/// Bilinear sample of `level`.
+priv fn sample_bilinear(bytes: [u8], desc: blood3d.resource.TextureDesc, level: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let w = level_width(desc, level)
+    let h = level_height(desc, level)
+    // Sample points sit at texel centers: subtract half a texel so `u = 0`
+    // lands on the center of the first texel.
+    let su = wrap_coord(u, state.wrap_u) * w.to_f32() - 0.5f32
+    let sv = wrap_coord(v, state.wrap_v) * h.to_f32() - 0.5f32
+    let x0f = std.f32.floor(su)
+    let y0f = std.f32.floor(sv)
+    let fx = su - x0f
+    let fy = sv - y0f
+    let x0 = wrap_texel(x0f, w, state.wrap_u)
+    let x1 = wrap_texel(x0f + 1.0f32, w, state.wrap_u)
+    let y0 = wrap_texel(y0f, h, state.wrap_v)
+    let y1 = wrap_texel(y0f + 1.0f32, h, state.wrap_v)
+    let a = decode_texel(bytes, level_texel(desc, level, x0, y0), desc.format)
+    let b = decode_texel(bytes, level_texel(desc, level, x1, y0), desc.format)
+    let c = decode_texel(bytes, level_texel(desc, level, x0, y1), desc.format)
+    let d = decode_texel(bytes, level_texel(desc, level, x1, y1), desc.format)
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u64
+    while i < 4u64 {
+        let top = a[i] + (b[i] - a[i]) * fx
+        let bottom = c[i] + (d[i] - c[i]) * fx
+        out[i] = top + (bottom - top) * fy
+        i += 1u64
+    }
+    out
+}
+
+/// Wraps a texel index that may be out of `[0, size)` for `mode`.
+priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
+    if size == 0u32 { return 0u32 }
+    let n = size.to_i64()
+    let v = x.to_i64()
+    match mode {
+        .ClampToEdge => {
+            if v < 0i64 { 0u32 } else if v >= n { size - 1u32 } else { v.to_u32() }
+        }
+        .Repeat => {
+            let m = ((v % n) + n) % n
+            m.to_u32()
+        }
+        .MirroredRepeat => {
+            let period = 2i64 * n
+            let m = ((v % period) + period) % period
+            if m < n { m.to_u32() } else { (period - 1i64 - m).to_u32() }
+        }
+    }
+}
+
+/// Generates the mip chain of `desc` from level 0, in place in `bytes`.
+///
+/// Each texel of level `L + 1` is the average of the 2x2 block of level `L`,
+/// with the fixed order `(a + b + c + d) * 0.25` per channel. Only whole
+/// channels are averaged (8-bit formats); the float formats are left at zero
+/// because their `bytes_per_pixel` is not 4.
+///
+/// Returns the number of levels it filled (0 when there is nothing to fill).
+pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32 {
+    let bpp = desc.format.bytes_per_pixel()
+    if bpp != 4u32 && bpp != 1u32 && bpp != 2u32 { return 0u32 }
+    if desc.mip_levels <= 1u32 { return 0u32 }
+    let filled = 0u32
+    let level = 1u32
+    while level < desc.mip_levels {
+        let src_w = level_width(desc, level - 1u32)
+        let src_h = level_height(desc, level - 1u32)
+        let dst_w = level_width(desc, level)
+        let dst_h = level_height(desc, level)
+        let ty = 0u32
+        while ty < dst_h {
+            let tx = 0u32
+            while tx < dst_w {
+                let sx = tx * 2u32
+                let sy = ty * 2u32
+                let sx1 = if sx + 1u32 < src_w { sx + 1u32 } else { sx }
+                let sy1 = if sy + 1u32 < src_h { sy + 1u32 } else { sy }
+                let at0 = level_texel(desc, level - 1u32, sx, sy)
+                let at1 = level_texel(desc, level - 1u32, sx1, sy)
+                let at2 = level_texel(desc, level - 1u32, sx, sy1)
+                let at3 = level_texel(desc, level - 1u32, sx1, sy1)
+                let dst = level_texel(desc, level, tx, ty)
+                let c = 0u32
+                while c < bpp {
+                    let sum = bytes[at0 + c.to_u64()].to_u32()
+                        + bytes[at1 + c.to_u64()].to_u32()
+                        + bytes[at2 + c.to_u64()].to_u32()
+                        + bytes[at3 + c.to_u64()].to_u32()
+                    bytes[dst + c.to_u64()] = ((sum + 2u32) / 4u32).to_u8()
+                    c += 1u32
+                }
+                tx += 1u32
+            }
+            ty += 1u32
+        }
+        filled += 1u32
+        level += 1u32
+    }
+    filled
+}

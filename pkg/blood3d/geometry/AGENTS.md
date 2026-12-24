@@ -9,7 +9,12 @@ puro: nombra `std`, `math`, `blood3d.core` y `blood3d.resource`.
 | Fichero | Qué contiene |
 |---|---|
 | `ids.blood` | `GeometryId`, `GEOMETRY_ID_NONE` |
+<<<<<<< HEAD
 | `error.blood` | `GeometryError` (B3D-0005..0009) |
+||||||| merged common ancestors
+=======
+| `error.blood` | `GeometryError` (B3D-0024..0028) |
+>>>>>>> m4-cpu-pipeline
 | `layout.blood` | `Semantic`, `VertexFormat`, `VertexAttribute`, `VertexLayout` |
 | `geometry.blood` | `Topology`, `IndexFormat`, `Triangle`, `DrawGroup`, `Geometry`, `compute_bounds` |
 | `builders.blood` | `box`, `plane`, `sphere`, `cylinder`, `cone`, `circle`, `ring`, `torus`, `torus_knot`, `capsule`, `polyhedron` |

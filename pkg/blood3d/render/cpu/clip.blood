@@ -1,0 +1,280 @@
+namespace blood3d.render.cpu
+
+/// Homogeneous clip-space vertex: clip `xyz`, `w` and the attributes that
+/// travel with it.
+///
+/// The position is kept in f64 because a clipped corner is the result of a
+/// division and a rasterizer that snaps to 1/256 px must not lose that
+/// precision first; the attributes are the vertex data (f32) and are
+/// interpolated with the f64 ratio in the fixed order `a + (b - a) * t`.
+@derive(Copy, Eq)
+pub struct ClipVertex {
+    /// Clip-space x.
+    pub x: f64,
+    /// Clip-space y.
+    pub y: f64,
+    /// Clip-space z (ZO: 0 at the near plane, `w` at the far plane).
+    pub z: f64,
+    /// Clip-space w (`1` for an orthographic projection).
+    pub w: f64,
+    /// Linear RGB.
+    pub color: [f32; 3],
+    /// First UV set.
+    pub uv: [f32; 2],
+    /// Object-space normal.
+    pub normal: [f32; 3],
+    /// Object-space tangent (handedness not used by the M4 shading models).
+    pub tangent: [f32; 3],
+    /// Bit `ATTR_*` set for every generic attribute the draw declared.
+    pub mask: u32,
+}
+
+/// A vertex at object-space `p` with no attributes: the base of the tests and
+/// of the simplest vertex stage.
+pub fn ClipVertex.at(x: f64, y: f64, z: f64, w: f64) -> ClipVertex {
+    ClipVertex {
+        x, y, z, w
+        color: [1.0f32, 1.0f32, 1.0f32]
+        uv: [0.0f32, 0.0f32]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [0.0f32, 0.0f32, 0.0f32]
+        mask: 0u32
+    }
+}
+
+/// The six clip planes of the ZO clip volume (`-w <= x,y <= w`, `0 <= z <= w`).
+@derive(Copy, Eq, Show)
+pub enum ClipSide {
+    /// `x >= -w`.
+    Left
+    /// `x <= w`.
+    Right
+    /// `y >= -w` (bottom in a Y-down window space).
+    Bottom
+    /// `y <= w`.
+    Top
+    /// `z >= 0`, the near plane in ZO.
+    Near
+    /// `z <= w`, the far plane in ZO.
+    Far
+}
+
+/// Every clip plane, in the order the clipper evaluates them.
+pub const CLIP_PLANES: [ClipSide; 6] = [
+    ClipSide.Left, ClipSide.Right, ClipSide.Bottom,
+    ClipSide.Top, ClipSide.Near, ClipSide.Far,
+]
+
+/// How many polygon vertices Sutherland-Hodgman can produce from a triangle
+/// clipped by six planes: 3 corners plus at most one new corner per plane.
+pub const MAX_CLIPPED_VERTICES: u64 = 9u64
+
+/// A clipped polygon: up to `MAX_CLIPPED_VERTICES` vertices plus how many are
+/// live. It is exactly sized for a triangle through six planes, so clipping
+/// never allocates.
+@derive(Copy)
+pub struct ClipPolygon {
+    /// The vertices, in winding order.
+    pub v: [ClipVertex; 9],
+    /// How many entries of `v` are live.
+    pub len: u8,
+}
+
+/// An empty polygon.
+pub fn ClipPolygon.empty() -> ClipPolygon {
+    let z = ClipVertex.at(0.0f64, 0.0f64, 0.0f64, 1.0f64)
+    ClipPolygon { v: [z, z, z, z, z, z, z, z, z], len: 0u8 }
+}
+
+/// Signed distance of `p` from `plane`; positive means inside.
+///
+/// The expressions are the ZO clip volume written out: left is `x + w`, right
+/// is `w - x`, bottom is `y + w`, top is `w - y`, near is `z` and far is
+/// `w - z`.
+pub fn clip_distance(p: ClipVertex, plane: ClipSide) -> f64 {
+    match plane {
+        .Left => p.x + p.w
+        .Right => p.w - p.x
+        .Bottom => p.y + p.w
+        .Top => p.w - p.y
+        .Near => p.z
+        .Far => p.w - p.z
+    }
+}
+
+/// True when `p` is inside or on `plane` (distance `>= 0`).
+pub fn clip_inside(p: ClipVertex, plane: ClipSide) -> bool { clip_distance(p, plane) >= 0.0f64 }
+
+/// `a + (b - a) * t` for the position (f64) and every attribute (f64 math,
+/// narrowed once), in the fixed component order.
+pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex {
+    ClipVertex {
+        x: a.x + (b.x - a.x) * t
+        y: a.y + (b.y - a.y) * t
+        z: a.z + (b.z - a.z) * t
+        w: a.w + (b.w - a.w) * t
+        color: [
+            narrow(a.color[0].to_f64() + (b.color[0].to_f64() - a.color[0].to_f64()) * t),
+            narrow(a.color[1].to_f64() + (b.color[1].to_f64() - a.color[1].to_f64()) * t),
+            narrow(a.color[2].to_f64() + (b.color[2].to_f64() - a.color[2].to_f64()) * t),
+        ]
+        uv: [
+            narrow(a.uv[0].to_f64() + (b.uv[0].to_f64() - a.uv[0].to_f64()) * t),
+            narrow(a.uv[1].to_f64() + (b.uv[1].to_f64() - a.uv[1].to_f64()) * t),
+        ]
+        normal: [
+            narrow(a.normal[0].to_f64() + (b.normal[0].to_f64() - a.normal[0].to_f64()) * t),
+            narrow(a.normal[1].to_f64() + (b.normal[1].to_f64() - a.normal[1].to_f64()) * t),
+            narrow(a.normal[2].to_f64() + (b.normal[2].to_f64() - a.normal[2].to_f64()) * t),
+        ]
+        tangent: [
+            narrow(a.tangent[0].to_f64() + (b.tangent[0].to_f64() - a.tangent[0].to_f64()) * t),
+            narrow(a.tangent[1].to_f64() + (b.tangent[1].to_f64() - a.tangent[1].to_f64()) * t),
+            narrow(a.tangent[2].to_f64() + (b.tangent[2].to_f64() - a.tangent[2].to_f64()) * t),
+        ]
+        mask: a.mask
+    }
+}
+
+/// The point where segment `a`-`b` crosses `plane`, interpolated with the
+/// ratio `da / (da - db)`, the distances the caller already computed.
+///
+/// A zero denominator (the segment lies on the plane) returns `a` untouched
+/// instead of dividing by zero.
+pub fn clip_intersect(a: ClipVertex, b: ClipVertex, da: f64, db: f64) -> ClipVertex {
+    let denom = da - db
+    if denom == 0.0f64 { return a }
+    lerp_clip(a, b, da / denom)
+}
+
+/// Clips the polygon `poly[0..n]` against one plane with Sutherland-Hodgman
+/// and writes the result into `out`.
+///
+/// Returns the number of output vertices. The winding order is preserved; when
+/// `out` aliases `poly` the caller must pass a distinct buffer (this function
+/// is written for a two-buffer ping-pong).
+pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8 {
+    out.len = 0u8
+    if n.to_u64() < 3u64 { return 0u8 }
+    let count = 0u8
+    let i = 0u8
+    while i < n {
+        let cur_i = i.to_u64()
+        let nxt_i = if cur_i + 1u64 == n.to_u64() { 0u64 } else { cur_i + 1u64 }
+        let cur = poly[cur_i]
+        let nxt = poly[nxt_i]
+        let dc = clip_distance(cur, plane)
+        let dn = clip_distance(nxt, plane)
+        let cur_in = dc >= 0.0f64
+        let nxt_in = dn >= 0.0f64
+        if cur_in && count.to_u64() < MAX_CLIPPED_VERTICES {
+            out.v[count.to_u64()] = cur
+            count += 1u8
+        }
+        if cur_in != nxt_in && count.to_u64() < MAX_CLIPPED_VERTICES {
+            out.v[count.to_u64()] = clip_intersect(cur, nxt, dc, dn)
+            count += 1u8
+        }
+        i += 1u8
+    }
+    out.len = count
+    count
+}
+
+/// Clips `(a, b, c)` against all six planes and returns the resulting convex
+/// polygon (0, 3, 4, 5 or 6 vertices).
+///
+/// Trivial reject and trivial accept are decided before any intersection: a
+/// triangle entirely outside one plane is empty, a triangle entirely inside
+/// every plane comes back with its three corners untouched (which is what
+/// makes "clipping does not change the visible result" bit-exact), and only
+/// the straddling triangles pay for the ping-pong.
+pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon {
+    // Trivial reject: one plane with every corner strictly outside.
+    let rejected = for plane in CLIP_PLANES {
+        if clip_distance(a, plane) < 0.0f64
+            && clip_distance(b, plane) < 0.0f64
+            && clip_distance(c, plane) < 0.0f64 {
+            break true
+        }
+    } else { false }
+    if rejected { return ClipPolygon.empty() }
+    // Trivial accept: every corner on the inside of every plane.
+    let accepted = for plane in CLIP_PLANES {
+        if !clip_inside(a, plane) || !clip_inside(b, plane) || !clip_inside(c, plane) {
+            break false
+        }
+    } else { true }
+    let buf_a = ClipPolygon.empty()
+    buf_a.v[0u64] = a
+    buf_a.v[1u64] = b
+    buf_a.v[2u64] = c
+    buf_a.len = 3u8
+    if accepted { return buf_a }
+    // General case: alternate two buffers, one plane at a time.
+    let buf_b = ClipPolygon.empty()
+    let src = buf_a
+    let dst = buf_b
+    for plane in CLIP_PLANES {
+        let produced = clip_against(mut dst, src.v[0..src.len.to_u64()], src.len, plane)
+        if produced.to_u64() < 3u64 { return ClipPolygon.empty() }
+        // Swap: the destination of this plane is the source of the next.
+        let carry = src
+        src = dst
+        dst = carry
+    }
+    src
+}
+
+/// Narrows a f64 to f32 exactly once, saturating to infinity instead of
+/// trapping on an out-of-range value.
+pub fn narrow(x: f64) -> f32 {
+    if std.f64.is_nan(x) { return std.f32.from_bits(0x7FC0_0000u32) }
+    if x > 3.4028234663852886e38f64 { return std.f32.from_bits(0x7F80_0000u32) }
+    if x < -3.4028234663852886e38f64 { return std.f32.from_bits(0xFF80_0000u32) }
+    x.to_f32()
+}
+
+/// Divides a clipped vertex by `w`: NDC position plus the reciprocal `w` that
+/// perspective-correct interpolation needs, with the attributes carried over.
+///
+/// A non-finite or zero `w` is treated as 1 so the function stays total; a
+/// clipped vertex inside the ZO frustum always has `w > 0`.
+pub fn to_ndc(v: ClipVertex) -> Perspective {
+    let w = if std.f64.is_finite(v.w) && v.w != 0.0f64 { v.w } else { 1.0f64 }
+    let inv_w = 1.0f64 / w
+    Perspective {
+        x: v.x * inv_w
+        y: v.y * inv_w
+        z: v.z * inv_w
+        inv_w
+        color: v.color
+        uv: v.uv
+        normal: v.normal
+        tangent: v.tangent
+        mask: v.mask
+    }
+}
+
+/// NDC vertex with its attributes and the reciprocal `w` of the clip vertex.
+@derive(Copy, Show)
+pub struct Perspective {
+    /// NDC x in [-1, 1].
+    pub x: f64
+    /// NDC y in [-1, 1].
+    pub y: f64
+    /// NDC z in [0, 1] (ZO).
+    pub z: f64
+    /// `1/w`, the weight of perspective-correct interpolation.
+    pub inv_w: f64
+    /// Linear RGB.
+    pub color: [f32; 3]
+    /// First UV set.
+    pub uv: [f32; 2]
+    /// Object-space normal.
+    pub normal: [f32; 3]
+    /// Object-space tangent.
+    pub tangent: [f32; 3]
+    /// Attribute mask.
+    pub mask: u32
+}

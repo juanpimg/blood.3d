@@ -8,6 +8,7 @@
 | Ruta | `pkg/blood3d/render` |
 | Capa | núcleo |
 | Target | nativo + wasm |
+<<<<<<< HEAD
 | Runtime | std, math |
 | Entry | — |
 | Deps | — |
@@ -397,6 +398,465 @@ The opaque id behind `s`.
 ### `pub fn Submitted.take(move s: Submitted) -> u64`
 
 Consumes `s` and returns its id.
+||||||| merged common ancestors
+=======
+| Runtime | std |
+| Entry | — |
+| Deps | — |
+| Test deps | — |
+
+Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
+
+API pública documentada: 113 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/error.blood`
+
+### `pub enum RenderError`
+
+Failure of the `Renderer` contract: every way a frame, a pass or a readback
+can be refused. Each variant has a stable `B3D-XXXX` code in
+`docs/errors.md`.
+
+**Miembros:**
+
+- `DestinationTooSmall`: The destination slice is smaller than the rectangle needs.
+- `FramePoisoned`: The frame hit an error while borrowed and only `abort` can close it.
+- `InvalidClear`: A clear value is outside its range (depth outside [0, 1]).
+- `InvalidReadRect`: The readback rectangle is empty, overflows `u32` or leaves the target.
+- `InvalidTarget`: The target is empty, too large, or has a sample count other than 1.
+- `InvalidViewport`: The viewport is empty or does not fit inside the target.
+- `NoPass`: There is no open pass to end.
+- `NotWaited`: `read_pixels` was called before `wait`.
+- `NothingToLoad`: The first pass of a frame asked to load contents that do not exist.
+- `PassOpen`: A pass is already open: only one may be open at a time.
+- `TargetDiscarded`: The frame's contents were discarded by its last pass.
+- `TargetMismatch`: The pass names a different target than the frame.
+- `UnknownFrame`: The token's id is not a live frame in this `Renderer` scope: stale, forged, or issued by another scope.
+- `UnsupportedTarget`: The target id is not the one this backend implements.
+
+### `pub fn RenderError.b3d_id(e: RenderError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0023`.
+
+### `pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes)`
+
+Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+`out`, allocating nothing beyond what the caller's `Bytes` already owns.
+
+## `pkg/blood3d/render/frame.blood`
+
+### `pub linear struct EncodedFrame`
+
+Linear token for a finished frame: `Renderer.submit` or `discard` consume it.
+
+### `pub fn EncodedFrame.from_id(id: u64) -> EncodedFrame`
+
+Wraps an `EncodedFrame` id issued by this scope.
+
+### `pub fn EncodedFrame.id(e: EncodedFrame) -> u64`
+
+The opaque id behind `e`.
+
+### `pub fn EncodedFrame.take(move e: EncodedFrame) -> u64`
+
+Consumes `e` and returns its id.
+
+### `pub linear struct Frame`
+
+Linear token for a frame being encoded.
+
+`begin_pass` and `end_pass` borrow it with `mut`; `Renderer.finish` or
+`Renderer.abort` consume it exactly once, so using it afterwards does not
+compile.
+
+### `pub fn Frame.from_id(id: u64) -> Frame`
+
+Wraps an id issued by this `Renderer` scope. Implementations of `Renderer`
+use it to hand a token back; a stale or forged id fails later with
+`RenderError.UnknownFrame`.
+
+### `pub fn Frame.id(f: Frame) -> u64`
+
+The opaque id behind `f`. Readable, but only `take` consumes the token.
+
+### `pub fn Frame.take(move f: Frame) -> u64`
+
+Consumes `f` and returns its id. Implementations of `Renderer` use it at
+the consuming transitions (`finish`, `abort`).
+
+### `pub service Renderer`
+
+Backend-agnostic frame encoder.
+
+`Renderer` is a service: the state lives in the layer that provides it, and
+the tokens are linear and local to that `provide` scope (the same rule the
+`Gpu` handles follow). The encoder never draws in M3: M4 adds `draw` on top
+of this contract.
+
+**Miembros:**
+
+- `abort`: Releases the frame and everything it owns. Never fails and is idempotent for an unknown id.
+- `begin_frame`: Starts a frame over `desc.target` and returns its linear token.
+- `begin_pass`: Opens a pass and returns its index (0, 1, ...). Only one pass may be open at a time.
+- `discard`: Releases a finished frame without submitting it.
+- `end_pass`: Closes the open pass and appends its `PassStats`.
+- `finish`: Closes encoding and consumes the frame. Consumes the token even when it fails, so `abort` is the recovery path for a poisoned frame.
+- `present`: Consumes the submitted frame. `present` does not require `wait`.
+- `read_pixels`: Copies `rect` from the target into `dst` and returns the bytes written. Only valid after `wait`.
+- `stats`: Copies the frame counters into `out` without allocating when `out.per_pass` has enough capacity.
+- `submit`: Hands the finished frame to the backend and consumes the token, even when it fails.
+- `wait`: Marks the submitted frame as available for `read_pixels`. Never call this in the frame loop: it is for captures and tests.
+
+### `pub linear struct Submitted`
+
+Linear token for a submitted frame: `Renderer.present` consumes it, and
+`wait` / `read_pixels` only borrow it.
+
+### `pub fn Submitted.from_id(id: u64) -> Submitted`
+
+Wraps a `Submitted` id issued by this scope.
+
+### `pub fn Submitted.id(s: Submitted) -> u64`
+
+The opaque id behind `s`.
+
+### `pub fn Submitted.take(move s: Submitted) -> u64`
+
+Consumes `s` and returns its id.
+
+## `pkg/blood3d/render/frustum.blood`
+
+### `pub struct CullStats`
+
+Counters of one list build: what reached the list and what the frustum
+rejected.
+
+**Miembros:**
+
+- `considered`: Draws the build considered.
+- `culled`: Draws rejected by the frustum.
+- `filtered`: Draws rejected because their layer mask did not match.
+- `hidden`: Draws rejected because the node or an ancestor was invisible.
+- `kept`: Draws that passed visibility, layers and the frustum.
+
+### `pub fn CullStats.new() -> CullStats`
+
+An empty counter, the start of every build.
+
+### `pub struct Frustum`
+
+The six planes of a view-projection frustum, in the order `Plane`.
+
+The extraction is the standard row combination of the column-major
+projection matrix, so the frustum follows whatever projection produced the
+matrix (perspective or orthographic) without a second parameter.
+
+**Miembros:**
+
+- `planes`: The six planes: left, right, bottom, top, near (ZO `z >= 0`) and far.
+
+### `pub fn Frustum.from_view_proj(view_proj: math.Mat4) -> Frustum`
+
+The six planes of the frustum described by the view-projection `view_proj`.
+
+ZO convention: the near plane is `z >= 0` and the far plane is `z <= w`, the
+same clip volume `render.cpu` clips against.
+
+### `pub fn Frustum.infinite() -> Frustum`
+
+A frustum that contains everything, used as the neutral culling state.
+
+### `pub fn Frustum.test_aabb(f: Frustum, min: [f32; 3], max: [f32; 3]) -> bool`
+
+True when the axis-aligned box `[min, max]` is not entirely outside `f`.
+
+For each plane only the box corner farthest along the plane normal is
+tested: if even that corner is behind the plane the whole box is. The test is
+sound (never rejects a visible box) and costs six dot products.
+
+### `pub fn Frustum.test_sphere(f: Frustum, center: [f32; 3], radius: f32) -> bool`
+
+True when the sphere `(center, radius)` is not entirely outside `f`.
+
+This is the cheap half-space test: a sphere is rejected only when it lies
+fully behind one plane. It never rejects a visible sphere, so it is sound for
+culling; it may accept a sphere outside a corner.
+
+### `pub struct Plane`
+
+One frustum plane `normal · p + d = 0`, stored as `[nx, ny, nz, d]` with a
+normal that need not be unit length (the sign of the distance is what the
+culling test uses).
+
+**Miembros:**
+
+- `d`: Plane offset: `dot(n, p) + d > 0` is inside.
+- `n`: Plane normal, pointing inside the frustum.
+
+### `pub fn Plane.distance(plane: Plane, p: [f32; 3]) -> f32`
+
+Signed distance from `p` to `plane`; positive means inside.
+
+### `pub fn sphere_hits_aabb(center: [f32; 3], radius: f32, min: [f32; 3], max: [f32; 3]) -> bool`
+
+True when the sphere touches the box `[min, max]`.
+
+## `pkg/blood3d/render/list.blood`
+
+### `pub const DEPTH_QUANT_MAX: u32`
+
+Largest value the 24-bit depth field holds.
+
+### `pub const DRAW_CULLED: u32`
+
+Item flag: the item was culled by this list build and must be skipped by
+the backend without being counted as a draw.
+
+### `pub const DRAW_DEPTH_WRITE: u32`
+
+Item flag: the draw writes depth.
+
+### `pub const DRAW_FLAGS_DEFAULT: u32`
+
+The `flags` of an item with `pass = 0` and `render_order = 0`: the biased
+order field (0 + bias) lives in bits 8..24, so a literal `0` would decode as
+`-32768`.
+
+### `pub const DRAW_FLAGS_MASK: u32`
+
+Mask of the low item-flags byte inside `flags`.
+
+### `pub const DRAW_FLAGS_SHIFT: u32`
+
+Bits 24..32 of `DrawItem.flags`: the item flags (`DRAW_*`).
+
+### `pub const DRAW_ITEM_NONE: DrawItem`
+
+The empty item: no node, no geometry, no material and an all-zero key.
+
+### `pub const DRAW_LINES: u32`
+
+Item flag: the draw is a `Lines` topology.
+
+### `pub const DRAW_NO_DEPTH_TEST: u32`
+
+Item flag: the draw ignores the depth test (drawn last within its group).
+
+### `pub const DRAW_ORDER_MASK: u32`
+
+Mask of the biased `render_order` field inside `flags`.
+
+### `pub const DRAW_ORDER_SHIFT: u32`
+
+Bits 8..24 of `DrawItem.flags`: `render_order` biased by
+`RENDER_ORDER_BIAS`, the secondary level of the render order.
+
+### `pub const DRAW_ORDER_ZERO: u32`
+
+The bit pattern of `render_order = 0`: `RENDER_ORDER_BIAS` in bits 8..24.
+
+### `pub const DRAW_PASS_MASK: u32`
+
+Mask of the pass field inside `flags`.
+
+### `pub const DRAW_PASS_SHIFT: u32`
+
+Bits 0..8 of `DrawItem.flags`: the pass index (0..=255), the primary level
+of the render order (§2.4).
+
+### `pub const DRAW_POINTS: u32`
+
+Item flag: the draw is a `Points` topology.
+
+### `pub const DRAW_TOPOLOGY_MASK: u32`
+
+Mask of the topology bits.
+
+### `pub const DRAW_TRANSPARENT: u32`
+
+Item flag: the draw is alpha-blended (it lives in `PASS_TRANSPARENT` and its
+depth is complemented).
+
+### `pub const DRAW_TRIANGLES: u32`
+
+Item flag: the draw is a `Triangles` topology.
+
+### `pub struct DrawItem`
+
+One draw of a `RenderList`: 56 bytes, the frozen v1 layout of `docs/layouts.md`.
+
+Every id is an opaque `Handle` so `blood3d.render` never depends on `scene`,
+`geometry` or `material`; the pass builder converts the typed ids. `key`
+carries `[material:20][geometry:20][depth:24]` and is the only place the
+depth lives (it is not duplicated in a field).
+
+**Miembros:**
+
+- `flags`: Packed `pass`, `render_order` and item flags (see `DRAW_*_SHIFT`).
+- `geometry`: The geometry drawn (opaque handle of a `geometry.GeometryId`).
+- `index_count`: Number of indices in the run.
+- `index_start`: First index of the run inside the geometry.
+- `instance_count`: Number of instances of the run.
+- `instance_start`: First instance of the run.
+- `key`: Sort key `[material:20][geometry:20][depth:24]`.
+- `material`: The material drawn with (opaque handle of a `material.MaterialId`).
+- `node`: The node that owns this draw (opaque handle of a `scene.NodeId`).
+
+### `pub fn DrawItem.has_flag(i: DrawItem, flag: u32) -> bool`
+
+True when every bit of `flag` is set in `i`'s item flags.
+
+### `pub fn DrawItem.is_none(i: DrawItem) -> bool`
+
+Number of live items.
+
+### `pub fn DrawItem.item_flags(i: DrawItem) -> u32`
+
+The low item-flags byte of `i`.
+
+### `pub fn DrawItem.none() -> DrawItem`
+
+The empty item.
+
+### `pub fn DrawItem.pass(i: DrawItem) -> u8`
+
+Pass of `i`, from the low byte of its flags.
+
+### `pub fn DrawItem.render_order(i: DrawItem) -> i16`
+
+`render_order` of `i`, from bits 8..24 of its flags (may be negative).
+
+### `pub fn DrawItem.with_flag(i: DrawItem, flag: u32, on: bool) -> DrawItem`
+
+A copy of `i` with every bit of `flag` set to `on` in the item flags.
+
+### `pub fn DrawItem.with_key(i: DrawItem, key: u64) -> DrawItem`
+
+A copy of `i` carrying `key`.
+
+### `pub fn DrawItem.with_pass(i: DrawItem, pass: u8) -> DrawItem`
+
+A copy of `i` with `pass` in the pass field.
+
+### `pub fn DrawItem.with_render_order(i: DrawItem, order: i16) -> DrawItem`
+
+A copy of `i` with `order` in the `render_order` field.
+
+### `pub const KEY_DEPTH_MASK: u64`
+
+Mask of the depth field inside a key.
+
+### `pub const KEY_GEOMETRY_MASK: u64`
+
+Mask of the geometry field inside a key.
+
+### `pub const KEY_MATERIAL_MASK: u64`
+
+Mask of the material field inside a key.
+
+### `pub const PASS_OPAQUE: u8`
+
+The pass that carries opaque and alpha-masked geometry.
+
+### `pub const PASS_TRANSPARENT: u8`
+
+The pass that carries alpha-blended geometry, back to front.
+
+### `pub const RENDER_ORDER_BIAS: u16`
+
+The bias that maps the whole `i16` range of `render_order` onto `u16`.
+
+### `pub struct RenderList`
+
+A `std.Vec`-backed draw list with retained scratch: pushing and sorting a
+frame performs no allocation once the capacity is warm.
+
+The order (§2.4) is `pass` (u8), then `render_order` (i16), then the 64-bit
+key, then the deterministic tiebreak `(NodeId, instance_start,
+index_start)`. The key is sorted with four stable 16-bit radix passes; the
+two coarse levels come from one stable 16-bit and one stable 8-bit pass, so
+the whole order is lexicographic and stable.
+
+### `pub fn RenderList.clear(mut l: RenderList)`
+
+Empties the list, keeping the capacity.
+
+### `pub fn RenderList.get(l: RenderList, i: u64) -> Option<DrawItem>`
+
+The item at `i`, or `.None` when `i` is out of range.
+
+### `pub fn RenderList.hash(l: RenderList) -> u64`
+
+A 32-bit FNV-1a-style rolling hash of the list order, for order tests.
+
+### `pub fn RenderList.is_empty(l: RenderList) -> bool`
+
+True when the list carries no item.
+
+### `pub fn RenderList.items(l: RenderList) -> [DrawItem]`
+
+The items, in insertion order before `sort`, in render order after it.
+
+### `pub fn RenderList.len(l: RenderList) -> u64`
+
+Number of items.
+
+### `pub fn RenderList.new(scene: u64) -> RenderList`
+
+Empty list tagged with scene `scene`.
+
+### `pub fn RenderList.push(mut l: RenderList, i: DrawItem)`
+
+Appends `i`; the list keeps insertion order until `sort`.
+
+### `pub fn RenderList.reserve(mut l: RenderList, n: u64)`
+
+Reserves room for `n` items so a frame of that size never grows.
+
+### `pub fn RenderList.scene(l: RenderList) -> u64`
+
+The scene tag of the list.
+
+### `pub fn RenderList.set_scene(mut l: RenderList, scene: u64)`
+
+Retags the list.
+
+### `pub fn RenderList.sort(mut l: RenderList)`
+
+Sorts the list in place into the render order of §2.4 without allocating.
+
+The order is `pass`, `render_order`, `key`, then the tiebreak triple. The
+last level is applied first (an unstable sort is enough because the triple
+is unique), then the two coarse levels and the key with stable radix passes.
+
+### `pub fn depth_complement(d: u32) -> u32`
+
+The complement of a 24-bit depth field: the transparent pass sorts back to
+front with the same ascending key.
+
+### `pub fn depth_quantize(z: f32) -> u32`
+
+Quantizes a window-space depth in `[0, 1]` to the 24-bit key field, half up.
+
+The function is total: NaN becomes 0, `+inf` saturates to
+`DEPTH_QUANT_MAX` and `-inf` to 0, and an out-of-range value is clamped.
+
+### `pub fn key_depth(key: u64) -> u32`
+
+The `[depth:24]` field of `key`.
+
+### `pub fn key_geometry(key: u64) -> u32`
+
+The `[geometry:20]` field of `key`.
+
+### `pub fn key_material(key: u64) -> u32`
+
+The `[material:20]` field of `key`.
+
+### `pub fn key_pack(material: u32, geometry: u32, depth: u32) -> u64`
+
+Packs the three key fields into the 64-bit sort key.
+>>>>>>> m4-cpu-pipeline
 
 ## `pkg/blood3d/render/stats.blood`
 

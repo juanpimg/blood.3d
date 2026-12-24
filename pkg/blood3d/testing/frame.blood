@@ -1,0 +1,50 @@
+namespace blood3d.testing
+
+/// The BLAKE3 hash of a framebuffer's color plane, as the 64-char hex string a
+/// golden row stores.
+///
+/// The roadmap's comparison matrix (§5.2) uses "Hash BLAKE3 · CPU nativo,
+/// rasterizador software · exacto" for the CPU reference: the golden is the hash
+/// itself, so a one-byte drift anywhere in the image fails the row.
+pub fn frame_hash(fb: blood3d.render.cpu.Framebuffer) -> str {
+    let digest = std.hash.blake3(fb.pixels())
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let i = 0u64
+    while i < 32u64 {
+        let b = digest[i]
+        out.push_byte(hex_digit(b / 16u8))
+        out.push_byte(hex_digit(b % 16u8))
+        i += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+/// Lowercase hex digit of `v` (0..=15).
+priv fn hex_digit(v: u8) -> u8 {
+    if v < 10u8 { 48u8 + v } else { 87u8 + v }
+}
+
+/// A 320 x 180 target with a black opaque background.
+pub fn golden_target() -> blood3d.render.cpu.Framebuffer fails { blood3d.render.RenderError } {
+    let fb = blood3d.render.cpu.Framebuffer.new(320u32, 180u32)?
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    fb
+}
+
+/// The default draw state of the goldens: opaque unlit white, back-face culled.
+pub fn golden_state(width: u32, height: u32) -> blood3d.render.cpu.DrawState {
+    blood3d.render.cpu.DrawState {
+        viewport: blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(width, height))
+        winding: blood3d.render.cpu.Winding.Ccw
+        cull: blood3d.material.Cull.Back
+        depth_test: true
+        depth_write: true
+        alpha_mode: blood3d.material.AlphaMode.Opaque
+        alpha_cutoff: 0.5f32
+        blend: blood3d.material.Blend.None
+        material: blood3d.render.cpu.ShadeMaterial.of(
+            blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+        lighting: blood3d.render.cpu.Lighting {}
+        base_color_map: blood3d.render.cpu.BaseColorMap.none()
+    }
+}

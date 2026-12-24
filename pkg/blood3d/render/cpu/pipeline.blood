@@ -1,0 +1,207 @@
+namespace blood3d.render.cpu
+
+/// First UV set, the only one `ShaderMaterial` reads in M4.
+pub const ATTR_UV0: u32 = 0u32
+
+/// Vertex color.
+pub const ATTR_COLOR: u32 = 1u32
+
+/// Object-space normal.
+pub const ATTR_NORMAL: u32 = 2u32
+
+/// Vertex tangent with the handedness in `w`.
+pub const ATTR_TANGENT: u32 = 3u32
+
+/// How many generic attribute slots a `ShaderVertex` carries.
+///
+/// The layout is declarative: a vertex declares which slots it fills and the
+/// pipeline copies only those. Four slots cover the roadmap's
+/// position/normal/uv/color/tangent set without growing the per-vertex work of
+/// the draws that use fewer.
+pub const MAX_ATTRIBUTES: u64 = 4u64
+
+/// One vertex as the vertex stage produces it: clip-space position plus the
+/// generic attributes the draw declared.
+///
+/// `attrs` is fixed-size and `mask` says which slots are live, so a draw that
+/// uses only UVs leaves the other three slots untouched. `normal` is kept
+/// separate because the shading models read it on every fragment.
+@derive(Copy)
+pub struct ShaderVertex {
+    /// Object-space position before the model transform.
+    pub position: [f32; 3]
+    /// Object-space normal, transformed by the normal matrix at bind time.
+    pub normal: [f32; 3]
+    /// The attributes `mask` selects, in `ATTR_*` order.
+    pub attrs: [[f32; 4]; 4]
+    /// Bit `ATTR_*` set for every live attribute.
+    pub mask: u32,
+}
+
+/// A vertex with position and a white color: the smallest legal vertex.
+pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex {
+    ShaderVertex {
+        position: [x, y, z]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        attrs: [[0.0f32; 4]; 4]
+        mask: 0u32
+    }
+}
+
+/// The value of slot `slot` of `v`, or zero when the layout does not fill it.
+pub fn ShaderVertex.attr(v: ShaderVertex, slot: u32) -> [f32; 4] {
+    if slot.to_u64() >= MAX_ATTRIBUTES { return [0.0f32; 4] }
+    if (v.mask & (1u32 << slot)) == 0u32 { return [0.0f32; 4] }
+    v.attrs[slot.to_u64()]
+}
+
+/// A copy of `v` with `slot` set to `value` and its bit in `mask` raised.
+pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> ShaderVertex {
+    let out = v
+    if slot.to_u64() < MAX_ATTRIBUTES {
+        out.attrs[slot.to_u64()] = value
+        out.mask = out.mask | (1u32 << slot)
+    }
+    out
+}
+
+/// The per-draw state the vertex stage needs: the three matrices and the
+/// winding/cull policy.
+///
+/// `model_view_proj` is `proj * view * model` precomputed once per draw;
+/// `normal_matrix` is the inverse-transpose upper 3x3 baked into a `Mat4`, so a
+/// normal survives a non-uniform scale.
+@derive(Copy)
+pub struct VertexStage {
+    /// `proj * view * model`.
+    pub model_view_proj: math.Mat4
+    /// Inverse-transpose of the model matrix (its rotation part carries normals).
+    pub normal_matrix: math.Mat4
+    /// The viewport the draw writes into.
+    pub viewport: blood3d.render.Viewport
+}
+
+/// Which winding of a triangle is its front face.
+///
+/// The winding is stated **in NDC** (Y up), the space a caller builds meshes in.
+/// Because the window transform flips Y, a counter-clockwise NDC triangle has a
+/// *positive* signed area in the Y-down window space of the rasterizer, which is
+/// the convention the culling test in `is_front_face` encodes.
+@derive(Copy, Eq, Show)
+pub enum Winding {
+    /// Counter-clockwise in NDC is front (the three.js default).
+    Ccw
+    /// Clockwise in NDC is front.
+    Cw
+}
+
+/// Transforms `v` with `stage` into clip space, returning the clip vertex.
+pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex {
+    let m = stage.model_view_proj
+    let x = v.position[0]
+    let y = v.position[1]
+    let z = v.position[2]
+    let cx = m.x_axis.x * x + m.y_axis.x * y + m.z_axis.x * z + m.w_axis.x
+    let cy = m.x_axis.y * x + m.y_axis.y * y + m.z_axis.y * z + m.w_axis.y
+    let cz = m.x_axis.z * x + m.y_axis.z * y + m.z_axis.z * z + m.w_axis.z
+    let cw = m.x_axis.w * x + m.y_axis.w * y + m.z_axis.w * z + m.w_axis.w
+    let n = stage.normal_matrix
+    let nx = n.x_axis.x * v.normal[0] + n.y_axis.x * v.normal[1] + n.z_axis.x * v.normal[2]
+    let ny = n.x_axis.y * v.normal[0] + n.y_axis.y * v.normal[1] + n.z_axis.y * v.normal[2]
+    let nz = n.x_axis.z * v.normal[0] + n.y_axis.z * v.normal[1] + n.z_axis.z * v.normal[2]
+    ClipVertex {
+        x: cx.to_f64()
+        y: cy.to_f64()
+        z: cz.to_f64()
+        w: cw.to_f64()
+        color: [v.attr(ATTR_COLOR)[0u64], v.attr(ATTR_COLOR)[1u64], v.attr(ATTR_COLOR)[2u64]]
+        uv: [v.attr(ATTR_UV0)[0u64], v.attr(ATTR_UV0)[1u64]]
+        normal: [nx, ny, nz]
+        tangent: [v.attr(ATTR_TANGENT)[0u64], v.attr(ATTR_TANGENT)[1u64], v.attr(ATTR_TANGENT)[2u64]]
+        mask: v.mask
+    }
+}
+
+/// A vertex after the viewport transform, in the f64 window space the
+/// rasterizer snaps.
+///
+/// `inv_w` is the reciprocal of the clip `w`; the fragment stage divides the
+/// attribute sums by the interpolated `inv_w`, which is what makes the
+/// interpolation perspective-correct.
+@derive(Copy)
+pub struct WindowVertex {
+    /// Window x in pixels.
+    pub x: f64
+    /// Window y in pixels.
+    pub y: f64
+    /// Window depth in [0, 1].
+    pub z: f64
+    /// `1 / w`, the perspective weight.
+    pub inv_w: f64
+    /// Linear RGB.
+    pub color: [f32; 3]
+    /// First UV set.
+    pub uv: [f32; 2]
+    /// Object-space normal.
+    pub normal: [f32; 3]
+    /// Tangent.
+    pub tangent: [f32; 3]
+    /// Attribute mask carried through for the fragment stage.
+    pub mask: u32
+}
+
+/// Window transform of a clip vertex: divide by `w`, then map NDC to pixels.
+///
+/// The evaluation order is the one M3 froze and the rasterizer's goldens pin:
+/// `wx = (x * 0.5 + 0.5) * width + x0` and `wy = (0.5 - y * 0.5) * height + y0`,
+/// left to right, no fused multiply-add.
+pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex {
+    let p = to_ndc(v)
+    let w = viewport.width.to_f64()
+    let h = viewport.height.to_f64()
+    WindowVertex {
+        x: (p.x * 0.5f64 + 0.5f64) * w + viewport.x.to_f64()
+        y: (0.5f64 - p.y * 0.5f64) * h + viewport.y.to_f64()
+        z: p.z
+        inv_w: p.inv_w
+        color: p.color
+        uv: p.uv
+        normal: p.normal
+        tangent: v.tangent
+        mask: v.mask
+    }
+}
+
+/// Twice the signed area of the triangle in window space, in exact i64.
+///
+/// The sign is the winding: positive is counter-clockwise with the Y-down
+/// window space of the rasterizer. The function is the culling oracle, not the
+/// fill rule.
+pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+/// True when a triangle with `area2` (twice its signed *window* area, Y down)
+/// is a front face under `winding`, which is stated in NDC (Y up).
+///
+/// The Y flip of the window transform inverts the sign: a counter-clockwise NDC
+/// triangle has a positive window area.
+pub fn is_front_face(area2: f64, winding: Winding) -> bool {
+    match winding {
+        .Ccw => area2 > 0.0f64
+        .Cw => area2 < 0.0f64
+    }
+}
+
+/// True when a triangle with `area2` survives `cull` under `winding`.
+///
+/// A zero-area triangle is never a front face: it has no orientation, so both
+/// `Front` and `Back` culling discard it and `None` keeps it (and the
+/// rasterizer then shades nothing, because it has no area).
+pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool {
+    match cull {
+        .None => true
+        .Back => is_front_face(area2, winding)
+        .Front => !is_front_face(area2, winding)
+    }
+}

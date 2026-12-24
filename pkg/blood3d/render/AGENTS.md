@@ -2,8 +2,9 @@
 
 Contrato de render **backend-agnóstico** de `blood.3d`: el servicio `Renderer`,
 los tokens lineales del frame, los descriptores de target y pass, las
-estadísticas y los errores tipados. No conoce ningún backend: no nombra
-`render.cpu`, `gpu`, `std.sys` ni `ui`. Solo `std` como runtime externo.
+estadísticas, los errores tipados, el `RenderList`/`DrawItem` y el frustum de
+culling. No conoce ningún backend: no nombra `render.cpu`, `gpu`, `std.sys` ni
+`ui`. Runtime externo: `std` y `math` (el frustum extrae planos de un `Mat4`).
 
 ## Ficheros
 
@@ -13,6 +14,8 @@ estadísticas y los errores tipados. No conoce ningún backend: no nombra
   `FrameDesc`, `PassDesc` y el `service Renderer`.
 - `stats.blood` — `PassStats`, `FrameStats` y su `reset`.
 - `error.blood` — `RenderError`, `b3d_id` y `describe`.
+- `list.blood` — `DrawItem` (56 B), sus claves, el `RenderList` y el radix sort.
+- `frustum.blood` — `Plane`, `Frustum`, `test_aabb`/`test_sphere` y `CullStats`.
 
 ## API pública
 
@@ -41,6 +44,17 @@ estadísticas y los errores tipados. No conoce ningún backend: no nombra
   command_buffer_bytes, readbacks }`, con `FrameStats.new(capacity)` y
   `FrameStats.reset(s)`.
 - `RenderError` (14 variantes, `B3D-0010`..`B3D-0023`), `b3d_id` y `describe`.
+- `DrawItem` (56 B) con `node`, `geometry`, `material` (handles opacos),
+  `index_start`/`index_count`, `instance_start`/`instance_count`, `key` y
+  `flags`; `DrawItem.pass|render_order|item_flags|has_flag|with_*`,
+  `DRAW_ITEM_NONE`, `DRAW_FLAGS_DEFAULT`, los `DRAW_*` y `PASS_OPAQUE|
+  PASS_TRANSPARENT`.
+- Claves: `key_pack|material|geometry|depth`, `KEY_*_MASK`, `DEPTH_QUANT_MAX`,
+  `depth_quantize`, `depth_complement`.
+- `RenderList.new(scene)`, `scene`, `set_scene`, `len`, `is_empty`, `items`,
+  `get`, `reserve`, `clear`, `push`, `sort`, `hash`.
+- `Frustum.infinite|from_view_proj|test_sphere|test_aabb`, `Plane.distance`,
+  `sphere_hits_aabb`, `CullStats.new`.
 
 Todo item `pub` lleva doc comment `///`.
 
@@ -77,6 +91,24 @@ Todo item `pub` lleva doc comment `///`.
 - **`FrameStats` no inventa cifras:** un contador que el backend no tiene queda a
   0. `FrameStats.new(capacity)` reserva `per_pass` una vez y `reset` conserva
   la capacidad, de modo que un frame en régimen estable no asigna.
+
+## Orden de `RenderList` (§2.4)
+
+- **Dos niveles más la clave.** `pass` (u8, bits 0..8 de `flags`) agrupa primero;
+  `render_order` (i16 sesgado por `RENDER_ORDER_BIAS`, bits 8..24) agrupa
+  después; dentro del grupo manda la clave de 64 bits
+  `[material:20][geometry:20][depth:24]`.
+- **Radix sort estable de 4 pasadas de 16 bits** sobre la clave, con scratch
+  retenido en el propio `RenderList` (`items` y `scratch` alternan, de modo que
+  ordenar en régimen estable no asigna) más una pasada de 16 bits sobre
+  `render_order` y una de 8 sobre `pass`.
+- **Desempate determinista** por `(NodeId, instance_start, index_start)`
+  ascendente, aplicado *antes* del radix: reciclar la arena no cambia el orden.
+- **Opacos** en `PASS_OPAQUE` con la profundidad cuantizada ascendente (early-Z);
+  **transparentes** en `PASS_TRANSPARENT` con `depth_complement`, que hace que la
+  misma clave ascendente los ordene de lejos a cerca.
+- **`key` es el único sitio donde vive la profundidad**: no se duplica en un
+  campo, así que no puede desincronizarse.
 
 ## Lint
 

@@ -1,0 +1,191 @@
+namespace blood3d.render.cpu
+
+/// A vertex at clip position with a linear color ramp along `x` and UVs along
+/// `y`, so an interpolated corner is identifiable.
+priv fn vert(x: f64, y: f64, z: f64, w: f64) -> ClipVertex {
+    ClipVertex {
+        x, y, z, w
+        color: [x.to_f32(), y.to_f32(), z.to_f32()]
+        uv: [x.to_f32(), y.to_f32()]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [0.0f32, 0.0f32, 0.0f32]
+        mask: 0u32
+    }
+}
+
+/// True when `p` is on the inside of every clip plane.
+priv fn inside_all(p: ClipVertex) -> bool {
+    let ok = true
+    for plane in CLIP_PLANES {
+        if !clip_inside(p, plane) { ok = false }
+    }
+    ok
+}
+
+/// Absolute value of a f64.
+priv fn abs64(x: f64) -> f64 { if x < 0.0f64 { -x } else { x } }
+
+test "clip: a triangle fully inside comes back with its own corners" {
+    // A small triangle in the middle of the ZO volume.
+    let a = vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let b = vert(0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(0.0f64, 0.5f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len == 3u8
+    // Untouched: the trivial accept path returns the same bits.
+    assert p.v[0u64] == a
+    assert p.v[1u64] == b
+    assert p.v[2u64] == c
+}
+
+test "clip: a triangle fully outside one plane is empty" {
+    // Everything past the right plane: x > w.
+    let a = vert(2.0f64, 0.0f64, 0.5f64, 1.0f64)
+    let b = vert(3.0f64, 0.2f64, 0.6f64, 1.0f64)
+    let c = vert(2.5f64, -0.3f64, 0.4f64, 1.0f64)
+    assert clip_triangle(a, b, c).len == 0u8
+    // And everything behind the near plane (z < 0).
+    let d = vert(0.0f64, 0.0f64, -1.0f64, 1.0f64)
+    let e = vert(0.2f64, 0.0f64, -0.5f64, 1.0f64)
+    let f = vert(0.0f64, 0.2f64, -0.9f64, 1.0f64)
+    assert clip_triangle(d, e, f).len == 0u8
+}
+
+test "clip: a triangle straddling the near plane clips to four vertices" {
+    // One corner behind the camera, two in front.
+    let a = vert(0.0f64, 0.0f64, -0.5f64, 1.0f64)
+    let b = vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len == 4u8
+    // Every vertex of the polygon is inside the whole volume.
+    for i in 0..p.len.to_u64() { assert inside_all(p.v[i]) }
+    // Exactly two of the corners sit on the near plane (z == 0): the two
+    // intersections. The order they appear in follows the winding.
+    let on_near = 0u64
+    for i in 0..p.len.to_u64() {
+        if abs64(p.v[i].z) < 1e-12f64 { on_near += 1u64 }
+    }
+    assert on_near == 2u64
+    // The intersections interpolated their attributes: the crossing of a-b has
+    // t = 0.5, so its uv.x is halfway between 0.0 and -0.5.
+    let hit = 0u64
+    for i in 0..p.len.to_u64() {
+        if abs64(p.v[i].z) < 1e-12f64 && p.v[i].uv[0u64] < -0.2f32 { hit += 1u64 }
+    }
+    assert hit == 1u64
+    // The far corners are untouched.
+    let untouched = 0u64
+    for i in 0..p.len.to_u64() {
+        if p.v[i] == b || p.v[i] == c { untouched += 1u64 }
+    }
+    assert untouched == 2u64
+}
+
+test "clip: a triangle crossing one side plane keeps its winding" {
+    // The triangle sticks out of the right plane (x > w on one corner).
+    let a = vert(1.5f64, 0.0f64, 0.5f64, 1.0f64)
+    let b = vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(-0.5f64, 0.5f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len == 4u8
+    for i in 0..p.len.to_u64() { assert inside_all(p.v[i]) }
+    // The clipped polygon has the same signed area sign as the input, so the
+    // backface culling of the rasterizer sees the same side.
+    let area_in = signed_area(a, b, c)
+    let area_out = signed_area(p.v[0u64], p.v[1u64], p.v[2u64])
+    assert (area_in > 0.0f64) == (area_out > 0.0f64)
+}
+
+/// Twice the signed area of the triangle after the perspective divide, which
+/// is the test the rasterizer uses for backface culling.
+priv fn signed_area(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> f64 {
+    let na = to_ndc(a)
+    let nb = to_ndc(b)
+    let nc = to_ndc(c)
+    (nb.x - na.x) * (nc.y - na.y) - (nb.y - na.y) * (nc.x - na.x)
+}
+
+test "clip: clipping never adds a vertex outside the volume" {
+    // A triangle with one corner behind and one far to the right: two planes
+    // clip it, and the result may be 5 vertices.
+    let a = vert(0.0f64, 0.0f64, -1.0f64, 1.0f64)
+    let b = vert(4.0f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(-4.0f64, 0.5f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len >= 3u8
+    assert p.len <= 6u8
+    for i in 0..p.len.to_u64() { assert inside_all(p.v[i]) }
+}
+
+test "clip: a polygon is never longer than the buffer holds" {
+    // A pathological triangle that crosses every plane at once: the buffer is
+    // 9 vertices, and the clipper must never write past it.
+    let a = vert(10.0f64, 10.0f64, -10.0f64, 1.0f64)
+    let b = vert(-10.0f64, -10.0f64, 10.0f64, 1.0f64)
+    let c = vert(10.0f64, -10.0f64, 10.0f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len.to_u64() <= MAX_CLIPPED_VERTICES
+}
+
+test "clip: a degenerate triangle keeps its degenerate area" {
+    // Three colinear vertices clip to a polygon of zero area: the clipper does
+    // not invent corners, so the rasterizer sees a zero-area triangle.
+    let a = vert(-0.5f64, 0.0f64, 0.5f64, 1.0f64)
+    let b = vert(0.0f64, 0.0f64, 0.5f64, 1.0f64)
+    let c = vert(0.5f64, 0.0f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    assert p.len == 3u8
+    assert signed_area(p.v[0u64], p.v[1u64], p.v[2u64]) == 0.0f64
+}
+
+test "clip: the intersection of a segment is exact on the plane" {
+    let a = vert(0.0f64, 0.0f64, -1.0f64, 1.0f64)
+    let b = vert(0.0f64, 0.0f64, 1.0f64, 1.0f64)
+    let da = clip_distance(a, ClipSide.Near)
+    let db = clip_distance(b, ClipSide.Near)
+    let hit = clip_intersect(a, b, da, db)
+    assert abs64(hit.z) < 1e-12f64
+    // Attributes taken at the midpoint.
+    assert abs64(hit.color[2u64].to_f64()) < 1e-6f64
+    // The segment on the plane is not divided by zero.
+    let on_plane = clip_intersect(a, a, da, da)
+    assert on_plane == a
+}
+
+test "clip: to_ndc divides by w and keeps 1/w for the fragment stage" {
+    let v = vert(2.0f64, -1.0f64, 1.0f64, 2.0f64)
+    let p = to_ndc(v)
+    assert p.x == 1.0f64
+    assert p.y == -0.5f64
+    assert p.z == 0.5f64
+    assert p.inv_w == 0.5f64
+    assert p.color[0u64] == 2.0f32
+    // A zero w is treated as 1, never a division by zero.
+    let zero = to_ndc(vert(2.0f64, 0.0f64, 0.0f64, 0.0f64))
+    assert zero.x == 2.0f64
+    assert zero.inv_w == 1.0f64
+}
+
+test "clip: clipping a triangle is idempotent on its clipped result" {
+    // The roadmap's property "clipping does not change the visible result":
+    // re-clipping a clipped polygon returns it unchanged.
+    let a = vert(0.0f64, 0.0f64, -0.5f64, 1.0f64)
+    let b = vert(-0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let c = vert(0.5f64, -0.5f64, 0.5f64, 1.0f64)
+    let p = clip_triangle(a, b, c)
+    // Every corner is inside, so a fresh trivial accept of any of its
+    // sub-triangles keeps them bit-identical.
+    let q = clip_triangle(p.v[0u64], p.v[1u64], p.v[2u64])
+    assert q.len == 3u8
+    assert q.v[0u64] == p.v[0u64]
+    assert q.v[1u64] == p.v[1u64]
+    assert q.v[2u64] == p.v[2u64]
+}
+
+test "clip: a clipped vertex and a polygon stay inside their stack ceiling" {
+    // 4 f64 (32) + color 12 + uv 8 + normal 12 + tangent 12 + mask 4 = 80 B.
+    assert std.mem.size_of<ClipVertex>() == 80u64
+    // Nine vertices plus the length byte, rounded to the vertex alignment.
+    assert std.mem.size_of<ClipPolygon>() <= 728u64
+}

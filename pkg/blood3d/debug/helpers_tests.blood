@@ -1,87 +1,159 @@
 namespace blood3d.debug
 
-test "debug: axes emits three lines along +X, +Y, +Z" {
-    let out: Vec<Segment> = Vec.new()
-    let n = axes(mut out, 2.0)
-    assert n == 3
-    assert out.len() == 3
-    assert out[0].b.x == 2.0
-    assert out[1].b.y == 2.0
-    assert out[2].b.z == 2.0
-    assert out[0].color.x == 1.0
-    assert out[1].color.y == 1.0
+/// Reads a f32 of `bytes` at `at` (little endian).
+priv fn read_f32(bytes: [u8], at: u64) -> f32 {
+    let bits = bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+    std.f32.from_bits(bits)
 }
 
-test "debug: a non-positive axes size falls back to one unit" {
-    let out: Vec<Segment> = Vec.new()
-    let _ = axes(mut out, 0.0)
-    assert out[0].b.x == 1.0
+/// Position of vertex `i` of a line geometry.
+priv fn position_of(g: blood3d.geometry.Geometry, i: u32) -> math.Vec3 {
+    let bytes = g.vertices()
+    let at = i.to_u64() * LINE_STRIDE.to_u64()
+    math.Vec3.new(read_f32(bytes, at), read_f32(bytes, at + 4u64), read_f32(bytes, at + 8u64))
 }
 
-test "debug: grid emits the expected segment count and spans the size" {
-    let out: Vec<Segment> = Vec.new()
-    let n = grid(mut out, 10.0, 4u32)
-    // (divisions + 1) lines per direction, two directions.
-    assert n == 10
-    assert out.len() == 10
-    assert out[0].a.z == -5.0
-    assert out[0].b.z == 5.0
+/// Color of vertex `i` of a line geometry.
+priv fn color_of(g: blood3d.geometry.Geometry, i: u32) -> blood3d.material.Color {
+    let bytes = g.vertices()
+    let at = i.to_u64() * LINE_STRIDE.to_u64() + 12u64
+    blood3d.material.Color { r: read_f32(bytes, at), g: read_f32(bytes, at + 4u64), b: read_f32(bytes, at + 8u64) }
 }
 
-test "debug: grid clamps absurd divisions instead of exploding" {
-    let out: Vec<Segment> = Vec.new()
-    let n = grid(mut out, 1.0, 100000u32)
-    assert n == 2050
-    assert out.len() == 2050
+test "debug: the line layout is position + color over 28 bytes with Lines topology" {
+    let l = line_layout()?
+    assert l.stride() == 28u32
+    assert l.count() == 2u64
+    assert l.offset_of(blood3d.geometry.Semantic.Position) == .Some(0u32)
+    assert l.offset_of(blood3d.geometry.Semantic.Color) == .Some(12u32)
+    assert std.mem.size_of<blood3d.geometry.Geometry>() > 0u64
+    let g = LineBuilder.new().build()?
+    assert g.topology() == blood3d.geometry.Topology.Lines
+    assert g.vertex_count() == 0u32
+    assert g.index_count() == 0u32
 }
 
-test "debug: box edges are the twelve edges of an AABB" {
-    let b = math.Aabb.new(math.Vec3.new(-1.0, -1.0, -1.0), math.Vec3.new(1.0, 1.0, 1.0))
-    let out: Vec<Segment> = Vec.new()
-    let n = box_edges(mut out, b, AXIS_X_COLOR)
-    assert n == 12
-    assert out.len() == 12
-    // Every endpoint is a corner of the box.
-    let i = 0u64
-    while i < 12u64 {
-        i += 1u64
-        assert std.f32.abs(out[i - 1u64].a.x) == 1.0
-        assert std.f32.abs(out[i - 1u64].a.y) == 1.0
-        assert std.f32.abs(out[i - 1u64].a.z) == 1.0
+test "debug: an empty builder builds an empty line geometry" {
+    let b = LineBuilder.new()
+    assert b.segments() == 0u64
+    assert b.vertex_count() == 0u32
+    let g = b.build()?
+    assert g.index_format() == blood3d.geometry.IndexFormat.U16
+    assert g.growths() == 0u32
+}
+
+test "debug: one segment becomes two vertices and two indices" {
+    let b = LineBuilder.new()
+    let red = blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }
+    b.line(math.Vec3.ZERO, math.Vec3.new(1.0f32, 0.0f32, 0.0f32), red)
+    let g = b.build()?
+    assert g.vertex_count() == 2u32
+    assert g.index_count() == 2u32
+    assert g.indices()[0u64] == 0u32
+    assert g.indices()[1u64] == 1u32
+    // The vertices carry the endpoints and the color.
+    assert position_of(g, 0u32) == math.Vec3.ZERO
+    assert position_of(g, 1u32) == math.Vec3.new(1.0f32, 0.0f32, 0.0f32)
+    assert color_of(g, 1u32) == red
+}
+
+test "debug: a grid of n divisions has 2(n+1) lines and no growth" {
+    // 4 divisions: 5 lines per direction, both directions, so 10 segments.
+    let g = grid(4.0f32, 4u32, 0.0f32, GridColors {})?
+    assert g.triangle_count() == 0u32
+    assert g.index_count() == 20u32
+    assert g.vertex_count() == 20u32
+    assert g.growths() == 0u32
+    // The grid spans [-2, 2] on X and Z at the given height.
+    let b = g.bounds()
+    assert b.min.x >= -2.001f32 && b.min.x <= -1.999f32
+    assert b.max.x >= 1.999f32 && b.max.x <= 2.001f32
+    assert b.min.y == 0.0f32
+    assert b.max.y == 0.0f32
+}
+
+test "debug: the grid sits at the requested height and uses the axis color on the middle lines" {
+    let colors = GridColors {
+        line: blood3d.material.Color { r: 0.2f32, g: 0.2f32, b: 0.2f32 }
+        axis: blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 1.0f32 }
     }
+    let g = grid(2.0f32, 2u32, 0.5f32, colors)?
+    assert g.bounds().min.y == 0.5f32
+    // 3 lines per direction: the middle one of each uses the axis color.
+    let axis_seen = 0u64
+    let i = 0u32
+    while i < g.vertex_count() {
+        let c = color_of(g, i)
+        if c.r > 0.9f32 && c.b > 0.9f32 { axis_seen += 1u64 }
+        i += 1u32
+    }
+    assert axis_seen == 4u64
+    let _ = colors
 }
 
-test "debug: an empty box emits no edges" {
-    let out: Vec<Segment> = Vec.new()
-    let n = box_edges(mut out, math.Aabb.EMPTY, GRID_COLOR)
-    assert n == 0
+test "debug: a zero-division or non-positive grid is empty, never degenerate" {
+    assert grid(4.0f32, 0u32, 0.0f32, GridColors {})?.index_count() == 0u32
+    assert grid(0.0f32, 4u32, 0.0f32, GridColors {})?.index_count() == 0u32
+    assert grid(-1.0f32, 4u32, 0.0f32, GridColors {})?.index_count() == 0u32
 }
 
-test "debug: an arrow is a shaft plus two barbs ending at the tip" {
-    let out: Vec<Segment> = Vec.new()
-    let n = arrow(mut out, math.Vec3.ZERO, math.Vec3.X, 2.0, AXIS_Y_COLOR)
-    assert n == 3
-    assert out[0].b.x == 2.0
-    assert out[1].a.x == 2.0
-    assert out[2].a.x == 2.0
+test "debug: the axes are three lines from the origin in red, green and blue" {
+    let g = axes(2.0f32)?
+    assert g.index_count() == 6u32
+    assert g.vertex_count() == 6u32
+    // Three tips at +x, +y and +z of the requested length.
+    let tips = 0u64
+    let i = 0u32
+    while i < g.vertex_count() {
+        let p = position_of(g, i)
+        if p.length() > 1.99f32 && p.length() < 2.01f32 { tips += 1u64 }
+        i += 1u32
+    }
+    assert tips == 3u64
+    let red = color_of(g, 1u32)
+    assert red.r == 1.0f32 && red.g == 0.0f32 && red.b == 0.0f32
+    // A non-positive length builds nothing.
+    assert axes(0.0f32)?.index_count() == 0u32
+    assert axes(-3.0f32)?.index_count() == 0u32
+    assert axes(std.f32.NAN)?.index_count() == 0u32
 }
 
-test "debug: an arrow with a zero direction emits nothing" {
-    let out: Vec<Segment> = Vec.new()
-    assert arrow(mut out, math.Vec3.ZERO, math.Vec3.ZERO, 1.0, AXIS_Y_COLOR) == 0
-    assert arrow(mut out, math.Vec3.ZERO, math.Vec3.X, 0.0, AXIS_Y_COLOR) == 0
+test "debug: the box wireframe is twelve edges with the requested extents" {
+    let g = box_edges(math.Vec3.new(1.0f32, 2.0f32, 3.0f32), blood3d.material.Color { r: 0.0f32, g: 1.0f32, b: 0.0f32 })?
+    assert g.index_count() == 24u32
+    assert g.vertex_count() == 24u32
+    let b = g.bounds()
+    assert b.min.x == -1.0f32 && b.max.x == 1.0f32
+    assert b.min.y == -2.0f32 && b.max.y == 2.0f32
+    assert b.min.z == -3.0f32 && b.max.z == 3.0f32
+    // A negative extent builds nothing.
+    assert box_edges(math.Vec3.new(-1.0f32, 1.0f32, 1.0f32), blood3d.material.Color { r: 0.0f32, g: 0.0f32, b: 0.0f32 })?.index_count() == 0u32
 }
 
-test "debug: the helpers allocate nothing" {
-    let out: Vec<Segment> = Vec.with_capacity<Segment>(64)
-    assert helpers_hot_path(mut out) > 0u64
+test "debug: an arrow has a shaft and two barbs and ends at the tip" {
+    let from = math.Vec3.new(0.0f32, 0.0f32, 0.0f32)
+    let dir = math.Vec3.new(0.0f32, 0.0f32, 2.0f32)
+    let g = arrow(from, dir, blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 0.0f32 })?
+    assert g.index_count() == 6u32
+    // The farthest vertex is the tip at (0, 0, 2).
+    let max_z = -1.0f32
+    let i = 0u32
+    while i < g.vertex_count() {
+        let p = position_of(g, i)
+        if p.z > max_z { max_z = p.z }
+        i += 1u32
+    }
+    assert max_z > 1.99f32 && max_z < 2.01f32
+    // A zero direction builds nothing.
+    assert arrow(from, math.Vec3.ZERO, blood3d.material.Color { r: 0.0f32, g: 0.0f32, b: 0.0f32 })?.index_count() == 0u32
 }
 
-/// Private wrapper under `@budget` that calls the same public helpers with a
-/// pre-sized output buffer.
-@budget(max_heap_allocs: 0)
-priv fn helpers_hot_path(mut out: Vec<Segment>) -> u64 {
-    let a = axes(mut out, 1.0)
-    let g = grid(mut out, 4.0, 2u32)
-    a + g
+test "debug: a 32-segment grid stays a small u16 geometry" {
+    let g = grid(32.0f32, 32u32, 0.0f32, GridColors {})?
+    assert g.index_count() == 132u32
+    assert g.index_format() == blood3d.geometry.IndexFormat.U16
+    assert g.max_index() == 131u32
 }

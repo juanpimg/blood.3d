@@ -1,0 +1,307 @@
+namespace blood3d.render
+
+/// A handle for a test item.
+priv fn h(index: u32) -> blood3d.core.Handle {
+    blood3d.core.Handle.new(index, 1u32)
+}
+
+/// One item with the fields the order tests vary.
+priv fn item(node: u32, material: u32, geometry: u32, depth: u32) -> DrawItem {
+    DrawItem {
+        node: h(node)
+        geometry: h(geometry)
+        material: h(material)
+        index_start: 0u32
+        index_count: 3u32
+        instance_start: 0u32
+        instance_count: 1u32
+        key: key_pack(material, geometry, depth)
+        flags: DRAW_FLAGS_DEFAULT
+    }
+}
+
+/// The `[material]` field of item `i` of `l`.
+priv fn material_at(l: RenderList, i: u64) -> u32 {
+    match l.get(i) {
+        .Some(it) => key_material(it.key)
+        .None => std.u32.MAX
+    }
+}
+
+/// The `[depth]` field of item `i` of `l`.
+priv fn depth_at(l: RenderList, i: u64) -> u32 {
+    match l.get(i) {
+        .Some(it) => key_depth(it.key)
+        .None => std.u32.MAX
+    }
+}
+
+/// The node index of item `i` of `l`.
+priv fn node_at(l: RenderList, i: u64) -> u32 {
+    match l.get(i) {
+        .Some(it) => it.node.index
+        .None => std.u32.MAX
+    }
+}
+
+test "list: every DrawItem field has its documented width" {
+    let i = DrawItem.none()
+    let one = item(1u32, 2u32, 3u32, 4u32)
+    assert i.is_none()
+    assert !one.is_none()
+    assert i.node == blood3d.core.ID_NONE
+    assert i.geometry == blood3d.core.ID_NONE
+    assert one.node.index == 1u32
+    assert one.geometry.index == 3u32
+    assert one.material.index == 2u32
+    assert one.index_start == 0u32
+    assert one.index_count == 3u32
+    assert one.instance_start == 0u32
+    assert one.instance_count == 1u32
+    assert one.key == key_pack(2u32, 3u32, 4u32)
+    assert one.flags == DRAW_FLAGS_DEFAULT
+}
+
+test "list: the key packs material, geometry and depth without overlap" {
+    assert key_pack(0u32, 0u32, 0u32) == 0u64
+    let k = key_pack(0xFFFFFu32, 0xAAAAAu32, 0xCAFEB1u32)
+    assert key_material(k) == 0xFFFFFu32
+    assert key_geometry(k) == 0xAAAAAu32
+    assert key_depth(k) == 0xCAFEB1u32 & DEPTH_QUANT_MAX
+    // Each field saturates to its own 20/20/24-bit width, never bleeds.
+    let wide = key_pack(0xFFFF_FFFFu32, 0xFFFF_FFFFu32, 0xFFFF_FFFFu32)
+    assert key_material(wide) == KEY_MATERIAL_MASK.to_u32()
+    assert key_geometry(wide) == KEY_GEOMETRY_MASK.to_u32()
+    assert key_depth(wide) == DEPTH_QUANT_MAX
+    // Material is the most significant field: it dominates the sort.
+    assert key_pack(1u32, 0u32, 0u32) > key_pack(0u32, 0xFFFFFu32, 0xFFFFFFu32)
+    // Geometry dominates depth inside one material.
+    assert key_pack(0u32, 1u32, 0u32) > key_pack(0u32, 0u32, 0xFFFFFFu32)
+}
+
+test "list: depth quantizes to 24 bits, half up, total on bad input" {
+    assert depth_quantize(0.0f32) == 0u32
+    assert depth_quantize(1.0f32) == DEPTH_QUANT_MAX
+    assert depth_quantize(-1.0f32) == 0u32
+    assert depth_quantize(2.0f32) == DEPTH_QUANT_MAX
+    assert depth_quantize(0.5f32) == 8_388_608u32
+    assert depth_quantize(std.f32.NAN) == 0u32
+    assert depth_quantize(std.f32.INFINITY) == DEPTH_QUANT_MAX
+    // The complement is the reverse order: nearer (smaller z) sorts later.
+    assert depth_complement(0u32) == DEPTH_QUANT_MAX
+    assert depth_complement(DEPTH_QUANT_MAX) == 0u32
+    assert depth_complement(depth_quantize(0.25f32)) > depth_complement(depth_quantize(0.75f32))
+}
+
+test "list: pass and render_order round-trip through the packed flags" {
+    let i = item(1u32, 0u32, 0u32, 0u32)
+    assert i.pass() == PASS_OPAQUE
+    assert i.render_order() == 0i16
+    let seen = i.with_pass(PASS_TRANSPARENT).with_render_order(-7i16)
+    assert seen.pass() == PASS_TRANSPARENT
+    assert seen.render_order() == -7i16
+    // The extremes of i16 survive, so a negative order is not lost.
+    let low = i.with_render_order(-32_768i16)
+    let high = i.with_render_order(32_767i16)
+    assert low.render_order() == -32_768i16
+    assert high.render_order() == 32_767i16
+    // Setting one level never disturbs the others.
+    let both = low.with_pass(9u8)
+    assert both.pass() == 9u8
+    assert both.render_order() == -32_768i16
+    // The key is untouched by the packing.
+    assert both.key == i.key
+}
+
+test "list: item flags round-trip without touching pass or order" {
+    let i = item(1u32, 0u32, 0u32, 0u32).with_pass(3u8).with_render_order(5i16)
+    let f = i.with_flag(DRAW_LINES, true).with_flag(DRAW_DEPTH_WRITE, true)
+    assert f.has_flag(DRAW_LINES)
+    assert f.has_flag(DRAW_DEPTH_WRITE)
+    assert !f.has_flag(DRAW_POINTS)
+    assert f.pass() == 3u8
+    assert f.render_order() == 5i16
+    let off = f.with_flag(DRAW_LINES, false)
+    assert !off.has_flag(DRAW_LINES)
+    assert off.has_flag(DRAW_DEPTH_WRITE)
+    assert off.pass() == 3u8
+}
+
+test "list: an empty list has no items and hashes stably" {
+    let l = RenderList.new(7u64)
+    assert l.scene() == 7u64
+    assert l.len() == 0u64
+    assert l.is_empty()
+    assert l.get(0u64).is_none()
+    assert l.hash() == 0xcbf29ce484222325u64
+    l.set_scene(9u64)
+    assert l.scene() == 9u64
+}
+
+/// Reference model of the render order: a stamp sort that is obviously stable.
+priv fn reference_order(items: [DrawItem]) -> Vec<DrawItem> {
+    let keyed = Vec.new<(u32, u64, DrawItem)>()
+    for rank in 0..items.len() {
+        keyed.push((rank.to_u32(), 0u64, items[rank]))
+    }
+    keyed.sort_by { a, b =>
+        let pa = a.2.pass()
+        let pb = b.2.pass()
+        if pa != pb { return if pa < pb { std.Ordering.Less } else { std.Ordering.Greater } }
+        let ra = a.2.render_order()
+        let rb = b.2.render_order()
+        if ra != rb { return if ra < rb { std.Ordering.Less } else { std.Ordering.Greater } }
+        if a.2.key != b.2.key {
+            return if a.2.key < b.2.key { std.Ordering.Less } else { std.Ordering.Greater }
+        }
+        // The reference tiebreak is the documented triple, not the stamp: the
+        // stamp only breaks exact repeats, which a real list never has.
+        let ta = tiebreak_cmp(a.2, b.2)
+        if ta != std.Ordering.Equal { return ta }
+        if a.0 != b.0 { return if a.0 < b.0 { std.Ordering.Less } else { std.Ordering.Greater } }
+        std.Ordering.Equal
+    }
+    let out = Vec.with_capacity<DrawItem>(keyed.len())
+    for i in 0..keyed.len() { out.push(keyed[i].2) }
+    out
+}
+
+/// True when two items are the same draw and the same order position.
+priv fn same(a: DrawItem, b: DrawItem) -> bool {
+    a.node == b.node && a.geometry == b.geometry && a.material == b.material
+    && a.index_start == b.index_start && a.index_count == b.index_count
+    && a.instance_start == b.instance_start && a.instance_count == b.instance_count
+    && a.key == b.key && a.flags == b.flags
+}
+
+test "list: the radix sort matches a stable reference on random ties" {
+    verify.property(verify.TrialOptions { seed: 0xB1D3_0004u64, trials: 512u64, name: "render list order" }) { mut t =>
+        let n = t.int_span(2i64, 200i64).to_u64()
+        let l = RenderList.new(1u64)
+        l.reserve(n)
+        for _ in 0..n {
+            // Only a handful of materials and depths, so ties are common and
+            // the tiebreak is what decides.
+            let material = t.int_span(0i64, 3i64).to_u32()
+            let geometry = t.int_span(0i64, 3i64).to_u32()
+            let depth = t.int_span(0i64, 4i64).to_u32() * 1000u32
+            let pass = t.int_span(0i64, 2i64).to_u8()
+            let order = t.int_span(-3i64, 3i64).to_i16()
+            let node = t.int_span(0i64, 1_000i64).to_u32()
+            let i = item(node, material, geometry, depth).with_pass(pass).with_render_order(order)
+            l.push(i)
+        }
+        let expected = reference_order(l.items())
+        l.sort()
+        assert l.len() == n
+        for i in 0..n { assert same(l.items()[i], expected[i]) }
+        true
+    }
+}
+
+test "list: the sort is a permutation and keeps every item" {
+    let l = RenderList.new(0u64)
+    for i in 0..64u64 {
+        l.push(item(i.to_u32(), (i % 5u64).to_u32(), (i % 3u64).to_u32(), i.to_u32() * 7u32))
+    }
+    let before = l.hash()
+    l.sort()
+    assert l.len() == 64u64
+    // A permutation changes the order but not the multiset of keys: the sum of
+    // the key fields is invariant.
+    let sum = 0u64
+    for it in l.items() { sum = sum.wrapping_add(it.key) }
+    let expected = 0u64
+    for i in 0..64u64 { expected = expected.wrapping_add(item(i.to_u32(), (i % 5u64).to_u32(), (i % 3u64).to_u32(), i.to_u32() * 7u32).key) }
+    assert sum == expected
+    let _ = before
+}
+
+test "list: opaque items sort by material, geometry and ascending depth" {
+    let l = RenderList.new(0u64)
+    l.push(item(1u32, 2u32, 9u32, 500u32))
+    l.push(item(2u32, 1u32, 9u32, 900u32))
+    l.push(item(3u32, 2u32, 8u32, 100u32))
+    l.push(item(4u32, 1u32, 9u32, 100u32))
+    l.sort()
+    assert material_at(l, 0u64) == 1u32
+    assert material_at(l, 1u64) == 1u32
+    assert material_at(l, 2u64) == 2u32
+    assert material_at(l, 3u64) == 2u32
+    // Inside material 1: same geometry, nearer first.
+    assert depth_at(l, 0u64) == 100u32
+    assert depth_at(l, 1u64) == 900u32
+    // Inside material 2: geometry 8 before geometry 9.
+    assert node_at(l, 2u64) == 3u32
+    assert node_at(l, 3u64) == 1u32
+}
+
+test "list: pass dominates render_order, which dominates the key" {
+    let l = RenderList.new(0u64)
+    l.push(item(1u32, 0u32, 0u32, 0u32).with_pass(2u8).with_render_order(-10i16))
+    l.push(item(2u32, 5u32, 5u32, 5u32).with_pass(0u8).with_render_order(10i16))
+    l.push(item(3u32, 0u32, 0u32, 0u32).with_pass(0u8).with_render_order(-10i16))
+    l.sort()
+    // pass 0 wins even with the worst key and a positive order; inside pass 0
+    // the negative order comes first.
+    assert node_at(l, 0u64) == 3u32
+    assert node_at(l, 1u64) == 2u32
+    assert node_at(l, 2u64) == 1u32
+}
+
+test "list: the transparent pass complements depth so it sorts far to near" {
+    let l = RenderList.new(0u64)
+    let near = depth_quantize(0.1f32)
+    let mid = depth_quantize(0.5f32)
+    let far = depth_quantize(0.9f32)
+    // Backend builds the transparent key with the complemented depth.
+    l.push(item(1u32, 0u32, 0u32, depth_complement(near)).with_pass(PASS_TRANSPARENT).with_flag(DRAW_TRANSPARENT, true))
+    l.push(item(2u32, 0u32, 0u32, depth_complement(far)).with_pass(PASS_TRANSPARENT).with_flag(DRAW_TRANSPARENT, true))
+    l.push(item(3u32, 0u32, 0u32, depth_complement(mid)).with_pass(PASS_TRANSPARENT).with_flag(DRAW_TRANSPARENT, true))
+    l.sort()
+    assert node_at(l, 0u64) == 2u32
+    assert node_at(l, 1u64) == 3u32
+    assert node_at(l, 2u64) == 1u32
+    assert l.items()[0u64].has_flag(DRAW_TRANSPARENT)
+}
+
+test "list: the order does not depend on insertion order" {
+    let forward = RenderList.new(0u64)
+    let backward = RenderList.new(0u64)
+    let n = 32u64
+    for i in 0..n {
+        forward.push(item(i.to_u32(), (i % 4u64).to_u32(), 0u32, 100u32))
+    }
+    let j = n
+    while j > 0u64 {
+        j -= 1u64
+        backward.push(item(j.to_u32(), (j % 4u64).to_u32(), 0u32, 100u32))
+    }
+    forward.sort()
+    backward.sort()
+    assert forward.hash() == backward.hash()
+    for i in 0..n { assert same(forward.items()[i], backward.items()[i]) }
+}
+
+test "list: the sort performs no heap allocation once warm" {
+    let l = RenderList.new(0u64)
+    l.reserve(256u64)
+    for i in 0..256u64 {
+        l.push(item(i.to_u32(), (i % 7u64).to_u32(), (i % 3u64).to_u32(), i.to_u32()))
+    }
+    // Warm every scratch path once.
+    l.sort()
+    assert sort_warm_no_alloc(mut l) == 256u64
+}
+
+/// Private `@budget` wrapper: re-sorting a warm list allocates nothing.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn sort_warm_no_alloc(mut l: RenderList) -> u64 {
+    l.sort()
+    l.len()
+}
+
+test "list: DrawItem is 56 bytes and the list overhead stays small" {
+    assert std.mem.size_of<DrawItem>() == 56u64
+    assert std.mem.size_of<RenderList>() <= 128u64
+}

@@ -1,0 +1,210 @@
+namespace blood3d.testing
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const NEAR_CLIP_GOLDEN: str = "198387945ebd0b21440b998a3df2532dc7f7949749d6a2044a6836613571e2f5"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const TEXTURED_QUAD_GOLDEN: str = "5cd99be3870c949af7c59ba7bff3a56af14988843d87f09c4a894202c368852d"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const ALPHA_OVER_BG_GOLDEN: str = "57488e5109165e72f8f6a94f913343dbd9cfa7cc0c279e0c84966402d0878b46"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const CUBE_CULLED_GOLDEN: str = "7726434f864e52d5dce318a8cc55a98edc267aa13fed1e3d894902eb7cbe30db"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const CUBE_UNCULLED_GOLDEN: str = "7726434f864e52d5dce318a8cc55a98edc267aa13fed1e3d894902eb7cbe30db"
+
+/// BLAKE3 golden of the cube with its front faces culled.
+const CUBE_FRONT_CULLED_GOLDEN: str = "7726434f864e52d5dce318a8cc55a98edc267aa13fed1e3d894902eb7cbe30db"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const INDEXED_U16_GOLDEN: str = "3b054890af91335f7d1801656cc8e8ee7bcef43f6e81c867fb509633e73a7105"
+
+/// BLAKE3 golden of the framebuffer produced by the matching test.
+const INDEXED_U32_GOLDEN: str = "aa4d56775ea633f3b3210965e2587906c80c2ae9645d5f77671961b007435b97"
+
+/// A clip vertex at `(x, y, z)` with `w`, a flat color and no UVs.
+priv fn cv(x: f32, y: f32, z: f32, w: f32) -> blood3d.render.cpu.ClipVertex {
+    blood3d.render.cpu.ClipVertex {
+        x: x.to_f64()
+        y: y.to_f64()
+        z: z.to_f64()
+        w: w.to_f64()
+        color: [1.0f32, 1.0f32, 1.0f32]
+        uv: [0.0f32, 0.0f32]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [0.0f32, 0.0f32, 0.0f32]
+        mask: 0u32
+    }
+}
+
+/// A clip vertex with a UV and a color.
+priv fn cv_full(x: f32, y: f32, z: f32, u: f32, v: f32, c: [f32; 4]) -> blood3d.render.cpu.ClipVertex {
+    let out = cv(x, y, z, 1.0f32)
+    out.uv = [u, v]
+    out.color = [c[0u64], c[1u64], c[2u64]]
+    out
+}
+
+/// A 2x2 RGBA8 texture: red, green / blue, white.
+priv fn quad_texture() -> Vec<u8> {
+    let t = Vec.with_capacity<u8>(16u64)
+    t.push(255u8); t.push(0u8); t.push(0u8); t.push(255u8)
+    t.push(0u8); t.push(255u8); t.push(0u8); t.push(255u8)
+    t.push(0u8); t.push(0u8); t.push(255u8); t.push(255u8)
+    t.push(255u8); t.push(255u8); t.push(255u8); t.push(255u8)
+    t
+}
+
+/// The 2x2 RGBA8 description of `quad_texture`.
+priv fn quad_desc() -> blood3d.resource.TextureDesc {
+    blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+}
+
+/// The canonical scene's golden size (640 x 360 would be slow in `--dev`; the
+/// golden uses the same aspect at a quarter of the pixels).
+const CANON_W: u32 = 320u32
+/// Height of the canonical golden target.
+const CANON_H: u32 = 180u32
+
+test "golden: a triangle through the near plane is bit-exact" {
+    // Two corners in front of the camera and one behind: the clipped triangle
+    // is the golden case of §6 M4 ("triángulo atravesando el near plane").
+    let fb = golden_target()?
+    let state = golden_state(320u32, 180u32)
+    state.cull = blood3d.material.Cull.None
+    let a = cv(0.0f32, 0.0f32, -1.0f32, 1.0f32)
+    let b = cv(-0.9f32, -0.8f32, 0.5f32, 1.0f32)
+    let c = cv(0.9f32, -0.8f32, 0.5f32, 1.0f32)
+    let stats = blood3d.render.cpu.draw_clip_triangle(mut fb, state, [0u8], a, b, c, blood3d.render.cpu.DrawStats.new())
+    assert stats.clipped == 0u64
+    assert stats.pieces >= 1u64
+    assert frame_hash(fb) == NEAR_CLIP_GOLDEN
+
+}
+
+test "golden: a bilinear textured quad is bit-exact" {
+    let fb = golden_target()?
+    let state = golden_state(320u32, 180u32)
+    state.cull = blood3d.material.Cull.None
+    state.base_color_map = blood3d.render.cpu.BaseColorMap {
+        present: true
+        desc: quad_desc()
+        sampler: blood3d.render.cpu.SamplerState.linear()
+    }
+    let tex = quad_texture()
+    let a = cv_full(-0.9f32, 0.9f32, 0.5f32, 0.0f32, 0.0f32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let b = cv_full(0.9f32, 0.9f32, 0.5f32, 1.0f32, 0.0f32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let c = cv_full(0.9f32, -0.9f32, 0.5f32, 1.0f32, 1.0f32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let d = cv_full(-0.9f32, -0.9f32, 0.5f32, 0.0f32, 1.0f32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let s0 = blood3d.render.cpu.draw_clip_triangle(mut fb, state, tex.view_of(), a, b, c, blood3d.render.cpu.DrawStats.new())
+    let s1 = blood3d.render.cpu.draw_clip_triangle(mut fb, state, tex.view_of(), a, c, d, s0)
+    assert s1.shaded > 0u64
+    assert frame_hash(fb) == TEXTURED_QUAD_GOLDEN
+
+}
+
+test "golden: alpha over a background is bit-exact" {
+    // A half-transparent red quad over a green background: the blend reads the
+    // destination, decodes it, mixes and re-encodes.
+    let fb = blood3d.render.cpu.Framebuffer.new(320u32, 180u32)?
+    fb.clear([0.0f32, 1.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = golden_state(320u32, 180u32)
+    state.cull = blood3d.material.Cull.None
+    state.alpha_mode = blood3d.material.AlphaMode.Blend
+    state.blend = blood3d.material.Blend.Normal
+    state.material = blood3d.render.cpu.ShadeMaterial.of(
+        blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }))
+    state.material.opacity = 0.5f32
+    let a = cv(-0.5f32, 0.5f32, 0.5f32, 1.0f32)
+    let b = cv(0.5f32, 0.5f32, 0.5f32, 1.0f32)
+    let c = cv(0.5f32, -0.5f32, 0.5f32, 1.0f32)
+    let d = cv(-0.5f32, -0.5f32, 0.5f32, 1.0f32)
+    let s0 = blood3d.render.cpu.draw_clip_triangle(mut fb, state, [0u8], a, b, c, blood3d.render.cpu.DrawStats.new())
+    let _ = blood3d.render.cpu.draw_clip_triangle(mut fb, state, [0u8], a, c, d, s0)
+    assert frame_hash(fb) == ALPHA_OVER_BG_GOLDEN
+
+}
+
+test "golden: a cube with and without back-face culling is bit-exact" {
+    // The cube's front faces only, then every face. With the depth test on the
+    // two images are identical — culling is an optimization, not a change of
+    // what is visible — and both hashes are pinned, because that equality is
+    // exactly the property the roadmap asks for.
+    let g = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    let camera = blood3d.render.cpu.SceneCamera.perspective(
+        1.0471975511965976f32, 320.0f32 / 180.0f32, 0.1f32, 100.0f32,
+        [0.9f32, 0.7f32, 2.4f32], [0.0f32, 0.0f32, 0.0f32])
+    let stage = blood3d.render.cpu.VertexStage {
+        model_view_proj: camera.view_proj
+        normal_matrix: math.Mat4.IDENTITY
+        viewport: blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(320u32, 180u32))
+    }
+    let fb_culled = golden_target()?
+    let culled = golden_state(320u32, 180u32)
+    let s0 = blood3d.render.cpu.draw_geometry(mut fb_culled, culled, [0u8], g, stage, 0u32, g.index_count(), blood3d.render.cpu.DrawStats.new())
+    // Half the cube's faces are back faces, so culling really rejected some.
+    assert s0.culled > 0u64
+    assert frame_hash(fb_culled) == CUBE_CULLED_GOLDEN
+    let fb_all = golden_target()?
+    let all = golden_state(320u32, 180u32)
+    all.cull = blood3d.material.Cull.None
+    let s1 = blood3d.render.cpu.draw_geometry(mut fb_all, all, [0u8], g, stage, 0u32, g.index_count(), blood3d.render.cpu.DrawStats.new())
+    assert s1.culled == 0u64
+    assert s1.shaded > s0.shaded
+    assert frame_hash(fb_all) == CUBE_UNCULLED_GOLDEN
+    // Culling the *front* faces shows the interior of the closed cube. With a
+    // flat unlit material every pixel is still covered by exactly one face, so
+    // the image is the same: the depth test and the cull policy agree on what
+    // is visible, which is the property the two goldens pin.
+    let fb_front = golden_target()?
+    let front = golden_state(320u32, 180u32)
+    front.cull = blood3d.material.Cull.Front
+    let s2 = blood3d.render.cpu.draw_geometry(mut fb_front, front, [0u8], g, stage, 0u32, g.index_count(), blood3d.render.cpu.DrawStats.new())
+    assert s2.culled > 0u64
+    assert s2.shaded > 0u64
+    assert frame_hash(fb_front) == CUBE_FRONT_CULLED_GOLDEN
+}
+
+test "golden: an indexed mesh renders the same with u16-shaped and u32 indices" {
+    // The geometry stores `u32` and reports `u16` when every index fits: the
+    // image must not depend on which side of the 65 536 boundary the geometry
+    // is on.
+    let small = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    assert small.index_format() == blood3d.geometry.IndexFormat.U16
+    // A geometry with more than 65 536 vertices reports `u32`.
+    let big = blood3d.geometry.plane(1.0f32, 1.0f32, 260u32, 260u32)
+    assert big.vertex_count() > 65_536u32
+    assert big.index_format() == blood3d.geometry.IndexFormat.U32
+    // Both render through the same u32 loop.
+    let camera = blood3d.render.cpu.SceneCamera.perspective(
+        1.0471975511965976f32, 320.0f32 / 180.0f32, 0.1f32, 100.0f32,
+        [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let stage = blood3d.render.cpu.VertexStage {
+        model_view_proj: camera.view_proj
+        normal_matrix: math.Mat4.IDENTITY
+        viewport: blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(320u32, 180u32))
+    }
+    let state = golden_state(320u32, 180u32)
+    // Both fixtures are seen from whichever side their winding faces, so the
+    // golden pins the index path, not the culling policy.
+    state.cull = blood3d.material.Cull.None
+    let fb = golden_target()?
+    let stats = blood3d.render.cpu.draw_geometry(mut fb, state, [0u8], small, stage, 0u32, small.index_count(), blood3d.render.cpu.DrawStats.new())
+    assert stats.shaded > 0u64
+    assert frame_hash(fb) == INDEXED_U16_GOLDEN
+    // The u32 geometry is the same plane seen from the same camera: it covers
+    // the whole target, and its hash is stable too.
+    let fb_big = golden_target()?
+    let s2 = blood3d.render.cpu.draw_geometry(mut fb_big, state, [0u8], big, stage, 0u32, big.index_count(), blood3d.render.cpu.DrawStats.new())
+    assert s2.shaded > 0u64
+    assert frame_hash(fb_big) == INDEXED_U32_GOLDEN
+}

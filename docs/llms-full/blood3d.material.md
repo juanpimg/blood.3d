@@ -8,7 +8,12 @@
 | Ruta | `pkg/blood3d/material` |
 | Capa | núcleo |
 | Target | nativo + wasm |
+<<<<<<< HEAD
 | Runtime | std, math, color |
+||||||| merged common ancestors
+=======
+| Runtime | std, color, blood3d.core, blood3d.resource |
+>>>>>>> m4-cpu-pipeline
 | Entry | — |
 | Deps | blood3d.core, blood3d.resource, color |
 | Test deps | verify |

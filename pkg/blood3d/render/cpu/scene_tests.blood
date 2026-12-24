@@ -1,0 +1,288 @@
+namespace blood3d.render.cpu
+
+/// A scene with one mesh node bound to `geometry` and `material`.
+priv fn one_mesh_scene() -> (blood3d.scene.Scene, blood3d.scene.NodeId) {
+    let s = blood3d.scene.Scene.new(7u32)
+    let root = blood3d.scene.Scene.root(s)
+    let node = blood3d.scene.Scene.add_mesh(mut s, root, "mesh", blood3d.scene.NodeDesc {}) ?? return (s, blood3d.scene.NODE_NONE)
+    (s, node)
+}
+
+/// A 640x360-ish camera at z = 4 looking at the origin.
+priv fn cam() -> SceneCamera {
+    SceneCamera.perspective(1.0471975511965976f32, 320.0f32 / 180.0f32, 0.1f32, 100.0f32, [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+}
+
+/// Counts non-black pixels.
+priv fn lit(fb: Framebuffer) -> u64 {
+    let px = fb.pixels()
+    let n = 0u64
+    let i = 0u64
+    while i < fb.width().to_u64() * fb.height().to_u64() {
+        if px[i * 4u64] != 0u8 || px[i * 4u64 + 1u64] != 0u8 || px[i * 4u64 + 2u64] != 0u8 { n += 1u64 }
+        i += 1u64
+    }
+    n
+}
+
+test "scene: a cube in front of the camera reaches the list and the framebuffer" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }))
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let stats = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    assert stats.considered == 1u64
+    assert stats.kept == 1u64
+    assert stats.culled == 0u64
+    assert list.len() == 1u64
+    let fb = Framebuffer.new(64u32, 36u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let rs = render_list(mut fb, list, scene, geos, mats, blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)), cam(), SceneRenderOptions.new(), SceneStats.new())
+    assert rs.draws == 1u64
+    assert rs.fragments > 0u64
+    assert lit(fb) > 0u64
+    // The material is red: the lit pixels are red-dominant.
+    let px = fb.pixels()
+    let n = 0u64
+    let i = 0u64
+    while i < 64u64 * 36u64 {
+        if px[i * 4u64] != 0u8 { n += 1u64 }
+        i += 1u64
+    }
+    assert n > 50u64
+}
+
+test "scene: a mesh behind the camera is culled before it is drawn" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    // Move the node far behind the camera.
+    let _ = blood3d.scene.Scene.set_local(mut scene, node, blood3d.scene.Trs.from_translation(math.Vec3.new(0.0f32, 0.0f32, 40.0f32)))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let stats = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    assert stats.culled == 1u64
+    assert stats.kept == 0u64
+    assert list.len() == 0u64
+}
+
+test "scene: an invisible node never reaches the list" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let _ = blood3d.scene.Scene.set_visible(mut scene, node, false)
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let stats = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    assert stats.hidden == 1u64
+    assert list.len() == 0u64
+}
+
+test "scene: a node outside the camera layers is filtered" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let _ = blood3d.scene.Scene.set_layers(mut scene, node, blood3d.scene.Layers.new(4u32))
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let stats = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    assert stats.filtered == 1u64
+    assert list.len() == 0u64
+}
+
+test "scene: override_material replaces every draw's material" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let red = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }))
+    let green = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 0.0f32, g: 1.0f32, b: 0.0f32 }))
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, red)
+    let list = blood3d.render.RenderList.new(7u64)
+    let override = OverrideMaterial { present: true, material: green }
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions { override_material: override })
+    assert list.len() == 1u64
+    let item = list.get(0u64) ?? return
+    assert item.material == green.h
+    // And the pixels are green, not red.
+    let fb = Framebuffer.new(32u32, 18u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = render_list(mut fb, list, scene, geos, mats, blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)), cam(), SceneRenderOptions.new(), SceneStats.new())
+    let px = fb.pixels()
+    let greenish = 0u64
+    let reddish = 0u64
+    let i = 0u64
+    while i < 32u64 * 18u64 {
+        if px[i * 4u64 + 1u64] > px[i * 4u64] { greenish += 1u64 }
+        if px[i * 4u64] > px[i * 4u64 + 1u64] { reddish += 1u64 }
+        i += 1u64
+    }
+    assert greenish > reddish
+}
+
+test "scene: a blended material lands in the transparent pass with complemented depth" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let m = blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 })
+    let glass = blood3d.material.MaterialStore.insert(mut mats, m.with_alpha_mode(blood3d.material.AlphaMode.Blend).with_blend(blood3d.material.Blend.Normal).with_opacity(0.5f32))
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, glass)
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    let item = list.get(0u64) ?? return
+    assert item.pass() == blood3d.render.PASS_TRANSPARENT
+    assert item.has_flag(blood3d.render.DRAW_TRANSPARENT)
+}
+
+test "scene: render_order is carried from the node into the item" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let _ = blood3d.scene.Scene.set_render_order(mut scene, node, -12i16)
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    let item = list.get(0u64) ?? return
+    assert item.render_order() == -12i16
+}
+
+test "scene: the topology of the geometry reaches the item flags" {
+    let (scene, node) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let mut_g = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    blood3d.geometry.Geometry.set_topology(mut mut_g, blood3d.geometry.Topology.Lines)
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, mut_g)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.line(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam(), ListOptions {})
+    let item = list.get(0u64) ?? return
+    assert item.has_flag(blood3d.render.DRAW_LINES)
+}
+
+test "scene: the list hash does not depend on the order of the binding table" {
+    // The same scene, the same geometry and material ids and the same nodes:
+    // only the order in which the bindings were registered changes. The list
+    // must come out identical, because the order is decided by the item keys
+    // and the (NodeId, instance_start, index_start) tiebreak, never by the
+    // table's insertion order (which is what an arena permutation changes).
+    let (scene, node_a) = one_mesh_scene()
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid_a = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let gid_b = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.sphere(0.5f32, 4u32, 4u32))
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let root = blood3d.scene.Scene.root(scene)
+    let node_b = blood3d.scene.Scene.add_mesh(mut scene, root, "second", blood3d.scene.NodeDesc {}) ?? return
+    let forward = SceneDraws.new()
+    forward.bind(node_a, gid_a, mid)
+    forward.bind(node_b, gid_b, mid)
+    let list_fwd = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list_fwd, scene, forward, geos, mats, cam(), ListOptions {})
+    let backward = SceneDraws.new()
+    backward.bind(node_b, gid_b, mid)
+    backward.bind(node_a, gid_a, mid)
+    let list_bwd = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list_bwd, scene, backward, geos, mats, cam(), ListOptions {})
+    assert list_fwd.len() == list_bwd.len()
+    assert list_fwd.hash() == list_bwd.hash()
+    // And the rendered image is bit-identical too.
+    let fb_a = Framebuffer.new(32u32, 18u32) ?? return
+    fb_a.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let res = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+    let _ = render_list(mut fb_a, list_fwd, scene, geos, mats, res, cam(), SceneRenderOptions.new(), SceneStats.new())
+    let fb_b = Framebuffer.new(32u32, 18u32) ?? return
+    fb_b.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = render_list(mut fb_b, list_bwd, scene, geos, mats, res, cam(), SceneRenderOptions.new(), SceneStats.new())
+    for i in 0..(32u64 * 18u64 * 4u64) { assert fb_a.pixels()[i] == fb_b.pixels()[i] }
+}
+
+test "scene: an out-of-range index is a typed error, not a trap" {
+    let g = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    // A run past the index buffer.
+    let bad = try { validate_run(g, 0u32, g.index_count() + 3u32)? }
+        catch { CpuDrawError.RunOutOfRange { .. } => 999u64, CpuDrawError.IndexOutOfRange { .. } => 998u64, CpuDrawError.ShortVertexStream { .. } => 997u64 }
+    assert bad == 999u64
+    // A valid run reports its primitive count.
+    let ok = validate_run(g, 0u32, g.index_count()) ?? 0u64
+    assert ok == g.triangle_count().to_u64()
+    // A run that names a vertex past the stream is an index error.
+    let short = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+    short.push_vertex(blood3d.geometry.vertex_bytes(math.Vec3.ZERO, math.Vec3.Y, math.Vec2.ZERO))?
+    short.push_index(0u32)?
+    short.push_index(0u32)?
+    short.push_index(0u32)?
+    let r = try { validate_run(short, 0u32, 3u32)? } catch { CpuDrawError.RunOutOfRange { .. } => 0u64, CpuDrawError.IndexOutOfRange { .. } => 0u64, CpuDrawError.ShortVertexStream { .. } => 0u64 }
+    assert r == 1u64
+    // The three errors have stable codes.
+    assert (CpuDrawError.IndexOutOfRange { index: 5u32, vertex_count: 3u32 }).b3d_id() == "B3D-0029"
+    assert (CpuDrawError.RunOutOfRange { start: 0u32, count: 9u32, index_count: 3u32 }).b3d_id() == "B3D-0030"
+    assert (CpuDrawError.ShortVertexStream { expected: 96u64, found: 32u64 }).b3d_id() == "B3D-0031"
+}
+
+test "scene: SceneDraws replaces a binding and unbinds by node" {
+    let d = SceneDraws.new()
+    let node = blood3d.scene.NodeId { index: 3u32, generation: 1u32 }
+    let other = blood3d.scene.NodeId { index: 4u32, generation: 1u32 }
+    let g1 = blood3d.geometry.GeometryId { h: blood3d.core.Handle.new(1u32, 1u32) }
+    let g2 = blood3d.geometry.GeometryId { h: blood3d.core.Handle.new(2u32, 1u32) }
+    let m = blood3d.material.MaterialId { h: blood3d.core.Handle.new(1u32, 1u32) }
+    d.bind(node, g1, m)
+    assert d.len() == 1u64
+    assert d.get(node).is_some()
+    d.bind(node, g2, m)
+    assert d.len() == 1u64
+    assert (d.get(node) ?? return).geometry == g2
+    d.bind(other, g1, m)
+    assert d.len() == 2u64
+    assert d.unbind(node)
+    assert d.len() == 1u64
+    assert d.get(node).is_none()
+    d.clear()
+    assert d.len() == 0u64
+}
+
+test "scene: the normal matrix keeps normals perpendicular under a non-uniform scale" {
+    let world = math.Mat4.from_scale(math.Vec3.new(2.0f32, 1.0f32, 0.5f32))
+    let nm = normal_matrix(world)
+    // A +x normal stays +x; the transforms differ only in length.
+    let n = mul_vec4(nm, [1.0f32, 0.0f32, 0.0f32, 0.0f32])
+    assert n[0] > 0.0f32
+    assert n[1] == 0.0f32
+    assert n[2] == 0.0f32
+    // The inverse transpose of the scale is the reciprocal scale.
+    assert close3([n[0], n[1], n[2]], [0.5f32, 0.0f32, 0.0f32], 1e-6f32)
+}
+
+/// True when two 3-vectors agree within `eps`.
+priv fn close3(a: [f32; 3], b: [f32; 3], eps: f32) -> bool {
+    let ok = true
+    for i in 0..3u64 {
+        let d = a[i] - b[i]
+        let ad = if d < 0.0f32 { -d } else { d }
+        if ad > eps { ok = false }
+    }
+    ok
+}

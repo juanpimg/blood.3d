@@ -12,16 +12,15 @@ paridad funcional con three.js (o más). Corre como wasm en el navegador
 asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
 draw calls que la CI hace cumplir.
 
-El proyecto está en **M3 + M2 · Rasterizador CPU de referencia y datos de render**.
-El núcleo (`core` con `mathdet`), el contrato backend-agnóstico `render`, el
-rasterizador software determinista `render.cpu`, el grafo de escena y los datos
-de render (recursos, geometría, materiales, cámaras, luces y shaders) existen.
-Todavía no hay grafo de escena consumido por el render ni backend GPU: eso es
-M4/M7.
+El proyecto está en **M4 · Pipeline CPU completo, `RenderList` y escena
+canónica**: el grafo de escena se renderiza entero en software, con clipping
+homogéneo, interpolación perspectiva-correcta, texturas, blending y orden
+determinista. Sobre eso, los datos de render (M2), el contrato `render` (M3) y
+los helpers de depuración (M14). Todavía no hay backend GPU (`M7–M11`) ni
+loaders (`M15–M21`).
 
 El roadmap completo (29 hitos) está en
-`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
-de M0, en `docs/superpowers/plans/2026-12-23-m0-foundation-tasks.md`.
+`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
 
 ## Mapa del repositorio
 
@@ -39,7 +38,7 @@ bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
 examples/data-smoke      app nativa: recursos, geometría, materiales, cámara, luz
 examples/geometry-gallery app nativa: todos los builders y utilidades
-bindings/            FFI fuera del núcleo (aún no existe en M0)
+bindings/            FFI fuera del núcleo (aún no existe)
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)
 size-budget.json     techos de tamaño por artefacto
@@ -56,8 +55,8 @@ Paquetes y su `AGENTS.md`:
 | `pkg/blood3d/geometry` | geometría indexada: `Geometry`, 11 builders, utils, curvas, instancing |
 | `pkg/blood3d/material` | `MaterialKind` cerrado, `Material`, `Color` lineal, `MaterialExtStore` |
 | `pkg/blood3d/shader` | `Uniform`/`UniformsGroup` con layout WGSL sobre `pkg/shader` |
-| `pkg/blood3d/render` | contrato de render: `Renderer`, `Frame` lineal, `FrameStats`, `RenderError` |
-| `pkg/blood3d/render/cpu` | opcional: rasterizador CPU de referencia y `Renderer.Cpu` |
+| `pkg/blood3d/render` | contrato de render + `RenderList`, `DrawItem` de 56 B, claves y frustum |
+| `pkg/blood3d/render/cpu` | opcional: pipeline CPU completo (clip, raster, texturas, blend, escena) |
 | `pkg/blood3d/pick` | raycast: `PickIndex` explícito, Möller–Trumbore, `PickHit` |
 | `pkg/blood3d/controls` | estado puro de cámara: `Orbit`, `FirstPerson` |
 | `pkg/blood3d/debug` | helpers de depuración como datos (`axes`, `grid`, `box_edges`, `arrow`) |

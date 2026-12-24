@@ -15,24 +15,45 @@ el hito que lo cierra.
 | `CoreError` | `core` | v1 | enum: `InvalidHandle { index: u32, generation: u32 }`, `NameNotFound { index: u32, owner: u32 }`, `CapacityExceeded { requested: u64 }`, `OutOfMemory { requested: u64 }` | ≤ 24 B | congelado (M0) |
 | `Node` | `scene` | v1 | 13 campos (tabla en «Node v1») | 180 B (techo ≤ 192 B) | congelado (M1) |
 | `Trs` | `scene` | v1 | `translation: Vec3`, `rotation: Quat`, `scale: Vec3` | 40 B | congelado (M1) |
-| `Camera` | `scene` | v1 | por definir | ≤ 256 B | open (cierra en M2) |
+| `Camera` | `scene` | v1 | `projection: Projection`, `view: Mat4`, `proj: Mat4`, `view_proj: Mat4`, `revision: u32`, `flags: u32` | 232 B | **congelado (M2, v1)** |
 | `PickHit` | `scene` | v1 | por definir | por definir | open (cierra en M6) |
-| `DrawItem` | `render` | v1 | por definir (versión v1 del layout en M4) | ≤ 56 B | open (cierra en M10) |
-| `Material` | `material` | v1 | por definir | ≤ 112 B | open (cierra en M9) |
+| `DrawItem` | `render` | v1 | `node: Handle` (8), `geometry: Handle` (8), `material: Handle` (8), 4 `u32` (16), `key: u64` (8), `flags: u32` (4) + 4 de padding | 56 B medidos | **congelado (M4)** |
+| `Material` | `material` | v1 | enum + 3 enums de 1 B, 2 `Color` (12 B), 5 `f32`, `Maps` (48 B), `flags: u32` | 100 B medidos (techo 112 B) | open (cierra en M9) |
+| `MaterialExt` | `material` | v1 | 7 `f32` + `Color` (12 B) | 40 B medidos | open (cierra en M9) |
+| `Maps` | `material` | v1 | `[TextureId; 6]` (6 × 8 B) | 48 B | **congelado (M2)** |
 | `Mesh` | `scene` | v1 | por definir | ≤ 64 B | open (cierra en M10) |
-| `Light` | `scene` | v1 | por definir (la sombra vive en `LightShadowStore`) | ≤ 36 B | open (cierra en M10) |
-| Vértice típico | `geometry` | v1 | por definir (interleaved) | 32 B | open (cierra en M2) |
+| `Light` | `scene` | v1 | `kind: LightKind` (1 B), `color: Color` (12 B), 4 `f32`, `flags: u16` + padding | 36 B medidos (techo 36 B) | open (cierra en M10) |
+| Vértice típico | `geometry` | v1 | `position f32x3 @0`, `normal f32x3 @12`, `uv0 f32x2 @24` | 32 B | **congelado (M2)** |
+| `VertexAttribute` | `geometry` | v1 | `semantic`, `format`, `offset: u32`, `shader_location: u32` | 12 B medidos | **congelado (M2)** |
+| `Color` | `material` | v1 | `r: f32`, `g: f32`, `b: f32` | 12 B | **congelado (M2)** |
+| `ResourceAudit` | `resource` | v1 | 4 `u64` | 32 B | **congelado (M2)** |
+| `MemoryBudget` | `resource` | v1 | `limit`, `used`, `peak` | 24 B | **congelado (M2)** |
+| `GeometryId` / `MaterialId` / `BufferId` / `TextureId` / `CameraId` / `LightId` | sus paquetes | v1 | `h: Handle` | 8 B | **congelado (M2)** |
+| `Clock` | `core` | v1 | `start_ns`, `last_ns`, `elapsed_ns`, `running`, `auto_start` | 32 B | **congelado (M2)** |
+| `Timer` | `core` | v1 | `elapsed_ns`, `duration_ns`, `running` | 24 B | **congelado (M2)** |
 | `Frame` | `render` | v1 | `id: u64` (token lineal) | 8 B | congelado (M3) |
 | `EncodedFrame` | `render` | v1 | `id: u64` (token lineal) | 8 B | congelado (M3) |
 | `Submitted` | `render` | v1 | `id: u64` (token lineal) | 8 B | congelado (M3) |
-| `RenderTarget` | `render` | v1 | `id: u32`, `width: u32`, `height: u32`, `color: PixelFormat`, `depth: DepthFormat`, `samples: u32` | 20 B (≤ 32) | open (cierra en M8) |
+| `RenderTarget` | `render` | v1 | `id: u32`, `width: u32`, `height: u32`, `color: PixelFormat`, `depth: DepthFormat`, `samples: u32` | ≤ 32 B | open (cierra en M8) |
 | `Viewport` | `render` | v1 | `x: u32`, `y: u32`, `width: u32`, `height: u32` | 16 B | congelado (M3) |
 | `ReadRect` | `render` | v1 | `x: u32`, `y: u32`, `width: u32`, `height: u32` | 16 B | congelado (M3) |
 | `ClearValue` | `render` | v1 | `color: [f32; 4]`, `depth: f32` | 20 B | congelado (M3) |
-| `PassDesc` | `render` | v1 | `target: RenderTarget`, `viewport: Viewport`, `load: LoadOp`, `store: StoreOp`, `clear: ClearValue` | 60 B (≤ 64) | open (cierra en M8) |
-| `Vertex` | `render.cpu` | v1 | `position: [f32; 3]`, `color: [f32; 4]` | 28 B (≤ 32) | open (cierra en M4) |
-| `Fragment` | `render.cpu` | v1 | `x: u32`, `y: u32`, `depth: f32`, `color: [f32; 4]` | 28 B (≤ 32) | open (cierra en M4) |
-| `Framebuffer` | `render.cpu` | v1 | `color: ColorBuffer`, `depth: DepthBuffer` | overhead constante 64 B | congelado (M3) |
+| `PassDesc` | `render` | v1 | `target: RenderTarget`, `viewport: Viewport`, `load: LoadOp`, `store: StoreOp`, `clear: ClearValue` | ≤ 64 B | open (cierra en M8) |
+| `Vertex` | `render.cpu` | v1 | `position: [f32; 3]`, `color: [f32; 4]` | 28 B medidos (techo ≤ 32 B) | **congelado (M4)** |
+| `Fragment` | `render.cpu` | v1 | `x: u32`, `y: u32`, `depth: f32`, `color: [f32; 4]` | 28 B medidos (techo ≤ 32 B) | **congelado (M4)** |
+| `Framebuffer` | `render.cpu` | v1 | `color: ColorBuffer`, `depth: DepthBuffer` | overhead constante 56 B | congelado (M3) |
+
+| `ClipVertex` | `render.cpu` | v1 | 4 `f64` (32), `color: [f32; 3]` (12), `uv: [f32; 2]` (8), `normal: [f32; 3]` (12), `tangent: [f32; 3]` (12), `mask: u32` (4) | 80 B medidos | **congelado (M4)** |
+| `ClipPolygon` | `render.cpu` | v1 | `v: [ClipVertex; 9]`, `len: u8` | 728 B medidos (techo ≤ 728 B) | **congelado (M4)** |
+| `ShaderVertex` | `render.cpu` | v1 | `position: [f32; 3]` (12), `normal: [f32; 3]` (12), `attrs: [[f32; 4]; 4]` (64), `mask: u32` (4) | 92 B medidos | open (cierra en M9) |
+| `DrawState` | `render.cpu` | v1 | viewport (16), winding (1), cull (1), 2 `bool`, alpha/blend (2), `ShadeMaterial` (48), `Lighting` (32), `BaseColorMap` (24), `row_origin: u32` | ≤ 160 B medidos | open (cierra en M9) |
+| `DrawStats` | `render.cpu` | v1 | 7 `u64` | 56 B medidos | **congelado (M4)** |
+| `SamplerState` | `render.cpu` | v1 | `wrap_u`, `wrap_v`, `mag_filter`, `min_filter` (1 B cada uno), `mip_filter: bool`, `lod: f32` | 12 B medidos | **congelado (M4)** |
+| `SceneStats` | `render.cpu` | v1 | 8 `u64` | 64 B medidos | **congelado (M4)** |
+| `Plane` | `render` | v1 | `n: [f32; 3]`, `d: f32` | 16 B medidos | **congelado (M4)** |
+| `Frustum` | `render` | v1 | `planes: [Plane; 6]` | 96 B medidos | **congelado (M4)** |
+| `CullStats` | `render` | v1 | 5 `u64` | 40 B medidos | **congelado (M4)** |
+| `RenderList` | `render` | v1 | `scene: u64`, `items: Vec<DrawItem>`, scratch retenido | ≤ 128 B medidos | open (cierra en M10) |
 
 Si el layout final no cabe en el techo, se decide por escrito (empaquetar ids,
 mover un campo a un store lateral) y no se recorta una feature en silencio. El

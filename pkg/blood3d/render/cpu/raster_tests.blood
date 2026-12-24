@@ -7,7 +7,7 @@ priv fn white() -> [f32; 4] { [1.0f32, 1.0f32, 1.0f32, 1.0f32] }
 ///
 /// The inverse of `shade_vertex` for the tests: window `(0,0)` is NDC `(-1, 1)`
 /// and window `(w,h)` is NDC `(1,-1)` on a `w` x `h` viewport.
-priv fn window_vertex(wx: f64, wy: f64, w: f64, h: f64, color: [f32; 4], z: f32) -> Vertex {
+priv fn test_window_vertex(wx: f64, wy: f64, w: f64, h: f64, color: [f32; 4], z: f32) -> Vertex {
     Vertex {
         position: [
             ((wx / w) * 2.0f64 - 1.0f64).to_f32(),
@@ -45,12 +45,12 @@ priv fn mask_count(mask: [u8]) -> u64 {
 test "raster: the top-left anchor splits a 4x4 square into 10 and 6 pixels" {
     let white4 = white()
     // Square [0,4]^2 in a 4x4 viewport, split by the diagonal (0,0)-(4,4).
-    let a0 = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
-    let a1 = window_vertex(4.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
-    let a2 = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
-    let b0 = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
-    let b1 = window_vertex(0.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
-    let b2 = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let a0 = test_window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let a1 = test_window_vertex(4.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let a2 = test_window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b0 = test_window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b1 = test_window_vertex(0.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
+    let b2 = test_window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white4, 0.5f32)
     let mask_a = mask_of(4u32, 4u32, a0, a1, a2)?
     let mask_b = mask_of(4u32, 4u32, b0, b1, b2)?
     assert mask_count(mask_a) == 10u64
@@ -70,15 +70,15 @@ test "raster: is_top_left takes the top and left edges and nothing else" {
 }
 
 test "raster: a degenerate triangle shades nothing" {
-    let v = window_vertex(1.0f64, 1.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
-    let v2 = window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let v = test_window_vertex(1.0f64, 1.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let v2 = test_window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
     let mask = mask_of(4u32, 4u32, v, v, v2)?
     assert mask_count(mask) == 0u64
     let mask2 = mask_of(4u32, 4u32, v, v2, v)?
     assert mask_count(mask2) == 0u64
     // Three colinear vertices are also degenerate.
-    let mid = window_vertex(2.0f64, 2.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
-    let far = window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let mid = test_window_vertex(2.0f64, 2.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let far = test_window_vertex(3.0f64, 3.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
     let mask3 = mask_of(4u32, 4u32, v, mid, far)?
     assert mask_count(mask3) == 0u64
 }
@@ -106,8 +106,8 @@ test "raster: snap_subpixel rounds half away from zero and clamps" {
 test "raster: an infinite vertex rejects the whole triangle" {
     let nan = std.f32.from_bits(0x7FC0_0000u32)
     let inf = std.f32.from_bits(0x7F80_0000u32)
-    let sane = window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
-    let far = window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let sane = test_window_vertex(0.0f64, 0.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
+    let far = test_window_vertex(4.0f64, 4.0f64, 4.0f64, 4.0f64, white(), 0.5f32)
     let bad_nan = Vertex { position: [nan, 0.0f32, 0.5f32], color: white() }
     let bad_inf = Vertex { position: [0.0f32, inf, 0.5f32], color: white() }
     assert mask_count(mask_of(4u32, 4u32, bad_nan, sane, far)?) == 0u64

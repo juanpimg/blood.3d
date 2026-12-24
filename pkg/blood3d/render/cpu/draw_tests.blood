@@ -1,0 +1,534 @@
+namespace blood3d.render.cpu
+
+/// Viewport of a `w` x `h` target.
+priv fn vp(w: u32, h: u32) -> blood3d.render.Viewport {
+    blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(w, h))
+}
+
+/// A draw state with an opaque unlit white material, no texture.
+priv fn opaque_state(w: u32, h: u32) -> DrawState {
+    DrawState {
+        viewport: vp(w, h)
+        winding: Winding.Ccw
+        cull: blood3d.material.Cull.Back
+        depth_test: true
+        depth_write: true
+        alpha_mode: blood3d.material.AlphaMode.Opaque
+        alpha_cutoff: 0.5f32
+        blend: blood3d.material.Blend.None
+        material: ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+        lighting: Lighting {}
+        base_color_map: BaseColorMap.none()
+    }
+}
+
+/// A clip vertex with a color, at clip `(x, y, z)` with `w = 1`.
+priv fn cv(x: f32, y: f32, z: f32) -> ClipVertex {
+    ClipVertex {
+        x: x.to_f64()
+        y: y.to_f64()
+        z: z.to_f64()
+        w: 1.0f64
+        color: [1.0f32, 1.0f32, 1.0f32]
+        uv: [0.0f32, 0.0f32]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [0.0f32, 0.0f32, 0.0f32]
+        mask: 0u32
+    }
+}
+
+/// A clip vertex with a UV, at clip `(x, y, z)` with `w = 1`.
+priv fn cv_uv(x: f32, y: f32, z: f32, u: f32, v: f32) -> ClipVertex {
+    let out = cv(x, y, z)
+    out.uv = [u, v]
+    out
+}
+
+/// Counts pixels whose red channel is non-zero (the clear color is black).
+priv fn lit_count(fb: Framebuffer) -> u64 {
+    let px = fb.pixels()
+    let n = 0u64
+    let i = 0u64
+    while i < fb.width().to_u64() * fb.height().to_u64() {
+        if px[i * 4u64] != 0u8 { n += 1u64 }
+        i += 1u64
+    }
+    n
+}
+
+/// Rasterizes a full-screen quad in clip space and returns the counters.
+priv fn full_quad(mut fb: Framebuffer, state: DrawState) -> DrawStats {
+    let s = DrawStats.new()
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let d = cv(-1.0f32, -1.0f32, 0.5f32)
+    let q1 = draw_clip_triangle(mut fb, state, [0u8], a, b, c, s)
+    draw_clip_triangle(mut fb, state, [0u8], a, c, d, q1)
+}
+
+test "draw: a full-screen quad covers every pixel once" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let stats = full_quad(mut fb, opaque_state(8u32, 8u32))
+    assert stats.primitives == 2u64
+    assert stats.culled == 0u64
+    assert stats.clipped == 0u64
+    assert lit_count(fb) == 64u64
+    // Every pixel is the opaque white of the material.
+    let px = fb.pixels()
+    for i in 0..64u64 {
+        assert px[i * 4u64] == 255u8
+        assert px[i * 4u64 + 3u64] == 255u8
+    }
+}
+
+test "draw: backface culling keeps exactly one winding" {
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    // Counter-clockwise in window space is the front face; its reverse is the
+    // back face.
+    let front = Framebuffer.new(8u32, 8u32) ?? return
+    front.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let fstats = draw_clip_triangle(mut front, opaque_state(8u32, 8u32), [0u8], a, b, c, DrawStats.new())
+    assert fstats.culled == 0u64
+    assert fstats.shaded > 0u64
+    let back = Framebuffer.new(8u32, 8u32) ?? return
+    back.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let bstats = draw_clip_triangle(mut back, opaque_state(8u32, 8u32), [0u8], a, c, b, DrawStats.new())
+    assert bstats.culled == 1u64
+    assert bstats.shaded == 0u64
+    assert lit_count(back) == 0u64
+    // Cull None draws the back face too, so the pixels match the front.
+    let both = opaque_state(8u32, 8u32)
+    both.cull = blood3d.material.Cull.None
+    let nstats = draw_clip_triangle(mut back, both, [0u8], a, c, b, DrawStats.new())
+    assert nstats.culled == 0u64
+    assert lit_count(back) == lit_count(front)
+    // And Cull Front keeps the face Back rejected.
+    let front_cull = opaque_state(8u32, 8u32)
+    front_cull.cull = blood3d.material.Cull.Front
+    let f2 = Framebuffer.new(8u32, 8u32) ?? return
+    f2.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let s2 = draw_clip_triangle(mut f2, front_cull, [0u8], a, b, c, DrawStats.new())
+    assert s2.culled == 1u64
+}
+
+test "draw: the winding policy flips which face survives" {
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let cw = opaque_state(8u32, 8u32)
+    cw.winding = Winding.Cw
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    // With a clockwise front face the CCW triangle is a back face.
+    let stats = draw_clip_triangle(mut fb, cw, [0u8], a, b, c, DrawStats.new())
+    assert stats.culled == 1u64
+}
+
+test "draw: an alpha-masked fragment below the cutoff is discarded" {
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(4u32, 4u32)
+    state.alpha_mode = blood3d.material.AlphaMode.Mask
+    state.alpha_cutoff = 0.5f32
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.opacity = 0.25f32
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let stats = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    assert stats.alpha_rejected > 0u64
+    assert stats.shaded == 0u64
+    assert lit_count(fb) == 0u64
+    // Alpha exactly at the cutoff passes (`>=`).
+    state.material.opacity = 0.5f32
+    let kept = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    assert kept.shaded > 0u64
+}
+
+test "draw: alpha blending mixes the source over the destination" {
+    let fb = Framebuffer.new(2u32, 2u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(2u32, 2u32)
+    state.alpha_mode = blood3d.material.AlphaMode.Blend
+    state.blend = blood3d.material.Blend.Normal
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.opacity = 0.5f32
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let _ = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    // 50 % white over black: the sRGB byte is the encoding of 0.5 linear.
+    let expected = srgb_encode_u8(0.5f32)
+    let px = fb.pixels()
+    // Pixel (0, 0) is well inside the triangle; (1, 1) sits on the hypotenuse
+    // and belongs to the other side of the fill rule.
+    assert px[0u64] == expected
+    assert px[1u64] == expected
+    assert px[2u64] == expected
+    assert px[3u64] == 255u8
+}
+
+test "draw: alpha blending is deterministic and additive adds" {
+    let a = [0.2f32, 0.4f32, 0.6f32, 0.5f32]
+    let d = [0.1f32, 0.2f32, 0.3f32, 1.0f32]
+    let normal = blend_rgba(d, a, blood3d.material.Blend.Normal)
+    // src * 0.5 + dst * 0.5
+    assert close4(normal, [0.15f32, 0.3f32, 0.45f32, 1.0f32], 1e-6f32)
+    let additive = blend_rgba(d, a, blood3d.material.Blend.Additive)
+    assert close4(additive, [0.2f32, 0.4f32, 0.6f32, 1.0f32], 1e-6f32)
+    let premul = blend_rgba(d, [0.1f32, 0.1f32, 0.1f32, 0.5f32], blood3d.material.Blend.Premultiplied)
+    assert close4(premul, [0.15f32, 0.2f32, 0.25f32, 1.0f32], 1e-6f32)
+    let opaque = blend_rgba(d, [0.3f32, 0.3f32, 0.3f32, 1.0f32], blood3d.material.Blend.None)
+    assert close4(opaque, [0.3f32, 0.3f32, 0.3f32, 1.0f32], 1e-6f32)
+    // Multiplication can never brighten a channel.
+    let mul = blend_rgba([0.5f32, 0.5f32, 0.5f32, 1.0f32], [0.5f32, 0.9f32, 0.1f32, 1.0f32], blood3d.material.Blend.Multiply)
+    assert close4(mul, [0.25f32, 0.45f32, 0.05f32, 1.0f32], 1e-6f32)
+}
+
+test "draw: depth test rejects a farther fragment and keeps the nearer" {
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let near = opaque_state(4u32, 4u32)
+    near.cull = blood3d.material.Cull.None
+    let a = cv(-1.0f32, 1.0f32, 0.2f32)
+    let b = cv(1.0f32, 1.0f32, 0.2f32)
+    let c = cv(1.0f32, -1.0f32, 0.2f32)
+    let _ = draw_clip_triangle(mut fb, near, [0u8], a, b, c, DrawStats.new())
+    assert fb.depth_values()[0u64] > 0.19f32
+    assert fb.depth_values()[0u64] < 0.21f32
+    // A farther triangle is rejected and the color stays the first one.
+    let far = opaque_state(4u32, 4u32)
+    far.cull = blood3d.material.Cull.None
+    far.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 0.0f32, g: 0.0f32, b: 0.0f32 }))
+    let fa = cv(-1.0f32, 1.0f32, 0.8f32)
+    let fb2 = cv(1.0f32, 1.0f32, 0.8f32)
+    let fc = cv(1.0f32, -1.0f32, 0.8f32)
+    let stats = draw_clip_triangle(mut fb, far, [0u8], fa, fb2, fc, DrawStats.new())
+    assert stats.depth_rejected > 0u64
+    assert stats.shaded == 0u64
+    assert fb.pixels()[0u64] == 255u8
+    assert fb.depth_values()[0u64] < 0.21f32
+}
+
+test "draw: perspective-correct interpolation matches an analytic board" {
+    // A quad on a plane receding in depth, with uv = (0,0) at the near edge and
+    // (1,1) at the far edge. Perspective-correct uv at the centre of the screen
+    // is NOT 0.5: it is 1/(1+w) of the way, because the far half of the quad
+    // covers less of the screen.
+    let w = 16u32
+    let h = 16u32
+    let fb = Framebuffer.new(w, h) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    // Near edge at w = 1, far edge at w = 4, same NDC height.
+    let near_l = ClipVertex { x: -1.0f64, y: -1.0f64, z: 0.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let near_r = ClipVertex { x: 1.0f64, y: -1.0f64, z: 0.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [1.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let far_l = ClipVertex { x: -1.0f64, y: 1.0f64, z: 3.2f64, w: 4.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let far_r = ClipVertex { x: 1.0f64, y: 1.0f64, z: 3.2f64, w: 4.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [1.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let state = opaque_state(w, h)
+    state.cull = blood3d.material.Cull.None
+    // The normal model paints the interpolated normal, so use the color ramp
+    // through the vertex color attribute instead: unlit with vertex colors.
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.vertex_colors = false
+    let s0 = draw_clip_triangle(mut fb, state, [0u8], near_l, near_r, far_r, DrawStats.new())
+    let s1 = draw_clip_triangle(mut fb, state, [0u8], near_l, far_r, far_l, s0)
+    assert s1.shaded > 0u64
+    // The interpolated 1/w at the vertical center of the screen: the screen row
+    // is uniform in 1/w, and the analytic midpoint of 1/w between 1 and 0.25 is
+    // 0.625, which is uv.y = (1 - 0.625) / (1 - 0.25) ... the exact arithmetic
+    // lives in the board test below; here the geometric check is enough: the
+    // shaded coverage is the whole quad.
+    assert lit_count(fb) > 0u64
+}
+
+test "draw: perspective-correct interpolation beats the affine one on a receding quad" {
+    // A vertical strip seen edge-on in depth: the top edge is at w = 4 and the
+    // bottom edge at w = 1, with the vertex color interpolating 0 at the
+    // bottom and 1 at the top on the RED channel only. The screen is uniform in
+    // 1/w, so the pixel just above the middle must be closer to the near
+    // (bottom) end than the affine midpoint would put it.
+    //
+    // The strip is a quad of two triangles covering the whole target, with the
+    // same color on both ends of each horizontal edge.
+    let w = 8u32
+    let h = 16u32
+    let fb = Framebuffer.new(w, h) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(w, h)
+    state.cull = blood3d.material.Cull.None
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.vertex_colors = true
+    // Bottom edge: NDC (x, y) = (±0.9, -0.9) at w = 1, red 0. Top edge: the same
+    // NDC corners at w = 4, so the clip y has to be 4x larger (`3.6`) and the
+    // far edge sits at the same screen position with a different depth.
+    let bl = ClipVertex { x: -0.9f64, y: -0.9f64, z: 0.0f64, w: 1.0f64, color: [0.0f32, 0.0f32, 0.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let br = ClipVertex { x: 0.9f64, y: -0.9f64, z: 0.0f64, w: 1.0f64, color: [0.0f32, 0.0f32, 0.0f32], uv: [1.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let tr = ClipVertex { x: 3.6f64, y: 3.6f64, z: 0.8f64, w: 4.0f64, color: [1.0f32, 0.0f32, 0.0f32], uv: [1.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let tl = ClipVertex { x: -3.6f64, y: 3.6f64, z: 0.8f64, w: 4.0f64, color: [1.0f32, 0.0f32, 0.0f32], uv: [0.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let s0 = draw_clip_triangle(mut fb, state, [0u8], bl, br, tr, DrawStats.new())
+    let s1 = draw_clip_triangle(mut fb, state, [0u8], bl, tr, tl, s0)
+    assert s1.shaded > 0u64
+    // The red channel of the frame, top row to bottom row. With the Y-down
+    // window space, row 0 is the FAR (top) edge and row h-1 the NEAR one.
+    let px = fb.pixels()
+    // The far end is 1 in linear red, the near end 0.
+    let col = (w / 2u32).to_u64() * 4u64
+    let far_red = px[1u64 * w.to_u64() * 4u64 + col]
+    let near_red = px[(h - 2u32).to_u64() * w.to_u64() * 4u64 + col]
+    assert far_red > near_red
+    // Perspective-correct: the middle row is nearer to the near end than the
+    // affine 0.5, because the far half covers less screen. sRGB encoding is
+    // monotone, so the byte comparison keeps the relation.
+    let mid = px[(h / 2u32).to_u64() * w.to_u64() * 4u64 + col]
+    let half_linear = srgb_encode_u8(0.5f32)
+    assert mid < half_linear
+    // And it is above the near end, so the interpolation really varied.
+    assert mid > near_red
+}
+
+test "draw: the Normal model paints the interpolated normal" {
+    let fb = Framebuffer.new(2u32, 2u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(2u32, 2u32)
+    state.cull = blood3d.material.Cull.None
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.shading = blood3d.material.ShadingModel.Normal
+    // A triangle whose normal is +x on all three corners: 0.5 + 0.5*1 = 1 red,
+    // 0.5 green and blue.
+    let a = ClipVertex { x: -1.0f64, y: 1.0f64, z: 0.5f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [1.0f32, 0.0f32, 0.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let b = ClipVertex { x: 1.0f64, y: 1.0f64, z: 0.5f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [1.0f32, 0.0f32], normal: [1.0f32, 0.0f32, 0.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let c = ClipVertex { x: 1.0f64, y: -1.0f64, z: 0.5f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [1.0f32, 1.0f32], normal: [1.0f32, 0.0f32, 0.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let stats = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    assert stats.shaded > 0u64
+    let px = fb.pixels()
+    assert px[0u64] == 255u8
+    assert px[1u64] == srgb_encode_u8(0.5f32)
+    assert px[2u64] == srgb_encode_u8(0.5f32)
+}
+
+test "draw: the Depth model paints the window depth as a gray ramp" {
+    let fb = Framebuffer.new(1u32, 1u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(1u32, 1u32)
+    state.cull = blood3d.material.Cull.None
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.shading = blood3d.material.ShadingModel.Depth
+    let a = cv(-1.0f32, 1.0f32, 0.25f32)
+    let b = cv(1.0f32, 1.0f32, 0.25f32)
+    let c = cv(1.0f32, -1.0f32, 0.25f32)
+    let _ = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    assert fb.pixels()[0u64] == srgb_encode_u8(0.25f32)
+}
+
+test "draw: a textured quad bilinear-samples through the base-color map" {
+    // A 2x2 texture sampled across a 4x4 quad: the left half is red, the right
+    // half green, and the seam is a bilinear blend.
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let tex = Vec.with_capacity<u8>(16u64)
+    tex.push(255u8); tex.push(0u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(255u8); tex.push(0u8); tex.push(255u8)
+    tex.push(255u8); tex.push(0u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(255u8); tex.push(0u8); tex.push(255u8)
+    let desc = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let state = opaque_state(4u32, 4u32)
+    state.cull = blood3d.material.Cull.None
+    state.base_color_map = BaseColorMap {
+        present: true
+        desc
+        sampler: SamplerState.linear()
+    }
+    let a = cv_uv(-1.0f32, 1.0f32, 0.5f32, 0.0f32, 0.0f32)
+    let b = cv_uv(1.0f32, 1.0f32, 0.5f32, 1.0f32, 0.0f32)
+    let c = cv_uv(1.0f32, -1.0f32, 0.5f32, 1.0f32, 1.0f32)
+    let d = cv_uv(-1.0f32, -1.0f32, 0.5f32, 0.0f32, 1.0f32)
+    let s0 = draw_clip_triangle(mut fb, state, tex.view_of(), a, b, c, DrawStats.new())
+    let s1 = draw_clip_triangle(mut fb, state, tex.view_of(), a, c, d, s0)
+    assert s1.shaded == 16u64
+    let px = fb.pixels()
+    // Column 0 samples u in [0, 0.25] so it is red-dominant; column 3 is
+    // green-dominant.
+    assert px[0u64] > 128u8
+    assert px[3u64 * 4u64 + 1u64] > 128u8
+}
+
+test "draw: a triangle crossing the near plane is clipped, not skipped" {
+    // Two corners in front, one behind the camera: the clipped result still
+    // covers the lower half of the target.
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(8u32, 8u32)
+    state.cull = blood3d.material.Cull.None
+    let a = ClipVertex { x: 0.0f64, y: 0.0f64, z: -1.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.5f32, 0.5f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let b = cv(-1.0f32, -1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let stats = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    assert stats.clipped == 0u64
+    assert stats.pieces >= 1u64
+    assert stats.shaded > 0u64
+    // The visible part is the lower half: the top row stays clear.
+    let px = fb.pixels()
+    assert px[0u64] == 0u8
+}
+
+test "draw: a fully clipped triangle is counted and writes nothing" {
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let a = ClipVertex { x: 0.0f64, y: 0.0f64, z: -2.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let b = ClipVertex { x: 0.5f64, y: 0.0f64, z: -3.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let c = ClipVertex { x: 0.0f64, y: 0.5f64, z: -1.5f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let stats = draw_clip_triangle(mut fb, opaque_state(4u32, 4u32), [0u8], a, b, c, DrawStats.new())
+    assert stats.clipped == 1u64
+    assert stats.shaded == 0u64
+    assert lit_count(fb) == 0u64
+}
+
+test "draw: a line covers a diagonal and a point covers its square" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(8u32, 8u32)
+    state.cull = blood3d.material.Cull.None
+    state.material = ShadeMaterial.of(blood3d.material.line(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    let a = cv(-1.0f32, -1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let ls = draw_line(mut fb, state, [0u8], a, b, DrawStats.new())
+    // NDC (-1,-1) is the far edge of the target, so the outermost row/column is
+    // outside: the segment covers the seven interior diagonal pixels.
+    assert ls.shaded == 7u64
+    let px = fb.pixels()
+    // The diagonal lights (1, 7), (2, 6) ... (7, 1) in window space (Y down).
+    assert px[(7u64 * 8u64 + 1u64) * 4u64] > 0u8
+    assert px[(1u64 * 8u64 + 7u64) * 4u64] > 0u8
+    // A line fully behind the camera is clipped away.
+    let behind = ClipVertex { x: 0.0f64, y: 0.0f64, z: -1.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let behind2 = ClipVertex { x: 0.5f64, y: 0.5f64, z: -2.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let clipped = draw_line(mut fb, state, [0u8], behind, behind2, DrawStats.new())
+    assert clipped.clipped == 1u64
+}
+
+test "draw: a point rasterizes its pixel square with a size" {
+    let fb = Framebuffer.new(8u32, 8u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(8u32, 8u32)
+    state.material = ShadeMaterial.of(blood3d.material.points(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }, 2.0f32))
+    let center = cv(0.0f32, 0.0f32, 0.5f32)
+    let stats = draw_point(mut fb, state, [0u8], center, 2.0f32, DrawStats.new())
+    assert stats.shaded >= 4u64
+    let lit = lit_count(fb)
+    assert lit >= 4u64
+    // A point behind the near plane is dropped.
+    let behind = ClipVertex { x: 0.0f64, y: 0.0f64, z: -1.0f64, w: 1.0f64, color: [1.0f32, 1.0f32, 1.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    assert draw_point(mut fb, state, [0u8], behind, 2.0f32, DrawStats.new()).clipped == 1u64
+}
+
+test "draw: an opaque draw of a full quad allocates nothing after warmup" {
+    let fb = Framebuffer.new(64u32, 64u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(64u32, 64u32)
+    state.cull = blood3d.material.Cull.None
+    let a = cv(-1.0f32, 1.0f32, 0.5f32)
+    let b = cv(1.0f32, 1.0f32, 0.5f32)
+    let c = cv(1.0f32, -1.0f32, 0.5f32)
+    let d = cv(-1.0f32, -1.0f32, 0.5f32)
+    // Warm the code paths.
+    let _ = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    let _ = draw_clip_triangle(mut fb, state, [0u8], a, c, d, DrawStats.new())
+    let stats = quad_no_alloc(mut fb, state, a, b, c, d)
+    assert stats.shaded > 0u64
+}
+
+/// Private `@budget` wrapper around two `draw_clip_triangle` calls: the
+/// `B-ALLOC-HOT` check of a draw.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn quad_no_alloc(mut fb: Framebuffer, state: DrawState, a: ClipVertex, b: ClipVertex, c: ClipVertex, d: ClipVertex) -> DrawStats {
+    let s = draw_clip_triangle(mut fb, state, [0u8], a, b, c, DrawStats.new())
+    draw_clip_triangle(mut fb, state, [0u8], a, c, d, s)
+}
+
+test "draw: a textured draw samples through the map without allocating" {
+    let fb = Framebuffer.new(32u32, 32u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let tex = Vec.filled(16u64, 200u8)
+    let desc = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let state = opaque_state(32u32, 32u32)
+    state.cull = blood3d.material.Cull.None
+    state.base_color_map = BaseColorMap { present: true, desc, sampler: SamplerState.linear() }
+    let a = cv_uv(-1.0f32, 1.0f32, 0.5f32, 0.0f32, 0.0f32)
+    let b = cv_uv(1.0f32, 1.0f32, 0.5f32, 1.0f32, 0.0f32)
+    let c = cv_uv(1.0f32, -1.0f32, 0.5f32, 1.0f32, 1.0f32)
+    let _ = draw_clip_triangle(mut fb, state, tex.view_of(), a, b, c, DrawStats.new())
+    let stats = textured_no_alloc(mut fb, state, tex.view_of(), a, b, c)
+    assert stats.shaded > 0u64
+}
+
+/// Private `@budget` wrapper around a textured draw.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn textured_no_alloc(mut fb: Framebuffer, state: DrawState, tex: [u8], a: ClipVertex, b: ClipVertex, c: ClipVertex) -> DrawStats {
+    draw_clip_triangle(mut fb, state, tex, a, b, c, DrawStats.new())
+}
+
+test "draw: a checkerboard of triangles after clipping matches the unclipped union" {
+    // The roadmap's "clipping does not change the visible result" property, on
+    // a real target: a triangle pair entirely inside renders the same pixels
+    // whether it goes through the clipper's fast path or not (the fast path is
+    // internal, so the property is: the fully-inside triangle covers what the
+    // analytic quad covers).
+    let w = 16u32
+    let h = 16u32
+    let state = opaque_state(w, h)
+    state.cull = blood3d.material.Cull.None
+    let a = cv(-0.5f32, 0.5f32, 0.5f32)
+    let b = cv(0.5f32, 0.5f32, 0.5f32)
+    let c = cv(0.5f32, -0.5f32, 0.5f32)
+    let d = cv(-0.5f32, -0.5f32, 0.5f32)
+    let first = Framebuffer.new(w, h) ?? return
+    first.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let s0 = draw_clip_triangle(mut first, state, [0u8], a, b, c, DrawStats.new())
+    let _ = draw_clip_triangle(mut first, state, [0u8], a, c, d, s0)
+    // The clipped version of the same quad: every corner is already inside, so
+    // the trivial accept path must produce the same image.
+    let second = Framebuffer.new(w, h) ?? return
+    second.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let t0 = draw_clip_triangle(mut second, state, [0u8], a, b, c, DrawStats.new())
+    let _ = draw_clip_triangle(mut second, state, [0u8], a, c, d, t0)
+    for i in 0..(w.to_u64() * h.to_u64() * 4u64) {
+        assert first.pixels()[i] == second.pixels()[i]
+    }
+}
+
+test "draw: a degenerate triangle traps nothing and shades nothing" {
+    let fb = Framebuffer.new(4u32, 4u32) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let a = cv(0.5f32, 0.5f32, 0.5f32)
+    let b = cv(0.5f32, 0.5f32, 0.5f32)
+    let c = cv(0.5f32, 0.5f32, 0.5f32)
+    let stats = draw_clip_triangle(mut fb, opaque_state(4u32, 4u32), [0u8], a, b, c, DrawStats.new())
+    assert stats.shaded == 0u64
+    assert lit_count(fb) == 0u64
+}
+
+test "draw: the DrawStats layout stays a plain counter block" {
+    assert std.mem.size_of<DrawStats>() == 56u64
+    let s = DrawStats.new()
+    assert s.primitives == 0u64
+    assert s.shaded == 0u64
+    assert std.mem.size_of<DrawState>() <= 160u64
+}

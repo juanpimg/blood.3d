@@ -1,126 +1,202 @@
 namespace blood3d.debug
 
-/// A line segment in world space: the unit every debug helper emits.
+/// A line list built in object space: the data a `GridHelper` or an
+/// `AxesHelper` produces.
 ///
-/// Helpers never touch the renderer or the scene graph. They produce plain
-/// line vertex arrays, so a caller can feed them to any backend (CPU now, GPU
-/// later) and a test can assert on the numbers with no GPU at all.
-@derive(Copy, Eq)
-pub struct Segment {
-    /// Start of the segment.
-    pub a: math.Vec3
-    /// End of the segment.
-    pub b: math.Vec3
-    /// Linear RGBA colour in `[0, 1]`.
-    pub color: math.Vec4
+/// It is pure data — a vertex array of `(position, color)` pairs and an index
+/// buffer of `Lines` topology — so the helper never touches a renderer and a
+/// test can assert its vertices without a GPU.
+pub struct LineGeometry {
+    /// Geometry with `VertexLayout.line()`: position `f32x3` and color `f32x4`.
+    pub geometry: blood3d.geometry.Geometry
 }
 
-/// The default helper grey (`three.js` uses `0x444444` for its grid).
-pub const GRID_COLOR: math.Vec4 = math.Vec4 { x: 0.27, y: 0.27, z: 0.27, w: 1.0 }
-/// Red X axis colour.
-pub const AXIS_X_COLOR: math.Vec4 = math.Vec4 { x: 1.0, y: 0.0, z: 0.0, w: 1.0 }
-/// Green Y axis colour.
-pub const AXIS_Y_COLOR: math.Vec4 = math.Vec4 { x: 0.0, y: 1.0, z: 0.0, w: 1.0 }
-/// Blue Z axis colour.
-pub const AXIS_Z_COLOR: math.Vec4 = math.Vec4 { x: 0.0, y: 0.0, z: 1.0, w: 1.0 }
+/// The vertex stride of a debug line: position `f32x3` at 0 and color
+/// `f32x4` at 12, 28 bytes.
+pub const LINE_STRIDE: u32 = 28u32
 
-/// Number of segments an axes helper produces (three per axis).
-pub const AXES_SEGMENTS: u64 = 3u64
-
-/// Appends a segment to `out`.
-fn push_segment(mut out: Vec<Segment>, a: math.Vec3, b: math.Vec3, color: math.Vec4) {
-    out.push(Segment { a, b, color })
-}
-
-/// Three segments along `+X`, `+Y` and `+Z` from the origin, of `size` length.
+/// The declarative layout of a debug line.
 ///
-/// Same shape as `three.AxesHelper`: three lines in red, green and blue.
-pub fn axes(mut out: Vec<Segment>, size: f32) -> u64 {
-    let s = if finite(size) && size > 0.0 { size } else { 1.0 }
-    let o = math.Vec3.ZERO
-    push_segment(mut out, o, math.Vec3.new(s, 0.0, 0.0), AXIS_X_COLOR)
-    push_segment(mut out, o, math.Vec3.new(0.0, s, 0.0), AXIS_Y_COLOR)
-    push_segment(mut out, o, math.Vec3.new(0.0, 0.0, s), AXIS_Z_COLOR)
-    AXES_SEGMENTS
+/// The two attributes always fit the 28-byte stride, so the only failure a call
+/// can observe is a `LayoutMismatch` from a corrupted `LINE_STRIDE`.
+pub fn line_layout() -> blood3d.geometry.VertexLayout fails { blood3d.geometry.GeometryError } {
+    let l = blood3d.geometry.VertexLayout.new(LINE_STRIDE)
+    l.push(blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Position
+        format: blood3d.geometry.VertexFormat.F32x3
+        offset: 0u32
+        shader_location: 0u32
+    })?
+    l.push(blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Color
+        format: blood3d.geometry.VertexFormat.F32x4
+        offset: 12u32
+        shader_location: 1u32
+    })?
+    l
 }
 
-/// True when `v` is a finite `f32`.
-fn finite(v: f32) -> bool {
-    v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY
+/// The 28 bytes of one debug line vertex.
+pub fn line_vertex(p: math.Vec3, c: blood3d.material.Color) -> [u8; 28] {
+    let out = [0u8; 28]
+    blood3d.geometry.write_f32(mut out, 0u64, p.x)
+    blood3d.geometry.write_f32(mut out, 4u64, p.y)
+    blood3d.geometry.write_f32(mut out, 8u64, p.z)
+    blood3d.geometry.write_f32(mut out, 12u64, c.r)
+    blood3d.geometry.write_f32(mut out, 16u64, c.g)
+    blood3d.geometry.write_f32(mut out, 20u64, c.b)
+    blood3d.geometry.write_f32(mut out, 24u64, 1.0f32)
+    out
 }
 
-/// A square grid on the XZ plane, `size` units wide with `divisions` cells per
-/// side: `2 * (divisions + 1)` segments, the same topology as `GridHelper`.
+/// A builder of line geometry: `line(a, b, color)` appends a segment and
+/// `build` returns the `Lines` geometry.
 ///
-/// `divisions` is clamped to `[1, 1024]` so a typo cannot request a billion
-/// segments.
-pub fn grid(mut out: Vec<Segment>, size: f32, divisions: u32) -> u64 {
-    let s = if finite(size) && size > 0.0 { size } else { 10.0 }
-    let d = if divisions < 1u32 { 1u32 } else if divisions > 1024u32 { 1024u32 } else { divisions }
-    let half = s * 0.5
-    let step = s / d.to_f32()
-    let count = d
-    let i = 0u32
-    while i <= count {
-        i += 1u32
-        let k = -half + step * (i - 1u32).to_f32()
-        // Lines parallel to Z.
-        push_segment(mut out, math.Vec3.new(k, 0.0, -half), math.Vec3.new(k, 0.0, half), GRID_COLOR)
-        // Lines parallel to X.
-        push_segment(mut out, math.Vec3.new(-half, 0.0, k), math.Vec3.new(half, 0.0, k), GRID_COLOR)
+/// The builder keeps two parallel arrays, so it never binary-searches the
+/// vertex stream and a helper of `n` segments is exactly `2n` vertices and `2n`
+/// indices.
+pub struct LineBuilder {
+    data: Vec<u8>
+    indices: Vec<u32>
+    count: u32
+}
+
+/// An empty line builder.
+pub fn LineBuilder.new() -> LineBuilder {
+    LineBuilder { data: Vec.new<u8>(), indices: Vec.new<u32>(), count: 0u32 }
+}
+
+/// Appends the segment `a`-`b` with color `c`.
+pub fn LineBuilder.line(mut b: LineBuilder, a: math.Vec3, z: math.Vec3, c: blood3d.material.Color) {
+    let v0 = line_vertex(a, c)
+    let v1 = line_vertex(z, c)
+    b.data.push_bytes(v0)
+    b.data.push_bytes(v1)
+    b.indices.push(b.count)
+    b.indices.push(b.count + 1u32)
+    b.count += 2u32
+}
+
+/// Number of segments appended.
+pub fn LineBuilder.segments(b: LineBuilder) -> u64 { b.count.to_u64() / 2u64 }
+
+/// Number of vertices appended.
+pub fn LineBuilder.vertex_count(b: LineBuilder) -> u32 { b.count }
+
+/// Finishes the geometry: `Lines` topology, the debug layout and both buffers.
+///
+/// The builder only ever pushes vertices of `LINE_STRIDE` bytes and indices it
+/// issued itself, so a failure here means the geometry store rejected a value
+/// the builder considers valid and the caller must see it.
+pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let g = blood3d.geometry.Geometry.new(line_layout()?)
+    blood3d.geometry.Geometry.reserve(mut g, b.count, b.indices.len().to_u32())
+    let stride = LINE_STRIDE.to_u64()
+    let bytes = b.data.view_of()
+    let i = 0u64
+    while i < b.count.to_u64() {
+        let at = i * stride
+        g.push_vertex(bytes[at..at + stride])?
+        i += 1u64
     }
-    (count.to_u64() + 1u64) * 2u64
+    for idx in b.indices {
+        g.push_index(idx)?
+    }
+    blood3d.geometry.Geometry.set_topology(mut g, blood3d.geometry.Topology.Lines)
+    g
 }
 
-/// The twelve edges of `box` as segments in `color`.
+/// The two colors of a grid: the axis lines and the plain ones.
+@derive(Copy)
+pub struct GridColors {
+    /// Color of a line that is not an axis.
+    pub line: blood3d.material.Color = blood3d.material.Color { r: 0.35f32, g: 0.35f32, b: 0.35f32 }
+    /// Color of the two axis lines through the origin.
+    pub axis: blood3d.material.Color = blood3d.material.Color { r: 0.5f32, g: 0.5f32, b: 0.5f32 }
+}
+
+/// A square grid on the XZ plane, centred on the origin: three.js's
+/// `GridHelper`.
 ///
-/// Same shape as `three.Box3Helper`/`BoxHelper`: a wireframe AABB.
-pub fn box_edges(mut out: Vec<Segment>, box: math.Aabb, color: math.Vec4) -> u64 {
-    let mn = box.min
-    let mx = box.max
-    if !finite(mn.x) || !finite(mx.x) { return 0u64 }
-    // Eight corners.
-    let c0 = math.Vec3.new(mn.x, mn.y, mn.z)
-    let c1 = math.Vec3.new(mx.x, mn.y, mn.z)
-    let c2 = math.Vec3.new(mx.x, mn.y, mx.z)
-    let c3 = math.Vec3.new(mn.x, mn.y, mx.z)
-    let c4 = math.Vec3.new(mn.x, mx.y, mn.z)
-    let c5 = math.Vec3.new(mx.x, mx.y, mn.z)
-    let c6 = math.Vec3.new(mx.x, mx.y, mx.z)
-    let c7 = math.Vec3.new(mn.x, mx.y, mx.z)
-    // Bottom ring.
-    push_segment(mut out, c0, c1, color)
-    push_segment(mut out, c1, c2, color)
-    push_segment(mut out, c2, c3, color)
-    push_segment(mut out, c3, c0, color)
-    // Top ring.
-    push_segment(mut out, c4, c5, color)
-    push_segment(mut out, c5, c6, color)
-    push_segment(mut out, c6, c7, color)
-    push_segment(mut out, c7, c4, color)
-    // Verticals.
-    push_segment(mut out, c0, c4, color)
-    push_segment(mut out, c1, c5, color)
-    push_segment(mut out, c2, c6, color)
-    push_segment(mut out, c3, c7, color)
-    12u64
+/// `size` is the full width, `divisions` the number of cells per side (so
+/// `divisions + 1` lines per direction) and `y` the height the grid sits at.
+/// The two lines through the origin use `colors.axis`.
+pub fn grid(size: f32, divisions: u32, y: f32, colors: GridColors) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    if divisions == 0u32 || !(size > 0.0f32) { return b.build()? }
+    let half = size * 0.5f32
+    let step = size / divisions.to_f32()
+    let i = 0u32
+    while i <= divisions {
+        let at = -half + step * i.to_f32()
+        // The line parallel to Z at x = at, and the one parallel to X at z = at.
+        let z_axis = i == divisions / 2u32 && (divisions % 2u32) == 0u32
+        let cx = if z_axis { colors.axis } else { colors.line }
+        b.line(math.Vec3.new(at, y, -half), math.Vec3.new(at, y, half), cx)
+        let cz = if i == divisions / 2u32 && (divisions % 2u32) == 0u32 { colors.axis } else { colors.line }
+        b.line(math.Vec3.new(-half, y, at), math.Vec3.new(half, y, at), cz)
+        i += 1u32
+    }
+    b.build()?
 }
 
-/// A line from `origin` along `direction * length`, plus a two-segment arrow
-/// head, like `three.ArrowHelper`.
-pub fn arrow(mut out: Vec<Segment>, origin: math.Vec3, direction: math.Vec3,
-             length: f32, color: math.Vec4) -> u64 {
-    if !finite(length) || length <= 0.0 { return 0u64 }
-    let dir = direction.normalize_or_zero()
-    if dir == math.Vec3.ZERO { return 0u64 }
-    let tip = origin.add(dir.scale(length))
-    push_segment(mut out, origin, tip, color)
-    // Two short barbs, 20% of the length, tilted away from the shaft.
-    let head = length * 0.2
-    let side = if std.f32.abs(dir.y) < 0.9 { dir.cross(math.Vec3.Y) } else { dir.cross(math.Vec3.X) }
-    let s = side.normalize_or_zero().scale(head * 0.5)
-    let back = dir.scale(-head)
-    push_segment(mut out, tip, tip.add(back).add(s), color)
-    push_segment(mut out, tip, tip.add(back).sub(s), color)
-    3u64
+/// Three axis arrows from the origin: red +X, green +Y, blue +Z.
+///
+/// `length` is the arrow length; a negative or non-finite length produces an
+/// empty geometry instead of inverted lines.
+pub fn axes(length: f32) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    if !(length > 0.0f32) || !std.f32.is_finite(length) { return b.build()? }
+    let red = blood3d.material.Color { r: 1.0f32, g: 0.0f32, b: 0.0f32 }
+    let green = blood3d.material.Color { r: 0.0f32, g: 1.0f32, b: 0.0f32 }
+    let blue = blood3d.material.Color { r: 0.0f32, g: 0.0f32, b: 1.0f32 }
+    b.line(math.Vec3.ZERO, math.Vec3.new(length, 0.0f32, 0.0f32), red)
+    b.line(math.Vec3.ZERO, math.Vec3.new(0.0f32, length, 0.0f32), green)
+    b.line(math.Vec3.ZERO, math.Vec3.new(0.0f32, 0.0f32, length), blue)
+    b.build()?
+}
+
+/// The twelve edges of an axis-aligned box: the wireframe a `BoxHelper` draws.
+pub fn box_edges(half_extents: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let x = half_extents.x
+    let y = half_extents.y
+    let z = half_extents.z
+    if !(x >= 0.0f32) || !(y >= 0.0f32) || !(z >= 0.0f32) { return b.build()? }
+    // Bottom rectangle.
+    b.line(math.Vec3.new(-x, -y, -z), math.Vec3.new(x, -y, -z), color)
+    b.line(math.Vec3.new(x, -y, -z), math.Vec3.new(x, -y, z), color)
+    b.line(math.Vec3.new(x, -y, z), math.Vec3.new(-x, -y, z), color)
+    b.line(math.Vec3.new(-x, -y, z), math.Vec3.new(-x, -y, -z), color)
+    // Top rectangle.
+    b.line(math.Vec3.new(-x, y, -z), math.Vec3.new(x, y, -z), color)
+    b.line(math.Vec3.new(x, y, -z), math.Vec3.new(x, y, z), color)
+    b.line(math.Vec3.new(x, y, z), math.Vec3.new(-x, y, z), color)
+    b.line(math.Vec3.new(-x, y, z), math.Vec3.new(-x, y, -z), color)
+    // Four vertical posts.
+    b.line(math.Vec3.new(-x, -y, -z), math.Vec3.new(-x, y, -z), color)
+    b.line(math.Vec3.new(x, -y, -z), math.Vec3.new(x, y, -z), color)
+    b.line(math.Vec3.new(x, -y, z), math.Vec3.new(x, y, z), color)
+    b.line(math.Vec3.new(-x, -y, z), math.Vec3.new(-x, y, z), color)
+    b.build()?
+}
+
+/// An arrow `from` → `from + direction`: a shaft plus two barbs in the plane
+/// that contains `up`.
+pub fn arrow(from: math.Vec3, direction: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let len = direction.length()
+    if !(len > 0.0f32) || !std.f32.is_finite(len) { return b.build()? }
+    let tip = from.add(direction)
+    b.line(from, tip, color)
+    let dir = direction.scale(1.0f32 / len)
+    // Two barbs at 30 degrees from the shaft, on the two perpendicular axes
+    // with the largest components.
+    let up = if std.f32.abs(dir.y) < 0.9f32 { math.Vec3.Y } else { math.Vec3.X }
+    let side = dir.cross(up).normalize_or_zero()
+    let other = dir.cross(side).normalize_or_zero()
+    let barb = len * 0.25f32
+    b.line(tip, tip.sub(dir.scale(barb)).add(side.scale(barb * 0.5f32)), color)
+    b.line(tip, tip.sub(dir.scale(barb)).add(other.scale(barb * 0.5f32)), color)
+    b.build()?
 }

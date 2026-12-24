@@ -24,6 +24,11 @@ ya posee (`CoreError.describe`).
 | B3D-0007 | `SceneError.WouldCycle` | El reparent/attach crearía un ciclo. | Elige un padre fuera del subárbol del nodo. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
 | B3D-0008 | `SceneError.DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. | Usa escala distinta de 0 y finita. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
 | B3D-0009 | `SceneError.RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. | Crea un hijo o cierra la escena con `Scene.close`. | M1 | `pkg/blood3d/scene/error_tests.blood` · `error: every scene code has a stable B3D id` |
+| B3D-0024 | `GeometryError.LayoutMismatch` | Un vértice empujado no tiene el stride del layout, o se fusionaron geometrías con layouts distintos. | Empuja vértices del tamaño de `VertexLayout.stride()` y fusiona solo layouts idénticos. | M2 | `pkg/blood3d/geometry/geometry_tests.blood` · `geometry: push_vertex rejects the wrong stride` |
+| B3D-0025 | `GeometryError.InvalidIndex` | Un índice nombra un vértice que no existe, o un `DrawGroup` se sale del buffer de índices. | Empuja el vértice antes de indexarlo y mantén `index_start + index_count <= index_count()`. | M2 | `pkg/blood3d/geometry/geometry_tests.blood` · `geometry: push_index rejects an out of range index` |
+| B3D-0026 | `GeometryError.AttributeOverflow` | Un layout intenta llevar más de `MAX_ATTRIBUTES` atributos. | Reparte los atributos en dos sets UV o usa un formato empaquetado. | M2 | `pkg/blood3d/geometry/layout_tests.blood` · `layout: push rejects a repeated semantic and more than eight attributes` |
+| B3D-0027 | `GeometryError.TopologyMismatch` | Dos geometrías no coinciden en topología donde la operación exige que coincidan. | Fusiona o compara solo geometrías de la misma `Topology`. | M2 | `pkg/blood3d/geometry/utils_tests.blood` · `geometry utils: merge rejects a topology mismatch` |
+| B3D-0028 | `GeometryError.NotIndexed` | Una operación que necesita índices recibió geometría no indexada. | Indexa la geometría antes de pedir triángulos o grupos. | M2 | `pkg/blood3d/geometry/utils_tests.blood` · `geometry utils: merge rejects a topology mismatch` |
 
 Los cuatro viven en `blood3d.core` y se mapean con
 `CoreError.b3d_id(e)`; `CoreError.describe(e, mut out)` escribe el
@@ -61,3 +66,14 @@ completo y `RenderError.b3d_id` el código.
 | B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect.byte_count()`. | Dimensiona `dst` a `rect.byte_count()`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
 | B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait`. | Llama a `Renderer.wait` antes de `Renderer.read_pixels`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
 | B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp.Discard`: el contenido no existe. | Usa `StoreOp.Store` en el último pass para leerlo. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+## `blood3d.render.cpu` · `CpuDrawError` (M4)
+
+Los tres códigos de la lectura de un run de geometría. `CpuDrawError.b3d_id`
+emite el código; `validate_run` es la única puerta y devuelve el número de
+primitivas del run cuando pasa.
+
+| Code | Symbol | Cause | Suggestion | First seen | Test |
+|---|---|---|---|---|---|
+| B3D-0029 | `CpuDrawError.IndexOutOfRange` | Un índice del run nombra un vértice que no existe en la geometría. | Valida la malla antes de dibujarla; `Geometry.push_index` ya rechaza un índice fuera de rango al construirla. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |
+| B3D-0030 | `CpuDrawError.RunOutOfRange` | El run `[index_start, index_start + index_count)` se sale del buffer de índices. | Recorta el run a `index_count()` o usa `index_count = 0` para dibujar la geometría entera. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |
+| B3D-0031 | `CpuDrawError.ShortVertexStream` | El stream interleaved es más corto que `vertex_count * stride`. | Vuelve a subir los vértices completos o recalcula `vertex_count` con `Geometry.vertex_count`. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |

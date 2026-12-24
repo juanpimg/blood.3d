@@ -139,23 +139,37 @@ def discover_packages():
     return found
 
 
+# `pub linear struct` is a pub declaration too: the `linear` keyword marks the
+# ownership discipline of the token, not its visibility.
 PUB_DECL = re.compile(
-    r"^[ \t]*pub[ \t]+(fn|struct|enum|const|trait|service|layer)([^A-Za-z0-9_]|$)"
+    r"^[ \t]*pub[ \t]+(linear[ \t]+)?(fn|struct|enum|const|trait|service|layer)([^A-Za-z0-9_]|$)"
 )
 
 
-def declared_pub(package):
+def nested_dirs(package, packages):
+    """Directories of packages nested *inside* this package's directory.
+
+    `pkg/blood3d/render` contains `pkg/blood3d/render/cpu`, a package of its own:
+    its files belong to that package's page, never to the parent's."""
+    out = []
+    for other in packages:
+        if other is package:
+            continue
+        if other["dir"].startswith(package["dir"] + "/"):
+            out.append(other["dir"] + "/")
+    return out
+
+
+def declared_pub(package, packages):
     """The `pub` declarations of a package as tools/check-docs.sh counts them.
     A mismatch with the compiler's list is a generator bug or a compiler
     surprise, never something to hide."""
     names = []
+    nested = nested_dirs(package, packages)
     for path in sorted(pathlib.Path(package["dir"]).rglob("*.blood")):
         if ".blood" in path.parts:
             continue
-        # Test-only files are not part of the resolved public API: the compiler
-        # compiles their `pub` helpers only for tests, so counting them would
-        # never agree with `map --sig`.
-        if path.name.endswith("_tests.blood"):
+        if any(path.as_posix().startswith(prefix) for prefix in nested):
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if PUB_DECL.match(line):
@@ -163,21 +177,25 @@ def declared_pub(package):
     return names
 
 
-def public_api(package):
-    """Documented `pub` items of one package, as the compiler sees them."""
+def public_api(package, packages):
+    """Documented `pub` items of one package, as the compiler sees them.
+
+    Symbols of a nested package are dropped: `blood3d.render.cpu` has its own
+    page and its own budget."""
     raw = json.loads(run([BLOOD, "map", "--sig", "--docs", "--json", package["dir"]]))
-    sigs = [s for s in raw.get("sigs", []) if s["sig"].startswith("pub ")]
-    declared = declared_pub(package)
+    inner = [other["name"] + "." for other in packages
+             if other is not package and other["dir"].startswith(package["dir"] + "/")]
+    sigs = [
+        s for s in raw.get("sigs", [])
+        if s["sig"].startswith("pub ")
+        and not any(s["name"].startswith(prefix) for prefix in inner)
+    ]
+    declared = declared_pub(package, packages)
     if len(declared) != len(sigs):
-        # Both lists are legitimate views of the same package: the compiler
-        # also resolves items produced by layers, services and derives, and it
-        # skips `pub` helpers the tests never reach. A mismatch is a signal to
-        # look at, not a reason to refuse to generate the docs.
-        print(
-            "gen-docs: note: %s has %d `pub` declarations on disk and %d "
-            "resolved by the compiler (generated docs follow the compiler)"
-            % (package["name"], len(declared), len(sigs)),
-            file=sys.stderr,
+        die(
+            "%s: %d `pub` declarations on disk but %d resolved by the compiler "
+            "(the generator and tools/check-docs.sh must agree); on disk: %s"
+            % (package["name"], len(declared), len(sigs), ", ".join(declared))
         )
     if not sigs:
         return []
@@ -508,7 +526,7 @@ def main():
     packages = discover_packages()
     if not packages:
         die("no package.blood found")
-    apis = {package["name"]: public_api(package) for package in packages}
+    apis = {package["name"]: public_api(package, packages) for package in packages}
 
     generated = {}
     sizes = {}

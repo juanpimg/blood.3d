@@ -25,7 +25,7 @@ for f in $(find pkg examples bench -type f -name '*.blood' \
         { line[NR] = $0 }
         END {
             for (i = 1; i <= NR; i++) {
-                if (line[i] ~ /^[[:space:]]*pub[[:space:]]+(fn|struct|enum|const|trait|service|layer)([^A-Za-z0-9_]|$)/) {
+                if (line[i] ~ /^[[:space:]]*pub[[:space:]]+(linear[[:space:]]+)?(fn|struct|enum|const|trait|service|layer)([^A-Za-z0-9_]|$)/) {
                     j = i - 1
                     while (j >= 1 && line[j] ~ /^[[:space:]]*@/) j--
                     if (j < 1 || line[j] !~ /^[[:space:]]*\/\/\//)

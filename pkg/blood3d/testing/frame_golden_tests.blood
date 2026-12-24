@@ -14,20 +14,10 @@ pub fn hex_of(h: [u8; 32]) -> str {
     let out = std.bytes.Bytes.with_capacity(64u64)
     for i in 0..32u64 {
         let b = h[i]
-        out.push_str(hex_digit(b >> 4u8))
-        out.push_str(hex_digit(b & 0x0Fu8))
+        out.push_byte(hex_digit(b >> 4u8))
+        out.push_byte(hex_digit(b & 0x0Fu8))
     }
     out.to_str() ?? ""
-}
-
-/// The lowercase hex character of `n` in 0..=15.
-priv fn hex_digit(n: u8) -> str {
-    match n {
-        0u8 => "0", 1u8 => "1", 2u8 => "2", 3u8 => "3",
-        4u8 => "4", 5u8 => "5", 6u8 => "6", 7u8 => "7",
-        8u8 => "8", 9u8 => "9", 10u8 => "a", 11u8 => "b",
-        12u8 => "c", 13u8 => "d", 14u8 => "e", _ => "f",
-    }
 }
 
 /// The `B3D` id of a fixture failure, or "" on success.

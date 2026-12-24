@@ -5,20 +5,20 @@ y `docs/package-meta.tsv`. No editar a mano.
 
 | Package | Path | Layer | Target | Runtime | Deps | Test deps |
 |---|---|---|---|---|---|---|
-| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene | — |
+| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
 | blood3d.controls | pkg/blood3d/controls | núcleo | nativo + wasm | math | math | verify |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
-| blood3d.debug | pkg/blood3d/debug | núcleo opcional | nativo + wasm | math | math | — |
-| blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.resource, math | verify |
-| blood3d.material | pkg/blood3d/material | núcleo | nativo + wasm | std, math, color | blood3d.core, blood3d.resource, color | verify |
+| blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
+| blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
+| blood3d.material | pkg/blood3d/material | núcleo | nativo + wasm | std, color, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, color | verify |
 | blood3d.pick | pkg/blood3d/pick | núcleo | nativo + wasm | std, math, scene | blood3d.core, blood3d.scene, math | verify |
-| blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std, math | — | — |
-| blood3d.render.cpu | pkg/blood3d/render/cpu | opcional | nativo + wasm | render, math, image | blood3d.render, blood3d.core | verify |
-| blood3d.resource | pkg/blood3d/resource | núcleo | nativo + wasm | std, math | blood3d.core | verify |
+| blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std | — | — |
+| blood3d.render.cpu | pkg/blood3d/render/cpu | núcleo | nativo + wasm | std, math | blood3d.render, blood3d.core | verify |
+| blood3d.resource | pkg/blood3d/resource | núcleo | nativo + wasm | std, blood3d.core | blood3d.core | verify |
 | blood3d.scene | pkg/blood3d/scene | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, math | verify |
 | blood3d.shader | pkg/blood3d/shader | núcleo | nativo + wasm | std, shader | shader | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
-| blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.render.cpu | — |
+| blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | verify |
 | data_smoke | examples/data-smoke | app | nativo | blood3d.core, resource, geometry, material | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |

@@ -8,6 +8,7 @@
 | Ruta | `pkg/blood3d/geometry` |
 | Capa | núcleo |
 | Target | nativo + wasm |
+<<<<<<< HEAD
 | Runtime | std, math |
 | Entry | — |
 | Deps | blood3d.core, blood3d.resource, math |
@@ -322,6 +323,323 @@ Error of building or editing a geometry. Each variant carries a stable
 ### `pub fn GeometryError.b3d_id(e: GeometryError) -> str`
 
 Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.
+||||||| merged common ancestors
+=======
+| Runtime | std, math, blood3d.core, blood3d.resource |
+| Entry | — |
+| Deps | blood3d.core, blood3d.resource, math |
+| Test deps | verify |
+
+Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
+
+API pública documentada: 200 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/geometry/builders.blood`
+
+### `pub fn box(size: math.Vec3, width_segments: u32, height_segments: u32, depth_segments: u32) -> Geometry requires size.x > 0.0 && size.y > 0.0 && size.z > 0.0 && width_segments >= 1 && height_segments >= 1 && depth_segments >= 1`
+
+Axis-aligned box of `size`, `width_segments x height_segments x depth_segments`
+on the x, y and z axes. Six flat-shaded faces, watertight.
+
+### `pub fn capsule(radius: f32, length: f32, cap_segments: u32, radial_segments: u32) -> Geometry requires radius > 0.0 && length >= 0.0 && cap_segments >= 1 && radial_segments >= 3`
+
+Capsule of `radius` and cylinder `length`, with a hemispherical cap of
+`cap_segments` segments at each end. Rows go pole to equator, then equator
+to pole, so the profile has `2 * cap_segments + 2` rows and no duplicated
+equator.
+
+### `pub fn circle(radius: f32, segments: u32, theta_start: f32, theta_length: f32) -> Geometry requires radius > 0.0 && segments >= 3 && theta_length > 0.0 && theta_length <= std.f32.TAU`
+
+Filled disc of `radius` in the XY plane, facing `+Z`, from `theta_start`
+spanning `theta_length` radians.
+
+### `pub fn cone(radius: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> Geometry requires radius > 0.0 && height > 0.0 && radial_segments >= 3 && height_segments >= 1`
+
+Cone: a cylinder whose top radius is 0.
+
+**Documented degenerate case.** The apex row keeps `radial_segments + 1`
+vertices at the apex position, each with its own lateral normal (so lighting
+is still per-segment there), exactly like three.js r188 `ConeGeometry`. That
+makes one triangle of every apex quad zero-area; it is the only builder with
+that exception and `builders_tests.blood` allows it explicitly while
+asserting the apex normals are distinct and unit.
+
+### `pub fn cylinder(radius_top: f32, radius_bottom: f32, height: f32, radial_segments: u32, height_segments: u32, open_ended: bool) -> Geometry requires radius_top >= 0.0 && radius_bottom >= 0.0 && (radius_top > 0.0 || radius_bottom > 0.0) && height > 0.0 && radial_segments >= 3 && height_segments >= 1`
+
+Cylinder of `height` centred on the origin, from `radius_bottom` at `-Y` to
+`radius_top` at `+Y`. Caps are flat-shaded and only built when `!open_ended`
+and the cap radius is greater than 0.
+
+### `pub fn plane(width: f32, height: f32, width_segments: u32, height_segments: u32) -> Geometry requires width > 0.0 && height > 0.0 && width_segments >= 1 && height_segments >= 1`
+
+Flat quad of `width x height` in the XY plane, facing `+Z`, UVs `0..1`.
+
+### `pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0`
+
+Convex polyhedron from `vertices` and triangle `indices`, projected onto a
+sphere of `radius`. Each level of `detail` splits every triangle into four,
+and every triangle keeps its own three vertices so normals stay flat.
+
+### `pub fn ring(inner_radius: f32, outer_radius: f32, theta_segments: u32, phi_segments: u32, theta_start: f32, theta_length: f32) -> Geometry requires inner_radius >= 0.0 && outer_radius > inner_radius && theta_segments >= 3 && phi_segments >= 1 && theta_length > 0.0 && theta_length <= std.f32.TAU`
+
+Flat annulus in the XY plane, facing `+Z`, between `inner_radius` and
+`outer_radius`.
+
+### `pub fn sphere(radius: f32, width_segments: u32, height_segments: u32) -> Geometry requires radius > 0.0 && width_segments >= 3 && height_segments >= 2`
+
+UV sphere of `radius`. Normals are the normalized position, the `u` seam is
+duplicated (`u == 0` and `u == 1`) and the poles emit one vertex row with a
+single triangle per segment, so no triangle has zero area.
+
+### `pub fn torus(radius: f32, tube: f32, radial_segments: u32, tubular_segments: u32, arc: f32) -> Geometry requires radius > 0.0 && tube > 0.0 && radial_segments >= 3 && tubular_segments >= 3 && arc > 0.0 && arc <= std.f32.TAU`
+
+Torus of `radius` and `tube`, `radial_segments` around the tube and
+`tubular_segments` around the main ring, cut at `arc` radians.
+
+### `pub fn torus_knot(radius: f32, tube: f32, tubular_segments: u32, radial_segments: u32, p: u32, q: u32) -> Geometry requires radius > 0.0 && tube > 0.0 && tubular_segments >= 3 && radial_segments >= 3 && p >= 1 && q >= 1`
+
+`(p, q)` torus knot of `radius` and `tube`. The tube follows the knot curve
+with a stable frame and the UV scheme is the torus one.
+
+### `pub fn vertex_bytes(p: math.Vec3, n: math.Vec3, uv: math.Vec2) -> [u8; 32]`
+
+Packs position, normal and `uv0` the way `interleaved_32` lays them out.
+
+## `pkg/blood3d/geometry/curves.blood`
+
+### `pub struct Curve`
+
+A 3D curve as data: its kind, the points it is built from, whether it closes
+and (for Catmull-Rom) its tension.
+
+### `pub fn Curve.catmull_rom(points: [math.Vec3], closed: bool, tension: f32) -> Curve`
+
+Catmull-Rom spline through `points`; `tension` 0.5 is the classic value.
+
+### `pub fn Curve.cubic(a: math.Vec3, b: math.Vec3, c: math.Vec3, d: math.Vec3) -> Curve`
+
+Cubic Bézier through the control points `a`, `b`, `c`, `d`.
+
+### `pub fn Curve.get_points(c: Curve, divisions: u32) -> Vec<math.Vec3>`
+
+`divisions + 1` points from `t = 0` to `t = 1`, both ends included.
+
+### `pub fn Curve.kind(c: Curve) -> CurveKind`
+
+The kind of the curve.
+
+### `pub fn Curve.length(c: Curve, divisions: u32) -> f32`
+
+Polyline length of the curve sampled at `divisions` steps.
+
+### `pub fn Curve.line(a: math.Vec3, b: math.Vec3) -> Curve`
+
+Straight segment from `a` to `b`.
+
+### `pub fn Curve.point(c: Curve, t: f32) -> math.Vec3`
+
+Position at parameter `t` in `[0, 1]`. `t` is clamped, so the endpoints are
+exact and no evaluation leaves the curve's hull.
+
+### `pub fn Curve.point_count(c: Curve) -> u64`
+
+Number of control points.
+
+### `pub fn Curve.quadratic(a: math.Vec3, b: math.Vec3, c: math.Vec3) -> Curve`
+
+Quadratic Bézier through the control points `a`, `b`, `c`.
+
+### `pub enum CurveKind`
+
+Family of a `Curve`.
+
+**Miembros:**
+
+- `CatmullRom`: Catmull-Rom spline through every point.
+- `CubicBezier`: Cubic Bézier (4 control points).
+- `Line`: Straight segment between two points.
+- `QuadraticBezier`: Quadratic Bézier (3 control points).
+
+### `pub struct CurvePath`
+
+A sequence of curves evaluated as one path. A parameter `t` in `[0, 1]` maps
+onto the curves by arc-length share, so every curve contributes evenly.
+
+### `pub fn CurvePath.add(mut p: CurvePath, move c: Curve)`
+
+Appends a curve to the path.
+
+### `pub fn CurvePath.get_points(p: CurvePath, divisions: u32) -> Vec<math.Vec3>`
+
+Points sampled along the whole path: every curve contributes `divisions + 1`
+samples and the shared endpoint of consecutive curves is kept once, so two
+curves at `divisions = 2` give 5 points.
+
+### `pub fn CurvePath.len(p: CurvePath) -> u64`
+
+Number of curves in the path.
+
+### `pub fn CurvePath.new() -> CurvePath`
+
+Empty path.
+
+### `pub fn CurvePath.point(p: CurvePath, t: f32) -> math.Vec3`
+
+Position at `t` in `[0, 1]`: `t` selects a curve at the midpoint of its share
+of the parameter range, so `t = 0` is the first endpoint and `t = 1` the last.
+
+### `pub struct Path`
+
+A 2D path built from commands; materializing it produces `Vec2` points.
+
+### `pub fn Path.bezier_curve_to(mut p: Path, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32)`
+
+Adds a cubic Bézier to `(x, y)` controlled by `(c1x, c1y)` and `(c2x, c2y)`.
+
+### `pub fn Path.close_path(mut p: Path)`
+
+Closes the current sub-path; a further `move_to` starts a new one.
+
+### `pub fn Path.closed(p: Path) -> bool`
+
+True when the path was closed at least once.
+
+### `pub fn Path.command_count(p: Path) -> u64`
+
+Number of commands recorded.
+
+### `pub fn Path.get_points(p: Path, divisions: u32) -> Vec<math.Vec2>`
+
+Materializes the path into `Vec2` points, sampling every Bézier with
+`divisions` steps. A `MoveTo` starts a new run of points, exactly like
+three.js `Path.getPoints`.
+
+### `pub fn Path.line_to(mut p: Path, x: f32, y: f32)`
+
+Adds a straight line to `(x, y)`.
+
+### `pub fn Path.move_to(mut p: Path, x: f32, y: f32)`
+
+Starts a sub-path at `(x, y)`.
+
+### `pub fn Path.new() -> Path`
+
+Empty path.
+
+### `pub fn Path.quadratic_curve_to(mut p: Path, cx: f32, cy: f32, x: f32, y: f32)`
+
+Adds a quadratic Bézier to `(x, y)` controlled by `(cx, cy)`.
+
+### `pub enum PathCommand`
+
+One drawing command of a 2D `Path`.
+
+**Miembros:**
+
+- `Close`: Closes the current sub-path back to its first point.
+- `CubicTo`: Cubic Bézier to `(x, y)` with controls `(c1x, c1y)` and `(c2x, c2y)`.
+- `LineTo`: Straight line to `(x, y)`.
+- `MoveTo`: Starts a sub-path at `(x, y)`.
+- `QuadraticTo`: Quadratic Bézier to `(x, y)` with control `(cx, cy)`.
+
+### `pub struct Shape`
+
+A closed 2D outline plus its holes. It is a `Path` with the hole paths
+attached, so one shape feeds the future triangulator without a second type.
+
+### `pub fn Shape.add_hole(mut s: Shape, move hole: Path)`
+
+Adds a hole to the shape.
+
+### `pub fn Shape.bezier_curve_to(mut s: Shape, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32)`
+
+Adds a cubic Bézier to the outline.
+
+### `pub fn Shape.close_path(mut s: Shape)`
+
+Closes the outline.
+
+### `pub fn Shape.extract_points(s: Shape, divisions: u32) -> Vec<math.Vec2>`
+
+Every point of the outline, then every point of every hole.
+
+### `pub fn Shape.hole_count(s: Shape) -> u64`
+
+Number of holes.
+
+### `pub fn Shape.line_to(mut s: Shape, x: f32, y: f32)`
+
+Adds a line to the outline.
+
+### `pub fn Shape.move_to(mut s: Shape, x: f32, y: f32)`
+
+Starts the outline at `(x, y)`.
+
+### `pub fn Shape.new() -> Shape`
+
+Empty shape.
+
+### `pub fn Shape.quadratic_curve_to(mut s: Shape, cx: f32, cy: f32, x: f32, y: f32)`
+
+Adds a quadratic Bézier to the outline.
+
+### `pub struct ShapePath`
+
+Records sub-paths with curves and turns them into `Shape`s. A `move_to`
+starts a new sub-path; `to_shapes` builds one shape per sub-path.
+
+### `pub fn ShapePath.bezier_curve_to(mut s: ShapePath, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32)`
+
+Adds a cubic Bézier to the current sub-path.
+
+### `pub fn ShapePath.close_path(mut s: ShapePath)`
+
+Closes the current sub-path.
+
+### `pub fn ShapePath.count(s: ShapePath) -> u64`
+
+Number of sub-paths recorded so far.
+
+### `pub fn ShapePath.line_to(mut s: ShapePath, x: f32, y: f32)`
+
+Adds a line to the current sub-path; a leading `line_to` starts one at the
+origin, so the sequence is always valid.
+
+### `pub fn ShapePath.move_to(mut s: ShapePath, x: f32, y: f32)`
+
+Starts a sub-path at `(x, y)`.
+
+### `pub fn ShapePath.new() -> ShapePath`
+
+Empty shape path.
+
+### `pub fn ShapePath.quadratic_curve_to(mut s: ShapePath, cx: f32, cy: f32, x: f32, y: f32)`
+
+Adds a quadratic Bézier to the current sub-path.
+
+### `pub fn ShapePath.to_shapes(s: ShapePath) -> Vec<Shape>`
+
+One `Shape` per recorded sub-path, in insertion order.
+
+## `pkg/blood3d/geometry/error.blood`
+
+### `pub enum GeometryError`
+
+Error of building or editing a geometry. Each variant carries a stable
+`B3D` code and is returned, never trapped.
+
+**Miembros:**
+
+- `AttributeOverflow`: A layout would carry more attributes than the upload path allows.
+- `InvalidIndex`: An index names a vertex that does not exist, or a draw group runs past the index buffer.
+- `LayoutMismatch`: A pushed vertex does not have the layout's stride, or two geometries with different layouts were merged.
+- `NotIndexed`: An operation that needs indices was given a non-indexed geometry.
+- `TopologyMismatch`: Two geometries disagree on topology where the operation needs them to agree.
+
+### `pub fn GeometryError.b3d_id(e: GeometryError) -> str`
+
+Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.
+>>>>>>> m4-cpu-pipeline
 
 ## `pkg/blood3d/geometry/geometry.blood`
 

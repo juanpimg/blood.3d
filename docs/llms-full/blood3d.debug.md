@@ -6,6 +6,7 @@
 |---|---|
 | Paquete | `blood3d.debug` |
 | Ruta | `pkg/blood3d/debug` |
+<<<<<<< HEAD
 | Capa | núcleo opcional |
 | Target | nativo + wasm |
 | Runtime | math |
@@ -77,3 +78,114 @@ side: `2 * (divisions + 1)` segments, the same topology as `GridHelper`.
 
 `divisions` is clamped to `[1, 1024]` so a typo cannot request a billion
 segments.
+||||||| merged common ancestors
+=======
+| Capa | núcleo |
+| Target | nativo + wasm |
+| Runtime | std, math |
+| Entry | — |
+| Deps | blood3d.core, blood3d.geometry, blood3d.material, math |
+| Test deps | verify |
+
+Contexto local: [pkg/blood3d/debug/AGENTS.md](../../pkg/blood3d/debug/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
+
+API pública documentada: 15 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/debug/helpers.blood`
+
+### `pub struct GridColors`
+
+The two colors of a grid: the axis lines and the plain ones.
+
+**Miembros:**
+
+- `axis`: Color of the two axis lines through the origin.
+- `line`: Color of a line that is not an axis.
+
+### `pub const LINE_STRIDE: u32`
+
+The vertex stride of a debug line: position `f32x3` at 0 and color
+`f32x4` at 12, 28 bytes.
+
+### `pub struct LineBuilder`
+
+A builder of line geometry: `line(a, b, color)` appends a segment and
+`build` returns the `Lines` geometry.
+
+The builder keeps two parallel arrays, so it never binary-searches the
+vertex stream and a helper of `n` segments is exactly `2n` vertices and `2n`
+indices.
+
+### `pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Finishes the geometry: `Lines` topology, the debug layout and both buffers.
+
+The builder only ever pushes vertices of `LINE_STRIDE` bytes and indices it
+issued itself, so a failure here means the geometry store rejected a value
+the builder considers valid and the caller must see it.
+
+### `pub fn LineBuilder.line(mut b: LineBuilder, a: math.Vec3, z: math.Vec3, c: blood3d.material.Color)`
+
+Appends the segment `a`-`b` with color `c`.
+
+### `pub fn LineBuilder.new() -> LineBuilder`
+
+An empty line builder.
+
+### `pub fn LineBuilder.segments(b: LineBuilder) -> u64`
+
+Number of segments appended.
+
+### `pub fn LineBuilder.vertex_count(b: LineBuilder) -> u32`
+
+Number of vertices appended.
+
+### `pub struct LineGeometry`
+
+A line list built in object space: the data a `GridHelper` or an
+`AxesHelper` produces.
+
+It is pure data — a vertex array of `(position, color)` pairs and an index
+buffer of `Lines` topology — so the helper never touches a renderer and a
+test can assert its vertices without a GPU.
+
+**Miembros:**
+
+- `geometry`: Geometry with `VertexLayout.line()`: position `f32x3` and color `f32x4`.
+
+### `pub fn arrow(from: math.Vec3, direction: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+An arrow `from` → `from + direction`: a shaft plus two barbs in the plane
+that contains `up`.
+
+### `pub fn axes(length: f32) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Three axis arrows from the origin: red +X, green +Y, blue +Z.
+
+`length` is the arrow length; a negative or non-finite length produces an
+empty geometry instead of inverted lines.
+
+### `pub fn box_edges(half_extents: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+The twelve edges of an axis-aligned box: the wireframe a `BoxHelper` draws.
+
+### `pub fn grid(size: f32, divisions: u32, y: f32, colors: GridColors) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+A square grid on the XZ plane, centred on the origin: three.js's
+`GridHelper`.
+
+`size` is the full width, `divisions` the number of cells per side (so
+`divisions + 1` lines per direction) and `y` the height the grid sits at.
+The two lines through the origin use `colors.axis`.
+
+### `pub fn line_layout() -> blood3d.geometry.VertexLayout fails { blood3d.geometry.GeometryError }`
+
+The declarative layout of a debug line.
+
+The two attributes always fit the 28-byte stride, so the only failure a call
+can observe is a `LayoutMismatch` from a corrupted `LINE_STRIDE`.
+
+### `pub fn line_vertex(p: math.Vec3, c: blood3d.material.Color) -> [u8; 28]`
+
+The 28 bytes of one debug line vertex.
+>>>>>>> m4-cpu-pipeline

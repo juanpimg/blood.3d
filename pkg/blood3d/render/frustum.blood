@@ -1,0 +1,156 @@
+namespace blood3d.render
+
+/// One frustum plane `normal · p + d = 0`, stored as `[nx, ny, nz, d]` with a
+/// normal that need not be unit length (the sign of the distance is what the
+/// culling test uses).
+@derive(Copy, Show)
+pub struct Plane {
+    /// Plane normal, pointing inside the frustum.
+    pub n: [f32; 3],
+    /// Plane offset: `dot(n, p) + d > 0` is inside.
+    pub d: f32,
+}
+
+/// The six planes of a view-projection frustum, in the order `Plane`.
+///
+/// The extraction is the standard row combination of the column-major
+/// projection matrix, so the frustum follows whatever projection produced the
+/// matrix (perspective or orthographic) without a second parameter.
+@derive(Copy, Show)
+pub struct Frustum {
+    /// The six planes: left, right, bottom, top, near (ZO `z >= 0`) and far.
+    pub planes: [Plane; 6],
+}
+
+/// A frustum that contains everything, used as the neutral culling state.
+pub fn Frustum.infinite() -> Frustum {
+    let p = Plane { n: [0.0f32, 0.0f32, 0.0f32], d: 1.0f32 }
+    Frustum { planes: [p, p, p, p, p, p] }
+}
+
+/// Row `i` of a column-major matrix, as the 4-vector the plane extraction
+/// combines.
+priv fn row(m: math.Mat4, i: u64) -> [f32; 4] {
+    match i {
+        0u64 => [m.x_axis.x, m.y_axis.x, m.z_axis.x, m.w_axis.x]
+        1u64 => [m.x_axis.y, m.y_axis.y, m.z_axis.y, m.w_axis.y]
+        2u64 => [m.x_axis.z, m.y_axis.z, m.z_axis.z, m.w_axis.z]
+        _ => [m.x_axis.w, m.y_axis.w, m.z_axis.w, m.w_axis.w]
+    }
+}
+
+/// `a + b` component by component.
+priv fn add4(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]]
+}
+
+/// `a - b` component by component.
+priv fn sub4(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]]
+}
+
+/// Builds a plane from the row combination `[nx, ny, nz, d]`.
+///
+/// The normal is normalized so a distance is comparable across planes; a
+/// degenerate row (a zero normal, e.g. a broken matrix) becomes the neutral
+/// plane that contains everything, so culling never rejects by accident.
+priv fn plane_from(v: [f32; 4]) -> Plane {
+    let len = std.f32.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if !(len > 0.0f32) || !std.f32.is_finite(len) {
+        return Plane { n: [0.0f32, 0.0f32, 0.0f32], d: 1.0f32 }
+    }
+    let inv = 1.0f32 / len
+    Plane { n: [v[0] * inv, v[1] * inv, v[2] * inv], d: v[3] * inv }
+}
+
+/// The six planes of the frustum described by the view-projection `view_proj`.
+///
+/// ZO convention: the near plane is `z >= 0` and the far plane is `z <= w`, the
+/// same clip volume `render.cpu` clips against.
+pub fn Frustum.from_view_proj(view_proj: math.Mat4) -> Frustum {
+    let r0 = row(view_proj, 0u64)
+    let r1 = row(view_proj, 1u64)
+    let r2 = row(view_proj, 2u64)
+    let r3 = row(view_proj, 3u64)
+    Frustum {
+        planes: [
+            plane_from(add4(r3, r0))
+            plane_from(sub4(r3, r0))
+            plane_from(add4(r3, r1))
+            plane_from(sub4(r3, r1))
+            plane_from(r2)
+            plane_from(sub4(r3, r2))
+        ]
+    }
+}
+
+/// Signed distance from `p` to `plane`; positive means inside.
+pub fn Plane.distance(plane: Plane, p: [f32; 3]) -> f32 {
+    plane.n[0] * p[0] + plane.n[1] * p[1] + plane.n[2] * p[2] + plane.d
+}
+
+/// True when the sphere `(center, radius)` is not entirely outside `f`.
+///
+/// This is the cheap half-space test: a sphere is rejected only when it lies
+/// fully behind one plane. It never rejects a visible sphere, so it is sound for
+/// culling; it may accept a sphere outside a corner.
+pub fn Frustum.test_sphere(f: Frustum, center: [f32; 3], radius: f32) -> bool {
+    if !std.f32.is_finite(radius) { return true }
+    let r = if radius < 0.0f32 { 0.0f32 } else { radius }
+    for plane in f.planes {
+        if plane.distance(center) < -r { return false }
+    }
+    true
+}
+
+/// True when the axis-aligned box `[min, max]` is not entirely outside `f`.
+///
+/// For each plane only the box corner farthest along the plane normal is
+/// tested: if even that corner is behind the plane the whole box is. The test is
+/// sound (never rejects a visible box) and costs six dot products.
+pub fn Frustum.test_aabb(f: Frustum, min: [f32; 3], max: [f32; 3]) -> bool {
+    for plane in f.planes {
+        // The positive vertex: max on the axes the normal points at.
+        let px = if plane.n[0] >= 0.0f32 { max[0] } else { min[0] }
+        let py = if plane.n[1] >= 0.0f32 { max[1] } else { min[1] }
+        let pz = if plane.n[2] >= 0.0f32 { max[2] } else { min[2] }
+        if plane.distance([px, py, pz]) < 0.0f32 { return false }
+    }
+    true
+}
+
+/// True when the sphere touches the box `[min, max]`.
+pub fn sphere_hits_aabb(center: [f32; 3], radius: f32, min: [f32; 3], max: [f32; 3]) -> bool {
+    let dx = clamp_axis(center[0], min[0], max[0]) - center[0]
+    let dy = clamp_axis(center[1], min[1], max[1]) - center[1]
+    let dz = clamp_axis(center[2], min[2], max[2]) - center[2]
+    dx * dx + dy * dy + dz * dz <= radius * radius
+}
+
+/// Clamps `x` to `[lo, hi]`.
+priv fn clamp_axis(x: f32, lo: f32, hi: f32) -> f32 {
+    if x < lo { return lo }
+    if x > hi { return hi }
+    x
+}
+
+/// Counters of one list build: what reached the list and what the frustum
+/// rejected.
+@derive(Copy, Eq, Show)
+pub struct CullStats {
+    /// Draws the build considered.
+    pub considered: u64,
+    /// Draws that passed visibility, layers and the frustum.
+    pub kept: u64,
+    /// Draws rejected by the frustum.
+    pub culled: u64,
+    /// Draws rejected because the node or an ancestor was invisible.
+    pub hidden: u64,
+    /// Draws rejected because their layer mask did not match.
+    pub filtered: u64,
+}
+
+/// An empty counter, the start of every build.
+pub fn CullStats.new() -> CullStats {
+    CullStats { considered: 0u64, kept: 0u64, culled: 0u64, hidden: 0u64, filtered: 0u64 }
+}
