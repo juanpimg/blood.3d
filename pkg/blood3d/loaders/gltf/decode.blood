@@ -98,7 +98,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     // Images: bytes in a buffer view, decoded by the host.
     if raw.images is .Some(imgs) {
         for img in imgs {
-            out.images.push(read_image(raw, img, bin))
+            out.images.push(read_image(raw, img, bin)?)
         }
     }
     // All primitives of every mesh, plus default morph weights.
@@ -253,12 +253,16 @@ fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fa
             "CUBICSPLINE" => AnimInterp.CubicSpline
             _ => AnimInterp.Linear
         }
-        let out_acc = raw.accessors[smp.output]
-        let comp = if smp.output.to_u64() < raw.accessors.len() {
-            component_count_of_type(out_acc.r#type ?? "SCALAR")
-        } else {
-            1u32
+        // Validate the index BEFORE reading the accessor array: an out-of-range
+        // `output` must fail with a typed GltfError, never trap out of bounds.
+        if smp.output.to_u64() >= raw.accessors.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: smp.output, wanted: smp.output.to_u64() + 1u64,
+                available: raw.accessors.len(),
+            }
         }
+        let out_acc = raw.accessors[smp.output]
+        let comp = component_count_of_type(out_acc.r#type ?? "SCALAR")
         let values = read_floats(raw, smp.output, bin, comp)?
         let target_node = if ch.target.node is .Some(n) { n.to_i32() } else { -1i32 }
         channels.push(AnimChannelData {
@@ -389,24 +393,36 @@ fn sequential(count: u64) -> Vec<u32> {
 ///
 /// No decoding here on purpose: the host already has a PNG/JPEG decoder, and
 /// carrying one in wasm cost 292 KB brotli.
-fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes {
+fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfError } {
     let kind = match img.mimeType ?? "" {
         "image/jpeg" => 1u32
         "image/png" => 0u32
         _ => 2u32
     }
     let out = Vec.with_capacity<u8>(0u64)
-    if img.bufferView is .Some(v) && v.to_u64() < raw.bufferViews.len() {
+    if img.bufferView is .Some(v) {
+        if v.to_u64() >= raw.bufferViews.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: v, wanted: v.to_u64() + 1u64, available: raw.bufferViews.len(),
+            }
+        }
         let view = raw.bufferViews[v]
         let base = view.byteOffset ?? 0u64
-        if base + view.byteLength <= bin.len() {
-            let bytes = bin[base..(base + view.byteLength)]
-            let i = 0u64
-            while i < bytes.len() {
-                out.push(bytes[i])
-                i += 1u64
+        if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
+            fail GltfError.AccessorOutOfRange {
+                accessor: v, wanted: accessor_saturating_add(base, view.byteLength), available: bin.len(),
             }
+        }
+        let bytes = bin[base..(base + view.byteLength)]
+        let i = 0u64
+        while i < bytes.len() {
+            out.push(bytes[i])
+            i += 1u64
         }
     }
     ImageBytes { kind, bytes: out }
+}
+
+fn accessor_saturating_add(a: u64, b: u64) -> u64 {
+    if a > 0xFFFFFFFFFFFFFFFFu64 - b { 0xFFFFFFFFFFFFFFFFu64 } else { a + b }
 }

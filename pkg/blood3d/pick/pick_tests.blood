@@ -192,3 +192,25 @@ test "pick: max_distance drops far hits" {
     pick(built, s, ray, PickOptions { max_distance: 5.1 }, mut far_hits)
     assert far_hits.len() >= 1
 }
+
+test "pick regression: scaled node reports the true world distance" {
+    let s = blood3d.scene.Scene.new(1u32)
+    let r = blood3d.scene.Scene.root(s)
+    let n = blood3d.scene.Scene.add_mesh(mut s, r, "scaled", blood3d.scene.NodeDesc {})?
+    blood3d.scene.SceneGraph.set_local(mut s.graph, n, blood3d.scene.Trs {
+        translation: math.Vec3.ZERO,
+        rotation: math.Quat.IDENTITY,
+        scale: math.Vec3.new(2.0, 2.0, 2.0),
+    })
+    blood3d.scene.SceneGraph.update_world(mut s.graph)
+    let soups: Vec<TriangleSoup> = [unit_cube_soup()]
+    let ix = PickIndex.new()
+    let _ = ix.rebuild(s, soups)
+    let ray = math.Ray { origin: math.Vec3.new(0.0, 0.0, 5.0), dir: math.Vec3.new(0.0, 0.0, -1.0) }
+    let hits: Vec<PickHit> = Vec.new()
+    pick(ix, s, ray, PickOptions {}, mut hits)
+    assert hits.len() == 1u64
+    // Scaled unit cube front face is at z = +1, so distance from z = 5 is 4.
+    assert std.f32.abs(hits[0u64].distance - 4.0f32) < 0.001f32
+    assert std.f32.abs(hits[0u64].point.z - 1.0f32) < 0.001f32
+}

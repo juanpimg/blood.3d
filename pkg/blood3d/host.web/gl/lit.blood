@@ -12,11 +12,10 @@ pub const VERT_SHADOW: str = """
 #version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
-layout(location = 2) in vec2 uv;
-layout(location = 3) in vec4 m_col0;
-layout(location = 4) in vec4 m_col1;
-layout(location = 5) in vec4 m_col2;
-layout(location = 6) in vec4 m_col3;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
 uniform mat4 light_view_proj;
 void main() {
     mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
@@ -38,11 +37,10 @@ pub const VERT_LIT: str = """
 #version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
-layout(location = 2) in vec2 uv;
-layout(location = 3) in vec4 m_col0;
-layout(location = 4) in vec4 m_col1;
-layout(location = 5) in vec4 m_col2;
-layout(location = 6) in vec4 m_col3;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
 uniform mat4 view_proj;
 uniform mat4 light_view_proj;
 out vec3 v_normal;

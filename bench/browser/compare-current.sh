@@ -16,6 +16,7 @@ WORK=/tmp/opencode/bench-current
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 THREE_VER=0.188.0
 PORT=8795
+GPU_FLAGS="--ignore-gpu-blocklist --use-gl=angle --use-angle=gl --enable-unsafe-webgpu --enable-features=Vulkan"
 URL="https://cdn.jsdelivr.net/npm/three@${THREE_VER}"
 
 mkdir -p "$WORK/utils"
@@ -35,9 +36,16 @@ for f in build/three.module.min.js build/three.core.js \
 done
 
 # three-gltf.html lives in git history: no vendored three.js benchmark files
-# are kept in main (alcance A).
+# are kept in main (alcance A). GPU_FLAGS selects the real adapter on Linux;
+# set GPU_FLAGS="--enable-unsafe-swiftshader" to force software.
 git show ecad852:bench/browser/three-gltf.html > "$WORK/three-gltf.html"
-sed -i "s/8792/$PORT/" "$WORK/serve.py"
+cp bench/browser/serve.py "$WORK/serve.py"
+python3 - "$WORK/serve.py" "$PORT" <<'PY2'
+import sys
+p, port = sys.argv[1], sys.argv[2]
+s = open(p).read().replace("8792", port)
+open(p, "w").write(s)
+PY2
 
 "$BLOOD" build examples/web-gltf --emit cdylib --release \
     --target wasm32-unknown-unknown -o "$WORK/web-gltf.wasm"
@@ -48,7 +56,7 @@ sleep 1
 for page in blood-gltf.html three-gltf.html; do
     rm -f "$WORK/result.json"
     timeout 110 google-chrome-stable --headless=new --no-sandbox \
-        --disable-dev-shm-usage --enable-unsafe-swiftshader \
+        --disable-dev-shm-usage $GPU_FLAGS \
         --user-data-dir="/tmp/opencode/bench/compare-$page" \
         --window-size=640,360 "http://127.0.0.1:$PORT/$page" >/dev/null 2>&1
     printf '%s: ' "$page"

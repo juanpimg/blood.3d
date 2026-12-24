@@ -2,7 +2,7 @@ namespace blood3d.core
 
 /// Point on an axis-aligned ellipse at parameter `t` radians.
 pub fn ellipse_point(rx: f32, ry: f32, t: f32) -> [f32; 2] {
-    [rx * std.f32.cos(t), ry * std.f32.sin(t)]
+    [rx * mathdet.cos(t), ry * mathdet.sin(t)]
 }
 
 /// Arc length of an ellipse from `t0` to `t1`, integrated with composite
@@ -24,8 +24,8 @@ pub fn ellipse_arc_length(rx: f32, ry: f32, t0: f32, t1: f32, intervals: u32)
 }
 
 fn speed(rx: f32, ry: f32, t: f32) -> f32 {
-    let dx = -rx * std.f32.sin(t)
-    let dy = ry * std.f32.cos(t)
+    let dx = -rx * mathdet.sin(t)
+    let dy = ry * mathdet.cos(t)
     std.f32.sqrt(dx * dx + dy * dy)
 }
 

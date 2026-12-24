@@ -335,7 +335,14 @@ pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand],
     let i = 0u64
     while i < cmds.len() {
         match cmds[i] {
-            .BindPipeline { id } => { cur_prog = id }
+            .BindPipeline { id } => {
+                cur_prog = id
+                // A pipeline change without a geometry change must still reach
+                // the driver; otherwise the previous program stays bound.
+                if cur_vb != 0u32 && cur_ib != 0u32 {
+                    Gl.bind_draw(session, cur_prog, cur_vb, cur_ib, 0u32, stride)
+                }
+            }
             .BindGeometry { vertex_buffer, index_buffer } => {
                 cur_vb = vertex_buffer
                 cur_ib = index_buffer

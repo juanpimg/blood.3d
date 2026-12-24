@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 
 list() {
-    echo "Nativos: core-probe data-smoke geometry-gallery scene-render wasm-smoke"
+    echo "Nativos: core-probe data-smoke geometry-gallery scene-render wasm-smoke gltf-bench asset-peak native-viewer native-cli"
     echo "Wasm32:  wasm-smoke web-probe web-scene web-many web-instanced web-shadow web-gltf web-game"
 }
 
@@ -14,6 +14,10 @@ run_one() {
     mkdir -p dist
     case "$name" in
         core-probe) "$BLOOD" run core_probe.main ;;
+        gltf-bench) "$BLOOD" run gltf_bench.main ;;
+        asset-peak) "$BLOOD" run asset_peak.main -- pkg/blood3d/loaders/gltf/corpus/grid.glb ;;
+        native-viewer) "$BLOOD" run native_viewer.main -- --out dist/native-viewer.png ;;
+        native-cli) "$BLOOD" run native_cli.main -- info ;;
         data-smoke) "$BLOOD" run data_smoke.main ;;
         geometry-gallery) "$BLOOD" run geometry_gallery.main ;;
         scene-render) "$BLOOD" run scene_render.main -- dist/scene-render.png 320 180 ;;
@@ -35,7 +39,7 @@ run_one() {
 case "${1:-}" in
     --list|-l) list ;;
     --all-native)
-        for ex in core-probe data-smoke geometry-gallery scene-render; do
+        for ex in core-probe data-smoke geometry-gallery scene-render gltf-bench asset-peak native-viewer native-cli; do
             echo "=== $ex ==="
             run_one "$ex"
         done

@@ -25,22 +25,20 @@ fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
     if view_index.to_u64() >= raw.bufferViews.len() { fail GltfError.MissingField { field: 22u32 } }
     let view = raw.bufferViews[view_index]
     let base = view.byteOffset ?? 0u64
-    if base + view.byteLength > bin.len() {
+    // Compare against `bin.len()` without adding two untrusted u64 values.
+    if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
         fail GltfError.AccessorOutOfRange {
-            accessor,
-            wanted: base + view.byteLength,
-            available: bin.len(),
+            accessor, wanted: saturating_add(base, view.byteLength), available: bin.len(),
         }
     }
-    let start = base + (acc.byteOffset ?? 0u64)
     let end = base + view.byteLength
-    if start > end {
+    let acc_off = acc.byteOffset ?? 0u64
+    if acc_off > end - base {
         fail GltfError.AccessorOutOfRange {
-            accessor,
-            wanted: start,
-            available: end,
+            accessor, wanted: saturating_add(base, acc_off), available: end,
         }
     }
+    let start = base + acc_off
     Span {
         start,
         end,
@@ -53,13 +51,14 @@ fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
 /// Validates that `count` elements of `width` bytes with `step` fit inside `s.end`.
 fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError } {
     if s.count == 0u64 { return () }
-    let needed = (s.count - 1u64) * step + width
     let available = s.end - s.start
-    if needed > available {
+    // Avoid overflow on `(count - 1) * step + width` by dividing instead.
+    let too_big = if width > available { true }
+        else if step == 0u64 { false }
+        else { (s.count - 1u64) > (available - width) / step }
+    if too_big {
         fail GltfError.AccessorOutOfRange {
-            accessor,
-            wanted: needed,
-            available,
+            accessor, wanted: saturating_mul(s.count, step), available,
         }
     }
 }
@@ -84,12 +83,26 @@ fn read_floats(raw: RawDoc, accessor: u32, bin: [u8], comp: u32) -> Vec<f32> fai
     if acc.componentType != 5126u32 {
         fail GltfError.UnsupportedComponent { component_type: acc.componentType }
     }
-    let out = Vec.with_capacity<f32>(acc.count * comp.to_u64())
+    // Validate the BIN span BEFORE reserving: a malicious `count` must never
+    // allocate before failing with a typed error.
+    let span: Option<Span> = .None
     if acc.bufferView is .Some(_) {
         let s = span_of(raw, accessor, bin)?
         let width = comp.to_u64() * 4u64
+        // glTF requires byteStride >= element width, a multiple of 4, <= 252.
+        if s.stride != 0u64 && (s.stride < width || (s.stride & 3u64) != 0u64 || s.stride > 252u64) {
+            fail GltfError.AccessorOutOfRange { accessor, wanted: s.stride, available: width }
+        }
         let step = if s.stride == 0u64 { width } else { s.stride }
         check_span_fit(accessor, s, width, step)?
+        span = .Some(s)
+    }
+    let cap = if span is .Some(s) { s.count * comp.to_u64() }
+        else { acc.count * comp.to_u64() }
+    let out = Vec.with_capacity<f32>(cap)
+    if span is .Some(s) {
+        let width = comp.to_u64() * 4u64
+        let step = if s.stride == 0u64 { width } else { s.stride }
         let i = 0u64
         while i < s.count {
             let at = s.start + i * step
@@ -288,4 +301,14 @@ fn f32_at(b: [u8], at: u64) -> f32 {
 fn u16_at(b: [u8], at: u64) -> u16 {
     if at + 2u64 > b.len() { return 0u16 }
     b[at].to_u16() | (b[at + 1u64].to_u16() << 8u16)
+}
+
+/// Saturating u64 addition for diagnostic `wanted` fields.
+fn saturating_add(a: u64, b: u64) -> u64 {
+    if a > 0xFFFFFFFFFFFFFFFFu64 - b { 0xFFFFFFFFFFFFFFFFu64 } else { a + b }
+}
+
+/// Saturating u64 multiplication for diagnostic `wanted` fields.
+fn saturating_mul(a: u64, b: u64) -> u64 {
+    if a != 0u64 && b > 0xFFFFFFFFFFFFFFFFu64 / a { 0xFFFFFFFFFFFFFFFFu64 } else { a * b }
 }

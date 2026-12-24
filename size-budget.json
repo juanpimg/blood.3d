@@ -1,8 +1,61 @@
 {
   "version": 1,
   "entries": [
-    { "id": "B-WASM-BASE", "artifact": "dist/wasm-smoke.wasm",
-      "compression": "brotli", "quality": 11, "ceiling_bytes": 51200,
-      "state": "frozen" }
+    {
+      "id": "B-WASM-BASE",
+      "artifact": "dist/wasm-smoke.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 51200,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-HELLO",
+      "artifact": "dist/web-probe.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 153600,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-CORE",
+      "artifact": "dist/web-scene.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 256000,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-GLTF",
+      "artifact": "dist/web-gltf.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 409600,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-GLTF-EXT",
+      "artifact": "dist/web-gltf.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 921600,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-P1",
+      "artifact": "dist/web-gltf.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 1228800,
+      "state": "frozen"
+    },
+    {
+      "id": "B-WASM-PLAYGROUND",
+      "artifact": "dist/web-game.wasm",
+      "compression": "brotli",
+      "quality": 11,
+      "ceiling_bytes": 1536000,
+      "state": "frozen"
+    }
   ]
 }

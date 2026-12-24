@@ -8,7 +8,7 @@ Cada punto de esta checklist enlaza con una puerta ejecutable del repositorio (`
 | 2 | Cero globales mutables en el núcleo | `tools/no-mutable-globals.sh` | Verde |
 | 3 | Cero hallazgos de lint en paquetes propios | `blood lint pkg/blood3d/*` | Verde |
 | 4 | Goldens bit-exactos en `--dev`, `--release`, `--guard` | `tools/ai-gates.sh goldens` (18/18) | Verde |
-| 5 | Documentación `///` al 100 % y presupuestos de contexto | `tools/check-docs.sh` (35 paquetes, 63 B3D) | Verde |
+| 5 | Documentación `///` al 100 % y presupuestos de contexto | `tools/check-docs.sh` (46 paquetes, 66 B3D) | Verde |
 | 6 | Partición de paridad sin duplicados ni filas perdidas | `tools/parity/check.sh` (318 familias) | Verde |
 | 7 | Presupuestos de tamaño wasm (`B-WASM-*`) | `tools/size-check.sh dist/wasm-smoke.wasm` | Verde (`clang-19` / CI) |
 | 8 | Catálogo de ejemplos ejecutable | `examples/run.sh --all-native` | Verde |

@@ -37,6 +37,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with socketserver.ThreadingTCPServer(("127.0.0.1", 8792), Handler) as s:
+    with socketserver.ThreadingTCPServer(("127.0.0.1", int(os.environ.get("BENCH_PORT", "8792"))), Handler) as s:
         s.allow_reuse_address = True
         s.serve_forever()

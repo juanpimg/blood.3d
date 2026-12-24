@@ -41,13 +41,15 @@ pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
         let Some(node) = blood3d.scene.SceneGraph.get(s.graph, node_id) else { continue }
         if !opts.include_hidden && !node.flags.has(blood3d.scene.NODE_VISIBLE) { continue }
         if (node.layers.bits() & opts.layers) == 0u32 { continue }
-        let raw_box: math.Aabb = ix.boxes[i - 1u64]
-        if math.Ray.intersect_aabb(ray, raw_box).is_none() { continue }
+        let soup: TriangleSoup = ix.soups[i - 1u64]
+        // Transform the local soup bounds by the CURRENT world matrix: a node
+        // moved after `rebuild` must still be found by the broad phase.
+        let world_box = world_bounds(node.world(), soup.bounds())
+        if math.Ray.intersect_aabb(ray, world_box).is_none() { continue }
         let Some(inv) = math.Mat4.try_inverse(node.world()) else { continue }
         let local_origin = inv.transform_point3(ray.origin)
         let local_dir = inv.transform_vector3(ray.dir)
         let local_ray = math.Ray { origin: local_origin, dir: local_dir }
-        let soup: TriangleSoup = ix.soups[i - 1u64]
         let tris = soup.triangle_count()
         let t_best = std.f32.INFINITY
         let tri_best = 0u32
@@ -68,10 +70,11 @@ pub fn pick(ix: PickIndex, s: blood3d.scene.Scene, ray: math.Ray,
             }
         }
         if t_best == std.f32.INFINITY { continue }
-        // `t` was measured in local space; convert back to world distance by
-        // scaling with the world-space direction length ratio.
-        let world_point = ray.origin.add(ray.dir.scale(t_best_world(t_best, local_dir, ray.dir)))
-        let distance = t_best_world(t_best, local_dir, ray.dir)
+        // Affine map: M(o + t*d) = M*o + t*M*d = O + t*D, because
+        // local_dir = M^-1 * ray.dir. The local parameter IS the world t;
+        // scaling it by |local_dir|/|ray.dir| was wrong under non-unit scale.
+        let distance = t_best
+        let world_point = ray.origin.add(ray.dir.scale(t_best))
         if opts.max_distance > 0.0 && distance > opts.max_distance { continue }
         let world_normal = math.Mat4.transform_vector3(node.world(), normal_best).normalize_or_zero()
         out.push(PickHit {
@@ -100,14 +103,6 @@ pub fn world_bounds(world: math.Mat4, local_box: math.Aabb) -> math.Aabb {
         b = b.expand(world.transform_point3(math.Vec3.new(x, y, z)))
     }
     b
-}
-
-/// Converts a local-space ray parameter into a world-space distance.
-fn t_best_world(t_local: f32, local_dir: math.Vec3, world_dir: math.Vec3) -> f32 {
-    let ld = local_dir.length()
-    if ld == 0.0 { return t_local }
-    let wd = world_dir.length()
-    t_local * ld / wd
 }
 
 /// Sorts `hits` by distance, ties broken by node identity so the result is

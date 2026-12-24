@@ -1,0 +1,62 @@
+namespace blood3d.loaders.gltf
+
+fn empty_doc() -> RawDoc {
+    RawDoc {
+        asset: RawAsset { version: "2.0" },
+        nodes: Vec.new(), meshes: Vec.new(), skins: .None, animations: .None,
+        materials: .None, accessors: Vec.new(), bufferViews: Vec.new(),
+        extensions: .None, buffers: .None, scenes: .None, scene: .None,
+        images: .None, textures: .None, samplers: .None,
+    }
+}
+
+test "hardening: huge accessor count fails with a typed code before allocating" {
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView {
+        byteOffset: .None, byteLength: 16u64,
+        byteStride: .None,
+    })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 0xFFFFFFFFFFFFFFFFu64, r#type: .Some("VEC3"),
+        min: .None, max: .None, sparse: .None,
+    })
+    let bin = [0u8; 16]
+    let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0043"
+}
+
+test "hardening: overflowing bufferView offset fails without trapping" {
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView {
+        byteOffset: .Some(0xFFFFFFFFFFFFFFF0u64),
+        byteLength: 0xFFFFFFFFFFFFFF00u64, byteStride: .None,
+    })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 1u64, r#type: .Some("VEC3"),
+        min: .None, max: .None, sparse: .None,
+    })
+    let bin = [0u8; 16]
+    let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0043"
+}
+
+test "hardening: tiny byteStride is rejected by check_span_fit" {
+    let doc = empty_doc()
+    doc.bufferViews.push(RawView {
+        byteOffset: .None, byteLength: 16u64,
+        byteStride: .Some(1u64),
+    })
+    doc.accessors.push(RawAccessor {
+        bufferView: .Some(0u32), byteOffset: .None, componentType: 5126u32,
+        normalized: .None, count: 4u64, r#type: .Some("VEC3"),
+        min: .None, max: .None, sparse: .None,
+    })
+    let bin = [0u8; 16]
+    let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
+        catch { e => e.b3d_id() }
+    assert got == "B3D-0043"
+}

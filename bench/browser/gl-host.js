@@ -22,38 +22,47 @@ layout(location = 4) in vec4 m_col2;
 layout(location = 5) in vec4 m_col3;
 uniform mat4 view_proj;
 out vec3 v_normal;
+out vec2 v_uv;
 void main() {
     mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
     v_normal = mat3(model) * normal;
+    v_uv = uv;
     gl_Position = view_proj * model * vec4(position, 1.0);
 }`;
   const VERT_PER_NODE = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
+layout(location = 7) in vec2 uv;
 uniform mat4 view_proj;
 uniform mat4 model;
 out vec3 v_normal;
+out vec2 v_uv;
 void main() {
     v_normal = mat3(model) * normal;
+    v_uv = uv;
     gl_Position = view_proj * model * vec4(position, 1.0);
 }`;
   const VERT_NO_MAT3 = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
+layout(location = 7) in vec2 uv;
 layout(location = 2) in vec4 m_col0;
 layout(location = 3) in vec4 m_col1;
 layout(location = 4) in vec4 m_col2;
 layout(location = 5) in vec4 m_col3;
 uniform mat4 view_proj;
 out vec3 v_normal;
+out vec2 v_uv;
 void main() {
     mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
     v_normal = normal;
+    v_uv = uv;
     gl_Position = view_proj * model * vec4(position, 1.0);
 }`;
   const FRAG_ALBEDO = `#version 300 es
 precision highp float;
 in vec3 v_normal;
+in vec2 v_uv;
 uniform vec3 base_color;
 out vec4 out_color;
 void main() {
@@ -62,17 +71,30 @@ void main() {
   const INSTANCED_FS = `#version 300 es
 precision highp float;
 in vec3 v_normal;
+in vec2 v_uv;
 uniform vec3 base_color;
+uniform sampler2D base_map;
+uniform int use_map;
 out vec4 out_color;
 void main() {
     vec3 n = normalize(v_normal);
     float ndl = max(dot(n, normalize(vec3(0.25, 0.45, 0.85))), 0.0);
-    out_color = vec4(clamp(base_color * (0.12 + ndl), 0.0, 1.0), 1.0);
+    vec3 albedo = (use_map == 1) ? texture(base_map, v_uv).rgb : vec3(1.0);
+    out_color = vec4(clamp(base_color * albedo * (0.12 + ndl), 0.0, 1.0), 1.0);
 }`;
   const arrays = [];
   const indices = [];
   const drawCalls = [];
   const view = (ptr, len) => new Uint8Array(memory().buffer, ptr >>> 0, len >>> 0);
+  const decoder = new TextDecoder();
+  const locCache = new Map();
+  const uniformLoc = (prog, ptr, len) => {
+    const name = decoder.decode(view(ptr, len));
+    let m = locCache.get(prog);
+    if (!m) { m = new Map(); locCache.set(prog, m); }
+    if (!m.has(name)) m.set(name, gl.getUniformLocation(prog, name));
+    return m.get(name);
+  };
   const viewF32 = (ptr, len) => new Float32Array(memory().buffer, ptr >>> 0, (len >>> 0) / 4);
   let mem = null;
   const memory = () => mem;
@@ -165,25 +187,25 @@ void main() {
     gl_set_mat4(session, prog, namePtr, nameLen, ptr) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.uniformMatrix4fv(loc, false, viewF32(ptr, 64));
     },
     gl_set_vec3(session, prog, namePtr, nameLen, ptr) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.uniform3fv(loc, viewF32(ptr, 12));
     },
     gl_set_vec4(session, prog, namePtr, nameLen, ptr) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.uniform4fv(loc, viewF32(ptr, 16));
     },
     gl_set_float(session, prog, namePtr, nameLen, v) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.uniform1f(loc, v);
     },
     gl_begin_frame(session, r, g, b, a) {
@@ -247,14 +269,14 @@ void main() {
     gl_set_vec2(session, prog, namePtr, nameLen, ptr) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.uniform2fv(loc, viewF32(ptr, 8));
     },
     gl_create_texture(session, id, w, h, ptr, len) {
       const key = 't' + (id >>> 0);
       if (textureCache.has(key)) return 1;
       const t = gl.createTexture();
-      textures[0] = t;
+      textures[(id >>> 0) - 1] = t;
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w >>> 0, h >>> 0, 0,
         gl.RGBA, gl.UNSIGNED_BYTE, view(ptr, len));
@@ -263,14 +285,14 @@ void main() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
       textureCache.set(key, t);
-      return 1;
+      return id >>> 0;
     },
     gl_bind_texture(session, prog, namePtr, nameLen, texture, unit) {
       const p = progs[(prog >>> 0) - 1];
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.activeTexture(gl.TEXTURE0 + (unit >>> 0));
-      gl.bindTexture(gl.TEXTURE_2D, textures[0]);
+      gl.bindTexture(gl.TEXTURE_2D, textures[(texture >>> 0) - 1]);
       gl.uniform1i(loc, unit >>> 0);
     },
     gl_create_depth_target(session, id, size) {
@@ -312,7 +334,7 @@ void main() {
       const p = progs[(prog >>> 0) - 1];
       const t = depthTargets.get('d' + (target >>> 0));
       gl.useProgram(p);
-      const loc = gl.getUniformLocation(p, new TextDecoder().decode(view(namePtr, nameLen)));
+      const loc = gl.getUniformLocation(p, decoder.decode(view(namePtr, nameLen)));
       gl.activeTexture(gl.TEXTURE0 + 1);
       gl.bindTexture(gl.TEXTURE_2D, t.tex);
       gl.uniform1i(loc, 1);
@@ -456,7 +478,19 @@ void main() {
       for (const p of progs) gl.deleteProgram(p);
       for (const b of arrays) gl.deleteBuffer(b);
       for (const b of indices) gl.deleteBuffer(b);
-      progs.length = 0; arrays.length = 0; indices.length = 0;
+      for (const t of textures) if (t) gl.deleteTexture(t);
+      for (const d of depthTargets.values()) {
+        if (d.fbo) gl.deleteFramebuffer(d.fbo);
+        if (d.tex) gl.deleteTexture(d.tex);
+      }
+      progs.length = 0; arrays.length = 0; indices.length = 0; textures.length = 0;
+      stashes.length = 0; drawCalls.length = 0;
+      programCache.clear(); bufferCache.clear(); textureCache.clear(); depthTargets.clear();
+      locCache.clear();
+      if (instancedProg) gl.deleteProgram(instancedProg);
+      instancedProg = null;
+      for (const p of variantProgs) if (p) gl.deleteProgram(p);
+      variantProgs.length = 0;
     },
   };
 }

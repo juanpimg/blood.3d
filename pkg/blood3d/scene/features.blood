@@ -222,7 +222,7 @@ pub fn ParticleSystem.get(sys: ParticleSystem, index: u64) -> Option<Particle> {
 
 /// Deterministic uniform float in `[0, 1)` from the system's internal LCG.
 pub fn ParticleSystem.next_rand01(mut sys: ParticleSystem) -> f32 {
-    sys.rng_state = sys.rng_state * 1664525u32 + 1013904223u32
+    sys.rng_state = sys.rng_state.wrapping_mul(1664525u32).wrapping_add(1013904223u32)
     (sys.rng_state >> 8u32).to_f32() / 16777216.0f32
 }
 

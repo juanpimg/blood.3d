@@ -67,3 +67,13 @@ test "m10: Fog linear and exp2 evaluate in [0, 1]" {
     assert exp.factor(0.0f32) == 0.0f32
     assert exp.factor(10.0f32) > 0.5f32 && exp.factor(10.0f32) < 0.7f32
 }
+
+test "m10 regression: ParticleSystem LCG stays finite over 2000 draws" {
+    let p = ParticleSystem.new(4u64, 42u32)
+    let i = 0u32
+    while i < 2000u32 {
+        let v = p.next_rand01()
+        assert v >= 0.0f32 && v < 1.0f32
+        i += 1u32
+    }
+}

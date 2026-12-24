@@ -25,6 +25,28 @@ Mismo `grid.glb`, misma cámara (`cam.js`), 640x360, 30 frames:
 ~35 % más rápido en SwiftShader. Reproducible con
 `bench/browser/compare-current.sh` añadiendo las banderas anteriores.
 
+
+### Corrección de auditoría: la comparativa «texturizada» no muestreaba textura
+
+La auditoría de `bench/browser/gl-host.js` encontró que `INSTANCED_FS` había
+perdido `sampler2D base_map` / `use_map` al reescribir el host en M7/M11:
+`gl_draw_stashed` llamaba `getUniformLocation(..., 'use_map')` → `null`, así que
+blood.3d dibujaba **albedo plano** mientras three.js sí aplicaba el mapa.
+`lit_pixels` solo mide cobertura, no color, por lo que no detectó el fallo.
+
+Corregido el shader (vuelve a muestrear `base_map`) y verificado con capturas
+de ambas páginas en Iris Xe: **85,4 % de píxeles dentro de 24/255**, media RGB
+blood.3d `[21,1, 18,1, 21,8]` frente a three.js `[23,9, 20,0, 22,3]`. No son
+idénticos (Lambert vs PBR + tone mapping de three.js), pero ahora la textura
+realmente se aplica en los dos motores. Tras el arreglo y el caché de
+`getUniformLocation`, blood.3d mide **0,60–0,70 ms** en GPU real.
+
+Además se corrigió un desajuste de `layout(location)` entre `VERT_LIT`/
+`VERT_SHADOW` y `gl_bind_instanced` (las columnas de la matriz de instancia
+estaban desplazadas y se perdía la traslación en `web-shadow`), y se ajustó
+`compare-current.sh` para usar por defecto las banderas de GPU real en vez de
+SwiftShader.
+
 Sonda de presupuestos GPU (`gpu-budgets.html` sobre el mismo adaptador):
 `B-FRAME-GPU-WEBGL2` p50 0,60 / p95 1,10 ms, `B-DRAW-WEBGL2` 1 draw,
 `B-PASSES` 1, `B-DRAW-WEBGPU` 1, `B-PIPELINE-COLD` 77 ms (supera el techo

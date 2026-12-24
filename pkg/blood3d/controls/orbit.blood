@@ -196,14 +196,18 @@ pub fn Orbit.apply(mut o: Orbit, input: ControlInput, bindings: Bindings) -> Cam
             }
         }
         .Drag { dx, dy } => {
-            if o.panning {
-                o.pan(dx, dy)
-                out.pan = math.Vec3.new(dx, dy, 0.0)
-            } else {
-                o.rotate(-dx * o.rotate_speed, dy * o.rotate_speed)
-                out.orbit = math.Vec3.new(-dx, dy, 0.0)
+            if finite(dx) && finite(dy) && (dx != 0.0 || dy != 0.0) {
+                o.last_x = o.last_x + dx
+                o.last_y = o.last_y + dy
+                if o.panning {
+                    o.pan(dx, dy)
+                    out.pan = math.Vec3.new(dx, dy, 0.0)
+                } else {
+                    o.rotate(-dx * o.rotate_speed, dy * o.rotate_speed)
+                    out.orbit = math.Vec3.new(-dx, dy, 0.0)
+                }
+                out.changed = true
             }
-            out.changed = true
         }
         .Wheel { delta } => {
             if finite(delta) && delta != 0.0 {
@@ -247,18 +251,5 @@ fn safe_or(x: f32, fallback: f32) -> f32 {
 fn exp_neg(x: f32) -> f32 {
     if !finite(x) { return 1.0 }
     let c = clamp_ordered(x, -20.0, 20.0)
-    // exp(-c) = 1 / exp(c), and exp is approximated by repeated squaring of
-    // e^(c/2^k) with k = 10, accurate to ~1e-6 over the clamped range.
-    let base = 1.0 + c / 1024.0
-    let b2 = base * base
-    let b4 = b2 * b2
-    let b8 = b4 * b4
-    let b16 = b8 * b8
-    let b32 = b16 * b16
-    let b64 = b32 * b32
-    let b128 = b64 * b64
-    let b256 = b128 * b128
-    let b512 = b256 * b256
-    let b1024 = b512 * b512
-    1.0 / b1024
+    std.f32.exp(-c)
 }

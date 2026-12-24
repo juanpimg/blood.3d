@@ -387,13 +387,16 @@ pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: Cli
     let vy1 = vy0 + state.viewport.height.to_i64() - 1i64
     let fx1 = fb.width().to_i64() - 1i64
     let fy1 = fb.height().to_i64() - 1i64
+    let oy = state.row_origin.to_i64()
+    let py0 = imax(vy0, oy)
+    let py1 = imin(vy1, oy + fy1)
     let i = 0i64
     while i <= n {
         let t = i.to_f64() / n.to_f64()
         let px = std.f64.floor(a.x + dx * t).to_i64()
         let py = std.f64.floor(a.y + dy * t).to_i64()
         if px >= imax(vx0, 0i64) && px <= imin(vx1, fx1)
-            && py >= imax(vy0, 0i64) && py <= imin(vy1, fy1) {
+            && py >= py0 && py <= py1 {
             stats = shade_line_pixel(mut fb, state, tex_bytes, a, b, t, px, py, w, stats)
         }
         i += 1i64
@@ -510,10 +513,11 @@ pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: Cl
     let half = if std.f32.is_finite(size) && size > 0.0f32 { (size * 0.5f32).to_i64() } else { 0i64 }
     let cx = std.f64.floor(p.x).to_i64()
     let cy = std.f64.floor(p.y).to_i64()
+    let oy = state.row_origin.to_i64()
     let x0 = imax(cx - half, 0i64)
-    let y0 = imax(cy - half, 0i64)
+    let y0 = imax(cy - half, oy)
     let x1 = imin(cx + half, fb.width().to_i64() - 1i64)
-    let y1 = imin(cy + half, fb.height().to_i64() - 1i64)
+    let y1 = imin(cy + half, oy + fb.height().to_i64() - 1i64)
     if x0 > x1 || y0 > y1 { return stats }
     let w = fb.width().to_u64()
     let py = y0
