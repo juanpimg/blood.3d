@@ -1,0 +1,50 @@
+namespace blood3d.render.gpu
+
+test "m7: GpuCapabilities checks target limits and float formats" {
+    let gl = GpuCapabilities.webgl2_baseline()
+    let ok = RenderTargetDesc { id: 1u32, width: 1024u32, height: 1024u32, format: TargetFormat.Rgba16Float, samples: 4u32, mips: 1u32 }
+    assert gl.supports_target(ok)
+    let huge = RenderTargetDesc { id: 2u32, width: 8192u32, height: 1024u32, format: TargetFormat.Rgba8Unorm, samples: 1u32, mips: 1u32 }
+    assert !gl.supports_target(huge)
+    let gpu = GpuCapabilities.webgpu_baseline()
+    assert gpu.supports_target(huge)
+}
+
+test "m7: AttributeMirror and TextureMirror skip unchanged versions" {
+    let am = AttributeMirror.new()
+    assert am.sync(1u32, 1u64, 128u64) == true
+    assert am.sync(1u32, 1u64, 128u64) == false
+    assert am.sync(1u32, 2u64, 256u64) == true
+    assert am.uploads == 2u64 && am.bytes_uploaded == 384u64
+
+    let tm = TextureMirror.new()
+    assert tm.sync(7u32, 1u64, 1024u64, false) == true
+    assert tm.sync(7u32, 1u64, 1024u64, false) == false
+    assert tm.sync(7u32, 1u64, 1365u64, true) == true
+    assert tm.uploads == 2u64 && tm.resident_bytes == 1365u64
+}
+
+test "m7: FrameLoop clamps delta and accumulates fixed ticks" {
+    let lp = FrameLoop.new(10.0f32, 35.0f32)
+    assert lp.step(20.0f32) == 0u32
+    lp.start()
+    assert lp.step(25.0f32) == 2u32
+    assert lp.ticks == 2u64
+    // Clamped to 35 + 5 leftover = 40 -> 4 ticks.
+    assert lp.step(1000.0f32) == 4u32
+    assert lp.ticks == 6u64 && lp.frames == 2u64
+    lp.stop()
+    assert lp.step(20.0f32) == 0u32
+}
+
+test "m8: ExtendedTargetDesc computes byte sizes for 2D, Cube, 3D and Array" {
+    let base = RenderTargetDesc { id: 0u32, width: 16u32, height: 16u32, format: TargetFormat.Rgba8Unorm, samples: 1u32, mips: 1u32 }
+    let t2d = ExtendedTargetDesc { base, kind: RenderTargetKind.Tex2D, depth_or_layers: 1u32 }
+    let cube = ExtendedTargetDesc { base, kind: RenderTargetKind.Cube, depth_or_layers: 1u32 }
+    let t3d = ExtendedTargetDesc { base, kind: RenderTargetKind.Tex3D, depth_or_layers: 8u32 }
+    let arr = ExtendedTargetDesc { base, kind: RenderTargetKind.Tex2DArray, depth_or_layers: 4u32 }
+    assert t2d.byte_size() == 1024u64
+    assert cube.byte_size() == 6144u64
+    assert t3d.byte_size() == 8192u64
+    assert arr.byte_size() == 4096u64
+}

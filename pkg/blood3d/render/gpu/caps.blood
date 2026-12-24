@@ -1,0 +1,253 @@
+namespace blood3d.render.gpu
+
+/// Reported hardware/backend capabilities (`WebGLCapabilities` / adapter limits).
+@derive(Copy, Eq, Show)
+pub struct GpuCapabilities {
+    /// Maximum 2D texture dimension in pixels.
+    pub max_texture_size: u32
+    /// Maximum cube map face dimension in pixels.
+    pub max_cube_map_size: u32
+    /// Maximum bound texture units per draw.
+    pub max_texture_units: u32
+    /// Maximum vertex attributes per pipeline.
+    pub max_vertex_attribs: u32
+    /// Maximum uniform buffer binding size in bytes.
+    pub max_uniform_buffer_bytes: u32
+    /// Maximum MSAA sample count.
+    pub max_samples: u32
+    /// Maximum anisotropic filtering level.
+    pub max_anisotropy: u32
+    /// Whether float16/float32 render targets are supported.
+    pub float_textures: bool
+    /// Whether instanced drawing is supported.
+    pub instancing: bool
+}
+
+/// Baseline WebGL2 capability profile.
+pub fn GpuCapabilities.webgl2_baseline() -> GpuCapabilities {
+    GpuCapabilities {
+        max_texture_size: 4096u32,
+        max_cube_map_size: 4096u32,
+        max_texture_units: 16u32,
+        max_vertex_attribs: 16u32,
+        max_uniform_buffer_bytes: 16384u32,
+        max_samples: 4u32,
+        max_anisotropy: 8u32,
+        float_textures: true,
+        instancing: true,
+    }
+}
+
+/// Baseline WebGPU capability profile.
+pub fn GpuCapabilities.webgpu_baseline() -> GpuCapabilities {
+    GpuCapabilities {
+        max_texture_size: 8192u32,
+        max_cube_map_size: 8192u32,
+        max_texture_units: 16u32,
+        max_vertex_attribs: 16u32,
+        max_uniform_buffer_bytes: 65536u32,
+        max_samples: 4u32,
+        max_anisotropy: 16u32,
+        float_textures: true,
+        instancing: true,
+    }
+}
+
+/// True when a `RenderTargetDesc` fits within `caps`.
+pub fn GpuCapabilities.supports_target(caps: GpuCapabilities, desc: RenderTargetDesc) -> bool {
+    desc.width > 0u32 && desc.height > 0u32
+        && desc.width <= caps.max_texture_size
+        && desc.height <= caps.max_texture_size
+        && desc.samples <= caps.max_samples
+        && (desc.format != TargetFormat.Rgba16Float || caps.float_textures)
+}
+
+/// Version tracking entry for uploaded vertex/index attribute buffers (`WebGLAttributes`).
+@derive(Copy, Eq, Show)
+pub struct AttributeEntry {
+    /// CPU attribute id.
+    pub id: u32
+    /// Last uploaded version counter.
+    pub version: u64
+    /// Size of the GPU buffer in bytes.
+    pub byte_size: u64
+}
+
+/// Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebGLAttributes`).
+pub struct AttributeMirror {
+    entries: Vec<AttributeEntry>
+    /// Total uploads performed.
+    pub uploads: u64
+    /// Total bytes uploaded across all updates.
+    pub bytes_uploaded: u64
+}
+
+/// Creates an empty `AttributeMirror`.
+pub fn AttributeMirror.new() -> AttributeMirror {
+    AttributeMirror { entries: Vec.new<AttributeEntry>(), uploads: 0u64, bytes_uploaded: 0u64 }
+}
+
+/// Records an attribute version; returns `true` when an upload is needed.
+pub fn AttributeMirror.sync(mut m: AttributeMirror, id: u32, version: u64, byte_size: u64) -> bool {
+    let i = 0u64
+    while i < m.entries.len() {
+        if m.entries[i].id == id {
+            if m.entries[i].version == version && m.entries[i].byte_size == byte_size {
+                return false
+            }
+            m.entries[i] = AttributeEntry { id, version, byte_size }
+            m.uploads += 1u64
+            m.bytes_uploaded += byte_size
+            return true
+        }
+        i += 1u64
+    }
+    m.entries.push(AttributeEntry { id, version, byte_size })
+    m.uploads += 1u64
+    m.bytes_uploaded += byte_size
+    true
+}
+
+/// Number of tracked attributes.
+pub fn AttributeMirror.len(m: AttributeMirror) -> u64 { m.entries.len() }
+
+/// Version tracking entry for uploaded GPU textures (`WebGLTextures`).
+@derive(Copy, Eq, Show)
+pub struct TextureEntry {
+    /// CPU texture id.
+    pub id: u32
+    /// Last uploaded version counter.
+    pub version: u64
+    /// Resident bytes on GPU.
+    pub byte_size: u64
+    /// Whether mipmaps have been generated.
+    pub has_mips: bool
+}
+
+/// Pure mirror tracking GPU texture uploads (`WebGLTextures`).
+pub struct TextureMirror {
+    entries: Vec<TextureEntry>
+    /// Total texture uploads performed.
+    pub uploads: u64
+    /// Total resident texture bytes.
+    pub resident_bytes: u64
+}
+
+/// Creates an empty `TextureMirror`.
+pub fn TextureMirror.new() -> TextureMirror {
+    TextureMirror { entries: Vec.new<TextureEntry>(), uploads: 0u64, resident_bytes: 0u64 }
+}
+
+/// Records a texture version; returns `true` when an upload is needed.
+pub fn TextureMirror.sync(mut m: TextureMirror, id: u32, version: u64,
+                          byte_size: u64, has_mips: bool) -> bool {
+    let i = 0u64
+    while i < m.entries.len() {
+        if m.entries[i].id == id {
+            if m.entries[i].version == version && m.entries[i].has_mips == has_mips {
+                return false
+            }
+            let old = m.entries[i].byte_size
+            m.resident_bytes = m.resident_bytes - old + byte_size
+            m.entries[i] = TextureEntry { id, version, byte_size, has_mips }
+            m.uploads += 1u64
+            return true
+        }
+        i += 1u64
+    }
+    m.entries.push(TextureEntry { id, version, byte_size, has_mips })
+    m.resident_bytes += byte_size
+    m.uploads += 1u64
+    true
+}
+
+/// Number of tracked textures.
+pub fn TextureMirror.len(m: TextureMirror) -> u64 { m.entries.len() }
+
+/// Deterministic headless animation loop state (`setAnimationLoop` / `WebGLAnimation`).
+@derive(Copy, Eq, Show)
+pub struct FrameLoop {
+    /// Whether the loop is currently active.
+    pub running: bool
+    /// Fixed simulation step in milliseconds.
+    pub fixed_step_ms: f32
+    /// Maximum frame delta clamped to prevent spiral of death.
+    pub max_delta_ms: f32
+    /// Accumulated unconsumed time in milliseconds.
+    pub accumulator_ms: f32
+    /// Total fixed ticks executed.
+    pub ticks: u64
+    /// Total rendered frames recorded.
+    pub frames: u64
+}
+
+/// Creates a stopped `FrameLoop` targeting `fixed_step_ms`.
+pub fn FrameLoop.new(fixed_step_ms: f32, max_delta_ms: f32) -> FrameLoop {
+    FrameLoop {
+        running: false,
+        fixed_step_ms: if fixed_step_ms > 0.0f32 { fixed_step_ms } else { 16.666666f32 },
+        max_delta_ms: if max_delta_ms > 0.0f32 { max_delta_ms } else { 100.0f32 },
+        accumulator_ms: 0.0f32,
+        ticks: 0u64,
+        frames: 0u64,
+    }
+}
+
+/// Starts the loop.
+pub fn FrameLoop.start(mut lp: FrameLoop) { lp.running = true }
+
+/// Stops the loop.
+pub fn FrameLoop.stop(mut lp: FrameLoop) { lp.running = false }
+
+/// Advances the loop by `delta_ms` and returns the number of fixed ticks to run.
+pub fn FrameLoop.step(mut lp: FrameLoop, delta_ms: f32) -> u32 {
+    if !lp.running || !std.f32.is_finite(delta_ms) || delta_ms <= 0.0f32 {
+        return 0u32
+    }
+    let clamped = if delta_ms > lp.max_delta_ms { lp.max_delta_ms } else { delta_ms }
+    lp.accumulator_ms += clamped
+    let count = 0u32
+    while lp.accumulator_ms >= lp.fixed_step_ms {
+        lp.accumulator_ms -= lp.fixed_step_ms
+        count += 1u32
+        lp.ticks += 1u64
+    }
+    lp.frames += 1u64
+    count
+}
+
+/// Dimensionality of an offscreen render target (M8: `WebGLRenderTarget` variants).
+@derive(Copy, Eq, Show)
+pub enum RenderTargetKind {
+    /// Standard 2D render target (`WebGLRenderTarget`).
+    Tex2D
+    /// Six-face cube render target (`WebGLCubeRenderTarget`).
+    Cube
+    /// Volumetric 3D render target (`WebGL3DRenderTarget`).
+    Tex3D
+    /// Layered 2D array render target (`WebGLArrayRenderTarget`).
+    Tex2DArray
+}
+
+/// Extended offscreen render target descriptor covering 2D, Cube, 3D, and Array targets.
+@derive(Copy, Eq, Show)
+pub struct ExtendedTargetDesc {
+    /// Base 2D description (id, width, height, format, samples, mips).
+    pub base: RenderTargetDesc
+    /// Target dimensionality.
+    pub kind: RenderTargetKind
+    /// Depth slices for `Tex3D` or layer count for `Tex2DArray` (`1` for `Tex2D`/`Cube`).
+    pub depth_or_layers: u32
+}
+
+/// Resident byte estimate for `d` accounting for cube faces, 3D slices, or array layers.
+pub fn ExtendedTargetDesc.byte_size(d: ExtendedTargetDesc) -> u64 {
+    let slice_bytes = d.base.byte_size()
+    let mult = match d.kind {
+        .Tex2D => 1u64
+        .Cube => 6u64
+        .Tex3D => if d.depth_or_layers == 0u32 { 1u64 } else { d.depth_or_layers.to_u64() }
+        .Tex2DArray => if d.depth_or_layers == 0u32 { 1u64 } else { d.depth_or_layers.to_u64() }
+    }
+    slice_bytes * mult
+}
