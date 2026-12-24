@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `5a0c40878762cfb4ef010b8edb7757d9a213a841c0d71d7cfd8509f707af2c25`.
+Inventario sha256: `a6a6f0ca46226c0678ca966d61efde0d5bfd8c52cffcb0fc6b9392d9d0f1c477`.
 
 ## P0 (71)
 
@@ -97,8 +97,8 @@ Inventario sha256: `5a0c40878762cfb4ef010b8edb7757d9a213a841c0d71d7cfd8509f707af
 | A-10 | SkeletonUtils (examples/jsm/utils/SkeletonUtils.js) | covered | M18 | pkg/blood3d/animation/skeleton_utils_tests.blood | — | — | blood3d.animation |
 | A-11 | AnimationClipCreator (examples/jsm/animation/AnimationClipCreator.js) | covered | M18 | pkg/blood3d/animation/utils_tests.blood | — | — | blood3d.animation |
 | AO-14 | aomap chunks (src/renderers/shaders/ShaderChunk/aomap_pars_fragment.glsl.js, src/renderers/shaders/ShaderChunk/aomap_fragment.glsl.js), UniformsLib.aomap (src/renderers/shaders/UniformsLib.js) | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
-| AO-21 | SSAONode (examples/jsm/tsl/display/SSAONode.js), GTAONode (examples/jsm/tsl/display/GTAONode.js), RoomEnvironment (examples/jsm/environments/RoomEnvironment.js) | pending | C1-10 | — | — | — | blood3d.material.procedural |
-| C-05 | CubeCamera (src/cameras/CubeCamera.js), CubeRenderTarget (src/renderers/common/CubeRenderTarget.js) | pending | C1-08 | — | — | — | blood3d.scene |
+| AO-21 | SSAONode (examples/jsm/tsl/display/SSAONode.js), GTAONode (examples/jsm/tsl/display/GTAONode.js), RoomEnvironment (examples/jsm/environments/RoomEnvironment.js) | covered | C1-10 | pkg/blood3d/render/post/effects_tests.blood | — | — | blood3d.render.post |
+| C-05 | CubeCamera (src/cameras/CubeCamera.js), CubeRenderTarget (src/renderers/common/CubeRenderTarget.js) | covered | C1-08 | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
 | Ct-02 | MapControls (examples/jsm/controls/MapControls.js) | covered | M12 | pkg/blood3d/controls/extra_tests.blood | — | — | blood3d.controls |
 | Ct-03 | TrackballControls (examples/jsm/controls/TrackballControls.js) | covered | M12 | pkg/blood3d/controls/extra_tests.blood | — | — | blood3d.controls |
 | Ct-04 | DragControls (examples/jsm/controls/DragControls.js) | covered | M12 | pkg/blood3d/controls/extra_tests.blood | — | — | blood3d.controls |
@@ -107,16 +107,16 @@ Inventario sha256: `5a0c40878762cfb4ef010b8edb7757d9a213a841c0d71d7cfd8509f707af
 | Ct-08 | FlyControls (examples/jsm/controls/FlyControls.js) | covered | M12 | pkg/blood3d/controls/extra_tests.blood | — | — | blood3d.controls |
 | E-01 | GLTFExporter (examples/jsm/exporters/GLTFExporter.js) | covered | M20 | pkg/blood3d/loaders/gltf/export_tests.blood | — | — | blood3d.loaders.formats |
 | E-02 | OBJExporter (examples/jsm/exporters/OBJExporter.js) | covered | M20 | pkg/blood3d/loaders/gltf/export_tests.blood | — | — | blood3d.loaders.formats |
-| E-03 | USDZExporter (examples/jsm/exporters/USDZExporter.js) | pending | M20 | — | — | — | blood3d.loaders.formats |
+| E-03 | USDZExporter (examples/jsm/exporters/USDZExporter.js) | covered | M20 | pkg/blood3d/loaders/gltf/usdz_tests.blood | — | — | blood3d.loaders.gltf |
 | G-06 | TorusGeometry (src/geometries/TorusGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
 | G-07 | TorusKnotGeometry (src/geometries/TorusKnotGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
 | G-08 | CapsuleGeometry (src/geometries/CapsuleGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
 | G-09 | CircleGeometry (src/geometries/CircleGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
 | G-10 | ConeGeometry (src/geometries/ConeGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
 | G-11 | RingGeometry (src/geometries/RingGeometry.js) | covered | M2 | pkg/blood3d/geometry/builders_tests.blood | examples/geometry-gallery | — | blood3d.geometry |
-| G-12 | ShapeGeometry (src/geometries/ShapeGeometry.js) | pending | C1-07 | — | — | — | blood3d.geometry |
-| G-14 | ExtrudeGeometry (src/geometries/ExtrudeGeometry.js) | pending | C1-07 | — | — | — | blood3d.geometry |
-| G-17 | EdgesGeometry (src/geometries/EdgesGeometry.js) | pending | C1-07 | — | — | — | blood3d.geometry |
+| G-12 | ShapeGeometry (src/geometries/ShapeGeometry.js) | covered | C1-07 | pkg/blood3d/geometry/advanced_tests.blood | — | — | blood3d.geometry |
+| G-14 | ExtrudeGeometry (src/geometries/ExtrudeGeometry.js) | covered | C1-07 | pkg/blood3d/geometry/advanced_tests.blood | — | — | blood3d.geometry |
+| G-17 | EdgesGeometry (src/geometries/EdgesGeometry.js) | covered | C1-07 | pkg/blood3d/geometry/advanced_tests.blood | — | — | blood3d.geometry |
 | H-02 | ArrowHelper (src/helpers/ArrowHelper.js) | covered | M14 | pkg/blood3d/debug/helpers_tests.blood | — | — | blood3d.debug |
 | H-03 | BoxHelper (src/helpers/BoxHelper.js) | covered | M14 | pkg/blood3d/debug/extras_tests.blood | — | — | blood3d.debug |
 | H-05 | CameraHelper (src/helpers/CameraHelper.js) | covered | M14 | pkg/blood3d/debug/extras_tests.blood | — | — | blood3d.debug |
@@ -135,21 +135,21 @@ Inventario sha256: `5a0c40878762cfb4ef010b8edb7757d9a213a841c0d71d7cfd8509f707af
 | M-22 | Timer (src/core/Timer.js) | covered | M2 | pkg/blood3d/core/clock_tests.blood | — | — | blood3d.core |
 | M-23 | Curve (src/extras/core/Curve.js), CurvePath (src/extras/core/CurvePath.js) | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
 | M-24 | Shape (src/extras/core/Shape.js), ShapePath (src/extras/core/ShapePath.js), Path (src/extras/core/Path.js) | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
-| M-25 | Earcut (src/extras/Earcut.js), earcut port (src/extras/lib/earcut.js) | pending | C1-07 | — | — | — | blood3d.geometry |
+| M-25 | Earcut (src/extras/Earcut.js), earcut port (src/extras/lib/earcut.js) | covered | C1-07 | pkg/blood3d/geometry/advanced_tests.blood | — | — | blood3d.geometry |
 | M-28 | DataUtils (src/extras/DataUtils.js), ImageUtils (src/extras/ImageUtils.js) | covered | M16 | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
 | M-29 | CatmullRomCurve3 | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
-| Mat-04 | MeshPhysicalMaterial (src/materials/MeshPhysicalMaterial.js) | pending | C1-01 | — | — | — | blood3d.material |
+| Mat-04 | MeshPhysicalMaterial (src/materials/MeshPhysicalMaterial.js) | covered | C1-01 | pkg/blood3d/material/physical_tests.blood | — | — | blood3d.material |
 | Mat-05 | MeshPhongMaterial (src/materials/MeshPhongMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
 | Mat-06 | MeshLambertMaterial (src/materials/MeshLambertMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
 | Mat-07 | MeshToonMaterial (src/materials/MeshToonMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/ibl_tests.blood | — | — | blood3d.material |
-| Mat-13 | LineDashedMaterial (src/materials/LineDashedMaterial.js), linedashed ShaderLib (src/renderers/shaders/ShaderLib/linedashed.glsl.js) | pending | C1-02 | — | — | — | blood3d.material |
+| Mat-13 | LineDashedMaterial (src/materials/LineDashedMaterial.js), linedashed ShaderLib (src/renderers/shaders/ShaderLib/linedashed.glsl.js) | covered | C1-02 | pkg/blood3d/material/physical_tests.blood | — | — | blood3d.material |
 | Mat-15 | SpriteMaterial (src/materials/SpriteMaterial.js) | covered | M10 | pkg/blood3d/scene/features_tests.blood | — | — | blood3d.scene |
 | Mat-17 | RawShaderMaterial (src/materials/RawShaderMaterial.js) | covered | M7 | pkg/blood3d/shader/lib_tests.blood | — | — | blood3d.shader |
 | Mat-18 | MeshNormalMaterial | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
 | Mat-19 | MeshMatcapMaterial | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
 | Mat-20 | ShadowMaterial | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
 | Mat-21 | MeshDistanceMaterial | covered | M10 | pkg/blood3d/scene/distance_mat_tests.blood | — | — | blood3d.scene |
-| O-05 | BatchedMesh (src/objects/BatchedMesh.js) | pending | C1-11 | — | — | — | blood3d.scene |
+| O-05 | BatchedMesh (src/objects/BatchedMesh.js) | covered | C1-11 | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
 | O-07 | SkinnedMesh (src/objects/SkinnedMesh.js) | covered | M10 | pkg/blood3d/testing/anim_e2e_tests.blood | — | — | blood3d.scene |
 | O-09 | Skeleton (src/objects/Skeleton.js) | covered | M10 | pkg/blood3d/scene/deform_stores_tests.blood | — | — | blood3d.scene |
 | O-10 | Bone (src/objects/Bone.js) | covered | M10 | pkg/blood3d/testing/anim_e2e_tests.blood | — | — | blood3d.scene |
@@ -159,25 +159,25 @@ Inventario sha256: `5a0c40878762cfb4ef010b8edb7757d9a213a841c0d71d7cfd8509f707af
 | P-02 | ShaderPass (examples/jsm/postprocessing/ShaderPass.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | P-04 | ShaderPass (examples/jsm/postprocessing/ShaderPass.js), CopyShader (examples/jsm/shaders/CopyShader.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | P-06 | FXAAPass (examples/jsm/postprocessing/FXAAPass.js), FXAAShader (examples/jsm/shaders/FXAAShader.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
-| P-07 | UnrealBloomPass (examples/jsm/postprocessing/UnrealBloomPass.js) | pending | C1-06 | — | — | — | blood3d.render.post |
-| P-09 | SSAONode (examples/jsm/tsl/display/SSAONode.js) | pending | C1-06 | — | — | — | blood3d.render.post |
-| P-15 | OutlinePass (examples/jsm/postprocessing/OutlinePass.js) | pending | C1-06 | — | — | — | blood3d.render.post |
+| P-07 | UnrealBloomPass (examples/jsm/postprocessing/UnrealBloomPass.js) | covered | C1-06 | pkg/blood3d/render/post/effects_tests.blood | — | — | blood3d.render.post |
+| P-09 | SSAONode (examples/jsm/tsl/display/SSAONode.js) | covered | C1-06 | pkg/blood3d/render/post/effects_tests.blood | — | — | blood3d.render.post |
+| P-15 | OutlinePass (examples/jsm/postprocessing/OutlinePass.js) | covered | C1-06 | pkg/blood3d/render/post/effects_tests.blood | — | — | blood3d.render.post |
 | P-16 | BloomPass (examples/jsm/postprocessing/BloomPass.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | P-19 | OutputPass (examples/jsm/postprocessing/OutputPass.js), OutputShader (examples/jsm/shaders/OutputShader.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
 | R-03 | WebGPURenderer (src/renderers/webgpu/WebGPURenderer.js), WebGPUBackend (src/renderers/webgpu/WebGPUBackend.js) | pending | M7 | — | — | — | blood3d.render.gpu |
 | R-11 | EffectComposer (examples/jsm/postprocessing/EffectComposer.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
-| R-16 | ClippingContext (src/renderers/common/ClippingContext.js), WebGLClipping (src/renderers/webgl/WebGLClipping.js), ClippingGroup (src/objects/ClippingGroup.js) | pending | C1-03 | — | — | — | blood3d.render |
-| R-17 | ComputeNode (src/nodes/gpgpu/ComputeNode.js), ComputePipeline (src/renderers/common/ComputePipeline.js), GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js) | pending | C1-04 | — | — | — | blood3d.render.gpu |
+| R-16 | ClippingContext (src/renderers/common/ClippingContext.js), WebGLClipping (src/renderers/webgl/WebGLClipping.js), ClippingGroup (src/objects/ClippingGroup.js) | covered | C1-03 | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
+| R-17 | ComputeNode (src/nodes/gpgpu/ComputeNode.js), ComputePipeline (src/renderers/common/ComputePipeline.js), GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js) | covered | C1-04 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
 | R-23 | Pass (examples/jsm/postprocessing/Pass.js), ShaderPass (examples/jsm/postprocessing/ShaderPass.js) | covered | M8 | pkg/blood3d/render/post/composer_tests.blood | — | — | blood3d.render.post |
-| S-04 | ShaderChunk (src/renderers/shaders/ShaderChunk.js), ShaderChunk/*.glsl.js (src/renderers/shaders/ShaderChunk/) | pending | C1-05 | — | — | — | blood3d.shader |
-| S-05 | Node (src/nodes/core/Node.js), NodeBuilder (src/nodes/core/NodeBuilder.js), TSLBase (src/nodes/tsl/TSLBase.js), Nodes (src/nodes/Nodes.js) | pending | C1-05 | — | — | — | blood3d.shader |
-| S-06 | WGSLNodeBuilder (src/renderers/webgpu/nodes/WGSLNodeBuilder.js), GLSLNodeBuilder (src/renderers/webgl-fallback/nodes/GLSLNodeBuilder.js) | pending | C1-05 | — | — | — | blood3d.shader |
+| S-04 | ShaderChunk (src/renderers/shaders/ShaderChunk.js), ShaderChunk/*.glsl.js (src/renderers/shaders/ShaderChunk/) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
+| S-05 | Node (src/nodes/core/Node.js), NodeBuilder (src/nodes/core/NodeBuilder.js), TSLBase (src/nodes/tsl/TSLBase.js), Nodes (src/nodes/Nodes.js) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
+| S-06 | WGSLNodeBuilder (src/renderers/webgpu/nodes/WGSLNodeBuilder.js), GLSLNodeBuilder (src/renderers/webgl-fallback/nodes/GLSLNodeBuilder.js) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
 | T-02 | CanvasTexture (src/textures/CanvasTexture.js) | pending | M16 | — | — | — | blood3d.resource |
-| T-04 | Data3DTexture (src/textures/Data3DTexture.js), DataArrayTexture (src/textures/DataArrayTexture.js) | pending | C1-03 | — | — | — | blood3d.resource |
+| T-04 | Data3DTexture (src/textures/Data3DTexture.js), DataArrayTexture (src/textures/DataArrayTexture.js) | covered | C1-03 | pkg/blood3d/resource/volume_tests.blood | — | — | blood3d.resource |
 | T-06 | VideoTexture (src/textures/VideoTexture.js) | pending | M16 | — | — | — | blood3d.resource |
 | T-07 | CompressedTexture (src/textures/CompressedTexture.js) | covered | M16 | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
 | U-03 | BufferGeometryUtils (examples/jsm/utils/BufferGeometryUtils.js) | covered | M2 | pkg/blood3d/geometry/utils_tests.blood | — | — | blood3d.geometry |
-| U-05 | TextureUtils (src/extras/TextureUtils.js) | pending | C1-03 | — | — | — | blood3d.resource |
+| U-05 | TextureUtils (src/extras/TextureUtils.js) | covered | C1-03 | pkg/blood3d/resource/volume_tests.blood | — | — | blood3d.resource |
 | U-06 | ColorUtils (examples/jsm/utils/ColorUtils.js) | covered | M9 | pkg/blood3d/material/color_tests.blood | — | — | blood3d.material |
 | U-14 | ShapeUtils (src/extras/ShapeUtils.js) | covered | M2 | pkg/blood3d/geometry/shape_utils_tests.blood | — | — | blood3d.geometry |
 

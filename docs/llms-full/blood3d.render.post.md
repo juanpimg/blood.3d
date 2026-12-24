@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 21 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 27 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -141,3 +141,48 @@ Creates an `OutputPass` descriptor.
 ### `pub fn render_pass(id: u32, output_target: i32) -> PostPass`
 
 Creates a `RenderPass` descriptor.
+
+## `pkg/blood3d/render/post/effects.blood`
+
+### `pub struct OutlineParams`
+
+Parameters for selection-mask edge outlining (`OutlinePass`).
+
+**Miembros:**
+
+- `color`: Linear RGB outline color.
+- `strength`: Blend strength in `[0, 1]`.
+
+### `pub struct SsaoParams`
+
+Parameters for screen-space ambient occlusion (`SSAONode` / `GTAONode`).
+
+**Miembros:**
+
+- `bias`: Minimum depth difference counted as occlusion.
+- `intensity`: Occlusion strength multiplier.
+- `radius`: Sample radius in pixels.
+
+### `pub struct UnrealBloomParams`
+
+Parameters for multi-level `UnrealBloomPass`.
+
+**Miembros:**
+
+- `radius`: Kernel blur radius in pixels.
+- `strength`: Additive bloom intensity multiplier.
+- `threshold`: Luminance threshold above which pixels bloom.
+
+### `pub fn outline_pass(mask: [u8], width: u32, height: u32, mut dst: HdrBuffer, params: OutlineParams)`
+
+Composites an outline ring onto `dst` wherever a background pixel touches a
+non-zero pixel in `mask` (`OutlinePass`).
+
+### `pub fn ssao_pass(depth: [f32], width: u32, height: u32, params: SsaoParams) -> Vec<f32>`
+
+Computes deterministic screen-space ambient occlusion factors in `[0, 1]`
+from a linear depth buffer (`width * height`).
+
+### `pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams)`
+
+Applies bright extraction, separable box blur, and additive composite onto `dst`.

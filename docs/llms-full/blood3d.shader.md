@@ -15,7 +15,48 @@
 
 Contexto local: [pkg/blood3d/shader/AGENTS.md](../../pkg/blood3d/shader/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 36 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 42 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/shader/chunks.blood`
+
+### `pub struct ComputeDispatch`
+
+Compute shader dispatch descriptor (`ComputeNode` / `ComputePipeline` — D-05 compile-time model).
+
+**Miembros:**
+
+- `dispatch_count`: Number of workgroups dispatched `(x, y, z)`.
+- `workgroup_size`: Local workgroup dimensions `(x, y, z)`.
+
+### `pub fn ComputeDispatch.is_valid(d: ComputeDispatch) -> bool`
+
+Validates that all workgroup and dispatch dimensions are non-zero.
+
+### `pub fn ComputeDispatch.total_invocations(d: ComputeDispatch) -> u64`
+
+Total shader invocations executed by `d`.
+
+### `pub enum ShaderChunkId`
+
+Reusable WGSL shader snippet identifier (`ShaderChunk`).
+
+**Miembros:**
+
+- `AoMap`: Indirect diffuse ambient occlusion modulation.
+- `ColorSpace`: Linear-to-sRGB output conversion.
+- `Common`: Common math constants and saturate helper.
+- `Fog`: Exponential-squared fog blending.
+- `LightsPbr`: Metallic-roughness PBR direct lighting helper.
+- `ShadowMap`: Depth-comparison shadow sampling helper.
+- `Tonemap`: ACES Filmic tone mapping curve.
+
+### `pub fn build_wgsl_fragment(chunks: [ShaderChunkId], body: str) -> str`
+
+Declarative compile-time WGSL fragment assembly (replaces runtime `NodeBuilder` / `WGSLNodeBuilder` per D-05).
+
+### `pub fn shader_chunk_source(id: ShaderChunkId) -> str`
+
+Returns the static WGSL source snippet for `id` (`ShaderChunk`).
 
 ## `pkg/blood3d/shader/error.blood`
 

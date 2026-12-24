@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 54 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 55 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -575,3 +575,10 @@ One decoded glTF skin.
 - `inverse_bind`: Inverse bind matrix per joint (identity when omitted in the file).
 - `joints`: Node indices in joint palette order.
 - `skeleton`: Root skeleton node index (`-1` when absent).
+
+## `pkg/blood3d/loaders/gltf/usdz.blood`
+
+### `pub fn export_usda(prim: Primitive) -> str`
+
+Exports a single `Primitive` (8-float interleaved `pos, norm, uv`) as a
+minimal valid USD ASCII (`.usda`) stage (`USDZExporter` text stage representation).

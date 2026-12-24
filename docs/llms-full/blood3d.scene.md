@@ -15,7 +15,99 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 278 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 294 items en 16 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/scene/c1_objects.blood`
+
+### `pub struct BatchInstance`
+
+Instance record inside a `BatchedMesh`.
+
+**Miembros:**
+
+- `color`: Per-instance linear RGBA tint.
+- `geometry_id`: Registered geometry slot index.
+- `matrix`: Column-major 4x4 local-to-world transform.
+- `visible`: Whether this instance is active and rendered.
+
+### `pub struct BatchedMesh`
+
+Multi-geometry batched draw manager (`BatchedMesh`).
+
+**Miembros:**
+
+- `geom_indices`: Index counts per registered geometry slot.
+- `geom_vertices`: Vertex counts per registered geometry slot.
+- `instances`: Active instance list.
+
+### `pub fn BatchedMesh.add_geometry(mut bm: BatchedMesh, vertex_count: u32, index_count: u32) -> u32`
+
+Registers a geometry slot and returns its id.
+
+### `pub fn BatchedMesh.add_instance(mut bm: BatchedMesh, geometry_id: u32, matrix: [f32; 16]) -> Option<u32>`
+
+Appends an instance referencing `geometry_id` and returns its instance id.
+
+### `pub fn BatchedMesh.new() -> BatchedMesh`
+
+Creates an empty `BatchedMesh`.
+
+### `pub fn BatchedMesh.set_visible(mut bm: BatchedMesh, instance_id: u32, visible: bool) -> bool`
+
+Updates visibility for instance `instance_id`.
+
+### `pub fn BatchedMesh.visible_count(bm: BatchedMesh) -> u32`
+
+Number of currently visible instances.
+
+### `pub fn BatchedMesh.visible_indices(bm: BatchedMesh) -> u64`
+
+Total index count across all visible instances.
+
+### `pub struct ClipPlane`
+
+World-space clipping half-space `dot(normal, p) + constant >= 0` (`ClippingGroup`).
+
+**Miembros:**
+
+- `constant`: Plane offset constant.
+- `normal`: Unit inward normal.
+
+### `pub struct ClippingContext`
+
+Collection of active user clipping planes (`ClippingContext` / `WebGLClipping`).
+
+### `pub fn ClippingContext.is_clipped(ctx: ClippingContext, point: [f32; 3]) -> bool`
+
+Returns `true` if `point` lies behind any active clipping plane.
+
+### `pub fn ClippingContext.len(ctx: ClippingContext) -> u64`
+
+Number of active clipping planes.
+
+### `pub fn ClippingContext.new() -> ClippingContext`
+
+Creates an empty `ClippingContext`.
+
+### `pub fn ClippingContext.push_plane(mut ctx: ClippingContext, plane: ClipPlane)`
+
+Adds a clipping plane.
+
+### `pub struct CubeCameraDesc`
+
+Six-face environment capture camera descriptor (`CubeCamera`).
+
+**Miembros:**
+
+- `face_size`: Resolution per cube face in pixels.
+- `far`: Far clipping plane.
+- `near`: Near clipping plane.
+- `position`: World-space capture origin.
+
+### `pub fn cube_face_forward_up(face: u32) -> ([f32; 3], [f32; 3])`
+
+Returns `(forward, up)` unit basis vectors for cubemap face `0..5`
+(`+X, -X, +Y, -Y, +Z, -Z`).
 
 ## `pkg/blood3d/scene/camera.blood`
 

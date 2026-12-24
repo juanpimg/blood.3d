@@ -15,7 +15,33 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 205 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 210 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/geometry/advanced.blood`
+
+### `pub fn earcut_polygon(points: [[f32; 2]]) -> Vec<u32>`
+
+Triangulates a simple 2D polygon using deterministic ear clipping (`Earcut`).
+
+Handles both convex and concave polygons regardless of input winding,
+returning triangle index triples into `points`.
+
+### `pub fn edges_geometry(positions: [[f32; 3]], indices: [u32], threshold_angle_deg: f32) -> Vec<[f32; 3]>`
+
+Extracts crease and boundary line segment endpoints whose adjacent faces meet
+at an angle `>= threshold_angle_deg` (`EdgesGeometry`).
+
+### `pub fn extrude_geometry(points: [[f32; 2]], depth: f32) -> Geometry fails { GeometryError }`
+
+Extrudes a 2D polygon along `+Z` by `depth` with front/back caps and side walls (`ExtrudeGeometry`).
+
+### `pub fn polygon_signed_area(points: [[f32; 2]]) -> f32`
+
+Computes the signed area of a 2D simple polygon (positive = CCW).
+
+### `pub fn shape_geometry(points: [[f32; 2]]) -> Geometry fails { GeometryError }`
+
+Builds a flat triangulated mesh on the XY plane from a 2D polygon (`ShapeGeometry`).
 
 ## `pkg/blood3d/geometry/builders.blood`
 

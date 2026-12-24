@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/resource/AGENTS.md](../../pkg/blood3d/resource/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 72 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 80 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/resource/budget.blood`
 
@@ -409,3 +409,51 @@ Builds a usage set from raw bits.
 ### `pub fn TextureUsage.has(usage: TextureUsage, bit: TextureUsage) -> bool`
 
 True when every bit of `bit` is set in `usage`.
+
+## `pkg/blood3d/resource/volume.blood`
+
+### `pub struct Data3DTextureDesc`
+
+Descriptor for a volumetric 3D texture (`Data3DTexture`).
+
+**Miembros:**
+
+- `bytes_per_texel`: Bytes per texel.
+- `depth`: Depth slices in texels.
+- `height`: Height in texels.
+- `width`: Width in texels.
+
+### `pub fn Data3DTextureDesc.byte_size(d: Data3DTextureDesc) -> u64`
+
+Total resident bytes of a `Data3DTextureDesc`.
+
+### `pub fn Data3DTextureDesc.offset_of(d: Data3DTextureDesc, x: u32, y: u32, z: u32) -> Option<u64>`
+
+Byte offset of texel `(x, y, z)`, or `.None` if out of bounds.
+
+### `pub struct DataArrayTextureDesc`
+
+Descriptor for a layered 2D texture array (`DataArrayTexture`).
+
+**Miembros:**
+
+- `bytes_per_texel`: Bytes per texel.
+- `height`: Height in texels.
+- `layers`: Number of 2D layers.
+- `width`: Width in texels.
+
+### `pub fn DataArrayTextureDesc.byte_size(d: DataArrayTextureDesc) -> u64`
+
+Total resident bytes of a `DataArrayTextureDesc`.
+
+### `pub fn DataArrayTextureDesc.layer_offset(d: DataArrayTextureDesc, layer: u32) -> Option<u64>`
+
+Byte offset of the start of `layer`, or `.None` out of bounds.
+
+### `pub fn mip_level_count(width: u32, height: u32, depth: u32) -> u32`
+
+Computes the full mipmap chain level count for a texture (`TextureUtils`).
+
+### `pub fn texture_byte_length(width: u32, height: u32, depth: u32, bytes_per_texel: u32, mipmaps: bool) -> u64`
+
+Computes total byte size for a 2D/3D texture including optional full mip chain (`TextureUtils`).

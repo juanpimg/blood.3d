@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/material/AGENTS.md](../../pkg/blood3d/material/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 77 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 84 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/material/color.blood`
 
@@ -389,6 +389,58 @@ Point material of the given color and pixel size.
 ### `pub fn unlit(color: Color) -> Material`
 
 Unlit material of the given color.
+
+## `pkg/blood3d/material/physical.blood`
+
+### `pub struct LineDashedParams`
+
+Parameters for dashed wireframe lines (`LineDashedMaterial`).
+
+**Miembros:**
+
+- `dash_size`: Length of each visible dash.
+- `gap_size`: Length of each invisible gap.
+- `scale`: Pattern scale multiplier.
+
+### `pub fn LineDashedParams.is_visible(p: LineDashedParams, line_distance: f32) -> bool`
+
+Returns `true` when the fragment at cumulative `line_distance` is inside a visible dash.
+
+### `pub struct PhysicalParams`
+
+Extended physically-based material parameters (`MeshPhysicalMaterial`).
+
+**Miembros:**
+
+- `attenuation_color`: Volume attenuation linear RGB tint.
+- `attenuation_distance`: Attenuation distance (`0` disables absorption).
+- `clearcoat`: Clearcoat layer strength in `[0, 1]`.
+- `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
+- `ior`: Index of refraction (`1.0` = air, `1.5` = glass).
+- `iridescence`: Thin-film iridescence strength in `[0, 1]`.
+- `iridescence_ior`: Thin-film iridescence IOR.
+- `sheen`: Sheen fabric layer strength in `[0, 1]`.
+- `sheen_color`: Sheen linear RGB tint.
+- `sheen_roughness`: Sheen roughness in `[0, 1]`.
+- `specular_intensity`: Dielectric specular intensity scale.
+- `thickness`: Volumetric thickness used with Beer-Lambert attenuation.
+- `transmission`: Transmission factor in `[0, 1]`.
+
+### `pub fn beer_lambert_attenuation(p: PhysicalParams) -> [f32; 3]`
+
+Evaluates Beer-Lambert transmittance RGB through a volume of `thickness`.
+
+### `pub fn clearcoat_weight(p: PhysicalParams, ndv: f32) -> f32`
+
+Evaluates clearcoat Fresnel contribution at view angle cosine `ndv`.
+
+### `pub fn ior_to_f0(ior: f32) -> f32`
+
+Evaluates Schlick dielectric F0 from an index of refraction `ior`.
+
+### `pub fn sheen_weight(p: PhysicalParams, ndv: f32) -> f32`
+
+Evaluates simplified grazing-angle sheen weight at `ndv`.
 
 ## `pkg/blood3d/material/store.blood`
 
