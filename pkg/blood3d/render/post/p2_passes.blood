@@ -1,0 +1,89 @@
+namespace blood3d.render.post
+
+/// Color grading parameters (`ColorGrading` / `BrightnessContrastShader` / `LUTPass`).
+@derive(Copy, Eq, Show)
+pub struct ColorGradingParams {
+    /// Additive brightness offset.
+    pub brightness: f32 = 0.0f32
+    /// Contrast multiplier around mid-gray `0.5`.
+    pub contrast: f32 = 1.0f32
+    /// Saturation multiplier (`0` = grayscale, `1` = unchanged).
+    pub saturation: f32 = 1.0f32
+    /// Linear exposure multiplier.
+    pub exposure: f32 = 1.0f32
+}
+
+/// Applies deterministic color grading from `src` into `dst`.
+pub fn color_grade_pass(src: HdrBuffer, mut dst: HdrBuffer, params: ColorGradingParams) {
+    let w = src.width
+    let h = src.height
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let r = (p[0] * params.exposure - 0.5f32) * params.contrast + 0.5f32 + params.brightness
+            let g = (p[1] * params.exposure - 0.5f32) * params.contrast + 0.5f32 + params.brightness
+            let b = (p[2] * params.exposure - 0.5f32) * params.contrast + 0.5f32 + params.brightness
+            let luma = 0.2126f32 * r + 0.7152f32 * g + 0.0722f32 * b
+            dst.set(x, y, [
+                luma + (r - luma) * params.saturation,
+                luma + (g - luma) * params.saturation,
+                luma + (b - luma) * params.saturation,
+                p[3],
+            ])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Pixelates `src` into `pixel_size x pixel_size` blocks (`RenderPixelatedPass`).
+pub fn pixelate_pass(src: HdrBuffer, mut dst: HdrBuffer, pixel_size: u32) {
+    let ps = if pixel_size == 0u32 { 1u32 } else { pixel_size }
+    let y = 0u32
+    while y < src.height {
+        let sy = (y / ps) * ps
+        let x = 0u32
+        while x < src.width {
+            let sx = (x / ps) * ps
+            dst.set(x, y, src.get_clamped(sx.to_i32(), sy.to_i32()))
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Applies horizontal RGB chromatic aberration (`RGBShiftShader` / `DigitalGlitch`).
+pub fn rgb_shift_pass(src: HdrBuffer, mut dst: HdrBuffer, offset_px: i32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let pr = src.get_clamped(x.to_i32() - offset_px, y.to_i32())
+            let pg = src.get_clamped(x.to_i32(), y.to_i32())
+            let pb = src.get_clamped(x.to_i32() + offset_px, y.to_i32())
+            dst.set(x, y, [pr[0], pg[1], pb[2], pg[3]])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Adds deterministic seeded film grain (`FilmShader`).
+@overflow(wrap)
+pub fn film_grain_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32, seed: u32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let h = (x * 374761393u32 + y * 668265263u32 + seed * 1442695041u32) * 1274126177u32
+            let n = ((h >> 16u32) & 0xFFFFu32).to_f32() / 65535.0f32 - 0.5f32
+            let g = n * strength
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [p[0] + g, p[1] + g, p[2] + g, p[3]])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
