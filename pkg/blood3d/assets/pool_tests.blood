@@ -1,0 +1,17 @@
+namespace blood3d.assets
+
+test "p2/p3: LoadingProgress, WorkerQueue and tween easing" {
+    let lp = LoadingProgress { total: 4u32, loaded: 2u32, failed: 1u32 }
+    assert std.f32.abs(lp.fraction() - 0.75f32) < 1.0e-5f32
+
+    let q = WorkerQueue.new(2u32)
+    q.enqueue(10u32)
+    q.enqueue(20u32)
+    assert q.len() == 2u64
+    assert q.next_job() == .Some(10u32)
+    assert q.next_job() == .Some(20u32)
+    assert q.next_job() == .None
+    assert q.completed == 2u64
+
+    assert std.f32.abs(tween_lerp(0.0f32, 10.0f32, 0.5f32) - 5.0f32) < 1.0e-5f32
+}

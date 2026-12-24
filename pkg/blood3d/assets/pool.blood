@@ -1,0 +1,75 @@
+namespace blood3d.assets
+
+/// Deterministic loading progress tracker (`LoadingScreen`).
+@derive(Copy, Eq, Show)
+pub struct LoadingProgress {
+    /// Total items scheduled.
+    pub total: u32
+    /// Items completed so far.
+    pub loaded: u32
+    /// Items that failed.
+    pub failed: u32
+}
+
+/// Normalized completion fraction in `[0, 1]`.
+pub fn LoadingProgress.fraction(p: LoadingProgress) -> f32 {
+    if p.total == 0u32 { return 1.0f32 }
+    let f = (p.loaded + p.failed).to_f32() / p.total.to_f32()
+    if f > 1.0f32 { 1.0f32 } else { f }
+}
+
+/// Deterministic bounded FIFO work queue descriptor (`WorkerPool`).
+pub struct WorkerQueue {
+    pending: Vec<u32>
+    /// Maximum concurrent workers configured.
+    pub concurrency: u32
+    /// Total completed job count.
+    pub completed: u64
+}
+
+/// Creates a `WorkerQueue` with `concurrency` slots.
+pub fn WorkerQueue.new(concurrency: u32) -> WorkerQueue {
+    WorkerQueue {
+        pending: Vec.new<u32>(),
+        concurrency: if concurrency == 0u32 { 1u32 } else { concurrency },
+        completed: 0u64,
+    }
+}
+
+/// Enqueues a job id.
+pub fn WorkerQueue.enqueue(mut q: WorkerQueue, job_id: u32) {
+    q.pending.push(job_id)
+}
+
+/// Dequeues the next job id in FIFO order.
+pub fn WorkerQueue.next_job(mut q: WorkerQueue) -> Option<u32> {
+    if q.pending.len() == 0u64 { return .None }
+    let first = q.pending[0u64]
+    let i = 0u64
+    while i + 1u64 < q.pending.len() {
+        q.pending[i] = q.pending[i + 1u64]
+        i += 1u64
+    }
+    let _ = q.pending.pop() ?? 0u32
+    q.completed += 1u64
+    .Some(first)
+}
+
+/// Number of queued jobs remaining.
+pub fn WorkerQueue.len(q: WorkerQueue) -> u64 { q.pending.len() }
+
+/// Cubic ease-in-out interpolation in `[0, 1]` (`tween`).
+pub fn ease_in_out_cubic(t: f32) -> f32 {
+    let x = if t < 0.0f32 { 0.0f32 } else if t > 1.0f32 { 1.0f32 } else { t }
+    if x < 0.5f32 {
+        4.0f32 * x * x * x
+    } else {
+        let p = -2.0f32 * x + 2.0f32
+        1.0f32 - (p * p * p) * 0.5f32
+    }
+}
+
+/// Evaluates a scalar tween from `from` to `to` at normalized `t`.
+pub fn tween_lerp(from: f32, to: f32, t: f32) -> f32 {
+    from + (to - from) * ease_in_out_cubic(t)
+}
