@@ -29,8 +29,11 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let width = dim(args.get_cloned(1u64), 640u32)
     let height = dim(args.get_cloned(2u64), 360u32)
 
-    // 1. Framebuffer with a dark blue clear.
-    let fb = blood3d.render.cpu.Framebuffer.new(width, height) ?? return 1u8
+    // 1. Framebuffer, supersampled when asked (SSAA is the CPU answer to MSAA).
+    let ss_arg = if args.get_cloned(3u64) is .Some(t) { std.num.parse_u64(t) ?? 1u64 } else { 1u64 }
+    let ss = blood3d.render.cpu.Supersample.new(ss_arg.to_u32())
+    let (sw, sh) = ss.scaled_size(width, height)
+    let fb = blood3d.render.cpu.Framebuffer.new(sw, sh) ?? return 1u8
     fb.clear([0.05f32, 0.06f32, 0.09f32, 1.0f32], 1.0f32)
 
     // 2. Geometry: a unit cube and a floor plane.
@@ -107,12 +110,16 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
         },
         blood3d.render.cpu.SceneStats.new())
 
-    // 10. Write the PNG.
-    let img = image.Image { w: width, h: height, pixels: fb.pixels().to_vec() }
+    // 10. Resolve the supersampled frame, when the factor is above one.
+    let final_fb = blood3d.render.cpu.Framebuffer.new(width, height) ?? return 10u8
+    if !blood3d.render.cpu.supersample_resolve(fb, ss, mut final_fb) { return 10u8 }
+
+    // 11. Write the PNG.
+    let img = image.Image { w: width, h: height, pixels: final_fb.pixels().to_vec() }
     let png = image.png_encode(img) ?? return 10u8
-    std.sys.Fs.write(out_path, png) ?? return 11u8
+    std.sys.Fs.write(out_path, png) ?? return 12u8
 
     std.sys.Stdio.eprintln(
-        "scene-render: ${width}x${height} draws=${stats.draws} prims=${stats.primitives} frags=${stats.fragments} -> ${out_path}")
+        "scene-render: ${width}x${height} draws=${stats.draws} prims=${stats.primitives} frags=${stats.fragments} ssaa=${ss.factor} -> ${out_path}")
     0u8
 }

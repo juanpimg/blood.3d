@@ -1,0 +1,103 @@
+namespace blood3d.render.cpu
+
+/// Supersampling factor: renders at `factor` times the requested resolution and
+/// averages down, which is the CPU reference's answer to MSAA.
+///
+/// The value is part of the render request, not of the framebuffer, so a
+/// golden taken with `factor = 1` stays bit-identical.
+@derive(Copy, Eq, Show)
+pub struct Supersample {
+    /// Linear multiplier per axis; `1` disables supersampling.
+    pub factor: u32,
+}
+
+/// No supersampling: one sample per pixel, the default.
+pub fn Supersample.off() -> Supersample { Supersample { factor: 1u32 } }
+
+/// `factor`x supersampling, clamped to `[1, 4]`.
+pub fn Supersample.new(factor: u32) -> Supersample {
+    let f = if factor < 1u32 { 1u32 } else if factor > 4u32 { 4u32 } else { factor }
+    Supersample { factor: f }
+}
+
+/// True when supersampling is actually on.
+pub fn Supersample.is_on(s: Supersample) -> bool { s.factor > 1u32 }
+
+/// Width and height a supersampled render needs for a `width` x `height`
+/// output.
+pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32) {
+    (width * s.factor, height * s.factor)
+}
+
+/// Averages the `factor` x `factor` block of each output pixel of `src` into
+/// `dst`.
+///
+/// Both buffers hold RGBA8. The average is the exact integer mean with
+/// round-half-up, computed in `u64` so no intermediate can overflow. `dst` must
+/// be exactly `src` divided by the factor on both axes; when it is not, nothing
+/// is written and the result is `false`.
+pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool {
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        // A factor of one is a straight copy, byte for byte.
+        if src.width() != dst.width() || src.height() != dst.height() { return false }
+        let n = src.pixels().len()
+        let sp = src.pixels()
+        let dp = dst.color_pixels_mut()
+        let i = 0u64
+        while i < n {
+            dp[i] = sp[i]
+            i += 1u64
+        }
+        return true
+    }
+    if src.width().to_u64() != dst.width().to_u64() * f
+        || src.height().to_u64() != dst.height().to_u64() * f {
+        return false
+    }
+    let out = resolve_block(src, f, dst.width(), dst.height())
+    let dp = dst.color_pixels_mut()
+    let i = 0u64
+    let n = dp.len()
+    while i < n {
+        dp[i] = out[i]
+        i += 1u64
+    }
+    true
+}
+
+/// The averaged pixels of `src` at `dst_w` x `dst_h`.
+priv fn resolve_block(src: Framebuffer, f: u64, dst_w: u32, dst_h: u32) -> Vec<u8> {
+    let src_px = src.pixels()
+    let src_w = src.width().to_u64()
+    let dw = dst_w.to_u64()
+    let samples = f * f
+    let half = samples / 2u64
+    let n = dw * dst_h.to_u64() * 4u64
+    let out = Vec.filled(n, 0u8)
+    let dy = 0u64
+    while dy < dst_h.to_u64() {
+        let dx = 0u64
+        while dx < dw {
+            let ch = 0u64
+            while ch < 4u64 {
+                let acc = 0u64
+                let sy = 0u64
+                while sy < f {
+                    let sx = 0u64
+                    while sx < f {
+                        let at = ((dy * f + sy) * src_w + (dx * f + sx)) * 4u64 + ch
+                        acc += src_px[at].to_u64()
+                        sx += 1u64
+                    }
+                    sy += 1u64
+                }
+                out[(dy * dw + dx) * 4u64 + ch] = ((acc + half) / samples).to_u8()
+                ch += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    out
+}

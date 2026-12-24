@@ -99,6 +99,16 @@ Todo item `pub` lleva doc comment `///`.
 ni `gpu`. `std.sys` solo aparece en los tests que lo necesitan, nunca en la capa
 que se mide.
 
+## Supersampling (SSAA)
+
+`Supersample.new(factor)` (1..4) y `supersample_resolve(src, ss, mut dst)`:
+renderiza a `factor`x y promedia bloques `factor x factor` con la media entera
+y redondeo hacia arriba (exacta, sin float). `factor = 1` es copia byte a byte,
+así que los goldens existentes no cambian.
+
+Es la respuesta del rasterizador CPU al MSAA: determinista, sin estado oculto
+y verificable sin GPU.
+
 ## Cómo probar
 
 ```sh
@@ -192,6 +202,16 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
   hace que `render_bands` sea bit-idéntico al render secuencial.
 - **Errores tipados, nunca traps.** `validate_run` es la puerta de un run de
   índices; `CpuDrawError` tiene códigos `B3D` registrados y testeados.
+
+## Supersampling (SSAA)
+
+`Supersample.new(factor)` (1..4) y `supersample_resolve(src, ss, mut dst)`:
+renderiza a `factor`x y promedia bloques `factor x factor` con la media entera
+y redondeo hacia arriba (exacta, sin float). `factor = 1` es copia byte a byte,
+así que los goldens existentes no cambian.
+
+Es la respuesta del rasterizador CPU al MSAA: determinista, sin estado oculto
+y verificable sin GPU.
 
 ## Cómo probar
 

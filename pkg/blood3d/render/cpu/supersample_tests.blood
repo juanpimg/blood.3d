@@ -1,0 +1,107 @@
+namespace blood3d.render.cpu
+
+/// A framebuffer of `w` x `h` filled with `rgba` at every pixel.
+fn solid(w: u32, h: u32, rgba: [u8; 4]) -> Framebuffer fails { blood3d.render.RenderError } {
+    let f = Framebuffer.new(w, h) ?? Framebuffer.new(1u32, 1u32)?
+    let p = f.color_pixels_mut()
+    let i = 0u64
+    let n = p.len()
+    while i < n {
+        p[i] = rgba[i % 4u64]
+        i += 1u64
+    }
+    f
+}
+
+test "ssaa: factor one is a byte-for-byte copy" {
+    let src = solid(4u32, 2u32, [10u8, 20u8, 30u8, 40u8])?
+    let dst = Framebuffer.new(4u32, 2u32) ?? Framebuffer.new(1u32, 1u32)?
+    assert supersample_resolve(src, Supersample.off(), mut dst)
+    let a = src.pixels()
+    let b = dst.pixels()
+    let i = 0u64
+    while i < a.len() {
+        assert a[i] == b[i]
+        i += 1u64
+    }
+}
+
+test "ssaa: factor two averages each 2x2 block" {
+    // Four source pixels of 0, 100, 200 and 255 in the red channel average to
+    // (0 + 100 + 200 + 255 + 2) / 4 = 139 with round-half-up.
+    let src = Framebuffer.new(2u32, 2u32) ?? Framebuffer.new(1u32, 1u32)?
+    let p = src.color_pixels_mut()
+    p[0u64] = 0u8;   p[4u64] = 100u8
+    p[8u64] = 200u8; p[12u64] = 255u8
+    let dst = Framebuffer.new(1u32, 1u32) ?? Framebuffer.new(1u32, 1u32)?
+    assert supersample_resolve(src, Supersample.new(2u32), mut dst)
+    assert dst.pixels()[0u64] == 139u8
+}
+
+test "ssaa: a uniform block keeps its value exactly" {
+    let src = solid(4u32, 4u32, [77u8, 88u8, 99u8, 255u8])?
+    let dst = Framebuffer.new(2u32, 2u32) ?? Framebuffer.new(1u32, 1u32)?
+    assert supersample_resolve(src, Supersample.new(2u32), mut dst)
+    let q = dst.pixels()
+    let i = 0u64
+    while i < q.len() {
+        assert q[i] == 77u8
+        assert q[i + 1u64] == 88u8
+        assert q[i + 2u64] == 99u8
+        assert q[i + 3u64] == 255u8
+        i += 4u64
+    }
+}
+
+test "ssaa: a mismatched destination size is refused, not clipped" {
+    let src = solid(4u32, 4u32, [1u8, 2u8, 3u8, 4u8])?
+    let dst = Framebuffer.new(3u32, 3u32) ?? Framebuffer.new(1u32, 1u32)?
+    assert !supersample_resolve(src, Supersample.new(2u32), mut dst)
+}
+
+test "ssaa: the factor is clamped to [1, 4]" {
+    assert Supersample.new(0u32).factor == 1u32
+    assert Supersample.new(9u32).factor == 4u32
+    assert Supersample.new(2u32).factor == 2u32
+    assert !Supersample.off().is_on()
+    assert Supersample.new(2u32).is_on()
+}
+
+test "ssaa: scaled size multiplies both axes" {
+    let (w, h) = Supersample.new(2u32).scaled_size(320u32, 180u32)
+    assert w == 640u32
+    assert h == 360u32
+}
+
+test "ssaa: supersampling removes the hard edges of a diagonal" {
+    // A diagonal split: the top-left half black, the bottom-right half white,
+    // at 2x. The averaged 1x image must contain a grey pixel where the 1x
+    // render would have had a step.
+    let src = Framebuffer.new(4u32, 4u32) ?? Framebuffer.new(1u32, 1u32)?
+    let p = src.color_pixels_mut()
+    let y = 0u64
+    while y < 4u64 {
+        let x = 0u64
+        while x < 4u64 {
+            let v = if x >= y { 255u8 } else { 0u8 }
+            p[(y * 4u64 + x) * 4u64] = v
+            p[(y * 4u64 + x) * 4u64 + 1u64] = v
+            p[(y * 4u64 + x) * 4u64 + 2u64] = v
+            p[(y * 4u64 + x) * 4u64 + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    let dst = Framebuffer.new(2u32, 2u32) ?? Framebuffer.new(1u32, 1u32)?
+    assert supersample_resolve(src, Supersample.new(2u32), mut dst)
+    let q = dst.pixels()
+    // The mixed blocks straddle the diagonal, so at least one is strictly
+    // between black and white.
+    let has_mid = false
+    let i = 0u64
+    while i < q.len() {
+        if q[i] > 0u8 && q[i] < 255u8 { has_mid = true }
+        i += 4u64
+    }
+    assert has_mid
+}
