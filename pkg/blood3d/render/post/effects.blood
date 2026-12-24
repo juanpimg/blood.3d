@@ -1,0 +1,184 @@
+namespace blood3d.render.post
+
+/// Parameters for multi-level `UnrealBloomPass`.
+@derive(Copy, Eq, Show)
+pub struct UnrealBloomParams {
+    /// Luminance threshold above which pixels bloom.
+    pub threshold: f32 = 1.0f32
+    /// Additive bloom intensity multiplier.
+    pub strength: f32 = 0.8f32
+    /// Kernel blur radius in pixels.
+    pub radius: u32 = 2u32
+}
+
+/// Applies bright extraction, separable box blur, and additive composite onto `dst`.
+pub fn unreal_bloom_pass(src: HdrBuffer, mut dst: HdrBuffer, params: UnrealBloomParams) {
+    let w = src.width
+    let h = src.height
+    if w == 0u32 || h == 0u32 { return }
+    let bright = HdrBuffer.new(w, h)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let luma = 0.2126f32 * p[0] + 0.7152f32 * p[1] + 0.0722f32 * p[2]
+            if luma > params.threshold {
+                let scale = (luma - params.threshold) / luma
+                bright.set(x, y, [p[0] * scale, p[1] * scale, p[2] * scale, 1.0f32])
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+
+    let r = params.radius.to_i32()
+    let norm = (2i32 * r + 1i32).to_f32()
+    let temp = HdrBuffer.new(w, h)
+    // Horizontal blur.
+    let hy = 0u32
+    while hy < h {
+        let hx = 0u32
+        while hx < w {
+            let sr = 0.0f32; let sg = 0.0f32; let sb = 0.0f32
+            let dx = -r
+            while dx <= r {
+                let p = bright.get_clamped(hx.to_i32() + dx, hy.to_i32())
+                sr += p[0]; sg += p[1]; sb += p[2]
+                dx += 1i32
+            }
+            temp.set(hx, hy, [sr / norm, sg / norm, sb / norm, 1.0f32])
+            hx += 1u32
+        }
+        hy += 1u32
+    }
+    // Vertical blur + additive composite.
+    let vy = 0u32
+    while vy < h {
+        let vx = 0u32
+        while vx < w {
+            let sr = 0.0f32; let sg = 0.0f32; let sb = 0.0f32
+            let dy = -r
+            while dy <= r {
+                let p = temp.get_clamped(vx.to_i32(), vy.to_i32() + dy)
+                sr += p[0]; sg += p[1]; sb += p[2]
+                dy += 1i32
+            }
+            let base = src.get_clamped(vx.to_i32(), vy.to_i32())
+            dst.set(vx, vy, [
+                base[0] + (sr / norm) * params.strength,
+                base[1] + (sg / norm) * params.strength,
+                base[2] + (sb / norm) * params.strength,
+                base[3],
+            ])
+            vx += 1u32
+        }
+        vy += 1u32
+    }
+}
+
+/// Parameters for screen-space ambient occlusion (`SSAONode` / `GTAONode`).
+@derive(Copy, Eq, Show)
+pub struct SsaoParams {
+    /// Sample radius in pixels.
+    pub radius: i32 = 2i32
+    /// Minimum depth difference counted as occlusion.
+    pub bias: f32 = 0.01f32
+    /// Occlusion strength multiplier.
+    pub intensity: f32 = 1.0f32
+}
+
+/// Computes deterministic screen-space ambient occlusion factors in `[0, 1]`
+/// from a linear depth buffer (`width * height`).
+pub fn ssao_pass(depth: [f32], width: u32, height: u32, params: SsaoParams) -> Vec<f32> {
+    let n = width.to_u64() * height.to_u64()
+    let out = Vec.filled(n, 1.0f32)
+    if width == 0u32 || height == 0u32 || depth.len() < n { return out }
+    let r = if params.radius < 1i32 { 1i32 } else { params.radius }
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let center_d = depth[y.to_u64() * width.to_u64() + x.to_u64()]
+            let occ = 0.0f32
+            let samples = 0.0f32
+            let dy = -r
+            while dy <= r {
+                let dx = -r
+                while dx <= r {
+                    if dx != 0i32 || dy != 0i32 {
+                        let nx = x.to_i32() + dx
+                        let ny = y.to_i32() + dy
+                        if nx >= 0i32 && ny >= 0i32 && nx < width.to_i32() && ny < height.to_i32() {
+                            let nd = depth[ny.to_u64() * width.to_u64() + nx.to_u64()]
+                            if nd < center_d - params.bias { occ += 1.0f32 }
+                            samples += 1.0f32
+                        }
+                    }
+                    dx += 1i32
+                }
+                dy += 1i32
+            }
+            let ratio = if samples > 0.0f32 { occ / samples } else { 0.0f32 }
+            let ao = 1.0f32 - ratio * params.intensity
+            out[y.to_u64() * width.to_u64() + x.to_u64()] = if ao < 0.0f32 { 0.0f32 } else if ao > 1.0f32 { 1.0f32 } else { ao }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}
+
+/// Parameters for selection-mask edge outlining (`OutlinePass`).
+@derive(Copy, Eq, Show)
+pub struct OutlineParams {
+    /// Linear RGB outline color.
+    pub color: [f32; 3] = [1.0f32, 0.5f32, 0.0f32]
+    /// Blend strength in `[0, 1]`.
+    pub strength: f32 = 1.0f32
+}
+
+/// Composites an outline ring onto `dst` wherever a background pixel touches a
+/// non-zero pixel in `mask` (`OutlinePass`).
+pub fn outline_pass(mask: [u8], width: u32, height: u32,
+                    mut dst: HdrBuffer, params: OutlineParams) {
+    let n = width.to_u64() * height.to_u64()
+    if width == 0u32 || height == 0u32 || mask.len() < n { return }
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let idx = y.to_u64() * width.to_u64() + x.to_u64()
+            if mask[idx] == 0u8 {
+                let edge = false
+                let dy = -1i32
+                while dy <= 1i32 && !edge {
+                    let dx = -1i32
+                    while dx <= 1i32 && !edge {
+                        let nx = x.to_i32() + dx
+                        let ny = y.to_i32() + dy
+                        if nx >= 0i32 && ny >= 0i32 && nx < width.to_i32() && ny < height.to_i32() {
+                            if mask[ny.to_u64() * width.to_u64() + nx.to_u64()] != 0u8 {
+                                edge = true
+                            }
+                        }
+                        dx += 1i32
+                    }
+                    dy += 1i32
+                }
+                if edge {
+                    let base = dst.get_clamped(x.to_i32(), y.to_i32())
+                    let s = params.strength
+                    dst.set(x, y, [
+                        base[0] * (1.0f32 - s) + params.color[0] * s,
+                        base[1] * (1.0f32 - s) + params.color[1] * s,
+                        base[2] * (1.0f32 - s) + params.color[2] * s,
+                        base[3],
+                    ])
+                }
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}

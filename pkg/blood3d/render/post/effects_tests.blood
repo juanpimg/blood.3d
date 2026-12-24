@@ -1,0 +1,27 @@
+namespace blood3d.render.post
+
+test "c1-06: unreal_bloom_pass spreads bright center energy to neighbors" {
+    let src = HdrBuffer.new(5u32, 5u32)
+    src.set(2u32, 2u32, [4.0f32, 4.0f32, 4.0f32, 1.0f32])
+    let dst = HdrBuffer.new(5u32, 5u32)
+    unreal_bloom_pass(src, mut dst, UnrealBloomParams { threshold: 1.0f32, strength: 1.0f32, radius: 1u32 })
+    let nbr = dst.get_clamped(2i32, 1i32)
+    assert nbr[0] > 0.1f32
+}
+
+test "c1-10: ssao_pass darkens center pit and outline_pass marks mask border" {
+    let depth = Vec.filled(25u64, 1.0f32)
+    depth[12u64] = 2.0f32 // deep pit surrounded by closer occluders
+    let ao = ssao_pass(depth.view_of(), 5u32, 5u32, SsaoParams { radius: 1i32, bias: 0.01f32, intensity: 1.0f32 })
+    assert ao[12u64] < 0.1f32
+    assert ao[0u64] > 0.9f32
+
+    let mask = Vec.filled(25u64, 0u8)
+    mask[12u64] = 1u8
+    let dst = HdrBuffer.new(5u32, 5u32)
+    outline_pass(mask.view_of(), 5u32, 5u32, mut dst, OutlineParams { color: [1.0f32, 0.5f32, 0.0f32], strength: 1.0f32 })
+    let ring = dst.get_clamped(2i32, 1i32)
+    assert std.f32.abs(ring[0] - 1.0f32) < 1.0e-5f32
+    let corner = dst.get_clamped(0i32, 0i32)
+    assert corner[0] == 0.0f32
+}
