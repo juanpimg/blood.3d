@@ -1,0 +1,29 @@
+namespace blood3d.loaders.gltf
+
+test "m19: LEB128/zigzag meshopt deltas, quantization, instancing, variants and Draco guard" {
+    // ZigZag values: 0 -> 0, +1 -> 2, -1 -> 1, +2 -> 4 (LEB128 single-byte each)
+    let encoded = [0u8, 2u8, 1u8, 4u8]
+    let vals = meshopt_decode_deltas(encoded, 4u64)?
+    assert vals[0u64] == 0i32 && vals[1u64] == 1i32 && vals[2u64] == 0i32 && vals[3u64] == 2i32
+
+    assert std.f32.abs(dequantize_snorm8(127i8) - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(dequantize_unorm8(255u8) - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(dequantize_snorm16(32767i16) - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(dequantize_unorm16(65535u16) - 1.0f32) < 1.0e-5f32
+
+    let mats = decode_gpu_instances(
+        [[1.0f32, 2.0f32, 3.0f32]],
+        [[0.0f32, 0.0f32, 0.0f32, 1.0f32]],
+        [[2.0f32, 2.0f32, 2.0f32]])
+    assert mats.len() == 1u64
+    assert mats[0u64][0] == 2.0f32 && mats[0u64][12] == 1.0f32 && mats[0u64][13] == 2.0f32
+
+    let entries = [MaterialVariantEntry { variant_id: 2u32, material_id: 9u32 }]
+    assert resolve_material_variant(entries, 2u32, 0u32) == 9u32
+    assert resolve_material_variant(entries, 5u32, 0u32) == 0u32
+
+    let draco_err = try { require_draco_bindings(false)?; "" }
+        catch { e => e.b3d_id() }
+    assert draco_err == "B3D-0063"
+    assert GltfCompError.CorruptStream { offset: 0u64 }.b3d_id() == "B3D-0064"
+}

@@ -1,0 +1,136 @@
+namespace blood3d.loaders.gltf
+
+/// Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).
+@derive(Copy, Eq, Show)
+pub enum GltfCompError {
+    /// `KHR_draco_mesh_compression` requires linking `bindings.draco`.
+    DracoNotLinked
+    /// Corrupt LEB128 varint or compressed attribute stream.
+    CorruptStream { offset: u64 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0063` .. `B3D-0064`.
+pub fn GltfCompError.b3d_id(e: GltfCompError) -> str {
+    match e {
+        .DracoNotLinked => "B3D-0063"
+        .CorruptStream { .. } => "B3D-0064"
+    }
+}
+
+/// Unsigned LEB128 varint decoder used by `EXT_meshopt_compression` (M19).
+/// Returns `(value, next_offset)`.
+pub fn decode_leb128_u32(bytes: [u8], offset: u64) -> (u32, u64) fails { GltfCompError } {
+    let val = 0u32
+    let shift = 0u32
+    let pos = offset
+    while pos < bytes.len() && shift <= 28u32 {
+        let b = bytes[pos]
+        pos += 1u64
+        val = val | ((b & 0x7Fu8).to_u32() << shift)
+        if (b & 0x80u8) == 0u8 {
+            return (val, pos)
+        }
+        shift += 7u32
+    }
+    fail GltfCompError.CorruptStream { offset: pos }
+}
+
+/// ZigZag decode mapping unsigned `u32` varints to signed `i32` (`EXT_meshopt_compression`).
+pub fn zigzag_decode_i32(v: u32) -> i32 {
+    let shifted = (v >> 1u32).to_i32()
+    if (v & 1u32) != 0u32 { -shifted - 1i32 } else { shifted }
+}
+
+/// Reconstructs `u32` deltas encoded via ZigZag-varint (`EXT_meshopt_compression` filter).
+pub fn meshopt_decode_deltas(encoded: [u8], count: u64) -> Vec<i32> fails { GltfCompError } {
+    let out: Vec<i32> = Vec.with_capacity(count)
+    let pos = 0u64
+    let acc = 0i32
+    let i = 0u64
+    while i < count {
+        let (raw, next_pos) = decode_leb128_u32(encoded, pos)?
+        pos = next_pos
+        acc += zigzag_decode_i32(raw)
+        out.push(acc)
+        i += 1u64
+    }
+    out
+}
+
+/// Dequantizes a signed normalized 8-bit integer (`KHR_mesh_quantization` `BYTE` normalized).
+pub fn dequantize_snorm8(v: i8) -> f32 {
+    let f = v.to_f32() / 127.0f32
+    if f < -1.0f32 { -1.0f32 } else { f }
+}
+
+/// Dequantizes an unsigned normalized 8-bit integer (`KHR_mesh_quantization` `UNSIGNED_BYTE` normalized).
+pub fn dequantize_unorm8(v: u8) -> f32 { v.to_f32() / 255.0f32 }
+
+/// Dequantizes a signed normalized 16-bit integer (`KHR_mesh_quantization` `SHORT` normalized).
+pub fn dequantize_snorm16(v: i16) -> f32 {
+    let f = v.to_f32() / 32767.0f32
+    if f < -1.0f32 { -1.0f32 } else { f }
+}
+
+/// Dequantizes an unsigned normalized 16-bit integer (`KHR_mesh_quantization` `UNSIGNED_SHORT` normalized).
+pub fn dequantize_unorm16(v: u16) -> f32 { v.to_f32() / 65535.0f32 }
+
+/// Builds column-major instance matrices from `EXT_mesh_gpu_instancing` TRS streams.
+pub fn decode_gpu_instances(translations: [[f32; 3]],
+                            rotations: [[f32; 4]],
+                            scales: [[f32; 3]]) -> Vec<[f32; 16]> {
+    let n = translations.len()
+    let out: Vec<[f32; 16]> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let t = math.Vec3.new(translations[i][0], translations[i][1], translations[i][2])
+        let r = if i < rotations.len() {
+            math.Quat.normalize_or_identity(math.Quat {
+                x: rotations[i][0], y: rotations[i][1], z: rotations[i][2], w: rotations[i][3],
+            })
+        } else {
+            math.Quat.IDENTITY
+        }
+        let s = if i < scales.len() {
+            math.Vec3.new(scales[i][0], scales[i][1], scales[i][2])
+        } else {
+            math.Vec3.ONE
+        }
+        let m = math.Mat4.mul(
+            math.Mat4.from_translation(t),
+            math.Mat4.mul(math.Mat4.from_quat(r), math.Mat4.from_scale(s)))
+        out.push([
+            m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+            m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+            m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+            m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w,
+        ])
+        i += 1u64
+    }
+    out
+}
+
+/// One variant override entry for `KHR_materials_variants` (M19).
+@derive(Copy, Eq, Show)
+pub struct MaterialVariantEntry {
+    /// Variant index.
+    pub variant_id: u32
+    /// Override material index.
+    pub material_id: u32
+}
+
+/// Resolves the override material for `variant_id`, or `default_material`.
+pub fn resolve_material_variant(entries: [MaterialVariantEntry],
+                                variant_id: u32, default_material: u32) -> u32 {
+    let i = 0u64
+    while i < entries.len() {
+        if entries[i].variant_id == variant_id { return entries[i].material_id }
+        i += 1u64
+    }
+    default_material
+}
+
+/// Guard called when a mesh requests `KHR_draco_mesh_compression` without Draco bindings.
+pub fn require_draco_bindings(linked: bool) fails { GltfCompError } {
+    if !linked { fail GltfCompError.DracoNotLinked }
+}
