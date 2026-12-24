@@ -1,0 +1,95 @@
+namespace blood3d.material
+
+/// Extended physically-based material parameters (`MeshPhysicalMaterial`).
+@derive(Copy, Eq, Show)
+pub struct PhysicalParams {
+    /// Index of refraction (`1.0` = air, `1.5` = glass).
+    pub ior: f32 = 1.5f32
+    /// Transmission factor in `[0, 1]`.
+    pub transmission: f32 = 0.0f32
+    /// Volumetric thickness used with Beer-Lambert attenuation.
+    pub thickness: f32 = 0.0f32
+    /// Volume attenuation linear RGB tint.
+    pub attenuation_color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Attenuation distance (`0` disables absorption).
+    pub attenuation_distance: f32 = 0.0f32
+    /// Clearcoat layer strength in `[0, 1]`.
+    pub clearcoat: f32 = 0.0f32
+    /// Clearcoat roughness in `[0, 1]`.
+    pub clearcoat_roughness: f32 = 0.0f32
+    /// Sheen fabric layer strength in `[0, 1]`.
+    pub sheen: f32 = 0.0f32
+    /// Sheen linear RGB tint.
+    pub sheen_color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Sheen roughness in `[0, 1]`.
+    pub sheen_roughness: f32 = 0.5f32
+    /// Thin-film iridescence strength in `[0, 1]`.
+    pub iridescence: f32 = 0.0f32
+    /// Thin-film iridescence IOR.
+    pub iridescence_ior: f32 = 1.3f32
+    /// Dielectric specular intensity scale.
+    pub specular_intensity: f32 = 1.0f32
+}
+
+/// Evaluates Schlick dielectric F0 from an index of refraction `ior`.
+pub fn ior_to_f0(ior: f32) -> f32 {
+    if !std.f32.is_finite(ior) || ior <= 1.0f32 { return 0.0f32 }
+    let r = (ior - 1.0f32) / (ior + 1.0f32)
+    r * r
+}
+
+/// Evaluates Beer-Lambert transmittance RGB through a volume of `thickness`.
+pub fn beer_lambert_attenuation(p: PhysicalParams) -> [f32; 3] {
+    if p.thickness <= 0.0f32 || p.attenuation_distance <= 0.0f32 {
+        return [1.0f32, 1.0f32, 1.0f32]
+    }
+    let k = p.thickness / p.attenuation_distance
+    [
+        std.f32.pow(clamp01_mat(p.attenuation_color[0]), k),
+        std.f32.pow(clamp01_mat(p.attenuation_color[1]), k),
+        std.f32.pow(clamp01_mat(p.attenuation_color[2]), k),
+    ]
+}
+
+/// Evaluates clearcoat Fresnel contribution at view angle cosine `ndv`.
+pub fn clearcoat_weight(p: PhysicalParams, ndv: f32) -> f32 {
+    let c = clamp01_mat(ndv)
+    let f = 0.04f32 + 0.96f32 * std.f32.pow(1.0f32 - c, 5.0f32)
+    clamp01_mat(p.clearcoat) * f
+}
+
+/// Evaluates simplified grazing-angle sheen weight at `ndv`.
+pub fn sheen_weight(p: PhysicalParams, ndv: f32) -> f32 {
+    let c = clamp01_mat(ndv)
+    let r = clamp01_mat(p.sheen_roughness)
+    let inv_r = 1.0f32 / (r * r + 0.1f32)
+    let grazing = std.f32.pow(1.0f32 - c, 1.0f32 + inv_r * 0.2f32)
+    clamp01_mat(p.sheen) * grazing
+}
+
+fn clamp01_mat(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Parameters for dashed wireframe lines (`LineDashedMaterial`).
+@derive(Copy, Eq, Show)
+pub struct LineDashedParams {
+    /// Length of each visible dash.
+    pub dash_size: f32 = 3.0f32
+    /// Length of each invisible gap.
+    pub gap_size: f32 = 1.0f32
+    /// Pattern scale multiplier.
+    pub scale: f32 = 1.0f32
+}
+
+/// Returns `true` when the fragment at cumulative `line_distance` is inside a visible dash.
+pub fn LineDashedParams.is_visible(p: LineDashedParams, line_distance: f32) -> bool {
+    let period = p.dash_size + p.gap_size
+    if period <= 0.0f32 || p.dash_size <= 0.0f32 { return false }
+    if p.gap_size <= 0.0f32 { return true }
+    let d = line_distance * p.scale
+    if d < 0.0f32 || !std.f32.is_finite(d) { return false }
+    let wraps = (d / period).to_u32().to_f32()
+    let m = d - wraps * period
+    m < p.dash_size
+}

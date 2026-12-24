@@ -1,0 +1,29 @@
+namespace blood3d.material
+
+test "c1-01: PhysicalParams evaluates IOR F0, Beer-Lambert, clearcoat and sheen" {
+    let f0 = ior_to_f0(1.5f32)
+    assert std.f32.abs(f0 - 0.04f32) < 1.0e-5f32
+    assert ior_to_f0(1.0f32) == 0.0f32
+
+    let p = PhysicalParams {
+        thickness: 2.0f32,
+        attenuation_distance: 2.0f32,
+        attenuation_color: [0.5f32, 0.25f32, 1.0f32],
+        clearcoat: 1.0f32,
+        sheen: 1.0f32,
+        sheen_roughness: 0.5f32,
+    }
+    let att = beer_lambert_attenuation(p)
+    assert std.f32.abs(att[0] - 0.5f32) < 1.0e-4f32
+    assert std.f32.abs(att[2] - 1.0f32) < 1.0e-4f32
+    assert clearcoat_weight(p, 0.0f32) > clearcoat_weight(p, 1.0f32)
+    assert sheen_weight(p, 0.0f32) > sheen_weight(p, 1.0f32)
+}
+
+test "c1-02: LineDashedParams alternates dash and gap intervals" {
+    let d = LineDashedParams { dash_size: 3.0f32, gap_size: 1.0f32, scale: 1.0f32 }
+    assert d.is_visible(0.5f32) == true
+    assert d.is_visible(2.9f32) == true
+    assert d.is_visible(3.5f32) == false
+    assert d.is_visible(4.5f32) == true
+}
