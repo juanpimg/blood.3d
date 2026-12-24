@@ -1,0 +1,103 @@
+namespace blood3d.loaders.textures
+
+/// Parsed OpenEXR file header metadata (`EXRLoader`).
+@derive(Eq)
+pub struct ExrHeader {
+    /// EXR format version (typically `2`).
+    pub version: u8
+    /// Version flag bits (bit 9 = tiled, bit 10 = long names, bit 11 = deep, bit 12 = multipart).
+    pub flags: u32
+    /// Width from `dataWindow` (`max_x - min_x + 1`).
+    pub width: u32
+    /// Height from `dataWindow` (`max_y - min_y + 1`).
+    pub height: u32
+    /// Compression id (`0` = none, `1` = RLE, `2` = ZIPS, `3` = ZIP, `4` = PIZ, …).
+    pub compression: u8
+    /// Channel names found in the `channels` attribute.
+    pub channel_names: Vec<str>
+}
+
+/// Parses an OpenEXR header (magic `0x01312f76`, version field, and attribute list).
+pub fn parse_exr_header(bytes: [u8]) -> ExrHeader fails { TextureError } {
+    if bytes.len() < 9u64 {
+        fail TextureError.Truncated { wanted: 9u64, available: bytes.len() }
+    }
+    // OpenEXR magic: 0x76, 0x2F, 0x31, 0x01
+    if bytes[0u64] != 0x76u8 || bytes[1u64] != 0x2Fu8 || bytes[2u64] != 0x31u8 || bytes[3u64] != 0x01u8 {
+        fail TextureError.BadHeader { offset: 0u64 }
+    }
+    let version = bytes[4u64]
+    let flags = bytes[5u64].to_u32() | (bytes[6u64].to_u32() << 8u32) | (bytes[7u64].to_u32() << 16u32)
+    let width = 0u32
+    let height = 0u32
+    let compression = 0u8
+    let channel_names: Vec<str> = Vec.new()
+
+    let pos = 8u64
+    let done = false
+    while pos < bytes.len() && !done {
+        // Empty attribute name terminates the header.
+        if bytes[pos] == 0u8 {
+            done = true
+            break
+        }
+        let name_end = find_nul(bytes, pos)
+        if name_end >= bytes.len() {
+            fail TextureError.Truncated { wanted: name_end + 1u64, available: bytes.len() }
+        }
+        let attr_name = slice_str(bytes, pos, name_end)
+        pos = name_end + 1u64
+
+        let type_end = find_nul(bytes, pos)
+        if type_end >= bytes.len() {
+            fail TextureError.Truncated { wanted: type_end + 1u64, available: bytes.len() }
+        }
+        pos = type_end + 1u64
+
+        if pos + 4u64 > bytes.len() {
+            fail TextureError.Truncated { wanted: pos + 4u64, available: bytes.len() }
+        }
+        let attr_size = read_u32_le(bytes, pos).to_u64()
+        pos += 4u64
+        if pos + attr_size > bytes.len() {
+            fail TextureError.Truncated { wanted: pos + attr_size, available: bytes.len() }
+        }
+
+        if attr_name == "dataWindow" && attr_size >= 16u64 {
+            let min_x = read_i32_le(bytes, pos)
+            let min_y = read_i32_le(bytes, pos + 4u64)
+            let max_x = read_i32_le(bytes, pos + 8u64)
+            let max_y = read_i32_le(bytes, pos + 12u64)
+            if max_x >= min_x { width = (max_x - min_x + 1i32).to_u32() }
+            if max_y >= min_y { height = (max_y - min_y + 1i32).to_u32() }
+        } else if attr_name == "compression" && attr_size >= 1u64 {
+            compression = bytes[pos]
+        } else if attr_name == "channels" {
+            let cp = pos
+            let cend = pos + attr_size
+            while cp < cend && bytes[cp] != 0u8 {
+                let cn_end = find_nul(bytes, cp)
+                if cn_end >= cend { break }
+                channel_names.push(slice_str(bytes, cp, cn_end))
+                // Skip nul + 16-byte channel descriptor (pixelType, pLinear, reserved, x/ySampling).
+                cp = cn_end + 17u64
+            }
+        }
+        pos += attr_size
+    }
+
+    if !done {
+        fail TextureError.Truncated { wanted: pos + 1u64, available: bytes.len() }
+    }
+    ExrHeader { version, flags, width, height, compression, channel_names: move channel_names }
+}
+
+fn find_nul(b: [u8], start: u64) -> u64 {
+    let i = start
+    while i < b.len() && b[i] != 0u8 { i += 1u64 }
+    i
+}
+
+fn read_i32_le(b: [u8], at: u64) -> i32 {
+    read_u32_le(b, at).to_i32()
+}
