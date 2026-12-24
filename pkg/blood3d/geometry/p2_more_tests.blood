@@ -1,0 +1,84 @@
+namespace blood3d.geometry
+
+fn sum_fn(u: f32, v: f32) -> [f32; 3] { [u, v, u + v] }
+
+test "P2-geometry-convex: monotone chain returns the square hull" {
+    let pts = [[0.0f32, 0.0f32], [1.0f32, 0.0f32], [1.0f32, 1.0f32],
+               [0.0f32, 1.0f32], [0.5f32, 0.5f32], [0.3f32, 0.2f32]]
+    let hull = convex_hull2(pts)
+    assert hull.len() == 4u64
+    assert hull[0u64] == [0.0f32, 0.0f32]
+    assert hull[2u64] == [1.0f32, 1.0f32]
+}
+
+test "P2-geometry-decal: projects only triangles fully inside the box" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32,
+               5.0f32, 5.0f32, 5.0f32, 6.0f32, 5.0f32, 5.0f32, 5.0f32, 6.0f32, 5.0f32]
+    let idx = [0u32, 1u32, 2u32, 3u32, 4u32, 5u32]
+    let out = decal_project(pos, idx, [0.5f32, 0.5f32, 0.0f32], [1.0f32, 1.0f32, 0.5f32])
+    assert out.len() == 9u64
+    assert out[2u64] == -0.5f32
+}
+
+test "P2-geometry-parametric: samples a grid into triangles" {
+    let out = parametric_grid(2u32, 2u32, 4u32, 4u32, sum_fn)
+    assert out.len() == 2u64 * 2u64 * 6u64 * 3u64
+    assert out[0u64] == 0.0f32 && out[1u64] == 0.0f32 && out[2u64] == 0.0f32
+}
+
+test "P2-geometry-text: lays out printable characters as quads" {
+    let out = text_glyph_quads("AB", 0.0f32, 0.0f32, 2.0f32)
+    assert out.len() == 2u64 * 18u64
+    assert out[0u64] == 0.0f32
+    assert out[18u64] == 1.5f32
+    assert text_glyph_quads(" ", 0.0f32, 0.0f32, 1.0f32).len() == 0u64
+}
+
+test "P2-lines-line-segments2: packs segments as x0,y0,x1,y1" {
+    let segs = [[0.0f32, 0.0f32, 1.0f32, 2.0f32], [3.0f32, 4.0f32, 5.0f32, 6.0f32]]
+    let out = line_segments2(segs)
+    assert out.len() == 8u64
+    assert out[3u64] == 2.0f32 && out[7u64] == 6.0f32
+}
+
+test "P2-lines-line2: builds indexed polyline geometry" {
+    let pts = [[1.0f32, 2.0f32], [3.0f32, 4.0f32], [5.0f32, 6.0f32]]
+    let out = line2_geometry(pts)
+    assert out.0.len() == 6u64
+    assert out.1.len() == 4u64
+    assert out.1[1u64] == 1u32 && out.1[3u64] == 2u32
+}
+
+test "P2-lines-wireframe: unique edges of a triangle pair" {
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let edges = wireframe_edges(idx)
+    assert edges.len() == 5u64
+}
+
+test "P2-modifier-curve: bending around a large radius keeps y near zero" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 0.5f32, 0.2f32, 0.0f32]
+    let bent = bend_along_arc(pos, 10.0f32)
+    assert bent.len() == 6u64
+    assert std.f32.abs(bent[0u64]) < 0.0001f32
+    assert std.f32.abs(bent[1u64]) < 0.0001f32
+    assert bent[3u64] > 0.4f32
+}
+
+test "P2-modifier-simplify: welds coincident vertices and drops degenerate triangles" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               0.0f32, 1.0f32, 0.0f32, 0.0001f32, 0.0f32, 0.0f32]
+    let idx = [0u32, 1u32, 2u32, 0u32, 3u32, 2u32]
+    let out = simplify_mesh(pos, idx, 0.001f32)
+    assert out.0.len() == 9u64
+    assert out.1.len() == 3u64
+}
+
+test "P2-utils-uv: planar and cylindrical coordinates" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 2.0f32, 2.0f32, 0.0f32]
+    let uv = planar_uv(pos, [0.0f32, 0.0f32], [2.0f32, 2.0f32])
+    assert uv.len() == 4u64
+    assert uv[0u64] == 0.0f32 && uv[3u64] == 1.0f32
+    let cyl = cylindrical_uv([1.0f32, 0.0f32, 0.0f32], 2.0f32)
+    assert cyl[0u64] >= 0.0f32 && cyl[0u64] <= 1.0f32
+    assert std.f32.abs(cyl[1u64] - 0.5f32) < 0.001f32
+}

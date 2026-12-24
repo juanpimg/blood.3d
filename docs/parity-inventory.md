@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `f0b0cc86f5aea23779ff2cfa31fd31d4cdb1b45928d74421306f52a37b7b19b3`.
+Inventario sha256: `1bded58a6101e610cb7f8f8117946c8cb138b5c2c3ff6fc8e91d64f4eb1036cd`.
 
 ## P0 (71)
 
@@ -207,13 +207,13 @@ Inventario sha256: `f0b0cc86f5aea23779ff2cfa31fd31d4cdb1b45928d74421306f52a37b7b
 | P2-extras-generators | CubeMapGenerator (src/extras/CubeMapGenerator.js), BackgroundBlurGenerator (src/extras/BackgroundBlurGenerator.js) | pending | — | — | — | — | blood3d.render.gpu |
 | P2-generator-city | CityGenerator (examples/jsm/generators/CityGenerator.js), city/* (examples/jsm/generators/city/) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
 | P2-generator-nature | ForestGenerator (examples/jsm/generators/ForestGenerator.js), TerrainGenerator (examples/jsm/generators/TerrainGenerator.js), TreeGenerator (examples/jsm/generators/TreeGenerator.js) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
-| P2-geometry-convex | ConvexGeometry (examples/jsm/geometries/ConvexGeometry.js), ConvexHull (examples/jsm/math/ConvexHull.js) | pending | — | — | — | — | blood3d.geometry |
-| P2-geometry-decal | DecalGeometry (examples/jsm/geometries/DecalGeometry.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-geometry-convex | ConvexGeometry (examples/jsm/geometries/ConvexGeometry.js), ConvexHull (examples/jsm/math/ConvexHull.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
+| P2-geometry-decal | DecalGeometry (examples/jsm/geometries/DecalGeometry.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-geometry-lathe | LatheGeometry (src/geometries/LatheGeometry.js) | covered | — | pkg/blood3d/geometry/p2_geoms_tests.blood | — | — | blood3d.geometry |
-| P2-geometry-parametric | ParametricGeometry (examples/jsm/geometries/ParametricGeometry.js), ParametricFunctions (examples/jsm/geometries/ParametricFunctions.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-geometry-parametric | ParametricGeometry (examples/jsm/geometries/ParametricGeometry.js), ParametricFunctions (examples/jsm/geometries/ParametricFunctions.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-geometry-polyhedron | PolyhedronGeometry (src/geometries/PolyhedronGeometry.js), DodecahedronGeometry (src/geometries/DodecahedronGeometry.js), IcosahedronGeometry (src/geometries/IcosahedronGeometry.js), OctahedronGeometry (src/geometries/OctahedronGeometry.js), TetrahedronGeometry (src/geometries/TetrahedronGeometry.js) | covered | — | pkg/blood3d/geometry/builders_tests.blood | — | — | blood3d.geometry |
 | P2-geometry-rounded-box | RoundedBoxGeometry (examples/jsm/geometries/RoundedBoxGeometry.js) | covered | — | pkg/blood3d/geometry/p2_geoms_tests.blood | — | — | blood3d.geometry |
-| P2-geometry-text | TextGeometry (examples/jsm/geometries/TextGeometry.js), FontLoader (examples/jsm/loaders/FontLoader.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-geometry-text | TextGeometry (examples/jsm/geometries/TextGeometry.js), FontLoader (examples/jsm/loaders/FontLoader.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-geometry-tube | TubeGeometry (src/geometries/TubeGeometry.js) | covered | — | pkg/blood3d/geometry/p2_geoms_tests.blood | — | — | blood3d.geometry |
 | P2-geometry-wireframe | WireframeGeometry (src/geometries/WireframeGeometry.js) | covered | — | pkg/blood3d/geometry/p2_geoms_tests.blood | — | — | blood3d.geometry |
 | P2-gpgpu-bitonic-sort | BitonicSort (examples/jsm/gpgpu/BitonicSort.js), ComputeNode (src/nodes/gpgpu/ComputeNode.js) | covered | — | pkg/blood3d/render/cpu/p3_pipeline_tests.blood | — | — | blood3d.render.cpu |
@@ -233,9 +233,9 @@ Inventario sha256: `f0b0cc86f5aea23779ff2cfa31fd31d4cdb1b45928d74421306f52a37b7b
 | P2-light-probe | LightProbe (src/lights/LightProbe.js), LightProbeGenerator (examples/jsm/lights/LightProbeGenerator.js) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
 | P2-light-rect-area | RectAreaLight (src/lights/RectAreaLight.js), RectAreaLightUniformsLib (examples/jsm/lights/RectAreaLightUniformsLib.js), RectAreaLightTexturesLib (examples/jsm/lights/RectAreaLightTexturesLib.js) | covered | — | pkg/blood3d/scene/cameras_ext_tests.blood | — | — | blood3d.scene |
 | P2-light-sun | SunLight (examples/jsm/lights/SunLight.js), SunLightShadow (examples/jsm/lights/SunLightShadow.js), SunShadowNode (examples/jsm/lights/SunShadowNode.js) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
-| P2-lines-line-segments2 | LineSegments2 (examples/jsm/lines/LineSegments2.js), LineSegmentsGeometry (examples/jsm/lines/LineSegmentsGeometry.js) | pending | — | — | — | — | blood3d.geometry |
-| P2-lines-line2 | Line2 (examples/jsm/lines/Line2.js), LineGeometry (examples/jsm/lines/LineGeometry.js), LineMaterial (examples/jsm/lines/LineMaterial.js) | pending | — | — | — | — | blood3d.geometry |
-| P2-lines-wireframe | Wireframe (examples/jsm/lines/Wireframe.js), WireframeGeometry2 (examples/jsm/lines/WireframeGeometry2.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-lines-line-segments2 | LineSegments2 (examples/jsm/lines/LineSegments2.js), LineSegmentsGeometry (examples/jsm/lines/LineSegmentsGeometry.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
+| P2-lines-line2 | Line2 (examples/jsm/lines/Line2.js), LineGeometry (examples/jsm/lines/LineGeometry.js), LineMaterial (examples/jsm/lines/LineMaterial.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
+| P2-lines-wireframe | Wireframe (examples/jsm/lines/Wireframe.js), WireframeGeometry2 (examples/jsm/lines/WireframeGeometry2.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-loader-dds | DDSLoader (examples/jsm/loaders/DDSLoader.js), PVRLoader (examples/jsm/loaders/PVRLoader.js), KTXLoader (examples/jsm/loaders/KTXLoader.js) | covered | — | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
 | P2-loader-gaussian-splat | SPLATLoader (examples/jsm/loaders/SPLATLoader.js), KSPLATLoader (examples/jsm/loaders/KSPLATLoader.js), SPZLoader (examples/jsm/loaders/SPZLoader.js), GaussianSplatPLYLoader (examples/jsm/loaders/GaussianSplatPLYLoader.js), GLTFGaussianSplatLoaderExtension (examples/jsm/loaders/GLTFGaussianSplatLoaderExtension.js) | covered | — | pkg/blood3d/loaders/formats/ascii_extras_tests.blood | — | — | blood3d.loaders.formats |
 | P2-loader-hdr | HDRLoader (examples/jsm/loaders/HDRLoader.js), HDRCubeTextureLoader (examples/jsm/loaders/HDRCubeTextureLoader.js), UltraHDRLoader (examples/jsm/loaders/UltraHDRLoader.js) | covered | — | pkg/blood3d/loaders/textures/decode_tests.blood | — | — | blood3d.loaders.textures |
@@ -248,8 +248,8 @@ Inventario sha256: `f0b0cc86f5aea23779ff2cfa31fd31d4cdb1b45928d74421306f52a37b7b
 | P2-math-line3 | Line3 (src/math/Line3.js) | covered | — | pkg/blood3d/core/math_ext_tests.blood | — | — | blood3d.core |
 | P2-math-spherical | Spherical (src/math/Spherical.js), SphericalHarmonics3 (src/math/SphericalHarmonics3.js) | covered | — | pkg/blood3d/core/math_ext_tests.blood | — | — | blood3d.core |
 | P2-math-triangle | Triangle (src/math/Triangle.js) | covered | — | pkg/blood3d/geometry/geometry_tests.blood | — | — | blood3d.geometry |
-| P2-modifier-curve | CurveModifier (examples/jsm/modifiers/CurveModifier.js), CurveModifierGPU (examples/jsm/modifiers/CurveModifierGPU.js) | pending | — | — | — | — | blood3d.geometry |
-| P2-modifier-simplify | SimplifyModifier (examples/jsm/modifiers/SimplifyModifier.js), EdgeSplitModifier (examples/jsm/modifiers/EdgeSplitModifier.js), TessellateModifier (examples/jsm/modifiers/TessellateModifier.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-modifier-curve | CurveModifier (examples/jsm/modifiers/CurveModifier.js), CurveModifierGPU (examples/jsm/modifiers/CurveModifierGPU.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
+| P2-modifier-simplify | SimplifyModifier (examples/jsm/modifiers/SimplifyModifier.js), EdgeSplitModifier (examples/jsm/modifiers/EdgeSplitModifier.js), TessellateModifier (examples/jsm/modifiers/TessellateModifier.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-object-clipping-group | ClippingGroup (src/objects/ClippingGroup.js) | covered | — | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
 | P2-object-gaussian-splat | GaussianSplat (examples/jsm/objects/GaussianSplat.js), Impostor (examples/jsm/objects/Impostor.js) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
 | P2-object-lensflare | Lensflare (examples/jsm/objects/Lensflare.js), LensflareMesh (examples/jsm/objects/LensflareMesh.js) | covered | — | pkg/blood3d/scene/features_p2_tests.blood | — | — | blood3d.scene |
@@ -277,7 +277,7 @@ Inventario sha256: `f0b0cc86f5aea23779ff2cfa31fd31d4cdb1b45928d74421306f52a37b7b
 | P2-tsl-utils | Bayer (examples/jsm/tsl/math/Bayer.js), curlNoise (examples/jsm/tsl/math/curlNoise.js), voronoiNoise (examples/jsm/tsl/math/voronoiNoise.js), RNoise (examples/jsm/tsl/utils/RNoise.js), Raymarching (examples/jsm/tsl/utils/Raymarching.js), SoftParticles (examples/jsm/tsl/utils/SoftParticles.js), SpecularHelpers (examples/jsm/tsl/utils/SpecularHelpers.js), TAAUtils (examples/jsm/tsl/utils/TAAUtils.js) | covered | — | pkg/blood3d/scene/features_tests.blood | — | — | blood3d.scene |
 | P2-utils-scene-optimizer | SceneOptimizer (examples/jsm/utils/SceneOptimizer.js) | covered | — | pkg/blood3d/scene/spatial_tests.blood | — | — | blood3d.scene |
 | P2-utils-shadow-map-viewer | ShadowMapViewer (examples/jsm/utils/ShadowMapViewer.js), ShadowMapViewerGPU (examples/jsm/utils/ShadowMapViewerGPU.js) | pending | — | — | — | — | blood3d.debug |
-| P2-utils-uv | unwrapUVs (examples/jsm/utils/unwrapUVs.js), UVsDebug (examples/jsm/utils/UVsDebug.js), GutterFillGenerator (examples/jsm/utils/GutterFillGenerator.js), SeamStitchGenerator (examples/jsm/utils/SeamStitchGenerator.js) | pending | — | — | — | — | blood3d.geometry |
+| P2-utils-uv | unwrapUVs (examples/jsm/utils/unwrapUVs.js), UVsDebug (examples/jsm/utils/UVsDebug.js), GutterFillGenerator (examples/jsm/utils/GutterFillGenerator.js), SeamStitchGenerator (examples/jsm/utils/SeamStitchGenerator.js) | covered | — | pkg/blood3d/geometry/p2_more_tests.blood | — | — | blood3d.geometry |
 | P2-utils-worker-pool | WorkerPool (examples/jsm/utils/WorkerPool.js), Reprojection (examples/jsm/utils/Reprojection.js) | covered | — | pkg/blood3d/assets/pool_tests.blood | — | — | blood3d.assets |
 | P2-webxr-buttons | ARButton (examples/jsm/webxr/ARButton.js), VRButton (examples/jsm/webxr/VRButton.js), XRButton (examples/jsm/webxr/XRButton.js) | pending | — | — | — | — | blood3d.host.web.xr |
 | P2-webxr-controllers | XRControllerModelFactory (examples/jsm/webxr/XRControllerModelFactory.js), OculusHandModel (examples/jsm/webxr/OculusHandModel.js), OculusHandPointerModel (examples/jsm/webxr/OculusHandPointerModel.js), XRHandMeshModel (examples/jsm/webxr/XRHandMeshModel.js), XRHandModelFactory (examples/jsm/webxr/XRHandModelFactory.js), XRHandPrimitiveModel (examples/jsm/webxr/XRHandPrimitiveModel.js) | pending | — | — | — | — | blood3d.host.web.xr |

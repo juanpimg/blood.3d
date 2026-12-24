@@ -20,7 +20,7 @@ pub fn convex_hull2(points: [[f32; 2]]) -> Vec<[f32; 2]> {
         let p = points[order[i]]
         while lower.len() >= 2u64
             && cross2(lower[lower.len() - 2u64], lower[lower.len() - 1u64], p) <= 0.0f32
-        { lower.pop() }
+        { let _: Option<[f32; 2]> = try { .Some(lower.pop()?) } catch { std.NotFound { .. } => .None } }
         lower.push(p)
         i += 1u64
     }
@@ -30,12 +30,12 @@ pub fn convex_hull2(points: [[f32; 2]]) -> Vec<[f32; 2]> {
         let p = points[order[i - 1u64]]
         while upper.len() >= 2u64
             && cross2(upper[upper.len() - 2u64], upper[upper.len() - 1u64], p) <= 0.0f32
-        { upper.pop() }
+        { let _: Option<[f32; 2]> = try { .Some(upper.pop()?) } catch { std.NotFound { .. } => .None } }
         upper.push(p)
         i -= 1u64
     }
-    lower.pop()
-    upper.pop()
+    let _l: Option<[f32; 2]> = try { .Some(lower.pop()?) } catch { std.NotFound { .. } => .None }
+    let _u: Option<[f32; 2]> = try { .Some(upper.pop()?) } catch { std.NotFound { .. } => .None }
     let i = 0u64
     while i < lower.len() { out.push(lower[i]); i += 1u64 }
     let i = 0u64
@@ -76,7 +76,7 @@ pub fn decal_project(
     positions: [f32], indices: [u32], center: [f32; 3], half: [f32; 3],
 ) -> Vec<f32> {
     let out: Vec<f32> = Vec.new()
-    let mut uvs: Vec<f32> = Vec.new()
+    let uvs: Vec<f32> = Vec.new()
     let t = 0u64
     while t + 2u64 < indices.len() {
         let a = indices[t].to_u64() * 3u64
@@ -224,7 +224,7 @@ pub fn simplify_mesh(positions: [f32], indices: [u32], epsilon: f32)
     let i = 0u64
     while i + 2u64 < positions.len() {
         let p = [positions[i], positions[i + 1u64], positions[i + 2u64]]
-        let mut found = u32.MAX
+        let found = u32.MAX
         let k = 0u64
         while k < out_pos.len() {
             let dx = out_pos[k] - p[0u64]

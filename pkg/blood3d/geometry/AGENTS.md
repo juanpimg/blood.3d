@@ -86,3 +86,6 @@ blood check ; blood lint pkg
 Los tests de `builders_tests.blood` son la puerta dura: conteos exactos por
 builder, índices en rango, `growths == 0`, normales unitarias, UVs finitas,
 watertight donde toca y determinismo byte a byte con BLAKE3.
+
+- `p2_more.blood`: convex hull 2D, decal, parametric grid, texto, line2,
+  modifiers (bend, simplify) y UV (10 familias P2).
