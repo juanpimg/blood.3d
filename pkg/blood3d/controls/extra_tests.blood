@@ -1,6 +1,6 @@
 namespace blood3d.controls
 
-test "m12: map controls pan, zoom, and clamp polar against NaN" {
+test "Ct-02: MapControls pan, zoom, and clamp polar against NaN" {
     let c = MapControls.new()
     MapControls.pan(mut c, 3.0f32, 0.0f32)
     assert c.target[0u64] == 3.0f32
@@ -11,7 +11,7 @@ test "m12: map controls pan, zoom, and clamp polar against NaN" {
     assert c.polar == c.max_polar
 }
 
-test "m12: trackball keeps unit quaternion even under extreme input" {
+test "Ct-03: TrackballControls keeps unit quaternion under extreme input" {
     let c = TrackballControls.new(5.0f32)
     TrackballControls.rotate(mut c, 0.25f32, -0.1f32)
     let n2 = c.orientation[0u64] * c.orientation[0u64]
@@ -21,6 +21,37 @@ test "m12: trackball keeps unit quaternion even under extreme input" {
     assert std.f32.abs(n2 - 1.0f32) < 0.0001f32
     TrackballControls.rotate(mut c, std.f32.INFINITY, std.f32.NAN)
     assert std.f32.is_finite(c.orientation[3u64])
+}
+
+test "Ct-08: FlyControls steps without allocations" {
+    let fly = FlyControls.new(10.0f32)
+    assert alloc_free_fly(mut fly)
+    assert fly.position[2u64] < 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_fly(mut fly: FlyControls) -> bool {
+    FlyControls.step(mut fly, 0.5f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    true
+}
+
+test "Ct-06: PointerLockControls applies yaw under lock and ignores input unlocked" {
+    let pl = PointerLockControls.new(0.01f32)
+    PointerLockControls.look(mut pl, 10.0f32, 0.0f32)
+    assert pl.yaw == 0.0f32
+    pl.locked = true
+    PointerLockControls.look(mut pl, 10.0f32, 0.0f32)
+    assert pl.yaw < 0.0f32
+}
+
+test "Ct-04: DragControls tracks begin/move/end deltas" {
+    let drag = DragControls.new()
+    DragControls.begin(mut drag, 7u32, 10.0f32, 20.0f32)
+    assert drag.dragging
+    DragControls.move_to(mut drag, 15.0f32, 23.0f32)
+    assert drag.delta[0u64] == 5.0f32 && drag.delta[1u64] == 3.0f32
+    DragControls.end(mut drag)
+    assert !drag.dragging
 }
 
 test "m12: fly, pointer-lock, and drag controls behave cleanly with zero allocs" {

@@ -24,7 +24,7 @@ test "budgets: 42 rows with unique ids and a legal state each" {
         }
         assert b.state != .Provisional
     }
-    assert frozen == 30u64 && calibrated == 12u64 && provisional == 0u64
+    assert frozen == 31u64 && calibrated == 11u64 && provisional == 0u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 

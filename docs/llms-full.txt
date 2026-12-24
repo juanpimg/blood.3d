@@ -23,7 +23,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 26 | 7996 |
 | `blood3d.host.web.xr` | [`docs/llms-full/blood3d.host.web.xr.md`](llms-full/blood3d.host.web.xr.md) | 13 | 3370 |
 | `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 33 | 8420 |
-| `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 74 | 19287 |
+| `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 76 | 20135 |
 | `blood3d.loaders.textures` | [`docs/llms-full/blood3d.loaders.textures.md`](llms-full/blood3d.loaders.textures.md) | 42 | 10522 |
 | `blood3d.material` | [`docs/llms-full/blood3d.material.md`](llms-full/blood3d.material.md) | 84 | 15053 |
 | `blood3d.physics` | [`docs/llms-full/blood3d.physics.md`](llms-full/blood3d.physics.md) | 6 | 1968 |

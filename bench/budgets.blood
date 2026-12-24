@@ -151,8 +151,8 @@ pub const BUDGETS: [Budget; 42] = [
              gate: .Dura, since: "M5", state: .Congelado },
     Budget { id: "B-BVH-MEM", unit: "permille de geometría", primary: 1500u64,
              gate: .Dura, since: "M6", state: .Congelado },
-    Budget { id: "B-ASSET-PEAK", unit: "permille", primary: 4000u64,
-             gate: .Dura, since: "M15", state: .Calibrado },
+    Budget { id: "B-ASSET-PEAK", unit: "permille", primary: 1250u64,
+             gate: .Dura, since: "M15", state: .Congelado },
     // CPU and GPU time.
     Budget { id: "B-FRAME-CPU", unit: "ms", primary: 2u64, secondary: 8u64,
              gate: .Dura, since: "M10", state: .Congelado },

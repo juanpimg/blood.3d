@@ -11,12 +11,16 @@ pub struct MorphTargetData {
 
 /// One primitive of a glTF mesh, decoded into flat arrays the renderer can use.
 ///
-/// Vertices are interleaved `position` (3 `f32`), `normal` (3) and `uv` (2), so
-/// this feeds the GPU path without a second pass over the accessors.
+/// Attributes are kept separate so a streaming decoder can fill each one
+/// directly from the GLB without holding an interleaved copy of the geometry.
 @derive(Eq)
 pub struct Primitive {
-    /// Interleaved position, normal and UV: eight `f32` per vertex.
-    pub vertices: Vec<f32>
+    /// Position: three `f32` per vertex.
+    pub positions: Vec<f32>
+    /// Normal: three `f32` per vertex (empty when absent).
+    pub normals: Vec<f32>
+    /// UV: two `f32` per vertex (empty when absent).
+    pub uvs: Vec<f32>
     /// Triangle indices.
     pub indices: Vec<u32>
     /// Material this primitive uses (`-1` when it has none).
@@ -27,6 +31,40 @@ pub struct Primitive {
     pub weights: Vec<f32>
     /// Morph targets attached to this primitive.
     pub morph_targets: Vec<MorphTargetData>
+}
+
+/// Returns the eight-float interleaved vertex stream (`pos, norm, uv`) that
+/// GPU exporters expect: missing normals become `(0, 0, 1)` and missing UVs
+/// become `(0, 0)`.
+///
+/// Only for small assets: this builds a full second copy of the attributes.
+pub fn Primitive.interleaved(p: Primitive) -> Vec<f32> {
+    let count = p.positions.len() / 3u64
+    let out = Vec.with_capacity<f32>(count * 8u64)
+    let i = 0u64
+    while i < count {
+        let pb = i * 3u64
+        out.push(p.positions[pb])
+        out.push(p.positions[pb + 1u64])
+        out.push(p.positions[pb + 2u64])
+        let nb = i * 3u64
+        if nb + 2u64 < p.normals.len() {
+            out.push(p.normals[nb])
+            out.push(p.normals[nb + 1u64])
+            out.push(p.normals[nb + 2u64])
+        } else {
+            out.push(0.0f32); out.push(0.0f32); out.push(1.0f32)
+        }
+        let ub = i * 2u64
+        if ub + 1u64 < p.uvs.len() {
+            out.push(p.uvs[ub])
+            out.push(p.uvs[ub + 1u64])
+        } else {
+            out.push(0.0f32); out.push(0.0f32)
+        }
+        i += 1u64
+    }
+    out
 }
 
 /// A material as glTF describes it, narrowed to what blood.3d shades.

@@ -35,7 +35,9 @@ test "gltf: the corpus decodes its geometry, material and light" {
         let g = decode(bytes.view_of())?
         assert g.primitives.len() == 1u64
         let p = g.primitives[0u64]
-        assert p.vertices.len() == 8u64 * 8u64
+        assert p.positions.len() == 3u64 * 8u64
+        assert p.normals.len() == 3u64 * 8u64
+        assert p.uvs.len() == 2u64 * 8u64
         assert p.indices.len() == 36u64
         assert p.material == 0i32
         assert g.materials.len() == 1u64
@@ -62,7 +64,7 @@ test "gltf: positions decode to the unit cube the generator wrote" {
     provide { std.sys.Host } {
         let bytes = corpus()?
         let g = decode(bytes.view_of())?
-        let v = g.primitives[0u64].vertices
+        let v = g.primitives[0u64].interleaved()
         let min_x = 1e9f32
         let max_x = -1e9f32
         let i = 0u64
@@ -81,7 +83,7 @@ test "gltf: uv and normal lanes are interleaved where the GPU path expects them"
     provide { std.sys.Host } {
         let bytes = corpus()?
         let g = decode(bytes.view_of())?
-        let v = g.primitives[0u64].vertices
+        let v = g.primitives[0u64].interleaved()
         // Vertex 0 is (-0.5, -0.5, -0.5) with normal -Z and uv (0, 0).
         assert v[0u64] == -0.5f32
         assert v[3u64] == 0.0f32

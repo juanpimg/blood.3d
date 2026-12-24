@@ -62,11 +62,14 @@ test "m17: sparse accessor overrides target vertex position cleanly" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":4}]}],\"buffers\":[{\"byteLength\":52}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":2},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0],\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5123},\"values\":{\"bufferView\":2}}}]}"
     let glb = pack_glb(json, bin.view_of())
     let g = decode(glb.view_of())?
-    let v = g.primitives[0u64].vertices
-    // Vertex 2 sits at float offset 16 (stride 8).
-    assert std.f32.abs(v[16u64] - 7.0f32) < 0.0001f32
-    assert std.f32.abs(v[17u64] - 8.0f32) < 0.0001f32
-    assert std.f32.abs(v[18u64] - 9.0f32) < 0.0001f32
+    let p = g.primitives[0u64]
+    assert p.normals.len() == 0u64
+    assert p.uvs.len() == 0u64
+    let v = p.positions
+    // Vertex 2 sits at float offset 6.
+    assert std.f32.abs(v[6u64] - 7.0f32) < 0.0001f32
+    assert std.f32.abs(v[7u64] - 8.0f32) < 0.0001f32
+    assert std.f32.abs(v[8u64] - 9.0f32) < 0.0001f32
     // Vertex 0 stays untouched.
     assert v[0u64] == 0.0f32
 }

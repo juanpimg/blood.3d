@@ -7,21 +7,37 @@ namespace blood3d.loaders.gltf
 /// refused with a typed error rather than turned into a silently wrong mesh.
 pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     let chunks = parse_glb(bytes)?
-    // The JSON chunk is padded to four bytes with spaces (or, in files written
-    // by hand, with NULs). Trim both before the strict RFC 8259 decode.
-    let raw = slice_of(bytes, chunks.json)
+    let raw = decode_json(bytes, chunks.json)?
+    let bin = slice_of(bytes, chunks.bin)
+    let out = empty_gltf()
+    decode_materials(raw, mut out)?
+    decode_lights(raw, mut out)
+    decode_images(raw, bin, mut out)?
+    decode_primitives(raw, bin, mut out)?
+    decode_skins(raw, bin, mut out)?
+    decode_animations(raw, bin, mut out)?
+    decode_nodes(raw, mut out)?
+    out
+}
+
+/// Strictly decodes the JSON chunk of a GLB, trimming its 4-byte padding.
+fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
+    let raw = slice_of(bytes, json)
     let end = raw.len()
     while end > 0u64 && (raw[end - 1u64] == 0x20u8 || raw[end - 1u64] == 0u8) {
         end -= 1u64
     }
     let text = std.text.from_utf8_slice(raw[0u64..end]) catch { _ =>
-        fail GltfError.NotGltf { offset: chunks.json.start }
+        fail GltfError.NotGltf { offset: json.start }
     }
-    let raw = std.json.decode<RawDoc>(text) catch { _ =>
-        fail GltfError.NotGltf { offset: chunks.json.start }
+    std.json.decode<RawDoc>(text) catch { _ =>
+        fail GltfError.NotGltf { offset: json.start }
     }
-    let bin = slice_of(bytes, chunks.bin)
-    let out = Gltf {
+}
+
+/// A fresh, empty decoded glTF document.
+fn empty_gltf() -> Gltf {
+    Gltf {
         primitives: Vec.new(),
         materials: Vec.new(),
         lights: Vec.new(),
@@ -33,6 +49,10 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         mesh_weights: Vec.new(),
         mesh_primitives: Vec.new(),
     }
+}
+
+/// Decodes all materials of `raw` into `out`.
+fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
     let images: Vec<RawImage> = raw.images ?? Vec.new()
     // Materials.
@@ -102,7 +122,10 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             })
         }
     }
-    // Lights.
+}
+
+/// Decodes `KHR_lights_punctual` lights of `raw` into `out`.
+fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
     if raw.extensions is .Some(ext) {
         if ext.KHR_lights_punctual is .Some(lp) {
             for l in lp.lights {
@@ -121,13 +144,19 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             }
         }
     }
-    // Images: bytes in a buffer view, decoded by the host.
+}
+
+/// Decodes embedded images of `raw` into `out`.
+fn decode_images(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.images is .Some(imgs) {
         for img in imgs {
             out.images.push(read_image(raw, img, bin)?)
         }
     }
-    // All primitives of every mesh, plus default morph weights.
+}
+
+/// Decodes all primitives of every mesh, plus default morph weights.
+fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     let mi = 0u64
     while mi < raw.meshes.len() {
         let mesh = raw.meshes[mi]
@@ -152,7 +181,10 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         out.mesh_weights.push(move mw)
         mi += 1u64
     }
-    // Skins.
+}
+
+/// Decodes skins of `raw` into `out`.
+fn decode_skins(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.skins is .Some(skins) {
         let si = 0u64
         while si < skins.len() {
@@ -160,7 +192,10 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             si += 1u64
         }
     }
-    // Animations.
+}
+
+/// Decodes animations of `raw` into `out`.
+fn decode_animations(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.animations is .Some(anims) {
         let ai = 0u64
         while ai < anims.len() {
@@ -168,6 +203,10 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
             ai += 1u64
         }
     }
+}
+
+/// Flattens `raw`'s node hierarchy into world-space draws in `out`.
+fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     // Parents, so a child's world can be composed from its ancestors.
     let parents = Vec.filled(raw.nodes.len(), -1i32)
     let pi = 0u64
@@ -237,7 +276,6 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
         }
         di += 1u64
     }
-    out
 }
 
 /// Decodes one skin's joint indices and inverse bind matrices.
@@ -364,135 +402,11 @@ fn check_position_bounds(raw: RawDoc, accessor: u32) -> () fails { GltfError } {
     }
 }
 
-/// Sparse float overrides of one attribute, indexed by vertex.
-struct SparseF32 {
-    /// Overridden vertex index -> replacement component floats.
-    values: std.Map<u64, Vec<f32>>
-}
-
-/// Reads the `sparse` override map of a float attribute (empty when absent).
-fn read_sparse_f32(raw: RawDoc, accessor: u32, acc: RawAccessor,
-                   bin: [u8], comp: u32) -> SparseF32 fails { GltfError } {
-    let out = SparseF32 { values: std.Map.new<u64, Vec<f32>>() }
-    if acc.sparse is .Some(sp) {
-        if sp.count == 0u64 { return out }
-        let vwidth = comp.to_u64() * 4u64
-        let b = sparse_block(raw, accessor, sp, bin, acc.count, vwidth, 4u64)?
-        let i = 0u64
-        while i < b.count {
-            let idx = sparse_index_at(accessor, b, bin, acc.count, i)?
-            if out.values.contains(idx) {
-                fail GltfError.AccessorOutOfRange {
-                    accessor, wanted: idx, available: acc.count,
-                }
-            }
-            let vals = Vec.with_capacity<f32>(comp.to_u64())
-            let vat = b.vstart + i * vwidth
-            let lane = 0u64
-            while lane < comp.to_u64() {
-                vals.push(f32_at(bin, vat + lane * 4u64))
-                lane += 1u64
-            }
-            out.values.insert(idx, vals)
-            i += 1u64
-        }
-    }
-    out
-}
-
-/// Returns the sparse replacement for `(vertex, lane)`, if any.
-fn patch_lane(patch: SparseF32, vertex: u64, lane: u64) -> Option<f32> {
-    if patch.values.get_view(vertex) is .Some(vals) {
-        return .Some(vals[lane])
-    }
-    .None
-}
-
-/// Interleaves `POSITION`, `NORMAL` and `TEXCOORD_0` in a single pass straight
-/// from the BIN slice into `out`, with no full intermediate `Vec<f32>`.
-fn write_interleaved_from_bin(raw: RawDoc, prim: RawPrimitive, bin: [u8],
-                              mut out: Vec<f32>) -> () fails { GltfError } {
-    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: 0u32 }
-    let pos = span_of(raw, pos_acc, bin)?
-    check_stride(pos_acc, pos.stride, 12u64)?
-    let pos_step = if pos.stride == 0u64 { 12u64 } else { pos.stride }
-    check_span_fit(pos_acc, pos, 12u64, pos_step)?
-    let count = raw.accessors[pos_acc].count
-    let pos_patch = read_sparse_f32(raw, pos_acc, raw.accessors[pos_acc], bin, 3u32)?
-    let nrm: Option<Span> = .None
-    let nrm_patch: Option<SparseF32> = .None
-    if prim.attributes.NORMAL is .Some(na) {
-        let ns = span_of(raw, na, bin)?
-        check_stride(na, ns.stride, 12u64)?
-        let step = if ns.stride == 0u64 { 12u64 } else { ns.stride }
-        check_span_fit(na, ns, 12u64, step)?
-        nrm = .Some(ns)
-        nrm_patch = .Some(read_sparse_f32(raw, na, raw.accessors[na], bin, 3u32)?)
-    }
-    let uv: Option<Span> = .None
-    let uv_patch: Option<SparseF32> = .None
-    if prim.attributes.TEXCOORD_0 is .Some(ua) {
-        let us = span_of(raw, ua, bin)?
-        check_stride(ua, us.stride, 8u64)?
-        let step = if us.stride == 0u64 { 8u64 } else { us.stride }
-        check_span_fit(ua, us, 8u64, step)?
-        uv = .Some(us)
-        uv_patch = .Some(read_sparse_f32(raw, ua, raw.accessors[ua], bin, 2u32)?)
-    }
-    let i = 0u64
-    while i < count {
-        let lane = 0u64
-        while lane < 3u64 {
-            let v = if pos_patch.values.get_view(i) is .Some(pv) {
-                pv[lane]
-            } else {
-                f32_at(bin, pos.start + i * pos_step + lane * 4u64)
-            }
-            out.push(v)
-            lane += 1u64
-        }
-        if nrm is .Some(ns) {
-            let nstep = if ns.stride == 0u64 { 12u64 } else { ns.stride }
-            let lane = 0u64
-            while lane < 3u64 {
-                let v = if nrm_patch is .Some(np) {
-                    patch_lane(np, i, lane) ?? f32_at(bin, ns.start + i * nstep + lane * 4u64)
-                } else {
-                    f32_at(bin, ns.start + i * nstep + lane * 4u64)
-                }
-                out.push(v)
-                lane += 1u64
-            }
-        } else {
-            out.push(0.0f32); out.push(0.0f32); out.push(1.0f32)
-        }
-        if uv is .Some(us) {
-            let ustep = if us.stride == 0u64 { 8u64 } else { us.stride }
-            let lane = 0u64
-            while lane < 2u64 {
-                let v = if uv_patch is .Some(up) {
-                    patch_lane(up, i, lane) ?? f32_at(bin, us.start + i * ustep + lane * 4u64)
-                } else {
-                    f32_at(bin, us.start + i * ustep + lane * 4u64)
-                }
-                out.push(v)
-                lane += 1u64
-            }
-        } else {
-            out.push(0.0f32); out.push(0.0f32)
-        }
-        i += 1u64
-    }
-}
-
-/// Decodes primitive `prim_index` of mesh `index` into flat arrays.
-fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
-                     bin: [u8]) -> Primitive fails { GltfError } {
-    let mesh = raw.meshes[index]
-    if prim_index >= mesh.primitives.len() { fail GltfError.NoPosition { mesh: index.to_u32() } }
-    let prim = mesh.primitives[prim_index]
+/// Validates a primitive's mode, `POSITION` bounds and all attribute counts,
+/// returning the vertex count. Shared by the in-memory and streaming decoders.
+fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError } {
     if (prim.mode ?? 4u32) != 4u32 {
-        fail GltfError.NotGltf { offset: prim_index }
+        fail GltfError.NotGltf { offset: index }
     }
     let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
     check_position_bounds(raw, pos_acc)?
@@ -514,8 +428,24 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
             ti += 1u64
         }
     }
-    let vertices = Vec.with_capacity<f32>(saturating_mul(count, 8u64))
-    write_interleaved_from_bin(raw, prim, bin, mut vertices)?
+    count
+}
+
+/// Decodes primitive `prim_index` of mesh `index` into flat arrays.
+fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
+                     bin: [u8]) -> Primitive fails { GltfError } {
+    let mesh = raw.meshes[index]
+    if prim_index >= mesh.primitives.len() { fail GltfError.NoPosition { mesh: index.to_u32() } }
+    let prim = mesh.primitives[prim_index]
+    let count = check_prim_structure(raw, index, prim)?
+    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
+    let positions = read_floats(raw, pos_acc, bin, 3u32)?
+    let normals: Vec<f32> = if prim.attributes.NORMAL is .Some(na) {
+        read_floats(raw, na, bin, 3u32)?
+    } else { Vec.new() }
+    let uvs: Vec<f32> = if prim.attributes.TEXCOORD_0 is .Some(ua) {
+        read_floats(raw, ua, bin, 2u32)?
+    } else { Vec.new() }
     let indices = if prim.indices is .Some(a) {
         let v = read_indices_of(raw, a, bin)?
         let k = 0u64
@@ -561,7 +491,7 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
         }
     }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
-    Primitive { vertices, indices, material, joints, weights, morph_targets }
+    Primitive { positions, normals, uvs, indices, material, joints, weights, morph_targets }
 }
 
 /// Number of declared materials.

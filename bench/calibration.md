@@ -258,3 +258,12 @@ shaders en caliente en Vulkan/Mesa en la primera petición.
   por borrow, `VertexBindings`), `blood bench -k canonical_640 --samples 20`
   baja de 17,43 ms a **15,81 ms** p50 (0 allocs/draw), ya dentro del objetivo
   secundario de 16 ms.
+
+## M26 (cuarto cierre) · `B-ASSET-PEAK` vuelve al techo original
+
+Tras cambiar `Primitive` a atributos separados (`positions`/`normals`/`uvs`) y
+añadir `decode_file` con lectura del BIN por ventanas de 1 MiB
+(`std.sys.Fs.read_exact_at`), el pico sobre el GLB de 256 MiB baja a
+**259,6 MiB (1 013,9 ‰)**, frente a 973,1 MiB (3 801,6 ‰) del cierre anterior.
+Se restaura el techo original **4 000 → 1 250 ‰** y se promueve a
+`Congelado` (31 congeladas, 11 calibradas, 0 provisionales).

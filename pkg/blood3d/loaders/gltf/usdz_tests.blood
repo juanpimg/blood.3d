@@ -1,14 +1,16 @@
 namespace blood3d.loaders.gltf
 
 test "m20: export_usda produces valid header, topology and vertices" {
-    let verts: Vec<f32> = [
-        0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 0.0f32,
-        1.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  1.0f32, 0.0f32,
-        0.0f32, 1.0f32, 0.0f32,  0.0f32, 0.0f32, 1.0f32,  0.0f32, 1.0f32,
+    let pos: Vec<f32> = [
+        0.0f32, 0.0f32, 0.0f32,
+        1.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32,
     ]
     let idxs: Vec<u32> = [0u32, 1u32, 2u32]
     let prim = Primitive {
-        vertices: move verts,
+        positions: move pos,
+        normals: Vec.new(),
+        uvs: Vec.new(),
         indices: move idxs,
         material: -1i32,
         joints: Vec.new(),

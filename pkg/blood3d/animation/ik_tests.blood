@@ -12,3 +12,13 @@ test "p2: solve_ccdik drives two-link arm toward target within angle limits" {
     let dy = eff[1] - target[1]
     assert std.f32.sqrt(dx * dx + dy * dy) < 0.05f32
 }
+
+test "P2-animation-ccdik: angle limits constrain the solution" {
+    let joints = [
+        IkJoint { angle: 0.0f32, length: 1.0f32, min_angle: -0.2f32, max_angle: 0.2f32 },
+        IkJoint { angle: 0.0f32, length: 1.0f32, min_angle: -0.2f32, max_angle: 0.2f32 },
+    ]
+    solve_ccdik(mut joints, [0.0f32, 3.0f32], 32u32)
+    assert joints[0u64].angle >= -0.2f32 && joints[0u64].angle <= 0.2f32
+    assert joints[1u64].angle >= -0.2f32 && joints[1u64].angle <= 0.2f32
+}

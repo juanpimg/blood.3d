@@ -1,0 +1,157 @@
+namespace blood3d.loaders.gltf
+
+/// Writes `bytes` to a temporary file and streams it through `decode_file`.
+fn decode_streamed(bytes: [u8]) -> Gltf
+needs { std.sys.Env, std.sys.Fs } fails { GltfError, std.sys.IoError } {
+    let td = std.r#test.TempDir.with_prefix("b3d_stream")?
+    let g: Gltf = try {
+        let path = std.r#test.TempDir.join(td, "test.glb")?
+        let owned: Vec<u8> = Vec.with_capacity(bytes.len())
+        std.Vec.push_bytes(mut owned, bytes)
+        std.sys.Fs.write(path, owned)?
+        let decoded = decode_file(path)?
+        std.r#test.TempDir.close_quiet(move td)
+        decoded
+    } catch { _ => {
+        std.r#test.TempDir.close_quiet(move td)
+        fail .NotGltf { offset: 0u64 }
+    } }
+    g
+}
+
+test "stream: corpus/grid.glb matches the in-memory decoder" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        let a = decode(bytes.view_of())?
+        let b = decode_file("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        assert a.primitives.len() == b.primitives.len()
+        assert a.draws.len() == b.draws.len()
+        assert a.materials.len() == b.materials.len()
+        assert a.lights.len() == b.lights.len()
+        assert a.images.len() == b.images.len()
+        assert a.primitives[0u64].positions == b.primitives[0u64].positions
+        assert a.primitives[0u64].normals == b.primitives[0u64].normals
+        assert a.primitives[0u64].uvs == b.primitives[0u64].uvs
+        assert a.primitives[0u64].indices == b.primitives[0u64].indices
+        assert a.primitives[0u64].material == b.primitives[0u64].material
+        assert a.images[0u64].bytes == b.images[0u64].bytes
+        assert a.draws[0u64].world == b.draws[0u64].world
+        assert a.materials[0u64].base_texture == b.materials[0u64].base_texture
+    }
+}
+
+test "stream: skinned.glb matches skins, weights, morph targets and animations" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/skinned.glb")?
+        let a = decode(bytes.view_of())?
+        let b = decode_streamed(bytes.view_of())?
+        assert a.primitives[0u64].positions == b.primitives[0u64].positions
+        assert a.primitives[0u64].joints == b.primitives[0u64].joints
+        assert a.primitives[0u64].weights == b.primitives[0u64].weights
+        assert a.primitives[0u64].morph_targets.len() == b.primitives[0u64].morph_targets.len()
+        assert a.primitives[0u64].morph_targets[0u64].positions
+            == b.primitives[0u64].morph_targets[0u64].positions
+        assert a.skins.len() == b.skins.len()
+        assert a.skins[0u64].inverse_bind[1u64] == b.skins[0u64].inverse_bind[1u64]
+        assert a.animations.len() == b.animations.len()
+        assert a.animations[0u64].channels[2u64].values
+            == b.animations[0u64].channels[2u64].values
+        assert a.mesh_weights == b.mesh_weights
+    }
+}
+
+test "stream: a POSITION accessor spanning several 1 MiB windows decodes exactly" {
+    provide { std.sys.Host } {
+        let count = 120000u64
+        let pos_len = count * 12u64
+        let bin: Vec<u8> = Vec.with_capacity(pos_len + 16u64)
+        let i = 0u64
+        while i < count {
+            push_f32_le(mut bin, i.to_f32())
+            push_f32_le(mut bin, (i % 7u64).to_f32())
+            push_f32_le(mut bin, -0.25f32)
+            i += 1u64
+        }
+        // Three u16 indices (padded to 8 bytes for the 4-byte GLB chunk rule).
+        bin.push(0u8); bin.push(1u8); bin.push(2u8)
+        bin.push(0u8); bin.push(0u8); bin.push(0u8); bin.push(0u8); bin.push(0u8)
+        let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"mode\":4}]}],\"buffers\":[{\"byteLength\":${bin.len()}}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":${pos_len}},{\"buffer\":0,\"byteOffset\":${pos_len},\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":${count},\"type\":\"VEC3\",\"min\":[0,0,-0.25],\"max\":[119999,6,-0.25]},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}]}"
+        let glb = pack_glb(json, bin.view_of())
+        let g = decode_streamed(glb.view_of())?
+        let p = g.primitives[0u64]
+        assert p.positions.len() == count * 3u64
+        assert p.normals.len() == 0u64
+        assert p.uvs.len() == 0u64
+        assert p.indices.len() == 3u64
+        // First, last and window-crossing vertices.
+        assert p.positions[0u64] == 0.0f32
+        assert p.positions[3u64 * 119999u64] == 119999.0f32
+        assert p.positions[3u64 * 87381u64] == 87381.0f32
+        assert p.positions[3u64 * 87381u64 + 2u64] == -0.25f32
+        let v = p.interleaved()
+        assert v.len() == count * 8u64
+        assert v[3u64] == 0.0f32
+        assert v[5u64] == 1.0f32
+        assert v[6u64] == 0.0f32
+        assert v[7u64] == 0.0f32
+    }
+}
+
+test "stream: byteStride and sparse overrides work across window boundaries" {
+    provide { std.sys.Host } {
+        let count = 100000u64
+        let stride = 32u64
+        let pos_len = count * stride
+        let bin: Vec<u8> = Vec.with_capacity(pos_len + 64u64)
+        let i = 0u64
+        while i < count {
+            push_f32_le(mut bin, i.to_f32())
+            push_f32_le(mut bin, 1.0f32)
+            push_f32_le(mut bin, 2.0f32)
+            push_f32_le(mut bin, 0.0f32); push_f32_le(mut bin, 1.0f32); push_f32_le(mut bin, 0.0f32)
+            push_f32_le(mut bin, 0.25f32); push_f32_le(mut bin, 0.75f32)
+            i += 1u64
+        }
+        // Sparse index for vertex 87381 (its POSITION spans the 1 MiB window edge).
+        let sp_idx_off = bin.len()
+        bin.push(0x55u8); bin.push(0x55u8); bin.push(1u8); bin.push(0u8)
+        let sp_val_off = bin.len()
+        push_f32_le(mut bin, 42.0f32)
+        push_f32_le(mut bin, 43.0f32)
+        push_f32_le(mut bin, 44.0f32)
+        while (bin.len() % 4u64) != 0u64 { bin.push(0u8) }
+        let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"mode\":4}]}],\"buffers\":[{\"byteLength\":${bin.len()}}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":${pos_len},\"byteStride\":32},{\"buffer\":0,\"byteOffset\":${sp_idx_off},\"byteLength\":4},{\"buffer\":0,\"byteOffset\":${sp_val_off},\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":${count},\"type\":\"VEC3\",\"min\":[0,1,2],\"max\":[99999,1,2],\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5125},\"values\":{\"bufferView\":2}}},{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":${count},\"type\":\"VEC3\"},{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5126,\"count\":${count},\"type\":\"VEC2\"}]}"
+        let glb = pack_glb(json, bin.view_of())
+        let g = decode_streamed(glb.view_of())?
+        let p = g.primitives[0u64]
+        assert p.positions.len() == count * 3u64
+        assert p.normals.len() == count * 3u64
+        assert p.uvs.len() == count * 2u64
+        assert p.positions[0u64] == 0.0f32
+        assert p.positions[3u64 * 87381u64] == 42.0f32
+        assert p.positions[3u64 * 87381u64 + 1u64] == 43.0f32
+        assert p.positions[3u64 * 87381u64 + 2u64] == 44.0f32
+        assert p.positions[3u64 * 87382u64] == 87382.0f32
+        assert p.normals[3u64 * 87381u64 + 1u64] == 1.0f32
+        assert p.uvs[2u64 * 87381u64 + 1u64] == 0.75f32
+        let direct = decode(glb.view_of())?
+        assert direct.primitives[0u64].positions == p.positions
+        assert direct.primitives[0u64].normals == p.normals
+        assert direct.primitives[0u64].uvs == p.uvs
+    }
+}
+
+test "stream: malformed GLB header and truncated file are refused" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        let bad = bytes.slice(0u64, bytes.len())
+        bad[8u64] = bad[8u64] ^ 1u8
+        let e: Option<GltfError> = try { let _ = decode_streamed(bad.view_of())?; .None }
+            catch { _ => .Some(.NotGltf { offset: 0u64 }) }
+        assert e is .Some(_)
+        let trunc = bytes.slice(0u64, 40u64)
+        let e2: Option<GltfError> = try { let _ = decode_streamed(trunc.view_of())?; .None }
+            catch { _ => .Some(.NotGltf { offset: 0u64 }) }
+        assert e2 is .Some(_)
+    }
+}

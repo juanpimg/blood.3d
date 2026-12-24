@@ -53,20 +53,8 @@ test "e2e m18: skinned.glb -> PoseMixer -> Scene.update_skins -> CPU deform" {
 
         // Deform primitive 0 top vertices with morph weight 1.0 and updated skin palette.
         let prim = g.primitives[0u64]
-        let vcount = prim.vertices.len() / 8u64
-        let base_pos: Vec<f32> = Vec.with_capacity(vcount * 3u64)
-        let base_nrm: Vec<f32> = Vec.with_capacity(vcount * 3u64)
-        let vi = 0u64
-        while vi < vcount {
-            let b = vi * 8u64
-            base_pos.push(prim.vertices[b])
-            base_pos.push(prim.vertices[b + 1u64])
-            base_pos.push(prim.vertices[b + 2u64])
-            base_nrm.push(prim.vertices[b + 3u64])
-            base_nrm.push(prim.vertices[b + 4u64])
-            base_nrm.push(prim.vertices[b + 5u64])
-            vi += 1u64
-        }
+        let base_pos = prim.positions.clone()
+        let base_nrm = prim.normals.clone()
         let morphed = [0.0f32; 18]
         let mw: Vec<f32> = [1.0f32]
         blood3d.render.cpu.apply_morph_positions(

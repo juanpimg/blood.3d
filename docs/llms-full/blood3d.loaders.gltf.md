@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 74 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 76 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/compression.blood`
 
@@ -512,6 +512,17 @@ Una buffer view: un rango del BIN.
 - `byteOffset`: Byte offset inside the BIN chunk.
 - `byteStride`: Byte stride, for interleaved data.
 
+## `pkg/blood3d/loaders/gltf/stream.blood`
+
+### `pub fn decode_file(path: str) -> Gltf needs { std.sys.Fs } fails { GltfError }`
+
+Decodes a GLB file from disk without materialising its BIN chunk.
+
+The JSON chunk and a fixed 1 MiB sliding window over the BIN chunk are the
+only byte buffers read from the file; all accessor validation and error
+codes match `decode`. Geometry attributes stay separated in `Primitive`
+(`positions`, `normals`, `uvs`) so no 8-float interleaved copy is built.
+
 ## `pkg/blood3d/loaders/gltf/types.blood`
 
 ### `pub struct AnimChannelData`
@@ -672,8 +683,8 @@ list needs, and keeping the tree would only add a copy.
 
 One primitive of a glTF mesh, decoded into flat arrays the renderer can use.
 
-Vertices are interleaved `position` (3 `f32`), `normal` (3) and `uv` (2), so
-this feeds the GPU path without a second pass over the accessors.
+Attributes are kept separate so a streaming decoder can fill each one
+directly from the GLB without holding an interleaved copy of the geometry.
 
 **Miembros:**
 
@@ -681,8 +692,18 @@ this feeds the GPU path without a second pass over the accessors.
 - `joints`: Skin joint indices: four `u16` per vertex (empty when unskinned).
 - `material`: Material this primitive uses (`-1` when it has none).
 - `morph_targets`: Morph targets attached to this primitive.
-- `vertices`: Interleaved position, normal and UV: eight `f32` per vertex.
+- `normals`: Normal: three `f32` per vertex (empty when absent).
+- `positions`: Position: three `f32` per vertex.
+- `uvs`: UV: two `f32` per vertex (empty when absent).
 - `weights`: Skin joint weights: four `f32` per vertex (empty when unskinned).
+
+### `pub fn Primitive.interleaved(p: Primitive) -> Vec<f32>`
+
+Returns the eight-float interleaved vertex stream (`pos, norm, uv`) that
+GPU exporters expect: missing normals become `(0, 0, 1)` and missing UVs
+become `(0, 0)`.
+
+Only for small assets: this builds a full second copy of the attributes.
 
 ### `pub struct SkinData`
 
@@ -702,5 +723,5 @@ Converts a decoded glTF material into `blood3d.material.Material`.
 
 ### `pub fn export_usda(prim: Primitive) -> str`
 
-Exports a single `Primitive` (8-float interleaved `pos, norm, uv`) as a
-minimal valid USD ASCII (`.usda`) stage (`USDZExporter` text stage representation).
+Exports a single `Primitive` as a minimal valid USD ASCII (`.usda`) stage
+(`USDZExporter` text stage representation).

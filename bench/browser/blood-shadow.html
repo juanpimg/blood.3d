@@ -31,18 +31,12 @@ try {
   const session = glHost.gl_create_session(W, H);
   if (!session) throw new Error('no WebGL2 session');
 
-  // Surface host failures: a silent 0 would look like a fast frame.
-  const probe = () => {
-    const t = glHost.gl_create_texture(session, 99, 2, 2, 0, 0);
-    console.log('tex probe', t);
-  };
   const frame = () => {
     const r = instance.exports.blood3d_gl_shadow(COUNT, COLS, session, W, H) >>> 0;
     if (r === 0) {
       const gl = canvas.getContext('webgl2');
       console.log('frame returned 0; gl error', gl.getError(),
-        'depth target', glHost.gl_create_depth_target(session, 1, 1024),
-        'texture', glHost.gl_create_texture(session, 1, 64, 64, 0, 0));
+        'depth target', glHost.gl_create_depth_target(session, 1, 1024));
     }
     return r;
   };

@@ -35,6 +35,12 @@ fn check_stride(accessor: u32, stride: u64, width: u64) -> () fails { GltfError 
 
 /// Resolves `accessor` to its span, validating offsets and alignment against the BIN.
 fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
+    span_of_len(raw, accessor, bin.len())?
+}
+
+/// Same strict validation as `span_of`, with the BIN length given directly so a
+/// streaming decoder does not need to materialise the BIN chunk.
+fn span_of_len(raw: RawDoc, accessor: u32, bin_len: u64) -> Span fails { GltfError } {
     if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
     let acc = raw.accessors[accessor]
     let view_index = acc.bufferView ?? fail GltfError.MissingField { field: 21u32 }
@@ -45,8 +51,8 @@ fn span_of(raw: RawDoc, accessor: u32, bin: [u8]) -> Span fails { GltfError } {
     if (base & 3u64) != 0u64 {
         fail GltfError.AccessorOutOfRange { accessor, wanted: base, available: 4u64 }
     }
-    // Compare against `bin.len()` without adding two untrusted u64 values.
-    check_range(accessor, base, view.byteLength, bin.len())?
+    // Compare against `bin_len` without adding two untrusted u64 values.
+    check_range(accessor, base, view.byteLength, bin_len)?
     let end = base + view.byteLength
     let acc_off = acc.byteOffset ?? 0u64
     if (acc_off & 3u64) != 0u64 {
@@ -112,6 +118,12 @@ struct SparseBlock {
 /// Validates both halves of a `sparse` block before any read or reservation.
 fn sparse_block(raw: RawDoc, accessor: u32, sp: RawSparse, bin: [u8],
                 acc_count: u64, vwidth: u64, v_align: u64) -> SparseBlock fails { GltfError } {
+    sparse_block_len(raw, accessor, sp, bin.len(), acc_count, vwidth, v_align)?
+}
+
+/// Same strict validation as `sparse_block` with an explicit BIN length.
+fn sparse_block_len(raw: RawDoc, accessor: u32, sp: RawSparse, bin_len: u64,
+                    acc_count: u64, vwidth: u64, v_align: u64) -> SparseBlock fails { GltfError } {
     let iv_idx = sp.indices.bufferView
     let vv_idx = sp.values.bufferView
     if iv_idx.to_u64() >= raw.bufferViews.len() { fail GltfError.MissingField { field: 23u32 } }
@@ -123,8 +135,8 @@ fn sparse_block(raw: RawDoc, accessor: u32, sp: RawSparse, bin: [u8],
     if (ibase & 3u64) != 0u64 || (vbase & 3u64) != 0u64 {
         fail GltfError.AccessorOutOfRange { accessor, wanted: 4u64, available: ibase }
     }
-    check_range(accessor, ibase, iv.byteLength, bin.len())?
-    check_range(accessor, vbase, vv.byteLength, bin.len())?
+    check_range(accessor, ibase, iv.byteLength, bin_len)?
+    check_range(accessor, vbase, vv.byteLength, bin_len)?
     let iwidth = match sp.indices.componentType {
         5121u32 => 1u64
         5123u32 => 2u64
@@ -160,6 +172,16 @@ fn sparse_block(raw: RawDoc, accessor: u32, sp: RawSparse, bin: [u8],
     }
 }
 
+/// Validates sparse index `idx` against `acc_count`.
+fn sparse_index_check(accessor: u32, idx: u64, acc_count: u64) -> u64 fails { GltfError } {
+    if idx >= acc_count {
+        fail GltfError.AccessorOutOfRange {
+            accessor, wanted: saturating_add(idx, 1u64), available: acc_count,
+        }
+    }
+    idx
+}
+
 /// Reads and bounds-checks sparse index `i`.
 fn sparse_index_at(accessor: u32, b: SparseBlock, bin: [u8],
                    acc_count: u64, i: u64) -> u64 fails { GltfError } {
@@ -169,12 +191,7 @@ fn sparse_index_at(accessor: u32, b: SparseBlock, bin: [u8],
         5123u32 => u16_at(bin, at).to_u64()
         _ => u32_at(bin, at).to_u64()
     }
-    if idx >= acc_count {
-        fail GltfError.AccessorOutOfRange {
-            accessor, wanted: saturating_add(idx, 1u64), available: acc_count,
-        }
-    }
-    idx
+    sparse_index_check(accessor, idx, acc_count)?
 }
 
 /// Reads accessor `accessor` as `comp` floats per element, applying any
@@ -247,9 +264,8 @@ fn apply_sparse_floats(raw: RawDoc, accessor: u32, acc_count: u64,
     }
 }
 
-/// Reads `MAT4` accessor `accessor` into column-major `math.Mat4` values.
-fn read_mat4s(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<math.Mat4> fails { GltfError } {
-    let vals = read_floats(raw, accessor, bin, 16u32)?
+/// Packs flat column-major `MAT4` floats into `math.Mat4` values.
+fn mat4s_of(vals: Vec<f32>) -> Vec<math.Mat4> {
     let count = vals.len() / 16u64
     let out = Vec.with_capacity<math.Mat4>(count)
     let i = 0u64
@@ -264,6 +280,11 @@ fn read_mat4s(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<math.Mat4> fails { G
         i += 1u64
     }
     out
+}
+
+/// Reads `MAT4` accessor `accessor` into column-major `math.Mat4` values.
+fn read_mat4s(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<math.Mat4> fails { GltfError } {
+    mat4s_of(read_floats(raw, accessor, bin, 16u32)?)
 }
 
 /// Reads `JOINTS_0` (`VEC4` of `UNSIGNED_BYTE` 5121 or `UNSIGNED_SHORT` 5123).
