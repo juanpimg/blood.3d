@@ -1,0 +1,22 @@
+namespace blood3d.animation
+
+test "m18: SkeletonUtils clones hierarchy, computes world pos, retargets and maps names" {
+    let parents = [u32.MAX, 0u32, 1u32]
+    let cloned = clone_skeleton_parents(parents)
+    assert cloned.len() == 3u64 && cloned[2u64] == 1u32
+
+    let locals = [[0.0f32, 1.0f32, 0.0f32], [0.0f32, 2.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32]]
+    let world = compute_joint_world_positions(parents, locals)
+    assert world[2u64][0] == 1.0f32 && world[2u64][1] == 3.0f32
+
+    let c = create_translation_clip("walk", 1.0f32, [0.0f32, 0.0f32, 0.0f32], [0.0f32, 2.0f32, 0.0f32])
+    let r = retarget_translation_clip(c, 1.0f32, 1.5f32)
+    let v = [0.0f32; 4]
+    assert Track.sample(r.tracks[0u64], 1.0f32, mut v)
+    assert std.f32.abs(v[1] - 3.0f32) < 1.0e-5f32
+
+    let src = ["hips", "spine", "extra"]
+    let dst = ["spine", "hips"]
+    let m = map_joint_names(src, dst)
+    assert m[0u64] == 1u32 && m[1u64] == 0u32 && m[2u64] == u32.MAX
+}

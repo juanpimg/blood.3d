@@ -1,0 +1,78 @@
+namespace blood3d.animation
+
+/// Clones a skeleton parent-index array (`SkeletonUtils.clone` hierarchy helper).
+pub fn clone_skeleton_parents(parents: [u32]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(parents.len())
+    let i = 0u64
+    while i < parents.len() {
+        out.push(parents[i])
+        i += 1u64
+    }
+    out
+}
+
+/// Computes additive world-space joint positions from parent indices and local offsets
+/// (`u32.MAX` marks a root joint).
+pub fn compute_joint_world_positions(parents: [u32], local_positions: [[f32; 3]]) -> Vec<[f32; 3]> {
+    let n = if parents.len() < local_positions.len() { parents.len() } else { local_positions.len() }
+    let out: Vec<[f32; 3]> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let lp = local_positions[i]
+        let p = parents[i]
+        if p != u32.MAX && p.to_u64() < i {
+            let pp = out[p.to_u64()]
+            out.push([pp[0] + lp[0], pp[1] + lp[1], pp[2] + lp[2]])
+        } else {
+            out.push(lp)
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Retargets translation tracks by scaling offsets by `dst_hip_height / src_hip_height`
+/// (`SkeletonUtils.retargetClip` hip-proportional helper).
+pub fn retarget_translation_clip(clip: Clip, src_hip_height: f32, dst_hip_height: f32) -> Clip {
+    let ratio = if src_hip_height > 1.0e-5f32 && std.f32.is_finite(dst_hip_height) {
+        dst_hip_height / src_hip_height
+    } else {
+        1.0f32
+    }
+    let tracks: Vec<Track> = Vec.with_capacity(clip.tracks.len())
+    let t_idx = 0u64
+    while t_idx < clip.tracks.len() {
+        let tr = clone_track(clip.tracks[t_idx])
+        if tr.path == .Translation {
+            let k = 0u64
+            while k < tr.values.len() {
+                tr.values[k] = tr.values[k] * ratio
+                k += 1u64
+            }
+        }
+        tracks.push(move tr)
+        t_idx += 1u64
+    }
+    Clip { name: clip.name.clone(), duration: clip.duration, tracks: move tracks }
+}
+
+/// Maps each source joint index to its matching destination joint index by exact name
+/// (`u32.MAX` when unmatched).
+pub fn map_joint_names(src_names: [str], dst_names: [str]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(src_names.len())
+    let i = 0u64
+    while i < src_names.len() {
+        let found = u32.MAX
+        let j = 0u64
+        while j < dst_names.len() {
+            if src_names[i] == dst_names[j] {
+                found = j.to_u32()
+                break
+            }
+            j += 1u64
+        }
+        out.push(found)
+        i += 1u64
+    }
+    out
+}
