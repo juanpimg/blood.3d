@@ -1,0 +1,193 @@
+namespace blood3d.render.cpu
+
+/// Shadow filtering strategy (mirrors three.js `BasicShadowMap` / `PCFShadowMap` / `PCFSoftShadowMap`).
+@derive(Copy, Eq, Show)
+pub enum ShadowMode {
+    /// Single nearest-texel comparison.
+    Basic
+    /// Deterministic 3x3 percentage-closer filtering.
+    Pcf3x3
+    /// Deterministic 5x5 tent-weighted soft PCF filtering.
+    PcfSoft5x5
+}
+
+/// Shadow sampling configuration attached to a shadow-casting light.
+@derive(Copy, Eq, Show)
+pub struct ShadowConfig {
+    /// Constant depth bias subtracted from receiver depth to prevent acne.
+    pub bias: f32 = 0.002f32
+    /// Slope/normal offset scaling factor.
+    pub normal_bias: f32 = 0.01f32
+    /// Filter mode.
+    pub mode: ShadowMode = ShadowMode.Pcf3x3
+    /// Shadow darkening strength in `[0, 1]` (`1` = fully occluded).
+    pub strength: f32 = 1.0f32
+}
+
+/// Depth-only CPU shadow map with row-major 4x4 light view-projection matrix.
+pub struct ShadowMap {
+    /// Shadow map width in texels.
+    pub width: u32
+    /// Shadow map height in texels.
+    pub height: u32
+    /// Depth buffer in `[0, 1]`, length `width * height`.
+    depth: Vec<f32>
+    /// Column-major 4x4 matrix mapping world position to light clip space.
+    pub light_view_proj: [f32; 16]
+}
+
+/// Allocates a new `ShadowMap` cleared to far depth `1.0`.
+pub fn ShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> ShadowMap {
+    let total = width.to_u64() * height.to_u64()
+    ShadowMap {
+        width,
+        height,
+        depth: Vec.filled(total, 1.0f32),
+        light_view_proj,
+    }
+}
+
+/// Clears every depth texel to `1.0`.
+pub fn ShadowMap.clear(mut sm: ShadowMap) {
+    let i = 0u64
+    while i < sm.depth.len() {
+        sm.depth[i] = 1.0f32
+        i += 1u64
+    }
+}
+
+/// Writes `z` at texel `(x, y)` if it is closer than the stored depth.
+pub fn ShadowMap.write_depth(mut sm: ShadowMap, x: u32, y: u32, z: f32) {
+    if x >= sm.width || y >= sm.height { return }
+    if !std.f32.is_finite(z) || z < 0.0f32 || z > 1.0f32 { return }
+    let idx = y.to_u64() * sm.width.to_u64() + x.to_u64()
+    if z < sm.depth[idx] {
+        sm.depth[idx] = z
+    }
+}
+
+/// Reads the raw stored depth at `(x, y)` clamped to map bounds.
+pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32 {
+    if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
+    let cx = if x < 0i32 { 0u32 } else if x >= sm.width.to_i32() { sm.width - 1u32 } else { x.to_u32() }
+    let cy = if y < 0i32 { 0u32 } else if y >= sm.height.to_i32() { sm.height - 1u32 } else { y.to_u32() }
+    sm.depth[cy.to_u64() * sm.width.to_u64() + cx.to_u64()]
+}
+
+/// Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
+pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3] {
+    let m = sm.light_view_proj
+    let x = world_pos[0]; let y = world_pos[1]; let z = world_pos[2]
+    let cx = m[0] * x + m[4] * y + m[8] * z + m[12]
+    let cy = m[1] * x + m[5] * y + m[9] * z + m[13]
+    let cz = m[2] * x + m[6] * y + m[10] * z + m[14]
+    let cw = m[3] * x + m[7] * y + m[11] * z + m[15]
+    if std.f32.abs(cw) < 1.0e-6f32 { return [-1.0f32, -1.0f32, 2.0f32] }
+    let inv_w = 1.0f32 / cw
+    [
+        cx * inv_w * 0.5f32 + 0.5f32,
+        cy * inv_w * 0.5f32 + 0.5f32,
+        cz * inv_w,
+    ]
+}
+
+/// Rasterizes one world-space triangle into the depth-only shadow map.
+pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
+                                       p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
+    if sm.width == 0u32 || sm.height == 0u32 { return }
+    let a = sm.project(p0)
+    let b = sm.project(p1)
+    let c = sm.project(p2)
+    let wf = sm.width.to_f32()
+    let hf = sm.height.to_f32()
+    let ax = a[0] * wf; let ay = a[1] * hf
+    let bx = b[0] * wf; let by = b[1] * hf
+    let cx = c[0] * wf; let cy = c[1] * hf
+    let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+    if std.f32.abs(area) < 1.0e-6f32 { return }
+    let inv_area = 1.0f32 / area
+
+    let min_x_f = if ax < bx { if ax < cx { ax } else { cx } } else { if bx < cx { bx } else { cx } }
+    let max_x_f = if ax > bx { if ax > cx { ax } else { cx } } else { if bx > cx { bx } else { cx } }
+    let min_y_f = if ay < by { if ay < cy { ay } else { cy } } else { if by < cy { by } else { cy } }
+    let max_y_f = if ay > by { if ay > cy { ay } else { cy } } else { if by > cy { by } else { cy } }
+
+    let x0 = if min_x_f < 0.0f32 { 0i32 } else { min_x_f.to_i32() }
+    let x1 = if max_x_f > wf - 1.0f32 { sm.width.to_i32() - 1i32 } else { max_x_f.to_i32() }
+    let y0 = if min_y_f < 0.0f32 { 0i32 } else { min_y_f.to_i32() }
+    let y1 = if max_y_f > hf - 1.0f32 { sm.height.to_i32() - 1i32 } else { max_y_f.to_i32() }
+
+    let y = y0
+    while y <= y1 {
+        let py = y.to_f32() + 0.5f32
+        let x = x0
+        while x <= x1 {
+            let px = x.to_f32() + 0.5f32
+            let w0 = ((bx - px) * (cy - py) - (cx - px) * (by - py)) * inv_area
+            let w1 = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) * inv_area
+            let w2 = 1.0f32 - w0 - w1
+            if w0 >= 0.0f32 && w1 >= 0.0f32 && w2 >= 0.0f32 {
+                let z = w0 * a[2] + w1 * b[2] + w2 * c[2]
+                sm.write_depth(x.to_u32(), y.to_u32(), z)
+            }
+            x += 1i32
+        }
+        y += 1i32
+    }
+}
+
+/// Evaluates shadow visibility in `[0, 1]` (`1.0` = fully lit, `0.0` = shadowed).
+@budget(max_heap_allocs: 0)
+pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3],
+                            normal: [f32; 3], config: ShadowConfig) -> f32 {
+    let offset_pos = [
+        world_pos[0] + normal[0] * config.normal_bias,
+        world_pos[1] + normal[1] * config.normal_bias,
+        world_pos[2] + normal[2] * config.normal_bias,
+    ]
+    let p = sm.project(offset_pos)
+    if p[0] < 0.0f32 || p[0] > 1.0f32 || p[1] < 0.0f32 || p[1] > 1.0f32 || p[2] < 0.0f32 || p[2] > 1.0f32 {
+        return 1.0f32
+    }
+    let receiver = p[2] - config.bias
+    let tx = (p[0] * sm.width.to_f32()).to_i32()
+    let ty = (p[1] * sm.height.to_f32()).to_i32()
+
+    let lit = match config.mode {
+        .Basic => {
+            if receiver <= sm.sample_raw(tx, ty) { 1.0f32 } else { 0.0f32 }
+        }
+        .Pcf3x3 => {
+            let sum = 0.0f32
+            let dy = -1i32
+            while dy <= 1i32 {
+                let dx = -1i32
+                while dx <= 1i32 {
+                    if receiver <= sm.sample_raw(tx + dx, ty + dy) { sum += 1.0f32 }
+                    dx += 1i32
+                }
+                dy += 1i32
+            }
+            sum / 9.0f32
+        }
+        .PcfSoft5x5 => {
+            let sum = 0.0f32
+            let wsum = 0.0f32
+            let dy = -2i32
+            while dy <= 2i32 {
+                let wy = (3i32 - (if dy < 0i32 { -dy } else { dy })).to_f32()
+                let dx = -2i32
+                while dx <= 2i32 {
+                    let wx = (3i32 - (if dx < 0i32 { -dx } else { dx })).to_f32()
+                    let w = wx * wy
+                    wsum += w
+                    if receiver <= sm.sample_raw(tx + dx, ty + dy) { sum += w }
+                    dx += 1i32
+                }
+                dy += 1i32
+            }
+            sum / wsum
+        }
+    }
+    1.0f32 - config.strength * (1.0f32 - lit)
+}

@@ -1,0 +1,48 @@
+namespace blood3d.render.cpu
+
+fn identity_mat4() -> [f32; 16] {
+    [
+        1.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32,
+        0.0f32, 0.0f32, 1.0f32, 0.0f32,
+        0.0f32, 0.0f32, 0.0f32, 1.0f32,
+    ]
+}
+
+test "m5: ShadowMap occludes receiver behind caster across all modes" {
+    let sm = ShadowMap.new(16u32, 16u32, identity_mat4())
+    // Occluder quad covering the center at depth 0.3.
+    sm.raster_triangle_depth([-0.5f32, -0.5f32, 0.3f32], [0.5f32, -0.5f32, 0.3f32], [0.5f32, 0.5f32, 0.3f32])
+    sm.raster_triangle_depth([-0.5f32, -0.5f32, 0.3f32], [0.5f32, 0.5f32, 0.3f32], [-0.5f32, 0.5f32, 0.3f32])
+
+    let n = [0.0f32, 0.0f32, -1.0f32]
+    let basic = ShadowConfig { mode: ShadowMode.Basic, bias: 0.002f32, normal_bias: 0.0f32, strength: 1.0f32 }
+    let pcf3 = ShadowConfig { mode: ShadowMode.Pcf3x3, bias: 0.002f32, normal_bias: 0.0f32, strength: 1.0f32 }
+    let pcf5 = ShadowConfig { mode: ShadowMode.PcfSoft5x5, bias: 0.002f32, normal_bias: 0.0f32, strength: 1.0f32 }
+
+    // Point behind caster (z = 0.7) is shadowed.
+    assert sm.visibility([0.0f32, 0.0f32, 0.7f32], n, basic) == 0.0f32
+    assert sm.visibility([0.0f32, 0.0f32, 0.7f32], n, pcf3) == 0.0f32
+    assert sm.visibility([0.0f32, 0.0f32, 0.7f32], n, pcf5) == 0.0f32
+
+    // Point in front of caster (z = 0.1) is lit.
+    assert sm.visibility([0.0f32, 0.0f32, 0.1f32], n, basic) == 1.0f32
+    assert sm.visibility([0.0f32, 0.0f32, 0.1f32], n, pcf5) == 1.0f32
+
+    // Outside the occluder is lit.
+    assert sm.visibility([0.8f32, 0.8f32, 0.7f32], n, basic) == 1.0f32
+
+    // Clear restores full visibility everywhere.
+    sm.clear()
+    assert sm.visibility([0.0f32, 0.0f32, 0.7f32], n, basic) == 1.0f32
+}
+
+test "m5: ShadowMap PCF softens shadow edge compared to Basic" {
+    let sm = ShadowMap.new(16u32, 16u32, identity_mat4())
+    sm.raster_triangle_depth([-0.5f32, -0.5f32, 0.3f32], [0.0f32, -0.5f32, 0.3f32], [0.0f32, 0.5f32, 0.3f32])
+    sm.raster_triangle_depth([-0.5f32, -0.5f32, 0.3f32], [0.0f32, 0.5f32, 0.3f32], [-0.5f32, 0.5f32, 0.3f32])
+    let n = [0.0f32, 0.0f32, -1.0f32]
+    let pcf3 = ShadowConfig { mode: ShadowMode.Pcf3x3, bias: 0.002f32, normal_bias: 0.0f32, strength: 1.0f32 }
+    let edge = sm.visibility([0.0f32, 0.0f32, 0.7f32], n, pcf3)
+    assert edge > 0.0f32 && edge < 1.0f32
+}
