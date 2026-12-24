@@ -25,3 +25,4 @@ web_scene	app	wasm32	host.web.gl, geometry, render.cpu
 web_many	app	wasm32	host.web.gl, geometry, render, math
 web_instanced	app	wasm32	host.web.gl, geometry, render, math
 web_shadow	app	wasm32	host.web.gl, geometry, render, math
+blood3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json

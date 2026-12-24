@@ -1,0 +1,105 @@
+namespace blood3d.loaders.gltf
+
+/// The corpus GLB, read from disk as bytes.
+fn corpus() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+}
+
+test "glb: the container parses and finds both chunks" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let c = parse_glb(bytes.view_of())?
+        assert c.json.len > 0u64
+        assert c.bin.len > 0u64
+        assert slice_of(bytes.view_of(), c.json)[0u64] == 0x7Bu8
+    }
+}
+
+test "glb: a non-GLB file is refused with a stable code" {
+    let bytes: Vec<u8> = [0x7Bu8, 0x7Du8, 0x0Au8]
+    let got: Option<GltfError> = try { let _ = parse_glb(bytes.view_of())?; Option<GltfError>.None } catch { e => Option<GltfError>.Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+}
+
+test "glb: a wrong version is refused" {
+    let b = Vec.filled(32u64, 0u8)
+    b[0u64] = 0x67u8; b[1u64] = 0x6Cu8; b[2u64] = 0x54u8; b[3u64] = 0x46u8
+    b[4u64] = 1u8
+    let got: Option<GltfError> = try { let _ = parse_glb(b.view_of())?; Option<GltfError>.None } catch { e => Option<GltfError>.Some(e) }
+    if got is .Some(e) { assert e.b3d_id() == "B3D-0041" } else { assert false }
+}
+
+test "gltf: the corpus decodes its geometry, material and light" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes.view_of())?
+        assert g.primitives.len() == 1u64
+        let p = g.primitives[0u64]
+        assert p.vertices.len() == 8u64 * 8u64
+        assert p.indices.len() == 36u64
+        assert p.material == 0i32
+        assert g.materials.len() == 1u64
+        assert g.materials[0u64].base_color[0u64] > 0.8f32
+        assert g.materials[0u64].roughness > 0.5f32
+        assert !g.materials[0u64].unlit
+        assert g.lights.len() == 1u64
+        assert g.lights[0u64].intensity > 0.9f32
+    }
+}
+
+test "gltf: every node that names a mesh becomes a draw with a world matrix" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes.view_of())?
+        assert g.draws.len() == 300u64
+        let w0 = g.draws[0u64].world
+        let spread = std.f32.abs(w0.w_axis.x) + std.f32.abs(w0.w_axis.z)
+        assert spread > 0.0f32
+    }
+}
+
+test "gltf: positions decode to the unit cube the generator wrote" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes.view_of())?
+        let v = g.primitives[0u64].vertices
+        let min_x = 1e9f32
+        let max_x = -1e9f32
+        let i = 0u64
+        while i < 8u64 {
+            let x = v[i * 8u64]
+            if x < min_x { min_x = x }
+            if x > max_x { max_x = x }
+            i += 1u64
+        }
+        assert min_x == -0.5f32
+        assert max_x == 0.5f32
+    }
+}
+
+test "gltf: uv and normal lanes are interleaved where the GPU path expects them" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let g = decode(bytes.view_of())?
+        let v = g.primitives[0u64].vertices
+        // Vertex 0 is (-0.5, -0.5, -0.5) with normal -Z and uv (0, 0).
+        assert v[0u64] == -0.5f32
+        assert v[3u64] == 0.0f32
+        assert v[5u64] == -1.0f32
+        assert v[6u64] == 0.0f32
+        assert v[7u64] == 0.0f32
+    }
+}
+
+test "diag: which error does decode report" {
+    provide { std.sys.Host } {
+        let bytes = corpus()?
+        let c = parse_glb(bytes.view_of())?
+        let text = std.text.from_utf8_slice(slice_of(bytes.view_of(), c.json)) ?? ""
+        let r: Result<RawDoc, std.json.Bad> = try { .Ok(std.json.decode<RawDoc>(text)?) } catch { e => .Err(e) }
+        if r is .Err(e) {
+            std.sys.Stdio.eprintln(e.format())
+            assert false
+        }
+    }
+}

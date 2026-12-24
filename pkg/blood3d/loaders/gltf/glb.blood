@@ -1,0 +1,130 @@
+namespace blood3d.loaders.gltf
+
+/// The two halves of a GLB: its JSON chunk and its binary chunk.
+@derive(Copy, Eq, Show)
+pub struct GlbChunks {
+    /// Byte range of the JSON chunk inside the file.
+    pub json: Range
+    /// Byte range of the BIN chunk (`len == 0` when the file has none).
+    pub bin: Range
+}
+
+/// A half-open byte range.
+@derive(Copy, Eq, Show)
+pub struct Range {
+    /// First byte.
+    pub start: u64
+    /// Number of bytes.
+    pub len: u64
+}
+
+/// A little-endian `u32` at `at`, or `.None` past the end.
+fn read_u32(b: [u8], at: u64) -> Option<u32> {
+    if at + 4u64 > b.len() { return .None }
+    let a = at
+    .Some(b[a].to_u32()
+        | (b[a + 1u64].to_u32() << 8u32)
+        | (b[a + 2u64].to_u32() << 16u32)
+        | (b[a + 3u64].to_u32() << 24u32))
+}
+
+/// Splits a GLB container into its chunks, verifying the magic and version.
+///
+/// A plain `.gltf` (JSON with external or data-URI buffers) is not handled
+/// here: the roadmap's flagship is GLB, and a JSON file would need base64 for
+/// its buffers, which is a separate decode.
+pub fn parse_glb(bytes: [u8]) -> GlbChunks fails { GltfError } {
+    if bytes.len() < 20u64 { fail GltfError.NotGltf { offset: 0u64 } }
+    if bytes[0u64] != 0x67u8 || bytes[1u64] != 0x6Cu8
+        || bytes[2u64] != 0x54u8 || bytes[3u64] != 0x46u8 {
+        fail GltfError.NotGltf { offset: 0u64 }
+    }
+    let version = read_u32(bytes, 4u64) ?? 0u32
+    if version != 2u32 { fail GltfError.BadVersion { major: version } }
+    let mut_json = Range { start: 0u64, len: 0u64 }
+    let mut_bin = Range { start: 0u64, len: 0u64 }
+    let mut_at = 12u64
+    while mut_at + 8u64 <= bytes.len() {
+        let len = read_u32(bytes, mut_at) ?? 0u32
+        let kind = read_u32(bytes, mut_at + 4u64) ?? 0u32
+        let data_start = mut_at + 8u64
+        let data_len = len.to_u64()
+        if data_start + data_len > bytes.len() {
+            fail GltfError.NotGltf { offset: mut_at }
+        }
+        // 0x4E4F534A is "JSON"; 0x004E4942 is "BIN\0".
+        if kind == 0x4E4F534Au32 {
+            mut_json = Range { start: data_start, len: data_len }
+        } else if kind == 0x004E4942u32 {
+            mut_bin = Range { start: data_start, len: data_len }
+        }
+        mut_at = data_start + data_len
+    }
+    if mut_json.len == 0u64 { fail GltfError.NotGltf { offset: 12u64 } }
+    GlbChunks { json: mut_json, bin: mut_bin }
+}
+
+/// The bytes of `r` inside `all`.
+pub fn slice_of(all: [u8], r: Range) -> [u8] {
+    all[r.start..(r.start + r.len)]
+}
+
+/// A `f32` decoded from the four bytes at `at` of `b`.
+fn read_f32(b: [u8], at: u64) -> f32 {
+    let v = read_u32(b, at) ?? 0u32
+    std.f32.from_bits(v)
+}
+
+/// A `u16` decoded from the two bytes at `at` of `b`.
+fn read_u16(b: [u8], at: u64) -> u16 {
+    if at + 2u64 > b.len() { return 0u16 }
+    let a = at
+    (b[a].to_u16() | (b[a + 1u64].to_u16() << 8u16))
+}
+
+/// Reads `count` `VEC3` floats from `b` starting at `at`, stepping `stride`
+/// bytes per element (0 means tightly packed).
+fn read_vec3(b: [u8], at: u64, count: u64, stride: u64) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(count * 3u64)
+    let step = if stride == 0u64 { 12u64 } else { stride }
+    let i = 0u64
+    while i < count {
+        let base = at + i * step
+        out.push(read_f32(b, base))
+        out.push(read_f32(b, base + 4u64))
+        out.push(read_f32(b, base + 8u64))
+        i += 1u64
+    }
+    out
+}
+
+/// Reads `count` `VEC2` floats.
+fn read_vec2(b: [u8], at: u64, count: u64, stride: u64) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(count * 2u64)
+    let step = if stride == 0u64 { 8u64 } else { stride }
+    let i = 0u64
+    while i < count {
+        let base = at + i * step
+        out.push(read_f32(b, base))
+        out.push(read_f32(b, base + 4u64))
+        i += 1u64
+    }
+    out
+}
+
+/// Reads `count` indices as `u16` or `u32`, depending on `component`.
+fn read_indices(b: [u8], at: u64, count: u64, component: u32, stride: u64) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>(count)
+    let i = 0u64
+    while i < count {
+        if component == 5123u32 {
+            let step = if stride == 0u64 { 2u64 } else { stride }
+            out.push(read_u16(b, at + i * step).to_u32())
+        } else {
+            let step = if stride == 0u64 { 4u64 } else { stride }
+            out.push(read_u32(b, at + i * step) ?? 0u32)
+        }
+        i += 1u64
+    }
+    out
+}

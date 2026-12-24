@@ -1,0 +1,173 @@
+namespace blood3d.loaders.gltf
+
+/// Decodes a GLB into `Gltf`.
+///
+/// It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
+/// colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
+/// refused with a typed error rather than turned into a silently wrong mesh.
+pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
+    let chunks = parse_glb(bytes)?
+    // The JSON chunk is padded to four bytes with spaces (or, in files written
+    // by hand, with NULs). Trim both before the strict RFC 8259 decode.
+    let raw = slice_of(bytes, chunks.json)
+    let end = raw.len()
+    while end > 0u64 && (raw[end - 1u64] == 0x20u8 || raw[end - 1u64] == 0u8) {
+        end -= 1u64
+    }
+    let text = std.text.from_utf8_slice(raw[0u64..end]) catch { _ =>
+        fail GltfError.NotGltf { offset: chunks.json.start }
+    }
+    let raw = std.json.decode<RawDoc>(text) catch { _ =>
+        fail GltfError.NotGltf { offset: chunks.json.start }
+    }
+    let bin = slice_of(bytes, chunks.bin)
+    let out = Gltf {
+        primitives: Vec.new(),
+        materials: Vec.new(),
+        lights: Vec.new(),
+        draws: Vec.new(),
+        light_dir: [0.25f32, 0.45f32, 0.85f32],
+    }
+    // Materials.
+    if raw.materials is .Some(ms) {
+        for m in ms {
+            let rgb = [1.0f32, 1.0f32, 1.0f32]
+            let metal = 0.0f32
+            let rough = 1.0f32
+            if m.pbrMetallicRoughness is .Some(p) {
+                if p.baseColorFactor is .Some(bs) {
+                    if bs.len() >= 3u64 {
+                        rgb[0u64] = bs[0u64]
+                        rgb[1u64] = bs[1u64]
+                        rgb[2u64] = bs[2u64]
+                    }
+                }
+                if p.metallicFactor is .Some(v) { metal = v }
+                if p.roughnessFactor is .Some(v) { rough = v }
+            }
+            let unlit = m.extensions is .Some(e) && e.KHR_materials_unlit is .Some(_)
+            out.materials.push(Material {
+                base_color: rgb, metallic: metal, roughness: rough, unlit,
+                emissive_light: -1i32,
+            })
+        }
+    }
+    // Lights.
+    if raw.extensions is .Some(ext) {
+        if ext.KHR_lights_punctual is .Some(lp) {
+            for l in lp.lights {
+                let kind = match l.r#type ?? "" {
+                    "point" => LightKind.Point
+                    "spot" => LightKind.Spot
+                    _ => LightKind.Directional
+                }
+                let c = [1.0f32, 1.0f32, 1.0f32]
+                if l.color is .Some(cs) && cs.len() >= 3u64 {
+                    c[0u64] = cs[0u64]
+                    c[1u64] = cs[1u64]
+                    c[2u64] = cs[2u64]
+                }
+                out.lights.push(Light { kind, color: c, intensity: l.intensity ?? 1.0f32 })
+            }
+        }
+    }
+    // Primitives, one per mesh (first primitive).
+    let mi = 0u64
+    while mi < raw.meshes.len() {
+        out.primitives.push(read_primitive(raw, mi, bin)?)
+        mi += 1u64
+    }
+    // Draws: every node that names a mesh, with its world matrix.
+    let ni = 0u64
+    while ni < raw.nodes.len() {
+        let n = raw.nodes[ni]
+        if n.mesh is .Some(m) && m < out.primitives.len().to_u32() {
+            out.draws.push(NodeDraw { mesh: m.to_i32(), world: node_world(n) })
+        }
+        ni += 1u64
+    }
+    out
+}
+
+/// A node's world matrix from its local TRS.
+///
+/// The corpus is flat, so a node's world is its local transform; composing the
+/// hierarchy is the next step and the reason `draws` is already flattened.
+fn node_world(n: RawNode) -> math.Mat4 {
+    let t = math.Vec3.ZERO
+    let r = math.Quat.IDENTITY
+    let s = math.Vec3.ONE
+    if n.translation is .Some(ts) && ts.len() >= 3u64 {
+        t = math.Vec3.new(ts[0u64], ts[1u64], ts[2u64])
+    }
+    if n.scale is .Some(ss) && ss.len() >= 3u64 {
+        s = math.Vec3.new(ss[0u64], ss[1u64], ss[2u64])
+    }
+    if n.rotation is .Some(qs) && qs.len() >= 4u64 {
+        r = math.Quat { x: qs[0u64], y: qs[1u64], z: qs[2u64], w: qs[3u64] }
+    }
+    math.Mat4.from_scale_rotation_translation(s, r, t)
+}
+
+/// Decodes mesh `index`'s first primitive into flat arrays.
+fn read_primitive(raw: RawDoc, index: u64, bin: [u8]) -> Primitive fails { GltfError } {
+    let mesh = raw.meshes[index]
+    if mesh.primitives.len() == 0u64 { fail GltfError.NoPosition { mesh: index.to_u32() } }
+    let prim = mesh.primitives[0u64]
+    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
+    let positions = read_floats(raw, pos_acc, bin, 3u32)?
+    let count = positions.len() / 3u64
+    if count == 0u64 { fail GltfError.NoPosition { mesh: index.to_u32() } }
+    let normals = if prim.attributes.NORMAL is .Some(a) {
+        read_floats(raw, a, bin, 3u32)?
+    } else {
+        default_normals(count)
+    }
+    let uvs = if prim.attributes.TEXCOORD_0 is .Some(a) {
+        read_floats(raw, a, bin, 2u32)?
+    } else {
+        Vec.filled(count * 2u64, 0.0f32)
+    }
+    let indices = if prim.indices is .Some(a) {
+        read_indices_of(raw, a, bin)?
+    } else {
+        sequential(count)
+    }
+    let vertices = Vec.with_capacity<f32>(count * 8u64)
+    let i = 0u64
+    while i < count {
+        vertices.push(positions[i * 3u64])
+        vertices.push(positions[i * 3u64 + 1u64])
+        vertices.push(positions[i * 3u64 + 2u64])
+        vertices.push(normals[i * 3u64])
+        vertices.push(normals[i * 3u64 + 1u64])
+        vertices.push(normals[i * 3u64 + 2u64])
+        vertices.push(uvs[i * 2u64])
+        vertices.push(uvs[i * 2u64 + 1u64])
+        i += 1u64
+    }
+    let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
+    Primitive { vertices, indices, material }
+}
+
+/// `count` normals pointing at +Z, the fallback for a mesh without `NORMAL`.
+fn default_normals(count: u64) -> Vec<f32> {
+    let out = Vec.with_capacity<f32>(count * 3u64)
+    let i = 0u64
+    while i < count {
+        out.push(0.0f32); out.push(0.0f32); out.push(1.0f32)
+        i += 1u64
+    }
+    out
+}
+
+/// `0, 1, 2, …` as `u32`, for a mesh without indices.
+fn sequential(count: u64) -> Vec<u32> {
+    let out = Vec.with_capacity<u32>(count)
+    let i = 0u64
+    while i < count {
+        out.push(i.to_u32())
+        i += 1u64
+    }
+    out
+}

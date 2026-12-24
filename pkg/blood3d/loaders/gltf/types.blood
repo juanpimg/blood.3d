@@ -1,0 +1,107 @@
+namespace blood3d.loaders.gltf
+
+/// One primitive of a glTF mesh, decoded into flat arrays the renderer can use.
+///
+/// Vertices are interleaved `position` (3 `f32`), `normal` (3) and `uv` (2), so
+/// this feeds the GPU path without a second pass over the accessors.
+@derive(Eq)
+pub struct Primitive {
+    /// Interleaved position, normal and UV: eight `f32` per vertex.
+    pub vertices: Vec<f32>
+    /// Triangle indices.
+    pub indices: Vec<u32>
+    /// Material this primitive uses (`-1` when it has none).
+    pub material: i32
+}
+
+/// A material as glTF describes it, narrowed to what blood.3d shades.
+@derive(Copy, Eq, Show)
+pub struct Material {
+    /// Linear base colour.
+    pub base_color: [f32; 3]
+    /// Metallic factor.
+    pub metallic: f32
+    /// Roughness factor.
+    pub roughness: f32
+    /// `KHR_materials_unlit` present.
+    pub unlit: bool
+    /// Index into `Gltf.lights` when this material emits, `-1` otherwise.
+    pub emissive_light: i32
+}
+
+/// One `KHR_lights_punctual` light.
+@derive(Copy, Eq, Show)
+pub enum LightKind {
+    /// Directional, the only one M17 needed so far.
+    Directional
+    /// Point light with a range.
+    Point
+    /// Spot light.
+    Spot
+}
+
+/// A light from the file.
+@derive(Copy, Eq, Show)
+pub struct Light {
+    /// What kind it is.
+    pub kind: LightKind
+    /// Linear colour.
+    pub color: [f32; 3]
+    /// Intensity.
+    pub intensity: f32
+}
+
+/// One node of the file's scene graph, already resolved to world space.
+///
+/// glTF stores a hierarchy; the loader flattens it because that is what a draw
+/// list needs, and keeping the tree would only add a copy.
+@derive(Copy, Eq)
+pub struct NodeDraw {
+    /// Mesh index this node draws (`-1` for a group or a light).
+    pub mesh: i32
+    /// Column-major world matrix.
+    pub world: math.Mat4
+}
+
+/// The decoded contents of one glTF file.
+pub struct Gltf {
+    /// Primitives, in file order.
+    pub primitives: Vec<Primitive>
+    /// Materials, in file order.
+    pub materials: Vec<Material>
+    /// Lights, in file order.
+    pub lights: Vec<Light>
+    /// Drawable nodes, flattened to world space.
+    pub draws: Vec<NodeDraw>
+    /// Direction of the file's directional light, if it declares one.
+    pub light_dir: [f32; 3]
+}
+
+/// An error of the loader, with the JSON path or byte offset that caused it.
+@derive(Copy, Eq, Show)
+pub enum GltfError {
+    /// The file is not a GLB and not valid JSON.
+    NotGltf { offset: u64 }
+    /// The asset version is not 2.x.
+    BadVersion { major: u32 }
+    /// A required array is missing.
+    MissingField { field: u32 }
+    /// An accessor points outside its buffer view.
+    AccessorOutOfRange { accessor: u32, wanted: u64, available: u64 }
+    /// A component type the loader does not decode yet.
+    UnsupportedComponent { component_type: u32 }
+    /// A mesh has no `POSITION`.
+    NoPosition { mesh: u32 }
+}
+
+/// Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.
+pub fn GltfError.b3d_id(e: GltfError) -> str {
+    match e {
+        .NotGltf { .. } => "B3D-0040"
+        .BadVersion { .. } => "B3D-0041"
+        .MissingField { .. } => "B3D-0042"
+        .AccessorOutOfRange { .. } => "B3D-0043"
+        .UnsupportedComponent { .. } => "B3D-0044"
+        .NoPosition { .. } => "B3D-0045",
+    }
+}

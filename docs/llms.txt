@@ -23,6 +23,7 @@ Estado declarado en [`README.md`](../README.md): **M0 · Fundación**. Los paque
 | `blood3d.geometry` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, math | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) | [AGENTS.md](../pkg/blood3d/geometry/AGENTS.md) |
 | `blood3d.host.web` | host | wasm32 | — | — | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) | [AGENTS.md](../pkg/blood3d/host.web/AGENTS.md) |
 | `blood3d.host.web.gl` | host | wasm32 | — | blood3d.core, blood3d.render, math | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) | [AGENTS.md](../pkg/blood3d/host.web/gl/AGENTS.md) |
+| `blood3d.loaders.gltf` | núcleo | nativo + wasm | — | blood3d.core, math | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) | [AGENTS.md](../pkg/blood3d/loaders/gltf/AGENTS.md) |
 | `blood3d.material` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, color | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) | [AGENTS.md](../pkg/blood3d/material/AGENTS.md) |
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
@@ -132,6 +133,12 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | B3D-0037 | `GlError.NoContext` | El canvas no dio contexto WebGL2. |
 | B3D-0038 | `GlError.BadProgram` | Un shader o programa no compiló ni enlazó. |
 | B3D-0039 | `GlError.BadBuffer` | Una subida de buffer falló. |
+| B3D-0040 | `GltfError.NotGltf` | El fichero no es un GLB válido ni su JSON decodifica. |
+| B3D-0041 | `GltfError.BadVersion` | La versión del contenedor no es 2. |
+| B3D-0042 | `GltfError.MissingField` | Falta un campo obligatorio (un accessor, un `bufferView`). |
+| B3D-0043 | `GltfError.AccessorOutOfRange` | El accessor apunta fuera del BIN. |
+| B3D-0044 | `GltfError.UnsupportedComponent` | El `componentType` no es float, u16 o u32. |
+| B3D-0045 | `GltfError.NoPosition` | Una malla no tiene `POSITION`. |
 
 ## Dónde leer
 
@@ -161,6 +168,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.geometry` | 200 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
 | `blood3d.host.web.gl` | 21 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
+| `blood3d.loaders.gltf` | 28 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.material` | 77 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 19 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
@@ -182,4 +190,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1181 items `pub` documentados en 27 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1209 items `pub` documentados en 28 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

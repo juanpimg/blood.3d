@@ -1,0 +1,166 @@
+namespace blood3d.loaders.gltf
+
+// La forma del glTF que este cargador entiende, como structs tipados.
+//
+// `std.json.decode<T>` hace el trabajo de parsear; el cargador solo valida y
+// aplana. Los campos opcionales son `Option`, así que un fichero que omite
+// `NORMAL` o `indices` decodifica igual y el default lo pone el cargador.
+
+/// `asset`.
+@derive(std.Json)
+pub struct RawAsset {
+    /// Version string, `"2.0"`.
+    pub version: str
+}
+
+/// Un nodo: o dibuja una malla, o agrupa.
+@derive(std.Json)
+pub struct RawNode {
+    /// Mesh index, when the node draws.
+    pub mesh: Option<u32> = .None
+    /// Children indices.
+    pub children: Option<Vec<u32>> = .None
+    /// Local translation.
+    pub translation: Option<Vec<f32>> = .None
+    /// Local rotation (quaternion).
+    pub rotation: Option<Vec<f32>> = .None
+    /// Local scale.
+    pub scale: Option<Vec<f32>> = .None
+}
+
+/// Un accessor: de dónde salen los datos de un atributo.
+@derive(std.Json)
+pub struct RawAccessor {
+    /// Buffer view it reads from.
+    pub bufferView: Option<u32> = .None
+    /// Byte offset inside the view.
+    pub byteOffset: Option<u64> = .None
+    /// glTF component type (`5126` float, `5123` u16, `5125` u32).
+    pub componentType: u32 = 5126u32
+    /// Number of elements.
+    pub count: u64 = 0u64
+    /// `VEC3`, `VEC2`, `SCALAR`…
+    pub r#type: Option<str> = .None
+    /// Normalized flag.
+    pub normalized: Option<bool> = .None
+}
+
+/// Una buffer view: un rango del BIN.
+@derive(std.Json)
+pub struct RawView {
+    /// Byte offset inside the BIN chunk.
+    pub byteOffset: Option<u64> = .None
+    /// Length in bytes.
+    pub byteLength: u64 = 0u64
+    /// Byte stride, for interleaved data.
+    pub byteStride: Option<u64> = .None
+}
+
+/// Los atributos de una primitiva.
+@derive(std.Json)
+pub struct RawAttributes {
+    /// Position accessor.
+    pub POSITION: Option<u32> = .None
+    /// Normal accessor.
+    pub NORMAL: Option<u32> = .None
+    /// UV accessor.
+    pub TEXCOORD_0: Option<u32> = .None
+}
+
+/// Una primitiva.
+@derive(std.Json)
+pub struct RawPrimitive {
+    /// Attribute accessors.
+    pub attributes: RawAttributes
+    /// Index accessor.
+    pub indices: Option<u32> = .None
+    /// Material index.
+    pub material: Option<u32> = .None
+    /// Topology (`4` is triangles).
+    pub mode: Option<u32> = .None
+}
+
+/// Una malla.
+@derive(std.Json)
+pub struct RawMesh {
+    /// Its primitives.
+    pub primitives: Vec<RawPrimitive>
+}
+
+/// El bloque PBR de un material.
+@derive(std.Json)
+pub struct RawPbr {
+    /// RGBA base colour.
+    pub baseColorFactor: Option<Vec<f32>> = .None
+    /// Metallic factor.
+    pub metallicFactor: Option<f32> = .None
+    /// Roughness factor.
+    pub roughnessFactor: Option<f32> = .None
+}
+
+/// Un material.
+@derive(std.Json)
+pub struct RawMaterial {
+    /// Nearest-filter block.
+    pub pbrMetallicRoughness: Option<RawPbr> = .None
+    /// Extensiones por material.
+    pub extensions: Option<RawMaterialExt> = .None
+}
+
+/// Extensiones de un material.
+@derive(std.Json)
+pub struct RawMaterialExt {
+    /// Presencia de `KHR_materials_unlit`.
+    pub KHR_materials_unlit: Option<RawEmpty> = .None
+}
+
+/// Un objeto JSON vacío, para marcar una extensión presente.
+@derive(std.Json)
+pub struct RawEmpty {
+    /// Ignored.
+    pub unused: Option<bool> = .None
+}
+
+/// Una luz punctual.
+@derive(std.Json)
+pub struct RawLight {
+    /// `directional`, `point` or `spot`.
+    pub r#type: Option<str> = .None
+    /// Linear colour.
+    pub color: Option<Vec<f32>> = .None
+    /// Intensity.
+    pub intensity: Option<f32> = .None
+}
+
+/// `KHR_lights_punctual`.
+@derive(std.Json)
+pub struct RawLights {
+    /// The lights.
+    pub lights: Vec<RawLight>
+}
+
+/// El bloque de extensiones de la raíz.
+@derive(std.Json)
+pub struct RawRootExt {
+    /// Lights extension.
+    pub KHR_lights_punctual: Option<RawLights> = .None
+}
+
+/// El documento completo, en el subconjunto que el cargador soporta.
+@derive(std.Json)
+pub struct RawDoc {
+    /// `asset`.
+    pub asset: RawAsset
+    /// Nodes.
+    pub nodes: Vec<RawNode>
+    /// Meshes.
+    pub meshes: Vec<RawMesh>
+    /// Materials.
+    pub materials: Option<Vec<RawMaterial>> = .None
+    /// Accessors.
+    pub accessors: Vec<RawAccessor>
+    /// Buffer views.
+    pub bufferViews: Vec<RawView>
+    /// Root extensions.
+    pub extensions: Option<RawRootExt> = .None
+}
