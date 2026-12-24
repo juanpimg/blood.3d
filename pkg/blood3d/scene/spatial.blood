@@ -1,0 +1,66 @@
+namespace blood3d.scene
+
+/// Spatial audio listener and attenuation result (`AudioListener` / `PositionalAudio`).
+@derive(Copy, Eq, Show)
+pub struct SpatialAudioGain {
+    /// Distance attenuation factor in `[0, 1]`.
+    pub gain: f32
+    /// Stereo pan in `[-1, 1]` (`-1` = left, `+1` = right).
+    pub pan: f32
+}
+
+/// Evaluates inverse-distance attenuation and stereo pan relative to a listener.
+pub fn compute_spatial_audio(source_pos: [f32; 3], listener_pos: [f32; 3],
+                             listener_right: [f32; 3], ref_distance: f32,
+                             rolloff: f32) -> SpatialAudioGain {
+    let dx = source_pos[0] - listener_pos[0]
+    let dy = source_pos[1] - listener_pos[1]
+    let dz = source_pos[2] - listener_pos[2]
+    let dist = std.f32.sqrt(dx * dx + dy * dy + dz * dz)
+    let rd = if ref_distance > 1.0e-4f32 { ref_distance } else { 1.0f32 }
+    let gain = rd / (rd + rolloff * (if dist > rd { dist - rd } else { 0.0f32 }))
+    let pan = if dist > 1.0e-5f32 {
+        (dx * listener_right[0] + dy * listener_right[1] + dz * listener_right[2]) / dist
+    } else {
+        0.0f32
+    }
+    let clamped_pan = if pan < -1.0f32 { -1.0f32 } else if pan > 1.0f32 { 1.0f32 } else { pan }
+    SpatialAudioGain {
+        gain: if gain < 0.0f32 { 0.0f32 } else if gain > 1.0f32 { 1.0f32 } else { gain },
+        pan: clamped_pan,
+    }
+}
+
+/// Summary metrics reported by a scene draw-call optimization pass (`SceneOptimizer`).
+@derive(Copy, Eq, Show)
+pub struct OptimizerStats {
+    /// Input mesh/draw count before merging.
+    pub draws_before: u32
+    /// Output draw count after merging by material.
+    pub draws_after: u32
+    /// Unique materials encountered.
+    pub unique_materials: u32
+}
+
+/// Counts unique material ids to estimate post-batching draw calls (`SceneOptimizer`).
+pub fn estimate_optimized_draws(material_ids: [u32]) -> OptimizerStats {
+    let seen: Vec<u32> = Vec.new()
+    let i = 0u64
+    while i < material_ids.len() {
+        let m = material_ids[i]
+        let found = false
+        let j = 0u64
+        while j < seen.len() {
+            if seen[j] == m { found = true; break }
+            j += 1u64
+        }
+        if !found { seen.push(m) }
+        i += 1u64
+    }
+    let u = seen.len().to_u32()
+    OptimizerStats {
+        draws_before: material_ids.len().to_u32(),
+        draws_after: u,
+        unique_materials: u,
+    }
+}

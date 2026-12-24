@@ -1,0 +1,15 @@
+namespace blood3d.scene
+
+test "p2: ArrayCamera, StereoCamera and RectAreaLight" {
+    let ac = ArrayCamera.new()
+    ac.add_view(SubCameraView { x: 0.0f32, y: 0.0f32, width: 0.5f32, height: 1.0f32 })
+    ac.add_view(SubCameraView { x: 0.5f32, y: 0.0f32, width: 0.5f32, height: 1.0f32 })
+    assert ac.len() == 2u64
+
+    let sc = StereoCamera { eye_sep: 0.08f32, aspect: 1.0f32 }
+    let (l, r) = sc.eye_offsets()
+    assert std.f32.abs(l + 0.04f32) < 1.0e-5f32 && std.f32.abs(r - 0.04f32) < 1.0e-5f32
+
+    let area = RectAreaLight { color: [1.0f32; 3], intensity: 2.0f32, width: 3.0f32, height: 4.0f32 }
+    assert std.f32.abs(area.power() - 24.0f32) < 1.0e-5f32
+}

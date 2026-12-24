@@ -1,0 +1,65 @@
+namespace blood3d.scene
+
+/// Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
+@derive(Copy, Eq, Show)
+pub struct SubCameraView {
+    /// Viewport X origin in normalized `[0, 1]`.
+    pub x: f32
+    /// Viewport Y origin in normalized `[0, 1]`.
+    pub y: f32
+    /// Viewport width in normalized `[0, 1]`.
+    pub width: f32
+    /// Viewport height in normalized `[0, 1]`.
+    pub height: f32
+}
+
+/// Collection of sub-cameras rendered into partitioned viewports (`ArrayCamera`).
+pub struct ArrayCamera {
+    views: Vec<SubCameraView>
+}
+
+/// Creates an empty `ArrayCamera`.
+pub fn ArrayCamera.new() -> ArrayCamera {
+    ArrayCamera { views: Vec.new<SubCameraView>() }
+}
+
+/// Adds a sub-camera viewport.
+pub fn ArrayCamera.add_view(mut ac: ArrayCamera, view: SubCameraView) {
+    ac.views.push(view)
+}
+
+/// Number of sub-camera viewports.
+pub fn ArrayCamera.len(ac: ArrayCamera) -> u64 { ac.views.len() }
+
+/// Stereoscopic camera pair descriptor (`StereoCamera`).
+@derive(Copy, Eq, Show)
+pub struct StereoCamera {
+    /// Inter-ocular separation distance in world units.
+    pub eye_sep: f32 = 0.064f32
+    /// Camera aspect ratio.
+    pub aspect: f32 = 1.0f32
+}
+
+/// Left and right eye X-axis offsets from the camera center.
+pub fn StereoCamera.eye_offsets(sc: StereoCamera) -> (f32, f32) {
+    let half = sc.eye_sep * 0.5f32
+    (-half, half)
+}
+
+/// Rectangular area light descriptor (`RectAreaLight`).
+@derive(Copy, Eq, Show)
+pub struct RectAreaLight {
+    /// Linear RGB color.
+    pub color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// Intensity multiplier.
+    pub intensity: f32 = 1.0f32
+    /// Emitter width in world units.
+    pub width: f32 = 1.0f32
+    /// Emitter height in world units.
+    pub height: f32 = 1.0f32
+}
+
+/// Luminous power estimate (`intensity * area`).
+pub fn RectAreaLight.power(l: RectAreaLight) -> f32 {
+    l.intensity * l.width * l.height
+}
