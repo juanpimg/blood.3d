@@ -1,1 +1,1 @@
-{"lit_pixels":6220,"engine":"blood.3d","scene":"gltf-grid","asset_bytes":14660,"api":"WebGL2","width":640,"height":360,"frames":30,"mean_ms":2.883,"p50_ms":2.8,"p95_ms":3.6,"draw_calls":1,"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"}
+{"lit_pixels":6220,"engine":"blood.3d","scene":"gltf-grid","asset_bytes":14660,"api":"WebGL2","width":640,"height":360,"frames":30,"mean_ms":2.56,"p50_ms":2.5,"p95_ms":2.9,"draw_calls":1,"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"}

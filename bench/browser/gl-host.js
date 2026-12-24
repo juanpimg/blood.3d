@@ -325,11 +325,12 @@ void main() {
       gl.uniform1i(loc, 1);
     },
 
-    gl_stash_instanced(session, count, vpPtr, colorPtr, vbuf, ibuf, instbuf, indexCount) {
+    // A `[f32]` argument arrives as (ptr, len): both halves are in the signature.
+    gl_stash_instanced(session, count, vpPtr, vpLen, colorPtr, colorLen, vbuf, ibuf, instbuf, indexCount) {
       stashes.push({
         prog: null,
-        vp: new Float32Array(viewF32(vpPtr, 64)),
-        color: new Float32Array(viewF32(colorPtr, 12)),
+        vp: new Float32Array(viewF32(vpPtr, vpLen * 4)),
+        color: new Float32Array(viewF32(colorPtr, colorLen * 4)),
         vbuf: arrays[(vbuf >>> 0) - 1],
         ibuf: indices[(ibuf >>> 0) - 1],
         instbuf: arrays[(instbuf >>> 0) - 1],
@@ -346,9 +347,12 @@ void main() {
       gl.useProgram(p);
       gl.uniformMatrix4fv(gl.getUniformLocation(p, 'view_proj'), false, s.vp);
       gl.uniform3fv(gl.getUniformLocation(p, 'base_color'), s.color);
+      // Bind before every attribute: a lost binding is exactly the bug that
+      // produced a 0.1 ms frame with zero pixels.
       gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.vbuf);
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
       gl.bindBuffer(gl.ARRAY_BUFFER, s.instbuf);

@@ -278,6 +278,26 @@ salida en el host (o hacer que el export reciba el frame ya construido), y
 entonces el número debería caer al orden de la escena instanciada (≈6 ms de
 rasterizado con 900 cubos, o menos con 300).
 
+### El cacheo: arreglado, y el diagnóstico era incompleto
+
+| Ruta de blood.3d | p50 | p95 | lit_pixels |
+|---|---:|---:|---:|
+| one-shot (decodifica por frame) | 2,8–3,4 ms | 3,6 ms | 6 220 |
+| **load una vez + draw por frame** | **2,50 ms** | 2,90 ms | **6 220** |
+| three.js `GLTFLoader` (300 draws) | 0,5–0,6 ms | 0,9–1,0 ms | — |
+
+El cacheo **funciona** (mismos píxeles, mismo draw, ~25 % menos) pero **no cierra
+la brecha**: sigue habiendo un ~5× frente a three.js. Eso desmiente el
+diagnóstico anterior de este documento, que atribuía la derrota a re-decodificar
+el GLB. Re-decodificar costaba ~0,5 ms de los 3; **el resto es rasterizado**.
+
+Corregido: el cuello de botella real de esta escena es el sombreado por
+fragmento de 300 cubos en SwiftShader con nuestro shader, no el parser. La
+hipótesis siguiente (sin medir aún) es el coste del shader instanciado: una
+multiplicación `mat3(model)` por vértice y `normalize` por fragmento, frente al
+camino más simple que usa three.js para `MeshStandardMaterial` sin luces
+complejas.
+
 ### Un resultado falso que había que cazar
 
 El primer intento de cachear el frame dio **0,1 ms con 1 draw**: 34× mejor que
@@ -289,9 +309,9 @@ antes de fijar los atributos con offset, y WebGL rechaza el `vertexAttribPointer
 con `INVALID_OPERATION`; la llamada y el `drawElementsInstanced` siguen, pero no
 dibujan. El contador de draws subía y el reloj corría.
 
-Estado: el split `blood3d_gltf_load` + `blood3d_gltf_draw` **existe** pero no
-está cableado; la página usa el camino de un solo paso, que sí dibuja
-(`lit_pixels: 6220`, p50 ≈ 2,8–3,4 ms).
+Estado: el split está **cableado y dibuja** (`lit_pixels: 6220`). Los dos bugs
+eran de aridad en el ABI: un `[f32]` pasa `(ptr, len)` —dos argumentos— y la
+longitud es en **elementos**, no en bytes.
 
 **Regla que se queda**: ninguna medición de este documento vale sin un contador
 de píxeles. Un frame vacío es el frame más rápido posible.
