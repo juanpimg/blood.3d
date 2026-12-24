@@ -12,6 +12,7 @@
 // 300 separate meshes, so 300 draw calls.
 import * as THREE from 'three';
 import { GLTFLoader } from './GLTFLoader.js';
+import { viewProj } from './cam.js';
 
 const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
 
@@ -44,10 +45,14 @@ try {
 
   gltf.scene.updateMatrixWorld(true);
 
-  // The same fixed camera as the blood.3d page: the comparison only means
-  // something if both frames cover the same pixels.
-  camera.position.set(18, 14, 22);
-  camera.lookAt(0, 0, 0);
+  // The *identical* view-projection the blood.3d page uploads: projection is
+  // the full `P * V` and the view is identity, so the renderer multiplies by
+  // nothing and the two engines rasterize the same pixels.
+  camera.matrixAutoUpdate = false;
+  camera.projectionMatrix.fromArray(viewProj(W, H));
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  camera.matrixWorldInverse.identity();
+  camera.matrixWorld.identity();;
 
 
   let draws = 0, tris = 0;

@@ -294,10 +294,25 @@ coberturas distintas no se puede afirmar que uno dibuje más rápido que el otro
 lo que se puede afirmar es que **blood.3d emite 1 draw donde three.js emite 300
 y acaba antes en reloj**.
 
-La diferencia de cobertura (35 383 vs 58 362 píxeles) no está explicada. Las dos
-páginas usan el mismo ojo, target y fov, así que apunta a una diferencia sutil en
-la proyección o en el tamaño con que cada motor interpreta la malla. Es el
-siguiente punto a comprobar antes de dar esta fila por buena.
+**La cobertura ya no depende de la cámara.** Las dos páginas calculan la misma
+matriz con `bench/browser/cam.js` (que reproduce `perspective_rh_zo * look_at_rh`
+de `pkg/math` en JavaScript) y la suben tal cual: Blood la recibe como argumento
+del export; three.js la fija en `camera.projectionMatrix` con la vista en
+identidad. **Y aun así la cobertura sigue siendo 35 383 contra 58 362 píxeles.**
+
+Conclusión: la discrepancia **no es de cámara**, está en lo que cada motor
+dibuja. Hipótesis a comprobar, en orden:
+
+1. Que blood.3d esté dibujando menos instancias de las 300 (contador real por
+   instancia, no solo `draw_calls`).
+2. Que el escalado de la malla se aplique distinto: el cubo del corpus mide 0,8
+   y las matrices son solo traslación, pero un fallo de orden de columnas
+   dejaría cubos de otro tamaño.
+3. Que el near plane recorte instancias en un motor y no en el otro.
+
+Hasta que la cobertura coincida, esta fila sirve para una cosa: **blood.3d emite
+1 draw donde three.js emite 300 y acaba antes en reloj con la misma matriz**.
+No sirve para afirmar qué motor rasteriza más rápido.
 
 ### La fila de three.js no pasaba la puerta de píxeles
 

@@ -9,6 +9,7 @@
 // Loads bench/browser/grid.glb, hands the bytes to Blood and renders it as one
 // instanced draw. The same file is loaded by three-gltf.html with GLTFLoader.
 import { createGlHost } from './gl-host.js';
+import { viewProj } from './cam.js';
 
 const W = 640, H = 360, WARMUP = 5, FRAMES = 30;
 const canvas = document.getElementById('c');
@@ -38,7 +39,12 @@ try {
   if (!session) throw new Error('no WebGL2 session');
 
   // Load once: the host caches the decoded frame, so the loop only draws.
-  const stash = e.blood3d_gltf_load(ptr, glb.length, session, W, H) >>> 0;
+  // The same 16 floats go to three.js in the other page.
+  const vp = new Float32Array(viewProj(W, H));
+  const vpPtr = e.blood_alloc(64, 4) >>> 0;
+  if (!vpPtr) throw new Error('blood_alloc vp failed');
+  new Float32Array(e.memory.buffer, vpPtr, 16).set(vp);
+  const stash = e.blood3d_gltf_load(ptr, glb.length, session, W, H, vpPtr, 16) >>> 0;
   if (!stash) throw new Error('gltf load failed');
   const frame = () => e.blood3d_gltf_draw(session, stash) >>> 0;
 
