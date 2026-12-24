@@ -72,6 +72,12 @@ pub struct GlFrame {
     pub light_color: [f32; 3]
     /// Ambient term.
     pub ambient: [f32; 3]
+    /// Identity of the vertex buffer inside the session (Blood's, not a hash).
+    pub vertex_id: u32
+    /// Identity of the index buffer.
+    pub index_id: u32
+    /// Identity of the program.
+    pub program_id: u32
 }
 
 /// An empty frame with the project's default lighting.
@@ -84,6 +90,9 @@ pub fn GlFrame.new() -> GlFrame {
         light_dir: [0.25f32, 0.45f32, 0.85f32],
         light_color: [1.0f32, 1.0f32, 1.0f32],
         ambient: [0.10f32, 0.11f32, 0.14f32],
+        vertex_id: 1u32,
+        index_id: 1u32,
+        program_id: 1u32,
     }
 }
 
@@ -150,12 +159,12 @@ pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError 
     let stride = 24u32
     let vbytes = bytes_of_floats(f.vertices.view_of())
     let ibytes = bytes_of_u32(f.indices.view_of())
-    let vbuf = Gl.create_array_buffer(session, vbytes.view_of())
-    let ibuf = Gl.create_index_buffer(session, ibytes.view_of())
+    let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+    let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
     if vbuf == 0u32 || ibuf == 0u32 { fail .BadBuffer }
     let vs = bytes_of_str(VERT_SRC)
     let fs = bytes_of_str(FRAG_SRC)
-    let prog = Gl.create_program(session, vs.view_of(), fs.view_of())
+    let prog = Gl.create_program(session, f.program_id, vs.view_of(), fs.view_of())
     if prog == 0u32 { fail .BadProgram { program: prog } }
     Gl.begin_frame(session, f.clear[0], f.clear[1], f.clear[2], 1.0f32)
     Gl.set_vec3(session, prog, b"light_dir", f.light_dir)

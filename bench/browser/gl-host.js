@@ -10,9 +10,9 @@ export function createGlHost(canvas, getExports) {
 
   const sessions = [];
   const progs = [];
-  // Caching is the host's job (Blood passes no resource ids yet): a program is
-  // keyed by its two sources and a buffer by its bytes, so a static scene
-  // compiles and uploads once instead of once per frame.
+  // Blood owns the identity: every create call carries the id it assigned
+  // (`PipelineKey`, `GpuResources`). The host only stores and looks up by that
+  // id, so there is no content hashing and no recompile heuristic here.
   const programCache = new Map();
   const bufferCache = new Map();
   const arrays = [];
@@ -58,13 +58,12 @@ export function createGlHost(canvas, getExports) {
       gl.viewport(0, 0, canvas.width, canvas.height);
     },
 
-    gl_create_program(session, vsPtr, vsLen, fsPtr, fsLen) {
+    gl_create_program(session, id, vsPtr, vsLen, fsPtr, fsLen) {
       const dec = new TextDecoder();
+      const hit = programCache.get(id >>> 0);
+      if (hit) { progs.push(hit); return progs.length; }
       const vsSrc = dec.decode(view(vsPtr, vsLen));
       const fsSrc = dec.decode(view(fsPtr, fsLen));
-      const key = vsSrc + '\u0000' + fsSrc;
-      const hit = programCache.get(key);
-      if (hit) { progs.push(hit); return progs.length; }
       const vs = compile(gl.VERTEX_SHADER, vsSrc);
       const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
       const p = gl.createProgram();
@@ -77,37 +76,29 @@ export function createGlHost(canvas, getExports) {
         throw new Error('link: ' + gl.getProgramInfoLog(p));
       }
       progs.push(p);
-      programCache.set(key, p);
+      programCache.set(id >>> 0, p);
       return progs.length;
     },
 
-    gl_create_array_buffer(session, ptr, len) {
-      const bytes = view(ptr, len);
-      let h = 2166136261;
-      for (let i = 0; i < bytes.length; i += 13) { h = (h ^ bytes[i]) * 16777619; }
-      const key = 'a' + len + ':' + (h >>> 0);
-      const hit = bufferCache.get(key);
+    gl_create_array_buffer(session, id, ptr, len) {
+      const hit = bufferCache.get('a' + (id >>> 0));
       if (hit) { arrays.push(hit); return arrays.length; }
       const b = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, b);
-      gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
       arrays.push(b);
-      bufferCache.set(key, b);
+      bufferCache.set('a' + (id >>> 0), b);
       return arrays.length;
     },
 
-    gl_create_index_buffer(session, ptr, len) {
-      const bytes = view(ptr, len);
-      let h = 2166136261;
-      for (let i = 0; i < bytes.length; i += 7) { h = (h ^ bytes[i]) * 16777619; }
-      const key = 'i' + len + ':' + (h >>> 0);
-      const hit = bufferCache.get(key);
+    gl_create_index_buffer(session, id, ptr, len) {
+      const hit = bufferCache.get('i' + (id >>> 0));
       if (hit) { indices.push(hit); return indices.length; }
       const b = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, view(ptr, len), gl.STATIC_DRAW);
       indices.push(b);
-      bufferCache.set(key, b);
+      bufferCache.set('i' + (id >>> 0), b);
       return indices.length;
     },
 

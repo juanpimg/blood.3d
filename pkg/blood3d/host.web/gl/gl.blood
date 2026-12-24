@@ -14,12 +14,14 @@ extern service Gl {
     fn create_session(width: u32, height: u32) -> u32 = "gl_create_session";
     /// Resizes the drawing buffer of `session`.
     fn resize(session: u32, width: u32, height: u32) = "gl_resize";
-    /// Compiles and links one program; returns its id (`0` on failure).
-    fn create_program(session: u32, vs: [u8], fs: [u8]) -> u32 = "gl_create_program";
-    /// Uploads a float attribute buffer; returns its id.
-    fn create_array_buffer(session: u32, data: [u8]) -> u32 = "gl_create_array_buffer";
-    /// Uploads an element index buffer; returns its id.
-    fn create_index_buffer(session: u32, data: [u8]) -> u32 = "gl_create_index_buffer";
+    /// Compiles and links the program that Blood calls `id`, or returns the
+    /// handle it already has for that id. The identity is Blood's (a
+    /// `PipelineKey`), so the host never guesses by hashing content.
+    fn create_program(session: u32, id: u32, vs: [u8], fs: [u8]) -> u32 = "gl_create_program";
+    /// Uploads the vertex buffer that Blood calls `id`.
+    fn create_array_buffer(session: u32, id: u32, data: [u8]) -> u32 = "gl_create_array_buffer";
+    /// Uploads the index buffer that Blood calls `id`.
+    fn create_index_buffer(session: u32, id: u32, data: [u8]) -> u32 = "gl_create_index_buffer";
     /// Sets the uniform `name` of `program` to a column-major `mat4`.
     fn set_mat4(session: u32, program: u32, name: [u8], m: [f32]) = "gl_set_mat4";
     /// Sets a `vec3` uniform.

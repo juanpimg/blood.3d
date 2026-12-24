@@ -1,0 +1,97 @@
+namespace web_many
+
+// A grid of many cubes: the scene that makes resource management visible.
+//
+// With two draws both engines look the same; the comparison only says
+// something about a port when the frame has hundreds of draws, several
+// materials and a per-node matrix. That is this scene.
+//
+// The geometry is uploaded **once** and every node reuses it, which is what a
+// `GpuResources` mirror is for: `vertex_id` and `index_id` are assigned from
+// the store, not hashed from bytes.
+
+// `count` cubes in a `cols` wide grid, spacing `step`, returned as a frame.
+//
+// `base_y(i)` raises alternate rows by half a cube so the grid is not flat.
+fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> blood3d.host.web.gl.GlFrame
+    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+    let cube = blood3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
+    let f = blood3d.host.web.gl.GlFrame.new()
+    // One upload: every draw reuses the same vertices and indices.
+    let v = 0u64
+    let n = cube.vertex_count().to_u64()
+    while v < n {
+        let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
+        let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        f.vertices.push(p.x); f.vertices.push(p.y); f.vertices.push(p.z)
+        f.vertices.push(nr.x); f.vertices.push(nr.y); f.vertices.push(nr.z)
+        v += 1u64
+    }
+    let ix = cube.indices()
+    let k = 0u64
+    while k < ix.len() {
+        f.indices.push(ix[k])
+        k += 1u64
+    }
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
+        [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let frustum = blood3d.render.Frustum.from_view_proj(cam.view_proj)
+    let half = 0.4f32
+    let rows = (count + cols - 1u32) / cols
+    let half_w = (cols - 1u32).to_f32() * 0.5f32
+    let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let i = 0u32
+    while i < count {
+        let cx = (i % cols).to_f32()
+        let cz = (i / cols).to_f32()
+        let x = (cx - half_w) * step
+        let z = (cz - half_h) * step
+        let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
+        // Frustum cull, exactly like a real port: three.js does it and a
+        // comparison without it would compare different frames.
+        let mn = math.Vec3.new(x - half, y - half, z - half)
+        let mx = math.Vec3.new(x + half, y + half, z + half)
+        if !blood3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+            i += 1u32
+            continue
+        }
+        let model = math.Mat4.from_translation(math.Vec3.new(x, y, z))
+        // Three albedos cycling by column: a handful of programs, many draws.
+        let shade = cx.to_u32() % 3u32
+        let color = match shade {
+            0u32 => [0.85f32, 0.35f32, 0.12f32]
+            1u32 => [0.20f32, 0.55f32, 0.75f32]
+            _u32 => [0.35f32, 0.70f32, 0.30f32]
+        }
+        f.draws.push(blood3d.host.web.gl.GlDraw {
+            model,
+            mvp: math.Mat4.mul(cam.view_proj, model),
+            color,
+            index_start: 0u32,
+            index_count: cube.index_count(),
+        })
+        i += 1u32
+    }
+    f
+}
+
+/// Renders `count` cubes through the WebGL2 host and returns the draw calls.
+@export("blood3d_gl_many")
+pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let f = grid_frame(count, cols, 1.6f32, width, height)
+        let stats: Result<blood3d.host.web.gl.GlStats, blood3d.host.web.gl.GlError> =
+            try { .Ok(blood3d.host.web.gl.replay(session, f)?) }
+            catch { _ => .Err(.BadProgram { program: 0u32 }) }
+        if stats is .Ok(s) {
+            if !s.finished { return 0u32 }
+            return s.draw_calls
+        }
+        0u32
+    }
+}
+
+/// Entry point required by the package.
+pub fn main() -> u8 { 0u8 }

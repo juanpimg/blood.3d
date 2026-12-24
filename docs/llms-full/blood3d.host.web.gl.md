@@ -74,9 +74,12 @@ Everything the replay needs for one frame, produced without a GPU.
 - `ambient`: Ambient term.
 - `clear`: Clear colour, linear RGB.
 - `draws`: Draws, in list order.
+- `index_id`: Identity of the index buffer.
 - `indices`: Index buffer, one `u32` per index.
 - `light_color`: Colour of the directional light.
 - `light_dir`: Direction of the directional light, world space.
+- `program_id`: Identity of the program.
+- `vertex_id`: Identity of the vertex buffer inside the session (Blood's, not a hash).
 - `vertices`: Interleaved vertex data: `position` and `normal`, six `f32` per vertex.
 
 ### `pub fn GlFrame.new() -> GlFrame`

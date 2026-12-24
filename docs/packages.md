@@ -27,5 +27,6 @@ y `docs/package-meta.tsv`. No editar a mano.
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |
+| web_many | examples/web-many | app | wasm32 | host.web.gl, geometry, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
 | web_probe | examples/web-probe | app | wasm32 | blood3d.host.web | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | — |
 | web_scene | examples/web-scene | app | wasm32 | host.web.gl, geometry, render.cpu | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |

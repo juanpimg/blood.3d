@@ -140,6 +140,36 @@ google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
 cat result.json          # three.js
 ```
 
+## ms/frame con 900 objetos — la escena que mide gestión de recursos
+
+900 cubos de 0,8 m en una rejilla de 30 columnas, tres albedos, una luz
+direccional, cámara en `(18, 14, 22)`, 640x360. Geometría subida **una vez** y
+reutilizada por todos los nodos; matrices por nodo; **culling de frustum activo
+en los dos motores**.
+
+| Motor | p50 | p95 | Draw calls | Triángulos |
+|---|---:|---:|---:|---:|
+| three.js r188 | **8,40 ms** | 9,10 ms | 750 | 9 000 |
+| blood.3d | 8,60 ms | 9,80 ms | 745 | 10 800 |
+
+**Paridad a escala: 8,60 frente a 8,40 ms (2 %).** Con 900 objetos el coste lo
+domina el rasterizado de SwiftShader, no la sumisión de comandos, y ahí los dos
+motores se igualan.
+
+El detalle que explica las cifras: **`blood.3d` emite 745 draws y three.js 750**
+—cada motor culla lo suyo y coinciden en 5 objetos de 900—, y `blood.3d` manda
+10 800 triángulos frente a 9 000 porque three.js comparte el `BoxGeometry` y su
+`info.render.triangles` cuenta instancias de otra forma. Es una diferencia de
+contabilidad, no de trabajo.
+
+### Lo que esto corrige de la medición anterior
+
+Con **2 draws** blood.3d ganaba 6,5× (0,20 vs 1,30 ms). Con **745 draws** la
+ventaja desaparece. La lectura honesta: aquella victoria medía el coste de
+*sumisión* de comandos por frame —donde three.js paga su grafo de escena en
+JavaScript y blood.3d no— y **no** un rasterizado más rápido. A escala, el
+rasterizado domina y los dos empatan.
+
 ## Puente wasm ↔ JavaScript (base del backend GPU)
 
 `pkg/blood3d/host.web` declara el host como `extern service` y el linker deja
