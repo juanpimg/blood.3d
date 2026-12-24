@@ -13,6 +13,9 @@
 # 4. Context budgets: AGENTS.md line limits and llms.* sizes.
 # 5. Cited commands: every command in AGENTS.md, the blood3d skill, the
 #    generated index and the recipes exists.
+# 6. Documented figures: published test counts, package count and frozen
+#    layout sizes match the code (test declarations, package.blood manifests
+#    and std.mem.size_of assertions).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -63,5 +66,108 @@ if find . -path ./.git -prune -o -path '*/.blood' -prune -o \
     echo "docs: unresolved conflict markers" >&2
     exit 1
 fi
+
+python3 - <<'PY'
+import pathlib, re, sys
+
+root = pathlib.Path(".")
+errors = []
+
+def mismatch(loc, kind, published, expected):
+    errors.append("docs: %s: published %s %d != real %d" % (loc, kind, published, expected))
+
+# 1. Test count: the same declaration grep used by the repo.
+test_re = re.compile(r'^[ \t]*test "', re.M)
+real_tests = 0
+for base in ("pkg", "examples", "bench"):
+    for path in sorted((root / base).rglob("*.blood")):
+        if ".blood" in path.parts:
+            continue
+        real_tests += len(test_re.findall(path.read_text(encoding="utf-8", errors="replace")))
+
+def check_tests(file, pattern, label):
+    text = (root / file).read_text(encoding="utf-8")
+    matches = list(re.finditer(pattern, text))
+    if not matches:
+        errors.append("docs: %s: no %s figure found (expected %d)" % (file, label, real_tests))
+        return
+    for m in matches:
+        loc = "%s:%d" % (file, text[:m.start()].count("\n") + 1)
+        for num in m.groups():
+            if num is not None and int(num) != real_tests:
+                mismatch(loc, label, int(num), real_tests)
+
+check_tests("README.md", r"tests-(\d+)%20passing", "test badge")
+check_tests("README.md", r"(\d+) tests en verde", "test count")
+check_tests("AGENTS.md", r"(\d+) tests verdes", "test count")
+check_tests("bench/calibration.md", r"`B-TEST-TIME`[^\n]*?\b(\d+) tests\b", "B-TEST-TIME test count")
+check_tests("docs/work-queue.md", r"\((\d+)/(\d+)[^)\n]*no-gpu", "verification test count")
+
+# 2. Package count: every package.blood under pkg/ and examples/ (bench is the
+#    benchmark harness, not a package).
+real_packages = sum(1 for base in ("pkg", "examples")
+                      for p in (root / base).rglob("package.blood")
+                      if ".blood" not in p.parts)
+for file in ("README.md", "AGENTS.md"):
+    text = (root / file).read_text(encoding="utf-8")
+    matches = list(re.finditer(r"\b(\d+) paquetes\b", text))
+    if not matches:
+        errors.append("docs: %s: no package count found (expected %d)" % (file, real_packages))
+        continue
+    for m in matches:
+        loc = "%s:%d" % (file, text[:m.start()].count("\n") + 1)
+        if int(m.group(1)) != real_packages:
+            mismatch(loc, "package count", int(m.group(1)), real_packages)
+
+# 3. Frozen layout sizes: docs/layouts.md table vs exact size_of assertions.
+doc_sizes = {}
+for line in (root / "docs/layouts.md").read_text(encoding="utf-8").splitlines():
+    if not line.startswith("| `"):
+        continue
+    cols = [c.strip() for c in line.strip().strip("|").split("|")]
+    if len(cols) < 6:
+        continue
+    size = cols[4]
+    if size.startswith("≤") or "por definir" in size:
+        continue
+    m = re.search(r"\b(\d+)\s*B\b", size)
+    if not m:
+        continue
+    for name in re.findall(r"`([A-Za-z_][A-Za-z0-9_]*)`", cols[0]):
+        doc_sizes[name] = int(m.group(1))
+
+size_of_re = re.compile(
+    r"assert\s+std\.mem\.size_of<([A-Za-z0-9_.]+)>\(\)\s*==\s*(\d+)(?:u64|u32)?\b")
+overhead_re = re.compile(
+    r"assert\s+(?:[A-Za-z0-9_]+\.)*([A-Za-z_][A-Za-z0-9_]*)\.overhead_bytes\(\)\s*==\s*(\d+)(?:u64|u32)?\b")
+overhead_link_re = re.compile(
+    r"assert\s+(?:[A-Za-z0-9_]+\.)*([A-Za-z_][A-Za-z0-9_]*)\.overhead_bytes\(\)\s*==\s*std\.mem\.size_of<")
+code_sizes = {}
+for path in sorted((root / "pkg/blood3d").rglob("*_tests.blood")):
+    text = path.read_text(encoding="utf-8", errors="replace")
+    for m in size_of_re.finditer(text):
+        code_sizes.setdefault(m.group(1).split(".")[-1], set()).add(int(m.group(2)))
+    linked = {m.group(1) for m in overhead_link_re.finditer(text)}
+    for m in overhead_re.finditer(text):
+        if m.group(1) in linked:
+            code_sizes.setdefault(m.group(1), set()).add(int(m.group(2)))
+
+compared = 0
+for name in sorted(set(doc_sizes) & set(code_sizes)):
+    compared += 1
+    doc, code = doc_sizes[name], code_sizes[name]
+    if code != {doc}:
+        errors.append("docs: docs/layouts.md: %s published %d B != code assertion(s) %s B"
+                      % (name, doc, sorted(code)))
+if compared == 0:
+    errors.append("docs: docs/layouts.md: no layout sizes compared against code assertions")
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+print("ok: documented test counts and layout sizes match code (%d layouts, %d tests, %d packages)"
+      % (compared, real_tests, real_packages))
+PY
 
 echo "ok: docs gates"

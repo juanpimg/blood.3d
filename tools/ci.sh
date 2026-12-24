@@ -18,6 +18,7 @@ case "${1:-}" in
     tools/gen-packages.sh --check
     tools/parity/check.sh
     tools/m0-closure-check.sh
+    tools/spikes-check.sh
     tools/ai-gates.sh no-gpu
     # Negative parity fixtures: each must fail with its exact message.
     for fixture in duplicate missing p0-difference bad-tier-count; do
@@ -48,7 +49,7 @@ case "${1:-}" in
   wasm)
     # Build every unique artifact named by a frozen entry in size-budget.json.
     for artifact in dist/wasm-smoke.wasm dist/web-probe.wasm dist/web-scene.wasm \
-                    dist/web-gltf.wasm dist/web-colossus.wasm; do
+                    dist/web-gltf.wasm dist/web-shadow.wasm; do
       case "$artifact" in
         dist/wasm-smoke.wasm)
           "$BLOOD" build wasm_smoke.main --release \

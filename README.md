@@ -1,7 +1,7 @@
 # blood.3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.19-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-927%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-910%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-42%20frozen%20%2B%20calibrated-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@ paridad funcional con three.js r188, diseñada para correr como
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 47 paquetes, 927 tests en verde,
+**M28 · Release 1.0.** Estado completo: 45 paquetes, 910 tests en verde,
 318/318 familias de paridad cubiertas, 42 presupuestos calibrados o congelados,
 18 goldens PNG bit-exactos en `--dev`, `--release` y `--release --guard`.
 
@@ -69,11 +69,11 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            este fichero
 LICENSE / NOTICE     MIT
-pkg/blood3d/         47 paquetes: core, scene, geometry, material, shader, render,
+pkg/blood3d/         45 paquetes: core, scene, geometry, material, shader, render,
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
-examples/            16 apps nativas y wasm (incluido `web-colossus`, juego de acción 3D táctil para iPhone) (ver examples/INDEX.md)
+examples/            15 apps nativas y wasm (ver examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
 tools/               puertas deterministas de CI y generadores de documentación
 docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,

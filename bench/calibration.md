@@ -98,7 +98,7 @@ así que el tamaño es reproducible con el mismo entry point.
 | `B-WASM-CORE` (`web-scene` / `web-shadow`) | **9 197 / 11 017 B** | 256 000 B | `Congelado` |
 | `B-WASM-GLTF` (`web-gltf`) | **91 798 B** | 409 600 B | `Congelado` |
 | `B-WASM-GLTF-EXT` (`web-gltf`) | **91 798 B** | 921 600 B | `Congelado` |
-| `B-WASM-PLAYGROUND` (`web-colossus`) | **115 476 B** | 1 536 000 B | `Congelado` |
+| `B-WASM-PLAYGROUND` (`web-shadow`) | **10 619 B** | 1 536 000 B | `Congelado` |
 
 Nota honesta: `web-gltf` en `main` pesa **91 798 B brotli**, por encima de los
 76 116 B de `three.module.min.js` r188: M7/M11 añadió el servicio `Gl` completo
@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 927 tests) | **6,23 s** en caliente (156/927 ejecutados, 771 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 910 tests) | **6,00 s** en caliente (139/910 ejecutados, 771 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas

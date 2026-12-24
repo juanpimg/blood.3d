@@ -22,4 +22,3 @@
 /bench/browser/*.wasm
 /bench/browser/result.json
 
-/examples/web-colossus/web-colossus.wasm

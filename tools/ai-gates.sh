@@ -77,6 +77,7 @@ case "$gate" in
     check)
         step blood-check "$BLOOD" check
         step no-mutable-globals tools/no-mutable-globals.sh
+        step spikes tools/spikes-check.sh
         finish
         ;;
     lint)

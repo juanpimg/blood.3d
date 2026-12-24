@@ -44,6 +44,4 @@ gltf_bench	app	nativo	loaders.gltf
 native_viewer	app	nativo	host.native, testing, render.cpu
 native_cli	app	nativo	host.native, testing, render.cpu
 asset_peak	app	nativo	loaders.gltf
-blood3d.game	núcleo	nativo + wasm	math
 
-web_colossus	app	wasm32	game, core, host.web.gl, geometry, render, render.cpu, loaders.gltf, math

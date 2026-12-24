@@ -1,9 +1,0 @@
-Package {
-    name: "blood3d.game"
-    version: "1.0.0"
-    deps: [
-        Dep { name: "math", source: .Blood }
-        Dep { name: "blood3d.pick", source: .Path { path: "../pick" } }
-        Dep { name: "blood3d.animation", source: .Path { path: "../animation" } }
-    ]
-}
