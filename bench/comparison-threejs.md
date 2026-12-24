@@ -220,7 +220,7 @@ ganar y perder.
 | Versión de blood.3d | p50 | p95 | three.js | Resultado |
 |---|---:|---:|---:|---|
 | PCF 3x3 y luz en perspectiva | 26,7 ms | 29,4 ms | 17,1 ms | **pierde 56 %** |
-| **PCF 4 taps y luz ortográfica** | **18,2 ms** | 20,4 ms | 17,1 ms | **pierde ~6 %** |
+| **PCF 4 taps y luz ortográfica** | **18,2–18,6 ms** | 20,4–21,2 ms | 17,1–17,4 ms | **pierde ~7 %** |
 
 Los dos diagnósticos eran correctos: arreglarlos bajó el frame de **26,7 a
 18,2 ms**, un 32 % menos. El mismo shader, el mismo número de draws, el mismo
@@ -236,8 +236,8 @@ shadow map de 1024x1024.
    más superficie que la rejilla.
 
 Ninguna era una limitación de diseño: eran dos decisiones mías dentro del shader
-y de la matriz de luz. Queda un **~6 % de desventaja** que no está diagnosticado
-todavía.
+y de la matriz de luz. Queda un **~7 % de desventaja** (medianas 18,4 frente a 17,2 ms) que no está
+diagnosticada todavía.
 
 ### El bug que costó esta medición
 
