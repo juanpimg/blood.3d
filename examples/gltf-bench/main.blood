@@ -1,0 +1,61 @@
+namespace gltf_bench
+
+/// Measures the pure decode time of the corpus grid.glb (300 meshes, PNG).
+/// Prints the median nanoseconds over 20 decodes after 2 warmups.
+pub fn main() -> u8 needs { std.sys.Fs } {
+    let bytes: std.bytes.Bytes = try {
+        std.sys.Fs.read_regular_bounded("pkg/blood3d/loaders/gltf/corpus/grid.glb", 1000000u64)?
+    } catch { _ => return 1u8 }
+    let i = 0u32
+    while i < 2u32 {
+        let g: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes.view_of())?) }
+            catch { e => .Err(e) }
+        match g { .Ok(_) => { }, .Err(_) => return 2u8 }
+        i += 1u32
+    }
+    let times: Vec<u64> = Vec.with_capacity(20u64)
+    let k = 0u32
+    while k < 20u32 {
+        let t0 = std.perf.now_ns()
+        let g: Result<blood3d.loaders.gltf.Gltf, blood3d.loaders.gltf.GltfError> =
+            try { .Ok(blood3d.loaders.gltf.decode(bytes.view_of())?) }
+            catch { e => .Err(e) }
+        let dt = std.perf.now_ns() - t0
+        match g { .Ok(v) => { if v.draws.len() != 300u64 { return 3u8 } }, .Err(_) => return 2u8 }
+        times.push(dt)
+        k += 1u32
+    }
+    // Insertion sort of 20 samples -> median.
+    let j = 1u64
+    while j < times.len() {
+        let key = times[j]
+        let m = j
+        while m > 0u64 && times[m - 1u64] > key {
+            times[m] = times[m - 1u64]
+            m -= 1u64
+        }
+        times[m] = key
+        j += 1u64
+    }
+    dbg(times[10u64])
+    // BvhNode layout and node count for the 1000-triangle CPU fixture.
+    let pos: Vec<f32> = Vec.with_capacity(3000u64)
+    let idx: Vec<u32> = Vec.with_capacity(3000u64)
+    let i = 0u32
+    while i < 1000u32 {
+        let x = (i % 40u32).to_f32() * 0.1f32
+        let z = (i / 40u32).to_f32() * 0.1f32
+        let o = i * 3u32
+        pos.push(x); pos.push(0.0f32); pos.push(z)
+        pos.push(x + 0.05f32); pos.push(0.0f32); pos.push(z)
+        pos.push(x); pos.push(0.05f32); pos.push(z)
+        idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
+        i += 1u32
+    }
+    let soup = blood3d.pick.TriangleSoup.new(move pos, move idx)
+    let tree = blood3d.pick.Bvh.build(soup)
+    dbg(std.mem.size_of<blood3d.pick.BvhNode>())
+    dbg(tree.nodes.len())
+    0u8
+}

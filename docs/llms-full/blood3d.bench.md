@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 14 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 17 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -52,6 +52,23 @@ Micro-benchmark of handle validation: one live handle resolved through
 World update of a 10 000-node graph (root + 9 999 children) with 1 000
 dirty leaves per step: marks 1 000 leaves and sums the nodes `update_world`
 recomputes, so the work can never be optimized away.
+
+## `bench/benchmarks_cpu_extra.blood`
+
+### `pub fn bench_bvh_build(mut b: std.perf.Bencher) -> u64`
+
+Builds an SAH BVH over a deterministic 1 000-triangle soup.
+Backs `B-BVH-MEM` (node count x `size_of(BvhNode)` vs geometry bytes).
+
+### `pub fn bench_frame_cpu_submission(mut b: std.perf.Bencher) -> u64`
+
+CPU-side frame submission: builds the canonical `RenderList` and emits the
+filtered command tape, without rasterizing. Backs `B-FRAME-CPU`.
+
+### `pub fn bench_shadow_1024(mut b: std.perf.Bencher) -> u64`
+
+Depth-only shadow map pass at 1024x1024 over a grid of triangles.
+Backs `B-SW-SHADOW`.
 
 ## `bench/budgets.blood`
 

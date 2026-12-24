@@ -49,6 +49,7 @@ Estado declarado en [`README.md`](../README.md): **milestone sin declarar en REA
 | `core_probe` | app | wasm32 | `core_probe.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/core_probe.md](llms-full/core_probe.md) | [AGENTS.md](../examples/core-probe/AGENTS.md) |
 | `data_smoke` | app | nativo | `data_smoke.main` | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | [llms-full/data_smoke.md](llms-full/data_smoke.md) | [AGENTS.md](../examples/data-smoke/AGENTS.md) |
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | blood3d.core, blood3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
+| `gltf_bench` | app | nativo | — | blood3d.loaders.gltf | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) | [AGENTS.md](../examples/gltf-bench/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | blood3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
 | `web_game` | app | wasm32 | `web_game.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_game.md](llms-full/web_game.md) | [AGENTS.md](../examples/web-game/AGENTS.md) |
@@ -201,7 +202,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `bindings.draco` | 3 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
 | `blood3d.animation` | 55 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
 | `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
-| `blood3d.bench` | 14 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
+| `blood3d.bench` | 17 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 80 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.debug` | 50 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
@@ -230,6 +231,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
 | `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
 | `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
+| `gltf_bench` | 1 | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) |
 | `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
 | `web_game` | 5 | [llms-full/web_game.md](llms-full/web_game.md) |
@@ -240,4 +242,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1954 items `pub` documentados en 42 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1958 items `pub` documentados en 43 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

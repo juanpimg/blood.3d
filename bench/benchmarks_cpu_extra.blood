@@ -1,0 +1,61 @@
+namespace blood3d.bench
+
+/// CPU-side frame submission: builds the canonical `RenderList` and emits the
+/// filtered command tape, without rasterizing. Backs `B-FRAME-CPU`.
+pub fn bench_frame_cpu_submission(mut b: std.perf.Bencher) -> u64 {
+    let s = blood3d.testing.canonical_scene(640u32, 360u32) ?? return 0u64
+    let opts = blood3d.render.cpu.ListOptions {}
+    let total = 0u64
+    while b.step() {
+        let list = blood3d.render.RenderList.new(512u64)
+        let stats = blood3d.render.cpu.build_scene_list(mut list, s.scene, s.draws,
+            s.geometries, s.materials, s.camera, opts)
+        total += stats.kept
+    }
+    total
+}
+
+/// Depth-only shadow map pass at 1024x1024 over a grid of triangles.
+/// Backs `B-SW-SHADOW`.
+pub fn bench_shadow_1024(mut b: std.perf.Bencher) -> u64 {
+    let sm = blood3d.render.cpu.ShadowMap.new(1024u32, 1024u32, [1.0f32; 16])
+    let written = 0u64
+    while b.step() {
+        sm.clear()
+        let i = 0u32
+        while i < 64u32 {
+            let x = i.to_f32() * 0.02f32 - 0.7f32
+            sm.raster_triangle_depth(
+                [x, 0.0f32, 0.5f32], [x + 0.03f32, 0.0f32, 0.5f32],
+                [x + 0.015f32, 0.03f32, 0.5f32])
+            i += 1u32
+        }
+        written += 64u64
+    }
+    written
+}
+
+/// Builds an SAH BVH over a deterministic 1 000-triangle soup.
+/// Backs `B-BVH-MEM` (node count x `size_of(BvhNode)` vs geometry bytes).
+pub fn bench_bvh_build(mut b: std.perf.Bencher) -> u64 {
+    let pos: Vec<f32> = Vec.with_capacity(3000u64)
+    let idx: Vec<u32> = Vec.with_capacity(3000u64)
+    let i = 0u32
+    while i < 1000u32 {
+        let x = (i % 40u32).to_f32() * 0.1f32
+        let z = (i / 40u32).to_f32() * 0.1f32
+        let o = i * 3u32
+        pos.push(x); pos.push(0.0f32); pos.push(z)
+        pos.push(x + 0.05f32); pos.push(0.0f32); pos.push(z)
+        pos.push(x); pos.push(0.05f32); pos.push(z)
+        idx.push(o); idx.push(o + 1u32); idx.push(o + 2u32)
+        i += 1u32
+    }
+    let soup = blood3d.pick.TriangleSoup.new(move pos, move idx)
+    let nodes = 0u64
+    while b.step() {
+        let tree = blood3d.pick.Bvh.build(soup)
+        nodes += tree.nodes.len()
+    }
+    nodes
+}

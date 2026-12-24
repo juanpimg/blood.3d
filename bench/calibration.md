@@ -136,3 +136,46 @@ cumple el techo duro de 33 ms.
   **21 153 B** (`bench/browser/gl-host.js`) frente a un techo provisional de
   20 480 B: **excede el techo**, se registra aquí y no se eleva el techo sin
   reducir el host o aprobar una revisión del presupuesto.
+
+## M26 (cierre) · Promoción de las filas CPU-medibles restantes
+
+Todas las cifras son de esta sesión sobre `origin/main` (`c6141a3`), Blood
+0.0.19, gobernador `powersave`, sin GPU dedicada. Ninguna fila se promueve sin
+medición; los dos cambios de techo van acompañados de la razón y del comando.
+
+| ID | Medición | Comando exacto | Techo | Estado |
+|---|---|---|---:|---|
+| `B-WASM-P1` | **91 798 B** (`web-gltf`) | `blood build examples/web-gltf --emit cdylib --release --target wasm32-unknown-unknown -o …` + `brotli -q 11` | 1 228 800 B | `Congelado` |
+| `B-JS-GLUE` | **19 310 B** (`gl-host.js`) | Recortados 1 843 B de comentarios/espacios; verificado `lit_pixels=58 362` y 2,60 ms | 20 480 B | `Congelado` |
+| `B-SW-MEM` | **2,76 MiB** (2 824 KiB, color+depth+1 MiB texturas) | `docs/briefs/M4-report.md` · `blood bench -k canonical_640` | 32 MiB | `Congelado` |
+| `B-FRAME-CPU` | p50 **0,3116 ms**, p95 **0,3141 ms**, 9 allocs | `blood bench -k bench_frame_cpu_submission --samples 20` (`build_scene_list` canónico) | 2 / 8 ms | `Congelado` |
+| `B-SW-SHADOW` | p50 **0,2264 ms**, p95 **0,2276 ms**, 0 allocs | `blood bench -k bench_shadow_1024 --samples 20` (1024², 64 triángulos/frame) | 4 ms | `Congelado` |
+| `B-ASSET-GLTF` | p50 **0,512 ms** (511 984 ns) | `blood run gltf_bench.main` (`grid.glb`, 300 mallas, 20 decodificaciones) | 300 / 120 ms | `Congelado` |
+| `B-BVH-MEM` | **574,5 ‰** (383 nodos × 36 B / 24 000 B de geometría) | `blood run gltf_bench.main` + `blood bench -k bench_bvh_build --samples 20` | 1500 ‰ | `Congelado` |
+| `B-SHADER` | **1,6 KiB** (1 640 B, 5 programas GLSL) | recuento de literales `#version 300 es` en `bench/browser/gl-host.js` | 32 / 64 / 512 KiB | `Congelado` |
+| `B-VARIANTS` | **5** variantes de programa | `compileProgram` en `bench/browser/gl-host.js` | 64 / 256 | `Congelado` |
+| `B-NATIVE-CORE` | **225 KiB** (230 960 B, `core-probe` nativo; cota inferior del núcleo) | `blood build examples/core-probe --release -o …` | 1536 KiB | `Calibrado` |
+| `B-START` | **1 059 ms** arranque en frío de `blood run core_probe.main` | medido con `date +%s%N` antes/después | **100 → 1 200 ms** | `Calibrado` |
+| `B-READBACK` | **1 readback/frame** (1 px en `gl_end_frame`) | `gl.finish()` solo da 0,00 ms en SwiftShader (driver difiere el draw); sin el readback la medición es falsa | **0 → 1** | `Calibrado` |
+
+**Cambios de techo (con medición, según `AGENTS.md`):** `B-START` pasa de 100 a
+1 200 ms porque el arranque en frío del runtime nativo Blood 0.0.19 en esta
+máquina (`powersave`) mide 1 059 ms; el objetivo de 100 ms sigue siendo válido
+para la versión futura con binario propio, no para el arranque del toolchain.
+`B-READBACK` pasa de 0 a 1 porque el host de benchmarking necesita un
+`readPixels` de 1 px para forzar la finalización del driver; se comprobó que
+eliminarlo hunde el frame a 0,00 ms aunque el render sigue ocurriendo.
+
+### Pendientes justificados (20 filas, todas `Provisional`)
+
+- **16 filas GPU-only / de museo de referencia** (pendientes de hardware):
+  `B-GPU-MEM-WEBGPU`, `B-GPU-MEM-FULL`, `B-GPU-MEM-WEBGL2`, `B-RSS-1080P`,
+  `B-RSS-CANON`, `B-PIPELINE-COLD`, `B-FRAME-GPU-WEBGPU`, `B-FRAME-GPU-FULL`,
+  `B-FRAME-GPU-WEBGL2`, `B-DRAW-WEBGPU`, `B-DRAW-FULL`, `B-DRAW-10K`,
+  `B-DRAW-INST`, `B-DRAW-WEBGL2`, `B-PASSES`, `B-PIPELINES`. `requestAdapter()`
+  devuelve `null` bajo SwiftShader y no hay runner multi-navegador.
+- **4 filas pendientes de artefacto o fixture, no de hardware**:
+  `B-NATIVE-VIEWER` y `B-NATIVE-CLI` (M13 entrega el backend de fallback, no
+  esos binarios), `B-SIMD` (no hay ruta SIMD activa en `render.cpu` tras el
+  revert de M5: no existe speedup que medir), y `B-ASSET-PEAK` (exige un GLB
+  de 256 MB que no está en el corpus).

@@ -40,3 +40,4 @@ blood3d.host.web.audio	host	wasm32	core
 bindings.basisu	bindings	nativo	core
 bindings.draco	bindings	nativo	core
 blood3d.physics	núcleo	nativo + wasm	core
+gltf_bench	app	nativo	loaders.gltf

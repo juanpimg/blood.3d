@@ -10,7 +10,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `bindings.draco` | [`docs/llms-full/bindings.draco.md`](llms-full/bindings.draco.md) | 3 | 1404 |
 | `blood3d.animation` | [`docs/llms-full/blood3d.animation.md`](llms-full/blood3d.animation.md) | 55 | 12129 |
 | `blood3d.assets` | [`docs/llms-full/blood3d.assets.md`](llms-full/blood3d.assets.md) | 57 | 9715 |
-| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 14 | 5178 |
+| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 17 | 5777 |
 | `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 63 | 12945 |
 | `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 80 | 13896 |
 | `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 50 | 11639 |
@@ -39,6 +39,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `core_probe` | [`docs/llms-full/core_probe.md`](llms-full/core_probe.md) | 1 | 1194 |
 | `data_smoke` | [`docs/llms-full/data_smoke.md`](llms-full/data_smoke.md) | 1 | 1193 |
 | `geometry_gallery` | [`docs/llms-full/geometry_gallery.md`](llms-full/geometry_gallery.md) | 1 | 1235 |
+| `gltf_bench` | [`docs/llms-full/gltf_bench.md`](llms-full/gltf_bench.md) | 1 | 937 |
 | `scene_render` | [`docs/llms-full/scene_render.md`](llms-full/scene_render.md) | 1 | 1335 |
 | `wasm_smoke` | [`docs/llms-full/wasm_smoke.md`](llms-full/wasm_smoke.md) | 1 | 952 |
 | `web_game` | [`docs/llms-full/web_game.md`](llms-full/web_game.md) | 5 | 1621 |

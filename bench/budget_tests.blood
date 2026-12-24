@@ -22,23 +22,21 @@ test "budgets: 42 rows with unique ids and a legal state each" {
             .Calibrado => calibrated += 1u64
             .Provisional => provisional += 1u64
         }
-        let measured = b.id == "B-ALLOC-HOT" || b.id == "B-SW-640"
-            || b.id == "B-BENCH" || b.id == "B-TEST-TIME"
-        let sized = b.id == "B-WASM-BASE" || b.id == "B-WASM-HELLO"
-            || b.id == "B-WASM-CORE" || b.id == "B-WASM-GLTF"
-            || b.id == "B-WASM-GLTF-EXT" || b.id == "B-WASM-PLAYGROUND"
-        if sized { assert b.state == .Congelado }
-        else if measured { assert b.state == .Calibrado }
-        else { assert b.state == .Provisional }
+        let gpu_only = b.gate == .Referencia
+            || b.id == "B-NATIVE-VIEWER" || b.id == "B-NATIVE-CLI"
+            || b.id == "B-SIMD" || b.id == "B-ASSET-PEAK"
+        if gpu_only { assert b.state == .Provisional }
+        else { assert b.state != .Provisional }
     }
-    assert frozen == 6u64 && calibrated == 4u64 && provisional == 32u64
+    assert frozen == 15u64 && calibrated == 7u64 && provisional == 20u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 
 test "budgets: exact spot values" {
     assert primary("B-WASM-BASE") == .Some(51200u64)
     assert primary("B-WASM-PLAYGROUND") == .Some(1536000u64)
-    assert primary("B-READBACK") == .Some(0u64)
+    assert primary("B-READBACK") == .Some(1u64)
+    assert primary("B-START") == .Some(1200u64)
     assert primary("B-ALLOC-HOT") == .Some(0u64)
     assert primary("B-BENCH") == .Some(1000000u64)
 }
