@@ -98,7 +98,7 @@ así que el tamaño es reproducible con el mismo entry point.
 | `B-WASM-CORE` (`web-scene` / `web-shadow`) | **9 197 / 11 017 B** | 256 000 B | `Congelado` |
 | `B-WASM-GLTF` (`web-gltf`) | **91 798 B** | 409 600 B | `Congelado` |
 | `B-WASM-GLTF-EXT` (`web-gltf`) | **91 798 B** | 921 600 B | `Congelado` |
-| `B-WASM-PLAYGROUND` (`web-game`) | **34 637 B** | 1 536 000 B | `Congelado` |
+| `B-WASM-PLAYGROUND` (`web-touch`) | **10 972 B** | 1 536 000 B | `Congelado` |
 
 Nota honesta: `web-gltf` en `main` pesa **91 798 B brotli**, por encima de los
 76 116 B de `three.module.min.js` r188: M7/M11 añadió el servicio `Gl` completo

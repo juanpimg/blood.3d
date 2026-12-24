@@ -14,6 +14,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.controls | pkg/blood3d/controls | núcleo | nativo + wasm | math | math | verify |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
+| blood3d.game | pkg/blood3d/game | núcleo | nativo + wasm | math | math | — |
 | blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
 | blood3d.host.native | pkg/blood3d/host.native | host | nativo | core, render | blood3d.core, blood3d.render | verify |
 | blood3d.host.web | pkg/blood3d/host.web | host | wasm32 | std (FFI) | — | — |
@@ -44,10 +45,10 @@ y `docs/package-meta.tsv`. No editar a mano.
 | native_viewer | examples/native-viewer | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |
-| web_game | examples/web-game | app | wasm32 | host.web.gl, geometry, render, render.cpu, core, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | verify |
 | web_gltf | examples/web-gltf | app | wasm32 | loaders.gltf, host.web.gl, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.loaders.gltf, blood3d.core, math | — |
 | web_instanced | examples/web-instanced | app | wasm32 | host.web.gl, geometry, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
 | web_many | examples/web-many | app | wasm32 | host.web.gl, geometry, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
 | web_probe | examples/web-probe | app | wasm32 | blood3d.host.web | blood3d.host.web, blood3d.core, blood3d.render, blood3d.render.cpu, math, image | — |
 | web_scene | examples/web-scene | app | wasm32 | host.web.gl, geometry, render.cpu | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.render.gpu, blood3d.geometry, blood3d.core, math | — |
 | web_shadow | examples/web-shadow | app | wasm32 | host.web.gl, geometry, render, math | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | — |
+| web_touch | examples/web-touch | app | wasm32 | core, host.web.gl, geometry, math | blood3d.game, blood3d.core, blood3d.host.web.gl, blood3d.geometry, blood3d.render.cpu, math | — |

@@ -6,7 +6,6 @@ BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"
 
 list() {
     echo "Nativos: core-probe data-smoke geometry-gallery scene-render wasm-smoke gltf-bench asset-peak native-viewer native-cli"
-    echo "Wasm32:  wasm-smoke web-probe web-scene web-many web-instanced web-shadow web-gltf web-game"
 }
 
 run_one() {
@@ -31,7 +30,6 @@ run_one() {
         web-instanced) "$BLOOD" build web_instanced.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-instanced.wasm ;;
         web-shadow) "$BLOOD" build web_shadow.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-shadow.wasm ;;
         web-gltf) "$BLOOD" build web_gltf.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-gltf.wasm ;;
-        web-game) "$BLOOD" build web_game.main --emit cdylib --release --target wasm32-unknown-unknown -o dist/web-game.wasm ;;
         *) echo "ejemplo desconocido: $name" >&2; list >&2; exit 2 ;;
     esac
 }

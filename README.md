@@ -73,7 +73,7 @@ pkg/blood3d/         46 paquetes: core, scene, geometry, material, shader, rende
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
-examples/            16 apps nativas y wasm (ver examples/INDEX.md)
+examples/            16 apps nativas y wasm (incluido `web-touch`, juego táctil para iPhone) (ver examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
 tools/               puertas deterministas de CI y generadores de documentación
 docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,

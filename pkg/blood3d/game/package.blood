@@ -1,0 +1,7 @@
+Package {
+    name: "blood3d.game"
+    version: "1.0.0"
+    deps: [
+        Dep { name: "math", source: .Blood }
+    ]
+}

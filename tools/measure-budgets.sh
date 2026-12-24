@@ -22,7 +22,7 @@ echo "=== glTF decode and BVH layout ==="
 "$BLOOD" run gltf_bench.main
 
 echo "=== wasm brotli ==="
-for ex in wasm-smoke web-probe web-scene web-shadow web-gltf web-game; do
+for ex in wasm-smoke web-probe web-scene web-shadow web-gltf web-touch; do
     if [ "$ex" = "wasm-smoke" ]; then
         "$BLOOD" build "examples/$ex" --release --target wasm32-unknown-unknown \
             -o "/tmp/opencode/$ex.wasm" >/dev/null

@@ -51,7 +51,7 @@
     },
     {
       "id": "B-WASM-PLAYGROUND",
-      "artifact": "dist/web-game.wasm",
+      "artifact": "dist/web-touch.wasm",
       "compression": "brotli",
       "quality": 11,
       "ceiling_bytes": 1536000,

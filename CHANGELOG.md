@@ -22,4 +22,4 @@ comparativa por píxeles igualados frente a three.js r188 en GPU real
 - `blood3d.assets` & `blood3d.host.native`: `AssetStore` LRU con pins (`B3D-0052..0055`), `ChunkedReader` + `CancelToken`, `TaskScheduler` + `SimClock` (M22), `NativeBackend` + `CaptureMeta`.
 - `blood3d.loaders.gltf` / `formats` / `textures`: glTF/GLB (skins, morphs, anims, multi-prim, sparse, `KHR_mesh_quantization`, `EXT_meshopt_compression` LEB128/zigzag, `EXT_mesh_gpu_instancing`, `KHR_materials_variants`), OBJ/MTL, PLY, STL, SPLAT, SVG, 3MF, HDR, TGA, PPM, KTX2/DDS/EXR cabeceras, `f32↔f16`, exportadores `GLB`, `OBJ`, `USDA`, `PLY`, `STL`, `PPM`, `TGA`, `HDR`, `EXR`.
 - `blood3d.animation`: `PoseMixer`, `Action`, `Crossfade`, `CCDIKSolver`, `SkeletonUtils`, `AnimationObjectGroup`.
-- `examples/web-game`: **NEXUS OVERDRIVE**, juego arcade 3D completo compilado a `wasm32-unknown-unknown` (`121 KB`) sobre WebGL2.
+- `examples/web-touch` (**Pulso de Cristal**): juego 3D táctil para iPhone en WASM + WebGL2, lógica determinista en `blood3d.game`, 10 972 B brotli y smoke automatizado en viewport 375×667 (`tools/test-web-touch.sh`).

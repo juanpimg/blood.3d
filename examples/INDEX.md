@@ -28,7 +28,6 @@
 | `web-instanced` | 900 objetos en 1 draw | `blood build examples/web-instanced --emit cdylib --release -o dist/web-instanced.wasm` |
 | `web-shadow` | textura + shadow map 1024 | `blood build examples/web-shadow --emit cdylib --release -o dist/web-shadow.wasm` |
 | `web-gltf` | glTF texturizado y export de imagen al host | `blood build examples/web-gltf --emit cdylib --release -o dist/web-gltf.wasm` |
-| `web-game` | **NEXUS OVERDRIVE**, juego arcade 3D sobre WebGL2 | `blood build examples/web-game --emit cdylib --release -o dist/web-game.wasm` |
 
 ## Arnés de comparación y presupuestos
 
@@ -36,6 +35,7 @@
 bench/browser/compare-current.sh   # blood.3d vs three.js r188 en GPU real
 tools/measure-gpu-budgets.sh       # mediciones de los presupuestos GPU-only
 tools/measure-budgets.sh           # mediciones de presupuestos CPU y tamaño
+tools/test-web-touch.sh            # smoke de Pulso de Cristal en viewport 375x667
 ```
 
 No se vendorean ficheros de three.js en el repo: el arnés los descarga a

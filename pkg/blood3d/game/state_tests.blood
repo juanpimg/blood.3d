@@ -1,0 +1,62 @@
+namespace blood3d.game
+
+fn fresh_state() -> [f32; 1024] {
+    let s = [0.0f32; 1024]
+    reset_state(mut s)
+    s
+}
+
+test "touch: reset restores health, wave and fixed seed" {
+    let s = fresh_state()
+    assert s[6u64] == 5.0f32
+    assert s[8u64] == 1.0f32
+    assert s[9u64] == 44010293.0f32
+    assert alive_enemies(s) == 0u32
+}
+
+test "touch: firing while pressed creates a projectile moving at fixed speed" {
+    let s = fresh_state()
+    s[1u64] = 1.0f32   // aim +Z
+    s[2u64] = 1.0f32   // pressed
+    step_state(mut s, FIXED_DT)
+    assert alive_projectiles(s) == 1u32
+    assert s[PROJ_BASE + 3u64] > 15.0f32
+    let z0 = s[PROJ_BASE + 1u64]
+    step_state(mut s, FIXED_DT)
+    assert s[PROJ_BASE + 1u64] > z0
+}
+
+test "touch: step rejects dt outside the fixed-step window" {
+    let s = fresh_state()
+    step_state(mut s, 0.5f32)
+    assert s[10u64] == 0.0f32
+    step_state(mut s, -1.0f32)
+    assert s[10u64] == 0.0f32
+}
+
+test "touch: cancel releases the pointer and stops firing" {
+    let s = fresh_state()
+    s[2u64] = 1.0f32
+    step_state(mut s, FIXED_DT)
+    assert alive_projectiles(s) == 1u32
+    s[2u64] = 0.0f32   // pointercancel / pointerup
+    let i = 0u64
+    while i < MAX_PROJ { s[PROJ_BASE + i * PROJ_STRIDE + 4u64] = 0.0f32; i += 1u64 }
+    step_state(mut s, FIXED_DT)
+    assert alive_projectiles(s) == 0u32
+}
+
+test "game: enemies spawn and game over freezes the state" {
+    let s = fresh_state()
+    let i = 0u64
+    while i < 200u64 { step_state(mut s, FIXED_DT); i += 1u64 }
+    assert alive_enemies(s) > 0u32
+    s[6u64] = 0.0f32
+    step_state(mut s, FIXED_DT)
+    assert s[12u64] == 1.0f32
+    let t = s[10u64]
+    step_state(mut s, FIXED_DT)
+    assert s[10u64] == t
+    reset_state(mut s)
+    assert s[12u64] == 0.0f32 && s[6u64] == 5.0f32 && s[10u64] == 0.0f32
+}

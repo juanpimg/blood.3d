@@ -1,0 +1,154 @@
+namespace web_touch
+
+// Pulso de Cristal — cáscara WASM + WebGL2 del juego en blood3d.game.
+// El estado plano lo posee el host y se pasa a cada export; sin globales.
+
+/// Uploads the shared cube geometry and instanced program once.
+/// Returns 1 on success, 0 when `session` is invalid.
+@export("blood3d_touch_init")
+pub fn init(session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 { return 0u32 }
+        let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+        let verts: Vec<f32> = Vec.new()
+        let n = cube.vertex_count().to_u64()
+        let v = 0u64
+        while v < n {
+            let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
+            let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+            verts.push(p.x); verts.push(p.y); verts.push(p.z)
+            verts.push(nr.x); verts.push(nr.y); verts.push(nr.z)
+            v += 1u64
+        }
+        let ix = cube.indices()
+        let idx: Vec<u32> = Vec.new()
+        let k = 0u64
+        while k < ix.len() { idx.push(ix[k]); k += 1u64 }
+        let vb = blood3d.host.web.gl.floats_bytes(verts.view_of())
+        let ib = blood3d.host.web.gl.u32_bytes(idx.view_of())
+        let vs = blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.VERT_INSTANCED)
+        let fs = blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.FRAG_INSTANCED)
+        let vbuf = blood3d.host.web.gl.Gl.create_array_buffer(session, 1u32, vb.view_of())
+        let ibuf = blood3d.host.web.gl.Gl.create_index_buffer(session, 2u32, ib.view_of())
+        let prog = blood3d.host.web.gl.Gl.create_program(session, 3u32, vs.view_of(), fs.view_of())
+        let _ = width; let _ = height
+        if vbuf == 0u32 || ibuf == 0u32 || prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Advances one fixed step of game logic. Returns 0 while playing, 1 on game over.
+@export("blood3d_touch_step")
+pub fn step(mut state: [f32], dt: f32) -> u32 {
+    blood3d.game.step_state(mut state, dt)
+    state[12u64].to_u32()
+}
+
+/// Resets the shared state buffer with the fixed seed.
+@export("blood3d_touch_reset")
+pub fn reset(mut state: [f32]) -> u32 {
+    blood3d.game.reset_state(mut state)
+}
+
+/// Renders the whole game in one clear/sync with up to four instanced draw calls.
+/// Returns the number of draw calls issued.
+@export("blood3d_touch_draw")
+pub fn draw(mut state: [f32], session: u32, width: u32, height: u32) -> u32 {
+    provide { blood3d.host.web.gl.Gl } {
+        if session == 0u32 || width == 0u32 || height == 0u32 { return 0u32 }
+        let prog = blood3d.host.web.gl.Gl.create_program(session, 3u32,
+            blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.VERT_INSTANCED).view_of(),
+            blood3d.host.web.gl.bytes_of_str(blood3d.host.web.gl.FRAG_INSTANCED).view_of())
+        if prog == 0u32 { return 0u32 }
+        let cam = blood3d.render.cpu.SceneCamera.perspective(
+            0.85f32, width.to_f32() / height.to_f32(), 0.1f32, 120.0f32,
+            [0.0f32, 24.0f32, 24.0f32], [0.0f32, 0.0f32, 0.0f32])
+        blood3d.host.web.gl.Gl.begin_frame(session, 0.04f32, 0.05f32, 0.09f32, 1.0f32)
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"light_dir", [0.35f32, 0.8f32, 0.45f32])
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"light_color", [1.0f32, 1.0f32, 1.0f32])
+        blood3d.host.web.gl.Gl.set_vec3(session, prog, b"ambient", [0.16f32, 0.18f32, 0.24f32])
+        let vp = mat4_of(cam.view_proj)
+        blood3d.host.web.gl.Gl.set_mat4(session, prog, b"view_proj", vp)
+        let draws = 0u32
+        // Batch 1: floor tiles (dark slate).
+        let floor: Vec<f32> = Vec.new()
+        let gx = 0u32
+        while gx < 8u32 {
+            let gz = 0u32
+            while gz < 8u32 {
+                push_matrix(mut floor,
+                    (gx.to_f32() - 3.5f32) * 3.6f32, -0.55f32,
+                    (gz.to_f32() - 3.5f32) * 3.6f32, 3.4f32, 0.1f32, 3.4f32)
+                gz += 1u32
+            }
+            gx += 1u32
+        }
+        draws += emit_batch(session, prog, 4u32, floor.view_of(), [0.14f32, 0.18f32, 0.26f32])
+        // Batch 2: enemies (crimson).
+        let foes: Vec<f32> = Vec.new()
+        let i = 0u64
+        while i < blood3d.game.MAX_ENEMIES {
+            let at = blood3d.game.ENEMY_BASE + i * blood3d.game.ENEMY_STRIDE
+            if state[at + 4u64] > 0.0f32 {
+                let bob = std.f32.sin(state[at + 3u64]) * 0.18f32
+                push_matrix(mut foes, state[at], 0.55f32 + bob, state[at + 1u64],
+                    0.9f32, 1.2f32, 0.9f32)
+            }
+            i += 1u64
+        }
+        draws += emit_batch(session, prog, 5u32, foes.view_of(), [0.95f32, 0.22f32, 0.28f32])
+        // Batch 3: player and projectiles (cyan).
+        let hero: Vec<f32> = Vec.new()
+        push_matrix(mut hero, state[4u64], 0.65f32, state[5u64], 1.1f32, 1.3f32, 1.1f32)
+        let k = 0u64
+        while k < blood3d.game.MAX_PROJ {
+            let at = blood3d.game.PROJ_BASE + k * blood3d.game.PROJ_STRIDE
+            if state[at + 4u64] > 0.0f32 {
+                push_matrix(mut hero, state[at], 0.5f32, state[at + 1u64], 0.32f32, 0.32f32, 0.32f32)
+            }
+            k += 1u64
+        }
+        draws += emit_batch(session, prog, 6u32, hero.view_of(), [0.25f32, 0.9f32, 0.95f32])
+        // Batch 4: crystals (gold).
+        let gems: Vec<f32> = Vec.new()
+        let j = 0u64
+        while j < blood3d.game.MAX_CRYS {
+            let at = blood3d.game.CRYS_BASE + j * blood3d.game.CRYS_STRIDE
+            if state[at + 2u64] > 0.0f32 {
+                push_matrix(mut gems, state[at], 0.5f32, state[at + 1u64], 0.45f32, 0.9f32, 0.45f32)
+            }
+            j += 1u64
+        }
+        draws += emit_batch(session, prog, 7u32, gems.view_of(), [1.0f32, 0.82f32, 0.2f32])
+        blood3d.host.web.gl.Gl.end_frame(session)
+        draws
+    }
+}
+
+fn mat4_of(m: math.Mat4) -> [f32; 16] {
+    [m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
+     m.y_axis.x, m.y_axis.y, m.y_axis.z, m.y_axis.w,
+     m.z_axis.x, m.z_axis.y, m.z_axis.z, m.z_axis.w,
+     m.w_axis.x, m.w_axis.y, m.w_axis.z, m.w_axis.w]
+}
+
+
+/// Uploads one instance stream and issues one instanced draw.
+fn emit_batch(session: u32, prog: u32, inst_id: u32, instances: [f32], color: [f32; 3]) -> u32 needs { blood3d.host.web.gl.Gl } {
+    if instances.len() == 0u64 { return 0u32 }
+    let bytes = blood3d.host.web.gl.floats_bytes(instances)
+    let instbuf = blood3d.host.web.gl.Gl.create_instance_buffer(session, inst_id, bytes.view_of())
+    if instbuf == 0u32 { return 0u32 }
+    blood3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", color)
+    blood3d.host.web.gl.Gl.bind_instanced(session, prog, 1u32, 2u32, instbuf, 0u32, 24u32)
+    blood3d.host.web.gl.Gl.draw_elements_instanced(session, 36u32, 0u32, (instances.len() / 16u64).to_u32())
+    1u32
+}
+
+/// Appends one column-major translation+scale matrix.
+fn push_matrix(mut out: Vec<f32>, x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32) {
+    out.push(sx); out.push(0.0f32); out.push(0.0f32); out.push(0.0f32)
+    out.push(0.0f32); out.push(sy); out.push(0.0f32); out.push(0.0f32)
+    out.push(0.0f32); out.push(0.0f32); out.push(sz); out.push(0.0f32)
+    out.push(x); out.push(y); out.push(z); out.push(1.0f32)
+}
