@@ -136,7 +136,7 @@ estables en `--dev`, `--release` y `--release --guard`:
 | mezcla alfa sobre fondo verde | `57488e51 0916…` |
 | cubo con culling / sin culling / culling frontal | `7726434f 864e…` (los tres) |
 | malla con índices «u16» | `3b054890 af91…` |
-| malla con índices «u32» (69 696 vértices) | `aa4d5677 5ea6…` |
+| malla con índices «u32» (68 121 vértices) | `aa4d5677 5ea6…` |
 
 El cubo con culling, sin culling (con depth test) y con culling **frontal** dan
 el mismo hash: es la propiedad «culling no cambia lo visible» en un sólido
