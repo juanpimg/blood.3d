@@ -1,0 +1,101 @@
+namespace blood3d.testing
+
+test "e2e m18: skinned.glb -> PoseMixer -> Scene.update_skins -> CPU deform" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("pkg/blood3d/loaders/gltf/corpus/skinned.glb")?
+        let g = blood3d.loaders.gltf.decode(bytes.view_of())?
+        assert g.skins.len() == 1u64
+        assert g.animations.len() == 1u64
+
+        // Build scene graph matching the 2-bone skeleton.
+        let s = blood3d.scene.Scene.new(1u32)
+        let root = blood3d.scene.Scene.root(s)
+        let j0 = blood3d.scene.Scene.add_group(mut s, root, "bone_root", blood3d.scene.NodeDesc {})?
+        let j1 = blood3d.scene.Scene.add_group(mut s, j0, "bone_tip", blood3d.scene.NodeDesc {
+            local: blood3d.scene.Trs.from_translation(math.Vec3.new(0.0, 1.0, 0.0)),
+        })?
+        let mesh_node = blood3d.scene.Scene.add_mesh(mut s, root, "ribbon", blood3d.scene.NodeDesc {})?
+
+        let sk_data = g.skins[0u64]
+        let joints: Vec<blood3d.scene.NodeId> = [j0, j1]
+        let ibm: Vec<math.Mat4> = [sk_data.inverse_bind[0u64], sk_data.inverse_bind[1u64]]
+        let skin_id = blood3d.scene.Scene.add_skin(mut s, mesh_node, move joints, move ibm)
+
+        // Convert glTF channel 0 (LINEAR translation of bone_tip) into an animation Clip.
+        let ch = g.animations[0u64].channels[0u64]
+        let tr = blood3d.animation.Track {
+            path: .Translation,
+            interpolation: .Linear,
+            times: ch.times.clone(),
+            values: ch.values.clone(),
+            components: ch.components,
+        }
+        let clip = blood3d.animation.Clip {
+            name: "bend",
+            duration: g.animations[0u64].duration,
+            tracks: [tr],
+        }
+        let clips: Vec<blood3d.animation.Clip> = [clip]
+        let durs: Vec<f32> = [g.animations[0u64].duration]
+        let mixer = blood3d.animation.PoseMixer.new(1u64, 0u64)
+        let _ = blood3d.animation.PoseMixer.play(mut mixer, blood3d.animation.Action.new(blood3d.animation.ClipId { index: 0u32 }))
+        let samples: Vec<blood3d.animation.Sample> = Vec.with_capacity(4u64)
+
+        // Advance halfway to t = 0.5s: bone_tip moves from x=0 to x=0.5.
+        blood3d.animation.PoseMixer.update(mut mixer, 0.5f32, durs.view_of())
+        blood3d.animation.PoseMixer.sample_blended(mixer, clips.view_of(), mut samples)
+        assert samples.len() == 1u64
+        let sv = samples[0u64].value
+        let _ = blood3d.scene.Scene.set_local(mut s, j1,
+            blood3d.scene.Trs.from_translation(math.Vec3.new(sv[0u64], sv[1u64], sv[2u64])))
+        let _ = blood3d.scene.Scene.update_world(mut s)
+        assert blood3d.scene.Scene.update_skins(mut s) == 0u64
+
+        // Deform primitive 0 top vertices with morph weight 1.0 and updated skin palette.
+        let prim = g.primitives[0u64]
+        let vcount = prim.vertices.len() / 8u64
+        let base_pos: Vec<f32> = Vec.with_capacity(vcount * 3u64)
+        let base_nrm: Vec<f32> = Vec.with_capacity(vcount * 3u64)
+        let vi = 0u64
+        while vi < vcount {
+            let b = vi * 8u64
+            base_pos.push(prim.vertices[b])
+            base_pos.push(prim.vertices[b + 1u64])
+            base_pos.push(prim.vertices[b + 2u64])
+            base_nrm.push(prim.vertices[b + 3u64])
+            base_nrm.push(prim.vertices[b + 4u64])
+            base_nrm.push(prim.vertices[b + 5u64])
+            vi += 1u64
+        }
+        let morphed = [0.0f32; 18]
+        let mw: Vec<f32> = [1.0f32]
+        blood3d.render.cpu.apply_morph_positions(
+            base_pos.view_of(),
+            prim.morph_targets[0u64].positions.view_of(),
+            mw.view_of(),
+            mut morphed,
+        )
+        let out_pos = [0.0f32; 18]
+        let out_nrm = [0.0f32; 18]
+        if blood3d.scene.Scene.skin(s, skin_id) is .Some(sk) {
+            blood3d.render.cpu.skin_mesh(
+                morphed,
+                base_nrm.view_of(),
+                prim.joints.view_of(),
+                prim.weights.view_of(),
+                sk.palette.view_of(),
+                mut out_pos,
+                mut out_nrm,
+            )
+        } else {
+            assert false
+        }
+        // Vertex 5 starts at (0.5, 2.0, 0), morph adds +0.5 Y -> (0.5, 2.5, 0),
+        // and joint 1 at t=0.5s translates +0.5 X -> (1.0, 2.5, 0).
+        assert std.f32.abs(out_pos[15u64] - 1.0f32) < 0.001f32
+        assert std.f32.abs(out_pos[16u64] - 2.5f32) < 0.001f32
+
+        let report = blood3d.scene.Scene.close(mut s)
+        assert report.remaining.is_empty()
+    }
+}

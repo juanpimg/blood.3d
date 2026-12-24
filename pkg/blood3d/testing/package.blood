@@ -15,5 +15,7 @@ Package {
     ]
     test_deps: [
         Dep { name: "verify", source: .Blood }
+        Dep { name: "blood3d.animation", source: .Path { path: "../animation" } }
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../loaders/gltf" } }
     ]
 }

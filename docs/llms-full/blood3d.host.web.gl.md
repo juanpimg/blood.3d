@@ -10,12 +10,12 @@
 | Target | wasm32 |
 | Runtime | core, render, math (FFI) |
 | Entry | — |
-| Deps | blood3d.core, blood3d.render, math |
+| Deps | blood3d.core, blood3d.render, blood3d.render.gpu, math |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 23 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 24 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -203,6 +203,11 @@ Uploads the frame and replays it on the GPU, returning what it drew.
 The resources it creates are released before it returns, so a measurement
 loop can call it per frame without leaking; a real host would cache them,
 which is what `blood3d.render.gpu` already plans.
+
+### `pub fn replay_commands(session: u32, cmds: [blood3d.render.gpu.GpuCommand], clear: [f32; 3], stride: u32) -> GlStats needs { Gl } fails { GlError }`
+
+Replays a state-deduplicated `GpuCommand` stream from `blood3d.render.gpu`
+directly on WebGL2 using Blood-owned resource IDs (M7/M11 unification).
 
 ### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 181 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 190 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -555,6 +555,58 @@ not a silent clamp.
 ### `pub fn Framebuffer.width(f: Framebuffer) -> u32`
 
 Width in pixels.
+
+## `pkg/blood3d/render/cpu/ibl.blood`
+
+### `pub struct CubeTexture`
+
+Procedural linear RGBA cube map (`6` faces of `size * size` texels).
+
+Face order follows WebGPU/OpenGL convention: `+X, -X, +Y, -Y, +Z, -Z`.
+
+**Miembros:**
+
+- `data`: Packed linear RGBA floats (`6 * size * size * 4`).
+- `size`: Edge size of each square face in texels.
+
+### `pub fn CubeTexture.room(size: u32, sky: [f32; 3], ground: [f32; 3]) -> CubeTexture`
+
+Generates a vertical sky/ground gradient environment (`RoomEnvironment`-lite).
+
+### `pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3]`
+
+Samples `cube` along direction `dir` (nearest face texel, deterministic).
+
+### `pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture`
+
+Allocates a constant-color linear cube map.
+
+### `pub struct PmremEnv`
+
+Precomputed diffuse irradiance + roughness-weighted specular average
+derived from a `CubeTexture` (CPU `PMREMGenerator` equivalent, M9).
+
+**Miembros:**
+
+- `ground`: Average ground/lower hemisphere radiance.
+- `mean`: Global mean radiance across all six faces.
+- `sky`: Average sky/upper hemisphere radiance.
+
+### `pub fn hemisphere_light(n: [f32; 3], sky_color: [f32; 3], ground_color: [f32; 3], intensity: f32) -> [f32; 3]`
+
+Evaluates hemisphere light contribution for world-space unit normal `n`.
+
+### `pub fn ibl_radiance(env: PmremEnv, base_color: [f32; 3], metallic: f32, roughness: f32, n: [f32; 3]) -> [f32; 3]`
+
+Evaluates split diffuse + specular IBL radiance for `env`.
+
+### `pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv`
+
+Builds a `PmremEnv` by integrating the six faces of `cube`.
+
+### `pub fn shade_toon(base_color: [f32; 3], ndl: f32, steps: u32) -> [f32; 3]`
+
+Quantized toon diffuse shading (`steps` discrete bands, M9).
 
 ## `pkg/blood3d/render/cpu/pipeline.blood`
 

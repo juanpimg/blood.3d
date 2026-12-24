@@ -1,0 +1,226 @@
+namespace blood3d.controls
+
+/// Pan-first map camera controls (M12, `MapControls` equivalent).
+///
+/// Mirrors `Orbit` with ground-plane panning (`screen_space_panning = false`)
+/// and clamped polar tilt so the camera stays above the horizon.
+@derive(Copy, Eq, Show)
+pub struct MapControls {
+    /// Look-at target in world space.
+    pub target: [f32; 3]
+    /// Distance from `target` (`>= min_distance`).
+    pub distance: f32
+    /// Horizontal yaw angle in radians.
+    pub azimuth: f32
+    /// Vertical tilt from +Y in radians (`(0, max_polar]`).
+    pub polar: f32
+    /// Minimum zoom distance.
+    pub min_distance: f32
+    /// Maximum zoom distance.
+    pub max_distance: f32
+    /// Maximum tilt angle from +Y.
+    pub max_polar: f32
+}
+
+/// Default `MapControls` looking at the origin from distance `10`.
+pub fn MapControls.new() -> MapControls {
+    MapControls {
+        target: [0.0f32, 0.0f32, 0.0f32],
+        distance: 10.0f32,
+        azimuth: 0.0f32,
+        polar: 0.8f32,
+        min_distance: 1.0f32,
+        max_distance: 500.0f32,
+        max_polar: 1.48f32,
+    }
+}
+
+fn finite_or_zero(x: f32) -> f32 {
+    if std.f32.is_finite(x) { x } else { 0.0f32 }
+}
+
+fn clamp_ctrl(x: f32, lo: f32, hi: f32) -> f32 {
+    if !(x > lo) { lo } else if x > hi { hi } else { x }
+}
+
+/// Pans on the XZ ground plane along the current azimuth.
+pub fn MapControls.pan(mut c: MapControls, dx: f32, dz: f32) {
+    let sx = finite_or_zero(dx)
+    let sz = finite_or_zero(dz)
+    let sa = std.f32.sin(c.azimuth)
+    let ca = std.f32.cos(c.azimuth)
+    c.target[0u64] += sx * ca + sz * sa
+    c.target[2u64] += -sx * sa + sz * ca
+}
+
+/// Zooms while clamping to `[min_distance, max_distance]`.
+pub fn MapControls.zoom(mut c: MapControls, delta: f32) {
+    let d = finite_or_zero(delta)
+    c.distance = clamp_ctrl(c.distance + d, c.min_distance, c.max_distance)
+}
+
+/// Orbits while clamping polar angle above the horizon.
+pub fn MapControls.orbit(mut c: MapControls, d_azimuth: f32, d_polar: f32) {
+    c.azimuth += finite_or_zero(d_azimuth)
+    c.polar = clamp_ctrl(c.polar + finite_or_zero(d_polar), 0.05f32, c.max_polar)
+}
+
+/// Gimbal-free spherical camera controls (M12, `TrackballControls`).
+@derive(Copy, Eq, Show)
+pub struct TrackballControls {
+    /// Camera orientation as a unit quaternion (`x, y, z, w`).
+    pub orientation: [f32; 4]
+    /// Distance from origin.
+    pub distance: f32
+    /// Rotation speed multiplier.
+    pub rotate_speed: f32
+}
+
+/// Default `TrackballControls` facing `-Z`.
+pub fn TrackballControls.new(distance: f32) -> TrackballControls {
+    TrackballControls {
+        orientation: [0.0f32, 0.0f32, 0.0f32, 1.0f32],
+        distance: if distance > 0.1f32 && std.f32.is_finite(distance) { distance } else { 5.0f32 },
+        rotate_speed: 1.0f32,
+    }
+}
+
+/// Applies incremental yaw/pitch deltas and renormalizes the orientation.
+pub fn TrackballControls.rotate(mut c: TrackballControls, dx: f32, dy: f32) {
+    let ax = finite_or_zero(dy) * c.rotate_speed * 0.5f32
+    let ay = finite_or_zero(dx) * c.rotate_speed * 0.5f32
+    let q = c.orientation
+    let dqx = ax
+    let dqy = ay
+    let nx = q[0u64] + dqx * q[3u64] + dqy * q[2u64]
+    let ny = q[1u64] + dqy * q[3u64] - dqx * q[2u64]
+    let nz = q[2u64] + dqx * q[1u64] - dqy * q[0u64]
+    let nw = q[3u64] - dqx * q[0u64] - dqy * q[1u64]
+    let n2 = nx * nx + ny * ny + nz * nz + nw * nw
+    if n2 > 0.0f32 && std.f32.is_finite(n2) {
+        let inv = 1.0f32 / std.f32.sqrt(n2)
+        c.orientation = [nx * inv, ny * inv, nz * inv, nw * inv]
+    } else {
+        c.orientation = [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+    }
+}
+
+/// 6-DOF free-flight camera state (M12, `FlyControls`).
+@derive(Copy, Eq, Show)
+pub struct FlyControls {
+    /// World position.
+    pub position: [f32; 3]
+    /// Yaw angle in radians.
+    pub yaw: f32
+    /// Pitch angle in radians.
+    pub pitch: f32
+    /// Roll angle in radians.
+    pub roll: f32
+    /// Movement speed in units/second.
+    pub move_speed: f32
+}
+
+/// Default `FlyControls` at origin.
+pub fn FlyControls.new(move_speed: f32) -> FlyControls {
+    FlyControls {
+        position: [0.0f32, 0.0f32, 0.0f32],
+        yaw: 0.0f32,
+        pitch: 0.0f32,
+        roll: 0.0f32,
+        move_speed: if move_speed > 0.0f32 && std.f32.is_finite(move_speed) { move_speed } else { 5.0f32 },
+    }
+}
+
+/// Advances position and Euler angles by `dt` seconds.
+pub fn FlyControls.step(mut c: FlyControls, dt: f32, forward: f32, right: f32,
+                        up: f32, d_yaw: f32, d_pitch: f32, d_roll: f32) {
+    if !(dt > 0.0f32) || !std.f32.is_finite(dt) { return }
+    c.yaw += finite_or_zero(d_yaw) * dt
+    c.pitch = clamp_ctrl(c.pitch + finite_or_zero(d_pitch) * dt, -1.55f32, 1.55f32)
+    c.roll += finite_or_zero(d_roll) * dt
+    let s = c.move_speed * dt
+    let sy = std.f32.sin(c.yaw)
+    let cy = std.f32.cos(c.yaw)
+    let fwd = finite_or_zero(forward) * s
+    let rgt = finite_or_zero(right) * s
+    c.position[0u64] += rgt * cy - fwd * sy
+    c.position[1u64] += finite_or_zero(up) * s
+    c.position[2u64] += -rgt * sy - fwd * cy
+}
+
+/// Pointer-lock state machine (M12, `PointerLockControls`).
+@derive(Copy, Eq, Show)
+pub struct PointerLockControls {
+    /// True while pointer lock is active.
+    pub locked: bool
+    /// Accumulated yaw in radians.
+    pub yaw: f32
+    /// Clamped pitch in radians.
+    pub pitch: f32
+    /// Look sensitivity multiplier.
+    pub sensitivity: f32
+}
+
+/// Unlocked `PointerLockControls`.
+pub fn PointerLockControls.new(sensitivity: f32) -> PointerLockControls {
+    PointerLockControls {
+        locked: false,
+        yaw: 0.0f32,
+        pitch: 0.0f32,
+        sensitivity: if sensitivity > 0.0f32 && std.f32.is_finite(sensitivity) { sensitivity } else { 0.002f32 },
+    }
+}
+
+/// Applies mouse motion only while `locked` is true.
+pub fn PointerLockControls.look(mut c: PointerLockControls, dx: f32, dy: f32) {
+    if !c.locked { return }
+    c.yaw -= finite_or_zero(dx) * c.sensitivity
+    c.pitch = clamp_ctrl(c.pitch - finite_or_zero(dy) * c.sensitivity, -1.55f32, 1.55f32)
+}
+
+/// Pure drag-interaction state (M12, `DragControls`).
+@derive(Copy, Eq, Show)
+pub struct DragControls {
+    /// True while an object is actively dragged.
+    pub dragging: bool
+    /// Logical id of the dragged object (`0` when none).
+    pub target_id: u32
+    /// Last pointer coordinates in screen space.
+    pub last_pos: [f32; 2]
+    /// Accumulated drag delta in screen space.
+    pub delta: [f32; 2]
+}
+
+/// Idle `DragControls`.
+pub fn DragControls.new() -> DragControls {
+    DragControls {
+        dragging: false,
+        target_id: 0u32,
+        last_pos: [0.0f32, 0.0f32],
+        delta: [0.0f32, 0.0f32],
+    }
+}
+
+/// Starts dragging `target_id` at `(x, y)`.
+pub fn DragControls.begin(mut c: DragControls, target_id: u32, x: f32, y: f32) {
+    c.dragging = true
+    c.target_id = target_id
+    c.last_pos = [finite_or_zero(x), finite_or_zero(y)]
+    c.delta = [0.0f32, 0.0f32]
+}
+
+/// Updates drag delta at `(x, y)` while active.
+pub fn DragControls.move_to(mut c: DragControls, x: f32, y: f32) {
+    if !c.dragging { return }
+    let fx = finite_or_zero(x)
+    let fy = finite_or_zero(y)
+    c.delta = [fx - c.last_pos[0u64], fy - c.last_pos[1u64]]
+    c.last_pos = [fx, fy]
+}
+
+/// Ends the active drag.
+pub fn DragControls.end(mut c: DragControls) {
+    c.dragging = false
+    c.target_id = 0u32
+    c.delta = [0.0f32, 0.0f32]
+}

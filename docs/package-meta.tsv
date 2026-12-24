@@ -28,3 +28,5 @@ web_shadow	app	wasm32	host.web.gl, geometry, render, math
 blood3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json
 web_gltf	app	wasm32	loaders.gltf, host.web.gl, render, math
 blood3d.animation	núcleo	nativo + wasm	math
+blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
+blood3d.assets	núcleo	nativo + wasm	core

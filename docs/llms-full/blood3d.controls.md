@@ -15,7 +15,126 @@
 
 Contexto local: [pkg/blood3d/controls/AGENTS.md](../../pkg/blood3d/controls/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 40 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 59 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/controls/extra.blood`
+
+### `pub struct DragControls`
+
+Pure drag-interaction state (M12, `DragControls`).
+
+**Miembros:**
+
+- `delta`: Accumulated drag delta in screen space.
+- `dragging`: True while an object is actively dragged.
+- `last_pos`: Last pointer coordinates in screen space.
+- `target_id`: Logical id of the dragged object (`0` when none).
+
+### `pub fn DragControls.begin(mut c: DragControls, target_id: u32, x: f32, y: f32)`
+
+Starts dragging `target_id` at `(x, y)`.
+
+### `pub fn DragControls.end(mut c: DragControls)`
+
+Ends the active drag.
+
+### `pub fn DragControls.move_to(mut c: DragControls, x: f32, y: f32)`
+
+Updates drag delta at `(x, y)` while active.
+
+### `pub fn DragControls.new() -> DragControls`
+
+Idle `DragControls`.
+
+### `pub struct FlyControls`
+
+6-DOF free-flight camera state (M12, `FlyControls`).
+
+**Miembros:**
+
+- `move_speed`: Movement speed in units/second.
+- `pitch`: Pitch angle in radians.
+- `position`: World position.
+- `roll`: Roll angle in radians.
+- `yaw`: Yaw angle in radians.
+
+### `pub fn FlyControls.new(move_speed: f32) -> FlyControls`
+
+Default `FlyControls` at origin.
+
+### `pub fn FlyControls.step(mut c: FlyControls, dt: f32, forward: f32, right: f32, up: f32, d_yaw: f32, d_pitch: f32, d_roll: f32)`
+
+Advances position and Euler angles by `dt` seconds.
+
+### `pub struct MapControls`
+
+Pan-first map camera controls (M12, `MapControls` equivalent).
+
+Mirrors `Orbit` with ground-plane panning (`screen_space_panning = false`)
+and clamped polar tilt so the camera stays above the horizon.
+
+**Miembros:**
+
+- `azimuth`: Horizontal yaw angle in radians.
+- `distance`: Distance from `target` (`>= min_distance`).
+- `max_distance`: Maximum zoom distance.
+- `max_polar`: Maximum tilt angle from +Y.
+- `min_distance`: Minimum zoom distance.
+- `polar`: Vertical tilt from +Y in radians (`(0, max_polar]`).
+- `target`: Look-at target in world space.
+
+### `pub fn MapControls.new() -> MapControls`
+
+Default `MapControls` looking at the origin from distance `10`.
+
+### `pub fn MapControls.orbit(mut c: MapControls, d_azimuth: f32, d_polar: f32)`
+
+Orbits while clamping polar angle above the horizon.
+
+### `pub fn MapControls.pan(mut c: MapControls, dx: f32, dz: f32)`
+
+Pans on the XZ ground plane along the current azimuth.
+
+### `pub fn MapControls.zoom(mut c: MapControls, delta: f32)`
+
+Zooms while clamping to `[min_distance, max_distance]`.
+
+### `pub struct PointerLockControls`
+
+Pointer-lock state machine (M12, `PointerLockControls`).
+
+**Miembros:**
+
+- `locked`: True while pointer lock is active.
+- `pitch`: Clamped pitch in radians.
+- `sensitivity`: Look sensitivity multiplier.
+- `yaw`: Accumulated yaw in radians.
+
+### `pub fn PointerLockControls.look(mut c: PointerLockControls, dx: f32, dy: f32)`
+
+Applies mouse motion only while `locked` is true.
+
+### `pub fn PointerLockControls.new(sensitivity: f32) -> PointerLockControls`
+
+Unlocked `PointerLockControls`.
+
+### `pub struct TrackballControls`
+
+Gimbal-free spherical camera controls (M12, `TrackballControls`).
+
+**Miembros:**
+
+- `distance`: Distance from origin.
+- `orientation`: Camera orientation as a unit quaternion (`x, y, z, w`).
+- `rotate_speed`: Rotation speed multiplier.
+
+### `pub fn TrackballControls.new(distance: f32) -> TrackballControls`
+
+Default `TrackballControls` facing `-Z`.
+
+### `pub fn TrackballControls.rotate(mut c: TrackballControls, dx: f32, dy: f32)`
+
+Applies incremental yaw/pitch deltas and renormalizes the orientation.
 
 ## `pkg/blood3d/controls/first_person.blood`
 

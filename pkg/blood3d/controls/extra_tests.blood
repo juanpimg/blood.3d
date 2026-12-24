@@ -1,0 +1,50 @@
+namespace blood3d.controls
+
+test "m12: map controls pan, zoom, and clamp polar against NaN" {
+    let c = MapControls.new()
+    MapControls.pan(mut c, 3.0f32, 0.0f32)
+    assert c.target[0u64] == 3.0f32
+    MapControls.zoom(mut c, -1000.0f32)
+    assert c.distance == c.min_distance
+    MapControls.orbit(mut c, std.f32.NAN, 100.0f32)
+    assert std.f32.is_finite(c.azimuth)
+    assert c.polar == c.max_polar
+}
+
+test "m12: trackball keeps unit quaternion even under extreme input" {
+    let c = TrackballControls.new(5.0f32)
+    TrackballControls.rotate(mut c, 0.25f32, -0.1f32)
+    let n2 = c.orientation[0u64] * c.orientation[0u64]
+        + c.orientation[1u64] * c.orientation[1u64]
+        + c.orientation[2u64] * c.orientation[2u64]
+        + c.orientation[3u64] * c.orientation[3u64]
+    assert std.f32.abs(n2 - 1.0f32) < 0.0001f32
+    TrackballControls.rotate(mut c, std.f32.INFINITY, std.f32.NAN)
+    assert std.f32.is_finite(c.orientation[3u64])
+}
+
+test "m12: fly, pointer-lock, and drag controls behave cleanly with zero allocs" {
+    let fly = FlyControls.new(10.0f32)
+    let pl = PointerLockControls.new(0.01f32)
+    let drag = DragControls.new()
+    assert alloc_free_controls(mut fly, mut pl, mut drag)
+    assert fly.position[2u64] < 0.0f32
+    assert pl.yaw == 0.0f32
+    pl.locked = true
+    PointerLockControls.look(mut pl, 10.0f32, 0.0f32)
+    assert pl.yaw < 0.0f32
+    DragControls.begin(mut drag, 7u32, 10.0f32, 20.0f32)
+    DragControls.move_to(mut drag, 15.0f32, 23.0f32)
+    assert drag.delta[0u64] == 5.0f32 && drag.delta[1u64] == 3.0f32
+    DragControls.end(mut drag)
+    assert !drag.dragging
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_controls(mut fly: FlyControls, mut pl: PointerLockControls,
+                           mut drag: DragControls) -> bool {
+    FlyControls.step(mut fly, 0.5f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    PointerLockControls.look(mut pl, 10.0f32, 5.0f32)
+    DragControls.move_to(mut drag, 1.0f32, 2.0f32)
+    true
+}

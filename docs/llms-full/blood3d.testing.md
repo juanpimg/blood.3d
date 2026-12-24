@@ -11,7 +11,7 @@
 | Runtime | std, gpu, image |
 | Entry | — |
 | Deps | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math |
-| Test deps | verify |
+| Test deps | verify, blood3d.animation, blood3d.loaders.gltf |
 
 Contexto local: [pkg/blood3d/testing/AGENTS.md](../../pkg/blood3d/testing/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 

@@ -15,7 +15,46 @@
 
 Contexto local: [pkg/blood3d/pick/AGENTS.md](../../pkg/blood3d/pick/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 19 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 23 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/pick/bvh.blood`
+
+### `pub struct Bvh`
+
+Flat bounding volume hierarchy built over a `TriangleSoup`.
+
+Small meshes (`<= 8` triangles) keep a single leaf node so picking falls
+back cleanly to a tight linear scan with zero tree overhead.
+
+**Miembros:**
+
+- `nodes`: Flat node array; root is index `0` when non-empty.
+- `tri_order`: Permutation of triangle indices referenced by leaf nodes.
+
+### `pub fn Bvh.build(soup: TriangleSoup) -> Bvh`
+
+Builds a SAH BVH over `soup` (falls back to a single leaf for `<= 8` tris).
+
+### `pub fn Bvh.raycast_closest(bvh: Bvh, soup: TriangleSoup, ray: math.Ray, max_dist: f32, mut stack: Vec<u32>) -> Option<(f32, u32)>`
+
+Closest triangle hit `(distance, triangle_index)` found by traversing `bvh`.
+
+Uses an explicit stack on the caller side (`stack`) so traversal avoids
+recursion and stays allocation-free after warmup.
+
+### `pub struct BvhNode`
+
+Flat BVH node for SAH-accelerated triangle picking (M6b).
+
+Internal nodes store `left` and `right` child indices (`count == 0`).
+Leaf nodes store a range `[start, start + count)` in `Bvh.tri_order`.
+
+**Miembros:**
+
+- `bounds`: World/local axis-aligned bounding box.
+- `count`: Triangle count (`0` for internal nodes).
+- `first`: Left child index (internal) or first triangle index (leaf).
+- `second`: Right child index (internal) or `0` (leaf).
 
 ## `pkg/blood3d/pick/index.blood`
 

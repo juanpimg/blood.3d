@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 46 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 51 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
@@ -26,6 +26,17 @@ Decodes a GLB into `Gltf`.
 It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
 colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
 refused with a typed error rather than turned into a silently wrong mesh.
+
+## `pkg/blood3d/loaders/gltf/export.blood`
+
+### `pub fn export_glb(prim: Primitive) -> Vec<u8>`
+
+Exports a single `Primitive` into a self-contained GLB 2.0 byte buffer
+that round-trips cleanly through `blood3d.loaders.gltf.decode` (M20).
+
+### `pub fn export_obj(prim: Primitive) -> str`
+
+Exports `prim` as a Wavefront OBJ string (`v`, `vn`, `vt`, `f` 1-based).
 
 ## `pkg/blood3d/loaders/gltf/glb.blood`
 
@@ -164,6 +175,14 @@ El documento completo, en el subconjunto que el cargador soporta.
 - `skins`: Skins.
 - `textures`: Textures (source + sampler).
 
+### `pub struct RawEmissiveStrength`
+
+`KHR_materials_emissive_strength`.
+
+**Miembros:**
+
+- `emissiveStrength`: Multiplier for `emissiveFactor`.
+
 ### `pub struct RawEmpty`
 
 Un objeto JSON vacío, para marcar una extensión presente.
@@ -205,6 +224,7 @@ Un material.
 
 **Miembros:**
 
+- `emissiveFactor`: Linear RGB emissive factor.
 - `extensions`: Extensiones por material.
 - `pbrMetallicRoughness`: Nearest-filter block.
 
@@ -214,6 +234,7 @@ Extensiones de un material.
 
 **Miembros:**
 
+- `KHR_materials_emissive_strength`: Multiplicador HDR para la emisión.
 - `KHR_materials_unlit`: Presencia de `KHR_materials_unlit`.
 
 ### `pub struct RawMesh`
@@ -307,8 +328,27 @@ Una referencia a textura con su UV set.
 
 **Miembros:**
 
+- `extensions`: Optional `KHR_texture_transform`.
 - `index`: Index into `textures`.
 - `texCoord`: UV set (0 unless the asset uses more).
+
+### `pub struct RawTexRefExt`
+
+Extensiones de una referencia de textura.
+
+**Miembros:**
+
+- `KHR_texture_transform`: UV offset/scale/rotation override.
+
+### `pub struct RawTexTransform`
+
+`KHR_texture_transform`.
+
+**Miembros:**
+
+- `offset`: UV translation.
+- `rotation`: UV rotation in radians.
+- `scale`: UV scale.
 
 ### `pub struct RawTexture`
 
@@ -450,9 +490,12 @@ A material as glTF describes it, narrowed to what blood.3d shades.
 - `base_color`: Linear base colour.
 - `base_texture`: Index into `Gltf.images` for its base colour map, `-1` when none.
 - `emissive_light`: Index into `Gltf.lights` when this material emits, `-1` otherwise.
+- `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
 - `metallic`: Metallic factor.
 - `roughness`: Roughness factor.
 - `unlit`: `KHR_materials_unlit` present.
+- `uv_offset`: UV offset from `KHR_texture_transform`.
+- `uv_scale`: UV scale from `KHR_texture_transform`.
 
 ### `pub struct MorphTargetData`
 
