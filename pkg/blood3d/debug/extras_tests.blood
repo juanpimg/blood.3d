@@ -1,0 +1,66 @@
+namespace blood3d.debug
+
+test "m14: Stats tracks frames, EMA, fps and reset" {
+    let s = Stats.new()
+    s.record(16.0f32, 10u32, 1200u64, 4096u64)
+    assert s.frames == 1u64
+    assert std.f32.abs(s.avg_ms - 16.0f32) < 1.0e-4f32
+    assert s.fps > 60.0f32 && s.fps < 65.0f32
+    assert s.draws == 10u32
+    s.record(26.0f32, 12u32, 1500u64, 8192u64)
+    assert std.f32.abs(s.avg_ms - 17.0f32) < 1.0e-4f32
+    s.reset()
+    assert s.frames == 0u64
+    assert s.draws == 0u32
+}
+
+test "m14: InspectorSnapshot traverses 10000-node chain iteratively" {
+    let n = 10000u64
+    let parents: Vec<u32> = Vec.with_capacity(n)
+    parents.push(u32.MAX)
+    let i = 1u64
+    while i < n {
+        parents.push((i - 1u64).to_u32())
+        i += 1u64
+    }
+    let snap = InspectorSnapshot.from_parents(parents.view_of())
+    assert snap.nodes.len() == n
+    assert snap.max_depth == 9999u32
+    assert snap.nodes[0u64].id == 0u32
+    assert snap.nodes[9999u64].depth == 9999u32
+}
+
+test "m14: debug wireframe helpers emit expected segment counts" {
+    let white = blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }
+    let bh = box_helper(math.Vec3.new(-1.0f32, -1.0f32, -1.0f32), math.Vec3.new(1.0f32, 1.0f32, 1.0f32), white)?
+    assert bh.index_count() == 24u32
+
+    let b3 = box3_helper(math.Aabb { min: math.Vec3.ZERO, max: math.Vec3.new(2.0f32, 2.0f32, 2.0f32) }, white)?
+    assert b3.index_count() == 24u32
+
+    let ph = plane_helper(math.Vec3.Y, 0.0f32, 4.0f32, white)?
+    assert ph.index_count() == 14u32
+
+    let pg = polar_grid_helper(5.0f32, 8u32, 3u32, 16u32, white)?
+    assert pg.index_count() == (8u32 + 3u32 * 16u32) * 2u32
+
+    let corners = [
+        math.Vec3.new(-1.0f32, -1.0f32, 0.0f32), math.Vec3.new(1.0f32, -1.0f32, 0.0f32),
+        math.Vec3.new(1.0f32, 1.0f32, 0.0f32), math.Vec3.new(-1.0f32, 1.0f32, 0.0f32),
+        math.Vec3.new(-2.0f32, -2.0f32, 10.0f32), math.Vec3.new(2.0f32, -2.0f32, 10.0f32),
+        math.Vec3.new(2.0f32, 2.0f32, 10.0f32), math.Vec3.new(-2.0f32, 2.0f32, 10.0f32),
+    ]
+    let ch = camera_helper(corners, white)?
+    assert ch.index_count() == 28u32
+
+    let lh = light_helper(math.Vec3.ZERO, math.Vec3.new(0.0f32, -1.0f32, 0.0f32), 1.0f32, white)?
+    assert lh.index_count() == 10u32
+
+    let sp = [u32.MAX, 0u32, 1u32]
+    let pos = [math.Vec3.ZERO, math.Vec3.new(0.0f32, 1.0f32, 0.0f32), math.Vec3.new(0.0f32, 2.0f32, 0.0f32)]
+    let sh = skeleton_helper(sp, pos, white)?
+    assert sh.index_count() == 4u32
+
+    let gizmo = transform_gizmo(1.0f32)?
+    assert gizmo.index_count() == 18u32
+}

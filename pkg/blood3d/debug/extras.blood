@@ -1,0 +1,314 @@
+namespace blood3d.debug
+
+/// Per-frame performance snapshot (three.js `Stats` equivalent, pure data).
+@derive(Copy, Eq, Show)
+pub struct Stats {
+    /// Total frames recorded.
+    pub frames: u64
+    /// Last frame duration in milliseconds.
+    pub frame_ms: f32
+    /// Exponential moving average frame duration in milliseconds.
+    pub avg_ms: f32
+    /// Frames per second derived from `avg_ms`.
+    pub fps: f32
+    /// Draw calls submitted in the last frame.
+    pub draws: u32
+    /// Triangles submitted in the last frame.
+    pub triangles: u64
+    /// Resident CPU/GPU memory bytes reported in the last frame.
+    pub memory_bytes: u64
+}
+
+/// Zero-initialized `Stats`.
+pub fn Stats.new() -> Stats {
+    Stats {
+        frames: 0u64,
+        frame_ms: 0.0f32,
+        avg_ms: 0.0f32,
+        fps: 0.0f32,
+        draws: 0u32,
+        triangles: 0u64,
+        memory_bytes: 0u64,
+    }
+}
+
+/// Records one frame measurement without allocating.
+pub fn Stats.record(mut s: Stats, frame_ms: f32, draws: u32,
+                    triangles: u64, memory_bytes: u64) {
+    let ms = if std.f32.is_finite(frame_ms) && frame_ms >= 0.0f32 { frame_ms } else { 0.0f32 }
+    s.frame_ms = ms
+    s.avg_ms = if s.frames == 0u64 { ms } else { s.avg_ms * 0.9f32 + ms * 0.1f32 }
+    s.fps = if s.avg_ms > 0.0001f32 { 1000.0f32 / s.avg_ms } else { 0.0f32 }
+    s.draws = draws
+    s.triangles = triangles
+    s.memory_bytes = memory_bytes
+    s.frames += 1u64
+}
+
+/// Resets all counters to zero.
+pub fn Stats.reset(mut s: Stats) {
+    s.frames = 0u64
+    s.frame_ms = 0.0f32
+    s.avg_ms = 0.0f32
+    s.fps = 0.0f32
+    s.draws = 0u32
+    s.triangles = 0u64
+    s.memory_bytes = 0u64
+}
+
+/// One node entry in an `InspectorSnapshot`.
+@derive(Copy, Eq, Show)
+pub struct InspectorNode {
+    /// Source node index.
+    pub id: u32
+    /// Nesting depth from its root.
+    pub depth: u32
+    /// Number of direct children.
+    pub child_count: u32
+}
+
+/// Flat iterative snapshot of a scene hierarchy (safe for 10,000+ nodes).
+pub struct InspectorSnapshot {
+    /// Nodes in deterministic pre-order.
+    pub nodes: Vec<InspectorNode>
+    /// Maximum depth encountered.
+    pub max_depth: u32
+}
+
+/// Builds a pre-order `InspectorSnapshot` from a `parents` array (`u32.MAX` = root)
+/// using an explicit stack so deep trees never overflow the call stack.
+pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot {
+    let n = parents.len()
+    let child_counts = Vec.filled(n, 0u32)
+    let first_child = Vec.filled(n, u32.MAX)
+    let next_sibling = Vec.filled(n, u32.MAX)
+    let roots: Vec<u32> = Vec.new()
+
+    // Build intrusive adjacency list in reverse to preserve ascending order.
+    let i = n
+    while i > 0u64 {
+        i -= 1u64
+        let p = parents[i]
+        if p == u32.MAX || p.to_u64() >= n {
+            roots.push(i.to_u32())
+        } else {
+            let pu = p.to_u64()
+            next_sibling[i] = first_child[pu]
+            first_child[pu] = i.to_u32()
+            child_counts[pu] = child_counts[pu] + 1u32
+        }
+    }
+
+    let nodes: Vec<InspectorNode> = Vec.with_capacity(n)
+    let stack_id: Vec<u32> = Vec.new()
+    let stack_depth: Vec<u32> = Vec.new()
+    let r = 0u64
+    while r < roots.len() {
+        stack_id.push(roots[r])
+        stack_depth.push(0u32)
+        r += 1u64
+    }
+
+    let max_depth = 0u32
+    while stack_id.len() > 0u64 {
+        let top = stack_id.len() - 1u64
+        let id = stack_id[top]
+        let depth = stack_depth[top]
+        let _ = stack_id.pop() ?? 0u32
+        let _ = stack_depth.pop() ?? 0u32
+        if depth > max_depth { max_depth = depth }
+        let idx = id.to_u64()
+        nodes.push(InspectorNode { id, depth, child_count: child_counts[idx] })
+
+        // Collect children and push reversed so first child is popped first.
+        let children: Vec<u32> = Vec.new()
+        let c = first_child[idx]
+        while c != u32.MAX {
+            children.push(c)
+            c = next_sibling[c.to_u64()]
+        }
+        let k = children.len()
+        while k > 0u64 {
+            k -= 1u64
+            stack_id.push(children[k])
+            stack_depth.push(depth + 1u32)
+        }
+    }
+
+    InspectorSnapshot { nodes: move nodes, max_depth }
+}
+
+/// Wireframe box spanning `[min, max]` (three.js `BoxHelper` / `Box3Helper`).
+pub fn box_helper(min: math.Vec3, max: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let x0 = min.x; let y0 = min.y; let z0 = min.z
+    let x1 = max.x; let y1 = max.y; let z1 = max.z
+    // Bottom rectangle.
+    b.line(math.Vec3.new(x0, y0, z0), math.Vec3.new(x1, y0, z0), color)
+    b.line(math.Vec3.new(x1, y0, z0), math.Vec3.new(x1, y0, z1), color)
+    b.line(math.Vec3.new(x1, y0, z1), math.Vec3.new(x0, y0, z1), color)
+    b.line(math.Vec3.new(x0, y0, z1), math.Vec3.new(x0, y0, z0), color)
+    // Top rectangle.
+    b.line(math.Vec3.new(x0, y1, z0), math.Vec3.new(x1, y1, z0), color)
+    b.line(math.Vec3.new(x1, y1, z0), math.Vec3.new(x1, y1, z1), color)
+    b.line(math.Vec3.new(x1, y1, z1), math.Vec3.new(x0, y1, z1), color)
+    b.line(math.Vec3.new(x0, y1, z1), math.Vec3.new(x0, y1, z0), color)
+    // Vertical edges.
+    b.line(math.Vec3.new(x0, y0, z0), math.Vec3.new(x0, y1, z0), color)
+    b.line(math.Vec3.new(x1, y0, z0), math.Vec3.new(x1, y1, z0), color)
+    b.line(math.Vec3.new(x1, y0, z1), math.Vec3.new(x1, y1, z1), color)
+    b.line(math.Vec3.new(x0, y0, z1), math.Vec3.new(x0, y1, z1), color)
+    b.build()?
+}
+
+/// Wireframe helper for a `math.Aabb` (`Box3Helper`).
+pub fn box3_helper(aabb: math.Aabb, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    box_helper(aabb.min, aabb.max, color)?
+}
+
+/// Wireframe plane square with a normal arrow (`PlaneHelper`).
+pub fn plane_helper(normal: math.Vec3, d: f32, size: f32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let n = normal.normalize_or_zero()
+    if !(size > 0.0f32) || !std.f32.is_finite(size) || n.length() < 0.5f32 {
+        return b.build()?
+    }
+    let origin = n.scale(-d)
+    let up = if std.f32.abs(n.y) < 0.9f32 { math.Vec3.Y } else { math.Vec3.X }
+    let u = n.cross(up).normalize_or_zero()
+    let v = n.cross(u).normalize_or_zero()
+    let h = size * 0.5f32
+    let p0 = origin.sub(u.scale(h)).sub(v.scale(h))
+    let p1 = origin.add(u.scale(h)).sub(v.scale(h))
+    let p2 = origin.add(u.scale(h)).add(v.scale(h))
+    let p3 = origin.sub(u.scale(h)).add(v.scale(h))
+    b.line(p0, p1, color)
+    b.line(p1, p2, color)
+    b.line(p2, p3, color)
+    b.line(p3, p0, color)
+    b.line(p0, p2, color)
+    b.line(p1, p3, color)
+    b.line(origin, origin.add(n.scale(h)), color)
+    b.build()?
+}
+
+/// Polar grid helper on the XZ plane (`PolarGridHelper`).
+pub fn polar_grid_helper(radius: f32, radials: u32, circles: u32,
+                         segments: u32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    if !(radius > 0.0f32) || segments < 3u32 { return b.build()? }
+    let two_pi = 6.283185307179586f32
+    // Radial spokes.
+    let r = 0u32
+    while r < radials {
+        let a = two_pi * r.to_f32() / radials.to_f32()
+        let x = mathdet.cos(a) * radius
+        let z = mathdet.sin(a) * radius
+        b.line(math.Vec3.ZERO, math.Vec3.new(x, 0.0f32, z), color)
+        r += 1u32
+    }
+    // Concentric circles.
+    let c = 1u32
+    while c <= circles {
+        let rad = radius * c.to_f32() / circles.to_f32()
+        let s = 0u32
+        while s < segments {
+            let a0 = two_pi * s.to_f32() / segments.to_f32()
+            let a1 = two_pi * (s + 1u32).to_f32() / segments.to_f32()
+            let p0 = math.Vec3.new(mathdet.cos(a0) * rad, 0.0f32, mathdet.sin(a0) * rad)
+            let p1 = math.Vec3.new(mathdet.cos(a1) * rad, 0.0f32, mathdet.sin(a1) * rad)
+            b.line(p0, p1, color)
+            s += 1u32
+        }
+        c += 1u32
+    }
+    b.build()?
+}
+
+/// Camera frustum wireframe helper from 8 world-space corners (`CameraHelper`).
+///
+/// Corner order: near `[bl, br, tr, tl]` (0..3), far `[bl, br, tr, tl]` (4..7).
+pub fn camera_helper(corners: [math.Vec3; 8], color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    // Near plane.
+    b.line(corners[0], corners[1], color)
+    b.line(corners[1], corners[2], color)
+    b.line(corners[2], corners[3], color)
+    b.line(corners[3], corners[0], color)
+    // Far plane.
+    b.line(corners[4], corners[5], color)
+    b.line(corners[5], corners[6], color)
+    b.line(corners[6], corners[7], color)
+    b.line(corners[7], corners[4], color)
+    // Connecting edges.
+    b.line(corners[0], corners[4], color)
+    b.line(corners[1], corners[5], color)
+    b.line(corners[2], corners[6], color)
+    b.line(corners[3], corners[7], color)
+    // Near-plane cross marker.
+    b.line(corners[0], corners[2], color)
+    b.line(corners[1], corners[3], color)
+    b.build()?
+}
+
+/// Directional/spot light wireframe helper: diamond marker + direction ray.
+pub fn light_helper(origin: math.Vec3, direction: math.Vec3, size: f32,
+                    color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let s = if size > 0.0f32 { size } else { 1.0f32 }
+    let d = direction.normalize_or_zero()
+    let up = if std.f32.abs(d.y) < 0.9f32 { math.Vec3.Y } else { math.Vec3.X }
+    let right = d.cross(up).normalize_or_zero()
+    let ortho = d.cross(right).normalize_or_zero()
+    let r = s * 0.5f32
+    let p0 = origin.add(right.scale(r))
+    let p1 = origin.add(ortho.scale(r))
+    let p2 = origin.sub(right.scale(r))
+    let p3 = origin.sub(ortho.scale(r))
+    b.line(p0, p1, color)
+    b.line(p1, p2, color)
+    b.line(p2, p3, color)
+    b.line(p3, p0, color)
+    b.line(origin, origin.add(d.scale(s * 2.0f32)), color)
+    b.build()?
+}
+
+/// Skeleton bone wireframe helper (`SkeletonHelper`) linking each joint to its parent.
+pub fn skeleton_helper(parents: [u32], positions: [math.Vec3],
+                       color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    let n = if parents.len() < positions.len() { parents.len() } else { positions.len() }
+    let i = 0u64
+    while i < n {
+        let p = parents[i]
+        if p != u32.MAX && p.to_u64() < n {
+            b.line(positions[p.to_u64()], positions[i], color)
+        }
+        i += 1u64
+    }
+    b.build()?
+}
+
+/// Translation gizmo wireframe: RGB axis handles + 3 corner plane guides.
+pub fn transform_gizmo(size: f32) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError } {
+    let b = LineBuilder.new()
+    if !(size > 0.0f32) || !std.f32.is_finite(size) { return b.build()? }
+    let red = blood3d.material.Color { r: 1.0f32, g: 0.1f32, b: 0.1f32 }
+    let green = blood3d.material.Color { r: 0.1f32, g: 1.0f32, b: 0.1f32 }
+    let blue = blood3d.material.Color { r: 0.1f32, g: 0.3f32, b: 1.0f32 }
+    let yellow = blood3d.material.Color { r: 1.0f32, g: 0.9f32, b: 0.1f32 }
+    b.line(math.Vec3.ZERO, math.Vec3.new(size, 0.0f32, 0.0f32), red)
+    b.line(math.Vec3.ZERO, math.Vec3.new(0.0f32, size, 0.0f32), green)
+    b.line(math.Vec3.ZERO, math.Vec3.new(0.0f32, 0.0f32, size), blue)
+    let p = size * 0.3f32
+    // XY plane square guide.
+    b.line(math.Vec3.new(p, 0.0f32, 0.0f32), math.Vec3.new(p, p, 0.0f32), yellow)
+    b.line(math.Vec3.new(0.0f32, p, 0.0f32), math.Vec3.new(p, p, 0.0f32), yellow)
+    // XZ plane square guide.
+    b.line(math.Vec3.new(p, 0.0f32, 0.0f32), math.Vec3.new(p, 0.0f32, p), yellow)
+    b.line(math.Vec3.new(0.0f32, 0.0f32, p), math.Vec3.new(p, 0.0f32, p), yellow)
+    // YZ plane square guide.
+    b.line(math.Vec3.new(0.0f32, p, 0.0f32), math.Vec3.new(0.0f32, p, p), yellow)
+    b.line(math.Vec3.new(0.0f32, 0.0f32, p), math.Vec3.new(0.0f32, p, p), yellow)
+    b.build()?
+}
