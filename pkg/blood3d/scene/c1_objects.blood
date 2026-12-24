@@ -1,0 +1,154 @@
+namespace blood3d.scene
+
+/// Six-face environment capture camera descriptor (`CubeCamera`).
+@derive(Copy, Eq, Show)
+pub struct CubeCameraDesc {
+    /// World-space capture origin.
+    pub position: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+    /// Near clipping plane.
+    pub near: f32 = 0.1f32
+    /// Far clipping plane.
+    pub far: f32 = 100.0f32
+    /// Resolution per cube face in pixels.
+    pub face_size: u32 = 256u32
+}
+
+/// Returns `(forward, up)` unit basis vectors for cubemap face `0..5`
+/// (`+X, -X, +Y, -Y, +Z, -Z`).
+pub fn cube_face_forward_up(face: u32) -> ([f32; 3], [f32; 3]) {
+    match face {
+        0u32 => ([1.0f32, 0.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32])
+        1u32 => ([-1.0f32, 0.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32])
+        2u32 => ([0.0f32, 1.0f32, 0.0f32], [0.0f32, 0.0f32, 1.0f32])
+        3u32 => ([0.0f32, -1.0f32, 0.0f32], [0.0f32, 0.0f32, -1.0f32])
+        4u32 => ([0.0f32, 0.0f32, 1.0f32], [0.0f32, -1.0f32, 0.0f32])
+        _ => ([0.0f32, 0.0f32, -1.0f32], [0.0f32, -1.0f32, 0.0f32])
+    }
+}
+
+/// Instance record inside a `BatchedMesh`.
+@derive(Copy, Eq, Show)
+pub struct BatchInstance {
+    /// Registered geometry slot index.
+    pub geometry_id: u32
+    /// Whether this instance is active and rendered.
+    pub visible: bool
+    /// Per-instance linear RGBA tint.
+    pub color: [f32; 4]
+    /// Column-major 4x4 local-to-world transform.
+    pub matrix: [f32; 16]
+}
+
+/// Multi-geometry batched draw manager (`BatchedMesh`).
+pub struct BatchedMesh {
+    /// Vertex counts per registered geometry slot.
+    geom_vertices: Vec<u32>
+    /// Index counts per registered geometry slot.
+    geom_indices: Vec<u32>
+    /// Active instance list.
+    instances: Vec<BatchInstance>
+}
+
+/// Creates an empty `BatchedMesh`.
+pub fn BatchedMesh.new() -> BatchedMesh {
+    BatchedMesh {
+        geom_vertices: Vec.new<u32>(),
+        geom_indices: Vec.new<u32>(),
+        instances: Vec.new<BatchInstance>(),
+    }
+}
+
+/// Registers a geometry slot and returns its id.
+pub fn BatchedMesh.add_geometry(mut bm: BatchedMesh, vertex_count: u32, index_count: u32) -> u32 {
+    let id = bm.geom_vertices.len().to_u32()
+    bm.geom_vertices.push(vertex_count)
+    bm.geom_indices.push(index_count)
+    id
+}
+
+/// Appends an instance referencing `geometry_id` and returns its instance id.
+pub fn BatchedMesh.add_instance(mut bm: BatchedMesh, geometry_id: u32,
+                                matrix: [f32; 16]) -> Option<u32> {
+    if geometry_id.to_u64() >= bm.geom_vertices.len() { return .None }
+    let id = bm.instances.len().to_u32()
+    bm.instances.push(BatchInstance {
+        geometry_id,
+        visible: true,
+        color: [1.0f32, 1.0f32, 1.0f32, 1.0f32],
+        matrix,
+    })
+    .Some(id)
+}
+
+/// Updates visibility for instance `instance_id`.
+pub fn BatchedMesh.set_visible(mut bm: BatchedMesh, instance_id: u32, visible: bool) -> bool {
+    let idx = instance_id.to_u64()
+    if idx >= bm.instances.len() { return false }
+    let inst = bm.instances[idx]
+    inst.visible = visible
+    bm.instances[idx] = inst
+    true
+}
+
+/// Number of currently visible instances.
+pub fn BatchedMesh.visible_count(bm: BatchedMesh) -> u32 {
+    let n = 0u32
+    let i = 0u64
+    while i < bm.instances.len() {
+        if bm.instances[i].visible { n += 1u32 }
+        i += 1u64
+    }
+    n
+}
+
+/// Total index count across all visible instances.
+pub fn BatchedMesh.visible_indices(bm: BatchedMesh) -> u64 {
+    let total = 0u64
+    let i = 0u64
+    while i < bm.instances.len() {
+        if bm.instances[i].visible {
+            total += bm.geom_indices[bm.instances[i].geometry_id.to_u64()].to_u64()
+        }
+        i += 1u64
+    }
+    total
+}
+
+/// World-space clipping half-space `dot(normal, p) + constant >= 0` (`ClippingGroup`).
+@derive(Copy, Eq, Show)
+pub struct ClipPlane {
+    /// Unit inward normal.
+    pub normal: [f32; 3]
+    /// Plane offset constant.
+    pub constant: f32
+}
+
+/// Collection of active user clipping planes (`ClippingContext` / `WebGLClipping`).
+pub struct ClippingContext {
+    planes: Vec<ClipPlane>
+}
+
+/// Creates an empty `ClippingContext`.
+pub fn ClippingContext.new() -> ClippingContext {
+    ClippingContext { planes: Vec.new<ClipPlane>() }
+}
+
+/// Adds a clipping plane.
+pub fn ClippingContext.push_plane(mut ctx: ClippingContext, plane: ClipPlane) {
+    ctx.planes.push(plane)
+}
+
+/// Number of active clipping planes.
+pub fn ClippingContext.len(ctx: ClippingContext) -> u64 { ctx.planes.len() }
+
+/// Returns `true` if `point` lies behind any active clipping plane.
+pub fn ClippingContext.is_clipped(ctx: ClippingContext, point: [f32; 3]) -> bool {
+    let i = 0u64
+    while i < ctx.planes.len() {
+        let p = ctx.planes[i]
+        let d = p.normal[0] * point[0] + p.normal[1] * point[1] + p.normal[2] * point[2] + p.constant
+        if d < 0.0f32 { return true }
+        i += 1u64
+    }
+    false
+}

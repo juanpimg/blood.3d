@@ -1,0 +1,37 @@
+namespace blood3d.scene
+
+test "c1-08: CubeCameraDesc returns orthogonal unit basis for all 6 faces" {
+    let f = 0u32
+    while f < 6u32 {
+        let (fwd, up) = cube_face_forward_up(f)
+        let dot = fwd[0] * up[0] + fwd[1] * up[1] + fwd[2] * up[2]
+        assert std.f32.abs(dot) < 1.0e-5f32
+        f += 1u32
+    }
+}
+
+test "c1-11: BatchedMesh tracks geometries, visibility and visible index counts" {
+    let bm = BatchedMesh.new()
+    let g0 = bm.add_geometry(4u32, 6u32)
+    let g1 = bm.add_geometry(8u32, 36u32)
+    let id = [
+        1.0f32, 0.0f32, 0.0f32, 0.0f32,
+        0.0f32, 1.0f32, 0.0f32, 0.0f32,
+        0.0f32, 0.0f32, 1.0f32, 0.0f32,
+        0.0f32, 0.0f32, 0.0f32, 1.0f32,
+    ]
+    let Some(i0) = bm.add_instance(g0, id) else { assert false; return }
+    let Some(_i1) = bm.add_instance(g1, id) else { assert false; return }
+    assert bm.add_instance(99u32, id) == .None
+    assert bm.visible_count() == 2u32 && bm.visible_indices() == 42u64
+    assert bm.set_visible(i0, false)
+    assert bm.visible_count() == 1u32 && bm.visible_indices() == 36u64
+}
+
+test "c1-03: ClippingContext clips points behind active planes" {
+    let ctx = ClippingContext.new()
+    ctx.push_plane(ClipPlane { normal: [0.0f32, 1.0f32, 0.0f32], constant: 0.0f32 })
+    assert ctx.len() == 1u64
+    assert ctx.is_clipped([0.0f32, 1.0f32, 0.0f32]) == false
+    assert ctx.is_clipped([0.0f32, -0.5f32, 0.0f32]) == true
+}
