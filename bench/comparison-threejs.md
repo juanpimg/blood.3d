@@ -3,6 +3,32 @@
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 
+
+## Comparativa en GPU real (Intel Iris Xe, 2026-12-24)
+
+Corrección importante: el hardware de esta máquina **sí tiene GPU real**
+(Intel Iris Xe + NVIDIA RTX 4060, `/dev/dri/card1`, Vulkan). Las mediciones
+anteriores usaban `--enable-unsafe-swiftshader` y forzaban software; con
+`--ignore-gpu-blocklist --use-gl=angle --use-angle=gl --enable-unsafe-webgpu
+--enable-features=Vulkan`, Chrome headless usa WebGL2 sobre Mesa Iris Xe
+(`ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)`)
+y expone adaptador WebGPU.
+
+Mismo `grid.glb`, misma cámara (`cam.js`), 640x360, 30 frames:
+
+| Motor | p50 | p95 | Draws | Píxeles | GPU |
+|---|---:|---:|---:|---:|---|
+| **blood.3d** | **0,80 ms** | 1,00 ms | **1** | **58 344** | Iris Xe / Mesa |
+| three.js r188 | 1,50 ms | 1,90 ms | 300 | **58 344** | Iris Xe / Mesa |
+
+**blood.3d es un ~47 % más rápido en GPU real** con cobertura idéntica, y un
+~35 % más rápido en SwiftShader. Reproducible con
+`bench/browser/compare-current.sh` añadiendo las banderas anteriores.
+
+Sonda de presupuestos GPU (`gpu-budgets.html` sobre el mismo adaptador):
+`B-FRAME-GPU-WEBGL2` p50 0,60 / p95 1,10 ms, `B-DRAW-WEBGL2` 1 draw,
+`B-PASSES` 1, `B-DRAW-WEBGPU` 1, `B-PIPELINE-COLD` 77 ms (supera el techo
+provisional de 50 ms; requiere acta antes de promover).
 ## Comparativa válida sobre `main` actual (M26, 2026-12-24)
 
 Reconstruida sobre `origin/main` (`80e83a7`) con `grid.glb` (300 cubos, textura
