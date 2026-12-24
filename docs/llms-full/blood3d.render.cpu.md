@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 190 items en 18 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 200 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
@@ -1204,6 +1204,68 @@ so this `match` is the dispatch table).
 - `Pbr` is a GGX specular plus the Lambert diffuse with a Schlick fresnel:
   the M4 reference approximation of the M9 model.
 - `Line` and `Points` are unlit flat colors.
+
+## `pkg/blood3d/render/cpu/shadow.blood`
+
+### `pub struct ShadowConfig`
+
+Shadow sampling configuration attached to a shadow-casting light.
+
+**Miembros:**
+
+- `bias`: Constant depth bias subtracted from receiver depth to prevent acne.
+- `mode`: Filter mode.
+- `normal_bias`: Slope/normal offset scaling factor.
+- `strength`: Shadow darkening strength in `[0, 1]` (`1` = fully occluded).
+
+### `pub struct ShadowMap`
+
+Depth-only CPU shadow map with row-major 4x4 light view-projection matrix.
+
+**Miembros:**
+
+- `depth`: Depth buffer in `[0, 1]`, length `width * height`.
+- `height`: Shadow map height in texels.
+- `light_view_proj`: Column-major 4x4 matrix mapping world position to light clip space.
+- `width`: Shadow map width in texels.
+
+### `pub fn ShadowMap.clear(mut sm: ShadowMap)`
+
+Clears every depth texel to `1.0`.
+
+### `pub fn ShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> ShadowMap`
+
+Allocates a new `ShadowMap` cleared to far depth `1.0`.
+
+### `pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3]`
+
+Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
+
+### `pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
+
+Rasterizes one world-space triangle into the depth-only shadow map.
+
+### `pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32`
+
+Reads the raw stored depth at `(x, y)` clamped to map bounds.
+
+### `pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3], normal: [f32; 3], config: ShadowConfig) -> f32`
+
+Evaluates shadow visibility in `[0, 1]` (`1.0` = fully lit, `0.0` = shadowed).
+
+### `pub fn ShadowMap.write_depth(mut sm: ShadowMap, x: u32, y: u32, z: f32)`
+
+Writes `z` at texel `(x, y)` if it is closer than the stored depth.
+
+### `pub enum ShadowMode`
+
+Shadow filtering strategy (mirrors three.js `BasicShadowMap` / `PCFShadowMap` / `PCFSoftShadowMap`).
+
+**Miembros:**
+
+- `Basic`: Single nearest-texel comparison.
+- `Pcf3x3`: Deterministic 3x3 percentage-closer filtering.
+- `PcfSoft5x5`: Deterministic 5x5 tent-weighted soft PCF filtering.
 
 ## `pkg/blood3d/render/cpu/supersample.blood`
 

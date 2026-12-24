@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 29 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 45 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -250,3 +250,77 @@ blending for vectors/weights.
 Appends the ids of markers crossed in `(prev_time, next_time]` into `out`.
 
 Reuses `out`'s existing capacity so steady frames allocate nothing.
+
+## `pkg/blood3d/animation/utils.blood`
+
+### `pub struct AnimationObjectGroup`
+
+Group of target object ids animated together (`AnimationObjectGroup`).
+
+### `pub fn AnimationObjectGroup.add(mut g: AnimationObjectGroup, id: u32) -> bool`
+
+Adds `id` if it is not already present; returns `true` if inserted.
+
+### `pub fn AnimationObjectGroup.clear(mut g: AnimationObjectGroup)`
+
+Removes every target from the group.
+
+### `pub fn AnimationObjectGroup.get(g: AnimationObjectGroup, index: u64) -> Option<u32>`
+
+Target id at `index`, or `.None` out of bounds.
+
+### `pub fn AnimationObjectGroup.len(g: AnimationObjectGroup) -> u64`
+
+Number of unique targets in the group.
+
+### `pub fn AnimationObjectGroup.new() -> AnimationObjectGroup`
+
+Creates an empty `AnimationObjectGroup`.
+
+### `pub fn AnimationObjectGroup.remove(mut g: AnimationObjectGroup, id: u32) -> bool`
+
+Removes `id` from the group; returns `true` if it was present.
+
+### `pub struct TrsState`
+
+Bound TRS target state for pure `PropertyBinding` application.
+
+**Miembros:**
+
+- `rotation`: Local rotation quaternion `(x, y, z, w)`.
+- `scale`: Local scale `(x, y, z)`.
+- `translation`: Local translation `(x, y, z)`.
+
+### `pub fn apply_trs_samples(samples: [Sample], mut trs: TrsState)`
+
+Applies sampled track outputs onto a `TrsState` (`PropertyBinding` pure equivalent).
+
+### `pub fn clone_clip(clip: Clip) -> Clip`
+
+Deep copy of one `Clip` (`AnimationUtils.clone`).
+
+### `pub fn clone_track(tr: Track) -> Track`
+
+Deep copy of one `Track`.
+
+### `pub fn create_rotation_clip(name: str, duration: f32, axis: [f32; 3], total_angle: f32) -> Clip`
+
+Creates a linear rotation clip around `(axis_x, axis_y, axis_z)` (`AnimationClipCreator.CreateRotationAnimation`).
+
+### `pub fn create_scale_clip(name: str, duration: f32, from: [f32; 3], to: [f32; 3]) -> Clip`
+
+Creates a linear scale clip (`AnimationClipCreator.CreateScaleAnimation`).
+
+### `pub fn create_translation_clip(name: str, duration: f32, from: [f32; 3], to: [f32; 3]) -> Clip`
+
+Creates a linear translation clip (`AnimationClipCreator.CreateTranslationAnimation`).
+
+### `pub fn subclip(clip: Clip, name: str, start_time: f32, end_time: f32) -> Clip`
+
+Extracts the time slice `[start_time, end_time]` shifted to start at `0`
+(`AnimationUtils.subclip`).
+
+### `pub fn to_additive(clip: Clip, ref_time: f32) -> Clip`
+
+Converts a clip into an additive delta relative to its pose at `ref_time`
+(`AnimationUtils.makeClipAdditive`).

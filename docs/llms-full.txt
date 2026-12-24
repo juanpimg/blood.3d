@@ -6,26 +6,26 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 
 | Paquete | Fichero | Items | Bytes |
 |---|---|---|---|
-| `blood3d.animation` | [`docs/llms-full/blood3d.animation.md`](llms-full/blood3d.animation.md) | 29 | 7527 |
+| `blood3d.animation` | [`docs/llms-full/blood3d.animation.md`](llms-full/blood3d.animation.md) | 45 | 9963 |
 | `blood3d.assets` | [`docs/llms-full/blood3d.assets.md`](llms-full/blood3d.assets.md) | 26 | 4560 |
 | `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 14 | 5178 |
 | `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 59 | 12162 |
 | `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 61 | 10829 |
-| `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 15 | 4261 |
+| `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 30 | 7637 |
 | `blood3d.geometry` | [`docs/llms-full/blood3d.geometry.md`](llms-full/blood3d.geometry.md) | 200 | 35654 |
 | `blood3d.host.web` | [`docs/llms-full/blood3d.host.web.md`](llms-full/blood3d.host.web.md) | 0 | 712 |
 | `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 24 | 7581 |
 | `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 10 | 3354 |
 | `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 54 | 14462 |
-| `blood3d.loaders.textures` | [`docs/llms-full/blood3d.loaders.textures.md`](llms-full/blood3d.loaders.textures.md) | 9 | 2376 |
+| `blood3d.loaders.textures` | [`docs/llms-full/blood3d.loaders.textures.md`](llms-full/blood3d.loaders.textures.md) | 18 | 5014 |
 | `blood3d.material` | [`docs/llms-full/blood3d.material.md`](llms-full/blood3d.material.md) | 77 | 13218 |
 | `blood3d.pick` | [`docs/llms-full/blood3d.pick.md`](llms-full/blood3d.pick.md) | 23 | 7577 |
 | `blood3d.render` | [`docs/llms-full/blood3d.render.md`](llms-full/blood3d.render.md) | 114 | 22205 |
-| `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 190 | 51831 |
+| `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 200 | 53936 |
 | `blood3d.render.gpu` | [`docs/llms-full/blood3d.render.gpu.md`](llms-full/blood3d.render.gpu.md) | 61 | 13371 |
 | `blood3d.render.post` | [`docs/llms-full/blood3d.render.post.md`](llms-full/blood3d.render.post.md) | 21 | 4892 |
 | `blood3d.resource` | [`docs/llms-full/blood3d.resource.md`](llms-full/blood3d.resource.md) | 72 | 12213 |
-| `blood3d.scene` | [`docs/llms-full/blood3d.scene.md`](llms-full/blood3d.scene.md) | 253 | 42286 |
+| `blood3d.scene` | [`docs/llms-full/blood3d.scene.md`](llms-full/blood3d.scene.md) | 276 | 47050 |
 | `blood3d.shader` | [`docs/llms-full/blood3d.shader.md`](llms-full/blood3d.shader.md) | 26 | 6847 |
 | `blood3d.spikes` | [`docs/llms-full/blood3d.spikes.md`](llms-full/blood3d.spikes.md) | 1 | 922 |
 | `blood3d.testing` | [`docs/llms-full/blood3d.testing.md`](llms-full/blood3d.testing.md) | 74 | 17719 |

@@ -15,7 +15,93 @@
 
 Contexto local: [pkg/blood3d/debug/AGENTS.md](../../pkg/blood3d/debug/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 15 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 30 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/debug/extras.blood`
+
+### `pub struct InspectorNode`
+
+One node entry in an `InspectorSnapshot`.
+
+**Miembros:**
+
+- `child_count`: Number of direct children.
+- `depth`: Nesting depth from its root.
+- `id`: Source node index.
+
+### `pub struct InspectorSnapshot`
+
+Flat iterative snapshot of a scene hierarchy (safe for 10,000+ nodes).
+
+**Miembros:**
+
+- `max_depth`: Maximum depth encountered.
+- `nodes`: Nodes in deterministic pre-order.
+
+### `pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot`
+
+Builds a pre-order `InspectorSnapshot` from a `parents` array (`u32.MAX` = root)
+using an explicit stack so deep trees never overflow the call stack.
+
+### `pub struct Stats`
+
+Per-frame performance snapshot (three.js `Stats` equivalent, pure data).
+
+**Miembros:**
+
+- `avg_ms`: Exponential moving average frame duration in milliseconds.
+- `draws`: Draw calls submitted in the last frame.
+- `fps`: Frames per second derived from `avg_ms`.
+- `frame_ms`: Last frame duration in milliseconds.
+- `frames`: Total frames recorded.
+- `memory_bytes`: Resident CPU/GPU memory bytes reported in the last frame.
+- `triangles`: Triangles submitted in the last frame.
+
+### `pub fn Stats.new() -> Stats`
+
+Zero-initialized `Stats`.
+
+### `pub fn Stats.record(mut s: Stats, frame_ms: f32, draws: u32, triangles: u64, memory_bytes: u64)`
+
+Records one frame measurement without allocating.
+
+### `pub fn Stats.reset(mut s: Stats)`
+
+Resets all counters to zero.
+
+### `pub fn box3_helper(aabb: math.Aabb, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Wireframe helper for a `math.Aabb` (`Box3Helper`).
+
+### `pub fn box_helper(min: math.Vec3, max: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Wireframe box spanning `[min, max]` (three.js `BoxHelper` / `Box3Helper`).
+
+### `pub fn camera_helper(corners: [math.Vec3; 8], color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Camera frustum wireframe helper from 8 world-space corners (`CameraHelper`).
+
+Corner order: near `[bl, br, tr, tl]` (0..3), far `[bl, br, tr, tl]` (4..7).
+
+### `pub fn light_helper(origin: math.Vec3, direction: math.Vec3, size: f32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Directional/spot light wireframe helper: diamond marker + direction ray.
+
+### `pub fn plane_helper(normal: math.Vec3, d: f32, size: f32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Wireframe plane square with a normal arrow (`PlaneHelper`).
+
+### `pub fn polar_grid_helper(radius: f32, radials: u32, circles: u32, segments: u32, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Polar grid helper on the XZ plane (`PolarGridHelper`).
+
+### `pub fn skeleton_helper(parents: [u32], positions: [math.Vec3], color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Skeleton bone wireframe helper (`SkeletonHelper`) linking each joint to its parent.
+
+### `pub fn transform_gizmo(size: f32) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
+
+Translation gizmo wireframe: RGB axis handles + 3 corner plane guides.
 
 ## `pkg/blood3d/debug/helpers.blood`
 

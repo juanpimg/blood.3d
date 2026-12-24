@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 9 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 18 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -72,3 +72,88 @@ Generates the next box-filtered mip level (halving width and height).
 ### `pub fn rgbe_to_linear(r: u8, g: u8, b: u8, e: u8) -> [f32; 3]`
 
 Converts one RGBE (Radiance 4-byte shared exponent) pixel to linear RGB.
+
+## `pkg/blood3d/loaders/textures/extra.blood`
+
+### `pub struct CompressedTextureInfo`
+
+Format-agnostic metadata summary for a compressed texture container (`CompressedTexture`).
+
+**Miembros:**
+
+- `compressed`: True if supercompression or block compression is active.
+- `height`: Height in pixels.
+- `mip_count`: Number of mip levels.
+- `width`: Width in pixels.
+
+### `pub enum DdsFormat`
+
+Recognized DDS pixel formats.
+
+**Miembros:**
+
+- `Dx10`: Extended DX10 header (`dxgi_format` populated).
+- `Dxt1`: BC1 / DXT1 block compression.
+- `Dxt3`: BC2 / DXT3 block compression.
+- `Dxt5`: BC3 / DXT5 block compression.
+- `Rgba8`: Uncompressed 32-bit RGBA.
+- `Unknown`: Unrecognized or custom pixel format.
+
+### `pub struct DdsHeader`
+
+Parsed DDS container header (128 bytes, or 148 bytes with DX10 extension).
+
+**Miembros:**
+
+- `data_offset`: Byte offset where pixel data begins.
+- `depth`: Depth in pixels (1 for 2D textures).
+- `dxgi_format`: DXGI format when `format == DdsFormat.Dx10`.
+- `format`: Detected format.
+- `four_cc`: Raw FourCC code (0 if none).
+- `height`: Height in pixels.
+- `mip_count`: Mipmap count.
+- `pitch_or_linear_size`: Pitch or linear size of the top level.
+- `width`: Width in pixels.
+
+### `pub struct Ktx2Header`
+
+Parsed KTX2 container header (80-byte base header + level index).
+
+**Miembros:**
+
+- `depth`: Base depth in pixels (0 for 2D textures).
+- `face_count`: Cubemap face count (1 or 6).
+- `height`: Base height in pixels.
+- `layer_count`: Array layer count (0 for non-array).
+- `level_count`: Mip level count.
+- `levels`: Mip level byte ranges.
+- `supercompression_scheme`: Supercompression scheme (0 = none, 1 = BasisLZ, 2 = Zstd, 3 = Zlib).
+- `type_size`: Component byte size (`typeSize`).
+- `vk_format`: Vulkan format identifier (`vkFormat`).
+- `width`: Base width in pixels.
+
+### `pub struct Ktx2Level`
+
+One mip level descriptor in a KTX2 container.
+
+**Miembros:**
+
+- `byte_length`: Compressed byte length.
+- `byte_offset`: Byte offset of this level inside the file.
+- `uncompressed_byte_length`: Uncompressed byte length.
+
+### `pub fn f16_to_f32(h: u16) -> f32`
+
+Converts an IEEE-754 binary16 (`u16`) half-float to `f32` (three.js `DataUtils.fromHalfFloat`).
+
+### `pub fn f32_to_f16(v: f32) -> u16`
+
+Converts an IEEE-754 `f32` to a binary16 (`u16`) half-float (three.js `DataUtils.toHalfFloat`).
+
+### `pub fn parse_dds_header(bytes: [u8]) -> DdsHeader fails { TextureError }`
+
+Parses a DDS container header (magic `DDS `, 124-byte header, optional DX10).
+
+### `pub fn parse_ktx2_header(bytes: [u8]) -> Ktx2Header fails { TextureError }`
+
+Parses a KTX2 container header without decompressing payloads.

@@ -47,9 +47,9 @@
     "id": "A-05",
     "tier": "P1",
     "three_subject": "PropertyBinding (src/animation/PropertyBinding.js), PropertyMixer (src/animation/PropertyMixer.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M18",
-    "test_id": "",
+    "test_id": "pkg/blood3d/animation/utils_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.animation"
@@ -58,9 +58,9 @@
     "id": "A-07",
     "tier": "P1",
     "three_subject": "AnimationObjectGroup (src/animation/AnimationObjectGroup.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M18",
-    "test_id": "",
+    "test_id": "pkg/blood3d/animation/utils_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.animation"
@@ -80,9 +80,9 @@
     "id": "A-11",
     "tier": "P1",
     "three_subject": "AnimationClipCreator (examples/jsm/animation/AnimationClipCreator.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M18",
-    "test_id": "",
+    "test_id": "pkg/blood3d/animation/utils_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.animation"
@@ -443,9 +443,9 @@
     "id": "H-02",
     "tier": "P1",
     "three_subject": "ArrowHelper (src/helpers/ArrowHelper.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M14",
-    "test_id": "",
+    "test_id": "pkg/blood3d/debug/helpers_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.debug"
@@ -454,9 +454,9 @@
     "id": "H-03",
     "tier": "P1",
     "three_subject": "BoxHelper (src/helpers/BoxHelper.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M14",
-    "test_id": "",
+    "test_id": "pkg/blood3d/debug/extras_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.debug"
@@ -465,9 +465,9 @@
     "id": "H-05",
     "tier": "P1",
     "three_subject": "CameraHelper (src/helpers/CameraHelper.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M14",
-    "test_id": "",
+    "test_id": "pkg/blood3d/debug/extras_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.debug"
@@ -542,23 +542,23 @@
     "id": "L-09",
     "tier": "P0",
     "three_subject": "LightShadow (src/lights/LightShadow.js), DirectionalLightShadow (src/lights/DirectionalLightShadow.js), PointLightShadow (src/lights/PointLightShadow.js), SpotLightShadow (src/lights/SpotLightShadow.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M5",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shadow_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.render"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "L-10",
     "tier": "P0",
     "three_subject": "BasicShadowMap/PCFShadowMap/PCFSoftShadowMap constants (src/constants.js), WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M5",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shadow_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.render"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "LD-01",
@@ -773,9 +773,9 @@
     "id": "M-11",
     "tier": "P1",
     "three_subject": "AnimationUtils (src/animation/AnimationUtils.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M18",
-    "test_id": "",
+    "test_id": "pkg/blood3d/animation/utils_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.animation"
@@ -850,12 +850,12 @@
     "id": "M-19",
     "tier": "P0",
     "three_subject": "RenderTarget (src/core/RenderTarget.js), RenderTarget3D (src/core/RenderTarget3D.js), WebGLRenderTarget (src/renderers/WebGLRenderTarget.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M8",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/gpu/pass_graph_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.resource"
+    "owner": "blood3d.render.gpu"
   },
   {
     "id": "M-20",
@@ -938,12 +938,12 @@
     "id": "M-28",
     "tier": "P1",
     "three_subject": "DataUtils (src/extras/DataUtils.js), ImageUtils (src/extras/ImageUtils.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M16",
-    "test_id": "",
+    "test_id": "pkg/blood3d/loaders/textures/extra_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.core"
+    "owner": "blood3d.loaders.textures"
   },
   {
     "id": "M-29",
@@ -982,12 +982,12 @@
     "id": "Mat-03",
     "tier": "P0",
     "three_subject": "MeshStandardMaterial (src/materials/MeshStandardMaterial.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M9",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shading_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.material"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "Mat-04",
@@ -1004,23 +1004,23 @@
     "id": "Mat-05",
     "tier": "P1",
     "three_subject": "MeshPhongMaterial (src/materials/MeshPhongMaterial.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M9",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shading_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.material"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "Mat-06",
     "tier": "P1",
     "three_subject": "MeshLambertMaterial (src/materials/MeshLambertMaterial.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M9",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shading_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.material"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "Mat-07",
@@ -1081,12 +1081,12 @@
     "id": "Mat-15",
     "tier": "P1",
     "three_subject": "SpriteMaterial (src/materials/SpriteMaterial.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M10",
-    "test_id": "",
+    "test_id": "pkg/blood3d/scene/features_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.material"
+    "owner": "blood3d.scene"
   },
   {
     "id": "Mat-16",
@@ -1114,12 +1114,12 @@
     "id": "Mat-18",
     "tier": "P1",
     "three_subject": "MeshNormalMaterial",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M9",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shading_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.material"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "Mat-19",
@@ -1268,9 +1268,9 @@
     "id": "O-11",
     "tier": "P1",
     "three_subject": "LOD (src/objects/LOD.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M10",
-    "test_id": "",
+    "test_id": "pkg/blood3d/scene/features_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.scene"
@@ -1290,9 +1290,9 @@
     "id": "O-14",
     "tier": "P1",
     "three_subject": "Sprite (src/objects/Sprite.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M10",
-    "test_id": "",
+    "test_id": "pkg/blood3d/scene/features_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.scene"
@@ -1323,9 +1323,9 @@
     "id": "P-02",
     "tier": "P1",
     "three_subject": "ShaderPass (examples/jsm/postprocessing/ShaderPass.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M8",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/post/composer_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.render.post"
@@ -3193,12 +3193,12 @@
     "id": "R-08",
     "tier": "P0",
     "three_subject": "WebGLUniforms (src/renderers/webgl/WebGLUniforms.js), WebGLUniformsGroups (src/renderers/webgl/WebGLUniformsGroups.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M7",
-    "test_id": "",
+    "test_id": "pkg/blood3d/shader/uniform_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.render.gpu"
+    "owner": "blood3d.shader"
   },
   {
     "id": "R-09",
@@ -3215,12 +3215,12 @@
     "id": "R-10",
     "tier": "P0",
     "three_subject": "ColorManagement (src/math/ColorManagement.js), WebGLOutput (src/renderers/webgl/WebGLOutput.js), colorspace_fragment (src/renderers/shaders/ShaderChunk/colorspace_fragment.glsl.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M7",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/gpu/pass_graph_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.render"
+    "owner": "blood3d.render.gpu"
   },
   {
     "id": "R-11",
@@ -3237,12 +3237,12 @@
     "id": "R-12",
     "tier": "P0",
     "three_subject": "WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M5",
-    "test_id": "",
+    "test_id": "pkg/blood3d/render/cpu/shadow_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.render"
+    "owner": "blood3d.render.cpu"
   },
   {
     "id": "R-13",
@@ -3446,12 +3446,12 @@
     "id": "T-07",
     "tier": "P1",
     "three_subject": "CompressedTexture (src/textures/CompressedTexture.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M16",
-    "test_id": "",
+    "test_id": "pkg/blood3d/loaders/textures/extra_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.resource"
+    "owner": "blood3d.loaders.textures"
   },
   {
     "id": "U-03",
@@ -3479,12 +3479,12 @@
     "id": "U-06",
     "tier": "P1",
     "three_subject": "ColorUtils (examples/jsm/utils/ColorUtils.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M9",
-    "test_id": "",
+    "test_id": "pkg/blood3d/material/color_tests.blood",
     "example_id": "",
     "decision_id": "",
-    "owner": "blood3d.core"
+    "owner": "blood3d.material"
   },
   {
     "id": "U-14",

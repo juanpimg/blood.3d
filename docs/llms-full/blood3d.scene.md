@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 253 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 276 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/camera.blood`
 
@@ -178,6 +178,157 @@ Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.
 
 Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 `out`, allocating nothing beyond what the caller's `Bytes` already owns.
+
+## `pkg/blood3d/scene/features.blood`
+
+### `pub struct Fog`
+
+Scene fog parameters (`Fog` and `FogExp2` in three.js).
+
+**Miembros:**
+
+- `color`: Linear RGB fog color.
+- `density`: Density parameter for `FogExp2`.
+- `far`: End distance for linear fog.
+- `kind`: Linear or exponential-squared falloff.
+- `near`: Start distance for linear fog.
+
+### `pub fn Fog.exp2(color: [f32; 3], density: f32) -> Fog`
+
+Creates exponential-squared fog (`FogExp2`).
+
+### `pub fn Fog.factor(fog: Fog, distance: f32) -> f32`
+
+Evaluates fog blend factor in `[0, 1]` at view `distance` (`0` = clear, `1` = full fog).
+
+### `pub fn Fog.linear(color: [f32; 3], near: f32, far: f32) -> Fog`
+
+Creates linear fog ramping from `near` to `far`.
+
+### `pub enum FogKind`
+
+Attenuation curve of scene fog.
+
+**Miembros:**
+
+- `Exp2`: Exponential-squared density falloff (`FogExp2`).
+- `Linear`: Linear ramp from `near` to `far` (`Fog`).
+
+### `pub struct LodGroup`
+
+Discrete level-of-detail selector with deterministic Bayer 4x4 dithering.
+
+**Miembros:**
+
+- `blend`: Optional crossfade factor in `[0, 1]` between `current_level` and the next.
+- `current_level`: Currently selected level index.
+- `levels`: Levels sorted by ascending `min_distance`.
+
+### `pub fn LodGroup.add_level(mut g: LodGroup, level: LodLevel)`
+
+Adds `level` keeping `levels` ordered by ascending `min_distance`.
+
+### `pub fn LodGroup.level_count(g: LodGroup) -> u64`
+
+Number of configured LOD levels.
+
+### `pub fn LodGroup.new() -> LodGroup`
+
+Creates an empty `LodGroup`.
+
+### `pub fn LodGroup.select(mut g: LodGroup, distance: f32) -> u32`
+
+Selects the active LOD level for `distance`, applying per-level hysteresis.
+
+Returns the selected level's `object_id`, or `0` if the group is empty.
+
+### `pub struct LodLevel`
+
+One discrete level-of-detail threshold inside a `LodGroup`.
+
+**Miembros:**
+
+- `hysteresis`: Hysteresis margin preventing rapid popping near the threshold.
+- `min_distance`: Minimum camera distance at which this level becomes active.
+- `object_id`: Mesh or group id to render for this level.
+
+### `pub struct Particle`
+
+One simulated billboard particle inside `ParticleSystem`.
+
+**Miembros:**
+
+- `alive`: Active flag.
+- `color`: Linear RGBA color.
+- `life`: Remaining lifetime in seconds.
+- `max_life`: Initial lifetime in seconds.
+- `position`: World-space position.
+- `size`: Quad size in world units.
+- `velocity`: Velocity in units per second.
+
+### `pub struct ParticleSystem`
+
+Fixed-capacity deterministic CPU particle simulator (zero allocations per `step`).
+
+**Miembros:**
+
+- `acceleration`: Constant acceleration applied each step (e.g. gravity).
+- `alive_count`: Number of currently alive particles.
+- `rng_state`: Deterministic PRNG state (LCG).
+
+### `pub fn ParticleSystem.capacity(sys: ParticleSystem) -> u64`
+
+Pre-allocated particle capacity.
+
+### `pub fn ParticleSystem.emit(mut sys: ParticleSystem, position: [f32; 3], velocity: [f32; 3], life: f32, size: f32, color: [f32; 4]) -> bool`
+
+Spawns one particle in the first free slot. Returns `false` when at capacity.
+
+### `pub fn ParticleSystem.get(sys: ParticleSystem, index: u64) -> Option<Particle>`
+
+Borrows particle slot `index`, or `.None` out of bounds.
+
+### `pub fn ParticleSystem.new(capacity: u64, seed: u32) -> ParticleSystem`
+
+Creates a `ParticleSystem` with pre-allocated `capacity` slots and deterministic `seed`.
+
+### `pub fn ParticleSystem.next_rand01(mut sys: ParticleSystem) -> f32`
+
+Deterministic uniform float in `[0, 1)` from the system's internal LCG.
+
+### `pub fn ParticleSystem.step(mut sys: ParticleSystem, dt: f32)`
+
+Advances every live particle by `dt` seconds without heap allocation.
+
+### `pub struct SpriteDesc`
+
+Pure data description of a camera-facing sprite (`Sprite` + `SpriteMaterial`).
+
+**Miembros:**
+
+- `center`: Pivot point in normalized sprite coordinates `(0.5, 0.5)` = center.
+- `color`: Linear tint RGB.
+- `opacity`: Opacity multiplier in `[0, 1]`.
+- `position`: World-space anchor position.
+- `rotation`: In-plane rotation around `center`, radians.
+- `scale`: Width and height in world units.
+- `size_attenuation`: Whether the sprite scales with distance to the camera.
+- `texture_id`: Texture handle id in the material/resource layer.
+- `uv_rect`: UV sub-rectangle `[u0, v0, u1, v1]`.
+
+### `pub fn bayer4x4(x: u32, y: u32) -> f32`
+
+Normalized 4x4 ordered Bayer threshold in `[0, 1)` for pixel `(x, y)`.
+
+### `pub fn lod_dither_pass(x: u32, y: u32, coverage: f32) -> bool`
+
+Deterministic screen-door dither test for LOD transitions.
+
+Returns `true` when pixel `(x, y)` passes at visibility `coverage` in `[0, 1]`.
+
+### `pub fn sprite_corners(sprite: SpriteDesc, cam_right: [f32; 3], cam_up: [f32; 3]) -> [[f32; 3]; 4]`
+
+Computes the 4 billboard corner positions of `sprite` facing `(cam_right, cam_up)`.
 
 ## `pkg/blood3d/scene/frustum.blood`
 
