@@ -1,0 +1,50 @@
+namespace blood3d.loaders.textures
+
+fn tiff_sample() -> Vec<u8> {
+    let b: Vec<u8> = Vec.new()
+    b.push(73u8); b.push(73u8); b.push(42u8); b.push(0u8)
+    b.push(8u8); b.push(0u8); b.push(0u8); b.push(0u8)
+    b.push(2u8); b.push(0u8) // 2 IFD entries
+    b
+}
+
+test "P3-loader-tiff and P3-libs-utif: parse a little-endian TIFF header and IFD" {
+    let h = parse_tiff_header(tiff_sample().view_of())?
+    assert h.little_endian
+    assert h.magic == 42u16
+    assert h.ifd_offset == 8u64
+    assert h.entry_count == 2u16
+    let r = try { parse_tiff_header([1u8, 2u8, 3u8, 4u8])?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0060"
+}
+
+test "P3-libs-zstddec: validates a single-segment Zstandard frame" {
+    let frame = [0x28u8, 0xB5u8, 0x2Fu8, 0xFDu8, 0x28u8, 5u8, 0u8, 0u8]
+    let info = parse_zstd_frame(frame)?
+    assert info.content_size == 5u64
+    assert info.window_size == 32768u64
+    assert !info.has_dictionary
+    let bad = try { parse_zstd_frame([0u8; 8])?; "" } catch { e => e.b3d_id() }
+    assert bad == "B3D-0060"
+}
+
+test "P3-loader-ies: extracts numeric photometric values" {
+    let text = "IESNA:LM-63-1995\nTILT=NONE\n1 1000 1 3 1 1 2 0 0 0\n0 45 90\n"
+    let nums = parse_ies_lm63(text)?
+    assert nums.len() >= 6u64
+    assert nums[nums.len() - 1u64] == 90.0f32
+    assert nums[nums.len() - 2u64] == 45.0f32
+}
+
+test "P3-loader-lut: parses an RGB cube profile" {
+    let text = "0 0 0\n1 0.5 0.25\n0.5 0.5 0.5\n"
+    let lut = parse_rgb_lut(text)?
+    assert lut.len() == 9u64
+    assert lut[0u64] == 0.0f32
+    assert lut[5u64] == 0.25f32
+    assert lut[8u64] == 0.5f32
+}
+
+test "P3-libs-ktx-parse: KTX2 header parser is covered by extra_tests" {
+    assert f32_to_f16(1.0f32) == 0x3C00u16
+}

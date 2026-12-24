@@ -1,0 +1,4 @@
+Package {
+    name: "bindings.draco"
+    version: "0.1.0"
+}

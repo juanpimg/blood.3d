@@ -1,0 +1,18 @@
+namespace blood3d.shader
+
+test "P3-libs-chevrotain: lexes identifiers, numbers and punctuation" {
+    let toks = lex_shader("fn main() { let x = 1.5; }")
+    assert toks.len() == 11u64
+    assert toks[0u64].kind == .Ident
+    assert toks[2u64].kind == .Punct
+    assert toks[6u64].kind == .Ident
+    assert toks[8u64].kind == .Number
+}
+
+test "P3-transpiler: emits a WGSL expression from a node graph" {
+    let wgsl = transpile_wgsl(tsl_display_node())
+    assert wgsl.len() > 20u64
+    assert wgsl.contains("u0") && wgsl.contains("u1")
+    assert transpile_wgsl(.Const(0.0f32)) == "0.0"
+    assert transpile_wgsl(.Uniform(3u32)) == "u3"
+}

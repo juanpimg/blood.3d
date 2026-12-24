@@ -1,0 +1,10 @@
+namespace bindings.basisu
+
+test "P3-libs-basis: binding surface and format selection" {
+    let b = BasisuBinding.default()
+    assert b.init_symbol == "b3d_basisu_init"
+    assert b.min_version == 2u32
+    assert select_target(false, false) == .Rgba8
+    assert select_target(true, false) == .Bc7
+    assert select_target(true, true) == .Astc4x4
+}

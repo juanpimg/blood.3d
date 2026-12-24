@@ -1,0 +1,60 @@
+namespace blood3d.host.web.xr
+
+/// Motion-controller gesture state (P3-libs-motion-controllers).
+@derive(Copy, Eq, Show)
+pub enum XrGesture {
+    /// No recognised gesture.
+    None
+    /// Pointing with the trigger ray.
+    Point
+    /// Pinch between thumb and index.
+    Pinch
+    /// Open palm grab.
+    Grab
+}
+
+/// Recognises a gesture from trigger and grip analogue values.
+pub fn classify_gesture(trigger: f32, grip: f32) -> XrGesture {
+    if grip > 0.8f32 { .Grab }
+    else if trigger > 0.75f32 && grip > 0.25f32 { .Pinch }
+    else if trigger > 0.3f32 { .Point }
+    else { .None }
+}
+
+/// A 2D text billboard in XR space (P3-webxr-text2d).
+@derive(Copy, Eq)
+pub struct XrText2d {
+    /// Text content handle (interned by the host).
+    pub text: u32
+    /// Font size in world units.
+    pub size: f32
+    /// World position.
+    pub position: [f32; 3]
+    /// True when the billboard faces the camera.
+    pub billboard: bool
+}
+
+/// True when `t` has a finite positive size.
+pub fn XrText2d.validate(t: XrText2d) -> bool {
+    t.size > 0.0f32 && t.size == t.size
+}
+
+/// Fallback decision for XR sessions when WebGL must drive the view
+/// (P3-webxr-webgl-fallback).
+@derive(Copy, Eq, Show)
+pub enum XrFallback {
+    /// Native WebXR/WebGPU session.
+    Native
+    /// WebGL2 renders to the XR framebuffer.
+    WebGl2
+    /// No compatible XR session.
+    Unsupported
+}
+
+/// Picks the XR rendering path from host capability flags.
+pub fn select_xr_fallback(webxr: bool, webgpu: bool, webgl2: bool) -> XrFallback {
+    if !webxr { .Unsupported }
+    else if webgpu { .Native }
+    else if webgl2 { .WebGl2 }
+    else { .Unsupported }
+}

@@ -1,0 +1,18 @@
+namespace blood3d.host.web.xr
+
+test "P3-libs-motion-controllers: classifies trigger and grip gestures" {
+    assert classify_gesture(0.0f32, 0.0f32) == .None
+    assert classify_gesture(0.5f32, 0.0f32) == .Point
+    assert classify_gesture(0.9f32, 0.4f32) == .Pinch
+    assert classify_gesture(0.2f32, 0.9f32) == .Grab
+}
+
+test "P3-webxr-text2d and P3-webxr-webgl-fallback: validate and select paths" {
+    let t = XrText2d { text: 1u32, size: 0.1f32, position: [0.0f32; 3], billboard: true }
+    assert t.validate()
+    assert !XrText2d { size: 0.0f32, ..t }.validate()
+    assert select_xr_fallback(false, true, true) == .Unsupported
+    assert select_xr_fallback(true, true, true) == .Native
+    assert select_xr_fallback(true, false, true) == .WebGl2
+    assert select_xr_fallback(true, false, false) == .Unsupported
+}

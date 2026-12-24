@@ -1,0 +1,65 @@
+namespace blood3d.loaders.formats
+
+fn zlib_stored(payload: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    out.push(0x78u8); out.push(0x01u8)
+    out.push(1u8) // final, stored block
+    out.push(payload.len().to_u8())
+    out.push((payload.len() >> 8u64).to_u8())
+    out.push((0xFFFFu64 ^ payload.len()).to_u8())
+    out.push(((0xFFFFu32 ^ payload.len().to_u32()) >> 8u32).to_u8())
+    let i = 0u64
+    while i < payload.len() { out.push(payload[i]); i += 1u64 }
+    out
+}
+
+test "P3-libs-demuxer-mp4: walks top-level boxes" {
+    let buf: Vec<u8> = Vec.new()
+    let ftyp = [0u8, 0u8, 0u8, 24u8, 102u8, 116u8, 121u8, 112u8,
+                0u8, 0u8, 0u8, 0u8, 105u8, 115u8, 111u8, 109u8,
+                0u8, 0u8, 2u8, 0u8, 105u8, 115u8, 111u8, 109u8]
+    let i = 0u64
+    while i < ftyp.len() { buf.push(ftyp[i]); i += 1u64 }
+    let boxes = parse_mp4_boxes(buf.view_of())?
+    assert boxes.len() == 1u64
+    assert boxes[0u64].kind == "ftyp"
+    assert boxes[0u64].size == 24u64
+}
+
+test "P3-libs-fflate: validates zlib header and inflates stored blocks" {
+    let z = zlib_stored([65u8, 66u8, 67u8])
+    let h = parse_zlib_header(z.view_of())?
+    assert h.method == 8u8
+    assert !h.has_dict
+    let out = inflate_stored(z.view_of())?
+    assert out.len() == 3u64
+    assert out[0u64] == 65u8 && out[2u64] == 67u8
+}
+
+test "P3-loader-vox-gcode: parses G0/G1 moves and VOX dimensions" {
+    let code = "G28\nG1 X10 Y20 Z0.3 E1.5\nG0 X15 E1.5\n"
+    let moves = parse_gcode(code)
+    assert moves.len() == 2u64
+    assert std.f32.abs(moves[0u64].x - 10.0f32) < 0.001f32
+    assert std.f32.abs(moves[0u64].e - 1.5f32) < 0.001f32
+    assert moves[1u64].e == 0.0f32
+    let vox = std.bytes.of_str("VOX 150 ")
+    let buf: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < vox.len() { buf.push(vox[i]); i += 1u64 }
+    let pad = [0u8; 24]
+    let j = 0u64
+    while j < pad.len() { buf.push(pad[j]); j += 1u64 }
+    buf[12u64] = 83u8; buf[13u64] = 73u8; buf[14u64] = 90u8; buf[15u64] = 69u8
+    buf[20u64] = 10u8; buf[24u64] = 20u8; buf[28u64] = 30u8
+    let dims = parse_vox_dimensions(buf.view_of())?
+    assert dims == (10u32, 20u32, 30u32)
+}
+
+test "P3-misc-volume: trilinear interpolation at grid centres" {
+    let grid = [0.0f32, 1.0f32, 0.0f32, 1.0f32,
+                0.0f32, 1.0f32, 0.0f32, 1.0f32]
+    assert std.f32.abs(sample_volume(grid, 2u32, [0.0f32, 0.0f32, 0.0f32]) - 0.0f32) < 0.001f32
+    assert std.f32.abs(sample_volume(grid, 2u32, [0.5f32, 0.0f32, 0.0f32]) - 0.5f32) < 0.001f32
+    assert std.f32.abs(sample_volume(grid, 2u32, [1.0f32, 0.0f32, 1.0f32]) - 1.0f32) < 0.001f32
+}

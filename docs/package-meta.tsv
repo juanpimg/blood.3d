@@ -37,3 +37,6 @@ blood3d.host.native	host	nativo	core, render
 blood3d.host.web.dom	host	wasm32	core
 blood3d.host.web.xr	host	wasm32	core
 blood3d.host.web.audio	host	wasm32	core
+bindings.basisu	bindings	nativo	core
+bindings.draco	bindings	nativo	core
+blood3d.physics	núcleo	nativo + wasm	core

@@ -1,0 +1,42 @@
+namespace blood3d.geometry
+
+test "P3-libs-mikktspace: a flat XY quad has +X tangent and positive handedness" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               1.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    let norm = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32,
+                0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let uv = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32, 1.0f32]
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let tan = compute_tangents(pos, norm, uv, idx)
+    assert tan.len() == 16u64
+    assert std.f32.abs(tan[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(tan[3u64] - 1.0f32) < 0.001f32
+}
+
+test "P3-misc-convex-object-breaker: splits triangles by a plane" {
+    let pos = [-1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    let idx = [0u32, 1u32, 2u32]
+    let out = break_convex_plane(pos, idx, [1.0f32, 0.0f32, 0.0f32], 0.0f32)
+    assert out.0.len() + out.1.len() == 3u64
+}
+
+test "P3-misc-roller-coaster: closed loop with hilly elevation" {
+    let track = roller_coaster_track(16u32, 10.0f32, 2u32)
+    assert track.len() == 16u64
+    assert std.f32.abs(track[0u64][0u64] - 10.0f32) < 0.0001f32
+    let min_y = 100.0f32
+    let max_y = -100.0f32
+    for p in track {
+        if p[1u64] < min_y { min_y = p[1u64] }
+        if p[1u64] > max_y { max_y = p[1u64] }
+    }
+    assert max_y - min_y > 2.0f32
+}
+
+test "P3-misc-tube-painter: peaks at the painted ring and fades to zero" {
+    let w = tube_paint(40u32, 10u32, 0.5f32, 0.25f32)
+    assert w.len() == 40u64
+    assert std.f32.abs(w[20u64] - 1.0f32) < 0.001f32
+    assert w[0u64] == 0.0f32
+    assert w[39u64] == 0.0f32
+}

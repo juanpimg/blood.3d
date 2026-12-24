@@ -1,0 +1,33 @@
+namespace blood3d.physics
+
+fn falling_body() -> BodyDesc {
+    BodyDesc {
+        mass: 1.0f32, radius: 0.5f32, friction: 0.4f32, restitution: 0.5f32,
+        position: [0.0f32, 10.0f32, 0.0f32], velocity: [0.0f32; 3],
+    }
+}
+
+test "P3-physics-ammo,jolt,rapier: backend names are distinct and stable" {
+    assert PhysicsBackend.Ammo.name() == "ammo"
+    assert PhysicsBackend.Jolt.name() == "jolt"
+    assert PhysicsBackend.Rapier.name() == "rapier"
+}
+
+test "P3-physics: semi-implicit Euler integration is deterministic" {
+    let b = falling_body()
+    let a = integrate(b, [0.0f32, -9.8f32, 0.0f32], 1.0f32 / 60.0f32)
+    let c = integrate(b, [0.0f32, -9.8f32, 0.0f32], 1.0f32 / 60.0f32)
+    assert a.position == c.position && a.velocity == c.velocity
+    assert a.velocity[1u64] < 0.0f32
+    assert integrate(b, [0.0f32; 3], 0.0f32) == b
+}
+
+test "P3-physics: overlapping spheres are separated" {
+    let a = BodyDesc { position: [0.0f32; 3], ..falling_body() }
+    let b = BodyDesc { position: [0.4f32, 0.0f32, 0.0f32], ..falling_body() }
+    let out = resolve_sphere_pair(a, b)
+    assert out.0.position[0u64] < 0.0f32
+    assert out.1.position[0u64] > 0.4f32
+    let free = BodyDesc { position: [5.0f32; 3], ..falling_body() }
+    assert resolve_sphere_pair(a, free) == (a, free)
+}

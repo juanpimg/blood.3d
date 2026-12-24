@@ -1,0 +1,226 @@
+namespace blood3d.loaders.formats
+
+/// One top-level ISO BMFF / MP4 box (P3-libs-demuxer-mp4).
+@derive(Eq, Show)
+pub struct Mp4Box {
+    /// Four-character box type.
+    pub kind: str
+    /// Byte offset of the box header.
+    pub start: u64
+    /// Total box size in bytes.
+    pub size: u64
+    /// Byte offset of the box payload.
+    pub payload_start: u64
+}
+
+/// Walks top-level MP4 boxes (`ftyp`, `moov`, `mdat`, ...).
+pub fn parse_mp4_boxes(bytes: [u8]) -> Vec<Mp4Box> fails { FormatError } {
+    let out: Vec<Mp4Box> = Vec.new()
+    let pos = 0u64
+    while pos + 8u64 <= bytes.len() {
+        let size = read_be_u32(bytes, pos).to_u64()
+        let header = 8u64
+        if size == 1u64 {
+            if pos + 16u64 > bytes.len() {
+                fail FormatError.Truncated { wanted: pos + 16u64, available: bytes.len() }
+            }
+            size = read_be_u64(bytes, pos + 8u64)
+            header = 16u64
+        } else if size == 0u64 { size = bytes.len() - pos }
+        if size < header || pos + size > bytes.len() {
+            fail FormatError.Truncated { wanted: pos + size, available: bytes.len() }
+        }
+        let tag = [bytes[pos + 4u64], bytes[pos + 5u64], bytes[pos + 6u64], bytes[pos + 7u64]]
+        let s: str = try { std.text.from_utf8_slice(tag)? }
+            catch { _ => fail FormatError.InvalidData { offset: pos + 4u64 } }
+        out.push(Mp4Box { kind: s, start: pos, size, payload_start: pos + header })
+        pos += size
+    }
+    out
+}
+
+fn read_be_u32(b: [u8], at: u64) -> u32 {
+    (b[at].to_u32() << 24u32) | (b[at + 1u64].to_u32() << 16u32)
+        | (b[at + 2u64].to_u32() << 8u32) | b[at + 3u64].to_u32()
+}
+
+fn read_be_u64(b: [u8], at: u64) -> u64 {
+    read_be_u32(b, at).to_u64() << 32u64 | read_be_u32(b, at + 4u64).to_u64()
+}
+
+/// A zlib stream header (P3-libs-fflate).
+@derive(Copy, Eq, Show)
+pub struct ZlibHeader {
+    /// Compression method; `8` = DEFLATE.
+    pub method: u8
+    /// Window size hint (`CMF & 0x0F`).
+    pub window: u8
+    /// True when a preset dictionary follows the header.
+    pub has_dict: bool
+}
+
+/// Parses the two-byte RFC 1950 zlib header, verifying the FCHECK checksum.
+pub fn parse_zlib_header(bytes: [u8]) -> ZlibHeader fails { FormatError } {
+    if bytes.len() < 6u64 { fail FormatError.Truncated { wanted: 6u64, available: bytes.len() } }
+    let cmf = bytes[0u64]
+    let flg = bytes[1u64]
+    if (cmf.to_u32() * 256u32 + flg.to_u32()) % 31u32 != 0u32 {
+        fail FormatError.InvalidData { offset: 0u64 }
+    }
+    if (cmf & 0x0Fu8) != 8u8 { fail FormatError.UnsupportedVariant }
+    ZlibHeader { method: cmf & 0x0Fu8, window: cmf >> 4u8, has_dict: (flg & 0x20u8) != 0u8 }
+}
+
+/// Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header.
+/// Compressed Huffman blocks are refused with `B3D-0059` for an external codec.
+pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError } {
+    let hdr = parse_zlib_header(bytes)?
+    let _ = hdr
+    let out: Vec<u8> = Vec.new()
+    let pos = 2u64
+    let final_block = false
+    let cursor = pos
+    while !final_block {
+        if cursor + 5u64 > bytes.len() {
+            fail FormatError.Truncated { wanted: cursor + 5u64, available: bytes.len() }
+        }
+        final_block = (bytes[cursor] & 1u8) != 0u8
+        let kind = (bytes[cursor] >> 1u8) & 3u8
+        if kind != 0u8 { fail FormatError.UnsupportedVariant }
+        let len = bytes[cursor + 1u64].to_u64()
+            | (bytes[cursor + 2u64].to_u64() << 8u64)
+        let nlen = bytes[cursor + 3u64].to_u64()
+            | (bytes[cursor + 4u64].to_u64() << 8u64)
+        if (len ^ 0xFFFFu64) != nlen { fail FormatError.InvalidData { offset: cursor } }
+        let start = cursor + 5u64
+        if start + len > bytes.len() {
+            fail FormatError.Truncated { wanted: start + len, available: bytes.len() }
+        }
+        let i = 0u64
+        while i < len { out.push(bytes[start + i]); i += 1u64 }
+        cursor = start + len
+    }
+    out
+}
+
+/// One linear toolpath move parsed from G-code (P3-loader-vox-gcode).
+@derive(Copy, Eq, Show)
+pub struct GcodeMove {
+    /// Target X in mm.
+    pub x: f32
+    /// Target Y in mm.
+    pub y: f32
+    /// Target Z in mm.
+    pub z: f32
+    /// Extrusion distance E, 0 for travel moves.
+    pub e: f32
+}
+
+/// Parses `G0`/`G1` moves from ASCII G-code, tracking absolute coordinates.
+pub fn parse_gcode(text: str) -> Vec<GcodeMove> {
+    let out: Vec<GcodeMove> = Vec.new()
+    let x = 0.0f32; let y = 0.0f32; let z = 0.0f32; let e = 0.0f32
+    let i = 0u64
+    while i < text.len() {
+        if text.byte(i) == 10u8 || text.byte(i) == 13u8 {
+            if starts_with_word(text, i + 1u64, "G1") || starts_with_word(text, i + 1u64, "G0") {
+                let line_end = find_line_end(text, i + 1u64)
+                let nx = axis_value(text, i + 1u64, line_end, 88u32, x)
+                let ny = axis_value(text, i + 1u64, line_end, 89u32, y)
+                let nz = axis_value(text, i + 1u64, line_end, 90u32, z)
+                let ne = axis_value(text, i + 1u64, line_end, 69u32, e)
+                out.push(GcodeMove { x: nx, y: ny, z: nz, e: ne - e })
+                x = nx; y = ny; z = nz; e = ne
+            }
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn starts_with_word(text: str, at: u64, word: str) -> bool {
+    if at + word.len() > text.len() { return false }
+    let i = 0u64
+    while i < word.len() {
+        if text.byte(at + i) != word.byte(i) { return false }
+        i += 1u64
+    }
+    true
+}
+
+fn find_line_end(text: str, from: u64) -> u64 {
+    let i = from
+    while i < text.len() && text.byte(i) != 10u8 && text.byte(i) != 13u8 { i += 1u64 }
+    i
+}
+
+fn axis_value(text: str, from: u64, limit: u64, letter: u32, fallback: f32) -> f32 {
+    let i = from
+    while i + 1u64 < limit {
+        if text.scalar_at(i) == letter && text.byte(i + 1u64) >= 48u8
+            && text.byte(i + 1u64) <= 57u8
+        {
+            let start = i + 1u64
+            let k = start
+            while k < limit && ((text.byte(k) >= 48u8 && text.byte(k) <= 57u8)
+                || text.byte(k) == 46u8 || text.byte(k) == 45u8) { k += 1u64 }
+            let tok: Vec<u8> = Vec.with_capacity(k - start)
+            let j = start
+            while j < k { tok.push(text.byte(j)); j += 1u64 }
+            let s: str = try { std.text.from_utf8_slice(tok.view_of())? } catch { _ => return fallback }
+            let v: f32 = try { std.num.parse_f32(s)? } catch { _ => return fallback }
+            return v
+        }
+        i += 1u64
+    }
+    fallback
+}
+
+/// Reads the three dimensions from a MagicaVoxel `.vox` header (P3-loader-vox-gcode).
+pub fn parse_vox_dimensions(bytes: [u8]) -> (u32, u32, u32) fails { FormatError } {
+    if bytes.len() < 32u64 || bytes[0u64] != 86u8 || bytes[1u64] != 79u8
+        || bytes[2u64] != 88u8 || bytes[3u64] != 32u8
+    { fail FormatError.BadHeader { offset: 0u64 } }
+    (read_le_u32(bytes, 20u64), read_le_u32(bytes, 24u64), read_le_u32(bytes, 28u64))
+}
+
+fn read_le_u32(b: [u8], at: u64) -> u32 {
+    b[at].to_u32() | (b[at + 1u64].to_u32() << 8u32)
+        | (b[at + 2u64].to_u32() << 16u32) | (b[at + 3u64].to_u32() << 24u32)
+}
+
+/// Trilinearly samples a 3D scalar volume (P3-misc-volume).
+pub fn sample_volume(voxels: [f32], side: u32, p: [f32; 3]) -> f32 {
+    if side < 2u32 { return 0.0f32 }
+    let max = side.to_f32() - 1.0f32
+    let x = if p[0u64] < 0.0f32 { 0.0f32 } else if p[0u64] > max { max } else { p[0u64] }
+    let y = if p[1u64] < 0.0f32 { 0.0f32 } else if p[1u64] > max { max } else { p[1u64] }
+    let z = if p[2u64] < 0.0f32 { 0.0f32 } else if p[2u64] > max { max } else { p[2u64] }
+    let x0 = x.to_u32()
+    let y0 = y.to_u32()
+    let z0 = z.to_u32()
+    let x1 = if x0 + 1u32 < side { x0 + 1u32 } else { x0 }
+    let y1 = if y0 + 1u32 < side { y0 + 1u32 } else { y0 }
+    let z1 = if z0 + 1u32 < side { z0 + 1u32 } else { z0 }
+    let fx = x - x0.to_f32()
+    let fy = y - y0.to_f32()
+    let fz = z - z0.to_f32()
+    let c000 = volume_at(voxels, side, x0, y0, z0)
+    let c100 = volume_at(voxels, side, x1, y0, z0)
+    let c010 = volume_at(voxels, side, x0, y1, z0)
+    let c110 = volume_at(voxels, side, x1, y1, z0)
+    let c001 = volume_at(voxels, side, x0, y0, z1)
+    let c101 = volume_at(voxels, side, x1, y0, z1)
+    let c011 = volume_at(voxels, side, x0, y1, z1)
+    let c111 = volume_at(voxels, side, x1, y1, z1)
+    let c00 = c000 + (c100 - c000) * fx
+    let c10 = c010 + (c110 - c010) * fx
+    let c01 = c001 + (c101 - c001) * fx
+    let c11 = c011 + (c111 - c011) * fx
+    (c00 + (c10 - c00) * fy) + ((c01 + (c11 - c01) * fy) - (c00 + (c10 - c00) * fy)) * fz
+}
+
+fn volume_at(v: [f32], side: u32, x: u32, y: u32, z: u32) -> f32 {
+    let at = (z.to_u64() * side.to_u64() + y.to_u64()) * side.to_u64() + x.to_u64()
+    if at < v.len() { v[at] } else { 0.0f32 }
+}

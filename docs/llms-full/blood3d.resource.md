@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/resource/AGENTS.md](../../pkg/blood3d/resource/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 104 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 107 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/resource/budget.blood`
 
@@ -271,6 +271,31 @@ Handle to a CPU texture owned by a `ResourceStore`.
 ### `pub fn TextureId.is_none(id: TextureId) -> bool`
 
 True when `id` names no texture.
+
+## `pkg/blood3d/resource/p3.blood`
+
+### `pub struct PackRect`
+
+A rectangle to pack with potpack (P3-libs-potpack).
+
+**Miembros:**
+
+- `h`: Height in pixels.
+- `w`: Width in pixels.
+
+### `pub struct PackedRect`
+
+Result of packing one rectangle.
+
+**Miembros:**
+
+- `x`: Assigned X offset.
+- `y`: Assigned Y offset.
+
+### `pub fn potpack(rects: [PackRect], width: u32, height: u32) -> Option<Vec<PackedRect>>`
+
+Packs rectangles into rows of `width` (shelf algorithm), returning `.None`
+when any rectangle exceeds `width`. Deterministic and allocation-bounded.
 
 ## `pkg/blood3d/resource/source.blood`
 

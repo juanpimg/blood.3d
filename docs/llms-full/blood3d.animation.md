@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 52 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 55 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -152,6 +152,27 @@ Computes the world-space 2D end-effector position of `joints`.
 
 Runs deterministic Cyclic Coordinate Descent IK iterations in place toward `target`
 (`CCDIKSolver`).
+
+## `pkg/blood3d/animation/p3.blood`
+
+### `pub struct Md2Header`
+
+Parsed MD2 model header (P3-misc-md2-character).
+
+**Miembros:**
+
+- `frame_count`: Number of animation frames.
+- `triangle_count`: Number of triangles per frame.
+- `version`: Magic `ID2` validated as `844345785` little-endian.
+- `vertex_count`: Number of vertices per frame.
+
+### `pub fn md2_interpolate(a: [f32], b: [f32], t: f32) -> Vec<f32>`
+
+Linearly interpolates two MD2 frames of packed XYZ vertex positions.
+
+### `pub fn parse_md2_header(bytes: [u8]) -> Md2Header fails { AnimError }`
+
+Parses a 64-byte MD2 header, checking the `ID2` magic and version 8.
 
 ## `pkg/blood3d/animation/runtime.blood`
 

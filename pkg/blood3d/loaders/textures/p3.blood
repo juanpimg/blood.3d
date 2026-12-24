@@ -1,0 +1,142 @@
+namespace blood3d.loaders.textures
+
+/// Parsed TIFF/UTIF IFD entry (P3-libs-utif / P3-loader-tiff).
+@derive(Copy, Eq, Show)
+pub struct TiffHeader {
+    /// Little-endian `II` or big-endian `MM`.
+    pub little_endian: bool
+    /// Four bytes per entry (`42`) or BigTIFF (`43`).
+    pub magic: u16
+    /// Byte offset of the first image file directory.
+    pub ifd_offset: u64
+    /// Number of entries in the first IFD.
+    pub entry_count: u16
+}
+
+/// Parses a classic TIFF header and its first IFD count (P3-loader-tiff).
+pub fn parse_tiff_header(bytes: [u8]) -> TiffHeader fails { TextureError } {
+    if bytes.len() < 8u64 { fail TextureError.BadHeader { offset: 0u64 } }
+    let little = bytes[0u64] == 73u8 && bytes[1u64] == 73u8
+    let big = bytes[0u64] == 77u8 && bytes[1u64] == 77u8
+    if !little && !big { fail TextureError.BadHeader { offset: 0u64 } }
+    let magic = if little {
+        bytes[2u64].to_u16() | (bytes[3u64].to_u16() << 8u16)
+    } else {
+        (bytes[2u64].to_u16() << 8u16) | bytes[3u64].to_u16()
+    }
+    if magic != 42u16 { fail TextureError.BadHeader { offset: 2u64 } }
+    let off = if little { read_u32_le(bytes, 4u64) } else { read_u32_be(bytes, 4u64) }
+    let pos = off.to_u64()
+    if pos + 2u64 > bytes.len() { fail TextureError.Truncated { wanted: pos + 2u64, available: bytes.len() } }
+    let count = if little { bytes[pos].to_u16() | (bytes[pos + 1u64].to_u16() << 8u16) }
+        else { (bytes[pos].to_u16() << 8u16) | bytes[pos + 1u64].to_u16() }
+    TiffHeader { little_endian: little, magic, ifd_offset: pos, entry_count: count }
+}
+
+fn read_u32_be(b: [u8], at: u64) -> u32 {
+    (b[at].to_u32() << 24u32) | (b[at + 1u64].to_u32() << 16u32)
+        | (b[at + 2u64].to_u32() << 8u32) | b[at + 3u64].to_u32()
+}
+
+/// Parsed Zstandard frame header (P3-libs-zstddec). Skipping frames is
+/// supported by the host zstd library; the core only validates framing.
+@derive(Copy, Eq, Show)
+pub struct ZstdFrameInfo {
+    /// Uncompressed content size; 0 when unknown.
+    pub content_size: u64
+    /// Window size exponent and mantissa, in bytes.
+    pub window_size: u64
+    /// True when a dictionary ID is present.
+    pub has_dictionary: bool
+}
+
+/// Parses a Zstandard frame magic (`0xFD2FB528` LE) and its header descriptor.
+pub fn parse_zstd_frame(bytes: [u8]) -> ZstdFrameInfo fails { TextureError } {
+    if bytes.len() < 6u64 || bytes[0u64] != 0x28u8 || bytes[1u64] != 0xB5u8
+        || bytes[2u64] != 0x2Fu8 || bytes[3u64] != 0xFDu8
+    { fail TextureError.BadHeader { offset: 0u64 } }
+    let fhd = bytes[4u64]
+    let single = (fhd & 0x20u8) != 0u8
+    let dict = (fhd & 0x01u8) != 0u8
+    let pos = 5u64
+    let content = 0u64
+    if single {
+        if bytes.len() < pos + 1u64 { fail TextureError.Truncated { wanted: pos + 1u64, available: bytes.len() } }
+        if (fhd & 0x08u8) != 0u8 { content = bytes[pos].to_u64(); pos += 1u64 }
+        else if (fhd & 0x10u8) != 0u8 {
+            if bytes.len() < pos + 2u64 { fail TextureError.Truncated { wanted: pos + 2u64, available: bytes.len() } }
+            content = read_u32_le(bytes, pos).to_u64() + 256u64; pos += 2u64
+        } else if (fhd & 0x18u8) == 0u8 {
+            if bytes.len() < pos + 4u64 { fail TextureError.Truncated { wanted: pos + 4u64, available: bytes.len() } }
+            content = read_u32_le(bytes, pos).to_u64(); pos += 4u64
+        }
+    }
+    let exponent = fhd >> 3u8
+    let window = 1u64 << (10u64 + exponent.to_u64())
+    if (fhd & 0x04u8) != 0u8 {
+        if bytes.len() < pos + 1u64 { fail TextureError.Truncated { wanted: pos + 1u64, available: bytes.len() } }
+        window += bytes[pos].to_u64() * (window / 8u64); pos += 1u64
+    }
+    let _ = dict
+    ZstdFrameInfo { content_size: content, window_size: window, has_dictionary: dict }
+}
+
+/// Parses an IES LM-63 photometric file's tilt angles and candela table
+/// (P3-loader-ies).
+pub fn parse_ies_lm63(text: str) -> Vec<f32> fails { TextureError } {
+    let out = parse_decimal_numbers(text)
+    if out.len() < 6u64 { fail TextureError.BadHeader { offset: 0u64 } }
+    out
+}
+
+/// Parses a 1D/3D RGB colour lookup table (P3-loader-lut).
+/// Returns the numeric tokens as `f32`.
+pub fn parse_rgb_lut(text: str) -> Vec<f32> fails { TextureError } {
+    let out = parse_decimal_numbers(text)
+    if out.len() < 3u64 || (out.len() % 3u64) != 0u64 {
+        fail TextureError.BadHeader { offset: 0u64 }
+    }
+    out
+}
+
+fn parse_decimal_numbers(text: str) -> Vec<f32> {
+    let out: Vec<f32> = Vec.new()
+    let i = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        if (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 46u8 {
+            let start = i
+            while i < text.len() && is_ies_num(text.byte(i)) { i += 1u64 }
+            out.push(parse_decimal(text, start, i))
+        } else { i += 1u64 }
+    }
+    out
+}
+
+fn parse_decimal(text: str, from: u64, to: u64) -> f32 {
+    let neg = if text.byte(from) == 45u8 { true } else { false }
+    let i = if neg || text.byte(from) == 46u8 { from + 1u64 } else { from }
+    let acc = 0.0f32
+    let scale = 1.0f32
+    let frac = false
+    let k = i
+    while k < to {
+        let c = text.byte(k)
+        if c == 46u8 { frac = true }
+        else if c >= 48u8 && c <= 57u8 {
+            let d = (c - 48u8).to_f32()
+            if frac {
+                scale *= 0.1f32
+                acc += d * scale
+            } else {
+                acc = acc * 10.0f32 + d
+            }
+        }
+        k += 1u64
+    }
+    if neg { -acc } else { acc }
+}
+
+fn is_ies_num(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || b == 45u8 || b == 46u8
+}

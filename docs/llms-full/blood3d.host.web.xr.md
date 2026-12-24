@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web.xr/AGENTS.md](../../pkg/blood3d/host.web.xr/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 7 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 13 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web.xr/p2.blood`
 
@@ -68,3 +68,50 @@ A detected AR/VR plane (P2-webxr-planes).
 ### `pub fn XrPlane.validate(p: XrPlane) -> bool`
 
 True when `p` is a bounded horizontal or vertical plane.
+
+## `pkg/blood3d/host.web.xr/p3.blood`
+
+### `pub enum XrFallback`
+
+Fallback decision for XR sessions when WebGL must drive the view
+(P3-webxr-webgl-fallback).
+
+**Miembros:**
+
+- `Native`: Native WebXR/WebGPU session.
+- `Unsupported`: No compatible XR session.
+- `WebGl2`: WebGL2 renders to the XR framebuffer.
+
+### `pub enum XrGesture`
+
+Motion-controller gesture state (P3-libs-motion-controllers).
+
+**Miembros:**
+
+- `Grab`: Open palm grab.
+- `None`: No recognised gesture.
+- `Pinch`: Pinch between thumb and index.
+- `Point`: Pointing with the trigger ray.
+
+### `pub struct XrText2d`
+
+A 2D text billboard in XR space (P3-webxr-text2d).
+
+**Miembros:**
+
+- `billboard`: True when the billboard faces the camera.
+- `position`: World position.
+- `size`: Font size in world units.
+- `text`: Text content handle (interned by the host).
+
+### `pub fn XrText2d.validate(t: XrText2d) -> bool`
+
+True when `t` has a finite positive size.
+
+### `pub fn classify_gesture(trigger: f32, grip: f32) -> XrGesture`
+
+Recognises a gesture from trigger and grip analogue values.
+
+### `pub fn select_xr_fallback(webxr: bool, webgpu: bool, webgl2: bool) -> XrFallback`
+
+Picks the XR rendering path from host capability flags.

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/shader/AGENTS.md](../../pkg/blood3d/shader/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 47 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 51 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/shader/chunks.blood`
 
@@ -146,6 +146,38 @@ Returns `UniformsLib.lights` layout (ambient + directional light).
 ### `pub fn uniforms_pbr(binding: u32) -> UniformsGroup fails { ShaderError }`
 
 Returns `UniformsLib.pbr` layout (albedo, emissive, roughness, metalness).
+
+## `pkg/blood3d/shader/p3.blood`
+
+### `pub struct Token`
+
+One lexed token: kind and byte range in the source.
+
+**Miembros:**
+
+- `end`: End byte offset (exclusive).
+- `kind`: Token category.
+- `start`: Start byte offset.
+
+### `pub enum TokenKind`
+
+Token kinds emitted by the small deterministic shader lexer
+(P3-libs-chevrotain).
+
+**Miembros:**
+
+- `Ident`: Identifier (`fn`, `var`, `let`, names).
+- `Number`: Decimal number literal.
+- `Punct`: Punctuation or operator.
+
+### `pub fn lex_shader(text: str) -> Vec<Token>`
+
+Tokenises a WGSL-like source string without allocating token text.
+
+### `pub fn transpile_wgsl(node: NodeExpr) -> str`
+
+Translates a `NodeExpr` tree into a WGSL expression string
+(P3-transpiler). Uniforms are named `u0`, `u1`, ...
 
 ## `pkg/blood3d/shader/prelude.blood`
 

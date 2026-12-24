@@ -1,0 +1,43 @@
+namespace blood3d.scene
+
+/// Calibrated gyroscope state (P3-misc-gyroscope): tilt/roll derived from a
+/// gravity vector, deterministic and independent of wall-clock sensors.
+@derive(Copy, Eq)
+pub struct Gyroscope {
+    /// Unit reference up vector in device space.
+    pub reference_up: [f32; 3]
+    /// Bias removed from each angular-rate axis.
+    pub bias: [f32; 3]
+}
+
+/// Creates an uncalibrated gyroscope with zero bias and world-up reference.
+pub fn Gyroscope.new() -> Gyroscope {
+    Gyroscope {
+        reference_up: [0.0f32, 1.0f32, 0.0f32],
+        bias: [0.0f32; 3],
+    }
+}
+
+/// Calibrates the bias from a stationary angular-rate reading.
+pub fn Gyroscope.calibrate(mut g: Gyroscope, stationary_rate: [f32; 3]) {
+    g.bias = stationary_rate
+}
+
+/// Removes the calibrated bias from an angular-rate reading.
+pub fn Gyroscope.correct(g: Gyroscope, rate: [f32; 3]) -> [f32; 3] {
+    [rate[0u64] - g.bias[0u64],
+     rate[1u64] - g.bias[1u64],
+     rate[2u64] - g.bias[2u64]]
+}
+
+/// Derives pitch and roll (radians) from a gravity vector, or `.None` for a
+/// degenerate vector.
+pub fn gyro_tilt_roll(g: Gyroscope, gravity: [f32; 3]) -> Option<[f32; 2]> {
+    let len = std.f32.sqrt(gravity[0u64] * gravity[0u64]
+        + gravity[1u64] * gravity[1u64] + gravity[2u64] * gravity[2u64])
+    if len < 0.00001f32 { return .None }
+    let up = g.reference_up
+    let pitch = std.f32.atan2(gravity[0u64], gravity[1u64] * up[1u64])
+    let roll = std.f32.atan2(gravity[2u64], up[1u64])
+    .Some([pitch, roll])
+}

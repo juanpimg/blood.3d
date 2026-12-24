@@ -1,0 +1,91 @@
+namespace blood3d.shader
+
+/// Token kinds emitted by the small deterministic shader lexer
+/// (P3-libs-chevrotain).
+@derive(Copy, Eq, Show)
+pub enum TokenKind {
+    /// Identifier (`fn`, `var`, `let`, names).
+    Ident
+    /// Decimal number literal.
+    Number
+    /// Punctuation or operator.
+    Punct
+}
+
+/// One lexed token: kind and byte range in the source.
+@derive(Copy, Eq, Show)
+pub struct Token {
+    /// Token category.
+    pub kind: TokenKind
+    /// Start byte offset.
+    pub start: u64
+    /// End byte offset (exclusive).
+    pub end: u64
+}
+
+/// Tokenises a WGSL-like source string without allocating token text.
+pub fn lex_shader(text: str) -> Vec<Token> {
+    let out: Vec<Token> = Vec.new()
+    let i = 0u64
+    while i < text.len() {
+        let b = text.byte(i)
+        if b == 32u8 || b == 10u8 || b == 13u8 || b == 9u8 { i += 1u64 }
+        else if is_ident_start(b) {
+            let start = i
+            while i < text.len() && is_ident_cont(text.byte(i)) { i += 1u64 }
+            out.push(Token { kind: .Ident, start, end: i })
+        } else if b >= 48u8 && b <= 57u8 {
+            let start = i
+            while i < text.len() && ((text.byte(i) >= 48u8 && text.byte(i) <= 57u8)
+                || text.byte(i) == 46u8) { i += 1u64 }
+            out.push(Token { kind: .Number, start, end: i })
+        } else {
+            out.push(Token { kind: .Punct, start: i, end: i + 1u64 })
+            i += 1u64
+        }
+    }
+    out
+}
+
+fn is_ident_start(b: u8) -> bool {
+    (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || b == 95u8
+}
+
+fn is_ident_cont(b: u8) -> bool {
+    is_ident_start(b) || (b >= 48u8 && b <= 57u8)
+}
+
+/// Translates a `NodeExpr` tree into a WGSL expression string
+/// (P3-transpiler). Uniforms are named `u0`, `u1`, ...
+pub fn transpile_wgsl(node: NodeExpr) -> str {
+    match node {
+        .Const(v) => {
+            let sign = if v < 0.0f32 { "-" } else { "" }
+            let a = std.f32.abs(v)
+            let whole = u64_str(a.to_u64())
+            "${sign}${whole}.0"
+        }
+        .Uniform(i) => "u${u64_str(i.to_u64())}"
+        .Add(a, b) => "(${transpile_wgsl(a)} + ${transpile_wgsl(b)})"
+        .Mul(a, b) => "(${transpile_wgsl(a)} * ${transpile_wgsl(b)})"
+        .Div(a, b) => "(${transpile_wgsl(a)} / ${transpile_wgsl(b)})"
+        .Saturate(a) => "clamp(${transpile_wgsl(a)}, 0.0, 1.0)"
+    }
+}
+
+fn u64_str(x: u64) -> str {
+    let out = "".clone()
+    let n = x
+    if n == 0u64 { return "0" }
+    let buf: Vec<u8> = Vec.new()
+    while n > 0u64 {
+        buf.push((48u64 + (n % 10u64)).to_u8())
+        n = n / 10u64
+    }
+    let k = buf.len()
+    while k > 0u64 {
+        k -= 1u64
+        out = "${out}${std.text.from_scalar(buf[k].to_u32())}"
+    }
+    out
+}

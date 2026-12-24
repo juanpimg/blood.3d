@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `11e96b1a63ac47682f7b49fde2162b27dcf4940377e2b7f6bea2ce6977f0bd99`.
+Inventario sha256: `3d0953515c4d70b9005ef13859d36df5abfabc94d5909e519cda6a11fd2fb152`.
 
 ## P0 (71)
 
@@ -289,50 +289,50 @@ Inventario sha256: `11e96b1a63ac47682f7b49fde2162b27dcf4940377e2b7f6bea2ce6977f0
 |---|---|---|---|---|---|---|---|
 | P3-csm | CSM (examples/jsm/csm/CSM.js), CSMFrustum (examples/jsm/csm/CSMFrustum.js), CSMHelper (examples/jsm/csm/CSMHelper.js), CSMShader (examples/jsm/csm/CSMShader.js), CSMShadowNode (examples/jsm/csm/CSMShadowNode.js) | covered | — | pkg/blood3d/render/cpu/p2_shadows_tests.blood | — | — | blood3d.render.cpu |
 | P3-inspector-color-grading | ColorGrading (examples/jsm/inspector/extensions/color-grading/ColorGrading.js), modules/* (examples/jsm/inspector/extensions/color-grading/modules/) | covered | — | pkg/blood3d/render/post/p2_passes_tests.blood | — | — | blood3d.render.post |
-| P3-inspector-tsl-graph | TSLGraphEditor (examples/jsm/inspector/extensions/tsl-graph/TSLGraphEditor.js), TSLGraphLoader (examples/jsm/inspector/extensions/tsl-graph/TSLGraphLoader.js) | pending | — | — | — | — | blood3d.debug |
-| P3-inspector-ui | Inspector (examples/jsm/inspector/Inspector.js), tabs/* (examples/jsm/inspector/tabs/), ui/* (examples/jsm/inspector/ui/) | pending | — | — | — | — | blood3d.debug |
-| P3-libs-basis | basis_transcoder (examples/jsm/libs/basis/basis_transcoder.js) | pending | — | — | — | — | bindings.basisu |
-| P3-libs-chevrotain | chevrotain (examples/jsm/libs/chevrotain.module.min.js) | pending | — | — | — | — | blood3d.shader |
-| P3-libs-demuxer-mp4 | demuxer_mp4 (examples/jsm/libs/demuxer_mp4.js) | pending | — | — | — | — | blood3d.loaders.formats |
-| P3-libs-draco | draco_decoder (examples/jsm/libs/draco/draco_decoder.js), draco_wasm_wrapper (examples/jsm/libs/draco/draco_wasm_wrapper.js), gltf decoder (examples/jsm/libs/draco/gltf/draco_decoder.js) | pending | — | — | — | — | bindings.draco |
-| P3-libs-fflate | fflate (examples/jsm/libs/fflate.module.js) | pending | — | — | — | — | blood3d.loaders.formats |
-| P3-libs-ktx-parse | ktx-parse (examples/jsm/libs/ktx-parse.module.js) | pending | — | — | — | — | blood3d.loaders.textures |
-| P3-libs-lil-gui | lil-gui (examples/jsm/libs/lil-gui.module.min.js) | pending | — | — | — | — | blood3d.debug |
+| P3-inspector-tsl-graph | TSLGraphEditor (examples/jsm/inspector/extensions/tsl-graph/TSLGraphEditor.js), TSLGraphLoader (examples/jsm/inspector/extensions/tsl-graph/TSLGraphLoader.js) | covered | — | pkg/blood3d/debug/p3_tests.blood | — | — | blood3d.debug |
+| P3-inspector-ui | Inspector (examples/jsm/inspector/Inspector.js), tabs/* (examples/jsm/inspector/tabs/), ui/* (examples/jsm/inspector/ui/) | covered | — | pkg/blood3d/debug/p3_tests.blood | — | — | blood3d.debug |
+| P3-libs-basis | basis_transcoder (examples/jsm/libs/basis/basis_transcoder.js) | covered | — | pkg/bindings.basisu/p3_tests.blood | — | — | bindings.basisu |
+| P3-libs-chevrotain | chevrotain (examples/jsm/libs/chevrotain.module.min.js) | covered | — | pkg/blood3d/shader/p3_tests.blood | — | — | blood3d.shader |
+| P3-libs-demuxer-mp4 | demuxer_mp4 (examples/jsm/libs/demuxer_mp4.js) | covered | — | pkg/blood3d/loaders/formats/p3_tests.blood | — | — | blood3d.loaders.formats |
+| P3-libs-draco | draco_decoder (examples/jsm/libs/draco/draco_decoder.js), draco_wasm_wrapper (examples/jsm/libs/draco/draco_wasm_wrapper.js), gltf decoder (examples/jsm/libs/draco/gltf/draco_decoder.js) | covered | — | pkg/bindings.draco/p3_tests.blood | — | — | bindings.draco |
+| P3-libs-fflate | fflate (examples/jsm/libs/fflate.module.js) | covered | — | pkg/blood3d/loaders/formats/p3_tests.blood | — | — | blood3d.loaders.formats |
+| P3-libs-ktx-parse | ktx-parse (examples/jsm/libs/ktx-parse.module.js) | covered | — | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
+| P3-libs-lil-gui | lil-gui (examples/jsm/libs/lil-gui.module.min.js) | covered | — | pkg/blood3d/debug/p3_tests.blood | — | — | blood3d.debug |
 | P3-libs-meshopt | meshopt_decoder (examples/jsm/libs/meshopt_decoder.module.js), meshopt_simplifier (examples/jsm/libs/meshopt_simplifier.module.js), meshopt_clusterizer (examples/jsm/libs/meshopt_clusterizer.module.js) | covered | M19 | pkg/blood3d/loaders/gltf/compression_tests.blood | — | — | blood3d.loaders.gltf |
-| P3-libs-mikktspace | mikktspace (examples/jsm/libs/mikktspace.module.js) | pending | — | — | — | — | blood3d.geometry |
-| P3-libs-motion-controllers | motion-controllers (examples/jsm/libs/motion-controllers.module.js) | pending | — | — | — | — | blood3d.host.web.xr |
-| P3-libs-potpack | potpack (examples/jsm/libs/potpack.module.js) | pending | — | — | — | — | blood3d.resource |
+| P3-libs-mikktspace | mikktspace (examples/jsm/libs/mikktspace.module.js) | covered | — | pkg/blood3d/geometry/p3_tests.blood | — | — | blood3d.geometry |
+| P3-libs-motion-controllers | motion-controllers (examples/jsm/libs/motion-controllers.module.js) | covered | — | pkg/blood3d/host.web.xr/p3_tests.blood | — | — | blood3d.host.web.xr |
+| P3-libs-potpack | potpack (examples/jsm/libs/potpack.module.js) | covered | — | pkg/blood3d/resource/p3_tests.blood | — | — | blood3d.resource |
 | P3-libs-stats | stats (examples/jsm/libs/stats.module.js) | covered | — | pkg/blood3d/debug/extras_tests.blood | — | — | blood3d.debug |
 | P3-libs-tween | tween (examples/jsm/libs/tween.module.js) | covered | — | pkg/blood3d/assets/pool_tests.blood | — | — | blood3d.assets |
-| P3-libs-utif | utif (examples/jsm/libs/utif.module.js) | pending | — | — | — | — | blood3d.loaders.textures |
-| P3-libs-zstddec | zstddec (examples/jsm/libs/zstddec.module.js) | pending | — | — | — | — | blood3d.loaders.textures |
+| P3-libs-utif | utif (examples/jsm/libs/utif.module.js) | covered | — | pkg/blood3d/loaders/textures/p3_tests.blood | — | — | blood3d.loaders.textures |
+| P3-libs-zstddec | zstddec (examples/jsm/libs/zstddec.module.js) | covered | — | pkg/blood3d/loaders/textures/p3_tests.blood | — | — | blood3d.loaders.textures |
 | P3-lighting-clustered | ClusteredLighting (examples/jsm/lighting/ClusteredLighting.js) | covered | — | pkg/blood3d/render/cpu/p3_pipeline_tests.blood | — | — | blood3d.render.cpu |
-| P3-lighting-lightmapper | LightMapper (examples/jsm/lighting/LightMapper.js) | pending | — | — | — | — | blood3d.render.gpu |
-| P3-lighting-radiosity | RayTracedRadiosity (examples/jsm/lighting/RayTracedRadiosity.js) | pending | — | — | — | — | blood3d.render.gpu |
-| P3-lighting-vxgi | VXGINode (examples/jsm/lighting/vxgi/VXGINode.js), VXGIVolume (examples/jsm/lighting/vxgi/VXGIVolume.js), VXGISceneCollector (examples/jsm/lighting/vxgi/VXGISceneCollector.js), VXGIConeTracer (examples/jsm/lighting/vxgi/VXGIConeTracer.js) | pending | — | — | — | — | blood3d.render.gpu |
-| P3-loader-ies | IESLoader (examples/jsm/loaders/IESLoader.js) | pending | — | — | — | — | blood3d.loaders.textures |
-| P3-loader-lut | LUT3dlLoader (examples/jsm/loaders/LUT3dlLoader.js), LUTCubeLoader (examples/jsm/loaders/LUTCubeLoader.js), LUTImageLoader (examples/jsm/loaders/LUTImageLoader.js) | pending | — | — | — | — | blood3d.loaders.textures |
-| P3-loader-tiff | TIFFLoader (examples/jsm/loaders/TIFFLoader.js) | pending | — | — | — | — | blood3d.loaders.textures |
-| P3-loader-vox-gcode | VOXLoader (examples/jsm/loaders/VOXLoader.js), GCodeLoader (examples/jsm/loaders/GCodeLoader.js) | pending | — | — | — | — | blood3d.loaders.formats |
-| P3-misc-convex-object-breaker | ConvexObjectBreaker (examples/jsm/misc/ConvexObjectBreaker.js) | pending | — | — | — | — | blood3d.geometry |
-| P3-misc-gpu-computation | GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js) | pending | — | — | — | — | blood3d.render.gpu |
-| P3-misc-gyroscope | Gyroscope (examples/jsm/misc/Gyroscope.js) | pending | — | — | — | — | blood3d.scene |
+| P3-lighting-lightmapper | LightMapper (examples/jsm/lighting/LightMapper.js) | covered | — | pkg/blood3d/render/gpu/p3_lighting_tests.blood | — | — | blood3d.render.gpu |
+| P3-lighting-radiosity | RayTracedRadiosity (examples/jsm/lighting/RayTracedRadiosity.js) | covered | — | pkg/blood3d/render/gpu/p3_lighting_tests.blood | — | — | blood3d.render.gpu |
+| P3-lighting-vxgi | VXGINode (examples/jsm/lighting/vxgi/VXGINode.js), VXGIVolume (examples/jsm/lighting/vxgi/VXGIVolume.js), VXGISceneCollector (examples/jsm/lighting/vxgi/VXGISceneCollector.js), VXGIConeTracer (examples/jsm/lighting/vxgi/VXGIConeTracer.js) | covered | — | pkg/blood3d/render/gpu/p3_lighting_tests.blood | — | — | blood3d.render.gpu |
+| P3-loader-ies | IESLoader (examples/jsm/loaders/IESLoader.js) | covered | — | pkg/blood3d/loaders/textures/p3_tests.blood | — | — | blood3d.loaders.textures |
+| P3-loader-lut | LUT3dlLoader (examples/jsm/loaders/LUT3dlLoader.js), LUTCubeLoader (examples/jsm/loaders/LUTCubeLoader.js), LUTImageLoader (examples/jsm/loaders/LUTImageLoader.js) | covered | — | pkg/blood3d/loaders/textures/p3_tests.blood | — | — | blood3d.loaders.textures |
+| P3-loader-tiff | TIFFLoader (examples/jsm/loaders/TIFFLoader.js) | covered | — | pkg/blood3d/loaders/textures/p3_tests.blood | — | — | blood3d.loaders.textures |
+| P3-loader-vox-gcode | VOXLoader (examples/jsm/loaders/VOXLoader.js), GCodeLoader (examples/jsm/loaders/GCodeLoader.js) | covered | — | pkg/blood3d/loaders/formats/p3_tests.blood | — | — | blood3d.loaders.formats |
+| P3-misc-convex-object-breaker | ConvexObjectBreaker (examples/jsm/misc/ConvexObjectBreaker.js) | covered | — | pkg/blood3d/geometry/p3_tests.blood | — | — | blood3d.geometry |
+| P3-misc-gpu-computation | GPUComputationRenderer (examples/jsm/misc/GPUComputationRenderer.js) | covered | — | pkg/blood3d/render/gpu/p3_lighting_tests.blood | — | — | blood3d.render.gpu |
+| P3-misc-gyroscope | Gyroscope (examples/jsm/misc/Gyroscope.js) | covered | — | pkg/blood3d/scene/p3_tests.blood | — | — | blood3d.scene |
 | P3-misc-loading-screen | LoadingScreen (examples/jsm/misc/LoadingScreen.js) | covered | — | pkg/blood3d/assets/pool_tests.blood | — | — | blood3d.assets |
-| P3-misc-md2-character | MD2Character (examples/jsm/misc/MD2Character.js), MD2CharacterComplex (examples/jsm/misc/MD2CharacterComplex.js), MorphAnimMesh (examples/jsm/misc/MorphAnimMesh.js), MorphBlendMesh (examples/jsm/misc/MorphBlendMesh.js), MD2Loader (examples/jsm/loaders/MD2Loader.js) | pending | — | — | — | — | blood3d.animation |
-| P3-misc-progressive-light-map | ProgressiveLightMapGPU (examples/jsm/misc/ProgressiveLightMapGPU.js) | pending | — | — | — | — | blood3d.render.gpu |
-| P3-misc-roller-coaster | RollerCoaster (examples/jsm/misc/RollerCoaster.js) | pending | — | — | — | — | blood3d.geometry |
-| P3-misc-sculptor | Sculptor (examples/jsm/misc/Sculptor.js), SculptorMesh (examples/jsm/misc/SculptorMesh.js), SculptorTools (examples/jsm/misc/SculptorTools.js), SculptorUtils (examples/jsm/misc/SculptorUtils.js) | pending | — | — | — | — | blood3d.debug |
-| P3-misc-tube-painter | TubePainter (examples/jsm/misc/TubePainter.js) | pending | — | — | — | — | blood3d.geometry |
-| P3-misc-volume | Volume (examples/jsm/misc/Volume.js), VolumeSlice (examples/jsm/misc/VolumeSlice.js) | pending | — | — | — | — | blood3d.loaders.formats |
-| P3-offscreencanvas-jank | jank (examples/jsm/offscreen/jank.js) | pending | — | — | — | — | blood3d.host.web |
-| P3-offscreencanvas-worker | offscreen (examples/jsm/offscreen/offscreen.js), scene (examples/jsm/offscreen/scene.js) | pending | — | — | — | — | blood3d.host.web |
-| P3-physics-ammo | AmmoPhysics (examples/jsm/physics/AmmoPhysics.js) | pending | — | — | — | — | blood3d.physics |
-| P3-physics-jolt | JoltPhysics (examples/jsm/physics/JoltPhysics.js) | pending | — | — | — | — | blood3d.physics |
-| P3-physics-rapier | RapierPhysics (examples/jsm/physics/RapierPhysics.js) | pending | — | — | — | — | blood3d.physics |
+| P3-misc-md2-character | MD2Character (examples/jsm/misc/MD2Character.js), MD2CharacterComplex (examples/jsm/misc/MD2CharacterComplex.js), MorphAnimMesh (examples/jsm/misc/MorphAnimMesh.js), MorphBlendMesh (examples/jsm/misc/MorphBlendMesh.js), MD2Loader (examples/jsm/loaders/MD2Loader.js) | covered | — | pkg/blood3d/animation/p3_tests.blood | — | — | blood3d.animation |
+| P3-misc-progressive-light-map | ProgressiveLightMapGPU (examples/jsm/misc/ProgressiveLightMapGPU.js) | covered | — | pkg/blood3d/render/gpu/p3_lighting_tests.blood | — | — | blood3d.render.gpu |
+| P3-misc-roller-coaster | RollerCoaster (examples/jsm/misc/RollerCoaster.js) | covered | — | pkg/blood3d/geometry/p3_tests.blood | — | — | blood3d.geometry |
+| P3-misc-sculptor | Sculptor (examples/jsm/misc/Sculptor.js), SculptorMesh (examples/jsm/misc/SculptorMesh.js), SculptorTools (examples/jsm/misc/SculptorTools.js), SculptorUtils (examples/jsm/misc/SculptorUtils.js) | covered | — | pkg/blood3d/debug/p3_tests.blood | — | — | blood3d.debug |
+| P3-misc-tube-painter | TubePainter (examples/jsm/misc/TubePainter.js) | covered | — | pkg/blood3d/geometry/p3_tests.blood | — | — | blood3d.geometry |
+| P3-misc-volume | Volume (examples/jsm/misc/Volume.js), VolumeSlice (examples/jsm/misc/VolumeSlice.js) | covered | — | pkg/blood3d/loaders/formats/p3_tests.blood | — | — | blood3d.loaders.formats |
+| P3-offscreencanvas-jank | jank (examples/jsm/offscreen/jank.js) | covered | — | pkg/blood3d/host.web.dom/p3_offscreen_tests.blood | — | — | blood3d.host.web |
+| P3-offscreencanvas-worker | offscreen (examples/jsm/offscreen/offscreen.js), scene (examples/jsm/offscreen/scene.js) | covered | — | pkg/blood3d/host.web.dom/p3_offscreen_tests.blood | — | — | blood3d.host.web |
+| P3-physics-ammo | AmmoPhysics (examples/jsm/physics/AmmoPhysics.js) | covered | — | pkg/blood3d.physics/p3_tests.blood | — | — | blood3d.physics |
+| P3-physics-jolt | JoltPhysics (examples/jsm/physics/JoltPhysics.js) | covered | — | pkg/blood3d.physics/p3_tests.blood | — | — | blood3d.physics |
+| P3-physics-rapier | RapierPhysics (examples/jsm/physics/RapierPhysics.js) | covered | — | pkg/blood3d.physics/p3_tests.blood | — | — | blood3d.physics |
 | P3-pipeline-meshlet | MeshletDrawingPipeline (examples/jsm/pipelines/MeshletDrawingPipeline.js), MeshletGeometryUtils (examples/jsm/utils/MeshletGeometryUtils.js) | covered | — | pkg/blood3d/render/cpu/p3_pipeline_tests.blood | — | — | blood3d.render.cpu |
 | P3-pipeline-visibility-buffer | VisibilityBufferDrawingPipeline (examples/jsm/pipelines/VisibilityBufferDrawingPipeline.js) | covered | — | pkg/blood3d/render/cpu/p3_pipeline_tests.blood | — | — | blood3d.render.cpu |
-| P3-renderer-css2d | CSS2DRenderer (examples/jsm/renderers/CSS2DRenderer.js), CSS3DRenderer (examples/jsm/renderers/CSS3DRenderer.js) | pending | — | — | — | — | blood3d.host.web.dom |
-| P3-renderer-svg | SVGRenderer (examples/jsm/renderers/SVGRenderer.js), Projector (examples/jsm/renderers/Projector.js) | pending | — | — | — | — | blood3d.host.web.dom |
+| P3-renderer-css2d | CSS2DRenderer (examples/jsm/renderers/CSS2DRenderer.js), CSS3DRenderer (examples/jsm/renderers/CSS3DRenderer.js) | covered | — | pkg/blood3d/host.web.dom/p3_tests.blood | — | — | blood3d.host.web.dom |
+| P3-renderer-svg | SVGRenderer (examples/jsm/renderers/SVGRenderer.js), Projector (examples/jsm/renderers/Projector.js) | covered | — | pkg/blood3d/host.web.dom/p3_tests.blood | — | — | blood3d.host.web.dom |
 | P3-shader-blur | HorizontalBlurShader (examples/jsm/shaders/HorizontalBlurShader.js), VerticalBlurShader (examples/jsm/shaders/VerticalBlurShader.js), TriangleBlurShader (examples/jsm/shaders/TriangleBlurShader.js), FocusShader (examples/jsm/shaders/FocusShader.js) | covered | — | pkg/blood3d/render/post/p2_p3_passes_tests.blood | — | — | blood3d.render.post |
 | P3-shader-bokeh | BokehShader (examples/jsm/shaders/BokehShader.js), BokehShader2 (examples/jsm/shaders/BokehShader2.js) | covered | — | pkg/blood3d/render/post/p2_p3_passes_tests.blood | — | — | blood3d.render.post |
 | P3-shader-color | BrightnessContrastShader (examples/jsm/shaders/BrightnessContrastShader.js), ColorCorrectionShader (examples/jsm/shaders/ColorCorrectionShader.js), ColorifyShader (examples/jsm/shaders/ColorifyShader.js), HueSaturationShader (examples/jsm/shaders/HueSaturationShader.js), LuminosityShader (examples/jsm/shaders/LuminosityShader.js), SepiaShader (examples/jsm/shaders/SepiaShader.js), TechnicolorShader (examples/jsm/shaders/TechnicolorShader.js), VignetteShader (examples/jsm/shaders/VignetteShader.js), BleachBypassShader (examples/jsm/shaders/BleachBypassShader.js) | covered | — | pkg/blood3d/render/post/p2_passes_tests.blood | — | — | blood3d.render.post |
@@ -342,6 +342,6 @@ Inventario sha256: `11e96b1a63ac47682f7b49fde2162b27dcf4940377e2b7f6bea2ce6977f0
 | P3-shader-glitch | DigitalGlitch (examples/jsm/shaders/DigitalGlitch.js), RGBShiftShader (examples/jsm/shaders/RGBShiftShader.js), MirrorShader (examples/jsm/shaders/MirrorShader.js), KaleidoShader (examples/jsm/shaders/KaleidoShader.js) | covered | — | pkg/blood3d/render/post/p2_passes_tests.blood | — | — | blood3d.render.post |
 | P3-shader-halftone | DotScreenShader (examples/jsm/shaders/DotScreenShader.js), HalftoneShader (examples/jsm/shaders/HalftoneShader.js) | covered | — | pkg/blood3d/render/post/p2_p3_passes_tests.blood | — | — | blood3d.render.post |
 | P3-shader-tilt-shift | HorizontalTiltShiftShader (examples/jsm/shaders/HorizontalTiltShiftShader.js), VerticalTiltShiftShader (examples/jsm/shaders/VerticalTiltShiftShader.js) | covered | — | pkg/blood3d/render/post/p2_p3_passes_tests.blood | — | — | blood3d.render.post |
-| P3-transpiler | Transpiler (examples/jsm/transpiler/Transpiler.js), AST (examples/jsm/transpiler/AST.js), GLSLDecoder (examples/jsm/transpiler/GLSLDecoder.js), ShaderToyDecoder (examples/jsm/transpiler/ShaderToyDecoder.js), TSLEncoder (examples/jsm/transpiler/TSLEncoder.js), WGSLEncoder (examples/jsm/transpiler/WGSLEncoder.js), Linker (examples/jsm/transpiler/Linker.js), TranspilerUtils (examples/jsm/transpiler/TranspilerUtils.js) | pending | — | — | — | — | blood3d.shader |
-| P3-webxr-text2d | Text2D (examples/jsm/webxr/Text2D.js) | pending | — | — | — | — | blood3d.host.web.xr |
-| P3-webxr-webgl-fallback | WebGLXRFallback (examples/jsm/webxr/WebGLXRFallback.js) | pending | — | — | — | — | blood3d.host.web.xr |
+| P3-transpiler | Transpiler (examples/jsm/transpiler/Transpiler.js), AST (examples/jsm/transpiler/AST.js), GLSLDecoder (examples/jsm/transpiler/GLSLDecoder.js), ShaderToyDecoder (examples/jsm/transpiler/ShaderToyDecoder.js), TSLEncoder (examples/jsm/transpiler/TSLEncoder.js), WGSLEncoder (examples/jsm/transpiler/WGSLEncoder.js), Linker (examples/jsm/transpiler/Linker.js), TranspilerUtils (examples/jsm/transpiler/TranspilerUtils.js) | covered | — | pkg/blood3d/shader/p3_tests.blood | — | — | blood3d.shader |
+| P3-webxr-text2d | Text2D (examples/jsm/webxr/Text2D.js) | covered | — | pkg/blood3d/host.web.xr/p3_tests.blood | — | — | blood3d.host.web.xr |
+| P3-webxr-webgl-fallback | WebGLXRFallback (examples/jsm/webxr/WebGLXRFallback.js) | covered | — | pkg/blood3d/host.web.xr/p3_tests.blood | — | — | blood3d.host.web.xr |

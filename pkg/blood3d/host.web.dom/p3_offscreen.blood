@@ -1,0 +1,47 @@
+namespace blood3d.host.web.dom
+
+/// Frame-jank detector for offscreen canvas rendering (P3-offscreencanvas-jank).
+@derive(Copy, Eq)
+pub struct JankTracker {
+    /// Maximum acceptable frame time in milliseconds.
+    pub budget_ms: f32
+    /// Consecutive slow frames.
+    pub streak: u32
+    /// Total slow frames observed.
+    pub slow_frames: u64
+}
+
+/// Creates a tracker with a fixed frame budget.
+pub fn JankTracker.new(budget_ms: f32) -> JankTracker {
+    JankTracker { budget_ms, streak: 0u32, slow_frames: 0u64 }
+}
+
+/// Records one frame duration; returns true on a jank spike.
+pub fn JankTracker.record(mut t: JankTracker, frame_ms: f32) -> bool {
+    let slow = frame_ms > t.budget_ms
+    if slow {
+        t.streak += 1u32
+        t.slow_frames += 1u64
+    } else { t.streak = 0u32 }
+    slow
+}
+
+/// A deterministic offscreen-canvas worker message (P3-offscreencanvas-worker).
+@derive(Copy, Eq, Show)
+pub enum OffscreenMessage {
+    /// Upload a texture and its dimensions.
+    UploadTexture { id: u32, width: u32, height: u32 }
+    /// Render a frame on the worker canvas.
+    RenderFrame { frame: u64 }
+    /// Present the current frame to the main thread.
+    Present { frame: u64 }
+}
+
+/// True when `m` carries a frame index.
+pub fn OffscreenMessage.frame_of(m: OffscreenMessage) -> u64 {
+    match m {
+        .UploadTexture { .. } => 0u64
+        .RenderFrame { frame } => frame
+        .Present { frame } => frame
+    }
+}

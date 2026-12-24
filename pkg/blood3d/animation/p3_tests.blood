@@ -1,0 +1,25 @@
+namespace blood3d.animation
+
+fn md2_sample() -> Vec<u8> {
+    let b: Vec<u8> = Vec.with_capacity(64u64)
+    let i = 0u64
+    while i < 64u64 { b.push(0u8); i += 1u64 }
+    b[0u64] = 73u8; b[1u64] = 68u8; b[2u64] = 50u8
+    b[4u64] = 8u8
+    b[32u64] = 10u8  // frame_count
+    b[36u64] = 20u8  // triangle_count
+    b[44u64] = 30u8  // vertex_count
+    b
+}
+
+test "P3-misc-md2-character: parses the header and interpolates frames" {
+    let h = parse_md2_header(md2_sample().view_of())?
+    assert h.version == 8u32
+    assert h.frame_count == 10u32
+    assert h.triangle_count == 20u32
+    assert h.vertex_count == 30u32
+    let out = md2_interpolate([0.0f32, 0.0f32, 0.0f32], [2.0f32, 4.0f32, 6.0f32], 0.5f32)
+    assert out.len() == 3u64
+    assert std.f32.abs(out[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(out[2u64] - 3.0f32) < 0.001f32
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/debug/AGENTS.md](../../pkg/blood3d/debug/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 43 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 50 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/debug/extras.blood`
 
@@ -284,3 +284,53 @@ Shadow map visualiser: normalises linear depth into a display value
 
 Computes area-weighted vertex normals from packed positions and indices
 (P2-helper-vertex-normals). Returns 3 `f32` per vertex.
+
+## `pkg/blood3d/debug/p3.blood`
+
+### `pub struct GuiControl`
+
+A typed debug GUI control in the style of lil-gui (P3-libs-lil-gui).
+
+**Miembros:**
+
+- `max`: Maximum value.
+- `min`: Minimum value.
+- `step`: Step quantum.
+- `value`: Current value.
+
+### `pub fn GuiControl.apply(c: GuiControl, input: f32) -> f32`
+
+Clamps and quantises `input` into the control's legal range.
+
+### `pub struct InspectorGraph`
+
+A directed node graph for the shader/TSL inspector (P3-inspector-tsl-graph).
+
+**Miembros:**
+
+- `edges`: Directed edges as `(from, to)` pairs.
+- `node_count`: Number of nodes.
+
+### `pub fn InspectorGraph.has_cycle(g: InspectorGraph) -> bool`
+
+True when `g` has a directed cycle, found by DFS colouring.
+
+### `pub struct InspectorUiState`
+
+Panel state of the debug inspector UI (P3-inspector-ui).
+
+**Miembros:**
+
+- `expanded`: Whether the panel is expanded.
+- `focused`: Index of the focused node, or `u32.MAX`.
+- `scroll`: Scroll offset in rows.
+- `width`: Width of the side panel in pixels.
+
+### `pub fn InspectorUiState.validate(s: InspectorUiState) -> bool`
+
+True when `s` is a legal UI state.
+
+### `pub fn sculpt_stroke( heights: [f32], width: u32, height: u32, center: [f32; 2], radius: f32, strength: f32, ) -> Vec<f32>`
+
+Applies one sculpting brush stroke to a heightfield (P3-misc-sculptor).
+Returns the updated heights; brush weight falls off smoothly with distance.

@@ -1,0 +1,44 @@
+namespace blood3d.resource
+
+/// A rectangle to pack with potpack (P3-libs-potpack).
+@derive(Copy, Eq, Show)
+pub struct PackRect {
+    /// Width in pixels.
+    pub w: u32
+    /// Height in pixels.
+    pub h: u32
+}
+
+/// Result of packing one rectangle.
+@derive(Copy, Eq, Show)
+pub struct PackedRect {
+    /// Assigned X offset.
+    pub x: u32
+    /// Assigned Y offset.
+    pub y: u32
+}
+
+/// Packs rectangles into rows of `width` (shelf algorithm), returning `.None`
+/// when any rectangle exceeds `width`. Deterministic and allocation-bounded.
+pub fn potpack(rects: [PackRect], width: u32, height: u32) -> Option<Vec<PackedRect>> {
+    if width == 0u32 || height == 0u32 { return .None }
+    let out: Vec<PackedRect> = Vec.with_capacity(rects.len())
+    let x = 0u32; let y = 0u32; let row_h = 0u32
+    let i = 0u64
+    while i < rects.len() {
+        let r = rects[i]
+        if r.w == 0u32 || r.h == 0u32 { return .None }
+        if r.w > width { return .None }
+        if x.to_u64() + r.w.to_u64() > width.to_u64() {
+            x = 0u32
+            y += row_h
+            row_h = 0u32
+        }
+        if y.to_u64() + r.h.to_u64() > height.to_u64() { return .None }
+        out.push(PackedRect { x, y })
+        x += r.w
+        if r.h > row_h { row_h = r.h }
+        i += 1u64
+    }
+    .Some(out)
+}

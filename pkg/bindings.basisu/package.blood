@@ -1,0 +1,4 @@
+Package {
+    name: "bindings.basisu"
+    version: "0.1.0"
+}

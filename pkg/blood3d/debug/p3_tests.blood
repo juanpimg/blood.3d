@@ -1,0 +1,24 @@
+namespace blood3d.debug
+
+test "P3-inspector-tsl-graph: detects acyclic and cyclic shader graphs" {
+    let dag = InspectorGraph { node_count: 3u32, edges: [(0u32, 1u32), (1u32, 2u32)] }
+    assert !dag.has_cycle()
+    let cycle = InspectorGraph { node_count: 3u32, edges: [(0u32, 1u32), (1u32, 2u32), (2u32, 0u32)] }
+    assert cycle.has_cycle()
+}
+
+test "P3-inspector-ui and P3-libs-lil-gui: validate state and snap control values" {
+    let ui = InspectorUiState { width: 320.0f32, scroll: 0u32, focused: u32.MAX, expanded: true }
+    assert ui.validate()
+    let c = GuiControl { min: 0.0f32, max: 1.0f32, step: 0.25f32, value: 0.0f32 }
+    assert std.f32.abs(c.apply(0.3f32) - 0.25f32) < 0.0001f32
+    assert c.apply(9.0f32) == 1.0f32
+    assert c.apply(-1.0f32) == 0.0f32
+}
+
+test "P3-misc-sculptor: brush adds at centre and leaves distant heights untouched" {
+    let h = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let out = sculpt_stroke(h, 2u32, 2u32, [0.0f32, 0.0f32], 1.0f32, 2.0f32)
+    assert std.f32.abs(out[0u64] - 2.0f32) < 0.0001f32
+    assert out[3u64] == 0.0f32
+}

@@ -1,0 +1,10 @@
+namespace bindings.draco
+
+test "P3-libs-draco: binding surface and version range" {
+    let s = DracoBindingSpec.default()
+    assert s.decode_symbol == "b3d_draco_decode"
+    assert s.supports_version(200u32)
+    assert s.supports_version(210u32)
+    assert !s.supports_version(199u32)
+    assert !s.supports_version(211u32)
+}

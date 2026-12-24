@@ -1,0 +1,18 @@
+namespace blood3d.host.web.dom
+
+test "P3-offscreencanvas-jank: counts consecutive slow frames and resets on recovery" {
+    let t = JankTracker.new(16.0f32)
+    assert !JankTracker.record(mut t, 12.0f32)
+    assert !JankTracker.record(mut t, 12.0f32)
+    assert JankTracker.record(mut t, 30.0f32)
+    assert JankTracker.record(mut t, 22.0f32)
+    assert t.streak == 2u32 && t.slow_frames == 2u64
+    assert !JankTracker.record(mut t, 10.0f32)
+    assert t.streak == 0u32
+}
+
+test "P3-offscreencanvas-worker: message frame indices" {
+    assert OffscreenMessage.frame_of(.UploadTexture { id: 1u32, width: 4u32, height: 4u32 }) == 0u64
+    assert OffscreenMessage.frame_of(.RenderFrame { frame: 9u64 }) == 9u64
+    assert OffscreenMessage.frame_of(.Present { frame: 9u64 }) == 9u64
+}

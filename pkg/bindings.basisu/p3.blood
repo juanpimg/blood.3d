@@ -1,0 +1,43 @@
+namespace bindings.basisu
+
+/// FFI surface a host must link to transcode Basis Universal / KTX2 textures
+/// (P3-libs-basis).
+@derive(Eq, Show)
+pub struct BasisuBinding {
+    /// Symbol that creates a transcoder instance.
+    pub init_symbol: str
+    /// Symbol that transcodes a KTX2 image to a target GPU format.
+    pub transcode_symbol: str
+    /// Symbol that frees the transcoder.
+    pub free_symbol: str
+    /// Minimum supported KTX2 specification version.
+    pub min_version: u32
+}
+
+/// The binding surface expected from the external transcoder library.
+pub fn BasisuBinding.default() -> BasisuBinding {
+    BasisuBinding {
+        init_symbol: "b3d_basisu_init",
+        transcode_symbol: "b3d_basisu_transcode",
+        free_symbol: "b3d_basisu_free",
+        min_version: 2u32,
+    }
+}
+
+/// GPU texture format identifiers chosen by the transcoder.
+@derive(Copy, Eq, Show)
+pub enum BasisuTarget {
+    /// Uncompressed RGBA8 fallback.
+    Rgba8
+    /// BC7 (BCN 7).
+    Bc7
+    /// ASTC 4x4.
+    Astc4x4
+}
+
+/// Chooses the best target format supported by both the device and the binding.
+pub fn select_target(supports_bc7: bool, supports_astc: bool) -> BasisuTarget {
+    if supports_astc { .Astc4x4 }
+    else if supports_bc7 { .Bc7 }
+    else { .Rgba8 }
+}

@@ -1,0 +1,12 @@
+namespace blood3d.scene
+
+test "P3-misc-gyroscope: calibrates bias and derives tilt from gravity" {
+    let g = Gyroscope.new()
+    Gyroscope.calibrate(mut g, [0.01f32, 0.0f32, -0.02f32])
+    let corrected = g.correct([0.11f32, 0.0f32, 0.08f32])
+    assert std.f32.abs(corrected[0u64] - 0.10f32) < 0.0001f32
+    assert std.f32.abs(corrected[2u64] - 0.10f32) < 0.0001f32
+    let angles = gyro_tilt_roll(g, [0.0f32, 9.8f32, 0.0f32]) ?? return
+    assert std.f32.abs(angles[0u64]) < 0.0001f32
+    assert gyro_tilt_roll(g, [0.0f32; 3]) is .None
+}

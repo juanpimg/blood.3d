@@ -1,0 +1,13 @@
+namespace blood3d.resource
+
+test "P3-libs-potpack: shelves rectangles inside the given bounds" {
+    let rects = [PackRect { w: 30u32, h: 20u32 },
+                 PackRect { w: 40u32, h: 10u32 },
+                 PackRect { w: 20u32, h: 15u32 }]
+    let packed = potpack(rects, 64u32, 64u32) ?? return
+    assert packed.len() == 3u64
+    assert packed[0u64].x == 0u32 && packed[0u64].y == 0u32
+    assert packed[1u64].x == 0u32 && packed[1u64].y == 20u32
+    assert packed[2u64].x == 40u32 && packed[2u64].y == 20u32
+    assert potpack([PackRect { w: 128u32, h: 1u32 }], 64u32, 64u32) is .None
+}

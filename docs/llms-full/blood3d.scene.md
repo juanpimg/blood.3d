@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 333 items en 19 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 338 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -1338,6 +1338,35 @@ A transform that only translates by `t` (identity rotation and scale).
 ### `pub fn Trs.identity() -> Trs`
 
 The identity transform.
+
+## `pkg/blood3d/scene/p3.blood`
+
+### `pub struct Gyroscope`
+
+Calibrated gyroscope state (P3-misc-gyroscope): tilt/roll derived from a
+gravity vector, deterministic and independent of wall-clock sensors.
+
+**Miembros:**
+
+- `bias`: Bias removed from each angular-rate axis.
+- `reference_up`: Unit reference up vector in device space.
+
+### `pub fn Gyroscope.calibrate(mut g: Gyroscope, stationary_rate: [f32; 3])`
+
+Calibrates the bias from a stationary angular-rate reading.
+
+### `pub fn Gyroscope.correct(g: Gyroscope, rate: [f32; 3]) -> [f32; 3]`
+
+Removes the calibrated bias from an angular-rate reading.
+
+### `pub fn Gyroscope.new() -> Gyroscope`
+
+Creates an uncalibrated gyroscope with zero bias and world-up reference.
+
+### `pub fn gyro_tilt_roll(g: Gyroscope, gravity: [f32; 3]) -> Option<[f32; 2]>`
+
+Derives pitch and roll (radians) from a gravity vector, or `.None` for a
+degenerate vector.
 
 ## `pkg/blood3d/scene/scene.blood`
 

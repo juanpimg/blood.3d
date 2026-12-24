@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web.dom/AGENTS.md](../../pkg/blood3d/host.web.dom/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 8 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 16 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web.dom/p2.blood`
 
@@ -71,3 +71,60 @@ Fresh empty interactive group.
 
 Renders an RGBA8 image as ASCII art using a luminance ramp
 (P2-effects-ascii). `ramp` goes from darkest to brightest.
+
+## `pkg/blood3d/host.web.dom/p3.blood`
+
+### `pub struct Css2dLayout`
+
+A CSS2D element's projected layout (P3-renderer-css2d).
+
+**Miembros:**
+
+- `depth`: Depth used for z-ordering.
+- `height`: Height in pixels.
+- `width`: Width in pixels.
+- `x`: Left offset in pixels.
+- `y`: Top offset in pixels.
+
+### `pub fn Css2dLayout.project( vp: [f32; 16], p: [f32; 3], width: f32, height: f32, ) -> Option<Css2dLayout>`
+
+Projects a world point through a view-projection matrix (column-major)
+onto a viewport, returning CSS2D pixel coordinates.
+
+### `pub fn svg_polyline(points: [[f32; 2]]) -> str`
+
+Builds an SVG `<path d="...">` string from a polyline (P3-renderer-svg).
+
+## `pkg/blood3d/host.web.dom/p3_offscreen.blood`
+
+### `pub struct JankTracker`
+
+Frame-jank detector for offscreen canvas rendering (P3-offscreencanvas-jank).
+
+**Miembros:**
+
+- `budget_ms`: Maximum acceptable frame time in milliseconds.
+- `slow_frames`: Total slow frames observed.
+- `streak`: Consecutive slow frames.
+
+### `pub fn JankTracker.new(budget_ms: f32) -> JankTracker`
+
+Creates a tracker with a fixed frame budget.
+
+### `pub fn JankTracker.record(mut t: JankTracker, frame_ms: f32) -> bool`
+
+Records one frame duration; returns true on a jank spike.
+
+### `pub enum OffscreenMessage`
+
+A deterministic offscreen-canvas worker message (P3-offscreencanvas-worker).
+
+**Miembros:**
+
+- `Present`: Present the current frame to the main thread.
+- `RenderFrame`: Render a frame on the worker canvas.
+- `UploadTexture`: Upload a texture and its dimensions.
+
+### `pub fn OffscreenMessage.frame_of(m: OffscreenMessage) -> u64`
+
+True when `m` carries a frame index.

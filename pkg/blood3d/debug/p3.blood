@@ -1,0 +1,105 @@
+namespace blood3d.debug
+
+/// A directed node graph for the shader/TSL inspector (P3-inspector-tsl-graph).
+@derive(Eq)
+pub struct InspectorGraph {
+    /// Number of nodes.
+    pub node_count: u32
+    /// Directed edges as `(from, to)` pairs.
+    pub edges: Vec<(u32, u32)>
+}
+
+/// True when `g` has a directed cycle, found by DFS colouring.
+pub fn InspectorGraph.has_cycle(g: InspectorGraph) -> bool {
+    let color: Vec<u8> = Vec.with_capacity(g.node_count.to_u64())
+    let i = 0u32
+    while i < g.node_count { color.push(0u8); i += 1u32 }
+    let i = 0u32
+    while i < g.node_count {
+        if dfs_cycle(g, i, mut color) { return true }
+        i += 1u32
+    }
+    false
+}
+
+fn dfs_cycle(g: InspectorGraph, node: u32, mut color: Vec<u8>) -> bool {
+    if color[node.to_u64()] == 1u8 { return true }
+    if color[node.to_u64()] == 2u8 { return false }
+    color[node.to_u64()] = 1u8
+    let i = 0u64
+    while i < g.edges.len() {
+        let e = g.edges[i]
+        if e.0 == node && e.1 < g.node_count {
+            if dfs_cycle(g, e.1, mut color) { return true }
+        }
+        i += 1u64
+    }
+    color[node.to_u64()] = 2u8
+    false
+}
+
+/// Panel state of the debug inspector UI (P3-inspector-ui).
+@derive(Copy, Eq)
+pub struct InspectorUiState {
+    /// Width of the side panel in pixels.
+    pub width: f32
+    /// Scroll offset in rows.
+    pub scroll: u32
+    /// Index of the focused node, or `u32.MAX`.
+    pub focused: u32
+    /// Whether the panel is expanded.
+    pub expanded: bool
+}
+
+/// True when `s` is a legal UI state.
+pub fn InspectorUiState.validate(s: InspectorUiState) -> bool {
+    s.width >= 100.0f32 && s.width <= 2000.0f32
+}
+
+/// A typed debug GUI control in the style of lil-gui (P3-libs-lil-gui).
+@derive(Copy, Eq)
+pub struct GuiControl {
+    /// Minimum value.
+    pub min: f32
+    /// Maximum value.
+    pub max: f32
+    /// Step quantum.
+    pub step: f32
+    /// Current value.
+    pub value: f32
+}
+
+/// Clamps and quantises `input` into the control's legal range.
+pub fn GuiControl.apply(c: GuiControl, input: f32) -> f32 {
+    if c.step <= 0.0f32 || c.max < c.min { return c.value }
+    let clamped = if input < c.min { c.min } else if input > c.max { c.max } else { input }
+    let steps = ((clamped - c.min) / c.step).round().to_i32().to_f32()
+    let out = c.min + steps * c.step
+    if out > c.max { c.max } else if out < c.min { c.min } else { out }
+}
+
+/// Applies one sculpting brush stroke to a heightfield (P3-misc-sculptor).
+/// Returns the updated heights; brush weight falls off smoothly with distance.
+pub fn sculpt_stroke(
+    heights: [f32], width: u32, height: u32,
+    center: [f32; 2], radius: f32, strength: f32,
+) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(heights.len())
+    let r = if radius <= 0.0f32 { 1.0f32 } else { radius }
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let at = (y * width + x).to_u64()
+            let base = if at < heights.len() { heights[at] } else { 0.0f32 }
+            let dx = x.to_f32() - center[0u64]
+            let dy = y.to_f32() - center[1u64]
+            let d = std.f32.sqrt(dx * dx + dy * dy) / r
+            let w = if d < 1.0f32 { (1.0f32 - d * d) * (1.0f32 - d * d) } else { 0.0f32 }
+            out.push(base + strength * w)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}

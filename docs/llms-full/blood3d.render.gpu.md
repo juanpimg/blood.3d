@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 101 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 106 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -179,6 +179,35 @@ A deterministic procedural generator descriptor (P2-extras-generators).
 ### `pub fn ExtrasGenerator.generate(g: ExtrasGenerator, width: u32, height: u32) -> Vec<u8>`
 
 Generates a tightly packed RGBA8 image for `g` of size `width x height`.
+
+## `pkg/blood3d/render/gpu/p3_lighting.blood`
+
+### `pub fn bake_lightmap( positions: [f32], normals: [f32], lights: [f32], albedo: [f32; 3], ) -> Vec<f32>`
+
+Bakes diffuse irradiance into per-vertex lightmap texels (P3-lighting-lightmapper).
+
+`positions` and `normals` are packed XYZ; `lights` are packed
+`(dir_x, dir_y, dir_z, intensity)` quadruples, one per light.
+
+### `pub fn compute_scan(values: [f32]) -> Vec<f32>`
+
+Deterministic inclusive prefix sum (compute scan primitive,
+P3-misc-gpu-computation).
+
+### `pub fn progressive_sample(mean: [f32; 3], sample: [f32; 3], count: u32) -> [f32; 3]`
+
+Accumulates one unbiased sample into a progressive lightmap running mean
+(P3-misc-progressive-light-map). Returns the updated mean.
+
+### `pub fn radiosity_iteration( form_factors: [f32], emit: [f32], reflectance: [f32], radiance: [f32], ) -> Vec<f32>`
+
+One Jacobi radiosity iteration: `radiance[i] = emit[i] + rho[i] * sum_j F[i,j]*radiance[j]`
+over a flat `n x n` form-factor matrix (P3-lighting-radiosity).
+
+### `pub fn vxgi_trace( grid: [f32], side: u32, origin: [f32; 3], dir: [f32; 3], steps: u32, ) -> (f32, bool)`
+
+Traces a ray through a 3D density grid by fixed-step sampling, accumulating
+emission/occlusion (P3-lighting-vxgi). Returns `(accumulated, occluded)`.
 
 ## `pkg/blood3d/render/gpu/pass_graph.blood`
 

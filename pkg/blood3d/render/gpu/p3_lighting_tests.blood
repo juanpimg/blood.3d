@@ -1,0 +1,43 @@
+namespace blood3d.render.gpu
+
+test "P3-lighting-lightmapper: bakes lambert irradiance into lightmap texels" {
+    let pos = [0.0f32; 3]
+    let norm = [0.0f32, 1.0f32, 0.0f32]
+    let lights = [0.0f32, 1.0f32, 0.0f32, 2.0f32]
+    let out = bake_lightmap(pos, norm, lights, [0.5f32, 0.5f32, 0.5f32])
+    assert out.len() == 3u64
+    assert std.f32.abs(out[0u64] - 1.0f32) < 0.001f32
+}
+
+test "P3-lighting-radiosity: one iteration transfers energy from an emitter" {
+    let f = [0.0f32, 0.0f32, 0.5f32, 0.0f32]
+    let emit = [1.0f32, 0.0f32]
+    let rho = [0.0f32, 0.8f32]
+    let rad = [1.0f32, 0.0f32]
+    let out = radiosity_iteration(f, emit, rho, rad)
+    assert out[0u64] == 1.0f32
+    assert std.f32.abs(out[1u64] - 0.4f32) < 0.001f32
+}
+
+test "P3-lighting-vxgi: ray marching accumulates density and stops on occluders" {
+    let grid = [0.1f32, 0.2f32, 0.3f32, 0.4f32]
+    let hit = vxgi_trace(grid, 2u32, [0.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32], 2u32)
+    assert std.f32.abs(hit.0 - 0.3f32) < 0.001f32
+    assert !hit.1
+    let blocked = [-1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let stop = vxgi_trace(blocked, 2u32, [0.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32], 4u32)
+    assert stop.1
+}
+
+test "P3-misc-gpu-computation: inclusive prefix sum" {
+    let out = compute_scan([1.0f32, 2.0f32, 3.0f32])
+    assert out.len() == 3u64
+    assert out[0u64] == 1.0f32 && out[1u64] == 3.0f32 && out[2u64] == 6.0f32
+}
+
+test "P3-misc-progressive-light-map: repeated samples converge to the mean" {
+    let m1 = progressive_sample([0.0f32; 3], [2.0f32, 0.0f32, 0.0f32], 0u32)
+    assert m1[0u64] == 2.0f32
+    let m2 = progressive_sample(m1, [0.0f32, 0.0f32, 0.0f32], 1u32)
+    assert std.f32.abs(m2[0u64] - 1.0f32) < 0.001f32
+}

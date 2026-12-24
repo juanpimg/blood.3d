@@ -1,0 +1,64 @@
+namespace blood3d.host.web.dom
+
+/// A CSS2D element's projected layout (P3-renderer-css2d).
+@derive(Copy, Eq)
+pub struct Css2dLayout {
+    /// Left offset in pixels.
+    pub x: f32
+    /// Top offset in pixels.
+    pub y: f32
+    /// Width in pixels.
+    pub width: f32
+    /// Height in pixels.
+    pub height: f32
+    /// Depth used for z-ordering.
+    pub depth: f32
+}
+
+/// Projects a world point through a view-projection matrix (column-major)
+/// onto a viewport, returning CSS2D pixel coordinates.
+pub fn Css2dLayout.project(
+    vp: [f32; 16], p: [f32; 3], width: f32, height: f32,
+) -> Option<Css2dLayout> {
+    let cx = vp[0u64] * p[0u64] + vp[4u64] * p[1u64] + vp[8u64] * p[2u64] + vp[12u64]
+    let cy = vp[1u64] * p[0u64] + vp[5u64] * p[1u64] + vp[9u64] * p[2u64] + vp[13u64]
+    let cz = vp[2u64] * p[0u64] + vp[6u64] * p[1u64] + vp[10u64] * p[2u64] + vp[14u64]
+    let cw = vp[3u64] * p[0u64] + vp[7u64] * p[1u64] + vp[11u64] * p[2u64] + vp[15u64]
+    if cw <= 0.00001f32 { return .None }
+    let sx = ((cx / cw) * 0.5f32 + 0.5f32) * width
+    let sy = (0.5f32 - (cy / cw) * 0.5f32) * height
+    .Some(Css2dLayout { x: sx, y: sy, width: 0.0f32, height: 0.0f32, depth: cz / cw })
+}
+
+/// Builds an SVG `<path d="...">` string from a polyline (P3-renderer-svg).
+pub fn svg_polyline(points: [[f32; 2]]) -> str {
+    let out = "".clone()
+    let i = 0u64
+    while i < points.len() {
+        let prefix = if i == 0u64 { "M" } else { " L" }
+        let x = int_str(points[i][0u64].to_i32())
+        let y = int_str(points[i][1u64].to_i32())
+        out = "${out}${prefix}${x},${y}"
+        i += 1u64
+    }
+    out
+}
+
+fn int_str(v: i32) -> str {
+    let out_str = "".clone()
+    let neg = v < 0i32
+    let n = if neg { -v } else { v }
+    let buf: Vec<u8> = Vec.new()
+    if n == 0i32 { buf.push(48u8) }
+    while n > 0i32 {
+        buf.push((48i32 + (n % 10i32)).to_u8())
+        n = n / 10i32
+    }
+    if neg { buf.push(45u8) }
+    let k = buf.len()
+    while k > 0u64 {
+        k -= 1u64
+        out_str = "${out_str}${std.text.from_scalar(buf[k].to_u32())}"
+    }
+    out_str
+}

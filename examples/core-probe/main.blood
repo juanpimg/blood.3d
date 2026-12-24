@@ -34,6 +34,14 @@ pub fn main() -> u8 {
     let st = blood3d.render.cpu.render_list(mut fb, list, scene, geos, mats, tex, cam,
         blood3d.render.cpu.SceneRenderOptions.new(), blood3d.render.cpu.SceneStats.new())
     if st.fragments == 0u64 { return 3u8 }
-    if fb.pixels()[0u64] == 0u8 { return 4u8 }
+    // The corner is background; verify that some pixel was actually shaded.
+    let px = fb.pixels()
+    let lit = 0u64
+    let i = 0u64
+    while i + 3u64 < px.len() {
+        if px[i] != 0u8 || px[i + 1u64] != 0u8 || px[i + 2u64] != 0u8 { lit += 1u64 }
+        i += 4u64
+    }
+    if lit == 0u64 { return 4u8 }
     0u8
 }

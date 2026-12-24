@@ -1,0 +1,105 @@
+namespace blood3d.render.gpu
+
+/// Bakes diffuse irradiance into per-vertex lightmap texels (P3-lighting-lightmapper).
+///
+/// `positions` and `normals` are packed XYZ; `lights` are packed
+/// `(dir_x, dir_y, dir_z, intensity)` quadruples, one per light.
+pub fn bake_lightmap(
+    positions: [f32], normals: [f32], lights: [f32], albedo: [f32; 3],
+) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(positions.len())
+    let v = 0u64
+    while v + 2u64 < positions.len() && v + 2u64 < normals.len() {
+        let r = 0.0f32; let g = 0.0f32; let b = 0.0f32
+        let l = 0u64
+        while l + 3u64 < lights.len() {
+            let ndl = normals[v] * lights[l] + normals[v + 1u64] * lights[l + 1u64]
+                + normals[v + 2u64] * lights[l + 2u64]
+            let k = if ndl > 0.0f32 { ndl * lights[l + 3u64] } else { 0.0f32 }
+            r += albedo[0u64] * k
+            g += albedo[1u64] * k
+            b += albedo[2u64] * k
+            l += 4u64
+        }
+        out.push(r); out.push(g); out.push(b)
+        v += 3u64
+    }
+    out
+}
+
+/// One Jacobi radiosity iteration: `radiance[i] = emit[i] + rho[i] * sum_j F[i,j]*radiance[j]`
+/// over a flat `n x n` form-factor matrix (P3-lighting-radiosity).
+pub fn radiosity_iteration(
+    form_factors: [f32], emit: [f32], reflectance: [f32], radiance: [f32],
+) -> Vec<f32> {
+    let n = emit.len()
+    let out: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let sum = 0.0f32
+        let j = 0u64
+        while j < n {
+            sum += form_factors[i * n + j] * radiance[j]
+            j += 1u64
+        }
+        out.push(emit[i] + reflectance[i] * sum)
+        i += 1u64
+    }
+    out
+}
+
+/// Traces a ray through a 3D density grid by fixed-step sampling, accumulating
+/// emission/occlusion (P3-lighting-vxgi). Returns `(accumulated, occluded)`.
+pub fn vxgi_trace(
+    grid: [f32], side: u32, origin: [f32; 3], dir: [f32; 3], steps: u32,
+) -> (f32, bool) {
+    let acc = 0.0f32
+    let occluded = false
+    let s = 0u32
+    while s < steps {
+        let t = s.to_f32() + 0.5f32
+        let x = origin[0u64] + dir[0u64] * t
+        let y = origin[1u64] + dir[1u64] * t
+        let z = origin[2u64] + dir[2u64] * t
+        let ix = x.to_i32()
+        let iy = y.to_i32()
+        let iz = z.to_i32()
+        if ix < 0 || iy < 0 || iz < 0
+            || ix.to_u32() >= side || iy.to_u32() >= side || iz.to_u32() >= side
+        { break }
+        let at = ((iz.to_u64() * side.to_u64() + iy.to_u64()) * side.to_u64())
+            + ix.to_u64()
+        if at < grid.len() {
+            let v = grid[at]
+            if v < 0.0f32 { occluded = true; break }
+            acc += v
+        }
+        s += 1u32
+    }
+    (acc, occluded)
+}
+
+/// Deterministic inclusive prefix sum (compute scan primitive,
+/// P3-misc-gpu-computation).
+pub fn compute_scan(values: [f32]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(values.len())
+    let acc = 0.0f32
+    let i = 0u64
+    while i < values.len() {
+        acc += values[i]
+        out.push(acc)
+        i += 1u64
+    }
+    out
+}
+
+/// Accumulates one unbiased sample into a progressive lightmap running mean
+/// (P3-misc-progressive-light-map). Returns the updated mean.
+pub fn progressive_sample(mean: [f32; 3], sample: [f32; 3], count: u32) -> [f32; 3] {
+    if count == 0u32 { return sample }
+    let n = count.to_f32()
+    let k = 1.0f32 / (n + 1.0f32)
+    [mean[0u64] + (sample[0u64] - mean[0u64]) * k,
+     mean[1u64] + (sample[1u64] - mean[1u64]) * k,
+     mean[2u64] + (sample[2u64] - mean[2u64]) * k]
+}

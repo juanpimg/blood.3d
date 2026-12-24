@@ -1,0 +1,29 @@
+namespace bindings.draco
+
+/// FFI surface a host links for Draco geometry compression (P3-libs-draco).
+@derive(Eq, Show)
+pub struct DracoBindingSpec {
+    /// Symbol that decodes a Draco bitstream into attributes.
+    pub decode_symbol: str
+    /// Symbol that encodes attributes into a Draco bitstream.
+    pub encode_symbol: str
+    /// Symbol that releases decoded/encoded buffers.
+    pub free_symbol: str
+    /// Highest bitstream version supported.
+    pub max_version: u32
+}
+
+/// The binding surface expected from the external Draco library.
+pub fn DracoBindingSpec.default() -> DracoBindingSpec {
+    DracoBindingSpec {
+        decode_symbol: "b3d_draco_decode",
+        encode_symbol: "b3d_draco_encode",
+        free_symbol: "b3d_draco_free",
+        max_version: 210u32,
+    }
+}
+
+/// True when `version` lies within the supported bitstream range.
+pub fn DracoBindingSpec.supports_version(s: DracoBindingSpec, version: u32) -> bool {
+    version >= 200u32 && version <= s.max_version
+}

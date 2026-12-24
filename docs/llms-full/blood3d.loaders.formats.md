@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 24 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 33 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/formats/ascii_extras.blood`
 
@@ -134,6 +134,65 @@ the compressed payload bytes and this function writes the `DRACO` header.
 
 Parses a minimal ASCII USDA file (`def Mesh`, `point3f[] points`,
 `int[] faceVertexIndices`) into `LoadedMesh` (P2-loader-usd).
+
+## `pkg/blood3d/loaders/formats/p3.blood`
+
+### `pub struct GcodeMove`
+
+One linear toolpath move parsed from G-code (P3-loader-vox-gcode).
+
+**Miembros:**
+
+- `e`: Extrusion distance E, 0 for travel moves.
+- `x`: Target X in mm.
+- `y`: Target Y in mm.
+- `z`: Target Z in mm.
+
+### `pub struct Mp4Box`
+
+One top-level ISO BMFF / MP4 box (P3-libs-demuxer-mp4).
+
+**Miembros:**
+
+- `kind`: Four-character box type.
+- `payload_start`: Byte offset of the box payload.
+- `size`: Total box size in bytes.
+- `start`: Byte offset of the box header.
+
+### `pub struct ZlibHeader`
+
+A zlib stream header (P3-libs-fflate).
+
+**Miembros:**
+
+- `has_dict`: True when a preset dictionary follows the header.
+- `method`: Compression method; `8` = DEFLATE.
+- `window`: Window size hint (`CMF & 0x0F`).
+
+### `pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }`
+
+Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header.
+Compressed Huffman blocks are refused with `B3D-0059` for an external codec.
+
+### `pub fn parse_gcode(text: str) -> Vec<GcodeMove>`
+
+Parses `G0`/`G1` moves from ASCII G-code, tracking absolute coordinates.
+
+### `pub fn parse_mp4_boxes(bytes: [u8]) -> Vec<Mp4Box> fails { FormatError }`
+
+Walks top-level MP4 boxes (`ftyp`, `moov`, `mdat`, ...).
+
+### `pub fn parse_vox_dimensions(bytes: [u8]) -> (u32, u32, u32) fails { FormatError }`
+
+Reads the three dimensions from a MagicaVoxel `.vox` header (P3-loader-vox-gcode).
+
+### `pub fn parse_zlib_header(bytes: [u8]) -> ZlibHeader fails { FormatError }`
+
+Parses the two-byte RFC 1950 zlib header, verifying the FCHECK checksum.
+
+### `pub fn sample_volume(voxels: [f32], side: u32, p: [f32; 3]) -> f32`
+
+Trilinearly samples a 3D scalar volume (P3-misc-volume).
 
 ## `pkg/blood3d/loaders/formats/ply.blood`
 

@@ -9,9 +9,9 @@ pasada al final del plan.
 
 | Hito / tarea | Dueño | Rama | Estado |
 |---|---|---|---|
-| Fase 1 · limpieza de artefactos y referencias | sesión actual | `main` | en curso |
-| `LD-02` (P0) | sesión actual | `main` | pendiente |
-| `T-02`, `T-06`, `LD-04`, `LD-09`, `R-03` (P1) | por asignar | — | pendiente |
-| 54 P2 + 46 P3 | por asignar | — | pendiente |
-| Calibración de 43 presupuestos | por asignar | — | pendiente |
-| Verificación única final | sesión actual | `main` | pendiente |
+| Fase 1 · limpieza de artefactos y referencias | sesión actual | `main` | hecho (`cf67602`) |
+| `LD-02` (P0) | sesión actual | `main` | hecho (`73be069`) |
+| `T-02`, `T-06`, `LD-04`, `LD-09`, `R-03` (P1) | sesión actual | `main` | hecho (`2ef0822`, `323ffdc`, `feb50f8`) |
+| 54 P2 + 46 P3 | sesión actual | `main` | hecho (318/318) |
+| Calibración de 43 presupuestos | pendiente de GPU real | — | 1 calibrado, resto provisional sin medición de hardware |
+| Verificación única final | sesión actual | `main` | hecho (786/786, no-gpu verde) |

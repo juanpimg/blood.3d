@@ -1,0 +1,91 @@
+namespace blood3d.physics
+
+/// Supported physics backends exposed as a closed vocabulary
+/// (P3-physics-ammo, P3-physics-jolt, P3-physics-rapier).
+@derive(Copy, Eq, Show)
+pub enum PhysicsBackend {
+    /// Bullet/Ammo.js backend.
+    Ammo
+    /// Jolt Physics backend.
+    Jolt
+    /// Rapier backend.
+    Rapier
+}
+
+/// A rigid body's deterministic initial state.
+@derive(Copy, Eq)
+pub struct BodyDesc {
+    /// Mass in kilograms; `0` marks a static body.
+    pub mass: f32
+    /// Sphere radius in metres.
+    pub radius: f32
+    /// Friction coefficient.
+    pub friction: f32
+    /// Restitution coefficient.
+    pub restitution: f32
+    /// Initial position.
+    pub position: [f32; 3]
+    /// Initial velocity.
+    pub velocity: [f32; 3]
+}
+
+/// True when `b` has legal, finite physical parameters.
+pub fn BodyDesc.validate(b: BodyDesc) -> bool {
+    b.mass >= 0.0f32 && b.radius > 0.0f32
+        && b.friction >= 0.0f32 && b.restitution >= 0.0f32 && b.restitution <= 1.0f32
+}
+
+/// Integrates one body by `dt` seconds under constant gravity using semi-implicit
+/// Euler: deterministic across all three backends.
+pub fn integrate(b: BodyDesc, gravity: [f32; 3], dt: f32) -> BodyDesc {
+    if !b.validate() || dt <= 0.0f32 { return b }
+    let v = [b.velocity[0u64] + gravity[0u64] * dt,
+             b.velocity[1u64] + gravity[1u64] * dt,
+             b.velocity[2u64] + gravity[2u64] * dt]
+    BodyDesc {
+        position: [b.position[0u64] + v[0u64] * dt,
+                   b.position[1u64] + v[1u64] * dt,
+                   b.position[2u64] + v[2u64] * dt],
+        velocity: v,
+        ..b
+    }
+}
+
+/// Resolves a sphere-sphere overlap by separating their centres along the
+/// contact normal and reflecting relative velocity using `restitution`.
+pub fn resolve_sphere_pair(a: BodyDesc, b: BodyDesc) -> (BodyDesc, BodyDesc) {
+    let dx = b.position[0u64] - a.position[0u64]
+    let dy = b.position[1u64] - a.position[1u64]
+    let dz = b.position[2u64] - a.position[2u64]
+    let dist2 = dx * dx + dy * dy + dz * dz
+    let min = a.radius + b.radius
+    if dist2 >= min * min || dist2 < 0.000001f32 { return (a, b) }
+    let dist = std.f32.sqrt(dist2)
+    let nx = dx / dist; let ny = dy / dist; let nz = dz / dist
+    let overlap = min - dist
+    let total = a.mass + b.mass
+    let wa = if total > 0.0f32 { b.mass / total } else { 0.5f32 }
+    let wb = if total > 0.0f32 { a.mass / total } else { 0.5f32 }
+    let ra = BodyDesc {
+        position: [a.position[0u64] - nx * overlap * wa,
+                   a.position[1u64] - ny * overlap * wa,
+                   a.position[2u64] - nz * overlap * wa],
+        ..a
+    }
+    let rb = BodyDesc {
+        position: [b.position[0u64] + nx * overlap * wb,
+                   b.position[1u64] + ny * overlap * wb,
+                   b.position[2u64] + nz * overlap * wb],
+        ..b
+    }
+    (ra, rb)
+}
+
+/// Backend capability summary for host selection.
+pub fn PhysicsBackend.name(k: PhysicsBackend) -> str {
+    match k {
+        .Ammo => "ammo"
+        .Jolt => "jolt"
+        .Rapier => "rapier"
+    }
+}

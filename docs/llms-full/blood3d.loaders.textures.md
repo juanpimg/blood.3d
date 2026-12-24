@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 36 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 42 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -276,3 +276,45 @@ Loads one encoded image according to its detected format.
 
 Png and Jpeg return `Encoded` untouched; Hdr, Tga and Ppm are decoded here;
 Exr, Ktx2 and Dds return `Compressed` with their parsed header metadata.
+
+## `pkg/blood3d/loaders/textures/p3.blood`
+
+### `pub struct TiffHeader`
+
+Parsed TIFF/UTIF IFD entry (P3-libs-utif / P3-loader-tiff).
+
+**Miembros:**
+
+- `entry_count`: Number of entries in the first IFD.
+- `ifd_offset`: Byte offset of the first image file directory.
+- `little_endian`: Little-endian `II` or big-endian `MM`.
+- `magic`: Four bytes per entry (`42`) or BigTIFF (`43`).
+
+### `pub struct ZstdFrameInfo`
+
+Parsed Zstandard frame header (P3-libs-zstddec). Skipping frames is
+supported by the host zstd library; the core only validates framing.
+
+**Miembros:**
+
+- `content_size`: Uncompressed content size; 0 when unknown.
+- `has_dictionary`: True when a dictionary ID is present.
+- `window_size`: Window size exponent and mantissa, in bytes.
+
+### `pub fn parse_ies_lm63(text: str) -> Vec<f32> fails { TextureError }`
+
+Parses an IES LM-63 photometric file's tilt angles and candela table
+(P3-loader-ies).
+
+### `pub fn parse_rgb_lut(text: str) -> Vec<f32> fails { TextureError }`
+
+Parses a 1D/3D RGB colour lookup table (P3-loader-lut).
+Returns the numeric tokens as `f32`.
+
+### `pub fn parse_tiff_header(bytes: [u8]) -> TiffHeader fails { TextureError }`
+
+Parses a classic TIFF header and its first IFD count (P3-loader-tiff).
+
+### `pub fn parse_zstd_frame(bytes: [u8]) -> ZstdFrameInfo fails { TextureError }`
+
+Parses a Zstandard frame magic (`0xFD2FB528` LE) and its header descriptor.

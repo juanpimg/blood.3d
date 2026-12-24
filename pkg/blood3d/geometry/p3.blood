@@ -1,0 +1,144 @@
+namespace blood3d.geometry
+
+/// Computes MikkTSpace-style tangent frames (packed `tx,ty,tz,handedness` per
+/// vertex) from positions, normals, UVs and triangle indices
+/// (P3-libs-mikktspace).
+pub fn compute_tangents(
+    positions: [f32], normals: [f32], uvs: [f32], indices: [u32],
+) -> Vec<f32> {
+    let nverts = positions.len() / 3u64
+    let tan: Vec<f32> = Vec.with_capacity(nverts * 3u64)
+    let bitan: Vec<f32> = Vec.with_capacity(nverts * 3u64)
+    let i = 0u64
+    while i < nverts * 3u64 { tan.push(0.0f32); bitan.push(0.0f32); i += 1u64 }
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let i0 = indices[t].to_u64() * 3u64
+        let i1 = indices[t + 1u64].to_u64() * 3u64
+        let i2 = indices[t + 2u64].to_u64() * 3u64
+        if i0 + 2u64 < positions.len() && i1 + 2u64 < positions.len()
+            && i2 + 2u64 < positions.len()
+            && i0 * 2u64 / 3u64 + 1u64 < uvs.len()
+            && i1 * 2u64 / 3u64 + 1u64 < uvs.len()
+            && i2 * 2u64 / 3u64 + 1u64 < uvs.len()
+        {
+            let u0 = i0 * 2u64 / 3u64
+            let u1 = i1 * 2u64 / 3u64
+            let u2 = i2 * 2u64 / 3u64
+            let e1 = [positions[i1] - positions[i0],
+                      positions[i1 + 1u64] - positions[i0 + 1u64],
+                      positions[i1 + 2u64] - positions[i0 + 2u64]]
+            let e2 = [positions[i2] - positions[i0],
+                      positions[i2 + 1u64] - positions[i0 + 1u64],
+                      positions[i2 + 2u64] - positions[i0 + 2u64]]
+            let du1 = uvs[u1] - uvs[u0]
+            let dv1 = uvs[u1 + 1u64] - uvs[u0 + 1u64]
+            let du2 = uvs[u2] - uvs[u0]
+            let dv2 = uvs[u2 + 1u64] - uvs[u0 + 1u64]
+            let det = du1 * dv2 - du2 * dv1
+            if det != 0.0f32 {
+                let inv = 1.0f32 / det
+                let sdir = [(e1[0u64] * dv2 - e2[0u64] * dv1) * inv,
+                            (e1[1u64] * dv2 - e2[1u64] * dv1) * inv,
+                            (e1[2u64] * dv2 - e2[2u64] * dv1) * inv]
+                let sbit = [(e2[0u64] * du1 - e1[0u64] * du2) * inv,
+                            (e2[1u64] * du1 - e1[1u64] * du2) * inv,
+                            (e2[2u64] * du1 - e1[2u64] * du2) * inv]
+                add3(mut tan, i0, sdir); add3(mut tan, i1, sdir); add3(mut tan, i2, sdir)
+                add3(mut bitan, i0, sbit); add3(mut bitan, i1, sbit); add3(mut bitan, i2, sbit)
+            }
+        }
+        t += 3u64
+    }
+    let out: Vec<f32> = Vec.with_capacity(nverts * 4u64)
+    let i = 0u64
+    while i < nverts {
+        let n = [normals[i * 3u64], normals[i * 3u64 + 1u64], normals[i * 3u64 + 2u64]]
+        let tvec = orthogonalize([tan[i * 3u64], tan[i * 3u64 + 1u64], tan[i * 3u64 + 2u64]], n)
+        let bvec = [bitan[i * 3u64], bitan[i * 3u64 + 1u64], bitan[i * 3u64 + 2u64]]
+        let handed = if dot3(cross3(n, tvec), bvec) < 0.0f32 { -1.0f32 } else { 1.0f32 }
+        out.push(tvec[0u64]); out.push(tvec[1u64]); out.push(tvec[2u64]); out.push(handed)
+        i += 1u64
+    }
+    out
+}
+
+fn add3(mut v: Vec<f32>, at: u64, d: [f32; 3]) {
+    v[at] += d[0u64]; v[at + 1u64] += d[1u64]; v[at + 2u64] += d[2u64]
+}
+
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1u64] * b[2u64] - a[2u64] * b[1u64],
+     a[2u64] * b[0u64] - a[0u64] * b[2u64],
+     a[0u64] * b[1u64] - a[1u64] * b[0u64]]
+}
+
+fn orthogonalize(t: [f32; 3], n: [f32; 3]) -> [f32; 3] {
+    let d = dot3(t, n)
+    let p = [t[0u64] - n[0u64] * d, t[1u64] - n[1u64] * d, t[2u64] - n[2u64] * d]
+    let l = std.f32.sqrt(dot3(p, p))
+    if l > 0.00001f32 { [p[0u64] / l, p[1u64] / l, p[2u64] / l] } else { [1.0f32, 0.0f32, 0.0f32] }
+}
+
+/// Splits a convex mesh into two halves by a plane, returning the indices of
+/// each side (P3-misc-convex-object-breaker).
+pub fn break_convex_plane(
+    positions: [f32], indices: [u32], normal: [f32; 3], offset: f32,
+) -> (Vec<u32>, Vec<u32>) {
+    let positive: Vec<u32> = Vec.new()
+    let negative: Vec<u32> = Vec.new()
+    let i = 0u64
+    while i + 2u64 < indices.len() {
+        let s = 0.0f32
+        let k = 0u64
+        while k < 3u64 {
+            let at = indices[i + k].to_u64() * 3u64
+            if at + 2u64 < positions.len() {
+                s += positions[at] * normal[0u64]
+                    + positions[at + 1u64] * normal[1u64]
+                    + positions[at + 2u64] * normal[2u64] - offset
+            }
+            k += 1u64
+        }
+        if s >= 0.0f32 { positive.push(indices[i]); positive.push(indices[i + 1u64]); positive.push(indices[i + 2u64]) }
+        else { negative.push(indices[i]); negative.push(indices[i + 1u64]); negative.push(indices[i + 2u64]) }
+        i += 3u64
+    }
+    (positive, negative)
+}
+
+/// Generates a closed roller-coaster track centreline (P3-misc-roller-coaster):
+/// a circle whose height oscillates with `hills` periods.
+pub fn roller_coaster_track(samples: u32, radius: f32, hills: u32) -> Vec<[f32; 3]> {
+    let out: Vec<[f32; 3]> = Vec.with_capacity(samples.to_u64())
+    let i = 0u32
+    while i < samples {
+        let a = (i.to_f32() / samples.to_f32()) * std.f32.PI * 2.0f32
+        let h = std.f32.sin(a * hills.to_f32()) * radius * 0.25f32
+        out.push([radius * std.f32.cos(a), radius * 0.4f32 + h, radius * std.f32.sin(a)])
+        i += 1u32
+    }
+    out
+}
+
+/// Paints a band of vertices along a tube parameter `u` (P3-misc-tube-painter),
+/// returning per-vertex RGB weights.
+pub fn tube_paint(vertex_count: u32, ring_count: u32, center_u: f32, width: f32)
+    -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(vertex_count.to_u64())
+    let rings = if ring_count == 0u32 { 1u32 } else { ring_count }
+    let per_ring = vertex_count / rings
+    let i = 0u32
+    while i < vertex_count {
+        let u = (i / per_ring).to_f32() / rings.to_f32()
+        let d = std.f32.abs(u - center_u)
+        let w = if d <= width { 1.0f32 - d / width } else { 0.0f32 }
+        out.push(w)
+        i += 1u32
+    }
+    out
+}

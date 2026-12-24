@@ -1,0 +1,19 @@
+namespace blood3d.host.web.dom
+
+test "P3-renderer-css2d: projects a world point through an identity-like view-projection" {
+    // Orthographic box [-1,1] with depth in [0,1] and identity view.
+    let vp = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+              0.0f32, 1.0f32, 0.0f32, 0.0f32,
+              0.0f32, 0.0f32, 0.5f32, 0.0f32,
+              0.0f32, 0.0f32, 0.5f32, 1.0f32]
+    let p = Css2dLayout.project(vp, [0.0f32, 0.0f32, 0.0f32], 640.0f32, 360.0f32) ?? return
+    assert std.f32.abs(p.x - 320.0f32) < 0.001f32
+    assert std.f32.abs(p.y - 180.0f32) < 0.001f32
+    assert Css2dLayout.project([0.0f32; 16], [0.0f32; 3], 640.0f32, 360.0f32) is .None
+}
+
+test "P3-renderer-svg: builds a polyline path" {
+    let d = svg_polyline([[0.0f32, 0.0f32], [10.0f32, 20.0f32]])
+    assert d == "M0,0 L10,20"
+    assert svg_polyline([]) == ""
+}

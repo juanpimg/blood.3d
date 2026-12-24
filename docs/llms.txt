@@ -16,6 +16,8 @@ Estado declarado en [`README.md`](../README.md): **milestone sin declarar en REA
 
 | Paquete | Capa | Target | Entry | Deps | Docs | Contexto |
 |---|---|---|---|---|---|---|
+| `bindings.basisu` | bindings | nativo | — | — | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) | [AGENTS.md](../pkg/bindings.basisu/AGENTS.md) |
+| `bindings.draco` | bindings | nativo | — | — | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) | [AGENTS.md](../pkg/bindings.draco/AGENTS.md) |
 | `blood3d.animation` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) | [AGENTS.md](../pkg/blood3d/animation/AGENTS.md) |
 | `blood3d.assets` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) | [AGENTS.md](../pkg/blood3d/assets/AGENTS.md) |
 | `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
@@ -33,6 +35,7 @@ Estado declarado en [`README.md`](../README.md): **milestone sin declarar en REA
 | `blood3d.loaders.gltf` | núcleo | nativo + wasm | — | blood3d.core, math | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) | [AGENTS.md](../pkg/blood3d/loaders/gltf/AGENTS.md) |
 | `blood3d.loaders.textures` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) | [AGENTS.md](../pkg/blood3d/loaders/textures/AGENTS.md) |
 | `blood3d.material` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, color | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) | [AGENTS.md](../pkg/blood3d/material/AGENTS.md) |
+| `blood3d.physics` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) | [AGENTS.md](../pkg/blood3d.physics/AGENTS.md) |
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
 | `blood3d.render.cpu` | núcleo | nativo + wasm | — | blood3d.render, blood3d.core | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
@@ -194,31 +197,34 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 
 | Paquete | Items `pub` documentados | Fichero |
 |---|---|---|
-| `blood3d.animation` | 52 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
+| `bindings.basisu` | 4 | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) |
+| `bindings.draco` | 3 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
+| `blood3d.animation` | 55 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
 | `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
 | `blood3d.bench` | 14 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 80 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
-| `blood3d.debug` | 43 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
-| `blood3d.geometry` | 224 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
+| `blood3d.debug` | 50 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
+| `blood3d.geometry` | 228 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
 | `blood3d.host.native` | 7 | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
 | `blood3d.host.web.audio` | 5 | [llms-full/blood3d.host.web.audio.md](llms-full/blood3d.host.web.audio.md) |
-| `blood3d.host.web.dom` | 8 | [llms-full/blood3d.host.web.dom.md](llms-full/blood3d.host.web.dom.md) |
+| `blood3d.host.web.dom` | 16 | [llms-full/blood3d.host.web.dom.md](llms-full/blood3d.host.web.dom.md) |
 | `blood3d.host.web.gl` | 24 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
-| `blood3d.host.web.xr` | 7 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
-| `blood3d.loaders.formats` | 24 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
+| `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
+| `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
 | `blood3d.loaders.gltf` | 73 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
-| `blood3d.loaders.textures` | 36 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
+| `blood3d.loaders.textures` | 42 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 84 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
+| `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
 | `blood3d.pick` | 23 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 114 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
 | `blood3d.render.cpu` | 214 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
-| `blood3d.render.gpu` | 101 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
+| `blood3d.render.gpu` | 106 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.render.post` | 42 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
-| `blood3d.resource` | 104 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
-| `blood3d.scene` | 333 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
-| `blood3d.shader` | 47 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
+| `blood3d.resource` | 107 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
+| `blood3d.scene` | 338 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
+| `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 74 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
@@ -234,4 +240,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1881 items `pub` documentados en 39 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1954 items `pub` documentados en 42 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
