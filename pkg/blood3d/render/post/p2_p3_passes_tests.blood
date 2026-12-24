@@ -1,0 +1,123 @@
+namespace blood3d.render.post
+
+fn solid_buffer(w: u32, h: u32, c: [f32; 4]) -> HdrBuffer {
+    let b: HdrBuffer = HdrBuffer.new(w, h)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w { b.set(x, y, c); x += 1u32 }
+        y += 1u32
+    }
+    b
+}
+
+test "P2-effects-anaglyph: left red and right cyan combine into one image" {
+    let l = solid_buffer(4u32, 4u32, [1.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let r = solid_buffer(4u32, 4u32, [0.0f32, 0.5f32, 0.25f32, 1.0f32])
+    let dst: HdrBuffer = HdrBuffer.new(4u32, 4u32)
+    anaglyph_pass(l, r, mut dst)
+    let p = dst.get_clamped(1i32, 1i32)
+    assert std.f32.abs(p[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(p[1u64] - 0.5f32) < 0.001f32
+    assert std.f32.abs(p[2u64] - 0.25f32) < 0.001f32
+}
+
+test "P2-effects-outline-stereo: marks only pixels whose disparity exceeds threshold" {
+    let l = [0.0f32; 16]
+    let r = [0.0f32; 16]
+    r[5u64] = 1.0f32
+    let dst = solid_buffer(4u32, 4u32, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    stereo_outline_pass(l, r, 4u32, 4u32, 0.2f32, mut dst)
+    assert dst.get_clamped(1i32, 1i32)[0u64] == 1.0f32
+    assert dst.get_clamped(0i32, 0i32)[0u64] == 0.0f32
+}
+
+test "P2-post-antialias: smooths a flat field and preserves a sharp edge" {
+    let flat = solid_buffer(8u32, 8u32, [0.5f32, 0.5f32, 0.5f32, 1.0f32])
+    let dst: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    edge_aa_pass(flat, mut dst, 0.5f32)
+    assert std.f32.abs(dst.get_clamped(3i32, 3i32)[0u64] - 0.5f32) < 0.001f32
+    let edge = solid_buffer(8u32, 8u32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let y = 0u32
+    while y < 8u32 {
+        edge.set(0u32, y, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+        y += 1u32
+    }
+    edge_aa_pass(edge, mut dst, 0.5f32)
+    assert dst.get_clamped(0i32, 3i32)[0u64] == 0.0f32
+}
+
+test "P3-shader-blur: a constant image stays constant after separable blur" {
+    let src = solid_buffer(8u32, 8u32, [0.4f32, 0.6f32, 0.8f32, 1.0f32])
+    let scratch: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    let dst: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    gaussian_blur_pass(src, mut scratch, mut dst, 2i32)
+    let p = dst.get_clamped(4i32, 4i32)
+    assert std.f32.abs(p[0u64] - 0.4f32) < 0.001f32
+    assert std.f32.abs(p[1u64] - 0.6f32) < 0.001f32
+}
+
+test "P2-post-bloom: below-threshold image is unchanged, above-threshold gains light" {
+    let dim = solid_buffer(8u32, 8u32, [0.2f32, 0.2f32, 0.2f32, 1.0f32])
+    let scratch: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    let dst: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    soft_bloom_pass(dim, mut scratch, mut dst, 0.5f32, 1i32, 0.5f32)
+    assert std.f32.abs(dst.get_clamped(4i32, 4i32)[0u64] - 0.2f32) < 0.001f32
+    let bright = solid_buffer(8u32, 8u32, [2.0f32, 2.0f32, 2.0f32, 1.0f32])
+    soft_bloom_pass(bright, mut scratch, mut dst, 0.5f32, 1i32, 0.25f32)
+    assert dst.get_clamped(4i32, 4i32)[0u64] > 2.0f32
+}
+
+test "P2-post-bokeh and P3-shader-bokeh: in-focus pixels are copied verbatim" {
+    let src = solid_buffer(8u32, 8u32, [0.7f32, 0.3f32, 0.1f32, 1.0f32])
+    let depth = [1.0f32; 64]
+    let dst: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    bokeh_pass(src, depth, mut dst, 1.0f32, 2.0f32, 2i32)
+    assert std.f32.abs(dst.get_clamped(4i32, 4i32)[0u64] - 0.7f32) < 0.001f32
+    let far = [10.0f32; 64]
+    bokeh_pass(src, far, mut dst, 1.0f32, 0.25f32, 2i32)
+    assert std.f32.abs(dst.get_clamped(4i32, 4i32)[0u64] - 0.7f32) < 0.001f32
+}
+
+test "P3-shader-convolution: identity kernel preserves the image" {
+    let src = solid_buffer(4u32, 4u32, [0.3f32, 0.6f32, 0.9f32, 1.0f32])
+    let dst: HdrBuffer = HdrBuffer.new(4u32, 4u32)
+    let id = [0.0f32, 0.0f32, 0.0f32,
+              0.0f32, 1.0f32, 0.0f32,
+              0.0f32, 0.0f32, 0.0f32]
+    convolution_pass(src, mut dst, id)
+    assert std.f32.abs(dst.get_clamped(1i32, 1i32)[1u64] - 0.6f32) < 0.001f32
+}
+
+test "P3-shader-copy-output: exposure clamps highlights into [0, 1]" {
+    let src = solid_buffer(4u32, 4u32, [2.0f32, 0.25f32, 0.0f32, 1.0f32])
+    let dst: HdrBuffer = HdrBuffer.new(4u32, 4u32)
+    copy_output_pass(src, mut dst, 1.0f32)
+    let p = dst.get_clamped(1i32, 1i32)
+    assert p[0u64] == 1.0f32
+    assert std.f32.abs(p[1u64] - 0.25f32) < 0.001f32
+}
+
+test "P3-shader-halftone: black gives no dots, white fills the cell centre" {
+    let black = solid_buffer(8u32, 8u32, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let white = solid_buffer(8u32, 8u32, [1.0f32, 1.0f32, 1.0f32, 1.0f32])
+    let dst: HdrBuffer = HdrBuffer.new(8u32, 8u32)
+    halftone_pass(black, mut dst, 4u32)
+    assert dst.get_clamped(1i32, 1i32)[0u64] == 0.0f32
+    halftone_pass(white, mut dst, 4u32)
+    assert dst.get_clamped(1i32, 1i32)[0u64] == 1.0f32
+}
+
+test "P3-shader-tilt-shift: focus band stays sharp, edges are blurred" {
+    let src = solid_buffer(16u32, 16u32, [0.5f32, 0.5f32, 0.5f32, 1.0f32])
+    let y = 0u32
+    while y < 16u32 {
+        src.set(7u32, y, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+        y += 1u32
+    }
+    let scratch: HdrBuffer = HdrBuffer.new(16u32, 16u32)
+    let dst: HdrBuffer = HdrBuffer.new(16u32, 16u32)
+    tilt_shift_pass(src, mut scratch, mut dst, 8.0f32, 2.0f32, 2i32)
+    assert dst.get_clamped(7i32, 8i32)[0u64] == 0.0f32
+    assert dst.get_clamped(7i32, 0i32)[0u64] > 0.0f32
+}

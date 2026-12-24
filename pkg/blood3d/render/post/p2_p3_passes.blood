@@ -1,0 +1,302 @@
+namespace blood3d.render.post
+
+/// Anaglyph stereo encoding: left eye to red, right eye to cyan (P2-effects-anaglyph).
+pub fn anaglyph_pass(left: HdrBuffer, right: HdrBuffer, mut dst: HdrBuffer) {
+    let w = if dst.width < left.width { dst.width } else { left.width }
+    let h = if dst.height < left.height { dst.height } else { left.height }
+    let w = if w < right.width { w } else { right.width }
+    let h = if h < right.height { h } else { right.height }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let l = left.get_clamped(x.to_i32(), y.to_i32())
+            let r = right.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [l[0u64], r[1u64], r[2u64], 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Edge outline over a stereo depth pair (P2-effects-outline-stereo).
+pub fn stereo_outline_pass(
+    left_depth: [f32], right_depth: [f32], width: u32, height: u32,
+    threshold: f32, mut dst: HdrBuffer,
+) {
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let i = (y * width + x).to_u64()
+            let l = left_depth[i]
+            let r = right_depth[i]
+            let edge = std.f32.abs(l - r) > threshold
+            let base = dst.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, if edge { [1.0f32, 1.0f32, 1.0f32, 1.0f32] } else { base })
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Edge-directed antialias blend (P2-post-antialias): smooths only across
+/// low-contrast neighbours so silhouettes stay sharp.
+pub fn edge_aa_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            let l = src.get_clamped(x.to_i32() - 1, y.to_i32())
+            let r = src.get_clamped(x.to_i32() + 1, y.to_i32())
+            let u = src.get_clamped(x.to_i32(), y.to_i32() - 1)
+            let d = src.get_clamped(x.to_i32(), y.to_i32() + 1)
+            let avg = average4(l, r, u, d)
+            let contrast = std.f32.abs(c[0u64] - avg[0u64])
+                + std.f32.abs(c[1u64] - avg[1u64])
+                + std.f32.abs(c[2u64] - avg[2u64])
+            let t = if contrast < 0.25f32 { strength } else { 0.0f32 }
+            dst.set(x, y, mix4(c, avg, t))
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Separable Gaussian blur (P3-shader-blur) in two passes.
+pub fn gaussian_blur_pass(
+    src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, radius: i32,
+) {
+    horizontal_blur(src, mut scratch, radius)
+    vertical_blur(scratch, mut dst, radius)
+}
+
+fn horizontal_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let acc = [0.0f32; 4]
+            let mut_total = 0.0f32
+            let k = -radius
+            while k <= radius {
+                let w = gaussian_weight(k, radius)
+                let p = src.get_clamped(x.to_i32() + k, y.to_i32())
+                acc[0u64] += p[0u64] * w
+                acc[1u64] += p[1u64] * w
+                acc[2u64] += p[2u64] * w
+                mut_total += w
+                k += 1
+            }
+            dst.set(x, y, [acc[0u64] / mut_total, acc[1u64] / mut_total,
+                           acc[2u64] / mut_total, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+fn vertical_blur(src: HdrBuffer, mut dst: HdrBuffer, radius: i32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let acc = [0.0f32; 4]
+            let mut_total = 0.0f32
+            let k = -radius
+            while k <= radius {
+                let w = gaussian_weight(k, radius)
+                let p = src.get_clamped(x.to_i32(), y.to_i32() + k)
+                acc[0u64] += p[0u64] * w
+                acc[1u64] += p[1u64] * w
+                acc[2u64] += p[2u64] * w
+                mut_total += w
+                k += 1
+            }
+            dst.set(x, y, [acc[0u64] / mut_total, acc[1u64] / mut_total,
+                           acc[2u64] / mut_total, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+fn gaussian_weight(k: i32, radius: i32) -> f32 {
+    let sigma = (radius.to_f32() / 2.0f32) + 0.5f32
+    let x = k.to_f32() / sigma
+    std.f32.exp(-0.5f32 * x * x)
+}
+
+/// Thresholded separable bloom (P2-post-bloom).
+pub fn soft_bloom_pass(
+    src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
+    threshold: f32, radius: i32, strength: f32,
+) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            let lum = c[0u64] * 0.2126f32 + c[1u64] * 0.7152f32 + c[2u64] * 0.0722f32
+            let k = if lum > threshold { (lum - threshold) / lum } else { 0.0f32 }
+            scratch.set(x, y, [c[0u64] * k, c[1u64] * k, c[2u64] * k, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let tmp: HdrBuffer = HdrBuffer.new(src.width, src.height)
+    let blurred: HdrBuffer = HdrBuffer.new(src.width, src.height)
+    gaussian_blur_pass(scratch, mut tmp, mut blurred, radius)
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            let b = blurred.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [c[0u64] + b[0u64] * strength,
+                           c[1u64] + b[1u64] * strength,
+                           c[2u64] + b[2u64] * strength, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Depth-of-field bokeh weighted by circle-of-confusion (P2-post-bokeh).
+pub fn bokeh_pass(
+    src: HdrBuffer, depth: [f32], mut dst: HdrBuffer, focus: f32,
+    aperture: f32, radius: i32,
+) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let i = (y * src.width + x).to_u64()
+            let coc = if i < depth.len() {
+                let d = std.f32.abs(depth[i] - focus) * aperture
+                let r = d.to_i32()
+                if r > radius { radius } else { r }
+            } else { 0 }
+            if coc <= 0 {
+                dst.set(x, y, src.get_clamped(x.to_i32(), y.to_i32()))
+            } else {
+                let acc = [0.0f32; 4]
+                let total = 0.0f32
+                let dy = -coc
+                while dy <= coc {
+                    let dx = -coc
+                    while dx <= coc {
+                        if dx * dx + dy * dy <= coc * coc {
+                            let p = src.get_clamped(x.to_i32() + dx, y.to_i32() + dy)
+                            acc[0u64] += p[0u64]; acc[1u64] += p[1u64]
+                            acc[2u64] += p[2u64]; total += 1.0f32
+                        }
+                        dx += 1
+                    }
+                    dy += 1
+                }
+                dst.set(x, y, [acc[0u64] / total, acc[1u64] / total,
+                               acc[2u64] / total, 1.0f32])
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// 3x3 convolution with a caller-provided kernel (P3-shader-convolution).
+pub fn convolution_pass(src: HdrBuffer, mut dst: HdrBuffer, kernel: [f32; 9]) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let acc = [0.0f32; 4]
+            let k = 0u64
+            while k < 9u64 {
+                let dx = (k % 3u64).to_i32() - 1
+                let dy = (k / 3u64).to_i32() - 1
+                let p = src.get_clamped(x.to_i32() + dx, y.to_i32() + dy)
+                acc[0u64] += p[0u64] * kernel[k]
+                acc[1u64] += p[1u64] * kernel[k]
+                acc[2u64] += p[2u64] * kernel[k]
+                k += 1u64
+            }
+            dst.set(x, y, [acc[0u64], acc[1u64], acc[2u64], 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Copies the source into the destination with exposure and sRGB-like encode
+/// (P3-shader-copy-output).
+pub fn copy_output_pass(src: HdrBuffer, mut dst: HdrBuffer, exposure: f32) {
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [clamp01(c[0u64] * exposure),
+                           clamp01(c[1u64] * exposure),
+                           clamp01(c[2u64] * exposure), 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Ordered dot halftone screen (P3-shader-halftone).
+pub fn halftone_pass(src: HdrBuffer, mut dst: HdrBuffer, cell: u32) {
+    let c = if cell < 2u32 { 2u32 } else { cell }
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let lum = clamp01(p[0u64] * 0.2126f32 + p[1u64] * 0.7152f32 + p[2u64] * 0.0722f32)
+            let dx = (x % c).to_f32() + 0.5f32
+            let dy = (y % c).to_f32() + 0.5f32
+            let radius = c.to_f32() * 0.5f32
+            let d = std.f32.sqrt((dx - radius) * (dx - radius) + (dy - radius) * (dy - radius))
+            let on = if d <= radius * std.f32.sqrt(lum) { 1.0f32 } else { 0.0f32 }
+            dst.set(x, y, [on, on, on, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Tilt-shift: sharp in a horizontal band, blurred towards the edges (P3-shader-tilt-shift).
+pub fn tilt_shift_pass(
+    src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer,
+    focus_y: f32, band: f32, radius: i32,
+) {
+    horizontal_blur(src, mut scratch, radius)
+    let y = 0u32
+    while y < src.height {
+        let x = 0u32
+        while x < src.width {
+            let t = clamp01((std.f32.abs(y.to_f32() - focus_y) - band) / band)
+            let sharp = src.get_clamped(x.to_i32(), y.to_i32())
+            let blur = scratch.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, mix4(sharp, blur, t))
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+fn average4(a: [f32; 4], b: [f32; 4], c: [f32; 4], d: [f32; 4]) -> [f32; 4] {
+    [(a[0u64] + b[0u64] + c[0u64] + d[0u64]) * 0.25f32,
+     (a[1u64] + b[1u64] + c[1u64] + d[1u64]) * 0.25f32,
+     (a[2u64] + b[2u64] + c[2u64] + d[2u64]) * 0.25f32, 1.0f32]
+}
+
+fn mix4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    [a[0u64] + (b[0u64] - a[0u64]) * t,
+     a[1u64] + (b[1u64] - a[1u64]) * t,
+     a[2u64] + (b[2u64] - a[2u64]) * t, 1.0f32]
+}
+
+fn clamp01(v: f32) -> f32 { if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v } }

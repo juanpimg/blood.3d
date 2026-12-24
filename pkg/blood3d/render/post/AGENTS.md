@@ -24,3 +24,6 @@ Cadena de post-proceso declarativa sobre `blood3d.render.gpu.PassGraph` (M8).
 export PATH="$HOME/.blood/bin:$PATH"
 blood test pkg/blood3d/render/post
 ```
+
+- `p2_p3_passes.blood`: anaglyph, outline stereo, edge AA, bloom, bokeh,
+  blur, convolution, copy output, halftone y tilt-shift (11 familias P2/P3).
