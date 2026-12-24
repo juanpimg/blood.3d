@@ -15,3 +15,4 @@ blood3d.controls	núcleo	nativo + wasm	math
 blood3d.shader	núcleo	nativo + wasm	std, shader
 data_smoke	app	nativo	blood3d.core, resource, geometry, material
 geometry_gallery	app	nativo	blood3d.core, geometry
+scene_render	app	nativo	blood3d.*, math, image

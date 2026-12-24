@@ -1,0 +1,85 @@
+namespace blood3d.render.cpu
+
+/// A lit, neutral surface for the shading tests: normal along +z, white.
+fn lit_surface(normal_z: f32) -> Surface {
+    Surface {
+        normal: [0.0f32, 0.0f32, normal_z],
+        uv: [0.0f32, 0.0f32],
+        color: [1.0f32, 1.0f32, 1.0f32],
+        depth: 0.5f32,
+    }
+}
+
+/// A grey dielectric material with `shading`.
+fn grey(shading: blood3d.material.ShadingModel) -> ShadeMaterial {
+    ShadeMaterial {
+        shading: shading,
+        base_color: [0.5f32, 0.5f32, 0.5f32],
+        emissive: [0.0f32, 0.0f32, 0.0f32],
+        roughness: 0.5f32,
+        metalness: 0.0f32,
+        opacity: 1.0f32,
+        point_size: 1.0f32,
+        vertex_colors: false,
+    }
+}
+
+/// A light pointing at the surface (+z) plus a small ambient term.
+fn front_light() -> Lighting {
+    Lighting {
+        light: DirLight {
+            direction: [0.0f32, 0.0f32, 1.0f32],
+            color: [1.0f32, 1.0f32, 1.0f32],
+            intensity: 1.0f32,
+        },
+        ambient: [0.1f32, 0.1f32, 0.1f32],
+    }
+}
+
+test "shading: pbr with a face turned away from the light still shows ambient" {
+    // The normal points away from the light, so N·L is 0 and the diffuse light
+    // term vanishes. Ambient must remain, or the surface renders pure black.
+    let out = shade_surface(lit_surface(-1.0f32), grey(blood3d.material.ShadingModel.Pbr), front_light())
+    assert out[0] > 0.0f32
+    assert out[0] < 0.2f32
+    assert out[0] == out[1]
+}
+
+test "shading: pbr highlights the face turned to the light" {
+    let lit = shade_surface(lit_surface(1.0f32), grey(blood3d.material.ShadingModel.Pbr), front_light())
+    let unlit = shade_surface(lit_surface(-1.0f32), grey(blood3d.material.ShadingModel.Pbr), front_light())
+    assert lit[0] > unlit[0]
+    assert lit[0] > 0.4f32
+}
+
+test "shading: lambert and pbr agree on the shadow side" {
+    let l = shade_surface(lit_surface(-1.0f32), grey(blood3d.material.ShadingModel.Lambert), front_light())
+    let p = shade_surface(lit_surface(-1.0f32), grey(blood3d.material.ShadingModel.Pbr), front_light())
+    // Both fall back to base * ambient when N·L is zero.
+    assert l[0] > 0.0f32
+    assert p[0] > 0.0f32
+    assert std.f32.abs(l[0] - p[0]) < 0.01f32
+}
+
+test "shading: unlit ignores the lighting entirely" {
+    let a = shade_surface(lit_surface(1.0f32), grey(blood3d.material.ShadingModel.Unlit), front_light())
+    let dark = front_light()
+    dark.light.intensity = 0.0f32
+    dark.ambient = [0.0f32, 0.0f32, 0.0f32]
+    let b = shade_surface(lit_surface(1.0f32), grey(blood3d.material.ShadingModel.Unlit), dark)
+    assert a == b
+    assert a[0] == 0.5f32
+}
+
+test "shading: every output channel stays in [0, 1] under a bright light" {
+    let hot = front_light()
+    hot.light.intensity = 100.0f32
+    for model in 0..blood3d.material.ShadingModel.count() {
+        let m = blood3d.material.ShadingModel.from_index(model) ?? blood3d.material.ShadingModel.Unlit
+        let out = shade_surface(lit_surface(1.0f32), grey(m), hot)
+        assert out[0] >= 0.0f32
+        assert out[0] <= 1.0f32
+        assert out[1] <= 1.0f32
+        assert out[2] <= 1.0f32
+    }
+}

@@ -193,7 +193,14 @@ pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32
             let radiance = scale3(lighting.light.color, lighting.light.intensity)
             let spec = ggx_specular(n, l, v, ndl, ndv, mat.roughness, mat.metalness)
             let kd = [1.0f32 - mat.metalness, 1.0f32 - mat.metalness, 1.0f32 - mat.metalness]
-            let diffuse = mul3(mul3(base, kd), scale3(radiance, ndl))
+            // Ambient is the only term a face turned away from the light sees:
+            // without it the shadow side of a PBR surface is pure black, which
+            // is both wrong and unreadable.
+            let diffuse = [
+                base[0] * kd[0] * (lighting.ambient[0] + ndl * radiance[0])
+                base[1] * kd[1] * (lighting.ambient[1] + ndl * radiance[1])
+                base[2] * kd[2] * (lighting.ambient[2] + ndl * radiance[2])
+            ]
             let lit = [
                 diffuse[0] + spec * radiance[0] + mat.emissive[0]
                 diffuse[1] + spec * radiance[1] + mat.emissive[1]

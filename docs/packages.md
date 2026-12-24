@@ -21,4 +21,5 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | verify |
 | data_smoke | examples/data-smoke | app | nativo | blood3d.core, resource, geometry, material | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | blood3d.core, geometry | blood3d.core, blood3d.geometry, math | — |
+| scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |

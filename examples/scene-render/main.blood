@@ -1,0 +1,118 @@
+namespace scene_render
+
+/// Renders a small lit scene into a PNG, entirely in software.
+///
+/// This is the project's first end-to-end artifact: geometry built from
+/// primitives, materials, a camera, a light, a sorted render list and a PNG on
+/// disk — no GPU, no window, no host beyond the file system.
+///
+/// Usage: `blood run scene_render.main -- [out.png] [width] [height]`
+///
+/// Returns 0 when the PNG was written, or the number of the failing step.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return run() }
+}
+
+/// Parses an unsigned dimension, or `fallback` when absent or out of range.
+fn dim(s: Option<str>, fallback: u32) -> u32 {
+    if s is .Some(text) {
+        let parsed = std.num.parse_u64(text) ?? 0u64
+        if parsed >= 16u64 && parsed <= 4096u64 { parsed.to_u32() } else { fallback }
+    } else {
+        fallback
+    }
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let args = std.os.args()
+    let out_path = if args.len() > 0u64 { args[0] } else { "canonical.png" }
+    let width = dim(args.get_cloned(1u64), 640u32)
+    let height = dim(args.get_cloned(2u64), 360u32)
+
+    // 1. Framebuffer with a dark blue clear.
+    let fb = blood3d.render.cpu.Framebuffer.new(width, height) ?? return 1u8
+    fb.clear([0.05f32, 0.06f32, 0.09f32, 1.0f32], 1.0f32)
+
+    // 2. Geometry: a unit cube and a floor plane.
+    let cube = blood3d.geometry.box(math.Vec3.new(1.0f32, 1.0f32, 1.0f32), 1u32, 1u32, 1u32)
+    let floor = blood3d.geometry.plane(12.0f32, 12.0f32, 1u32, 1u32)
+
+    // 3. Materials.
+    let orange = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr,
+        color: blood3d.material.Color.linear(0.85f32, 0.35f32, 0.12f32),
+        roughness: 0.5f32,
+        metalness: 0.0f32,
+    }
+    let grey = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr,
+        color: blood3d.material.Color.linear(0.16f32, 0.17f32, 0.19f32),
+        roughness: 0.7f32,
+    }
+
+    // 4. Scene nodes.
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let cube_node = blood3d.scene.Scene.add_mesh(mut scene, root, "cube",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs.from_translation(
+            math.Vec3.new(0.0f32, 0.9f32, 0.0f32)) }) ?? return 4u8
+    let floor_node = blood3d.scene.Scene.add_mesh(mut scene, root, "floor",
+        blood3d.scene.NodeDesc { local: blood3d.scene.Trs {
+            translation: math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+            rotation: math.Quat.from_rotation_x(std.f32.PI / 2.0),
+            scale: math.Vec3.ONE,
+        } }) ?? return 4u8
+
+    // 5. Stores.
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let cube_geo = blood3d.geometry.GeometryStore.insert(mut geometries, cube)
+    let floor_geo = blood3d.geometry.GeometryStore.insert(mut geometries, floor)
+    let materials = blood3d.material.MaterialStore.new()
+    let orange_mat = blood3d.material.MaterialStore.insert(mut materials, orange)
+    let grey_mat = blood3d.material.MaterialStore.insert(mut materials, grey)
+
+    // 6. Camera.
+    let cam = blood3d.render.cpu.SceneCamera.perspective(
+        0.8f32, width.to_f32() / height.to_f32(), 0.1f32, 100.0f32,
+        [4.5f32, 3.4f32, 5.5f32], [0.0f32, 0.7f32, 0.0f32])
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+
+    // 7. Which node draws which geometry and material.
+    let draws = blood3d.render.cpu.SceneDraws.new()
+    draws.bind(cube_node, cube_geo, orange_mat)
+    draws.bind(floor_node, floor_geo, grey_mat)
+
+    // 8. Render list, culled against the camera.
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = blood3d.render.cpu.build_scene_list(
+        mut list, scene, draws, geometries, materials, cam,
+        blood3d.render.cpu.ListOptions {})
+
+    // 9. Render.
+    let textures = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(64u64 * 1024u64 * 1024u64))
+    let stats = blood3d.render.cpu.render_list(mut fb, list, scene,
+        geometries, materials, textures, cam,
+        blood3d.render.cpu.SceneRenderOptions {
+            lighting: blood3d.render.cpu.Lighting {
+                light: blood3d.render.cpu.DirLight {
+                    direction: [0.25f32, 0.45f32, 0.85f32],
+                    color: [1.0f32, 1.0f32, 1.0f32],
+                    intensity: 1.0f32,
+                },
+                ambient: [0.10f32, 0.11f32, 0.14f32],
+            },
+            sampler: blood3d.render.cpu.SamplerState.linear(),
+            default_cull: blood3d.material.Cull.Back,
+            winding: blood3d.render.cpu.Winding.Ccw,
+        },
+        blood3d.render.cpu.SceneStats.new())
+
+    // 10. Write the PNG.
+    let img = image.Image { w: width, h: height, pixels: fb.pixels().to_vec() }
+    let png = image.png_encode(img) ?? return 10u8
+    std.sys.Fs.write(out_path, png) ?? return 11u8
+
+    std.sys.Stdio.eprintln(
+        "scene-render: ${width}x${height} draws=${stats.draws} prims=${stats.primitives} frags=${stats.fragments} -> ${out_path}")
+    0u8
+}
