@@ -1,0 +1,43 @@
+namespace blood3d.render.cpu
+
+/// Applies an ambient occlusion map sample to indirect diffuse irradiance
+/// (mirrors three.js `aomap_fragment`).
+pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3] {
+    let s = if !(ao_sample > 0.0f32) { 0.0f32 } else if ao_sample > 1.0f32 { 1.0f32 } else { ao_sample }
+    let k = if !(ao_intensity > 0.0f32) { 0.0f32 } else { ao_intensity }
+    let factor = (s - 1.0f32) * k + 1.0f32
+    let ao = if factor < 0.0f32 { 0.0f32 } else { factor }
+    [indirect_diffuse[0] * ao, indirect_diffuse[1] * ao, indirect_diffuse[2] * ao]
+}
+
+/// Projects a view-space unit normal onto spherical matcap UV coordinates in `[0, 1]`
+/// (mirrors three.js `MeshMatcapMaterial`).
+pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2] {
+    let n = normalize3(view_normal)
+    [n[0] * 0.49f32 + 0.5f32, n[1] * 0.49f32 + 0.5f32]
+}
+
+/// Evaluates a procedural matcap shading response (`MeshMatcapMaterial`).
+pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4] {
+    let n = normalize3(view_normal)
+    let lit = max0(n[2])
+    let rim = mathdet.pow(1.0f32 - lit, 2.0f32) * 0.35f32
+    let tone = lit * 0.85f32 + 0.15f32 + rim
+    let r = tint[0] * tone
+    let g = tint[1] * tone
+    let b = tint[2] * tone
+    [
+        if r > 1.0f32 { 1.0f32 } else { r },
+        if g > 1.0f32 { 1.0f32 } else { g },
+        if b > 1.0f32 { 1.0f32 } else { b },
+        if opacity < 0.0f32 { 0.0f32 } else if opacity > 1.0f32 { 1.0f32 } else { opacity },
+    ]
+}
+
+/// Evaluates shadow-catcher shading (`Mesh` with `ShadowMaterial`):
+/// fully transparent where lit, colored alpha `(1 - visibility) * opacity` where shadowed.
+pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4] {
+    let v = if !(shadow_visibility > 0.0f32) { 0.0f32 } else if shadow_visibility > 1.0f32 { 1.0f32 } else { shadow_visibility }
+    let op = if !(opacity > 0.0f32) { 0.0f32 } else if opacity > 1.0f32 { 1.0f32 } else { opacity }
+    [color[0], color[1], color[2], (1.0f32 - v) * op]
+}

@@ -1,0 +1,26 @@
+namespace blood3d.render.cpu
+
+test "m9: apply_ao_map scales indirect diffuse by AO sample and intensity" {
+    let d = [1.0f32, 0.5f32, 0.25f32]
+    let full = apply_ao_map(d, 1.0f32, 1.0f32)
+    assert std.f32.abs(full[0] - 1.0f32) < 1.0e-5f32
+    let half = apply_ao_map(d, 0.0f32, 0.5f32)
+    assert std.f32.abs(half[0] - 0.5f32) < 1.0e-5f32
+    let zero = apply_ao_map(d, 0.0f32, 1.0f32)
+    assert zero[0] == 0.0f32
+}
+
+test "m9: matcap_uv, shade_matcap and shade_shadow_material" {
+    let uv = matcap_uv([0.0f32, 0.0f32, 1.0f32])
+    assert std.f32.abs(uv[0] - 0.5f32) < 1.0e-5f32
+    assert std.f32.abs(uv[1] - 0.5f32) < 1.0e-5f32
+
+    let mc = shade_matcap([0.0f32, 0.0f32, 1.0f32], [1.0f32, 0.5f32, 0.25f32], 1.0f32)
+    assert std.f32.abs(mc[0] - 1.0f32) < 1.0e-5f32
+    assert mc[3] == 1.0f32
+
+    let lit = shade_shadow_material(1.0f32, [0.0f32; 3], 0.5f32)
+    assert lit[3] == 0.0f32
+    let sh = shade_shadow_material(0.0f32, [0.0f32; 3], 0.5f32)
+    assert std.f32.abs(sh[3] - 0.5f32) < 1.0e-5f32
+}
