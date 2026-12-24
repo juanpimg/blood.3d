@@ -1,0 +1,242 @@
+namespace blood3d.geometry
+
+/// Computes the signed area of a 2D simple polygon (positive = CCW).
+pub fn polygon_signed_area(points: [[f32; 2]]) -> f32 {
+    let n = points.len()
+    if n < 3u64 { return 0.0f32 }
+    let sum = 0.0f32
+    let i = 0u64
+    while i < n {
+        let j = (i + 1u64) % n
+        sum += points[i][0] * points[j][1] - points[j][0] * points[i][1]
+        i += 1u64
+    }
+    sum * 0.5f32
+}
+
+fn cross2d(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+fn point_in_tri2d(p: [f32; 2], a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> bool {
+    let c1 = cross2d(a, b, p)
+    let c2 = cross2d(b, c, p)
+    let c3 = cross2d(c, a, p)
+    c1 >= -1.0e-6f32 && c2 >= -1.0e-6f32 && c3 >= -1.0e-6f32
+}
+
+/// Triangulates a simple 2D polygon using deterministic ear clipping (`Earcut`).
+///
+/// Handles both convex and concave polygons regardless of input winding,
+/// returning triangle index triples into `points`.
+pub fn earcut_polygon(points: [[f32; 2]]) -> Vec<u32> {
+    let n = points.len()
+    let out: Vec<u32> = Vec.new()
+    if n < 3u64 { return out }
+    let ring: Vec<u32> = Vec.with_capacity(n)
+    if polygon_signed_area(points) >= 0.0f32 {
+        let i = 0u64
+        while i < n { ring.push(i.to_u32()); i += 1u64 }
+    } else {
+        let i = n
+        while i > 0u64 { i -= 1u64; ring.push(i.to_u32()) }
+    }
+
+    let guard = n * n + 1u64
+    let step = 0u64
+    while ring.len() > 3u64 && step < guard {
+        step += 1u64
+        let len = ring.len()
+        let clipped = false
+        let i = 0u64
+        while i < len {
+            let prev = ring[(i + len - 1u64) % len]
+            let curr = ring[i]
+            let next = ring[(i + 1u64) % len]
+            let a = points[prev.to_u64()]
+            let b = points[curr.to_u64()]
+            let c = points[next.to_u64()]
+            if cross2d(a, b, c) > 1.0e-6f32 {
+                let empty = true
+                let j = 0u64
+                while j < len {
+                    let k = ring[j]
+                    if k != prev && k != curr && k != next {
+                        if point_in_tri2d(points[k.to_u64()], a, b, c) {
+                            empty = false
+                            break
+                        }
+                    }
+                    j += 1u64
+                }
+                if empty {
+                    out.push(prev)
+                    out.push(curr)
+                    out.push(next)
+                    // Shift left to remove `i`.
+                    let m = i
+                    while m + 1u64 < len {
+                        ring[m] = ring[m + 1u64]
+                        m += 1u64
+                    }
+                    let _ = ring.pop() ?? 0u32
+                    clipped = true
+                    break
+                }
+            }
+            i += 1u64
+        }
+        if !clipped { break }
+    }
+    if ring.len() == 3u64 {
+        out.push(ring[0u64])
+        out.push(ring[1u64])
+        out.push(ring[2u64])
+    }
+    out
+}
+
+fn pos_norm_layout() -> VertexLayout fails { GeometryError } {
+    let l = VertexLayout.new(24u32)
+    l.push(VertexAttribute { semantic: Semantic.Position, format: VertexFormat.F32x3, offset: 0u32, shader_location: 0u32 })?
+    l.push(VertexAttribute { semantic: Semantic.Normal, format: VertexFormat.F32x3, offset: 12u32, shader_location: 1u32 })?
+    l
+}
+
+fn push_pos_norm(mut g: Geometry, p: [f32; 3], n: [f32; 3]) fails { GeometryError } {
+    let v = [0u8; 24]
+    write_f32(mut v, 0u64, p[0]); write_f32(mut v, 4u64, p[1]); write_f32(mut v, 8u64, p[2])
+    write_f32(mut v, 12u64, n[0]); write_f32(mut v, 16u64, n[1]); write_f32(mut v, 20u64, n[2])
+    g.push_vertex(v)?
+}
+
+/// Builds a flat triangulated mesh on the XY plane from a 2D polygon (`ShapeGeometry`).
+pub fn shape_geometry(points: [[f32; 2]]) -> Geometry fails { GeometryError } {
+    let g = Geometry.new(pos_norm_layout()?)
+    let tris = earcut_polygon(points)
+    let i = 0u64
+    while i < points.len() {
+        push_pos_norm(mut g, [points[i][0], points[i][1], 0.0f32], [0.0f32, 0.0f32, 1.0f32])?
+        i += 1u64
+    }
+    let j = 0u64
+    while j < tris.len() {
+        g.push_index(tris[j])?
+        j += 1u64
+    }
+    g
+}
+
+/// Extrudes a 2D polygon along `+Z` by `depth` with front/back caps and side walls (`ExtrudeGeometry`).
+pub fn extrude_geometry(points: [[f32; 2]], depth: f32) -> Geometry fails { GeometryError } {
+    let g = Geometry.new(pos_norm_layout()?)
+    let n = points.len()
+    if n < 3u64 || !(depth > 0.0f32) { return g }
+    let tris = earcut_polygon(points)
+    // Back cap at z = 0 (-Z normal).
+    let i = 0u64
+    while i < n {
+        push_pos_norm(mut g, [points[i][0], points[i][1], 0.0f32], [0.0f32, 0.0f32, -1.0f32])?
+        i += 1u64
+    }
+    // Front cap at z = depth (+Z normal).
+    let j = 0u64
+    while j < n {
+        push_pos_norm(mut g, [points[j][0], points[j][1], depth], [0.0f32, 0.0f32, 1.0f32])?
+        j += 1u64
+    }
+    let t = 0u64
+    while t + 2u64 < tris.len() {
+        // Back cap reversed winding.
+        g.push_index(tris[t])?; g.push_index(tris[t + 2u64])?; g.push_index(tris[t + 1u64])?
+        // Front cap.
+        let base = n.to_u32()
+        g.push_index(base + tris[t])?; g.push_index(base + tris[t + 1u64])?; g.push_index(base + tris[t + 2u64])?
+        t += 3u64
+    }
+    // Side walls.
+    let e = 0u64
+    while e < n {
+        let e2 = (e + 1u64) % n
+        let p0 = points[e]
+        let p1 = points[e2]
+        let dx = p1[0] - p0[0]; let dy = p1[1] - p0[1]
+        let len = std.f32.sqrt(dx * dx + dy * dy)
+        let nx = if len > 1.0e-6f32 { dy / len } else { 0.0f32 }
+        let ny = if len > 1.0e-6f32 { -dx / len } else { 1.0f32 }
+        let vb = g.vertex_count()
+        push_pos_norm(mut g, [p0[0], p0[1], 0.0f32], [nx, ny, 0.0f32])?
+        push_pos_norm(mut g, [p1[0], p1[1], 0.0f32], [nx, ny, 0.0f32])?
+        push_pos_norm(mut g, [p1[0], p1[1], depth], [nx, ny, 0.0f32])?
+        push_pos_norm(mut g, [p0[0], p0[1], depth], [nx, ny, 0.0f32])?
+        g.push_index(vb)?; g.push_index(vb + 1u32)?; g.push_index(vb + 2u32)?
+        g.push_index(vb)?; g.push_index(vb + 2u32)?; g.push_index(vb + 3u32)?
+        e += 1u64
+    }
+    g
+}
+
+fn tri_unit_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
+    let e1x = b[0] - a[0]; let e1y = b[1] - a[1]; let e1z = b[2] - a[2]
+    let e2x = c[0] - a[0]; let e2y = c[1] - a[1]; let e2z = c[2] - a[2]
+    let nx = e1y * e2z - e1z * e2y
+    let ny = e1z * e2x - e1x * e2z
+    let nz = e1x * e2y - e1y * e2x
+    let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+    if len <= 1.0e-6f32 { return [0.0f32, 0.0f32, 1.0f32] }
+    [nx / len, ny / len, nz / len]
+}
+
+/// Extracts crease and boundary line segment endpoints whose adjacent faces meet
+/// at an angle `>= threshold_angle_deg` (`EdgesGeometry`).
+pub fn edges_geometry(positions: [[f32; 3]], indices: [u32],
+                      threshold_angle_deg: f32) -> Vec<[f32; 3]> {
+    let out: Vec<[f32; 3]> = Vec.new()
+    let tri_count = indices.len() / 3u64
+    let cos_thresh = std.f32.cos(threshold_angle_deg * 0.0174532925f32)
+    let e_a: Vec<u32> = Vec.new()
+    let e_b: Vec<u32> = Vec.new()
+    let e_n: Vec<[f32; 3]> = Vec.new()
+    let e_count: Vec<u32> = Vec.new()
+    let e_keep: Vec<bool> = Vec.new()
+
+    let t = 0u64
+    while t < tri_count {
+        let i0 = indices[t * 3u64]
+        let i1 = indices[t * 3u64 + 1u64]
+        let i2 = indices[t * 3u64 + 2u64]
+        let nrm = tri_unit_normal(positions[i0.to_u64()], positions[i1.to_u64()], positions[i2.to_u64()])
+        let pairs = [[i0, i1], [i1, i2], [i2, i0]]
+        let p = 0u64
+        while p < 3u64 {
+            let a = if pairs[p][0] < pairs[p][1] { pairs[p][0] } else { pairs[p][1] }
+            let b = if pairs[p][0] < pairs[p][1] { pairs[p][1] } else { pairs[p][0] }
+            let found = false
+            let k = 0u64
+            while k < e_a.len() {
+                if e_a[k] == a && e_b[k] == b {
+                    let dot = e_n[k][0] * nrm[0] + e_n[k][1] * nrm[1] + e_n[k][2] * nrm[2]
+                    if dot <= cos_thresh { e_keep[k] = true }
+                    e_count[k] = e_count[k] + 1u32
+                    found = true
+                    break
+                }
+                k += 1u64
+            }
+            if !found {
+                e_a.push(a); e_b.push(b); e_n.push(nrm); e_count.push(1u32); e_keep.push(false)
+            }
+            p += 1u64
+        }
+        t += 1u64
+    }
+    let m = 0u64
+    while m < e_a.len() {
+        if e_count[m] == 1u32 || e_keep[m] {
+            out.push(positions[e_a[m].to_u64()])
+            out.push(positions[e_b[m].to_u64()])
+        }
+        m += 1u64
+    }
+    out
+}

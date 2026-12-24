@@ -1,0 +1,33 @@
+namespace blood3d.geometry
+
+test "c1-07: earcut_polygon triangulates convex quad and concave L-shape" {
+    let quad = [[0.0f32, 0.0f32], [1.0f32, 0.0f32], [1.0f32, 1.0f32], [0.0f32, 1.0f32]]
+    let qt = earcut_polygon(quad)
+    assert qt.len() == 6u64
+
+    let l_shape = [
+        [0.0f32, 0.0f32], [2.0f32, 0.0f32], [2.0f32, 1.0f32],
+        [1.0f32, 1.0f32], [1.0f32, 2.0f32], [0.0f32, 2.0f32],
+    ]
+    let lt = earcut_polygon(l_shape)
+    assert lt.len() == 12u64
+}
+
+test "c1-07: shape_geometry, extrude_geometry and edges_geometry" {
+    let quad = [[0.0f32, 0.0f32], [1.0f32, 0.0f32], [1.0f32, 1.0f32], [0.0f32, 1.0f32]]
+    let sh = shape_geometry(quad)?
+    assert sh.vertex_count() == 4u32 && sh.index_count() == 6u32
+
+    let ex = extrude_geometry(quad, 2.0f32)?
+    // 2 caps * 4 verts + 4 side walls * 4 verts = 24 verts; 2*6 + 4*6 = 36 indices
+    assert ex.vertex_count() == 24u32 && ex.index_count() == 36u32
+
+    // Flat coplanar quad: diagonal is suppressed, only 4 boundary edges remain (8 endpoints).
+    let pos = [
+        [0.0f32, 0.0f32, 0.0f32], [1.0f32, 0.0f32, 0.0f32],
+        [1.0f32, 1.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+    ]
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let edges = edges_geometry(pos, idx, 10.0f32)
+    assert edges.len() == 8u64
+}
