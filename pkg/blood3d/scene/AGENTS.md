@@ -198,6 +198,3 @@ blood check ; blood lint pkg
 
 Los tests duros son `camera: projection matches math and round-trips` (proyección
 idéntica a `math`, inversa de `view_projection` ≈ identidad, frustum que contiene
-el origen y rechaza lo que está detrás), `camera: invalid projections fail with a
-B3D code`, `light: fits the ceiling and validates cones` y el techo
-`size_of<Camera>() == 228`.

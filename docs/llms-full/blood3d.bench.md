@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 13 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 14 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -32,6 +32,15 @@ It builds the scene once, renders one frame as warmup and then renders in
 the timed loop, returning the frames drawn so the work cannot be dead-code
 eliminated. The scene is the shared `blood3d.testing.canonical_scene`, so the
 number cites the same fixture the goldens use.
+
+### `pub fn bench_cube_floor_640(mut b: std.perf.Bencher) -> u64`
+
+The scene the three.js comparison uses: one lit cube over a floor plane,
+one directional light, one camera, rendered at 640x360.
+
+`bench/browser/three-bench.html` renders exactly this with three.js, so the
+two numbers measure the same work. The frame is only reported when the
+rasterizer actually wrote pixels, so a silent no-op cannot look fast.
 
 ### `pub fn bench_handle_validate(mut b: std.perf.Bencher) -> u64`
 

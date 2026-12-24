@@ -10,26 +10,12 @@
 | Target | nativo + wasm |
 | Runtime | std, gpu, image |
 | Entry | — |
-<<<<<<< HEAD
-| Deps | gpu, image, blood3d.render.cpu |
-| Test deps | — |
-||||||| merged common ancestors
-| Deps | gpu, image |
-| Test deps | — |
-=======
 | Deps | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math |
 | Test deps | verify |
->>>>>>> m4-cpu-pipeline
 
 Contexto local: [pkg/blood3d/testing/AGENTS.md](../../pkg/blood3d/testing/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-<<<<<<< HEAD
-API pública documentada: 64 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
-||||||| merged common ancestors
-API pública documentada: 46 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
-=======
-API pública documentada: 56 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
->>>>>>> m4-cpu-pipeline
+API pública documentada: 74 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/testing/bench.blood`
 
@@ -134,7 +120,78 @@ slice and `q = 100` the last one. `q > 100` is clamped to 100 and an empty
 slice returns 0. `sorted_ns` must be ascending; `measure` sorts before
 calling.
 
-<<<<<<< HEAD
+## `pkg/blood3d/testing/canonical.blood`
+
+### `pub const CANONICAL_CUBES: u32`
+
+Number of cubes in the canonical CPU scene: 170 cubes of 588 triangles
+each is 99 960 triangles, the 100 000-triangle fixture of the roadmap.
+
+### `pub const CANONICAL_TRIANGLES: u32`
+
+Target triangle count of the canonical CPU scene.
+
+### `pub struct CanonicalScene`
+
+A complete renderable scene: the graph, the geometry and material stores,
+the resource store, the explicit node bindings and the camera.
+
+It is the fixture the CPU performance and golden tests share, so every
+measurement cites the same scene (§5.4: "una cifra verde con una escena
+distinta por test no cuenta").
+
+**Miembros:**
+
+- `camera`: The camera.
+- `draws`: The node → mesh bindings.
+- `geometries`: The geometry store.
+- `height`: Height of the target the camera was built for.
+- `materials`: The material store.
+- `resources`: The CPU resources (textures).
+- `scene`: The scene graph.
+- `width`: Width of the target the camera was built for.
+
+### `pub fn canonical_list(mut list: blood3d.render.RenderList, s: CanonicalScene) -> blood3d.render.CullStats`
+
+Builds the list of the canonical scene into `list` and returns the cull
+counters.
+
+### `pub fn canonical_options() -> blood3d.render.cpu.SceneRenderOptions`
+
+The render options of the canonical scene: a light from +z plus ambient.
+
+### `pub fn canonical_scene(width: u32, height: u32) -> CanonicalScene fails { blood3d.scene.SceneError }`
+
+Builds the canonical scene at `width` x `height`.
+
+170 cubes on a 13 × 13 grid, all sharing one indexed box geometry (588
+triangles) and one unlit material, with a directional light. The camera sits
+at z = 26 looking at the origin so every cube is inside the frustum and the
+whole set is visible at 640 x 360.
+
+### `pub fn canonical_triangle_count(s: CanonicalScene) -> u64`
+
+Total triangles the canonical scene draws.
+
+## `pkg/blood3d/testing/frame.blood`
+
+### `pub fn frame_hash(fb: blood3d.render.cpu.Framebuffer) -> str`
+
+The BLAKE3 hash of a framebuffer's color plane, as the 64-char hex string a
+golden row stores.
+
+The roadmap's comparison matrix (§5.2) uses "Hash BLAKE3 · CPU nativo,
+rasterizador software · exacto" for the CPU reference: the golden is the hash
+itself, so a one-byte drift anywhere in the image fails the row.
+
+### `pub fn golden_state(width: u32, height: u32) -> blood3d.render.cpu.DrawState`
+
+The default draw state of the goldens: opaque unlit white, back-face culled.
+
+### `pub fn golden_target() -> blood3d.render.cpu.Framebuffer fails { blood3d.render.RenderError }`
+
+A 320 x 180 target with a black opaque background.
+
 ## `pkg/blood3d/testing/frame_golden.blood`
 
 ### `pub const FRAME_GOLDEN_BYTES: u64`
@@ -229,80 +286,6 @@ of the golden).
 ### `pub fn load_golden(path: str, caps: image.Caps) -> Golden needs { std.sys.Fs } fails { std.sys.IoError, image.Error, GoldenError }`
 
 Reads a golden PNG from `path`.
-||||||| merged common ancestors
-=======
-## `pkg/blood3d/testing/canonical.blood`
-
-### `pub const CANONICAL_CUBES: u32`
-
-Number of cubes in the canonical CPU scene: 170 cubes of 588 triangles
-each is 99 960 triangles, the 100 000-triangle fixture of the roadmap.
-
-### `pub const CANONICAL_TRIANGLES: u32`
-
-Target triangle count of the canonical CPU scene.
-
-### `pub struct CanonicalScene`
-
-A complete renderable scene: the graph, the geometry and material stores,
-the resource store, the explicit node bindings and the camera.
-
-It is the fixture the CPU performance and golden tests share, so every
-measurement cites the same scene (§5.4: "una cifra verde con una escena
-distinta por test no cuenta").
-
-**Miembros:**
-
-- `camera`: The camera.
-- `draws`: The node → mesh bindings.
-- `geometries`: The geometry store.
-- `height`: Height of the target the camera was built for.
-- `materials`: The material store.
-- `resources`: The CPU resources (textures).
-- `scene`: The scene graph.
-- `width`: Width of the target the camera was built for.
-
-### `pub fn canonical_list(mut list: blood3d.render.RenderList, s: CanonicalScene) -> blood3d.render.CullStats`
-
-Builds the list of the canonical scene into `list` and returns the cull
-counters.
-
-### `pub fn canonical_options() -> blood3d.render.cpu.SceneRenderOptions`
-
-The render options of the canonical scene: a light from +z plus ambient.
-
-### `pub fn canonical_scene(width: u32, height: u32) -> CanonicalScene fails { blood3d.scene.SceneError }`
-
-Builds the canonical scene at `width` x `height`.
-
-170 cubes on a 13 × 13 grid, all sharing one indexed box geometry (588
-triangles) and one unlit material, with a directional light. The camera sits
-at z = 26 looking at the origin so every cube is inside the frustum and the
-whole set is visible at 640 x 360.
-
-### `pub fn canonical_triangle_count(s: CanonicalScene) -> u64`
-
-Total triangles the canonical scene draws.
-
-## `pkg/blood3d/testing/frame.blood`
-
-### `pub fn frame_hash(fb: blood3d.render.cpu.Framebuffer) -> str`
-
-The BLAKE3 hash of a framebuffer's color plane, as the 64-char hex string a
-golden row stores.
-
-The roadmap's comparison matrix (§5.2) uses "Hash BLAKE3 · CPU nativo,
-rasterizador software · exacto" for the CPU reference: the golden is the hash
-itself, so a one-byte drift anywhere in the image fails the row.
-
-### `pub fn golden_state(width: u32, height: u32) -> blood3d.render.cpu.DrawState`
-
-The default draw state of the goldens: opaque unlit white, back-face culled.
-
-### `pub fn golden_target() -> blood3d.render.cpu.Framebuffer fails { blood3d.render.RenderError }`
-
-A 320 x 180 target with a black opaque background.
->>>>>>> m4-cpu-pipeline
 
 ## `pkg/blood3d/testing/golden.blood`
 

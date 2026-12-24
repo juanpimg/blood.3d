@@ -8,12 +8,7 @@
 | Ruta | `pkg/blood3d/resource` |
 | Capa | núcleo |
 | Target | nativo + wasm |
-<<<<<<< HEAD
-| Runtime | std, math |
-||||||| merged common ancestors
-=======
 | Runtime | std, blood3d.core |
->>>>>>> m4-cpu-pipeline
 | Entry | — |
 | Deps | blood3d.core |
 | Test deps | verify |

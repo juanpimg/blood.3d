@@ -6,80 +6,6 @@
 |---|---|
 | Paquete | `blood3d.debug` |
 | Ruta | `pkg/blood3d/debug` |
-<<<<<<< HEAD
-| Capa | núcleo opcional |
-| Target | nativo + wasm |
-| Runtime | math |
-| Entry | — |
-| Deps | math |
-| Test deps | — |
-
-Contexto local: [pkg/blood3d/debug/AGENTS.md](../../pkg/blood3d/debug/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
-
-API pública documentada: 10 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
-
-## `pkg/blood3d/debug/helpers.blood`
-
-### `pub const AXES_SEGMENTS: u64`
-
-Number of segments an axes helper produces (three per axis).
-
-### `pub const AXIS_X_COLOR: math.Vec4`
-
-Red X axis colour.
-
-### `pub const AXIS_Y_COLOR: math.Vec4`
-
-Green Y axis colour.
-
-### `pub const AXIS_Z_COLOR: math.Vec4`
-
-Blue Z axis colour.
-
-### `pub const GRID_COLOR: math.Vec4`
-
-The default helper grey (`three.js` uses `0x444444` for its grid).
-
-### `pub struct Segment`
-
-A line segment in world space: the unit every debug helper emits.
-
-Helpers never touch the renderer or the scene graph. They produce plain
-line vertex arrays, so a caller can feed them to any backend (CPU now, GPU
-later) and a test can assert on the numbers with no GPU at all.
-
-**Miembros:**
-
-- `a`: Start of the segment.
-- `b`: End of the segment.
-- `color`: Linear RGBA colour in `[0, 1]`.
-
-### `pub fn arrow(mut out: Vec<Segment>, origin: math.Vec3, direction: math.Vec3, length: f32, color: math.Vec4) -> u64`
-
-A line from `origin` along `direction * length`, plus a two-segment arrow
-head, like `three.ArrowHelper`.
-
-### `pub fn axes(mut out: Vec<Segment>, size: f32) -> u64`
-
-Three segments along `+X`, `+Y` and `+Z` from the origin, of `size` length.
-
-Same shape as `three.AxesHelper`: three lines in red, green and blue.
-
-### `pub fn box_edges(mut out: Vec<Segment>, box: math.Aabb, color: math.Vec4) -> u64`
-
-The twelve edges of `box` as segments in `color`.
-
-Same shape as `three.Box3Helper`/`BoxHelper`: a wireframe AABB.
-
-### `pub fn grid(mut out: Vec<Segment>, size: f32, divisions: u32) -> u64`
-
-A square grid on the XZ plane, `size` units wide with `divisions` cells per
-side: `2 * (divisions + 1)` segments, the same topology as `GridHelper`.
-
-`divisions` is clamped to `[1, 1024]` so a typo cannot request a billion
-segments.
-||||||| merged common ancestors
-=======
 | Capa | núcleo |
 | Target | nativo + wasm |
 | Runtime | std, math |
@@ -188,4 +114,3 @@ can observe is a `LayoutMismatch` from a corrupted `LINE_STRIDE`.
 ### `pub fn line_vertex(p: math.Vec3, c: blood3d.material.Color) -> [u8; 28]`
 
 The 28 bytes of one debug line vertex.
->>>>>>> m4-cpu-pipeline
