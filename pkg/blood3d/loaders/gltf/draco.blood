@@ -1,0 +1,78 @@
+namespace blood3d.loaders.gltf
+
+/// A Draco encoder/decoder binding the host must supply to decode compressed
+/// geometry. The core carries the descriptor; the C++ codec stays out of the
+/// wasm bundle (B3D-0063).
+@derive(Copy, Eq, Show)
+pub struct DracoBinding {
+    /// Required FFI symbol that decodes a Draco buffer into interleaved attributes.
+    pub decode_symbol: str
+    /// Required FFI symbol that releases a decoded mesh.
+    pub free_symbol: str
+    /// Minimum Draco bitstream version this binding accepts.
+    pub min_version: u32
+}
+
+/// Parseable prefix of a Draco-compressed buffer (`KHR_draco_mesh_compression`).
+@derive(Copy, Eq, Show)
+pub struct DracoHeader {
+    /// Draco bitstream version (major * 100 + minor * 10 + patch).
+    pub version: u32
+    /// Bitstream flags word.
+    pub flags: u32
+    /// Declared attribute count.
+    pub attribute_count: u32
+    /// Declared vertex count.
+    pub vertex_count: u32
+    /// Byte offset where the attribute payload begins.
+    pub payload_offset: u64
+}
+
+/// The binding an external host must link for Draco geometry.
+pub fn DracoBinding.default() -> DracoBinding {
+    DracoBinding {
+        decode_symbol: "b3d_draco_decode_mesh",
+        free_symbol: "b3d_draco_free_mesh",
+        min_version: 200u32,
+    }
+}
+
+/// Parses the `DRACO` prefix of a compressed buffer view.
+///
+/// The on-wire prefix is `DRACO` followed by version (`u32` LE), flags
+/// (`u32` LE), attribute count (`u32` LE) and vertex count (`u32` LE).
+pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError } {
+    if bytes.len() < 20u64 || bytes[0u64] != 68u8 || bytes[1u64] != 82u8
+        || bytes[2u64] != 65u8 || bytes[3u64] != 67u8 || bytes[4u64] != 79u8
+    { fail GltfCompError.CorruptStream { offset: 0u64 } }
+    let version = read_le_u32(bytes, 5u64)
+    let flags = read_le_u32(bytes, 9u64)
+    let attributes = read_le_u32(bytes, 13u64)
+    let vertices = read_le_u32(bytes, 17u64)
+    if version < 200u32 || attributes == 0u32 || vertices == 0u32 {
+        fail GltfCompError.CorruptStream { offset: 5u64 }
+    }
+    DracoHeader {
+        version, flags, attribute_count: attributes,
+        vertex_count: vertices, payload_offset: 21u64,
+    }
+}
+
+/// Validates a Draco buffer and refuses to decode without an external codec.
+///
+/// A linked host can read the returned header, pass the payload to its own
+/// `DracoBinding.decode_symbol` and build a `LoadedMesh`; a wasm bundle without
+/// `bindings.draco` fails with `B3D-0063` instead of silently dropping geometry.
+pub fn decode_draco_header(bytes: [u8], linked: bool)
+    -> DracoHeader fails { GltfCompError } {
+    let hdr = parse_draco_header(bytes)?
+    require_draco_bindings(linked)?
+    hdr
+}
+
+fn read_le_u32(bytes: [u8], at: u64) -> u32 {
+    bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+}

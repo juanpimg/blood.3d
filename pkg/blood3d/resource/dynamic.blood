@@ -1,0 +1,183 @@
+namespace blood3d.resource
+
+/// Creation parameters of a CPU-drawn texture (canvas semantics).
+@derive(Copy, Eq)
+pub struct CanvasTextureDesc {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Texel format; only 8-bit RGBA formats are accepted by `CanvasTexture.new`.
+    pub format: TextureFormat
+    /// Usages the texture is created for.
+    pub usage: TextureUsage
+}
+
+/// A CPU-drawn texture whose host-facing pixel buffer is dirtied by draws.
+/// Uploads are driven by `revision`, never by a wall clock.
+@derive(Eq)
+pub struct CanvasTexture {
+    /// Creation parameters.
+    pub desc: CanvasTextureDesc
+    /// Tightly packed RGBA8 pixels.
+    pub pixels: Vec<u8>
+    /// Monotonic upload revision.
+    pub revision: u32
+    /// True when a new upload is pending.
+    pub dirty: bool
+}
+
+/// Creation parameters of a frame-fed texture (video semantics).
+@derive(Copy, Eq)
+pub struct VideoTextureDesc {
+    /// Frame width in pixels.
+    pub width: u32
+    /// Frame height in pixels.
+    pub height: u32
+    /// Bytes between consecutive rows in the decoded frame buffer.
+    pub row_stride: u64
+    /// True when newly decoded frames should update the texture automatically.
+    pub auto_update: bool = true
+}
+
+/// A texture fed by decoded video frames, with explicit frame presents.
+@derive(Eq)
+pub struct VideoTexture {
+    /// Creation parameters.
+    pub desc: VideoTextureDesc
+    /// Tightly packed RGBA8 pixels of the latest presented frame.
+    pub pixels: Vec<u8>
+    /// Monotonic frame number, starting at 0 before the first frame.
+    pub frame: u64
+    /// Monotonic upload revision.
+    pub revision: u32
+    /// True when a new upload is pending.
+    pub dirty: bool
+}
+
+/// True when `d` describes a legal RGBA8 canvas texture.
+pub fn CanvasTextureDesc.validate(d: CanvasTextureDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 { return false }
+    if d.format != TextureFormat.Rgba8Unorm && d.format != TextureFormat.Rgba8UnormSrgb {
+        return false
+    }
+    if (d.width.to_u64() * d.height.to_u64()) > (0xFFFFFFFFu64 / 4u64) { return false }
+    true
+}
+
+/// True when `d` describes a legal RGBA8 video frame source.
+pub fn VideoTextureDesc.validate(d: VideoTextureDesc) -> bool {
+    if d.width == 0u32 || d.height == 0u32 { return false }
+    let row = d.width.to_u64() * 4u64
+    if d.row_stride < row { return false }
+    if (d.width.to_u64() * d.height.to_u64()) > (0xFFFFFFFFu64 / 4u64) { return false }
+    true
+}
+
+/// Allocates a cleared canvas texture. Returns `.None` for an invalid descriptor.
+pub fn CanvasTexture.new(d: CanvasTextureDesc) -> Option<CanvasTexture> {
+    if !d.validate() { return .None }
+    let n = d.width.to_u64() * d.height.to_u64() * 4u64
+    let px: Vec<u8> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { px.push(0u8); i += 1u64 }
+    .Some(CanvasTexture { desc: d, pixels: px, revision: 0u32, dirty: false })
+}
+
+/// Fills the whole canvas with one RGBA texel and marks it dirty.
+pub fn CanvasTexture.clear(mut t: CanvasTexture, r: u8, g: u8, b: u8, a: u8) {
+    let i = 0u64
+    while i < t.pixels.len() {
+        t.pixels[i] = r
+        t.pixels[i + 1u64] = g
+        t.pixels[i + 2u64] = b
+        t.pixels[i + 3u64] = a
+        i += 4u64
+    }
+    t.dirty = true
+}
+
+/// Fills an axis-aligned rectangle with one RGBA texel, clipping to bounds.
+/// Out-of-bounds rectangles are ignored without dirtying the texture.
+pub fn CanvasTexture.fill_rect(
+    mut t: CanvasTexture, x: u32, y: u32, w: u32, h: u32,
+    r: u8, g: u8, b: u8, a: u8,
+) {
+    let cw = t.desc.width
+    let ch = t.desc.height
+    let x0 = if x < cw { x } else { cw }
+    let y0 = if y < ch { y } else { ch }
+    let x1 = if x + w < cw { x + w } else { cw }
+    let y1 = if y + h < ch { y + h } else { ch }
+    if x0 >= x1 || y0 >= y1 { return }
+    let row = y0
+    while row < y1 {
+        let col = x0
+        while col < x1 {
+            let at = (row.to_u64() * cw.to_u64() + col.to_u64()) * 4u64
+            t.pixels[at] = r
+            t.pixels[at + 1u64] = g
+            t.pixels[at + 2u64] = b
+            t.pixels[at + 3u64] = a
+            col += 1u32
+        }
+        row += 1u32
+    }
+    t.dirty = true
+}
+
+/// Marks the pending canvas edits as consumed and bumps the upload revision.
+pub fn CanvasTexture.present(mut t: CanvasTexture) -> u32 {
+    if t.dirty {
+        t.revision += 1u32
+        t.dirty = false
+    }
+    t.revision
+}
+
+/// Allocates a video texture state. Returns `.None` for an invalid descriptor.
+pub fn VideoTexture.new(d: VideoTextureDesc) -> Option<VideoTexture> {
+    if !d.validate() { return .None }
+    let n = d.width.to_u64() * d.height.to_u64() * 4u64
+    let px: Vec<u8> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { px.push(0u8); i += 1u64 }
+    .Some(VideoTexture { desc: d, pixels: px, frame: 0u64, revision: 0u32, dirty: false })
+}
+
+/// Stores one decoded RGBA8 frame, respecting `row_stride`.
+///
+/// Returns `false` when `frame` is not larger than the current one or the
+/// buffer is too short, so a stale or partial decode never overwrites a frame.
+pub fn VideoTexture.push_frame(
+    mut t: VideoTexture, frame: u64, src: [u8],
+) -> bool {
+    if frame <= t.frame { return false }
+    let w = t.desc.width.to_u64()
+    let h = t.desc.height.to_u64()
+    if !t.desc.auto_update { return false }
+    let i = 0u64
+    while i < h {
+        let dst = i * w * 4u64
+        let from = i * t.desc.row_stride
+        if from + w * 4u64 > src.len() { return false }
+        let k = 0u64
+        while k < w * 4u64 {
+            t.pixels[dst + k] = src[from + k]
+            k += 1u64
+        }
+        i += 1u64
+    }
+    t.frame = frame
+    t.dirty = true
+    true
+}
+
+/// Marks the presented frame as consumed and bumps the upload revision.
+pub fn VideoTexture.present(mut t: VideoTexture) -> u32 {
+    if t.dirty {
+        t.revision += 1u32
+        t.dirty = false
+    }
+    t.revision
+}

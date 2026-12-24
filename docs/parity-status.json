@@ -3391,9 +3391,9 @@
     "id": "T-02",
     "tier": "P1",
     "three_subject": "CanvasTexture (src/textures/CanvasTexture.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M16",
-    "test_id": "",
+    "test_id": "pkg/blood3d/resource/dynamic_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.resource"
@@ -3435,9 +3435,9 @@
     "id": "T-06",
     "tier": "P1",
     "three_subject": "VideoTexture (src/textures/VideoTexture.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M16",
-    "test_id": "",
+    "test_id": "pkg/blood3d/resource/dynamic_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.resource"

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/resource/AGENTS.md](../../pkg/blood3d/resource/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 80 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 93 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/resource/budget.blood`
 
@@ -116,6 +116,94 @@ Full mip chain length of a `width x height` texture: `floor(log2(max(w, h))) + 1
 True when `d` is a legal CPU texture description:
 non-zero dimensions, `1 <= mip_levels <= mip_count`, a power-of-two `samples`,
 and a multisampled texture limited to one mip and the render-attachment usage.
+
+## `pkg/blood3d/resource/dynamic.blood`
+
+### `pub struct CanvasTexture`
+
+A CPU-drawn texture whose host-facing pixel buffer is dirtied by draws.
+Uploads are driven by `revision`, never by a wall clock.
+
+**Miembros:**
+
+- `desc`: Creation parameters.
+- `dirty`: True when a new upload is pending.
+- `pixels`: Tightly packed RGBA8 pixels.
+- `revision`: Monotonic upload revision.
+
+### `pub fn CanvasTexture.clear(mut t: CanvasTexture, r: u8, g: u8, b: u8, a: u8)`
+
+Fills the whole canvas with one RGBA texel and marks it dirty.
+
+### `pub fn CanvasTexture.fill_rect( mut t: CanvasTexture, x: u32, y: u32, w: u32, h: u32, r: u8, g: u8, b: u8, a: u8, )`
+
+Fills an axis-aligned rectangle with one RGBA texel, clipping to bounds.
+Out-of-bounds rectangles are ignored without dirtying the texture.
+
+### `pub fn CanvasTexture.new(d: CanvasTextureDesc) -> Option<CanvasTexture>`
+
+Allocates a cleared canvas texture. Returns `.None` for an invalid descriptor.
+
+### `pub fn CanvasTexture.present(mut t: CanvasTexture) -> u32`
+
+Marks the pending canvas edits as consumed and bumps the upload revision.
+
+### `pub struct CanvasTextureDesc`
+
+Creation parameters of a CPU-drawn texture (canvas semantics).
+
+**Miembros:**
+
+- `format`: Texel format; only 8-bit RGBA formats are accepted by `CanvasTexture.new`.
+- `height`: Height in pixels.
+- `usage`: Usages the texture is created for.
+- `width`: Width in pixels.
+
+### `pub fn CanvasTextureDesc.validate(d: CanvasTextureDesc) -> bool`
+
+True when `d` describes a legal RGBA8 canvas texture.
+
+### `pub struct VideoTexture`
+
+A texture fed by decoded video frames, with explicit frame presents.
+
+**Miembros:**
+
+- `desc`: Creation parameters.
+- `dirty`: True when a new upload is pending.
+- `frame`: Monotonic frame number, starting at 0 before the first frame.
+- `pixels`: Tightly packed RGBA8 pixels of the latest presented frame.
+- `revision`: Monotonic upload revision.
+
+### `pub fn VideoTexture.new(d: VideoTextureDesc) -> Option<VideoTexture>`
+
+Allocates a video texture state. Returns `.None` for an invalid descriptor.
+
+### `pub fn VideoTexture.present(mut t: VideoTexture) -> u32`
+
+Marks the presented frame as consumed and bumps the upload revision.
+
+### `pub fn VideoTexture.push_frame( mut t: VideoTexture, frame: u64, src: [u8], ) -> bool`
+
+Stores one decoded RGBA8 frame, respecting `row_stride`.
+
+Returns `false` when `frame` is not larger than the current one or the
+buffer is too short, so a stale or partial decode never overwrites a frame.
+
+### `pub struct VideoTextureDesc`
+
+Creation parameters of a frame-fed texture (video semantics).
+
+**Miembros:**
+
+- `auto_update`: True when newly decoded frames should update the texture automatically.
+- `height`: Frame height in pixels.
+- `row_stride`: Bytes between consecutive rows in the decoded frame buffer.
+- `width`: Frame width in pixels.
+
+### `pub fn VideoTextureDesc.validate(d: VideoTextureDesc) -> bool`
+
+True when `d` describes a legal RGBA8 video frame source.
 
 ## `pkg/blood3d/resource/format.blood`
 

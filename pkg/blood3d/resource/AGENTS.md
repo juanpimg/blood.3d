@@ -58,3 +58,6 @@ blood check
 libera hasta `gc`, el presupuesto excedido da `Option.None` y nunca trapa, y
 `close` audita lo que quedaba vivo. La property comprueba que `used_bytes` nunca
 pasa del límite en 200 secuencias de create/retain/release/gc.
+
+- `dynamic.blood`: `CanvasTexture` y `VideoTexture` con revisiones y dirty
+  tracking determinista (T-02, T-06).

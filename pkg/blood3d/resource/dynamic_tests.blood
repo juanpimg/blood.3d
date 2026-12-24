@@ -1,0 +1,69 @@
+namespace blood3d.resource
+
+test "T-02: canvas texture validates descriptors and clears to one texel" {
+    let bad = CanvasTextureDesc { width: 0u32, height: 4u32,
+        format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED }
+    assert !bad.validate()
+    assert CanvasTexture.new(bad) is .None
+    let d = CanvasTextureDesc { width: 2u32, height: 2u32,
+        format: TextureFormat.Rgba8UnormSrgb, usage: TextureUsage.SAMPLED }
+    let t = CanvasTexture.new(d) ?? return
+    assert t.pixels.len() == 16u64
+    assert !t.dirty
+    assert t.revision == 0u32
+    CanvasTexture.clear(mut t, 10u8, 20u8, 30u8, 255u8)
+    assert t.dirty
+    assert t.pixels[0u64] == 10u8 && t.pixels[3u64] == 255u8
+    assert CanvasTexture.present(mut t) == 1u32
+    assert !t.dirty
+    // Presenting again without edits does not bump the revision.
+    assert CanvasTexture.present(mut t) == 1u32
+}
+
+test "T-02: fill_rect clips to bounds and ignores fully outside rectangles" {
+    let d = CanvasTextureDesc { width: 4u32, height: 3u32,
+        format: TextureFormat.Rgba8Unorm, usage: TextureUsage.SAMPLED }
+    let t = CanvasTexture.new(d) ?? return
+    CanvasTexture.fill_rect(mut t, 2u32, 1u32, 10u32, 10u32, 1u8, 2u8, 3u8, 4u8)
+    assert t.dirty
+    // Pixel (2,1) and (3,2) written; (1,1) untouched.
+    assert t.pixels[(1u64 * 4u64 + 2u64) * 4u64] == 1u8
+    assert t.pixels[(2u64 * 4u64 + 3u64) * 4u64] == 1u8
+    assert t.pixels[(2u64 * 4u64 + 3u64) * 4u64 + 2u64] == 3u8
+    assert t.pixels[(1u64 * 4u64 + 1u64) * 4u64] == 0u8
+    t.dirty = false
+    CanvasTexture.fill_rect(mut t, 9u32, 9u32, 2u32, 2u32, 9u8, 9u8, 9u8, 9u8)
+    assert !t.dirty
+}
+
+test "T-06: video texture pushes frames in order and respects row stride" {
+    let bad = VideoTextureDesc { width: 2u32, height: 2u32, row_stride: 4u64 }
+    assert !bad.validate()
+    assert VideoTexture.new(bad) is .None
+    let d = VideoTextureDesc { width: 2u32, height: 2u32, row_stride: 12u64 }
+    let t = VideoTexture.new(d) ?? return
+    // Padding of 4 bytes between rows; two rows of 8 bytes each plus padding.
+    let frame = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8,
+                 99u8, 99u8, 99u8, 99u8,
+                 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8]
+    assert VideoTexture.push_frame(mut t, 1u64, frame)
+    assert t.frame == 1u64
+    assert t.pixels[0u64] == 1u8
+    assert t.pixels[8u64] == 9u8
+    // Stale or duplicate frames are refused.
+    assert !VideoTexture.push_frame(mut t, 1u64, frame)
+    assert !VideoTexture.push_frame(mut t, 0u64, frame)
+    // Short buffer is refused without advancing the frame.
+    assert !VideoTexture.push_frame(mut t, 2u64, [0u8; 8])
+    assert t.frame == 1u64
+    assert VideoTexture.present(mut t) == 1u32
+    assert !t.dirty
+}
+
+test "T-06: auto_update false keeps the texture static" {
+    let d = VideoTextureDesc { width: 1u32, height: 1u32, row_stride: 4u64, auto_update: false }
+    let t = VideoTexture.new(d) ?? return
+    assert !VideoTexture.push_frame(mut t, 1u64, [7u8, 7u8, 7u8, 7u8])
+    assert t.frame == 0u64
+    assert t.pixels[0u64] == 0u8
+}

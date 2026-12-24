@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `64e71af54afd021bba577c07ca9cc3d1f08064f0eab57fc726d9a3671f90ff0c`.
+Inventario sha256: `33e24d26dcb6af6958d038444de749c72bf1477569c9aab3d3f7c1f56e971c68`.
 
 ## P0 (71)
 
@@ -172,9 +172,9 @@ Inventario sha256: `64e71af54afd021bba577c07ca9cc3d1f08064f0eab57fc726d9a3671f90
 | S-04 | ShaderChunk (src/renderers/shaders/ShaderChunk.js), ShaderChunk/*.glsl.js (src/renderers/shaders/ShaderChunk/) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
 | S-05 | Node (src/nodes/core/Node.js), NodeBuilder (src/nodes/core/NodeBuilder.js), TSLBase (src/nodes/tsl/TSLBase.js), Nodes (src/nodes/Nodes.js) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
 | S-06 | WGSLNodeBuilder (src/renderers/webgpu/nodes/WGSLNodeBuilder.js), GLSLNodeBuilder (src/renderers/webgl-fallback/nodes/GLSLNodeBuilder.js) | covered | C1-05 | pkg/blood3d/shader/chunks_tests.blood | — | — | blood3d.shader |
-| T-02 | CanvasTexture (src/textures/CanvasTexture.js) | pending | M16 | — | — | — | blood3d.resource |
+| T-02 | CanvasTexture (src/textures/CanvasTexture.js) | covered | M16 | pkg/blood3d/resource/dynamic_tests.blood | — | — | blood3d.resource |
 | T-04 | Data3DTexture (src/textures/Data3DTexture.js), DataArrayTexture (src/textures/DataArrayTexture.js) | covered | C1-03 | pkg/blood3d/resource/volume_tests.blood | — | — | blood3d.resource |
-| T-06 | VideoTexture (src/textures/VideoTexture.js) | pending | M16 | — | — | — | blood3d.resource |
+| T-06 | VideoTexture (src/textures/VideoTexture.js) | covered | M16 | pkg/blood3d/resource/dynamic_tests.blood | — | — | blood3d.resource |
 | T-07 | CompressedTexture (src/textures/CompressedTexture.js) | covered | M16 | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
 | U-03 | BufferGeometryUtils (examples/jsm/utils/BufferGeometryUtils.js) | covered | M2 | pkg/blood3d/geometry/utils_tests.blood | — | — | blood3d.geometry |
 | U-05 | TextureUtils (src/extras/TextureUtils.js) | covered | C1-03 | pkg/blood3d/resource/volume_tests.blood | — | — | blood3d.resource |
