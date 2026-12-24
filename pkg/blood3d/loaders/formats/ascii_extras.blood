@@ -1,0 +1,73 @@
+namespace blood3d.loaders.formats
+
+/// One decoded 32-byte Gaussian splat record (`SPLATLoader`).
+@derive(Copy, Eq, Show)
+pub struct SplatRecord {
+    /// World-space center `(x, y, z)`.
+    pub position: [f32; 3]
+    /// Anisotropic scale `(sx, sy, sz)`.
+    pub scale: [f32; 3]
+    /// RGBA8 color.
+    pub color: [u8; 4]
+    /// Quantized quaternion `(w, x, y, z)`.
+    pub rotation: [u8; 4]
+}
+
+/// Decodes tightly packed 32-byte `.splat` records (`SPLATLoader`).
+pub fn parse_splat_records(bytes: [u8]) -> Vec<SplatRecord> {
+    let count = bytes.len() / 32u64
+    let out: Vec<SplatRecord> = Vec.with_capacity(count)
+    let i = 0u64
+    while i < count {
+        let b = i * 32u64
+        out.push(SplatRecord {
+            position: [f32_le(bytes, b), f32_le(bytes, b + 4u64), f32_le(bytes, b + 8u64)],
+            scale: [f32_le(bytes, b + 12u64), f32_le(bytes, b + 16u64), f32_le(bytes, b + 20u64)],
+            color: [bytes[b + 24u64], bytes[b + 25u64], bytes[b + 26u64], bytes[b + 27u64]],
+            rotation: [bytes[b + 28u64], bytes[b + 29u64], bytes[b + 30u64], bytes[b + 31u64]],
+        })
+        i += 1u64
+    }
+    out
+}
+
+/// Counts `<vertex` and `<triangle` XML mesh tags in a 3MF model stream (`3MFLoader`, slot `LD-16`).
+pub fn count_3mf_mesh_elements(xml: str) -> (u32, u32) {
+    let bs = std.bytes.of_str(xml)
+    let verts = count_token(bs, std.bytes.of_str("<vertex "))
+    let tris = count_token(bs, std.bytes.of_str("<triangle "))
+    (verts, tris)
+}
+
+/// Counts path commands (`M`, `L`, `H`, `V`, `Z`) in an SVG path `d` string (`SVGLoader`).
+pub fn count_svg_commands(d: str) -> u32 {
+    let bs = std.bytes.of_str(d)
+    let n = 0u32
+    let i = 0u64
+    while i < bs.len() {
+        let c = bs[i]
+        if c == 77u8 || c == 109u8 || c == 76u8 || c == 108u8
+            || c == 72u8 || c == 104u8 || c == 86u8 || c == 118u8
+            || c == 90u8 || c == 122u8 {
+            n += 1u32
+        }
+        i += 1u64
+    }
+    n
+}
+
+fn count_token(hay: [u8], needle: [u8]) -> u32 {
+    if needle.len() == 0u64 || hay.len() < needle.len() { return 0u32 }
+    let count = 0u32
+    let i = 0u64
+    while i + needle.len() <= hay.len() {
+        let matched = true
+        let j = 0u64
+        while j < needle.len() {
+            if hay[i + j] != needle[j] { matched = false; break }
+            j += 1u64
+        }
+        if matched { count += 1u32; i += needle.len() } else { i += 1u64 }
+    }
+    count
+}

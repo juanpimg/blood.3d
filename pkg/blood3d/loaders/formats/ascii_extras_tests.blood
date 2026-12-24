@@ -1,0 +1,16 @@
+namespace blood3d.loaders.formats
+
+test "p2/ld-16: SPLAT records, SVG commands and 3MF element counts" {
+    let buf = Vec.filled(64u64, 0u8)
+    buf[24u64] = 255u8
+    buf[28u64] = 128u8
+    let splats = parse_splat_records(buf.view_of())
+    assert splats.len() == 2u64
+    assert splats[0u64].color[0] == 255u8 && splats[0u64].rotation[0] == 128u8
+
+    assert count_svg_commands("M 0 0 L 10 0 L 10 10 Z") == 4u32
+
+    let xml = "<mesh><vertices><vertex x=\"0\"/><vertex x=\"1\"/><vertex x=\"2\"/></vertices><triangles><triangle v1=\"0\" v2=\"1\" v3=\"2\"/></triangles></mesh>"
+    let (v, t) = count_3mf_mesh_elements(xml)
+    assert v == 3u32 && t == 1u32
+}

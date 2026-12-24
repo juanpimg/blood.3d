@@ -1,0 +1,20 @@
+namespace blood3d.loaders.formats
+
+test "p2: export_ply_ascii and export_stl_binary round-trip through parsers" {
+    let pos: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    let idx: Vec<u32> = [0u32, 1u32, 2u32]
+    let mesh = LoadedMesh { positions: move pos, normals: Vec.new(), uvs: Vec.new(), colors: Vec.new(), indices: move idx }
+
+    let ply_txt = export_ply_ascii(mesh)
+    let p_mesh = parse_ply(std.bytes.of_str(ply_txt).view_of())?
+    assert p_mesh.positions.len() == 9u64 && p_mesh.indices.len() == 3u64
+
+    let stl_ascii = export_stl_ascii(mesh, "tri")
+    let sa = parse_stl(std.bytes.of_str(stl_ascii).view_of())?
+    assert sa.positions.len() == 9u64
+
+    let stl_bin = export_stl_binary(mesh)
+    assert stl_bin.len() == 134u64
+    let sb = parse_stl(stl_bin.view_of())?
+    assert sb.positions.len() == 9u64
+}
