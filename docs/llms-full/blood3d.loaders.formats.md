@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 17 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 22 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/formats/ascii_extras.blood`
 
@@ -55,6 +55,56 @@ Exports a `LoadedMesh` as ASCII STL (`STLExporter`).
 ### `pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8>`
 
 Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).
+
+## `pkg/blood3d/loaders/formats/fbx.blood`
+
+### `pub struct FbxDoc`
+
+Parsed binary FBX document.
+
+**Miembros:**
+
+- `nodes`: Top-level nodes.
+- `version`: FBX file version (`7400`, `7500`, ...).
+
+### `pub struct FbxNode`
+
+A node in the binary FBX node tree.
+
+**Miembros:**
+
+- `children`: Child nodes.
+- `name`: Node name, usually ASCII (`Geometry`, `Model`, `Connections`...).
+- `props`: Ordered properties.
+
+### `pub enum FbxProp`
+
+One property of a binary FBX node.
+
+**Miembros:**
+
+- `Bytes`: Opaque bytes (`R`).
+- `Double`: 64-bit float property (`D`).
+- `DoubleArray`: 64-bit float array (`d`).
+- `Float`: 32-bit float property (`F`).
+- `Int`: 64-bit integer property (`Y`, `I`, `L`, `C`).
+- `IntArray`: 32-bit integer array (`i`).
+- `Str`: UTF-8 text property (`S`).
+
+### `pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError }`
+
+Extracts the first `Geometry` node's vertices and polygon indices into `LoadedMesh`.
+
+FBX polygons may have more than three corners; they are fan-triangulated.
+Compressed FBX arrays and FBX 7.5+ zlib node trees are refused with
+`B3D-0059` rather than silently producing an incomplete mesh.
+
+### `pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError }`
+
+Parses a binary FBX file (magic `Kaydara FBX Binary  \0\x1a\0`).
+
+Node records are bounded by their declared `end_offset`, so an unknown
+property type can be skipped safely instead of desynchronising the parser.
 
 ## `pkg/blood3d/loaders/formats/obj.blood`
 

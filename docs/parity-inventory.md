@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 318 (P0 71 · P1 92 · P2 97 · P3 58).
-Inventario sha256: `33e24d26dcb6af6958d038444de749c72bf1477569c9aab3d3f7c1f56e971c68`.
+Inventario sha256: `ec628c12a7b8904fbcaad85a7ed7e4d786405086d06b554d1342817ba6479839`.
 
 ## P0 (71)
 
@@ -121,12 +121,12 @@ Inventario sha256: `33e24d26dcb6af6958d038444de749c72bf1477569c9aab3d3f7c1f56e97
 | H-03 | BoxHelper (src/helpers/BoxHelper.js) | covered | M14 | pkg/blood3d/debug/extras_tests.blood | — | — | blood3d.debug |
 | H-05 | CameraHelper (src/helpers/CameraHelper.js) | covered | M14 | pkg/blood3d/debug/extras_tests.blood | — | — | blood3d.debug |
 | L-06 | HemisphereLight (src/lights/HemisphereLight.js) | covered | M10 | pkg/blood3d/render/cpu/ibl_tests.blood | — | — | blood3d.scene |
-| LD-04 | DRACOLoader (examples/jsm/loaders/DRACOLoader.js), draco decoder (examples/jsm/libs/draco/) | pending | M19 | — | — | — | blood3d.loaders.formats |
+| LD-04 | DRACOLoader (examples/jsm/loaders/DRACOLoader.js), draco decoder (examples/jsm/libs/draco/) | covered | M19 | pkg/blood3d/loaders/gltf/draco_tests.blood | — | — | blood3d.loaders.formats |
 | LD-05 | EXRLoader (examples/jsm/loaders/EXRLoader.js) | covered | M16 | pkg/blood3d/loaders/textures/exr_tests.blood | — | — | blood3d.loaders.textures |
 | LD-06 | PLYLoader (examples/jsm/loaders/PLYLoader.js) | covered | M21 | pkg/blood3d/loaders/formats/formats_tests.blood | — | — | blood3d.loaders.formats |
 | LD-07 | STLLoader (examples/jsm/loaders/STLLoader.js) | covered | M21 | pkg/blood3d/loaders/formats/formats_tests.blood | — | — | blood3d.loaders.formats |
 | LD-08 | OBJLoader (examples/jsm/loaders/OBJLoader.js), MTLLoader (examples/jsm/loaders/MTLLoader.js) | covered | M21 | pkg/blood3d/loaders/formats/formats_tests.blood | — | — | blood3d.loaders.obj |
-| LD-09 | FBXLoader (examples/jsm/loaders/FBXLoader.js) | pending | M21 | — | — | — | blood3d.loaders.formats |
+| LD-09 | FBXLoader (examples/jsm/loaders/FBXLoader.js) | covered | M21 | pkg/blood3d/loaders/formats/fbx_tests.blood | — | — | blood3d.loaders.formats |
 | LD-10 | RGBELoader (examples/jsm/loaders/RGBELoader.js) | covered | M16 | pkg/blood3d/loaders/textures/decode_tests.blood | — | — | blood3d.loaders.textures |
 | LD-16 | open C1-09 slot, candidates: 3MFLoader (examples/jsm/loaders/3MFLoader.js), AMFLoader (examples/jsm/loaders/AMFLoader.js), TDSLoader (examples/jsm/loaders/TDSLoader.js), 3DMLoader (examples/jsm/loaders/3DMLoader.js) | covered | C1-09 | pkg/blood3d/loaders/formats/ascii_extras_tests.blood | — | — | blood3d.loaders.formats |
 | M-07 | InterleavedBuffer (src/core/InterleavedBuffer.js), InterleavedBufferAttribute (src/core/InterleavedBufferAttribute.js) | covered | M2 | pkg/blood3d/geometry/instanced_tests.blood | — | — | blood3d.geometry |

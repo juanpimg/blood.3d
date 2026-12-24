@@ -18,3 +18,6 @@ Cargadores secundarios de malla en Blood puro, fuera del core (M21).
 export PATH="$HOME/.blood/bin:$PATH"
 blood test pkg/blood3d/loaders/formats
 ```
+
+- `fbx.blood`: lector de FBX binario 7.4/7.5 (`parse_fbx`, `decode_fbx_mesh`) con
+  triangulación en abanico y rechazo de arrays comprimidos (`B3D-0056..0059`, LD-09).

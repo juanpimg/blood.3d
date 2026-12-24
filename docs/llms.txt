@@ -201,8 +201,8 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.host.native` | 7 | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) |
 | `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
 | `blood3d.host.web.gl` | 24 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
-| `blood3d.loaders.formats` | 17 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 68 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
+| `blood3d.loaders.formats` | 22 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
+| `blood3d.loaders.gltf` | 73 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.textures` | 36 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 84 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.pick` | 23 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
@@ -228,4 +228,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_scene` | 2 | [llms-full/web_scene.md](llms-full/web_scene.md) |
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 
-Total: 1758 items `pub` documentados en 36 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 1768 items `pub` documentados en 36 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

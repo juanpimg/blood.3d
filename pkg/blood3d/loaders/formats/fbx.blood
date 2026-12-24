@@ -1,0 +1,330 @@
+namespace blood3d.loaders.formats
+
+/// One property of a binary FBX node.
+@derive(Eq)
+pub enum FbxProp {
+    /// 64-bit integer property (`Y`, `I`, `L`, `C`).
+    Int(i64)
+    /// 32-bit float property (`F`).
+    Float(f32)
+    /// 64-bit float property (`D`).
+    Double(f64)
+    /// UTF-8 text property (`S`).
+    Str(str)
+    /// Opaque bytes (`R`).
+    Bytes(Vec<u8>)
+    /// 32-bit integer array (`i`).
+    IntArray(Vec<i32>)
+    /// 64-bit float array (`d`).
+    DoubleArray(Vec<f64>)
+}
+
+/// A node in the binary FBX node tree.
+@derive(Eq)
+pub struct FbxNode {
+    /// Node name, usually ASCII (`Geometry`, `Model`, `Connections`...).
+    pub name: str
+    /// Ordered properties.
+    pub props: Vec<FbxProp>
+    /// Child nodes.
+    pub children: Vec<FbxNode>
+}
+
+/// Parsed binary FBX document.
+@derive(Eq)
+pub struct FbxDoc {
+    /// FBX file version (`7400`, `7500`, ...).
+    pub version: u32
+    /// Top-level nodes.
+    pub nodes: Vec<FbxNode>
+}
+
+/// Reads a little-endian unsigned integer of 1..8 bytes at `at`.
+fn le_u(bytes: [u8], at: u64, n: u64) -> u64 {
+    let v = 0u64
+    let i = 0u64
+    while i < n {
+        v = v | (bytes[at + i].to_u64() << (i * 8u64))
+        i += 1u64
+    }
+    v
+}
+
+fn le_i32(bytes: [u8], at: u64) -> i32 { le_u(bytes, at, 4u64).to_i32() }
+fn le_f32(bytes: [u8], at: u64) -> f32 { std.f32.from_bits(le_u(bytes, at, 4u64).to_u32()) }
+fn le_f64(bytes: [u8], at: u64) -> f64 { std.f64.from_bits(le_u(bytes, at, 8u64)) }
+
+/// Parses a binary FBX file (magic `Kaydara FBX Binary  \0\x1a\0`).
+///
+/// Node records are bounded by their declared `end_offset`, so an unknown
+/// property type can be skipped safely instead of desynchronising the parser.
+pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError } {
+    let magic = [75u8, 97u8, 121u8, 100u8, 97u8, 114u8, 97u8, 32u8, 70u8,
+                 66u8, 88u8, 32u8, 66u8, 105u8, 110u8, 97u8, 114u8, 121u8,
+                 32u8, 32u8, 0u8, 26u8, 0u8]
+    if bytes.len() < 27u64 { fail FormatError.BadHeader { offset: 0u64 } }
+    let i = 0u64
+    while i < 23u64 {
+        if bytes[i] != magic[i] { fail FormatError.BadHeader { offset: i } }
+        i += 1u64
+    }
+    let version = le_u(bytes, 23u64, 4u64).to_u32()
+    let null_size = if version < 7500u32 { 9u64 } else { 13u64 }
+    let cursor = 27u64
+    let nodes: Vec<FbxNode> = Vec.new()
+    let count = 0u64
+    // Top-level nodes end at the file's null footer; stop there or at EOF.
+    while cursor + 25u64 <= bytes.len() && count < 20_000u64 {
+        let end = le_u(bytes, cursor, 8u64)
+        if end == 0u64 || end > bytes.len() {
+            fail FormatError.Truncated { wanted: end, available: bytes.len() }
+        }
+        // A footer of null bytes marks the end of the node tree.
+        if is_zero(bytes, cursor, 13u64) { break }
+        let nprops = le_u(bytes, cursor + 8u64, 8u64)
+        let plen = le_u(bytes, cursor + 16u64, 8u64)
+        let nlen = bytes[cursor + 24u64].to_u64()
+        let name_at = cursor + 25u64
+        if name_at + nlen + plen + null_size > end || end > bytes.len() {
+            fail FormatError.Truncated { wanted: end, available: bytes.len() }
+        }
+        let name: str = try { std.text.from_utf8_slice(bytes[name_at..(name_at + nlen)])? }
+            catch { _ => fail FormatError.InvalidData { offset: name_at } }
+        let p_start = name_at + nlen
+        let p_end = p_start + plen
+        let props: Vec<FbxProp> = Vec.new()
+        let pos = read_props(bytes, p_start, p_end, nprops, mut props)?
+        let children: Vec<FbxNode> = Vec.new()
+        let child_end = end - null_size
+        if pos < child_end {
+            let depth = 0u64
+            read_nodes(bytes, pos, child_end, mut children, mut depth, mut count)?
+        }
+        nodes.push(FbxNode { name, props, children })
+        cursor = end
+        count += 1u64
+    }
+    FbxDoc { version, nodes }
+}
+
+fn is_zero(bytes: [u8], at: u64, n: u64) -> bool {
+    if at + n > bytes.len() { return false }
+    let i = 0u64
+    while i < n {
+        if bytes[at + i] != 0u8 { return false }
+        i += 1u64
+    }
+    true
+}
+
+fn read_nodes(
+    bytes: [u8], start: u64, limit: u64, mut out: Vec<FbxNode>,
+    mut depth: u64, mut count: u64,
+) -> u64 fails { FormatError } {
+    if depth > 64u64 { fail FormatError.InvalidData { offset: start } }
+    depth += 1u64
+    let cursor = start
+    while cursor + 25u64 <= limit && count < 20_000u64 {
+        let end = le_u(bytes, cursor, 8u64)
+        if end == 0u64 || end <= cursor || end > limit {
+            fail FormatError.Truncated { wanted: end, available: limit }
+        }
+        if is_zero(bytes, cursor, 13u64) { break }
+        let nprops = le_u(bytes, cursor + 8u64, 8u64)
+        let plen = le_u(bytes, cursor + 16u64, 8u64)
+        let nlen = bytes[cursor + 24u64].to_u64()
+        let name_at = cursor + 25u64
+        if name_at + nlen + plen + 13u64 > end {
+            fail FormatError.Truncated { wanted: end, available: limit }
+        }
+        let name: str = try { std.text.from_utf8_slice(bytes[name_at..(name_at + nlen)])? }
+            catch { _ => fail FormatError.InvalidData { offset: name_at } }
+        let p_start = name_at + nlen
+        let props: Vec<FbxProp> = Vec.new()
+        let pos = read_props(bytes, p_start, p_start + plen, nprops, mut props)?
+        let children: Vec<FbxNode> = Vec.new()
+        let child_end = end - 13u64
+        if pos < child_end {
+            let sub = read_nodes(bytes, pos, child_end, mut children, mut depth, mut count)?
+            if sub > child_end { fail FormatError.InvalidData { offset: sub } }
+        }
+        out.push(FbxNode { name, props, children })
+        cursor = end
+        count += 1u64
+    }
+    cursor
+}
+
+fn read_props(
+    bytes: [u8], start: u64, limit: u64, nprops: u64, mut out: Vec<FbxProp>,
+) -> u64 fails { FormatError } {
+    if start > limit || limit > bytes.len() {
+        fail FormatError.Truncated { wanted: limit, available: bytes.len() }
+    }
+    let cursor = start
+    let i = 0u64
+    while i < nprops {
+        if cursor >= limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+        let tag = bytes[cursor]
+        cursor += 1u64
+        match tag {
+            89u8 => { // 'Y' int16
+                if cursor + 2u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                let v = le_u(bytes, cursor, 2u64)
+                out.push(.Int((if (v & 0x8000u64) != 0u64 { v | 0xFFFFFFFFFFFF0000u64 } else { v }).to_i64()))
+                cursor += 2u64
+            }
+            67u8 => { // 'C' bool
+                if cursor + 1u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                out.push(.Int(bytes[cursor].to_i64()))
+                cursor += 1u64
+            }
+            73u8 => { // 'I' int32
+                if cursor + 4u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                out.push(.Int(le_i32(bytes, cursor).to_i64()))
+                cursor += 4u64
+            }
+            76u8 => { // 'L' int64
+                if cursor + 8u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                out.push(.Int(le_u(bytes, cursor, 8u64).to_i64()))
+                cursor += 8u64
+            }
+            70u8 => { // 'F' float32
+                if cursor + 4u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                out.push(.Float(le_f32(bytes, cursor)))
+                cursor += 4u64
+            }
+            68u8 => { // 'D' float64
+                if cursor + 8u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                out.push(.Double(le_f64(bytes, cursor)))
+                cursor += 8u64
+            }
+            83u8 => { // 'S' string
+                if cursor + 4u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                let n = le_u(bytes, cursor, 4u64)
+                if cursor + 4u64 + n > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                let text: str = try { std.text.from_utf8_slice(bytes[(cursor + 4u64)..(cursor + 4u64 + n)])? }
+                    catch { _ => fail FormatError.InvalidData { offset: cursor } }
+                out.push(.Str(text))
+                cursor += 4u64 + n
+            }
+            82u8 => { // 'R' raw bytes
+                if cursor + 4u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                let n = le_u(bytes, cursor, 4u64)
+                if cursor + 4u64 + n > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+                let buf: Vec<u8> = Vec.with_capacity(n)
+                let k = 0u64
+                while k < n { buf.push(bytes[cursor + 4u64 + k]); k += 1u64 }
+                out.push(.Bytes(buf))
+                cursor += 4u64 + n
+            }
+            105u8 => { // 'i' int32 array
+                let arr = read_array(bytes, mut cursor, limit, 1u64, 4u64)?
+                let vals: Vec<i32> = Vec.with_capacity(arr.len() / 4u64)
+                let k = 0u64
+                while k < arr.len() { vals.push(le_i32(arr.view_of(), k)); k += 4u64 }
+                out.push(.IntArray(vals))
+            }
+            100u8 => { // 'd' float64 array
+                let arr = read_array(bytes, mut cursor, limit, 1u64, 8u64)?
+                let vals: Vec<f64> = Vec.with_capacity(arr.len() / 8u64)
+                let k = 0u64
+                while k < arr.len() { vals.push(le_f64(arr.view_of(), k)); k += 8u64 }
+                out.push(.DoubleArray(vals))
+            }
+            _ => fail FormatError.UnsupportedVariant
+        }
+        i += 1u64
+    }
+    cursor
+}
+
+fn read_array(
+    bytes: [u8], mut cursor: u64, limit: u64, elem: u64, width: u64,
+) -> Vec<u8> fails { FormatError } {
+    if cursor + 12u64 > limit {
+        fail FormatError.Truncated { wanted: limit, available: cursor } }
+    let count = le_u(bytes, cursor, 4u64)
+    let encoding = le_u(bytes, cursor + 4u64, 4u64)
+    let comp_len = le_u(bytes, cursor + 8u64, 4u64)
+    cursor += 12u64
+    if encoding != 0u64 { fail FormatError.UnsupportedVariant } // compressed arrays: FFI codec
+    let total = count * elem * width
+    if total != comp_len || cursor + total > limit {
+        fail FormatError.Truncated { wanted: cursor + total, available: limit }
+    }
+    let buf: Vec<u8> = Vec.with_capacity(total)
+    let k = 0u64
+    while k < total { buf.push(bytes[cursor + k]); k += 1u64 }
+    cursor += total
+    buf
+}
+
+/// Extracts the first `Geometry` node's vertices and polygon indices into `LoadedMesh`.
+///
+/// FBX polygons may have more than three corners; they are fan-triangulated.
+/// Compressed FBX arrays and FBX 7.5+ zlib node trees are refused with
+/// `B3D-0059` rather than silently producing an incomplete mesh.
+pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError } {
+    let doc = parse_fbx(bytes)?
+    for node in doc.nodes {
+        if node.name != "Objects" { continue }
+        for obj in node.children {
+            if obj.name != "Geometry" { continue }
+            let positions: Vec<f32> = Vec.new()
+            let indices: Vec<u32> = Vec.new()
+            for child in obj.children {
+                if child.name == "Vertices" && child.props.len() >= 1u64 {
+                    match child.props[0u64] {
+                        .DoubleArray(v) => {
+                            let k = 0u64
+                            while k < v.len() { positions.push(v[k].to_f32()); k += 1u64 }
+                        }
+                        _ => { }
+                    }
+                }
+                if child.name == "PolygonVertexIndex" && child.props.len() >= 1u64 {
+                    match child.props[0u64] {
+                        .IntArray(v) => fan_triangulate(v.view_of(), mut indices)?,
+                        _ => { }
+                    }
+                }
+            }
+            return LoadedMesh {
+                positions, normals: Vec.new(), uvs: Vec.new(),
+                colors: Vec.new(), indices,
+            }
+        }
+    }
+    fail FormatError.BadHeader { offset: 0u64 }
+}
+
+fn fan_triangulate(v: [i32], mut out: Vec<u32>) -> u64 fails { FormatError } {
+    let first = 0u32
+    let prev = 0u32
+    let count = 0u64
+    let i = 0u64
+    while i < v.len() {
+        let raw = v[i]
+        let last = raw < 0i32
+        let idx = if last { (-raw - 1i32).to_u32() } else { raw.to_u32() }
+        if count >= 2u64 { out.push(first); out.push(prev); out.push(idx) }
+        else if count == 0u64 { first = idx }
+        prev = idx
+        count += 1u64
+        if last { count = 0u64 }
+        i += 1u64
+    }
+    out.len()
+}

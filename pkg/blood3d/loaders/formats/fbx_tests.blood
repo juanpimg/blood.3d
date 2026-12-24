@@ -1,0 +1,168 @@
+namespace blood3d.loaders.formats
+
+fn push_u32_fbx(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+fn push_u64_fbx(mut out: Vec<u8>, v: u64) {
+    push_u32_fbx(mut out, v.to_u32())
+    push_u32_fbx(mut out, (v >> 32u64).to_u32())
+}
+
+fn patch_u64_fbx(mut out: Vec<u8>, at: u64, v: u64) {
+    out[at] = (v & 0xFFu64).to_u8()
+    out[at + 1u64] = ((v >> 8u64) & 0xFFu64).to_u8()
+    out[at + 2u64] = ((v >> 16u64) & 0xFFu64).to_u8()
+    out[at + 3u64] = ((v >> 24u64) & 0xFFu64).to_u8()
+    out[at + 4u64] = ((v >> 32u64) & 0xFFu64).to_u8()
+    out[at + 5u64] = ((v >> 40u64) & 0xFFu64).to_u8()
+    out[at + 6u64] = ((v >> 48u64) & 0xFFu64).to_u8()
+    out[at + 7u64] = ((v >> 56u64) & 0xFFu64).to_u8()
+}
+
+fn begin_node(mut out: Vec<u8>, name: str, props: [u8], nprops: u64) -> u64 {
+    let at = out.len()
+    push_u64_fbx(mut out, 0u64) // patched in end_node
+    push_u64_fbx(mut out, nprops)
+    push_u64_fbx(mut out, props.len())
+    out.push(name.len().to_u8())
+    let i = 0u64
+    while i < name.len() { out.push(name.byte(i)); i += 1u64 }
+    let k = 0u64
+    while k < props.len() { out.push(props[k]); k += 1u64 }
+    at
+}
+
+fn end_node(mut out: Vec<u8>, at: u64, null_size: u64) {
+    let end = out.len() + null_size
+    patch_u64_fbx(mut out, at, end)
+    let i = 0u64
+    while i < null_size { out.push(0u8); i += 1u64 }
+}
+
+fn vertices_prop() -> Vec<u8> {
+    let vals = [0.0f64, 0.0f64, 0.0f64, 1.0f64, 0.0f64, 0.0f64,
+                0.0f64, 1.0f64, 0.0f64, 2.0f64, 1.0f64, 0.0f64]
+    let out: Vec<u8> = Vec.new()
+    out.push(100u8) // 'd'
+    push_u32_fbx(mut out, vals.len().to_u32())
+    push_u32_fbx(mut out, 0u32) // uncompressed
+    push_u32_fbx(mut out, (vals.len() * 8u64).to_u32())
+    let i = 0u64
+    while i < vals.len() {
+        let bits = std.f64.to_bits(vals[i])
+        push_u64_fbx(mut out, bits)
+        i += 1u64
+    }
+    out
+}
+
+fn indices_prop() -> Vec<u8> {
+    let vals = [0i32, 1i32, -3i32, 1i32, 2i32, 3i32, -1i32]
+    let out: Vec<u8> = Vec.new()
+    out.push(105u8) // 'i'
+    push_u32_fbx(mut out, vals.len().to_u32())
+    push_u32_fbx(mut out, 0u32)
+    push_u32_fbx(mut out, (vals.len() * 4u64).to_u32())
+    let i = 0u64
+    while i < vals.len() {
+        push_u32_fbx(mut out, vals[i].to_u32())
+        i += 1u64
+    }
+    out
+}
+
+fn fbx_sample() -> Vec<u8> {
+    let out: Vec<u8> = Vec.new()
+    let magic = std.bytes.of_str("Kaydara FBX Binary  \0\x1a\0")
+    let i = 0u64
+    while i < magic.len() { out.push(magic[i]); i += 1u64 }
+    push_u32_fbx(mut out, 7500u32)
+    let empty: Vec<u8> = Vec.new()
+    let objects = begin_node(mut out, "Objects", empty.view_of(), 0u64)
+    let geom = begin_node(mut out, "Geometry", empty.view_of(), 0u64)
+    let v = vertices_prop()
+    let vnode = begin_node(mut out, "Vertices", v.view_of(), 1u64)
+    end_node(mut out, vnode, 13u64)
+    let idx = indices_prop()
+    let inode = begin_node(mut out, "PolygonVertexIndex", idx.view_of(), 1u64)
+    end_node(mut out, inode, 13u64)
+    end_node(mut out, geom, 13u64)
+    end_node(mut out, objects, 13u64)
+    let i = 0u64
+    while i < 13u64 { out.push(0u8); i += 1u64 }
+    out
+}
+
+test "LD-09: parse_fbx reads the binary header and node tree" {
+    let data = fbx_sample()
+    let doc = parse_fbx(data.view_of())?
+    assert doc.version == 7500u32
+    assert doc.nodes.len() == 1u64
+    assert doc.nodes[0u64].name == "Objects"
+    assert doc.nodes[0u64].children.len() == 1u64
+    assert doc.nodes[0u64].children[0u64].name == "Geometry"
+    let geom = doc.nodes[0u64].children[0u64]
+    assert geom.children.len() == 2u64
+    match geom.children[0u64].props[0u64] {
+        .DoubleArray(v) => assert v.len() == 12u64
+        _ => assert false
+    }
+    match geom.children[1u64].props[0u64] {
+        .IntArray(v) => assert v.len() == 7u64
+        _ => assert false
+    }
+}
+
+test "LD-09: decode_fbx_mesh fan-triangulates polygons" {
+    let data = fbx_sample()
+    let mesh = decode_fbx_mesh(data.view_of())?
+    // FBX polygon vertex indices are negative-complement terminated:
+    // triangle [0,1,2] and quad [1,2,3,0] -> 1 + 2 = 3 triangles.
+    assert mesh.positions.len() == 12u64
+    assert mesh.indices.len() == 9u64
+    assert mesh.indices[0u64] == 0u32
+    assert mesh.indices[1u64] == 1u32
+    assert mesh.indices[2u64] == 2u32
+    assert mesh.indices[3u64] == 1u32
+    assert mesh.indices[4u64] == 2u32
+    assert mesh.indices[5u64] == 3u32
+    assert mesh.indices[6u64] == 1u32
+    assert mesh.indices[7u64] == 3u32
+    assert mesh.indices[8u64] == 0u32
+}
+
+test "LD-09: bad magic and truncated payload fail with typed codes" {
+    let bad = [1u8, 2u8, 3u8, 4u8]
+    let r1 = try { parse_fbx(bad)?; "" } catch { e => e.b3d_id() }
+    assert r1 == "B3D-0056"
+    let short = fbx_sample()
+    let cut = short[0u64..60u64]
+    let r2 = try { decode_fbx_mesh(cut)?; "" } catch { e => e.b3d_id() }
+    assert r2 == "B3D-0057"
+}
+
+test "LD-09: compressed FBX arrays are refused, not silently dropped" {
+    let data = fbx_sample()
+    // Property 0 of Vertices: set encoding (bytes 5..9 of the array prop) to 1.
+    let broken = Vec.with_capacity<u8>(data.len())
+    let i = 0u64
+    while i < data.len() { broken.push(data[i]); i += 1u64 }
+    // Locate the 'd' array tag (100) followed by count=12 and encoding=0.
+    let p = 0u64
+    while p + 9u64 < broken.len() {
+        if broken[p] == 100u8 && broken[p + 1u64] == 12u8
+            && broken[p + 5u64] == 0u8 && broken[p + 6u64] == 0u8
+            && broken[p + 7u64] == 0u8 && broken[p + 8u64] == 0u8
+        { break }
+        p += 1u64
+    }
+    assert p + 9u64 < broken.len()
+    broken[p + 5u64] = 1u8 // compressed array encoding
+    let r = try { decode_fbx_mesh(broken.view_of())?; "" } catch { e => e.b3d_id() }
+    assert r == "B3D-0059"
+}
+

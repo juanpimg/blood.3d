@@ -3,7 +3,7 @@ namespace blood3d.loaders.gltf
 /// A Draco encoder/decoder binding the host must supply to decode compressed
 /// geometry. The core carries the descriptor; the C++ codec stays out of the
 /// wasm bundle (B3D-0063).
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub struct DracoBinding {
     /// Required FFI symbol that decodes a Draco buffer into interleaved attributes.
     pub decode_symbol: str

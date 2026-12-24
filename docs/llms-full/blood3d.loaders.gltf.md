@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 68 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 73 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/compression.blood`
 
@@ -91,6 +91,51 @@ Decodes a GLB into `Gltf`.
 It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
 colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
 refused with a typed error rather than turned into a silently wrong mesh.
+
+## `pkg/blood3d/loaders/gltf/draco.blood`
+
+### `pub struct DracoBinding`
+
+A Draco encoder/decoder binding the host must supply to decode compressed
+geometry. The core carries the descriptor; the C++ codec stays out of the
+wasm bundle (B3D-0063).
+
+**Miembros:**
+
+- `decode_symbol`: Required FFI symbol that decodes a Draco buffer into interleaved attributes.
+- `free_symbol`: Required FFI symbol that releases a decoded mesh.
+- `min_version`: Minimum Draco bitstream version this binding accepts.
+
+### `pub fn DracoBinding.default() -> DracoBinding`
+
+The binding an external host must link for Draco geometry.
+
+### `pub struct DracoHeader`
+
+Parseable prefix of a Draco-compressed buffer (`KHR_draco_mesh_compression`).
+
+**Miembros:**
+
+- `attribute_count`: Declared attribute count.
+- `flags`: Bitstream flags word.
+- `payload_offset`: Byte offset where the attribute payload begins.
+- `version`: Draco bitstream version (major * 100 + minor * 10 + patch).
+- `vertex_count`: Declared vertex count.
+
+### `pub fn decode_draco_header(bytes: [u8], linked: bool) -> DracoHeader fails { GltfCompError }`
+
+Validates a Draco buffer and refuses to decode without an external codec.
+
+A linked host can read the returned header, pass the payload to its own
+`DracoBinding.decode_symbol` and build a `LoadedMesh`; a wasm bundle without
+`bindings.draco` fails with `B3D-0063` instead of silently dropping geometry.
+
+### `pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError }`
+
+Parses the `DRACO` prefix of a compressed buffer view.
+
+The on-wire prefix is `DRACO` followed by version (`u32` LE), flags
+(`u32` LE), attribute count (`u32` LE) and vertex count (`u32` LE).
 
 ## `pkg/blood3d/loaders/gltf/export.blood`
 

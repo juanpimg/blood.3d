@@ -597,9 +597,9 @@
     "id": "LD-04",
     "tier": "P1",
     "three_subject": "DRACOLoader (examples/jsm/loaders/DRACOLoader.js), draco decoder (examples/jsm/libs/draco/)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M19",
-    "test_id": "",
+    "test_id": "pkg/blood3d/loaders/gltf/draco_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.loaders.formats"
@@ -652,9 +652,9 @@
     "id": "LD-09",
     "tier": "P1",
     "three_subject": "FBXLoader (examples/jsm/loaders/FBXLoader.js)",
-    "state": "pending",
+    "state": "covered",
     "milestone": "M21",
-    "test_id": "",
+    "test_id": "pkg/blood3d/loaders/formats/fbx_tests.blood",
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.loaders.formats"
