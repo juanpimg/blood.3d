@@ -1,6 +1,6 @@
 namespace blood3d.loaders.textures
 
-/// Converts an IEEE-754 `f32` to a binary16 (`u16`) half-float (three.js `DataUtils.toHalfFloat`).
+/// Converts an IEEE-754 `f32` to a binary16 (`u16`) half-float.
 pub fn f32_to_f16(v: f32) -> u16 {
     let bits = std.f32.to_bits(v)
     let sign = (bits >> 16u32) & 0x8000u32
@@ -35,7 +35,7 @@ pub fn f32_to_f16(v: f32) -> u16 {
     sign.to_u16()
 }
 
-/// Converts an IEEE-754 binary16 (`u16`) half-float to `f32` (three.js `DataUtils.fromHalfFloat`).
+/// Converts an IEEE-754 binary16 (`u16`) half-float to `f32`.
 pub fn f16_to_f32(h: u16) -> f32 {
     let hv = h.to_u32()
     let sign = (hv & 0x8000u32) << 16u32

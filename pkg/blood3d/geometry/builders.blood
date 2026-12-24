@@ -345,7 +345,7 @@ priv fn add_cap(mut g: Geometry, radius: f32, y: f32, rs: u32, up: bool) {
 ///
 /// **Documented degenerate case.** The apex row keeps `radial_segments + 1`
 /// vertices at the apex position, each with its own lateral normal (so lighting
-/// is still per-segment there), exactly like three.js r188 `ConeGeometry`. That
+/// is still per-segment there). That
 /// makes one triangle of every apex quad zero-area; it is the only builder with
 /// that exception and `builders_tests.blood` allows it explicitly while
 /// asserting the apex normals are distinct and unit.

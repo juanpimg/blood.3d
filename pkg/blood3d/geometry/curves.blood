@@ -269,7 +269,7 @@ pub fn Path.closed(p: Path) -> bool { p.closed }
 
 /// Materializes the path into `Vec2` points, sampling every Bézier with
 /// `divisions` steps. A `MoveTo` starts a new run of points, exactly like
-/// three.js `Path.getPoints`.
+/// Samples a polyline path at a fixed spacing.
 pub fn Path.get_points(p: Path, divisions: u32) -> Vec<math.Vec2> {
     let out = Vec.new<math.Vec2>()
     let steps = if divisions == 0u32 { 1u32 } else { divisions }

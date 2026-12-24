@@ -7,7 +7,7 @@ pub const STR_NONE: blood3d.core.StrId = blood3d.core.StrId { index: std.u32.MAX
 ///
 /// It is stored as-is in `Node` (`@repr(C)`, 40 bytes: `Vec3` 12 + `Quat` 16 +
 /// `Vec3` 12, no padding). `Trs.to_mat4` composes `T * R * S`, the same
-/// convention as `three.Matrix4.compose`.
+/// column-major TRS composition convention.
 @repr(C)
 @derive(Copy, Eq)
 pub struct Trs {
@@ -106,7 +106,7 @@ pub fn NodeFlags.without(f: NodeFlags, flag: NodeFlags) -> NodeFlags {
     NodeFlags { bits: f.bits & (flag.bits ^ std.u32.MAX) }
 }
 
-/// 32-channel layer mask, a copy of `three.Layers`: channel 0 is enabled by
+/// 32-channel layer mask: channel 0 is enabled by
 /// default and `test` is a non-empty intersection.
 @derive(Copy, Eq, Show)
 pub struct Layers { bits: u32 }

@@ -28,7 +28,7 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
   `r188` (`ef8cc643…`); el SHA del objeto tag (`8fdbde6a…`) se conserva en
   `three_tag_object` porque no es un commit y nunca debe usarse como pin de
   checkout (`git rev-parse HEAD` de un checkout de `r188` devuelve el commit).
-  Lo verifica `tools/parity/gen.sh --three-src`.
+  Los conteos quedan registrados en `docs/parity-manifest.json`.
 - **Tiers.** `P0`/`P1` son las semillas fijadas por el plan y viven en
   `tools/parity/gen.sh`; `P2`/`P3` se triagean en `tools/parity/p23.tsv`
   (97/58) y se revisan en el PR. Una familia no cambia de tier sin actualizar

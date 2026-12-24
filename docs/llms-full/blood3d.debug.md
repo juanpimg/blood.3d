@@ -45,7 +45,7 @@ using an explicit stack so deep trees never overflow the call stack.
 
 ### `pub struct Stats`
 
-Per-frame performance snapshot (three.js `Stats` equivalent, pure data).
+Per-frame performance snapshot as pure data.
 
 **Miembros:**
 
@@ -75,7 +75,7 @@ Wireframe helper for a `math.Aabb` (`Box3Helper`).
 
 ### `pub fn box_helper(min: math.Vec3, max: math.Vec3, color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
 
-Wireframe box spanning `[min, max]` (three.js `BoxHelper` / `Box3Helper`).
+Wireframe box spanning `[min, max]`.
 
 ### `pub fn camera_helper(corners: [math.Vec3; 8], color: blood3d.material.Color) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
 
@@ -183,7 +183,7 @@ The twelve edges of an axis-aligned box: the wireframe a `BoxHelper` draws.
 
 ### `pub fn grid(size: f32, divisions: u32, y: f32, colors: GridColors) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
 
-A square grid on the XZ plane, centred on the origin: three.js's
+A square grid on the XZ plane, centred on the origin:
 `GridHelper`.
 
 `size` is the full width, `divisions` the number of cells per side (so

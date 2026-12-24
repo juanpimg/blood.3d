@@ -444,7 +444,7 @@ Live pipelines.
 
 The pipeline for `key`, creating it when it is not cached yet.
 
-This is the three.js `programCache` replaced by a value key: the same key
+Program caching by value key: the same key
 returns the same handle, and a new key costs one entry.
 
 ### `pub fn GpuResources.pipelines_are_current(r: GpuResources, revision: u64) -> bool`
@@ -567,7 +567,7 @@ A texture on the GPU with the descriptor it was created from.
 A compiled render pipeline together with the description that produced it.
 
 The key is what the cache compares: two draws with the same key share one
-pipeline, which is the whole point of the pass (three.js rebuilds programs
+pipeline, which is the whole point of the pass (rebuilding programs
 through a string map; here the key is a value).
 
 **Miembros:**

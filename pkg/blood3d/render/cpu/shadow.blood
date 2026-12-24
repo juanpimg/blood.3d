@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Shadow filtering strategy (mirrors three.js `BasicShadowMap` / `PCFShadowMap` / `PCFSoftShadowMap`).
+/// Shadow filtering strategy: nearest, percentage-closer or soft PCF.
 @derive(Copy, Eq, Show)
 pub enum ShadowMode {
     /// Single nearest-texel comparison.

@@ -1,7 +1,7 @@
 namespace blood3d.geometry
 
 /// Descriptor for an externally owned GPU vertex attribute buffer
-/// (three.js `GLBufferAttribute`).
+/// (externally managed GPU buffer descriptor).
 @derive(Copy, Eq, Show)
 pub struct ExternalBufferAttr {
     /// Opaque backend buffer identifier.

@@ -1,7 +1,7 @@
 namespace blood3d.geometry
 
 // Shape utilities: signed area, winding and a deterministic ear-clipping
-// triangulator with hole bridging. This covers three.js `ShapeUtils` (U-14)
+// triangulator with hole bridging (U-14)
 // without anticipating `ShapeGeometry`/`ExtrudeGeometry`, which stay C1-07.
 
 /// Signed area of a 2D contour: positive counter-clockwise, negative clockwise.
@@ -19,7 +19,7 @@ pub fn area(contour: [math.Vec2]) -> f32 {
     sum * 0.5
 }
 
-/// True when the contour winds clockwise. Exactly like three.js `ShapeUtils`, a
+/// True when the contour winds clockwise. Uses the signed-area rule: a
 /// zero-area contour counts as clockwise.
 pub fn is_clockwise(contour: [math.Vec2]) -> bool { area(contour) < 0.0 }
 

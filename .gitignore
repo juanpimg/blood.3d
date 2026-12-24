@@ -17,3 +17,7 @@
 
 # Sistema
 .DS_Store
+
+# Browser benchmark outputs (build artifacts)
+/bench/browser/*.wasm
+/bench/browser/result.json

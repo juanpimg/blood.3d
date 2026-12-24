@@ -265,7 +265,7 @@ Key code for "move right" (`D`).
 
 ### `pub struct Bindings`
 
-Which mouse button orbits, pans or zooms, matching three.js `OrbitControls`.
+Which mouse button orbits, pans or zooms.
 
 **Miembros:**
 

@@ -1,1 +1,0 @@
-{"lit_pixels":58362,"engine":"three.js","scene":"gltf-grid","api":"WebGL2","width":640,"height":360,"frames":30,"mean_ms":3.73,"p50_ms":3.6,"p95_ms":4.5,"draw_calls":300,"triangles":3600,"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"}

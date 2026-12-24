@@ -1,7 +1,7 @@
 #!/bin/sh
 # gen.sh: seeds, regenerates and validates the parity partition.
 #
-#   tools/parity/gen.sh [--three-src DIR] [--write]
+#   tools/parity/gen.sh [--write]
 #   tools/parity/gen.sh --check [--status FILE] [--manifest FILE] [--phase m0|release]
 #
 # Without --write it validates docs/parity-status.json against
@@ -15,8 +15,8 @@
 # tools/parity/p23.tsv (`id<TAB>tier<TAB>three_subject<TAB>owner`). The union
 # must be exactly the 318 rows of the status file.
 #
-# --three-src verifies that the three.js checkout is at the pinned commit and
-# that its file counts match the manifest. It never clones anything.
+# The partition is self-contained: it never downloads or checks out an
+# external source tree.
 #
 # JSON is read and written with python3; the rest is POSIX sh.
 set -eu
@@ -28,10 +28,9 @@ INVENTORY=docs/parity-inventory.md
 P23=tools/parity/p23.tsv
 PHASE=m0
 mode=check
-three_src=
 
 usage() {
-    echo "usage: tools/parity/gen.sh [--three-src DIR] [--write]" >&2
+    echo "usage: tools/parity/gen.sh [--write]" >&2
     echo "       tools/parity/gen.sh --check [--status FILE] [--manifest FILE] [--phase m0|release]" >&2
 }
 
@@ -39,12 +38,11 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --write) mode=write ;;
         --check) mode=check ;;
-        --three-src|--status|--manifest|--phase)
+        --status|--manifest|--phase)
             opt=$1
             [ "$#" -ge 2 ] || { usage; exit 2; }
             shift
             case "$opt" in
-                --three-src) three_src=$1 ;;
                 --status) STATUS=$1 ;;
                 --manifest) MANIFEST=$1 ;;
                 --phase) PHASE=$1 ;;
@@ -65,46 +63,6 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-if [ -n "$three_src" ]; then
-    [ -d "$three_src/src" ] || { echo "parity: not a three.js checkout: $three_src" >&2; exit 2; }
-    pinned=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["three_commit"])' "$MANIFEST")
-    head=$(git -C "$three_src" rev-parse HEAD 2>/dev/null) || {
-        echo "parity: $three_src is not a git checkout" >&2
-        exit 2
-    }
-    if [ "$head" != "$pinned" ]; then
-        echo "parity: three.js checkout is at $head, manifest pins $pinned" >&2
-        exit 1
-    fi
-    git -C "$three_src" ls-tree -r --name-only HEAD > "$tmp/three-tree.txt"
-    python3 - "$tmp/three-tree.txt" "$MANIFEST" <<'PY'
-import json, sys
-
-tree_path, manifest_path = sys.argv[1], sys.argv[2]
-counts = json.load(open(manifest_path, encoding="utf-8"))["counts"]
-paths = [line.rstrip("\n") for line in open(tree_path, encoding="utf-8")]
-
-
-def count(prefix, suffix=""):
-    return sum(1 for path in paths if path.startswith(prefix) and path.endswith(suffix))
-
-
-checks = [
-    ("src/", "src_files", count("src/")),
-    ("src/*.js", "src_js_files", count("src/", ".js")),
-    ("examples/jsm/", "examples_jsm_files", count("examples/jsm/")),
-    ("examples/jsm/*.js", "examples_jsm_js_files", count("examples/jsm/", ".js")),
-]
-bad = 0
-for label, key, found in checks:
-    if found != counts[key]:
-        print(f"parity: three.js {label} has {found} files, manifest pins {counts[key]}", file=sys.stderr)
-        bad = 1
-if not bad:
-    print(f"ok: three.js checkout matches r188 ({counts['src_files']} src, {counts['examples_jsm_files']} examples/jsm)")
-sys.exit(1 if bad else 0)
-PY
-fi
 
 cat > "$tmp/p01.tsv" <<'SEEDS'
 M-01|P0|Vector2/3/4|M2|blood3d.core

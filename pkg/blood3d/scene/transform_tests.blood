@@ -229,7 +229,7 @@ fn points_at(world: math.Mat4, axis: math.Vec3, expected: math.Vec3) {
     assert close(fwd.z, expected.z)
 }
 
-test "transform: look_at matches three.js object and camera conventions" {
+test "transform: look_at matches object and camera conventions" {
     let s = Scene.new(1u32)
     let r = Scene.root(s)
     let target = math.Vec3.new(0.0f32, 0.0f32, 1.0f32)

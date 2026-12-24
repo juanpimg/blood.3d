@@ -2,7 +2,7 @@ namespace blood3d.geometry
 
 // `pkg/math` 0.0.19 already ships Vec2/3/4, Mat3/4, Quat, EulerRot, Transform,
 // Aabb and Ray; they are used as-is, never wrapped. This file owns only the
-// math types three.js has and `math` does not: Mat2, Euler, Sphere, Plane,
+// math types `math` does not provide: Mat2, Euler, Sphere, Plane,
 // Box2, Line3, Spherical, Cylindrical, plus the array/column bridges the GPU
 // and the JSON boundary need.
 
@@ -204,7 +204,7 @@ pub fn Sphere.contains_point(s: Sphere, p: math.Vec3) -> bool {
     p.sub(s.center).length_sq() <= s.radius * s.radius
 }
 
-/// True when the box touches the sphere (the closed-form test in three.js).
+/// True when the box touches the sphere (closed-form test).
 pub fn Sphere.intersects_aabb(s: Sphere, b: math.Aabb) -> bool {
     if b.is_empty() || !b.is_finite() { return false }
     let nearest = math.Vec3.new(

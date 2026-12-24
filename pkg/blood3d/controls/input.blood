@@ -23,7 +23,7 @@ pub enum ControlInput {
     Reset
 }
 
-/// Which mouse button orbits, pans or zooms, matching three.js `OrbitControls`.
+/// Which mouse button orbits, pans or zooms.
 @derive(Copy, Eq, Show)
 pub struct Bindings {
     /// Button that orbits (default left).

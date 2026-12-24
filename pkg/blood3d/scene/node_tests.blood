@@ -18,7 +18,7 @@ test "node: node layout v1 fits the 192 byte ceiling" {
     assert !(NodeId { index: 0u32, generation: 1u32 }).is_none()
 }
 
-test "node: layers follow three.js channel semantics" {
+test "node: layers follow channel semantics" {
     assert Layers.default().bits() == 1u32
     assert Layers.default().test(Layers.default())
     assert !Layers.new(1u32).test(Layers.new(2u32))

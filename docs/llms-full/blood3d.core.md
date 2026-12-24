@@ -380,7 +380,7 @@ Smallest power of two greater than or equal to `n` (`next_power_of_two(0) == 1`)
 
 ### `pub fn ping_pong(x: f32, length: f32) -> f32 requires length > 0.0`
 
-Bounces `x` back and forth in `[0, length]`, the way three.js `MathUtils.pingpong` does.
+Bounces `x` back and forth in `[0, length]` by reflecting at both ends.
 
 ### `pub fn rad_to_deg(radians: f32) -> f32`
 

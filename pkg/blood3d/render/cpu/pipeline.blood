@@ -89,7 +89,7 @@ pub struct VertexStage {
 /// the convention the culling test in `is_front_face` encodes.
 @derive(Copy, Eq, Show)
 pub enum Winding {
-    /// Counter-clockwise in NDC is front (the three.js default).
+    /// Counter-clockwise in NDC is front.
     Ccw
     /// Clockwise in NDC is front.
     Cw

@@ -90,7 +90,7 @@ pub fn GpuResources.add_texture(mut r: GpuResources, width: u32, height: u32, mi
 
 /// The pipeline for `key`, creating it when it is not cached yet.
 ///
-/// This is the three.js `programCache` replaced by a value key: the same key
+/// Program caching by value key: the same key
 /// returns the same handle, and a new key costs one entry.
 pub fn GpuResources.pipeline_for(mut r: GpuResources, key: PipelineKey) -> Option<GpuPipeline> {
     let i = 0u64

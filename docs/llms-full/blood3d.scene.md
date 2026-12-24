@@ -309,7 +309,7 @@ Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
 ### `pub struct DistanceMaterial`
 
 Material descriptor encoding radial distance from a reference point
-(three.js `MeshDistanceMaterial`, used for point-light shadow maps).
+(distance encoding used for point-light shadow maps).
 
 **Miembros:**
 
@@ -350,7 +350,7 @@ Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 
 ### `pub struct Fog`
 
-Scene fog parameters (`Fog` and `FogExp2` in three.js).
+Scene fog parameters (linear and exponential).
 
 **Miembros:**
 
@@ -581,7 +581,8 @@ node is dirty local and the structural revision grows by one.
 ### `pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError }`
 
 Attaches `id` under `parent` preserving its world matrix
-(`three.Object3D.attach`): `local = inverse(parent.world) * id.world`,
+Reparents while preserving the child's world transform:
+`local = inverse(parent.world) * id.world`,
 decomposed with `Trs.from_mat4`.
 
 A singular or non-decomposable matrix fails with `DegenerateTransform`
@@ -639,7 +640,7 @@ Number of live nodes (the root included).
 Rotates `id` so its local +Z (or −Z for cameras and lights) points at
 `target`, preserving local translation and scale.
 
-Mirrors `three.Object3D.lookAt`: the world is updated first, the fallback of
+Orients a node towards a point: the world is updated first, the fallback of
 `Matrix4.lookAt` keeps it finite, and with a parent the local rotation is
 the world one premultiplied by the inverse parent rotation. False for a dead
 id, non-finite target/up or a non-invertible parent rotation.
@@ -948,7 +949,7 @@ The default mask: only channel 0.
 
 ### `pub struct Layers`
 
-32-channel layer mask, a copy of `three.Layers`: channel 0 is enabled by
+32-channel layer mask: channel 0 is enabled by
 default and `test` is a non-empty intersection.
 
 ### `pub fn Layers.bits(l: Layers) -> u32`
@@ -1154,7 +1155,7 @@ Local transform of a node: translation, rotation (quaternion) and scale.
 
 It is stored as-is in `Node` (`@repr(C)`, 40 bytes: `Vec3` 12 + `Quat` 16 +
 `Vec3` 12, no padding). `Trs.to_mat4` composes `T * R * S`, the same
-convention as `three.Matrix4.compose`.
+column-major TRS composition convention.
 
 **Miembros:**
 
@@ -1695,23 +1696,23 @@ it if needed.
 
 ### `pub fn Trs.from_mat4(m: math.Mat4) -> Option<Trs>`
 
-Decomposes `m` into `Trs`, replicating `three.Matrix4.decompose` +
+Decomposes `m` into `Trs`:
 `Quaternion.setFromRotationMatrix`.
 
 Scale is the length of each column, `scale.x` is negated when the
 determinant is negative and the rotation is normalized. Returns `.None`
-when a column measures zero or any component is not finite (three.js would
+when a column measures zero or any component is not finite (the alternative
 produce NaN; here it is a typed error).
 
 ### `pub fn Trs.to_mat4(t: Trs) -> math.Mat4`
 
 Composes `T * R * S` from `t`, the same convention as
-`three.Matrix4.compose`.
+column-major TRS composition.
 
 ### `pub fn rotation_only(m: math.Mat4) -> Option<math.Quat>`
 
 The rotation of `m` with its columns normalized
-(`three.Matrix4.extractRotation`), or `.None` when a column is zero or not
+(extracts the orthonormal rotation), or `.None` when a column is zero or not
 finite.
 
 ## `pkg/blood3d/scene/wasm_probe.blood`

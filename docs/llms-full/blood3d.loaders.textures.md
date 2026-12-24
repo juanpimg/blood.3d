@@ -185,11 +185,11 @@ One mip level descriptor in a KTX2 container.
 
 ### `pub fn f16_to_f32(h: u16) -> f32`
 
-Converts an IEEE-754 binary16 (`u16`) half-float to `f32` (three.js `DataUtils.fromHalfFloat`).
+Converts an IEEE-754 binary16 (`u16`) half-float to `f32`.
 
 ### `pub fn f32_to_f16(v: f32) -> u16`
 
-Converts an IEEE-754 `f32` to a binary16 (`u16`) half-float (three.js `DataUtils.toHalfFloat`).
+Converts an IEEE-754 `f32` to a binary16 (`u16`) half-float.
 
 ### `pub fn parse_dds_header(bytes: [u8]) -> DdsHeader fails { TextureError }`
 

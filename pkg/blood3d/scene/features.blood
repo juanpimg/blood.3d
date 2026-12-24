@@ -294,7 +294,7 @@ pub enum FogKind {
     Exp2
 }
 
-/// Scene fog parameters (`Fog` and `FogExp2` in three.js).
+/// Scene fog parameters (linear and exponential).
 @derive(Copy, Eq, Show)
 pub struct Fog {
     /// Linear or exponential-squared falloff.

@@ -12,8 +12,7 @@ deja fuera y por qué.
 ## Cómo se midió
 
 El universo son los 1 262 ficheros de three.js r188: 767 en `src/` y 495 en
-`examples/jsm/` (los mismos conteos que pinea `docs/parity-manifest.json` y que
-verifica `tools/parity/gen.sh --three-src`). Se listó el árbol completo con la
+`examples/jsm/` (los mismos conteos que registra `docs/parity-manifest.json`). Se listó el árbol completo con la
 API de GitHub (`/repos/mrdoob/three.js/git/trees/<commit>?recursive=1`, 6 440
 entradas, sin truncar) y se cruzó cada ruta con el `three_subject` de las 313
 filas de `docs/parity-status.json`.
@@ -128,6 +127,5 @@ pinneada), pero el sujeto ya apunta al módulo real y conviene saberlo:
 - No afirma que la partición sea completa: los cinco huecos del manifiesto
   están listados precisamente porque no lo es.
 - No hay todavía verificación automática de este documento. El cruce
-  fichero↔familia se hizo a mano sobre el árbol pinneado; automatizarlo exige
-  descargar el árbol en CI, algo que `gen.sh` evita a propósito (`--three-src`
-  trabaja solo sobre un checkout local).
+  fichero↔familia se hizo una sola vez sobre el árbol de referencia; la
+  partición en `main` es autosuficiente y no descarga nada en CI.

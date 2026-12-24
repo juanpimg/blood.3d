@@ -34,7 +34,7 @@ pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 requires edge0 < edge1 
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Bounces `x` back and forth in `[0, length]`, the way three.js `MathUtils.pingpong` does.
+/// Bounces `x` back and forth in `[0, length]` by reflecting at both ends.
 pub fn ping_pong(x: f32, length: f32) -> f32 requires length > 0.0 {
     let t = euclidean_mod(x, length * 2.0)
     if t > length { length * 2.0 - t } else { t }

@@ -258,7 +258,8 @@ fn SceneGraph.refresh_tree(mut g: SceneGraph, id: NodeId) {
 }
 
 /// Attaches `id` under `parent` preserving its world matrix
-/// (`three.Object3D.attach`): `local = inverse(parent.world) * id.world`,
+/// Reparents while preserving the child's world transform:
+/// `local = inverse(parent.world) * id.world`,
 /// decomposed with `Trs.from_mat4`.
 ///
 /// A singular or non-decomposable matrix fails with `DegenerateTransform`
@@ -313,7 +314,7 @@ pub fn SceneGraph.set_local(mut g: SceneGraph, id: NodeId, local: Trs) -> bool {
 /// Rotates `id` so its local +Z (or −Z for cameras and lights) points at
 /// `target`, preserving local translation and scale.
 ///
-/// Mirrors `three.Object3D.lookAt`: the world is updated first, the fallback of
+/// Orients a node towards a point: the world is updated first, the fallback of
 /// `Matrix4.lookAt` keeps it finite, and with a parent the local rotation is
 /// the world one premultiplied by the inverse parent rotation. False for a dead
 /// id, non-finite target/up or a non-invertible parent rotation.

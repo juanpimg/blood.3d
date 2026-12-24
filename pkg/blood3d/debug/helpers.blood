@@ -115,7 +115,7 @@ pub struct GridColors {
     pub axis: blood3d.material.Color = blood3d.material.Color { r: 0.5f32, g: 0.5f32, b: 0.5f32 }
 }
 
-/// A square grid on the XZ plane, centred on the origin: three.js's
+/// A square grid on the XZ plane, centred on the origin:
 /// `GridHelper`.
 ///
 /// `size` is the full width, `divisions` the number of cells per side (so

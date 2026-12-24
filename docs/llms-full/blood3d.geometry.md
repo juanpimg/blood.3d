@@ -68,7 +68,7 @@ Cone: a cylinder whose top radius is 0.
 
 **Documented degenerate case.** The apex row keeps `radial_segments + 1`
 vertices at the apex position, each with its own lateral normal (so lighting
-is still per-segment there), exactly like three.js r188 `ConeGeometry`. That
+is still per-segment there). That
 makes one triangle of every apex quad zero-area; it is the only builder with
 that exception and `builders_tests.blood` allows it explicitly while
 asserting the apex normals are distinct and unit.
@@ -221,7 +221,7 @@ Number of commands recorded.
 
 Materializes the path into `Vec2` points, sampling every Bézier with
 `divisions` steps. A `MoveTo` starts a new run of points, exactly like
-three.js `Path.getPoints`.
+Samples a polyline path at a fixed spacing.
 
 ### `pub fn Path.line_to(mut p: Path, x: f32, y: f32)`
 
@@ -538,7 +538,7 @@ Writes a little-endian `f32` into the mutable slice `out` at `at`.
 ### `pub struct ExternalBufferAttr`
 
 Descriptor for an externally owned GPU vertex attribute buffer
-(three.js `GLBufferAttribute`).
+(externally managed GPU buffer descriptor).
 
 **Miembros:**
 
@@ -987,7 +987,7 @@ contains its input.
 
 ### `pub fn Sphere.intersects_aabb(s: Sphere, b: math.Aabb) -> bool`
 
-True when the box touches the sphere (the closed-form test in three.js).
+True when the box touches the sphere (closed-form test).
 
 ### `pub struct Spherical`
 
@@ -1067,7 +1067,7 @@ Signed area of a 2D contour: positive counter-clockwise, negative clockwise.
 
 ### `pub fn is_clockwise(contour: [math.Vec2]) -> bool`
 
-True when the contour winds clockwise. Exactly like three.js `ShapeUtils`, a
+True when the contour winds clockwise. Uses the signed-area rule: a
 zero-area contour counts as clockwise.
 
 ### `pub fn surface_points(contour: [math.Vec2], holes: [[math.Vec2]]) -> Vec<math.Vec2>`

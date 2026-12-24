@@ -2,7 +2,7 @@ namespace blood3d.geometry
 
 // 1D sampling over time-value keys. M2 ships the pure interpolator and its
 // tests; the keyframe mixer that consumes it is M18, which keeps the M-11 row.
-// The cubic mode is the Catmull-Rom-style tangent blend three.js uses for
+// The cubic mode is a Catmull-Rom-style tangent blend used for
 // `CubicInterpolant`: the tangents come from the neighbouring keys.
 
 /// Which rule an `Interpolant` samples with.

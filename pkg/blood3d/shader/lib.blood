@@ -1,7 +1,7 @@
 namespace blood3d.shader
 
 /// Raw custom shader descriptor bypassing built-in uniform injection
-/// (three.js `RawShaderMaterial`).
+/// (raw GLSL without injected prefixes).
 pub struct RawShaderDesc {
     /// Human-readable shader identifier.
     pub name: str
@@ -107,7 +107,7 @@ pub enum ShaderLibId {
 pub struct ShaderLibEntry {
     /// Preset identifier.
     pub id: ShaderLibId
-    /// Stable preset key matching three.js `ShaderLib`.
+    /// Stable preset key for the built-in shader library.
     pub name: str
     /// Expected uniform group binding size in bytes (16-byte aligned).
     pub uniform_bytes: u32

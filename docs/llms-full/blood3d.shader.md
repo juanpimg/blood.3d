@@ -81,7 +81,7 @@ Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0014`.
 ### `pub struct RawShaderDesc`
 
 Raw custom shader descriptor bypassing built-in uniform injection
-(three.js `RawShaderMaterial`).
+(raw GLSL without injected prefixes).
 
 **Miembros:**
 
@@ -105,7 +105,7 @@ Entry descriptor returned by `shader_lib_entry` (`ShaderLib`).
 
 - `id`: Preset identifier.
 - `lit`: Whether this shader consumes lighting uniforms.
-- `name`: Stable preset key matching three.js `ShaderLib`.
+- `name`: Stable preset key for the built-in shader library.
 - `uniform_bytes`: Expected uniform group binding size in bytes (16-byte aligned).
 
 ### `pub enum ShaderLibId`

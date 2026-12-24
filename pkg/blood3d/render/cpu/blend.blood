@@ -3,7 +3,7 @@ namespace blood3d.render.cpu
 /// Alpha test: true when a fragment with `alpha` survives `mode`.
 ///
 /// `Opaque` and `Blend` never discard; `Mask` discards below `cutoff`
-/// (`alpha < cutoff`), which is three.js's `alphaTest` comparison.
+/// (`alpha < cutoff`): fragments below the cutoff are discarded.
 pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool {
     match mode {
         .Mask => alpha >= cutoff
@@ -13,7 +13,7 @@ pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -
 
 /// Composites `src` (linear RGBA) over `dst` (linear RGBA) with `blend`.
 ///
-/// The equations are the three.js ones, with the destination alpha kept at 1
+/// Standard source-over equations, with the destination alpha kept at 1
 /// because the CPU target is a single opaque layer:
 /// `None` replaces, `Normal` is `src + dst * (1 - a)`, `Premultiplied` is
 /// `src.rgb + dst * (1 - a)` with `src` assumed already multiplied,

@@ -103,13 +103,13 @@ Copies every band into `dst` and returns the summed counters.
 Alpha test: true when a fragment with `alpha` survives `mode`.
 
 `Opaque` and `Blend` never discard; `Mask` discards below `cutoff`
-(`alpha < cutoff`), which is three.js's `alphaTest` comparison.
+(`alpha < cutoff`): fragments below the cutoff are discarded.
 
 ### `pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4]`
 
 Composites `src` (linear RGBA) over `dst` (linear RGBA) with `blend`.
 
-The equations are the three.js ones, with the destination alpha kept at 1
+Standard source-over equations, with the destination alpha kept at 1
 because the CPU target is a single opaque layer:
 `None` replaces, `Normal` is `src + dst * (1 - a)`, `Premultiplied` is
 `src.rgb + dst * (1 - a)` with `src` assumed already multiplied,
@@ -613,12 +613,12 @@ Quantized toon diffuse shading (`steps` discrete bands, M9).
 ### `pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]`
 
 Applies an ambient occlusion map sample to indirect diffuse irradiance
-(mirrors three.js `aomap_fragment`).
+(ambient occlusion map term applied to indirect lighting).
 
 ### `pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]`
 
 Projects a view-space unit normal onto spherical matcap UV coordinates in `[0, 1]`
-(mirrors three.js `MeshMatcapMaterial`).
+(matcap shading driven by view-space normals).
 
 ### `pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]`
 
@@ -767,7 +767,7 @@ the convention the culling test in `is_front_face` encodes.
 
 **Miembros:**
 
-- `Ccw`: Counter-clockwise in NDC is front (the three.js default).
+- `Ccw`: Counter-clockwise in NDC is front.
 - `Cw`: Clockwise in NDC is front.
 
 ### `pub struct WindowVertex`
@@ -1337,7 +1337,7 @@ Writes `z` at texel `(x, y)` if it is closer than the stored depth.
 
 ### `pub enum ShadowMode`
 
-Shadow filtering strategy (mirrors three.js `BasicShadowMap` / `PCFShadowMap` / `PCFSoftShadowMap`).
+Shadow filtering strategy: nearest, percentage-closer or soft PCF.
 
 **Miembros:**
 
