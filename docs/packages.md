@@ -5,7 +5,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 
 | Package | Path | Layer | Target | Runtime | Deps | Test deps |
 |---|---|---|---|---|---|---|
-| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene | — |
+| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | — |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
 | blood3d.geometry | pkg/blood3d/geometry | núcleo | nativo + wasm | std, math, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, math | verify |
@@ -15,5 +15,5 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.resource | pkg/blood3d/resource | núcleo | nativo + wasm | std, blood3d.core | blood3d.core | verify |
 | blood3d.scene | pkg/blood3d/scene | núcleo | nativo + wasm | std, math | blood3d.core, math | verify |
 | blood3d.spikes | pkg/blood3d/spikes | test-only | nativo + wasm | std | — | — |
-| blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image | — |
+| blood3d.testing | pkg/blood3d/testing | test-only | nativo + wasm | std, gpu, image | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | verify |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | blood3d.core | blood3d.core | — |

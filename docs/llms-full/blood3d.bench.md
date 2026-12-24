@@ -10,12 +10,12 @@
 | Target | nativo |
 | Runtime | std |
 | Entry | `blood3d.bench.main` |
-| Deps | blood3d.core, blood3d.testing, blood3d.scene |
+| Deps | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math |
 | Test deps | — |
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 12 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 13 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -23,6 +23,15 @@ API pública documentada: 12 items en 3 ficheros. Cada firma y su doc comment vi
 
 Micro-benchmark of the generational arena: one insert and one remove per
 step. The removed value feeds the step counter so nothing is dead code.
+
+### `pub fn bench_cpu_canonical_640(mut b: std.perf.Bencher) -> u64`
+
+The canonical CPU scene at 640 x 360: the `B-SW-640` fixture (§6 M4).
+
+It builds the scene once, renders one frame as warmup and then renders in
+the timed loop, returning the frames drawn so the work cannot be dead-code
+eliminated. The scene is the shared `blood3d.testing.canonical_scene`, so the
+number cites the same fixture the goldens use.
 
 ### `pub fn bench_handle_validate(mut b: std.perf.Bencher) -> u64`
 

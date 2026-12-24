@@ -47,9 +47,7 @@ pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64 {
 
 /// Clears every band to the same color and depth, in one pass per band.
 pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
-    for i in 0..bands.len() {
-        bands[i].clear(rgba, depth)
-    }
+    for f in mut bands { f.clear(rgba, depth) }
 }
 
 /// Copies every band into `dst` (the resolve of the parallel path).
@@ -136,9 +134,7 @@ pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { 
 
 /// Clears every band.
 pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
-    for i in 0..slots.len() {
-        slots[i].fb.clear(rgba, depth)
-    }
+    for s in mut slots { s.fb.clear(rgba, depth) }
 }
 
 /// Copies every band into `dst` and returns the summed counters.

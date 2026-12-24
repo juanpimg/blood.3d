@@ -66,3 +66,14 @@ completo y `RenderError.b3d_id` el código.
 | B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect.byte_count()`. | Dimensiona `dst` a `rect.byte_count()`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
 | B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait`. | Llama a `Renderer.wait` antes de `Renderer.read_pixels`. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
 | B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp.Discard`: el contenido no existe. | Usa `StoreOp.Store` en el último pass para leerlo. | M3 | `pkg/blood3d/render/error_tests.blood` · `render: every RenderError variant has a stable consecutive B3D id` |
+## `blood3d.render.cpu` · `CpuDrawError` (M4)
+
+Los tres códigos de la lectura de un run de geometría. `CpuDrawError.b3d_id`
+emite el código; `validate_run` es la única puerta y devuelve el número de
+primitivas del run cuando pasa.
+
+| Code | Symbol | Cause | Suggestion | First seen | Test |
+|---|---|---|---|---|---|
+| B3D-0029 | `CpuDrawError.IndexOutOfRange` | Un índice del run nombra un vértice que no existe en la geometría. | Valida la malla antes de dibujarla; `Geometry.push_index` ya rechaza un índice fuera de rango al construirla. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |
+| B3D-0030 | `CpuDrawError.RunOutOfRange` | El run `[index_start, index_start + index_count)` se sale del buffer de índices. | Recorta el run a `index_count()` o usa `index_count = 0` para dibujar la geometría entera. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |
+| B3D-0031 | `CpuDrawError.ShortVertexStream` | El stream interleaved es más corto que `vertex_count * stride`. | Vuelve a subir los vértices completos o recalcula `vertex_count` con `Geometry.vertex_count`. | M4 | `pkg/blood3d/render/cpu/scene_tests.blood` · `scene: an out-of-range index is a typed error, not a trap` |

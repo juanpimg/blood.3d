@@ -6,9 +6,15 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 
 | Paquete | Fichero | Items | Bytes |
 |---|---|---|---|
-| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 12 | 4250 |
-| `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 27 | 5627 |
+| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 13 | 4763 |
+| `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 61 | 10829 |
+| `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 15 | 4261 |
+| `blood3d.geometry` | [`docs/llms-full/blood3d.geometry.md`](llms-full/blood3d.geometry.md) | 200 | 35654 |
+| `blood3d.material` | [`docs/llms-full/blood3d.material.md`](llms-full/blood3d.material.md) | 77 | 13218 |
+| `blood3d.render` | [`docs/llms-full/blood3d.render.md`](llms-full/blood3d.render.md) | 113 | 21703 |
+| `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 168 | 46254 |
+| `blood3d.resource` | [`docs/llms-full/blood3d.resource.md`](llms-full/blood3d.resource.md) | 72 | 12213 |
 | `blood3d.scene` | [`docs/llms-full/blood3d.scene.md`](llms-full/blood3d.scene.md) | 157 | 24620 |
 | `blood3d.spikes` | [`docs/llms-full/blood3d.spikes.md`](llms-full/blood3d.spikes.md) | 1 | 922 |
-| `blood3d.testing` | [`docs/llms-full/blood3d.testing.md`](llms-full/blood3d.testing.md) | 46 | 11730 |
+| `blood3d.testing` | [`docs/llms-full/blood3d.testing.md`](llms-full/blood3d.testing.md) | 56 | 14469 |
 | `wasm_smoke` | [`docs/llms-full/wasm_smoke.md`](llms-full/wasm_smoke.md) | 1 | 952 |

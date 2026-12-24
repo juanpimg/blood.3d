@@ -12,14 +12,13 @@ paridad funcional con three.js (o más). Corre como wasm en el navegador
 asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y
 draw calls que la CI hace cumplir.
 
-El proyecto está en **M0 · Fundación**: todavía no hay render. M0 construye el
-workspace y la toolchain pinneada, los spikes del compilador, el núcleo
-mínimo (`core`), el contrato GPU y las puertas de calidad (paridad, tamaño,
-goldens, bench, IA) antes de escribir render.
+El proyecto está en **M4 · Pipeline CPU completo, `RenderList` y escena
+canónica**: el grafo de escena se renderiza entero en software, con clipping
+homogéneo, interpolación perspectiva-correcta, texturas, blending y orden
+determinista; los datos de render (M2) y el contrato `render` (M3) ya existían.
 
 El roadmap completo (29 hitos) está en
-`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`; el plan por tareas
-de M0, en `docs/superpowers/plans/2026-12-23-m0-foundation-tasks.md`.
+`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
 
 ## Mapa del repositorio
 
@@ -30,22 +29,30 @@ docs/                roadmap, planes y documentación (arquitectura, determinism
                      rendimiento, layouts, contrato GPU, errores B3D, ai-eval);
                      docs/llms.txt y docs/llms-full/ son la API generada
 tools/               puertas deterministas sin GPU que ejecuta la CI
-pkg/blood3d/         paquetes de la biblioteca (M1: core, scene, spikes, testing)
+pkg/blood3d/         paquetes de la biblioteca (M4: core, resource, geometry,
+                     material, scene, render, render.cpu, debug, spikes,
+                     testing)
 bench/               presupuestos B-*, baselines, calibración y hardware
 examples/wasm-smoke  app wasm mínima (compilación + size gate)
-bindings/            FFI fuera del núcleo (aún no existe en M0)
+bindings/            FFI fuera del núcleo (aún no existe)
 workspace.blood      workspace Blood: miembros y toolchain 0.0.19
 package.lock         lock de dependencias (versionado)
 size-budget.json     techos de tamaño por artefacto
 blood-lint.json      config de lint del workspace
 ```
 
-Paquetes de M0 y su `AGENTS.md`:
+Paquetes y su `AGENTS.md`:
 
 | Paquete | Qué es |
 |---|---|
-| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError` |
+| `pkg/blood3d/core` | núcleo puro: `Handle`, `StrId`, `Names`, `Arena`, `CoreError`, `mathdet` |
+| `pkg/blood3d/resource` | memoria CPU de buffers y texturas con presupuesto |
+| `pkg/blood3d/geometry` | geometría indexada: `Geometry`, builders, layouts, utils |
+| `pkg/blood3d/material` | `MaterialKind` cerrado, `Material`, `Maps`, `MaterialStore` |
 | `pkg/blood3d/scene` | grafo de escena: `NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`, stores y revisiones |
+| `pkg/blood3d/render` | contrato de render + `RenderList`, `DrawItem`, claves y frustum |
+| `pkg/blood3d/render/cpu` | opcional: el pipeline CPU completo (clip, raster, texturas, blend, escena) |
+| `pkg/blood3d/debug` | helpers de depuración como datos: grid, ejes, caja, flecha |
 | `pkg/blood3d/spikes` | test-only: 12 spikes de features del compilador 0.0.19 |
 | `pkg/blood3d/testing` | test-only: escena canónica, goldens PNG y arnés de bench |
 | `bench` | herramienta nativa: presupuestos y comparador de baselines |
