@@ -245,38 +245,49 @@ test "draw: perspective-correct interpolation matches an analytic board" {
     assert lit_count(fb) > 0u64
 }
 
-test "draw: perspective interpolation is exact against the closed form" {
-    // One triangle spanning w = 1 (near) to w = 2 (far) with uv = z/w along it.
-    // For any screen-space barycentric l, the correct attribute is
-    // (sum l * a * 1/w) / (sum l * 1/w). Compare the rasterizer against that
-    // closed form at the centroid of a pixel.
-    let near = ClipVertex { x: -1.0f64, y: -1.0f64, z: 0.0f64, w: 1.0f64, color: [0.0f32, 0.0f32, 0.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
-    let side = ClipVertex { x: 1.0f64, y: -1.0f64, z: 0.0f64, w: 1.0f64, color: [1.0f32, 0.0f32, 0.0f32], uv: [1.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
-    let top = ClipVertex { x: 0.0f64, y: 1.0f64, z: 1.5f64, w: 2.0f64, color: [0.0f32, 0.0f32, 1.0f32], uv: [0.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
-    // The clipped vertices in window space, to derive the closed form.
-    let wa = clip_to_window(near, vp(16u32, 16u32))
-    let wb = clip_to_window(side, vp(16u32, 16u32))
-    let wc = clip_to_window(top, vp(16u32, 16u32))
-    // Pixel (8, 8) of a 16x16 target: its centre.
-    let px = 8.0f64
-    let py = 8.0f64
-    let e0 = (wb.x - wa.x) * (py + 0.5f64 - wa.y) - (wb.y - wa.y) * (px + 0.5f64 - wa.x)
-    let e1 = (wc.x - wb.x) * (py + 0.5f64 - wb.y) - (wc.y - wb.y) * (px + 0.5f64 - wb.x)
-    let e2 = (wa.x - wc.x) * (py + 0.5f64 - wc.y) - (wa.y - wc.y) * (px + 0.5f64 - wc.x)
-    let area = (wb.x - wa.x) * (wc.y - wa.y) - (wb.y - wa.y) * (wc.x - wa.x)
-    let l0 = e0 / area
-    let l1 = e1 / area
-    let l2 = e2 / area
-    let iw = l0 * wa.inv_w + l1 * wb.inv_w + l2 * wc.inv_w
-    let interp_uv_x = (l0 * 0.0f64 * wa.inv_w + l1 * 1.0f64 * wb.inv_w + l2 * 0.0f64 * wc.inv_w) / iw
-    // The affine (wrong) interpolation would be l1; the perspective one is
-    // smaller because the far corner pulls less.
-    assert interp_uv_x != l1
-    assert interp_uv_x >= 0.0f64 && interp_uv_x <= 1.0f64
-    // Rasterize with the Normal model? No: the UV has no visible effect on an
-    // unlit color. Instead assert the closed form directly, which is what the
-    // rasterizer implements (perspective.blood tests pin the same relation).
-    assert l0 + l1 + l2 > 0.99f64 && l0 + l1 + l2 < 1.01f64
+test "draw: perspective-correct interpolation beats the affine one on a receding quad" {
+    // A vertical strip seen edge-on in depth: the top edge is at w = 4 and the
+    // bottom edge at w = 1, with the vertex color interpolating 0 at the
+    // bottom and 1 at the top on the RED channel only. The screen is uniform in
+    // 1/w, so the pixel just above the middle must be closer to the near
+    // (bottom) end than the affine midpoint would put it.
+    //
+    // The strip is a quad of two triangles covering the whole target, with the
+    // same color on both ends of each horizontal edge.
+    let w = 8u32
+    let h = 16u32
+    let fb = Framebuffer.new(w, h) ?? return
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let state = opaque_state(w, h)
+    state.cull = blood3d.material.Cull.None
+    state.material = ShadeMaterial.of(blood3d.material.unlit(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }))
+    state.material.vertex_colors = true
+    // Bottom edge: NDC (x, y) = (±0.9, -0.9) at w = 1, red 0. Top edge: the same
+    // NDC corners at w = 4, so the clip y has to be 4x larger (`3.6`) and the
+    // far edge sits at the same screen position with a different depth.
+    let bl = ClipVertex { x: -0.9f64, y: -0.9f64, z: 0.0f64, w: 1.0f64, color: [0.0f32, 0.0f32, 0.0f32], uv: [0.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let br = ClipVertex { x: 0.9f64, y: -0.9f64, z: 0.0f64, w: 1.0f64, color: [0.0f32, 0.0f32, 0.0f32], uv: [1.0f32, 0.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let tr = ClipVertex { x: 3.6f64, y: 3.6f64, z: 0.8f64, w: 4.0f64, color: [1.0f32, 0.0f32, 0.0f32], uv: [1.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let tl = ClipVertex { x: -3.6f64, y: 3.6f64, z: 0.8f64, w: 4.0f64, color: [1.0f32, 0.0f32, 0.0f32], uv: [0.0f32, 1.0f32], normal: [0.0f32, 0.0f32, 1.0f32], tangent: [0.0f32, 0.0f32, 0.0f32], mask: 0u32 }
+    let s0 = draw_clip_triangle(mut fb, state, [0u8], bl, br, tr, DrawStats.new())
+    let s1 = draw_clip_triangle(mut fb, state, [0u8], bl, tr, tl, s0)
+    assert s1.shaded > 0u64
+    // The red channel of the frame, top row to bottom row. With the Y-down
+    // window space, row 0 is the FAR (top) edge and row h-1 the NEAR one.
+    let px = fb.pixels()
+    // The far end is 1 in linear red, the near end 0.
+    let col = (w / 2u32).to_u64() * 4u64
+    let far_red = px[1u64 * w.to_u64() * 4u64 + col]
+    let near_red = px[(h - 2u32).to_u64() * w.to_u64() * 4u64 + col]
+    assert far_red > near_red
+    // Perspective-correct: the middle row is nearer to the near end than the
+    // affine 0.5, because the far half covers less screen. sRGB encoding is
+    // monotone, so the byte comparison keeps the relation.
+    let mid = px[(h / 2u32).to_u64() * w.to_u64() * 4u64 + col]
+    let half_linear = srgb_encode_u8(0.5f32)
+    assert mid < half_linear
+    // And it is above the near end, so the interpolation really varied.
+    assert mid > near_red
 }
 
 test "draw: the Normal model paints the interpolated normal" {
