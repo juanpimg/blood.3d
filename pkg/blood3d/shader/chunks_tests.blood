@@ -1,0 +1,14 @@
+namespace blood3d.shader
+
+test "c1-04/05: ShaderChunk, ComputeDispatch and build_wgsl_fragment" {
+    let d = ComputeDispatch { workgroup_size: [8u32, 8u32, 1u32], dispatch_count: [4u32, 2u32, 1u32] }
+    assert d.is_valid()
+    assert d.total_invocations() == 512u64
+
+    let bad = ComputeDispatch { workgroup_size: [0u32, 8u32, 1u32], dispatch_count: [1u32, 1u32, 1u32] }
+    assert !bad.is_valid()
+
+    let chunks = [ShaderChunkId.Common, ShaderChunkId.Tonemap]
+    let wgsl = build_wgsl_fragment(chunks, "return vec4f(tonemap_aces(vec3f(1.0)), 1.0);")
+    assert wgsl.len() > 80u64
+}

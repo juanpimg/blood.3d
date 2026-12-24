@@ -1,0 +1,70 @@
+namespace blood3d.shader
+
+/// Reusable WGSL shader snippet identifier (`ShaderChunk`).
+@derive(Copy, Eq, Show)
+pub enum ShaderChunkId {
+    /// Common math constants and saturate helper.
+    Common
+    /// Linear-to-sRGB output conversion.
+    ColorSpace
+    /// Exponential-squared fog blending.
+    Fog
+    /// Metallic-roughness PBR direct lighting helper.
+    LightsPbr
+    /// Indirect diffuse ambient occlusion modulation.
+    AoMap
+    /// Depth-comparison shadow sampling helper.
+    ShadowMap
+    /// ACES Filmic tone mapping curve.
+    Tonemap
+}
+
+/// Returns the static WGSL source snippet for `id` (`ShaderChunk`).
+pub fn shader_chunk_source(id: ShaderChunkId) -> str {
+    match id {
+        .Common => "const PI: f32 = 3.14159265; fn sat(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }"
+        .ColorSpace => "fn linear_to_srgb(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(1.0 / 2.2)); }"
+        .Fog => "fn apply_fog(col: vec3f, fog_col: vec3f, d: f32, density: f32) -> vec3f { return mix(col, fog_col, 1.0 - exp(-(density * d) * (density * d))); }"
+        .LightsPbr => "fn fresnel_schlick(cos_t: f32, f0: vec3f) -> vec3f { return f0 + (1.0 - f0) * pow(1.0 - cos_t, 5.0); }"
+        .AoMap => "fn apply_ao(indirect: vec3f, ao: f32, intensity: f32) -> vec3f { return indirect * ((ao - 1.0) * intensity + 1.0); }"
+        .ShadowMap => "fn shadow_test(z: f32, map_z: f32, bias: f32) -> f32 { return select(0.0, 1.0, z - bias <= map_z); }"
+        .Tonemap => "fn tonemap_aces(x: vec3f) -> vec3f { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }"
+    }
+}
+
+/// Compute shader dispatch descriptor (`ComputeNode` / `ComputePipeline` — D-05 compile-time model).
+@derive(Copy, Eq, Show)
+pub struct ComputeDispatch {
+    /// Local workgroup dimensions `(x, y, z)`.
+    pub workgroup_size: [u32; 3]
+    /// Number of workgroups dispatched `(x, y, z)`.
+    pub dispatch_count: [u32; 3]
+}
+
+/// Validates that all workgroup and dispatch dimensions are non-zero.
+pub fn ComputeDispatch.is_valid(d: ComputeDispatch) -> bool {
+    d.workgroup_size[0] > 0u32 && d.workgroup_size[1] > 0u32 && d.workgroup_size[2] > 0u32
+        && d.dispatch_count[0] > 0u32 && d.dispatch_count[1] > 0u32 && d.dispatch_count[2] > 0u32
+}
+
+/// Total shader invocations executed by `d`.
+pub fn ComputeDispatch.total_invocations(d: ComputeDispatch) -> u64 {
+    let wg = d.workgroup_size[0].to_u64() * d.workgroup_size[1].to_u64() * d.workgroup_size[2].to_u64()
+    let dc = d.dispatch_count[0].to_u64() * d.dispatch_count[1].to_u64() * d.dispatch_count[2].to_u64()
+    wg * dc
+}
+
+/// Declarative compile-time WGSL fragment assembly (replaces runtime `NodeBuilder` / `WGSLNodeBuilder` per D-05).
+pub fn build_wgsl_fragment(chunks: [ShaderChunkId], body: str) -> str {
+    let out = ""
+    let i = 0u64
+    while i < chunks.len() {
+        out.push(shader_chunk_source(chunks[i]))
+        out.push("\n")
+        i += 1u64
+    }
+    out.push("@fragment fn fs_main() -> @location(0) vec4f {\n")
+    out.push(body)
+    out.push("\n}\n")
+    out
+}
