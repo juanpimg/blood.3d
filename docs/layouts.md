@@ -48,7 +48,7 @@ el hito que lo cierra.
 | `ShaderVertex` | `render.cpu` | v1 | `position: [f32; 3]` (12), `normal: [f32; 3]` (12), `attrs: [[f32; 4]; 4]` (64), `mask: u32` (4) | 92 B medidos | open (cierra en M9) |
 | `DrawState` | `render.cpu` | v1 | viewport (16), winding (1), cull (1), 2 `bool`, alpha/blend (2), `ShadeMaterial` (48), `Lighting` (32), `BaseColorMap` (24), `row_origin: u32` | ≤ 160 B medidos | open (cierra en M9) |
 | `DrawStats` | `render.cpu` | v1 | 7 `u64` | 56 B medidos | **congelado (M4)** |
-| `SamplerState` | `render.cpu` | v1 | `wrap_u`, `wrap_v`, `mag_filter`, `min_filter` (1 B cada uno), `mip_filter: bool`, `lod: f32` | 12 B medidos | **congelado (M4)** |
+| `SamplerState` | `render.cpu` | v2 | `wrap_u`, `wrap_v`, `mag_filter`, `min_filter` (1 B cada uno), `mip_filter: bool`, `lod: f32`, `max_aniso: u32` (Ola 3) | 16 B medidos | **congelado (M4) + extensión v2 (Ola 3)** |
 | `SceneStats` | `render.cpu` | v1 | 8 `u64` | 64 B medidos | **congelado (M4)** |
 | `Plane` | `render` | v1 | `n: [f32; 3]`, `d: f32` | 16 B medidos | **congelado (M4)** |
 | `Frustum` | `render` | v1 | `planes: [Plane; 6]` | 96 B medidos | **congelado (M4)** |

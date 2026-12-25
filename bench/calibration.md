@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1384 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1397 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -752,40 +752,51 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
   `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
 
-- **Corto 30 s / 30 fps (CPU, verificado · reforma visual «Materia y luz»)**:
-  `films/showcase` 1080×1920, 900 frames, set de estudio con suelo de mármol
-  512², pedestal de piedra con anillo de latón, brasa emisiva, IBL real del
-  HDRI `studio_small_09_1k.hdr` (Poly Haven CC0, 1 615 248 B, SH9 +
-  `prefilter_ggx_cube` + LUT BRDF, ganancia ×0,075), 3-point lighting + luz
-  práctica, sombra PCF 1024², `DamagedHelmet.glb` PBR (Khronos, CC BY 4.0,
-  3 773 916 B, 5 mapas JPEG 2048² albedo/normal/ORM/emissive) girando sobre el
-  pedestal y `Fox.glb` skinado (Khronos, CC0, 162 852 B, 24 huesos, clip
-  `Walk`, 3 clips) caminando en arco; post `neutral` aplicado una sola vez
-  (ACES ×1, bloom 0,14, SSAO, FXAA, viñeta 0,22, grano 0,008), títulos SDF y
-  WAV de 30 s. `Lantern.glb` (9,56 MB, PNG 2K) se descartó por coste (≈64 MiB
-  RGBA8/frame) y se documentó su pin en `films/showcase/AGENTS.md`. El
-  importador glTF decodifica PNG/JPEG reales con `image.decode_into`
-  (`loaders/gltf` depende de `image`; test nuevo: 5 JPEG 2048² del casco y PNG
-  1024² + 24 huesos + 3 clips del zorro). `render_farm` (4 workers, streaming a
-  ffmpeg, 0 `.rgba` retenidos):
-  `recipe_hash=9639e24eae18b259d7fff797aeb521609f27b85cb5cdfcb9fc79d05f43a0ea43`,
-  `video_sha256=de28e9b0ca3f00f08e664ad4b13ea71f0de5d671bcef3a016fcf96ac4aff1f59`,
+- **Corto 30 s / 30 fps (CPU, verificado · render final · reforma visual «Materia
+  y luz»)**: `films/showcase` 1080×1920, 900 frames, `ssaa: 2`, set de estudio
+  con suelo de mármol 512², pedestal de piedra con anillo de latón, brasa
+  emisiva, **HDRI RLE real** `studio_small_09_1k.hdr` (Poly Haven CC0,
+  1 615 248 B, decodificado a 1024×512, cubemap + SH9 + prefiltrado GGX + LUT
+  BRDF, ganancia ×0,075), 3-point lighting + luz práctica y **sombras PCF
+  rasterizadas reales** (`render_shadow_map` 1024², bias automático),
+  `DamagedHelmet.glb` PBR (Khronos, CC BY 4.0, 3 773 916 B, 5 mapas JPEG 2048²
+  albedo/normal/ORM/emisive) girando sobre el pedestal y `Fox.glb` skinado
+  (Khronos, CC0, 162 852 B, 24 huesos, clip `Walk`, 3 clips) caminando en arco;
+  post `neutral` aplicado una sola vez (ACES ×1, bloom 0,14, SSAO, FXAA,
+  viñeta 0,22, grano 0,008), títulos SDF y WAV de 30 s. `Lantern.glb` (9,56 MB,
+  PNG 2K) se descartó por coste (≈64 MiB RGBA8/frame) y se documentó su pin en
+  `films/showcase/AGENTS.md`. El importador glTF decodifica PNG/JPEG reales con
+  `image.decode_into` (`loaders/gltf` depende de `image`; test nuevo: 5 JPEG
+  2048² del casco y PNG 1024² + 24 huesos + 3 clips del zorro). `render_farm`
+  (8 workers, streaming a ffmpeg, 0 `.rgba` retenidos):
+  `recipe_hash=1353bab65b9436bdeca2e93671b4299f41825be756c025b09fec4cbcbfceb212`,
+  `video_sha256=bb2a7310d0ef19ccd961747818bdbfdcf3435b71e639c72aa44cb10ca8b8b2ef`,
   `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
-  `verify_artifact: ok=true, checked_frames=[0,450,899], mismatches=[]`,
+  `verify_artifact: ok=true, checked_frames=[0,450,899], mismatches=[],
+  policy=bit-exact`,
   `ffprobe: h264 1080×1920 30/1 fps, 900 frames, 30,000000 s, AAC 30 s`
-  (17 612 758 B, 785,68 s de render). Defectos corregidos en 9 iteraciones QA:
+  (**14 913 323 B**, 2 398,68 s de render con 8 workers = 2,665 s/frame).
+  **SSAA medido:** `ssaa: 2` reduce el MSE 4,6× y aporta +6,6 dB frente a
+  `ssaa: 1` (37,53 → 44,16 dB en la comparación frente a `ssaa: 4`) a coste de
+  ~3× por frame. **QA visual honesta:** HDRI/softboxes visibles, sombras suaves
+  y casco nítido; la estética sigue algo gris y de bajo contraste, el contacto
+  del zorro con el suelo es débil en el plano final y en f540 el zorro sale
+  parcialmente por la derecha. Defectos corregidos en 9 iteraciones QA:
   materiales de set en `Unlit`, HDRI ×0,42, doble emisivo del casco
   (`emissiveFactor` sumado a la textura), orientación +90° X del nodo glTF,
   `Cull.None` en el pedestal, patrón de dither en el fondo, sincronía del zorro
-  con el plano 3 y encuadre final. La versión anterior (`keeper.glb` de 14
-  huesos, `fresnel_lantern.glb`, `video_sha256=8bb5fb93…`) queda sustituida.
+  con el plano 3 y encuadre final. Versiones anteriores sustituidas: `keeper.glb`
+  de 14 huesos + `fresnel_lantern.glb` (`video_sha256=8bb5fb93…`) y el corto
+  sin HDRI/sombra reales (`video_sha256=de28e9b0…`, 17 612 758 B, 785,68 s con
+  4 workers).
 
 ### Decisión de paridad medida · showcase GPU vs CPU (§6)
 
-Render del showcase vía MCP con `backend: webgl2` y `backend: webgpu` sobre
-copias congeladas de `films/showcase` (sin `out/` para mantener la receta
-estable; `ffmpeg` bitexact, H.264 1080×1920/30 fps + AAC). **Reforma visual
-«Materia y luz»** (assets PBR reales + HDRI, `scene.blood` recompuesto):
+**Histórico (arnés anterior, antes de la Ola 3).** Render del showcase vía MCP
+con `backend: webgl2` y `backend: webgpu` sobre copias congeladas de
+`films/showcase` (sin `out/` para mantener la receta estable; `ffmpeg`
+bitexacto, H.264 1080×1920/30 fps + AAC) correspondiente al corto
+`video_sha256=de28e9b0…` (sin HDRI/sombra reales alineados):
 
 | Backend | `video_sha256` | `verify_artifact` (`gpu-perceptual`, sin golden) | PSNR / SSIM vs golden CPU (frames 180/405/540/870) |
 |---|---|---|---|
@@ -796,27 +807,93 @@ Ambos: 900 frames, 1080×1920, 30 fps, 30 s, `gpu_error: null` en los 900
 frames, `verify_artifact: ok=true, checked_frames=[0,450,899], mismatches=[]`,
 `ffprobe: h264 1080×1920 30/1 900 frames 30,000000 s + AAC` (WebGL2 20 529 818 B,
 WebGPU 18 997 619 B). Se calibró la exposición/IBL en 2 iteraciones contra los
-frames CPU (antes 12,4–12,6 dB y fondo `159,163,171`; después 14–20 dB y fondo
-`109,114,126` frente al CPU `99,107,124`) y se corrigió la decodificación
-sRGB→lineal de mapas glTF en JS. Guardas de la línea anterior mantenidas:
-`device.lost`/`webglcontextlost`, errores HTTP/ENOSPC inmediatos, perfil de
-Chrome en la caché de receta y test de regresión (28 tests MCP). El cuelgue
-histórico de frames ≥437/346 era `ENOSPC` de `/tmp` al 100 %, no un bug de
-escena.
+frames CPU y se corrigió la decodificación sRGB→lineal de mapas glTF en JS.
+Guardas mantenidas: `device.lost`/`webglcontextlost`, errores HTTP/ENOSPC
+inmediatos, perfil de Chrome en la caché de receta y test de regresión (33
+tests MCP). El cuelgue histórico de frames ≥437/346 era `ENOSPC` de `/tmp` al
+100 %, no un bug de escena.
 
-**Decisión de paridad medida:** se acepta la verificación `gpu-perceptual` de
-backend (adaptador real, píxeles iluminados, sin error de GPU, integridad de
-manifiesto/frames/vídeo/audio y codificación bitexacta) en ambos backends para
-los 900 frames. La paridad perceptual fotograma a fotograma del arnés JS
-(`bench/browser/showcase-gpu.js`) frente a `films/showcase/scene.blood` sigue
-documentada como **deuda abierta** (PSNR 14–20 dB / SSIM 0,01–0,30 contra el
-golden CPU; el arnés JS es una réplica propia y no ejecuta los shaders del
-rasterizador CPU; además `GLSL_PBR_FS` toma metalness escalar e ignora
-`ORM.b`, y los overlays son aproximación Canvas2D de la fuente SDF). La
-fidelidad de los shaders PBR GPU está demostrada por separado en la carta de 12
-materiales frente a three.js r188 (PSNR 55,833 dB / SSIM 0,999985 / ΔE 0,0957),
-y la referencia determinista bit-exacta de la película de 30 s es `cpu_raster`
-(`video_sha256=de28e9b0…`, `verify_artifact ok`). No se relajan los umbrales C9
-(PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU exige portar
-cámara/luces/materiales de `scene.blood` al arnés JS o ejecutar los shaders
-reales sobre la misma escena.
+**Ola 3 · arnés alineado a la escena final (`ssaa: 2`, HDRI RLE +
+sombras PCF reales).** `bench/browser/showcase-gpu.js` se alineó con
+`films/showcase/scene.blood`: intensidades de luces 1,85 / 0,30 / 0,75,
+roughness 0,62 (pedestal) / 0,38 (anillo), HDRI/SH9/prefiltrado GGX y sombras
+PCF, y overlays SDF byte-exactos frente al arnés CPU mediante el módulo nuevo
+`bench/browser/sdf-font.js` (sin aproximación Canvas2D). Comparación por frame
+contra el golden CPU final (`video_sha256=bb2a7310…`):
+
+| Frame | WebGL2 PSNR (dB) | WebGL2 SSIM | WebGPU PSNR (dB) | WebGPU SSIM |
+|---:|---:|---:|---:|---:|
+| 0 | 22,84 | 0,696 | 24,06 | 0,713 |
+| 180 | 16,00 | 0,314 | 14,46 | 0,149 |
+| 405 | 18,05 | 0,412 | 16,42 | 0,375 |
+| 540 | 19,55 | 0,378 | 18,55 | 0,369 |
+| 870 | 19,72 | 0,388 | 19,04 | 0,347 |
+
+**C9 NO alcanzado** (umbral PSNR ≥ 30 dB y SSIM ≥ 0,95): máximo 24,06 dB /
+0,713 en WebGPU y 22,84 dB / 0,696 en WebGL2; muy por debajo en los frames
+intermedios. **No se lanzó un render GPU de 900 frames sobre la escena nueva ni
+se falseó `ok`**; esta medición es exclusivamente de los cinco frames de
+comparación del arnés alineado. Causas residuales identificadas, no supuestas:
+los shaders PBR de producción difieren del rasterizador CPU en la energía IBL
+(`WGSL_PBR_FS` anula el especular indirecto metálico), la geometría de sombras
+es distinta, la pila CPU de SSAO/FXAA/bloom/grano no está replicada en el arnés
+JS, y persisten diferencias finas en orientación/UV del casco y en las sombras
+PCF. HDRI y sombras son activos y visibles en el arnés GPU, no inertes.
+
+**Decisión de paridad medida:** la fidelidad de los shaders PBR GPU frente a
+three.js r188 está demostrada por separado en la carta de 12 materiales
+(PSNR 55,833 dB / SSIM 0,999985 / ΔE 0,0957, `ok: true` en dos capturas
+idénticas). La paridad perceptual fotograma a fotograma del showcase GPU sigue
+siendo **deuda abierta**: sin ejecutar los shaders reales del rasterizador CPU
+sobre la misma escena (o portar cámara/luces/materiales/post y la geometría de
+sombras completos al arnés JS), no se alcanzan los umbrales C9 y no se relajan.
+La referencia determinista bit-exacta de la película de 30 s sigue siendo
+`cpu_raster` (`video_sha256=bb2a7310…`, `verify_artifact ok=true`,
+`policy=bit-exact`).
+
+## Acta · Ola 3: `B-SIMD` `f32x8`, anisotropía CPU y path tracer (2026-12-25)
+
+Acta de medición y cobertura; **ningún techo ni estado `B-*` cambia**
+(51 filas: 31 congelados, 11 calibrados, 9 provisionales). Máquina
+`linux-x64`, Blood 0.0.19 pinneada, gobernador `powersave`, sin GPU dedicada.
+
+### `B-SIMD` · `transform_soa3_simd` con `std.simd.f32x8`
+
+El escalar ya se autovectoriza con LLVM `-O3` a YMM de 8 lanes. La ruta
+`f32x4` anterior daba **830–856 ‰**, porque
+`std.simd.f32x4.{mul,add}` son helpers `inlinehint` con `sret` a `alloca`
+(18 llamadas + unpack escalar por cada 4 vértices). `transform_soa3_simd`
+usa `std.simd.f32x8` (8 lanes, `store_slice`, **sin FMA** ni reasociación):
+mediana **1 017 ‰** (rango **711–1 112 ‰** bajo carga de 8 workers de
+`render_farm`), frente a 856 ‰ antes. La igualdad bit a bit con el escalar
+está fijada en `pkg/blood3d/render/cpu/simd_tests.blood`. `B-SIMD` sigue
+`Calibrado` con suelo 1 000 ‰ y **no se hard-gatea** en
+`tools/check-budgets.sh` (publicado como `info:`) porque el margen es más
+estrecho que el ruido de corrida en CI compartida.
+
+### Anisotropía CPU (`render.cpu`, `SamplerState` v2)
+
+`SamplerState.max_aniso` (`1..=MAX_ANISO_TAPS`, default `1`) y
+`SamplerState.aniso(cap)` amplían el layout de **12 → 16 B**
+(`docs/layouts.md`, `texture_tests.blood`); el default `max_aniso = 1` deja
+los goldens y la ruta existente byte a byte idénticos. Con `max_aniso > 1`,
+`render_scene_v2_with_sampler` deriva `du`/`dv` de los gradientes f64 de los
+barycéntricos y muestrea con tap triangular determinista y 0 allocs. Medido:
+**MSE 5,22× menor** en textura oblicua 8:1, **+5,75 dB** frente a `ssaa=4` en
+plano oblicuo v2, showcase frame 180 `aniso(4)` **PSNR 48,06 dB** vs
+`aniso(1)` (49,34 dB en suelo) con **+3,5 %** de coste de pared. Tests:
+`aniso_v2_tests.blood`, `texture_tests.blood`, `simd_tests.blood`.
+
+### Path tracer (`render.pt`)
+
+Texturas PBR (6 slots RGBA8 resueltos desde `ResourceStore`, sRGB/lineal,
+TBN con `apply_normal_map`, ORM y emisivo), mallas deformadas
+(`PtDeformedMesh`, skinning/morphs hechos por el llamador) y paralelismo real
+vía `std.tasks.PoolTasks`: `pt_render_frame_parallel` fusiona los acumuladores
+de cada worker en orden canónico y es **bit-exacto** al camino secuencial.
+Medido en `DamagedHelmet` + `Fox` deformado, 360×640 × 8 spp con 8 workers:
+**3,0–4,7× speedup**, 0 palabras f32 distintas; demo **5,74 s** con 8
+workers. Sin mapas el render es idéntico y el golden Cornell box conserva su
+BLAKE3 `d629e8d9…`. `render.pt` pasa a **33 tests** (y `blood3d.resource` en
+su manifiesto). `pt_render_frame` sin `needs` solo particiona tiles y **no**
+produce speedup.

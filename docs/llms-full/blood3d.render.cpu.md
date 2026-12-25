@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 519 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 523 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -1867,6 +1867,13 @@ Zero-allocation v2
 skinning and morph
 inputs.
 
+### `pub fn render_scene_v2_with_sampler( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2, sampler: SamplerState) -> blood3d.render.FrameStatsV2`
+
+Zero-allocation v2 entry with an explicit texture `sampler`: use
+`SamplerState.aniso(4)` to enable deterministic anisotropic filtering of
+all six PBR map slots, or `SamplerState.linear()` for the default bilinear
+path (bit-identical to `render_scene_v2_with_scratch`).
+
 ### `pub fn render_scene_v2_with_scratch( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2`
 
 Renders `list`
@@ -2420,9 +2427,21 @@ Deterministic...
 
 Samples all bound...
 
+### `pub fn sample_pbr_maps_deriv(maps: PbrMaps, bytes: PbrMapBytes, ext: blood3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32, du: [f32; 2], dv: [f32; 2]) -> PbrTexSample`
+
+Samples all bound PBR maps with per-pixel UV derivatives (`du` is the UV
+change along screen X, `dv` along screen Y). Each slot uses its own
+`sampler.max_aniso` cap; `1` reproduces `sample_pbr_maps` bit for bit.
+
 ### `pub fn sample_rgba8(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4]`
 
 Samples a...
+
+### `pub fn sample_rgba8_deriv(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
+
+Samples one RGBA8 plane with screen-space UV derivatives. With
+`sampler.max_aniso == 1` it delegates to `sample_rgba8` and is bit-identical;
+above 1 it resolves an anisotropic footprint along the major UV axis.
 
 ### `pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState`
 
@@ -2507,10 +2526,15 @@ The full sampler...
 
 - `lod`: The level...
 - `mag_filter`: Filter used when...
+- `max_aniso`: Cap on anisotropic filter taps, in `1..=MAX_ANISO_TAPS`; `1` is bilinear.
 - `min_filter`: Filter used inside...
 - `mip_filter`: Level selection:...
 - `wrap_u`: Horizontal wrap.
 - `wrap_v`: Vertical wrap.
+
+### `pub fn SamplerState.aniso(cap: u32) -> SamplerState`
+
+Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.
 
 ### `pub fn SamplerState.linear() -> SamplerState`
 

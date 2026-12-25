@@ -10,12 +10,12 @@
 | Target | nativo + wasm |
 | Runtime | render.cpu, render.post, pick, core |
 | Entry | — |
-| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.pick, math |
+| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.resource, blood3d.pick, math |
 | Test deps | verify |
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 79 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 94 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -88,6 +88,7 @@ Owner of all geometry, materials, area lights and the flat BVH.
 - `has_motion`: True when any triangle carries a non-zero velocity.
 - `materials`: Material parallel to `PtTriangle.material_id`.
 - `nodes`: Flat BVH nodes, root at index `0` when non-empty.
+- `tex`: Bound PBR texture planes parallel to `PtScene.materials`.
 - `tri_order`: Permutation of triangle indices referenced by BVH leaves.
 - `triangles`: Flat triangle array.
 
@@ -110,6 +111,7 @@ Interpolated surface frame and material of one hit.
 - `normal`: Shading normal oriented toward the incoming ray.
 - `point`: Hit position in world space.
 - `tangent`: Orthonormalized shading tangent.
+- `tex`: Sampled PBR texture factors (neutral when no maps are bound).
 - `uv`: Interpolated first UV set.
 
 ### `pub struct PtTriangle`
@@ -150,7 +152,7 @@ build cost is `O(N log N)` with no quadratic sorting or O(N^2) worst case.
 
 ### `pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint`
 
-Resolves interpolated normals, UVs, tangents and emission for `hit`.
+Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
 
 ### `pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> Option<PtHit>`
 
@@ -170,7 +172,11 @@ True when any triangle is hit in `[t_min, t_max]` at sub-frame `time`.
 
 ### `pub fn pt_scene_add_material(mut s: PtScene, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> u32`
 
-Appends `(material, ext)` and returns its `material_id`.
+Appends `(material, ext)` with no bound textures and returns its `material_id`.
+
+### `pub fn pt_scene_add_material_with_maps(mut s: PtScene, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, move tex: PtMaterialMaps) -> u32`
+
+Appends `(material, ext, tex)` and returns its `material_id`.
 
 ### `pub fn pt_scene_add_triangle(mut s: PtScene, move tri: PtTriangle) -> u32`
 
@@ -182,6 +188,21 @@ Collects world-space triangles from a `blood3d.scene.Scene`, its geometry
 and material stores, and explicit `bindings`, applying node world transforms.
 `ext` supplies optional C2 material extensions and `pt_build_bvh` is called
 before returning.
+
+### `pub fn pt_scene_from_importer_with_textures( scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, bindings: [PtMeshBinding], ext: [blood3d.material.MaterialExtV2], ) -> PtScene`
+
+Same as `pt_scene_from_importer`, additionally resolving the six PBR map
+slots of every bound material from `textures` and computing UV-derived
+tangents. Materials with no maps render bit-identically to the plain path.
+
+### `pub fn pt_scene_set_material_maps(mut s: PtScene, material_id: u32, move tex: PtMaterialMaps)`
+
+Binds resolved PBR textures to an existing `material_id` (ignored when out of range).
+
+### `pub fn pt_uv_tangent(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], uv0: [f32; 2], uv1: [f32; 2], uv2: [f32; 2]) -> [f32; 3]`
+
+Face tangent derived from world positions and first UV set via UV derivatives.
+Falls back to the first edge direction when UVs are degenerate.
 
 ### `pub fn pt_vertex_at(p: [f32; 3], v: [f32; 3], time: f32) -> [f32; 3]`
 
@@ -251,11 +272,29 @@ Runs the guided a-trous filter on a linear HDR RGBA f32 image.
 `w * h` pixels (`4`, `3`, `3` and `1` floats per pixel respectively).
 The result is left in `scratch.output`.
 
+### `pub fn pt_denoise_progress(mut scratch: PtDenoiseScratch, progress: PtProgress)`
+
+Runs the guided a-trous denoiser on the running means of `progress`.
+
 ### `pub fn pt_render_frame(mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, params: PtFrameParams, mut scratch: PtRenderScratch)`
 
 Renders `params.spp` progressive samples over the full frame using a
 verified `ParallelPlan` tile partition, then optionally denoises into
 `scratch.denoise.output`.
+
+`workers` is a deterministic tile partition executed **sequentially** in this
+entry point; see `pt_render_frame_parallel` for real thread parallelism.
+
+### `pub fn pt_render_frame_parallel(mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, params: PtFrameParams, mut denoise: PtDenoiseScratch) needs { std.tasks.Tasks }`
+
+Real-thread parallel rendering over the same canonical `ParallelPlan` tile
+partition as `pt_render_frame`, using `std.tasks.PoolTasks` when provided.
+
+With `provide { std.tasks.PoolTasks }` each worker range runs on the native
+work-stealing pool; with `Tasks.Deterministic` it runs as deterministic
+fibers. Results are merged in canonical range/pixel order, so `progress.sum`
+is bit-identical to `pt_render_frame` for identical inputs. Denoising runs
+once after the merge.
 
 ### `pub fn pt_render_tile(mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, tile_index: u64, params: PtFrameParams, mut scratch: PtScratch)`
 
@@ -390,10 +429,79 @@ Running mean of `pixel` (returns `[0,0,0,0]` before any sample).
 
 Specular sampling probability of the mixture BSDF.
 
+### `pub fn pt_surface_of(sp: PtShadingPoint, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> blood3d.render.cpu.PbrSurface`
+
+Resolves the PBR surface at `sp`, applying sampled base color, ORM,
+occlusion, alpha and perturbed normal. With no bound maps the neutral
+`PbrTexSample` preserves the untextured material parameters bit-exactly.
+
 ### `pub fn pt_trace_path(scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, pixel: [u32; 2], sample_index: u64, seed: u64, max_bounces: u32, mut scratch: PtScratch) -> [f32; 4]`
 
 Traces one complete sample for `pixel` with deterministic `sample_index`
 and `seed`, returning linear HDR `[r, g, b, alpha]` (alpha = coverage/CoC).
+
+## `pkg/blood3d/render/pt/pt_deform.blood`
+
+### `pub struct PtDeformedMesh`
+
+One object-space mesh primitive with deformed vertices and its world transform.
+
+**Miembros:**
+
+- `double_sided`: When true, both winding sides are intersected.
+- `indices`: Triangle indices into `positions`, `normals` and `uv0`.
+- `material_id`: Index into the `materials`, `ext` and `tex` arrays passed to `pt_scene_from_deformed`.
+- `normals`: Packed object-space normals (`xyz` per vertex; may be empty).
+- `positions`: Packed world-ready object-space positions (`xyz` per vertex, already deformed).
+- `uv0`: Packed first UV set (`uv` per vertex; may be empty).
+- `world`: Rigid/affine world transform applied to the deformed vertices.
+
+### `pub fn pt_deformed_mesh_from_views(positions: [f32], normals: [f32], uv0: [f32], indices: [u32], material_id: u32, world: math.Mat4, double_sided: bool) -> PtDeformedMesh`
+
+Copies caller-owned vertex/index views (e.g. `deform_batch_full` output
+buffers) into an owned `PtDeformedMesh` with no borrowed registers.
+
+### `pub fn pt_scene_from_deformed( meshes: [PtDeformedMesh], materials: [blood3d.material.Material], ext: [blood3d.material.MaterialExtV2], tex: [PtMaterialMaps], ) -> PtScene`
+
+Builds a ready-to-trace `PtScene` from already-deformed vertex buffers.
+
+`materials`, `ext` and `tex` are parallel arrays indexed by
+`PtDeformedMesh.material_id`. UV-derived face tangents are used when maps are
+bound, and `pt_build_bvh` is called before returning. Passing the rest pose
+and a different pose produces different triangles and different renders,
+with no coupling to `blood3d.animation`.
+
+## `pkg/blood3d/render/pt/pt_textures.blood`
+
+### `pub struct PtMaterialMaps`
+
+Bound byte planes and sampler descriptors of one path-traced material.
+
+**Miembros:**
+
+- `bytes`: RGBA8 (or native) byte planes parallel to `maps`.
+- `maps`: Descriptors, wrap/filter state and sRGB flags of the six map slots.
+
+### `pub fn PtMaterialMaps.count(mtmaps: PtMaterialMaps) -> u8`
+
+Number of bound map slots in `mtmaps`.
+
+### `pub fn PtMaterialMaps.none() -> PtMaterialMaps`
+
+No map bound in any slot: neutral PBR factors.
+
+### `pub fn pt_material_maps_of(mat: blood3d.material.Material, textures: view blood3d.resource.ResourceStore) -> PtMaterialMaps`
+
+Resolves the six map slots of `mat` against `textures` using linear repeat
+sampling. Base color and emissive are marked sRGB; normal, ORM, occlusion
+and alpha stay linear (matching `blood3d.render.cpu.pbr_maps_of`).
+
+### `pub fn pt_sample_material_maps(mtmaps: PtMaterialMaps, ext: blood3d.material.MaterialExtV2, uv: [f32; 2]) -> blood3d.render.cpu.PbrTexSample`
+
+Samples all bound maps of `mtmaps` at `uv` with the `MaterialExtV2` UV
+transform, sRGB/linear decoding, normal scale and occlusion strength.
+Deterministic bilinear interpolation with texel-center sample points and
+wrap repeat/clamp/mirror from `SamplerState`.
 
 ## `pkg/blood3d/render/pt/sampling.blood`
 
