@@ -7,23 +7,23 @@ pub struct Atmosphere {
     pub sky: [f32; 3]
     /// Horizon sky radiance.
     pub horizon: [f32; 3]
-    /// Lower-hemisphere ground radiance.
+/// Lower-hemisphere...
     pub ground: [f32; 3]
-/// Unit vector pointing from the scene...
+/// Unit vector pointing...
     pub sun_direction: [f32; 3]
-    /// Linear HDR solar radiance multiplier.
+/// Linear HDR solar...
     pub sun_intensity: f32
 /// Aerosol/turbidity factor;
     pub turbidity: f32
-/// Default exponential fog density in...
+/// Default exponential fog...
     pub fog_density: f32
-    /// Fog height falloff scale in meters.
+/// Fog height falloff...
     pub fog_height: f32
-/// Fraction of sky inscattering in fog,
+/// Fraction of sky...
     pub aerial_perspective: f32
 }
 
-/// Clear daytime atmosphere with a warm...
+/// Clear daytime...
 pub fn Atmosphere.day() -> Atmosphere {
     Atmosphere {
         sky: [0.18f32, 0.42f32, 0.95f32],
@@ -38,7 +38,7 @@ pub fn Atmosphere.day() -> Atmosphere {
     }
 }
 
-/// Moonlit clear night atmosphere with...
+/// Moonlit clear night...
 pub fn Atmosphere.night() -> Atmosphere {
     Atmosphere {
         sky: [0.005f32, 0.012f32, 0.045f32],
@@ -53,7 +53,7 @@ pub fn Atmosphere.night() -> Atmosphere {
     }
 }
 
-/// True when every field is finite,
+/// True when every field...
 pub fn Atmosphere.validate(a: Atmosphere) -> bool {
     for c in a.sky { if !std.f32.is_finite(c) || c < 0.0f32 { return false } }
     for c in a.horizon { if !std.f32.is_finite(c) || c < 0.0f32 { return false } }
@@ -88,7 +88,7 @@ fn mix3_atm(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
      a[2u64] + (b[2u64] - a[2u64]) * t]
 }
 
-/// Evaluates linear sky radiance along...
+/// Evaluates linear sky...
 pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3] {
     let d = norm3_atm(dir)
     if d == [0.0f32; 3] { return [0.0f32; 3] }
@@ -117,7 +117,7 @@ pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3] {
     out
 }
 
-/// Applies exponential height fog and...
+/// Applies exponential...
 pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32,
                  a: Atmosphere) -> [f32; 3] {
     let d = if distance > 0.0f32 && std.f32.is_finite(distance) { distance } else { 0.0f32 }
@@ -130,7 +130,7 @@ pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32,
     mix3_atm(color, fog_color, t)
 }
 
-/// Deterministic screen-space god-rays...
+/// Deterministic...
 pub fn god_rays_mask(depth: [f32], width: u32, height: u32, px: u32, py: u32,
                      sun_xy: [f32; 2], steps: u32, a: Atmosphere) -> f32 {
     let n = if steps == 0u32 { 1u32 } else if steps > 64u32 { 64u32 } else { steps }

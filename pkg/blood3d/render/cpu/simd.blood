@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Transforms `count` points held in...
+/// Transforms `count`...
 pub fn transform_soa_scalar(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
 ) {
@@ -17,7 +17,7 @@ pub fn transform_soa_scalar(
     }
 }
 
-/// Same transformation using...
+/// Same transformation...
 pub fn transform_soa_simd(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
 ) {
@@ -72,7 +72,7 @@ pub fn transform_soa_simd(
     }
 }
 
-/// SoA → SoA vertex transform,
+/// SoA → SoA vertex...
 pub fn transform_soa3_scalar(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
     mut ox: [f32], mut oy: [f32], mut oz: [f32],
@@ -89,7 +89,7 @@ pub fn transform_soa3_scalar(
     }
 }
 
-/// SoA → SoA vertex transform using...
+/// SoA → SoA vertex...
 pub fn transform_soa3_simd(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
     mut ox: [f32], mut oy: [f32], mut oz: [f32],

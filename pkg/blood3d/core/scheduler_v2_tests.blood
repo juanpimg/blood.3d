@@ -1,0 +1,367 @@
+namespace blood3d.core
+
+/// Hot-path wrapper: partition into an already allocated output buffer.
+@budget(max_heap_allocs: 0)
+fn hot_split_into(mut out: Vec<JobRange>, total: u64, workers: u32, chunk: u64) -> u64 {
+    out.clear()
+    split_jobs_into(mut out, total, workers, chunk)
+    out.len()
+}
+
+/// Hot-path wrapper: canonical owner lookup over an existing range slice.
+@budget(max_heap_allocs: 0)
+fn hot_job_of(index: u64, ranges: [JobRange]) -> u64 {
+    match job_of(index, ranges) {
+        .Some(w) => w,
+        .None => std.u64.MAX,
+    }
+}
+
+/// Hot-path wrapper: ordered write plus canonical reduction.
+@budget(max_heap_allocs: 0)
+fn hot_accumulate(mut acc: AccumulatorV2, index: u64, value: f32) -> f32 {
+    accumulate_ordered(mut acc, index, value)
+    reduce_accumulator(acc)
+}
+
+/// Hot-path wrapper: seeded sample generation.
+@budget(max_heap_allocs: 0)
+fn hot_samples(index: u64, seed: u64, dimension: u32) -> f32 {
+    sample_at(index, seed, dimension)
+        + SampleSchedule.sample(SampleSchedule.new(.Sobol, seed), index, dimension)
+        + halton_at(index, seed, dimension)
+}
+
+/// Hot-path wrapper: one frame-arena allocation and reset.
+@budget(max_heap_allocs: 0)
+fn hot_frame_arena(mut arena: FrameArena, offset: u64) -> u64 {
+    arena.reset()
+    match arena.alloc(16u64, 8u64) {
+        .Some(o) => o + offset,
+        .None => 0u64,
+    }
+}
+
+/// Hot-path wrapper: per-slot scratch allocation, reset and full pool reset.
+@budget(max_heap_allocs: 0)
+fn hot_scratch_pool(mut pool: ScratchPool, slot: u64) -> u64 {
+    let used = ScratchPool.with_slot(mut pool, slot, { mut a =>
+        a.reset()
+        match a.alloc(32u64, 16u64) {
+            .Some(_) => a.bytes_used(),
+            .None => 0u64,
+        }
+    }) ?? 0u64
+    pool.reset_all()
+    used + pool.slot_count()
+}
+
+test "scheduler_v2: split_jobs covers [0,total) without gaps or overlaps" {
+    let totals = [0u64, 1u64, 2u64, 3u64, 7u64, 16u64, 32u64, 33u64, 100u64, 1024u64]
+    let worker_counts = [1u32, 2u32, 3u32, 4u32, 8u32, 16u32]
+    let chunks = [1u64, 2u64, 3u64, 4u64, 8u64, 32u64, 64u64]
+    for ti in 0..totals.len() {
+        for wi in 0..worker_counts.len() {
+            for ci in 0..chunks.len() {
+                let total = totals[ti]
+                let workers = worker_counts[wi]
+                let chunk = chunks[ci]
+                let ranges = split_jobs(total, workers, chunk)
+                let cursor = 0u64
+                let covered = 0u64
+                for r in ranges.view_of() {
+                    assert r.count > 0u64
+                    assert r.chunk == chunk
+                    assert r.start == cursor
+                    assert r.start % chunk == 0u64
+                    covered += r.count
+                    cursor += r.count
+                }
+                assert covered == total
+                assert cursor == total
+                assert ranges.len() <= workers.to_u64()
+                for i in 0..total {
+                    let owners = 0u64
+                    for w in 0..ranges.len() {
+                        if ranges[w].contains(i) { owners += 1u64 }
+                    }
+                    assert owners == 1u64
+                    match job_of(i, ranges.view_of()) {
+                        .Some(w) => assert ranges[w].contains(i),
+                        .None => assert false,
+                    }
+                }
+                assert job_of(total, ranges.view_of()).is_none()
+            }
+        }
+    }
+}
+
+test "scheduler_v2: split_jobs with zero jobs and more workers than jobs" {
+    assert split_jobs(0u64, 8u32, 4u64).len() == 0u64
+    assert split_jobs(0u64, 1u32, 1u64).len() == 0u64
+    let ranges = split_jobs(3u64, 8u32, 2u64)
+    assert ranges.len() == 2u64
+    assert ranges[0].start == 0u64 && ranges[0].count == 2u64
+    assert ranges[1].start == 2u64 && ranges[1].count == 1u64
+    assert job_of(0u64, ranges.view_of()) == .Some(0u64)
+    assert job_of(1u64, ranges.view_of()) == .Some(0u64)
+    assert job_of(2u64, ranges.view_of()) == .Some(1u64)
+    assert job_of(3u64, ranges.view_of()).is_none()
+}
+
+test "scheduler_v2: split_jobs_into reuses an allocated buffer with zero allocs" {
+    let expected = split_jobs(97u64, 5u32, 4u64)
+    let out: Vec<JobRange> = Vec.with_capacity(8u64)
+    let n = hot_split_into(mut out, 97u64, 5u32, 4u64)
+    assert n == expected.len()
+    for i in 0..n {
+        assert out[i].start == expected[i].start
+        assert out[i].count == expected[i].count
+        assert out[i].chunk == expected[i].chunk
+    }
+    let again = hot_split_into(mut out, 0u64, 5u32, 4u64)
+    assert again == 0u64
+}
+
+test "scheduler_v2: job_of misses on empty ranges" {
+    let empty: Vec<JobRange> = Vec.new()
+    assert job_of(0u64, empty.view_of()).is_none()
+    assert hot_job_of(0u64, empty.view_of()) == std.u64.MAX
+}
+
+test "scheduler_v2: accumulate_ordered is bit-exact for 1 vs N workers" {
+    let total = 257u64
+    let acc1 = AccumulatorV2.new(total, .Deterministic)
+    let acc4 = AccumulatorV2.new(total, .Deterministic)
+    let sequential = 0.0f32
+    let i = 0u64
+    while i < total {
+        let v = contribution(i)
+        accumulate_ordered(mut acc1, i, v)
+        sequential += v
+        i += 1u64
+    }
+    let ranges = split_jobs(total, 4u32, 8u64)
+    for range in ranges.view_of() {
+        let j = range.start
+        while j < range.start + range.count {
+            accumulate_ordered(mut acc4, j, contribution(j))
+            j += 1u64
+        }
+    }
+    let s1 = reduce_accumulator(acc1)
+    let s4 = reduce_accumulator(acc4)
+    assert s1.to_bits() == s4.to_bits()
+    assert s1.to_bits() == sequential.to_bits()
+    assert reduce_accumulator(acc1).to_bits() == s1.to_bits()
+}
+
+test "scheduler_v2: reduce_accumulator never reassociates non-associative sums" {
+    let n = 64u64
+    let acc = AccumulatorV2.new(n, .Deterministic)
+    let sequential = 0.0f32
+    let i = 0u64
+    while i < n {
+        let v = if i % 2u64 == 0u64 { 16777216.0f32 } else { -16777215.0f32 }
+        accumulate_ordered(mut acc, i, v)
+        sequential += v
+        i += 1u64
+    }
+    assert reduce_accumulator(acc).to_bits() == sequential.to_bits()
+    // Pairwise (reassociated) reduction of the same values would give 32.0:
+    // canonical sequential addition loses every +1 to 2^24 rounding.
+    assert reduce_accumulator(acc) == 1.0f32
+}
+
+test "scheduler_v2: accumulator reset keeps length and zero allocations" {
+    let acc = AccumulatorV2.new(16u64, .Deterministic)
+    let allocs_before = std.perf.heap_allocs()
+    let i = 0u64
+    while i < 16u64 {
+        accumulate_ordered(mut acc, i, 1.0f32)
+        i += 1u64
+    }
+    assert reduce_accumulator(acc) == 16.0f32
+    acc.reset()
+    assert acc.len() == 16u64
+    assert acc.order() == .Deterministic
+    assert reduce_accumulator(acc) == 0.0f32
+    assert std.perf.heap_allocs() == allocs_before
+    assert hot_accumulate(mut acc, 3u64, 2.5f32).to_bits() == 2.5f32.to_bits()
+    assert std.perf.heap_allocs() == allocs_before
+}
+
+test "scheduler_v2: sample_at is deterministic and stays in [0,1)" {
+    let d = 0u32
+    while d < 20u32 {
+        let i = 0u64
+        while i < 256u64 {
+            let a = sample_at(i, 1337u64, d)
+            let b = sample_at(i, 1337u64, d)
+            assert a.to_bits() == b.to_bits()
+            assert a >= 0.0f32 && a < 1.0f32
+            let h = halton_at(i, 1337u64, d)
+            assert h.to_bits() == halton_at(i, 1337u64, d).to_bits()
+            assert h >= 0.0f32 && h < 1.0f32
+            i += 1u64
+        }
+        d += 1u32
+    }
+}
+
+test "scheduler_v2: SampleSchedule determines Sobol and Halton and seed changes sequence" {
+    let s1 = SampleSchedule.new(.Sobol, 7u64)
+    let s2 = SampleSchedule.new(.Sobol, 8u64)
+    let h1 = SampleSchedule.new(.Halton, 7u64)
+    let differing = 0u64
+    let i = 0u64
+    while i < 32u64 {
+        let d = 0u32
+        while d < 4u32 {
+            let a = s1.sample(i, d)
+            assert a.to_bits() == SampleSchedule.sample(s1, i, d).to_bits()
+            assert a >= 0.0f32 && a < 1.0f32
+            let b = s2.sample(i, d)
+            assert b >= 0.0f32 && b < 1.0f32
+            let h = h1.sample(i, d)
+            assert h >= 0.0f32 && h < 1.0f32
+            if a.to_bits() != b.to_bits() { differing += 1u64 }
+            d += 1u32
+        }
+        i += 1u64
+    }
+    assert differing > 100u64
+}
+
+test "scheduler_v2: FrameArena aligns, rejects overflow without advancing and resets" {
+    let arena = FrameArena.new(64u64)
+    assert arena.capacity() == 64u64
+    assert arena.bytes_used() == 0u64
+    let o0 = arena.alloc(5u64, 1u64) ?? return assert false
+    assert o0 == 0u64
+    assert arena.bytes_used() == 5u64
+    let o1 = arena.alloc(8u64, 8u64) ?? return assert false
+    assert o1 == 8u64
+    assert arena.bytes_used() == 16u64
+    let o2 = arena.alloc(40u64, 16u64) ?? return assert false
+    assert o2 == 16u64
+    assert arena.bytes_used() == 56u64
+    let used = arena.bytes_used()
+    assert arena.alloc(9u64, 1u64).is_none()
+    assert arena.bytes_used() == used
+    assert arena.alloc(1u64, 128u64).is_none()
+    assert arena.bytes_used() == used
+    let view = arena.view(o1, 8u64) ?? return assert false
+    assert view.len() == 8u64
+    assert arena.view(used, 1u64).is_none()
+    arena.reset()
+    assert arena.bytes_used() == 0u64
+    assert arena.alloc(64u64, 1u64).is_some()
+    assert arena.alloc(1u64, 1u64).is_none()
+}
+
+test "scheduler_v2: ScratchPool has zero allocs after warmup and on reset" {
+    let pool = ScratchPool.new(4u64, 128u64)
+    assert pool.slot_count() == 4u64
+    assert pool.reset_slot(2u64)
+    assert !pool.reset_slot(4u64)
+    let _ = hot_scratch_pool(mut pool, 2u64)
+    let allocs_before = std.perf.heap_allocs()
+    let i = 0u64
+    while i < 64u64 {
+        let slot = i % 4u64
+        let used = hot_scratch_pool(mut pool, slot)
+        assert used == 32u64 + 4u64
+        i += 1u64
+    }
+    assert std.perf.heap_allocs() == allocs_before
+    assert pool.bytes_used() == 0u64
+    assert ScratchPool.with_slot(mut pool, 4u64, { mut _ => 1u64 }).is_none()
+}
+
+test "scheduler_v2: ParallelPlan.tiles uses 32x32 tiles in canonical order" {
+    let plan = ParallelPlan.tiles(100u32, 70u32, 3u32, 2u64)
+    assert plan.total() == 12u64
+    assert plan.range_count() == 3u64
+    assert plan.order() == .Deterministic
+    assert plan.kind() == .Tiles32
+    assert plan.verify_plan()
+    assert job_of(0u64, plan.ranges.view_of()) == .Some(0u64)
+    assert job_of(11u64, plan.ranges.view_of()) == .Some(2u64)
+    assert job_of(12u64, plan.ranges.view_of()).is_none()
+    let single = ParallelPlan.tiles(32u32, 32u32, 4u32, 1u64)
+    assert single.total() == 1u64
+    assert single.range_count() == 1u64
+    assert single.verify_plan()
+    let empty = ParallelPlan.tiles(0u32, 0u32, 4u32, 1u64)
+    assert empty.total() == 0u64
+    assert empty.range_count() == 0u64
+    assert empty.verify_plan()
+}
+
+test "scheduler_v2: ParallelPlan.frames verifies canonical frame partition" {
+    let plan = ParallelPlan.frames(300u64, 8u32, 4u64)
+    assert plan.total() == 300u64
+    assert plan.verify_plan()
+    let covered = 0u64
+    for r in plan.ranges.view_of() { covered += r.count }
+    assert covered == 300u64
+}
+
+test "scheduler_v2: verify_plan detects gaps, overlaps and out-of-order ranges" {
+    let good = ParallelPlan.frames(16u64, 4u32, 2u64)
+    assert good.verify_plan()
+
+    let gap = ParallelPlan.from_ranges(.Frames, .Deterministic, 16u64, 2u32, 2u64,
+        [JobRange { start: 0u64, count: 4u64, chunk: 2u64 },
+         JobRange { start: 6u64, count: 10u64, chunk: 2u64 }])
+    assert !gap.verify_plan()
+
+    let overlap = ParallelPlan.from_ranges(.Frames, .Deterministic, 16u64, 2u32, 2u64,
+        [JobRange { start: 0u64, count: 8u64, chunk: 2u64 },
+         JobRange { start: 6u64, count: 10u64, chunk: 2u64 }])
+    assert !overlap.verify_plan()
+
+    let reordered = ParallelPlan.from_ranges(.Frames, .Deterministic, 16u64, 2u32, 2u64,
+        [JobRange { start: 8u64, count: 8u64, chunk: 2u64 },
+         JobRange { start: 0u64, count: 8u64, chunk: 2u64 }])
+    assert !reordered.verify_plan()
+
+    let short = ParallelPlan.from_ranges(.Frames, .Deterministic, 16u64, 2u32, 2u64,
+        [JobRange { start: 0u64, count: 8u64, chunk: 2u64 }])
+    assert !short.verify_plan()
+
+    let empty_range = ParallelPlan.from_ranges(.Frames, .Deterministic, 16u64, 2u32, 2u64,
+        [JobRange { start: 0u64, count: 0u64, chunk: 2u64 },
+         JobRange { start: 0u64, count: 16u64, chunk: 2u64 }])
+    assert !empty_range.verify_plan()
+}
+
+test "scheduler_v2: hot paths allocate zero heap memory" {
+    let ranges = split_jobs(64u64, 4u32, 4u64)
+    let acc = AccumulatorV2.new(64u64, .Deterministic)
+    let arena = FrameArena.new(128u64)
+    let pool = ScratchPool.new(2u64, 64u64)
+    let allocs_before = std.perf.heap_allocs()
+    let checksum = 0u64
+    let i = 0u64
+    while i < 64u64 {
+        checksum += hot_job_of(i, ranges.view_of())
+        let v = hot_accumulate(mut acc, i, 1.0f32)
+        checksum += v.to_bits().to_u64()
+        checksum += hot_samples(i, 9u64, i.to_u32() % 4u32).to_bits().to_u64()
+        checksum += hot_frame_arena(mut arena, i)
+        checksum += hot_scratch_pool(mut pool, i % 2u64)
+        i += 1u64
+    }
+    assert std.perf.heap_allocs() == allocs_before
+    assert checksum > 0u64
+}
+
+/// Non-associative per-index contribution used by the reduction tests: each
+/// term is large enough to lose the small ones when the order is reassociated.
+fn contribution(index: u64) -> f32 {
+    let alt = if index % 3u64 == 0u64 { 16777216.0f32 } else { 1.0f32 }
+    alt * (1.0f32 - (index % 5u64).to_f32() * 0.1f32)
+}

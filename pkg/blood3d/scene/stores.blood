@@ -181,6 +181,34 @@ pub fn Morph.set_weight(mut m: Morph, index: u64, value: f32) -> bool {
     true
 }
 
+/// Number of joints in `skin`'s palette.
+pub fn Skin.joint_count(skin: Skin) -> u64 { skin.palette.len() }
+
+/// Number of morph targets in `m`.
+pub fn Morph.target_count(m: Morph) -> u64 { m.weights.len() }
+
+/// Replaces every morph weight with `weights`, clamping to `[0, 1]` and ignoring
+/// non-finite values. Returns `true` when any weight changed.
+pub fn Morph.set_weights(mut m: Morph, weights: [f32]) -> bool {
+    let n = m.weights.len()
+    if n != weights.len() { return false }
+    let changed = false
+    let i = 0u64
+    while i < n {
+        let w = weights[i]
+        if std.f32.is_finite(w) {
+            let v = if w < 0.0f32 { 0.0f32 } else if w > 1.0f32 { 1.0f32 } else { w }
+            if m.weights[i] != v {
+                m.weights[i] = v
+                changed = true
+            }
+        }
+        i += 1u64
+    }
+    if changed { m.revision += 1u64 }
+    changed
+}
+
 /// Instance batch payload: per-instance world matrices and RGBA colors.
 pub struct Instance {
     /// Mesh node that owns this instance batch.

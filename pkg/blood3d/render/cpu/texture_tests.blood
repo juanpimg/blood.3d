@@ -367,3 +367,280 @@ test "texture: the published sampler layout stays small" {
     assert std.mem.size_of<WrapMode>() == 1u64
     assert std.mem.size_of<FilterMode>() == 1u64
 }
+
+/// Writes a little-endian `u64` into `bytes` at `at`.
+priv fn put_le64(mut bytes: [u8], at: u64, v: u64) {
+    let i = 0u64
+    while i < 8u64 {
+        bytes[at + i] = ((v >> (8u64 * i)) & 0xFFu64).to_u8()
+        i += 1u64
+    }
+}
+
+/// Writes a little-endian `u32` into `bytes` at `at`.
+priv fn put_le32(mut bytes: [u8], at: u64, v: u32) {
+    let i = 0u64
+    while i < 4u64 {
+        bytes[at + i] = ((v >> (8u32 * i.to_u32())) & 0xFFu32).to_u8()
+        i += 1u64
+    }
+}
+
+test "l10-tex: texture_srgb flag overrides decoding without changing frozen layouts" {
+    let d = desc2x2(1u32)
+    let bytes = quad_bytes()
+    let view = TextureSampleDesc.of(d, true)
+    let lin = sample_bytes(bytes.view_of(), d, SamplerState.nearest(), 0.25f32, 0.25f32)
+    let srgb = sample_ex(bytes.view_of(), view, SamplerState.nearest(), 0.25f32, 0.25f32)
+    assert lin[0u64] == 1.0f32
+    assert srgb[0u64] == 1.0f32
+    assert close4(lin, [1.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+    // 128 in sRGB decodes to ~0.2158, not 0.50196.
+    let gray = [128u8, 128u8, 128u8, 255u8]
+    let d1 = blood3d.resource.TextureDesc { width: 1u32, height: 1u32, mip_levels: 1u32, ..d }
+    let view1 = TextureSampleDesc { desc: d1, texture_srgb: true, max_aniso: MAX_ANISO_TAPS }
+    assert close4(sample_ex(gray, view1, SamplerState.nearest(), 0.5f32, 0.5f32), [srgb_decode_u8(128u8), srgb_decode_u8(128u8), srgb_decode_u8(128u8), 1.0f32], 1e-6f32)
+    assert std.mem.size_of<SamplerState>() == 12u64
+    assert std.mem.size_of<TextureSampleDesc>() == 32u64
+}
+
+test "l10-tex: sRGB mipmaps average in linear space and alpha linearly" {
+    let d = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba8UnormSrgb
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 2u32
+        samples: 1u32
+    }
+    let storage = Vec.filled(d.byte_size(), 0u8)
+    let bytes = storage.items.slice_mut(0u64, d.byte_size())
+    // Two black and two white texels: linear mean 0.5 -> sRGB code 188.
+    let i = 0u64
+    while i < 16u64 {
+        let v = if i < 8u64 { 0u8 } else { 255u8 }
+        bytes[i] = v
+        bytes[i + 1u64] = v
+        bytes[i + 2u64] = v
+        bytes[i + 3u64] = 255u8
+        i += 4u64
+    }
+    let filled = generate_mips(mut bytes, d)
+    assert filled == 1u32
+    let l1 = level_offset(d, 1u32)
+    assert bytes[l1] == srgb_encode_u8(0.5f32)
+    assert bytes[l1 + 3u64] == 255u8
+}
+
+test "l10-tex: linear mips keep the v1 integer box average" {
+    let d = desc4x4(2u32)
+    let storage = Vec.filled(d.byte_size(), 0u8)
+    let bytes = storage.items.slice_mut(0u64, d.byte_size())
+    let p = 0u32
+    while p < 16u32 {
+        let at = p.to_u64() * 4u64
+        let v = if p % 4u32 < 2u32 && p / 4u32 < 2u32 { 200u8 } else { 100u8 }
+        bytes[at] = v
+        bytes[at + 1u64] = v
+        bytes[at + 2u64] = v
+        bytes[at + 3u64] = 255u8
+        p += 1u32
+    }
+    assert generate_mips(mut bytes, d) == 1u32
+    let l1 = level_offset(d, 1u32)
+    assert bytes[l1] == 200u8
+    assert bytes[l1 + 4u64] == 100u8
+}
+
+test "l10-tex: float mips and float texel decoding work for RGBA16F and RGBA32F" {
+    let half_desc = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba16Float
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 2u32
+        samples: 1u32
+    }
+    let hb = Vec.filled(half_desc.byte_size(), 0u8)
+    let half_bytes = hb.items.slice_mut(0u64, hb.len())
+    let h0 = encode_f16(0.0f32)
+    let h1 = encode_f16(1.0f32)
+    let p = 0u64
+    while p < 4u64 {
+        let at = p * 8u64
+        let v = if p < 2u64 { h0 } else { h1 }
+        half_bytes[at] = (v & 0xFFu16).to_u8()
+        half_bytes[at + 1u64] = (v >> 8u16).to_u8()
+        half_bytes[at + 2u64] = (v & 0xFFu16).to_u8()
+        half_bytes[at + 3u64] = (v >> 8u16).to_u8()
+        half_bytes[at + 4u64] = (v & 0xFFu16).to_u8()
+        half_bytes[at + 5u64] = (v >> 8u16).to_u8()
+        half_bytes[at + 6u64] = 0x00u8
+        half_bytes[at + 7u64] = 0x3Cu8
+        p += 1u64
+    }
+    assert close4(decode_texel(half_bytes, 0u64, .Rgba16Float), [0.0f32, 0.0f32, 0.0f32, 1.0f32], 1e-6f32)
+    assert close4(decode_texel(half_bytes, 16u64, .Rgba16Float), [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1e-6f32)
+    assert generate_mips(mut half_bytes, half_desc) == 1u32
+    let l1 = level_offset(half_desc, 1u32)
+    assert close4(decode_texel(half_bytes, l1, .Rgba16Float), [0.5f32, 0.5f32, 0.5f32, 1.0f32], 1e-3f32)
+
+    let full_desc = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 2u32
+        format: blood3d.resource.TextureFormat.Rgba32Float
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    assert full_desc.byte_size() == 2u64 * 2u64 * 16u64
+    let fb = Vec.filled(full_desc.byte_size(), 0u8)
+    let full_bytes = fb.items.slice_mut(0u64, fb.len())
+    put_le32(mut full_bytes, 0u64, 1.0f32.to_bits())
+    put_le32(mut full_bytes, 16u64, 3.0f32.to_bits())
+    assert close4(decode_texel(full_bytes, 0u64, .Rgba32Float), [1.0f32, 0.0f32, 0.0f32, 0.0f32], 1e-6f32)
+    assert close4(decode_texel(full_bytes, 16u64, .Rgba32Float), [3.0f32, 0.0f32, 0.0f32, 0.0f32], 1e-6f32)
+}
+
+test "l10-tex: decode_bc1 expands RGB565 endpoints and interpolated codes" {
+    let block = Vec.filled<u8>(8u64, 0u8)
+    // c0 = red (0xF800), c1 = blue (0x001F), c0 > c1 -> 3:1 / 1:3 interpolation.
+    block[0u64] = 0x00u8; block[1u64] = 0xF8u8
+    block[2u64] = 0x1Fu8; block[3u64] = 0x00u8
+    // Index bits: pixel 0 -> 0, pixel 1 -> 1, pixel 2 -> 2, pixel 3 -> 3.
+    // Pixel p uses 2 bits at 2*p: 0b11_10_01_00 = 0xE4.
+    block[4u64] = 0xE4u8
+    let out = decode_bc(block.view_of(), 4u32, 4u32, .Bc1)?
+    assert out.len() == 64u64
+    assert out[0u64] == 255u8 && out[1u64] == 0u8 && out[2u64] == 0u8 && out[3u64] == 255u8
+    assert out[4u64] == 0u8 && out[5u64] == 0u8 && out[6u64] == 255u8 && out[7u64] == 255u8
+    // (3*255 + 1*0 + 1)/3 = 170, (1*255 + 3*0 + 1)/3 = 85.
+    assert out[8u64] == 170u8 && out[9u64] == 0u8 && out[10u64] == 85u8
+    assert out[12u64] == 85u8 && out[14u64] == 170u8
+    for i in 0..64u64 { assert out[i] <= 255u8 }
+}
+
+test "l10-tex: decode_bc3 decodes alpha and color from two blocks" {
+    let block = Vec.filled<u8>(16u64, 0u8)
+    block[0u64] = 255u8; block[1u64] = 0u8
+    // All alpha indices 0 -> opaque; color block: c0 = white, c1 = black.
+    block[8u64] = 0xFFu8; block[9u64] = 0xFFu8
+    let out = decode_bc(block.view_of(), 4u32, 4u32, .Bc3)?
+    assert out[0u64] == 255u8 && out[1u64] == 255u8 && out[2u64] == 255u8 && out[3u64] == 255u8
+    // Alpha index 1 -> a1 = 0.
+    block[2u64] = 0x49u8; block[3u64] = 0x92u8; block[4u64] = 0x24u8
+    block[5u64] = 0x49u8; block[6u64] = 0x92u8
+    let out2 = decode_bc(block.view_of(), 4u32, 4u32, .Bc3)?
+    assert out2[3u64] == 0u8
+    assert out2[0u64] == 255u8
+}
+
+test "l10-tex: decode_bc5 fills RG channels and leaves B zero" {
+    let block = Vec.filled<u8>(16u64, 0u8)
+    // Red channel: c0=0, c1=255, index 0 -> 0.
+    block[0u64] = 0u8; block[1u64] = 255u8
+    // Green channel: c0=255, c1=0, index 0 -> 255.
+    block[8u64] = 255u8; block[9u64] = 0u8
+    let out = decode_bc(block.view_of(), 4u32, 4u32, .Bc5)?
+    assert out[0u64] == 0u8 && out[1u64] == 255u8 && out[2u64] == 0u8 && out[3u64] == 255u8
+}
+
+test "l10-tex: decode_etc2 rgb individual mode and EAC alpha synthetic fixture" {
+    let block = Vec.filled<u8>(16u64, 0u8)
+    // Individual mode (diff=0, flip=0), table 0 (+2, +8, -2, -8):
+    // subblock 1 red (255,0,0), subblock 2 blue (0,0,255), selector 0 (+2).
+    let rgb: u64 = (15u64 << 60u64) | (15u64 << 40u64)
+    let rgb_block = Vec.filled<u8>(8u64, 0u8)
+    put_le64(mut rgb_block, 0u64, rgb)
+    let rgb_out = decode_etc(rgb_block.view_of(), 4u32, 4u32, .Etc2Rgb)?
+    assert rgb_out[0u64] == 255u8 && rgb_out[1u64] == 2u8 && rgb_out[2u64] == 2u8 && rgb_out[3u64] == 255u8
+    assert rgb_out[8u64] == 2u8 && rgb_out[9u64] == 2u8 && rgb_out[10u64] == 255u8 && rgb_out[11u64] == 255u8
+    // EAC alpha: base=128, multiplier=8, table 0, selector 0 (-3) -> 104.
+    // EAC A8 header: byte 0 = base alpha 128, byte 1 = multiplier 8 | table 0,
+    // bytes 2..7 = 48 selector bits (all 0 -> modifier -3 -> 128 - 24 = 104).
+    block[0u64] = 128u8
+    block[1u64] = 0x80u8
+    put_le64(mut block, 8u64, rgb)
+    let rgba_out = decode_etc(block.view_of(), 4u32, 4u32, .Etc2Rgba)?
+    assert rgba_out[0u64] == 255u8 && rgba_out[3u64] == 104u8
+    assert rgba_out[8u64] == 2u8 && rgba_out[11u64] == 104u8
+}
+
+test "l10-tex: decode_ktx2 parses the header and decodes a BC1 level" {
+    let file = Vec.filled<u8>(112u64, 0u8)
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    let m = 0u64
+    while m < 12u64 {
+        file[m] = magic[m]
+        m += 1u64
+    }
+    put_le32(mut file, 12u64, 131u32) // VK_FORMAT_BC1_RGB_UNORM_BLOCK
+    put_le32(mut file, 16u64, 1u32)   // typeSize
+    put_le32(mut file, 20u64, 4u32)   // width
+    put_le32(mut file, 24u64, 4u32)   // height
+    put_le32(mut file, 40u64, 1u32)   // levelCount
+    put_le32(mut file, 44u64, 0u32)   // supercompressionScheme
+    put_le64(mut file, 80u64, 104u64) // level 0 byteOffset
+    put_le64(mut file, 88u64, 8u64)   // level 0 byteLength
+    // One BC1 block: c0 = red, c1 = blue, all indices 0.
+    file[104u64] = 0x00u8; file[105u64] = 0xF8u8
+    file[106u64] = 0x1Fu8; file[107u64] = 0x00u8
+    let img = decode_ktx2(file.view_of())?
+    assert img.width == 4u32 && img.height == 4u32
+    assert img.format == .Bc1 && !img.srgb
+    assert img.pixels.len() == 64u64
+    assert img.pixels[0u64] == 255u8 && img.pixels[2u64] == 0u8
+    assert img.pixels[3u64] == 255u8
+}
+
+test "l10-tex: unsupported compression, ASTC and truncated blocks return typed errors" {
+    let empty: [u8] = []
+    let astc = try { let _ = decode_bc(empty, 4u32, 4u32, .Astc)?; "" } catch { e => e.describe() }
+    assert astc.contains("external codec")
+    let astc_etc = try { let _ = decode_etc(empty, 4u32, 4u32, .Astc)?; "" } catch { e => e.describe() }
+    assert astc_etc.contains("external codec")
+    let short = try { let _ = decode_bc(empty, 4u32, 4u32, .Bc1)?; "" } catch { e => e.describe() }
+    assert short.contains("truncated")
+    let ktx = Vec.filled<u8>(104u64, 0u8)
+    put_le32(mut ktx, 44u64, 2u32) // Zstd supercompression needs FFI.
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    let m = 0u64
+    while m < 12u64 { ktx[m] = magic[m]; m += 1u64 }
+    let bad = try { let _ = decode_ktx2(ktx.view_of())?; "" } catch { e => e.describe() }
+    assert bad.contains("external codec")
+    let vk_astc = try { let _ = ktx2_vk_format(157u32)?; "" } catch { e => e.describe() }
+    assert vk_astc.contains("external codec")
+}
+
+test "l10-tex: atlas tiles and texture array layers resolve to isolated texels" {
+    let grid = AtlasGrid { columns: 2u32, rows: 2u32, tile_width: 4u32, tile_height: 4u32 }
+    assert atlas_tile_rect(grid, 0u32) == (0u32, 0u32, 4u32, 4u32)
+    assert atlas_tile_rect(grid, 3u32) == (4u32, 4u32, 4u32, 4u32)
+    assert atlas_tile_rect(grid, 4u32) == (0u32, 0u32, 0u32, 0u32)
+    assert atlas_tile_uv(grid, 3u32, 0.5f32, 0.5f32, 0.0f32) == [0.75f32, 0.75f32]
+    let d = desc4x4(1u32)
+    let storage = Vec.filled(d.byte_size() * 4u64, 0u8)
+    let bytes = storage.items.slice_mut(0u64, storage.len())
+    let layer = 1u32
+    let at = layer.to_u64() * d.byte_size()
+    bytes[at] = 42u8; bytes[at + 1u64] = 84u8; bytes[at + 3u64] = 255u8
+    assert (array_layer_offset(d, 4u32, layer) ?? 0u64) == at
+    assert array_layer_offset(d, 4u32, 4u32).is_none()
+    assert sample_layer(bytes, d, 4u32, layer, SamplerState.nearest(), 0.125f32, 0.125f32) == [42.0f32 / 255.0f32, 84.0f32 / 255.0f32, 0.0f32, 1.0f32]
+    assert sample_layer(bytes, d, 4u32, 0u32, SamplerState.nearest(), 0.125f32, 0.125f32) == [0.0f32; 4]
+}
+
+test "l10-tex: sample_aniso_ex honours texture_srgb and the tap cap" {
+    let d = desc2x2(1u32)
+    let bytes = Vec.filled(d.byte_size(), 128u8)
+    let linear = TextureSampleDesc { desc: d, texture_srgb: false, max_aniso: 2u32 }
+    let srgb = TextureSampleDesc { desc: d, texture_srgb: true, max_aniso: 2u32 }
+    let du = [0.0f32, 0.5f32]
+    let dv = [0.125f32, 0.0f32]
+    let a = sample_aniso_ex(bytes.view_of(), linear, SamplerState.linear(), 0.5f32, 0.5f32, du, dv)
+    let b = sample_aniso_ex(bytes.view_of(), srgb, SamplerState.linear(), 0.5f32, 0.5f32, du, dv)
+    let fp = aniso_footprint(du, dv, d, SamplerState.linear(), 2u32)
+    assert fp.taps == 2u32
+    assert a[0u64] > b[0u64]
+    assert std.f32.is_finite(b[0u64])
+}

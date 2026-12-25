@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 42 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 73 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -318,3 +318,171 @@ Parses a classic TIFF header and its first IFD count (P3-loader-tiff).
 ### `pub fn parse_zstd_frame(bytes: [u8]) -> ZstdFrameInfo fails { TextureError }`
 
 Parses a Zstandard frame magic (`0xFD2FB528` LE) and its header descriptor.
+
+## `pkg/blood3d/loaders/textures/procedural.blood`
+
+### `pub enum ProceduralKind`
+
+Deterministic, tileable procedural surface families (L10).
+
+Every generator depends only on `(u, v, seed)` and wraps its noise lattices
+modulo an integer period, so `f(u + 1, v) == f(u, v)` and `f(u, v + 1) ==
+f(u, v)` bit-for-bit. Nothing reads a real clock or system randomness.
+
+**Miembros:**
+
+- `Brick`: Staggered masonry with recessed mortar.
+- `BrushedMetal`: Anisotropic brushed steel with scratches.
+- `Fabric`: Interlaced warp/weft threads.
+- `Marble`: Veined marble from domain-warped sine bands.
+- `NeonPanel`: Framed panels with deterministic neon emitters.
+- `Rust`: Oxidised patches over bare metal.
+- `Stone`: Coarse stone with Worley fissures.
+- `Wood`: Warped annual rings and fine grain.
+
+### `pub struct ProceduralPbrSet`
+
+Caller-owned output buffers of `generate_pbr_set`, reused across calls.
+
+**Miembros:**
+
+- `base_color`: RGBA8 sRGB base color (`size * size * 4` bytes).
+- `emissive`: RGBA8 sRGB emissive (`size * size * 4` bytes).
+- `height`: Linear height field in `[0, 1]` (`size * size` floats).
+- `normal`: RGBA8 linear tangent-space normal (`size * size * 4` bytes).
+- `orm`: RGBA8 linear ORM: R=AO, G=roughness, B=metalness, A=255.
+- `size`: Edge length in texels of every square map.
+
+### `pub fn ProceduralPbrSet.byte_size(s: ProceduralPbrSet) -> u64`
+
+Total RGBA8 bytes held by the four color maps of `s`.
+
+### `pub fn ProceduralPbrSet.new() -> ProceduralPbrSet`
+
+An empty reusable PBR set.
+
+### `pub struct ProceduralSample`
+
+One procedural material evaluation at normalized `(u, v)`.
+
+**Miembros:**
+
+- `base`: Linear base color RGB.
+- `emissive`: Linear emissive RGB.
+- `height`: Linear height in `[0, 1]`.
+- `metalness`: Metalness in `[0, 1]`.
+- `occlusion`: Cavity mask in `[0, 1]`: 1 in exposed areas, lower in crevices.
+- `roughness`: Roughness in `[0, 1]`.
+
+### `pub fn ao_from_height(height: [f32], size: u32, x: u32, y: u32, strength: f32) -> f32`
+
+Ambient occlusion derived from the 8-neighbour average of a periodic
+height field: crevices (lower than their surroundings) darken.
+
+### `pub fn emissive_from_mask(mask: f32, tint: [f32; 3], gain: f32) -> [f32; 3]`
+
+Derives linear emissive RGB from a glow mask and a linear tint.
+
+### `pub fn encode_rgba16f(rgba: [f32; 4]) -> [u8; 8]`
+
+Packs four linear floats into an RGBA16F texel (8 little-endian bytes).
+
+### `pub fn fbm(u: f32, v: f32, period: u32, octaves: u32, seed: u64) -> f32`
+
+Tileable square FBM.
+
+### `pub fn fbm_2d(u: f32, v: f32, period_x: u32, period_y: u32, octaves: u32, seed: u64) -> f32`
+
+Tileable fractional Brownian motion from `octaves` value-noise octaves.
+
+### `pub fn generate_height_field(kind: ProceduralKind, size: u32, seed: u64, mut out: Vec<f32>)`
+
+Fills `out.height` with the deterministic linear height field of `kind`.
+
+### `pub fn generate_linear_rgba16f(kind: ProceduralKind, size: u32, seed: u64) -> Vec<u8>`
+
+Generates a linear RGBA16F map of `kind` at `size x size`: RGB carries the
+linear base color, A carries the height field.
+
+### `pub fn generate_pbr_set(kind: ProceduralKind, size: u32, seed: u64, mut out: ProceduralPbrSet)`
+
+Generates base color (sRGB), Sobel normal (linear), ORM (linear) and
+emissive (sRGB) RGBA8 maps plus the height field for `kind` at `size x size`.
+
+Reuses the buffers already owned by `out`, so repeated generation of the
+same size allocates nothing beyond its first call.
+
+### `pub fn hash_01(ix: i64, iy: i64, seed: u64) -> f32`
+
+Uniform value in `[0, 1)` derived from `hash_2d` (24 fraction bits).
+
+### `pub fn hash_2d(ix: i64, iy: i64, seed: u64) -> u64`
+
+Deterministic 64-bit hash of integer lattice coordinates and `seed`.
+
+### `pub fn hash_periodic(ix: i64, iy: i64, period: u32, seed: u64) -> u64`
+
+Deterministic hash with both coordinates wrapped modulo `period`.
+
+### `pub fn height_to_normal(height: [f32], size: u32, strength: f32) -> Vec<u8>`
+
+Allocates and builds a periodic Sobel normal map from `height`.
+
+### `pub fn height_to_normal_into(height: [f32], size: u32, strength: f32, mut out: [u8]) -> bool`
+
+Writes a periodic Sobel tangent-space normal map into `out` (RGBA8).
+Returns `false` when `size == 0` or either slice is too short.
+
+### `pub fn linear_u8_proc(x: f32) -> u8`
+
+Quantises a linear channel in `[0, 1]` to an 8-bit code.
+
+### `pub fn metalness_from_mask(mask: f32, edge: f32) -> f32`
+
+Smooth threshold turning a surface mask into a metalness value.
+
+### `pub fn perlin_noise(u: f32, v: f32, period: u32, seed: u64) -> f32`
+
+Tileable square Perlin noise.
+
+### `pub fn perlin_noise_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32`
+
+Tileable Perlin gradient noise on a `period_x x period_y` lattice, in `[0, 1]`.
+
+### `pub fn proc_clamp01(x: f32) -> f32`
+
+Clamps `x` to `[0, 1]`, mapping non-finite values to 0.
+
+### `pub fn proc_smoothstep(edge0: f32, edge1: f32, x: f32) -> f32`
+
+Deterministic Hermite smoothstep on `[edge0, edge1]`.
+
+### `pub fn roughness_from_height(height: f32, base: f32, variation: f32) -> f32`
+
+Derives roughness from a linear height and a base roughness with variation.
+
+### `pub fn sample_procedural(kind: ProceduralKind, u: f32, v: f32, seed: u64) -> ProceduralSample`
+
+Evaluates `kind` at normalized `(u, v)` with `seed`, producing a linear
+`ProceduralSample`. The coordinate is reduced modulo 1 before lattice
+evaluation, so any integer shift produces the identical result.
+
+### `pub fn srgb_u8_proc(x: f32) -> u8`
+
+Encodes a linear channel in `[0, 1]` to its sRGB 8-bit code.
+
+### `pub fn value_noise(u: f32, v: f32, period: u32, seed: u64) -> f32`
+
+Tileable square value noise on a `period x period` lattice.
+
+### `pub fn value_noise_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32`
+
+Tileable value noise on a `period_x x period_y` lattice, in `[0, 1]`.
+
+### `pub fn worley(u: f32, v: f32, period: u32, seed: u64) -> f32`
+
+Tileable square Worley F1 distance.
+
+### `pub fn worley_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32`
+
+Tileable Worley F1 distance on a `period_x x period_y` cell grid, in `[0, 1]`.

@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// First row of band `i` of `count` over...
+/// First row of band `i`...
 pub fn band_first_row(height: u32, count: u32, i: u32) -> u32 {
     if count == 0u32 || i >= count { return height }
     let base = height / count
@@ -8,14 +8,14 @@ pub fn band_first_row(height: u32, count: u32, i: u32) -> u32 {
     if i < extra { i * (base + 1u32) } else { extra * (base + 1u32) + (i - extra) * base }
 }
 
-/// Number of rows of band `i`.
+/// Number of rows of band...
 pub fn band_rows(height: u32, count: u32, i: u32) -> u32 {
     if count == 0u32 || i >= count { return 0u32 }
     let base = height / count
     if i < height % count { base + 1u32 } else { base }
 }
 
-/// Allocates `count` full-width bands over...
+/// Allocates `count`...
 pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError } {
     if count == 0u32 {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -29,19 +29,19 @@ pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer
     out
 }
 
-/// Total pixel bytes of every band: `w *...
+/// Total pixel bytes of...
 pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64 {
     let total = 0u64
     for f in bands { total += f.pixel_bytes() }
     total
 }
 
-/// Clears every band to the same color...
+/// Clears every band to...
 pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32 {
     for f in mut bands { f.clear(rgba, depth) }
 }
 
-/// Copies every band into `dst` (the...
+/// Copies every band into...
 pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer) {
     let w = dst.width().to_u64()
     let i = 0u32
@@ -67,7 +67,7 @@ pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Fra
     }
 }
 
-/// Renders `list` into one band starting...
+/// Renders `list` into...
 pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats {
     let viewport = blood3d.render.Viewport {
         x: 0u32
@@ -78,19 +78,19 @@ pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3
     render_list_at(mut fb, viewport, y0, list, scene, geometries, materials, textures, camera, options, SceneStats.new())
 }
 
-/// One band of a parallel render: its...
+/// One band of a parallel...
 pub struct BandSlot {
-    /// The band's color+depth plane.
+/// The band's color+depth...
     pub fb: Framebuffer
-    /// First row of the band in the frame.
+/// First row of the band...
     pub y0: u32
-/// Height of the whole frame (the...
+/// Height of the whole...
     pub frame_height: u32
-    /// Counters of the render into this band.
+/// Counters of the render...
     pub stats: SceneStats
 }
 
-/// Splits a `width` x `height` frame into...
+/// Splits a `width` x...
 pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { blood3d.render.RenderError } {
     if count == 0u32 {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -114,7 +114,7 @@ pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) require
     for s in mut slots { s.fb.clear(rgba, depth) }
 }
 
-/// Copies every band into `dst` and...
+/// Copies every band into...
 pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats {
     let stats = SceneStats.new()
     for i in 0..slots.len() {
@@ -148,7 +148,7 @@ pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneSta
     stats
 }
 
-/// Assigns each item of `list`,
+/// Assigns each item of...
 priv fn band_bins(count: u64, slots: [BandSlot], list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: SceneRenderOptions) -> (Vec<blood3d.render.RenderList>, u64, u64) {
     let bins = Vec.with_capacity<blood3d.render.RenderList>(count)
     let i = 0u64
@@ -231,7 +231,7 @@ priv fn band_bins(count: u64, slots: [BandSlot], list: blood3d.render.RenderList
     (bins, valid, skipped)
 }
 
-/// Renders bands in parallel over...
+/// Renders bands in...
 pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks } {
     let count = slots.len()
     if count <= 1u64 {

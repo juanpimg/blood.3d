@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Applies morph target position deltas...
+/// Applies morph target...
 pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
                              weights: [f32], mut out_positions: [f32]) {
     let n = base_positions.len()
@@ -27,7 +27,7 @@ pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
     }
 }
 
-/// Applies 4-bone linear blend skinning...
+/// Applies 4-bone linear...
 pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
                    weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
     let wsum = weights[0u64] + weights[1u64] + weights[2u64] + weights[3u64]
@@ -68,7 +68,7 @@ pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
     (math.Vec3.new(px, py, pz), out_n)
 }
 
-/// Skins tightly packed XYZ position and...
+/// Skins tightly packed...
 pub fn skin_mesh(base_positions: [f32], base_normals: [f32],
                  joints: [u16], weights: [f32], palette: [math.Mat4],
                  mut out_positions: [f32], mut out_normals: [f32]) {
@@ -121,6 +121,254 @@ pub fn skin_mesh(base_positions: [f32], base_normals: [f32],
                 out_normals[i * 3u64] = n.x
                 out_normals[i * 3u64 + 1u64] = n.y
                 out_normals[i * 3u64 + 2u64] = n.z
+            }
+        }
+        i += 1u64
+    }
+}
+
+/// Local dual quaternion
+@derive(Copy, Eq)
+priv struct CpuDualQuat {
+    real: [f32; 4]
+    dual: [f32; 4]
+}
+
+priv fn dq_identity() -> CpuDualQuat {
+    CpuDualQuat { real: [0.0f32, 0.0f32, 0.0f32, 1.0f32], dual: [0.0f32; 4] }
+}
+
+priv fn dq_from_mat4(m: math.Mat4) -> CpuDualQuat {
+    let l0 = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z).length()
+    let l1 = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z).length()
+    let l2 = math.Vec3.new(m.z_axis.x, m.z_axis.y, m.z_axis.z).length()
+    if l0 < 1.0e-7f32 || l1 < 1.0e-7f32 || l2 < 1.0e-7f32
+        || !std.f32.is_finite(l0) || !std.f32.is_finite(l1) || !std.f32.is_finite(l2) {
+        return dq_identity()
+    }
+    let a00 = m.x_axis.x / l0; let a10 = m.x_axis.y / l0; let a20 = m.x_axis.z / l0
+    let a01 = m.y_axis.x / l1; let a11 = m.y_axis.y / l1; let a21 = m.y_axis.z / l1
+    let a02 = m.z_axis.x / l2; let a12 = m.z_axis.y / l2; let a22 = m.z_axis.z / l2
+    let trace = a00 + a11 + a22
+    let qx = 0.0f32
+    let qy = 0.0f32
+    let qz = 0.0f32
+    let qw = 1.0f32
+    if trace > 0.0f32 {
+        let s = std.f32.sqrt(trace + 1.0f32) * 2.0f32
+        qw = 0.25f32 * s
+        qx = (a21 - a12) / s
+        qy = (a02 - a20) / s
+        qz = (a10 - a01) / s
+    } else if a00 > a11 && a00 > a22 {
+        let s = std.f32.sqrt(1.0f32 + a00 - a11 - a22) * 2.0f32
+        qw = (a21 - a12) / s
+        qx = 0.25f32 * s
+        qy = (a01 + a10) / s
+        qz = (a02 + a20) / s
+    } else if a11 > a22 {
+        let s = std.f32.sqrt(1.0f32 + a11 - a00 - a22) * 2.0f32
+        qw = (a02 - a20) / s
+        qx = (a01 + a10) / s
+        qy = 0.25f32 * s
+        qz = (a12 + a21) / s
+    } else {
+        let s = std.f32.sqrt(1.0f32 + a22 - a00 - a11) * 2.0f32
+        qw = (a10 - a01) / s
+        qx = (a02 + a20) / s
+        qy = (a12 + a21) / s
+        qz = 0.25f32 * s
+    }
+    let q = math.Quat.normalize_or_identity(math.Quat.from_xyzw(qx, qy, qz, qw))
+    let tx = if std.f32.is_finite(m.w_axis.x) { m.w_axis.x } else { 0.0f32 }
+    let ty = if std.f32.is_finite(m.w_axis.y) { m.w_axis.y } else { 0.0f32 }
+    let tz = if std.f32.is_finite(m.w_axis.z) { m.w_axis.z } else { 0.0f32 }
+    CpuDualQuat {
+        real: [q.x, q.y, q.z, q.w],
+        dual: [0.5f32 * (tx * q.w + ty * q.z - tz * q.y),
+               0.5f32 * (-tx * q.z + ty * q.w + tz * q.x),
+               0.5f32 * (tx * q.y - ty * q.x + tz * q.w),
+               0.5f32 * (-tx * q.x - ty * q.y - tz * q.z)],
+    }
+}
+
+priv fn dq_normalize(d: CpuDualQuat) -> CpuDualQuat {
+    let n = d.real[0u64] * d.real[0u64] + d.real[1u64] * d.real[1u64]
+        + d.real[2u64] * d.real[2u64] + d.real[3u64] * d.real[3u64]
+    if n < 1.0e-12f32 || !std.f32.is_finite(n) { return dq_identity() }
+    let inv = 1.0f32 / std.f32.sqrt(n)
+    let r = [d.real[0u64] * inv, d.real[1u64] * inv,
+             d.real[2u64] * inv, d.real[3u64] * inv]
+    let dot = r[0u64] * d.dual[0u64] + r[1u64] * d.dual[1u64]
+        + r[2u64] * d.dual[2u64] + r[3u64] * d.dual[3u64]
+    CpuDualQuat {
+        real: r,
+        dual: [d.dual[0u64] * inv - dot * r[0u64],
+               d.dual[1u64] * inv - dot * r[1u64],
+               d.dual[2u64] * inv - dot * r[2u64],
+               d.dual[3u64] * inv - dot * r[3u64]],
+    }
+}
+
+priv fn dq_dot(a: CpuDualQuat, b: CpuDualQuat) -> f32 {
+    a.real[0u64] * b.real[0u64] + a.real[1u64] * b.real[1u64]
+        + a.real[2u64] * b.real[2u64] + a.real[3u64] * b.real[3u64]
+}
+
+priv fn dq_blend4(qs: [CpuDualQuat; 4], weights: [f32; 4]) -> CpuDualQuat {
+    let wsum = 0.0f32
+    let ref_i = 4u64
+    let k = 0u64
+    while k < 4u64 {
+        let w = weights[k]
+        if std.f32.is_finite(w) && w > 0.0f32 {
+            wsum += w
+            if ref_i == 4u64 { ref_i = k }
+        }
+        k += 1u64
+    }
+    if wsum <= 0.0f32 || !std.f32.is_finite(wsum) || ref_i == 4u64 { return dq_identity() }
+    let inv = 1.0f32 / wsum
+    let ref_q = qs[ref_i]
+    let sign = if ref_q.real[3u64] < 0.0f32 { -1.0f32 } else { 1.0f32 }
+    let r = [0.0f32; 4]
+    let d = [0.0f32; 4]
+    let i = 0u64
+    while i < 4u64 {
+        let w = weights[i]
+        if std.f32.is_finite(w) && w > 0.0f32 {
+            let wn = w * inv
+            let flip = if dq_dot(qs[i], ref_q) * sign < 0.0f32 { -wn } else { wn }
+            let j = 0u64
+            while j < 4u64 {
+                r[j] += qs[i].real[j] * flip
+                d[j] += qs[i].dual[j] * flip
+                j += 1u64
+            }
+        }
+        i += 1u64
+    }
+    dq_normalize(CpuDualQuat { real: r, dual: d })
+}
+
+priv fn dq_translation(d: CpuDualQuat) -> math.Vec3 {
+    let cq = math.Quat.conjugate(
+        math.Quat.from_xyzw(d.real[0u64], d.real[1u64], d.real[2u64], d.real[3u64]))
+    let dx = d.dual[0u64]; let dy = d.dual[1u64]
+    let dz = d.dual[2u64]; let dw = d.dual[3u64]
+    math.Vec3.new(
+        2.0f32 * (dw * cq.x + dx * cq.w + dy * cq.z - dz * cq.y),
+        2.0f32 * (dw * cq.y - dx * cq.z + dy * cq.w + dz * cq.x),
+        2.0f32 * (dw * cq.z + dx * cq.y - dy * cq.x + dz * cq.w))
+}
+
+/// Deforms one vertex
+/// dual-quaternion...
+///
+/// Weights are normalised;
+pub fn deform_vertex_skin(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
+                           weights: [f32; 4], palette: [math.Mat4],
+                           dual_quaternion: bool) -> (math.Vec3, math.Vec3) {
+    if !dual_quaternion { return skin_vertex(pos, nrm, joints, weights, palette) }
+    let qs = [dq_identity(); 4]
+    let i = 0u64
+    while i < 4u64 {
+        let ji = joints[i].to_u64()
+        qs[i] = if ji < palette.len() { dq_from_mat4(palette[ji]) } else { dq_identity() }
+        i += 1u64
+    }
+    let blended = dq_blend4(qs, weights)
+    let q = math.Quat.from_xyzw(blended.real[0u64], blended.real[1u64],
+                                blended.real[2u64], blended.real[3u64])
+    let p = math.Vec3.add(q.mul_vec3(pos), dq_translation(blended))
+    let rn = q.mul_vec3(nrm)
+    let n2 = rn.length_sq()
+    let out_n = if n2 > 1.0e-12f32 && std.f32.is_finite(n2) {
+        rn.scale(1.0f32 / std.f32.sqrt(n2))
+    } else { nrm }
+    (p, out_n)
+}
+
+/// Deforms packed XYZ
+///
+/// `scratch` is
+/// floats; zero allocations.
+pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32],
+                              morph_weights: [f32], joints: [u16], weights: [f32],
+                              palette: [math.Mat4], dual_quaternion: bool,
+                              mut scratch: [f32], mut out_positions: [f32]) {
+    let vcount = base_positions.len() / 3u64
+    if out_positions.len() < vcount * 3u64 || scratch.len() < vcount * 3u64 { return }
+    apply_morph_positions(base_positions, morph_deltas, morph_weights, mut scratch)
+    let i = 0u64
+    while i < vcount {
+        let b = i * 3u64
+        let p = math.Vec3.new(scratch[b], scratch[b + 1u64], scratch[b + 2u64])
+        let n = math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+        if i * 4u64 + 4u64 <= joints.len() && i * 4u64 + 4u64 <= weights.len() {
+            let j4 = [joints[i * 4u64], joints[i * 4u64 + 1u64],
+                      joints[i * 4u64 + 2u64], joints[i * 4u64 + 3u64]]
+            let w4 = [weights[i * 4u64], weights[i * 4u64 + 1u64],
+                      weights[i * 4u64 + 2u64], weights[i * 4u64 + 3u64]]
+            let res = deform_vertex_skin(p, n, j4, w4, palette, dual_quaternion)
+            out_positions[b] = res.0.x
+            out_positions[b + 1u64] = res.0.y
+            out_positions[b + 2u64] = res.0.z
+        } else {
+            out_positions[b] = p.x
+            out_positions[b + 1u64] = p.y
+            out_positions[b + 2u64] = p.z
+        }
+        i += 1u64
+    }
+}
+
+/// Deforms packed XYZ
+///
+/// All scratch and output...
+pub fn deform_batch_full(base_positions: [f32], base_normals: [f32],
+                         morph_deltas: [f32], normal_deltas: [f32],
+                         morph_weights: [f32], joints: [u16], weights: [f32],
+                         palette: [math.Mat4], dual_quaternion: bool,
+                         mut scratch_pos: [f32], mut scratch_nrm: [f32],
+                         mut out_positions: [f32], mut out_normals: [f32]) {
+    let vcount = base_positions.len() / 3u64
+    if out_positions.len() < vcount * 3u64 || scratch_pos.len() < vcount * 3u64 { return }
+    apply_morph_positions(base_positions, morph_deltas, morph_weights, mut scratch_pos)
+    let has_nrm = base_normals.len() >= vcount * 3u64
+        && scratch_nrm.len() >= vcount * 3u64 && out_normals.len() >= vcount * 3u64
+    if has_nrm {
+        apply_morph_positions(base_normals, normal_deltas, morph_weights, mut scratch_nrm)
+    }
+    let i = 0u64
+    while i < vcount {
+        let b = i * 3u64
+        let p = math.Vec3.new(scratch_pos[b], scratch_pos[b + 1u64], scratch_pos[b + 2u64])
+        let n = if has_nrm {
+            math.Vec3.new(scratch_nrm[b], scratch_nrm[b + 1u64], scratch_nrm[b + 2u64])
+        } else { math.Vec3.new(0.0f32, 0.0f32, 1.0f32) }
+        if i * 4u64 + 4u64 <= joints.len() && i * 4u64 + 4u64 <= weights.len() {
+            let j4 = [joints[i * 4u64], joints[i * 4u64 + 1u64],
+                      joints[i * 4u64 + 2u64], joints[i * 4u64 + 3u64]]
+            let w4 = [weights[i * 4u64], weights[i * 4u64 + 1u64],
+                      weights[i * 4u64 + 2u64], weights[i * 4u64 + 3u64]]
+            let res = deform_vertex_skin(p, n, j4, w4, palette, dual_quaternion)
+            out_positions[b] = res.0.x
+            out_positions[b + 1u64] = res.0.y
+            out_positions[b + 2u64] = res.0.z
+            if has_nrm {
+                out_normals[b] = res.1.x
+                out_normals[b + 1u64] = res.1.y
+                out_normals[b + 2u64] = res.1.z
+            }
+        } else {
+            out_positions[b] = p.x
+            out_positions[b + 1u64] = p.y
+            out_positions[b + 2u64] = p.z
+            if has_nrm {
+                out_normals[b] = n.x
+                out_normals[b + 1u64] = n.y
+                out_normals[b + 2u64] = n.z
             }
         }
         i += 1u64

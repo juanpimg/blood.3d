@@ -1,15 +1,15 @@
 namespace blood3d.render.cpu
 
-/// Descriptor for one GPU meshlet cluster...
+/// Descriptor for one GPU...
 @derive(Copy, Eq, Show)
 pub struct MeshletDesc {
-/// First triangle index in the source...
+/// First triangle index...
     pub tri_offset: u32
-/// Number of triangles in this meshlet...
+/// Number of triangles in...
     pub tri_count: u32
 }
 
-/// Partitions `total_triangles` into...
+/// Partitions...
 pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc> {
     let cap = if max_tris_per_meshlet == 0u32 { 64u32 } else { max_tris_per_meshlet }
     let out: Vec<MeshletDesc> = Vec.new()
@@ -28,12 +28,12 @@ pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32 {
     (instance_id.to_u32() << 16u32) | triangle_id.to_u32()
 }
 
-/// Unpacks a 32-bit visibility buffer ID...
+/// Unpacks a 32-bit...
 pub fn unpack_vis_id(packed: u32) -> (u16, u16) {
     (((packed >> 16u32) & 0xFFFFu32).to_u16(), (packed & 0xFFFFu32).to_u16())
 }
 
-/// Computes the exclusive prefix sum of...
+/// Computes the exclusive...
 pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32> {
     let out: Vec<u32> = Vec.with_capacity(values.len())
     let acc = 0u32
@@ -46,13 +46,13 @@ pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32> {
     out
 }
 
-/// Maps 3D froxel coordinates `(x,
+/// Maps 3D froxel...
 pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32> {
     if x >= dims[0] || y >= dims[1] || z >= dims[2] { return .None }
     .Some((z * dims[1] + y) * dims[0] + x)
 }
 
-/// Deterministic ascending bitonic sort...
+/// Deterministic ascending...
 pub fn bitonic_sort_u32(mut data: [u32]) {
     let n = data.len()
     let k = 2u64

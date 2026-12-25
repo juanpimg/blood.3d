@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 371 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 384 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -288,6 +288,66 @@ Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
 - `width`: Viewport width in normalized `[0, 1]`.
 - `x`: Viewport X origin in normalized `[0, 1]`.
 - `y`: Viewport Y origin in normalized `[0, 1]`.
+
+## `pkg/blood3d/scene/deform.blood`
+
+### `pub struct DeformPose`
+
+Caller-owned pose buffer produced by an animation runtime and consumed by
+skin/morph updates: joint world matrices followed by morph target weights.
+
+**Miembros:**
+
+- `joint_worlds`: World matrix per joint, in skin palette order.
+- `morph_weights`: Weight per morph target, clamped to `[0, 1]`.
+
+### `pub fn DeformPose.clear(mut pose: DeformPose)`
+
+Clears both buffers while retaining capacity for zero-allocation frames.
+
+### `pub fn DeformPose.new(joint_capacity: u64, morph_capacity: u64) -> DeformPose`
+
+Allocates a `DeformPose` with reserved capacities.
+
+### `pub fn DeformPose.push_joint(mut pose: DeformPose, world: math.Mat4)`
+
+Appends one joint world matrix.
+
+### `pub fn DeformPose.push_weight(mut pose: DeformPose, weight: f32)`
+
+Appends one morph weight.
+
+### `pub fn Scene.apply_deform_pose(mut s: Scene, skin: SkinId, morph: MorphId, pose: DeformPose) -> u64`
+
+Applies `pose` to one skin and one morph entry in a single deterministic call.
+
+Returns the number of failed joint validations.
+
+### `pub fn Scene.set_morph_weights(mut s: Scene, id: MorphId, weights: [f32]) -> bool`
+
+Replaces every morph weight of `id` and marks the node deform dirty.
+
+### `pub fn Scene.update_skin_world(mut s: Scene, id: SkinId, worlds: [math.Mat4]) -> u64`
+
+Replaces a skin's palette from explicit joint worlds and marks deform dirty.
+
+Returns the number of failed joint validations (0 on success).
+
+### `pub fn Skin.pack_palette(skin: Skin, mut out: [f32]) -> u64`
+
+Packs `skin.palette` as column-major 16-float matrices into `out`.
+
+Returns the number of matrices written; no writes occur when `out` is too
+short. Consumed directly by `blood3d.render.cpu` vertex deformation.
+
+### `pub fn Skin.update_palette_from_world(mut skin: Skin, worlds: [math.Mat4]) -> Option<SkinError>`
+
+Recomputes `skin.palette` from explicit joint world matrices.
+
+This is the L9 animation runtime path: `worlds[i]` is the world transform of
+`skin.joints[i]` after clip sampling and IK. Returns `SkinError.DeadJoint`
+with `B3D-0050` when a world matrix is missing, falling back to the bind
+pose as `Skin.update_palette`.
 
 ## `pkg/blood3d/scene/distance_mat.blood`
 
@@ -1794,6 +1854,15 @@ Empty morph state attached to `node`.
 
 Sets morph weight `index` to `value`,
 
+### `pub fn Morph.set_weights(mut m: Morph, weights: [f32]) -> bool`
+
+Replaces every morph weight with `weights`, clamping to `[0, 1]` and ignoring
+non-finite values. Returns `true` when any weight changed.
+
+### `pub fn Morph.target_count(m: Morph) -> u64`
+
+Number of morph targets in `m`.
+
 ### `pub struct Skin`
 
 Skin payload: joint node references,
@@ -1811,6 +1880,10 @@ Skin payload: joint node references,
 ### `pub fn Skin.empty(node: NodeId) -> Skin`
 
 Empty skin attached to `node`.
+
+### `pub fn Skin.joint_count(skin: Skin) -> u64`
+
+Number of joints in `skin`'s palette.
 
 ### `pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>, move inverse_bind: Vec<math.Mat4>) -> Skin`
 

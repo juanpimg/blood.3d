@@ -1,0 +1,176 @@
+namespace blood3d.video
+
+fn two_shot_timeline() -> Timeline {
+    let shots: Vec<Shot> = Vec.with_capacity(2u64)
+    shots.push(Shot { id: "intro", start_s: 0.0, end_s: 2.0 })
+    shots.push(Shot { id: "main", start_s: 2.0, end_s: 4.0 })
+    let transitions: Vec<Transition> = Vec.with_capacity(1u64)
+    transitions.push(Transition.fade(0.5))
+    Timeline {
+        duration_s: 4.0
+        shots: shots
+        transitions: transitions
+        tracks: Vec.new<Track>()
+        bpm: 120.0
+    }
+}
+
+fn timeline_validate_label(tl: Timeline) -> str {
+    try { tl.validate()?; "ok" }
+    catch {
+        FilmError.EmptyDimension => "EmptyDimension"
+        FilmError.OversizedDimension => "OversizedDimension"
+        FilmError.InvalidFps => "InvalidFps"
+        FilmError.InvalidDuration => "InvalidDuration"
+        FilmError.InvalidShot => "InvalidShot"
+        FilmError.NonFinite => "NonFinite"
+        FilmError.FrameOutOfRange => "FrameOutOfRange"
+    }
+}
+
+test "timeline: validates contiguous shots and non-overlapping transitions" {
+    let tl = two_shot_timeline()
+    assert timeline_validate_label(tl) == "ok"
+    let shots = tl.shots.clone()
+    shots[1u64].start_s = 2.1
+    assert timeline_validate_label(Timeline { shots: shots, ..tl.clone() }) == "InvalidShot"
+    let overlap = tl.transitions.clone()
+    overlap[0u64].duration_s = 4.5
+    assert timeline_validate_label(Timeline { transitions: overlap, ..tl.clone() }) == "InvalidShot"
+    let bad_bpm = tl
+    bad_bpm.bpm = -1.0
+    assert timeline_validate_label(bad_bpm) == "InvalidShot"
+    let nan_dur = tl
+    nan_dur.duration_s = std.f64.NAN
+    assert timeline_validate_label(nan_dur) == "NonFinite"
+}
+
+test "timeline: shot_at and evaluate_timeline pick unambiguous shots" {
+    let tl = two_shot_timeline()
+    assert Timeline.shot_at(tl, 0.0) == 0u64
+    assert Timeline.shot_at(tl, 1.99) == 0u64
+    assert Timeline.shot_at(tl, 2.0) == 1u64
+    assert Timeline.shot_at(tl, 3.99) == 1u64
+    assert Timeline.shot_at(tl, 4.5) == 1u64
+    assert tl.shots[0u64].contains(1.0)
+    assert !tl.shots[0u64].contains(2.0)
+    let before = evaluate_timeline(tl, 1.5)
+    assert before.from_shot == 0u64 && before.to_shot == 0u64 && before.mix == 0.0
+    let mid = evaluate_timeline(tl, 2.0)
+    assert mid.from_shot == 0u64 && mid.to_shot == 1u64
+    assert mid.mix > 0.49 && mid.mix < 0.51
+    assert mid.kind is .Fade
+    let after = evaluate_timeline(tl, 2.5)
+    assert after.from_shot == 1u64 && after.to_shot == 1u64 && after.mix == 0.0
+    assert tl.transition_alpha(1.875) > 0.0
+    assert tl.transition_alpha(1.875) == tl.transition_alpha(1.875)
+}
+
+test "timeline: cut, fade, dissolve and wipe pixel weights" {
+    let tl = two_shot_timeline()
+    let cut_tl = tl.clone()
+    cut_tl.transitions[0u64] = Transition.cut()
+    let cut = evaluate_timeline(cut_tl, 2.0)
+    assert cut.kind is .Cut
+    assert cut.mix == 0.0
+    assert transition_pixel_weight(cut, .LeftToRight, 0.2, 0.2, 1u32, 1u32) == 0.0
+
+    let fade = evaluate_timeline(tl, 2.0)
+    assert transition_pixel_weight(fade, .LeftToRight, 0.9, 0.9, 3u32, 3u32) == fade.mix
+
+    let diss_tl = tl.clone()
+    diss_tl.transitions[0u64] = Transition.dissolve(0.5)
+    let diss = evaluate_timeline(diss_tl, 2.0)
+    assert diss.mix == 0.5
+    assert bayer4_threshold(0u32, 0u32) == 0.0
+    assert bayer4_threshold(1u32, 1u32) == 0.25
+    assert transition_pixel_weight(diss, .LeftToRight, 0.5, 0.5, 0u32, 0u32) == 1.0
+    assert transition_pixel_weight(diss, .LeftToRight, 0.5, 0.5, 1u32, 0u32) == 0.0
+
+    let wipe_tl = tl.clone()
+    wipe_tl.transitions[0u64] = Transition.wipe(0.5, .LeftToRight)
+    let wipe = evaluate_timeline(wipe_tl, 2.0)
+    assert wipe.wipe > 0.49 && wipe.wipe < 0.51
+    assert transition_pixel_weight(wipe, .LeftToRight, 0.2, 0.9, 0u32, 0u32) == 1.0
+    assert transition_pixel_weight(wipe, .LeftToRight, 0.8, 0.9, 0u32, 0u32) == 0.0
+}
+
+test "timeline: easing curves are monotonic and exact at endpoints" {
+    assert ease_eval(.Linear, 0.25) == 0.25
+    assert ease_eval(.SmoothStep, 0.5) == 0.5
+    assert ease_eval(.EaseInCubic, 0.5) == 0.125
+    assert ease_eval(.EaseOutCubic, 0.5) == 0.875
+    assert ease_eval(.EaseInOutCubic, 0.5) == 0.5
+    assert ease_eval(.EaseInCubic, 0.0) == 0.0
+    assert ease_eval(.EaseOutCubic, 1.0) == 1.0
+    let bez: EasingKind = .Bezier { x1: 0.42, y1: 0.0, x2: 0.58, y2: 1.0 }
+    assert ease_eval(bez, 0.0) == 0.0
+    assert ease_eval(bez, 1.0) == 1.0
+    assert ease_eval(bez, 0.5) > 0.49 && ease_eval(bez, 0.5) < 0.51
+    let prev = 0.0
+    let i = 0u32
+    while i <= 20u32 {
+        let v = ease_eval(bez, i.to_f64() / 20.0)
+        assert v >= prev
+        prev = v
+        i += 1u32
+    }
+    assert ease_eval(bez, -1.0) == 0.0
+    assert ease_eval(bez, 2.0) == 1.0
+}
+
+test "timeline: beat clock and track entry lookup are deterministic" {
+    let tl = two_shot_timeline()
+    assert beat_duration_s(120.0) == 0.5
+    assert beat_duration_s(0.0) == 0.0
+    assert beat_index(0.49, 120.0) == 0u64
+    assert beat_index(0.5, 120.0) == 1u64
+    assert beat_phase(0.75, 120.0) == 0.5
+    assert sync_to_beat(0.62, 120.0, 4u32) == 0.625
+    assert tl.beat_at(4u64) == 2.0
+
+    let entries: Vec<TrackEntry> = Vec.with_capacity(1u64)
+    entries.push(TrackEntry { start_s: 0.5, duration_s: 1.0, label: "theme", gain: 0.8f32 })
+    let with_track = tl
+    with_track.tracks.push(Track { name: "audio", kind: .Audio, entries: entries })
+    let idx = match with_track.track_by_name("audio") { .Some(i) => i, .None => 999u64 }
+    assert idx == 0u64
+    assert with_track.track_by_name("titles").is_none()
+    assert with_track.tracks[idx].entry_at(0.75).is_some()
+    assert with_track.tracks[idx].entry_at(2.0).is_none()
+}
+
+test "timeline: from_film builds cut-only timeline" {
+    let film = FilmSpec {
+        title: "sample"
+        width: 320u32
+        height: 180u32
+        fps: 24u32
+        duration_s: 1.0
+        shots: [
+            Shot { id: "a", start_s: 0.0, end_s: 0.5 },
+            Shot { id: "b", start_s: 0.5, end_s: 1.0 },
+        ]
+        poster_time_s: 0.25
+        assets: []
+        seed: 7u64
+    }
+    let tl = Timeline.from_film(film, 60.0)
+    assert timeline_validate_label(tl) == "ok"
+    assert tl.shots.len() == 2u64
+    assert tl.transitions.len() == 1u64
+    assert tl.transitions[0u64].kind is .Cut
+    assert Timeline.shot_at(tl, 0.5) == 1u64
+}
+
+@budget(max_heap_allocs: 0)
+fn timeline_hot_path(tl: Timeline, t: f64) -> [f64; 3] {
+    let s = evaluate_timeline(tl, t)
+    [s.from_shot.to_f64(), s.to_shot.to_f64(), s.mix]
+}
+
+test "timeline: evaluation allocates nothing" {
+    let tl = two_shot_timeline()
+    let s = timeline_hot_path(tl, 2.0)
+    assert s[0u64] == 0.0 && s[1u64] == 1.0 && s[2u64] > 0.49
+}

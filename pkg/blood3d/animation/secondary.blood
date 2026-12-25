@@ -1,0 +1,208 @@
+namespace blood3d.animation
+
+const VERLET_MAX_PARTICLES: u64 = 256u64
+const VERLET_MAX_CONSTRAINTS: u64 = 512u64
+
+/// Deterministic spring bone with a fixed rest direction and length.
+@derive(Copy, Eq)
+pub struct SpringBone {
+    /// World-space head (attachment point).
+    pub head: math.Vec3
+    /// Current world-space tail.
+    pub tail: math.Vec3
+    /// Unit rest direction from head to tail.
+    pub rest_dir: math.Vec3
+    /// Rest length of the bone.
+    pub length: f32
+    /// Spring stiffness toward the rest pose.
+    pub stiffness: f32
+    /// Velocity damping coefficient.
+    pub damping: f32
+    /// World-space gravity acceleration.
+    pub gravity: math.Vec3
+    /// Current tail velocity.
+    pub velocity: math.Vec3
+}
+
+/// One Verlet particle for cloth and rope simulation.
+@derive(Copy, Eq)
+pub struct VerletParticle {
+    /// Current world-space position.
+    pub pos: math.Vec3
+    /// Previous world-space position (encodes velocity).
+    pub prev: math.Vec3
+    /// When true the particle never moves.
+    pub pinned: bool
+}
+
+/// Inextensible distance constraint between two particle indices.
+@derive(Copy, Eq, Show)
+pub struct DistanceConstraint {
+    /// First particle index.
+    pub a: u32
+    /// Second particle index.
+    pub b: u32
+    /// Rest length in world units.
+    pub rest: f32
+    /// Constraint stiffness in `[0, 1]`.
+    pub stiffness: f32
+}
+
+/// Creates a spring bone from its head and tail with default gravity.
+pub fn SpringBone.new(head: math.Vec3, tail: math.Vec3,
+                      stiffness: f32, damping: f32) -> SpringBone {
+    let d = math.Vec3.sub(tail, head)
+    let len = d.length()
+    let dir = if len > 1.0e-6f32 && d.is_finite() { d.normalize_or_zero() } else { math.Vec3.NEG_Y }
+    SpringBone {
+        head, tail, rest_dir: dir,
+        length: if std.f32.is_finite(len) && len > 1.0e-6f32 { len } else { 1.0f32 },
+        stiffness, damping, gravity: math.Vec3.new(0.0f32, -9.81f32, 0.0f32),
+        velocity: math.Vec3.ZERO,
+    }
+}
+
+fn sec_finite(v: f32) -> bool { std.f32.is_finite(v) }
+
+fn sec_clamp(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+fn sec_safe_dir(v: math.Vec3, fallback: math.Vec3) -> math.Vec3 {
+    if v.length_sq() > 1.0e-12f32 && v.is_finite() { v.normalize_or_zero() } else { fallback }
+}
+
+fn sec_clamp_len(v: math.Vec3, max_len: f32) -> math.Vec3 {
+    let l2 = v.length_sq()
+    if l2 > max_len * max_len && l2 > 0.0f32 && sec_finite(l2) {
+        v.scale(max_len / std.f32.sqrt(l2))
+    } else { v }
+}
+
+/// Deterministic seeded wind vector in roughly `[-1, 1]^3`.
+pub fn seeded_wind(seed: u64, step: u64, particle: u64) -> math.Vec3 {
+    math.Vec3.new(
+        seeded_noise(seed, particle * 3u64, step),
+        seeded_noise(seed, particle * 3u64 + 1u64, step) * 0.25f32,
+        seeded_noise(seed, particle * 3u64 + 2u64, step))
+}
+
+/// Advances one spring bone by a fixed `dt` with semi-implicit Euler integration.
+///
+/// `dt` is clamped to `[0, 1/30]` and accelerations/velocities are capped so
+/// extreme inputs never produce NaN or blow up. The tail is re-projected onto
+/// the sphere of radius `bone.length` around `head` every step.
+pub fn step_spring_bone(bone: SpringBone, dt: f32, wind: math.Vec3) -> SpringBone {
+    let h = if sec_finite(dt) { sec_clamp(dt, 0.0f32, 1.0f32 / 30.0f32) } else { 0.0f32 }
+    let rest_tail = math.Vec3.add(bone.head, bone.rest_dir.scale(bone.length))
+    let k = sec_clamp(bone.stiffness, 0.0f32, 500.0f32)
+    let damp = sec_clamp(bone.damping, 0.0f32, 40.0f32)
+    let w = if wind.is_finite() { sec_clamp_len(wind, 1000.0f32) } else { math.Vec3.ZERO }
+    let grav = if bone.gravity.is_finite() { sec_clamp_len(bone.gravity, 100.0f32) }
+        else { math.Vec3.ZERO }
+    let vel = if bone.velocity.is_finite() { sec_clamp_len(bone.velocity, 50.0f32) }
+        else { math.Vec3.ZERO }
+    let spring = math.Vec3.sub(rest_tail, bone.tail).scale(k)
+    let ext = math.Vec3.add(math.Vec3.add(spring, grav), w)
+    let acc = sec_clamp_len(math.Vec3.sub(ext, vel.scale(damp)), 500.0f32)
+    let next_vel = sec_clamp_len(math.Vec3.add(vel, acc.scale(h)), 50.0f32)
+    let tail = math.Vec3.add(bone.tail, next_vel.scale(h))
+    if !tail.is_finite() { tail = rest_tail }
+    let delta = math.Vec3.sub(tail, bone.head)
+    let dir = sec_safe_dir(delta, bone.rest_dir)
+    tail = math.Vec3.add(bone.head, dir.scale(bone.length))
+    let radial = math.Vec3.dot(next_vel, dir)
+    let tangent_vel = sec_clamp_len(math.Vec3.sub(next_vel, dir.scale(radial)), 50.0f32)
+    SpringBone {
+        head: bone.head, tail, rest_dir: bone.rest_dir, length: bone.length,
+        stiffness: bone.stiffness, damping: bone.damping, gravity: bone.gravity,
+        velocity: tangent_vel,
+    }
+}
+
+/// Advances a chain of spring bones, each head following the previous tail.
+pub fn step_spring_chain(bones: [SpringBone], dt: f32, wind: math.Vec3,
+                         mut out: [SpringBone]) {
+    let n = bones.len()
+    if out.len() < n { return }
+    let i = 0u64
+    while i < n {
+        let b = bones[i]
+        if i > 0u64 { b.head = out[i - 1u64].tail }
+        out[i] = step_spring_bone(b, dt, wind)
+        i += 1u64
+    }
+}
+
+/// Advances a Verlet chain/cloth by one fixed step with distance constraints.
+///
+/// All buffers are caller-owned (`out.len() >= particles.len()`), with caps of
+/// 256 particles and 512 constraints; returns `false` when inputs exceed those
+/// caps. Gravity, seeded wind, velocity damping and iterative length
+/// constraints are applied in a fixed, deterministic order.
+pub fn step_verlet(particles: [VerletParticle], constraints: [DistanceConstraint],
+                   dt: f32, gravity: math.Vec3, wind_seed: u64, wind_strength: f32,
+                   damping: f32, iterations: u32, step: u64,
+                   mut out: [VerletParticle]) -> bool {
+    let n = particles.len()
+    if n > VERLET_MAX_PARTICLES || constraints.len() > VERLET_MAX_CONSTRAINTS
+        || out.len() < n {
+        return false
+    }
+    let h = if sec_finite(dt) { sec_clamp(dt, 0.0f32, 1.0f32 / 30.0f32) } else { 0.0f32 }
+    let damp = sec_clamp(damping, 0.0f32, 1.0f32)
+    let wind_amp = if sec_finite(wind_strength) { sec_clamp(wind_strength, 0.0f32, 100.0f32) }
+        else { 0.0f32 }
+    let grav = if gravity.is_finite() { sec_clamp_len(gravity, 100.0f32) }
+        else { math.Vec3.ZERO }
+    let i = 0u64
+    while i < n {
+        let p = particles[i]
+        if !p.pinned {
+            let vel = sec_clamp_len(math.Vec3.sub(p.pos, p.prev), 0.5f32).scale(damp)
+            let wind = seeded_wind(wind_seed, step, i).scale(wind_amp)
+            let acc = sec_clamp_len(math.Vec3.add(grav, wind), 200.0f32)
+            let next = math.Vec3.add(math.Vec3.add(p.pos, vel), acc.scale(h * h))
+            out[i] = VerletParticle {
+                pos: if next.is_finite() { next } else { p.pos },
+                prev: p.pos,
+                pinned: false,
+            }
+        } else {
+            out[i] = p
+        }
+        i += 1u64
+    }
+    let iters = sec_clamp(iterations.to_f32(), 0.0f32, 16.0f32).to_u32()
+    let it = 0u32
+    while it < iters {
+        let c = 0u64
+        while c < constraints.len() {
+            let con = constraints[c]
+            let ai = con.a.to_u64()
+            let bi = con.b.to_u64()
+            if ai < n && bi < n && ai != bi {
+                let delta = math.Vec3.sub(out[bi].pos, out[ai].pos)
+                let dist = delta.length()
+                let rest = if sec_finite(con.rest) && con.rest >= 0.0f32 { con.rest } else { 0.0f32 }
+                let stiff = sec_clamp(con.stiffness, 0.0f32, 1.0f32)
+                if dist > 1.0e-6f32 && sec_finite(dist) {
+                    let corr = delta.scale(((dist - rest) / dist) * stiff)
+                    let pa = out[ai]
+                    let pb = out[bi]
+                    if pa.pinned && !pb.pinned {
+                        out[bi].pos = math.Vec3.sub(pb.pos, corr)
+                    } else if !pa.pinned && pb.pinned {
+                        out[ai].pos = math.Vec3.add(pa.pos, corr)
+                    } else if !pa.pinned && !pb.pinned {
+                        out[ai].pos = math.Vec3.add(pa.pos, corr.scale(0.5f32))
+                        out[bi].pos = math.Vec3.sub(pb.pos, corr.scale(0.5f32))
+                    }
+                }
+            }
+            c += 1u64
+        }
+        it += 1u32
+    }
+    true
+}

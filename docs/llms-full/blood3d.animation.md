@@ -15,7 +15,246 @@
 
 Contexto local: [pkg/blood3d/animation/AGENTS.md](../../pkg/blood3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 55 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 139 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/animation/blend_tree.blood`
+
+### `pub enum BlendNode`
+
+One node of a deterministic animation blend tree.
+
+**Miembros:**
+
+- `Additive`: Plays a clip additively on top of base layers.
+- `Clip`: Plays a clip as a base layer.
+- `Layered`: Overlays `layer` on `base` with `weight`.
+- `Lerp`: Cross-blends two child nodes by `alpha` in `[0, 1]`.
+- `StateMachine`: Dispatches to the active state of a `BlendTreeState`.
+
+### `pub struct BlendState`
+
+One named state of a blend tree.
+
+**Miembros:**
+
+- `name`: Diagnostic name of the state.
+- `node`: Root node evaluated while this state is active.
+- `weight`: Relative weight of this state inside the tree.
+
+### `pub struct BlendTransition`
+
+Deterministic, ordered state transition.
+
+**Miembros:**
+
+- `duration`: Crossfade duration in seconds (`0` is a cut).
+- `easing`: Easing applied to the crossfade fraction.
+- `from`: Source state index.
+- `to`: Destination state index.
+- `trigger`: Trigger condition.
+
+### `pub struct BlendTree`
+
+Static description of a deterministic blend tree and its state machine.
+
+**Miembros:**
+
+- `clip_durations`: Duration of each clip, indexed by `ClipId.index`.
+- `initial_state`: Index of the initial state.
+- `nodes`: Nodes in index order.
+- `states`: States in index order.
+- `transitions`: Transitions in priority order.
+
+### `pub fn BlendTree.add_node(mut tree: BlendTree, node: BlendNode) -> u32`
+
+Appends `node` and returns its index.
+
+### `pub fn BlendTree.add_state(mut tree: BlendTree, name: str, node: u32, weight: f32) -> u32`
+
+Appends a state bound to `node` and returns its index.
+
+### `pub fn BlendTree.add_transition(mut tree: BlendTree, transition: BlendTransition)`
+
+Appends a transition in priority order.
+
+### `pub fn BlendTree.advance(tree: BlendTree, mut state: BlendTreeState, dt: f32, weight: f32, events: [u32])`
+
+Advances node clocks, crossfades and state-machine transitions by `dt`.
+
+Transitions are checked in declaration order; `events` carries deterministic
+marker ids collected from the current clip. No allocations.
+
+### `pub fn BlendTree.new() -> BlendTree`
+
+Empty blend tree with reserved capacities.
+
+### `pub struct BlendTreeState`
+
+Mutable runtime state of one `BlendTree`.
+
+**Miembros:**
+
+- `active_state`: Currently active state index.
+- `elapsed`: Accumulated time in seconds.
+- `fade_duration`: Total crossfade duration in seconds.
+- `fade_easing`: Easing of the active crossfade.
+- `fade_elapsed`: Elapsed crossfade time in seconds.
+- `fading`: True while a crossfade is in progress.
+- `node_times`: Local time of each node, in index order.
+- `previous_state`: State fading out, or the active state when not fading.
+- `target_state`: Destination state of an active crossfade.
+- `weight`: Last drive weight supplied to `BlendTree.advance`.
+
+### `pub fn BlendTreeState.new(tree: BlendTree) -> BlendTreeState`
+
+Creates a runtime state at `tree.initial_state` with zeroed node clocks.
+
+### `pub enum BlendTrigger`
+
+Condition that fires a state-machine transition.
+
+**Miembros:**
+
+- `Always`: Fires on the next update.
+- `Event`: Fires when `id` appears in the event buffer.
+- `WeightAbove`: Fires when the incoming drive `weight` exceeds `threshold`.
+
+### `pub fn sample_blend_tree(tree: BlendTree, state: BlendTreeState, mut out: PoseMixer)`
+
+Evaluates `tree` at `state` into a v1-compatible `PoseMixer`.
+
+`out` is cleared and reused, so a caller that preallocates its action vector
+gets zero allocations in steady state.
+
+## `pkg/blood3d/animation/camera_rig.blood`
+
+### `pub struct CameraPose`
+
+Deterministic camera pose in right-handed Y-up world space (`-Z` forward).
+
+**Miembros:**
+
+- `aperture`: Lens aperture in f-stops.
+- `eye`: Camera position in world space.
+- `focus_distance`: Focus plane distance from the camera (for depth of field).
+- `fov_y`: Vertical field of view in radians.
+- `target`: Point the camera looks at.
+- `up`: World up vector.
+
+### `pub fn CameraPose.default() -> CameraPose`
+
+Default neutral camera pose at the origin looking down `-Z`.
+
+### `pub fn CameraPose.forward(p: CameraPose) -> math.Vec3`
+
+Unit forward direction of `p` (toward its target).
+
+### `pub fn CameraPose.view_matrix(p: CameraPose) -> math.Mat4`
+
+Right-handed `look_at_rh` view matrix for `p`.
+
+### `pub struct CameraRig`
+
+Camera rig parameters with animatable focus and aperture.
+
+**Miembros:**
+
+- `aperture`: Base aperture in f-stops.
+- `easing`: Easing applied to normalised progress for interpolating rigs.
+- `focus_end`: Focus distance at progress 1.
+- `focus_start`: Focus distance at progress 0.
+- `fov_y`: Vertical field of view in radians.
+- `kind`: Motion family.
+
+### `pub fn CameraRig.default() -> CameraRig`
+
+Default static `LookAt` camera rig.
+
+### `pub enum CameraRigKind`
+
+Deterministic camera rig family.
+
+**Miembros:**
+
+- `Crane`: Crane move with a parabolic vertical arc.
+- `Dolly`: Straight dolly from `start` to `end` looking at `target`.
+- `Follow`: Follow a moving `target` at a fixed offset, distance and height.
+- `Handheld`: Seeded handheld sway layered on `base` rig index in the caller's rig array.
+- `LookAt`: Fixed eye and look-at target.
+- `Orbit`: Circular orbit around `target` from `(yaw0, pitch0)` to `(yaw1, pitch1)`.
+
+### `pub struct CameraShot`
+
+One shot of a camera timeline, with local time and blending parameters.
+
+**Miembros:**
+
+- `aperture_end`: Aperture at the end of the shot.
+- `aperture_start`: Aperture at the start of the shot.
+- `duration`: Length of the shot in seconds.
+- `easing`: Easing applied to the blend-in transition.
+- `focus_far`: Focus distance at the end of the shot.
+- `focus_near`: Focus distance at the start of the shot.
+- `rig`: Rig evaluated during this shot.
+- `start_time`: Start time on the timeline in seconds.
+- `transition`: Blend-in duration from the previous shot in seconds (`0` is a cut).
+
+### `pub fn CameraShot.evaluate(shot: CameraShot, local_t: f32, bases: [CameraRig], mut out: CameraPose)`
+
+Evaluates `shot` at `local_t` seconds into the shot, animating focus and aperture.
+
+### `pub struct CameraTimeline`
+
+Deterministic multi-shot camera timeline state.
+
+**Miembros:**
+
+- `active`: Active shot index.
+- `local_time`: Elapsed time inside the active shot in seconds.
+- `shots`: Shots in timeline order.
+- `time`: Total elapsed timeline time in seconds.
+
+### `pub fn CameraTimeline.advance(mut tl: CameraTimeline, dt: f32)`
+
+Advances the timeline by `dt` seconds, rolling over to the next shot.
+
+### `pub fn CameraTimeline.new(capacity: u64) -> CameraTimeline`
+
+Empty timeline with reserved shot capacity.
+
+### `pub fn CameraTimeline.push(mut tl: CameraTimeline, shot: CameraShot) -> u32`
+
+Appends `shot` and returns its index.
+
+### `pub fn evaluate_camera_rig(rig: CameraRig, t: f32, bases: [CameraRig], mut out: CameraPose)`
+
+Evaluates one rig at progress `t`.
+
+For `Orbit`, `Dolly` and `Crane`, `t` is normalised progress in `[0, 1]`.
+For `Handheld`, `t` is elapsed time in seconds (the noise frequency uses it).
+`bases` supplies the base rig referenced by `Handheld`.
+
+### `pub fn evaluate_timeline(tl: CameraTimeline, bases: [CameraRig], mut out: CameraPose) -> bool`
+
+Evaluates the timeline into `out`; returns `false` when there are no shots.
+
+During a shot's `transition` window, the previous shot and active shot are
+blended with the active shot's easing curve.
+
+### `pub fn focus_pull(start: f32, end: f32, u: f32, easing: Easing) -> f32`
+
+Animatable focus distance over normalised progress `u`.
+
+### `pub fn seeded_noise(seed: u64, channel: u64, step: u64) -> f32`
+
+Deterministic signed noise in `[-1, 1]` derived from `std.hash.xxh64`.
+
+No clock, no `Math.random` and no hidden state: identical arguments always
+produce the same value on every platform.
+
+### `pub fn seeded_smooth_noise(seed: u64, channel: u64, t: f32) -> f32`
+
+Smooth seeded 1D value noise in `[-1, 1]` by cubic Hermite interpolation.
 
 ## `pkg/blood3d/animation/clip.blood`
 
@@ -133,6 +372,40 @@ Validates one track's shape, so a bad clip fails at load and not mid-frame.
 
 ## `pkg/blood3d/animation/ik.blood`
 
+### `pub struct CharacterRig`
+
+Character IK configuration applied after clip sampling.
+
+**Miembros:**
+
+- `enabled`: When false, `solve_character_rig` copies the pose untouched.
+- `ground_y`: Ground plane height.
+- `head_joint`: Translation sample index of the head joint.
+- `left`: Left leg chain.
+- `look_target`: Optional world-space look-at target.
+- `max_look_angle`: Maximum head rotation angle in radians.
+- `right`: Right leg chain.
+
+### `pub struct FootIkResult`
+
+Result of leg foot IK with ground clamp and foot rotation.
+
+**Miembros:**
+
+- `ankle`: Corrected ankle position.
+- `foot_rotation`: Foot orientation quaternion `(x, y, z, w)`.
+- `grounded`: True when the target was at or below the ground plane.
+- `knee`: Corrected knee position.
+
+### `pub struct IkAngleLimit`
+
+Inclusive angular limit of one joint in radians.
+
+**Miembros:**
+
+- `max`: Maximum angle.
+- `min`: Minimum angle.
+
 ### `pub struct IkJoint`
 
 Joint constraint for a planar 2D/3D Cyclic Coordinate Descent IK chain (`CCDIKSolver`).
@@ -144,14 +417,79 @@ Joint constraint for a planar 2D/3D Cyclic Coordinate Descent IK chain (`CCDIKSo
 - `max_angle`: Maximum allowed angle in radians.
 - `min_angle`: Minimum allowed angle in radians.
 
+### `pub struct LegRig`
+
+Per-leg IK configuration for `solve_character_rig`.
+
+**Miembros:**
+
+- `ankle_joint`: Translation sample index of the ankle.
+- `foot_forward`: Local foot forward direction.
+- `hip_joint`: Translation sample index of the hip.
+- `knee_joint`: Translation sample index of the knee.
+- `pole`: Pole vector hint (bend direction).
+- `shin`: Lower leg length.
+- `target`: Desired ankle position in world space.
+- `thigh`: Upper leg length.
+
+### `pub struct TwoBoneIkResult`
+
+Result of an analytic two-bone IK solve (three-dimensional).
+
+**Miembros:**
+
+- `bend_angle`: Angle from the root-to-target direction to the upper bone, in radians.
+- `end`: End-effector position (target clamped to the reachable shell).
+- `mid`: Middle joint (elbow or knee) position.
+- `reachable`: True when the requested target was inside the reachable shell.
+
+### `pub fn clamp_ik_angle(angle: f32, limit: IkAngleLimit) -> f32`
+
+Clamps `angle` into `[limit.min, limit.max]` after wrapping into `(-PI, PI]`.
+
+### `pub fn foot_ik(hip: math.Vec3, knee_hint: math.Vec3, ankle: math.Vec3, target: math.Vec3, pole: math.Vec3, thigh: f32, shin: f32, ground_y: f32, foot_forward: math.Vec3) -> FootIkResult`
+
+Solves a two-bone leg with ground clamping and foot pitch/roll rotation.
+
 ### `pub fn ik_end_effector(joints: [IkJoint]) -> [f32; 2]`
 
 Computes the world-space 2D end-effector position of `joints`.
+
+### `pub fn look_at_chain(mut joints: [math.Vec3], target: math.Vec3, up: math.Vec3, max_angle: f32, iterations: u32)`
+
+Rotates a chain toward `target`, distributing the look with an angular cap.
+
+Every segment length is preserved. `max_angle` limits the rotation applied
+at each joint per iteration.
 
 ### `pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32)`
 
 Runs deterministic Cyclic Coordinate Descent IK iterations in place toward `target`
 (`CCDIKSolver`).
+
+### `pub fn solve_character_rig(samples: [Sample], rig: CharacterRig, mut out: [Sample])`
+
+Applies character IK over clip samples after sampling.
+
+`samples` and `out` use the canonical layout of `N` `.Translation` samples
+(joint positions) followed by `N` `.Rotation` samples (joint local/world
+rotations); `out.len()` must equal `samples.len()`.
+
+### `pub fn solve_fabrik(joints: [math.Vec3], root: math.Vec3, target: math.Vec3, iterations: u32, mut out: [math.Vec3]) -> bool`
+
+FABRIK solver preserving every segment length in 3D.
+
+`joints` supplies the initial chain and segment lengths; `out` receives the
+solved positions (must be at least as long as `joints`). Returns `false`
+when `joints.len() < 2` or `out` is too short.
+
+### `pub fn solve_two_bone_ik(root: math.Vec3, target: math.Vec3, pole: math.Vec3, len1: f32, len2: f32, min_bend: f32, max_bend: f32) -> TwoBoneIkResult`
+
+Solves a 3D two-bone chain analytically with a pole vector hint.
+
+Targets outside `[|len1 - len2|, len1 + len2]` are clamped to the reachable
+shell while preserving both bone lengths. `min_bend`/`max_bend` bound the
+angle (radians) between the root-to-target direction and the upper bone.
 
 ## `pkg/blood3d/animation/p3.blood`
 
@@ -300,6 +638,73 @@ Appends the ids of markers crossed in `(prev_time, next_time]` into `out`.
 
 Reuses `out`'s existing capacity so steady frames allocate nothing.
 
+## `pkg/blood3d/animation/secondary.blood`
+
+### `pub struct DistanceConstraint`
+
+Inextensible distance constraint between two particle indices.
+
+**Miembros:**
+
+- `a`: First particle index.
+- `b`: Second particle index.
+- `rest`: Rest length in world units.
+- `stiffness`: Constraint stiffness in `[0, 1]`.
+
+### `pub struct SpringBone`
+
+Deterministic spring bone with a fixed rest direction and length.
+
+**Miembros:**
+
+- `damping`: Velocity damping coefficient.
+- `gravity`: World-space gravity acceleration.
+- `head`: World-space head (attachment point).
+- `length`: Rest length of the bone.
+- `rest_dir`: Unit rest direction from head to tail.
+- `stiffness`: Spring stiffness toward the rest pose.
+- `tail`: Current world-space tail.
+- `velocity`: Current tail velocity.
+
+### `pub fn SpringBone.new(head: math.Vec3, tail: math.Vec3, stiffness: f32, damping: f32) -> SpringBone`
+
+Creates a spring bone from its head and tail with default gravity.
+
+### `pub struct VerletParticle`
+
+One Verlet particle for cloth and rope simulation.
+
+**Miembros:**
+
+- `pinned`: When true the particle never moves.
+- `pos`: Current world-space position.
+- `prev`: Previous world-space position (encodes velocity).
+
+### `pub fn seeded_wind(seed: u64, step: u64, particle: u64) -> math.Vec3`
+
+Deterministic seeded wind vector in roughly `[-1, 1]^3`.
+
+### `pub fn step_spring_bone(bone: SpringBone, dt: f32, wind: math.Vec3) -> SpringBone`
+
+Advances one spring bone by a fixed `dt` with semi-implicit Euler integration.
+
+`dt` is clamped to `[0, 1/30]` and accelerations/velocities are capped so
+extreme inputs never produce NaN or blow up. The tail is re-projected onto
+the sphere of radius `bone.length` around `head` every step.
+
+### `pub fn step_spring_chain(bones: [SpringBone], dt: f32, wind: math.Vec3, mut out: [SpringBone])`
+
+Advances a chain of spring bones, each head following the previous tail.
+
+### `pub fn step_verlet(particles: [VerletParticle], constraints: [DistanceConstraint], dt: f32, gravity: math.Vec3, wind_seed: u64, wind_strength: f32, damping: f32, iterations: u32, step: u64, mut out: [VerletParticle]) -> bool`
+
+Advances a Verlet chain/cloth by one fixed step with distance constraints.
+
+All buffers are caller-owned (`out.len() >= particles.len()`), with caps of
+256 particles and 512 constraints; returns `false` when inputs exceed those
+caps. Gravity, seeded wind, velocity damping and iterative length
+constraints are applied in a fixed, deterministic order.
+
 ## `pkg/blood3d/animation/skeleton_utils.blood`
 
 ### `pub fn clone_skeleton_parents(parents: [u32]) -> Vec<u32>`
@@ -320,6 +725,218 @@ Maps each source joint index to its matching destination joint index by exact na
 
 Retargets translation tracks by scaling offsets by `dst_hip_height / src_hip_height`
 (`SkeletonUtils.retargetClip` hip-proportional helper).
+
+## `pkg/blood3d/animation/skin_runtime.blood`
+
+### `pub struct BlendFade`
+
+Eased crossfade between two action slots.
+
+**Miembros:**
+
+- `duration`: Total fade duration in seconds.
+- `easing`: Easing applied to the fade fraction.
+- `elapsed`: Elapsed fade time in seconds.
+- `from`: Slot fading out.
+- `to`: Slot fading in.
+
+### `pub struct ClipEventTrack`
+
+Events attached to one clip for a `PoseMixerState`.
+
+**Miembros:**
+
+- `clip`: Clip whose markers these are.
+- `markers`: Deterministic markers in time order.
+
+### `pub struct DualQuat`
+
+A unit dual quaternion `(real, dual)` encoding a rigid bone transform.
+
+**Miembros:**
+
+- `dual`: Dual part `(x, y, z, w)` encoding translation.
+- `real`: Rotation quaternion `(x, y, z, w)`.
+
+### `pub fn DualQuat.blend4(qs: [DualQuat; 4], weights: [f32; 4]) -> DualQuat`
+
+Blends up to four dual quaternions with shortest-path (antipodal) handling.
+
+Weights are normalised; non-finite weights are ignored and all-zero weights
+produce identity. No allocations.
+
+### `pub fn DualQuat.from_mat4(m: math.Mat4) -> DualQuat`
+
+Converts a column-major skinning matrix into a unit dual quaternion.
+
+Non-uniform scale is discarded by orthonormalising the upper 3x3 columns;
+a degenerate column falls back to identity.
+
+### `pub fn DualQuat.normalize(d: DualQuat) -> DualQuat`
+
+Normalises a dual quaternion and enforces `dot(real, dual) == 0`.
+
+### `pub fn DualQuat.to_mat4(d: DualQuat) -> math.Mat4`
+
+Converts a unit dual quaternion back into a column-major `math.Mat4`.
+
+### `pub fn DualQuat.transform_point(d: DualQuat, p: math.Vec3) -> math.Vec3`
+
+Transforms a point `p` by a unit dual quaternion.
+
+### `pub fn DualQuat.transform_vector(d: DualQuat, v: math.Vec3) -> math.Vec3`
+
+Rotates a direction vector by the real part of a unit dual quaternion.
+
+### `pub enum Easing`
+
+Deterministic easing curve on normalised time in `[0, 1]`.
+
+**Miembros:**
+
+- `Bezier`: CSS-style cubic Bézier with control points `(x1, y1)` and `(x2, y2)`.
+- `EaseInCubic`: `u^3`.
+- `EaseInOutCubic`: Cubic ease in and out.
+- `EaseInOutQuad`: Quadratic ease in and out.
+- `EaseInQuad`: `u^2`.
+- `EaseOutCubic`: `1 - (1 - u)^3`.
+- `EaseOutQuad`: `1 - (1 - u)^2`.
+- `Linear`: `u`.
+- `SmoothStep`: `3u^2 - 2u^3`.
+- `Step`: Hold 0 until `u == 1`.
+
+### `pub fn Easing.eval(e: Easing, u: f32) -> f32`
+
+Evaluates an easing curve at normalised time `u`.
+
+### `pub struct JointTrs`
+
+Local joint transform in the animation runtime (pure data, no scene dep).
+
+**Miembros:**
+
+- `rotation`: Rotation quaternion `(x, y, z, w)`.
+- `scale`: Scale `(x, y, z)`.
+- `translation`: Translation `(x, y, z)`.
+
+### `pub fn JointTrs.identity() -> JointTrs`
+
+Identity joint transform: zero translation, identity rotation and unit scale.
+
+### `pub struct PoseMixerState`
+
+Runtime state of a pose mixer with normalised layer weights and root motion.
+
+**Miembros:**
+
+- `fades`: Eased crossfades.
+- `layer_weights`: Per-action weight multiplier, used for additive layers.
+- `mixer`: Underlying v1 `PoseMixer` (reuse its `sample_blended`).
+- `root_action`: Action slot that drives root motion.
+- `root_delta`: Root translation delta of the last `extract_root_motion` call.
+- `root_has_prev`: True once `root_prev_time` has been initialised.
+- `root_position`: Accumulated root translation in world units.
+- `root_prev_time`: Previous sampled time of `root_action`.
+
+### `pub fn PoseMixerState.crossfade(mut s: PoseMixerState, from: u32, to: u32, duration: f32, easing: Easing)`
+
+Starts an eased crossfade between two action slots.
+
+### `pub fn PoseMixerState.extract_root_motion(mut s: PoseMixerState, clips: [Clip], dt: f32, root_track: u64) -> bool`
+
+Accumulates root motion of `s.root_action` using the state's previous time.
+
+### `pub fn PoseMixerState.new(action_capacity: u64, fade_capacity: u64, layer_capacity: u64) -> PoseMixerState`
+
+Creates an empty `PoseMixerState` with reserved capacities.
+
+### `pub fn PoseMixerState.play(mut s: PoseMixerState, action: Action, layer_weight: f32) -> u32`
+
+Registers an action with its additive layer weight and returns the slot.
+
+### `pub fn PoseMixerState.update(mut s: PoseMixerState, dt: f32, durations: [f32], events: [ClipEventTrack], mut fired: Vec<u32>)`
+
+Advances all actions, eased fades and event markers without allocating.
+
+`durations[clip.index]` is each clip's length; `events` supplies markers for
+the clips played by this state; crossed marker ids are appended to `fired`.
+
+### `pub enum SkinMode`
+
+How bone influences combine during skinning.
+
+**Miembros:**
+
+- `DualQuaternion`: Dual-quaternion skinning (DQ), preserving volume under large twists.
+- `Linear`: Linear blend skinning (LBS), matching glTF `JOINTS_0` / `WEIGHTS_0`.
+
+### `pub fn apply_morph_targets(base: [f32], deltas: [f32], weights: [f32], mut out: [f32])`
+
+Applies weighted morph target deltas to packed XYZ positions.
+
+`deltas` is packed as `target * vertex_count * 3`, `weights` has one finite
+weight per target; out-of-range targets are ignored.
+
+### `pub fn apply_morph_targets_full(base_pos: [f32], base_nrm: [f32], pos_deltas: [f32], nrm_deltas: [f32], weights: [f32], mut out_pos: [f32], mut out_nrm: [f32])`
+
+Applies weighted morph target deltas to packed XYZ positions and normals.
+
+### `pub fn identity_dq() -> DualQuat`
+
+Identity dual quaternion: zero rotation and zero translation.
+
+### `pub fn joint_palette(locals: [JointTrs], inverse_bind: [math.Mat4], parents: [u32], mut out: [math.Mat4])`
+
+Computes joint skinning matrices `world * inverse_bind` from local joint TRS.
+
+`parents[j]` is the parent joint index or `u32.MAX` for a root; parent
+indices must be strictly less than `j`. All buffers are caller-owned.
+
+### `pub fn joint_palette_dq(locals: [JointTrs], inverse_bind: [math.Mat4], parents: [u32], mut out: [DualQuat])`
+
+Computes the dual-quaternion palette corresponding to `joint_palette`.
+
+### `pub fn joint_trs_to_mat4(t: JointTrs) -> math.Mat4`
+
+Builds a column-major `math.Mat4` from an animation `Trs`.
+
+### `pub fn normalize_mixer_weights(mut s: PoseMixerState)`
+
+Normalises base action weights so they sum to 1 when their sum is positive.
+
+### `pub fn pose_from_clip(clip: Clip, t: f32, easing: Easing, mut out: Vec<Sample>) -> u64`
+
+Samples `clip` at `t` with an easing curve on normalised clip time.
+
+Clears `out` and returns its length; zero allocations when `out` has capacity.
+
+### `pub fn root_motion_from_clip(clip: Clip, prev_t: f32, next_t: f32, root_track: u64, mut out: [f32; 3]) -> bool`
+
+Samples the translation of `clip.tracks[root_track]` over `[prev_t, next_t]`.
+
+Returns `false` when the track is absent or not a 3-component Translation.
+
+### `pub fn sample_track_eased(track: Track, t: f32, easing: Easing, mut out: [f32]) -> bool`
+
+Samples `track` at `t`, applying `easing` to the segment's local time.
+
+Supports Step, Linear and CubicSpline tracks from v1 plus any easing curve.
+
+### `pub fn skin_vertex_dq(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
+
+Dual-quaternion skinning of one vertex against a matrix palette.
+
+### `pub fn skin_vertex_dq_palette(pos: math.Vec3, nrm: math.Vec3, weights: [f32; 4], qs: [DualQuat; 4]) -> (math.Vec3, math.Vec3)`
+
+Dual-quaternion skinning against a pre-computed dual-quaternion palette.
+
+### `pub fn skin_vertex_lbs(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
+
+Linear blend skinning of one vertex with up to four normalised influences.
+
+### `pub fn skin_vertex_mode(mode: SkinMode, pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
+
+Dispatches `skin_vertex_lbs` or `skin_vertex_dq` by `mode`.
 
 ## `pkg/blood3d/animation/utils.blood`
 

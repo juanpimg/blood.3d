@@ -1,0 +1,195 @@
+namespace blood3d.render.cpu
+
+/// A 64x64 RGBA8 description with a full mip chain.
+priv fn desc64() -> blood3d.resource.TextureDesc {
+    blood3d.resource.TextureDesc {
+        width: 64u32
+        height: 64u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 7u32
+        samples: 1u32
+    }
+}
+
+/// Builds a synthetic striped texture: R alternates every 2 rows along v,
+/// G is a horizontal gradient along u, B is constant, A is opaque.
+priv fn stripe_bytes(desc: blood3d.resource.TextureDesc) -> Vec<u8> {
+    let bytes = Vec.filled(desc.byte_size(), 0u8)
+    let level = 0u32
+    while level < desc.mip_levels {
+        let w = level_width(desc, level)
+        let h = level_height(desc, level)
+        let base = level_offset(desc, level)
+        let y = 0u32
+        while y < h {
+            let x = 0u32
+            while x < w {
+                let at = base + (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+                let r = if (y / 2u32) % 2u32 == 0u32 { 255u8 } else { 0u8 }
+                bytes[at] = r
+                bytes[at + 1u64] = (((x + 1u32) * 255u32) / (w + 1u32)).to_u8()
+                bytes[at + 2u64] = 64u8
+                bytes[at + 3u64] = 255u8
+                x += 1u32
+            }
+            y += 1u32
+        }
+        level += 1u32
+    }
+    bytes
+}
+
+/// Alloc-free wrapper used by the `@budget` test.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn alloc_free_aniso(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, desc, state, MAX_ANISO_TAPS)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    sample_aniso_bytes(bytes, desc, state, u, v, du, dv)
+}
+
+test "l10-aniso: tap count scales with elongation and respects cap" {
+    let d = desc64()
+    let s = SamplerState.linear()
+    let iso = aniso_footprint([1.0f32 / 64.0f32, 0.0f32], [0.0f32, 1.0f32 / 64.0f32], d, s, MAX_ANISO_TAPS)
+    assert iso.taps == 1u32
+    assert iso.elongation == 1.0f32
+    let graze = aniso_footprint([0.0f32, 0.25f32], [1.0f32 / 64.0f32, 0.0f32], d, s, MAX_ANISO_TAPS)
+    assert graze.taps == MAX_ANISO_TAPS
+    assert graze.elongation >= 16.0f32
+    let capped = aniso_footprint([0.0f32, 0.25f32], [1.0f32 / 64.0f32, 0.0f32], d, s, 4u32)
+    assert capped.taps == 4u32
+    let zero = aniso_footprint([std.f32.NAN, 0.0f32], [std.f32.INFINITY, 0.0f32], d, s, MAX_ANISO_TAPS)
+    assert zero.taps == 1u32
+    assert zero.lod == 0.0f32
+    assert zero.elongation == 1.0f32
+}
+
+test "l10-aniso: triangular weights are symmetric, positive and sum to one" {
+    let w = [0.0f32; 16]
+    aniso_weights(0u32, mut w)
+    assert w[0u64] == 1.0f32
+    let n = 1u32
+    while n <= MAX_ANISO_TAPS {
+        aniso_weights(n, mut w)
+        let sum = 0.0f32
+        let i = 0u32
+        while i < n {
+            assert w[i.to_u64()] > 0.0f32
+            assert w[i.to_u64()] == w[(n - 1u32 - i).to_u64()]
+            sum += w[i.to_u64()]
+            i += 1u32
+        }
+        assert std.f32.abs(sum - 1.0f32) < 1.0e-6f32
+        n += 1u32
+    }
+}
+
+test "l10-aniso: sampler_with_lod lowers the tap LOD for grazing angles" {
+    let d = desc64()
+    let du = [0.0f32, 0.25f32]
+    let dv = [1.0f32 / 64.0f32, 0.0f32]
+    let isotropic = lod_from_derivatives(du, dv, d)
+    assert std.f32.abs(isotropic - 4.0f32) < 1.0e-5f32
+    let s = sampler_with_lod(SamplerState.linear(), isotropic)
+    let fp = aniso_footprint(du, dv, d, s, MAX_ANISO_TAPS)
+    assert fp.taps == MAX_ANISO_TAPS
+    assert std.f32.abs(fp.lod - 0.0f32) < 1.0e-5f32
+    // A 4x cap leaves lod = 4 - 2 = 2.
+    let fp4 = aniso_footprint(du, dv, d, s, 4u32)
+    assert std.f32.abs(fp4.lod - 2.0f32) < 1.0e-5f32
+}
+
+test "l10-aniso: isotropic footprint agrees bit-exactly with sample_bytes" {
+    let d = desc64()
+    let bytes = stripe_bytes(d)
+    let s = sampler_with_lod(SamplerState.linear(), 2.0f32)
+    let a = sample_aniso_bytes(bytes.view_of(), d, s, 0.37f32, 0.61f32, [1.0f32 / 64.0f32, 0.0f32], [0.0f32, 1.0f32 / 64.0f32])
+    let b = sample_bytes(bytes.view_of(), d, s, 0.37f32, 0.61f32)
+    for c in 0..4u64 { assert a[c].to_bits() == b[c].to_bits() }
+}
+
+test "l10-aniso: anisotropic sampling reduces aliasing versus bilinear at grazing angle" {
+    let d = desc64()
+    let bytes = stripe_bytes(d)
+    let s = SamplerState.linear()
+    // Grazing footprint: 16 texels along v, 1 texel along u.
+    let du = [0.0f32, 0.25f32]
+    let dv = [1.0f32 / 64.0f32, 0.0f32]
+    let a_var = 0.0f32
+    let b_var = 0.0f32
+    let a_mean = 0.0f32
+    let b_mean = 0.0f32
+    let n = 16u32
+    let k = 0u32
+    while k < n {
+        let v = 0.125f32 + k.to_f32() / 64.0f32
+        let a = sample_aniso_bytes(bytes.view_of(), d, s, 0.37f32, v, du, dv)
+        // Bilinear on mip 0 (no mip/aniso filtering) aliases the stripe pattern.
+        let b = sample_bytes(bytes.view_of(), d, s, 0.37f32, v)
+        a_mean += a[0u64]
+        b_mean += b[0u64]
+        a_var += (a[0u64] - 0.5f32) * (a[0u64] - 0.5f32)
+        b_var += (b[0u64] - 0.5f32) * (b[0u64] - 0.5f32)
+        k += 1u32
+    }
+    a_mean /= n.to_f32()
+    b_mean /= n.to_f32()
+    a_var /= n.to_f32()
+    b_var /= n.to_f32()
+    assert std.f32.abs(a_mean - 0.5f32) < 0.05f32
+    assert a_var < b_var * 0.25f32
+}
+
+/// Smooth 64x64 ramp for continuity checks (R = vertical ramp, G = horizontal).
+priv fn ramp_bytes(desc: blood3d.resource.TextureDesc) -> Vec<u8> {
+    let bytes = Vec.filled(desc.byte_size(), 0u8)
+    let level = 0u32
+    while level < desc.mip_levels {
+        let w = level_width(desc, level)
+        let h = level_height(desc, level)
+        let base = level_offset(desc, level)
+        let y = 0u32
+        while y < h {
+            let x = 0u32
+            while x < w {
+                let at = base + (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+                bytes[at] = (if h > 1u32 { (y * 255u32) / (h - 1u32) } else { 0u32 }).to_u8()
+                bytes[at + 1u64] = (if w > 1u32 { (x * 255u32) / (w - 1u32) } else { 0u32 }).to_u8()
+                bytes[at + 2u64] = 64u8
+                bytes[at + 3u64] = 255u8
+                x += 1u32
+            }
+            y += 1u32
+        }
+        level += 1u32
+    }
+    bytes
+}
+
+test "l10-aniso: continuity across an elongation sweep" {
+    let d = desc64()
+    let bytes = ramp_bytes(d)
+    let s = sampler_with_lod(SamplerState.linear(), 4.0f32)
+    let prev = sample_aniso_bytes(bytes.view_of(), d, s, 0.37f32, 0.40f32, [1.0f32 / 64.0f32, 0.0f32], [0.0f32, 1.0f32 / 64.0f32])
+    let k = 1u32
+    while k <= 16u32 {
+        let t = k.to_f32() / 16.0f32
+        let cur = sample_aniso_bytes(bytes.view_of(), d, s, 0.37f32, 0.40f32, [1.0f32 / 64.0f32, 0.25f32 * t * t], [0.0f32, 1.0f32 / 64.0f32])
+        let delta = std.f32.abs(cur[0u64] - prev[0u64])
+        assert delta < 0.30f32
+        prev = cur
+        k += 1u32
+    }
+    assert prev[3u64] == 1.0f32
+}
+
+test "l10-aniso: sampling allocates zero bytes" {
+    let d = desc64()
+    let bytes = stripe_bytes(d)
+    let s = SamplerState.linear()
+    let a = alloc_free_aniso(bytes.view_of(), d, s, 0.25f32, 0.5f32, [0.0f32, 0.125f32], [1.0f32 / 64.0f32, 0.0f32])
+    let b = alloc_free_aniso(bytes.view_of(), d, s, 0.25f32, 0.5f32, [0.0f32, 0.125f32], [1.0f32 / 64.0f32, 0.0f32])
+    assert a == b
+}

@@ -1,0 +1,288 @@
+namespace blood3d.loaders.textures
+
+/// True when every component of `c` lies in `[0, 1]`.
+priv fn in_unit3(c: [f32; 3]) -> bool {
+    c[0u64] >= 0.0f32 && c[0u64] <= 1.0f32
+    && c[1u64] >= 0.0f32 && c[1u64] <= 1.0f32
+    && c[2u64] >= 0.0f32 && c[2u64] <= 1.0f32
+}
+
+/// One lowercase hexadecimal character.
+priv fn hex_char(v: u8) -> str {
+    match v {
+        0u8 => "0"
+        1u8 => "1"
+        2u8 => "2"
+        3u8 => "3"
+        4u8 => "4"
+        5u8 => "5"
+        6u8 => "6"
+        7u8 => "7"
+        8u8 => "8"
+        9u8 => "9"
+        10u8 => "a"
+        11u8 => "b"
+        12u8 => "c"
+        13u8 => "d"
+        14u8 => "e"
+        _ => "f"
+    }
+}
+
+/// BLAKE3 hex digest of `bytes`, for reporting frozen chart hashes.
+priv fn hex_digest(bytes: [u8]) -> str {
+    let h = std.hash.blake3(bytes)
+    let s = ""
+    let i = 0u64
+    while i < 32u64 {
+        let b = h[i]
+        s.push(hex_char(b >> 4u8))
+        s.push(hex_char(b & 0x0Fu8))
+        i += 1u64
+    }
+    s
+}
+
+/// Reads a little-endian `u16` from `b` at `at`.
+priv fn u16_from_le(b: [u8], at: u64) -> u16 {
+    (b[at].to_u16() | (b[at + 1u64].to_u16() << 8u16))
+}
+
+test "l10-proc: hash_2d, hash_01 and hash_periodic are deterministic" {
+    let a = hash_2d(7i64, -3i64, 0x1234u64)
+    assert a == hash_2d(7i64, -3i64, 0x1234u64)
+    assert hash_2d(7i64, -3i64, 0x1235u64) != a
+    assert hash_2d(8i64, -3i64, 0x1234u64) != a
+    let r = hash_01(7i64, -3i64, 0x1234u64)
+    assert r >= 0.0f32 && r < 1.0f32
+    assert hash_01(7i64, -3i64, 0x1234u64) == r
+    // Periodicity is exact for negative lattice coordinates.
+    assert hash_periodic(-8i64, 3i64, 8u32, 42u64) == hash_periodic(0i64, 3i64, 8u32, 42u64)
+    assert hash_periodic(7i64, -9i64, 8u32, 42u64) == hash_periodic(7i64, 7i64, 8u32, 42u64)
+}
+
+test "l10-proc: value, perlin, fbm and worley noise are periodic over one unit" {
+    // Shifting any coordinate by an integer period returns the same lattice
+    // value; this is what makes the generated maps tile without a seam.
+    let u = 0.1875f32
+    let v = 0.40625f32
+    assert std.f32.abs(value_noise(u + 1.0f32, v, 8u32, 42u64) - value_noise(u, v, 8u32, 42u64)) < 1.0e-6f32
+    assert std.f32.abs(value_noise(u, v + 1.0f32, 8u32, 42u64) - value_noise(u, v, 8u32, 42u64)) < 1.0e-6f32
+    assert std.f32.abs(perlin_noise(u + 1.0f32, v, 8u32, 42u64) - perlin_noise(u, v, 8u32, 42u64)) < 1.0e-5f32
+    assert std.f32.abs(perlin_noise(u, v + 1.0f32, 8u32, 42u64) - perlin_noise(u, v, 8u32, 42u64)) < 1.0e-5f32
+    assert std.f32.abs(fbm(u + 1.0f32, v, 4u32, 4u32, 42u64) - fbm(u, v, 4u32, 4u32, 42u64)) < 1.0e-5f32
+    assert std.f32.abs(worley(u + 1.0f32, v, 8u32, 42u64) - worley(u, v, 8u32, 42u64)) < 1.0e-5f32
+}
+
+test "l10-proc: all noise primitives stay in [0, 1]" {
+    let i = 0u32
+    while i < 32u32 {
+        let u = (i.to_f32() + 0.5f32) / 32.0f32
+        let v = (i.to_f32() * 3.0f32 + 0.5f32) / 32.0f32
+        let a = value_noise(u, v, 8u32, 99u64)
+        let b = perlin_noise(u, v, 8u32, 99u64)
+        let c = fbm(u, v, 4u32, 5u32, 99u64)
+        let d = worley(u, v, 8u32, 99u64)
+        assert a >= 0.0f32 && a <= 1.0f32
+        assert b >= 0.0f32 && b <= 1.0f32
+        assert c >= 0.0f32 && c <= 1.0f32
+        assert d >= 0.0f32 && d <= 1.0f32
+        i += 1u32
+    }
+}
+
+test "l10-proc: height_to_normal on a flat plane is unit and oriented +Z" {
+    let size = 8u32
+    let height = Vec.filled<f32>(size.to_u64() * size.to_u64(), 0.5f32)
+    let out: Vec<u8> = Vec.filled(size.to_u64() * size.to_u64() * 4u64, 0u8)
+    assert height_to_normal_into(height.view_of(), size, 2.0f32, mut out.items.slice_mut(0u64, out.len()))
+    let i = 0u64
+    while i < size.to_u64() * size.to_u64() {
+        let at = i * 4u64
+        assert out[at] == 128u8
+        assert out[at + 1u64] == 128u8
+        assert out[at + 2u64] == 255u8
+        assert out[at + 3u64] == 255u8
+        let n = [
+            out[at].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+            out[at + 1u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+            out[at + 2u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+        ]
+        let len = std.f32.sqrt(n[0u64] * n[0u64] + n[1u64] * n[1u64] + n[2u64] * n[2u64])
+        assert std.f32.abs(len - 1.0f32) < 0.01f32
+        assert n[2u64] > 0.9f32
+        i += 1u64
+    }
+}
+
+test "l10-proc: height_to_normal tilts away from a rising slope" {
+    let size = 8u32
+    let height: Vec<f32> = Vec.new()
+    let y = 0u32
+    while y < size {
+        let x = 0u32
+        while x < size {
+            // Height rises towards +x: normal tilts towards -x.
+            height.push(x.to_f32() / size.to_f32())
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let out = height_to_normal(height.view_of(), size, 4.0f32)
+    assert out.len() == size.to_u64() * size.to_u64() * 4u64
+    let at = (3u64 * size.to_u64() + 4u64) * 4u64
+    assert out[at] < 128u8
+    assert out[at + 1u64] == 128u8
+    assert out[at + 2u64] > 128u8
+    let nx = out[at].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+    let ny = out[at + 1u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+    let nz = out[at + 2u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+    assert std.f32.abs(std.f32.sqrt(nx * nx + ny * ny + nz * nz) - 1.0f32) < 0.02f32
+}
+
+test "l10-proc: derive_pbr channels stay in range and AO darkens cavities" {
+    let flat = Vec.filled<f32>(9u64, 0.5f32)
+    let cavity = Vec.filled<f32>(9u64, 0.5f32)
+    cavity[4u64] = 0.1f32
+    let open_ao = ao_from_height(flat.view_of(), 3u32, 1u32, 1u32, 1.0f32)
+    let cavity_ao = ao_from_height(cavity.view_of(), 3u32, 1u32, 1u32, 1.0f32)
+    assert open_ao > cavity_ao
+    assert open_ao >= 0.0f32 && open_ao <= 1.0f32
+    assert cavity_ao >= 0.0f32 && cavity_ao <= 1.0f32
+    let r = roughness_from_height(0.2f32, 0.6f32, 0.3f32)
+    let m = metalness_from_mask(0.9f32, 0.2f32)
+    let e = emissive_from_mask(0.8f32, [0.2f32, 0.6f32, 1.0f32], 1.5f32)
+    assert r >= 0.0f32 && r <= 1.0f32
+    assert m >= 0.0f32 && m <= 1.0f32
+    assert in_unit3(e)
+    assert e[2u64] > e[0u64]
+}
+
+test "l10-proc: generate_pbr_set is bit-exact for a fixed seed" {
+    let a = ProceduralPbrSet.new()
+    let b = ProceduralPbrSet.new()
+    generate_pbr_set(.Wood, 16u32, 0xC0FFEEu64, mut a)
+    generate_pbr_set(.Wood, 16u32, 0xC0FFEEu64, mut b)
+    assert a.base_color == b.base_color
+    assert a.normal == b.normal
+    assert a.orm == b.orm
+    assert a.emissive == b.emissive
+    assert a.height == b.height
+    let c = ProceduralPbrSet.new()
+    generate_pbr_set(.Wood, 16u32, 0xC0FFEFu64, mut c)
+    assert a.base_color != c.base_color
+}
+
+test "l10-proc: every procedural material writes valid in-range RGBA8 maps" {
+    let kinds: Vec<ProceduralKind> = [
+        ProceduralKind.Brick, ProceduralKind.Stone, ProceduralKind.Wood, ProceduralKind.Fabric
+        ProceduralKind.BrushedMetal, ProceduralKind.Rust, ProceduralKind.Marble, ProceduralKind.NeonPanel
+    ]
+    for kind in kinds {
+        let out = ProceduralPbrSet.new()
+        generate_pbr_set(kind, 16u32, 1337u64, mut out)
+        assert out.size == 16u32
+        assert out.base_color.len() == 16u64 * 16u64 * 4u64
+        assert out.normal.len() == 16u64 * 16u64 * 4u64
+        assert out.orm.len() == 16u64 * 16u64 * 4u64
+        assert out.emissive.len() == 16u64 * 16u64 * 4u64
+        assert out.height.len() == 16u64 * 16u64
+        let i = 0u64
+        while i < out.orm.len() {
+            assert out.orm[i] <= 255u8
+            assert out.orm[i + 1u64] <= 255u8
+            assert out.orm[i + 2u64] <= 255u8
+            assert out.orm[i + 3u64] == 255u8
+            i += 4u64
+        }
+        let j = 0u64
+        while j < out.normal.len() {
+            let nx = out.normal[j].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+            let ny = out.normal[j + 1u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+            let nz = out.normal[j + 2u64].to_f32() / 255.0f32 * 2.0f32 - 1.0f32
+            let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+            assert std.f32.abs(len - 1.0f32) < 0.03f32
+            assert nz > 0.0f32
+            j += 4u64
+        }
+    }
+}
+
+test "l10-proc: generated maps are tileable across the repeat seam" {
+    let kinds: Vec<ProceduralKind> = [ProceduralKind.Brick, ProceduralKind.Stone, ProceduralKind.Wood, ProceduralKind.Fabric, ProceduralKind.BrushedMetal, ProceduralKind.Rust, ProceduralKind.Marble, ProceduralKind.NeonPanel]
+    for kind in kinds {
+        let out = ProceduralPbrSet.new()
+        generate_pbr_set(kind, 32u32, 7u64, mut out)
+        // Seam step (x = size-1 -> x = 0) must not exceed the largest
+        // horizontal step inside the tile, up to quantisation of one code.
+        let seam = 0u32
+        let interior = 0u32
+        let y = 0u32
+        while y < 32u32 {
+            let row = y.to_u64() * 32u64 * 4u64
+            let last = row + 31u64 * 4u64
+            let first = row
+            let c = 0u64
+            while c < 3u64 {
+                let d = (if out.base_color[last + c] > out.base_color[first + c] {
+                    out.base_color[last + c] - out.base_color[first + c]
+                } else {
+                    out.base_color[first + c] - out.base_color[last + c]
+                }).to_u32()
+                if d > seam { seam = d }
+                let k = 1u64
+                while k < 32u32.to_u64() {
+                    let a = row + (k - 1u64) * 4u64 + c
+                    let b = row + k * 4u64 + c
+                    let e = (if out.base_color[a] > out.base_color[b] {
+                        out.base_color[a] - out.base_color[b]
+                    } else {
+                        out.base_color[b] - out.base_color[a]
+                    }).to_u32()
+                    if e > interior { interior = e }
+                    k += 1u64
+                }
+                c += 1u64
+            }
+            y += 1u32
+        }
+        assert seam <= interior + 2u32
+    }
+}
+
+test "l10-proc: RGBA16F encoding round-trips through f16_to_f32" {
+    let px = encode_rgba16f([0.25f32, 0.5f32, 1.0f32, 0.0f32])
+    assert px.len() == 8u64
+    assert f16_to_f32(u16_from_le(px, 0u64)) == 0.25f32
+    assert f16_to_f32(u16_from_le(px, 2u64)) == 0.5f32
+    assert f16_to_f32(u16_from_le(px, 4u64)) == 1.0f32
+    assert f16_to_f32(u16_from_le(px, 6u64)) == 0.0f32
+    let hdr = generate_linear_rgba16f(.Marble, 8u32, 51u64)
+    assert hdr.len() == 8u64 * 8u64 * 8u64
+}
+
+test "l10-proc: procedural material chart of 4 materials has a frozen BLAKE3 hash" {
+    // Four materials x four RGBA8 32x32 maps (base, normal, ORM, emissive),
+    // appended in fixed order. Frozen for L12 visual QA and asset-free showcase.
+    let kinds: Vec<ProceduralKind> = [ProceduralKind.Brick, ProceduralKind.Wood, ProceduralKind.BrushedMetal, ProceduralKind.NeonPanel]
+    let chart: Vec<u8> = Vec.with_capacity(4u64 * 4u64 * 32u64 * 32u64 * 4u64)
+    let k = 0u32
+    while k < 4u32 {
+        let out = ProceduralPbrSet.new()
+        generate_pbr_set(kinds[k], 32u32, 0x4C31305Au64, mut out)
+        std.Vec.push_bytes(mut chart, out.base_color.view_of())
+        std.Vec.push_bytes(mut chart, out.normal.view_of())
+        std.Vec.push_bytes(mut chart, out.orm.view_of())
+        std.Vec.push_bytes(mut chart, out.emissive.view_of())
+        k += 1u32
+    }
+    let digest = std.hash.blake3(chart.view_of())
+    // Frozen BLAKE3 reference for L12 visual QA and asset-free material showcase.
+    assert hex_digest(chart.view_of()) == "5c671c084a758bb5fdf5a15b3919f2cb799dfd31912c9275527daaba8b1c2e3a"
+    assert digest == [
+        92u8, 103u8, 28u8, 8u8, 74u8, 117u8, 139u8, 181u8
+        253u8, 245u8, 161u8, 91u8, 57u8, 25u8, 242u8, 203u8
+        121u8, 157u8, 253u8, 49u8, 145u8, 44u8, 146u8, 117u8
+        82u8, 125u8, 170u8, 186u8, 139u8, 28u8, 46u8, 58u8
+    ]
+}

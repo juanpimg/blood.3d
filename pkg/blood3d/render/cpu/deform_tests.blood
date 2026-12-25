@@ -76,3 +76,70 @@ priv fn alloc_free_deform(base: [f32], deltas: [f32], mweights: [f32],
     skin_mesh(tmp, nrm, joints, sweights, palette, mut out_p, mut out_n)
     out_p[0u64]
 }
+
+test "l9 deform: dual quaternion mode avoids 180 degree twist collapse" {
+    let palette: Vec<math.Mat4> = [
+        math.Mat4.IDENTITY,
+        math.Mat4.from_rotation_y(std.f32.PI),
+    ]
+    let joints = [0u16, 1u16, 0u16, 0u16]
+    let weights = [0.5f32, 0.5f32, 0.0f32, 0.0f32]
+    let p = math.Vec3.new(1.0f32, 0.5f32, 0.0f32)
+    let n = math.Vec3.new(1.0f32, 0.0f32, 0.0f32)
+    let lbs = deform_vertex_skin(p, n, joints, weights, palette.view_of(), false)
+    let dq = deform_vertex_skin(p, n, joints, weights, palette.view_of(), true)
+    assert std.f32.abs(lbs.0.x) < 0.0001f32
+    let dq_r2 = dq.0.x * dq.0.x + dq.0.z * dq.0.z
+    assert std.f32.abs(std.f32.sqrt(dq_r2) - 1.0f32) < 0.0001f32
+    assert std.f32.abs(dq.1.length() - 1.0f32) < 0.0001f32
+}
+
+test "l9 deform: batch combines morph deltas and skinning" {
+    let base: Vec<f32> = [0.0f32, 1.0f32, 0.0f32,  1.0f32, 1.0f32, 0.0f32]
+    // Morph adds +2 on X for every vertex, then joint 1 translates +4 on X.
+    let deltas: Vec<f32> = [2.0f32, 0.0f32, 0.0f32,  2.0f32, 0.0f32, 0.0f32]
+    let mweights: Vec<f32> = [0.5f32]
+    let joints: Vec<u16> = [0u16, 1u16, 0u16, 0u16,  1u16, 1u16, 0u16, 0u16]
+    let sweights: Vec<f32> = [0.5f32, 0.5f32, 0.0f32, 0.0f32,
+                              1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let palette: Vec<math.Mat4> = [
+        math.Mat4.IDENTITY,
+        math.Mat4.from_translation(math.Vec3.new(4.0f32, 0.0f32, 0.0f32)),
+    ]
+    let scratch = [0.0f32; 6]
+    let out_p = [0.0f32; 6]
+    deform_positions_batch(base.view_of(), deltas.view_of(), mweights.view_of(),
+                           joints.view_of(), sweights.view_of(), palette.view_of(),
+                           false, mut scratch, mut out_p)
+    // Vertex 0: morph X=1, half (1,1,0) + half (5,1,0) = (3,1,0)
+    assert std.f32.abs(out_p[0u64] - 3.0f32) < 0.0001f32
+    // Vertex 1: morph X=2, full joint 1 -> (6,1,0)
+    assert std.f32.abs(out_p[3u64] - 6.0f32) < 0.0001f32
+}
+
+test "l9 deform: deform batch allocates zero bytes" {
+    let base: Vec<f32> = [0.0f32, 1.0f32, 0.0f32]
+    let nrm: Vec<f32> = [0.0f32, 0.0f32, 1.0f32]
+    let deltas: Vec<f32> = [0.5f32, 0.0f32, 0.0f32]
+    let mweights: Vec<f32> = [1.0f32]
+    let joints: Vec<u16> = [0u16, 0u16, 0u16, 0u16]
+    let sweights: Vec<f32> = [1.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let palette: Vec<math.Mat4> = [math.Mat4.IDENTITY]
+    let sp = [0.0f32; 3]
+    let sn = [0.0f32; 3]
+    let op = [0.0f32; 3]
+    let on = [0.0f32; 3]
+    assert alloc_free_deform_batch(base.view_of(), nrm.view_of(), deltas.view_of(),
+                                   mweights.view_of(), joints.view_of(), sweights.view_of(),
+                                   palette.view_of(), mut sp, mut sn, mut op, mut on) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_deform_batch(base: [f32], nrm: [f32], deltas: [f32], mw: [f32],
+                                joints: [u16], sw: [f32], palette: [math.Mat4],
+                                mut sp: [f32], mut sn: [f32], mut op: [f32], mut on: [f32])
+    -> f32 {
+    deform_batch_full(base, nrm, deltas, [], mw, joints, sw, palette, true,
+                      mut sp, mut sn, mut op, mut on)
+    op[0u64]
+}

@@ -9,26 +9,26 @@ pub const ATTR_COLOR: u32 = 1u32
 /// Object-space normal.
 pub const ATTR_NORMAL: u32 = 2u32
 
-/// Vertex tangent with the handedness in `w`.
+/// Vertex tangent with the...
 pub const ATTR_TANGENT: u32 = 3u32
 
-/// How many generic attribute slots a...
+/// How many generic...
 pub const MAX_ATTRIBUTES: u64 = 4u64
 
-/// One vertex as the vertex stage...
+/// One vertex as the...
 @derive(Copy)
 pub struct ShaderVertex {
-/// Object-space position before the model...
+/// Object-space position...
     pub position: [f32; 3]
 /// Object-space normal,
     pub normal: [f32; 3]
-/// The attributes `mask` selects,
+/// The attributes `mask`...
     pub attrs: [[f32; 4]; 4]
-    /// Bit `ATTR_*` set for every live attribute.
+/// Bit `ATTR_*` set for...
     pub mask: u32,
 }
 
-/// A vertex with position and a white...
+/// A vertex with position...
 pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex {
     ShaderVertex {
         position: [x, y, z]
@@ -38,14 +38,14 @@ pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex {
     }
 }
 
-/// The value of slot `slot` of `v`,
+/// The value of slot...
 pub fn ShaderVertex.attr(v: ShaderVertex, slot: u32) -> [f32; 4] {
     if slot.to_u64() >= MAX_ATTRIBUTES { return [0.0f32; 4] }
     if (v.mask & (1u32 << slot)) == 0u32 { return [0.0f32; 4] }
     v.attrs[slot.to_u64()]
 }
 
-/// A copy of `v` with `slot` set to...
+/// A copy of `v` with...
 pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> ShaderVertex {
     let out = v
     if slot.to_u64() < MAX_ATTRIBUTES {
@@ -55,27 +55,27 @@ pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> Sh
     out
 }
 
-/// The per-draw state the vertex stage...
+/// The per-draw state the...
 @derive(Copy)
 pub struct VertexStage {
     /// `proj * view * model`.
     pub model_view_proj: math.Mat4
-/// Inverse-transpose of the model matrix...
+/// Inverse-transpose of...
     pub normal_matrix: math.Mat4
-    /// The viewport the draw writes into.
+/// The viewport the draw...
     pub viewport: blood3d.render.Viewport
 }
 
-/// Which winding of a triangle is its...
+/// Which winding of a...
 @derive(Copy, Eq, Show)
 pub enum Winding {
-    /// Counter-clockwise in NDC is front.
+/// Counter-clockwise in...
     Ccw
     /// Clockwise in NDC is front.
     Cw
 }
 
-/// Transforms `v` with `stage` into clip...
+/// Transforms `v` with...
 pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex {
     let m = stage.model_view_proj
     let x = v.position[0]
@@ -102,7 +102,7 @@ pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex {
     }
 }
 
-/// A vertex after the viewport transform,
+/// A vertex after the...
 @derive(Copy)
 pub struct WindowVertex {
     /// Window x in pixels.
@@ -111,7 +111,7 @@ pub struct WindowVertex {
     pub y: f64
     /// Window depth in [0, 1].
     pub z: f64
-    /// `1 / w`, the perspective weight.
+/// `1 / w`, the
     pub inv_w: f64
     /// Linear RGB.
     pub color: [f32; 3]
@@ -121,11 +121,11 @@ pub struct WindowVertex {
     pub normal: [f32; 3]
     /// Tangent.
     pub tangent: [f32; 3]
-/// Attribute mask carried through for the...
+/// Attribute mask carried...
     pub mask: u32
 }
 
-/// Window transform of a clip vertex:...
+/// Window transform of a...
 pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex {
     let p = to_ndc(v)
     let w = viewport.width.to_f64()
@@ -143,12 +143,12 @@ pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> Windo
     }
 }
 
-/// Twice the signed area of the triangle...
+/// Twice the signed area...
 pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// True when a triangle with `area2`...
+/// True when a triangle...
 pub fn is_front_face(area2: f64, winding: Winding) -> bool {
     match winding {
         .Ccw => area2 > 0.0f64
@@ -156,7 +156,7 @@ pub fn is_front_face(area2: f64, winding: Winding) -> bool {
     }
 }
 
-/// True when a triangle with `area2`...
+/// True when a triangle...
 pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool {
     if area2 == 0.0f64 { return cull == blood3d.material.Cull.None }
     match cull {

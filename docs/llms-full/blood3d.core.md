@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/core/AGENTS.md](../../pkg/blood3d/core/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 80 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 125 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/core/arena.blood`
 
@@ -457,3 +457,211 @@ no entry. The returned view borrows this interner.
 
 Interned string id: `index` into one `Names` and the `owner` that issued it.
 An id is only meaningful in the interner that produced it.
+
+## `pkg/blood3d/core/scheduler_v2.blood`
+
+### `pub struct AccumulatorV2`
+
+Fixed-size accumulator with one slot per canonical index (tile, sample or
+frame), so reduction can sum in exact ascending order regardless of which
+worker produced each contribution.
+
+### `pub fn AccumulatorV2.len(acc: AccumulatorV2) -> u64`
+
+Number of canonical slots in `acc`.
+
+### `pub fn AccumulatorV2.new(count: u64, order: ReductionOrder) -> AccumulatorV2`
+
+Creates a zeroed accumulator for `count` canonical indices.
+
+### `pub fn AccumulatorV2.order(acc: AccumulatorV2) -> ReductionOrder`
+
+Reduction order declared for `acc`.
+
+### `pub fn AccumulatorV2.reset(mut acc: AccumulatorV2)`
+
+Zeroes all slots without shrinking or reallocating storage.
+
+### `pub struct FrameArena`
+
+Fixed-capacity bump arena for one worker slot. Created once, reset per frame;
+no heap allocations in the steady state.
+
+### `pub fn FrameArena.alloc(mut a: FrameArena, bytes: u64, align: u64) -> Option<u64> requires align > 0u64 && (align & (align - 1u64)) == 0u64`
+
+Reserves `bytes` at the next `align`-byte boundary and zeroes them, returning
+the byte offset or `.None` when they do not fit (`align` must be a power of two).
+
+### `pub fn FrameArena.bytes_used(a: FrameArena) -> u64`
+
+Bytes reserved so far in this frame.
+
+### `pub fn FrameArena.capacity(a: FrameArena) -> u64`
+
+Total capacity in bytes.
+
+### `pub fn FrameArena.new(capacity: u64) -> FrameArena`
+
+Creates an arena with `capacity` zeroed bytes.
+
+### `pub fn FrameArena.reset(mut a: FrameArena)`
+
+Rewinds the bump cursor to zero without releasing storage.
+
+### `pub fn FrameArena.view(a: FrameArena, offset: u64, bytes: u64) -> Option<[u8]>`
+
+Borrows `bytes` starting at `offset` inside the allocated region.
+
+### `pub struct JobRange`
+
+Deterministic, chunk-aligned partition of `[0, total)` assigned to one worker.
+
+### `pub fn JobRange.contains(r: JobRange, index: u64) -> bool`
+
+True when `index` falls inside `[r.start, r.start + r.count)`.
+
+### `pub struct ParallelPlan`
+
+Canonical parallel execution plan over tiles or frames, with explicit
+ranges and the reduction order used to combine their results.
+
+### `pub fn ParallelPlan.frames(frames: u64, workers: u32, chunk: u64) -> ParallelPlan`
+
+Builds a canonical plan over `frames` whole frames.
+
+### `pub fn ParallelPlan.from_ranges(kind: PlanKind, order: ReductionOrder, total: u64, workers: u32, chunk: u64, move ranges: Vec<JobRange>) -> ParallelPlan`
+
+Wraps an explicit range vector, allowing validation of arbitrary partitions.
+
+### `pub fn ParallelPlan.kind(plan: ParallelPlan) -> PlanKind`
+
+Work unit kind described by `plan`.
+
+### `pub fn ParallelPlan.order(plan: ParallelPlan) -> ReductionOrder`
+
+Reduction order declared by `plan`.
+
+### `pub fn ParallelPlan.range_count(plan: ParallelPlan) -> u64`
+
+Number of worker ranges in `plan`.
+
+### `pub fn ParallelPlan.tile_count(width: u32, height: u32) -> u64`
+
+Number of 32x32 tiles covering `width` x `height` pixels.
+
+### `pub fn ParallelPlan.tiles(width: u32, height: u32, workers: u32, chunk: u64) -> ParallelPlan`
+
+Builds a canonical 32x32-tile plan over `width` x `height`.
+
+### `pub fn ParallelPlan.total(plan: ParallelPlan) -> u64`
+
+Total number of work units covered by `plan`.
+
+### `pub fn ParallelPlan.verify_plan(plan: ParallelPlan) -> bool`
+
+True when `ranges` cover `[0, total)` exactly, with no holes, overlaps,
+empty ranges, misaligned starts or out-of-order entries.
+
+### `pub enum PlanKind`
+
+Work unit of a `ParallelPlan`.
+
+**Miembros:**
+
+- `Frames`: Whole frames of a sequence.
+- `Tiles32`: 32x32 tiles covering a frame.
+
+### `pub enum ReductionOrder`
+
+Canonical ordering contract for work distribution and reduction.
+
+**Miembros:**
+
+- `Deterministic`: Reduction sums contributions in ascending canonical index order.
+- `Unordered`: Callers may fill distinct indices in any order; reduction is still canonical.
+
+### `pub struct SampleSchedule`
+
+Seeded deterministic sample schedule for TAA and path tracing; uses only
+integer hashing, never `std.random` or wall-clock time.
+
+### `pub fn SampleSchedule.new(sequence: SampleSequence, seed: u64) -> SampleSchedule`
+
+Creates a schedule with `sequence` and integer `seed`.
+
+### `pub fn SampleSchedule.sample(s: SampleSchedule, index: u64, dimension: u32) -> f32`
+
+Deterministic sample in `[0, 1)` for `index` and `dimension`.
+
+### `pub enum SampleSequence`
+
+Families of deterministic low-discrepancy sequences.
+
+**Miembros:**
+
+- `Halton`: Scrambled Halton sequence (radical inverse in successive prime bases).
+- `Sobol`: Scrambled Sobol sequence (base 2, Gray-code direction vectors).
+
+### `pub struct ScratchPool`
+
+One independent `FrameArena` per worker slot, owned explicitly by the caller.
+
+### `pub fn ScratchPool.bytes_used(p: ScratchPool) -> u64`
+
+Sum of bytes used across all slots.
+
+### `pub fn ScratchPool.new(slot_count: u64, bytes_per_slot: u64) -> ScratchPool`
+
+Preallocates `slot_count` arenas of `bytes_per_slot` each.
+
+### `pub fn ScratchPool.reset_all(mut p: ScratchPool)`
+
+Rewinds every slot without reallocating.
+
+### `pub fn ScratchPool.reset_slot(mut p: ScratchPool, slot: u64) -> bool`
+
+Rewinds one slot; returns `false` when `slot` is out of range.
+
+### `pub fn ScratchPool.slot_count(p: ScratchPool) -> u64`
+
+Number of worker slots in the pool.
+
+### `pub fn ScratchPool.with_slot<U>(mut p: ScratchPool, slot: u64, f: (mut FrameArena) -> U) -> Option<U>`
+
+Calls `f` with mutable access to `slot`'s arena, or `.None` for an invalid slot.
+
+### `pub const TILE_SIZE: u32`
+
+Side length in pixels of a canonical render tile.
+
+### `pub fn accumulate_ordered(mut acc: AccumulatorV2, index: u64, value: f32) requires index < acc.values.len()`
+
+Writes `value` at canonical `index` with no reduction and no allocation.
+Workers may call this in any order as long as each index is written once.
+
+### `pub fn halton_at(index: u64, seed: u64, dimension: u32) -> f32`
+
+Scrambled Halton sample in `[0, 1)` for `index`, `seed` and `dimension`.
+
+### `pub fn job_of(index: u64, ranges: [JobRange]) -> Option<u64>`
+
+Slot in `ranges` whose partition covers `index`, or `.None`.
+
+### `pub fn reduce_accumulator(acc: AccumulatorV2) -> f32`
+
+Sums every slot strictly in ascending index order: no reassociation, no
+FMA contraction, bit-exact against the sequential accumulator.
+
+### `pub fn sample_at(index: u64, seed: u64, dimension: u32) -> f32`
+
+Scrambled Sobol sample in `[0, 1)` for `index`, `seed` and `dimension`.
+
+### `pub fn split_jobs(total: u64, workers: u32, chunk: u64) -> Vec<JobRange>`
+
+Builds the canonical partition of `[0, total)` for `workers` and `chunk`.
+
+### `pub fn split_jobs_into(mut out: Vec<JobRange>, total: u64, workers: u32, chunk: u64) requires chunk > 0u64 && workers > 0u32`
+
+Writes the canonical partition of `[0, total)` into an existing buffer,
+without allocating. Produces at most `min(workers, chunk_count(total, chunk))`
+non-empty ranges in strictly ascending order.

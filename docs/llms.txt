@@ -219,11 +219,11 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `asset_peak` | 1 | [llms-full/asset_peak.md](llms-full/asset_peak.md) |
 | `bindings.basisu` | 4 | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) |
 | `bindings.draco` | 3 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
-| `blood3d.animation` | 55 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
+| `blood3d.animation` | 139 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
 | `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
-| `blood3d.bench` | 23 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
+| `blood3d.bench` | 26 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
-| `blood3d.core` | 80 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
+| `blood3d.core` | 125 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.debug` | 50 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
 | `blood3d.geometry` | 232 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
 | `blood3d.host.native` | 7 | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) |
@@ -236,20 +236,20 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
 | `blood3d.loaders.gltf` | 134 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
-| `blood3d.loaders.textures` | 42 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
+| `blood3d.loaders.textures` | 73 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 95 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
 | `blood3d.pick` | 24 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 173 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
-| `blood3d.render.cpu` | 405 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
+| `blood3d.render.cpu` | 445 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
 | `blood3d.render.gpu` | 110 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.render.post` | 103 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
 | `blood3d.resource` | 107 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
-| `blood3d.scene` | 371 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
+| `blood3d.scene` | 384 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
 | `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
-| `blood3d.video` | 44 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d.video` | 157 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
 | `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
 | `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
@@ -269,4 +269,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 2473 items `pub` documentados en 52 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 2802 items `pub` documentados en 52 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

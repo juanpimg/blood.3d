@@ -80,11 +80,11 @@ Conservative v1 capability declaration for `backend`.
 
 ### `pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape`
 
-The roadmap's `Renderer.Cpu` layer: the...
+The roadmap's...
 
 ### `pub layer blood3d.render.Renderer.CpuHdr(): blood3d.render.Renderer, CpuHdrTape`
 
-Linear HDR CPU backend over
+Linear HDR CPU backend
 
 ## `pkg/blood3d/render/error.blood`
 

@@ -3,36 +3,36 @@ namespace blood3d.render.cpu
 /// Bytes per RGBA8 pixel.
 const RGBA_BYTES: u64 = 4u64
 
-/// Bytes per f32 depth sample.
+/// Bytes per f32 depth...
 const DEPTH_BYTES: u64 = 4u64
 
-/// True when `width` x `height` is a...
+/// True when `width` x...
 priv fn extent_ok(width: u32, height: u32) -> bool {
     if width == 0u32 || height == 0u32 { return false }
     width <= blood3d.render.MAX_TARGET_DIM && height <= blood3d.render.MAX_TARGET_DIM
 }
 
-/// Tightly packed RGBA8 color attachment,
+/// Tightly packed RGBA8...
 pub struct ColorBuffer {
     priv width: u32,
     priv height: u32,
     priv pixels: Vec<u8>,
 }
 
-/// Tightly packed f32 depth attachment in [0,
+/// Tightly packed f32...
 pub struct DepthBuffer {
     priv width: u32,
     priv height: u32,
     priv values: Vec<f32>,
 }
 
-/// CPU render target: color and depth...
+/// CPU render target:...
 pub struct Framebuffer {
     priv color: ColorBuffer,
     priv depth: DepthBuffer,
 }
 
-/// Allocates a zeroed color buffer,
+/// Allocates a zeroed...
 pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -47,16 +47,16 @@ pub fn ColorBuffer.width(c: ColorBuffer) -> u32 { c.width }
 /// Height in pixels.
 pub fn ColorBuffer.height(c: ColorBuffer) -> u32 { c.height }
 
-/// Bytes of the pixel plane, `w * h * 4`.
+/// Bytes of the pixel plane,
 pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
 
-/// The pixels, row-major, tightly packed.
+/// The pixels,
 pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
-/// Mutable view of the pixels,
+/// Mutable view of the...
 pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
-/// Fills the whole plane with a linear...
+/// Fills the whole plane...
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     let px = encode_rgba8(rgba)
     let n = c.pixels.len()
@@ -80,7 +80,7 @@ pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     }
 }
 
-/// Allocates a depth buffer cleared to 1.0,
+/// Allocates a depth...
 pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -95,7 +95,7 @@ pub fn DepthBuffer.width(d: DepthBuffer) -> u32 { d.width }
 /// Height in pixels.
 pub fn DepthBuffer.height(d: DepthBuffer) -> u32 { d.height }
 
-/// Bytes of the depth plane, `w * h * 4`.
+/// Bytes of the depth plane,
 pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
     d.values.len() * DEPTH_BYTES
 }
@@ -103,16 +103,16 @@ pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
 /// The depth samples,
 pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
 
-/// Mutable view of the depth samples,
+/// Mutable view of the...
 pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32] { d.values.view_of_mut() }
 
-/// Fills the whole plane with `value`,
+/// Fills the whole plane...
 pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
     requires value >= 0.0f32 && value <= 1.0f32 {
     std.slice.fill(mut d.values.view_of_mut(), value)
 }
 
-/// Allocates a color+depth target,
+/// Allocates a...
 pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -123,7 +123,7 @@ pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.r
     }
 }
 
-/// Allocates the framebuffer described by...
+/// Allocates the...
 pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget)
     -> Framebuffer fails { blood3d.render.RenderError } {
     if !t.is_valid() {
@@ -141,27 +141,27 @@ pub fn Framebuffer.width(f: Framebuffer) -> u32 { f.color.width }
 /// Height in pixels.
 pub fn Framebuffer.height(f: Framebuffer) -> u32 { f.color.height }
 
-/// Pixel bytes only: `w*h*4` (color) +...
+/// Pixel bytes only:...
 pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64 {
     f.color.bytes() + f.depth.bytes()
 }
 
-/// `std.mem.size_of<Framebuffer>()`: the...
+/// `std.mem.size_of<Frameb...
 pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
 
-/// The color plane, row-major RGBA8.
+/// The color plane,
 pub fn Framebuffer.pixels(f: Framebuffer) -> [u8] { f.color.pixels.view_of() }
 
-/// Mutable view of the color plane,
+/// Mutable view of the...
 pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8] { f.color.pixels_mut() }
 
-/// The depth plane, row-major f32.
+/// The depth plane,
 pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
 
-/// Mutable view of the depth plane,
+/// Mutable view of the...
 pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32] { f.depth.values_mut() }
 
-/// Clears both planes: the color is...
+/// Clears both planes:...
 pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
     requires depth >= 0.0f32 && depth <= 1.0f32 {
     f.color.clear(rgba)
@@ -181,7 +181,7 @@ pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mu
     at
 }
 
-/// Linear HDR framebuffer driven by a v2...
+/// Linear HDR framebuffer...
 pub struct HdrFramebuffer {
     priv width: u32,
     priv height: u32,
@@ -191,7 +191,7 @@ pub struct HdrFramebuffer {
     priv velocity: Vec<f32>,
 }
 
-/// Allocates an `HdrFramebuffer` for `t`,
+/// Allocates an...
 pub fn HdrFramebuffer.from_frame_target(t: blood3d.render.FrameTarget)
     -> HdrFramebuffer fails { blood3d.render.RenderError } {
     if !t.validate() {
@@ -221,28 +221,28 @@ pub fn HdrFramebuffer.width(f: HdrFramebuffer) -> u32 { f.width }
 /// Height in pixels.
 pub fn HdrFramebuffer.height(f: HdrFramebuffer) -> u32 { f.height }
 
-/// Primary color attachment format from...
+/// Primary color...
 pub fn HdrFramebuffer.format(f: HdrFramebuffer) -> blood3d.render.TargetFormat { f.format }
 
-/// Row-major linear RGBA f32 values...
+/// Row-major linear RGBA...
 pub fn HdrFramebuffer.color_data(f: HdrFramebuffer) -> [f32] { f.color.view_of() }
 
-/// Mutable view of the linear RGBA f32...
+/// Mutable view of the...
 pub fn HdrFramebuffer.color_data_mut(mut f: HdrFramebuffer) -> [f32] { f.color.view_of_mut() }
 
 /// Linear ZO depth values,
 pub fn HdrFramebuffer.depth_data(f: HdrFramebuffer) -> [f32] { f.depth.view_of() }
 
-/// Mutable view of the depth plane.
+/// Mutable view of the...
 pub fn HdrFramebuffer.depth_data_mut(mut f: HdrFramebuffer) -> [f32] { f.depth.view_of_mut() }
 
 /// Interleaved `(vx,
 pub fn HdrFramebuffer.velocity_data(f: HdrFramebuffer) -> [f32] { f.velocity.view_of() }
 
-/// Mutable view of the velocity plane.
+/// Mutable view of the...
 pub fn HdrFramebuffer.velocity_data_mut(mut f: HdrFramebuffer) -> [f32] { f.velocity.view_of_mut() }
 
-/// Clears the color plane to linear...
+/// Clears the color plane...
 pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
     requires depth >= 0.0f32 && depth <= 1.0f32 {
     let i = 0u64
@@ -253,7 +253,7 @@ pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
     if f.depth.len() > 0u64 { std.slice.fill(mut f.depth.view_of_mut(), depth) }
 }
 
-/// Writes linear RGBA `c` at `(x,
+/// Writes linear RGBA `c`...
 pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4]) {
     if x >= f.width || y >= f.height { return }
     let at = (y.to_u64() * f.width.to_u64() + x.to_u64()) * 4u64
@@ -272,7 +272,7 @@ pub fn HdrFramebuffer.get_clamped(f: HdrFramebuffer, x: i32, y: i32) -> [f32; 4]
     [f.color[at], f.color[at + 1u64], f.color[at + 2u64], f.color[at + 3u64]]
 }
 
-/// Encodes a validated `rect` of the...
+/// Encodes a validated...
 pub fn HdrFramebuffer.read_pixels_srgb8(f: HdrFramebuffer, rect: blood3d.render.ReadRect) -> Vec<u8> {
     let out = Vec.with_capacity<u8>(rect.byte_count())
     let y = 0u64

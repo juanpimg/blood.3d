@@ -1,0 +1,153 @@
+namespace blood3d.animation
+
+test "l9 camera: orbit rig is deterministic and keeps radius" {
+    let rig = CameraRig {
+        kind: .Orbit { target: math.Vec3.ZERO, radius: 5.0f32,
+                       yaw0: 0.0f32, yaw1: std.f32.PI,
+                       pitch0: 0.0f32, pitch1: 0.25f32 },
+        fov_y: 0.9f32, focus_start: 5.0f32, focus_end: 5.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    let bases: Vec<CameraRig> = Vec.new()
+    let p = CameraPose.default()
+    evaluate_camera_rig(rig, 0.0f32, bases.view_of(), mut p)
+    assert std.f32.abs(math.Vec3.sub(p.eye, math.Vec3.ZERO).length() - 5.0f32) < 0.0001f32
+    assert std.f32.abs(p.eye.x) < 0.0001f32
+    assert std.f32.abs(p.eye.z - 5.0f32) < 0.0001f32
+    evaluate_camera_rig(rig, 1.0f32, bases.view_of(), mut p)
+    assert std.f32.abs(p.eye.z + 5.0f32 * std.f32.cos(0.25f32)) < 0.0001f32
+    assert std.f32.abs(p.eye.y - 5.0f32 * std.f32.sin(0.25f32)) < 0.0001f32
+    assert std.f32.abs(p.focus_distance - 5.0f32) < 0.0001f32
+}
+
+test "l9 camera: dolly and crane apply easing and arc height" {
+    let dolly = CameraRig {
+        kind: .Dolly { start: math.Vec3.new(0.0f32, 1.0f32, 10.0f32),
+                       end: math.Vec3.new(0.0f32, 1.0f32, 2.0f32),
+                       target: math.Vec3.ZERO },
+        fov_y: 0.8f32, focus_start: 10.0f32, focus_end: 2.0f32,
+        aperture: 4.0f32, easing: .EaseInQuad,
+    }
+    let bases: Vec<CameraRig> = Vec.new()
+    let p = CameraPose.default()
+    evaluate_camera_rig(dolly, 0.5f32, bases.view_of(), mut p)
+    assert std.f32.abs(p.eye.z - 8.0f32) < 0.0001f32
+    assert std.f32.abs(p.focus_distance - 8.0f32) < 0.0001f32
+    let crane = CameraRig {
+        kind: .Crane { start: math.Vec3.new(0.0f32, 1.0f32, 6.0f32),
+                       end: math.Vec3.new(4.0f32, 1.0f32, 6.0f32),
+                       target: math.Vec3.ZERO, arc_height: 2.0f32 },
+        fov_y: 0.8f32, focus_start: 6.0f32, focus_end: 6.0f32,
+        aperture: 2.0f32, easing: .Linear,
+    }
+    evaluate_camera_rig(crane, 0.5f32, bases.view_of(), mut p)
+    assert std.f32.abs(p.eye.x - 2.0f32) < 0.0001f32
+    assert std.f32.abs(p.eye.y - 3.0f32) < 0.0001f32
+}
+
+test "l9 camera: follow and look-at rigs track their targets" {
+    let bases: Vec<CameraRig> = Vec.new()
+    let p = CameraPose.default()
+    let follow = CameraRig {
+        kind: .Follow { target: math.Vec3.new(1.0f32, 0.0f32, 0.0f32),
+                        offset: math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+                        lead: math.Vec3.new(1.0f32, 1.0f32, 0.0f32),
+                        distance: 4.0f32, height: 2.0f32 },
+        fov_y: 0.9f32, focus_start: 4.0f32, focus_end: 4.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    evaluate_camera_rig(follow, 0.0f32, bases.view_of(), mut p)
+    assert std.f32.abs(p.target.x - 2.0f32) < 0.0001f32
+    assert std.f32.abs(p.eye.z - 4.0f32) < 0.0001f32
+    assert std.f32.abs(p.eye.y - 3.0f32) < 0.0001f32
+    let v = p.view_matrix()
+    assert v.is_finite()
+}
+
+test "l9 camera: handheld noise is seeded, bounded and bit-exact" {
+    let base = CameraRig {
+        kind: .LookAt { eye: math.Vec3.new(0.0f32, 1.0f32, 5.0f32),
+                        target: math.Vec3.ZERO },
+        fov_y: 0.9f32, focus_start: 5.0f32, focus_end: 5.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    let bases = [base]
+    let handheld = CameraRig {
+        kind: .Handheld { base: 0u32, seed: 20261225u64,
+                          amplitude: 0.05f32, frequency: 4.0f32 },
+        fov_y: 0.9f32, focus_start: 5.0f32, focus_end: 5.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    let p0 = CameraPose.default()
+    let p1 = CameraPose.default()
+    evaluate_camera_rig(handheld, 0.37f32, bases, mut p0)
+    evaluate_camera_rig(handheld, 0.37f32, bases, mut p1)
+    assert p0.eye == p1.eye
+    assert p0.target == p1.target
+    assert math.Vec3.sub(p0.eye, base_eye()).length() < 0.2f32
+    let n = seeded_noise(20261225u64, 0u64, 3u64)
+    assert n >= -1.0f32 && n <= 1.0f32
+    assert seeded_noise(20261225u64, 0u64, 3u64) == n
+}
+
+priv fn base_eye() -> math.Vec3 { math.Vec3.new(0.0f32, 1.0f32, 5.0f32) }
+
+test "l9 camera: shot timeline blends focus, aperture and crossfade" {
+    let rig0 = CameraRig {
+        kind: .LookAt { eye: math.Vec3.new(0.0f32, 1.0f32, 5.0f32),
+                        target: math.Vec3.ZERO },
+        fov_y: 0.9f32, focus_start: 5.0f32, focus_end: 5.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    let rig1 = CameraRig {
+        kind: .LookAt { eye: math.Vec3.new(2.0f32, 2.0f32, 3.0f32),
+                        target: math.Vec3.ZERO },
+        fov_y: 0.6f32, focus_start: 4.0f32, focus_end: 2.0f32,
+        aperture: 1.4f32, easing: .Linear,
+    }
+    let bases = [rig0, rig1]
+    let shot0 = CameraShot {
+        rig: rig0, duration: 2.0f32, start_time: 0.0f32,
+        easing: .Linear, transition: 0.0f32,
+        focus_near: 5.0f32, focus_far: 5.0f32,
+        aperture_start: 2.8f32, aperture_end: 2.8f32,
+    }
+    let shot1 = CameraShot {
+        rig: rig1, duration: 2.0f32, start_time: 2.0f32,
+        easing: .SmoothStep, transition: 0.5f32,
+        focus_near: 4.0f32, focus_far: 2.0f32,
+        aperture_start: 1.4f32, aperture_end: 1.4f32,
+    }
+    let tl = CameraTimeline.new(2u64)
+    let _ = CameraTimeline.push(mut tl, shot0)
+    let _ = CameraTimeline.push(mut tl, shot1)
+    let p = CameraPose.default()
+    CameraTimeline.advance(mut tl, 2.25f32)
+    assert evaluate_timeline(tl, bases, mut p)
+    assert std.f32.abs(p.eye.z - 4.0f32) < 0.0001f32
+    assert std.f32.abs(p.focus_distance - 4.375f32) < 0.0001f32
+    assert std.f32.abs(p.aperture - 2.1f32) < 0.0001f32
+    CameraTimeline.advance(mut tl, 0.25f32)
+    assert evaluate_timeline(tl, bases, mut p)
+    assert std.f32.abs(p.eye.x - 2.0f32) < 0.0001f32
+    assert std.f32.abs(p.fov_y - 0.6f32) < 0.0001f32
+}
+
+test "l9 camera: evaluation allocates zero bytes" {
+    let rig = CameraRig {
+        kind: .Orbit { target: math.Vec3.ZERO, radius: 3.0f32,
+                       yaw0: 0.0f32, yaw1: 1.0f32, pitch0: 0.0f32, pitch1: 0.0f32 },
+        fov_y: 0.9f32, focus_start: 3.0f32, focus_end: 3.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+    let bases: Vec<CameraRig> = Vec.new()
+    assert alloc_free_camera(rig, bases.view_of()) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_camera(rig: CameraRig, bases: [CameraRig]) -> f32 {
+    let p = CameraPose.default()
+    evaluate_camera_rig(rig, 0.25f32, bases, mut p)
+    let _ = seeded_smooth_noise(7u64, 1u64, 0.25f32)
+    p.eye.x + p.focus_distance
+}

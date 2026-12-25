@@ -1,46 +1,46 @@
 namespace blood3d.render.cpu
 
-/// How a sampler resolves a UV outside `[0,
+/// How a sampler resolves...
 @derive(Copy, Eq, Show)
 pub enum WrapMode {
     /// Tile: `u - floor(u)`.
     Repeat
     /// Clamp to the edge texel.
     ClampToEdge
-/// Tile with the odd periods mirrored: `1...
+/// Tile with the odd...
     MirroredRepeat
 }
 
-/// How a sampler reads one texel of the...
+/// How a sampler reads...
 @derive(Copy, Eq, Show)
 pub enum FilterMode {
-    /// The texel under the sample point.
+/// The texel under the...
     Nearest
-/// The bilinear blend of the four texels...
+/// The bilinear blend of...
     Linear
 }
 
-/// The full sampler state of one draw:...
+/// The full sampler state...
 @derive(Copy, Eq, Show)
 pub struct SamplerState {
     /// Horizontal wrap.
     pub wrap_u: WrapMode = WrapMode.Repeat
     /// Vertical wrap.
     pub wrap_v: WrapMode = WrapMode.Repeat
-/// Filter used when the sample is...
+/// Filter used when the...
     pub mag_filter: FilterMode = FilterMode.Linear
-/// Filter used inside a mip level when...
+/// Filter used inside a...
     pub min_filter: FilterMode = FilterMode.Linear
-/// Level selection: `false` always...
+/// Level selection:...
     pub mip_filter: bool = false
-/// The level `mip_filter` picks when it...
+/// The level `mip_filter`...
     pub lod: f32 = 0.0
 }
 
-/// The default sampler: repeat,
+/// The default sampler:...
 pub fn SamplerState.linear() -> SamplerState { SamplerState {} }
 
-/// Nearest sampling with repeat,
+/// Nearest sampling with...
 pub fn SamplerState.nearest() -> SamplerState {
     SamplerState {
         wrap_u: WrapMode.Repeat
@@ -52,7 +52,7 @@ pub fn SamplerState.nearest() -> SamplerState {
     }
 }
 
-/// Byte offset of mip `level` inside a...
+/// Byte offset of mip...
 pub fn level_offset(desc: blood3d.resource.TextureDesc, level: u32) -> u64 {
     let bpp = desc.format.bytes_per_pixel().to_u64()
     let at = 0u64
@@ -66,17 +66,17 @@ pub fn level_offset(desc: blood3d.resource.TextureDesc, level: u32) -> u64 {
     at
 }
 
-/// Width of mip `level`, never below 1.
+/// Width of mip `level`,
 pub fn level_width(desc: blood3d.resource.TextureDesc, level: u32) -> u32 {
     level_size(desc.width, level)
 }
 
-/// Height of mip `level`, never below 1.
+/// Height of mip `level`,
 pub fn level_height(desc: blood3d.resource.TextureDesc, level: u32) -> u32 {
     level_size(desc.height, level)
 }
 
-/// One axis of `base` halved `level` times,
+/// One axis of `base`...
 priv fn level_size(base: u32, level: u32) -> u32 {
     let size = base
     let i = 0u32
@@ -88,7 +88,7 @@ priv fn level_size(base: u32, level: u32) -> u32 {
     if size == 0u32 { 1u32 } else { size }
 }
 
-/// Wraps one normalized coordinate into `[0,
+/// Wraps one normalized...
 pub fn wrap_coord(u: f32, mode: WrapMode) -> f32 {
     if !std.f32.is_finite(u) { return 0.0f32 }
     match mode {
@@ -106,13 +106,20 @@ pub fn wrap_coord(u: f32, mode: WrapMode) -> f32 {
     }
 }
 
-/// Decodes texel `at` of `bytes` to...
+/// Decodes texel `at` of
 pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat) -> [f32; 4] {
+    decode_texel_ex(bytes, at, format, format.is_srgb())
+}
+
+/// Decodes texel `at` of...
+/// `texture_srgb` for...
+/// `TextureDesc` layouts
+pub fn decode_texel_ex(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4] {
     match format {
         .Rgba8Unorm => [
-            bytes[at].to_f32() / 255.0f32,
-            bytes[at + 1u64].to_f32() / 255.0f32,
-            bytes[at + 2u64].to_f32() / 255.0f32,
+            if texture_srgb { srgb_decode_u8(bytes[at]) } else { bytes[at].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 1u64]) } else { bytes[at + 1u64].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 2u64]) } else { bytes[at + 2u64].to_f32() / 255.0f32 }
             bytes[at + 3u64].to_f32() / 255.0f32,
         ]
         .Rgba8UnormSrgb => [
@@ -122,20 +129,33 @@ pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat
             bytes[at + 3u64].to_f32() / 255.0f32,
         ]
         .R8Unorm => {
-            let r = bytes[at].to_f32() / 255.0f32
+            let v = bytes[at]
+            let r = if texture_srgb { srgb_decode_u8(v) } else { v.to_f32() / 255.0f32 }
             [r, r, r, 1.0f32]
         }
         .Rg8Unorm => [
-            bytes[at].to_f32() / 255.0f32,
-            bytes[at + 1u64].to_f32() / 255.0f32,
-            0.0f32,
+            if texture_srgb { srgb_decode_u8(bytes[at]) } else { bytes[at].to_f32() / 255.0f32 }
+            if texture_srgb { srgb_decode_u8(bytes[at + 1u64]) } else { bytes[at + 1u64].to_f32() / 255.0f32 }
+            0.0f32
             1.0f32,
+        ]
+        .Rgba16Float => [
+            decode_f16(le16(bytes, at))
+            decode_f16(le16(bytes, at + 2u64))
+            decode_f16(le16(bytes, at + 4u64))
+            decode_f16(le16(bytes, at + 6u64))
+        ]
+        .Rgba32Float => [
+            std.f32.from_bits(le32(bytes, at))
+            std.f32.from_bits(le32(bytes, at + 4u64))
+            std.f32.from_bits(le32(bytes, at + 8u64))
+            std.f32.from_bits(le32(bytes, at + 12u64))
         ]
         _ => [0.0f32, 0.0f32, 0.0f32, 0.0f32],
     }
 }
 
-/// Texel column of the wrapped coordinate...
+/// Texel column of the...
 pub fn texel_coord(s: f32, size: u32) -> u32 {
     if size == 0u32 { return 0u32 }
     let f = std.f32.floor(s * size.to_f32())
@@ -144,21 +164,31 @@ pub fn texel_coord(s: f32, size: u32) -> u32 {
     f.to_u32()
 }
 
-/// Samples `tex` at normalized `(u,
+/// Samples `tex` at...
 pub fn sample(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     let desc = tex.desc()
     let bytes = tex.bytes()
     return sample_bytes(bytes, desc, state, u, v)
 }
 
-/// Samples a concatenated mip plane...
+/// Samples a concatenated...
 pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bytes_ex(bytes, desc, state, u, v, desc.format.is_srgb())
+}
+
+/// Samples a concatenated mip
+pub fn sample_bytes_ex(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
+    sample_bytes_at(bytes, 0u64, desc, state, u, v, texture_srgb)
+}
+
+/// Samples a concatenated mip
+priv fn sample_bytes_at(bytes: [u8], origin: u64, desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
     let level = if state.mip_filter { select_level(desc, state.lod) } else { 0u32 }
     let filter = if state.mip_filter { state.min_filter } else { state.mag_filter }
     // Resolve the mip offset, dimensions and bytes per pixel once per sample:
     // the four bilinear reads then share the same base instead of each walking
     // the level-offset loop again.
-    let base = level_offset(desc, level)
+    let base = origin + level_offset(desc, level)
     let w = level_width(desc, level)
     let h = level_height(desc, level)
     let bpp = desc.format.bytes_per_pixel().to_u64()
@@ -168,13 +198,13 @@ pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: Samp
             let sv = wrap_coord(v, state.wrap_v)
             let x = texel_coord(su, w)
             let y = texel_coord(sv, h)
-            decode_texel(bytes, texel_at(base, w, bpp, x, y), desc.format)
+            decode_texel_ex(bytes, texel_at(base, w, bpp, x, y), desc.format, texture_srgb)
         }
-        .Linear => sample_bilinear(bytes, desc.format, base, w, h, bpp, state, u, v)
+        .Linear => sample_bilinear_ex(bytes, desc.format, base, w, h, bpp, state, u, v, texture_srgb)
     }
 }
 
-/// The mip level `lod` selects: nearest...
+/// The mip level `lod`...
 pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32 {
     if !std.f32.is_finite(lod) { return 0u32 }
     if lod <= 0.0f32 { return 0u32 }
@@ -184,18 +214,23 @@ pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32 {
     rounded.to_u32()
 }
 
-/// Byte offset of the texel `(x,
+/// Byte offset of the...
 priv fn texel_at(base: u64, w: u32, bpp: u64, x: u32, y: u32) -> u64 {
     base + (y.to_u64() * w.to_u64() + x.to_u64()) * bpp
 }
 
-/// Byte offset of the texel `(x,
+/// Byte offset of the...
 priv fn level_texel(desc: blood3d.resource.TextureDesc, level: u32, x: u32, y: u32) -> u64 {
     texel_at(level_offset(desc, level), level_width(desc, level), desc.format.bytes_per_pixel().to_u64(), x, y)
 }
 
-/// Bilinear sample of the level whose base,
+/// Bilinear sample of the...
 priv fn sample_bilinear(bytes: [u8], format: blood3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bilinear_ex(bytes, format, base, w, h, bpp, state, u, v, format.is_srgb())
+}
+
+/// Bilinear sample with an
+priv fn sample_bilinear_ex(bytes: [u8], format: blood3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
     // Sample points sit at texel centers: subtract half a texel so `u = 0`
     // lands on the center of the first texel.
     let su = wrap_coord(u, state.wrap_u) * w.to_f32() - 0.5f32
@@ -209,10 +244,10 @@ priv fn sample_bilinear(bytes: [u8], format: blood3d.resource.TextureFormat, bas
     let y0 = wrap_texel(y0f, h, state.wrap_v)
     let y1 = wrap_texel(y0f + 1.0f32, h, state.wrap_v)
     let row_w = w.to_u64()
-    let a = decode_texel(bytes, base + (y0.to_u64() * row_w + x0.to_u64()) * bpp, format)
-    let b = decode_texel(bytes, base + (y0.to_u64() * row_w + x1.to_u64()) * bpp, format)
-    let c = decode_texel(bytes, base + (y1.to_u64() * row_w + x0.to_u64()) * bpp, format)
-    let d = decode_texel(bytes, base + (y1.to_u64() * row_w + x1.to_u64()) * bpp, format)
+    let a = decode_texel_ex(bytes, base + (y0.to_u64() * row_w + x0.to_u64()) * bpp, format, texture_srgb)
+    let b = decode_texel_ex(bytes, base + (y0.to_u64() * row_w + x1.to_u64()) * bpp, format, texture_srgb)
+    let c = decode_texel_ex(bytes, base + (y1.to_u64() * row_w + x0.to_u64()) * bpp, format, texture_srgb)
+    let d = decode_texel_ex(bytes, base + (y1.to_u64() * row_w + x1.to_u64()) * bpp, format, texture_srgb)
     let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
     let i = 0u64
     while i < 4u64 {
@@ -224,7 +259,7 @@ priv fn sample_bilinear(bytes: [u8], format: blood3d.resource.TextureFormat, bas
     out
 }
 
-/// Wraps a texel index that may be out of...
+/// Wraps a texel index...
 priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
     if size == 0u32 { return 0u32 }
     let n = size.to_i64()
@@ -246,11 +281,20 @@ priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
     }
 }
 
-/// Generates the mip chain of `desc` from...
+/// Generates the mip...
+/// for sRGB textures and...
 pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32 {
+    generate_mips_ex(mut bytes, desc, desc.format.is_srgb())
+}
+
+/// Generates the mip chain of
+/// so an sRGB view of an
+/// sRGB codes back and a
+pub fn generate_mips_ex(mut bytes: [u8], desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> u32 {
     let bpp = desc.format.bytes_per_pixel()
-    if bpp != 4u32 && bpp != 1u32 && bpp != 2u32 { return 0u32 }
-    if desc.mip_levels <= 1u32 { return 0u32 }
+    if bpp != 4u32 && bpp != 1u32 && bpp != 2u32 && bpp != 8u32 && bpp != 16u32 { return 0u32 }
+    if desc.mip_levels <= 1u32 || !desc.validate() || bytes.len() < desc.byte_size() { return 0u32 }
+    let srgb = texture_srgb && bpp <= 4u32
     let bpp64 = bpp.to_u64()
     let filled = 0u32
     let level = 1u32
@@ -277,14 +321,52 @@ pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32
                 let at2 = src_base + sy1.to_u64() * src_stride + sx.to_u64() * bpp64
                 let at3 = src_base + sy1.to_u64() * src_stride + sx1.to_u64() * bpp64
                 let dst = dst_base + ty.to_u64() * dst_stride + tx.to_u64() * bpp64
-                let c = 0u32
-                while c < bpp {
-                    let sum = bytes[at0 + c.to_u64()].to_u32()
-                        + bytes[at1 + c.to_u64()].to_u32()
-                        + bytes[at2 + c.to_u64()].to_u32()
-                        + bytes[at3 + c.to_u64()].to_u32()
-                    bytes[dst + c.to_u64()] = ((sum + 2u32) / 4u32).to_u8()
-                    c += 1u32
+                if bpp == 16u32 {
+                    let c = 0u64
+                    while c < 16u64 {
+                        let sum = std.f32.from_bits(le32(bytes, at0 + c))
+                            + std.f32.from_bits(le32(bytes, at1 + c))
+                            + std.f32.from_bits(le32(bytes, at2 + c))
+                            + std.f32.from_bits(le32(bytes, at3 + c))
+                        let bits = (sum * 0.25f32).to_bits()
+                        bytes[dst + c] = (bits & 0xFFu32).to_u8()
+                        bytes[dst + c + 1u64] = ((bits >> 8u32) & 0xFFu32).to_u8()
+                        bytes[dst + c + 2u64] = ((bits >> 16u32) & 0xFFu32).to_u8()
+                        bytes[dst + c + 3u64] = ((bits >> 24u32) & 0xFFu32).to_u8()
+                        c += 4u64
+                    }
+                } else if bpp == 8u32 {
+                    let c = 0u64
+                    while c < 8u64 {
+                        let sum = decode_f16(le16(bytes, at0 + c))
+                            + decode_f16(le16(bytes, at1 + c))
+                            + decode_f16(le16(bytes, at2 + c))
+                            + decode_f16(le16(bytes, at3 + c))
+                        let h = encode_f16(sum * 0.25f32)
+                        bytes[dst + c] = (h & 0xFFu16).to_u8()
+                        bytes[dst + c + 1u64] = (h >> 8u16).to_u8()
+                        c += 2u64
+                    }
+                } else {
+                    let c = 0u32
+                    while c < bpp {
+                        // sRGB channels (RGB of a 4-channel map, or R/RG) are
+                        // decoded to linear before averaging and re-encoded, so
+                        // mips of sRGB textures match linear-space filtering.
+                        let is_color = srgb && !(bpp == 4u32 && c == 3u32)
+                        let sum = 0.0f32
+                        let k = 0u64
+                        while k < 4u64 {
+                            let at = if k == 0u64 { at0 } else if k == 1u64 { at1 } else if k == 2u64 { at2 } else { at3 }
+                            let code = bytes[at + c.to_u64()]
+                            sum += if is_color { srgb_decode_u8(code) } else { code.to_f32() }
+                            k += 1u64
+                        }
+                        let avg = sum * 0.25f32
+                        let code = if is_color { srgb_encode_u8(avg) } else { linear_u8(avg / 255.0f32) }
+                        bytes[dst + c.to_u64()] = code
+                        c += 1u32
+                    }
                 }
                 tx += 1u32
             }
@@ -294,4 +376,684 @@ pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32
         level += 1u32
     }
     filled
+}
+
+/// Little-endian `u16` read.
+pub fn le16(bytes: [u8], at: u64) -> u16 {
+    bytes[at].to_u16() | (bytes[at + 1u64].to_u16() << 8u16)
+}
+
+/// Little-endian `u32` read.
+pub fn le32(bytes: [u8], at: u64) -> u32 {
+    bytes[at].to_u32()
+        | (bytes[at + 1u64].to_u32() << 8u32)
+        | (bytes[at + 2u64].to_u32() << 16u32)
+        | (bytes[at + 3u64].to_u32() << 24u32)
+}
+
+/// Little-endian 48-bit...
+pub fn le48(bytes: [u8], at: u64) -> u64 {
+    le32(bytes, at).to_u64() | (le16(bytes, at + 4u64).to_u64() << 32u64)
+}
+
+/// Little-endian `u64` read.
+pub fn le64(bytes: [u8], at: u64) -> u64 {
+    le32(bytes, at).to_u64() | (le32(bytes, at + 4u64).to_u64() << 32u64)
+}
+
+/// Converts an IEEE-754...
+pub fn decode_f16(h: u16) -> f32 {
+    let hv = h.to_u32()
+    let sign = (hv & 0x8000u32) << 16u32
+    let exp = (hv >> 10u32) & 0x1Fu32
+    let mant = hv & 0x03FFu32
+    if exp == 0u32 {
+        if mant == 0u32 { return std.f32.from_bits(sign) }
+        let m = mant
+        let e = 0i32
+        while (m & 0x0400u32) == 0u32 {
+            m = m << 1u32
+            e -= 1i32
+        }
+        let masked = m & 0x03FFu32
+        let f_exp = (127i32 - 14i32 + e).to_u32() << 23u32
+        std.f32.from_bits(sign | f_exp | (masked << 13u32))
+    } else if exp == 31u32 {
+        let h_mant = if mant != 0u32 { 0x00400000u32 } else { 0u32 }
+        std.f32.from_bits(sign | 0x7F800000u32 | h_mant)
+    } else {
+        let f_exp = ((exp.to_i32() - 15i32 + 127i32).to_u32()) << 23u32
+        std.f32.from_bits(sign | f_exp | (mant << 13u32))
+    }
+}
+
+/// Converts a finite `f32` to
+pub fn encode_f16(v: f32) -> u16 {
+    let bits = v.to_bits()
+    let sign = (bits >> 16u32) & 0x8000u32
+    let exp = ((bits >> 23u32) & 0xFFu32).to_i32() - 127i32
+    let mant = bits & 0x007FFFFFu32
+    if exp == 128i32 {
+        let h_mant = if mant != 0u32 { 0x0200u32 } else { 0u32 }
+        return (sign | 0x7C00u32 | h_mant).to_u16()
+    }
+    if exp > 15i32 { return (sign | 0x7C00u32).to_u16() }
+    if exp > -15i32 {
+        let h_exp = (exp + 15i32).to_u32() << 10u32
+        let h_mant = (mant + 0x00001000u32) >> 13u32
+        if h_mant == 0x0400u32 { return (sign | (h_exp + 0x0400u32)).to_u16() }
+        return (sign | h_exp | h_mant).to_u16()
+    }
+    if exp >= -24i32 {
+        let full = mant | 0x00800000u32
+        let shift = (-14i32 - exp).to_u32() + 13u32
+        let h_mant = (full + (1u32 << (shift - 1u32))) >> shift
+        return (sign | h_mant).to_u16()
+    }
+    sign.to_u16()
+}
+
+/// Explicit sampling view
+/// changing the frozen
+@derive(Copy, Eq)
+pub struct TextureSampleDesc {
+/// Underlying texture...
+    pub desc: blood3d.resource.TextureDesc
+/// True when the RGB...
+    pub texture_srgb: bool
+/// Maximum anisotropic...
+    pub max_aniso: u32
+}
+
+/// Constructs a
+pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc {
+    TextureSampleDesc { desc, texture_srgb, max_aniso: MAX_ANISO_TAPS }
+}
+
+/// Samples a concatenated mip
+pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bytes_ex(bytes, view.desc, state, u, v, view.texture_srgb)
+}
+
+/// Deterministic anisotropic
+/// explicit...
+pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, view.desc, state, view.max_aniso)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    let inv_w = 1.0f32 / view.desc.width.to_f32()
+    let inv_h = 1.0f32 / view.desc.height.to_f32()
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u32
+    while i < fp.taps {
+        let f = ((i.to_f32() + 0.5f32) / fp.taps.to_f32()) - 0.5f32
+        let tu = u + f * fp.major_u * inv_w
+        let tv = v + f * fp.major_v * inv_h
+        let s = SamplerState { mip_filter: true, lod: fp.lod, ..state }
+        let px = sample_bytes_ex(bytes, view.desc, s, tu, tv, view.texture_srgb)
+        let w = weights[i.to_u64()]
+        let c = 0u64
+        while c < 4u64 {
+            out[c] += px[c] * w
+            c += 1u64
+        }
+        i += 1u32
+    }
+    out
+}
+
+/// A regular grid of
+@derive(Copy, Eq, Show)
+pub struct AtlasGrid {
+    /// Number of tile columns.
+    pub columns: u32
+    /// Number of tile rows.
+    pub rows: u32
+    /// Tile width in texels.
+    pub tile_width: u32
+    /// Tile height in texels.
+    pub tile_height: u32
+}
+
+/// Pixel rectangle `(x,
+pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32) {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return (0u32, 0u32, 0u32, 0u32)
+    }
+    (index % grid.columns * grid.tile_width, index / grid.columns * grid.tile_height, grid.tile_width, grid.tile_height)
+}
+
+/// Maps local `(u,
+/// half-texel margin in
+pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2] {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return [0.0f32, 0.0f32]
+    }
+    let col = (index % grid.columns).to_f32()
+    let row = (index / grid.columns).to_f32()
+    let su = proc_clamp01_u(u)
+    let sv = proc_clamp01_u(v)
+    let pad = if inset > 0.0f32 && inset < 0.5f32 { inset } else { 0.0f32 }
+    let lu = pad + su * (1.0f32 - 2.0f32 * pad)
+    let lv = pad + sv * (1.0f32 - 2.0f32 * pad)
+    [(col + lu) / grid.columns.to_f32(), (row + lv) / grid.rows.to_f32()]
+}
+
+priv fn proc_clamp01_u(x: f32) -> f32 {
+    if !std.f32.is_finite(x) { return 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Samples one tile of an
+pub fn sample_atlas(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4] {
+    let uv = atlas_tile_uv(grid, index, u, v, 0.0f32)
+    sample_bytes(bytes, desc, state, uv[0u64], uv[1u64])
+}
+
+/// Byte offset of `layer`
+/// full mip chains.
+pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64> {
+    if layer >= layers || !desc.validate() { return .None }
+    let per_layer = desc.byte_size()
+    if per_layer == 0u64 { return .None }
+    .Some(per_layer * layer.to_u64())
+}
+
+/// Samples `layer` of a
+/// concatenated in `bytes`.
+pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let start = array_layer_offset(desc, layers, layer)
+    let end = start ?? return [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let len = desc.byte_size()
+    if end + len > bytes.len() { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    sample_bytes_at(bytes, end, desc, state, u, v, desc.format.is_srgb())
+}
+
+/// Typed error of the pure...
+@derive(Copy, Eq, Show)
+pub enum TextureCodecError {
+/// Container or block...
+    BadHeader { offset: u64 }
+/// Compressed payload ended
+    Truncated { wanted: u64, available: u64 }
+/// Compression scheme or
+    UnsupportedFormat
+}
+
+/// Human-readable...
+pub fn TextureCodecError.describe(e: TextureCodecError) -> str {
+    match e {
+        .BadHeader { offset } => "bad compressed header at ${offset}"
+        .Truncated { wanted, available } => "compressed payload truncated: wanted ${wanted} bytes, ${available} available"
+        .UnsupportedFormat => "compression format requires an external codec or is not supported"
+    }
+}
+
+/// Compressed block formats
+@derive(Copy, Eq, Show)
+pub enum CompressedFormat {
+/// BC1 / DXT1 RGB (8...
+    Bc1
+/// BC3 / DXT5 RGBA (16...
+    Bc3
+/// BC5 / RGNM (two 8-byte...
+    Bc5
+/// ETC2 RGB (8 bytes per...
+    Etc2Rgb
+/// ETC2 RGBA8 (8 bytes...
+    Etc2Rgba
+/// ASTC (requires an...
+    Astc
+}
+
+/// One decoded KTX2 level...
+@derive(Eq)
+pub struct DecodedKtx2 {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+/// Compressed format of...
+    pub format: CompressedFormat
+/// True when the Vulkan...
+    pub srgb: bool
+/// Decoded RGBA8 pixels...
+    pub pixels: Vec<u8>
+}
+
+/// Number of texel blocks...
+priv fn block_count(dim: u32) -> u64 {
+    (dim.to_u64() + 3u64) / 4u64
+}
+
+/// Validates a compressed
+priv fn check_compressed(w: u32, h: u32, bytes_len: u64, block_bytes: u64) -> u64 fails { TextureCodecError } {
+    if w == 0u32 || h == 0u32 || w > 16384u32 || h > 16384u32 {
+        fail TextureCodecError.BadHeader { offset: 0u64 }
+    }
+    let blocks = block_count(w) * block_count(h)
+    let wanted = blocks.saturating_mul(block_bytes)
+    if bytes_len < wanted {
+        fail TextureCodecError.Truncated { wanted, available: bytes_len }
+    }
+    wanted
+}
+
+/// Expands an RGB565 code...
+priv fn rgb565(code: u16, alpha: u8) -> [u8; 4] {
+    let r = ((code >> 11u16) & 0x1Fu16).to_u32()
+    let g = ((code >> 5u16) & 0x3Fu16).to_u32()
+    let b = (code & 0x1Fu16).to_u32()
+    [((r * 255u32 + 15u32) / 31u32).to_u8(), ((g * 255u32 + 31u32) / 63u32).to_u8(), ((b * 255u32 + 15u32) / 31u32).to_u8(), alpha]
+}
+
+/// BC3/BC5 8-bit endpoint
+priv fn interp8(a0: u8, a1: u8, idx: u32, alpha_special: bool) -> u8 {
+    if idx == 0u32 {
+        a0
+    } else if idx == 1u32 {
+        a1
+    } else if a0 > a1 {
+        ((((8u32 - idx) * a0.to_u32()) + ((idx - 1u32) * a1.to_u32()) + 3u32) / 7u32).to_u8()
+    } else if alpha_special && idx >= 6u32 {
+        if idx == 6u32 { 0u8 } else { 255u8 }
+    } else {
+        let k = if idx > 6u32 { 6u32 } else { idx }
+        ((((6u32 - k) * a0.to_u32()) + ((k - 1u32) * a1.to_u32()) + 2u32) / 5u32).to_u8()
+    }
+}
+
+/// Decodes BC1,
+/// `TextureCodecError.Unsu
+pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    decode_bc_at(bytes, 0u64, bytes.len(), width, height, format)?
+}
+
+/// Decodes BC blocks from...
+priv fn decode_bc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    let block_bytes = match format {
+        .Bc1 => 8u64
+        .Bc3 => 16u64
+        .Bc5 => 16u64
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    let _ = check_compressed(width, height, len, block_bytes)?
+    let out = Vec.filled(width.to_u64() * height.to_u64() * 4u64, 0u8)
+    let bw = block_count(width)
+    let bh = block_count(height)
+    let by = 0u64
+    while by < bh {
+        let bx = 0u64
+        while bx < bw {
+            let blk = at + (by * bw + bx) * block_bytes
+            let r_blk = if format == .Bc5 || format == .Bc3 { blk + 8u64 } else { blk }
+            let c0 = le16(bytes, r_blk)
+            let c1 = le16(bytes, r_blk + 2u64)
+            let p0 = rgb565(c0, 255u8)
+            let p1 = rgb565(c1, 255u8)
+            let (p2, p3) = if c0 > c1 {
+                (
+                    [((2u32 * p0[0u64].to_u32() + p1[0u64].to_u32() + 1u32) / 3u32).to_u8(), ((2u32 * p0[1u64].to_u32() + p1[1u64].to_u32() + 1u32) / 3u32).to_u8(), ((2u32 * p0[2u64].to_u32() + p1[2u64].to_u32() + 1u32) / 3u32).to_u8(), 255u8],
+                    [((p0[0u64].to_u32() + 2u32 * p1[0u64].to_u32() + 1u32) / 3u32).to_u8(), ((p0[1u64].to_u32() + 2u32 * p1[1u64].to_u32() + 1u32) / 3u32).to_u8(), ((p0[2u64].to_u32() + 2u32 * p1[2u64].to_u32() + 1u32) / 3u32).to_u8(), 255u8]
+                )
+            } else {
+                (
+                    [((p0[0u64].to_u32() + p1[0u64].to_u32() + 1u32) / 2u32).to_u8(), ((p0[1u64].to_u32() + p1[1u64].to_u32() + 1u32) / 2u32).to_u8(), ((p0[2u64].to_u32() + p1[2u64].to_u32() + 1u32) / 2u32).to_u8(), 255u8],
+                    [0u8, 0u8, 0u8, 255u8]
+                )
+            }
+            let alpha_bits = if format == .Bc3 { le48(bytes, blk + 2u64) } else { 0u64 }
+            let red_bits = if format == .Bc5 { le48(bytes, blk + 2u64) } else { 0u64 }
+            let green_bits = if format == .Bc5 { le48(bytes, blk + 10u64) } else { 0u64 }
+            let color_blk = if format == .Bc3 { blk + 8u64 } else { blk }
+            let py = 0u64
+            while py < 4u64 {
+                let y = by * 4u64 + py
+                if y < height.to_u64() {
+                    let px = 0u64
+                    while px < 4u64 {
+                        let x = bx * 4u64 + px
+                        if x < width.to_u64() {
+                            let p = py * 4u64 + px
+                            let dst = (y * width.to_u64() + x) * 4u64
+                            let color = match format {
+                                .Bc1 | .Bc3 => {
+                                    let idx = (le32(bytes, color_blk + 4u64) >> (2u32 * p.to_u32())) & 3u32
+                                    if idx == 0u32 { p0 } else if idx == 1u32 { p1 } else if idx == 2u32 { p2 } else { p3 }
+                                }
+                                _ => [0u8, 0u8, 0u8, 255u8]
+                            }
+                            if format == .Bc3 {
+                                let ai = (alpha_bits >> (3u64 * p)) & 7u64
+                                out[dst] = color[0u64]
+                                out[dst + 1u64] = color[1u64]
+                                out[dst + 2u64] = color[2u64]
+                                out[dst + 3u64] = interp8(bytes[blk], bytes[blk + 1u64], ai.to_u32(), true)
+                            } else if format == .Bc5 {
+                                let ri = (red_bits >> (3u64 * p)) & 7u64
+                                let gi = (green_bits >> (3u64 * p)) & 7u64
+                                out[dst] = interp8(bytes[blk], bytes[blk + 1u64], ri.to_u32(), false)
+                                out[dst + 1u64] = interp8(bytes[blk + 8u64], bytes[blk + 9u64], gi.to_u32(), false)
+                                out[dst + 2u64] = 0u8
+                                out[dst + 3u64] = 255u8
+                            } else {
+                                out[dst] = color[0u64]
+                                out[dst + 1u64] = color[1u64]
+                                out[dst + 2u64] = color[2u64]
+                                out[dst + 3u64] = color[3u64]
+                            }
+                        }
+                        px += 1u64
+                    }
+                }
+                py += 1u64
+            }
+            bx += 1u64
+        }
+        by += 1u64
+    }
+    out
+}
+
+/// ETC1/ETC2 intensity
+pub const ETC_MOD: [i32; 32] = [
+    2, 8, -2, -8, 5, 17, -5, -17, 9, 29, -9, -29, 13, 42, -13, -42
+    18, 60, -18, -60, 24, 80, -24, -80, 33, 106, -33, -106, 47, 183, -47, -183
+]
+
+/// ETC2 T/H/Planar...
+pub const ETC_DIST: [i32; 8] = [3, 6, 11, 16, 23, 32, 41, 64]
+
+/// EAC alpha modifier...
+pub const EAC_MOD: [i32; 128] = [
+    -3, -6, -9, -15, 2, 5, 8, 14, -3, -7, -10, -13, 2, 6, 9, 12
+    -2, -5, -8, -13, 1, 4, 7, 12, -2, -4, -6, -13, 1, 3, 5, 12
+    -3, -6, -8, -12, 2, 5, 7, 11, -3, -7, -9, -11, 2, 6, 8, 10
+    -4, -7, -8, -11, 3, 6, 7, 10, -3, -5, -8, -11, 2, 4, 7, 10
+    -2, -6, -8, -10, 1, 5, 7, 9, -2, -5, -8, -10, 1, 4, 7, 9
+    -2, -4, -8, -10, 1, 3, 7, 9, -2, -5, -7, -10, 1, 4, 6, 9
+    -3, -4, -7, -10, 2, 3, 6, 9, -1, -2, -3, -10, 0, 1, 2, 9
+    -4, -6, -8, -9, 3, 5, 7, 8, -3, -5, -7, -9, 2, 4, 6, 8
+]
+
+/// Extracts `count` bits...
+priv fn bits64(blk: u64, shift: u64, count: u64) -> u32 {
+    ((blk >> shift) & ((1u64 << count) - 1u64)).to_u32()
+}
+
+/// Clamps an integer...
+priv fn clamp255_i(v: i32) -> u8 {
+    if v < 0i32 { 0u8 } else if v > 255i32 { 255u8 } else { v.to_u8() }
+}
+
+/// Expands a 4-bit ETC...
+priv fn ext4(v: u32) -> i32 { ((v << 4u32) | v).to_i32() }
+
+/// Expands a 5-bit ETC
+priv fn ext5(v: u32) -> i32 { ((v << 3u32) | (v >> 2u32)).to_i32() }
+
+/// Expands a 6-bit ETC2...
+priv fn ext6(v: u32) -> i32 { ((v << 2u32) | (v >> 4u32)).to_i32() }
+
+/// Expands a 7-bit ETC2...
+priv fn ext7(v: u32) -> i32 { ((v << 1u32) | (v >> 6u32)).to_i32() }
+
+/// Writes the 16 RGB
+priv fn decode_etc_rgb_block(blk: u64, mut scratch: [u8]) {
+    let flip = bits64(blk, 32u64, 1u64)
+    let diff = bits64(blk, 33u64, 1u64)
+    let r5 = 0i32
+    let g5 = 0i32
+    let b5 = 0i32
+    let r1_5 = 0i32
+    let g1_5 = 0i32
+    let b1_5 = 0i32
+    if diff == 0u32 {
+        r5 = 0i32; g5 = 0i32; b5 = 0i32; r1_5 = 0i32; g1_5 = 0i32; b1_5 = 0i32
+    } else {
+        r5 = bits64(blk, 59u64, 5u64).to_i32()
+        g5 = bits64(blk, 51u64, 5u64).to_i32()
+        b5 = bits64(blk, 43u64, 5u64).to_i32()
+        r1_5 = r5 + (bits64(blk, 56u64, 3u64).to_i32() - 4i32)
+        g1_5 = g5 + (bits64(blk, 48u64, 3u64).to_i32() - 4i32)
+        b1_5 = b5 + (bits64(blk, 40u64, 3u64).to_i32() - 4i32)
+    }
+    let mode = if diff == 0u32 {
+        0u32
+    } else if r1_5 < 0i32 || r1_5 > 31i32 {
+        1u32
+    } else if g1_5 < 0i32 || g1_5 > 31i32 {
+        2u32
+    } else if b1_5 < 0i32 || b1_5 > 31i32 {
+        3u32
+    } else {
+        0u32
+    }
+    let r0 = if diff == 0u32 { ext4(bits64(blk, 60u64, 4u64)) } else { ext5(r5.to_u32()) }
+    let g0 = if diff == 0u32 { ext4(bits64(blk, 52u64, 4u64)) } else { ext5(g5.to_u32()) }
+    let b0 = if diff == 0u32 { ext4(bits64(blk, 44u64, 4u64)) } else { ext5(b5.to_u32()) }
+    let r1 = if diff == 0u32 { ext4(bits64(blk, 56u64, 4u64)) } else { ext5(r1_5.to_u32()) }
+    let g1 = if diff == 0u32 { ext4(bits64(blk, 48u64, 4u64)) } else { ext5(g1_5.to_u32()) }
+    let b1 = if diff == 0u32 { ext4(bits64(blk, 40u64, 4u64)) } else { ext5(b1_5.to_u32()) }
+    if mode == 0u32 {
+        let t0 = bits64(blk, 37u64, 3u64).to_u64() * 4u64
+        let t1 = bits64(blk, 34u64, 3u64).to_u64() * 4u64
+        let row = 0u64
+        while row < 4u64 {
+            let col = 0u64
+            while col < 4u64 {
+                let sub = if flip == 0u32 { col / 2u64 } else { row / 2u64 }
+                let m = row + col * 4u64
+                let idx = (bits64(blk, m + 16u64, 1u64) << 1u32) | bits64(blk, m, 1u64)
+                let d = ETC_MOD[(if sub == 0u64 { t0 } else { t1 }) + idx.to_u64()]
+                let at = (row * 4u64 + col) * 4u64
+                if sub == 0u64 {
+                    scratch[at] = clamp255_i(r0 + d)
+                    scratch[at + 1u64] = clamp255_i(g0 + d)
+                    scratch[at + 2u64] = clamp255_i(b0 + d)
+                } else {
+                    scratch[at] = clamp255_i(r1 + d)
+                    scratch[at + 1u64] = clamp255_i(g1 + d)
+                    scratch[at + 2u64] = clamp255_i(b1 + d)
+                }
+                scratch[at + 3u64] = 255u8
+                col += 1u64
+            }
+            row += 1u64
+        }
+    } else if mode == 1u32 {
+        // ETC2 T mode: four-colour palette from two RGB444 endpoints + distance.
+        let r0 = ext4(bits64(blk, 59u64, 2u64) * 4u32 | bits64(blk, 56u64, 2u64))
+        let g0 = ext4(bits64(blk, 52u64, 4u64))
+        let b0 = ext4(bits64(blk, 48u64, 4u64))
+        let r1 = ext4(bits64(blk, 44u64, 4u64))
+        let g1 = ext4(bits64(blk, 40u64, 4u64))
+        let b1 = ext4(bits64(blk, 36u64, 4u64))
+        let dist = ETC_DIST[(bits64(blk, 34u64, 2u64) * 2u32 + bits64(blk, 32u64, 1u64)).to_u64()]
+        let palette = [
+            clamp255_i(r1 + dist), clamp255_i(g1 + dist), clamp255_i(b1 + dist)
+            clamp255_i(r1 - dist), clamp255_i(g1 - dist), clamp255_i(b1 - dist)
+            r1.to_u8(), g1.to_u8(), b1.to_u8()
+            clamp255_i(r0), clamp255_i(g0), clamp255_i(b0)
+        ]
+        paint_etc_palette(blk, palette, mut scratch)
+    } else if mode == 2u32 {
+        // ETC2 H mode: two 12-bit RGB444 endpoints + distance.
+        let r0 = ext4(bits64(blk, 59u64, 4u64))
+        let g0 = ext4((bits64(blk, 56u64, 3u64) << 1u32) | bits64(blk, 52u64, 1u64))
+        let b0 = ext4((bits64(blk, 51u64, 1u64) << 3u32) | bits64(blk, 47u64, 3u64))
+        let r1 = ext4(bits64(blk, 43u64, 4u64))
+        let g1 = ext4(bits64(blk, 39u64, 4u64))
+        let b1 = ext4(bits64(blk, 35u64, 4u64))
+        let da = bits64(blk, 34u64, 1u64)
+        let db = bits64(blk, 32u64, 1u64)
+        let k0 = r0 * 65536i32 + g0 * 256i32 + b0
+        let k1 = r1 * 65536i32 + g1 * 256i32 + b1
+        let cmp = if k0 >= k1 { 1u64 } else { 0u64 }
+        let dist = ETC_DIST[(da.to_u64() << 2u64) | (db.to_u64() << 1u64) | cmp]
+        let palette = [
+            clamp255_i(r0 + dist), clamp255_i(g0 + dist), clamp255_i(b0 + dist)
+            clamp255_i(r0 - dist), clamp255_i(g0 - dist), clamp255_i(b0 - dist)
+            clamp255_i(r1 + dist), clamp255_i(g1 + dist), clamp255_i(b1 + dist)
+            clamp255_i(r1 - dist), clamp255_i(g1 - dist), clamp255_i(b1 - dist)
+        ]
+        paint_etc_palette(blk, palette, mut scratch)
+    } else {
+        // ETC2 Planar mode: three colour planes.
+        let ro = ext6(bits64(blk, 57u64, 6u64))
+        let go = ext7((bits64(blk, 56u64, 1u64) << 6u32) | bits64(blk, 49u64, 6u64))
+        let bo = ext6(bits64(blk, 48u64, 1u64) << 5u32 | (bits64(blk, 43u64, 2u64) << 3u32) | bits64(blk, 39u64, 3u64))
+        let rh = ext6((bits64(blk, 34u64, 5u64) << 1u32) | bits64(blk, 32u64, 1u64))
+        let gh = ext7(bits64(blk, 25u64, 7u64))
+        let bh = ext6(bits64(blk, 19u64, 6u64))
+        let rv = ext6(bits64(blk, 13u64, 6u64))
+        let gv = ext7(bits64(blk, 6u64, 7u64))
+        let bv = ext6(bits64(blk, 0u64, 6u64))
+        let row = 0u64
+        while row < 4u64 {
+            let col = 0u64
+            while col < 4u64 {
+                let at = (row * 4u64 + col) * 4u64
+                let cr = (col.to_i32() * (rh - ro) + row.to_i32() * (rv - ro) + (ro << 2i32) + 2i32) >> 2i32
+                let cg = (col.to_i32() * (gh - go) + row.to_i32() * (gv - go) + (go << 2i32) + 2i32) >> 2i32
+                let cb = (col.to_i32() * (bh - bo) + row.to_i32() * (bv - bo) + (bo << 2i32) + 2i32) >> 2i32
+                scratch[at] = clamp255_i(cr)
+                scratch[at + 1u64] = clamp255_i(cg)
+                scratch[at + 2u64] = clamp255_i(cb)
+                scratch[at + 3u64] = 255u8
+                col += 1u64
+            }
+            row += 1u64
+        }
+    }
+}
+
+priv fn paint_etc_palette(blk: u64, palette: [u8; 12], mut scratch: [u8]) {
+    let row = 0u64
+    while row < 4u64 {
+        let col = 0u64
+        while col < 4u64 {
+            let m = row + col * 4u64
+            let idx = (bits64(blk, m + 16u64, 1u64) << 1u32) | bits64(blk, m, 1u64)
+            let at = (row * 4u64 + col) * 4u64
+            scratch[at] = palette[idx.to_u64() * 3u64]
+            scratch[at + 1u64] = palette[idx.to_u64() * 3u64 + 1u64]
+            scratch[at + 2u64] = palette[idx.to_u64() * 3u64 + 2u64]
+            scratch[at + 3u64] = 255u8
+            col += 1u64
+        }
+        row += 1u64
+    }
+}
+
+/// Decodes ETC2 RGB or...
+pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    decode_etc_at(bytes, 0u64, bytes.len(), width, height, format)?
+}
+
+/// Decodes ETC2 blocks...
+priv fn decode_etc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    let block_bytes = match format {
+        .Etc2Rgb => 8u64
+        .Etc2Rgba => 16u64
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    let _ = check_compressed(width, height, len, block_bytes)?
+    let out = Vec.filled(width.to_u64() * height.to_u64() * 4u64, 0u8)
+    let scratch: Vec<u8> = Vec.filled(64u64, 0u8)
+    let bw = block_count(width)
+    let bh = block_count(height)
+    let by = 0u64
+    while by < bh {
+        let bx = 0u64
+        while bx < bw {
+            let blk = at + (by * bw + bx) * block_bytes
+            let rgb_off = if format == .Etc2Rgba { blk + 8u64 } else { blk }
+            decode_etc_rgb_block(le64(bytes, rgb_off), mut scratch.items.slice_mut(0u64, 64u64))
+            let base_alpha = bytes[blk].to_i32()
+            let mult = (bytes[blk + 1u64] & 0xF0u8).to_i32() >> 4i32
+            let alpha_tbl = (bytes[blk + 1u64] & 0x0Fu8).to_u64() * 8u64
+            let alpha_bits = le64(bytes, blk)
+            let py = 0u64
+            while py < 4u64 {
+                let y = by * 4u64 + py
+                if y < height.to_u64() {
+                    let px = 0u64
+                    while px < 4u64 {
+                        let x = bx * 4u64 + px
+                        if x < width.to_u64() {
+                            let p = py * 4u64 + px
+                            let src = p * 4u64
+                            let dst = (y * width.to_u64() + x) * 4u64
+                            out[dst] = scratch[src]
+                            out[dst + 1u64] = scratch[src + 1u64]
+                            out[dst + 2u64] = scratch[src + 2u64]
+                            if format == .Etc2Rgba {
+                                let ap = p * 3u64
+                                let idx = bits64(alpha_bits, 16u64 + 45u64 - ap, 3u64)
+                                let d = EAC_MOD[alpha_tbl + idx.to_u64()] * mult
+                                out[dst + 3u64] = clamp255_i(base_alpha + d)
+                            } else {
+                                out[dst + 3u64] = 255u8
+                            }
+                        }
+                        px += 1u64
+                    }
+                }
+                py += 1u64
+            }
+            bx += 1u64
+        }
+        by += 1u64
+    }
+    out
+}
+
+/// Decodes level 0 of a KTX2
+/// into RGBA8.
+/// Zstd and Zlib fail...
+pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError } {
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    if bytes.len() < 104u64 { fail TextureCodecError.Truncated { wanted: 104u64, available: bytes.len() } }
+    let m = 0u64
+    while m < 12u64 {
+        if bytes[m] != magic[m] { fail TextureCodecError.BadHeader { offset: m } }
+        m += 1u64
+    }
+    let vk = le32(bytes, 12u64)
+    let width = le32(bytes, 20u64)
+    let height = le32(bytes, 24u64)
+    let level_count = le32(bytes, 40u64)
+    let scheme = le32(bytes, 44u64)
+    if scheme != 0u32 { fail TextureCodecError.UnsupportedFormat }
+    let count = if level_count == 0u32 { 1u64 } else { level_count.to_u64() }
+    if 80u64 + count * 24u64 > bytes.len() {
+        fail TextureCodecError.Truncated { wanted: 80u64 + count * 24u64, available: bytes.len() }
+    }
+    let offset = le64(bytes, 80u64)
+    let length = le64(bytes, 88u64)
+    if offset > bytes.len() || length > bytes.len() - offset {
+        fail TextureCodecError.Truncated { wanted: offset.saturating_add(length), available: bytes.len() }
+    }
+    let (format, srgb) = ktx2_vk_format(vk)?
+    let pixels = match format {
+        .Bc1 | .Bc3 | .Bc5 => decode_bc_at(bytes, offset, length, width, height, format)?
+        .Etc2Rgb | .Etc2Rgba => decode_etc_at(bytes, offset, length, width, height, format)?
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    DecodedKtx2 { width, height, format, srgb, pixels: move pixels }
+}
+
+/// Maps a Vulkan `vkFormat`
+/// its sRGB flag.
+pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError } {
+    match vk {
+        131u32 | 132u32 => (.Bc1, vk == 132u32)
+        133u32 | 134u32 => (.Bc1, vk == 134u32)
+        137u32 | 138u32 => (.Bc3, vk == 138u32)
+        141u32 | 142u32 => (.Bc5, false)
+        147u32 | 148u32 => (.Etc2Rgb, vk == 148u32)
+        151u32 | 152u32 => (.Etc2Rgba, vk == 152u32)
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
 }

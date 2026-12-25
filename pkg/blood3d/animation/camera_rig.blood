@@ -1,0 +1,322 @@
+namespace blood3d.animation
+
+/// Deterministic camera pose in right-handed Y-up world space (`-Z` forward).
+@derive(Copy, Eq)
+pub struct CameraPose {
+    /// Camera position in world space.
+    pub eye: math.Vec3
+    /// Point the camera looks at.
+    pub target: math.Vec3
+    /// World up vector.
+    pub up: math.Vec3
+    /// Vertical field of view in radians.
+    pub fov_y: f32
+    /// Focus plane distance from the camera (for depth of field).
+    pub focus_distance: f32
+    /// Lens aperture in f-stops.
+    pub aperture: f32
+}
+
+/// Deterministic camera rig family.
+@derive(Copy, Eq)
+pub enum CameraRigKind {
+    /// Circular orbit around `target` from `(yaw0, pitch0)` to `(yaw1, pitch1)`.
+    Orbit { target: math.Vec3, radius: f32, yaw0: f32, yaw1: f32,
+            pitch0: f32, pitch1: f32 }
+    /// Straight dolly from `start` to `end` looking at `target`.
+    Dolly { start: math.Vec3, end: math.Vec3, target: math.Vec3 }
+    /// Crane move with a parabolic vertical arc.
+    Crane { start: math.Vec3, end: math.Vec3, target: math.Vec3, arc_height: f32 }
+    /// Follow a moving `target` at a fixed offset, distance and height.
+    Follow { target: math.Vec3, offset: math.Vec3, lead: math.Vec3,
+             distance: f32, height: f32 }
+    /// Fixed eye and look-at target.
+    LookAt { eye: math.Vec3, target: math.Vec3 }
+    /// Seeded handheld sway layered on `base` rig index in the caller's rig array.
+    Handheld { base: u32, seed: u64, amplitude: f32, frequency: f32 }
+}
+
+/// Camera rig parameters with animatable focus and aperture.
+@derive(Copy, Eq)
+pub struct CameraRig {
+    /// Motion family.
+    pub kind: CameraRigKind
+    /// Vertical field of view in radians.
+    pub fov_y: f32
+    /// Focus distance at progress 0.
+    pub focus_start: f32
+    /// Focus distance at progress 1.
+    pub focus_end: f32
+    /// Base aperture in f-stops.
+    pub aperture: f32
+    /// Easing applied to normalised progress for interpolating rigs.
+    pub easing: Easing
+}
+
+/// One shot of a camera timeline, with local time and blending parameters.
+@derive(Copy, Eq)
+pub struct CameraShot {
+    /// Rig evaluated during this shot.
+    pub rig: CameraRig
+    /// Length of the shot in seconds.
+    pub duration: f32
+    /// Start time on the timeline in seconds.
+    pub start_time: f32
+    /// Easing applied to the blend-in transition.
+    pub easing: Easing
+    /// Blend-in duration from the previous shot in seconds (`0` is a cut).
+    pub transition: f32
+    /// Focus distance at the start of the shot.
+    pub focus_near: f32
+    /// Focus distance at the end of the shot.
+    pub focus_far: f32
+    /// Aperture at the start of the shot.
+    pub aperture_start: f32
+    /// Aperture at the end of the shot.
+    pub aperture_end: f32
+}
+
+/// Deterministic multi-shot camera timeline state.
+pub struct CameraTimeline {
+    /// Shots in timeline order.
+    pub shots: Vec<CameraShot>
+    /// Active shot index.
+    pub active: u32
+    /// Elapsed time inside the active shot in seconds.
+    pub local_time: f32
+    /// Total elapsed timeline time in seconds.
+    pub time: f32
+}
+
+/// Default neutral camera pose at the origin looking down `-Z`.
+pub fn CameraPose.default() -> CameraPose {
+    CameraPose {
+        eye: math.Vec3.ZERO, target: math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+        up: math.Vec3.Y, fov_y: 0.8726646f32,
+        focus_distance: 1.0f32, aperture: 2.8f32,
+    }
+}
+
+/// Default static `LookAt` camera rig.
+pub fn CameraRig.default() -> CameraRig {
+    CameraRig {
+        kind: .LookAt { eye: math.Vec3.new(0.0f32, 1.0f32, 5.0f32),
+                        target: math.Vec3.ZERO },
+        fov_y: 0.8726646f32, focus_start: 5.0f32, focus_end: 5.0f32,
+        aperture: 2.8f32, easing: .Linear,
+    }
+}
+
+/// Right-handed `look_at_rh` view matrix for `p`.
+pub fn CameraPose.view_matrix(p: CameraPose) -> math.Mat4 {
+    math.Mat4.look_at_rh(p.eye, p.target, p.up)
+}
+
+/// Unit forward direction of `p` (toward its target).
+pub fn CameraPose.forward(p: CameraPose) -> math.Vec3 {
+    let d = math.Vec3.sub(p.target, p.eye)
+    if d.length_sq() > 1.0e-12f32 { d.normalize_or_zero() } else { math.Vec3.NEG_Z }
+}
+
+fn cam_clamp01(v: f32) -> f32 {
+    let x = if std.f32.is_finite(v) { v } else { 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn cam_lerp(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+fn le_le_bytes(v: u64) -> [u8; 8] {
+    [
+        (v & 0xFFu64).to_u8(),
+        ((v >> 8u64) & 0xFFu64).to_u8(),
+        ((v >> 16u64) & 0xFFu64).to_u8(),
+        ((v >> 24u64) & 0xFFu64).to_u8(),
+        ((v >> 32u64) & 0xFFu64).to_u8(),
+        ((v >> 40u64) & 0xFFu64).to_u8(),
+        ((v >> 48u64) & 0xFFu64).to_u8(),
+        ((v >> 56u64) & 0xFFu64).to_u8(),
+    ]
+}
+
+/// Deterministic signed noise in `[-1, 1]` derived from `std.hash.xxh64`.
+///
+/// No clock, no `Math.random` and no hidden state: identical arguments always
+/// produce the same value on every platform.
+pub fn seeded_noise(seed: u64, channel: u64, step: u64) -> f32 {
+    let s = le_le_bytes(seed)
+    let c = le_le_bytes(channel)
+    let k = le_le_bytes(step)
+    let buf: [u8; 24] = [
+        s[0u64], s[1u64], s[2u64], s[3u64], s[4u64], s[5u64], s[6u64], s[7u64],
+        c[0u64], c[1u64], c[2u64], c[3u64], c[4u64], c[5u64], c[6u64], c[7u64],
+        k[0u64], k[1u64], k[2u64], k[3u64], k[4u64], k[5u64], k[6u64], k[7u64],
+    ]
+    let h = std.hash.xxh64(buf, 0x9E3779B97F4A7C15u64)
+    ((h >> 40u64).to_f32() / 8388608.0f32) - 1.0f32
+}
+
+/// Smooth seeded 1D value noise in `[-1, 1]` by cubic Hermite interpolation.
+pub fn seeded_smooth_noise(seed: u64, channel: u64, t: f32) -> f32 {
+    let x = if std.f32.is_finite(t) { t } else { 0.0f32 }
+    let base = std.f32.floor(x).to_u64()
+    let f = x - base.to_f32()
+    let u = f * f * (3.0f32 - 2.0f32 * f)
+    let a = seeded_noise(seed, channel, base)
+    let b = seeded_noise(seed, channel, base + 1u64)
+    cam_lerp(a, b, u)
+}
+
+/// Animatable focus distance over normalised progress `u`.
+pub fn focus_pull(start: f32, end: f32, u: f32, easing: Easing) -> f32 {
+    cam_lerp(start, end, Easing.eval(easing, u))
+}
+
+/// Evaluates one rig at progress `t`.
+///
+/// For `Orbit`, `Dolly` and `Crane`, `t` is normalised progress in `[0, 1]`.
+/// For `Handheld`, `t` is elapsed time in seconds (the noise frequency uses it).
+/// `bases` supplies the base rig referenced by `Handheld`.
+pub fn evaluate_camera_rig(rig: CameraRig, t: f32, bases: [CameraRig],
+                           mut out: CameraPose) {
+    let u = Easing.eval(rig.easing, cam_clamp01(t))
+    let focus = cam_lerp(rig.focus_start, rig.focus_end, u)
+    out.fov_y = if std.f32.is_finite(rig.fov_y) && rig.fov_y > 0.0f32 { rig.fov_y } else { 0.8726646f32 }
+    out.aperture = if std.f32.is_finite(rig.aperture) && rig.aperture > 0.0f32 { rig.aperture } else { 2.8f32 }
+    out.up = math.Vec3.Y
+    out.focus_distance = if std.f32.is_finite(focus) && focus > 0.0f32 { focus } else { 1.0f32 }
+    match rig.kind {
+        .Orbit { target, radius, yaw0, yaw1, pitch0, pitch1 } => {
+            let yaw = cam_lerp(yaw0, yaw1, u)
+            let pitch = cam_lerp(pitch0, pitch1, u)
+            let cp = std.f32.cos(pitch)
+            let dir = math.Vec3.new(cp * std.f32.sin(yaw), std.f32.sin(pitch), cp * std.f32.cos(yaw))
+            out.eye = math.Vec3.add(target, dir.scale(radius))
+            out.target = target
+        }
+        .Dolly { start, end, target } => {
+            out.eye = start.lerp(end, u)
+            out.target = target
+        }
+        .Crane { start, end, target, arc_height } => {
+            let p = start.lerp(end, u)
+            out.eye = math.Vec3.new(p.x, p.y + arc_height * 4.0f32 * u * (1.0f32 - u), p.z)
+            out.target = target
+        }
+        .Follow { target, offset, lead, distance, height } => {
+            out.target = math.Vec3.add(target, lead)
+            out.eye = math.Vec3.add(math.Vec3.add(out.target, offset), math.Vec3.new(0.0f32, height, distance))
+        }
+        .LookAt { eye, target } => {
+            out.eye = eye
+            out.target = target
+        }
+        .Handheld { base, seed, amplitude, frequency } => {
+            if base.to_u64() < bases.len() {
+                evaluate_camera_rig(bases[base.to_u64()], t, bases, mut out)
+            } else {
+                out.eye = math.Vec3.new(0.0f32, 1.0f32, 5.0f32)
+                out.target = math.Vec3.ZERO
+            }
+            let time = if std.f32.is_finite(t) { t } else { 0.0f32 }
+            let phase = time * frequency
+            let amp = if std.f32.is_finite(amplitude) { amplitude } else { 0.0f32 }
+            let sx = seeded_smooth_noise(seed, 0u64, phase)
+            let sy = seeded_smooth_noise(seed, 1u64, phase)
+            let sz = seeded_smooth_noise(seed, 2u64, phase)
+            let sway = math.Vec3.new(sx, sy, sz * 0.5f32).scale(amp)
+            let tx = seeded_smooth_noise(seed, 3u64, phase)
+            let ty = seeded_smooth_noise(seed, 4u64, phase)
+            let tilt = math.Vec3.new(tx, ty, 0.0f32).scale(amp * 0.25f32)
+            out.eye = math.Vec3.add(out.eye, sway)
+            out.target = math.Vec3.add(out.target, tilt)
+        }
+    }
+}
+
+/// Evaluates `shot` at `local_t` seconds into the shot, animating focus and aperture.
+pub fn CameraShot.evaluate(shot: CameraShot, local_t: f32, bases: [CameraRig],
+                           mut out: CameraPose) {
+    let duration = if std.f32.is_finite(shot.duration) && shot.duration > 0.0f32 {
+        shot.duration
+    } else { 1.0f32 }
+    let u = cam_clamp01(local_t / duration)
+    let handheld = match shot.rig.kind { .Handheld { .. } => true, _ => false }
+    let arg = if handheld { local_t } else { u }
+    evaluate_camera_rig(shot.rig, arg, bases, mut out)
+    out.focus_distance = focus_pull(shot.focus_near, shot.focus_far, u, .Linear)
+    out.aperture = cam_lerp(shot.aperture_start, shot.aperture_end, u)
+}
+
+/// Empty timeline with reserved shot capacity.
+pub fn CameraTimeline.new(capacity: u64) -> CameraTimeline {
+    CameraTimeline {
+        shots: Vec.with_capacity<CameraShot>(capacity),
+        active: 0u32,
+        local_time: 0.0f32,
+        time: 0.0f32,
+    }
+}
+
+/// Appends `shot` and returns its index.
+pub fn CameraTimeline.push(mut tl: CameraTimeline, shot: CameraShot) -> u32 {
+    let idx = tl.shots.len().to_u32()
+    tl.shots.push(shot)
+    idx
+}
+
+/// Advances the timeline by `dt` seconds, rolling over to the next shot.
+pub fn CameraTimeline.advance(mut tl: CameraTimeline, dt: f32) {
+    if !std.f32.is_finite(dt) || dt < 0.0f32 || tl.shots.len() == 0u64 { return }
+    let rem = dt
+    let guard = 0u32
+    while rem > 0.0f32 && guard < 64u32 {
+        let shot = tl.shots[tl.active.to_u64()]
+        let dur = if std.f32.is_finite(shot.duration) && shot.duration > 0.0f32 {
+            shot.duration
+        } else { 1.0f32 }
+        let left = dur - tl.local_time
+        if rem < left {
+            tl.local_time += rem
+            tl.time += rem
+            return
+        }
+        rem -= left
+        tl.time += left
+        if tl.active + 1u32 < tl.shots.len().to_u32() {
+            tl.active += 1u32
+            tl.local_time = 0.0f32
+        } else {
+            tl.local_time = dur
+            return
+        }
+        guard += 1u32
+    }
+}
+
+/// Evaluates the timeline into `out`; returns `false` when there are no shots.
+///
+/// During a shot's `transition` window, the previous shot and active shot are
+/// blended with the active shot's easing curve.
+pub fn evaluate_timeline(tl: CameraTimeline, bases: [CameraRig],
+                         mut out: CameraPose) -> bool {
+    if tl.shots.len() == 0u64 || tl.active.to_u64() >= tl.shots.len() { return false }
+    let shot = tl.shots[tl.active.to_u64()]
+    let cur = CameraPose.default()
+    CameraShot.evaluate(shot, tl.local_time, bases, mut cur)
+    let trans = shot.transition
+    if tl.active > 0u32 && trans > 0.0f32 && tl.local_time < trans {
+        let prev = tl.shots[(tl.active - 1u32).to_u64()]
+        let prev_pose = CameraPose.default()
+        CameraShot.evaluate(prev, prev.duration, bases, mut prev_pose)
+        let alpha = Easing.eval(shot.easing, tl.local_time / trans)
+        out.eye = prev_pose.eye.lerp(cur.eye, alpha)
+        out.target = prev_pose.target.lerp(cur.target, alpha)
+        out.up = prev_pose.up.lerp(cur.up, alpha).normalize_or_zero()
+        out.fov_y = cam_lerp(prev_pose.fov_y, cur.fov_y, alpha)
+        out.focus_distance = cam_lerp(prev_pose.focus_distance, cur.focus_distance, alpha)
+        out.aperture = cam_lerp(prev_pose.aperture, cur.aperture, alpha)
+    } else {
+        out = cur
+    }
+    true
+}

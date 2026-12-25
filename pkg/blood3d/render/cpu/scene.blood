@@ -1,21 +1,21 @@
 namespace blood3d.render.cpu
 
-/// What one scene node draws: the...
+/// What one scene node...
 @derive(Copy, Eq, Show)
 pub struct MeshBinding {
-    /// The node the mesh hangs from.
+/// The node the mesh...
     pub node: blood3d.scene.NodeId
     /// Its geometry.
     pub geometry: blood3d.geometry.GeometryId
-/// Its material in the scene's material...
+/// Its material in the...
     pub material: blood3d.material.MaterialId
-/// First index of the run inside the...
+/// First index of the run...
     pub index_start: u32 = 0u32
-/// Number of indices of the run (0 means...
+/// Number of indices of...
     pub index_count: u32 = 0u32
 }
 
-/// The explicit table of node → mesh...
+/// The explicit table of...
 pub struct SceneDraws {
     bindings: Vec<MeshBinding>
 }
@@ -26,7 +26,7 @@ pub fn SceneDraws.new() -> SceneDraws { SceneDraws { bindings: Vec.new<MeshBindi
 /// Number of bindings.
 pub fn SceneDraws.len(d: SceneDraws) -> u64 { d.bindings.len() }
 
-/// The binding at `i`, or `.None`.
+/// The binding at `i`,
 pub fn SceneDraws.at(d: SceneDraws, i: u64) -> Option<MeshBinding> {
     if i >= d.bindings.len() { return .None }
     .Some(d.bindings[i])
@@ -40,7 +40,7 @@ pub fn SceneDraws.get(d: SceneDraws, node: blood3d.scene.NodeId) -> Option<MeshB
     .None
 }
 
-/// Binds `node` to `(geometry,
+/// Binds `node` to...
 pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId) {
     let i = 0u64
     while i < d.bindings.len() {
@@ -53,7 +53,7 @@ pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: 
     d.bindings.push(MeshBinding { node, geometry, material, index_start: 0u32, index_count: 0u32 })
 }
 
-/// Binds a whole run of `node`,
+/// Binds a whole run of...
 pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId, index_start: u32, index_count: u32) {
     let i = 0u64
     while i < d.bindings.len() {
@@ -66,7 +66,7 @@ pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geomet
     d.bindings.push(MeshBinding { node, geometry, material, index_start, index_count })
 }
 
-/// Drops the binding of `node`;
+/// Drops the binding of...
 pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool {
     let i = 0u64
     while i < d.bindings.len() {
@@ -80,23 +80,23 @@ pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool 
     false
 }
 
-/// Empties the table, keeping capacity.
+/// Empties the table,
 pub fn SceneDraws.clear(mut d: SceneDraws) { d.bindings.clear() }
 
-/// The camera of a CPU scene pass: an...
+/// The camera of a CPU...
 @derive(Copy)
 pub struct SceneCamera {
-    /// `proj * view`, column-major.
+/// `proj * view`,
     pub view_proj: math.Mat4
-    /// Eye position in world space.
+/// Eye position in world...
     pub position: [f32; 3]
-    /// Layer mask the camera sees.
+/// Layer mask the camera...
     pub layers: blood3d.scene.Layers
-/// The frustum, extracted once from
+/// The frustum,
     pub frustum: blood3d.render.Frustum
 }
 
-/// A perspective camera at `(0,
+/// A perspective camera...
 pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera {
     let proj = math.Mat4.perspective_rh_zo(fov_y_rad, aspect, near, far)
     let view = math.Mat4.look_at_rh(
@@ -112,30 +112,30 @@ pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32,
     }
 }
 
-/// The material used for every draw of a...
+/// The material used for...
 @derive(Copy, Eq, Show)
 pub struct OverrideMaterial {
-    /// True when the override is active.
+/// True when the override...
     pub present: bool
     /// The material to use.
     pub material: blood3d.material.MaterialId
 }
 
-/// No override: the pass uses each...
+/// No override: the pass...
 pub fn OverrideMaterial.none() -> OverrideMaterial {
     OverrideMaterial { present: false, material: blood3d.material.MATERIAL_ID_NONE }
 }
 
-/// Options of one scene-list build.
+/// Options of one...
 @derive(Copy, Eq, Show)
 pub struct ListOptions {
-/// A material that replaces every draw's own,
+/// A material that...
     pub override_material: OverrideMaterial = OverrideMaterial.none()
 /// Apply the camera frustum.
     pub cull: bool = true
 }
 
-/// Builds the `RenderList` of `scene` for...
+/// Builds the...
 pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scene.Scene, draws: SceneDraws, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: ListOptions) -> blood3d.render.CullStats {
     let stats = blood3d.render.CullStats.new()
     list.clear()
@@ -275,7 +275,7 @@ pub fn mul_vec4(m: math.Mat4, v: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-/// `m * p` for a point (w = 1).
+/// `m * p` for a point (w...
 pub fn transform_point(m: math.Mat4, p: [f32; 3]) -> [f32; 3] {
     let v = mul_vec4(m, [p[0], p[1], p[2], 1.0f32])
     [v[0], v[1], v[2]]

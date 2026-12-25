@@ -1,0 +1,102 @@
+namespace blood3d.animation
+
+test "l9 secondary: spring bone stays finite and length-constrained over 300 steps" {
+    let bone = SpringBone.new(
+        math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32),
+        120.0f32, 6.0f32)
+    let b = bone
+    let k = 0u32
+    while k < 300u32 {
+        let wind = math.Vec3.new(seeded_noise(17u64, 0u64, k.to_u64()) * 8.0f32, 0.0f32, 0.0f32)
+        b = step_spring_bone(b, 1.0f32 / 60.0f32, wind)
+        assert std.f32.is_finite(b.tail.x) && std.f32.is_finite(b.tail.y)
+            && std.f32.is_finite(b.tail.z)
+        assert std.f32.abs(math.Vec3.sub(b.tail, b.head).length() - bone.length) < 0.0001f32
+        assert b.velocity.length() < 50.0f32
+        k += 1u32
+    }
+}
+
+test "l9 secondary: spring chain propagates head motion and extreme parameters" {
+    let bones: Vec<SpringBone> = [
+        SpringBone.new(math.Vec3.new(0.0f32, 3.0f32, 0.0f32),
+                       math.Vec3.new(0.0f32, 2.0f32, 0.0f32), 100.0f32, 5.0f32),
+        SpringBone.new(math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+                       math.Vec3.new(0.0f32, 1.0f32, 0.0f32), 100.0f32, 5.0f32),
+    ]
+    let out = [SpringBone.new(math.Vec3.ZERO, math.Vec3.Y, 1.0f32, 1.0f32); 2]
+    step_spring_chain(bones.view_of(), 1.0e9f32, math.Vec3.new(1.0e9f32, 0.0f32, 0.0f32), mut out)
+    assert out[1u64].head == out[0u64].tail
+    assert std.f32.is_finite(out[1u64].tail.x) && std.f32.is_finite(out[1u64].tail.y)
+    assert std.f32.abs(math.Vec3.sub(out[1u64].tail, out[1u64].head).length() - 1.0f32) < 0.0001f32
+}
+
+test "l9 secondary: Verlet rope preserves distances with gravity and wind" {
+    let particles: Vec<VerletParticle> = Vec.new()
+    let i = 0u32
+    while i < 6u32 {
+        let pos = math.Vec3.new(0.0f32, 5.0f32 - i.to_f32(), 0.0f32)
+        particles.push(VerletParticle { pos, prev: pos, pinned: i == 0u32 })
+        i += 1u32
+    }
+    let constraints: Vec<DistanceConstraint> = Vec.new()
+    let j = 0u32
+    while j < 5u32 {
+        constraints.push(DistanceConstraint { a: j, b: j + 1u32, rest: 1.0f32, stiffness: 1.0f32 })
+        j += 1u32
+    }
+    let out = [VerletParticle { pos: math.Vec3.ZERO, prev: math.Vec3.ZERO, pinned: false }; 6]
+    let step = 0u64
+    while step < 200u64 {
+        let _ = step_verlet(particles.view_of(), constraints.view_of(), 1.0f32 / 60.0f32,
+                            math.Vec3.new(0.0f32, -9.81f32, 0.0f32), 42u64, 3.0f32,
+                            0.98f32, 8u32, step, mut out)
+        let k = 0u64
+        while k < particles.len() {
+            particles[k] = out[k]
+            k += 1u64
+        }
+        step += 1u64
+    }
+    assert out[0u64].pos == math.Vec3.new(0.0f32, 5.0f32, 0.0f32)
+    let c = 0u64
+    while c < constraints.len() {
+        let ca = constraints[c]
+        let seg = math.Vec3.sub(out[ca.b.to_u64()].pos, out[ca.a.to_u64()].pos).length()
+        assert std.f32.is_finite(seg)
+        assert std.f32.abs(seg - 1.0f32) < 0.01f32
+        assert out[ca.b.to_u64()].pos.length() < 20.0f32
+        c += 1u64
+    }
+}
+
+test "l9 secondary: seeded wind is deterministic" {
+    let a = seeded_wind(99u64, 7u64, 3u64)
+    let b = seeded_wind(99u64, 7u64, 3u64)
+    assert a == b
+    assert a.is_finite()
+    assert a.length() < 2.0f32
+}
+
+test "l9 secondary: spring and cloth steps allocate zero bytes" {
+    let p: Vec<VerletParticle> = [
+        VerletParticle { pos: math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+                         prev: math.Vec3.new(0.0f32, 2.0f32, 0.0f32), pinned: true },
+        VerletParticle { pos: math.Vec3.new(0.0f32, 1.0f32, 0.0f32),
+                         prev: math.Vec3.new(0.0f32, 1.0f32, 0.0f32), pinned: false },
+    ]
+    let c = [DistanceConstraint { a: 0u32, b: 1u32, rest: 1.0f32, stiffness: 1.0f32 }]
+    let out = [VerletParticle { pos: math.Vec3.ZERO, prev: math.Vec3.ZERO, pinned: false }; 2]
+    let bone = SpringBone.new(math.Vec3.Y, math.Vec3.ZERO, 50.0f32, 4.0f32)
+    assert alloc_free_secondary(bone, p.view_of(), c, mut out) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_secondary(bone: SpringBone, p: [VerletParticle],
+                             c: [DistanceConstraint], mut out: [VerletParticle]) -> f32 {
+    let b = step_spring_bone(bone, 1.0f32 / 60.0f32, math.Vec3.X)
+    let _ = step_verlet(p, c, 1.0f32 / 60.0f32, math.Vec3.NEG_Y, 1u64,
+                        1.0f32, 0.98f32, 4u32, 0u64, mut out)
+    b.tail.y + out[1u64].pos.y
+}

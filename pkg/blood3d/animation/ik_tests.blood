@@ -61,3 +61,126 @@ test "animation regression: ik_end_effector bounds accumulated angle over long c
     assert std.f32.abs(eff[0] - rx.to_f32()) < 0.002f32
     assert std.f32.abs(eff[1] - ry.to_f32()) < 0.002f32
 }
+
+test "l9 ik: analytic two-bone IK reaches target and preserves bone lengths" {
+    let root = math.Vec3.new(0.0f32, 2.0f32, 0.0f32)
+    let target = math.Vec3.new(1.0f32, 1.0f32, 0.0f32)
+    let pole = math.Vec3.new(0.0f32, 1.0f32, 1.0f32)
+    let r = solve_two_bone_ik(root, target, pole, 1.2f32, 1.2f32, 0.0f32, 3.0f32)
+    assert r.reachable
+    assert std.f32.abs(math.Vec3.sub(r.mid, root).length() - 1.2f32) < 0.0001f32
+    assert std.f32.abs(math.Vec3.sub(r.end, r.mid).length() - 1.2f32) < 0.0001f32
+    assert math.Vec3.sub(r.end, target).length() < 0.0001f32
+    // Pole lies in +Z, so the knee bends to +Z.
+    assert r.mid.z > 0.0f32
+}
+
+test "l9 ik: unreachable two-bone target clamps to maximum extension" {
+    let root = math.Vec3.ZERO
+    let target = math.Vec3.new(10.0f32, 0.0f32, 0.0f32)
+    let r = solve_two_bone_ik(root, target, math.Vec3.Y, 1.0f32, 1.5f32, 0.0f32, 3.0f32)
+    assert !r.reachable
+    assert std.f32.abs(math.Vec3.sub(r.mid, root).length() - 1.0f32) < 0.0001f32
+    assert std.f32.abs(math.Vec3.sub(r.end, r.mid).length() - 1.5f32) < 0.0001f32
+    assert std.f32.abs(r.end.x - 2.5f32) < 0.0001f32
+}
+
+test "l9 ik: FABRIK preserves every segment length over iterations" {
+    let joints: Vec<math.Vec3> = [
+        math.Vec3.new(0.0f32, 3.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+    ]
+    let target = math.Vec3.new(1.0f32, 0.5f32, 0.0f32)
+    let out = [math.Vec3.ZERO; 4]
+    let _ = solve_fabrik(joints.view_of(), math.Vec3.new(0.0f32, 3.0f32, 0.0f32),
+                         target, 32u32, mut out)
+    let i = 1u64
+    while i < 4u64 {
+        assert std.f32.abs(math.Vec3.sub(out[i], out[i - 1u64]).length() - 1.0f32) < 0.0001f32
+        i += 1u64
+    }
+    assert math.Vec3.sub(out[3u64], target).length() < 0.01f32
+}
+
+test "l9 ik: foot IK clamps to ground and returns a finite foot rotation" {
+    let hip = math.Vec3.new(0.0f32, 1.0f32, 0.0f32)
+    let knee_hint = math.Vec3.new(0.0f32, 0.5f32, 0.1f32)
+    let ankle = math.Vec3.new(0.0f32, 0.2f32, 0.0f32)
+    let target = math.Vec3.new(0.2f32, -0.3f32, 0.1f32)
+    let r = foot_ik(hip, knee_hint, ankle, target, math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+                    0.6f32, 0.6f32, 0.0f32, math.Vec3.new(0.0f32, 0.0f32, 1.0f32))
+    assert r.grounded
+    assert r.ankle.y >= -0.0001f32
+    assert std.f32.abs(math.Vec3.sub(r.knee, hip).length() - 0.6f32) < 0.0001f32
+    assert std.f32.abs(math.Vec3.sub(r.ankle, r.knee).length() - 0.6f32) < 0.0001f32
+    let q = math.Quat.from_xyzw(r.foot_rotation[0u64], r.foot_rotation[1u64],
+                                r.foot_rotation[2u64], r.foot_rotation[3u64])
+    assert q.is_finite()
+    assert std.f32.abs(q.length() - 1.0f32) < 0.0001f32
+}
+
+test "l9 ik: angle constraints clamp around the wrap seam" {
+    let lim = IkAngleLimit { min: 3.0f32, max: 3.2f32 }
+    let a = clamp_ik_angle(-3.1f32, lim)
+    assert a >= 3.0f32 && a <= 3.2f32
+}
+
+test "l9 ik: look_at_chain rotates toward target within angular limit" {
+    let joints: Vec<math.Vec3> = [
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 1.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+    ]
+    let target = math.Vec3.new(1.0f32, 2.0f32, 0.0f32)
+    look_at_chain(mut joints, target, math.Vec3.Z, 0.4f32, 8u32)
+    assert std.f32.abs(math.Vec3.sub(joints[1u64], joints[0u64]).length() - 1.0f32) < 0.0001f32
+    assert std.f32.abs(math.Vec3.sub(joints[2u64], joints[1u64]).length() - 1.0f32) < 0.0001f32
+    assert joints[2u64].x > 0.1f32
+    assert joints[2u64].x < 1.0f32
+}
+
+test "l9 ik: solve_character_rig applies foot and look-at IK to sampled pose" {
+    // Layout: N translations followed by N rotations.
+    let samples: Vec<Sample> = [
+        Sample { path: .Translation, value: [0.0f32, 1.0f32, 0.0f32, 0.0f32] }, // hip
+        Sample { path: .Translation, value: [0.0f32, 0.5f32, 0.0f32, 0.0f32] }, // knee
+        Sample { path: .Translation, value: [0.0f32, 0.0f32, 0.0f32, 0.0f32] }, // ankle
+        Sample { path: .Translation, value: [0.0f32, 1.6f32, 0.0f32, 0.0f32] }, // head
+        Sample { path: .Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] },
+        Sample { path: .Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] },
+        Sample { path: .Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] },
+        Sample { path: .Rotation, value: [0.0f32, 0.0f32, 0.0f32, 1.0f32] },
+    ]
+    let out = [Sample { path: .Translation, value: [0.0f32; 4] }; 8]
+    let rig = CharacterRig {
+        left: LegRig { hip_joint: 0u32, knee_joint: 1u32, ankle_joint: 2u32,
+            thigh: 0.55f32, shin: 0.55f32, pole: math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            target: math.Vec3.new(0.3f32, 0.05f32, 0.0f32),
+            foot_forward: math.Vec3.new(0.0f32, 0.0f32, 1.0f32) },
+        right: LegRig { hip_joint: 0u32, knee_joint: 1u32, ankle_joint: 2u32,
+            thigh: 0.55f32, shin: 0.55f32, pole: math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            target: math.Vec3.new(0.3f32, 0.05f32, 0.0f32),
+            foot_forward: math.Vec3.new(0.0f32, 0.0f32, 1.0f32) },
+        head_joint: 3u32,
+        look_target: .Some(math.Vec3.new(1.0f32, 1.6f32, 0.0f32)),
+        max_look_angle: 0.5f32,
+        ground_y: 0.0f32,
+        enabled: true,
+    }
+    solve_character_rig(samples.view_of(), rig, mut out)
+    assert out[2u64].value[0u64] > 0.2f32
+    assert out[7u64].value[0u64] != 0.0f32 || out[7u64].value[3u64] != 1.0f32
+}
+
+test "l9 ik: analytic solve allocates zero bytes" {
+    assert alloc_free_ik() > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_ik() -> f32 {
+    let r = solve_two_bone_ik(math.Vec3.ZERO, math.Vec3.new(1.0f32, 1.0f32, 0.0f32),
+                              math.Vec3.Y, 1.0f32, 1.0f32, 0.0f32, 3.0f32)
+    r.end.x
+}

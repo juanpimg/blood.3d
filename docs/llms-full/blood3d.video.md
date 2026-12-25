@@ -15,7 +15,359 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 44 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 157 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/video/audio.blood`
+
+### `pub const AUDIO_MAX_CHANNELS: u32`
+
+Maximum supported channel count (mono or stereo).
+
+### `pub struct AudioBuffer`
+
+Interleaved mono/stereo f32 PCM buffer at a fixed sample rate.
+
+**Miembros:**
+
+- `channels`: Number of channels (1 or 2).
+- `sample_rate`: Sample rate in Hz.
+- `samples`: Interleaved samples (`frames * channels`).
+
+### `pub fn AudioBuffer.clear(mut buf: AudioBuffer)`
+
+Zeroes all samples without reallocating.
+
+### `pub fn AudioBuffer.frames(buf: AudioBuffer) -> u64`
+
+Number of frames in `buf`.
+
+### `pub fn AudioBuffer.get(buf: AudioBuffer, channel: u32, frame: u64) -> f32`
+
+Reads sample `(channel, frame)`, or 0 when out of range.
+
+### `pub fn AudioBuffer.mix_from(mut buf: AudioBuffer, src: AudioBuffer, gain: f32, mode: LimitMode)`
+
+Mixes `src` into `buf` sample by sample with saturation.
+
+### `pub fn AudioBuffer.new(channels: u32, frames: u64, sample_rate: u32) -> AudioBuffer`
+
+Allocates a zeroed `AudioBuffer` with `frames` frames.
+
+### `pub fn AudioBuffer.peak(buf: AudioBuffer) -> f32`
+
+Maximum absolute amplitude of all interleaved samples of `buf`.
+
+### `pub fn AudioBuffer.rms(buf: AudioBuffer) -> f32`
+
+Root-mean-square amplitude of all interleaved samples of `buf`.
+
+### `pub fn AudioBuffer.set(mut buf: AudioBuffer, channel: u32, frame: u64, value: f32)`
+
+Writes one interleaved sample when in range.
+
+### `pub struct AudioEvent`
+
+One timed audio clip in a `Timeline`'s audio track.
+
+**Miembros:**
+
+- `beat_aligned`: When true, `start_s` snaps to the nearest beat subdivision of `Timeline.bpm`.
+- `duration_s`: Clip duration in seconds.
+- `envelope`: ADSR amplitude envelope.
+- `gain`: Linear gain.
+- `kind`: Tone or noise source.
+- `pan`: Stereo pan in `[-1, 1]` (`-1` left, `0` center, `1` right).
+- `start_s`: Nominal start time in seconds (quantized when `beat_aligned`).
+- `subdivisions`: Beat subdivisions used when `beat_aligned` (e.g. 4 = sixteenth notes).
+
+### `pub enum AudioEventKind`
+
+Sound source of one `AudioEvent`.
+
+**Miembros:**
+
+- `Noise`: Seeded LCG noise generator.
+- `Tone`: Seeded tone generator.
+
+### `pub struct Envelope`
+
+Attack-decay-sustain-release amplitude envelope.
+
+**Miembros:**
+
+- `attack_s`: Attack time in seconds.
+- `decay_s`: Decay time in seconds.
+- `release_s`: Release time in seconds.
+- `sustain`: Sustain level in `[0, 1]`.
+
+### `pub fn Envelope.flat() -> Envelope`
+
+Neutral envelope: instant attack, flat sustain, instant release.
+
+### `pub struct Lcg`
+
+Explicit-state linear congruential generator (no mutable globals).
+
+**Miembros:**
+
+- `state`: Current 64-bit state.
+
+### `pub fn Lcg.new(seed: u64) -> Lcg`
+
+Seeds an LCG with `seed` (state is always odd/nonzero).
+
+### `pub fn Lcg.next(rng: Lcg) -> (Lcg, f32)`
+
+Advances `rng` and returns the new state together with a sample in `[-1, 1)`.
+
+### `pub enum LimitMode`
+
+Saturation policy used when mixing sample streams.
+
+**Miembros:**
+
+- `Clamp`: Hard clamp to `[-1, 1]`.
+- `Soft`: Smooth `tanh` soft limiter into `(-1, 1)`.
+
+### `pub const SAMPLE_RATE: u32`
+
+Canonical offline sample rate, in Hz.
+
+### `pub enum ToneKind`
+
+Waveform family of `synth_tone_into`.
+
+**Miembros:**
+
+- `Fm`: Frequency modulation: `sin(2*pi*carrier*t + index*sin(2*pi*mod*t))`.
+- `Fm.carrier_hz`: Carrier frequency in Hz.
+- `Fm.index`: Modulation index.
+- `Fm.mod_hz`: Modulator frequency in Hz.
+- `Sawtooth`: Rising sawtooth in `[-1, 1)`.
+- `Sine`: Pure sine.
+- `Triangle`: Symmetric triangle in `[-1, 1]`.
+
+### `pub const WAV_HEADER_BYTES: u64`
+
+Exact byte length of the canonical RIFF/WAVE PCM16 header.
+
+### `pub fn audio_from_clips( mut out: AudioBuffer, events: [AudioEvent], tl: Timeline, mode: LimitMode, )`
+
+Renders timeline `events` into caller-owned `out` with fixed sample rate and `mode`.
+
+Event order is fixed: later events mix over earlier ones. Beat alignment
+uses `Timeline.bpm` with no wall clock. Zero allocations.
+
+### `pub fn audio_peak(samples: [f32]) -> f32`
+
+Maximum absolute amplitude of a PCM sample slice.
+
+### `pub fn audio_rms(samples: [f32]) -> f32`
+
+Root-mean-square amplitude of a PCM sample slice.
+
+### `pub fn encode_wav_pcm16(buf: AudioBuffer) -> Vec<u8>`
+
+Encodes `buf` into a canonical little-endian RIFF/WAVE PCM16 byte vector.
+
+Header (44 B): `RIFF` + `36 + data`, `WAVE`, `fmt ` + `16` + `1` +
+channels + sample_rate + byte_rate + block_align + `16`, `data` + `data`.
+
+### `pub fn limit_sample(x: f32, mode: LimitMode) -> f32`
+
+Applies `mode` to one sample.
+
+### `pub fn mix_audio(mut dst: [f32], src: [f32], gain: f32, mode: LimitMode)`
+
+Mixes `src` into `dst` with linear `gain` and saturation `mode`.
+
+Both planes are interleaved f32 samples of equal channel layout.
+
+### `pub fn pcm16_sample(v: f32) -> i32`
+
+Quantizes one f32 sample to signed 16-bit PCM.
+
+### `pub fn synth_envelope( frame_offset: u64, duration_frames: u64, env: Envelope, sample_rate: u32, ) -> f32`
+
+ADSR gain at `frame_offset` inside a clip of `duration_frames` frames.
+
+### `pub fn synth_noise(frame_count: u64, amp: f32, seed: u64) -> Vec<f32>`
+
+Allocates one seeded noise buffer of `frame_count` samples.
+
+### `pub fn synth_noise_into( mut dst: [f32], start_frame: u64, frame_count: u64, amp: f32, seed: u64, )`
+
+Synthesizes seeded LCG white noise into `dst` starting at `start_frame`.
+
+### `pub fn synth_tone( frame_count: u64, freq_hz: f64, amp: f32, kind: ToneKind, sample_rate: u32, ) -> Vec<f32>`
+
+Allocates one tone buffer of `frame_count` samples.
+
+### `pub fn synth_tone_into( mut dst: [f32], start_frame: u64, frame_count: u64, freq_hz: f64, amp: f32, kind: ToneKind, sample_rate: u32, )`
+
+Synthesizes `frame_count` samples of `kind` at `freq_hz` into `dst` from `start_frame`.
+
+Adjacent calls with increasing `start_frame` stay phase-continuous because
+phase is derived from absolute sample index.
+
+### `pub fn tone_wave(kind: ToneKind, t: f64) -> f32`
+
+Waveform value of `kind` at absolute time `t` seconds.
+
+## `pkg/blood3d/video/compose.blood`
+
+### `pub enum BlendMode`
+
+Blending equation of one composited layer.
+
+**Miembros:**
+
+- `Additive`: Additive RGB with `source-over` alpha.
+- `Multiply`: Modulative RGB (`dst * (1 - src.a + src.rgb)`) with `source-over` alpha.
+- `Normal`: Porter-Duff `source-over`.
+
+### `pub enum GradientAxis`
+
+Interpolation axis of a linear gradient.
+
+**Miembros:**
+
+- `Diagonal`: Equal weights of horizontal and vertical.
+- `Horizontal`: Along local X, from left to right.
+- `Vertical`: Along local Y, from top to bottom.
+
+### `pub struct Layer`
+
+One 2D drawable with transform, alpha, blending and mask.
+
+Local coordinates are centered at `(0, 0)` and span `[-width/2, width/2] x
+[-height/2, height/2]`. The transform maps local to destination as
+`R(rotation) * (scale * local) + (x, y)`.
+
+**Miembros:**
+
+- `blend`: Blending equation.
+- `height`: Local box height in pixels (ignored for `Line`).
+- `kind`: Geometry and paint source.
+- `mask`: Destination-space mask.
+- `opacity`: Global opacity multiplier in `[0, 1]`.
+- `premultiplied`: When true, `color.rgb` is already premultiplied by `color.a`.
+- `rotation`: Rotation in radians about the layer center.
+- `scale`: Uniform scale about the layer center.
+- `width`: Local box width in pixels (ignored for `Line`, whose bounds come from its endpoints).
+- `x`: Destination center X in pixels.
+- `y`: Destination center Y in pixels.
+
+### `pub enum LayerKind`
+
+Geometry and paint source of one `Layer`.
+
+Image and sprite byte planes are borrowed RGBA8 buffers owned by the caller;
+texels are read with deterministic nearest-neighbor mapping.
+
+**Miembros:**
+
+- `Circle`: Filled circle with an optional inset border.
+- `Gradient`: Linear color ramp over the layer box.
+- `Image`: RGBA8 image stretched to the layer box.
+- `Line`: Segment in local coordinates relative to the layer center.
+- `Rect`: Rounded-free axis-aligned box with an optional inset border.
+- `Solid`: Uniform color over the layer box.
+- `Sprite`: Sub-rectangle (sprite) of an RGBA8 atlas stretched to the layer box.
+- `Sprite.atlas`: Borrowed RGBA8 atlas bytes.
+- `Sprite.atlas_height`: Atlas height in texels.
+- `Sprite.atlas_width`: Atlas width in texels.
+- `Sprite.src_h`: Source height in texels.
+- `Sprite.src_w`: Source width in texels.
+- `Sprite.src_x`: Source X origin in texels.
+- `Sprite.src_y`: Source Y origin in texels.
+
+### `pub struct Letterbox`
+
+Integer letterbox bars around a centered content rectangle.
+
+**Miembros:**
+
+- `bottom`: Bottom bar height in pixels.
+- `left`: Left bar width in pixels.
+- `right`: Right bar width in pixels.
+- `top`: Top bar height in pixels.
+
+### `pub enum Mask`
+
+Destination-space mask applied before blending.
+
+**Miembros:**
+
+- `Circle`: Circular window with 1 px anti-aliased edge.
+- `None`: No mask; full coverage.
+- `Rect`: Axis-aligned rectangular window with 1 px anti-aliased edge.
+
+### `pub struct OverlayScratch`
+
+Caller-owned scratch for compositing one row of subpixel samples.
+
+`row` holds four premultiplied floats per destination pixel and is reused
+across layers and frames without allocation.
+
+**Miembros:**
+
+- `row`: Accumulator row, at least `width * 4` floats.
+- `width`: Width this scratch was created for, in pixels.
+
+### `pub fn OverlayScratch.new(width: u32) -> OverlayScratch`
+
+Allocates scratch for rows of `width` pixels.
+
+### `pub fn apply_letterbox( mut dst: [u8], width: u32, height: u32, bars: Letterbox, color: [f32; 4], )`
+
+Fills the letterbox bars of an RGBA8 plane with `color`.
+
+### `pub fn blend_premultiplied(dst: [f32; 4], src: [f32; 4], mode: BlendMode) -> [f32; 4]`
+
+Blends premultiplied `src` over premultiplied `dst`.
+
+### `pub fn clamp01(v: f32) -> f32`
+
+Clamps `v` into `[0, 1]`.
+
+### `pub fn composite_layer( mut dst: [u8], width: u32, height: u32, layer: Layer, mut scratch: OverlayScratch, )`
+
+Composites one `layer` into an RGBA8 plane of `width * height * 4` bytes.
+
+Zero heap allocations; `scratch.row` must have at least `width * 4` floats.
+
+### `pub fn composite_layer_hdr( mut dst: [f32], width: u32, height: u32, layer: Layer, mut scratch: OverlayScratch, )`
+
+Composites one `layer` into a normalized RGBA16F-style `[f32]` plane.
+
+### `pub fn letterbox_bars(width: u32, height: u32, target_aspect: f32) -> Letterbox`
+
+Integer letterbox bars centering `target_aspect` inside `width x height`.
+
+### `pub fn letterbox_rect(width: u32, height: u32, bars: Letterbox) -> [f32; 4]`
+
+Centered content rectangle `(x, y, width, height)` left by `bars`.
+
+### `pub fn mask_coverage(mask: Mask, px: f32, py: f32) -> f32`
+
+Coverage of `mask` at destination sample `(px, py)`.
+
+### `pub fn quantize_u8(v: f32) -> u8`
+
+Deterministic linear `[0, 1]` to RGBA8 byte quantization.
+
+### `pub fn render_overlay_stack( mut dst: [u8], width: u32, height: u32, layers: [Layer], mut scratch: OverlayScratch, )`
+
+Composites `layers` in order into an RGBA8 plane, bottom layer first.
+
+### `pub fn render_overlay_stack_fb( mut fb: blood3d.render.cpu.Framebuffer, layers: [Layer], mut scratch: OverlayScratch, )`
+
+Composites `layers` directly over `fb`'s RGBA8 color plane.
+
+### `pub fn render_overlay_stack_hdr( mut dst: [f32], width: u32, height: u32, layers: [Layer], mut scratch: OverlayScratch, )`
+
+Composites `layers` in order into a normalized HDR `[f32]` plane.
 
 ## `pkg/blood3d/video/contracts.blood`
 
@@ -351,3 +703,356 @@ calls `frame(time_s, ctx)` and writes the PNG, optional raw RGBA8 and
 optional deterministic stats JSON. Returns `0` on success and a stable
 `ERR_*` code on harness failure; a nonzero code from `frame` is returned
 unchanged. Nothing nondeterministic is printed.
+
+## `pkg/blood3d/video/text.blood`
+
+### `pub const FONT_ADVANCE: f32`
+
+Glyph advance in design units (5 ink columns + 1 spacing).
+
+### `pub const FONT_CELL_H: u32`
+
+SDF cell height in samples.
+
+### `pub const FONT_CELL_W: u32`
+
+SDF cell width in samples.
+
+### `pub const FONT_CODEPOINTS: [u32; 109]`
+
+Unicode codepoints of the 109 embedded glyphs, in SDF order.
+
+### `pub const FONT_GLYPH_BYTES: u64`
+
+Bytes of SDF data per glyph (`FONT_CELL_W * FONT_CELL_H`).
+
+### `pub const FONT_GLYPH_COUNT: u32`
+
+Number of glyphs in the embedded font (ASCII + Spanish accents).
+
+### `pub const FONT_INK_HEIGHT: f32`
+
+Ink height in design units.
+
+### `pub const FONT_SDF: [u8; 6976]`
+
+Embedded 8x8 signed distance field atlas: 109 glyphs x 64 bytes.
+
+### `pub const FONT_SDF_LEN: u64`
+
+Total length of `FONT_SDF` in bytes.
+
+### `pub struct FontScratch`
+
+Caller-owned scratch for loading external glyph bitmaps into SDFs.
+
+**Miembros:**
+
+- `sdf`: Generated SDF bytes (`glyph_count * 64`).
+
+### `pub fn FontScratch.new(glyph_count: u32) -> FontScratch`
+
+Allocates scratch for `glyph_count` external 5x7 glyphs.
+
+### `pub enum TextAlign`
+
+Horizontal anchoring of a text run.
+
+**Miembros:**
+
+- `Center`: `x` is the horizontal center of the text ink box.
+- `Left`: `x` is the left edge of the text ink box.
+- `Right`: `x` is the right edge of the text ink box.
+
+### `pub struct TextStyle`
+
+Styling of a deterministic text run.
+
+**Miembros:**
+
+- `align`: Horizontal alignment relative to `x`.
+- `color`: Straight RGBA fill color.
+- `outline_color`: Straight RGBA outline color.
+- `outline_width`: Outline radius in destination pixels (0 disables the outline).
+- `scale`: Pixel size of one design unit.
+- `shadow_color`: Straight RGBA shadow color (alpha 0 disables the shadow).
+- `shadow_offset`: Shadow offset in destination pixels.
+- `tracking`: Extra space between glyphs in design units.
+
+### `pub fn TextStyle.default() -> TextStyle`
+
+Neutral default style: 2x white text with a subtle offset shadow.
+
+### `pub fn draw_text( mut dst: [u8], width: u32, height: u32, text: str, x: f32, y: f32, style: TextStyle, )`
+
+Renders `text` with the embedded SDF font into an RGBA8 plane.
+
+### `pub fn draw_text_fb( mut fb: blood3d.render.cpu.Framebuffer, text: str, x: f32, y: f32, style: TextStyle, )`
+
+Renders `text` directly over `fb`'s RGBA8 color plane.
+
+### `pub fn draw_text_hdr( mut dst: [f32], width: u32, height: u32, text: str, x: f32, y: f32, style: TextStyle, )`
+
+Renders `text` with the embedded SDF font into a normalized HDR `[f32]` plane.
+
+### `pub fn draw_text_with_scratch( mut dst: [u8], width: u32, height: u32, text: str, x: f32, y: f32, style: TextStyle, scratch: FontScratch, glyph_count: u32, first_cp: u32, )`
+
+Renders `text` using SDFs built by `load_glyphs_from_bytes` into `scratch`.
+
+### `pub fn draw_text_with_sdf( mut dst: [u8], width: u32, height: u32, text: str, x: f32, y: f32, style: TextStyle, sdf: [u8], glyph_count: u32, codepoints: [u32], first_cp: u32, )`
+
+Renders `text` with an explicit SDF font into an RGBA8 plane.
+
+`codepoints` is empty for contiguous atlases starting at `first_cp`.
+Fixed pass order: shadow, outline, fill. Zero allocations.
+
+### `pub fn draw_text_with_sdf_hdr( mut dst: [f32], width: u32, height: u32, text: str, x: f32, y: f32, style: TextStyle, sdf: [u8], glyph_count: u32, codepoints: [u32], first_cp: u32, )`
+
+Renders `text` with an explicit SDF font into a normalized HDR `[f32]` plane.
+
+### `pub fn font_glyph_index( codepoints: [u32], glyph_count: u32, first_cp: u32, codepoint: u32, ) -> Option<u32>`
+
+Resolves `codepoint` against an explicit codepoint table or a contiguous range.
+
+### `pub fn glyph_coverage( sdf: [u8], glyph_count: u32, glyph: u32, u: f32, v: f32, outline_texels: f32, ) -> f32`
+
+Deterministic SDF coverage of one glyph sample, optionally dilated by `outline_texels`.
+
+### `pub fn glyph_sdf_at(sdf: [u8], glyph_count: u32, glyph: u32, u: f32, v: f32) -> f32`
+
+Signed distance in design texels at normalized cell coordinates `(u, v)`.
+
+### `pub fn glyph_supported(codepoint: u32) -> bool`
+
+True when `codepoint` has an embedded glyph (ASCII printable or Spanish accent).
+
+### `pub fn kerning(left: u32, right: u32) -> f32`
+
+Fixed pair kerning adjustment in design units (negative tightens).
+
+Only a small fixed table is used: no font files, shaping engine or runtime
+hinting are involved, so measurement is bit-exact and platform-independent.
+
+### `pub fn load_glyphs_from_bytes( bitmap: [u8], glyph_count: u32, first_cp: u32, mut scratch: FontScratch, ) -> u32`
+
+Builds 8x8 SDF glyphs from an external 5x7 packed bitmap atlas.
+
+`bitmap` contains `glyph_count * 35` bytes (one 5x7 block per glyph, row
+major, zero = empty, nonzero = filled) starting at `first_cp`. Results are
+written into caller-owned `scratch.sdf` with 0 allocations; returns the
+number of glyphs actually built (0 when the buffers are too small).
+
+### `pub fn measure_text(text: str, scale: f32, tracking: f32) -> [f32; 2]`
+
+Measures the ink width and height of `text` at `scale` and `tracking`.
+
+Unsupported codepoints are skipped; kerning and tracking are applied in the
+same fixed order as `draw_text`.
+
+### `pub fn render_text_bitmap(text: str, width: u32, height: u32, x: f32, y: f32, style: TextStyle) -> Vec<u8>`
+
+Allocates a transparent RGBA8 bitmap and renders `text` into it.
+
+Intended for deterministic reference hashes and golden fixtures, not for
+hot frames.
+
+## `pkg/blood3d/video/timeline.blood`
+
+### `pub enum EasingKind`
+
+Deterministic velocity curve of a transition or animated parameter.
+
+**Miembros:**
+
+- `Bezier`: Cubic Bezier with fixed control points `(x1, y1, x2, y2)`.
+- `EaseInCubic`: `t^3`.
+- `EaseInOutCubic`: Symmetric cubic ease-in-out.
+- `EaseOutCubic`: `1 - (1 - t)^3`.
+- `Linear`: `t`.
+- `SmoothStep`: `t * t * (3 - 2 * t)`.
+
+### `pub fn Shot.contains(shot: Shot, time_s: f64) -> bool`
+
+True when `shot` covers `time_s` in `[start_s, end_s)`.
+
+### `pub struct Timeline`
+
+Deterministic multi-shot timeline with transitions, tracks and beat clock.
+
+**Miembros:**
+
+- `bpm`: Beats per minute; 0 disables beat quantization.
+- `duration_s`: Total duration in seconds.
+- `shots`: Contiguous, non-overlapping shots covering `[0, duration_s]`.
+- `tracks`: Named overlay/audio tracks.
+- `transitions`: One transition per shot boundary (`shots.len() - 1`), or empty for all cuts.
+
+### `pub fn Timeline.beat_at(tl: Timeline, beat: u64) -> f64`
+
+Virtual time of beat `beat` for `tl` (0 when beat sync is disabled).
+
+### `pub fn Timeline.from_film(film: FilmSpec, bpm: f64) -> Timeline`
+
+Builds a cut-only timeline from a validated `FilmSpec`.
+
+### `pub fn Timeline.shot_at(tl: Timeline, time_s: f64) -> u64`
+
+Index of the shot owning `time_s`; boundaries belong to the next shot.
+
+### `pub fn Timeline.track_by_name(tl: Timeline, name: str) -> Option<u64>`
+
+Index of the first `Track` named `name`.
+
+### `pub fn Timeline.transition_alpha(tl: Timeline, time_s: f64) -> f64`
+
+Normalized transition blend weight at `time_s` (0 outside transitions).
+
+### `pub fn Timeline.validate(tl: Timeline) -> () fails { FilmError }`
+
+Validates contiguity, non-overlapping transitions, finite times and track bounds.
+
+Reuses `FilmError` so no new `B3D-*` diagnostic codes are introduced.
+
+### `pub struct TimelineSample`
+
+Resolved shot and transition state at one virtual time.
+
+**Miembros:**
+
+- `from_shot`: Outgoing shot index.
+- `kind`: Active transition family.
+- `mix`: Weight of `to_shot` in `[0, 1]` (`0` outside transitions).
+- `to_shot`: Incoming shot index (equals `from_shot` outside transitions).
+- `wipe`: Wipe progress in `[0, 1]` (equals `mix` for wipes, `0` otherwise).
+
+### `pub struct Track`
+
+Named sequence of timed entries.
+
+**Miembros:**
+
+- `entries`: Ordered, non-overlapping entries.
+- `kind`: Track category.
+- `name`: Stable track name.
+
+### `pub fn Track.entry_at(track: Track, time_s: f64) -> Option<u64>`
+
+Index of the entry of `track` covering `time_s`, if any.
+
+### `pub struct TrackEntry`
+
+One timed entry on a `Track`.
+
+**Miembros:**
+
+- `duration_s`: Duration in seconds.
+- `gain`: Linear gain applied to this entry.
+- `label`: Stable label or payload name.
+- `start_s`: Start time in seconds.
+
+### `pub enum TrackKind`
+
+Semantic category of a named timeline track.
+
+**Miembros:**
+
+- `Audio`: Audio event track.
+- `Title`: Overlay title or subtitle track.
+- `Video`: Camera/shot reference track.
+
+### `pub struct Transition`
+
+Transition declared at a shot boundary.
+
+**Miembros:**
+
+- `direction`: Wipe direction (ignored by non-wipe transitions).
+- `duration_s`: Blend duration in seconds (0 for `Cut`).
+- `easing`: Velocity curve applied to the normalized transition progress.
+- `kind`: Transition family.
+
+### `pub fn Transition.cut() -> Transition`
+
+Instantaneous hard cut.
+
+### `pub fn Transition.dissolve(duration_s: f64) -> Transition`
+
+Deterministic dissolve of `duration_s` seconds.
+
+### `pub fn Transition.fade(duration_s: f64) -> Transition`
+
+Symmetric cross-fade of `duration_s` seconds.
+
+### `pub fn Transition.wipe(duration_s: f64, direction: WipeDirection) -> Transition`
+
+Directional wipe of `duration_s` seconds.
+
+### `pub enum TransitionKind`
+
+Kind of cut between two adjacent shots.
+
+**Miembros:**
+
+- `Cut`: Instantaneous change at the shot boundary.
+- `Dissolve`: Deterministic ordered-dither pixel dissolve.
+- `Fade`: Cross-fade of the full frame.
+- `Wipe`: Directional wipe across the frame.
+
+### `pub enum WipeDirection`
+
+Direction of a wipe transition, in normalized image coordinates.
+
+**Miembros:**
+
+- `BottomToTop`: From the bottom edge towards the top edge.
+- `LeftToRight`: From the left edge towards the right edge.
+- `RightToLeft`: From the right edge towards the left edge.
+- `TopToBottom`: From the top edge towards the bottom edge.
+
+### `pub fn bayer4_threshold(x: u32, y: u32) -> f64`
+
+4x4 Bayer ordered threshold value in `[0, 1)` for dissolve determinism.
+
+### `pub fn beat_duration_s(bpm: f64) -> f64`
+
+Duration of one beat in seconds (0 when beat sync is disabled).
+
+### `pub fn beat_index(time_s: f64, bpm: f64) -> u64`
+
+Zero-based beat containing `time_s`.
+
+### `pub fn beat_phase(time_s: f64, bpm: f64) -> f64`
+
+Fractional position inside the current beat, in `[0, 1)`.
+
+### `pub fn ease_bezier(x1: f64, y1: f64, x2: f64, y2: f64, t: f64) -> f64`
+
+Cubic Bezier Y at normalized time `t`, solved by 32 fixed bisection steps in X.
+
+### `pub fn ease_clamp01(t: f64) -> f64`
+
+Clamps `t` into `[0, 1]`.
+
+### `pub fn ease_eval(kind: EasingKind, t: f64) -> f64`
+
+Evaluates `kind` at normalized progress `t` in `[0, 1]`.
+
+### `pub fn evaluate_timeline(tl: Timeline, time_s: f64) -> TimelineSample`
+
+Resolves the active shot pair and transition weights at `time_s`.
+
+A non-cut transition `i` between shots `i` and `i + 1` owns
+`[boundary - duration/2, boundary + duration/2]` with `mix` moving from 0
+to 1 via its easing. Outside that window `from_shot == to_shot` and
+`mix == 0`.
+
+### `pub fn sync_to_beat(time_s: f64, bpm: f64, subdivisions: u32) -> f64`
+
+Snaps `time_s` to the nearest `subdivisions`-th of a beat.
+
+### `pub fn transition_pixel_weight( sample: TimelineSample, direction: WipeDirection, u: f64, v: f64, x: u32, y: u32, ) -> f64`
+
+Per-pixel replacement weight of `sample` at normalized `(u, v)` in `[0, 1]`.
+
+`Cut` steps at 0.5, `Fade` returns `mix`, `Dissolve` uses a fixed 4x4 Bayer
+threshold and `Wipe` tests the coordinate along `direction`.

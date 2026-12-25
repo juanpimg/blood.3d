@@ -1,0 +1,741 @@
+namespace blood3d.animation
+
+/// Local joint transform in the animation runtime (pure data, no scene dep).
+@derive(Copy, Eq, Show)
+pub struct JointTrs {
+    /// Translation `(x, y, z)`.
+    pub translation: [f32; 3]
+    /// Rotation quaternion `(x, y, z, w)`.
+    pub rotation: [f32; 4]
+    /// Scale `(x, y, z)`.
+    pub scale: [f32; 3]
+}
+
+/// Identity joint transform: zero translation, identity rotation and unit scale.
+pub fn JointTrs.identity() -> JointTrs {
+    JointTrs {
+        translation: [0.0f32, 0.0f32, 0.0f32],
+        rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32],
+        scale: [1.0f32, 1.0f32, 1.0f32],
+    }
+}
+
+/// A unit dual quaternion `(real, dual)` encoding a rigid bone transform.
+@derive(Copy, Eq, Show)
+pub struct DualQuat {
+    /// Rotation quaternion `(x, y, z, w)`.
+    pub real: [f32; 4]
+    /// Dual part `(x, y, z, w)` encoding translation.
+    pub dual: [f32; 4]
+}
+
+/// How bone influences combine during skinning.
+@derive(Copy, Eq, Show)
+pub enum SkinMode {
+    /// Linear blend skinning (LBS), matching glTF `JOINTS_0` / `WEIGHTS_0`.
+    Linear
+    /// Dual-quaternion skinning (DQ), preserving volume under large twists.
+    DualQuaternion
+}
+
+/// Deterministic easing curve on normalised time in `[0, 1]`.
+@derive(Copy, Eq, Show)
+pub enum Easing {
+    /// `u`.
+    Linear
+    /// Hold 0 until `u == 1`.
+    Step
+    /// `u^2`.
+    EaseInQuad
+    /// `1 - (1 - u)^2`.
+    EaseOutQuad
+    /// Quadratic ease in and out.
+    EaseInOutQuad
+    /// `u^3`.
+    EaseInCubic
+    /// `1 - (1 - u)^3`.
+    EaseOutCubic
+    /// Cubic ease in and out.
+    EaseInOutCubic
+    /// `3u^2 - 2u^3`.
+    SmoothStep
+    /// CSS-style cubic Bézier with control points `(x1, y1)` and `(x2, y2)`.
+    Bezier { x1: f32, y1: f32, x2: f32, y2: f32 }
+}
+
+/// Events attached to one clip for a `PoseMixerState`.
+@derive(Eq)
+pub struct ClipEventTrack {
+    /// Clip whose markers these are.
+    pub clip: ClipId
+    /// Deterministic markers in time order.
+    pub markers: Vec<EventMarker>
+}
+
+/// Eased crossfade between two action slots.
+@derive(Copy, Eq, Show)
+pub struct BlendFade {
+    /// Slot fading out.
+    pub from: u32
+    /// Slot fading in.
+    pub to: u32
+    /// Elapsed fade time in seconds.
+    pub elapsed: f32
+    /// Total fade duration in seconds.
+    pub duration: f32
+    /// Easing applied to the fade fraction.
+    pub easing: Easing
+}
+
+/// Runtime state of a pose mixer with normalised layer weights and root motion.
+pub struct PoseMixerState {
+    /// Underlying v1 `PoseMixer` (reuse its `sample_blended`).
+    pub mixer: PoseMixer
+    /// Per-action weight multiplier, used for additive layers.
+    pub layer_weights: Vec<f32>
+    /// Eased crossfades.
+    pub fades: Vec<BlendFade>
+    /// Accumulated root translation in world units.
+    pub root_position: [f32; 3]
+    /// Root translation delta of the last `extract_root_motion` call.
+    pub root_delta: [f32; 3]
+    /// Action slot that drives root motion.
+    pub root_action: u32
+    /// Previous sampled time of `root_action`.
+    pub root_prev_time: f32
+    /// True once `root_prev_time` has been initialised.
+    pub root_has_prev: bool
+}
+
+/// Builds a column-major `math.Mat4` from an animation `Trs`.
+pub fn joint_trs_to_mat4(t: JointTrs) -> math.Mat4 {
+    let q = math.Quat.normalize_or_identity(math.Quat.from_xyzw(
+        t.rotation[0u64], t.rotation[1u64], t.rotation[2u64], t.rotation[3u64]))
+    let s = math.Vec3.new(
+        finite_or(t.scale[0u64], 1.0f32),
+        finite_or(t.scale[1u64], 1.0f32),
+        finite_or(t.scale[2u64], 1.0f32))
+    let p = math.Vec3.new(
+        finite_or(t.translation[0u64], 0.0f32),
+        finite_or(t.translation[1u64], 0.0f32),
+        finite_or(t.translation[2u64], 0.0f32))
+    math.Mat4.from_scale_rotation_translation(s, q, p)
+}
+
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if std.f32.is_finite(v) { v } else { fallback }
+}
+
+fn clamp01_skin(v: f32) -> f32 {
+    let x = finite_or(v, 0.0f32)
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Converts a column-major skinning matrix into a unit dual quaternion.
+///
+/// Non-uniform scale is discarded by orthonormalising the upper 3x3 columns;
+/// a degenerate column falls back to identity.
+pub fn DualQuat.from_mat4(m: math.Mat4) -> DualQuat {
+    let l0 = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z).length()
+    let l1 = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z).length()
+    let l2 = math.Vec3.new(m.z_axis.x, m.z_axis.y, m.z_axis.z).length()
+    if l0 < 1.0e-7f32 || l1 < 1.0e-7f32 || l2 < 1.0e-7f32
+        || !std.f32.is_finite(l0) || !std.f32.is_finite(l1) || !std.f32.is_finite(l2) {
+        return identity_dq()
+    }
+    let a00 = m.x_axis.x / l0; let a10 = m.x_axis.y / l0; let a20 = m.x_axis.z / l0
+    let a01 = m.y_axis.x / l1; let a11 = m.y_axis.y / l1; let a21 = m.y_axis.z / l1
+    let a02 = m.z_axis.x / l2; let a12 = m.z_axis.y / l2; let a22 = m.z_axis.z / l2
+    let trace = a00 + a11 + a22
+    let qx = 0.0f32
+    let qy = 0.0f32
+    let qz = 0.0f32
+    let qw = 1.0f32
+    if trace > 0.0f32 {
+        let s = std.f32.sqrt(trace + 1.0f32) * 2.0f32
+        qw = 0.25f32 * s
+        qx = (a21 - a12) / s
+        qy = (a02 - a20) / s
+        qz = (a10 - a01) / s
+    } else if a00 > a11 && a00 > a22 {
+        let s = std.f32.sqrt(1.0f32 + a00 - a11 - a22) * 2.0f32
+        qw = (a21 - a12) / s
+        qx = 0.25f32 * s
+        qy = (a01 + a10) / s
+        qz = (a02 + a20) / s
+    } else if a11 > a22 {
+        let s = std.f32.sqrt(1.0f32 + a11 - a00 - a22) * 2.0f32
+        qw = (a02 - a20) / s
+        qx = (a01 + a10) / s
+        qy = 0.25f32 * s
+        qz = (a12 + a21) / s
+    } else {
+        let s = std.f32.sqrt(1.0f32 + a22 - a00 - a11) * 2.0f32
+        qw = (a10 - a01) / s
+        qx = (a02 + a20) / s
+        qy = (a12 + a21) / s
+        qz = 0.25f32 * s
+    }
+    let q = math.Quat.normalize_or_identity(math.Quat.from_xyzw(qx, qy, qz, qw))
+    let tx = finite_or(m.w_axis.x, 0.0f32)
+    let ty = finite_or(m.w_axis.y, 0.0f32)
+    let tz = finite_or(m.w_axis.z, 0.0f32)
+    // dual = 0.5 * [t, 0] * real
+    let dx = 0.5f32 * (tx * q.w + ty * q.z - tz * q.y)
+    let dy = 0.5f32 * (-tx * q.z + ty * q.w + tz * q.x)
+    let dz = 0.5f32 * (tx * q.y - ty * q.x + tz * q.w)
+    let dw = 0.5f32 * (-tx * q.x - ty * q.y - tz * q.z)
+    DualQuat { real: [q.x, q.y, q.z, q.w], dual: [dx, dy, dz, dw] }
+}
+
+/// Identity dual quaternion: zero rotation and zero translation.
+pub fn identity_dq() -> DualQuat {
+    DualQuat { real: [0.0f32, 0.0f32, 0.0f32, 1.0f32], dual: [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+}
+
+/// Normalises a dual quaternion and enforces `dot(real, dual) == 0`.
+pub fn DualQuat.normalize(d: DualQuat) -> DualQuat {
+    let n = d.real[0u64] * d.real[0u64] + d.real[1u64] * d.real[1u64]
+        + d.real[2u64] * d.real[2u64] + d.real[3u64] * d.real[3u64]
+    if n < 1.0e-12f32 || !std.f32.is_finite(n) { return identity_dq() }
+    let inv = 1.0f32 / std.f32.sqrt(n)
+    let r = [d.real[0u64] * inv, d.real[1u64] * inv,
+             d.real[2u64] * inv, d.real[3u64] * inv]
+    let dot = r[0u64] * d.dual[0u64] + r[1u64] * d.dual[1u64]
+        + r[2u64] * d.dual[2u64] + r[3u64] * d.dual[3u64]
+    DualQuat {
+        real: r,
+        dual: [d.dual[0u64] * inv - dot * r[0u64],
+               d.dual[1u64] * inv - dot * r[1u64],
+               d.dual[2u64] * inv - dot * r[2u64],
+               d.dual[3u64] * inv - dot * r[3u64]],
+    }
+}
+
+/// Converts a unit dual quaternion back into a column-major `math.Mat4`.
+pub fn DualQuat.to_mat4(d: DualQuat) -> math.Mat4 {
+    let u = DualQuat.normalize(d)
+    let q = math.Quat.from_xyzw(u.real[0u64], u.real[1u64], u.real[2u64], u.real[3u64])
+    let cq = math.Quat.conjugate(q)
+    // t = 2 * dual * conj(real), then take the vector part.
+    let dx = u.dual[0u64]; let dy = u.dual[1u64]
+    let dz = u.dual[2u64]; let dw = u.dual[3u64]
+    let tx = 2.0f32 * (dw * cq.x + dx * cq.w + dy * cq.z - dz * cq.y)
+    let ty = 2.0f32 * (dw * cq.y - dx * cq.z + dy * cq.w + dz * cq.x)
+    let tz = 2.0f32 * (dw * cq.z + dx * cq.y - dy * cq.x + dz * cq.w)
+    math.Mat4.from_mat3_translation(math.Mat3.from_quat(q), math.Vec3.new(tx, ty, tz))
+}
+
+/// Transforms a point `p` by a unit dual quaternion.
+pub fn DualQuat.transform_point(d: DualQuat, p: math.Vec3) -> math.Vec3 {
+    let u = DualQuat.normalize(d)
+    let q = math.Quat.from_xyzw(u.real[0u64], u.real[1u64], u.real[2u64], u.real[3u64])
+    let cq = math.Quat.conjugate(q)
+    let dx = u.dual[0u64]; let dy = u.dual[1u64]
+    let dz = u.dual[2u64]; let dw = u.dual[3u64]
+    let tx = 2.0f32 * (dw * cq.x + dx * cq.w + dy * cq.z - dz * cq.y)
+    let ty = 2.0f32 * (dw * cq.y - dx * cq.z + dy * cq.w + dz * cq.x)
+    let tz = 2.0f32 * (dw * cq.z + dx * cq.y - dy * cq.x + dz * cq.w)
+    let rp = q.mul_vec3(p)
+    math.Vec3.new(rp.x + tx, rp.y + ty, rp.z + tz)
+}
+
+/// Rotates a direction vector by the real part of a unit dual quaternion.
+pub fn DualQuat.transform_vector(d: DualQuat, v: math.Vec3) -> math.Vec3 {
+    let n = d.real[0u64] * d.real[0u64] + d.real[1u64] * d.real[1u64]
+        + d.real[2u64] * d.real[2u64] + d.real[3u64] * d.real[3u64]
+    if n < 1.0e-12f32 || !std.f32.is_finite(n) { return v }
+    let inv = 1.0f32 / std.f32.sqrt(n)
+    let q = math.Quat.from_xyzw(d.real[0u64] * inv, d.real[1u64] * inv,
+                                d.real[2u64] * inv, d.real[3u64] * inv)
+    q.mul_vec3(v)
+}
+
+fn dq_dot(a: DualQuat, b: DualQuat) -> f32 {
+    a.real[0u64] * b.real[0u64] + a.real[1u64] * b.real[1u64]
+        + a.real[2u64] * b.real[2u64] + a.real[3u64] * b.real[3u64]
+}
+
+/// Blends up to four dual quaternions with shortest-path (antipodal) handling.
+///
+/// Weights are normalised; non-finite weights are ignored and all-zero weights
+/// produce identity. No allocations.
+pub fn DualQuat.blend4(qs: [DualQuat; 4], weights: [f32; 4]) -> DualQuat {
+    let wsum = 0.0f32
+    let ref_i = 4u64
+    let k = 0u64
+    while k < 4u64 {
+        let w = finite_or(weights[k], 0.0f32)
+        if w > 0.0f32 {
+            wsum += w
+            if ref_i == 4u64 { ref_i = k }
+        }
+        k += 1u64
+    }
+    if wsum <= 0.0f32 || !std.f32.is_finite(wsum) || ref_i == 4u64 { return identity_dq() }
+    let inv = 1.0f32 / wsum
+    let ref_q = qs[ref_i]
+    let sign = if ref_q.real[3u64] < 0.0f32 { -1.0f32 } else { 1.0f32 }
+    let r = [0.0f32; 4]
+    let d = [0.0f32; 4]
+    let i = 0u64
+    while i < 4u64 {
+        let w = finite_or(weights[i], 0.0f32) * inv
+        if w > 0.0f32 {
+            // Align each quaternion's hemisphere with the reference rotation.
+            let flip = if dq_dot(qs[i], ref_q) * sign < 0.0f32 { -w } else { w }
+            let j = 0u64
+            while j < 4u64 {
+                r[j] += qs[i].real[j] * flip
+                d[j] += qs[i].dual[j] * flip
+                j += 1u64
+            }
+        }
+        i += 1u64
+    }
+    DualQuat.normalize(DualQuat { real: r, dual: d })
+}
+
+/// Computes joint skinning matrices `world * inverse_bind` from local joint TRS.
+///
+/// `parents[j]` is the parent joint index or `u32.MAX` for a root; parent
+/// indices must be strictly less than `j`. All buffers are caller-owned.
+pub fn joint_palette(locals: [JointTrs], inverse_bind: [math.Mat4], parents: [u32],
+                     mut out: [math.Mat4]) {
+    let n = out.len()
+    let worlds = [math.Mat4.IDENTITY; 64]
+    let k = 0u64
+    while k < 64u64 {
+        worlds[k] = math.Mat4.IDENTITY
+        k += 1u64
+    }
+    let i = 0u64
+    while i < n && i < 64u64 && i < locals.len() && i < inverse_bind.len() {
+        let local = joint_trs_to_mat4(locals[i])
+        let p = parents[i].to_u64()
+        let world = if p < i { math.Mat4.mul(worlds[p], local) } else { local }
+        worlds[i] = world
+        out[i] = math.Mat4.mul(world, inverse_bind[i])
+        i += 1u64
+    }
+}
+
+/// Computes the dual-quaternion palette corresponding to `joint_palette`.
+pub fn joint_palette_dq(locals: [JointTrs], inverse_bind: [math.Mat4], parents: [u32],
+                        mut out: [DualQuat]) {
+    let mats = [math.Mat4.IDENTITY; 64]
+    let k = 0u64
+    while k < 64u64 {
+        mats[k] = math.Mat4.IDENTITY
+        k += 1u64
+    }
+    joint_palette(locals, inverse_bind, parents, mut mats)
+    let i = 0u64
+    while i < out.len() && i < 64u64 {
+        out[i] = DualQuat.from_mat4(mats[i])
+        i += 1u64
+    }
+}
+
+/// Linear blend skinning of one vertex with up to four normalised influences.
+pub fn skin_vertex_lbs(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
+                       weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
+    let wsum = finite_or(weights[0u64], 0.0f32) + finite_or(weights[1u64], 0.0f32)
+        + finite_or(weights[2u64], 0.0f32) + finite_or(weights[3u64], 0.0f32)
+    if wsum <= 0.0f32 || !std.f32.is_finite(wsum) { return (pos, nrm) }
+    let inv = 1.0f32 / wsum
+    let px = 0.0f32; let py = 0.0f32; let pz = 0.0f32
+    let nx = 0.0f32; let ny = 0.0f32; let nz = 0.0f32
+    let lane = 0u64
+    while lane < 4u64 {
+        let w = finite_or(weights[lane], 0.0f32) * inv
+        if w != 0.0f32 {
+            let ji = joints[lane].to_u64()
+            let m = if ji < palette.len() { palette[ji] } else { math.Mat4.IDENTITY }
+            let tp = math.Mat4.mul_vec4(m, math.Vec4.new(pos.x, pos.y, pos.z, 1.0f32))
+            let tn = math.Mat4.mul_vec4(m, math.Vec4.new(nrm.x, nrm.y, nrm.z, 0.0f32))
+            px += tp.x * w; py += tp.y * w; pz += tp.z * w
+            nx += tn.x * w; ny += tn.y * w; nz += tn.z * w
+        }
+        lane += 1u64
+    }
+    let nlen2 = nx * nx + ny * ny + nz * nz
+    let out_n = if nlen2 > 1.0e-12f32 && std.f32.is_finite(nlen2) {
+        let ninv = 1.0f32 / std.f32.sqrt(nlen2)
+        math.Vec3.new(nx * ninv, ny * ninv, nz * ninv)
+    } else { nrm }
+    (math.Vec3.new(px, py, pz), out_n)
+}
+
+/// Dual-quaternion skinning of one vertex against a matrix palette.
+pub fn skin_vertex_dq(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
+                      weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
+    let qs = [identity_dq(); 4]
+    let i = 0u64
+    while i < 4u64 {
+        let ji = joints[i].to_u64()
+        qs[i] = if ji < palette.len() { DualQuat.from_mat4(palette[ji]) } else { identity_dq() }
+        i += 1u64
+    }
+    skin_vertex_dq_palette(pos, nrm, weights, qs)
+}
+
+/// Dual-quaternion skinning against a pre-computed dual-quaternion palette.
+pub fn skin_vertex_dq_palette(pos: math.Vec3, nrm: math.Vec3, weights: [f32; 4],
+                              qs: [DualQuat; 4]) -> (math.Vec3, math.Vec3) {
+    let blended = DualQuat.blend4(qs, weights)
+    let p = blended.transform_point(pos)
+    let rn = blended.transform_vector(nrm)
+    let n2 = rn.length_sq()
+    let out_n = if n2 > 1.0e-12f32 && std.f32.is_finite(n2) {
+        rn.scale(1.0f32 / std.f32.sqrt(n2))
+    } else { nrm }
+    (p, out_n)
+}
+
+/// Dispatches `skin_vertex_lbs` or `skin_vertex_dq` by `mode`.
+pub fn skin_vertex_mode(mode: SkinMode, pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
+                        weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
+    match mode {
+        .Linear => skin_vertex_lbs(pos, nrm, joints, weights, palette)
+        .DualQuaternion => skin_vertex_dq(pos, nrm, joints, weights, palette)
+    }
+}
+
+/// Applies weighted morph target deltas to packed XYZ positions.
+///
+/// `deltas` is packed as `target * vertex_count * 3`, `weights` has one finite
+/// weight per target; out-of-range targets are ignored.
+pub fn apply_morph_targets(base: [f32], deltas: [f32], weights: [f32], mut out: [f32]) {
+    let n = base.len()
+    if out.len() < n { return }
+    let i = 0u64
+    while i < n {
+        out[i] = finite_or(base[i], 0.0f32)
+        i += 1u64
+    }
+    let t = 0u64
+    while t < weights.len() {
+        let w = finite_or(weights[t], 0.0f32)
+        if w != 0.0f32 {
+            let off = t * n
+            if off + n <= deltas.len() {
+                let k = 0u64
+                while k < n {
+                    out[k] += finite_or(deltas[off + k], 0.0f32) * w
+                    k += 1u64
+                }
+            }
+        }
+        t += 1u64
+    }
+}
+
+/// Applies weighted morph target deltas to packed XYZ positions and normals.
+pub fn apply_morph_targets_full(base_pos: [f32], base_nrm: [f32], pos_deltas: [f32],
+                                nrm_deltas: [f32], weights: [f32],
+                                mut out_pos: [f32], mut out_nrm: [f32]) {
+    apply_morph_targets(base_pos, pos_deltas, weights, mut out_pos)
+    let n = base_nrm.len()
+    if out_nrm.len() < n { return }
+    let i = 0u64
+    while i < n {
+        out_nrm[i] = finite_or(base_nrm[i], 0.0f32)
+        i += 1u64
+    }
+    let has_nrm = nrm_deltas.len() >= weights.len() * n
+    let t = 0u64
+    while t < weights.len() {
+        let w = finite_or(weights[t], 0.0f32)
+        if w != 0.0f32 && has_nrm {
+            let off = t * n
+            let k = 0u64
+            while k < n {
+                out_nrm[k] += finite_or(nrm_deltas[off + k], 0.0f32) * w
+                k += 1u64
+            }
+        }
+        t += 1u64
+    }
+}
+
+/// Evaluates an easing curve at normalised time `u`.
+pub fn Easing.eval(e: Easing, u: f32) -> f32 {
+    let x = clamp01_skin(u)
+    if x <= 0.0f32 { return 0.0f32 }
+    if x >= 1.0f32 { return 1.0f32 }
+    match e {
+        .Linear => x
+        .Step => 0.0f32
+        .EaseInQuad => x * x
+        .EaseOutQuad => {
+            let v = 1.0f32 - x
+            1.0f32 - v * v
+        }
+        .EaseInOutQuad => {
+            if x < 0.5f32 { 2.0f32 * x * x }
+            else {
+                let v = 1.0f32 - x
+                1.0f32 - 2.0f32 * v * v
+            }
+        }
+        .EaseInCubic => x * x * x
+        .EaseOutCubic => {
+            let v = 1.0f32 - x
+            1.0f32 - v * v * v
+        }
+        .EaseInOutCubic => {
+            if x < 0.5f32 { 4.0f32 * x * x * x }
+            else {
+                let v = 1.0f32 - x
+                1.0f32 - 4.0f32 * v * v * v
+            }
+        }
+        .SmoothStep => x * x * (3.0f32 - 2.0f32 * x)
+        .Bezier { x1, y1, x2, y2 } => {
+            let cx1 = clamp01_skin(x1)
+            let cx2 = clamp01_skin(x2)
+            let cy1 = clamp01_skin(y1)
+            let cy2 = clamp01_skin(y2)
+            let lo = 0.0f32
+            let hi = 1.0f32
+            let s = x
+            let step = 0u32
+            while step < 24u32 {
+                s = 0.5f32 * (lo + hi)
+                let inv = 1.0f32 - s
+                let bx = 3.0f32 * inv * inv * s * cx1
+                    + 3.0f32 * inv * s * s * cx2 + s * s * s
+                if bx < x { lo = s } else { hi = s }
+                step += 1u32
+            }
+            let inv = 1.0f32 - s
+            3.0f32 * inv * inv * s * cy1 + 3.0f32 * inv * s * s * cy2 + s * s * s
+        }
+    }
+}
+
+/// Index of the key at or before `t` (binary search, matching `clip.blood`).
+fn key_before_skin(times: [f32], t: f32) -> u64 {
+    let lo = 0u64
+    let hi = times.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2u64
+        if times[mid] <= t { lo = mid + 1u64 } else { hi = mid }
+    }
+    if lo == 0u64 { 0u64 } else { lo - 1u64 }
+}
+
+/// Samples `track` at `t`, applying `easing` to the segment's local time.
+///
+/// Supports Step, Linear and CubicSpline tracks from v1 plus any easing curve.
+pub fn sample_track_eased(track: Track, t: f32, easing: Easing, mut out: [f32]) -> bool {
+    let n = track.times.len()
+    if n == 0u64 { return false }
+    if easing == .Linear { return Track.sample(track, t, mut out) }
+    let i = key_before_skin(track.times.view_of(), t)
+    if i + 1u64 >= n || t <= track.times[i] { return Track.sample(track, t, mut out) }
+    let t0 = track.times[i]
+    let t1 = track.times[i + 1u64]
+    let span = t1 - t0
+    if span <= 0.0f32 || !std.f32.is_finite(span) { return Track.sample(track, t, mut out) }
+    let u = Easing.eval(easing, (t - t0) / span)
+    Track.sample(track, t0 + span * u, mut out)
+}
+
+/// Samples `clip` at `t` with an easing curve on normalised clip time.
+///
+/// Clears `out` and returns its length; zero allocations when `out` has capacity.
+pub fn pose_from_clip(clip: Clip, t: f32, easing: Easing, mut out: Vec<Sample>) -> u64 {
+    let te = if clip.duration > 0.0f32 && std.f32.is_finite(clip.duration) {
+        clip.duration * Easing.eval(easing, t / clip.duration)
+    } else { t }
+    Clip.sample(clip, te, mut out)
+    out.len()
+}
+
+/// Creates an empty `PoseMixerState` with reserved capacities.
+pub fn PoseMixerState.new(action_capacity: u64, fade_capacity: u64,
+                          layer_capacity: u64) -> PoseMixerState {
+    let layers: Vec<f32> = Vec.with_capacity(layer_capacity)
+    let k = 0u64
+    while k < layer_capacity {
+        layers.push(1.0f32)
+        k += 1u64
+    }
+    PoseMixerState {
+        mixer: PoseMixer.new(action_capacity, 0u64),
+        layer_weights: layers,
+        fades: Vec.with_capacity<BlendFade>(fade_capacity),
+        root_position: [0.0f32, 0.0f32, 0.0f32],
+        root_delta: [0.0f32, 0.0f32, 0.0f32],
+        root_action: 0u32,
+        root_prev_time: 0.0f32,
+        root_has_prev: false,
+    }
+}
+
+/// Registers an action with its additive layer weight and returns the slot.
+pub fn PoseMixerState.play(mut s: PoseMixerState, action: Action,
+                           layer_weight: f32) -> u32 {
+    let slot = PoseMixer.play(mut s.mixer, action)
+    if s.layer_weights.len() <= slot.to_u64() { s.layer_weights.push(layer_weight) }
+    else { s.layer_weights[slot.to_u64()] = layer_weight }
+    slot
+}
+
+/// Starts an eased crossfade between two action slots.
+pub fn PoseMixerState.crossfade(mut s: PoseMixerState, from: u32, to: u32,
+                                duration: f32, easing: Easing) {
+    if !std.f32.is_finite(duration) || duration <= 0.0f32 {
+        if from.to_u64() < s.mixer.actions.len() { s.mixer.actions[from].weight = 0.0f32 }
+        if to.to_u64() < s.mixer.actions.len() { s.mixer.actions[to].weight = 1.0f32 }
+        s.fades.clear()
+        return
+    }
+    s.fades.push(BlendFade { from, to, elapsed: 0.0f32, duration, easing })
+}
+
+/// Advances all actions, eased fades and event markers without allocating.
+///
+/// `durations[clip.index]` is each clip's length; `events` supplies markers for
+/// the clips played by this state; crossed marker ids are appended to `fired`.
+pub fn PoseMixerState.update(mut s: PoseMixerState, dt: f32, durations: [f32],
+                             events: [ClipEventTrack], mut fired: Vec<u32>) {
+    if !std.f32.is_finite(dt) || dt < 0.0f32 { return }
+    s.mixer.elapsed += dt
+    let root = s.root_action.to_u64()
+    let root_prev = s.mixer.actions[root].time
+    let has_root = root < s.mixer.actions.len()
+    let i = 0u64
+    while i < s.mixer.actions.len() {
+        let a = s.mixer.actions[i]
+        let prev = a.time
+        let ci = a.clip.index.to_u64()
+        if ci < durations.len() { Action.advance(mut a, dt, durations[ci]) }
+        s.mixer.actions[i] = a
+        if !a.finished || a.clamp_when_finished {
+            let e = 0u64
+            while e < events.len() {
+                if events[e].clip == a.clip {
+                    let m = 0u64
+                    while m < events[e].markers.len() {
+                        let mk = events[e].markers[m]
+                        if mk.time > prev && mk.time <= a.time {
+                            let seen = false
+                            let q = 0u64
+                            while q < fired.len() {
+                                if fired[q] == mk.id { seen = true }
+                                q += 1u64
+                            }
+                            if !seen { fired.push(mk.id) }
+                        }
+                        m += 1u64
+                    }
+                }
+                e += 1u64
+            }
+        }
+        i += 1u64
+    }
+    let f = 0u64
+    let write = 0u64
+    while f < s.fades.len() {
+        let fd = s.fades[f]
+        fd.elapsed += dt
+        let t = Easing.eval(fd.easing, fd.elapsed / fd.duration)
+        if fd.from.to_u64() < s.mixer.actions.len() {
+            s.mixer.actions[fd.from].weight = 1.0f32 - t
+        }
+        if fd.to.to_u64() < s.mixer.actions.len() {
+            s.mixer.actions[fd.to].weight = t
+        }
+        if t < 1.0f32 {
+            s.fades[write] = fd
+            write += 1u64
+        }
+        f += 1u64
+    }
+    s.fades.truncate(write)
+    let j = 0u64
+    while j < s.mixer.actions.len() {
+        if s.mixer.actions[j].additive {
+            let lw = if j < s.layer_weights.len() { s.layer_weights[j] } else { 1.0f32 }
+            s.mixer.actions[j].weight = finite_or(lw, 0.0f32)
+        }
+        j += 1u64
+    }
+    normalize_mixer_weights(mut s)
+    if has_root {
+        s.root_prev_time = root_prev
+        s.root_has_prev = true
+    }
+}
+
+/// Normalises base action weights so they sum to 1 when their sum is positive.
+pub fn normalize_mixer_weights(mut s: PoseMixerState) {
+    let sum = 0.0f32
+    let i = 0u64
+    while i < s.mixer.actions.len() {
+        let a = s.mixer.actions[i]
+        if !a.additive { sum += finite_or(a.weight, 0.0f32) }
+        i += 1u64
+    }
+    if sum > 0.0f32 && std.f32.is_finite(sum) {
+        let inv = 1.0f32 / sum
+        let j = 0u64
+        while j < s.mixer.actions.len() {
+            if !s.mixer.actions[j].additive {
+                s.mixer.actions[j].weight *= inv
+            }
+            j += 1u64
+        }
+    }
+}
+
+/// Samples the translation of `clip.tracks[root_track]` over `[prev_t, next_t]`.
+///
+/// Returns `false` when the track is absent or not a 3-component Translation.
+pub fn root_motion_from_clip(clip: Clip, prev_t: f32, next_t: f32,
+                             root_track: u64, mut out: [f32; 3]) -> bool {
+    let k = 0u64
+    while k < 3u64 { out[k] = 0.0f32; k += 1u64 }
+    if root_track >= clip.tracks.len() { return false }
+    let tr = clip.tracks[root_track]
+    if tr.path != .Translation || tr.components != 3u32 { return false }
+    let a = [0.0f32; 4]
+    let b = [0.0f32; 4]
+    if !Track.sample(tr, prev_t, mut a) { return false }
+    let _ = Track.sample(tr, next_t, mut b)
+    let k = 0u64
+    while k < 3u64 {
+        out[k] = finite_or(b[k], 0.0f32) - finite_or(a[k], 0.0f32)
+        k += 1u64
+    }
+    true
+}
+
+/// Accumulates root motion of `s.root_action` using the state's previous time.
+pub fn PoseMixerState.extract_root_motion(mut s: PoseMixerState, clips: [Clip],
+                                          dt: f32, root_track: u64) -> bool {
+    let ai = s.root_action.to_u64()
+    if ai >= s.mixer.actions.len() { return false }
+    let a = s.mixer.actions[ai]
+    let ci = a.clip.index.to_u64()
+    if ci >= clips.len() { return false }
+    let prev = if s.root_has_prev { s.root_prev_time } else { a.time - dt }
+    let delta = [0.0f32; 3]
+    let ok = if a.time >= prev && std.f32.is_finite(prev) {
+        root_motion_from_clip(clips[ci], prev, a.time, root_track, mut delta)
+    } else {
+        false
+    }
+    if ok {
+        let k = 0u64
+        while k < 3u64 { s.root_position[k] += delta[k]; k += 1u64 }
+    }
+    s.root_delta = delta
+    s.root_prev_time = a.time
+    s.root_has_prev = true
+    ok
+}

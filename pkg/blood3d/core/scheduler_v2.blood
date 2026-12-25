@@ -1,0 +1,463 @@
+namespace blood3d.core
+
+/// Deterministic, chunk-aligned partition of `[0, total)` assigned to one worker.
+@derive(Copy, Eq, Show)
+pub struct JobRange {
+    start: u64
+    count: u64
+    chunk: u64
+}
+
+/// Canonical ordering contract for work distribution and reduction.
+@derive(Copy, Eq, Show)
+pub enum ReductionOrder {
+    /// Reduction sums contributions in ascending canonical index order.
+    Deterministic
+    /// Callers may fill distinct indices in any order; reduction is still canonical.
+    Unordered
+}
+
+/// True when `index` falls inside `[r.start, r.start + r.count)`.
+@budget(max_heap_allocs: 0)
+pub fn JobRange.contains(r: JobRange, index: u64) -> bool {
+    index >= r.start && index - r.start < r.count
+}
+
+/// Number of `chunk`-sized blocks needed to cover `total`.
+fn chunk_count(total: u64, chunk: u64) -> u64 {
+    total / chunk + if total % chunk > 0u64 { 1u64 } else { 0u64 }
+}
+
+/// Writes the canonical partition of `[0, total)` into an existing buffer,
+/// without allocating. Produces at most `min(workers, chunk_count(total, chunk))`
+/// non-empty ranges in strictly ascending order.
+@budget(max_heap_allocs: 0)
+pub fn split_jobs_into(mut out: Vec<JobRange>, total: u64, workers: u32, chunk: u64)
+requires chunk > 0u64 && workers > 0u32 {
+    let chunks = chunk_count(total, chunk)
+    if chunks == 0u64 { return }
+    let active = std.num.min(workers.to_u64(), chunks)
+    let base = chunks / active
+    let extra = chunks % active
+    let cursor = 0u64
+    let w = 0u64
+    while w < active {
+        let c = base + if w < extra { 1u64 } else { 0u64 }
+        let start = cursor * chunk
+        let remaining = total - start
+        let need = chunk_count(remaining, chunk)
+        let count = if c >= need { remaining } else { c * chunk }
+        out.push(JobRange { start, count, chunk })
+        cursor += c
+        w += 1u64
+    }
+}
+
+/// Builds the canonical partition of `[0, total)` for `workers` and `chunk`.
+pub fn split_jobs(total: u64, workers: u32, chunk: u64) -> Vec<JobRange> {
+    let capacity = std.num.min(workers.to_u64(), chunk_count(total, chunk))
+    let out: Vec<JobRange> = Vec.with_capacity(capacity)
+    split_jobs_into(mut out, total, workers, chunk)
+    out
+}
+
+/// Slot in `ranges` whose partition covers `index`, or `.None`.
+@budget(max_heap_allocs: 0)
+pub fn job_of(index: u64, ranges: [JobRange]) -> Option<u64> {
+    let slot = 0u64
+    while slot < ranges.len() {
+        if ranges[slot].contains(index) { return .Some(slot) }
+        slot += 1u64
+    }
+    .None
+}
+
+/// Fixed-size accumulator with one slot per canonical index (tile, sample or
+/// frame), so reduction can sum in exact ascending order regardless of which
+/// worker produced each contribution.
+pub struct AccumulatorV2 {
+    order: ReductionOrder
+    values: Vec<f32>
+}
+
+/// Creates a zeroed accumulator for `count` canonical indices.
+pub fn AccumulatorV2.new(count: u64, order: ReductionOrder) -> AccumulatorV2 {
+    let values: Vec<f32> = Vec.with_capacity(count)
+    let i = 0u64
+    while i < count {
+        values.push(0.0f32)
+        i += 1u64
+    }
+    AccumulatorV2 { order, values }
+}
+
+/// Writes `value` at canonical `index` with no reduction and no allocation.
+/// Workers may call this in any order as long as each index is written once.
+@budget(max_heap_allocs: 0)
+pub fn accumulate_ordered(mut acc: AccumulatorV2, index: u64, value: f32)
+requires index < acc.values.len() {
+    acc.values[index] = value
+}
+
+/// Sums every slot strictly in ascending index order: no reassociation, no
+/// FMA contraction, bit-exact against the sequential accumulator.
+@budget(max_heap_allocs: 0)
+pub fn reduce_accumulator(acc: AccumulatorV2) -> f32 {
+    let sum = 0.0f32
+    let i = 0u64
+    while i < acc.values.len() {
+        sum += acc.values[i]
+        i += 1u64
+    }
+    sum
+}
+
+/// Zeroes all slots without shrinking or reallocating storage.
+@budget(max_heap_allocs: 0)
+pub fn AccumulatorV2.reset(mut acc: AccumulatorV2) {
+    let i = 0u64
+    while i < acc.values.len() {
+        acc.values[i] = 0.0f32
+        i += 1u64
+    }
+}
+
+/// Number of canonical slots in `acc`.
+@budget(max_heap_allocs: 0)
+pub fn AccumulatorV2.len(acc: AccumulatorV2) -> u64 { acc.values.len() }
+
+/// Reduction order declared for `acc`.
+@budget(max_heap_allocs: 0)
+pub fn AccumulatorV2.order(acc: AccumulatorV2) -> ReductionOrder { acc.order }
+
+/// Fixed-capacity bump arena for one worker slot. Created once, reset per frame;
+/// no heap allocations in the steady state.
+pub struct FrameArena {
+    storage: Vec<u8>
+    cursor: u64
+}
+
+/// Creates an arena with `capacity` zeroed bytes.
+pub fn FrameArena.new(capacity: u64) -> FrameArena {
+    let storage: Vec<u8> = Vec.with_capacity(capacity)
+    let i = 0u64
+    while i < capacity {
+        storage.push(0u8)
+        i += 1u64
+    }
+    FrameArena { storage, cursor: 0u64 }
+}
+
+/// Reserves `bytes` at the next `align`-byte boundary and zeroes them, returning
+/// the byte offset or `.None` when they do not fit (`align` must be a power of two).
+@budget(max_heap_allocs: 0)
+pub fn FrameArena.alloc(mut a: FrameArena, bytes: u64, align: u64) -> Option<u64>
+requires align > 0u64 && (align & (align - 1u64)) == 0u64 {
+    if a.cursor > a.storage.len() { return .None }
+    let rem = a.cursor % align
+    let pad = if rem == 0u64 { 0u64 } else { align - rem }
+    if pad > a.storage.len() - a.cursor { return .None }
+    let aligned = a.cursor + pad
+    if bytes > a.storage.len() - aligned { return .None }
+    let s = a.storage.items.slice_mut(aligned, aligned + bytes)
+    let i = 0u64
+    while i < bytes {
+        s[i] = 0u8
+        i += 1u64
+    }
+    a.cursor = aligned + bytes
+    .Some(aligned)
+}
+
+/// Borrows `bytes` starting at `offset` inside the allocated region.
+@budget(max_heap_allocs: 0)
+pub fn FrameArena.view(a: FrameArena, offset: u64, bytes: u64) -> Option<[u8]> {
+    if offset > a.cursor { return .None }
+    if bytes > a.cursor - offset { return .None }
+    .Some(a.storage.view_of()[offset..offset + bytes])
+}
+
+/// Rewinds the bump cursor to zero without releasing storage.
+@budget(max_heap_allocs: 0)
+pub fn FrameArena.reset(mut a: FrameArena) { a.cursor = 0u64 }
+
+/// Bytes reserved so far in this frame.
+@budget(max_heap_allocs: 0)
+pub fn FrameArena.bytes_used(a: FrameArena) -> u64 { a.cursor }
+
+/// Total capacity in bytes.
+@budget(max_heap_allocs: 0)
+pub fn FrameArena.capacity(a: FrameArena) -> u64 { a.storage.len() }
+
+/// One independent `FrameArena` per worker slot, owned explicitly by the caller.
+pub struct ScratchPool {
+    slots: Vec<FrameArena>
+}
+
+/// Preallocates `slot_count` arenas of `bytes_per_slot` each.
+pub fn ScratchPool.new(slot_count: u64, bytes_per_slot: u64) -> ScratchPool {
+    let slots: Vec<FrameArena> = Vec.with_capacity(slot_count)
+    let i = 0u64
+    while i < slot_count {
+        slots.push(FrameArena.new(bytes_per_slot))
+        i += 1u64
+    }
+    ScratchPool { slots }
+}
+
+/// Calls `f` with mutable access to `slot`'s arena, or `.None` for an invalid slot.
+@budget(max_heap_allocs: 0)
+pub fn ScratchPool.with_slot<U>(mut p: ScratchPool, slot: u64, f: (mut FrameArena) -> U) -> Option<U> {
+    if slot >= p.slots.len() { return .None }
+    .Some(f(mut p.slots[slot]))
+}
+
+/// Rewinds one slot; returns `false` when `slot` is out of range.
+@budget(max_heap_allocs: 0)
+pub fn ScratchPool.reset_slot(mut p: ScratchPool, slot: u64) -> bool {
+    if slot >= p.slots.len() { return false }
+    FrameArena.reset(mut p.slots[slot])
+    true
+}
+
+/// Rewinds every slot without reallocating.
+@budget(max_heap_allocs: 0)
+pub fn ScratchPool.reset_all(mut p: ScratchPool) {
+    let i = 0u64
+    while i < p.slots.len() {
+        FrameArena.reset(mut p.slots[i])
+        i += 1u64
+    }
+}
+
+/// Number of worker slots in the pool.
+@budget(max_heap_allocs: 0)
+pub fn ScratchPool.slot_count(p: ScratchPool) -> u64 { p.slots.len() }
+
+/// Sum of bytes used across all slots.
+@budget(max_heap_allocs: 0)
+pub fn ScratchPool.bytes_used(p: ScratchPool) -> u64 {
+    let total = 0u64
+    let i = 0u64
+    while i < p.slots.len() {
+        total += FrameArena.bytes_used(p.slots[i])
+        i += 1u64
+    }
+    total
+}
+
+/// Families of deterministic low-discrepancy sequences.
+@derive(Copy, Eq, Show)
+pub enum SampleSequence {
+    /// Scrambled Sobol sequence (base 2, Gray-code direction vectors).
+    Sobol
+    /// Scrambled Halton sequence (radical inverse in successive prime bases).
+    Halton
+}
+
+/// Seeded deterministic sample schedule for TAA and path tracing; uses only
+/// integer hashing, never `std.random` or wall-clock time.
+@derive(Copy, Eq)
+pub struct SampleSchedule {
+    sequence: SampleSequence
+    seed: u64
+}
+
+/// Creates a schedule with `sequence` and integer `seed`.
+pub fn SampleSchedule.new(sequence: SampleSequence, seed: u64) -> SampleSchedule {
+    SampleSchedule { sequence, seed }
+}
+
+/// Deterministic sample in `[0, 1)` for `index` and `dimension`.
+@budget(max_heap_allocs: 0)
+pub fn SampleSchedule.sample(s: SampleSchedule, index: u64, dimension: u32) -> f32 {
+    match s.sequence {
+        .Sobol => sample_at(index, s.seed, dimension),
+        .Halton => halton_at(index, s.seed, dimension),
+    }
+}
+
+/// Deterministic 64-bit mixing; `mul_wide` gives exact wrapping multiplication
+/// without `@overflow(wrap)`.
+fn mix64(x: u64) -> u64 {
+    let z = std.u64.mul_wide(x ^ (x >> 30u64), 0xbf58476d1ce4e5b9u64).lo
+    let y = std.u64.mul_wide(z ^ (z >> 27u64), 0x94d049bb133111ebu64).lo
+    y ^ (y >> 31u64)
+}
+
+/// Maps a 24-bit low-discrepancy value into `[0, 1)` with a seed- and
+/// dimension-dependent XOR scramble. All arithmetic is integer or exact f32.
+fn apply_scramble(raw24: u32, seed: u64, dimension: u32) -> f32 {
+    let dim_key = mix64(seed)
+        ^ std.u64.mul_wide(dimension.to_u64() + 1u64, 0x9e3779b97f4a7c15u64).lo
+    let scramble = (mix64(dim_key) & 0xFFFFFFu64).to_u32()
+    let v = (raw24 ^ scramble) & 0xFFFFFFu32
+    v.to_f32() / 16777216.0f32
+}
+
+/// Sobol direction vector for `dimension` at Gray-code bit `bit` (0..32).
+fn sobol_direction(dimension: u32, bit: u32) -> u32 {
+    let m = if dimension == 0u32 {
+        1u32
+    } else {
+        let key = std.u64.mul_wide(dimension.to_u64() + 1u64, 0x9e3779b97f4a7c15u64).lo
+            ^ std.u64.mul_wide(bit.to_u64() + 1u64, 0xbf58476d1ce4e5b9u64).lo
+        let mask = if bit >= 31u32 { 0xFFFFFFFFu32 } else { (1u32 << (bit + 1u32)) - 1u32 }
+        (mix64(key).to_u32() & mask) | 1u32
+    }
+    m << (31u32 - bit)
+}
+
+/// 32-bit scrambled Sobol value for `index` and `dimension`.
+fn sobol_raw32(index: u64, dimension: u32) -> u32 {
+    let g = ((index ^ (index >> 1u64)) & 0xFFFFFFFFu64).to_u32()
+    let v = 0u32
+    let bit = 0u32
+    while bit < 32u32 {
+        if ((g >> bit) & 1u32) != 0u32 { v ^= sobol_direction(dimension, bit) }
+        bit += 1u32
+    }
+    v
+}
+
+/// Scrambled Sobol sample in `[0, 1)` for `index`, `seed` and `dimension`.
+@budget(max_heap_allocs: 0)
+pub fn sample_at(index: u64, seed: u64, dimension: u32) -> f32 {
+    apply_scramble(sobol_raw32(index, dimension) >> 8u32, seed, dimension)
+}
+
+/// First 16 primes used by the low dimensions of the Halton sequence.
+const HALTON_PRIMES: [u64; 16] = [
+    2u64, 3u64, 5u64, 7u64, 11u64, 13u64, 17u64, 19u64,
+    23u64, 29u64, 31u64, 37u64, 41u64, 43u64, 47u64, 53u64,
+]
+
+/// Prime base for `dimension`, continuing by trial division past 16.
+fn prime_at(dimension: u32) -> u64 {
+    if dimension < 16u32 { return HALTON_PRIMES[dimension.to_u64()] }
+    let candidate = 57u64
+    let found = 16u32
+    while found <= dimension {
+        candidate += 2u64
+        let p = 3u64
+        let is_prime = true
+        while p * p <= candidate {
+            if candidate % p == 0u64 {
+                is_prime = false
+                break
+            }
+            p += 2u64
+        }
+        if is_prime { found += 1u32 }
+    }
+    candidate
+}
+
+/// Radical inverse of `n` in `base`, truncated to 24 fractional bits.
+fn radical_inverse_24(n: u64, base: u64) -> u32 {
+    let result = 0u64
+    let weight = (1u64 << 24u64) / base
+    let m = n
+    while m > 0u64 && weight > 0u64 {
+        result += (m % base) * weight
+        m = m / base
+        weight = weight / base
+    }
+    if result > 0xFFFFFFu64 { 0xFFFFFFu32 } else { result.to_u32() }
+}
+
+/// Scrambled Halton sample in `[0, 1)` for `index`, `seed` and `dimension`.
+@budget(max_heap_allocs: 0)
+pub fn halton_at(index: u64, seed: u64, dimension: u32) -> f32 {
+    apply_scramble(radical_inverse_24(index, prime_at(dimension)), seed, dimension)
+}
+
+/// Side length in pixels of a canonical render tile.
+pub const TILE_SIZE: u32 = 32
+
+/// Work unit of a `ParallelPlan`.
+@derive(Copy, Eq, Show)
+pub enum PlanKind {
+    /// 32x32 tiles covering a frame.
+    Tiles32
+    /// Whole frames of a sequence.
+    Frames
+}
+
+/// Canonical parallel execution plan over tiles or frames, with explicit
+/// ranges and the reduction order used to combine their results.
+pub struct ParallelPlan {
+    kind: PlanKind
+    order: ReductionOrder
+    total: u64
+    workers: u32
+    chunk: u64
+    ranges: Vec<JobRange>
+}
+
+/// Number of 32x32 tiles covering `width` x `height` pixels.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.tile_count(width: u32, height: u32) -> u64 {
+    let tx = width.to_u64() / TILE_SIZE.to_u64()
+        + if width % TILE_SIZE > 0u32 { 1u64 } else { 0u64 }
+    let ty = height.to_u64() / TILE_SIZE.to_u64()
+        + if height % TILE_SIZE > 0u32 { 1u64 } else { 0u64 }
+    tx * ty
+}
+
+fn ParallelPlan.build(kind: PlanKind, total: u64, workers: u32, chunk: u64) -> ParallelPlan {
+    let ranges = split_jobs(total, workers, chunk)
+    ParallelPlan { kind, order: .Deterministic, total, workers, chunk, ranges }
+}
+
+/// Builds a canonical 32x32-tile plan over `width` x `height`.
+pub fn ParallelPlan.tiles(width: u32, height: u32, workers: u32, chunk: u64) -> ParallelPlan {
+    ParallelPlan.build(.Tiles32, ParallelPlan.tile_count(width, height), workers, chunk)
+}
+
+/// Builds a canonical plan over `frames` whole frames.
+pub fn ParallelPlan.frames(frames: u64, workers: u32, chunk: u64) -> ParallelPlan {
+    ParallelPlan.build(.Frames, frames, workers, chunk)
+}
+
+/// Wraps an explicit range vector, allowing validation of arbitrary partitions.
+pub fn ParallelPlan.from_ranges(kind: PlanKind, order: ReductionOrder, total: u64,
+    workers: u32, chunk: u64, move ranges: Vec<JobRange>) -> ParallelPlan {
+    ParallelPlan { kind, order, total, workers, chunk, ranges }
+}
+
+/// True when `ranges` cover `[0, total)` exactly, with no holes, overlaps,
+/// empty ranges, misaligned starts or out-of-order entries.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.verify_plan(plan: ParallelPlan) -> bool {
+    if plan.chunk == 0u64 || plan.workers == 0u32 { return false }
+    let cursor = 0u64
+    let i = 0u64
+    while i < plan.ranges.len() {
+        let r = plan.ranges[i]
+        if r.chunk != plan.chunk { return false }
+        if r.count == 0u64 { return false }
+        if r.start != cursor { return false }
+        if r.start % plan.chunk != 0u64 { return false }
+        if r.count > plan.total - cursor { return false }
+        cursor += r.count
+        i += 1u64
+    }
+    cursor == plan.total
+}
+
+/// Total number of work units covered by `plan`.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.total(plan: ParallelPlan) -> u64 { plan.total }
+
+/// Number of worker ranges in `plan`.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.range_count(plan: ParallelPlan) -> u64 { plan.ranges.len() }
+
+/// Reduction order declared by `plan`.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.order(plan: ParallelPlan) -> ReductionOrder { plan.order }
+
+/// Work unit kind described by `plan`.
+@budget(max_heap_allocs: 0)
+pub fn ParallelPlan.kind(plan: ParallelPlan) -> PlanKind { plan.kind }

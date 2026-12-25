@@ -99,3 +99,314 @@ pub fn solve_ccdik(mut joints: [IkJoint], target: [f32; 2], iterations: u32) {
         it += 1u32
     }
 }
+
+/// Result of an analytic two-bone IK solve (three-dimensional).
+@derive(Copy, Eq)
+pub struct TwoBoneIkResult {
+    /// Middle joint (elbow or knee) position.
+    pub mid: math.Vec3
+    /// End-effector position (target clamped to the reachable shell).
+    pub end: math.Vec3
+    /// True when the requested target was inside the reachable shell.
+    pub reachable: bool
+    /// Angle from the root-to-target direction to the upper bone, in radians.
+    pub bend_angle: f32
+}
+
+/// Inclusive angular limit of one joint in radians.
+@derive(Copy, Eq, Show)
+pub struct IkAngleLimit {
+    /// Minimum angle.
+    pub min: f32
+    /// Maximum angle.
+    pub max: f32
+}
+
+/// Result of leg foot IK with ground clamp and foot rotation.
+@derive(Copy, Eq)
+pub struct FootIkResult {
+    /// Corrected knee position.
+    pub knee: math.Vec3
+    /// Corrected ankle position.
+    pub ankle: math.Vec3
+    /// Foot orientation quaternion `(x, y, z, w)`.
+    pub foot_rotation: [f32; 4]
+    /// True when the target was at or below the ground plane.
+    pub grounded: bool
+}
+
+/// Per-leg IK configuration for `solve_character_rig`.
+@derive(Copy, Eq)
+pub struct LegRig {
+    /// Translation sample index of the hip.
+    pub hip_joint: u32
+    /// Translation sample index of the knee.
+    pub knee_joint: u32
+    /// Translation sample index of the ankle.
+    pub ankle_joint: u32
+    /// Upper leg length.
+    pub thigh: f32
+    /// Lower leg length.
+    pub shin: f32
+    /// Pole vector hint (bend direction).
+    pub pole: math.Vec3
+    /// Desired ankle position in world space.
+    pub target: math.Vec3
+    /// Local foot forward direction.
+    pub foot_forward: math.Vec3
+}
+
+/// Character IK configuration applied after clip sampling.
+@derive(Copy, Eq)
+pub struct CharacterRig {
+    /// Left leg chain.
+    pub left: LegRig
+    /// Right leg chain.
+    pub right: LegRig
+    /// Translation sample index of the head joint.
+    pub head_joint: u32
+    /// Optional world-space look-at target.
+    pub look_target: Option<math.Vec3>
+    /// Maximum head rotation angle in radians.
+    pub max_look_angle: f32
+    /// Ground plane height.
+    pub ground_y: f32
+    /// When false, `solve_character_rig` copies the pose untouched.
+    pub enabled: bool
+}
+
+fn ik_finite(v: f32) -> bool { std.f32.is_finite(v) }
+
+fn ik_clamp01(v: f32) -> f32 {
+    if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+}
+
+fn safe_dir(v: math.Vec3, fallback: math.Vec3) -> math.Vec3 {
+    if v.length_sq() > 1.0e-12f32 && v.is_finite() { v.normalize_or_zero() } else { fallback }
+}
+
+/// Clamps `angle` into `[limit.min, limit.max]` after wrapping into `(-PI, PI]`.
+pub fn clamp_ik_angle(angle: f32, limit: IkAngleLimit) -> f32 {
+    let a = wrap_pi(angle)
+    let lo = if limit.min <= limit.max { limit.min } else { limit.max }
+    let hi = if limit.min <= limit.max { limit.max } else { limit.min }
+    if a < lo { lo } else if a > hi { hi } else { a }
+}
+
+/// Solves a 3D two-bone chain analytically with a pole vector hint.
+///
+/// Targets outside `[|len1 - len2|, len1 + len2]` are clamped to the reachable
+/// shell while preserving both bone lengths. `min_bend`/`max_bend` bound the
+/// angle (radians) between the root-to-target direction and the upper bone.
+pub fn solve_two_bone_ik(root: math.Vec3, target: math.Vec3, pole: math.Vec3,
+                         len1: f32, len2: f32, min_bend: f32, max_bend: f32)
+    -> TwoBoneIkResult {
+    let l1 = if ik_finite(len1) && len1 > 0.0f32 { len1 } else { 0.0f32 }
+    let l2 = if ik_finite(len2) && len2 > 0.0f32 { len2 } else { 0.0f32 }
+    let diff = math.Vec3.sub(target, root)
+    let dist = diff.length()
+    let lower = std.f32.abs(l1 - l2)
+    let upper = l1 + l2
+    let reachable = ik_finite(dist) && dist >= lower && dist <= upper
+    let d = if upper > 0.0f32 && ik_finite(dist) && dist > 1.0e-6f32 {
+        ik_clamp01_shell(dist, lower, upper)
+    } else { 0.0f32 }
+    let dir = safe_dir(diff, safe_dir(math.Vec3.sub(pole, root), math.Vec3.Y))
+    let cos_a = if l1 > 0.0f32 && d > 1.0e-6f32 {
+        let c = (l1 * l1 + d * d - l2 * l2) / (2.0f32 * l1 * d)
+        if ik_finite(c) { ik_clamp01_law(c) } else { 0.0f32 }
+    } else { 0.0f32 }
+    let a_raw = std.f32.acos(cos_a)
+    let a = if max_bend >= min_bend {
+        if a_raw < min_bend { min_bend } else if a_raw > max_bend { max_bend } else { a_raw }
+    } else { a_raw }
+    let pole_rel = math.Vec3.sub(pole, root)
+    let tangent = math.Vec3.sub(pole_rel, dir.scale(math.Vec3.dot(pole_rel, dir)))
+    let fallback = safe_dir(math.Vec3.cross(dir, math.Vec3.Y), math.Vec3.X)
+    let bend = safe_dir(tangent, fallback)
+    let upper_dir = safe_dir(math.Vec3.add(dir.scale(std.f32.cos(a)), bend.scale(std.f32.sin(a))), bend)
+    let mid = math.Vec3.add(root, upper_dir.scale(l1))
+    let clamped_target = math.Vec3.add(root, dir.scale(d))
+    let end = if l2 > 0.0f32 {
+        math.Vec3.add(mid, safe_dir(math.Vec3.sub(clamped_target, mid), dir).scale(l2))
+    } else { mid }
+    TwoBoneIkResult { mid, end, reachable, bend_angle: a }
+}
+
+fn ik_clamp01_shell(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+fn ik_clamp01_law(v: f32) -> f32 {
+    if v < -1.0f32 { -1.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+}
+
+/// FABRIK solver preserving every segment length in 3D.
+///
+/// `joints` supplies the initial chain and segment lengths; `out` receives the
+/// solved positions (must be at least as long as `joints`). Returns `false`
+/// when `joints.len() < 2` or `out` is too short.
+pub fn solve_fabrik(joints: [math.Vec3], root: math.Vec3, target: math.Vec3,
+                    iterations: u32, mut out: [math.Vec3]) -> bool {
+    let n = joints.len()
+    if n < 2u64 || out.len() < n { return false }
+    let anim = 0u64
+    while anim < n { out[anim] = joints[anim]; anim += 1u64 }
+    let lens = [0.0f32; 64]
+    let i = 1u64
+    while i < n && i < 64u64 {
+        let l = math.Vec3.sub(joints[i], joints[i - 1u64]).length()
+        lens[i - 1u64] = if ik_finite(l) && l > 1.0e-7f32 { l } else { 0.0f32 }
+        i += 1u64
+    }
+    let it = 0u32
+    while it < iterations {
+        // Backward pass: attach the end effector to the target.
+        out[n - 1u64] = target
+        let j = n
+        while j > 1u64 {
+            j -= 1u64
+            let dir = safe_dir(math.Vec3.sub(out[j - 1u64], out[j]), math.Vec3.Y)
+            out[j - 1u64] = math.Vec3.add(out[j], dir.scale(lens[j - 1u64]))
+        }
+        // Forward pass: pin the root back to its world position.
+        out[0u64] = root
+        let k = 1u64
+        while k < n {
+            let dir = safe_dir(math.Vec3.sub(out[k], out[k - 1u64]), math.Vec3.Y)
+            out[k] = math.Vec3.add(out[k - 1u64], dir.scale(lens[k - 1u64]))
+            k += 1u64
+        }
+        if math.Vec3.sub(out[n - 1u64], target).length() < 1.0e-4f32 { break }
+        it += 1u32
+    }
+    true
+}
+
+/// Solves a two-bone leg with ground clamping and foot pitch/roll rotation.
+pub fn foot_ik(hip: math.Vec3, knee_hint: math.Vec3, ankle: math.Vec3,
+               target: math.Vec3, pole: math.Vec3, thigh: f32, shin: f32,
+               ground_y: f32, foot_forward: math.Vec3) -> FootIkResult {
+    let limit_y = if target.y < ground_y { ground_y } else { target.y }
+    let clamped = math.Vec3.new(target.x, limit_y, target.z)
+    let solved = solve_two_bone_ik(hip, clamped, pole, thigh, shin, 0.0f32, std.f32.PI)
+    let final_ankle = if solved.end.y < ground_y {
+        math.Vec3.new(solved.end.x, ground_y, solved.end.z)
+    } else { solved.end }
+    let grounded = target.y <= ground_y || final_ankle.y <= ground_y + 1.0e-4f32
+    let shin_dir = safe_dir(math.Vec3.sub(final_ankle, solved.mid), math.Vec3.NEG_Y)
+    let fwd = safe_dir(math.Vec3.sub(foot_forward, math.Vec3.Y.scale(math.Vec3.dot(foot_forward, math.Vec3.Y))),
+                       math.Vec3.Z)
+    let right = safe_dir(math.Vec3.cross(math.Vec3.Y, fwd), math.Vec3.X)
+    let pitch_raw = std.f32.atan2(math.Vec3.dot(shin_dir, fwd), -math.Vec3.dot(shin_dir, math.Vec3.Y))
+    let pitch = std.f32.max(-0.7f32, std.f32.min(0.7f32, pitch_raw))
+    let roll = if grounded {
+        std.f32.max(-0.3f32, std.f32.min(0.3f32, math.Vec3.dot(shin_dir, right) * 0.25f32))
+    } else { 0.0f32 }
+    let qp = math.Quat.from_axis_angle(right, pitch)
+    let qr = math.Quat.from_axis_angle(fwd, roll)
+    let q = math.Quat.normalize_or_identity(qr.mul(qp))
+    FootIkResult {
+        knee: solved.mid, ankle: final_ankle,
+        foot_rotation: [q.x, q.y, q.z, q.w], grounded,
+    }
+}
+
+/// Rotates a chain toward `target`, distributing the look with an angular cap.
+///
+/// Every segment length is preserved. `max_angle` limits the rotation applied
+/// at each joint per iteration.
+pub fn look_at_chain(mut joints: [math.Vec3], target: math.Vec3,
+                     up: math.Vec3, max_angle: f32, iterations: u32) {
+    let n = joints.len()
+    if n < 2u64 { return }
+    let cap = std.f32.max(0.0f32, std.f32.min(std.f32.PI, max_angle))
+    let it = 0u32
+    while it < iterations {
+        let j = n
+        while j > 1u64 {
+            j -= 1u64
+            let from = safe_dir(math.Vec3.sub(joints[j], joints[j - 1u64]), math.Vec3.Y)
+            let to = safe_dir(math.Vec3.sub(target, joints[j - 1u64]), from)
+            let cross = math.Vec3.cross(from, to)
+            let sin_a = cross.length()
+            let cos_a = ik_clamp01_law(math.Vec3.dot(from, to))
+            let angle = std.f32.min(std.f32.atan2(sin_a, cos_a), cap)
+            if angle > 1.0e-6f32 {
+                let axis = safe_dir(cross, up)
+                let q = math.Quat.from_axis_angle(axis, angle)
+                let k = j
+                while k < n {
+                    let offset = math.Vec3.sub(joints[k], joints[j - 1u64])
+                    joints[k] = math.Vec3.add(joints[j - 1u64], q.mul_vec3(offset))
+                    k += 1u64
+                }
+            }
+        }
+        it += 1u32
+    }
+}
+
+fn sample_vec3(samples: [Sample], index: u32) -> math.Vec3 {
+    if index.to_u64() >= samples.len() { return math.Vec3.ZERO }
+    let s = samples[index.to_u64()]
+    math.Vec3.new(s.value[0u64], s.value[1u64], s.value[2u64])
+}
+
+fn write_vec3(mut samples: [Sample], index: u32, v: math.Vec3) {
+    if index.to_u64() >= samples.len() { return }
+    let s = samples[index.to_u64()]
+    samples[index.to_u64()] = Sample {
+        path: s.path,
+        value: [v.x, v.y, v.z, s.value[3u64]],
+    }
+}
+
+fn write_quat(mut samples: [Sample], index: u32, q: math.Quat) {
+    if index.to_u64() >= samples.len() { return }
+    samples[index.to_u64()] = Sample { path: .Rotation, value: [q.x, q.y, q.z, q.w] }
+}
+
+/// Applies character IK over clip samples after sampling.
+///
+/// `samples` and `out` use the canonical layout of `N` `.Translation` samples
+/// (joint positions) followed by `N` `.Rotation` samples (joint local/world
+/// rotations); `out.len()` must equal `samples.len()`.
+pub fn solve_character_rig(samples: [Sample], rig: CharacterRig, mut out: [Sample]) {
+    let n = samples.len()
+    if out.len() < n { return }
+    let i = 0u64
+    while i < n { out[i] = samples[i]; i += 1u64 }
+    if !rig.enabled || n < 2u64 { return }
+    let legs = [rig.left, rig.right]
+    let li = 0u64
+    while li < 2u64 {
+        let leg = legs[li]
+        let hip = sample_vec3(out, leg.hip_joint)
+        let knee_hint = sample_vec3(out, leg.knee_joint)
+        let ankle = sample_vec3(out, leg.ankle_joint)
+        let foot = foot_ik(hip, knee_hint, ankle, leg.target, leg.pole,
+                           leg.thigh, leg.shin, rig.ground_y, leg.foot_forward)
+        write_vec3(mut out, leg.knee_joint, foot.knee)
+        write_vec3(mut out, leg.ankle_joint, foot.ankle)
+        let rot_index = (n / 2u64 + leg.ankle_joint.to_u64()).to_u32()
+        write_quat(mut out, rot_index, math.Quat.from_xyzw(
+            foot.foot_rotation[0u64], foot.foot_rotation[1u64],
+            foot.foot_rotation[2u64], foot.foot_rotation[3u64]))
+        li += 1u64
+    }
+    if rig.look_target is .Some(tgt) {
+        let head = sample_vec3(out, rig.head_joint)
+        let to = safe_dir(math.Vec3.sub(tgt, head), math.Vec3.NEG_Z)
+        let cos_a = ik_clamp01_law(math.Vec3.dot(math.Vec3.NEG_Z, to))
+        let angle = std.f32.min(std.f32.acos(cos_a), std.f32.max(0.0f32, rig.max_look_angle))
+        let axis = safe_dir(math.Vec3.cross(math.Vec3.NEG_Z, to), math.Vec3.Y)
+        let limited = math.Quat.normalize_or_identity(math.Quat.from_axis_angle(axis, angle))
+        let rot_index = (n / 2u64 + rig.head_joint.to_u64()).to_u32()
+        let base = if rot_index.to_u64() < out.len() {
+            let v = out[rot_index.to_u64()].value
+            math.Quat.from_xyzw(v[0u64], v[1u64], v[2u64], v[3u64])
+        } else { math.Quat.IDENTITY }
+        write_quat(mut out, rot_index, math.Quat.normalize_or_identity(base.mul(limited)))
+    }
+}

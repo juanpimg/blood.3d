@@ -1,0 +1,127 @@
+namespace blood3d.render.cpu
+
+/// Hard upper bound on
+pub const MAX_ANISO_TAPS: u32 = 16u32
+
+/// One resolved...
+@derive(Copy, Eq, Show)
+pub struct AnisoFootprint {
+/// Number of bilinear
+    pub taps: u32
+/// Mip level used for all
+    pub lod: f32
+/// Major-axis footprint
+    pub major_u: f32
+    pub major_v: f32
+/// Length of `major` in...
+    pub major_len: f32
+/// Ratio `major_len /...
+    pub elongation: f32
+}
+
+/// Length of the two UV
+/// finite. Returns `(len_du,
+priv fn derivative_extents(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> (f32, f32) {
+    let w = desc.width.to_f32()
+    let h = desc.height.to_f32()
+    let a = if std.f32.is_finite(du[0u64]) { du[0u64] * w } else { 0.0f32 }
+    let b = if std.f32.is_finite(du[1u64]) { du[1u64] * h } else { 0.0f32 }
+    let c = if std.f32.is_finite(dv[0u64]) { dv[0u64] * w } else { 0.0f32 }
+    let d = if std.f32.is_finite(dv[1u64]) { dv[1u64] * h } else { 0.0f32 }
+    (std.f32.hypot(a, b), std.f32.hypot(c, d))
+}
+
+/// Resolves the deterministic
+/// `du`, `dv` and the
+///
+/// When `state.mip_filter` is
+/// `state.lod` is the
+/// by `log2(taps)`;
+pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint {
+    let cap = if max_aniso > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else if max_aniso == 0u32 { 1u32 } else { max_aniso }
+    let (lu, lv) = derivative_extents(du, dv, desc)
+    let major_len = if lu > lv { lu } else { lv }
+    let minor_len = if lu < lv { lu } else { lv }
+    let elongation = if major_len <= 1.0e-6f32 { 1.0f32 } else if minor_len > 1.0e-6f32 { major_len / minor_len } else { cap.to_f32() }
+    let ratio = if !(elongation > 1.0f32) || !std.f32.is_finite(elongation) { 1.0f32 } else { elongation }
+    let taps = std.f32.floor(ratio + 0.5f32).to_u32()
+    let taps = if taps < 1u32 { 1u32 } else if taps > cap { cap } else { taps }
+    let max_lod = if desc.mip_levels > 1u32 { (desc.mip_levels - 1u32).to_f32() } else { 0.0f32 }
+    let iso_lod = if state.mip_filter {
+        if std.f32.is_finite(state.lod) && state.lod > 0.0f32 { state.lod } else { 0.0f32 }
+    } else if major_len > 1.0f32 && std.f32.is_finite(major_len) {
+        std.f32.log2(major_len)
+    } else {
+        0.0f32
+    }
+    let reduction = if taps > 1u32 { std.f32.log2(taps.to_f32()) } else { 0.0f32 }
+    let lod = iso_lod - reduction
+    let lod = if lod < 0.0f32 { 0.0f32 } else if lod > max_lod { max_lod } else { lod }
+    // Express the major axis in base-level texels and its UV counterpart.
+    let major_u = if lu >= lv { du[0u64] * desc.width.to_f32() } else { dv[0u64] * desc.width.to_f32() }
+    let major_v = if lu >= lv { du[1u64] * desc.height.to_f32() } else { dv[1u64] * desc.height.to_f32() }
+    let major_u = if std.f32.is_finite(major_u) { major_u } else { 0.0f32 }
+    let major_v = if std.f32.is_finite(major_v) { major_v } else { 0.0f32 }
+    AnisoFootprint { taps, lod, major_u, major_v, major_len, elongation: ratio }
+}
+
+/// Deterministic
+/// `out[0..taps]` and...
+pub fn aniso_weights(taps: u32, mut out: [f32]) {
+    let n = if taps > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else if taps == 0u32 { 1u32 } else { taps }
+    let sum = 0.0f32
+    let i = 0u32
+    while i < n {
+        let k = (2u32 * i).to_i32() - (n - 1u32).to_i32()
+        let w = (n.to_i32() - if k < 0i32 { -k } else { k }).to_f32()
+        out[i.to_u64()] = w
+        sum += w
+        i += 1u32
+    }
+    let i = 0u32
+    while i < n {
+        out[i.to_u64()] = out[i.to_u64()] / sum
+        i += 1u32
+    }
+}
+
+/// Deterministic anisotropic
+/// explicit tap cap.
+/// of `(du, dv)`, with fixed
+pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, desc, state, cap)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    let inv_w = 1.0f32 / desc.width.to_f32()
+    let inv_h = 1.0f32 / desc.height.to_f32()
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u32
+    while i < fp.taps {
+        let f = ((i.to_f32() + 0.5f32) / fp.taps.to_f32()) - 0.5f32
+        let tu = u + f * fp.major_u * inv_w
+        let tv = v + f * fp.major_v * inv_h
+        let s = SamplerState { mip_filter: true, lod: fp.lod, ..state }
+        let px = sample_bytes(bytes, desc, s, tu, tv)
+        let w = weights[i.to_u64()]
+        let c = 0u64
+        while c < 4u64 {
+            out[c] += px[c] * w
+            c += 1u64
+        }
+        i += 1u32
+    }
+    out
+}
+
+/// Deterministic anisotropic
+/// `MAX_ANISO_TAPS`.
+/// bit-identical to
+pub fn sample_aniso_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    sample_aniso_bytes_capped(bytes, desc, state, u, v, du, dv, MAX_ANISO_TAPS)
+}
+
+/// Deterministic anisotropic
+/// `du` (change along
+pub fn sample_aniso(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    sample_aniso_bytes(tex.bytes(), tex.desc(), state, u, v, du, dv)
+}

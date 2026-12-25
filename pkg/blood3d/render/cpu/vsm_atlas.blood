@@ -1,29 +1,29 @@
 namespace blood3d.render.cpu
 
-/// Floor applied to VSM variance to...
+/// Floor applied to VSM...
 pub const VSM_MIN_VARIANCE: f32 = 1.0e-4f32
-/// Ceiling applied to VSM variance to...
+/// Ceiling applied to VSM...
 pub const VSM_MAX_VARIANCE: f32 = 0.01f32
-/// Default edge size in texels of the v2...
+/// Default edge size in...
 pub const SHADOW_ATLAS_DEFAULT_SIZE: u32 = 2048u32
 
-/// Variance shadow map storing first and...
+/// Variance shadow map...
 pub struct VsmShadowMap {
-    /// Shadow map width in texels.
+/// Shadow map width in...
     pub width: u32
-    /// Shadow map height in texels.
+/// Shadow map height in...
     pub height: u32
-/// Column-major 4x4 light view-projection...
+/// Column-major 4x4 light...
     pub light_view_proj: [f32; 16]
 /// First and second moments,
     moments: Vec<VsmMoments>
-    /// Scratch for the separable blur pass.
+/// Scratch for the...
     blur_scratch: Vec<VsmMoments>
-/// Depth-only scratch used while...
+/// Depth-only scratch...
     depth_scratch: ShadowMap
 }
 
-/// Allocates a VSM cleared to the...
+/// Allocates a VSM...
 pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> VsmShadowMap {
     let total = width.to_u64() * height.to_u64()
     let far = VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 }
@@ -37,13 +37,13 @@ pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> 
     }
 }
 
-/// Clears all moments and the depth...
+/// Clears all moments and...
 pub fn VsmShadowMap.clear(mut vsm: VsmShadowMap) {
     std.slice.fill(mut vsm.moments.view_of_mut(), VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 })
     vsm.depth_scratch.clear()
 }
 
-/// Writes explicit moments at texel `(x,
+/// Writes explicit...
 pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments) {
     if x >= vsm.width || y >= vsm.height { return }
     if !std.f32.is_finite(m.mean) || !std.f32.is_finite(m.mean_sq) { return }
@@ -60,7 +60,7 @@ pub fn VsmShadowMap.read_moments(vsm: VsmShadowMap, x: i32, y: i32) -> VsmMoment
     vsm.moments[cy.to_u64() * vsm.width.to_u64() + cx.to_u64()]
 }
 
-/// Bilinearly samples moments at...
+/// Bilinearly samples...
 @budget(max_heap_allocs: 0)
 pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoments {
     if vsm.width == 0u32 || vsm.height == 0u32 {
@@ -89,7 +89,7 @@ pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoment
     VsmMoments { mean: a + (b - a) * ty, mean_sq: a2 + (b2 - a2) * ty }
 }
 
-/// Commits closer depths from...
+/// Commits closer depths...
 pub fn vsm_commit_depth(mut vsm: VsmShadowMap) {
     let y = 0u32
     while y < vsm.height {
@@ -106,7 +106,7 @@ pub fn vsm_commit_depth(mut vsm: VsmShadowMap) {
     }
 }
 
-/// Rasterises one clipped world-space...
+/// Rasterises one clipped...
 pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap,
                                  p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
     if vsm.width == 0u32 || vsm.height == 0u32 { return }
@@ -115,7 +115,7 @@ pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap,
     vsm_commit_depth(mut vsm)
 }
 
-/// Deterministic separable box blur of the...
+/// Deterministic...
 pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32) {
     if vsm.width == 0u32 || vsm.height == 0u32 || radius == 0u32 { return }
     let r = radius.to_i32()
@@ -165,7 +165,7 @@ pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32) {
     }
 }
 
-/// Evaluates VSM visibility with variance...
+/// Evaluates VSM...
 @budget(max_heap_allocs: 0)
 pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32,
                       min_variance: f32) -> f32 {
@@ -182,7 +182,7 @@ pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32,
         receiver_z, lo)
 }
 
-/// One non-overlapping rectangular region...
+/// One non-overlapping...
 @derive(Copy, Eq, Show)
 pub struct AtlasRect {
     /// Left texel in the atlas.
@@ -193,17 +193,17 @@ pub struct AtlasRect {
     pub width: u32
     /// Region height in texels.
     pub height: u32
-/// Index of the owning light in...
+/// Index of the owning...
     pub light_index: u32
-/// Cascade index for directional lights,
+/// Cascade index for...
     pub cascade: u32
 }
 
-/// Uniform grid atlas of shadow regions...
+/// Uniform grid atlas of...
 pub struct ShadowAtlasV2 {
     /// Atlas edge size in texels.
     pub size: u32
-    /// Width/height of one tile in texels.
+/// Width/height of one...
     pub tile: u32
     /// Number of tile columns.
     pub cols: u32
@@ -212,7 +212,7 @@ pub struct ShadowAtlasV2 {
     rects: Vec<AtlasRect>
 }
 
-/// An empty atlas of edge `size`.
+/// An empty atlas of edge...
 pub fn ShadowAtlasV2.new(size: u32) -> ShadowAtlasV2 {
     ShadowAtlasV2 { size, tile: 0u32, cols: 0u32, rows: 0u32, rects: Vec.new<AtlasRect>() }
 }
@@ -222,7 +222,7 @@ pub fn ShadowAtlasV2.push_rect(mut a: ShadowAtlasV2, r: AtlasRect) {
     a.rects.push(r)
 }
 
-/// Number of allocated regions.
+/// Number of allocated...
 pub fn ShadowAtlasV2.len(a: ShadowAtlasV2) -> u64 { a.rects.len() }
 
 /// Region at `i`, or `.None`.
@@ -231,7 +231,7 @@ pub fn ShadowAtlasV2.at(a: ShadowAtlasV2, i: u64) -> Option<AtlasRect> {
     .Some(a.rects[i])
 }
 
-/// Region of `light_index` and `cascade`,
+/// Region of...
 pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> Option<AtlasRect> {
     for r in a.rects {
         if r.light_index == light_index && r.cascade == cascade { return .Some(r) }
@@ -239,7 +239,7 @@ pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> O
     .None
 }
 
-/// Integer ceiling of the square root of `n`.
+/// Integer ceiling of the...
 fn atlas_ceil_sqrt(n: u32) -> u32 {
     if n <= 1u32 { return 1u32 }
     let r = 1u32
@@ -247,13 +247,13 @@ fn atlas_ceil_sqrt(n: u32) -> u32 {
     r
 }
 
-/// Aligns `v` down to a multiple of 4...
+/// Aligns `v` down to a...
 fn atlas_align4(v: u32) -> u32 {
     let a = v - (v % 4u32)
     if a < 4u32 { 4u32 } else { a }
 }
 
-/// Allocates non-overlapping atlas...
+/// Allocates...
 pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2 {
     let out = ShadowAtlasV2.new(size)
     if size < 4u32 { return out }
@@ -334,12 +334,12 @@ pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u
     out
 }
 
-/// Allocates regions for `lights` on the...
+/// Allocates regions for...
 pub fn atlas_alloc(lights: [blood3d.render.LightV2]) -> ShadowAtlasV2 {
     atlas_alloc_with(lights, SHADOW_ATLAS_DEFAULT_SIZE, 4u32)
 }
 
-/// True when every region is inside the...
+/// True when every region...
 pub fn atlas_validate(a: ShadowAtlasV2) -> bool {
     if a.size == 0u32 { return false }
     let i = 0u64

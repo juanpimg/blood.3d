@@ -1,0 +1,161 @@
+namespace blood3d.video
+
+test "text: embedded font covers ASCII printable and Spanish accents" {
+    assert FONT_GLYPH_COUNT == 109u32
+    assert FONT_SDF.len() == 6976u64
+    assert FONT_CODEPOINTS.len() == 109u64
+    let c = 32u32
+    while c <= 126u32 {
+        assert glyph_supported(c)
+        c += 1u32
+    }
+    let accents: [u32; 14] = [
+        193u32, 201u32, 205u32, 211u32, 218u32, 209u32,
+        225u32, 233u32, 237u32, 243u32, 250u32, 241u32, 191u32, 161u32,
+    ]
+    let i = 0u64
+    while i < accents.len() {
+        assert glyph_supported(accents[i])
+        i += 1u64
+    }
+    assert !glyph_supported(0u32)
+    assert !glyph_supported(0x2603u32)
+}
+
+test "text: measure_text accounts for scale, tracking and fixed kerning" {
+    let m1 = measure_text("Hola", 1.0f32, 0.0f32)
+    assert m1[1u64] == 7.0f32
+    assert m1[0u64] > 0.0f32
+    let m2 = measure_text("Hola", 2.0f32, 0.0f32)
+    assert m2[0u64] == m1[0u64] * 2.0f32
+    let m3 = measure_text("Hola", 1.0f32, 1.0f32)
+    assert m3[0u64] == m1[0u64] + 3.0f32
+    assert measure_text("", 2.0f32, 0.0f32)[0u64] == 0.0f32
+    assert measure_text("AV", 1.0f32, 0.0f32)[0u64] < measure_text("AA", 1.0f32, 0.0f32)[0u64]
+    assert kerning(65u32, 86u32) == -1.0f32
+    assert kerning(65u32, 65u32) == 0.0f32
+}
+
+test "text: SDF coverage is smooth and deterministic" {
+    let a = glyph_sdf_at(FONT_SDF, FONT_GLYPH_COUNT, 65u32, 0.5f32, 0.5f32)
+    let b = glyph_sdf_at(FONT_SDF, FONT_GLYPH_COUNT, 65u32, 0.5f32, 0.5f32)
+    assert a == b
+    let outside = glyph_coverage(FONT_SDF, FONT_GLYPH_COUNT, 65u32, 0.01f32, 0.01f32, 0.0f32)
+    assert outside == 0.0f32
+    let center = glyph_coverage(FONT_SDF, FONT_GLYPH_COUNT, 65u32, 0.3125f32, 0.8125f32, 0.0f32)
+    assert center > 0.9f32
+    let outline = glyph_coverage(FONT_SDF, FONT_GLYPH_COUNT, 65u32, 0.05f32, 0.5f32, 1.0f32)
+    assert outline >= outside
+}
+
+test "text: draw_text with Spanish accents is bit-exact and repeatable" {
+    let style = TextStyle.default()
+    let a = render_text_bitmap("ÁÉÍÓÚÑ áéíóúñ ¿¡!", 140u32, 24u32, 2.0f32, 2.0f32, style)
+    let b = render_text_bitmap("ÁÉÍÓÚÑ áéíóúñ ¿¡!", 140u32, 24u32, 2.0f32, 2.0f32, style)
+    assert a == b
+    let ink = 0u64
+    let i = 0u64
+    while i < a.len() {
+        if a[i] > 0u8 || a[i + 1u64] > 0u8 || a[i + 2u64] > 0u8 { ink += 1u64 }
+        i += 4u64
+    }
+    assert ink > 200u64
+    let hash = hex_blake3(a.view_of())
+    assert hash.len() == 64u64
+    // Frozen reference hash for the accented Spanish text fixture.
+    assert hash == "0cd97d3abbc9b906aff6106812d39fc2722257317cbacd0fb24059de4b04b370"
+}
+
+test "text: alignment changes horizontal placement without changing ink" {
+    let plain = TextStyle { shadow_color: [0.0f32, 0.0f32, 0.0f32, 0.0f32], ..TextStyle.default() }
+    let left_bmp = render_text_bitmap("HOLA", 60u32, 20u32, 10.0f32, 2.0f32,
+        TextStyle { align: .Left, ..plain })
+    let right_bmp = render_text_bitmap("HOLA", 60u32, 20u32, 50.0f32, 2.0f32,
+        TextStyle { align: .Right, ..plain })
+    let sum_l = 0u64
+    let sum_r = 0u64
+    let i = 0u64
+    while i < left_bmp.len() {
+        sum_l += left_bmp[i].to_u64() + left_bmp[i + 1u64].to_u64() + left_bmp[i + 2u64].to_u64()
+        sum_r += right_bmp[i].to_u64() + right_bmp[i + 1u64].to_u64() + right_bmp[i + 2u64].to_u64()
+        i += 4u64
+    }
+    assert sum_l == sum_r
+    assert sum_l > 0u64
+    assert left_bmp.view_of() != right_bmp.view_of()
+}
+
+test "text: outline and shadow paint extra pixels" {
+    let plain = TextStyle {
+        scale: 2.0f32
+        color: [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+        shadow_offset: [0.0f32, 0.0f32]
+        shadow_color: [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+        outline_width: 0.0f32
+        outline_color: [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+        align: .Left
+        tracking: 0.0f32
+    }
+    let styled = TextStyle {
+        shadow_offset: [1.0f32, 1.0f32]
+        shadow_color: [1.0f32, 0.0f32, 0.0f32, 1.0f32]
+        outline_width: 1.0f32
+        outline_color: [0.0f32, 0.0f32, 1.0f32, 1.0f32]
+        ..plain
+    }
+    let a = render_text_bitmap("A", 24u32, 24u32, 2.0f32, 2.0f32, plain)
+    let b = render_text_bitmap("A", 24u32, 24u32, 2.0f32, 2.0f32, styled)
+    let count_a = 0u64
+    let count_b = 0u64
+    let i = 0u64
+    while i < a.len() {
+        if a[i + 3u64] > 0u8 { count_a += 1u64 }
+        if b[i + 3u64] > 0u8 { count_b += 1u64 }
+        i += 4u64
+    }
+    assert count_b > count_a
+    assert hex_blake3(a.view_of()) != hex_blake3(b.view_of())
+}
+
+test "text: external 5x7 glyph bitmap loader builds deterministic SDFs" {
+    // One 'L'-like 5x7 glyph packed as 35 bytes.
+    let bitmap: [u8; 35] = [
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 0u8, 0u8, 0u8, 0u8,
+        1u8, 1u8, 1u8, 1u8, 1u8,
+    ]
+    let scratch = FontScratch.new(1u32)
+    let glyphs = load_glyphs_from_bytes(bitmap, 1u32, 65u32, mut scratch)
+    assert glyphs == 1u32
+    assert scratch.sdf.len() == 64u64
+    assert font_glyph_index([], glyphs, 65u32, 65u32).is_some()
+    assert font_glyph_index([], glyphs, 65u32, 66u32).is_none()
+    assert glyph_coverage(scratch.sdf.view_of(), glyphs, 0u32, 0.1875f32, 0.5f32, 0.0f32) > 0.8f32
+    assert glyph_coverage(scratch.sdf.view_of(), glyphs, 0u32, 0.9f32, 0.1f32, 0.0f32) == 0.0f32
+    let pixels: Vec<u8> = Vec.zeroed_u8(20u64 * 20u64 * 4u64)
+    let style = TextStyle { scale: 2.0f32, shadow_color: [0.0f32, 0.0f32, 0.0f32, 0.0f32], ..TextStyle.default() }
+    draw_text_with_scratch(mut pixels, 20u32, 20u32, "A", 2.0f32, 2.0f32, style, scratch, glyphs, 65u32)
+    let alpha_sum = 0u64
+    let i = 0u64
+    while i < pixels.len() {
+        alpha_sum += pixels[i + 3u64].to_u64()
+        i += 4u64
+    }
+    assert alpha_sum > 0u64
+}
+
+@budget(max_heap_allocs: 0)
+fn text_hot_path(mut dst: [u8], width: u32, height: u32, text: str, style: TextStyle) {
+    draw_text(mut dst, width, height, text, 2.0f32, 2.0f32, style)
+}
+
+test "text: draw_text allocates nothing on preallocated buffers" {
+    let pixels: Vec<u8> = Vec.zeroed_u8(64u64 * 16u64 * 4u64)
+    let style = TextStyle.default()
+    text_hot_path(mut pixels, 64u32, 16u32, "BLOOD 3D Ñ", style)
+    assert hex_blake3(pixels.view_of()) == hex_blake3(pixels.view_of())
+}

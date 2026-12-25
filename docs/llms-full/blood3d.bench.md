@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 23 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 26 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -85,6 +85,22 @@ End-to-end `PickIndex.rebuild` + `pick` over a scene with one mesh.
 
 Pre-optimization narrow phase: O(V) `soup.bounds()` plus O(N_tris) linear
 Möller–Trumbore scan on every pick. Baseline for Lote 3.
+
+## `bench/benchmarks_scheduler.blood`
+
+### `pub fn bench_ordered_accumulation(mut b: std.perf.Bencher) -> u64`
+
+1024 canonical indices filled through 4 worker ranges and reduced strictly
+in ascending index order; the accumulator is reset without reallocating.
+
+### `pub fn bench_sample_schedule(mut b: std.perf.Bencher) -> u64`
+
+Seeded deterministic Sobol and Halton sampling over 8 dimensions per step.
+
+### `pub fn bench_split_jobs(mut b: std.perf.Bencher) -> u64`
+
+Canonical chunk-aligned partition of 4096 jobs across 8 workers (chunk 4),
+writing into a preallocated range buffer so the measured path has 0 allocs.
 
 ## `bench/benchmarks_simd.blood`
 

@@ -1,0 +1,135 @@
+namespace blood3d.scene
+
+/// Caller-owned pose buffer produced by an animation runtime and consumed by
+/// skin/morph updates: joint world matrices followed by morph target weights.
+pub struct DeformPose {
+    /// World matrix per joint, in skin palette order.
+    pub joint_worlds: Vec<math.Mat4>
+    /// Weight per morph target, clamped to `[0, 1]`.
+    pub morph_weights: Vec<f32>
+}
+
+/// Allocates a `DeformPose` with reserved capacities.
+pub fn DeformPose.new(joint_capacity: u64, morph_capacity: u64) -> DeformPose {
+    DeformPose {
+        joint_worlds: Vec.with_capacity<math.Mat4>(joint_capacity),
+        morph_weights: Vec.with_capacity<f32>(morph_capacity),
+    }
+}
+
+/// Clears both buffers while retaining capacity for zero-allocation frames.
+pub fn DeformPose.clear(mut pose: DeformPose) {
+    pose.joint_worlds.clear()
+    pose.morph_weights.clear()
+}
+
+/// Appends one joint world matrix.
+pub fn DeformPose.push_joint(mut pose: DeformPose, world: math.Mat4) {
+    pose.joint_worlds.push(world)
+}
+
+/// Appends one morph weight.
+pub fn DeformPose.push_weight(mut pose: DeformPose, weight: f32) {
+    pose.morph_weights.push(weight)
+}
+
+/// Recomputes `skin.palette` from explicit joint world matrices.
+///
+/// This is the L9 animation runtime path: `worlds[i]` is the world transform of
+/// `skin.joints[i]` after clip sampling and IK. Returns `SkinError.DeadJoint`
+/// with `B3D-0050` when a world matrix is missing, falling back to the bind
+/// pose as `Skin.update_palette`.
+pub fn Skin.update_palette_from_world(mut skin: Skin, worlds: [math.Mat4])
+    -> Option<SkinError> {
+    let n = skin.palette.len()
+    let i = 0u64
+    while i < n {
+        if i >= worlds.len() || !worlds[i].is_finite() {
+            skin.valid = false
+            skin.errors += 1u64
+            let k = 0u64
+            while k < n {
+                if skin.palette[k] != math.Mat4.IDENTITY {
+                    skin.palette[k] = math.Mat4.IDENTITY
+                    skin.revision += 1u64
+                }
+                k += 1u64
+            }
+            return .Some(SkinError.DeadJoint { node: skin.joints[i] })
+        }
+        i += 1u64
+    }
+    let changed = false
+    let j = 0u64
+    while j < n {
+        let next = math.Mat4.mul(worlds[j], skin.inverse_bind[j])
+        if next != skin.palette[j] {
+            skin.palette[j] = next
+            changed = true
+        }
+        j += 1u64
+    }
+    skin.valid = true
+    if changed { skin.revision += 1u64 }
+    .None
+}
+
+/// Packs `skin.palette` as column-major 16-float matrices into `out`.
+///
+/// Returns the number of matrices written; no writes occur when `out` is too
+/// short. Consumed directly by `blood3d.render.cpu` vertex deformation.
+pub fn Skin.pack_palette(skin: Skin, mut out: [f32]) -> u64 {
+    let n = skin.palette.len()
+    if out.len() < n * 16u64 { return 0u64 }
+    let i = 0u64
+    while i < n {
+        let m = skin.palette[i]
+        let b = i * 16u64
+        out[b] = m.x_axis.x; out[b + 1u64] = m.x_axis.y
+        out[b + 2u64] = m.x_axis.z; out[b + 3u64] = m.x_axis.w
+        out[b + 4u64] = m.y_axis.x; out[b + 5u64] = m.y_axis.y
+        out[b + 6u64] = m.y_axis.z; out[b + 7u64] = m.y_axis.w
+        out[b + 8u64] = m.z_axis.x; out[b + 9u64] = m.z_axis.y
+        out[b + 10u64] = m.z_axis.z; out[b + 11u64] = m.z_axis.w
+        out[b + 12u64] = m.w_axis.x; out[b + 13u64] = m.w_axis.y
+        out[b + 14u64] = m.w_axis.z; out[b + 15u64] = m.w_axis.w
+        i += 1u64
+    }
+    n
+}
+
+/// Replaces a skin's palette from explicit joint worlds and marks deform dirty.
+///
+/// Returns the number of failed joint validations (0 on success).
+pub fn Scene.update_skin_world(mut s: Scene, id: SkinId, worlds: [math.Mat4]) -> u64 {
+    let changed = Store.with_mut(mut s.skins, id.handle(), { mut sk =>
+        (Skin.update_palette_from_world(mut sk, worlds) is .Some(_), sk.node)
+    })
+    if changed is .Some(pair) && pair.0 {
+        let _ = SceneGraph.mark_deform_dirty(mut s.graph, pair.1)
+        return 1u64
+    }
+    0u64
+}
+
+/// Replaces every morph weight of `id` and marks the node deform dirty.
+pub fn Scene.set_morph_weights(mut s: Scene, id: MorphId, weights: [f32]) -> bool {
+    let changed = Store.with_mut(mut s.morphs, id.handle(), { mut m =>
+        (Morph.set_weights(mut m, weights), m.node)
+    })
+    if changed is .Some(pair) && pair.0 {
+        let _ = SceneGraph.mark_deform_dirty(mut s.graph, pair.1)
+        return true
+    }
+    false
+}
+
+/// Applies `pose` to one skin and one morph entry in a single deterministic call.
+///
+/// Returns the number of failed joint validations.
+pub fn Scene.apply_deform_pose(mut s: Scene, skin: SkinId, morph: MorphId,
+                               pose: DeformPose) -> u64 {
+    let failed = Scene.update_skin_world(mut s, skin, pose.joint_worlds.view_of())
+    let _ = Scene.set_morph_weights(mut s, morph, pose.morph_weights.view_of())
+    failed
+}

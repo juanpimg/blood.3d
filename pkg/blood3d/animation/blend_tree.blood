@@ -1,0 +1,346 @@
+namespace blood3d.animation
+
+const BLEND_STACK_CAP: u64 = 16u64
+const BLEND_ACTION_CAP: u64 = 32u64
+
+/// One node of a deterministic animation blend tree.
+@derive(Copy, Eq, Show)
+pub enum BlendNode {
+    /// Plays a clip as a base layer.
+    Clip { clip: ClipId, loop_mode: LoopMode, time_scale: f32 }
+    /// Plays a clip additively on top of base layers.
+    Additive { clip: ClipId, weight: f32 }
+    /// Cross-blends two child nodes by `alpha` in `[0, 1]`.
+    Lerp { a: u32, b: u32, alpha: f32 }
+    /// Overlays `layer` on `base` with `weight`.
+    Layered { base: u32, layer: u32, weight: f32 }
+    /// Dispatches to the active state of a `BlendTreeState`.
+    StateMachine
+}
+
+/// Condition that fires a state-machine transition.
+@derive(Copy, Eq, Show)
+pub enum BlendTrigger {
+    /// Fires on the next update.
+    Always
+    /// Fires when the incoming drive `weight` exceeds `threshold`.
+    WeightAbove { threshold: f32 }
+    /// Fires when `id` appears in the event buffer.
+    Event { id: u32 }
+}
+
+/// Deterministic, ordered state transition.
+@derive(Copy, Eq, Show)
+pub struct BlendTransition {
+    /// Source state index.
+    pub from: u32
+    /// Destination state index.
+    pub to: u32
+    /// Crossfade duration in seconds (`0` is a cut).
+    pub duration: f32
+    /// Easing applied to the crossfade fraction.
+    pub easing: Easing
+    /// Trigger condition.
+    pub trigger: BlendTrigger
+}
+
+/// One named state of a blend tree.
+@derive(Eq, Show)
+pub struct BlendState {
+    /// Diagnostic name of the state.
+    pub name: str
+    /// Root node evaluated while this state is active.
+    pub node: u32
+    /// Relative weight of this state inside the tree.
+    pub weight: f32
+}
+
+/// Static description of a deterministic blend tree and its state machine.
+pub struct BlendTree {
+    /// Nodes in index order.
+    pub nodes: Vec<BlendNode>
+    /// States in index order.
+    pub states: Vec<BlendState>
+    /// Transitions in priority order.
+    pub transitions: Vec<BlendTransition>
+    /// Index of the initial state.
+    pub initial_state: u32
+    /// Duration of each clip, indexed by `ClipId.index`.
+    pub clip_durations: Vec<f32>
+}
+
+/// Mutable runtime state of one `BlendTree`.
+pub struct BlendTreeState {
+    /// Currently active state index.
+    pub active_state: u32
+    /// State fading out, or the active state when not fading.
+    pub previous_state: u32
+    /// Destination state of an active crossfade.
+    pub target_state: u32
+    /// Elapsed crossfade time in seconds.
+    pub fade_elapsed: f32
+    /// Total crossfade duration in seconds.
+    pub fade_duration: f32
+    /// Easing of the active crossfade.
+    pub fade_easing: Easing
+    /// True while a crossfade is in progress.
+    pub fading: bool
+    /// Accumulated time in seconds.
+    pub elapsed: f32
+    /// Last drive weight supplied to `BlendTree.advance`.
+    pub weight: f32
+    /// Local time of each node, in index order.
+    pub node_times: Vec<f32>
+}
+
+/// Empty blend tree with reserved capacities.
+pub fn BlendTree.new() -> BlendTree {
+    BlendTree {
+        nodes: Vec.with_capacity<BlendNode>(BLEND_STACK_CAP),
+        states: Vec.with_capacity<BlendState>(16u64),
+        transitions: Vec.with_capacity<BlendTransition>(16u64),
+        initial_state: 0u32,
+        clip_durations: Vec.with_capacity<f32>(16u64),
+    }
+}
+
+/// Appends `node` and returns its index.
+pub fn BlendTree.add_node(mut tree: BlendTree, node: BlendNode) -> u32 {
+    let idx = tree.nodes.len().to_u32()
+    tree.nodes.push(node)
+    idx
+}
+
+/// Appends a state bound to `node` and returns its index.
+pub fn BlendTree.add_state(mut tree: BlendTree, name: str, node: u32, weight: f32) -> u32 {
+    let idx = tree.states.len().to_u32()
+    tree.states.push(BlendState { name: name.clone(), node, weight })
+    idx
+}
+
+/// Appends a transition in priority order.
+pub fn BlendTree.add_transition(mut tree: BlendTree, transition: BlendTransition) {
+    tree.transitions.push(transition)
+}
+
+/// Creates a runtime state at `tree.initial_state` with zeroed node clocks.
+pub fn BlendTreeState.new(tree: BlendTree) -> BlendTreeState {
+    let times: Vec<f32> = Vec.filled(tree.nodes.len(), 0.0f32)
+    BlendTreeState {
+        active_state: tree.initial_state,
+        previous_state: tree.initial_state,
+        target_state: tree.initial_state,
+        fade_elapsed: 0.0f32,
+        fade_duration: 0.0f32,
+        fade_easing: .Linear,
+        fading: false,
+        elapsed: 0.0f32,
+        weight: 0.0f32,
+        node_times: times,
+    }
+}
+
+fn finite_pos(v: f32) -> bool { std.f32.is_finite(v) && v > 0.0f32 }
+
+fn trigger_matches(trigger: BlendTrigger, weight: f32, events: [u32]) -> bool {
+    match trigger {
+        .Always => true
+        .WeightAbove { threshold } => weight > threshold
+        .Event { id } => {
+            let i = 0u64
+            while i < events.len() {
+                if events[i] == id { return true }
+                i += 1u64
+            }
+            false
+        }
+    }
+}
+
+/// Advances node clocks, crossfades and state-machine transitions by `dt`.
+///
+/// Transitions are checked in declaration order; `events` carries deterministic
+/// marker ids collected from the current clip. No allocations.
+pub fn BlendTree.advance(tree: BlendTree, mut state: BlendTreeState, dt: f32,
+                         weight: f32, events: [u32]) {
+    state.weight = weight
+    if !std.f32.is_finite(dt) || dt < 0.0f32 { return }
+    state.elapsed += dt
+    let i = 0u64
+    while i < state.node_times.len() && i < BLEND_STACK_CAP {
+        let dur = if i < tree.clip_durations.len() { tree.clip_durations[i] } else { 1.0f32 }
+        let next = state.node_times[i].to_f64() + dt.to_f64()
+        if finite_pos(dur) && std.f32.is_finite(next.to_f32()) {
+            let d = dur.to_f64()
+            let k = std.f64.floor(next / d)
+            let wrapped = next - k * d
+            let t = wrapped.to_f32()
+            state.node_times[i] = if t < 0.0f32 || t >= dur { 0.0f32 } else { t }
+        } else {
+            state.node_times[i] = state.node_times[i] + dt
+        }
+        i += 1u64
+    }
+    if state.fading {
+        state.fade_elapsed += dt
+        if state.fade_elapsed >= state.fade_duration {
+            state.active_state = state.target_state
+            state.previous_state = state.active_state
+            state.fading = false
+            state.fade_elapsed = 0.0f32
+            state.fade_duration = 0.0f32
+        }
+        return
+    }
+    let t = 0u64
+    while t < tree.transitions.len() {
+        let tr = tree.transitions[t]
+        if tr.from == state.active_state && trigger_matches(tr.trigger, weight, events) {
+            state.previous_state = state.active_state
+            if finite_pos(tr.duration) {
+                state.target_state = tr.to
+                state.fade_duration = tr.duration
+                state.fade_elapsed = 0.0f32
+                state.fade_easing = tr.easing
+                state.fading = true
+            } else {
+                state.active_state = tr.to
+                state.target_state = tr.to
+                state.fading = false
+            }
+            break
+        }
+        t += 1u64
+    }
+}
+
+fn state_weight(tree: BlendTree, index: u32) -> f32 {
+    if index.to_u64() >= tree.states.len() { return 1.0f32 }
+    let sum = 0.0f32
+    let i = 0u64
+    while i < tree.states.len() {
+        sum += std.f32.max(0.0f32, tree.states[i].weight)
+        i += 1u64
+    }
+    if sum <= 0.0f32 { return 1.0f32 }
+    std.f32.max(0.0f32, tree.states[index.to_u64()].weight) / sum
+}
+
+fn node_time(state: BlendTreeState, clip: ClipId) -> f32 {
+    let ci = clip.index.to_u64()
+    if ci < state.node_times.len() { state.node_times[ci] } else { 0.0f32 }
+}
+
+/// Evaluates `tree` at `state` into a v1-compatible `PoseMixer`.
+///
+/// `out` is cleared and reused, so a caller that preallocates its action vector
+/// gets zero allocations in steady state.
+pub fn sample_blend_tree(tree: BlendTree, state: BlendTreeState,
+                         mut out: PoseMixer) {
+    out.actions.clear()
+    out.fades.clear()
+    out.elapsed = state.elapsed
+
+    let node_stack = [0u32; 16]
+    let weight_stack = [0.0f32; 16]
+    let bases = [Action.new(ClipId { index: 0u32 }); 32]
+    let adds = [Action.new(ClipId { index: 0u32 }); 32]
+    let sp = 0u64
+    let nb = 0u64
+    let na = 0u64
+
+    if state.fading && state.fade_duration > 0.0f32 {
+        let alpha = Easing.eval(state.fade_easing, state.fade_elapsed / state.fade_duration)
+        let prev_node = if state.previous_state.to_u64() < tree.states.len() {
+            tree.states[state.previous_state.to_u64()].node
+        } else { tree.initial_state }
+        let act_node = if state.target_state.to_u64() < tree.states.len() {
+            tree.states[state.target_state.to_u64()].node
+        } else { tree.initial_state }
+        let w_prev = (1.0f32 - alpha) * state_weight(tree, state.previous_state)
+        let w_act = alpha * state_weight(tree, state.target_state)
+        node_stack[0] = act_node
+        weight_stack[0] = w_act
+        node_stack[1] = prev_node
+        weight_stack[1] = w_prev
+        sp = 2u64
+    } else {
+        let cur = if state.active_state.to_u64() < tree.states.len() {
+            tree.states[state.active_state.to_u64()].node
+        } else { tree.initial_state }
+        node_stack[0] = cur
+        weight_stack[0] = state_weight(tree, state.active_state)
+        sp = 1u64
+    }
+
+    while sp > 0u64 && nb + na < BLEND_ACTION_CAP {
+        sp -= 1u64
+        let ni = node_stack[sp]
+        let w = weight_stack[sp]
+        if ni.to_u64() >= tree.nodes.len() || w <= 0.0f32 || !std.f32.is_finite(w) { continue }
+        match tree.nodes[ni.to_u64()] {
+            .Clip { clip, loop_mode, time_scale } => {
+                if nb < BLEND_ACTION_CAP {
+                    bases[nb] = Action {
+                        clip, time: node_time(state, clip), weight: w, time_scale,
+                        loop_mode, clamp_when_finished: true,
+                        additive: false, paused: false, finished: false,
+                    }
+                    nb += 1u64
+                }
+            }
+            .Additive { clip, weight } => {
+                if na < BLEND_ACTION_CAP {
+                    adds[na] = Action {
+                        clip, time: node_time(state, clip), weight: w * weight,
+                        time_scale: 1.0f32, loop_mode: .Repeat,
+                        clamp_when_finished: true, additive: true,
+                        paused: false, finished: false,
+                    }
+                    na += 1u64
+                }
+            }
+            .Lerp { a, b, alpha } => {
+                if sp + 2u64 <= BLEND_STACK_CAP {
+                    let t = clamp_bt(alpha)
+                    node_stack[sp] = b
+                    weight_stack[sp] = w * t
+                    sp += 1u64
+                    node_stack[sp] = a
+                    weight_stack[sp] = w * (1.0f32 - t)
+                    sp += 1u64
+                }
+            }
+            .Layered { base, layer, weight } => {
+                if sp + 2u64 <= BLEND_STACK_CAP {
+                    node_stack[sp] = base
+                    weight_stack[sp] = w
+                    sp += 1u64
+                    node_stack[sp] = layer
+                    weight_stack[sp] = w * std.f32.max(0.0f32, weight)
+                    sp += 1u64
+                }
+            }
+            .StateMachine => {
+                if sp + 2u64 <= BLEND_STACK_CAP {
+                    let cur = if state.active_state.to_u64() < tree.states.len() {
+                        tree.states[state.active_state.to_u64()].node
+                    } else { tree.initial_state }
+                    node_stack[sp] = cur
+                    weight_stack[sp] = w * state_weight(tree, state.active_state)
+                    sp += 1u64
+                }
+            }
+        }
+    }
+
+    let i = 0u64
+    while i < nb { out.actions.push(bases[i]); i += 1u64 }
+    let j = 0u64
+    while j < na { out.actions.push(adds[j]); j += 1u64 }
+}
+
+fn clamp_bt(v: f32) -> f32 {
+    let x = if std.f32.is_finite(v) { v } else { 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}

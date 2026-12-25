@@ -1,28 +1,28 @@
 namespace blood3d.render.cpu
 
-/// Maximum number of lights evaluated per...
+/// Maximum number of...
 pub const MAX_LIGHTS_L3: u64 = blood3d.render.MAX_LIGHTS_V2
 
-/// One light's contribution at a surface...
+/// One light's...
 @derive(Copy, Eq)
 pub struct LightV2Sample {
-/// Unit vector from the surface toward...
+/// Unit vector from the...
     pub direction: [f32; 3]
-/// Incident linear HDR radiance after...
+/// Incident linear HDR...
     pub radiance: [f32; 3]
-/// Incident irradiance: `radiance *...
+/// Incident irradiance:...
     pub irradiance: [f32; 3]
 }
 
-/// Caller-owned, fixed-capacity
+/// Caller-owned,
 pub struct LightAccumulator {
 /// Valid samples in...
     pub count: u64
-/// Per-light samples in ascending light...
+/// Per-light samples in...
     pub contributions: [LightV2Sample; 16]
 }
 
-/// Screen/viewport description for...
+/// Screen/viewport...
 @derive(Copy, Eq)
 pub struct ViewportDesc {
     /// Viewport width in pixels.
@@ -33,12 +33,12 @@ pub struct ViewportDesc {
     pub tile_size: u32
 }
 
-/// Conservative world-space AABB of one...
+/// Conservative...
 @derive(Copy, Eq)
 pub struct TileAabb {
-    /// Minimum corner `(x, y, z)` in meters.
+/// Minimum corner `(x,
     pub min: [f32; 3]
-    /// Maximum corner `(x, y, z)` in meters.
+/// Maximum corner `(x,
     pub max: [f32; 3]
 }
 
@@ -54,12 +54,12 @@ pub fn LightAccumulator.new() -> LightAccumulator {
     }
 }
 
-/// Resets `acc` in place for the next...
+/// Resets `acc` in place...
 pub fn LightAccumulator.reset(mut acc: LightAccumulator) {
     acc.count = 0u64
 }
 
-/// Number of tiles along X and Y for...
+/// Number of tiles along...
 pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2] {
     if viewport.width == 0u32 || viewport.height == 0u32 || viewport.tile_size == 0u32 {
         return [0u32; 2]
@@ -91,7 +91,7 @@ fn scale3_l3(v: [f32; 3], k: f32) -> [f32; 3] {
     [v[0u64] * k, v[1u64] * k, v[2u64] * k]
 }
 
-/// Inverse-square attenuation with a smooth,
+/// Inverse-square...
 pub fn point_attenuation_l3(distance: f32, range: f32) -> f32 {
     if !(distance >= 0.0f32) || !std.f32.is_finite(distance) { return 0.0f32 }
     let d = if distance < 0.01f32 { 0.01f32 } else { distance }
@@ -104,7 +104,7 @@ pub fn point_attenuation_l3(distance: f32, range: f32) -> f32 {
     inv_sq * t * t
 }
 
-/// Smoothstep spot-cone penumbra from...
+/// Smoothstep spot-cone...
 pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32 {
     if !std.f32.is_finite(cos_theta) { return 0.0f32 }
     let ci = mathdet.cos(inner_angle)
@@ -118,7 +118,7 @@ pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32 {
     x * x * (3.0f32 - 2.0f32 * x)
 }
 
-/// Evaluates one `LightV2` at...
+/// Evaluates one...
 pub fn eval_light(light: blood3d.render.LightV2, surface_pos: [f32; 3],
                      normal: [f32; 3]) -> LightV2Sample {
     let k = safe_intensity_l3(light.intensity)
@@ -170,7 +170,7 @@ pub fn eval_light(light: blood3d.render.LightV2, surface_pos: [f32; 3],
     }
 }
 
-/// Evaluates up to `MAX_LIGHTS_L3` lights...
+/// Evaluates up to...
 pub fn shade_lights(lights: [blood3d.render.LightV2], surface_pos: [f32; 3],
                        normal: [f32; 3], mut acc: LightAccumulator) {
     acc.count = 0u64
@@ -183,7 +183,7 @@ pub fn shade_lights(lights: [blood3d.render.LightV2], surface_pos: [f32; 3],
     acc.count = n
 }
 
-/// Sums the direct irradiance of every...
+/// Sums the direct...
 pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3] {
     let out = [0.0f32; 3]
     let i = 0u64
@@ -197,7 +197,7 @@ pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3] {
     out
 }
 
-/// True when a light can affect `aabb`,
+/// True when a light can...
 pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool {
     match light.kind {
         blood3d.render.LightKindV2.Directional => true,
@@ -222,7 +222,7 @@ pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool
     }
 }
 
-/// Deterministic per-tile light culling...
+/// Deterministic per-tile...
 pub fn cull_lights_tile(lights: [blood3d.render.LightV2], viewport: ViewportDesc,
                         tile_x: u32, tile_y: u32, aabb: TileAabb,
                         mut out: [u32; 16]) -> u64 {

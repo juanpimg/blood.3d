@@ -1,0 +1,52 @@
+namespace blood3d.bench.scheduler
+
+/// Canonical chunk-aligned partition of 4096 jobs across 8 workers (chunk 4),
+/// writing into a preallocated range buffer so the measured path has 0 allocs.
+pub fn bench_split_jobs(mut b: std.perf.Bencher) -> u64 {
+    let ranges: Vec<blood3d.core.JobRange> = Vec.with_capacity(8u64)
+    let covered = 0u64
+    while b.step() {
+        ranges.clear()
+        blood3d.core.split_jobs_into(mut ranges, 4096u64, 8u32, 4u64)
+        for r in ranges.view_of() { covered += r.count }
+    }
+    covered
+}
+
+/// Seeded deterministic Sobol and Halton sampling over 8 dimensions per step.
+pub fn bench_sample_schedule(mut b: std.perf.Bencher) -> u64 {
+    let schedule = blood3d.core.SampleSchedule.new(.Sobol, 1337u64)
+    let index = 0u64
+    let checksum = 0u64
+    while b.step() {
+        let d = 0u32
+        while d < 8u32 {
+            checksum += schedule.sample(index, d).to_bits().to_u64()
+            checksum += blood3d.core.halton_at(index, 1337u64, d).to_bits().to_u64()
+            d += 1u32
+        }
+        index += 1u64
+    }
+    checksum
+}
+
+/// 1024 canonical indices filled through 4 worker ranges and reduced strictly
+/// in ascending index order; the accumulator is reset without reallocating.
+pub fn bench_ordered_accumulation(mut b: std.perf.Bencher) -> u64 {
+    let total = 1024u64
+    let acc = blood3d.core.AccumulatorV2.new(total, .Deterministic)
+    let ranges = blood3d.core.split_jobs(total, 4u32, 16u64)
+    let checksum = 0u64
+    while b.step() {
+        acc.reset()
+        for range in ranges.view_of() {
+            let i = range.start
+            while i < range.start + range.count {
+                blood3d.core.accumulate_ordered(mut acc, i, (i % 13u64).to_f32() * 0.01f32)
+                i += 1u64
+            }
+        }
+        checksum += blood3d.core.reduce_accumulator(acc).to_bits().to_u64()
+    }
+    checksum
+}

@@ -1,0 +1,417 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// Deterministic multi-shot editing timeline: shots, tracks, transitions,
+// easings and beat/time synchronization. All times are virtual seconds, never
+// wall clock. Transitions straddle shot boundaries by +/- duration/2 so every
+// instant has an unambiguous owning shot and at most one active transition.
+// ---------------------------------------------------------------------------
+
+/// Deterministic velocity curve of a transition or animated parameter.
+@derive(Copy, Eq, Show)
+pub enum EasingKind {
+    /// `t`.
+    Linear
+    /// `t * t * (3 - 2 * t)`.
+    SmoothStep
+    /// `t^3`.
+    EaseInCubic
+    /// `1 - (1 - t)^3`.
+    EaseOutCubic
+    /// Symmetric cubic ease-in-out.
+    EaseInOutCubic
+    /// Cubic Bezier with fixed control points `(x1, y1, x2, y2)`.
+    Bezier { x1: f64, y1: f64, x2: f64, y2: f64 }
+}
+
+/// Kind of cut between two adjacent shots.
+@derive(Copy, Eq, Show)
+pub enum TransitionKind {
+    /// Instantaneous change at the shot boundary.
+    Cut
+    /// Cross-fade of the full frame.
+    Fade
+    /// Deterministic ordered-dither pixel dissolve.
+    Dissolve
+    /// Directional wipe across the frame.
+    Wipe
+}
+
+/// Direction of a wipe transition, in normalized image coordinates.
+@derive(Copy, Eq, Show)
+pub enum WipeDirection {
+    /// From the left edge towards the right edge.
+    LeftToRight
+    /// From the right edge towards the left edge.
+    RightToLeft
+    /// From the top edge towards the bottom edge.
+    TopToBottom
+    /// From the bottom edge towards the top edge.
+    BottomToTop
+}
+
+/// Transition declared at a shot boundary.
+@derive(Copy, Eq, Show)
+pub struct Transition {
+    /// Transition family.
+    pub kind: TransitionKind
+    /// Blend duration in seconds (0 for `Cut`).
+    pub duration_s: f64
+    /// Wipe direction (ignored by non-wipe transitions).
+    pub direction: WipeDirection
+    /// Velocity curve applied to the normalized transition progress.
+    pub easing: EasingKind
+}
+
+/// Instantaneous hard cut.
+pub fn Transition.cut() -> Transition {
+    Transition { kind: .Cut, duration_s: 0.0, direction: .LeftToRight, easing: .Linear }
+}
+
+/// Symmetric cross-fade of `duration_s` seconds.
+pub fn Transition.fade(duration_s: f64) -> Transition {
+    Transition { kind: .Fade, duration_s: duration_s, direction: .LeftToRight, easing: .SmoothStep }
+}
+
+/// Deterministic dissolve of `duration_s` seconds.
+pub fn Transition.dissolve(duration_s: f64) -> Transition {
+    Transition { kind: .Dissolve, duration_s: duration_s, direction: .LeftToRight, easing: .Linear }
+}
+
+/// Directional wipe of `duration_s` seconds.
+pub fn Transition.wipe(duration_s: f64, direction: WipeDirection) -> Transition {
+    Transition { kind: .Wipe, duration_s: duration_s, direction: direction, easing: .SmoothStep }
+}
+
+/// Semantic category of a named timeline track.
+@derive(Copy, Eq, Show)
+pub enum TrackKind {
+    /// Camera/shot reference track.
+    Video
+    /// Overlay title or subtitle track.
+    Title
+    /// Audio event track.
+    Audio
+}
+
+/// One timed entry on a `Track`.
+@derive(Eq, Show)
+pub struct TrackEntry {
+    /// Start time in seconds.
+    pub start_s: f64
+    /// Duration in seconds.
+    pub duration_s: f64
+    /// Stable label or payload name.
+    pub label: str
+    /// Linear gain applied to this entry.
+    pub gain: f32
+}
+
+/// Named sequence of timed entries.
+pub struct Track {
+    /// Stable track name.
+    pub name: str
+    /// Track category.
+    pub kind: TrackKind
+    /// Ordered, non-overlapping entries.
+    pub entries: Vec<TrackEntry>
+}
+
+/// Resolved shot and transition state at one virtual time.
+@derive(Copy, Eq, Show)
+pub struct TimelineSample {
+    /// Outgoing shot index.
+    pub from_shot: u64
+    /// Incoming shot index (equals `from_shot` outside transitions).
+    pub to_shot: u64
+    /// Weight of `to_shot` in `[0, 1]` (`0` outside transitions).
+    pub mix: f64
+    /// Active transition family.
+    pub kind: TransitionKind
+    /// Wipe progress in `[0, 1]` (equals `mix` for wipes, `0` otherwise).
+    pub wipe: f64
+}
+
+/// Deterministic multi-shot timeline with transitions, tracks and beat clock.
+pub struct Timeline {
+    /// Total duration in seconds.
+    pub duration_s: f64
+    /// Contiguous, non-overlapping shots covering `[0, duration_s]`.
+    pub shots: Vec<Shot>
+    /// One transition per shot boundary (`shots.len() - 1`), or empty for all cuts.
+    pub transitions: Vec<Transition>
+    /// Named overlay/audio tracks.
+    pub tracks: Vec<Track>
+    /// Beats per minute; 0 disables beat quantization.
+    pub bpm: f64
+}
+
+/// Builds a cut-only timeline from a validated `FilmSpec`.
+pub fn Timeline.from_film(film: FilmSpec, bpm: f64) -> Timeline {
+    let transitions: Vec<Transition> = Vec.with_capacity(film.shots.len())
+    let i = 0u64
+    while i + 1u64 < film.shots.len() { transitions.push(Transition.cut()); i += 1u64 }
+    Timeline {
+        duration_s: film.duration_s
+        shots: film.shots.clone()
+        transitions: transitions
+        tracks: Vec.new<Track>()
+        bpm: bpm
+    }
+}
+
+/// True when `shot` covers `time_s` in `[start_s, end_s)`.
+pub fn Shot.contains(shot: Shot, time_s: f64) -> bool {
+    time_s >= shot.start_s && time_s < shot.end_s
+}
+
+/// Validates contiguity, non-overlapping transitions, finite times and track bounds.
+///
+/// Reuses `FilmError` so no new `B3D-*` diagnostic codes are introduced.
+pub fn Timeline.validate(tl: Timeline) -> () fails { FilmError } {
+    if !std.f64.is_finite(tl.duration_s) || !std.f64.is_finite(tl.bpm) { fail .NonFinite }
+    if !(tl.duration_s > 0.0 && tl.duration_s <= MAX_DURATION_S) { fail .InvalidDuration }
+    if tl.bpm < 0.0 || tl.bpm > 480.0 { fail .InvalidShot }
+    if tl.shots.len() == 0u64 { fail .InvalidShot }
+    let i = 0u64
+    while i < tl.shots.len() {
+        let s = tl.shots[i]
+        if !std.f64.is_finite(s.start_s) || !std.f64.is_finite(s.end_s) || s.id.len() == 0u64 { fail .NonFinite }
+        if !(s.start_s >= 0.0 && s.start_s < s.end_s && s.end_s <= tl.duration_s) { fail .InvalidShot }
+        if i == 0u64 {
+            if s.start_s != 0.0 { fail .InvalidShot }
+        } else if s.start_s != tl.shots[i - 1u64].end_s {
+            fail .InvalidShot
+        }
+        i += 1u64
+    }
+    if tl.shots[tl.shots.len() - 1u64].end_s != tl.duration_s { fail .InvalidShot }
+    let expected = if tl.shots.len() > 0u64 { tl.shots.len() - 1u64 } else { 0u64 }
+    if tl.transitions.len() != 0u64 && tl.transitions.len() != expected { fail .InvalidShot }
+    let prev_end = -1.0
+    let j = 0u64
+    while j < expected {
+        let b = tl.shots[j + 1u64].start_s
+        let tr = if tl.transitions.len() == 0u64 { Transition.cut() } else { tl.transitions[j] }
+        if !std.f64.is_finite(tr.duration_s) { fail .NonFinite }
+        if tr.kind is .Cut {
+            if tr.duration_s != 0.0 { fail .InvalidShot }
+        } else {
+            let left = tl.shots[j].end_s - tl.shots[j].start_s
+            let right = tl.shots[j + 1u64].end_s - tl.shots[j + 1u64].start_s
+            if !(tr.duration_s > 0.0 && tr.duration_s <= 2.0 * std.f64.min(left, right)) { fail .InvalidShot }
+            let start = b - tr.duration_s * 0.5
+            let end = b + tr.duration_s * 0.5
+            if start <= prev_end || start < tl.shots[j].start_s || end > tl.shots[j + 1u64].end_s {
+                fail .InvalidShot
+            }
+            prev_end = end
+        }
+        j += 1u64
+    }
+    let k = 0u64
+    while k < tl.tracks.len() {
+        let e = 0u64
+        while e < tl.tracks[k].entries.len() {
+            let entry = tl.tracks[k].entries[e]
+            if !std.f64.is_finite(entry.start_s) || !std.f64.is_finite(entry.duration_s) { fail .NonFinite }
+            if !(entry.start_s >= 0.0 && entry.duration_s >= 0.0 && entry.start_s + entry.duration_s <= tl.duration_s) {
+                fail .InvalidShot
+            }
+            e += 1u64
+        }
+        k += 1u64
+    }
+}
+
+/// Clamps `t` into `[0, 1]`.
+pub fn ease_clamp01(t: f64) -> f64 {
+    if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t }
+}
+
+/// Evaluates `kind` at normalized progress `t` in `[0, 1]`.
+pub fn ease_eval(kind: EasingKind, t: f64) -> f64 {
+    let x = ease_clamp01(t)
+    match kind {
+        .Linear => x
+        .SmoothStep => x * x * (3.0 - 2.0 * x)
+        .EaseInCubic => x * x * x
+        .EaseOutCubic => {
+            let u = 1.0 - x
+            1.0 - u * u * u
+        }
+        .EaseInOutCubic => {
+            if x < 0.5 {
+                4.0 * x * x * x
+            } else {
+                let u = -2.0 * x + 2.0
+                1.0 - (u * u * u) * 0.5
+            }
+        }
+        .Bezier { x1, y1, x2, y2 } => ease_bezier(x1, y1, x2, y2, x)
+    }
+}
+
+/// Cubic Bezier Y at normalized time `t`, solved by 32 fixed bisection steps in X.
+pub fn ease_bezier(x1: f64, y1: f64, x2: f64, y2: f64, t: f64) -> f64 {
+    let x = ease_clamp01(t)
+    if x <= 0.0 { return 0.0 }
+    if x >= 1.0 { return 1.0 }
+    let cx1 = std.f64.clamp(x1, 0.0, 1.0)
+    let cx2 = std.f64.clamp(x2, 0.0, 1.0)
+    let lo = 0.0
+    let hi = 1.0
+    let i = 0u32
+    while i < 32u32 {
+        let u = (lo + hi) * 0.5
+        let v = 1.0 - u
+        let bx = 3.0 * v * v * u * cx1 + 3.0 * v * u * u * cx2 + u * u * u
+        if bx < x { lo = u } else { hi = u }
+        i += 1u32
+    }
+    let u = (lo + hi) * 0.5
+    let v = 1.0 - u
+    3.0 * v * v * u * y1 + 3.0 * v * u * u * y2 + u * u * u
+}
+
+/// Duration of one beat in seconds (0 when beat sync is disabled).
+pub fn beat_duration_s(bpm: f64) -> f64 {
+    if bpm > 0.0 { 60.0 / bpm } else { 0.0 }
+}
+
+/// Zero-based beat containing `time_s`.
+pub fn beat_index(time_s: f64, bpm: f64) -> u64 {
+    let d = beat_duration_s(bpm)
+    if d <= 0.0 || time_s <= 0.0 { return 0u64 }
+    std.f64.floor(time_s / d).to_u64()
+}
+
+/// Fractional position inside the current beat, in `[0, 1)`.
+pub fn beat_phase(time_s: f64, bpm: f64) -> f64 {
+    let d = beat_duration_s(bpm)
+    if d <= 0.0 { return 0.0 }
+    std.f64.rem_euclid(time_s, d) / d
+}
+
+/// Snaps `time_s` to the nearest `subdivisions`-th of a beat.
+pub fn sync_to_beat(time_s: f64, bpm: f64, subdivisions: u32) -> f64 {
+    let d = beat_duration_s(bpm)
+    if d <= 0.0 || subdivisions == 0u32 { return time_s }
+    let step = d / subdivisions.to_f64()
+    std.f64.round(time_s / step) * step
+}
+
+/// Virtual time of beat `beat` for `tl` (0 when beat sync is disabled).
+pub fn Timeline.beat_at(tl: Timeline, beat: u64) -> f64 {
+    beat.to_f64() * beat_duration_s(tl.bpm)
+}
+
+/// Index of the shot owning `time_s`; boundaries belong to the next shot.
+pub fn Timeline.shot_at(tl: Timeline, time_s: f64) -> u64 {
+    if tl.shots.len() == 0u64 { return 0u64 }
+    let i = 0u64
+    while i < tl.shots.len() {
+        if time_s < tl.shots[i].end_s { return i }
+        i += 1u64
+    }
+    tl.shots.len() - 1u64
+}
+
+/// Normalized transition blend weight at `time_s` (0 outside transitions).
+pub fn Timeline.transition_alpha(tl: Timeline, time_s: f64) -> f64 {
+    evaluate_timeline(tl, time_s).mix
+}
+
+/// Resolves the active shot pair and transition weights at `time_s`.
+///
+/// A non-cut transition `i` between shots `i` and `i + 1` owns
+/// `[boundary - duration/2, boundary + duration/2]` with `mix` moving from 0
+/// to 1 via its easing. Outside that window `from_shot == to_shot` and
+/// `mix == 0`.
+pub fn evaluate_timeline(tl: Timeline, time_s: f64) -> TimelineSample {
+    if tl.shots.len() == 0u64 {
+        return TimelineSample { from_shot: 0u64, to_shot: 0u64, mix: 0.0, kind: .Cut, wipe: 0.0 }
+    }
+    let expected = tl.shots.len() - 1u64
+    let i = 0u64
+    while i < expected {
+        let tr = if tl.transitions.len() == 0u64 { Transition.cut() } else { tl.transitions[i] }
+        if !(tr.kind is .Cut) && tr.duration_s > 0.0 {
+            let boundary = tl.shots[i + 1u64].start_s
+            let start = boundary - tr.duration_s * 0.5
+            let end = boundary + tr.duration_s * 0.5
+            if time_s >= start && time_s <= end {
+                let raw = (time_s - start) / tr.duration_s
+                let mix = ease_eval(tr.easing, raw)
+                let wipe = if tr.kind is .Wipe { mix } else { 0.0 }
+                return TimelineSample {
+                    from_shot: i
+                    to_shot: i + 1u64
+                    mix: mix
+                    kind: tr.kind
+                    wipe: wipe
+                }
+            }
+        }
+        i += 1u64
+    }
+    let idx = Timeline.shot_at(tl, time_s)
+    TimelineSample { from_shot: idx, to_shot: idx, mix: 0.0, kind: .Cut, wipe: 0.0 }
+}
+
+/// Index of the first `Track` named `name`.
+pub fn Timeline.track_by_name(tl: Timeline, name: str) -> Option<u64> {
+    let i = 0u64
+    while i < tl.tracks.len() {
+        if tl.tracks[i].name == name { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Index of the entry of `track` covering `time_s`, if any.
+pub fn Track.entry_at(track: Track, time_s: f64) -> Option<u64> {
+    let i = 0u64
+    while i < track.entries.len() {
+        let e = track.entries[i]
+        if time_s >= e.start_s && time_s < e.start_s + e.duration_s { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Fixed 4x4 Bayer matrix for deterministic ordered dissolves.
+const BAYER4: [u8; 16] = [
+    0u8, 8u8, 2u8, 10u8,
+    12u8, 4u8, 14u8, 6u8,
+    3u8, 11u8, 1u8, 9u8,
+    15u8, 7u8, 13u8, 5u8,
+]
+
+/// 4x4 Bayer ordered threshold value in `[0, 1)` for dissolve determinism.
+pub fn bayer4_threshold(x: u32, y: u32) -> f64 {
+    BAYER4[(y % 4u32) * 4u32 + (x % 4u32)].to_f64() / 16.0
+}
+
+/// Per-pixel replacement weight of `sample` at normalized `(u, v)` in `[0, 1]`.
+///
+/// `Cut` steps at 0.5, `Fade` returns `mix`, `Dissolve` uses a fixed 4x4 Bayer
+/// threshold and `Wipe` tests the coordinate along `direction`.
+pub fn transition_pixel_weight(
+    sample: TimelineSample, direction: WipeDirection, u: f64, v: f64, x: u32, y: u32,
+) -> f64 {
+    match sample.kind {
+        .Cut => if sample.mix >= 0.5 { 1.0 } else { 0.0 }
+        .Fade => sample.mix
+        .Dissolve => if sample.mix > bayer4_threshold(x, y) { 1.0 } else { 0.0 }
+        .Wipe => {
+            let coord = match direction {
+                .LeftToRight => u
+                .RightToLeft => 1.0 - u
+                .TopToBottom => v
+                .BottomToTop => 1.0 - v
+            }
+            if coord <= sample.wipe { 1.0 } else { 0.0 }
+        }
+    }
+}

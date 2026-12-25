@@ -1,0 +1,455 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// Offline deterministic audio synthesis and RIFF/WAVE PCM16 encoding.
+//
+// Fixed 44100 Hz sample rate, f64 phase from absolute sample index, seeded LCG
+// noise and no wall clock, no WebAudio, no system randomness and no hidden
+// global state. Hot paths write into caller-owned buffers with 0 allocations.
+// ---------------------------------------------------------------------------
+
+/// Canonical offline sample rate, in Hz.
+pub const SAMPLE_RATE: u32 = 44100u32
+/// Maximum supported channel count (mono or stereo).
+pub const AUDIO_MAX_CHANNELS: u32 = 2u32
+/// Exact byte length of the canonical RIFF/WAVE PCM16 header.
+pub const WAV_HEADER_BYTES: u64 = 44u64
+
+/// Waveform family of `synth_tone_into`.
+@derive(Copy, Eq, Show)
+pub enum ToneKind {
+    /// Pure sine.
+    Sine
+    /// Symmetric triangle in `[-1, 1]`.
+    Triangle
+    /// Rising sawtooth in `[-1, 1)`.
+    Sawtooth
+    /// Frequency modulation: `sin(2*pi*carrier*t + index*sin(2*pi*mod*t))`.
+    Fm {
+        /// Carrier frequency in Hz.
+        carrier_hz: f64
+        /// Modulator frequency in Hz.
+        mod_hz: f64
+        /// Modulation index.
+        index: f32
+    }
+}
+
+/// Saturation policy used when mixing sample streams.
+@derive(Copy, Eq, Show)
+pub enum LimitMode {
+    /// Hard clamp to `[-1, 1]`.
+    Clamp
+    /// Smooth `tanh` soft limiter into `(-1, 1)`.
+    Soft
+}
+
+/// Attack-decay-sustain-release amplitude envelope.
+@derive(Copy, Eq, Show)
+pub struct Envelope {
+    /// Attack time in seconds.
+    pub attack_s: f64
+    /// Decay time in seconds.
+    pub decay_s: f64
+    /// Sustain level in `[0, 1]`.
+    pub sustain: f32
+    /// Release time in seconds.
+    pub release_s: f64
+}
+
+/// Neutral envelope: instant attack, flat sustain, instant release.
+pub fn Envelope.flat() -> Envelope {
+    Envelope { attack_s: 0.0, decay_s: 0.0, sustain: 1.0f32, release_s: 0.0 }
+}
+
+/// Explicit-state linear congruential generator (no mutable globals).
+@derive(Copy, Eq)
+pub struct Lcg {
+    /// Current 64-bit state.
+    pub state: u64
+}
+
+/// Seeds an LCG with `seed` (state is always odd/nonzero).
+pub fn Lcg.new(seed: u64) -> Lcg {
+    Lcg { state: seed | 1u64 }
+}
+
+/// Advances `rng` and returns the new state together with a sample in `[-1, 1)`.
+pub fn Lcg.next(rng: Lcg) -> (Lcg, f32) {
+    let state = std.u64.wrapping_add(
+        std.u64.wrapping_mul(rng.state, 6364136223846793005u64),
+        1442695040888963407u64,
+    )
+    let bits = (state >> 40).to_u32()
+    let unit = bits.to_f32() / 16777216.0f32
+    (Lcg { state: state }, unit * 2.0f32 - 1.0f32)
+}
+
+/// Interleaved mono/stereo f32 PCM buffer at a fixed sample rate.
+@derive(Eq)
+pub struct AudioBuffer {
+    /// Number of channels (1 or 2).
+    pub channels: u32
+    /// Sample rate in Hz.
+    pub sample_rate: u32
+    /// Interleaved samples (`frames * channels`).
+    pub samples: Vec<f32>
+}
+
+/// Allocates a zeroed `AudioBuffer` with `frames` frames.
+pub fn AudioBuffer.new(channels: u32, frames: u64, sample_rate: u32) -> AudioBuffer {
+    let ch = if channels >= 1u32 && channels <= AUDIO_MAX_CHANNELS { channels } else { 1u32 }
+    let sr = if sample_rate > 0u32 { sample_rate } else { SAMPLE_RATE }
+    let n = frames * ch.to_u64()
+    let samples: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { samples.push(0.0f32); i += 1u64 }
+    AudioBuffer { channels: ch, sample_rate: sr, samples: samples }
+}
+
+/// Number of frames in `buf`.
+pub fn AudioBuffer.frames(buf: AudioBuffer) -> u64 {
+    buf.samples.len() / buf.channels.to_u64()
+}
+
+/// Reads sample `(channel, frame)`, or 0 when out of range.
+pub fn AudioBuffer.get(buf: AudioBuffer, channel: u32, frame: u64) -> f32 {
+    if channel >= buf.channels { return 0.0f32 }
+    let o = frame * buf.channels.to_u64() + channel.to_u64()
+    if o < buf.samples.len() { buf.samples[o] } else { 0.0f32 }
+}
+
+/// Writes one interleaved sample when in range.
+pub fn AudioBuffer.set(mut buf: AudioBuffer, channel: u32, frame: u64, value: f32) {
+    if channel >= buf.channels { return }
+    let o = frame * buf.channels.to_u64() + channel.to_u64()
+    if o < buf.samples.len() { buf.samples[o] = value }
+}
+
+/// Zeroes all samples without reallocating.
+@budget(max_heap_allocs: 0)
+pub fn AudioBuffer.clear(mut buf: AudioBuffer) {
+    let i = 0u64
+    while i < buf.samples.len() {
+        buf.samples[i] = 0.0f32
+        i += 1u64
+    }
+}
+
+/// Applies `mode` to one sample.
+pub fn limit_sample(x: f32, mode: LimitMode) -> f32 {
+    match mode {
+        .Clamp => std.f32.clamp(x, -1.0f32, 1.0f32)
+        .Soft => std.f32.tanh(x)
+    }
+}
+
+/// Mixes `src` into `dst` with linear `gain` and saturation `mode`.
+///
+/// Both planes are interleaved f32 samples of equal channel layout.
+@budget(max_heap_allocs: 0)
+pub fn mix_audio(mut dst: [f32], src: [f32], gain: f32, mode: LimitMode) {
+    let n = if dst.len() < src.len() { dst.len() } else { src.len() }
+    let i = 0u64
+    while i < n {
+        dst[i] = limit_sample(dst[i] + src[i] * gain, mode)
+        i += 1u64
+    }
+}
+
+/// Mixes `src` into `buf` sample by sample with saturation.
+@budget(max_heap_allocs: 0)
+pub fn AudioBuffer.mix_from(mut buf: AudioBuffer, src: AudioBuffer, gain: f32, mode: LimitMode) {
+    let channels = std.num.min(buf.channels, src.channels).to_u64()
+    let frames = std.num.min(AudioBuffer.frames(buf), AudioBuffer.frames(src))
+    let f = 0u64
+    while f < frames {
+        let c = 0u64
+        while c < channels {
+            let o = f * channels + c
+            let v = limit_sample(buf.samples[o] + src.samples[o] * gain, mode)
+            buf.samples[o] = v
+            c += 1u64
+        }
+        f += 1u64
+    }
+}
+
+/// Waveform value of `kind` at absolute time `t` seconds.
+pub fn tone_wave(kind: ToneKind, t: f64) -> f32 {
+    match kind {
+        .Sine => std.f64.sin(std.f64.TAU * t).to_f32()
+        .Triangle => {
+            let p = std.f64.rem_euclid(t, 1.0)
+            if p < 0.25 { (4.0 * p).to_f32() }
+            else if p < 0.75 { (2.0 - 4.0 * p).to_f32() }
+            else { (4.0 * p - 4.0).to_f32() }
+        }
+        .Sawtooth => {
+            let p = std.f64.rem_euclid(t, 1.0)
+            (2.0 * p - 1.0).to_f32()
+        }
+        .Fm { carrier_hz, mod_hz, index } => {
+            let carrier = std.f64.TAU * carrier_hz * t
+            let mod_phase = std.f64.TAU * mod_hz * t
+            std.f64.sin(carrier + index.to_f64() * std.f64.sin(mod_phase)).to_f32()
+        }
+    }
+}
+
+/// Synthesizes `frame_count` samples of `kind` at `freq_hz` into `dst` from `start_frame`.
+///
+/// Adjacent calls with increasing `start_frame` stay phase-continuous because
+/// phase is derived from absolute sample index.
+@budget(max_heap_allocs: 0)
+pub fn synth_tone_into(
+    mut dst: [f32], start_frame: u64, frame_count: u64,
+    freq_hz: f64, amp: f32, kind: ToneKind, sample_rate: u32,
+) {
+    let sr = if sample_rate > 0u32 { sample_rate.to_f64() } else { SAMPLE_RATE.to_f64() }
+    let i = 0u64
+    while i < frame_count {
+        let o = start_frame + i
+        if o >= dst.len() { return }
+        let t = o.to_f64() / sr
+        let wave = match kind {
+            .Sine => std.f64.sin(std.f64.TAU * freq_hz * t).to_f32()
+            .Triangle => tone_wave(.Triangle, freq_hz * t)
+            .Sawtooth => tone_wave(.Sawtooth, freq_hz * t)
+            .Fm { carrier_hz, mod_hz, index } =>
+                tone_wave(.Fm { carrier_hz: carrier_hz, mod_hz: mod_hz, index: index }, t)
+        }
+        dst[o] += wave * amp
+        i += 1u64
+    }
+}
+
+/// Allocates one tone buffer of `frame_count` samples.
+pub fn synth_tone(
+    frame_count: u64, freq_hz: f64, amp: f32, kind: ToneKind, sample_rate: u32,
+) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(frame_count)
+    let i = 0u64
+    while i < frame_count { out.push(0.0f32); i += 1u64 }
+    synth_tone_into(mut out, 0u64, frame_count, freq_hz, amp, kind, sample_rate)
+    out
+}
+
+/// Synthesizes seeded LCG white noise into `dst` starting at `start_frame`.
+@budget(max_heap_allocs: 0)
+pub fn synth_noise_into(
+    mut dst: [f32], start_frame: u64, frame_count: u64, amp: f32, seed: u64,
+) {
+    let rng = Lcg.new(std.u64.wrapping_add(
+        seed,
+        std.u64.wrapping_mul(start_frame, 0x9E3779B97F4A7C15u64),
+    ))
+    let i = 0u64
+    while i < frame_count {
+        let o = start_frame + i
+        if o >= dst.len() { return }
+        let (next_rng, sample) = rng.next()
+        rng = next_rng
+        dst[o] += sample * amp
+        i += 1u64
+    }
+}
+
+/// Allocates one seeded noise buffer of `frame_count` samples.
+pub fn synth_noise(frame_count: u64, amp: f32, seed: u64) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(frame_count)
+    let i = 0u64
+    while i < frame_count { out.push(0.0f32); i += 1u64 }
+    synth_noise_into(mut out, 0u64, frame_count, amp, seed)
+    out
+}
+
+/// ADSR gain at `frame_offset` inside a clip of `duration_frames` frames.
+pub fn synth_envelope(
+    frame_offset: u64, duration_frames: u64, env: Envelope, sample_rate: u32,
+) -> f32 {
+    if duration_frames == 0u64 { return 0.0f32 }
+    let sr = if sample_rate > 0u32 { sample_rate.to_f64() } else { SAMPLE_RATE.to_f64() }
+    let t = frame_offset.to_f64() / sr
+    let dur = duration_frames.to_f64() / sr
+    let a = if env.attack_s > 0.0 { env.attack_s } else { 0.0 }
+    let d = if env.decay_s > 0.0 { env.decay_s } else { 0.0 }
+    let r = std.f64.min(if env.release_s > 0.0 { env.release_s } else { 0.0 }, dur)
+    let s = std.f32.clamp(env.sustain, 0.0f32, 1.0f32)
+    let rel_start = dur - r
+    if t < a {
+        if a > 0.0 { (t / a).to_f32() } else { 1.0f32 }
+    } else if t < a + d {
+        let u = if d > 0.0 { (t - a) / d } else { 1.0 }
+        (1.0 - (1.0 - s.to_f64()) * u).to_f32()
+    } else if t < rel_start {
+        s
+    } else {
+        let u = if r > 0.0 { std.f64.clamp((dur - t) / r, 0.0, 1.0) } else { 0.0 }
+        s * u.to_f32()
+    }
+}
+
+/// Sound source of one `AudioEvent`.
+@derive(Copy, Eq, Show)
+pub enum AudioEventKind {
+    /// Seeded tone generator.
+    Tone { kind: ToneKind, freq_hz: f64 }
+    /// Seeded LCG noise generator.
+    Noise { seed: u64 }
+}
+
+/// One timed audio clip in a `Timeline`'s audio track.
+@derive(Copy, Eq, Show)
+pub struct AudioEvent {
+    /// Nominal start time in seconds (quantized when `beat_aligned`).
+    pub start_s: f64
+    /// Clip duration in seconds.
+    pub duration_s: f64
+    /// Tone or noise source.
+    pub kind: AudioEventKind
+    /// Linear gain.
+    pub gain: f32
+    /// Stereo pan in `[-1, 1]` (`-1` left, `0` center, `1` right).
+    pub pan: f32
+    /// ADSR amplitude envelope.
+    pub envelope: Envelope
+    /// When true, `start_s` snaps to the nearest beat subdivision of `Timeline.bpm`.
+    pub beat_aligned: bool
+    /// Beat subdivisions used when `beat_aligned` (e.g. 4 = sixteenth notes).
+    pub subdivisions: u32
+}
+
+/// Renders timeline `events` into caller-owned `out` with fixed sample rate and `mode`.
+///
+/// Event order is fixed: later events mix over earlier ones. Beat alignment
+/// uses `Timeline.bpm` with no wall clock. Zero allocations.
+@budget(max_heap_allocs: 0)
+pub fn audio_from_clips(
+    mut out: AudioBuffer, events: [AudioEvent], tl: Timeline, mode: LimitMode,
+) {
+    let sr = out.sample_rate
+    let frames = AudioBuffer.frames(out)
+    let e = 0u64
+    while e < events.len() {
+        let ev = events[e]
+        let start = if ev.beat_aligned {
+            let sub = if ev.subdivisions > 0u32 { ev.subdivisions } else { 1u32 }
+            sync_to_beat(ev.start_s, tl.bpm, sub)
+        } else {
+            ev.start_s
+        }
+        if start >= 0.0 && ev.duration_s > 0.0 {
+            let sf = std.f64.floor(start * sr.to_f64())
+            let start_frame = if sf < 0.0 { 0u64 } else { sf.to_u64() }
+            let nf = std.f64.floor(ev.duration_s * sr.to_f64())
+            let count = if nf < 0.0 { 0u64 } else { nf.to_u64() }
+            let pan = std.f32.clamp(ev.pan, -1.0f32, 1.0f32)
+            let lg = 0.5f32 * (1.0f32 - pan)
+            let rg = 0.5f32 * (1.0f32 + pan)
+            let rng = Lcg.new(match ev.kind {
+                .Noise { seed } => seed
+                .Tone { .. } => 0u64
+            })
+            let i = 0u64
+            while i < count {
+                let frame = start_frame + i
+                if frame >= frames { break }
+                let raw = match ev.kind {
+                    .Tone { kind, freq_hz } => tone_wave(kind, (frame.to_f64() / sr.to_f64()) * freq_hz)
+                    .Noise { .. } => {
+                        let (next_rng, sample) = rng.next()
+                        rng = next_rng
+                        sample
+                    }
+                }
+                let env = synth_envelope(i, count, ev.envelope, sr)
+                let sample = raw * ev.gain * env
+                if out.channels == 1u32 {
+                    let o = frame
+                    out.samples[o] = limit_sample(out.samples[o] + sample, mode)
+                } else {
+                    let o = frame * 2u64
+                    out.samples[o] = limit_sample(out.samples[o] + sample * (lg * 2.0f32), mode)
+                    out.samples[o + 1u64] = limit_sample(out.samples[o + 1u64] + sample * (rg * 2.0f32), mode)
+                }
+                i += 1u64
+            }
+        }
+        e += 1u64
+    }
+}
+
+/// Quantizes one f32 sample to signed 16-bit PCM.
+pub fn pcm16_sample(v: f32) -> i32 {
+    let x = std.f32.clamp(v, -1.0f32, 1.0f32)
+    if x < 0.0f32 { std.f32.round(x * 32768.0f32).to_i32() }
+    else { std.f32.round(x * 32767.0f32).to_i32() }
+}
+
+/// Encodes `buf` into a canonical little-endian RIFF/WAVE PCM16 byte vector.
+///
+/// Header (44 B): `RIFF` + `36 + data`, `WAVE`, `fmt ` + `16` + `1` +
+/// channels + sample_rate + byte_rate + block_align + `16`, `data` + `data`.
+pub fn encode_wav_pcm16(buf: AudioBuffer) -> Vec<u8> {
+    let channels = if buf.channels >= 1u32 && buf.channels <= AUDIO_MAX_CHANNELS { buf.channels } else { 1u32 }
+    let sr = if buf.sample_rate > 0u32 { buf.sample_rate } else { SAMPLE_RATE }
+    let data_bytes = buf.samples.len() * 2u64
+    let out = std.bytes.Bytes.with_capacity(WAV_HEADER_BYTES + data_bytes)
+    out.push_str("RIFF")
+    out.push_u32_le((36u64 + data_bytes).to_u32())
+    out.push_str("WAVE")
+    out.push_str("fmt ")
+    out.push_u32_le(16u32)
+    out.push_u16_le(1u16)
+    out.push_u16_le(channels.to_u16())
+    out.push_u32_le(sr)
+    out.push_u32_le(sr * channels * 2u32)
+    out.push_u16_le((channels * 2u32).to_u16())
+    out.push_u16_le(16u16)
+    out.push_str("data")
+    out.push_u32_le(data_bytes.to_u32())
+    let i = 0u64
+    while i < buf.samples.len() {
+        let s = pcm16_sample(buf.samples[i])
+        let u = if s < 0 { (65536 + s).to_u16() } else { s.to_u16() }
+        out.push_u16_le(u)
+        i += 1u64
+    }
+    out.into_vec()
+}
+
+/// Root-mean-square amplitude of a PCM sample slice.
+pub fn audio_rms(samples: [f32]) -> f32 {
+    if samples.len() == 0u64 { return 0.0f32 }
+    let sum = 0.0f64
+    let i = 0u64
+    while i < samples.len() {
+        let v = samples[i].to_f64()
+        sum += v * v
+        i += 1u64
+    }
+    std.f64.sqrt(sum / samples.len().to_f64()).to_f32()
+}
+
+/// Maximum absolute amplitude of a PCM sample slice.
+pub fn audio_peak(samples: [f32]) -> f32 {
+    let peak = 0.0f32
+    let i = 0u64
+    while i < samples.len() {
+        let v = std.f32.abs(samples[i])
+        if v > peak { peak = v }
+        i += 1u64
+    }
+    peak
+}
+
+/// Root-mean-square amplitude of all interleaved samples of `buf`.
+pub fn AudioBuffer.rms(buf: AudioBuffer) -> f32 {
+    audio_rms(buf.samples.view_of())
+}
+
+/// Maximum absolute amplitude of all interleaved samples of `buf`.
+pub fn AudioBuffer.peak(buf: AudioBuffer) -> f32 {
+    audio_peak(buf.samples.view_of())
+}

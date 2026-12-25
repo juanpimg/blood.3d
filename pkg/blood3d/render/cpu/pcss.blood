@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Fixed, deterministic 16-tap Poisson disk
+/// Fixed, deterministic
 pub const POISSON_16: [[f32; 2]; 16] = [
     [0.000000f32, 0.000000f32],
     [-0.206101f32, 0.188805f32],
@@ -20,17 +20,17 @@ pub const POISSON_16: [[f32; 2]; 16] = [
     [-0.125463f32, -0.968186f32],
 ]
 
-/// Number of taps in the PCSS blocker search.
+/// Number of taps in the...
 pub const PCSS_BLOCKER_TAPS: u32 = 16u32
-/// Number of taps in the PCSS/PCF Poisson...
+/// Number of taps in the...
 pub const PCSS_FILTER_TAPS: u32 = 16u32
-/// Number of taps in the deterministic...
+/// Number of taps in the...
 pub const PCF_SPIRAL_TAPS: u32 = 16u32
 
-/// Golden angle in radians used by the...
+/// Golden angle in...
 priv const PCF_GOLDEN_ANGLE: f32 = 2.399963229728653f32
 
-/// Searches a fixed Poisson window around...
+/// Searches a fixed...
 @budget(max_heap_allocs: 0)
 pub fn blocker_search(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
                       search_radius: f32, bias: f32) -> (f32, u32) {
@@ -57,7 +57,7 @@ pub fn blocker_search(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
     if count == 0u32 { (1.0f32, 0u32) } else { (sum / count.to_f32(), count) }
 }
 
-/// Estimates the PCSS penumbra radius in...
+/// Estimates the PCSS...
 @budget(max_heap_allocs: 0)
 pub fn pcss_penumbra(receiver_z: f32, blocker_z: f32, softness: f32) -> f32 {
     let dist = receiver_z - blocker_z
@@ -68,7 +68,7 @@ pub fn pcss_penumbra(receiver_z: f32, blocker_z: f32, softness: f32) -> f32 {
     if width < 0.0f32 { 0.0f32 } else if width > 32.0f32 { 32.0f32 } else { width }
 }
 
-/// Deterministic Poisson-disk PCF with an...
+/// Deterministic...
 @budget(max_heap_allocs: 0)
 pub fn visibility_pcf_radius(sm: ShadowMap, uv: [f32; 3], bias: f32, radius: f32) -> f32 {
     if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
@@ -91,7 +91,7 @@ pub fn visibility_pcf_radius(sm: ShadowMap, uv: [f32; 3], bias: f32, radius: f32
     lit.to_f32() / POISSON_16.len().to_f32()
 }
 
-/// Deterministic 16-tap spiral PCF over...
+/// Deterministic 16-tap...
 @budget(max_heap_allocs: 0)
 pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32 {
     if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
@@ -116,7 +116,7 @@ pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32 {
     lit.to_f32() / PCF_SPIRAL_TAPS.to_f32()
 }
 
-/// World depth span mapped to `[0,
+/// World depth span...
 priv fn pcss_depth_span(sm: ShadowMap) -> f32 {
     let m = sm.light_view_proj
     if std.f32.abs(m[11u64]) > 1.0e-6f32 { return 2.0f32 }
@@ -124,14 +124,14 @@ priv fn pcss_depth_span(sm: ShadowMap) -> f32 {
     if a < 1.0e-6f32 { 2.0f32 } else { 2.0f32 / a }
 }
 
-/// Percentage-closer soft shadows: fixed...
+/// Percentage-closer soft...
 @budget(max_heap_allocs: 0)
 pub fn visibility_pcss(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
                        softness: f32, blocker_radius: f32) -> f32 {
     visibility_pcss_with_bias(sm, uv, receiver_z, softness, blocker_radius, 0.001f32)
 }
 
-/// PCSS with an explicit depth bias for...
+/// PCSS with an explicit...
 @budget(max_heap_allocs: 0)
 pub fn visibility_pcss_with_bias(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
                                  softness: f32, blocker_radius: f32, bias: f32) -> f32 {

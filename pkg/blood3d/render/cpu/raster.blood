@@ -1,12 +1,12 @@
 namespace blood3d.render.cpu
 
-/// Sub-pixel unit of one pixel,
+/// Sub-pixel unit of one...
 const UNITS: i64 = blood3d.render.SUBPIXEL_UNITS
 
-/// Guard-band bound in sub-pixel units,
+/// Guard-band bound in...
 const MAX_COORD: i64 = blood3d.render.MAX_SUBPIXEL_COORD
 
-/// Half a pixel in sub-pixel units: the...
+/// Half a pixel in...
 const HALF_UNIT: i64 = UNITS / 2i64
 
 /// Input vertex in NDC (`x`,
@@ -18,12 +18,12 @@ pub struct Vertex {
     pub color: [f32; 4],
 }
 
-/// Output of the trivial vertex stage:...
+/// Output of the trivial...
 @derive(Copy, Show)
 pub struct ScreenVertex {
-/// Window x in pixels (Y-down,
+/// Window x in pixels...
     pub x: f64,
-/// Window y in pixels (Y-down,
+/// Window y in pixels...
     pub y: f64,
     /// Depth in [0, 1].
     pub z: f64,
@@ -31,38 +31,38 @@ pub struct ScreenVertex {
     pub color: [f32; 4],
 }
 
-/// Fixed-function state of a draw.
+/// Fixed-function state...
 @derive(Copy, Show)
 pub struct RasterState {
-    /// Drawable sub-rectangle in pixels.
+/// Drawable sub-rectangle...
     pub viewport: blood3d.render.Viewport,
-/// Compare the fragment depth against the...
+/// Compare the fragment...
     pub depth_test: bool,
-    /// Write the fragment depth when it passes.
+/// Write the fragment...
     pub depth_write: bool,
 }
 
-/// Outcome counters of one `raster_triangle`.
+/// Outcome counters of one...
 @derive(Copy, Eq, Show)
 pub struct RasterStats {
-    /// Pixels the triangle's edges include.
+/// Pixels the triangle's...
     pub covered: u64,
-/// Pixels that reached `shade_fragment`...
+/// Pixels that reached...
     pub shaded: u64,
-/// Pixels rejected by the depth range or...
+/// Pixels rejected by the...
     pub depth_rejected: u64,
-/// A coordinate was clamped to the guard...
+/// A coordinate was...
     pub clamped: bool,
 }
 
-/// A snapped sub-pixel coordinate plus...
+/// A snapped sub-pixel...
 @derive(Copy)
 priv struct Snap {
     priv value: i64,
     priv clamped: bool,
 }
 
-/// A snapped vertex: fixed-point window...
+/// A snapped vertex:...
 @derive(Copy)
 priv struct SnapVertex {
     priv x: i64,
@@ -71,12 +71,12 @@ priv struct SnapVertex {
     priv color: [f32; 4],
 }
 
-/// Depth test and depth write on,
+/// Depth test and depth...
 pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState {
     RasterState { viewport, depth_test: true, depth_write: true }
 }
 
-/// Window transform of the trivial vertex...
+/// Window transform of the...
 pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex {
     let x = v.position[0].to_f64()
     let y = v.position[1].to_f64()
@@ -87,12 +87,12 @@ pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVerte
     ScreenVertex { x: wx, y: wy, z: v.position[2].to_f64(), color: v.color }
 }
 
-/// Rounds half away from zero,
+/// Rounds half away from...
 priv fn round_half_away(x: f64) -> f64 {
     if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { std.f64.ceil(x - 0.5f64) }
 }
 
-/// Snaps a window coordinate (pixels) to...
+/// Snaps a window...
 priv fn snap_subpixel(v: f64) -> Snap {
     let s = v * UNITS.to_f64()
     if !std.f64.is_finite(s) {
@@ -107,7 +107,7 @@ priv fn snap_subpixel(v: f64) -> Snap {
     Snap { value: round_half_away(s).to_i64(), clamped: false }
 }
 
-/// Signed area times two of the triangle `a`,
+/// Signed area times two...
 priv fn area2(a: SnapVertex, b: SnapVertex, c: SnapVertex) -> i64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
@@ -117,13 +117,13 @@ priv fn edge(a: SnapVertex, b: SnapVertex, px: i64, py: i64) -> i64 {
     (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
 }
 
-/// Top-left rule of a directed edge: it...
+/// Top-left rule of a...
 priv fn is_top_left(dx: i64, dy: i64) -> bool {
     if dy < 0i64 { return true }
     dy == 0i64 && dx > 0i64
 }
 
-/// Whether a pixel exactly on the edge is...
+/// Whether a pixel...
 priv fn include_edge(e: i64, dx: i64, dy: i64) -> bool {
     if e > 0i64 { return true }
     e == 0i64 && is_top_left(dx, dy)
@@ -134,7 +134,7 @@ priv fn floor_div_units(v: i64) -> i64 {
     if v >= 0i64 { v / UNITS } else { -(((-v) + UNITS - 1i64) / UNITS) }
 }
 
-/// Saturating conversion of a pixel bound...
+/// Saturating conversion...
 priv fn to_u32_sat(v: i64) -> u32 {
     if v <= 0i64 { return 0u32 }
     if v > std.u32.MAX_U64.to_i64() { return std.u32.MAX }
@@ -147,13 +147,13 @@ priv fn max_i64(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
 /// Smallest of two i64.
 priv fn min_i64(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
 
-/// Interpolation with the fixed order...
+/// Interpolation with the...
 priv fn affine(l0: f64, l1: f64, l2: f64, a0: f64, a1: f64, a2: f64, is_const: bool) -> f64 {
     if is_const { return a0 }
     ((l0 * a0) + (l1 * a1)) + (l2 * a2)
 }
 
-/// Rasterizes one triangle into `fb`...
+/// Rasterizes one...
 pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats {
     let zero = RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: false }
     let s0v = shade_vertex(v0, state.viewport)
@@ -258,7 +258,7 @@ pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: 
     RasterStats { covered, shaded, depth_rejected: rejected, clamped }
 }
 
-/// Narrows a f64 attribute to f32 exactly...
+/// Narrows a f64...
 priv fn narrow_f64(x: f64) -> f32 {
     // NaN fails both comparisons and takes the canonical path below.
     if x >= -3.4028234663852886e38f64 && x <= 3.4028234663852886e38f64 {
@@ -270,12 +270,12 @@ priv fn narrow_f64(x: f64) -> f32 {
     x.to_f32()
 }
 
-/// Stats of a triangle rejected for a...
+/// Stats of a triangle...
 priv fn reject_all() -> RasterStats {
     RasterStats { covered: 0u64, shaded: 0u64, depth_rejected: 0u64, clamped: true }
 }
 
-/// The inclusive pixel bounds of the...
+/// The inclusive pixel...
 @derive(Copy)
 priv struct Limits {
     priv x0: u32,
@@ -284,7 +284,7 @@ priv struct Limits {
     priv y1: u32,
 }
 
-/// Bounding box of the triangle in pixels,
+/// Bounding box of the...
 priv fn bounding_box(p0: SnapVertex, p1: SnapVertex, p2: SnapVertex, state: RasterState, fb: Framebuffer) -> Option<Limits> {
     let min_x = floor_div_units(min_i64(min_i64(p0.x, p1.x), p2.x))
     let max_x = floor_div_units(max_i64(max_i64(p0.x, p1.x), p2.x))

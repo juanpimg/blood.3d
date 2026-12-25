@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Alpha test: true when a fragment with...
+/// Alpha test: true when a...
 pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool {
     match mode {
         .Mask => alpha >= cutoff
@@ -8,7 +8,7 @@ pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -
     }
 }
 
-/// Composites `src` (linear RGBA) over...
+/// Composites `src`...
 pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4] {
     let a = clamp01(src[3])
     let rgb = match blend {
@@ -38,7 +38,7 @@ pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -
     [clamp01(rgb[0]), clamp01(rgb[1]), clamp01(rgb[2]), 1.0f32]
 }
 
-/// Clamps `x` to `[0, 1]`; a NaN becomes 0.
+/// Clamps `x` to `[0,
 pub fn clamp01(x: f32) -> f32 {
     if std.f32.is_nan(x) { return 0.0f32 }
     if x < 0.0f32 { return 0.0f32 }
@@ -46,7 +46,7 @@ pub fn clamp01(x: f32) -> f32 {
     x
 }
 
-/// Decodes the RGBA8 pixel `at` of a...
+/// Decodes the RGBA8...
 pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
     [
         srgb_decode_u8(bytes[at])
@@ -56,7 +56,7 @@ pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
     ]
 }
 
-/// Writes a linear RGBA color into byte...
+/// Writes a linear RGBA...
 pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend) {
     if blend == blood3d.material.Blend.None {
         let out = encode_rgba8(color)

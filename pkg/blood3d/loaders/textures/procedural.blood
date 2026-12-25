@@ -1,0 +1,675 @@
+namespace blood3d.loaders.textures
+
+/// Deterministic, tileable procedural surface families (L10).
+///
+/// Every generator depends only on `(u, v, seed)` and wraps its noise lattices
+/// modulo an integer period, so `f(u + 1, v) == f(u, v)` and `f(u, v + 1) ==
+/// f(u, v)` bit-for-bit. Nothing reads a real clock or system randomness.
+@derive(Copy, Eq, Show)
+pub enum ProceduralKind {
+    /// Staggered masonry with recessed mortar.
+    Brick
+    /// Coarse stone with Worley fissures.
+    Stone
+    /// Warped annual rings and fine grain.
+    Wood
+    /// Interlaced warp/weft threads.
+    Fabric
+    /// Anisotropic brushed steel with scratches.
+    BrushedMetal
+    /// Oxidised patches over bare metal.
+    Rust
+    /// Veined marble from domain-warped sine bands.
+    Marble
+    /// Framed panels with deterministic neon emitters.
+    NeonPanel
+}
+
+/// Caller-owned output buffers of `generate_pbr_set`, reused across calls.
+@derive(Eq)
+pub struct ProceduralPbrSet {
+    /// RGBA8 sRGB base color (`size * size * 4` bytes).
+    pub base_color: Vec<u8>
+    /// RGBA8 linear tangent-space normal (`size * size * 4` bytes).
+    pub normal: Vec<u8>
+    /// RGBA8 linear ORM: R=AO, G=roughness, B=metalness, A=255.
+    pub orm: Vec<u8>
+    /// RGBA8 sRGB emissive (`size * size * 4` bytes).
+    pub emissive: Vec<u8>
+    /// Linear height field in `[0, 1]` (`size * size` floats).
+    pub height: Vec<f32>
+    /// Edge length in texels of every square map.
+    pub size: u32
+}
+
+/// An empty reusable PBR set.
+pub fn ProceduralPbrSet.new() -> ProceduralPbrSet {
+    ProceduralPbrSet {
+        base_color: Vec.new<u8>()
+        normal: Vec.new<u8>()
+        orm: Vec.new<u8>()
+        emissive: Vec.new<u8>()
+        height: Vec.new<f32>()
+        size: 0u32
+    }
+}
+
+/// Total RGBA8 bytes held by the four color maps of `s`.
+pub fn ProceduralPbrSet.byte_size(s: ProceduralPbrSet) -> u64 {
+    s.base_color.len() + s.normal.len() + s.orm.len() + s.emissive.len()
+}
+
+/// One procedural material evaluation at normalized `(u, v)`.
+@derive(Copy, Eq)
+pub struct ProceduralSample {
+    /// Linear height in `[0, 1]`.
+    pub height: f32
+    /// Linear base color RGB.
+    pub base: [f32; 3]
+    /// Roughness in `[0, 1]`.
+    pub roughness: f32
+    /// Metalness in `[0, 1]`.
+    pub metalness: f32
+    /// Linear emissive RGB.
+    pub emissive: [f32; 3]
+    /// Cavity mask in `[0, 1]`: 1 in exposed areas, lower in crevices.
+    pub occlusion: f32
+}
+
+/// Mixes `a` and `b` with `t` clamped to `[0, 1]`.
+priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * clamp01(t) }
+
+/// Mixes two linear RGB triples with `t` clamped to `[0, 1]`.
+priv fn mix3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    let k = clamp01(t)
+    [mix(a[0u64], b[0u64], k), mix(a[1u64], b[1u64], k), mix(a[2u64], b[2u64], k)]
+}
+
+/// Clamps `x` to `[0, 1]`, mapping non-finite values to 0.
+pub fn proc_clamp01(x: f32) -> f32 {
+    if !std.f32.is_finite(x) { return 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Deterministic Hermite smoothstep on `[edge0, edge1]`.
+pub fn proc_smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let d = edge1 - edge0
+    if !(d > 0.0f32) { return if x >= edge1 { 1.0f32 } else { 0.0f32 } }
+    let t = proc_clamp01((x - edge0) / d)
+    t * t * (3.0f32 - 2.0f32 * t)
+}
+
+/// Clamps `x` to `[0, 1]` (internal alias).
+priv fn clamp01(x: f32) -> f32 { proc_clamp01(x) }
+
+/// Positive modulo of signed `v` against `period`, for periodic lattice wrap.
+priv fn wrap_i(v: i64, period: u64) -> i64 {
+    let p = if period == 0u64 { 1u64 } else { period }
+    let r = v % p.to_i64()
+    if r < 0i64 { r + p.to_i64() } else { r }
+}
+
+/// One step of the SplitMix64 mixer (all multiplication wraps in u64).
+priv fn mix64(x: u64) -> u64 {
+    let z = std.u64.wrapping_add(x, 0x9E3779B97F4A7C15u64)
+    let a = std.u64.wrapping_mul(z ^ (z >> 30u64), 0xBF58476D1CE4E5B9u64)
+    let b = std.u64.wrapping_mul(a ^ (a >> 27u64), 0x94D049BB133111EBu64)
+    b ^ (b >> 31u64)
+}
+
+/// Deterministic 64-bit hash of integer lattice coordinates and `seed`.
+pub fn hash_2d(ix: i64, iy: i64, seed: u64) -> u64 {
+    let x = std.u64.wrapping_mul(std.i64.cast_unsigned(ix), 0x9E3779B97F4A7C15u64)
+    let y = std.u64.wrapping_mul(std.i64.cast_unsigned(iy), 0xBF58476D1CE4E5B9u64)
+    mix64(x ^ y ^ seed)
+}
+
+/// Deterministic hash with both coordinates wrapped modulo `period`.
+pub fn hash_periodic(ix: i64, iy: i64, period: u32, seed: u64) -> u64 {
+    let p = if period == 0u32 { 1u64 } else { period.to_u64() }
+    hash_2d(wrap_i(ix, p), wrap_i(iy, p), seed)
+}
+
+/// Uniform value in `[0, 1)` derived from `hash_2d` (24 fraction bits).
+pub fn hash_01(ix: i64, iy: i64, seed: u64) -> f32 {
+    (hash_2d(ix, iy, seed) >> 40u64).to_f32() / 16777216.0f32
+}
+
+/// Tileable value noise on a `period_x x period_y` lattice, in `[0, 1]`.
+pub fn value_noise_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32 {
+    let px = if period_x == 0u32 { 1u64 } else { period_x.to_u64() }
+    let py = if period_y == 0u32 { 1u64 } else { period_y.to_u64() }
+    let x = u * px.to_f32()
+    let y = v * py.to_f32()
+    let ix = std.f32.floor(x).to_i64()
+    let iy = std.f32.floor(y).to_i64()
+    let fx = x - ix.to_f32()
+    let fy = y - iy.to_f32()
+    let sx = fx * fx * (3.0f32 - 2.0f32 * fx)
+    let sy = fy * fy * (3.0f32 - 2.0f32 * fy)
+    let x0 = wrap_i(ix, px)
+    let x1 = wrap_i(ix + 1i64, px)
+    let y0 = wrap_i(iy, py)
+    let y1 = wrap_i(iy + 1i64, py)
+    let a = hash_01(x0, y0, seed)
+    let b = hash_01(x1, y0, seed)
+    let c = hash_01(x0, y1, seed)
+    let d = hash_01(x1, y1, seed)
+    let top = a + (b - a) * sx
+    let bot = c + (d - c) * sx
+    clamp01(top + (bot - top) * sy)
+}
+
+/// Tileable square value noise on a `period x period` lattice.
+pub fn value_noise(u: f32, v: f32, period: u32, seed: u64) -> f32 {
+    value_noise_2d(u, v, period, period, seed)
+}
+
+/// Tileable Perlin gradient noise on a `period_x x period_y` lattice, in `[0, 1]`.
+pub fn perlin_noise_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32 {
+    let px = if period_x == 0u32 { 1u64 } else { period_x.to_u64() }
+    let py = if period_y == 0u32 { 1u64 } else { period_y.to_u64() }
+    let x = u * px.to_f32()
+    let y = v * py.to_f32()
+    let ix = std.f32.floor(x).to_i64()
+    let iy = std.f32.floor(y).to_i64()
+    let fx = x - ix.to_f32()
+    let fy = y - iy.to_f32()
+    let sx = fx * fx * fx * (fx * (fx * 6.0f32 - 15.0f32) + 10.0f32)
+    let sy = fy * fy * fy * (fy * (fy * 6.0f32 - 15.0f32) + 10.0f32)
+    let x0 = wrap_i(ix, px)
+    let x1 = wrap_i(ix + 1i64, px)
+    let y0 = wrap_i(iy, py)
+    let y1 = wrap_i(iy + 1i64, py)
+    let d00 = grad_dot(x0, y0, fx, fy, seed)
+    let d10 = grad_dot(x1, y0, fx - 1.0f32, fy, seed)
+    let d01 = grad_dot(x0, y1, fx, fy - 1.0f32, seed)
+    let d11 = grad_dot(x1, y1, fx - 1.0f32, fy - 1.0f32, seed)
+    let top = d00 + (d10 - d00) * sx
+    let bot = d01 + (d11 - d01) * sx
+    // Multiply by sqrt(2) so the theoretical range maps onto [-1, 1].
+    clamp01(0.5f32 + 0.70710678f32 * (top + (bot - top) * sy))
+}
+
+priv fn grad_dot(ix: i64, iy: i64, dx: f32, dy: f32, seed: u64) -> f32 {
+    let angle = hash_01(ix, iy, seed) * std.f32.TAU
+    mathdet.cos(angle) * dx + mathdet.sin(angle) * dy
+}
+
+/// Tileable square Perlin noise.
+pub fn perlin_noise(u: f32, v: f32, period: u32, seed: u64) -> f32 {
+    perlin_noise_2d(u, v, period, period, seed)
+}
+
+/// Tileable fractional Brownian motion from `octaves` value-noise octaves.
+pub fn fbm_2d(u: f32, v: f32, period_x: u32, period_y: u32, octaves: u32, seed: u64) -> f32 {
+    let count = if octaves > 8u32 { 8u32 } else if octaves == 0u32 { 1u32 } else { octaves }
+    let sum = 0.0f32
+    let norm = 0.0f32
+    let amp = 1.0f32
+    let i = 0u32
+    while i < count {
+        let px = period_x << i
+        let py = period_y << i
+        if px == 0u32 || py == 0u32 || px > (1u32 << 20u32) || py > (1u32 << 20u32) { break }
+        sum += value_noise_2d(u, v, px, py, seed + i.to_u64() * 0x9E3779B9u64) * amp
+        norm += amp
+        amp *= 0.5f32
+        i += 1u32
+    }
+    if norm > 0.0f32 { clamp01(sum / norm) } else { 0.0f32 }
+}
+
+/// Tileable square FBM.
+pub fn fbm(u: f32, v: f32, period: u32, octaves: u32, seed: u64) -> f32 {
+    fbm_2d(u, v, period, period, octaves, seed)
+}
+
+/// Tileable Worley F1 distance on a `period_x x period_y` cell grid, in `[0, 1]`.
+pub fn worley_2d(u: f32, v: f32, period_x: u32, period_y: u32, seed: u64) -> f32 {
+    let px = if period_x == 0u32 { 1i64 } else { period_x.to_i64() }
+    let py = if period_y == 0u32 { 1i64 } else { period_y.to_i64() }
+    let x = u * px.to_f32()
+    let y = v * py.to_f32()
+    let ix = std.f32.floor(x).to_i64()
+    let iy = std.f32.floor(y).to_i64()
+    let best = 2.0f32
+    let oy = -1i64
+    while oy <= 1i64 {
+        let ox = -1i64
+        while ox <= 1i64 {
+            let cx = ix + ox
+            let cy = iy + oy
+            let wx = wrap_i(cx, px.to_u64())
+            let wy = wrap_i(cy, py.to_u64())
+            let jx = hash_01(wx, wy, seed)
+            let jy = hash_01(wx, wy, seed ^ 0xD1B54A32D192ED03u64)
+            let dx = (ox.to_f32() + jx) - (x - ix.to_f32())
+            let dy = (oy.to_f32() + jy) - (y - iy.to_f32())
+            let d2 = dx * dx + dy * dy
+            if d2 < best { best = d2 }
+            ox += 1i64
+        }
+        oy += 1i64
+    }
+    clamp01(std.f32.sqrt(best) / 1.41421356f32)
+}
+
+/// Tileable square Worley F1 distance.
+pub fn worley(u: f32, v: f32, period: u32, seed: u64) -> f32 {
+    worley_2d(u, v, period, period, seed)
+}
+
+/// Evaluates `kind` at normalized `(u, v)` with `seed`, producing a linear
+/// `ProceduralSample`. The coordinate is reduced modulo 1 before lattice
+/// evaluation, so any integer shift produces the identical result.
+pub fn sample_procedural(kind: ProceduralKind, u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let su = if std.f32.is_finite(u) { u - std.f32.floor(u) } else { 0.0f32 }
+    let sv = if std.f32.is_finite(v) { v - std.f32.floor(v) } else { 0.0f32 }
+    match kind {
+        .Brick => sample_brick(su, sv, seed)
+        .Stone => sample_stone(su, sv, seed)
+        .Wood => sample_wood(su, sv, seed)
+        .Fabric => sample_fabric(su, sv, seed)
+        .BrushedMetal => sample_brushed(su, sv, seed)
+        .Rust => sample_rust(su, sv, seed)
+        .Marble => sample_marble(su, sv, seed)
+        .NeonPanel => sample_neon(su, sv, seed)
+    }
+}
+
+priv fn sample_brick(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let rows = 8.0f32
+    let cols = 4.0f32
+    let ry = v * rows
+    let row = std.f32.floor(ry)
+    let fy = ry - row
+    let stagger = if (row.to_i64() % 2i64) == 0i64 { 0.0f32 } else { 0.5f32 }
+    let rx = u * cols + stagger
+    let col = std.f32.floor(rx)
+    let fx = rx - col
+    let mu = proc_smoothstep(0.02f32, 0.06f32, fx) * proc_smoothstep(0.02f32, 0.06f32, 1.0f32 - fx)
+    let mv = proc_smoothstep(0.04f32, 0.10f32, fy) * proc_smoothstep(0.04f32, 0.10f32, 1.0f32 - fy)
+    let brick = mu * mv
+    let variation = hash_01(wrap_i(col.to_i64(), 4u64), wrap_i(row.to_i64(), 8u64), seed)
+    let grain = fbm_2d(u, v, 8u32, 16u32, 3u32, seed + 17u64)
+    let h = clamp01(mix(0.16f32, 0.72f32 + 0.12f32 * variation, brick) + 0.06f32 * (grain - 0.5f32))
+    let red = mix(0.36f32, 0.48f32 + 0.22f32 * variation, brick) * (0.88f32 + 0.24f32 * grain)
+    let green = mix(0.35f32, 0.19f32 + 0.09f32 * variation, brick) * (0.88f32 + 0.24f32 * grain)
+    let blue = mix(0.34f32, 0.14f32 + 0.06f32 * variation, brick) * (0.88f32 + 0.24f32 * grain)
+    ProceduralSample {
+        height: h
+        base: [clamp01(red), clamp01(green), clamp01(blue)]
+        roughness: clamp01(mix(0.94f32, 0.76f32 - 0.12f32 * variation, brick) + 0.06f32 * grain)
+        metalness: 0.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: mix(0.45f32, 1.0f32, brick)
+    }
+}
+
+priv fn sample_stone(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let coarse = fbm(u, v, 4u32, 4u32, seed)
+    let detail = value_noise_2d(u, v, 32u32, 32u32, seed + 5u64)
+    let crack = 1.0f32 - proc_smoothstep(0.02f32, 0.11f32, worley(u, v, 6u32, seed + 9u64))
+    let h = clamp01(0.30f32 + 0.48f32 * coarse + 0.10f32 * detail - 0.28f32 * crack)
+    let g = 0.42f32 + 0.30f32 * coarse + 0.06f32 * detail - 0.25f32 * crack
+    ProceduralSample {
+        height: h
+        base: [clamp01(g * 1.02f32), clamp01(g * 0.99f32), clamp01(g * 0.94f32)]
+        roughness: clamp01(0.78f32 + 0.18f32 * crack + 0.06f32 * (1.0f32 - detail))
+        metalness: 0.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(1.0f32 - 0.55f32 * crack)
+    }
+}
+
+priv fn sample_wood(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let warp = fbm_2d(u, v, 4u32, 2u32, 3u32, seed) - 0.5f32
+    let phase = u * 6.0f32 + 0.85f32 * warp + 0.18f32 * mathdet.sin(v * std.f32.TAU * 2.0f32)
+    let rings = 0.5f32 + 0.5f32 * mathdet.sin(phase * std.f32.TAU)
+    let grain = value_noise_2d(u, v, 8u32, 64u32, seed + 3u64)
+    let h = clamp01(0.38f32 + 0.34f32 * rings + 0.10f32 * grain)
+    let t = proc_smoothstep(0.25f32, 0.85f32, rings)
+    let base = mix3([0.26f32, 0.13f32, 0.06f32], [0.58f32, 0.36f32, 0.19f32], t)
+    let k = 0.90f32 + 0.20f32 * grain
+    ProceduralSample {
+        height: h
+        base: [clamp01(base[0u64] * k), clamp01(base[1u64] * k), clamp01(base[2u64] * k)]
+        roughness: clamp01(0.68f32 - 0.20f32 * t + 0.08f32 * grain)
+        metalness: 0.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(0.65f32 + 0.35f32 * rings)
+    }
+}
+
+priv fn sample_fabric(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let fx = u * 16.0f32
+    let fy = v * 16.0f32
+    let tx = fx - std.f32.floor(fx)
+    let ty = fy - std.f32.floor(fy)
+    let warp = mathdet.sin(tx * std.f32.PI)
+    let weft = mathdet.sin(ty * std.f32.PI)
+    let parity = ((std.f32.floor(fx).to_i64() + std.f32.floor(fy).to_i64()) % 2i64) == 0i64
+    let thread = if parity { 0.75f32 * warp + 0.25f32 * weft } else { 0.25f32 * warp + 0.75f32 * weft }
+    let fuzz = value_noise_2d(u, v, 64u32, 64u32, seed + 13u64)
+    let h = clamp01(0.20f32 + 0.66f32 * thread + 0.06f32 * fuzz)
+    let base = mix3([0.12f32, 0.18f32, 0.34f32], [0.30f32, 0.40f32, 0.62f32], thread)
+    ProceduralSample {
+        height: h
+        base: [clamp01(base[0u64] * (0.92f32 + 0.16f32 * fuzz)), clamp01(base[1u64] * (0.92f32 + 0.16f32 * fuzz)), clamp01(base[2u64] * (0.92f32 + 0.16f32 * fuzz))]
+        roughness: clamp01(0.90f32 - 0.08f32 * thread + 0.05f32 * fuzz)
+        metalness: 0.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(0.55f32 + 0.45f32 * thread)
+    }
+}
+
+priv fn sample_brushed(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    // Few periods along u, many along v: elongated horizontal brush marks.
+    let streak = value_noise_2d(u, v, 4u32, 64u32, seed)
+    let fine = value_noise_2d(u, v, 8u32, 128u32, seed + 7u64)
+    let scratch_mask = proc_smoothstep(0.90f32, 0.98f32, value_noise_2d(u, v, 8u32, 32u32, seed + 29u64))
+    let h = clamp01(0.48f32 + 0.24f32 * streak + 0.08f32 * fine - 0.16f32 * scratch_mask)
+    let g = 0.58f32 + 0.18f32 * streak + 0.06f32 * fine + 0.12f32 * scratch_mask
+    ProceduralSample {
+        height: h
+        base: [clamp01(g * 0.94f32), clamp01(g * 0.98f32), clamp01(g * 1.04f32)]
+        roughness: clamp01(0.24f32 + 0.20f32 * streak - 0.10f32 * scratch_mask)
+        metalness: 0.96f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(0.86f32 + 0.14f32 * streak)
+    }
+}
+
+priv fn sample_rust(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let patch = proc_smoothstep(0.42f32, 0.68f32, fbm(u, v, 4u32, 4u32, seed))
+    let pit = worley(u, v, 12u32, seed + 19u64)
+    let grain = value_noise_2d(u, v, 32u32, 32u32, seed + 23u64)
+    let h = clamp01(0.58f32 - 0.26f32 * patch + 0.10f32 * grain - 0.10f32 * (1.0f32 - pit))
+    let rust = mix3([0.36f32, 0.13f32, 0.04f32], [0.66f32, 0.30f32, 0.10f32], grain)
+    let steel = [0.56f32, 0.58f32, 0.60f32]
+    ProceduralSample {
+        height: h
+        base: mix3(steel, rust, patch)
+        roughness: clamp01(mix(0.36f32, 0.94f32, patch) + 0.06f32 * grain)
+        metalness: clamp01(mix(0.92f32, 0.04f32, patch))
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(1.0f32 - 0.35f32 * patch * (1.0f32 - pit))
+    }
+}
+
+priv fn sample_marble(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let warp = fbm(u, v, 4u32, 4u32, seed)
+    let phase = u * 3.0f32 + v * 1.0f32 + 1.35f32 * warp
+    let vein = proc_smoothstep(0.55f32, 0.95f32, 0.5f32 + 0.5f32 * mathdet.sin(phase * std.f32.TAU))
+    let fine = value_noise_2d(u, v, 16u32, 16u32, seed + 31u64)
+    let h = clamp01(0.52f32 + 0.10f32 * vein + 0.05f32 * fine)
+    let base = mix3([0.92f32, 0.91f32, 0.88f32], [0.28f32, 0.30f32, 0.36f32], vein)
+    ProceduralSample {
+        height: h
+        base: [clamp01(base[0u64] * (0.96f32 + 0.08f32 * fine)), clamp01(base[1u64] * (0.96f32 + 0.08f32 * fine)), clamp01(base[2u64] * (0.96f32 + 0.08f32 * fine))]
+        roughness: clamp01(0.18f32 + 0.18f32 * vein + 0.05f32 * fine)
+        metalness: 0.0f32
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        occlusion: clamp01(1.0f32 - 0.15f32 * vein)
+    }
+}
+
+priv fn sample_neon(u: f32, v: f32, seed: u64) -> ProceduralSample {
+    let n = 4.0f32
+    let gx = u * n
+    let gy = v * n
+    let col = std.f32.floor(gx)
+    let row = std.f32.floor(gy)
+    let fx = gx - col
+    let fy = gy - row
+    let edge = proc_smoothstep(0.0f32, 0.05f32, fx) * proc_smoothstep(0.0f32, 0.05f32, 1.0f32 - fx)
+        * proc_smoothstep(0.0f32, 0.05f32, fy) * proc_smoothstep(0.0f32, 0.05f32, 1.0f32 - fy)
+    let on = hash_01(wrap_i(col.to_i64(), 4u64), wrap_i(row.to_i64(), 4u64), seed) > 0.35f32
+    let bar = 1.0f32 - proc_smoothstep(0.015f32, 0.055f32, std.f32.abs(fy - 0.5f32))
+    let bar = bar * proc_smoothstep(0.12f32, 0.20f32, fx) * proc_smoothstep(0.12f32, 0.20f32, 1.0f32 - fx)
+    let glow = if on { bar } else { 0.0f32 }
+    let cyan = hash_01(wrap_i(col.to_i64(), 4u64), wrap_i(row.to_i64(), 4u64), seed + 41u64) > 0.5f32
+    let tint = if cyan { [0.08f32, 0.85f32, 1.0f32] } else { [1.0f32, 0.12f32, 0.65f32] }
+    let brushed = value_noise_2d(u, v, 8u32, 64u32, seed + 53u64)
+    let h = clamp01(0.18f32 + 0.48f32 * edge - 0.12f32 * glow + 0.04f32 * brushed)
+    let base = mix3([0.05f32, 0.06f32, 0.09f32], [0.24f32, 0.27f32, 0.32f32], 1.0f32 - edge)
+    ProceduralSample {
+        height: h
+        base
+        roughness: clamp01(mix(0.32f32, 0.55f32, edge) + 0.06f32 * brushed)
+        metalness: mix(0.85f32, 0.20f32, edge)
+        emissive: [tint[0u64] * glow, tint[1u64] * glow, tint[2u64] * glow]
+        occlusion: mix(0.40f32, 1.0f32, edge)
+    }
+}
+
+/// Sobel gradient of a periodic height field at `(x, y)`, in texel units.
+priv fn sobel(height: [f32], size: u64, x: u64, y: u64, strength: f32) -> (f32, f32) {
+    let xm = if x == 0u64 { size - 1u64 } else { x - 1u64 }
+    let xp = if x + 1u64 >= size { 0u64 } else { x + 1u64 }
+    let ym = if y == 0u64 { size - 1u64 } else { y - 1u64 }
+    let yp = if y + 1u64 >= size { 0u64 } else { y + 1u64 }
+    let h00 = height[ym * size + xm]
+    let h10 = height[ym * size + x]
+    let h20 = height[ym * size + xp]
+    let h01 = height[y * size + xm]
+    let h21 = height[y * size + xp]
+    let h02 = height[yp * size + xm]
+    let h12 = height[yp * size + x]
+    let h22 = height[yp * size + xp]
+    let gx = (h20 + 2.0f32 * h21 + h22) - (h00 + 2.0f32 * h01 + h02)
+    let gy = (h02 + 2.0f32 * h12 + h22) - (h00 + 2.0f32 * h10 + h20)
+    (gx * strength / 8.0f32, gy * strength / 8.0f32)
+}
+
+/// Writes a periodic Sobel tangent-space normal map into `out` (RGBA8).
+/// Returns `false` when `size == 0` or either slice is too short.
+pub fn height_to_normal_into(height: [f32], size: u32, strength: f32, mut out: [u8]) -> bool {
+    let n = size.to_u64()
+    if n == 0u64 || height.len() < n * n || out.len() < n * n * 4u64 { return false }
+    let s = if std.f32.is_finite(strength) && strength > 0.0f32 { strength } else { 0.0f32 }
+    let y = 0u64
+    while y < n {
+        let x = 0u64
+        while x < n {
+            let (gx, gy) = sobel(height, n, x, y, s)
+            let nx = -gx
+            let ny = -gy
+            let nz = 1.0f32
+            let len = std.f32.sqrt(nx * nx + ny * ny + nz * nz)
+            let at = (y * n + x) * 4u64
+            out[at] = linear_u8_proc(nx / len * 0.5f32 + 0.5f32)
+            out[at + 1u64] = linear_u8_proc(ny / len * 0.5f32 + 0.5f32)
+            out[at + 2u64] = linear_u8_proc(nz / len * 0.5f32 + 0.5f32)
+            out[at + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    true
+}
+
+/// Allocates and builds a periodic Sobel normal map from `height`.
+pub fn height_to_normal(height: [f32], size: u32, strength: f32) -> Vec<u8> {
+    let n = size.to_u64()
+    let out: Vec<u8> = Vec.filled(n * n * 4u64, 0u8)
+    if !height_to_normal_into(height, size, strength, mut out.items.slice_mut(0u64, out.len())) {
+        return Vec.new()
+    }
+    out
+}
+
+/// Ambient occlusion derived from the 8-neighbour average of a periodic
+/// height field: crevices (lower than their surroundings) darken.
+pub fn ao_from_height(height: [f32], size: u32, x: u32, y: u32, strength: f32) -> f32 {
+    let n = size.to_u64()
+    if n == 0u64 || height.len() < n * n { return 1.0f32 }
+    let cx = x.to_u64() % n
+    let cy = y.to_u64() % n
+    let center = height[cy * n + cx]
+    let avg = 0.0f32
+    let count = 0.0f32
+    let oy = -1i64
+    while oy <= 1i64 {
+        let ox = -1i64
+        while ox <= 1i64 {
+            if ox != 0i64 || oy != 0i64 {
+                let xx = ((cx.to_i64() + ox) % n.to_i64() + n.to_i64()) % n.to_i64()
+                let yy = ((cy.to_i64() + oy) % n.to_i64() + n.to_i64()) % n.to_i64()
+                avg += height[yy.to_u64() * n + xx.to_u64()]
+                count += 1.0f32
+            }
+            ox += 1i64
+        }
+        oy += 1i64
+    }
+    let neighborhood = avg / count
+    let cavity = if neighborhood > center { neighborhood - center } else { 0.0f32 }
+    let k = if std.f32.is_finite(strength) && strength > 0.0f32 { strength } else { 0.0f32 }
+    clamp01(1.0f32 - k * 2.5f32 * cavity)
+}
+
+/// Derives roughness from a linear height and a base roughness with variation.
+pub fn roughness_from_height(height: f32, base: f32, variation: f32) -> f32 {
+    clamp01(base + variation * (0.5f32 - clamp01(height)))
+}
+
+/// Smooth threshold turning a surface mask into a metalness value.
+pub fn metalness_from_mask(mask: f32, edge: f32) -> f32 {
+    proc_smoothstep(clamp01(edge) - 0.05f32, clamp01(edge) + 0.05f32, clamp01(mask))
+}
+
+/// Derives linear emissive RGB from a glow mask and a linear tint.
+pub fn emissive_from_mask(mask: f32, tint: [f32; 3], gain: f32) -> [f32; 3] {
+    let g = clamp01(mask) * if std.f32.is_finite(gain) && gain > 0.0f32 { gain } else { 0.0f32 }
+    [clamp01(tint[0u64] * g), clamp01(tint[1u64] * g), clamp01(tint[2u64] * g)]
+}
+
+/// Quantises a linear channel in `[0, 1]` to an 8-bit code.
+pub fn linear_u8_proc(x: f32) -> u8 {
+    let v = clamp01(x)
+    std.f32.floor(v * 255.0f32 + 0.5f32).to_u8()
+}
+
+/// Encodes a linear channel in `[0, 1]` to its sRGB 8-bit code.
+pub fn srgb_u8_proc(x: f32) -> u8 {
+    let v = clamp01(x)
+    let s = if v <= 0.0031308f32 { 12.92f32 * v } else { 1.055f32 * mathdet.pow(v, 0.4166666666666667f32) - 0.055f32 }
+    linear_u8_proc(s)
+}
+
+/// Packs four linear floats into an RGBA16F texel (8 little-endian bytes).
+pub fn encode_rgba16f(rgba: [f32; 4]) -> [u8; 8] {
+    let r = f32_to_f16(rgba[0u64])
+    let g = f32_to_f16(rgba[1u64])
+    let b = f32_to_f16(rgba[2u64])
+    let a = f32_to_f16(rgba[3u64])
+    [
+        (r & 0xFFu16).to_u8(), (r >> 8u16).to_u8()
+        (g & 0xFFu16).to_u8(), (g >> 8u16).to_u8()
+        (b & 0xFFu16).to_u8(), (b >> 8u16).to_u8()
+        (a & 0xFFu16).to_u8(), (a >> 8u16).to_u8()
+    ]
+}
+
+/// Fills `out.height` with the deterministic linear height field of `kind`.
+pub fn generate_height_field(kind: ProceduralKind, size: u32, seed: u64, mut out: Vec<f32>) {
+    std.Vec.clear(mut out)
+    if size == 0u32 { return }
+    let sf = size.to_f32()
+    let y = 0u32
+    while y < size {
+        let v = (y.to_f32() + 0.5f32) / sf
+        let x = 0u32
+        while x < size {
+            let u = (x.to_f32() + 0.5f32) / sf
+            out.push(sample_procedural(kind, u, v, seed).height)
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Generates a linear RGBA16F map of `kind` at `size x size`: RGB carries the
+/// linear base color, A carries the height field.
+pub fn generate_linear_rgba16f(kind: ProceduralKind, size: u32, seed: u64) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(size.to_u64() * size.to_u64() * 8u64)
+    let sf = size.to_f32()
+    let y = 0u32
+    while y < size {
+        let v = (y.to_f32() + 0.5f32) / sf
+        let x = 0u32
+        while x < size {
+            let u = (x.to_f32() + 0.5f32) / sf
+            let s = sample_procedural(kind, u, v, seed)
+            let px = encode_rgba16f([s.base[0u64], s.base[1u64], s.base[2u64], s.height])
+            std.Vec.push_bytes(mut out, px)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    out
+}
+
+/// Generates base color (sRGB), Sobel normal (linear), ORM (linear) and
+/// emissive (sRGB) RGBA8 maps plus the height field for `kind` at `size x size`.
+///
+/// Reuses the buffers already owned by `out`, so repeated generation of the
+/// same size allocates nothing beyond its first call.
+pub fn generate_pbr_set(kind: ProceduralKind, size: u32, seed: u64, mut out: ProceduralPbrSet) {
+    let n = size.to_u64()
+    std.Vec.clear(mut out.base_color)
+    std.Vec.clear(mut out.normal)
+    std.Vec.clear(mut out.orm)
+    std.Vec.clear(mut out.emissive)
+    std.Vec.clear(mut out.height)
+    out.size = size
+    if size == 0u32 { return }
+    let sf = size.to_f32()
+    // Pass 1: complete periodic height field, so AO and Sobel see all neighbours.
+    let y = 0u32
+    while y < size {
+        let v = (y.to_f32() + 0.5f32) / sf
+        let x = 0u32
+        while x < size {
+            let u = (x.to_f32() + 0.5f32) / sf
+            out.height.push(sample_procedural(kind, u, v, seed).height)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    // Pass 2: color, ORM and emissive with height-derived AO.
+    let y = 0u32
+    while y < size {
+        let v = (y.to_f32() + 0.5f32) / sf
+        let x = 0u32
+        while x < size {
+            let u = (x.to_f32() + 0.5f32) / sf
+            let s = sample_procedural(kind, u, v, seed)
+            let ao = ao_from_height(out.height.view_of(), size, x, y, 1.0f32) * s.occlusion
+            out.base_color.push(srgb_u8_proc(s.base[0u64]))
+            out.base_color.push(srgb_u8_proc(s.base[1u64]))
+            out.base_color.push(srgb_u8_proc(s.base[2u64]))
+            out.base_color.push(255u8)
+            out.orm.push(linear_u8_proc(ao))
+            out.orm.push(linear_u8_proc(s.roughness))
+            out.orm.push(linear_u8_proc(s.metalness))
+            out.orm.push(255u8)
+            out.emissive.push(srgb_u8_proc(s.emissive[0u64]))
+            out.emissive.push(srgb_u8_proc(s.emissive[1u64]))
+            out.emissive.push(srgb_u8_proc(s.emissive[2u64]))
+            out.emissive.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    // Pass 3: periodic Sobel normal map, reusing `out.normal` capacity.
+    let plane = n * n * 4u64
+    let i = 0u64
+    while i < plane {
+        out.normal.push(0u8)
+        i += 1u64
+    }
+    let _ = height_to_normal_into(out.height.view_of(), size, 3.0f32, mut out.normal.items.slice_mut(0u64, plane))
+}

@@ -1,0 +1,551 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// Deterministic 2D compositor for RGBA8 and RGBA16F-normalized overlay planes.
+//
+// All math is fixed-order f32 with no wall clock, no randomness and no heap
+// allocations per layer: the caller owns `OverlayScratch`. A layer is sampled
+// at four fixed subpixel positions ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75),
+// (0.75, 0.75)) in row-major order, which gives deterministic coverage AA for
+// rotated shapes and mask edges. Blending is defined on normalized [0, 1]
+// premultiplied RGBA so RGBA8 and RGBA16F produce bit-identical overlays.
+// ---------------------------------------------------------------------------
+
+/// Blending equation of one composited layer.
+@derive(Copy, Eq, Show)
+pub enum BlendMode {
+    /// Porter-Duff `source-over`.
+    Normal
+    /// Additive RGB with `source-over` alpha.
+    Additive
+    /// Modulative RGB (`dst * (1 - src.a + src.rgb)`) with `source-over` alpha.
+    Multiply
+}
+
+/// Interpolation axis of a linear gradient.
+@derive(Copy, Eq, Show)
+pub enum GradientAxis {
+    /// Along local X, from left to right.
+    Horizontal
+    /// Along local Y, from top to bottom.
+    Vertical
+    /// Equal weights of horizontal and vertical.
+    Diagonal
+}
+
+/// Destination-space mask applied before blending.
+@derive(Copy, Eq)
+pub enum Mask {
+    /// No mask; full coverage.
+    None
+    /// Axis-aligned rectangular window with 1 px anti-aliased edge.
+    Rect { x: f32, y: f32, width: f32, height: f32 }
+    /// Circular window with 1 px anti-aliased edge.
+    Circle { cx: f32, cy: f32, radius: f32 }
+}
+
+/// Geometry and paint source of one `Layer`.
+///
+/// Image and sprite byte planes are borrowed RGBA8 buffers owned by the caller;
+/// texels are read with deterministic nearest-neighbor mapping.
+@derive(Copy, Eq)
+pub enum LayerKind {
+    /// Uniform color over the layer box.
+    Solid { color: [f32; 4] }
+    /// Linear color ramp over the layer box.
+    Gradient { from: [f32; 4], to: [f32; 4], axis: GradientAxis }
+    /// RGBA8 image stretched to the layer box.
+    Image { pixels: [u8], width: u32, height: u32 }
+    /// Rounded-free axis-aligned box with an optional inset border.
+    Rect { fill: [f32; 4], border: [f32; 4], border_width: f32 }
+    /// Filled circle with an optional inset border.
+    Circle { fill: [f32; 4], border: [f32; 4], border_width: f32 }
+    /// Segment in local coordinates relative to the layer center.
+    Line { x0: f32, y0: f32, x1: f32, y1: f32, color: [f32; 4], thickness: f32 }
+    /// Sub-rectangle (sprite) of an RGBA8 atlas stretched to the layer box.
+    Sprite {
+        /// Borrowed RGBA8 atlas bytes.
+        atlas: [u8]
+        /// Atlas width in texels.
+        atlas_width: u32
+        /// Atlas height in texels.
+        atlas_height: u32
+        /// Source X origin in texels.
+        src_x: u32
+        /// Source Y origin in texels.
+        src_y: u32
+        /// Source width in texels.
+        src_w: u32
+        /// Source height in texels.
+        src_h: u32
+    }
+}
+
+/// One 2D drawable with transform, alpha, blending and mask.
+///
+/// Local coordinates are centered at `(0, 0)` and span `[-width/2, width/2] x
+/// [-height/2, height/2]`. The transform maps local to destination as
+/// `R(rotation) * (scale * local) + (x, y)`.
+@derive(Copy, Eq)
+pub struct Layer {
+    /// Geometry and paint source.
+    pub kind: LayerKind
+    /// Destination center X in pixels.
+    pub x: f32
+    /// Destination center Y in pixels.
+    pub y: f32
+    /// Local box width in pixels (ignored for `Line`, whose bounds come from its endpoints).
+    pub width: f32
+    /// Local box height in pixels (ignored for `Line`).
+    pub height: f32
+    /// Uniform scale about the layer center.
+    pub scale: f32
+    /// Rotation in radians about the layer center.
+    pub rotation: f32
+    /// Global opacity multiplier in `[0, 1]`.
+    pub opacity: f32
+    /// Blending equation.
+    pub blend: BlendMode
+    /// When true, `color.rgb` is already premultiplied by `color.a`.
+    pub premultiplied: bool
+    /// Destination-space mask.
+    pub mask: Mask
+}
+
+/// Caller-owned scratch for compositing one row of subpixel samples.
+///
+/// `row` holds four premultiplied floats per destination pixel and is reused
+/// across layers and frames without allocation.
+pub struct OverlayScratch {
+    /// Accumulator row, at least `width * 4` floats.
+    pub row: Vec<f32>
+    /// Width this scratch was created for, in pixels.
+    pub width: u32
+}
+
+/// Allocates scratch for rows of `width` pixels.
+pub fn OverlayScratch.new(width: u32) -> OverlayScratch {
+    let n = width.to_u64() * 4u64
+    let row: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { row.push(0.0f32); i += 1u64 }
+    OverlayScratch { row: row, width: width }
+}
+
+/// Integer letterbox bars around a centered content rectangle.
+@derive(Copy, Eq, Show)
+pub struct Letterbox {
+    /// Left bar width in pixels.
+    pub left: u32
+    /// Top bar height in pixels.
+    pub top: u32
+    /// Right bar width in pixels.
+    pub right: u32
+    /// Bottom bar height in pixels.
+    pub bottom: u32
+}
+
+/// Clamps `v` into `[0, 1]`.
+pub fn clamp01(v: f32) -> f32 {
+    if v < 0.0f32 { 0.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
+}
+
+/// Deterministic linear `[0, 1]` to RGBA8 byte quantization.
+pub fn quantize_u8(v: f32) -> u8 {
+    std.f32.round(clamp01(v) * 255.0f32).to_u8()
+}
+
+/// Deterministic coverage in `[0, 1]` for a signed distance in pixels.
+fn sdf_coverage(sd: f32) -> f32 {
+    clamp01(0.5f32 - sd)
+}
+
+/// Coverage of `mask` at destination sample `(px, py)`.
+pub fn mask_coverage(mask: Mask, px: f32, py: f32) -> f32 {
+    match mask {
+        .None => 1.0f32
+        .Rect { x, y, width, height } => {
+            let dx = std.f32.max(x - px, px - (x + width))
+            let dy = std.f32.max(y - py, py - (y + height))
+            sdf_coverage(std.f32.max(dx, dy))
+        }
+        .Circle { cx, cy, radius } => {
+            let d = std.f32.hypot(px - cx, py - cy)
+            sdf_coverage(d - radius)
+        }
+    }
+}
+
+/// Nearest-neighbor RGBA8 sample of `(u, v)` inside source rectangle `(sx, sy, sw, sh)`.
+fn sample_rgba8_nearest(
+    pixels: [u8], atlas_w: u32, atlas_h: u32,
+    sx: u32, sy: u32, sw: u32, sh: u32,
+    u: f32, v: f32,
+) -> [f32; 4] {
+    if atlas_w == 0u32 || atlas_h == 0u32 || sw == 0u32 || sh == 0u32 { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    let need = atlas_w.to_u64() * atlas_h.to_u64() * 4u64
+    if pixels.len() < need { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    let max_x = sx + sw - 1u32
+    let max_y = sy + sh - 1u32
+    let fx = std.f32.floor(std.f32.clamp(u, 0.0f32, 1.0f32) * sw.to_f32())
+    let fy = std.f32.floor(std.f32.clamp(v, 0.0f32, 1.0f32) * sh.to_f32())
+    let ix = sx + fx.to_u32()
+    let iy = sy + fy.to_u32()
+    if ix > max_x { ix = max_x }
+    if iy > max_y { iy = max_y }
+    let o = (iy.to_u64() * atlas_w.to_u64() + ix.to_u64()) * 4u64
+    [
+        pixels[o].to_f32() / 255.0f32,
+        pixels[o + 1u64].to_f32() / 255.0f32,
+        pixels[o + 2u64].to_f32() / 255.0f32,
+        pixels[o + 3u64].to_f32() / 255.0f32,
+    ]
+}
+
+/// Distance from `(px, py)` to segment `(ax, ay) -> (bx, by)`.
+fn segment_distance(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let vx = bx - ax
+    let vy = by - ay
+    let len2 = vx * vx + vy * vy
+    let t = if len2 > 0.0f32 { std.f32.clamp(((px - ax) * vx + (py - ay) * vy) / len2, 0.0f32, 1.0f32) } else { 0.0f32 }
+    std.f32.hypot(px - (ax + t * vx), py - (ay + t * vy))
+}
+
+/// Returns `(r, g, b, a, coverage)` of `layer` at one destination sample.
+fn sample_layer_at(
+    layer: Layer, cos_r: f32, sin_r: f32, scale_inv: f32,
+    half_w: f32, half_h: f32, px: f32, py: f32,
+) -> [f32; 5] {
+    let m = mask_coverage(layer.mask, px, py)
+    if m <= 0.0f32 { return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    let dx = (px - layer.x) * scale_inv
+    let dy = (py - layer.y) * scale_inv
+    let lx = dx * cos_r + dy * sin_r
+    let ly = -dx * sin_r + dy * cos_r
+    match layer.kind {
+        .Solid { color } => {
+            if std.f32.abs(lx) > half_w || std.f32.abs(ly) > half_h {
+                return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+            }
+            [color[0u64], color[1u64], color[2u64], color[3u64], m]
+        }
+        .Gradient { from, to, axis } => {
+            if std.f32.abs(lx) > half_w || std.f32.abs(ly) > half_h {
+                return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+            }
+            let tx = if half_w > 0.0f32 { std.f32.clamp((lx + half_w) / (2.0f32 * half_w), 0.0f32, 1.0f32) } else { 0.0f32 }
+            let ty = if half_h > 0.0f32 { std.f32.clamp((ly + half_h) / (2.0f32 * half_h), 0.0f32, 1.0f32) } else { 0.0f32 }
+            let t = match axis {
+                .Horizontal => tx
+                .Vertical => ty
+                .Diagonal => (tx + ty) * 0.5f32
+            }
+            [
+                from[0u64] + (to[0u64] - from[0u64]) * t,
+                from[1u64] + (to[1u64] - from[1u64]) * t,
+                from[2u64] + (to[2u64] - from[2u64]) * t,
+                from[3u64] + (to[3u64] - from[3u64]) * t,
+                m,
+            ]
+        }
+        .Image { pixels, width, height } => {
+            if std.f32.abs(lx) > half_w || std.f32.abs(ly) > half_h {
+                return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+            }
+            let u = if half_w > 0.0f32 { (lx + half_w) / (2.0f32 * half_w) } else { 0.0f32 }
+            let v = if half_h > 0.0f32 { (ly + half_h) / (2.0f32 * half_h) } else { 0.0f32 }
+            let c = sample_rgba8_nearest(pixels, width, height, 0u32, 0u32, width, height, u, v)
+            [c[0u64], c[1u64], c[2u64], c[3u64], m]
+        }
+        .Sprite { atlas, atlas_width, atlas_height, src_x, src_y, src_w, src_h } => {
+            if std.f32.abs(lx) > half_w || std.f32.abs(ly) > half_h {
+                return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+            }
+            let u = if half_w > 0.0f32 { (lx + half_w) / (2.0f32 * half_w) } else { 0.0f32 }
+            let v = if half_h > 0.0f32 { (ly + half_h) / (2.0f32 * half_h) } else { 0.0f32 }
+            let c = sample_rgba8_nearest(atlas, atlas_width, atlas_height, src_x, src_y, src_w, src_h, u, v)
+            [c[0u64], c[1u64], c[2u64], c[3u64], m]
+        }
+        .Rect { fill, border, border_width } => {
+            let qx = std.f32.abs(lx) - (half_w - 0.5f32)
+            let qy = std.f32.abs(ly) - (half_h - 0.5f32)
+            let sd = std.f32.hypot(std.f32.max(qx, 0.0f32), std.f32.max(qy, 0.0f32))
+                + std.f32.min(std.f32.max(qx, qy), 0.0f32)
+            let cov = sdf_coverage(sd) * m
+            let bw = std.f32.max(border_width, 0.0f32)
+            let inside = if bw > 0.0f32 { sdf_coverage(sd + bw) } else { cov / m }
+            let rim = clamp01(cov / m - inside)
+            [
+                fill[0u64] + (border[0u64] - fill[0u64]) * rim,
+                fill[1u64] + (border[1u64] - fill[1u64]) * rim,
+                fill[2u64] + (border[2u64] - fill[2u64]) * rim,
+                fill[3u64] + (border[3u64] - fill[3u64]) * rim,
+                cov,
+            ]
+        }
+        .Circle { fill, border, border_width } => {
+            let radius = std.f32.min(half_w, half_h)
+            let sd = std.f32.hypot(lx, ly) - (radius - 0.5f32)
+            let cov = sdf_coverage(sd) * m
+            let bw = std.f32.max(border_width, 0.0f32)
+            let inside = if bw > 0.0f32 { sdf_coverage(sd + bw) } else { sdf_coverage(sd) }
+            let rim = clamp01(sdf_coverage(sd) - inside)
+            [
+                fill[0u64] + (border[0u64] - fill[0u64]) * rim,
+                fill[1u64] + (border[1u64] - fill[1u64]) * rim,
+                fill[2u64] + (border[2u64] - fill[2u64]) * rim,
+                fill[3u64] + (border[3u64] - fill[3u64]) * rim,
+                cov,
+            ]
+        }
+        .Line { x0, y0, x1, y1, color, thickness } => {
+            let pad = std.f32.max(thickness, 0.0f32) * 0.5f32 + 1.0f32
+            if std.f32.abs(lx) > std.f32.max(std.f32.abs(x0), std.f32.abs(x1)) + pad
+                || std.f32.abs(ly) > std.f32.max(std.f32.abs(y0), std.f32.abs(y1)) + pad {
+                return [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+            }
+            let sd = segment_distance(lx, ly, x0, y0, x1, y1) - std.f32.max(thickness, 0.0f32) * 0.5f32
+            [color[0u64], color[1u64], color[2u64], color[3u64], sdf_coverage(sd) * m]
+        }
+    }
+}
+
+/// Blends premultiplied `src` over premultiplied `dst`.
+pub fn blend_premultiplied(dst: [f32; 4], src: [f32; 4], mode: BlendMode) -> [f32; 4] {
+    let inv = clamp01(1.0f32 - src[3u64])
+    let a = clamp01(src[3u64] + dst[3u64] * inv)
+    match mode {
+        .Normal => [
+            clamp01(src[0u64] + dst[0u64] * inv),
+            clamp01(src[1u64] + dst[1u64] * inv),
+            clamp01(src[2u64] + dst[2u64] * inv),
+            a,
+        ]
+        .Additive => [
+            clamp01(src[0u64] + dst[0u64]),
+            clamp01(src[1u64] + dst[1u64]),
+            clamp01(src[2u64] + dst[2u64]),
+            a,
+        ]
+        .Multiply => [
+            clamp01(dst[0u64] * (inv + src[0u64])),
+            clamp01(dst[1u64] * (inv + src[1u64])),
+            clamp01(dst[2u64] * (inv + src[2u64])),
+            a,
+        ]
+    }
+}
+
+/// Computes the four-subsample premultiplied source contribution for one pixel.
+fn sample_pixel(
+    layer: Layer, cos_r: f32, sin_r: f32, scale_inv: f32,
+    half_w: f32, half_h: f32, x: u32, y: u32,
+    mut scratch: OverlayScratch,
+) -> [f32; 4] {
+    let base = x.to_u64() * 4u64
+    scratch.row[base] = 0.0f32
+    scratch.row[base + 1u64] = 0.0f32
+    scratch.row[base + 2u64] = 0.0f32
+    scratch.row[base + 3u64] = 0.0f32
+    let offs: [f32; 2] = [0.25f32, 0.75f32]
+    let sy = 0u32
+    while sy < 2u32 {
+        let sx = 0u32
+        while sx < 2u32 {
+            let s = sample_layer_at(layer, cos_r, sin_r, scale_inv, half_w, half_h,
+                x.to_f32() + offs[sx.to_u64()], y.to_f32() + offs[sy.to_u64()])
+            let cov = clamp01(s[4u64] * layer.opacity)
+            let sa = clamp01(s[3u64] * cov)
+            scratch.row[base] += if layer.premultiplied { s[0u64] * cov } else { s[0u64] * sa }
+            scratch.row[base + 1u64] += if layer.premultiplied { s[1u64] * cov } else { s[1u64] * sa }
+            scratch.row[base + 2u64] += if layer.premultiplied { s[2u64] * cov } else { s[2u64] * sa }
+            scratch.row[base + 3u64] += sa
+            sx += 1u32
+        }
+        sy += 1u32
+    }
+    [
+        scratch.row[base] * 0.25f32,
+        scratch.row[base + 1u64] * 0.25f32,
+        scratch.row[base + 2u64] * 0.25f32,
+        scratch.row[base + 3u64] * 0.25f32,
+    ]
+}
+
+/// Local half-extents of `layer`, including the automatic bound of `Line`.
+fn layer_half_extents(layer: Layer) -> [f32; 2] {
+    match layer.kind {
+        .Line { x0, y0, x1, y1, thickness, .. } => {
+            let pad = std.f32.max(thickness, 0.0f32) * 0.5f32 + 1.0f32
+            [
+                std.f32.max(std.f32.abs(x0), std.f32.abs(x1)) + pad,
+                std.f32.max(std.f32.abs(y0), std.f32.abs(y1)) + pad,
+            ]
+        }
+        _ => [layer.width * 0.5f32, layer.height * 0.5f32]
+    }
+}
+
+/// Composites one `layer` into an RGBA8 plane of `width * height * 4` bytes.
+///
+/// Zero heap allocations; `scratch.row` must have at least `width * 4` floats.
+@budget(max_heap_allocs: 0)
+pub fn composite_layer(
+    mut dst: [u8], width: u32, height: u32, layer: Layer, mut scratch: OverlayScratch,
+) {
+    if width == 0u32 || height == 0u32 || dst.len() < width.to_u64() * height.to_u64() * 4u64 { return }
+    if scratch.row.len() < width.to_u64() * 4u64 { return }
+    let cos_r = std.f32.cos(layer.rotation)
+    let sin_r = std.f32.sin(layer.rotation)
+    let scale_inv = if layer.scale > 0.0001f32 { 1.0f32 / layer.scale } else { 10000.0f32 }
+    let ext = layer_half_extents(layer)
+    let half_w = ext[0u64]
+    let half_h = ext[1u64]
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let o = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+            let src = sample_pixel(layer, cos_r, sin_r, scale_inv, half_w, half_h, x, y, mut scratch)
+            let d = [
+                dst[o].to_f32() / 255.0f32,
+                dst[o + 1u64].to_f32() / 255.0f32,
+                dst[o + 2u64].to_f32() / 255.0f32,
+                dst[o + 3u64].to_f32() / 255.0f32,
+            ]
+            let out = blend_premultiplied(d, src, layer.blend)
+            dst[o] = quantize_u8(out[0u64])
+            dst[o + 1u64] = quantize_u8(out[1u64])
+            dst[o + 2u64] = quantize_u8(out[2u64])
+            dst[o + 3u64] = quantize_u8(out[3u64])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Composites one `layer` into a normalized RGBA16F-style `[f32]` plane.
+@budget(max_heap_allocs: 0)
+pub fn composite_layer_hdr(
+    mut dst: [f32], width: u32, height: u32, layer: Layer, mut scratch: OverlayScratch,
+) {
+    if width == 0u32 || height == 0u32 || dst.len() < width.to_u64() * height.to_u64() * 4u64 { return }
+    if scratch.row.len() < width.to_u64() * 4u64 { return }
+    let cos_r = std.f32.cos(layer.rotation)
+    let sin_r = std.f32.sin(layer.rotation)
+    let scale_inv = if layer.scale > 0.0001f32 { 1.0f32 / layer.scale } else { 10000.0f32 }
+    let ext = layer_half_extents(layer)
+    let half_w = ext[0u64]
+    let half_h = ext[1u64]
+    let y = 0u32
+    while y < height {
+        let x = 0u32
+        while x < width {
+            let o = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+            let src = sample_pixel(layer, cos_r, sin_r, scale_inv, half_w, half_h, x, y, mut scratch)
+            let out = blend_premultiplied([dst[o], dst[o + 1u64], dst[o + 2u64], dst[o + 3u64]], src, layer.blend)
+            dst[o] = out[0u64]
+            dst[o + 1u64] = out[1u64]
+            dst[o + 2u64] = out[2u64]
+            dst[o + 3u64] = out[3u64]
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Composites `layers` in order into an RGBA8 plane, bottom layer first.
+@budget(max_heap_allocs: 0)
+pub fn render_overlay_stack(
+    mut dst: [u8], width: u32, height: u32, layers: [Layer], mut scratch: OverlayScratch,
+) {
+    let i = 0u64
+    while i < layers.len() {
+        composite_layer(mut dst, width, height, layers[i], mut scratch)
+        i += 1u64
+    }
+}
+
+/// Composites `layers` in order into a normalized HDR `[f32]` plane.
+@budget(max_heap_allocs: 0)
+pub fn render_overlay_stack_hdr(
+    mut dst: [f32], width: u32, height: u32, layers: [Layer], mut scratch: OverlayScratch,
+) {
+    let i = 0u64
+    while i < layers.len() {
+        composite_layer_hdr(mut dst, width, height, layers[i], mut scratch)
+        i += 1u64
+    }
+}
+
+/// Composites `layers` directly over `fb`'s RGBA8 color plane.
+@budget(max_heap_allocs: 0)
+pub fn render_overlay_stack_fb(
+    mut fb: blood3d.render.cpu.Framebuffer, layers: [Layer], mut scratch: OverlayScratch,
+) {
+    let w = fb.width()
+    let h = fb.height()
+    render_overlay_stack(mut fb.color_pixels_mut(), w, h, layers, mut scratch)
+}
+
+/// Integer letterbox bars centering `target_aspect` inside `width x height`.
+pub fn letterbox_bars(width: u32, height: u32, target_aspect: f32) -> Letterbox {
+    if width == 0u32 || height == 0u32 || !(target_aspect > 0.0f32) {
+        return Letterbox { left: 0u32, top: 0u32, right: 0u32, bottom: 0u32 }
+    }
+    let cur = width.to_f32() / height.to_f32()
+    if cur > target_aspect {
+        let w = std.f32.round(height.to_f32() * target_aspect).to_u32()
+        let left = (width - std.f32.min(w.to_f32(), width.to_f32()).to_u32()) / 2u32
+        let right = width - std.f32.min(w.to_f32(), width.to_f32()).to_u32() - left
+        Letterbox { left: left, top: 0u32, right: right, bottom: 0u32 }
+    } else {
+        let h = std.f32.round(width.to_f32() / target_aspect).to_u32()
+        let ch = std.f32.min(h.to_f32(), height.to_f32()).to_u32()
+        let top = (height - ch) / 2u32
+        let bottom = height - ch - top
+        Letterbox { left: 0u32, top: top, right: 0u32, bottom: bottom }
+    }
+}
+
+/// Centered content rectangle `(x, y, width, height)` left by `bars`.
+pub fn letterbox_rect(width: u32, height: u32, bars: Letterbox) -> [f32; 4] {
+    [
+        bars.left.to_f32(),
+        bars.top.to_f32(),
+        (width - bars.left - bars.right).to_f32(),
+        (height - bars.top - bars.bottom).to_f32(),
+    ]
+}
+
+/// Fills the letterbox bars of an RGBA8 plane with `color`.
+@budget(max_heap_allocs: 0)
+pub fn apply_letterbox(
+    mut dst: [u8], width: u32, height: u32, bars: Letterbox, color: [f32; 4],
+) {
+    if width == 0u32 || height == 0u32 || dst.len() < width.to_u64() * height.to_u64() * 4u64 { return }
+    let r = quantize_u8(color[0u64])
+    let g = quantize_u8(color[1u64])
+    let b = quantize_u8(color[2u64])
+    let a = quantize_u8(color[3u64])
+    let x0 = bars.left
+    let x1 = width - bars.right
+    let y0 = bars.top
+    let y1 = height - bars.bottom
+    let y = 0u32
+    while y < height {
+        let in_y = y >= y0 && y < y1
+        let x = 0u32
+        while x < width {
+            if !in_y || x < x0 || x >= x1 {
+                let o = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+                dst[o] = r
+                dst[o + 1u64] = g
+                dst[o + 2u64] = b
+                dst[o + 3u64] = a
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}

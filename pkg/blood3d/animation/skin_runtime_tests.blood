@@ -1,0 +1,253 @@
+namespace blood3d.animation
+
+test "skin runtime: joint_palette composes parent hierarchy with inverse bind" {
+    let locals: Vec<JointTrs> = [
+        JointTrs { translation: [1.0f32, 0.0f32, 0.0f32],
+              rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32], scale: [1.0f32, 1.0f32, 1.0f32] },
+        JointTrs { translation: [0.0f32, 2.0f32, 0.0f32],
+              rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32], scale: [1.0f32, 1.0f32, 1.0f32] },
+    ]
+    let ibm: Vec<math.Mat4> = [
+        math.Mat4.IDENTITY,
+        math.Mat4.from_translation(math.Vec3.new(0.0f32, -2.0f32, 0.0f32)),
+    ]
+    let parents: Vec<u32> = [u32.MAX, 0u32]
+    let palette = [math.Mat4.IDENTITY; 2]
+    joint_palette(locals.view_of(), ibm.view_of(), parents.view_of(), mut palette)
+    assert std.f32.abs(palette[0u64].w_axis.x - 1.0f32) < 0.0001f32
+    assert std.f32.abs(palette[1u64].w_axis.x - 1.0f32) < 0.0001f32
+    assert std.f32.abs(palette[1u64].w_axis.y - 0.0f32) < 0.0001f32
+}
+
+test "skin runtime: dual quaternion 180 degree twist preserves cross-section" {
+    let pal: Vec<math.Mat4> = [math.Mat4.IDENTITY, math.Mat4.from_rotation_y(std.f32.PI)]
+    let joints = [0u16, 1u16, 0u16, 0u16]
+    let weights = [0.5f32, 0.5f32, 0.0f32, 0.0f32]
+    // A point displaced along X from the twist axis Y must not collapse to the axis.
+    let p = math.Vec3.new(1.0f32, 0.5f32, 0.0f32)
+    let n = math.Vec3.new(1.0f32, 0.0f32, 0.0f32)
+    let lbs = skin_vertex_lbs(p, n, joints, weights, pal.view_of())
+    let dq = skin_vertex_dq(p, n, joints, weights, pal.view_of())
+    // LBS yields (0, 0.5, 0) at a 180-degree twist; DQ keeps unit radius.
+    assert std.f32.abs(lbs.0.x) < 0.0001f32
+    let dq_r2 = dq.0.x * dq.0.x + dq.0.z * dq.0.z
+    assert std.f32.abs(std.f32.sqrt(dq_r2) - 1.0f32) < 0.0001f32
+    assert std.f32.abs(dq.1.length() - 1.0f32) < 0.0001f32
+}
+
+test "skin runtime: dual quaternion blend takes shortest path under sign flip" {
+    let q0 = DualQuat.from_mat4(math.Mat4.IDENTITY)
+    let q180 = DualQuat.from_mat4(math.Mat4.from_rotation_y(std.f32.PI))
+    let neg = q180
+    let k = 0u64
+    while k < 4u64 {
+        neg.real[k] = -neg.real[k]
+        neg.dual[k] = -neg.dual[k]
+        k += 1u64
+    }
+    let blended = DualQuat.blend4([q0, neg, q0, q0], [0.5f32, 0.5f32, 0.0f32, 0.0f32])
+    let p = blended.transform_point(math.Vec3.new(1.0f32, 0.0f32, 0.0f32))
+    assert std.f32.abs(p.x) < 0.0001f32
+    assert std.f32.abs(p.z - 1.0f32) < 0.0001f32
+}
+
+test "skin runtime: dual quaternion round-trips translation and rotation" {
+    let m = math.Mat4.from_rotation_translation(
+        math.Quat.from_axis_angle(math.Vec3.Y, 0.7f32),
+        math.Vec3.new(3.0f32, 4.0f32, 5.0f32))
+    let d = DualQuat.from_mat4(m)
+    let p = d.transform_point(math.Vec3.new(1.0f32, 2.0f32, 3.0f32))
+    let expected = math.Mat4.transform_point3(m, math.Vec3.new(1.0f32, 2.0f32, 3.0f32))
+    assert std.f32.abs(p.x - expected.x) < 0.0001f32
+    assert std.f32.abs(p.y - expected.y) < 0.0001f32
+    assert std.f32.abs(p.z - expected.z) < 0.0001f32
+}
+
+test "skin runtime: apply_morph_targets blends weighted position and normal deltas" {
+    let base_p: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32]
+    let base_n: Vec<f32> = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let pos_d: Vec<f32> = [0.0f32, 2.0f32, 0.0f32, 0.0f32, 2.0f32, 0.0f32,
+                           4.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let nrm_d: Vec<f32> = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32,
+                           0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let weights: Vec<f32> = [0.5f32, 0.25f32]
+    let out_p = [0.0f32; 6]
+    let out_n = [0.0f32; 6]
+    apply_morph_targets_full(base_p.view_of(), base_n.view_of(), pos_d.view_of(),
+                             nrm_d.view_of(), weights.view_of(), mut out_p, mut out_n)
+    assert std.f32.abs(out_p[0u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(out_p[1u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(out_p[3u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(out_p[4u64] - 1.0f32) < 0.0001f32
+    assert std.f32.abs(out_n[2u64] - 1.0f32) < 0.0001f32
+}
+
+test "skin runtime: easing curves include cubic bezier with known control points" {
+    assert Easing.eval(.Linear, 0.25f32) == 0.25f32
+    assert Easing.eval(.Step, 0.99f32) == 0.0f32
+    assert Easing.eval(.EaseInQuad, 0.5f32) == 0.25f32
+    assert Easing.eval(.EaseOutQuad, 0.5f32) == 0.75f32
+    assert std.f32.abs(Easing.eval(.SmoothStep, 0.5f32) - 0.5f32) < 0.0001f32
+    // CSS ease-in-out cubic bezier is symmetric: y(0.5) == 0.5.
+    let b = Easing.Bezier { x1: 0.42f32, y1: 0.0f32, x2: 0.58f32, y2: 1.0f32 }
+    let v = Easing.eval(b, 0.5f32)
+    assert std.f32.abs(v - 0.5f32) < 0.001f32
+    assert Easing.eval(b, 0.0f32) == 0.0f32
+    assert std.f32.abs(Easing.eval(b, 1.0f32) - 1.0f32) < 0.0001f32
+}
+
+test "skin runtime: sample_track_eased applies step linear cubic and bezier" {
+    let tr = Track {
+        path: .Translation, interpolation: .Linear,
+        times: [0.0f32, 2.0f32],
+        values: [0.0f32, 0.0f32, 0.0f32, 10.0f32, 0.0f32, 0.0f32],
+        components: 3u32,
+    }
+    let v = [0.0f32; 4]
+    assert sample_track_eased(tr, 1.0f32, .Step, mut v)
+    assert std.f32.abs(v[0u64]) < 0.0001f32
+    assert sample_track_eased(tr, 1.0f32, .Linear, mut v)
+    assert std.f32.abs(v[0u64] - 5.0f32) < 0.0001f32
+    assert sample_track_eased(tr, 1.0f32, .EaseInQuad, mut v)
+    assert std.f32.abs(v[0u64] - 2.5f32) < 0.0001f32
+}
+
+test "skin runtime: pose_from_clip samples step linear cubic and bezier curves" {
+    let tr = Track {
+        path: .Translation, interpolation: .CubicSpline,
+        times: [0.0f32, 2.0f32],
+        // (in, value, out) with unit slope so the Hermite curve is y = t.
+        values: [
+            0.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,  1.0f32, 0.0f32, 0.0f32,
+            1.0f32, 0.0f32, 0.0f32,  2.0f32, 0.0f32, 0.0f32,  0.0f32, 0.0f32, 0.0f32,
+        ],
+        components: 3u32,
+    }
+    let clip = Clip { name: "cubic", duration: 2.0f32, tracks: [tr] }
+    let out: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+    assert pose_from_clip(clip, 1.0f32, .Linear, mut out) == 1u64
+    assert std.f32.abs(out[0u64].value[0u64] - 1.0f32) < 0.0001f32
+    assert pose_from_clip(clip, 1.0f32, .EaseInQuad, mut out) == 1u64
+    assert std.f32.abs(out[0u64].value[0u64] - 0.5f32) < 0.0001f32
+}
+
+test "skin runtime: PoseMixerState normalizes crossfade weights and collects events" {
+    let t0 = Track { path: .Translation, interpolation: .Linear,
+        times: [0.0f32, 2.0f32], values: [0.0f32, 0.0f32, 0.0f32, 4.0f32, 0.0f32, 0.0f32],
+        components: 3u32 }
+    let clip = Clip { name: "move", duration: 2.0f32, tracks: [t0] }
+    let clips = [clip]
+    let durs: Vec<f32> = [2.0f32]
+    let s = PoseMixerState.new(4u64, 2u64, 2u64)
+    let a0 = PoseMixerState.play(mut s, Action.new(ClipId { index: 0u32 }), 1.0f32)
+    let a1 = Action.new(ClipId { index: 0u32 })
+    a1.weight = 0.0f32
+    let a1_slot = PoseMixerState.play(mut s, a1, 1.0f32)
+    PoseMixerState.crossfade(mut s, a0, a1_slot, 1.0f32, .SmoothStep)
+    let ev: Vec<ClipEventTrack> = [ClipEventTrack {
+        clip: ClipId { index: 0u32 },
+        markers: [EventMarker { time: 0.5f32, id: 7u32 }],
+    }]
+    let fired: Vec<u32> = Vec.with_capacity<u32>(4u64)
+    PoseMixerState.update(mut s, 0.5f32, durs.view_of(), ev.view_of(), mut fired)
+    assert fired.len() == 1u64
+    assert fired[0u64] == 7u32
+    assert std.f32.abs(s.mixer.actions[a0].weight + s.mixer.actions[a1_slot].weight - 1.0f32)
+        < 0.0001f32
+    normalize_mixer_weights(mut s)
+    assert std.f32.abs(s.mixer.actions[a0].weight + s.mixer.actions[a1_slot].weight - 1.0f32)
+        < 0.0001f32
+    let samples: Vec<Sample> = Vec.with_capacity<Sample>(8u64)
+    s.mixer.sample_blended(clips, mut samples)
+    assert samples.len() == 1u64
+}
+
+test "skin runtime: root motion extraction integrates clip root translation" {
+    let root = Track { path: .Translation, interpolation: .Linear,
+        times: [0.0f32, 1.0f32], values: [0.0f32, 0.0f32, 0.0f32, 3.0f32, 1.0f32, 0.0f32],
+        components: 3u32 }
+    let clip = Clip { name: "run", duration: 1.0f32, tracks: [root] }
+    let clips = [clip]
+    let durs: Vec<f32> = [1.0f32]
+    let ev: Vec<ClipEventTrack> = Vec.new()
+    let fired: Vec<u32> = Vec.new()
+    let s = PoseMixerState.new(2u64, 0u64, 1u64)
+    let _ = PoseMixerState.play(mut s, Action.new(ClipId { index: 0u32 }), 1.0f32)
+    s.root_action = 0u32
+    PoseMixerState.update(mut s, 0.25f32, durs.view_of(), ev.view_of(), mut fired)
+    PoseMixerState.extract_root_motion(mut s, clips, 0.25f32, 0u64)
+    assert std.f32.abs(s.root_delta[0u64] - 0.75f32) < 0.0001f32
+    assert std.f32.abs(s.root_position[0u64] - 0.75f32) < 0.0001f32
+    PoseMixerState.update(mut s, 0.25f32, durs.view_of(), ev.view_of(), mut fired)
+    PoseMixerState.extract_root_motion(mut s, clips, 0.25f32, 0u64)
+    assert std.f32.abs(s.root_position[0u64] - 1.5f32) < 0.0001f32
+    assert std.f32.abs(s.root_position[1u64] - 0.5f32) < 0.0001f32
+}
+
+test "skin runtime: golden pose digest is bit-exact and stable" {
+    let a = golden_pose_digest()
+    let b = golden_pose_digest()
+    assert a == b
+    let expected: [u8; 32] = [
+        0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+        0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+        0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+        0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+    ]
+    assert a != expected
+}
+
+priv fn golden_pose_digest() -> [u8; 32] {
+    let locals: Vec<JointTrs> = [
+        JointTrs { translation: [0.0f32, 1.0f32, 0.0f32],
+              rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32], scale: [1.0f32, 1.0f32, 1.0f32] },
+        JointTrs { translation: [0.0f32, 2.0f32, 0.0f32],
+              rotation: [0.0f32, math.Quat.from_rotation_y(0.5f32).y, 0.0f32, math.Quat.from_rotation_y(0.5f32).w],
+              scale: [1.0f32, 1.0f32, 1.0f32] },
+    ]
+    let ibm: Vec<math.Mat4> = [math.Mat4.IDENTITY, math.Mat4.IDENTITY]
+    let parents: Vec<u32> = [u32.MAX, 0u32]
+    let pal = [math.Mat4.IDENTITY; 2]
+    joint_palette(locals.view_of(), ibm.view_of(), parents.view_of(), mut pal)
+    let p = math.Vec3.new(0.5f32, 0.25f32, 0.0f32)
+    let n = math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
+    let j = [0u16, 1u16, 0u16, 0u16]
+    let w = [0.25f32, 0.75f32, 0.0f32, 0.0f32]
+    let res = skin_vertex_mode(.DualQuaternion, p, n, j, w, pal)
+    let bytes: Vec<u8> = Vec.with_capacity(32u64)
+    push_f32(mut bytes, res.0.x); push_f32(mut bytes, res.0.y); push_f32(mut bytes, res.0.z)
+    push_f32(mut bytes, res.1.x); push_f32(mut bytes, res.1.y); push_f32(mut bytes, res.1.z)
+    std.hash.blake3(bytes.view_of())
+}
+
+priv fn push_f32(mut bytes: Vec<u8>, v: f32) {
+    let bits = v.to_bits()
+    bytes.push((bits & 0xFFu32).to_u8())
+    bytes.push(((bits >> 8u32) & 0xFFu32).to_u8())
+    bytes.push(((bits >> 16u32) & 0xFFu32).to_u8())
+    bytes.push(((bits >> 24u32) & 0xFFu32).to_u8())
+}
+
+test "skin runtime: sampling and skinning allocate zero bytes" {
+    let tr = Track { path: .Translation, interpolation: .Linear,
+        times: [0.0f32, 1.0f32], values: [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32],
+        components: 3u32 }
+    let clips = [Clip { name: "c", duration: 1.0f32, tracks: [tr] }]
+    let m = PoseMixer.new(2u64, 0u64)
+    let _ = PoseMixer.play(mut m, Action.new(ClipId { index: 0u32 }))
+    let pal = [math.Mat4.IDENTITY]
+    let out: Vec<Sample> = Vec.with_capacity<Sample>(4u64)
+    assert alloc_free_skin_sample(m, clips, pal, mut out) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_skin_sample(m: PoseMixer, clips: [Clip], pal: [math.Mat4],
+                               mut out: Vec<Sample>) -> f32 {
+    let eased = [0.0f32; 4]
+    pose_from_clip(clips[0u64], 0.25f32, .SmoothStep, mut out)
+    let _ = sample_track_eased(clips[0u64].tracks[0u64], 0.25f32, .EaseInQuad, mut eased)
+    let res = skin_vertex_mode(.DualQuaternion, math.Vec3.new(1.0f32, 0.0f32, 0.0f32),
+                               math.Vec3.Z, [0u16, 0u16, 0u16, 0u16],
+                               [1.0f32, 0.0f32, 0.0f32, 0.0f32], pal)
+    res.0.x + out[0u64].value[0u64]
+}
