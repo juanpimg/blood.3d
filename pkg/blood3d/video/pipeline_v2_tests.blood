@@ -131,6 +131,125 @@ test "pipeline_v2: decode_film_v2 applies backwards-compatible defaults" {
     }
 }
 
+test "pipeline_v2: ssaa parses from film.json and CLI, validates 1..=4 and enters the recipe" {
+    let v1 = decode_film_v2(V1_FILM)?
+    assert v1.ssaa == 1u32
+    let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+    let base_args = VideoJobV2 { ..VideoJobV2.default() }
+    let p1 = resolve_plan_v2(film, v1, base_args)?
+    assert p1.v2.ssaa == 1u32
+    assert p1.settings.ssaa == 1u32
+    assert p1.options.ssaa == 1u32
+    assert manifest_v2_json(p1, "aa", "bb", "cc").contains("\"ssaa:1\"")
+
+    let prefix = V1_FILM[0u64..V1_FILM.len() - 1u64]
+    let ssaa_film = "${prefix},\"ssaa\":2}"
+    let v2 = decode_film_v2(ssaa_film)?
+    assert v2.ssaa == 2u32
+    let p2 = resolve_plan_v2(film, v2, VideoJobV2 { ..VideoJobV2.default() })?
+    assert p2.v2.ssaa == 2u32
+    assert p2.settings.ssaa == 2u32
+    assert p2.options.ssaa == 2u32
+    assert !plan_is_v1_compatible(p2)
+    assert manifest_v2_json(p2, "aa", "bb", "cc") != manifest_v2_json(p1, "aa", "bb", "cc")
+
+    let bad0 = "${prefix},\"ssaa\":0}"
+    let bad5 = "${prefix},\"ssaa\":5}"
+    assert try { decode_film_v2(bad0)?; false }
+        catch {
+            PlanErrorV2.BadSettings => true
+            _ => false
+        }
+    assert try { decode_film_v2(bad5)?; false }
+        catch {
+            PlanErrorV2.BadSettings => true
+            _ => false
+        }
+
+    let cli = (try parse_args_v2(["--out", "f.png", "--frame", "0", "--ssaa", "3"]))?
+    assert cli.ssaa == .Some(3u64)
+    assert try {
+        parse_args_v2(["--out", "f.png", "--frame", "0", "--ssaa", "abc"])?
+        false
+    } catch { JobError.BadArg => true }
+    let p3 = resolve_plan_v2(film, v1, cli)?
+    assert p3.v2.ssaa == 3u32
+    let cli_oob = (try parse_args_v2(["--out", "f.png", "--frame", "0", "--ssaa", "9"]))?
+    assert try { resolve_plan_v2(film, v1, cli_oob)?; false }
+        catch {
+            PlanErrorV2.BadSettings => true
+            _ => false
+        }
+}
+
+/// Deterministic diagonal edge that uses the callback's own frame dimensions,
+/// so the harness can supersample it without modifying the scene.
+fn shoot_ssaa_edge(t: f32, mut ctx: VideoFrameCtxV2) -> u8 {
+    let w = ctx.v2.width.to_u64()
+    let h = ctx.v2.height.to_u64()
+    let px = ctx.fb.color_pixels_mut()
+    let y = 0u64
+    while y < h {
+        let x = 0u64
+        while x < w {
+            let v = if x * h >= y * w { 220u8 } else { 20u8 }
+            let at = (y * w + x) * 4u64
+            px[at] = v
+            px[at + 1u64] = v
+            px[at + 2u64] = v
+            px[at + 3u64] = 255u8
+            x += 1u64
+        }
+        y += 1u64
+    }
+    0u8
+}
+
+test "pipeline_v2: execute_v2 applies ssaa deterministically at output resolution" {
+    provide { std.sys.Host } {
+        let dir = test_dir("ssaa-exec")?
+        put_film(dir, V1_FILM)?
+        let p1 = std.path.join(dir, "s1.png")
+        let p2 = std.path.join(dir, "s2.png")
+        let p2b = std.path.join(dir, "s2b.png")
+        let s1 = std.path.join(dir, "s1.json")
+        let s2 = std.path.join(dir, "s2.json")
+        let a1 = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", p1.clone(),
+                                   "--stats", s1.clone(), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+            ssaa: .None
+        }
+        let a2 = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", p2.clone(),
+                                   "--stats", s2.clone(), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+            ssaa: .Some(2u64)
+        }
+        let a2b = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", p2b.clone(),
+                                   "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+            ssaa: .Some(2u64)
+        }
+        assert execute_v2(a1, shoot_ssaa_edge) == ERR_OK
+        assert execute_v2(a2, shoot_ssaa_edge) == ERR_OK
+        assert execute_v2(a2b, shoot_ssaa_edge) == ERR_OK
+        let st1 = std.sys.Fs.read_text(s1)?
+        let st2 = std.sys.Fs.read_text(s2)?
+        assert st1.contains("\"width\":16,\"height\":12")
+        assert st2.contains("\"width\":16,\"height\":12")
+        assert std.sys.Fs.read(p1)? != std.sys.Fs.read(p2)?
+        assert std.sys.Fs.read(p2)? == std.sys.Fs.read(p2b)?
+    }
+}
+
 test "pipeline_v2: safe_asset_path and asset_bytes reject undeclared and escaping paths" {
     provide { std.sys.Host } {
         let dir = test_dir("asset")?
@@ -250,6 +369,7 @@ test "pipeline_v2: minimal v2 project reproduces v1 PNG, raw and stats bytes" {
             exr_out: .None
             audio_out: .None
             manifest_out: .None
+            ssaa: .None
         }
         let rc = execute_v2(args, shoot_v2)
         assert rc == ERR_OK
@@ -281,6 +401,7 @@ test "pipeline_v2: overlays and title are deterministic and change the frame" {
             exr_out: .None
             audio_out: .None
             manifest_out: .None
+            ssaa: .None
         }
         assert execute_v2(a, shoot_v2) == ERR_OK
         let text_film = "{\"title\":\"ov\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[],\"seed\":99,\"overlays\":[{\"kind\":\"rect\",\"x\":8.0,\"y\":6.0,\"width\":8.0,\"height\":4.0,\"color\":[0.0,0.0,0.0,0.8]},{\"kind\":\"text\",\"text\":\"HI\",\"x\":2.0,\"y\":2.0,\"scale\":1.0,\"color\":[1.0,1.0,1.0,1.0]}]}"
@@ -290,6 +411,7 @@ test "pipeline_v2: overlays and title are deterministic and change the frame" {
             exr_out: .None
             audio_out: .None
             manifest_out: .None
+            ssaa: .None
         }
         assert execute_v2(b, shoot_v2) == ERR_OK
         let p1 = std.sys.Fs.read(over_png)?
@@ -299,6 +421,7 @@ test "pipeline_v2: overlays and title are deterministic and change the frame" {
             exr_out: .None
             audio_out: .None
             manifest_out: .None
+            ssaa: .None
         }
         assert execute_v2(c, shoot_v2) == ERR_OK
         assert std.sys.Fs.read(base_png)? != p1
@@ -318,6 +441,7 @@ test "pipeline_v2: audio WAV and manifest audio_sha256 are deterministic" {
             exr_out: .None
             audio_out: .Some(wav.clone())
             manifest_out: .Some(man.clone())
+            ssaa: .None
         }
         assert execute_v2(a, shoot_v2) == ERR_OK
         let wav_bytes = std.sys.Fs.read(wav)?
@@ -334,6 +458,7 @@ test "pipeline_v2: audio WAV and manifest audio_sha256 are deterministic" {
             exr_out: .None
             audio_out: .Some(wav2.clone())
             manifest_out: .None
+            ssaa: .None
         }
         assert execute_v2(b, shoot_v2) == ERR_OK
         assert std.sys.Fs.read(wav2)? == wav_bytes
@@ -351,6 +476,7 @@ test "pipeline_v2: EXR 16F output is deterministic and pinned in manifest" {
             exr_out: .Some(exr.clone())
             audio_out: .None
             manifest_out: .Some(man.clone())
+            ssaa: .None
         }
         assert execute_v2(a, shoot_v2) == ERR_OK
         let bytes = std.sys.Fs.read(exr)?
@@ -365,6 +491,7 @@ test "pipeline_v2: EXR 16F output is deterministic and pinned in manifest" {
             exr_out: .Some(exr2.clone())
             audio_out: .None
             manifest_out: .None
+            ssaa: .None
         }
         assert execute_v2(b, shoot_v2) == ERR_OK
         assert std.sys.Fs.read(exr2)? == bytes
@@ -378,12 +505,13 @@ test "pipeline_v2: manifest_v2_json has fixed keys, no timestamps and sha256 vec
 
     let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
     let args = VideoJobV2 { base: (try parse_args(["--out", "x.png", "--frame", "0"]))?,
-                            exr_out: .None, audio_out: .None, manifest_out: .None }
+                            exr_out: .None, audio_out: .None, manifest_out: .None,
+                            ssaa: .None }
     let plan = resolve_plan_v2(film, decode_film_v2(V1_FILM)?, args)?
     let m1 = manifest_v2_json(plan, "aa", "bb", "cc")
     let m2 = manifest_v2_json(plan, "aa", "bb", "cc")
     assert m1 == m2
-    assert m1 == "{\"quality\":\"draft\",\"backend\":\"cpu-raster\",\"post\":\"neutral\",\"samples_spp\":1,\"asset_hashes\":[],\"audio_sha256\":\"bb\",\"exr_sha256\":\"cc\",\"pixel_blake3\":\"aa\",\"recipe_inputs\":[\"film.json\",\"quality:draft\",\"backend:cpu-raster\",\"post:neutral\",\"samples_spp:1\",\"seed:99\",\"frame:0\",\"size:16x12\"]}"
+    assert m1 == "{\"quality\":\"draft\",\"backend\":\"cpu-raster\",\"post\":\"neutral\",\"samples_spp\":1,\"ssaa\":1,\"asset_hashes\":[],\"audio_sha256\":\"bb\",\"exr_sha256\":\"cc\",\"pixel_blake3\":\"aa\",\"recipe_inputs\":[\"film.json\",\"quality:draft\",\"backend:cpu-raster\",\"post:neutral\",\"samples_spp:1\",\"ssaa:1\",\"seed:99\",\"frame:0\",\"size:16x12\"]}"
     assert !m1.contains("time") || m1.contains("recipe_inputs")
     assert !m1.contains("2026")
 }
@@ -469,7 +597,8 @@ test "pipeline_v2: CPU PT and CPU raster produce finite, deterministic RGBA8" {
 test "pipeline_v2: render_video_v2 validates dimensions, hashes and applies ParallelPlan" {
     let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
     let args = VideoJobV2 { base: (try parse_args(["--out", "x.png", "--frame", "0"]))?,
-                            exr_out: .None, audio_out: .None, manifest_out: .None }
+                            exr_out: .None, audio_out: .None, manifest_out: .None,
+                            ssaa: .None }
     let plan = VideoPlanV2 {
         base: FramePlan { frame_index: 0u64, time_s: 0.0, width: 8u32, height: 8u32, seed: 1u64 }
         frame_start: 0u64

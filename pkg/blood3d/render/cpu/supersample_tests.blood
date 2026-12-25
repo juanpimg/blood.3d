@@ -105,3 +105,30 @@ test "ssaa: supersampling removes the hard edges of a diagonal" {
     }
     assert has_mid
 }
+
+test "ssaa: supersample_resolve_hdr averages linear HDR in a fixed order" {
+    let src = blood3d.render.post.HdrBuffer.new(2u32, 2u32)
+    src.set(0u32, 0u32, [0.0f32, 1.0f32, 2.0f32, 1.0f32])
+    src.set(1u32, 0u32, [1.0f32, 1.0f32, 2.0f32, 1.0f32])
+    src.set(0u32, 1u32, [2.0f32, 1.0f32, 2.0f32, 1.0f32])
+    src.set(1u32, 1u32, [3.0f32, 1.0f32, 2.0f32, 1.0f32])
+    let dst = blood3d.render.post.HdrBuffer.new(1u32, 1u32)
+    assert supersample_resolve_hdr(src, Supersample.new(2u32), mut dst)
+    assert dst.get_clamped(0i32, 0i32)[0u64] == 1.5f32
+    assert dst.get_clamped(0i32, 0i32)[1u64] == 1.0f32
+
+    let one = blood3d.render.post.HdrBuffer.new(2u32, 2u32)
+    assert supersample_resolve_hdr(src, Supersample.off(), mut one)
+    assert one.data == src.data
+    assert !supersample_resolve_hdr(src, Supersample.new(2u32), mut one)
+}
+
+test "ssaa: supersample_resolve_aux picks the deterministic centre sub-sample" {
+    let src: [f32] = [0.0f32, 1.0f32, 2.0f32, 3.0f32]
+    let depth = Vec.filled(1u64, 0.0f32)
+    assert supersample_resolve_aux(src, 2u32, 2u32, 1u32,
+        Supersample.new(2u32), mut depth.view_of_mut())
+    assert depth[0u64] == 3.0f32
+    assert !supersample_resolve_aux(src, 2u32, 2u32, 2u32,
+        Supersample.new(2u32), mut depth.view_of_mut())
+}

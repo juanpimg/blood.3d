@@ -23,6 +23,7 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `scene_render.blood` | `render_list`, `render_list_with_shadows`, `SceneStats`, `normal_matrix`, la resolución de material y textura |
 | `shadow.blood` | `ShadowMap`, `ShadowConfig`, pase de sombras opcional (`render_shadow_map`, `apply_shadow_pass`) |
 | `band.blood` | `BandSlot`, `band_slots`, `render_bands` (binning por bandas), `slots_resolve` |
+| `supersample.blood` | `Supersample`, `supersample_resolve` (RGBA8), `supersample_resolve_hdr` (HDR lineal), `supersample_resolve_aux` (depth/velocity) |
 
 ## API pública (resumen)
 
@@ -52,6 +53,8 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
   `build_scene_list`, `mul_vec4`, `transform_point`.
 - `SceneStats`, `SceneRenderOptions`, `render_list`, `render_list_at`,
   `render_list_with_shadows`, `normal_matrix`, `base_color_map_of`.
+- `RenderV2Scratch.new_ssaa(target, ssaa)` (`1..=4`), `Supersample.new`,
+  `supersample_resolve`, `supersample_resolve_hdr`, `supersample_resolve_aux`.
 - `ShadowMode`, `ShadowConfig`, `ShadowMap`, `ShadowRenderOptions`,
   `ShadowPassStats`, `SHADOW_IDENTITY_MAT4`, `shadow_mat4_columns`,
   `shadow_light_view_proj`, `render_shadow_map`, `apply_shadow_pass`.
@@ -104,6 +107,34 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 - **`row_origin`** permite escribir un *band* en su propio framebuffer: el window
   transform usa `row_origin` como origen de filas mientras el framebuffer solo
   guarda las filas del band.
+
+## Supersampling (SSAA) del rasterizador v2
+
+`RenderOptionsV2.ssaa` (`1..=4`) es real en `render_scene_v2` y en toda la
+familia `render_scene_v2_with_scratch`, `render_scene_v2_deformed`,
+`render_scene_v2_csm` y `render_tiles_v2`:
+
+- `RenderV2Scratch.new_ssaa(target, s)` dimensiona el G-buffer y el HDR lineal
+  a `width*s × height*s`, y mantiene `base_hdr`, `base_depth`, `base_velocity`,
+  `final_hdr` y el composer de post a resolución de salida.
+  `RenderV2Scratch.new(target)` equivale a `s = 1`, así que los goldens y el
+  camino `ssaa = 1` son byte a byte idénticos a los de antes.
+- `render_v2_core` rechaza (devolviendo estadísticas a cero, sin escribir píxeles)
+  un `ssaa` fuera de `1..=4`, un scratch no aprovisionado para ese factor o un
+  escalado que exceda `MAX_FRAME_TARGET_DIM`. `render_scene_v2` devuelve
+  `RenderError.InvalidTarget` en esos casos de aprovisionamiento.
+- **Dónde se aplica el resolve:** justo después del sombreado y **antes** del
+  post-proceso y del `ColorPipeline`. El filtro de caja promedia HDR lineal en
+  `f64` en orden fijo (`sy` exterior, `sx` interior) y estrecha a `f32`;
+  profundidad y velocidad conservan el sub-muestra central de cada bloque
+  `s×s` para no difuminar siluetas. Así SSAO/DOF/bloom/TAA y la codificación
+  tonemap + sRGB se ejecutan **una sola vez** a resolución de salida, y el
+  resultado es determinista e idéntico con 1 o N workers.
+- En el arnés `blood3d.video` (`execute_v2_session`), `ssaa > 1` amplía el
+  `Framebuffer`/`HdrBuffer` y `ctx.v2.width`/`height` que recibe el callback de
+  escena y resuelve su plano antes de la pila de post/color del arnés; el
+  `ColorPipeline` propio de la escena y el del arnés siguen aplicándose una vez
+  cada uno, sin doble sRGB.
 
 ## Pase de sombras opcional (arquitectura)
 

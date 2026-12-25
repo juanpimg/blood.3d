@@ -553,6 +553,103 @@ test "L6 render_scene_v2: skinning and morph deform the vertex stage" {
     assert base_fb.pixels() != def_fb.pixels()
 }
 
+/// Mean squared error over the RGB channels of two equal-size RGBA8 planes.
+priv fn v2_ssaa_mse(a: [u8], b: [u8]) -> f64 {
+    let n = if a.len() < b.len() { a.len() } else { b.len() }
+    let acc = 0.0f64
+    let count = 0.0f64
+    let i = 0u64
+    while i + 2u64 < n {
+        if i % 4u64 < 3u64 {
+            let d = a[i].to_f64() - b[i].to_f64()
+            acc += d * d
+            count += 1.0f64
+        }
+        i += 1u64
+    }
+    if count == 0.0f64 { 0.0f64 } else { acc / count }
+}
+
+test "L6 render_scene_v2: ssaa=2 beats ssaa=1 against ssaa=4 and is deterministic" {
+    let w = 64u32
+    let h = 48u32
+    let f = v2_fixture(w, h, .Draft)
+    let o1 = v2_options(.Draft)
+    o1.ssaa = 1u32
+    let o2 = v2_options(.Draft)
+    o2.ssaa = 2u32
+    let o4 = v2_options(.Draft)
+    o4.ssaa = 4u32
+    let fb1 = Framebuffer.new(w, h)?
+    let fb2 = Framebuffer.new(w, h)?
+    let fb2b = Framebuffer.new(w, h)?
+    let fb4 = Framebuffer.new(w, h)?
+    let st1 = render_scene_v2(mut fb1, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, o1, .Some(f.env), f.shadow,
+        blood3d.render.FrameStatsV2.new())?
+    let st2 = render_scene_v2(mut fb2, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, o2, .Some(f.env), f.shadow,
+        blood3d.render.FrameStatsV2.new())?
+    let _ = render_scene_v2(mut fb2b, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, o2, .Some(f.env), f.shadow,
+        blood3d.render.FrameStatsV2.new())?
+    let _ = render_scene_v2(mut fb4, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, o4, .Some(f.env), f.shadow,
+        blood3d.render.FrameStatsV2.new())?
+    assert fb1.pixels() != fb2.pixels()
+    assert fb2.pixels() == fb2b.pixels()
+    assert st1.samples == w * h
+    assert st2.samples == w * 2u32 * h * 2u32
+    let mse1 = v2_ssaa_mse(fb1.pixels(), fb4.pixels())
+    let mse2 = v2_ssaa_mse(fb2.pixels(), fb4.pixels())
+    assert mse2 < mse1
+}
+
+test "L6 render_scene_v2: ssaa scratch validates factor and tiled ssaa matches single-thread" {
+    let w = 64u32
+    let h = 48u32
+    let target = blood3d.render.FrameTarget.new(w, h, .Rgba16Float)
+    assert try { RenderV2Scratch.new_ssaa(target, 0u32)?; false }
+        catch {
+            blood3d.render.RenderError.InvalidTarget { .. } => true
+            _ => false
+        }
+    assert try { RenderV2Scratch.new_ssaa(target, 5u32)?; false }
+        catch {
+            blood3d.render.RenderError.InvalidTarget { .. } => true
+            _ => false
+        }
+    let s2 = RenderV2Scratch.new_ssaa(target, 2u32)?
+    assert s2.ssaa_factor == 2u32
+    let f = v2_fixture(w, h, .Draft)
+    let o2 = v2_options(.Draft)
+    o2.ssaa = 2u32
+    let fb1 = Framebuffer.new(w, h)?
+    let st1 = render_scene_v2_with_scratch(mut fb1, f.list, f.scene, f.geometries,
+        f.materials, f.textures, f.camera, f.lighting, o2, .Some(f.env),
+        .Some(f.shadow), mut s2, blood3d.render.FrameStatsV2.new())
+    assert st1.draws == 2u64
+    let s2b = RenderV2Scratch.new_ssaa(target, 2u32)?
+    let fb2 = Framebuffer.new(w, h)?
+    let plan = blood3d.core.ParallelPlan.tiles(w * 2u32, h * 2u32, 2u32, 4u64)
+    let st2 = render_tiles_v2(mut fb2, move plan, f.list, f.scene, f.geometries,
+        f.materials, f.textures, f.camera, f.lighting, o2, .Some(f.env),
+        .Some(f.shadow), mut s2b, blood3d.render.FrameStatsV2.new())
+    assert st2.draws == 2u64
+    assert fb1.pixels() == fb2.pixels()
+    let bad = v2_options(.Draft)
+    bad.ssaa = 0u32
+    assert try {
+        render_scene_v2(mut fb1, f.list, f.scene, f.geometries, f.materials,
+            f.textures, f.camera, f.lighting, bad, .Some(f.env), f.shadow,
+            blood3d.render.FrameStatsV2.new())?
+        false
+    } catch {
+        blood3d.render.RenderError.InvalidTarget { .. } => true
+        _ => false
+    }
+}
+
 /// Benchmark: 640x360 v2 deferred PBR frame.
 pub fn bench_scene_v2_640x360(mut b: std.perf.Bencher) -> u64 {
     let w = 640u32

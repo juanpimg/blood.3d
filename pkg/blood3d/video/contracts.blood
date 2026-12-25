@@ -59,6 +59,8 @@ pub struct VideoSettingsV2 {
     pub backend: blood3d.render.BackendId,
     /// Samples per pixel of the frame; in `1..=1024`.
     pub samples_spp: u32,
+    /// Supersampling factor per axis on CPU backends; in `1..=4`.
+    pub ssaa: u32,
     /// Named post-processing preset.
     pub post: PostPreset,
     /// Environment map id; 0 means none.
@@ -67,22 +69,24 @@ pub struct VideoSettingsV2 {
     pub audio_asset: u32,
 }
 
-/// Conservative default: Draft quality, CPU raster backend, 1 spp, Neutral post,
-/// no environment and no audio.
+/// Conservative default: Draft quality, CPU raster backend, 1 spp, 1x SSAA,
+/// Neutral post, no environment and no audio.
 pub fn VideoSettingsV2.default() -> VideoSettingsV2 {
     VideoSettingsV2 {
         quality: .Draft,
         backend: .CpuRaster,
         samples_spp: 1u32,
+        ssaa: 1u32,
         post: .Neutral,
         env: 0u32,
         audio_asset: 0u32,
     }
 }
 
-/// True when `samples_spp` is in `1..=1024`.
+/// True when `samples_spp` is in `1..=1024` and `ssaa` is in `1..=4`.
 pub fn VideoSettingsV2.validate(s: VideoSettingsV2) -> bool {
     s.samples_spp >= 1u32 && s.samples_spp <= 1024u32
+        && s.ssaa >= 1u32 && s.ssaa <= 4u32
 }
 
 /// Virtual render context of one v2 film frame (contract C7).

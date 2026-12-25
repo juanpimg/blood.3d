@@ -90,3 +90,109 @@ priv fn resolve_block(src: Framebuffer, f: u64, dst_w: u32, dst_h: u32) -> Vec<u
     }
     out
 }
+
+/// Averages an `s`-times supersampled linear HDR plane into `dst` with a
+/// deterministic box filter.
+///
+/// Sample order is fixed (`sy` outer, `sx` inner) and accumulation happens in
+/// `f64` before narrowing to `f32`, so two runs and different worker schedules
+/// produce bit-identical results. A factor of one is a straight byte-preserving
+/// copy. Returns `false` when the dimensions do not match `dst * f`.
+@budget(max_heap_allocs: 0)
+pub fn supersample_resolve_hdr(
+    src: blood3d.render.post.HdrBuffer, s: Supersample,
+    mut dst: blood3d.render.post.HdrBuffer) -> bool {
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        if src.width != dst.width || src.height != dst.height { return false }
+        let n = src.data.len()
+        if dst.data.len() < n { return false }
+        let i = 0u64
+        while i < n {
+            dst.data[i] = src.data[i]
+            i += 1u64
+        }
+        return true
+    }
+    if src.width.to_u64() != dst.width.to_u64() * f
+        || src.height.to_u64() != dst.height.to_u64() * f {
+        return false
+    }
+    let sw = src.width.to_u64()
+    let dw = dst.width.to_u64()
+    let dh = dst.height.to_u64()
+    let samples = f * f
+    let dy = 0u64
+    while dy < dh {
+        let dx = 0u64
+        while dx < dw {
+            let ch = 0u64
+            while ch < 4u64 {
+                let acc = 0.0f64
+                let sy = 0u64
+                while sy < f {
+                    let sx = 0u64
+                    while sx < f {
+                        let at = ((dy * f + sy) * sw + (dx * f + sx)) * 4u64 + ch
+                        acc += src.data[at].to_f64()
+                        sx += 1u64
+                    }
+                    sy += 1u64
+                }
+                let v = acc / samples.to_f64()
+                dst.data[(dy * dw + dx) * 4u64 + ch] =
+                    if std.f64.is_finite(v) { narrow(v) } else { 0.0f32 }
+                ch += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    true
+}
+
+/// Selects the deterministic centre sub-sample of every `s`x`s` block of a
+/// single- or multi-channel auxiliary `f32` plane (depth, velocity).
+///
+/// Nearest-sub-sample selection keeps depth discontinuities crisp for post
+/// passes instead of blending across silhouettes. Returns `false` on a
+/// dimension or destination-size mismatch.
+@budget(max_heap_allocs: 0)
+pub fn supersample_resolve_aux(
+    src: [f32], src_w: u32, src_h: u32, channels: u32,
+    s: Supersample, mut dst: [f32]) -> bool {
+    if channels == 0u32 || src_w == 0u32 || src_h == 0u32 { return false }
+    let f = s.factor.to_u64()
+    if f <= 1u64 {
+        if src.len() != dst.len() { return false }
+        let i = 0u64
+        while i < src.len() {
+            dst[i] = src[i]
+            i += 1u64
+        }
+        return true
+    }
+    let dw = src_w.to_u64() / f
+    let dh = src_h.to_u64() / f
+    if src_w.to_u64() != dw * f || src_h.to_u64() != dh * f { return false }
+    let ch = channels.to_u64()
+    if dst.len() != dw * dh * ch { return false }
+    let sy = f / 2u64
+    let sx = f / 2u64
+    let sw = src_w.to_u64()
+    let dy = 0u64
+    while dy < dh {
+        let dx = 0u64
+        while dx < dw {
+            let c = 0u64
+            while c < ch {
+                let at = ((dy * f + sy) * sw + (dx * f + sx)) * ch + c
+                dst[(dy * dw + dx) * ch + c] = src[at]
+                c += 1u64
+            }
+            dx += 1u64
+        }
+        dy += 1u64
+    }
+    true
+}

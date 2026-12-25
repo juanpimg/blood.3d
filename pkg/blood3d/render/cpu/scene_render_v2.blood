@@ -122,10 +122,20 @@ pub fn tile_range_for(total: u64, workers: u32, chunk: u64, slot: u64) -> Option
 /// light accumulator...
 /// allocations in the...
 pub struct RenderV2Scratch {
-/// Deterministic...
+/// Supersampling factor this scratch was provisioned for, in `1..=4`.
+    pub ssaa_factor: u32
+/// Deterministic
+/// G-buffer at `width * ssaa_factor` x `height * ssaa_factor`.
     pub gbuffer: GBuffer
-/// Linear HDR shaded...
+/// Linear HDR shaded
+/// buffer at the same supersampled resolution.
     pub hdr: blood3d.render.post.HdrBuffer
+/// Box-resolved linear HDR at output resolution (used when `ssaa_factor > 1`).
+    pub base_hdr: blood3d.render.post.HdrBuffer
+/// Centre-sub-sampled linear depth at output resolution.
+    pub base_depth: Vec<f32>
+/// Centre-sub-sampled interleaved velocity at output resolution.
+    pub base_velocity: Vec<f32>
 /// Post-processed
 /// display-encoded...
     pub final_hdr: blood3d.render.post.HdrBuffer
@@ -145,14 +155,49 @@ pub struct RenderV2Scratch {
 }
 
 /// Allocates scratch
-/// `target`.
+/// `target` for `ssaa = 1`.
 pub fn RenderV2Scratch.new(target: blood3d.render.FrameTarget)
     -> RenderV2Scratch fails { blood3d.render.RenderError } {
+    RenderV2Scratch.new_ssaa(target, 1u32)?
+}
+
+/// Allocates scratch for `target` at output size with a `ssaa` factor in `1..=4`.
+///
+/// The G-buffer and linear HDR shading buffer are sized
+/// `target.width * ssaa` x `target.height * ssaa`; the resolved HDR, depth and
+/// velocity planes plus the post composer stay at output resolution. Fails
+/// with `InvalidTarget` when `ssaa` or the scaled dimensions are out of range.
+pub fn RenderV2Scratch.new_ssaa(
+    target: blood3d.render.FrameTarget, ssaa: u32,
+) -> RenderV2Scratch fails { blood3d.render.RenderError } {
     let w = if target.validate() { target.width } else { 1u32 }
     let h = if target.validate() { target.height } else { 1u32 }
+    let s = ssaa.to_u64()
+    let rw = w.to_u64() * s
+    let rh = h.to_u64() * s
+    if ssaa < 1u32 || ssaa > 4u32
+        || rw > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64() {
+        fail blood3d.render.RenderError.InvalidTarget {
+            width: rw.to_u32()
+            height: rh.to_u32()
+            samples: 1u32
+        }
+    }
+    let hi_target = blood3d.render.FrameTarget {
+        width: rw.to_u32()
+        height: rh.to_u32()
+        ..target
+    }
+    let n = w.to_u64() * h.to_u64()
     RenderV2Scratch {
-        gbuffer: GBuffer.from_target(target)?
-        hdr: blood3d.render.post.HdrBuffer.new(w, h)
+        ssaa_factor: ssaa
+        gbuffer: GBuffer.from_target(hi_target)?
+        hdr: blood3d.render.post.HdrBuffer.new(rw.to_u32(), rh.to_u32())
+        base_hdr: if ssaa > 1u32 { blood3d.render.post.HdrBuffer.new(w, h) }
+                  else { blood3d.render.post.HdrBuffer.new(1u32, 1u32) }
+        base_depth: if ssaa > 1u32 { Vec.filled(n, 0.0f32) } else { Vec.new<f32>() }
+        base_velocity: if ssaa > 1u32 { Vec.filled(n * 2u64, 0.0f32) } else { Vec.new<f32>() }
         final_hdr: blood3d.render.post.HdrBuffer.new(w, h)
         post: blood3d.render.post.EffectComposerV2.new(target)
         lights: LightAccumulator.new()
@@ -904,10 +949,22 @@ priv fn render_v2_core(
     stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
     let stats = stats0
     if options.backend > 1u32 || !options.validate() { return stats }
-    let (cap, post) = v2_effective_config(options)
+    let s = options.ssaa
+    if s < 1u32 || s > 4u32 || scratch.ssaa_factor != s { return stats }
     let w = fb.width()
     let h = fb.height()
-    let viewport = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(w, h))
+    let rw64 = w.to_u64() * s.to_u64()
+    let rh64 = h.to_u64() * s.to_u64()
+    if rw64 > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh64 > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64() { return stats }
+    let rw = rw64.to_u32()
+    let rh = rh64.to_u32()
+    if scratch.gbuffer.width() != rw || scratch.gbuffer.height() != rh
+        || scratch.hdr.width != rw || scratch.hdr.height != rh {
+        return stats
+    }
+    let (cap, post) = v2_effective_config(options)
+    let viewport = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(rw, rh))
     let gstats = v2_geometry_pass(mut scratch, list, scene, geometries, materials,
         textures, camera, viewport, deform, SceneStats.new())
     stats.draws = gstats.draws
@@ -926,29 +983,50 @@ priv fn render_v2_core(
     hdr_clear(mut scratch.hdr, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
     let shaded = match plan {
         .None => shade_region_v2(mut scratch.hdr, scratch.gbuffer,
-            0u32, w - 1u32, 0u32, h - 1u32, list, materials, camera, inv_vp,
+            0u32, rw - 1u32, 0u32, rh - 1u32, list, materials, camera, inv_vp,
             lighting, cap, env, settings, shadow_map, use_csm, csm_setup,
             map0, map1, map2, map3, mut scratch.lights, stats)
         .Some(p) => {
-            let grid = cluster_tile_count(w, h, CLUSTER_TILE_SIZE)
+            let grid = cluster_tile_count(rw, rh, CLUSTER_TILE_SIZE)
             let total = p.total()
             let t = 0u64
-            let s = stats
+            let acc = stats
             while t < total {
                 let tx = (t % grid[0u64].to_u64()).to_u32()
                 let ty = (t / grid[0u64].to_u64()).to_u32()
-                let r = cluster_tile_rect(tx, ty, w, h, CLUSTER_TILE_SIZE)
-                s = shade_region_v2(mut scratch.hdr, scratch.gbuffer,
+                let r = cluster_tile_rect(tx, ty, rw, rh, CLUSTER_TILE_SIZE)
+                acc = shade_region_v2(mut scratch.hdr, scratch.gbuffer,
                     r[0u64], r[1u64], r[2u64], r[3u64], list, materials,
                     camera, inv_vp, lighting, cap, env, settings, shadow_map,
                     use_csm, csm_setup, map0, map1, map2, map3,
-                    mut scratch.lights, s)
+                    mut scratch.lights, acc)
                 t += 1u64
             }
-            s
+            acc
         }
     }
-    if options.quality == blood3d.render.QualityPreset.Draft
+    // SSAA resolves linear HDR *before* post and the color pipeline: box
+    // averaging happens in scene-linear space, auxiliary planes keep a crisp
+    // centre sub-sample, and tonemap/sRGB run exactly once at output size.
+    let ss = Supersample.new(s)
+    if s > 1u32 {
+        let ok_hdr = supersample_resolve_hdr(scratch.hdr, ss, mut scratch.base_hdr)
+        let ok_depth = supersample_resolve_aux(gbuffer_depth_data(scratch.gbuffer),
+            rw, rh, 1u32, ss, mut scratch.base_depth.view_of_mut())
+        let ok_vel = supersample_resolve_aux(gbuffer_velocity_data(scratch.gbuffer),
+            rw, rh, 2u32, ss, mut scratch.base_velocity.view_of_mut())
+        if !ok_hdr || !ok_depth || !ok_vel { return shaded }
+        if options.quality == blood3d.render.QualityPreset.Draft
+            || blood3d.render.post.post_settings_is_off(post) {
+            blood3d.render.post.apply_color_pipeline(scratch.base_hdr,
+                mut scratch.final_hdr, options.color)
+        } else {
+            let _ = blood3d.render.post.execute_post_stack(mut scratch.post,
+                scratch.base_hdr, mut scratch.final_hdr,
+                scratch.base_depth.view_of(), scratch.base_velocity.view_of(),
+                post, options.color, 0u64)
+        }
+    } else if options.quality == blood3d.render.QualityPreset.Draft
         || blood3d.render.post.post_settings_is_off(post) {
         blood3d.render.post.apply_color_pipeline(scratch.hdr,
             mut scratch.final_hdr, options.color)
@@ -960,7 +1038,7 @@ priv fn render_v2_core(
             post, options.color, 0u64)
     }
     encode_hdr_to_fb(scratch.final_hdr, mut fb)
-    shaded.samples = w * h
+    shaded.samples = rw * rh
     shaded
 }
 
@@ -1046,7 +1124,7 @@ pub fn render_scene_v2(
         velocity: true
         object_id: true
     }
-    let scratch = RenderV2Scratch.new(target)?
+    let scratch = RenderV2Scratch.new_ssaa(target, options.ssaa)?
     render_scene_v2_with_scratch(mut fb, list, scene, geometries, materials,
         textures, camera, lighting, options, env, .Some(shadow_map),
         mut scratch, stats0)

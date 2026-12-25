@@ -622,6 +622,68 @@ class V2ProtocolTests(unittest.TestCase):
             })
             film_path.write_text(json.dumps(film))
 
+    def test_ssaa_validation_override_recipe_and_verify(self):
+        proj = make_v2_project(self.ws)
+        val = tool_payload(self.c.tool("project_validate", {"project": str(proj)}))
+        self.assertEqual(val["settings_v2"]["ssaa"], 1)
+        base_recipe = val["recipe_hash"]
+        info = tool_payload(self.c.tool("engine_info"))
+        self.assertEqual(info["capabilities_v2"]["ssaa_range"], [1, 4])
+        self.assertIn("--ssaa", info["capabilities_v2"]["v2_cli_flags"])
+
+        film_path = proj / "film.json"
+        film = json.loads(film_path.read_text())
+        try:
+            film["ssaa"] = 2
+            film_path.write_text(json.dumps(film))
+            val2 = tool_payload(self.c.tool("project_validate", {"project": str(proj)}))
+            self.assertEqual(val2["settings_v2"]["ssaa"], 2)
+            self.assertNotEqual(base_recipe, val2["recipe_hash"])
+            for bad in (0, 5, True, 2.5, "2"):
+                test_film = dict(film)
+                test_film["ssaa"] = bad
+                film_path.write_text(json.dumps(test_film))
+                err = tool_error(self.c.tool("project_validate", {"project": str(proj)}))
+                self.assertEqual(err["code"], "VALIDATION_ERROR")
+                self.assertIn("ssaa", err["message"])
+            gpu_film = dict(film)
+            gpu_film["backend"] = "webgl2"
+            film_path.write_text(json.dumps(gpu_film))
+            err = tool_error(self.c.tool("project_validate", {"project": str(proj)}))
+            self.assertEqual(err["code"], "VALIDATION_ERROR")
+            self.assertIn("ssaa", err["message"])
+        finally:
+            film_path.write_text(json.dumps(film if film.get("ssaa") == 1 else {**film, "ssaa": 1}))
+
+        # Per-call overrides change the recipe and are recorded in the manifest.
+        base_preview = tool_payload(self.c.tool("preview_frame", {"project": str(proj), "frame": 0}))
+        ov = tool_payload(self.c.tool("preview_frame", {"project": str(proj), "frame": 0, "ssaa": 2}))
+        self.assertEqual(ov["ssaa"], 2)
+        self.assertFalse(ov["comparable"])
+        self.assertNotEqual(base_preview["recipe_hash"], ov["recipe_hash"])
+        err = tool_error(self.c.tool("preview_frame", {"project": str(proj), "frame": 0, "ssaa": 9}))
+        self.assertEqual(err["code"], "VALIDATION_ERROR")
+        self.assertIn("ssaa", err["message"])
+
+        farm = tool_payload(self.c.tool("render_farm", {
+            "project": str(proj), "start_frame": 0, "end_frame": 1, "ssaa": 2, "format": "mp4",
+        }))
+        self.assertEqual(farm["manifest"]["ssaa"], 2)
+        self.assertEqual(farm["manifest"]["manifest_v2"]["ssaa"], 2)
+        self.assertNotEqual(base_preview["recipe_hash"], farm["recipe_hash"])
+        mp = Path(farm["manifest_path"])
+        original = mp.read_text()
+        try:
+            tampered = json.loads(original)
+            tampered["ssaa"] = 1
+            mp.write_text(json.dumps(tampered))
+            err = tool_error(self.c.tool("verify_artifact", {"manifest": str(mp)}))
+            self.assertEqual(err["code"], "VERIFY_FAILED")
+            self.assertTrue(any(m["field"] == "ssaa" for m in err["mismatches"]))
+        finally:
+            mp.write_text(original)
+        self.assertEqual(tool_payload(self.c.tool("verify_artifact", {"manifest": str(mp)}))["ok"], True)
+
     def test_project_assets_and_confinement(self):
         proj = make_v2_project(self.ws)
         payload = tool_payload(self.c.tool("project_assets", {"project": str(proj)}))

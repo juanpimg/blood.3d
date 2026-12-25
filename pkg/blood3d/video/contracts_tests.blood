@@ -16,17 +16,21 @@ test "video v2: VideoSettingsV2.default and validate" {
     assert s.quality is .Draft
     assert s.backend is .CpuRaster
     assert s.samples_spp == 1u32
+    assert s.ssaa == 1u32
     assert s.post is .Neutral
     assert s.env == 0u32
     assert s.audio_asset == 0u32
     assert s.validate()
-    assert std.mem.size_of<VideoSettingsV2>() == 16
+    assert std.mem.size_of<VideoSettingsV2>() == 20
     assert !VideoSettingsV2 { samples_spp: 0u32, ..s }.validate()
     assert !VideoSettingsV2 { samples_spp: 1025u32, ..s }.validate()
+    assert !VideoSettingsV2 { ssaa: 0u32, ..s }.validate()
+    assert !VideoSettingsV2 { ssaa: 5u32, ..s }.validate()
     assert VideoSettingsV2 {
         quality: .Film
         backend: .WebGpu
         samples_spp: 256u32
+        ssaa: 4u32
         post: .Cinematic
         env: 3u32
         audio_asset: 7u32
@@ -46,7 +50,7 @@ test "video v2: FrameCtxV2 helpers are pure and stable" {
     assert ctx.frame_time_s() == 12.5
     assert ctx.frame_time_s() == ctx.frame_time_s()
     assert FrameCtxV2.frame_time_s(ctx) == ctx.time_s
-    assert std.mem.size_of<FrameCtxV2>() == 48
+    assert std.mem.size_of<FrameCtxV2>() == 56
 }
 
 test "video v2: contract stubs do not touch assets or I/O" {

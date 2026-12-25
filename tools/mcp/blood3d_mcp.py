@@ -114,18 +114,20 @@ LEVEL_BY_BACKEND = {
 DEFAULT_SPP_BY_QUALITY = {"draft": 1, "preview": 16, "final": 256, "film": 512}
 GPU_TOLERANCES = {"psnr_db": 30.0, "ssim": 0.95, "lit_pixels_fraction": 0.15}
 V2_OPTIONAL_FILM_KEYS = (
-    "quality", "backend", "post", "samples_spp", "environment",
+    "quality", "backend", "post", "samples_spp", "ssaa", "environment",
     "assets", "overlays", "audio", "exr", "audio_out", "render_steps",
 )
 V2_ONLY_FILM_KEYS = (
-    "quality", "backend", "post", "samples_spp", "environment",
+    "quality", "backend", "post", "samples_spp", "ssaa", "environment",
     "overlays", "audio", "exr", "audio_out", "render_steps",
 )
 V2_CLI_FLAGS = (
     "--film", "--out", "--raw", "--stats", "--frame", "--time-s",
     "--width", "--height", "--seed",
-    "--exr-out", "--audio-out", "--manifest-out",
+    "--exr-out", "--audio-out", "--manifest-out", "--ssaa",
 )
+SSAA_MIN = 1
+SSAA_MAX = 4
 ASSET_KINDS = ("gltf", "glb", "texture", "environment", "audio", "font", "data")
 OVERLAY_KINDS = ("text", "title", "subtitle", "letterbox", "rect", "circle", "image", "fade")
 BINARY_TEMPLATE_SUFFIXES = frozenset({".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".wav", ".exr", ".ktx2", ".hdr", ".otf", ".ttf"})
@@ -154,6 +156,7 @@ A video project directory contains `film.json`, `scene.blood` and
   "backend": "cpu_raster|cpu_pt|webgl2|webgpu",
   "post": "neutral|cinematic|neon|night",
   "samples_spp": "integer in [1, 1024]",
+  "ssaa": "integer in [1, 4] (CPU backends only, default 1)",
   "environment": "procedural preset name or relative asset path",
   "overlays": [{"kind": "title|subtitle|text|letterbox|rect|circle|image|fade", ...}],
   "audio": {"path": "relative WAV path", "gain": 1.0, "start_s": 0.0} | "relative WAV path",
@@ -168,7 +171,7 @@ Invariants:
   (no absolute paths, no `..`, no symlinks escaping the project)
 - frame_index i has time_s = i / fps (fixed timestep, no wall clock)
 - `comparable: true` in previews requires a bit-exact backend and matching
-  resolution, quality, backend, spp and post relative to the final render
+  resolution, quality, backend, spp, ssaa and post relative to the final render
 - determinism policy: scene.blood may only `provide { std.sys.Host }`; any
   `std.sys.*` capability other than that provision, `std.os`, `std.time`,
   `std.perf`, `std.net`, `std.http`, real clocks, randomness or network symbols
@@ -644,6 +647,8 @@ def capabilities_v2() -> dict[str, Any]:
         "audio_formats": ["wav", "aac", "pcm_s16le"],
         "video_formats": ["mp4", "webm"],
         "default_samples_spp": dict(DEFAULT_SPP_BY_QUALITY),
+        "default_ssaa": 1,
+        "ssaa_range": [SSAA_MIN, SSAA_MAX],
         "v2_cli_flags": list(V2_CLI_FLAGS),
         "v2_film_keys": list(V2_OPTIONAL_FILM_KEYS),
         "determinism_levels": {
@@ -897,6 +902,11 @@ def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
     spp = film.get("samples_spp", DEFAULT_SPP_BY_QUALITY[quality])
     if type(spp) is not int or not (1 <= spp <= 1024):
         raise McpError("VALIDATION_ERROR", "`samples_spp` must be an integer in [1, 1024]")
+    ssaa = film.get("ssaa", 1)
+    if type(ssaa) is not int or not (SSAA_MIN <= ssaa <= SSAA_MAX):
+        raise McpError("VALIDATION_ERROR", "`ssaa` must be an integer in [1, 4]")
+    if ssaa > 1 and backend in GPU_BACKENDS:
+        raise McpError("VALIDATION_ERROR", "`ssaa` > 1 is only supported on CPU backends")
     if "environment" in film:
         env = film["environment"]
         if not isinstance(env, str) or not env.strip():
@@ -925,6 +935,7 @@ def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
         "backend": backend,
         "post": post,
         "samples_spp": spp,
+        "ssaa": ssaa,
         "policy": policy_for_backend(backend)["level"],
         "determinism_level": "offline-film" if quality == "film" else policy_for_backend(backend)["level"],
     }
@@ -946,6 +957,11 @@ def resolve_overrides(args: dict[str, Any]) -> dict[str, Any]:
         if type(spp) is not int or not (1 <= spp <= 1024):
             raise McpError("VALIDATION_ERROR", "`spp` must be an integer in [1, 1024]")
         out["samples_spp"] = spp
+    if "ssaa" in args and args["ssaa"] is not None:
+        ssaa = args["ssaa"]
+        if type(ssaa) is not int or not (SSAA_MIN <= ssaa <= SSAA_MAX):
+            raise McpError("VALIDATION_ERROR", "`ssaa` must be an integer in [1, 4]")
+        out["ssaa"] = ssaa
     if "post" in args and args["post"] is not None:
         if args["post"] not in POST_PRESETS:
             raise McpError("VALIDATION_ERROR", f"`post` must be one of {', '.join(POST_PRESETS)}")
@@ -1537,6 +1553,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "width": film["width"],
             "height": film["height"],
@@ -1625,9 +1642,9 @@ class Server:
         needed and the compiled binary contract stays unchanged.
         """
         base_settings = validate_v2_settings(json.loads((project / "film.json").read_text(encoding="utf-8")), project)
-        if all(film.get(k) == base_settings.get(k) for k in ("quality", "backend", "samples_spp", "post")):
+        if all(film.get(k) == base_settings.get(k) for k in ("quality", "backend", "samples_spp", "ssaa", "post")):
             return project
-        sig = sha256_bytes(canonical_json({k: settings[k] for k in ("quality", "backend", "samples_spp", "post")}).encode())
+        sig = sha256_bytes(canonical_json({k: settings[k] for k in ("quality", "backend", "samples_spp", "ssaa", "post")}).encode())
         derived = cache / "render_config" / sig[:16]
         if derived.is_dir() and (derived / "film.json").is_file():
             return derived
@@ -1851,6 +1868,8 @@ class Server:
         if manifest_out_path is not None and v2_flags:
             manifest_out_path.parent.mkdir(parents=True, exist_ok=True)
             cmd.extend(["--manifest-out", str(manifest_out_path)])
+        if v2_flags and film and film.get("ssaa") is not None:
+            cmd.extend(["--ssaa", str(int(film["ssaa"]))])
         try:
             cp = subprocess.run(
                 cmd,
@@ -2195,6 +2214,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "policy": settings["policy"],
             "overrides": overrides,
@@ -2258,6 +2278,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "comparable": settings["backend"] in BIT_EXACT_BACKENDS and not overrides,
         }, [sheet_png]
@@ -2471,6 +2492,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "policy": policy["level"],
             "tolerance": policy["tolerance"],
@@ -2499,6 +2521,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "policy": policy["level"],
             "video_sha256": video_sha256,
@@ -2544,6 +2567,7 @@ class Server:
             "recipe_hash": manifest["recipe_hash"],
             "backend": manifest.get("backend"),
             "quality": manifest.get("quality"),
+            "ssaa": manifest.get("ssaa"),
             "policy": manifest.get("policy"),
             "streaming": manifest.get("streaming", False),
             "cached": cached,
@@ -2902,6 +2926,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "policy": policy["level"],
             "tolerance": policy["tolerance"],
@@ -2930,6 +2955,7 @@ class Server:
             "backend": settings["backend"],
             "quality": settings["quality"],
             "samples_spp": settings["samples_spp"],
+            "ssaa": settings["ssaa"],
             "post": settings["post"],
             "policy": policy["level"],
             "video_sha256": video_sha256,
@@ -3276,7 +3302,7 @@ class Server:
                 "selected_shots": manifest.get("selected_shots"),
             }
             settings = validate_v2_settings(film, project)
-            for key in ("quality", "backend", "samples_spp", "post"):
+            for key in ("quality", "backend", "samples_spp", "ssaa", "post"):
                 if key in manifest:
                     settings[key] = manifest[key]
                 if manifest_v2 and key in manifest_v2 and manifest_v2[key] != manifest.get(key):
@@ -3541,6 +3567,7 @@ class Server:
         quality = {"type": "string", "enum": list(QUALITIES), "description": "Render quality preset (default from film.json)"}
         backend = {"type": "string", "enum": list(BACKENDS), "description": "Render backend (default from film.json)"}
         spp = {"type": "integer", "description": "Samples per pixel override (1..1024)"}
+        ssaa = {"type": "integer", "description": "Supersampling factor per axis override (1..4, CPU backends only)", "minimum": SSAA_MIN, "maximum": SSAA_MAX}
         post = {"type": "string", "enum": list(POST_PRESETS), "description": "Post-processing preset (default from film.json)"}
         tools = [
             tool("engine_info", "Report engine, toolchain and ffmpeg versions, backend, guarantees, limits and capabilities_v2.", {}),
@@ -3557,6 +3584,7 @@ class Server:
                 "quality": quality,
                 "backend": backend,
                 "spp": spp,
+                "ssaa": ssaa,
                 "post": post,
             }, ["project"]),
             tool("preview_storyboard", "Render a contact sheet of timestamps using only stdlib PNG encoding.", {
@@ -3566,6 +3594,7 @@ class Server:
                 "quality": quality,
                 "backend": backend,
                 "spp": spp,
+                "ssaa": ssaa,
                 "post": post,
             }, ["project"]),
             tool("render_video", "Render frames, encode deterministically (MP4/WebM/PNG/EXR + optional WAV audio) and write a verifiable manifest.", {
@@ -3579,6 +3608,7 @@ class Server:
                 "quality": quality,
                 "backend": backend,
                 "spp": spp,
+                "ssaa": ssaa,
                 "post": post,
             }, ["project"]),
             tool("verify_artifact", "Verify frames, video, audio and manifest under the backend's determinism policy.", {
@@ -3607,6 +3637,7 @@ class Server:
                 "quality": quality,
                 "backend": backend,
                 "spp": spp,
+                "ssaa": ssaa,
                 "post": post,
             }, ["project"]),
         ]

@@ -91,6 +91,8 @@ pub struct FilmSpecV2 {
     pub post: PostPreset
     /// Muestras por píxel, en `1..=1024` (default según `quality`).
     pub samples_spp: u32
+    /// Factor de supersampling por eje, en `1..=4` (default 1).
+    pub ssaa: u32
     /// Nombre de preset de entorno o asset declarado (default vacío).
     pub environment: str
     /// Audio declarado: asset o síntesis (default `.None`).
@@ -103,13 +105,14 @@ pub struct FilmSpecV2 {
     pub audio_out: str
 }
 
-/// Defaults v1: Draft, CPU raster, Neutral, 1 spp, sin assets ni overlays.
+/// Defaults v1: Draft, CPU raster, Neutral, 1 spp, 1x SSAA, sin assets ni overlays.
 pub fn FilmSpecV2.default() -> FilmSpecV2 {
     FilmSpecV2 {
         quality: .Draft
         backend: .CpuRaster
         post: .Neutral
         samples_spp: 1u32
+        ssaa: 1u32
         environment: ""
         audio: .None
         overlays: Vec.new<OverlaySpec>()
@@ -152,6 +155,13 @@ pub fn decode_film_v2(text: str) -> FilmSpecV2 fails { std.json.Bad, PlanErrorV2
         }
         .None => blood3d.render.QualityPreset.spp(q)
     }
+    let ssaa = match c.opt_u64("ssaa")? {
+        .Some(n) => {
+            if n < 1u64 || n > 4u64 { fail .BadSettings }
+            n.to_u32()
+        }
+        .None => 1u32
+    }
     let environment = c.opt_str("environment")?.unwrap_or("")
     let audio_out = c.opt_str("audio_out")?.unwrap_or("")
     let exr = c.opt_bool("exr")?.unwrap_or(false)
@@ -162,6 +172,7 @@ pub fn decode_film_v2(text: str) -> FilmSpecV2 fails { std.json.Bad, PlanErrorV2
         backend: b
         post: p
         samples_spp: spp
+        ssaa: ssaa
         environment: environment
         audio: audio
         overlays: overlays
@@ -249,6 +260,8 @@ pub struct VideoJobV2 {
     pub audio_out: Option<str>
     /// Ruta opcional del manifiesto determinista (`--manifest-out`).
     pub manifest_out: Option<str>
+    /// Override de `--ssaa` (entero 1..=4; validado en `resolve_plan_v2`).
+    pub ssaa: Option<u64>
 }
 
 /// Argumentos v2 vacíos (fallback en caso de parseo fallido).
@@ -258,10 +271,11 @@ pub fn VideoJobV2.default() -> VideoJobV2 {
         exr_out: .None
         audio_out: .None
         manifest_out: .None
+        ssaa: .None
     }
 }
 
-/// Parsea CLI v1 + `--exr-out`, `--audio-out`, `--manifest-out`.
+/// Parsea CLI v1 + `--exr-out`, `--audio-out`, `--manifest-out`, `--ssaa`.
 ///
 /// Las flags v1 se delegan a `parse_args` sin cambios para conservar la
 /// compatibilidad byte a byte con `run` v1 y `tools/mcp`.
@@ -279,6 +293,18 @@ pub fn parse_args_v2(args: [str]) -> VideoJobV2 fails { JobError } {
             job.audio_out = .Some(v.clone())
         } else if a == "--manifest-out" {
             job.manifest_out = .Some(v.clone())
+        } else if a == "--ssaa" {
+            let parsed: Result<u64, u8> = try {
+                .Ok(std.num.parse_u64(v)?)
+            } catch {
+                std.Overflow => .Err(1u8)
+                _ => .Err(1u8)
+            }
+            let n = match parsed {
+                .Ok(x) => x
+                .Err(_) => fail .BadArg
+            }
+            job.ssaa = .Some(n)
         } else {
             v1.push(a.clone())
             v1.push(v.clone())
@@ -325,28 +351,37 @@ pub fn resolve_plan_v2(
 ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 } {
     let base = resolve_frame(film, args.base)?
     if v2.samples_spp == 0u32 || v2.samples_spp > 1024u32 { fail .BadSettings }
-    let options = quality_to_options(v2.quality)
+    let ssaa = match args.ssaa {
+        .Some(n) => n
+        .None => v2.ssaa.to_u64()
+    }
+    if ssaa < 1u64 || ssaa > 4u64 { fail .BadSettings }
+    let effective = FilmSpecV2 { ssaa: ssaa.to_u32(), ..v2.clone() }
+    let options = quality_to_options(effective.quality)
+    let options = blood3d.render.RenderOptionsV2 { ssaa: effective.ssaa, ..options }
     let base_post = options.post
-    let post = post_preset_to_settings(v2.post, mut base_post)
-    let color = color_pipeline_for_post(v2.post)
+    let post = post_preset_to_settings(effective.post, mut base_post)
+    let color = color_pipeline_for_post(effective.post)
     if !options.validate() || !post.validate() || !color.validate() { fail .BadSettings }
     let settings = VideoSettingsV2 {
-        quality: v2.quality
-        backend: v2.backend
-        samples_spp: v2.samples_spp
-        post: v2.post
+        quality: effective.quality
+        backend: effective.backend
+        samples_spp: effective.samples_spp
+        ssaa: effective.ssaa
+        post: effective.post
         env: 0u32
         audio_asset: 0u32
     }
     if !settings.validate() { fail .BadSettings }
-    let hdr = v2.backend != .CpuRaster || v2.quality != .Draft || v2.post != .Neutral
-        || v2.samples_spp != 1u32 || v2.exr
+    let hdr = effective.backend != .CpuRaster || effective.quality != .Draft
+        || effective.post != .Neutral || effective.samples_spp != 1u32
+        || effective.ssaa != 1u32 || effective.exr
     let format = if hdr { blood3d.render.TargetFormat.Rgba16Float }
                  else { blood3d.render.TargetFormat.Rgba8 }
     VideoPlanV2 {
         base: base
         film: film.clone()
-        v2: v2.clone()
+        v2: effective.clone()
         settings: settings
         options: options
         post: post
@@ -365,6 +400,7 @@ pub fn resolve_plan_v2(
 pub fn plan_is_v1_compatible(plan: VideoPlanV2) -> bool {
     plan.v2.quality == .Draft && plan.v2.backend == .CpuRaster
         && plan.v2.post == .Neutral && plan.v2.samples_spp == 1u32
+        && plan.v2.ssaa == 1u32
         && !plan.v2.exr && plan.target.format == .Rgba8
 }
 
@@ -548,6 +584,8 @@ pub struct ManifestV2 {
     pub post: str
     /// Muestras por píxel efectivas.
     pub samples_spp: u32
+    /// Factor de supersampling por eje (`1..=4`).
+    pub ssaa: u32
     /// Assets declarados y sus hashes BLAKE3, en orden de declaración.
     pub asset_hashes: Vec<AssetHash>
     /// SHA-256 del WAV generado (o cadena vacía si no hay audio).
@@ -575,6 +613,7 @@ pub fn manifest_v2_json(
     inputs.push("backend:${plan.v2.backend.name()}")
     inputs.push("post:${post_preset_name(plan.v2.post)}")
     inputs.push("samples_spp:${plan.v2.samples_spp}")
+    inputs.push("ssaa:${plan.v2.ssaa}")
     inputs.push("seed:${plan.base.seed}")
     inputs.push("frame:${plan.base.frame_index}")
     inputs.push("size:${plan.base.width}x${plan.base.height}")
@@ -583,6 +622,7 @@ pub fn manifest_v2_json(
         backend: plan.v2.backend.name()
         post: post_preset_name(plan.v2.post)
         samples_spp: plan.v2.samples_spp
+        ssaa: plan.v2.ssaa
         asset_hashes: plan.asset_hashes.clone()
         audio_sha256: audio_sha256.clone()
         exr_sha256: exr_sha256.clone()
@@ -904,13 +944,25 @@ pub fn execute_v2_session(
             _ => return ERR_BACKEND
         }
     }
+    let ssaa = plan0.v2.ssaa
+    let out_w = plan0.base.width
+    let out_h = plan0.base.height
+    let rw = out_w.to_u64() * ssaa.to_u64()
+    let rh = out_h.to_u64() * ssaa.to_u64()
+    if rw > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || rh > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64()
+        || (ssaa > 1u32 && !plan0.v2.backend.is_bit_exact()) {
+        return ERR_LIMIT
+    }
+    let render_w = rw.to_u32()
+    let render_h = rh.to_u32()
     let created: Result<blood3d.render.cpu.Framebuffer, blood3d.render.RenderError> =
-        try blood3d.render.cpu.Framebuffer.new(plan0.base.width, plan0.base.height)
+        try blood3d.render.cpu.Framebuffer.new(render_w, render_h)
     let fb = match created {
         .Ok(v) => v
         .Err(_) => return ERR_RENDER
     }
-    let hdr = blood3d.render.post.HdrBuffer.new(plan0.base.width, plan0.base.height)
+    let hdr = blood3d.render.post.HdrBuffer.new(render_w, render_h)
     let asset_index = 0u32
     let i = 0u64
     while i < film.assets.len() {
@@ -922,8 +974,8 @@ pub fn execute_v2_session(
         i += 1u64
     }
     let ctx_v2 = FrameCtxV2 {
-        width: plan0.base.width
-        height: plan0.base.height
+        width: render_w
+        height: render_h
         time_s: plan0.base.time_s
         frame_index: plan0.base.frame_index
         seed: plan0.base.seed
@@ -939,6 +991,31 @@ pub fn execute_v2_session(
     }
     let rc = frame(frame_time, mut ctx)
     if rc != 0u8 { return rc }
+    // Harness-level SSAA: the scene callback rendered at ssaa x output size
+    // using its own resolution-independent camera and pipeline. Resolve the
+    // per-sample plane to output size *before* the harness post/color stack so
+    // tonemap and sRGB encoding happen exactly once. When the scene filled the
+    // linear HDR plane, resolve in linear space; otherwise resolve its RGBA8
+    // plane (already display-ready per the scene's own ColorPipeline).
+    if ssaa > 1u32 {
+        let sup = blood3d.render.cpu.Supersample.new(ssaa)
+        let low_created: Result<blood3d.render.cpu.Framebuffer, blood3d.render.RenderError> =
+            try blood3d.render.cpu.Framebuffer.new(out_w, out_h)
+        let low_fb = match low_created {
+            .Ok(v) => v
+            .Err(_) => return ERR_RENDER
+        }
+        if hdr_has_data(ctx.hdr) {
+            let low_hdr = blood3d.render.post.HdrBuffer.new(out_w, out_h)
+            if !blood3d.render.cpu.supersample_resolve_hdr(ctx.hdr, sup, mut low_hdr) {
+                return ERR_RENDER
+            }
+            ctx.hdr = low_hdr
+        } else if !blood3d.render.cpu.supersample_resolve(ctx.fb, sup, mut low_fb) {
+            return ERR_RENDER
+        }
+        ctx.fb = low_fb
+    }
     let plan = ctx.plan.clone()
     let exr_requested = match args.exr_out {
         .Some(_) => true
