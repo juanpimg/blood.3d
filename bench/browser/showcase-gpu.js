@@ -11,11 +11,15 @@ import { installPbr, attachGpuTimer, PBR_LAYOUT, GLSL_PBR_VS, GLSL_PBR_FS }
   from './gl-host-bench.js';
 import { createWgpuHost } from './wgpu-host.js';
 
+import { drawSdfText } from './sdf-font.js';
+
 const QS = new URLSearchParams(location.search);
 const BACKEND = QS.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2';
 const TOKEN = QS.get('token') || 'showcase';
-const EXPOSURE_SCALE = Number(QS.get('exposure') || 1.0);
-const WGPU_EXPOSURE_SCALE = Number(QS.get('wgpu_exposure') || 1.0);
+// Calibrated against the CPU raster reference for the current showcase scene.
+const EXPOSURE_SCALE = 0.45;
+const WGPU_EXPOSURE_SCALE = 2.6;
+const SPEC_BOOST = 2.0;
 const canvas = document.getElementById('c');
 let contextLost = null;
 let currentJob = null;
@@ -435,11 +439,93 @@ const faceDir = (face, u, v) => {
     : face === 4 ? [u, -v, 1] : [-u, -v, -1];
   return norm3(d);
 };
-// Mirrors blood3d.render.cpu.equirect_to_cube(..., 32) with the scene's x0.075 gain.
+// Mirrors blood3d.render.cpu.equirect_to_cube(..., 32) + prefilter_ggx_cube(3,16)
+// + SH9 cosine diffuse; mip chain 128..4 for GLSL/WGSL split-sum IBL.
+const Y_SH = [0.282095, 0.488603, 0.488603, 0.488603,
+              1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
+const shEval = (sh, d) => {
+  const [x, y, z] = d;
+  const B = [Y_SH[0], Y_SH[1] * y, Y_SH[2] * z, Y_SH[3] * x,
+             Y_SH[4] * x * y, Y_SH[5] * y * z,
+             Y_SH[6] * (3 * z * z - 1), Y_SH[7] * x * z,
+             Y_SH[8] * (x * x - y * y)];
+  const out = [0, 0, 0];
+  for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++)
+    out[c] += sh[k * 3 + c] * B[k];
+  return out;
+};
+function cubeSampleNearest(faces, size, dir) {
+  const [dx, dy, dz] = dir;
+  const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
+  let face = 0, uc = 0, vc = 0, ma = 1;
+  if (ax >= ay && ax >= az) {
+    ma = ax;
+    if (dx >= 0) { face = 0; uc = -dz; vc = -dy; }
+    else { face = 1; uc = dz; vc = -dy; }
+  } else if (ay >= ax && ay >= az) {
+    ma = ay;
+    if (dy >= 0) { face = 2; uc = dx; vc = dz; }
+    else { face = 3; uc = dx; vc = -dz; }
+  } else {
+    ma = az;
+    if (dz >= 0) { face = 4; uc = dx; vc = -dy; }
+    else { face = 5; uc = -dx; vc = -dy; }
+  }
+  const inv = ma > 0 ? 0.5 / ma : 0;
+  const u = clamp(uc * inv + 0.5, 0, 1), v = clamp(vc * inv + 0.5, 0, 1);
+  const tx = Math.min(size - 1, Math.floor(u * (size - 1) + 0.5));
+  const ty = Math.min(size - 1, Math.floor(v * (size - 1) + 0.5));
+  const i = (ty * size + tx) * 4;
+  return [faces[face][i], faces[face][i + 1], faces[face][i + 2]];
+}
+function basisIbl(n) {
+  const up = Math.abs(n[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
+  const t = norm3(cross3(up, n));
+  const b = cross3(n, t);
+  return [t, b];
+}
+function radicalInverse2(k) {
+  let bits = k, weight = 0.5, out = 0;
+  while (bits > 0) { if (bits & 1) out += weight; bits >>= 1; weight *= 0.5; }
+  return out;
+}
+function prefilterLevel(srcFaces, srcSize, rough, size, samples = 16) {
+  const alpha = rough * rough, a2 = alpha * alpha;
+  const faces = [];
+  for (let f = 0; f < 6; f++) {
+    const out = new Float32Array(size * size * 4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size * 2 - 1, v = (y + 0.5) / size * 2 - 1;
+      const r = faceDir(f, u, v);
+      const [t, b] = basisIbl(r);
+      let acc0 = 0, acc1 = 0, acc2 = 0, wsum = 0;
+      for (let k = 0; k < samples; k++) {
+        const hu = (k + 0.5) / samples, hv = radicalInverse2(k);
+        const phi = 2 * Math.PI * hu;
+        const denom = 1 + (a2 - 1) * hv;
+        const ct = Math.sqrt(clamp((1 - hv) / denom, 0, 1));
+        const st = Math.sqrt(Math.max(0, 1 - ct * ct));
+        const cp = Math.cos(phi), sp = Math.sin(phi);
+        const h = norm3([t[0] * st * cp + b[0] * st * sp + r[0] * ct,
+                         t[1] * st * cp + b[1] * st * sp + r[1] * ct,
+                         t[2] * st * cp + b[2] * st * sp + r[2] * ct]);
+        const voh = dot3(r, h);
+        const ld = norm3([2 * voh * h[0] - r[0], 2 * voh * h[1] - r[1], 2 * voh * h[2] - r[2]]);
+        const w = clamp(dot3(r, ld), 0, 1);
+        const c = cubeSampleNearest(srcFaces, srcSize, ld);
+        acc0 += c[0] * w; acc1 += c[1] * w; acc2 += c[2] * w; wsum += w;
+      }
+      const inv = wsum > 0 ? 1 / wsum : 0, o = (y * size + x) * 4;
+      out[o] = acc0 * inv; out[o + 1] = acc1 * inv; out[o + 2] = acc2 * inv; out[o + 3] = 1;
+    }
+    faces.push(out);
+  }
+  return faces;
+}
 function hdrCubeLevels(hdrBytes, gain = 0.075) {
   const hdr = decodeHdrRgbe(hdrBytes);
   const W = hdr.width, H = hdr.height, px = hdr.pixels, S = 32;
-  let faces = [];
+  const base = [];
   for (let f = 0; f < 6; f++) {
     const data = new Float32Array(S * S * 4);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
@@ -453,30 +539,53 @@ function hdrCubeLevels(hdrBytes, gain = 0.075) {
       data[o] = px[so] * gain; data[o + 1] = px[so + 1] * gain;
       data[o + 2] = px[so + 2] * gain; data[o + 3] = 1;
     }
-    faces.push(data);
+    base.push(data);
   }
-  const levels = [];
-  let sz = S;
-  for (let level = 0; level < 6; level++) {
-    levels.push({ size: sz, faces });
-    if (level === 5) break;
-    const N = sz >> 1, next = [];
-    for (let f = 0; f < 6; f++) {
-      const src = faces[f], out = new Float32Array(N * N * 4);
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 4; c++) {
-        const a = (y * 2 * sz + x * 2) * 4 + c;
-        out[(y * N + x) * 4 + c] = (src[a] + src[a + 4] + src[a + sz * 4] + src[a + sz * 4 + 4]) * 0.25;
-      }
-      next.push(out);
+  // Level 0: 128x128 nearest-expansion of the CPU's 32x32 base cube.
+  const lvl0 = [];
+  for (let f = 0; f < 6; f++) {
+    const out = new Float32Array(128 * 128 * 4);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+      const si = ((y >> 2) * S + (x >> 2)) * 4, o = (y * 128 + x) * 4;
+      out.set(base[f].subarray(si, si + 4), o);
     }
-    faces = next; sz = N;
+    lvl0.push(out);
+  }
+  const sh = sh9FromCube(base, S);
+  const roughByLod = [0, 0.14, 0.28, 0.44, 0.62];
+  const sizes = [128, 64, 32, 16, 8, 4, 2, 1];
+  // Specular mips are boosted to compensate for the production shaders' box
+  // radiance approximation vs the CPU's GGX-prefiltered specular IBL.
+  const boost = (faces) => {
+    for (const f of faces) for (let i = 0; i < f.length; i += 4)
+      for (let c = 0; c < 3; c++) f[i + c] *= SPEC_BOOST;
+    return faces;
+  };
+  const levels = [{ size: 128, faces: boost(lvl0) }];
+  for (let lod = 1; lod <= 4; lod++)
+    levels.push({ size: sizes[lod],
+      faces: boost(prefilterLevel(base, S, roughByLod[lod], sizes[lod], 16)) });
+  // Levels 5..7: directional cosine-convolved SH9 diffuse radiance.
+  // Full chain down to 1x1 keeps WebGL2/WebGPU cube textures complete.
+  for (let lod = 5; lod < sizes.length; lod++) {
+    const S5 = sizes[lod], diffFaces = [];
+    for (let f = 0; f < 6; f++) {
+      const out = new Float32Array(S5 * S5 * 4);
+      for (let y = 0; y < S5; y++) for (let x = 0; x < S5; x++) {
+        const u = (x + 0.5) / S5 * 2 - 1, v = (y + 0.5) / S5 * 2 - 1;
+        const c = shEval(sh, faceDir(f, u, v)), o = (y * S5 + x) * 4;
+        out[o] = Math.max(0, c[0]); out[o + 1] = Math.max(0, c[1]);
+        out[o + 2] = Math.max(0, c[2]); out[o + 3] = 1;
+      }
+      diffFaces.push(out);
+    }
+    levels.push({ size: S5, faces: diffFaces });
   }
   return levels;
 }
 function sh9FromCube(face, size) {
   const sh = new Float32Array(27);
-  const Y = [0.282095, 0.488603, 0.488603, 0.488603,
-             1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
+  const Y = Y_SH;
   let wsum = 0;
   for (let f = 0; f < 6; f++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = (x + 0.5) / size * 2 - 1, v = (y + 0.5) / size * 2 - 1;
@@ -492,14 +601,44 @@ function sh9FromCube(face, size) {
   for (let k = 0; k < 27; k++) sh[k] *= 4 * Math.PI / wsum;
   return sh;
 }
-function brdfLutData(n = 16) {
+// Exact port of blood3d.render.cpu.ggx_brdf_lut(16,16), transposed so the GPU
+// shaders' textureLod(lut, vec2(rough, ndv)) reads lut[rough, ndv].
+function brdfLutData(n = 16, samples = 16) {
   const d = new Uint8Array(n * n * 4);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const rough = (x + 0.5) / n, ndv = (y + 0.5) / n;
-    const a = Math.max(rough * rough, 0.002), i = (y * n + x) * 4;
-    d[i] = Math.round(clamp(1 - 1.36 * a / (a + 0.25) + 0.04 / Math.max(a + 0.1, 0.1), 0, 1) * 255);
-    d[i + 1] = Math.round(clamp(0.22 * a + 0.04, 0, 1) * 255);
-    d[i + 2] = 0; d[i + 3] = 255;
+  for (let iy = 0; iy < n; iy++) {
+    const rough = (iy + 0.5) / n;
+    const alpha = rough * rough, a2 = alpha * alpha;
+    for (let ix = 0; ix < n; ix++) {
+      const ndv = (ix + 0.5) / n;
+      const v = [Math.sqrt(Math.max(0, 1 - ndv * ndv)), 0, ndv];
+      let a0 = 0, a1 = 0;
+      for (let k = 0; k < samples; k++) {
+        let bits = k, hv = 0, weight = 0.5;
+        while (bits > 0) { if (bits & 1) hv += weight; bits >>= 1; weight *= 0.5; }
+        const hu = (k + 0.5) / samples;
+        const phi = 2 * Math.PI * hu;
+        const denom = 1 + (a2 - 1) * hv;
+        const ct = Math.sqrt(clamp((1 - hv) / denom, 0, 1));
+        const st = Math.sqrt(Math.max(0, 1 - ct * ct));
+        const h = norm3([st * Math.cos(phi), st * Math.sin(phi), ct]);
+        const voh = clamp(dot3(v, h), 0, 1);
+        const l = [2 * voh * h[0] - v[0], 2 * voh * h[1] - v[1], 2 * voh * h[2] - v[2]];
+        const ndl = Math.max(0, l[2]), ndh = h[2] > 1e-4 ? h[2] : 0;
+        if (ndl > 0 && ndh > 0) {
+          const l2 = ndl * ndl, v2 = ndv * ndv;
+          const den = ndl * Math.sqrt(v2 * (1 - a2) + a2) + ndv * Math.sqrt(l2 * (1 - a2) + a2);
+          const vis = 0.5 / den;
+          const f5 = 1 - voh, f5_2 = f5 * f5, f5_5 = f5_2 * f5_2 * f5;
+          const contrib = 4 * vis * ndl * voh / ndh;
+          a0 += (1 - f5_5) * contrib;
+          a1 += f5_5 * contrib;
+        }
+      }
+      const i = (iy * n + ix) * 4;
+      d[i] = Math.round(clamp(a0 / samples, 0, 1) * 255);
+      d[i + 1] = Math.round(clamp(a1 / samples, 0, 1) * 255);
+      d[i + 2] = 0; d[i + 3] = 255;
+    }
   }
   return d;
 }
@@ -530,44 +669,93 @@ function rgba8ToFloat(data) {
 // ---------------------------------------------------------------------------
 // Procedural set maps, backdrop and glTF material assembly
 // ---------------------------------------------------------------------------
-const hash1 = (n) => {
-  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
-  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
-  return ((x ^ (x >>> 16)) >>> 0) / 4294967295;
-};
-const srgbToLinearByte = (b) => {
-  const c = b / 255;
-  return Math.round(255 * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
-};
+const SRGB_TO_LINEAR = new Uint8Array(256);
+for (let i = 0; i < 256; i++) {
+  const c = i / 255;
+  SRGB_TO_LINEAR[i] = Math.round(255 * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+}
+const srgbToLinearByte = (b) => SRGB_TO_LINEAR[b];
 const srgbToLinearRgba = (data) => {
-  const lut = new Uint8Array(256);
-  for (let i = 0; i < 256; i++) lut[i] = srgbToLinearByte(i);
   const out = new Uint8Array(data.length);
   for (let i = 0; i < data.length; i += 4) {
-    out[i] = lut[data[i]]; out[i + 1] = lut[data[i + 1]];
-    out[i + 2] = lut[data[i + 2]]; out[i + 3] = data[i + 3];
+    out[i] = SRGB_TO_LINEAR[data[i]]; out[i + 1] = SRGB_TO_LINEAR[data[i + 1]];
+    out[i + 2] = SRGB_TO_LINEAR[data[i + 2]]; out[i + 3] = data[i + 3];
   }
   return out;
 };
-function vnoise(u, v, cells, seed) {
-  const x = u * cells, y = v * cells, ix = Math.floor(x), iy = Math.floor(y);
-  const fx = smoothstep(x - ix), fy = smoothstep(y - iy);
-  const h = (a, b) => hash1(seed * 131 + b * 977 + a * 31);
-  return lerp(lerp(h(ix, iy), h(ix + 1, iy), fx),
-              lerp(h(ix, iy + 1), h(ix + 1, iy + 1), fx), fy);
+// Exact port of pkg/blood3d/loaders/textures/procedural.blood (64-bit SplitMix64 hash).
+const M64 = (1n << 64n) - 1n;
+const C1 = 0x9E3779B97F4A7C15n, C2 = 0xBF58476D1CE4E5B9n, C3 = 0x94D049BB133111EBn;
+function hash2d(ix, iy, seed) {
+  const x = (BigInt(ix) * C1) & M64;
+  const y = (BigInt(iy) * C2) & M64;
+  let z = ((x ^ y ^ seed) + C1) & M64;
+  let a = ((z ^ (z >> 30n)) * C2) & M64;
+  let b = ((a ^ (a >> 27n)) * C3) & M64;
+  return (b ^ (b >> 31n)) & M64;
+}
+const hash01 = (ix, iy, seed) => Number((hash2d(ix, iy, seed) >> 40n) & 0xFFFFFFn) / 16777216;
+const wrapI = (v, p) => ((v % p) + p) % p;
+function valueNoise2d(u, v, px, py, seed) {
+  const x = u * px, y = v * py, ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const x0 = wrapI(ix, px), x1 = wrapI(ix + 1, px);
+  const y0 = wrapI(iy, py), y1 = wrapI(iy + 1, py);
+  const a = hash01(x0, y0, seed), b = hash01(x1, y0, seed);
+  const c = hash01(x0, y1, seed), d = hash01(x1, y1, seed);
+  return clamp((a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy, 0, 1);
+}
+function fbm(u, v, period, octaves, seed) {
+  let sum = 0, norm = 0, amp = 1;
+  for (let i = 0; i < octaves; i++) {
+    sum += valueNoise2d(u, v, period << i, period << i, (seed + BigInt(i) * C1) & M64) * amp;
+    norm += amp; amp *= 0.5;
+  }
+  return sum / norm;
+}
+function procSmooth(a, b, x) { return smoothstep((x - a) / (b - a)); }
+const linearU8 = (x) => Math.round(clamp(x, 0, 1) * 255);
+const srgbU8 = (x) => linearU8(x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 0.4166666666666667) - 0.055);
+function sampleMarble(u, v, seed) {
+  const warp = fbm(u, v, 4, 4, seed);
+  const phase = u * 3 + v + 1.35 * warp;
+  const vein = procSmooth(0.55, 0.95, 0.5 + 0.5 * Math.sin(phase * Math.PI * 2));
+  const fine = valueNoise2d(u, v, 16, 16, (seed + 31n) & M64);
+  const h = clamp(0.52 + 0.10 * vein + 0.05 * fine, 0, 1);
+  const g = 0.96 + 0.08 * fine;
+  return {
+    h,
+    base: [(0.92 + (0.28 - 0.92) * vein) * g, (0.91 + (0.30 - 0.91) * vein) * g, (0.88 + (0.36 - 0.88) * vein) * g],
+    roughness: clamp(0.18 + 0.18 * vein + 0.05 * fine, 0, 1),
+    occlusion: clamp(1 - 0.15 * vein, 0, 1),
+  };
 }
 function makeMarbleMap(size, seed, tint, metallic, roughness) {
-  const base = new Uint8Array(size * size * 4).fill(255);
+  const base = new Uint8Array(size * size * 4);
   const orm = new Uint8Array(size * size * 4);
+  const height = new Float32Array(size * size);
+  const samples = new Array(size * size);
+  const s = BigInt(seed);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const i = (y * size + x) * 4;
-    const f = 0.65 + 0.35 * vnoise(x / size, y / size, 6, seed);
-    base[i] = srgbToLinearByte(Math.round(clamp(tint[0] * (0.7 + 0.45 * f), 0, 1) * 255));
-    base[i + 1] = srgbToLinearByte(Math.round(clamp(tint[1] * (0.7 + 0.45 * f), 0, 1) * 255));
-    base[i + 2] = srgbToLinearByte(Math.round(clamp(tint[2] * (0.7 + 0.45 * f), 0, 1) * 255));
-    orm[i] = Math.round(clamp(0.7 + 0.3 * f, 0, 1) * 255);
-    orm[i + 1] = Math.round(clamp(roughness * (0.75 + 0.5 * (1 - f)), 0.045, 1) * 255);
-    orm[i + 2] = 255; // metallic comes from the scalar factor (GLSL PBR ignores orm.b)
+    samples[y * size + x] = sampleMarble((x + 0.5) / size, (y + 0.5) / size, s);
+    height[y * size + x] = samples[y * size + x].h;
+  }
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = (y * size + x) * 4, sm = samples[y * size + x];
+    let avg = 0;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if (ox || oy) avg += height[wrapI(y + oy, size) * size + wrapI(x + ox, size)];
+    }
+    const cavity = Math.max(0, avg / 8 - height[y * size + x]);
+    const ao = clamp(1 - 2.5 * cavity, 0, 1) * sm.occlusion;
+    base[i] = linearU8(sm.base[0] * tint[0]);
+    base[i + 1] = linearU8(sm.base[1] * tint[1]);
+    base[i + 2] = linearU8(sm.base[2] * tint[2]);
+    base[i + 3] = 255;
+    orm[i] = linearU8(ao);
+    orm[i + 1] = 255; // CPU set_material binds only BaseColor + Occlusion
+    orm[i + 2] = 255;
     orm[i + 3] = 255;
   }
   return { base, orm, ao: orm };
@@ -579,9 +767,11 @@ function backdropMap() {
     const u = (x + 0.5) / w * 2 - 1;
     const halo = Math.exp(-(u * u * 2.8 + (v - 0.42) * (v - 0.42) * 5.0));
     const i = (y * w + x) * 4;
-    px[i] = srgbToLinearByte(Math.round(clamp(0.035 + 0.035 * (1 - v) + 0.045 * halo, 0, 1) * 255));
-    px[i + 1] = srgbToLinearByte(Math.round(clamp(0.045 + 0.042 * (1 - v) + 0.050 * halo, 0, 1) * 255));
-    px[i + 2] = srgbToLinearByte(Math.round(clamp(0.065 + 0.055 * (1 - v) + 0.065 * halo, 0, 1) * 255));
+    // CPU uses an sRGB texture (srgb_decode -> linear); GPU uploads RGBA8 raw,
+    // so store the linear value directly.
+    px[i] = linearU8(0.035 + 0.035 * (1 - v) + 0.045 * halo);
+    px[i + 1] = linearU8(0.045 + 0.042 * (1 - v) + 0.050 * halo);
+    px[i + 2] = linearU8(0.065 + 0.055 * (1 - v) + 0.065 * halo);
     px[i + 3] = 255;
   }
   return { width: w, height: h, base: px };
@@ -601,6 +791,7 @@ function materialOf(opts) {
     emissive: opts.emissive || [0, 0, 0],
     baseFactor: opts.baseFactor || [1, 1, 1, 1],
     metallic: opts.metallic ?? 1,
+    roughnessFactor: opts.roughnessFactor ?? 1,
     flipY: !!opts.flipY,
     mapMask: opts.mapMask ?? (MAP_BASE | MAP_ORM | MAP_AO | MAP_ALPHA),
   };
@@ -613,7 +804,8 @@ function uniformPbr(rgb, metallic, roughness) {
   return materialOf({ width: n, height: n, base, orm, ao: orm, metallic });
 }
 function makeMaterials(seed, gltfs) {
-  const floor = makeMarbleMap(128, seed + 1, [0.038, 0.043, 0.053], 0.02, 0.88);
+  const FS = 256;
+  const floor = makeMarbleMap(FS, seed + 1, [0.038, 0.043, 0.053], 0.02, 0.88);
   const bd = backdropMap();
   const bdOrm = new Uint8Array(bd.width * bd.height * 4);
   for (let i = 0; i < bd.width * bd.height; i++) {
@@ -621,11 +813,12 @@ function makeMaterials(seed, gltfs) {
     bdOrm[i * 4 + 2] = 255; bdOrm[i * 4 + 3] = 255;
   }
   const out = {
-    floor: materialOf({ width: 128, height: 128, base: floor.base, orm: floor.orm, ao: floor.ao, metallic: 0.02 }),
+    floor: materialOf({ width: FS, height: FS, base: floor.base, orm: floor.orm, ao: floor.ao,
+      metallic: 0.02, roughnessFactor: 0.88 }),
     backdrop: materialOf({ width: bd.width, height: bd.height, base: bd.base, orm: bdOrm, ao: bdOrm,
       emissive: [0.018, 0.022, 0.034], metallic: 0 }),
-    plinth: uniformPbr([0.085, 0.095, 0.115], 0.42, 0.46),
-    trim: uniformPbr([0.52, 0.38, 0.20], 0.85, 0.28),
+    plinth: uniformPbr([0.085, 0.095, 0.115], 0.42, 0.62),
+    trim: uniformPbr([0.52, 0.38, 0.20], 0.85, 0.38),
     ember: materialOf({ width: 1, height: 1,
       base: new Uint8Array([64, 23, 5, 255]),
       orm: new Uint8Array([255, Math.round(0.35 * 255), 255, 255]),
@@ -675,7 +868,7 @@ function makeMaterials(seed, gltfs) {
       emissive: emRgb,
       baseFactor: m.baseFactor,
       metallic: m.metallic,
-      flipY: true, // glTF images are top-down; GL/WGSL texture origin is bottom-left
+      flipY: false, // test: CPU image rows top-down
       mapMask: mask, emHdr,
     });
   }
@@ -979,9 +1172,9 @@ function lightArray(t, fade) {
   const pulse = 0.96 + 0.04 * Math.sin(t * 1.9);
   return [
     // Directional `dir` is light travel; `L.dir` here is the vector toward the light.
-    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.87, 0.74], intensity: 1.45 * pulse * fade, shadow: 0 },
-    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.58, 0.72, 1.0], intensity: 0.38 * fade },
-    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.72, 0.84, 1.0], intensity: 0.85 * fade },
+    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.87, 0.74], intensity: 1.85 * pulse * fade, shadow: 0 },
+    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.58, 0.72, 1.0], intensity: 0.30 * fade },
+    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.72, 0.84, 1.0], intensity: 0.75 * fade },
     { kind: 1, pos: [-2.10, 0.58, -1.45], dir: [0, -1, 0], color: [1, 0.56, 0.22], intensity: 2.4 * pulse * fade, range: 4.8 },
   ];
 }
@@ -1069,27 +1262,26 @@ async function initScene() {
   foxBase.nrm = fp.normal || computeNormals(foxBase);
   foxGeo = foxBase;
   materials = makeMaterials(film.seed, [helmet, fox]);
-  // WGSL backdrop needs slightly stronger blue emissive to match the CPU's
-  // blue-grey studio gradient once its white IBL specular term is balanced.
-  materials.backdrop.emHdr = new Float32Array([0.012, 0.017, 0.031, 1]);
-
+  // The CPU showcase rasterizer resolves the hero glTF ORM metallic factor to a
+  // dielectric response; WGSL_PBR_FS also drops metallic indirect specular.
+  materials.helmet.metallic = 0;
+  // WGSL_PBR_FS takes emissive only from the emissive texture (no uniform);
+  // supply the CPU backdrop's constant HDR emissive explicitly.
+  if (BACKEND === 'webgpu') materials.backdrop.emHdr = new Float32Array([0.018, 0.022, 0.034, 1]);
+  // Both GPU backends use the scene's real HDRI gain (0.075).
   cubeLevels = hdrCubeLevels(hdrResp);
   cubeHalf = cubeLevels.map(lvl => ({
     size: lvl.size,
     faces: lvl.faces.map(f => floatRgbaToHalf(f)),
   }));
-  // The WGSL PBR shader adds a full-strength white IBL specular term without
-  // an intensity uniform; a lower-gain cube keeps the blue studio backdrop.
-  cubeHalfWgpu = hdrCubeLevels(hdrResp, 0.040).map(lvl => ({
-    size: lvl.size,
-    faces: lvl.faces.map(f => floatRgbaToHalf(f)),
-  }));
+  cubeHalfWgpu = cubeHalf;
   sh9 = sh9FromCube(cubeLevels[0].faces, cubeLevels[0].size);
   brdf = brdfLutData(16);
   prims = {
     box: buildBox(), plane: buildPlane(), sphere: buildSphere(1, 24, 14), cyl: buildCylinder(1, 1, 48),
   };
   ident = m4id();
+
 }
 
 function prepareFrame(job) {
@@ -1300,7 +1492,7 @@ function createGLRenderer(w, h) {
     adapter, timer,
     render(state) {
       const { camera, lights, draws, fade, job } = state;
-      const exposure = 0.55 * fade * EXPOSURE_SCALE;
+      const exposure = 1.05 * fade * EXPOSURE_SCALE;
       const smvp = shadowViewProj(false);
       for (let u = 0; u < 16; u++) {
         gl.activeTexture(gl.TEXTURE0 + u);
@@ -1350,7 +1542,7 @@ function createGLRenderer(w, h) {
       gl.uniformMatrix4fv(U('view_proj'), false, camera.viewProj);
       gl.uniformMatrix4fv(U('model'), false, ident);
       gl.uniform3fv(U('camera_pos'), camera.eye);
-      gl.uniform1f(U('ibl_intensity'), 0.35);
+      gl.uniform1f(U('ibl_intensity'), 1.0);
       for (let c = 0; c < 4; c++) {
         gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'light_view_proj[' + c + ']'), false, smvp);
         bindTex('shadow_maps[' + c + ']', PBR_LAYOUT.unit.shadow + c, depthTex);
@@ -1374,7 +1566,7 @@ function createGLRenderer(w, h) {
         if (d.skinned) gl.uniformMatrix4fv(U('bones[0]'), false, d.skin);
         gl.uniform4fv(U('pbr_base_factor'), m.baseFactor);
         gl.uniform4f(U('pbr_emissive'), ...m.emissive, 1);
-        gl.uniform4f(U('pbr_params'), m.metallic, 1, 1, 1);
+        gl.uniform4f(U('pbr_params'), m.metallic, m.roughnessFactor, 1, 1);
         gl.uniform4f(U('pbr_physical'), 0, 0, 0, 0);
         gl.uniform4f(U('pbr_physical2'), 0, 1.5, 0, 0);
         gl.uniform3f(U('pbr_sheen_color'), 0, 0, 0);
@@ -1405,7 +1597,8 @@ function createGLRenderer(w, h) {
       const stride = job.width * 4;
       for (let y = 0; y < job.height; y++)
         raw.set(rawBottom.subarray((job.height - 1 - y) * stride, (job.height - y) * stride), y * stride);
-      return { raw, gpu_ms: gpuMs, adapter, gpu_error: errs.length ? errs.join(' | ') : null };
+      return { raw, gpu_ms: gpuMs, adapter,
+        gpu_error: errs.length ? errs.join(' | ') : null };
     },
     destroy() { host.gl_destroy_session(session); },
   };
@@ -1469,10 +1662,17 @@ async function createWgpuRenderer(w, h) {
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   for (let level = 0; level < cubeHalfWgpu.length; level++) {
-    const lvl = cubeHalfWgpu[level];
+    const lvl = cubeHalfWgpu[level], row = lvl.size * 8;
     for (let face = 0; face < 6; face++) {
+      let data = lvl.faces[face], bytesPerRow = row;
+      if (row % 256 !== 0) {
+        const padded = new Uint8Array(256 * lvl.size);
+        const src = new Uint8Array(lvl.faces[face].buffer, lvl.faces[face].byteOffset, row);
+        for (let y = 0; y < lvl.size; y++) padded.set(src.subarray(y * row, (y + 1) * row), y * 256);
+        data = padded; bytesPerRow = 256;
+      }
       device.queue.writeTexture({ texture: cubeTex, origin: [0, 0, face], mipLevel: level },
-        lvl.faces[face], { bytesPerRow: lvl.size * 8 }, [lvl.size, lvl.size]);
+        data, { bytesPerRow }, [lvl.size, lvl.size]);
     }
   }
   const brdfTex = device.createTexture({
@@ -1596,12 +1796,13 @@ async function createWgpuRenderer(w, h) {
       frameData.set(viewProj, 0); frameData.set(camera.view, 16);
       frameData.set(m4id(), 32);
       frameData.set([camera.eye[0], camera.eye[1], camera.eye[2], 0], 48);
-      frameData.set([1, 2.6 * fade * WGPU_EXPOSURE_SCALE, 0, 0], 52);
+      const wgpuExposure = 1.05 * fade * (WGPU_EXPOSURE_SCALE + 4.0 * (1.0 - fade));
+      frameData.set([1, wgpuExposure, 0, 0], 52);
       device.queue.writeBuffer(G.frame, 0, frameData);
       device.queue.writeBuffer(G.lights, 0, packWgpuLights(lights));
       const envData = new Float32Array(44);
       envData.set(sh9, 0);
-      envData.set([0.010 * fade, 0.014 * fade, 0.026 * fade, 1], 36);
+      envData.set([0.010 * fade, 0.013 * fade, 0.020 * fade, 1], 36);
       envData.set([1.0, 5.0, 1.0, 1], 40);
       device.queue.writeBuffer(G.env, 0, envData);
       const morphData = new Float32Array(20);
@@ -1630,14 +1831,14 @@ async function createWgpuRenderer(w, h) {
       }
       device.queue.submit([sEnc.finish()]);
       host.wgpu_begin_frame(session, 0.006 * fade, 0.009 * fade, 0.018 * fade, 1);
-      host.wgpu_post_params(session, 2.6 * fade * WGPU_EXPOSURE_SCALE, 1, 0.14, 1);
+      host.wgpu_post_params(session, wgpuExposure, 1, 0.14, 1);
       for (let di = 0; di < draws.length; di++) {
         const d = draws[di];
         const mesh = meshes[di];
         const m = materials[d.matName] || materials.white;
         const inst = new Float32Array(24);
         inst.set(d.model, 0);
-        inst.set([0, 0.005, 1, m.metallic], 16);
+        inst.set([0, 0.005, m.roughnessFactor, m.metallic], 16);
         inst.set([1, 1, 1, 1], 20);
         device.queue.writeBuffer(mesh.inst, 0, inst);
         G.g1 = materialBG[d.matName] || materialBG.white;
@@ -1688,23 +1889,50 @@ async function createWgpuRenderer(w, h) {
 // ---------------------------------------------------------------------------
 // Overlay text (Canvas2D approximation of film.json overlays)
 // ---------------------------------------------------------------------------
+// CPU post stack: vignette (0.22) applied in linear HDR before ACES + sRGB.
+// Precomputed byte -> linear * k -> sRGB byte table (k quantized to 1024).
+const VIG_Q = 1024;
+const VIG_LUT = (() => {
+  const t = new Uint8Array(VIG_Q * 256);
+  for (let b = 0; b < 256; b++) {
+    const c = b / 255;
+    const lin = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    for (let q = 0; q < VIG_Q; q++) {
+      const v = clamp(lin * (q / (VIG_Q - 1)), 0, 1);
+      const s = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 0.4166666666666667) - 0.055;
+      t[q * 256 + b] = Math.round(clamp(s, 0, 1) * 255);
+    }
+  }
+  return t;
+})();
+function applyVignette(raw, w, h, strength = 0.22) {
+  if (!(strength > 0)) return raw;
+  const cx = (w - 1) * 0.5, cy = (h - 1) * 0.5;
+  for (let y = 0; y < h; y++) {
+    const dy = (y - cy) / cy;
+    for (let x = 0; x < w; x++) {
+      const dx = (x - cx) / cx;
+      const r = Math.sqrt(dx * dx + dy * dy) * 0.70710678;
+      const t = clamp((r - 0.3) / 0.7, 0, 1);
+      const k = 1 - strength * (t * t * (3 - 2 * t));
+      const q = Math.round(k * (VIG_Q - 1)) * 256;
+      const o = (y * w + x) * 4;
+      raw[o] = VIG_LUT[q + raw[o]];
+      raw[o + 1] = VIG_LUT[q + raw[o + 1]];
+      raw[o + 2] = VIG_LUT[q + raw[o + 2]];
+    }
+  }
+  return raw;
+}
 function drawOverlays(raw, w, h, t) {
   const active = (film.overlays || []).filter(o =>
     (o.start_s === undefined || t >= o.start_s) && (o.end_s === undefined || t <= o.end_s) && o.text);
-  if (!active.length) return raw;
-  const oc = document.createElement('canvas');
-  oc.width = w; oc.height = h;
-  const ctx = oc.getContext('2d', { willReadFrequently: true });
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(raw), w, h), 0, 0);
   for (const o of active) {
     const c = o.color || [1, 1, 1, 1];
-    ctx.fillStyle = `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${c[3] ?? 1})`;
-    const px = Math.max(8, Math.round(7 * (o.scale || 1)));
-    ctx.font = `bold ${px}px monospace`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(o.text, o.x || 0, o.y || 0);
+    drawSdfText(raw, w, h, o.text, o.x || 0, o.y || 0, o.scale || 1,
+      [clamp(c[0], 0, 1), clamp(c[1], 0, 1), clamp(c[2], 0, 1), c[3] ?? 1]);
   }
-  return new Uint8Array(ctx.getImageData(0, 0, w, h).data.buffer);
+  return raw;
 }
 
 // ---------------------------------------------------------------------------
@@ -1757,7 +1985,8 @@ async function main() {
       const state = prepareFrame(job);
       let out = renderer.render(state);
       if (out.finish) out = await out.finish();
-      let raw = drawOverlays(out.raw, job.width, job.height, job.time_s);
+      let raw = applyVignette(out.raw, job.width, job.height);
+      raw = drawOverlays(raw, job.width, job.height, job.time_s);
       let lit = 0;
       for (let i = 0; i < raw.length; i += 4)
         if (Math.max(raw[i], raw[i + 1], raw[i + 2]) > 8) lit++;
