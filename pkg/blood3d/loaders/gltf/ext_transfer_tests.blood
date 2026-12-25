@@ -1,0 +1,87 @@
+namespace blood3d.loaders.gltf
+
+fn read_ext_asset(path: str) -> Vec<u8> needs { std.sys.Host } fails { std.sys.IoError } {
+    std.sys.Fs.read(path)?
+}
+
+test "extensions: decoded factors reach Material and MaterialExtV2" {
+    provide { std.sys.Host } {
+        let bytes = pbr_fixture()?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.materials.len() == 1u64
+        assert out.pbr_ext.len() == 1u64
+        assert out.pbr_ext_v2.len() == 1u64
+        let mid = out.material_ids[0u64]
+        // `KHR_materials_emissive_strength` (4.0) scales the v1 emissive factor.
+        if out.materials.get(mid) is .Some(m) {
+            assert std.f32.abs(m.emissive.r - 0.4f32) < 0.0001f32
+            assert std.f32.abs(m.emissive.g - 0.8f32) < 0.0001f32
+            assert std.f32.abs(m.emissive.b - 1.2f32) < 0.0001f32
+            assert m.validate()
+        } else { assert false }
+        let e = out.pbr_ext_v2[0u64]
+        assert blood3d.material.MaterialExtV2.validate(e)
+        assert std.f32.abs(e.clearcoat - 0.8f32) < 0.0001f32
+        assert std.f32.abs(e.clearcoat_roughness - 0.1f32) < 0.0001f32
+        assert std.f32.abs(e.sheen - 0.6f32) < 0.0001f32
+        assert std.f32.abs(e.sheen_roughness - 0.3f32) < 0.0001f32
+        assert std.f32.abs(e.transmission - 0.35f32) < 0.0001f32
+        assert std.f32.abs(e.ior - 1.7f32) < 0.0001f32
+        assert std.f32.abs(e.anisotropy - 0.4f32) < 0.0001f32
+        assert std.f32.abs(e.anisotropy_rotation - 0.25f32) < 0.0001f32
+        assert std.f32.abs(e.attenuation_color[0u64] - 0.5f32) < 0.0001f32
+        assert std.f32.abs(e.attenuation_distance - 2.5f32) < 0.0001f32
+        assert std.f32.abs(e.emissive_strength - 4.0f32) < 0.0001f32
+        assert std.f32.abs(e.normal_scale - 0.75f32) < 0.0001f32
+        assert std.f32.abs(e.occlusion_strength - 0.6f32) < 0.0001f32
+        assert std.f32.abs(e.uv_offset[0u64] - 0.1f32) < 0.0001f32
+        assert std.f32.abs(e.uv_offset[1u64] - 0.2f32) < 0.0001f32
+        assert std.f32.abs(e.uv_scale[0u64] - 2.0f32) < 0.0001f32
+        assert std.f32.abs(e.uv_scale[1u64] - 3.0f32) < 0.0001f32
+        assert std.f32.abs(e.uv_rotation - 0.5f32) < 0.0001f32
+        assert e.uv_set == 1u32
+        assert std.f32.abs(out.pbr_ext[0u64].sheen_color[0u64] - 0.9f32) < 0.0001f32
+        assert out.pbr_ext[0u64].uv_set == 1u32
+    }
+}
+
+test "extensions: KHR_materials_unlit reaches MaterialStore" {
+    let bin = std.bytes.Bytes.new()
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36}],")
+    json.push_str("\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":36}],")
+    json.push_str("\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",")
+    json.push_str("\"min\":[0,0,0],\"max\":[1,1,0]}],")
+    json.push_str("\"materials\":[{\"extensions\":{\"KHR_materials_unlit\":{}}}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0}]}")
+    let bytes = build_glb(json.to_str()?, bin.view_of())
+    let opts = ImportOptions.default()
+    let out = import_gltf(bytes.view_of(), opts, move ImportedScene.new(opts))?
+    if out.materials.get(out.material_ids[0u64]) is .Some(m) {
+        assert m.kind == blood3d.material.MaterialKind.Unlit
+    } else { assert false }
+}
+
+test "extensions: DamagedHelmet and Fox keep neutral MaterialExtV2" {
+    provide { std.sys.Host } {
+        let options = ImportOptions {
+            texture_budget_bytes: 268_435_456u64
+            ..ImportOptions.default()
+        }
+        let neutral = blood3d.material.MaterialExtV2.default()
+        for path in ["films/showcase/assets/DamagedHelmet.glb", "films/showcase/assets/Fox.glb"] {
+            let bytes = read_ext_asset(path)?
+            let out = import_gltf(bytes.view_of(), options,
+                move ImportedScene.new(options))?
+            assert out.pbr_ext_v2.len() == out.materials.len()
+            for e in out.pbr_ext_v2 {
+                assert e == neutral
+            }
+        }
+    }
+}

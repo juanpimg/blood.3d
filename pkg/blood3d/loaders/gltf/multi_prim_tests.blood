@@ -1,0 +1,130 @@
+namespace blood3d.loaders.gltf
+
+fn read_multi(path: str) -> Vec<u8> needs { std.sys.Host } fails { std.sys.IoError } {
+    std.sys.Fs.read(path)?
+}
+
+test "multi-primitive: instantiates every primitive with its material and node TRS" {
+    provide { std.sys.Host } {
+        let bytes = read_multi("pkg/blood3d/loaders/gltf/corpus/multi_primitives.glb")?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.primitives.len() == 2u64
+        assert out.materials.len() == 2u64
+        assert out.nodes.len() == 1u64
+        assert out.nodes[0u64].mesh == 0i32
+        assert out.primitives[0u64].vertices == 3u32
+        assert out.primitives[0u64].triangles == 1u32
+        assert out.primitives[1u64].vertices == 4u32
+        assert out.primitives[1u64].triangles == 2u32
+        if out.materials.get(out.primitives[0u64].material) is .Some(red) {
+            assert std.f32.abs(red.color.r - 1.0f32) < 0.0001f32
+            assert std.f32.abs(red.color.b - 0.0f32) < 0.0001f32
+        } else { assert false }
+        if out.materials.get(out.primitives[1u64].material) is .Some(blue) {
+            assert std.f32.abs(blue.color.b - 1.0f32) < 0.0001f32
+            assert std.f32.abs(blue.color.r - 0.0f32) < 0.0001f32
+        } else { assert false }
+        assert out.scene.audit().meshes == 2u64
+        assert out.scene.len() == 4u64
+        let parent_id = out.nodes[0u64].id
+        if out.scene.node(parent_id) is .Some(parent) {
+            assert parent.payload() == blood3d.scene.Payload.Group
+            assert std.f32.abs(parent.world().w_axis.x - 1.0f32) < 0.0001f32
+            assert std.f32.abs(parent.world().w_axis.y - 2.0f32) < 0.0001f32
+            assert std.f32.abs(parent.world().w_axis.z - 3.0f32) < 0.0001f32
+            let child = parent.first_child()
+            let k = 0u32
+            while !child.is_none() {
+                if out.scene.node(child) is .Some(cn) {
+                    assert cn.payload() is .Mesh(_)
+                    assert std.f32.abs(cn.world().w_axis.x - 1.0f32) < 0.0001f32
+                    assert std.f32.abs(cn.world().w_axis.y - 2.0f32) < 0.0001f32
+                    assert std.f32.abs(cn.world().w_axis.z - 3.0f32) < 0.0001f32
+                    child = cn.next_sibling()
+                } else { assert false }
+                k += 1u32
+            }
+            assert k == 2u32
+        } else { assert false }
+    }
+}
+
+test "multi-primitive: skin, joints, clips and morph weights stay intact" {
+    provide { std.sys.Host } {
+        let bytes = read_multi("pkg/blood3d/loaders/gltf/corpus/multi_skinned.glb")?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.primitives.len() == 2u64
+        assert out.nodes.len() == 3u64
+        assert out.primitives[0u64].skinned
+        assert out.primitives[1u64].skinned
+        assert out.primitives[0u64].morph_targets == 1u32
+        assert out.primitives[1u64].morph_targets == 1u32
+        assert out.skeletons.len() == 1u64
+        assert out.skeletons[0u64].joints.len() == 2u64
+        assert out.skin_ids.len() == 1u64
+        assert out.scene.audit().skins == 1u64
+        assert out.scene.audit().morphs == 2u64
+        assert out.scene.audit().meshes == 2u64
+        assert out.clips.len() == 1u64
+        assert out.clips[0u64].channels.len() == 2u64
+        assert out.clips[0u64].channels[1u64].target_node == 2i32
+        assert out.nodes[2u64].skin == 0i32
+        if out.scene.skin(out.skin_ids[0u64]) is .Some(sk) {
+            assert sk.joints.len() == 2u64
+            assert sk.joints[0u64] == out.nodes[0u64].id
+            assert sk.joints[1u64] == out.nodes[1u64].id
+        } else { assert false }
+        if out.scene.node(out.nodes[2u64].id) is .Some(parent) {
+            assert parent.payload() == blood3d.scene.Payload.Group
+            assert std.f32.abs(parent.world().w_axis.x - 0.5f32) < 0.0001f32
+            let child = parent.first_child()
+            let k = 0u32
+            while !child.is_none() {
+                if out.scene.node(child) is .Some(cn) {
+                    assert cn.payload() is .Mesh(_)
+                    assert std.f32.abs(cn.world().w_axis.x - 0.5f32) < 0.0001f32
+                    child = cn.next_sibling()
+                } else { assert false }
+                k += 1u32
+            }
+            assert k == 2u32
+        } else { assert false }
+        assert out.morph_targets.len() == 2u64
+        assert out.morph_targets[0u64].len() == 1u64
+        assert out.morph_targets[1u64].len() == 1u64
+        assert std.f32.abs(out.morph_targets[0u64][0u64].positions[2u64] - 0.25f32) < 0.0001f32
+        assert std.f32.abs(out.morph_targets[1u64][0u64].positions[11u64] - 0.5f32) < 0.0001f32
+    }
+}
+
+test "multi-primitive: primitive_node resolves child mesh nodes in order" {
+    provide { std.sys.Host } {
+        let bytes = read_multi("pkg/blood3d/loaders/gltf/corpus/multi_primitives.glb")?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.nodes[0u64].primitive_count == 2u32
+        if out.primitive_node(0u32, 0u32) is .Some(a) {
+            if out.primitive_node(0u32, 1u32) is .Some(b) {
+                assert a != b
+                if out.scene.node(a) is .Some(na) && out.scene.node(b) is .Some(nb) {
+                    assert na.parent() == out.nodes[0u64].id
+                    assert nb.parent() == out.nodes[0u64].id
+                    assert na.next_sibling() == b
+                } else { assert false }
+            } else { assert false }
+        } else { assert false }
+        if out.primitive_node(0u32, 2u32) is .Some(_) { assert false }
+        if out.primitive_node(9u32, 0u32) is .Some(_) { assert false }
+
+        let single = read_multi("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        let one = import_gltf(single.view_of(), options,
+            move ImportedScene.new(options))?
+        assert one.nodes[1u64].primitive_count == 1u32
+        if one.primitive_node(1u32, 0u32) is .Some(id) {
+            assert id == one.nodes[1u64].id
+        } else { assert false }
+        if one.primitive_node(1u32, 1u32) is .Some(_) { assert false }
+    }
+}
