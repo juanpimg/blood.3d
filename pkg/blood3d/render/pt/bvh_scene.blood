@@ -145,6 +145,8 @@ pub struct PtScene {
     pub materials: Vec<blood3d.material.Material>
     /// Versioned PBR extensions parallel to `PtScene.materials`.
     pub ext: Vec<blood3d.material.MaterialExtV2>
+    /// Bound PBR texture planes parallel to `PtScene.materials`.
+    pub tex: Vec<PtMaterialMaps>
     /// Emissive triangles parallel to `PtTriangle.light_id`.
     pub area_lights: Vec<PtAreaLight>
     /// True when any triangle carries a non-zero velocity.
@@ -159,6 +161,7 @@ pub fn PtScene.new() -> PtScene {
         tri_order: Vec.new<u32>()
         materials: Vec.new<blood3d.material.Material>()
         ext: Vec.new<blood3d.material.MaterialExtV2>()
+        tex: Vec.new<PtMaterialMaps>()
         area_lights: Vec.new<PtAreaLight>()
         has_motion: false,
     }
@@ -176,13 +179,52 @@ pub fn pt_scene_add_triangle(mut s: PtScene, move tri: PtTriangle) -> u32 {
     idx
 }
 
-/// Appends `(material, ext)` and returns its `material_id`.
+/// Appends `(material, ext)` with no bound textures and returns its `material_id`.
 pub fn pt_scene_add_material(mut s: PtScene, mat: blood3d.material.Material,
                              ext: blood3d.material.MaterialExtV2) -> u32 {
+    pt_scene_add_material_with_maps(mut s, mat, ext, PtMaterialMaps.none())
+}
+
+/// Appends `(material, ext, tex)` and returns its `material_id`.
+pub fn pt_scene_add_material_with_maps(mut s: PtScene, mat: blood3d.material.Material,
+                                       ext: blood3d.material.MaterialExtV2,
+                                       move tex: PtMaterialMaps) -> u32 {
     let idx = s.materials.len().to_u32()
     s.materials.push(mat)
     s.ext.push(ext)
+    s.tex.push(tex)
     idx
+}
+
+/// Binds resolved PBR textures to an existing `material_id` (ignored when out of range).
+pub fn pt_scene_set_material_maps(mut s: PtScene, material_id: u32,
+                                  move tex: PtMaterialMaps) {
+    if material_id.to_u64() < s.tex.len() {
+        s.tex[material_id.to_u64()] = tex
+    }
+}
+
+/// Face tangent derived from world positions and first UV set via UV derivatives.
+/// Falls back to the first edge direction when UVs are degenerate.
+@budget(max_heap_allocs: 0)
+pub fn pt_uv_tangent(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3],
+                     uv0: [f32; 2], uv1: [f32; 2], uv2: [f32; 2]) -> [f32; 3] {
+    let e1 = pt_sub3(p1, p0)
+    let e2 = pt_sub3(p2, p0)
+    let du1 = uv1[0u64] - uv0[0u64]
+    let dv1 = uv1[1u64] - uv0[1u64]
+    let du2 = uv2[0u64] - uv0[0u64]
+    let dv2 = uv2[1u64] - uv0[1u64]
+    let det = du1 * dv2 - du2 * dv1
+    if !(std.f32.abs(det) > 1.0e-10f32) || !std.f32.is_finite(det) {
+        return pt_norm3(e1)
+    }
+    let inv = 1.0f32 / det
+    pt_norm3([
+        (e1[0u64] * dv2 - e2[0u64] * dv1) * inv
+        (e1[1u64] * dv2 - e2[1u64] * dv1) * inv
+        (e1[2u64] * dv2 - e2[2u64] * dv1) * inv
+    ])
 }
 
 fn pt_to_arr3(v: math.Vec3) -> [f32; 3] { [v.x, v.y, v.z] }
@@ -209,6 +251,41 @@ pub fn pt_scene_from_importer(
     materials: view blood3d.material.MaterialStore,
     bindings: [PtMeshBinding],
     ext: [blood3d.material.MaterialExtV2],
+) -> PtScene {
+    pt_scene_from_importer_inner(scene, geometries, materials, bindings, ext, false)
+}
+
+/// Same as `pt_scene_from_importer`, additionally resolving the six PBR map
+/// slots of every bound material from `textures` and computing UV-derived
+/// tangents. Materials with no maps render bit-identically to the plain path.
+pub fn pt_scene_from_importer_with_textures(
+    scene: blood3d.scene.Scene,
+    geometries: blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    textures: view blood3d.resource.ResourceStore,
+    bindings: [PtMeshBinding],
+    ext: [blood3d.material.MaterialExtV2],
+) -> PtScene {
+    let out = pt_scene_from_importer_inner(scene, geometries, materials, bindings, ext, true)
+    // Re-resolve maps per material id using the bound material store.
+    let b = 0u64
+    while b < bindings.len() {
+        let mid = bindings[b].material.h.index.to_u64()
+        if mid < out.tex.len() && materials.get(bindings[b].material) is .Some(mat) {
+            out.tex[mid] = pt_material_maps_of(mat, textures)
+        }
+        b += 1u64
+    }
+    out
+}
+
+fn pt_scene_from_importer_inner(
+    scene: blood3d.scene.Scene,
+    geometries: blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    bindings: [PtMeshBinding],
+    ext: [blood3d.material.MaterialExtV2],
+    with_textures: bool,
 ) -> PtScene {
     let out = PtScene.new()
     let e = 0u64
@@ -253,6 +330,12 @@ pub fn pt_scene_from_importer(
                                     tri.t2 = tri.t0
                                     if materials.get(bind.material) is .Some(mat) {
                                         tri.double_sided = mat.cull == blood3d.material.Cull.None
+                                        if with_textures && blood3d.material.Maps.count(mat.maps) > 0u8 {
+                                            let t = pt_uv_tangent(wa, wb, wc, tri.uv0, tri.uv1, tri.uv2)
+                                            tri.t0 = t
+                                            tri.t1 = t
+                                            tri.t2 = t
+                                        }
                                     }
                                     let _ = pt_scene_add_triangle(mut out, tri)
                                 }
@@ -415,8 +498,16 @@ pub fn pt_build_bvh(mut s: PtScene) {
             let mat = s.materials[tri.material_id.to_u64()]
             let ext = s.ext[tri.material_id.to_u64()]
             let scale = ext.emissive_strength
-            let em = [mat.emissive.r * scale, mat.emissive.g * scale, mat.emissive.b * scale]
-            if em[0u64] > 0.0f32 || em[1u64] > 0.0f32 || em[2u64] > 0.0f32 {
+            // Textured emitters are evaluated per hit from the emissive map; they
+            // are not registered as uniform area lights (no double counting).
+            let textured_emitter = tri.material_id.to_u64() < s.tex.len()
+                && s.tex[tri.material_id.to_u64()].maps.emissive.present
+            let em = if textured_emitter {
+                [0.0f32; 3]
+            } else {
+                [mat.emissive.r * scale, mat.emissive.g * scale, mat.emissive.b * scale]
+            }
+            if !textured_emitter && (em[0u64] > 0.0f32 || em[1u64] > 0.0f32 || em[2u64] > 0.0f32) {
                 let cr = pt_cross3(pt_sub3(tri.p1, tri.p0), pt_sub3(tri.p2, tri.p0))
                 let area = 0.5f32 * std.f32.sqrt(pt_dot3(cr, cr))
                 if area > 0.0f32 {
@@ -721,7 +812,7 @@ pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
 }
 
 /// Interpolated surface frame and material of one hit.
-@derive(Copy, Eq)
+@derive(Copy)
 pub struct PtShadingPoint {
     /// Hit position in world space.
     pub point: [f32; 3]
@@ -741,11 +832,13 @@ pub struct PtShadingPoint {
     pub light_id: u32
     /// Linear HDR emitted radiance at this point.
     pub emission: [f32; 3]
+    /// Sampled PBR texture factors (neutral when no maps are bound).
+    pub tex: blood3d.render.cpu.PbrTexSample
     /// True when the ray hit the front face.
     pub front_facing: bool
 }
 
-/// Resolves interpolated normals, UVs, tangents and emission for `hit`.
+/// Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
 @budget(max_heap_allocs: 0)
 pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
     let tri = s.triangles[hit.tri.to_u64()]
@@ -772,14 +865,34 @@ pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
     let bn = pt_norm3(pt_cross3(n, t))
     let uv = [tri.uv0[0u64] * w0 + tri.uv1[0u64] * hit.u + tri.uv2[0u64] * hit.v,
               tri.uv0[1u64] * w0 + tri.uv1[1u64] * hit.u + tri.uv2[1u64] * hit.v]
+    let mid = tri.material_id.to_u64()
+    let tex = if mid < s.tex.len() {
+        let ext = s.ext[mid]
+        let mtmaps = s.tex[mid]
+        pt_sample_material_maps(mtmaps, ext, uv)
+    } else {
+        blood3d.render.cpu.PbrTexSample.neutral()
+    }
+    let n = if (tex.present_flags & blood3d.render.cpu.MAP_FLAG_NORMAL) != 0u32 {
+        blood3d.render.cpu.apply_normal_map(n, t, bn, tex.normal_tex, 1.0f32)
+    } else {
+        n
+    }
     let emission = if tri.light_id != std.u32.MAX {
         s.area_lights[tri.light_id.to_u64()].emission
+    } else if (tex.present_flags & blood3d.render.cpu.MAP_FLAG_EMISSIVE) != 0u32
+              && mid < s.materials.len() {
+        let mat = s.materials[mid]
+        let scale = s.ext[mid].emissive_strength
+        [(mat.emissive.r + tex.emissive[0u64]) * scale
+         (mat.emissive.g + tex.emissive[1u64]) * scale
+         (mat.emissive.b + tex.emissive[2u64]) * scale]
     } else {
         [0.0f32; 3]
     }
     PtShadingPoint {
         point, normal: n, tangent: t, bitangent: bn, geometric_normal: g,
         uv, material_id: tri.material_id, light_id: tri.light_id,
-        emission, front_facing: hit.front_facing,
+        emission, tex, front_facing: hit.front_facing,
     }
 }

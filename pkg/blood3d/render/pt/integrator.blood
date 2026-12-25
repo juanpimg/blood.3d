@@ -196,18 +196,32 @@ pub fn pt_prepare_scratch(mut scratch: PtScratch, scene: PtScene,
     scratch.prepared = true
 }
 
-fn pt_surface_of(sp: PtShadingPoint, mat: blood3d.material.Material,
-                 ext: blood3d.material.MaterialExtV2) -> blood3d.render.cpu.PbrSurface {
+/// Resolves the PBR surface at `sp`, applying sampled base color, ORM,
+/// occlusion, alpha and perturbed normal. With no bound maps the neutral
+/// `PbrTexSample` preserves the untextured material parameters bit-exactly.
+@budget(max_heap_allocs: 0)
+pub fn pt_surface_of(sp: PtShadingPoint, mat: blood3d.material.Material,
+                     ext: blood3d.material.MaterialExtV2) -> blood3d.render.cpu.PbrSurface {
+    let t = sp.tex
     let thick = if ext.attenuation_distance > 0.0f32 { ext.attenuation_distance } else { 1.0f32 }
+    let (rough, metal) = blood3d.render.cpu.apply_orm(
+        mat, [t.orm[0u64], t.orm[1u64], t.orm[2u64], 1.0f32])
+    let base_alpha = if (t.present_flags & blood3d.render.cpu.MAP_FLAG_BASE_COLOR) != 0u32 {
+        t.base_color[3u64]
+    } else {
+        1.0f32
+    }
     blood3d.render.cpu.PbrSurface {
-        albedo: [mat.color.r, mat.color.g, mat.color.b]
+        albedo: [mat.color.r * t.base_color[0u64]
+                 mat.color.g * t.base_color[1u64]
+                 mat.color.b * t.base_color[2u64]]
         normal: sp.normal
         tangent: sp.tangent
         emissive: [0.0f32; 3]
-        roughness: mat.roughness
-        metalness: mat.metalness
-        opacity: mat.opacity
-        ao: 1.0f32
+        roughness: rough
+        metalness: metal
+        opacity: mat.opacity * t.alpha * base_alpha
+        ao: t.ao
         thickness: thick * 0.5f32
         ..blood3d.render.cpu.PbrSurface.default()
     }
@@ -231,9 +245,9 @@ pub fn pt_brdf_cos(surf: blood3d.render.cpu.PbrSurface, wo: [f32; 3], wi: [f32; 
 @budget(max_heap_allocs: 0)
 pub fn pt_spec_prob(surf: blood3d.render.cpu.PbrSurface, mat: blood3d.material.Material,
                     ext: blood3d.material.MaterialExtV2) -> f32 {
-    let f0 = blood3d.render.cpu.f0_from_ior(ext.ior, mat.metalness, surf.albedo)
+    let f0 = blood3d.render.cpu.f0_from_ior(ext.ior, surf.metalness, surf.albedo)
     let avg = (f0[0u64] + f0[1u64] + f0[2u64]) / 3.0f32
-    let p = (avg * 4.0f32 + mat.metalness * 0.5f32) * (1.0f32 - clamp01(ext.transmission))
+    let p = (avg * 4.0f32 + surf.metalness * 0.5f32) * (1.0f32 - clamp01(ext.transmission))
     if p < 0.05f32 { 0.05f32 } else if p > 0.9f32 { 0.9f32 } else { p }
 }
 
@@ -321,7 +335,11 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
         let wcoord = [ray.dir.x, ray.dir.y, ray.dir.z]
 
         // Direct camera visibility of an emitter, MIS-weighted against NEE.
-        if sp.light_id != std.u32.MAX {
+        // Textured emitters have `light_id == MAX` (not NEE-sampled); their
+        // per-hit emission is still added without area-light MIS.
+        let has_emission = sp.emission[0u64] != 0.0f32
+            || sp.emission[1u64] != 0.0f32 || sp.emission[2u64] != 0.0f32
+        if sp.light_id != std.u32.MAX || has_emission {
             let pdf_area = 0.0f32
             if has_prev {
                 if area_light_of(scene, sp.light_id) is .Some(al) {

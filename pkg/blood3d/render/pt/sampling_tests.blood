@@ -160,3 +160,11 @@ test "pt sampling: environment importance PDF integrates to one over the sphere"
     let diff = pt_env_diffuse(env, [0.0f32, 1.0f32, 0.0f32])
     assert diff[0u64] > 0.0f32 && std.f32.is_finite(diff[0u64])
 }
+
+test "pt sampling: MIS power heuristic stays finite when squared PDFs overflow" {
+    let w = mis_power(1.0e25f32, 1.0e20f32)
+    assert std.f32.is_finite(w) && w > 0.99f32 && w <= 1.0f32
+    let w2 = mis_power(1.0e20f32, 1.0e25f32)
+    assert std.f32.is_finite(w2) && w2 >= 0.0f32 && w2 < 0.01f32
+    assert std.f32.abs(mis_power(4.0f32, 2.0f32) - 0.8f32) < 0.0001f32
+}

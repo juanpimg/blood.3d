@@ -1,0 +1,95 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// L7 PBR texture binding.
+//
+// Resolves the six decoded map slots of a `blood3d.material.Material` from a
+// `blood3d.resource.ResourceStore` into caller-owned views, then samples them
+// with the same deterministic bilinear/sRGB rules as the CPU rasterizer
+// (`blood3d.render.cpu.sample_pbr_maps`). No mutable globals and no decode work:
+// the importer has already decoded PNG/JPEG/KTX2 to RGBA8 byte planes.
+// ---------------------------------------------------------------------------
+
+/// Bound byte planes and sampler descriptors of one path-traced material.
+@derive(Copy)
+pub struct PtMaterialMaps {
+    /// Descriptors, wrap/filter state and sRGB flags of the six map slots.
+    pub maps: blood3d.render.cpu.PbrMaps
+    /// RGBA8 (or native) byte planes parallel to `maps`.
+    pub bytes: blood3d.render.cpu.PbrMapBytes
+}
+
+/// No map bound in any slot: neutral PBR factors.
+pub fn PtMaterialMaps.none() -> PtMaterialMaps {
+    PtMaterialMaps {
+        maps: blood3d.render.cpu.PbrMaps.none()
+        bytes: blood3d.render.cpu.PbrMapBytes.empty()
+    }
+}
+
+/// Number of bound map slots in `mtmaps`.
+@budget(max_heap_allocs: 0)
+pub fn PtMaterialMaps.count(mtmaps: PtMaterialMaps) -> u8 {
+    let n = 0u8
+    if mtmaps.maps.base_color.present { n += 1u8 }
+    if mtmaps.maps.normal.present { n += 1u8 }
+    if mtmaps.maps.orm.present { n += 1u8 }
+    if mtmaps.maps.emissive.present { n += 1u8 }
+    if mtmaps.maps.occlusion.present { n += 1u8 }
+    if mtmaps.maps.alpha.present { n += 1u8 }
+    n
+}
+
+/// Resolves the six map slots of `mat` against `textures` using linear repeat
+/// sampling. Base color and emissive are marked sRGB; normal, ORM, occlusion
+/// and alpha stay linear (matching `blood3d.render.cpu.pbr_maps_of`).
+@budget(max_heap_allocs: 0)
+pub fn pt_material_maps_of(mat: blood3d.material.Material,
+                           textures: view blood3d.resource.ResourceStore) -> PtMaterialMaps {
+    let slots = [
+        blood3d.material.MapSlot.BaseColor
+        blood3d.material.MapSlot.Normal
+        blood3d.material.MapSlot.RoughnessMetalness
+        blood3d.material.MapSlot.Emissive
+        blood3d.material.MapSlot.Occlusion
+        blood3d.material.MapSlot.Alpha
+    ]
+    let sampler = blood3d.render.cpu.SamplerState.linear()
+    let maps = blood3d.render.cpu.PbrMaps.none()
+    let bytes = blood3d.render.cpu.PbrMapBytes.empty()
+    let i = 0u64
+    while i < 6u64 {
+        let tid = mat.maps.get(slots[i])
+        if !tid.is_none() {
+            if textures.texture(tid) is .Some(t) {
+                let tex = blood3d.render.cpu.MapTex {
+                    present: true
+                    desc: t.desc()
+                    sampler
+                    srgb: i == 0u64 || i == 3u64
+                }
+                let plane = t.bytes()
+                if i == 0u64 { maps.base_color = tex; bytes.base_color = plane }
+                if i == 1u64 { maps.normal = tex; bytes.normal = plane }
+                if i == 2u64 { maps.orm = tex; bytes.orm = plane }
+                if i == 3u64 { maps.emissive = tex; bytes.emissive = plane }
+                if i == 4u64 { maps.occlusion = tex; bytes.occlusion = plane }
+                if i == 5u64 { maps.alpha = tex; bytes.alpha = plane }
+            }
+        }
+        i += 1u64
+    }
+    PtMaterialMaps { maps, bytes }
+}
+
+/// Samples all bound maps of `mtmaps` at `uv` with the `MaterialExtV2` UV
+/// transform, sRGB/linear decoding, normal scale and occlusion strength.
+/// Deterministic bilinear interpolation with texel-center sample points and
+/// wrap repeat/clamp/mirror from `SamplerState`.
+@budget(max_heap_allocs: 0)
+pub fn pt_sample_material_maps(mtmaps: PtMaterialMaps,
+                               ext: blood3d.material.MaterialExtV2,
+                               uv: [f32; 2]) -> blood3d.render.cpu.PbrTexSample {
+    blood3d.render.cpu.sample_pbr_maps(
+        mtmaps.maps, mtmaps.bytes, ext, uv, uv, 0.0f32)
+}

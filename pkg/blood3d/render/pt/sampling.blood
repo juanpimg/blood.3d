@@ -171,7 +171,18 @@ pub fn mis_power(pdf_a: f32, pdf_b: f32) -> f32 {
     if pdf_b <= 0.0f32 { return 1.0f32 }
     let a = pdf_a * pdf_a
     let b = pdf_b * pdf_b
-    if a + b <= 0.0f32 { 0.5f32 } else { a / (a + b) }
+    let sum = a + b
+    if std.f32.is_finite(sum) {
+        if sum <= 0.0f32 { 0.5f32 } else { a / sum }
+    } else {
+        // Rescale before squaring when PDFs exceed sqrt(f32::MAX).
+        let m = if pdf_a > pdf_b { pdf_a } else { pdf_b }
+        let ra = pdf_a / m
+        let rb = pdf_b / m
+        let aa = ra * ra
+        let bb = rb * rb
+        if aa + bb <= 0.0f32 { 0.5f32 } else { aa / (aa + bb) }
+    }
 }
 
 /// Linear HDR environment descriptor: SH9 irradiance + procedural preset

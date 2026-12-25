@@ -1,0 +1,222 @@
+namespace blood3d.render.pt
+
+/// Creates a 2x2 RGBA texture filled with the same four-byte sample.
+fn pt_tex_2x2(mut texs: blood3d.resource.ResourceStore,
+              format: blood3d.resource.TextureFormat, px: [u8; 4])
+    -> blood3d.resource.TextureId {
+    let desc = blood3d.resource.TextureDesc {
+        width: 2u32, height: 2u32, format,
+        usage: blood3d.resource.TextureUsage.SAMPLED,
+    }
+    let id = blood3d.resource.ResourceStore.create_texture(mut texs, desc) ?? return blood3d.resource.TEXTURE_ID_NONE
+    let bytes: Vec<u8> = Vec.filled(16u64, 0u8)
+    let i = 0u64
+    while i < 4u64 {
+        bytes[i * 4u64] = px[0u64]
+        bytes[i * 4u64 + 1u64] = px[1u64]
+        bytes[i * 4u64 + 2u64] = px[2u64]
+        bytes[i * 4u64 + 3u64] = px[3u64]
+        i += 1u64
+    }
+    let _ = blood3d.resource.ResourceStore.write_texture(mut texs, id, 0u64, bytes.view_of())
+    id
+}
+
+/// Owned vertex buffers of a small quad facing +Z.
+fn pt_quad_owned() -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<u32>) {
+    let pos = std.slice.to_vec([-1.0f32, -1.0f32, 0.0f32,
+                                 1.0f32, -1.0f32, 0.0f32,
+                                 1.0f32,  1.0f32, 0.0f32,
+                                -1.0f32,  1.0f32, 0.0f32])
+    let nrm = std.slice.to_vec([0.0f32, 0.0f32, 1.0f32,
+                                 0.0f32, 0.0f32, 1.0f32,
+                                 0.0f32, 0.0f32, 1.0f32,
+                                 0.0f32, 0.0f32, 1.0f32])
+    let uv = std.slice.to_vec([0.0f32, 0.0f32, 1.0f32, 0.0f32,
+                               1.0f32, 1.0f32, 0.0f32, 1.0f32])
+    let idx = std.slice.to_vec([0u32, 1u32, 2u32, 0u32, 2u32, 3u32])
+    (pos, nrm, uv, idx)
+}
+
+/// Builds one `PtDeformedMesh` view over caller-owned quad buffers.
+fn pt_quad_mesh(pos: [f32], nrm: [f32], uv: [f32], idx: [u32],
+                mid: u32, world: math.Mat4) -> PtDeformedMesh {
+    pt_deformed_mesh_from_views(pos, nrm, uv, idx, mid, world, true)
+}
+
+test "pt texture: sRGB albedo decodes to linear while normal/ORM/emissive stay linear" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                             [128u8, 64u8, 32u8, 255u8])
+    let orm_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8Unorm,
+                            [255u8, 102u8, 204u8, 255u8])
+    let nrm_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8Unorm,
+                            [255u8, 128u8, 255u8, 255u8])
+    let emi_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                            [255u8, 128u8, 0u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new()
+            .with(blood3d.material.MapSlot.BaseColor, base_id)
+            .with(blood3d.material.MapSlot.RoughnessMetalness, orm_id)
+            .with(blood3d.material.MapSlot.Normal, nrm_id)
+            .with(blood3d.material.MapSlot.Emissive, emi_id),
+        ..blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32),
+                                       0.5f32, 0.0f32)
+    }
+    let mtmaps = pt_material_maps_of(mat, texs)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = pt_sample_material_maps(mtmaps, ext, [0.25f32, 0.75f32])
+    // sRGB 128/255 -> ~0.2159 linear, whereas linear 102/255 = 0.4.
+    assert std.f32.abs(s.base_color[0u64] - 0.2158605f32) < 0.0005f32
+    assert std.f32.abs(s.base_color[1u64] - 0.0508761f32) < 0.0005f32
+    assert std.f32.abs(s.orm[1u64] - 0.4f32) < 0.001f32
+    assert std.f32.abs(s.orm[2u64] - 0.8f32) < 0.001f32
+    assert std.f32.abs(s.normal_tex[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(s.normal_tex[1u64]) < 0.005f32
+    assert s.emissive[0u64] > 0.99f32
+    assert s.emissive[2u64] == 0.0f32
+    assert (s.present_flags & blood3d.render.cpu.MAP_FLAG_BASE_COLOR) != 0u32
+}
+
+test "pt texture: UV transform applies offset, scale and rotation deterministically" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                             [255u8, 0u8, 0u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new()
+            .with(blood3d.material.MapSlot.BaseColor, base_id),
+        ..blood3d.material.pbr()
+    }
+    let mtmaps = pt_material_maps_of(mat, texs)
+    let ext0 = blood3d.material.MaterialExtV2.default()
+    let ext = blood3d.material.MaterialExtV2 {
+        uv_offset: [0.5f32, 0.0f32], uv_scale: [2.0f32, 2.0f32], ..ext0
+    }
+    let a = pt_sample_material_maps(mtmaps, ext, [0.25f32, 0.25f32])
+    let b = pt_sample_material_maps(mtmaps, ext, [0.25f32, 0.25f32])
+    assert std.f32.to_bits(a.base_color[0u64]) == std.f32.to_bits(b.base_color[0u64])
+    assert a.base_color[0u64] > 0.99f32
+}
+
+test "pt surface: textures modulate albedo, ORM, AO, normal and emissive of a hit" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                             [128u8, 64u8, 32u8, 255u8])
+    let orm_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8Unorm,
+                            [0u8, 128u8, 204u8, 255u8])
+    let nrm_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8Unorm,
+                            [255u8, 128u8, 255u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new()
+            .with(blood3d.material.MapSlot.BaseColor, base_id)
+            .with(blood3d.material.MapSlot.RoughnessMetalness, orm_id)
+            .with(blood3d.material.MapSlot.Normal, nrm_id),
+        ..blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32),
+                                       0.5f32, 1.0f32)
+    }
+    let ext = blood3d.material.MaterialExtV2.default()
+    let (pos, nrm, uv, idx) = pt_quad_owned()
+    let mesh = pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                            0u32, math.Mat4.IDENTITY)
+    let scene = pt_scene_from_deformed(
+        [mesh], [mat], [ext], [pt_material_maps_of(mat, texs)])
+    let cam = PtCamera.look_at([0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32],
+                               [0.0f32, 1.0f32, 0.0f32], 0.8f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32)
+    let ray = pt_camera_ray(cam, [32u32, 32u32], [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32)
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let hit = pt_intersect(scene, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack) ?? return
+    let sp = pt_hit_surface(scene, hit, 0.0f32)
+    let surf = pt_surface_of(sp, mat, ext)
+    assert std.f32.abs(surf.albedo[0u64] - 0.2158605f32) < 0.0005f32
+    assert std.f32.abs(surf.roughness - 0.25f32) < 0.001f32
+    assert std.f32.abs(surf.metalness - 0.8f32) < 0.001f32
+    assert surf.normal[0u64] > 0.65f32
+    assert surf.normal[2u64] > 0.2f32 && surf.normal[2u64] < 0.8f32
+}
+
+test "pt deformed: changing deformed vertex positions changes the traced pose" {
+    let mat = blood3d.material.pbr()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let (pos, nrm, uv, idx) = pt_quad_owned()
+    let rest = pt_scene_from_deformed(
+        [pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                      0u32, math.Mat4.IDENTITY)],
+        [mat], [ext], [PtMaterialMaps.none()])
+    let moved = math.Mat4.from_translation(math.Vec3.new(0.0f32, 1.5f32, 0.0f32))
+    let pose = pt_scene_from_deformed(
+        [pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                      0u32, moved)],
+        [mat], [ext], [PtMaterialMaps.none()])
+    let cam = PtCamera.look_at([0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32],
+                               [0.0f32, 1.0f32, 0.0f32], 1.2f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32)
+    let ray = pt_camera_ray(cam, [32u32, 32u32], [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32)
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    assert pt_intersect(rest, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack).is_some()
+    assert pt_intersect(pose, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack).is_none()
+    assert pos.len() == 12u64
+}
+
+test "pt texture: textured frame is bit-exact across two runs" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                             [180u8, 96u8, 48u8, 255u8])
+    let emi_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                            [255u8, 128u8, 0u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new().with(blood3d.material.MapSlot.BaseColor, base_id)
+            .with(blood3d.material.MapSlot.Emissive, emi_id),
+        ..blood3d.material.pbr()
+    }
+    let ext = blood3d.material.MaterialExtV2.default()
+    let (pos, nrm, uv, idx) = pt_quad_owned()
+    let mesh = pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                            0u32, math.Mat4.IDENTITY)
+    let scene = pt_scene_from_deformed([mesh], [mat], [ext],
+                                       [pt_material_maps_of(mat, texs)])
+    let cam = PtCamera.with_dimensions(PtCamera.look_at(
+        [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+        0.8f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32), 16u32, 16u32)
+    let lights = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lights,
+        blood3d.render.LightV2.point([0.5f32, 0.5f32, 2.0f32], [1.0f32; 3], 8.0f32, 0.0f32))
+    let env = PtEnv.none()
+    let p1 = PtProgress.new(16u32, 16u32)
+    let p2 = PtProgress.new(16u32, 16u32)
+    let params = PtFrameParams { spp: 2u32, workers: 1u32, denoise: false,
+                                 max_bounces: 2u32, seed: 1234u64 }
+    pt_render_frame(mut p1, scene, cam, lights, env, params, mut PtRenderScratch.new(16u32, 16u32))
+    pt_render_frame(mut p2, scene, cam, lights, env, params, mut PtRenderScratch.new(16u32, 16u32))
+    let i = 0u64
+    while i < p1.sum.len() {
+        assert std.f32.to_bits(p1.sum[i]) == std.f32.to_bits(p2.sum[i])
+        i += 1u64
+    }
+    assert p1.sum[(8u64 * 16u64 + 8u64) * 4u64] > 0.0f32
+}
+
+test "pt parallel: PoolTasks real-thread render matches serial bit-exact" {
+    let scene = pt_cornell_for_integrator()
+    let cam = PtCamera.with_dimensions(pt_cornell_camera(), 32u32, 32u32)
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let params = PtFrameParams { spp: 2u32, workers: 4u32, denoise: false,
+                                 max_bounces: 3u32, seed: 99u64 }
+    let serial = PtProgress.new(32u32, 32u32)
+    pt_render_frame(mut serial, scene, cam, lights, env, params,
+                    mut PtRenderScratch.new(32u32, 32u32))
+    let parallel = PtProgress.new(32u32, 32u32)
+    provide { std.tasks.PoolTasks } {
+        pt_render_frame_parallel(mut parallel, scene, cam, lights, env, params,
+                                 mut PtDenoiseScratch.new(32u32, 32u32))
+    }
+    let i = 0u64
+    while i < serial.sum.len() {
+        assert std.f32.to_bits(serial.sum[i]) == std.f32.to_bits(parallel.sum[i])
+        i += 1u64
+    }
+    let i = 0u64
+    while i < serial.samples.len() {
+        assert serial.samples[i] == parallel.samples[i]
+        i += 1u64
+    }
+}

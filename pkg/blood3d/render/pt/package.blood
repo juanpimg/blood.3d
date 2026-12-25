@@ -9,6 +9,7 @@ Package {
         Dep { name: "blood3d.render", source: .Path { path: ".." } }
         Dep { name: "blood3d.render.cpu", source: .Path { path: "../cpu" } }
         Dep { name: "blood3d.render.post", source: .Path { path: "../post" } }
+        Dep { name: "blood3d.resource", source: .Path { path: "../../resource" } }
         Dep { name: "blood3d.pick", source: .Path { path: "../../pick" } }
         Dep { name: "math", source: .Blood }
     ]

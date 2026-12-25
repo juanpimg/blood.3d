@@ -3,19 +3,73 @@
 Path tracer offline progresivo determinista de la línea **L7** (contrato C8,
 nivel `offline-film`: bit-exacto en CPU). Núcleo puro: solo nombra `std`,
 `math`, `blood3d.core`, `blood3d.geometry`, `blood3d.material`,
-`blood3d.scene`, `blood3d.render`, `blood3d.render.cpu`,
-`blood3d.render.post` y `blood3d.pick`.
+`blood3d.resource`, `blood3d.scene`, `blood3d.render`, `blood3d.render.cpu`,
+`blood3d.render.post` y `blood3d.pick`. Sin `std.sys`, sin reloj real y sin
+globales mutables.
 
 ## Ficheros
 
 | Fichero | Qué es |
 |---|---|
-| `bvh_scene.blood` | `PtTriangle`, `PtScene`, `PtBvhNode`, `pt_scene_from_importer`, `pt_scene_add_triangle`, `pt_build_bvh` (SAH binado), `pt_intersect` (Möller–Trumbore robusto), `pt_occluded`, `pt_hit_surface` |
-| `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton` (de `scheduler_v2`), cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias` (Walker), `PtEnv`/`sample_env_importance` (SH9/cubemap) |
-| `integrator.blood` | `PtCamera` (thin-lens DOF, motion blur), `pt_trace_path` (NEE+MIS power heuristic, BRDF L2, clearcoat/sheen/transmisión/IBL, Russian roulette ≥3), `PtProgress`/`pt_accumulate` |
-| `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (B3-spline 5 taps × 4 iteraciones, guiado por albedo/normal/profundidad con firefly clamp), `pt_render_tile`, `pt_render_frame` sobre `ParallelPlan` |
-| `exr.blood` | `pt_frame_to_hdr`, `pt_frame_to_exr` (reutiliza `encode_exr_bytes`), `pt_frame_to_rgba8` (reutiliza `apply_color_pipeline`) |
-| `*_tests.blood` | 25 tests: BVH vs oráculo lineal, RNG/Sobol, PDF GGX, alias/entorno, NEE+MIS, RR, DOF, shutter, 0 allocs, 1 vs 4 workers, golden BLAKE3, EXR/PNG |
+| `bvh_scene.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode`, `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface` |
+| `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps` |
+| `pt_deform.blood` | `PtDeformedMesh`, `pt_deformed_mesh_from_views`, `pt_scene_from_deformed` (skinning/morphs hechos por el llamador) |
+| `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |
+| `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
+| `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel` (hilos reales vía `std.tasks.Tasks`) |
+| `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` |
+| `*_tests.blood` | 33 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
+
+## API de texturas PBR
+
+Los mapas ya están decodificados a RGBA8 en `blood3d.resource.ResourceStore`
+(lo hace `import_gltf`); `render.pt` no decodifica imágenes:
+
+1. `pt_material_maps_of(mat: Material, textures: view ResourceStore) -> PtMaterialMaps`
+   resuelve los seis slots `MapSlot` con muestreo lineal `Repeat`. Base color y
+   emisivo se marcan sRGB; normal, ORM, oclusión y alpha son lineales (igual que
+   `blood3d.render.cpu.pbr_maps_of`).
+2. `pt_scene_from_importer_with_textures(scene, geometries, materials, textures,
+   bindings, ext)` enlaza texturas y calcula tangentes por derivadas de UV0.
+   `pt_scene_from_importer` (sin `textures`) queda intacto: sin mapas el render
+   es byte a byte idéntico y el golden Cornell no cambia.
+3. Alternativamente `pt_scene_add_material_with_maps` +
+   `pt_scene_set_material_maps` permiten construir `PtScene` a mano.
+
+En `pt_hit_surface` se interpola UV0, se muestrean los mapas con
+`sample_pbr_maps` (bilinear determinista, centros de texel, transform UV de
+`MaterialExtV2`), se perturba la normal con TBN (`apply_normal_map`,
+`ext.normal_scale`) y se evalúa la emisión por texel. `pt_surface_of` aplica
+albedo × base color (sRGB→lineal), `apply_orm` (G→roughness, B→metalness), AO y
+alpha; `pt_spec_prob` usa `surf.metalness` (no `mat.metalness`). Los guías del
+denoiser usan albedo/normal texturizados.
+
+## API de geometría deformada (skinning / morphs)
+
+El path tracer no conoce la animación: `PtDeformedMesh` recibe posiciones,
+normales, UV0 e índices **ya deformados** (p. ej. salida de
+`blood3d.render.cpu.deform_batch_full` / `deform_vertex_skin` /
+`apply_morph_positions`) más una `math.Mat4` de mundo.
+`pt_deformed_mesh_from_views(...)` copia almacenamientos temporales en buffers
+propios; `pt_scene_from_deformed(meshes, materials, ext, tex)` construye y
+devuelve un `PtScene` listo para trazar. Dos poses distintas producen triángulos
+y renders distintos sin acoplamiento con `blood3d.animation`.
+
+## Paralelismo real
+
+- `pt_render_frame(...)`, sin `needs`: `workers` **solo particiona** los tiles
+  según `ParallelPlan` y los ejecuta en secuencia en el hilo llamador. No hay
+  speedup: a 1080×1920×1 spp, 1 y 8 workers tardan ~3,5 s (591 kspp/s). No lo
+  llames «paralelismo».
+- `pt_render_frame_parallel(...) needs { std.tasks.Tasks }`: usa
+  `std.tasks.run_workers` sobre los mismos rangos canónicos; cada worker
+  acumula en un `PtWorkerAccum` propio y la fusión en orden canónico de rango y
+  píxel hace `progress.sum` **bit-exacto** al camino secuencial. Con
+  `provide { std.tasks.PoolTasks }` el hostnative usa hilos reales del pool;
+  bajo `Tasks.Deterministic` o wasm son fibras deterministas (sin speedup).
+  Medido en `DamagedHelmet` + `Fox` deformado, 360×640×8 spp, 8 workers:
+  **3,0–4,7× speedup**, 0 palabras f32 distintas vs secuencial. El denoiser se
+  ejecuta una vez tras la fusión.
 
 ## Invariantes
 
@@ -23,22 +77,21 @@ nivel `offline-film`: bit-exacto en CPU). Núcleo puro: solo nombra `std`,
    reasociación; trascendentes vía `mathdet`; mismos `(seed, spp, workers)`
    producen los mismos bytes y el mismo hash BLAKE3.
 2. **Sin globales mutables:** todo estado (BVH, tabla alias, pilas, progreso,
-   ping-pong de denoise) pertenece al llamador y se pasa explícitamente.
-3. **BVH SAH binado** (8 bins × 3 ejes, hojas ≤ 4 triángulos) con partición
-   acotada: sin ordenación cuadrática ni trampas con triángulos degenerados
-   (`det == 0` se descarta). Desempate por índice de triángulo más bajo.
-4. **Intersección a `time ∈ [-0.5, 0.5]`:** los vértices se desplazan por
-   `p + v * time` y los AABB del BVH expanden `0.5 * |v|` para ser conservadores
-   con motion blur.
-5. **NEE + MIS:** una fuente por bounce de la tabla alias (luces directas,
-   entorno o triángulos emisivos) con heurística de potencia β=2; la emisión
-   vista por el BSDF usa el mismo peso, evitando doble conteo incluidas luces
-   traseras y emisores double-sided.
-6. **0 asignaciones steady-state** en `pt_trace_path` y `pt_render_tile` tras
-   `pt_prepare_scratch` (ver `@budget` en `pt_budget_tests.blood`).
-7. **Progreso y salida:** `PtProgress.sum` acumula RGBA32F en orden ascendente
-   de `sample_index`; los valores lineares se convierten a RGBA16F/EXR o a
-   RGBA8 sRGB/ACES solo en `exr.blood`.
+   ping-pong de denoise, texturas) pertenece al llamador.
+3. **BVH SAH binado** (8 bins × 3 ejes, hojas ≤ 4) con partición acotada;
+   desempate por índice más bajo; `det == 0` se descarta.
+4. **Intersección a `time ∈ [-0.5, 0.5]`:** `p + v * time`, AABB expandido por
+   `0.5 * |v|`. La geometría deformada se congela en la pose elegida (`v = 0`).
+5. **NEE + MIS** (heurística de potencia β=2, con rescale si `pdf²` desborda
+   f32). Los emisores con mapa emisivo se evalúan por hit y **no** se registran
+   como luces de área uniformes (evita doble conteo, sin NEE sobre textura).
+6. **0 asignaciones steady-state** en `pt_trace_path`, `pt_render_tile` y
+   `pt_render_tile_sparse` tras preparar scratch (ver `pt_budget_tests.blood`).
+7. **Robustez del denoiser:** un sample no finito se sustituye por la media de
+   su vecindad antes del à-trous, para que un único píxel no contamine un bloque.
+8. **Progreso y salida:** `PtProgress.sum` acumula RGBA32F en orden ascendente
+   de `sample_index`; los valores lineares pasan a RGBA16F/EXR o RGBA8
+   sRGB/ACES solo en `exr.blood`.
 
 ## Cómo probar
 
@@ -57,7 +110,13 @@ Golden: Cornell box 64×64 × 16 spp, BLAKE3 de los bytes RGBA16F empaquetados
 
 ## Deuda conocida
 
-- No hay volúmenes participativos ni dispersión bajo la superficie completa
-  (subsurface-lite se evalúa con el BRDF de L2).
-- El denoiser à-trous es guiado por G-buffer aproximado (primaria), no por
-  features de todos los bounces.
+- Solo `UV0` (el `Geometry` público no expone `UV1` ni tangentes): se usa
+  `MaterialExtV2.uv_set` sobre UV0 y tangentes de cara derivadas de UV; sin
+  mapas de microsuperficie ni filtrado anisotrópico/mips en el PT (bilinear
+  nivel 0, sin derivadas de rayo).
+- Sin NEE sobre emisores texturizados, sin volúmenes participativos ni SSS
+  completa (subsurface-lite se evalúa con el BRDF de L2).
+- Denoiser à-trous guiado por G-buffer aproximado (primaria), no por features
+  de todos los bounces.
+- Alpha blend se maneja por cobertura estocástica en la primaria; alpha mask
+  usa `alpha_coverage` de `Material`.

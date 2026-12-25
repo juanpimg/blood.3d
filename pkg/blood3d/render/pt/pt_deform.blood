@@ -1,0 +1,127 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// L7 deformed-geometry entry point (skinning and morph targets).
+//
+// Deformation is owned by the caller (`blood3d.render.cpu.deform_batch_full`,
+// `deform_vertex_skin`, `apply_morph_positions`, ...). The path tracer consumes
+// already-deformed object-space vertex buffers plus an explicit world transform,
+// so it never depends on the animation runtime or skeleton state.
+// ---------------------------------------------------------------------------
+
+/// One object-space mesh primitive with deformed vertices and its world transform.
+pub struct PtDeformedMesh {
+    /// Packed world-ready object-space positions (`xyz` per vertex, already deformed).
+    pub positions: Vec<f32>
+    /// Packed object-space normals (`xyz` per vertex; may be empty).
+    pub normals: Vec<f32>
+    /// Packed first UV set (`uv` per vertex; may be empty).
+    pub uv0: Vec<f32>
+    /// Triangle indices into `positions`, `normals` and `uv0`.
+    pub indices: Vec<u32>
+    /// Index into the `materials`, `ext` and `tex` arrays passed to `pt_scene_from_deformed`.
+    pub material_id: u32
+    /// Rigid/affine world transform applied to the deformed vertices.
+    pub world: math.Mat4
+    /// When true, both winding sides are intersected.
+    pub double_sided: bool
+}
+
+/// Copies caller-owned vertex/index views (e.g. `deform_batch_full` output
+/// buffers) into an owned `PtDeformedMesh` with no borrowed registers.
+pub fn pt_deformed_mesh_from_views(positions: [f32], normals: [f32], uv0: [f32],
+                                   indices: [u32], material_id: u32,
+                                   world: math.Mat4, double_sided: bool) -> PtDeformedMesh {
+    PtDeformedMesh {
+        positions: std.slice.to_vec(positions)
+        normals: std.slice.to_vec(normals)
+        uv0: std.slice.to_vec(uv0)
+        indices: std.slice.to_vec(indices)
+        material_id, world, double_sided,
+    }
+}
+
+/// Builds a ready-to-trace `PtScene` from already-deformed vertex buffers.
+///
+/// `materials`, `ext` and `tex` are parallel arrays indexed by
+/// `PtDeformedMesh.material_id`. UV-derived face tangents are used when maps are
+/// bound, and `pt_build_bvh` is called before returning. Passing the rest pose
+/// and a different pose produces different triangles and different renders,
+/// with no coupling to `blood3d.animation`.
+pub fn pt_scene_from_deformed(
+    meshes: [PtDeformedMesh],
+    materials: [blood3d.material.Material],
+    ext: [blood3d.material.MaterialExtV2],
+    tex: [PtMaterialMaps],
+) -> PtScene {
+    let out = PtScene.new()
+    let m = 0u64
+    while m < materials.len() {
+        let mt = if m < tex.len() { tex[m] } else { PtMaterialMaps.none() }
+        let e = if m < ext.len() { ext[m] } else { blood3d.material.MaterialExtV2.default() }
+        let _ = pt_scene_add_material_with_maps(mut out, materials[m], e, mt)
+        m += 1u64
+    }
+    let mi = 0u64
+    while mi < meshes.len() {
+        let mesh = meshes[mi]
+        let world = mesh.world
+        let vc = mesh.positions.len() / 3u64
+        let mid = mesh.material_id
+        let k = 0u64
+        while k + 2u64 < mesh.indices.len() {
+            let ia = mesh.indices[k].to_u64()
+            let ib = mesh.indices[k + 1u64].to_u64()
+            let ic = mesh.indices[k + 2u64].to_u64()
+            if ia < vc && ib < vc && ic < vc {
+                let pa = math.Vec3.new(mesh.positions[ia * 3u64],
+                                       mesh.positions[ia * 3u64 + 1u64],
+                                       mesh.positions[ia * 3u64 + 2u64])
+                let pb = math.Vec3.new(mesh.positions[ib * 3u64],
+                                       mesh.positions[ib * 3u64 + 1u64],
+                                       mesh.positions[ib * 3u64 + 2u64])
+                let pc = math.Vec3.new(mesh.positions[ic * 3u64],
+                                       mesh.positions[ic * 3u64 + 1u64],
+                                       mesh.positions[ic * 3u64 + 2u64])
+                let wa = pt_to_arr3(math.Mat4.transform_point3(world, pa))
+                let wb = pt_to_arr3(math.Mat4.transform_point3(world, pb))
+                let wc = pt_to_arr3(math.Mat4.transform_point3(world, pc))
+                let tri0 = PtTriangle.static_tri(wa, wb, wc, mid)
+                let tri = tri0
+                tri.double_sided = mesh.double_sided
+                if mesh.normals.len() >= vc * 3u64 {
+                    let na = math.Vec3.new(mesh.normals[ia * 3u64],
+                                           mesh.normals[ia * 3u64 + 1u64],
+                                           mesh.normals[ia * 3u64 + 2u64])
+                    let nb = math.Vec3.new(mesh.normals[ib * 3u64],
+                                           mesh.normals[ib * 3u64 + 1u64],
+                                           mesh.normals[ib * 3u64 + 2u64])
+                    let nc = math.Vec3.new(mesh.normals[ic * 3u64],
+                                           mesh.normals[ic * 3u64 + 1u64],
+                                           mesh.normals[ic * 3u64 + 2u64])
+                    tri.n0 = pt_to_arr3(math.Mat4.transform_vector3(world, na))
+                    tri.n1 = pt_to_arr3(math.Mat4.transform_vector3(world, nb))
+                    tri.n2 = pt_to_arr3(math.Mat4.transform_vector3(world, nc))
+                }
+                if mesh.uv0.len() >= vc * 2u64 {
+                    tri.uv0 = [mesh.uv0[ia * 2u64], mesh.uv0[ia * 2u64 + 1u64]]
+                    tri.uv1 = [mesh.uv0[ib * 2u64], mesh.uv0[ib * 2u64 + 1u64]]
+                    tri.uv2 = [mesh.uv0[ic * 2u64], mesh.uv0[ic * 2u64 + 1u64]]
+                }
+                let has_maps = mid.to_u64() < out.tex.len()
+                    && PtMaterialMaps.count(out.tex[mid.to_u64()]) > 0u8
+                if has_maps {
+                    let t = pt_uv_tangent(wa, wb, wc, tri.uv0, tri.uv1, tri.uv2)
+                    tri.t0 = t
+                    tri.t1 = t
+                    tri.t2 = t
+                }
+                let _ = pt_scene_add_triangle(mut out, tri)
+            }
+            k += 3u64
+        }
+        mi += 1u64
+    }
+    pt_build_bvh(mut out)
+    out
+}

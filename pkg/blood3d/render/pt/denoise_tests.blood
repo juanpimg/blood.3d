@@ -66,6 +66,35 @@ test "pt denoise: atrous removes an outlier without destroying a sharp edge" {
     assert right - left > 1.5f32
 }
 
+test "pt denoise: one non-finite sample does not spread a NaN block" {
+    let w = 16u32
+    let h = 16u32
+    let p = PtProgress.new(w, h)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let val = if x == 8u32 && y == 8u32 {
+                0.0f32 / 0.0f32
+            } else {
+                0.5f32
+            }
+            pt_accumulate(mut p, [x, y], [val, val, val, 1.0f32],
+                          [0.5f32, 0.5f32, 0.5f32], [0.0f32, 0.0f32, 1.0f32], 4.0f32)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let scratch = PtDenoiseScratch.new(w, h)
+    pt_denoise_into(mut scratch, p.sum.view_of(), p.albedo.view_of(),
+                    p.normal.view_of(), p.depth.view_of(), w, h, PtDenoiseParams.default())
+    let i = 0u64
+    while i < scratch.output.data.len() {
+        assert std.f32.is_finite(scratch.output.data[i])
+        i += 1u64
+    }
+}
+
 test "pt denoise: 1 worker and 4 workers are bit-exact" {
     let one = pt_denoise_render_cornell(2u32, 1u32, true, mut PtRenderScratch.new(64u32, 64u32))
     let four = pt_denoise_render_cornell(2u32, 4u32, true, mut PtRenderScratch.new(64u32, 64u32))
