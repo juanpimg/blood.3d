@@ -5,7 +5,7 @@ description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.19, M
 
 # blood3d · skill de agente
 
-Estado real: **M28 · Release 1.0**, 49 paquetes, 1364+ tests, 51 presupuestos
+Estado real: **M28 · Release 1.0**, 49 paquetes, 1378 tests, 51 presupuestos
 `B-*`, 75 códigos `B3D`, 318/318 familias de paridad con three.js r188.
 Toolchain **Blood 0.0.19** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.

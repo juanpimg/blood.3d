@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 516 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 519 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -1783,19 +1783,32 @@ allocations in the...
 
 **Miembros:**
 
+- `base_depth`: Centre-sub-sampled linear depth at output resolution.
+- `base_hdr`: Box-resolved linear HDR at output resolution (used when `ssaa_factor > 1`).
 - `base_pos`: Morph base positions, geometry's vertex...
+- `base_velocity`: Centre-sub-sampled interleaved velocity at output resolution.
 - `bins`: Reusable per-tile bins.
 - `final_hdr`: Post-processed display-encoded...
-- `gbuffer`: Deterministic...
-- `hdr`: Linear HDR shaded...
+- `gbuffer`: Deterministic G-buffer at `width * ssaa_factor` x `height * ssaa_factor`.
+- `hdr`: Linear HDR shaded buffer at the same supersampled resolution.
 - `lights`: Reusable L3 light...
 - `morph_out`: Morph position... geometry's vertex...
 - `post`: L1 post composer...
+- `ssaa_factor`: Supersampling factor this scratch was provisioned for, in `1..=4`.
 
 ### `pub fn RenderV2Scratch.new(target: blood3d.render.FrameTarget) -> RenderV2Scratch fails { blood3d.render.RenderError }`
 
 Allocates scratch
-`target`.
+`target` for `ssaa = 1`.
+
+### `pub fn RenderV2Scratch.new_ssaa( target: blood3d.render.FrameTarget, ssaa: u32, ) -> RenderV2Scratch fails { blood3d.render.RenderError }`
+
+Allocates scratch for `target` at output size with a `ssaa` factor in `1..=4`.
+
+The G-buffer and linear HDR shading buffer are sized
+`target.width * ssaa` x `target.height * ssaa`; the resolved HDR, depth and
+velocity planes plus the post composer stay at output resolution. Fails
+with `InvalidTarget` when `ssaa` or the scaled dimensions are out of range.
 
 ### `pub struct TileRange`
 
@@ -2234,6 +2247,25 @@ Width and height a...
 ### `pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool`
 
 Averages the...
+
+### `pub fn supersample_resolve_aux( src: [f32], src_w: u32, src_h: u32, channels: u32, s: Supersample, mut dst: [f32]) -> bool`
+
+Selects the deterministic centre sub-sample of every `s`x`s` block of a
+single- or multi-channel auxiliary `f32` plane (depth, velocity).
+
+Nearest-sub-sample selection keeps depth discontinuities crisp for post
+passes instead of blending across silhouettes. Returns `false` on a
+dimension or destination-size mismatch.
+
+### `pub fn supersample_resolve_hdr( src: blood3d.render.post.HdrBuffer, s: Supersample, mut dst: blood3d.render.post.HdrBuffer) -> bool`
+
+Averages an `s`-times supersampled linear HDR plane into `dst` with a
+deterministic box filter.
+
+Sample order is fixed (`sy` outer, `sx` inner) and accumulation happens in
+`f64` before narrowing to `f32`, so two runs and different worker schedules
+produce bit-identical results. A factor of one is a straight byte-preserving
+copy. Returns `false` when the dimensions do not match `dst * f`.
 
 ## `pkg/blood3d/render/cpu/tex_sample.blood`
 

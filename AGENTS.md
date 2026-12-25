@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 49 paquetes, 1364 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 49 paquetes, 1378 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -189,6 +189,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 |---|---|
 | el índice para IA (qué es, paquetes, comandos, enlaces) | `docs/llms.txt` |
 | la API de un paquete con firmas y doc comments | `docs/llms-full/<paquete>.md` |
+| el arranque rápido para una sesión de IA | `docs/agent-quickstart.md` |
 | una receta paso a paso (feature, loader, test, budget, golden, `B3D`) | `docs/ai-recipes.md` |
 | entender el sistema | `docs/architecture.md` |
 | reglas de determinismo | `docs/determinism.md` |

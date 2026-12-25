@@ -552,15 +552,16 @@ films stay valid.
 - `post`: Named post-processing preset.
 - `quality`: Quality ladder of `blood3d.render.QualityPreset`.
 - `samples_spp`: Samples per pixel of the frame; in `1..=1024`.
+- `ssaa`: Supersampling factor per axis on CPU backends; in `1..=4`.
 
 ### `pub fn VideoSettingsV2.default() -> VideoSettingsV2`
 
-Conservative default: Draft quality, CPU raster backend, 1 spp, Neutral post,
-no environment and no audio.
+Conservative default: Draft quality, CPU raster backend, 1 spp, 1x SSAA,
+Neutral post, no environment and no audio.
 
 ### `pub fn VideoSettingsV2.validate(s: VideoSettingsV2) -> bool`
 
-True when `samples_spp` is in `1..=1024`.
+True when `samples_spp` is in `1..=1024` and `ssaa` is in `1..=4`.
 
 ### `pub fn asset_bytes_placeholder(name: str) -> [u8]`
 
@@ -851,10 +852,11 @@ Claves opcionales de `film.json` v2 con defaults backwards-compatible.
 - `post`: Preset de post-proceso (default `Neutral`).
 - `quality`: Preset de calidad (default `Draft`).
 - `samples_spp`: Muestras por píxel, en `1..=1024` (default según `quality`).
+- `ssaa`: Factor de supersampling por eje, en `1..=4` (default 1).
 
 ### `pub fn FilmSpecV2.default() -> FilmSpecV2`
 
-Defaults v1: Draft, CPU raster, Neutral, 1 spp, sin assets ni overlays.
+Defaults v1: Draft, CPU raster, Neutral, 1 spp, 1x SSAA, sin assets ni overlays.
 
 ### `pub struct ManifestV2`
 
@@ -871,6 +873,7 @@ Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
 - `quality`: Preset de calidad (`quality_to_options`).
 - `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
 - `samples_spp`: Muestras por píxel efectivas.
+- `ssaa`: Factor de supersampling por eje (`1..=4`).
 
 ### `pub struct OverlaySpec`
 
@@ -931,6 +934,7 @@ Argumentos de CLI v1 más las rutas opcionales de salida v2.
 - `base`: Argumentos v1 intactos (`parse_args`).
 - `exr_out`: Ruta opcional del EXR 16F (`--exr-out`).
 - `manifest_out`: Ruta opcional del manifiesto determinista (`--manifest-out`).
+- `ssaa`: Override de `--ssaa` (entero 1..=4; validado en `resolve_plan_v2`).
 
 ### `pub fn VideoJobV2.default() -> VideoJobV2`
 
@@ -985,7 +989,7 @@ True cuando `t` cae en la ventana temporal de la capa.
 
 ### `pub fn parse_args_v2(args: [str]) -> VideoJobV2 fails { JobError }`
 
-Parsea CLI v1 + `--exr-out`, `--audio-out`, `--manifest-out`.
+Parsea CLI v1 + `--exr-out`, `--audio-out`, `--manifest-out`, `--ssaa`.
 
 Las flags v1 se delegan a `parse_args` sin cambios para conservar la
 compatibilidad byte a byte con `run` v1 y `tools/mcp`.

@@ -20,9 +20,9 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`../AGENTS.md`](../AGENTS.md) | 221 líneas / 10,7 KiB | mapa, convenciones duras, comandos exactos |
+| 1 | [`../AGENTS.md`](../AGENTS.md) | 222 líneas / 10,8 KiB | mapa, convenciones duras, comandos exactos |
 | 2 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 157 líneas / 9,1 KiB | skill operativa: paquetes por tarea, MCP, pitfalls |
-| 3 | [`llms.txt`](llms.txt) | 280 líneas / 29,5 KiB (techo 32 KiB) | índice generado de 49 paquetes y comandos |
+| 3 | [`llms.txt`](llms.txt) | 281 líneas / 29,6 KiB (techo 32 KiB) | índice generado de 49 paquetes y comandos |
 | 4 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
 | 5 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
 

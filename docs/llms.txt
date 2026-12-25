@@ -104,10 +104,10 @@ tools/parity/check.sh                 # paridad contra el manifiesto
 tools/deps-check.sh                   # cada pkg/* del roadmap existe
 tools/size-check.sh dist/wasm-smoke.wasm   # bytes brotli contra size-budget.json
 tools/gen-packages.sh --check         # docs/packages.md al día
-tools/spikes-check.sh                 # los 12 spikes verdes
+tools/spikes-check.sh                 # los 12 spikes verdes o con fallback adoptado
 ```
 
-Las subórdenes de `tools/ai-gates.sh` que no están cableadas fallan con exit 2 (`not implemented: <gate>`): nunca se omiten.
+Las ocho subórdenes de `tools/ai-gates.sh` están cableadas.
 
 ## Verificar sin GPU
 
@@ -204,6 +204,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | Necesitas | Lee |
 |---|---|
 | el contexto raíz (mapa, comandos, convenciones) | [`AGENTS.md`](../AGENTS.md) |
+| el arranque rápido para una sesión de IA | [`docs/agent-quickstart.md`](agent-quickstart.md) |
 | recetas de tareas paso a paso | [`docs/ai-recipes.md`](ai-recipes.md) |
 | la API de un paquete | `docs/llms-full/<paquete>.md` |
 | entender el sistema | [`docs/architecture.md`](architecture.md) |
@@ -238,14 +239,14 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.host.web.wgpu` | 66 | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) |
 | `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
 | `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 141 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
+| `blood3d.loaders.gltf` | 142 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
 | `blood3d.loaders.textures` | 75 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 95 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
 | `blood3d.pick` | 24 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
 | `blood3d.render` | 173 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
-| `blood3d.render.cpu` | 516 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
+| `blood3d.render.cpu` | 519 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
 | `blood3d.render.gpu` | 145 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.render.post` | 103 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
 | `blood3d.render.pt` | 79 | [llms-full/blood3d.render.pt.md](llms-full/blood3d.render.pt.md) |
@@ -277,4 +278,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 3169 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 3173 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

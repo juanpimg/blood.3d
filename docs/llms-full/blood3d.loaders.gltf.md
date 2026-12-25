@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 141 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 142 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
 
@@ -939,6 +939,7 @@ One glTF node resolved into the imported `Scene` hierarchy.
 - `id`: Created `Scene` node id.
 - `mesh`: Mesh index (`-1` when the node draws no mesh).
 - `parent`: Parent glTF node index, `-1` for a root.
+- `primitive_count`: Number of primitives drawn by this glTF node (`0` when it has no mesh). `1` keeps the geometry on `id`; `> 1` creates one child mesh node per primitive, in glTF primitive order.
 - `rotation`: Local rotation quaternion (`x, y, z, w`).
 - `scale`: Local scale.
 - `skin`: Skin index (`-1` when unskinned).
@@ -979,6 +980,7 @@ The complete result of importing one glTF 2.0 document (contract C5).
 - `nodes`: Imported nodes in glTF node-index order.
 - `options`: Options used for this import.
 - `pbr_ext`: Extended PBR parameters in glTF material order.
+- `pbr_ext_v2`: C2 `MaterialExtV2` sidecar in glTF material order, derived from the decoded `KHR_materials_*` and `KHR_texture_transform` factors.
 - `primitives`: Imported primitives in `Gltf.primitives` order.
 - `scene`: Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
 - `skeletons`: Imported skins in glTF skin order.
@@ -988,6 +990,15 @@ The complete result of importing one glTF 2.0 document (contract C5).
 ### `pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene`
 
 A fresh, empty `ImportedScene` configured with `options`.
+
+### `pub fn ImportedScene.primitive_node(out: ImportedScene, ni: u32, k: u32) -> Option<blood3d.scene.NodeId>`
+
+Resolves the `Scene` node carrying primitive `k` of glTF node `ni`.
+
+Single-primitive meshes keep their geometry on `out.nodes[ni].id`;
+multi-primitive meshes place a group there and one child mesh node per
+primitive, in glTF primitive order. Returns `.None` for out-of-range nodes
+or primitive indices.
 
 ### `pub struct ImportedSkeleton`
 
