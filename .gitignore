@@ -2,6 +2,8 @@
 .blood/
 .blood3d/
 *.o
+__pycache__/
+*.pyc
 
 # Builds
 /build/
