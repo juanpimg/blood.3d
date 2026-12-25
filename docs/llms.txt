@@ -239,7 +239,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.host.web.wgpu` | 66 | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) |
 | `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
 | `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 142 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
+| `blood3d.loaders.gltf` | 143 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
 | `blood3d.loaders.textures` | 75 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 95 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
@@ -255,7 +255,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
-| `blood3d.video` | 217 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d.video` | 214 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
 | `blood3d_character` | 0 | [llms-full/blood3d_character.md](llms-full/blood3d_character.md) |
 | `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
 | `blood3d_pbr_showcase` | 0 | [llms-full/blood3d_pbr_showcase.md](llms-full/blood3d_pbr_showcase.md) |
@@ -278,4 +278,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 3173 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 3171 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

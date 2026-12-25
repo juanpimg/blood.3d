@@ -849,13 +849,12 @@ force a dependency direction with `backend.blood`; L2+ convert explicitly.
 - `post`: Post-processing switches and strengths.
 - `quality`: Quality preset driving the resolution, light and sample ladders.
 - `samples_spp`: Samples per pixel, in `1..=1024`.
-- `shadow_cascades`: Shadow cascade count, in `1..=4`.
 - `ssaa`: Supersampling factor per axis, in `1..=4`.
 
 ### `pub fn RenderOptionsV2.new() -> RenderOptionsV2`
 
-Conservative default: Draft quality, CPU raster backend (ordinal 0), 1
-cascade, 1x SSAA, 1 spp, no post and neutral color.
+Conservative default: Draft quality, CPU raster backend (ordinal 0), 1x
+SSAA, 1 spp, no post and neutral color.
 
 ### `pub fn RenderOptionsV2.validate(o: RenderOptionsV2) -> bool`
 

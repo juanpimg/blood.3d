@@ -20,7 +20,7 @@ Toolchain **Blood 0.0.19** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 
 Lee `AGENTS.md` (raíz) y el `AGENTS.md` del paquete/proyecto que tocas.
 `docs/llms.txt` es el índice generado; `docs/llms-full/<paquete>.md` tiene la
-API pública con firmas y doc comments. Guía rápida: `../docs/agent-quickstart.md`.
+API pública con firmas y doc comments. Guía rápida: `../../docs/agent-quickstart.md`.
 
 | Quieres… | Va en… |
 |---|---|

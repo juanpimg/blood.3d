@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 217 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 214 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -110,9 +110,9 @@ Preset procedural de L3 correspondiente a `name`, o `.None`.
 
 Preset de post-proceso de `film.json` a su nombre estable (`contracts.blood`).
 
-### `pub fn post_preset_to_settings(p: PostPreset, mut settings: blood3d.render.PostSettings) -> blood3d.render.PostSettings`
+### `pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings`
 
-Mapea un `PostPreset` sobre `PostSettings` de L1, partiendo de `settings`.
+Mapea un `PostPreset` sobre `PostSettings` de L1 desde `PostSettings.off()`.
 
 ### `pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset>`
 
@@ -504,28 +504,6 @@ camera rigs and rendering.
 
 Canonical time in seconds of `ctx` (pure accessor of the fixed virtual time).
 
-### `pub struct ImportedSceneStub`
-
-Placeholder declaration of C5 `ImportedScene` (contract C5).
-
-L5 replaces this with the full imported scene (`scene`, `geometries`,
-`materials`, `textures`, `skeletons`, `clips`, `cameras`, `lights`,
-`diagnostics`, `content_hash`). The 32-byte content hash commits to every
-imported byte so a rendered film manifest can pin its inputs.
-
-**Miembros:**
-
-- `clip_count`: Number of imported animation clips.
-- `content_hash`: BLAKE3 digest of the imported source content (zero when empty).
-- `material_count`: Number of imported materials.
-- `mesh_count`: Number of imported meshes.
-- `skeleton_count`: Number of imported skeletons.
-- `texture_count`: Number of imported textures.
-
-### `pub fn ImportedSceneStub.empty() -> ImportedSceneStub`
-
-Empty import declaration: zero counts and zeroed content hash.
-
 ### `pub enum PostPreset`
 
 Named post-processing preset of `film.json` (contract C7).
@@ -563,15 +541,10 @@ Neutral post, no environment and no audio.
 
 True when `samples_spp` is in `1..=1024` and `ssaa` is in `1..=4`.
 
-### `pub fn asset_bytes_placeholder(name: str) -> [u8]`
-
-**Contract stub — substitute in L12.** Always returns an empty byte slice:
-L0 performs no asset I/O. L12 replaces this with `FrameCtxV2.asset(name)`.
-
 ### `pub fn post_preset_name(p: PostPreset) -> str`
 
-**Contract stub — substitute in L12.** Stable machine-readable name of `p`,
-used in manifests and settings validation.
+Stable machine-readable name of `p`, used in manifests and settings
+validation.
 
 ## `pkg/blood3d/video/encode.blood`
 
