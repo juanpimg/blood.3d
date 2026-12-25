@@ -80,12 +80,6 @@ fn samp_dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
 }
 
-fn samp_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[1u64] * b[2u64] - a[2u64] * b[1u64],
-     a[2u64] * b[0u64] - a[0u64] * b[2u64],
-     a[0u64] * b[1u64] - a[1u64] * b[0u64]]
-}
-
 fn samp_norm3(v: [f32; 3]) -> [f32; 3] {
     let d2 = samp_dot3(v, v)
     if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 0.0f32, 1.0f32] }

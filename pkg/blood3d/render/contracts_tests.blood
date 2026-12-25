@@ -88,7 +88,6 @@ test "render v2: RenderOptionsV2 defaults and validation" {
     assert o.quality is .Draft
     assert o.backend == 0u32
     assert o.max_lights == QualityPreset.max_lights(.Draft)
-    assert o.shadow_cascades == 1u32
     assert o.ssaa == 1u32
     assert o.samples_spp == QualityPreset.spp(.Draft)
     assert o.post.validate()
@@ -96,7 +95,6 @@ test "render v2: RenderOptionsV2 defaults and validation" {
     assert o.validate()
     assert !RenderOptionsV2 { max_lights: MAX_LIGHTS_V2.to_u32() + 1u32, ..o }.validate()
     assert !RenderOptionsV2 { max_lights: 0u32, ..o }.validate()
-    assert !RenderOptionsV2 { shadow_cascades: 5u32, ..o }.validate()
     assert !RenderOptionsV2 { ssaa: 8u32, ..o }.validate()
     assert !RenderOptionsV2 { samples_spp: 0u32, ..o }.validate()
     assert !RenderOptionsV2 { post: PostSettings { grain: -1.0f32, ..o.post }, ..o }.validate()
@@ -231,7 +229,7 @@ test "render v2: measured layout sizes" {
     assert std.mem.size_of<LightingV2>() == 152
     assert std.mem.size_of<ShadowSettingsV2>() == 32
     assert std.mem.size_of<PostSettings>() == 24
-    assert std.mem.size_of<RenderOptionsV2>() == 68
+    assert std.mem.size_of<RenderOptionsV2>() == 64
     assert std.mem.size_of<PassDescV2>() == 16
     assert std.mem.size_of<BackendCaps>() == 12
     assert std.mem.size_of<FrameStatsV2>() == 32

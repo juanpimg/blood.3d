@@ -227,11 +227,10 @@ pub fn post_preset_from_name(name: str) -> Option<PostPreset> {
     .None
 }
 
-/// Mapea un `PostPreset` sobre `PostSettings` de L1, partiendo de `settings`.
+/// Mapea un `PostPreset` sobre `PostSettings` de L1 desde `PostSettings.off()`.
 @budget(max_heap_allocs: 0)
-pub fn post_preset_to_settings(p: PostPreset, mut settings: blood3d.render.PostSettings)
-    -> blood3d.render.PostSettings {
-    settings = blood3d.render.PostSettings.off()
+pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings {
+    let settings = blood3d.render.PostSettings.off()
     match p {
         .Neutral => settings
         .Cinematic => blood3d.render.PostSettings.cinematic()

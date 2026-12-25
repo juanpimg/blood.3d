@@ -165,7 +165,7 @@ ocurren únicamente en la salida (`ColorPipeline`).
 **Política de hash de manifiesto:** todo artefacto v2 registra `backend`,
 `BackendId.name`, `quality`, `samples_spp`, `seed`, `width`, `height`,
 `color.tonemap`, las tolerancias del nivel y el hash de contenido de los assets
-de entrada (`ImportedSceneStub.content_hash` en C5). Para backends `bit-exact`
+de entrada (`ImportedScene.content_hash` en C5). Para backends `bit-exact`
 el manifiesto fija el hash BLAKE3 de los píxeles; para `gpu-perceptual` fija
 además GPU, versión de driver y el umbral PSNR/SSIM/FLIP aplicado por
 `verify_artifact`. Un cambio de nivel, tolerancia o formato de golden exige

@@ -98,7 +98,6 @@ priv fn v2_options(quality: blood3d.render.QualityPreset) -> blood3d.render.Rend
         quality
         backend: 0u32
         max_lights: blood3d.render.QualityPreset.max_lights(quality)
-        shadow_cascades: 1u32
         ssaa: 1u32
         samples_spp: blood3d.render.QualityPreset.spp(quality)
         post: blood3d.render.PostSettings.off()

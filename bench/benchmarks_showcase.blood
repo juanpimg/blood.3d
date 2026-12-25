@@ -44,7 +44,6 @@ priv fn showcase_options()
         quality: .Final
         backend: 0u32
         max_lights: blood3d.render.QualityPreset.max_lights(.Final)
-        shadow_cascades: 1u32
         ssaa: 1u32
         samples_spp: blood3d.render.QualityPreset.spp(.Final)
         post: blood3d.render.PostSettings.off()

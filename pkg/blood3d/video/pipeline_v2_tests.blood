@@ -323,13 +323,13 @@ test "pipeline_v2: environment_from_asset_or_preset resolves presets and declare
 }
 
 test "pipeline_v2: post_preset_to_settings maps all four presets" {
-    let neutral = post_preset_to_settings(.Neutral, mut .off())
+    let neutral = post_preset_to_settings(.Neutral)
     assert !neutral.bloom && !neutral.taa && neutral.vignette == 0.0f32
-    let cine = post_preset_to_settings(.Cinematic, mut .off())
+    let cine = post_preset_to_settings(.Cinematic)
     assert cine.bloom && cine.dof && cine.taa && cine.validate()
-    let neon = post_preset_to_settings(.Neon, mut .off())
+    let neon = post_preset_to_settings(.Neon)
     assert neon.bloom && neon.bloom_strength > cine.bloom_strength && neon.validate()
-    let night = post_preset_to_settings(.Night, mut .off())
+    let night = post_preset_to_settings(.Night)
     assert night.grain > 0.0f32 && night.vignette > 0.0f32 && night.validate()
     assert post_preset_from_name("cinematic") == .Some(.Cinematic)
     assert post_preset_from_name("unknown") is .None

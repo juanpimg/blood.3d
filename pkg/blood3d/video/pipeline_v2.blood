@@ -359,8 +359,7 @@ pub fn resolve_plan_v2(
     let effective = FilmSpecV2 { ssaa: ssaa.to_u32(), ..v2.clone() }
     let options = quality_to_options(effective.quality)
     let options = blood3d.render.RenderOptionsV2 { ssaa: effective.ssaa, ..options }
-    let base_post = options.post
-    let post = post_preset_to_settings(effective.post, mut base_post)
+    let post = post_preset_to_settings(effective.post)
     let color = color_pipeline_for_post(effective.post)
     if !options.validate() || !post.validate() || !color.validate() { fail .BadSettings }
     let settings = VideoSettingsV2 {

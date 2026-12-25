@@ -1,16 +1,5 @@
 namespace blood3d.video
 
-test "video v2: ImportedSceneStub.empty is deterministic zeros" {
-    let s = ImportedSceneStub.empty()
-    assert s.mesh_count == 0u32
-    assert s.material_count == 0u32
-    assert s.texture_count == 0u32
-    assert s.skeleton_count == 0u32
-    assert s.clip_count == 0u32
-    for b in s.content_hash { assert b == 0u8 }
-    assert std.mem.size_of<ImportedSceneStub>() == 52
-}
-
 test "video v2: VideoSettingsV2.default and validate" {
     let s = VideoSettingsV2.default()
     assert s.quality is .Draft
@@ -53,9 +42,7 @@ test "video v2: FrameCtxV2 helpers are pure and stable" {
     assert std.mem.size_of<FrameCtxV2>() == 56
 }
 
-test "video v2: contract stubs do not touch assets or I/O" {
-    assert asset_bytes_placeholder("hero.glb").len() == 0u64
-    assert asset_bytes_placeholder("").len() == 0u64
+test "video v2: post_preset_name is stable" {
     assert post_preset_name(.Neutral) == "neutral"
     assert post_preset_name(.Cinematic) == "cinematic"
     assert post_preset_name(.Neon) == "neon"

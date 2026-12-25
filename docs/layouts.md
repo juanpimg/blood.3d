@@ -63,9 +63,9 @@ Los tamaños de los tres contratos v2 anteriores se miden con
 `pkg/blood3d/render/contracts_tests.blood`; **no están congelados** y pueden
 cambiar en L1–L13 con acta y actualización de estas filas. Otros contratos L0
 medidos en los mismos tests: `ColorPipeline` 20 B, `LightV2` 60 B,
-`ShadowSettingsV2` 32 B, `RenderOptionsV2` 68 B, `PostSettings` 24 B,
+`ShadowSettingsV2` 32 B, `RenderOptionsV2` 64 B, `PostSettings` 24 B,
 `PassDescV2` 16 B, `BackendCaps` 12 B, `FrameStatsV2` 32 B,
-`ImportedSceneStub` 52 B, `VideoSettingsV2` 16 B y `FrameCtxV2` 48 B.
+`VideoSettingsV2` 16 B y `FrameCtxV2` 48 B.
 
 Si el layout final no cabe en el techo, se decide por escrito (empaquetar ids,
 mover un campo a un store lateral) y no se recorta una feature en silencio. El

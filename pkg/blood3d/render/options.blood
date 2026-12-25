@@ -132,8 +132,6 @@ pub struct RenderOptionsV2 {
     pub backend: u32,
     /// Cap on simultaneous lights, in `1..=MAX_LIGHTS_V2`.
     pub max_lights: u32,
-    /// Shadow cascade count, in `1..=4`.
-    pub shadow_cascades: u32,
     /// Supersampling factor per axis, in `1..=4`.
     pub ssaa: u32,
     /// Samples per pixel, in `1..=1024`.
@@ -144,14 +142,13 @@ pub struct RenderOptionsV2 {
     pub color: ColorPipeline,
 }
 
-/// Conservative default: Draft quality, CPU raster backend (ordinal 0), 1
-/// cascade, 1x SSAA, 1 spp, no post and neutral color.
+/// Conservative default: Draft quality, CPU raster backend (ordinal 0), 1x
+/// SSAA, 1 spp, no post and neutral color.
 pub fn RenderOptionsV2.new() -> RenderOptionsV2 {
     RenderOptionsV2 {
         quality: .Draft,
         backend: 0u32,
         max_lights: QualityPreset.max_lights(.Draft),
-        shadow_cascades: 1u32,
         ssaa: 1u32,
         samples_spp: QualityPreset.spp(.Draft),
         post: PostSettings.off(),
@@ -162,7 +159,6 @@ pub fn RenderOptionsV2.new() -> RenderOptionsV2 {
 /// True when every numeric bound holds and both `post` and `color` validate.
 pub fn RenderOptionsV2.validate(o: RenderOptionsV2) -> bool {
     if o.max_lights == 0u32 || o.max_lights.to_u64() > MAX_LIGHTS_V2 { return false }
-    if o.shadow_cascades == 0u32 || o.shadow_cascades > 4u32 { return false }
     if o.ssaa == 0u32 || o.ssaa > 4u32 { return false }
     if o.samples_spp == 0u32 || o.samples_spp > 1024u32 { return false }
     o.post.validate() && o.color.validate()

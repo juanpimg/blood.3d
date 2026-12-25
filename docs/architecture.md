@@ -157,7 +157,7 @@ L0 · Contratos (C1–C8, stubs compilables)
   render/lighting.blood       C3  LightV2, LightingV2, ShadowSettingsV2
   render/options.blood        C4  QualityPreset, PostSettings, RenderOptionsV2
   render/passes.blood         C4  PassDescV2, PassGraphV2 (sin ejecución)
-  video/contracts.blood       C5/C7  ImportedSceneStub, VideoSettingsV2, FrameCtxV2
+  video/contracts.blood       C5/C7  VideoSettingsV2, FrameCtxV2, PostPreset
   render/backend.blood        C6  BackendId, BackendCaps, FrameStatsV2
   docs/determinism.md         C8  niveles de determinismo y política de hash
         │
