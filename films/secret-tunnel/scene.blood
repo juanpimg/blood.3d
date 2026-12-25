@@ -1,0 +1,533 @@
+namespace secret_tunnel
+
+/// "El túnel secreto": a deterministic 4 s vertical 3D short built with the
+/// blood.3d scene graph, geometry/material stores and CPU PBR render pass.
+///
+/// Three phases: a cutaway night house with a red figure upstairs, a hinged
+/// trapdoor opening above a ladder as a blue figure descends, and a chase
+/// through glowing cyan/amber tunnel toward a luminous portal. Every pixel is
+/// a pure function of `(t, ctx.seed)`.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return blood3d.video.run(shoot) }
+}
+
+/// Paints the painted night/subterranean backdrop and renders the 3D world.
+fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
+    paint_backdrop(mut ctx, t)
+    let world: Result<World, blood3d.scene.SceneError> = try build_world(t)
+    let w = match world {
+        .Ok(v) => v
+        .Err(_) => return 3u8
+    }
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = blood3d.render.cpu.build_scene_list(
+        mut list, w.scene, w.draws, w.geometries, w.materials, w.camera,
+        blood3d.render.cpu.ListOptions {})
+    let opts = render_options(t)
+    let shadow_opts = if t < 2.55f32 {
+        blood3d.render.cpu.ShadowRenderOptions {
+            enabled: true
+            light_view_proj: blood3d.render.cpu.shadow_light_view_proj(
+                [0.42f32, 0.72f32, 0.55f32], [0.0f32, 0.3f32, -0.4f32],
+                7.5f32, 0.1f32, 26.0f32)
+            config: blood3d.render.cpu.ShadowConfig {
+                bias: 0.035f32
+                normal_bias: 0.06f32
+                mode: blood3d.render.cpu.ShadowMode.PcfSoft5x5
+                strength: 0.35f32
+            }
+            ambient_floor: 0.70f32
+        }
+    } else {
+        blood3d.render.cpu.ShadowRenderOptions { enabled: false }
+    }
+    let sm = blood3d.render.cpu.ShadowMap.new(
+        256u32, 256u32, shadow_opts.light_view_proj)
+    let (stats, sstats) = blood3d.render.cpu.render_list_with_shadows(
+        mut ctx.fb, list, w.scene, w.geometries, w.materials, w.resources,
+        w.camera, opts, shadow_opts, mut sm, blood3d.render.cpu.SceneStats.new())
+    let _ = stats
+    let _ = sstats
+    0u8
+}
+
+// --- Basic math -----------------------------------------------------------
+
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn mix(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+
+fn smooth(x: f32) -> f32 {
+    let c = clamp01(x)
+    c * c * (3.0f32 - 2.0f32 * c)
+}
+
+fn ramp(a: f32, b: f32, x: f32) -> f32 { smooth((x - a) / (b - a)) }
+
+fn col(r: f32, g: f32, b: f32) -> blood3d.material.Color {
+    blood3d.material.Color { r, g, b }
+}
+
+fn qid() -> math.Quat { math.Quat.IDENTITY }
+
+// --- Painted backdrop -----------------------------------------------------
+
+/// Navy sky with deterministic stars, a warm house halo and a cool tunnel
+/// aura, shaded from linear RGB through the engine's sRGB transfer function.
+fn paint_backdrop(mut ctx: blood3d.video.FrameCtx, t: f32) {
+    let w = ctx.width.to_f32()
+    let h = ctx.height.to_f32()
+    let height = ctx.height
+    let width = ctx.width
+    let seed_f = ctx.seed.to_f32() * 0.00037f32
+    let deep = ramp(2.5f32, 3.25f32, t)
+    let halo_k = 1.0f32 - ramp(1.9f32, 2.9f32, t)
+    let pulse = 0.5f32 + 0.5f32 * std.f32.sin(2.4f32 * t)
+    let px = ctx.pixels_mut()
+    let y = 0u32
+    while y < height {
+        let v = y.to_f32() / h
+        let sky = 1.0f32 - smooth(v * 1.65f32)
+        let y0 = mix(0.006f32, 0.004f32, deep) + 0.006f32 * sky
+        let y1 = mix(0.011f32, 0.015f32, deep) + 0.012f32 * sky
+        let y2 = mix(0.042f32, 0.030f32, deep) + 0.032f32 * sky
+        let row = y.to_u64() * width.to_u64() * 4u64
+        let x = 0u32
+        while x < width {
+            let u = x.to_f32() / w
+            let du = u - 0.5f32
+            let dv = v - 0.36f32
+            let warm = halo_k * 0.050f32 / (0.024f32 + du * du * 5.5f32 + dv * dv * 2.2f32)
+            let cool = deep * (0.65f32 + 0.35f32 * pulse) * 0.09f32 /
+                (0.040f32 + du * du * 2.0f32 + (v - 0.50f32) * (v - 0.50f32))
+            let star_s = std.f32.sin(x.to_f32() * 12.9898f32 + y.to_f32() * 78.233f32 + seed_f)
+            let star = if v < 0.44f32 && star_s > 0.99935f32 {
+                (1.0f32 - deep) * 0.80f32
+            } else { 0.0f32 }
+            let r = clamp01(y0 + warm * 1.15f32 + cool * 0.10f32 + star)
+            let g = clamp01(y1 + warm * 0.62f32 + cool * 0.65f32 + star)
+            let b = clamp01(y2 + warm * 0.22f32 + cool * 0.92f32 + star)
+            let at = row + x.to_u64() * 4u64
+            px[at] = blood3d.render.cpu.srgb_encode_u8(r)
+            px[at + 1u64] = blood3d.render.cpu.srgb_encode_u8(g)
+            px[at + 2u64] = blood3d.render.cpu.srgb_encode_u8(b)
+            px[at + 3u64] = 255u8
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+// --- Stores and helpers ---------------------------------------------------
+
+struct World {
+    scene: blood3d.scene.Scene
+    geometries: blood3d.geometry.GeometryStore
+    materials: blood3d.material.MaterialStore
+    resources: blood3d.resource.ResourceStore
+    draws: blood3d.render.cpu.SceneDraws
+    camera: blood3d.render.cpu.SceneCamera
+}
+
+@derive(Copy)
+struct Geoms {
+    unit_box: blood3d.geometry.GeometryId
+    unit_sphere: blood3d.geometry.GeometryId
+    unit_cyl: blood3d.geometry.GeometryId
+    unit_cone: blood3d.geometry.GeometryId
+}
+
+struct Palette {
+    wall: blood3d.material.MaterialId
+    wallDark: blood3d.material.MaterialId
+    roof: blood3d.material.MaterialId
+    floor: blood3d.material.MaterialId
+    soil: blood3d.material.MaterialId
+    soilDark: blood3d.material.MaterialId
+    strata: blood3d.material.MaterialId
+    wood: blood3d.material.MaterialId
+    trim: blood3d.material.MaterialId
+    fabric: blood3d.material.MaterialId
+    amber: blood3d.material.MaterialId
+    lamp: blood3d.material.MaterialId
+    red: blood3d.material.MaterialId
+    redGlow: blood3d.material.MaterialId
+    skin: blood3d.material.MaterialId
+    hair: blood3d.material.MaterialId
+    boy: blood3d.material.MaterialId
+    boyHead: blood3d.material.MaterialId
+    cyan: blood3d.material.MaterialId
+    cyanSoft: blood3d.material.MaterialId
+    amberBar: blood3d.material.MaterialId
+    portal: blood3d.material.MaterialId
+    portalRing: blood3d.material.MaterialId
+    hole: blood3d.material.MaterialId
+    dust: blood3d.material.MaterialId
+}
+
+fn geoms_new(mut gs: blood3d.geometry.GeometryStore) -> Geoms {
+    let b = blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32)
+    let s = blood3d.geometry.sphere(0.5f32, 10u32, 8u32)
+    let c = blood3d.geometry.cylinder(0.5f32, 0.5f32, 1.0f32, 10u32, 1u32, false)
+    let k = blood3d.geometry.cone(0.5f32, 1.0f32, 10u32, 1u32, false)
+    Geoms {
+        unit_box: blood3d.geometry.GeometryStore.insert(mut gs, b)
+        unit_sphere: blood3d.geometry.GeometryStore.insert(mut gs, s)
+        unit_cyl: blood3d.geometry.GeometryStore.insert(mut gs, c)
+        unit_cone: blood3d.geometry.GeometryStore.insert(mut gs, k)
+    }
+}
+
+fn pbr(mut ms: blood3d.material.MaterialStore, c: blood3d.material.Color,
+       rough: f32, metal: f32) -> blood3d.material.MaterialId {
+    blood3d.material.MaterialStore.insert(
+        mut ms, blood3d.material.pbr_colored(c, rough, metal))
+}
+
+fn glow(mut ms: blood3d.material.MaterialStore, c: blood3d.material.Color) -> blood3d.material.MaterialId {
+    blood3d.material.MaterialStore.insert(mut ms, blood3d.material.unlit(c))
+}
+
+fn palette_new(mut ms: blood3d.material.MaterialStore) -> Palette {
+    Palette {
+        wall: pbr(mut ms, col(0.46f32, 0.38f32, 0.34f32), 0.92f32, 0.0f32)
+        wallDark: pbr(mut ms, col(0.26f32, 0.27f32, 0.34f32), 0.95f32, 0.0f32)
+        roof: pbr(mut ms, col(0.09f32, 0.17f32, 0.27f32), 0.78f32, 0.1f32)
+        floor: pbr(mut ms, col(0.52f32, 0.29f32, 0.13f32), 0.68f32, 0.0f32)
+        soil: pbr(mut ms, col(0.22f32, 0.15f32, 0.12f32), 1.0f32, 0.0f32)
+        soilDark: pbr(mut ms, col(0.11f32, 0.10f32, 0.14f32), 1.0f32, 0.0f32)
+        strata: pbr(mut ms, col(0.34f32, 0.23f32, 0.16f32), 1.0f32, 0.0f32)
+        wood: pbr(mut ms, col(0.28f32, 0.16f32, 0.09f32), 0.80f32, 0.0f32)
+        trim: pbr(mut ms, col(0.72f32, 0.48f32, 0.20f32), 0.55f32, 0.1f32)
+        fabric: pbr(mut ms, col(0.22f32, 0.36f32, 0.55f32), 0.95f32, 0.0f32)
+        amber: glow(mut ms, col(1.0f32, 0.62f32, 0.18f32))
+        lamp: glow(mut ms, col(1.0f32, 0.86f32, 0.48f32))
+        red: pbr(mut ms, col(0.92f32, 0.07f32, 0.11f32), 0.48f32, 0.0f32)
+        redGlow: glow(mut ms, col(0.95f32, 0.16f32, 0.18f32))
+        skin: pbr(mut ms, col(0.96f32, 0.72f32, 0.54f32), 0.75f32, 0.0f32)
+        hair: pbr(mut ms, col(0.09f32, 0.05f32, 0.06f32), 0.90f32, 0.0f32)
+        boy: glow(mut ms, col(0.12f32, 0.88f32, 1.0f32))
+        boyHead: glow(mut ms, col(0.78f32, 0.98f32, 1.0f32))
+        cyan: glow(mut ms, col(0.08f32, 0.92f32, 1.0f32))
+        cyanSoft: glow(mut ms, col(0.05f32, 0.46f32, 0.68f32))
+        amberBar: glow(mut ms, col(1.0f32, 0.53f32, 0.10f32))
+        portal: glow(mut ms, col(0.88f32, 1.0f32, 1.0f32))
+        portalRing: glow(mut ms, col(0.18f32, 0.95f32, 1.0f32))
+        hole: glow(mut ms, col(0.008f32, 0.010f32, 0.022f32))
+        dust: glow(mut ms, col(0.55f32, 0.95f32, 1.0f32))
+    }
+}
+
+fn add_shape(mut w: World, g: blood3d.geometry.GeometryId,
+             m: blood3d.material.MaterialId, x: f32, y: f32, z: f32,
+             sx: f32, sy: f32, sz: f32, r: math.Quat, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+    let root = blood3d.scene.Scene.root(w.scene)
+    let trs = blood3d.scene.Trs {
+        translation: math.Vec3.new(x, y, z)
+        rotation: r
+        scale: math.Vec3.new(sx, sy, sz)
+    }
+    let node = blood3d.scene.Scene.add_mesh(mut w.scene, root, name,
+        blood3d.scene.NodeDesc { local: trs })?
+    blood3d.render.cpu.SceneDraws.bind(mut w.draws, node, g, m)
+    node
+}
+
+fn block(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
+         x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32,
+         name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+    add_shape(mut w, g.unit_box, m, x, y, z, sx, sy, sz, qid(), name)?
+}
+
+fn tilted(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
+          x: f32, y: f32, z: f32, sx: f32, sy: f32, sz: f32,
+          r: math.Quat, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+    add_shape(mut w, g.unit_box, m, x, y, z, sx, sy, sz, r, name)?
+}
+
+fn orb(mut w: World, g: Geoms, m: blood3d.material.MaterialId,
+       x: f32, y: f32, z: f32, d: f32, name: str) -> blood3d.scene.NodeId fails { blood3d.scene.SceneError } {
+    add_shape(mut w, g.unit_sphere, m, x, y, z, d, d, d, qid(), name)?
+}
+
+// --- Camera and lighting --------------------------------------------------
+
+fn render_options(t: f32) -> blood3d.render.cpu.SceneRenderOptions {
+    let o = blood3d.render.cpu.SceneRenderOptions.new()
+    let night = 1.0f32 - ramp(2.55f32, 3.25f32, t)
+    let day = ramp(2.55f32, 3.25f32, t)
+    o.lighting = blood3d.render.cpu.Lighting {
+        light: blood3d.render.cpu.DirLight {
+            direction: [mix(0.42f32, 0.08f32, day), mix(0.72f32, 0.30f32, day), mix(0.55f32, 0.95f32, day)]
+            color: [mix(1.0f32, 0.55f32, day), mix(0.78f32, 0.88f32, day), mix(0.54f32, 1.0f32, day)]
+            intensity: mix(1.55f32, 1.10f32, day)
+        }
+        ambient: [mix(0.16f32, 0.10f32, day), mix(0.16f32, 0.22f32, day), mix(0.26f32, 0.30f32, day)]
+    }
+    let _ = night
+    o
+}
+
+fn camera_at(t: f32, boy_z: f32) -> blood3d.render.cpu.SceneCamera {
+    let u1 = clamp01(t / 1.4f32)
+    let e1 = [mix(6.9f32, 5.2f32, u1), mix(4.6f32, 3.5f32, u1), mix(12.2f32, 9.8f32, u1)]
+    let a1 = [0.0f32, mix(1.15f32, 0.80f32, u1), -0.25f32]
+
+    let u2 = clamp01((t - 1.4f32) / 1.3f32)
+    let e2 = [mix(5.2f32, 3.0f32, u2), mix(3.5f32, -0.85f32, u2), mix(9.8f32, 6.3f32, u2)]
+    let a2 = [0.0f32, mix(0.80f32, -1.55f32, u2), mix(-0.25f32, -0.95f32, u2)]
+
+    // Four waypoints thread the camera through the open cutaway window
+    // (x < 1.3, z = 2.35), past the shaft's right side (x = 1.05) and then
+    // through the tunnel mouth (x ~ 0, z = -2.35) without crossing any wall.
+    let eA = [0.85f32, -1.35f32, 3.40f32]
+    let aA = [0.0f32, -1.90f32, -2.60f32]
+    let eB = [1.20f32, -2.35f32, 1.40f32]
+    let aB = [0.20f32, -2.55f32, -4.50f32]
+    let eD = [1.20f32, -2.55f32, -0.90f32]
+    let aD = [0.0f32, -2.55f32, boy_z - 4.20f32]
+    let eC = [0.0f32, -2.55f32, boy_z + 2.90f32]
+    let aC = [0.0f32, -2.55f32, boy_z - 4.20f32]
+
+    let k12 = ramp(1.15f32, 1.60f32, t)
+    let p0x = mix(e1[0u64], e2[0u64], k12)
+    let p0y = mix(e1[1u64], e2[1u64], k12)
+    let p0z = mix(e1[2u64], e2[2u64], k12)
+    let q0x = mix(a1[0u64], a2[0u64], k12)
+    let q0y = mix(a1[1u64], a2[1u64], k12)
+    let q0z = mix(a1[2u64], a2[2u64], k12)
+
+    let kA = ramp(2.50f32, 2.80f32, t)
+    let kBl = ramp(2.80f32, 3.00f32, t)
+    let kC = ramp(3.00f32, 3.22f32, t)
+    let kD = ramp(3.22f32, 3.50f32, t)
+    let ex = mix(mix(mix(mix(p0x, eA[0u64], kA), eB[0u64], kBl), eD[0u64], kC), eC[0u64], kD)
+    let ey = mix(mix(mix(mix(p0y, eA[1u64], kA), eB[1u64], kBl), eD[1u64], kC), eC[1u64], kD)
+    let ez = mix(mix(mix(mix(p0z, eA[2u64], kA), eB[2u64], kBl), eD[2u64], kC), eC[2u64], kD)
+    let ax = mix(mix(mix(mix(q0x, aA[0u64], kA), aB[0u64], kBl), aD[0u64], kC), aC[0u64], kD)
+    let ay = mix(mix(mix(mix(q0y, aA[1u64], kA), aB[1u64], kBl), aD[1u64], kC), aC[1u64], kD)
+    let az = mix(mix(mix(mix(q0z, aA[2u64], kA), aB[2u64], kBl), aD[2u64], kC), aC[2u64], kD)
+    blood3d.render.cpu.SceneCamera.perspective(
+        mix(0.98f32, 0.84f32, ramp(2.55f32, 3.25f32, t)),
+        360.0f32 / 640.0f32, 0.08f32, 60.0f32, [ex, ey, ez], [ax, ay, az])
+}
+
+// --- Scene construction ---------------------------------------------------
+
+/// Builds every mesh, transform and binding for one frame from `t` alone.
+fn build_world(t: f32) -> World fails { blood3d.scene.SceneError } {
+    let w = World {
+        scene: blood3d.scene.Scene.new(7u32)
+        geometries: blood3d.geometry.GeometryStore.new()
+        materials: blood3d.material.MaterialStore.new()
+        resources: blood3d.resource.ResourceStore.new(
+            blood3d.resource.MemoryBudget.new(4u64 * 1024u64 * 1024u64))
+        draws: blood3d.render.cpu.SceneDraws.new()
+        camera: blood3d.render.cpu.SceneCamera.perspective(
+            0.98f32, 360.0f32 / 640.0f32, 0.08f32, 60.0f32,
+            [6.9f32, 4.6f32, 12.2f32], [0.0f32, 1.15f32, -0.25f32])
+    }
+    let g = geoms_new(mut w.geometries)
+    let p = palette_new(mut w.materials)
+
+    let open = ramp(1.42f32, 1.92f32, t) * 1.40f32
+    let descend = ramp(1.72f32, 2.68f32, t)
+    let run = ramp(2.62f32, 4.00f32, t)
+    let boy_z = mix(0.45f32, -9.40f32, run)
+    w.camera = camera_at(t, boy_z)
+
+    // ---- Ground platform and cutaway soil (open front for the dollhouse section) ----
+    block(mut w, g, p.soilDark, -5.6f32, -0.42f32, 1.0f32, 5.2f32, 0.5f32, 6.8f32, "ground_left")?
+    block(mut w, g, p.soilDark, 5.6f32, -0.42f32, 1.0f32, 5.2f32, 0.5f32, 6.8f32, "ground_right")?
+    block(mut w, g, p.soil, -3.15f32, -1.85f32, 0.0f32, 0.30f32, 3.5f32, 4.9f32, "soil_left")?
+    block(mut w, g, p.soil, 3.15f32, -1.85f32, 0.0f32, 0.30f32, 3.5f32, 4.9f32, "soil_right")?
+    block(mut w, g, p.soilDark, 0.0f32, -3.65f32, 0.0f32, 6.6f32, 0.22f32, 4.9f32, "soil_bottom")?
+    // Front cutaway earth facade with a wide window onto the underground shaft.
+    block(mut w, g, p.soil, -2.25f32, -1.85f32, 2.35f32, 1.9f32, 3.5f32, 0.22f32, "soil_front_l")?
+    block(mut w, g, p.soil, 2.25f32, -1.85f32, 2.35f32, 1.9f32, 3.5f32, 0.22f32, "soil_front_r")?
+    block(mut w, g, p.soil, 0.0f32, -0.25f32, 2.35f32, 2.6f32, 0.44f32, 0.22f32, "soil_front_top")?
+    block(mut w, g, p.soil, 0.0f32, -3.45f32, 2.35f32, 2.6f32, 0.40f32, 0.22f32, "soil_front_bottom")?
+    // Earth strata bands and magic cyan veins around the cutaway opening.
+    let layer = 0u32
+    while layer < 4u32 {
+        let ly = -1.05f32 - layer.to_f32() * 0.62f32
+        block(mut w, g, p.strata, -2.25f32, ly, 2.48f32, 1.88f32, 0.10f32, 0.04f32, "strata_l")?
+        block(mut w, g, p.strata, 2.25f32, ly, 2.48f32, 1.88f32, 0.10f32, 0.04f32, "strata_r")?
+        layer += 1u32
+    }
+    block(mut w, g, p.cyanSoft, -1.28f32, -1.85f32, 2.47f32, 0.05f32, 2.90f32, 0.04f32, "vein_l")?
+    block(mut w, g, p.cyanSoft, 1.28f32, -1.85f32, 2.47f32, 0.05f32, 2.90f32, 0.04f32, "vein_r")?
+    block(mut w, g, p.cyanSoft, 0.0f32, -3.22f32, 2.47f32, 2.50f32, 0.05f32, 0.04f32, "vein_bottom")?
+    // Warm glow strips inside the underground cutaway so the section reads clearly.
+    block(mut w, g, p.amberBar, -2.96f32, -1.75f32, 0.30f32, 0.05f32, 0.12f32, 1.60f32, "cellar_glow_l")?
+    block(mut w, g, p.amberBar, 2.96f32, -1.75f32, 0.30f32, 0.05f32, 0.12f32, 1.60f32, "cellar_glow_r")?
+    // Back cutaway wall with the tunnel mouth punched through it.
+    block(mut w, g, p.soil, -2.2f32, -1.85f32, -2.35f32, 1.9f32, 3.5f32, 0.25f32, "soil_back_l")?
+    block(mut w, g, p.soil, 2.2f32, -1.85f32, -2.35f32, 1.9f32, 3.5f32, 0.25f32, "soil_back_r")?
+    block(mut w, g, p.soil, 0.0f32, -1.0f32, -2.35f32, 2.5f32, 1.7f32, 0.25f32, "soil_back_top")?
+    block(mut w, g, p.soil, 0.0f32, -3.45f32, -2.35f32, 2.5f32, 0.4f32, 0.25f32, "soil_back_sill")?
+    // Dark shaft walls below the trapdoor.
+    block(mut w, g, p.hole, -0.62f32, -1.75f32, 0.35f32, 0.08f32, 3.5f32, 1.30f32, "shaft_l")?
+    block(mut w, g, p.hole, 0.62f32, -1.75f32, 0.35f32, 0.08f32, 3.5f32, 1.30f32, "shaft_r")?
+
+    // ---- House floor with a real rectangular hole ----
+    block(mut w, g, p.floor, -1.85f32, -0.09f32, 0.0f32, 2.3f32, 0.18f32, 4.8f32, "floor_l")?
+    block(mut w, g, p.floor, 1.85f32, -0.09f32, 0.0f32, 2.3f32, 0.18f32, 4.8f32, "floor_r")?
+    block(mut w, g, p.floor, 0.0f32, -0.09f32, -1.35f32, 1.4f32, 0.18f32, 2.1f32, "floor_b")?
+    block(mut w, g, p.floor, 0.0f32, -0.09f32, 1.65f32, 1.4f32, 0.18f32, 1.5f32, "floor_f")?
+    // Trapdoor frame: warm trim around the hole.
+    block(mut w, g, p.trim, 0.0f32, 0.01f32, -0.34f32, 1.55f32, 0.05f32, 0.08f32, "hatch_trim_b")?
+    block(mut w, g, p.trim, 0.0f32, 0.01f32, 0.94f32, 1.55f32, 0.05f32, 0.08f32, "hatch_trim_f")?
+    block(mut w, g, p.trim, 0.74f32, 0.01f32, 0.30f32, 0.08f32, 0.05f32, 1.35f32, "hatch_trim_r")?
+
+    // ---- House walls and cutaway roof ----
+    block(mut w, g, p.wall, 0.0f32, 1.42f32, -2.35f32, 6.3f32, 2.84f32, 0.20f32, "wall_back")?
+    block(mut w, g, p.wall, -3.05f32, 1.42f32, 0.0f32, 0.20f32, 2.84f32, 4.8f32, "wall_left")?
+    block(mut w, g, p.wallDark, 3.05f32, 1.42f32, -1.65f32, 0.20f32, 2.84f32, 1.5f32, "wall_right_back")?
+    // Two warm lit windows on the back wall.
+    let win_x = -1.85f32
+    block(mut w, g, p.amber, win_x, 1.75f32, -2.23f32, 0.95f32, 0.95f32, 0.05f32, "window_glow")?
+    block(mut w, g, p.trim, win_x, 1.75f32, -2.19f32, 0.06f32, 1.05f32, 0.08f32, "window_mullion_v")?
+    block(mut w, g, p.trim, win_x, 1.75f32, -2.19f32, 1.05f32, 0.06f32, 0.08f32, "window_mullion_h")?
+    block(mut w, g, p.trim, win_x, 1.22f32, -2.18f32, 1.15f32, 0.09f32, 0.16f32, "window_sill")?
+    // Second smaller window on the left wall.
+    block(mut w, g, p.amber, -2.93f32, 1.80f32, -0.55f32, 0.05f32, 0.75f32, 0.75f32, "side_window")?
+    // Gable roof: only the -X slope and a short +X back slope (cutaway).
+    tilted(mut w, g, p.roof, -1.68f32, 3.42f32, 0.0f32, 3.65f32, 0.18f32, 5.25f32,
+        math.Quat.from_rotation_z(0.55f32), "roof_left")?
+    tilted(mut w, g, p.roof, 1.68f32, 3.42f32, -1.75f32, 3.65f32, 0.18f32, 1.7f32,
+        math.Quat.from_rotation_z(-0.55f32), "roof_right_cut")?
+    block(mut w, g, p.trim, 0.0f32, 4.18f32, 0.0f32, 0.14f32, 0.14f32, 5.3f32, "roof_ridge")?
+    block(mut w, g, p.wallDark, 0.0f32, 3.50f32, -2.35f32, 5.6f32, 1.4f32, 0.16f32, "gable_back")?
+
+    // ---- Warm interior furniture and lights ----
+    block(mut w, g, p.wood, -2.10f32, 0.28f32, -1.15f32, 1.45f32, 0.38f32, 1.15f32, "bed_base")?
+    block(mut w, g, p.fabric, -2.10f32, 0.53f32, -1.15f32, 1.35f32, 0.18f32, 1.05f32, "bed_blanket")?
+    block(mut w, g, p.trim, -2.68f32, 0.62f32, -1.15f32, 0.16f32, 0.34f32, 1.15f32, "bed_head")?
+    block(mut w, g, p.wood, 2.15f32, 0.48f32, -1.35f32, 1.10f32, 0.10f32, 0.75f32, "table_top")?
+    block(mut w, g, p.wood, 2.15f32, 0.23f32, -1.35f32, 0.12f32, 0.46f32, 0.12f32, "table_leg")?
+    // Glowing floor lamp: stem, shade and luminous bulb.
+    block(mut w, g, p.trim, 2.55f32, 0.85f32, -1.50f32, 0.07f32, 1.70f32, 0.07f32, "lamp_stem")?
+    add_shape(mut w, g.unit_cone, p.amber, 2.55f32, 1.72f32, -1.50f32,
+        0.55f32, 0.38f32, 0.55f32, qid(), "lamp_shade")?
+    orb(mut w, g, p.lamp, 2.55f32, 1.52f32, -1.50f32, 0.24f32, "lamp_bulb")?
+    // Warm glow patch on the floor under the lamp.
+    block(mut w, g, p.amber, 1.30f32, 0.015f32, 0.75f32, 0.35f32, 0.02f32, 0.35f32, "floor_glow_1")?
+    block(mut w, g, p.lamp, -1.40f32, 0.015f32, 0.95f32, 0.22f32, 0.02f32, 0.22f32, "floor_glow_2")?
+
+    // ---- Mother (red) pacing upstairs ----
+    let mx = 1.55f32 * std.f32.sin(2.35f32 * t + 0.55f32)
+    let mz = -0.75f32
+    let step = std.f32.sin(9.0f32 * t) * 0.04f32
+    add_shape(mut w, g.unit_cone, p.red, mx, 0.72f32 + step, mz,
+        0.72f32, 1.42f32, 0.62f32, qid(), "mother_skirt")?
+    block(mut w, g, p.red, mx, 1.48f32 + step, mz, 0.46f32, 0.45f32, 0.30f32, "mother_torso")?
+    orb(mut w, g, p.skin, mx, 1.90f32 + step, mz, 0.34f32, "mother_head")?
+    block(mut w, g, p.hair, mx, 2.04f32 + step, mz - 0.02f32, 0.38f32, 0.18f32, 0.36f32, "mother_hair")?
+    block(mut w, g, p.redGlow, mx, 1.66f32 + step, mz + 0.16f32, 0.30f32, 0.06f32, 0.04f32, "mother_collar")?
+    block(mut w, g, p.skin, mx - 0.30f32, 1.42f32 + step, mz, 0.12f32, 0.40f32, 0.12f32, "mother_arm_l")?
+    block(mut w, g, p.skin, mx + 0.30f32, 1.42f32 + step, mz, 0.12f32, 0.40f32, 0.12f32, "mother_arm_r")?
+
+    // ---- Animated trapdoor (hinged along Z at x = -0.7) ----
+    let hx = -0.70f32
+    let hz = 0.30f32
+    let door_x = hx + 0.70f32 * std.f32.cos(open)
+    let door_y = 0.04f32 + 0.70f32 * std.f32.sin(open)
+    tilted(mut w, g, p.wood, door_x, door_y, hz, 1.40f32, 0.11f32, 1.22f32,
+        math.Quat.from_rotation_z(open), "trapdoor")?
+    // Cyan luminous edge on the trapdoor so the opening reads clearly.
+    let edge_x = hx + 1.35f32 * std.f32.cos(open)
+    let edge_y = 0.05f32 + 1.35f32 * std.f32.sin(open)
+    tilted(mut w, g, p.cyanSoft, edge_x, edge_y, hz, 0.07f32, 0.07f32, 1.22f32,
+        math.Quat.from_rotation_z(open), "trapdoor_edge")?
+
+    // ---- Ladder down the shaft ----
+    block(mut w, g, p.trim, -0.44f32, -1.60f32, 0.55f32, 0.08f32, 3.25f32, 0.08f32, "ladder_l")?
+    block(mut w, g, p.trim, 0.44f32, -1.60f32, 0.55f32, 0.08f32, 3.25f32, 0.08f32, "ladder_r")?
+    let rung = 0u32
+    while rung < 8u32 {
+        let ry = -0.25f32 - rung.to_f32() * 0.40f32
+        block(mut w, g, p.trim, 0.0f32, ry, 0.55f32, 0.92f32, 0.06f32, 0.06f32, "ladder_rung")?
+        rung += 1u32
+    }
+
+    // ---- Underground tunnel ----
+    block(mut w, g, p.soilDark, 0.0f32, -3.32f32, -6.65f32, 3.2f32, 0.20f32, 8.8f32, "tunnel_floor")?
+    block(mut w, g, p.soilDark, 0.0f32, -1.80f32, -6.65f32, 3.2f32, 0.20f32, 8.8f32, "tunnel_ceiling")?
+    block(mut w, g, p.soil, -1.55f32, -2.56f32, -6.65f32, 0.20f32, 1.55f32, 8.8f32, "tunnel_wall_l")?
+    block(mut w, g, p.soil, 1.55f32, -2.56f32, -6.65f32, 0.20f32, 1.55f32, 8.8f32, "tunnel_wall_r")?
+    // Converging guide rails on the floor and ceiling for depth and speed.
+    block(mut w, g, p.cyanSoft, -0.95f32, -3.20f32, -6.65f32, 0.07f32, 0.04f32, 8.8f32, "rail_floor_l")?
+    block(mut w, g, p.amberBar, 0.95f32, -3.20f32, -6.65f32, 0.07f32, 0.04f32, 8.8f32, "rail_floor_r")?
+    block(mut w, g, p.cyanSoft, -0.95f32, -1.92f32, -6.65f32, 0.05f32, 0.04f32, 8.8f32, "rail_ceil_l")?
+    block(mut w, g, p.cyanSoft, 0.95f32, -1.92f32, -6.65f32, 0.05f32, 0.04f32, 8.8f32, "rail_ceil_r")?
+    // Glowing mouth of the tunnel in the cellar back wall.
+    block(mut w, g, p.amberBar, 0.0f32, -1.90f32, -2.22f32, 2.80f32, 0.07f32, 0.07f32, "mouth_top")?
+    block(mut w, g, p.cyanSoft, -1.30f32, -2.56f32, -2.22f32, 0.07f32, 1.35f32, 0.07f32, "mouth_l")?
+    block(mut w, g, p.cyanSoft, 1.30f32, -2.56f32, -2.22f32, 0.07f32, 1.35f32, 0.07f32, "mouth_r")?
+
+    let stripe = 0u32
+    while stripe < 7u32 {
+        let sz = -2.95f32 - stripe.to_f32() * 1.25f32
+        let bar = if stripe % 2u32 == 0u32 { p.cyan } else { p.amberBar }
+        block(mut w, g, bar, -1.42f32, -2.56f32, sz, 0.06f32, 0.88f32, 0.14f32, "tunnel_bar_l")?
+        block(mut w, g, bar, 1.42f32, -2.56f32, sz, 0.06f32, 0.88f32, 0.14f32, "tunnel_bar_r")?
+        block(mut w, g, p.cyanSoft, 0.0f32, -1.94f32, sz, 1.85f32, 0.05f32, 0.10f32, "tunnel_bar_top")?
+        if stripe % 2u32 == 0u32 {
+            block(mut w, g, p.wood, -1.40f32, -2.56f32, sz - 0.55f32, 0.12f32, 1.42f32, 0.16f32, "tunnel_rib_l")?
+            block(mut w, g, p.wood, 1.40f32, -2.56f32, sz - 0.55f32, 0.12f32, 1.42f32, 0.16f32, "tunnel_rib_r")?
+        }
+        stripe += 1u32
+    }
+
+    // ---- Glowing portal at the far end ----
+    let flare = 0.94f32 + 0.06f32 * std.f32.sin(5.0f32 * t)
+    block(mut w, g, p.cyanSoft, 0.0f32, -2.56f32, -10.94f32,
+        2.45f32 * flare, 1.30f32 * flare, 0.06f32, "portal_core")?
+    block(mut w, g, p.cyan, 0.0f32, -2.56f32, -10.88f32,
+        1.35f32 * flare, 0.76f32 * flare, 0.06f32, "portal_inner")?
+    block(mut w, g, p.portal, 0.0f32, -2.56f32, -10.82f32,
+        0.55f32 * flare, 0.42f32 * flare, 0.06f32, "portal_heart")?
+    block(mut w, g, p.portalRing, 0.0f32, -1.86f32, -10.80f32, 2.85f32, 0.10f32, 0.14f32, "portal_top")?
+    block(mut w, g, p.portalRing, 0.0f32, -3.26f32, -10.80f32, 2.85f32, 0.10f32, 0.14f32, "portal_bottom")?
+    block(mut w, g, p.portalRing, -1.38f32, -2.56f32, -10.80f32, 0.10f32, 1.45f32, 0.14f32, "portal_l")?
+    block(mut w, g, p.portalRing, 1.38f32, -2.56f32, -10.80f32, 0.10f32, 1.45f32, 0.14f32, "portal_r")?
+    orb(mut w, g, p.portal, 0.0f32, -2.56f32, -10.45f32,
+        0.38f32 + 0.08f32 * std.f32.sin(4.0f32 * t), "portal_orb")?
+
+    // ---- Animated dust / speed motes in the tunnel ----
+    let mote = 0u32
+    while mote < 16u32 {
+        let mf = mote.to_f32()
+        let mz = -6.4f32 + 3.8f32 * std.f32.sin(0.85f32 * mf + 4.2f32 * t)
+        let mx_m = 1.05f32 * std.f32.sin(2.1f32 * mf + 1.1f32 * t)
+        let my_m = -2.55f32 + 0.48f32 * std.f32.sin(1.7f32 * mf + 2.0f32 * t)
+        let ds = 0.055f32 + 0.035f32 * std.f32.sin(3.0f32 * mf + 3.0f32 * t)
+        let dm = if mote % 3u32 == 0u32 { p.amberBar } else { p.dust }
+        block(mut w, g, dm, mx_m, my_m, mz, ds, ds, ds, "mote")?
+        mote += 1u32
+    }
+
+    // ---- Boy (bright cyan-blue) sneaking to the hatch, descending and running ----
+    let approach = ramp(1.30f32, 1.82f32, t)
+    let bx = mix(-1.25f32, 0.0f32, approach)
+    let bz = if t < 2.65f32 { mix(0.95f32, 0.55f32, approach) } else { boy_z }
+    let by = if t < 2.65f32 {
+        mix(0.02f32, -0.20f32, approach) + mix(0.0f32, -2.58f32, descend)
+    } else {
+        -2.80f32 + 0.05f32 * std.f32.abs(std.f32.sin(14.0f32 * t))
+    }
+    let stride = 0.07f32 * std.f32.sin(15.0f32 * t)
+    block(mut w, g, p.boy, bx, by + 0.30f32, bz, 0.28f32, 0.40f32, 0.22f32, "boy_body")?
+    orb(mut w, g, p.boyHead, bx, by + 0.66f32, bz, 0.30f32, "boy_head")?
+    block(mut w, g, p.boy, bx - 0.09f32, by + 0.04f32, bz + stride, 0.09f32, 0.20f32, 0.09f32, "boy_leg_l")?
+    block(mut w, g, p.boy, bx + 0.09f32, by + 0.04f32, bz - stride, 0.09f32, 0.20f32, 0.09f32, "boy_leg_r")?
+    block(mut w, g, p.lamp, bx, by + 0.36f32, bz + 0.18f32, 0.20f32, 0.24f32, 0.10f32, "boy_pack")?
+    block(mut w, g, p.boyHead, bx - 0.20f32, by + 0.34f32, bz, 0.09f32, 0.24f32, 0.09f32, "boy_arm_l")?
+    block(mut w, g, p.boyHead, bx + 0.20f32, by + 0.34f32, bz, 0.09f32, 0.24f32, 0.09f32, "boy_arm_r")?
+
+    let _ = blood3d.scene.Scene.update_world(mut w.scene)
+    w
+}

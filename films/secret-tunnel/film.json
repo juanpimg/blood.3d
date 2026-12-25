@@ -1,0 +1,15 @@
+{
+  "title": "El túnel secreto: unraveling the midnight escape (360x640, 24 fps, 4.0 s)",
+  "width": 360,
+  "height": 640,
+  "fps": 24,
+  "duration_s": 4.0,
+  "shots": [
+    { "id": "casa", "start_s": 0.0, "end_s": 1.4 },
+    { "id": "trampilla", "start_s": 1.4, "end_s": 2.7 },
+    { "id": "tunel", "start_s": 2.7, "end_s": 4.0 }
+  ],
+  "poster_time_s": 2.15,
+  "assets": [],
+  "seed": 20261225
+}

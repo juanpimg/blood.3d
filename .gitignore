@@ -1,5 +1,6 @@
 # Blood
 .blood/
+.blood3d/
 *.o
 
 # Builds

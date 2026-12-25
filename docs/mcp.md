@@ -72,7 +72,9 @@ fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
 ```
 
 El proyecto de ejemplo `tools/mcp/sample-film` muestra degradado, ondas, molino
-y cometa animados de forma determinista.
+y cometa animados de forma determinista. Hay un cortometraje 3D completo de 4 s
+(`360×640`, 24 fps, 96 frames, casa *cutaway* + trampilla + túnel subterráneo con
+sombras PCF) en `films/secret-tunnel`, generado y verificado con este MCP.
 
 ## Garantías
 

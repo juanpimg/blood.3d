@@ -48,3 +48,4 @@ gltf_bench	app	nativo	loaders.gltf
 native_viewer	app	nativo	host.native, testing, render.cpu
 native_cli	app	nativo	host.native, testing, render.cpu
 asset_peak	app	nativo	loaders.gltf
+secret_tunnel	app	nativo + wasm	blood3d.video, render.cpu, scene

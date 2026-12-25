@@ -49,6 +49,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `native_cli` | [`docs/llms-full/native_cli.md`](llms-full/native_cli.md) | 1 | 1025 |
 | `native_viewer` | [`docs/llms-full/native_viewer.md`](llms-full/native_viewer.md) | 1 | 1007 |
 | `scene_render` | [`docs/llms-full/scene_render.md`](llms-full/scene_render.md) | 1 | 1335 |
+| `secret_tunnel` | [`docs/llms-full/secret_tunnel.md`](llms-full/secret_tunnel.md) | 1 | 1338 |
 | `wasm_smoke` | [`docs/llms-full/wasm_smoke.md`](llms-full/wasm_smoke.md) | 1 | 952 |
 | `web_gltf` | [`docs/llms-full/web_gltf.md`](llms-full/web_gltf.md) | 3 | 1422 |
 | `web_instanced` | [`docs/llms-full/web_instanced.md`](llms-full/web_instanced.md) | 2 | 1115 |
