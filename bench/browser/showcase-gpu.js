@@ -17,9 +17,9 @@ const QS = new URLSearchParams(location.search);
 const BACKEND = QS.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2';
 const TOKEN = QS.get('token') || 'showcase';
 // Calibrated against the CPU raster reference for the current showcase scene.
-const EXPOSURE_SCALE = 0.45;
+const EXPOSURE_SCALE = 0.35;
 const WGPU_EXPOSURE_SCALE = 2.6;
-const SPEC_BOOST = 2.0;
+const SPEC_BOOST = 3.0;
 const canvas = document.getElementById('c');
 let contextLost = null;
 let currentJob = null;
@@ -924,31 +924,18 @@ function buildSphere(r = 1, segU = 24, segV = 14) {
   return { pos: new Float32Array(p), nrm: new Float32Array(n), uv: new Float32Array(uv),
            idx: new Uint32Array(idx), count: p.length / 3 };
 }
+// CPU scene uses cylinder(..., open_ended = true): torso only, no caps.
 function buildCylinder(r = 1, h = 1, seg = 48) {
   const p = [], n = [], uv = [], idx = [];
   for (let i = 0; i <= seg; i++) {
-    const u = i / seg, a = u * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-    p.push(r * ca, -h * 0.5, r * sa, r * ca, h * 0.5, r * sa);
-    n.push(ca, 0, sa, ca, 0, sa);
+    const u = i / seg, a = u * Math.PI * 2, sa = Math.sin(a), ca = Math.cos(a);
+    p.push(r * sa, -h * 0.5, r * ca, r * sa, h * 0.5, r * ca);
+    n.push(sa, 0, ca, sa, 0, ca);
     uv.push(u, 0, u, 1);
   }
   for (let i = 0; i < seg; i++) {
     const b = i * 2;
-    idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
-  }
-  for (const top of [true, false]) {
-    const c = p.length / 3, y = top ? h * 0.5 : -h * 0.5;
-    p.push(0, y, 0); n.push(0, top ? 1 : -1, 0); uv.push(0.5, 0.5);
-    for (let i = 0; i <= seg; i++) {
-      const a = i / seg * Math.PI * 2;
-      p.push(r * Math.cos(a), y, r * Math.sin(a));
-      n.push(0, top ? 1 : -1, 0);
-      uv.push(0.5 + 0.5 * Math.cos(a), 0.5 + 0.5 * Math.sin(a));
-    }
-    for (let i = 0; i < seg; i++) {
-      if (top) idx.push(c, c + 1 + i, c + 2 + i);
-      else idx.push(c, c + 2 + i, c + 1 + i);
-    }
+    idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
   }
   return { pos: new Float32Array(p), nrm: new Float32Array(n), uv: new Float32Array(uv),
            idx: new Uint32Array(idx), count: p.length / 3 };

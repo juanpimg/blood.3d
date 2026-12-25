@@ -889,7 +889,9 @@ fn shadow_csm_pcf(wpos: vec3f, n: vec3f, vpos: vec3f, idx: u32) -> f32 {
     compute_multiscattering(dfg, specularColor, f90, &singleD, &multiD);
     var singleM = vec3f(0.0);
     var multiM = vec3f(0.0);
-    compute_multiscattering(dfg, diffuseContribution, f90, &singleM, &multiM);
+    // Metallic indirect specular uses the blended F0 (dielectric F0 -> albedo),
+    // never albedo * (1 - metallic) which cancels metals entirely.
+    compute_multiscattering(dfg, f0, f90, &singleM, &multiM);
     let single = mix(singleD, singleM, metallic);
     let multi = mix(multiD, multiM, metallic);
     var indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI)
