@@ -720,7 +720,7 @@ fn World.build_base(seed: u64) -> World {
             kind: blood3d.material.MaterialKind.Pbr
             cull: blood3d.material.Cull.None
             color: col(0.085f32, 0.095f32, 0.115f32)
-            roughness: 0.46f32
+            roughness: 0.62f32
             metalness: 0.42f32
             ..blood3d.material.Material {}
         })
@@ -729,7 +729,7 @@ fn World.build_base(seed: u64) -> World {
             kind: blood3d.material.MaterialKind.Pbr
             cull: blood3d.material.Cull.None
             color: col(0.52f32, 0.38f32, 0.20f32)
-            roughness: 0.28f32
+            roughness: 0.38f32
             metalness: 0.85f32
             ..blood3d.material.Material {}
         })
@@ -808,11 +808,26 @@ fn showcase_env(hdr_bytes: [u8]) -> blood3d.render.cpu.EnvironmentMapView {
         blood3d.render.cpu.CubeMipChain { mips: move mips }, move lut)
 }
 
-fn showcase_shadow() -> blood3d.render.cpu.ShadowMap {
+/// Rasteriza la profundidad de los occluders reales desde la key light en un
+/// `ShadowMap` 1024²; el shading v2 consulta ese mapa con PCF.
+fn showcase_shadow(
+    list: blood3d.render.RenderList,
+    scene: blood3d.scene.Scene,
+    geometries: view blood3d.geometry.GeometryStore,
+) -> blood3d.render.cpu.ShadowMap {
     let lvp = blood3d.render.cpu.shadow_light_view_proj(
         [0.55f32, 0.72f32, 0.42f32], [0.0f32, 1.10f32, 0.0f32],
         5.2f32, 0.3f32, 18.0f32)
-    blood3d.render.cpu.ShadowMap.new(1024u32, 1024u32, lvp)
+    let sm = blood3d.render.cpu.ShadowMap.new(1024u32, 1024u32, lvp)
+    let opts = blood3d.render.cpu.ShadowRenderOptions {
+        enabled: true
+        light_view_proj: lvp
+        config: blood3d.render.cpu.ShadowConfig {}
+        ambient_floor: 0.08f32
+    }
+    let _ = blood3d.render.cpu.render_shadow_map(mut sm, list, scene,
+        geometries, opts, blood3d.render.cpu.ShadowPassStats.new())
+    sm
 }
 
 /// Tres puntos + luz práctica: key cálido con sombra, fill frío, rim y
@@ -825,14 +840,14 @@ fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
         shadow_index: 0u32
         ..blood3d.render.LightV2.directional(
             [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.87f32, 0.74f32],
-            1.45f32 * pulse * fade)
+            1.85f32 * pulse * fade)
     }
     let fill = blood3d.render.LightV2.directional(
         [0.62f32, -0.36f32, -0.70f32], [0.58f32, 0.72f32, 1.0f32],
-        0.38f32 * fade)
+        0.30f32 * fade)
     let rim = blood3d.render.LightV2.directional(
         [-0.18f32, -0.42f32, 0.89f32], [0.72f32, 0.84f32, 1.0f32],
-        0.85f32 * fade)
+        0.75f32 * fade)
     let practical = blood3d.render.LightV2.point(
         [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.56f32, 0.22f32],
         2.4f32 * pulse * fade, 4.8f32)
@@ -911,7 +926,6 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
         quality: .Final
         backend: 0u32
         max_lights: 6u32
-        shadow_cascades: 1u32
         ssaa: 1u32
         samples_spp: 1u32
         post: blood3d.render.PostSettings {
@@ -940,7 +954,7 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
         ?? return 5u8
     let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr")
         ?? [0u8])
-    let shadow = showcase_shadow()
+    let shadow = showcase_shadow(list, world.scene, world.geometries)
     let _ = blood3d.render.cpu.render_scene_v2_with_scratch(
         mut ctx.fb, list, world.scene, world.geometries,
         world.materials, world.textures, camera, showcase_lighting(t, fade),

@@ -84,15 +84,36 @@ pub fn decode_rgbe_hdr(bytes: [u8]) -> HdrImage fails { TextureError } {
     let rend = if i > rstart && bytes[i - 1u64] == 13u8 { i - 1u64 } else { i }
     if i < bytes.len() { i += 1u64 }
     let res_line = slice_str(bytes, rstart, rend)
+    if !res_line.contains("-Y") || !res_line.contains("+X") {
+        fail TextureError.BadHeader { offset: rstart }
+    }
     let dims = parse_hdr_dims(res_line) ?? fail TextureError.BadHeader { offset: rstart }
     let w = dims.0
     let h = dims.1
     if w == 0u32 || h == 0u32 { fail TextureError.BadHeader { offset: rstart } }
-    // Every pixel needs at least 4 RGBE bytes; validate before reserving.
+    // Radiance limits the width of an RLE scanline to 0x7FFF; cap both axes
+    // and total pixels before reserving so a bogus resolution cannot OOM.
     let pixels = w.to_u64().saturating_mul(h.to_u64())
-    if pixels > (bytes.len() - i) / 4u64 {
+    if w > 0x7FFFu32 || h > 0x7FFFu32 || pixels > 33_554_432u64 {
         fail TextureError.Truncated {
             wanted: i.saturating_add(pixels.saturating_mul(4u64)), available: bytes.len()
+        }
+    }
+    // A valid scanline needs exactly 4 bytes per pixel uncompressed, or at
+    // least `4 + 4*ceil(w/128)` bytes when RLE-compressed (all-repeat runs).
+    // Use that format-aware lower bound instead of rejecting compressed files.
+    let first_rle = w >= 8u32 && i + 4u64 <= bytes.len()
+        && bytes[i] == 2u8 && bytes[i + 1u64] == 2u8
+        && (((bytes[i + 2u64].to_u32() << 8u32) | bytes[i + 3u64].to_u32()) == w)
+    let min_scan = if first_rle {
+        4u64 + 4u64 * ((w.to_u64() + 127u64) / 128u64)
+    } else {
+        w.to_u64() * 4u64
+    }
+    let min_total = h.to_u64().saturating_mul(min_scan)
+    if min_total > bytes.len().saturating_sub(i) {
+        fail TextureError.Truncated {
+            wanted: i.saturating_add(min_total), available: bytes.len()
         }
     }
 
@@ -120,7 +141,7 @@ pub fn decode_rgbe_hdr(bytes: [u8]) -> HdrImage fails { TextureError } {
                     if code > 128u8 {
                         let run = (code - 128u8).to_u64()
                         if i >= bytes.len() || x + run > w.to_u64() {
-                            fail TextureError.Truncated { wanted: x + run, available: w.to_u64() }
+                            fail TextureError.Truncated { wanted: i + 1u64, available: bytes.len() }
                         }
                         let val = bytes[i]
                         i += 1u64
@@ -166,6 +187,9 @@ pub fn decode_rgbe_hdr(bytes: [u8]) -> HdrImage fails { TextureError } {
             sx += 1u64
         }
         y += 1u32
+    }
+    if out.len() != pixels * 4u64 {
+        fail TextureError.Truncated { wanted: pixels * 4u64, available: out.len() }
     }
     HdrImage { width: w, height: h, pixels: move out }
 }

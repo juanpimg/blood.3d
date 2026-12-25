@@ -87,3 +87,55 @@ test "audit: HDR and PPM reject extreme dimensions and integer overflow without 
     let r4 = try { let _ = decode_ppm(ppm_huge.view_of())?; "" } catch { e => e.b3d_id() }
     assert r4 == "B3D-0061"
 }
+
+test "audit: modern RLE Radiance HDR from showcase decodes 1024x512 linear radiance" {
+    provide { std.sys.Host } {
+        let bytes = std.sys.Fs.read("films/showcase/assets/studio_small_09_1k.hdr")?
+        let img = decode_rgbe_hdr(bytes.view_of())?
+        assert img.width == 1024u32 && img.height == 512u32
+        assert img.pixels.len() == 1024u64 * 512u64 * 4u64
+        let nonzero = 0u64
+        let mx = 0.0f32
+        let i = 0u64
+        while i < img.pixels.len() {
+            let v = img.pixels[i]
+            assert std.f32.is_finite(v) && v >= 0.0f32
+            if v > 0.0f32 { nonzero += 1u64 }
+            if v > mx { mx = v }
+            i += 1u64
+        }
+        assert nonzero > 1024u64 * 512u64
+        assert mx > 1.0f32
+        // Truncating the RLE payload must be rejected as `B3D-0061`.
+        let cut = bytes.view_of()[0u64..bytes.len() - 64u64]
+        let r = try { let _ = decode_rgbe_hdr(cut)?; "" } catch { e => e.b3d_id() }
+        assert r == "B3D-0061"
+    }
+}
+
+test "audit: modern RLE scanline mixes literal and repeat runs per channel" {
+    // One 8-pixel scanline: header 02 02 00 08, then 4 channels of
+    // 2 repeat + 6 literal codes (each with 2 literal bytes: 2+2+2+2 = 8).
+    let hdr = std.bytes.of_str("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 8\n")
+    hdr.push(2u8); hdr.push(2u8); hdr.push(0u8); hdr.push(8u8)
+    // R: 130 (=2 repeats of 10), 0 (=0 literals), 6 literals 1,2,3,4,5,6
+    hdr.push(130u8); hdr.push(10u8); hdr.push(0u8)
+    hdr.push(6u8); hdr.push(1u8); hdr.push(2u8); hdr.push(3u8); hdr.push(4u8); hdr.push(5u8); hdr.push(6u8)
+    // G, B, E: 8 literals with exponent 136 (scale 1.0); G=16, B=8, E=136
+    let ch = 0u8
+    while ch < 3u8 {
+        hdr.push(8u8)
+        let x = 0u8
+        while x < 8u8 {
+            hdr.push(if ch == 0u8 { 16u8 } else if ch == 1u8 { 8u8 } else { 136u8 })
+            x += 1u8
+        }
+        ch += 1u8
+    }
+    let img = decode_rgbe_hdr(hdr.view_of())?
+    assert img.width == 8u32 && img.height == 1u32
+    assert img.pixels[0u64] == 10.0f32 && img.pixels[4u64] == 10.0f32
+    assert img.pixels[8u64] == 1.0f32 && img.pixels[28u64] == 6.0f32
+    assert img.pixels[1u64] == 16.0f32 && img.pixels[2u64] == 8.0f32
+    assert img.pixels[3u64] == 1.0f32 && img.pixels[7u64] == 1.0f32
+}

@@ -23,11 +23,17 @@ atmósfera.
     emisivo (glTF multiplica factor × textura; el rasterizador suma).
   - **L2** materiales PBR de set (suelo de mármol oscuro 512², pedestal de
     piedra pulida, fondo con gradiente y halo, brasa emisiva).
-  - **L3** IBL real: `decode_rgbe_hdr` del HDRI → `equirect_to_cube(32)` →
-    `cube_to_sh9` + `prefilter_ggx_cube(3,16)` + `ggx_brdf_lut(16,16)`,
-    atenuado ×0,075 al rango del set; iluminación de tres puntos (key cálido
-    con sombra, fill frío, rim) más luz práctica de la brasa.
-  - **L4** `ShadowMap` 1024² con PCF en `render_scene_v2_with_scratch`.
+  - **L3** IBL real: `decode_rgbe_hdr` decodifica el RLE moderno
+    (`02 02 hi lo`) de `studio_small_09_1k.hdr` (1024×512) →
+    `equirect_to_cube(32)` → `cube_to_sh9` + `prefilter_ggx_cube(3,16)` +
+    `ggx_brdf_lut(16,16)`, atenuado ×0,075 al rango del set; pedestal y
+    moldura con rugosidad 0,62/0,38 para suavizar los reflejos de los
+    softboxes del HDRI. Iluminación de tres puntos (key cálido 1,85 con
+    sombra, fill frío 0,30, rim 0,75) más luz práctica de la brasa.
+  - **L4** `render_shadow_map` rasteriza la profundidad real de todos los
+    occluders del `RenderList` en un `ShadowMap` 1024² con la `light_view_proj`
+    de la key light; `render_scene_v2_with_scratch` aplica PCF con bias
+    automático y suelo ambiental 0,08.
   - **L6** G-buffer HDR + PBR v2 de múltiples luces; bloom contenido (0,14),
     SSAO, FXAA, viñeta (0,22), grano ligero (0,008), un único ACES con
     exposición 1,05 y sin dithering.
