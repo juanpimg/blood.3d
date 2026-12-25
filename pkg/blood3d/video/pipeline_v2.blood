@@ -346,6 +346,18 @@ pub struct VideoPlanV2 {
 }
 
 /// Resuelve `film.json` v1 + v2 y los argumentos en un `VideoPlanV2` validado.
+///
+/// Orden único de resolución (de menor a mayor prioridad), aplicado aquí una
+/// sola vez para `quality`, `post`, `color` (incl. `exposure`), `samples_spp`,
+/// `ssaa`, `backend`:
+/// 1. defaults de `effective.quality` (`quality_to_options` → `QualityPreset.*`),
+/// 2. preset de post/color (`post_preset_to_settings` / `color_pipeline_for_post`),
+/// 3. claves explícitas de `film.json` (ya decodificadas en `v2`; `quality` y
+///    `post` gobiernan los defaults de 1 y 2, `samples_spp`/`ssaa` los sustituyen),
+/// 4. overrides de CLI/MCP (`--ssaa` en `args`).
+/// `plan.options`, `plan.post`, `plan.color`, `plan.settings` y `plan.v2` son
+/// vistas coherentes del mismo resultado; `v2_effective_config` del backend
+/// recibe `options.post` ya resuelto y no introduce un segundo mapeo.
 pub fn resolve_plan_v2(
     film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2,
 ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 } {
@@ -357,10 +369,19 @@ pub fn resolve_plan_v2(
     }
     if ssaa < 1u64 || ssaa > 4u64 { fail .BadSettings }
     let effective = FilmSpecV2 { ssaa: ssaa.to_u32(), ..v2.clone() }
-    let options = quality_to_options(effective.quality)
-    let options = blood3d.render.RenderOptionsV2 { ssaa: effective.ssaa, ..options }
+    // Capas 1 y 2: tabla única de calidad y preset de post/color.
+    let base_options = quality_to_options(effective.quality)
     let post = post_preset_to_settings(effective.post)
     let color = color_pipeline_for_post(effective.post)
+    // Capas 3 y 4: valores efectivos de film.json + override de CLI, una sola vez.
+    let options = blood3d.render.RenderOptionsV2 {
+        backend: backend_ordinal(effective.backend)
+        ssaa: effective.ssaa
+        samples_spp: effective.samples_spp
+        post: post
+        color: color
+        ..base_options
+    }
     if !options.validate() || !post.validate() || !color.validate() { fail .BadSettings }
     let settings = VideoSettingsV2 {
         quality: effective.quality

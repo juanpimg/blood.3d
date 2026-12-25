@@ -25,6 +25,27 @@ RGBA8 crudo y stats); sin reloj real, red ni entorno de negocio.
 - `--raw` emite `width*height*4` bytes RGBA8 idénticos al plano de color del PNG.
 - `run` no imprime nada no determinista y devuelve 0 o un `ERR_*` estable.
 
+## L12 · Tabla única de calidad y orden de resolución
+
+- `blood3d.render.QualityPreset.spp` (`1/4/16/64` para `Draft/Preview/Final/Film`)
+  y `QualityPreset.post_settings` son la única fuente de la escalera de calidad.
+  `tools/mcp/blood3d_mcp.py:DEFAULT_SPP_BY_QUALITY` y
+  `DEFAULT_EXPOSURE_BY_POST` son espejos documentados verificados por
+  `QualityAndResolutionSingleSourceTests`.
+- `assets.blood`: `quality_to_options` (capa 1, tabla de calidad),
+  `post_preset_to_settings` y `color_pipeline_for_post` (capa 2, preset de
+  post/color) y `backend_ordinal`. `pipeline_v2.blood:resolve_plan_v2` aplica
+  el orden único una sola vez:
+  **defaults de calidad → preset de post/color → claves explícitas de
+  `film.json` → overrides de CLI (`--ssaa`) / MCP**.
+  `quality` y `post` efectivos gobiernan los defaults de las capas 1 y 2;
+  `samples_spp`/`ssaa` explícitos de `film.json` ganan a la escalera; CLI/MCP
+  gana a `film.json`. `VideoPlanV2.options`, `.post`, `.color`, `.settings` y
+  `.v2` son vistas coherentes del mismo resultado.
+- `blood3d.render.cpu.scene_render_v2.v2_effective_config` delega en
+  `blood3d.render.QualityPreset.post_settings` (sin tabla de respaldo), de modo
+  que la escalera calidad→post tiene una única fuente en todo el workspace.
+
 ## Cómo probar
 
 ```sh

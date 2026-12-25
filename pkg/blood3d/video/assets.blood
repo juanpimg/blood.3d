@@ -227,7 +227,8 @@ pub fn post_preset_from_name(name: str) -> Option<PostPreset> {
     .None
 }
 
-/// Mapea un `PostPreset` sobre `PostSettings` de L1 desde `PostSettings.off()`.
+/// Capa 2 del orden único: `PostPreset` → `PostSettings` (sustituye al preset
+/// de post derivado de `quality`; `film.json` y CLI/MCP tienen mayor prioridad).
 @budget(max_heap_allocs: 0)
 pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings {
     let settings = blood3d.render.PostSettings.off()
@@ -253,7 +254,8 @@ pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings {
     }
 }
 
-/// Pipeline de color de L1 asociado a `p` (tonemap y exposición deterministas).
+/// Capa 2 del orden único: `PostPreset` → `ColorPipeline` (tonemap y exposición
+/// deterministas; sustituye al color neutro de la capa de calidad).
 @budget(max_heap_allocs: 0)
 pub fn color_pipeline_for_post(p: PostPreset) -> blood3d.render.ColorPipeline {
     let c = blood3d.render.ColorPipeline.neutral()
@@ -276,14 +278,28 @@ pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset> {
     .None
 }
 
-/// Opciones de render V2 de L0 para `q` (escalera de luces, spp y color).
+/// Capa 1 del orden único: defaults derivados de `q` (luces, spp y post) desde
+/// la tabla única `blood3d.render.QualityPreset.*`. Las capas de post/color,
+/// `film.json` y CLI se aplican después en `resolve_plan_v2`.
 @budget(max_heap_allocs: 0)
 pub fn quality_to_options(q: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2 {
     let o = blood3d.render.RenderOptionsV2.new()
     o.quality = q
     o.max_lights = blood3d.render.QualityPreset.max_lights(q)
     o.samples_spp = blood3d.render.QualityPreset.spp(q)
+    o.post = blood3d.render.QualityPreset.post_settings(q)
     o
+}
+
+/// Ordinal de `BackendId` para `RenderOptionsV2.backend` (contract C6).
+@budget(max_heap_allocs: 0)
+pub fn backend_ordinal(b: blood3d.render.BackendId) -> u32 {
+    match b {
+        .CpuRaster => 0u32
+        .CpuPathTracer => 1u32
+        .WebGl2 => 2u32
+        .WebGpu => 3u32
+    }
 }
 
 /// Backend de L0 a partir de `film.json` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).

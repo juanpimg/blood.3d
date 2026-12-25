@@ -13,6 +13,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -1357,5 +1358,99 @@ class ShaderSingleSourceTests(unittest.TestCase):
             self.assertTrue(any("inline WGSL copy" in e for e in errors), errors)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class QualityAndResolutionSingleSourceTests(unittest.TestCase):
+    """One quality/spp ladder and one precedence chain across Blood and MCP."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        self.m = m
+
+    @staticmethod
+    def _quality_spp_from_blood() -> dict[str, int]:
+        src = (ROOT / "pkg/blood3d/render/options.blood").read_text(encoding="utf-8")
+        fn = src.split("pub fn QualityPreset.spp", 1)[1].split("\n}", 1)[0]
+        return {
+            name.lower(): int(val.rstrip("u32"))
+            for name, val in re.findall(r"\.(Draft|Preview|Final|Film)\s*=>\s*(\d+u32)", fn)
+        }
+
+    def test_mcp_spp_ladder_mirrors_blood_quality_preset(self):
+        blood = self._quality_spp_from_blood()
+        self.assertEqual(blood, {"draft": 1, "preview": 4, "final": 16, "film": 64})
+        self.assertEqual(self.m.DEFAULT_SPP_BY_QUALITY, blood)
+        self.assertEqual(self.m.capabilities_v2()["default_samples_spp"], blood)
+
+    def test_no_divergent_quality_post_table(self):
+        options = (ROOT / "pkg/blood3d/render/options.blood").read_text(encoding="utf-8")
+        self.assertIn("pub fn QualityPreset.post_settings", options)
+        assets = (ROOT / "pkg/blood3d/video/assets.blood").read_text(encoding="utf-8")
+        q2o = assets.split("pub fn quality_to_options", 1)[1].split("\n}", 1)[0]
+        self.assertIn("QualityPreset.post_settings(q)", q2o)
+        self.assertNotIn("PostSettings {", q2o)
+        # Single canonical ladder: render/cpu delegates to it instead of
+        # keeping a second (possibly divergent) fallback table.
+        cpu = (ROOT / "pkg/blood3d/render/cpu/scene_render_v2.blood").read_text(encoding="utf-8")
+        eff = cpu.split("pub fn v2_effective_config", 1)[1].split("\n}", 1)[0]
+        canonical = options.split("pub fn QualityPreset.post_settings", 1)[1].split("\n}", 1)[0]
+        self.assertIn("QualityPreset.post_settings(o.quality)", eff)
+        self.assertNotIn("PostSettings {", eff)
+        self.assertIn(".Film => PostSettings.cinematic()", canonical)
+        for field in ("bloom", "bloom_strength", "fxaa", "dof", "ssao"):
+            self.assertTrue(re.findall(rf"{field}:\s*([^\n]+)", canonical),
+                            f"missing {field} in canonical QualityPreset.post_settings")
+
+    def test_resolution_order_defaults_then_post_then_film_then_cli(self):
+        # No film keys: draft defaults, neutral post/color, spp 1, ssaa 1.
+        base = self.m.resolve_effective_settings({"title": "x"})
+        self.assertEqual((base["quality"], base["post"], base["samples_spp"], base["ssaa"], base["exposure"]),
+                         ("draft", "neutral", 1, 1, 1.0))
+        # Quality overrides recompute the spp default; post preset sets exposure.
+        quality = self.m.resolve_effective_settings({}, {"quality": "film"})
+        self.assertEqual(quality["samples_spp"], 64)
+        post = self.m.resolve_effective_settings({}, {"post": "neon"})
+        self.assertEqual(post["exposure"], 1.15)
+        # film.json wins over quality/post defaults, CLI wins over film.json.
+        film = {"quality": "final", "post": "cinematic", "samples_spp": 8, "ssaa": 2}
+        self.assertEqual(self.m.resolve_effective_settings(film)["samples_spp"], 8)
+        cli = self.m.resolve_effective_settings(film, {"quality": "draft", "post": "night", "spp": 32, "ssaa": 3})
+        self.assertEqual((cli["quality"], cli["post"], cli["samples_spp"], cli["ssaa"], cli["exposure"]),
+                         ("draft", "night", 32, 3, 0.85))
+
+    def test_preview_frame_resolves_cli_over_film_over_preset(self):
+        with tempfile.TemporaryDirectory() as td:
+            ws, env = make_mock_workspace(Path(td))
+            client = RpcClient(env)
+            try:
+                proj = make_v2_project(ws, "prec", quality="final", post="cinematic", ssaa=3)
+                film_path = proj / "film.json"
+                film = json.loads(film_path.read_text(encoding="utf-8"))
+                del film["samples_spp"]
+                film_path.write_text(json.dumps(film), encoding="utf-8")
+                # film.json quality=final + no samples_spp -> canonical 16 spp.
+                base = tool_payload(client.tool("preview_frame", {"project": str(proj), "frame": 0}))
+                self.assertEqual((base["quality"], base["post"], base["samples_spp"], base["ssaa"]),
+                                 ("final", "cinematic", 16, 3))
+                # CLI wins over film.json for post, quality (recomputing spp) and ssaa.
+                cli = tool_payload(client.tool("preview_frame", {
+                    "project": str(proj), "frame": 0, "quality": "film", "post": "night", "ssaa": 2,
+                }))
+                self.assertEqual((cli["quality"], cli["post"], cli["samples_spp"], cli["ssaa"]),
+                                 ("film", "night", 64, 2))
+                self.assertNotEqual(base["recipe_hash"], cli["recipe_hash"])
+            finally:
+                client.close()
+
+    def test_sample_film_render_video_and_verify_artifact(self):
+        srv = self.m.Server(self.m.Config(workspace=ROOT))
+        vid = srv.tool_render_video({"project": "tools/mcp/sample-film", "format": "mp4",
+                                     "shots": ["opening"]})[0]
+        self.assertEqual((vid["quality"], vid["manifest_v2"]["samples_spp"],
+                          vid["manifest_v2"]["ssaa"], vid["manifest_v2"]["post"]),
+                         ("draft", 1, 1, "neutral"))
+        self.assertTrue(srv.tool_verify_artifact({"manifest": vid["manifest_path"]})["ok"])
+
+
+# ---------------------------------------------------------------------------
+# GPU session lifecycle / memory safety (no real Chrome, mocks only)
+# ---------------------------------------------------------------------------

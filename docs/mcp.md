@@ -80,7 +80,7 @@ Claves v1 obligatorias: `title`, `width`, `height`, `fps`, `duration_s`, `shots`
 
 | Clave | Valores | Uso |
 |---|---|---|
-| `quality` | `draft\|preview\|final\|film` | Escalera de calidad (spp por defecto: 1/16/256/512) |
+| `quality` | `draft\|preview\|final\|film` | Escalera de calidad (spp por defecto: 1/4/16/64, tabla única `QualityPreset.spp`) |
 | `backend` | `cpu_raster\|cpu_pt\|webgl2\|webgpu` | Backend de render; fija la política de verificación |
 | `post` | `neutral\|cinematic\|neon\|night` | Preset de post-proceso |
 | `samples_spp` | entero `1..1024` | Muestras por píxel (path tracer / SSAA) |
@@ -123,8 +123,15 @@ se copian sin modificar.
 
 ## Calidad, backend, post y fidelidad del preview
 
-`preview_frame` y `preview_storyboard` aceptan `quality`, `backend`, `spp` y
-`post`; por defecto toman los valores de `film.json`. Un override se aplica a
+Orden único de resolución (de menor a mayor prioridad) para `quality`, `post`,
+`color`/`exposure`, `samples_spp`, `ssaa` y `backend`: defaults de calidad
+(`QualityPreset.spp` = 1/4/16/64, `ssaa` = 1) → preset de post/color (exposición
+1.0/1.0/1.15/0.85 para neutral/cinematic/neon/night) → claves explícitas de
+`film.json` → overrides de CLI/MCP. Lo aplican `blood3d.video.resolve_plan_v2` y
+`tools/mcp/blood3d_mcp.py:resolve_effective_settings` con la misma tabla.
+
+`preview_frame` y `preview_storyboard` aceptan `quality`, `backend`, `spp`,
+`post`, `ssaa` y `exposure`; por defecto toman los valores de `film.json`. Un override se aplica a
 una copia derivada de `film.json` dentro de la caché de la receta (con los
 assets enlazados), sin añadir flags no acordados al CLI del binario.
 

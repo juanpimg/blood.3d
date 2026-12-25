@@ -133,7 +133,15 @@ LEVEL_BY_BACKEND = {
     "webgl2": "gpu-perceptual",
     "webgpu": "gpu-perceptual",
 }
-DEFAULT_SPP_BY_QUALITY = {"draft": 1, "preview": 16, "final": 256, "film": 512}
+# Mirror of `QualityPreset.spp` in pkg/blood3d/render/options.blood (canonical).
+# QualityAndResolutionSingleSourceTests rejects any divergence with the Blood source.
+DEFAULT_SPP_BY_QUALITY = {"draft": 1, "preview": 4, "final": 16, "film": 64}
+# Mirror of `color_pipeline_for_post` exposure in pkg/blood3d/video/assets.blood.
+DEFAULT_EXPOSURE_BY_POST = {"neutral": 1.0, "cinematic": 1.0, "neon": 1.15, "night": 0.85}
+DEFAULT_QUALITY = "draft"
+DEFAULT_BACKEND = "cpu_raster"
+DEFAULT_POST = "neutral"
+DEFAULT_SSAA = 1
 GPU_TOLERANCES = {"psnr_db": 30.0, "ssim": 0.95, "lit_pixels_fraction": 0.15}
 V2_OPTIONAL_FILM_KEYS = (
     "quality", "backend", "post", "samples_spp", "ssaa", "environment",
@@ -188,6 +196,12 @@ A video project directory contains `film.json`, `scene.blood` and
 }
 
 Invariants:
+- single resolution order (lowest -> highest priority) for quality, post,
+  color/exposure, samples_spp, ssaa and backend: defaults from `quality`
+  (`draft/preview/final/film` = 1/4/16/64 spp, `ssaa` = 1), post/color preset
+  (exposure 1.0/1.0/1.15/0.85 for neutral/cinematic/neon/night), explicit
+  `film.json` keys, then CLI/MCP overrides. Mirrors `blood3d.video.resolve_plan_v2`
+  and `blood3d.render.QualityPreset.spp`.
 - shots are sorted by start_s, do not overlap and stay within [0, duration_s]
 - assets, audio paths and `environment` asset paths resolve inside the project
   (no absolute paths, no `..`, no symlinks escaping the project)
@@ -910,25 +924,72 @@ def validate_audio(film: dict[str, Any], project: Path) -> dict[str, Any] | None
     return out
 
 
-def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
-    """Validate all optional v2 keys and return effective rendering settings."""
-    quality = film.get("quality", "draft")
+def resolve_effective_settings(
+    film: dict[str, Any],
+    overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Single resolution order for `quality`, `post`, `color`/`exposure`,
+    `samples_spp`, `ssaa` and `backend` (lowest to highest priority):
+
+    1. defaults de calidad (`DEFAULT_SPP_BY_QUALITY`, `DEFAULT_SSAA`);
+    2. preset de post/color (`DEFAULT_EXPOSURE_BY_POST`);
+    3. claves explícitas de `film.json` (`quality`/`post` gobiernan 1 y 2);
+    4. overrides de CLI/MCP (`quality`, `backend`, `post`, `spp`, `ssaa`, `exposure`).
+
+    Mirrors `blood3d.video.resolve_plan_v2` and is the only place where these
+    defaults and overrides are combined. `overrides` keys use MCP names (`spp`).
+    """
+    ov = overrides or {}
+    quality = ov.get("quality", film.get("quality", DEFAULT_QUALITY))
     if quality not in QUALITIES:
         raise McpError("VALIDATION_ERROR", f"`quality` must be one of {', '.join(QUALITIES)}")
-    backend = film.get("backend", "cpu_raster")
+    backend = ov.get("backend", film.get("backend", DEFAULT_BACKEND))
     if backend not in BACKENDS:
         raise McpError("VALIDATION_ERROR", f"`backend` must be one of {', '.join(BACKENDS)}")
-    post = film.get("post", "neutral")
+    post = ov.get("post", film.get("post", DEFAULT_POST))
     if post not in POST_PRESETS:
         raise McpError("VALIDATION_ERROR", f"`post` must be one of {', '.join(POST_PRESETS)}")
-    spp = film.get("samples_spp", DEFAULT_SPP_BY_QUALITY[quality])
+
+    spp = DEFAULT_SPP_BY_QUALITY[quality]
+    ssaa = DEFAULT_SSAA
+    exposure = DEFAULT_EXPOSURE_BY_POST[post]
+    if "samples_spp" in film:
+        spp = film["samples_spp"]
+    if "ssaa" in film:
+        ssaa = film["ssaa"]
+    if "exposure" in film:
+        exposure = film["exposure"]
+    if "samples_spp" in ov or "spp" in ov:
+        spp = ov.get("samples_spp", ov.get("spp"))
+    if "ssaa" in ov:
+        ssaa = ov["ssaa"]
+    if "exposure" in ov:
+        exposure = ov["exposure"]
+
     if type(spp) is not int or not (1 <= spp <= 1024):
         raise McpError("VALIDATION_ERROR", "`samples_spp` must be an integer in [1, 1024]")
-    ssaa = film.get("ssaa", 1)
     if type(ssaa) is not int or not (SSAA_MIN <= ssaa <= SSAA_MAX):
         raise McpError("VALIDATION_ERROR", "`ssaa` must be an integer in [1, 4]")
+    if isinstance(exposure, bool) or not isinstance(exposure, (int, float)) or not math.isfinite(exposure) or not (0 < exposure <= 8):
+        raise McpError("VALIDATION_ERROR", "`exposure` must be a finite number in (0, 8]")
     if ssaa > 1 and backend in GPU_BACKENDS:
         raise McpError("VALIDATION_ERROR", "`ssaa` > 1 is only supported on CPU backends")
+    policy = policy_for_backend(backend)["level"]
+    return {
+        "quality": quality,
+        "backend": backend,
+        "post": post,
+        "samples_spp": spp,
+        "ssaa": ssaa,
+        "exposure": float(exposure),
+        "policy": policy,
+        "determinism_level": "offline-film" if quality == "film" else policy,
+    }
+
+
+def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
+    """Validate project-relative v2 keys and return effective rendering settings."""
+    settings = resolve_effective_settings(film)
     if "environment" in film:
         env = film["environment"]
         if not isinstance(env, str) or not env.strip():
@@ -952,15 +1013,7 @@ def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
     validate_asset_descriptors(film, project)
     validate_overlays(film, project)
     validate_audio(film, project)
-    return {
-        "quality": quality,
-        "backend": backend,
-        "post": post,
-        "samples_spp": spp,
-        "ssaa": ssaa,
-        "policy": policy_for_backend(backend)["level"],
-        "determinism_level": "offline-film" if quality == "film" else policy_for_backend(backend)["level"],
-    }
+    return settings
 
 
 def resolve_overrides(args: dict[str, Any]) -> dict[str, Any]:
@@ -988,6 +1041,11 @@ def resolve_overrides(args: dict[str, Any]) -> dict[str, Any]:
         if args["post"] not in POST_PRESETS:
             raise McpError("VALIDATION_ERROR", f"`post` must be one of {', '.join(POST_PRESETS)}")
         out["post"] = args["post"]
+    if "exposure" in args and args["exposure"] is not None:
+        exposure = args["exposure"]
+        if isinstance(exposure, bool) or not isinstance(exposure, (int, float)) or not math.isfinite(exposure) or not (0 < exposure <= 8):
+            raise McpError("VALIDATION_ERROR", "`exposure` must be a finite number in (0, 8]")
+        out["exposure"] = exposure
     return out
 
 

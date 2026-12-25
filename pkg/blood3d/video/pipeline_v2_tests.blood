@@ -356,6 +356,78 @@ test "pipeline_v2: quality_to_options and backend_from_name map L0 contracts" {
     assert backend_from_name("cuda") is .None
 }
 
+test "pipeline_v2: QualityPreset.post_settings is the single quality to post table" {
+    assert blood3d.render.QualityPreset.post_settings(.Draft) == blood3d.render.PostSettings.off()
+    let preview = blood3d.render.QualityPreset.post_settings(.Preview)
+    assert preview.bloom && preview.bloom_strength == 0.2f32 && preview.fxaa && preview.validate()
+    let final = blood3d.render.QualityPreset.post_settings(.Final)
+    assert final.bloom && final.bloom_strength == 0.35f32 && final.dof && final.ssao && final.validate()
+    assert blood3d.render.QualityPreset.post_settings(.Film) == blood3d.render.PostSettings.cinematic()
+    let q = blood3d.render.QualityPreset.Draft
+    while true {
+        assert quality_to_options(q).post == blood3d.render.QualityPreset.post_settings(q)
+        assert quality_to_options(q).samples_spp == blood3d.render.QualityPreset.spp(q)
+        if q == blood3d.render.QualityPreset.Film { break }
+        q = match q {
+            .Draft => blood3d.render.QualityPreset.Preview
+            .Preview => blood3d.render.QualityPreset.Final
+            .Final => blood3d.render.QualityPreset.Film
+            .Film => blood3d.render.QualityPreset.Film
+        }
+    }
+}
+
+test "pipeline_v2: single resolution order quality -> post/color -> film.json -> CLI" {
+    let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+    let v1 = decode_film_v2(V1_FILM)?
+    let base = VideoJobV2 { ..VideoJobV2.default() }
+    let p1 = resolve_plan_v2(film, v1, base)?
+    assert p1.options.quality == .Draft
+    assert p1.options.samples_spp == 1u32
+    assert p1.options.ssaa == 1u32
+    assert p1.options.backend == 0u32
+    assert p1.options.post == p1.post
+    assert p1.options.color == p1.color
+    assert p1.options.validate()
+
+    // film.json `quality` chooses the canonical spp ladder; `post` overrides
+    // the quality post preset and fixes color/exposure.
+    let prefix = V1_FILM[0u64..V1_FILM.len() - 1u64]
+    let final_film = "${prefix},\"quality\":\"final\",\"post\":\"cinematic\"}"
+    let v_final = decode_film_v2(final_film)?
+    let p_final = resolve_plan_v2(film, v_final, base)?
+    assert p_final.v2.samples_spp == 16u32
+    assert p_final.options.samples_spp == 16u32
+    assert p_final.options.post == post_preset_to_settings(.Cinematic)
+    assert p_final.options.color == color_pipeline_for_post(.Cinematic)
+    assert p_final.options.post == p_final.post
+
+    // Explícito en film.json gana a la escalera de calidad.
+    let explicit_film = "${prefix},\"quality\":\"final\",\"samples_spp\":4,\"ssaa\":2}"
+    let v_explicit = decode_film_v2(explicit_film)?
+    let p_explicit = resolve_plan_v2(film, v_explicit, base)?
+    assert p_explicit.options.samples_spp == 4u32
+    assert p_explicit.options.ssaa == 2u32
+
+    // CLI `--ssaa` gana a film.json y viaja a options/settings/v2/m manifiesto.
+    let cli = (try parse_args_v2(["--out", "f.png", "--frame", "0", "--ssaa", "3"]))?
+    let p_cli = resolve_plan_v2(film, v_explicit, cli)?
+    assert p_cli.options.ssaa == 3u32
+    assert p_cli.settings.ssaa == 3u32
+    assert p_cli.v2.ssaa == 3u32
+    assert manifest_v2_json(p_cli, "aa", "bb", "cc").contains("\"ssaa:3\"")
+
+    // Receta showcase: quality final, post neutral, samples_spp 1, ssaa 1.
+    let showcase = "${prefix},\"quality\":\"final\",\"post\":\"neutral\",\"samples_spp\":1}"
+    let p_show = resolve_plan_v2(film, decode_film_v2(showcase)?, base)?
+    assert p_show.options.quality == .Final
+    assert p_show.options.post == blood3d.render.PostSettings.off()
+    assert p_show.options.samples_spp == 1u32
+    assert p_show.options.ssaa == 1u32
+    assert !plan_is_v1_compatible(p_show)
+    assert plan_is_v1_compatible(p1)
+}
+
 test "pipeline_v2: minimal v2 project reproduces v1 PNG, raw and stats bytes" {
     provide { std.sys.Host } {
         let dir = test_dir("v1")?
