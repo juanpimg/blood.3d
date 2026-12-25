@@ -28,12 +28,7 @@ pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
     while end > 0u64 && (raw[end - 1u64] == 0x20u8 || raw[end - 1u64] == 0u8) {
         end -= 1u64
     }
-    let text = std.text.from_utf8_slice(raw[0u64..end]) catch { _ =>
-        fail GltfError.NotGltf { offset: json.start }
-    }
-    std.json.decode<RawDoc>(text) catch { _ =>
-        fail GltfError.NotGltf { offset: json.start }
-    }
+    j_decode_raw_doc(raw[0u64..end]) ?? fail GltfError.NotGltf { offset: json.start }
 }
 
 /// A fresh, empty decoded glTF document.

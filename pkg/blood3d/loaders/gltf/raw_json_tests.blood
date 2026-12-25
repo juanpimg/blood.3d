@@ -1,0 +1,107 @@
+namespace blood3d.loaders.gltf
+
+fn json_bytes(s: str) -> Vec<u8> { std.bytes.of_str(s) }
+
+fn no_field() -> GltfError { GltfError.NotGltf { offset: 0u64 } }
+
+fn decode_doc(s: str) -> Result<RawDoc, GltfError> {
+    let bytes = json_bytes(s)
+    match j_decode_raw_doc(bytes.view_of()) {
+        .Some(d) => .Ok(d)
+        .None => .Err(no_field())
+    }
+}
+
+test "raw_json: required fields, defaults and optional arrays" {
+    let d = decode_doc("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}")?
+    assert d.asset.version == "2.0"
+    assert d.nodes.len() == 0u64
+    assert d.meshes.len() == 0u64
+    assert d.accessors.len() == 0u64
+    assert d.bufferViews.len() == 0u64
+    assert d.skins is .None
+    assert d.animations is .None
+    assert d.materials is .None
+    assert d.extensions is .None
+    assert d.scene is .None
+}
+
+test "raw_json: escapes, UTF-8 and exponent numbers decode identically" {
+    let s = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"name\":\"caf\\u00e9 \\\"A\\\" ☃\",\"translation\":[-1.5e1,2,3]}],\"meshes\":[],\"accessors\":[{\"componentType\":5126,\"count\":2,\"type\":\"VEC3\",\"min\":[-0.5,0,0],\"max\":[0.5,1,0]}],\"bufferViews\":[{\"byteLength\":36,\"byteOffset\":4}]}"
+    let d = decode_doc(s)?
+    assert (d.nodes[0u64].name ?? "") == "café \"A\" ☃"
+    let tr = d.nodes[0u64].translation ?? Vec.new<f32>()
+    assert tr.len() == 3u64
+    assert tr[0u64] == -15.0f32
+    assert tr[1u64] == 2.0f32
+    let acc = d.accessors[0u64]
+    assert acc.componentType == 5126u32
+    assert acc.count == 2u64
+    assert (acc.r#type ?? "") == "VEC3"
+    let mn = acc.min ?? Vec.new<f32>()
+    assert mn[0u64] == -0.5f32
+    assert d.bufferViews[0u64].byteLength == 36u64
+    assert (d.bufferViews[0u64].byteOffset ?? 0u64) == 4u64
+}
+
+test "raw_json: extensions, materials and sparse accessors keep nested defaults" {
+    let s = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"extensions\":{\"KHR_lights_punctual\":{\"light\":3}}}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"extensions\":{\"KHR_draco_mesh_compression\":{\"bufferView\":7}}}]}],\"accessors\":[{\"count\":4,\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":1},\"values\":{\"bufferView\":2}}}],\"bufferViews\":[],\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":0.25,\"baseColorTexture\":{\"index\":2,\"texCoord\":1}},\"extensions\":{\"KHR_materials_unlit\":{},\"KHR_materials_ior\":{\"ior\":1.45}}}],\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"point\",\"intensity\":2.5}]}}}"
+    let d = decode_doc(s)?
+    let next = d.nodes[0u64].extensions ?? fail no_field()
+    match next.KHR_lights_punctual { .Some(l) => assert l.light == 3u32, .None => assert false }
+    let prim = d.meshes[0u64].primitives[0u64]
+    assert (prim.attributes.POSITION ?? 99u32) == 0u32
+    let pext = prim.extensions ?? fail no_field()
+    match pext.KHR_draco_mesh_compression { .Some(dr) => assert dr.bufferView == 7u32, .None => assert false }
+    let sp = d.accessors[0u64].sparse ?? RawSparse { count: 0u64, indices: RawSparseIndices { bufferView: 0u32, byteOffset: .None, componentType: 5123u32 }, values: RawSparseValues { bufferView: 0u32, byteOffset: .None } }
+    assert sp.count == 2u64
+    assert sp.indices.componentType == 5123u32
+    assert sp.values.bufferView == 2u32
+    let mats = d.materials ?? Vec.new<RawMaterial>()
+    let pbr = mats[0u64].pbrMetallicRoughness ?? fail no_field()
+    assert (pbr.metallicFactor ?? 0.0f32) == 0.25f32
+    assert pbr.baseColorFactor is .None
+    assert pbr.roughnessFactor is .None
+    assert pbr.metallicRoughnessTexture is .None
+    let bct = pbr.baseColorTexture ?? fail no_field()
+    assert bct.index == 2u32
+    assert (bct.texCoord ?? 0u32) == 1u32
+    let m_ext = mats[0u64].extensions ?? fail no_field()
+    assert m_ext.KHR_materials_unlit is .Some(_)
+    let ior = m_ext.KHR_materials_ior ?? fail no_field()
+    assert (ior.ior ?? 0.0f32) == 1.45f32
+    let ext = d.extensions ?? RawRootExt { KHR_lights_punctual: .None }
+    let lights = ext.KHR_lights_punctual ?? RawLights { lights: Vec.new<RawLight>() }
+    assert (lights.lights[0u64].intensity ?? 0.0f32) == 2.5f32
+}
+
+test "raw_json: malformed syntax, trailing bytes and bad UTF-8 are refused" {
+    let base = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    assert decode_doc("") is .Err(_)
+    assert decode_doc("{") is .Err(_)
+    assert decode_doc("${base} garbage") is .Err(_)
+    assert decode_doc("${base}{}") is .Err(_)
+    assert decode_doc("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[01],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}") is .Err(_)
+    assert decode_doc("{\"asset\":[],\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}") is .Err(_)
+    assert decode_doc("{\"asset\":{\"version\":\"2.0\"},\"nodes\":{},\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}") is .Err(_)
+    assert decode_doc("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[],\"unknown\":[1,2,]}") is .Err(_)
+    let raw: Vec<u8> = [0x7Bu8, 0x22u8, 0x61u8, 0x22u8, 0x3Au8, 0x22u8, 0xFFu8, 0x22u8, 0x7Du8]
+    match j_decode_raw_doc(raw.view_of()) {
+        .Some(_) => assert false
+        .None => ()
+    }
+}
+
+test "raw_json: decode_json maps parser failure to B3D-0040 at the JSON offset" {
+    let json = json_bytes("{not valid")
+    let glb: Vec<u8> = Vec.new()
+    glb.push(0x67u8); glb.push(0x6Cu8); glb.push(0x54u8); glb.push(0x46u8)
+    push_u32_le(mut glb, 2u32)
+    push_u32_le(mut glb, 28u64.to_u32())
+    push_u32_le(mut glb, 8u64.to_u32())
+    glb.push(0x4Au8); glb.push(0x53u8); glb.push(0x4Fu8); glb.push(0x4Eu8)
+    let i = 0u64
+    while i < 8u64 { glb.push(json[i]); i += 1u64 }
+    let got = try { let _ = decode(glb.view_of())?; "" } catch { e => e.b3d_id() }
+    assert got == "B3D-0040"
+}
