@@ -1,6 +1,6 @@
 # Índice de ejemplos · blood.3d
 
-16 aplicaciones ejecutables del workspace. Lista el catálogo con
+17 aplicaciones ejecutables del workspace. Lista el catálogo con
 `./examples/run.sh --list`, ejecuta todos los nativos con
 `./examples/run.sh --all-native` o uno concreto con `./examples/run.sh <nombre>`.
 
@@ -16,6 +16,7 @@
 | `asset-peak` | pico de memoria del loader con streaming por ventanas | `blood run asset_peak.main -- pkg/blood3d/loaders/gltf/corpus/grid.glb` |
 | `native-viewer` | visor headless nativo con `NativeBackend` | `blood run native_viewer.main -- --out dist/frame.png` |
 | `native-cli` | CLI headless (`info`, `render`, `bench`) | `blood run native_cli.main -- info` |
+| `pt-showcase` | póster hero path-traced 1080×1920 con HDRI, PBR y zorro skinado | `blood run pt_showcase.main` |
 
 ## Wasm32 / navegador
 

@@ -15,10 +15,11 @@ globales mutables.
 | `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps` |
 | `pt_deform.blood` | `PtDeformedMesh`, `pt_deformed_mesh_from_views`, `pt_scene_from_deformed` (skinning/morphs hechos por el llamador) |
 | `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |
-| `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
+| `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term` |
+| `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
 | `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel` (hilos reales vía `std.tasks.Tasks`) |
 | `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` |
-| `*_tests.blood` | 33 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
+| `*_tests.blood` | 38 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
 
 ## API de texturas PBR
 
@@ -83,8 +84,10 @@ y renders distintos sin acoplamiento con `blood3d.animation`.
 4. **Intersección a `time ∈ [-0.5, 0.5]`:** `p + v * time`, AABB expandido por
    `0.5 * |v|`. La geometría deformada se congela en la pose elegida (`v = 0`).
 5. **NEE + MIS** (heurística de potencia β=2, con rescale si `pdf²` desborda
-   f32). Los emisores con mapa emisivo se evalúan por hit y **no** se registran
-   como luces de área uniformes (evita doble conteo, sin NEE sobre textura).
+   f32). Los emisores con mapa emisivo se registran como luces de área acotadas
+   (potencia `area * lum ≥ 0.0008`, máximo 24) usando la emisión media como peso
+   de importancia y evaluando la emisión texturizada exacta en el punto NEE; el
+   peso MIS usa el mismo `pdf_area`, así que no hay doble conteo.
 6. **0 asignaciones steady-state** en `pt_trace_path`, `pt_render_tile` y
    `pt_render_tile_sparse` tras preparar scratch (ver `pt_budget_tests.blood`).
 7. **Robustez del denoiser:** un sample no finito se sustituye por la media de
@@ -108,13 +111,31 @@ tools/no-mutable-globals.sh
 Golden: Cornell box 64×64 × 16 spp, BLAKE3 de los bytes RGBA16F empaquetados
 = `d629e8d9a2ef360c7fefba7b21ba2fcc454b0daf282cee60ad259ddb3b055cf8`.
 
+## IBL prefiltrada (`PtIbl`)
+
+`PtScene.ibl` es opcional (`PtIbl.none()` por defecto, de modo que los goldens
+y el camino sin IBL son bit-idénticos). `pt_scene_set_ibl(mut scene, move ibl)`
+adjunta un payload construido por el llamador desde un equirect HDR lineal f32:
+
+- `PtIbl.from_equirect` genera 6 caras × `size²` × `levels` mips con muestreo GGX
+  Hammersley determinista (`mathdet`), una LUT split-sum 32×32 y SH9 por
+  proyección de sólido angular.
+- En `pt_trace_path`, cada superficie no emisiva recibe `SH9/π * albedo *
+  (1-metalness) * ao` más `cube_mip(roughness) * (f0*scale + offset)` con
+  decaimiento por bounce (`1`, `0.55`, `0.25`); los rayos primarios que escapan
+  leen el equirect HDR y los rebotes que escapan devuelven 0.
+- Cuando `ibl.enabled`, `pt_prepare_scratch` anula la ranura de entorno de la
+  tabla alias para evitar doble conteo con NEE; las luces directas y de área
+  conservan NEE + MIS.
+
 ## Deuda conocida
 
 - Solo `UV0` (el `Geometry` público no expone `UV1` ni tangentes): se usa
   `MaterialExtV2.uv_set` sobre UV0 y tangentes de cara derivadas de UV; sin
   mapas de microsuperficie ni filtrado anisotrópico/mips en el PT (bilinear
   nivel 0, sin derivadas de rayo).
-- Sin NEE sobre emisores texturizados, sin volúmenes participativos ni SSS
+- La IBL prefiltrada es un término indirecto determinista (no muestreo
+  estocástico del entorno en rebotes); sin volúmenes participativos ni SSS
   completa (subsurface-lite se evalúa con el BRDF de L2).
 - Denoiser à-trous guiado por G-buffer aproximado (primaria), no por features
   de todos los bounces.

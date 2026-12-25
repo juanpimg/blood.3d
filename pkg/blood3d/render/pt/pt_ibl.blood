@@ -1,0 +1,522 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// Deterministic prefiltered image-based lighting for the offline path tracer.
+//
+// The caller supplies a linear HDR equirectangular environment (already
+// decoded from RGBE / graded). `PtIbl` owns a GGX-prefiltered cubemap mip
+// chain, a split-sum Smith-GGX BRDF LUT and SH9 diffuse irradiance. Everything
+// is built with deterministic Hammersley / radical-inverse sequences and
+// `mathdet` transcendentals: no clocks, no randomness, no mutable globals.
+// ---------------------------------------------------------------------------
+
+/// Caller-owned prefiltered environment for indirect specular and diffuse IBL.
+pub struct PtIbl {
+    /// True when the IBL payload is built and active.
+    pub enabled: bool
+    /// Cubemap face resolution of every prefilter level.
+    pub size: u32
+    /// Number of GGX roughness levels.
+    pub levels: u32
+    /// Flat RGBA f32 cubemap data: `levels * 6 * size * size * 4`.
+    pub mips: Vec<f32>
+    /// Split-sum BRDF LUT: `brdf_size * brdf_size * 2` packed `[scale, offset]`.
+    pub brdf: Vec<f32>
+    /// Edge size of the split-sum BRDF LUT.
+    pub brdf_size: u32
+    /// Nine SH9 irradiance bands (3 RGB triples each).
+    pub sh: [f32; 27]
+    /// Linear HDR equirectangular source (`eq_width * eq_height * 4`).
+    pub equirect: Vec<f32>
+    /// Width of the equirectangular source.
+    pub eq_width: u32
+    /// Height of the equirectangular source.
+    pub eq_height: u32
+    /// Linear multiplier applied to background (primary-ray miss) radiance.
+    pub background_scale: f32
+}
+
+/// Disabled IBL with empty payload.
+pub fn PtIbl.none() -> PtIbl {
+    PtIbl {
+        enabled: false
+        size: 0u32
+        levels: 0u32
+        mips: Vec.new<f32>()
+        brdf: Vec.new<f32>()
+        brdf_size: 0u32
+        sh: [0.0f32; 27]
+        equirect: Vec.new<f32>()
+        eq_width: 0u32
+        eq_height: 0u32
+        background_scale: 1.0f32
+    }
+}
+
+fn ibl_clamp01(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn ibl_dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn ibl_norm(v: [f32; 3]) -> [f32; 3] {
+    let d2 = ibl_dot(v, v)
+    if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 1.0f32, 0.0f32] }
+    let k = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * k, v[1u64] * k, v[2u64] * k]
+}
+
+fn ibl_radical_inverse_2(i: u64) -> f32 {
+    let bits = i
+    let weight = 0.5f32
+    let out = 0.0f32
+    while bits > 0u64 {
+        if (bits & 1u64) != 0u64 { out += weight }
+        bits >>= 1u32
+        weight *= 0.5f32
+    }
+    out
+}
+
+/// Unit direction of face `face` at cube coordinates `(u, v)` in `[-1, 1]`.
+fn ibl_face_dir(face: u64, u: f32, v: f32) -> [f32; 3] {
+    match face {
+        0u64 => ibl_norm([1.0f32, -v, -u])
+        1u64 => ibl_norm([-1.0f32, -v, u])
+        2u64 => ibl_norm([u, 1.0f32, v])
+        3u64 => ibl_norm([u, -1.0f32, -v])
+        4u64 => ibl_norm([u, -v, 1.0f32])
+        _ => ibl_norm([-u, -v, -1.0f32]),
+    }
+}
+
+/// Bilinear sample of a linear HDR equirectangular buffer (clamped edges).
+fn ibl_sample_equirect(eq: [f32], w: u32, h: u32, dir: [f32; 3]) -> [f32; 3] {
+    if w == 0u32 || h == 0u32 || eq.len() < w.to_u64() * h.to_u64() * 4u64 {
+        return [0.0f32; 3]
+    }
+    let phi = std.f32.atan2(dir[2u64], dir[0u64])
+    let u = phi / (2.0f32 * std.f32.PI) + 0.5f32
+    let uw = u - std.f32.floor(u)
+    let dy = if dir[1u64] < -1.0f32 { -1.0f32 }
+             else if dir[1u64] > 1.0f32 { 1.0f32 }
+             else { dir[1u64] }
+    let v = std.f32.acos(dy) / std.f32.PI
+    let fx = uw * (w.to_f32() - 1.0f32)
+    let fy = ibl_clamp01(v) * (h.to_f32() - 1.0f32)
+    let x0 = fx.to_u64()
+    let y0 = fy.to_u64()
+    let x1 = if x0 + 1u64 < w.to_u64() { x0 + 1u64 } else { x0 }
+    let y1 = if y0 + 1u64 < h.to_u64() { y0 + 1u64 } else { y0 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let a = (y0 * w.to_u64() + x0) * 4u64
+    let b = (y0 * w.to_u64() + x1) * 4u64
+    let c = (y1 * w.to_u64() + x0) * 4u64
+    let d = (y1 * w.to_u64() + x1) * 4u64
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let top = eq[a + ch] + (eq[b + ch] - eq[a + ch]) * tx
+        let bot = eq[c + ch] + (eq[d + ch] - eq[c + ch]) * tx
+        out[ch] = top + (bot - top) * ty
+        ch += 1u64
+    }
+    out
+}
+
+/// Bilinear sample of one cubemap level starting at `offset` in `data`.
+fn ibl_sample_cube(data: [f32], offset: u64, size: u32, dir: [f32; 3]) -> [f32; 3] {
+    if size == 0u32 { return [0.0f32; 3] }
+    let ax = std.f32.abs(dir[0u64])
+    let ay = std.f32.abs(dir[1u64])
+    let az = std.f32.abs(dir[2u64])
+    let face = if ax >= ay && ax >= az {
+        if dir[0u64] >= 0.0f32 { 0u64 } else { 1u64 }
+    } else if ay >= az {
+        if dir[1u64] >= 0.0f32 { 2u64 } else { 3u64 }
+    } else if dir[2u64] >= 0.0f32 { 4u64 } else { 5u64 }
+    let uv = match face {
+        0u64 => [-dir[2u64] / ax, -dir[1u64] / ax]
+        1u64 => [dir[2u64] / ax, -dir[1u64] / ax]
+        2u64 => [dir[0u64] / ay, dir[2u64] / ay]
+        3u64 => [dir[0u64] / ay, -dir[2u64] / ay]
+        4u64 => [dir[0u64] / az, -dir[1u64] / az]
+        _ => [-dir[0u64] / az, -dir[1u64] / az]
+    }
+    let u = uv[0u64]
+    let v = uv[1u64]
+    let s = size.to_f32()
+    let fx = ibl_clamp01((u + 1.0f32) * 0.5f32) * (s - 1.0f32)
+    let fy = ibl_clamp01((v + 1.0f32) * 0.5f32) * (s - 1.0f32)
+    let x0 = fx.to_u64()
+    let y0 = fy.to_u64()
+    let x1 = if x0 + 1u64 < size.to_u64() { x0 + 1u64 } else { x0 }
+    let y1 = if y0 + 1u64 < size.to_u64() { y0 + 1u64 } else { y0 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let base = offset + face * size.to_u64() * size.to_u64() * 4u64
+    let a = base + (y0 * size.to_u64() + x0) * 4u64
+    let b = base + (y0 * size.to_u64() + x1) * 4u64
+    let c = base + (y1 * size.to_u64() + x0) * 4u64
+    let d = base + (y1 * size.to_u64() + x1) * 4u64
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let top = data[a + ch] + (data[b + ch] - data[a + ch]) * tx
+        let bot = data[c + ch] + (data[d + ch] - data[c + ch]) * tx
+        out[ch] = top + (bot - top) * ty
+        ch += 1u64
+    }
+    out
+}
+
+fn ibl_basis(n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let up = if std.f32.abs(n[1u64]) < 0.99f32 { [0.0f32, 1.0f32, 0.0f32] }
+             else { [1.0f32, 0.0f32, 0.0f32] }
+    let t = ibl_norm([
+        up[1u64] * n[2u64] - up[2u64] * n[1u64],
+        up[2u64] * n[0u64] - up[0u64] * n[2u64],
+        up[0u64] * n[1u64] - up[1u64] * n[0u64],
+    ])
+    let b = [n[1u64] * t[2u64] - n[2u64] * t[1u64],
+             n[2u64] * t[0u64] - n[0u64] * t[2u64],
+             n[0u64] * t[1u64] - n[1u64] * t[0u64]]
+    (t, b)
+}
+
+fn ibl_ggx_h(t: [f32; 3], b: [f32; 3], n: [f32; 3],
+             a2: f32, u: f32, v: f32) -> [f32; 3] {
+    let phi = 2.0f32 * std.f32.PI * u
+    let denom = 1.0f32 + (a2 - 1.0f32) * v
+    let ct = std.f32.sqrt(ibl_clamp01((1.0f32 - v) / if denom > 1.0e-6f32 { denom } else { 1.0e-6f32 }))
+    let st = std.f32.sqrt(ibl_clamp01(1.0f32 - ct * ct))
+    let cp = mathdet.cos(phi)
+    let sp = mathdet.sin(phi)
+    ibl_norm([
+        t[0u64] * st * cp + b[0u64] * st * sp + n[0u64] * ct,
+        t[1u64] * st * cp + b[1u64] * st * sp + n[1u64] * ct,
+        t[2u64] * st * cp + b[2u64] * st * sp + n[2u64] * ct,
+    ])
+}
+
+fn ibl_build_brdf_lut(size: u32, samples: u32) -> Vec<f32> {
+    let data: Vec<f32> = Vec.with_capacity(size.to_u64() * size.to_u64() * 2u64)
+    let iy = 0u32
+    while iy < size {
+        let rough = (iy.to_f32() + 0.5f32) / size.to_f32()
+        let alpha = rough * rough
+        let a2 = alpha * alpha
+        let ix = 0u32
+        while ix < size {
+            let ndv = (ix.to_f32() + 0.5f32) / size.to_f32()
+            let v = [std.f32.sqrt(ibl_clamp01(1.0f32 - ndv * ndv)), 0.0f32, ndv]
+            let acc = [0.0f32; 2]
+            let k = 0u64
+            while k < samples.to_u64() {
+                let hu = (k.to_f32() + 0.5f32) / samples.to_f32()
+                let hv = ibl_radical_inverse_2(k)
+                let h = ibl_ggx_h([1.0f32, 0.0f32, 0.0f32],
+                                  [0.0f32, 1.0f32, 0.0f32],
+                                  [0.0f32, 0.0f32, 1.0f32], a2, hu, hv)
+                let voh = ibl_clamp01(ibl_dot(v, h))
+                let l = [2.0f32 * voh * h[0u64] - v[0u64],
+                         2.0f32 * voh * h[1u64] - v[1u64],
+                         2.0f32 * voh * h[2u64] - v[2u64]]
+                let ndl = if l[2u64] > 0.0f32 { l[2u64] } else { 0.0f32 }
+                let ndh = if h[2u64] > 1.0e-4f32 { h[2u64] } else { 0.0f32 }
+                if ndl > 0.0f32 && ndh > 0.0f32 {
+                    let l2 = ndl * ndl
+                    let v2 = ndv * ndv
+                    let denom = ndl * std.f32.sqrt(v2 * (1.0f32 - a2) + a2)
+                              + ndv * std.f32.sqrt(l2 * (1.0f32 - a2) + a2)
+                    if denom > 1.0e-6f32 {
+                        let vis = 0.5f32 / denom
+                        let f5 = 1.0f32 - voh
+                        let f5_2 = f5 * f5
+                        let f5_5 = f5_2 * f5_2 * f5
+                        let contrib = 4.0f32 * vis * ndl * voh / ndh
+                        acc[0u64] += (1.0f32 - f5_5) * contrib
+                        acc[1u64] += f5_5 * contrib
+                    }
+                }
+                k += 1u64
+            }
+            let inv = 1.0f32 / samples.to_f32()
+            data.push(acc[0u64] * inv)
+            data.push(acc[1u64] * inv)
+            ix += 1u32
+        }
+        iy += 1u32
+    }
+    data
+}
+
+fn ibl_project_sh9(cube: [f32], size: u32) -> [f32; 27] {
+    let s = size.to_u64()
+    let du = 2.0f32 / size.to_f32()
+    let domega = du * du
+    let sh = [0.0f32; 27]
+    let total_weight = 0.0f32
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s {
+            let v = (y.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s {
+                let u = (x.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+                let q = 1.0f32 + u * u + v * v
+                let w = domega / (q * std.f32.sqrt(q))
+                let d = ibl_face_dir(face, u, v)
+                let at = (face * s * s + y * s + x) * 4u64
+                let bx = d[0u64]
+                let by = d[1u64]
+                let bz = d[2u64]
+                let basis = [
+                    0.282095f32,
+                    0.488603f32 * by,
+                    0.488603f32 * bz,
+                    0.488603f32 * bx,
+                    1.092548f32 * bx * by,
+                    1.092548f32 * by * bz,
+                    0.315392f32 * (3.0f32 * bz * bz - 1.0f32),
+                    1.092548f32 * bx * bz,
+                    0.546274f32 * (bx * bx - by * by),
+                ]
+                let band = 0u64
+                while band < 9u64 {
+                    sh[band * 3u64] += cube[at] * basis[band] * w
+                    sh[band * 3u64 + 1u64] += cube[at + 1u64] * basis[band] * w
+                    sh[band * 3u64 + 2u64] += cube[at + 2u64] * basis[band] * w
+                    band += 1u64
+                }
+                total_weight += w
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    let norm = if total_weight > 0.0f32 { 4.0f32 * std.f32.PI / total_weight } else { 0.0f32 }
+    let i = 0u64
+    while i < 27u64 {
+        sh[i] *= norm
+        i += 1u64
+    }
+    sh
+}
+
+/// Builds a deterministic GGX-prefiltered IBL payload from a linear HDR
+/// equirectangular radiance buffer (`width * height * 4` RGBA f32).
+pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32,
+                           size: u32, levels: u32, samples: u32,
+                           intensity: f32) -> PtIbl {
+    let s = if size < 2u32 { 2u32 } else { size }
+    let nl = if levels < 1u32 { 1u32 } else { levels }
+    let ns = if samples < 1u32 { 1u32 } else { samples }
+    let gain = if intensity > 0.0f32 && std.f32.is_finite(intensity) { intensity } else { 0.0f32 }
+    let eq: Vec<f32> = Vec.with_capacity(equirect.len())
+    let i = 0u64
+    while i < equirect.len() {
+        eq.push(equirect[i] * gain)
+        i += 1u64
+    }
+    let level_floats = 6u64 * s.to_u64() * s.to_u64() * 4u64
+    let cube0: Vec<f32> = Vec.with_capacity(level_floats)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s.to_u64() {
+            let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s.to_u64() {
+                let u = (x.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                let rad = ibl_sample_equirect(eq.view_of(), width, height,
+                                              ibl_face_dir(face, u, v))
+                cube0.push(rad[0u64])
+                cube0.push(rad[1u64])
+                cube0.push(rad[2u64])
+                cube0.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    let mips: Vec<f32> = Vec.with_capacity(level_floats * nl.to_u64())
+    let l = 0u32
+    while l < nl {
+        let rough = l.to_f32() / (nl - 1u32).to_f32()
+        if l == 0u32 || rough < 1.0e-5f32 {
+            let k = 0u64
+            while k < level_floats {
+                mips.push(cube0[k])
+                k += 1u64
+            }
+        } else {
+            let alpha = rough * rough
+            let a2 = alpha * alpha
+            let f = 0u64
+            while f < 6u64 {
+                let y = 0u64
+                while y < s.to_u64() {
+                    let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                    let x = 0u64
+                    while x < s.to_u64() {
+                        let u = (x.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                        let r = ibl_face_dir(f, u, v)
+                        let (t, b) = ibl_basis(r)
+                        let acc = [0.0f32; 3]
+                        let wsum = 0.0f32
+                        let k = 0u64
+                        while k < ns.to_u64() {
+                            let hu = (k.to_f32() + 0.5f32) / ns.to_u64().to_f32()
+                            let hv = ibl_radical_inverse_2(k)
+                            let h = ibl_ggx_h(t, b, r, a2, hu, hv)
+                            let voh = ibl_dot(r, h)
+                            let ld = ibl_norm([
+                                2.0f32 * voh * h[0u64] - r[0u64],
+                                2.0f32 * voh * h[1u64] - r[1u64],
+                                2.0f32 * voh * h[2u64] - r[2u64],
+                            ])
+                            let w = ibl_clamp01(ibl_dot(r, ld))
+                            let c = ibl_sample_cube(cube0.view_of(), 0u64, s, ld)
+                            acc[0u64] += c[0u64] * w
+                            acc[1u64] += c[1u64] * w
+                            acc[2u64] += c[2u64] * w
+                            wsum += w
+                            k += 1u64
+                        }
+                        let inv = if wsum > 1.0e-8f32 { 1.0f32 / wsum } else { 0.0f32 }
+                        mips.push(acc[0u64] * inv)
+                        mips.push(acc[1u64] * inv)
+                        mips.push(acc[2u64] * inv)
+                        mips.push(1.0f32)
+                        x += 1u64
+                    }
+                    y += 1u64
+                }
+                f += 1u64
+            }
+        }
+        l += 1u32
+    }
+    let bls = 32u32
+    let brdf = ibl_build_brdf_lut(bls, if ns > 32u32 { ns } else { 32u32 })
+    let sh = ibl_project_sh9(cube0.view_of(), s)
+    PtIbl {
+        enabled: true
+        size: s
+        levels: nl
+        mips,
+        brdf,
+        brdf_size: bls,
+        sh,
+        equirect: eq,
+        eq_width: width,
+        eq_height: height,
+        background_scale: 1.0f32,
+    }
+}
+
+/// Linear HDR radiance seen by primary camera rays along unit `dir`.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_background(ibl: PtIbl, dir: [f32; 3]) -> [f32; 3] {
+    if !ibl.enabled { return [0.0f32; 3] }
+    let c = ibl_sample_equirect(ibl.equirect.view_of(), ibl.eq_width, ibl.eq_height, dir)
+    [c[0u64] * ibl.background_scale,
+     c[1u64] * ibl.background_scale,
+     c[2u64] * ibl.background_scale]
+}
+
+/// Split-sum environment BRDF `[scale, offset]` for `ndotv` and `roughness`.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_brdf_term(ibl: PtIbl, ndotv: f32, roughness: f32) -> [f32; 2] {
+    let n = ibl.brdf_size
+    if !ibl.enabled || n == 0u32 || ibl.brdf.len() < n.to_u64() * n.to_u64() * 2u64 {
+        return [0.0f32; 2]
+    }
+    let fx = ibl_clamp01(ndotv) * (n.to_f32() - 1.0f32)
+    let fy = ibl_clamp01(roughness) * (n.to_f32() - 1.0f32)
+    let x0 = fx.to_u64()
+    let y0 = fy.to_u64()
+    let x1 = if x0 + 1u64 < n.to_u64() { x0 + 1u64 } else { x0 }
+    let y1 = if y0 + 1u64 < n.to_u64() { y0 + 1u64 } else { y0 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let a = (y0 * n.to_u64() + x0) * 2u64
+    let b = (y0 * n.to_u64() + x1) * 2u64
+    let c = (y1 * n.to_u64() + x0) * 2u64
+    let d = (y1 * n.to_u64() + x1) * 2u64
+    let out = [0.0f32; 2]
+    let ch = 0u64
+    while ch < 2u64 {
+        let top = ibl.brdf[a + ch] + (ibl.brdf[b + ch] - ibl.brdf[a + ch]) * tx
+        let bot = ibl.brdf[c + ch] + (ibl.brdf[d + ch] - ibl.brdf[c + ch]) * tx
+        out[ch] = top + (bot - top) * ty
+        ch += 1u64
+    }
+    out
+}
+
+/// GGX split-sum indirect specular radiance for normal `n`, outgoing `wo`,
+/// surface `roughness` and Fresnel `f0`.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_specular(ibl: PtIbl, n: [f32; 3], wo: [f32; 3],
+                       roughness: f32, f0: [f32; 3]) -> [f32; 3] {
+    if !ibl.enabled || ibl.levels == 0u32 || ibl.size == 0u32 { return [0.0f32; 3] }
+    let nn = ibl_norm(n)
+    let vv = ibl_norm(wo)
+    let ndv = ibl_clamp01(ibl_dot(nn, vv))
+    let r = ibl_norm([2.0f32 * ndv * nn[0u64] - vv[0u64],
+                      2.0f32 * ndv * nn[1u64] - vv[1u64],
+                      2.0f32 * ndv * nn[2u64] - vv[2u64]])
+    let level_floats = 6u64 * ibl.size.to_u64() * ibl.size.to_u64() * 4u64
+    let f = ibl_clamp01(roughness) * (ibl.levels - 1u32).to_f32()
+    let lo = f.to_u64()
+    let hi = if lo + 1u64 < ibl.levels.to_u64() { lo + 1u64 } else { lo }
+    let t = f - lo.to_f32()
+    let a_base = lo * level_floats
+    let b_base = hi * level_floats
+    let la = ibl_sample_cube(ibl.mips.view_of(), a_base, ibl.size, r)
+    let env = la
+    if hi != lo {
+        let lb = ibl_sample_cube(ibl.mips.view_of(), b_base, ibl.size, r)
+        let ch = 0u64
+        while ch < 3u64 {
+            env[ch] = la[ch] + (lb[ch] - la[ch]) * t
+            ch += 1u64
+        }
+    }
+    let ab = pt_ibl_brdf_term(ibl, ndv, roughness)
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let val = env[ch] * (f0[ch] * ab[0u64] + ab[1u64])
+        out[ch] = if val > 0.0f32 && std.f32.is_finite(val) { val } else { 0.0f32 }
+        ch += 1u64
+    }
+    out
+}
+
+/// SH9 diffuse irradiance reflected by a Lambertian surface of `albedo`,
+/// `metalness` and ambient occlusion `ao`.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_diffuse(ibl: PtIbl, n: [f32; 3], albedo: [f32; 3],
+                      metalness: f32, ao: f32) -> [f32; 3] {
+    if !ibl.enabled { return [0.0f32; 3] }
+    let probe = blood3d.core.SphericalHarmonics3 { coeffs: ibl.sh }
+    let irr = blood3d.core.SphericalHarmonics3.get_irradiance(probe, ibl_norm(n))
+    let k = (1.0f32 / std.f32.PI) * (1.0f32 - ibl_clamp01(metalness)) * ibl_clamp01(ao)
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let val = irr[ch] * albedo[ch] * k
+        out[ch] = if val > 0.0f32 && std.f32.is_finite(val) { val } else { 0.0f32 }
+        ch += 1u64
+    }
+    out
+}

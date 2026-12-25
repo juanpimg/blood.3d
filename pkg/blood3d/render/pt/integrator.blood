@@ -191,7 +191,11 @@ pub fn pt_prepare_scratch(mut scratch: PtScratch, scene: PtScene,
         scratch.area_weights.push(al.area * lum)
         ai += 1u64
     }
-    pt_build_light_table(mut scratch.table, lights.lights.view_of(), env,
+    // With prefiltered IBL active, indirect environment lighting is evaluated
+    // analytically at each surface hit; supressing the env NEE slot prevents
+    // double counting while keeping direct lights and area-light NEE + MIS.
+    let effective_env = if scene.ibl.enabled { PtEnv.none() } else { env }
+    pt_build_light_table(mut scratch.table, lights.lights.view_of(), effective_env,
                          scratch.area_weights.view_of())
     scratch.prepared = true
 }
@@ -311,13 +315,22 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
     let bounce = 0u32
     while bounce <= max_bounces {
         if pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, time, mut scratch.stack) is .None {
-            let sky = pt_env_radiance(env, [ray.dir.x, ray.dir.y, ray.dir.z])
+            let d = [ray.dir.x, ray.dir.y, ray.dir.z]
+            if scene.ibl.enabled {
+                // Primary background comes from the HDR equirect; bounced rays
+                // get their environment contribution from split-sum IBL at the
+                // previous surface, so returning here would double count.
+                if !has_prev {
+                    pt_add_scaled(mut accum, pt_ibl_background(scene.ibl, d), 1.0f32)
+                }
+                break
+            }
+            let sky = pt_env_radiance(env, d)
             let w = if !has_prev {
                 1.0f32
             } else if last_pdf <= 0.0f32 {
                 1.0f32
             } else {
-                let d = [ray.dir.x, ray.dir.y, ray.dir.z]
                 mis_power(last_pdf, pt_env_pdf(env, d))
             }
             pt_add_scaled(mut accum, sky, w)
@@ -333,12 +346,30 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
         let surf = pt_surface_of(sp, mat, ext)
         let wo = [-ray.dir.x, -ray.dir.y, -ray.dir.z]
         let wcoord = [ray.dir.x, ray.dir.y, ray.dir.z]
+        let has_emission = sp.emission[0u64] != 0.0f32
+            || sp.emission[1u64] != 0.0f32 || sp.emission[2u64] != 0.0f32
+
+        // Deterministic prefiltered IBL: SH9 diffuse irradiance plus GGX
+        // split-sum specular reflection. Applied once per hit with a bounce
+        // decay so multi-bounce environment light is not over-counted.
+        if scene.ibl.enabled && !has_emission {
+            let f0 = blood3d.render.cpu.f0_from_ior(ext.ior, surf.metalness, surf.albedo)
+            let diff = pt_ibl_diffuse(scene.ibl, surf.normal, surf.albedo,
+                                      surf.metalness, surf.ao)
+            let spec = pt_ibl_specular(scene.ibl, surf.normal, wo,
+                                       surf.roughness, f0)
+            let ibl_scale = if bounce == 0u32 { 1.0f32 }
+                            else if bounce == 1u32 { 0.55f32 }
+                            else { 0.25f32 }
+            let direct = [diff[0u64] + spec[0u64] * surf.ao,
+                          diff[1u64] + spec[1u64] * surf.ao,
+                          diff[2u64] + spec[2u64] * surf.ao]
+            pt_add_scaled(mut accum, pt_mul3(throughput, direct), ibl_scale)
+        }
 
         // Direct camera visibility of an emitter, MIS-weighted against NEE.
         // Textured emitters have `light_id == MAX` (not NEE-sampled); their
         // per-hit emission is still added without area-light MIS.
-        let has_emission = sp.emission[0u64] != 0.0f32
-            || sp.emission[1u64] != 0.0f32 || sp.emission[2u64] != 0.0f32
         if sp.light_id != std.u32.MAX || has_emission {
             let pdf_area = 0.0f32
             if has_prev {
@@ -460,8 +491,28 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
                                     let w = mis_power(pdf_area, pdf_bsdf)
                                     let brdf = pt_brdf_cos(surf, wo, wi, mat, ext)
                                     let k = ps * w / pdf_area
+                                    // Exact emission at the barycentric UV for
+                                    // textured emitters (al.emission = mean weight).
+                                    let em = if tri.light_id != std.u32.MAX
+                                        && tri.material_id.to_u64() < scene.tex.len()
+                                        && scene.tex[tri.material_id.to_u64()].maps.emissive.present {
+                                        let mid = tri.material_id.to_u64()
+                                        let uv = [tri.uv0[0u64] * b0 + tri.uv1[0u64] * b1
+                                                  + tri.uv2[0u64] * b2,
+                                                  tri.uv0[1u64] * b0 + tri.uv1[1u64] * b1
+                                                  + tri.uv2[1u64] * b2]
+                                        let te = pt_sample_material_maps(
+                                            scene.tex[mid], scene.ext[mid], uv).emissive
+                                        let mm = scene.materials[mid]
+                                        let sc = scene.ext[mid].emissive_strength
+                                        [(mm.emissive.r + te[0u64]) * sc,
+                                         (mm.emissive.g + te[1u64]) * sc,
+                                         (mm.emissive.b + te[2u64]) * sc]
+                                    } else {
+                                        al.emission
+                                    }
                                     pt_add_scaled(mut accum,
-                                                  pt_mul3(pt_mul3(throughput, brdf), al.emission), k)
+                                                  pt_mul3(pt_mul3(throughput, brdf), em), k)
                                 }
                             }
                         }

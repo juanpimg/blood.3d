@@ -1,0 +1,186 @@
+namespace blood3d.render.pt
+
+fn ibl_const_equirect(w: u32, h: u32, r: f32, g: f32, b: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4u64)
+    let i = 0u64
+    while i < w.to_u64() * h.to_u64() {
+        out.push(r)
+        out.push(g)
+        out.push(b)
+        out.push(1.0f32)
+        i += 1u64
+    }
+    out
+}
+
+test "pt ibl: constant equirect radiance survives prefilter, SH9 and split-sum" {
+    let eq = ibl_const_equirect(16u32, 8u32, 0.50f32, 0.25f32, 0.125f32)
+    let ibl = PtIbl.from_equirect(eq, 16u32, 8u32, 8u32, 4u32, 16u32, 1.0f32)
+    assert ibl.enabled
+    assert ibl.size == 8u32
+    assert ibl.levels == 4u32
+    assert ibl.mips.len() == 4u64 * 6u64 * 8u64 * 8u64 * 4u64
+    let bg = pt_ibl_background(ibl, [0.3f32, 0.7f32, -0.6f32])
+    assert std.f32.abs(bg[0u64] - 0.50f32) < 0.02f32
+    assert std.f32.abs(bg[1u64] - 0.25f32) < 0.02f32
+    assert std.f32.abs(bg[2u64] - 0.125f32) < 0.02f32
+    let diff = pt_ibl_diffuse(ibl, [0.0f32, 1.0f32, 0.0f32], [1.0f32; 3], 0.0f32, 1.0f32)
+    assert std.f32.abs(diff[0u64] - 0.50f32) < 0.03f32
+    assert std.f32.abs(diff[1u64] - 0.25f32) < 0.03f32
+    assert std.f32.abs(diff[2u64] - 0.125f32) < 0.03f32
+    let spec = pt_ibl_specular(ibl, [0.0f32, 1.0f32, 0.0f32],
+                               [0.0f32, 0.8f32, 0.6f32], 0.2f32, [0.04f32; 3])
+    assert std.f32.is_finite(spec[0u64]) && std.f32.is_finite(spec[1u64])
+        && std.f32.is_finite(spec[2u64])
+    assert spec[0u64] > 0.0f32 && spec[0u64] < bg[0u64] * 1.2f32
+}
+
+test "pt ibl: BRDF LUT is finite, monotonic in roughness and energy bounded" {
+    let eq = ibl_const_equirect(8u32, 4u32, 1.0f32, 1.0f32, 1.0f32)
+    let ibl = PtIbl.from_equirect(eq, 8u32, 4u32, 8u32, 4u32, 8u32, 1.0f32)
+    let ab0 = pt_ibl_brdf_term(ibl, 0.9f32, 0.0f32)
+    let ab1 = pt_ibl_brdf_term(ibl, 0.9f32, 1.0f32)
+    assert ab0[0u64] > 0.0f32 && ab0[1u64] >= 0.0f32
+    assert ab1[0u64] > 0.0f32 && ab1[1u64] >= 0.0f32
+    assert ab0[0u64] + ab0[1u64] <= 1.05f32
+    assert ab1[0u64] + ab1[1u64] <= 1.05f32
+    assert std.f32.is_finite(ab0[0u64]) && std.f32.is_finite(ab1[1u64])
+}
+
+test "pt ibl: roughness prefilter smooths a sharp HDR panel" {
+    let w = 32u32
+    let h = 16u32
+    let eq: Vec<f32> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let hot = if y < 4u32 && x >= 4u32 && x < 12u32 { 8.0f32 } else { 0.05f32 }
+            eq.push(hot); eq.push(hot); eq.push(hot); eq.push(1.0f32)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let ibl = PtIbl.from_equirect(eq, w, h, 16u32, 4u32, 24u32, 1.0f32)
+    let sharp = pt_ibl_specular(ibl, [0.0f32, 1.0f32, 0.0f32],
+                                [0.0f32, 0.5f32, 0.8660254f32], 0.0f32, [1.0f32; 3])
+    let rough = pt_ibl_specular(ibl, [0.0f32, 1.0f32, 0.0f32],
+                                [0.0f32, 0.5f32, 0.8660254f32], 1.0f32, [1.0f32; 3])
+    assert std.f32.is_finite(sharp[0u64]) && std.f32.is_finite(rough[0u64])
+    assert rough[0u64] > 0.0f32 && rough[0u64] < 8.0f32
+    assert !(sharp[0u64] == rough[0u64])
+}
+
+test "pt ibl: IBL scene suppresses env NEE to avoid double counting" {
+    let eq = ibl_const_equirect(8u32, 4u32, 0.4f32, 0.4f32, 0.4f32)
+    let ibl = PtIbl.from_equirect(eq, 8u32, 4u32, 8u32, 3u32, 8u32, 1.0f32)
+    let scene = PtScene.new()
+    let _ = pt_scene_set_ibl(mut scene, ibl)
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.from_preset(blood3d.scene.EnvironmentPreset.Studio)
+    let scratch = PtScratch.new()
+    pt_prepare_scratch(mut scratch, scene, lights, env)
+    assert scratch.table.direct_count == 0u64
+    assert light_selection_pdf(scratch.table, 0u32) <= 0.0001f32
+}
+
+test "pt nee: textured emitter registers a bounded area light and lights a receiver" {
+    // One bright red emissive quad above a white diffuse floor; no direct lights.
+    let res = blood3d.resource.ResourceStore.new(
+        blood3d.resource.MemoryBudget.new(1048576u64))
+    let bytes: Vec<u8> = Vec.with_capacity(16u64)
+    let i = 0u32
+    while i < 4u32 {
+        bytes.push(255u8); bytes.push(32u8); bytes.push(16u8); bytes.push(255u8)
+        i += 1u32
+    }
+    let desc = blood3d.resource.TextureDesc {
+        width: 2u32, height: 2u32,
+        format: blood3d.resource.TextureFormat.Rgba8UnormSrgb
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32, samples: 1u32
+    }
+    let tid = blood3d.resource.ResourceStore.create_texture(mut res, desc)
+        ?? return
+    let _ = blood3d.resource.ResourceStore.write_texture(mut res, tid, 0u64, bytes.view_of())
+    let scene = PtScene.new()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let em_mat = blood3d.material.pbr_colored(
+        blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 1.0f32, 0.0f32)
+    em_mat.maps = blood3d.material.Maps.with(
+        blood3d.material.Maps.new(), blood3d.material.MapSlot.Emissive, tid)
+    let em_maps = pt_material_maps_of(em_mat, res)
+    let m_em = pt_scene_add_material_with_maps(mut scene, em_mat, ext, em_maps)
+    let m_floor = pt_scene_add_material(mut scene,
+        blood3d.material.pbr_colored(
+            blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 1.0f32, 0.0f32), ext)
+    // Vertex normals follow the geometric winding (cross product points -Y);
+    // `pt_hit_surface` flips them for back-facing hits.
+    let n = [0.0f32, -1.0f32, 0.0f32]
+    let t = [1.0f32, 0.0f32, 0.0f32]
+    // Emissive quad at y=1.0, geometric normal facing down toward the floor.
+    let em_n = [0.0f32, -1.0f32, 0.0f32]
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [-0.5f32, 1.0f32, -0.5f32], p1: [0.5f32, 1.0f32, -0.5f32],
+        p2: [0.5f32, 1.0f32, 0.5f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: em_n, n1: em_n, n2: em_n,
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 0.0f32], uv2: [1.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m_em, light_id: u32.MAX, double_sided: true
+    })
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [-0.5f32, 1.0f32, -0.5f32], p1: [0.5f32, 1.0f32, 0.5f32],
+        p2: [-0.5f32, 1.0f32, 0.5f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: em_n, n1: em_n, n2: em_n,
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 1.0f32], uv2: [0.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m_em, light_id: u32.MAX, double_sided: true
+    })
+    // Floor at y=0.
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [-2.0f32, 0.0f32, -2.0f32], p1: [2.0f32, 0.0f32, -2.0f32],
+        p2: [2.0f32, 0.0f32, 2.0f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: n, n1: n, n2: n,
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 0.0f32], uv2: [1.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m_floor, light_id: u32.MAX, double_sided: true
+    })
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [-2.0f32, 0.0f32, -2.0f32], p1: [2.0f32, 0.0f32, 2.0f32],
+        p2: [-2.0f32, 0.0f32, 2.0f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: n, n1: n, n2: n,
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 1.0f32], uv2: [0.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m_floor, light_id: u32.MAX, double_sided: true
+    })
+    pt_build_bvh(mut scene)
+    assert scene.area_lights.len() == 2u64
+    assert scene.area_lights[0u64].emission[0u64] > 0.5f32
+    assert scene.area_lights[0u64].emission[1u64] < 0.2f32
+    let cam = PtCamera.look_at([0.0f32, 0.3f32, 1.6f32], [0.0f32, 0.0f32, 0.0f32],
+                               [0.0f32, 1.0f32, 0.0f32], 0.8f32, 1.0f32,
+                               0.0f32, 1.0f32, 0.0f32)
+    let cam = PtCamera.with_dimensions(cam, 16u32, 16u32)
+    let lights = blood3d.render.LightingV2.new()
+    let p = PtProgress.new(16u32, 16u32)
+    pt_render_frame(mut p, scene, cam, lights, PtEnv.none(),
+                    PtFrameParams { spp: 8u32, workers: 1u32, denoise: false,
+                                    max_bounces: 0u32, seed: 7u64 },
+                    mut PtRenderScratch.new(16u32, 16u32))
+    assert p.samples[8u64 * 16u64 + 8u64] == 8u32
+    let red_total = 0.0f32
+    let green_total = 0.0f32
+    let i = 0u64
+    while i < 256u64 {
+        red_total += p.sum[i * 4u64]
+        green_total += p.sum[i * 4u64 + 1u64]
+        i += 1u64
+    }
+    assert red_total > 0.1f32 && std.f32.is_finite(red_total)
+    assert red_total > green_total * 2.0f32
+}
+
