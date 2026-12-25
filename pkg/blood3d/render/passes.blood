@@ -1,0 +1,102 @@
+namespace blood3d.render
+
+/// Sentinel resource id meaning "no input" or "no output" in a v2 pass.
+///
+/// Every other u32 value is a concrete resource id; with `u32` ids there is no
+/// negative index, so `PASS_RESOURCE_NONE` plays the role of `-1` in C4.
+pub const PASS_RESOURCE_NONE: u32 = std.u32.MAX
+
+/// Closed set of v2 render pass identifiers (contract C4).
+@derive(Copy, Eq, Show)
+pub enum PassIdV2 {
+    /// Shadow map / cascade rasterization.
+    Shadow
+    /// G-buffer (albedo, normal, ORM, emissive, depth, velocity, object id).
+    GBuffer
+    /// Deferred direct lighting from the G-buffer.
+    DeferredLight
+    /// Forward PBR shading path.
+    ForwardPbr
+    /// Screen-space ambient occlusion.
+    Ssao
+    /// Screen-space reflections.
+    Ssr
+    /// Volumetric fog / god rays.
+    Volumetric
+    /// Multilevel bloom.
+    Bloom
+    /// Depth-of-field bokeh.
+    DepthOfField
+    /// Camera motion blur.
+    MotionBlur
+    /// Tone-mapping, grading and final composite.
+    PostComposite
+    /// 2D overlays, titles and letterbox.
+    Overlay
+}
+
+/// One node of the v2 render graph. L1+ attach typed resources and execution;
+/// this L0 contract fixes identity, resource links, enable flag and order.
+@derive(Copy, Eq, Show)
+pub struct PassDescV2 {
+    /// Unique pass identifier inside one graph.
+    pub id: PassIdV2,
+    /// Primary input resource id, or `PASS_RESOURCE_NONE`.
+    pub input: u32,
+    /// Primary output resource id, or `PASS_RESOURCE_NONE`.
+    pub output: u32,
+    /// Whether the pass executes.
+    pub enabled: bool,
+    /// Execution order key; lower runs earlier.
+    pub order: u32,
+}
+
+/// Describes a pass with explicit input/output resource ids, enable flag and
+/// order key.
+pub fn PassDescV2.new(
+    id: PassIdV2, input: u32, output: u32, enabled: bool, order: u32,
+) -> PassDescV2 {
+    PassDescV2 { id, input, output, enabled, order }
+}
+
+/// Ordered container of v2 passes (contract C4, execution stub).
+///
+/// Insertion order is preserved; `order` is recorded for L1's scheduler.
+pub struct PassGraphV2 {
+    /// Passes in insertion order.
+    pub passes: Vec<PassDescV2>,
+}
+
+/// Empty graph.
+pub fn PassGraphV2.new() -> PassGraphV2 {
+    PassGraphV2 { passes: Vec.new<PassDescV2>() }
+}
+
+/// Appends `p` when no pass with the same `id` exists and `p` is not a
+/// self-dependency (`input == output` with a real resource). Returns success.
+pub fn PassGraphV2.add(mut g: PassGraphV2, p: PassDescV2) -> bool {
+    if p.input != PASS_RESOURCE_NONE && p.input == p.output { return false }
+    for existing in g.passes {
+        if existing.id == p.id { return false }
+    }
+    g.passes.push(p)
+    true
+}
+
+/// True when all pass ids are unique and no pass reads the same real resource
+/// it writes (`input == output` with `input != PASS_RESOURCE_NONE`).
+pub fn PassGraphV2.validate(g: PassGraphV2) -> bool {
+    let n = g.passes.len()
+    let i = 0u64
+    while i < n {
+        let a = g.passes[i]
+        if a.input != PASS_RESOURCE_NONE && a.input == a.output { return false }
+        let j = i + 1u64
+        while j < n {
+            if g.passes[j].id == a.id { return false }
+            j += 1u64
+        }
+        i += 1u64
+    }
+    true
+}

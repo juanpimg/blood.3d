@@ -1,0 +1,102 @@
+namespace blood3d.material
+
+/// Version of the material extension contract C2. `Material` v1 keeps its
+/// frozen layout; v2 parameters live in this sidecar struct.
+pub const MATERIAL_V2_VERSION: u32 = 2u32
+
+/// Maximum number of UV sets addressable by `MaterialExtV2.uv_set` (2 UVs).
+pub const MAX_UV_SETS_V2: u32 = 2u32
+
+/// Versioned PBR extension parameters of contract C2.
+///
+/// This is a pure data contract: `Material` (100 B) and `MaterialExt` stay
+/// untouched so no v1 layout or test changes. L2 consumes these fields in the
+/// BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+@repr(C)
+@derive(Copy, Eq)
+pub struct MaterialExtV2 {
+    /// Clearcoat layer strength in `[0, 1]`.
+    pub clearcoat: f32
+    /// Clearcoat roughness in `[0, 1]`.
+    pub clearcoat_roughness: f32
+    /// Sheen layer strength in `[0, 1]`.
+    pub sheen: f32
+    /// Sheen roughness in `[0, 1]`.
+    pub sheen_roughness: f32
+    /// Transmission factor in `[0, 1]`.
+    pub transmission: f32
+    /// Index of refraction, in `[1, 3]` (`1.5` for glass-like dielectrics).
+    pub ior: f32
+    /// Anisotropy strength in `[0, 1]`.
+    pub anisotropy: f32
+    /// Anisotropy direction in radians.
+    pub anisotropy_rotation: f32
+    /// Linear volumetric attenuation tint; each channel non-negative.
+    pub attenuation_color: [f32; 3]
+    /// Volumetric attenuation distance in meters; `0` disables attenuation.
+    pub attenuation_distance: f32
+    /// HDR emissive multiplier; non-negative (`1` = factor from `Material`).
+    pub emissive_strength: f32
+    /// Normal map strength; non-negative (`1` = unmodified normal map).
+    pub normal_scale: f32
+    /// Ambient occlusion strength in `[0, 1]`.
+    pub occlusion_strength: f32
+    /// UV translation `(u, v)`.
+    pub uv_offset: [f32; 2]
+    /// UV scale `(u, v)`; both components must be finite and non-zero.
+    pub uv_scale: [f32; 2]
+    /// UV rotation in radians.
+    pub uv_rotation: f32
+    /// UV set index in `0..MAX_UV_SETS_V2`.
+    pub uv_set: u32
+}
+
+/// Neutral PBR extension: IOR 1.5, emissive 1, normal/occlusion strength 1,
+/// identity UV transform, and all optional layers disabled.
+pub fn MaterialExtV2.default() -> MaterialExtV2 {
+    MaterialExtV2 {
+        clearcoat: 0.0f32
+        clearcoat_roughness: 0.0f32
+        sheen: 0.0f32
+        sheen_roughness: 0.0f32
+        transmission: 0.0f32
+        ior: 1.5f32
+        anisotropy: 0.0f32
+        anisotropy_rotation: 0.0f32
+        attenuation_color: [1.0f32, 1.0f32, 1.0f32]
+        attenuation_distance: 0.0f32
+        emissive_strength: 1.0f32
+        normal_scale: 1.0f32
+        occlusion_strength: 1.0f32
+        uv_offset: [0.0f32, 0.0f32]
+        uv_scale: [1.0f32, 1.0f32]
+        uv_rotation: 0.0f32
+        uv_set: 0u32
+    }
+}
+
+/// True when all floats are finite and inside the parameter bounds documented
+/// on each field.
+pub fn MaterialExtV2.validate(e: MaterialExtV2) -> bool {
+    if !std.f32.is_finite(e.clearcoat) || e.clearcoat < 0.0f32 || e.clearcoat > 1.0f32 { return false }
+    if !std.f32.is_finite(e.clearcoat_roughness) || e.clearcoat_roughness < 0.0f32 || e.clearcoat_roughness > 1.0f32 { return false }
+    if !std.f32.is_finite(e.sheen) || e.sheen < 0.0f32 || e.sheen > 1.0f32 { return false }
+    if !std.f32.is_finite(e.sheen_roughness) || e.sheen_roughness < 0.0f32 || e.sheen_roughness > 1.0f32 { return false }
+    if !std.f32.is_finite(e.transmission) || e.transmission < 0.0f32 || e.transmission > 1.0f32 { return false }
+    if !std.f32.is_finite(e.ior) || e.ior < 1.0f32 || e.ior > 3.0f32 { return false }
+    if !std.f32.is_finite(e.anisotropy) || e.anisotropy < 0.0f32 || e.anisotropy > 1.0f32 { return false }
+    if !std.f32.is_finite(e.anisotropy_rotation) { return false }
+    for c in e.attenuation_color {
+        if !std.f32.is_finite(c) || c < 0.0f32 { return false }
+    }
+    if !std.f32.is_finite(e.attenuation_distance) || e.attenuation_distance < 0.0f32 { return false }
+    if !std.f32.is_finite(e.emissive_strength) || e.emissive_strength < 0.0f32 { return false }
+    if !std.f32.is_finite(e.normal_scale) || e.normal_scale < 0.0f32 { return false }
+    if !std.f32.is_finite(e.occlusion_strength) || e.occlusion_strength < 0.0f32 || e.occlusion_strength > 1.0f32 { return false }
+    for o in e.uv_offset { if !std.f32.is_finite(o) { return false } }
+    for s in e.uv_scale {
+        if !std.f32.is_finite(s) || s == 0.0f32 { return false }
+    }
+    if !std.f32.is_finite(e.uv_rotation) { return false }
+    e.uv_set < MAX_UV_SETS_V2
+}

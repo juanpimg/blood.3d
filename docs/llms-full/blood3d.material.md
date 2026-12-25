@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/material/AGENTS.md](../../pkg/blood3d/material/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 84 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 89 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/material/color.blood`
 
@@ -123,6 +123,55 @@ Stores `e` for `id` and returns the previous value of *that same* material,
 or `.None` when `id` is `MATERIAL_ID_NONE` or the slot held another
 generation. Reusing a slot therefore never hands the old extension back and
 never keeps it reachable: the first `set` on the new generation drops it.
+
+## `pkg/blood3d/material/ext_v2.blood`
+
+### `pub const MATERIAL_V2_VERSION: u32`
+
+Version of the material extension contract C2. `Material` v1 keeps its
+frozen layout; v2 parameters live in this sidecar struct.
+
+### `pub const MAX_UV_SETS_V2: u32`
+
+Maximum number of UV sets addressable by `MaterialExtV2.uv_set` (2 UVs).
+
+### `pub struct MaterialExtV2`
+
+Versioned PBR extension parameters of contract C2.
+
+This is a pure data contract: `Material` (100 B) and `MaterialExt` stay
+untouched so no v1 layout or test changes. L2 consumes these fields in the
+BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+
+**Miembros:**
+
+- `anisotropy`: Anisotropy strength in `[0, 1]`.
+- `anisotropy_rotation`: Anisotropy direction in radians.
+- `attenuation_color`: Linear volumetric attenuation tint; each channel non-negative.
+- `attenuation_distance`: Volumetric attenuation distance in meters; `0` disables attenuation.
+- `clearcoat`: Clearcoat layer strength in `[0, 1]`.
+- `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
+- `emissive_strength`: HDR emissive multiplier; non-negative (`1` = factor from `Material`).
+- `ior`: Index of refraction, in `[1, 3]` (`1.5` for glass-like dielectrics).
+- `normal_scale`: Normal map strength; non-negative (`1` = unmodified normal map).
+- `occlusion_strength`: Ambient occlusion strength in `[0, 1]`.
+- `sheen`: Sheen layer strength in `[0, 1]`.
+- `sheen_roughness`: Sheen roughness in `[0, 1]`.
+- `transmission`: Transmission factor in `[0, 1]`.
+- `uv_offset`: UV translation `(u, v)`.
+- `uv_rotation`: UV rotation in radians.
+- `uv_scale`: UV scale `(u, v)`; both components must be finite and non-zero.
+- `uv_set`: UV set index in `0..MAX_UV_SETS_V2`.
+
+### `pub fn MaterialExtV2.default() -> MaterialExtV2`
+
+Neutral PBR extension: IOR 1.5, emissive 1, normal/occlusion strength 1,
+identity UV transform, and all optional layers disabled.
+
+### `pub fn MaterialExtV2.validate(e: MaterialExtV2) -> bool`
+
+True when all floats are finite and inside the parameter bounds documented
+on each field.
 
 ## `pkg/blood3d/material/kind.blood`
 

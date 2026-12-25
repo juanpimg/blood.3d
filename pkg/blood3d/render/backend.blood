@@ -1,0 +1,94 @@
+namespace blood3d.render
+
+/// Selectable v2 rendering backend (contract C6).
+@derive(Copy, Eq, Show)
+pub enum BackendId {
+    /// Deterministic CPU rasterizer with linear HDR pipeline.
+    CpuRaster
+    /// Deterministic offline progressive CPU path tracer.
+    CpuPathTracer
+    /// Production WebGL2 backend over `host.web.gl`.
+    WebGl2
+    /// Production WebGPU backend over `host.web.wgpu`.
+    WebGpu
+}
+
+/// True when `b` produces byte-identical frames for identical inputs, seeds and
+/// target (CPU backends). GPU backends are perceptual only (contract C8).
+pub fn BackendId.is_bit_exact(b: BackendId) -> bool {
+    match b {
+        .CpuRaster => true,
+        .CpuPathTracer => true,
+        .WebGl2 => false,
+        .WebGpu => false,
+    }
+}
+
+/// Stable machine-readable name of `b`, used in manifests and stats.
+pub fn BackendId.name(b: BackendId) -> str {
+    match b {
+        .CpuRaster => "cpu-raster",
+        .CpuPathTracer => "cpu-path-tracer",
+        .WebGl2 => "webgl2",
+        .WebGpu => "webgpu",
+    }
+}
+
+/// Declarative capability set of one backend (contract C6).
+///
+/// L0 publishes a conservative v1 baseline only: every advanced capability is
+/// `false` and `max_lights` is 1 until the corresponding line (L1, L2, L3, L4,
+/// L6, L7, L8) fills in its capabilities with tests.
+@derive(Copy, Eq, Show)
+pub struct BackendCaps {
+    /// Backend described by these capabilities.
+    pub backend: BackendId,
+    /// Maximum simultaneous lights supported.
+    pub max_lights: u32,
+    /// Linear HDR intermediate targets supported.
+    pub hdr: bool,
+    /// Integrated shadows supported.
+    pub shadows: bool,
+    /// GPU/CPU skinning supported.
+    pub skinning: bool,
+    /// Post-processing stack supported.
+    pub post: bool,
+}
+
+/// Conservative v1 capability declaration for `backend`.
+pub fn caps_for(backend: BackendId) -> BackendCaps {
+    BackendCaps {
+        backend,
+        max_lights: 1u32,
+        hdr: false,
+        shadows: false,
+        skinning: false,
+        post: false,
+    }
+}
+
+/// Work counters of one v2 frame, filled by the backend at submit time.
+@derive(Copy, Eq, Show)
+pub struct FrameStatsV2 {
+    /// Number of draw calls submitted.
+    pub draws: u64,
+    /// Number of triangles processed.
+    pub triangles: u64,
+    /// Number of samples shaded (`pixels * samples_spp`).
+    pub samples: u32,
+    /// Number of active lights.
+    pub lights: u32,
+    /// Number of pixels that evaluated a shadow lookup.
+    pub shadowed_pixels: u64,
+}
+
+/// Zeroed frame statistics.
+pub fn FrameStatsV2.new() -> FrameStatsV2 {
+    FrameStatsV2 {
+        draws: 0u64,
+        triangles: 0u64,
+        samples: 0u32,
+        lights: 0u32,
+        shadowed_pixels: 0u64,
+    }
+}

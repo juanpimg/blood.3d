@@ -1,0 +1,132 @@
+namespace blood3d.render
+
+/// Largest supported width or height of a v2 frame target, in pixels.
+pub const MAX_FRAME_TARGET_DIM: u32 = 16_384u32
+
+/// Texel format of a v2 color or depth attachment.
+///
+/// The intermediate pipeline works in linear HDR (`Rgba16Float`); `Rgba8` is
+/// reserved for final display-compatible output.
+@derive(Copy, Eq, Show)
+pub enum TargetFormat {
+    /// 8 bits per channel, packed RGBA (display output only).
+    Rgba8
+    /// 16-bit float per channel, packed RGBA (canonical linear HDR work format).
+    Rgba16Float
+    /// 16-bit float, single channel.
+    R16Float
+    /// 32-bit float, single channel.
+    R32Float
+    /// 24-bit unsigned normalized depth.
+    Depth24
+    /// 32-bit float depth.
+    Depth32Float
+}
+
+/// Bytes occupied by one packed texel of `f`, without row padding.
+pub fn TargetFormat.bytes_per_pixel(f: TargetFormat) -> u64 {
+    match f {
+        .Rgba8 => 4u64,
+        .Rgba16Float => 8u64,
+        .R16Float => 2u64,
+        .R32Float => 4u64,
+        .Depth24 => 3u64,
+        .Depth32Float => 4u64,
+    }
+}
+
+/// Attachments of one v2 render target.
+///
+/// Contract C1: auxiliary planes (depth, velocity, object id) are declared
+/// explicitly; L1/L6 decide how each backend materializes them.
+@derive(Copy, Eq, Show)
+pub struct FrameTarget {
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// Format of the primary color attachment.
+    pub format: TargetFormat,
+    /// Whether a depth attachment is present.
+    pub depth: bool,
+    /// Whether a screen-space velocity attachment is present.
+    pub velocity: bool,
+    /// Whether an object-id attachment is present.
+    pub object_id: bool,
+}
+
+/// A target of `width` x `height` with primary format `format`, without any
+/// auxiliary attachment.
+pub fn FrameTarget.new(width: u32, height: u32, format: TargetFormat) -> FrameTarget {
+    FrameTarget {
+        width,
+        height,
+        format,
+        depth: false,
+        velocity: false,
+        object_id: false,
+    }
+}
+
+/// Bytes of the primary color plane of `t` (`width * height * bpp`), or 0 when
+/// `t` does not validate. Validation runs before any multiplication.
+pub fn FrameTarget.color_bytes(t: FrameTarget) -> u64 {
+    if !t.validate() { return 0u64 }
+    t.width.to_u64() * t.height.to_u64() * t.format.bytes_per_pixel()
+}
+
+/// True when both dimensions are in `1..=MAX_FRAME_TARGET_DIM`.
+pub fn FrameTarget.validate(t: FrameTarget) -> bool {
+    t.width > 0u32 && t.height > 0u32
+        && t.width <= MAX_FRAME_TARGET_DIM && t.height <= MAX_FRAME_TARGET_DIM
+}
+
+/// Tone-mapping operator applied once on linear HDR values at output.
+@derive(Copy, Eq, Show)
+pub enum Tonemap {
+    /// Identity scale by `exposure`, clipped at output.
+    Linear
+    /// ACES filmic curve (Narkowicz approximation).
+    Aces
+    /// AgX curve with gentle highlight desaturation.
+    Agx
+}
+
+/// Deterministic color pipeline: exposure, white balance, tonemap, sRGB output
+/// and optional ordered dithering. A grading LUT is added by L1 without
+/// changing these versioned fields.
+@derive(Copy, Eq)
+pub struct ColorPipeline {
+    /// Linear exposure multiplier; finite and strictly positive.
+    pub exposure: f32,
+    /// Per-channel linear white-balance gain; each finite and strictly positive.
+    pub white_balance: [f32; 3],
+    /// Output tone-mapping operator.
+    pub tonemap: Tonemap,
+    /// Whether the final output is encoded to sRGB.
+    pub srgb_output: bool,
+    /// Whether deterministic ordered dithering is applied at output.
+    pub dither: bool,
+}
+
+/// Identity color pipeline: exposure 1, neutral white balance, Linear tonemap,
+/// sRGB output enabled, dithering disabled.
+pub fn ColorPipeline.neutral() -> ColorPipeline {
+    ColorPipeline {
+        exposure: 1.0f32,
+        white_balance: [1.0f32, 1.0f32, 1.0f32],
+        tonemap: .Linear,
+        srgb_output: true,
+        dither: false,
+    }
+}
+
+/// True when `exposure` and every `white_balance` coefficient is finite and
+/// strictly positive.
+pub fn ColorPipeline.validate(c: ColorPipeline) -> bool {
+    if !std.f32.is_finite(c.exposure) || c.exposure <= 0.0f32 { return false }
+    for gain in c.white_balance {
+        if !std.f32.is_finite(gain) || gain <= 0.0f32 { return false }
+    }
+    true
+}

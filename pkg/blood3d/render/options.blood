@@ -1,0 +1,169 @@
+namespace blood3d.render
+
+/// Visual quality preset of the v2 renderer. Ladders are declarative contracts;
+/// each backend maps them to its own work budget.
+@derive(Copy, Eq, Show)
+pub enum QualityPreset {
+    /// Fast feedback: half resolution, 2 lights, 1 spp.
+    Draft
+    /// Interactive preview: 75 % resolution, 4 lights, 4 spp.
+    Preview
+    /// Final still or frame: full resolution, 8 lights, 16 spp.
+    Final
+    /// Offline film: full resolution, 16 lights, 64 spp.
+    Film
+}
+
+/// Maximum number of simultaneous lights allowed by `p`.
+pub fn QualityPreset.max_lights(p: QualityPreset) -> u32 {
+    match p {
+        .Draft => 2u32,
+        .Preview => 4u32,
+        .Final => 8u32,
+        .Film => 16u32,
+    }
+}
+
+/// Samples per pixel of `p`.
+pub fn QualityPreset.spp(p: QualityPreset) -> u32 {
+    match p {
+        .Draft => 1u32,
+        .Preview => 4u32,
+        .Final => 16u32,
+        .Film => 64u32,
+    }
+}
+
+/// Resolution scale of `p`, as an integer percentage of the frame size.
+pub fn QualityPreset.resolution_scale(p: QualityPreset) -> u32 {
+    match p {
+        .Draft => 50u32,
+        .Preview => 75u32,
+        .Final => 100u32,
+        .Film => 100u32,
+    }
+}
+
+/// Switches and intensities of the post-processing stack (contract C4).
+///
+/// L1 wires these to its effect composer; this L0 contract only stores and
+/// validates the settings.
+@derive(Copy, Eq)
+pub struct PostSettings {
+    /// Multilevel bloom enabled.
+    pub bloom: bool
+    /// Linear bloom strength; finite and non-negative.
+    pub bloom_strength: f32
+    /// Depth-of-field enabled.
+    pub dof: bool
+    /// Motion blur enabled.
+    pub motion_blur: bool
+    /// Screen-space ambient occlusion enabled.
+    pub ssao: bool
+    /// Screen-space reflections enabled.
+    pub ssr: bool
+    /// Temporal antialiasing enabled.
+    pub taa: bool
+    /// Fast approximate antialiasing enabled.
+    pub fxaa: bool
+    /// Chromatic aberration strength; finite and non-negative.
+    pub chromatic_aberration: f32
+    /// Vignette strength in `[0, 1]`.
+    pub vignette: f32
+    /// Film grain strength in `[0, 1]`.
+    pub grain: f32
+}
+
+/// All post effects disabled with zero strength.
+pub fn PostSettings.off() -> PostSettings {
+    PostSettings {
+        bloom: false
+        bloom_strength: 0.0f32
+        dof: false
+        motion_blur: false
+        ssao: false
+        ssr: false
+        taa: false
+        fxaa: false
+        chromatic_aberration: 0.0f32
+        vignette: 0.0f32
+        grain: 0.0f32
+    }
+}
+
+/// Cinematic preset: bloom, DOF, motion blur, SSAO and TAA with gentle lens
+/// grading. SSR and FXAA stay off because TAA already antialiases.
+pub fn PostSettings.cinematic() -> PostSettings {
+    PostSettings {
+        bloom: true
+        bloom_strength: 0.35f32
+        dof: true
+        motion_blur: true
+        ssao: true
+        ssr: false
+        taa: true
+        fxaa: false
+        chromatic_aberration: 0.002f32
+        vignette: 0.25f32
+        grain: 0.015f32
+    }
+}
+
+/// True when every numeric field is finite, `bloom_strength` and
+/// `chromatic_aberration` are non-negative, and `vignette`/`grain` are in
+/// `[0, 1]`.
+pub fn PostSettings.validate(s: PostSettings) -> bool {
+    if !std.f32.is_finite(s.bloom_strength) || s.bloom_strength < 0.0f32 { return false }
+    if !std.f32.is_finite(s.chromatic_aberration) || s.chromatic_aberration < 0.0f32 { return false }
+    if !std.f32.is_finite(s.vignette) || s.vignette < 0.0f32 || s.vignette > 1.0f32 { return false }
+    if !std.f32.is_finite(s.grain) || s.grain < 0.0f32 || s.grain > 1.0f32 { return false }
+    true
+}
+
+/// Versioned render configuration of the v2 pipeline (contract C4).
+///
+/// `backend` is a numeric `BackendId` discriminant so this contract does not
+/// force a dependency direction with `backend.blood`; L2+ convert explicitly.
+@derive(Copy, Eq)
+pub struct RenderOptionsV2 {
+    /// Quality preset driving the resolution, light and sample ladders.
+    pub quality: QualityPreset,
+    /// Selected backend discriminant (`BackendId` ordinal).
+    pub backend: u32,
+    /// Cap on simultaneous lights, in `1..=MAX_LIGHTS_V2`.
+    pub max_lights: u32,
+    /// Shadow cascade count, in `1..=4`.
+    pub shadow_cascades: u32,
+    /// Supersampling factor per axis, in `1..=4`.
+    pub ssaa: u32,
+    /// Samples per pixel, in `1..=1024`.
+    pub samples_spp: u32,
+    /// Post-processing switches and strengths.
+    pub post: PostSettings,
+    /// Exposure, white balance and tonemapping.
+    pub color: ColorPipeline,
+}
+
+/// Conservative default: Draft quality, CPU raster backend (ordinal 0), 1
+/// cascade, 1x SSAA, 1 spp, no post and neutral color.
+pub fn RenderOptionsV2.new() -> RenderOptionsV2 {
+    RenderOptionsV2 {
+        quality: .Draft,
+        backend: 0u32,
+        max_lights: QualityPreset.max_lights(.Draft),
+        shadow_cascades: 1u32,
+        ssaa: 1u32,
+        samples_spp: QualityPreset.spp(.Draft),
+        post: PostSettings.off(),
+        color: ColorPipeline.neutral(),
+    }
+}
+
+/// True when every numeric bound holds and both `post` and `color` validate.
+pub fn RenderOptionsV2.validate(o: RenderOptionsV2) -> bool {
+    if o.max_lights == 0u32 || o.max_lights.to_u64() > MAX_LIGHTS_V2 { return false }
+    if o.shadow_cascades == 0u32 || o.shadow_cascades > 4u32 { return false }
+    if o.ssaa == 0u32 || o.ssaa > 4u32 { return false }
+    if o.samples_spp == 0u32 || o.samples_spp > 1024u32 { return false }
+    o.post.validate() && o.color.validate()
+}

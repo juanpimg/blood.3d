@@ -15,7 +15,98 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 34 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 44 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/video/contracts.blood`
+
+### `pub struct FrameCtxV2`
+
+Virtual render context of one v2 film frame (contract C7).
+
+Pure data and pure helpers only: no wall clock, no system randomness, no
+mutable globals and no v1 `FrameCtx` changes. L12 attaches asset lookups,
+camera rigs and rendering.
+
+**Miembros:**
+
+- `frame_index`: Zero-based frame index.
+- `height`: Frame height in pixels.
+- `seed`: Deterministic seed of this frame.
+- `settings`: Versioned render and post settings.
+- `time_s`: Canonical time of this frame in seconds (`frame_index / fps`).
+- `width`: Frame width in pixels.
+
+### `pub fn FrameCtxV2.frame_time_s(ctx: FrameCtxV2) -> f64`
+
+Canonical time in seconds of `ctx` (pure accessor of the fixed virtual time).
+
+### `pub struct ImportedSceneStub`
+
+Placeholder declaration of C5 `ImportedScene` (contract C5).
+
+L5 replaces this with the full imported scene (`scene`, `geometries`,
+`materials`, `textures`, `skeletons`, `clips`, `cameras`, `lights`,
+`diagnostics`, `content_hash`). The 32-byte content hash commits to every
+imported byte so a rendered film manifest can pin its inputs.
+
+**Miembros:**
+
+- `clip_count`: Number of imported animation clips.
+- `content_hash`: BLAKE3 digest of the imported source content (zero when empty).
+- `material_count`: Number of imported materials.
+- `mesh_count`: Number of imported meshes.
+- `skeleton_count`: Number of imported skeletons.
+- `texture_count`: Number of imported textures.
+
+### `pub fn ImportedSceneStub.empty() -> ImportedSceneStub`
+
+Empty import declaration: zero counts and zeroed content hash.
+
+### `pub enum PostPreset`
+
+Named post-processing preset of `film.json` (contract C7).
+
+**Miembros:**
+
+- `Cinematic`: Bloom, DOF, motion blur and gentle lens grading.
+- `Neon`: Saturated neon grading with bloom and vignette.
+- `Neutral`: No stylistic grading; neutral color pipeline.
+- `Night`: Low-key night grading with soft bloom and grain.
+
+### `pub struct VideoSettingsV2`
+
+Versioned video/render settings for `film.json` v2 (contract C7).
+
+Optional in v1 `film.json`: L12 decodes these with defaults so existing
+films stay valid.
+
+**Miembros:**
+
+- `audio_asset`: Audio asset id; 0 means none.
+- `backend`: Backend of `blood3d.render.BackendId`.
+- `env`: Environment map id; 0 means none.
+- `post`: Named post-processing preset.
+- `quality`: Quality ladder of `blood3d.render.QualityPreset`.
+- `samples_spp`: Samples per pixel of the frame; in `1..=1024`.
+
+### `pub fn VideoSettingsV2.default() -> VideoSettingsV2`
+
+Conservative default: Draft quality, CPU raster backend, 1 spp, Neutral post,
+no environment and no audio.
+
+### `pub fn VideoSettingsV2.validate(s: VideoSettingsV2) -> bool`
+
+True when `samples_spp` is in `1..=1024`.
+
+### `pub fn asset_bytes_placeholder(name: str) -> [u8]`
+
+**Contract stub — substitute in L12.** Always returns an empty byte slice:
+L0 performs no asset I/O. L12 replaces this with `FrameCtxV2.asset(name)`.
+
+### `pub fn post_preset_name(p: PostPreset) -> str`
+
+**Contract stub — substitute in L12.** Stable machine-readable name of `p`,
+used in manifests and settings validation.
 
 ## `pkg/blood3d/video/encode.blood`
 

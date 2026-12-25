@@ -237,10 +237,10 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.loaders.gltf` | 94 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
 | `blood3d.loaders.textures` | 42 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
-| `blood3d.material` | 84 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
+| `blood3d.material` | 89 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
 | `blood3d.pick` | 24 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
-| `blood3d.render` | 121 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
+| `blood3d.render` | 172 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
 | `blood3d.render.cpu` | 249 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
 | `blood3d.render.gpu` | 110 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
 | `blood3d.render.post` | 51 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
@@ -249,7 +249,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
-| `blood3d.video` | 34 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d.video` | 44 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
 | `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
 | `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
@@ -269,4 +269,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 2115 items `pub` documentados en 52 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 2181 items `pub` documentados en 52 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

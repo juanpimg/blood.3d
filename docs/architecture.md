@@ -138,3 +138,41 @@ ejecución de tests en `wasm32` queda pendiente de soporte del compilador o de u
 runtime (decisión abierta **Q-12**), así que el carril wasm de M0 es de
 compilación (`blood check`, `blood build --target wasm32-unknown-unknown` y
 size gate), no de ejecución.
+
+## 5. Render v2 (contratos L0, en construcción)
+
+El plan
+[`2026-12-25-realistic-render-engine-plan.md`](superpowers/plans/2026-12-25-realistic-render-engine-plan.md)
+define el motor realista «x100» como líneas paralelas contra los contratos de
+L0. Esta sección fija la ubicación y propiedad de los contratos ya mergeados;
+**los bodies de renderizado real los implementan L1–L13**, no L0.
+
+```text
+Datos de escena (Scene, MaterialExtV2, LightingV2, Camera, Animation)
+        │
+        ▼
+L0 · Contratos (C1–C8, stubs compilables)
+  render/frame_target.blood   C1  FrameTarget, TargetFormat, ColorPipeline
+  material/ext_v2.blood       C2  MaterialExtV2 (sidecar; Material v1 intacto)
+  render/lighting.blood       C3  LightV2, LightingV2, ShadowSettingsV2
+  render/options.blood        C4  QualityPreset, PostSettings, RenderOptionsV2
+  render/passes.blood         C4  PassDescV2, PassGraphV2 (sin ejecución)
+  video/contracts.blood       C5/C7  ImportedSceneStub, VideoSettingsV2, FrameCtxV2
+  render/backend.blood        C6  BackendId, BackendCaps, FrameStatsV2
+  docs/determinism.md         C8  niveles de determinismo y política de hash
+        │
+        ├─► L1 HDR/color/post ─► L2 PBR ─► L6 raster CPU / L7 path tracer
+        ├─► L3 luces/IBL ─► L4 sombras ─► L5 glTF ─► L9 animación
+        ├─► L8 WebGL2/WebGPU ─► L10 texturas ─► L11 composición/audio
+        └─► L12 MCP/video v2 + QA + showcase ◄─ L13 plataforma/perf
+```
+
+**Propiedad y frontera.** Los contratos viven en los namespaces de sus paquetes
+(`blood3d.render`, `blood3d.material`, `blood3d.video`) sin cambiar la frontera
+núcleo/hosts: `render` y `material` siguen nombrando solo `std`, y `video`
+conserva su excepción acotada de E/S sin tocar `FrameCtx` ni `run` v1.
+`MaterialExtV2` es un sidecar versionado (`MATERIAL_V2_VERSION = 2`) que no
+modifica el layout congelado de `Material` (100 B medidos). `PassGraphV2` y `BackendCaps` son declaraciones conservadoras: L1, L6, L7 y L8
+sustituyen los stubs por ejecución y capacidades medidas, respectivamente, sin
+cambiar los tipos publicados aquí.
+

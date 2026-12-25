@@ -1,0 +1,208 @@
+namespace blood3d.render
+
+/// Hard ceiling on simultaneous v2 lights (contract C3).
+pub const MAX_LIGHTS_V2: u64 = 16u64
+
+/// The five v2 light families.
+@derive(Copy, Eq, Show)
+pub enum LightKindV2 {
+    /// Infinite directional light (sun / key).
+    Directional
+    /// Omnidirectional point light with range attenuation.
+    Point
+    /// Cone-shaped spot light with inner and outer angles.
+    Spot
+    /// Sky/ground hemisphere gradient.
+    Hemisphere
+    /// Constant ambient fill.
+    Ambient
+}
+
+/// One v2 light. Colors are linear HDR; `shadow_index` indexes the shadow atlas
+/// when `casts_shadow` is true.
+@derive(Copy, Eq)
+pub struct LightV2 {
+    /// Light family.
+    pub kind: LightKindV2,
+    /// World-space position in meters.
+    pub position: [f32; 3],
+    /// World-space emission/aim direction (normalized by the renderer).
+    pub direction: [f32; 3],
+    /// Linear HDR tint.
+    pub color: [f32; 3],
+    /// Linear intensity; finite and non-negative.
+    pub intensity: f32,
+    /// Attenuation range in meters; 0 means unbounded for directional lights.
+    pub range: f32,
+    /// Inner cone half-angle in radians, in `[0, PI]`.
+    pub inner_angle: f32,
+    /// Outer cone half-angle in radians, in `[0, PI]`.
+    pub outer_angle: f32,
+    /// Whether this light casts a shadow.
+    pub casts_shadow: bool,
+    /// Slot in the shadow atlas; meaningful only when `casts_shadow` is true.
+    pub shadow_index: u32,
+}
+
+/// A directional light aiming along `dir` with linear tint `color` and
+/// `intensity`.
+pub fn LightV2.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> LightV2 {
+    LightV2 {
+        kind: .Directional,
+        position: [0.0f32, 0.0f32, 0.0f32],
+        direction: dir,
+        color,
+        intensity,
+        range: 0.0f32,
+        inner_angle: 0.0f32,
+        outer_angle: 0.0f32,
+        casts_shadow: false,
+        shadow_index: 0u32,
+    }
+}
+
+/// A point light at `position` with linear tint `color`, `intensity` and
+/// attenuation `range` in meters.
+pub fn LightV2.point(position: [f32; 3], color: [f32; 3], intensity: f32, range: f32) -> LightV2 {
+    LightV2 {
+        kind: .Point,
+        position,
+        direction: [0.0f32, 0.0f32, 0.0f32],
+        color,
+        intensity,
+        range,
+        inner_angle: 0.0f32,
+        outer_angle: 0.0f32,
+        casts_shadow: false,
+        shadow_index: 0u32,
+    }
+}
+
+/// True when all vector and scalar fields are finite, `intensity`, `range` and
+/// every color channel are non-negative, and cone angles satisfy
+/// `0 <= inner_angle <= outer_angle <= PI`.
+pub fn LightV2.validate(l: LightV2) -> bool {
+    for v in l.position { if !std.f32.is_finite(v) { return false } }
+    for v in l.direction { if !std.f32.is_finite(v) { return false } }
+    for v in l.color {
+        if !std.f32.is_finite(v) || v < 0.0f32 { return false }
+    }
+    if !std.f32.is_finite(l.intensity) || l.intensity < 0.0f32 { return false }
+    if !std.f32.is_finite(l.range) || l.range < 0.0f32 { return false }
+    if !std.f32.is_finite(l.inner_angle) || !std.f32.is_finite(l.outer_angle) { return false }
+    if l.inner_angle < 0.0f32 || l.inner_angle > l.outer_angle { return false }
+    if l.outer_angle > std.f32.PI { return false }
+    if l.casts_shadow && l.shadow_index.to_u64() >= MAX_LIGHTS_V2 { return false }
+    true
+}
+
+/// Filtering mode of a v2 shadow map.
+@derive(Copy, Eq, Show)
+pub enum ShadowModeV2 {
+    /// Hard nearest-depth comparison.
+    Hard
+    /// Percentage-closer filtering.
+    Pcf
+    /// Percentage-closer soft shadows (blocker search).
+    Pcss
+    /// Variance shadow maps.
+    Vsm
+}
+
+/// Global shadow settings shared by a v2 frame (contract C3).
+@derive(Copy, Eq)
+pub struct ShadowSettingsV2 {
+    /// Shadow filtering algorithm.
+    pub mode: ShadowModeV2,
+    /// Cascaded shadow map count, in `1..=4`.
+    pub cascades: u32,
+    /// Shadow map edge size in pixels, in `64..=16_384`.
+    pub map_size: u32,
+    /// Maximum shadowed distance in meters; strictly positive.
+    pub distance: f32,
+    /// Softness multiplier; finite and non-negative.
+    pub softness: f32,
+    /// Depth bias; finite and non-negative.
+    pub bias: f32,
+    /// Normal-offset bias in meters; finite and non-negative.
+    pub normal_bias: f32,
+    /// Shadow darkness strength in `[0, 1]`.
+    pub strength: f32,
+}
+
+/// Default shadow setup: PCF, 4 cascades, 2048 px maps, 100 m distance.
+pub fn ShadowSettingsV2.default() -> ShadowSettingsV2 {
+    ShadowSettingsV2 {
+        mode: .Pcf,
+        cascades: 4u32,
+        map_size: 2048u32,
+        distance: 100.0f32,
+        softness: 1.0f32,
+        bias: 0.0005f32,
+        normal_bias: 0.02f32,
+        strength: 1.0f32,
+    }
+}
+
+/// True when all numeric fields are finite and inside their documented bounds.
+pub fn ShadowSettingsV2.validate(s: ShadowSettingsV2) -> bool {
+    if s.cascades == 0u32 || s.cascades > 4u32 { return false }
+    if s.map_size < 64u32 || s.map_size > 16_384u32 { return false }
+    if !std.f32.is_finite(s.distance) || s.distance <= 0.0f32 { return false }
+    if !std.f32.is_finite(s.softness) || s.softness < 0.0f32 { return false }
+    if !std.f32.is_finite(s.bias) || s.bias < 0.0f32 { return false }
+    if !std.f32.is_finite(s.normal_bias) || s.normal_bias < 0.0f32 { return false }
+    if !std.f32.is_finite(s.strength) || s.strength < 0.0f32 || s.strength > 1.0f32 { return false }
+    true
+}
+
+/// Light set, constant ambient and SH9 irradiance of one v2 frame (contract C3).
+///
+/// `env` is an environment-map id where 0 means "no environment"; L3 replaces
+/// the scalar handle with a resolved environment descriptor.
+@derive(Eq)
+pub struct LightingV2 {
+    /// Lights of this frame, at most `MAX_LIGHTS_V2`.
+    pub lights: Vec<LightV2>,
+    /// Constant linear ambient term.
+    pub ambient: [f32; 3],
+    /// Nine SH9 irradiance coefficients (3 RGB triples) in row-major order.
+    pub sh: [f32; 27],
+    /// Environment map id; 0 means none.
+    pub env: u32,
+}
+
+/// Empty lighting: no lights, zero ambient, zero SH, no environment.
+pub fn LightingV2.new() -> LightingV2 {
+    LightingV2 {
+        lights: Vec.new<LightV2>(),
+        ambient: [0.0f32, 0.0f32, 0.0f32],
+        sh: [0.0f32; 27],
+        env: 0u32,
+    }
+}
+
+/// Appends `light` when it validates and the cap `MAX_LIGHTS_V2` is not full.
+/// Returns whether the light was added.
+pub fn LightingV2.add(mut l: LightingV2, light: LightV2) -> bool {
+    if l.lights.len() >= MAX_LIGHTS_V2 { return false }
+    if !light.validate() { return false }
+    l.lights.push(light)
+    true
+}
+
+/// True when the light count is within `MAX_LIGHTS_V2`, every light validates,
+/// ambient is finite and non-negative, and all SH coefficients are finite.
+pub fn LightingV2.validate(l: LightingV2) -> bool {
+    if l.lights.len() > MAX_LIGHTS_V2 { return false }
+    for light in l.lights {
+        if !light.validate() { return false }
+    }
+    for c in l.ambient {
+        if !std.f32.is_finite(c) || c < 0.0f32 { return false }
+    }
+    for c in l.sh {
+        if !std.f32.is_finite(c) { return false }
+    }
+    true
+}

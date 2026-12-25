@@ -1,0 +1,238 @@
+namespace blood3d.render
+
+test "render v2: TargetFormat bytes per pixel" {
+    assert TargetFormat.bytes_per_pixel(.Rgba8) == 4u64
+    assert TargetFormat.bytes_per_pixel(.Rgba16Float) == 8u64
+    assert TargetFormat.bytes_per_pixel(.R16Float) == 2u64
+    assert TargetFormat.bytes_per_pixel(.R32Float) == 4u64
+    assert TargetFormat.bytes_per_pixel(.Depth24) == 3u64
+    assert TargetFormat.bytes_per_pixel(.Depth32Float) == 4u64
+}
+
+test "render v2: FrameTarget construction, color bytes and validation" {
+    let t = FrameTarget.new(1920u32, 1080u32, .Rgba16Float)
+    assert t.width == 1920u32
+    assert t.height == 1080u32
+    assert t.format is .Rgba16Float
+    assert !t.depth
+    assert !t.velocity
+    assert !t.object_id
+    assert t.validate()
+    assert t.color_bytes() == 1920u64 * 1080u64 * 8u64
+    let hdr = FrameTarget { depth: true, velocity: true, object_id: true, ..t }
+    assert hdr.depth && hdr.velocity && hdr.object_id
+    assert hdr.color_bytes() == t.color_bytes()
+    assert !FrameTarget.new(0u32, 1080u32, .Rgba16Float).validate()
+    assert !FrameTarget.new(1920u32, 0u32, .Rgba16Float).validate()
+    assert !FrameTarget.new(MAX_FRAME_TARGET_DIM + 1u32, 1u32, .Rgba16Float).validate()
+    assert !FrameTarget.new(1u32, MAX_FRAME_TARGET_DIM + 1u32, .Rgba16Float).validate()
+    assert FrameTarget.new(0u32, 0u32, .Rgba16Float).color_bytes() == 0u64
+    assert FrameTarget.new(MAX_FRAME_TARGET_DIM + 1u32, 1u32, .Rgba8).color_bytes() == 0u64
+}
+
+test "render v2: ColorPipeline.neutral is valid and validate rejects bad values" {
+    let c = ColorPipeline.neutral()
+    assert c.exposure == 1.0f32
+    assert c.white_balance == [1.0f32, 1.0f32, 1.0f32]
+    assert c.tonemap is .Linear
+    assert c.srgb_output
+    assert !c.dither
+    assert c.validate()
+    assert ColorPipeline { exposure: 0.0f32, ..c }.validate() == false
+    assert ColorPipeline { exposure: -1.0f32, ..c }.validate() == false
+    assert ColorPipeline { exposure: std.f32.NAN, ..c }.validate() == false
+    assert ColorPipeline { exposure: std.f32.INFINITY, ..c }.validate() == false
+    assert ColorPipeline { white_balance: [1.0f32, 0.0f32, 1.0f32], ..c }.validate() == false
+    assert ColorPipeline { white_balance: [1.0f32, std.f32.NAN, 1.0f32], ..c }.validate() == false
+    assert ColorPipeline { white_balance: [std.f32.INFINITY, 1.0f32, 1.0f32], ..c }.validate() == false
+    assert ColorPipeline { tonemap: .Aces, ..c }.validate()
+    assert ColorPipeline { tonemap: .Agx, dither: true, srgb_output: false, ..c }.validate()
+}
+
+test "render v2: quality preset ladders" {
+    assert QualityPreset.max_lights(.Draft) == 2u32
+    assert QualityPreset.max_lights(.Preview) == 4u32
+    assert QualityPreset.max_lights(.Final) == 8u32
+    assert QualityPreset.max_lights(.Film) == 16u32
+    assert QualityPreset.spp(.Draft) == 1u32
+    assert QualityPreset.spp(.Preview) == 4u32
+    assert QualityPreset.spp(.Final) == 16u32
+    assert QualityPreset.spp(.Film) == 64u32
+    assert QualityPreset.resolution_scale(.Draft) == 50u32
+    assert QualityPreset.resolution_scale(.Preview) == 75u32
+    assert QualityPreset.resolution_scale(.Final) == 100u32
+    assert QualityPreset.resolution_scale(.Film) == 100u32
+}
+
+test "render v2: PostSettings.off and cinematic validate" {
+    let off = PostSettings.off()
+    assert off.validate()
+    assert !off.bloom && off.bloom_strength == 0.0f32
+    assert !off.dof && !off.motion_blur && !off.ssao && !off.ssr
+    assert !off.taa && !off.fxaa
+    assert off.chromatic_aberration == 0.0f32
+    assert off.vignette == 0.0f32
+    assert off.grain == 0.0f32
+    let cine = PostSettings.cinematic()
+    assert cine.validate()
+    assert cine.bloom && cine.bloom_strength > 0.0f32
+    assert cine.dof && cine.motion_blur && cine.ssao && cine.taa
+    assert !PostSettings { bloom_strength: -0.1f32, ..cine }.validate()
+    assert !PostSettings { vignette: 1.5f32, ..cine }.validate()
+    assert !PostSettings { grain: std.f32.NAN, ..cine }.validate()
+    assert !PostSettings { chromatic_aberration: std.f32.INFINITY, ..cine }.validate()
+}
+
+test "render v2: RenderOptionsV2 defaults and validation" {
+    let o = RenderOptionsV2.new()
+    assert o.quality is .Draft
+    assert o.backend == 0u32
+    assert o.max_lights == QualityPreset.max_lights(.Draft)
+    assert o.shadow_cascades == 1u32
+    assert o.ssaa == 1u32
+    assert o.samples_spp == QualityPreset.spp(.Draft)
+    assert o.post.validate()
+    assert o.color.validate()
+    assert o.validate()
+    assert !RenderOptionsV2 { max_lights: MAX_LIGHTS_V2.to_u32() + 1u32, ..o }.validate()
+    assert !RenderOptionsV2 { max_lights: 0u32, ..o }.validate()
+    assert !RenderOptionsV2 { shadow_cascades: 5u32, ..o }.validate()
+    assert !RenderOptionsV2 { ssaa: 8u32, ..o }.validate()
+    assert !RenderOptionsV2 { samples_spp: 0u32, ..o }.validate()
+    assert !RenderOptionsV2 { post: PostSettings { grain: -1.0f32, ..o.post }, ..o }.validate()
+    assert !RenderOptionsV2 { color: ColorPipeline { exposure: 0.0f32, ..o.color }, ..o }.validate()
+}
+
+test "render v2: LightV2 constructors and validate" {
+    let sun = LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 0.9f32, 0.8f32], 3.0f32)
+    assert sun.kind is .Directional
+    assert sun.intensity == 3.0f32
+    assert sun.color[0u64] == 1.0f32
+    assert sun.direction[1u64] == -1.0f32
+    assert sun.validate()
+    let lamp = LightV2.point([1.0f32, 2.0f32, 3.0f32], [0.5f32, 0.5f32, 1.0f32], 10.0f32, 25.0f32)
+    assert lamp.kind is .Point
+    assert lamp.range == 25.0f32
+    assert lamp.validate()
+    assert !LightV2 { intensity: -1.0f32, ..sun }.validate()
+    assert !LightV2 { intensity: std.f32.NAN, ..sun }.validate()
+    assert !LightV2 { range: -1.0f32, ..sun }.validate()
+    assert !LightV2 { position: [std.f32.INFINITY, 0.0f32, 0.0f32], ..sun }.validate()
+    assert !LightV2 { color: [1.0f32, std.f32.NAN, 1.0f32], ..sun }.validate()
+    assert !LightV2 { inner_angle: 1.0f32, outer_angle: 0.5f32, ..lamp }.validate()
+    assert !LightV2 { outer_angle: std.f32.PI * 2.0f32, ..lamp }.validate()
+}
+
+test "render v2: LightingV2.add caps at MAX_LIGHTS_V2 and validates" {
+    let l = LightingV2.new()
+    assert l.lights.len() == 0u64
+    assert l.validate()
+    let light = LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 1.0f32, 1.0f32], 1.0f32)
+    let i = 0u64
+    while i < MAX_LIGHTS_V2 {
+        assert l.add(light)
+        i += 1u64
+    }
+    assert l.lights.len() == MAX_LIGHTS_V2
+    assert l.validate()
+    assert !l.add(light)
+    assert l.lights.len() == MAX_LIGHTS_V2
+    let fresh = LightingV2.new()
+    assert !fresh.add(LightV2 { intensity: -1.0f32, ..light })
+    assert fresh.lights.len() == 0u64
+    let bad_nan = LightingV2 { ambient: [1.0f32, std.f32.NAN, 1.0f32], ..l }
+    assert !bad_nan.validate()
+    let bad_neg = LightingV2 { ambient: [-0.1f32, 0.0f32, 0.0f32], ..bad_nan }
+    assert !bad_neg.validate()
+    bad_neg.sh[26u64] = std.f32.INFINITY
+    assert !bad_neg.validate()
+    bad_neg.sh[26u64] = 0.5f32
+    bad_neg.ambient = [0.1f32, 0.2f32, 0.3f32]
+    assert bad_neg.validate()
+}
+
+test "render v2: ShadowSettingsV2 defaults and validate" {
+    let s = ShadowSettingsV2.default()
+    assert s.validate()
+    assert s.mode is .Pcf
+    assert s.cascades == 4u32
+    assert s.map_size == 2048u32
+    assert s.strength == 1.0f32
+    assert ShadowSettingsV2 { mode: .Pcss, ..s }.validate()
+    assert !ShadowSettingsV2 { cascades: 0u32, ..s }.validate()
+    assert !ShadowSettingsV2 { cascades: 5u32, ..s }.validate()
+    assert !ShadowSettingsV2 { map_size: 0u32, ..s }.validate()
+    assert !ShadowSettingsV2 { distance: 0.0f32, ..s }.validate()
+    assert !ShadowSettingsV2 { strength: std.f32.NAN, ..s }.validate()
+    assert !ShadowSettingsV2 { bias: -0.001f32, ..s }.validate()
+    assert ShadowSettingsV2 { mode: .Vsm, softness: 2.0f32, ..s }.validate()
+}
+
+test "render v2: PassDescV2 and PassGraphV2 order and validation" {
+    let first = PassDescV2.new(.Shadow, PASS_RESOURCE_NONE, 1u32, true, 0u32)
+    assert first.id is .Shadow
+    assert first.input == PASS_RESOURCE_NONE
+    assert first.output == 1u32
+    assert first.enabled
+    assert first.order == 0u32
+    let g = PassGraphV2.new()
+    assert g.validate()
+    assert g.add(first)
+    assert g.add(PassDescV2.new(.GBuffer, 1u32, 2u32, true, 1u32))
+    assert g.passes.len() == 2u64
+    assert g.passes[0u64].id is .Shadow
+    assert g.passes[1u64].id is .GBuffer
+    assert g.passes[1u64].order == 1u32
+    assert g.validate()
+    assert !g.add(first)
+    assert !g.add(PassDescV2.new(.Shadow, 2u32, 3u32, true, 2u32))
+    assert !g.add(PassDescV2.new(.Ssao, 2u32, 2u32, true, 2u32))
+    assert g.passes.len() == 2u64
+    assert !PassGraphV2 { passes: [PassDescV2.new(.Bloom, 1u32, 1u32, true, 0u32)] }.validate()
+    assert !PassGraphV2 {
+        passes: [
+            PassDescV2.new(.Ssr, 1u32, 2u32, true, 0u32),
+            PassDescV2.new(.Ssr, 2u32, 3u32, false, 1u32),
+        ]
+    }.validate()
+    assert PassGraphV2 {
+        passes: [
+            PassDescV2.new(.DepthOfField, 0u32, 1u32, false, 10u32),
+            PassDescV2.new(.PostComposite, 1u32, PASS_RESOURCE_NONE, true, 20u32),
+        ]
+    }.validate()
+}
+
+test "render v2: BackendId bit-exactness, names and conservative caps" {
+    assert BackendId.is_bit_exact(.CpuRaster)
+    assert BackendId.is_bit_exact(.CpuPathTracer)
+    assert !BackendId.is_bit_exact(.WebGl2)
+    assert !BackendId.is_bit_exact(.WebGpu)
+    assert BackendId.name(.CpuRaster) == "cpu-raster"
+    assert BackendId.name(.CpuPathTracer) == "cpu-path-tracer"
+    assert BackendId.name(.WebGl2) == "webgl2"
+    assert BackendId.name(.WebGpu) == "webgpu"
+    let cpu = caps_for(.CpuRaster)
+    assert cpu.backend is .CpuRaster
+    assert cpu.max_lights == 1u32
+    assert !cpu.hdr && !cpu.shadows && !cpu.skinning && !cpu.post
+    assert caps_for(.CpuPathTracer).backend is .CpuPathTracer
+    assert caps_for(.WebGl2).backend is .WebGl2
+    assert caps_for(.WebGpu).backend is .WebGpu
+    let st = FrameStatsV2.new()
+    assert st.draws == 0u64 && st.triangles == 0u64
+    assert st.samples == 0u32 && st.lights == 0u32 && st.shadowed_pixels == 0u64
+}
+
+test "render v2: measured layout sizes" {
+    assert std.mem.size_of<FrameTarget>() == 12
+    assert std.mem.size_of<ColorPipeline>() == 20
+    assert std.mem.size_of<LightV2>() == 60
+    assert std.mem.size_of<LightingV2>() == 152
+    assert std.mem.size_of<ShadowSettingsV2>() == 32
+    assert std.mem.size_of<PostSettings>() == 24
+    assert std.mem.size_of<RenderOptionsV2>() == 68
+    assert std.mem.size_of<PassDescV2>() == 16
+    assert std.mem.size_of<BackendCaps>() == 12
+    assert std.mem.size_of<FrameStatsV2>() == 32
+}

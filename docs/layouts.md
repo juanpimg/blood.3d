@@ -54,6 +54,18 @@ el hito que lo cierra.
 | `Frustum` | `render` | v1 | `planes: [Plane; 6]` | 96 B medidos | **congelado (M4)** |
 | `CullStats` | `render` | v1 | 5 `u64` | 40 B medidos | **congelado (M4)** |
 | `RenderList` | `render` | v1 | `scene: u64`, `items: Vec<DrawItem>`, scratch retenido | ≤ 128 B medidos | open (cierra en M10) |
+| `MaterialExtV2` | `material` | v2 | 13 `f32`, `attenuation_color: [f32; 3]`, `uv_offset: [f32; 2]`, `uv_scale: [f32; 2]`, `uv_set: u32` (`@repr(C)`) | 84 B medidos | **contrato abierto (no congelado)** |
+| `FrameTarget` | `render` | v2 | `width: u32`, `height: u32`, `format: TargetFormat`, `depth`, `velocity`, `object_id` | 12 B medidos | **contrato abierto (no congelado)** |
+| `LightingV2` | `render` | v2 | `lights: Vec<LightV2>`, `ambient: [f32; 3]`, `sh: [f32; 27]`, `env: u32` | 152 B medidos | **contrato abierto (no congelado)** |
+
+Los tamaños de los tres contratos v2 anteriores se miden con
+`std.mem.size_of` en `pkg/blood3d/material/ext_v2_tests.blood` y
+`pkg/blood3d/render/contracts_tests.blood`; **no están congelados** y pueden
+cambiar en L1–L13 con acta y actualización de estas filas. Otros contratos L0
+medidos en los mismos tests: `ColorPipeline` 20 B, `LightV2` 60 B,
+`ShadowSettingsV2` 32 B, `RenderOptionsV2` 68 B, `PostSettings` 24 B,
+`PassDescV2` 16 B, `BackendCaps` 12 B, `FrameStatsV2` 32 B,
+`ImportedSceneStub` 52 B, `VideoSettingsV2` 16 B y `FrameCtxV2` 48 B.
 
 Si el layout final no cabe en el techo, se decide por escrito (empaquetar ids,
 mover un campo a un store lateral) y no se recorta una feature en silencio. El

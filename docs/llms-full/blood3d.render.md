@@ -15,7 +15,66 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 121 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 172 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/backend.blood`
+
+### `pub struct BackendCaps`
+
+Declarative capability set of one backend (contract C6).
+
+L0 publishes a conservative v1 baseline only: every advanced capability is
+`false` and `max_lights` is 1 until the corresponding line (L1, L2, L3, L4,
+L6, L7, L8) fills in its capabilities with tests.
+
+**Miembros:**
+
+- `backend`: Backend described by these capabilities.
+- `hdr`: Linear HDR intermediate targets supported.
+- `max_lights`: Maximum simultaneous lights supported.
+- `post`: Post-processing stack supported.
+- `shadows`: Integrated shadows supported.
+- `skinning`: GPU/CPU skinning supported.
+
+### `pub enum BackendId`
+
+Selectable v2 rendering backend (contract C6).
+
+**Miembros:**
+
+- `CpuPathTracer`: Deterministic offline progressive CPU path tracer.
+- `CpuRaster`: Deterministic CPU rasterizer with linear HDR pipeline.
+- `WebGl2`: Production WebGL2 backend over `host.web.gl`.
+- `WebGpu`: Production WebGPU backend over `host.web.wgpu`.
+
+### `pub fn BackendId.is_bit_exact(b: BackendId) -> bool`
+
+True when `b` produces byte-identical frames for identical inputs, seeds and
+target (CPU backends). GPU backends are perceptual only (contract C8).
+
+### `pub fn BackendId.name(b: BackendId) -> str`
+
+Stable machine-readable name of `b`, used in manifests and stats.
+
+### `pub struct FrameStatsV2`
+
+Work counters of one v2 frame, filled by the backend at submit time.
+
+**Miembros:**
+
+- `draws`: Number of draw calls submitted.
+- `lights`: Number of active lights.
+- `samples`: Number of samples shaded (`pixels * samples_spp`).
+- `shadowed_pixels`: Number of pixels that evaluated a shadow lookup.
+- `triangles`: Number of triangles processed.
+
+### `pub fn FrameStatsV2.new() -> FrameStatsV2`
+
+Zeroed frame statistics.
+
+### `pub fn caps_for(backend: BackendId) -> BackendCaps`
+
+Conservative v1 capability declaration for `backend`.
 
 ## `pkg/blood3d/render/cpu/renderer.blood`
 
@@ -144,6 +203,96 @@ The opaque id behind `s`.
 
 Consumes `s` and returns its id.
 
+## `pkg/blood3d/render/frame_target.blood`
+
+### `pub struct ColorPipeline`
+
+Deterministic color pipeline: exposure, white balance, tonemap, sRGB output
+and optional ordered dithering. A grading LUT is added by L1 without
+changing these versioned fields.
+
+**Miembros:**
+
+- `dither`: Whether deterministic ordered dithering is applied at output.
+- `exposure`: Linear exposure multiplier; finite and strictly positive.
+- `srgb_output`: Whether the final output is encoded to sRGB.
+- `tonemap`: Output tone-mapping operator.
+- `white_balance`: Per-channel linear white-balance gain; each finite and strictly positive.
+
+### `pub fn ColorPipeline.neutral() -> ColorPipeline`
+
+Identity color pipeline: exposure 1, neutral white balance, Linear tonemap,
+sRGB output enabled, dithering disabled.
+
+### `pub fn ColorPipeline.validate(c: ColorPipeline) -> bool`
+
+True when `exposure` and every `white_balance` coefficient is finite and
+strictly positive.
+
+### `pub struct FrameTarget`
+
+Attachments of one v2 render target.
+
+Contract C1: auxiliary planes (depth, velocity, object id) are declared
+explicitly; L1/L6 decide how each backend materializes them.
+
+**Miembros:**
+
+- `depth`: Whether a depth attachment is present.
+- `format`: Format of the primary color attachment.
+- `height`: Height in pixels.
+- `object_id`: Whether an object-id attachment is present.
+- `velocity`: Whether a screen-space velocity attachment is present.
+- `width`: Width in pixels.
+
+### `pub fn FrameTarget.color_bytes(t: FrameTarget) -> u64`
+
+Bytes of the primary color plane of `t` (`width * height * bpp`), or 0 when
+`t` does not validate. Validation runs before any multiplication.
+
+### `pub fn FrameTarget.new(width: u32, height: u32, format: TargetFormat) -> FrameTarget`
+
+A target of `width` x `height` with primary format `format`, without any
+auxiliary attachment.
+
+### `pub fn FrameTarget.validate(t: FrameTarget) -> bool`
+
+True when both dimensions are in `1..=MAX_FRAME_TARGET_DIM`.
+
+### `pub const MAX_FRAME_TARGET_DIM: u32`
+
+Largest supported width or height of a v2 frame target, in pixels.
+
+### `pub enum TargetFormat`
+
+Texel format of a v2 color or depth attachment.
+
+The intermediate pipeline works in linear HDR (`Rgba16Float`); `Rgba8` is
+reserved for final display-compatible output.
+
+**Miembros:**
+
+- `Depth24`: 24-bit unsigned normalized depth.
+- `Depth32Float`: 32-bit float depth.
+- `R16Float`: 16-bit float, single channel.
+- `R32Float`: 32-bit float, single channel.
+- `Rgba16Float`: 16-bit float per channel, packed RGBA (canonical linear HDR work format).
+- `Rgba8`: 8 bits per channel, packed RGBA (display output only).
+
+### `pub fn TargetFormat.bytes_per_pixel(f: TargetFormat) -> u64`
+
+Bytes occupied by one packed texel of `f`, without row padding.
+
+### `pub enum Tonemap`
+
+Tone-mapping operator applied once on linear HDR values at output.
+
+**Miembros:**
+
+- `Aces`: ACES filmic curve (Narkowicz approximation).
+- `Agx`: AgX curve with gentle highlight desaturation.
+- `Linear`: Identity scale by `exposure`, clipped at output.
+
 ## `pkg/blood3d/render/frustum.blood`
 
 ### `pub struct CullStats`
@@ -220,6 +369,120 @@ Signed distance from `p` to `plane`; positive means inside.
 ### `pub fn sphere_hits_aabb(center: [f32; 3], radius: f32, min: [f32; 3], max: [f32; 3]) -> bool`
 
 True when the sphere touches the box `[min, max]`.
+
+## `pkg/blood3d/render/lighting.blood`
+
+### `pub enum LightKindV2`
+
+The five v2 light families.
+
+**Miembros:**
+
+- `Ambient`: Constant ambient fill.
+- `Directional`: Infinite directional light (sun / key).
+- `Hemisphere`: Sky/ground hemisphere gradient.
+- `Point`: Omnidirectional point light with range attenuation.
+- `Spot`: Cone-shaped spot light with inner and outer angles.
+
+### `pub struct LightV2`
+
+One v2 light. Colors are linear HDR; `shadow_index` indexes the shadow atlas
+when `casts_shadow` is true.
+
+**Miembros:**
+
+- `casts_shadow`: Whether this light casts a shadow.
+- `color`: Linear HDR tint.
+- `direction`: World-space emission/aim direction (normalized by the renderer).
+- `inner_angle`: Inner cone half-angle in radians, in `[0, PI]`.
+- `intensity`: Linear intensity; finite and non-negative.
+- `kind`: Light family.
+- `outer_angle`: Outer cone half-angle in radians, in `[0, PI]`.
+- `position`: World-space position in meters.
+- `range`: Attenuation range in meters; 0 means unbounded for directional lights.
+- `shadow_index`: Slot in the shadow atlas; meaningful only when `casts_shadow` is true.
+
+### `pub fn LightV2.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> LightV2`
+
+A directional light aiming along `dir` with linear tint `color` and
+`intensity`.
+
+### `pub fn LightV2.point(position: [f32; 3], color: [f32; 3], intensity: f32, range: f32) -> LightV2`
+
+A point light at `position` with linear tint `color`, `intensity` and
+attenuation `range` in meters.
+
+### `pub fn LightV2.validate(l: LightV2) -> bool`
+
+True when all vector and scalar fields are finite, `intensity`, `range` and
+every color channel are non-negative, and cone angles satisfy
+`0 <= inner_angle <= outer_angle <= PI`.
+
+### `pub struct LightingV2`
+
+Light set, constant ambient and SH9 irradiance of one v2 frame (contract C3).
+
+`env` is an environment-map id where 0 means "no environment"; L3 replaces
+the scalar handle with a resolved environment descriptor.
+
+**Miembros:**
+
+- `ambient`: Constant linear ambient term.
+- `env`: Environment map id; 0 means none.
+- `lights`: Lights of this frame, at most `MAX_LIGHTS_V2`.
+- `sh`: Nine SH9 irradiance coefficients (3 RGB triples) in row-major order.
+
+### `pub fn LightingV2.add(mut l: LightingV2, light: LightV2) -> bool`
+
+Appends `light` when it validates and the cap `MAX_LIGHTS_V2` is not full.
+Returns whether the light was added.
+
+### `pub fn LightingV2.new() -> LightingV2`
+
+Empty lighting: no lights, zero ambient, zero SH, no environment.
+
+### `pub fn LightingV2.validate(l: LightingV2) -> bool`
+
+True when the light count is within `MAX_LIGHTS_V2`, every light validates,
+ambient is finite and non-negative, and all SH coefficients are finite.
+
+### `pub const MAX_LIGHTS_V2: u64`
+
+Hard ceiling on simultaneous v2 lights (contract C3).
+
+### `pub enum ShadowModeV2`
+
+Filtering mode of a v2 shadow map.
+
+**Miembros:**
+
+- `Hard`: Hard nearest-depth comparison.
+- `Pcf`: Percentage-closer filtering.
+- `Pcss`: Percentage-closer soft shadows (blocker search).
+- `Vsm`: Variance shadow maps.
+
+### `pub struct ShadowSettingsV2`
+
+Global shadow settings shared by a v2 frame (contract C3).
+
+**Miembros:**
+
+- `bias`: Depth bias; finite and non-negative.
+- `cascades`: Cascaded shadow map count, in `1..=4`.
+- `distance`: Maximum shadowed distance in meters; strictly positive.
+- `map_size`: Shadow map edge size in pixels, in `64..=16_384`.
+- `mode`: Shadow filtering algorithm.
+- `normal_bias`: Normal-offset bias in meters; finite and non-negative.
+- `softness`: Softness multiplier; finite and non-negative.
+- `strength`: Shadow darkness strength in `[0, 1]`.
+
+### `pub fn ShadowSettingsV2.default() -> ShadowSettingsV2`
+
+Default shadow setup: PCF, 4 cascades, 2048 px maps, 100 m distance.
+
+### `pub fn ShadowSettingsV2.validate(s: ShadowSettingsV2) -> bool`
+
+True when all numeric fields are finite and inside their documented bounds.
 
 ## `pkg/blood3d/render/list.blood`
 
@@ -510,6 +773,165 @@ The `[material:20]` field of `key`.
 ### `pub fn key_pack(material: u32, geometry: u32, depth: u32) -> u64`
 
 Packs the three key fields into the 64-bit sort key.
+
+## `pkg/blood3d/render/options.blood`
+
+### `pub struct PostSettings`
+
+Switches and intensities of the post-processing stack (contract C4).
+
+L1 wires these to its effect composer; this L0 contract only stores and
+validates the settings.
+
+**Miembros:**
+
+- `bloom`: Multilevel bloom enabled.
+- `bloom_strength`: Linear bloom strength; finite and non-negative.
+- `chromatic_aberration`: Chromatic aberration strength; finite and non-negative.
+- `dof`: Depth-of-field enabled.
+- `fxaa`: Fast approximate antialiasing enabled.
+- `grain`: Film grain strength in `[0, 1]`.
+- `motion_blur`: Motion blur enabled.
+- `ssao`: Screen-space ambient occlusion enabled.
+- `ssr`: Screen-space reflections enabled.
+- `taa`: Temporal antialiasing enabled.
+- `vignette`: Vignette strength in `[0, 1]`.
+
+### `pub fn PostSettings.cinematic() -> PostSettings`
+
+Cinematic preset: bloom, DOF, motion blur, SSAO and TAA with gentle lens
+grading. SSR and FXAA stay off because TAA already antialiases.
+
+### `pub fn PostSettings.off() -> PostSettings`
+
+All post effects disabled with zero strength.
+
+### `pub fn PostSettings.validate(s: PostSettings) -> bool`
+
+True when every numeric field is finite, `bloom_strength` and
+`chromatic_aberration` are non-negative, and `vignette`/`grain` are in
+`[0, 1]`.
+
+### `pub enum QualityPreset`
+
+Visual quality preset of the v2 renderer. Ladders are declarative contracts;
+each backend maps them to its own work budget.
+
+**Miembros:**
+
+- `Draft`: Fast feedback: half resolution, 2 lights, 1 spp.
+- `Film`: Offline film: full resolution, 16 lights, 64 spp.
+- `Final`: Final still or frame: full resolution, 8 lights, 16 spp.
+- `Preview`: Interactive preview: 75 % resolution, 4 lights, 4 spp.
+
+### `pub fn QualityPreset.max_lights(p: QualityPreset) -> u32`
+
+Maximum number of simultaneous lights allowed by `p`.
+
+### `pub fn QualityPreset.resolution_scale(p: QualityPreset) -> u32`
+
+Resolution scale of `p`, as an integer percentage of the frame size.
+
+### `pub fn QualityPreset.spp(p: QualityPreset) -> u32`
+
+Samples per pixel of `p`.
+
+### `pub struct RenderOptionsV2`
+
+Versioned render configuration of the v2 pipeline (contract C4).
+
+`backend` is a numeric `BackendId` discriminant so this contract does not
+force a dependency direction with `backend.blood`; L2+ convert explicitly.
+
+**Miembros:**
+
+- `backend`: Selected backend discriminant (`BackendId` ordinal).
+- `color`: Exposure, white balance and tonemapping.
+- `max_lights`: Cap on simultaneous lights, in `1..=MAX_LIGHTS_V2`.
+- `post`: Post-processing switches and strengths.
+- `quality`: Quality preset driving the resolution, light and sample ladders.
+- `samples_spp`: Samples per pixel, in `1..=1024`.
+- `shadow_cascades`: Shadow cascade count, in `1..=4`.
+- `ssaa`: Supersampling factor per axis, in `1..=4`.
+
+### `pub fn RenderOptionsV2.new() -> RenderOptionsV2`
+
+Conservative default: Draft quality, CPU raster backend (ordinal 0), 1
+cascade, 1x SSAA, 1 spp, no post and neutral color.
+
+### `pub fn RenderOptionsV2.validate(o: RenderOptionsV2) -> bool`
+
+True when every numeric bound holds and both `post` and `color` validate.
+
+## `pkg/blood3d/render/passes.blood`
+
+### `pub const PASS_RESOURCE_NONE: u32`
+
+Sentinel resource id meaning "no input" or "no output" in a v2 pass.
+
+Every other u32 value is a concrete resource id; with `u32` ids there is no
+negative index, so `PASS_RESOURCE_NONE` plays the role of `-1` in C4.
+
+### `pub struct PassDescV2`
+
+One node of the v2 render graph. L1+ attach typed resources and execution;
+this L0 contract fixes identity, resource links, enable flag and order.
+
+**Miembros:**
+
+- `enabled`: Whether the pass executes.
+- `id`: Unique pass identifier inside one graph.
+- `input`: Primary input resource id, or `PASS_RESOURCE_NONE`.
+- `order`: Execution order key; lower runs earlier.
+- `output`: Primary output resource id, or `PASS_RESOURCE_NONE`.
+
+### `pub fn PassDescV2.new( id: PassIdV2, input: u32, output: u32, enabled: bool, order: u32, ) -> PassDescV2`
+
+Describes a pass with explicit input/output resource ids, enable flag and
+order key.
+
+### `pub struct PassGraphV2`
+
+Ordered container of v2 passes (contract C4, execution stub).
+
+Insertion order is preserved; `order` is recorded for L1's scheduler.
+
+**Miembros:**
+
+- `passes`: Passes in insertion order.
+
+### `pub fn PassGraphV2.add(mut g: PassGraphV2, p: PassDescV2) -> bool`
+
+Appends `p` when no pass with the same `id` exists and `p` is not a
+self-dependency (`input == output` with a real resource). Returns success.
+
+### `pub fn PassGraphV2.new() -> PassGraphV2`
+
+Empty graph.
+
+### `pub fn PassGraphV2.validate(g: PassGraphV2) -> bool`
+
+True when all pass ids are unique and no pass reads the same real resource
+it writes (`input == output` with `input != PASS_RESOURCE_NONE`).
+
+### `pub enum PassIdV2`
+
+Closed set of v2 render pass identifiers (contract C4).
+
+**Miembros:**
+
+- `Bloom`: Multilevel bloom.
+- `DeferredLight`: Deferred direct lighting from the G-buffer.
+- `DepthOfField`: Depth-of-field bokeh.
+- `ForwardPbr`: Forward PBR shading path.
+- `GBuffer`: G-buffer (albedo, normal, ORM, emissive, depth, velocity, object id).
+- `MotionBlur`: Camera motion blur.
+- `Overlay`: 2D overlays, titles and letterbox.
+- `PostComposite`: Tone-mapping, grading and final composite.
+- `Shadow`: Shadow map / cascade rasterization.
+- `Ssao`: Screen-space ambient occlusion.
+- `Ssr`: Screen-space reflections.
+- `Volumetric`: Volumetric fog / god rays.
 
 ## `pkg/blood3d/render/stats.blood`
 

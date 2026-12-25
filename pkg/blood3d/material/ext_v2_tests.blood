@@ -1,0 +1,70 @@
+namespace blood3d.material
+
+test "material v2: version constant and documented size" {
+    assert MATERIAL_V2_VERSION == 2u32
+    assert std.mem.size_of<MaterialExtV2>() == 84
+    assert std.mem.size_of<Material>() <= 112
+}
+
+test "material v2: default is neutral PBR without coat, sheen or transmission" {
+    let e = MaterialExtV2.default()
+    assert e.ior == 1.5f32
+    assert e.emissive_strength == 1.0f32
+    assert e.normal_scale == 1.0f32
+    assert e.occlusion_strength == 1.0f32
+    assert e.uv_scale == [1.0f32, 1.0f32]
+    assert e.attenuation_color == [1.0f32, 1.0f32, 1.0f32]
+    assert e.clearcoat == 0.0f32
+    assert e.clearcoat_roughness == 0.0f32
+    assert e.sheen == 0.0f32
+    assert e.sheen_roughness == 0.0f32
+    assert e.transmission == 0.0f32
+    assert e.anisotropy == 0.0f32
+    assert e.anisotropy_rotation == 0.0f32
+    assert e.attenuation_distance == 0.0f32
+    assert e.uv_offset == [0.0f32, 0.0f32]
+    assert e.uv_rotation == 0.0f32
+    assert e.uv_set == 0u32
+    assert e.validate()
+}
+
+test "material v2: validate rejects out-of-range and non-finite parameters" {
+    let e = MaterialExtV2.default()
+    assert !MaterialExtV2 { clearcoat: -0.1f32, ..e }.validate()
+    assert !MaterialExtV2 { clearcoat_roughness: 1.1f32, ..e }.validate()
+    assert !MaterialExtV2 { sheen: std.f32.NAN, ..e }.validate()
+    assert !MaterialExtV2 { sheen_roughness: std.f32.INFINITY, ..e }.validate()
+    assert !MaterialExtV2 { transmission: 2.0f32, ..e }.validate()
+    assert !MaterialExtV2 { ior: 0.5f32, ..e }.validate()
+    assert !MaterialExtV2 { ior: std.f32.NAN, ..e }.validate()
+    assert !MaterialExtV2 { anisotropy: -1.0f32, ..e }.validate()
+    assert !MaterialExtV2 { attenuation_color: [1.0f32, -0.1f32, 1.0f32], ..e }.validate()
+    assert !MaterialExtV2 { attenuation_distance: -1.0f32, ..e }.validate()
+    assert !MaterialExtV2 { emissive_strength: std.f32.INFINITY, ..e }.validate()
+    assert !MaterialExtV2 { normal_scale: -1.0f32, ..e }.validate()
+    assert !MaterialExtV2 { occlusion_strength: 2.0f32, ..e }.validate()
+    assert !MaterialExtV2 { uv_offset: [std.f32.NAN, 0.0f32], ..e }.validate()
+    assert !MaterialExtV2 { uv_scale: [0.0f32, 1.0f32], ..e }.validate()
+    assert !MaterialExtV2 { uv_rotation: std.f32.INFINITY, ..e }.validate()
+    assert !MaterialExtV2 { uv_set: MAX_UV_SETS_V2, ..e }.validate()
+    let full = MaterialExtV2 {
+        clearcoat: 1.0f32
+        clearcoat_roughness: 0.1f32
+        sheen: 0.5f32
+        sheen_roughness: 0.7f32
+        transmission: 0.9f32
+        ior: 1.52f32
+        anisotropy: 0.8f32
+        anisotropy_rotation: 0.25f32
+        attenuation_color: [0.9f32, 0.8f32, 0.7f32]
+        attenuation_distance: 2.5f32
+        emissive_strength: 4.0f32
+        normal_scale: 0.5f32
+        occlusion_strength: 0.75f32
+        uv_offset: [0.1f32, -0.2f32]
+        uv_scale: [2.0f32, 2.0f32]
+        uv_rotation: 0.125f32
+        uv_set: 1u32
+    }
+    assert full.validate()
+}

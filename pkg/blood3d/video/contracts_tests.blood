@@ -1,0 +1,59 @@
+namespace blood3d.video
+
+test "video v2: ImportedSceneStub.empty is deterministic zeros" {
+    let s = ImportedSceneStub.empty()
+    assert s.mesh_count == 0u32
+    assert s.material_count == 0u32
+    assert s.texture_count == 0u32
+    assert s.skeleton_count == 0u32
+    assert s.clip_count == 0u32
+    for b in s.content_hash { assert b == 0u8 }
+    assert std.mem.size_of<ImportedSceneStub>() == 52
+}
+
+test "video v2: VideoSettingsV2.default and validate" {
+    let s = VideoSettingsV2.default()
+    assert s.quality is .Draft
+    assert s.backend is .CpuRaster
+    assert s.samples_spp == 1u32
+    assert s.post is .Neutral
+    assert s.env == 0u32
+    assert s.audio_asset == 0u32
+    assert s.validate()
+    assert std.mem.size_of<VideoSettingsV2>() == 16
+    assert !VideoSettingsV2 { samples_spp: 0u32, ..s }.validate()
+    assert !VideoSettingsV2 { samples_spp: 1025u32, ..s }.validate()
+    assert VideoSettingsV2 {
+        quality: .Film
+        backend: .WebGpu
+        samples_spp: 256u32
+        post: .Cinematic
+        env: 3u32
+        audio_asset: 7u32
+    }.validate()
+}
+
+test "video v2: FrameCtxV2 helpers are pure and stable" {
+    let s = VideoSettingsV2.default()
+    let ctx = FrameCtxV2 {
+        width: 1920u32
+        height: 1080u32
+        time_s: 12.5
+        frame_index: 300u64
+        seed: 45523u64
+        settings: s
+    }
+    assert ctx.frame_time_s() == 12.5
+    assert ctx.frame_time_s() == ctx.frame_time_s()
+    assert FrameCtxV2.frame_time_s(ctx) == ctx.time_s
+    assert std.mem.size_of<FrameCtxV2>() == 48
+}
+
+test "video v2: contract stubs do not touch assets or I/O" {
+    assert asset_bytes_placeholder("hero.glb").len() == 0u64
+    assert asset_bytes_placeholder("").len() == 0u64
+    assert post_preset_name(.Neutral) == "neutral"
+    assert post_preset_name(.Cinematic) == "cinematic"
+    assert post_preset_name(.Neon) == "neon"
+    assert post_preset_name(.Night) == "night"
+}

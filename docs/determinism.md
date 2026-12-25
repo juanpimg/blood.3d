@@ -145,3 +145,29 @@ Todos los hitos citan esta tabla; ninguno inventa su criterio.
   MSAA: la comparación usa la máscara de bordes.
 - **Actualización:** un golden solo se actualiza con `--update` revisado y una
   explicación en el commit. Subir un umbral exige justificación escrita.
+
+## Niveles de determinismo v2 (contrato C8)
+
+El motor realista declara **tres niveles**; ninguno se compara con otro sin
+aplicar la política de hash de su backend (`BackendId.is_bit_exact`):
+
+| Nivel | Backends | Criterio | Uso |
+|---|---|---|---|
+| `bit-exact` | `CpuRaster`, `CpuPathTracer` | Misma entrada, target, semilla y nr. de hilos ⇒ mismos bytes y mismo hash BLAKE3/SHA-256 | goldens de referencia, `preview == frame final`, `verify_artifact` dura |
+| `gpu-perceptual` | `WebGl2`, `WebGpu` | Píxeles dentro de tolerancia documentada (PSNR/SSIM/FLIP de la matriz única de comparación) | preview y render en GPU; la comparación byte a byte contra CPU está prohibida |
+| `offline-film` | `CpuPathTracer` (y `Film` quality) | Secuencia fija de muestras (`seed`, `spp`, jitter Sobol/Halton determinista), sin reloj real ni azar del sistema; bit-exacto en CPU | corto de escaparate y renders 256–1024 spp |
+
+**Espacio de color v2:** el trabajo intermedio es lineal HDR en `Rgba16Float`;
+las texturas sRGB se decodifican exactamente una vez; exposure, white balance,
+tonemap (`Linear`/`Aces`/`Agx`), LUT de grading opcional y codificación sRGB
+ocurren únicamente en la salida (`ColorPipeline`).
+
+**Política de hash de manifiesto:** todo artefacto v2 registra `backend`,
+`BackendId.name`, `quality`, `samples_spp`, `seed`, `width`, `height`,
+`color.tonemap`, las tolerancias del nivel y el hash de contenido de los assets
+de entrada (`ImportedSceneStub.content_hash` en C5). Para backends `bit-exact`
+el manifiesto fija el hash BLAKE3 de los píxeles; para `gpu-perceptual` fija
+además GPU, versión de driver y el umbral PSNR/SSIM/FLIP aplicado por
+`verify_artifact`. Un cambio de nivel, tolerancia o formato de golden exige
+acta y revisión del golden, nunca una comparación silenciosa de hashes
+incompatibles.

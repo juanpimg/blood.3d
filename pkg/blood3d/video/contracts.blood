@@ -1,0 +1,129 @@
+namespace blood3d.video
+
+/// Placeholder declaration of C5 `ImportedScene` (contract C5).
+///
+/// L5 replaces this with the full imported scene (`scene`, `geometries`,
+/// `materials`, `textures`, `skeletons`, `clips`, `cameras`, `lights`,
+/// `diagnostics`, `content_hash`). The 32-byte content hash commits to every
+/// imported byte so a rendered film manifest can pin its inputs.
+@derive(Copy, Eq)
+pub struct ImportedSceneStub {
+    /// Number of imported meshes.
+    pub mesh_count: u32,
+    /// Number of imported materials.
+    pub material_count: u32,
+    /// Number of imported textures.
+    pub texture_count: u32,
+    /// Number of imported skeletons.
+    pub skeleton_count: u32,
+    /// Number of imported animation clips.
+    pub clip_count: u32,
+    /// BLAKE3 digest of the imported source content (zero when empty).
+    pub content_hash: [u8; 32],
+}
+
+/// Empty import declaration: zero counts and zeroed content hash.
+pub fn ImportedSceneStub.empty() -> ImportedSceneStub {
+    ImportedSceneStub {
+        mesh_count: 0u32,
+        material_count: 0u32,
+        texture_count: 0u32,
+        skeleton_count: 0u32,
+        clip_count: 0u32,
+        content_hash: [0u8; 32],
+    }
+}
+
+/// Named post-processing preset of `film.json` (contract C7).
+@derive(Copy, Eq, Show)
+pub enum PostPreset {
+    /// No stylistic grading; neutral color pipeline.
+    Neutral
+    /// Bloom, DOF, motion blur and gentle lens grading.
+    Cinematic
+    /// Saturated neon grading with bloom and vignette.
+    Neon
+    /// Low-key night grading with soft bloom and grain.
+    Night
+}
+
+/// Versioned video/render settings for `film.json` v2 (contract C7).
+///
+/// Optional in v1 `film.json`: L12 decodes these with defaults so existing
+/// films stay valid.
+@derive(Copy, Eq, Show)
+pub struct VideoSettingsV2 {
+    /// Quality ladder of `blood3d.render.QualityPreset`.
+    pub quality: blood3d.render.QualityPreset,
+    /// Backend of `blood3d.render.BackendId`.
+    pub backend: blood3d.render.BackendId,
+    /// Samples per pixel of the frame; in `1..=1024`.
+    pub samples_spp: u32,
+    /// Named post-processing preset.
+    pub post: PostPreset,
+    /// Environment map id; 0 means none.
+    pub env: u32,
+    /// Audio asset id; 0 means none.
+    pub audio_asset: u32,
+}
+
+/// Conservative default: Draft quality, CPU raster backend, 1 spp, Neutral post,
+/// no environment and no audio.
+pub fn VideoSettingsV2.default() -> VideoSettingsV2 {
+    VideoSettingsV2 {
+        quality: .Draft,
+        backend: .CpuRaster,
+        samples_spp: 1u32,
+        post: .Neutral,
+        env: 0u32,
+        audio_asset: 0u32,
+    }
+}
+
+/// True when `samples_spp` is in `1..=1024`.
+pub fn VideoSettingsV2.validate(s: VideoSettingsV2) -> bool {
+    s.samples_spp >= 1u32 && s.samples_spp <= 1024u32
+}
+
+/// Virtual render context of one v2 film frame (contract C7).
+///
+/// Pure data and pure helpers only: no wall clock, no system randomness, no
+/// mutable globals and no v1 `FrameCtx` changes. L12 attaches asset lookups,
+/// camera rigs and rendering.
+@derive(Copy, Eq, Show)
+pub struct FrameCtxV2 {
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// Canonical time of this frame in seconds (`frame_index / fps`).
+    pub time_s: f64,
+    /// Zero-based frame index.
+    pub frame_index: u64,
+    /// Deterministic seed of this frame.
+    pub seed: u64,
+    /// Versioned render and post settings.
+    pub settings: VideoSettingsV2,
+}
+
+/// Canonical time in seconds of `ctx` (pure accessor of the fixed virtual time).
+pub fn FrameCtxV2.frame_time_s(ctx: FrameCtxV2) -> f64 {
+    ctx.time_s
+}
+
+/// **Contract stub — substitute in L12.** Always returns an empty byte slice:
+/// L0 performs no asset I/O. L12 replaces this with `FrameCtxV2.asset(name)`.
+pub fn asset_bytes_placeholder(name: str) -> [u8] {
+    []
+}
+
+/// **Contract stub — substitute in L12.** Stable machine-readable name of `p`,
+/// used in manifests and settings validation.
+pub fn post_preset_name(p: PostPreset) -> str {
+    match p {
+        .Neutral => "neutral",
+        .Cinematic => "cinematic",
+        .Neon => "neon",
+        .Night => "night",
+    }
+}
