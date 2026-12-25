@@ -10,19 +10,23 @@ harness exists in the workspace, an additional real integration test runs it.
 from __future__ import annotations
 
 import base64
+import gc
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import weakref
 import zlib
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = Path(__file__).resolve().parent / "blood3d_mcp.py"
@@ -1454,3 +1458,178 @@ class QualityAndResolutionSingleSourceTests(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # GPU session lifecycle / memory safety (no real Chrome, mocks only)
 # ---------------------------------------------------------------------------
+
+
+class FakeChromeProc:
+    """In-memory stand-in for `subprocess.Popen` running Chrome headless."""
+
+    def __init__(self, pid: int = 999999) -> None:
+        self.pid = pid
+        self.returncode: int | None = None
+        self.signals: list[int] = []
+
+    def send_signal(self, sig: int) -> None:
+        self.signals.append(sig)
+        self.returncode = -sig
+
+    def terminate(self) -> None:
+        self.send_signal(signal.SIGTERM)
+
+    def kill(self) -> None:
+        self.send_signal(signal.SIGKILL)
+
+    def poll(self) -> int | None:
+        return self.returncode
+
+    def wait(self, timeout: float | None = None) -> int | None:
+        return self.returncode
+
+
+class GpuSessionLifecycleTests(unittest.TestCase):
+    """Process-wide session cap, deterministic close and process hygiene."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        self.m = m
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cache = Path(self.tmp.name)
+        self.cfg = m.Config(workspace=ROOT)
+        for sess in list(getattr(m.GpuHarnessSession, "_live", ())):
+            sess.close()
+
+    def tearDown(self):
+        for sess in list(getattr(self.m.GpuHarnessSession, "_live", ())):
+            sess.close()
+        self.tmp.cleanup()
+
+    def live(self):
+        return list(getattr(self.m.GpuHarnessSession, "_live", ()))
+
+    def fake_start(self, session):
+        """Simulate a launched Chrome without spawning any OS process."""
+        session.proc = FakeChromeProc()
+
+    def session_patch(self):
+        # Plain function replacement: unlike autospec/Mock, it does not retain
+        # call arguments (and thus a strong ref to the session) for weakref GC.
+        test = self
+
+        def fake_start(session):
+            test.fake_start(session)
+
+        return mock.patch.object(self.m.GpuHarnessSession, "start", fake_start)
+
+    def test_two_servers_cannot_hold_two_live_gpu_sessions(self):
+        with self.session_patch():
+            s1 = self.m.Server(self.cfg)
+            s2 = self.m.Server(self.cfg)
+            first = s1._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+            first_proc = first.proc
+            second = s2._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+            self.assertIsNot(first, second)
+            self.assertEqual(self.live(), [second])
+            self.assertLessEqual(len(self.live()), self.m.GpuHarnessSession.MAX_LIVE)
+            self.assertTrue(first.stopped.is_set())
+            self.assertIn(signal.SIGTERM, first_proc.signals)
+            self.assertEqual(first_proc.returncode, -signal.SIGTERM)
+            self.assertFalse(second.stopped.is_set())
+            s1.close()
+            s2.close()
+
+    def test_server_close_closes_all_sessions_and_is_idempotent(self):
+        with mock.patch.object(self.m.GpuHarnessSession, "MAX_LIVE", 2), self.session_patch():
+            srv = self.m.Server(self.cfg)
+            a = srv._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+            b = srv._gpu_session("webgpu", ROOT, self.cache, 64, 36)
+            procs = (a.proc, b.proc)
+            self.assertEqual(self.live(), [a, b])
+            srv.close()
+            srv.close()  # idempotent
+            for sess, proc in zip((a, b), procs):
+                self.assertTrue(sess.stopped.is_set())
+                self.assertIsNone(sess.proc)
+                self.assertIn(signal.SIGTERM, proc.signals)
+                self.assertEqual(proc.wait(), -signal.SIGTERM)
+            self.assertEqual(self.live(), [])
+            self.assertEqual(srv._gpu_sessions, {})
+
+    def test_repeated_server_sweep_keeps_at_most_one_chrome(self):
+        procs: list[FakeChromeProc] = []
+
+        def fake_start(session):
+            proc = FakeChromeProc()
+            procs.append(proc)
+            session.proc = proc
+
+        with mock.patch.object(self.m.GpuHarnessSession, "start", fake_start):
+            # Five independent Servers, as in a sweep that forgets to call close.
+            for _ in range(5):
+                srv = self.m.Server(self.cfg)
+                sess = srv._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+                self.assertEqual(self.live(), [sess])
+                self.assertLessEqual(len(self.live()), 1)
+            self.assertEqual(len(procs), 5)
+            for earlier in procs[:-1]:
+                self.assertIn(signal.SIGTERM, earlier.signals)
+            # A well-behaved caller using the context manager leaves nothing alive.
+            with self.m.Server(self.cfg) as srv:
+                srv._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+                self.assertEqual(len(self.live()), 1)
+            self.assertEqual(self.live(), [])
+            self.assertIn(signal.SIGTERM, procs[-1].signals)
+
+    def test_close_removes_all_registry_and_atexit_references(self):
+        with self.session_patch():
+            srv = self.m.Server(self.cfg)
+            sess = srv._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+            self.assertEqual(self.live(), [sess])
+            self.assertTrue(getattr(sess, "_atexit_registered", True))
+            ref = weakref.ref(sess)
+            srv.close()
+            self.assertEqual(self.live(), [])
+            self.assertEqual(srv._gpu_sessions, {})
+            self.assertFalse(getattr(sess, "_atexit_registered", True))
+            del sess
+            gc.collect()
+            self.assertIsNone(ref())
+
+    def test_close_escalates_to_sigkill_on_terminate_timeout(self):
+        class HangingProc(FakeChromeProc):
+            def wait(self, timeout=None):
+                if signal.SIGTERM in self.signals and signal.SIGKILL not in self.signals:
+                    raise subprocess.TimeoutExpired(cmd="chrome", timeout=timeout or 5)
+                return self.returncode
+
+        with self.session_patch():
+            srv = self.m.Server(self.cfg)
+            sess = srv._gpu_session("webgl2", ROOT, self.cache, 64, 36)
+            proc = HangingProc()
+            sess.proc = proc
+            srv.close()
+            self.assertEqual(proc.signals, [signal.SIGTERM, signal.SIGKILL])
+            self.assertIsNone(sess.proc)
+            self.assertEqual(self.live(), [])
+
+    def test_serve_shutdown_closes_gpu_sessions(self):
+        req = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode() + b"\n"
+        inp = mock.Mock()
+        inp.readline.side_effect = [req, b""]
+        out = mock.Mock()
+        servers: list = []
+        real_server = self.m.Server
+
+        def capture(cfg):
+            srv = real_server(cfg)
+            servers.append(srv)
+            return srv
+
+        with mock.patch.object(self.m, "Server", side_effect=capture):
+            self.m.serve(stdin=inp, stdout=out, cfg=self.cfg)
+        self.assertEqual(len(servers), 1)
+        self.assertTrue(servers[0]._closed)
+        self.assertEqual(self.live(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

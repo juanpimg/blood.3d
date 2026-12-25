@@ -34,6 +34,7 @@ import os
 import queue
 import re
 import shutil
+import signal
 import socketserver
 import struct
 import subprocess
@@ -1214,7 +1215,38 @@ class GpuHarnessSession:
     extracted from pbr.blood) and the confined project assets. Frames are queued
     one at a time, so WebGL2/WebGPU rendering stays strictly deterministic even
     when the MCP encodes frames with several Python worker threads.
+
+    Process-wide RAM guard: a Chrome headless instance costs ~1 GB, so at most
+    `MAX_LIVE` sessions may be alive in the whole Python process, even across
+    several `Server` objects (e.g. a sweep creating one Server per case). The
+    oldest session is closed *before* a new Chrome is launched.
     """
+
+    MAX_LIVE = 1
+    _live: list[GpuHarnessSession] = []
+    _registry_lock = threading.RLock()
+
+    @classmethod
+    def live_sessions(cls) -> list[GpuHarnessSession]:
+        """Snapshot of currently registered GPU harness sessions (oldest first)."""
+        with cls._registry_lock:
+            return list(cls._live)
+
+    @classmethod
+    def _evict_to_limit(cls, keep: GpuHarnessSession | None = None) -> None:
+        """Close oldest sessions until at most `MAX_LIVE` remain, preferring `keep`.
+
+        Must be called with `_registry_lock` held (RLock allows reentrant close).
+        """
+        live = list(cls._live)
+        if keep is not None and keep not in live:
+            live.append(keep)
+        others = [s for s in live if s is not keep]
+        while len(live) > cls.MAX_LIVE:
+            old = others.pop(0) if others else live.pop(0)
+            if old in live:
+                live.remove(old)
+            old.close()
 
     def __init__(
         self,
@@ -1250,7 +1282,19 @@ class GpuHarnessSession:
         shader_root = cfg.workspace if (cfg.workspace / GPU_SHADER_LITERALS["wgsl_pbr_fs"][0]).is_file() else cfg.source_root
         for key, body in extract_all_shaders(shader_root).items():
             self._shaders[key] = body.encode("utf-8")
-        atexit.register(self.close)
+        self._closed = False
+        self._atexit_registered = False
+        with self._registry_lock:
+            self._live.append(self)
+            atexit.register(self.close)
+            self._atexit_registered = True
+            self._evict_to_limit(keep=self)
+
+    def __enter__(self) -> GpuHarnessSession:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     def _fail(self, error: str) -> None:
         """Unblock every waiting frame with a typed error; never hang on harness failure."""
@@ -1442,59 +1486,73 @@ class GpuHarnessSession:
         return Handler
 
     def start(self) -> None:
-        if self.server is not None:
-            return
-        cache = self.cache_dir
-        cache.mkdir(parents=True, exist_ok=True)
-        try:
-            import tempfile
-            # Prefer the recipe cache (on the project's filesystem): /tmp is
-            # often a small tmpfs and Chrome's profile writes fill it quickly.
-            bases = [cache / "chrome-profiles", Path("/tmp/opencode"), Path(tempfile.gettempdir())]
-            self.profile_dir = None
-            for base in bases:
-                try:
-                    base.mkdir(parents=True, exist_ok=True)
-                    self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
-                    break
-                except OSError:
-                    continue
-            if self.profile_dir is None:
-                raise OSError("no writable directory for Chrome profile")
-        except OSError as exc:
-            raise McpError("RENDER_ERROR", f"cannot create Chrome profile: {exc}") from exc
+        # Hold the process-wide lock across eviction *and* Chrome launch: two
+        # Servers can never have two Chrome processes alive at the same time.
+        with self._registry_lock:
+            if self._closed or self.stopped.is_set():
+                raise McpError("RENDER_ERROR", "GPU harness session is closed")
+            if self not in self._live:
+                self._live.append(self)
+                atexit.register(self.close)
+                self._atexit_registered = True
+            self._evict_to_limit(keep=self)
+            if self.server is not None:
+                return
+            cache = self.cache_dir
+            cache.mkdir(parents=True, exist_ok=True)
+            try:
+                import tempfile
+                # Prefer the recipe cache (on the project's filesystem): /tmp is
+                # often a small tmpfs and Chrome's profile writes fill it quickly.
+                bases = [cache / "chrome-profiles", Path("/tmp/opencode"), Path(tempfile.gettempdir())]
+                self.profile_dir = None
+                for base in bases:
+                    try:
+                        base.mkdir(parents=True, exist_ok=True)
+                        self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
+                        break
+                    except OSError:
+                        continue
+                if self.profile_dir is None:
+                    raise OSError("no writable directory for Chrome profile")
+            except OSError as exc:
+                raise McpError("RENDER_ERROR", f"cannot create Chrome profile: {exc}") from exc
 
-        class Server(socketserver.ThreadingTCPServer):
-            allow_reuse_address = True
-            daemon_threads = True
+            class Server(socketserver.ThreadingTCPServer):
+                allow_reuse_address = True
+                daemon_threads = True
 
-        try:
-            self.server = Server(("127.0.0.1", 0), self._make_handler())
-        except OSError as exc:
-            raise McpError("RENDER_ERROR", f"cannot start GPU harness server: {exc}") from exc
-        port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        url = (f"http://127.0.0.1:{port}/showcase-gpu.html?backend={self.backend}&token={self.token}{self.url_extra}")
-        cmd = [self.cfg.chrome, *self.cfg.gpu_flags,
-               f"--user-data-dir={self.profile_dir}",
-               f"--window-size={max(640, self.width)},{max(480, self.height)}", url]
-        log = self.chrome_log.open("w", encoding="utf-8")
-        try:
-            self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
-        except OSError as exc:
-            raise McpError("RENDER_ERROR", f"cannot launch Chrome GPU harness ({self.cfg.chrome}): {exc}") from exc
-        finally:
-            log.close()
-        if not self.ready_or_error.wait(timeout=min(90.0, self.cfg.compile_timeout_s)):
-            self.close()
-            raise McpError("RENDER_ERROR", "Chrome GPU harness did not become ready",
-                           hint=f"Check {self.chrome_log} and BLOOD3D_MCP_CHROME / BLOOD3D_MCP_GPU_FLAGS.")
-        if self.start_error and not self.ready_event.is_set():
-            err = self.start_error
-            self.close()
-            raise McpError("RENDER_ERROR", f"Chrome GPU harness init failed: {err}",
-                           hint=f"Check {self.chrome_log}.")
+            try:
+                self.server = Server(("127.0.0.1", 0), self._make_handler())
+            except OSError as exc:
+                raise McpError("RENDER_ERROR", f"cannot start GPU harness server: {exc}") from exc
+            port = self.server.server_address[1]
+            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+            self.thread.start()
+            url = (f"http://127.0.0.1:{port}/showcase-gpu.html?backend={self.backend}&token={self.token}{self.url_extra}")
+            cmd = [self.cfg.chrome, *self.cfg.gpu_flags,
+                   f"--user-data-dir={self.profile_dir}",
+                   f"--window-size={max(640, self.width)},{max(480, self.height)}", url]
+            log = self.chrome_log.open("w", encoding="utf-8")
+            try:
+                # Own process group so close() can terminate Chrome and every
+                # child process (GPU, renderer, zygote) together.
+                self.proc = subprocess.Popen(
+                    cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            except OSError as exc:
+                self.close()
+                raise McpError("RENDER_ERROR", f"cannot launch Chrome GPU harness ({self.cfg.chrome}): {exc}") from exc
+            finally:
+                log.close()
+            if not self.ready_or_error.wait(timeout=min(90.0, self.cfg.compile_timeout_s)):
+                self.close()
+                raise McpError("RENDER_ERROR", "Chrome GPU harness did not become ready",
+                               hint=f"Check {self.chrome_log} and BLOOD3D_MCP_CHROME / BLOOD3D_MCP_GPU_FLAGS.")
+            if self.start_error and not self.ready_event.is_set():
+                err = self.start_error
+                self.close()
+                raise McpError("RENDER_ERROR", f"Chrome GPU harness init failed: {err}",
+                               hint=f"Check {self.chrome_log}.")
 
     def render(self, job: dict[str, Any], timeout: float) -> dict[str, Any]:
         if self.server is None:
@@ -1533,34 +1591,63 @@ class GpuHarnessSession:
                            + (f" ({self.start_error})" if self.start_error else "")) from exc
         return stats
 
-    def close(self) -> None:
-        if self.stopped.is_set() and self.proc is None and self.server is None:
+    def _signal_chrome(self, sig: int) -> None:
+        """Signal Chrome's dedicated process group, falling back to the child PID."""
+        proc = self.proc
+        if proc is None:
             return
-        self.stopped.set()
-        try:
-            self.queue.put_nowait({"done": True})
-        except queue.Full:
-            pass
-        if self.proc is not None:
+        pid = getattr(proc, "pid", None)
+        if isinstance(pid, int) and pid > 1:
             try:
-                self.proc.terminate()
-                self.proc.wait(timeout=5)
-            except (OSError, subprocess.TimeoutExpired):
+                # Only killpg a group led by this exact Chrome pid (never ours).
+                if os.getpgid(pid) == pid:
+                    os.killpg(pid, sig)
+                    return
+            except (OSError, AttributeError):
+                pass
+        try:
+            proc.send_signal(sig)
+        except (OSError, AttributeError):
+            pass
+
+    def close(self) -> None:
+        # Idempotent, and holds the registry lock while waiting for Chrome to
+        # die so no replacement Chrome can be launched before RAM is freed.
+        with self._registry_lock:
+            if self._closed:
+                return
+            self._closed = True
+            if self in self._live:
+                self._live.remove(self)
+            if self._atexit_registered:
+                atexit.unregister(self.close)
+                self._atexit_registered = False
+            self.stopped.set()
+            try:
+                self.queue.put_nowait({"done": True})
+            except queue.Full:
+                pass
+            if self.proc is not None:
                 try:
-                    self.proc.kill()
+                    self._signal_chrome(signal.SIGTERM)
+                    self.proc.wait(timeout=5)
+                except (OSError, subprocess.TimeoutExpired):
+                    try:
+                        self._signal_chrome(signal.SIGKILL)
+                        self.proc.wait(timeout=2)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                self.proc = None
+            if self.server is not None:
+                try:
+                    self.server.shutdown()
+                    self.server.server_close()
                 except OSError:
                     pass
-            self.proc = None
-        if self.server is not None:
-            try:
-                self.server.shutdown()
-                self.server.server_close()
-            except OSError:
-                pass
-            self.server = None
-        if self.profile_dir is not None:
-            shutil.rmtree(self.profile_dir, ignore_errors=True)
-            self.profile_dir = None
+                self.server = None
+            if self.profile_dir is not None:
+                shutil.rmtree(self.profile_dir, ignore_errors=True)
+                self.profile_dir = None
 
 
 # ---------------------------------------------------------------------------
@@ -1575,6 +1662,22 @@ class Server:
         self._ffmpeg_version: str | None = None
         self._gpu_sessions: dict[tuple[str, str, int, int], GpuHarnessSession] = {}
         self._gpu_lock = threading.Lock()
+        self._closed = False
+
+    def close(self) -> None:
+        """Close every GPU harness owned by this Server; safe to call repeatedly."""
+        with self._gpu_lock:
+            self._closed = True
+            sessions = list(self._gpu_sessions.values())
+            self._gpu_sessions.clear()
+        for sess in sessions:
+            sess.close()
+
+    def __enter__(self) -> Server:
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
 
     # -- version probes -----------------------------------------------------
 
@@ -1766,8 +1869,9 @@ class Server:
         cache with hardlinked/copied declared assets, so no extra CLI flags are
         needed and the compiled binary contract stays unchanged.
         """
-        base_settings = validate_v2_settings(json.loads((project / "film.json").read_text(encoding="utf-8")), project)
-        if all(film.get(k) == base_settings.get(k) for k in ("quality", "backend", "samples_spp", "ssaa", "post")):
+        disk_film = json.loads((project / "film.json").read_text(encoding="utf-8"))
+        base_settings = resolve_effective_settings(disk_film)
+        if all(settings.get(k) == base_settings.get(k) for k in ("quality", "backend", "samples_spp", "ssaa", "post")):
             return project
         sig = sha256_bytes(canonical_json({k: settings[k] for k in ("quality", "backend", "samples_spp", "ssaa", "post")}).encode())
         derived = cache / "render_config" / sig[:16]
@@ -1793,13 +1897,19 @@ class Server:
     ) -> GpuHarnessSession:
         key = (backend, str(project.resolve()), width, height)
         with self._gpu_lock:
-            sess = self._gpu_sessions.get(key)
-            if sess is not None and not sess.stopped.is_set():
+            if self._closed:
+                raise McpError("RENDER_ERROR", "MCP Server is closed")
+            # `_registry_lock` nests inside `_gpu_lock`; close() releases
+            # `_gpu_lock` before calling sess.close(), so locks never invert.
+            with GpuHarnessSession._registry_lock:
+                sess = self._gpu_sessions.get(key)
+                if sess is not None and not sess.stopped.is_set():
+                    return sess
+                self._gpu_sessions.pop(key, None)
+                sess = GpuHarnessSession(self.cfg, backend, project, cache, width, height)
+                sess.start()
+                self._gpu_sessions[key] = sess
                 return sess
-            sess = GpuHarnessSession(self.cfg, backend, project, cache, width, height)
-            sess.start()
-            self._gpu_sessions[key] = sess
-            return sess
 
     def render_frame_gpu(
         self,
@@ -2174,13 +2284,12 @@ class Server:
         film, assets, frame_count = validate_film(project, self.cfg)
         settings = validate_v2_settings(film, project)
         if overrides:
+            # Overrides are applied once, through the same precedence function.
+            settings = resolve_effective_settings(film, overrides)
             film = dict(film)
             film.update(overrides)
-            settings = dict(settings)
-            settings.update(overrides)
-            settings["policy"] = policy_for_backend(settings["backend"])["level"]
-            settings["determinism_level"] = "offline-film" if settings["quality"] == "film" else settings["policy"]
-            validate_v2_settings(film, project)
+            if "spp" in overrides:
+                film["samples_spp"] = overrides["spp"]
         check_determinism_policy(project / "scene.blood")
         enc = enc or self.encoder_settings("mp4", None)
         ignore = output_ignore(project, *extra_outputs, film=film)
@@ -3963,18 +4072,21 @@ def serve(stdin: Any = None, stdout: Any = None, cfg: Config | None = None) -> N
     inp = stdin if stdin is not None else sys.stdin.buffer
     out = stdout if stdout is not None else sys.stdout.buffer
     server = Server(cfg or Config())
-    for raw in _read_messages(inp):
-        try:
-            request = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError) as exc:
-            resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
-            out.write((json.dumps(resp, separators=(",", ":")) + "\n").encode("utf-8"))
-            out.flush()
-            continue
-        resp = server.handle(request)
-        if resp is not None:
-            out.write((json.dumps(resp, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
-            out.flush()
+    try:
+        for raw in _read_messages(inp):
+            try:
+                request = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                resp = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+                out.write((json.dumps(resp, separators=(",", ":")) + "\n").encode("utf-8"))
+                out.flush()
+                continue
+            resp = server.handle(request)
+            if resp is not None:
+                out.write((json.dumps(resp, separators=(",", ":"), ensure_ascii=False) + "\n").encode("utf-8"))
+                out.flush()
+    finally:
+        server.close()
 
 
 def main() -> int:
