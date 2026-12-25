@@ -1,16 +1,14 @@
 namespace showcase
 
-/// «El taller del faro» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).
+/// «Materia y luz» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).
 ///
-/// Integra los trenes 1 y 2 del motor realista en un único plano continuo:
-/// L5 importador glTF (`import_gltf` sobre la linterna de Fresnel y el guardián
-/// skinado), L2 PBR v2 de 6 mapas con texturas procedurales de L10, L3 IBL/atmósfera
-/// con SH9 y prefiltrado GGX, 10 luces HDR, L4 sombras suaves, L6 `render_scene_v2_with_scratch`
-/// (HDR lineal), L1 post `cinematic` aplicado por `run_v2`, L9 rig de cámara
-/// (`CameraTimeline`) y skinning/morph del personaje (`pose_from_clip`,
-/// `joint_palette`, `joint_palette_dq`, `deform_vertex_skin` vía
-/// `render.cpu.deform.deform_batch_full`), y L11 títulos/audio declarados en
-/// `film.json`. Cada píxel es función pura de `(t, ctx.v2.seed)`.
+/// Escaparate PBR con assets glTF 2.0 reales: `DamagedHelmet.glb` (casco con
+/// mapas JPEG albedo/normal/ORM/emisivo/oclusión), `Fox.glb` (zorro skinado de
+/// 24 huesos con clip `Walk`) y HDRI de estudio `studio_small_09_1k.hdr`
+/// decodificado a cubemap para SH9 + prefiltrado GGX. Iluminación de tres
+/// puntos sobre pedestal de piedra oscura, sombras PCF y un único ACES en el
+/// color pipeline (sin doble gradado). Cada píxel es función pura de
+/// `(t, ctx.v2.seed)`.
 pub fn main() -> u8 {
     provide { std.sys.Host } { blood3d.video.run_v2(shoot) }
 }
@@ -41,148 +39,140 @@ fn trs(px: f32, py: f32, pz: f32, sx: f32, sy: f32, sz: f32,
     }
 }
 
-/// L9 camera rig: five shots over 30 s (entrada, mecanismo, guardián, giro,
-/// plano final) with smooth blends, focus pulls and deterministic easing.
+/// Cinco planos de 30 s con entradas/salidas suaves: establishing, detalle
+/// PBR del casco, seguimiento del zorro, órbita conjunta y plano final.
 fn camera_timeline() -> blood3d.animation.CameraTimeline {
     let tl = blood3d.animation.CameraTimeline.new(5u64)
-    let target = math.Vec3.new(0.0f32, 2.35f32, -0.20f32)
-    let k_target = math.Vec3.new(-0.95f32, 1.55f32, 0.10f32)
-    let cam = blood3d.animation.CameraRig {
-        kind: .Crane {
-            start: math.Vec3.new(2.4f32, 2.4f32, 9.4f32)
-            end: math.Vec3.new(1.6f32, 4.6f32, 7.4f32)
-            target
-            arc_height: 0.9f32
-        }
-        fov_y: 1.12f32
-        focus_start: 9.4f32
-        focus_end: 7.0f32
-        aperture: 2.8f32
-        easing: .EaseInOutQuad
-    }
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: cam
+        rig: blood3d.animation.CameraRig {
+            kind: .Crane {
+                start: math.Vec3.new(2.60f32, 2.55f32, 7.60f32)
+                end: math.Vec3.new(1.75f32, 2.25f32, 5.90f32)
+                target: math.Vec3.new(0.0f32, 1.35f32, 0.0f32)
+                arc_height: 0.30f32
+            }
+            fov_y: 0.98f32
+            focus_start: 7.6f32
+            focus_end: 5.9f32
+            aperture: 2.8f32
+            easing: .EaseInOutQuad
+        }
         duration: 5.0f32
         start_time: 0.0f32
         easing: .SmoothStep
         transition: 0.0f32
-        focus_near: 9.4f32
-        focus_far: 6.8f32
+        focus_near: 7.6f32
+        focus_far: 5.8f32
         aperture_start: 4.0f32
         aperture_end: 2.8f32
     })
-    let mech = blood3d.animation.CameraRig {
-        kind: .Dolly {
-            start: math.Vec3.new(1.8f32, 4.0f32, 6.6f32)
-            end: math.Vec3.new(0.95f32, 3.1f32, 3.8f32)
-            target: math.Vec3.new(0.0f32, 2.45f32, 0.0f32)
-        }
-        fov_y: 1.16f32
-        focus_start: 6.6f32
-        focus_end: 3.6f32
-        aperture: 2.4f32
-        easing: .EaseInOutCubic
-    }
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: mech
+        rig: blood3d.animation.CameraRig {
+            kind: .Orbit {
+                target: math.Vec3.new(0.0f32, 1.55f32, 0.0f32)
+                radius: 3.65f32
+                yaw0: 0.24f32
+                yaw1: -0.38f32
+                pitch0: 0.12f32
+                pitch1: 0.04f32
+            }
+            fov_y: 0.94f32
+            focus_start: 3.65f32
+            focus_end: 3.65f32
+            aperture: 2.2f32
+            easing: .SmoothStep
+        }
         duration: 6.0f32
         start_time: 5.0f32
-        easing: .SmoothStep
+        easing: .EaseInOutCubic
         transition: 0.8f32
-        focus_near: 6.4f32
+        focus_near: 3.7f32
         focus_far: 3.6f32
         aperture_start: 2.8f32
-        aperture_end: 2.0f32
+        aperture_end: 2.2f32
     })
-    let guard = blood3d.animation.CameraRig {
-        kind: .Orbit {
-            target: math.Vec3.new(-1.15f32, 1.55f32, -0.30f32)
-            radius: 5.2f32
-            yaw0: -0.08f32
-            yaw1: 0.32f32
-            pitch0: 0.14f32
-            pitch1: 0.06f32
-        }
-        fov_y: 1.10f32
-        focus_start: 5.2f32
-        focus_end: 5.0f32
-        aperture: 2.2f32
-        easing: .SmoothStep
-    }
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: guard
+        rig: blood3d.animation.CameraRig {
+            kind: .Dolly {
+                start: math.Vec3.new(-2.10f32, 1.60f32, 5.60f32)
+                end: math.Vec3.new(0.85f32, 1.50f32, 5.25f32)
+                target: math.Vec3.new(0.0f32, 0.55f32, 1.60f32)
+            }
+            fov_y: 0.96f32
+            focus_start: 5.6f32
+            focus_end: 5.2f32
+            aperture: 2.4f32
+            easing: .EaseInOutQuad
+        }
         duration: 6.0f32
         start_time: 11.0f32
-        easing: .EaseInOutQuad
+        easing: .SmoothStep
         transition: 0.9f32
-        focus_near: 4.2f32
-        focus_far: 3.7f32
+        focus_near: 4.5f32
+        focus_far: 3.8f32
         aperture_start: 2.4f32
         aperture_end: 2.0f32
     })
-    let sweep = blood3d.animation.CameraRig {
-        kind: .Orbit {
-            target: math.Vec3.new(-1.20f32, 2.10f32, -0.45f32)
-            radius: 7.2f32
-            yaw0: 0.35f32
-            yaw1: -0.45f32
-            pitch0: 0.10f32
-            pitch1: 0.22f32
-        }
-        fov_y: 1.14f32
-        focus_start: 7.2f32
-        focus_end: 6.4f32
-        aperture: 3.2f32
-        easing: .SmoothStep
-    }
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: sweep
+        rig: blood3d.animation.CameraRig {
+            kind: .Orbit {
+                target: math.Vec3.new(0.0f32, 1.20f32, 0.20f32)
+                radius: 6.40f32
+                yaw0: -0.55f32
+                yaw1: 0.48f32
+                pitch0: 0.14f32
+                pitch1: 0.08f32
+            }
+            fov_y: 1.02f32
+            focus_start: 5.6f32
+            focus_end: 5.4f32
+            aperture: 2.8f32
+            easing: .SmoothStep
+        }
         duration: 6.0f32
         start_time: 17.0f32
         easing: .EaseInOutQuad
         transition: 0.9f32
-        focus_near: 6.2f32
-        focus_far: 5.4f32
+        focus_near: 5.5f32
+        focus_far: 5.2f32
         aperture_start: 2.6f32
-        aperture_end: 3.2f32
+        aperture_end: 2.8f32
     })
-    let closing = blood3d.animation.CameraRig {
-        kind: .Follow {
-            target: math.Vec3.new(-1.05f32, 1.45f32, -0.30f32)
-            offset: math.Vec3.new(0.0f32, 0.0f32, 0.0f32)
-            lead: math.Vec3.new(0.0f32, 0.35f32, 0.0f32)
-            distance: 5.4f32
-            height: 0.95f32
-        }
-        fov_y: 1.08f32
-        focus_start: 5.4f32
-        focus_end: 5.4f32
-        aperture: 2.2f32
-        easing: .EaseOutQuad
-    }
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
-        rig: closing
+        rig: blood3d.animation.CameraRig {
+            kind: .Crane {
+                start: math.Vec3.new(-1.60f32, 2.10f32, 6.20f32)
+                end: math.Vec3.new(0.55f32, 2.75f32, 8.20f32)
+                target: math.Vec3.new(0.22f32, 1.15f32, 0.10f32)
+                arc_height: 0.25f32
+            }
+            fov_y: 1.02f32
+            focus_start: 5.8f32
+            focus_end: 7.4f32
+            aperture: 3.2f32
+            easing: .EaseOutQuad
+        }
         duration: 7.0f32
         start_time: 23.0f32
         easing: .SmoothStep
         transition: 1.0f32
-        focus_near: 4.0f32
-        focus_far: 5.2f32
-        aperture_start: 2.2f32
-        aperture_end: 2.8f32
+        focus_near: 5.8f32
+        focus_far: 7.2f32
+        aperture_start: 3.0f32
+        aperture_end: 3.4f32
     })
-    let _ = k_target
     tl
 }
 
-// --- Procedural PBR textures (L10, 6 MapSlot) -----------------------------
+// --- Texturas del set ------------------------------------------------------
 
-fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8], size: u32)
-    -> blood3d.resource.TextureId {
+fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8],
+                     w: u32, h: u32, srgb: bool) -> blood3d.resource.TextureId {
     let desc = blood3d.resource.TextureDesc {
-        width: size
-        height: size
-        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        width: w
+        height: h
+        format: if srgb { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
+            else { blood3d.resource.TextureFormat.Rgba8Unorm }
         usage: blood3d.resource.TextureUsage.SAMPLED
         mip_levels: 1u32
         samples: 1u32
@@ -193,25 +183,17 @@ fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8], size:
     id
 }
 
-/// Builds a 6-slot procedural PBR material (base, normal, ORM, emissive,
-/// occlusion, alpha) from `generate_pbr_set` and returns its MaterialId.
-fn procedural_material(
+/// Material PBR de set con albedo y oclusión procedurales, rugosidad fija y sin
+/// normal map: evita bandas especulares y manchas grandotes en geometría grande.
+fn set_material(
     mut world: World, kind: blood3d.loaders.textures.ProceduralKind,
     seed: u64, size: u32, tint: blood3d.material.Color,
-    metallic: f32, roughness: f32, emissive_gain: f32,
+    metallic: f32, roughness: f32,
 ) -> blood3d.material.MaterialId {
     let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
     blood3d.loaders.textures.generate_pbr_set(kind, size, seed, mut pbr)
-    let base_id = texture_from_rgba(mut world.textures, pbr.base_color.view_of(), size)
-    let nrm_id = texture_from_rgba(mut world.textures, pbr.normal.view_of(), size)
-    let orm_id = texture_from_rgba(mut world.textures, pbr.orm.view_of(), size)
-    let em = Vec.with_capacity<u8>(pbr.emissive.len())
-    let i = 0u64
-    while i < pbr.emissive.len() {
-        em.push((pbr.emissive[i].to_f32() * emissive_gain).to_u64().to_u8())
-        i += 1u64
-    }
-    let em_id = texture_from_rgba(mut world.textures, em.view_of(), size)
+    let base_id = texture_from_rgba(mut world.textures, pbr.base_color.view_of(),
+        size, size, true)
     let occ = Vec.with_capacity<u8>(pbr.orm.len())
     let i = 0u64
     while i < pbr.orm.len() {
@@ -219,107 +201,92 @@ fn procedural_material(
         else { occ.push(255u8) }
         i += 1u64
     }
-    let occ_id = texture_from_rgba(mut world.textures, occ.view_of(), size)
-    let alpha = Vec.with_capacity<u8>(pbr.base_color.len())
-    let i = 0u64
-    while i < pbr.base_color.len() {
-        alpha.push(255u8)
-        i += 1u64
-    }
-    let alpha_id = texture_from_rgba(mut world.textures, alpha.view_of(), size)
+    let occ_id = texture_from_rgba(mut world.textures, occ.view_of(), size, size, false)
     let maps = blood3d.material.Maps.new()
     let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.BaseColor, base_id)
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Normal, nrm_id)
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.RoughnessMetalness, orm_id)
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Emissive, em_id)
     let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Occlusion, occ_id)
-    let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Alpha, alpha_id)
-    let material = blood3d.material.Material {
+    blood3d.material.MaterialStore.insert(mut world.materials, blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr
         color: tint
         roughness
         metalness: metallic
         maps
         ..blood3d.material.Material {}
-    }
-    blood3d.material.MaterialStore.insert(mut world.materials, material)
+    })
 }
 
-// --- Skinning / morph runtime (L9) ----------------------------------------
+/// Fondo de estudio: gradiente vertical Azul noche -> carbón, sin bandas
+/// especulares ni ventanas, con un suave halo central.
+fn backdrop_material(mut world: World) -> blood3d.material.MaterialId {
+    let w = 64u32
+    let h = 128u32
+    let px = Vec.with_capacity<u8>(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u32
+    while y < h {
+        let v = (y.to_f32() + 0.5f32) / h.to_f32()
+        let x = 0u32
+        while x < w {
+            let u = (x.to_f32() + 0.5f32) / w.to_f32() * 2.0f32 - 1.0f32
+            let halo = std.f32.exp(-(u * u * 2.8f32 + (v - 0.42f32) * (v - 0.42f32) * 5.0f32))
+            let base_r = 0.035f32 + 0.035f32 * (1.0f32 - v) + 0.045f32 * halo
+            let base_g = 0.045f32 + 0.042f32 * (1.0f32 - v) + 0.050f32 * halo
+            let base_b = 0.065f32 + 0.055f32 * (1.0f32 - v) + 0.065f32 * halo
+            px.push((clamp01(base_r) * 255.0f32).to_u64().to_u8())
+            px.push((clamp01(base_g) * 255.0f32).to_u64().to_u8())
+            px.push((clamp01(base_b) * 255.0f32).to_u64().to_u8())
+            px.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let tid = texture_from_rgba(mut world.textures, px.view_of(), w, h, true)
+    let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
+        blood3d.material.MapSlot.BaseColor, tid)
+    blood3d.material.MaterialStore.insert(mut world.materials, blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr
+        cull: blood3d.material.Cull.None
+        color: col(1.0f32, 1.0f32, 1.0f32)
+        roughness: 0.95f32
+        metalness: 0.0f32
+        emissive: col(0.018f32, 0.022f32, 0.034f32)
+        maps
+        ..blood3d.material.Material {}
+    })
+}
 
-/// Imported glTF skin data and its sampled animation, owned by `World`.
-struct Guardian {
+// --- Skinning en tiempo de ejecución (L9) ---------------------------------
+
+/// Datos de piel y clip de un glTF skinado importado, propiedad de `World`.
+struct Skinned {
     ready: bool
     node: blood3d.scene.NodeId
     material: blood3d.material.MaterialId
     template: Vec<u8>
     indices: Vec<u32>
-    morph: Vec<f32>
     inverse_bind: Vec<math.Mat4>
     parents: Vec<u32>
     rest_translation: Vec<f32>
+    rest_rotation: Vec<f32>
     joint_count: u64
-    wick_vertex: u64
     clip: blood3d.animation.Clip
     channel_joint: Vec<u32>
 }
 
-/// Deterministic decoder for the 8-bit RGBA, filter-0 PNGs embedded in the
-/// showcase GLBs. `blood3d.loaders.gltf` keeps PNGs encoded as `ImageBytes`,
-/// while the CPU PBR sampler expects raw RGBA8 planes; decoding here lets the
-/// imported glTF PBR maps actually reach the rasterizer.
-fn decode_rgba_png(bytes: [u8]) -> Vec<u8> {
-    let empty = Vec.new<u8>()
-    if bytes.len() < 33u64 { return empty }
-    let mut_chunk = [0x89u8, 0x50u8, 0x4Eu8, 0x47u8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
-    let hi = 0u64
-    while hi < 8u64 {
-        if bytes[hi] != mut_chunk[hi] { return empty }
-        hi += 1u64
+fn Skinned.empty() -> Skinned {
+    Skinned {
+        ready: false
+        node: blood3d.scene.NODE_NONE
+        material: blood3d.material.MATERIAL_ID_NONE
+        template: Vec.new<u8>()
+        indices: Vec.new<u32>()
+        inverse_bind: Vec.new<math.Mat4>()
+        parents: Vec.new<u32>()
+        rest_translation: Vec.new<f32>()
+        rest_rotation: Vec.new<f32>()
+        joint_count: 0u64
+        clip: blood3d.animation.Clip { name: "", duration: 1.0f32, tracks: Vec.new() }
+        channel_joint: Vec.new<u32>()
     }
-    let w = 0u32
-    let h = 0u32
-    let idat = Vec.new<u8>()
-    let pos = 8u64
-    while pos + 12u64 <= bytes.len() {
-        let size = std.bytes.load_u32_be(bytes, pos).to_u64()
-        if pos + 12u64 + size > bytes.len() { return empty }
-        if size >= 8u64 && bytes[pos + 4u64] == 0x49u8 && bytes[pos + 5u64] == 0x48u8
-                && bytes[pos + 6u64] == 0x44u8 && bytes[pos + 7u64] == 0x52u8 {
-            w = std.bytes.load_u32_be(bytes, pos + 8u64)
-            h = std.bytes.load_u32_be(bytes, pos + 12u64)
-        }
-        if size >= 4u64 && bytes[pos + 4u64] == 0x49u8 && bytes[pos + 5u64] == 0x44u8
-                && bytes[pos + 6u64] == 0x41u8 && bytes[pos + 7u64] == 0x54u8 {
-            let k = 0u64
-            while k < size { idat.push(bytes[pos + 8u64 + k]); k += 1u64 }
-        }
-        if bytes[pos + 4u64] == 0x49u8 && bytes[pos + 5u64] == 0x45u8
-                && bytes[pos + 6u64] == 0x4Eu8 && bytes[pos + 7u64] == 0x44u8 {
-            break
-        }
-        pos += 12u64 + size
-    }
-    if w == 0u32 || h == 0u32 || w.to_u64() * h.to_u64() > 4_194_304u64 { return empty }
-    let stride = w.to_u64() * 4u64
-    let want = h.to_u64() * (stride + 1u64)
-    let opts = std.compress.deflate.Options {
-        max_out: want + 1024u64
-        max_blocks: 4096u64
-        size_hint: want
-    }
-    let raw: Vec<u8> = try { std.compress.deflate.inflate_zlib(idat.view_of(), opts)? }
-        catch { _ => return empty }
-    if raw.len() < want { return empty }
-    let out = Vec.with_capacity<u8>(h.to_u64() * stride)
-    let y = 0u64
-    while y < h.to_u64() {
-        let row = y * (stride + 1u64)
-        if raw[row] != 0u8 { return empty }
-        let x = 0u64
-        while x < stride { out.push(raw[row + 1u64 + x]); x += 1u64 }
-        y += 1u64
-    }
-    out
 }
 
 fn copy_bytes(v: [u8]) -> Vec<u8> {
@@ -336,25 +303,7 @@ fn copy_u32(v: [u32]) -> Vec<u32> {
     out
 }
 
-fn Guardian.empty() -> Guardian {
-    Guardian {
-        ready: false
-        node: blood3d.scene.NODE_NONE
-        material: blood3d.material.MATERIAL_ID_NONE
-        template: Vec.new<u8>()
-        indices: Vec.new<u32>()
-        morph: Vec.new<f32>()
-        inverse_bind: Vec.new<math.Mat4>()
-        parents: Vec.new<u32>()
-        rest_translation: Vec.new<f32>()
-        joint_count: 0u64
-        wick_vertex: 0u64
-        clip: blood3d.animation.Clip { name: "", duration: 1.0f32, tracks: Vec.new() }
-        channel_joint: Vec.new<u32>()
-    }
-}
-
-/// Canonical 96-byte interleaved layout of `blood3d.loaders.gltf.import_gltf`.
+/// Layout canónico de 96 B de `blood3d.loaders.gltf.import_gltf`.
 fn skin_vertex_layout() -> blood3d.geometry.VertexLayout
     fails { blood3d.geometry.GeometryError } {
     let l = blood3d.geometry.VertexLayout.new(96u32)
@@ -385,10 +334,10 @@ fn skin_vertex_layout() -> blood3d.geometry.VertexLayout
     l
 }
 
-/// Converts an imported glTF animation clip into L9 `Clip`/`Track` values and
-/// records which joint each channel drives (`u32.MAX` for morph weights).
-fn guardian_clip(src: view blood3d.loaders.gltf.AnimClipData,
-                 joints: [u32]) -> (blood3d.animation.Clip, Vec<u32>) {
+/// Convierte un clip importado en `Clip`/`Track` de L9 y registra el hueso
+/// asociado a cada canal (`u32.MAX` si no es un hueso).
+fn clip_of(src: view blood3d.loaders.gltf.AnimClipData,
+           joints: [u32]) -> (blood3d.animation.Clip, Vec<u32>) {
     let tracks = Vec.with_capacity<blood3d.animation.Track>(src.channels.len())
     let channel_joint = Vec.with_capacity<u32>(src.channels.len())
     let ci = 0u64
@@ -428,7 +377,7 @@ fn guardian_clip(src: view blood3d.loaders.gltf.AnimClipData,
     }, channel_joint)
 }
 
-// --- World ----------------------------------------------------------------
+// --- Mundo ----------------------------------------------------------------
 
 struct World {
     scene: blood3d.scene.Scene
@@ -436,16 +385,12 @@ struct World {
     materials: blood3d.material.MaterialStore
     textures: blood3d.resource.ResourceStore
     draws: blood3d.render.cpu.SceneDraws
-    lantern_root: blood3d.scene.NodeId
-    keeper_root: blood3d.scene.NodeId
-    gear_root: blood3d.scene.NodeId
-    dust_root: blood3d.scene.NodeId
-    guardian: Guardian
-    guardian_geo: blood3d.geometry.GeometryId
-    lamp_light: [f32; 3]
+    hero_root: blood3d.scene.NodeId
+    skinned: Skinned
+    skinned_geo: blood3d.geometry.GeometryId
 }
 
-/// Remaps one imported `TextureId` into the destination `ResourceStore`.
+/// Remapea un `TextureId` importado al `ResourceStore` del mundo.
 fn remap_texture(old: blood3d.resource.TextureId, old_idx: [u32],
                  new_ids: [blood3d.resource.TextureId]) -> blood3d.resource.TextureId {
     if old.is_none() { return blood3d.resource.TEXTURE_ID_NONE }
@@ -468,10 +413,10 @@ fn add_node(
     id
 }
 
-/// Copies every imported texture, geometry and material into the main world's
-/// stores (remapping arena handles) and attaches the primitives to `parent`.
-/// For the skinned guardian it also captures the base vertex bytes, inverse
-/// bind matrices, morph deltas and animation clip into `world.guardian`.
+/// Copia texturas (ya decodificadas a RGBA8 por `import_gltf`), materiales y
+/// geometrías al mundo principal y enlaza las primitivas bajo `parent`.
+/// Para el personaje skinado captura además la plantilla de vértices, matrices
+/// inverse-bind, rotaciones de reposo y el clip seleccionado.
 fn attach_gltf(
     mut world: World, parent: blood3d.scene.NodeId,
     imported: blood3d.loaders.gltf.ImportedScene, name: str,
@@ -480,7 +425,7 @@ fn attach_gltf(
     let root = blood3d.scene.Scene.add_group(mut world.scene, parent, name,
         blood3d.scene.NodeDesc { local: base })
         ?? return blood3d.scene.NODE_NONE
-    // 1. Remap imported textures into `world.textures`.
+    // 1. Texturas decodificadas a RGBA8 por el importador (PNG/JPEG/KTX2).
     let old_tex_idx = Vec.new<u32>()
     let new_tex_ids = Vec.new<blood3d.resource.TextureId>()
     let ti = 0u64
@@ -488,20 +433,16 @@ fn attach_gltf(
         let it = imported.imported_textures[ti]
         if imported.textures.texture(it.id) is .Some(src) {
             let desc = src.desc()
-            let png_bytes = imported.images[it.image.to_u64()].bytes.view_of()
-            let pixels = decode_rgba_png(png_bytes)
-            let plane = if pixels.len() == desc.width.to_u64() * desc.height.to_u64() * 4u64 {
-                pixels.view_of()
-            } else { png_bytes }
             let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
                 ?? return root
-            let _ = blood3d.resource.ResourceStore.write_texture(mut world.textures, dst, 0u64, plane)
+            let _ = blood3d.resource.ResourceStore.write_texture(
+                mut world.textures, dst, 0u64, src.bytes())
             old_tex_idx.push(it.id.h.index)
             new_tex_ids.push(dst)
         }
         ti += 1u64
     }
-    // 2. Remap imported materials (including all six map slots).
+    // 2. Materiales PBR con todos los mapas slots remapeados.
     let old_mat_idx = Vec.new<u32>()
     let new_mat_ids = Vec.new<blood3d.material.MaterialId>()
     let mi = 0u64
@@ -525,25 +466,37 @@ fn attach_gltf(
                 si += 1u64
             }
             let mat_base = src.to_owned()
-            let mat = blood3d.material.Material { maps, ..mat_base }
+            // glTF define emisivo como `emissiveFactor * emissiveTexture`, pero
+            // el rasterizador suma `mat.emissive + tex.emissive`. Con un mapa
+            // emisivo presente, el factor ya está en la textura: poner el factor
+            // a cero evita un blanco uniforme en DamagedHelmet (factor 1,1,1).
+            let em_factor = if !src.maps.get(blood3d.material.MapSlot.Emissive).is_none() {
+                col(0.0f32, 0.0f32, 0.0f32)
+            } else { mat_base.emissive }
+            let mat = blood3d.material.Material {
+                emissive: em_factor
+                maps
+                ..mat_base
+            }
             let dst = blood3d.material.MaterialStore.insert(mut world.materials, mat)
             old_mat_idx.push(mid.h.index)
             new_mat_ids.push(dst)
         }
         mi += 1u64
     }
-    // 3. Copy each primitive's geometry and bind the remapped material.
+    // 3. Geometrías y datos de piel.
     let pi = 0u64
     while pi < imported.primitives.len() {
         let p = imported.primitives[pi]
         let geo = match imported.geometries.get(p.geometry) {
             .Some(g) => {
                 let owned = g.to_owned()
-                if p.skinned && name == "keeper" {
-                    let sk = imported.skeletons[0]
+                if p.skinned && name == "fox" && imported.skeletons.len() > 0u64 {
+                    let sk = imported.skeletons[0u64]
                     let joints = sk.joints
                     let parents = Vec.with_capacity<u32>(joints.len())
                     let rest = Vec.with_capacity<f32>(joints.len() * 3u64)
+                    let restq = Vec.with_capacity<f32>(joints.len() * 4u64)
                     let ji = 0u64
                     while ji < joints.len() {
                         let node = imported.nodes[joints[ji].to_u64()]
@@ -561,43 +514,31 @@ fn attach_gltf(
                         rest.push(node.translation[0u64])
                         rest.push(node.translation[1u64])
                         rest.push(node.translation[2u64])
+                        restq.push(node.rotation[0u64])
+                        restq.push(node.rotation[1u64])
+                        restq.push(node.rotation[2u64])
+                        restq.push(node.rotation[3u64])
                         ji += 1u64
                     }
-                    let clip_res = guardian_clip(imported.clips[0], joints.view_of())
-                    let morph = if imported.morph_targets[pi].len() > 0u64 {
-                        imported.morph_targets[pi][0].positions.clone()
-                    } else { Vec.new<f32>() }
-                    // Wick vertex sits near the hand lamp joint rest position.
-                    let lamp_j = joints.len() - 1u64
-                    let lx = rest[lamp_j * 3u64]
-                    let ly = rest[lamp_j * 3u64 + 1u64]
-                    let lz = rest[lamp_j * 3u64 + 2u64]
-                    let vd = owned.vertices()
-                    let nv = owned.vertex_count().to_u64()
-                    let wick = 0u64
-                    let best = 1.0e9f32
-                    let vi = 0u64
-                    while vi < nv {
-                        let b = vi * 96u64
-                        let dx = std.f32.from_bits(std.bytes.load_u32_le(vd, b)) - lx
-                        let dy = std.f32.from_bits(std.bytes.load_u32_le(vd, b + 4u64)) - ly
-                        let dz = std.f32.from_bits(std.bytes.load_u32_le(vd, b + 8u64)) - lz
-                        let d2 = dx * dx + dy * dy + dz * dz
-                        if d2 < best { best = d2; wick = vi }
-                        vi += 1u64
+                    // Prefiere Walk, luego Run, luego el primer clip.
+                    let clip_idx = 0u64
+                    let ci = 0u64
+                    while ci < imported.clips.len() {
+                        if imported.clips[ci].name == "Walk" { clip_idx = ci; break }
+                        ci += 1u64
                     }
-                    world.guardian = Guardian {
+                    let clip_res = clip_of(imported.clips[clip_idx], joints.view_of())
+                    world.skinned = Skinned {
                         ready: true
                         node: blood3d.scene.NODE_NONE
                         material: blood3d.material.MATERIAL_ID_NONE
-                        template: copy_bytes(vd)
+                        template: copy_bytes(owned.vertices())
                         indices: copy_u32(owned.indices())
-                        morph
                         inverse_bind: sk.inverse_bind.clone()
                         parents: move parents
                         rest_translation: move rest
+                        rest_rotation: move restq
                         joint_count: joints.len()
-                        wick_vertex: wick
                         clip: clip_res.0
                         channel_joint: clip_res.1
                     }
@@ -620,27 +561,26 @@ fn attach_gltf(
             found
         }
         let node = blood3d.scene.Scene.add_mesh(mut world.scene, root, "part",
-            blood3d.scene.NodeDesc { local: trs(0.0f32, 0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32, math.Quat.IDENTITY) })
+            blood3d.scene.NodeDesc { local: trs(0.0f32, 0.0f32, 0.0f32,
+                1.0f32, 1.0f32, 1.0f32, math.Quat.IDENTITY) })
             ?? return root
         world.draws.bind(node, geo, mat)
-        if p.skinned && name == "keeper" {
-            world.guardian.node = node
-            world.guardian.material = mat
-            world.guardian_geo = geo
+        if p.skinned && name == "fox" {
+            world.skinned.node = node
+            world.skinned.material = mat
+            world.skinned_geo = geo
         }
         pi += 1u64
     }
     root
 }
 
-/// Samples the imported `KeeperWalk` clip, builds the L9 joint palette
-/// (`joint_palette` + `joint_palette_dq`), applies the morph target and dual-
-/// quaternion skinning via `render.cpu.deform.deform_batch_full` (which uses
-/// `deform_vertex_skin`), and rebinds the deformed geometry.
-fn deform_guardian(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryError } {
-    let g = world.guardian
-    if !g.ready { return 0u8 }
-    let vd = g.template
+/// Muestrea el clip `Walk`, construye la paleta de articulaciones (L9) y
+/// deforma la geometría con `deform_batch_full` → `deform_vertex_skin`.
+fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryError } {
+    let s = world.skinned
+    if !s.ready { return 0u8 }
+    let vd = s.template
     let nv = vd.len() / 96u64
     let base_pos = Vec.with_capacity<f32>(nv * 3u64)
     let base_nrm = Vec.with_capacity<f32>(nv * 3u64)
@@ -663,72 +603,65 @@ fn deform_guardian(mut world: World, t: f32) -> u8 fails { blood3d.geometry.Geom
         }
         vi += 1u64
     }
-    // Loop the imported 2.4 s clip deterministically from global time `t`.
-    let dur = g.clip.duration
+    let dur = s.clip.duration
     let clip_t = if dur > 0.0f32 { t - std.f32.floor(t / dur) * dur } else { 0.0f32 }
-    let samples = Vec.with_capacity<blood3d.animation.Sample>(g.clip.tracks.len())
-    let _ = blood3d.animation.pose_from_clip(g.clip, clip_t, .Linear, mut samples)
+    let samples = Vec.with_capacity<blood3d.animation.Sample>(s.clip.tracks.len())
+    let _ = blood3d.animation.pose_from_clip(s.clip, clip_t, .Linear, mut samples)
     let locals = [blood3d.animation.JointTrs.identity(); 64]
     let ji = 0u64
-    while ji < g.joint_count && ji < 64u64 {
+    while ji < s.joint_count && ji < 64u64 {
         locals[ji] = blood3d.animation.JointTrs {
-            translation: [g.rest_translation[ji * 3u64],
-                          g.rest_translation[ji * 3u64 + 1u64],
-                          g.rest_translation[ji * 3u64 + 2u64]]
-            rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+            translation: [s.rest_translation[ji * 3u64],
+                          s.rest_translation[ji * 3u64 + 1u64],
+                          s.rest_translation[ji * 3u64 + 2u64]]
+            rotation: [s.rest_rotation[ji * 4u64], s.rest_rotation[ji * 4u64 + 1u64],
+                       s.rest_rotation[ji * 4u64 + 2u64], s.rest_rotation[ji * 4u64 + 3u64]]
             scale: [1.0f32, 1.0f32, 1.0f32]
         }
         ji += 1u64
     }
-    let morph_w = Vec.with_capacity<f32>(1u64)
-    morph_w.push(0.0f32)
     let si = 0u64
     while si < samples.len() {
-        let s = samples[si]
-        if s.path == blood3d.animation.Path.Weights {
-            morph_w[0u64] = clamp01(s.value[0u64])
-        } else {
-            let j = g.channel_joint[si]
-            if j != u32.MAX && j.to_u64() < 64u64 {
-                let cur = locals[j.to_u64()]
-                let next = match s.path {
-                    .Rotation => blood3d.animation.JointTrs {
-                        rotation: [s.value[0u64], s.value[1u64], s.value[2u64], s.value[3u64]],
-                        ..cur
-                    }
-                    .Translation => blood3d.animation.JointTrs {
-                        translation: [s.value[0u64], s.value[1u64], s.value[2u64]],
-                        ..cur
-                    }
-                    .Scale => blood3d.animation.JointTrs {
-                        scale: [s.value[0u64], s.value[1u64], s.value[2u64]],
-                        ..cur
-                    }
-                    .Weights => cur
+        let smp = samples[si]
+        let j = s.channel_joint[si]
+        if j != u32.MAX && j.to_u64() < 64u64 {
+            let cur = locals[j.to_u64()]
+            locals[j.to_u64()] = match smp.path {
+                .Rotation => blood3d.animation.JointTrs {
+                    rotation: [smp.value[0u64], smp.value[1u64],
+                               smp.value[2u64], smp.value[3u64]]
+                    ..cur
                 }
-                locals[j.to_u64()] = next
+                .Translation => blood3d.animation.JointTrs {
+                    translation: [smp.value[0u64], smp.value[1u64], smp.value[2u64]]
+                    ..cur
+                }
+                .Scale => blood3d.animation.JointTrs {
+                    scale: [smp.value[0u64], smp.value[1u64], smp.value[2u64]]
+                    ..cur
+                }
+                .Weights => cur
             }
         }
         si += 1u64
     }
     let palette = [math.Mat4.IDENTITY; 64]
-    blood3d.animation.joint_palette(locals, g.inverse_bind.view_of(), g.parents.view_of(), mut palette)
-    let dq_palette = [blood3d.animation.identity_dq(); 64]
-    blood3d.animation.joint_palette_dq(locals, g.inverse_bind.view_of(), g.parents.view_of(), mut dq_palette)
+    blood3d.animation.joint_palette(locals, s.inverse_bind.view_of(),
+        s.parents.view_of(), mut palette)
     let scratch_pos = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let scratch_nrm = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let out_pos = Vec.filled<f32>(nv * 3u64, 0.0f32)
     let out_nrm = Vec.filled<f32>(nv * 3u64, 0.0f32)
+    let empty: [f32] = []
     blood3d.render.cpu.deform_batch_full(
-        base_pos.view_of(), base_nrm.view_of(), g.morph, [],
-        morph_w.view_of(), joints.view_of(), weights.view_of(),
-        palette, true,
+        base_pos.view_of(), base_nrm.view_of(), empty, empty,
+        empty, joints.view_of(), weights.view_of(),
+        palette, false,
         mut scratch_pos, mut scratch_nrm, mut out_pos, mut out_nrm)
 
-    // Build the deformed geometry preserving the canonical vertex attributes.
     let layout = skin_vertex_layout()?
     let deformed = blood3d.geometry.Geometry.new(move layout)
-    deformed.reserve(nv.to_u32(), g.indices.len().to_u32())
+    deformed.reserve(nv.to_u32(), s.indices.len().to_u32())
     let i = 0u64
     while i < nv {
         let b = i * 96u64
@@ -748,372 +681,256 @@ fn deform_guardian(mut world: World, t: f32) -> u8 fails { blood3d.geometry.Geom
         i += 1u64
     }
     let ii = 0u64
-    while ii < g.indices.len() {
-        blood3d.geometry.Geometry.push_index(mut deformed, g.indices[ii])?
+    while ii < s.indices.len() {
+        blood3d.geometry.Geometry.push_index(mut deformed, s.indices[ii])?
         ii += 1u64
     }
     blood3d.geometry.Geometry.set_topology(mut deformed, .Triangles)
     let gid = blood3d.geometry.GeometryStore.insert(mut world.geometries, deformed)
-    world.draws.bind(g.node, gid, g.material)
-    if !world.guardian_geo.is_none() {
-        let _ = blood3d.geometry.GeometryStore.release(mut world.geometries, world.guardian_geo)
+    world.draws.bind(s.node, gid, s.material)
+    if !world.skinned_geo.is_none() {
+        let _ = blood3d.geometry.GeometryStore.release(mut world.geometries, world.skinned_geo)
     }
-    world.guardian_geo = gid
-
-    // Hand-lamp light follows the deformed wick vertex via dual-quaternion
-    // skinning of the same joint palette.
-    let wb = g.wick_vertex * 96u64
-    let wp = math.Vec3.new(
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb)),
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 4u64)),
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 8u64)))
-    let wn = math.Vec3.new(
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 12u64)),
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 16u64)),
-        std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 20u64)))
-    let wj = [std.bytes.load_u16_le(vd, wb + 72u64), std.bytes.load_u16_le(vd, wb + 74u64),
-              std.bytes.load_u16_le(vd, wb + 76u64), std.bytes.load_u16_le(vd, wb + 78u64)]
-    let ww = [std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 80u64)),
-              std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 84u64)),
-              std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 88u64)),
-              std.f32.from_bits(std.bytes.load_u32_le(vd, wb + 92u64))]
-    let qs = [blood3d.animation.identity_dq(); 4]
-    let qi = 0u64
-    while qi < 4u64 {
-        let idx = wj[qi].to_u64()
-        if idx < 64u64 { qs[qi] = dq_palette[idx] }
-        qi += 1u64
-    }
-    let lamp = blood3d.animation.skin_vertex_dq_palette(
-        math.Vec3.add(wp, math.Vec3.new(0.0f32, morph_w[0u64] * 0.06f32, 0.01f32)),
-        wn, ww, qs).0
-    let yaw = 0.48f32 + 0.14f32 * std.f32.sin(t * 1.3f32)
-    let lx = lamp.x * 1.26f32
-    let ly = lamp.y * 1.26f32 + 0.04f32 + 0.02f32 * std.f32.abs(std.f32.sin(t * 2.6f32))
-    let lz = lamp.z * 1.26f32
-    world.lamp_light = [lx * std.f32.cos(yaw) + lz * std.f32.sin(yaw) - 2.55f32,
-                        ly,
-                        -lx * std.f32.sin(yaw) + lz * std.f32.cos(yaw) - 0.75f32]
+    world.skinned_geo = gid
     0u8
 }
 
-/// Builds the architectural shell + procedural materials.
-fn World.build_base(seed: u64) -> World {
-        let scene = blood3d.scene.Scene.new(1u32)
-        let root = blood3d.scene.Scene.root(scene)
-        let w = World {
-            scene
-            geometries: blood3d.geometry.GeometryStore.new()
-            materials: blood3d.material.MaterialStore.new()
-            textures: blood3d.resource.ResourceStore.new(
-                blood3d.resource.MemoryBudget.new(16_777_216u64))
-            draws: blood3d.render.cpu.SceneDraws.new()
-            lantern_root: blood3d.scene.NODE_NONE
-            keeper_root: blood3d.scene.NODE_NONE
-            gear_root: blood3d.scene.NODE_NONE
-            dust_root: blood3d.scene.NODE_NONE
-            guardian: Guardian.empty()
-            guardian_geo: blood3d.geometry.GEOMETRY_ID_NONE
-            lamp_light: [-1.2f32, 1.7f32, 0.0f32]
-        }
-        let stone = procedural_material(mut w,
-            blood3d.loaders.textures.ProceduralKind.Stone, seed + 1u64, 32u32,
-            col(0.30f32, 0.31f32, 0.34f32), 0.02f32, 0.88f32, 0.0f32)
-        let brick = procedural_material(mut w,
-            blood3d.loaders.textures.ProceduralKind.Brick, seed + 2u64, 32u32,
-            col(0.34f32, 0.24f32, 0.19f32), 0.0f32, 0.90f32, 0.0f32)
-        let wood = procedural_material(mut w,
-            blood3d.loaders.textures.ProceduralKind.Wood, seed + 3u64, 32u32,
-            col(0.27f32, 0.16f32, 0.09f32), 0.0f32, 0.74f32, 0.0f32)
-        let brass = procedural_material(mut w,
-            blood3d.loaders.textures.ProceduralKind.BrushedMetal, seed + 4u64, 32u32,
-            col(0.70f32, 0.48f32, 0.18f32), 0.88f32, 0.30f32, 0.0f32)
-        let iron = procedural_material(mut w,
-            blood3d.loaders.textures.ProceduralKind.Rust, seed + 5u64, 32u32,
-            col(0.14f32, 0.15f32, 0.18f32), 0.72f32, 0.58f32, 0.0f32)
-        let glow = blood3d.material.MaterialStore.insert(mut w.materials,
-            blood3d.material.Material {
-                color: col(1.0f32, 0.66f32, 0.26f32)
-                roughness: 0.3f32
-                metalness: 0.0f32
-                emissive: col(5.0f32, 2.4f32, 0.65f32)
-                ..blood3d.material.Material {}
-            })
-        let moon = blood3d.material.MaterialStore.insert(mut w.materials,
-            blood3d.material.Material {
-                color: col(0.18f32, 0.35f32, 0.65f32)
-                roughness: 0.2f32
-                metalness: 0.0f32
-                emissive: col(0.12f32, 0.28f32, 0.70f32)
-                ..blood3d.material.Material {}
-            })
-        let g_box = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-            blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
-        let g_plane = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-            blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32))
-        let g_sphere = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-            blood3d.geometry.sphere(1.0f32, 10u32, 6u32))
-        let g_cyl = blood3d.geometry.GeometryStore.insert(mut w.geometries,
-            blood3d.geometry.cylinder(1.0f32, 1.0f32, 1.0f32, 12u32, 1u32, false))
+// --- Set de estudio --------------------------------------------------------
 
-        let _ = add_node(mut w, root, "floor", g_box, stone,
-            trs(0.0f32, -0.12f32, -0.4f32, 11.2f32, 0.24f32, 9.2f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "back_wall", g_box, brick,
-            trs(0.0f32, 4.8f32, -4.6f32, 10.8f32, 9.6f32, 0.35f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "left_wall", g_box, stone,
-            trs(-5.3f32, 4.8f32, -0.4f32, 0.35f32, 9.6f32, 8.8f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "right_wall", g_box, stone,
-            trs(5.3f32, 4.8f32, -0.4f32, 0.35f32, 9.6f32, 8.8f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "ceiling", g_box, wood,
-            trs(0.0f32, 9.5f32, -0.4f32, 11.0f32, 0.3f32, 9.0f32, math.Quat.IDENTITY))
-        // Ceiling rafters catch the warm rim light.
-        let b = 0u32
-        while b < 4u32 {
-            let bz = -3.4f32 + b.to_f32() * 2.2f32
-            let _ = add_node(mut w, root, "rafter", g_box, wood,
-                trs(0.0f32, 9.05f32, bz, 10.6f32, 0.38f32, 0.34f32, math.Quat.IDENTITY))
-            b += 1u32
-        }
-        // Workbench and its four iron legs.
-        let _ = add_node(mut w, root, "bench_top", g_box, iron,
-            trs(0.0f32, 1.15f32, 0.0f32, 3.6f32, 0.22f32, 2.0f32, math.Quat.IDENTITY))
-        let legs: [[f32; 2]; 4] = [[-1.55f32, -0.8f32], [1.55f32, -0.8f32],
-                                   [-1.55f32, 0.8f32], [1.55f32, 0.8f32]]
-        let i = 0u64
-        while i < 4u64 {
-            let p = legs[i]
-            let _ = add_node(mut w, root, "bench_leg", g_box, iron,
-                trs(p[0u64], 0.55f32, p[1u64], 0.16f32, 1.1f32, 0.16f32, math.Quat.IDENTITY))
-            i += 1u64
-        }
-        // Stone pilasters and cornice give the back wall real depth and shadows.
-        let pi = 0u32
-        while pi < 4u32 {
-            let px = -4.15f32 + pi.to_f32() * 2.77f32
-            let _ = add_node(mut w, root, "pilaster", g_box, stone,
-                trs(px, 4.7f32, -4.32f32, 0.42f32, 9.0f32, 0.36f32, math.Quat.IDENTITY))
-            pi += 1u32
-        }
-        let _ = add_node(mut w, root, "cornice", g_box, stone,
-            trs(0.0f32, 7.9f32, -4.20f32, 10.6f32, 0.34f32, 0.55f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "alcove_top", g_box, brass,
-            trs(0.0f32, 5.3f32, -4.14f32, 2.6f32, 0.14f32, 0.16f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "alcove_left", g_box, brass,
-            trs(-1.25f32, 3.9f32, -4.14f32, 0.14f32, 2.9f32, 0.16f32, math.Quat.IDENTITY))
-        let _ = add_node(mut w, root, "alcove_right", g_box, brass,
-            trs(1.25f32, 3.9f32, -4.14f32, 0.14f32, 2.9f32, 0.16f32, math.Quat.IDENTITY))
-        // Two tall moonlit windows framing the central lantern.
-        let wi = 0u32
-        while wi < 2u32 {
-            let wx = if wi == 0u32 { -2.85f32 } else { 2.85f32 }
-            let _ = add_node(mut w, root, "window_pane", g_plane, moon,
-                trs(wx, 5.5f32, -4.36f32, 1.8f32, 4.2f32, 1.0f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "window_sill", g_box, stone,
-                trs(wx, 3.36f32, -4.22f32, 2.2f32, 0.24f32, 0.45f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "window_mullion", g_box, brass,
-                trs(wx, 5.5f32, -4.22f32, 0.10f32, 4.2f32, 0.12f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "window_cross", g_box, brass,
-                trs(wx, 5.3f32, -4.22f32, 1.95f32, 0.10f32, 0.12f32, math.Quat.IDENTITY))
-            wi += 1u32
-        }
-        // Side shelves, brass instruments and gear wheels.
-        let s = 0u32
-        while s < 3u32 {
-            let sy = 2.2f32 + s.to_f32() * 1.55f32
-            let _ = add_node(mut w, root, "shelf", g_box, wood,
-                trs(-4.55f32, sy, -1.6f32, 1.2f32, 0.12f32, 3.6f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "shelf", g_box, wood,
-                trs(4.55f32, sy, -1.6f32, 1.2f32, 0.12f32, 3.6f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "instrument", g_cyl, brass,
-                trs(-4.5f32, sy + 0.32f32, -1.1f32 - s.to_f32() * 0.8f32,
-                    0.22f32, 0.55f32, 0.22f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "instrument", g_sphere, iron,
-                trs(4.5f32, sy + 0.25f32, -1.2f32 - s.to_f32() * 0.8f32,
-                    0.24f32, 0.24f32, 0.24f32, math.Quat.IDENTITY))
-            s += 1u32
-        }
-        // Hanging brass chains and wall sconces add parallax for the 30 s crane/orbit.
-        let c = 0u32
-        while c < 4u32 {
-            let cx = -3.2f32 + c.to_f32() * 2.13f32
-            let _ = add_node(mut w, root, "chain", g_cyl, brass,
-                trs(cx, 7.6f32, -2.9f32, 0.03f32, 2.8f32, 0.03f32, math.Quat.IDENTITY))
-            let _ = add_node(mut w, root, "sconce", g_sphere, glow,
-                trs(cx, 6.1f32, -2.9f32, 0.09f32, 0.14f32, 0.09f32, math.Quat.IDENTITY))
-            c += 1u32
-        }
-        // Spinning gear beside the lantern (animated in `shoot`).
-        w.gear_root = add_node(mut w, root, "gear", g_box, brass,
-            trs(1.45f32, 2.25f32, 0.35f32, 0.95f32, 0.18f32, 0.16f32,
-                math.Quat.IDENTITY))
-        // Warm amber lantern flame core (the glTF lantern surrounds it).
-        let _ = add_node(mut w, root, "flame_core", g_sphere, glow,
-            trs(0.0f32, 2.45f32, 0.0f32, 0.22f32, 0.30f32, 0.22f32, math.Quat.IDENTITY))
-        // Halo & dust motes: deterministic drifting points of warm light.
-        w.dust_root = blood3d.scene.Scene.add_group(mut w.scene, root, "dust",
-            blood3d.scene.NodeDesc {})
-            ?? return w
-        let d = 0u32
-        while d < 20u32 {
-            let a = d.to_f32() * 2.3999632f32
-            let rad = 0.8f32 + (d % 5u32).to_f32() * 0.42f32
-            let dy = 1.4f32 + (d % 7u32).to_f32() * 0.62f32
-            let _ = add_node(mut w, w.dust_root, "mote", g_sphere, glow,
-                trs(rad * std.f32.cos(a), dy, rad * std.f32.sin(a),
-                    0.018f32, 0.018f32, 0.018f32, math.Quat.IDENTITY))
-            d += 1u32
-        }
-        w
+fn World.build_base(seed: u64) -> World {
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let w = World {
+        scene
+        geometries: blood3d.geometry.GeometryStore.new()
+        materials: blood3d.material.MaterialStore.new()
+        textures: blood3d.resource.ResourceStore.new(
+            blood3d.resource.MemoryBudget.new(268_435_456u64))
+        draws: blood3d.render.cpu.SceneDraws.new()
+        hero_root: blood3d.scene.NODE_NONE
+        skinned: Skinned.empty()
+        skinned_geo: blood3d.geometry.GEOMETRY_ID_NONE
+    }
+    let floor_mat = set_material(mut w,
+        blood3d.loaders.textures.ProceduralKind.Marble, seed + 1u64, 512u32,
+        col(0.038f32, 0.043f32, 0.053f32), 0.02f32, 0.88f32)
+    // Pedestal de piedra pulida limpia, sin bandas ni normal map periódica.
+    let plinth_mat = blood3d.material.MaterialStore.insert(mut w.materials,
+        blood3d.material.Material {
+            kind: blood3d.material.MaterialKind.Pbr
+            cull: blood3d.material.Cull.None
+            color: col(0.085f32, 0.095f32, 0.115f32)
+            roughness: 0.46f32
+            metalness: 0.42f32
+            ..blood3d.material.Material {}
+        })
+    let trim_mat = blood3d.material.MaterialStore.insert(mut w.materials,
+        blood3d.material.Material {
+            kind: blood3d.material.MaterialKind.Pbr
+            cull: blood3d.material.Cull.None
+            color: col(0.52f32, 0.38f32, 0.20f32)
+            roughness: 0.28f32
+            metalness: 0.85f32
+            ..blood3d.material.Material {}
+        })
+    let ember_mat = blood3d.material.MaterialStore.insert(mut w.materials,
+        blood3d.material.Material {
+            kind: blood3d.material.MaterialKind.Pbr
+            color: col(0.25f32, 0.09f32, 0.02f32)
+            roughness: 0.35f32
+            metalness: 0.0f32
+            emissive: col(1.8f32, 0.62f32, 0.14f32)
+            ..blood3d.material.Material {}
+        })
+    let backdrop_mat = backdrop_material(mut w)
+    let g_box = blood3d.geometry.GeometryStore.insert(mut w.geometries,
+        blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
+    let g_plane = blood3d.geometry.GeometryStore.insert(mut w.geometries,
+        blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32))
+    let g_cyl = blood3d.geometry.GeometryStore.insert(mut w.geometries,
+        blood3d.geometry.cylinder(1.0f32, 1.0f32, 1.0f32, 48u32, 1u32, true))
+    let g_sphere = blood3d.geometry.GeometryStore.insert(mut w.geometries,
+        blood3d.geometry.sphere(1.0f32, 24u32, 14u32))
+
+    // Suelo oscuro de estudio con parte superior exactamente en y = 0.
+    let _ = add_node(mut w, root, "floor", g_box, floor_mat,
+        trs(0.0f32, -0.10f32, -1.0f32, 22.0f32, 0.20f32, 20.0f32, math.Quat.IDENTITY))
+    // Fondo limpio con gradiente y halo suave, sin bordes visibles.
+    let _ = add_node(mut w, root, "backdrop", g_plane, backdrop_mat,
+        trs(0.0f32, 4.2f32, -8.0f32, 26.0f32, 12.0f32, 1.0f32,
+            math.Quat.IDENTITY))
+    // Pedestal de tres piezas, en contacto firme con el suelo y el casco.
+    let _ = add_node(mut w, root, "plinth_base", g_cyl, plinth_mat,
+        trs(0.0f32, 0.06f32, 0.0f32, 0.88f32, 0.12f32, 0.88f32, math.Quat.IDENTITY))
+    let _ = add_node(mut w, root, "plinth_trim", g_cyl, trim_mat,
+        trs(0.0f32, 0.135f32, 0.0f32, 0.90f32, 0.03f32, 0.90f32, math.Quat.IDENTITY))
+    let _ = add_node(mut w, root, "plinth_shaft", g_cyl, plinth_mat,
+        trs(0.0f32, 0.44f32, 0.0f32, 0.58f32, 0.60f32, 0.58f32, math.Quat.IDENTITY))
+    let _ = add_node(mut w, root, "plinth_top", g_cyl, plinth_mat,
+        trs(0.0f32, 0.79f32, 0.0f32, 0.72f32, 0.10f32, 0.72f32, math.Quat.IDENTITY))
+    // Pequeña luz práctica de atmósfera sobre un zócalo lateral, sin halos
+    // borrosos ni partículas gigantes.
+    let _ = add_node(mut w, root, "ember_plinth", g_cyl, plinth_mat,
+        trs(-2.10f32, 0.20f32, -1.45f32, 0.24f32, 0.40f32, 0.24f32, math.Quat.IDENTITY))
+    let _ = add_node(mut w, root, "ember_core", g_sphere, ember_mat,
+        trs(-2.10f32, 0.48f32, -1.45f32, 0.075f32, 0.095f32, 0.075f32, math.Quat.IDENTITY))
+    w
 }
 
-/// Environment map (L3): studio IBL with warm floor bounce and cool sky.
-fn showcase_env() -> blood3d.render.cpu.EnvironmentMapView {
-    let cube = blood3d.render.cpu.CubeTexture.room(
-        16u32, [0.025f32, 0.05f32, 0.11f32], [0.10f32, 0.055f32, 0.025f32])
+/// IBL real desde el HDRI de estudio: RGBE -> cubemap -> SH9 + prefiltrado GGX.
+fn showcase_env(hdr_bytes: [u8]) -> blood3d.render.cpu.EnvironmentMapView {
+    let hdr: Option<blood3d.loaders.textures.HdrImage> =
+        if hdr_bytes.len() > 0u64 {
+            let r: Result<blood3d.loaders.textures.HdrImage, blood3d.loaders.textures.TextureError> =
+                try { .Ok(blood3d.loaders.textures.decode_rgbe_hdr(hdr_bytes)?) }
+                catch { e => .Err(e) }
+            match r { .Ok(img) => .Some(img), .Err(_) => .None }
+        } else { .None }
+    let cube = match hdr {
+        .Some(img) => {
+            // Atenúa el HDRI fotográfico al rango del set de estudio.
+            let gain = 0.075f32
+            let scaled = img.pixels.clone()
+            let i = 0u64
+            while i < scaled.len() {
+                scaled[i] *= gain
+                i += 1u64
+            }
+            blood3d.render.cpu.equirect_to_cube(scaled.view_of(), img.width, img.height, 32u32)
+        }
+        .None => blood3d.render.cpu.CubeTexture.room(
+            16u32, [0.06f32, 0.09f32, 0.14f32], [0.025f32, 0.028f32, 0.035f32])
+    }
+    let sh = blood3d.render.cpu.cube_to_sh9(cube)
     let mips = blood3d.render.cpu.prefilter_ggx_cube(cube, 3u32, 16u32)
     let lut = blood3d.render.cpu.ggx_brdf_lut(16u32, 16u32)
-    blood3d.render.cpu.EnvironmentMapView.from_ibl(
-        blood3d.render.cpu.cube_to_sh9(cube),
+    blood3d.render.cpu.EnvironmentMapView.from_ibl(sh,
         blood3d.render.cpu.CubeMipChain { mips: move mips }, move lut)
 }
 
 fn showcase_shadow() -> blood3d.render.cpu.ShadowMap {
     let lvp = blood3d.render.cpu.shadow_light_view_proj(
-        [0.35f32, 0.85f32, 0.45f32], [0.0f32, 2.0f32, 0.0f32],
-        6.0f32, 0.2f32, 20.0f32)
+        [0.55f32, 0.72f32, 0.42f32], [0.0f32, 1.10f32, 0.0f32],
+        5.2f32, 0.3f32, 18.0f32)
     blood3d.render.cpu.ShadowMap.new(1024u32, 1024u32, lvp)
 }
 
-fn showcase_lighting(t: f32, fade: f32, lamp: [f32; 3]) -> blood3d.render.LightingV2 {
+/// Tres puntos + luz práctica: key cálido con sombra, fill frío, rim y
+/// resplandor local de la brasa; sin sobreexposición ni luces redundantes.
+fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
     let lighting = blood3d.render.LightingV2.new()
-    let pulse = 0.92f32 + 0.08f32 * std.f32.sin(t * 2.2f32)
-    let key = blood3d.render.LightV2.point(
-        [0.0f32, 2.45f32, 0.0f32], [1.0f32, 0.68f32, 0.32f32],
-        19.0f32 * pulse * fade, 12.0f32)
-    let key_shadow = blood3d.render.LightV2 { casts_shadow: true, shadow_index: 0u32, ..key }
-    let sweep = 0.45f32 * std.f32.sin(t * 0.78f32)
-    let beam = blood3d.render.LightV2 {
-        kind: .Spot
-        position: [0.0f32, 2.6f32, 0.0f32]
-        direction: [std.f32.sin(sweep), -0.28f32, std.f32.cos(sweep)]
-        color: [1.0f32, 0.72f32, 0.36f32]
-        intensity: 9.0f32 * fade
-        range: 18.0f32
-        inner_angle: 0.32f32
-        outer_angle: 0.72f32
-        casts_shadow: false
+    let pulse = 0.96f32 + 0.04f32 * std.f32.sin(t * 1.9f32)
+    let key = blood3d.render.LightV2 {
+        casts_shadow: true
         shadow_index: 0u32
+        ..blood3d.render.LightV2.directional(
+            [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.87f32, 0.74f32],
+            1.45f32 * pulse * fade)
     }
-    let moon = blood3d.render.LightV2.directional(
-        [-0.22f32, -0.48f32, -0.85f32], [0.38f32, 0.62f32, 1.0f32],
-        1.10f32 * fade)
-    let rim = blood3d.render.LightV2.point(
-        [0.0f32, 6.2f32, -3.6f32], [0.32f32, 0.62f32, 1.0f32],
-        4.5f32 * fade, 11.0f32)
-    let bench_fill = blood3d.render.LightV2.point(
-        [-2.8f32, 2.4f32, 2.0f32], [1.0f32, 0.58f32, 0.28f32],
-        3.5f32 * fade, 8.0f32)
-    let wall_glow = blood3d.render.LightV2.point(
-        [0.0f32, 4.0f32, -3.4f32], [1.0f32, 0.58f32, 0.24f32],
-        4.0f32 * fade, 7.5f32)
-    let hand_lamp = blood3d.render.LightV2.point(
-        lamp, [1.0f32, 0.62f32, 0.22f32], 3.2f32 * fade, 5.5f32)
-    let floor_bounce = blood3d.render.LightV2.point(
-        [1.8f32, 0.45f32, 1.6f32], [0.42f32, 0.52f32, 0.84f32],
-        1.8f32 * fade, 6.5f32)
-    // Keeper key and rim keep the animated character legible without blowing out the lantern.
-    let keeper_key = blood3d.render.LightV2.point(
-        [-3.5f32, 2.7f32, 2.2f32], [1.0f32, 0.80f32, 0.58f32],
-        5.0f32 * fade, 9.0f32)
-    let keeper_rim = blood3d.render.LightV2.point(
-        [-3.6f32, 3.2f32, -2.1f32], [0.42f32, 0.66f32, 1.0f32],
-        3.0f32 * fade, 8.0f32)
-    let _ = blood3d.render.LightingV2.add(mut lighting, key_shadow)
-    let _ = blood3d.render.LightingV2.add(mut lighting, beam)
-    let _ = blood3d.render.LightingV2.add(mut lighting, moon)
+    let fill = blood3d.render.LightV2.directional(
+        [0.62f32, -0.36f32, -0.70f32], [0.58f32, 0.72f32, 1.0f32],
+        0.38f32 * fade)
+    let rim = blood3d.render.LightV2.directional(
+        [-0.18f32, -0.42f32, 0.89f32], [0.72f32, 0.84f32, 1.0f32],
+        0.85f32 * fade)
+    let practical = blood3d.render.LightV2.point(
+        [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.56f32, 0.22f32],
+        2.4f32 * pulse * fade, 4.8f32)
+    let _ = blood3d.render.LightingV2.add(mut lighting, key)
+    let _ = blood3d.render.LightingV2.add(mut lighting, fill)
     let _ = blood3d.render.LightingV2.add(mut lighting, rim)
-    let _ = blood3d.render.LightingV2.add(mut lighting, bench_fill)
-    let _ = blood3d.render.LightingV2.add(mut lighting, wall_glow)
-    let _ = blood3d.render.LightingV2.add(mut lighting, hand_lamp)
-    let _ = blood3d.render.LightingV2.add(mut lighting, floor_bounce)
-    let _ = blood3d.render.LightingV2.add(mut lighting, keeper_key)
-    let _ = blood3d.render.LightingV2.add(mut lighting, keeper_rim)
-    lighting.ambient = [0.008f32 * fade, 0.012f32 * fade, 0.024f32 * fade]
+    let _ = blood3d.render.LightingV2.add(mut lighting, practical)
+    lighting.ambient = [0.010f32 * fade, 0.013f32 * fade, 0.020f32 * fade]
     lighting
 }
 
-/// One deterministic frame of the showcase, called by `blood3d.video.run_v2`.
+/// Un fotograma determinista del escaparate, invocado por `run_v2`.
 fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
     let w = ctx.fb.width()
     let h = ctx.fb.height()
-    let fade = (0.10f32 + 0.90f32 * ramp(0.0f32, 0.85f32, t))
-        * (1.0f32 - 0.92f32 * ramp(28.6f32, 30.0f32, t))
+    let fade = (0.30f32 + 0.70f32 * ramp(0.0f32, 0.55f32, t))
+        * (1.0f32 - 0.65f32 * ramp(29.1f32, 30.0f32, t))
     let world = World.build_base(ctx.v2.seed)
 
-    // L5 glTF importer through the v2 asset table: the Fresnel lantern and the
-    // 14-joint skinned guardian are real imported glTF primitives with PBR maps.
-    if ctx.asset("assets/fresnel_lantern.glb") is .Some(lantern_bytes) {
-        let opts = blood3d.loaders.gltf.ImportOptions.default()
+    // Héroe PBR: DamagedHelmet.glb (rotación +90 X del nodo glTF, giro lento Y).
+    if ctx.asset("assets/DamagedHelmet.glb") is .Some(helmet_bytes) {
+        let opts = blood3d.loaders.gltf.ImportOptions {
+            texture_budget_bytes: 268_435_456u64
+            ..blood3d.loaders.gltf.ImportOptions.default()
+        }
         let imp = blood3d.loaders.gltf.import_gltf(
-            lantern_bytes, opts,
+            helmet_bytes, opts,
             blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 11u8
-        world.lantern_root = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
-            imp, "lantern", trs(0.0f32, 1.27f32, 0.0f32, 0.92f32, 0.92f32, 0.92f32,
-                math.Quat.from_rotation_y(t * 0.42f32)))
+        // El nodo glTF del casco gira +90 X para pasar de Z-up a Y-up; encima
+        // aplicamos un giro lento en Y para lucir el frente y los detalles PBR.
+        let q_gltf = math.Quat.from_xyzw(0.7071068f32, 0.0f32, 0.0f32, 0.7071068f32)
+        let q_spin = math.Quat.mul(
+            math.Quat.from_rotation_y(-1.25f32 + t * 0.085f32), q_gltf)
+        world.hero_root = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
+            imp, "helmet", trs(0.0f32, 1.49f32, 0.0f32,
+                0.72f32, 0.72f32, 0.72f32, q_spin))
     }
-    if ctx.asset("assets/keeper.glb") is .Some(keeper_bytes) {
+    // Personaje animado: Fox.glb en arco alrededor del pedestal.
+    if ctx.asset("assets/Fox.glb") is .Some(fox_bytes) {
         let opts = blood3d.loaders.gltf.ImportOptions.default()
         let imp = blood3d.loaders.gltf.import_gltf(
-            keeper_bytes, opts,
+            fox_bytes, opts,
             blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 12u8
-        world.keeper_root = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
-            imp, "keeper", trs(-2.55f32, 0.04f32 + 0.02f32 * std.f32.abs(std.f32.sin(t * 2.6f32)),
-                -0.75f32, 1.26f32, 1.26f32, 1.26f32,
-                math.Quat.from_rotation_y(0.48f32 + 0.14f32 * std.f32.sin(t * 1.3f32))))
-        let rc = try { deform_guardian(mut world, t)? } catch { _ => return 13u8 }
+        let arc = (t - 13.5f32) * 0.115f32
+        let radius = 2.15f32
+        let fx = radius * std.f32.sin(arc)
+        let fz = radius * std.f32.cos(arc)
+        let yaw = arc + 1.5707963f32 + 0.06f32 * std.f32.sin(t * 0.9f32)
+        let _ = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
+            imp, "fox", trs(fx, 0.004f32, fz,
+                0.0125f32, 0.0125f32, 0.0125f32,
+                math.Quat.from_rotation_y(yaw)))
+        let rc = try { deform_fox(mut world, t)? } catch { _ => return 13u8 }
         let _ = rc
     }
 
-    // L9 camera timeline sampled from five continuous keyframed shots.
     let tl = camera_timeline()
     blood3d.animation.CameraTimeline.advance(mut tl, t)
     let bases = Vec.new<blood3d.animation.CameraRig>()
     let pose = blood3d.animation.CameraPose.default()
     let _ = blood3d.animation.evaluate_timeline(tl, bases.view_of(), mut pose)
-    let sway = 0.030f32 * std.f32.sin(t * 1.7f32)
     let camera = blood3d.render.cpu.SceneCamera.perspective(
-        pose.fov_y, w.to_f32() / h.to_f32(), 0.1f32, 60.0f32,
-        [pose.eye.x + sway, pose.eye.y + 0.02f32 * std.f32.sin(t * 2.3f32), pose.eye.z],
+        pose.fov_y, w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
+        [pose.eye.x, pose.eye.y + 0.015f32 * std.f32.sin(t * 1.4f32), pose.eye.z],
         [pose.target.x, pose.target.y, pose.target.z])
-
-    // Animate the gear and dust motes (deterministic pure functions of t).
-    let _ = blood3d.scene.Scene.set_local(mut world.scene, world.gear_root,
-        trs(1.45f32, 2.25f32, 0.35f32, 0.95f32, 0.18f32, 0.16f32,
-            math.Quat.from_rotation_z(-t * 0.85f32)))
-    let _ = blood3d.scene.Scene.set_local(mut world.scene, world.dust_root,
-        trs(0.0f32, 0.10f32 * std.f32.sin(t * 0.7f32), 0.0f32,
-            1.0f32, 1.0f32, 1.0f32, math.Quat.from_rotation_y(t * 0.14f32)))
     let _ = blood3d.scene.Scene.update_world(mut world.scene)
 
-    let list = blood3d.render.RenderList.new(96u64)
+    let list = blood3d.render.RenderList.new(32u64)
     let _ = blood3d.render.cpu.build_scene_list(mut list, world.scene, world.draws,
         world.geometries, world.materials, camera,
         blood3d.render.cpu.ListOptions {})
 
+    // Un único ACES en este paso: `film.json` usa post `neutral`, así que
+    // run_v2 solo copia el resultado sin volver a aplicar tone mapping.
     let options = blood3d.render.RenderOptionsV2 {
         quality: .Final
         backend: 0u32
-        max_lights: 10u32
-        shadow_cascades: 2u32
+        max_lights: 6u32
+        shadow_cascades: 1u32
         ssaa: 1u32
         samples_spp: 1u32
-        // `run_v2` owns the cinematic post stack and final color pipeline;
-        // render ACES to linear display here to avoid double grading.
-        post: blood3d.render.PostSettings.off()
+        post: blood3d.render.PostSettings {
+            bloom: true
+            bloom_strength: 0.14f32
+            dof: false
+            motion_blur: false
+            ssao: true
+            ssr: false
+            taa: false
+            fxaa: true
+            chromatic_aberration: 0.0f32
+            vignette: 0.22f32
+            grain: 0.008f32
+        }
         color: blood3d.render.ColorPipeline {
-            exposure: 0.58f32 * fade
+            exposure: 1.05f32 * fade
             white_balance: [1.0f32, 1.0f32, 1.0f32]
-            tonemap: .Linear
+            tonemap: .Aces
             srgb_output: false
             dither: false
         }
@@ -1121,13 +938,12 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
     let target = blood3d.render.FrameTarget.new(w, h, .Rgba8)
     let scratch = blood3d.render.cpu.RenderV2Scratch.new(target)
         ?? return 5u8
-    let scratch = scratch
-    let lighting = showcase_lighting(t, fade, world.lamp_light)
-    let env = showcase_env()
+    let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr")
+        ?? [0u8])
     let shadow = showcase_shadow()
     let _ = blood3d.render.cpu.render_scene_v2_with_scratch(
         mut ctx.fb, list, world.scene, world.geometries,
-        world.materials, world.textures, camera, lighting,
+        world.materials, world.textures, camera, showcase_lighting(t, fade),
         options, .Some(env), .Some(shadow), mut scratch,
         blood3d.render.FrameStatsV2.new())
     0u8

@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | core, math, std.json |
 | Entry | — |
-| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.loaders.textures, math |
+| Deps | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.loaders.textures, image, math |
 | Test deps | — |
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

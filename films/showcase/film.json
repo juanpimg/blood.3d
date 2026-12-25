@@ -1,5 +1,5 @@
 {
-  "title": "El taller del faro · luz, materia y tiempo",
+  "title": "Materia y luz · escaparate PBR de blood.3d",
   "width": 1080,
   "height": 1920,
   "fps": 30,
@@ -13,46 +13,47 @@
   ],
   "poster_time_s": 14.0,
   "assets": [
-    "assets/fresnel_lantern.glb",
-    "assets/keeper.glb",
+    "assets/DamagedHelmet.glb",
+    "assets/Fox.glb",
+    "assets/studio_small_09_1k.hdr",
     "assets/workshop_theme.wav"
   ],
   "seed": 20261225,
   "quality": "final",
   "backend": "cpu_raster",
-  "post": "cinematic",
+  "post": "neutral",
   "samples_spp": 1,
   "environment": "studio",
   "overlays": [
     {
       "kind": "text",
-      "text": "EL TALLER DEL FARO",
+      "text": "MATERIA Y LUZ",
       "start_s": 0.6,
       "end_s": 4.6,
-      "x": 150,
-      "y": 1580,
-      "scale": 4.2,
-      "color": [1.0, 0.92, 0.76, 1.0]
+      "x": 270,
+      "y": 1560,
+      "scale": 4.0,
+      "color": [1.0, 0.93, 0.82, 1.0]
     },
     {
       "kind": "text",
-      "text": "blood.3d - luz, materia y tiempo",
+      "text": "blood.3d - glTF 2.0 PBR + HDRI",
       "start_s": 1.2,
       "end_s": 4.6,
-      "x": 286,
-      "y": 1685,
-      "scale": 1.8,
-      "color": [0.85, 0.88, 0.95, 1.0]
+      "x": 248,
+      "y": 1660,
+      "scale": 1.7,
+      "color": [0.82, 0.87, 0.96, 1.0]
     },
     {
       "kind": "text",
-      "text": "EL GUARDIAN DEL FARO",
+      "text": "GEOMETRIA, LUZ Y DETALLE",
       "start_s": 25.2,
       "end_s": 29.6,
-      "x": 180,
-      "y": 1580,
-      "scale": 3.4,
-      "color": [1.0, 0.88, 0.68, 1.0]
+      "x": 190,
+      "y": 1560,
+      "scale": 3.1,
+      "color": [1.0, 0.90, 0.74, 1.0]
     },
     {
       "kind": "text",
@@ -60,7 +61,7 @@
       "start_s": 25.8,
       "end_s": 29.6,
       "x": 205,
-      "y": 1685,
+      "y": 1660,
       "scale": 1.5,
       "color": [0.82, 0.86, 0.94, 1.0]
     }

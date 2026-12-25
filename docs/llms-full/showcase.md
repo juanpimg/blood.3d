@@ -21,14 +21,12 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 
 ### `pub fn main() -> u8`
 
-«El taller del faro» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).
+«Materia y luz» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).
 
-Integra los trenes 1 y 2 del motor realista en un único plano continuo:
-L5 importador glTF (`import_gltf` sobre la linterna de Fresnel y el guardián
-skinado), L2 PBR v2 de 6 mapas con texturas procedurales de L10, L3 IBL/atmósfera
-con SH9 y prefiltrado GGX, 10 luces HDR, L4 sombras suaves, L6 `render_scene_v2_with_scratch`
-(HDR lineal), L1 post `cinematic` aplicado por `run_v2`, L9 rig de cámara
-(`CameraTimeline`) y skinning/morph del personaje (`pose_from_clip`,
-`joint_palette`, `joint_palette_dq`, `deform_vertex_skin` vía
-`render.cpu.deform.deform_batch_full`), y L11 títulos/audio declarados en
-`film.json`. Cada píxel es función pura de `(t, ctx.v2.seed)`.
+Escaparate PBR con assets glTF 2.0 reales: `DamagedHelmet.glb` (casco con
+mapas JPEG albedo/normal/ORM/emisivo/oclusión), `Fox.glb` (zorro skinado de
+24 huesos con clip `Walk`) y HDRI de estudio `studio_small_09_1k.hdr`
+decodificado a cubemap para SH9 + prefiltrado GGX. Iluminación de tres
+puntos sobre pedestal de piedra oscura, sombras PCF y un único ACES en el
+color pipeline (sin doble gradado). Cada píxel es función pura de
+`(t, ctx.v2.seed)`.

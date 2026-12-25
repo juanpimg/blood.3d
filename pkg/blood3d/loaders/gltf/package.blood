@@ -8,6 +8,7 @@ Package {
         Dep { name: "blood3d.resource", source: .Path { path: "../../resource" } }
         Dep { name: "blood3d.scene", source: .Path { path: "../../scene" } }
         Dep { name: "blood3d.loaders.textures", source: .Path { path: "../textures" } }
+        Dep { name: "image", source: .Blood }
         Dep { name: "math", source: .Blood }
     ]
 }

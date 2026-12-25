@@ -427,6 +427,26 @@ fn jpeg_dimensions(bytes: [u8]) -> (u32, u32) {
     (1u32, 1u32)
 }
 
+/// Decodes an embedded PNG/JPEG image into tightly packed RGBA8 pixels using
+/// the toolchain's `image` decoder, which handles PNG filters and full JPEG
+/// (baseline/progressive) deterministically. Returns `.None` for formats it
+/// does not understand so the caller can keep the encoded byte fallback.
+fn decode_rgba8_image(bytes: [u8]) -> Option<blood3d.loaders.textures.LoadedTexture> {
+    let out = Vec.new<u8>()
+    let header: image.Header = try { image.decode_into(bytes, image.Caps.default(), mut out)? }
+        catch { _ => return .None }
+    if header.w == 0u32 || header.h == 0u32 { return .None }
+    let want = header.w.to_u64() * header.h.to_u64() * 4u64
+    if out.len() != want { return .None }
+    let r: Result<blood3d.loaders.textures.Rgba8Image, blood3d.loaders.textures.LoadError> =
+        try { .Ok(blood3d.loaders.textures.load_data(header.w, header.h, out.view_of())?) }
+        catch { e => .Err(e) }
+    match r {
+        .Ok(img) => .Some(blood3d.loaders.textures.LoadedTexture.Rgba8(img))
+        .Err(_) => .None
+    }
+}
+
 /// Returns a `TextureId` for `(image, slot)`, reusing an existing allocation
 /// when the same image is already bound with the same colour space.
 fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
@@ -453,10 +473,15 @@ fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
             } catch { _ => .None }
             r
         } else {
-            let r: Option<blood3d.loaders.textures.LoadedTexture> = try {
-                .Some(blood3d.loaders.textures.load_image(img_bytes)?)
-            } catch { _ => .None }
-            r
+            let decoded_rgba = decode_rgba8_image(img_bytes)
+            if decoded_rgba is .Some(_) {
+                decoded_rgba
+            } else {
+                let r: Option<blood3d.loaders.textures.LoadedTexture> = try {
+                    .Some(blood3d.loaders.textures.load_image(img_bytes)?)
+                } catch { _ => .None }
+                r
+            }
         }
     if loaded is .None {
         out.diagnostics.push("B3D-0065: unsupported image format; texture left empty")

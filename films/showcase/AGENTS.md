@@ -1,73 +1,78 @@
-# AGENTS · showcase («El taller del faro»)
+# AGENTS · showcase («Materia y luz»)
 
-Corto de escaparate del motor realista blood.3d: **1080×1920 vertical**,
+Corto de escaparate PBR del motor realista blood.3d: **1080×1920 vertical**,
 **30 s a 30 fps (900 frames)**, `quality: final`, `backend: cpu_raster`,
-`post: cinematic`, semilla `20261225`. Cinco planos encadenados (`umbral`,
-`mecanismo`, `guardian`, `giro`, `final`) en un taller de faro iluminado por
-una linterna de Fresnel, contraluz lunar, polvo en suspensión y un guardián
-**glTF 2.0 skinado y animado**.
+`post: neutral` (todo el gradado se hace una sola vez en `scene.blood`, sin
+doble ACES), semilla `20261225`. Cinco planos encadenados (`umbral`,
+`mecanismo`, `guardian`, `giro`, `final`) en un estudio oscuro con
+`DamagedHelmet.glb` como héroe sobre pedestal, `Fox.glb` skinado y animado
+caminando en arco, IBL real de un HDRI de estudio y una brasa cálida de
+atmósfera.
 
 ## Piezas
 
-- `film.json` — manifiesto v2: 1080×1920, 30 fps, 30 s, shots, assets declarados,
-  post, overlays con ventanas `start_s`/`end_s` (título al inicio, crédito al
-  final) y banda sonora WAV determinista de 30 s.
+- `film.json` — manifiesto v2: 1080×1920, 30 fps, 30 s, shots, assets PBR
+  declarados, overlays SDF con ventanas `start_s`/`end_s` (título al inicio,
+  crédito al final) y banda sonora WAV determinista de 30 s.
 - `scene.blood` — `showcase.main` → `blood3d.video.run_v2(shoot)`:
-  - **L5** `ctx.asset` + `import_gltf` sobre `fresnel_lantern.glb` y `keeper.glb`,
-    con remapeo de handles a los stores del mundo.
-  - **L2 + L10** materiales PBR de 6 mapas (`BaseColor`, `Normal`,
-    `RoughnessMetalness`, `Emissive`, `Occlusion`, `Alpha`) generados con
-    `generate_pbr_set` (piedra, ladrillo, madera, latón cepillado, óxido), más
-    los 4 mapas PBR embebidos en el atlas del guardián.
-  - **L3** IBL `CubeTexture.room` → SH9 + prefiltrado GGX + LUT BRDF, más
-    10 luces HDR (punto con sombra, spot barrido, direccional lunar, rim, fill,
-    resplandor de pared, linterna de mano animada, rebote de suelo y clave/rim
-    dedicados al guardián).
-  - **L4** `ShadowMap` 1024² integrada en `render_scene_v2_with_scratch`.
-  - **L6** `render_scene_v2_with_scratch` (G-buffer HDR, PBR v2, cluster).
-  - **L1** post `cinematic` y color AgX/ACES gestionados por `run_v2`.
-  - **L9** `CameraTimeline` con 5 `CameraRig` (Crane, Dolly, Orbit, Follow),
-    `Clip`/`Track` del GLB + `pose_from_clip`, `joint_palette` y
-    `joint_palette_dq`, `deform_batch_full` → `deform_vertex_skin` (DQ) y
-    `skin_vertex_dq_palette` para la luz de la linterna de mano; morph target
-    `SaluteBreath` y clip en bucle `KeeperWalk` de 2,4 s.
-  - **L11** títulos/créditos declarados en `film.json` y banda sonora WAV
-    sintetizada de 30 s.
-- `generate_assets.py` + `generate_keeper.py` — generadores reproducibles de
-  los tres assets; sin descargas. `generate_keeper.py` amplía el GLB mínimo
-  de `tools/mcp/templates/character/assets/skinned.glb` (2 huesos, cinta,
-  `IdleSway`) a un personaje de 14 huesos con jerarquía acorde a las matrices
-  inverse-bind, normales suaves radiales y winding saliente, `JOINTS_0`/
-  `WEIGHTS_0`, morph target, 4 mapas PBR PNG de 128² (decodificados a RGBA8
-  crudo por `decode_rgba_png` antes de muestrearlos en CPU) y clip `KeeperWalk`
-  (16 canales, 9 claves, 2,4 s), 2904 vértices y 968 triángulos; la plantilla
-  se conserva intacta.
-- `out/` — MP4, audio y manifiesto producidos por `blood3d-mcp` (`render_farm`
-  con streaming directo a ffmpeg y `verify_artifact`).
+  - **L5** `ctx.asset` + `import_gltf` sobre `DamagedHelmet.glb` (5 mapas
+    JPEG PBR 2048²: albedo/normal/ORM/emisivo/oclusión) y `Fox.glb` (PNG
+    1024², 24 huesos, clip `Walk`); `attach_gltf` copia los RGBA8 reales que
+    ya decodificó `blood3d.loaders.gltf.texture_for` con `image.decode_into`,
+    remapea los 6 slots de `Maps` y anula `mat.emissive` cuando hay mapa
+    emisivo (glTF multiplica factor × textura; el rasterizador suma).
+  - **L2** materiales PBR de set (suelo de mármol oscuro 512², pedestal de
+    piedra pulida, fondo con gradiente y halo, brasa emisiva).
+  - **L3** IBL real: `decode_rgbe_hdr` del HDRI → `equirect_to_cube(32)` →
+    `cube_to_sh9` + `prefilter_ggx_cube(3,16)` + `ggx_brdf_lut(16,16)`,
+    atenuado ×0,075 al rango del set; iluminación de tres puntos (key cálido
+    con sombra, fill frío, rim) más luz práctica de la brasa.
+  - **L4** `ShadowMap` 1024² con PCF en `render_scene_v2_with_scratch`.
+  - **L6** G-buffer HDR + PBR v2 de múltiples luces; bloom contenido (0,14),
+    SSAO, FXAA, viñeta (0,22), grano ligero (0,008), un único ACES con
+    exposición 1,05 y sin dithering.
+  - **L9** `CameraTimeline` de 5 `CameraRig` (Crane/Orbit/Dolly),
+    `pose_from_clip`, `joint_palette` con rotaciones de reposo y
+    `deform_batch_full` → `deform_vertex_skin` (LBS) para el zorro.
+  - **L11** títulos/créditos declarados en `film.json` y WAV sintetizado.
+- `generate_assets.py` — fija URLs + SHA-256 de los assets externos, verifica
+  o descarga exactamente esos bytes y sintetiza `workshop_theme.wav`.
+- `out/` — MP4, audio y manifiesto producidos por `blood3d-mcp`.
 
-## Assets (SHA-256)
+## Assets, licencias y atribución
 
-| Asset | Bytes | SHA-256 |
-|---|---:|---|
-| `assets/fresnel_lantern.glb` | 211 052 | `b781e183047c227eef783a3ce4fe6a2e4acf22ffc2a6e614ece12b0daf00069c` |
-| `assets/keeper.glb` | 224 068 | `b469dce774b0b71c4e8e835a89059424f06fdf0deaeb913c47d0517abfa155a7` |
-| `assets/workshop_theme.wav` | 2 646 044 | `415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a` |
+| Asset | Bytes | SHA-256 | Origen y licencia |
+|---|---:|---|---|
+| `assets/DamagedHelmet.glb` | 3 773 916 | `a1e3b04de97b11de564ce6e53b95f02954a297f0008183ac63a4f5974f6b32d8` | [Khronos glTF-Sample-Assets · DamagedHelmet](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/DamagedHelmet), **CC BY 4.0** (modelo de Leonard Ritter / PBR trademark de Microsoft; atribución a Khronos Group y autores del sample) |
+| `assets/Fox.glb` | 162 852 | `d97044e701822bac5a62696459b27d7b375aada5de8574ed4362edbba94771f7` | [Khronos glTF-Sample-Assets · Fox](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Fox), **CC0 1.0** (modelo de PixelMannen, publicado por Khronos) |
+| `assets/studio_small_09_1k.hdr` | 1 615 248 | `e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45` | [Poly Haven · studio_small_09](https://polyhaven.com/a/studio_small_09), **CC0 1.0** (HDRI de Greg Zaal / Poly Haven) |
+| `assets/workshop_theme.wav` | 2 646 044 | `415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a` | Generado deterministicamente por `generate_assets.py` (sin licencia externa) |
+
+URLs exactas de descarga (fijadas en `generate_assets.py`):
+
+- `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/DamagedHelmet/glTF-Binary/DamagedHelmet.glb`
+- `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb`
+- `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr`
+
+**Decisión sobre `Lantern.glb`** (CC0 1.0, 9 564 264 B,
+SHA-256 `a79458c4b02d695187a952f23a63b8bf278e7bc3d316a3c2a314f2d6974181f1`,
+URL `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb`):
+se descargó y evaluó, pero sus 4 PNG 2K (≈64 MiB RGBA8 decodificados por
+fotograma) elevan el coste CPU por encima del objetivo de ~10 min para 900
+frames. Se descarta del corto y se sustituye por una brasa PBR emisiva sobre
+zócalo; el pin y la licencia quedan registrados en `generate_assets.py`.
 
 ## Cómo reproducirlo
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-cd films/showcase
-python3 generate_assets.py
-blood build showcase.main --release -o /tmp/opencode/showcase30
-/tmp/opencode/showcase30 --film "$PWD" --frame 450 --out /tmp/opencode/showcase30-qa/frame450.png \
-    --raw /tmp/opencode/showcase30-qa/frame450.rgba \
-    --stats /tmp/opencode/showcase30-qa/frame450.json
+python3 films/showcase/generate_assets.py --no-net   # verifica hashes locales
+blood check
 ```
 
-Render completo y verificación a través del MCP (streaming: sin acumular los
-7,5 GB de `.rgba` crudos; `render_farm` codifica por lotes a ffmpeg y conserva
-`pixel_blake3`/`raw_sha256` en el manifiesto):
+Previsualización y render completo a través de `blood3d-mcp` (streaming: sin
+acumular los 7,5 GB de `.rgba` crudos; `render_farm` codifica por lotes a
+ffmpeg y guarda `pixel_blake3`/`raw_sha256` en el manifiesto):
 
 ```sh
 python3 - <<'PY'
@@ -82,7 +87,3 @@ res = json.loads(p.stdout)["result"]["structuredContent"]
 print("video_sha256", res["video_sha256"], "audio_sha256", res["audio_sha256"])
 PY
 ```
-
-El binario acepta `--width`/`--height` para storyboards a resolución reducida
-y `--time-s`, y es el que invoca el MCP `blood3d-mcp` para el render completo
-de 900 frames.

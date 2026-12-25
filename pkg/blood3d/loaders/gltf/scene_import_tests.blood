@@ -422,6 +422,80 @@ test "L5: cameras, punctual lights, UV2, vertex colors and explicit tangents" {
     } else { assert false }
 }
 
+test "L5: real glTF PBR assets decode embedded JPEG/PNG textures to RGBA8" {
+    provide { std.sys.Host } {
+        let options = ImportOptions {
+            texture_budget_bytes: 268_435_456u64
+            ..ImportOptions.default()
+        }
+        // DamagedHelmet: five 2048x2048 JPEG PBR maps (base, MR, emissive,
+        // occlusion, normal) over one metallic/roughness material.
+        let helmet_bytes = read_corpus("films/showcase/assets/DamagedHelmet.glb")?
+        let helmet = import_gltf(helmet_bytes.view_of(), options,
+            move ImportedScene.new(options))?
+        assert helmet.imported_textures.len() == 5u64
+        assert helmet.materials.len() == 1u64
+        assert helmet.primitives[0u64].vertices == 14556u32
+        let ti = 0u64
+        while ti < helmet.imported_textures.len() {
+            let it = helmet.imported_textures[ti]
+            let want_srgb = it.slot == blood3d.material.MapSlot.BaseColor
+                || it.slot == blood3d.material.MapSlot.Emissive
+            assert it.srgb == want_srgb
+            if helmet.textures.texture(it.id) is .Some(tex) {
+                let d = tex.desc()
+                assert d.width == 2048u32
+                assert d.height == 2048u32
+                assert d.format.is_srgb() == want_srgb
+                let px = tex.bytes()
+                assert px.len() == 2048u64 * 2048u64 * 4u64
+                // Non-empty, non-constant real photograph/texture pixels.
+                let first = px[0u64]
+                let varies = false
+                let k = 0u64
+                while k < px.len() && !varies {
+                    if px[k] != first { varies = true }
+                    k += 64u64
+                }
+                assert varies
+            } else { assert false }
+            ti += 1u64
+        }
+        if helmet.materials.get(helmet.material_ids[0u64]) is .Some(m) {
+            assert !m.maps.get(blood3d.material.MapSlot.BaseColor).is_none()
+            assert !m.maps.get(blood3d.material.MapSlot.Normal).is_none()
+            assert !m.maps.get(blood3d.material.MapSlot.RoughnessMetalness).is_none()
+            assert !m.maps.get(blood3d.material.MapSlot.Emissive).is_none()
+        } else { assert false }
+
+        // Fox: 1024x1024 PNG base colour, 24-joint skin and three clips.
+        let fox_bytes = read_corpus("films/showcase/assets/Fox.glb")?
+        let fox = import_gltf(fox_bytes.view_of(), options,
+            move ImportedScene.new(options))?
+        assert fox.imported_textures.len() == 1u64
+        assert fox.primitives[0u64].skinned
+        assert fox.skeletons.len() == 1u64
+        assert fox.skeletons[0u64].joints.len() == 24u64
+        assert fox.clips.len() == 3u64
+        let ft = fox.imported_textures[0u64]
+        assert ft.srgb
+        if fox.textures.texture(ft.id) is .Some(tex) {
+            assert tex.desc().width == 1024u32
+            assert tex.desc().height == 1024u32
+            assert tex.bytes().len() == 1024u64 * 1024u64 * 4u64
+            let px = tex.bytes()
+            let first = px[0u64]
+            let varies = false
+            let k = 0u64
+            while k < px.len() && !varies {
+                if px[k] != first { varies = true }
+                k += 1024u64
+            }
+            assert varies
+        } else { assert false }
+    }
+}
+
 test "L5: Draco compression produces a diagnostic and never traps" {
     let bin = std.bytes.Bytes.new()
     bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
