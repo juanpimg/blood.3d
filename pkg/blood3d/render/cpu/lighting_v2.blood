@@ -1,0 +1,242 @@
+namespace blood3d.render.cpu
+
+/// Maximum number of lights evaluated per...
+pub const MAX_LIGHTS_L3: u64 = blood3d.render.MAX_LIGHTS_V2
+
+/// One light's contribution at a surface...
+@derive(Copy, Eq)
+pub struct LightV2Sample {
+/// Unit vector from the surface toward...
+    pub direction: [f32; 3]
+/// Incident linear HDR radiance after...
+    pub radiance: [f32; 3]
+/// Incident irradiance: `radiance *...
+    pub irradiance: [f32; 3]
+}
+
+/// Caller-owned, fixed-capacity
+pub struct LightAccumulator {
+/// Valid samples in...
+    pub count: u64
+/// Per-light samples in ascending light...
+    pub contributions: [LightV2Sample; 16]
+}
+
+/// Screen/viewport description for...
+@derive(Copy, Eq)
+pub struct ViewportDesc {
+    /// Viewport width in pixels.
+    pub width: u32
+    /// Viewport height in pixels.
+    pub height: u32
+    /// Tile edge in pixels.
+    pub tile_size: u32
+}
+
+/// Conservative world-space AABB of one...
+@derive(Copy, Eq)
+pub struct TileAabb {
+    /// Minimum corner `(x, y, z)` in meters.
+    pub min: [f32; 3]
+    /// Maximum corner `(x, y, z)` in meters.
+    pub max: [f32; 3]
+}
+
+/// Empty accumulator,
+pub fn LightAccumulator.new() -> LightAccumulator {
+    LightAccumulator {
+        count: 0u64,
+        contributions: [LightV2Sample {
+            direction: [0.0f32; 3],
+            radiance: [0.0f32; 3],
+            irradiance: [0.0f32; 3],
+        }; 16],
+    }
+}
+
+/// Resets `acc` in place for the next...
+pub fn LightAccumulator.reset(mut acc: LightAccumulator) {
+    acc.count = 0u64
+}
+
+/// Number of tiles along X and Y for...
+pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2] {
+    if viewport.width == 0u32 || viewport.height == 0u32 || viewport.tile_size == 0u32 {
+        return [0u32; 2]
+    }
+    [(viewport.width + viewport.tile_size - 1u32) / viewport.tile_size,
+     (viewport.height + viewport.tile_size - 1u32) / viewport.tile_size]
+}
+
+fn clamp01_l3(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn safe_intensity_l3(k: f32) -> f32 {
+    if std.f32.is_finite(k) && k > 0.0f32 { k } else { 0.0f32 }
+}
+
+fn normalize_l3(v: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
+    let d2 = v[0u64] * v[0u64] + v[1u64] * v[1u64] + v[2u64] * v[2u64]
+    if !(d2 > 1.0e-12f32) { return fallback }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+fn dot3_l3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn scale3_l3(v: [f32; 3], k: f32) -> [f32; 3] {
+    [v[0u64] * k, v[1u64] * k, v[2u64] * k]
+}
+
+/// Inverse-square attenuation with a smooth,
+pub fn point_attenuation_l3(distance: f32, range: f32) -> f32 {
+    if !(distance >= 0.0f32) || !std.f32.is_finite(distance) { return 0.0f32 }
+    let d = if distance < 0.01f32 { 0.01f32 } else { distance }
+    let inv_sq = 1.0f32 / (d * d)
+    if !(range > 0.0f32) || !std.f32.is_finite(range) { return inv_sq }
+    if d >= range { return 0.0f32 }
+    let q = d / range
+    let q2 = q * q
+    let t = 1.0f32 - q2 * q2
+    inv_sq * t * t
+}
+
+/// Smoothstep spot-cone penumbra from...
+pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32 {
+    if !std.f32.is_finite(cos_theta) { return 0.0f32 }
+    let ci = mathdet.cos(inner_angle)
+    let co = mathdet.cos(outer_angle)
+    if ci <= co {
+        return if cos_theta >= co { 1.0f32 } else { 0.0f32 }
+    }
+    if cos_theta <= co { return 0.0f32 }
+    if cos_theta >= ci { return 1.0f32 }
+    let x = (cos_theta - co) / (ci - co)
+    x * x * (3.0f32 - 2.0f32 * x)
+}
+
+/// Evaluates one `LightV2` at...
+pub fn eval_light(light: blood3d.render.LightV2, surface_pos: [f32; 3],
+                     normal: [f32; 3]) -> LightV2Sample {
+    let k = safe_intensity_l3(light.intensity)
+    let c = light.color
+    let base = [c[0u64] * k, c[1u64] * k, c[2u64] * k]
+    let aim = normalize_l3(light.direction, [0.0f32, -1.0f32, 0.0f32])
+    match light.kind {
+        blood3d.render.LightKindV2.Directional => {
+            let l = scale3_l3(aim, -1.0f32)
+            let ndl = if dot3_l3(normal, l) > 0.0f32 { dot3_l3(normal, l) } else { 0.0f32 }
+            LightV2Sample { direction: l, radiance: base, irradiance: scale3_l3(base, ndl) }
+        }
+        blood3d.render.LightKindV2.Point => {
+            let delta = [light.position[0u64] - surface_pos[0u64],
+                         light.position[1u64] - surface_pos[1u64],
+                         light.position[2u64] - surface_pos[2u64]]
+            let d2 = dot3_l3(delta, delta)
+            let d = std.f32.sqrt(d2)
+            let l = normalize_l3(delta, [0.0f32, 1.0f32, 0.0f32])
+            let att = point_attenuation_l3(d, light.range)
+            let radiance = scale3_l3(base, att)
+            let ndl = if dot3_l3(normal, l) > 0.0f32 { dot3_l3(normal, l) } else { 0.0f32 }
+            LightV2Sample { direction: l, radiance, irradiance: scale3_l3(radiance, ndl) }
+        }
+        blood3d.render.LightKindV2.Spot => {
+            let delta = [light.position[0u64] - surface_pos[0u64],
+                         light.position[1u64] - surface_pos[1u64],
+                         light.position[2u64] - surface_pos[2u64]]
+            let d = std.f32.sqrt(dot3_l3(delta, delta))
+            let l = normalize_l3(delta, [0.0f32, 1.0f32, 0.0f32])
+            // Angle between the light's aim (`aim`) and the vector toward the
+            // surface (`-l`): cos_theta = dot(-l, aim).
+            let cos_theta = -dot3_l3(l, aim)
+            let cone = spot_cone_l3(cos_theta, light.inner_angle, light.outer_angle)
+            let att = point_attenuation_l3(d, light.range) * cone
+            let radiance = scale3_l3(base, att)
+            let ndl = if dot3_l3(normal, l) > 0.0f32 { dot3_l3(normal, l) } else { 0.0f32 }
+            LightV2Sample { direction: l, radiance, irradiance: scale3_l3(radiance, ndl) }
+        }
+        blood3d.render.LightKindV2.Hemisphere => {
+            let w = clamp01_l3(normal[1u64] * 0.5f32 + 0.5f32)
+            let sky = [c[0u64] * k, c[1u64] * k, c[2u64] * k]
+            let radiance = [sky[0u64] * w, sky[1u64] * w, sky[2u64] * w]
+            LightV2Sample { direction: [0.0f32, 1.0f32, 0.0f32], radiance, irradiance: radiance }
+        }
+        blood3d.render.LightKindV2.Ambient => {
+            LightV2Sample { direction: [0.0f32, 1.0f32, 0.0f32], radiance: base, irradiance: base }
+        }
+    }
+}
+
+/// Evaluates up to `MAX_LIGHTS_L3` lights...
+pub fn shade_lights(lights: [blood3d.render.LightV2], surface_pos: [f32; 3],
+                       normal: [f32; 3], mut acc: LightAccumulator) {
+    acc.count = 0u64
+    let n = if lights.len() > MAX_LIGHTS_L3 { MAX_LIGHTS_L3 } else { lights.len() }
+    let i = 0u64
+    while i < n {
+        acc.contributions[i] = eval_light(lights[i], surface_pos, normal)
+        i += 1u64
+    }
+    acc.count = n
+}
+
+/// Sums the direct irradiance of every...
+pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3] {
+    let out = [0.0f32; 3]
+    let i = 0u64
+    while i < acc.count && i < MAX_LIGHTS_L3 {
+        let s = acc.contributions[i].irradiance
+        out[0u64] += s[0u64]
+        out[1u64] += s[1u64]
+        out[2u64] += s[2u64]
+        i += 1u64
+    }
+    out
+}
+
+/// True when a light can affect `aabb`,
+pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool {
+    match light.kind {
+        blood3d.render.LightKindV2.Directional => true,
+        blood3d.render.LightKindV2.Hemisphere => true,
+        blood3d.render.LightKindV2.Ambient => true,
+        _ => {
+            if !(light.range > 0.0f32) || !std.f32.is_finite(light.range) { return true }
+            let cx = if light.position[0u64] < aabb.min[0u64] { aabb.min[0u64] }
+                     else if light.position[0u64] > aabb.max[0u64] { aabb.max[0u64] }
+                     else { light.position[0u64] }
+            let cy = if light.position[1u64] < aabb.min[1u64] { aabb.min[1u64] }
+                     else if light.position[1u64] > aabb.max[1u64] { aabb.max[1u64] }
+                     else { light.position[1u64] }
+            let cz = if light.position[2u64] < aabb.min[2u64] { aabb.min[2u64] }
+                     else if light.position[2u64] > aabb.max[2u64] { aabb.max[2u64] }
+                     else { light.position[2u64] }
+            let dx = light.position[0u64] - cx
+            let dy = light.position[1u64] - cy
+            let dz = light.position[2u64] - cz
+            dx * dx + dy * dy + dz * dz <= light.range * light.range
+        }
+    }
+}
+
+/// Deterministic per-tile light culling...
+pub fn cull_lights_tile(lights: [blood3d.render.LightV2], viewport: ViewportDesc,
+                        tile_x: u32, tile_y: u32, aabb: TileAabb,
+                        mut out: [u32; 16]) -> u64 {
+    let grid = tile_grid(viewport)
+    if tile_x >= grid[0u64] || tile_y >= grid[1u64] { return 0u64 }
+    let n = if lights.len() > MAX_LIGHTS_L3 { MAX_LIGHTS_L3 } else { lights.len() }
+    let count = 0u64
+    let i = 0u64
+    while i < n {
+        if light_touches_aabb(lights[i], aabb) {
+            out[count] = i.to_u32()
+            count += 1u64
+        }
+        i += 1u64
+    }
+    count
+}

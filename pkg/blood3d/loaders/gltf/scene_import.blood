@@ -1,0 +1,1145 @@
+namespace blood3d.loaders.gltf
+
+/// Options that govern a glTF scene import. Every field is committed to
+/// `ImportedScene.content_hash`, so two imports with different options have
+/// different content hashes.
+@derive(Copy, Eq, Show)
+pub struct ImportOptions {
+    /// Compute MikkTSpace tangents when the file omits `TANGENT`.
+    pub compute_tangents: bool = true
+    /// Derive area-weighted normals when the file omits `NORMAL`.
+    pub compute_normals: bool = true
+    /// Allocate `ResourceStore` textures for embedded images.
+    pub decode_textures: bool = true
+    /// Owner tag of the imported `Scene`'s name interner.
+    pub scene_owner: u32 = 1u32
+    /// Byte budget of the imported `ResourceStore` (bytes).
+    pub texture_budget_bytes: u64 = 67108864u64
+}
+
+/// Conservative defaults: compute tangents and normals, allocate textures,
+/// `scene_owner = 1` and a 64 MiB texture budget.
+pub fn ImportOptions.default() -> ImportOptions {
+    ImportOptions {
+        compute_tangents: true,
+        compute_normals: true,
+        decode_textures: true,
+        scene_owner: 1u32,
+        texture_budget_bytes: 67108864u64,
+    }
+}
+
+/// One glTF node resolved into the imported `Scene` hierarchy.
+@derive(Copy, Eq)
+pub struct ImportedNode {
+    /// Parent glTF node index, `-1` for a root.
+    pub parent: i32
+    /// Created `Scene` node id.
+    pub id: blood3d.scene.NodeId
+    /// Mesh index (`-1` when the node draws no mesh).
+    pub mesh: i32
+    /// Skin index (`-1` when unskinned).
+    pub skin: i32
+    /// Local translation.
+    pub translation: [f32; 3]
+    /// Local rotation quaternion (`x, y, z, w`).
+    pub rotation: [f32; 4]
+    /// Local scale.
+    pub scale: [f32; 3]
+    /// Initial visibility.
+    pub visible: bool
+}
+
+/// One imported primitive: geometry and material handles plus counts.
+@derive(Copy, Eq)
+pub struct ImportedPrimitive {
+    /// Geometry id in `ImportedScene.geometries`.
+    pub geometry: blood3d.geometry.GeometryId
+    /// Material id in `ImportedScene.materials` (`MATERIAL_ID_NONE` when none).
+    pub material: blood3d.material.MaterialId
+    /// Number of vertices.
+    pub vertices: u32
+    /// Number of triangles.
+    pub triangles: u32
+    /// Number of morph targets.
+    pub morph_targets: u32
+    /// True when `JOINTS_0` and `WEIGHTS_0` were imported.
+    pub skinned: bool
+}
+
+/// One imported glTF skin, ready for `PoseMixer` (L9).
+@derive(Eq)
+pub struct ImportedSkeleton {
+    /// Joint glTF node indices in palette order.
+    pub joints: Vec<u32>
+    /// Inverse bind matrix per joint.
+    pub inverse_bind: Vec<math.Mat4>
+    /// Optional root skeleton node index (`-1` when absent).
+    pub skeleton: i32
+}
+
+/// One imported camera, carrying its glTF projection parameters.
+@derive(Copy, Eq, Show)
+pub struct ImportedCamera {
+    /// glTF node index that carries the camera.
+    pub node: u32
+    /// True for orthographic projection.
+    pub orthographic: bool
+    /// Vertical field of view in radians (perspective).
+    pub yfov: f32
+    /// Horizontal field of view in radians (perspective, when `yfov` is absent).
+    pub xfov: f32
+    /// Aspect ratio.
+    pub aspect: f32
+    /// Horizontal half-width (orthographic).
+    pub xmag: f32
+    /// Vertical half-height (orthographic).
+    pub ymag: f32
+    /// Orthographic zoom.
+    pub zoom: f32
+    /// Near clipping plane.
+    pub znear: f32
+    /// Far clipping plane.
+    pub zfar: f32
+}
+
+/// Builds a `blood3d.scene.Camera` from `c`, returning the typed
+/// `CameraError` when the projection parameters are invalid.
+pub fn ImportedCamera.to_camera(c: ImportedCamera)
+    -> Result<blood3d.scene.Camera, blood3d.scene.CameraError> {
+    if c.orthographic {
+        let half_w = c.xmag / c.zoom
+        let half_h = c.ymag / c.zoom
+        let o = blood3d.scene.Orthographic {
+            left: -half_w, right: half_w, bottom: -half_h, top: half_h,
+            z_near: c.znear, z_far: c.zfar,
+        }
+        try { .Ok(blood3d.scene.Camera.orthographic(o)?) } catch { e => .Err(e) }
+    } else {
+        let p = blood3d.scene.Perspective {
+            fov_y: c.yfov, aspect: c.aspect, z_near: c.znear, z_far: c.zfar,
+        }
+        try { .Ok(blood3d.scene.Camera.perspective(p)?) } catch { e => .Err(e) }
+    }
+}
+
+/// One imported `KHR_lights_punctual` light attached to a node.
+@derive(Copy, Eq, Show)
+pub struct ImportedLight {
+    /// glTF node index that carries the light.
+    pub node: u32
+    /// Index into the file's `KHR_lights_punctual.lights` array.
+    pub light: u32
+    /// Light kind.
+    pub kind: LightKind
+    /// Linear RGB colour.
+    pub color: [f32; 3]
+    /// Intensity.
+    pub intensity: f32
+    /// Attenuation range (`0` means infinite).
+    pub range: f32
+    /// Spot inner cone angle in radians.
+    pub inner_cone_angle: f32
+    /// Spot outer cone angle in radians.
+    pub outer_cone_angle: f32
+}
+
+/// One texture allocated in `ImportedScene.textures` for a material map slot.
+@derive(Copy, Eq, Show)
+pub struct ImportedTexture {
+    /// Index into `ImportedScene.images` / `Gltf.images`.
+    pub image: u32
+    /// Material map slot served by this texture.
+    pub slot: blood3d.material.MapSlot
+    /// True when the stored format is sRGB, false for linear data.
+    pub srgb: bool
+    /// Texture id in `ImportedScene.textures`.
+    pub id: blood3d.resource.TextureId
+}
+
+/// Extended PBR factors that do not fit in v1 `blood3d.material.Material`
+/// (C2 `MaterialV2` parameters), stored per imported material.
+@derive(Copy, Eq, Show)
+pub struct PbrExtension {
+    /// Material this extension describes.
+    pub material: blood3d.material.MaterialId
+    /// Clearcoat layer strength.
+    pub clearcoat: f32
+    /// Clearcoat roughness.
+    pub clearcoat_roughness: f32
+    /// Sheen strength.
+    pub sheen: f32
+    /// Sheen roughness.
+    pub sheen_roughness: f32
+    /// Sheen colour.
+    pub sheen_color: [f32; 3]
+    /// Transmission factor.
+    pub transmission: f32
+    /// Index of refraction.
+    pub ior: f32
+    /// Anisotropy strength.
+    pub anisotropy: f32
+    /// Anisotropy rotation in radians.
+    pub anisotropy_rotation: f32
+    /// Volume attenuation colour.
+    pub attenuation_color: [f32; 3]
+    /// Volume attenuation distance.
+    pub attenuation_distance: f32
+    /// Iridescence strength.
+    pub iridescence: f32
+    /// Specular factor.
+    pub specular_factor: f32
+    /// Emissive multiplier.
+    pub emissive_strength: f32
+    /// Normal map scale.
+    pub normal_scale: f32
+    /// Occlusion strength.
+    pub occlusion_strength: f32
+    /// Base-colour UV offset from `KHR_texture_transform`.
+    pub uv_offset: [f32; 2]
+    /// Base-colour UV scale from `KHR_texture_transform`.
+    pub uv_scale: [f32; 2]
+    /// Base-colour UV rotation from `KHR_texture_transform`.
+    pub uv_rotation: f32
+    /// Base-colour UV set index.
+    pub uv_set: u32
+}
+
+/// The complete result of importing one glTF 2.0 document (contract C5).
+pub struct ImportedScene {
+    /// Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
+    pub scene: blood3d.scene.Scene
+    /// Imported geometries, one per decoded primitive.
+    pub geometries: blood3d.geometry.GeometryStore
+    /// Imported PBR materials.
+    pub materials: blood3d.material.MaterialStore
+    /// Extended material sidecar (clearcoat, transmission, IOR, …).
+    pub material_ext: blood3d.material.MaterialExtStore
+    /// CPU texture storage for decoded/sized images.
+    pub textures: blood3d.resource.ResourceStore
+    /// Material ids in glTF material order.
+    pub material_ids: Vec<blood3d.material.MaterialId>
+    /// Still-encoded image bytes from the source (`Gltf.images`).
+    pub images: Vec<ImageBytes>
+    /// Allocated textures with their map slot and sRGB/linear flag.
+    pub imported_textures: Vec<ImportedTexture>
+    /// Imported primitives in `Gltf.primitives` order.
+    pub primitives: Vec<ImportedPrimitive>
+    /// Imported nodes in glTF node-index order.
+    pub nodes: Vec<ImportedNode>
+    /// Imported skins in glTF skin order.
+    pub skeletons: Vec<ImportedSkeleton>
+    /// Skin store ids in glTF skin order (`SKIN_NONE` when no mesh node uses it).
+    pub skin_ids: Vec<blood3d.scene.SkinId>
+    /// Animation clips in glTF animation order, ready for `animation` (L9).
+    pub clips: Vec<AnimClipData>
+    /// Cameras in node order.
+    pub cameras: Vec<ImportedCamera>
+    /// Punctual lights in node order.
+    pub lights: Vec<ImportedLight>
+    /// Extended PBR parameters in glTF material order.
+    pub pbr_ext: Vec<PbrExtension>
+    /// Morph target deltas per primitive in `Gltf.primitives` order.
+    pub morph_targets: Vec<Vec<MorphTargetData>>
+    /// Non-fatal diagnostics: unsupported extensions, undecodable images, etc.
+    pub diagnostics: Vec<str>
+    /// Deterministic BLAKE3 digest of input bytes and `options`.
+    pub content_hash: [u8; 32]
+    /// Options used for this import.
+    pub options: ImportOptions
+}
+
+/// A fresh, empty `ImportedScene` configured with `options`.
+pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene {
+    ImportedScene {
+        scene: blood3d.scene.Scene.new(options.scene_owner),
+        geometries: blood3d.geometry.GeometryStore.new(),
+        materials: blood3d.material.MaterialStore.new(),
+        material_ext: blood3d.material.MaterialExtStore.new(),
+        textures: blood3d.resource.ResourceStore.new(
+            blood3d.resource.MemoryBudget.new(options.texture_budget_bytes)),
+        material_ids: Vec.new(),
+        images: Vec.new(),
+        imported_textures: Vec.new(),
+        primitives: Vec.new(),
+        nodes: Vec.new(),
+        skeletons: Vec.new(),
+        skin_ids: Vec.new(),
+        clips: Vec.new(),
+        cameras: Vec.new(),
+        lights: Vec.new(),
+        pbr_ext: Vec.new(),
+        morph_targets: Vec.new(),
+        diagnostics: Vec.new(),
+        content_hash: [0u8; 32],
+        options,
+    }
+}
+
+/// Deterministic content hash of `bytes` and `options` (BLAKE3).
+pub fn content_hash_of(bytes: [u8], options: ImportOptions) -> [u8; 32] {
+    let h = std.hash.Blake3.new()
+    std.hash.Blake3.update(mut h, bytes)
+    let meta: [u8; 16] = [
+        if options.compute_tangents { 1u8 } else { 0u8 },
+        if options.compute_normals { 1u8 } else { 0u8 },
+        if options.decode_textures { 1u8 } else { 0u8 },
+        0u8,
+        (options.scene_owner & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 8u32) & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 16u32) & 0xFFu32).to_u8(),
+        ((options.scene_owner >> 24u32) & 0xFFu32).to_u8(),
+        (options.texture_budget_bytes & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 8u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 16u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 24u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 32u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 40u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 48u64) & 0xFFu64).to_u8(),
+        ((options.texture_budget_bytes >> 56u64) & 0xFFu64).to_u8(),
+    ]
+    std.hash.Blake3.update(mut h, meta)
+    std.hash.Blake3.finish(h)
+}
+
+/// Result-returning wrapper around `import_gltf` for callers that prefer a
+/// `Result` over `fails { GltfError }`.
+pub fn try_import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene)
+    -> Result<ImportedScene, GltfError> {
+    try { .Ok(import_gltf(bytes, options, move out)?) } catch { e => .Err(e) }
+}
+
+/// Imports a glTF 2.0 GLB into `out`: geometries with MikkTSpace tangents,
+/// PBR materials with six map slots, skins, morph targets, clips, cameras,
+/// lights and the full node hierarchy.
+///
+/// Malformed files fail with a typed `GltfError`; unsupported image formats or
+/// compression extensions append a diagnostic and never trap.
+pub fn import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let g = decode(bytes)?
+    out.options = options
+    out.content_hash = content_hash_of(bytes, options)
+    report_extensions(g.raw, mut out)
+    import_textures(g, mut out, options)?
+    import_materials(g, mut out, options)
+    import_geometries(g, mut out, options)?
+    import_hierarchy(g, mut out)?
+    out.clips = move g.animations
+    out.images = move g.images
+    out.scene.update_world()
+    out
+}
+
+/// Emits diagnostics for compression extensions whose codec is not linked.
+fn report_extensions(raw: view RawDoc, mut out: ImportedScene) {
+    for d in compression_diagnostics(raw) {
+        out.diagnostics.push(d.clone())
+    }
+}
+
+fn clamp01(v: f32) -> f32 {
+    let x = if std.f32.is_finite(v) { v } else { 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn finite_or(v: f32, fallback: f32) -> f32 {
+    if std.f32.is_finite(v) { v } else { fallback }
+}
+
+fn slot_srgb(slot: blood3d.material.MapSlot) -> bool {
+    slot == blood3d.material.MapSlot.BaseColor || slot == blood3d.material.MapSlot.Emissive
+}
+
+fn image_dimensions(fmt: blood3d.loaders.textures.ImageFormat, bytes: [u8]) -> (u32, u32) {
+    match fmt {
+        .Png => {
+            if bytes.len() >= 24u64 && bytes[0u64] == 0x89u8
+                && bytes[12u64] == 0x49u8 && bytes[13u64] == 0x48u8
+                && bytes[14u64] == 0x44u8 && bytes[15u64] == 0x52u8
+            {
+                let w = be_u32(bytes, 16u64)
+                let h = be_u32(bytes, 20u64)
+                if w > 0u32 && h > 0u32 { return (w, h) }
+            }
+            (1u32, 1u32)
+        }
+        .Jpeg => jpeg_dimensions(bytes)
+        _ => (1u32, 1u32)
+    }
+}
+
+fn be_u32(b: [u8], at: u64) -> u32 {
+    (b[at].to_u32() << 24u32) | (b[at + 1u64].to_u32() << 16u32)
+        | (b[at + 2u64].to_u32() << 8u32) | b[at + 3u64].to_u32()
+}
+
+/// Scans JPEG SOF0/SOF1/SOF2 markers for dimensions; `(1, 1)` when absent.
+fn jpeg_dimensions(bytes: [u8]) -> (u32, u32) {
+    let at = 2u64
+    while at + 9u64 < bytes.len() {
+        if bytes[at] == 0xFFu8 {
+            let marker = bytes[at + 1u64]
+            if marker == 0xC0u8 || marker == 0xC1u8 || marker == 0xC2u8 {
+                let h = (bytes[at + 5u64].to_u32() << 8u32) | bytes[at + 6u64].to_u32()
+                let w = (bytes[at + 7u64].to_u32() << 8u32) | bytes[at + 8u64].to_u32()
+                if w > 0u32 && h > 0u32 { return (w, h) }
+            }
+            let seglen = (bytes[at + 2u64].to_u64() << 8u64) | bytes[at + 3u64].to_u64()
+            if seglen < 2u64 { return (1u32, 1u32) }
+            at += 2u64 + seglen
+        } else {
+            at += 1u64
+        }
+    }
+    (1u32, 1u32)
+}
+
+/// Returns a `TextureId` for `(image, slot)`, reusing an existing allocation
+/// when the same image is already bound with the same colour space.
+fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
+               slot: blood3d.material.MapSlot,
+               options: ImportOptions) -> blood3d.resource.TextureId {
+    let srgb = slot_srgb(slot)
+    let i = 0u64
+    while i < out.imported_textures.len() {
+        let t = out.imported_textures[i]
+        if t.image == img && t.srgb == srgb { return t.id }
+        i += 1u64
+    }
+    if !options.decode_textures || img.to_u64() >= images.len() {
+        return blood3d.resource.TEXTURE_ID_NONE
+    }
+    let img_bytes = images[img.to_u64()].bytes.view_of()
+    let loaded: Option<blood3d.loaders.textures.LoadedTexture> = try {
+        .Some(blood3d.loaders.textures.load_image(img_bytes)?)
+    } catch { _ => .None }
+    if loaded is .None {
+        out.diagnostics.push("B3D-0065: unsupported image format; texture left empty")
+        return blood3d.resource.TEXTURE_ID_NONE
+    }
+    let tex = loaded ?? blood3d.loaders.textures.LoadedTexture.Encoded(.Png, Vec.new())
+    let (w, h) = match tex {
+        .Rgba8(v) => (v.width, v.height)
+        .Hdr(v) => (v.width, v.height)
+        .Compressed(_, v) => (v.width, v.height)
+        .Encoded(f, bytes) => image_dimensions(f, bytes)
+    }
+    let desc = blood3d.loaders.textures.LoadedTexture.descriptor(tex)
+    desc.width = w
+    desc.height = h
+    if tex is .Rgba8(_) || tex is .Encoded(_, _) {
+        desc.format = if srgb { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
+            else { blood3d.resource.TextureFormat.Rgba8Unorm }
+    }
+    let id = out.textures.create_texture(desc) ?? return blood3d.resource.TEXTURE_ID_NONE
+    match tex {
+        .Rgba8(v) => {
+            let _ = out.textures.write_texture(id, 0u64, v.pixels.view_of())
+        }
+        .Hdr(v) => {
+            let bytes: Vec<u8> = Vec.with_capacity(v.pixels.len() * 4u64)
+            let k = 0u64
+            while k < v.pixels.len() {
+                let bits = v.pixels[k].to_bits()
+                bytes.push((bits & 0xFFu32).to_u8())
+                bytes.push(((bits >> 8u32) & 0xFFu32).to_u8())
+                bytes.push(((bits >> 16u32) & 0xFFu32).to_u8())
+                bytes.push(((bits >> 24u32) & 0xFFu32).to_u8())
+                k += 1u64
+            }
+            let _ = out.textures.write_texture(id, 0u64, bytes.view_of())
+        }
+        .Encoded(_, _) => {
+            out.diagnostics.push("encoded PNG/JPEG image kept in images[] for host decode")
+        }
+        .Compressed(_, _) => {
+            out.diagnostics.push("compressed KTX2/DDS payload kept for L10 decode")
+        }
+    }
+    out.imported_textures.push(ImportedTexture { image: img, slot, srgb, id })
+    id
+}
+
+fn map_of(m: Material, slot: blood3d.material.MapSlot) -> i32 {
+    match slot {
+        .BaseColor => m.base_texture
+        .Normal => m.normal_texture
+        .RoughnessMetalness => m.metallic_roughness_texture
+        .Emissive => m.emissive_texture
+        .Occlusion => m.occlusion_texture
+        .Alpha => m.alpha_texture
+    }
+}
+
+fn import_textures(g: Gltf, mut out: ImportedScene, options: ImportOptions)
+    -> () fails { GltfError } {
+    if !options.decode_textures { return }
+    let mi = 0u64
+    while mi < g.materials.len() {
+        let m = g.materials[mi]
+        let slots: [blood3d.material.MapSlot; 6] = [
+            blood3d.material.MapSlot.BaseColor, blood3d.material.MapSlot.Normal,
+            blood3d.material.MapSlot.RoughnessMetalness, blood3d.material.MapSlot.Emissive,
+            blood3d.material.MapSlot.Occlusion, blood3d.material.MapSlot.Alpha,
+        ]
+        let si = 0u64
+        while si < 6u64 {
+            let slot = slots[si]
+            let img = map_of(m, slot)
+            if img >= 0i32 {
+                if img.to_u64() >= g.images.len() {
+                    fail GltfError.AccessorOutOfRange {
+                        accessor: img.to_u32(), wanted: img.to_u64() + 1u64,
+                        available: g.images.len(),
+                    }
+                }
+                let _ = texture_for(mut out, g.images.view_of(), img.to_u32(), slot, options)
+            }
+            si += 1u64
+        }
+        mi += 1u64
+    }
+}
+
+fn import_materials(g: Gltf, mut out: ImportedScene, options: ImportOptions) -> () {
+    let mi = 0u64
+    while mi < g.materials.len() {
+        let m = g.materials[mi]
+        let color = blood3d.material.Color.linear(
+            finite_or(m.base_color[0u64], 1.0f32),
+            finite_or(m.base_color[1u64], 1.0f32),
+            finite_or(m.base_color[2u64], 1.0f32))
+        let em = [m.emissive_factor[0u64] * m.emissive_strength,
+                  m.emissive_factor[1u64] * m.emissive_strength,
+                  m.emissive_factor[2u64] * m.emissive_strength]
+        let mat = blood3d.material.pbr_colored(color, clamp01(m.roughness), clamp01(m.metallic))
+        mat.emissive = blood3d.material.Color.linear(em[0u64], em[1u64], em[2u64])
+        mat.alpha_mode = m.alpha_mode
+        mat.blend = if m.alpha_mode == blood3d.material.AlphaMode.Blend {
+            blood3d.material.Blend.Normal
+        } else { blood3d.material.Blend.None }
+        mat.cull = if m.double_sided { blood3d.material.Cull.None }
+            else { blood3d.material.Cull.Back }
+        mat.opacity = clamp01(m.alpha)
+        mat.alpha_cutoff = clamp01(m.alpha_cutoff)
+        let slots: [blood3d.material.MapSlot; 6] = [
+            blood3d.material.MapSlot.BaseColor, blood3d.material.MapSlot.Normal,
+            blood3d.material.MapSlot.RoughnessMetalness, blood3d.material.MapSlot.Emissive,
+            blood3d.material.MapSlot.Occlusion, blood3d.material.MapSlot.Alpha,
+        ]
+        let si = 0u64
+        while si < 6u64 {
+            let slot = slots[si]
+            let img = map_of(m, slot)
+            if img >= 0i32 {
+                let tid = texture_for(mut out, g.images.view_of(), img.to_u32(), slot, options)
+                mat = mat.with_map(slot, tid)
+            }
+            si += 1u64
+        }
+        let mid = out.materials.insert(mat)
+        out.material_ids.push(mid)
+        let ext = blood3d.material.MaterialExt {
+            ior: finite_or(m.ior, 1.5f32),
+            transmission: clamp01(m.transmission),
+            attenuation_color: blood3d.material.Color.linear(
+                m.attenuation_color[0u64], m.attenuation_color[1u64], m.attenuation_color[2u64]),
+            attenuation_distance: finite_or(m.attenuation_distance, 0.0f32),
+            clearcoat: clamp01(m.clearcoat),
+            clearcoat_roughness: clamp01(m.clearcoat_roughness),
+            iridescence: clamp01(m.iridescence),
+        }
+        let _ = out.material_ext.set(mid, ext)
+        let base_uv = m.uv_transforms[0u64]
+        out.pbr_ext.push(PbrExtension {
+            material: mid,
+            clearcoat: clamp01(m.clearcoat),
+            clearcoat_roughness: clamp01(m.clearcoat_roughness),
+            sheen: clamp01(m.sheen),
+            sheen_roughness: clamp01(m.sheen_roughness),
+            sheen_color: m.sheen_color,
+            transmission: clamp01(m.transmission),
+            ior: finite_or(m.ior, 1.5f32),
+            anisotropy: clamp01(m.anisotropy),
+            anisotropy_rotation: m.anisotropy_rotation,
+            attenuation_color: m.attenuation_color,
+            attenuation_distance: finite_or(m.attenuation_distance, 0.0f32),
+            iridescence: clamp01(m.iridescence),
+            specular_factor: finite_or(m.specular_factor, 1.0f32),
+            emissive_strength: finite_or(m.emissive_strength, 1.0f32),
+            normal_scale: finite_or(m.normal_scale, 1.0f32),
+            occlusion_strength: clamp01(m.occlusion_strength),
+            uv_offset: base_uv.offset,
+            uv_scale: base_uv.scale,
+            uv_rotation: base_uv.rotation,
+            uv_set: base_uv.uv_set,
+        })
+        mi += 1u64
+    }
+}
+
+/// Canonical interleaved vertex layout for imported geometry (up to 8 attrs):
+/// position @0, normal @12, tangent @24, uv0 @40, uv1 @48, color @56,
+/// joints @72, weights @80; stride 96 bytes.
+fn import_layout(has_uv1: bool, has_colors: bool, has_joints: bool)
+    -> blood3d.geometry.VertexLayout fails { blood3d.geometry.GeometryError } {
+    let l = blood3d.geometry.VertexLayout.new(96u32)
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Position,
+        format: blood3d.geometry.VertexFormat.F32x3, offset: 0u32, shader_location: 0u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Normal,
+        format: blood3d.geometry.VertexFormat.F32x3, offset: 12u32, shader_location: 1u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Tangent,
+        format: blood3d.geometry.VertexFormat.F32x4, offset: 24u32, shader_location: 2u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Uv0,
+        format: blood3d.geometry.VertexFormat.F32x2, offset: 40u32, shader_location: 3u32,
+    })?
+    if has_uv1 {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Uv1,
+            format: blood3d.geometry.VertexFormat.F32x2, offset: 48u32, shader_location: 4u32,
+        })?
+    }
+    if has_colors {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Color,
+            format: blood3d.geometry.VertexFormat.F32x4, offset: 56u32, shader_location: 5u32,
+        })?
+    }
+    if has_joints {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Joints,
+            format: blood3d.geometry.VertexFormat.U16x4, offset: 72u32, shader_location: 6u32,
+        })?
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Weights,
+            format: blood3d.geometry.VertexFormat.F32x4, offset: 80u32, shader_location: 7u32,
+        })?
+    }
+    l
+}
+
+fn write_u16_le(mut out: [u8], at: u64, v: u16) {
+    out[at] = (v & 0xFFu16).to_u8()
+    out[at + 1u64] = (v >> 8u16).to_u8()
+}
+
+/// Area-weighted vertex normals from triangle positions, for glTF files
+/// without a `NORMAL` attribute.
+fn derive_normals(positions: [f32], indices: [u32]) -> Vec<f32> {
+    let nverts = positions.len() / 3u64
+    let out = Vec.filled(nverts * 3u64, 0.0f32)
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t].to_u64()
+        let b = indices[t + 1u64].to_u64()
+        let c = indices[t + 2u64].to_u64()
+        if a < nverts && b < nverts && c < nverts {
+            let pa = a * 3u64
+            let pb = b * 3u64
+            let pc = c * 3u64
+            let e1 = [positions[pb] - positions[pa],
+                      positions[pb + 1u64] - positions[pa + 1u64],
+                      positions[pb + 2u64] - positions[pa + 2u64]]
+            let e2 = [positions[pc] - positions[pa],
+                      positions[pc + 1u64] - positions[pa + 1u64],
+                      positions[pc + 2u64] - positions[pa + 2u64]]
+            let n = [e1[1u64] * e2[2u64] - e1[2u64] * e2[1u64],
+                     e1[2u64] * e2[0u64] - e1[0u64] * e2[2u64],
+                     e1[0u64] * e2[1u64] - e1[1u64] * e2[0u64]]
+            add_at(mut out, pa, n); add_at(mut out, pb, n); add_at(mut out, pc, n)
+        }
+        t += 3u64
+    }
+    let i = 0u64
+    while i < nverts {
+        let b = i * 3u64
+        let l2 = out[b] * out[b] + out[b + 1u64] * out[b + 1u64] + out[b + 2u64] * out[b + 2u64]
+        if l2 > 0.000000000001f32 && std.f32.is_finite(l2) {
+            let l = std.f32.sqrt(l2)
+            out[b] /= l; out[b + 1u64] /= l; out[b + 2u64] /= l
+        } else {
+            out[b] = 0.0f32; out[b + 1u64] = 0.0f32; out[b + 2u64] = 1.0f32
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn add_at(mut v: Vec<f32>, at: u64, d: [f32; 3]) {
+    v[at] += d[0u64]; v[at + 1u64] += d[1u64]; v[at + 2u64] += d[2u64]
+}
+
+fn draco_flags(raw: view RawDoc) -> Vec<bool> {
+    let flags: Vec<bool> = Vec.new()
+    if raw.meshes.len() > 0u64 {
+        let mi = 0u64
+        while mi < raw.meshes.len() {
+            let pi = 0u64
+            while pi < raw.meshes[mi].primitives.len() {
+                let p = raw.meshes[mi].primitives[pi]
+                flags.push(p.extensions is .Some(e) && e.KHR_draco_mesh_compression is .Some(_))
+                pi += 1u64
+            }
+            mi += 1u64
+        }
+    }
+    flags
+}
+
+fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
+    -> () fails { GltfError } {
+    let draco = draco_flags(g.raw)
+    let pi = 0u64
+    while pi < g.primitives.len() {
+        let p = g.primitives[pi]
+        if pi < draco.len() && draco[pi] {
+            out.diagnostics.push("B3D-0063: Draco-compressed primitive skipped without bindings")
+            out.primitives.push(ImportedPrimitive {
+                geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+                material: blood3d.material.MATERIAL_ID_NONE,
+                vertices: 0u32, triangles: 0u32, morph_targets: 0u32, skinned: false,
+            })
+            out.morph_targets.push(Vec.new())
+            pi += 1u64
+            continue
+        }
+        let nverts = p.positions.len() / 3u64
+        let normals: Vec<f32> = if p.normals.len() >= nverts * 3u64 {
+            p.normals
+        } else if options.compute_normals {
+            derive_normals(p.positions.view_of(), p.indices.view_of())
+        } else {
+            Vec.filled(nverts * 3u64, 0.0f32)
+        }
+        let normals_view = normals.view_of()
+        let tangents: Vec<f32> = if p.tangents.len() >= nverts * 4u64 {
+            p.tangents
+        } else if options.compute_tangents {
+            blood3d.geometry.compute_tangents(
+                p.positions.view_of(), normals_view, p.uvs.view_of(), p.indices.view_of())
+        } else {
+            let fallback: Vec<f32> = Vec.with_capacity(nverts * 4u64)
+            let k = 0u64
+            while k < nverts {
+                fallback.push(1.0f32); fallback.push(0.0f32)
+                fallback.push(0.0f32); fallback.push(1.0f32)
+                k += 1u64
+            }
+            fallback
+        }
+        let tangents_view = tangents.view_of()
+        let has_uv1 = p.uvs1.len() >= nverts * 2u64
+        let has_colors = p.colors.len() >= nverts * 4u64
+        let has_joints = p.joints.len() >= nverts * 4u64 && p.weights.len() >= nverts * 4u64
+        let layout = try {
+            import_layout(has_uv1, has_colors, has_joints)?
+        } catch { _ => fail GltfError.NotGltf { offset: pi } }
+        let geom = blood3d.geometry.Geometry.new(move layout)
+        geom.reserve(nverts.to_u32(), p.indices.len().to_u32())
+        let vertex: [u8; 96] = [0u8; 96]
+        let i = 0u64
+        while i < nverts {
+            let b = i * 3u64
+            blood3d.geometry.write_f32(mut vertex, 0u64, p.positions[b])
+            blood3d.geometry.write_f32(mut vertex, 4u64, p.positions[b + 1u64])
+            blood3d.geometry.write_f32(mut vertex, 8u64, p.positions[b + 2u64])
+            blood3d.geometry.write_f32(mut vertex, 12u64, normals_view[b])
+            blood3d.geometry.write_f32(mut vertex, 16u64, normals_view[b + 1u64])
+            blood3d.geometry.write_f32(mut vertex, 20u64, normals_view[b + 2u64])
+            blood3d.geometry.write_tangent_le(mut vertex, 24u64, [
+                tangents_view[i * 4u64], tangents_view[i * 4u64 + 1u64],
+                tangents_view[i * 4u64 + 2u64], tangents_view[i * 4u64 + 3u64],
+            ])
+            let ub = i * 2u64
+            if p.uvs.len() >= nverts * 2u64 {
+                blood3d.geometry.write_f32(mut vertex, 40u64, p.uvs[ub])
+                blood3d.geometry.write_f32(mut vertex, 44u64, p.uvs[ub + 1u64])
+            }
+            if has_uv1 {
+                blood3d.geometry.write_f32(mut vertex, 48u64, p.uvs1[ub])
+                blood3d.geometry.write_f32(mut vertex, 52u64, p.uvs1[ub + 1u64])
+            }
+            if has_colors {
+                let cb = i * 4u64
+                let k = 0u64
+                while k < 4u64 {
+                    blood3d.geometry.write_f32(mut vertex, 56u64 + k * 4u64, p.colors[cb + k])
+                    k += 1u64
+                }
+            }
+            if has_joints {
+                let jb = i * 4u64
+                let k = 0u64
+                while k < 4u64 {
+                    write_u16_le(mut vertex, 72u64 + k * 2u64, p.joints[jb + k])
+                    blood3d.geometry.write_f32(mut vertex, 80u64 + k * 4u64, p.weights[jb + k])
+                    k += 1u64
+                }
+            }
+            let r: Option<()> = try { blood3d.geometry.Geometry.push_vertex(mut geom, vertex)? }
+            if r is .None { fail GltfError.AccessorOutOfRange {
+                accessor: pi.to_u32(), wanted: i, available: nverts,
+            } }
+            i += 1u64
+        }
+        let k = 0u64
+        while k < p.indices.len() {
+            let r: Option<()> = try { blood3d.geometry.Geometry.push_index(mut geom, p.indices[k])? }
+            if r is .None { fail GltfError.AccessorOutOfRange {
+                accessor: pi.to_u32(), wanted: p.indices[k].to_u64(), available: nverts,
+            } }
+            k += 1u64
+        }
+        let gid = out.geometries.insert(move geom)
+        let mid = if p.material >= 0i32 && p.material.to_u64() < out.material_ids.len() {
+            out.material_ids[p.material.to_u64()]
+        } else { blood3d.material.MATERIAL_ID_NONE }
+        out.primitives.push(ImportedPrimitive {
+            geometry: gid, material: mid,
+            vertices: nverts.to_u32(), triangles: (p.indices.len() / 3u64).to_u32(),
+            morph_targets: p.morph_targets.len().to_u32(),
+            skinned: has_joints,
+        })
+        out.morph_targets.push(move p.morph_targets)
+        pi += 1u64
+    }
+}
+
+fn camera_params(rc: view RawCamera) -> ImportedCamera {
+    let c = ImportedCamera {
+        node: 0u32, orthographic: false, yfov: 0.8726646f32, xfov: 0.0f32,
+        aspect: 1.0f32, xmag: 1.0f32, ymag: 1.0f32, zoom: 1.0f32,
+        znear: 0.1f32, zfar: 1000.0f32,
+    }
+    if rc.perspective is .Some(p) {
+        if p.yfov is .Some(v) { c.yfov = v }
+        if p.xfov is .Some(v) { c.xfov = v }
+        if p.aspectRatio is .Some(v) { c.aspect = v }
+        if p.znear is .Some(v) { c.znear = v }
+        if p.zfar is .Some(v) { c.zfar = v }
+        if c.zfar <= c.znear { c.zfar = 1000.0f32 }
+    }
+    if rc.extensions is .Some(e) && e.KHR_camera_perspective is .Some(p) {
+        if p.yfov is .Some(v) { c.yfov = v }
+        if p.znear is .Some(v) { c.znear = v }
+        if p.zfar is .Some(v) { c.zfar = v }
+    }
+    if rc.orthographic is .Some(o) {
+        c.orthographic = true
+        if o.xmag is .Some(v) { c.xmag = v }
+        if o.ymag is .Some(v) { c.ymag = v }
+        if o.znear is .Some(v) { c.znear = v }
+        if o.zfar is .Some(v) { c.zfar = v }
+        if c.zfar <= c.znear { c.zfar = 1000.0f32 }
+    }
+    c
+}
+
+fn light_params(g: Gltf, li: u32) -> (LightKind, [f32; 3], f32, f32, f32, f32) {
+    let l = g.lights[li.to_u64()]
+    let range = 0.0f32
+    let inner = 0.0f32
+    let outer = 0.7853982f32
+    if g.raw.extensions is .Some(ext) && ext.KHR_lights_punctual is .Some(lp) {
+        if li.to_u64() < lp.lights.len() {
+            let rl = lp.lights[li.to_u64()]
+            if rl.range is .Some(v) { range = v }
+            if rl.innerConeAngle is .Some(v) { inner = v }
+            if rl.outerConeAngle is .Some(v) { outer = v }
+        }
+    }
+    (l.kind, l.color, l.intensity, range, inner, outer)
+}
+
+/// Builds the parent-first traversal order of `raw.nodes`, matching the
+/// validation already performed by `decode_nodes`.
+fn node_order(raw: RawDoc) -> Vec<u64> {
+    let parents = Vec.filled(raw.nodes.len(), -1i32)
+    let pi = 0u64
+    while pi < raw.nodes.len() {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() < parents.len() { parents[k.to_u64()] = pi.to_i32() }
+            }
+        }
+        pi += 1u64
+    }
+    let order: Vec<u64> = Vec.with_capacity(raw.nodes.len())
+    let stack: Vec<u64> = Vec.with_capacity(raw.nodes.len())
+    let ri = 0u64
+    while ri < raw.nodes.len() {
+        if parents[ri] < 0i32 {
+            stack.push(ri)
+            while stack.len() > 0u64 {
+                let popped: Option<u64> = try { .Some(stack.pop()?) } catch { _ => .None }
+                let ni = match popped { .Some(v) => v, .None => break }
+                order.push(ni)
+                if raw.nodes[ni].children is .Some(kids) {
+                    let k = kids.len()
+                    while k > 0u64 {
+                        k -= 1u64
+                        stack.push(kids[k].to_u64())
+                    }
+                }
+            }
+        }
+        ri += 1u64
+    }
+    order
+}
+
+fn node_trs(n: RawNode) -> blood3d.scene.Trs {
+    let t = math.Vec3.ZERO
+    let r = math.Quat.IDENTITY
+    let s = math.Vec3.ONE
+    if n.translation is .Some(ts) && ts.len() >= 3u64 {
+        t = math.Vec3.new(finite_or(ts[0u64], 0.0f32),
+                          finite_or(ts[1u64], 0.0f32), finite_or(ts[2u64], 0.0f32))
+    }
+    if n.scale is .Some(ss) && ss.len() >= 3u64 {
+        s = math.Vec3.new(finite_or(ss[0u64], 1.0f32),
+                          finite_or(ss[1u64], 1.0f32), finite_or(ss[2u64], 1.0f32))
+    }
+    if n.rotation is .Some(qs) && qs.len() >= 4u64 {
+        r = math.Quat.normalize_or_identity(math.Quat {
+            x: finite_or(qs[0u64], 0.0f32), y: finite_or(qs[1u64], 0.0f32),
+            z: finite_or(qs[2u64], 0.0f32), w: finite_or(qs[3u64], 1.0f32),
+        })
+    }
+    blood3d.scene.Trs { translation: t, rotation: r, scale: s }
+}
+
+fn scene_light_of(lp: (LightKind, [f32; 3], f32, f32, f32, f32)) -> blood3d.scene.Light {
+    let intensity = finite_or(lp.2, 0.0f32)
+    let range = finite_or(lp.3, 0.0f32)
+    let inner = clamp01(lp.4)
+    let outer = clamp01(lp.5)
+    let lo = if inner <= outer { inner } else { outer }
+    let hi = if inner <= outer { outer } else { inner }
+    let half_pi = 1.5707963f32
+    let cone_inner = if lo < 0.0f32 { 0.0f32 } else if lo > half_pi { half_pi } else { lo }
+    let cone_outer = if hi < cone_inner { cone_inner } else if hi > half_pi { half_pi } else { hi }
+    blood3d.scene.Light {
+        kind: match lp.0 {
+            .Directional => blood3d.scene.LightKind.Directional
+            .Point => blood3d.scene.LightKind.Point
+            .Spot => blood3d.scene.LightKind.Spot
+        },
+        color: blood3d.material.Color.linear(lp.1[0u64], lp.1[1u64], lp.1[2u64]),
+        intensity, range, inner_cone: cone_inner, outer_cone: cone_outer, flags: 0u16,
+    }
+}
+
+fn import_hierarchy(g: Gltf, mut out: ImportedScene) -> () fails { GltfError } {
+    let raw = g.raw
+    let count = raw.nodes.len()
+    let parents = Vec.filled(count, -1i32)
+    let pi = 0u64
+    while pi < count {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() < parents.len() { parents[k.to_u64()] = pi.to_i32() }
+            }
+        }
+        pi += 1u64
+    }
+    let order = node_order(raw)
+    let slot_of = Vec.filled(count, -1i32)
+    let oi = 0u64
+    while oi < order.len() {
+        slot_of[order[oi]] = oi.to_i32()
+        oi += 1u64
+    }
+    let mesh_weights: Vec<Vec<f32>> = Vec.new()
+    let wi = 0u64
+    while wi < g.mesh_primitives.len() {
+        mesh_weights.push(g.mesh_weights[wi].clone())
+        wi += 1u64
+    }
+    let cameras = raw.cameras ?? Vec.new()
+    let entries: Vec<blood3d.scene.ImportNodeDesc> = Vec.with_capacity(order.len())
+    let gltf_of: Vec<u64> = Vec.with_capacity(order.len())
+    let oi = 0u64
+    while oi < order.len() {
+        let ni = order[oi]
+        let n = raw.nodes[ni]
+        let pidx = parents[ni]
+        let desc_parent = if pidx < 0i32 { -1i32 } else { slot_of[pidx.to_u64()] }
+        let local = node_trs(n)
+        let mesh = if n.mesh is .Some(m) {
+            if m.to_u64() >= g.mesh_primitives.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: m, wanted: m.to_u64() + 1u64,
+                    available: g.mesh_primitives.len(),
+                }
+            }
+            m.to_i32()
+        } else { -1i32 }
+        let prim = if mesh >= 0i32 { g.mesh_primitives[mesh.to_u64()].0.to_u64() } else { 0u64 }
+        let geom = if mesh >= 0i32 && prim < out.primitives.len() {
+            out.primitives[prim].geometry
+        } else { blood3d.geometry.GEOMETRY_ID_NONE }
+        let mat = if mesh >= 0i32 && prim < out.primitives.len() {
+            out.primitives[prim].material
+        } else { blood3d.material.MATERIAL_ID_NONE }
+        let name = if n.name is .Some(s) { s.clone() } else { "" }
+        let cam_spec: Option<blood3d.scene.ImportCameraSpec> = .None
+        if n.camera is .Some(ci) {
+            if ci.to_u64() >= cameras.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: ci, wanted: ci.to_u64() + 1u64, available: cameras.len(),
+                }
+            }
+            let c = camera_params(cameras[ci.to_u64()])
+            c.node = ni.to_u32()
+            out.cameras.push(c)
+            if c.orthographic {
+                cam_spec = .Some(.Orthographic(blood3d.scene.Orthographic {
+                    left: -c.xmag / c.zoom, right: c.xmag / c.zoom,
+                    bottom: -c.ymag / c.zoom, top: c.ymag / c.zoom,
+                    z_near: c.znear, z_far: c.zfar,
+                }))
+            } else {
+                cam_spec = .Some(.Perspective(blood3d.scene.Perspective {
+                    fov_y: c.yfov, aspect: c.aspect, z_near: c.znear, z_far: c.zfar,
+                }))
+            }
+        }
+        let light_data: Option<ImportedLight> = .None
+        let light_spec: Option<blood3d.scene.Light> = .None
+        if n.extensions is .Some(e) && e.KHR_lights_punctual is .Some(lref) {
+            let li = lref.light
+            if li.to_u64() >= g.lights.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: li, wanted: li.to_u64() + 1u64, available: g.lights.len(),
+                }
+            }
+            let lp = light_params(g, li)
+            let intensity = finite_or(lp.2, 0.0f32)
+            let range = finite_or(lp.3, 0.0f32)
+            let inner = clamp01(lp.4)
+            let outer = clamp01(lp.5)
+            light_spec = .Some(scene_light_of(lp))
+            light_data = .Some(ImportedLight {
+                node: ni.to_u32(), light: li, kind: lp.0, color: lp.1,
+                intensity, range, inner_cone_angle: inner, outer_cone_angle: outer,
+            })
+        }
+        entries.push(blood3d.scene.ImportNodeDesc {
+            parent: desc_parent, name, local, visible: true, is_mesh: mesh >= 0i32,
+            geometry: geom, material: mat, camera: cam_spec, light: light_spec,
+        })
+        gltf_of.push(ni)
+        if light_data is .Some(ld) { out.lights.push(ld) }
+        oi += 1u64
+    }
+    let handles: Vec<blood3d.scene.InstanceHandle> = Vec.with_capacity(order.len())
+    let inst_err: Option<blood3d.scene.SceneError> = try {
+        let _ = blood3d.scene.instance_in_scene(mut out.scene, entries.view_of(), mut handles)?
+        .None
+    } catch { e => .Some(e) }
+    if inst_err is .Some(_) { fail GltfError.NotGltf { offset: 0u64 } }
+    out.nodes = Vec.filled(count, ImportedNode {
+        parent: -1i32, id: blood3d.scene.NODE_NONE, mesh: -1i32, skin: -1i32,
+        translation: [0.0f32, 0.0f32, 0.0f32], rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32],
+        scale: [1.0f32, 1.0f32, 1.0f32], visible: true,
+    })
+    let oi = 0u64
+    while oi < handles.len() {
+        let ni = gltf_of[oi]
+        let n = raw.nodes[ni]
+        let desc = node_trs(n)
+        let mesh = if n.mesh is .Some(m) { m.to_i32() } else { -1i32 }
+        let skin = if n.skin is .Some(sk) { sk.to_i32() } else { -1i32 }
+        out.nodes[ni] = ImportedNode {
+            parent: parents[ni], id: handles[oi].node, mesh, skin,
+            translation: [desc.translation.x, desc.translation.y, desc.translation.z],
+            rotation: [desc.rotation.x, desc.rotation.y, desc.rotation.z, desc.rotation.w],
+            scale: [desc.scale.x, desc.scale.y, desc.scale.z],
+            visible: true,
+        }
+        if mesh >= 0i32 {
+            let weights: Option<Vec<f32>> = .None
+            if n.weights is .Some(ws) { weights = .Some(ws.clone()) }
+            else if mesh.to_u64() < mesh_weights.len() { weights = .Some(mesh_weights[mesh.to_u64()].clone()) }
+            if weights is .Some(ws) && ws.len() > 0u64 {
+                let _ = out.scene.add_morph(handles[oi].node, ws.clone())
+            }
+        }
+        oi += 1u64
+    }
+    let li = 0u64
+    while li < g.lights.len() {
+        let used = false
+        let k = 0u64
+        while k < out.lights.len() {
+            if out.lights[k].light == li.to_u32() { used = true }
+            k += 1u64
+        }
+        if !used {
+            let lp = light_params(g, li.to_u32())
+            let light = scene_light_of(lp)
+            let light_err: Option<blood3d.scene.SceneError> = try {
+                let _ = out.scene.add_light(out.scene.root(), "",
+                                            blood3d.scene.NodeDesc {}, move light)?
+                .None
+            } catch { e => .Some(e) }
+            if light_err is .Some(_) { fail GltfError.NotGltf { offset: 0u64 } }
+            let intensity = finite_or(lp.2, 0.0f32)
+            let range = finite_or(lp.3, 0.0f32)
+            let inner = clamp01(lp.4)
+            let outer = clamp01(lp.5)
+            out.lights.push(ImportedLight {
+                node: 0u32, light: li.to_u32(), kind: lp.0, color: lp.1,
+                intensity, range, inner_cone_angle: inner, outer_cone_angle: outer,
+            })
+        }
+        li += 1u64
+    }
+    let si = 0u64
+    while si < g.skins.len() {
+        let sk = g.skins[si]
+        let joints: Vec<u32> = Vec.with_capacity(sk.joints.len())
+        let ji = 0u64
+        while ji < sk.joints.len() {
+            let j = sk.joints[ji]
+            if j.to_u64() >= count {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: j, wanted: j.to_u64() + 1u64, available: count,
+                }
+            }
+            joints.push(j)
+            ji += 1u64
+        }
+        out.skeletons.push(ImportedSkeleton {
+            joints: move joints, inverse_bind: sk.inverse_bind.clone(), skeleton: sk.skeleton,
+        })
+        let owner = blood3d.scene.NODE_NONE
+        let ni = 0u64
+        while ni < count {
+            if out.nodes[ni].skin == si.to_i32() { owner = out.nodes[ni].id; break }
+            ni += 1u64
+        }
+        if !owner.is_none() {
+            let jids: Vec<blood3d.scene.NodeId> = Vec.with_capacity(sk.joints.len())
+            let ji = 0u64
+            while ji < sk.joints.len() {
+                jids.push(out.nodes[sk.joints[ji].to_u64()].id)
+                ji += 1u64
+            }
+            out.skin_ids.push(out.scene.add_skin(owner,
+                                                 move jids, sk.inverse_bind.clone()))
+        } else {
+            out.skin_ids.push(blood3d.scene.SKIN_NONE)
+        }
+        si += 1u64
+    }
+}

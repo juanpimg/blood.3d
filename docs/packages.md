@@ -23,7 +23,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.host.web.wgpu | pkg/blood3d/host.web.wgpu | host | wasm32 | render.gpu (FFI) | blood3d.render.gpu | — |
 | blood3d.host.web.xr | pkg/blood3d/host.web.xr | host | wasm32 | core | blood3d.core | — |
 | blood3d.loaders.formats | pkg/blood3d/loaders/formats | núcleo | nativo + wasm | core | blood3d.core | verify |
-| blood3d.loaders.gltf | pkg/blood3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | blood3d.core, blood3d.material, math | — |
+| blood3d.loaders.gltf | pkg/blood3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.loaders.textures, math | — |
 | blood3d.loaders.io | pkg/blood3d/loaders/io | núcleo | nativo + wasm | core, math, std.sys | blood3d.loaders.gltf, math | — |
 | blood3d.loaders.textures | pkg/blood3d/loaders/textures | núcleo | nativo + wasm | core | blood3d.core | verify |
 | blood3d.material | pkg/blood3d/material | núcleo | nativo + wasm | std, color, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, color | verify |

@@ -1,7 +1,6 @@
 namespace blood3d.scene
 
-/// Calibrated gyroscope state (P3-misc-gyroscope): tilt/roll derived from a
-/// gravity vector, deterministic and independent of wall-clock sensors.
+/// Calibrated gyroscope state (P3-misc-gyroscope):
 @derive(Copy, Eq)
 pub struct Gyroscope {
     /// Unit reference up vector in device space.
@@ -30,8 +29,7 @@ pub fn Gyroscope.correct(g: Gyroscope, rate: [f32; 3]) -> [f32; 3] {
      rate[2u64] - g.bias[2u64]]
 }
 
-/// Derives pitch and roll (radians) from a gravity vector, or `.None` for a
-/// degenerate vector.
+/// Derives pitch and roll (radians) from a gravity vector,
 pub fn gyro_tilt_roll(g: Gyroscope, gravity: [f32; 3]) -> Option<[f32; 2]> {
     let len = std.f32.sqrt(gravity[0u64] * gravity[0u64]
         + gravity[1u64] * gravity[1u64] + gravity[2u64] * gravity[2u64])

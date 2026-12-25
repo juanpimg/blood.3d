@@ -1,7 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Applies an ambient occlusion map sample to indirect diffuse irradiance
-/// (ambient occlusion map term applied to indirect lighting).
+/// Applies an ambient occlusion map...
 pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3] {
     let s = if !(ao_sample > 0.0f32) { 0.0f32 } else if ao_sample > 1.0f32 { 1.0f32 } else { ao_sample }
     let k = if !(ao_intensity > 0.0f32) { 0.0f32 } else { ao_intensity }
@@ -10,14 +9,13 @@ pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f3
     [indirect_diffuse[0] * ao, indirect_diffuse[1] * ao, indirect_diffuse[2] * ao]
 }
 
-/// Projects a view-space unit normal onto spherical matcap UV coordinates in `[0, 1]`
-/// (matcap shading driven by view-space normals).
+/// Projects a view-space unit normal onto...
 pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2] {
     let n = normalize3(view_normal)
     [n[0] * 0.49f32 + 0.5f32, n[1] * 0.49f32 + 0.5f32]
 }
 
-/// Evaluates a procedural matcap shading response (`MeshMatcapMaterial`).
+/// Evaluates a procedural matcap shading...
 pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4] {
     let n = normalize3(view_normal)
     let lit = max0(n[2])
@@ -34,10 +32,14 @@ pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32
     ]
 }
 
-/// Evaluates shadow-catcher shading (`Mesh` with `ShadowMaterial`):
-/// fully transparent where lit, colored alpha `(1 - visibility) * opacity` where shadowed.
+/// Evaluates shadow-catcher shading...
 pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4] {
     let v = if !(shadow_visibility > 0.0f32) { 0.0f32 } else if shadow_visibility > 1.0f32 { 1.0f32 } else { shadow_visibility }
     let op = if !(opacity > 0.0f32) { 0.0f32 } else if opacity > 1.0f32 { 1.0f32 } else { opacity }
     [color[0], color[1], color[2], (1.0f32 - v) * op]
+}
+
+/// Shades one v2 surface with a complete...
+pub fn shade_material_physical(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lighting: blood3d.render.LightingV2) -> [f32; 4] {
+    shade_surface_v2(s, mat, ext, view_dir, lighting.lights.view_of(), lighting.ambient)
 }

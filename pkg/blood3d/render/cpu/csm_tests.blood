@@ -1,0 +1,102 @@
+namespace blood3d.render.cpu
+
+fn csm_test_camera(eye: [f32; 3]) -> SceneCamera {
+    SceneCamera.perspective(1.0471975511965976f32, 1.0f32,
+        0.1f32, 100.0f32, eye, [0.0f32, 0.0f32, 0.0f32])
+}
+
+fn csm_test_dir() -> [f32; 3] {
+    normalize3([0.6f32, 0.8f32, 0.4f32])
+}
+
+test "csm: splits cover [near, far] and selection is monotonic" {
+    let near = 0.1f32
+    let far = 100.0f32
+    let s = csm_setup(near, far, 4u32, 0.5f32, csm_test_dir(), 512u32)
+    assert s.count == 4u32
+    assert s.splits[0u64] > near && s.splits[0u64] < s.splits[1u64]
+    assert s.splits[1u64] < s.splits[2u64] && s.splits[2u64] < s.splits[3u64]
+    assert s.splits[3u64] == far
+    assert csm_split_start(s, 0u32) == near
+    assert std.f32.abs(csm_split_start(s, 1u32) - s.splits[0u64]) < 1.0e-5f32
+    assert csm_split_end(s, 3u32) == far
+
+    let computed = compute_csm_splits(near, far, 4u32, 0.5f32)
+    assert csm_select_cascade(0.05f32, computed.view_of()) == 0u32
+    assert csm_select_cascade(s.splits[0u64] - 0.01f32, computed.view_of()) == 0u32
+    assert csm_select_cascade(s.splits[0u64] + 0.01f32, computed.view_of()) == 1u32
+    assert csm_select_cascade(s.splits[2u64] + 0.01f32, computed.view_of()) == 3u32
+    assert csm_select_cascade(500.0f32, computed.view_of()) == 3u32
+    assert csm_select_cascade_setup(near, s) == 0u32
+    assert csm_select_cascade_setup(far, s) == 3u32
+}
+
+test "csm: blend weight rises near a split and vanishes in the last cascade" {
+    let s = csm_setup(0.1f32, 100.0f32, 4u32, 0.5f32, csm_test_dir(), 512u32)
+    let computed = compute_csm_splits(0.1f32, 100.0f32, 4u32, 0.5f32)
+    let b0 = csm_blend_weight(0.2f32, computed.view_of())
+    let b1 = csm_blend_weight(s.splits[0u64] * 0.98f32, computed.view_of())
+    let b2 = csm_blend_weight(s.splits[0u64], computed.view_of())
+    assert b0 == 0.0f32
+    assert b1 > 0.0f32 && b1 < 1.0f32
+    assert b2 > b1 && b2 <= 1.0f32
+    assert csm_blend_weight_setup(100.0f32, s) == 0.0f32
+}
+
+test "csm: texel snapping stabilises cascade bounds under small camera movement" {
+    let s = csm_setup(0.1f32, 60.0f32, 4u32, 0.5f32, csm_test_dir(), 512u32)
+    let cam_a = csm_test_camera([0.0f32, 0.0f32, 6.0f32])
+    let cam_b = csm_test_camera([0.002f32, 0.001f32, 6.0f32])
+    let ca = csm_bounds(s, cam_a, 0u32)
+    let cb = csm_bounds(s, cam_b, 0u32)
+
+    assert ca.index == 0u32 && ca.texel_size > 0.0f32
+    assert ca.half_extent > 0.0f32 && ca.far > ca.near
+    // The snapped cascade centre moves in whole texels, not continuous drift.
+    let d_tx = std.f32.abs(cb.snap_texels[0u64] - ca.snap_texels[0u64])
+    let d_ty = std.f32.abs(cb.snap_texels[1u64] - ca.snap_texels[1u64])
+    assert d_tx <= 1.0f32 && d_ty <= 1.0f32
+
+    // Static world points keep the same shadow-map texel coordinates.
+    let p = [0.31f32, 0.0f32, -2.17f32]
+    let sm_a = ShadowMap.new(512u32, 512u32, ca.light_view_proj)
+    let sm_b = ShadowMap.new(512u32, 512u32, cb.light_view_proj)
+    let ua = sm_a.project(p)
+    let ub = sm_b.project(p)
+    assert ua[0u64] > 0.0f32 && ua[0u64] < 1.0f32
+    assert std.f32.abs(ua[0u64] - ub[0u64]) * 512.0f32 < 0.1f32
+    assert std.f32.abs(ua[1u64] - ub[1u64]) * 512.0f32 < 0.1f32
+}
+
+test "csm: cascade matrices are deterministic and dedicated per cascade" {
+    let s = csm_setup(0.1f32, 80.0f32, 4u32, 0.5f32, csm_test_dir(), 256u32)
+    let cam = csm_test_camera([0.0f32, 0.0f32, 6.0f32])
+    let c0 = csm_bounds(s, cam, 0u32)
+    let c1 = csm_bounds(s, cam, 1u32)
+    let c3 = csm_bounds(s, cam, 3u32)
+    let c0_again = csm_bounds(s, cam, 0u32)
+    for i in 0..16u64 {
+        assert c0.light_view_proj[i] == c0_again.light_view_proj[i]
+    }
+    assert c0.texel_size < c1.texel_size && c1.texel_size < c3.texel_size
+    assert c0.half_extent < c3.half_extent
+    let sm = ShadowMap.new(256u32, 256u32, c0.light_view_proj)
+    let centre = sm.project(c0.snapped_center)
+    assert centre[0u64] > 0.49f32 && centre[0u64] < 0.51f32
+    assert centre[1u64] > 0.49f32 && centre[1u64] < 0.51f32
+    assert centre[2u64] > 0.0f32 && centre[2u64] < 1.0f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn hot_csm_sample(cam: SceneCamera, s: CsmSetup, depth: f32) -> (u32, f32) {
+    let c = csm_bounds(s, cam, 0u32)
+    let idx = csm_select_cascade_setup(depth, s)
+    (idx, csm_blend_weight_setup(depth, s) + c.texel_size * 0.0f32)
+}
+
+test "csm: sampling path allocates nothing" {
+    let s = csm_setup(0.1f32, 80.0f32, 4u32, 0.5f32, csm_test_dir(), 256u32)
+    let cam = csm_test_camera([0.0f32, 0.0f32, 6.0f32])
+    assert hot_csm_sample(cam, s, 1.5f32) == (0u32, 0.0f32)
+    assert hot_csm_sample(cam, s, 1.5f32) == (0u32, 0.0f32)
+}

@@ -187,3 +187,245 @@ test "shadow: light helper builds a valid orthographic light view-projection" {
     assert center[2u64] > 0.0f32 && center[2u64] < 1.0f32
     assert shadow_mat4_columns(math.Mat4.IDENTITY) == SHADOW_IDENTITY_MAT4
 }
+
+/// Sphere above a plane, lit by a directional light: the v2 shadow fixture.
+priv struct ShadowV2Fixture {
+    scene: blood3d.scene.Scene
+    geos: blood3d.geometry.GeometryStore
+    mats: blood3d.material.MaterialStore
+    texs: blood3d.resource.ResourceStore
+    draws: SceneDraws
+    list: blood3d.render.RenderList
+    camera: SceneCamera
+    options: SceneRenderOptions
+    shadow_opts: ShadowRenderOptions
+    light_dir: [f32; 3]
+}
+
+fn shadow_v2_fixture() -> ShadowV2Fixture {
+    let scene = blood3d.scene.Scene.new(7u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let floor = blood3d.scene.Scene.add_mesh(mut scene, root, "floor", blood3d.scene.NodeDesc {}) ?? return ShadowV2Fixture {
+        scene, geos: blood3d.geometry.GeometryStore.new(), mats: blood3d.material.MaterialStore.new(),
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws: SceneDraws.new(), list: blood3d.render.RenderList.new(7u64),
+        camera: SceneCamera.perspective(1.0471975511965976f32, 1.0f32, 0.1f32, 100.0f32,
+            [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        options: SceneRenderOptions.new(), shadow_opts: ShadowRenderOptions {},
+        light_dir: [0.0f32, 0.0f32, 1.0f32],
+    }
+    let sphere_node = blood3d.scene.Scene.add_mesh(mut scene, root, "sphere", blood3d.scene.NodeDesc {}) ?? return ShadowV2Fixture {
+        scene, geos: blood3d.geometry.GeometryStore.new(), mats: blood3d.material.MaterialStore.new(),
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws: SceneDraws.new(), list: blood3d.render.RenderList.new(7u64),
+        camera: SceneCamera.perspective(1.0471975511965976f32, 1.0f32, 0.1f32, 100.0f32,
+            [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        options: SceneRenderOptions.new(), shadow_opts: ShadowRenderOptions {},
+        light_dir: [0.0f32, 0.0f32, 1.0f32],
+    }
+    let _ = blood3d.scene.Scene.set_local(mut scene, sphere_node,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(0.4f32, 0.4f32, 1.2f32)))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+
+    let geos = blood3d.geometry.GeometryStore.new()
+    let g_floor = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.plane(6.0f32, 6.0f32, 1u32, 1u32))
+    let g_sphere = blood3d.geometry.GeometryStore.insert(mut geos, blood3d.geometry.sphere(0.8f32, 12u32, 8u32))
+
+    let mats = blood3d.material.MaterialStore.new()
+    let mat = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Lambert
+        color: blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32)
+        cull: blood3d.material.Cull.None
+        ..blood3d.material.Material {}
+    }
+    let mid = blood3d.material.MaterialStore.insert(mut mats, mat)
+
+    let draws = SceneDraws.new()
+    draws.bind(floor, g_floor, mid)
+    draws.bind(sphere_node, g_sphere, mid)
+    let camera = SceneCamera.perspective(1.0471975511965976f32, 1.0f32,
+        0.1f32, 100.0f32, [0.0f32, 0.0f32, 6.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let list = blood3d.render.RenderList.new(7u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, camera, ListOptions {})
+
+    let light_dir = normalize3([0.6f32, 0.3f32, 0.8f32])
+    let options = SceneRenderOptions {
+        lighting: Lighting {
+            light: DirLight { direction: light_dir, color: [1.0f32, 1.0f32, 1.0f32], intensity: 1.0f32 }
+            ambient: [0.08f32, 0.08f32, 0.08f32]
+        }
+        ..SceneRenderOptions.new()
+    }
+    let shadow_opts = ShadowRenderOptions {
+        enabled: false
+        light_view_proj: shadow_light_view_proj(light_dir, [0.0f32, 0.0f32, 0.6f32], 4.0f32, 0.1f32, 20.0f32)
+        config: ShadowConfig { bias: 0.002f32, normal_bias: 0.005f32, mode: ShadowMode.Pcf3x3, strength: 1.0f32 }
+        ambient_floor: 0.15f32
+    }
+    ShadowV2Fixture {
+        scene, geos, mats,
+        texs: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)),
+        draws, list, camera, options, shadow_opts, light_dir,
+    }
+}
+
+fn shadow_v2_map(f: ShadowV2Fixture) -> ShadowMap {
+    let sm = ShadowMap.new(128u32, 128u32, f.shadow_opts.light_view_proj)
+    let _ = render_shadow_map(mut sm, f.list, f.scene, f.geos, f.shadow_opts, ShadowPassStats.new())
+    sm
+}
+
+test "shadow v2: sphere+plane scene gives 0 in shadow and 1 in light" {
+    let f = shadow_v2_fixture()
+    let sm = shadow_v2_map(f)
+    let d = f.light_dir
+    let shadow_pt = [0.4f32 - d[0u64] / d[2u64] * 1.2f32,
+                     0.4f32 - d[1u64] / d[2u64] * 1.2f32, 0.0f32]
+    let lit_pt = [1.8f32, 1.8f32, 0.0f32]
+    let n = [0.0f32, 0.0f32, 1.0f32]
+    let sc = ShadowConfig { bias: 0.001f32, normal_bias: 0.005f32, ..ShadowConfig {} }
+    let modes = [blood3d.render.ShadowModeV2.Hard,
+                 blood3d.render.ShadowModeV2.Pcf,
+                 blood3d.render.ShadowModeV2.Pcss,
+                 blood3d.render.ShadowModeV2.Vsm]
+    for mode in modes {
+        let settings = blood3d.render.ShadowSettingsV2 {
+            mode
+            bias: 0.001f32
+            normal_bias: 0.005f32
+            softness: 0.5f32
+            strength: 1.0f32
+            ..blood3d.render.ShadowSettingsV2.default()
+        }
+        let dark = shadow_factor_v2(sc, mode, settings, sm, shadow_pt, n, 0.0f32)
+        let lit = shadow_factor_v2(sc, mode, settings, sm, lit_pt, n, 0.0f32)
+        assert dark == 0.0f32
+        assert lit == 1.0f32
+        let floored = shadow_factor_v2(sc, mode, settings, sm, shadow_pt, n, 0.25f32)
+        assert std.f32.abs(floored - 0.25f32) < 1.0e-6f32
+    }
+}
+
+test "shadow v2: automatic bias avoids acne when the receiver is in the shadow map" {
+    let sm = ShadowMap.new(128u32, 128u32, shadow_light_view_proj(
+        [0.6f32, 0.3f32, 0.8f32], [0.0f32, 0.0f32, 0.6f32], 4.0f32, 0.1f32, 20.0f32))
+    sm.raster_triangle_depth([-3.0f32, -3.0f32, 0.0f32], [3.0f32, -3.0f32, 0.0f32], [3.0f32, 3.0f32, 0.0f32])
+    sm.raster_triangle_depth([-3.0f32, -3.0f32, 0.0f32], [3.0f32, 3.0f32, 0.0f32], [-3.0f32, 3.0f32, 0.0f32])
+    let settings = blood3d.render.ShadowSettingsV2 {
+        mode: blood3d.render.ShadowModeV2.Hard
+        bias: 0.0005f32
+        normal_bias: 0.005f32
+        ..blood3d.render.ShadowSettingsV2.default()
+    }
+    let sc = ShadowConfig { bias: 0.0005f32, normal_bias: 0.005f32, ..ShadowConfig {} }
+    let y = -5
+    while y <= 5i32 {
+        let x = -5
+        while x <= 5i32 {
+            let p = [x.to_f32() * 0.5f32, y.to_f32() * 0.5f32, 0.0f32]
+            assert shadow_factor_v2(sc, blood3d.render.ShadowModeV2.Hard, settings, sm,
+                p, [0.0f32, 0.0f32, 1.0f32], 0.0f32) == 1.0f32
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// Builds a P6 PPM of the soft-shadowed plane plus sphere from `f`.
+fn shadow_v2_ppm(f: ShadowV2Fixture, sm: ShadowMap) -> Vec<u8> fails { blood3d.render.RenderError } {
+    let fb = Framebuffer.new(64u32, 64u32)?
+    fb.clear([0.0f32, 0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let _ = render_list(mut fb, f.list, f.scene, f.geos, f.mats, f.texs, f.camera, f.options, SceneStats.new())
+    let inv = match math.Mat4.try_inverse(f.camera.view_proj) {
+        .Some(m) => m
+        .None => return Vec.new<u8>()
+    }
+    let settings = blood3d.render.ShadowSettingsV2 {
+        mode: blood3d.render.ShadowModeV2.Pcss
+        softness: 3.0f32
+        bias: 0.001f32
+        normal_bias: 0.005f32
+        ..blood3d.render.ShadowSettingsV2.default()
+    }
+    let sc = ShadowConfig { bias: 0.001f32, normal_bias: 0.005f32, ..ShadowConfig {} }
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("P6\n64 64\n255\n")
+    let y = 0u32
+    while y < 64u32 {
+        let x = 0u32
+        while x < 64u32 {
+            let di = y.to_u64() * 64u64 + x.to_u64()
+            let d = fb.depth.values[di]
+            let lum = 0u8
+            if d < 1.0f32 && std.f32.is_finite(d) {
+                let nx = ((x.to_f32() + 0.5f32) / 64.0f32) * 2.0f32 - 1.0f32
+                let ny = 1.0f32 - ((y.to_f32() + 0.5f32) / 64.0f32) * 2.0f32
+                let clip = mul_vec4(inv, [nx, ny, d, 1.0f32])
+                if clip[3u64] != 0.0f32 {
+                    let inv_cw = 1.0f32 / clip[3u64]
+                    let p = [clip[0u64] * inv_cw, clip[1u64] * inv_cw, clip[2u64] * inv_cw]
+                    let vis = if std.f32.abs(p[2u64]) < 0.05f32 {
+                        shadow_factor_v2(sc, blood3d.render.ShadowModeV2.Pcss, settings, sm,
+                            p, [0.0f32, 0.0f32, 1.0f32], 0.0f32)
+                    } else {
+                        1.0f32
+                    }
+                    lum = (vis * 255.0f32).to_u8()
+                }
+            }
+            bytes.push_byte(lum)
+            bytes.push_byte(lum)
+            bytes.push_byte(lum)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    std.bytes.Bytes.into_vec(move bytes)
+}
+
+test "shadow v2: deterministic PPM snapshot of soft PCSS shadow without acne" {
+    let f = shadow_v2_fixture()
+    let sm = shadow_v2_map(f)
+    let ppm = shadow_v2_ppm(f, sm)?
+    let ppm_again = shadow_v2_ppm(f, shadow_v2_map(f))?
+    assert ppm.len() == 13u64 + 64u64 * 64u64 * 3u64
+    let digest = std.hash.blake3(ppm.view_of())
+    assert digest == std.hash.blake3(ppm_again.view_of())
+    let lit = 0u64
+    let penumbra = 0u64
+    let dark = 0u64
+    let i = 13u64
+    while i < ppm.len() {
+        let v = ppm[i]
+        if v == 255u8 { lit += 1u64 }
+        if v > 0u8 && v < 255u8 { penumbra += 1u64 }
+        if v == 0u8 { dark += 1u64 }
+        i += 3u64
+    }
+    assert lit > 200u64
+    assert penumbra > 20u64
+    assert dark > 20u64
+}
+
+test "shadow v2: VSM and CSM integrators produce lit and shadowed factors" {
+    let f = shadow_v2_fixture()
+    let vsm = VsmShadowMap.new(64u32, 64u32, SHADOW_IDENTITY_MAT4)
+    vsm_raster_triangle_depth(mut vsm, [-0.3f32, -0.3f32, 0.3f32], [0.3f32, -0.3f32, 0.3f32], [0.3f32, 0.3f32, 0.3f32])
+    vsm_raster_triangle_depth(mut vsm, [-0.3f32, -0.3f32, 0.3f32], [0.3f32, 0.3f32, 0.3f32], [-0.3f32, 0.3f32, 0.3f32])
+    vsm_blur_moments(mut vsm, 2u32)
+    let sc = ShadowConfig {}
+    let settings = blood3d.render.ShadowSettingsV2 { mode: blood3d.render.ShadowModeV2.Vsm, ..blood3d.render.ShadowSettingsV2.default() }
+    assert shadow_factor_v2_vsm(sc, blood3d.render.ShadowModeV2.Vsm, settings, vsm,
+        [0.0f32, 0.0f32, 0.8f32], [0.0f32, 0.0f32, -1.0f32], 0.0f32) < 0.05f32
+    assert shadow_factor_v2_vsm(sc, blood3d.render.ShadowModeV2.Vsm, settings, vsm,
+        [0.0f32, 0.0f32, 0.1f32], [0.0f32, 0.0f32, -1.0f32], 0.0f32) == 1.0f32
+
+    let setup = csm_setup(0.1f32, 100.0f32, 4u32, 0.5f32, f.light_dir, 256u32)
+    let sm = shadow_v2_map(f)
+    let d = f.light_dir
+    let shadow_pt = [0.4f32 - d[0u64] / d[2u64] * 1.2f32,
+                     0.4f32 - d[1u64] / d[2u64] * 1.2f32, 0.0f32]
+    let factor = csm_shadow_factor(setup, f.camera, sm, sm, sm, sm, settings,
+        shadow_pt, [0.0f32, 0.0f32, 1.0f32], 0.0f32)
+    assert factor >= 0.0f32 && factor <= 1.0f32
+}

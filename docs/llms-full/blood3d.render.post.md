@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/post/AGENTS.md](../../pkg/blood3d/render/post/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 51 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 103 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/post/composer.blood`
 
@@ -146,6 +146,170 @@ Creates an `OutputPass` descriptor.
 
 Creates a `RenderPass` descriptor.
 
+## `pkg/blood3d/render/post/composer_v2.blood`
+
+### `pub struct DofParams`
+
+Parameters for depth-of-field with a circle-of-confusion from linear depth.
+
+**Miembros:**
+
+- `aperture`: Circle-of-confusion radius in pixels per unit depth difference.
+- `focus`: Focus depth in `[0, 1]` (ZO linear depth).
+- `max_radius`: Upper bound of the CoC radius, in pixels.
+
+### `pub struct EffectComposerV2`
+
+Explicit caller-owned scratch of the V2 post stack: two ping-pong HDR
+planes, a bloom pyramid, an SSAO factor plane and two TAA history planes.
+
+**Miembros:**
+
+- `ao`: SSAO factors (`width * height`).
+- `bloom`: Multilevel bloom scratch.
+- `has_history`: True once the first TAA frame seeded `taa_history`.
+- `plane_a`: Ping-pong plane A (`width * height`).
+- `plane_b`: Ping-pong plane B (`width * height`).
+- `taa_history`: Accepted temporal history (linear HDR).
+- `taa_next`: Next-frame temporal history (linear HDR).
+- `target`: Validated v2 frame target driving the plane sizes.
+
+### `pub fn EffectComposerV2.new(target: blood3d.render.FrameTarget) -> EffectComposerV2`
+
+Allocates a V2 composer sized for `target` (`Rgba16Float` canonical work
+format; `Rgba8` is accepted for display-only targets).
+
+### `pub struct MotionBlurParams`
+
+Parameters for shutter motion blur from a screen-space velocity plane.
+
+**Miembros:**
+
+- `samples`: Number of taps along the shutter interval (`>= 1`).
+- `scale`: Multiplier on the stored velocity (pixels per frame).
+
+### `pub struct PostV2Stats`
+
+Execution counters and flags of one `execute_post_v2` call.
+
+**Miembros:**
+
+- `bloom_applied`: Multilevel bloom ran.
+- `color_applied`: Final color pipeline ran.
+- `dof_applied`: Depth-of-field ran.
+- `fxaa_applied`: FXAA ran.
+- `lens_applied`: Chromatic aberration, vignette or grain ran.
+- `motion_blur_applied`: Motion blur ran.
+- `passes`: Number of effects actually executed.
+- `ssao_applied`: SSAO ran.
+- `ssr_applied`: SSR ran.
+- `taa_applied`: Temporal antialiasing ran.
+
+### `pub fn PostV2Stats.new() -> PostV2Stats`
+
+Zeroed execution counters.
+
+### `pub struct SsrParams`
+
+Parameters for simple deterministic screen-space reflections.
+
+**Miembros:**
+
+- `intensity`: Reflection blend strength in `[0, 1]`.
+- `steps`: Number of marching steps.
+- `stride`: March stride in pixels.
+
+### `pub struct TaaParams`
+
+Parameters for temporal antialiasing.
+
+**Miembros:**
+
+- `blend`: Weight of the current frame (`0..=1`); history gets `1 - blend`.
+- `jitter`: Subpixel jitter in `[-0.5, 0.5]^2` from `taa_jitter(frame_index)`.
+
+### `pub fn chromatic_aberration_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32)`
+
+Radial RGB chromatic aberration with a centre-locked green channel.
+
+`strength == 0` copies `src` verbatim (including signed zero).
+
+### `pub fn depth_of_field_pass(src: HdrBuffer, depth: [f32], mut dst: HdrBuffer, params: DofParams)`
+
+Depth-of-field bokeh gather driven by the per-pixel circle of confusion
+`coc = clamp(|depth - focus| * aperture, 0, max_radius)`.
+
+Samples a fixed disk in row-major order; `coc == 0` copies the centre
+pixel verbatim. When `depth.len() < width * height`, `src` is copied into
+`dst` bit-exactly.
+
+### `pub fn execute_post_stack(mut c: EffectComposerV2, input: HdrBuffer, mut output: HdrBuffer, depth: [f32], velocity: [f32], settings: blood3d.render.PostSettings, color: blood3d.render.ColorPipeline, frame_index: u64) -> PostV2Stats`
+
+Executes the deterministic V2 post stack over `settings` and `color` on
+`input`, writing display-linear or sRGB-encoded RGBA into `output`.
+
+Fixed order: SSAO -> SSR -> DOF -> motion blur -> TAA -> bloom pyramid ->
+FXAA -> chromatic aberration -> vignette -> film grain -> color pipeline.
+`depth` holds `width * height` linear ZO samples; `velocity` holds
+`width * height` interleaved `(vx, vy)` pixel offsets. Missing auxiliary
+planes make their pass degrade to an exact copy.
+
+`PostSettings.off()` performs a bit-exact `copy_pass(input, output)` and
+returns zero passes (the color pipeline is not applied; callers wanting
+tonemapping with no effects should invoke `apply_color_pipeline` directly).
+All scratch belongs to `c`, so steady frames perform zero allocations.
+
+### `pub fn halton(index: u64, base: u32) -> f32`
+
+Radical inverse in `base` of `index + 1`, in `(0, 1)`.
+
+Uses `index + 1` so frame 0 starts at a non-degenerate subpixel offset
+(`1/base`), avoiding a duplicated first sample in the Halton sequence.
+
+### `pub fn motion_blur_pass(src: HdrBuffer, velocity: [f32], mut dst: HdrBuffer, params: MotionBlurParams)`
+
+Motion blur integrating `samples` deterministic taps backwards along the
+per-pixel velocity `(vx, vy)` stored as interleaved f32 pairs.
+
+`velocity.len() < 2 * pixels` or `samples <= 1` copies `src` verbatim.
+
+### `pub fn post_settings_is_off(s: blood3d.render.PostSettings) -> bool`
+
+True when `s` has every switch off and every strength at zero.
+
+### `pub fn ssao_apply_pass(src: HdrBuffer, ao: [f32], mut dst: HdrBuffer)`
+
+Multiplies linear RGB by a caller-owned SSAO factor plane in `[0, 1]`,
+preserving linear alpha.
+
+### `pub fn ssr_pass(src: HdrBuffer, depth: [f32], mut dst: HdrBuffer, params: SsrParams)`
+
+Screen-space reflection from linear depth gradients.
+
+The local depth gradient approximates the surface tilt; the reflected ray
+marches in fixed pixel steps, testing for a closer surface. On a hit, the
+hit colour is blended by `intensity` with a linear distance falloff.
+`intensity <= 0` or short `depth` copies `src` verbatim.
+
+### `pub fn taa_jitter(frame_index: u64) -> [f32; 2]`
+
+Deterministic subpixel jitter in `[-0.5, 0.5]^2` from the Halton (2, 3)
+sequence for `frame_index`.
+
+### `pub fn taa_pass(src: HdrBuffer, history: HdrBuffer, velocity: [f32], mut dst: HdrBuffer, mut next_history: HdrBuffer, params: TaaParams)`
+
+Temporal antialiasing with Halton jitter, velocity reprojection and
+3x3 neighbourhood clamping of the history sample (anti-ghosting).
+
+Writes the resolved frame into `dst` and the accepted history into
+`next_history`, so the caller can ping-pong two composer-owned history
+buffers with zero allocations. Short `velocity` or mismatched history
+dimensions copy `src` verbatim into both outputs.
+
+### `pub fn vignette_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32)`
+
+Smooth radial vignette in `[0, 1]`. `strength == 0` copies `src` verbatim.
+
 ## `pkg/blood3d/render/post/effects.blood`
 
 ### `pub const BLOOM_PYRAMID_MAX_LEVELS: u32`
@@ -253,6 +417,106 @@ zero heap allocations. Buffers of a different size are ignored.
 
 Convenience form of `bloom_pyramid_pass` that allocates its scratch.
 
+## `pkg/blood3d/render/post/grade_v2.blood`
+
+### `pub const GRADE_LUT_MAX_SIZE: u32`
+
+Maximum edge size accepted by `grade_lut_new` (33^3 * 12 B ~ 430 KiB).
+
+### `pub struct GradeLut3D`
+
+Trilinearly interpolated 3D color grading LUT on `[0, 1]^3`.
+
+Grid nodes are stored in row-major `(r, g, b)` order:
+`index = (r * size + g) * size + b`. Sampling clamps the input triplet to
+`[0, 1]` and interpolates in fixed r -> g -> b order, so results are
+bit-identical across build modes.
+
+**Miembros:**
+
+- `data`: `size^3` display-linear RGB triplets.
+- `size`: Number of nodes along each RGB axis (`2..=33`).
+
+### `pub struct HdrChartCheck`
+
+Display-space statistics of an HDR chart after one tone mapper.
+
+**Miembros:**
+
+- `desaturation_gain`: Chroma loss `(in_chroma - out_chroma)` on the brightest saturated highlight: ACES desaturates more strongly at extreme radiance, while AgX preserves hue better (values in `[0, 1]`).
+- `flat_white_fraction`: Fraction of display pixels at or above 0.999 in all three channels.
+- `max_display`: Maximum sRGB-encoded channel.
+- `nan_count`: Number of non-finite display channels.
+
+### `pub struct HdrChartStats`
+
+Linear statistics of an HDR chart.
+
+**Miembros:**
+
+- `highlights`: Number of texels with at least one channel above 1.0.
+- `max_linear`: Maximum linear RGB channel in the chart.
+- `nan_count`: Number of non-finite channels.
+
+### `pub fn apply_color_pipeline_with_lut(src: HdrBuffer, mut dst: HdrBuffer, pipeline: blood3d.render.ColorPipeline, lut: Option<GradeLut3D>)`
+
+Applies the full color pipeline with an optional 3D grading LUT.
+
+Exposure, white balance and tone mapping run first; when `lut` is `.Some`,
+the grading LUT is sampled in display-linear `[0, 1]` space (before the
+optional sRGB OETF and ordered dithering). Linear alpha is preserved.
+
+### `pub fn apply_grade_lut(src: HdrBuffer, mut dst: HdrBuffer, lut: GradeLut3D)`
+
+Applies `lut` to every texel of `src` into `dst`, preserving linear alpha.
+Performs zero heap allocations in steady state.
+
+### `pub fn grade_lut_identity(size: u32) -> GradeLut3D`
+
+Identity 3D LUT of `size^3` nodes (`out == in`).
+
+### `pub fn grade_lut_new(size: u32, transform: |f32, f32, f32| -> [f32; 3]) -> GradeLut3D`
+
+Builds a 3D grading LUT of `size^3` nodes by evaluating `transform` at
+`(r, g, b) = (i, j, k) / (size - 1)`, clamping every output channel to
+`[0, 1]` (NaN maps to 0). Returns an empty LUT for invalid sizes.
+
+### `pub fn grade_lut_sample(lut: GradeLut3D, r: f32, g: f32, b: f32) -> [f32; 3]`
+
+Samples a valid `lut` at the display-linear RGB triplet `(r, g, b)`.
+
+Returns the clamped input when `lut` is empty. The eight corner reads and
+seven lerps happen in a fixed order (b, then g, then r) for determinism.
+
+### `pub fn hdr_chart_check(chart: HdrBuffer, tonemap: blood3d.render.Tonemap) -> HdrChartCheck`
+
+Runs `chart` through `tonemap` + sRGB encoding and reports highlight
+compression and clipping statistics. Deterministic and allocation-free.
+
+### `pub fn hdr_chart_new(width: u32, height: u32) -> HdrBuffer`
+
+Builds a deterministic `width x height` linear HDR color chart.
+
+Three horizontal bands: exposure bars (0.05 to 64 linear, alternating
+strongly saturated warm/cool tints), a smooth HDR gradient (0.05 to 16
+linear), and a dark floor with a grey ramp plus three hot points at 8, 32
+and 128 linear. No clock or randomness is used.
+
+### `pub fn hdr_chart_probes() -> [[f32; 3]; 4]`
+
+Canonical linear HDR radiances of the four chart probe classes:
+shadow, mid grey, bright neutral and saturated highlight.
+
+### `pub fn hdr_chart_stats(chart: HdrBuffer) -> HdrChartStats`
+
+Computes linear statistics of `chart`.
+
+### `pub fn hdr_chart_tonemap_goldens(chart: HdrBuffer) -> [f32; 12]`
+
+Twelve numeric goldens for the HDR chart: for each of the four canonical
+probe classes, the Rec.709 luminance of the sRGB-encoded output under
+`Linear`, `Aces` and `Agx` (in that order).
+
 ## `pkg/blood3d/render/post/p2_p3_passes.blood`
 
 ### `pub fn anaglyph_pass(left: HdrBuffer, right: HdrBuffer, mut dst: HdrBuffer)`
@@ -340,3 +604,122 @@ Pixelates `src` into `pixel_size x pixel_size` blocks (`RenderPixelatedPass`).
 ### `pub fn rgb_shift_pass(src: HdrBuffer, mut dst: HdrBuffer, offset_px: i32)`
 
 Applies horizontal RGB chromatic aberration (`RGBShiftShader` / `DigitalGlitch`).
+
+## `pkg/blood3d/render/post/tonemap.blood`
+
+### `pub enum DitherMatrix`
+
+Ordered dithering matrices available to the color pipeline.
+
+**Miembros:**
+
+- `Bayer4`: 4x4 Bayer matrix (16 levels).
+- `Bayer8`: 8x8 Bayer matrix (64 levels), built from 4 quadrants of `4 * Bayer4`.
+
+### `pub const HALF_CANONICAL_NAN_BITS: u16`
+
+Canonical quiet NaN bit pattern of IEEE 754 binary16 (`0x7E00`).
+
+### `pub const HALF_MAX_FINITE_BITS: u16`
+
+Largest finite IEEE 754 binary16 magnitude (`65504`).
+
+### `pub fn apply_color_pipeline(src: HdrBuffer, mut dst: HdrBuffer, pipeline: blood3d.render.ColorPipeline)`
+
+Applies `pipeline` (exposure, white balance, tonemap, optional sRGB output
+and Bayer 4x4 dithering) from `src` into `dst`, preserving linear alpha.
+
+When `dither` is enabled, the encoded channels are quantized to 8-bit steps
+after adding the ordered dither offset in code units, so the effect is
+visible in both the f32 output and the derived RGBA8 PNG bytes. Invalid
+pipelines fall back to neutral exposure and white balance.
+
+### `pub fn apply_color_pipeline_bayer(src: HdrBuffer, mut dst: HdrBuffer, pipeline: blood3d.render.ColorPipeline, matrix: DitherMatrix)`
+
+Same as `apply_color_pipeline` with the chosen `DitherMatrix` used when
+`pipeline.dither` is true.
+
+### `pub fn bayer_value(matrix: DitherMatrix, x: u32, y: u32) -> u32`
+
+Raw Bayer threshold value `0..n*n-1` at `(x, y)` for `matrix`.
+
+`Bayer4` is the standard recursive ordered matrix:
+`[0,8,2,10; 12,4,14,6; 3,11,1,9; 15,7,13,5]`. `Bayer8` extends it with
+quadrant offsets `[0, 2; 3, 1]` scaled by 4, giving a strict 8x8 ordering.
+
+### `pub fn encode_exr_bytes(src: HdrBuffer, target: blood3d.render.FrameTarget) -> Vec<u8>`
+
+Encodes `src` as an uncompressed scanline OpenEXR v2 byte stream with
+four half-float channels (`B`, `G`, `R`, `A` in EXR channel order).
+
+This is a pure byte encoder (contract C8: 16F EXR/raw manifests); writing
+the returned bytes to a file belongs to the host/L12 layer so the core
+never names `std.sys`. `target` supplies the dimensions and is checked for
+`Rgba16Float` compatibility.
+
+### `pub fn f16_bits_to_f32(bits: u16) -> f32`
+
+Expands IEEE 754 binary16 bits to an exact f32 value.
+
+Normal half values are bit-constructed (`f32 exponent = h_exp + 112`);
+subnormals are `mant * 2^-24`, where `2^-24` has the exact f32 bit pattern
+`0x33800000`. ±infinity and canonical NaN are mapped to their f32
+counterparts; signed zero is preserved.
+
+### `pub fn f32_to_f16_bits(x: f32) -> u16`
+
+Converts finite f32 to IEEE 754 binary16 bits with round-to-nearest-even,
+saturating finite overflow to `±65504`, preserving signed zero, mapping
+±infinity to ±infinity and every NaN to the canonical quiet NaN `0x7E00`.
+
+Derivation (normal f32, `exp = biased exponent`, `sig = 2^23 | mantissa`):
+the half biased exponent is `h = exp - 112`. For `h >= 1` the 24-bit
+significand is rounded to 10 mantissa bits by dropping 13 bits; for `h <= 0`
+the value is rounded directly into subnormal units of `2^-24` by shifting
+`sig` right by `126 - exp` bits. A carry from the mantissa increments the
+exponent, and a carry past `h = 30` saturates to `0x7BFF`.
+
+### `pub fn ordered_dither(matrix: DitherMatrix, x: u32, y: u32) -> f32`
+
+Zero-centred ordered dither offset in `(-0.5, 0.5)` 8-bit code units.
+
+### `pub fn pack_rgba16(c: [f32; 4]) -> [u16; 4]`
+
+Packs one linear RGBA texel into four packed `Rgba16Float` channel words.
+
+### `pub fn pack_rgba16_buffer(src: HdrBuffer, mut dst: [u16])`
+
+Packs every texel of `src` (row-major RGBA f32) into `dst` (`4 * pixels`
+u16 words), matching `blood3d.render.TargetFormat.Rgba16Float`.
+
+### `pub fn pack_rgba16_le(c: [f32; 4], mut dst: [u8])`
+
+Packs one linear RGBA texel into 8 little-endian `Rgba16Float` bytes
+(R, G, B, A; each u16 low byte first).
+
+### `pub fn srgb_decode_exact(x: f32) -> f32`
+
+Exact IEC 61966-2-1 sRGB electro-optical transfer function (encoded to
+linear), clamped to `[0, 1]` and evaluated with `mathdet.pow`.
+
+### `pub fn srgb_encode_exact(x: f32) -> f32`
+
+Exact IEC 61966-2-1 sRGB opto-electronic transfer function (linear to
+encoded), clamped to `[0, 1]` and evaluated with `mathdet.pow`.
+
+### `pub fn tonemap_rgb_linear(c: [f32; 3], exposure: f32, kind: blood3d.render.Tonemap) -> [f32; 3]`
+
+Applies one exposed linear HDR RGB channel triplet through the C1 tone
+mapper, returning display-linear values in `[0, 1]`.
+
+### `pub fn tonemap_scalar(x: f32, kind: blood3d.render.Tonemap) -> f32`
+
+Applies exposure and one tone mapper to a scalar linear HDR radiance.
+
+### `pub fn unpack_rgba16(p: [u16; 4]) -> [f32; 4]`
+
+Unpacks four packed `Rgba16Float` channel words into linear RGBA f32.
+
+### `pub fn unpack_rgba16_buffer(src: [u16], mut dst: HdrBuffer)`
+
+Unpacks `Rgba16Float` channel words into `dst` (row-major RGBA f32).

@@ -1,8 +1,6 @@
 namespace blood3d.scene
 
-/// Shadow parameters of a light. They live in a sidecar keyed by `LightId`, never
-/// in `Light`, so the light stays small. M2 declares and stores them; M5/M10 fill
-/// and consume them.
+/// Shadow parameters of a light.
 @repr(C)
 @derive(Copy, Eq)
 pub struct LightShadow {
@@ -20,9 +18,7 @@ pub struct LightShadow {
     pub map_size: u32
 }
 
-/// Sidecar of `LightShadow` values keyed by `LightId`. Slots are indexed by the
-/// id's index and validated against its generation, so a dead or reused light
-/// never resolves to a stale shadow.
+/// Sidecar of `LightShadow` values keyed by `LightId`.
 pub struct LightShadowStore {
     values: Vec<Option<LightShadow>>
     owners: Vec<LightId>
@@ -34,8 +30,7 @@ pub fn LightShadowStore.new() -> LightShadowStore {
     LightShadowStore { values: Vec.new(), owners: Vec.new(), revision: 0u32 }
 }
 
-/// Stores `v` for `id` and returns the previous value of *that same* light, or
-/// `.None` when `id` is `LIGHT_ID_NONE` or the slot held another generation.
+/// Stores `v` for `id` and returns the previous value of...
 pub fn LightShadowStore.set(mut s: LightShadowStore, id: LightId, v: LightShadow) -> Option<LightShadow> {
     if id.is_none() { return .None }
     let slot = slot_of(id)
@@ -48,8 +43,7 @@ pub fn LightShadowStore.set(mut s: LightShadowStore, id: LightId, v: LightShadow
     previous
 }
 
-/// The shadow of `id`, or `.None` when there is none or the generation does not
-/// match.
+/// The shadow of `id`,
 pub fn LightShadowStore.get(s: LightShadowStore, id: LightId) -> Option<LightShadow> {
     if id.is_none() { return .None }
     let slot = slot_of(id)
@@ -81,6 +75,48 @@ pub fn LightShadowStore.close(mut s: LightShadowStore) -> u64 {
     s.owners.clear()
     s.revision += 1u32
     live
+}
+
+/// True when all parameters are finite, non-negative and `map_size > 0`.
+pub fn LightShadow.validate(v: LightShadow) -> bool {
+    if !std.f32.is_finite(v.bias) || v.bias < 0.0f32 { return false }
+    if !std.f32.is_finite(v.normal_bias) || v.normal_bias < 0.0f32 { return false }
+    if !std.f32.is_finite(v.radius) || v.radius < 0.0f32 { return false }
+    v.map_size > 0u32
+}
+
+/// Resolution-derived `(depth_bias,
+pub fn LightShadow.auto_bias(map_size: u32) -> (f32, f32) {
+    let res = if map_size > 0u32 { map_size.to_f32() } else { 64.0f32 }
+    let step = 0.5f32 / res
+    (0.0002f32 + step, 0.001f32 + 2.0f32 * step)
+}
+
+/// Returns `v` with its bias and normal bias raised to the
+pub fn LightShadow.with_auto_bias(v: LightShadow, map_size: u32) -> LightShadow {
+    let (b, nb) = LightShadow.auto_bias(map_size)
+    LightShadow {
+        bias: if v.bias > b { v.bias } else { b }
+        normal_bias: if v.normal_bias > nb { v.normal_bias } else { nb }
+        map_size
+        ..v
+    }
+}
+
+/// Number of live shadow entries currently held in the sidecar.
+pub fn LightShadowStore.len(s: LightShadowStore) -> u64 {
+    let count = 0u64
+    for v in s.values { if v.is_some() { count += 1u64 } }
+    count
+}
+
+/// Live `(LightId, LightShadow)` pair at enumeration index `i`.
+pub fn LightShadowStore.at(s: LightShadowStore, i: u64) -> Option<(LightId, LightShadow)> {
+    if i >= s.values.len() { return .None }
+    match s.values[i] {
+        .Some(v) => .Some((s.owners[i], v))
+        .None => .None
+    }
 }
 
 /// Table slot of `id`.

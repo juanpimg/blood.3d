@@ -13,6 +13,20 @@ pub struct RawAsset {
     pub version: str
 }
 
+/// `KHR_lights_punctual` reference on a node.
+@derive(Copy, std.Json)
+pub struct RawNodeLights {
+    /// Index into `extensions.KHR_lights_punctual.lights`.
+    pub light: u32 = 0u32
+}
+
+/// Node-level extensions.
+@derive(Copy, std.Json)
+pub struct RawNodeExt {
+    /// Punctual light attached to this node.
+    pub KHR_lights_punctual: Option<RawNodeLights> = .None
+}
+
 /// Un nodo: o dibuja una malla, o agrupa.
 @derive(std.Json)
 pub struct RawNode {
@@ -22,6 +36,8 @@ pub struct RawNode {
     pub mesh: Option<u32> = .None
     /// Skin index, when the node is skinned.
     pub skin: Option<u32> = .None
+    /// Camera index, when the node carries a camera.
+    pub camera: Option<u32> = .None
     /// Children indices.
     pub children: Option<Vec<u32>> = .None
     /// Local translation.
@@ -32,6 +48,56 @@ pub struct RawNode {
     pub scale: Option<Vec<f32>> = .None
     /// Per-node morph target weights override.
     pub weights: Option<Vec<f32>> = .None
+    /// Node extensions (`KHR_lights_punctual`).
+    pub extensions: Option<RawNodeExt> = .None
+}
+
+/// Perspective projection parameters shared by core glTF and `KHR_camera_perspective`.
+@derive(Copy, std.Json)
+pub struct RawPerspective {
+    /// Vertical field of view in radians.
+    pub yfov: Option<f32> = .None
+    /// Horizontal field of view in radians.
+    pub xfov: Option<f32> = .None
+    /// Aspect ratio.
+    pub aspectRatio: Option<f32> = .None
+    /// Near clipping plane.
+    pub znear: Option<f32> = .None
+    /// Far clipping plane (optional in glTF).
+    pub zfar: Option<f32> = .None
+}
+
+/// Orthographic projection parameters.
+@derive(Copy, std.Json)
+pub struct RawOrthographic {
+    /// Horizontal magnification.
+    pub xmag: Option<f32> = .None
+    /// Vertical magnification.
+    pub ymag: Option<f32> = .None
+    /// Near clipping plane.
+    pub znear: Option<f32> = .None
+    /// Far clipping plane.
+    pub zfar: Option<f32> = .None
+}
+
+/// Camera-level extensions.
+@derive(Copy, std.Json)
+pub struct RawCameraExt {
+    /// `KHR_camera_perspective` perspective parameters.
+    pub KHR_camera_perspective: Option<RawPerspective> = .None
+}
+
+/// One glTF camera declaration.
+@derive(std.Json)
+pub struct RawCamera {
+    /// `"perspective"` or `"orthographic"`.
+    pub r#type: Option<str> = .None
+    /// Core perspective parameters.
+    pub perspective: Option<RawPerspective> = .None
+    /// Core orthographic parameters.
+    pub orthographic: Option<RawOrthographic> = .None
+    /// Camera extensions.
+    pub extensions: Option<RawCameraExt> = .None
 }
 
 /// Indices block of a glTF sparse accessor.
@@ -88,8 +154,15 @@ pub struct RawAccessor {
     pub sparse: Option<RawSparse> = .None
 }
 
+/// Buffer-view extensions.
+@derive(std.Json)
+pub struct RawViewExt {
+    /// meshopt-compressed data.
+    pub EXT_meshopt_compression: Option<RawMeshopt> = .None
+}
+
 /// Una buffer view: un rango del BIN.
-@derive(Copy, std.Json)
+@derive(std.Json)
 pub struct RawView {
     /// Byte offset inside the BIN chunk.
     pub byteOffset: Option<u64> = .None
@@ -97,6 +170,8 @@ pub struct RawView {
     pub byteLength: u64 = 0u64
     /// Byte stride, for interleaved data.
     pub byteStride: Option<u64> = .None
+    /// Buffer-view extensions.
+    pub extensions: Option<RawViewExt> = .None
 }
 
 /// Los atributos de una primitiva.
@@ -106,8 +181,14 @@ pub struct RawAttributes {
     pub POSITION: Option<u32> = .None
     /// Normal accessor.
     pub NORMAL: Option<u32> = .None
+    /// Tangent accessor (`VEC4`).
+    pub TANGENT: Option<u32> = .None
     /// UV accessor.
     pub TEXCOORD_0: Option<u32> = .None
+    /// Second UV set.
+    pub TEXCOORD_1: Option<u32> = .None
+    /// Per-vertex color (`VEC3`/`VEC4` of f32/u8/u16).
+    pub COLOR_0: Option<u32> = .None
     /// Skin joint indices (`VEC4` of u8/u16).
     pub JOINTS_0: Option<u32> = .None
     /// Skin joint weights (`VEC4` of f32/u8/u16).
@@ -123,6 +204,41 @@ pub struct RawMorphTarget {
     pub NORMAL: Option<u32> = .None
 }
 
+/// `KHR_draco_mesh_compression` declaration on a primitive.
+@derive(Copy, std.Json)
+pub struct RawDraco {
+    /// Buffer view holding the Draco bitstream.
+    pub bufferView: u32 = 0u32
+    /// Attributes preserved by the compression.
+    pub attributes: Option<RawEmpty> = .None
+}
+
+/// `EXT_meshopt_compression` declaration on a buffer view.
+@derive(std.Json)
+pub struct RawMeshopt {
+    /// Source buffer view.
+    pub buffer: u32 = 0u32
+    /// Byte offset inside the source.
+    pub byteOffset: Option<u64> = .None
+    /// Compressed length in bytes.
+    pub byteLength: u64 = 0u64
+    /// Stride of decoded elements.
+    pub byteStride: u32 = 0u32
+    /// Element count.
+    pub count: u32 = 0u32
+    /// Component type.
+    pub r#type: Option<str> = .None
+    /// Meshopt filter (`NONE`, `OCTAHEDRAL`, `QUATERNION`, `EXPONENTIAL`).
+    pub filter: Option<str> = .None
+}
+
+/// Extensions of one primitive.
+@derive(Copy, std.Json)
+pub struct RawPrimitiveExt {
+    /// Draco-compressed geometry.
+    pub KHR_draco_mesh_compression: Option<RawDraco> = .None
+}
+
 /// Una primitiva.
 @derive(std.Json)
 pub struct RawPrimitive {
@@ -136,6 +252,8 @@ pub struct RawPrimitive {
     pub material: Option<u32> = .None
     /// Topology (`4` is triangles).
     pub mode: Option<u32> = .None
+    /// Primitive extensions.
+    pub extensions: Option<RawPrimitiveExt> = .None
 }
 
 /// Una malla.
@@ -209,6 +327,8 @@ pub struct RawPbr {
     pub roughnessFactor: Option<f32> = .None
     /// Base colour texture reference.
     pub baseColorTexture: Option<RawTexRef> = .None
+    /// Metallic-roughness texture reference.
+    pub metallicRoughnessTexture: Option<RawTexRef> = .None
 }
 
 /// Una referencia a textura con su UV set.
@@ -220,6 +340,10 @@ pub struct RawTexRef {
     pub texCoord: Option<u32> = .None
     /// Optional `KHR_texture_transform`.
     pub extensions: Option<RawTexRefExt> = .None
+    /// `normalTexture.scale`.
+    pub scale: Option<f32> = .None
+    /// `occlusionTexture.strength`.
+    pub strength: Option<f32> = .None
 }
 
 /// Extensiones de una referencia de textura.
@@ -240,13 +364,15 @@ pub struct RawTexTransform {
     pub rotation: Option<f32> = .None
 }
 
-/// Una imagen: sus bytes viven en un buffer view.
+/// Una imagen: sus bytes viven en un buffer view o en un `data:` URI.
 @derive(std.Json)
 pub struct RawImage {
     /// Where its bytes are.
     pub bufferView: Option<u32> = .None
     /// `image/png` or `image/jpeg`.
     pub mimeType: Option<str> = .None
+    /// Data URI (`data:image/png;base64,...`); external URIs are not fetched.
+    pub uri: Option<str> = .None
 }
 
 /// Una textura: fuente y sampler.
@@ -271,6 +397,95 @@ pub struct RawSampler {
     pub wrapT: Option<u32> = .None
 }
 
+/// `KHR_materials_emissive_strength`.
+@derive(Copy, std.Json)
+pub struct RawEmissiveStrength {
+    /// Multiplier for `emissiveFactor`.
+    pub emissiveStrength: Option<f32> = .None
+}
+
+/// `KHR_materials_clearcoat`.
+@derive(std.Json)
+pub struct RawClearcoat {
+    /// Clearcoat strength.
+    pub clearcoatFactor: Option<f32> = .None
+    /// Clearcoat roughness.
+    pub clearcoatRoughnessFactor: Option<f32> = .None
+    /// Clearcoat texture reference.
+    pub clearcoatTexture: Option<RawTexRef> = .None
+    /// Clearcoat roughness texture reference.
+    pub clearcoatRoughnessTexture: Option<RawTexRef> = .None
+}
+
+/// `KHR_materials_sheen`.
+@derive(std.Json)
+pub struct RawSheen {
+    /// Sheen strength.
+    pub sheenStrengthFactor: Option<f32> = .None
+    /// Sheen tint.
+    pub sheenColorFactor: Option<Vec<f32>> = .None
+    /// Sheen roughness.
+    pub sheenRoughnessFactor: Option<f32> = .None
+    /// Sheen color texture reference.
+    pub sheenColorTexture: Option<RawTexRef> = .None
+}
+
+/// `KHR_materials_transmission`.
+@derive(std.Json)
+pub struct RawTransmission {
+    /// Transmission factor.
+    pub transmissionFactor: Option<f32> = .None
+    /// Transmission texture reference.
+    pub transmissionTexture: Option<RawTexRef> = .None
+}
+
+/// `KHR_materials_ior`.
+@derive(Copy, std.Json)
+pub struct RawIor {
+    /// Index of refraction.
+    pub ior: Option<f32> = .None
+}
+
+/// `KHR_materials_anisotropy`.
+@derive(std.Json)
+pub struct RawAnisotropy {
+    /// Anisotropy strength.
+    pub anisotropyStrength: Option<f32> = .None
+    /// Anisotropy rotation in radians.
+    pub anisotropyRotation: Option<f32> = .None
+    /// Anisotropy texture reference.
+    pub anisotropyTexture: Option<RawTexRef> = .None
+}
+
+/// `KHR_materials_volume`.
+@derive(std.Json)
+pub struct RawVolume {
+    /// Volumetric thickness factor.
+    pub thicknessFactor: Option<f32> = .None
+    /// Volume attenuation distance.
+    pub attenuationDistance: Option<f32> = .None
+    /// Volume attenuation colour.
+    pub attenuationColor: Option<Vec<f32>> = .None
+    /// Thickness texture reference.
+    pub thicknessTexture: Option<RawTexRef> = .None
+}
+
+/// `KHR_materials_iridescence`.
+@derive(Copy, std.Json)
+pub struct RawIridescence {
+    /// Iridescence strength.
+    pub iridescenceFactor: Option<f32> = .None
+    /// Iridescence index of refraction.
+    pub iridescenceIor: Option<f32> = .None
+}
+
+/// `KHR_materials_specular`.
+@derive(Copy, std.Json)
+pub struct RawSpecular {
+    /// Specular factor.
+    pub specularFactor: Option<f32> = .None
+}
+
 /// Un material.
 @derive(std.Json)
 pub struct RawMaterial {
@@ -278,6 +493,12 @@ pub struct RawMaterial {
     pub pbrMetallicRoughness: Option<RawPbr> = .None
     /// Linear RGB emissive factor.
     pub emissiveFactor: Option<Vec<f32>> = .None
+    /// Tangent-space normal map.
+    pub normalTexture: Option<RawTexRef> = .None
+    /// Ambient occlusion map (R channel).
+    pub occlusionTexture: Option<RawTexRef> = .None
+    /// Emissive map.
+    pub emissiveTexture: Option<RawTexRef> = .None
     /// Alpha mode: `OPAQUE`, `MASK` or `BLEND`.
     pub alphaMode: Option<str> = .None
     /// Alpha cutoff for `MASK`.
@@ -288,20 +509,31 @@ pub struct RawMaterial {
     pub extensions: Option<RawMaterialExt> = .None
 }
 
-/// `KHR_materials_emissive_strength`.
-@derive(Copy, std.Json)
-pub struct RawEmissiveStrength {
-    /// Multiplier for `emissiveFactor`.
-    pub emissiveStrength: Option<f32> = .None
-}
-
 /// Extensiones de un material.
-@derive(Copy, std.Json)
+@derive(std.Json)
 pub struct RawMaterialExt {
     /// Presencia de `KHR_materials_unlit`.
     pub KHR_materials_unlit: Option<RawEmpty> = .None
     /// Multiplicador HDR para la emisión.
     pub KHR_materials_emissive_strength: Option<RawEmissiveStrength> = .None
+    /// Clearcoat layer.
+    pub KHR_materials_clearcoat: Option<RawClearcoat> = .None
+    /// Fabric sheen.
+    pub KHR_materials_sheen: Option<RawSheen> = .None
+    /// Transmission.
+    pub KHR_materials_transmission: Option<RawTransmission> = .None
+    /// Index of refraction.
+    pub KHR_materials_ior: Option<RawIor> = .None
+    /// Anisotropy.
+    pub KHR_materials_anisotropy: Option<RawAnisotropy> = .None
+    /// Volume attenuation.
+    pub KHR_materials_volume: Option<RawVolume> = .None
+    /// Thin-film iridescence.
+    pub KHR_materials_iridescence: Option<RawIridescence> = .None
+    /// Specular intensity.
+    pub KHR_materials_specular: Option<RawSpecular> = .None
+    /// Optional dedicated alpha/opacity map (non-core extension).
+    pub KHR_materials_alpha: Option<RawTexRef> = .None
 }
 
 /// Un buffer declarado por el fichero.
@@ -327,6 +559,12 @@ pub struct RawLight {
     pub color: Option<Vec<f32>> = .None
     /// Intensity.
     pub intensity: Option<f32> = .None
+    /// Attenuation range (`KHR_lights_punctual`).
+    pub range: Option<f32> = .None
+    /// Spot inner cone angle in radians.
+    pub innerConeAngle: Option<f32> = .None
+    /// Spot outer cone angle in radians.
+    pub outerConeAngle: Option<f32> = .None
 }
 
 /// `KHR_lights_punctual`.
@@ -376,4 +614,8 @@ pub struct RawDoc {
     pub textures: Option<Vec<RawTexture>> = .None
     /// Samplers.
     pub samplers: Option<Vec<RawSampler>> = .None
+    /// Cameras declared by the file.
+    pub cameras: Option<Vec<RawCamera>> = .None
+    /// Extension names declared by the file (`extensionsUsed`).
+    pub extensionsUsed: Option<Vec<str>> = .None
 }

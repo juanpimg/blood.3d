@@ -41,3 +41,144 @@ test "m9: ibl_radiance allocates zero bytes" {
 priv fn alloc_free_ibl(env: PmremEnv) -> f32 {
     ibl_radiance(env, [0.8f32, 0.4f32, 0.2f32], 0.2f32, 0.4f32, [0.0f32, 1.0f32, 0.0f32])[0u64]
 }
+
+test "l3: cube_to_sh9 integrates a constant radiance exactly" {
+    let cube = CubeTexture.solid(16u32, [0.7f32, 0.4f32, 0.2f32, 1.0f32])
+    let sh = cube_to_sh9(cube)
+    for dir in [[0.0f32, 1.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32],
+                [1.0f32, 0.0f32, 0.0f32], [0.6f32, 0.6f32, 0.52915026f32],
+                [-0.3f32, 0.5f32, -0.8111071f32]] {
+        let d = sample_ibl_diffuse(sh, dir)
+        assert std.f32.abs(d[0u64] - 0.7f32) < 0.002f32
+        assert std.f32.abs(d[1u64] - 0.4f32) < 0.002f32
+        assert std.f32.abs(d[2u64] - 0.2f32) < 0.002f32
+    }
+}
+
+test "l3: GGX split-sum LUT is finite, bounded and monotonic in ndotv" {
+    let lut = ggx_brdf_lut(16u32, 64u32)
+    assert lut.size == 16u32
+    assert lut.data.len() == 16u64 * 16u64 * 2u64
+    let prev_scale = -1.0f32
+    let prev_bias = 2.0f32
+    let i = 0u64
+    while i <= 15u64 {
+        let ndv = (i.to_f32() + 0.5f32) / 16.0f32
+        let ab = lut.sample(ndv, 0.5f32)
+        let smooth = lut.sample(ndv, 0.03125f32)
+        assert std.f32.is_finite(ab[0u64]) && ab[0u64] >= 0.0f32 && ab[0u64] <= 1.001f32
+        assert std.f32.is_finite(ab[1u64]) && ab[1u64] >= 0.0f32 && ab[1u64] <= 1.0f32
+        assert ab[1u64] <= prev_bias + 0.0001f32
+        assert smooth[0u64] >= prev_scale - 0.0001f32
+        prev_scale = smooth[0u64]
+        prev_bias = ab[1u64]
+        i += 1u64
+    }
+    assert lut.sample(1.0f32, 0.5f32)[0u64] > lut.sample(0.1f32, 0.5f32)[0u64]
+    assert lut.sample(1.0f32, 0.5f32)[1u64] < lut.sample(0.1f32, 0.5f32)[1u64]
+    assert lut.sample(0.5f32, 0.03f32)[1u64] > lut.sample(0.5f32, 0.9f32)[1u64]
+}
+
+test "l3: prefilter_ggx_cube preserves constants and spreads high roughness" {
+    let constant = CubeTexture.solid(8u32, [0.6f32, 0.3f32, 0.9f32, 1.0f32])
+    let mips = CubeMipChain.from_cube(constant, 4u32)
+    let i = 0u64
+    while i < mips.mips.len() {
+        let c = mips.mips[i].sample([0.4f32, 0.6f32, 0.69282032f32])
+        assert std.f32.abs(c[0u64] - 0.6f32) < 0.0001f32
+        assert std.f32.abs(c[1u64] - 0.3f32) < 0.0001f32
+        assert std.f32.abs(c[2u64] - 0.9f32) < 0.0001f32
+        i += 1u64
+    }
+    // A bright sky cap blurs into adjacent directions as roughness grows.
+    let graded = CubeTexture.room(8u32, [4.0f32; 3], [0.1f32; 3])
+    let pre = prefilter_ggx_cube(graded, 4u32, 16u32)
+    let dir = [0.0f32, 0.6f32, 0.8f32]
+    assert pre[0u64].sample(dir)[0u64] > pre[3u64].sample(dir)[0u64]
+}
+
+fn equirect_gradient(w: u32, h: u32) -> Vec<f32> {
+    let data: Vec<f32> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u32
+    while y < h {
+        let theta = (y.to_f32() + 0.5f32) / h.to_f32() * std.f32.PI
+        let cy = mathdet.cos(theta)
+        let x = 0u32
+        while x < w {
+            let v = 0.5f32 + 0.5f32 * cy
+            data.push(v); data.push(v); data.push(v); data.push(1.0f32)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    data
+}
+
+test "l3: equirect_to_cube preserves a 2:1 HDRI and stays continuous at seams" {
+    let w = 64u32
+    let h = 32u32
+    let hdr = equirect_gradient(w, h)
+    let cube = equirect_to_cube(hdr.view_of(), w, h, 32u32)
+    assert cube.size == 32u32
+    assert cube.data.len() == 6u64 * 32u64 * 32u64 * 4u64
+    let up = cube.sample([0.0f32, 1.0f32, 0.0f32])
+    let down = cube.sample([0.0f32, -1.0f32, 0.0f32])
+    assert up[0u64] > 0.95f32 && down[0u64] < 0.05f32
+    let horizon = cube.sample([0.0f32, 0.0f32, 1.0f32])
+    // Half-texel quantization on a 32-row equirect adds at most 1/(2*h).
+    assert std.f32.abs(horizon[0u64] - 0.5f32) < 0.03f32
+    // Neighbouring texels across the +Z / +X face boundary differ smoothly.
+    let a = cube.sample([0.998f32, 0.25f32, 1.0f32])
+    let b = cube.sample([1.0f32, 0.25f32, 0.998f32])
+    assert std.f32.abs(a[0u64] - b[0u64]) < 0.03f32
+}
+
+test "l3: metallic sphere reflects the environment and responds to ambient energy" {
+    let lut = ggx_brdf_lut(16u32, 32u32)
+    let dark = CubeTexture.solid(8u32, [0.0f32; 4])
+    let bright = CubeTexture.solid(8u32, [2.0f32, 1.0f32, 0.5f32, 1.0f32])
+    let m_dark = CubeMipChain.from_cube(dark, 3u32)
+    let m_bright = CubeMipChain.from_cube(bright, 3u32)
+    let view = [0.0f32, 0.0f32, 1.0f32]
+    let f0 = [0.9f32, 0.8f32, 0.6f32]
+    let sum_none = 0.0f32
+    let sum_env = 0.0f32
+    let i = 0u64
+    while i < 8u64 {
+        let phi = i.to_f32() * 0.7853982f32
+        let n = [mathdet.sin(phi), 0.2f32, mathdet.cos(phi)]
+        sum_none += sample_ibl_specular(m_dark, lut, n, view, 0.2f32, f0)[0u64]
+        sum_env += sample_ibl_specular(m_bright, lut, n, view, 0.2f32, f0)[0u64]
+        i += 1u64
+    }
+    assert sum_none == 0.0f32
+    assert sum_env > 1.0f32
+    // The diffuse term from the same cubemap's SH9 also responds to the env.
+    let sh_dark = cube_to_sh9(dark)
+    let sh_bright = cube_to_sh9(bright)
+    assert sample_ibl_diffuse(sh_dark, [0.0f32, 1.0f32, 0.0f32]) == [0.0f32; 3]
+    assert std.f32.abs(sample_ibl_diffuse(sh_bright, [0.0f32, 1.0f32, 0.0f32])[0u64] - 2.0f32) < 0.005f32
+    // Doubling the environment luminance doubles the reflected metal energy.
+    let double = CubeTexture.solid(8u32, [4.0f32, 2.0f32, 1.0f32, 1.0f32])
+    let m_double = CubeMipChain.from_cube(double, 3u32)
+    assert std.f32.abs(sample_ibl_specular(m_double, lut, [0.0f32, 0.2f32, 0.9797959f32],
+                                          view, 0.2f32, f0)[0u64]
+                       - 2.0f32 * sample_ibl_specular(m_bright, lut, [0.0f32, 0.2f32, 0.9797959f32],
+                                                      view, 0.2f32, f0)[0u64]) < 0.001f32
+}
+
+@budget(max_heap_allocs: 0)
+priv fn alloc_free_ibl_v2(sh: [f32; 27], mips: CubeMipChain, lut: BrdfLut) -> f32 {
+    let d = sample_ibl_diffuse(sh, [0.0f32, 1.0f32, 0.0f32])
+    let s = sample_ibl_specular(mips, lut, [0.0f32, 1.0f32, 0.0f32],
+                                [0.0f32, 0.0f32, 1.0f32], 0.3f32, [0.9f32; 3])
+    d[0u64] + s[0u64]
+}
+
+test "l3: IBL diffuse and specular sampling allocates zero bytes" {
+    let cube = CubeTexture.room(8u32, [1.0f32; 3], [0.2f32; 3])
+    let sh = cube_to_sh9(cube)
+    let mips = CubeMipChain.from_cube(cube, 4u32)
+    let lut = ggx_brdf_lut(16u32, 32u32)
+    assert alloc_free_ibl_v2(sh, mips, lut) > 0.0f32
+}

@@ -17,7 +17,10 @@ fn sample_prim() -> Primitive {
     Primitive {
         positions: move pos,
         normals: move nrm,
+        tangents: Vec.new(),
         uvs: move uv,
+        uvs1: Vec.new(),
+        colors: Vec.new(),
         indices: move idxs,
         material: -1i32,
         joints: Vec.new(),

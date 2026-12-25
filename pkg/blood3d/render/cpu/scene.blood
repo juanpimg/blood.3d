@@ -1,29 +1,21 @@
 namespace blood3d.render.cpu
 
-/// What one scene node draws: the geometry and material of its mesh.
-///
-/// M4 has no `scene.Mesh` geometry/material fields yet (M2 owns them), so the
-/// binding lives here as an explicit table the caller owns:
-/// `// TODO(M2/M10): replace with the mesh payload's geometry and material.`
+/// What one scene node draws: the...
 @derive(Copy, Eq, Show)
 pub struct MeshBinding {
     /// The node the mesh hangs from.
     pub node: blood3d.scene.NodeId
     /// Its geometry.
     pub geometry: blood3d.geometry.GeometryId
-    /// Its material in the scene's material store.
+/// Its material in the scene's material...
     pub material: blood3d.material.MaterialId
-    /// First index of the run inside the geometry (0 draws from the start).
+/// First index of the run inside the...
     pub index_start: u32 = 0u32
-    /// Number of indices of the run (0 means "the whole geometry").
+/// Number of indices of the run (0 means...
     pub index_count: u32 = 0u32
 }
 
-/// The explicit table of node → mesh bindings a scene pass draws.
-///
-/// It is an object the caller owns and passes by `mut`, never a hidden cache:
-/// `bind` appends or replaces, `get(node)` resolves, and `clear` keeps the
-/// capacity for the next frame.
+/// The explicit table of node → mesh...
 pub struct SceneDraws {
     bindings: Vec<MeshBinding>
 }
@@ -40,7 +32,7 @@ pub fn SceneDraws.at(d: SceneDraws, i: u64) -> Option<MeshBinding> {
     .Some(d.bindings[i])
 }
 
-/// The binding of `node`, or `.None` when the node draws nothing.
+/// The binding of `node`,
 pub fn SceneDraws.get(d: SceneDraws, node: blood3d.scene.NodeId) -> Option<MeshBinding> {
     for b in d.bindings {
         if b.node == node { return .Some(b) }
@@ -48,7 +40,7 @@ pub fn SceneDraws.get(d: SceneDraws, node: blood3d.scene.NodeId) -> Option<MeshB
     .None
 }
 
-/// Binds `node` to `(geometry, material)`, replacing an existing binding.
+/// Binds `node` to `(geometry,
 pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId) {
     let i = 0u64
     while i < d.bindings.len() {
@@ -61,7 +53,7 @@ pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: 
     d.bindings.push(MeshBinding { node, geometry, material, index_start: 0u32, index_count: 0u32 })
 }
 
-/// Binds a whole run of `node`, replacing an existing binding.
+/// Binds a whole run of `node`,
 pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId, index_start: u32, index_count: u32) {
     let i = 0u64
     while i < d.bindings.len() {
@@ -74,7 +66,7 @@ pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geomet
     d.bindings.push(MeshBinding { node, geometry, material, index_start, index_count })
 }
 
-/// Drops the binding of `node`; true when it existed.
+/// Drops the binding of `node`;
 pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool {
     let i = 0u64
     while i < d.bindings.len() {
@@ -91,10 +83,7 @@ pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool 
 /// Empties the table, keeping capacity.
 pub fn SceneDraws.clear(mut d: SceneDraws) { d.bindings.clear() }
 
-/// The camera of a CPU scene pass: an explicit view-projection plus the
-/// position the depth key sorts by.
-///
-/// `// TODO(M2): replace with blood3d.scene.Camera's view_proj and position.`
+/// The camera of a CPU scene pass: an...
 @derive(Copy)
 pub struct SceneCamera {
     /// `proj * view`, column-major.
@@ -103,12 +92,11 @@ pub struct SceneCamera {
     pub position: [f32; 3]
     /// Layer mask the camera sees.
     pub layers: blood3d.scene.Layers
-    /// The frustum, extracted once from `view_proj`.
+/// The frustum, extracted once from
     pub frustum: blood3d.render.Frustum
 }
 
-/// A perspective camera at `(0, 0, 5)` looking at the origin, the canonical
-/// test frame.
+/// A perspective camera at `(0,
 pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera {
     let proj = math.Mat4.perspective_rh_zo(fov_y_rad, aspect, near, far)
     let view = math.Mat4.look_at_rh(
@@ -124,7 +112,7 @@ pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32,
     }
 }
 
-/// The material used for every draw of a pass instead of the bound one.
+/// The material used for every draw of a...
 @derive(Copy, Eq, Show)
 pub struct OverrideMaterial {
     /// True when the override is active.
@@ -133,7 +121,7 @@ pub struct OverrideMaterial {
     pub material: blood3d.material.MaterialId
 }
 
-/// No override: the pass uses each binding's material.
+/// No override: the pass uses each...
 pub fn OverrideMaterial.none() -> OverrideMaterial {
     OverrideMaterial { present: false, material: blood3d.material.MATERIAL_ID_NONE }
 }
@@ -141,22 +129,13 @@ pub fn OverrideMaterial.none() -> OverrideMaterial {
 /// Options of one scene-list build.
 @derive(Copy, Eq, Show)
 pub struct ListOptions {
-    /// A material that replaces every draw's own, when present.
+/// A material that replaces every draw's own,
     pub override_material: OverrideMaterial = OverrideMaterial.none()
-    /// Apply the camera frustum. Off keeps every draw (useful for tests).
+/// Apply the camera frustum.
     pub cull: bool = true
 }
 
-/// Builds the `RenderList` of `scene` for `camera`, culling with the frustum
-/// and sorting with the §2.4 order.
-///
-/// The build walks the bindings, resolves the node's world matrix, tests the
-/// node's world-space bounds against the frustum, computes the depth key from
-/// the node's centre distance and pushes one item per (node, group). Opaque
-/// items land in `PASS_OPAQUE` with the depth ascending; `AlphaMode.Blend`
-/// items land in `PASS_TRANSPARENT` with the depth complemented.
-///
-/// It returns the counters of the cull; the list is sorted before returning.
+/// Builds the `RenderList` of `scene` for...
 pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scene.Scene, draws: SceneDraws, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: ListOptions) -> blood3d.render.CullStats {
     let stats = blood3d.render.CullStats.new()
     list.clear()

@@ -1,8 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Transforms `count` points held in structure-of-arrays layout by a
-/// column-major 4x4 matrix, writing packed XYZ into `dst` (`count * 3` floats).
-/// Scalar reference path for `B-SIMD`.
+/// Transforms `count` points held in...
 pub fn transform_soa_scalar(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
 ) {
@@ -19,8 +17,7 @@ pub fn transform_soa_scalar(
     }
 }
 
-/// Same transformation using `std.simd.f32x4` in groups of four points.
-/// Deterministic: no FMA contraction, no reassociation beyond lane pairing.
+/// Same transformation using...
 pub fn transform_soa_simd(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32],
 ) {
@@ -75,8 +72,7 @@ pub fn transform_soa_simd(
     }
 }
 
-/// SoA → SoA vertex transform, scalar reference (each output array has `count`
-/// floats). Used as the baseline for `B-SIMD`.
+/// SoA → SoA vertex transform,
 pub fn transform_soa3_scalar(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
     mut ox: [f32], mut oy: [f32], mut oz: [f32],
@@ -93,8 +89,7 @@ pub fn transform_soa3_scalar(
     }
 }
 
-/// SoA → SoA vertex transform using four-wide SIMD loads and stores.
-/// Deterministic: no FMA contraction, no cross-lane reassociation.
+/// SoA → SoA vertex transform using...
 pub fn transform_soa3_simd(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
     mut ox: [f32], mut oy: [f32], mut oz: [f32],

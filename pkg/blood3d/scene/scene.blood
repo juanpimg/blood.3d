@@ -1,11 +1,6 @@
 namespace blood3d.scene
 
-/// The public owner of one scene: the node graph, its name interner, the
-/// lateral payload stores and the node-keyed user data.
-///
-/// Every resource has exactly one public close: `Scene.destroy_node` for a
-/// subtree and `Scene.close` for the whole scene. The internal close order is
-/// graph → payloads → stores.
+/// The public owner of one scene: the node graph,
 pub struct Scene {
     graph: SceneGraph,
     names: blood3d.core.Names,
@@ -19,10 +14,7 @@ pub struct Scene {
     owner: u32,
 }
 
-/// New scene owned by `owner`: graph with its root, empty interner and stores.
-///
-/// `owner` must be unique among live scenes: it is the `StrId` owner, so name
-/// ids of one scene never resolve in another.
+/// New scene owned by `owner`: graph with its root,
 pub fn Scene.new(owner: u32) -> Scene {
     Scene {
         graph: SceneGraph.new(),
@@ -50,8 +42,7 @@ pub fn Scene.len(s: Scene) -> u64 { SceneGraph.len(s.graph) }
 /// Borrows the node behind `id`.
 pub fn Scene.node(s: Scene, id: NodeId) -> Option<view Node> { SceneGraph.get(s.graph, id) }
 
-/// Adds a group node. Fails with `ParentNotFound` when `parent` is not live
-/// (nothing is interned or inserted then).
+/// Adds a group node.
 pub fn Scene.add_group(mut s: Scene, parent: NodeId, name: str,
                        desc: NodeDesc) -> NodeId fails { SceneError } {
     if !SceneGraph.contains(s.graph, parent) { fail SceneError.ParentNotFound { id: parent } }
@@ -102,10 +93,7 @@ pub fn Scene.camera(s: Scene, id: CameraId) -> Option<view Camera> { Store.get(s
 /// Borrows the light entry behind `id`.
 pub fn Scene.light(s: Scene, id: LightId) -> Option<view Light> { Store.get(s.lights, id.handle()) }
 
-/// Registers a skin for `node` with `joints` and `inverse_bind`.
-///
-/// Returns `SKIN_NONE` if `node` is not alive or if `joints` and `inverse_bind`
-/// differ in length.
+/// Registers a skin for `node` with `joints` and...
 pub fn Scene.add_skin(mut s: Scene, node: NodeId, move joints: Vec<NodeId>,
                       move inverse_bind: Vec<math.Mat4>) -> SkinId {
     if !SceneGraph.contains(s.graph, node) { return SKIN_NONE }
@@ -121,10 +109,7 @@ pub fn Scene.skin(s: Scene, id: SkinId) -> Option<view Skin> {
     Store.get(s.skins, id.handle())
 }
 
-/// Recomputes every skin's joint palette against the scene graph.
-///
-/// Returns the number of skins that failed validation because a joint died.
-/// Valid skins bump `deform_revision` once when at least one skin updated.
+/// Recomputes every skin's joint palette against the scene...
 pub fn Scene.update_skins(mut s: Scene) -> u64 {
     let failed = 0u64
     let updated = 0u64
@@ -159,8 +144,7 @@ pub fn Scene.morph(s: Scene, id: MorphId) -> Option<view Morph> {
     Store.get(s.morphs, id.handle())
 }
 
-/// Sets morph weight `index` to `value` and bumps `deform_revision` if it
-/// changed.
+/// Sets morph weight `index` to `value` and bumps...
 pub fn Scene.set_morph_weight(mut s: Scene, id: MorphId, index: u64, value: f32) -> bool {
     let changed = Store.with_mut(mut s.morphs, id.handle(), { mut m =>
         (Morph.set_weight(mut m, index, value), m.node)
@@ -193,9 +177,7 @@ pub fn Scene.push_instance(mut s: Scene, id: InstanceId, matrix: math.Mat4,
     res ?? false
 }
 
-/// Destroys `id`'s subtree: graph first, then its payloads, user data and any
-/// skins, morphs or instance batches owned by the destroyed nodes.
-/// Returns how many nodes it freed (0 for a dead id or the root).
+/// Destroys `id`'s subtree: graph first,
 pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64 {
     if id == SceneGraph.root(s.graph) { return 0u64 }
     if !SceneGraph.contains(s.graph, id) { return 0u64 }
@@ -346,9 +328,7 @@ pub fn Scene.name(s: Scene, id: NodeId) -> Option<view str> {
     }
 }
 
-/// Sets node `id`'s name, interning the text only when the node is alive.
-/// Returns false for a dead id; no revision changes (a name is not structure,
-/// transform or deform).
+/// Sets node `id`'s name,
 pub fn Scene.set_name(mut s: Scene, id: NodeId, text: str) -> bool {
     if !SceneGraph.contains(s.graph, id) { return false }
     let sid = blood3d.core.Names.intern(mut s.names, text)
@@ -395,9 +375,7 @@ pub fn Scene.audit(s: Scene) -> StoreAudit {
     }
 }
 
-/// Closes the scene: frees every payload and user data (root and orphans),
-/// clears the graph and every store. The name interner is not reset (it lives
-/// and dies with the scene). Idempotent; afterwards the scene is inert.
+/// Closes the scene: frees every payload and user data...
 pub fn Scene.close(mut s: Scene) -> CloseReport {
     let before = Scene.audit(s)
     let ids = Vec.new<NodeId>()

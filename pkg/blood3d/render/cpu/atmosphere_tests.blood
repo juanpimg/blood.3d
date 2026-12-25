@@ -1,0 +1,76 @@
+namespace blood3d.render.cpu
+
+test "l3: sample_sky interpolates zenith, horizon, ground and adds a sun disc" {
+    let a = Atmosphere.day()
+    let up = sample_sky([0.0f32, 1.0f32, 0.0f32], a)
+    let horizon = sample_sky([1.0f32, 0.0f32, 0.0f32], a)
+    let down = sample_sky([0.0f32, -1.0f32, 0.0f32], a)
+    assert up[0u64] < horizon[0u64] && horizon[0u64] < up[2u64]
+    assert down[0u64] < horizon[0u64]
+    assert std.f32.abs(up[2u64] - a.sky[2u64]) < 0.001f32
+    assert std.f32.abs(down[0u64] - a.ground[0u64]) < 0.02f32
+    let sun = sample_sky(a.sun_direction, a)
+    let away = sample_sky([a.sun_direction[0u64] * -1.0f32,
+                           a.sun_direction[1u64] * -1.0f32,
+                           a.sun_direction[2u64] * -1.0f32], a)
+    assert sun[0u64] > away[0u64] * 2.0f32
+    assert sample_sky([std.f32.NAN, 0.0f32, 0.0f32], a) == [0.0f32; 3]
+}
+
+test "l3: apply_fog increases with distance and saturates analytically" {
+    let a = Atmosphere.day()
+    let zero = apply_fog([0.0f32; 3], 0.0f32, 0.1f32, 0.0f32, a)
+    assert zero == [0.0f32; 3]
+    let near = apply_fog([0.0f32; 3], 5.0f32, 0.1f32, 0.0f32, a)
+    let far = apply_fog([0.0f32; 3], 20.0f32, 0.1f32, 0.0f32, a)
+    let horizon_color = [a.horizon[0u64] + (a.sky[0u64] - a.horizon[0u64]) * a.aerial_perspective * 0.35f32,
+                         a.horizon[1u64] + (a.sky[1u64] - a.horizon[1u64]) * a.aerial_perspective * 0.35f32,
+                         a.horizon[2u64] + (a.sky[2u64] - a.horizon[2u64]) * a.aerial_perspective * 0.35f32]
+    let t_near = 1.0f32 - mathdet.exp(-0.5f32)
+    assert std.f32.abs(near[0u64] - horizon_color[0u64] * t_near) < 0.002f32
+    assert far[0u64] > near[0u64]
+    let saturated = apply_fog([0.0f32; 3], 1000.0f32, 0.1f32, 0.0f32, a)
+    assert std.f32.abs(saturated[0u64] - horizon_color[0u64]) < 0.0001f32
+    assert apply_fog([1.0f32; 3], 1000.0f32, 0.1f32, 0.0f32, a) == saturated
+    // Exponential height falloff: high altitude has less fog.
+    assert apply_fog([0.0f32; 3], 20.0f32, 0.1f32, 50.0f32, a)[0u64] < far[0u64]
+}
+
+test "l3: god_rays_mask is deterministic and follows depth occlusion" {
+    let a = Atmosphere.day()
+    let w = 8u32
+    let h = 8u32
+    let open: [f32; 64] = [1.0f32; 64]
+    let blocked: [f32; 64] = [0.25f32; 64]
+    let half: [f32; 64] = [
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+        0.25f32, 0.25f32, 0.25f32, 0.25f32, 1.0f32, 1.0f32, 1.0f32, 1.0f32,
+    ]
+    let m_open = god_rays_mask(open, w, h, 1u32, 4u32, [6.0f32, 4.0f32], 8u32, a)
+    let m_blocked = god_rays_mask(blocked, w, h, 1u32, 4u32, [6.0f32, 4.0f32], 8u32, a)
+    let m_half = god_rays_mask(half, w, h, 1u32, 4u32, [6.0f32, 4.0f32], 8u32, a)
+    assert std.f32.abs(m_open - a.aerial_perspective) < 0.0001f32
+    assert m_blocked == 0.0f32
+    assert m_half > 0.0f32 && m_half < m_open
+    assert god_rays_mask(half, w, h, 1u32, 4u32, [6.0f32, 4.0f32], 8u32, a) == m_half
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn alloc_free_atmosphere(depth: [f32], a: Atmosphere) -> f32 {
+    let sky = sample_sky([0.3f32, 0.5f32, 0.8124038f32], a)
+    let fog = apply_fog(sky, 25.0f32, 0.05f32, 2.0f32, a)
+    let mask = god_rays_mask(depth, 8u32, 8u32, 1u32, 4u32, [6.0f32, 4.0f32], 8u32, a)
+    fog[0u64] + mask
+}
+
+test "l3: atmosphere evaluation allocates zero bytes" {
+    let a = Atmosphere.day()
+    let depth: [f32; 64] = [1.0f32; 64]
+    assert alloc_free_atmosphere(depth, a) > 0.0f32
+}

@@ -1,7 +1,6 @@
 namespace blood3d.scene
 
-/// Typed arena of one owner: generational ids, dense storage and a validated
-/// `swap_remove`, all from `blood3d.core.Arena`.
+/// Typed arena of one owner: generational ids,
 pub struct Store<T: Discard> { entries: blood3d.core.Arena<T> }
 
 /// Empty store.
@@ -12,8 +11,7 @@ pub fn Store.insert<T>(mut s: Store<T>, move value: T) -> blood3d.core.Handle {
     s.entries.insert(move value)
 }
 
-/// Removes the live entry behind `h` and returns it, or `.None` when `h` is
-/// stale or free.
+/// Removes the live entry behind `h` and returns it,
 pub fn Store.remove<T>(mut s: Store<T>, h: blood3d.core.Handle) -> Option<T> {
     s.entries.remove(h)
 }
@@ -49,8 +47,7 @@ pub fn Store.clear<T>(mut s: Store<T>) -> u64 {
     n
 }
 
-/// Mesh payload: in M1 only the node that owns it (domain fields arrive in
-/// M2/M10).
+/// Mesh payload: in M1 only the node that owns it (domain...
 @derive(Copy, Eq, Show)
 pub struct Mesh { pub node: NodeId }
 
@@ -68,12 +65,7 @@ pub fn SkinError.b3d_id(e: SkinError) -> str {
     }
 }
 
-/// Skin payload: joint node references, inverse bind matrices, and computed
-/// palette (`joint_world * inverse_bind`).
-///
-/// Every update validates all joints generationally. If any joint is dead, the
-/// skin is marked invalid, `errors` is incremented, and the whole palette falls
-/// back to identity (bind pose) so no stale matrix ever leaks to rendering.
+/// Skin payload: joint node references,
 pub struct Skin {
     /// Mesh node that owns this skin.
     pub node: NodeId
@@ -105,9 +97,6 @@ pub fn Skin.empty(node: NodeId) -> Skin {
 }
 
 /// Builds a skin for `node` from `joints` and `inverse_bind`.
-///
-/// The palette starts initialized to identity matrices (bind pose) with length
-/// equal to the shorter of `joints` and `inverse_bind`.
 pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>,
                 move inverse_bind: Vec<math.Mat4>) -> Skin {
     let n = if joints.len() < inverse_bind.len() { joints.len() } else { inverse_bind.len() }
@@ -128,11 +117,7 @@ pub fn Skin.new(node: NodeId, move joints: Vec<NodeId>,
     }
 }
 
-/// Recomputes `skin.palette` from `graph`, bumping `revision` only when a
-/// palette matrix actually changes.
-///
-/// Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
-/// identity if any joint is no longer alive.
+/// Recomputes `skin.palette` from `graph`,
 pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError> {
     let n = skin.palette.len()
     let i = 0u64
@@ -186,8 +171,7 @@ pub fn Morph.empty(node: NodeId) -> Morph {
     Morph { node, weights: Vec.new(), revision: 0u64 }
 }
 
-/// Sets morph weight `index` to `value`, ignoring non-finite or out-of-range
-/// updates. Returns true when the weight changed.
+/// Sets morph weight `index` to `value`,
 pub fn Morph.set_weight(mut m: Morph, index: u64, value: f32) -> bool {
     if index >= m.weights.len() { return false }
     if !std.f32.is_finite(value) { return false }
@@ -229,13 +213,11 @@ pub fn Instance.push(mut inst: Instance, matrix: math.Mat4, color: [f32; 4]) {
     inst.revision += 1u64
 }
 
-/// Minimal typed user data of a node: a tag and one 64-bit value. M2 widens
-/// it if needed.
+/// Minimal typed user data of a node: a tag and one 64-bit...
 @derive(Copy, Eq, Show)
 pub struct UserData { pub tag: u32, pub value: u64 }
 
-/// Live counts of every owner in a scene, used by `Scene.audit` and
-/// `CloseReport`.
+/// Live counts of every owner in a scene,
 @derive(Copy, Eq, Show)
 pub struct StoreAudit {
     /// Live nodes (the root included).
@@ -264,9 +246,7 @@ pub fn StoreAudit.total(a: StoreAudit) -> u64 {
 /// True when every count is zero.
 pub fn StoreAudit.is_empty(a: StoreAudit) -> bool { StoreAudit.total(a) == 0u64 }
 
-/// Result of `Scene.close`: what was freed and what is left (always empty
-/// after a successful close). It is not `Copy` (128 bytes, above the lint
-/// limit); a close report is consumed once.
+/// Result of `Scene.close`: what was freed and what is left
 @derive(Eq, Show)
 pub struct CloseReport {
     /// Counts freed by the close.

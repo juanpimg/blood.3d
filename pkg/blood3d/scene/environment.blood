@@ -1,0 +1,505 @@
+namespace blood3d.scene
+
+/// Procedural linear HDR environment presets (L3).
+@derive(Copy, Eq, Show)
+pub enum EnvironmentPreset {
+    /// Neutral softbox studio rig with overhead key and two side fills.
+    Studio
+    /// Warm low sun over a blue zenith and amber horizon.
+    Sunset
+    /// Dark night sky with magenta and cyan neon bands.
+    NightNeon
+    /// Flat overcast sky with a soft grey gradient.
+    Overcast
+}
+
+/// Number of procedural environment presets.
+pub const ENV_PRESET_COUNT: u64 = 4u64
+
+/// One linear RGBA face stack of a cube map (`6 * size *...
+pub struct EnvCube {
+    /// Edge size of each square face in texels.
+    pub size: u32
+    /// Packed linear RGBA floats.
+    pub data: Vec<f32>
+}
+
+/// 2D GGX split-sum BRDF LUT (`size * size` pairs of `scale, bias`).
+pub struct EnvBrdfLut {
+    /// Edge size of the square LUT in texels.
+    pub size: u32
+    /// Packed `[scale, bias]` pairs in `(ndotv, roughness)` order.
+    pub data: Vec<f32>
+}
+
+/// Complete environment descriptor: cubemap mip chain,
+pub struct EnvironmentMap {
+    /// Base (roughness 0) radiance cubemap.
+    pub cube: EnvCube
+    /// GGX-prefiltered mip levels; `mips[0]` holds the base cube.
+    pub mips: Vec<EnvCube>
+    /// Nine SH9 irradiance bands (3 RGB triples each).
+    pub sh: [f32; 27]
+    /// Split-sum BRDF integration LUT.
+    pub brdf_lut: EnvBrdfLut
+    /// Unit vector toward the sun.
+    pub sun_direction: [f32; 3]
+    /// Linear solar radiance multiplier.
+    pub sun_intensity: f32
+    /// Linear HDR multiplier applied to every environment lookup.
+    pub intensity: f32
+    /// Yaw rotation around +Y in radians.
+    pub rotation: f32
+    /// Originating procedural preset.
+    pub preset: EnvironmentPreset
+}
+
+fn clamp01_env(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn dot3_env(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn norm3_env(v: [f32; 3]) -> [f32; 3] {
+    let d2 = dot3_env(v, v)
+    if !(d2 > 1.0e-12f32) { return [0.0f32, 1.0f32, 0.0f32] }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+fn rotate_yaw3(v: [f32; 3], yaw: f32) -> [f32; 3] {
+    let c = mathdet.cos(yaw)
+    let s = mathdet.sin(yaw)
+    [c * v[0u64] + s * v[2u64], v[1u64], -s * v[0u64] + c * v[2u64]]
+}
+
+/// Unit direction of cube face `face` at face coordinates `(u, v)` in `[-1, 1]^2`.
+fn face_dir_env(face: u64, u: f32, v: f32) -> [f32; 3] {
+    match face {
+        0u64 => norm3_env([1.0f32, -v, -u]),
+        1u64 => norm3_env([-1.0f32, -v, u]),
+        2u64 => norm3_env([u, 1.0f32, v]),
+        3u64 => norm3_env([u, -1.0f32, -v]),
+        4u64 => norm3_env([u, -v, 1.0f32]),
+        _ => norm3_env([-u, -v, -1.0f32]),
+    }
+}
+
+fn radical_inverse_2_env(i: u64) -> f32 {
+    let bits = i
+    let weight = 0.5f32
+    let out = 0.0f32
+    while bits > 0u64 {
+        if (bits & 1u64) != 0u64 { out += weight }
+        bits >>= 1u32
+        weight *= 0.5f32
+    }
+    out
+}
+
+fn basis_env(n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let up = if std.f32.abs(n[1u64]) < 0.99f32 { [0.0f32, 1.0f32, 0.0f32] }
+             else { [1.0f32, 0.0f32, 0.0f32] }
+    let t = norm3_env([up[1u64] * n[2u64] - up[2u64] * n[1u64],
+                       up[2u64] * n[0u64] - up[0u64] * n[2u64],
+                       up[0u64] * n[1u64] - up[1u64] * n[0u64]])
+    let b = [n[1u64] * t[2u64] - n[2u64] * t[1u64],
+             n[2u64] * t[0u64] - n[0u64] * t[2u64],
+             n[0u64] * t[1u64] - n[1u64] * t[0u64]]
+    (t, b)
+}
+
+fn ggx_h_env(t: [f32; 3], b: [f32; 3], n: [f32; 3],
+             a2: f32, u: f32, v: f32) -> [f32; 3] {
+    let phi = 2.0f32 * std.f32.PI * u
+    let ct = std.f32.sqrt(clamp01_env((1.0f32 - v) / (1.0f32 + (a2 - 1.0f32) * v)))
+    let st = std.f32.sqrt(clamp01_env(1.0f32 - ct * ct))
+    let cp = mathdet.cos(phi)
+    let sp = mathdet.sin(phi)
+    norm3_env([t[0u64] * st * cp + b[0u64] * st * sp + n[0u64] * ct,
+               t[1u64] * st * cp + b[1u64] * st * sp + n[1u64] * ct,
+               t[2u64] * st * cp + b[2u64] * st * sp + n[2u64] * ct])
+}
+
+fn preset_sun(p: EnvironmentPreset) -> [f32; 3] {
+    match p {
+        EnvironmentPreset.Sunset => [0.85f32, 0.12f32, -0.5123475f32],
+        EnvironmentPreset.NightNeon => [-0.4f32, 0.6f32, -0.6928203f32],
+        _ => [0.35f32, 0.85f32, -0.39223227f32],
+    }
+}
+
+fn preset_sun_intensity(p: EnvironmentPreset) -> f32 {
+    match p {
+        EnvironmentPreset.Sunset => 12.0f32,
+        EnvironmentPreset.NightNeon => 0.0f32,
+        EnvironmentPreset.Studio => 2.0f32,
+        _ => 0.4f32,
+    }
+}
+
+/// Evaluates one procedural preset's linear HDR radiance along unit `dir`.
+pub fn preset_radiance(p: EnvironmentPreset, dir: [f32; 3]) -> [f32; 3] {
+    let d = norm3_env(dir)
+    let y = d[1u64]
+    let w = clamp01_env(y * 0.5f32 + 0.5f32)
+    let base = match p {
+        EnvironmentPreset.Studio => {
+            let sky = [0.9f32, 0.92f32, 1.0f32]
+            let ground = [0.24f32, 0.23f32, 0.22f32]
+            let c = [ground[0u64] + (sky[0u64] - ground[0u64]) * w,
+                         ground[1u64] + (sky[1u64] - ground[1u64]) * w,
+                         ground[2u64] + (sky[2u64] - ground[2u64]) * w]
+            // Overhead softbox and two directional fill panels.
+            let key = clamp01_env((y - 0.72f32) / 0.18f32) * 2.5f32
+            let warm = clamp01_env((d[0u64] - 0.55f32) / 0.25f32) * clamp01_env((y + 0.1f32) / 0.3f32) * 1.2f32
+            let cool = clamp01_env((-d[0u64] - 0.55f32) / 0.25f32) * clamp01_env((y + 0.1f32) / 0.3f32) * 0.8f32
+            c[0u64] += key + warm + cool * 0.6f32
+            c[1u64] += key + warm * 0.75f32 + cool * 0.8f32
+            c[2u64] += key + warm * 0.4f32 + cool
+            c
+        }
+        EnvironmentPreset.Sunset => {
+            let horizon = [1.5f32, 0.52f32, 0.20f32]
+            let sky = [0.10f32, 0.20f32, 0.55f32]
+            let ground = [0.12f32, 0.08f32, 0.06f32]
+            let t = clamp01_env(y)
+            let upper = [horizon[0u64] + (sky[0u64] - horizon[0u64]) * t,
+                         horizon[1u64] + (sky[1u64] - horizon[1u64]) * t,
+                         horizon[2u64] + (sky[2u64] - horizon[2u64]) * t]
+            let k = clamp01_env(-y * 4.0f32)
+            [upper[0u64] + (ground[0u64] - upper[0u64]) * k,
+             upper[1u64] + (ground[1u64] - upper[1u64]) * k,
+             upper[2u64] + (ground[2u64] - upper[2u64]) * k]
+        }
+        EnvironmentPreset.NightNeon => {
+            let sky = [0.012f32, 0.020f32, 0.065f32]
+            let ground = [0.008f32, 0.008f32, 0.016f32]
+            let c = [ground[0u64] + (sky[0u64] - ground[0u64]) * w,
+                         ground[1u64] + (sky[1u64] - ground[1u64]) * w,
+                         ground[2u64] + (sky[2u64] - ground[2u64]) * w]
+            let magenta = clamp01_env(1.0f32 - std.f32.abs(y - 0.25f32) / 0.08f32)
+                        * clamp01_env(d[2u64]) * 2.0f32
+            let cyan = clamp01_env(1.0f32 - std.f32.abs(y + 0.10f32) / 0.06f32)
+                     * clamp01_env(d[0u64]) * 1.8f32
+            let amber = clamp01_env(1.0f32 - std.f32.abs(y - 0.05f32) / 0.05f32)
+                      * clamp01_env(-d[0u64]) * 1.2f32
+            c[0u64] += magenta + cyan * 0.08f32 + amber
+            c[1u64] += magenta * 0.08f32 + cyan + amber * 0.4f32
+            c[2u64] += magenta * 0.75f32 + cyan + amber * 0.05f32
+            c
+        }
+        EnvironmentPreset.Overcast => {
+            let sky = [0.52f32, 0.55f32, 0.60f32]
+            let horizon = [0.65f32, 0.67f32, 0.70f32]
+            let ground = [0.22f32, 0.22f32, 0.23f32]
+            let cloud = 0.035f32 * mathdet.sin(d[0u64] * 5.0f32 + d[2u64] * 3.0f32)
+                               * mathdet.cos(d[2u64] * 4.0f32 - d[1u64] * 2.0f32)
+            let t = clamp01_env(y)
+            let upper = [horizon[0u64] + (sky[0u64] - horizon[0u64]) * t + cloud,
+                         horizon[1u64] + (sky[1u64] - horizon[1u64]) * t + cloud,
+                         horizon[2u64] + (sky[2u64] - horizon[2u64]) * t + cloud]
+            let k = clamp01_env(-y)
+            [upper[0u64] + (ground[0u64] - upper[0u64]) * k,
+             upper[1u64] + (ground[1u64] - upper[1u64]) * k,
+             upper[2u64] + (ground[2u64] - upper[2u64]) * k]
+        }
+    }
+    let sun = preset_sun(p)
+    let si = preset_sun_intensity(p)
+    if si > 0.0f32 {
+        let cos_sun = clamp01_env(dot3_env(d, sun))
+        let halo = mathdet.pow(cos_sun, 32.0f32) * si * 0.05f32
+        let disc = if cos_sun > 0.9995f32 { (cos_sun - 0.9995f32) / 0.0005f32 } else { 0.0f32 }
+        [base[0u64] + halo + si * 0.3f32 * disc,
+         base[1u64] + halo * 0.7f32 + si * 0.25f32 * disc,
+         base[2u64] + halo * 0.4f32 + si * 0.15f32 * disc]
+    } else { base }
+}
+
+/// Nearest-texel lookup on one `EnvCube` along unit `dir`.
+pub fn EnvCube.sample(cube: EnvCube, dir: [f32; 3]) -> [f32; 3] {
+    let ax = std.f32.abs(dir[0u64])
+    let ay = std.f32.abs(dir[1u64])
+    let az = std.f32.abs(dir[2u64])
+    let face = 0u64
+    let uc = 0.0f32
+    let vc = 0.0f32
+    let ma = 1.0f32
+    if ax >= ay && ax >= az {
+        ma = ax
+        if dir[0u64] >= 0.0f32 { face = 0u64; uc = -dir[2u64]; vc = -dir[1u64] }
+        else { face = 1u64; uc = dir[2u64]; vc = -dir[1u64] }
+    } else if ay >= ax && ay >= az {
+        ma = ay
+        if dir[1u64] >= 0.0f32 { face = 2u64; uc = dir[0u64]; vc = dir[2u64] }
+        else { face = 3u64; uc = dir[0u64]; vc = -dir[2u64] }
+    } else {
+        ma = az
+        if dir[2u64] >= 0.0f32 { face = 4u64; uc = dir[0u64]; vc = -dir[1u64] }
+        else { face = 5u64; uc = -dir[0u64]; vc = -dir[1u64] }
+    }
+    let inv = if ma > 0.0f32 { 0.5f32 / ma } else { 0.0f32 }
+    let s = cube.size.to_u64()
+    let tx = (clamp01_env(uc * inv + 0.5f32) * (s - 1u64).to_f32() + 0.5f32).to_u64()
+    let ty = (clamp01_env(vc * inv + 0.5f32) * (s - 1u64).to_f32() + 0.5f32).to_u64()
+    let cx = if tx >= s { s - 1u64 } else { tx }
+    let cy = if ty >= s { s - 1u64 } else { ty }
+    let at = (face * s * s + cy * s + cx) * 4u64
+    [cube.data[at], cube.data[at + 1u64], cube.data[at + 2u64]]
+}
+
+fn build_cube(p: EnvironmentPreset, size: u32, rough: f32, samples: u32) -> EnvCube {
+    let s = if size == 0u32 { 1u32 } else { size }
+    let n_samples = if samples == 0u32 { 1u32 } else { samples }
+    let alpha = rough * rough
+    let a2 = alpha * alpha
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * s.to_u64() * s.to_u64() * 4u64)
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s.to_u64() {
+            let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s.to_u64() {
+                let u = (x.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                let r = face_dir_env(face, u, v)
+                let acc = [0.0f32; 3]
+                let wsum = 0.0f32
+                let k = 0u64
+                while k < n_samples.to_u64() {
+                    let h = if rough <= 0.0f32 {
+                        r
+                    } else {
+                        let (t, b) = basis_env(r)
+                        ggx_h_env(t, b, r, a2,
+                                  (k.to_f32() + 0.5f32) / n_samples.to_f32(),
+                                  radical_inverse_2_env(k))
+                    }
+                    let voh = clamp01_env(dot3_env(r, h))
+                    let l = norm3_env([2.0f32 * voh * h[0u64] - r[0u64],
+                                       2.0f32 * voh * h[1u64] - r[1u64],
+                                       2.0f32 * voh * h[2u64] - r[2u64]])
+                    let w = if rough <= 0.0f32 { 1.0f32 } else { clamp01_env(dot3_env(r, l)) }
+                    let c = preset_radiance(p, l)
+                    acc[0u64] += c[0u64] * w
+                    acc[1u64] += c[1u64] * w
+                    acc[2u64] += c[2u64] * w
+                    wsum += w
+                    k += 1u64
+                }
+                let inv = if wsum > 0.0f32 { 1.0f32 / wsum } else { 0.0f32 }
+                data.push(acc[0u64] * inv)
+                data.push(acc[1u64] * inv)
+                data.push(acc[2u64] * inv)
+                data.push(1.0f32)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    EnvCube { size: s, data }
+}
+
+fn cube_sh9(cube: EnvCube) -> [f32; 27] {
+    let s = cube.size.to_u64()
+    let du = 2.0f32 / s.to_f32()
+    let domega = du * du
+    let sh = [0.0f32; 27]
+    let total = 0.0f32
+    let face = 0u64
+    while face < 6u64 {
+        let y = 0u64
+        while y < s {
+            let v = (y.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < s {
+                let u = (x.to_f32() + 0.5f32) / s.to_f32() * 2.0f32 - 1.0f32
+                let q = 1.0f32 + u * u + v * v
+                let w = domega / (q * std.f32.sqrt(q))
+                let d = face_dir_env(face, u, v)
+                let at = (face * s * s + y * s + x) * 4u64
+                let c = [cube.data[at], cube.data[at + 1u64], cube.data[at + 2u64]]
+                let bx = d[0u64]; let by = d[1u64]; let bz = d[2u64]
+                let basis = [0.282095f32, 0.488603f32 * by, 0.488603f32 * bz,
+                             0.488603f32 * bx, 1.092548f32 * bx * by,
+                             1.092548f32 * by * bz, 0.315392f32 * (3.0f32 * bz * bz - 1.0f32),
+                             1.092548f32 * bx * bz, 0.546274f32 * (bx * bx - by * by)]
+                let band = 0u64
+                while band < 9u64 {
+                    let at2 = band * 3u64
+                    sh[at2] += c[0u64] * basis[band] * w
+                    sh[at2 + 1u64] += c[1u64] * basis[band] * w
+                    sh[at2 + 2u64] += c[2u64] * basis[band] * w
+                    band += 1u64
+                }
+                total += w
+                x += 1u64
+            }
+            y += 1u64
+        }
+        face += 1u64
+    }
+    let scale = if total > 0.0f32 { 4.0f32 * std.f32.PI / total } else { 0.0f32 }
+    let i = 0u64
+    while i < 27u64 { sh[i] *= scale; i += 1u64 }
+    sh
+}
+
+fn build_brdf_lut(size: u32, samples: u32) -> EnvBrdfLut {
+    let n = if size == 0u32 { 1u32 } else { size }
+    let k_samples = if samples == 0u32 { 1u32 } else { samples }
+    let data: Vec<f32> = Vec.with_capacity<f32>(n.to_u64() * n.to_u64() * 2u64)
+    let iy = 0u32
+    while iy < n {
+        let rough = (iy.to_f32() + 0.5f32) / n.to_f32()
+        let a2 = (rough * rough) * (rough * rough)
+        let ix = 0u32
+        while ix < n {
+            let ndv = (ix.to_f32() + 0.5f32) / n.to_f32()
+            let v = [std.f32.sqrt(clamp01_env(1.0f32 - ndv * ndv)), 0.0f32, ndv]
+            let acc = [0.0f32; 2]
+            let k = 0u64
+            while k < k_samples.to_u64() {
+                let h = ggx_h_env([1.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+                                  [0.0f32, 0.0f32, 1.0f32], a2,
+                                  (k.to_f32() + 0.5f32) / k_samples.to_f32(),
+                                  radical_inverse_2_env(k))
+                let voh = clamp01_env(dot3_env(v, h))
+                let l = [2.0f32 * voh * h[0u64] - v[0u64],
+                         2.0f32 * voh * h[1u64] - v[1u64],
+                         2.0f32 * voh * h[2u64] - v[2u64]]
+                let ndl = if l[2u64] > 0.0f32 { l[2u64] } else { 0.0f32 }
+                let ndh = if h[2u64] > 1.0e-4f32 { h[2u64] } else { 0.0f32 }
+                if ndl > 0.0f32 && ndh > 0.0f32 {
+                    let denom = ndl * std.f32.sqrt(ndv * ndv * (1.0f32 - a2) + a2)
+                              + ndv * std.f32.sqrt(ndl * ndl * (1.0f32 - a2) + a2)
+                    let vis = 0.5f32 / denom
+                    let f5 = 1.0f32 - voh
+                    let f5_2 = f5 * f5
+                    let contrib = 4.0f32 * vis * ndl * voh / ndh * (f5_2 * f5_2 * f5)
+                    acc[0u64] += contrib
+                    acc[1u64] += 4.0f32 * vis * ndl * voh / ndh - contrib
+                }
+                k += 1u64
+            }
+            let inv = 1.0f32 / k_samples.to_f32()
+            data.push(acc[1u64] * inv)
+            data.push(acc[0u64] * inv)
+            ix += 1u32
+        }
+        iy += 1u32
+    }
+    EnvBrdfLut { size: n, data }
+}
+
+/// True when buffers are non-empty and their sizes,
+pub fn EnvironmentMap.validate(e: EnvironmentMap) -> bool {
+    if e.cube.size == 0u32 || e.brdf_lut.size == 0u32 { return false }
+    let expected = 6u64 * e.cube.size.to_u64() * e.cube.size.to_u64() * 4u64
+    if e.cube.data.len() != expected { return false }
+    if e.mips.len() == 0u64 || e.mips.len() > 8u64 { return false }
+    for mip in e.mips {
+        if mip.data.len() != expected { return false }
+    }
+    if e.brdf_lut.data.len() != e.brdf_lut.size.to_u64() * e.brdf_lut.size.to_u64() * 2u64 { return false }
+    if !std.f32.is_finite(e.intensity) || e.intensity < 0.0f32 { return false }
+    if !std.f32.is_finite(e.rotation) { return false }
+    if !std.f32.is_finite(e.sun_intensity) || e.sun_intensity < 0.0f32 { return false }
+    for c in e.sun_direction { if !std.f32.is_finite(c) { return false } }
+    for c in e.sh { if !std.f32.is_finite(c) { return false } }
+    true
+}
+
+/// Returns `e` with an additional yaw rotation `yaw` (radians) around +Y.
+pub fn EnvironmentMap.rotate_yaw(e: EnvironmentMap, yaw: f32) -> EnvironmentMap {
+    EnvironmentMap { rotation: e.rotation + yaw, ..e.clone() }
+}
+
+/// Samples the rotated base cubemap along unit `dir`, scaled by `intensity`.
+pub fn EnvironmentMap.sample_cube(e: EnvironmentMap, dir: [f32; 3]) -> [f32; 3] {
+    if !std.f32.is_finite(e.rotation) { return [0.0f32; 3] }
+    let c = e.cube.sample(rotate_yaw3(dir, e.rotation))
+    [c[0u64] * e.intensity, c[1u64] * e.intensity, c[2u64] * e.intensity]
+}
+
+/// Diffuse irradiance divided by `PI` (unit-albedo...
+pub fn EnvironmentMap.diffuse(e: EnvironmentMap, normal: [f32; 3]) -> [f32; 3] {
+    let probe = blood3d.core.SphericalHarmonics3 { coeffs: e.sh }
+    let sh_n = rotate_yaw3(normal, -e.rotation)
+    let irradiance = blood3d.core.SphericalHarmonics3.get_irradiance(probe, sh_n)
+    let k = if std.f32.is_finite(e.intensity) && e.intensity > 0.0f32 { e.intensity } else { 0.0f32 }
+    let inv_pi = k / std.f32.PI
+    [irradiance[0u64] * inv_pi, irradiance[1u64] * inv_pi, irradiance[2u64] * inv_pi]
+}
+
+/// Specular IBL radiance using the prefiltered mip chain,
+pub fn EnvironmentMap.specular(e: EnvironmentMap, normal: [f32; 3], view: [f32; 3],
+                               roughness: f32, f0: [f32; 3]) -> [f32; 3] {
+    let n = norm3_env(normal)
+    let v = norm3_env(view)
+    let ndv = clamp01_env(dot3_env(n, v))
+    let r = norm3_env([2.0f32 * ndv * n[0u64] - v[0u64],
+                       2.0f32 * ndv * n[1u64] - v[1u64],
+                       2.0f32 * ndv * n[2u64] - v[2u64]])
+    let rough = clamp01_env(roughness)
+    if e.mips.len() == 0u64 || e.brdf_lut.size == 0u32 { return [0.0f32; 3] }
+    let rd = rotate_yaw3(r, e.rotation)
+    let m = e.mips.len()
+    let f = rough * (m - 1u64).to_f32()
+    let lo = f.to_u64()
+    let hi = if lo + 1u64 < m { lo + 1u64 } else { lo }
+    let t = f - lo.to_f32()
+    let a = e.mips[lo].sample(rd)
+    let b = e.mips[hi].sample(rd)
+    let env = [a[0u64] + (b[0u64] - a[0u64]) * t,
+               a[1u64] + (b[1u64] - a[1u64]) * t,
+               a[2u64] + (b[2u64] - a[2u64]) * t]
+    let s = e.brdf_lut.size - 1u32
+    let lx = (clamp01_env(ndv) * e.brdf_lut.size.to_f32()).to_u32()
+    let ly = (rough * e.brdf_lut.size.to_f32()).to_u32()
+    let cx = if lx >= e.brdf_lut.size { s } else { lx }
+    let cy = if ly >= e.brdf_lut.size { s } else { ly }
+    let at = (cy.to_u64() * e.brdf_lut.size.to_u64() + cx.to_u64()) * 2u64
+    let scale = e.brdf_lut.data[at]
+    let bias = e.brdf_lut.data[at + 1u64]
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let val = env[ch] * (f0[ch] * scale + bias) * e.intensity
+        out[ch] = if val > 0.0f32 && std.f32.is_finite(val) { val } else { 0.0f32 }
+        ch += 1u64
+    }
+    out
+}
+
+/// Builds a deterministic `EnvironmentMap` for `preset`
+pub fn env_from_preset_with(preset: EnvironmentPreset, face_size: u32,
+                            lut_size: u32) -> EnvironmentMap {
+    let mips: Vec<EnvCube> = Vec.with_capacity<EnvCube>(4u64)
+    let levels = [0.0f32, 0.25f32, 0.6f32, 1.0f32]
+    let i = 0u64
+    while i < levels.len() {
+        mips.push(build_cube(preset, face_size, levels[i], 8u32))
+        i += 1u64
+    }
+    EnvironmentMap {
+        cube: mips[0u64].clone(),
+        mips,
+        sh: cube_sh9(mips[0u64]),
+        brdf_lut: build_brdf_lut(lut_size, 16u32),
+        sun_direction: preset_sun(preset),
+        sun_intensity: preset_sun_intensity(preset),
+        intensity: 1.0f32,
+        rotation: 0.0f32,
+        preset,
+    }
+}
+
+/// Builds the default deterministic `EnvironmentMap` for...
+pub fn env_from_preset(preset: EnvironmentPreset) -> EnvironmentMap {
+    env_from_preset_with(preset, 16u32, 16u32)
+}

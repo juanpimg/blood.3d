@@ -1,0 +1,112 @@
+namespace blood3d.scene
+
+fn importer_trs(x: f32, y: f32, z: f32) -> Trs {
+    Trs { translation: math.Vec3.new(x, y, z),
+          rotation: math.Quat.IDENTITY,
+          scale: math.Vec3.ONE }
+}
+
+test "scene importer: instance_in_scene builds a named hierarchy with TRS and visibility" {
+    let s = Scene.new(77u32)
+    let entries: Vec<ImportNodeDesc> = Vec.new()
+    entries.push(ImportNodeDesc {
+        parent: -1i32, name: "parent", local: importer_trs(1.0f32, 2.0f32, 3.0f32),
+        visible: true, is_mesh: false, geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None, light: Option<Light>.None,
+    })
+    entries.push(ImportNodeDesc {
+        parent: 0i32, name: "child_hidden", local: importer_trs(4.0f32, 0.0f32, 0.0f32),
+        visible: false, is_mesh: false, geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None, light: Option<Light>.None,
+    })
+    entries.push(ImportNodeDesc {
+        parent: 1i32, name: "leaf", local: importer_trs(0.0f32, 5.0f32, 0.0f32),
+        visible: true, is_mesh: false, geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None, light: Option<Light>.None,
+    })
+    let created: Vec<InstanceHandle> = Vec.new()
+    let count = instance_in_scene(mut s, entries.view_of(), mut created)?
+    assert count == 3u64
+    assert created.len() == 3u64
+    assert s.len() == 4u64
+    if s.name(created[0u64].node) is .Some(n) { assert n == "parent" } else { assert false }
+    if s.name(created[2u64].node) is .Some(n) { assert n == "leaf" } else { assert false }
+    if s.node(created[1u64].node) is .Some(n) {
+        assert n.parent() == created[0u64].node
+        assert !n.visible()
+        assert n.local().translation.x == 4.0f32
+    } else { assert false }
+    assert s.set_visible(created[1u64].node, true)
+    s.update_world()
+    if s.node(created[2u64].node) is .Some(n) {
+        assert std.f32.abs(n.world().w_axis.x - 5.0f32) < 0.0001f32
+        assert std.f32.abs(n.world().w_axis.y - 7.0f32) < 0.0001f32
+        assert std.f32.abs(n.world().w_axis.z - 3.0f32) < 0.0001f32
+    } else { assert false }
+}
+
+test "scene importer: mesh descriptors create mesh payloads and group descriptors do not" {
+    let s = Scene.new(78u32)
+    let entries: Vec<ImportNodeDesc> = Vec.new()
+    entries.push(ImportNodeDesc {
+        parent: -1i32, name: "mesh_node", local: TRS_IDENTITY, visible: true, is_mesh: true,
+        geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None, light: Option<Light>.None,
+    })
+    let created: Vec<InstanceHandle> = Vec.new()
+    let _ = instance_in_scene(mut s, entries.view_of(), mut created)?
+    assert !created[0u64].mesh.is_none()
+    if s.mesh(created[0u64].mesh) is .Some(m) {
+        assert m.node == created[0u64].node
+    } else { assert false }
+}
+
+test "scene importer: camera and light descriptors attach their payloads" {
+    let s = Scene.new(80u32)
+    let entries: Vec<ImportNodeDesc> = Vec.new()
+    entries.push(ImportNodeDesc {
+        parent: -1i32, name: "cam", local: TRS_IDENTITY, visible: true, is_mesh: false,
+        geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: .Some(.Perspective(Perspective { fov_y: 1.0f32, aspect: 1.5f32,
+            z_near: 0.2f32, z_far: 50.0f32 })),
+        light: Option<Light>.None,
+    })
+    entries.push(ImportNodeDesc {
+        parent: -1i32, name: "sun", local: TRS_IDENTITY, visible: true, is_mesh: false,
+        geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None,
+        light: .Some(Light.directional(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32), 2.0f32)?),
+    })
+    let created: Vec<InstanceHandle> = Vec.new()
+    let count = instance_in_scene(mut s, entries.view_of(), mut created)?
+    assert count == 2u64
+    assert s.audit().cameras == 1u64
+    assert s.audit().lights == 1u64
+    assert s.audit().meshes == 0u64
+    assert created[0u64].mesh.is_none() && created[1u64].mesh.is_none()
+}
+
+test "scene importer: an invalid parent index fails with a typed error without trapping" {
+    let s = Scene.new(79u32)
+    let entries: Vec<ImportNodeDesc> = Vec.new()
+    entries.push(ImportNodeDesc {
+        parent: 9i32, name: "orphan", local: TRS_IDENTITY, visible: true, is_mesh: false,
+        geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+        material: blood3d.material.MATERIAL_ID_NONE,
+        camera: Option<ImportCameraSpec>.None, light: Option<Light>.None,
+    })
+    let created: Vec<InstanceHandle> = Vec.new()
+    let err: Option<SceneError> = try {
+        let _ = instance_in_scene(mut s, entries.view_of(), mut created)?
+        .None
+    } catch { e => .Some(e) }
+    if err is .Some(e) {
+        assert e.b3d_id() == "B3D-0006"
+    } else { assert false }
+}

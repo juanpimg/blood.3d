@@ -1,0 +1,150 @@
+namespace blood3d.render.cpu
+
+/// Fixed, deterministic 16-tap Poisson disk
+pub const POISSON_16: [[f32; 2]; 16] = [
+    [0.000000f32, 0.000000f32],
+    [-0.206101f32, 0.188805f32],
+    [0.032785f32, -0.373564f32],
+    [0.274220f32, 0.357671f32],
+    [-0.507510f32, -0.089771f32],
+    [0.483322f32, -0.307450f32],
+    [-0.162253f32, 0.603572f32],
+    [-0.310258f32, -0.597382f32],
+    [0.674499f32, 0.246326f32],
+    [-0.702822f32, 0.290115f32],
+    [0.339242f32, -0.724941f32],
+    [0.250957f32, 0.800091f32],
+    [-0.757060f32, -0.438732f32],
+    [0.888788f32, -0.195398f32],
+    [-0.542766f32, 0.772029f32],
+    [-0.125463f32, -0.968186f32],
+]
+
+/// Number of taps in the PCSS blocker search.
+pub const PCSS_BLOCKER_TAPS: u32 = 16u32
+/// Number of taps in the PCSS/PCF Poisson...
+pub const PCSS_FILTER_TAPS: u32 = 16u32
+/// Number of taps in the deterministic...
+pub const PCF_SPIRAL_TAPS: u32 = 16u32
+
+/// Golden angle in radians used by the...
+priv const PCF_GOLDEN_ANGLE: f32 = 2.399963229728653f32
+
+/// Searches a fixed Poisson window around...
+@budget(max_heap_allocs: 0)
+pub fn blocker_search(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
+                      search_radius: f32, bias: f32) -> (f32, u32) {
+    if sm.width == 0u32 || sm.height == 0u32 || receiver_z <= 0.0f32 || receiver_z > 1.0f32 {
+        return (1.0f32, 0u32)
+    }
+    let tx = uv[0u64] * sm.width.to_f32()
+    let ty = uv[1u64] * sm.height.to_f32()
+    let threshold = receiver_z - bias
+    let sum = 0.0f32
+    let count = 0u32
+    let i = 0u64
+    while i < POISSON_16.len() {
+        let tap = POISSON_16[i]
+        let sx = (tx + tap[0u64] * search_radius).to_i32()
+        let sy = (ty + tap[1u64] * search_radius).to_i32()
+        let z = sm.sample_raw(sx, sy)
+        if z < threshold && z < 1.0f32 {
+            sum += z
+            count += 1u32
+        }
+        i += 1u64
+    }
+    if count == 0u32 { (1.0f32, 0u32) } else { (sum / count.to_f32(), count) }
+}
+
+/// Estimates the PCSS penumbra radius in...
+@budget(max_heap_allocs: 0)
+pub fn pcss_penumbra(receiver_z: f32, blocker_z: f32, softness: f32) -> f32 {
+    let dist = receiver_z - blocker_z
+    if !std.f32.is_finite(dist) || dist <= 0.0f32 { return 0.5f32 }
+    let s = if std.f32.is_finite(softness) && softness > 0.0f32 { softness } else { 0.01f32 }
+    let bz = if blocker_z > 0.01f32 { blocker_z } else { 0.01f32 }
+    let width = (dist / bz) * s * 4.0f32
+    if width < 0.0f32 { 0.0f32 } else if width > 32.0f32 { 32.0f32 } else { width }
+}
+
+/// Deterministic Poisson-disk PCF with an...
+@budget(max_heap_allocs: 0)
+pub fn visibility_pcf_radius(sm: ShadowMap, uv: [f32; 3], bias: f32, radius: f32) -> f32 {
+    if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
+    if uv[0u64] < 0.0f32 || uv[0u64] > 1.0f32 || uv[1u64] < 0.0f32 || uv[1u64] > 1.0f32 ||
+       uv[2u64] < 0.0f32 || uv[2u64] > 1.0f32 {
+        return 1.0f32
+    }
+    let tx = uv[0u64] * sm.width.to_f32()
+    let ty = uv[1u64] * sm.height.to_f32()
+    let receiver = uv[2u64] - bias
+    let lit = 0u32
+    let i = 0u64
+    while i < POISSON_16.len() {
+        let tap = POISSON_16[i]
+        let z = sm.sample_raw((tx + tap[0u64] * radius).to_i32(),
+                              (ty + tap[1u64] * radius).to_i32())
+        if receiver <= z { lit += 1u32 }
+        i += 1u64
+    }
+    lit.to_f32() / POISSON_16.len().to_f32()
+}
+
+/// Deterministic 16-tap spiral PCF over...
+@budget(max_heap_allocs: 0)
+pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32 {
+    if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
+    if uv[0u64] < 0.0f32 || uv[0u64] > 1.0f32 || uv[1u64] < 0.0f32 || uv[1u64] > 1.0f32 ||
+       uv[2u64] < 0.0f32 || uv[2u64] > 1.0f32 {
+        return 1.0f32
+    }
+    let tx = uv[0u64] * sm.width.to_f32()
+    let ty = uv[1u64] * sm.height.to_f32()
+    let receiver = uv[2u64] - bias
+    let lit = 0u32
+    let i = 0u64
+    while i < PCF_SPIRAL_TAPS.to_u64() {
+        let f = i.to_f32()
+        let r = 1.5f32 * std.f32.sqrt((f + 0.5f32) / PCF_SPIRAL_TAPS.to_f32())
+        let angle = f * PCF_GOLDEN_ANGLE
+        let (s, c) = std.f32.sin_cos(angle)
+        let z = sm.sample_raw((tx + r * c).to_i32(), (ty + r * s).to_i32())
+        if receiver <= z { lit += 1u32 }
+        i += 1u64
+    }
+    lit.to_f32() / PCF_SPIRAL_TAPS.to_f32()
+}
+
+/// World depth span mapped to `[0,
+priv fn pcss_depth_span(sm: ShadowMap) -> f32 {
+    let m = sm.light_view_proj
+    if std.f32.abs(m[11u64]) > 1.0e-6f32 { return 2.0f32 }
+    let a = std.f32.abs(m[10u64])
+    if a < 1.0e-6f32 { 2.0f32 } else { 2.0f32 / a }
+}
+
+/// Percentage-closer soft shadows: fixed...
+@budget(max_heap_allocs: 0)
+pub fn visibility_pcss(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
+                       softness: f32, blocker_radius: f32) -> f32 {
+    visibility_pcss_with_bias(sm, uv, receiver_z, softness, blocker_radius, 0.001f32)
+}
+
+/// PCSS with an explicit depth bias for...
+@budget(max_heap_allocs: 0)
+pub fn visibility_pcss_with_bias(sm: ShadowMap, uv: [f32; 2], receiver_z: f32,
+                                 softness: f32, blocker_radius: f32, bias: f32) -> f32 {
+    if uv[0u64] < 0.0f32 || uv[0u64] > 1.0f32 || uv[1u64] < 0.0f32 || uv[1u64] > 1.0f32 {
+        return 1.0f32
+    }
+    let radius = if blocker_radius > 0.0f32 { blocker_radius } else { 1.0f32 }
+    let (blocker_z, count) = blocker_search(sm, uv, receiver_z, radius, bias)
+    if count == 0u32 { return 1.0f32 }
+    let scale = pcss_depth_span(sm) * 0.5f32
+    let s_clamped = if scale < 1.0f32 { 1.0f32 } else if scale > 64.0f32 { 64.0f32 } else { scale }
+    let limit = if radius * 2.0f32 < 12.0f32 { radius * 2.0f32 } else { 12.0f32 }
+    let raw = pcss_penumbra(receiver_z, blocker_z, softness) * s_clamped
+    let penumbra = if raw < 0.75f32 { 0.75f32 } else if raw > limit { limit } else { raw }
+    visibility_pcf_radius(sm, [uv[0u64], uv[1u64], receiver_z], bias, penumbra)
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/material/AGENTS.md](../../pkg/blood3d/material/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 89 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 95 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/material/color.blood`
 
@@ -475,21 +475,62 @@ Extended physically-based material parameters (`MeshPhysicalMaterial`).
 - `thickness`: Volumetric thickness used with Beer-Lambert attenuation.
 - `transmission`: Transmission factor in `[0, 1]`.
 
+### `pub fn attenuation_from_distance(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3]`
+
+Beer-Lambert transmittance RGB through `thickness` meters of a medium whose
+attenuation tint is `attenuation_color` at `attenuation_distance`.
+
+`T = attenuation_color ^ (thickness / attenuation_distance)`, computed with
+`mathdet.pow` so the transfer is deterministic and bit-exact. A non-positive
+distance or thickness disables absorption (`[1, 1, 1]`).
+
 ### `pub fn beer_lambert_attenuation(p: PhysicalParams) -> [f32; 3]`
 
 Evaluates Beer-Lambert transmittance RGB through a volume of `thickness`.
+
+### `pub fn clamp_pbr_ext(e: MaterialExtV2) -> MaterialExtV2`
+
+Clamps every bounded field of `e` into the range accepted by `validate`;
+non-finite values fall back to `MaterialExtV2.default()`.
 
 ### `pub fn clearcoat_weight(p: PhysicalParams, ndv: f32) -> f32`
 
 Evaluates clearcoat Fresnel contribution at view angle cosine `ndv`.
 
+### `pub fn ior_f0_rgb(ior: f32) -> [f32; 3]`
+
+Deterministic Schlick dielectric F0 RGB derived from `ior`.
+
+Returns `(0, 0, 0)` for `ior <= 1` or non-finite inputs, matching
+`ior_to_f0` channel by channel.
+
 ### `pub fn ior_to_f0(ior: f32) -> f32`
 
 Evaluates Schlick dielectric F0 from an index of refraction `ior`.
 
+### `pub fn pbr_ext_from_gltf(p: PhysicalParams) -> MaterialExtV2`
+
+Derives the C2 `MaterialExtV2` sidecar from glTF `MeshPhysicalMaterial`
+parameters.
+
+Fields absent from `PhysicalParams` keep their `MaterialExtV2.default()`
+values: `emissive_strength = 1`, `normal_scale = 1`,
+`occlusion_strength = 1`, identity `uv_transform`, zero anisotropy.
+
+### `pub fn pbr_ext_with_layers(e: MaterialExtV2, anisotropy: f32, anisotropy_rotation: f32, emissive_strength: f32, normal_scale: f32, occlusion_strength: f32) -> MaterialExtV2`
+
+Returns a copy of `e` with the optional L2 layer parameters set
+(`anisotropy`, `anisotropy_rotation`, `emissive_strength`, `normal_scale`,
+`occlusion_strength`), clamped to the ranges of `MaterialExtV2.validate`.
+
 ### `pub fn sheen_weight(p: PhysicalParams, ndv: f32) -> f32`
 
 Evaluates simplified grazing-angle sheen weight at `ndv`.
+
+### `pub fn validate_pbr_pair(mat: Material, ext: MaterialExtV2) -> bool`
+
+True when `mat` and `ext` are both internally consistent and agree on a PBR
+shading pair (`Material` v1 validation plus `MaterialExtV2.validate`).
 
 ## `pkg/blood3d/material/store.blood`
 

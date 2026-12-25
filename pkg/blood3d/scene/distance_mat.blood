@@ -1,7 +1,6 @@
 namespace blood3d.scene
 
-/// Material descriptor encoding radial distance from a reference point
-/// (distance encoding used for point-light shadow maps).
+/// Material descriptor encoding radial distance from a
 @derive(Copy, Eq, Show)
 pub struct DistanceMaterial {
     /// World-space light/reference origin.

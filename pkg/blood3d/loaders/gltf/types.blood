@@ -1,5 +1,26 @@
 namespace blood3d.loaders.gltf
 
+/// Per-slot `KHR_texture_transform` (offset, scale, rotation and UV set).
+@derive(Copy, Eq, Show)
+pub struct UvTransform {
+    /// UV translation.
+    pub offset: [f32; 2]
+    /// UV scale.
+    pub scale: [f32; 2]
+    /// UV rotation in radians.
+    pub rotation: f32
+    /// `TEXCOORD_n` set index.
+    pub uv_set: u32
+}
+
+/// Identity UV transform: no offset, no rotation and unit scale on UV set 0.
+pub const UV_TRANSFORM_IDENTITY: UvTransform = UvTransform {
+    offset: [0.0f32, 0.0f32],
+    scale: [1.0f32, 1.0f32],
+    rotation: 0.0f32,
+    uv_set: 0u32,
+}
+
 /// Position and optional normal deltas for one morph target.
 @derive(Eq)
 pub struct MorphTargetData {
@@ -19,8 +40,14 @@ pub struct Primitive {
     pub positions: Vec<f32>
     /// Normal: three `f32` per vertex (empty when absent).
     pub normals: Vec<f32>
+    /// Tangent: four `f32` per vertex (`xyz` + handedness), empty when absent.
+    pub tangents: Vec<f32>
     /// UV: two `f32` per vertex (empty when absent).
     pub uvs: Vec<f32>
+    /// Second UV set: two `f32` per vertex (empty when absent).
+    pub uvs1: Vec<f32>
+    /// Vertex colors: four `f32` per vertex (empty when absent).
+    pub colors: Vec<f32>
     /// Triangle indices.
     pub indices: Vec<u32>
     /// Material this primitive uses (`-1` when it has none).
@@ -82,6 +109,49 @@ pub struct Material {
     pub emissive_light: i32
     /// Index into `Gltf.images` for its base colour map, `-1` when none.
     pub base_texture: i32
+    /// Index into `Gltf.images` for its normal map, `-1` when none.
+    pub normal_texture: i32 = -1
+    /// Index into `Gltf.images` for its metallic-roughness map, `-1` when none.
+    pub metallic_roughness_texture: i32 = -1
+    /// Index into `Gltf.images` for its emissive map, `-1` when none.
+    pub emissive_texture: i32 = -1
+    /// Index into `Gltf.images` for its occlusion map, `-1` when none.
+    pub occlusion_texture: i32 = -1
+    /// Index into `Gltf.images` for its alpha map, `-1` when none.
+    pub alpha_texture: i32 = -1
+    /// `KHR_texture_transform` per `MapSlot` order (base, normal, MR, emissive, AO, alpha).
+    pub uv_transforms: [UvTransform; 6] = [UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY,
+        UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY]
+    /// Normal map scale from `KHR_materials_normalmap` / glTF `normalTexture.scale`.
+    pub normal_scale: f32 = 1.0f32
+    /// Occlusion strength from `occlusionTexture.strength`.
+    pub occlusion_strength: f32 = 1.0f32
+    /// `KHR_materials_clearcoat` strength.
+    pub clearcoat: f32 = 0.0f32
+    /// `KHR_materials_clearcoat` roughness.
+    pub clearcoat_roughness: f32 = 0.0f32
+    /// `KHR_materials_sheen` strength.
+    pub sheen: f32 = 0.0f32
+    /// `KHR_materials_sheen` roughness.
+    pub sheen_roughness: f32 = 0.0f32
+    /// `KHR_materials_sheen` colour.
+    pub sheen_color: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+    /// `KHR_materials_transmission` factor.
+    pub transmission: f32 = 0.0f32
+    /// `KHR_materials_ior` refraction index.
+    pub ior: f32 = 1.5f32
+    /// `KHR_materials_anisotropy` strength.
+    pub anisotropy: f32 = 0.0f32
+    /// `KHR_materials_anisotropy` rotation in radians.
+    pub anisotropy_rotation: f32 = 0.0f32
+    /// `KHR_materials_volume` attenuation colour.
+    pub attenuation_color: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+    /// `KHR_materials_volume` attenuation distance.
+    pub attenuation_distance: f32 = 0.0f32
+    /// `KHR_materials_iridescence` strength.
+    pub iridescence: f32 = 0.0f32
+    /// `KHR_materials_specular` factor.
+    pub specular_factor: f32 = 1.0f32
     /// Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
     pub emissive_strength: f32 = 1.0f32
     /// UV offset from `KHR_texture_transform`.
@@ -98,6 +168,18 @@ pub struct Material {
     pub double_sided: bool = false
     /// Linear emissive factor.
     pub emissive_factor: [f32; 3] = [0.0f32, 0.0f32, 0.0f32]
+}
+
+/// UV transform bound to `slot` of `m` (in `MapSlot` order).
+pub fn Material.uv_transform(m: Material, slot: blood3d.material.MapSlot) -> UvTransform {
+    match slot {
+        .BaseColor => m.uv_transforms[0u64]
+        .Normal => m.uv_transforms[1u64]
+        .RoughnessMetalness => m.uv_transforms[2u64]
+        .Emissive => m.uv_transforms[3u64]
+        .Occlusion => m.uv_transforms[4u64]
+        .Alpha => m.uv_transforms[5u64]
+    }
 }
 
 /// Converts a decoded glTF material into `blood3d.material.Material`.
@@ -270,6 +352,9 @@ pub struct Gltf {
     pub mesh_weights: Vec<Vec<f32>>
     /// `(first_primitive, primitive_count)` for each glTF mesh.
     pub mesh_primitives: Vec<(u32, u32)>
+    /// The raw JSON document, including node hierarchy, cameras, samplers and
+    /// extensions; lets `scene_import` build the full scene without re-parsing.
+    pub raw: RawDoc
 }
 
 /// An error of the loader, with the JSON path or byte offset that caused it.

@@ -13,8 +13,7 @@ pub struct CubeCameraDesc {
     pub face_size: u32 = 256u32
 }
 
-/// Returns `(forward, up)` unit basis vectors for cubemap face `0..5`
-/// (`+X, -X, +Y, -Y, +Z, -Z`).
+/// Returns `(forward,
 pub fn cube_face_forward_up(face: u32) -> ([f32; 3], [f32; 3]) {
     match face {
         0u32 => ([1.0f32, 0.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32])

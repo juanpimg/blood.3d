@@ -128,3 +128,39 @@ test "shading: every output channel stays in [0, 1] under a bright light" {
         assert out[2] <= 1.0f32
     }
 }
+
+test "l2-shading: shade_surface_v2 uses the camera view direction and v2 lights" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.6f32, 0.4f32, 0.2f32), 0.2f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = lit_surface(1.0f32)
+    let l = [0.6f32, 0.0f32, 0.8f32]
+    let lights = [blood3d.render.LightV2.directional(l, [1.0f32, 1.0f32, 1.0f32], 1.0f32)]
+    let ambient = [0.05f32, 0.05f32, 0.05f32]
+    // Mirror reflection direction of `l` about n = +z.
+    let mirror = [-0.6f32, 0.0f32, 0.8f32]
+    let a = shade_surface_v2(s, mat, ext, mirror, lights, ambient)
+    let b = shade_surface_v2(s, mat, ext, l, lights, ambient)
+    assert a[0] > b[0]
+    assert std.f32.is_finite(a[0])
+    // v1 is unchanged: it uses the fixed +z eye and ignores `ext`.
+    ext.clearcoat = 1.0f32
+    ext.clearcoat_roughness = 0.02f32
+    let v2_coated = shade_surface_v2(s, mat, ext, mirror, lights, ambient)
+    assert v2_coated[0] > a[0]
+    let v1 = shade_surface(s, ShadeMaterial.of(mat), Lighting {})
+    let v1_again = shade_surface(s, ShadeMaterial.of(mat), Lighting {})
+    assert v1[0].to_bits() == v1_again[0].to_bits()
+}
+
+test "l2-shading: shade_surface_v2 handles point and spot light attenuation" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.5f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = lit_surface(1.0f32)
+    let near = blood3d.render.LightV2.point([0.0f32, 0.0f32, 1.0f32], [1.0f32, 1.0f32, 1.0f32], 10.0f32, 10.0f32)
+    let far = blood3d.render.LightV2.point([0.0f32, 0.0f32, 5.0f32], [1.0f32, 1.0f32, 1.0f32], 10.0f32, 10.0f32)
+    let view = [0.0f32, 0.0f32, 1.0f32]
+    let a = shade_surface_v2(s, mat, ext, view, [near], [0.0f32; 3])
+    let b = shade_surface_v2(s, mat, ext, view, [far], [0.0f32; 3])
+    assert a[0] > b[0]
+}
+

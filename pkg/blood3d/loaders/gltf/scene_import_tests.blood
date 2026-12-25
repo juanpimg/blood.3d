@@ -1,0 +1,449 @@
+namespace blood3d.loaders.gltf
+
+fn read_corpus(path: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.read(path)?
+}
+
+fn bytes_push_u32(mut out: std.bytes.Bytes, v: u32) {
+    out.push_u32_le(v)
+}
+
+/// Builds a minimal valid GLB from a JSON string and a BIN payload.
+fn build_glb(json: str, bin: [u8]) -> Vec<u8> {
+    let jb = std.bytes.of_str(json)
+    let jpad = (4u64 - (jb.len() & 3u64)) & 3u64
+    let jlen = jb.len() + jpad
+    let bpad = (4u64 - (bin.len() & 3u64)) & 3u64
+    let blen = bin.len() + bpad
+    let out = std.bytes.Bytes.new()
+    bytes_push_u32(mut out, 0x46546C67u32)
+    bytes_push_u32(mut out, 2u32)
+    bytes_push_u32(mut out, (20u64 + jlen + 8u64 + blen).to_u32())
+    bytes_push_u32(mut out, jlen.to_u32())
+    out.push_bytes([0x4Au8, 0x53u8, 0x4Fu8, 0x4Eu8])
+    out.push_bytes(jb.view_of())
+    let k = 0u64
+    while k < jpad { out.push_byte(0x20u8); k += 1u64 }
+    bytes_push_u32(mut out, blen.to_u32())
+    out.push_bytes([0x42u8, 0x49u8, 0x4Eu8, 0x00u8])
+    out.push_bytes(bin)
+    let k = 0u64
+    while k < bpad { out.push_byte(0u8); k += 1u64 }
+    out.into_vec()
+}
+
+/// Minimal PNG container bytes with a 2x2 IHDR (host decodes the pixels).
+fn png_sample() -> Vec<u8> {
+    let out: Vec<u8> = [0x89u8, 0x50u8, 0x4Eu8, 0x47u8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8,
+        0u8, 0u8, 0u8, 13u8, 0x49u8, 0x48u8, 0x44u8, 0x52u8,
+        0u8, 0u8, 0u8, 2u8, 0u8, 0u8, 0u8, 2u8, 8u8, 6u8, 0u8, 0u8, 0u8]
+    out
+}
+
+/// 2x2 PPM P6 (linear RGBA8 source for normal/ORM/AO slots).
+fn ppm_sample() -> Vec<u8> {
+    let out: Vec<u8> = [0x50u8, 0x36u8, 0x0Au8, 0x32u8, 0x20u8, 0x32u8, 0x0Au8,
+        0x32u8, 0x35u8, 0x35u8, 0x0Au8,
+        128u8, 128u8, 255u8, 128u8, 128u8, 255u8,
+        128u8, 128u8, 255u8, 128u8, 128u8, 255u8]
+    out
+}
+
+fn bytes_push_f32(mut out: std.bytes.Bytes, v: f32) {
+    let bits = v.to_bits()
+    out.push_u32_le(bits)
+}
+
+/// One triangle with UVs and six texture slots, UV transform and extensions.
+fn pbr_fixture() -> Vec<u8> fails { std.Malformed } {
+    let bin = std.bytes.Bytes.new()
+    // POSITION (3 x VEC3)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32)
+    // NORMAL (3 x VEC3)
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32)
+        k += 1u32
+    }
+    // TEXCOORD_0 (3 x VEC2)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32)
+    // indices (3 x u16)
+    bin.push_u16_le(0u16); bin.push_u16_le(1u16); bin.push_u16_le(2u16)
+    let offsets: Vec<u64> = Vec.new()
+    offsets.push(0u64)
+    offsets.push(36u64)
+    offsets.push(72u64)
+    offsets.push(96u64)
+    let png = png_sample()
+    let ppm = ppm_sample()
+    let at = 102u64
+    let bi = 4u64
+    while bi < 10u64 {
+        offsets.push(at)
+        let img = if bi == 4u64 || bi == 7u64 || bi == 9u64 { png.view_of() } else { ppm.view_of() }
+        bin.push_bytes(img)
+        at += img.len()
+        bi += 1u64
+    }
+    let views = std.bytes.Bytes.new()
+    views.push_str("[")
+    let vi = 0u64
+    while vi < offsets.len() {
+        if vi > 0u64 { views.push_str(",") }
+        views.push_str("{\"byteOffset\":")
+        views.push_u64(offsets[vi])
+        views.push_str(",\"byteLength\":")
+        let len = if vi == 0u64 || vi == 1u64 { 36u64 }
+            else if vi == 2u64 { 24u64 }
+            else if vi == 3u64 { 6u64 }
+            else if vi == 4u64 || vi == 7u64 || vi == 9u64 { png.len() }
+            else { ppm.len() }
+        views.push_u64(len)
+        views.push_str("}")
+        vi += 1u64
+    }
+    views.push_str("]")
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":")
+    json.push_u64(bin.len())
+    json.push_str("}],\"bufferViews\":")
+    json.push_str(views.to_str()?)
+    json.push_str(",\"accessors\":[")
+    json.push_str("{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},")
+    json.push_str("{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},")
+    json.push_str("{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},")
+    json.push_str("{\"bufferView\":3,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],")
+    json.push_str("\"images\":[")
+    json.push_str("{\"bufferView\":4,\"mimeType\":\"image/png\"},")
+    json.push_str("{\"bufferView\":5,\"mimeType\":\"image/ppm\"},")
+    json.push_str("{\"bufferView\":6,\"mimeType\":\"image/ppm\"},")
+    json.push_str("{\"bufferView\":7,\"mimeType\":\"image/png\"},")
+    json.push_str("{\"bufferView\":8,\"mimeType\":\"image/ppm\"},")
+    json.push_str("{\"bufferView\":9,\"mimeType\":\"image/png\"}],")
+    json.push_str("\"textures\":[{\"source\":0},{\"source\":1},{\"source\":2},{\"source\":3},{\"source\":4},{\"source\":5}],")
+    json.push_str("\"materials\":[{\"pbrMetallicRoughness\":{")
+    json.push_str("\"baseColorFactor\":[0.8,0.4,0.2,0.9],\"metallicFactor\":0.25,\"roughnessFactor\":0.4,")
+    json.push_str("\"baseColorTexture\":{\"index\":0,\"texCoord\":1,\"extensions\":{\"KHR_texture_transform\":{\"offset\":[0.1,0.2],\"scale\":[2.0,3.0],\"rotation\":0.5}}},")
+    json.push_str("\"metallicRoughnessTexture\":{\"index\":2}},")
+    json.push_str("\"normalTexture\":{\"index\":1,\"scale\":0.75},")
+    json.push_str("\"emissiveFactor\":[0.1,0.2,0.3],\"emissiveTexture\":{\"index\":3},")
+    json.push_str("\"occlusionTexture\":{\"index\":4,\"strength\":0.6},")
+    json.push_str("\"alphaMode\":\"MASK\",\"alphaCutoff\":0.3,\"doubleSided\":true,")
+    json.push_str("\"extensions\":{\"KHR_materials_emissive_strength\":{\"emissiveStrength\":4.0},")
+    json.push_str("\"KHR_materials_clearcoat\":{\"clearcoatFactor\":0.8,\"clearcoatRoughnessFactor\":0.1},")
+    json.push_str("\"KHR_materials_sheen\":{\"sheenStrengthFactor\":0.6,\"sheenRoughnessFactor\":0.3,\"sheenColorFactor\":[0.9,0.8,0.7]},")
+    json.push_str("\"KHR_materials_transmission\":{\"transmissionFactor\":0.35},")
+    json.push_str("\"KHR_materials_ior\":{\"ior\":1.7},")
+    json.push_str("\"KHR_materials_anisotropy\":{\"anisotropyStrength\":0.4,\"anisotropyRotation\":0.25},")
+    json.push_str("\"KHR_materials_volume\":{\"attenuationColor\":[0.5,0.6,0.7],\"attenuationDistance\":2.5},")
+    json.push_str("\"KHR_materials_alpha\":{\"index\":5}}}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"TEXCOORD_1\":2},\"indices\":3,\"material\":0}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0,\"name\":\"tri\"}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
+    build_glb(json.to_str()?, bin.view_of())
+}
+
+test "L5: grid.glb imports the full node hierarchy, material, light, textures and tangents" {
+    provide { std.sys.Host } {
+        let bytes = read_corpus("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.nodes.len() == 302u64
+        assert out.primitives.len() == 1u64
+        assert out.materials.len() == 1u64
+        assert out.skeletons.len() == 0u64
+        assert out.clips.len() == 0u64
+        assert out.cameras.len() == 0u64
+        assert out.lights.len() == 1u64
+        assert out.images.len() == 1u64
+        assert out.scene.len() == 304u64
+        assert out.scene.audit().lights == 1u64
+        assert out.imported_textures.len() >= 1u64
+        assert out.imported_textures[0u64].srgb
+        assert out.content_hash == content_hash_of(bytes.view_of(), options)
+        assert out.content_hash != [0u8; 32]
+        assert out.primitives[0u64].vertices == 8u32
+        assert out.primitives[0u64].triangles == 12u32
+        if out.geometries.get(out.primitives[0u64].geometry) is .Some(g) {
+            let layout = g.layout()
+            if layout.offset_of(blood3d.geometry.Semantic.Tangent) is .Some(o) { assert o == 24u32 }
+            else { assert false }
+            assert g.vertex_count() == 8u32
+            assert g.index_count() == 36u32
+            let t = blood3d.geometry.read_f32(g.vertices(), 24u64)
+            assert std.f32.abs(t - 1.0f32) < 0.001f32
+        } else { assert false }
+    }
+}
+
+test "L5: skinned.glb imports skin, morph targets, clips and deterministic hashes" {
+    provide { std.sys.Host } {
+        let bytes = read_corpus("pkg/blood3d/loaders/gltf/corpus/skinned.glb")?
+        let options = ImportOptions.default()
+        let a = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        let b = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert a.nodes.len() == 3u64
+        assert a.primitives.len() == 1u64
+        assert a.primitives[0u64].skinned
+        assert a.primitives[0u64].morph_targets == 1u32
+        assert a.materials.len() == 0u64
+        assert a.skeletons.len() == 1u64
+        assert a.skeletons[0u64].joints.len() == 2u64
+        assert a.clips.len() == 1u64
+        assert a.clips[0u64].name == "bend"
+        assert a.clips[0u64].channels.len() == 4u64
+        assert a.scene.audit().skins == 1u64
+        assert a.scene.audit().morphs == 1u64
+        assert a.content_hash == b.content_hash
+        assert a.content_hash == content_hash_of(bytes.view_of(), options)
+        if a.geometries.get(a.primitives[0u64].geometry) is .Some(g1) {
+            if b.geometries.get(b.primitives[0u64].geometry) is .Some(g2) {
+                assert g1.vertex_count() == g2.vertex_count()
+                let i = 0u64
+                while i < g1.vertices().len() {
+                    assert g1.vertices()[i] == g2.vertices()[i]
+                    i += 1u64
+                }
+            } else { assert false }
+        } else { assert false }
+    }
+}
+
+test "L5: PBR fixture maps all six slots with sRGB flags, transforms and extensions" {
+    provide { std.sys.Host } {
+        let bytes = pbr_fixture()?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.materials.len() == 1u64
+        assert out.imported_textures.len() == 6u64
+        let mid = out.material_ids[0u64]
+        if out.materials.get(mid) is .Some(m) {
+            assert m.maps.count() == 6u8
+            assert m.metalness > 0.2f32 && m.roughness > 0.3f32
+            assert m.alpha_mode == blood3d.material.AlphaMode.Mask
+            assert m.alpha_cutoff > 0.25f32
+            assert m.cull == blood3d.material.Cull.None
+            assert blood3d.material.Material.validate(m)
+        } else { assert false }
+        // sRGB for baseColor/emissive, linear for normal/MR/AO/alpha.
+        let i = 0u64
+        while i < out.imported_textures.len() {
+            let t = out.imported_textures[i]
+            let want_srgb = t.slot == blood3d.material.MapSlot.BaseColor
+                || t.slot == blood3d.material.MapSlot.Emissive
+            assert t.srgb == want_srgb
+            if out.textures.texture(t.id) is .Some(tex) {
+                assert tex.desc().format.is_srgb() == want_srgb
+                assert tex.desc().width == 2u32
+                assert tex.desc().height == 2u32
+            } else { assert false }
+            i += 1u64
+        }
+        // The linear normal map has decoded RGBA8 pixels written to ResourceStore.
+        if out.materials.get(mid) is .Some(m) {
+            let nid = m.maps.get(blood3d.material.MapSlot.Normal)
+            if out.textures.texture(nid) is .Some(tex) {
+                assert tex.bytes()[0u64] == 128u8
+                assert tex.bytes()[2u64] == 255u8
+                assert tex.bytes()[3u64] == 255u8
+            } else { assert false }
+        } else { assert false }
+        assert out.pbr_ext.len() == 1u64
+        assert out.pbr_ext[0u64].uv_offset[0u64] > 0.09f32
+        assert out.pbr_ext[0u64].uv_scale[0u64] > 1.9f32
+        assert out.pbr_ext[0u64].uv_rotation > 0.4f32
+        assert out.pbr_ext[0u64].uv_set == 1u32
+        assert out.pbr_ext[0u64].clearcoat > 0.7f32
+        assert out.pbr_ext[0u64].sheen > 0.5f32
+        assert out.pbr_ext[0u64].transmission > 0.3f32
+        assert out.pbr_ext[0u64].ior > 1.6f32
+        assert out.pbr_ext[0u64].anisotropy > 0.3f32
+        if out.material_ext.get(mid) is .Some(ext) {
+            assert ext.clearcoat > 0.7f32
+            assert ext.transmission > 0.3f32
+            assert std.f32.abs(ext.ior - 1.7f32) < 0.001f32
+        } else { assert false }
+        assert out.primitives[0u64].vertices == 3u32
+        assert out.primitives[0u64].triangles == 1u32
+        if out.geometries.get(out.primitives[0u64].geometry) is .Some(g) {
+            assert g.layout().count() == 5u64
+            let t = blood3d.geometry.read_f32(g.vertices(), 24u64)
+            assert std.f32.abs(t - 1.0f32) < 0.001f32
+        } else { assert false }
+    }
+}
+
+test "L5: truncated and corrupt GLBs return typed errors without trapping" {
+    let short: Vec<u8> = [0x67u8, 0x6Cu8, 0x54u8, 0x46u8, 2u8, 0u8]
+    let r1: Result<ImportedScene, GltfError> = try_import_gltf(
+        short.view_of(), ImportOptions.default(), move ImportedScene.new(ImportOptions.default()))
+    if r1 is .Err(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+
+    provide { std.sys.Host } {
+        let bytes = read_corpus("pkg/blood3d/loaders/gltf/corpus/grid.glb")?
+        let trunc = bytes[0u64..(bytes.len() / 2u64)]
+        let r2: Result<ImportedScene, GltfError> = try_import_gltf(
+            trunc, ImportOptions.default(), move ImportedScene.new(ImportOptions.default()))
+        if r2 is .Err(e) { assert e.b3d_id() == "B3D-0040" || e.b3d_id() == "B3D-0042" }
+            else { assert false }
+    }
+}
+
+@budget(max_heap_allocs: 256, max_buffer_copies: 256)
+fn minimal_import_budget(bytes: [u8], options: ImportOptions) -> u64 fails { GltfError } {
+    let out = import_gltf(bytes, options, move ImportedScene.new(options))?
+    out.primitives.len()
+}
+
+test "L5: minimal import stays inside a bounded allocation budget" {
+    // One triangle, one skeletal node, no textures.
+    let bin = std.bytes.Bytes.new()
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36}],")
+    json.push_str("\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":36}],")
+    json.push_str("\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",")
+    json.push_str("\"min\":[0,0,0],\"max\":[1,1,0]}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0}]}")
+    let bytes = build_glb(json.to_str()?, bin.view_of())
+    let options = ImportOptions.default()
+    // Warm the decoder once so caches (if any) are warm before measuring.
+    let _ = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+    assert minimal_import_budget(bytes.view_of(), options)? == 1u64
+}
+
+test "L5: cameras, punctual lights, UV2, vertex colors and explicit tangents" {
+    let bin = std.bytes.Bytes.new()
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, k.to_f32()); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+        k += 1u32
+    }
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32)
+        k += 1u32
+    }
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32)
+        bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32)
+        k += 1u32
+    }
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.5f32)
+        k += 1u32
+    }
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.25f32); bytes_push_f32(mut bin, 0.5f32)
+        k += 1u32
+    }
+    let k = 0u32
+    while k < 3u32 {
+        bytes_push_f32(mut bin, 0.25f32); bytes_push_f32(mut bin, 0.5f32)
+        bytes_push_f32(mut bin, 0.75f32); bytes_push_f32(mut bin, 1.0f32)
+        k += 1u32
+    }
+    bin.push_u16_le(0u16); bin.push_u16_le(1u16); bin.push_u16_le(2u16)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"extensionsUsed\":[\"KHR_camera_perspective\"],")
+    json.push_str("\"buffers\":[{\"byteLength\":")
+    json.push_u64(bin.len())
+    json.push_str("}],\"bufferViews\":[")
+    let offs: [u64; 7] = [0u64, 36u64, 72u64, 120u64, 144u64, 168u64, 216u64]
+    let lens: [u64; 7] = [36u64, 36u64, 48u64, 24u64, 24u64, 48u64, 6u64]
+    let vi = 0u64
+    while vi < 7u64 {
+        if vi > 0u64 { json.push_str(",") }
+        json.push_str("{\"byteOffset\":")
+        json.push_u64(offs[vi])
+        json.push_str(",\"byteLength\":")
+        json.push_u64(lens[vi])
+        json.push_str("}")
+        vi += 1u64
+    }
+    json.push_str("],\"accessors\":[")
+    json.push_str("{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[2,0,0]},")
+    json.push_str("{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},")
+    json.push_str("{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},")
+    json.push_str("{\"bufferView\":3,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},")
+    json.push_str("{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"},")
+    json.push_str("{\"bufferView\":5,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"},")
+    json.push_str("{\"bufferView\":6,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],")
+    json.push_str("\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[{\"type\":\"spot\",")
+    json.push_str("\"color\":[1.0,0.9,0.8],\"intensity\":2.0,\"range\":10.0,")
+    json.push_str("\"innerConeAngle\":0.2,\"outerConeAngle\":0.6}]}},")
+    json.push_str("\"cameras\":[{\"type\":\"perspective\",\"perspective\":{\"yfov\":1.0,")
+    json.push_str("\"aspectRatio\":1.5,\"znear\":0.2,\"zfar\":50.0},")
+    json.push_str("\"extensions\":{\"KHR_camera_perspective\":{\"yfov\":1.1}}}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,")
+    json.push_str("\"TANGENT\":2,\"TEXCOORD_0\":3,\"TEXCOORD_1\":4,\"COLOR_0\":5},\"indices\":6}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0,\"name\":\"mesh_attrs\"},")
+    json.push_str("{\"camera\":0,\"name\":\"cam\"},")
+    json.push_str("{\"name\":\"spot\",\"extensions\":{\"KHR_lights_punctual\":{\"light\":0}}}],")
+    json.push_str("\"scenes\":[{\"nodes\":[0,1,2]}],\"scene\":0}")
+    let bytes = build_glb(json.to_str()?, bin.view_of())
+    let options = ImportOptions.default()
+    let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+    assert out.cameras.len() == 1u64
+    assert out.cameras[0u64].node == 1u32
+    assert std.f32.abs(out.cameras[0u64].yfov - 1.1f32) < 0.0001f32
+    let c = out.cameras[0u64]
+    if c.to_camera() is .Ok(cam) {
+        if cam.projection() is .Perspective(p) {
+            assert std.f32.abs(p.fov_y - 1.1f32) < 0.0001f32
+        } else { assert false }
+    } else { assert false }
+    assert out.lights.len() == 1u64
+    assert out.lights[0u64].kind == LightKind.Spot
+    assert out.lights[0u64].node == 2u32
+    assert std.f32.abs(out.lights[0u64].intensity - 2.0f32) < 0.0001f32
+    assert std.f32.abs(out.lights[0u64].outer_cone_angle - 0.6f32) < 0.0001f32
+    assert out.scene.audit().cameras == 1u64
+    assert out.scene.audit().lights == 1u64
+    assert out.primitives[0u64].vertices == 3u32
+    if out.geometries.get(out.primitives[0u64].geometry) is .Some(g) {
+        assert g.layout().count() == 6u64
+        if g.layout().offset_of(blood3d.geometry.Semantic.Uv1) is .Some(o) { assert o == 48u32 }
+            else { assert false }
+        if g.layout().offset_of(blood3d.geometry.Semantic.Color) is .Some(o) { assert o == 56u32 }
+            else { assert false }
+        assert std.f32.abs(blood3d.geometry.read_f32(g.vertices(), 24u64) - 0.0f32) < 0.0001f32
+        assert std.f32.abs(blood3d.geometry.read_f32(g.vertices(), 28u64) - 1.0f32) < 0.0001f32
+        assert std.f32.abs(blood3d.geometry.read_f32(g.vertices(), 56u64) - 0.25f32) < 0.0001f32
+    } else { assert false }
+}
+
+test "L5: Draco compression produces a diagnostic and never traps" {
+    let bin = std.bytes.Bytes.new()
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 0.0f32)
+    bytes_push_f32(mut bin, 0.0f32); bytes_push_f32(mut bin, 1.0f32); bytes_push_f32(mut bin, 0.0f32)
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"extensionsUsed\":[\"KHR_draco_mesh_compression\"],")
+    json.push_str("\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"byteOffset\":0,\"byteLength\":36}],")
+    json.push_str("\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",")
+    json.push_str("\"min\":[0,0,0],\"max\":[1,1,0]}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},")
+    json.push_str("\"extensions\":{\"KHR_draco_mesh_compression\":{\"bufferView\":0}}}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0}]}")
+    let bytes = build_glb(json.to_str()?, bin.view_of())
+    let options = ImportOptions.default()
+    let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+    assert out.primitives.len() == 1u64
+    assert out.primitives[0u64].geometry.is_none()
+    assert out.diagnostics.len() >= 2u64
+    let found = false
+    for d in out.diagnostics {
+        if d.contains("B3D-0063") { found = true }
+    }
+    assert found
+}

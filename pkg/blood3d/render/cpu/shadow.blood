@@ -1,42 +1,42 @@
 namespace blood3d.render.cpu
 
-/// Shadow filtering strategy: nearest, percentage-closer or soft PCF.
+/// Shadow filtering strategy: nearest,
 @derive(Copy, Eq, Show)
 pub enum ShadowMode {
     /// Single nearest-texel comparison.
     Basic
-    /// Deterministic 3x3 percentage-closer filtering.
+/// Deterministic 3x3 percentage-closer...
     Pcf3x3
-    /// Deterministic 5x5 tent-weighted soft PCF filtering.
+/// Deterministic 5x5 tent-weighted soft...
     PcfSoft5x5
 }
 
-/// Shadow sampling configuration attached to a shadow-casting light.
+/// Shadow sampling configuration attached...
 @derive(Copy, Eq, Show)
 pub struct ShadowConfig {
-    /// Constant depth bias subtracted from receiver depth to prevent acne.
+/// Constant depth bias subtracted from...
     pub bias: f32 = 0.002f32
     /// Slope/normal offset scaling factor.
     pub normal_bias: f32 = 0.01f32
     /// Filter mode.
     pub mode: ShadowMode = ShadowMode.Pcf3x3
-    /// Shadow darkening strength in `[0, 1]` (`1` = fully occluded).
+/// Shadow darkening strength in `[0,
     pub strength: f32 = 1.0f32
 }
 
-/// Depth-only CPU shadow map with row-major 4x4 light view-projection matrix.
+/// Depth-only CPU shadow map with...
 pub struct ShadowMap {
     /// Shadow map width in texels.
     pub width: u32
     /// Shadow map height in texels.
     pub height: u32
-    /// Depth buffer in `[0, 1]`, length `width * height`.
+/// Depth buffer in `[0,
     depth: Vec<f32>
-    /// Column-major 4x4 matrix mapping world position to light clip space.
+/// Column-major 4x4 matrix mapping world...
     pub light_view_proj: [f32; 16]
 }
 
-/// Allocates a new `ShadowMap` cleared to far depth `1.0`.
+/// Allocates a new `ShadowMap` cleared to...
 pub fn ShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> ShadowMap {
     let total = width.to_u64() * height.to_u64()
     ShadowMap {
@@ -52,7 +52,7 @@ pub fn ShadowMap.clear(mut sm: ShadowMap) {
     std.slice.fill(mut sm.depth.view_of_mut(), 1.0f32)
 }
 
-/// Writes `z` at texel `(x, y)` if it is closer than the stored depth.
+/// Writes `z` at texel `(x,
 pub fn ShadowMap.write_depth(mut sm: ShadowMap, x: u32, y: u32, z: f32) {
     if x >= sm.width || y >= sm.height { return }
     if !std.f32.is_finite(z) || z < 0.0f32 || z > 1.0f32 { return }
@@ -62,7 +62,7 @@ pub fn ShadowMap.write_depth(mut sm: ShadowMap, x: u32, y: u32, z: f32) {
     }
 }
 
-/// Reads the raw stored depth at `(x, y)` clamped to map bounds.
+/// Reads the raw stored depth at `(x,
 pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32 {
     if sm.width == 0u32 || sm.height == 0u32 { return 1.0f32 }
     let cx = if x < 0i32 { 0u32 } else if x >= sm.width.to_i32() { sm.width - 1u32 } else { x.to_u32() }
@@ -70,14 +70,14 @@ pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32 {
     sm.depth[cy.to_u64() * sm.width.to_u64() + cx.to_u64()]
 }
 
-/// Smallest `cw` a light clip-space vertex may have to be in front of the light.
+/// Smallest `cw` a light clip-space...
 priv const SHADOW_CW_EPS: f32 = 1.0e-6f32
 
-/// Homogeneous clip-space vertex of a light-space triangle.
+/// Homogeneous clip-space vertex of a...
 @derive(Copy)
 priv struct LightClipVertex { x: f32, y: f32, z: f32, w: f32 }
 
-/// Transforms `p` into light clip space (column-major `light_view_proj`).
+/// Transforms `p` into light clip space...
 priv fn light_clip(m: [f32; 16], p: [f32; 3]) -> LightClipVertex {
     let x = p[0]; let y = p[1]; let z = p[2]
     LightClipVertex {
@@ -88,14 +88,13 @@ priv fn light_clip(m: [f32; 16], p: [f32; 3]) -> LightClipVertex {
     }
 }
 
-/// Divides a clipped vertex by `w`, yielding UV, `z/w` and `1/w`.
+/// Divides a clipped vertex by `w`,
 priv fn light_project(v: LightClipVertex) -> [f32; 4] {
     let inv_w = 1.0f32 / v.w
     [v.x * inv_w * 0.5f32 + 0.5f32, v.y * inv_w * 0.5f32 + 0.5f32, v.z * inv_w, inv_w]
 }
 
-/// Clips one light-space triangle against `w > SHADOW_CW_EPS`, returning a
-/// convex polygon of up to four vertices in winding order.
+/// Clips one light-space triangle against...
 priv fn clip_light_triangle(a: LightClipVertex, b: LightClipVertex, c: LightClipVertex) -> (u8, [LightClipVertex; 4]) {
     let src = [a, b, c]
     let out: [LightClipVertex; 4] = [a, a, a, a]
@@ -125,10 +124,7 @@ priv fn clip_light_triangle(a: LightClipVertex, b: LightClipVertex, c: LightClip
     (count, out)
 }
 
-/// Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
-///
-/// Points on or behind the light (`cw <= 0`) are rejected with the far depth
-/// sentinel so they can never produce spurious shadow coverage.
+/// Projects a world-space point into...
 pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3] {
     let v = light_clip(sm.light_view_proj, world_pos)
     if v.w <= SHADOW_CW_EPS { return [-1.0f32, -1.0f32, 2.0f32] }
@@ -136,7 +132,7 @@ pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3] {
     [p[0], p[1], p[2]]
 }
 
-/// Rasterizes one clipped light-space triangle with perspective-correct depth.
+/// Rasterizes one clipped light-space...
 priv fn raster_light_triangle(mut sm: ShadowMap, v0: LightClipVertex,
                               v1: LightClipVertex, v2: LightClipVertex) {
     let a = light_project(v0)
@@ -185,10 +181,7 @@ priv fn raster_light_triangle(mut sm: ShadowMap, v0: LightClipVertex,
     }
 }
 
-/// Rasterizes one world-space triangle into the depth-only shadow map.
-///
-/// The triangle is first clipped against the light's homogeneous near plane
-/// (`cw > 0`), so fragments behind a perspective light never reach the map.
+/// Rasterizes one world-space triangle...
 pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
                                        p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
     if sm.width == 0u32 || sm.height == 0u32 { return }
@@ -201,7 +194,7 @@ pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap,
     }
 }
 
-/// Evaluates shadow visibility in `[0, 1]` (`1.0` = fully lit, `0.0` = shadowed).
+/// Evaluates shadow visibility in `[0,
 @budget(max_heap_allocs: 0)
 pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3],
                             normal: [f32; 3], config: ShadowConfig) -> f32 {
@@ -257,7 +250,7 @@ pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3],
     1.0f32 - config.strength * (1.0f32 - lit)
 }
 
-/// Identity 4x4 matrix in the column-major layout of `ShadowMap.light_view_proj`.
+/// Identity 4x4 matrix in the...
 pub const SHADOW_IDENTITY_MAT4: [f32; 16] = [
     1.0f32, 0.0f32, 0.0f32, 0.0f32,
     0.0f32, 1.0f32, 0.0f32, 0.0f32,
@@ -265,10 +258,10 @@ pub const SHADOW_IDENTITY_MAT4: [f32; 16] = [
     0.0f32, 0.0f32, 0.0f32, 1.0f32,
 ]
 
-/// Opt-in CPU shadow pass options (off by default, keeps `render_list` bit-exact).
+/// Opt-in CPU shadow pass options (off by...
 @derive(Copy, Show)
 pub struct ShadowRenderOptions {
-    /// Enable shadow rasterization and attenuation.
+/// Enable shadow rasterization and...
     pub enabled: bool = false
     /// Column-major light view-projection.
     pub light_view_proj: [f32; 16] = SHADOW_IDENTITY_MAT4
@@ -296,7 +289,7 @@ pub fn ShadowPassStats.new() -> ShadowPassStats {
     ShadowPassStats { items: 0u64, draws: 0u64, triangles: 0u64, shadowed_pixels: 0u64 }
 }
 
-/// Converts a `math.Mat4` into the column-major `[f32; 16]` of `ShadowMap`.
+/// Converts a `math.Mat4` into the...
 pub fn shadow_mat4_columns(m: math.Mat4) -> [f32; 16] {
     [
         m.x_axis.x, m.x_axis.y, m.x_axis.z, m.x_axis.w,
@@ -306,7 +299,7 @@ pub fn shadow_mat4_columns(m: math.Mat4) -> [f32; 16] {
     ]
 }
 
-/// Orthographic light view-projection from `direction` toward `center`.
+/// Orthographic light view-projection from...
 pub fn shadow_light_view_proj(direction: [f32; 3], center: [f32; 3],
                               half_extent: f32, near: f32, far: f32) -> [f32; 16] {
     let d = normalize3(direction)
@@ -328,7 +321,7 @@ pub fn shadow_light_view_proj(direction: [f32; 3], center: [f32; 3],
     shadow_mat4_columns(math.Mat4.mul(proj, view))
 }
 
-/// Clears `sm` and rasterizes every triangle of `list` from the light.
+/// Clears `sm` and rasterizes every...
 pub fn render_shadow_map(mut sm: ShadowMap, list: blood3d.render.RenderList,
                          scene: blood3d.scene.Scene,
                          geometries: view blood3d.geometry.GeometryStore,
@@ -400,8 +393,7 @@ fn shadow_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// Post-shadow attenuation of a shaded `fb` via depth reconstruction and PCF.
-/// Only occluded pixels are rewritten; lit pixels stay byte-identical.
+/// Post-shadow attenuation of a shaded...
 pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera,
                          opts: ShadowRenderOptions,
                          stats0: ShadowPassStats) -> ShadowPassStats {
@@ -463,4 +455,112 @@ pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera
         y += 1u32
     }
     stats
+}
+
+/// Resolution-derived depth bias and...
+@budget(max_heap_allocs: 0)
+pub fn auto_shadow_bias(map_resolution: u32,
+                        settings: blood3d.render.ShadowSettingsV2) -> (f32, f32) {
+    let res = if map_resolution > 0u32 { map_resolution.to_f32() } else { 64.0f32 }
+    let inv = 0.5f32 / res
+    let bias = if std.f32.is_finite(settings.bias) && settings.bias > 0.0f32 {
+        settings.bias
+    } else {
+        0.0f32
+    }
+    let normal_bias = if std.f32.is_finite(settings.normal_bias) && settings.normal_bias > 0.0f32 {
+        settings.normal_bias
+    } else {
+        0.0f32
+    }
+    (bias + inv, normal_bias + inv)
+}
+
+/// Slope-scaled depth bias from the local...
+priv fn shadow_slope_bias(sm: ShadowMap, tx: i32, ty: i32, radius: f32) -> f32 {
+    let dx = std.f32.abs(sm.sample_raw(tx + 1i32, ty) - sm.sample_raw(tx - 1i32, ty))
+    let dy = std.f32.abs(sm.sample_raw(tx, ty + 1i32) - sm.sample_raw(tx, ty - 1i32))
+    let grad = if dx > dy { dx } else { dy }
+    grad * (radius * 0.5f32)
+}
+
+/// Shading-integrated v2 shadow factor in...
+@budget(max_heap_allocs: 0)
+pub fn shadow_factor_v2(sc: ShadowConfig, mode: blood3d.render.ShadowModeV2,
+                        settings: blood3d.render.ShadowSettingsV2, sm: ShadowMap,
+                        world_pos: [f32; 3], normal: [f32; 3],
+                        ambient_floor: f32) -> f32 {
+    let (auto_b, auto_n) = auto_shadow_bias(sm.width, settings)
+    let bias = if sc.bias > auto_b { sc.bias } else { auto_b }
+    let nb = if sc.normal_bias > auto_n { sc.normal_bias } else { auto_n }
+    let strength = clamp01(if settings.strength > 0.0f32 { settings.strength } else { sc.strength })
+    let floor = clamp01(ambient_floor)
+    let offset_pos = [
+        world_pos[0u64] + normal[0u64] * nb,
+        world_pos[1u64] + normal[1u64] * nb,
+        world_pos[2u64] + normal[2u64] * nb,
+    ]
+    let p = sm.project(offset_pos)
+    if p[0u64] < 0.0f32 || p[0u64] > 1.0f32 || p[1u64] < 0.0f32 || p[1u64] > 1.0f32 ||
+       p[2u64] < 0.0f32 || p[2u64] > 1.0f32 {
+        return 1.0f32
+    }
+    let tx = (p[0u64] * sm.width.to_f32()).to_i32()
+    let ty = (p[1u64] * sm.height.to_f32()).to_i32()
+    let filter_radius = match mode {
+        .Hard => 0.5f32
+        .Pcf => 1.5f32
+        .Pcss => 12.0f32
+        .Vsm => 1.5f32
+    }
+    let b = bias + shadow_slope_bias(sm, tx, ty, filter_radius)
+    let vis = match mode {
+        .Hard => {
+            if p[2u64] - b <= sm.sample_raw(tx, ty) { 1.0f32 } else { 0.0f32 }
+        }
+        .Pcf => visibility_pcf(sm, p, b)
+        .Pcss => {
+            let radius = if settings.softness > 0.0f32 {
+                settings.softness * 8.0f32
+            } else {
+                1.0f32
+            }
+            visibility_pcss_with_bias(sm, [p[0u64], p[1u64]], p[2u64],
+                settings.softness, radius, b)
+        }
+        .Vsm => visibility_pcf(sm, p, b)
+    }
+    let attenuated = 1.0f32 - strength * (1.0f32 - vis)
+    floor + (1.0f32 - floor) * attenuated
+}
+
+/// Shading-integrated v2 shadow factor...
+@budget(max_heap_allocs: 0)
+pub fn shadow_factor_v2_vsm(sc: ShadowConfig, mode: blood3d.render.ShadowModeV2,
+                            settings: blood3d.render.ShadowSettingsV2, vsm: VsmShadowMap,
+                            world_pos: [f32; 3], normal: [f32; 3],
+                            ambient_floor: f32) -> f32 {
+    let (_, auto_n) = auto_shadow_bias(vsm.width, settings)
+    let nb = if sc.normal_bias > auto_n { sc.normal_bias } else { auto_n }
+    let strength = clamp01(if settings.strength > 0.0f32 { settings.strength } else { sc.strength })
+    let floor = clamp01(ambient_floor)
+    let offset_pos = [
+        world_pos[0u64] + normal[0u64] * nb,
+        world_pos[1u64] + normal[1u64] * nb,
+        world_pos[2u64] + normal[2u64] * nb,
+    ]
+    let clip = light_clip(vsm.light_view_proj, offset_pos)
+    if clip.w <= SHADOW_CW_EPS { return 1.0f32 }
+    let p = light_project(clip)
+    if p[0u64] < 0.0f32 || p[0u64] > 1.0f32 || p[1u64] < 0.0f32 || p[1u64] > 1.0f32 ||
+       p[2u64] < 0.0f32 || p[2u64] > 1.0f32 {
+        return 1.0f32
+    }
+    let vis = match mode {
+        .Vsm => vsm_visibility(vsm, [p[0u64], p[1u64]], p[2u64], VSM_MIN_VARIANCE)
+        // Non-VSM modes on a moment map have no depth data to compare.
+        _ => 1.0f32
+    }
+    let attenuated = 1.0f32 - strength * (1.0f32 - clamp01(vis))
+    floor + (1.0f32 - floor) * attenuated
 }

@@ -1,0 +1,604 @@
+namespace blood3d.render.post
+
+// ---------------------------------------------------------------------------
+// Post Stack V2 (contracts C1 / C4 / C8), integrated over `PostSettings` and
+// `FrameTarget`. Every pass operates on linear HDR RGBA f32 until the single
+// final color pipeline; all scratch lives in `EffectComposerV2`, so steady
+// frames perform zero heap allocations.
+// ---------------------------------------------------------------------------
+
+/// Radical inverse in `base` of `index + 1`, in `(0, 1)`.
+///
+/// Uses `index + 1` so frame 0 starts at a non-degenerate subpixel offset
+/// (`1/base`), avoiding a duplicated first sample in the Halton sequence.
+pub fn halton(index: u64, base: u32) -> f32 {
+    let b = if base < 2u32 { 2u32 } else { base }
+    let bf = b.to_f32()
+    let i = index + 1u64
+    let f = 1.0f32 / bf
+    let r = 0.0f32
+    while i > 0u64 {
+        r += ((i % b.to_u64()).to_f32()) * f
+        i /= b.to_u64()
+        f /= bf
+    }
+    r
+}
+
+/// Deterministic subpixel jitter in `[-0.5, 0.5]^2` from the Halton (2, 3)
+/// sequence for `frame_index`.
+pub fn taa_jitter(frame_index: u64) -> [f32; 2] {
+    [halton(frame_index, 2u32) - 0.5f32, halton(frame_index, 3u32) - 0.5f32]
+}
+
+/// Parameters for depth-of-field with a circle-of-confusion from linear depth.
+@derive(Copy, Eq, Show)
+pub struct DofParams {
+    /// Focus depth in `[0, 1]` (ZO linear depth).
+    pub focus: f32 = 0.4f32
+    /// Circle-of-confusion radius in pixels per unit depth difference.
+    pub aperture: f32 = 12.0f32
+    /// Upper bound of the CoC radius, in pixels.
+    pub max_radius: i32 = 3i32
+}
+
+/// Depth-of-field bokeh gather driven by the per-pixel circle of confusion
+/// `coc = clamp(|depth - focus| * aperture, 0, max_radius)`.
+///
+/// Samples a fixed disk in row-major order; `coc == 0` copies the centre
+/// pixel verbatim. When `depth.len() < width * height`, `src` is copied into
+/// `dst` bit-exactly.
+@budget(max_heap_allocs: 0)
+pub fn depth_of_field_pass(src: HdrBuffer, depth: [f32], mut dst: HdrBuffer,
+                           params: DofParams) {
+    let w = src.width
+    let h = src.height
+    let n = src.pixels()
+    if dst.width != w || dst.height != h { return }
+    if depth.len() < n || params.max_radius <= 0i32 || params.aperture <= 0.0f32 {
+        copy_pass(src, mut dst)
+        return
+    }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let i = y.to_u64() * w.to_u64() + x.to_u64()
+            let coc_f = std.f32.abs(depth[i] - params.focus) * params.aperture
+            let coc = if coc_f > params.max_radius.to_f32() {
+                params.max_radius
+            } else {
+                coc_f.to_i32()
+            }
+            let center = src.get_clamped(x.to_i32(), y.to_i32())
+            if coc <= 0i32 {
+                dst.set(x, y, center)
+            } else {
+                let acc = [0.0f32, 0.0f32, 0.0f32]
+                let count = 0.0f32
+                let dy = -coc
+                while dy <= coc {
+                    let dx = -coc
+                    while dx <= coc {
+                        if dx * dx + dy * dy <= coc * coc {
+                            let s = src.get_clamped(x.to_i32() + dx, y.to_i32() + dy)
+                            acc[0u64] += s[0u64]
+                            acc[1u64] += s[1u64]
+                            acc[2u64] += s[2u64]
+                            count += 1.0f32
+                        }
+                        dx += 1i32
+                    }
+                    dy += 1i32
+                }
+                let inv = if count > 0.0f32 { 1.0f32 / count } else { 0.0f32 }
+                dst.set(x, y, [acc[0u64] * inv, acc[1u64] * inv, acc[2u64] * inv, center[3u64]])
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Parameters for shutter motion blur from a screen-space velocity plane.
+@derive(Copy, Eq, Show)
+pub struct MotionBlurParams {
+    /// Number of taps along the shutter interval (`>= 1`).
+    pub samples: u32 = 7u32
+    /// Multiplier on the stored velocity (pixels per frame).
+    pub scale: f32 = 1.0f32
+}
+
+/// Motion blur integrating `samples` deterministic taps backwards along the
+/// per-pixel velocity `(vx, vy)` stored as interleaved f32 pairs.
+///
+/// `velocity.len() < 2 * pixels` or `samples <= 1` copies `src` verbatim.
+@budget(max_heap_allocs: 0)
+pub fn motion_blur_pass(src: HdrBuffer, velocity: [f32], mut dst: HdrBuffer,
+                        params: MotionBlurParams) {
+    let w = src.width
+    let h = src.height
+    let n = src.pixels()
+    if dst.width != w || dst.height != h { return }
+    let samples = if params.samples == 0u32 { 1u32 } else { params.samples }
+    if velocity.len() < n * 2u64 || samples <= 1u32 { copy_pass(src, mut dst); return }
+    let sf = samples.to_f32()
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let i = y.to_u64() * w.to_u64() + x.to_u64()
+            let vx = velocity[i * 2u64] * params.scale / sf
+            let vy = velocity[i * 2u64 + 1u64] * params.scale / sf
+            let acc = [0.0f32, 0.0f32, 0.0f32]
+            let s = 0u32
+            while s < samples {
+                let t = s.to_f32()
+                let sx = x.to_f32() - vx * t
+                let sy = y.to_f32() - vy * t
+                let p = src.get_clamped(std.f32.round(sx).to_i32(), std.f32.round(sy).to_i32())
+                acc[0u64] += p[0u64]
+                acc[1u64] += p[1u64]
+                acc[2u64] += p[2u64]
+                s += 1u32
+            }
+            let center = src.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [acc[0u64] / sf, acc[1u64] / sf, acc[2u64] / sf, center[3u64]])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Parameters for simple deterministic screen-space reflections.
+@derive(Copy, Eq, Show)
+pub struct SsrParams {
+    /// Number of marching steps.
+    pub steps: u32 = 8u32
+    /// March stride in pixels.
+    pub stride: f32 = 1.5f32
+    /// Reflection blend strength in `[0, 1]`.
+    pub intensity: f32 = 0.35f32
+}
+
+/// Screen-space reflection from linear depth gradients.
+///
+/// The local depth gradient approximates the surface tilt; the reflected ray
+/// marches in fixed pixel steps, testing for a closer surface. On a hit, the
+/// hit colour is blended by `intensity` with a linear distance falloff.
+/// `intensity <= 0` or short `depth` copies `src` verbatim.
+@budget(max_heap_allocs: 0)
+pub fn ssr_pass(src: HdrBuffer, depth: [f32], mut dst: HdrBuffer, params: SsrParams) {
+    let w = src.width
+    let h = src.height
+    let n = src.pixels()
+    if dst.width != w || dst.height != h { return }
+    if depth.len() < n || params.steps == 0u32 || params.intensity <= 0.0f32 {
+        copy_pass(src, mut dst)
+        return
+    }
+    let wi = w.to_i32()
+    let hi = h.to_i32()
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let i = y.to_u64() * w.to_u64() + x.to_u64()
+            let center = src.get_clamped(x.to_i32(), y.to_i32())
+            let d = depth[i]
+            let xi = x.to_i32()
+            let yi = y.to_i32()
+            let dl = depth[y.to_u64() * w.to_u64() + (if xi > 0i32 { x - 1u32 } else { x }).to_u64()]
+            let dr = depth[y.to_u64() * w.to_u64() + (if xi + 1i32 < wi { x + 1u32 } else { x }).to_u64()]
+            let du = depth[(if yi > 0i32 { y - 1u32 } else { y }).to_u64() * w.to_u64() + x.to_u64()]
+            let dd = depth[(if yi + 1i32 < hi { y + 1u32 } else { y }).to_u64() * w.to_u64() + x.to_u64()]
+            let gx = dr - dl
+            let gy = dd - du
+            let len = std.f32.sqrt(gx * gx + gy * gy)
+            let dirx = if len > 0.00001f32 { -gx / len } else { 0.0f32 }
+            let diry = if len > 0.00001f32 { -gy / len } else { -1.0f32 }
+            let hit = false
+            let hit_c = center
+            let hit_t = 0.0f32
+            let s = 1u32
+            while s <= params.steps && !hit {
+                let t = s.to_f32() * params.stride
+                let rx = std.f32.round(xi.to_f32() + dirx * t).to_i32()
+                let ry = std.f32.round(yi.to_f32() + diry * t).to_i32()
+                if rx >= 0i32 && ry >= 0i32 && rx < wi && ry < hi {
+                    let ri = ry.to_u64() * w.to_u64() + rx.to_u64()
+                    let ray_depth = d - t * 0.005f32
+                    if depth[ri] < ray_depth {
+                        hit = true
+                        hit_c = src.get_clamped(rx, ry)
+                        hit_t = t
+                    }
+                }
+                s += 1u32
+            }
+            if hit {
+                let weight = params.intensity * (1.0f32 - 0.5f32 * (hit_t / (params.steps.to_f32() * params.stride + 1.0f32)))
+                dst.set(x, y, [
+                    center[0u64] + hit_c[0u64] * weight,
+                    center[1u64] + hit_c[1u64] * weight,
+                    center[2u64] + hit_c[2u64] * weight,
+                    center[3u64],
+                ])
+            } else {
+                dst.set(x, y, center)
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Multiplies linear RGB by a caller-owned SSAO factor plane in `[0, 1]`,
+/// preserving linear alpha.
+@budget(max_heap_allocs: 0)
+pub fn ssao_apply_pass(src: HdrBuffer, ao: [f32], mut dst: HdrBuffer) {
+    let n = src.pixels()
+    if dst.width != src.width || dst.height != src.height { return }
+    if ao.len() < n { copy_pass(src, mut dst); return }
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        let k = clamp01_unit(ao[i])
+        dst.data[at] = src.data[at] * k
+        dst.data[at + 1u64] = src.data[at + 1u64] * k
+        dst.data[at + 2u64] = src.data[at + 2u64] * k
+        dst.data[at + 3u64] = src.data[at + 3u64]
+        i += 1u64
+    }
+}
+
+/// Parameters for temporal antialiasing.
+@derive(Copy, Eq, Show)
+pub struct TaaParams {
+    /// Weight of the current frame (`0..=1`); history gets `1 - blend`.
+    pub blend: f32 = 0.1f32
+    /// Subpixel jitter in `[-0.5, 0.5]^2` from `taa_jitter(frame_index)`.
+    pub jitter: [f32; 2] = [0.0f32, 0.0f32]
+}
+
+/// Temporal antialiasing with Halton jitter, velocity reprojection and
+/// 3x3 neighbourhood clamping of the history sample (anti-ghosting).
+///
+/// Writes the resolved frame into `dst` and the accepted history into
+/// `next_history`, so the caller can ping-pong two composer-owned history
+/// buffers with zero allocations. Short `velocity` or mismatched history
+/// dimensions copy `src` verbatim into both outputs.
+@budget(max_heap_allocs: 0)
+pub fn taa_pass(src: HdrBuffer, history: HdrBuffer, velocity: [f32],
+                mut dst: HdrBuffer, mut next_history: HdrBuffer, params: TaaParams) {
+    let w = src.width
+    let h = src.height
+    let n = src.pixels()
+    if dst.width != w || dst.height != h
+        || history.width != w || history.height != h
+        || next_history.width != w || next_history.height != h { return }
+    if velocity.len() < n * 2u64 { copy_pass(src, mut dst); copy_pass(src, mut next_history); return }
+    let a = if params.blend < 0.0f32 { 0.0f32 } else if params.blend > 1.0f32 { 1.0f32 } else { params.blend }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let i = y.to_u64() * w.to_u64() + x.to_u64()
+            let center = src.get_clamped(x.to_i32(), y.to_i32())
+            let vx = velocity[i * 2u64]
+            let vy = velocity[i * 2u64 + 1u64]
+            let px = std.f32.round(x.to_f32() - vx + params.jitter[0u64]).to_i32()
+            let py = std.f32.round(y.to_f32() - vy + params.jitter[1u64]).to_i32()
+            let hist = history.get_clamped(px, py)
+            let lo = [center[0u64], center[1u64], center[2u64]]
+            let hi = [center[0u64], center[1u64], center[2u64]]
+            let dy = -1i32
+            while dy <= 1i32 {
+                let dx = -1i32
+                while dx <= 1i32 {
+                    let s = src.get_clamped(x.to_i32() + dx, y.to_i32() + dy)
+                    let k = 0u64
+                    while k < 3u64 {
+                        if s[k] < lo[k] { lo[k] = s[k] }
+                        if s[k] > hi[k] { hi[k] = s[k] }
+                        k += 1u64
+                    }
+                    dx += 1i32
+                }
+                dy += 1i32
+            }
+            let out = [0.0f32, 0.0f32, 0.0f32, center[3u64]]
+            let k = 0u64
+            while k < 3u64 {
+                let clamped = if hist[k] < lo[k] { lo[k] }
+                              else if hist[k] > hi[k] { hi[k] }
+                              else { hist[k] }
+                out[k] = center[k] * a + clamped * (1.0f32 - a)
+                k += 1u64
+            }
+            dst.set(x, y, out)
+            next_history.set(x, y, out)
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Radial RGB chromatic aberration with a centre-locked green channel.
+///
+/// `strength == 0` copies `src` verbatim (including signed zero).
+@budget(max_heap_allocs: 0)
+pub fn chromatic_aberration_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32) {
+    let w = src.width
+    let h = src.height
+    if dst.width != w || dst.height != h { return }
+    if strength <= 0.0f32 { copy_pass(src, mut dst); return }
+    let cx = (w - 1u32).to_f32() * 0.5f32
+    let cy = (h - 1u32).to_f32() * 0.5f32
+    let norm = if cx > 0.0f32 && cy > 0.0f32 { (cx + cy) * 0.5f32 } else { 1.0f32 }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let dx = x.to_f32() - cx
+            let dy = y.to_f32() - cy
+            let r = std.f32.sqrt(dx * dx + dy * dy) / norm
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            if r > 0.00001f32 {
+                let off = strength * r * norm
+                let ux = dx / (r * norm)
+                let uy = dy / (r * norm)
+                let red = src.get_clamped(
+                    std.f32.round(x.to_f32() + ux * off).to_i32(),
+                    std.f32.round(y.to_f32() + uy * off).to_i32())
+                let blue = src.get_clamped(
+                    std.f32.round(x.to_f32() - ux * off).to_i32(),
+                    std.f32.round(y.to_f32() - uy * off).to_i32())
+                dst.set(x, y, [red[0u64], c[1u64], blue[2u64], c[3u64]])
+            } else {
+                dst.set(x, y, c)
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Smooth radial vignette in `[0, 1]`. `strength == 0` copies `src` verbatim.
+@budget(max_heap_allocs: 0)
+pub fn vignette_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32) {
+    let w = src.width
+    let h = src.height
+    if dst.width != w || dst.height != h { return }
+    if strength <= 0.0f32 { copy_pass(src, mut dst); return }
+    let cx = if w > 1u32 { (w - 1u32).to_f32() * 0.5f32 } else { 0.0f32 }
+    let cy = if h > 1u32 { (h - 1u32).to_f32() * 0.5f32 } else { 0.0f32 }
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let dx = if cx > 0.0f32 { (x.to_f32() - cx) / cx } else { 0.0f32 }
+            let dy = if cy > 0.0f32 { (y.to_f32() - cy) / cy } else { 0.0f32 }
+            let r = std.f32.sqrt(dx * dx + dy * dy) * 0.70710678f32
+            let t = clamp01_unit((r - 0.3f32) / 0.7f32)
+            let s = t * t * (3.0f32 - 2.0f32 * t)
+            let k = 1.0f32 - strength * s
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            dst.set(x, y, [c[0u64] * k, c[1u64] * k, c[2u64] * k, c[3u64]])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Explicit caller-owned scratch of the V2 post stack: two ping-pong HDR
+/// planes, a bloom pyramid, an SSAO factor plane and two TAA history planes.
+pub struct EffectComposerV2 {
+    /// Validated v2 frame target driving the plane sizes.
+    pub target: blood3d.render.FrameTarget
+    /// Ping-pong plane A (`width * height`).
+    pub plane_a: HdrBuffer
+    /// Ping-pong plane B (`width * height`).
+    pub plane_b: HdrBuffer
+    /// Multilevel bloom scratch.
+    pub bloom: BloomPyramidScratch
+    /// SSAO factors (`width * height`).
+    pub ao: Vec<f32>
+    /// Accepted temporal history (linear HDR).
+    pub taa_history: HdrBuffer
+    /// Next-frame temporal history (linear HDR).
+    pub taa_next: HdrBuffer
+    /// True once the first TAA frame seeded `taa_history`.
+    pub has_history: bool
+}
+
+/// Allocates a V2 composer sized for `target` (`Rgba16Float` canonical work
+/// format; `Rgba8` is accepted for display-only targets).
+pub fn EffectComposerV2.new(target: blood3d.render.FrameTarget) -> EffectComposerV2 {
+    let w = if target.validate() { target.width } else { 1u32 }
+    let h = if target.validate() { target.height } else { 1u32 }
+    EffectComposerV2 {
+        target,
+        plane_a: HdrBuffer.new(w, h),
+        plane_b: HdrBuffer.new(w, h),
+        bloom: BloomPyramidScratch.new(w, h),
+        ao: Vec.filled(w.to_u64() * h.to_u64(), 1.0f32),
+        taa_history: HdrBuffer.new(w, h),
+        taa_next: HdrBuffer.new(w, h),
+        has_history: false,
+    }
+}
+
+/// Execution counters and flags of one `execute_post_v2` call.
+@derive(Copy, Eq, Show)
+pub struct PostV2Stats {
+    /// Number of effects actually executed.
+    pub passes: u64
+    /// SSAO ran.
+    pub ssao_applied: bool
+    /// SSR ran.
+    pub ssr_applied: bool
+    /// Depth-of-field ran.
+    pub dof_applied: bool
+    /// Motion blur ran.
+    pub motion_blur_applied: bool
+    /// Temporal antialiasing ran.
+    pub taa_applied: bool
+    /// Multilevel bloom ran.
+    pub bloom_applied: bool
+    /// FXAA ran.
+    pub fxaa_applied: bool
+    /// Chromatic aberration, vignette or grain ran.
+    pub lens_applied: bool
+    /// Final color pipeline ran.
+    pub color_applied: bool
+}
+
+/// Zeroed execution counters.
+pub fn PostV2Stats.new() -> PostV2Stats {
+    PostV2Stats {
+        passes: 0u64, ssao_applied: false, ssr_applied: false,
+        dof_applied: false, motion_blur_applied: false, taa_applied: false,
+        bloom_applied: false, fxaa_applied: false, lens_applied: false,
+        color_applied: false,
+    }
+}
+
+/// True when `s` has every switch off and every strength at zero.
+pub fn post_settings_is_off(s: blood3d.render.PostSettings) -> bool {
+    !s.bloom && !s.dof && !s.motion_blur && !s.ssao && !s.ssr && !s.taa && !s.fxaa
+        && s.bloom_strength == 0.0f32 && s.chromatic_aberration == 0.0f32
+        && s.vignette == 0.0f32 && s.grain == 0.0f32
+}
+
+/// Executes the deterministic V2 post stack over `settings` and `color` on
+/// `input`, writing display-linear or sRGB-encoded RGBA into `output`.
+///
+/// Fixed order: SSAO -> SSR -> DOF -> motion blur -> TAA -> bloom pyramid ->
+/// FXAA -> chromatic aberration -> vignette -> film grain -> color pipeline.
+/// `depth` holds `width * height` linear ZO samples; `velocity` holds
+/// `width * height` interleaved `(vx, vy)` pixel offsets. Missing auxiliary
+/// planes make their pass degrade to an exact copy.
+///
+/// `PostSettings.off()` performs a bit-exact `copy_pass(input, output)` and
+/// returns zero passes (the color pipeline is not applied; callers wanting
+/// tonemapping with no effects should invoke `apply_color_pipeline` directly).
+/// All scratch belongs to `c`, so steady frames perform zero allocations.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+pub fn execute_post_stack(mut c: EffectComposerV2, input: HdrBuffer, mut output: HdrBuffer,
+                       depth: [f32], velocity: [f32],
+                       settings: blood3d.render.PostSettings,
+                       color: blood3d.render.ColorPipeline,
+                       frame_index: u64) -> PostV2Stats {
+    let stats = PostV2Stats.new()
+    let w = c.target.width
+    let h = c.target.height
+    if input.width != w || input.height != h || output.width != w || output.height != h {
+        return stats
+    }
+    if !settings.validate() || post_settings_is_off(settings) {
+        copy_pass(input, mut output)
+        return stats
+    }
+    let cur: HdrBuffer = move c.plane_a
+    let nxt: HdrBuffer = move c.plane_b
+    copy_pass(input, mut cur)
+
+    // 1. SSAO from depth -> multiply linear color.
+    if settings.ssao {
+        ssao_pass_into(depth, w, h, SsaoParams { radius: 2i32, bias: 0.01f32, intensity: 0.75f32 }, mut c.ao)
+        ssao_apply_pass(cur, c.ao, mut nxt)
+        std.mem.swap(mut cur, mut nxt)
+        stats.ssao_applied = true
+        stats.passes += 1u64
+    }
+    // 2. Simple screen-space reflections.
+    if settings.ssr {
+        ssr_pass(cur, depth, mut nxt, SsrParams { steps: 8u32, stride: 1.5f32, intensity: 0.3f32 })
+        std.mem.swap(mut cur, mut nxt)
+        stats.ssr_applied = true
+        stats.passes += 1u64
+    }
+    // 3. Depth-of-field circle of confusion.
+    if settings.dof {
+        depth_of_field_pass(cur, depth, mut nxt, DofParams { focus: 0.4f32, aperture: 12.0f32, max_radius: 3i32 })
+        std.mem.swap(mut cur, mut nxt)
+        stats.dof_applied = true
+        stats.passes += 1u64
+    }
+    // 4. Shutter motion blur from velocity.
+    if settings.motion_blur {
+        motion_blur_pass(cur, velocity, mut nxt, MotionBlurParams { samples: 7u32, scale: 1.0f32 })
+        std.mem.swap(mut cur, mut nxt)
+        stats.motion_blur_applied = true
+        stats.passes += 1u64
+    }
+    // 5. TAA with Halton jitter and temporal clamping.
+    if settings.taa {
+        if c.has_history {
+            taa_pass(cur, c.taa_history, velocity, mut nxt, mut c.taa_next,
+                     TaaParams { blend: 0.1f32, jitter: taa_jitter(frame_index) })
+            std.mem.swap(mut cur, mut nxt)
+            std.mem.swap(mut c.taa_history, mut c.taa_next)
+        } else {
+            copy_pass(cur, mut c.taa_history)
+            c.has_history = true
+        }
+        stats.taa_applied = true
+        stats.passes += 1u64
+    }
+    // 6. Multilevel bloom pyramid.
+    if settings.bloom && settings.bloom_strength > 0.0f32 {
+        bloom_pyramid_pass(cur, mut nxt,
+                           BloomPyramidParams { threshold: 1.0f32, strength: settings.bloom_strength, levels: 3u32 },
+                           mut c.bloom)
+        std.mem.swap(mut cur, mut nxt)
+        stats.bloom_applied = true
+        stats.passes += 1u64
+    }
+    // 7. FXAA (typically off when TAA is active).
+    if settings.fxaa {
+        fxaa_pass(cur, mut nxt)
+        std.mem.swap(mut cur, mut nxt)
+        stats.fxaa_applied = true
+        stats.passes += 1u64
+    }
+    // 8. Chromatic aberration.
+    if settings.chromatic_aberration > 0.0f32 {
+        chromatic_aberration_pass(cur, mut nxt, settings.chromatic_aberration)
+        std.mem.swap(mut cur, mut nxt)
+        stats.lens_applied = true
+        stats.passes += 1u64
+    }
+    // 9. Vignette.
+    if settings.vignette > 0.0f32 {
+        vignette_pass(cur, mut nxt, settings.vignette)
+        std.mem.swap(mut cur, mut nxt)
+        stats.lens_applied = true
+        stats.passes += 1u64
+    }
+    // 10. Seeded film grain.
+    if settings.grain > 0.0f32 {
+        film_grain_pass(cur, mut nxt, settings.grain * 0.08f32, frame_index.to_u32() + 1u32)
+        std.mem.swap(mut cur, mut nxt)
+        stats.lens_applied = true
+        stats.passes += 1u64
+    }
+    // 11. Single final color management step (no earlier pass encodes sRGB).
+    apply_color_pipeline(cur, mut output, color)
+    stats.color_applied = true
+    stats.passes += 1u64
+    c.plane_a = move cur
+    c.plane_b = move nxt
+    stats
+}
+
+/// Deterministic V2 post stack entry point used by tests and internal callers.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn execute_post_v2(mut c: EffectComposerV2, input: HdrBuffer, mut output: HdrBuffer,
+                        depth: [f32], velocity: [f32],
+                        settings: blood3d.render.PostSettings,
+                        color: blood3d.render.ColorPipeline,
+                        frame_index: u64) -> PostV2Stats {
+    execute_post_stack(mut c, input, mut output, depth, velocity, settings, color, frame_index)
+}

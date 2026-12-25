@@ -485,3 +485,60 @@ pub fn saturating_add(a: u64, b: u64) -> u64 {
 pub fn saturating_mul(a: u64, b: u64) -> u64 {
     if a != 0u64 && b > 0xFFFFFFFFFFFFFFFFu64 / a { 0xFFFFFFFFFFFFFFFFu64 } else { a * b }
 }
+
+/// Reads a `COLOR_0` accessor as four floats per vertex (`VEC3` or `VEC4` of
+/// `FLOAT`, normalized `UNSIGNED_BYTE` or normalized `UNSIGNED_SHORT`). A
+/// `VEC3` accessor receives an implicit alpha of `1.0`.
+pub fn read_colors(raw: RawDoc, accessor: u32, bin: [u8]) -> Vec<f32> fails { GltfError } {
+    if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
+    let acc = raw.accessors[accessor]
+    let comp = component_count_of_type(acc.r#type ?? "VEC3")
+    if comp != 3u32 && comp != 4u32 {
+        fail GltfError.UnsupportedComponent { component_type: acc.componentType }
+    }
+    let s = span_of(raw, accessor, bin)?
+    let count = s.count
+    if s.component == 5126u32 {
+        let vals = read_floats_of_span(raw, accessor, acc, .Some(s), bin, comp)?
+        let out = Vec.with_capacity<f32>(saturating_mul(count, 4u64))
+        let i = 0u64
+        while i < count {
+            let b = i * comp.to_u64()
+            out.push(vals[b]); out.push(vals[b + 1u64]); out.push(vals[b + 2u64])
+            out.push(if comp == 4u32 { vals[b + 3u64] } else { 1.0f32 })
+            i += 1u64
+        }
+        return out
+    }
+    if s.component != 5121u32 && s.component != 5123u32 {
+        fail GltfError.UnsupportedComponent { component_type: s.component }
+    }
+    let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
+    let width = elem * comp.to_u64()
+    check_stride(accessor, s.stride, width)?
+    let step = if s.stride == 0u64 { width } else { s.stride }
+    check_span_fit(accessor, s, width, step)?
+    let denom = if s.component == 5121u32 { 255.0f32 } else { 65535.0f32 }
+    let out = Vec.with_capacity<f32>(saturating_mul(count, 4u64))
+    let i = 0u64
+    while i < count {
+        let at = s.start + i * step
+        let lane = 0u64
+        while lane < 3u64 {
+            let v = if s.component == 5121u32 {
+                bin[at + lane].to_f32()
+            } else {
+                u16_at(bin, at + lane * 2u64).to_f32()
+            }
+            out.push(v / denom)
+            lane += 1u64
+        }
+        let a = if comp == 4u32 {
+            if s.component == 5121u32 { bin[at + 3u64].to_f32() }
+            else { u16_at(bin, at + 6u64).to_f32() }
+        } else { denom }
+        out.push(a / denom)
+        i += 1u64
+    }
+    out
+}

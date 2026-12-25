@@ -4,8 +4,7 @@ namespace blood3d.scene
 // them. The node graph (`NodeId`, `Node`, `Trs`, `SceneGraph`, `Scene`) belongs
 // to M1 and lives in its own files; nothing here depends on it.
 
-/// Projection of a camera. The enum is closed in M2: adding a projection is a
-/// layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
+/// Projection of a camera.
 @derive(Copy, Eq)
 pub enum Projection {
     /// Perspective projection.
@@ -23,8 +22,7 @@ pub enum DepthRange {
     NegativeOneToOne
 }
 
-/// Perspective projection parameters. `fov_y` is the vertical field of view in
-/// radians (default 50°).
+/// Perspective projection parameters.
 @repr(C)
 @derive(Copy, Eq)
 pub struct Perspective {
@@ -56,8 +54,7 @@ pub struct Orthographic {
     pub z_far: f32 = 1000.0
 }
 
-/// True when `p` is a legal perspective projection: `0 < fov_y < PI`,
-/// `aspect > 0` and `0 < z_near < z_far`.
+/// True when `p` is a legal perspective projection: `0 <...
 pub fn Perspective.validate(p: Perspective) -> bool {
     if !std.f32.is_finite(p.fov_y) || !(p.fov_y > 0.0) || !(p.fov_y < std.f32.PI) { return false }
     if !std.f32.is_finite(p.aspect) || !(p.aspect > 0.0) { return false }
@@ -66,8 +63,7 @@ pub fn Perspective.validate(p: Perspective) -> bool {
     true
 }
 
-/// True when `o` is a legal orthographic projection: `left < right`,
-/// `bottom < top` and `0 < z_near < z_far`.
+/// True when `o` is a legal orthographic projection: `left...
 pub fn Orthographic.validate(o: Orthographic) -> bool {
     if !std.f32.is_finite(o.left) || !std.f32.is_finite(o.right) { return false }
     if !(o.left < o.right) { return false }
@@ -95,11 +91,7 @@ pub fn CameraError.b3d_id(e: CameraError) -> str {
 /// Bit 0 of `Camera.flags`: set when the depth range is `NegativeOneToOne`.
 const FLAG_NEGATIVE_ONE_TO_ONE: u32 = 1u32
 
-/// A camera: its projection, the three matrices the renderer needs and the
-/// revision that tells it when to re-upload them.
-///
-/// The layout is final in M2 (`LAYOUT_VERSION = 1`, 228 B, ceiling 256 B):
-/// `Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
+/// A camera: its projection,
 @repr(C)
 pub struct Camera {
     projection: Projection
@@ -150,8 +142,7 @@ pub fn Camera.depth_range(c: Camera) -> DepthRange {
     DepthRange.ZeroToOne
 }
 
-/// Switches the depth convention and rebuilds the projection matrix. The world
-/// is unchanged, so the view stays valid.
+/// Switches the depth convention and rebuilds the...
 pub fn Camera.set_depth_range(mut c: Camera, r: DepthRange) {
     c.flags = if r == DepthRange.NegativeOneToOne {
         c.flags | FLAG_NEGATIVE_ONE_TO_ONE
@@ -163,8 +154,7 @@ pub fn Camera.set_depth_range(mut c: Camera, r: DepthRange) {
     c.revision += 1u32
 }
 
-/// Replaces the perspective parameters. Fails with `InvalidProjection` and leaves
-/// the camera untouched when they do not validate.
+/// Replaces the perspective parameters.
 pub fn Camera.set_perspective(mut c: Camera, p: Perspective) fails { CameraError } {
     if !p.validate() { fail .InvalidProjection }
     c.projection = Projection.Perspective(p)
@@ -173,8 +163,7 @@ pub fn Camera.set_perspective(mut c: Camera, p: Perspective) fails { CameraError
     c.revision += 1u32
 }
 
-/// Replaces the orthographic parameters. Fails with `InvalidProjection` and
-/// leaves the camera untouched when they do not validate.
+/// Replaces the orthographic parameters.
 pub fn Camera.set_orthographic(mut c: Camera, o: Orthographic) fails { CameraError } {
     if !o.validate() { fail .InvalidProjection }
     c.projection = Projection.Orthographic(o)
@@ -183,8 +172,7 @@ pub fn Camera.set_orthographic(mut c: Camera, o: Orthographic) fails { CameraErr
     c.revision += 1u32
 }
 
-/// Sets the world matrix and derives the view from it (`view = inverse(world)`).
-/// Returns false, leaving the camera untouched, when `world` is singular.
+/// Sets the world matrix and derives the view from it...
 pub fn Camera.set_world(mut c: Camera, world: math.Mat4) -> bool {
     let inv = match world.try_inverse() {
         .Some(m) => m
@@ -205,14 +193,12 @@ pub fn Camera.projection_matrix(c: Camera) -> math.Mat4 { c.proj }
 /// `proj * view`: the matrix that takes world space to clip space.
 pub fn Camera.view_projection(c: Camera) -> math.Mat4 { c.view_proj }
 
-/// The six frustum planes of the camera's current `view_projection`, in the
-/// camera's own depth convention.
+/// The six frustum planes of the camera's current...
 pub fn Camera.frustum(c: Camera) -> Frustum {
     from_view_projection_range(c.view_proj, c.depth_range())
 }
 
-/// Revision of the camera's matrices: it rises with every mutation that changes
-/// them.
+/// Revision of the camera's matrices: it rises with every...
 pub fn Camera.revision(c: Camera) -> u32 { c.revision }
 
 /// Builds the projection matrix of `p` in the depth convention `r`.

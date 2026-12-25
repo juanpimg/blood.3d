@@ -27,3 +27,29 @@ test "m19: LEB128/zigzag meshopt deltas, quantization, instancing, variants and 
     assert draco_err == "B3D-0063"
     assert GltfCompError.CorruptStream { offset: 0u64 }.b3d_id() == "B3D-0064"
 }
+
+test "compression diagnostics: Draco primitives and meshopt views are reported without decoding" {
+    let raw = RawDoc {
+        asset: RawAsset { version: "2.0" },
+        nodes: Vec.new(),
+        meshes: Vec.new(),
+        accessors: Vec.new(),
+        bufferViews: Vec.new(),
+        extensionsUsed: .Some([ "KHR_draco_mesh_compression" ]),
+    }
+    let clean = compression_diagnostics(raw)
+    assert clean.len() == 1u64
+    assert clean[0u64].contains("B3D-0063")
+
+    let prim = RawPrimitive {
+        attributes: RawAttributes {},
+        extensions: .Some(RawPrimitiveExt {
+            KHR_draco_mesh_compression: .Some(RawDraco { bufferView: 0u32 }),
+        }),
+    }
+    let guard = try { draco_primitive_guard(prim, false)?; "" }
+        catch { e => e.b3d_id() }
+    assert guard == "B3D-0063"
+    let linked = draco_primitive_guard(prim, true)?
+    assert linked.is_none()
+}

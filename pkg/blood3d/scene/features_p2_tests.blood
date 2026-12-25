@@ -143,3 +143,30 @@ test "P2-object-marching-cubes: an empty cell emits nothing, a crossing emits tr
     assert mesh.len() >= 9u64
     assert mesh.len() % 9u64 == 0u64
 }
+
+test "l3: SunDesc direction and horizon transmittance are analytic" {
+    let s = SunDesc { angular_diameter: 0.53f32, intensity: 100000.0f32, horizon: -0.1f32 }
+    let zenith = s.direction(std.f32.PI * 0.5f32, 0.0f32)
+    assert std.f32.abs(zenith[1u64] - 1.0f32) < 1.0e-5f32
+    let east = s.direction(0.0f32, std.f32.PI * 0.5f32)
+    assert std.f32.abs(east[0u64] - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(east[1u64]) < 1.0e-5f32
+    assert s.transmittance(std.f32.PI * 0.5f32, 2.0f32) > s.transmittance(0.2f32, 2.0f32)
+    assert s.transmittance(-0.5f32, 2.0f32) == 0.0f32
+    assert s.transmittance(std.f32.PI * 0.5f32, 0.0f32) == 1.0f32
+}
+
+test "l3: AerialFog increases with distance, falls off with height and saturates" {
+    let fog = AerialFog { density: 0.1f32, height_falloff: 10.0f32,
+                          color: [0.8f32, 0.6f32, 0.4f32] }
+    assert fog.validate()
+    assert fog.apply([0.0f32; 3], 0.0f32, 0.0f32) == [0.0f32; 3]
+    let near = fog.apply([0.0f32; 3], 5.0f32, 0.0f32)
+    let far = fog.apply([0.0f32; 3], 20.0f32, 0.0f32)
+    assert std.f32.abs(near[0u64] - 0.8f32 * (1.0f32 - mathdet.exp(-0.5f32))) < 0.001f32
+    assert far[0u64] > near[0u64]
+    assert std.f32.abs(fog.apply([0.0f32; 3], 1000.0f32, 0.0f32)[0u64] - 0.8f32) < 0.0001f32
+    assert fog.apply([0.0f32; 3], 20.0f32, 50.0f32)[0u64] < far[0u64]
+    let bad = AerialFog { density: -1.0f32, ..fog }
+    assert !bad.validate()
+}

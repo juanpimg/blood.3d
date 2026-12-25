@@ -1,0 +1,128 @@
+namespace blood3d.render.post
+
+/// Deterministic channel swap transform used to pin LUT orientation.
+fn swap_rb(r: f32, g: f32, b: f32) -> [f32; 3] {
+    [b, g, r]
+}
+
+test "post: grade LUT 3D is deterministic and applies trilinear interpolation" {
+    let identity = grade_lut_identity(4u32)
+    assert identity.size == 4u32
+    assert identity.data.len() == 64u64
+    let src = HdrBuffer.new(3u32, 1u32)
+    HdrBuffer.set(mut src, 0u32, 0u32, [0.2f32, 0.5f32, 0.8f32, 0.5f32])
+    HdrBuffer.set(mut src, 1u32, 0u32, [1.0f32, 0.0f32, 0.0f32, 0.25f32])
+    HdrBuffer.set(mut src, 2u32, 0u32, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
+    let dst = HdrBuffer.new(3u32, 1u32)
+    apply_grade_lut(src, mut dst, identity)
+    // Trilinear interpolation of a linear identity grid is exact up to f32 ULPs.
+    let i = 0u64
+    while i < src.data.len() {
+        assert std.f32.abs(dst.data[i] - src.data[i]) < 0.000001f32
+        i += 1u64
+    }
+
+    let swapped = grade_lut_new(5u32, swap_rb)
+    let dst2 = HdrBuffer.new(3u32, 1u32)
+    apply_grade_lut(src, mut dst2, swapped)
+    assert std.f32.abs(dst2.get_clamped(0i32, 0i32)[0u64] - 0.8f32) < 0.0001f32
+    assert std.f32.abs(dst2.get_clamped(0i32, 0i32)[2u64] - 0.2f32) < 0.0001f32
+    assert dst2.get_clamped(0i32, 0i32)[3u64] == 0.5f32
+    assert std.f32.abs(dst2.get_clamped(1i32, 0i32)[0u64] - 0.0f32) < 0.0001f32
+    assert std.f32.abs(dst2.get_clamped(1i32, 0i32)[2u64] - 1.0f32) < 0.0001f32
+
+    // Same LUT run twice is bit-identical (determinism).
+    let dst3 = HdrBuffer.new(3u32, 1u32)
+    apply_grade_lut(src, mut dst3, swapped)
+    let j = 0u64
+    while j < dst2.data.len() {
+        assert dst2.data[j] == dst3.data[j]
+        j += 1u64
+    }
+}
+
+test "post: apply_color_pipeline_with_lut matches manual exposure, tonemap and LUT" {
+    let src = HdrBuffer.new(2u32, 2u32)
+    HdrBuffer.set(mut src, 1u32, 1u32, [1.5f32, 0.75f32, 0.25f32, 0.9f32])
+    let lut = grade_lut_new(4u32, swap_rb)
+    let pipeline = blood3d.render.ColorPipeline {
+        exposure: 0.8f32,
+        white_balance: [1.0f32, 1.0f32, 1.0f32],
+        tonemap: .Aces,
+        srgb_output: true,
+        dither: false,
+    }
+    let out = HdrBuffer.new(2u32, 2u32)
+    apply_color_pipeline_with_lut(src, mut out, pipeline, .Some(move lut))
+
+    let mapped = tonemap_rgb_linear([1.2f32, 0.6f32, 0.2f32], 1.0f32, .Aces)
+    let expected = srgb_encode_exact(grade_lut_sample(grade_lut_identity(4u32),
+        mapped[2u64], mapped[1u64], mapped[0u64])[0u64])
+    assert std.f32.abs(out.get_clamped(1i32, 1i32)[0u64] - expected) < 0.0001f32
+    assert out.get_clamped(1i32, 1i32)[3u64] == 0.9f32
+
+    // Without a LUT the result matches apply_color_pipeline bit-exactly.
+    let plain = HdrBuffer.new(2u32, 2u32)
+    apply_color_pipeline(src, mut plain, pipeline)
+    let no_lut = HdrBuffer.new(2u32, 2u32)
+    apply_color_pipeline_with_lut(src, mut no_lut, pipeline, .None)
+    let k = 0u64
+    while k < plain.data.len() {
+        assert plain.data[k] == no_lut.data[k]
+        k += 1u64
+    }
+}
+
+test "post: HDR chart has exposure bars, gradients and highlights above 1.0" {
+    let chart = hdr_chart_new(32u32, 24u32)
+    let stats = hdr_chart_stats(chart)
+    assert stats.max_linear > 16.0f32
+    assert stats.highlights > 0u64
+    assert stats.nan_count == 0u64
+    // Repeat build is bit-exact.
+    let again = hdr_chart_new(32u32, 24u32)
+    let i = 0u64
+    while i < chart.data.len() {
+        assert chart.data[i] == again.data[i]
+        i += 1u64
+    }
+    // ACES and AgX compress highlights without ugly flat clipping or NaNs.
+    let aces = hdr_chart_check(chart, .Aces)
+    let agx = hdr_chart_check(chart, .Agx)
+    assert aces.nan_count == 0u64 && agx.nan_count == 0u64
+    assert aces.flat_white_fraction < 0.35f32
+    assert agx.flat_white_fraction < 0.35f32
+    assert aces.desaturation_gain > 0.0f32
+    assert aces.desaturation_gain > 0.8f32 && agx.desaturation_gain > 0.8f32
+    // On a warm extreme highlight, AgX preserves more hue than ACES.
+    let warm = [16.0f32, 2.4f32, 0.8f32]
+    let wa = tonemap_rgb_linear(warm, 1.0f32, .Aces)
+    let wg = tonemap_rgb_linear(warm, 1.0f32, .Agx)
+    let ca = (wa[0u64] - wa[2u64]) / wa[0u64]
+    let cg = (wg[0u64] - wg[2u64]) / wg[0u64]
+    assert cg > ca
+}
+
+test "post: numeric goldens for three HDR chart color configurations" {
+    let chart = hdr_chart_new(32u32, 24u32)
+    let goldens = hdr_chart_tonemap_goldens(chart)
+    assert goldens.len() == 12u64
+    // Probe 0 (dark neutral), probe 1 (mid grey), probe 2 (bright highlight),
+    // probe 3 (saturated highlight) for Linear, Aces, Agx.
+    let expected = [0.151704f32, 0.103029f32, 0.143885f32,
+                    0.735357f32, 0.807319f32, 0.683712f32,
+                    1.0f32, 1.0f32, 0.971681f32,
+                    0.993237f32, 0.970387f32, 0.925572f32]
+    let i = 0u64
+    while i < 12u64 {
+        assert std.f32.abs(goldens[i] - expected[i]) < 0.002f32
+        i += 1u64
+    }
+    // Bit-exact repeat.
+    let again = hdr_chart_tonemap_goldens(hdr_chart_new(32u32, 24u32))
+    let i = 0u64
+    while i < goldens.len() {
+        assert goldens[i] == again[i]
+        i += 1u64
+    }
+}

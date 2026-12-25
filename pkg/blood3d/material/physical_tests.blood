@@ -27,3 +27,53 @@ test "c1-02: LineDashedParams alternates dash and gap intervals" {
     assert d.is_visible(3.5f32) == false
     assert d.is_visible(4.5f32) == true
 }
+
+test "l2-material: pbr_ext_from_gltf derives MaterialExtV2 from PhysicalParams" {
+    let p = PhysicalParams {
+        ior: 1.52f32
+        transmission: 0.85f32
+        thickness: 1.0f32
+        attenuation_color: [0.9f32, 0.7f32, 0.5f32]
+        attenuation_distance: 2.0f32
+        clearcoat: 0.75f32
+        clearcoat_roughness: 0.12f32
+        sheen: 0.4f32
+        sheen_roughness: 0.6f32
+        specular_intensity: 1.0f32
+        iridescence: 0.0f32
+        iridescence_ior: 1.3f32
+        sheen_color: [1.0f32; 3]
+    }
+    let e = pbr_ext_from_gltf(p)
+    assert e.validate()
+    assert e.ior == 1.52f32
+    assert e.transmission == 0.85f32
+    assert e.clearcoat == 0.75f32
+    assert e.clearcoat_roughness == 0.12f32
+    assert e.sheen == 0.4f32
+    assert e.sheen_roughness == 0.6f32
+    assert e.attenuation_color == [0.9f32, 0.7f32, 0.5f32]
+    assert e.attenuation_distance == 2.0f32
+    assert e.emissive_strength == 1.0f32
+    assert e.uv_scale == [1.0f32, 1.0f32]
+}
+
+test "l2-material: validation and clamping of PBR parameter pairs" {
+    let mat = pbr_colored(Color.linear(0.5f32, 0.5f32, 0.5f32), 0.4f32, 0.0f32)
+    let e = MaterialExtV2.default()
+    assert validate_pbr_pair(mat, e)
+    let bad = MaterialExtV2 { uv_scale: [0.0f32, 1.0f32], ..e }
+    assert !validate_pbr_pair(mat, bad)
+    let clamped = clamp_pbr_ext(bad)
+    assert clamped.validate()
+    assert clamped.uv_scale == [1.0f32, 1.0f32]
+
+    let f0 = ior_f0_rgb(1.5f32)
+    assert std.f32.abs(f0[0] - 0.04f32) < 1.0e-5f32
+    let att = attenuation_from_distance([0.5f32, 0.25f32, 1.0f32], 2.0f32, 1.0f32)
+    // exponent = thickness / distance = 0.5.
+    assert std.f32.abs(att[0] - 0.70710678f32) < 1.0e-4f32
+    assert std.f32.abs(att[1] - 0.5f32) < 1.0e-4f32
+    assert att[2] == 1.0f32
+}
+

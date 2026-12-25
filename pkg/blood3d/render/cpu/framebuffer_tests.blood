@@ -204,3 +204,33 @@ test "framebuffer: read_pixels writes every row of a full readback" {
     assert dst[12] == 255u8
     assert dst[15] == 255u8
 }
+
+test "post: HdrFramebuffer from FrameTarget allocates linear color, depth and velocity" {
+    let t = blood3d.render.FrameTarget {
+        width: 3u32, height: 2u32, format: .Rgba16Float,
+        depth: true, velocity: true, object_id: false,
+    }
+    let fb = HdrFramebuffer.from_frame_target(t)?
+    assert fb.width() == 3u32 && fb.height() == 2u32
+    assert fb.format() == .Rgba16Float
+    assert fb.color_data().len() == 24u64
+    assert fb.depth_data().len() == 6u64
+    assert fb.velocity_data().len() == 12u64
+    HdrFramebuffer.set(mut fb, 1u32, 1u32, [8.0f32, 4.0f32, 2.0f32, 1.0f32])
+    assert fb.get_clamped(1i32, 1i32)[0u64] == 8.0f32
+    assert fb.depth_data()[0u64] == 1.0f32
+
+    let rect = blood3d.render.ReadRect.new(0u32, 0u32, 3u32, 2u32)
+        ?? blood3d.render.ReadRect { x: 0u32, y: 0u32, width: 3u32, height: 2u32 }
+    let bytes = HdrFramebuffer.read_pixels_srgb8(fb, rect)
+    assert bytes.len() == 24u64
+    assert bytes[0u64] == 0u8 && bytes[3u64] == 0u8
+
+    // No auxiliary planes -> empty slices.
+    let plain = HdrFramebuffer.from_frame_target(blood3d.render.FrameTarget.new(2u32, 2u32, .Rgba8))?
+    assert plain.depth_data().len() == 0u64
+    assert plain.velocity_data().len() == 0u64
+    HdrFramebuffer.clear(mut plain, [1.0f32, 1.0f32, 1.0f32, 1.0f32], 1.0f32)
+    let px = plain.get_clamped(0i32, 0i32)
+    assert px[0u64] == 1.0f32 && px[3u64] == 1.0f32
+}

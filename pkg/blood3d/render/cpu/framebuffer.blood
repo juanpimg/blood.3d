@@ -6,37 +6,33 @@ const RGBA_BYTES: u64 = 4u64
 /// Bytes per f32 depth sample.
 const DEPTH_BYTES: u64 = 4u64
 
-/// True when `width` x `height` is a target this backend can allocate.
+/// True when `width` x `height` is a...
 priv fn extent_ok(width: u32, height: u32) -> bool {
     if width == 0u32 || height == 0u32 { return false }
     width <= blood3d.render.MAX_TARGET_DIM && height <= blood3d.render.MAX_TARGET_DIM
 }
 
-/// Tightly packed RGBA8 color attachment, row-major, top-left origin.
-///
-/// RGB is sRGB-encoded on write and alpha is linear: the buffer stores exactly
-/// the bytes a hardware sRGB target would expose on readback.
+/// Tightly packed RGBA8 color attachment,
 pub struct ColorBuffer {
     priv width: u32,
     priv height: u32,
     priv pixels: Vec<u8>,
 }
 
-/// Tightly packed f32 depth attachment in [0, 1] (ZO), row-major, top-left
-/// origin. Cleared to 1.0.
+/// Tightly packed f32 depth attachment in [0,
 pub struct DepthBuffer {
     priv width: u32,
     priv height: u32,
     priv values: Vec<f32>,
 }
 
-/// CPU render target: color and depth share width and height.
+/// CPU render target: color and depth...
 pub struct Framebuffer {
     priv color: ColorBuffer,
     priv depth: DepthBuffer,
 }
 
-/// Allocates a zeroed color buffer, or fails with `InvalidTarget`.
+/// Allocates a zeroed color buffer,
 pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -57,14 +53,10 @@ pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
 /// The pixels, row-major, tightly packed.
 pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
-/// Mutable view of the pixels, for a resolve pass that writes every byte once.
+/// Mutable view of the pixels,
 pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
-/// Fills the whole plane with a linear RGBA color, encoded on write.
-///
-/// `std.slice.fill` fills one element value, so a four-byte RGBA pattern is
-/// splatted 32 bytes at a time with a bitwise SIMD store and finished with a
-/// scalar tail; the resulting bytes are identical to a per-pixel fill.
+/// Fills the whole plane with a linear...
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     let px = encode_rgba8(rgba)
     let n = c.pixels.len()
@@ -88,7 +80,7 @@ pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     }
 }
 
-/// Allocates a depth buffer cleared to 1.0, or fails with `InvalidTarget`.
+/// Allocates a depth buffer cleared to 1.0,
 pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -108,20 +100,19 @@ pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
     d.values.len() * DEPTH_BYTES
 }
 
-/// The depth samples, row-major, tightly packed.
+/// The depth samples,
 pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
 
-/// Mutable view of the depth samples, for a resolve pass that writes every
-/// sample once.
+/// Mutable view of the depth samples,
 pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32] { d.values.view_of_mut() }
 
-/// Fills the whole plane with `value`, which must be in [0, 1].
+/// Fills the whole plane with `value`,
 pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
     requires value >= 0.0f32 && value <= 1.0f32 {
     std.slice.fill(mut d.values.view_of_mut(), value)
 }
 
-/// Allocates a color+depth target, or fails with `InvalidTarget`.
+/// Allocates a color+depth target,
 pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.render.RenderError } {
     if !extent_ok(width, height) {
         fail .InvalidTarget { width, height, samples: 1u32 }
@@ -132,11 +123,7 @@ pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.r
     }
 }
 
-/// Allocates the framebuffer described by `t`.
-///
-/// Fails with `InvalidTarget` when the descriptor is not valid and with
-/// `UnsupportedTarget` for any target id other than `DEFAULT_TARGET`: M3 has a
-/// single attachment set.
+/// Allocates the framebuffer described by...
 pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget)
     -> Framebuffer fails { blood3d.render.RenderError } {
     if !t.is_valid() {
@@ -154,38 +141,34 @@ pub fn Framebuffer.width(f: Framebuffer) -> u32 { f.color.width }
 /// Height in pixels.
 pub fn Framebuffer.height(f: Framebuffer) -> u32 { f.color.height }
 
-/// Pixel bytes only: `w*h*4` (color) + `w*h*4` (depth).
+/// Pixel bytes only: `w*h*4` (color) +...
 pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64 {
     f.color.bytes() + f.depth.bytes()
 }
 
-/// `std.mem.size_of<Framebuffer>()`: the constant overhead of the struct itself.
+/// `std.mem.size_of<Framebuffer>()`: the...
 pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
 
 /// The color plane, row-major RGBA8.
 pub fn Framebuffer.pixels(f: Framebuffer) -> [u8] { f.color.pixels.view_of() }
 
-/// Mutable view of the color plane, for a resolve pass.
+/// Mutable view of the color plane,
 pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8] { f.color.pixels_mut() }
 
 /// The depth plane, row-major f32.
 pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32] { f.depth.values.view_of() }
 
-/// Mutable view of the depth plane, for a resolve pass.
+/// Mutable view of the depth plane,
 pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32] { f.depth.values_mut() }
 
-/// Clears both planes: the color is linear RGBA and `depth` must be in [0, 1].
+/// Clears both planes: the color is...
 pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
     requires depth >= 0.0f32 && depth <= 1.0f32 {
     f.color.clear(rgba)
     f.depth.clear(depth)
 }
 
-/// Copies a validated rect, row by row, tightly packed. Returns bytes written.
-///
-/// Precondition: `rect` fits in `f` and `dst.len() >= rect.byte_count()`. The
-/// `Renderer` validates both before calling, so a bad rect is a caller bug and
-/// not a silent clamp.
+/// Copies a validated rect,
 pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mut dst: [u8]) -> u64 {
     let row_bytes = rect.width.to_u64() * RGBA_BYTES
     let src = f.color.pixels.view_of()
@@ -196,4 +179,112 @@ pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mu
         at += row_bytes
     }
     at
+}
+
+/// Linear HDR framebuffer driven by a v2...
+pub struct HdrFramebuffer {
+    priv width: u32,
+    priv height: u32,
+    priv format: blood3d.render.TargetFormat,
+    priv color: Vec<f32>,
+    priv depth: Vec<f32>,
+    priv velocity: Vec<f32>,
+}
+
+/// Allocates an `HdrFramebuffer` for `t`,
+pub fn HdrFramebuffer.from_frame_target(t: blood3d.render.FrameTarget)
+    -> HdrFramebuffer fails { blood3d.render.RenderError } {
+    if !t.validate() {
+        fail blood3d.render.RenderError.InvalidTarget { width: t.width, height: t.height, samples: 1u32 }
+    }
+    if t.format != blood3d.render.TargetFormat.Rgba8
+        && t.format != blood3d.render.TargetFormat.Rgba16Float
+        && t.format != blood3d.render.TargetFormat.R32Float {
+        fail blood3d.render.RenderError.InvalidTarget { width: t.width, height: t.height, samples: 1u32 }
+    }
+    let n = t.width.to_u64() * t.height.to_u64()
+    let depth = if t.depth { Vec.filled(n, 1.0f32) } else { Vec.new<f32>() }
+    let velocity = if t.velocity { Vec.filled(n * 2u64, 0.0f32) } else { Vec.new<f32>() }
+    HdrFramebuffer {
+        width: t.width,
+        height: t.height,
+        format: t.format,
+        color: Vec.filled(n * 4u64, 0.0f32),
+        depth,
+        velocity,
+    }
+}
+
+/// Width in pixels.
+pub fn HdrFramebuffer.width(f: HdrFramebuffer) -> u32 { f.width }
+
+/// Height in pixels.
+pub fn HdrFramebuffer.height(f: HdrFramebuffer) -> u32 { f.height }
+
+/// Primary color attachment format from...
+pub fn HdrFramebuffer.format(f: HdrFramebuffer) -> blood3d.render.TargetFormat { f.format }
+
+/// Row-major linear RGBA f32 values...
+pub fn HdrFramebuffer.color_data(f: HdrFramebuffer) -> [f32] { f.color.view_of() }
+
+/// Mutable view of the linear RGBA f32...
+pub fn HdrFramebuffer.color_data_mut(mut f: HdrFramebuffer) -> [f32] { f.color.view_of_mut() }
+
+/// Linear ZO depth values,
+pub fn HdrFramebuffer.depth_data(f: HdrFramebuffer) -> [f32] { f.depth.view_of() }
+
+/// Mutable view of the depth plane.
+pub fn HdrFramebuffer.depth_data_mut(mut f: HdrFramebuffer) -> [f32] { f.depth.view_of_mut() }
+
+/// Interleaved `(vx,
+pub fn HdrFramebuffer.velocity_data(f: HdrFramebuffer) -> [f32] { f.velocity.view_of() }
+
+/// Mutable view of the velocity plane.
+pub fn HdrFramebuffer.velocity_data_mut(mut f: HdrFramebuffer) -> [f32] { f.velocity.view_of_mut() }
+
+/// Clears the color plane to linear...
+pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
+    requires depth >= 0.0f32 && depth <= 1.0f32 {
+    let i = 0u64
+    while i < f.color.len() {
+        f.color[i] = rgba[i % 4u64]
+        i += 1u64
+    }
+    if f.depth.len() > 0u64 { std.slice.fill(mut f.depth.view_of_mut(), depth) }
+}
+
+/// Writes linear RGBA `c` at `(x,
+pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4]) {
+    if x >= f.width || y >= f.height { return }
+    let at = (y.to_u64() * f.width.to_u64() + x.to_u64()) * 4u64
+    f.color[at] = c[0u64]
+    f.color[at + 1u64] = c[1u64]
+    f.color[at + 2u64] = c[2u64]
+    f.color[at + 3u64] = c[3u64]
+}
+
+/// Reads linear RGBA at `(x,
+pub fn HdrFramebuffer.get_clamped(f: HdrFramebuffer, x: i32, y: i32) -> [f32; 4] {
+    if f.width == 0u32 || f.height == 0u32 { return [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
+    let cx = if x < 0i32 { 0u32 } else if x >= f.width.to_i32() { f.width - 1u32 } else { x.to_u32() }
+    let cy = if y < 0i32 { 0u32 } else if y >= f.height.to_i32() { f.height - 1u32 } else { y.to_u32() }
+    let at = (cy.to_u64() * f.width.to_u64() + cx.to_u64()) * 4u64
+    [f.color[at], f.color[at + 1u64], f.color[at + 2u64], f.color[at + 3u64]]
+}
+
+/// Encodes a validated `rect` of the...
+pub fn HdrFramebuffer.read_pixels_srgb8(f: HdrFramebuffer, rect: blood3d.render.ReadRect) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(rect.byte_count())
+    let y = 0u64
+    while y < rect.height.to_u64() {
+        let x = 0u64
+        while x < rect.width.to_u64() {
+            let at = ((rect.y.to_u64() + y) * f.width.to_u64() + rect.x.to_u64() + x) * 4u64
+            let px = encode_rgba8([f.color[at], f.color[at + 1u64], f.color[at + 2u64], f.color[at + 3u64]])
+            out.push(px[0u64]); out.push(px[1u64]); out.push(px[2u64]); out.push(px[3u64])
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
 }

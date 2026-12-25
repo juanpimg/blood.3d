@@ -474,6 +474,65 @@ needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     out
 }
 
+/// Windowed equivalent of `read_colors`, with identical validation and errors.
+fn read_colors_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
+                  accessor: u32) -> Vec<f32>
+needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
+    let s = blood3d.loaders.gltf.span_of_len(raw, accessor, w.len)?
+    let comp = blood3d.loaders.gltf.component_count_of_type(raw.accessors[accessor].r#type ?? "VEC3")
+    if comp != 3u32 && comp != 4u32 {
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent {
+            component_type: raw.accessors[accessor].componentType
+        }
+    }
+    if s.component == 5126u32 {
+        let vals = read_floats_fd(fd, mut w, raw, accessor, comp)?
+        let count = vals.len() / comp.to_u64()
+        let out = Vec.with_capacity<f32>(blood3d.loaders.gltf.saturating_mul(count, 4u64))
+        let i = 0u64
+        while i < count {
+            let b = i * comp.to_u64()
+            out.push(vals[b]); out.push(vals[b + 1u64]); out.push(vals[b + 2u64])
+            out.push(if comp == 4u32 { vals[b + 3u64] } else { 1.0f32 })
+            i += 1u64
+        }
+        return out
+    }
+    if s.component != 5121u32 && s.component != 5123u32 {
+        fail blood3d.loaders.gltf.GltfError.UnsupportedComponent { component_type: s.component }
+    }
+    let elem = if s.component == 5121u32 { 1u64 } else { 2u64 }
+    let width = elem * comp.to_u64()
+    let step = if s.stride == 0u64 { width } else { s.stride }
+    blood3d.loaders.gltf.check_stride(accessor, s.stride, width)?
+    blood3d.loaders.gltf.check_span_fit(accessor, s, width, step)?
+    let denom = if s.component == 5121u32 { 255.0f32 } else { 65535.0f32 }
+    let out = Vec.with_capacity<f32>(blood3d.loaders.gltf.saturating_mul(s.count, 4u64))
+    let i = 0u64
+    while i < s.count {
+        let at = s.start + i * step
+        win_load(fd, mut w, at, width)?
+        let rel = at - w.start
+        let bytes = w.bytes.view_of()
+        let lane = 0u64
+        while lane < 3u64 {
+            out.push(if s.component == 5121u32 {
+                bytes[rel + lane].to_f32()
+            } else {
+                blood3d.loaders.gltf.u16_at(bytes, rel + lane * 2u64).to_f32()
+            } / denom)
+            lane += 1u64
+        }
+        let a = if comp == 4u32 {
+            if s.component == 5121u32 { bytes[rel + 3u64].to_f32() }
+            else { blood3d.loaders.gltf.u16_at(bytes, rel + 6u64).to_f32() }
+        } else { denom }
+        out.push(a / denom)
+        i += 1u64
+    }
+    out
+}
+
 /// Copies the still-encoded bytes of one image through the window.
 fn read_image_fd(fd: std.os.Fd, mut w: Win, raw: blood3d.loaders.gltf.RawDoc,
                  img: blood3d.loaders.gltf.RawImage) -> blood3d.loaders.gltf.ImageBytes
@@ -483,9 +542,12 @@ needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
         "image/png" => 0u32
         _ => 2u32
     }
-    // Same strict rule as `read_image`: a missing `bufferView` (external `uri`)
-    // must fail with a typed error, not produce an empty `ImageBytes`.
-    let v = img.bufferView ?? fail blood3d.loaders.gltf.GltfError.MissingField { field: 36u32 }
+    // Same strict rule as `read_image`: a missing `bufferView` must be an
+    // embedded `data:` URI handled by the shared decoder, never empty bytes.
+    let v = match img.bufferView {
+        .Some(view) => view
+        .None => return blood3d.loaders.gltf.decode_image_uri(img)?
+    }
     if v.to_u64() >= raw.bufferViews.len() {
         fail blood3d.loaders.gltf.GltfError.AccessorOutOfRange {
             accessor: v, wanted: blood3d.loaders.gltf.saturating_add(v.to_u64(), 1u64),
@@ -527,8 +589,17 @@ needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
     let normals: Vec<f32> = if prim.attributes.NORMAL is .Some(na) {
         read_floats_fd(fd, mut w, raw, na, 3u32)?
     } else { Vec.new() }
+    let tangents: Vec<f32> = if prim.attributes.TANGENT is .Some(ta) {
+        read_floats_fd(fd, mut w, raw, ta, 4u32)?
+    } else { Vec.new() }
     let uvs: Vec<f32> = if prim.attributes.TEXCOORD_0 is .Some(ua) {
         read_floats_fd(fd, mut w, raw, ua, 2u32)?
+    } else { Vec.new() }
+    let uvs1: Vec<f32> = if prim.attributes.TEXCOORD_1 is .Some(ua) {
+        read_floats_fd(fd, mut w, raw, ua, 2u32)?
+    } else { Vec.new() }
+    let colors: Vec<f32> = if prim.attributes.COLOR_0 is .Some(ca) {
+        read_colors_fd(fd, mut w, raw, ca)?
     } else { Vec.new() }
     let indices = if prim.indices is .Some(a) {
         let v = read_indices_fd(fd, mut w, raw, a)?
@@ -569,7 +640,8 @@ needs { std.sys.Fs } fails { blood3d.loaders.gltf.GltfError } {
         }
     }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
-    blood3d.loaders.gltf.Primitive { positions, normals, uvs, indices, material, joints, weights, morph_targets }
+    blood3d.loaders.gltf.Primitive { positions, normals, tangents, uvs, uvs1, colors,
+        indices, material, joints, weights, morph_targets }
 }
 
 /// Decodes one skin through the window.
@@ -758,6 +830,7 @@ pub fn decode_file(path: str) -> blood3d.loaders.gltf.Gltf needs { std.sys.Fs } 
             }
         }
         blood3d.loaders.gltf.decode_nodes(raw, mut g)?
+        g.raw = move raw
         std.sys.Fs.close_quiet(move fd)
         g
     } catch { e => {

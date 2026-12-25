@@ -1,0 +1,79 @@
+namespace blood3d.scene
+
+/// Projection parameters carried by an imported camera node.
+@derive(Copy, Eq)
+pub enum ImportCameraSpec {
+    /// Perspective projection.
+    Perspective(Perspective)
+    /// Orthographic projection.
+    Orthographic(Orthographic)
+}
+
+/// One node entry to instantiate into a `Scene` (contract C5).
+@derive(Eq)
+pub struct ImportNodeDesc {
+    /// Index of the parent entry in the same slice, `-1` for a root.
+    pub parent: i32
+    /// Node name interned into the scene.
+    pub name: str
+    /// Local translation, rotation and scale.
+    pub local: Trs
+    /// Initial visibility.
+    pub visible: bool
+    /// True when this entry creates a mesh payload; false creates a group.
+    pub is_mesh: bool
+    /// Geometry id attached to a mesh node (`GEOMETRY_ID_NONE` for a group).
+    pub geometry: blood3d.geometry.GeometryId
+    /// Material id attached to a mesh node (`MATERIAL_ID_NONE` when none).
+    pub material: blood3d.material.MaterialId
+    /// Camera projection; takes precedence over mesh and group.
+    pub camera: Option<ImportCameraSpec>
+    /// Punctual light; takes precedence over mesh and group.
+    pub light: Option<Light>
+}
+
+/// Node and optional mesh-store handles returned by `instance_in_scene`.
+@derive(Copy, Eq)
+pub struct InstanceHandle {
+    /// Created scene node id.
+    pub node: NodeId
+    /// Created mesh payload id, or `MESH_NONE` for a non-mesh node.
+    pub mesh: MeshId
+}
+
+/// Instantiates `nodes` in order,
+pub fn instance_in_scene(mut s: Scene, nodes: [ImportNodeDesc], mut out: Vec<InstanceHandle>)
+    -> u64 fails { SceneError } {
+    let i = 0u64
+    while i < nodes.len() {
+        let parent = if nodes[i].parent < 0i32 { s.root() } else {
+            let at = nodes[i].parent.to_u64()
+            if at >= out.len() { fail .ParentNotFound { id: NODE_NONE } }
+            out[at].node
+        }
+        let desc = NodeDesc { local: nodes[i].local, visible: nodes[i].visible }
+        let mid = MESH_NONE
+        let id = if nodes[i].camera is .Some(spec) {
+            let cam = match spec {
+                .Perspective(p) => try { Camera.perspective(p)? }
+                    catch { _ => fail .DegenerateTransform { node: NODE_NONE } }
+                .Orthographic(o) => try { Camera.orthographic(o)? }
+                    catch { _ => fail .DegenerateTransform { node: NODE_NONE } }
+            }
+            Scene.add_camera(mut s, parent, nodes[i].name, desc, move cam)?
+        } else if nodes[i].light is .Some(light) {
+            Scene.add_light(mut s, parent, nodes[i].name, desc, move light)?
+        } else if nodes[i].is_mesh {
+            let nid = Scene.add_mesh(mut s, parent, nodes[i].name, desc)?
+            if s.node(nid) is .Some(nd) {
+                if nd.payload() is .Mesh(found) { mid = found }
+            }
+            nid
+        } else {
+            Scene.add_group(mut s, parent, nodes[i].name, desc)?
+        }
+        out.push(InstanceHandle { node: id, mesh: mid })
+        i += 1u64
+    }
+    out.len()
+}

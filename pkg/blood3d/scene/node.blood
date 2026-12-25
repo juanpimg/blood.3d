@@ -3,11 +3,7 @@ namespace blood3d.scene
 /// The empty interned name: `StrId` with the reserved index and owner 0.
 pub const STR_NONE: blood3d.core.StrId = blood3d.core.StrId { index: std.u32.MAX, owner: 0u32 }
 
-/// Local transform of a node: translation, rotation (quaternion) and scale.
-///
-/// It is stored as-is in `Node` (`@repr(C)`, 40 bytes: `Vec3` 12 + `Quat` 16 +
-/// `Vec3` 12, no padding). `Trs.to_mat4` composes `T * R * S`, the same
-/// column-major TRS composition convention.
+/// Local transform of a node: translation,
 @repr(C)
 @derive(Copy, Eq)
 pub struct Trs {
@@ -19,8 +15,7 @@ pub struct Trs {
     pub scale: math.Vec3,
 }
 
-/// `Show` cannot be derived: `math.Vec3`/`math.Quat` have no `Show` impl in
-/// 0.0.19, so the components are formatted here.
+/// `Show` cannot be derived: `math.Vec3`/`math.Quat` have...
 impl std.Show for Trs {
     fn show(t: Trs, mut out: str) {
         out.push("Trs(t=(${t.translation.x}, ${t.translation.y}, ${t.translation.z})")
@@ -44,11 +39,7 @@ pub fn Trs.from_translation(t: math.Vec3) -> Trs {
     Trs { translation: t, rotation: math.Quat.IDENTITY, scale: math.Vec3.ONE }
 }
 
-/// What a node represents: a pure transform, a group, or the typed id of an
-/// entry in one of the scene stores.
-///
-/// These five variants are final for the M1 `Node` layout: a sixth one reopens
-/// it and needs a written decision.
+/// What a node represents: a pure transform,
 @derive(Copy, Eq, Show)
 pub enum Payload {
     /// A pure transform node.
@@ -71,13 +62,7 @@ pub fn Payload.is_none(p: Payload) -> bool {
     }
 }
 
-/// Bitmask of the per-node boolean state (visibility and dirty marks).
-///
-/// It is a pure mask: `with`/`without` return a new value and `has` tests one
-/// flag. `NODE_VISIBLE` is not inherited (a future culling pass checks
-/// ancestors), `NODE_DIRTY_LOCAL` marks an unapplied local TRS and
-/// `NODE_DIRTY_WORLD` marks a descendant whose world must be recomputed
-/// because an ancestor changed.
+/// Bitmask of the per-node boolean state (visibility and...
 @derive(Copy, Eq, Show)
 pub struct NodeFlags { bits: u32 }
 
@@ -106,8 +91,7 @@ pub fn NodeFlags.without(f: NodeFlags, flag: NodeFlags) -> NodeFlags {
     NodeFlags { bits: f.bits & (flag.bits ^ std.u32.MAX) }
 }
 
-/// 32-channel layer mask: channel 0 is enabled by
-/// default and `test` is a non-empty intersection.
+/// 32-channel layer mask: channel 0 is enabled by default
 @derive(Copy, Eq, Show)
 pub struct Layers { bits: u32 }
 
@@ -149,8 +133,7 @@ pub fn Layers.test(l: Layers, other: Layers) -> bool { (l.bits & other.bits) != 
 /// True when no channel is enabled.
 pub fn Layers.is_empty(l: Layers) -> bool { l.bits == 0u32 }
 
-/// Data of node creation: local transform, layers, render order and
-/// visibility. It carries no payload and no name; those are set by the owner.
+/// Data of node creation: local transform,
 @derive(Copy, Eq, Show)
 pub struct NodeDesc {
     /// Local transform.
@@ -163,14 +146,7 @@ pub struct NodeDesc {
     pub visible: bool = true,
 }
 
-/// One node of the scene graph: intrusive sibling links, cached depth, local
-/// and world transforms, payload, layers, flags and render order.
-///
-/// Layout v1 (`@repr(C)`, 180 bytes, table in `docs/layouts.md`): 8-byte fields
-/// first (`parent`, `first_child`, `last_child`, `next_sibling`,
-/// `prev_sibling`, `name`), then `Payload` (12), `Trs` (40), `math.Mat4` (64),
-/// `Layers` (4), `NodeFlags` (4), `depth` (4), `render_order` (2) and 2 bytes
-/// of tail padding. The order is part of the frozen layout.
+/// One node of the scene graph: intrusive sibling links,
 @repr(C)
 pub struct Node {
     parent: NodeId,

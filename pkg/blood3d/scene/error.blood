@@ -1,7 +1,6 @@
 namespace blood3d.scene
 
-/// Typed error of the scene graph and the scene: a stable variant per cause,
-/// each mapped to one `B3D-XXXX` code.
+/// Typed error of the scene graph and the scene: a stable...
 @derive(Copy, Eq, Show)
 pub enum SceneError {
     /// The `NodeId` does not resolve (free slot or old generation).
@@ -27,8 +26,7 @@ pub fn SceneError.b3d_id(e: SceneError) -> str {
     }
 }
 
-/// Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
-/// `out`, allocating nothing beyond what the caller's `Bytes` already owns.
+/// Writes `B3D-000N: <cause> (<field>=<value> ...) ·...
 pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes) {
     out.push_str(e.b3d_id())
     out.push_str(": ")

@@ -116,3 +116,37 @@ test "light: a reused light slot never leaks its shadow" {
     let _ = lights.close()
     assert shadows.close() == 1u64
 }
+
+test "l3: scene point attenuation is inverse square with a smooth range window" {
+    assert std.f32.abs(point_attenuation(1.0, 0.0) - 1.0) < 1.0e-6
+    assert std.f32.abs(point_attenuation(2.0, 0.0) - 0.25) < 1.0e-6
+    assert point_attenuation(2.0, 2.0) == 0.0
+    assert point_attenuation(-1.0, 0.0) == 0.0
+    assert point_attenuation(0.0, 0.0) == 10000.0 // clamped at 0.01 m
+    let a = point_attenuation(1.0, 3.0)
+    assert a > 0.0 && a < 1.0
+}
+
+test "l3: scene spot penumbra and hemisphere weight match analytic endpoints" {
+    let ci = mathdet.cos(0.3f32)
+    let co = mathdet.cos(0.6f32)
+    assert spot_penumbra(1.0f32, 0.3f32, 0.6f32) == 1.0f32
+    assert spot_penumbra(co, 0.3f32, 0.6f32) == 0.0f32
+    assert std.f32.abs(spot_penumbra((ci + co) * 0.5f32, 0.3f32, 0.6f32) - 0.5f32) < 1.0e-5f32
+    assert spot_penumbra(-1.0f32, 0.3f32, 0.6f32) == 0.0f32
+    assert hemisphere_weight(1.0f32) == 1.0f32
+    assert hemisphere_weight(0.0f32) == 0.5f32
+    assert hemisphere_weight(-1.0f32) == 0.0f32
+}
+
+test "l3: linear radiance and influence radius respect light kinds" {
+    let white = blood3d.material.Color.linear(0.5f32, 0.25f32, 1.0f32)
+    let point = Light.point(white, 4.0f32, 12.0f32)?
+    assert point.linear_radiance() == [2.0f32, 1.0f32, 4.0f32]
+    assert point.influence_radius() == 12.0f32
+    let sun = Light.directional(white, 2.0f32)?
+    assert sun.influence_radius() == 0.0f32
+    let amb = Light.ambient(white, 3.0f32)?
+    assert amb.influence_radius() == 0.0f32
+    assert amb.linear_radiance() == [1.5f32, 0.75f32, 3.0f32]
+}

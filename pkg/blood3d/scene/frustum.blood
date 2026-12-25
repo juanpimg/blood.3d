@@ -20,30 +20,19 @@ pub enum FrustumPlane {
     Far
 }
 
-/// Six planes with their normals pointing inwards: a point is inside when its
-/// signed distance to every plane is `>= 0`.
+/// Six planes with their normals pointing inwards: a point
 @repr(C)
 @derive(Copy, Eq)
 pub struct Frustum {
     planes: [blood3d.geometry.Plane; 6]
 }
 
-/// Extracts the six planes from a `view_projection` matrix that uses the default
-/// `DepthRange.ZeroToOne` convention (D-07), with `vp = proj * view`.
+/// Extracts the six planes from a `view_projection` matrix
 pub fn Frustum.from_view_projection(vp: math.Mat4) -> Frustum {
     from_view_projection_range(vp, DepthRange.ZeroToOne)
 }
 
-/// Extracts the six planes from a `view_projection` matrix, column-major, with
-/// `vp = proj * view`, in the depth convention `range`.
-///
-/// The convention cannot be recovered from the matrix alone (both variants have
-/// the same shape), so it is an explicit argument; `Camera.frustum` passes the
-/// camera's own. Rows of the matrix are
-/// `row i = (x_axis[i], y_axis[i], z_axis[i], w_axis[i])`. The clipping
-/// inequalities are `-w <= x <= w`, `-w <= y <= w` and, by convention,
-/// `0 <= z <= w` (`ZeroToOne`) or `-w <= z <= w` (`NegativeOneToOne`). Every plane
-/// is normalized and oriented inwards.
+/// Extracts the six planes from a `view_projection` matrix,
 pub fn from_view_projection_range(vp: math.Mat4, range: DepthRange) -> Frustum {
     let row0 = math.Vec4.new(vp.x_axis.x, vp.y_axis.x, vp.z_axis.x, vp.w_axis.x)
     let row1 = math.Vec4.new(vp.x_axis.y, vp.y_axis.y, vp.z_axis.y, vp.w_axis.y)
@@ -66,10 +55,7 @@ pub fn from_view_projection_range(vp: math.Mat4, range: DepthRange) -> Frustum {
     Frustum { planes }
 }
 
-/// Normalized plane of the `Vec4` equation `v.x * x + v.y * y + v.z * z + v.w = 0`,
-/// oriented so that the inside half-space is positive. A degenerate `v` yields the
-/// always-inside plane at `slot`, so a broken matrix never rejects geometry
-/// silently.
+/// Normalized plane of the `Vec4` equation `v.x * x + v.y *...
 fn plane_from(v: math.Vec4, slot: u64) -> blood3d.geometry.Plane {
     let _ = slot
     let n = math.Vec3.new(v.x, v.y, v.z)
@@ -108,8 +94,7 @@ pub fn Frustum.contains_point(f: Frustum, p: math.Vec3) -> bool {
     true
 }
 
-/// True when any part of `b` may be inside the frustum. The test is conservative:
-/// it only rejects a box that is entirely outside one plane.
+/// True when any part of `b` may be inside the frustum.
 pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool {
     if b.is_empty() || !b.is_finite() { return false }
     let i = 0u64
@@ -127,8 +112,7 @@ pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool {
     true
 }
 
-/// True when any part of `s` may be inside the frustum (same conservative test as
-/// `intersects_aabb`).
+/// True when any part of `s` may be inside the frustum
 pub fn Frustum.intersects_sphere(f: Frustum, s: blood3d.geometry.Sphere) -> bool {
     let i = 0u64
     while i < FRUSTUM_PLANE_COUNT {

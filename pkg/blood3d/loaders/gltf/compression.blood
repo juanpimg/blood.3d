@@ -144,3 +144,42 @@ pub fn resolve_material_variant(entries: [MaterialVariantEntry],
 pub fn require_draco_bindings(linked: bool) fails { GltfCompError } {
     if !linked { fail GltfCompError.DracoNotLinked }
 }
+
+/// True when `name` appears in the document's `extensionsUsed`.
+fn declared(raw: view RawDoc, name: str) -> bool {
+    if raw.extensionsUsed is .Some(used) {
+        for item in used { if item == name { return true } }
+    }
+    false
+}
+
+/// Diagnostics for compressed geometry in `raw` whose codec is not linked.
+///
+/// Draco primitives need `bindings.draco` (`B3D-0063`) and meshopt buffer
+/// views need an external meshopt decoder (`B3D-0064`). No decoding is
+/// invented here; the scene importer uses these strings to report non-fatal
+/// diagnostics and skip compressed primitives without trapping.
+pub fn compression_diagnostics(raw: view RawDoc) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    let draco_prims = 0u64
+    for mesh in raw.meshes {
+        for prim in mesh.primitives {
+            if prim.extensions is .Some(e) && e.KHR_draco_mesh_compression is .Some(_) {
+                draco_prims += 1u64
+            }
+        }
+    }
+    let meshopt_views = 0u64
+    for view in raw.bufferViews {
+        if view.extensions is .Some(e) && e.EXT_meshopt_compression is .Some(_) {
+            meshopt_views += 1u64
+        }
+    }
+    if draco_prims > 0u64 || declared(raw, "KHR_draco_mesh_compression") {
+        out.push("B3D-0063: KHR_draco_mesh_compression needs bindings.draco")
+    }
+    if meshopt_views > 0u64 || declared(raw, "EXT_meshopt_compression") {
+        out.push("B3D-0064: EXT_meshopt_compression needs a meshopt codec")
+    }
+    out
+}

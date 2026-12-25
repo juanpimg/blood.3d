@@ -1,9 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Alpha test: true when a fragment with `alpha` survives `mode`.
-///
-/// `Opaque` and `Blend` never discard; `Mask` discards below `cutoff`
-/// (`alpha < cutoff`): fragments below the cutoff are discarded.
+/// Alpha test: true when a fragment with...
 pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool {
     match mode {
         .Mask => alpha >= cutoff
@@ -11,14 +8,7 @@ pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -
     }
 }
 
-/// Composites `src` (linear RGBA) over `dst` (linear RGBA) with `blend`.
-///
-/// Standard source-over equations, with the destination alpha kept at 1
-/// because the CPU target is a single opaque layer:
-/// `None` replaces, `Normal` is `src + dst * (1 - a)`, `Premultiplied` is
-/// `src.rgb + dst * (1 - a)` with `src` assumed already multiplied,
-/// `Additive` is `src.rgb * a + dst`, `Subtractive` is `dst * (1 - a)`, and
-/// `Multiply` is `src * dst`. The result is clamped to `[0, 1]`.
+/// Composites `src` (linear RGBA) over...
 pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4] {
     let a = clamp01(src[3])
     let rgb = match blend {
@@ -56,7 +46,7 @@ pub fn clamp01(x: f32) -> f32 {
     x
 }
 
-/// Decodes the RGBA8 pixel `at` of a `ColorBuffer` to linear RGBA.
+/// Decodes the RGBA8 pixel `at` of a...
 pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
     [
         srgb_decode_u8(bytes[at])
@@ -66,11 +56,7 @@ pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
     ]
 }
 
-/// Writes a linear RGBA color into byte `at` of `fb`'s color plane, blending it
-/// with the color already there when `blend` is not `None`.
-///
-/// An opaque write skips the decode of the destination entirely: that is the
-/// hot path of the opaque pass.
+/// Writes a linear RGBA color into byte...
 pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend) {
     if blend == blood3d.material.Blend.None {
         let out = encode_rgba8(color)

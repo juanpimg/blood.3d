@@ -1,11 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Standard sRGB transfer function, linear to encoded, clamped to [0, 1].
-///
-/// This is the one shared encoder M8 and M9 reuse: the rasterizer stores
-/// `ColorBuffer` bytes already encoded, so a hardware sRGB target and this
-/// function never disagree by more than the 8-bit rounding. `mathdet.pow`
-/// keeps it deterministic.
+/// Standard sRGB transfer function,
 pub fn srgb_encode(x: f32) -> f32 {
     let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
     if v <= 0.0031308f32 {
@@ -15,10 +10,7 @@ pub fn srgb_encode(x: f32) -> f32 {
     }
 }
 
-/// Standard sRGB transfer function, encoded to linear, clamped to [0, 1].
-///
-/// Used by the tests and by M8 when a readback is compared against a linear
-/// target; the rasterizer never decodes an arbitrary f32 in its hot path.
+/// Standard sRGB transfer function,
 pub fn srgb_decode(x: f32) -> f32 {
     let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
     if v <= 0.04045f32 {
@@ -28,11 +20,7 @@ pub fn srgb_decode(x: f32) -> f32 {
     }
 }
 
-/// Exact f32 bit patterns of `srgb_decode(b.to_f32() / 255.0f32)` for every
-/// 8-bit code `b` in `0..=255`. Entries `0..=10` come from `v / 12.92f32`,
-/// entries `11..=255` from `mathdet.pow((v + 0.055f32) / 1.055f32, 2.4f32)`,
-/// with the f32 rounding of the toolchain, so lookup is bit-exact against the
-/// formula and needs no division or `mathdet.pow` per decoded texel.
+/// Exact f32 bit patterns of...
 pub const SRGB_DECODE_BITS: [u32; 256] = [
     0x00000000u32, 0x399F22B4u32, 0x3A1F22B4u32, 0x3A6EB40Eu32, 0x3A9F22B4u32, 0x3AC6EB61u32, 0x3AEEB40Eu32, 0x3B0B3E5Du32,
     0x3B1F22B4u32, 0x3B33070Bu32, 0x3B46EB61u32, 0x3B5B518Du32, 0x3B70F18Du32, 0x3B83E1C6u32, 0x3B8FE616u32, 0x3B9C87FDu32,
@@ -68,34 +56,49 @@ pub const SRGB_DECODE_BITS: [u32; 256] = [
     0x3F704DB8u32, 0x3F7282AFu32, 0x3F74BAAEu32, 0x3F76F5AEu32, 0x3F7933B9u32, 0x3F7B74C6u32, 0x3F7DB8E0u32, 0x3F800000u32,
 ]
 
-/// Exact linear value of the 8-bit sRGB code `b`, bit-identical to
-/// `srgb_decode(b.to_f32() / 255.0f32)`.
+/// Exact linear value of the 8-bit sRGB...
 pub fn srgb_decode_u8(b: u8) -> f32 {
     std.f32.from_bits(SRGB_DECODE_BITS[b.to_u64()])
 }
 
-/// Rounds `x` in [0, 1] to the nearest 8-bit code, half up.
+/// Rounds `x` in [0,
 pub fn linear_u8(x: f32) -> u8 {
     let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
     (std.f32.floor(v * 255.0f32 + 0.5f32)).to_u8()
 }
 
-/// Encodes a linear channel to its sRGB 8-bit code, half up.
+/// Encodes a linear channel to its sRGB...
 pub fn srgb_encode_u8(x: f32) -> u8 {
     let s = srgb_encode(x)
     let v = if s < 0.0f32 { 0.0f32 } else if s > 1.0f32 { 1.0f32 } else { s }
     (std.f32.floor(v * 255.0f32 + 0.5f32)).to_u8()
 }
 
-/// Encodes linear RGBA to the RGBA8 bytes of a `ColorBuffer`.
-///
-/// RGB goes through sRGB; alpha stays linear, because it is coverage and not a
-/// color channel.
+/// Encodes linear RGBA to the RGBA8 bytes...
 pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4] {
     [
         srgb_encode_u8(rgba[0]),
         srgb_encode_u8(rgba[1]),
         srgb_encode_u8(rgba[2]),
+        linear_u8(rgba[3]),
+    ]
+}
+
+/// Encodes a linear channel to its sRGB...
+pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8 {
+    let s = srgb_encode(x)
+    let v = if s < 0.0f32 { 0.0f32 } else if s > 1.0f32 { 1.0f32 } else { s }
+    let q = std.f32.floor(v * 255.0f32 + 0.5f32 + dither_code)
+    let c = if q < 0.0f32 { 0.0f32 } else if q > 255.0f32 { 255.0f32 } else { q }
+    c.to_u8()
+}
+
+/// Encodes linear RGBA to RGBA8 bytes with...
+pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4] {
+    [
+        srgb_encode_u8_dithered(rgba[0], dither_code),
+        srgb_encode_u8_dithered(rgba[1], dither_code),
+        srgb_encode_u8_dithered(rgba[2], dither_code),
         linear_u8(rgba[3]),
     ]
 }

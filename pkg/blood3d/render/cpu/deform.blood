@@ -1,10 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Applies morph target position deltas into `out_positions` without allocating.
-///
-/// `base_positions` is tightly packed XYZ (`vertex_count * 3`).
-/// `target_deltas` packs `target_count` consecutive buffers, each of length
-/// `vertex_count * 3`. `weights` supplies one weight per target.
+/// Applies morph target position deltas...
 pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
                              weights: [f32], mut out_positions: [f32]) {
     let n = base_positions.len()
@@ -31,11 +27,7 @@ pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
     }
 }
 
-/// Applies 4-bone linear blend skinning to one position and normal.
-///
-/// Out-of-range joint indices fall back to the identity matrix so malformed
-/// assets never trap or read out of bounds. Weights are normalized when their
-/// sum is positive and finite.
+/// Applies 4-bone linear blend skinning...
 pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
                    weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
     let wsum = weights[0u64] + weights[1u64] + weights[2u64] + weights[3u64]
@@ -76,10 +68,7 @@ pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
     (math.Vec3.new(px, py, pz), out_n)
 }
 
-/// Skins tightly packed XYZ position and normal buffers with 4-bone LBS.
-///
-/// Allocates zero bytes: callers supply `out_positions` and `out_normals` with
-/// at least `vertex_count * 3` elements.
+/// Skins tightly packed XYZ position and...
 pub fn skin_mesh(base_positions: [f32], base_normals: [f32],
                  joints: [u16], weights: [f32], palette: [math.Mat4],
                  mut out_positions: [f32], mut out_normals: [f32]) {

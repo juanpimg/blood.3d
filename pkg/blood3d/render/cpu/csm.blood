@@ -1,0 +1,348 @@
+namespace blood3d.render.cpu
+
+/// Hard ceiling on cascaded shadow map...
+pub const CSM_MAX_CASCADES: u32 = 4u32
+
+/// Fixed-size CSM configuration derived...
+@derive(Copy, Eq)
+pub struct CsmSetup {
+    /// Cascade far distances in metres.
+    pub splits: [f32; 4]
+    /// Number of active cascades, in `1..=4`.
+    pub count: u32
+    /// Camera near plane in metres.
+    pub near: f32
+    /// Camera far plane in metres.
+    pub far: f32
+/// Logarithmic/uniform split blend in `[0,
+    pub lambda: f32
+/// Unit direction from the scene toward...
+    pub light_dir: [f32; 3]
+    /// Edge size in texels of each cascade map.
+    pub map_size: u32
+}
+
+/// One stabilised shadow cascade:...
+@derive(Copy, Eq)
+pub struct CsmCascade {
+    /// Zero-based cascade index.
+    pub index: u32
+/// View-space near distance of this...
+    pub near: f32
+/// View-space far distance of this...
+    pub far: f32
+/// Unsapped bounding-sphere centre in...
+    pub center: [f32; 3]
+/// Texel-snapped light-space centre in...
+    pub snapped_center: [f32; 3]
+/// Snapped centre in light-space texels;
+    pub snap_texels: [f32; 2]
+/// World size of one shadow texel for...
+    pub texel_size: f32
+/// Half extent of the square light...
+    pub half_extent: f32
+/// Column-major orthographic light...
+    pub light_view_proj: [f32; 16]
+}
+
+/// Builds a `CsmSetup` from camera range,
+pub fn csm_setup(near: f32, far: f32, cascades: u32, lambda: f32,
+                 light_dir: [f32; 3], map_size: u32) -> CsmSetup {
+    let n = if std.f32.is_finite(near) && near > 0.0f32 { near } else { 0.1f32 }
+    let f = if std.f32.is_finite(far) && far > n { far } else { n * 1000.0f32 }
+    let count = cascades
+    if count == 0u32 { count = 1u32 } else if count > CSM_MAX_CASCADES { count = CSM_MAX_CASCADES }
+    let l = if lambda < 0.0f32 { 0.0f32 } else if lambda > 1.0f32 { 1.0f32 } else { lambda }
+    let res = if map_size < 16u32 { 16u32 } else { map_size }
+    let d = normalize3(light_dir)
+    let dir = if dot3(d, d) > 0.5f32 { d } else { [0.0f32, 1.0f32, 0.0f32] }
+    let computed = compute_csm_splits(n, f, count, l)
+    let splits = [f, f, f, f]
+    let i = 0u64
+    while i < count.to_u64() && i < computed.len() {
+        splits[i] = computed[i]
+        i += 1u64
+    }
+    splits[(count - 1u32).to_u64()] = f
+    CsmSetup { splits, count, near: n, far: f, lambda: l, light_dir: dir, map_size: res }
+}
+
+/// Builds a `CsmSetup` from the v2 shadow...
+pub fn csm_setup_from_settings(settings: blood3d.render.ShadowSettingsV2,
+                               near: f32, far: f32, light_dir: [f32; 3]) -> CsmSetup {
+    csm_setup(near, far, settings.cascades, 0.5f32, light_dir, settings.map_size)
+}
+
+/// View-space near distance of `cascade`...
+pub fn csm_split_start(s: CsmSetup, cascade: u32) -> f32 {
+    let c = if cascade < s.count { cascade } else { s.count - 1u32 }
+    if c == 0u32 { s.near } else { s.splits[(c - 1u32).to_u64()] }
+}
+
+/// View-space far distance of `cascade`...
+pub fn csm_split_end(s: CsmSetup, cascade: u32) -> f32 {
+    let c = if cascade < s.count { cascade } else { s.count - 1u32 }
+    s.splits[c.to_u64()]
+}
+
+/// Returns the cascade index in...
+pub fn csm_select_cascade(depth: f32, splits: [f32]) -> u32 {
+    if splits.len() <= 1u64 { return 0u32 }
+    let i = 0u64
+    while i < splits.len() {
+        if depth <= splits[i] { return i.to_u32() }
+        i += 1u64
+    }
+    (splits.len() - 1u64).to_u32()
+}
+
+/// Zero-allocation cascade selection from...
+@budget(max_heap_allocs: 0)
+pub fn csm_select_cascade_setup(depth: f32, s: CsmSetup) -> u32 {
+    let i = 0u32
+    while i + 1u32 < s.count {
+        if depth <= s.splits[i.to_u64()] { return i }
+        i += 1u32
+    }
+    s.count - 1u32
+}
+
+/// Smooth blend weight into cascade...
+pub fn csm_blend_weight(depth: f32, splits: [f32]) -> f32 {
+    if splits.len() <= 1u64 { return 0.0f32 }
+    let idx = csm_select_cascade(depth, splits).to_u64()
+    if idx + 1u64 >= splits.len() { return 0.0f32 }
+    let start = if idx == 0u64 { 0.0f32 } else { splits[idx - 1u64] }
+    let end = splits[idx]
+    let band = 0.1f32 * (end - start)
+    if band <= 0.0f32 { return 0.0f32 }
+    let t = clamp01((depth - (end - band)) / band)
+    t * t * (3.0f32 - 2.0f32 * t)
+}
+
+/// Zero-allocation blend weight from a...
+@budget(max_heap_allocs: 0)
+pub fn csm_blend_weight_setup(depth: f32, s: CsmSetup) -> f32 {
+    let idx = csm_select_cascade_setup(depth, s)
+    if idx + 1u32 >= s.count { return 0.0f32 }
+    let start = csm_split_start(s, idx)
+    let end = csm_split_end(s, idx)
+    let band = 0.1f32 * (end - start)
+    if band <= 0.0f32 { return 0.0f32 }
+    let t = clamp01((depth - (end - band)) / band)
+    t * t * (3.0f32 - 2.0f32 * t)
+}
+
+/// Cross product of two 3-vectors in the...
+priv fn csm_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1u64] * b[2u64] - a[2u64] * b[1u64],
+        a[2u64] * b[0u64] - a[0u64] * b[2u64],
+        a[0u64] * b[1u64] - a[1u64] * b[0u64],
+    ]
+}
+
+/// Unprojects NDC `(x,
+priv fn csm_unproject(inv: math.Mat4, x: f32, y: f32, z: f32) -> [f32; 3] {
+    let c = mul_vec4(inv, [x, y, z, 1.0f32])
+    if c[3u64] == 0.0f32 { return [0.0f32, 0.0f32, 0.0f32] }
+    let iw = 1.0f32 / c[3u64]
+    [c[0u64] * iw, c[1u64] * iw, c[2u64] * iw]
+}
+
+/// Quantises the frustum half extent...
+priv fn csm_quantize_half(raw: f32) -> f32 {
+    if !std.f32.is_finite(raw) || raw <= 0.0f32 { return 0.01f32 }
+    let step = raw * 0.0625f32
+    let q = std.f32.ceil(raw / step) * step
+    if q > 0.01f32 { q } else { 0.01f32 }
+}
+
+/// Deterministic orthographic light...
+pub fn csm_light_view_proj(light_dir: [f32; 3], center: [f32; 3],
+                           half_extent: f32, min_d: f32, max_d: f32) -> [f32; 16] {
+    let d = normalize3(light_dir)
+    let up = if std.f32.abs(d[1u64]) > 0.99f32 {
+        [0.0f32, 0.0f32, 1.0f32]
+    } else {
+        [0.0f32, 1.0f32, 0.0f32]
+    }
+    let eye = [
+        center[0u64] + d[0u64] * (max_d + half_extent + 1.0f32),
+        center[1u64] + d[1u64] * (max_d + half_extent + 1.0f32),
+        center[2u64] + d[2u64] * (max_d + half_extent + 1.0f32),
+    ]
+    let view = math.Mat4.look_at_rh(
+        math.Vec3.new(eye[0u64], eye[1u64], eye[2u64]),
+        math.Vec3.new(center[0u64], center[1u64], center[2u64]),
+        math.Vec3.new(up[0u64], up[1u64], up[2u64]))
+    let depth_span = (max_d - min_d) + 2.0f32 * half_extent + 1.0f32
+    let proj = math.Mat4.orthographic_rh_zo(
+        -half_extent, half_extent, -half_extent, half_extent, 1.0f32, depth_span)
+    shadow_mat4_columns(math.Mat4.mul(proj, view))
+}
+
+/// Computes stabilised light-space bounds...
+@budget(max_heap_allocs: 0)
+pub fn csm_bounds(s: CsmSetup, camera: SceneCamera, cascade: u32) -> CsmCascade {
+    let idx = if cascade < s.count { cascade } else { s.count - 1u32 }
+    let z0 = csm_split_start(s, idx)
+    let z1 = csm_split_end(s, idx)
+    let identity = CsmCascade {
+        index: idx
+        near: z0
+        far: z1
+        center: [0.0f32, 0.0f32, 0.0f32]
+        snapped_center: [0.0f32, 0.0f32, 0.0f32]
+        snap_texels: [0.0f32, 0.0f32]
+        texel_size: 0.01f32
+        half_extent: 0.01f32
+        light_view_proj: SHADOW_IDENTITY_MAT4
+    }
+    let inv = match math.Mat4.try_inverse(camera.view_proj) {
+        .Some(m) => m
+        .None => return identity
+    }
+    let ndc = [[-1.0f32, -1.0f32], [1.0f32, -1.0f32], [1.0f32, 1.0f32], [-1.0f32, 1.0f32]]
+    let near_c = csm_unproject(inv, 0.0f32, 0.0f32, 0.0f32)
+    let far_c = csm_unproject(inv, 0.0f32, 0.0f32, 1.0f32)
+    let forward = normalize3([far_c[0u64] - near_c[0u64],
+                              far_c[1u64] - near_c[1u64],
+                              far_c[2u64] - near_c[2u64]])
+    let fwd = if dot3(forward, forward) > 0.5f32 { forward } else { [0.0f32, 0.0f32, -1.0f32] }
+
+    let corners = [ [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 0.0f32],
+                    [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 0.0f32],
+                    [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 0.0f32],
+                    [0.0f32, 0.0f32, 0.0f32], [0.0f32, 0.0f32, 0.0f32] ]
+    let k = 0u64
+    while k < 4u64 {
+        let pn = csm_unproject(inv, ndc[k][0u64], ndc[k][1u64], 0.0f32)
+        let pf = csm_unproject(inv, ndc[k][0u64], ndc[k][1u64], 1.0f32)
+        let zn = dot3([pn[0u64] - camera.position[0u64],
+                       pn[1u64] - camera.position[1u64],
+                       pn[2u64] - camera.position[2u64]], fwd)
+        let zf = dot3([pf[0u64] - camera.position[0u64],
+                       pf[1u64] - camera.position[1u64],
+                       pf[2u64] - camera.position[2u64]], fwd)
+        let denom = zf - zn
+        let t0 = if std.f32.abs(denom) > 1.0e-6f32 { (z0 - zn) / denom } else { 0.0f32 }
+        let t1 = if std.f32.abs(denom) > 1.0e-6f32 { (z1 - zn) / denom } else { 1.0f32 }
+        corners[k] = [pn[0u64] + (pf[0u64] - pn[0u64]) * t0,
+                      pn[1u64] + (pf[1u64] - pn[1u64]) * t0,
+                      pn[2u64] + (pf[2u64] - pn[2u64]) * t0]
+        corners[k + 4u64] = [pn[0u64] + (pf[0u64] - pn[0u64]) * t1,
+                             pn[1u64] + (pf[1u64] - pn[1u64]) * t1,
+                             pn[2u64] + (pf[2u64] - pn[2u64]) * t1]
+        k += 1u64
+    }
+
+    let d = s.light_dir
+    let up_world = if std.f32.abs(d[1u64]) > 0.99f32 {
+        [0.0f32, 0.0f32, 1.0f32]
+    } else {
+        [0.0f32, 1.0f32, 0.0f32]
+    }
+    let right = normalize3(csm_cross3(scale3(d, -1.0f32), up_world))
+    let up = csm_cross3(right, scale3(d, -1.0f32))
+
+    let min_x = std.f32.INFINITY
+    let max_x = std.f32.NEG_INFINITY
+    let min_y = std.f32.INFINITY
+    let max_y = std.f32.NEG_INFINITY
+    let min_z = std.f32.INFINITY
+    let max_z = std.f32.NEG_INFINITY
+    let j = 0u64
+    while j < 8u64 {
+        let p = corners[j]
+        let lx = dot3(p, right)
+        let ly = dot3(p, up)
+        let lz = dot3(p, d)
+        if lx < min_x { min_x = lx }
+        if lx > max_x { max_x = lx }
+        if ly < min_y { min_y = ly }
+        if ly > max_y { max_y = ly }
+        if lz < min_z { min_z = lz }
+        if lz > max_z { max_z = lz }
+        j += 1u64
+    }
+    let cx = 0.5f32 * (min_x + max_x)
+    let cy = 0.5f32 * (min_y + max_y)
+    let cz = 0.5f32 * (min_z + max_z)
+    let max_r2 = 0.0f32
+    let j = 0u64
+    while j < 8u64 {
+        let p = corners[j]
+        let dx = dot3(p, right) - cx
+        let dy = dot3(p, up) - cy
+        let dz = dot3(p, d) - cz
+        let r2 = dx * dx + dy * dy + dz * dz
+        if r2 > max_r2 { max_r2 = r2 }
+        j += 1u64
+    }
+    let half_extent = csm_quantize_half(std.f32.sqrt(max_r2))
+    let texel_size = (2.0f32 * half_extent) / s.map_size.to_f32()
+    let snap_x = std.f32.round(cx / texel_size)
+    let snap_y = std.f32.round(cy / texel_size)
+    let sx = snap_x * texel_size
+    let sy = snap_y * texel_size
+    let snapped_center = [
+        right[0u64] * sx + up[0u64] * sy + d[0u64] * cz,
+        right[1u64] * sx + up[1u64] * sy + d[1u64] * cz,
+        right[2u64] * sx + up[2u64] * sy + d[2u64] * cz,
+    ]
+    let mn = std.f32.INFINITY
+    let mx = std.f32.NEG_INFINITY
+    let j = 0u64
+    while j < 8u64 {
+        let p = corners[j]
+        let dd = dot3([p[0u64] - snapped_center[0u64],
+                       p[1u64] - snapped_center[1u64],
+                       p[2u64] - snapped_center[2u64]], d)
+        if dd < mn { mn = dd }
+        if dd > mx { mx = dd }
+        j += 1u64
+    }
+    CsmCascade {
+        index: idx
+        near: z0
+        far: z1
+        center: [right[0u64] * cx + up[0u64] * cy + d[0u64] * cz,
+                 right[1u64] * cx + up[1u64] * cy + d[1u64] * cz,
+                 right[2u64] * cx + up[2u64] * cy + d[2u64] * cz]
+        snapped_center
+        snap_texels: [snap_x, snap_y]
+        texel_size
+        half_extent
+        light_view_proj: csm_light_view_proj(d, snapped_center, half_extent, mn, mx)
+    }
+}
+
+/// Returns the factor in `[0,
+@budget(max_heap_allocs: 0)
+pub fn csm_shadow_factor(s: CsmSetup, camera: SceneCamera,
+                         map0: view ShadowMap, map1: view ShadowMap,
+                         map2: view ShadowMap, map3: view ShadowMap,
+                         settings: blood3d.render.ShadowSettingsV2,
+                         world_pos: [f32; 3], normal: [f32; 3], ambient_floor: f32) -> f32 {
+    let inv = match math.Mat4.try_inverse(camera.view_proj) {
+        .Some(m) => m
+        .None => return 1.0f32
+    }
+    let v = mul_vec4(inv, [world_pos[0u64], world_pos[1u64], world_pos[2u64], 1.0f32])
+    let view_depth = if v[3u64] != 0.0f32 { -v[2u64] / v[3u64] } else { 0.0f32 }
+    let idx = csm_select_cascade_setup(view_depth, s).to_u64()
+    let weight = csm_blend_weight_setup(view_depth, s)
+    let floor = clamp01(ambient_floor)
+    let sc = ShadowConfig {}
+    let primary = if idx == 0u64 { map0 } else if idx == 1u64 { map1 } else if idx == 2u64 { map2 } else { map3 }
+    let a = shadow_factor_v2(sc, settings.mode, settings, primary, world_pos, normal, 0.0f32)
+    if weight <= 0.0f32 || idx + 1u64 >= s.count.to_u64() {
+        return floor + (1.0f32 - floor) * a
+    }
+    let next_idx = idx + 1u64
+    let secondary = if next_idx == 1u64 { map1 } else if next_idx == 2u64 { map2 } else if next_idx == 3u64 { map3 } else { map0 }
+    let b = shadow_factor_v2(sc, settings.mode, settings, secondary, world_pos, normal, 0.0f32)
+    let mixed = a + (b - a) * weight
+    floor + (1.0f32 - floor) * mixed
+}

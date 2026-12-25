@@ -93,3 +93,125 @@ pub fn LineDashedParams.is_visible(p: LineDashedParams, line_distance: f32) -> b
     let m = d - wraps * period
     m < p.dash_size
 }
+
+/// Deterministic Schlick dielectric F0 RGB derived from `ior`.
+///
+/// Returns `(0, 0, 0)` for `ior <= 1` or non-finite inputs, matching
+/// `ior_to_f0` channel by channel.
+pub fn ior_f0_rgb(ior: f32) -> [f32; 3] {
+    let f = ior_to_f0(ior)
+    [f, f, f]
+}
+
+/// Beer-Lambert transmittance RGB through `thickness` meters of a medium whose
+/// attenuation tint is `attenuation_color` at `attenuation_distance`.
+///
+/// `T = attenuation_color ^ (thickness / attenuation_distance)`, computed with
+/// `mathdet.pow` so the transfer is deterministic and bit-exact. A non-positive
+/// distance or thickness disables absorption (`[1, 1, 1]`).
+pub fn attenuation_from_distance(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3] {
+    if !(thickness > 0.0f32) || !(attenuation_distance > 0.0f32) {
+        return [1.0f32, 1.0f32, 1.0f32]
+    }
+    let k = thickness / attenuation_distance
+    let out = [1.0f32, 1.0f32, 1.0f32]
+    let i = 0u64
+    while i < 3u64 {
+        let c = clamp01_mat(attenuation_color[i])
+        out[i] = if c <= 0.0f32 { 0.0f32 } else { mathdet.pow(c, k) }
+        i += 1u64
+    }
+    out
+}
+
+/// Derives the C2 `MaterialExtV2` sidecar from glTF `MeshPhysicalMaterial`
+/// parameters.
+///
+/// Fields absent from `PhysicalParams` keep their `MaterialExtV2.default()`
+/// values: `emissive_strength = 1`, `normal_scale = 1`,
+/// `occlusion_strength = 1`, identity `uv_transform`, zero anisotropy.
+pub fn pbr_ext_from_gltf(p: PhysicalParams) -> MaterialExtV2 {
+    let e = MaterialExtV2.default()
+    MaterialExtV2 {
+        clearcoat: clamp01_mat(p.clearcoat)
+        clearcoat_roughness: clamp01_mat(p.clearcoat_roughness)
+        sheen: clamp01_mat(p.sheen)
+        sheen_roughness: clamp01_mat(p.sheen_roughness)
+        transmission: clamp01_mat(p.transmission)
+        ior: if p.ior < 1.0f32 { 1.0f32 } else if p.ior > 3.0f32 { 3.0f32 } else { p.ior }
+        attenuation_color: [
+            clamp01_mat(p.attenuation_color[0])
+            clamp01_mat(p.attenuation_color[1])
+            clamp01_mat(p.attenuation_color[2])
+        ]
+        attenuation_distance: if p.attenuation_distance < 0.0f32 { 0.0f32 } else { p.attenuation_distance }
+        ..e
+    }
+}
+
+/// Returns a copy of `e` with the optional L2 layer parameters set
+/// (`anisotropy`, `anisotropy_rotation`, `emissive_strength`, `normal_scale`,
+/// `occlusion_strength`), clamped to the ranges of `MaterialExtV2.validate`.
+pub fn pbr_ext_with_layers(e: MaterialExtV2, anisotropy: f32, anisotropy_rotation: f32, emissive_strength: f32, normal_scale: f32, occlusion_strength: f32) -> MaterialExtV2 {
+    MaterialExtV2 {
+        anisotropy: clamp01_mat(anisotropy)
+        anisotropy_rotation: if std.f32.is_finite(anisotropy_rotation) { anisotropy_rotation } else { 0.0f32 }
+        emissive_strength: if emissive_strength > 0.0f32 && std.f32.is_finite(emissive_strength) { emissive_strength } else { 0.0f32 }
+        normal_scale: if normal_scale > 0.0f32 && std.f32.is_finite(normal_scale) { normal_scale } else { 0.0f32 }
+        occlusion_strength: clamp01_mat(occlusion_strength)
+        ..e
+    }
+}
+
+/// True when `mat` and `ext` are both internally consistent and agree on a PBR
+/// shading pair (`Material` v1 validation plus `MaterialExtV2.validate`).
+pub fn validate_pbr_pair(mat: Material, ext: MaterialExtV2) -> bool {
+    mat.validate() && ext.validate()
+}
+
+/// Clamps every bounded field of `e` into the range accepted by `validate`;
+/// non-finite values fall back to `MaterialExtV2.default()`.
+pub fn clamp_pbr_ext(e: MaterialExtV2) -> MaterialExtV2 {
+    let d = MaterialExtV2.default()
+    MaterialExtV2 {
+        clearcoat: fix_unit(e.clearcoat, d.clearcoat)
+        clearcoat_roughness: fix_unit(e.clearcoat_roughness, d.clearcoat_roughness)
+        sheen: fix_unit(e.sheen, d.sheen)
+        sheen_roughness: fix_unit(e.sheen_roughness, d.sheen_roughness)
+        transmission: fix_unit(e.transmission, d.transmission)
+        ior: if !std.f32.is_finite(e.ior) || e.ior < 1.0f32 { d.ior } else if e.ior > 3.0f32 { 3.0f32 } else { e.ior }
+        anisotropy: fix_unit(e.anisotropy, d.anisotropy)
+        anisotropy_rotation: if std.f32.is_finite(e.anisotropy_rotation) { e.anisotropy_rotation } else { d.anisotropy_rotation }
+        attenuation_color: [
+            fix_unit(e.attenuation_color[0], 1.0f32)
+            fix_unit(e.attenuation_color[1], 1.0f32)
+            fix_unit(e.attenuation_color[2], 1.0f32)
+        ]
+        attenuation_distance: fix_pos(e.attenuation_distance, d.attenuation_distance)
+        emissive_strength: fix_pos(e.emissive_strength, d.emissive_strength)
+        normal_scale: fix_pos(e.normal_scale, d.normal_scale)
+        occlusion_strength: fix_unit(e.occlusion_strength, d.occlusion_strength)
+        uv_offset: [
+            if std.f32.is_finite(e.uv_offset[0]) { e.uv_offset[0] } else { d.uv_offset[0] }
+            if std.f32.is_finite(e.uv_offset[1]) { e.uv_offset[1] } else { d.uv_offset[1] }
+        ]
+        uv_scale: [
+            fix_nonzero(e.uv_scale[0], d.uv_scale[0])
+            fix_nonzero(e.uv_scale[1], d.uv_scale[1])
+        ]
+        uv_rotation: if std.f32.is_finite(e.uv_rotation) { e.uv_rotation } else { d.uv_rotation }
+        uv_set: if e.uv_set < MAX_UV_SETS_V2 { e.uv_set } else { d.uv_set }
+    }
+}
+
+priv fn fix_unit(x: f32, fallback: f32) -> f32 {
+    if !std.f32.is_finite(x) { fallback } else { clamp01_mat(x) }
+}
+
+priv fn fix_pos(x: f32, fallback: f32) -> f32 {
+    if !std.f32.is_finite(x) || x < 0.0f32 { fallback } else { x }
+}
+
+priv fn fix_nonzero(x: f32, fallback: f32) -> f32 {
+    if !std.f32.is_finite(x) || x == 0.0f32 { fallback } else { x }
+}

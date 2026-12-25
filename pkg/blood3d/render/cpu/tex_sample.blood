@@ -1,0 +1,311 @@
+namespace blood3d.render.cpu
+
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_BASE_COLOR: u32 = 1u32
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_NORMAL: u32 = 2u32
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_ORM: u32 = 4u32
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_EMISSIVE: u32 = 8u32
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_OCCLUSION: u32 = 16u32
+/// Bit of `present_flags` set when the...
+pub const MAP_FLAG_ALPHA: u32 = 32u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_CLEARCOAT: u32 = 64u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_SHEEN: u32 = 128u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_TRANSMISSION: u32 = 256u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_ANISOTROPY: u32 = 512u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_UV_TRANSFORM: u32 = 1024u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_ALPHA_MASK: u32 = 2048u32
+/// Bit of the compiled variant mask set...
+pub const MAP_FLAG_ALPHA_BLEND: u32 = 4096u32
+
+/// One bound texture descriptor and...
+@derive(Copy)
+pub struct MapTex {
+    /// True when the slot has a texture.
+    pub present: bool
+    /// Dimensions and mip chain of the texture.
+    pub desc: blood3d.resource.TextureDesc
+    /// Wrap and filter state.
+    pub sampler: SamplerState
+/// True when the RGB channels are...
+    pub srgb: bool
+}
+
+/// A slot with no bound texture.
+pub fn MapTex.none() -> MapTex {
+    MapTex {
+        present: false
+        desc: blood3d.resource.TextureDesc {
+            width: 1u32
+            height: 1u32
+            format: blood3d.resource.TextureFormat.Rgba8Unorm
+            usage: blood3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
+        }
+        sampler: SamplerState.linear()
+        srgb: false
+    }
+}
+
+/// The six map slots of the glTF PBR v2...
+@derive(Copy)
+pub struct PbrMaps {
+    /// Base color (sRGB).
+    pub base_color: MapTex
+    /// Tangent-space normal (linear).
+    pub normal: MapTex
+/// Packed roughness (G) and metalness (B),
+    pub orm: MapTex
+    /// Emissive color (sRGB).
+    pub emissive: MapTex
+    /// Ambient occlusion (linear R).
+    pub occlusion: MapTex
+    /// Alpha coverage (linear A).
+    pub alpha: MapTex
+}
+
+/// No map bound in any slot.
+pub fn PbrMaps.none() -> PbrMaps {
+    PbrMaps {
+        base_color: MapTex.none()
+        normal: MapTex.none()
+        orm: MapTex.none()
+        emissive: MapTex.none()
+        occlusion: MapTex.none()
+        alpha: MapTex.none()
+    }
+}
+
+/// Byte planes of the six bound textures,
+@derive(Copy)
+pub struct PbrMapBytes {
+/// Concatenated mip planes of the...
+    pub base_color: [u8]
+    /// Concatenated mip planes of the normal map.
+    pub normal: [u8]
+    /// Concatenated mip planes of the ORM map.
+    pub orm: [u8]
+/// Concatenated mip planes of the...
+    pub emissive: [u8]
+/// Concatenated mip planes of the...
+    pub occlusion: [u8]
+    /// Concatenated mip planes of the alpha map.
+    pub alpha: [u8]
+}
+
+/// Six empty byte planes.
+pub fn PbrMapBytes.empty() -> PbrMapBytes {
+    let none: [u8] = []
+    PbrMapBytes { base_color: none, normal: none, orm: none, emissive: none, occlusion: none, alpha: none }
+}
+
+/// The resolved linear samples of the six...
+@derive(Copy)
+pub struct PbrTexSample {
+    /// Linear base color RGB plus sampled alpha.
+    pub base_color: [f32; 4]
+/// Decoded tangent-space normal in `[-1,
+    pub normal_tex: [f32; 3]
+/// Packed ORM sample: R unused,
+    pub orm: [f32; 3]
+    /// Linear emissive RGB.
+    pub emissive: [f32; 3]
+/// Ambient occlusion factor in `[0,
+    pub ao: f32
+    /// Alpha coverage in `[0, 1]`.
+    pub alpha: f32
+/// Bitmask of bound map slots (bits 0..5...
+    pub present_flags: u32
+}
+
+/// Neutral sample: white base,
+pub fn PbrTexSample.neutral() -> PbrTexSample {
+    PbrTexSample {
+        base_color: [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+        normal_tex: [0.0f32, 0.0f32, 1.0f32]
+        orm: [1.0f32, 1.0f32, 1.0f32]
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        ao: 1.0f32
+        alpha: 1.0f32
+        present_flags: 0u32
+    }
+}
+
+/// Applies `KHR_texture_transform` in...
+pub fn uv_transform(uv: [f32; 2], ext: blood3d.material.MaterialExtV2) -> [f32; 2] {
+    if !std.f32.is_finite(uv[0]) || !std.f32.is_finite(uv[1]) { return [0.0f32, 0.0f32] }
+    let c = std.f32.cos(ext.uv_rotation)
+    let s = std.f32.sin(ext.uv_rotation)
+    let ru = uv[0] * c - uv[1] * s
+    let rv = uv[0] * s + uv[1] * c
+    [ru * ext.uv_scale[0] + ext.uv_offset[0], rv * ext.uv_scale[1] + ext.uv_offset[1]]
+}
+
+/// Selects `uv0` or `uv1` according to...
+pub fn select_uv(uv0: [f32; 2], uv1: [f32; 2], ext: blood3d.material.MaterialExtV2) -> [f32; 2] {
+    let uv = if ext.uv_set == 0u32 { uv0 } else { uv1 }
+    uv_transform(uv, ext)
+}
+
+/// Decodes the four 8-bit sRGB codes of...
+pub fn decode_srgb_u8_rgba(px: [u8; 4]) -> [f32; 4] {
+    [
+        srgb_decode_u8(px[0])
+        srgb_decode_u8(px[1])
+        srgb_decode_u8(px[2])
+        px[3].to_f32() / 255.0f32
+    ]
+}
+
+/// Samples a concatenated RGBA8 mip plane...
+pub fn sample_rgba8(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4] {
+    let format = if srgb {
+        blood3d.resource.TextureFormat.Rgba8UnormSrgb
+    } else {
+        blood3d.resource.TextureFormat.Rgba8Unorm
+    }
+    let d = blood3d.resource.TextureDesc { format, ..desc }
+    sample_bytes(bytes, d, sampler, uv[0], uv[1])
+}
+
+/// Deterministic explicit level of detail...
+pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> f32 {
+    let max_dim = if desc.width > desc.height { desc.width.to_f32() } else { desc.height.to_f32() }
+    let lu = std.f32.sqrt(du[0] * du[0] + du[1] * du[1]) * max_dim
+    let lv = std.f32.sqrt(dv[0] * dv[0] + dv[1] * dv[1]) * max_dim
+    let rho = if lu > lv { lu } else { lv }
+    let max_lod = if desc.mip_levels > 1u32 { (desc.mip_levels - 1u32).to_f32() } else { 0.0f32 }
+    if !(rho > 1.0f32) || !std.f32.is_finite(rho) { return 0.0f32 }
+    let lod = std.f32.log2(rho)
+    if lod > max_lod { max_lod } else if lod < 0.0f32 { 0.0f32 } else { lod }
+}
+
+/// Returns a copy of `sampler` with...
+pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState {
+    let lod = if level < 0.0f32 { 0.0f32 } else if !std.f32.is_finite(level) { 0.0f32 } else { level }
+    SamplerState { mip_filter: true, lod, ..sampler }
+}
+
+/// Decodes a tangent-space normal sampled...
+pub fn decode_normal_rgba8(rgba: [f32; 4]) -> [f32; 3] {
+    [rgba[0] * 2.0f32 - 1.0f32, rgba[1] * 2.0f32 - 1.0f32, rgba[2] * 2.0f32 - 1.0f32]
+}
+
+/// Builds an orthonormal tangent frame...
+pub fn tbn_frame(normal_world: [f32; 3], tangent: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let n = normalize3(normal_world)
+    let proj = dot3(tangent, n)
+    let t0 = [tangent[0] - n[0] * proj, tangent[1] - n[1] * proj, tangent[2] - n[2] * proj]
+    let t = if dot3(t0, t0) > 1.0e-10f32 { normalize3(t0) } else {
+        if std.f32.abs(n[0]) < 0.9f32 { normalize3([1.0f32, 0.0f32, 0.0f32]) } else { normalize3([0.0f32, 1.0f32, 0.0f32]) }
+    }
+    let b = [
+        n[1] * t[2] - n[2] * t[1]
+        n[2] * t[0] - n[0] * t[2]
+        n[0] * t[1] - n[1] * t[0]
+    ]
+    (t, normalize3(b))
+}
+
+/// Transforms a decoded tangent-space
+pub fn apply_normal_map(normal_world: [f32; 3], tangent: [f32; 3], bitangent: [f32; 3], normal_tex: [f32; 3], normal_scale: f32) -> [f32; 3] {
+    let n = normalize3(normal_world)
+    let s = if normal_scale > 0.0f32 && std.f32.is_finite(normal_scale) { normal_scale } else { 0.0f32 }
+    let x = normal_tex[0] * s
+    let y = normal_tex[1] * s
+    let z = if normal_tex[2] > 0.0f32 { normal_tex[2] } else { 0.0f32 }
+    let t = normalize3(tangent)
+    let b = normalize3(bitangent)
+    normalize3([
+        t[0] * x + b[0] * y + n[0] * z
+        t[1] * x + b[1] * y + n[1] * z
+        t[2] * x + b[2] * y + n[2] * z
+    ])
+}
+
+/// Splits an ORM sample into `(roughness,
+pub fn apply_orm(mat: blood3d.material.Material, orm: [f32; 4]) -> (f32, f32) {
+    (clamp01(mat.roughness * clamp01(orm[1])), clamp01(mat.metalness * clamp01(orm[2])))
+}
+
+/// Applies `strength` to an...
+pub fn ao_strength(ao_sample: f32, strength: f32) -> f32 {
+    clamp01(1.0f32 - clamp01(strength) * (1.0f32 - clamp01(ao_sample)))
+}
+
+/// Samples all bound maps once at the...
+pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: blood3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample {
+    let out = PbrTexSample.neutral()
+    let uv = select_uv(uv0, uv1, ext)
+    let state0 = sampler_with_lod(maps.base_color.sampler, lod)
+    if maps.base_color.present {
+        out.base_color = sample_rgba8(bytes.base_color, maps.base_color.desc, state0, uv, maps.base_color.srgb)
+    }
+    if maps.normal.present {
+        let st = sampler_with_lod(maps.normal.sampler, lod)
+        let raw = sample_rgba8(bytes.normal, maps.normal.desc, st, uv, false)
+        out.normal_tex = scale3(decode_normal_rgba8(raw), ext.normal_scale)
+    }
+    if maps.orm.present {
+        let st = sampler_with_lod(maps.orm.sampler, lod)
+        let raw = sample_rgba8(bytes.orm, maps.orm.desc, st, uv, false)
+        out.orm = [raw[0], raw[1], raw[2]]
+    }
+    if maps.emissive.present {
+        let st = sampler_with_lod(maps.emissive.sampler, lod)
+        let raw = sample_rgba8(bytes.emissive, maps.emissive.desc, st, uv, maps.emissive.srgb)
+        out.emissive = [raw[0], raw[1], raw[2]]
+    }
+    if maps.occlusion.present {
+        let st = sampler_with_lod(maps.occlusion.sampler, lod)
+        let raw = sample_rgba8(bytes.occlusion, maps.occlusion.desc, st, uv, false)
+        out.ao = ao_strength(raw[0], ext.occlusion_strength)
+    }
+    if maps.alpha.present {
+        let st = sampler_with_lod(maps.alpha.sampler, lod)
+        let raw = sample_rgba8(bytes.alpha, maps.alpha.desc, st, uv, false)
+        out.alpha = raw[3]
+    }
+    if maps.base_color.present { out.present_flags |= MAP_FLAG_BASE_COLOR }
+    if maps.normal.present { out.present_flags |= MAP_FLAG_NORMAL }
+    if maps.orm.present { out.present_flags |= MAP_FLAG_ORM }
+    if maps.emissive.present { out.present_flags |= MAP_FLAG_EMISSIVE }
+    if maps.occlusion.present { out.present_flags |= MAP_FLAG_OCCLUSION }
+    if maps.alpha.present { out.present_flags |= MAP_FLAG_ALPHA }
+    out
+}
+
+/// Compiles the branch-free variant mask...
+pub fn compile_map_flags(mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, maps: PbrMaps) -> u32 {
+    let flags = 0u32
+    if maps.base_color.present { flags |= MAP_FLAG_BASE_COLOR }
+    if maps.normal.present { flags |= MAP_FLAG_NORMAL }
+    if maps.orm.present { flags |= MAP_FLAG_ORM }
+    if maps.emissive.present { flags |= MAP_FLAG_EMISSIVE }
+    if maps.occlusion.present { flags |= MAP_FLAG_OCCLUSION }
+    if maps.alpha.present { flags |= MAP_FLAG_ALPHA }
+    if ext.clearcoat > 0.0f32 { flags |= MAP_FLAG_CLEARCOAT }
+    if ext.sheen > 0.0f32 { flags |= MAP_FLAG_SHEEN }
+    if ext.transmission > 0.0f32 { flags |= MAP_FLAG_TRANSMISSION }
+    if ext.anisotropy > 0.0f32 { flags |= MAP_FLAG_ANISOTROPY }
+    if ext.uv_offset[0] != 0.0f32 || ext.uv_offset[1] != 0.0f32 ||
+        ext.uv_scale[0] != 1.0f32 || ext.uv_scale[1] != 1.0f32 || ext.uv_rotation != 0.0f32 {
+        flags |= MAP_FLAG_UV_TRANSFORM
+    }
+    match mat.alpha_mode {
+        .Mask => flags |= MAP_FLAG_ALPHA_MASK
+        .Blend => flags |= MAP_FLAG_ALPHA_BLEND
+        _ => {}
+    }
+    flags
+}

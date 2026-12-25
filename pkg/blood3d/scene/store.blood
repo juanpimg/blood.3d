@@ -20,8 +20,7 @@ pub fn CameraStore.new() -> CameraStore {
     CameraStore { items: blood3d.core.Arena<Camera>.new() }
 }
 
-/// Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
-/// time, which keeps a 228 B value from being duplicated by accident).
+/// Stores `c` (owned: the camera is not `Copy`,
 pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId {
     CameraId { h: s.items.insert(move c) }
 }
@@ -31,8 +30,7 @@ pub fn CameraStore.get(s: CameraStore, id: CameraId) -> Option<view Camera> {
     s.items.get(id.h)
 }
 
-/// Runs `f` on the camera behind `id` in place. Returns false when `id` does not
-/// resolve.
+/// Runs `f` on the camera behind `id` in place.
 pub fn CameraStore.with_mut(mut s: CameraStore, id: CameraId, f: (mut Camera) -> ()) -> bool {
     if s.items.get(id.h) is .None { return false }
     s.items.with_mut(id.h, { mut c => f(mut c) })
@@ -84,8 +82,7 @@ pub fn LightStore.get(s: LightStore, id: LightId) -> Option<view Light> {
     s.items.get(id.h)
 }
 
-/// Runs `f` on the light behind `id` in place. Returns false when `id` does not
-/// resolve.
+/// Runs `f` on the light behind `id` in place.
 pub fn LightStore.with_mut(mut s: LightStore, id: LightId, f: (mut Light) -> ()) -> bool {
     if s.items.get(id.h) is .None { return false }
     s.items.with_mut(id.h, { mut l => f(mut l) })

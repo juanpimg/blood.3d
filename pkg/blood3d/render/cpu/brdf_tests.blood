@@ -162,3 +162,61 @@ test "brdf: the frozen table is the golden, not a re-derivation" {
     assert std.f32.to_bits(eval_brdf(0.001f32, 0.001f32, 0.05f32, 0.04f32)) != BRDF_TABLE[0].bits
         || mathdet.ulp_distance(eval_brdf(0.001f32, 0.001f32, 0.05f32, 0.04f32), std.f32.from_bits(BRDF_TABLE[0].bits)) <= 4u32
 }
+
+/// One row of the analytical comparison table of the production BRDF.
+@derive(Copy)
+priv struct AnalyticRow {
+    priv ndh: f32
+    priv ndv: f32
+    priv ndl: f32
+    priv roughness: f32
+    priv f0: f32
+    priv d: f32
+    priv v: f32
+    priv f: f32
+    priv dvf: f32
+}
+
+/// Analytically evaluated with double precision (`D = alpha^2 / (pi * ((1 - ndh^2)
+/// + ndh^2 alpha^2)^2)`, `alpha = roughness^2`, correlated Smith `V`, Schlick `F`).
+const ANALYTIC_TABLE: [AnalyticRow; 4] = [
+    AnalyticRow { ndh: 1.0f32, ndv: 1.0f32, ndl: 1.0f32, roughness: 0.5f32, f0: 0.04f32,
+        d: 5.09295818f32, v: 0.25f32, f: 0.04f32, dvf: 0.05092958f32 },
+    AnalyticRow { ndh: 1.0f32, ndv: 0.5f32, ndl: 0.5f32, roughness: 0.5f32, f0: 0.04f32,
+        d: 5.09295818f32, v: 0.91766294f32, f: 0.04f32, dvf: 0.18694476f32 },
+    AnalyticRow { ndh: 1.0f32, ndv: 0.1f32, ndl: 1.0f32, roughness: 0.25f32, f0: 0.04f32,
+        d: 81.48733086f32, v: 2.29611611f32, f: 0.04f32, dvf: 7.48417491f32 },
+    AnalyticRow { ndh: 1.0f32, ndv: 0.5f32, ndl: 0.5f32, roughness: 0.8f32, f0: 1.0f32,
+        d: 0.77712375f32, v: 0.66982978f32, f: 1.0f32, dvf: 0.52054063f32 },
+]
+
+test "l2-brdf: production GGX, Smith and Schlick match the analytical table" {
+    for row in ANALYTIC_TABLE {
+        let d = distribution_ggx(row.ndh, row.roughness)
+        let v = visibility_smith_ggx(row.ndv, row.ndl, row.roughness)
+        let f = fresnel_schlick(row.ndh, [row.f0, row.f0, row.f0])[0]
+        assert mathdet.ulp_distance(d, row.d) <= 4u32
+        assert mathdet.ulp_distance(v, row.v) <= 4u32
+        assert mathdet.ulp_distance(f, row.f) <= 4u32
+        assert mathdet.ulp_distance(d * v * f, row.dvf) <= 8u32
+    }
+}
+
+test "l2-brdf: F0 from IOR matches 0.04 dielectric and 1.0 white metal" {
+    let die = f0_from_ior(1.5f32, 0.0f32, [1.0f32, 1.0f32, 1.0f32])
+    let met = f0_from_ior(1.5f32, 1.0f32, [1.0f32, 1.0f32, 1.0f32])
+    assert mathdet.ulp_distance(die[0], 0.04f32) <= 4u32
+    assert mathdet.ulp_distance(met[0], 1.0f32) <= 1u32
+}
+
+test "l2-brdf: multiscatter compensation stays finite and vanishes at grazing" {
+    for r in [0.05f32, 0.25f32, 0.5f32, 0.9f32, 1.0f32] {
+        let e = directional_albedo_ggx(r)
+        assert e >= 0.3f32 && e <= 1.0f32
+        let ms_normal = multiscatter_compensation(r, [0.04f32; 3], 1.0f32)
+        let ms_grazing = multiscatter_compensation(r, [0.04f32; 3], 0.0f32)
+        assert ms_normal[0] >= 0.0f32 && ms_normal[0] < 0.01f32
+        assert ms_grazing[0] == 0.0f32
+    }
+}
+

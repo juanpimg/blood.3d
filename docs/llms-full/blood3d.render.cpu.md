@@ -15,38 +15,74 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 249 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 405 items en 30 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/cpu/atmosphere.blood`
+
+### `pub struct Atmosphere`
+
+Analytical sky,
+
+**Miembros:**
+
+- `aerial_perspective`: Fraction of sky inscattering in fog,
+- `fog_density`: Default exponential fog density in...
+- `fog_height`: Fog height falloff scale in meters.
+- `ground`: Lower-hemisphere ground radiance.
+- `horizon`: Horizon sky radiance.
+- `sky`: Zenith sky radiance.
+- `sun_direction`: Unit vector pointing from the scene...
+- `sun_intensity`: Linear HDR solar radiance multiplier.
+- `turbidity`: Aerosol/turbidity factor;
+
+### `pub fn Atmosphere.day() -> Atmosphere`
+
+Clear daytime atmosphere with a warm...
+
+### `pub fn Atmosphere.night() -> Atmosphere`
+
+Moonlit clear night atmosphere with...
+
+### `pub fn Atmosphere.validate(a: Atmosphere) -> bool`
+
+True when every field is finite,
+
+### `pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32, a: Atmosphere) -> [f32; 3]`
+
+Applies exponential height fog and...
+
+### `pub fn god_rays_mask(depth: [f32], width: u32, height: u32, px: u32, py: u32, sun_xy: [f32; 2], steps: u32, a: Atmosphere) -> f32`
+
+Deterministic screen-space god-rays...
+
+### `pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3]`
+
+Evaluates linear sky radiance along...
 
 ## `pkg/blood3d/render/cpu/band.blood`
 
 ### `pub struct BandSlot`
 
-One band of a parallel render: its framebuffer, its first row and the
-counters of the render into it.
-
-The counters live inside the band because a parallel callback may only write
-the slice it was handed, never a capture.
+One band of a parallel render: its...
 
 **Miembros:**
 
 - `fb`: The band's color+depth plane.
-- `frame_height`: Height of the whole frame (the viewport the window transform uses).
+- `frame_height`: Height of the whole frame (the...
 - `stats`: Counters of the render into this band.
 - `y0`: First row of the band in the frame.
 
 ### `pub fn band_first_row(height: u32, count: u32, i: u32) -> u32`
 
-First row of band `i` of `count` over `height`; first `height % count`
-bands take one extra row so bands partition `[0, height)`.
+First row of band `i` of `count` over...
 
 ### `pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError }`
 
-Allocates `count` full-width bands over `width` x `height` (caller-owned,
-reused across frames). Fails with `InvalidTarget` on bad extents/count.
+Allocates `count` full-width bands over...
 
 ### `pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64`
 
-Total pixel bytes of every band: `w * h * 4` color plus `w * h * 4` depth.
+Total pixel bytes of every band: `w *...
 
 ### `pub fn band_rows(height: u32, count: u32, i: u32) -> u32`
 
@@ -54,26 +90,23 @@ Number of rows of band `i`.
 
 ### `pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { blood3d.render.RenderError }`
 
-Splits a `width` x `height` frame into `count` ready-to-render bands.
+Splits a `width` x `height` frame into...
 
 ### `pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
 
-Clears every band to the same color and depth, in one pass per band.
+Clears every band to the same color...
 
 ### `pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)`
 
-Copies every band into `dst` (the resolve of the parallel path).
-
-Precondition: `dst` is the `width` x `height` target the bands partition.
+Copies every band into `dst` (the...
 
 ### `pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats`
 
-Renders `list` into one band starting at frame row `y0` and returns its counters.
+Renders `list` into one band starting...
 
 ### `pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }`
 
-Renders bands in parallel over disjoint `slots`, binning draws once by
-projected y span; output is bit-identical to `render_list`.
+Renders bands in parallel over...
 
 ### `pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
 
@@ -81,27 +114,17 @@ Clears every band.
 
 ### `pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats`
 
-Copies every band into `dst` and returns the summed counters.
+Copies every band into `dst` and...
 
 ## `pkg/blood3d/render/cpu/blend.blood`
 
 ### `pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool`
 
-Alpha test: true when a fragment with `alpha` survives `mode`.
-
-`Opaque` and `Blend` never discard; `Mask` discards below `cutoff`
-(`alpha < cutoff`): fragments below the cutoff are discarded.
+Alpha test: true when a fragment with...
 
 ### `pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4]`
 
-Composites `src` (linear RGBA) over `dst` (linear RGBA) with `blend`.
-
-Standard source-over equations, with the destination alpha kept at 1
-because the CPU target is a single opaque layer:
-`None` replaces, `Normal` is `src + dst * (1 - a)`, `Premultiplied` is
-`src.rgb + dst * (1 - a)` with `src` assumed already multiplied,
-`Additive` is `src.rgb * a + dst`, `Subtractive` is `dst * (1 - a)`, and
-`Multiply` is `src * dst`. The result is clamped to `[0, 1]`.
+Composites `src` (linear RGBA) over...
 
 ### `pub fn clamp01(x: f32) -> f32`
 
@@ -109,27 +132,21 @@ Clamps `x` to `[0, 1]`; a NaN becomes 0.
 
 ### `pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4]`
 
-Decodes the RGBA8 pixel `at` of a `ColorBuffer` to linear RGBA.
+Decodes the RGBA8 pixel `at` of a...
 
 ### `pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend)`
 
-Writes a linear RGBA color into byte `at` of `fb`'s color plane, blending it
-with the color already there when `blend` is not `None`.
-
-An opaque write skips the decode of the destination entirely: that is the
-hot path of the opaque pass.
+Writes a linear RGBA color into byte...
 
 ## `pkg/blood3d/render/cpu/clip.blood`
 
 ### `pub const CLIP_PLANES: [ClipSide; 6]`
 
-Every clip plane, in the order the clipper evaluates them.
+Every clip plane,
 
 ### `pub struct ClipPolygon`
 
-A clipped polygon: up to `MAX_CLIPPED_VERTICES` vertices plus how many are
-live. It is exactly sized for a triangle through six planes, so clipping
-never allocates.
+A clipped polygon: up to...
 
 **Miembros:**
 
@@ -142,29 +159,29 @@ An empty polygon.
 
 ### `pub struct ClipScratch`
 
-Caller-owned two-buffer ping-pong scratch (no 728-byte return, no alloc).
+Caller-owned two-buffer ping-pong...
 
 **Miembros:**
 
 - `a`: First polygon buffer.
 - `b`: Second polygon buffer.
-- `current`: Which buffer holds the live result (`0` = `a`, `1` = `b`).
+- `current`: Which buffer holds the live result...
 
 ### `pub fn ClipScratch.new() -> ClipScratch`
 
-A fresh scratch with two empty polygons and `a` selected.
+A fresh scratch with two empty...
 
 ### `pub fn ClipScratch.poly(s: view ClipScratch) -> view ClipPolygon`
 
-View of the polygon holding the result of the last clip.
+View of the polygon holding the result...
 
 ### `pub enum ClipSide`
 
-The six clip planes of the ZO clip volume (`-w <= x,y <= w`, `0 <= z <= w`).
+The six clip planes of the ZO clip...
 
 **Miembros:**
 
-- `Bottom`: `y >= -w` (bottom in a Y-down window space).
+- `Bottom`: `y >= -w` (bottom in a Y-down window...
 - `Far`: `z <= w`, the far plane in ZO.
 - `Left`: `x >= -w`.
 - `Near`: `z >= 0`, the near plane in ZO.
@@ -173,39 +190,36 @@ The six clip planes of the ZO clip volume (`-w <= x,y <= w`, `0 <= z <= w`).
 
 ### `pub struct ClipVertex`
 
-Homogeneous clip-space vertex: clip `xyz`, `w` and its attributes.
-Position is f64 (keeps snap precision); attributes interpolate as `a + (b - a) * t`.
+Homogeneous clip-space vertex: clip `xyz`,
 
 **Miembros:**
 
 - `color`: Linear RGB.
-- `mask`: Bit `ATTR_*` set for every generic attribute the draw declared.
+- `mask`: Bit `ATTR_*` set for every generic...
 - `normal`: Object-space normal.
-- `tangent`: Object-space tangent (handedness not used by the M4 shading models).
+- `tangent`: Object-space tangent (handedness not...
 - `uv`: First UV set.
-- `w`: Clip-space w (`1` for an orthographic projection).
+- `w`: Clip-space w (`1` for an orthographic...
 - `x`: Clip-space x.
 - `y`: Clip-space y.
-- `z`: Clip-space z (ZO: 0 at the near plane, `w` at the far plane).
+- `z`: Clip-space z (ZO: 0 at the near plane,
 
 ### `pub fn ClipVertex.at(x: f64, y: f64, z: f64, w: f64) -> ClipVertex`
 
-A vertex at object-space `p` with no attributes: the base of the tests and
-of the simplest vertex stage.
+A vertex at object-space `p` with no...
 
 ### `pub const MAX_CLIPPED_VERTICES: u64`
 
-How many polygon vertices Sutherland-Hodgman can produce from a triangle
-clipped by six planes: 3 corners plus at most one new corner per plane.
+How many polygon vertices...
 
 ### `pub struct Perspective`
 
-NDC vertex with its attributes and the reciprocal `w` of the clip vertex.
+NDC vertex with its attributes and the...
 
 **Miembros:**
 
 - `color`: Linear RGB.
-- `inv_w`: `1/w`, the weight of perspective-correct interpolation.
+- `inv_w`: `1/w`, the weight of perspective-correct
 - `mask`: Attribute mask.
 - `normal`: Object-space normal.
 - `tangent`: Object-space tangent.
@@ -216,179 +230,220 @@ NDC vertex with its attributes and the reciprocal `w` of the clip vertex.
 
 ### `pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8`
 
-Sutherland-Hodgman clip of `poly[0..n]` against one plane into `out`.
-Returns output vertex count; winding is preserved (`out` must not alias `poly`).
+Sutherland-Hodgman clip of `poly[0..n]`...
 
 ### `pub fn clip_distance(p: ClipVertex, plane: ClipSide) -> f64`
 
-Signed distance of `p` from `plane`; positive means inside.
-
-The expressions are the ZO clip volume written out: left is `x + w`, right
-is `w - x`, bottom is `y + w`, top is `w - y`, near is `z` and far is
-`w - z`.
+Signed distance of `p` from `plane`;
 
 ### `pub fn clip_inside(p: ClipVertex, plane: ClipSide) -> bool`
 
-True when `p` is inside or on `plane` (distance `>= 0`).
+True when `p` is inside or on `plane`...
 
 ### `pub fn clip_intersect(a: ClipVertex, b: ClipVertex, da: f64, db: f64) -> ClipVertex`
 
-The point where segment `a`-`b` crosses `plane`, interpolated with the
-ratio `da / (da - db)`, the distances the caller already computed.
-
-A zero denominator (the segment lies on the plane) returns `a` untouched
-instead of dividing by zero.
+The point where segment `a`-`b`...
 
 ### `pub fn clip_polygon_into(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8`
 
-Clips `poly[0..n]` into `out`, skipping passes whose vertices are all inside
-(bit-identical to `clip_against`). Returns live vertices.
+Clips `poly[0..n]` into `out`,
 
 ### `pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon`
 
-Clips `(a, b, c)` against all six planes (0, 3..6 vertices).
-Trivial reject/accept avoid intersections; straddling cases ping-pong by view.
+Clips `(a, b, c)` against all six
 
 ### `pub fn clip_triangle_into(mut scratch: ClipScratch, a: ClipVertex, b: ClipVertex, c: ClipVertex) -> u8`
 
-Clips `(a, b, c)` into `scratch`; trivial accept/reject skip all passes.
-`ClipScratch.poly(scratch)` holds the bit-identical polygon.
+Clips `(a, b, c)` into `scratch`; trivial
 
 ### `pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex`
 
-`a + (b - a) * t` for the position (f64) and every attribute (f64 math,
-narrowed once), in the fixed component order.
+`a + (b - a) * t` for the position...
 
 ### `pub fn narrow(x: f64) -> f32`
 
-Narrows a f64 to f32 exactly once, saturating to infinity instead of
-trapping on an out-of-range value.
+Narrows a f64 to f32 exactly once,
 
 ### `pub fn to_ndc(v: ClipVertex) -> Perspective`
 
-Divides by `w`: NDC position, reciprocal `w` and attributes.
-Non-finite/zero `w` is treated as 1 (ZO frustum vertices have `w > 0`).
+Divides by `w`: NDC position,
 
 ## `pkg/blood3d/render/cpu/color.blood`
 
 ### `pub const SRGB_DECODE_BITS: [u32; 256]`
 
-Exact f32 bit patterns of `srgb_decode(b.to_f32() / 255.0f32)` for every
-8-bit code `b` in `0..=255`. Entries `0..=10` come from `v / 12.92f32`,
-entries `11..=255` from `mathdet.pow((v + 0.055f32) / 1.055f32, 2.4f32)`,
-with the f32 rounding of the toolchain, so lookup is bit-exact against the
-formula and needs no division or `mathdet.pow` per decoded texel.
+Exact f32 bit patterns of...
 
 ### `pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]`
 
-Encodes linear RGBA to the RGBA8 bytes of a `ColorBuffer`.
+Encodes linear RGBA to the RGBA8 bytes...
 
-RGB goes through sRGB; alpha stays linear, because it is coverage and not a
-color channel.
+### `pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4]`
+
+Encodes linear RGBA to RGBA8 bytes with...
 
 ### `pub fn linear_u8(x: f32) -> u8`
 
-Rounds `x` in [0, 1] to the nearest 8-bit code, half up.
+Rounds `x` in [0,
 
 ### `pub fn srgb_decode(x: f32) -> f32`
 
-Standard sRGB transfer function, encoded to linear, clamped to [0, 1].
-
-Used by the tests and by M8 when a readback is compared against a linear
-target; the rasterizer never decodes an arbitrary f32 in its hot path.
+Standard sRGB transfer function,
 
 ### `pub fn srgb_decode_u8(b: u8) -> f32`
 
-Exact linear value of the 8-bit sRGB code `b`, bit-identical to
-`srgb_decode(b.to_f32() / 255.0f32)`.
+Exact linear value of the 8-bit sRGB...
 
 ### `pub fn srgb_encode(x: f32) -> f32`
 
-Standard sRGB transfer function, linear to encoded, clamped to [0, 1].
-
-This is the one shared encoder M8 and M9 reuse: the rasterizer stores
-`ColorBuffer` bytes already encoded, so a hardware sRGB target and this
-function never disagree by more than the 8-bit rounding. `mathdet.pow`
-keeps it deterministic.
+Standard sRGB transfer function,
 
 ### `pub fn srgb_encode_u8(x: f32) -> u8`
 
-Encodes a linear channel to its sRGB 8-bit code, half up.
+Encodes a linear channel to its sRGB...
+
+### `pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8`
+
+Encodes a linear channel to its sRGB...
+
+## `pkg/blood3d/render/cpu/csm.blood`
+
+### `pub const CSM_MAX_CASCADES: u32`
+
+Hard ceiling on cascaded shadow map...
+
+### `pub struct CsmCascade`
+
+One stabilised shadow cascade:...
+
+**Miembros:**
+
+- `center`: Unsapped bounding-sphere centre in...
+- `far`: View-space far distance of this...
+- `half_extent`: Half extent of the square light...
+- `index`: Zero-based cascade index.
+- `light_view_proj`: Column-major orthographic light...
+- `near`: View-space near distance of this...
+- `snap_texels`: Snapped centre in light-space texels;
+- `snapped_center`: Texel-snapped light-space centre in...
+- `texel_size`: World size of one shadow texel for...
+
+### `pub struct CsmSetup`
+
+Fixed-size CSM configuration derived...
+
+**Miembros:**
+
+- `count`: Number of active cascades, in `1..=4`.
+- `far`: Camera far plane in metres.
+- `lambda`: Logarithmic/uniform split blend in `[0,
+- `light_dir`: Unit direction from the scene toward...
+- `map_size`: Edge size in texels of each cascade map.
+- `near`: Camera near plane in metres.
+- `splits`: Cascade far distances in metres.
+
+### `pub fn csm_blend_weight(depth: f32, splits: [f32]) -> f32`
+
+Smooth blend weight into cascade...
+
+### `pub fn csm_blend_weight_setup(depth: f32, s: CsmSetup) -> f32`
+
+Zero-allocation blend weight from a...
+
+### `pub fn csm_bounds(s: CsmSetup, camera: SceneCamera, cascade: u32) -> CsmCascade`
+
+Computes stabilised light-space bounds...
+
+### `pub fn csm_light_view_proj(light_dir: [f32; 3], center: [f32; 3], half_extent: f32, min_d: f32, max_d: f32) -> [f32; 16]`
+
+Deterministic orthographic light...
+
+### `pub fn csm_select_cascade(depth: f32, splits: [f32]) -> u32`
+
+Returns the cascade index in...
+
+### `pub fn csm_select_cascade_setup(depth: f32, s: CsmSetup) -> u32`
+
+Zero-allocation cascade selection from...
+
+### `pub fn csm_setup(near: f32, far: f32, cascades: u32, lambda: f32, light_dir: [f32; 3], map_size: u32) -> CsmSetup`
+
+Builds a `CsmSetup` from camera range,
+
+### `pub fn csm_setup_from_settings(settings: blood3d.render.ShadowSettingsV2, near: f32, far: f32, light_dir: [f32; 3]) -> CsmSetup`
+
+Builds a `CsmSetup` from the v2 shadow...
+
+### `pub fn csm_shadow_factor(s: CsmSetup, camera: SceneCamera, map0: view ShadowMap, map1: view ShadowMap, map2: view ShadowMap, map3: view ShadowMap, settings: blood3d.render.ShadowSettingsV2, world_pos: [f32; 3], normal: [f32; 3], ambient_floor: f32) -> f32`
+
+Returns the factor in `[0,
+
+### `pub fn csm_split_end(s: CsmSetup, cascade: u32) -> f32`
+
+View-space far distance of `cascade`...
+
+### `pub fn csm_split_start(s: CsmSetup, cascade: u32) -> f32`
+
+View-space near distance of `cascade`...
 
 ## `pkg/blood3d/render/cpu/deform.blood`
 
 ### `pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32], weights: [f32], mut out_positions: [f32])`
 
-Applies morph target position deltas into `out_positions` without allocating.
-
-`base_positions` is tightly packed XYZ (`vertex_count * 3`).
-`target_deltas` packs `target_count` consecutive buffers, each of length
-`vertex_count * 3`. `weights` supplies one weight per target.
+Applies morph target position deltas...
 
 ### `pub fn skin_mesh(base_positions: [f32], base_normals: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], mut out_positions: [f32], mut out_normals: [f32])`
 
-Skins tightly packed XYZ position and normal buffers with 4-bone LBS.
-
-Allocates zero bytes: callers supply `out_positions` and `out_normals` with
-at least `vertex_count * 3` elements.
+Skins tightly packed XYZ position and...
 
 ### `pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
 
-Applies 4-bone linear blend skinning to one position and normal.
-
-Out-of-range joint indices fall back to the identity matrix so malformed
-assets never trap or read out of bounds. Weights are normalized when their
-sum is positive and finite.
+Applies 4-bone linear blend skinning...
 
 ## `pkg/blood3d/render/cpu/draw.blood`
 
 ### `pub struct ClipSegment`
 
-A clipped segment: two vertices plus whether it survived.
+A clipped segment: two vertices plus...
 
 **Miembros:**
 
 - `a`: First vertex of the clipped segment.
 - `b`: Second vertex of the clipped segment.
-- `ok`: False when the whole segment is outside the volume.
+- `ok`: False when the whole segment is...
 
 ### `pub struct DrawState`
 
-Fixed-function state of one draw: the rasterizer policy, the material and
-the map the fragment stage samples.
-
-It is a plain value so a draw carries everything it needs and never reaches
-for state outside its arguments.
+Fixed-function state of one draw: the...
 
 **Miembros:**
 
-- `alpha_cutoff`: Alpha test threshold, used when `alpha_mode` is `Mask`.
-- `alpha_mode`: How alpha is treated: opaque, masked or blended.
-- `base_color_map`: The base-color map slot; `.none()` for a textureless draw.
-- `blend`: Blend equation, used when `alpha_mode` is `Blend`.
+- `alpha_cutoff`: Alpha test threshold,
+- `alpha_mode`: How alpha is treated: opaque,
+- `base_color_map`: The base-color map slot;
+- `blend`: Blend equation,
 - `cull`: Which faces are culled.
-- `depth_test`: Compare the fragment depth against the depth buffer.
+- `depth_test`: Compare the fragment depth against the...
 - `depth_write`: Write the fragment depth when it passes.
 - `lighting`: Lighting of the pass.
 - `material`: The shading model of the material.
-- `row_origin`: First row of the frame this framebuffer holds.  It is 0 for a single-framebuffer render and the band's first row for a band: the viewport stays the frame's (so the window transform puts the geometry where the frame wants it) while the framebuffer only stores rows `[row_origin, row_origin + height)`.
+- `row_origin`: First row of the frame this...
 - `viewport`: Viewport of the pass.
 - `winding`: Which winding is the front face.
 
 ### `pub struct DrawStats`
 
-Counters of one draw: how many triangles came in, how many survived culling
-and clipping, and how many fragments were written.
+Counters of one draw: how many...
 
 **Miembros:**
 
 - `alpha_rejected`: Fragments rejected by the alpha test.
-- `clipped`: Primitives clipped to nothing (fully outside the frustum).
+- `clipped`: Primitives clipped to nothing (fully...
 - `culled`: Primitives rejected by backface culling.
 - `depth_rejected`: Fragments rejected by the depth test.
-- `pieces`: Triangle fan pieces generated by the clipped polygons.
-- `primitives`: Primitives the draw was asked to rasterize.
-- `shaded`: Fragments that passed the alpha test and the depth test and were written.
+- `pieces`: Triangle fan pieces generated by the...
+- `primitives`: Primitives the draw was asked to...
+- `shaded`: Fragments that passed the alpha test...
 
 ### `pub fn DrawStats.new() -> DrawStats`
 
@@ -396,70 +451,53 @@ An empty counter.
 
 ### `pub fn clip_segment(a: ClipVertex, b: ClipVertex) -> ClipSegment`
 
-Clips segment `a`-`b` with Liang-Barsky against the six planes.
+Clips segment `a`-`b` with Liang-Barsky...
 
 ### `pub fn draw_clip_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, stats0: DrawStats) -> DrawStats`
 
-Rasterizes one already-clipped-space triangle: the entry point a caller with
-its own vertex shader uses.
-
-The fan snaps each corner exactly once, carrying the previous snapped corner
-to the next piece instead of recomputing `to_ndc` / `clip_to_window`.
+Rasterizes one already-clipped-space...
 
 ### `pub fn draw_clip_triangle_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, mut stats: DrawStats, mut scratch: ClipScratch)`
 
-`draw_clip_triangle` with a mutable view of `stats` and reusable clip
-scratch; bit-identical to the value path.
+`draw_clip_triangle` with a mutable...
 
 ### `pub fn draw_line(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, stats0: DrawStats) -> DrawStats`
 
-Rasterizes a clipped-space line segment. DDA in window space:
-`ceil(max(|dx|, |dy|)) + 1` pixels, `LessEqual` depth and perspective-
-correct interpolation with the segment's two `1/w` weights.
+Rasterizes a clipped-space line segment.
 
 ### `pub fn draw_line_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], ca: ClipVertex, cb: ClipVertex, mut stats: DrawStats)`
 
-`draw_line` with a mutable view of `stats`.
+`draw_line` with a mutable view of...
 
 ### `pub fn draw_point(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, stats0: DrawStats) -> DrawStats`
 
-Rasterizes a `size` square point clipped to viewport/framebuffer.
-Span rounds half up: odd symmetric, even adds right/bottom; centre included.
+Rasterizes a `size` square point...
 
 ### `pub fn draw_point_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], cp: ClipVertex, size: f32, mut stats: DrawStats)`
 
-`draw_point` with a mutable view of `stats`.
+`draw_point` with a mutable view of...
 
 ### `pub fn draw_triangle(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], a: ShaderVertex, b: ShaderVertex, c: ShaderVertex) -> DrawStats`
 
-Rasterizes clipped triangle `(a, b, c)` into `fb` under `state`.
-Pipeline order: clip six planes, snap to 1/256 px, backface on snapped area,
-integer edge functions, perspective-correct attributes and affine depth.
-Fully clipped/culled triangles write nothing and are counted.
+Rasterizes clipped triangle `(a,
 
 ### `pub fn draw_triangle_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
-The full draw of one object-space triangle with an explicit vertex stage:
-what a mesh draw calls per index triple.
+The full draw of one object-space...
 
 ### `pub fn draw_triangle_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, c: ShaderVertex, mut stats: DrawStats, mut scratch: ClipScratch)`
 
-`draw_triangle_staged` with a mutable view of `stats` and caller-owned clip
-scratch, for the internal draw chain.
+`draw_triangle_staged` with a mutable...
 
 ### `pub fn snap_window(x: f64) -> f64`
 
-Snaps a window coordinate to 1/256 px, rounding half away from zero and
-clamping to the guard band.
+Snaps a window coordinate to 1/256 px,
 
 ## `pkg/blood3d/render/cpu/framebuffer.blood`
 
 ### `pub struct ColorBuffer`
 
-Tightly packed RGBA8 color attachment, row-major, top-left origin.
-
-RGB is sRGB-encoded on write and alpha is linear: the buffer stores exactly
-the bytes a hardware sRGB target would expose on readback.
+Tightly packed RGBA8 color attachment,
 
 ### `pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64`
 
@@ -467,11 +505,7 @@ Bytes of the pixel plane, `w * h * 4`.
 
 ### `pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4])`
 
-Fills the whole plane with a linear RGBA color, encoded on write.
-
-`std.slice.fill` fills one element value, so a four-byte RGBA pattern is
-splatted 32 bytes at a time with a bitwise SIMD store and finished with a
-scalar tail; the resulting bytes are identical to a per-pixel fill.
+Fills the whole plane with a linear...
 
 ### `pub fn ColorBuffer.height(c: ColorBuffer) -> u32`
 
@@ -479,7 +513,7 @@ Height in pixels.
 
 ### `pub fn ColorBuffer.new(width: u32, height: u32) -> ColorBuffer fails { blood3d.render.RenderError }`
 
-Allocates a zeroed color buffer, or fails with `InvalidTarget`.
+Allocates a zeroed color buffer,
 
 ### `pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8]`
 
@@ -487,7 +521,7 @@ The pixels, row-major, tightly packed.
 
 ### `pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8]`
 
-Mutable view of the pixels, for a resolve pass that writes every byte once.
+Mutable view of the pixels,
 
 ### `pub fn ColorBuffer.width(c: ColorBuffer) -> u32`
 
@@ -495,8 +529,7 @@ Width in pixels.
 
 ### `pub struct DepthBuffer`
 
-Tightly packed f32 depth attachment in [0, 1] (ZO), row-major, top-left
-origin. Cleared to 1.0.
+Tightly packed f32 depth attachment in [0,
 
 ### `pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64`
 
@@ -504,7 +537,7 @@ Bytes of the depth plane, `w * h * 4`.
 
 ### `pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32) requires value >= 0.0f32 && value <= 1.0f32`
 
-Fills the whole plane with `value`, which must be in [0, 1].
+Fills the whole plane with `value`,
 
 ### `pub fn DepthBuffer.height(d: DepthBuffer) -> u32`
 
@@ -512,16 +545,15 @@ Height in pixels.
 
 ### `pub fn DepthBuffer.new(width: u32, height: u32) -> DepthBuffer fails { blood3d.render.RenderError }`
 
-Allocates a depth buffer cleared to 1.0, or fails with `InvalidTarget`.
+Allocates a depth buffer cleared to 1.0,
 
 ### `pub fn DepthBuffer.values(d: DepthBuffer) -> [f32]`
 
-The depth samples, row-major, tightly packed.
+The depth samples,
 
 ### `pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32]`
 
-Mutable view of the depth samples, for a resolve pass that writes every
-sample once.
+Mutable view of the depth samples,
 
 ### `pub fn DepthBuffer.width(d: DepthBuffer) -> u32`
 
@@ -529,15 +561,15 @@ Width in pixels.
 
 ### `pub struct Framebuffer`
 
-CPU render target: color and depth share width and height.
+CPU render target: color and depth...
 
 ### `pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
 
-Clears both planes: the color is linear RGBA and `depth` must be in [0, 1].
+Clears both planes: the color is...
 
 ### `pub fn Framebuffer.color_pixels_mut(mut f: Framebuffer) -> [u8]`
 
-Mutable view of the color plane, for a resolve pass.
+Mutable view of the color plane,
 
 ### `pub fn Framebuffer.depth_values(f: Framebuffer) -> [f32]`
 
@@ -545,15 +577,11 @@ The depth plane, row-major f32.
 
 ### `pub fn Framebuffer.depth_values_mut(mut f: Framebuffer) -> [f32]`
 
-Mutable view of the depth plane, for a resolve pass.
+Mutable view of the depth plane,
 
 ### `pub fn Framebuffer.from_target(t: blood3d.render.RenderTarget) -> Framebuffer fails { blood3d.render.RenderError }`
 
-Allocates the framebuffer described by `t`.
-
-Fails with `InvalidTarget` when the descriptor is not valid and with
-`UnsupportedTarget` for any target id other than `DEFAULT_TARGET`: M3 has a
-single attachment set.
+Allocates the framebuffer described by...
 
 ### `pub fn Framebuffer.height(f: Framebuffer) -> u32`
 
@@ -561,15 +589,15 @@ Height in pixels.
 
 ### `pub fn Framebuffer.new(width: u32, height: u32) -> Framebuffer fails { blood3d.render.RenderError }`
 
-Allocates a color+depth target, or fails with `InvalidTarget`.
+Allocates a color+depth target,
 
 ### `pub fn Framebuffer.overhead_bytes() -> u64`
 
-`std.mem.size_of<Framebuffer>()`: the constant overhead of the struct itself.
+`std.mem.size_of<Framebuffer>()`: the...
 
 ### `pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64`
 
-Pixel bytes only: `w*h*4` (color) + `w*h*4` (depth).
+Pixel bytes only: `w*h*4` (color) +...
 
 ### `pub fn Framebuffer.pixels(f: Framebuffer) -> [u8]`
 
@@ -577,45 +605,127 @@ The color plane, row-major RGBA8.
 
 ### `pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mut dst: [u8]) -> u64`
 
-Copies a validated rect, row by row, tightly packed. Returns bytes written.
-
-Precondition: `rect` fits in `f` and `dst.len() >= rect.byte_count()`. The
-`Renderer` validates both before calling, so a bad rect is a caller bug and
-not a silent clamp.
+Copies a validated rect,
 
 ### `pub fn Framebuffer.width(f: Framebuffer) -> u32`
 
 Width in pixels.
 
+### `pub struct HdrFramebuffer`
+
+Linear HDR framebuffer driven by a v2...
+
+### `pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
+
+Clears the color plane to linear...
+
+### `pub fn HdrFramebuffer.color_data(f: HdrFramebuffer) -> [f32]`
+
+Row-major linear RGBA f32 values...
+
+### `pub fn HdrFramebuffer.color_data_mut(mut f: HdrFramebuffer) -> [f32]`
+
+Mutable view of the linear RGBA f32...
+
+### `pub fn HdrFramebuffer.depth_data(f: HdrFramebuffer) -> [f32]`
+
+Linear ZO depth values,
+
+### `pub fn HdrFramebuffer.depth_data_mut(mut f: HdrFramebuffer) -> [f32]`
+
+Mutable view of the depth plane.
+
+### `pub fn HdrFramebuffer.format(f: HdrFramebuffer) -> blood3d.render.TargetFormat`
+
+Primary color attachment format from...
+
+### `pub fn HdrFramebuffer.from_frame_target(t: blood3d.render.FrameTarget) -> HdrFramebuffer fails { blood3d.render.RenderError }`
+
+Allocates an `HdrFramebuffer` for `t`,
+
+### `pub fn HdrFramebuffer.get_clamped(f: HdrFramebuffer, x: i32, y: i32) -> [f32; 4]`
+
+Reads linear RGBA at `(x,
+
+### `pub fn HdrFramebuffer.height(f: HdrFramebuffer) -> u32`
+
+Height in pixels.
+
+### `pub fn HdrFramebuffer.read_pixels_srgb8(f: HdrFramebuffer, rect: blood3d.render.ReadRect) -> Vec<u8>`
+
+Encodes a validated `rect` of the...
+
+### `pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4])`
+
+Writes linear RGBA `c` at `(x,
+
+### `pub fn HdrFramebuffer.velocity_data(f: HdrFramebuffer) -> [f32]`
+
+Interleaved `(vx,
+
+### `pub fn HdrFramebuffer.velocity_data_mut(mut f: HdrFramebuffer) -> [f32]`
+
+Mutable view of the velocity plane.
+
+### `pub fn HdrFramebuffer.width(f: HdrFramebuffer) -> u32`
+
+Width in pixels.
+
 ## `pkg/blood3d/render/cpu/ibl.blood`
 
-### `pub struct CubeTexture`
+### `pub struct BrdfLut`
 
-Procedural linear RGBA cube map (`6` faces of `size * size` texels).
-
-Face order follows WebGPU/OpenGL convention: `+X, -X, +Y, -Y, +Z, -Z`.
+2D split-sum GGX BRDF LUT,
 
 **Miembros:**
 
-- `data`: Packed linear RGBA floats (`6 * size * size * 4`).
+- `data`: Packed `[scale,
+- `size`: Edge size of the square LUT in texels.
+
+### `pub fn BrdfLut.sample(lut: BrdfLut, ndotv: f32, roughness: f32) -> [f32; 2]`
+
+Bilinear-free nearest lookup of `(scale,
+
+### `pub struct CubeMipChain`
+
+Chain of prefiltered cube maps,
+
+**Miembros:**
+
+- `mips`: One `CubeTexture` per roughness level,
+
+### `pub fn CubeMipChain.from_cube(cube: CubeTexture, levels: u32) -> CubeMipChain`
+
+Wraps `prefilter_ggx_cube` in a...
+
+### `pub fn CubeMipChain.sample(chain: CubeMipChain, dir: [f32; 3], roughness: f32) -> [f32; 3]`
+
+Samples the prefiltered chain at...
+
+### `pub struct CubeTexture`
+
+Procedural linear RGBA cube map (`6`...
+
+**Miembros:**
+
+- `data`: Packed linear RGBA floats (`6 * size *...
 - `size`: Edge size of each square face in texels.
 
 ### `pub fn CubeTexture.room(size: u32, sky: [f32; 3], ground: [f32; 3]) -> CubeTexture`
 
-Generates a vertical sky/ground gradient environment (`RoomEnvironment`-lite).
+Generates a vertical sky/ground...
 
 ### `pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3]`
 
-Samples `cube` along direction `dir` (nearest face texel, deterministic).
+Samples `cube` along direction `dir`...
 
 ### `pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture`
 
-Allocates a constant-color linear cube map.
+Allocates a constant-color linear cube...
 
 ### `pub struct PmremEnv`
 
-Precomputed diffuse irradiance + roughness-weighted specular average
-derived from a `CubeTexture` (CPU `PMREMGenerator` equivalent, M9).
+Precomputed diffuse irradiance +...
 
 **Miembros:**
 
@@ -623,48 +733,157 @@ derived from a `CubeTexture` (CPU `PMREMGenerator` equivalent, M9).
 - `mean`: Global mean radiance across all six faces.
 - `sky`: Average sky/upper hemisphere radiance.
 
+### `pub fn cube_to_sh9(cube: CubeTexture) -> [f32; 27]`
+
+Projects a `CubeTexture` into 9 SH...
+
+### `pub fn equirect_to_cube(equirect: [f32], width: u32, height: u32, face_size: u32) -> CubeTexture`
+
+Converts a 2:1 equirectangular linear RGBA
+
+### `pub fn ggx_brdf_lut(size: u32, samples: u32) -> BrdfLut`
+
+Builds a `size x size` GGX split-sum...
+
 ### `pub fn hemisphere_light(n: [f32; 3], sky_color: [f32; 3], ground_color: [f32; 3], intensity: f32) -> [f32; 3]`
 
-Evaluates hemisphere light contribution for world-space unit normal `n`.
+Evaluates hemisphere light...
 
 ### `pub fn ibl_radiance(env: PmremEnv, base_color: [f32; 3], metallic: f32, roughness: f32, n: [f32; 3]) -> [f32; 3]`
 
-Evaluates split diffuse + specular IBL radiance for `env`.
+Evaluates split diffuse + specular IBL...
 
 ### `pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv`
 
-Builds a `PmremEnv` by integrating the six faces of `cube`.
+Builds a `PmremEnv` by integrating the...
+
+### `pub fn prefilter_ggx_cube(cube: CubeTexture, levels: u32, samples: u32) -> Vec<CubeTexture>`
+
+Builds a `CubeMipChain` of `levels`...
+
+### `pub fn sample_ibl_diffuse(sh: [f32; 27], normal: [f32; 3]) -> [f32; 3]`
+
+Diffuse IBL radiance for unit albedo...
+
+### `pub fn sample_ibl_specular(cube_mips: CubeMipChain, brdf_lut: BrdfLut, normal: [f32; 3], view: [f32; 3], roughness: f32, f0: [f32; 3]) -> [f32; 3]`
+
+Specular IBL radiance from a...
 
 ### `pub fn shade_toon(base_color: [f32; 3], ndl: f32, steps: u32) -> [f32; 3]`
 
-Quantized toon diffuse shading (`steps` discrete bands, M9).
+Quantized toon diffuse shading (`steps`...
+
+## `pkg/blood3d/render/cpu/lighting_v2.blood`
+
+### `pub struct LightAccumulator`
+
+Caller-owned, fixed-capacity
+
+**Miembros:**
+
+- `contributions`: Per-light samples in ascending light...
+- `count`: Valid samples in...
+
+### `pub fn LightAccumulator.new() -> LightAccumulator`
+
+Empty accumulator,
+
+### `pub fn LightAccumulator.reset(mut acc: LightAccumulator)`
+
+Resets `acc` in place for the next...
+
+### `pub struct LightV2Sample`
+
+One light's contribution at a surface...
+
+**Miembros:**
+
+- `direction`: Unit vector from the surface toward...
+- `irradiance`: Incident irradiance: `radiance *...
+- `radiance`: Incident linear HDR radiance after...
+
+### `pub const MAX_LIGHTS_L3: u64`
+
+Maximum number of lights evaluated per...
+
+### `pub struct TileAabb`
+
+Conservative world-space AABB of one...
+
+**Miembros:**
+
+- `max`: Maximum corner `(x, y, z)` in meters.
+- `min`: Minimum corner `(x, y, z)` in meters.
+
+### `pub struct ViewportDesc`
+
+Screen/viewport description for...
+
+**Miembros:**
+
+- `height`: Viewport height in pixels.
+- `tile_size`: Tile edge in pixels.
+- `width`: Viewport width in pixels.
+
+### `pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3]`
+
+Sums the direct irradiance of every...
+
+### `pub fn cull_lights_tile(lights: [blood3d.render.LightV2], viewport: ViewportDesc, tile_x: u32, tile_y: u32, aabb: TileAabb, mut out: [u32; 16]) -> u64`
+
+Deterministic per-tile light culling...
+
+### `pub fn eval_light(light: blood3d.render.LightV2, surface_pos: [f32; 3], normal: [f32; 3]) -> LightV2Sample`
+
+Evaluates one `LightV2` at...
+
+### `pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool`
+
+True when a light can affect `aabb`,
+
+### `pub fn point_attenuation_l3(distance: f32, range: f32) -> f32`
+
+Inverse-square attenuation with a smooth,
+
+### `pub fn shade_lights(lights: [blood3d.render.LightV2], surface_pos: [f32; 3], normal: [f32; 3], mut acc: LightAccumulator)`
+
+Evaluates up to `MAX_LIGHTS_L3` lights...
+
+### `pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32`
+
+Smoothstep spot-cone penumbra from...
+
+### `pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2]`
+
+Number of tiles along X and Y for...
 
 ## `pkg/blood3d/render/cpu/materials_ext.blood`
 
 ### `pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]`
 
-Applies an ambient occlusion map sample to indirect diffuse irradiance
-(ambient occlusion map term applied to indirect lighting).
+Applies an ambient occlusion map...
 
 ### `pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]`
 
-Projects a view-space unit normal onto spherical matcap UV coordinates in `[0, 1]`
-(matcap shading driven by view-space normals).
+Projects a view-space unit normal onto...
 
 ### `pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]`
 
-Evaluates a procedural matcap shading response (`MeshMatcapMaterial`).
+Evaluates a procedural matcap shading...
+
+### `pub fn shade_material_physical(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lighting: blood3d.render.LightingV2) -> [f32; 4]`
+
+Shades one v2 surface with a complete...
 
 ### `pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4]`
 
-Evaluates shadow-catcher shading (`Mesh` with `ShadowMaterial`):
-fully transparent where lit, colored alpha `(1 - visibility) * opacity` where shadowed.
+Evaluates shadow-catcher shading...
 
 ## `pkg/blood3d/render/cpu/p2_shadows.blood`
 
 ### `pub struct VsmMoments`
 
-First and second depth moments `(E[z], E[z^2])` for Variance Shadow Mapping (`VSMShadowMap`).
+First and second depth moments `(E[z],
 
 **Miembros:**
 
@@ -673,49 +892,180 @@ First and second depth moments `(E[z], E[z^2])` for Variance Shadow Mapping (`VS
 
 ### `pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32>`
 
-Computes practical Cascaded Shadow Map split depths (`CSM`).
-
-Blends logarithmic and uniform splits using `lambda` in `[0, 1]`.
+Computes practical Cascaded Shadow Map...
 
 ### `pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32, min_variance: f32) -> f32`
 
-Evaluates Chebyshev's upper bound visibility in `[0, 1]` for `VSMShadowMap`.
+Evaluates Chebyshev's upper bound...
 
 ## `pkg/blood3d/render/cpu/p3_pipeline.blood`
 
 ### `pub struct MeshletDesc`
 
-Descriptor for one GPU meshlet cluster (`MeshletDrawingPipeline`).
+Descriptor for one GPU meshlet cluster...
 
 **Miembros:**
 
-- `tri_count`: Number of triangles in this meshlet (`<= max_tris`).
-- `tri_offset`: First triangle index in the source index buffer.
+- `tri_count`: Number of triangles in this meshlet...
+- `tri_offset`: First triangle index in the source...
 
 ### `pub fn bitonic_sort_u32(mut data: [u32])`
 
-Deterministic ascending bitonic sort for power-of-two `u32` slices (`BitonicSort`).
+Deterministic ascending bitonic sort...
 
 ### `pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc>`
 
-Partitions `total_triangles` into contiguous meshlet descriptors (`MeshletDrawingPipeline`).
+Partitions `total_triangles` into...
 
 ### `pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32>`
 
-Computes the exclusive prefix sum of `values` (`PrefixSum`).
+Computes the exclusive prefix sum of...
 
 ### `pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32>`
 
-Maps 3D froxel coordinates `(x, y, z)` to a flat light-cluster index (`ClusteredLighting`).
+Maps 3D froxel coordinates `(x,
 
 ### `pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32`
 
-Packs `(instance_id, triangle_id)` into a 32-bit visibility buffer ID
-(`VisibilityBufferDrawingPipeline`: 16-bit instance, 16-bit triangle).
+Packs `(instance_id,
 
 ### `pub fn unpack_vis_id(packed: u32) -> (u16, u16)`
 
-Unpacks a 32-bit visibility buffer ID into `(instance_id, triangle_id)`.
+Unpacks a 32-bit visibility buffer ID...
+
+## `pkg/blood3d/render/cpu/pbr.blood`
+
+### `pub struct PbrSurface`
+
+Per-fragment surface inputs of the v2...
+
+**Miembros:**
+
+- `albedo`: Linear base colour after base-color...
+- `ao`: Ambient occlusion factor in `[0,
+- `emissive`: Linear HDR emissive radiance before...
+- `metalness`: Metalness in `[0,
+- `normal`: Shaded world normal,
+- `opacity`: Coverage in `[0,
+- `roughness`: Roughness in `[0,
+- `sheen_color`: Linear RGB sheen tint.
+- `subsurface`: Subsurface-lite wrap weight in `[0,
+- `tangent`: World tangent used for anisotropy and...
+- `thickness`: Optical path length in meters for...
+
+### `pub fn PbrSurface.default() -> PbrSurface`
+
+Neutral surface: white dielectric,
+
+### `pub fn alpha_coverage(mat: blood3d.material.Material, alpha: f32) -> f32`
+
+Resolves coverage of `mat.alpha_mode`:...
+
+### `pub fn attenuation_beer_lambert(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3]`
+
+Beer-Lambert transmittance RGB through...
+
+### `pub fn directional_albedo_ggx(roughness: f32) -> f32`
+
+Deterministic polynomial approximation
+
+### `pub fn distribution_ggx(n_dot_h: f32, roughness: f32) -> f32`
+
+GGX / Trowbridge-Reitz normal...
+
+### `pub fn distribution_ggx_aniso(n_dot_h: f32, t_dot_h: f32, b_dot_h: f32, roughness: f32, anisotropy: f32) -> f32`
+
+Anisotropic GGX normal distribution...
+
+### `pub fn eval_v2_light(light: blood3d.render.LightV2, world_pos: [f32; 3], normal: [f32; 3]) -> ([f32; 3], [f32; 3])`
+
+Resolves one C3 `LightV2` into a unit
+
+### `pub fn evaluate_pbr(surf: PbrSurface, view_dir: [f32; 3], light_dir: [f32; 3], light_radiance: [f32; 3], mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> [f32; 4]`
+
+Full deterministic Cook-Torrance PBR...
+
+### `pub fn f0_from_ior(ior: f32, metallic: f32, base_color: [f32; 3]) -> [f32; 3]`
+
+Base reflectance at normal incidence...
+
+### `pub fn fresnel_schlick(cos_theta: f32, f0: [f32; 3]) -> [f32; 3]`
+
+Schlick Fresnel RGB `f0 + (1 - f0) *...
+
+### `pub fn material_chart_hash() -> [u8; 32] fails { blood3d.render.RenderError }`
+
+BLAKE3 hash of the material chart's...
+
+### `pub fn multiscatter_compensation(roughness: f32, f0: [f32; 3], n_dot_v: f32) -> [f32; 3]`
+
+Deterministic multiple-scattering /...
+
+### `pub fn render_material_chart() -> Framebuffer fails { blood3d.render.RenderError }`
+
+Deterministic 12-swatch material chart...
+
+### `pub fn shade_surface_v2(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lights: [blood3d.render.LightV2], ambient: [f32; 3]) -> [f32; 4]`
+
+v2 shading entry point over the C3...
+
+### `pub fn sheen_charlie(n_dot_h: f32, n_dot_v: f32, n_dot_l: f32, sheen_roughness: f32) -> f32`
+
+Deterministic Charlie sheen...
+
+### `pub fn visibility_smith_ggx(n_dot_v: f32, n_dot_l: f32, roughness: f32) -> f32`
+
+Height-correlated Smith-GGX visibility...
+
+### `pub fn visibility_smith_ggx_aniso(n_dot_v: f32, n_dot_l: f32, t_dot_v: f32, b_dot_v: f32, t_dot_l: f32, b_dot_l: f32, roughness: f32, anisotropy: f32) -> f32`
+
+Anisotropic height-correlated Smith...
+
+### `pub fn wrap_diffuse(n_dot_l: f32, wrap: f32) -> f32`
+
+Wrapped diffuse cosine `max(0,
+
+## `pkg/blood3d/render/cpu/pcss.blood`
+
+### `pub const PCF_SPIRAL_TAPS: u32`
+
+Number of taps in the deterministic...
+
+### `pub const PCSS_BLOCKER_TAPS: u32`
+
+Number of taps in the PCSS blocker search.
+
+### `pub const PCSS_FILTER_TAPS: u32`
+
+Number of taps in the PCSS/PCF Poisson...
+
+### `pub const POISSON_16: [[f32; 2]; 16]`
+
+Fixed, deterministic 16-tap Poisson disk
+
+### `pub fn blocker_search(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, search_radius: f32, bias: f32) -> (f32, u32)`
+
+Searches a fixed Poisson window around...
+
+### `pub fn pcss_penumbra(receiver_z: f32, blocker_z: f32, softness: f32) -> f32`
+
+Estimates the PCSS penumbra radius in...
+
+### `pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32`
+
+Deterministic 16-tap spiral PCF over...
+
+### `pub fn visibility_pcf_radius(sm: ShadowMap, uv: [f32; 3], bias: f32, radius: f32) -> f32`
+
+Deterministic Poisson-disk PCF with an...
+
+### `pub fn visibility_pcss(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, softness: f32, blocker_radius: f32) -> f32`
+
+Percentage-closer soft shadows: fixed...
+
+### `pub fn visibility_pcss_with_bias(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, softness: f32, blocker_radius: f32, bias: f32) -> f32`
+
+PCSS with an explicit depth bias for...
 
 ## `pkg/blood3d/render/cpu/pipeline.blood`
 
@@ -733,68 +1083,48 @@ Vertex tangent with the handedness in `w`.
 
 ### `pub const ATTR_UV0: u32`
 
-First UV set, the only one `ShaderMaterial` reads in M4.
+First UV set, the only one
 
 ### `pub const MAX_ATTRIBUTES: u64`
 
-How many generic attribute slots a `ShaderVertex` carries.
-
-The layout is declarative: a vertex declares which slots it fills and the
-pipeline copies only those. Four slots cover the roadmap's
-position/normal/uv/color/tangent set without growing the per-vertex work of
-the draws that use fewer.
+How many generic attribute slots a...
 
 ### `pub struct ShaderVertex`
 
-One vertex as the vertex stage produces it: clip-space position plus the
-generic attributes the draw declared.
-
-`attrs` is fixed-size and `mask` says which slots are live, so a draw that
-uses only UVs leaves the other three slots untouched. `normal` is kept
-separate because the shading models read it on every fragment.
+One vertex as the vertex stage...
 
 **Miembros:**
 
-- `attrs`: The attributes `mask` selects, in `ATTR_*` order.
+- `attrs`: The attributes `mask` selects,
 - `mask`: Bit `ATTR_*` set for every live attribute.
-- `normal`: Object-space normal, transformed by the normal matrix at bind time.
-- `position`: Object-space position before the model transform.
+- `normal`: Object-space normal,
+- `position`: Object-space position before the model...
 
 ### `pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex`
 
-A vertex with position and a white color: the smallest legal vertex.
+A vertex with position and a white...
 
 ### `pub fn ShaderVertex.attr(v: ShaderVertex, slot: u32) -> [f32; 4]`
 
-The value of slot `slot` of `v`, or zero when the layout does not fill it.
+The value of slot `slot` of `v`,
 
 ### `pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> ShaderVertex`
 
-A copy of `v` with `slot` set to `value` and its bit in `mask` raised.
+A copy of `v` with `slot` set to...
 
 ### `pub struct VertexStage`
 
-The per-draw state the vertex stage needs: the three matrices and the
-winding/cull policy.
-
-`model_view_proj` is `proj * view * model` precomputed once per draw;
-`normal_matrix` is the inverse-transpose upper 3x3 baked into a `Mat4`, so a
-normal survives a non-uniform scale.
+The per-draw state the vertex stage...
 
 **Miembros:**
 
 - `model_view_proj`: `proj * view * model`.
-- `normal_matrix`: Inverse-transpose of the model matrix (its rotation part carries normals).
+- `normal_matrix`: Inverse-transpose of the model matrix...
 - `viewport`: The viewport the draw writes into.
 
 ### `pub enum Winding`
 
-Which winding of a triangle is its front face.
-
-The winding is stated **in NDC** (Y up), the space a caller builds meshes in.
-Because the window transform flips Y, a counter-clockwise NDC triangle has a
-*positive* signed area in the Y-down window space of the rasterizer, which is
-the convention the culling test in `is_front_face` encodes.
+Which winding of a triangle is its...
 
 **Miembros:**
 
@@ -803,18 +1133,13 @@ the convention the culling test in `is_front_face` encodes.
 
 ### `pub struct WindowVertex`
 
-A vertex after the viewport transform, in the f64 window space the
-rasterizer snaps.
-
-`inv_w` is the reciprocal of the clip `w`; the fragment stage divides the
-attribute sums by the interpolated `inv_w`, which is what makes the
-interpolation perspective-correct.
+A vertex after the viewport transform,
 
 **Miembros:**
 
 - `color`: Linear RGB.
 - `inv_w`: `1 / w`, the perspective weight.
-- `mask`: Attribute mask carried through for the fragment stage.
+- `mask`: Attribute mask carried through for the...
 - `normal`: Object-space normal.
 - `tangent`: Tangent.
 - `uv`: First UV set.
@@ -824,39 +1149,23 @@ interpolation perspective-correct.
 
 ### `pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex`
 
-Window transform of a clip vertex: divide by `w`, then map NDC to pixels.
-
-The evaluation order is the one M3 froze and the rasterizer's goldens pin:
-`wx = (x * 0.5 + 0.5) * width + x0` and `wy = (0.5 - y * 0.5) * height + y0`,
-left to right, no fused multiply-add.
+Window transform of a clip vertex:...
 
 ### `pub fn is_front_face(area2: f64, winding: Winding) -> bool`
 
-True when a triangle with `area2` (twice its signed *window* area, Y down)
-is a front face under `winding`, which is stated in NDC (Y up).
-
-The Y flip of the window transform inverts the sign: a counter-clockwise NDC
-triangle has a positive window area.
+True when a triangle with `area2`...
 
 ### `pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool`
 
-True when a triangle with `area2` survives `cull` under `winding`.
-
-A zero-area triangle is never a front face: it has no orientation, so both
-`Front` and `Back` culling discard it and `None` keeps it (and the
-rasterizer then shades nothing, because it has no area).
+True when a triangle with `area2`...
 
 ### `pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex`
 
-Transforms `v` with `stage` into clip space, returning the clip vertex.
+Transforms `v` with `stage` into clip...
 
 ### `pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64`
 
-Twice the signed area of the triangle in window space, in exact i64.
-
-The sign is the winding: positive is counter-clockwise with the Y-down
-window space of the rasterizer. The function is the culling oracle, not the
-fill rule.
+Twice the signed area of the triangle...
 
 ## `pkg/blood3d/render/cpu/raster.blood`
 
@@ -866,45 +1175,39 @@ Fixed-function state of a draw.
 
 **Miembros:**
 
-- `depth_test`: Compare the fragment depth against the depth buffer.
+- `depth_test`: Compare the fragment depth against the...
 - `depth_write`: Write the fragment depth when it passes.
 - `viewport`: Drawable sub-rectangle in pixels.
 
 ### `pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState`
 
-Depth test and depth write on, which is the default of a pass.
+Depth test and depth write on,
 
 ### `pub struct RasterStats`
 
 Outcome counters of one `raster_triangle`.
 
-The rasterizer is total: a bad triangle is clamped or rejected and counted,
-it never fails.
-
 **Miembros:**
 
-- `clamped`: A coordinate was clamped to the guard band or a vertex was rejected.
+- `clamped`: A coordinate was clamped to the guard...
 - `covered`: Pixels the triangle's edges include.
-- `depth_rejected`: Pixels rejected by the depth range or the depth test.
-- `shaded`: Pixels that reached `shade_fragment` and were written.
+- `depth_rejected`: Pixels rejected by the depth range or...
+- `shaded`: Pixels that reached `shade_fragment`...
 
 ### `pub struct ScreenVertex`
 
-Output of the trivial vertex stage: window-space f64 position.
-
-`z` is copied straight through (M3 has no `w` and no near-plane clipping),
-so it is already in [0, 1] when the vertex was.
+Output of the trivial vertex stage:...
 
 **Miembros:**
 
 - `color`: Linear RGBA.
-- `x`: Window x in pixels (Y-down, top-left origin).
-- `y`: Window y in pixels (Y-down, top-left origin).
+- `x`: Window x in pixels (Y-down,
+- `y`: Window y in pixels (Y-down,
 - `z`: Depth in [0, 1].
 
 ### `pub struct Vertex`
 
-Input vertex in NDC (`x`, `y` in [-1, 1], `z` in [0, 1]) with linear RGBA.
+Input vertex in NDC (`x`,
 
 **Miembros:**
 
@@ -913,47 +1216,43 @@ Input vertex in NDC (`x`, `y` in [-1, 1], `z` in [0, 1]) with linear RGBA.
 
 ### `pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats`
 
-Rasterizes one triangle into `fb` under `state`.
-
-The triangle is double-sided: a negative area swaps `v1` and `v2` (with
-their attributes) so the fill rule works on the same orientation. A
-degenerate triangle (zero area) and one with a non-finite `x` or `y` cover
-nothing. Depth is `LessEqual` in ZO [0, 1]; interpolation is affine (no
-perspective correction until M4).
+Rasterizes one triangle into `fb`...
 
 ### `pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex`
 
-Window transform of the trivial vertex stage.
-
-The evaluation order is fixed and normative:
-`wx = (x * 0.5 + 0.5) * width + x0` and `wy = (0.5 - y * 0.5) * height + y0`,
-left to right, with no fused multiply-add. `z` passes through untouched.
+Window transform of the trivial vertex...
 
 ## `pkg/blood3d/render/cpu/renderer.blood`
 
 ### `pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape`
 
-The roadmap's `Renderer.Cpu` layer: the software reference backend.
+The roadmap's `Renderer.Cpu` layer: the...
 
-The state lives in the `provide` scope of this layer (a
-`Shared<Mutex<CpuState>>`, the same pattern `Gpu.Sim` follows), so there is
-no hidden global and two scopes never share ids. Every transition is a
-private helper in `blood3d.render.cpu`: the layer body only borrows the
-mutex and hands the token over.
+### `pub layer blood3d.render.Renderer.CpuHdr(): blood3d.render.Renderer, CpuHdrTape`
 
-### `pub service CpuTape`
+Linear HDR CPU backend over
 
-Test-visible counters and last stats of the CPU renderer in this `provide`
-scope.
+### `pub service CpuHdrTape`
 
-It is provided next to `Renderer` by `blood3d.render.Renderer.Cpu`, the same
-shape `Gpu.Sim` gives `Gpu`: production code only sees `Renderer`.
+Test-visible state of the linear HDR...
 
 **Miembros:**
 
-- `last_stats`: Counters of the last frame that reached `finish`.
-- `live_frames`: Tokens alive right now: encoding, finished or submitted.
-- `pixel_bytes`: Color + depth bytes of the retained framebuffers.
+- `live_frames`: Number of live HDR frames.
+- `pooled_targets`: Number of recycled HDR framebuffers.
+- `read_linear_rgba`: Copies a validated rectangle of the...
+- `read_velocity`: Copies a validated rectangle of the...
+- `target`: `FrameTarget` of the most recently...
+
+### `pub service CpuTape`
+
+Test-visible counters and last stats...
+
+**Miembros:**
+
+- `last_stats`: Counters of the last frame that...
+- `live_frames`: Tokens alive right now: encoding,
+- `pixel_bytes`: Color + depth bytes of the retained...
 - `pooled_targets`: Framebuffers retained for reuse.
 
 ## `pkg/blood3d/render/cpu/scene.blood`
@@ -964,28 +1263,24 @@ Options of one scene-list build.
 
 **Miembros:**
 
-- `cull`: Apply the camera frustum. Off keeps every draw (useful for tests).
-- `override_material`: A material that replaces every draw's own, when present.
+- `cull`: Apply the camera frustum.
+- `override_material`: A material that replaces every draw's own,
 
 ### `pub struct MeshBinding`
 
-What one scene node draws: the geometry and material of its mesh.
-
-M4 has no `scene.Mesh` geometry/material fields yet (M2 owns them), so the
-binding lives here as an explicit table the caller owns:
-`// TODO(M2/M10): replace with the mesh payload's geometry and material.`
+What one scene node draws: the...
 
 **Miembros:**
 
 - `geometry`: Its geometry.
-- `index_count`: Number of indices of the run (0 means "the whole geometry").
-- `index_start`: First index of the run inside the geometry (0 draws from the start).
-- `material`: Its material in the scene's material store.
+- `index_count`: Number of indices of the run (0 means...
+- `index_start`: First index of the run inside the...
+- `material`: Its material in the scene's material...
 - `node`: The node the mesh hangs from.
 
 ### `pub struct OverrideMaterial`
 
-The material used for every draw of a pass instead of the bound one.
+The material used for every draw of a...
 
 **Miembros:**
 
@@ -994,34 +1289,26 @@ The material used for every draw of a pass instead of the bound one.
 
 ### `pub fn OverrideMaterial.none() -> OverrideMaterial`
 
-No override: the pass uses each binding's material.
+No override: the pass uses each...
 
 ### `pub struct SceneCamera`
 
-The camera of a CPU scene pass: an explicit view-projection plus the
-position the depth key sorts by.
-
-`// TODO(M2): replace with blood3d.scene.Camera's view_proj and position.`
+The camera of a CPU scene pass: an...
 
 **Miembros:**
 
-- `frustum`: The frustum, extracted once from `view_proj`.
+- `frustum`: The frustum, extracted once from
 - `layers`: Layer mask the camera sees.
 - `position`: Eye position in world space.
 - `view_proj`: `proj * view`, column-major.
 
 ### `pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera`
 
-A perspective camera at `(0, 0, 5)` looking at the origin, the canonical
-test frame.
+A perspective camera at `(0,
 
 ### `pub struct SceneDraws`
 
-The explicit table of node → mesh bindings a scene pass draws.
-
-It is an object the caller owns and passes by `mut`, never a hidden cache:
-`bind` appends or replaces, `get(node)` resolves, and `clear` keeps the
-capacity for the next frame.
+The explicit table of node → mesh...
 
 ### `pub fn SceneDraws.at(d: SceneDraws, i: u64) -> Option<MeshBinding>`
 
@@ -1029,11 +1316,11 @@ The binding at `i`, or `.None`.
 
 ### `pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId)`
 
-Binds `node` to `(geometry, material)`, replacing an existing binding.
+Binds `node` to `(geometry,
 
 ### `pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId, index_start: u32, index_count: u32)`
 
-Binds a whole run of `node`, replacing an existing binding.
+Binds a whole run of `node`,
 
 ### `pub fn SceneDraws.clear(mut d: SceneDraws)`
 
@@ -1041,7 +1328,7 @@ Empties the table, keeping capacity.
 
 ### `pub fn SceneDraws.get(d: SceneDraws, node: blood3d.scene.NodeId) -> Option<MeshBinding>`
 
-The binding of `node`, or `.None` when the node draws nothing.
+The binding of `node`,
 
 ### `pub fn SceneDraws.len(d: SceneDraws) -> u64`
 
@@ -1053,20 +1340,11 @@ An empty table.
 
 ### `pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool`
 
-Drops the binding of `node`; true when it existed.
+Drops the binding of `node`;
 
 ### `pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scene.Scene, draws: SceneDraws, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: ListOptions) -> blood3d.render.CullStats`
 
-Builds the `RenderList` of `scene` for `camera`, culling with the frustum
-and sorting with the §2.4 order.
-
-The build walks the bindings, resolves the node's world matrix, tests the
-node's world-space bounds against the frustum, computes the depth key from
-the node's centre distance and pushes one item per (node, group). Opaque
-items land in `PASS_OPAQUE` with the depth ascending; `AlphaMode.Blend`
-items land in `PASS_TRANSPARENT` with the depth complemented.
-
-It returns the counters of the cull; the list is sorted before returning.
+Builds the `RenderList` of `scene` for...
 
 ### `pub fn fmax(a: f32, b: f32) -> f32`
 
@@ -1088,36 +1366,33 @@ Smaller of two f32.
 
 ### `pub struct SceneRenderOptions`
 
-The lighting, textures and options of one scene render.
-
-`// TODO(M2/M9): replace with the scene's light list and the material maps`
-— M4 renders one directional light and the base-color map only.
+The lighting, textures and options of one
 
 **Miembros:**
 
-- `default_cull`: Which faces are culled when the material does not say.
+- `default_cull`: Which faces are culled when the...
 - `lighting`: The lighting of the pass.
 - `sampler`: The sampler used for every base-color map.
 - `winding`: Which winding is the front face.
 
 ### `pub fn SceneRenderOptions.new() -> SceneRenderOptions`
 
-The M4 defaults: one white light from +z, no culling changes.
+The M4 defaults: one white light from +z,
 
 ### `pub struct SceneStats`
 
-Counters of one scene render: what the pass drew and what it skipped.
+Counters of one scene render: what the...
 
 **Miembros:**
 
 - `alpha_rejected`: Fragments the alpha test rejected.
 - `depth_rejected`: Fragments the depth test rejected.
-- `draws`: Items that produced at least one primitive.
+- `draws`: Items that produced at least one...
 - `fragments`: Fragments written.
 - `items`: Draw items the list carried.
-- `pieces`: Pieces of the rasterizer that wrote pixels.
-- `primitives`: Triangles, lines or points submitted to the rasterizer.
-- `skipped`: Items skipped because their geometry or material did not resolve.
+- `pieces`: Pieces of the rasterizer that wrote...
+- `primitives`: Triangles, lines or points submitted
+- `skipped`: Items skipped because their geometry or...
 
 ### `pub fn SceneStats.new() -> SceneStats`
 
@@ -1125,49 +1400,33 @@ An empty counter.
 
 ### `pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap`
 
-The base-color map descriptor of `m`, or `.none()`.
+The base-color map descriptor of `m`,
 
 ### `pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render.Viewport`
 
-The viewport of a render: the whole color target.
+The viewport of a render: the whole...
 
 ### `pub fn normal_matrix(m: math.Mat4) -> math.Mat4`
 
-The inverse-transpose of the upper 3x3 of `m` baked into a `Mat4`, so a
-non-uniform scale keeps normals perpendicular to the surface.
+The inverse-transpose of the upper 3x3...
 
 ### `pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats`
 
-Renders every item of `list` into `fb`, in list order.
-
-The order is the list's (already sorted): opaque items first, then the
-transparent pass back to front, then the `render_order` groups inside each.
-The function resolves each item's geometry, material and base-color texture,
-builds the `DrawState` of the draw and dispatches on the item's topology.
-
-It performs no allocation: everything it needs is either an argument or a
-value on the stack.
+Renders every item of `list` into `fb`,
 
 ### `pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, row_origin: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats`
 
-`render_list` with an explicit viewport, which is what a band uses: the
-window transform lands the geometry in the frame's rows while the band's
-framebuffer only holds its own.
+`render_list` with an explicit viewport,
 
 ### `pub fn render_list_with_shadows( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap, stats0: SceneStats, ) -> (SceneStats, ShadowPassStats)`
 
-`render_list` plus the opt-in shadow pass when `shadow_opts.enabled`.
-Disabled, the output is bit-identical to `render_list` and `shadow_map` is untouched.
+`render_list` plus the opt-in shadow...
 
 ## `pkg/blood3d/render/cpu/shade.blood`
 
 ### `pub struct Fragment`
 
 Input of the trivial fragment stage.
-
-M3 has no textures, lights or materials, so the fragment carries only the
-interpolated depth and linear color; M4 adds the generic attributes and M9
-the `ShadingModel` dispatch.
 
 **Miembros:**
 
@@ -1178,21 +1437,18 @@ the `ShadingModel` dispatch.
 
 ### `pub fn shade_fragment(f: Fragment) -> [f32; 4]`
 
-The trivial fragment stage: it returns the interpolated color unchanged.
+The trivial fragment stage: it returns...
 
 ## `pkg/blood3d/render/cpu/shading.blood`
 
 ### `pub struct BaseColorMap`
 
-Points sampled from the base-color map of a draw, if it has one.
-
-It carries a borrowed view of the texture bytes plus the description, so the
-shading models sample without owning anything.
+Points sampled from the base-color map...
 
 **Miembros:**
 
-- `desc`: The texture description (dimensions, format, mip count).
-- `present`: True when a texture is bound to the base-color slot.
+- `desc`: The texture description (dimensions,
+- `present`: True when a texture is bound to the...
 - `sampler`: The sampler state of the draw.
 
 ### `pub fn BaseColorMap.none() -> BaseColorMap`
@@ -1201,26 +1457,17 @@ No base-color texture.
 
 ### `pub struct DirLight`
 
-One directional light of the CPU reference shading: direction *to* the
-light, linear color and intensity.
-
-M2 owns the scene lights; this is the flat value the CPU shading models
-consume, so a draw never reaches into a store.
+One directional light of the CPU...
 
 **Miembros:**
 
 - `color`: Linear RGB of the light.
-- `direction`: Unit direction from the surface to the light, in world space.
+- `direction`: Unit direction from the surface to the...
 - `intensity`: Multiplier of `color`.
 
 ### `pub struct Lighting`
 
-The lighting environment of the CPU reference renderer: one directional
-light plus a constant ambient term.
-
-One light keeps the model deterministic and cheap; the scene's light list is
-folded into `DirLight` + `ambient` by the pass (M4 renders one light, M9
-adds the rest).
+The lighting environment of the CPU...
 
 **Miembros:**
 
@@ -1229,32 +1476,27 @@ adds the rest).
 
 ### `pub struct LightingConst`
 
-Per-draw lighting and material constants that do not depend on the fragment.
-
-Precomputing them once keeps the exact f32 arithmetic order of the original
-formulas while removing repeated normalization, division and `mathdet.pow`
-setup from every shaded pixel.
+Per-draw lighting and material...
 
 **Miembros:**
 
 - `ambient`: Constant ambient contribution, linear RGB.
-- `direction`: Unit direction from the surface to the light, in world space.
-- `half`: Normalized `light.direction + (0, 0, 1)`, the fixed-eye half vector.
+- `direction`: Unit direction from the surface to the...
+- `half`: Normalized `light.direction + (0,
 - `kd`: Diffuse weight `1 - metalness`.
-- `pbr_a2`: PBR `alpha^4`, where `alpha = clamp01(roughness)^2`.
-- `pbr_f0`: PBR Schlick base reflectance at normal incidence.
-- `pbr_k`: PBR Smith visibility parameter `alpha * 0.5`.
-- `phong_shininess`: Blinn-Phong exponent derived from clamped roughness.
+- `pbr_a2`: PBR `alpha^4`, where `alpha =
+- `pbr_f0`: PBR Schlick base reflectance at normal...
+- `pbr_k`: PBR Smith visibility parameter `alpha...
+- `phong_shininess`: Blinn-Phong exponent derived from...
 - `radiance`: `light.color * light.intensity`.
 
 ### `pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst`
 
-Precomputes the fragment-independent constants of `lighting` and `mat`.
+Precomputes the fragment-independent...
 
 ### `pub struct ShadeMaterial`
 
-The material values the shading models read, flattened from
-`blood3d.material.Material` so a draw carries plain values.
+The material values the shading models...
 
 **Miembros:**
 
@@ -1262,10 +1504,10 @@ The material values the shading models read, flattened from
 - `emissive`: Linear emissive color.
 - `metalness`: Metalness in [0, 1].
 - `opacity`: Opacity in [0, 1].
-- `point_size`: Point size in pixels, for the `Points` topology.
+- `point_size`: Point size in pixels,
 - `roughness`: Roughness in [0, 1].
 - `shading`: What the surface is.
-- `vertex_colors`: Read the interpolated vertex color and multiply it in.
+- `vertex_colors`: Read the interpolated vertex color and...
 
 ### `pub fn ShadeMaterial.of(m: blood3d.material.Material) -> ShadeMaterial`
 
@@ -1273,12 +1515,7 @@ The flattened material of `m`.
 
 ### `pub struct Surface`
 
-Input of one fragment to the shading models.
-
-`normal` is the interpolated object-space normal (denormalized: the models
-normalize it), `uv` the interpolated first UV set, `color` the interpolated
-vertex color, `depth` the window-space depth and `y` the window row, which
-the `Depth` model turns into a gray ramp.
+Input of one fragment to the shading...
 
 **Miembros:**
 
@@ -1289,22 +1526,15 @@ the `Depth` model turns into a gray ramp.
 
 ### `pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial`
 
-Samples the base-color map of `map` with the bytes of the texture and mixes
-it into `mat.base_color`.
-
-A draw without a texture returns `mat` unchanged. With one, the sampled
-linear RGBA multiplies the base color and the alpha multiplies the opacity,
-which is what makes a textured quad with a checker alpha blend correctly.
+Samples the base-color map of `map`...
 
 ### `pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32`
 
-Blinn-Phong highlight in [0, 1]: `pow(max(0, n·h), shininess)` with the
-shininess derived from `roughness` (`2 / (r²) - 2`, clamped to [1, 2048]).
+Blinn-Phong highlight in [0,
 
 ### `pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32`
 
-`blinn_highlight` with the half vector, exponent and clamped roughness
-precomputed by `LightingConst.of`.
+`blinn_highlight` with the half vector,
 
 ### `pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32`
 
@@ -1312,16 +1542,11 @@ Dot product of two 3-vectors.
 
 ### `pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32`
 
-GGX specular term of the PBR model, scaled by the Schlick fresnel.
-
-`D * G / (4 * ndl * ndv)`, with `D` the GGX distribution and `G` the Smith
-height-correlated visibility. Deterministic (`mathdet.pow`), no FMA.
+GGX specular term of the PBR model,
 
 ### `pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32`
 
-`ggx_specular` with the half vector, `a²`, `k` and `f0` precomputed by
-`LightingConst.of`; the early-out and per-fragment expression order are
-unchanged.
+`ggx_specular` with the half vector,
 
 ### `pub fn max0(x: f32) -> f32`
 
@@ -1333,7 +1558,7 @@ Component-wise `a * b`.
 
 ### `pub fn normalize3(v: [f32; 3]) -> [f32; 3]`
 
-Normalizes `v`, returning `(0, 0, 1)` when it is zero or not finite.
+Normalizes `v`,
 
 ### `pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3]`
 
@@ -1341,53 +1566,38 @@ Component-wise `a * s`.
 
 ### `pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4]`
 
-Evaluates the base color of `s` under `mat` and `lighting`, without the
-bound texture: the shading-model dispatch of §2.4 (`MaterialKind` is closed,
-so this `match` is the dispatch table).
-
-- `Unlit` returns `base * (vertex color)`.
-- `Normal` returns `normal * 0.5 + 0.5`, the debug view.
-- `Depth` returns the window depth as a gray ramp.
-- `Lambert` is `base * (ambient + max(0, n·l) * light_color)`.
-- `Phong` adds the Blinn-Phong highlight to `Lambert`.
-- `Pbr` is a GGX specular plus the Lambert diffuse with a Schlick fresnel:
-  the M4 reference approximation of the M9 model.
-- `Line` and `Points` are unlit flat colors.
+Evaluates the base color of `s` under...
 
 ### `pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4]`
 
-The shading-model dispatch of §2.4 with fragment-independent lighting
-constants already precomputed by `LightingConst.of`.
-
-The per-fragment arithmetic is identical to `shade_surface`, in the same
-order, so the two paths are bit-exact for every input.
+The shading-model dispatch of §2.4 with
 
 ## `pkg/blood3d/render/cpu/shadow.blood`
 
 ### `pub const SHADOW_IDENTITY_MAT4: [f32; 16]`
 
-Identity 4x4 matrix in the column-major layout of `ShadowMap.light_view_proj`.
+Identity 4x4 matrix in the...
 
 ### `pub struct ShadowConfig`
 
-Shadow sampling configuration attached to a shadow-casting light.
+Shadow sampling configuration attached...
 
 **Miembros:**
 
-- `bias`: Constant depth bias subtracted from receiver depth to prevent acne.
+- `bias`: Constant depth bias subtracted from...
 - `mode`: Filter mode.
 - `normal_bias`: Slope/normal offset scaling factor.
-- `strength`: Shadow darkening strength in `[0, 1]` (`1` = fully occluded).
+- `strength`: Shadow darkening strength in `[0,
 
 ### `pub struct ShadowMap`
 
-Depth-only CPU shadow map with row-major 4x4 light view-projection matrix.
+Depth-only CPU shadow map with...
 
 **Miembros:**
 
-- `depth`: Depth buffer in `[0, 1]`, length `width * height`.
+- `depth`: Depth buffer in `[0,
 - `height`: Shadow map height in texels.
-- `light_view_proj`: Column-major 4x4 matrix mapping world position to light clip space.
+- `light_view_proj`: Column-major 4x4 matrix mapping world...
 - `width`: Shadow map width in texels.
 
 ### `pub fn ShadowMap.clear(mut sm: ShadowMap)`
@@ -1396,43 +1606,37 @@ Clears every depth texel to `1.0`.
 
 ### `pub fn ShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> ShadowMap`
 
-Allocates a new `ShadowMap` cleared to far depth `1.0`.
+Allocates a new `ShadowMap` cleared to...
 
 ### `pub fn ShadowMap.project(sm: ShadowMap, world_pos: [f32; 3]) -> [f32; 3]`
 
-Projects a world-space point into shadow-map UV `[0, 1]` and depth `[0, 1]`.
-
-Points on or behind the light (`cw <= 0`) are rejected with the far depth
-sentinel so they can never produce spurious shadow coverage.
+Projects a world-space point into...
 
 ### `pub fn ShadowMap.raster_triangle_depth(mut sm: ShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
 
-Rasterizes one world-space triangle into the depth-only shadow map.
-
-The triangle is first clipped against the light's homogeneous near plane
-(`cw > 0`), so fragments behind a perspective light never reach the map.
+Rasterizes one world-space triangle...
 
 ### `pub fn ShadowMap.sample_raw(sm: ShadowMap, x: i32, y: i32) -> f32`
 
-Reads the raw stored depth at `(x, y)` clamped to map bounds.
+Reads the raw stored depth at `(x,
 
 ### `pub fn ShadowMap.visibility(sm: ShadowMap, world_pos: [f32; 3], normal: [f32; 3], config: ShadowConfig) -> f32`
 
-Evaluates shadow visibility in `[0, 1]` (`1.0` = fully lit, `0.0` = shadowed).
+Evaluates shadow visibility in `[0,
 
 ### `pub fn ShadowMap.write_depth(mut sm: ShadowMap, x: u32, y: u32, z: f32)`
 
-Writes `z` at texel `(x, y)` if it is closer than the stored depth.
+Writes `z` at texel `(x,
 
 ### `pub enum ShadowMode`
 
-Shadow filtering strategy: nearest, percentage-closer or soft PCF.
+Shadow filtering strategy: nearest,
 
 **Miembros:**
 
 - `Basic`: Single nearest-texel comparison.
-- `Pcf3x3`: Deterministic 3x3 percentage-closer filtering.
-- `PcfSoft5x5`: Deterministic 5x5 tent-weighted soft PCF filtering.
+- `Pcf3x3`: Deterministic 3x3 percentage-closer...
+- `PcfSoft5x5`: Deterministic 5x5 tent-weighted soft...
 
 ### `pub struct ShadowPassStats`
 
@@ -1451,68 +1655,70 @@ Empty shadow pass counters.
 
 ### `pub struct ShadowRenderOptions`
 
-Opt-in CPU shadow pass options (off by default, keeps `render_list` bit-exact).
+Opt-in CPU shadow pass options (off by...
 
 **Miembros:**
 
 - `ambient_floor`: Ambient floor kept in full shadow.
 - `config`: Bias, PCF mode and strength.
-- `enabled`: Enable shadow rasterization and attenuation.
+- `enabled`: Enable shadow rasterization and...
 - `light_view_proj`: Column-major light view-projection.
 
 ### `pub fn apply_shadow_pass(mut fb: Framebuffer, sm: ShadowMap, camera: SceneCamera, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats`
 
-Post-shadow attenuation of a shaded `fb` via depth reconstruction and PCF.
-Only occluded pixels are rewritten; lit pixels stay byte-identical.
+Post-shadow attenuation of a shaded...
+
+### `pub fn auto_shadow_bias(map_resolution: u32, settings: blood3d.render.ShadowSettingsV2) -> (f32, f32)`
+
+Resolution-derived depth bias and...
 
 ### `pub fn render_shadow_map(mut sm: ShadowMap, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, opts: ShadowRenderOptions, stats0: ShadowPassStats) -> ShadowPassStats`
 
-Clears `sm` and rasterizes every triangle of `list` from the light.
+Clears `sm` and rasterizes every...
+
+### `pub fn shadow_factor_v2(sc: ShadowConfig, mode: blood3d.render.ShadowModeV2, settings: blood3d.render.ShadowSettingsV2, sm: ShadowMap, world_pos: [f32; 3], normal: [f32; 3], ambient_floor: f32) -> f32`
+
+Shading-integrated v2 shadow factor in...
+
+### `pub fn shadow_factor_v2_vsm(sc: ShadowConfig, mode: blood3d.render.ShadowModeV2, settings: blood3d.render.ShadowSettingsV2, vsm: VsmShadowMap, world_pos: [f32; 3], normal: [f32; 3], ambient_floor: f32) -> f32`
+
+Shading-integrated v2 shadow factor...
 
 ### `pub fn shadow_light_view_proj(direction: [f32; 3], center: [f32; 3], half_extent: f32, near: f32, far: f32) -> [f32; 16]`
 
-Orthographic light view-projection from `direction` toward `center`.
+Orthographic light view-projection from...
 
 ### `pub fn shadow_mat4_columns(m: math.Mat4) -> [f32; 16]`
 
-Converts a `math.Mat4` into the column-major `[f32; 16]` of `ShadowMap`.
+Converts a `math.Mat4` into the...
 
 ## `pkg/blood3d/render/cpu/simd.blood`
 
 ### `pub fn transform_soa3_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
 
-SoA → SoA vertex transform, scalar reference (each output array has `count`
-floats). Used as the baseline for `B-SIMD`.
+SoA → SoA vertex transform,
 
 ### `pub fn transform_soa3_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
 
-SoA → SoA vertex transform using four-wide SIMD loads and stores.
-Deterministic: no FMA contraction, no cross-lane reassociation.
+SoA → SoA vertex transform using...
 
 ### `pub fn transform_soa_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
 
-Transforms `count` points held in structure-of-arrays layout by a
-column-major 4x4 matrix, writing packed XYZ into `dst` (`count * 3` floats).
-Scalar reference path for `B-SIMD`.
+Transforms `count` points held in...
 
 ### `pub fn transform_soa_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
 
-Same transformation using `std.simd.f32x4` in groups of four points.
-Deterministic: no FMA contraction, no reassociation beyond lane pairing.
+Same transformation using...
 
 ## `pkg/blood3d/render/cpu/supersample.blood`
 
 ### `pub struct Supersample`
 
-Supersampling factor: renders at `factor` times the requested resolution and
-averages down, which is the CPU reference's answer to MSAA.
-
-The value is part of the render request, not of the framebuffer, so a
-golden taken with `factor = 1` stays bit-identical.
+Supersampling factor: renders at...
 
 **Miembros:**
 
-- `factor`: Linear multiplier per axis; `1` disables supersampling.
+- `factor`: Linear multiplier per axis;
 
 ### `pub fn Supersample.is_on(s: Supersample) -> bool`
 
@@ -1520,88 +1726,242 @@ True when supersampling is actually on.
 
 ### `pub fn Supersample.new(factor: u32) -> Supersample`
 
-`factor`x supersampling, clamped to `[1, 4]`.
+`factor`x supersampling,
 
 ### `pub fn Supersample.off() -> Supersample`
 
-No supersampling: one sample per pixel, the default.
+No supersampling: one sample per pixel,
 
 ### `pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32)`
 
-Width and height a supersampled render needs for a `width` x `height`
-output.
+Width and height a supersampled render...
 
 ### `pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool`
 
-Averages the `factor` x `factor` block of each output pixel of `src` into
-`dst`.
+Averages the `factor` x `factor` block...
 
-Both buffers hold RGBA8. The average is the exact integer mean with
-round-half-up, computed in `u64` so no intermediate can overflow. `dst` must
-be exactly `src` divided by the factor on both axes; when it is not, nothing
-is written and the result is `false`.
+## `pkg/blood3d/render/cpu/tex_sample.blood`
+
+### `pub const MAP_FLAG_ALPHA: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_ALPHA_BLEND: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_ALPHA_MASK: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_ANISOTROPY: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_BASE_COLOR: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_CLEARCOAT: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_EMISSIVE: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_NORMAL: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_OCCLUSION: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_ORM: u32`
+
+Bit of `present_flags` set when the...
+
+### `pub const MAP_FLAG_SHEEN: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_TRANSMISSION: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub const MAP_FLAG_UV_TRANSFORM: u32`
+
+Bit of the compiled variant mask set...
+
+### `pub struct MapTex`
+
+One bound texture descriptor and...
+
+**Miembros:**
+
+- `desc`: Dimensions and mip chain of the texture.
+- `present`: True when the slot has a texture.
+- `sampler`: Wrap and filter state.
+- `srgb`: True when the RGB channels are...
+
+### `pub fn MapTex.none() -> MapTex`
+
+A slot with no bound texture.
+
+### `pub struct PbrMapBytes`
+
+Byte planes of the six bound textures,
+
+**Miembros:**
+
+- `alpha`: Concatenated mip planes of the alpha map.
+- `base_color`: Concatenated mip planes of the...
+- `emissive`: Concatenated mip planes of the...
+- `normal`: Concatenated mip planes of the normal map.
+- `occlusion`: Concatenated mip planes of the...
+- `orm`: Concatenated mip planes of the ORM map.
+
+### `pub fn PbrMapBytes.empty() -> PbrMapBytes`
+
+Six empty byte planes.
+
+### `pub struct PbrMaps`
+
+The six map slots of the glTF PBR v2...
+
+**Miembros:**
+
+- `alpha`: Alpha coverage (linear A).
+- `base_color`: Base color (sRGB).
+- `emissive`: Emissive color (sRGB).
+- `normal`: Tangent-space normal (linear).
+- `occlusion`: Ambient occlusion (linear R).
+- `orm`: Packed roughness (G) and metalness (B),
+
+### `pub fn PbrMaps.none() -> PbrMaps`
+
+No map bound in any slot.
+
+### `pub struct PbrTexSample`
+
+The resolved linear samples of the six...
+
+**Miembros:**
+
+- `alpha`: Alpha coverage in `[0, 1]`.
+- `ao`: Ambient occlusion factor in `[0,
+- `base_color`: Linear base color RGB plus sampled alpha.
+- `emissive`: Linear emissive RGB.
+- `normal_tex`: Decoded tangent-space normal in `[-1,
+- `orm`: Packed ORM sample: R unused,
+- `present_flags`: Bitmask of bound map slots (bits 0..5...
+
+### `pub fn PbrTexSample.neutral() -> PbrTexSample`
+
+Neutral sample: white base,
+
+### `pub fn ao_strength(ao_sample: f32, strength: f32) -> f32`
+
+Applies `strength` to an...
+
+### `pub fn apply_normal_map(normal_world: [f32; 3], tangent: [f32; 3], bitangent: [f32; 3], normal_tex: [f32; 3], normal_scale: f32) -> [f32; 3]`
+
+Transforms a decoded tangent-space
+
+### `pub fn apply_orm(mat: blood3d.material.Material, orm: [f32; 4]) -> (f32, f32)`
+
+Splits an ORM sample into `(roughness,
+
+### `pub fn compile_map_flags(mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, maps: PbrMaps) -> u32`
+
+Compiles the branch-free variant mask...
+
+### `pub fn decode_normal_rgba8(rgba: [f32; 4]) -> [f32; 3]`
+
+Decodes a tangent-space normal sampled...
+
+### `pub fn decode_srgb_u8_rgba(px: [u8; 4]) -> [f32; 4]`
+
+Decodes the four 8-bit sRGB codes of...
+
+### `pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> f32`
+
+Deterministic explicit level of detail...
+
+### `pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: blood3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample`
+
+Samples all bound maps once at the...
+
+### `pub fn sample_rgba8(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: SamplerState, uv: [f32; 2], srgb: bool) -> [f32; 4]`
+
+Samples a concatenated RGBA8 mip plane...
+
+### `pub fn sampler_with_lod(sampler: SamplerState, level: f32) -> SamplerState`
+
+Returns a copy of `sampler` with...
+
+### `pub fn select_uv(uv0: [f32; 2], uv1: [f32; 2], ext: blood3d.material.MaterialExtV2) -> [f32; 2]`
+
+Selects `uv0` or `uv1` according to...
+
+### `pub fn tbn_frame(normal_world: [f32; 3], tangent: [f32; 3]) -> ([f32; 3], [f32; 3])`
+
+Builds an orthonormal tangent frame...
+
+### `pub fn uv_transform(uv: [f32; 2], ext: blood3d.material.MaterialExtV2) -> [f32; 2]`
+
+Applies `KHR_texture_transform` in...
 
 ## `pkg/blood3d/render/cpu/texture.blood`
 
 ### `pub enum FilterMode`
 
-How a sampler reads one texel of the chain.
+How a sampler reads one texel of the...
 
 **Miembros:**
 
-- `Linear`: The bilinear blend of the four texels around the sample point.
+- `Linear`: The bilinear blend of the four texels...
 - `Nearest`: The texel under the sample point.
 
 ### `pub struct SamplerState`
 
-The full sampler state of one draw: wrap per axis, magnification and
-minification filters, and whether the mip chain participates.
+The full sampler state of one draw:...
 
 **Miembros:**
 
-- `lod`: The level `mip_filter` picks when it is on and no derivative is known.
-- `mag_filter`: Filter used when the sample is magnified or level 0 is sampled.
-- `min_filter`: Filter used inside a mip level when `mip_filter` is not `Nearest`.
-- `mip_filter`: Level selection: `false` always samples level 0.
+- `lod`: The level `mip_filter` picks when it...
+- `mag_filter`: Filter used when the sample is...
+- `min_filter`: Filter used inside a mip level when...
+- `mip_filter`: Level selection: `false` always...
 - `wrap_u`: Horizontal wrap.
 - `wrap_v`: Vertical wrap.
 
 ### `pub fn SamplerState.linear() -> SamplerState`
 
-The default sampler: repeat, bilinear, level 0.
+The default sampler: repeat,
 
 ### `pub fn SamplerState.nearest() -> SamplerState`
 
-Nearest sampling with repeat, the cheapest determinstic sampler.
+Nearest sampling with repeat,
 
 ### `pub enum WrapMode`
 
-How a sampler resolves a UV outside `[0, 1]`.
+How a sampler resolves a UV outside `[0,
 
 **Miembros:**
 
 - `ClampToEdge`: Clamp to the edge texel.
-- `MirroredRepeat`: Tile with the odd periods mirrored: `1 - |frac - 1|` style.
+- `MirroredRepeat`: Tile with the odd periods mirrored: `1...
 - `Repeat`: Tile: `u - floor(u)`.
 
 ### `pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat) -> [f32; 4]`
 
-Decodes texel `at` of `bytes` to linear RGBA for `format`.
-
-Only the formats the CPU reference sampler understands are decoded:
-`Rgba8Unorm`, `Rgba8UnormSrgb`, `R8Unorm` and `Rg8Unorm`. The other formats
-return zero, and M16 gives them a decoder.
+Decodes texel `at` of `bytes` to...
 
 ### `pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32`
 
-Generates the mip chain of `desc` from level 0, in place in `bytes`.
-
-Each texel of level `L + 1` is the average of the 2x2 block of level `L`,
-with the fixed order `(a + b + c + d) * 0.25` per channel. Only whole
-channels are averaged (8-bit formats); the float formats are left at zero
-because their `bytes_per_pixel` is not 4.
-
-Returns the number of levels it filled (0 when there is nothing to fill).
+Generates the mip chain of `desc` from...
 
 ### `pub fn level_height(desc: blood3d.resource.TextureDesc, level: u32) -> u32`
 
@@ -1609,10 +1969,7 @@ Height of mip `level`, never below 1.
 
 ### `pub fn level_offset(desc: blood3d.resource.TextureDesc, level: u32) -> u64`
 
-Byte offset of mip `level` inside a texture's byte plane.
-
-The layout is level after level, each tightly packed, which is the one
-`blood3d.resource.TextureDesc.byte_size` accounts for.
+Byte offset of mip `level` inside a...
 
 ### `pub fn level_width(desc: blood3d.resource.TextureDesc, level: u32) -> u32`
 
@@ -1620,48 +1977,35 @@ Width of mip `level`, never below 1.
 
 ### `pub fn sample(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
 
-Samples `tex` at normalized `(u, v)` with the wrap and filter of `state`.
-
-The level is `state.lod` rounded to the nearest integer when
-`state.mip_filter` is on, and level 0 otherwise; there is no derivative in
-the CPU reference path, so the level is explicit. Bilinear filtering reads
-the four texels around the sample point with the fixed order
-`(a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy`, which
-blends horizontally first and then vertically.
+Samples `tex` at normalized `(u,
 
 ### `pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
 
-Samples a concatenated mip plane `bytes` described by `desc`.
+Samples a concatenated mip plane...
 
 ### `pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32`
 
-The mip level `lod` selects: nearest level, clamped to the chain.
+The mip level `lod` selects: nearest...
 
 ### `pub fn texel_coord(s: f32, size: u32) -> u32`
 
-Texel column of the wrapped coordinate `s`, clamped to the level.
+Texel column of the wrapped coordinate...
 
 ### `pub fn wrap_coord(u: f32, mode: WrapMode) -> f32`
 
-Wraps one normalized coordinate into `[0, 1)` for `mode`.
-
-A non-finite coordinate becomes 0, so a broken UV samples the origin instead
-of trapping.
+Wraps one normalized coordinate into `[0,
 
 ## `pkg/blood3d/render/cpu/vertex.blood`
 
 ### `pub enum CpuDrawError`
 
-Error of reading vertices or indices out of a geometry.
-
-It is typed, never a trap: a mesh with an index past its vertex buffer is a
-caller bug the renderer reports and skips.
+Error of reading vertices or indices...
 
 **Miembros:**
 
-- `IndexOutOfRange`: A vertex index of the run names a vertex past `vertex_count`.
-- `RunOutOfRange`: The run `[index_start, index_start + index_count)` leaves the index buffer.
-- `ShortVertexStream`: The vertex stream is shorter than `vertex_count * stride`.
+- `IndexOutOfRange`: A vertex index of the run names a...
+- `RunOutOfRange`: The run `[index_start,
+- `ShortVertexStream`: The vertex stream is shorter than...
 
 ### `pub fn CpuDrawError.b3d_id(e: CpuDrawError) -> str`
 
@@ -1669,61 +2013,159 @@ Stable diagnostic code of `e`.
 
 ### `pub fn draw_geometry(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, stats0: DrawStats) -> DrawStats`
 
-Draws one validated run of geometry with `state`, dispatching on topology.
-
-The vertices go through `stage` (the model-view-projection of the draw) and
-the triangles, lines or points go to the matching rasterizer. The run must
-already be valid; `validate_run` is the door that proves it.
+Draws one validated run of geometry...
 
 ### `pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, mut stats: DrawStats, mut scratch: ClipScratch)`
 
-`draw_geometry` with a mutable view of `stats` and caller-owned clip
-scratch reused across every primitive of the run.
-
-`DrawState` is a read borrow throughout the chain; `DrawStats` is written
-through a mutable borrow once per primitive, never inside the fragment loop.
+`draw_geometry` with a mutable view of
 
 ### `pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
-Draws one object-space line segment through `stage`.
+Draws one object-space line segment...
 
 ### `pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, mut stats: DrawStats)`
 
-`draw_line_staged` with a mutable view of `stats`.
+`draw_line_staged` with a mutable view...
 
 ### `pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats`
 
-Draws one object-space point through `stage`.
+Draws one object-space point through...
 
 ### `pub fn draw_point_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, mut stats: DrawStats)`
 
-`draw_point_staged` with a mutable view of `stats`.
+`draw_point_staged` with a mutable...
 
 ### `pub fn projected_y_range(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2]`
 
-Conservative snapped window-y span `[min, max]` of a validated run under
-`stage`; `[0, -1]` is empty, `pad` adds a row margin for point size and
-pixel rounding. Used by band binning to avoid transforming per band.
+Conservative snapped window-y span `[min,
 
 ### `pub fn read_attribute(bytes: [u8], at: u64, format: blood3d.geometry.VertexFormat) -> [f32; 4]`
 
-Reads one attribute of `format` at `at` into a `[f32; 4]`, normalizing the
-integer formats.
-
-The decoder covers the formats `geometry.VertexLayout` can declare: the f32
-family directly, `U8x4` and the `U16` family normalized to `[0, 1]`, and the
-`U32` family as raw integers. Anything past the end of the stream reads as
-zero.
+Reads one attribute of `format` at...
 
 ### `pub fn read_vertex(bytes: [u8], layout: blood3d.geometry.VertexLayout, index: u32) -> ShaderVertex`
 
-Builds the `ShaderVertex` of vertex `index` out of an interleaved stream,
-reading only the attributes `layout` declares.
+Builds the `ShaderVertex` of vertex...
 
 ### `pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }`
 
-Validates the draw run `[start, start + count)` of a geometry: it must stay
-inside the index buffer, and every index it names must be a live vertex.
+Validates the draw run `[start,
 
-Returns the count of primitives the run describes (triangles, lines or
-points) so the caller does not recompute it.
+## `pkg/blood3d/render/cpu/vsm_atlas.blood`
+
+### `pub struct AtlasRect`
+
+One non-overlapping rectangular region...
+
+**Miembros:**
+
+- `cascade`: Cascade index for directional lights,
+- `height`: Region height in texels.
+- `light_index`: Index of the owning light in...
+- `width`: Region width in texels.
+- `x`: Left texel in the atlas.
+- `y`: Top texel in the atlas.
+
+### `pub const SHADOW_ATLAS_DEFAULT_SIZE: u32`
+
+Default edge size in texels of the v2...
+
+### `pub struct ShadowAtlasV2`
+
+Uniform grid atlas of shadow regions...
+
+**Miembros:**
+
+- `cols`: Number of tile columns.
+- `rows`: Number of tile rows.
+- `size`: Atlas edge size in texels.
+- `tile`: Width/height of one tile in texels.
+
+### `pub fn ShadowAtlasV2.at(a: ShadowAtlasV2, i: u64) -> Option<AtlasRect>`
+
+Region at `i`, or `.None`.
+
+### `pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> Option<AtlasRect>`
+
+Region of `light_index` and `cascade`,
+
+### `pub fn ShadowAtlasV2.len(a: ShadowAtlasV2) -> u64`
+
+Number of allocated regions.
+
+### `pub fn ShadowAtlasV2.new(size: u32) -> ShadowAtlasV2`
+
+An empty atlas of edge `size`.
+
+### `pub fn ShadowAtlasV2.push_rect(mut a: ShadowAtlasV2, r: AtlasRect)`
+
+Appends a region;
+
+### `pub const VSM_MAX_VARIANCE: f32`
+
+Ceiling applied to VSM variance to...
+
+### `pub const VSM_MIN_VARIANCE: f32`
+
+Floor applied to VSM variance to...
+
+### `pub struct VsmShadowMap`
+
+Variance shadow map storing first and...
+
+**Miembros:**
+
+- `blur_scratch`: Scratch for the separable blur pass.
+- `depth_scratch`: Depth-only scratch used while...
+- `height`: Shadow map height in texels.
+- `light_view_proj`: Column-major 4x4 light view-projection...
+- `moments`: First and second moments,
+- `width`: Shadow map width in texels.
+
+### `pub fn VsmShadowMap.clear(mut vsm: VsmShadowMap)`
+
+Clears all moments and the depth...
+
+### `pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> VsmShadowMap`
+
+Allocates a VSM cleared to the...
+
+### `pub fn VsmShadowMap.read_moments(vsm: VsmShadowMap, x: i32, y: i32) -> VsmMoments`
+
+Reads moments at `(x,
+
+### `pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoments`
+
+Bilinearly samples moments at...
+
+### `pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments)`
+
+Writes explicit moments at texel `(x,
+
+### `pub fn atlas_alloc(lights: [blood3d.render.LightV2]) -> ShadowAtlasV2`
+
+Allocates regions for `lights` on the...
+
+### `pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2`
+
+Allocates non-overlapping atlas...
+
+### `pub fn atlas_validate(a: ShadowAtlasV2) -> bool`
+
+True when every region is inside the...
+
+### `pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32)`
+
+Deterministic separable box blur of the...
+
+### `pub fn vsm_commit_depth(mut vsm: VsmShadowMap)`
+
+Commits closer depths from...
+
+### `pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
+
+Rasterises one clipped world-space...
+
+### `pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32, min_variance: f32) -> f32`
+
+Evaluates VSM visibility with variance...

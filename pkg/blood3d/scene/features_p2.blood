@@ -50,8 +50,7 @@ pub struct IesProfile {
     pub candela: Vec<f32>
 }
 
-/// Evaluates an IES profile by linear interpolation at `degrees`.
-/// Returns `0` outside the profile range or for a malformed profile.
+/// Evaluates an IES profile by linear interpolation at...
 pub fn IesProfile.intensity(p: IesProfile, degrees: f32) -> f32 {
     if p.angles.len() == 0u64 || p.angles.len() != p.candela.len() { return 0.0f32 }
     if degrees < p.angles[0u64] || degrees > p.angles[p.angles.len() - 1u64] { return 0.0f32 }
@@ -204,8 +203,7 @@ pub fn line_loop_indices(count: u32) -> Vec<u32> {
     out
 }
 
-/// Reflects a point across a plane with unit normal `n` at distance `d`
-/// (`Reflector`, P2-object-reflector).
+/// Reflects a point across a plane with unit normal `n` at...
 pub fn reflect_point(p: [f32; 3], n: [f32; 3], d: f32) -> [f32; 3] {
     let dist = p[0u64] * n[0u64] + p[1u64] * n[1u64] + p[2u64] * n[2u64] - d
     [p[0u64] - 2.0f32 * dist * n[0u64],
@@ -213,8 +211,7 @@ pub fn reflect_point(p: [f32; 3], n: [f32; 3], d: f32) -> [f32; 3] {
      p[2u64] - 2.0f32 * dist * n[2u64]]
 }
 
-/// Extrudes a triangle onto a horizontal plane at `y` for a planar shadow mesh
-/// (P2-object-shadow-mesh), given a directional light.
+/// Extrudes a triangle onto a horizontal plane at `y` for a
 pub fn shadow_triangle(
     v0: [f32; 3], v1: [f32; 3], v2: [f32; 3], light_dir: [f32; 3], plane_y: f32,
 ) -> [[f32; 3]; 3] {
@@ -262,12 +259,7 @@ pub fn water_height(x: f32, z: f32, time: f32, amplitude: f32, wavelength: f32) 
     amplitude * std.f32.sin(k * x + time) * std.f32.cos(k * z * 0.5f32 + time)
 }
 
-/// Extracts triangles of an isosurface from one 3x3x3 scalar cell using the
-/// marching-tetrahedra decomposition of a cube (P2-object-marching-cubes).
-///
-/// Returns packed XYZ vertices (9 floats per triangle). The six tetrahedra of
-/// the cube share the same 6-split as marching cubes; each tetrahedron emits 0,
-/// 1 or 2 triangles by linear edge interpolation.
+/// Extracts triangles of an isosurface from one 3x3x3
 pub fn marching_cell(values: [f32; 8], iso: f32, origin: [f32; 3], step: f32)
     -> Vec<f32> {
     let corners: Vec<[f32; 3]> = Vec.with_capacity<[f32; 3]>(8u64)
@@ -334,6 +326,53 @@ fn corner_pos(origin: [f32; 3], step: f32, c: [f32; 3]) -> [f32; 3] {
 
 fn append_vec3(mut out: Vec<f32>, v: [f32; 3]) {
     out.push(v[0u64]); out.push(v[1u64]); out.push(v[2u64])
+}
+
+/// Unit vector toward the sun from elevation (radians above
+pub fn SunDesc.direction(d: SunDesc, elevation: f32, azimuth: f32) -> [f32; 3] {
+    if !finite(elevation) || !finite(azimuth) { return [0.0f32, 1.0f32, 0.0f32] }
+    let ce = mathdet.cos(elevation)
+    [ce * mathdet.sin(azimuth), mathdet.sin(elevation), ce * mathdet.cos(azimuth)]
+}
+
+/// Fraction of solar radiance transmitted through the
+pub fn SunDesc.transmittance(d: SunDesc, elevation: f32, turbidity: f32) -> f32 {
+    if !finite(elevation) || !finite(turbidity) || turbidity < 0.0f32 { return 0.0f32 }
+    let se = mathdet.sin(elevation)
+    if se <= d.horizon { return 0.0f32 }
+    let denom = if se < 0.05f32 { 0.05f32 } else { se }
+    let t = mathdet.exp(-turbidity / denom)
+    if t > 1.0f32 { 1.0f32 } else if t > 0.0f32 { t } else { 0.0f32 }
+}
+
+/// Exponential height fog descriptor (scene-side
+@derive(Copy, Eq)
+pub struct AerialFog {
+    /// Base fog density in inverse meters.
+    pub density: f32
+    /// Height falloff scale in meters.
+    pub height_falloff: f32
+    /// Linear inscatter color.
+    pub color: [f32; 3]
+}
+
+/// True when density and height falloff are finite and
+pub fn AerialFog.validate(f: AerialFog) -> bool {
+    finite(f.density) && f.density >= 0.0f32
+        && finite(f.height_falloff) && f.height_falloff > 0.0f32
+        && finite(f.color[0u64]) && finite(f.color[1u64]) && finite(f.color[2u64])
+}
+
+/// Applies exponential height fog to linear `color` at
+pub fn AerialFog.apply(f: AerialFog, color: [f32; 3], distance: f32, height: f32) -> [f32; 3] {
+    if !f.validate() { return color }
+    let d = if distance > 0.0f32 && finite(distance) { distance } else { 0.0f32 }
+    let h = if height > 0.0f32 && finite(height) { height } else { 0.0f32 }
+    let t = 1.0f32 - mathdet.exp(-f.density * mathdet.exp(-h / f.height_falloff) * d)
+    let w = if t < 0.0f32 { 0.0f32 } else if t > 1.0f32 { 1.0f32 } else { t }
+    [color[0u64] + (f.color[0u64] - color[0u64]) * w,
+     color[1u64] + (f.color[1u64] - color[1u64]) * w,
+     color[2u64] + (f.color[2u64] - color[2u64]) * w]
 }
 
 fn finite(v: f32) -> bool { v == v && v > -std.f32.INFINITY && v < std.f32.INFINITY }

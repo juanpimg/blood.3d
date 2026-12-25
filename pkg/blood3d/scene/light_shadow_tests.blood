@@ -1,0 +1,48 @@
+namespace blood3d.scene
+
+test "light_shadow: v2 validation accepts finite shadow parameters and rejects bad ones" {
+    let v = LightShadow {
+        atlas_page: 3u16
+        flags: 0u16
+        bias: 0.001f32
+        normal_bias: 0.02f32
+        radius: 1.5f32
+        map_size: 1024u32
+    }
+    assert v.validate()
+    assert !LightShadow { map_size: 0u32, ..v }.validate()
+    assert !LightShadow { bias: -0.1f32, ..v }.validate()
+    assert !LightShadow { normal_bias: std.f32.NAN, ..v }.validate()
+    assert !LightShadow { radius: -1.0f32, ..v }.validate()
+}
+
+test "light_shadow: automatic bias scales down with resolution" {
+    let (b128, n128) = LightShadow.auto_bias(128u32)
+    let (b1024, n1024) = LightShadow.auto_bias(1024u32)
+    assert b128 > b1024 && n128 > n1024 && b1024 > 0.0f32 && n1024 > 0.0f32
+    let base = LightShadow { atlas_page: 0u16, flags: 0u16, bias: 0.0001f32, normal_bias: 0.001f32, radius: 1.0f32, map_size: 128u32 }
+    let tuned = base.with_auto_bias(1024u32)
+    assert tuned.map_size == 1024u32
+    assert tuned.bias >= base.bias && tuned.normal_bias >= base.normal_bias
+    assert tuned.bias <= b1024 + 1.0e-6f32
+}
+
+test "light_shadow: store enumerates live shadows in insertion order" {
+    let store = LightShadowStore.new()
+    let lights = LightStore.new()
+    let white = blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32)
+    let a = lights.insert(Light.directional(white, 1.0f32)?)
+    let b = lights.insert(Light.directional(white, 1.0f32)?)
+    let _ = store.set(a, LightShadow { atlas_page: 0u16, flags: 0u16, bias: 0.001f32, normal_bias: 0.0f32, radius: 1.0f32, map_size: 512u32 })
+    let _ = store.set(b, LightShadow { atlas_page: 1u16, flags: 0u16, bias: 0.002f32, normal_bias: 0.0f32, radius: 1.0f32, map_size: 512u32 })
+    assert LightShadowStore.len(store) == 2u64
+    let (id0, s0) = store.at(0u64) ?? return
+    let (id1, s1) = store.at(1u64) ?? return
+    assert id0 == a && id1 == b
+    assert s0.atlas_page == 0u16 && s1.atlas_page == 1u16
+    assert store.at(2u64).is_none()
+    let _ = store.remove(a)
+    assert LightShadowStore.len(store) == 1u64
+    let (id_after, _) = store.at(0u64) ?? return
+    assert id_after == b
+}

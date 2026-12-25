@@ -1,0 +1,162 @@
+namespace blood3d.render.cpu
+
+/// Analytical sky,
+@derive(Eq)
+pub struct Atmosphere {
+    /// Zenith sky radiance.
+    pub sky: [f32; 3]
+    /// Horizon sky radiance.
+    pub horizon: [f32; 3]
+    /// Lower-hemisphere ground radiance.
+    pub ground: [f32; 3]
+/// Unit vector pointing from the scene...
+    pub sun_direction: [f32; 3]
+    /// Linear HDR solar radiance multiplier.
+    pub sun_intensity: f32
+/// Aerosol/turbidity factor;
+    pub turbidity: f32
+/// Default exponential fog density in...
+    pub fog_density: f32
+    /// Fog height falloff scale in meters.
+    pub fog_height: f32
+/// Fraction of sky inscattering in fog,
+    pub aerial_perspective: f32
+}
+
+/// Clear daytime atmosphere with a warm...
+pub fn Atmosphere.day() -> Atmosphere {
+    Atmosphere {
+        sky: [0.18f32, 0.42f32, 0.95f32],
+        horizon: [0.75f32, 0.82f32, 0.92f32],
+        ground: [0.22f32, 0.20f32, 0.18f32],
+        sun_direction: [0.5f32, 0.45f32, -0.74082487f32],
+        sun_intensity: 20.0f32,
+        turbidity: 2.2f32,
+        fog_density: 0.008f32,
+        fog_height: 18.0f32,
+        aerial_perspective: 0.6f32,
+    }
+}
+
+/// Moonlit clear night atmosphere with...
+pub fn Atmosphere.night() -> Atmosphere {
+    Atmosphere {
+        sky: [0.005f32, 0.012f32, 0.045f32],
+        horizon: [0.02f32, 0.03f32, 0.065f32],
+        ground: [0.008f32, 0.010f32, 0.015f32],
+        sun_direction: [-0.4f32, 0.6f32, -0.6928203f32],
+        sun_intensity: 0.0f32,
+        turbidity: 1.0f32,
+        fog_density: 0.004f32,
+        fog_height: 25.0f32,
+        aerial_perspective: 0.4f32,
+    }
+}
+
+/// True when every field is finite,
+pub fn Atmosphere.validate(a: Atmosphere) -> bool {
+    for c in a.sky { if !std.f32.is_finite(c) || c < 0.0f32 { return false } }
+    for c in a.horizon { if !std.f32.is_finite(c) || c < 0.0f32 { return false } }
+    for c in a.ground { if !std.f32.is_finite(c) || c < 0.0f32 { return false } }
+    for c in a.sun_direction { if !std.f32.is_finite(c) { return false } }
+    if !std.f32.is_finite(a.sun_intensity) || a.sun_intensity < 0.0f32 { return false }
+    if !std.f32.is_finite(a.turbidity) || a.turbidity < 0.0f32 { return false }
+    if !std.f32.is_finite(a.fog_density) || a.fog_density < 0.0f32 { return false }
+    if !std.f32.is_finite(a.fog_height) || a.fog_height <= 0.0f32 { return false }
+    a.aerial_perspective >= 0.0f32 && a.aerial_perspective <= 1.0f32
+        && std.f32.is_finite(a.aerial_perspective)
+}
+
+fn clamp01_atm(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn norm3_atm(v: [f32; 3]) -> [f32; 3] {
+    let d2 = v[0u64] * v[0u64] + v[1u64] * v[1u64] + v[2u64] * v[2u64]
+    if !(d2 > 1.0e-12f32) { return [0.0f32; 3] }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+fn dot3_atm(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn mix3_atm(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [a[0u64] + (b[0u64] - a[0u64]) * t,
+     a[1u64] + (b[1u64] - a[1u64]) * t,
+     a[2u64] + (b[2u64] - a[2u64]) * t]
+}
+
+/// Evaluates linear sky radiance along...
+pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3] {
+    let d = norm3_atm(dir)
+    if d == [0.0f32; 3] { return [0.0f32; 3] }
+    let y = d[1u64]
+    let base = if y >= 0.0f32 { mix3_atm(a.horizon, a.sky, y) }
+               else { mix3_atm(a.horizon, a.ground, -y) }
+    // Aerosol haze concentrates brightness near the horizon.
+    let haze = mathdet.exp(-std.f32.abs(y) * (6.0f32 / (1.0f32 + a.turbidity)))
+             * (a.turbidity / (2.0f32 + a.turbidity)) * 0.35f32
+    let hazy = mix3_atm(base, a.horizon, clamp01_atm(haze))
+    let sun = norm3_atm(a.sun_direction)
+    if sun == [0.0f32; 3] || !(a.sun_intensity > 0.0f32) { return hazy }
+    let cos_sun = clamp01_atm(dot3_atm(d, sun))
+    // 0.5 degree solar disc with a smooth edge, plus a turbidity-dependent halo.
+    let disc = if cos_sun > 0.99990f32 { (cos_sun - 0.99990f32) / 0.0001f32 } else { 0.0f32 }
+    let p = 6.0f32 + a.turbidity * 6.0f32
+    let halo = mathdet.pow(cos_sun, p) * a.sun_intensity * 0.015f32
+    let glow = mix3_atm(a.horizon, [1.0f32; 3], 0.65f32)
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let v = hazy[ch] + glow[ch] * halo + a.sun_intensity * 0.5f32 * clamp01_atm(disc)
+        out[ch] = if v > 0.0f32 && std.f32.is_finite(v) { v } else { 0.0f32 }
+        ch += 1u64
+    }
+    out
+}
+
+/// Applies exponential height fog and...
+pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32,
+                 a: Atmosphere) -> [f32; 3] {
+    let d = if distance > 0.0f32 && std.f32.is_finite(distance) { distance } else { 0.0f32 }
+    let k = if density >= 0.0f32 && std.f32.is_finite(density) { density } else { a.fog_density }
+    let h = if height > 0.0f32 && std.f32.is_finite(height) { height } else { 0.0f32 }
+    let falloff = mathdet.exp(-h / a.fog_height)
+    let t = clamp01_atm(1.0f32 - mathdet.exp(-k * falloff * d))
+    let aerial = clamp01_atm(a.aerial_perspective) * 0.35f32
+    let fog_color = mix3_atm(a.horizon, a.sky, aerial)
+    mix3_atm(color, fog_color, t)
+}
+
+/// Deterministic screen-space god-rays...
+pub fn god_rays_mask(depth: [f32], width: u32, height: u32, px: u32, py: u32,
+                     sun_xy: [f32; 2], steps: u32, a: Atmosphere) -> f32 {
+    let n = if steps == 0u32 { 1u32 } else if steps > 64u32 { 64u32 } else { steps }
+    let scale = clamp01_atm(a.aerial_perspective)
+    if width == 0u32 || height == 0u32 || !(scale > 0.0f32) { return 0.0f32 }
+    let wm = width - 1u32
+    let hm = height - 1u32
+    let sx = px.to_f32()
+    let sy = py.to_f32()
+    let vis_sum = 0.0f32
+    let weight_sum = 0.0f32
+    let i = 1u64
+    while i <= n.to_u64() {
+        let t = i.to_f32() / n.to_f32()
+        let xf = sx + (sun_xy[0u64] - sx) * t
+        let yf = sy + (sun_xy[1u64] - sy) * t
+        let x = if xf <= 0.0f32 { 0u32 } else { xf.to_u32() }
+        let y = if yf <= 0.0f32 { 0u32 } else { yf.to_u32() }
+        let cx = if x > wm { wm } else { x }
+        let cy = if y > hm { hm } else { y }
+        let w = 1.0f32 - t * 0.5f32
+        if depth[cy.to_u64() * width.to_u64() + cx.to_u64()] >= 0.999f32 {
+            vis_sum += w
+        }
+        weight_sum += w
+        i += 1u64
+    }
+    if weight_sum <= 0.0f32 { 0.0f32 } else { scale * vis_sum / weight_sum }
+}

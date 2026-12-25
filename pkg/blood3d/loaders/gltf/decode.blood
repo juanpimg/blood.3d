@@ -17,6 +17,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     decode_skins(raw, bin, mut out)?
     decode_animations(raw, bin, mut out)?
     decode_nodes(raw, mut out)?
+    out.raw = move raw
     out
 }
 
@@ -48,64 +49,173 @@ pub fn empty_gltf() -> Gltf {
         animations: Vec.new(),
         mesh_weights: Vec.new(),
         mesh_primitives: Vec.new(),
+        raw: RawDoc {
+            asset: RawAsset { version: "2.0" },
+            nodes: Vec.new(),
+            meshes: Vec.new(),
+            accessors: Vec.new(),
+            bufferViews: Vec.new(),
+            skins: .None,
+            animations: .None,
+            materials: .None,
+            extensions: .None,
+            buffers: .None,
+            scenes: .None,
+            scene: .None,
+            images: .None,
+            textures: .None,
+            samplers: .None,
+            cameras: .None,
+            extensionsUsed: .None,
+        },
     }
 }
 
-/// Decodes all materials of `raw` into `out`.
-pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
+/// Resolves a glTF `textureInfo` to its image index and `KHR_texture_transform`.
+fn resolve_tex_ref(raw: RawDoc, tr: RawTexRef) -> (i32, UvTransform) fails { GltfError } {
     let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
     let images: Vec<RawImage> = raw.images ?? Vec.new()
-    // Materials.
+    if tr.index.to_u64() >= textures.len() {
+        fail GltfError.MissingField { field: 33u32 }
+    }
+    let src = textures[tr.index].source ?? fail GltfError.MissingField { field: 34u32 }
+    if src.to_u64() >= images.len() {
+        fail GltfError.MissingField { field: 35u32 }
+    }
+    let uv = UV_TRANSFORM_IDENTITY
+    uv.uv_set = tr.texCoord ?? 0u32
+    if tr.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
+        if tt.offset is .Some(off) && off.len() >= 2u64 {
+            uv.offset[0u64] = off[0u64]
+            uv.offset[1u64] = off[1u64]
+        }
+        if tt.scale is .Some(sc) && sc.len() >= 2u64 {
+            uv.scale[0u64] = sc[0u64]
+            uv.scale[1u64] = sc[1u64]
+        }
+        if tt.rotation is .Some(rot) { uv.rotation = rot }
+    }
+    (src.to_i32(), uv)
+}
+
+fn vec3_or(bs: Option<Vec<f32>>, fallback: [f32; 3]) -> [f32; 3] {
+    let out = fallback
+    if bs is .Some(v) && v.len() >= 3u64 {
+        out[0u64] = v[0u64]; out[1u64] = v[1u64]; out[2u64] = v[2u64]
+    }
+    out
+}
+
+/// Decodes all materials of `raw` into `out`, including the six PBR map slots
+/// and the `KHR_materials_*` extension factors.
+pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     if raw.materials is .Some(ms) {
         for m in ms {
             let rgb = [1.0f32, 1.0f32, 1.0f32]
             let alpha = 1.0f32
             let metal = 0.0f32
             let rough = 1.0f32
-            let uv_offset = [0.0f32, 0.0f32]
-            let uv_scale = [1.0f32, 1.0f32]
+            let transforms: [UvTransform; 6] = [UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY,
+                UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY, UV_TRANSFORM_IDENTITY]
             let tex = -1i32
+            let normal_tex = -1i32
+            let mr_tex = -1i32
+            let em_tex = -1i32
+            let occ_tex = -1i32
+            let alpha_tex = -1i32
+            let normal_scale = 1.0f32
+            let occ_strength = 1.0f32
             if m.pbrMetallicRoughness is .Some(p) {
                 if p.baseColorFactor is .Some(bs) {
                     if bs.len() >= 3u64 {
-                        rgb[0u64] = bs[0u64]
-                        rgb[1u64] = bs[1u64]
-                        rgb[2u64] = bs[2u64]
+                        rgb[0u64] = bs[0u64]; rgb[1u64] = bs[1u64]; rgb[2u64] = bs[2u64]
                     }
                     if bs.len() >= 4u64 { alpha = bs[3u64] }
                 }
                 if p.metallicFactor is .Some(v) { metal = v }
                 if p.roughnessFactor is .Some(v) { rough = v }
-                // `baseColorTexture.index` names `textures[]`; its `source` names `images[]`.
                 if p.baseColorTexture is .Some(tr) {
-                    if tr.index.to_u64() >= textures.len() {
-                        fail GltfError.MissingField { field: 33u32 }
-                    }
-                    let src = textures[tr.index].source ?? fail GltfError.MissingField { field: 34u32 }
-                    if src.to_u64() >= images.len() {
-                        fail GltfError.MissingField { field: 35u32 }
-                    }
-                    tex = src.to_i32()
-                    if tr.extensions is .Some(te) && te.KHR_texture_transform is .Some(tt) {
-                        if tt.offset is .Some(off) && off.len() >= 2u64 {
-                            uv_offset[0u64] = off[0u64]; uv_offset[1u64] = off[1u64]
-                        }
-                        if tt.scale is .Some(sc) && sc.len() >= 2u64 {
-                            uv_scale[0u64] = sc[0u64]; uv_scale[1u64] = sc[1u64]
-                        }
-                    }
+                    let (src, uv) = resolve_tex_ref(raw, tr)?
+                    tex = src
+                    transforms[0u64] = uv
+                }
+                if p.metallicRoughnessTexture is .Some(tr) {
+                    let (src, uv) = resolve_tex_ref(raw, tr)?
+                    mr_tex = src
+                    transforms[2u64] = uv
                 }
             }
-            let unlit = m.extensions is .Some(e) && e.KHR_materials_unlit is .Some(_)
-            let em_strength = if m.extensions is .Some(e2) && e2.KHR_materials_emissive_strength is .Some(es) {
-                es.emissiveStrength ?? 1.0f32
-            } else { 1.0f32 }
-            let emissive = [0.0f32, 0.0f32, 0.0f32]
-            if m.emissiveFactor is .Some(ef) && ef.len() >= 3u64 {
-                emissive[0u64] = ef[0u64]
-                emissive[1u64] = ef[1u64]
-                emissive[2u64] = ef[2u64]
+            if m.normalTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                normal_tex = src
+                transforms[1u64] = uv
+                normal_scale = tr.scale ?? 1.0f32
             }
+            if m.emissiveTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                em_tex = src
+                transforms[3u64] = uv
+            }
+            if m.occlusionTexture is .Some(tr) {
+                let (src, uv) = resolve_tex_ref(raw, tr)?
+                occ_tex = src
+                transforms[4u64] = uv
+                occ_strength = tr.strength ?? 1.0f32
+            }
+            let unlit = false
+            let em_strength = 1.0f32
+            let clearcoat = 0.0f32
+            let clearcoat_rough = 0.0f32
+            let sheen = 0.0f32
+            let sheen_rough = 0.0f32
+            let sheen_color = [0.0f32, 0.0f32, 0.0f32]
+            let transmission = 0.0f32
+            let ior = 1.5f32
+            let anisotropy = 0.0f32
+            let anisotropy_rot = 0.0f32
+            let attenuation_color = [1.0f32, 1.0f32, 1.0f32]
+            let attenuation_distance = 0.0f32
+            let iridescence = 0.0f32
+            let specular_factor = 1.0f32
+            if m.extensions is .Some(e) {
+                unlit = e.KHR_materials_unlit is .Some(_)
+                if e.KHR_materials_emissive_strength is .Some(es) {
+                    em_strength = es.emissiveStrength ?? 1.0f32
+                }
+                if e.KHR_materials_clearcoat is .Some(cc) {
+                    clearcoat = cc.clearcoatFactor ?? 0.0f32
+                    clearcoat_rough = cc.clearcoatRoughnessFactor ?? 0.0f32
+                }
+                if e.KHR_materials_sheen is .Some(sh) {
+                    sheen = sh.sheenStrengthFactor ?? 1.0f32
+                    sheen_rough = sh.sheenRoughnessFactor ?? 0.5f32
+                    sheen_color = vec3_or(sh.sheenColorFactor, sheen_color)
+                }
+                if e.KHR_materials_transmission is .Some(tr) {
+                    transmission = tr.transmissionFactor ?? 0.0f32
+                }
+                if e.KHR_materials_ior is .Some(i) { ior = i.ior ?? 1.5f32 }
+                if e.KHR_materials_anisotropy is .Some(an) {
+                    anisotropy = an.anisotropyStrength ?? 0.0f32
+                    anisotropy_rot = an.anisotropyRotation ?? 0.0f32
+                }
+                if e.KHR_materials_volume is .Some(vol) {
+                    attenuation_color = vec3_or(vol.attenuationColor, attenuation_color)
+                    attenuation_distance = vol.attenuationDistance ?? 0.0f32
+                }
+                if e.KHR_materials_iridescence is .Some(ir) {
+                    iridescence = ir.iridescenceFactor ?? 0.0f32
+                }
+                if e.KHR_materials_specular is .Some(sp) {
+                    specular_factor = sp.specularFactor ?? 1.0f32
+                }
+                if e.KHR_materials_alpha is .Some(at) {
+                    let (src, uv) = resolve_tex_ref(raw, at)?
+                    alpha_tex = src
+                    transforms[5u64] = uv
+                }
+            }
+            let emissive = vec3_or(m.emissiveFactor, [0.0f32, 0.0f32, 0.0f32])
             let alpha_mode = match m.alphaMode ?? "OPAQUE" {
                 "BLEND" => blood3d.material.AlphaMode.Blend
                 "MASK" => blood3d.material.AlphaMode.Mask
@@ -114,7 +224,15 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
             out.materials.push(Material {
                 base_color: rgb, metallic: metal, roughness: rough, unlit,
                 emissive_light: -1i32, base_texture: tex,
-                emissive_strength: em_strength, uv_offset, uv_scale,
+                normal_texture: normal_tex, metallic_roughness_texture: mr_tex,
+                emissive_texture: em_tex, occlusion_texture: occ_tex, alpha_texture: alpha_tex,
+                uv_transforms: transforms, normal_scale, occlusion_strength: occ_strength,
+                clearcoat, clearcoat_roughness: clearcoat_rough,
+                sheen, sheen_roughness: sheen_rough, sheen_color,
+                transmission, ior, anisotropy, anisotropy_rotation: anisotropy_rot,
+                attenuation_color, attenuation_distance, iridescence, specular_factor,
+                emissive_strength: em_strength,
+                uv_offset: transforms[0u64].offset, uv_scale: transforms[0u64].scale,
                 alpha, alpha_mode,
                 alpha_cutoff: m.alphaCutoff ?? 0.5f32,
                 double_sided: m.doubleSided ?? false,
@@ -440,7 +558,10 @@ pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 
     }
     // Validate every attribute count against POSITION before reading or reserving.
     if prim.attributes.NORMAL is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.TANGENT is .Some(a) { check_accessor_count(raw, a, count)? }
     if prim.attributes.TEXCOORD_0 is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.TEXCOORD_1 is .Some(a) { check_accessor_count(raw, a, count)? }
+    if prim.attributes.COLOR_0 is .Some(a) { check_accessor_count(raw, a, count)? }
     if prim.attributes.JOINTS_0 is .Some(a) { check_accessor_count(raw, a, count)? }
     if prim.attributes.WEIGHTS_0 is .Some(a) { check_accessor_count(raw, a, count)? }
     if prim.targets is .Some(tgts) {
@@ -466,8 +587,17 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
     let normals: Vec<f32> = if prim.attributes.NORMAL is .Some(na) {
         read_floats(raw, na, bin, 3u32)?
     } else { Vec.new() }
+    let tangents: Vec<f32> = if prim.attributes.TANGENT is .Some(ta) {
+        read_floats(raw, ta, bin, 4u32)?
+    } else { Vec.new() }
     let uvs: Vec<f32> = if prim.attributes.TEXCOORD_0 is .Some(ua) {
         read_floats(raw, ua, bin, 2u32)?
+    } else { Vec.new() }
+    let uvs1: Vec<f32> = if prim.attributes.TEXCOORD_1 is .Some(ua) {
+        read_floats(raw, ua, bin, 2u32)?
+    } else { Vec.new() }
+    let colors: Vec<f32> = if prim.attributes.COLOR_0 is .Some(ca) {
+        read_colors(raw, ca, bin)?
     } else { Vec.new() }
     let indices = if prim.indices is .Some(a) {
         let v = read_indices_of(raw, a, bin)?
@@ -514,7 +644,8 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
         }
     }
     let material = if prim.material is .Some(m) { m.to_i32() } else { -1i32 }
-    Primitive { positions, normals, uvs, indices, material, joints, weights, morph_targets }
+    Primitive { positions, normals, tangents, uvs, uvs1, colors,
+                indices, material, joints, weights, morph_targets }
 }
 
 /// Number of declared materials.
@@ -533,33 +664,88 @@ pub fn sequential(count: u64) -> Vec<u32> {
     out
 }
 
-/// Copies the still-encoded bytes of one image.
+/// Decodes a base64 payload (RFC 4648) without traps; malformed input yields
+/// a typed `GltfError.MissingField`.
+fn decode_base64(text: str) -> Vec<u8> fails { GltfError } {
+    let out: Vec<u8> = Vec.with_capacity(text.len() / 4u64 * 3u64)
+    let acc = 0u32
+    let bits = 0u32
+    let padding = false
+    for c: u32 in text.chars() {
+        if c == 61u32 { padding = true; continue }
+        if c == 32u32 || c == 10u32 || c == 13u32 || c == 9u32 { continue }
+        if padding { fail GltfError.MissingField { field: 36u32 } }
+        let v = b64_val(c)
+        if v > 63u32 { fail GltfError.MissingField { field: 36u32 } }
+        acc = (acc << 6u32) | v
+        bits += 6u32
+        if bits >= 8u32 {
+            bits -= 8u32
+            out.push(((acc >> bits) & 0xFFu32).to_u8())
+        }
+    }
+    if bits >= 6u32 || (bits > 0u32 && (acc & ((1u32 << bits) - 1u32)) != 0u32) {
+        fail GltfError.MissingField { field: 36u32 }
+    }
+    out
+}
+
+fn b64_val(c: u32) -> u32 {
+    if c >= 65u32 && c <= 90u32 { c - 65u32 }
+    else if c >= 97u32 && c <= 122u32 { c - 97u32 + 26u32 }
+    else if c >= 48u32 && c <= 57u32 { c - 48u32 + 52u32 }
+    else if c == 43u32 { 62u32 }
+    else if c == 47u32 { 63u32 }
+    else { 64u32 }
+}
+
+/// Copies the still-encoded bytes of one image (`bufferView` or `data:` URI).
 ///
-/// No decoding here on purpose: the host already has a PNG/JPEG decoder, and
-/// carrying one in wasm cost 292 KB brotli.
+/// No image decoding happens here on purpose: the host already has a PNG/JPEG
+/// decoder, and carrying one in wasm cost 292 KB brotli. An external `uri`
+/// is refused with a typed error instead of silently emitting empty bytes.
 fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfError } {
-    let kind = match img.mimeType ?? "" {
+    let mime = img.mimeType ?? ""
+    let kind = match mime {
         "image/jpeg" => 1u32
         "image/png" => 0u32
         _ => 2u32
     }
-    // An image without a `bufferView` is an external `uri`; refusing it here
-    // avoids silently emitting an empty `ImageBytes` without a typed error.
-    let v = img.bufferView ?? fail GltfError.MissingField { field: 36u32 }
-    if v.to_u64() >= raw.bufferViews.len() {
-        fail GltfError.AccessorOutOfRange {
-            accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
-            available: raw.bufferViews.len(),
+    if img.bufferView is .Some(v) {
+        if v.to_u64() >= raw.bufferViews.len() {
+            fail GltfError.AccessorOutOfRange {
+                accessor: v, wanted: saturating_add(v.to_u64(), 1u64),
+                available: raw.bufferViews.len(),
+            }
         }
-    }
-    let view = raw.bufferViews[v]
-    let base = view.byteOffset ?? 0u64
-    if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
-        fail GltfError.AccessorOutOfRange {
-            accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
+        let view = raw.bufferViews[v]
+        let base = view.byteOffset ?? 0u64
+        if view.byteLength > bin.len() || base > bin.len() - view.byteLength {
+            fail GltfError.AccessorOutOfRange {
+                accessor: v, wanted: saturating_add(base, view.byteLength), available: bin.len(),
+            }
         }
+        let out = Vec.with_capacity<u8>(view.byteLength)
+        std.Vec.push_bytes(mut out, bin[base..(base + view.byteLength)])
+        return ImageBytes { kind, bytes: out }
     }
-    let out = Vec.with_capacity<u8>(view.byteLength)
-    std.Vec.push_bytes(mut out, bin[base..(base + view.byteLength)])
-    ImageBytes { kind, bytes: out }
+    decode_image_uri(img)?
+}
+
+/// Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
+/// for a plain external URI, which the pure in-memory loader refuses.
+pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError } {
+    let mime = img.mimeType ?? ""
+    let kind = match mime {
+        "image/jpeg" => 1u32
+        "image/png" => 0u32
+        _ => 2u32
+    }
+    let uri = img.uri ?? fail GltfError.MissingField { field: 36u32 }
+    if !uri.starts_with("data:") { fail GltfError.MissingField { field: 36u32 } }
+    let comma = uri.find_from("base64,", 5u64) ?? fail GltfError.MissingField { field: 36u32 }
+    let payload = uri[(comma + 7u64)..uri.len()]
+    let bytes = decode_base64(payload)?
+    let kind = if mime == "" && uri.starts_with("data:image/jpeg") { 1u32 } else { kind }
+    ImageBytes { kind, bytes }
 }

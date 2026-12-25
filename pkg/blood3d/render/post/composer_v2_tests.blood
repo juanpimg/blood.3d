@@ -1,0 +1,253 @@
+namespace blood3d.render.post
+
+/// Deterministic auxiliary planes: a depth ramp with a near object and a
+/// horizontal velocity field, plus one hot HDR pixel.
+fn v2_inputs(w: u32, h: u32) -> (HdrBuffer, Vec<f32>, Vec<f32>) {
+    let color = HdrBuffer.new(w, h)
+    let depth = Vec.filled(w.to_u64() * h.to_u64(), 0.5f32)
+    let velocity = Vec.filled(w.to_u64() * h.to_u64() * 2u64, 0.0f32)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let i = (y.to_u64() * w.to_u64() + x.to_u64())
+            let lum = 0.1f32 + 0.8f32 * (x.to_f32() / (w - 1u32).to_f32())
+            depth[i] = if x == w / 2u32 && y == h / 2u32 { 0.05f32 }
+                       else { 0.2f32 + 0.6f32 * (y.to_f32() / (h - 1u32).to_f32()) }
+            velocity[i * 2u64] = 1.5f32
+            velocity[i * 2u64 + 1u64] = 0.0f32
+            HdrBuffer.set(mut color, x, y, [lum, lum * 0.8f32, lum * 0.6f32, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    HdrBuffer.set(mut color, w / 2u32, h / 2u32, [12.0f32, 6.0f32, 2.0f32, 1.0f32])
+    (color, depth, velocity)
+}
+
+test "post: Halton jitter is deterministic, bounded and low-discrepancy" {
+    let a = halton(0u64, 2u32)
+    let b = halton(1u64, 2u32)
+    let c = halton(2u64, 2u32)
+    let d = halton(0u64, 3u32)
+    assert std.f32.abs(a - 0.5f32) < 0.00001f32
+    assert std.f32.abs(b - 0.25f32) < 0.00001f32
+    assert std.f32.abs(c - 0.75f32) < 0.00001f32
+    assert std.f32.abs(d - 0.33333334f32) < 0.00001f32
+    let j0 = taa_jitter(7u64)
+    assert j0[0u64] > -0.5f32 && j0[0u64] <= 0.5f32
+    assert j0[1u64] > -0.5f32 && j0[1u64] <= 0.5f32
+    assert j0[0u64] == taa_jitter(7u64)[0u64]
+    assert j0[0u64] != taa_jitter(8u64)[0u64]
+}
+
+test "post: execute_post_v2 with off() is bit-identical to a plain copy with 0 allocs" {
+    let target = blood3d.render.FrameTarget {
+        width: 8u32, height: 8u32, format: .Rgba16Float,
+        depth: true, velocity: true, object_id: false,
+    }
+    let composer = EffectComposerV2.new(target)
+    let (color, depth, velocity) = v2_inputs(8u32, 8u32)
+    let out = HdrBuffer.new(8u32, 8u32)
+    let stats = run_post_v2_off(mut composer, color, mut out, depth, velocity)
+    assert stats.passes == 0u64
+    let plain = HdrBuffer.new(8u32, 8u32)
+    copy_pass(color, mut plain)
+    let i = 0u64
+    while i < color.data.len() {
+        assert out.data[i] == plain.data[i]
+        assert std.f32.copysign(1.0f32, out.data[i]) == std.f32.copysign(1.0f32, plain.data[i])
+        i += 1u64
+    }
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn run_post_v2_off(mut c: EffectComposerV2, input: HdrBuffer, mut output: HdrBuffer,
+                        depth: [f32], velocity: [f32]) -> PostV2Stats {
+    execute_post_v2(mut c, input, mut output, depth, velocity,
+                    blood3d.render.PostSettings.off(),
+                    blood3d.render.ColorPipeline.neutral(), 0u64)
+}
+
+test "post: execute_post_v2 with cinematic() runs the full stack without NaNs" {
+    let target = blood3d.render.FrameTarget {
+        width: 8u32, height: 8u32, format: .Rgba16Float,
+        depth: true, velocity: true, object_id: false,
+    }
+    let composer = EffectComposerV2.new(target)
+    let (color, depth, velocity) = v2_inputs(8u32, 8u32)
+    let out = HdrBuffer.new(8u32, 8u32)
+    let stats = run_post_v2_cinematic(mut composer, color, mut out, depth, velocity)
+    assert stats.passes >= 8u64
+    assert stats.ssao_applied && stats.dof_applied && stats.motion_blur_applied
+    assert stats.taa_applied && stats.bloom_applied && stats.color_applied
+    let i = 0u64
+    while i < out.data.len() {
+        assert std.f32.is_finite(out.data[i]) && out.data[i] >= 0.0f32 && out.data[i] <= 1.0f32
+        i += 1u64
+    }
+    // Cinematic differs from a plain copy and preserves bright highlight energy.
+    assert out.get_clamped(4i32, 4i32)[0u64] != color.get_clamped(4i32, 4i32)[0u64]
+    assert out.get_clamped(4i32, 4i32)[0u64] > 0.5f32
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn run_post_v2_cinematic(mut c: EffectComposerV2, input: HdrBuffer, mut output: HdrBuffer,
+                              depth: [f32], velocity: [f32]) -> PostV2Stats {
+    execute_post_v2(mut c, input, mut output, depth, velocity,
+                    blood3d.render.PostSettings.cinematic(),
+                    blood3d.render.ColorPipeline.neutral(), 3u64)
+}
+
+test "post: individual V2 passes are deterministic and handle degenerate inputs" {
+    let (src, depth, velocity) = v2_inputs(8u32, 8u32)
+    let dst = HdrBuffer.new(8u32, 8u32)
+
+    depth_of_field_pass(src, depth, mut dst, DofParams { focus: 0.4f32, aperture: 12.0f32, max_radius: 2i32 })
+    assert dst.get_clamped(4i32, 4i32)[0u64] > 0.0f32
+    let again = HdrBuffer.new(8u32, 8u32)
+    depth_of_field_pass(src, depth, mut again, DofParams { focus: 0.4f32, aperture: 12.0f32, max_radius: 2i32 })
+    let i = 0u64
+    while i < dst.data.len() { assert dst.data[i] == again.data[i]; i += 1u64 }
+
+    motion_blur_pass(src, velocity, mut dst, MotionBlurParams { samples: 5u32, scale: 1.0f32 })
+    assert dst.get_clamped(4i32, 4i32)[0u64] > 0.0f32
+
+    ssr_pass(src, depth, mut dst, SsrParams { steps: 6u32, stride: 1.0f32, intensity: 0.3f32 })
+    assert dst.get_clamped(4i32, 4i32)[0u64] > 0.0f32
+
+    // Short aux planes degrade gracefully to an exact copy.
+    let short = [0.0f32]
+    depth_of_field_pass(src, short, mut dst, DofParams { focus: 0.4f32, aperture: 12.0f32, max_radius: 2i32 })
+    motion_blur_pass(src, short, mut dst, MotionBlurParams { samples: 5u32, scale: 1.0f32 })
+    ssr_pass(src, short, mut dst, SsrParams { steps: 6u32, stride: 1.0f32, intensity: 0.3f32 })
+    let j = 0u64
+    while j < src.data.len() { assert dst.data[j] == src.data[j]; j += 1u64 }
+
+    // SSAO into caller scratch and apply.
+    let ao = Vec.filled(64u64, 1.0f32)
+    ssao_pass_into(depth, 8u32, 8u32, SsaoParams { radius: 1i32, bias: 0.01f32, intensity: 0.5f32 }, mut ao)
+    ssao_apply_pass(src, ao, mut dst)
+    assert dst.get_clamped(4i32, 4i32)[0u64] <= src.get_clamped(4i32, 4i32)[0u64]
+
+    // Lens effects: zero strength is an exact copy; positive strength changes pixels.
+    chromatic_aberration_pass(src, mut dst, 0.0f32)
+    let k = 0u64
+    while k < src.data.len() { assert dst.data[k] == src.data[k]; k += 1u64 }
+    chromatic_aberration_pass(src, mut dst, 0.004f32)
+    assert std.f32.is_finite(dst.get_clamped(0i32, 0i32)[0u64])
+    vignette_pass(src, mut dst, 0.0f32)
+    let q = 0u64
+    while q < src.data.len() { assert dst.data[q] == src.data[q]; q += 1u64 }
+    vignette_pass(src, mut dst, 0.4f32)
+    assert dst.get_clamped(0i32, 0i32)[0u64] < src.get_clamped(0i32, 0i32)[0u64]
+}
+
+test "post: TAA with Halton jitter and temporal clamping converges deterministically" {
+    let (src, depth, velocity) = v2_inputs(8u32, 8u32)
+    let history = HdrBuffer.new(8u32, 8u32)
+    copy_pass(src, mut history)
+    let next_history = HdrBuffer.new(8u32, 8u32)
+    let out = HdrBuffer.new(8u32, 8u32)
+    let params = TaaParams { blend: 0.1f32, jitter: taa_jitter(5u64) }
+    taa_pass(src, history, velocity, mut out, mut next_history, params)
+    let i = 0u64
+    while i < out.data.len() {
+        assert std.f32.is_finite(out.data[i]) && out.data[i] >= 0.0f32
+        i += 1u64
+    }
+    // Repeated call with identical inputs is bit-exact.
+    let out2 = HdrBuffer.new(8u32, 8u32)
+    let next2 = HdrBuffer.new(8u32, 8u32)
+    taa_pass(src, history, velocity, mut out2, mut next2, params)
+    let j = 0u64
+    while j < out.data.len() {
+        assert out.data[j] == out2.data[j]
+        assert next_history.data[j] == next2.data[j]
+        j += 1u64
+    }
+    // Clamping keeps history within the 3x3 neighbourhood (no ghosting).
+    let p = out.get_clamped(4i32, 4i32)
+    assert p[0u64] <= 12.0f32 && p[1u64] <= 6.0f32
+}
+
+test "post: numeric goldens for three V2 post configurations" {
+    let target = blood3d.render.FrameTarget {
+        width: 8u32, height: 8u32, format: .Rgba16Float,
+        depth: true, velocity: true, object_id: false,
+    }
+    let (color, depth, velocity) = v2_inputs(8u32, 8u32)
+    let off = HdrBuffer.new(8u32, 8u32)
+    let c1 = EffectComposerV2.new(target)
+    let s1 = execute_post_v2(mut c1, color, mut off, depth, velocity,
+                             blood3d.render.PostSettings.off(),
+                             blood3d.render.ColorPipeline.neutral(), 1u64)
+    let ao_only = blood3d.render.PostSettings { ssao: true, ..blood3d.render.PostSettings.off() }
+    let linear_pipeline = blood3d.render.ColorPipeline { srgb_output: false, ..blood3d.render.ColorPipeline.neutral() }
+    let ao_out = HdrBuffer.new(8u32, 8u32)
+    let c2 = EffectComposerV2.new(target)
+    let s2 = execute_post_v2(mut c2, color, mut ao_out, depth, velocity, ao_only, linear_pipeline, 1u64)
+    let cine_out = HdrBuffer.new(8u32, 8u32)
+    let c3 = EffectComposerV2.new(target)
+    let s3 = execute_post_v2(mut c3, color, mut cine_out, depth, velocity,
+                             blood3d.render.PostSettings.cinematic(),
+                             blood3d.render.ColorPipeline.neutral(), 1u64)
+    assert s1.passes == 0u64 && s2.passes == 2u64 && s3.passes >= 8u64
+
+    // Nine numeric goldens: red channel of (0,0), (2,2), (3,4) for off(),
+    // SSAO-only (linear) and cinematic() (sRGB display).
+    let expected = [0.1f32, 0.32857143f32, 0.44285714f32,
+                    0.1f32, 0.215625f32, 0.290625f32,
+                    0.355049f32, 0.45629138f32, 1.0f32]
+    let probes = [(0i32, 0i32), (2i32, 2i32), (3i32, 4i32)]
+    let configs = [off, ao_out, cine_out]
+    let c = 0u64
+    while c < 3u64 {
+        let p = 0u64
+        while p < 3u64 {
+            let actual = configs[c].get_clamped(probes[p].0, probes[p].1)[0u64]
+            assert std.f32.abs(actual - expected[c * 3u64 + p]) < 0.001f32
+            p += 1u64
+        }
+        c += 1u64
+    }
+    // Deterministic repeat of the full cinematic stack.
+    let cine_again = HdrBuffer.new(8u32, 8u32)
+    let c4 = EffectComposerV2.new(target)
+    execute_post_v2(mut c4, color, mut cine_again, depth, velocity,
+                    blood3d.render.PostSettings.cinematic(),
+                    blood3d.render.ColorPipeline.neutral(), 1u64)
+    let i = 0u64
+    while i < configs[2u64].data.len() {
+        assert configs[2u64].data[i] == cine_again.data[i]
+        i += 1u64
+    }
+}
+
+test "post: all scratch V2 passes execute with 0 heap allocs and 0 buffer copies" {
+    let (src, depth, velocity) = v2_inputs(8u32, 8u32)
+    let a = HdrBuffer.new(8u32, 8u32)
+    let b = HdrBuffer.new(8u32, 8u32)
+    let history = HdrBuffer.new(8u32, 8u32)
+    let next = HdrBuffer.new(8u32, 8u32)
+    let ao = Vec.filled(64u64, 1.0f32)
+    let result = alloc_free_v2_passes(src, depth, velocity, mut a, mut b, mut history, mut next, mut ao)
+    assert result > 0.0f32 && std.f32.is_finite(result)
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn alloc_free_v2_passes(src: HdrBuffer, depth: [f32], velocity: [f32],
+                             mut a: HdrBuffer, mut b: HdrBuffer,
+                             mut history: HdrBuffer, mut next: HdrBuffer,
+                             mut ao: Vec<f32>) -> f32 {
+    ssao_pass_into(depth, 8u32, 8u32, SsaoParams { radius: 2i32, bias: 0.01f32, intensity: 0.75f32 }, mut ao)
+    ssao_apply_pass(src, ao, mut a)
+    ssr_pass(a, depth, mut b, SsrParams { steps: 6u32, stride: 1.0f32, intensity: 0.3f32 })
+    depth_of_field_pass(b, depth, mut a, DofParams { focus: 0.4f32, aperture: 12.0f32, max_radius: 2i32 })
+    motion_blur_pass(a, velocity, mut b, MotionBlurParams { samples: 5u32, scale: 1.0f32 })
+    taa_pass(b, history, velocity, mut a, mut next, TaaParams { blend: 0.1f32, jitter: taa_jitter(2u64) })
+    chromatic_aberration_pass(a, mut b, 0.002f32)
+    vignette_pass(b, mut a, 0.25f32)
+    apply_color_pipeline(a, mut b, blood3d.render.ColorPipeline.neutral())
+    b.get_clamped(0i32, 0i32)[0u64]
+}

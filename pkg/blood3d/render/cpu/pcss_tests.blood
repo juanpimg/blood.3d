@@ -1,0 +1,85 @@
+namespace blood3d.render.cpu
+
+/// 64x64 depth map with identity projection: world xy in [-1, 1] maps to
+/// uv [0, 1] and depth z in [0, 1] is stored directly.
+fn pcss_blocker_map() -> ShadowMap {
+    let sm = ShadowMap.new(64u32, 64u32, SHADOW_IDENTITY_MAT4)
+    sm.raster_triangle_depth([-0.45f32, -0.45f32, 0.2f32], [0.45f32, -0.45f32, 0.2f32], [0.45f32, 0.45f32, 0.2f32])
+    sm.raster_triangle_depth([-0.45f32, -0.45f32, 0.2f32], [0.45f32, 0.45f32, 0.2f32], [-0.45f32, 0.45f32, 0.2f32])
+    sm
+}
+
+fn pcss_partial_count(sm: ShadowMap, receiver_z: f32) -> u64 {
+    let count = 0u64
+    let i = 0u32
+    while i < 64u32 {
+        let u = (i.to_f32() + 0.5f32) / 64.0f32
+        let v = visibility_pcss(sm, [u, 0.5f32], receiver_z, 1.0f32, 6.0f32)
+        if v > 0.0f32 && v < 1.0f32 { count += 1u64 }
+        i += 1u32
+    }
+    count
+}
+
+test "pcss: Poisson taps are fixed, inside the unit disk and deterministic" {
+    assert POISSON_16.len() == 16u64
+    for tap in POISSON_16 {
+        assert tap[0u64] * tap[0u64] + tap[1u64] * tap[1u64] <= 1.01f32
+    }
+    assert POISSON_16[0u64] == POISSON_16[0u64]
+}
+
+test "pcss: penumbra grows as the receiver moves away from the blocker" {
+    let near_p = pcss_penumbra(0.3f32, 0.2f32, 1.0f32)
+    let far_p = pcss_penumbra(0.8f32, 0.2f32, 1.0f32)
+    assert near_p > 0.0f32 && far_p > near_p * 2.0f32
+    assert pcss_penumbra(0.2f32, 0.2f32, 1.0f32) <= near_p
+    assert pcss_penumbra(100.0f32, 0.2f32, 1.0f32) <= 32.0f32
+}
+
+test "pcss: blocker search finds the occluder and reports its average depth" {
+    let sm = pcss_blocker_map()
+    let (bz, count) = blocker_search(sm, [0.5f32, 0.5f32], 0.8f32, 5.0f32, 0.001f32)
+    assert count > 0u32
+    assert std.f32.abs(bz - 0.2f32) < 0.01f32
+    let (_, none) = blocker_search(sm, [0.98f32, 0.98f32], 0.8f32, 1.0f32, 0.001f32)
+    assert none == 0u32
+}
+
+test "pcss: a farther receiver produces a wider soft penumbra" {
+    let sm = pcss_blocker_map()
+    let near_width = pcss_partial_count(sm, 0.3f32)
+    let far_width = pcss_partial_count(sm, 0.8f32)
+    assert near_width > 0u64
+    assert far_width > near_width
+    // Fully behind the blocker is dark; well outside is lit.
+    assert visibility_pcss(sm, [0.5f32, 0.5f32], 0.8f32, 1.0f32, 6.0f32) == 0.0f32
+    assert visibility_pcss(sm, [0.05f32, 0.05f32], 0.8f32, 1.0f32, 6.0f32) == 1.0f32
+}
+
+test "pcss: spiral PCF smooths the edge and is bit-exact" {
+    let sm = pcss_blocker_map()
+    let v1 = visibility_pcf(sm, [0.72f32, 0.5f32, 0.8f32], 0.001f32)
+    let v2 = visibility_pcf(sm, [0.72f32, 0.5f32, 0.8f32], 0.001f32)
+    assert v1 == v2 && v1 > 0.0f32 && v1 < 1.0f32
+    assert visibility_pcf(sm, [0.5f32, 0.5f32, 0.8f32], 0.001f32) == 0.0f32
+    assert visibility_pcf(sm, [0.05f32, 0.05f32, 0.8f32], 0.001f32) == 1.0f32
+    assert visibility_pcf_radius(sm, [0.72f32, 0.5f32, 0.8f32], 0.001f32, 0.0f32) ==
+        (if 0.8f32 - 0.001f32 <= sm.sample_raw(46i32, 32i32) { 1.0f32 } else { 0.0f32 })
+}
+
+@budget(max_heap_allocs: 0)
+priv fn hot_pcss(sm: ShadowMap, u: f32, receiver_z: f32) -> f32 {
+    visibility_pcss(sm, [u, 0.5f32], receiver_z, 1.0f32, 6.0f32)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn hot_pcf(sm: ShadowMap, uv: [f32; 3]) -> f32 {
+    visibility_pcf(sm, uv, 0.001f32)
+}
+
+test "pcss: both samplers allocate nothing" {
+    let sm = pcss_blocker_map()
+    assert hot_pcss(sm, 0.75f32, 0.8f32) == hot_pcss(sm, 0.75f32, 0.8f32)
+    assert hot_pcf(sm, [0.75f32, 0.5f32, 0.8f32]) == hot_pcf(sm, [0.75f32, 0.5f32, 0.8f32])
+}

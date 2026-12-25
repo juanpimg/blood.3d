@@ -1,8 +1,6 @@
 namespace blood3d.scene.wasm_probe
 
-/// wasm probe of the scene package: builds a minimal graph, updates its world
-/// and returns 0, or the number of the failing check. Compile-only lane (Q-12:
-/// there is no wasm runtime yet).
+/// wasm probe of the scene package: builds a minimal graph,
 pub fn main() -> u8 {
     let g = blood3d.scene.SceneGraph.new()
     let r = blood3d.scene.SceneGraph.root(g)

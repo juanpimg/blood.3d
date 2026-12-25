@@ -1,0 +1,574 @@
+namespace blood3d.render.cpu
+
+/// GGX / Trowbridge-Reitz normal...
+pub fn distribution_ggx(n_dot_h: f32, roughness: f32) -> f32 {
+    let r = clamp01(roughness)
+    let alpha = r * r
+    let a2 = alpha * alpha
+    if !(a2 > 0.0f32) { return 0.0f32 }
+    let h_sq = clamp01(n_dot_h) * clamp01(n_dot_h)
+    let d_inner = (1.0f32 - h_sq) + h_sq * a2
+    if !(d_inner > 0.0f32) { return 0.0f32 }
+    let d_denom = std.f32.PI * d_inner * d_inner
+    let d = a2 / d_denom
+    if !std.f32.is_finite(d) { 0.0f32 } else { d }
+}
+
+/// Height-correlated Smith-GGX visibility...
+pub fn visibility_smith_ggx(n_dot_v: f32, n_dot_l: f32, roughness: f32) -> f32 {
+    let r = clamp01(roughness)
+    let alpha = r * r
+    let a2 = alpha * alpha
+    let nv = clamp01(n_dot_v)
+    let nl = clamp01(n_dot_l)
+    let one_minus_a2 = 1.0f32 - a2
+    let v_left = nl * std.f32.sqrt(nv * nv * one_minus_a2 + a2)
+    let v_right = nv * std.f32.sqrt(nl * nl * one_minus_a2 + a2)
+    let denom = v_left + v_right
+    if !(denom > 0.0f32) { return 0.0f32 }
+    let v = 0.5f32 / denom
+    if !std.f32.is_finite(v) { 0.0f32 } else { v }
+}
+
+/// Schlick Fresnel RGB `f0 + (1 - f0) *...
+pub fn fresnel_schlick(cos_theta: f32, f0: [f32; 3]) -> [f32; 3] {
+    let one_minus_c = 1.0f32 - clamp01(cos_theta)
+    let p1 = one_minus_c * one_minus_c
+    let p2 = p1 * p1
+    let shape = p2 * one_minus_c
+    [
+        clamp01(f0[0] + (1.0f32 - f0[0]) * shape)
+        clamp01(f0[1] + (1.0f32 - f0[1]) * shape)
+        clamp01(f0[2] + (1.0f32 - f0[2]) * shape)
+    ]
+}
+
+/// Base reflectance at normal incidence...
+pub fn f0_from_ior(ior: f32, metallic: f32, base_color: [f32; 3]) -> [f32; 3] {
+    let m = clamp01(metallic)
+    let f_dielectric = if !std.f32.is_finite(ior) || ior <= 1.0f32 {
+        0.0f32
+    } else {
+        let r = (ior - 1.0f32) / (ior + 1.0f32)
+        r * r
+    }
+    [
+        clamp01(f_dielectric * (1.0f32 - m) + clamp01(base_color[0]) * m)
+        clamp01(f_dielectric * (1.0f32 - m) + clamp01(base_color[1]) * m)
+        clamp01(f_dielectric * (1.0f32 - m) + clamp01(base_color[2]) * m)
+    ]
+}
+
+/// Deterministic polynomial approximation
+pub fn directional_albedo_ggx(roughness: f32) -> f32 {
+    let r = clamp01(roughness)
+    let r2 = r * r
+    let r4 = r2 * r2
+    // Horner evaluation of P(r) = 1.3402404 + 0.9672357 r - 1.1506117 r^2
+    // - 1.92973762 r^3 + 1.04041939 r^4 + 0.9888727 r^5 - 0.56059738 r^6.
+    let p = (((((-0.56059738f32 * r + 0.9888727f32) * r + 1.04041939f32) * r
+        - 1.92973762f32) * r - 1.1506117f32) * r + 0.9672357f32) * r + 1.3402404f32
+    let e = 1.0f32 - r4 * p
+    if e < 0.3f32 { 0.3f32 } else if e > 1.0f32 { 1.0f32 } else { e }
+}
+
+/// Deterministic multiple-scattering /...
+pub fn multiscatter_compensation(roughness: f32, f0: [f32; 3], n_dot_v: f32) -> [f32; 3] {
+    let one_minus_e = 1.0f32 - directional_albedo_ggx(roughness)
+    let fv = fresnel_schlick(n_dot_v, f0)
+    let out = [0.0f32, 0.0f32, 0.0f32]
+    let i = 0u64
+    while i < 3u64 {
+        out[i] = f0[i] * f0[i] * one_minus_e * (1.0f32 - fv[i]) / std.f32.PI
+        i += 1u64
+    }
+    out
+}
+
+/// Anisotropic GGX normal distribution...
+pub fn distribution_ggx_aniso(n_dot_h: f32, t_dot_h: f32, b_dot_h: f32, roughness: f32, anisotropy: f32) -> f32 {
+    let alpha = clamp01(roughness) * clamp01(roughness)
+    let a = clamp01(anisotropy)
+    let at = alpha * (1.0f32 + a)
+    let ab = alpha * (1.0f32 - a)
+    if !(at > 0.0f32) || !(ab > 0.0f32) { return 0.0f32 }
+    let th = t_dot_h / at
+    let bh = b_dot_h / ab
+    let nh = clamp01(n_dot_h)
+    let denom = th * th + bh * bh + nh * nh
+    let d = 1.0f32 / (std.f32.PI * at * ab * denom * denom)
+    if !std.f32.is_finite(d) { 0.0f32 } else { d }
+}
+
+/// Anisotropic height-correlated Smith...
+pub fn visibility_smith_ggx_aniso(n_dot_v: f32, n_dot_l: f32, t_dot_v: f32, b_dot_v: f32, t_dot_l: f32, b_dot_l: f32, roughness: f32, anisotropy: f32) -> f32 {
+    let alpha = clamp01(roughness) * clamp01(roughness)
+    let a = clamp01(anisotropy)
+    let at = alpha * (1.0f32 + a)
+    let ab = alpha * (1.0f32 - a)
+    let nv = clamp01(n_dot_v)
+    let nl = clamp01(n_dot_l)
+    let tv = at * t_dot_v
+    let bv = ab * b_dot_v
+    let tl = at * t_dot_l
+    let bl = ab * b_dot_l
+    let lv = nl * std.f32.sqrt(tv * tv + bv * bv + nv * nv)
+    let ll = nv * std.f32.sqrt(tl * tl + bl * bl + nl * nl)
+    let denom = lv + ll
+    if !(denom > 0.0f32) { return 0.0f32 }
+    let v = 0.5f32 / denom
+    if !std.f32.is_finite(v) { 0.0f32 } else { v }
+}
+
+/// Deterministic Charlie sheen...
+pub fn sheen_charlie(n_dot_h: f32, n_dot_v: f32, n_dot_l: f32, sheen_roughness: f32) -> f32 {
+    if !(n_dot_l > 0.0f32) || !(n_dot_v > 0.0f32) { return 0.0f32 }
+    let alpha = if sheen_roughness < 0.05f32 { 0.05f32 } else { clamp01(sheen_roughness) }
+    let inv_alpha = 1.0f32 / alpha
+    let sin_h = std.f32.sqrt(max0(1.0f32 - clamp01(n_dot_h) * clamp01(n_dot_h)))
+    let d = (2.0f32 + inv_alpha) * mathdet.pow(sin_h, inv_alpha) / (2.0f32 * std.f32.PI)
+    let nv = clamp01(n_dot_v)
+    let nl = clamp01(n_dot_l)
+    let v = 0.5f32 / (nl + nv - nl * nv + 0.001f32)
+    let out = d * v
+    if out > 1.0f32 / std.f32.PI { 1.0f32 / std.f32.PI } else { max0(out) }
+}
+
+/// Beer-Lambert transmittance RGB through...
+pub fn attenuation_beer_lambert(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3] {
+    blood3d.material.attenuation_from_distance(attenuation_color, attenuation_distance, thickness)
+}
+
+/// Wrapped diffuse cosine `max(0,
+pub fn wrap_diffuse(n_dot_l: f32, wrap: f32) -> f32 {
+    let w = clamp01(wrap)
+    max0(n_dot_l + w) / (1.0f32 + w)
+}
+
+/// Per-fragment surface inputs of the v2...
+@derive(Copy)
+pub struct PbrSurface {
+/// Linear base colour after base-color...
+    pub albedo: [f32; 3]
+/// Shaded world normal,
+    pub normal: [f32; 3]
+/// World tangent used for anisotropy and...
+    pub tangent: [f32; 3]
+/// Linear HDR emissive radiance before...
+    pub emissive: [f32; 3]
+/// Roughness in `[0,
+    pub roughness: f32
+/// Metalness in `[0,
+    pub metalness: f32
+/// Coverage in `[0,
+    pub opacity: f32
+/// Ambient occlusion factor in `[0,
+    pub ao: f32
+    /// Linear RGB sheen tint.
+    pub sheen_color: [f32; 3]
+/// Optical path length in meters for...
+    pub thickness: f32
+/// Subsurface-lite wrap weight in `[0,
+    pub subsurface: f32
+}
+
+/// Neutral surface: white dielectric,
+pub fn PbrSurface.default() -> PbrSurface {
+    PbrSurface {
+        albedo: [1.0f32, 1.0f32, 1.0f32]
+        normal: [0.0f32, 0.0f32, 1.0f32]
+        tangent: [1.0f32, 0.0f32, 0.0f32]
+        emissive: [0.0f32, 0.0f32, 0.0f32]
+        roughness: 0.5f32
+        metalness: 0.0f32
+        opacity: 1.0f32
+        ao: 1.0f32
+        sheen_color: [1.0f32, 1.0f32, 1.0f32]
+        thickness: 0.0f32
+        subsurface: 0.0f32
+    }
+}
+
+/// Resolves coverage of `mat.alpha_mode`:...
+pub fn alpha_coverage(mat: blood3d.material.Material, alpha: f32) -> f32 {
+    match mat.alpha_mode {
+        .Opaque => 1.0f32
+        .Mask => if alpha >= mat.alpha_cutoff { 1.0f32 } else { 0.0f32 }
+        .Blend => clamp01(alpha)
+    }
+}
+
+/// Full deterministic Cook-Torrance PBR...
+pub fn evaluate_pbr(surf: PbrSurface, view_dir: [f32; 3], light_dir: [f32; 3], light_radiance: [f32; 3], mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> [f32; 4] {
+    let coverage = alpha_coverage(mat, surf.opacity)
+    let em_scale = if ext.emissive_strength > 0.0f32 && std.f32.is_finite(ext.emissive_strength) { ext.emissive_strength } else { 0.0f32 }
+    let em_base = [
+        surf.emissive[0] + mat.emissive.r
+        surf.emissive[1] + mat.emissive.g
+        surf.emissive[2] + mat.emissive.b
+    ]
+    let em = [em_base[0] * em_scale, em_base[1] * em_scale, em_base[2] * em_scale]
+    if coverage <= 0.0f32 { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+
+    let v = normalize3(view_dir)
+    let l = normalize3(light_dir)
+    let n0 = normalize3(surf.normal)
+    // Double-sided surfaces: orient the shading normal toward the camera.
+    let n = if dot3(n0, v) < 0.0f32 { scale3(n0, -1.0f32) } else { n0 }
+    let ndv = max0(dot3(n, v))
+    let ndl = max0(dot3(n, l))
+    let back_ndl = max0(-dot3(n, l))
+
+    let albedo = [clamp01(surf.albedo[0]), clamp01(surf.albedo[1]), clamp01(surf.albedo[2])]
+    let metal = clamp01(surf.metalness)
+    let rough = clamp01(surf.roughness)
+    let f0 = f0_from_ior(ext.ior, metal, albedo)
+    let fv = fresnel_schlick(ndv, f0)
+    let fl = fresnel_schlick(ndl, f0)
+
+    let tr = clamp01(ext.transmission)
+    let opaque_scale = 1.0f32 - tr
+    let ao = clamp01(surf.ao)
+    let sss = clamp01(surf.subsurface)
+    let wrap = wrap_diffuse(ndl, 0.5f32)
+    let diffuse_ndl = ndl * (1.0f32 - sss) + wrap * sss
+    let fl_wrap = fresnel_schlick(max0(diffuse_ndl), f0)
+
+    // Base diffuse (energy-conserving Lambert) and indirect occlusion. The
+    // subsurface wrap contribution uses its own wrapped-angle Fresnel so grazing
+    // direct light does not extinguish the terminator softening.
+    let diff = [0.0f32, 0.0f32, 0.0f32]
+    let i = 0u64
+    while i < 3u64 {
+        let kd_hard = (1.0f32 - fv[i]) * (1.0f32 - fl[i]) * (1.0f32 - metal) * (1.0f32 - sss)
+        let kd_wrap = (1.0f32 - fv[i]) * (1.0f32 - fl_wrap[i]) * (1.0f32 - metal) * sss
+        diff[i] = opaque_scale * (kd_hard * ndl + kd_wrap * wrap) * albedo[i] * ao / std.f32.PI
+        i += 1u64
+    }
+
+    // Specular microfacet BRDF: isotropic or anisotropic GGX + Smith + multiscatter.
+    let h = normalize3([v[0] + l[0], v[1] + l[1], v[2] + l[2]])
+    let ndh = max0(dot3(n, h))
+    let vdh = max0(dot3(v, h))
+    let spec_brdf = [0.0f32, 0.0f32, 0.0f32]
+    if ndl > 0.0f32 && ndv > 0.0f32 {
+        let aniso = clamp01(ext.anisotropy)
+        let (d, vis) = if aniso > 0.0f32 {
+            let (t0, b0) = tbn_frame(n, surf.tangent)
+            let c = std.f32.cos(ext.anisotropy_rotation)
+            let s = std.f32.sin(ext.anisotropy_rotation)
+            let t = [
+                t0[0] * c + b0[0] * s
+                t0[1] * c + b0[1] * s
+                t0[2] * c + b0[2] * s
+            ]
+            let b = [
+                b0[0] * c - t0[0] * s
+                b0[1] * c - t0[1] * s
+                b0[2] * c - t0[2] * s
+            ]
+            let dd = distribution_ggx_aniso(ndh, dot3(t, h), dot3(b, h), rough, aniso)
+            let vv = visibility_smith_ggx_aniso(ndv, ndl, dot3(t, v), dot3(b, v), dot3(t, l), dot3(b, l), rough, aniso)
+            (dd, vv)
+        } else {
+            (distribution_ggx(ndh, rough), visibility_smith_ggx(ndv, ndl, rough))
+        }
+        let fh = fresnel_schlick(vdh, f0)
+        let ms = multiscatter_compensation(rough, f0, ndv)
+        spec_brdf[0] = opaque_scale * (d * vis * fh[0] + ms[0]) * ndl
+        spec_brdf[1] = opaque_scale * (d * vis * fh[1] + ms[1]) * ndl
+        spec_brdf[2] = opaque_scale * (d * vis * fh[2] + ms[2]) * ndl
+    }
+
+    // Clearcoat: a second dielectric GGX lobe that attenuates the base layers.
+    let cc = clamp01(ext.clearcoat)
+    let cc_f = fresnel_schlick(vdh, [0.04f32, 0.04f32, 0.04f32])
+    let coat = [0.0f32, 0.0f32, 0.0f32]
+    if cc > 0.0f32 && ndl > 0.0f32 && ndv > 0.0f32 {
+        let dcc = distribution_ggx(ndh, ext.clearcoat_roughness)
+        let vcc = visibility_smith_ggx(ndv, ndl, ext.clearcoat_roughness)
+        coat[0] = cc * dcc * vcc * cc_f[0] * ndl
+        coat[1] = cc * dcc * vcc * cc_f[1] * ndl
+        coat[2] = cc * dcc * vcc * cc_f[2] * ndl
+    }
+
+    // Sheen: grazing-angle fabric layer.
+    let sh = clamp01(ext.sheen)
+    let sheen_add = [0.0f32, 0.0f32, 0.0f32]
+    if sh > 0.0f32 && ndl > 0.0f32 {
+        let sd = sheen_charlie(ndh, ndv, ndl, ext.sheen_roughness)
+        let weight = sh * sd * (1.0f32 - metal) * ndl
+        sheen_add[0] = weight * clamp01(surf.sheen_color[0])
+        sheen_add[1] = weight * clamp01(surf.sheen_color[1])
+        sheen_add[2] = weight * clamp01(surf.sheen_color[2])
+    }
+
+    // Transmission: Snell refraction angle, dielectric Fresnel transmittance
+    // and Beer-Lambert volumetric attenuation.
+    let trans = [0.0f32, 0.0f32, 0.0f32]
+    if tr > 0.0f32 {
+        let ior = if ext.ior > 1.0f32 && std.f32.is_finite(ext.ior) { ext.ior } else { 1.0f32 }
+        let eta = 1.0f32 / ior
+        let sin2_t = eta * eta * (1.0f32 - ndv * ndv)
+        let cos_t = std.f32.sqrt(max0(1.0f32 - sin2_t))
+        let f_dielectric = fresnel_schlick(ndv, blood3d.material.ior_f0_rgb(ior))
+        let att = attenuation_beer_lambert(ext.attenuation_color, ext.attenuation_distance, surf.thickness)
+        // Front light mostly passes through the thin medium; back light is the
+        // dominant visible transmitted contribution.
+        let forward = ndl * cos_t * 0.15f32 + back_ndl * 0.85f32
+        trans[0] = tr * (1.0f32 - f_dielectric[0]) * att[0] * albedo[0] * forward
+        trans[1] = tr * (1.0f32 - f_dielectric[1]) * att[1] * albedo[1] * forward
+        trans[2] = tr * (1.0f32 - f_dielectric[2]) * att[2] * albedo[2] * forward
+    }
+
+    let out = [0.0f32, 0.0f32, 0.0f32, coverage]
+    let j = 0u64
+    while j < 3u64 {
+        let base_att = 1.0f32 - cc * cc_f[j]
+        let direct = base_att * (spec_brdf[j] + diff[j]) + coat[j] + sheen_add[j] + trans[j]
+        let rad = if light_radiance[j] > 0.0f32 && std.f32.is_finite(light_radiance[j]) { light_radiance[j] } else { 0.0f32 }
+        out[j] = direct * rad + em[j]
+        j += 1u64
+    }
+    out
+}
+
+/// Resolves one C3 `LightV2` into a unit
+pub fn eval_v2_light(light: blood3d.render.LightV2, world_pos: [f32; 3], normal: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let intensity = if light.intensity > 0.0f32 && std.f32.is_finite(light.intensity) { light.intensity } else { 0.0f32 }
+    let tint = [
+        if light.color[0] > 0.0f32 { light.color[0] } else { 0.0f32 }
+        if light.color[1] > 0.0f32 { light.color[1] } else { 0.0f32 }
+        if light.color[2] > 0.0f32 { light.color[2] } else { 0.0f32 }
+    ]
+    let base = [tint[0] * intensity, tint[1] * intensity, tint[2] * intensity]
+    match light.kind {
+        .Directional => (normalize3(light.direction), base)
+        .Ambient => (normalize3(normal), base)
+        .Hemisphere => {
+            let up = normalize3(light.direction)
+            let w = 0.5f32 + 0.5f32 * dot3(normalize3(normal), up)
+            (normalize3(normal), scale3(base, w))
+        }
+        .Point => {
+            let dx = light.position[0] - world_pos[0]
+            let dy = light.position[1] - world_pos[1]
+            let dz = light.position[2] - world_pos[2]
+            let d2 = dx * dx + dy * dy + dz * dz
+            let dir = normalize3([dx, dy, dz])
+            let window = if light.range > 0.0f32 {
+                let ratio = d2 / (light.range * light.range)
+                let q = max0(1.0f32 - ratio * ratio)
+                q * q
+            } else {
+                1.0f32
+            }
+            (dir, scale3(base, window / (d2 + 1.0f32)))
+        }
+        .Spot => {
+            let (dir, rad) = eval_v2_light(light3_as_point(light), world_pos, normal)
+            let axis = normalize3(light.direction)
+            let cos_theta = max0(-dot3(dir, axis))
+            let cos_outer = std.f32.cos(clamp01(light.outer_angle / std.f32.PI) * std.f32.PI)
+            let cos_inner = std.f32.cos(clamp01(light.inner_angle / std.f32.PI) * std.f32.PI)
+            let span = cos_inner - cos_outer
+            let cone = if span <= 0.0001f32 {
+                if cos_theta >= cos_outer { 1.0f32 } else { 0.0f32 }
+            } else {
+                clamp01((cos_theta - cos_outer) / span)
+            }
+            (dir, scale3(rad, cone))
+        }
+    }
+}
+
+/// Copies a `Spot` light as a `Point`...
+priv fn light3_as_point(light: blood3d.render.LightV2) -> blood3d.render.LightV2 {
+    blood3d.render.LightV2 {
+        kind: blood3d.render.LightKindV2.Point
+        ..light
+    }
+}
+
+/// v2 shading entry point over the C3...
+pub fn shade_surface_v2(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lights: [blood3d.render.LightV2], ambient: [f32; 3]) -> [f32; 4] {
+    if mat.kind != blood3d.material.MaterialKind.Pbr {
+        let first = if lights.len() > 0u64 { lights[0] } else { blood3d.render.LightV2.directional([0.0f32, 0.0f32, 1.0f32], [1.0f32; 3], 0.0f32) }
+        let l = if first.kind == blood3d.render.LightKindV2.Directional { first } else {
+            blood3d.render.LightV2.directional(normalize3(first.direction), first.color, first.intensity)
+        }
+        let lighting = Lighting {
+            light: DirLight { direction: l.direction, color: l.color, intensity: l.intensity }
+            ambient
+        }
+        return shade_surface(s, ShadeMaterial.of(mat), lighting)
+    }
+
+    let n = normalize3(s.normal)
+    let vcolor = if mat.has_flag(blood3d.material.FLAG_VERTEX_COLORS) { s.color } else { [1.0f32, 1.0f32, 1.0f32] }
+    let surf = PbrSurface {
+        albedo: mul3([mat.color.r, mat.color.g, mat.color.b], vcolor)
+        normal: n
+        roughness: mat.roughness
+        metalness: mat.metalness
+        opacity: mat.opacity
+        ..PbrSurface.default()
+    }
+    let acc = [0.0f32, 0.0f32, 0.0f32]
+    let amb = [ambient[0], ambient[1], ambient[2]]
+    let origin = [0.0f32, 0.0f32, 0.0f32]
+    for light in lights {
+        let (dir, rad) = eval_v2_light(light, origin, n)
+        match light.kind {
+            .Ambient | .Hemisphere => {
+                amb[0] += rad[0]
+                amb[1] += rad[1]
+                amb[2] += rad[2]
+            }
+            _ => {
+                let out = evaluate_pbr(surf, view_dir, dir, rad, mat, ext)
+                acc[0] += out[0]
+                acc[1] += out[1]
+                acc[2] += out[2]
+            }
+        }
+    }
+    let metal = clamp01(surf.metalness)
+    let f0 = f0_from_ior(ext.ior, metal, surf.albedo)
+    let fv = fresnel_schlick(max0(dot3(n, normalize3(view_dir))), f0)
+    let em_scale = if ext.emissive_strength > 0.0f32 { ext.emissive_strength } else { 0.0f32 }
+    let i = 0u64
+    while i < 3u64 {
+        let ambient_diffuse = amb[i] * surf.albedo[i] * (1.0f32 - metal) * (1.0f32 - fv[i]) * surf.ao
+        let emissive_i = if i == 0u64 { mat.emissive.r } else if i == 1u64 { mat.emissive.g } else { mat.emissive.b }
+        acc[i] += ambient_diffuse + emissive_i * em_scale
+        i += 1u64
+    }
+    [acc[0], acc[1], acc[2], alpha_coverage(mat, surf.opacity)]
+}
+
+/// Deterministic 12-swatch material chart...
+pub fn render_material_chart() -> Framebuffer fails { blood3d.render.RenderError } {
+    let w = 384u32
+    let h = 96u32
+    let fb = Framebuffer.new(w, h)?
+    let pixels = fb.color.pixels.view_of_mut()
+    let key = normalize3([0.4f32, 0.55f32, 0.73f32])
+    let rad = [2.2f32, 2.1f32, 2.0f32]
+    let amb = [0.06f32, 0.07f32, 0.09f32]
+
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let idx = x / 32u32
+            let cx = (idx * 32u32 + 16u32).to_f32()
+            let dx = (x.to_f32() + 0.5f32) - cx
+            let dy = 48.5f32 - (y.to_f32() + 0.5f32)
+            let r2 = (dx * dx + dy * dy) / (14.0f32 * 14.0f32)
+            let at = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            if r2 > 1.0f32 {
+                let bg = encode_rgba8([0.035f32, 0.038f32, 0.045f32, 1.0f32])
+                pixels[at] = bg[0]
+                pixels[at + 1u64] = bg[1]
+                pixels[at + 2u64] = bg[2]
+                pixels[at + 3u64] = bg[3]
+            } else {
+                let nz = std.f32.sqrt(max0(1.0f32 - r2))
+                let n = [dx / 14.0f32, dy / 14.0f32, nz]
+                let view = normalize3([n[0] * 0.25f32, n[1] * 0.25f32, 1.0f32])
+                let (mat, ext, surf0) = chart_material(idx, n, dx, dy)
+                let surf = PbrSurface { normal: n, ..surf0 }
+                let lit = evaluate_pbr(surf, view, key, rad, mat, ext)
+                let f0 = f0_from_ior(ext.ior, clamp01(mat.metalness), surf.albedo)
+                let fv = fresnel_schlick(max0(dot3(n, view)), f0)
+                let out = [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+                let c = 0u64
+                while c < 3u64 {
+                    out[c] = lit[c] + amb[c] * surf.albedo[c] * (1.0f32 - mat.metalness) * (1.0f32 - fv[c])
+                    c += 1u64
+                }
+                let px = encode_rgba8(out)
+                pixels[at] = px[0]
+                pixels[at + 1u64] = px[1]
+                pixels[at + 2u64] = px[2]
+                pixels[at + 3u64] = px[3]
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    fb
+}
+
+/// BLAKE3 hash of the material chart's...
+pub fn material_chart_hash() -> [u8; 32] fails { blood3d.render.RenderError } {
+    std.hash.blake3(render_material_chart()?.pixels())
+}
+
+/// Returns `(Material,
+priv fn chart_material(i: u32, normal: [f32; 3], dx: f32, dy: f32) -> (blood3d.material.Material, blood3d.material.MaterialExtV2, PbrSurface) {
+    let ext = blood3d.material.MaterialExtV2.default()
+    let surf = PbrSurface.default()
+    match i {
+        0u32 => (blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 0.766f32, 0.336f32), 0.18f32, 1.0f32), ext, surf)
+        1u32 => (blood3d.material.pbr_colored(blood3d.material.Color.linear(0.955f32, 0.638f32, 0.538f32), 0.25f32, 1.0f32), ext, surf)
+        2u32 => (blood3d.material.pbr_colored(blood3d.material.Color.linear(0.95f32, 0.96f32, 0.97f32), 0.05f32, 1.0f32), ext, surf)
+        3u32 => (blood3d.material.pbr_colored(blood3d.material.Color.linear(0.85f32, 0.85f32, 0.85f32), 0.3f32, 0.0f32), ext, surf)
+        4u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.72f32, 0.74f32, 0.78f32), 0.55f32, 0.9f32),
+            blood3d.material.MaterialExtV2 { anisotropy: 0.75f32, ..ext },
+            surf
+        )
+        5u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.12f32, 0.2f32, 0.25f32), 0.18f32, 0.0f32),
+            blood3d.material.MaterialExtV2 { clearcoat: 1.0f32, clearcoat_roughness: 0.03f32, ..ext },
+            surf
+        )
+        6u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.55f32, 0.02f32, 0.03f32), 0.3f32, 0.0f32),
+            blood3d.material.MaterialExtV2 { clearcoat: 1.0f32, clearcoat_roughness: 0.08f32, ..ext },
+            surf
+        )
+        7u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.2f32, 0.08f32, 0.14f32), 0.85f32, 0.0f32),
+            blood3d.material.MaterialExtV2 { sheen: 0.95f32, sheen_roughness: 0.45f32, ..ext },
+            PbrSurface { sheen_color: [0.95f32, 0.55f32, 0.7f32], ..surf }
+        )
+        8u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.85f32, 0.95f32, 0.95f32), 0.08f32, 0.0f32),
+            blood3d.material.MaterialExtV2 {
+                transmission: 0.92f32
+                ior: 1.5f32
+                attenuation_color: [0.75f32, 0.95f32, 0.92f32]
+                attenuation_distance: 1.5f32
+                ..ext
+            },
+            PbrSurface { thickness: 0.6f32, ..surf }
+        )
+        9u32 => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.2f32, 0.2f32, 0.2f32), 0.4f32, 0.0f32),
+            blood3d.material.MaterialExtV2 { emissive_strength: 3.0f32, ..ext },
+            PbrSurface { emissive: [0.35f32, 0.7f32, 1.2f32], ..surf }
+        )
+        10u32 => {
+            // Procedural marble vein normal map, resolved through the TBN helper.
+            let vein = std.f32.sin(dx * 0.55f32 + dy * 0.35f32 + std.f32.sin(dy * 0.7f32) * 2.0f32)
+            let tx = vein * 0.55f32
+            let ty = std.f32.cos(dx * 0.6f32 - dy * 0.4f32) * 0.35f32
+            let ntex = normalize3([tx, ty, 1.0f32])
+            let (t, b) = tbn_frame(normal, [1.0f32, 0.0f32, 0.0f32])
+            let perturbed = apply_normal_map(normal, t, b, ntex, 0.6f32)
+            (
+                blood3d.material.pbr_colored(blood3d.material.Color.linear(0.88f32, 0.86f32, 0.82f32), 0.22f32, 0.0f32),
+                blood3d.material.MaterialExtV2 { normal_scale: 0.6f32, ..ext },
+                PbrSurface { normal: perturbed, ..surf }
+            )
+        }
+        _ => (
+            blood3d.material.pbr_colored(blood3d.material.Color.linear(0.78f32, 0.44f32, 0.34f32), 0.45f32, 0.0f32),
+            ext,
+            PbrSurface { subsurface: 0.85f32, ..surf }
+        )
+    }
+}

@@ -1,0 +1,74 @@
+namespace blood3d.scene
+
+test "l3: environment presets are deterministic and distinct" {
+    let presets = [EnvironmentPreset.Studio, EnvironmentPreset.Sunset,
+                   EnvironmentPreset.NightNeon, EnvironmentPreset.Overcast]
+    let i = 0u64
+    while i < presets.len() {
+        let a = env_from_preset_with(presets[i], 4u32, 4u32)
+        let b = env_from_preset_with(presets[i], 4u32, 4u32)
+        assert a.validate()
+        assert a.cube.size == b.cube.size
+        assert a.cube.data.len() == b.cube.data.len()
+        assert a.sh == b.sh
+        assert a.brdf_lut.data == b.brdf_lut.data
+        let j = 0u64
+        while j < a.cube.data.len() {
+            assert a.cube.data[j] == b.cube.data[j]
+            j += 1u64
+        }
+        assert a.mips.len() == 4u64
+        i += 1u64
+    }
+    let studio = env_from_preset(EnvironmentPreset.Studio)
+    let sunset = env_from_preset(EnvironmentPreset.Sunset)
+    let neon = env_from_preset(EnvironmentPreset.NightNeon)
+    let overcast = env_from_preset(EnvironmentPreset.Overcast)
+    assert studio.sh[0u64] > neon.sh[0u64]
+    assert studio.sh[0u64] != sunset.sh[0u64]
+    assert studio.sh[0u64] != overcast.sh[0u64]
+    assert sunset.sun_intensity > neon.sun_intensity
+}
+
+test "l3: EnvironmentMap validates intensity, rotation and buffers" {
+    let e = env_from_preset_with(EnvironmentPreset.Studio, 8u32, 8u32)
+    assert e.validate()
+    let bad_int = EnvironmentMap { intensity: -1.0f32, ..e.clone() }
+    assert !bad_int.validate()
+    let bad_rot = EnvironmentMap { rotation: std.f32.NAN, ..e.clone() }
+    assert !bad_rot.validate()
+    let bad_sh = EnvironmentMap { sh: [std.f32.INFINITY; 27], ..e.clone() }
+    assert !bad_sh.validate()
+    let bad_lut = EnvironmentMap {
+        brdf_lut: EnvBrdfLut { size: 8u32, data: Vec.new() }, ..e.clone()
+    }
+    assert !bad_lut.validate()
+}
+
+test "l3: environment rotation is deterministic and changes sampled directions" {
+    let e = env_from_preset_with(EnvironmentPreset.Sunset, 8u32, 8u32)
+    let up = [0.0f32, 1.0f32, 0.0f32]
+    let base = e.sample_cube(up)
+    let turned = e.rotate_yaw(1.2f32)
+    assert turned.rotation == 1.2f32
+    assert turned.sample_cube(up) == base
+    let side = [1.0f32, 0.2f32, 0.0f32]
+    assert turned.sample_cube(side) != e.sample_cube(side)
+    assert e.rotate_yaw(0.0f32).sample_cube(side) == e.sample_cube(side)
+}
+
+test "l3: diffuse and specular environment lookups are finite and positive" {
+    let e = env_from_preset_with(EnvironmentPreset.Studio, 8u32, 8u32)
+    let n = [0.0f32, 1.0f32, 0.0f32]
+    let v = [0.0f32, 0.2f32, 0.9797959f32]
+    let diff = e.diffuse(n)
+    let spec = e.specular(n, v, 0.3f32, [0.9f32, 0.8f32, 0.6f32])
+    for c in diff { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    for c in spec { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    assert diff[0u64] > 0.0f32 && spec[0u64] > 0.0f32
+    // Intensity scales both terms linearly.
+    let twice = EnvironmentMap { intensity: e.intensity * 2.0f32, ..e }
+    assert std.f32.abs(twice.diffuse(n)[0u64] - 2.0f32 * diff[0u64]) < 1.0e-4f32
+    assert std.f32.abs(twice.specular(n, v, 0.3f32, [0.9f32, 0.8f32, 0.6f32])[0u64]
+                       - 2.0f32 * spec[0u64]) < 1.0e-4f32
+}

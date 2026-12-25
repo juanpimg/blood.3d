@@ -122,3 +122,52 @@ test "m5: ShadowMap PCF softens shadow edge compared to Basic" {
     let edge = sm.visibility([0.0f32, 0.0f32, 0.7f32], n, pcf3)
     assert edge > 0.0f32 && edge < 1.0f32
 }
+
+test "shadow v2: automatic bias scales with resolution and respects settings" {
+    let s = blood3d.render.ShadowSettingsV2.default()
+    let (b64, nb64) = auto_shadow_bias(64u32, s)
+    let (b512, nb512) = auto_shadow_bias(512u32, s)
+    assert b64 > b512 && nb64 > nb512 && b512 >= s.bias && nb512 >= s.normal_bias
+    assert std.f32.is_finite(b64) && std.f32.is_finite(nb64)
+}
+
+test "shadow v2: factor is 0 in shadow and 1 in light with all four modes" {
+    let sm = ShadowMap.new(64u32, 64u32, identity_mat4())
+    sm.raster_triangle_depth([-0.4f32, -0.4f32, 0.3f32], [0.4f32, -0.4f32, 0.3f32], [0.4f32, 0.4f32, 0.3f32])
+    sm.raster_triangle_depth([-0.4f32, -0.4f32, 0.3f32], [0.4f32, 0.4f32, 0.3f32], [-0.4f32, 0.4f32, 0.3f32])
+    let normal = [0.0f32, 0.0f32, -1.0f32]
+    let sc = ShadowConfig { bias: 0.002f32, normal_bias: 0.0f32, mode: ShadowMode.Basic, strength: 1.0f32 }
+    let modes = [blood3d.render.ShadowModeV2.Hard,
+                 blood3d.render.ShadowModeV2.Pcf,
+                 blood3d.render.ShadowModeV2.Pcss,
+                 blood3d.render.ShadowModeV2.Vsm]
+    for mode in modes {
+        let settings = blood3d.render.ShadowSettingsV2 {
+            mode
+            bias: 0.001f32
+            normal_bias: 0.0f32
+            softness: 0.5f32
+            ..blood3d.render.ShadowSettingsV2.default()
+        }
+        let dark = shadow_factor_v2(sc, mode, settings, sm, [0.0f32, 0.0f32, 0.8f32], normal, 0.0f32)
+        let lit = shadow_factor_v2(sc, mode, settings, sm, [0.46f32, 0.46f32, 0.8f32], normal, 0.0f32)
+        assert dark == 0.0f32
+        assert lit == 1.0f32
+        let with_floor = shadow_factor_v2(sc, mode, settings, sm, [0.0f32, 0.0f32, 0.8f32], normal, 0.2f32)
+        assert std.f32.abs(with_floor - 0.2f32) < 1.0e-6f32
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn hot_shadow_factor_v2(sm: ShadowMap, sc: ShadowConfig, settings: blood3d.render.ShadowSettingsV2,
+                             mode: blood3d.render.ShadowModeV2, p: [f32; 3]) -> f32 {
+    shadow_factor_v2(sc, mode, settings, sm, p, [0.0f32, 0.0f32, -1.0f32], 0.15f32)
+}
+
+test "shadow v2: factor sampling allocates nothing" {
+    let sm = ShadowMap.new(64u32, 64u32, identity_mat4())
+    let sc = ShadowConfig {}
+    let settings = blood3d.render.ShadowSettingsV2.default()
+    let a = hot_shadow_factor_v2(sm, sc, settings, blood3d.render.ShadowModeV2.Pcss, [0.0f32, 0.0f32, 0.8f32])
+    assert a == hot_shadow_factor_v2(sm, sc, settings, blood3d.render.ShadowModeV2.Pcss, [0.0f32, 0.0f32, 0.8f32])
+}

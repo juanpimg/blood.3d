@@ -40,3 +40,93 @@ test "P3-misc-tube-painter: peaks at the painted ring and fades to zero" {
     assert w[0u64] == 0.0f32
     assert w[39u64] == 0.0f32
 }
+
+test "P3-compute_tangents: mirrored UVs yield negative handedness and -X tangent" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               1.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    let norm = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32,
+                0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32]
+    let uv = [1.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 1.0f32, 1.0f32]
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let tan = compute_tangents(pos, norm, uv, idx)
+    assert tan.len() == 16u64
+    assert std.f32.abs(tan[0u64] + 1.0f32) < 0.001f32
+    assert tan[3u64] == -1.0f32
+}
+
+test "P3-compute_tangents: degenerate and truncated input never traps" {
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               1.0f32, 0.0f32, 0.0f32]
+    let norm: Vec<f32> = Vec.new()
+    let uv: Vec<f32> = Vec.new()
+    let idx = [0u32, 1u32, 2u32, 99u32, 2u32, 1u32]
+    let tan = compute_tangents(pos, norm.view_of(), uv.view_of(), idx)
+    assert tan.len() == 12u64
+    let i = 0u64
+    while i < tan.len() {
+        assert std.f32.is_finite(tan[i])
+        i += 1u64
+    }
+    assert std.f32.abs(tan[3u64] - 1.0f32) < 0.001f32
+}
+
+test "P3-compute_tangents: UV seams and shared corners stay orthogonal and bit-exact" {
+    // Two adjacent quads with a UV seam at x = 1 (u wraps 1 -> 0).
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               1.0f32, 1.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32,
+               1.0f32, 0.0f32, 0.0f32, 2.0f32, 0.0f32, 0.0f32,
+               2.0f32, 1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32]
+    let norm = Vec.filled(24u64, 0.0f32)
+    let i = 0u64
+    while i < 8u64 { norm[i * 3u64 + 2u64] = 1.0f32; i += 1u64 }
+    let uv = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32, 1.0f32,
+              0.0f32, 0.0f32, 1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32, 1.0f32]
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32,
+               4u32, 5u32, 6u32, 4u32, 6u32, 7u32]
+    let a = compute_tangents(pos, norm.view_of(), uv, idx)
+    let b = compute_tangents(pos, norm.view_of(), uv, idx)
+    let k = 0u64
+    while k < a.len() { assert a[k].to_bits() == b[k].to_bits(); k += 1u64 }
+    let k = 0u64
+    while k < 8u64 {
+        assert std.f32.abs(a[k * 4u64] - 1.0f32) < 0.001f32
+        assert std.f32.abs(a[k * 4u64 + 1u64]) < 0.001f32
+        assert std.f32.abs(a[k * 4u64 + 2u64]) < 0.001f32
+        assert a[k * 4u64 + 3u64] == 1.0f32
+        k += 1u64
+    }
+}
+
+test "P3-compute_tangents: tilted normal orthogonalises the tangent" {
+    // Plane normal (0, 1/sqrt2, 1/sqrt2), UV aligned with X and the slope.
+    let s = 0.70710677f32
+    let pos = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
+               1.0f32, s, -s, 0.0f32, s, -s]
+    let norm = Vec.filled(12u64, 0.0f32)
+    let i = 0u64
+    while i < 4u64 { norm[i * 3u64 + 1u64] = s; norm[i * 3u64 + 2u64] = s; i += 1u64 }
+    let uv = [0.0f32, 0.0f32, 1.0f32, 0.0f32, 1.0f32, 1.0f32, 0.0f32, 1.0f32]
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let tan = compute_tangents(pos, norm.view_of(), uv, idx)
+    assert std.f32.abs(tan[0u64] - 1.0f32) < 0.001f32
+    assert std.f32.abs(tan[1u64]) < 0.001f32
+    assert std.f32.abs(tan[2u64]) < 0.001f32
+    assert tan[3u64] == 1.0f32
+}
+
+test "P3-tangent packing: MikkTSpace snorm8 round-trip and winding" {
+    let t = [0.0f32, -0.5f32, 0.8660254f32, -1.0f32]
+    let packed = pack_tangent(t)
+    assert packed[3u64] == 0u8
+    let back = unpack_tangent(packed)
+    assert std.f32.abs(back[0u64] - t[0u64]) <= 0.008f32
+    assert std.f32.abs(back[1u64] - t[1u64]) <= 0.008f32
+    assert std.f32.abs(back[2u64] - t[2u64]) <= 0.008f32
+    assert back[3u64] == -1.0f32
+    assert tangent_winding(t) == -1.0f32
+
+    let buf: [u8; 20] = [0u8; 20]
+    write_tangent_le(mut buf, 4u64, t)
+    assert std.f32.abs(read_f32(buf, 4u64) - t[0u64]) < 0.00001f32
+    assert std.f32.abs(read_f32(buf, 16u64) - t[3u64]) < 0.00001f32
+}

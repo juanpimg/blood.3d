@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 338 items en 20 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 371 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -106,18 +106,13 @@ Six-face environment capture camera descriptor (`CubeCamera`).
 
 ### `pub fn cube_face_forward_up(face: u32) -> ([f32; 3], [f32; 3])`
 
-Returns `(forward, up)` unit basis vectors for cubemap face `0..5`
-(`+X, -X, +Y, -Y, +Z, -Z`).
+Returns `(forward,
 
 ## `pkg/blood3d/scene/camera.blood`
 
 ### `pub struct Camera`
 
-A camera: its projection, the three matrices the renderer needs and the
-revision that tells it when to re-upload them.
-
-The layout is final in M2 (`LAYOUT_VERSION = 1`, 228 B, ceiling 256 B):
-`Projection` (32 B) + a 192 B run of matrices + `revision`/`flags` (8 B).
+A camera: its projection,
 
 ### `pub const Camera.LAYOUT_VERSION: u32`
 
@@ -129,8 +124,7 @@ The depth convention the projection matrix uses.
 
 ### `pub fn Camera.frustum(c: Camera) -> Frustum`
 
-The six frustum planes of the camera's current `view_projection`, in the
-camera's own depth convention.
+The six frustum planes of the camera's current...
 
 ### `pub fn Camera.orthographic(o: Orthographic) -> Camera fails { CameraError }`
 
@@ -150,28 +144,23 @@ The projection matrix, in the camera's depth convention.
 
 ### `pub fn Camera.revision(c: Camera) -> u32`
 
-Revision of the camera's matrices: it rises with every mutation that changes
-them.
+Revision of the camera's matrices: it rises with every...
 
 ### `pub fn Camera.set_depth_range(mut c: Camera, r: DepthRange)`
 
-Switches the depth convention and rebuilds the projection matrix. The world
-is unchanged, so the view stays valid.
+Switches the depth convention and rebuilds the...
 
 ### `pub fn Camera.set_orthographic(mut c: Camera, o: Orthographic) fails { CameraError }`
 
-Replaces the orthographic parameters. Fails with `InvalidProjection` and
-leaves the camera untouched when they do not validate.
+Replaces the orthographic parameters.
 
 ### `pub fn Camera.set_perspective(mut c: Camera, p: Perspective) fails { CameraError }`
 
-Replaces the perspective parameters. Fails with `InvalidProjection` and leaves
-the camera untouched when they do not validate.
+Replaces the perspective parameters.
 
 ### `pub fn Camera.set_world(mut c: Camera, world: math.Mat4) -> bool`
 
-Sets the world matrix and derives the view from it (`view = inverse(world)`).
-Returns false, leaving the camera untouched, when `world` is singular.
+Sets the world matrix and derives the view from it...
 
 ### `pub fn Camera.view(c: Camera) -> math.Mat4`
 
@@ -217,13 +206,11 @@ Orthographic projection parameters.
 
 ### `pub fn Orthographic.validate(o: Orthographic) -> bool`
 
-True when `o` is a legal orthographic projection: `left < right`,
-`bottom < top` and `0 < z_near < z_far`.
+True when `o` is a legal orthographic projection: `left...
 
 ### `pub struct Perspective`
 
-Perspective projection parameters. `fov_y` is the vertical field of view in
-radians (default 50°).
+Perspective projection parameters.
 
 **Miembros:**
 
@@ -234,13 +221,11 @@ radians (default 50°).
 
 ### `pub fn Perspective.validate(p: Perspective) -> bool`
 
-True when `p` is a legal perspective projection: `0 < fov_y < PI`,
-`aspect > 0` and `0 < z_near < z_far`.
+True when `p` is a legal perspective projection: `0 <...
 
 ### `pub enum Projection`
 
-Projection of a camera. The enum is closed in M2: adding a projection is a
-layout change (`Camera.LAYOUT_VERSION + 1`), not an optional field.
+Projection of a camera.
 
 **Miembros:**
 
@@ -308,8 +293,7 @@ Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
 
 ### `pub struct DistanceMaterial`
 
-Material descriptor encoding radial distance from a reference point
-(distance encoding used for point-light shadow maps).
+Material descriptor encoding radial distance from a
 
 **Miembros:**
 
@@ -322,12 +306,98 @@ Material descriptor encoding radial distance from a reference point
 
 Encodes normalized distance in `[0, 1]` from `mat.reference_position` to `world_pos`.
 
+## `pkg/blood3d/scene/environment.blood`
+
+### `pub const ENV_PRESET_COUNT: u64`
+
+Number of procedural environment presets.
+
+### `pub struct EnvBrdfLut`
+
+2D GGX split-sum BRDF LUT (`size * size` pairs of `scale, bias`).
+
+**Miembros:**
+
+- `data`: Packed `[scale, bias]` pairs in `(ndotv, roughness)` order.
+- `size`: Edge size of the square LUT in texels.
+
+### `pub struct EnvCube`
+
+One linear RGBA face stack of a cube map (`6 * size *...
+
+**Miembros:**
+
+- `data`: Packed linear RGBA floats.
+- `size`: Edge size of each square face in texels.
+
+### `pub fn EnvCube.sample(cube: EnvCube, dir: [f32; 3]) -> [f32; 3]`
+
+Nearest-texel lookup on one `EnvCube` along unit `dir`.
+
+### `pub struct EnvironmentMap`
+
+Complete environment descriptor: cubemap mip chain,
+
+**Miembros:**
+
+- `brdf_lut`: Split-sum BRDF integration LUT.
+- `cube`: Base (roughness 0) radiance cubemap.
+- `intensity`: Linear HDR multiplier applied to every environment lookup.
+- `mips`: GGX-prefiltered mip levels; `mips[0]` holds the base cube.
+- `preset`: Originating procedural preset.
+- `rotation`: Yaw rotation around +Y in radians.
+- `sh`: Nine SH9 irradiance bands (3 RGB triples each).
+- `sun_direction`: Unit vector toward the sun.
+- `sun_intensity`: Linear solar radiance multiplier.
+
+### `pub fn EnvironmentMap.diffuse(e: EnvironmentMap, normal: [f32; 3]) -> [f32; 3]`
+
+Diffuse irradiance divided by `PI` (unit-albedo...
+
+### `pub fn EnvironmentMap.rotate_yaw(e: EnvironmentMap, yaw: f32) -> EnvironmentMap`
+
+Returns `e` with an additional yaw rotation `yaw` (radians) around +Y.
+
+### `pub fn EnvironmentMap.sample_cube(e: EnvironmentMap, dir: [f32; 3]) -> [f32; 3]`
+
+Samples the rotated base cubemap along unit `dir`, scaled by `intensity`.
+
+### `pub fn EnvironmentMap.specular(e: EnvironmentMap, normal: [f32; 3], view: [f32; 3], roughness: f32, f0: [f32; 3]) -> [f32; 3]`
+
+Specular IBL radiance using the prefiltered mip chain,
+
+### `pub fn EnvironmentMap.validate(e: EnvironmentMap) -> bool`
+
+True when buffers are non-empty and their sizes,
+
+### `pub enum EnvironmentPreset`
+
+Procedural linear HDR environment presets (L3).
+
+**Miembros:**
+
+- `NightNeon`: Dark night sky with magenta and cyan neon bands.
+- `Overcast`: Flat overcast sky with a soft grey gradient.
+- `Studio`: Neutral softbox studio rig with overhead key and two side fills.
+- `Sunset`: Warm low sun over a blue zenith and amber horizon.
+
+### `pub fn env_from_preset(preset: EnvironmentPreset) -> EnvironmentMap`
+
+Builds the default deterministic `EnvironmentMap` for...
+
+### `pub fn env_from_preset_with(preset: EnvironmentPreset, face_size: u32, lut_size: u32) -> EnvironmentMap`
+
+Builds a deterministic `EnvironmentMap` for `preset`
+
+### `pub fn preset_radiance(p: EnvironmentPreset, dir: [f32; 3]) -> [f32; 3]`
+
+Evaluates one procedural preset's linear HDR radiance along unit `dir`.
+
 ## `pkg/blood3d/scene/error.blood`
 
 ### `pub enum SceneError`
 
-Typed error of the scene graph and the scene: a stable variant per cause,
-each mapped to one `B3D-XXXX` code.
+Typed error of the scene graph and the scene: a stable...
 
 **Miembros:**
 
@@ -343,8 +413,7 @@ Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.
 
 ### `pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes)`
 
-Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
-`out`, allocating nothing beyond what the caller's `Bytes` already owns.
+Writes `B3D-000N: <cause> (<field>=<value> ...) ·...
 
 ## `pkg/blood3d/scene/features.blood`
 
@@ -405,9 +474,7 @@ Creates an empty `LodGroup`.
 
 ### `pub fn LodGroup.select(mut g: LodGroup, distance: f32) -> u32`
 
-Selects the active LOD level for `distance`, applying per-level hysteresis.
-
-Returns the selected level's `object_id`, or `0` if the group is empty.
+Selects the active LOD level for `distance`,
 
 ### `pub struct LodLevel`
 
@@ -491,13 +558,29 @@ Normalized 4x4 ordered Bayer threshold in `[0, 1)` for pixel `(x, y)`.
 
 Deterministic screen-door dither test for LOD transitions.
 
-Returns `true` when pixel `(x, y)` passes at visibility `coverage` in `[0, 1]`.
-
 ### `pub fn sprite_corners(sprite: SpriteDesc, cam_right: [f32; 3], cam_up: [f32; 3]) -> [[f32; 3]; 4]`
 
 Computes the 4 billboard corner positions of `sprite` facing `(cam_right, cam_up)`.
 
 ## `pkg/blood3d/scene/features_p2.blood`
+
+### `pub struct AerialFog`
+
+Exponential height fog descriptor (scene-side
+
+**Miembros:**
+
+- `color`: Linear inscatter color.
+- `density`: Base fog density in inverse meters.
+- `height_falloff`: Height falloff scale in meters.
+
+### `pub fn AerialFog.apply(f: AerialFog, color: [f32; 3], distance: f32, height: f32) -> [f32; 3]`
+
+Applies exponential height fog to linear `color` at
+
+### `pub fn AerialFog.validate(f: AerialFog) -> bool`
+
+True when density and height falloff are finite and
 
 ### `pub struct CityGenerator`
 
@@ -555,8 +638,7 @@ Photometric IES light profile sampled by polar angle (P2-light-ies).
 
 ### `pub fn IesProfile.intensity(p: IesProfile, degrees: f32) -> f32`
 
-Evaluates an IES profile by linear interpolation at `degrees`.
-Returns `0` outside the profile range or for a malformed profile.
+Evaluates an IES profile by linear interpolation at...
 
 ### `pub struct LensFlareDesc`
 
@@ -626,6 +708,14 @@ Physical sun disc parameters (P2-light-sun).
 - `horizon`: Cosine of the elevation angle below which the sun sets.
 - `intensity`: Illuminance in lux.
 
+### `pub fn SunDesc.direction(d: SunDesc, elevation: f32, azimuth: f32) -> [f32; 3]`
+
+Unit vector toward the sun from elevation (radians above
+
+### `pub fn SunDesc.transmittance(d: SunDesc, elevation: f32, turbidity: f32) -> f32`
+
+Fraction of solar radiance transmitted through the
+
 ### `pub fn SunDesc.validate(d: SunDesc) -> bool`
 
 True when `d` describes a legal sun.
@@ -640,22 +730,15 @@ Turns a polyline into a closed loop index list (`LineLoop`, P2-object-line-loop)
 
 ### `pub fn marching_cell(values: [f32; 8], iso: f32, origin: [f32; 3], step: f32) -> Vec<f32>`
 
-Extracts triangles of an isosurface from one 3x3x3 scalar cell using the
-marching-tetrahedra decomposition of a cube (P2-object-marching-cubes).
-
-Returns packed XYZ vertices (9 floats per triangle). The six tetrahedra of
-the cube share the same 6-split as marching cubes; each tetrahedron emits 0,
-1 or 2 triangles by linear edge interpolation.
+Extracts triangles of an isosurface from one 3x3x3
 
 ### `pub fn reflect_point(p: [f32; 3], n: [f32; 3], d: f32) -> [f32; 3]`
 
-Reflects a point across a plane with unit normal `n` at distance `d`
-(`Reflector`, P2-object-reflector).
+Reflects a point across a plane with unit normal `n` at...
 
 ### `pub fn shadow_triangle( v0: [f32; 3], v1: [f32; 3], v2: [f32; 3], light_dir: [f32; 3], plane_y: f32, ) -> [[f32; 3]; 3]`
 
-Extrudes a triangle onto a horizontal plane at `y` for a planar shadow mesh
-(P2-object-shadow-mesh), given a directional light.
+Extrudes a triangle onto a horizontal plane at `y` for a
 
 ### `pub fn value_noise2(x: f32, y: f32, seed: u32) -> f32`
 
@@ -673,8 +756,7 @@ Number of planes in a frustum.
 
 ### `pub struct Frustum`
 
-Six planes with their normals pointing inwards: a point is inside when its
-signed distance to every plane is `>= 0`.
+Six planes with their normals pointing inwards: a point
 
 ### `pub fn Frustum.contains_point(f: Frustum, p: math.Vec3) -> bool`
 
@@ -682,18 +764,15 @@ True when `p` is inside or on every plane.
 
 ### `pub fn Frustum.from_view_projection(vp: math.Mat4) -> Frustum`
 
-Extracts the six planes from a `view_projection` matrix that uses the default
-`DepthRange.ZeroToOne` convention (D-07), with `vp = proj * view`.
+Extracts the six planes from a `view_projection` matrix
 
 ### `pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool`
 
-True when any part of `b` may be inside the frustum. The test is conservative:
-it only rejects a box that is entirely outside one plane.
+True when any part of `b` may be inside the frustum.
 
 ### `pub fn Frustum.intersects_sphere(f: Frustum, s: blood3d.geometry.Sphere) -> bool`
 
-True when any part of `s` may be inside the frustum (same conservative test as
-`intersects_aabb`).
+True when any part of `s` may be inside the frustum
 
 ### `pub fn Frustum.plane(f: Frustum, which: FrustumPlane) -> blood3d.geometry.Plane`
 
@@ -714,56 +793,25 @@ Which plane of the frustum to read.
 
 ### `pub fn from_view_projection_range(vp: math.Mat4, range: DepthRange) -> Frustum`
 
-Extracts the six planes from a `view_projection` matrix, column-major, with
-`vp = proj * view`, in the depth convention `range`.
-
-The convention cannot be recovered from the matrix alone (both variants have
-the same shape), so it is an explicit argument; `Camera.frustum` passes the
-camera's own. Rows of the matrix are
-`row i = (x_axis[i], y_axis[i], z_axis[i], w_axis[i])`. The clipping
-inequalities are `-w <= x <= w`, `-w <= y <= w` and, by convention,
-`0 <= z <= w` (`ZeroToOne`) or `-w <= z <= w` (`NegativeOneToOne`). Every plane
-is normalized and oriented inwards.
+Extracts the six planes from a `view_projection` matrix,
 
 ## `pkg/blood3d/scene/graph.blood`
 
 ### `pub struct SceneGraph`
 
-Node arena with intrusive sibling lists, cached depth, world matrices and
-the three revision counters.
-
-- `nodes` is a generational arena: a dead `NodeId` never resolves.
-- `root` is the single root node; `NODE_NONE` after `clear`.
-- `stack` is the retained explicit stack of `update_world` (cleared and
-  reused every call, so the hot path does not allocate after warmup).
-- `structural`, `transform` and `deform` only grow; each operation bumps
-  exactly what the operation table in the M1 brief says.
+Node arena with intrusive sibling lists,
 
 ### `pub fn SceneGraph.add(mut g: SceneGraph, parent: NodeId, desc: NodeDesc, payload: Payload) -> NodeId fails { SceneError }`
 
 Appends a child to `parent` with `desc` and `payload`.
 
-`parent` must be live in this graph (`ParentNotFound` otherwise). The new
-node is dirty local and the structural revision grows by one.
-
 ### `pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError }`
 
 Attaches `id` under `parent` preserving its world matrix
-Reparents while preserving the child's world transform:
-`local = inverse(parent.world) * id.world`,
-decomposed with `Trs.from_mat4`.
-
-The effective worlds and the decomposition are computed read-only first: a
-singular or non-decomposable matrix fails with `DegenerateTransform` leaving
-worlds, flags and revisions untouched. Same-parent is a no-op. On success
-the tree is refreshed, `reparent` runs before `set_local`, and the structural
-and transform revisions grow by one (plus the refresh before reading worlds).
 
 ### `pub fn SceneGraph.collect_subtree(g: SceneGraph, root: NodeId, mut out: Vec<NodeId>) -> u64`
 
-Appends the ids of `root`'s subtree in pre-order to `out` (root included,
-children in insertion order) and returns how many it added; `out` is not
-cleared.
+Appends the ids of `root`'s subtree in pre-order to...
 
 ### `pub fn SceneGraph.contains(g: SceneGraph, id: NodeId) -> bool`
 
@@ -775,9 +823,7 @@ Monotonic deform revision (marked by `mark_deform_dirty`).
 
 ### `pub fn SceneGraph.detach(mut g: SceneGraph, id: NodeId) -> bool`
 
-Unlinks `id` (never the root) from its parent and leaves it as an orphan
-subtree with relative depths recomputed from 0. Returns false for a dead id,
-the root or an already orphan node.
+Unlinks `id` (never the root) from its parent and leaves
 
 ### `pub fn SceneGraph.for_each(g: SceneGraph, root: NodeId, f: (NodeId, view Node) -> ())`
 
@@ -785,11 +831,7 @@ Visits `root`'s subtree in pre-order with a read-only view of each node.
 
 ### `pub fn SceneGraph.for_each_mut(mut g: SceneGraph, root: NodeId, f: (move NodeId, mut Node) -> ()) -> u64`
 
-Visits `root`'s subtree in pre-order allowing in-place edits through the
-`Node.set_*` surface and returns how many nodes it visited.
-
-Edits are aggregated: the structural revision grows at most once and the
-transform revision grows at most once per call, never once per node.
+Visits `root`'s subtree in pre-order allowing in-place
 
 ### `pub fn SceneGraph.get(g: SceneGraph, id: NodeId) -> Option<view Node>`
 
@@ -797,8 +839,7 @@ Borrows the node behind `id`, or `.None` when it is dead.
 
 ### `pub fn SceneGraph.is_ancestor(g: SceneGraph, ancestor: NodeId, id: NodeId) -> bool`
 
-Inclusive ancestor test: `is_ancestor(a, a)` is true. It walks the parent
-chain and never crosses an orphan root.
+Inclusive ancestor test: `is_ancestor(a, a)` is true.
 
 ### `pub fn SceneGraph.len(g: SceneGraph) -> u64`
 
@@ -806,13 +847,7 @@ Number of live nodes (the root included).
 
 ### `pub fn SceneGraph.look_at(mut g: SceneGraph, id: NodeId, target: math.Vec3, up: math.Vec3) -> bool`
 
-Rotates `id` so its local +Z (or −Z for cameras and lights) points at
-`target`, preserving local translation and scale.
-
-Orients a node towards a point: the world is updated first, the fallback of
-`Matrix4.lookAt` keeps it finite, and with a parent the local rotation is
-the world one premultiplied by the inverse parent rotation. False for a dead
-id, non-finite target/up or a non-invertible parent rotation.
+Rotates `id` so its local +Z (or −Z for cameras and...
 
 ### `pub fn SceneGraph.mark_deform_dirty(mut g: SceneGraph, id: NodeId) -> bool`
 
@@ -820,22 +855,15 @@ Bumps the deform revision by one whenever `id` is alive.
 
 ### `pub fn SceneGraph.mark_dirty(mut g: SceneGraph, id: NodeId) -> bool`
 
-Marks `id` dirty local and bumps the transform revision by one whenever it
-is alive.
+Marks `id` dirty local and bumps the transform revision...
 
 ### `pub fn SceneGraph.new() -> SceneGraph`
 
-New graph with exactly one root node (a visible `Group` at depth 0, dirty
-local, identity TRS and world).
+New graph with exactly one root node (a visible `Group`...
 
 ### `pub fn SceneGraph.reparent(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError }`
 
-Moves `id` under `parent`, preserving its local TRS, refreshing the depth
-of the whole subtree and marking it dirty.
-
-Errors: `NodeNotFound`, `RootImmutable`, `ParentNotFound`, `WouldCycle`
-(inclusive: `parent == id` or a descendant). Reparenting to the same parent
-is a no-op with no revision bump.
+Moves `id` under `parent`,
 
 ### `pub fn SceneGraph.root(g: SceneGraph) -> NodeId`
 
@@ -843,28 +871,23 @@ The root node id.
 
 ### `pub fn SceneGraph.set_layers(mut g: SceneGraph, id: NodeId, layers: Layers) -> bool`
 
-Sets the layer mask; false when unchanged. A change bumps the structural
-revision by one.
+Sets the layer mask; false when unchanged.
 
 ### `pub fn SceneGraph.set_local(mut g: SceneGraph, id: NodeId, local: Trs) -> bool`
 
-Sets the local TRS; false when unchanged. A change marks the node dirty
-local and bumps the transform revision by one.
+Sets the local TRS; false when unchanged.
 
 ### `pub fn SceneGraph.set_render_order(mut g: SceneGraph, id: NodeId, order: i16) -> bool`
 
-Sets render order; false when unchanged. A change bumps the structural
-revision by one.
+Sets render order; false when unchanged.
 
 ### `pub fn SceneGraph.set_visible(mut g: SceneGraph, id: NodeId, visible: bool) -> bool`
 
-Sets visibility; false when unchanged. A change bumps the structural
-revision by one.
+Sets visibility; false when unchanged.
 
 ### `pub fn SceneGraph.structural_revision(g: SceneGraph) -> u64`
 
-Monotonic structural revision (adds, detaches, reparents, destroys,
-visibility/layer/order edits).
+Monotonic structural revision (adds,
 
 ### `pub fn SceneGraph.transform_revision(g: SceneGraph) -> u64`
 
@@ -872,14 +895,7 @@ Monotonic transform revision (local edits, dirty marks and world updates).
 
 ### `pub fn SceneGraph.update_world(mut g: SceneGraph) -> u64`
 
-Recomputes the world matrices of every dirty node reachable from the root
-and returns how many it recomputed.
-
-Iterative walk with the retained stack: a node recomputes when it has
-`DIRTY_LOCAL`/`DIRTY_WORLD`; recomputing marks every child `DIRTY_WORLD`
-(descendants are forced) and clears both flags. Orphans are not walked
-(they update when reattached). Bumps the transform revision by one when the
-count is positive; idempotent otherwise.
+Recomputes the world matrices of every dirty node
 
 ## `pkg/blood3d/scene/ids.blood`
 
@@ -949,9 +965,7 @@ The empty `NodeId`: it names no node.
 
 ### `pub struct NodeId`
 
-Generational id of a node inside one `SceneGraph`: `index` names the
-logical slot and `generation` invalidates ids whose slot was reused. It has
-the same 8-byte shape as `blood3d.core.Handle`; only its arena issues one.
+Generational id of a node inside one `SceneGraph`:
 
 ### `pub fn NodeId.generation(id: NodeId) -> u32`
 
@@ -963,8 +977,7 @@ Logical slot of `id`.
 
 ### `pub fn NodeId.is_none(id: NodeId) -> bool`
 
-True when `id` is the empty id (`index == std.u32.MAX`); a real id always
-carries `generation >= 1`.
+True when `id` is the empty id (`index == std.u32.MAX`);
 
 ### `pub const SKIN_NONE: SkinId`
 
@@ -986,19 +999,51 @@ Logical slot of `id`.
 
 True when `id` is the empty id.
 
+## `pkg/blood3d/scene/importer.blood`
+
+### `pub enum ImportCameraSpec`
+
+Projection parameters carried by an imported camera node.
+
+**Miembros:**
+
+- `Orthographic`: Orthographic projection.
+- `Perspective`: Perspective projection.
+
+### `pub struct ImportNodeDesc`
+
+One node entry to instantiate into a `Scene` (contract C5).
+
+**Miembros:**
+
+- `camera`: Camera projection; takes precedence over mesh and group.
+- `geometry`: Geometry id attached to a mesh node (`GEOMETRY_ID_NONE` for a group).
+- `is_mesh`: True when this entry creates a mesh payload; false creates a group.
+- `light`: Punctual light; takes precedence over mesh and group.
+- `local`: Local translation, rotation and scale.
+- `material`: Material id attached to a mesh node (`MATERIAL_ID_NONE` when none).
+- `name`: Node name interned into the scene.
+- `parent`: Index of the parent entry in the same slice, `-1` for a root.
+- `visible`: Initial visibility.
+
+### `pub struct InstanceHandle`
+
+Node and optional mesh-store handles returned by `instance_in_scene`.
+
+**Miembros:**
+
+- `mesh`: Created mesh payload id, or `MESH_NONE` for a non-mesh node.
+- `node`: Created scene node id.
+
+### `pub fn instance_in_scene(mut s: Scene, nodes: [ImportNodeDesc], mut out: Vec<InstanceHandle>) -> u64 fails { SceneError }`
+
+Instantiates `nodes` in order,
+
 ## `pkg/blood3d/scene/light.blood`
 
 ### `pub struct Light`
 
-Light data (36 B measured, ceiling 36 B; the layout closes in M10).
-
-- `color` is linear, never sRGB.
-- `intensity` is in the units documented per `kind`; it is `>= 0`.
-- `range` is `>= 0`, and `0` means infinite.
-- `inner_cone`/`outer_cone` are in radians and only used by `Spot`;
-  `Ambient` and `Directional` ignore them (documented, not validated against).
-
-The shadow fields live in `LightShadowStore`, never in `Light`.
+Light data (36 B measured,
 
 **Miembros:**
 
@@ -1016,8 +1061,11 @@ Ambient light of `intensity`.
 
 ### `pub fn Light.directional(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError }`
 
-Directional light of `intensity`; its direction comes from the node's world
-transform.
+Directional light of `intensity`;
+
+### `pub fn Light.influence_radius(l: Light) -> f32`
+
+Finite influence radius in meters; `0` means unbounded or non-local.
 
 ### `pub fn Light.intensity(l: Light) -> f32`
 
@@ -1027,14 +1075,17 @@ The light's intensity.
 
 What the light is.
 
+### `pub fn Light.linear_radiance(l: Light) -> [f32; 3]`
+
+Linear HDR radiance of `l`: its linear color scaled by intensity.
+
 ### `pub fn Light.point(color: blood3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError }`
 
 Point light of `intensity` and `range` (`0` = infinite).
 
 ### `pub fn Light.spot(color: blood3d.material.Color, intensity: f32, range: f32, inner_cone: f32, outer_cone: f32) -> Light fails { LightError }`
 
-Spot light with a cone of `inner_cone`..`outer_cone` radians and `range`
-(`0` = infinite).
+Spot light with a cone of `inner_cone`..`outer_cone`
 
 ### `pub enum LightError`
 
@@ -1061,13 +1112,23 @@ What a light is.
 - `Point`: Point light: radiates from the node in every direction.
 - `Spot`: Spot light: a cone from the node.
 
+### `pub fn hemisphere_weight(normal_y: f32) -> f32`
+
+Sky/ground blend weight of a hemisphere light for `normal_y`, in `[0, 1]`.
+
+### `pub fn point_attenuation(distance: f32, range: f32) -> f32`
+
+Inverse-square attenuation with a smooth compact range...
+
+### `pub fn spot_penumbra(cos_theta: f32, inner_cone: f32, outer_cone: f32) -> f32`
+
+Smoothstep spot-cone penumbra from `cos_theta` and cone...
+
 ## `pkg/blood3d/scene/light_shadow.blood`
 
 ### `pub struct LightShadow`
 
-Shadow parameters of a light. They live in a sidecar keyed by `LightId`, never
-in `Light`, so the light stays small. M2 declares and stores them; M5/M10 fill
-and consume them.
+Shadow parameters of a light.
 
 **Miembros:**
 
@@ -1078,11 +1139,25 @@ and consume them.
 - `normal_bias`: Normal-scaled depth bias.
 - `radius`: Filter radius in texels.
 
+### `pub fn LightShadow.auto_bias(map_size: u32) -> (f32, f32)`
+
+Resolution-derived `(depth_bias,
+
+### `pub fn LightShadow.validate(v: LightShadow) -> bool`
+
+True when all parameters are finite, non-negative and `map_size > 0`.
+
+### `pub fn LightShadow.with_auto_bias(v: LightShadow, map_size: u32) -> LightShadow`
+
+Returns `v` with its bias and normal bias raised to the
+
 ### `pub struct LightShadowStore`
 
-Sidecar of `LightShadow` values keyed by `LightId`. Slots are indexed by the
-id's index and validated against its generation, so a dead or reused light
-never resolves to a stale shadow.
+Sidecar of `LightShadow` values keyed by `LightId`.
+
+### `pub fn LightShadowStore.at(s: LightShadowStore, i: u64) -> Option<(LightId, LightShadow)>`
+
+Live `(LightId, LightShadow)` pair at enumeration index `i`.
 
 ### `pub fn LightShadowStore.close(mut s: LightShadowStore) -> u64`
 
@@ -1090,8 +1165,11 @@ Empties the sidecar and returns how many shadows were still stored.
 
 ### `pub fn LightShadowStore.get(s: LightShadowStore, id: LightId) -> Option<LightShadow>`
 
-The shadow of `id`, or `.None` when there is none or the generation does not
-match.
+The shadow of `id`,
+
+### `pub fn LightShadowStore.len(s: LightShadowStore) -> u64`
+
+Number of live shadow entries currently held in the sidecar.
 
 ### `pub fn LightShadowStore.new() -> LightShadowStore`
 
@@ -1107,8 +1185,7 @@ The sidecar's revision: it rises with set and remove.
 
 ### `pub fn LightShadowStore.set(mut s: LightShadowStore, id: LightId, v: LightShadow) -> Option<LightShadow>`
 
-Stores `v` for `id` and returns the previous value of *that same* light, or
-`.None` when `id` is `LIGHT_ID_NONE` or the slot held another generation.
+Stores `v` for `id` and returns the previous value of...
 
 ## `pkg/blood3d/scene/node.blood`
 
@@ -1118,8 +1195,7 @@ The default mask: only channel 0.
 
 ### `pub struct Layers`
 
-32-channel layer mask: channel 0 is enabled by
-default and `test` is a non-empty intersection.
+32-channel layer mask: channel 0 is enabled by default
 
 ### `pub fn Layers.bits(l: Layers) -> u32`
 
@@ -1175,14 +1251,7 @@ The node is visible.
 
 ### `pub struct Node`
 
-One node of the scene graph: intrusive sibling links, cached depth, local
-and world transforms, payload, layers, flags and render order.
-
-Layout v1 (`@repr(C)`, 180 bytes, table in `docs/layouts.md`): 8-byte fields
-first (`parent`, `first_child`, `last_child`, `next_sibling`,
-`prev_sibling`, `name`), then `Payload` (12), `Trs` (40), `math.Mat4` (64),
-`Layers` (4), `NodeFlags` (4), `depth` (4), `render_order` (2) and 2 bytes
-of tail padding. The order is part of the frozen layout.
+One node of the scene graph: intrusive sibling links,
 
 ### `pub fn Node.depth(n: Node) -> u32`
 
@@ -1254,8 +1323,7 @@ World matrix (column-major).
 
 ### `pub struct NodeDesc`
 
-Data of node creation: local transform, layers, render order and
-visibility. It carries no payload and no name; those are set by the owner.
+Data of node creation: local transform,
 
 **Miembros:**
 
@@ -1266,13 +1334,7 @@ visibility. It carries no payload and no name; those are set by the owner.
 
 ### `pub struct NodeFlags`
 
-Bitmask of the per-node boolean state (visibility and dirty marks).
-
-It is a pure mask: `with`/`without` return a new value and `has` tests one
-flag. `NODE_VISIBLE` is not inherited (a future culling pass checks
-ancestors), `NODE_DIRTY_LOCAL` marks an unapplied local TRS and
-`NODE_DIRTY_WORLD` marks a descendant whose world must be recomputed
-because an ancestor changed.
+Bitmask of the per-node boolean state (visibility and...
 
 ### `pub fn NodeFlags.bits(f: NodeFlags) -> u32`
 
@@ -1292,11 +1354,7 @@ True when every bit of `flag` is set in `f`.
 
 ### `pub enum Payload`
 
-What a node represents: a pure transform, a group, or the typed id of an
-entry in one of the scene stores.
-
-These five variants are final for the M1 `Node` layout: a sixth one reopens
-it and needs a written decision.
+What a node represents: a pure transform,
 
 **Miembros:**
 
@@ -1320,11 +1378,7 @@ The identity transform: no translation, identity rotation, unit scale.
 
 ### `pub struct Trs`
 
-Local transform of a node: translation, rotation (quaternion) and scale.
-
-It is stored as-is in `Node` (`@repr(C)`, 40 bytes: `Vec3` 12 + `Quat` 16 +
-`Vec3` 12, no padding). `Trs.to_mat4` composes `T * R * S`, the same
-column-major TRS composition convention.
+Local transform of a node: translation,
 
 **Miembros:**
 
@@ -1344,8 +1398,7 @@ The identity transform.
 
 ### `pub struct Gyroscope`
 
-Calibrated gyroscope state (P3-misc-gyroscope): tilt/roll derived from a
-gravity vector, deterministic and independent of wall-clock sensors.
+Calibrated gyroscope state (P3-misc-gyroscope):
 
 **Miembros:**
 
@@ -1366,19 +1419,13 @@ Creates an uncalibrated gyroscope with zero bias and world-up reference.
 
 ### `pub fn gyro_tilt_roll(g: Gyroscope, gravity: [f32; 3]) -> Option<[f32; 2]>`
 
-Derives pitch and roll (radians) from a gravity vector, or `.None` for a
-degenerate vector.
+Derives pitch and roll (radians) from a gravity vector,
 
 ## `pkg/blood3d/scene/scene.blood`
 
 ### `pub struct Scene`
 
-The public owner of one scene: the node graph, its name interner, the
-lateral payload stores and the node-keyed user data.
-
-Every resource has exactly one public close: `Scene.destroy_node` for a
-subtree and `Scene.close` for the whole scene. The internal close order is
-graph → payloads → stores.
+The public owner of one scene: the node graph,
 
 ### `pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc, move cam: Camera) -> NodeId fails { SceneError }`
 
@@ -1386,8 +1433,7 @@ Adds a camera node and its camera store entry.
 
 ### `pub fn Scene.add_group(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc) -> NodeId fails { SceneError }`
 
-Adds a group node. Fails with `ParentNotFound` when `parent` is not live
-(nothing is interned or inserted then).
+Adds a group node.
 
 ### `pub fn Scene.add_instance(mut s: Scene, node: NodeId, capacity: u64) -> InstanceId`
 
@@ -1407,10 +1453,7 @@ Registers morph weights for `node`. Returns `MORPH_NONE` for a dead node.
 
 ### `pub fn Scene.add_skin(mut s: Scene, node: NodeId, move joints: Vec<NodeId>, move inverse_bind: Vec<math.Mat4>) -> SkinId`
 
-Registers a skin for `node` with `joints` and `inverse_bind`.
-
-Returns `SKIN_NONE` if `node` is not alive or if `joints` and `inverse_bind`
-differ in length.
+Registers a skin for `node` with `joints` and...
 
 ### `pub fn Scene.attach(mut s: Scene, id: NodeId, parent: NodeId) -> () fails { SceneError }`
 
@@ -1426,9 +1469,7 @@ Borrows the camera entry behind `id`.
 
 ### `pub fn Scene.close(mut s: Scene) -> CloseReport`
 
-Closes the scene: frees every payload and user data (root and orphans),
-clears the graph and every store. The name interner is not reset (it lives
-and dies with the scene). Idempotent; afterwards the scene is inert.
+Closes the scene: frees every payload and user data...
 
 ### `pub fn Scene.collect_subtree(s: Scene, root: NodeId, mut out: Vec<NodeId>) -> u64`
 
@@ -1440,9 +1481,7 @@ Deform revision of the scene graph.
 
 ### `pub fn Scene.destroy_node(mut s: Scene, id: NodeId) -> u64`
 
-Destroys `id`'s subtree: graph first, then its payloads, user data and any
-skins, morphs or instance batches owned by the destroyed nodes.
-Returns how many nodes it freed (0 for a dead id or the root).
+Destroys `id`'s subtree: graph first,
 
 ### `pub fn Scene.detach(mut s: Scene, id: NodeId) -> bool`
 
@@ -1498,10 +1537,7 @@ Name of node `id`, or `.None` when it is dead or unnamed.
 
 ### `pub fn Scene.new(owner: u32) -> Scene`
 
-New scene owned by `owner`: graph with its root, empty interner and stores.
-
-`owner` must be unique among live scenes: it is the `StrId` owner, so name
-ids of one scene never resolve in another.
+New scene owned by `owner`: graph with its root,
 
 ### `pub fn Scene.node(s: Scene, id: NodeId) -> Option<view Node>`
 
@@ -1541,14 +1577,11 @@ Sets the local TRS; false when unchanged.
 
 ### `pub fn Scene.set_morph_weight(mut s: Scene, id: MorphId, index: u64, value: f32) -> bool`
 
-Sets morph weight `index` to `value` and bumps `deform_revision` if it
-changed.
+Sets morph weight `index` to `value` and bumps...
 
 ### `pub fn Scene.set_name(mut s: Scene, id: NodeId, text: str) -> bool`
 
-Sets node `id`'s name, interning the text only when the node is alive.
-Returns false for a dead id; no revision changes (a name is not structure,
-transform or deform).
+Sets node `id`'s name,
 
 ### `pub fn Scene.set_render_order(mut s: Scene, id: NodeId, order: i16) -> bool`
 
@@ -1576,10 +1609,7 @@ Transform revision of the scene graph.
 
 ### `pub fn Scene.update_skins(mut s: Scene) -> u64`
 
-Recomputes every skin's joint palette against the scene graph.
-
-Returns the number of skins that failed validation because a joint died.
-Valid skins bump `deform_revision` once when at least one skin updated.
+Recomputes every skin's joint palette against the scene...
 
 ### `pub fn Scene.update_world(mut s: Scene) -> u64`
 
@@ -1646,8 +1676,7 @@ Borrows the camera behind `id`, or `.None` when it does not resolve.
 
 ### `pub fn CameraStore.insert(mut s: CameraStore, move c: Camera) -> CameraId`
 
-Stores `c` (owned: the camera is not `Copy`, so a camera has one owner at a
-time, which keeps a 228 B value from being duplicated by accident).
+Stores `c` (owned: the camera is not `Copy`,
 
 ### `pub fn CameraStore.len(s: CameraStore) -> u64`
 
@@ -1663,8 +1692,7 @@ Removes the camera behind `id`, or `.None` when it does not resolve.
 
 ### `pub fn CameraStore.with_mut(mut s: CameraStore, id: CameraId, f: (mut Camera) -> ()) -> bool`
 
-Runs `f` on the camera behind `id` in place. Returns false when `id` does not
-resolve.
+Runs `f` on the camera behind `id` in place.
 
 ### `pub const LIGHT_ID_NONE: LightId`
 
@@ -1708,16 +1736,13 @@ Removes the light behind `id`, or `.None` when it does not resolve.
 
 ### `pub fn LightStore.with_mut(mut s: LightStore, id: LightId, f: (mut Light) -> ()) -> bool`
 
-Runs `f` on the light behind `id` in place. Returns false when `id` does not
-resolve.
+Runs `f` on the light behind `id` in place.
 
 ## `pkg/blood3d/scene/stores.blood`
 
 ### `pub struct CloseReport`
 
-Result of `Scene.close`: what was freed and what is left (always empty
-after a successful close). It is not `Copy` (128 bytes, above the lint
-limit); a close report is consumed once.
+Result of `Scene.close`: what was freed and what is left
 
 **Miembros:**
 
@@ -1749,8 +1774,7 @@ Appends one instance transform and linear RGBA color.
 
 ### `pub struct Mesh`
 
-Mesh payload: in M1 only the node that owns it (domain fields arrive in
-M2/M10).
+Mesh payload: in M1 only the node that owns it (domain...
 
 ### `pub struct Morph`
 
@@ -1768,17 +1792,11 @@ Empty morph state attached to `node`.
 
 ### `pub fn Morph.set_weight(mut m: Morph, index: u64, value: f32) -> bool`
 
-Sets morph weight `index` to `value`, ignoring non-finite or out-of-range
-updates. Returns true when the weight changed.
+Sets morph weight `index` to `value`,
 
 ### `pub struct Skin`
 
-Skin payload: joint node references, inverse bind matrices, and computed
-palette (`joint_world * inverse_bind`).
-
-Every update validates all joints generationally. If any joint is dead, the
-skin is marked invalid, `errors` is incremented, and the whole palette falls
-back to identity (bind pose) so no stale matrix ever leaks to rendering.
+Skin payload: joint node references,
 
 **Miembros:**
 
@@ -1798,16 +1816,9 @@ Empty skin attached to `node`.
 
 Builds a skin for `node` from `joints` and `inverse_bind`.
 
-The palette starts initialized to identity matrices (bind pose) with length
-equal to the shorter of `joints` and `inverse_bind`.
-
 ### `pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError>`
 
-Recomputes `skin.palette` from `graph`, bumping `revision` only when a
-palette matrix actually changes.
-
-Returns `.Some(SkinError.DeadJoint { node })` and resets the palette to
-identity if any joint is no longer alive.
+Recomputes `skin.palette` from `graph`,
 
 ### `pub enum SkinError`
 
@@ -1823,8 +1834,7 @@ Stable diagnostic code of `e`: `B3D-0050`.
 
 ### `pub struct Store<T: Discard>`
 
-Typed arena of one owner: generational ids, dense storage and a validated
-`swap_remove`, all from `blood3d.core.Arena`.
+Typed arena of one owner: generational ids,
 
 ### `pub fn Store.clear<T>(mut s: Store<T>) -> u64`
 
@@ -1856,8 +1866,7 @@ Empty store.
 
 ### `pub fn Store.remove<T>(mut s: Store<T>, h: blood3d.core.Handle) -> Option<T>`
 
-Removes the live entry behind `h` and returns it, or `.None` when `h` is
-stale or free.
+Removes the live entry behind `h` and returns it,
 
 ### `pub fn Store.with_mut<T, U>(mut s: Store<T>, h: blood3d.core.Handle, f: (mut T) -> U) -> Option<U>`
 
@@ -1865,8 +1874,7 @@ Borrows the live entry behind `h` mutably and returns `f`'s result.
 
 ### `pub struct StoreAudit`
 
-Live counts of every owner in a scene, used by `Scene.audit` and
-`CloseReport`.
+Live counts of every owner in a scene,
 
 **Miembros:**
 
@@ -1889,36 +1897,24 @@ Sum over every count of `a`.
 
 ### `pub struct UserData`
 
-Minimal typed user data of a node: a tag and one 64-bit value. M2 widens
-it if needed.
+Minimal typed user data of a node: a tag and one 64-bit...
 
 ## `pkg/blood3d/scene/transform.blood`
 
 ### `pub fn Trs.from_mat4(m: math.Mat4) -> Option<Trs>`
 
-Decomposes `m` into `Trs`:
-`Quaternion.setFromRotationMatrix`.
-
-Scale is the length of each column, `scale.x` is negated when the
-determinant is negative and the rotation is normalized. Returns `.None`
-when a column measures zero or any component is not finite (the alternative
-produce NaN; here it is a typed error).
+Decomposes `m` into `Trs`:...
 
 ### `pub fn Trs.to_mat4(t: Trs) -> math.Mat4`
 
-Composes `T * R * S` from `t`, the same convention as
-column-major TRS composition.
+Composes `T * R * S` from `t`,
 
 ### `pub fn rotation_only(m: math.Mat4) -> Option<math.Quat>`
 
-The rotation of `m` with its columns normalized
-(extracts the orthonormal rotation), or `.None` when a column is zero or not
-finite.
+The rotation of `m` with its columns normalized...
 
 ## `pkg/blood3d/scene/wasm_probe.blood`
 
 ### `pub fn main() -> u8`
 
-wasm probe of the scene package: builds a minimal graph, updates its world
-and returns 0, or the number of the failing check. Compile-only lane (Q-12:
-there is no wasm runtime yet).
+wasm probe of the scene package: builds a minimal graph,

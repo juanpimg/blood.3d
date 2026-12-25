@@ -82,3 +82,17 @@ test "color: the sRGB decode LUT is bit-exact for all 256 byte codes" {
         assert lut.to_bits() == direct.to_bits()
     }
 }
+
+test "post: dithered sRGB8 encoding is deterministic and bounded" {
+    assert srgb_encode_u8_dithered(0.0f32, 0.0f32) == 0u8
+    assert srgb_encode_u8_dithered(1.0f32, 0.0f32) == 255u8
+    assert srgb_encode_u8_dithered(2.0f32, 0.0f32) == 255u8
+    assert srgb_encode_u8_dithered(-1.0f32, 0.0f32) == 0u8
+    let a = srgb_encode_u8_dithered(0.5f32, -0.5f32)
+    let b = srgb_encode_u8_dithered(0.5f32, 0.5f32)
+    assert a <= b
+    assert a == srgb_encode_u8_dithered(0.5f32, -0.5f32)
+    let px = encode_rgba8_dithered([0.5f32, 0.25f32, 0.1f32, 0.75f32], 0.25f32)
+    assert px == encode_rgba8_dithered([0.5f32, 0.25f32, 0.1f32, 0.75f32], 0.25f32)
+    assert px[3u64] == linear_u8(0.75f32)
+}

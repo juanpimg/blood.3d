@@ -1,15 +1,15 @@
 namespace blood3d.render.cpu
 
-/// Counters of one scene render: what the pass drew and what it skipped.
+/// Counters of one scene render: what the...
 @derive(Copy, Eq, Show)
 pub struct SceneStats {
     /// Draw items the list carried.
     pub items: u64,
-    /// Items that produced at least one primitive.
+/// Items that produced at least one...
     pub draws: u64,
-    /// Triangles, lines or points submitted to the rasterizer.
+/// Triangles, lines or points submitted
     pub primitives: u64,
-    /// Pieces of the rasterizer that wrote pixels.
+/// Pieces of the rasterizer that wrote...
     pub pieces: u64,
     /// Fragments written.
     pub fragments: u64,
@@ -17,7 +17,7 @@ pub struct SceneStats {
     pub depth_rejected: u64,
     /// Fragments the alpha test rejected.
     pub alpha_rejected: u64,
-    /// Items skipped because their geometry or material did not resolve.
+/// Items skipped because their geometry or...
     pub skipped: u64,
 }
 
@@ -29,23 +29,20 @@ pub fn SceneStats.new() -> SceneStats {
     }
 }
 
-/// The lighting, textures and options of one scene render.
-///
-/// `// TODO(M2/M9): replace with the scene's light list and the material maps`
-/// — M4 renders one directional light and the base-color map only.
+/// The lighting, textures and options of one
 @derive(Copy)
 pub struct SceneRenderOptions {
     /// The lighting of the pass.
     pub lighting: Lighting
     /// The sampler used for every base-color map.
     pub sampler: SamplerState
-    /// Which faces are culled when the material does not say.
+/// Which faces are culled when the...
     pub default_cull: blood3d.material.Cull
     /// Which winding is the front face.
     pub winding: Winding
 }
 
-/// The M4 defaults: one white light from +z, no culling changes.
+/// The M4 defaults: one white light from +z,
 pub fn SceneRenderOptions.new() -> SceneRenderOptions {
     SceneRenderOptions {
         lighting: Lighting {}
@@ -55,23 +52,13 @@ pub fn SceneRenderOptions.new() -> SceneRenderOptions {
     }
 }
 
-/// Renders every item of `list` into `fb`, in list order.
-///
-/// The order is the list's (already sorted): opaque items first, then the
-/// transparent pass back to front, then the `render_order` groups inside each.
-/// The function resolves each item's geometry, material and base-color texture,
-/// builds the `DrawState` of the draw and dispatches on the item's topology.
-///
-/// It performs no allocation: everything it needs is either an argument or a
-/// value on the stack.
+/// Renders every item of `list` into `fb`,
 pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let whole = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(fb.width(), fb.height()))
     render_list_at(mut fb, whole, 0u32, list, scene, geometries, materials, textures, camera, options, stats0)
 }
 
-/// `render_list` with an explicit viewport, which is what a band uses: the
-/// window transform lands the geometry in the frame's rows while the band's
-/// framebuffer only holds its own.
+/// `render_list` with an explicit viewport,
 pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, row_origin: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let stats = stats0
     stats.items += list.len()
@@ -153,8 +140,7 @@ pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, ro
     stats
 }
 
-/// `render_list` plus the opt-in shadow pass when `shadow_opts.enabled`.
-/// Disabled, the output is bit-identical to `render_list` and `shadow_map` is untouched.
+/// `render_list` plus the opt-in shadow...
 pub fn render_list_with_shadows(
     mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene,
     geometries: view blood3d.geometry.GeometryStore,
@@ -175,14 +161,13 @@ pub fn render_list_with_shadows(
     (stats, apply_stats)
 }
 
-/// The viewport of a render: the whole color target.
+/// The viewport of a render: the whole...
 pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render.Viewport {
     let _ = o
     blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(f.width(), f.height()))
 }
 
-/// The inverse-transpose of the upper 3x3 of `m` baked into a `Mat4`, so a
-/// non-uniform scale keeps normals perpendicular to the surface.
+/// The inverse-transpose of the upper 3x3...
 pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
     let a = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z)
     let b = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z)
@@ -211,23 +196,19 @@ pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
         math.Vec4.new(0.0f32, 0.0f32, 0.0f32, 1.0f32))
 }
 
-/// The base-color map descriptor and its byte plane, resolved in one lookup.
+/// The base-color map descriptor and its...
 @derive(Copy)
 priv struct BaseColorBinding {
     priv map: BaseColorMap
     priv bytes: [u8]
 }
 
-/// The base-color map descriptor of `m`, or `.none()`.
+/// The base-color map descriptor of `m`,
 pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap {
     base_color_binding(m, textures, sampler).map
 }
 
-/// Resolves the base-color map descriptor and byte plane of `m` with a single
-/// `textures.texture(id)` call.
-///
-/// A released or missing texture reads as `.none()` and an empty slice, which
-/// is never sampled.
+/// Resolves the base-color map descriptor...
 priv fn base_color_binding(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorBinding {
     let none: [u8] = []
     let id = m.maps.get(blood3d.material.MapSlot.BaseColor)

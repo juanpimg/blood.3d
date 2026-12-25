@@ -1,0 +1,338 @@
+namespace blood3d.render.cpu
+
+/// Neutral white dielectric surface with normal and view along +z.
+priv fn pbr_neutral() -> PbrSurface {
+    PbrSurface.default()
+}
+
+/// Matrix of analytical comparisons for the production BRDF.
+@derive(Copy)
+priv struct BrdfAnalyticRow {
+    priv ndl: f32
+    priv ndv: f32
+    priv roughness: f32
+    priv f0: f32
+}
+
+/// Inputs whose `D * V * F` is compared against the frozen `eval_brdf` table.
+const PBR_ANALYTIC: [BrdfAnalyticRow; 8] = [
+    BrdfAnalyticRow { ndl: 0.001f32, ndv: 0.001f32, roughness: 0.05f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 0.001f32, ndv: 0.001f32, roughness: 0.5f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 0.001f32, ndv: 0.001f32, roughness: 1.0f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 0.5f32, ndv: 0.5f32, roughness: 0.5f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 1.0f32, ndv: 1.0f32, roughness: 0.05f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 1.0f32, ndv: 1.0f32, roughness: 0.5f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 1.0f32, ndv: 1.0f32, roughness: 1.0f32, f0: 0.04f32 },
+    BrdfAnalyticRow { ndl: 0.5f32, ndv: 0.5f32, roughness: 0.5f32, f0: 1.0f32 },
+]
+
+/// A 0-alloc wrapper for the budget assertions.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn eval_budget(s: PbrSurface, v: [f32; 3], l: [f32; 3], rad: [f32; 3], mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> [f32; 4] {
+    evaluate_pbr(s, v, l, rad, mat, ext)
+}
+
+test "l2-pbr: GGX, Smith visibility and Schlick match the frozen BRDF table" {
+    // D(n·h=1) = 1 / (pi * alpha^2) with alpha = roughness^2.
+    let alpha = 0.5f32 * 0.5f32
+    let d = distribution_ggx(1.0f32, 0.5f32)
+    assert std.f32.abs(d - 1.0f32 / (std.f32.PI * alpha * alpha)) < 1.0e-4f32
+    assert std.f32.abs(visibility_smith_ggx(1.0f32, 1.0f32, 0.5f32) - 0.25f32) < 1.0e-6f32
+    let f0 = fresnel_schlick(1.0f32, [0.04f32, 0.04f32, 0.04f32])
+    assert std.f32.abs(f0[0] - 0.04f32) < 1.0e-7f32
+    let graz = fresnel_schlick(0.0f32, [0.04f32, 0.04f32, 0.04f32])
+    assert std.f32.abs(graz[0] - 1.0f32) < 1.0e-7f32
+
+    for row in PBR_ANALYTIC {
+        let expected = eval_brdf(row.ndl, row.ndv, row.roughness, row.f0)
+        let d = distribution_ggx(1.0f32, row.roughness)
+        let vis = visibility_smith_ggx(row.ndv, row.ndl, row.roughness)
+        let f = fresnel_schlick(1.0f32, [row.f0, row.f0, row.f0])
+        let got = d * vis * f[0]
+        assert mathdet.ulp_distance(got, expected) <= 4u32
+    }
+}
+
+test "l2-pbr: F0 is 0.04 for a dielectric and 1.0 for a white metal" {
+    let white = [1.0f32, 1.0f32, 1.0f32]
+    let die = f0_from_ior(1.5f32, 0.0f32, white)
+    assert std.f32.abs(die[0] - 0.04f32) < 1.0e-5f32
+    let met = f0_from_ior(1.5f32, 1.0f32, white)
+    assert std.f32.abs(met[0] - 1.0f32) < 1.0e-6f32
+    let gold = f0_from_ior(1.5f32, 1.0f32, [1.0f32, 0.766f32, 0.336f32])
+    assert std.f32.abs(gold[0] - 1.0f32) < 1.0e-6f32
+    assert std.f32.abs(gold[1] - 0.766f32) < 1.0e-6f32
+    assert std.f32.abs(gold[2] - 0.336f32) < 1.0e-6f32
+    let half = f0_from_ior(1.5f32, 0.5f32, white)
+    assert std.f32.abs(half[0] - 0.52f32) < 1.0e-5f32
+}
+
+test "l2-pbr: hemispherical reflectance of the base BRDF never exceeds 1" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32), 0.5f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let checked = 0u64
+    for roughness in [0.2f32, 0.5f32, 0.9f32] {
+        for metalness in [0.0f32, 0.5f32, 1.0f32] {
+            mat.roughness = roughness
+            mat.metalness = metalness
+            let s = PbrSurface { albedo: [1.0f32, 1.0f32, 1.0f32], roughness, metalness, ..pbr_neutral() }
+            let steps = 1024u64
+            let dth = (std.f32.HALF_PI) / steps.to_f32()
+            let total = 0.0f32
+            let i = 0u64
+            while i < steps {
+                let th = (i.to_f32() + 0.5f32) * dth
+                let l = [std.f32.sin(th), 0.0f32, std.f32.cos(th)]
+                let out = evaluate_pbr(s, v, l, [1.0f32, 1.0f32, 1.0f32], mat, ext)
+                // Axisymmetric: integrate over theta and multiply by 2*pi.
+                total += out[0] * l[2] * std.f32.sin(th) * dth * std.f32.TAU
+                i += 1u64
+            }
+            assert total <= 1.0005f32
+            assert total >= 0.0f32
+            checked += 1u64
+        }
+    }
+    assert checked == 9u64
+}
+
+test "l2-pbr: layered clearcoat, sheen and transmission stay energy-conserving" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32), 0.5f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface.default()
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let steps = 1024u64
+    let dth = std.f32.HALF_PI / steps.to_f32()
+    let cases = 0u64
+    for rough in [0.2f32, 0.5f32, 0.9f32] {
+        s.roughness = rough
+        for cc in [0.0f32, 1.0f32] {
+            for sh in [0.0f32, 1.0f32] {
+                for tr in [0.0f32, 0.5f32] {
+                    ext.clearcoat = cc
+                    ext.clearcoat_roughness = 0.08f32
+                    ext.sheen = sh
+                    ext.sheen_roughness = 0.85f32
+                    ext.transmission = tr
+                    let total = 0.0f32
+                    let i = 0u64
+                    while i < steps {
+                        let th = (i.to_f32() + 0.5f32) * dth
+                        let l = [std.f32.sin(th), 0.0f32, std.f32.cos(th)]
+                        let out = evaluate_pbr(s, v, l, rad, mat, ext)
+                        total += out[0] * l[2] * std.f32.sin(th) * dth * std.f32.TAU
+                        i += 1u64
+                    }
+                    assert total <= 1.005f32
+                    cases += 1u64
+                }
+            }
+        }
+    }
+    assert cases == 24u64
+}
+
+test "l2-pbr: smoother roughness produces a brighter specular peak" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 0.5f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let dir = [0.0f32, 0.0f32, 1.0f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let s_smooth = PbrSurface { albedo: [0.0f32; 3], roughness: 0.15f32, ..pbr_neutral() }
+    let s_rough = PbrSurface { albedo: [0.0f32; 3], roughness: 0.85f32, ..pbr_neutral() }
+    assert eval_budget(s_smooth, dir, dir, rad, mat, ext)[0] > eval_budget(s_rough, dir, dir, rad, mat, ext)[0]
+}
+
+test "l2-pbr: view_dir from the real camera changes the shading" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32), 0.15f32, 1.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface { roughness: 0.15f32, metalness: 1.0f32, ..pbr_neutral() }
+    let l = [0.6f32, 0.0f32, 0.8f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    // Mirror reflection direction of `l` about n = +z.
+    let mirror = eval_budget(s, [-0.6f32, 0.0f32, 0.8f32], l, rad, mat, ext)
+    let straight = eval_budget(s, [0.0f32, 0.0f32, 1.0f32], l, rad, mat, ext)
+    let tilted = eval_budget(s, [0.0f32, 0.6f32, 0.8f32], l, rad, mat, ext)
+    assert mirror[0] > straight[0]
+    assert straight[0] > tilted[0]
+    assert mirror[0] > tilted[0]
+}
+
+test "l2-pbr: clearcoat adds a grazing Fresnel layer and responds to roughness" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.2f32, 0.05f32, 0.02f32), 0.7f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = pbr_neutral()
+    // Mirror alignment: h == n, so the clearcoat peak is observable.
+    let v = [0.2f32, 0.0f32, 0.9797959f32]
+    let l = [-0.2f32, 0.0f32, 0.9797959f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let bare = eval_budget(s, v, l, rad, mat, ext)[0]
+    ext.clearcoat = 1.0f32
+    ext.clearcoat_roughness = 0.1f32
+    let coated = eval_budget(s, v, l, rad, mat, ext)[0]
+    assert coated > bare
+    ext.clearcoat_roughness = 0.8f32
+    let dull_coat = eval_budget(s, v, l, rad, mat, ext)[0]
+    assert coated > dull_coat
+}
+
+test "l2-pbr: sheen responds to strength and roughness at grazing angles" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.1f32, 0.2f32, 0.3f32), 0.8f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface { sheen_color: [0.8f32, 0.4f32, 0.2f32], ..pbr_neutral() }
+    let v = [0.95f32, 0.0f32, 0.3122499f32]
+    let l = [0.0f32, 0.0f32, 1.0f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let plain = eval_budget(s, v, l, rad, mat, ext)
+    ext.sheen = 1.0f32
+    ext.sheen_roughness = 0.4f32
+    let soft = eval_budget(s, v, l, rad, mat, ext)
+    ext.sheen_roughness = 0.9f32
+    let broad = eval_budget(s, v, l, rad, mat, ext)
+    assert soft[0] > plain[0]
+    assert soft[2] > plain[2]
+    assert soft[0] != broad[0]
+}
+
+test "l2-pbr: transmission, IOR and Beer-Lambert attenuation behave physically" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32), 0.3f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface { thickness: 1.0f32, ..pbr_neutral() }
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let l = [0.0f32, 0.0f32, 1.0f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let opaque = eval_budget(s, v, l, rad, mat, ext)
+    ext.transmission = 0.9f32
+    let glass = eval_budget(s, v, l, rad, mat, ext)
+    assert glass[0] < opaque[0]
+    assert attenuation_beer_lambert([0.5f32, 0.25f32, 1.0f32], 2.0f32, 1.0f32)[0] > 0.49f32
+    assert attenuation_beer_lambert([0.5f32, 0.25f32, 1.0f32], 2.0f32, 1.0f32)[2] == 1.0f32
+    ext.attenuation_color = [0.5f32, 0.25f32, 1.0f32]
+    ext.attenuation_distance = 2.0f32
+    let tinted = eval_budget(s, v, l, rad, mat, ext)
+    assert tinted[0] < glass[0]
+    assert tinted[1] < tinted[0]
+    ext.ior = 1.0f32
+    let air = eval_budget(s, v, l, rad, mat, ext)
+    assert air[0] > tinted[0]
+}
+
+test "l2-pbr: anisotropy responds to strength and rotation with a tangent frame" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 0.35f32, 1.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface { albedo: [0.9f32, 0.9f32, 0.9f32], metalness: 1.0f32, tangent: [1.0f32, 0.0f32, 0.0f32], ..pbr_neutral() }
+    let v = [0.45f32, 0.3f32, 0.841f32]
+    let l = [0.5f32, 0.2f32, 0.843f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let iso = eval_budget(s, v, l, rad, mat, ext)[0]
+    ext.anisotropy = 0.8f32
+    let aniso = eval_budget(s, v, l, rad, mat, ext)[0]
+    ext.anisotropy_rotation = std.f32.HALF_PI
+    let rotated = eval_budget(s, v, l, rad, mat, ext)[0]
+    assert iso != aniso
+    assert aniso != rotated
+}
+
+test "l2-pbr: subsurface-lite wrap lighting softens the terminator" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.3f32, 0.2f32), 0.6f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = pbr_neutral()
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let l = [0.995f32, 0.0f32, -0.1f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    let hard = eval_budget(s, v, l, rad, mat, ext)[0]
+    s.subsurface = 0.8f32
+    let wrapped = eval_budget(s, v, l, rad, mat, ext)[0]
+    assert hard == 0.0f32
+    assert wrapped > 0.0f32
+    assert wrapped < 0.1f32
+}
+
+test "l2-pbr: emissive HDR scales linearly without clamping" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 0.5f32, 0.0f32)
+    mat.emissive = blood3d.material.Color.linear(0.5f32, 0.25f32, 1.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    ext.emissive_strength = 4.0f32
+    let out = evaluate_pbr(pbr_neutral(), [0.0f32, 0.0f32, 1.0f32], [0.0f32, 0.0f32, 1.0f32], [0.0f32; 3], mat, ext)
+    assert std.f32.abs(out[0] - 2.0f32) < 1.0e-5f32
+    assert std.f32.abs(out[1] - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(out[2] - 4.0f32) < 1.0e-5f32
+}
+
+test "l2-pbr: alpha modes Opaque, Mask and Blend agree with cutoff and coverage" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.5f32, 0.5f32, 0.5f32), 0.5f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let s = PbrSurface { opacity: 0.2f32, ..pbr_neutral() }
+    let v = [0.0f32, 0.0f32, 1.0f32]
+    let l = [0.0f32, 0.0f32, 1.0f32]
+    let rad = [1.0f32, 1.0f32, 1.0f32]
+    assert evaluate_pbr(s, v, l, rad, mat, ext)[3] == 1.0f32
+
+    mat.alpha_mode = blood3d.material.AlphaMode.Mask
+    mat.alpha_cutoff = 0.5f32
+    let cut = evaluate_pbr(s, v, l, rad, mat, ext)
+    assert cut == [0.0f32; 4]
+    s.opacity = 0.75f32
+    assert evaluate_pbr(s, v, l, rad, mat, ext)[3] == 1.0f32
+
+    mat.alpha_mode = blood3d.material.AlphaMode.Blend
+    mat.blend = blood3d.material.Blend.Normal
+    s.opacity = 0.2f32
+    assert std.f32.abs(evaluate_pbr(s, v, l, rad, mat, ext)[3] - 0.2f32) < 1.0e-6f32
+}
+
+test "l2-pbr: shade_surface_v2 is bit-exact and v1 stays untouched" {
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.7f32, 0.5f32, 0.3f32), 0.3f32, 0.25f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    ext.clearcoat = 0.6f32
+    let s = Surface {
+        normal: [0.2f32, 0.1f32, 0.97f32]
+        uv: [0.0f32, 0.0f32]
+        color: [1.0f32, 1.0f32, 1.0f32]
+        depth: 0.5f32
+    }
+    let view = [0.3f32, 0.2f32, 0.93f32]
+    let lights = [blood3d.render.LightV2.directional([-0.3f32, 0.2f32, 0.93f32], [1.0f32, 0.9f32, 0.8f32], 2.0f32)]
+    let a = shade_surface_v2(s, mat, ext, view, lights, [0.05f32, 0.05f32, 0.05f32])
+    let b = shade_surface_v2(s, mat, ext, view, lights, [0.05f32, 0.05f32, 0.05f32])
+    for c in 0..4u64 { assert a[c].to_bits() == b[c].to_bits() }
+    // The v1 routine still uses the fixed eye and ignores `ext`.
+    let v1 = shade_surface(s, ShadeMaterial.of(mat), Lighting {})
+    assert std.f32.is_finite(v1[0])
+    assert a[0] != v1[0]
+}
+
+test "l2-pbr: material chart renders 12 distinct materials bit-exactly" {
+    let chart = render_material_chart()?
+    assert chart.width() == 384u32
+    assert chart.height() == 96u32
+    let h = material_chart_hash()?
+    assert h == std.hash.blake3(render_material_chart()?.pixels())
+    // Frozen BLAKE3 reference for L12 visual QA (384x96 RGBA8, dev == release == guard).
+    assert h == [
+        183u8, 104u8, 187u8, 227u8, 156u8, 194u8, 178u8, 199u8
+        15u8, 50u8, 32u8, 46u8, 206u8, 63u8, 145u8, 54u8
+        199u8, 42u8, 194u8, 32u8, 218u8, 231u8, 222u8, 181u8
+        71u8, 21u8, 16u8, 87u8, 8u8, 129u8, 125u8, 49u8
+    ]
+    // Count distinct swatch centers: every material differs from its neighbours.
+    let distinct = 0u64
+    let i = 0u32
+    while i < 12u32 {
+        let x = i * 32u32 + 16u32
+        let at = (48u32 * 384u32 + x).to_u64() * 4u64
+        let px = chart.pixels()[at..at + 4u64]
+        assert px[3] == 255u8
+        let j = 0u32
+        while j < i {
+            let jx = j * 32u32 + 16u32
+            let jat = (48u32 * 384u32 + jx).to_u64() * 4u64
+            let other = chart.pixels()[jat..jat + 4u64]
+            if px[0] != other[0] || px[1] != other[1] || px[2] != other[2] { distinct += 1u64 }
+            j += 1u32
+        }
+        i += 1u32
+    }
+    assert distinct > 40u64
+}

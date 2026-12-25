@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 172 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 173 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/backend.blood`
 
@@ -80,13 +80,11 @@ Conservative v1 capability declaration for `backend`.
 
 ### `pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape`
 
-The roadmap's `Renderer.Cpu` layer: the software reference backend.
+The roadmap's `Renderer.Cpu` layer: the...
 
-The state lives in the `provide` scope of this layer (a
-`Shared<Mutex<CpuState>>`, the same pattern `Gpu.Sim` follows), so there is
-no hidden global and two scopes never share ids. Every transition is a
-private helper in `blood3d.render.cpu`: the layer body only borrows the
-mutex and hands the token over.
+### `pub layer blood3d.render.Renderer.CpuHdr(): blood3d.render.Renderer, CpuHdrTape`
+
+Linear HDR CPU backend over
 
 ## `pkg/blood3d/render/error.blood`
 

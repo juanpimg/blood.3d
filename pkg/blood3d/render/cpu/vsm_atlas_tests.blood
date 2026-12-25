@@ -1,0 +1,156 @@
+namespace blood3d.render.cpu
+
+fn vsm_quad(mut vsm: VsmShadowMap, z: f32, x0: f32, x1: f32) {
+    vsm_raster_triangle_depth(mut vsm, [x0, -0.4f32, z], [x1, -0.4f32, z], [x1, 0.4f32, z])
+    vsm_raster_triangle_depth(mut vsm, [x0, -0.4f32, z], [x1, 0.4f32, z], [x0, 0.4f32, z])
+}
+
+test "vsm: Chebyshev visibility matches analytic values" {
+    let m = VsmMoments { mean: 0.5f32, mean_sq: 0.26f32 }
+    assert vsm_chebyshev_visibility(m, 0.4f32, 1.0e-4f32) == 1.0f32
+    assert std.f32.abs(vsm_chebyshev_visibility(m, 0.7f32, 1.0e-4f32) - 0.2f32) < 1.0e-5f32
+    assert std.f32.abs(vsm_chebyshev_visibility(m, 0.6f32, 1.0e-4f32) - 0.5f32) < 1.0e-5f32
+
+    let vsm = VsmShadowMap.new(8u32, 8u32, SHADOW_IDENTITY_MAT4)
+    vsm.write_moments(3u32, 3u32, m)
+    vsm.write_moments(3u32, 4u32, m)
+    vsm.write_moments(4u32, 3u32, m)
+    vsm.write_moments(4u32, 4u32, m)
+    let got = vsm.sample_moments([0.5f32, 0.5f32])
+    assert std.f32.abs(got.mean - 0.5f32) < 1.0e-5f32
+    assert std.f32.abs(got.mean_sq - 0.26f32) < 1.0e-5f32
+    assert std.f32.abs(vsm_visibility(vsm, [0.5f32, 0.5f32], 0.7f32, 1.0e-4f32) - 0.2f32) < 1.0e-5f32
+    assert vsm_visibility(vsm, [0.5f32, 0.5f32], 0.4f32, 1.0e-4f32) == 1.0f32
+}
+
+test "vsm: raster, separable blur and Chebyshev visibility without extreme bleeding" {
+    let vsm = VsmShadowMap.new(64u32, 64u32, SHADOW_IDENTITY_MAT4)
+    vsm_quad(mut vsm, 0.3f32, -0.5f32, -0.02f32)
+    vsm_quad(mut vsm, 0.6f32, 0.02f32, 0.5f32)
+    vsm_blur_moments(mut vsm, 2u32)
+
+    let m0 = vsm.sample_moments([0.37f32, 0.5f32])
+    let m1 = vsm.sample_moments([0.63f32, 0.5f32])
+    assert std.f32.abs(m0.mean - 0.3f32) < 0.05f32
+    assert std.f32.abs(m1.mean - 0.6f32) < 0.05f32
+    assert m0.mean_sq >= m0.mean * m0.mean - 1.0e-5f32
+    assert m1.mean_sq >= m1.mean * m1.mean - 1.0e-5f32
+
+    // Receiver at z = 0.8 is behind both occluders: shadowed without light bleeding.
+    let v0 = vsm_visibility(vsm, [0.37f32, 0.5f32], 0.8f32, 1.0e-4f32)
+    let v1 = vsm_visibility(vsm, [0.63f32, 0.5f32], 0.8f32, 1.0e-4f32)
+    assert v0 < 0.25f32 && v1 < 0.25f32
+    // Receiver in front of the occluder is fully lit.
+    assert vsm_visibility(vsm, [0.37f32, 0.5f32], 0.1f32, 1.0e-4f32) == 1.0f32
+    // Determinism and clear.
+    let again = VsmShadowMap.new(64u32, 64u32, SHADOW_IDENTITY_MAT4)
+    vsm_quad(mut again, 0.3f32, -0.5f32, -0.02f32)
+    vsm_quad(mut again, 0.6f32, 0.02f32, 0.5f32)
+    vsm_blur_moments(mut again, 2u32)
+    assert vsm_visibility(again, [0.37f32, 0.5f32], 0.8f32, 1.0e-4f32) == v0
+    again.clear()
+    assert vsm_visibility(again, [0.37f32, 0.5f32], 0.8f32, 1.0e-4f32) == 1.0f32
+}
+
+fn atlas_test_lights() -> Vec<blood3d.render.LightV2> {
+    let l = Vec.new<blood3d.render.LightV2>()
+    let i = 0u32
+    while i < 16u32 {
+        let light = blood3d.render.LightV2 {
+            kind: blood3d.render.LightKindV2.Directional
+            position: [0.0f32, 0.0f32, 0.0f32]
+            direction: [0.0f32, -1.0f32, 0.0f32]
+            color: [1.0f32, 1.0f32, 1.0f32]
+            intensity: 1.0f32
+            range: 0.0f32
+            inner_angle: 0.0f32
+            outer_angle: 0.0f32
+            casts_shadow: true
+            shadow_index: i
+        }
+        l.push(light)
+        i += 1u32
+    }
+    let ambient = blood3d.render.LightV2 {
+        kind: blood3d.render.LightKindV2.Ambient
+        position: [0.0f32, 0.0f32, 0.0f32]
+        direction: [0.0f32, 0.0f32, 0.0f32]
+        color: [1.0f32, 1.0f32, 1.0f32]
+        intensity: 0.1f32
+        range: 0.0f32
+        inner_angle: 0.0f32
+        outer_angle: 0.0f32
+        casts_shadow: false
+        shadow_index: 0u32
+    }
+    l.push(ambient)
+    l
+}
+
+test "vsm atlas: 16 directional lights x 4 cascades pack without overlap" {
+    let lights = atlas_test_lights()
+    let a = atlas_alloc(lights.view_of())
+    let a2 = atlas_alloc(lights.view_of())
+    assert atlas_validate(a)
+    assert ShadowAtlasV2.len(a) == 64u64
+    assert a.size == SHADOW_ATLAS_DEFAULT_SIZE
+    assert a.tile > 0u32 && a.cols * a.tile <= a.size && a.rows * a.tile <= a.size
+
+    let i = 0u64
+    while i < ShadowAtlasV2.len(a) {
+        let r = match ShadowAtlasV2.at(a, i) {
+            .Some(v) => v
+            .None => break
+        }
+        let r2 = match ShadowAtlasV2.at(a2, i) {
+            .Some(v) => v
+            .None => break
+        }
+        assert r == r2
+        assert r.x + r.width <= a.size && r.y + r.height <= a.size
+        assert r.light_index < 16u32 && r.cascade < 4u32
+        let j = i + 1u64
+        while j < ShadowAtlasV2.len(a) {
+            let q = match ShadowAtlasV2.at(a, j) {
+                .Some(v) => v
+                .None => break
+            }
+            let overlap = r.x < q.x + q.width && q.x < r.x + r.width &&
+                r.y < q.y + q.height && q.y < r.y + r.height
+            assert !overlap
+            j += 1u64
+        }
+        i += 1u64
+    }
+    let c0 = ShadowAtlasV2.find(a, 0u32, 0u32) ?? return
+    let c3 = ShadowAtlasV2.find(a, 15u32, 3u32) ?? return
+    assert c0.cascade == 0u32 && c3.cascade == 3u32 && c3.light_index == 15u32
+    assert ShadowAtlasV2.find(a, 0u32, 4u32).is_none()
+}
+
+test "vsm atlas: point and spot lights receive one tile each and invalid atlases are rejected" {
+    let l = Vec.new<blood3d.render.LightV2>()
+    l.push(blood3d.render.LightV2 { casts_shadow: true, shadow_index: 0u32,
+        ..blood3d.render.LightV2.point([1.0f32, 2.0f32, 3.0f32], [1.0f32, 1.0f32, 1.0f32], 2.0f32, 10.0f32) })
+    l.push(blood3d.render.LightV2 { casts_shadow: true, shadow_index: 1u32,
+        ..blood3d.render.LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 1.0f32, 1.0f32], 1.0f32) })
+    assert atlas_validate(atlas_alloc(l.view_of()))
+    let a = atlas_alloc_with(l.view_of(), 512u32, 2u32)
+    assert atlas_validate(a)
+    assert ShadowAtlasV2.len(a) == 3u64
+    let bad = ShadowAtlasV2.new(64u32)
+    bad.push_rect(AtlasRect { x: 0u32, y: 0u32, width: 32u32, height: 32u32, light_index: 0u32, cascade: 0u32 })
+    bad.push_rect(AtlasRect { x: 16u32, y: 16u32, width: 32u32, height: 32u32, light_index: 1u32, cascade: 0u32 })
+    assert !atlas_validate(bad)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn hot_vsm_sample(vsm: VsmShadowMap, u: f32, z: f32) -> f32 {
+    vsm_visibility(vsm, [u, 0.5f32], z, 1.0e-4f32)
+}
+
+test "vsm: sampling allocates nothing" {
+    let vsm = VsmShadowMap.new(16u32, 16u32, SHADOW_IDENTITY_MAT4)
+    vsm_quad(mut vsm, 0.3f32, -0.5f32, 0.5f32)
+    assert hot_vsm_sample(vsm, 0.5f32, 0.8f32) == hot_vsm_sample(vsm, 0.5f32, 0.8f32)
+}

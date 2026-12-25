@@ -58,6 +58,20 @@ pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError } {
     }
 }
 
+/// Typed guard for a primitive declaring `KHR_draco_mesh_compression`.
+///
+/// Returns `.None` when no Draco extension is declared or when `linked` is
+/// true (a host can then read `DracoHeader` and call `DracoBinding`); fails
+/// with `GltfCompError.DracoNotLinked` (`B3D-0063`) otherwise instead of
+/// inventing a bitstream decode.
+pub fn draco_primitive_guard(prim: view RawPrimitive, linked: bool)
+    -> Option<GltfCompError> fails { GltfCompError } {
+    if prim.extensions is .Some(e) && e.KHR_draco_mesh_compression is .Some(_) {
+        require_draco_bindings(linked)?
+    }
+    .None
+}
+
 /// Validates a Draco buffer and refuses to decode without an external codec.
 ///
 /// A linked host can read the returned header, pass the payload to its own

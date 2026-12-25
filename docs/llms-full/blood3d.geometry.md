@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 228 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 232 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1119,19 +1119,42 @@ each side (P3-misc-convex-object-breaker).
 
 ### `pub fn compute_tangents( positions: [f32], normals: [f32], uvs: [f32], indices: [u32], ) -> Vec<f32>`
 
-Computes MikkTSpace-style tangent frames (packed `tx,ty,tz,handedness` per
-vertex) from positions, normals, UVs and triangle indices
+Computes MikkTSpace-compatible tangent frames (packed `tx,ty,tz,handedness`
+per vertex) from positions, normals, UVs and triangle indices
 (P3-libs-mikktspace).
+
+Missing normals are derived from face normals, missing UVs give a
+deterministic orthonormal fallback, degenerate triangles and out-of-range
+indices are skipped instead of trapping, and mirrored UV islands obtain
+negative handedness. The result is bit-exact for the same input.
+
+### `pub fn pack_tangent(t: [f32; 4]) -> [u8; 4]`
+
+Packs a tangent frame into MikkTSpace-style snorm8 bytes: `xyz` mapped from
+`[-1, 1]` to `[0, 254]` and `w` handedness as `255` (`+1`) or `0` (`-1`).
 
 ### `pub fn roller_coaster_track(samples: u32, radius: f32, hills: u32) -> Vec<[f32; 3]>`
 
 Generates a closed roller-coaster track centreline (P3-misc-roller-coaster):
 a circle whose height oscillates with `hills` periods.
 
+### `pub fn tangent_winding(t: [f32; 4]) -> f32`
+
+Returns the handedness of a packed tangent frame (`+1` or `-1`).
+
 ### `pub fn tube_paint(vertex_count: u32, ring_count: u32, center_u: f32, width: f32) -> Vec<f32>`
 
 Paints a band of vertices along a tube parameter `u` (P3-misc-tube-painter),
 returning per-vertex RGB weights.
+
+### `pub fn unpack_tangent(b: [u8; 4]) -> [f32; 4]`
+
+Unpacks the snorm8 tangent produced by `pack_tangent`.
+
+### `pub fn write_tangent_le(mut out: [u8], at: u64, t: [f32; 4])`
+
+Writes a four-float tangent frame in little-endian order at `at` bytes into
+an interleaved vertex buffer.
 
 ## `pkg/blood3d/geometry/shape_utils.blood`
 

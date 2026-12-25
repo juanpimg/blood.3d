@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// First and second depth moments `(E[z], E[z^2])` for Variance Shadow Mapping (`VSMShadowMap`).
+/// First and second depth moments `(E[z],
 @derive(Copy, Eq, Show)
 pub struct VsmMoments {
     /// Mean occluder depth.
@@ -9,7 +9,7 @@ pub struct VsmMoments {
     pub mean_sq: f32
 }
 
-/// Evaluates Chebyshev's upper bound visibility in `[0, 1]` for `VSMShadowMap`.
+/// Evaluates Chebyshev's upper bound...
 pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32,
                                 min_variance: f32) -> f32 {
     if receiver_depth <= moments.mean { return 1.0f32 }
@@ -20,9 +20,7 @@ pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32,
     if p_max < 0.0f32 { 0.0f32 } else if p_max > 1.0f32 { 1.0f32 } else { p_max }
 }
 
-/// Computes practical Cascaded Shadow Map split depths (`CSM`).
-///
-/// Blends logarithmic and uniform splits using `lambda` in `[0, 1]`.
+/// Computes practical Cascaded Shadow Map...
 pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32> {
     let out: Vec<f32> = Vec.with_capacity(cascades.to_u64())
     if cascades == 0u32 || !(near > 0.0f32) || !(far > near) { return out }

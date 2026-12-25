@@ -10,7 +10,10 @@ test "m20: export_usda produces valid header, topology and vertices" {
     let prim = Primitive {
         positions: move pos,
         normals: Vec.new(),
+        tangents: Vec.new(),
         uvs: Vec.new(),
+        uvs1: Vec.new(),
+        colors: Vec.new(),
         indices: move idxs,
         material: -1i32,
         joints: Vec.new(),

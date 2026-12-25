@@ -1,0 +1,204 @@
+namespace blood3d.render.cpu
+
+fn white_dir() -> blood3d.render.LightV2 {
+    blood3d.render.LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 1.0f32, 1.0f32], 1.0f32)
+}
+
+fn spot_light(pos: [f32; 3], aim: [f32; 3], color: [f32; 3], intensity: f32,
+              range: f32, inner: f32, outer: f32) -> blood3d.render.LightV2 {
+    blood3d.render.LightV2 {
+        kind: blood3d.render.LightKindV2.Spot,
+        position: pos, direction: aim, color, intensity, range,
+        inner_angle: inner, outer_angle: outer, casts_shadow: false, shadow_index: 0u32,
+    }
+}
+
+fn hemi_light() -> blood3d.render.LightV2 {
+    blood3d.render.LightV2 {
+        kind: blood3d.render.LightKindV2.Hemisphere,
+        position: [0.0f32; 3], direction: [0.0f32; 3],
+        color: [0.6f32, 0.7f32, 1.0f32], intensity: 0.5f32, range: 0.0f32,
+        inner_angle: 0.0f32, outer_angle: 0.0f32, casts_shadow: false, shadow_index: 0u32,
+    }
+}
+
+fn ambient_light() -> blood3d.render.LightV2 {
+    blood3d.render.LightV2 {
+        kind: blood3d.render.LightKindV2.Ambient,
+        position: [0.0f32; 3], direction: [0.0f32; 3],
+        color: [0.2f32, 0.2f32, 0.2f32], intensity: 1.0f32, range: 0.0f32,
+        inner_angle: 0.0f32, outer_angle: 0.0f32, casts_shadow: false, shadow_index: 0u32,
+    }
+}
+
+fn sixteen_lights() -> [blood3d.render.LightV2; 16] {
+    let a = white_dir()
+    let b = blood3d.render.LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 0.5f32, 0.25f32], 2.0f32)
+    let c = blood3d.render.LightV2.point([0.0f32, 3.0f32, 0.0f32], [1.0f32; 3], 4.0f32, 10.0f32)
+    let d = blood3d.render.LightV2.point([2.0f32, 1.0f32, -1.0f32], [0.2f32, 0.8f32, 0.4f32], 3.0f32, 8.0f32)
+    let e = blood3d.render.LightV2.point([-3.0f32, 2.0f32, 2.0f32], [1.0f32, 0.3f32, 0.1f32], 5.0f32, 12.0f32)
+    let f = blood3d.render.LightV2.point([1.0f32, 4.0f32, 3.0f32], [0.4f32, 0.4f32, 1.0f32], 2.0f32, 6.0f32)
+    let g = blood3d.render.LightV2.point([-1.0f32, 1.0f32, 1.0f32], [1.0f32; 3], 1.0f32, 0.0f32)
+    let h = spot_light([0.0f32, 4.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32],
+                       [1.0f32, 0.9f32, 0.8f32], 8.0f32, 10.0f32, 0.3f32, 0.6f32)
+    let i = spot_light([3.0f32, 3.0f32, 0.0f32], [-1.0f32, -1.0f32, 0.0f32],
+                       [0.8f32, 0.8f32, 1.0f32], 6.0f32, 9.0f32, 0.2f32, 0.5f32)
+    let j = hemi_light()
+    let k = ambient_light()
+    let l = blood3d.render.LightV2.point([6.0f32, 6.0f32, 6.0f32], [1.0f32; 3], 2.0f32, 4.0f32)
+    let m = blood3d.render.LightV2.point([-8.0f32, 0.5f32, -2.0f32], [0.5f32; 3], 2.0f32, 3.0f32)
+    let n = blood3d.render.LightV2.directional([1.0f32, -0.2f32, 0.0f32], [0.3f32; 3], 0.5f32)
+    let o = blood3d.render.LightV2.point([0.0f32, 0.0f32, 5.0f32], [0.1f32, 0.2f32, 0.3f32], 1.0f32, 2.0f32)
+    let p = spot_light([0.0f32, 2.0f32, 4.0f32], [0.0f32, 0.0f32, -1.0f32],
+                       [1.0f32; 3], 4.0f32, 7.0f32, 0.1f32, 0.4f32)
+    [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+}
+
+test "l3: directional light is linear intensity times color with cosine" {
+    let l = blood3d.render.LightV2.directional([0.0f32, -1.0f32, 0.0f32], [1.0f32, 0.5f32, 0.25f32], 2.0f32)
+    let up = eval_light(l, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32])
+    assert up.direction == [0.0f32, 1.0f32, 0.0f32]
+    assert up.radiance == [2.0f32, 1.0f32, 0.5f32]
+    assert up.irradiance == [2.0f32, 1.0f32, 0.5f32]
+    // A 60-degree tilt halves the irradiance but not the radiance.
+    let tilted = eval_light(l, [0.0f32; 3], [0.8660254f32, 0.5f32, 0.0f32])
+    assert tilted.radiance == [2.0f32, 1.0f32, 0.5f32]
+    assert std.f32.abs(tilted.irradiance[0u64] - 1.0f32) < 1.0e-5f32
+    let back = eval_light(l, [0.0f32; 3], [0.0f32, -1.0f32, 0.0f32])
+    assert back.irradiance == [0.0f32; 3]
+}
+
+test "l3: point light inverse-square attenuation and soft range window" {
+    let l = blood3d.render.LightV2.point([0.0f32, 2.0f32, 0.0f32], [1.0f32; 3], 4.0f32, 0.0f32)
+    let d2 = eval_light(l, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32])
+    // distance = 2 m -> attenuation 1/4, ndotl = 1.
+    assert std.f32.abs(d2.radiance[0u64] - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(d2.irradiance[0u64] - 1.0f32) < 1.0e-5f32
+    let d1 = eval_light(l, [0.0f32, 1.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])
+    // distance = 1 m -> attenuation 1, four times brighter than at 2 m.
+    assert std.f32.abs(d1.irradiance[0u64] - 4.0f32) < 1.0e-5f32
+    assert std.f32.abs(d1.irradiance[0u64] / d2.irradiance[0u64] - 4.0f32) < 1.0e-5f32
+    // Soft cutoff reaches exactly zero at `range` and is continuous inside.
+    let bounded = blood3d.render.LightV2.point([0.0f32, 2.0f32, 0.0f32], [1.0f32; 3], 4.0f32, 2.0f32)
+    assert eval_light(bounded, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32]).irradiance == [0.0f32; 3]
+    let near = eval_light(bounded, [0.0f32, 1.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])
+    assert near.irradiance[0u64] > 0.0f32 && near.irradiance[0u64] < 4.0f32
+}
+
+test "l3: spot cone has exact inner, penumbra midpoint and outer edges" {
+    let inner = 0.3f32
+    let outer = 0.6f32
+    let l = spot_light([0.0f32, 2.0f32, 0.0f32], [0.0f32, -1.0f32, 0.0f32],
+                         [1.0f32; 3], 1.0f32, 0.0f32, inner, outer)
+    // On-axis: cos_theta = 1 -> cone = 1, distance = 2 -> 1/4.
+    let on = eval_light(l, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32])
+    assert std.f32.abs(on.irradiance[0u64] - 0.25f32) < 1.0e-5f32
+    // The smoothstep penumbra is 0.5 at the midpoint in cosine space.
+    let cos_mid = (mathdet.cos(inner) + mathdet.cos(outer)) * 0.5f32
+    let dx = 2.0f32 * std.f32.sqrt(1.0f32 - cos_mid * cos_mid) / cos_mid
+    let dist = 2.0f32 / cos_mid
+    let half = eval_light(l, [dx, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])
+    let expected = 0.5f32 / (dist * dist) * cos_mid
+    assert std.f32.abs(half.irradiance[0u64] - expected) < 1.0e-4f32
+    // Just outside the outer cone: zero.
+    let out_dx = 2.0f32 * mathdet.sin(0.8f32) / mathdet.cos(0.8f32)
+    let outside = eval_light(l, [out_dx, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32])
+    assert outside.irradiance == [0.0f32; 3]
+}
+
+test "l3: hemisphere and ambient are already hemisphere-integrated irradiance" {
+    let hemi = blood3d.render.LightV2 { kind: blood3d.render.LightKindV2.Hemisphere, position: [0.0f32; 3], direction: [0.0f32; 3],
+                         color: [1.0f32, 1.0f32, 1.0f32], intensity: 2.0f32, range: 0.0f32,
+                         inner_angle: 0.0f32, outer_angle: 0.0f32, casts_shadow: false, shadow_index: 0u32 }
+    let up = eval_light(hemi, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32])
+    let side = eval_light(hemi, [0.0f32; 3], [1.0f32, 0.0f32, 0.0f32])
+    let down = eval_light(hemi, [0.0f32; 3], [0.0f32, -1.0f32, 0.0f32])
+    assert up.irradiance == [2.0f32; 3]
+    assert side.irradiance == [1.0f32; 3]
+    assert down.irradiance == [0.0f32; 3]
+    let amb = blood3d.render.LightV2 { kind: blood3d.render.LightKindV2.Ambient, position: [0.0f32; 3], direction: [0.0f32; 3],
+                        color: [0.25f32, 0.5f32, 0.75f32], intensity: 4.0f32, range: 0.0f32,
+                        inner_angle: 0.0f32, outer_angle: 0.0f32, casts_shadow: false, shadow_index: 0u32 }
+    assert eval_light(amb, [1.0f32; 3], [0.0f32, -1.0f32, 0.0f32]).irradiance == [1.0f32, 2.0f32, 3.0f32]
+}
+
+test "l3: sixteen lights accumulate without overflow and the cap holds" {
+    let lights = sixteen_lights()
+    let acc = LightAccumulator.new()
+    shade_lights(lights, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32], mut acc)
+    assert acc.count == 16u64
+    let total = accumulator_total(acc)
+    for c in total { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    assert total[0u64] > 0.0f32
+    // A 17th light is ignored: the fixed scratch never grows past MAX_LIGHTS_V2.
+    let too_many: Vec<blood3d.render.LightV2> = Vec.with_capacity<blood3d.render.LightV2>(17u64)
+    for l in lights { too_many.push(l) }
+    too_many.push(white_dir())
+    assert too_many.len() == 17u64
+    let acc2 = LightAccumulator.new()
+    shade_lights(too_many.view_of(), [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32], mut acc2)
+    assert acc2.count == 16u64
+    assert accumulator_total(acc2) == total
+}
+
+test "l3: tile culling matches brute force over all lights" {
+    let lights = sixteen_lights()
+    let viewport = ViewportDesc { width: 640u32, height: 360u32, tile_size: 32u32 }
+    let aabb = TileAabb { min: [-1.0f32, -1.0f32, -1.0f32], max: [1.0f32, 1.0f32, 1.0f32] }
+    let out: [u32; 16] = [0u32; 16]
+    let n = cull_lights_tile(lights, viewport, 3u32, 2u32, aabb, mut out)
+    // Brute force: the same `light_touches_aabb` oracle over every light.
+    let expected: [u32; 16] = [0u32; 16]
+    let expected_count = 0u64
+    let i = 0u64
+    while i < lights.len() {
+        if light_touches_aabb(lights[i], aabb) {
+            expected[expected_count] = i.to_u32()
+            expected_count += 1u64
+        }
+        i += 1u64
+    }
+    assert n == expected_count
+    assert n > 0u64 && n < 16u64
+    let j = 0u64
+    while j < n {
+        assert out[j] == expected[j]
+        j += 1u64
+    }
+    // Infinite lights always survive; out-of-grid tiles return zero.
+    assert light_touches_aabb(white_dir(), aabb)
+    assert cull_lights_tile(lights, viewport, 99u32, 0u32, aabb, mut out) == 0u64
+    let far = blood3d.render.LightV2.point([10.0f32, 0.0f32, 0.0f32], [1.0f32; 3], 1.0f32, 1.0f32)
+    assert !light_touches_aabb(far, aabb)
+}
+
+test "l3: point range boundary touches the tile exactly" {
+    let aabb = TileAabb { min: [0.0f32; 3], max: [1.0f32; 3] }
+    let touching = blood3d.render.LightV2.point([2.0f32, 0.5f32, 0.5f32], [1.0f32; 3], 1.0f32, 1.0f32)
+    let out = blood3d.render.LightV2.point([2.0f32, 0.5f32, 0.5f32], [1.0f32; 3], 1.0f32, 0.9f32)
+    assert light_touches_aabb(touching, aabb)
+    assert !light_touches_aabb(out, aabb)
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn alloc_free_lights(lights: [blood3d.render.LightV2; 16]) -> f32 {
+    let acc = LightAccumulator.new()
+    shade_lights(lights, [0.0f32; 3], [0.0f32, 1.0f32, 0.0f32], mut acc)
+    accumulator_total(acc)[0u64]
+}
+
+test "l3: per-surface light evaluation allocates zero bytes" {
+    assert alloc_free_lights(sixteen_lights()) > 0.0f32
+}
+
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn alloc_free_cull(lights: [blood3d.render.LightV2; 16]) -> u64 {
+    let viewport = ViewportDesc { width: 640u32, height: 360u32, tile_size: 32u32 }
+    let aabb = TileAabb { min: [-2.0f32; 3], max: [2.0f32; 3] }
+    let out: [u32; 16] = [0u32; 16]
+    cull_lights_tile(lights, viewport, 1u32, 1u32, aabb, mut out)
+}
+
+test "l3: tile light culling allocates zero bytes" {
+    assert alloc_free_cull(sixteen_lights()) > 0u64
+}

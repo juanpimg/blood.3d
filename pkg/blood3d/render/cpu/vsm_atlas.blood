@@ -1,0 +1,368 @@
+namespace blood3d.render.cpu
+
+/// Floor applied to VSM variance to...
+pub const VSM_MIN_VARIANCE: f32 = 1.0e-4f32
+/// Ceiling applied to VSM variance to...
+pub const VSM_MAX_VARIANCE: f32 = 0.01f32
+/// Default edge size in texels of the v2...
+pub const SHADOW_ATLAS_DEFAULT_SIZE: u32 = 2048u32
+
+/// Variance shadow map storing first and...
+pub struct VsmShadowMap {
+    /// Shadow map width in texels.
+    pub width: u32
+    /// Shadow map height in texels.
+    pub height: u32
+/// Column-major 4x4 light view-projection...
+    pub light_view_proj: [f32; 16]
+/// First and second moments,
+    moments: Vec<VsmMoments>
+    /// Scratch for the separable blur pass.
+    blur_scratch: Vec<VsmMoments>
+/// Depth-only scratch used while...
+    depth_scratch: ShadowMap
+}
+
+/// Allocates a VSM cleared to the...
+pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> VsmShadowMap {
+    let total = width.to_u64() * height.to_u64()
+    let far = VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 }
+    VsmShadowMap {
+        width,
+        height,
+        light_view_proj,
+        moments: Vec.filled(total, far),
+        blur_scratch: Vec.filled(total, far),
+        depth_scratch: ShadowMap.new(width, height, light_view_proj),
+    }
+}
+
+/// Clears all moments and the depth...
+pub fn VsmShadowMap.clear(mut vsm: VsmShadowMap) {
+    std.slice.fill(mut vsm.moments.view_of_mut(), VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 })
+    vsm.depth_scratch.clear()
+}
+
+/// Writes explicit moments at texel `(x,
+pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments) {
+    if x >= vsm.width || y >= vsm.height { return }
+    if !std.f32.is_finite(m.mean) || !std.f32.is_finite(m.mean_sq) { return }
+    vsm.moments[y.to_u64() * vsm.width.to_u64() + x.to_u64()] = m
+}
+
+/// Reads moments at `(x,
+pub fn VsmShadowMap.read_moments(vsm: VsmShadowMap, x: i32, y: i32) -> VsmMoments {
+    if vsm.width == 0u32 || vsm.height == 0u32 {
+        return VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 }
+    }
+    let cx = if x < 0i32 { 0u32 } else if x >= vsm.width.to_i32() { vsm.width - 1u32 } else { x.to_u32() }
+    let cy = if y < 0i32 { 0u32 } else if y >= vsm.height.to_i32() { vsm.height - 1u32 } else { y.to_u32() }
+    vsm.moments[cy.to_u64() * vsm.width.to_u64() + cx.to_u64()]
+}
+
+/// Bilinearly samples moments at...
+@budget(max_heap_allocs: 0)
+pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoments {
+    if vsm.width == 0u32 || vsm.height == 0u32 {
+        return VsmMoments { mean: 1.0f32, mean_sq: 1.0f32 }
+    }
+    let wf = (vsm.width - 1u32).to_f32()
+    let hf = (vsm.height - 1u32).to_f32()
+    let u = clamp01(uv[0u64])
+    let v = clamp01(uv[1u64])
+    let fx = u * wf
+    let fy = v * hf
+    let x0 = fx.to_i32()
+    let y0 = fy.to_i32()
+    let x1 = if x0 + 1i32 >= vsm.width.to_i32() { x0 } else { x0 + 1i32 }
+    let y1 = if y0 + 1i32 >= vsm.height.to_i32() { y0 } else { y0 + 1i32 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let m00 = vsm.read_moments(x0, y0)
+    let m10 = vsm.read_moments(x1, y0)
+    let m01 = vsm.read_moments(x0, y1)
+    let m11 = vsm.read_moments(x1, y1)
+    let a = m00.mean + (m10.mean - m00.mean) * tx
+    let b = m01.mean + (m11.mean - m01.mean) * tx
+    let a2 = m00.mean_sq + (m10.mean_sq - m00.mean_sq) * tx
+    let b2 = m01.mean_sq + (m11.mean_sq - m01.mean_sq) * tx
+    VsmMoments { mean: a + (b - a) * ty, mean_sq: a2 + (b2 - a2) * ty }
+}
+
+/// Commits closer depths from...
+pub fn vsm_commit_depth(mut vsm: VsmShadowMap) {
+    let y = 0u32
+    while y < vsm.height {
+        let x = 0u32
+        while x < vsm.width {
+            let z = vsm.depth_scratch.sample_raw(x.to_i32(), y.to_i32())
+            let idx = y.to_u64() * vsm.width.to_u64() + x.to_u64()
+            if z < 1.0f32 && z < vsm.moments[idx].mean {
+                vsm.moments[idx] = VsmMoments { mean: z, mean_sq: z * z }
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+/// Rasterises one clipped world-space...
+pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap,
+                                 p0: [f32; 3], p1: [f32; 3], p2: [f32; 3]) {
+    if vsm.width == 0u32 || vsm.height == 0u32 { return }
+    vsm.depth_scratch.clear()
+    vsm.depth_scratch.raster_triangle_depth(p0, p1, p2)
+    vsm_commit_depth(mut vsm)
+}
+
+/// Deterministic separable box blur of the...
+pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32) {
+    if vsm.width == 0u32 || vsm.height == 0u32 || radius == 0u32 { return }
+    let r = radius.to_i32()
+    let y = 0i32
+    while y < vsm.height.to_i32() {
+        let x = 0i32
+        while x < vsm.width.to_i32() {
+            let sum_m = 0.0f32
+            let sum_sq = 0.0f32
+            let count = 0u32
+            let dx = -r
+            while dx <= r {
+                let m = vsm.read_moments(x + dx, y)
+                sum_m += m.mean
+                sum_sq += m.mean_sq
+                count += 1u32
+                dx += 1i32
+            }
+            vsm.blur_scratch[y.to_u64() * vsm.width.to_u64() + x.to_u64()] =
+                VsmMoments { mean: sum_m / count.to_f32(), mean_sq: sum_sq / count.to_f32() }
+            x += 1i32
+        }
+        y += 1i32
+    }
+    let y = 0i32
+    while y < vsm.height.to_i32() {
+        let x = 0i32
+        while x < vsm.width.to_i32() {
+            let sum_m = 0.0f32
+            let sum_sq = 0.0f32
+            let count = 0u32
+            let dy = -r
+            while dy <= r {
+                let sy = if y + dy < 0i32 { 0u32 } else if y + dy >= vsm.height.to_i32() { vsm.height - 1u32 } else { (y + dy).to_u32() }
+                let sx = if x < 0i32 { 0u32 } else { x.to_u32() }
+                let h = vsm.blur_scratch[sy.to_u64() * vsm.width.to_u64() + sx.to_u64()]
+                sum_m += h.mean
+                sum_sq += h.mean_sq
+                count += 1u32
+                dy += 1i32
+            }
+            vsm.moments[y.to_u64() * vsm.width.to_u64() + x.to_u64()] =
+                VsmMoments { mean: sum_m / count.to_f32(), mean_sq: sum_sq / count.to_f32() }
+            x += 1i32
+        }
+        y += 1i32
+    }
+}
+
+/// Evaluates VSM visibility with variance...
+@budget(max_heap_allocs: 0)
+pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32,
+                      min_variance: f32) -> f32 {
+    let m = vsm.sample_moments(uv)
+    let lo = if min_variance > 0.0f32 && min_variance < VSM_MAX_VARIANCE {
+        min_variance
+    } else {
+        VSM_MIN_VARIANCE
+    }
+    let raw = m.mean_sq - m.mean * m.mean
+    let var = if raw < lo { lo } else if raw > VSM_MAX_VARIANCE { VSM_MAX_VARIANCE } else { raw }
+    vsm_chebyshev_visibility(
+        VsmMoments { mean: m.mean, mean_sq: m.mean * m.mean + var },
+        receiver_z, lo)
+}
+
+/// One non-overlapping rectangular region...
+@derive(Copy, Eq, Show)
+pub struct AtlasRect {
+    /// Left texel in the atlas.
+    pub x: u32
+    /// Top texel in the atlas.
+    pub y: u32
+    /// Region width in texels.
+    pub width: u32
+    /// Region height in texels.
+    pub height: u32
+/// Index of the owning light in...
+    pub light_index: u32
+/// Cascade index for directional lights,
+    pub cascade: u32
+}
+
+/// Uniform grid atlas of shadow regions...
+pub struct ShadowAtlasV2 {
+    /// Atlas edge size in texels.
+    pub size: u32
+    /// Width/height of one tile in texels.
+    pub tile: u32
+    /// Number of tile columns.
+    pub cols: u32
+    /// Number of tile rows.
+    pub rows: u32
+    rects: Vec<AtlasRect>
+}
+
+/// An empty atlas of edge `size`.
+pub fn ShadowAtlasV2.new(size: u32) -> ShadowAtlasV2 {
+    ShadowAtlasV2 { size, tile: 0u32, cols: 0u32, rows: 0u32, rects: Vec.new<AtlasRect>() }
+}
+
+/// Appends a region;
+pub fn ShadowAtlasV2.push_rect(mut a: ShadowAtlasV2, r: AtlasRect) {
+    a.rects.push(r)
+}
+
+/// Number of allocated regions.
+pub fn ShadowAtlasV2.len(a: ShadowAtlasV2) -> u64 { a.rects.len() }
+
+/// Region at `i`, or `.None`.
+pub fn ShadowAtlasV2.at(a: ShadowAtlasV2, i: u64) -> Option<AtlasRect> {
+    if i >= a.rects.len() { return .None }
+    .Some(a.rects[i])
+}
+
+/// Region of `light_index` and `cascade`,
+pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> Option<AtlasRect> {
+    for r in a.rects {
+        if r.light_index == light_index && r.cascade == cascade { return .Some(r) }
+    }
+    .None
+}
+
+/// Integer ceiling of the square root of `n`.
+fn atlas_ceil_sqrt(n: u32) -> u32 {
+    if n <= 1u32 { return 1u32 }
+    let r = 1u32
+    while r * r < n { r += 1u32 }
+    r
+}
+
+/// Aligns `v` down to a multiple of 4...
+fn atlas_align4(v: u32) -> u32 {
+    let a = v - (v % 4u32)
+    if a < 4u32 { 4u32 } else { a }
+}
+
+/// Allocates non-overlapping atlas...
+pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2 {
+    let out = ShadowAtlasV2.new(size)
+    if size < 4u32 { return out }
+    let per_dir = if cascades == 0u32 || cascades > 4u32 { 4u32 } else { cascades }
+    let total = 0u32
+    for l in lights {
+        if !l.casts_shadow { continue }
+        match l.kind {
+            .Directional => total += per_dir
+            .Point => total += 1u32
+            .Spot => total += 1u32
+            .Hemisphere => ()
+            .Ambient => ()
+        }
+    }
+    if total == 0u32 { return out }
+    let n = atlas_ceil_sqrt(total)
+    let tile = atlas_align4(size / n)
+    let cols = size / tile
+    let rows = (total + cols - 1u32) / cols
+    while rows * tile > size && tile > 4u32 {
+        tile = atlas_align4(tile - 4u32)
+        cols = size / tile
+        rows = (total + cols - 1u32) / cols
+    }
+    out.tile = tile
+    out.cols = cols
+    out.rows = rows
+    let slot = 0u32
+    let li = 0u32
+    while li.to_u64() < lights.len() {
+        let l = lights[li.to_u64()]
+        if l.casts_shadow {
+            match l.kind {
+                .Directional => {
+                    let c = 0u32
+                    while c < per_dir {
+                        out.push_rect(AtlasRect {
+                            x: (slot % cols) * tile
+                            y: (slot / cols) * tile
+                            width: tile
+                            height: tile
+                            light_index: li
+                            cascade: c
+                        })
+                        slot += 1u32
+                        c += 1u32
+                    }
+                }
+                .Point => {
+                    out.push_rect(AtlasRect {
+                        x: (slot % cols) * tile
+                        y: (slot / cols) * tile
+                        width: tile
+                        height: tile
+                        light_index: li
+                        cascade: 0u32
+                    })
+                    slot += 1u32
+                }
+                .Spot => {
+                    out.push_rect(AtlasRect {
+                        x: (slot % cols) * tile
+                        y: (slot / cols) * tile
+                        width: tile
+                        height: tile
+                        light_index: li
+                        cascade: 0u32
+                    })
+                    slot += 1u32
+                }
+                .Hemisphere => ()
+                .Ambient => ()
+            }
+        }
+        li += 1u32
+    }
+    out
+}
+
+/// Allocates regions for `lights` on the...
+pub fn atlas_alloc(lights: [blood3d.render.LightV2]) -> ShadowAtlasV2 {
+    atlas_alloc_with(lights, SHADOW_ATLAS_DEFAULT_SIZE, 4u32)
+}
+
+/// True when every region is inside the...
+pub fn atlas_validate(a: ShadowAtlasV2) -> bool {
+    if a.size == 0u32 { return false }
+    let i = 0u64
+    while i < a.rects.len() {
+        let r = a.rects[i]
+        if r.width == 0u32 || r.height == 0u32 { return false }
+        if r.x >= a.size || r.y >= a.size { return false }
+        if r.x + r.width > a.size || r.y + r.height > a.size { return false }
+        if i > 0u64 {
+            let p = a.rects[i - 1u64]
+            if r.light_index == p.light_index && r.cascade <= p.cascade { return false }
+            if r.light_index < p.light_index { return false }
+        }
+        let j = i + 1u64
+        while j < a.rects.len() {
+            let q = a.rects[j]
+            if r.x < q.x + q.width && q.x < r.x + r.width &&
+               r.y < q.y + q.height && q.y < r.y + r.height {
+                return false
+            }
+            j += 1u64
+        }
+        i += 1u64
+    }
+    true
+}

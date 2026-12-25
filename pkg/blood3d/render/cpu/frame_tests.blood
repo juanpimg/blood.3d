@@ -831,3 +831,69 @@ priv fn rect_of(x: u32, y: u32, w: u32, h: u32) -> blood3d.render.ReadRect {
 priv fn full_rect(w: u32, h: u32) -> blood3d.render.ReadRect {
     blood3d.render.ReadRect.full(blood3d.render.RenderTarget.default(w, h))
 }
+
+/// Runs one HDR frame through the `Renderer` contract, returning the linear
+/// RGBA sample count, sRGB8 bytes written and live frames after `present`.
+priv fn hdr_frame_roundtrip() -> (u64, u64, u64)
+    needs { blood3d.render.Renderer, CpuHdrTape } {
+    let desc = blood3d.render.FrameDesc.default(4u32, 4u32)
+    let frame = match try_begin_frame(desc) {
+        .Ok(f) => f,
+        .Err(_) => return (0u64, 0u64, 99u64),
+    }
+    let target = CpuHdrTape.target()
+    match try_begin_pass(mut frame, pass_clear(4u32, 4u32)) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64, 99u64)
+        }
+    }
+    match try_end_pass(mut frame) {
+        .Ok(_) => (),
+        .Err(_) => {
+            blood3d.render.Renderer.abort(move frame)
+            return (0u64, 0u64, 99u64)
+        }
+    }
+    let encoded = match try_finish(move frame) {
+        .Ok(e) => e,
+        .Err(_) => return (0u64, 0u64, 99u64),
+    }
+    let submitted = match try_submit(move encoded) {
+        .Ok(s) => s,
+        .Err(_) => return (0u64, 0u64, 99u64),
+    }
+    let wait_result = try_wait(mut submitted)
+    if wait_result.is_err() {
+        blood3d.render.Renderer.present(move submitted)
+        return (0u64, 0u64, 99u64)
+    }
+    let linear = try { CpuHdrTape.read_linear_rgba(full_rect(4u32, 4u32))? }
+        catch { e => { let _ = e; Vec.new<f32>() } }
+    let velocity = try { CpuHdrTape.read_velocity(full_rect(4u32, 4u32))? }
+        catch { e => { let _ = e; Vec.new<f32>() } }
+    let linear_len = linear.len()
+    let velocity_len = velocity.len()
+    let pixels = Vec.filled(64u64, 255u8)
+    let written = match try_read_pixels(submitted, mut pixels, full_rect(4u32, 4u32)) {
+        .Ok(n) => n,
+        .Err(_) => 0u64,
+    }
+    let ok = linear[0u64] == 0.0f32 && target.width == 4u32 && target.height == 4u32
+        && target.format == .Rgba16Float && velocity_len == 32u64
+        && pixels[0u64] == 0u8 && pixels[3u64] == 255u8
+    blood3d.render.Renderer.present(move submitted)
+    assert ok
+    (linear_len, written, CpuHdrTape.live_frames())
+}
+
+test "post: Renderer.CpuHdr clears and reads back a linear HDR frame with 0 live frames" {
+    provide { blood3d.render.Renderer.CpuHdr } {
+        let (linear, written, live) = hdr_frame_roundtrip()
+        assert linear == 64u64
+        assert written == 64u64
+        assert live == 0u64
+        assert CpuHdrTape.pooled_targets() == 1u64
+    }
+}

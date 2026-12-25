@@ -1,8 +1,6 @@
 namespace blood3d.scene
 
-/// Generational id of a node inside one `SceneGraph`: `index` names the
-/// logical slot and `generation` invalidates ids whose slot was reused. It has
-/// the same 8-byte shape as `blood3d.core.Handle`; only its arena issues one.
+/// Generational id of a node inside one `SceneGraph`:
 @derive(Copy, Eq, Hash, Show)
 pub struct NodeId { index: u32, generation: u32 }
 
@@ -22,8 +20,7 @@ pub fn NodeId.index(id: NodeId) -> u32 { id.index }
 /// Generation of `id`.
 pub fn NodeId.generation(id: NodeId) -> u32 { id.generation }
 
-/// True when `id` is the empty id (`index == std.u32.MAX`); a real id always
-/// carries `generation >= 1`.
+/// True when `id` is the empty id (`index == std.u32.MAX`);
 pub fn NodeId.is_none(id: NodeId) -> bool { id.index == std.u32.MAX }
 
 /// Logical slot of `id`.

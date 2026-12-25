@@ -1,66 +1,136 @@
 namespace blood3d.geometry
 
-/// Computes MikkTSpace-style tangent frames (packed `tx,ty,tz,handedness` per
-/// vertex) from positions, normals, UVs and triangle indices
+/// Computes MikkTSpace-compatible tangent frames (packed `tx,ty,tz,handedness`
+/// per vertex) from positions, normals, UVs and triangle indices
 /// (P3-libs-mikktspace).
+///
+/// Missing normals are derived from face normals, missing UVs give a
+/// deterministic orthonormal fallback, degenerate triangles and out-of-range
+/// indices are skipped instead of trapping, and mirrored UV islands obtain
+/// negative handedness. The result is bit-exact for the same input.
 pub fn compute_tangents(
     positions: [f32], normals: [f32], uvs: [f32], indices: [u32],
 ) -> Vec<f32> {
     let nverts = positions.len() / 3u64
+    let has_norms = normals.len() >= nverts * 3u64
+    let has_uvs = uvs.len() >= nverts * 2u64
     let tan: Vec<f32> = Vec.with_capacity(nverts * 3u64)
     let bitan: Vec<f32> = Vec.with_capacity(nverts * 3u64)
+    let dets: Vec<f32> = Vec.with_capacity(nverts)
+    let derived: Vec<f32> = if has_norms { Vec.new() } else { Vec.filled(nverts * 3u64, 0.0f32) }
     let i = 0u64
-    while i < nverts * 3u64 { tan.push(0.0f32); bitan.push(0.0f32); i += 1u64 }
+    while i < nverts * 3u64 {
+        tan.push(0.0f32)
+        bitan.push(0.0f32)
+        i += 1u64
+    }
+    let i = 0u64
+    while i < nverts { dets.push(0.0f32); i += 1u64 }
+
     let t = 0u64
     while t + 2u64 < indices.len() {
-        let i0 = indices[t].to_u64() * 3u64
-        let i1 = indices[t + 1u64].to_u64() * 3u64
-        let i2 = indices[t + 2u64].to_u64() * 3u64
-        if i0 + 2u64 < positions.len() && i1 + 2u64 < positions.len()
-            && i2 + 2u64 < positions.len()
-            && i0 * 2u64 / 3u64 + 1u64 < uvs.len()
-            && i1 * 2u64 / 3u64 + 1u64 < uvs.len()
-            && i2 * 2u64 / 3u64 + 1u64 < uvs.len()
-        {
-            let u0 = i0 * 2u64 / 3u64
-            let u1 = i1 * 2u64 / 3u64
-            let u2 = i2 * 2u64 / 3u64
+        let vi0 = indices[t].to_u64()
+        let vi1 = indices[t + 1u64].to_u64()
+        let vi2 = indices[t + 2u64].to_u64()
+        if vi0 < nverts && vi1 < nverts && vi2 < nverts {
+            let i0 = vi0 * 3u64
+            let i1 = vi1 * 3u64
+            let i2 = vi2 * 3u64
             let e1 = [positions[i1] - positions[i0],
                       positions[i1 + 1u64] - positions[i0 + 1u64],
                       positions[i1 + 2u64] - positions[i0 + 2u64]]
             let e2 = [positions[i2] - positions[i0],
                       positions[i2 + 1u64] - positions[i0 + 1u64],
                       positions[i2 + 2u64] - positions[i0 + 2u64]]
-            let du1 = uvs[u1] - uvs[u0]
-            let dv1 = uvs[u1 + 1u64] - uvs[u0 + 1u64]
-            let du2 = uvs[u2] - uvs[u0]
-            let dv2 = uvs[u2 + 1u64] - uvs[u0 + 1u64]
-            let det = du1 * dv2 - du2 * dv1
-            if det != 0.0f32 {
-                let inv = 1.0f32 / det
-                let sdir = [(e1[0u64] * dv2 - e2[0u64] * dv1) * inv,
-                            (e1[1u64] * dv2 - e2[1u64] * dv1) * inv,
-                            (e1[2u64] * dv2 - e2[2u64] * dv1) * inv]
-                let sbit = [(e2[0u64] * du1 - e1[0u64] * du2) * inv,
-                            (e2[1u64] * du1 - e1[1u64] * du2) * inv,
-                            (e2[2u64] * du1 - e1[2u64] * du2) * inv]
-                add3(mut tan, i0, sdir); add3(mut tan, i1, sdir); add3(mut tan, i2, sdir)
-                add3(mut bitan, i0, sbit); add3(mut bitan, i1, sbit); add3(mut bitan, i2, sbit)
+            let face_n = cross3(e1, e2)
+            if !has_norms {
+                add3(mut derived, i0, face_n)
+                add3(mut derived, i1, face_n)
+                add3(mut derived, i2, face_n)
+            }
+            if has_uvs {
+                let u0 = vi0 * 2u64
+                let u1 = vi1 * 2u64
+                let u2 = vi2 * 2u64
+                let du1 = uvs[u1] - uvs[u0]
+                let dv1 = uvs[u1 + 1u64] - uvs[u0 + 1u64]
+                let du2 = uvs[u2] - uvs[u0]
+                let dv2 = uvs[u2 + 1u64] - uvs[u0 + 1u64]
+                let det = du1 * dv2 - du2 * dv1
+                if std.f32.is_finite(det) && std.f32.abs(det) > 0.000000000001f32 {
+                    let inv = 1.0f32 / det
+                    let sdir = [(e1[0u64] * dv2 - e2[0u64] * dv1) * inv,
+                                (e1[1u64] * dv2 - e2[1u64] * dv1) * inv,
+                                (e1[2u64] * dv2 - e2[2u64] * dv1) * inv]
+                    let sbit = [(e2[0u64] * du1 - e1[0u64] * du2) * inv,
+                                (e2[1u64] * du1 - e1[1u64] * du2) * inv,
+                                (e2[2u64] * du1 - e1[2u64] * du2) * inv]
+                    add3(mut tan, i0, sdir); add3(mut tan, i1, sdir); add3(mut tan, i2, sdir)
+                    add3(mut bitan, i0, sbit); add3(mut bitan, i1, sbit); add3(mut bitan, i2, sbit)
+                    dets[vi0] += det
+                    dets[vi1] += det
+                    dets[vi2] += det
+                }
             }
         }
         t += 3u64
     }
+
+    let src_normals = if has_norms { normals } else { derived.view_of() }
     let out: Vec<f32> = Vec.with_capacity(nverts * 4u64)
     let i = 0u64
     while i < nverts {
-        let n = [normals[i * 3u64], normals[i * 3u64 + 1u64], normals[i * 3u64 + 2u64]]
+        let n = normalize3([src_normals[i * 3u64], src_normals[i * 3u64 + 1u64],
+                            src_normals[i * 3u64 + 2u64]], [0.0f32, 0.0f32, 1.0f32])
         let tvec = orthogonalize([tan[i * 3u64], tan[i * 3u64 + 1u64], tan[i * 3u64 + 2u64]], n)
         let bvec = [bitan[i * 3u64], bitan[i * 3u64 + 1u64], bitan[i * 3u64 + 2u64]]
-        let handed = if dot3(cross3(n, tvec), bvec) < 0.0f32 { -1.0f32 } else { 1.0f32 }
+        let handed = if dot3(bvec, bvec) > 0.000000000001f32 {
+            if dot3(cross3(n, tvec), bvec) < 0.0f32 { -1.0f32 } else { 1.0f32 }
+        } else if dets[i] < 0.0f32 { -1.0f32 } else { 1.0f32 }
         out.push(tvec[0u64]); out.push(tvec[1u64]); out.push(tvec[2u64]); out.push(handed)
         i += 1u64
     }
     out
+}
+
+/// Packs a tangent frame into MikkTSpace-style snorm8 bytes: `xyz` mapped from
+/// `[-1, 1]` to `[0, 254]` and `w` handedness as `255` (`+1`) or `0` (`-1`).
+pub fn pack_tangent(t: [f32; 4]) -> [u8; 4] {
+    [pack_snorm8(t[0u64]), pack_snorm8(t[1u64]), pack_snorm8(t[2u64]),
+     if t[3u64] < 0.0f32 { 0u8 } else { 255u8 }]
+}
+
+/// Unpacks the snorm8 tangent produced by `pack_tangent`.
+pub fn unpack_tangent(b: [u8; 4]) -> [f32; 4] {
+    [unpack_snorm8(b[0u64]), unpack_snorm8(b[1u64]), unpack_snorm8(b[2u64]),
+     if b[3u64] == 0u8 { -1.0f32 } else { 1.0f32 }]
+}
+
+/// Returns the handedness of a packed tangent frame (`+1` or `-1`).
+pub fn tangent_winding(t: [f32; 4]) -> f32 {
+    if t[3u64] < 0.0f32 { -1.0f32 } else { 1.0f32 }
+}
+
+/// Writes a four-float tangent frame in little-endian order at `at` bytes into
+/// an interleaved vertex buffer.
+pub fn write_tangent_le(mut out: [u8], at: u64, t: [f32; 4]) {
+    write_f32(mut out, at, t[0u64])
+    write_f32(mut out, at + 4u64, t[1u64])
+    write_f32(mut out, at + 8u64, t[2u64])
+    write_f32(mut out, at + 12u64, t[3u64])
+}
+
+fn pack_snorm8(v: f32) -> u8 {
+    if !std.f32.is_finite(v) { return 127u8 }
+    let scaled = v * 127.0f32
+    let q = if scaled >= 0.0f32 { scaled + 0.5f32 } else { scaled - 0.5f32 }
+    let i = q.to_i32()
+    if i > 127i32 { 254u8 } else if i < -127i32 { 0u8 } else { (i + 127i32).to_u8() }
+}
+
+fn unpack_snorm8(b: u8) -> f32 {
+    let v = (b.to_f32() - 127.0f32) / 127.0f32
+    if v < -1.0f32 { -1.0f32 } else if v > 1.0f32 { 1.0f32 } else { v }
 }
 
 fn add3(mut v: Vec<f32>, at: u64, d: [f32; 3]) {
@@ -77,11 +147,26 @@ fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
      a[0u64] * b[1u64] - a[1u64] * b[0u64]]
 }
 
+fn normalize3(v: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
+    let len2 = dot3(v, v)
+    if !std.f32.is_finite(len2) || len2 <= 0.000000000001f32 { return fallback }
+    let len = std.f32.sqrt(len2)
+    if !std.f32.is_finite(len) || len <= 0.000000000001f32 { return fallback }
+    [v[0u64] / len, v[1u64] / len, v[2u64] / len]
+}
+
 fn orthogonalize(t: [f32; 3], n: [f32; 3]) -> [f32; 3] {
     let d = dot3(t, n)
     let p = [t[0u64] - n[0u64] * d, t[1u64] - n[1u64] * d, t[2u64] - n[2u64] * d]
-    let l = std.f32.sqrt(dot3(p, p))
-    if l > 0.00001f32 { [p[0u64] / l, p[1u64] / l, p[2u64] / l] } else { [1.0f32, 0.0f32, 0.0f32] }
+    let len2 = dot3(p, p)
+    if std.f32.is_finite(len2) && len2 > 0.000000000001f32 {
+        let len = std.f32.sqrt(len2)
+        return [p[0u64] / len, p[1u64] / len, p[2u64] / len]
+    }
+    // Deterministic orthonormal fallback for a degenerate UV triangle or seam.
+    let axis = if std.f32.abs(n[1u64]) < 0.9f32 { [0.0f32, 1.0f32, 0.0f32] }
+        else { [1.0f32, 0.0f32, 0.0f32] }
+    normalize3(cross3(axis, n), [1.0f32, 0.0f32, 0.0f32])
 }
 
 /// Splits a convex mesh into two halves by a plane, returning the indices of
