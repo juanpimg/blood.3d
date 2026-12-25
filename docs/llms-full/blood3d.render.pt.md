@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 94 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 102 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -86,6 +86,7 @@ Owner of all geometry, materials, area lights and the flat BVH.
 - `area_lights`: Emissive triangles parallel to `PtTriangle.light_id`.
 - `ext`: Versioned PBR extensions parallel to `PtScene.materials`.
 - `has_motion`: True when any triangle carries a non-zero velocity.
+- `ibl`: Optional prefiltered GGX IBL payload; disabled by default.
 - `materials`: Material parallel to `PtTriangle.material_id`.
 - `nodes`: Flat BVH nodes, root at index `0` when non-empty.
 - `tex`: Bound PBR texture planes parallel to `PtScene.materials`.
@@ -194,6 +195,10 @@ before returning.
 Same as `pt_scene_from_importer`, additionally resolving the six PBR map
 slots of every bound material from `textures` and computing UV-derived
 tangents. Materials with no maps render bit-identically to the plain path.
+
+### `pub fn pt_scene_set_ibl(mut s: PtScene, move ibl: PtIbl)`
+
+Attaches an owner-built prefiltered IBL to `s` (replaces any previous IBL).
 
 ### `pub fn pt_scene_set_material_maps(mut s: PtScene, material_id: u32, move tex: PtMaterialMaps)`
 
@@ -470,6 +475,53 @@ Builds a ready-to-trace `PtScene` from already-deformed vertex buffers.
 bound, and `pt_build_bvh` is called before returning. Passing the rest pose
 and a different pose produces different triangles and different renders,
 with no coupling to `blood3d.animation`.
+
+## `pkg/blood3d/render/pt/pt_ibl.blood`
+
+### `pub struct PtIbl`
+
+Caller-owned prefiltered environment for indirect specular and diffuse IBL.
+
+**Miembros:**
+
+- `background_scale`: Linear multiplier applied to background (primary-ray miss) radiance.
+- `brdf`: Split-sum BRDF LUT: `brdf_size * brdf_size * 2` packed `[scale, offset]`.
+- `brdf_size`: Edge size of the split-sum BRDF LUT.
+- `enabled`: True when the IBL payload is built and active.
+- `eq_height`: Height of the equirectangular source.
+- `eq_width`: Width of the equirectangular source.
+- `equirect`: Linear HDR equirectangular source (`eq_width * eq_height * 4`).
+- `levels`: Number of GGX roughness levels.
+- `mips`: Flat RGBA f32 cubemap data: `levels * 6 * size * size * 4`.
+- `sh`: Nine SH9 irradiance bands (3 RGB triples each).
+- `size`: Cubemap face resolution of every prefilter level.
+
+### `pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32, size: u32, levels: u32, samples: u32, intensity: f32) -> PtIbl`
+
+Builds a deterministic GGX-prefiltered IBL payload from a linear HDR
+equirectangular radiance buffer (`width * height * 4` RGBA f32).
+
+### `pub fn PtIbl.none() -> PtIbl`
+
+Disabled IBL with empty payload.
+
+### `pub fn pt_ibl_background(ibl: PtIbl, dir: [f32; 3]) -> [f32; 3]`
+
+Linear HDR radiance seen by primary camera rays along unit `dir`.
+
+### `pub fn pt_ibl_brdf_term(ibl: PtIbl, ndotv: f32, roughness: f32) -> [f32; 2]`
+
+Split-sum environment BRDF `[scale, offset]` for `ndotv` and `roughness`.
+
+### `pub fn pt_ibl_diffuse(ibl: PtIbl, n: [f32; 3], albedo: [f32; 3], metalness: f32, ao: f32) -> [f32; 3]`
+
+SH9 diffuse irradiance reflected by a Lambertian surface of `albedo`,
+`metalness` and ambient occlusion `ao`.
+
+### `pub fn pt_ibl_specular(ibl: PtIbl, n: [f32; 3], wo: [f32; 3], roughness: f32, f0: [f32; 3]) -> [f32; 3]`
+
+GGX split-sum indirect specular radiance for normal `n`, outgoing `wo`,
+surface `roughness` and Fresnel `f0`.
 
 ## `pkg/blood3d/render/pt/pt_textures.blood`
 

@@ -19,7 +19,6 @@ el hito que lo cierra.
 | `PickHit` | `scene` | v1 | por definir | por definir | open (cierra en M6) |
 | `DrawItem` | `render` | v1 | `node: Handle` (8), `geometry: Handle` (8), `material: Handle` (8), 4 `u32` (16), `key: u64` (8), `flags: u32` (4) + 4 de padding | 56 B medidos | **congelado (M4)** |
 | `Material` | `material` | v1 | enum + 3 enums de 1 B, 2 `Color` (12 B), 5 `f32`, `Maps` (48 B), `flags: u32` | 100 B medidos (techo 112 B) | open (cierra en M9) |
-| `MaterialExt` | `material` | v1 | 7 `f32` + `Color` (12 B) | 40 B medidos | open (cierra en M9) |
 | `Maps` | `material` | v1 | `[TextureId; 6]` (6 × 8 B) | 48 B | **congelado (M2)** |
 | `Mesh` | `scene` | v1 | por definir | ≤ 64 B | open (cierra en M10) |
 | `Light` | `scene` | v1 | `kind: LightKind` (1 B), `color: Color` (12 B), 4 `f32`, `flags: u16` + padding | 36 B medidos (techo 36 B) | open (cierra en M10) |
@@ -54,7 +53,7 @@ el hito que lo cierra.
 | `Frustum` | `render` | v1 | `planes: [Plane; 6]` | 96 B medidos | **congelado (M4)** |
 | `CullStats` | `render` | v1 | 5 `u64` | 40 B medidos | **congelado (M4)** |
 | `RenderList` | `render` | v1 | `scene: u64`, `items: Vec<DrawItem>`, scratch retenido | ≤ 128 B medidos | open (cierra en M10) |
-| `MaterialExtV2` | `material` | v2 | 13 `f32`, `attenuation_color: [f32; 3]`, `uv_offset: [f32; 2]`, `uv_scale: [f32; 2]`, `uv_set: u32` (`@repr(C)`) | 84 B medidos | **contrato abierto (no congelado)** |
+| `MaterialExtV2` | `material` | v2 | 17 campos: 13 `f32` (incl. `attenuation_color: [f32; 3]`, `uv_offset: [f32; 2]`, `uv_scale: [f32; 2]`) + `uv_set: u32` (`@repr(C)`) | 84 B medidos | **contrato abierto (no congelado)**; sustituye a `MaterialExt` v1 (40 B) en Ola 4 |
 | `FrameTarget` | `render` | v2 | `width: u32`, `height: u32`, `format: TargetFormat`, `depth`, `velocity`, `object_id` | 12 B medidos | **contrato abierto (no congelado)** |
 | `LightingV2` | `render` | v2 | `lights: Vec<LightV2>`, `ambient: [f32; 3]`, `sh: [f32; 27]`, `env: u32` | 152 B medidos | **contrato abierto (no congelado)** |
 

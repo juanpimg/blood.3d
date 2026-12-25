@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/material/AGENTS.md](../../pkg/blood3d/material/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 95 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 84 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/material/color.blood`
 
@@ -68,62 +68,6 @@ The packed `0xRRGGBBAA` sRGB value of `c` (alpha is always 255).
 
 The sRGB bytes of `c`, encoded at the boundary.
 
-## `pkg/blood3d/material/ext.blood`
-
-### `pub struct MaterialExt`
-
-Extended PBR parameters that do not fit in `Material` (the layout closes in
-M9, when the renderer starts sampling them). They live in a sidecar so the
-common material stays small.
-
-**Miembros:**
-
-- `attenuation_color`: Volume attenuation tint.
-- `attenuation_distance`: Volume attenuation distance; `0` disables it.
-- `clearcoat`: Clearcoat layer strength.
-- `clearcoat_roughness`: Clearcoat roughness.
-- `ior`: Index of refraction, `1.0` = air.
-- `iridescence`: Thin-film iridescence strength.
-- `thickness`: Volumetric thickness.
-- `transmission`: Transmission factor in `[0, 1]`.
-
-### `pub struct MaterialExtStore`
-
-Sidecar of `MaterialExt` values keyed by `MaterialId`. Slots are indexed by
-the id's index and validate its generation, so a dead material never resolves.
-
-### `pub fn MaterialExtStore.close(mut s: MaterialExtStore) -> u64`
-
-Empties the sidecar and returns how many values were still stored.
-
-### `pub fn MaterialExtStore.get(s: MaterialExtStore, id: MaterialId) -> Option<MaterialExt>`
-
-The value stored for `id`, or `.None` when there is none or the id's
-generation no longer matches.
-
-### `pub fn MaterialExtStore.len(s: MaterialExtStore) -> u64`
-
-Number of stored values.
-
-### `pub fn MaterialExtStore.new() -> MaterialExtStore`
-
-Empty sidecar.
-
-### `pub fn MaterialExtStore.remove(mut s: MaterialExtStore, id: MaterialId) -> Option<MaterialExt>`
-
-Removes and returns the value of `id`.
-
-### `pub fn MaterialExtStore.revision(s: MaterialExtStore) -> u32`
-
-The sidecar's revision: it rises with set and remove.
-
-### `pub fn MaterialExtStore.set(mut s: MaterialExtStore, id: MaterialId, e: MaterialExt) -> Option<MaterialExt>`
-
-Stores `e` for `id` and returns the previous value of *that same* material,
-or `.None` when `id` is `MATERIAL_ID_NONE` or the slot held another
-generation. Reusing a slot therefore never hands the old extension back and
-never keeps it reachable: the first `set` on the new generation drops it.
-
 ## `pkg/blood3d/material/ext_v2.blood`
 
 ### `pub const MATERIAL_V2_VERSION: u32`
@@ -139,9 +83,14 @@ Maximum number of UV sets addressable by `MaterialExtV2.uv_set` (2 UVs).
 
 Versioned PBR extension parameters of contract C2.
 
-This is a pure data contract: `Material` (100 B) and `MaterialExt` stay
-untouched so no v1 layout or test changes. L2 consumes these fields in the
-BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+This is the single PBR extension representation: `Material` (100 B) keeps its
+frozen v1 layout and all extended factors live here. L2/L7 consume these
+fields in the BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+
+Emissive semantics: `KHR_materials_emissive_strength` is baked once into
+`Material.emissive` at import, so importers leave `emissive_strength = 1.0`.
+C2 renderers multiply `Material.emissive` by this field; procedural C2
+materials can use it as an extra HDR multiplier without double scaling.
 
 **Miembros:**
 
@@ -151,7 +100,7 @@ BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
 - `attenuation_distance`: Volumetric attenuation distance in meters; `0` disables attenuation.
 - `clearcoat`: Clearcoat layer strength in `[0, 1]`.
 - `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
-- `emissive_strength`: HDR emissive multiplier; non-negative (`1` = factor from `Material`).
+- `emissive_strength`: HDR emissive multiplier over `Material.emissive`; non-negative (`1` = no extra scaling). glTF `emissive_strength` is baked into `Material.emissive`.
 - `ior`: Index of refraction, in `[1, 3]` (`1.5` for glass-like dielectrics).
 - `normal_scale`: Normal map strength; non-negative (`1` = unmodified normal map).
 - `occlusion_strength`: Ambient occlusion strength in `[0, 1]`.
@@ -507,21 +456,6 @@ Returns `(0, 0, 0)` for `ior <= 1` or non-finite inputs, matching
 ### `pub fn ior_to_f0(ior: f32) -> f32`
 
 Evaluates Schlick dielectric F0 from an index of refraction `ior`.
-
-### `pub fn pbr_ext_from_gltf(p: PhysicalParams) -> MaterialExtV2`
-
-Derives the C2 `MaterialExtV2` sidecar from glTF `MeshPhysicalMaterial`
-parameters.
-
-Fields absent from `PhysicalParams` keep their `MaterialExtV2.default()`
-values: `emissive_strength = 1`, `normal_scale = 1`,
-`occlusion_strength = 1`, identity `uv_transform`, zero anisotropy.
-
-### `pub fn pbr_ext_with_layers(e: MaterialExtV2, anisotropy: f32, anisotropy_rotation: f32, emissive_strength: f32, normal_scale: f32, occlusion_strength: f32) -> MaterialExtV2`
-
-Returns a copy of `e` with the optional L2 layer parameters set
-(`anisotropy`, `anisotropy_rotation`, `emissive_strength`, `normal_scale`,
-`occlusion_strength`), clamped to the ranges of `MaterialExtV2.validate`.
 
 ### `pub fn sheen_weight(p: PhysicalParams, ndv: f32) -> f32`
 

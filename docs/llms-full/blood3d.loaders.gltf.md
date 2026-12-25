@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 143 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 142 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
 
@@ -979,14 +979,12 @@ The complete result of importing one glTF 2.0 document (contract C5).
 - `images`: Still-encoded image bytes from the source (`Gltf.images`).
 - `imported_textures`: Allocated textures with their map slot and sRGB/linear flag.
 - `lights`: Punctual lights in node order.
-- `material_ext`: Extended material sidecar (clearcoat, transmission, IOR, …).
 - `material_ids`: Material ids in glTF material order.
 - `materials`: Imported PBR materials.
 - `morph_targets`: Morph target deltas per primitive in `Gltf.primitives` order.
 - `nodes`: Imported nodes in glTF node-index order.
 - `options`: Options used for this import.
-- `pbr_ext`: Extended PBR parameters in glTF material order.
-- `pbr_ext_v2`: C2 `MaterialExtV2` sidecar in glTF material order, derived from the decoded `KHR_materials_*` and `KHR_texture_transform` factors.
+- `pbr_ext_v2`: Single C2 `MaterialExtV2` sidecar in glTF material order, derived from the decoded `KHR_materials_*` and `KHR_texture_transform` factors. `emissive_strength` stays at `1.0`: the glTF factor is baked once into `Material.emissive` so C2 renderers never double-scale emission.
 - `primitives`: Imported primitives in `Gltf.primitives` order.
 - `scene`: Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
 - `skeletons`: Imported skins in glTF skin order.
@@ -1026,35 +1024,6 @@ One texture allocated in `ImportedScene.textures` for a material map slot.
 - `image`: Index into `ImportedScene.images` / `Gltf.images`.
 - `slot`: Material map slot served by this texture.
 - `srgb`: True when the stored format is sRGB, false for linear data.
-
-### `pub struct PbrExtension`
-
-Extended PBR factors that do not fit in v1 `blood3d.material.Material`
-(C2 `MaterialV2` parameters), stored per imported material.
-
-**Miembros:**
-
-- `anisotropy`: Anisotropy strength.
-- `anisotropy_rotation`: Anisotropy rotation in radians.
-- `attenuation_color`: Volume attenuation colour.
-- `attenuation_distance`: Volume attenuation distance.
-- `clearcoat`: Clearcoat layer strength.
-- `clearcoat_roughness`: Clearcoat roughness.
-- `emissive_strength`: Emissive multiplier.
-- `ior`: Index of refraction.
-- `iridescence`: Iridescence strength.
-- `material`: Material this extension describes.
-- `normal_scale`: Normal map scale.
-- `occlusion_strength`: Occlusion strength.
-- `sheen`: Sheen strength.
-- `sheen_color`: Sheen colour.
-- `sheen_roughness`: Sheen roughness.
-- `specular_factor`: Specular factor.
-- `transmission`: Transmission factor.
-- `uv_offset`: Base-colour UV offset from `KHR_texture_transform`.
-- `uv_rotation`: Base-colour UV rotation from `KHR_texture_transform`.
-- `uv_scale`: Base-colour UV scale from `KHR_texture_transform`.
-- `uv_set`: Base-colour UV set index.
 
 ### `pub fn content_hash_of(bytes: [u8], options: ImportOptions) -> [u8; 32]`
 

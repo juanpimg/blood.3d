@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 214 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 215 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -91,9 +91,14 @@ Devuelve los pares `(nombre, hash)` de todos los assets declarados, en orden.
 Backend de L0 a partir de `film.json` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).
 Acepta también los nombres canónicos con guion de `BackendId.name`.
 
+### `pub fn backend_ordinal(b: blood3d.render.BackendId) -> u32`
+
+Ordinal de `BackendId` para `RenderOptionsV2.backend` (contract C6).
+
 ### `pub fn color_pipeline_for_post(p: PostPreset) -> blood3d.render.ColorPipeline`
 
-Pipeline de color de L1 asociado a `p` (tonemap y exposición deterministas).
+Capa 2 del orden único: `PostPreset` → `ColorPipeline` (tonemap y exposición
+deterministas; sustituye al color neutro de la capa de calidad).
 
 ### `pub fn environment_from_asset_or_preset( project_dir: str, film: FilmSpec, name: str, ) -> Option<blood3d.scene.EnvironmentMap> needs { std.sys.Fs }`
 
@@ -112,7 +117,8 @@ Preset de post-proceso de `film.json` a su nombre estable (`contracts.blood`).
 
 ### `pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings`
 
-Mapea un `PostPreset` sobre `PostSettings` de L1 desde `PostSettings.off()`.
+Capa 2 del orden único: `PostPreset` → `PostSettings` (sustituye al preset
+de post derivado de `quality`; `film.json` y CLI/MCP tienen mayor prioridad).
 
 ### `pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset>`
 
@@ -120,7 +126,9 @@ Preset de calidad de L0 a partir de su nombre en `film.json`.
 
 ### `pub fn quality_to_options(q: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2`
 
-Opciones de render V2 de L0 para `q` (escalera de luces, spp y color).
+Capa 1 del orden único: defaults derivados de `q` (luces, spp y post) desde
+la tabla única `blood3d.render.QualityPreset.*`. Las capas de post/color,
+`film.json` y CLI se aplican después en `resolve_plan_v2`.
 
 ### `pub fn safe_asset_path(project_dir: str, name: str) -> Option<str>`
 
@@ -974,6 +982,18 @@ True cuando el plan usa exactamente el camino v1 (sin post ni color extra).
 ### `pub fn resolve_plan_v2( film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 }`
 
 Resuelve `film.json` v1 + v2 y los argumentos en un `VideoPlanV2` validado.
+
+Orden único de resolución (de menor a mayor prioridad), aplicado aquí una
+sola vez para `quality`, `post`, `color` (incl. `exposure`), `samples_spp`,
+`ssaa`, `backend`:
+1. defaults de `effective.quality` (`quality_to_options` → `QualityPreset.*`),
+2. preset de post/color (`post_preset_to_settings` / `color_pipeline_for_post`),
+3. claves explícitas de `film.json` (ya decodificadas en `v2`; `quality` y
+   `post` gobiernan los defaults de 1 y 2, `samples_spp`/`ssaa` los sustituyen),
+4. overrides de CLI/MCP (`--ssaa` en `args`).
+`plan.options`, `plan.post`, `plan.color`, `plan.settings` y `plan.v2` son
+vistas coherentes del mismo resultado; `v2_effective_config` del backend
+recibe `options.post` ya resuelto y no introduce un segundo mapeo.
 
 ### `pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
 

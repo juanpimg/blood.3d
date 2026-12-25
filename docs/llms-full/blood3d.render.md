@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 173 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 174 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/backend.blood`
 
@@ -825,6 +825,11 @@ each backend maps them to its own work budget.
 ### `pub fn QualityPreset.max_lights(p: QualityPreset) -> u32`
 
 Maximum number of simultaneous lights allowed by `p`.
+
+### `pub fn QualityPreset.post_settings(p: QualityPreset) -> PostSettings`
+
+Single canonical quality-to-post ladder (layer 1 of the v2 config order).
+Explicit post presets or `film.json` overrides replace these settings.
 
 ### `pub fn QualityPreset.resolution_scale(p: QualityPreset) -> u32`
 

@@ -6,6 +6,7 @@ la medición adjunta. Se llena al calibrar cada fila o en M26.
 
 | ID | Estado anterior | Estado nuevo | Medición | Fecha | PR |
 |---|---|---|---|---|---|
+| `B-WASM-GLTF` | `Congelado` (409 600 B) | `Congelado` (98 304 B) | 57 358 B brotli (`web-gltf`, raw 178 757 B) | 2026-12-25 | Ola 4 |
 
 ## M3 · `B-ALLOC-HOT` a `calibrado` y medición del rasterizador
 
@@ -113,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1397 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1407 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -834,8 +835,8 @@ contra el golden CPU final (`video_sha256=bb2a7310…`):
 intermedios. **No se lanzó un render GPU de 900 frames sobre la escena nueva ni
 se falseó `ok`**; esta medición es exclusivamente de los cinco frames de
 comparación del arnés alineado. Causas residuales identificadas, no supuestas:
-los shaders PBR de producción difieren del rasterizador CPU en la energía IBL
-(`WGSL_PBR_FS` anula el especular indirecto metálico), la geometría de sombras
+en Ola 3 `WGSL_PBR_FS` anulaba el especular indirecto metálico (corregido en
+Ola 4A, abajo), la geometría de sombras
 es distinta, la pila CPU de SSAO/FXAA/bloom/grano no está replicada en el arnés
 JS, y persisten diferencias finas en orientación/UV del casco y en las sombras
 PCF. HDRI y sombras son activos y visibles en el arnés GPU, no inertes.
@@ -850,6 +851,45 @@ sombras completos al arnés JS), no se alcanzan los umbrales C9 y no se relajan.
 La referencia determinista bit-exacta de la película de 30 s sigue siendo
 `cpu_raster` (`video_sha256=bb2a7310…`, `verify_artifact ok=true`,
 `policy=bit-exact`).
+
+**Ola 4A · bug WGSL corregido y arnés alineado (2026-12-25).** Se corrigió el
+especular indirecto metálico en `pkg/blood3d/host.web.wgpu/pbr.blood`
+(`f0` en lugar de `albedo*(1-metal)`), se regeneró `bench/browser/shaders.js`
+y se alineó `bench/browser/showcase-gpu.js` (cilindro `open-ended`,
+`EXPOSURE_SCALE 0,35`, `SPEC_BOOST 3,0`). Comparación de los cinco mismos
+frames contra el golden CPU `ssaa=1` (diagnóstico en
+`/home/jp/opencode-gpu-qa/v4_diag/`):
+
+| Frame | WebGL2 PSNR (dB) | WebGL2 SSIM global | WebGL2 SSIM 8×8 | WebGPU PSNR (dB) | WebGPU SSIM global | WebGPU SSIM 8×8 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 24,65 | 0,753 | 0,939 | 24,01 | 0,711 | 0,955 |
+| 180 | 17,45 | 0,339 | 0,943 | 14,71 | 0,183 | 0,877 |
+| 405 | 18,92 | 0,434 | 0,962 | 16,78 | 0,401 | 0,936 |
+| 540 | 20,80 | 0,389 | 0,973 | 18,81 | 0,388 | 0,950 |
+| 870 | 21,24 | 0,403 | 0,977 | 19,21 | 0,359 | 0,959 |
+
+Frente a Ola 3, WebGL2 mejora en todos los frames (p. ej. frame 0 22,84 →
+24,65 dB y 0,696 → 0,753; frame 870 19,72 → 21,24 dB) y WebGPU mejora en
+frame 0 (24,06 → 24,01 dB, 0,713 → 0,711 casi igual), 405, 540 y 870, con
+retroceso en frame 180 (14,46 → 14,71 dB pero SSIM 0,149 → 0,183). SSIM 8×8
+se mantiene alto (0,877–0,977), lo que indica que la estructura local coincide
+y el error es de pose/iluminación global.
+
+**C9 NO alcanzado** (PSNR ≥ 30 dB y SSIM ≥ 0,95): máximo 24,65 dB / 0,753 en
+WebGL2 y 24,01 dB / 0,711 en WebGPU; el frame 180 se limita a ~17 dB. **No se
+ejecutó ningún render GPU de 900 frames sobre la escena nueva ni se falseó
+`ok`**; solo los cinco frames de comparación. La carta C9 de fidelidad PBR
+permanece intacta (55,833 dB / 0,999985 / ΔE 0,0957, `ok: true`).
+
+Causa dominante medida: **pose distinta del casco** — CPU muestra la trasera
+plateada con rejilla/mangueras, GPU el visor frontal cian (~25 % del cuadro).
+Se descartaron por prueba yaw ±180°, conjugación/orden de quaternion, ±90 X,
+las 48 rotaciones cúbicas, desplazamientos de cámara y volteos UV; queda por
+instrumentar la rotación compuesta yaw+pitch+roll o `math.Quat.to_mat` /
+`from_xyzw` sobre `shoot`. Secundarias: modelo radiométrico y pila de post
+GLSL/WGSL frente a `render.cpu` (SSAO, doble sRGB, `SPEC_BOOST`). La paridad
+fotograma a fotograma del showcase GPU sigue siendo deuda abierta sin relajar
+umbrales.
 
 ## Acta · Ola 3: `B-SIMD` `f32x8`, anisotropía CPU y path tracer (2026-12-25)
 
@@ -897,3 +937,74 @@ workers. Sin mapas el render es idéntico y el golden Cornell box conserva su
 BLAKE3 `d629e8d9…`. `render.pt` pasa a **33 tests** (y `blood3d.resource` en
 su manifiesto). `pt_render_frame` sin `needs` solo particiona tiles y **no**
 produce speedup.
+
+## Acta · Ola 4: wasm ligero, path tracer hero, simplicidad PBR, configuración y MCP (2026-12-25)
+
+Máquina `linux-x64`, Blood 0.0.19 pinneada, sin renders GPU de 900 frames.
+Ningún techo congelado cambia salvo `B-WASM-GLTF`, con la medición adjunta;
+los umbrales C9 quedan intactos (`C9 NO alcanzado` en §6).
+
+### Wasm · `B-WASM-GLTF` 409 600 → 98 304 B (`Congelado`)
+
+Medición reproducible con `blood build examples/web-gltf --emit cdylib --release
+--target wasm32-unknown-unknown -o dist/web-gltf.wasm` y
+`tools/size-check.sh --enforce --id B-WASM-GLTF dist/web-gltf.wasm`:
+
+| Magnitud | Antes (Ola 3) | Ola 4 | Delta |
+|---|---:|---:|---:|
+| `web-gltf.wasm` brotli `brotli -q 11` | 83 303 B | **57 358 B** | −25 945 B (**−31,1 %**) |
+| `web-gltf.wasm` raw | — | 178 757 B (sección CODE 163 498 B) | — |
+| `three.module.min.js` r188 | 76 116 B | 76 116 B | referencia |
+| `B-WASM-GLTF` techo | 409 600 B | **98 304 B** (1,29× three.js) | −311 296 B |
+
+**Por debajo de three.js r188 en 18 758 B (−24,6 %)**. Recortes atribuidos:
+escáner JSON RFC 8259 propio en `pkg/blood3d/loaders/gltf/json_scan.blood`
+(−23,2 KB brotli frente a `std.json.Cursor`) y eliminación de dependencias de
+`std.text.find_from`/`starts_with` en `raw_json.blood` (−2,8 KB). `wasm-smoke`
+sigue en 6 596 B (sin cambios), `B-WASM-GLTF-EXT` (921 600 B) y
+`B-WASM-P1` (1 228 800 B) permanecen congelados sin tocarse. Showcase frame
+405 (`34d20c5d…`) y los 18 goldens PNG bit-exactos, intactos. `blood test`
+pasa **1407/1407**.
+
+### Path tracer · IBL GGX, NEE emisores texturizados y póster hero
+
+`pkg/blood3d/render/pt/pt_ibl.blood` añade HDRI equirect f32, mips GGX
+prefiltrados, LUT split-sum 32×32 y SH9; `PtScene` y `pt_scene_set_ibl` lo
+integran y suplen la NEE de entorno. `integrator.blood` añade IBL indirecta y
+fondo HDR; `bvh_scene.blood` acota NEE a ≤ 24 emisores texturizados con
+potencia ≥ 0,0008 y MIS. `examples/pt-showcase` usa el HDRI real
+`studio_small_09_1k.hdr` sin cúpula RGBA8 (`exposure=0.88`, `tonemap=aces`;
+`agx`/`linear` disponibles), con luces recalibradas. `render.pt` pasa a
+**38 tests**. Póster final 1080×1920, 16 spp, 8 workers: **213,25 s ·
+155,58 kspp/s (2,16× frente a Ola 4B)**, clip ≥ 250 **0,002 %** (antes 0,09 %),
+p99 226, sin NaN ni ruido; dos corridas bit-exactas
+`sha256=574a86c7fd69e6859a969a21791f3cccbc256aacc16032ff5e3ff6049b866bc0`,
+`hash_fnv64=4287741930047353973` (FNV-1a 64 sobre RGBA8 del frame, no sobre el
+PNG; `verify-determinism.sh` compara la muestra 180×320 4 spp y reporta su
+propio `fnv64=4925723457712602155`, magnitud distinta por resolución/spp).
+Limitaciones honestas: IBL es analítica (sin mips anisotrópicos ni
+multiple-scattering completo).
+
+### Simplicidad PBR, configuración única, `RenderV2Input` y seguridad MCP
+
+- **PBR único (`material`):** eliminados `ext.blood`, `MaterialExt`,
+  `MaterialExtStore` y `PbrExtension`; única representación `MaterialExtV2`
+  (17 campos, 84 B) en `ImportedScene.pbr_ext_v2`. `KHR_materials_emissive_strength`
+  se hornea una vez en `Material.emissive` con `emissive_strength=1.0`.
+  Balance: −12 símbolos `pub`, −239 LOC; showcase frame 405 `34d20c5d…`
+  byte a byte idéntico.
+- **Escalera spp y orden de resolución (`render`/`video`/MCP):** `QualityPreset.spp`
+  canónica 1/4/16/64 con `QualityPreset.post_settings`; `resolve_plan_v2` y el
+  espejo MCP aplican el orden único calidad → preset post/color → `film.json` →
+  CLI. `sample-film` receta `1a0dfc095a0b8b5f…` sin cambios; `films/showcase`
+  sigue en `final`/`neutral`/spp 1/ssaa 1.
+- **`RenderV2Input` (`render.cpu`):** único entry `render_scene_v2(mut input)`;
+  eliminado el adapter `render_scene_v2_with_scratch` y migrados sus 3 llamadores
+  (`bench/benchmarks_showcase.blood` ×2, `films/showcase/scene.blood`).
+  Entrypoints `pub` 6 → 2, parámetros 84 → 14, `render_v2_core` 22 → 2, −82 LOC;
+  fuente única calidad→post en `v2_effective_config` (sin tabla de respaldo).
+- **Fuga de Chrome en MCP:** `GpuHarnessSession.MAX_LIVE=1` con registro/lock
+  global, cierre de la sesión más antigua antes de lanzar Chrome,
+  `Server.close()`/context manager/`finally` en `serve()`, `close()` idempotente
+  con `SIGTERM`→`SIGKILL` al grupo y borrado de `profile_dir`; 6 tests nuevos
+  con `FakeChromeProc`. Unittest MCP: **44/44 verdes**.

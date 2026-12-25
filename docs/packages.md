@@ -47,6 +47,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | gltf_bench | examples/gltf-bench | app | nativo | loaders.gltf | blood3d.loaders.gltf | — |
 | native_cli | examples/native-cli | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
 | native_viewer | examples/native-viewer | app | nativo | host.native, testing, render.cpu | blood3d.host.native, blood3d.testing, blood3d.render.cpu | — |
+| pt_showcase | examples/pt-showcase | app | nativo | render.pt, video, render.cpu, loaders.gltf | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.render.pt, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.animation, blood3d.video, math | — |
 | scene_render | examples/scene-render | app | nativo | blood3d.*, math, image | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | — |
 | secret_tunnel | films/secret-tunnel | app | nativo + wasm | blood3d.video, render.cpu, scene | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, math | — |
 | showcase | films/showcase | app | nativo + wasm | video, render.cpu, render.post, loaders.gltf | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.animation, math | — |

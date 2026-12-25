@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 523 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 520 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -1773,6 +1773,48 @@ and prefiltered maps.
 Builds an
 L3 `EnvironmentMap`.
 
+### `pub struct RenderV2Csm`
+
+Four-cascade CSM setup and shadow maps of `RenderV2Input.csm`.
+
+**Miembros:**
+
+- `map0`: Shadow map of cascade 0.
+- `map1`: Shadow map of cascade 1.
+- `map2`: Shadow map of cascade 2.
+- `map3`: Shadow map of cascade 3.
+- `setup`: Cascade splits and light direction.
+
+### `pub struct RenderV2Input`
+
+Single input bundle of the deterministic v2 CPU renderer.
+
+All stores are borrowed from the caller. `plan` selects the tiled path,
+`csm` the four-cascade shadow path, `deform` skinning/morph and `sampler`
+the PBR map filter. When `scratch` is `.None`, `render_scene_v2` provisions
+one for `options.ssaa` (so the call can fail with `InvalidTarget`); passing
+a caller-owned scratch keeps the frame at zero heap allocations.
+
+**Miembros:**
+
+- `camera`: Camera matrices.
+- `csm`: Optional four-cascade CSM configuration.
+- `deform`: Vertex deformation (`V2Deform.none()` when rigid).
+- `env`: Optional IBL environment view.
+- `fb`: RGBA8 output framebuffer.
+- `geometries`: Geometry store.
+- `lighting`: Lights and ambient term.
+- `list`: Canonical render list.
+- `materials`: Material store.
+- `options`: Quality, backend, SSAA, post and color options.
+- `plan`: Optional tiled parallel plan.
+- `sampler`: PBR map sampler (`SamplerState.linear()` by default).
+- `scene`: Scene graph.
+- `scratch`: Optional caller-owned scratch for zero-allocation frames.
+- `shadow_map`: Optional single-map shadow view.
+- `stats0`: Starting frame statistics.
+- `textures`: Texture store.
+
 ### `pub struct RenderV2Scratch`
 
 Caller-owned
@@ -1851,40 +1893,12 @@ one geometry.
 Resolves the six
 their byte planes...
 
-### `pub fn render_scene_v2( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: ShadowMap, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 fails { blood3d.render.RenderError }`
+### `pub fn render_scene_v2(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 fails { blood3d.render.RenderError }`
 
-Convenience entry
-allocates scratch...
+Renders one deterministic v2 frame described by `input` into `input.fb`.
 
-### `pub fn render_scene_v2_csm( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, csm_setup: CsmSetup, map0: view ShadowMap, map1: view ShadowMap, map2: view ShadowMap, map3: view ShadowMap, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2`
-
-Zero-allocation v2
-4-cascade CSM shadows.
-
-### `pub fn render_scene_v2_deformed( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, deform: view V2Deform, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2`
-
-Zero-allocation v2
-skinning and morph
-inputs.
-
-### `pub fn render_scene_v2_with_sampler( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2, sampler: SamplerState) -> blood3d.render.FrameStatsV2`
-
-Zero-allocation v2 entry with an explicit texture `sampler`: use
-`SamplerState.aniso(4)` to enable deterministic anisotropic filtering of
-all six PBR map slots, or `SamplerState.linear()` for the default bilinear
-path (bit-identical to `render_scene_v2_with_scratch`).
-
-### `pub fn render_scene_v2_with_scratch( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2`
-
-Renders `list`
-scratch and zero
-allocations.
-
-### `pub fn render_tiles_v2( mut fb: Framebuffer, move plan: blood3d.core.ParallelPlan, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view EnvironmentMapView>, shadow_map: Option<view ShadowMap>, mut scratch: RenderV2Scratch, stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2`
-
-Tiled v2 path over
-`ParallelPlan`,
-thread.
+Fails with `RenderError.InvalidTarget` when provisioning scratch for an
+invalid `options.ssaa` or an oversized scaled target.
 
 ### `pub fn tile_range_for(total: u64, workers: u32, chunk: u64, slot: u64) -> Option<TileRange>`
 
@@ -1893,8 +1907,9 @@ of a...
 
 ### `pub fn v2_effective_config(o: blood3d.render.RenderOptionsV2) -> (u32, blood3d.render.PostSettings)`
 
-Effective light
-settings of `o`.
+Effective light cap and post settings of `o`: the single quality-to-post
+ladder is `blood3d.render.QualityPreset.post_settings`, overridden by an
+explicit `o.post`.
 
 ## `pkg/blood3d/render/cpu/shade.blood`
 

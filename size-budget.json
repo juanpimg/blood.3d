@@ -30,7 +30,7 @@
       "artifact": "dist/web-gltf.wasm",
       "compression": "brotli",
       "quality": 11,
-      "ceiling_bytes": 409600,
+      "ceiling_bytes": 98304,
       "state": "frozen"
     },
     {

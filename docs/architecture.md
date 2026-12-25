@@ -94,7 +94,7 @@ público.
 | `SkinStore` | `scene` | `Scene` | `SkeletonId`: joints (`NodeId`), inverse bind, revisión |
 | `MorphStore` | `scene` | `Scene` | `MorphId`: targets y pesos |
 | `InstanceStore` | `scene` | `Scene` | `InstanceId`: matrices y colores por instancia |
-| `MaterialExtStore` | `material` | `Scene` | IOR, coat, transmisión y demás parámetros extendidos |
+| `MaterialExtV2` | `material` | `Scene` / `ImportedScene.pbr_ext_v2` | única representación de parámetros PBR extendidos (IOR, coat, transmisión…) |
 | `LightShadowStore` | `scene` | `Scene` | atlas, bias, radio y normal bias por luz |
 | `UserDataStore` | `scene` | `Scene` | datos tipados por nodo (`userData` equivalente) |
 
