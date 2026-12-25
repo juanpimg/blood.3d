@@ -35,10 +35,18 @@ pub struct SamplerState {
     pub mip_filter: bool = false
 /// The level...
     pub lod: f32 = 0.0
+/// Cap on anisotropic filter taps, in `1..=MAX_ANISO_TAPS`; `1` is bilinear.
+    pub max_aniso: u32 = 1u32
 }
 
 /// The default...
 pub fn SamplerState.linear() -> SamplerState { SamplerState {} }
+
+/// Linear sampler with an anisotropic tap cap clamped to `1..=MAX_ANISO_TAPS`.
+pub fn SamplerState.aniso(cap: u32) -> SamplerState {
+    let n = if cap < 1u32 { 1u32 } else if cap > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else { cap }
+    SamplerState { max_aniso: n, ..SamplerState.linear() }
+}
 
 /// Nearest sampling...
 pub fn SamplerState.nearest() -> SamplerState {
@@ -49,6 +57,7 @@ pub fn SamplerState.nearest() -> SamplerState {
         min_filter: FilterMode.Nearest
         mip_filter: false
         lod: 0.0f32
+        max_aniso: 1u32
     }
 }
 

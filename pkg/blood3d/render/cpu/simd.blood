@@ -94,37 +94,37 @@ pub fn transform_soa3_simd(
     xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64,
     mut ox: [f32], mut oy: [f32], mut oz: [f32],
 ) {
-    let c0 = std.simd.f32x4.splat(m[0u64])
-    let c1 = std.simd.f32x4.splat(m[1u64])
-    let c2 = std.simd.f32x4.splat(m[2u64])
-    let c4 = std.simd.f32x4.splat(m[4u64])
-    let c5 = std.simd.f32x4.splat(m[5u64])
-    let c6 = std.simd.f32x4.splat(m[6u64])
-    let c8 = std.simd.f32x4.splat(m[8u64])
-    let c9 = std.simd.f32x4.splat(m[9u64])
-    let c10 = std.simd.f32x4.splat(m[10u64])
-    let t12 = std.simd.f32x4.splat(m[12u64])
-    let t13 = std.simd.f32x4.splat(m[13u64])
-    let t14 = std.simd.f32x4.splat(m[14u64])
+    let c0 = std.simd.f32x8.splat(m[0u64])
+    let c1 = std.simd.f32x8.splat(m[1u64])
+    let c2 = std.simd.f32x8.splat(m[2u64])
+    let c4 = std.simd.f32x8.splat(m[4u64])
+    let c5 = std.simd.f32x8.splat(m[5u64])
+    let c6 = std.simd.f32x8.splat(m[6u64])
+    let c8 = std.simd.f32x8.splat(m[8u64])
+    let c9 = std.simd.f32x8.splat(m[9u64])
+    let c10 = std.simd.f32x8.splat(m[10u64])
+    let t12 = std.simd.f32x8.splat(m[12u64])
+    let t13 = std.simd.f32x8.splat(m[13u64])
+    let t14 = std.simd.f32x8.splat(m[14u64])
     let i = 0u64
-    let lanes = count - (count & 3u64)
+    let lanes = count - (count & 7u64)
     while i < lanes {
-        let vx = std.simd.f32x4.load_slice(xs, i)
-        let vy = std.simd.f32x4.load_slice(ys, i)
-        let vz = std.simd.f32x4.load_slice(zs, i)
-        let rx = std.simd.f32x4.add(
-            std.simd.f32x4.add(std.simd.f32x4.mul(c0, vx), std.simd.f32x4.mul(c4, vy)),
-            std.simd.f32x4.add(std.simd.f32x4.mul(c8, vz), t12))
-        let ry = std.simd.f32x4.add(
-            std.simd.f32x4.add(std.simd.f32x4.mul(c1, vx), std.simd.f32x4.mul(c5, vy)),
-            std.simd.f32x4.add(std.simd.f32x4.mul(c9, vz), t13))
-        let rz = std.simd.f32x4.add(
-            std.simd.f32x4.add(std.simd.f32x4.mul(c2, vx), std.simd.f32x4.mul(c6, vy)),
-            std.simd.f32x4.add(std.simd.f32x4.mul(c10, vz), t14))
-        std.simd.f32x4.store_slice(rx, mut ox, i)
-        std.simd.f32x4.store_slice(ry, mut oy, i)
-        std.simd.f32x4.store_slice(rz, mut oz, i)
-        i += 4u64
+        let vx = std.simd.f32x8.load_slice(xs, i)
+        let vy = std.simd.f32x8.load_slice(ys, i)
+        let vz = std.simd.f32x8.load_slice(zs, i)
+        let rx = std.simd.f32x8.add(
+            std.simd.f32x8.add(std.simd.f32x8.mul(c0, vx), std.simd.f32x8.mul(c4, vy)),
+            std.simd.f32x8.add(std.simd.f32x8.mul(c8, vz), t12))
+        let ry = std.simd.f32x8.add(
+            std.simd.f32x8.add(std.simd.f32x8.mul(c1, vx), std.simd.f32x8.mul(c5, vy)),
+            std.simd.f32x8.add(std.simd.f32x8.mul(c9, vz), t13))
+        let rz = std.simd.f32x8.add(
+            std.simd.f32x8.add(std.simd.f32x8.mul(c2, vx), std.simd.f32x8.mul(c6, vy)),
+            std.simd.f32x8.add(std.simd.f32x8.mul(c10, vz), t14))
+        std.simd.f32x8.store_slice(rx, mut ox, i)
+        std.simd.f32x8.store_slice(ry, mut oy, i)
+        std.simd.f32x8.store_slice(rz, mut oz, i)
+        i += 8u64
     }
     let rem = 0u64
     while rem < count - lanes {

@@ -363,7 +363,7 @@ test "texture: mip sampling matches a direct level_texel reference" {
 }
 
 test "texture: the published sampler layout stays small" {
-    assert std.mem.size_of<SamplerState>() == 12u64
+    assert std.mem.size_of<SamplerState>() == 16u64
     assert std.mem.size_of<WrapMode>() == 1u64
     assert std.mem.size_of<FilterMode>() == 1u64
 }
@@ -400,7 +400,7 @@ test "l10-tex: texture_srgb flag overrides decoding without changing frozen layo
     let d1 = blood3d.resource.TextureDesc { width: 1u32, height: 1u32, mip_levels: 1u32, ..d }
     let view1 = TextureSampleDesc { desc: d1, texture_srgb: true, max_aniso: MAX_ANISO_TAPS }
     assert close4(sample_ex(gray, view1, SamplerState.nearest(), 0.5f32, 0.5f32), [srgb_decode_u8(128u8), srgb_decode_u8(128u8), srgb_decode_u8(128u8), 1.0f32], 1e-6f32)
-    assert std.mem.size_of<SamplerState>() == 12u64
+    assert std.mem.size_of<SamplerState>() == 16u64
     assert std.mem.size_of<TextureSampleDesc>() == 32u64
 }
 

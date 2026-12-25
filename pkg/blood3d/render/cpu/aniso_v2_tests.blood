@@ -1,0 +1,229 @@
+namespace blood3d.render.cpu
+
+/// 64x64 checkerboard of 4x4-texel cells in the red channel.
+priv fn checker_bytes(w: u32, h: u32, cell: u32) -> Vec<u8> {
+    let bytes = Vec.filled(w.to_u64() * h.to_u64() * 4u64, 255u8)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let at = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            let on = ((x / cell) + (y / cell)) % 2u32 == 0u32
+            bytes[at] = if on { 255u8 } else { 0u8 }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    bytes
+}
+
+/// Description for a single-level texture, to isolate the spatial filter.
+priv fn checker_desc(w: u32, h: u32) -> blood3d.resource.TextureDesc {
+    blood3d.resource.TextureDesc {
+        width: w
+        height: h
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+}
+
+/// Analytic box-filter reference along the major axis of a footprint:
+/// 32 evenly spaced bilinear samples spanning `du` (UV change per pixel).
+priv fn box_reference(bytes: [u8], desc: blood3d.resource.TextureDesc,
+                      u: f32, v: f32, du: [f32; 2]) -> f32 {
+    let s = SamplerState.linear()
+    let acc = 0.0f32
+    let n = 32u32
+    let k = 0u32
+    while k < n {
+        let f = ((k.to_f32() + 0.5f32) / n.to_f32()) - 0.5f32
+        let px = sample_bytes(bytes, desc, s, u + f * du[0u64], v + f * du[1u64])
+        acc += px[0u64]
+        k += 1u32
+    }
+    acc / n.to_f32()
+}
+
+test "aniso-v2: oblique checkerboard through sample_pbr_maps_deriv lowers error" {
+    let desc = checker_desc(64u32, 64u32)
+    let px = checker_bytes(64u32, 64u32, 4u32)
+    let base = MapTex { present: true, desc, sampler: SamplerState.aniso(4u32), srgb: false }
+    let maps = PbrMaps { base_color: base, ..PbrMaps.none() }
+    let bytes = PbrMapBytes { base_color: px.view_of(), ..PbrMapBytes.empty() }
+    let ext = blood3d.material.MaterialExtV2.default()
+    // Grazing footprint: 8 texels along v, 1 texel along u.
+    let du = [0.0f32, 8.0f32 / 64.0f32]
+    let dv = [1.0f32 / 64.0f32, 0.0f32]
+    let aniso_err = 0.0f64
+    let bilinear_err = 0.0f64
+    let n = 24u32
+    let k = 0u32
+    while k < n {
+        let u = 0.11f32 + (k % 6u32).to_f32() * 0.031f32
+        let v = 0.13f32 + (k / 6u32).to_f32() * 0.027f32
+        let ref = box_reference(px.view_of(), desc, u, v, du).to_f64()
+        let a = sample_pbr_maps_deriv(maps, bytes, ext, [u, v], [0.0f32; 2],
+            0.0f32, du, dv).base_color[0u64].to_f64()
+        let b = sample_pbr_maps(maps, bytes, ext, [u, v], [0.0f32; 2],
+            0.0f32).base_color[0u64].to_f64()
+        let ea = a - ref
+        let eb = b - ref
+        aniso_err += ea * ea
+        bilinear_err += eb * eb
+        k += 1u32
+    }
+    assert aniso_err < bilinear_err * 0.5f64
+}
+
+test "aniso-v2: cap=1 deriv path is byte-identical to sample_pbr_maps on all slots" {
+    let desc = checker_desc(64u32, 64u32)
+    let px = checker_bytes(64u32, 64u32, 4u32)
+    let st = SamplerState.linear()
+    let maps = PbrMaps {
+        base_color: MapTex { present: true, desc, sampler: st, srgb: true }
+        normal: MapTex { present: true, desc, sampler: st, srgb: false }
+        orm: MapTex { present: true, desc, sampler: st, srgb: false }
+        emissive: MapTex { present: true, desc, sampler: st, srgb: true }
+        occlusion: MapTex { present: true, desc, sampler: st, srgb: false }
+        alpha: MapTex { present: true, desc, sampler: st, srgb: false }
+    }
+    let bytes = PbrMapBytes {
+        base_color: px.view_of(), normal: px.view_of(), orm: px.view_of(),
+        emissive: px.view_of(), occlusion: px.view_of(), alpha: px.view_of()
+    }
+    let ext = blood3d.material.MaterialExtV2.default()
+    let du = [0.01f32, 0.125f32]
+    let dv = [0.015625f32, -0.02f32]
+    let a = sample_pbr_maps(maps, bytes, ext, [0.37f32, 0.61f32], [0.2f32, 0.3f32], 0.0f32)
+    let b = sample_pbr_maps_deriv(maps, bytes, ext, [0.37f32, 0.61f32], [0.2f32, 0.3f32], 0.0f32, du, dv)
+    assert a.base_color == b.base_color
+    assert a.normal_tex == b.normal_tex
+    assert a.orm == b.orm
+    assert a.emissive == b.emissive
+    assert a.ao.to_bits() == b.ao.to_bits()
+    assert a.alpha.to_bits() == b.alpha.to_bits()
+    assert a.present_flags == b.present_flags
+}
+
+/// Deterministic oblique checkerboard scene for the v2 integration tests.
+priv struct AnisoScene {
+    fb: Framebuffer
+    list: blood3d.render.RenderList
+    scene: blood3d.scene.Scene
+    geometries: blood3d.geometry.GeometryStore
+    materials: blood3d.material.MaterialStore
+    textures: blood3d.resource.ResourceStore
+    camera: SceneCamera
+    lighting: blood3d.render.LightingV2
+    scratch: RenderV2Scratch
+    options: blood3d.render.RenderOptionsV2
+}
+
+priv fn aniso_scene(w: u32, h: u32, ssaa: u32) -> Option<AnisoScene> {
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let node = blood3d.scene.Scene.add_mesh(mut scene, root, "oblique", blood3d.scene.NodeDesc {}) ?? return .None
+    let t = blood3d.scene.Trs {
+        rotation: math.Quat.from_rotation_x(1.32f32)
+        ..blood3d.scene.TRS_IDENTITY
+    }
+    let _ = blood3d.scene.Scene.set_local(mut scene, node, t)
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let g = blood3d.geometry.GeometryStore.insert(mut geometries, blood3d.geometry.plane(3.0f32, 3.0f32, 1u32, 1u32))
+    let textures = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+    let desc = checker_desc(64u32, 64u32)
+    let tid = blood3d.resource.ResourceStore.create_texture(mut textures, desc)?
+    let _ = blood3d.resource.ResourceStore.write_texture(mut textures, tid, 0u64, checker_bytes(64u32, 64u32, 4u32).view_of())
+    let materials = blood3d.material.MaterialStore.new()
+    let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(), blood3d.material.MapSlot.BaseColor, tid)
+    let mat = blood3d.material.Material { maps, cull: blood3d.material.Cull.None, ..blood3d.material.Material {} }
+    let m = blood3d.material.MaterialStore.insert(mut materials, mat)
+    let draws = SceneDraws.new()
+    let _ = draws.bind(node, g, m)
+    let camera = SceneCamera.perspective(1.0f32, w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geometries, materials, camera, ListOptions {})
+    let lighting = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lighting,
+        blood3d.render.LightV2.directional([0.0f32, 0.2f32, -1.0f32], [1.0f32, 1.0f32, 1.0f32], 2.0f32))
+    lighting.ambient = [0.15f32, 0.15f32, 0.15f32]
+    let fb = Framebuffer.new(w, h) ?? return .None
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let scratch = RenderV2Scratch.new_ssaa(target, ssaa) ?? return .None
+    let opts = blood3d.render.RenderOptionsV2 {
+        ssaa
+        quality: blood3d.render.QualityPreset.Draft
+        ..blood3d.render.RenderOptionsV2.new()
+    }
+    .Some(AnisoScene { fb, list, scene, geometries, materials, textures, camera, lighting, scratch, options: opts })
+}
+
+/// `@budget` wrapper around the sampler-selectable v2 entry point.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn aniso_render_no_alloc(
+    mut f: AnisoScene,
+    sampler: SamplerState,
+) -> blood3d.render.FrameStatsV2 {
+    render_scene_v2_with_sampler(mut f.fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, f.options, .None, .None,
+        mut f.scratch, blood3d.render.FrameStatsV2.new(), sampler)
+}
+
+test "aniso-v2: oblique v2 plane improves PSNR over bilinear and is deterministic" {
+    let w = 96u32
+    let h = 64u32
+    let fref = aniso_scene(w, h, 4u32) ?? return
+    let _ = aniso_render_no_alloc(mut fref, SamplerState.aniso(4u32))
+    let fiso = aniso_scene(w, h, 1u32) ?? return
+    let _ = aniso_render_no_alloc(mut fiso, SamplerState.linear())
+    let faniso = aniso_scene(w, h, 1u32) ?? return
+    let _ = aniso_render_no_alloc(mut faniso, SamplerState.aniso(4u32))
+    let fagain = aniso_scene(w, h, 1u32) ?? return
+    let _ = aniso_render_no_alloc(mut fagain, SamplerState.aniso(4u32))
+    assert faniso.fb.pixels() == fagain.fb.pixels()
+    // RMSE over the central region where the oblique quad is visible.
+    let iso_err = 0.0f64
+    let aniso_err = 0.0f64
+    let n = 0u64
+    let y = 16u64
+    while y < 48u64 {
+        let x = 8u64
+        while x < 88u64 {
+            let at = (y * w.to_u64() + x) * 4u64
+            let r = fref.fb.pixels()[at].to_f64()
+            let ei = fiso.fb.pixels()[at].to_f64() - r
+            let ea = faniso.fb.pixels()[at].to_f64() - r
+            iso_err += ei * ei
+            aniso_err += ea * ea
+            n += 1u64
+            x += 1u64
+        }
+        y += 1u64
+    }
+    assert n > 0u64
+    assert aniso_err < iso_err * 0.85f64
+}
+
+test "aniso-v2: default v2 entry stays byte-identical to max_aniso=1" {
+    let w = 64u32
+    let h = 48u32
+    let a = aniso_scene(w, h, 1u32) ?? return
+    let opts = a.options
+    let _ = render_scene_v2_with_scratch(mut a.fb, a.list, a.scene, a.geometries, a.materials,
+        a.textures, a.camera, a.lighting, opts, .None, .None, mut a.scratch,
+        blood3d.render.FrameStatsV2.new())
+    let b = aniso_scene(w, h, 1u32) ?? return
+    let _ = aniso_render_no_alloc(mut b, SamplerState.linear())
+    assert a.fb.pixels() == b.fb.pixels()
+}

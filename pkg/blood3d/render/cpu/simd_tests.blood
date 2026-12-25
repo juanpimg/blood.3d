@@ -77,3 +77,38 @@ test "SIMD: SoA3 vector loads/stores match the scalar path bitwise" {
     transform_soa3_simd(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut bx, mut by, mut bz)
     assert ax == bx && ay == by && az == bz
 }
+
+test "SIMD: eight-wide SoA3 path is bitwise exact across lane and tail boundaries" {
+    let n = 103u64
+    let xs: Vec<f32> = Vec.with_capacity(n)
+    let ys: Vec<f32> = Vec.with_capacity(n)
+    let zs: Vec<f32> = Vec.with_capacity(n)
+    let ax: Vec<f32> = Vec.with_capacity(n)
+    let ay: Vec<f32> = Vec.with_capacity(n)
+    let az: Vec<f32> = Vec.with_capacity(n)
+    let bx: Vec<f32> = Vec.with_capacity(n)
+    let by: Vec<f32> = Vec.with_capacity(n)
+    let bz: Vec<f32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        xs.push(i.to_f32() * 0.031f32 - 1.5f32)
+        ys.push(i.to_f32() * 0.017f32)
+        zs.push(0.75f32 - i.to_f32() * 0.009f32)
+        ax.push(0.0f32); ay.push(0.0f32); az.push(0.0f32)
+        bx.push(0.0f32); by.push(0.0f32); bz.push(0.0f32)
+        i += 1u64
+    }
+    let m = [1.0f32, 0.0f32, 0.0f32, 0.0f32,
+             0.0f32, 1.0f32, 0.0f32, 0.0f32,
+             0.0f32, 0.0f32, 1.0f32, 0.0f32,
+             0.5f32, -0.25f32, 0.75f32, 1.0f32]
+    transform_soa3_scalar(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut ax, mut ay, mut az)
+    transform_soa3_simd(xs.view_of(), ys.view_of(), zs.view_of(), m, n, mut bx, mut by, mut bz)
+    let i = 0u64
+    while i < n {
+        assert ax[i].to_bits() == bx[i].to_bits()
+        assert ay[i].to_bits() == by[i].to_bits()
+        assert az[i].to_bits() == bz[i].to_bits()
+        i += 1u64
+    }
+}

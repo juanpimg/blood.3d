@@ -178,6 +178,22 @@ pub fn sample_rgba8(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: Sa
     sample_bytes(bytes, d, sampler, uv[0], uv[1])
 }
 
+/// Samples one RGBA8 plane with screen-space UV derivatives. With
+/// `sampler.max_aniso == 1` it delegates to `sample_rgba8` and is bit-identical;
+/// above 1 it resolves an anisotropic footprint along the major UV axis.
+pub fn sample_rgba8_deriv(bytes: [u8], desc: blood3d.resource.TextureDesc, sampler: SamplerState,
+                          uv: [f32; 2], srgb: bool, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    let cap = sampler.max_aniso
+    if cap <= 1u32 { return sample_rgba8(bytes, desc, sampler, uv, srgb) }
+    let format = if srgb {
+        blood3d.resource.TextureFormat.Rgba8UnormSrgb
+    } else {
+        blood3d.resource.TextureFormat.Rgba8Unorm
+    }
+    let d = blood3d.resource.TextureDesc { format, ..desc }
+    sample_aniso_bytes_capped(bytes, d, sampler, uv[0], uv[1], du, dv, cap)
+}
+
 /// Deterministic...
 pub fn lod_from_derivatives(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> f32 {
     let max_dim = if desc.width > desc.height { desc.width.to_f32() } else { desc.height.to_f32() }
@@ -245,35 +261,44 @@ pub fn ao_strength(ao_sample: f32, strength: f32) -> f32 {
 
 /// Samples all bound...
 pub fn sample_pbr_maps(maps: PbrMaps, bytes: PbrMapBytes, ext: blood3d.material.MaterialExtV2, uv0: [f32; 2], uv1: [f32; 2], lod: f32) -> PbrTexSample {
+    sample_pbr_maps_deriv(maps, bytes, ext, uv0, uv1, lod, [0.0f32; 2], [0.0f32; 2])
+}
+
+/// Samples all bound PBR maps with per-pixel UV derivatives (`du` is the UV
+/// change along screen X, `dv` along screen Y). Each slot uses its own
+/// `sampler.max_aniso` cap; `1` reproduces `sample_pbr_maps` bit for bit.
+pub fn sample_pbr_maps_deriv(maps: PbrMaps, bytes: PbrMapBytes, ext: blood3d.material.MaterialExtV2,
+                             uv0: [f32; 2], uv1: [f32; 2], lod: f32,
+                             du: [f32; 2], dv: [f32; 2]) -> PbrTexSample {
     let out = PbrTexSample.neutral()
     let uv = select_uv(uv0, uv1, ext)
     let state0 = sampler_with_lod(maps.base_color.sampler, lod)
     if maps.base_color.present {
-        out.base_color = sample_rgba8(bytes.base_color, maps.base_color.desc, state0, uv, maps.base_color.srgb)
+        out.base_color = sample_rgba8_deriv(bytes.base_color, maps.base_color.desc, state0, uv, maps.base_color.srgb, du, dv)
     }
     if maps.normal.present {
         let st = sampler_with_lod(maps.normal.sampler, lod)
-        let raw = sample_rgba8(bytes.normal, maps.normal.desc, st, uv, false)
+        let raw = sample_rgba8_deriv(bytes.normal, maps.normal.desc, st, uv, false, du, dv)
         out.normal_tex = scale3(decode_normal_rgba8(raw), ext.normal_scale)
     }
     if maps.orm.present {
         let st = sampler_with_lod(maps.orm.sampler, lod)
-        let raw = sample_rgba8(bytes.orm, maps.orm.desc, st, uv, false)
+        let raw = sample_rgba8_deriv(bytes.orm, maps.orm.desc, st, uv, false, du, dv)
         out.orm = [raw[0], raw[1], raw[2]]
     }
     if maps.emissive.present {
         let st = sampler_with_lod(maps.emissive.sampler, lod)
-        let raw = sample_rgba8(bytes.emissive, maps.emissive.desc, st, uv, maps.emissive.srgb)
+        let raw = sample_rgba8_deriv(bytes.emissive, maps.emissive.desc, st, uv, maps.emissive.srgb, du, dv)
         out.emissive = [raw[0], raw[1], raw[2]]
     }
     if maps.occlusion.present {
         let st = sampler_with_lod(maps.occlusion.sampler, lod)
-        let raw = sample_rgba8(bytes.occlusion, maps.occlusion.desc, st, uv, false)
+        let raw = sample_rgba8_deriv(bytes.occlusion, maps.occlusion.desc, st, uv, false, du, dv)
         out.ao = ao_strength(raw[0], ext.occlusion_strength)
     }
     if maps.alpha.present {
         let st = sampler_with_lod(maps.alpha.sampler, lod)
-        let raw = sample_rgba8(bytes.alpha, maps.alpha.desc, st, uv, false)
+        let raw = sample_rgba8_deriv(bytes.alpha, maps.alpha.desc, st, uv, false, du, dv)
         out.alpha = raw[3]
     }
     if maps.base_color.present { out.present_flags |= MAP_FLAG_BASE_COLOR }

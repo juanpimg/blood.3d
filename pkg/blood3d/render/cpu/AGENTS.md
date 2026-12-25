@@ -163,3 +163,27 @@ Es un pase de post-sombreado explícito porque el `Framebuffer` ya almacena colo
 RGBA8 sRGB: multiplicar el factor de visibilidad en el shading exigiría
 tocar `shading.blood`/`draw.blood`. El coste se mide con `@budget` (0 allocs,
 0 copies) y cronómetro en `shadow_integration_tests.blood`.
+
+## Filtrado anisotrópico del shading v2
+
+`SamplerState.max_aniso` (`1..=MAX_ANISO_TAPS`, default `1`) y
+`SamplerState.aniso(cap)` son el único knob; `render_scene_v2_with_sampler` lo
+expone sin asignaciones. Los entry points existentes usan `max_aniso = 1`, así
+que los goldens y el default siguen **byte a byte idénticos**. Con `max_aniso > 1`,
+`v2_shade_piece` deriva analíticamente `du`/`dv` de los barycéntricos
+perspectivo-correctos (gradientes f64 precalculados por triángulo) y llama a
+`sample_pbr_maps_deriv` → `sample_rgba8_deriv` → `sample_aniso_bytes_capped`
+(tap triangular determinista, 0 allocs); con `1` delega a `sample_rgba8` sin
+coste extra. Medido: MSE 5,22× menor en cuadros oblicuos 8:1; +5,75 dB frente
+a SSAA=4 en plano oblicuo v2; showcase frame 180 `aniso(4)` = +3,5 % de pared y
+PSNR 48,06 dB vs `aniso(1)` (49,34 dB en suelo). `SamplerState`: 12 → 16 B.
+
+## `B-SIMD` (transformación SoA→SoA)
+
+El escalar ya se autovectoriza con LLVM `-O3` a YMM de 8 lanes. `f32x4` daba
+≈830–856 ‰ porque `std.simd.f32x4.{mul,add}` son helpers `inlinehint` con
+`sret` a `alloca` (18 llamadas + unpack escalar por cada 4 vértices).
+`transform_soa3_simd` usa `std.simd.f32x8` (8 lanes, `store_slice`, sin FMA):
+mediana 1 017 ‰ (rango 711–1 112 ‰ bajo 8 workers de `render_farm`), frente a
+856 ‰ antes. No se hard-gatea `check-budgets.sh` por el ruido en CI compartida;
+la igualdad bit a bit con el escalar está fijada en `simd_tests.blood`.
