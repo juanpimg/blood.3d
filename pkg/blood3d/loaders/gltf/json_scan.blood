@@ -1,0 +1,313 @@
+namespace blood3d.loaders.gltf
+
+// Strict, non-generic RFC 8259 scanner for the glTF JSON chunk.
+//
+// `std.json.Cursor` methods carry exception/unwind paths and get replicated at
+// every call site of the document decoder. This scanner keeps all validation
+// and decoding in `@inline(never)` helpers that return `Option`, so neither
+// unwind tables nor `std.json` deserialize monomorphisations bloat the wasm.
+
+/// Byte cursor over the JSON document; `p` is the next unread byte.
+@derive(Copy)
+struct Jc {
+    /// Complete JSON document bytes.
+    b: [u8]
+    /// Offset into `b`.
+    p: u64
+}
+
+/// Skips RFC 8259 whitespace (space, tab, LF, CR).
+@inline(never)
+fn jc_ws(c: Jc) -> Jc {
+    let p = c.p
+    while p < c.b.len() {
+        let x = c.b[p]
+        if x != 0x20u8 && x != 0x09u8 && x != 0x0Au8 && x != 0x0Du8 {
+            return Jc { b: c.b, p }
+        }
+        p += 1u64
+    }
+    Jc { b: c.b, p }
+}
+
+/// Returns the byte at the cursor, or `.None` at end of input.
+@inline(never)
+fn jc_peek(c: Jc) -> Option<u8> {
+    if c.p >= c.b.len() { return .None }
+    .Some(c.b[c.p])
+}
+
+/// Parses 4 ASCII hex digits into a code unit.
+@inline(never)
+fn jc_hex4(c: Jc) -> Option<u32> {
+    if c.p + 4u64 > c.b.len() { return .None }
+    let v = 0u32
+    let i = 0u64
+    while i < 4u64 {
+        let x = c.b[c.p + i]
+        let d = if x >= 0x30u8 && x <= 0x39u8 { (x - 0x30u8).to_u32() }
+                else if x >= 0x61u8 && x <= 0x66u8 { (x - 0x61u8).to_u32() + 10u32 }
+                else if x >= 0x41u8 && x <= 0x46u8 { (x - 0x41u8).to_u32() + 10u32 }
+                else { return .None }
+        v = v * 16u32 + d
+        i += 1u64
+    }
+    .Some(v)
+}
+
+/// Appends one Unicode scalar value encoded as UTF-8.
+@inline(never)
+fn jc_push_utf8(move out: Vec<u8>, cp: u32) -> Option<Vec<u8>> {
+    if cp <= 0x7Fu32 {
+        out.push(cp.to_u8())
+    } else if cp <= 0x7FFu32 {
+        out.push((0xC0u32 | (cp >> 6u32)).to_u8())
+        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else if cp <= 0xFFFFu32 {
+        out.push((0xE0u32 | (cp >> 12u32)).to_u8())
+        out.push((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else if cp <= 0x10FFFFu32 {
+        out.push((0xF0u32 | (cp >> 18u32)).to_u8())
+        out.push((0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8())
+        out.push((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else {
+        return .None
+    }
+    .Some(out)
+}
+
+/// Decodes one strict JSON string starting at `"`, unescaping and validating UTF-8.
+@inline(never)
+fn jc_string(c: Jc) -> Option<(str, Jc)> {
+    if jc_peek(c) != .Some(0x22u8) { return .None }
+    let start = c.p + 1u64
+    let p = start
+    let out: Vec<u8> = Vec.new()
+    let escaped = false
+    loop {
+        if p >= c.b.len() { return .None }
+        let x = c.b[p]
+        if x == 0x22u8 {
+            if !escaped {
+                let s = std.text.from_utf8_slice(c.b[start..p]) catch { _ => return .None }
+                return .Some((s, Jc { b: c.b, p: p + 1u64 }))
+            } else {
+                let s = std.text.from_utf8(out) catch { _ => return .None }
+                return .Some((s, Jc { b: c.b, p: p + 1u64 }))
+            }
+        }
+        if x < 0x20u8 { return .None }
+        if x == 0x5Cu8 {
+            if !escaped {
+                let i = start
+                while i < p {
+                    out.push(c.b[i])
+                    i += 1u64
+                }
+                escaped = true
+            }
+            p += 1u64
+            if p >= c.b.len() { return .None }
+            let e = c.b[p]
+            if e == 0x22u8 { out.push(0x22u8); p += 1u64 }
+            else if e == 0x5Cu8 { out.push(0x5Cu8); p += 1u64 }
+            else if e == 0x2Fu8 { out.push(0x2Fu8); p += 1u64 }
+            else if e == 0x62u8 { out.push(0x08u8); p += 1u64 }
+            else if e == 0x66u8 { out.push(0x0Cu8); p += 1u64 }
+            else if e == 0x6Eu8 { out.push(0x0Au8); p += 1u64 }
+            else if e == 0x72u8 { out.push(0x0Du8); p += 1u64 }
+            else if e == 0x74u8 { out.push(0x09u8); p += 1u64 }
+            else if e == 0x75u8 {
+                p += 1u64
+                let cp0 = jc_hex4(Jc { b: c.b, p })?
+                p += 4u64
+                let cp = if cp0 >= 0xD800u32 && cp0 <= 0xDBFFu32 {
+                    if p + 6u64 > c.b.len() { return .None }
+                    if c.b[p] != 0x5Cu8 || c.b[p + 1u64] != 0x75u8 { return .None }
+                    let cp1 = jc_hex4(Jc { b: c.b, p: p + 2u64 })?
+                    if cp1 < 0xDC00u32 || cp1 > 0xDFFFu32 { return .None }
+                    p += 6u64
+                    0x10000u32 + ((cp0 - 0xD800u32) << 10u32) + (cp1 - 0xDC00u32)
+                } else if cp0 >= 0xDC00u32 && cp0 <= 0xDFFFu32 {
+                    return .None
+                } else {
+                    cp0
+                }
+                out = jc_push_utf8(move out, cp)?
+            } else {
+                return .None
+            }
+        } else {
+            if escaped { out.push(x) }
+            p += 1u64
+        }
+    }
+}
+
+/// Validates strict RFC 8259 number syntax and returns the offset just past it.
+@inline(never)
+fn jc_num_end(c: Jc) -> Option<u64> {
+    let p = c.p
+    if p < c.b.len() && c.b[p] == 0x2Du8 { p += 1u64 }
+    if p >= c.b.len() { return .None }
+    if c.b[p] == 0x30u8 {
+        p += 1u64
+    } else if c.b[p] >= 0x31u8 && c.b[p] <= 0x39u8 {
+        while p < c.b.len() && c.b[p] >= 0x30u8 && c.b[p] <= 0x39u8 { p += 1u64 }
+    } else {
+        return .None
+    }
+    if p < c.b.len() && c.b[p] == 0x2Eu8 {
+        p += 1u64
+        let s = p
+        while p < c.b.len() && c.b[p] >= 0x30u8 && c.b[p] <= 0x39u8 { p += 1u64 }
+        if p == s { return .None }
+    }
+    if p < c.b.len() && (c.b[p] == 0x65u8 || c.b[p] == 0x45u8) {
+        p += 1u64
+        if p < c.b.len() && (c.b[p] == 0x2Bu8 || c.b[p] == 0x2Du8) { p += 1u64 }
+        let s = p
+        while p < c.b.len() && c.b[p] >= 0x30u8 && c.b[p] <= 0x39u8 { p += 1u64 }
+        if p == s { return .None }
+    }
+    .Some(p)
+}
+
+/// Reads one strict JSON number as `f64`.
+@inline(never)
+fn jc_f64(c: Jc) -> Option<(f64, Jc)> {
+    let end = jc_num_end(c)?
+    let text = std.text.from_utf8_slice(c.b[c.p..end]) catch { _ => return .None }
+    let v = std.num.parse_f64(text) catch { _ => return .None }
+    .Some((v, Jc { b: c.b, p: end }))
+}
+
+/// Reads one strict JSON integer as `u64`; fractional or negative numbers are refused.
+@inline(never)
+fn jc_u64(c: Jc) -> Option<(u64, Jc)> {
+    if jc_peek(c) == .None { return .None }
+    let first = c.b[c.p]
+    if first < 0x30u8 || first > 0x39u8 { return .None }
+    let end = jc_num_end(c)?
+    let v = 0u64
+    let p = c.p
+    while p < end {
+        let d = (c.b[p] - 0x30u8).to_u64()
+        if v > (18446744073709551615u64 - d) / 10u64 { return .None }
+        v = v * 10u64 + d
+        p += 1u64
+    }
+    .Some((v, Jc { b: c.b, p: end }))
+}
+
+/// Consumes one literal token (`true`, `false` or `null`).
+@inline(never)
+fn jc_lit(c: Jc, lit: str) -> Option<Jc> {
+    let n = lit.len()
+    if c.p + n > c.b.len() { return .None }
+    let i = 0u64
+    while i < n {
+        if c.b[c.p + i] != lit.byte(i) { return .None }
+        i += 1u64
+    }
+    .Some(Jc { b: c.b, p: c.p + n })
+}
+
+/// Validates and skips one complete JSON value, with a recursion depth cap.
+@inline(never)
+fn jc_skip_value(c: Jc, depth: u64) -> Option<Jc> {
+    let p = jc_ws(c)
+    if depth > 64u64 { return .None }
+    let x = jc_peek(p)?
+    if x == 0x7Bu8 {
+        p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+        if jc_peek(p) == .Some(0x7Du8) { return .Some(Jc { b: p.b, p: p.p + 1u64 }) }
+        loop {
+            let (_, n) = jc_string(p)?
+            p = jc_ws(n)
+            if jc_peek(p) != .Some(0x3Au8) { return .None }
+            p = jc_skip_value(Jc { b: p.b, p: p.p + 1u64 }, depth + 1u64)?
+            p = jc_ws(p)
+            match jc_peek(p) {
+                .Some(0x2Cu8) => p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+                .Some(0x7Du8) => return .Some(Jc { b: p.b, p: p.p + 1u64 })
+                _ => return .None
+            }
+        }
+    } else if x == 0x5Bu8 {
+        p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+        if jc_peek(p) == .Some(0x5Du8) { return .Some(Jc { b: p.b, p: p.p + 1u64 }) }
+        loop {
+            p = jc_skip_value(p, depth + 1u64)?
+            p = jc_ws(p)
+            match jc_peek(p) {
+                .Some(0x2Cu8) => p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+                .Some(0x5Du8) => return .Some(Jc { b: p.b, p: p.p + 1u64 })
+                _ => return .None
+            }
+        }
+    } else if x == 0x22u8 {
+        let (_, n) = jc_string(p)?
+        .Some(n)
+    } else if x == 0x74u8 {
+        jc_lit(p, "true")
+    } else if x == 0x66u8 {
+        jc_lit(p, "false")
+    } else if x == 0x6Eu8 {
+        jc_lit(p, "null")
+    } else {
+        let end = jc_num_end(p)?
+        .Some(Jc { b: p.b, p: end })
+    }
+}
+
+/// Strictly validates a complete RFC 8259 document with no trailing bytes.
+@inline(never)
+fn jc_validate(bytes: [u8]) -> bool {
+    let c = jc_ws(Jc { b: bytes, p: 0u64 })
+    match jc_skip_value(c, 0u64) {
+        .Some(v) => jc_ws(v).p == bytes.len()
+        .None => false
+    }
+}
+
+/// Skips the rest of the object starting at `{` and returns the offset past `}`.
+@inline(never)
+fn jc_obj_end(c: Jc) -> Option<Jc> {
+    if jc_peek(c) != .Some(0x7Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    if jc_peek(p) == .Some(0x7Du8) { return .Some(Jc { b: p.b, p: p.p + 1u64 }) }
+    loop {
+        let (_, n) = jc_string(p)?
+        p = jc_ws(n)
+        if jc_peek(p) != .Some(0x3Au8) { return .None }
+        p = jc_skip_value(jc_ws(Jc { b: p.b, p: p.p + 1u64 }), 1u64)?
+        p = jc_ws(p)
+        match jc_peek(p) {
+            .Some(0x2Cu8) => p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+            .Some(0x7Du8) => return .Some(Jc { b: p.b, p: p.p + 1u64 })
+            _ => return .None
+        }
+    }
+}
+
+/// Finds `key` in the object at `{` and returns the cursor at its value.
+@inline(never)
+fn jc_find(c: Jc, key: str) -> Option<Jc> {
+    if jc_peek(c) != .Some(0x7Bu8) { return .None }
+    let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
+    if jc_peek(p) == .Some(0x7Du8) { return .None }
+    loop {
+        let (k, n) = jc_string(p)?
+        p = jc_ws(n)
+        if jc_peek(p) != .Some(0x3Au8) { return .None }
+        p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+        if k == key { return .Some(p) }
+        p = jc_skip_value(p, 1u64)?
+        p = jc_ws(p)
+        if jc_peek(p) != .Some(0x2Cu8) { return .None }
+        p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
+    }
+}

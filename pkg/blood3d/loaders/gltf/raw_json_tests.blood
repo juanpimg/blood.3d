@@ -92,6 +92,35 @@ test "raw_json: malformed syntax, trailing bytes and bad UTF-8 are refused" {
     }
 }
 
+test "raw_json: surrogate pairs and JSON escapes decode to exact UTF-8" {
+    let s = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"name\":\"\\uD83D\\uDE00\\/\\n\\r\\t\\u0041\"}],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    let d = decode_doc(s)?
+    assert (d.nodes[0u64].name ?? "") == "😀/\n\r\tA"
+    let bad = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"name\":\"\\uD83D\"}],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    assert decode_doc(bad) is .Err(_)
+    let bad2 = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"name\":\"\\uDE00\"}],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    assert decode_doc(bad2) is .Err(_)
+}
+
+test "raw_json: strict number syntax and unknown nested values are enforced" {
+    let base = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]"
+    let bad_numbers = ["01", "1.", "1e", "-01", "+1", "1e+"]
+    let i = 0u64
+    while i < bad_numbers.len() {
+        let s = "${base},\"scene\":${bad_numbers[i]}}"
+        assert decode_doc(s) is .Err(_)
+        i += 1u64
+    }
+    let ok = "${base},\"unknown\":{\"nested\":[true,false,null,\"caf\\u00e9\",-1.5e2]}}"
+    let d = decode_doc(ok)?
+    assert d.scene is .None
+    let ctrl: Vec<u8> = [0x7Bu8, 0x22u8, 0x61u8, 0x22u8, 0x3Au8, 0x22u8, 0x01u8, 0x22u8, 0x7Du8]
+    match j_decode_raw_doc(ctrl.view_of()) {
+        .Some(_) => assert false
+        .None => ()
+    }
+}
+
 test "raw_json: decode_json maps parser failure to B3D-0040 at the JSON offset" {
     let json = json_bytes("{not valid")
     let glb: Vec<u8> = Vec.new()

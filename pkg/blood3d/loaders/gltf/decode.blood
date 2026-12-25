@@ -727,6 +727,33 @@ fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfE
     decode_image_uri(img)?
 }
 
+/// Byte-exact ASCII prefix check on a `str`, avoiding the heavy `std.text`
+/// search machinery in the wasm image path.
+@inline(never)
+fn str_prefix_at(s: str, start: u64, lit: str) -> bool {
+    let n = lit.len()
+    if start + n > s.len() { return false }
+    let i = 0u64
+    while i < n {
+        if s.byte(start + i) != lit.byte(i) { return false }
+        i += 1u64
+    }
+    true
+}
+
+/// Finds the first byte offset >= `start` where `lit` occurs in `s`.
+@inline(never)
+fn str_find_from(s: str, start: u64, lit: str) -> Option<u64> {
+    let n = lit.len()
+    if start + n > s.len() { return .None }
+    let i = start
+    while i + n <= s.len() {
+        if str_prefix_at(s, i, lit) { return .Some(i) }
+        i += 1u64
+    }
+    .None
+}
+
 /// Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
 /// for a plain external URI, which the pure in-memory loader refuses.
 pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError } {
@@ -737,10 +764,10 @@ pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError } {
         _ => 2u32
     }
     let uri = img.uri ?? fail GltfError.MissingField { field: 36u32 }
-    if !uri.starts_with("data:") { fail GltfError.MissingField { field: 36u32 } }
-    let comma = uri.find_from("base64,", 5u64) ?? fail GltfError.MissingField { field: 36u32 }
+    if !str_prefix_at(uri, 0u64, "data:") { fail GltfError.MissingField { field: 36u32 } }
+    let comma = str_find_from(uri, 5u64, "base64,") ?? fail GltfError.MissingField { field: 36u32 }
     let payload = uri[(comma + 7u64)..uri.len()]
     let bytes = decode_base64(payload)?
-    let kind = if mime == "" && uri.starts_with("data:image/jpeg") { 1u32 } else { kind }
+    let kind = if mime == "" && str_prefix_at(uri, 0u64, "data:image/jpeg") { 1u32 } else { kind }
     ImageBytes { kind, bytes }
 }
