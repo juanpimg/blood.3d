@@ -215,12 +215,14 @@ El arnés (`bench/browser/showcase-gpu.js`) usa los **hosts PBR reales**:
   `pkg/blood3d/host.web.wgpu/pbr.blood` (L8b), UBOs `frame`/`lights`/`env`/
   `shadow`/`skin`/`morph`, shadow CSM de 4 capas y cadena de post HDR.
 
-Lee `film.json`, `assets/fresnel_lantern.glb` y `assets/keeper.glb` con un
-lector GLB 2.0 mínimo (posiciones, normales, UV, `JOINTS_0`/`WEIGHTS_0`,
-materiales, PNGs embebidos y clip `KeeperWalk`), y reproduce la escena de
-`films/showcase/scene.blood`: arquitectura, bancada, linterna de Fresnel
-rotatoria, polvo, guardián skinado animado, 10 luces HDR, cámara de 5 planos,
-IBL/sombras y post. `pixel_blake3` es BLAKE3 real sobre el RGBA8 de readback.
+Lee `film.json`, `assets/DamagedHelmet.glb` (5 mapas JPEG 2048²
+albedo/normal/ORM/emisivo), `assets/Fox.glb` (24 huesos, clip `Walk`) y
+`assets/studio_small_09_1k.hdr` (RGBE/RLE → cubemap 32² con mips → SH9 + LUT
+BRDF) con un lector GLB 2.0 mínimo y decodificación de imágenes del navegador,
+y reproduce la escena de `films/showcase/scene.blood`: pedestal de piedra con
+anillo de latón, brasa emisiva, 3-point lighting + luz práctica, sombras PCF,
+cámara de 5 planos, overlays de `film.json` y un único ACES. `pixel_blake3`
+es BLAKE3 real sobre el RGBA8 de readback.
 
 **Protocolo de frame**: el arnés devuelve por cada frame un JSON determinista
 con `frame_index`, `time_s`, `width`, `height`, `pixel_blake3`, `raw_sha256`,

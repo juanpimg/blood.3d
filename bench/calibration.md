@@ -782,48 +782,41 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
 
 ### Decisión de paridad medida · showcase GPU vs CPU (§6)
 
-Render del showcase vía MCP con `backend: webgl2` y `backend: webgpu` sobre una
-copia congelada de `films/showcase` (sin `out/` para mantener la receta estable;
-`ffmpeg` bitexact, H.264 1080×1920/30 fps + AAC):
+Render del showcase vía MCP con `backend: webgl2` y `backend: webgpu` sobre
+copias congeladas de `films/showcase` (sin `out/` para mantener la receta
+estable; `ffmpeg` bitexact, H.264 1080×1920/30 fps + AAC). **Reforma visual
+«Materia y luz»** (assets PBR reales + HDRI, `scene.blood` recompuesto):
 
-| Backend | `video_sha256` | `verify_artifact` (`gpu-perceptual`, sin golden) | PSNR/SSIM vs golden CPU frame 450 |
+| Backend | `video_sha256` | `verify_artifact` (`gpu-perceptual`, sin golden) | PSNR / SSIM vs golden CPU (frames 180/405/540/870) |
 |---|---|---|---|
-| WebGL2 (ANGLE SwiftShader Vulkan) | `2211853dc4aca4190b04662dbe18b861d0aac853f0ab9956da52813e9517f362` | **`ok: true`**, `mismatches: []`, `adapter` declarado, `lit_pixels > 0`, `gpu_error: null` | 8,3708 dB / −0,136199 (fuera de tolerancia) |
-| WebGPU (google swiftshader) | `f54e2532fa29aa3afa56546f1a527e5e7295e79f9f4b9ded6f6e194dcba647a0` | **`ok: true`**, `mismatches: []`, `adapter` declarado, `lit_pixels > 0`, `gpu_error: null` | 9,7615 dB / −0,218435 (fuera de tolerancia) |
+| WebGL2 · Intel Iris Xe (ANGLE/Mesa GL) | `39408d3d5a2885a30ead033073f5e22dced178bb1ab4fe4cadf0167fcd7cefc1` | **`ok: true`**, `mismatches: []`, `adapter` real, `lit_pixels` 2 023 644–2 066 845, `gpu_error: null` | 15,6–19,9 dB / SSIM 0,06–0,30 (fuera de tolerancia) |
+| WebGPU · NVIDIA Lovelace | `9c22fb13869f964cb6a161b1dc0b985493e7431b14778c7d86d883a585099a61` | **`ok: true`**, `mismatches: []`, `adapter` real, `lit_pixels` 1 926 551–2 049 381, `gpu_error: null` | 14,0–19,2 dB / SSIM 0,01–0,21 (fuera de tolerancia) |
 
-Además se renderizaron tramos de 180 frames (`guardian`) en ambos backends con
-adaptador real y `gpu_error: null` (sin golden CPU); sus manifiestos iniciales
-marcaron `recipe mismatch` legítimo porque se generaron nuevos MP4 en
-`films/showcase/out/` después de crearlos, y `verify_artifact` usa ahora
-`manifest.film` normalizado para no fabricar mismatches por overrides.
-
-**Render completo 900 frames en GPU (después de liberar /tmp al 100 %):**
-el cuelgue de frames ≥437/346 era `ENOSPC` de `/tmp` (tmpfs) al fallar el
-perfil/resultados de Chrome, no un bug de escena; se añadieron guardas
-(`device.lost`/`webglcontextlost`, errores HTTP/ENOSPC inmediatos, perfil en la
-caché de receta) y test de regresión (28 tests MCP).
-
-- **WebGL2 · Intel Iris Xe (ANGLE/Mesa GL)** — 900 frames, 1080×1920, 30 fps:
-  `video_sha256=0efd99e65699293b0ff9dc766d8fa916566ed1b02178a3dfee86e529ae3fd5ba`,
-  `verify_artifact: ok=true, policy=gpu-perceptual, checked_frames=[0,450,899],
-  mismatches=[]`, `gpu_error=null`, `lit_pixels=2073600`, `gpu_ms=29,1`
-  (frame 450), `ffprobe: h264 1080×1920 30/1 900 frames + AAC 30 s`.
-- **WebGPU · NVIDIA Lovelace** — 900 frames, 1080×1920, 30 fps:
-  `video_sha256=8661c6c097906cd8817e2e6860ffe721534899596542eea1b9fce68280ce04f8`,
-  `verify_artifact: ok=true, policy=gpu-perceptual, checked_frames=[0,450,899],
-  mismatches=[]`, `gpu_error=null`, `lit_pixels=2073600`, `gpu_ms=20,2`
-  (frame 450), `ffprobe: h264 1080×1920 30/1 900 frames + AAC 30 s`.
+Ambos: 900 frames, 1080×1920, 30 fps, 30 s, `gpu_error: null` en los 900
+frames, `verify_artifact: ok=true, checked_frames=[0,450,899], mismatches=[]`,
+`ffprobe: h264 1080×1920 30/1 900 frames 30,000000 s + AAC` (WebGL2 20 529 818 B,
+WebGPU 18 997 619 B). Se calibró la exposición/IBL en 2 iteraciones contra los
+frames CPU (antes 12,4–12,6 dB y fondo `159,163,171`; después 14–20 dB y fondo
+`109,114,126` frente al CPU `99,107,124`) y se corrigió la decodificación
+sRGB→lineal de mapas glTF en JS. Guardas de la línea anterior mantenidas:
+`device.lost`/`webglcontextlost`, errores HTTP/ENOSPC inmediatos, perfil de
+Chrome en la caché de receta y test de regresión (28 tests MCP). El cuelgue
+histórico de frames ≥437/346 era `ENOSPC` de `/tmp` al 100 %, no un bug de
+escena.
 
 **Decisión de paridad medida:** se acepta la verificación `gpu-perceptual` de
 backend (adaptador real, píxeles iluminados, sin error de GPU, integridad de
 manifiesto/frames/vídeo/audio y codificación bitexacta) en ambos backends para
 los 900 frames. La paridad perceptual fotograma a fotograma del arnés JS
 (`bench/browser/showcase-gpu.js`) frente a `films/showcase/scene.blood` sigue
-documentada como **deuda abierta** (PSNR 5,4–10,5 dB / SSIM −0,14..0,13 contra
-el golden CPU; el driver GPU usa parámetros propios de cámara/luz/materiales).
-La fidelidad de los shaders PBR GPU está demostrada por separado en la carta
-de 12 materiales frente a three.js r188 (PSNR 55,833 dB / SSIM 0,999985 /
-ΔE 0,0957), y la referencia determinista bit-exacta de la película de 30 s es
-`cpu_raster` (`video_sha256=de28e9b0…`, `verify_artifact ok`). No se relajan
-los umbrales C9 (PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU
-exige portar cámara/luces/materiales de `scene.blood` al arnés JS.
+documentada como **deuda abierta** (PSNR 14–20 dB / SSIM 0,01–0,30 contra el
+golden CPU; el arnés JS es una réplica propia y no ejecuta los shaders del
+rasterizador CPU; además `GLSL_PBR_FS` toma metalness escalar e ignora
+`ORM.b`, y los overlays son aproximación Canvas2D de la fuente SDF). La
+fidelidad de los shaders PBR GPU está demostrada por separado en la carta de 12
+materiales frente a three.js r188 (PSNR 55,833 dB / SSIM 0,999985 / ΔE 0,0957),
+y la referencia determinista bit-exacta de la película de 30 s es `cpu_raster`
+(`video_sha256=de28e9b0…`, `verify_artifact ok`). No se relajan los umbrales C9
+(PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU exige portar
+cámara/luces/materiales de `scene.blood` al arnés JS o ejecutar los shaders
+reales sobre la misma escena.
