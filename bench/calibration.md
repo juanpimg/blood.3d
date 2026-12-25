@@ -764,3 +764,33 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   Tres defectos visuales corregidos tras QA: jerarquía glTF vs
   `inverseBindMatrices`, winding invertido en cilindros/cajas y PNGs de mapas
   entregados codificados al muestreador CPU.
+
+### Decisión de paridad medida · showcase GPU vs CPU (§6)
+
+Render del showcase vía MCP con `backend: webgl2` y `backend: webgpu` sobre una
+copia congelada de `films/showcase` (sin `out/` para mantener la receta estable;
+`ffmpeg` bitexact, H.264 1080×1920/30 fps + AAC):
+
+| Backend | `video_sha256` | `verify_artifact` (`gpu-perceptual`, sin golden) | PSNR/SSIM vs golden CPU frame 450 |
+|---|---|---|---|
+| WebGL2 (ANGLE SwiftShader Vulkan) | `2211853dc4aca4190b04662dbe18b861d0aac853f0ab9956da52813e9517f362` | **`ok: true`**, `mismatches: []`, `adapter` declarado, `lit_pixels > 0`, `gpu_error: null` | 8,3708 dB / −0,136199 (fuera de tolerancia) |
+| WebGPU (google swiftshader) | `f54e2532fa29aa3afa56546f1a527e5e7295e79f9f4b9ded6f6e194dcba647a0` | **`ok: true`**, `mismatches: []`, `adapter` declarado, `lit_pixels > 0`, `gpu_error: null` | 9,7615 dB / −0,218435 (fuera de tolerancia) |
+
+Además se renderizaron tramos de 180 frames (`guardian`) en ambos backends con
+adaptador real y `gpu_error: null` (sin golden CPU); sus manifiestos iniciales
+marcaron `recipe mismatch` legítimo porque se generaron nuevos MP4 en
+`films/showcase/out/` después de crearlos, y `verify_artifact` usa ahora
+`manifest.film` normalizado para no fabricar mismatches por overrides.
+
+**Decisión:** se acepta la verificación `gpu-perceptual` de backend (adaptador,
+píxeles iluminados, sin error de GPU y codificación bitexacto) y se documenta
+como **deuda abierta** la paridad fotograma a fotograma del arnés JS
+(`bench/browser/showcase-gpu.js`) frente a `films/showcase/scene.blood`: el
+driver GPU usa sus propios parámetros de cámara/luz/materiales y no constituye
+referencia de igualdad con el corto CPU. La fidelidad de los shaders PBR GPU
+sí está demostrada por separado en la carta de 12 materiales frente a three.js
+r188 (PSNR 55,833 dB / SSIM 0,999985 / ΔE 0,0957), y la referencia
+determinista bit-exacta de la película de 30 s es `cpu_raster`
+(`video_sha256=8bb5fb93…`, `verify_artifact ok`). No se relajan los umbrales
+C9 (PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU exige portar
+la cámara/luces/materiales de `scene.blood` al arnés JS.
