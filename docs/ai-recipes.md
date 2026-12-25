@@ -8,7 +8,12 @@ la puerta que demuestra que está bien). Si un comando de esta página no existe
 
 Contexto mínimo antes de empezar: [`AGENTS.md`](../AGENTS.md) raíz, el
 `AGENTS.md` del paquete que vas a tocar y [`docs/llms.txt`](llms.txt) para
-saber qué hay.
+saber qué hay. Para una puerta de entrada de 5 minutos,
+[`docs/agent-quickstart.md`](agent-quickstart.md).
+
+Estado: **M28 · Release 1.0**, 49 paquetes, 51 presupuestos `B-*`, 75 códigos
+`B3D`, 318/318 familias de paridad con three.js r188, MCP de vídeo v2 y
+backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 ## Reglas que valen en todas las recetas
 
@@ -16,13 +21,50 @@ saber qué hay.
   verde. Sin excepciones, incluida la documentación (su test es la puerta de
   frescura).
 - **Un commit por tarea**, con el mensaje que manda el plan del hito.
-- **Antes de cerrar:** `tools/ai-gates.sh no-gpu` en verde. Es la misma
-  verificación que corre la CI sin GPU.
+- **Antes de cerrar:** `tools/ai-gates.sh no-gpu` en verde (goldens en
+  `--dev`/`--release`/`--guard`, `tools/check-docs.sh`, suite completa y
+  `tools/no-mutable-globals.sh`). Los carriles completos de CI son
+  `tools/ci.sh native` y `tools/ci.sh wasm`.
 - **Idioma:** código y nombres en inglés; prosa y docs en español.
 - **Nada de `std` inventado.** Comprueba la API real con `blood guide std` o
   `blood map --sig <path>` antes de usarla.
 - **No toques lo que no pide la tarea.** Sin refactors oportunistas, sin APIs
   que nadie usa (YAGNI).
+
+---
+
+## 0 · Arranque rápido para un agente nuevo
+
+**Checklist**
+
+1. Lee el contexto mínimo (en este orden): `AGENTS.md` raíz (221 líneas),
+   `SKILL.md` del proyecto (`skills/blood3d/SKILL.md`, ~157 líneas) y
+   `docs/llms.txt` (índice generado de APIs). Añade el `AGENTS.md` del paquete
+   o proyecto que vas a tocar.
+2. Comprueba la toolchain pinneada y ejecuta una puerta corta antes de tocar nada.
+3. Ubica la pieza: `pkg/blood3d/<paquete>/` (biblioteca), `bench/` (presupuestos
+   y comparativas), `tools/` (puertas, generadores, MCP), `examples/`
+   (apps nativas/wasm), `films/showcase` (showcase PBR), `docs/llms-full/`
+   (API pública por paquete), `docs/mcp.md` (contrato del servidor de vídeo).
+4. Nunca inventes una API: `blood map --sig <path>`, `blood show --sig <sym>`,
+   `blood show --docs <sym>`, `blood guide std`.
+
+**Ejemplo canónico**
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+blood --version                        # blood 0.0.19 (#5e13f0cd, ...)
+blood test pkg/blood3d/core -k arena   # un paquete, filtro rápido
+blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
+blood run geometry_gallery.main        # 0 si todos los builders OK
+tools/check-docs.sh                    # B3D, ///, contexto, docs generadas
+```
+
+**Validación**
+
+```sh
+tools/ai-gates.sh no-gpu
+```
 
 ---
 
@@ -196,12 +238,12 @@ budget.
 **Ejemplo canónico** — la fila y el espejo de ids en `bench/budgets.blood`:
 
 ```blood
-pub const BUDGET_IDS: [str; 42] = [
+pub const BUDGET_IDS: [str; 51] = [
     "B-WASM-BASE",
     ...
 ]
 
-pub const BUDGETS: [Budget; 42] = [
+pub const BUDGETS: [Budget; 51] = [
     Budget { id: "B-WASM-BASE", unit: "bytes brotli", primary: 51200u64,
              gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO" },
     ...
@@ -332,8 +374,189 @@ tools/ai-gates.sh no-gpu
 ```
 
 Si algo de esto falla, **no es un detalle de estilo**: es la puerta que la CI
-va a correr. Las subórdenes de `tools/ai-gates.sh` no implementadas fallan con
-exit 2 (`not implemented: <gate>`), no se omiten.
+va a correr. Las 8 subórdenes de `tools/ai-gates.sh` (`check lint test goldens
+size bench docs no-gpu`) están cableadas; ninguna se omite. Los carriles
+completos son `tools/ci.sh native` y `tools/ci.sh wasm`.
 
 Un commit por tarea. En el cuerpo del mensaje, qué se hizo y qué puerta lo
 demuestra.
+
+---
+
+## 8 · Crear y validar un proyecto de vídeo con MCP
+
+El servidor `python3 tools/mcp/blood3d_mcp.py` habla MCP sobre stdio con
+JSON-RPC 2.0 de líneas delimitadas (stdlib, sin `pip`). Config de cliente y
+contrato v2 en [`docs/mcp.md`](mcp.md); vista resumida en
+[`docs/agent-quickstart.md`](agent-quickstart.md).
+
+**Checklist**
+
+1. `engine_info` → herramientas `tools`, `capabilities_v2`, límites (1920×1080, ≤900
+   frames) y versión del toolchain.
+2. `project_create({ "name": "...", "template": "minimal" | "pbr-showcase" | "character" })`
+   → crea `<workspace>/films/<name>/` (no sobrescribe). Los proyectos viven
+   bajo `films/` para mantener el confinamiento.
+3. Edita `film.json` y `scene.blood`. `scene.blood` solo puede
+   `provide { std.sys.Host }` y llamar a `blood3d.video.run` / `run_v2`: sin
+   `std.sys.*` adicionales, reloj, azar ni red (se rechaza antes de compilar).
+4. `project_assets` (inventario y confinamiento) y `project_validate` (esquema
+   v1+v2, política, `blood build`, `recipe_hash`); **ninguno renderiza**.
+5. `preview_frame` / `preview_storyboard` devuelven PNG inline con
+   `pixel_blake3`, `raw_sha256`, `comparable` y `policy`. Para comparar hashes
+   con el render final usa `scale: 1` y backend `cpu_raster`/`cpu_pt` sin
+   overrides de `quality`/`backend`/`spp`/`post` (`comparable: true`).
+
+**Ejemplo canónico** — stdio JSON-RPC real sobre el proyecto de muestra:
+
+```sh
+python3 - <<'PY'
+import json, subprocess, sys
+
+def mcp(name, arguments=None):
+    req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": name, "arguments": arguments or {}}}
+    p = subprocess.run([sys.executable, "tools/mcp/blood3d_mcp.py"],
+                       input=json.dumps(req) + "\n", text=True,
+                       capture_output=True, check=True)
+    return json.loads(p.stdout)["result"]["structuredContent"]
+
+print(mcp("engine_info")["tools"])
+print(mcp("project_validate", {"project": "tools/mcp/sample-film"})["recipe_hash"])
+print(mcp("project_assets", {"project": "films/showcase"})["count"])
+PY
+```
+
+**Validación**
+
+```sh
+python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
+tools/ci.sh native
+```
+
+---
+
+## 9 · Renderizar y verificar un vídeo (CPU y GPU)
+
+**Checklist**
+
+1. CPU bit-exacto (`cpu_raster` o `cpu_pt`): `render_video` con `format: "mp4"`
+   (o `webm`, `png_sequence`, `exr_sequence`) devuelve `video_path`,
+   `video_sha256`, `manifest_path`, `policy: "bit-exact"`. Para cortos largos
+   usa `render_farm` (rangos `[start_frame, end_frame]`, `workers`, `resume: true`,
+   streaming a ffmpeg y caché de frames validados por `raw_sha256`).
+2. GPU perceptual (`webgl2` o `webgpu`): pasa `backend` en `film.json` o en
+   `render_video`/`preview_frame`; el puente lanza Chrome headless real sobre el
+   arnés PBR (`bench/browser/showcase-gpu.html`) cuando los GLB son válidos.
+   Política `gpu-perceptual`: `lit_pixels > 0`, `gpu_error == null`, `adapter`
+   declarado y PSNR ≥ 30 dB / SSIM ≥ 0,95 frente a `golden` o referencia CPU de
+   la misma `recipe_hash`. CPU y GPU **no** son bit-idénticos.
+3. Verifica siempre con `verify_artifact` pasando `manifest_path` (devuelto por
+   `render_video`) y `project` cuando la ruta sea absoluta; `full: true`
+   re-renderiza todos los frames. Comprueba el contenedor con `ffprobe`.
+4. Si la verificación falla, lee `mismatches` / `gpu_error`: nunca aceptes un
+   `ok` inventado ni relajes la política.
+
+**Ejemplo canónico** — verificado de punta a punta en `tools/mcp/sample-film`
+(320×180, 24 fps, 24 frames, `cpu_raster`):
+
+```sh
+python3 - <<'PY'
+import json, subprocess, sys
+
+def mcp(name, arguments=None):
+    req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": name, "arguments": arguments or {}}}
+    p = subprocess.run([sys.executable, "tools/mcp/blood3d_mcp.py"],
+                       input=json.dumps(req) + "\n", text=True,
+                       capture_output=True, check=True)
+    return json.loads(p.stdout)["result"]["structuredContent"]
+
+r = mcp("render_video", {"project": "tools/mcp/sample-film", "format": "mp4"})
+print("video_sha256", r["video_sha256"], "policy", r["policy"])
+print("verify", mcp("verify_artifact", {"manifest": r["manifest_path"]}))
+PY
+```
+
+Salida real de `verify_artifact`:
+`{"ok": true, "checked_frames": [0, 12, 23], "mismatches": [], "recipe_hash": "053a2232952d5ce26c8152c2fb0bf85367000aaee5e51866124ffa06e99ade4b", "backend": "cpu_raster", "policy": "bit-exact", "tolerance": null}`.
+
+```sh
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 tools/mcp/sample-film/.blood3d/cache/053a2232952d5ce26c8152c2fb0bf85367000aaee5e51866124ffa06e99ade4b/film.mp4
+```
+
+Devuelve `codec_name=h264`, `width=320`, `height=180`, `r_frame_rate=24/1`,
+`nb_frames=24`.
+
+Para GPU, añade `"backend": "webgl2"` (o `"webgpu"`) a `render_video` o a
+`film.json`; con `BLOOD3D_MCP_GPU_FLAGS` se eligen los flags de Chrome
+(SwiftShader/Vulkan por defecto, ANGLE GL para adaptador real). Sin adaptador,
+el MCP devuelve `gpu_error` tipado en lugar de inventar píxeles.
+
+---
+
+## 10 · Usar `films/showcase` como referencia PBR
+
+`films/showcase` («Materia y luz») es el corto de referencia del motor
+realista: 1080×1920, 30 s a 30 fps (900 frames), `quality: final`,
+`backend: cpu_raster`, `post: neutral`, semilla `20261225`. Cinco planos con
+`DamagedHelmet.glb` (5 mapas PBR 2048²), `Fox.glb` (24 huesos, clip `Walk`),
+HDRI `studio_small_09_1k.hdr`, IBL real, sombras PCF 1024², overlays SDF y
+WAV determinista. Lee [`films/showcase/AGENTS.md`](../films/showcase/AGENTS.md)
+antes de tocarlo.
+
+**Checklist**
+
+1. Verifica los assets locales por hash (sin red) y el typecheck.
+2. Inspecciona `film.json` para ver la declaración v2 de assets, overlays y
+   audio, y `scene.blood` para el flujo `showcase.main` → `run_v2(shoot)`.
+3. Usa `project_assets` y `preview_frame` (con `scale < 1` para inspección
+   rápida: `comparable: false`) antes de lanzar el render completo.
+4. Para el render completo usa `render_farm` (streaming: no acumula los ~7,5 GB
+   de `.rgba` crudos) y luego `verify_artifact` sobre su `manifest_path`.
+
+**Ejemplo canónico**
+
+```sh
+export PATH="$HOME/.blood/bin:$PATH"
+python3 films/showcase/generate_assets.py --no-net
+blood check
+```
+
+```sh
+python3 - <<'PY'
+import json, subprocess, sys
+req = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+       "params": {"name": "render_farm", "arguments": {
+           "project": "films/showcase", "start_frame": 0, "end_frame": 899,
+           "workers": 4, "format": "mp4",
+           "out": "films/showcase/out/showcase30.mp4"}}}
+p = subprocess.run([sys.executable, "tools/mcp/blood3d_mcp.py"],
+                   input=json.dumps(req) + "\n", text=True, capture_output=True, check=True)
+res = json.loads(p.stdout)["result"]["structuredContent"]
+print("video_sha256", res["video_sha256"], "audio_sha256", res["audio_sha256"])
+PY
+```
+
+**Validación**
+
+```sh
+blood check
+tools/check-docs.sh
+```
+
+---
+
+## 11 · Depurar fallos típicos de agente
+
+| Síntoma | Diagnóstico y arreglo |
+|---|---|
+| `unknown blood command` o `missing script` en docs | Un comando citado no existe: comprueba `blood map --help`, `blood test --help` y corrige el doc. La puerta es `tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md` |
+| Test rojo | Primero confirma RED con `blood test pkg/blood3d/<paquete> -k <filtro>` y que falla por la razón esperada; luego cambio mínimo y GREEN. Caso negativo: afirma la variante concreta del error, no `is_err` |
+| Golden rojo | Mira `max_delta` y `affected` en `blood test pkg/blood3d/testing -k golden`; regresión → arregla código, cambio visual correcto → regenera con el arnés. Nunca subas tolerancia ni toques el comparador; valida con `tools/ai-gates.sh goldens` |
+| Presupuesto `B-*` o brotli roto | Mide antes de tocar el techo: `blood bench`, `tools/check-budgets.sh`, `tools/size-check.sh dist/wasm-smoke.wasm`. Cambiar `calibrado`/`congelado` exige PR con acta en `bench/calibration.md` |
+| `tools/gen-docs.sh --check` falla | `docs/llms*`, `docs/llms-full/*.md` o `docs/packages.md` son generados: regenera con `tools/gen-docs.sh --write` (o `tools/gen-packages.sh --write`) y nunca los edites a mano |
+| `ENOSPC` / timeout de 60 s por frame en GPU | `/tmp` es tmpfs (~7,7 GiB): usa `TMPDIR=/tmp/opencode`, `BLOOD3D_CODEC_DIR=/tmp/opencode/codecs` y `BLOOD3D_MCP_WORKSPACE` fuera de `/tmp`; `df -h /tmp` para confirmar |
+| Adapter GPU ausente (`--ozone-platform=wayland is not compatible with Vulkan`) | Configura `BLOOD3D_MCP_GPU_FLAGS` según `docs/mcp.md`: SwiftShader/Vulkan por defecto o `--use-angle=gl --ignore-gpu-blocklist` para GPU real. Sin adaptador, `verify_artifact` reporta `gpu_error` |
+| `preview_frame` no coincide con el vídeo | `comparable: false`: usa `scale: 1`, backend `cpu_raster`/`cpu_pt` y sin overrides de calidad/backend/spp/post |
+| `verify_artifact`: `pass project or a manifest under…` | Pasa `project` junto al `manifest_path` devuelto por `render_video` (ruta relativa al workspace) |
