@@ -16,6 +16,8 @@
 # 6. Documented figures: published test counts, package count and frozen
 #    layout sizes match the code (test declarations, package.blood manifests
 #    and std.mem.size_of assertions).
+# 7. Single source of truth for GLSL/WGSL shaders: generated shaders.js must
+#    match the `.blood` literals with no inline copies in the browser harnesses.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -175,5 +177,9 @@ if errors:
 print("ok: documented test counts and layout sizes match code (%d layouts, %d tests, %d packages)"
       % (compared, real_tests, real_packages))
 PY
+
+# 7. Single source of truth for GLSL/WGSL shaders: the generated browser module
+#    must match the `.blood` literals byte for byte, with no inline copies.
+python3 tools/mcp/blood3d_mcp.py --check-shaders
 
 echo "ok: docs gates"

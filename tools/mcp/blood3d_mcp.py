@@ -97,6 +97,7 @@ DEFAULT_GPU_FLAGS = (
 )
 GPU_SHADER_LITERALS = {
     "glsl_pbr_vs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_PBR_VS"),
+    "glsl_shadow_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_SHADOW_FS"),
     "glsl_pbr_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_PBR_FS"),
     "glsl_post_vs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_VS"),
     "glsl_post_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_FS"),
@@ -104,6 +105,27 @@ GPU_SHADER_LITERALS = {
     "wgsl_pbr_fs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_PBR_FS"),
     "wgsl_shadow_vs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_SHADOW_VS"),
 }
+# Ordered JS export names of the generated bench/browser/shaders.js module.
+# The `pub const ...: str = """..."""` literals in Blood are the only source.
+SHADER_JS_EXPORTS = {
+    "glsl_pbr_vs": "GLSL_PBR_VS",
+    "glsl_shadow_fs": "GLSL_SHADOW_FS",
+    "glsl_pbr_fs": "GLSL_PBR_FS",
+    "glsl_post_vs": "GLSL_POST_VS",
+    "glsl_post_fs": "GLSL_POST_FS",
+    "wgsl_pbr_vs": "WGSL_PBR_VS",
+    "wgsl_pbr_fs": "WGSL_PBR_FS",
+    "wgsl_shadow_vs": "WGSL_SHADOW_VS",
+}
+SHADERS_JS_HEADER = """\
+// GENERATED from pkg/blood3d/host.web/gl/pbr.blood and
+// pkg/blood3d/host.web.wgpu/pbr.blood -- DO NOT EDIT.
+// Regenerate: python3 tools/mcp/blood3d_mcp.py --emit-shaders
+// Verify:     python3 tools/mcp/blood3d_mcp.py --check-shaders
+// Single source of truth: the Blood `pub const ...: str` literals below;
+// /shaders/* serves the exact same bytes. Static pages that do not use the
+// MCP server import this generated module instead of inline shader copies.
+"""
 LEVEL_BY_BACKEND = {
     "native-software": "bit-exact",
     "cpu_raster": "bit-exact",
@@ -1082,6 +1104,51 @@ def extract_blood_str_const(path: Path, name: str, workspace: Path) -> str:
     return match.group(1).strip("\n") + "\n"
 
 
+def extract_all_shaders(root: Path) -> dict[str, str]:
+    """Extract every production GLSL/WGSL literal from the `.blood` sources."""
+    return {
+        key: extract_blood_str_const(Path(rel), const, root)
+        for key, (rel, const) in GPU_SHADER_LITERALS.items()
+    }
+
+
+def generate_shaders_js(root: Path) -> str:
+    """Build the deterministic `bench/browser/shaders.js` module from Blood."""
+    shaders = extract_all_shaders(root)
+    chunks = [SHADERS_JS_HEADER]
+    for key, export in SHADER_JS_EXPORTS.items():
+        body = shaders[key]
+        if "`" in body or "${" in body:
+            raise McpError("RENDER_ERROR", f"shader `{key}` contains a JS template delimiter")
+        chunks.append(f"export const {export} = `{body}`;\n")
+    return "\n".join(chunks)
+
+
+def check_shaders_single_source(root: Path = Path(__file__).resolve().parents[2]) -> list[str]:
+    """Fail if any browser harness reintroduces an inline shader copy."""
+    errors: list[str] = []
+    browser = root / "bench" / "browser"
+    target = browser / "shaders.js"
+    expected = generate_shaders_js(root)
+    if not target.is_file():
+        errors.append(f"shaders: missing generated module {target}")
+    elif target.read_text(encoding="utf-8") != expected:
+        errors.append(f"shaders: {target} is stale; run --emit-shaders")
+    bench = browser / "gl-host-bench.js"
+    text = bench.read_text(encoding="utf-8")
+    if "#version 300 es" in text:
+        errors.append("shaders: gl-host-bench.js contains an inline GLSL copy")
+    if "export {" not in text or "from './shaders.js'" not in text:
+        errors.append("shaders: gl-host-bench.js must import/re-export GLSL from ./shaders.js")
+    page = browser / "wgpu-pbr.html"
+    html = page.read_text(encoding="utf-8")
+    if '<script type="x-shader/wgsl"' in html:
+        errors.append("shaders: wgpu-pbr.html contains an inline WGSL copy")
+    if "from './shaders.js'" not in html:
+        errors.append("shaders: wgpu-pbr.html does not import ./shaders.js")
+    return errors
+
+
 class GpuHarnessSession:
     """One deterministic Chrome headless process + local HTTP bridge for GPU frames.
 
@@ -1123,8 +1190,8 @@ class GpuHarnessSession:
         self.url_extra: str = ""
         self._shaders: dict[str, bytes] = {}
         shader_root = cfg.workspace if (cfg.workspace / GPU_SHADER_LITERALS["wgsl_pbr_fs"][0]).is_file() else cfg.source_root
-        for key, (rel, const) in GPU_SHADER_LITERALS.items():
-            self._shaders[key] = extract_blood_str_const(Path(rel), const, shader_root).encode("utf-8")
+        for key, body in extract_all_shaders(shader_root).items():
+            self._shaders[key] = body.encode("utf-8")
         atexit.register(self.close)
 
     def _fail(self, error: str) -> None:
@@ -3853,6 +3920,26 @@ def serve(stdin: Any = None, stdout: Any = None, cfg: Config | None = None) -> N
 
 
 def main() -> int:
+    args = sys.argv[1:]
+    root = Path(__file__).resolve().parents[2]
+    if args == ["--emit-shaders"]:
+        target = root / "bench" / "browser" / "shaders.js"
+        expected = generate_shaders_js(root)
+        if not target.is_file() or target.read_text(encoding="utf-8") != expected:
+            target.write_text(expected, encoding="utf-8")
+            print(f"wrote {target}", file=sys.stderr)
+        return 0
+    if args == ["--check-shaders"]:
+        errors = check_shaders_single_source(root)
+        for err in errors:
+            print(err, file=sys.stderr)
+        if errors:
+            return 1
+        print("ok: shaders.js matches Blood literals; no inline shader copies")
+        return 0
+    if args:
+        print("usage: blood3d_mcp.py [--emit-shaders|--check-shaders]", file=sys.stderr)
+        return 2
     serve()
     return 0
 

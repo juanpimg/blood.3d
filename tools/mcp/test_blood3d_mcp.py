@@ -1295,5 +1295,67 @@ class GpuBackendTests(unittest.TestCase):
         self.assertTrue(tool_payload(self.c.tool("verify_artifact", {"manifest": v["manifest_path"]}))["ok"])
 
 
+class ShaderSingleSourceTests(unittest.TestCase):
+    """Production GLSL/WGSL lives only in `.blood`; browser harnesses use generated JS."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        self.m = m
+
+    def test_generated_module_matches_blood_literals(self):
+        shaders = self.m.extract_all_shaders(ROOT)
+        self.assertEqual(len(shaders), len(self.m.GPU_SHADER_LITERALS))
+        self.assertEqual(set(shaders), set(self.m.SHADER_JS_EXPORTS))
+        js = (ROOT / "bench/browser/shaders.js").read_text(encoding="utf-8")
+        self.assertEqual(js, self.m.generate_shaders_js(ROOT))
+        for key, export in self.m.SHADER_JS_EXPORTS.items():
+            self.assertIn(f"export const {export} = `{shaders[key]}`;", js)
+
+    def test_no_inline_shader_copies_in_browser_harnesses(self):
+        self.assertEqual(self.m.check_shaders_single_source(ROOT), [])
+        bench = (ROOT / "bench/browser/gl-host-bench.js").read_text(encoding="utf-8")
+        page = (ROOT / "bench/browser/wgpu-pbr.html").read_text(encoding="utf-8")
+        self.assertNotIn("#version 300 es", bench)
+        self.assertNotIn('<script type="x-shader/wgsl"', page)
+        self.assertIn("from './shaders.js'", bench)
+        self.assertIn("from './shaders.js'", page)
+
+    def test_mcp_serves_exact_blood_shader_bytes(self):
+        cfg = self.m.Config(workspace=ROOT)
+        with tempfile.TemporaryDirectory() as tmp:
+            session = self.m.GpuHarnessSession(
+                cfg, "webgl2", ROOT / "tools/mcp/sample-film", Path(tmp), 64, 36)
+            try:
+                expected = self.m.extract_all_shaders(ROOT)
+                self.assertEqual(set(session._shaders), set(expected))
+                for key, body in expected.items():
+                    self.assertEqual(session._shaders[key], body.encode("utf-8"))
+            finally:
+                session.close()
+
+    def test_check_shaders_gate_rejects_reintroduced_inline_copy(self):
+        proc = subprocess.run([sys.executable, str(SERVER), "--check-shaders"],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            for rel, _ in self.m.GPU_SHADER_LITERALS.values():
+                target = root / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((ROOT / rel).read_bytes())
+            browser = root / "bench/browser"
+            browser.mkdir(parents=True)
+            (browser / "shaders.js").write_text(self.m.generate_shaders_js(root), encoding="utf-8")
+            (browser / "gl-host-bench.js").write_text(
+                "import { GLSL_PBR_VS } from './shaders.js';\n"
+                "export { GLSL_PBR_VS };\nconst S = `#version 300 es\n`;\n", encoding="utf-8")
+            (browser / "wgpu-pbr.html").write_text(
+                '<script type="x-shader/wgsl" id="WGSL_PBR_VS">\n</script>\n', encoding="utf-8")
+            errors = self.m.check_shaders_single_source(root)
+            self.assertTrue(any("inline GLSL copy" in e for e in errors), errors)
+            self.assertTrue(any("inline WGSL copy" in e for e in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main()

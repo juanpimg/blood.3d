@@ -144,11 +144,16 @@ test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
         assert both.contains("sh_coeffs[0]")
         assert both.contains("shadow_maps[")
         assert both.contains("texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X")
-        // Production shaders and compile-log validation into gl_last_error.
-        assert bench.contains("export const GLSL_PBR_VS")
-        assert bench.contains("export const GLSL_PBR_FS")
-        assert bench.contains("export const GLSL_POST_FS")
-        assert bench.contains("export const GLSL_SHADOW_FS")
+        // Production shaders come from the generated ./shaders.js module
+        // (single source of truth: pbr.blood), never inline in the bench host.
+        let shaders = std.sys.Fs.read_text("bench/browser/shaders.js") ?? return
+        assert shaders.contains("export const GLSL_PBR_VS = `")
+        assert shaders.contains("export const GLSL_PBR_FS = `")
+        assert shaders.contains("export const GLSL_POST_FS = `")
+        assert shaders.contains("export const GLSL_SHADOW_FS = `")
+        assert bench.contains("export { GLSL_PBR_VS, GLSL_SHADOW_FS, GLSL_PBR_FS")
+        assert bench.contains("from './shaders.js'")
+        assert !bench.contains("#version 300 es")
         assert js.contains("throw Error(gl.getProgramInfoLog(p))")
         assert glTests.contains("return fail(s, msg)")
         assert both.contains("fail(s, 'pbr program: ' + e.message)")
@@ -186,19 +191,26 @@ test "pbr: shader descriptors meet the source budget" {
 
 /// Physical layers (clearcoat, sheen, transmission/IOR, anisotropy, emissive HDR),
 /// the r188 split-sum BRDF/PMREM chain and the exact tone/transfer functions must
-/// match the JS mirror byte for byte so L8a and the chart page cannot drift.
+/// match the generated shaders.js mirror byte for byte so L8a and the chart page
+/// cannot drift from pbr.blood.
 test "pbr: physical layers and exact JS mirror" {
     provide { std.sys.Host } {
         let src = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/pbr.blood") ?? return
-        let js = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/shaders.js") ?? return
         let q = "\"\"\""
         let bt = "`"
         let fsBlood = "#version 300 es${src.split("pub const GLSL_PBR_FS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
         let vsBlood = "#version 300 es${src.split("pub const GLSL_PBR_VS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
+        let postBlood = "#version 300 es${src.split("pub const GLSL_POST_FS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
+        let shadowBlood = "#version 300 es${src.split("pub const GLSL_SHADOW_FS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
         let fsJs = js.split("export const GLSL_PBR_FS = ${bt}")[1].split("`;")[0].trim()
         let vsJs = js.split("export const GLSL_PBR_VS = ${bt}")[1].split("`;")[0].trim()
+        let postJs = js.split("export const GLSL_POST_FS = ${bt}")[1].split("`;")[0].trim()
+        let shadowJs = js.split("export const GLSL_SHADOW_FS = ${bt}")[1].split("`;")[0].trim()
         assert fsBlood == fsJs
         assert vsBlood == vsJs
+        assert postBlood == postJs
+        assert shadowBlood == shadowJs
         assert fsBlood == GLSL_PBR_FS
         assert vsBlood == GLSL_PBR_VS
         let fs = GLSL_PBR_FS

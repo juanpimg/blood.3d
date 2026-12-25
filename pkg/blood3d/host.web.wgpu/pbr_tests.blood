@@ -138,19 +138,29 @@ test "pbr-physical: packed clearcoat/sheen/transmission/anisotropy/ior roundtrip
     assert zero.ior == 1.5f32
 }
 
-/// The inline tonemap of `wgpu-host.js` and the mirrored WGSL_PBR_FS of
-/// `wgpu-pbr.html` must match the production shaders and CPU color pipeline.
-test "pbr-mirrors: wgpu-host.js AgX and wgpu-pbr.html WGSL stay in sync" {
+/// The inline tonemap of `wgpu-host.js` and the generated ./shaders.js WGSL
+/// imported by `wgpu-pbr.html` must match the production shaders and CPU color
+/// pipeline.
+test "pbr-mirrors: wgpu-host.js AgX and shaders.js WGSL stay in sync" {
     provide { std.sys.Host } {
         let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
         let html = std.sys.Fs.read_text("bench/browser/wgpu-pbr.html") ?? return
+        let shaders = std.sys.Fs.read_text("bench/browser/shaders.js") ?? return
         let src = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/pbr.blood") ?? return
         let q = "\"\"\""
+        let bt = "`"
         let fsBlood = src.split("pub const WGSL_PBR_FS: str = ${q}")[1].split(q)[0].trim()
-        let fsHtml = html.split("<script type=\"x-shader/wgsl\" id=\"WGSL_PBR_FS\">")[1]
-            .split("</script>")[0].trim()
-        assert fsBlood == fsHtml
+        let vsBlood = src.split("pub const WGSL_PBR_VS: str = ${q}")[1].split(q)[0].trim()
+        let shadowBlood = src.split("pub const WGSL_SHADOW_VS: str = ${q}")[1].split(q)[0].trim()
+        let fsGen = shaders.split("export const WGSL_PBR_FS = ${bt}")[1].split("`;")[0].trim()
+        let vsGen = shaders.split("export const WGSL_PBR_VS = ${bt}")[1].split("`;")[0].trim()
+        let shadowGen = shaders.split("export const WGSL_SHADOW_VS = ${bt}")[1].split("`;")[0].trim()
+        assert fsBlood == fsGen
+        assert vsBlood == vsGen
+        assert shadowBlood == shadowGen
         assert fsBlood == WGSL_PBR_FS
+        assert html.contains("from './shaders.js'")
+        assert !html.contains("x-shader/wgsl")
         assert js.contains("-12.47393")
         assert js.contains("15.5*b*a-40.14*b*x+31.96*b")
         assert js.contains("1.19687900512017")
@@ -212,9 +222,9 @@ test "pbr-host: 18 imports and wgpu_tests.blood stay intact" {
     }
 }
 
-/// The optional PBR harness page carries the production WGSL without any
-/// external JavaScript dependency and reports real adapter metrics.
-test "pbr-page: wgpu-pbr.html is self-contained and reports real metrics" {
+/// The optional PBR harness page imports generated WGSL from ./shaders.js
+/// without external dependencies and reports real adapter metrics.
+test "pbr-page: wgpu-pbr.html uses generated shaders and reports real metrics" {
     provide { std.sys.Host } {
         let html = std.sys.Fs.read_text("bench/browser/wgpu-pbr.html") ?? return
         assert html.contains("createWgpuHost")
