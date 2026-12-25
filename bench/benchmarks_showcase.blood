@@ -125,10 +125,23 @@ pub fn bench_showcase_render_scene_v2(mut b: std.perf.Bencher) -> u64 {
     let fb = fb
     let acc = 0u64
     while b.step() {
-        let st = blood3d.render.cpu.render_scene_v2_with_scratch(
-            mut fb, f.list, f.scene, f.geometries, f.materials,
-            f.textures, f.camera, f.lighting, showcase_options(),
-            .Some(f.env), .Some(f.shadow), mut scratch, blood3d.render.FrameStatsV2.new())
+        let input = blood3d.render.cpu.RenderV2Input {
+            fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting,
+            options: showcase_options(),
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: blood3d.render.cpu.V2Deform.none(),
+            sampler: blood3d.render.cpu.SamplerState.linear(),
+            scratch: .Some(move scratch),
+            stats0: blood3d.render.FrameStatsV2.new()
+        }
+        let st = try { blood3d.render.cpu.render_scene_v2(mut input)? } catch { _ => return acc }
+        fb = input.fb
+        let .Some(restored) = std.mem.take(mut input.scratch) else { return acc }
+        scratch = restored
         acc += st.samples.to_u64() + st.draws
     }
     acc
@@ -147,10 +160,23 @@ pub fn bench_showcase_render_scene_v2_1080p(mut b: std.perf.Bencher) -> u64 {
     let fb = fb
     let acc = 0u64
     while b.step() {
-        let st = blood3d.render.cpu.render_scene_v2_with_scratch(
-            mut fb, f.list, f.scene, f.geometries, f.materials,
-            f.textures, f.camera, f.lighting, showcase_options(),
-            .Some(f.env), .Some(f.shadow), mut scratch, blood3d.render.FrameStatsV2.new())
+        let input = blood3d.render.cpu.RenderV2Input {
+            fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting,
+            options: showcase_options(),
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: blood3d.render.cpu.V2Deform.none(),
+            sampler: blood3d.render.cpu.SamplerState.linear(),
+            scratch: .Some(move scratch),
+            stats0: blood3d.render.FrameStatsV2.new()
+        }
+        let st = try { blood3d.render.cpu.render_scene_v2(mut input)? } catch { _ => return acc }
+        fb = input.fb
+        let .Some(restored) = std.mem.take(mut input.scratch) else { return acc }
+        scratch = restored
         acc += st.samples.to_u64() + st.draws
     }
     acc

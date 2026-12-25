@@ -53,8 +53,10 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
   `build_scene_list`, `mul_vec4`, `transform_point`.
 - `SceneStats`, `SceneRenderOptions`, `render_list`, `render_list_at`,
   `render_list_with_shadows`, `normal_matrix`, `base_color_map_of`.
-- `RenderV2Scratch.new_ssaa(target, ssaa)` (`1..=4`), `Supersample.new`,
-  `supersample_resolve`, `supersample_resolve_hdr`, `supersample_resolve_aux`.
+- `RenderV2Scratch.new_ssaa(target, ssaa)` (`1..=4`), `RenderV2Input`,
+  `RenderV2Csm`, `render_scene_v2(mut input)`, `v2_effective_config`,
+  `Supersample.new`, `supersample_resolve`, `supersample_resolve_hdr`,
+  `supersample_resolve_aux`.
 - `ShadowMode`, `ShadowConfig`, `ShadowMap`, `ShadowRenderOptions`,
   `ShadowPassStats`, `SHADOW_IDENTITY_MAT4`, `shadow_mat4_columns`,
   `shadow_light_view_proj`, `render_shadow_map`, `apply_shadow_pass`.
@@ -110,10 +112,14 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 
 ## Supersampling (SSAA) del rasterizador v2
 
-`RenderOptionsV2.ssaa` (`1..=4`) es real en `render_scene_v2` y en toda la
-familia `render_scene_v2_with_scratch`, `render_scene_v2_deformed`,
-`render_scene_v2_csm` y `render_tiles_v2`:
+`RenderOptionsV2.ssaa` (`1..=4`) es real en el único punto de entrada
+`render_scene_v2(mut input: RenderV2Input)`:
 
+- `RenderV2Input` agrupa framebuffer, stores, cámara, luces, opciones, entorno,
+  sombra y los modos opcionales `plan` (tiled), `csm` (4 cascadas), `deform`,
+  `sampler` y `scratch`. Todos los llamadores usan este único entry point.
+- `v2_effective_config` delega la escalera calidad→post en
+  `blood3d.render.QualityPreset.post_settings`: no hay segunda tabla literal.
 - `RenderV2Scratch.new_ssaa(target, s)` dimensiona el G-buffer y el HDR lineal
   a `width*s × height*s`, y mantiene `base_hdr`, `base_depth`, `base_velocity`,
   `final_hdr` y el composer de post a resolución de salida.
@@ -167,8 +173,8 @@ tocar `shading.blood`/`draw.blood`. El coste se mide con `@budget` (0 allocs,
 ## Filtrado anisotrópico del shading v2
 
 `SamplerState.max_aniso` (`1..=MAX_ANISO_TAPS`, default `1`) y
-`SamplerState.aniso(cap)` son el único knob; `render_scene_v2_with_sampler` lo
-expone sin asignaciones. Los entry points existentes usan `max_aniso = 1`, así
+`SamplerState.aniso(cap)` son el único knob; `RenderV2Input.sampler` lo expone
+sin asignaciones. Los llamadores existentes usan `max_aniso = 1`, así
 que los goldens y el default siguen **byte a byte idénticos**. Con `max_aniso > 1`,
 `v2_shade_piece` deriva analíticamente `du`/`dv` de los barycéntricos
 perspectivo-correctos (gradientes f64 precalculados por triángulo) y llama a

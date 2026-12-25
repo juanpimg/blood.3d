@@ -105,25 +105,34 @@ priv fn v2_options(quality: blood3d.render.QualityPreset) -> blood3d.render.Rend
     }
 }
 
+test "L6 render_scene_v2: v2_effective_config uses the canonical quality-to-post ladder" {
+    let presets = [
+        blood3d.render.QualityPreset.Draft
+        blood3d.render.QualityPreset.Preview
+        blood3d.render.QualityPreset.Final
+        blood3d.render.QualityPreset.Film
+    ]
+    let i = 0u64
+    while i < 4u64 {
+        let q = presets[i]
+        let opts = v2_options(q)
+        let (cap, post) = v2_effective_config(opts)
+        assert cap == blood3d.render.QualityPreset.max_lights(q)
+        assert post == blood3d.render.QualityPreset.post_settings(q)
+        opts.post = blood3d.render.PostSettings.cinematic()
+        let (cap2, explicit) = v2_effective_config(opts)
+        assert cap2 == cap
+        assert explicit == blood3d.render.PostSettings.cinematic()
+        i += 1u64
+    }
+}
+
 /// Private `@budget` wrapper for the steady-state v2 frame.
 @budget(max_heap_allocs: 0, max_buffer_copies: 0)
-priv fn v2_frame_no_alloc(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    mut scratch: RenderV2Scratch,
-    stats: blood3d.render.FrameStatsV2,
-) -> blood3d.render.FrameStatsV2 {
-    render_scene_v2_with_scratch(mut fb, list, scene, geometries, materials, textures,
-        camera, lighting, options, env, shadow_map, mut scratch, stats)
+priv fn v2_frame_no_alloc(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => blood3d.render.FrameStatsV2.new()
+    }
 }
 
 test "L6 render_scene_v2: PBR multi-luz + IBL + sombra + post sin NaN" {
@@ -142,9 +151,20 @@ test "L6 render_scene_v2: PBR multi-luz + IBL + sombra + post sin NaN" {
     let scratch = RenderV2Scratch.new(target)?
     let opts = v2_options(.Film)
     opts.post = blood3d.render.PostSettings.cinematic()
-    let stats = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new())
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let stats = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
     assert stats.draws == 2u64
     assert stats.triangles > 0u64
     assert stats.lights == 2u32
@@ -175,13 +195,31 @@ test "L6 render_scene_v2: 1 hilo vs render_tiles_v2 byte a byte" {
     let s1 = RenderV2Scratch.new(target)?
     let s2 = RenderV2Scratch.new(target)?
     let opts = v2_options(.Final)
-    let st1 = render_scene_v2_with_scratch(mut fb1, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-        mut s1, blood3d.render.FrameStatsV2.new())
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s1), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
     let plan = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
-    let st2 = render_tiles_v2(mut fb2, plan, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-        mut s2, blood3d.render.FrameStatsV2.new())
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
     assert st1.draws == st2.draws && st1.triangles == st2.triangles
     assert st1.samples == st2.samples && st1.lights == st2.lights
     assert fb1.pixels() == fb2.pixels()
@@ -204,12 +242,30 @@ test "L6 render_scene_v2: Draft and Film produce distinct frames" {
     let fb_film = Framebuffer.new(w, h)?
     let sd = RenderV2Scratch.new(target)?
     let sf = RenderV2Scratch.new(target)?
-    let _ = render_scene_v2_with_scratch(mut fb_draft, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, v2_options(.Draft), .Some(f.env), .Some(f.shadow),
-        mut sd, blood3d.render.FrameStatsV2.new())
-    let _ = render_scene_v2_with_scratch(mut fb_film, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, v2_options(.Film), .Some(f.env), .Some(f.shadow),
-        mut sf, blood3d.render.FrameStatsV2.new())
+    let input_draft = RenderV2Input {
+        fb: fb_draft
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Draft),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(sd), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input_draft)?
+    fb_draft = input_draft.fb
+    let input_film = RenderV2Input {
+        fb: fb_film
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Film),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(sf), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input_film)?
+    fb_film = input_film.fb
     assert fb_draft.pixels() != fb_film.pixels()
 }
 
@@ -228,12 +284,34 @@ test "L6 render_scene_v2: steady-state frame performs 0 heap allocations" {
     let fb = Framebuffer.new(w, h)?
     let scratch = RenderV2Scratch.new(target)?
     let opts = v2_options(.Preview)
-    let _ = v2_frame_no_alloc(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new())
-    assert v2_frame_no_alloc(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new()).draws == 2u64
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = v2_frame_no_alloc(mut input)
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
+    let input2 = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    assert v2_frame_no_alloc(mut input2).draws == 2u64
+    fb = input2.fb
+    let .Some(v2_restored) = std.mem.take(mut input2.scratch) else { return }
+    scratch = v2_restored
 }
 
 test "L6 render_scene_v2: golden BLAKE3 of plane + sphere + 2 lights + IBL + shadow" {
@@ -250,16 +328,36 @@ test "L6 render_scene_v2: golden BLAKE3 of plane + sphere + 2 lights + IBL + sha
     }
     let fb = Framebuffer.new(w, h)?
     let scratch = RenderV2Scratch.new(target)?
-    let _ = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new())
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
     let hash = v2_hex(fb.pixels())
     assert hash == "5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c"
     let fb2 = Framebuffer.new(w, h)?
     let scratch2 = RenderV2Scratch.new(target)?
-    let _ = render_scene_v2_with_scratch(mut fb2, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env), .Some(f.shadow),
-        mut scratch2, blood3d.render.FrameStatsV2.new())
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch2), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input2)?
+    fb2 = input2.fb
     assert v2_hex(fb2.pixels()) == hash
 }
 
@@ -323,9 +421,20 @@ test "L6 render_scene_v2: quality preset caps lights and non-CPU backend is iner
     let scratch = RenderV2Scratch.new(target)?
     let gpu_opts = v2_options(.Film)
     gpu_opts.backend = 2u32
-    let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, gpu_opts, .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new())
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: gpu_opts,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
     assert st.draws == 0u64
     assert st.lights == 0u32
     for c in fb.pixels() { assert c == 0u8 }
@@ -365,16 +474,10 @@ test "L6 render_scene_v2: pbr map sampling resolves base, normal, roughness and 
 
 /// Private `@budget` wrapper for the tiled v2 path.
 @budget(max_heap_allocs: 0, max_buffer_copies: 0)
-priv fn v2_tiles_no_alloc(
-    mut fb: Framebuffer,
-    move plan: blood3d.core.ParallelPlan,
-    f: view V2Fixture,
-    options: blood3d.render.RenderOptionsV2,
-    mut scratch: RenderV2Scratch,
-) -> blood3d.render.FrameStatsV2 {
-    render_tiles_v2(mut fb, move plan, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, options, .Some(f.env), .Some(f.shadow),
-        mut scratch, blood3d.render.FrameStatsV2.new())
+priv fn v2_tiles_no_alloc(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => blood3d.render.FrameStatsV2.new()
+    }
 }
 
 test "L6 render_scene_v2: tiled path performs 0 heap allocations" {
@@ -392,9 +495,35 @@ test "L6 render_scene_v2: tiled path performs 0 heap allocations" {
     let fb = Framebuffer.new(w, h)?
     let scratch = RenderV2Scratch.new(target)?
     let plan = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
-    let _ = v2_tiles_no_alloc(mut fb, move plan, f, v2_options(.Final), mut scratch)
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = v2_tiles_no_alloc(mut input)
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
     let plan2 = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
-    assert v2_tiles_no_alloc(mut fb, move plan2, f, v2_options(.Final), mut scratch).draws == 2u64
+    let input2 = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan2), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    assert v2_tiles_no_alloc(mut input2).draws == 2u64
+    fb = input2.fb
+    let .Some(v2_restored) = std.mem.take(mut input2.scratch) else { return }
+    scratch = v2_restored
 }
 
 test "L6 render_scene_v2: CSM cascade path shades without NaN" {
@@ -412,10 +541,21 @@ test "L6 render_scene_v2: CSM cascade path shades without NaN" {
     let fb = Framebuffer.new(w, h)?
     let scratch = RenderV2Scratch.new(target)?
     let setup = csm_setup(0.1f32, 50.0f32, 2u32, 0.5f32, [0.0f32, 1.0f32, 0.0f32], 64u32)
-    let st = render_scene_v2_csm(mut fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env),
-        setup, f.shadow, f.shadow, f.shadow, f.shadow,
-        mut scratch, blood3d.render.FrameStatsV2.new())
+    let csm = RenderV2Csm { setup, map0: v2_shadow(), map1: v2_shadow(), map2: v2_shadow(), map3: v2_shadow() }
+    let input = RenderV2Input {
+        fb: fb
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: v2_options(.Final),
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .Some(csm),
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st = render_scene_v2(mut input)?
+    fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = v2_restored
     assert st.shadowed_pixels > 0u64
     for c in fb.pixels() { assert std.f32.is_finite(c.to_f32()) }
 }
@@ -537,10 +677,39 @@ test "L6 render_scene_v2: skinning and morph deform the vertex stage" {
     let _ = blood3d.render.LightingV2.add(mut lighting,
         blood3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 2.0f32))
     let res = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1024u64))
-    let _ = render_scene_v2_deformed(mut base_fb, list, scene, geos, mats, res,
-        cam, lighting, opts, .None, .None, rigid, mut s1, blood3d.render.FrameStatsV2.new())
-    let st = render_scene_v2_deformed(mut def_fb, list, scene, geos, mats, res,
-        cam, lighting, opts, .None, .None, deform, mut s2, blood3d.render.FrameStatsV2.new())
+    let base_input = RenderV2Input {
+        fb: base_fb
+        list
+        scene
+        geometries: geos
+        materials: mats
+        textures: res
+        camera: cam
+        lighting
+        options: opts
+        env: .None
+        shadow_map: .None
+        plan: .None
+        csm: .None
+        deform: rigid
+        sampler: SamplerState.linear()
+        scratch: .Some(s1)
+        stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut base_input)?
+    base_fb = base_input.fb
+    let .Some(v2_restored) = std.mem.take(mut base_input.scratch) else { return }
+    s1 = v2_restored
+    let def_input = RenderV2Input {
+        fb: def_fb
+        deform
+        scratch: .Some(s2)
+        ..base_input
+    }
+    let st = render_scene_v2(mut def_input)?
+    def_fb = def_input.fb
+    let .Some(v2_restored) = std.mem.take(mut def_input.scratch) else { return }
+    s2 = v2_restored
     assert st.draws == 1u64
     assert st.triangles == 1u64
     let cov = 0u64
@@ -583,18 +752,54 @@ test "L6 render_scene_v2: ssaa=2 beats ssaa=1 against ssaa=4 and is deterministi
     let fb2 = Framebuffer.new(w, h)?
     let fb2b = Framebuffer.new(w, h)?
     let fb4 = Framebuffer.new(w, h)?
-    let st1 = render_scene_v2(mut fb1, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, o1, .Some(f.env), f.shadow,
-        blood3d.render.FrameStatsV2.new())?
-    let st2 = render_scene_v2(mut fb2, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, o2, .Some(f.env), f.shadow,
-        blood3d.render.FrameStatsV2.new())?
-    let _ = render_scene_v2(mut fb2b, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, o2, .Some(f.env), f.shadow,
-        blood3d.render.FrameStatsV2.new())?
-    let _ = render_scene_v2(mut fb4, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, o4, .Some(f.env), f.shadow,
-        blood3d.render.FrameStatsV2.new())?
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o1,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
+    let input2b = RenderV2Input {
+        fb: fb2b
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input2b)?
+    fb2b = input2b.fb
+    let input4 = RenderV2Input {
+        fb: fb4
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o4,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input4)?
+    fb4 = input4.fb
     assert fb1.pixels() != fb2.pixels()
     assert fb2.pixels() == fb2b.pixels()
     assert st1.samples == w * h
@@ -624,24 +829,51 @@ test "L6 render_scene_v2: ssaa scratch validates factor and tiled ssaa matches s
     let o2 = v2_options(.Draft)
     o2.ssaa = 2u32
     let fb1 = Framebuffer.new(w, h)?
-    let st1 = render_scene_v2_with_scratch(mut fb1, f.list, f.scene, f.geometries,
-        f.materials, f.textures, f.camera, f.lighting, o2, .Some(f.env),
-        .Some(f.shadow), mut s2, blood3d.render.FrameStatsV2.new())
+    let input1 = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st1 = render_scene_v2(mut input1)?
+    fb1 = input1.fb
     assert st1.draws == 2u64
     let s2b = RenderV2Scratch.new_ssaa(target, 2u32)?
     let fb2 = Framebuffer.new(w, h)?
     let plan = blood3d.core.ParallelPlan.tiles(w * 2u32, h * 2u32, 2u32, 4u64)
-    let st2 = render_tiles_v2(mut fb2, move plan, f.list, f.scene, f.geometries,
-        f.materials, f.textures, f.camera, f.lighting, o2, .Some(f.env),
-        .Some(f.shadow), mut s2b, blood3d.render.FrameStatsV2.new())
+    let input2 = RenderV2Input {
+        fb: fb2
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: o2,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .Some(move plan), csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(s2b), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st2 = render_scene_v2(mut input2)?
+    fb2 = input2.fb
     assert st2.draws == 2u64
     assert fb1.pixels() == fb2.pixels()
     let bad = v2_options(.Draft)
     bad.ssaa = 0u32
     assert try {
-        render_scene_v2(mut fb1, f.list, f.scene, f.geometries, f.materials,
-            f.textures, f.camera, f.lighting, bad, .Some(f.env), f.shadow,
-            blood3d.render.FrameStatsV2.new())?
+        let bad_input = RenderV2Input {
+        fb: fb1
+        list: f.list, scene: f.scene, geometries: f.geometries,
+        materials: f.materials, textures: f.textures,
+        camera: f.camera, lighting: f.lighting, options: bad,
+        env: .Some(f.env), shadow_map: .Some(f.shadow),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .None, stats0: blood3d.render.FrameStatsV2.new()
+    }
+        render_scene_v2(mut bad_input)?
+        fb1 = bad_input.fb
         false
     } catch {
         blood3d.render.RenderError.InvalidTarget { .. } => true
@@ -669,10 +901,23 @@ pub fn bench_scene_v2_640x360(mut b: std.perf.Bencher) -> u64 {
     let opts = v2_options(.Preview)
     let shaded = 0u64
     while b.step() {
-        let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
-            f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-            mut scratch, blood3d.render.FrameStatsV2.new())
+        let input = RenderV2Input {
+            fb: fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting, options: opts,
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: V2Deform.none(), sampler: SamplerState.linear(),
+            scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+        }
+        let st = try { render_scene_v2(mut input)? } catch {
+            _ => blood3d.render.FrameStatsV2.new()
+        }
         shaded += st.samples.to_u64()
+        fb = input.fb
+        let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return 0u64 }
+        scratch = v2_restored
     }
     shaded
 }
@@ -697,10 +942,23 @@ pub fn bench_scene_v2_1080p(mut b: std.perf.Bencher) -> u64 {
     let opts = v2_options(.Draft)
     let shaded = 0u64
     while b.step() {
-        let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
-            f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
-            mut scratch, blood3d.render.FrameStatsV2.new())
+        let input = RenderV2Input {
+            fb: fb
+            list: f.list, scene: f.scene, geometries: f.geometries,
+            materials: f.materials, textures: f.textures,
+            camera: f.camera, lighting: f.lighting, options: opts,
+            env: .Some(f.env), shadow_map: .Some(f.shadow),
+            plan: .None, csm: .None,
+            deform: V2Deform.none(), sampler: SamplerState.linear(),
+            scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+        }
+        let st = try { render_scene_v2(mut input)? } catch {
+            _ => blood3d.render.FrameStatsV2.new()
+        }
         shaded += st.samples.to_u64()
+        fb = input.fb
+        let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return 0u64 }
+        scratch = v2_restored
     }
     shaded
 }

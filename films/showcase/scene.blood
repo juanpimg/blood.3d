@@ -955,10 +955,23 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
     let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr")
         ?? [0u8])
     let shadow = showcase_shadow(list, world.scene, world.geometries)
-    let _ = blood3d.render.cpu.render_scene_v2_with_scratch(
-        mut ctx.fb, list, world.scene, world.geometries,
-        world.materials, world.textures, camera, showcase_lighting(t, fade),
-        options, .Some(env), .Some(shadow), mut scratch,
-        blood3d.render.FrameStatsV2.new())
-    0u8
+    let input = blood3d.render.cpu.RenderV2Input {
+        fb: ctx.fb
+        list
+        scene: world.scene, geometries: world.geometries,
+        materials: world.materials, textures: world.textures,
+        camera, lighting: showcase_lighting(t, fade),
+        options, env: .Some(env), shadow_map: .Some(shadow),
+        plan: .None, csm: .None,
+        deform: blood3d.render.cpu.V2Deform.none(),
+        sampler: blood3d.render.cpu.SamplerState.linear(),
+        scratch: .Some(move scratch),
+        stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let code = try {
+        let _ = blood3d.render.cpu.render_scene_v2(mut input)?
+        0u8
+    } catch { _ => 14u8 }
+    ctx.fb = input.fb
+    code
 }

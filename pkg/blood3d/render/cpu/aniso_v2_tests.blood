@@ -169,28 +169,73 @@ priv fn aniso_scene(w: u32, h: u32, ssaa: u32) -> Option<AnisoScene> {
     .Some(AnisoScene { fb, list, scene, geometries, materials, textures, camera, lighting, scratch, options: opts })
 }
 
-/// `@budget` wrapper around the sampler-selectable v2 entry point.
+/// `@budget` wrapper around the unified v2 entry point.
 @budget(max_heap_allocs: 0, max_buffer_copies: 0)
-priv fn aniso_render_no_alloc(
-    mut f: AnisoScene,
-    sampler: SamplerState,
-) -> blood3d.render.FrameStatsV2 {
-    render_scene_v2_with_sampler(mut f.fb, f.list, f.scene, f.geometries, f.materials,
-        f.textures, f.camera, f.lighting, f.options, .None, .None,
-        mut f.scratch, blood3d.render.FrameStatsV2.new(), sampler)
+priv fn aniso_render_no_alloc(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => blood3d.render.FrameStatsV2.new()
+    }
 }
 
 test "aniso-v2: oblique v2 plane improves PSNR over bilinear and is deterministic" {
     let w = 96u32
     let h = 64u32
     let fref = aniso_scene(w, h, 4u32) ?? return
-    let _ = aniso_render_no_alloc(mut fref, SamplerState.aniso(4u32))
+    let input = RenderV2Input {
+        fb: fref.fb, list: fref.list, scene: fref.scene,
+        geometries: fref.geometries, materials: fref.materials,
+        textures: fref.textures, camera: fref.camera,
+        lighting: fref.lighting, options: fref.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.aniso(4u32),
+        scratch: .Some(fref.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = aniso_render_no_alloc(mut input)
+    fref.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    fref.scratch = v2_restored
     let fiso = aniso_scene(w, h, 1u32) ?? return
-    let _ = aniso_render_no_alloc(mut fiso, SamplerState.linear())
+    let input = RenderV2Input {
+        fb: fiso.fb, list: fiso.list, scene: fiso.scene,
+        geometries: fiso.geometries, materials: fiso.materials,
+        textures: fiso.textures, camera: fiso.camera,
+        lighting: fiso.lighting, options: fiso.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(fiso.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = aniso_render_no_alloc(mut input)
+    fiso.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    fiso.scratch = v2_restored
     let faniso = aniso_scene(w, h, 1u32) ?? return
-    let _ = aniso_render_no_alloc(mut faniso, SamplerState.aniso(4u32))
+    let input = RenderV2Input {
+        fb: faniso.fb, list: faniso.list, scene: faniso.scene,
+        geometries: faniso.geometries, materials: faniso.materials,
+        textures: faniso.textures, camera: faniso.camera,
+        lighting: faniso.lighting, options: faniso.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.aniso(4u32),
+        scratch: .Some(faniso.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = aniso_render_no_alloc(mut input)
+    faniso.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    faniso.scratch = v2_restored
     let fagain = aniso_scene(w, h, 1u32) ?? return
-    let _ = aniso_render_no_alloc(mut fagain, SamplerState.aniso(4u32))
+    let input = RenderV2Input {
+        fb: fagain.fb, list: fagain.list, scene: fagain.scene,
+        geometries: fagain.geometries, materials: fagain.materials,
+        textures: fagain.textures, camera: fagain.camera,
+        lighting: fagain.lighting, options: fagain.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.aniso(4u32),
+        scratch: .Some(fagain.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = aniso_render_no_alloc(mut input)
+    fagain.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    fagain.scratch = v2_restored
     assert faniso.fb.pixels() == fagain.fb.pixels()
     // RMSE over the central region where the oblique quad is visible.
     let iso_err = 0.0f64
@@ -219,11 +264,32 @@ test "aniso-v2: default v2 entry stays byte-identical to max_aniso=1" {
     let w = 64u32
     let h = 48u32
     let a = aniso_scene(w, h, 1u32) ?? return
-    let opts = a.options
-    let _ = render_scene_v2_with_scratch(mut a.fb, a.list, a.scene, a.geometries, a.materials,
-        a.textures, a.camera, a.lighting, opts, .None, .None, mut a.scratch,
-        blood3d.render.FrameStatsV2.new())
+    let input = RenderV2Input {
+        fb: a.fb, list: a.list, scene: a.scene,
+        geometries: a.geometries, materials: a.materials,
+        textures: a.textures, camera: a.camera,
+        lighting: a.lighting, options: a.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(a.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    a.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    a.scratch = v2_restored
     let b = aniso_scene(w, h, 1u32) ?? return
-    let _ = aniso_render_no_alloc(mut b, SamplerState.linear())
+    let input = RenderV2Input {
+        fb: b.fb, list: b.list, scene: b.scene,
+        geometries: b.geometries, materials: b.materials,
+        textures: b.textures, camera: b.camera,
+        lighting: b.lighting, options: b.options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(b.scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = aniso_render_no_alloc(mut input)
+    b.fb = input.fb
+    let .Some(v2_restored) = std.mem.take(mut input.scratch) else { return }
+    b.scratch = v2_restored
     assert a.fb.pixels() == b.fb.pixels()
 }

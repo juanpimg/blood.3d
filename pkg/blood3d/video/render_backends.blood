@@ -164,11 +164,28 @@ pub fn render_frame_cpu_raster(
     env: Option<view blood3d.render.cpu.EnvironmentMapView>,
     shadow_map: blood3d.render.cpu.ShadowMap,
 ) -> Result<blood3d.render.FrameStatsV2, BackendError> {
+    let input = blood3d.render.cpu.RenderV2Input {
+        fb
+        list
+        scene
+        geometries
+        materials
+        textures
+        camera
+        lighting
+        options
+        env
+        shadow_map: .Some(shadow_map)
+        plan: .None
+        csm: .None
+        deform: blood3d.render.cpu.V2Deform.none()
+        sampler: blood3d.render.cpu.SamplerState.linear()
+        scratch: .None
+        stats0: blood3d.render.FrameStatsV2.new()
+    }
     let r: Result<blood3d.render.FrameStatsV2, blood3d.render.RenderError> =
-        try blood3d.render.cpu.render_scene_v2(
-            mut fb, list, scene, geometries, materials, textures, camera,
-            lighting, options, env, shadow_map, blood3d.render.FrameStatsV2.new(),
-        )
+        try blood3d.render.cpu.render_scene_v2(mut input)
+    fb = input.fb
     match r {
         .Ok(stats) => .Ok(stats)
         .Err(_) => .Err(.RenderFailed)

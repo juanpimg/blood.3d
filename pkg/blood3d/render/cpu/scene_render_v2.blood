@@ -207,30 +207,15 @@ pub fn RenderV2Scratch.new_ssaa(
     }
 }
 
-/// Effective light
-/// settings of `o`.
+/// Effective light cap and post settings of `o`: the single quality-to-post
+/// ladder is `blood3d.render.QualityPreset.post_settings`, overridden by an
+/// explicit `o.post`.
 @budget(max_heap_allocs: 0)
 pub fn v2_effective_config(o: blood3d.render.RenderOptionsV2)
     -> (u32, blood3d.render.PostSettings) {
     let qcap = blood3d.render.QualityPreset.max_lights(o.quality)
     let cap = if o.max_lights < qcap { o.max_lights } else { qcap }
-    let post = match o.quality {
-        blood3d.render.QualityPreset.Draft => blood3d.render.PostSettings.off()
-        blood3d.render.QualityPreset.Preview => blood3d.render.PostSettings {
-            bloom: true
-            bloom_strength: 0.2f32
-            fxaa: true
-            ..blood3d.render.PostSettings.off()
-        }
-        blood3d.render.QualityPreset.Final => blood3d.render.PostSettings {
-            bloom: true
-            bloom_strength: 0.35f32
-            dof: true
-            ssao: true
-            ..blood3d.render.PostSettings.off()
-        }
-        blood3d.render.QualityPreset.Film => blood3d.render.PostSettings.cinematic()
-    }
+    let post = blood3d.render.QualityPreset.post_settings(o.quality)
     let chosen = if blood3d.render.post.post_settings_is_off(o.post) { post } else { o.post }
     (cap, chosen)
 }
@@ -959,34 +944,19 @@ priv fn encode_hdr_to_fb(src: blood3d.render.post.HdrBuffer, mut fb: Framebuffer
     }
 }
 
-/// Shared v2 core:...
-/// single-thread or...
-/// post, encode.
+/// Shared v2 core: one `RenderV2Input` plus caller-owned scratch, single-thread
+/// or tiled, post, encode.
 @budget(max_heap_allocs: 0)
 priv fn render_v2_core(
-    mut fb: Framebuffer, plan: Option<blood3d.core.ParallelPlan>,
-    list: blood3d.render.RenderList, scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    use_csm: bool, csm_setup: CsmSetup,
-    map0: view ShadowMap, map1: view ShadowMap,
-    map2: view ShadowMap, map3: view ShadowMap,
-    deform: view V2Deform,
-    sampler: SamplerState,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
-    let stats = stats0
+    mut input: RenderV2Input, mut scratch: RenderV2Scratch,
+) -> blood3d.render.FrameStatsV2 {
+    let stats = input.stats0
+    let options = input.options
     if options.backend > 1u32 || !options.validate() { return stats }
     let s = options.ssaa
     if s < 1u32 || s > 4u32 || scratch.ssaa_factor != s { return stats }
-    let w = fb.width()
-    let h = fb.height()
+    let w = input.fb.width()
+    let h = input.fb.height()
     let rw64 = w.to_u64() * s.to_u64()
     let rh64 = h.to_u64() * s.to_u64()
     if rw64 > blood3d.render.MAX_FRAME_TARGET_DIM.to_u64()
@@ -999,26 +969,42 @@ priv fn render_v2_core(
     }
     let (cap, post) = v2_effective_config(options)
     let viewport = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(rw, rh))
-    let gstats = v2_geometry_pass(mut scratch, list, scene, geometries, materials,
-        textures, camera, viewport, deform, sampler, SceneStats.new())
+    let gstats = v2_geometry_pass(mut scratch, input.list, input.scene, input.geometries,
+        input.materials, input.textures, input.camera, viewport, input.deform,
+        input.sampler, SceneStats.new())
     stats.draws = gstats.draws
     stats.triangles = gstats.primitives
-    let active_lights = if cap < lighting.lights.len().to_u32() {
+    let active_lights = if cap < input.lighting.lights.len().to_u32() {
         cap
     } else {
-        lighting.lights.len().to_u32()
+        input.lighting.lights.len().to_u32()
     }
     stats.lights = active_lights
-    let inv_vp = match math.Mat4.try_inverse(camera.view_proj) {
+    let inv_vp = match math.Mat4.try_inverse(input.camera.view_proj) {
         .Some(m) => m
         .None => math.Mat4.IDENTITY
     }
     let settings = blood3d.render.ShadowSettingsV2.default()
+    let csm_taken: Option<RenderV2Csm> = std.mem.take(mut input.csm)
+    let (use_csm, csm_setup, map0, map1, map2, map3) = match move csm_taken {
+        .Some(c) => (true, c.setup, c.map0, c.map1, c.map2, c.map3)
+        .None => (false, CsmSetup {
+            splits: [50.0f32; 4]
+            count: 1u32
+            near: 0.1f32
+            far: 50.0f32
+            lambda: 0.5f32
+            light_dir: [0.0f32, -1.0f32, 0.0f32]
+            map_size: 64u32
+        }, v2_empty_shadow_map(), v2_empty_shadow_map(),
+           v2_empty_shadow_map(), v2_empty_shadow_map())
+    }
     hdr_clear(mut scratch.hdr, [0.0f32, 0.0f32, 0.0f32, 1.0f32])
-    let shaded = match plan {
+    let shaded = match input.plan {
         .None => shade_region_v2(mut scratch.hdr, scratch.gbuffer,
-            0u32, rw - 1u32, 0u32, rh - 1u32, list, materials, camera, inv_vp,
-            lighting, cap, env, settings, shadow_map, use_csm, csm_setup,
+            0u32, rw - 1u32, 0u32, rh - 1u32, input.list, input.materials,
+            input.camera, inv_vp, input.lighting, cap, input.env, settings,
+            input.shadow_map, use_csm, csm_setup,
             map0, map1, map2, map3, mut scratch.lights, stats)
         .Some(p) => {
             let grid = cluster_tile_count(rw, rh, CLUSTER_TILE_SIZE)
@@ -1030,9 +1016,9 @@ priv fn render_v2_core(
                 let ty = (t / grid[0u64].to_u64()).to_u32()
                 let r = cluster_tile_rect(tx, ty, rw, rh, CLUSTER_TILE_SIZE)
                 acc = shade_region_v2(mut scratch.hdr, scratch.gbuffer,
-                    r[0u64], r[1u64], r[2u64], r[3u64], list, materials,
-                    camera, inv_vp, lighting, cap, env, settings, shadow_map,
-                    use_csm, csm_setup, map0, map1, map2, map3,
+                    r[0u64], r[1u64], r[2u64], r[3u64], input.list, input.materials,
+                    input.camera, inv_vp, input.lighting, cap, input.env, settings,
+                    input.shadow_map, use_csm, csm_setup, map0, map1, map2, map3,
                     mut scratch.lights, acc)
                 t += 1u64
             }
@@ -1071,7 +1057,7 @@ priv fn render_v2_core(
             gbuffer_velocity_data(scratch.gbuffer),
             post, options.color, 0u64)
     }
-    encode_hdr_to_fb(scratch.final_hdr, mut fb)
+    encode_hdr_to_fb(scratch.final_hdr, mut input.fb)
     shaded.samples = rw * rh
     shaded
 }
@@ -1101,194 +1087,86 @@ priv fn hdr_clear(mut b: blood3d.render.post.HdrBuffer, rgba: [f32; 4]) {
     }
 }
 
-/// Renders `list`
-/// scratch and zero
-/// allocations.
-@budget(max_heap_allocs: 0, max_buffer_copies: 0)
-pub fn render_scene_v2_with_scratch(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
-    let empty = v2_empty_shadow_map()
-    render_v2_core(mut fb, .None, list, scene, geometries, materials, textures,
-        camera, lighting, options, env, shadow_map, false,
-        CsmSetup {
-            splits: [50.0f32; 4]
-            count: 1u32
-            near: 0.1f32
-            far: 50.0f32
-            lambda: 0.5f32
-            light_dir: [0.0f32, -1.0f32, 0.0f32]
-            map_size: 64u32
-        }, empty, empty, empty, empty,
-        V2Deform.none(), SamplerState.linear(), mut scratch, stats0)
+/// Four-cascade CSM setup and shadow maps of `RenderV2Input.csm`.
+pub struct RenderV2Csm {
+    /// Cascade splits and light direction.
+    pub setup: CsmSetup
+    /// Shadow map of cascade 0.
+    pub map0: ShadowMap
+    /// Shadow map of cascade 1.
+    pub map1: ShadowMap
+    /// Shadow map of cascade 2.
+    pub map2: ShadowMap
+    /// Shadow map of cascade 3.
+    pub map3: ShadowMap
 }
 
-/// Zero-allocation v2 entry with an explicit texture `sampler`: use
-/// `SamplerState.aniso(4)` to enable deterministic anisotropic filtering of
-/// all six PBR map slots, or `SamplerState.linear()` for the default bilinear
-/// path (bit-identical to `render_scene_v2_with_scratch`).
-@budget(max_heap_allocs: 0, max_buffer_copies: 0)
-pub fn render_scene_v2_with_sampler(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2,
-    sampler: SamplerState) -> blood3d.render.FrameStatsV2 {
-    let empty = v2_empty_shadow_map()
-    render_v2_core(mut fb, .None, list, scene, geometries, materials, textures,
-        camera, lighting, options, env, shadow_map, false,
-        CsmSetup {
-            splits: [50.0f32; 4]
-            count: 1u32
-            near: 0.1f32
-            far: 50.0f32
-            lambda: 0.5f32
-            light_dir: [0.0f32, -1.0f32, 0.0f32]
-            map_size: 64u32
-        }, empty, empty, empty, empty,
-        V2Deform.none(), sampler, mut scratch, stats0)
+/// Single input bundle of the deterministic v2 CPU renderer.
+///
+/// All stores are borrowed from the caller. `plan` selects the tiled path,
+/// `csm` the four-cascade shadow path, `deform` skinning/morph and `sampler`
+/// the PBR map filter. When `scratch` is `.None`, `render_scene_v2` provisions
+/// one for `options.ssaa` (so the call can fail with `InvalidTarget`); passing
+/// a caller-owned scratch keeps the frame at zero heap allocations.
+pub struct RenderV2Input {
+    /// RGBA8 output framebuffer.
+    pub fb: Framebuffer
+    /// Canonical render list.
+    pub list: view blood3d.render.RenderList
+    /// Scene graph.
+    pub scene: view blood3d.scene.Scene
+    /// Geometry store.
+    pub geometries: view blood3d.geometry.GeometryStore
+    /// Material store.
+    pub materials: view blood3d.material.MaterialStore
+    /// Texture store.
+    pub textures: view blood3d.resource.ResourceStore
+    /// Camera matrices.
+    pub camera: SceneCamera
+    /// Lights and ambient term.
+    pub lighting: view blood3d.render.LightingV2
+    /// Quality, backend, SSAA, post and color options.
+    pub options: blood3d.render.RenderOptionsV2
+    /// Optional IBL environment view.
+    pub env: Option<view EnvironmentMapView>
+    /// Optional single-map shadow view.
+    pub shadow_map: Option<view ShadowMap>
+    /// Optional tiled parallel plan.
+    pub plan: Option<blood3d.core.ParallelPlan>
+    /// Optional four-cascade CSM configuration.
+    pub csm: Option<RenderV2Csm>
+    /// Vertex deformation (`V2Deform.none()` when rigid).
+    pub deform: V2Deform
+    /// PBR map sampler (`SamplerState.linear()` by default).
+    pub sampler: SamplerState
+    /// Optional caller-owned scratch for zero-allocation frames.
+    pub scratch: Option<RenderV2Scratch>
+    /// Starting frame statistics.
+    pub stats0: blood3d.render.FrameStatsV2
 }
 
-/// Convenience entry
-/// allocates scratch...
-pub fn render_scene_v2(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: ShadowMap,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2
+/// Renders one deterministic v2 frame described by `input` into `input.fb`.
+///
+/// Fails with `RenderError.InvalidTarget` when provisioning scratch for an
+/// invalid `options.ssaa` or an oversized scaled target.
+pub fn render_scene_v2(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2
     fails { blood3d.render.RenderError } {
-    let target = blood3d.render.FrameTarget {
-        width: fb.width()
-        height: fb.height()
-        format: blood3d.render.TargetFormat.Rgba16Float
-        depth: true
-        velocity: true
-        object_id: true
+    if input.scratch.is_none() {
+        let target = blood3d.render.FrameTarget {
+            width: input.fb.width()
+            height: input.fb.height()
+            format: blood3d.render.TargetFormat.Rgba16Float
+            depth: true
+            velocity: true
+            object_id: true
+        }
+        let provisioned = RenderV2Scratch.new_ssaa(target, input.options.ssaa)?
+        input.scratch = .Some(move provisioned)
     }
-    let scratch = RenderV2Scratch.new_ssaa(target, options.ssaa)?
-    render_scene_v2_with_scratch(mut fb, list, scene, geometries, materials,
-        textures, camera, lighting, options, env, .Some(shadow_map),
-        mut scratch, stats0)
+    let taken: Option<RenderV2Scratch> = std.mem.take(mut input.scratch)
+    let .Some(scratch) = move taken else { return input.stats0 }
+    render_v2_core(mut input, mut scratch)
 }
 
-/// Zero-allocation v2
-/// skinning and morph
-/// inputs.
-@budget(max_heap_allocs: 0, max_buffer_copies: 0)
-pub fn render_scene_v2_deformed(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    deform: view V2Deform,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
-    let empty = v2_empty_shadow_map()
-    render_v2_core(mut fb, .None, list, scene, geometries, materials, textures,
-        camera, lighting, options, env, shadow_map, false,
-        CsmSetup {
-            splits: [50.0f32; 4]
-            count: 1u32
-            near: 0.1f32
-            far: 50.0f32
-            lambda: 0.5f32
-            light_dir: [0.0f32, -1.0f32, 0.0f32]
-            map_size: 64u32
-        }, empty, empty, empty, empty,
-        deform, SamplerState.linear(), mut scratch, stats0)
-}
-
-/// Zero-allocation v2
-/// 4-cascade CSM shadows.
-@budget(max_heap_allocs: 0, max_buffer_copies: 0)
-pub fn render_scene_v2_csm(
-    mut fb: Framebuffer,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    csm_setup: CsmSetup,
-    map0: view ShadowMap, map1: view ShadowMap,
-    map2: view ShadowMap, map3: view ShadowMap,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
-    render_v2_core(mut fb, .None, list, scene, geometries, materials, textures,
-        camera, lighting, options, env, .None, true, csm_setup,
-        map0, map1, map2, map3, V2Deform.none(), SamplerState.linear(), mut scratch, stats0)
-}
-
-/// Tiled v2 path over
-/// `ParallelPlan`,
-/// thread.
-@budget(max_heap_allocs: 0, max_buffer_copies: 0)
-pub fn render_tiles_v2(
-    mut fb: Framebuffer,
-    move plan: blood3d.core.ParallelPlan,
-    list: blood3d.render.RenderList,
-    scene: blood3d.scene.Scene,
-    geometries: view blood3d.geometry.GeometryStore,
-    materials: view blood3d.material.MaterialStore,
-    textures: view blood3d.resource.ResourceStore,
-    camera: SceneCamera,
-    lighting: blood3d.render.LightingV2,
-    options: blood3d.render.RenderOptionsV2,
-    env: Option<view EnvironmentMapView>,
-    shadow_map: Option<view ShadowMap>,
-    mut scratch: RenderV2Scratch,
-    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
-    let empty = v2_empty_shadow_map()
-    render_v2_core(mut fb, .Some(move plan), list, scene, geometries, materials,
-        textures, camera, lighting, options, env, shadow_map, false,
-        CsmSetup {
-            splits: [50.0f32; 4]
-            count: 1u32
-            near: 0.1f32
-            far: 50.0f32
-            lambda: 0.5f32
-            light_dir: [0.0f32, -1.0f32, 0.0f32]
-            map_size: 64u32
-        }, empty, empty, empty, empty,
-        V2Deform.none(), SamplerState.linear(), mut scratch, stats0)
-}
 
 
