@@ -979,6 +979,13 @@ backend = q.get("backend", ["webgl2"])[0]
 error = os.environ.get("B3D_STUB_GPU_ERROR") or None
 adapter = os.environ.get("B3D_STUB_ADAPTER") or "stub-gpu-adapter"
 lit = int(os.environ.get("B3D_STUB_LIT", "1"))
+fatal = os.environ.get("B3D_STUB_FATAL")
+if fatal:
+    try:
+        urllib.request.urlopen(base + "/bye?token=" + token + "&error=" + urllib.parse.quote(fatal), timeout=5).read()
+    except Exception:
+        pass
+    sys.exit(0)
 
 def stub_rgba(w, h, idx, seed):
     out = bytearray(w * h * 4)
@@ -1195,6 +1202,20 @@ class GpuBackendTests(unittest.TestCase):
                                                          "project": str(gpu_proj)}))
         self.assertTrue(any(m["field"] == "adapter" for m in err["mismatches"]))
         self.assertEqual(v["backend"], "webgpu")
+
+    def test_gpu_context_loss_reports_typed_error_without_hang(self):
+        # Simulates webglcontextlost / device.lost / harness I/O failure: the
+        # stub reports a fatal error via /bye?error= and the MCP must fail fast
+        # with RENDER_ERROR rather than waiting for the 60s frame timeout.
+        c_fatal = RpcClient({**self.env, "B3D_STUB_FATAL": "WEBGL2 context lost"})
+        try:
+            t0 = time.monotonic()
+            err = tool_error(c_fatal.tool("preview_frame", {"project": str(self.proj), "frame": 0}))
+            self.assertEqual(err["code"], "RENDER_ERROR")
+            self.assertIn("WEBGL2 context lost", err["message"])
+            self.assertLess(time.monotonic() - t0, 15.0)
+        finally:
+            c_fatal.close()
 
     def test_capabilities_and_cpu_backends_unchanged(self):
         info = tool_payload(self.c.tool("engine_info"))

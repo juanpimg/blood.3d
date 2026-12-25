@@ -782,15 +782,33 @@ marcaron `recipe mismatch` legítimo porque se generaron nuevos MP4 en
 `films/showcase/out/` después de crearlos, y `verify_artifact` usa ahora
 `manifest.film` normalizado para no fabricar mismatches por overrides.
 
-**Decisión:** se acepta la verificación `gpu-perceptual` de backend (adaptador,
-píxeles iluminados, sin error de GPU y codificación bitexacto) y se documenta
-como **deuda abierta** la paridad fotograma a fotograma del arnés JS
-(`bench/browser/showcase-gpu.js`) frente a `films/showcase/scene.blood`: el
-driver GPU usa sus propios parámetros de cámara/luz/materiales y no constituye
-referencia de igualdad con el corto CPU. La fidelidad de los shaders PBR GPU
-sí está demostrada por separado en la carta de 12 materiales frente a three.js
-r188 (PSNR 55,833 dB / SSIM 0,999985 / ΔE 0,0957), y la referencia
-determinista bit-exacta de la película de 30 s es `cpu_raster`
-(`video_sha256=8bb5fb93…`, `verify_artifact ok`). No se relajan los umbrales
-C9 (PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU exige portar
-la cámara/luces/materiales de `scene.blood` al arnés JS.
+**Render completo 900 frames en GPU (después de liberar /tmp al 100 %):**
+el cuelgue de frames ≥437/346 era `ENOSPC` de `/tmp` (tmpfs) al fallar el
+perfil/resultados de Chrome, no un bug de escena; se añadieron guardas
+(`device.lost`/`webglcontextlost`, errores HTTP/ENOSPC inmediatos, perfil en la
+caché de receta) y test de regresión (28 tests MCP).
+
+- **WebGL2 · Intel Iris Xe (ANGLE/Mesa GL)** — 900 frames, 1080×1920, 30 fps:
+  `video_sha256=0efd99e65699293b0ff9dc766d8fa916566ed1b02178a3dfee86e529ae3fd5ba`,
+  `verify_artifact: ok=true, policy=gpu-perceptual, checked_frames=[0,450,899],
+  mismatches=[]`, `gpu_error=null`, `lit_pixels=2073600`, `gpu_ms=29,1`
+  (frame 450), `ffprobe: h264 1080×1920 30/1 900 frames + AAC 30 s`.
+- **WebGPU · NVIDIA Lovelace** — 900 frames, 1080×1920, 30 fps:
+  `video_sha256=8661c6c097906cd8817e2e6860ffe721534899596542eea1b9fce68280ce04f8`,
+  `verify_artifact: ok=true, policy=gpu-perceptual, checked_frames=[0,450,899],
+  mismatches=[]`, `gpu_error=null`, `lit_pixels=2073600`, `gpu_ms=20,2`
+  (frame 450), `ffprobe: h264 1080×1920 30/1 900 frames + AAC 30 s`.
+
+**Decisión de paridad medida:** se acepta la verificación `gpu-perceptual` de
+backend (adaptador real, píxeles iluminados, sin error de GPU, integridad de
+manifiesto/frames/vídeo/audio y codificación bitexacta) en ambos backends para
+los 900 frames. La paridad perceptual fotograma a fotograma del arnés JS
+(`bench/browser/showcase-gpu.js`) frente a `films/showcase/scene.blood` sigue
+documentada como **deuda abierta** (PSNR 5,4–10,5 dB / SSIM −0,14..0,13 contra
+el golden CPU; el driver GPU usa parámetros propios de cámara/luz/materiales).
+La fidelidad de los shaders PBR GPU está demostrada por separado en la carta
+de 12 materiales frente a three.js r188 (PSNR 55,833 dB / SSIM 0,999985 /
+ΔE 0,0957), y la referencia determinista bit-exacta de la película de 30 s es
+`cpu_raster` (`video_sha256=8bb5fb93…`, `verify_artifact ok`). No se relajan
+los umbrales C9 (PSNR ≥ 30 dB, SSIM ≥ 0,95); alcanzarlos en el showcase GPU
+exige portar cámara/luces/materiales de `scene.blood` al arnés JS.

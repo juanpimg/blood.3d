@@ -236,7 +236,21 @@ con Chrome 159): `--headless=new --no-sandbox --disable-dev-shm-usage
 --enable-unsafe-webgpu --enable-features=Vulkan`. Se pueden sustituir con
 `BLOOD3D_MCP_CHROME` y `BLOOD3D_MCP_GPU_FLAGS`. Sin esos flags, Chrome devuelve
 `--ozone-platform=wayland is not compatible with Vulkan` y no expone adaptador
-WebGPU; el MCP registra `gpu_error` en lugar de inventar píxeles.
+WebGPU; el MCP registra `gpu_error` en lugar de inventar píxeles. Con
+`--use-gl=angle --use-angle=gl --ignore-gpu-blocklist --enable-unsafe-webgpu
+--enable-features=Vulkan` se usa ANGLE GL (Intel Iris Xe) y WebGPU sobre el
+mismo adaptador.
+
+**Seguridad del puente**: el perfil de Chrome se crea preferentemente en la
+caché de la receta (fuera de `/tmp`, que en este entorno es un tmpfs de 7,7 GiB
+compartido). Si `/tmp` se llena (`ENOSPC`), Chrome pierde su perfil y el POST
+de resultados falla; antes esto se manifestaba como un timeout de 60 s por
+frame y parecía un cuelgue determinista del driver. Ahora `GpuHarnessSession`
+detecta la salida de Chrome y los errores de E/S del servidor HTTP, desbloquea
+todos los frames pendientes con `gpu_error` tipado y lanza `RENDER_ERROR` sin
+esperar el timeout; el arnés añade `webglcontextlost`, `device.lost`,
+`window.onerror`/`unhandledrejection`, comprobación de valores no finitos en
+cámara/luces/piel y timeouts `AbortController` en todos los `fetch`.
 
 **Diferencias documentadas frente a `scene.blood` / CPU**: el conductor JS
 replica la escena, pero no es bit-idéntico al rasterizador CPU: texturas

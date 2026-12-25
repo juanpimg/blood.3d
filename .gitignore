@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 
 # Builds
+films/*/out/
 /build/
 /dist/
 /target/

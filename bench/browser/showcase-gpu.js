@@ -17,6 +17,34 @@ const TOKEN = QS.get('token') || 'showcase';
 const POST_EXPOSURE = Number(QS.get('exposure') || 4.0);
 const WGPU_EXPOSURE = Number(QS.get('wgpu_exposure') || 2.0);
 const canvas = document.getElementById('c');
+let contextLost = null;
+let currentJob = null;
+
+const abortFetch = (url, opts = {}, ms = 20000) => {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new Error('harness fetch timeout ' + ms + 'ms')), ms);
+  return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(timer));
+};
+const signalFatal = (msg) => {
+  document.title = 'HARNESS_ERROR ' + String(msg);
+  abortFetch('/bye?token=' + TOKEN + '&error=' + encodeURIComponent(String(msg)), {}, 5000).catch(() => {});
+};
+window.addEventListener('error', (ev) => signalFatal(ev.error || ev.message || 'window error'));
+window.addEventListener('unhandledrejection', (ev) => signalFatal(ev.reason || 'unhandled rejection'));
+canvas.addEventListener('webglcontextlost', (ev) => {
+  ev.preventDefault();
+  contextLost = 'WebGL2 context lost';
+  signalFatal(contextLost);
+});
+canvas.addEventListener('webglcontextrestored', () => { contextLost = null; });
+
+function assertFinite(label, values) {
+  if (!values || typeof values.length !== 'number') return values;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) throw new Error('non-finite ' + label + ' at ' + i);
+  }
+  return values;
+}
 
 // ---------------------------------------------------------------------------
 // BLAKE3 (32-byte root digest, unkeyed) over the RGBA8 readback.
@@ -855,6 +883,14 @@ function prepareFrame(job) {
   lampPos = [-2.55 + 0.55 * Math.cos(lampYaw), 1.72 + 0.02 * Math.abs(Math.sin(t * 2.6)) + 0.02 * Math.abs(Math.sin(t * 2.6)),
              -0.75 - 0.55 * Math.sin(lampYaw)];
   const lights = lightArray(t, fade, lampPos);
+  for (let i = 0; i < lights.length; i++) {
+    assertFinite('light.pos', lights[i].pos);
+    assertFinite('light.dir', lights[i].dir);
+    assertFinite('light.color', lights[i].color);
+    if (!Number.isFinite(lights[i].intensity)) throw new Error('non-finite light intensity');
+  }
+  assertFinite('camera.eye', camera.eye);
+  assertFinite('camera.viewProj', camera.viewProj);
   // Replace the base draw list with animated additions.
   const draws = finalDraws.slice(0, baseDraws);
   const add = (geo, matName, model, opts = {}) =>
@@ -894,6 +930,8 @@ function prepareFrame(job) {
   };
   const morphW = sk.morph[0];
   for (let i = 0; i < kg.pos.length; i++) kg.pos[i] += (kp.targets[0]?.position?.[i] || 0) * morphW;
+  assertFinite('skin.palette', sk.palette);
+  assertFinite('keeper.model', keeperModel);
   add(kg, 'img' + (kMat.baseTex ?? 0), keeperModel, { skinned: true, skin: sk.palette, morph: sk.morph });
   return { job, t, fade, camera, lights, draws, sk, lampPos };
 }
@@ -1335,6 +1373,7 @@ async function createWgpuRenderer(w, h) {
   return {
     adapter, host, session, s, G,
     render(state) {
+      if (host.error) throw new Error('WebGPU device error: ' + host.error);
       const { camera, lights, draws, fade, job, sk } = state;
       const viewProj = camera.viewProj;
       const shData = new Float32Array(76);
@@ -1460,19 +1499,25 @@ async function main() {
     const stats = {
       frame_index: job.index, time_s: job.time_s, width: job.width, height: job.height,
       backend: BACKEND, seed: job.seed, adapter: error || 'unavailable',
-      gpu_error: err, lit_pixels: 0, gpu_ms: null,
+      gpu_error: String(err), lit_pixels: 0, gpu_ms: null,
     };
-    await fetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stats }),
-    });
+    try {
+      await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stats }),
+      }, 10000);
+    } catch (e) {
+      signalFatal('harness error report failed: ' + e.message);
+    }
   };
   for (;;) {
-    const nr = await fetch(`/next?token=${TOKEN}`);
+    const nr = await abortFetch(`/next?token=${TOKEN}`, {}, 25000);
     if (!nr.ok) break;
     const job = await nr.json();
     if (job.done) break;
     if (job.retry) continue;
+    currentJob = job;
+    if (contextLost) { await reportError(job, contextLost); signalFatal(contextLost); break; }
     if (error) { await reportError(job, error); continue; }
     try {
       if (job.width !== curW || job.height !== curH) {
@@ -1500,21 +1545,24 @@ async function main() {
       oc.width = job.width; oc.height = job.height;
       oc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(raw), job.width, job.height), 0, 0);
       const pngB64 = oc.toDataURL('image/png').split(',')[1];
-      const r1 = await fetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
+      const r1 = await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stats, png_b64: pngB64 }),
-      });
+      }, 20000);
       if (!r1.ok) throw new Error('meta upload failed ' + r1.status);
-      const r2 = await fetch(`/result?token=${TOKEN}&index=${job.index}&phase=raw`, {
+      const r2 = await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=raw`, {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: raw,
-      });
+      }, 20000);
       if (!r2.ok) throw new Error('raw upload failed ' + r2.status);
+      currentJob = null;
     } catch (e) {
-      await reportError(job, String(e && e.stack || e));
+      const msg = String(e && e.stack || e);
+      await reportError(job, msg);
+      if (/upload failed|harness fetch timeout|context lost/.test(msg)) signalFatal(msg);
     }
   }
   if (renderer) renderer.destroy();
-  fetch('/bye?token=' + TOKEN).catch(() => {});
+  abortFetch('/bye?token=' + TOKEN, {}, 5000).catch(() => {});
 }
 
 main().catch(e => {

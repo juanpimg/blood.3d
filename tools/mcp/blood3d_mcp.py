@@ -1111,6 +1111,31 @@ class GpuHarnessSession:
             self._shaders[key] = extract_blood_str_const(Path(rel), const, shader_root).encode("utf-8")
         atexit.register(self.close)
 
+    def _fail(self, error: str) -> None:
+        """Unblock every waiting frame with a typed error; never hang on harness failure."""
+        self.start_error = self.start_error or error
+        self.stopped.set()
+        try:
+            self.queue.put_nowait({"done": True})
+        except queue.Full:
+            pass
+        with self.jobs_lock:
+            jobs = list(self.jobs.values())
+            self.jobs.clear()
+        for job in jobs:
+            try:
+                out_dir = Path(job["out_dir"])
+                out_dir.mkdir(parents=True, exist_ok=True)
+                stats = {"gpu_error": error, "lit_pixels": 0, "adapter": None}
+                (out_dir / "frame.json").write_text(canonical_json(stats) + "\n", encoding="utf-8")
+                (out_dir / "frame.rgba").write_bytes(b"")
+                (out_dir / "frame.png").write_bytes(b"")
+            except OSError:
+                pass
+            ev = job.get("event")
+            if ev is not None:
+                ev.set()
+
     def _send_json(self, handler: Any, obj: dict[str, Any], code: int = 200) -> None:
         body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
         handler.send_response(code)
@@ -1124,6 +1149,11 @@ class GpuHarnessSession:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = 30
+
+            def setup(self) -> None:
+                super().setup()
+                self.connection.settimeout(30)
 
             def log_message(self, fmt: str, *args: Any) -> None:
                 pass
@@ -1146,6 +1176,12 @@ class GpuHarnessSession:
                 self.wfile.write(data)
 
             def do_GET(self) -> None:
+                try:
+                    self._do_get()
+                except (OSError, ValueError) as exc:
+                    outer._fail(f"GPU harness I/O error: {exc}")
+
+            def _do_get(self) -> None:
                 u = urllib.parse.urlparse(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 if u.path in ("/next", "/bye") and q.get("token", [None])[0] != outer.token:
@@ -1166,10 +1202,8 @@ class GpuHarnessSession:
                     return
                 if u.path == "/bye":
                     err = q.get("error", [""])[0]
-                    if err:
-                        outer.start_error = err
-                    outer.stopped.set()
                     outer.ready_or_error.set()
+                    outer._fail(err or "Chrome GPU harness exited")
                     outer._send_json(self, {"bye": True})
                     return
                 if u.path.startswith("/shaders/"):
@@ -1203,6 +1237,16 @@ class GpuHarnessSession:
                 self.send_error(404)
 
             def do_POST(self) -> None:
+                try:
+                    self._do_post()
+                except (OSError, ValueError) as exc:
+                    outer._fail(f"GPU harness I/O error: {exc}")
+                    try:
+                        self.send_error(500, str(exc)[:200])
+                    except OSError:
+                        pass
+
+            def _do_post(self) -> None:
                 u = urllib.parse.urlparse(self.path)
                 q = urllib.parse.parse_qs(u.query)
                 if q.get("token", [None])[0] != outer.token:
@@ -1263,12 +1307,19 @@ class GpuHarnessSession:
         cache.mkdir(parents=True, exist_ok=True)
         try:
             import tempfile
-            try:
-                base = Path("/tmp/opencode")
-                base.mkdir(parents=True, exist_ok=True)
-            except OSError:
-                base = Path(tempfile.gettempdir())
-            self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
+            # Prefer the recipe cache (on the project's filesystem): /tmp is
+            # often a small tmpfs and Chrome's profile writes fill it quickly.
+            bases = [cache / "chrome-profiles", Path("/tmp/opencode"), Path(tempfile.gettempdir())]
+            self.profile_dir = None
+            for base in bases:
+                try:
+                    base.mkdir(parents=True, exist_ok=True)
+                    self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
+                    break
+                except OSError:
+                    continue
+            if self.profile_dir is None:
+                raise OSError("no writable directory for Chrome profile")
         except OSError as exc:
             raise McpError("RENDER_ERROR", f"cannot create Chrome profile: {exc}") from exc
 
@@ -1313,17 +1364,32 @@ class GpuHarnessSession:
         with self.jobs_lock:
             self.jobs[idx] = {"event": ev, "out_dir": payload["out_dir"]}
         self.queue.put(payload)
-        if not ev.wait(timeout=timeout):
-            with self.jobs_lock:
-                self.jobs.pop(idx, None)
-            raise McpError("RENDER_ERROR", f"GPU frame {idx} timed out after {timeout}s",
-                           hint=f"Check {self.chrome_log}.")
+        deadline = time.monotonic() + timeout
+        while not ev.is_set():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                with self.jobs_lock:
+                    self.jobs.pop(idx, None)
+                raise McpError("RENDER_ERROR", f"GPU frame {idx} timed out after {timeout}s",
+                               hint=f"Check {self.chrome_log}.")
+            if self.proc is not None and self.proc.poll() is not None:
+                self._fail(f"Chrome GPU harness exited (code {self.proc.returncode})")
+                raise McpError("RENDER_ERROR",
+                               f"Chrome GPU harness died rendering frame {idx}: {self.start_error or 'unknown'}",
+                               hint=f"Check {self.chrome_log}.")
+            if self.stopped.is_set() and self.start_error:
+                raise McpError("RENDER_ERROR",
+                               f"Chrome GPU harness error on frame {idx}: {self.start_error}",
+                               hint=f"Check {self.chrome_log}.")
+            ev.wait(timeout=min(0.5, remaining))
         out_dir = Path(payload["out_dir"])
         stats_path = out_dir / "frame.json"
         try:
             stats = json.loads(stats_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise McpError("RENDER_ERROR", f"GPU frame {idx} produced invalid stats: {exc}") from exc
+            raise McpError("RENDER_ERROR",
+                           f"GPU frame {idx} produced invalid stats: {exc}"
+                           + (f" ({self.start_error})" if self.start_error else "")) from exc
         return stats
 
     def close(self) -> None:
