@@ -1321,7 +1321,11 @@ function createGLRenderer(w, h) {
   const prog = s.progs[host.gl_pbr_program(session) - 1];
   const U = n => gl.getUniformLocation(prog, n);
   const shadowProg = s.progs[host.gl_pbr_shadow_program(session) - 1];
-  const postProg = host.bench().cp(glslSources.post_vs, glslSources.post_fs);
+  // Showcase-only post polish: CPU reference applies a smooth radial vignette
+  // (0.22) and seeded film grain (0.00064); production shaders stay frozen.
+  const postFs = glslSources.post_fs.replace('out_color = vec4(srgb(c), 1.0);',
+      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.22 * tv * tv * (3.0 - 2.0 * tv); float gn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += gn * 0.00064; out_color = vec4(srgb(clamp(c, 0.0, 1.0)), 1.0);`);
+  const postProg = host.bench().cp(glslSources.post_vs, postFs);
   const PU = n => gl.getUniformLocation(postProg, n);
   const postVao = gl.createVertexArray();
   const postVbo = gl.createBuffer();
@@ -1548,6 +1552,8 @@ function createGLRenderer(w, h) {
         const mesh = getMesh(d.geo, d.skinned);
         const m = materials[d.matName] || materials.white, tx = mapTextures[d.matName] || mapTextures.white;
         gl.bindVertexArray(mesh.vao);
+        if (d.matName === 'helmet') { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+        else gl.disable(gl.CULL_FACE);
         gl.uniformMatrix4fv(U('model'), false, d.model);
         gl.uniform1i(U('pbr_flags'), d.skinned ? 2 : 0);
         if (d.skinned) gl.uniformMatrix4fv(U('bones[0]'), false, d.skin);
@@ -1604,6 +1610,25 @@ async function createWgpuRenderer(w, h) {
   const s = host.sessions[session - 1];
   const pbrPipe = await host.wgpu_pbr_pipeline(session, 1, wgslSources.vs, wgslSources.fs, 104, 1);
   if (!pbrPipe) throw new Error(host.error || 'wgpu_pbr_pipeline failed');
+  // DamagedHelmet outward triangles are CW in WebGL/CCW-in-y-up terms; the CPU
+  // rasterizer culls them and shows the interior grille. Mirror that convention
+  // for the helmet draw only, leaving the other meshes untouched.
+  const helmetPipe = await device.createRenderPipelineAsync({
+    layout: s.pbrLayouts.p,
+    vertex: { module: device.createShaderModule({ code: wgslSources.vs }), entryPoint: 'vs',
+      buffers: [{ arrayStride: 104, attributes: [
+        ['float32x3',0],['float32x3',12],['float32x2',24],['float32x2',32],
+        ['float32x4',40],['uint32x4',56],['float32x4',72],['float32x4',88]]
+        .map(([format, offset], k) => ({ shaderLocation: k, format, offset })) },
+      { arrayStride: 96, stepMode: 'instance',
+        attributes: [8,9,10,11,12,13].map((l, k) => ({ shaderLocation: l, offset: k * 16, format: 'float32x4' })) }] },
+    fragment: { module: device.createShaderModule({ code: wgslSources.fs }), entryPoint: 'fs',
+      targets: [{ format: s.hdr.format }] },
+    primitive: { topology: 'triangle-list', cullMode: 'front' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+  });
+  s.pipelines.push(helmetPipe);
+  const helmetPipeHandle = s.pipelines.length;
   if (!host.wgpu_pbr_bind_groups(session, {})) throw new Error('pbr bind groups failed: ' + (host.error || s.lastError || 'unknown'));
   const shadowPipe = await host.wgpu_pbr_shadow_pipeline(session, 1, wgslSources.shadow);
   if (!shadowPipe) throw new Error(host.error || 'wgpu_pbr_shadow_pipeline failed');
@@ -1833,7 +1858,8 @@ async function createWgpuRenderer(w, h) {
         const vbh = s.buffers.indexOf(mesh.vb) + 1, ibh = s.buffers.indexOf(mesh.ib) + 1;
         if (!s.pipelines[pbrPipe - 1] || !s.buffers[vbh - 1] || !s.buffers[ibh - 1])
           throw new Error('wgpu bind invalid: pipe=' + pbrPipe + ' vb=' + vbh + ' ib=' + ibh);
-        host.wgpu_bind(session, pbrPipe, vbh, ibh, s.buffers.indexOf(mesh.inst) + 1, 0);
+        host.wgpu_bind(session, d.matName === 'helmet' ? helmetPipeHandle : pbrPipe,
+          vbh, ibh, s.buffers.indexOf(mesh.inst) + 1, 0);
         host.wgpu_draw(session, mesh.idx, 0, 1);
       }
       host.wgpu_begin_readback(session);
