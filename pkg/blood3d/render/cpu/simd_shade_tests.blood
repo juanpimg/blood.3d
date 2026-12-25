@@ -1,0 +1,65 @@
+namespace blood3d.render.cpu
+
+test "L6 simd_shade: 4-lane accumulate is bit-exact with scalar" {
+    let a = [0.137f32, -2.718f32, 3.14159f32, 0.0009765625f32]
+    let b = [1.4142135f32, 0.33333334f32, -7.25f32, 1234.5679f32]
+    assert accumulate4_scalar(a, b) == accumulate4_simd(a, b)
+    let d = [accumulate4_scalar(a, b), accumulate4_simd(a, b)]
+    assert std.f32.to_bits(d[0u64][0u64]) == std.f32.to_bits(d[1u64][0u64])
+    assert std.f32.to_bits(d[0u64][3u64]) == std.f32.to_bits(d[1u64][3u64])
+}
+
+test "L6 simd_shade: multiply-add without FMA is bit-exact with scalar" {
+    let a = [0.1f32, 0.2f32, 0.3f32, 0.4f32]
+    let b = [0.7f32, 1.3f32, 2.9f32, 3.7f32]
+    let c = [0.11f32, -0.22f32, 0.33f32, -0.44f32]
+    let s = mad4_scalar(a, b, c)
+    let v = mad4_simd(a, b, c)
+    for i in 0..4u64 {
+        assert std.f32.to_bits(s[i]) == std.f32.to_bits(v[i])
+    }
+}
+
+test "L6 simd_shade: light accumulation in canonical order is bit-exact" {
+    let lights: [[f32; 4]; 16] = [
+        [0.12345f32, -1.0001f32, 3.14159f32, 0.5f32],
+        [1.41421f32, 0.00031f32, -2.71828f32, 0.25f32],
+        [0.70710678f32, 9.87654f32, 0.00123f32, 0.125f32],
+        [2.23607f32, -0.33333f32, 5.55555f32, 0.0625f32],
+        [0.11111f32, 0.22222f32, 0.33333f32, 0.03125f32],
+        [7.77777f32, -8.88888f32, 1.23456f32, 0.015625f32],
+        [0.98765f32, 0.43210f32, -0.67890f32, 0.0078125f32],
+        [3.33333f32, 6.66667f32, 0.99999f32, 0.00390625f32],
+        [0.049f32, 0.051f32, 0.053f32, 0.001953125f32],
+        [12.34f32, -56.78f32, 90.12f32, 0.0009765625f32],
+        [0.001f32, 0.002f32, 0.003f32, 0.00048828125f32],
+        [4.2f32, -1.7f32, 8.3f32, 0.000244140625f32],
+        [0.314f32, 0.271f32, 0.828f32, 0.0001220703125f32],
+        [1.618f32, -0.618f32, 2.718f32, 0.00006103515625f32],
+        [0.14142f32, 0.14142f32, 0.14142f32, 0.000030517578125f32],
+        [6.022f32, 1.3806f32, 0.007297f32, 0.0000152587890625f32],
+    ]
+    let acc = [0.05f32, 0.1f32, 0.15f32, 0.2f32]
+    for count in 0..17u64 {
+        let a = accumulate_lights4_scalar(acc, lights, count)
+        let b = accumulate_lights4_simd(acc, lights, count)
+        for i in 0..4u64 {
+            assert std.f32.to_bits(a[i]) == std.f32.to_bits(b[i])
+        }
+    }
+}
+
+test "L6 simd_shade: 4-pixel shade packet is bit-exact with scalar" {
+    let acc0 = [0.01f32, 0.02f32, 0.03f32, 0.04f32]
+    let brdf = [0.3183099f32, 0.09f32, 0.75f32]
+    let lr = [1.1f32, 0.7f32, 2.3f32, 0.4f32]
+    let lg = [0.8f32, 1.9f32, 0.3f32, 2.1f32]
+    let lb = [0.6f32, 0.2f32, 1.7f32, 0.9f32]
+    let mask = [1.0f32, 0.5f32, 0.0f32, 0.25f32]
+    let s = shade_quad4_scalar(acc0, brdf, lr, lg, lb, mask)
+    let v = shade_quad4_simd(acc0, brdf, lr, lg, lb, mask)
+    for i in 0..4u64 {
+        assert std.f32.to_bits(s[i]) == std.f32.to_bits(v[i])
+    }
+    assert s[2u64] == acc0[2u64]
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 26 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 30 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -85,6 +85,24 @@ End-to-end `PickIndex.rebuild` + `pick` over a scene with one mesh.
 
 Pre-optimization narrow phase: O(V) `soup.bounds()` plus O(N_tris) linear
 Möller–Trumbore scan on every pick. Baseline for Lote 3.
+
+## `bench/benchmarks_pt.blood`
+
+### `pub fn bench_pt_bvh_build(mut b: std.perf.Bencher) -> u64`
+
+BVH SAH build throughput over 512 triangles.
+
+### `pub fn bench_pt_denoise(mut b: std.perf.Bencher) -> u64`
+
+Guided a-trous denoise throughput on a 32x32 HDR tile.
+
+### `pub fn bench_pt_render_tile(mut b: std.perf.Bencher) -> u64`
+
+Steady-state 32x32 tile throughput (1 spp per tile).
+
+### `pub fn bench_pt_trace(mut b: std.perf.Bencher) -> u64`
+
+Path-tracing throughput: one full 4-bounce sample per iteration.
 
 ## `bench/benchmarks_scheduler.blood`
 

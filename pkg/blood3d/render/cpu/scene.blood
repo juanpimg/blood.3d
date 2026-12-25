@@ -9,13 +9,13 @@ pub struct MeshBinding {
     pub geometry: blood3d.geometry.GeometryId
 /// Its material in the...
     pub material: blood3d.material.MaterialId
-/// First index of the run...
+/// First index of the...
     pub index_start: u32 = 0u32
-/// Number of indices of...
+/// Number of indices...
     pub index_count: u32 = 0u32
 }
 
-/// The explicit table of...
+/// The explicit table...
 pub struct SceneDraws {
     bindings: Vec<MeshBinding>
 }
@@ -53,7 +53,7 @@ pub fn SceneDraws.bind(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: 
     d.bindings.push(MeshBinding { node, geometry, material, index_start: 0u32, index_count: 0u32 })
 }
 
-/// Binds a whole run of...
+/// Binds a whole run...
 pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geometry: blood3d.geometry.GeometryId, material: blood3d.material.MaterialId, index_start: u32, index_count: u32) {
     let i = 0u64
     while i < d.bindings.len() {
@@ -66,7 +66,7 @@ pub fn SceneDraws.bind_run(mut d: SceneDraws, node: blood3d.scene.NodeId, geomet
     d.bindings.push(MeshBinding { node, geometry, material, index_start, index_count })
 }
 
-/// Drops the binding of...
+/// Drops the binding...
 pub fn SceneDraws.unbind(mut d: SceneDraws, node: blood3d.scene.NodeId) -> bool {
     let i = 0u64
     while i < d.bindings.len() {
@@ -88,15 +88,15 @@ pub fn SceneDraws.clear(mut d: SceneDraws) { d.bindings.clear() }
 pub struct SceneCamera {
 /// `proj * view`,
     pub view_proj: math.Mat4
-/// Eye position in world...
+/// Eye position in...
     pub position: [f32; 3]
-/// Layer mask the camera...
+/// Layer mask the...
     pub layers: blood3d.scene.Layers
 /// The frustum,
     pub frustum: blood3d.render.Frustum
 }
 
-/// A perspective camera...
+/// A perspective...
 pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32, eye: [f32; 3], target: [f32; 3]) -> SceneCamera {
     let proj = math.Mat4.perspective_rh_zo(fov_y_rad, aspect, near, far)
     let view = math.Mat4.look_at_rh(
@@ -112,16 +112,16 @@ pub fn SceneCamera.perspective(fov_y_rad: f32, aspect: f32, near: f32, far: f32,
     }
 }
 
-/// The material used for...
+/// The material used...
 @derive(Copy, Eq, Show)
 pub struct OverrideMaterial {
-/// True when the override...
+/// True when the...
     pub present: bool
     /// The material to use.
     pub material: blood3d.material.MaterialId
 }
 
-/// No override: the pass...
+/// No override: the...
 pub fn OverrideMaterial.none() -> OverrideMaterial {
     OverrideMaterial { present: false, material: blood3d.material.MATERIAL_ID_NONE }
 }
@@ -131,7 +131,7 @@ pub fn OverrideMaterial.none() -> OverrideMaterial {
 pub struct ListOptions {
 /// A material that...
     pub override_material: OverrideMaterial = OverrideMaterial.none()
-/// Apply the camera frustum.
+/// Apply the camera...
     pub cull: bool = true
 }
 
@@ -265,7 +265,7 @@ pub fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
 /// Larger of two f32.
 pub fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
 
-/// `m * v` for a 4-vector.
+/// `m * v` for a...
 pub fn mul_vec4(m: math.Mat4, v: [f32; 4]) -> [f32; 4] {
     [
         m.x_axis.x * v[0] + m.y_axis.x * v[1] + m.z_axis.x * v[2] + m.w_axis.x * v[3]
@@ -275,7 +275,7 @@ pub fn mul_vec4(m: math.Mat4, v: [f32; 4]) -> [f32; 4] {
     ]
 }
 
-/// `m * p` for a point (w...
+/// `m * p` for a...
 pub fn transform_point(m: math.Mat4, p: [f32; 3]) -> [f32; 3] {
     let v = mul_vec4(m, [p[0], p[1], p[2], 1.0f32])
     [v[0], v[1], v[2]]

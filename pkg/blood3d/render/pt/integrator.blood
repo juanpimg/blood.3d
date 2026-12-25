@@ -1,0 +1,633 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// L7 progressive path tracer (offline film determinism, contract C8).
+//
+// Primary rays use deterministic Sobol jitter and thin-lens DOF; all bounces
+// use a PCG stream seeded by (pixel, sample, seed). Next-event estimation
+// samples one source from the alias table (delta lights, SH9/cubemap
+// environment or emissive triangles) and combines it with BSDF sampling using
+// the power heuristic. Russian roulette starts at bounce >= 3 with a
+// luminance-based survival probability from the same RNG stream.
+// ---------------------------------------------------------------------------
+
+/// Deterministic thin-lens camera with optional motion.
+@derive(Copy, Eq)
+pub struct PtCamera {
+    /// Render width in pixels.
+    pub width: u32
+    /// Render height in pixels.
+    pub height: u32
+    /// Lens-center position in world space at time 0.
+    pub origin: [f32; 3]
+    /// Per-frame linear camera translation for motion blur.
+    pub velocity: [f32; 3]
+    /// Unit forward direction (negative camera Z).
+    pub forward: [f32; 3]
+    /// Unit screen-right direction.
+    pub right: [f32; 3]
+    /// Unit screen-up direction.
+    pub up: [f32; 3]
+    /// Vertical field of view in radians.
+    pub fov_y: f32
+    /// Aspect ratio `width / height`.
+    pub aspect: f32
+    /// Lens radius in world units (`0` = pinhole).
+    pub aperture: f32
+    /// Focus-plane distance along `forward` in meters.
+    pub focus_distance: f32
+    /// Shutter open fraction of one frame in `[0, 1]`.
+    pub shutter: f32
+}
+
+fn pt_cam_norm(v: [f32; 3]) -> [f32; 3] {
+    let d2 = v[0u64] * v[0u64] + v[1u64] * v[1u64] + v[2u64] * v[2u64]
+    if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 0.0f32, -1.0f32] }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+fn pt_cam_cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1u64] * b[2u64] - a[2u64] * b[1u64],
+     a[2u64] * b[0u64] - a[0u64] * b[2u64],
+     a[0u64] * b[1u64] - a[1u64] * b[0u64]]
+}
+
+fn pt_cam_dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+/// Builds a look-at camera with a 64x64 default target.
+pub fn PtCamera.look_at(origin: [f32; 3], target: [f32; 3], world_up: [f32; 3],
+                        fov_y: f32, aspect: f32, aperture: f32,
+                        focus_distance: f32, shutter: f32) -> PtCamera {
+    let fwd = pt_cam_norm([target[0u64] - origin[0u64],
+                           target[1u64] - origin[1u64],
+                           target[2u64] - origin[2u64]])
+    let right = pt_cam_norm(pt_cam_cross(fwd, world_up))
+    let up = pt_cam_norm(pt_cam_cross(right, fwd))
+    PtCamera {
+        width: 64u32, height: 64u32,
+        origin, velocity: [0.0f32; 3],
+        forward: fwd, right, up,
+        fov_y, aspect, aperture, focus_distance, shutter,
+    }
+}
+
+/// Builds a thin-lens camera from a `blood3d.scene.Camera` world matrix.
+pub fn PtCamera.from_scene(cam: view blood3d.scene.Camera, width: u32, height: u32,
+                           aperture: f32, focus_distance: f32, shutter: f32) -> PtCamera {
+    let inv = math.Mat4.try_inverse(cam.view())
+    let (world, fwd, right, up) = match inv {
+        .Some(m) => (
+            [m.w_axis.x, m.w_axis.y, m.w_axis.z],
+            [-m.z_axis.x, -m.z_axis.y, -m.z_axis.z],
+            [m.x_axis.x, m.x_axis.y, m.x_axis.z],
+            [m.y_axis.x, m.y_axis.y, m.y_axis.z],
+        )
+        .None => ([0.0f32, 0.0f32, 1.0f32], [0.0f32, 0.0f32, -1.0f32],
+                  [1.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32]),
+    }
+    let fov = match cam.projection() {
+        .Perspective(p) => p.fov_y,
+        _ => 1.0f32,
+    }
+    let aspect = if height > 0u32 { width.to_f32() / height.to_f32() } else { 1.0f32 }
+    PtCamera {
+        width, height,
+        origin: world, velocity: [0.0f32; 3],
+        forward: pt_cam_norm(fwd), right: pt_cam_norm(right), up: pt_cam_norm(up),
+        fov_y: fov, aspect, aperture, focus_distance, shutter,
+    }
+}
+
+/// Returns a copy of `cam` with dimensions `(width, height)`.
+pub fn PtCamera.with_dimensions(cam: PtCamera, width: u32, height: u32) -> PtCamera {
+    PtCamera {
+        width, height,
+        aspect: if height > 0u32 { width.to_f32() / height.to_f32() } else { cam.aspect }
+        ..cam
+    }
+}
+
+/// Generates one camera ray at `pixel` with sub-pixel jitter `u_pixel`,
+/// lens sample `u_lens` and sub-frame time `time` in `[-0.5, 0.5]`.
+@budget(max_heap_allocs: 0)
+pub fn pt_camera_ray(cam: PtCamera, pixel: [u32; 2], u_pixel: [f32; 2],
+                     u_lens: [f32; 2], time: f32) -> math.Ray {
+    let w = if cam.width > 0u32 { cam.width.to_f32() } else { 1.0f32 }
+    let h = if cam.height > 0u32 { cam.height.to_f32() } else { 1.0f32 }
+    let half = mathdet.sin(cam.fov_y * 0.5f32) / mathdet.cos(cam.fov_y * 0.5f32)
+    let sx = ((pixel[0u64].to_f32() + u_pixel[0u64]) / w * 2.0f32 - 1.0f32) * cam.aspect * half
+    let sy = (1.0f32 - (pixel[1u64].to_f32() + u_pixel[1u64]) / h * 2.0f32) * half
+    let d = pt_cam_norm([
+        cam.forward[0u64] + cam.right[0u64] * sx + cam.up[0u64] * sy,
+        cam.forward[1u64] + cam.right[1u64] * sx + cam.up[1u64] * sy,
+        cam.forward[2u64] + cam.right[2u64] * sx + cam.up[2u64] * sy,
+    ])
+    let o = [cam.origin[0u64] + cam.velocity[0u64] * time,
+             cam.origin[1u64] + cam.velocity[1u64] * time,
+             cam.origin[2u64] + cam.velocity[2u64] * time]
+    if !(cam.aperture > 0.0f32) {
+        return math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                            math.Vec3.new(d[0u64], d[1u64], d[2u64]))
+    }
+    let disk = sample_concentric_disk(u_lens[0u64], u_lens[1u64])
+    let lo = [o[0u64] + cam.right[0u64] * disk[0u64] * cam.aperture
+              + cam.up[0u64] * disk[1u64] * cam.aperture,
+              o[1u64] + cam.right[1u64] * disk[0u64] * cam.aperture
+              + cam.up[1u64] * disk[1u64] * cam.aperture,
+              o[2u64] + cam.right[2u64] * disk[0u64] * cam.aperture
+              + cam.up[2u64] * disk[1u64] * cam.aperture]
+    let fd = if cam.focus_distance > 0.001f32 { cam.focus_distance } else { 1.0f32 }
+    let k = fd / if pt_cam_dot(d, cam.forward) > 0.001f32 {
+        pt_cam_dot(d, cam.forward)
+    } else {
+        0.001f32
+    }
+    let fp = [o[0u64] + d[0u64] * k, o[1u64] + d[1u64] * k, o[2u64] + d[2u64] * k]
+    let ray_dir = pt_cam_norm([fp[0u64] - lo[0u64], fp[1u64] - lo[1u64], fp[2u64] - lo[2u64]])
+    math.Ray.new(math.Vec3.new(lo[0u64], lo[1u64], lo[2u64]),
+                 math.Vec3.new(ray_dir[0u64], ray_dir[1u64], ray_dir[2u64]))
+}
+
+/// Caller-owned scratch buffers for one path-tracing thread.
+pub struct PtScratch {
+    /// Explicit BVH traversal stack (capacity 64, no steady-state growth).
+    pub stack: Vec<u32>
+    /// Walker alias table for NEE source selection.
+    pub table: PtLightTable
+    /// Per-frame area-light weights, reused by `pt_trace_path`.
+    pub area_weights: Vec<f32>
+    /// True when `table` has been prepared for the current frame.
+    pub prepared: bool
+}
+
+/// Allocates scratch with steady-state capacity for up to 64 BVH levels.
+pub fn PtScratch.new() -> PtScratch {
+    let stack: Vec<u32> = Vec.with_capacity(PT_STACK_CAPACITY)
+    stack.push(0u32)
+    stack.truncate(0u64)
+    let table = PtLightTable.new()
+    PtScratch {
+        stack,
+        table,
+        area_weights: Vec.with_capacity(64u64),
+        prepared: false,
+    }
+}
+
+/// Pre-builds the frame's light alias table and area-light weights so that
+/// `pt_trace_path` stays allocation-free in steady state.
+pub fn pt_prepare_scratch(mut scratch: PtScratch, scene: PtScene,
+                          lights: view blood3d.render.LightingV2, env: PtEnv) {
+    scratch.area_weights.clear()
+    scratch.area_weights.reserve(scene.area_lights.len())
+    let ai = 0u64
+    while ai < scene.area_lights.len() {
+        let al = scene.area_lights[ai]
+        let lum = 0.2126f32 * al.emission[0u64]
+            + 0.7152f32 * al.emission[1u64] + 0.0722f32 * al.emission[2u64]
+        scratch.area_weights.push(al.area * lum)
+        ai += 1u64
+    }
+    pt_build_light_table(mut scratch.table, lights.lights.view_of(), env,
+                         scratch.area_weights.view_of())
+    scratch.prepared = true
+}
+
+fn pt_surface_of(sp: PtShadingPoint, mat: blood3d.material.Material,
+                 ext: blood3d.material.MaterialExtV2) -> blood3d.render.cpu.PbrSurface {
+    let thick = if ext.attenuation_distance > 0.0f32 { ext.attenuation_distance } else { 1.0f32 }
+    blood3d.render.cpu.PbrSurface {
+        albedo: [mat.color.r, mat.color.g, mat.color.b]
+        normal: sp.normal
+        tangent: sp.tangent
+        emissive: [0.0f32; 3]
+        roughness: mat.roughness
+        metalness: mat.metalness
+        opacity: mat.opacity
+        ao: 1.0f32
+        thickness: thick * 0.5f32
+        ..blood3d.render.cpu.PbrSurface.default()
+    }
+}
+
+/// Evaluates the L2 BRDF times cosine without emissive, for unit incident
+/// radiance; multiply by radiance and MIS weight at the call site.
+@budget(max_heap_allocs: 0)
+pub fn pt_brdf_cos(surf: blood3d.render.cpu.PbrSurface, wo: [f32; 3], wi: [f32; 3],
+                   mat: blood3d.material.Material,
+                   ext: blood3d.material.MaterialExtV2) -> [f32; 3] {
+    let mat0 = blood3d.material.Material {
+        emissive: blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32)
+        ..mat
+    }
+    let out = blood3d.render.cpu.evaluate_pbr(surf, wo, wi, [1.0f32; 3], mat0, ext)
+    [out[0u64], out[1u64], out[2u64]]
+}
+
+/// Specular sampling probability of the mixture BSDF.
+@budget(max_heap_allocs: 0)
+pub fn pt_spec_prob(surf: blood3d.render.cpu.PbrSurface, mat: blood3d.material.Material,
+                    ext: blood3d.material.MaterialExtV2) -> f32 {
+    let f0 = blood3d.render.cpu.f0_from_ior(ext.ior, mat.metalness, surf.albedo)
+    let avg = (f0[0u64] + f0[1u64] + f0[2u64]) / 3.0f32
+    let p = (avg * 4.0f32 + mat.metalness * 0.5f32) * (1.0f32 - clamp01(ext.transmission))
+    if p < 0.05f32 { 0.05f32 } else if p > 0.9f32 { 0.9f32 } else { p }
+}
+
+fn clamp01(x: f32) -> f32 { if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x } }
+
+/// Solid-angle PDF of the specular + cosine mixture BSDF for direction `wi`.
+@budget(max_heap_allocs: 0)
+pub fn pt_bsdf_pdf(surf: blood3d.render.cpu.PbrSurface, wo: [f32; 3], wi: [f32; 3],
+                   mat: blood3d.material.Material,
+                   ext: blood3d.material.MaterialExtV2) -> f32 {
+    let n = surf.normal
+    let ndv = max0(pt_cam_dot(n, wo))
+    let ndl = max0(pt_cam_dot(n, wi))
+    if !(ndv > 0.0f32) { return 0.0f32 }
+    let hs = [wo[0u64] + wi[0u64], wo[1u64] + wi[1u64], wo[2u64] + wi[2u64]]
+    let h = pt_cam_norm(hs)
+    let ndh = max0(pt_cam_dot(n, h))
+    let vdh = max0(pt_cam_dot(wo, h))
+    let pdf_spec = pdf_ggx_vndf(ndv, ndh, vdh, surf.roughness) / (4.0f32 * if vdh > 1.0e-5f32 { vdh } else { 1.0e-5f32 })
+    let ps = pt_spec_prob(surf, mat, ext)
+    ps * pdf_spec + (1.0f32 - ps) * pdf_cosine_hemisphere(ndl)
+}
+
+fn pt_add_scaled(mut dst: [f32; 3], src: [f32; 3], k: f32) {
+    dst[0u64] += src[0u64] * k
+    dst[1u64] += src[1u64] * k
+    dst[2u64] += src[2u64] * k
+}
+
+fn pt_mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0u64] * b[0u64], a[1u64] * b[1u64], a[2u64] * b[2u64]]
+}
+
+fn pt_safe_inv(x: f32) -> f32 {
+    if x > 1.0e-6f32 && std.f32.is_finite(x) { 1.0f32 / x } else { 0.0f32 }
+}
+
+/// Traces one complete sample for `pixel` with deterministic `sample_index`
+/// and `seed`, returning linear HDR `[r, g, b, alpha]` (alpha = coverage/CoC).
+@budget(max_heap_allocs: 0)
+pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
+                     lights: view blood3d.render.LightingV2,
+                     env: PtEnv, pixel: [u32; 2], sample_index: u64, seed: u64,
+                     max_bounces: u32, mut scratch: PtScratch) -> [f32; 4] {
+    if !scratch.prepared {
+        pt_prepare_scratch(mut scratch, scene, lights, env)
+    }
+    let pixel_index = pixel[1u64].to_u64() * 1048576u64 + pixel[0u64].to_u64()
+    let rng = RngState.new(pixel_index, sample_index, seed)
+    let u_px = [sample_sobol(sample_index, 0u32, seed), sample_sobol(sample_index, 1u32, seed)]
+    let u_lens = [sample_sobol(sample_index, 2u32, seed), sample_sobol(sample_index, 3u32, seed)]
+    let u_time = sample_sobol(sample_index, 4u32, seed)
+    let time = (u_time - 0.5f32) * camera.shutter
+    let ray = pt_camera_ray(camera, pixel, u_px, u_lens, time)
+    let throughput = [1.0f32, 1.0f32, 1.0f32]
+    let accum = [0.0f32, 0.0f32, 0.0f32]
+    let alpha = 1.0f32
+    let last_pdf = 0.0f32
+    let has_prev = false
+    let prev_point = [0.0f32; 3]
+    let bounce = 0u32
+    while bounce <= max_bounces {
+        if pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, time, mut scratch.stack) is .None {
+            let sky = pt_env_radiance(env, [ray.dir.x, ray.dir.y, ray.dir.z])
+            let w = if !has_prev {
+                1.0f32
+            } else if last_pdf <= 0.0f32 {
+                1.0f32
+            } else {
+                let d = [ray.dir.x, ray.dir.y, ray.dir.z]
+                mis_power(last_pdf, pt_env_pdf(env, d))
+            }
+            pt_add_scaled(mut accum, sky, w)
+            break
+        }
+        let hit = match pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, time, mut scratch.stack) {
+            .Some(h) => h,
+            .None => break,
+        }
+        let sp = pt_hit_surface(scene, hit, time)
+        let mat = scene.materials[sp.material_id.to_u64()]
+        let ext = scene.ext[sp.material_id.to_u64()]
+        let surf = pt_surface_of(sp, mat, ext)
+        let wo = [-ray.dir.x, -ray.dir.y, -ray.dir.z]
+        let wcoord = [ray.dir.x, ray.dir.y, ray.dir.z]
+
+        // Direct camera visibility of an emitter, MIS-weighted against NEE.
+        if sp.light_id != std.u32.MAX {
+            let pdf_area = 0.0f32
+            if has_prev {
+                if area_light_of(scene, sp.light_id) is .Some(al) {
+                    let dx = sp.point[0u64] - prev_point[0u64]
+                    let dy = sp.point[1u64] - prev_point[1u64]
+                    let dz = sp.point[2u64] - prev_point[2u64]
+                    let d2 = dx * dx + dy * dy + dz * dz
+                    let dn = -(al.normal[0u64] * wcoord[0u64]
+                               + al.normal[1u64] * wcoord[1u64]
+                               + al.normal[2u64] * wcoord[2u64])
+                    let cos_l = if scene.triangles[al.tri.to_u64()].double_sided {
+                        std.f32.abs(dn)
+                    } else {
+                        max0(dn)
+                    }
+                    if cos_l > 0.0f32 && al.area > 0.0f32 {
+                        pdf_area = d2 / (al.area * cos_l)
+                    }
+                }
+            }
+            let w = if !has_prev || last_pdf <= 0.0f32 {
+                1.0f32
+            } else {
+                mis_power(last_pdf, pdf_area)
+            }
+            pt_add_scaled(mut accum, pt_mul3(throughput, sp.emission), w)
+        }
+
+        // Alpha / coverage for the primary ray.
+        if bounce == 0u32 {
+            alpha = blood3d.render.cpu.alpha_coverage(mat, surf.opacity)
+            if alpha < 0.999f32 && rng_f32(mut rng) > alpha {
+                break
+            }
+        }
+
+        // Next-event estimation using one deterministic alias-table source.
+        let pick = sample_light_alias(scratch.table, rng_f32(mut rng))
+        let ps = pt_safe_inv(light_selection_pdf(scratch.table, pick))
+        if pick != std.u32.MAX && ps > 0.0f32 {
+            let dc = scratch.table.direct_count
+            if pick.to_u64() < dc {
+                let light = lights.lights[pick.to_u64()]
+                let smp = blood3d.render.cpu.eval_light(light, sp.point, surf.normal)
+                let d = smp.direction
+                let o = [sp.point[0u64] + surf.normal[0u64] * 0.001f32,
+                         sp.point[1u64] + surf.normal[1u64] * 0.001f32,
+                         sp.point[2u64] + surf.normal[2u64] * 0.001f32]
+                let sr = math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                                      math.Vec3.new(d[0u64], d[1u64], d[2u64]))
+                let max_t = if light.kind == blood3d.render.LightKindV2.Point
+                               || light.kind == blood3d.render.LightKindV2.Spot {
+                    let dx = light.position[0u64] - o[0u64]
+                    let dy = light.position[1u64] - o[1u64]
+                    let dz = light.position[2u64] - o[2u64]
+                    std.f32.max(0.001f32, std.f32.sqrt(dx * dx + dy * dy + dz * dz) - 0.001f32)
+                } else {
+                    1.0e10f32
+                }
+                if !pt_occluded(scene, sr, 0.0001f32, max_t, time, mut scratch.stack) {
+                    let brdf = pt_brdf_cos(surf, wo, d, mat, ext)
+                    accum[0u64] += throughput[0u64] * brdf[0u64] * smp.radiance[0u64] * ps
+                    accum[1u64] += throughput[1u64] * brdf[1u64] * smp.radiance[1u64] * ps
+                    accum[2u64] += throughput[2u64] * brdf[2u64] * smp.radiance[2u64] * ps
+                }
+            } else if pick.to_u64() == dc {
+                let (wi, pdf_env) = sample_env_importance(env, rng_f32(mut rng), rng_f32(mut rng))
+                if pdf_env > 0.0f32 {
+                    let o = [sp.point[0u64] + surf.normal[0u64] * 0.001f32,
+                             sp.point[1u64] + surf.normal[1u64] * 0.001f32,
+                             sp.point[2u64] + surf.normal[2u64] * 0.001f32]
+                    let sr = math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                                          math.Vec3.new(wi[0u64], wi[1u64], wi[2u64]))
+                    if !pt_occluded(scene, sr, 0.0001f32, 1.0e10f32, time, mut scratch.stack) {
+                        let pdf_bsdf = pt_bsdf_pdf(surf, wo, wi, mat, ext)
+                        let w = mis_power(pdf_env, pdf_bsdf)
+                        let brdf = pt_brdf_cos(surf, wo, wi, mat, ext)
+                        let rad = pt_env_radiance(env, wi)
+                        let k = ps * w / pdf_env
+                        pt_add_scaled(mut accum, pt_mul3(pt_mul3(throughput, brdf), rad), k)
+                    }
+                }
+            } else {
+                let li = (pick.to_u64() - dc - 1u64)
+                if li < scene.area_lights.len() {
+                    let al = scene.area_lights[li]
+                    if area_tri_of(scene, al.tri) is .Some(tri) {
+                        let su = std.f32.sqrt(rng_f32(mut rng))
+                        let sv = rng_f32(mut rng)
+                        let b0 = 1.0f32 - su
+                        let b1 = su * (1.0f32 - sv)
+                        let b2 = su * sv
+                        let a = pt_vertex_at(tri.p0, tri.v0, time)
+                        let b = pt_vertex_at(tri.p1, tri.v1, time)
+                        let c = pt_vertex_at(tri.p2, tri.v2, time)
+                        let lp = [a[0u64] * b0 + b[0u64] * b1 + c[0u64] * b2,
+                                  a[1u64] * b0 + b[1u64] * b1 + c[1u64] * b2,
+                                  a[2u64] * b0 + b[2u64] * b1 + c[2u64] * b2]
+                        let dx = lp[0u64] - sp.point[0u64]
+                        let dy = lp[1u64] - sp.point[1u64]
+                        let dz = lp[2u64] - sp.point[2u64]
+                        let d2 = dx * dx + dy * dy + dz * dz
+                        if d2 > 1.0e-8f32 && al.area > 0.0f32 {
+                            let dist = std.f32.sqrt(d2)
+                            let wi = [dx / dist, dy / dist, dz / dist]
+                            let dn = -pt_cam_dot(al.normal, wi)
+                            let cos_l = if tri.double_sided { std.f32.abs(dn) } else { max0(dn) }
+                            if cos_l > 0.0f32 {
+                                let pdf_area = d2 / (al.area * cos_l)
+                                let o = [sp.point[0u64] + surf.normal[0u64] * 0.001f32,
+                                         sp.point[1u64] + surf.normal[1u64] * 0.001f32,
+                                         sp.point[2u64] + surf.normal[2u64] * 0.001f32]
+                                let sr = math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                                                      math.Vec3.new(wi[0u64], wi[1u64], wi[2u64]))
+                                if !pt_occluded(scene, sr, 0.0001f32, dist - 0.001f32,
+                                                time, mut scratch.stack) {
+                                    let pdf_bsdf = pt_bsdf_pdf(surf, wo, wi, mat, ext)
+                                    let w = mis_power(pdf_area, pdf_bsdf)
+                                    let brdf = pt_brdf_cos(surf, wo, wi, mat, ext)
+                                    let k = ps * w / pdf_area
+                                    pt_add_scaled(mut accum,
+                                                  pt_mul3(pt_mul3(throughput, brdf), al.emission), k)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Russian roulette after bounce >= 3, deterministic from `rng`.
+        if bounce >= 3u32 {
+            let m = std.f32.max(std.f32.max(throughput[0u64], throughput[1u64]), throughput[2u64])
+            let surv = clamp01(m)
+            let p = if surv < 0.05f32 { 0.05f32 } else if surv > 0.95f32 { 0.95f32 } else { surv }
+            if rng_f32(mut rng) >= p { break }
+            throughput = [throughput[0u64] / p, throughput[1u64] / p, throughput[2u64] / p]
+        }
+
+        // BSDF importance sampling (transmission, GGX VNDF or cosine diffuse).
+        let u_lobe = rng_f32(mut rng)
+        let u1 = rng_f32(mut rng)
+        let u2 = rng_f32(mut rng)
+        let tr = clamp01(ext.transmission)
+        let next_dir = [0.0f32, 0.0f32, 1.0f32]
+        if tr > 0.001f32 && u_lobe < tr {
+            let ior = if ext.ior > 1.0f32 { ext.ior } else { 1.0f32 }
+            let eta = if sp.front_facing { 1.0f32 / ior } else { ior }
+            let cos_i = max0(pt_cam_dot(wo, surf.normal))
+            let k = 1.0f32 - eta * eta * (1.0f32 - cos_i * cos_i)
+            if k > 0.0f32 {
+                let ct = std.f32.sqrt(k)
+                next_dir = pt_cam_norm([
+                    eta * wcoord[0u64] + (eta * cos_i - ct) * surf.normal[0u64],
+                    eta * wcoord[1u64] + (eta * cos_i - ct) * surf.normal[1u64],
+                    eta * wcoord[2u64] + (eta * cos_i - ct) * surf.normal[2u64],
+                ])
+                let f = blood3d.render.cpu.fresnel_schlick(cos_i,
+                    blood3d.material.ior_f0_rgb(ior))
+                let att = blood3d.material.attenuation_from_distance(
+                    ext.attenuation_color, ext.attenuation_distance, surf.thickness)
+                throughput = [
+                    throughput[0u64] * (1.0f32 - f[0u64]) * att[0u64] * surf.albedo[0u64],
+                    throughput[1u64] * (1.0f32 - f[1u64]) * att[1u64] * surf.albedo[1u64],
+                    throughput[2u64] * (1.0f32 - f[2u64]) * att[2u64] * surf.albedo[2u64],
+                ]
+            } else {
+                next_dir = pt_cam_norm([
+                    -wcoord[0u64] + 2.0f32 * cos_i * surf.normal[0u64],
+                    -wcoord[1u64] + 2.0f32 * cos_i * surf.normal[1u64],
+                    -wcoord[2u64] + 2.0f32 * cos_i * surf.normal[2u64],
+                ])
+            }
+            last_pdf = 0.0f32
+        } else if u_lobe < tr + pt_spec_prob(surf, mat, ext) * (1.0f32 - tr) {
+            let vloc = [pt_cam_dot(wo, surf.tangent), pt_cam_dot(wo, sp.bitangent),
+                        pt_cam_dot(wo, surf.normal)]
+            let hloc = sample_ggx_vndf(vloc, surf.roughness, u1, u2)
+            let h = [
+                surf.tangent[0u64] * hloc[0u64] + sp.bitangent[0u64] * hloc[1u64]
+                + surf.normal[0u64] * hloc[2u64],
+                surf.tangent[1u64] * hloc[0u64] + sp.bitangent[1u64] * hloc[1u64]
+                + surf.normal[1u64] * hloc[2u64],
+                surf.tangent[2u64] * hloc[0u64] + sp.bitangent[2u64] * hloc[1u64]
+                + surf.normal[2u64] * hloc[2u64],
+            ]
+            let vdh = max0(pt_cam_dot(wo, h))
+            let ref = [-wo[0u64] + 2.0f32 * vdh * h[0u64],
+                       -wo[1u64] + 2.0f32 * vdh * h[1u64],
+                       -wo[2u64] + 2.0f32 * vdh * h[2u64]]
+            if pt_cam_dot(ref, surf.normal) > 0.0f32 {
+                next_dir = pt_cam_norm(ref)
+            } else {
+                let dloc = sample_cosine_hemisphere(u1, u2)
+                next_dir = pt_cam_norm([
+                    surf.tangent[0u64] * dloc[0u64] + sp.bitangent[0u64] * dloc[1u64]
+                    + surf.normal[0u64] * dloc[2u64],
+                    surf.tangent[1u64] * dloc[0u64] + sp.bitangent[1u64] * dloc[1u64]
+                    + surf.normal[1u64] * dloc[2u64],
+                    surf.tangent[2u64] * dloc[0u64] + sp.bitangent[2u64] * dloc[1u64]
+                    + surf.normal[2u64] * dloc[2u64],
+                ])
+            }
+        } else {
+            let dloc = sample_cosine_hemisphere(u1, u2)
+            next_dir = pt_cam_norm([
+                surf.tangent[0u64] * dloc[0u64] + sp.bitangent[0u64] * dloc[1u64]
+                + surf.normal[0u64] * dloc[2u64],
+                surf.tangent[1u64] * dloc[0u64] + sp.bitangent[1u64] * dloc[1u64]
+                + surf.normal[1u64] * dloc[2u64],
+                surf.tangent[2u64] * dloc[0u64] + sp.bitangent[2u64] * dloc[1u64]
+                + surf.normal[2u64] * dloc[2u64],
+            ])
+        }
+        if !(tr > 0.001f32 && u_lobe < tr) {
+            let pdf = pt_bsdf_pdf(surf, wo, next_dir, mat, ext)
+            let brdf = pt_brdf_cos(surf, wo, next_dir, mat, ext)
+            let k = pt_safe_inv(pdf)
+            throughput = [std.f32.min(throughput[0u64] * brdf[0u64] * k, 32.0f32)
+                          std.f32.min(throughput[1u64] * brdf[1u64] * k, 32.0f32)
+                          std.f32.min(throughput[2u64] * brdf[2u64] * k, 32.0f32)]
+            last_pdf = pdf
+        }
+        prev_point = sp.point
+        has_prev = true
+        ray = math.Ray.new(math.Vec3.new(sp.point[0u64] + next_dir[0u64] * 0.001f32,
+                                         sp.point[1u64] + next_dir[1u64] * 0.001f32,
+                                         sp.point[2u64] + next_dir[2u64] * 0.001f32),
+                           math.Vec3.new(next_dir[0u64], next_dir[1u64], next_dir[2u64]))
+        bounce += 1u32
+    }
+    [accum[0u64], accum[1u64], accum[2u64], alpha]
+}
+
+fn area_light_of(scene: PtScene, id: u32) -> Option<PtAreaLight> {
+    if id.to_u64() < scene.area_lights.len() { .Some(scene.area_lights[id.to_u64()]) } else { .None }
+}
+
+fn area_tri_of(scene: PtScene, id: u32) -> Option<PtTriangle> {
+    if id.to_u64() < scene.triangles.len() { .Some(scene.triangles[id.to_u64()]) } else { .None }
+}
+
+/// Progressive accumulation buffer in linear HDR (`RGBA32F`), with explicit
+/// per-pixel guides for the à-trous denoiser.
+pub struct PtProgress {
+    /// Width in pixels.
+    pub width: u32
+    /// Height in pixels.
+    pub height: u32
+    /// Completed samples per pixel.
+    pub samples: Vec<u32>
+    /// Sum of RGBA samples (divide by `samples` for the running mean).
+    pub sum: Vec<f32>
+    /// Albedo guide (RGB per pixel).
+    pub albedo: Vec<f32>
+    /// Shading-normal guide (XYZ per pixel).
+    pub normal: Vec<f32>
+    /// Depth guide (distance from camera per pixel).
+    pub depth: Vec<f32>
+}
+
+/// Allocates a zeroed progressive buffer for `width` x `height`.
+pub fn PtProgress.new(width: u32, height: u32) -> PtProgress {
+    let n = width.to_u64() * height.to_u64()
+    PtProgress {
+        width, height,
+        samples: Vec.filled(n, 0u32),
+        sum: Vec.filled(n * 4u64, 0.0f32),
+        albedo: Vec.filled(n * 3u64, 0.0f32),
+        normal: Vec.filled(n * 3u64, 0.0f32),
+        depth: Vec.filled(n, 1.0e6f32),
+    }
+}
+
+/// Adds one linear HDR sample at `pixel` in exact ascending sample order and
+/// records the denoiser guides on the first sample.
+@budget(max_heap_allocs: 0)
+pub fn pt_accumulate(mut p: PtProgress, pixel: [u32; 2], sample: [f32; 4],
+                     guide_albedo: [f32; 3], guide_normal: [f32; 3], guide_depth: f32) {
+    if pixel[0u64] >= p.width || pixel[1u64] >= p.height { return }
+    let idx = pixel[1u64].to_u64() * p.width.to_u64() + pixel[0u64].to_u64()
+    let at = idx * 4u64
+    p.sum[at] += sample[0u64]
+    p.sum[at + 1u64] += sample[1u64]
+    p.sum[at + 2u64] += sample[2u64]
+    p.sum[at + 3u64] += sample[3u64]
+    if p.samples[idx] == 0u32 {
+        p.albedo[idx * 3u64] = guide_albedo[0u64]
+        p.albedo[idx * 3u64 + 1u64] = guide_albedo[1u64]
+        p.albedo[idx * 3u64 + 2u64] = guide_albedo[2u64]
+        p.normal[idx * 3u64] = guide_normal[0u64]
+        p.normal[idx * 3u64 + 1u64] = guide_normal[1u64]
+        p.normal[idx * 3u64 + 2u64] = guide_normal[2u64]
+        p.depth[idx] = guide_depth
+    }
+    p.samples[idx] += 1u32
+}
+
+/// Running mean of `pixel` (returns `[0,0,0,0]` before any sample).
+@budget(max_heap_allocs: 0)
+pub fn pt_progress_mean(p: PtProgress, pixel: [u32; 2]) -> [f32; 4] {
+    if pixel[0u64] >= p.width || pixel[1u64] >= p.height { return [0.0f32; 4] }
+    let idx = pixel[1u64].to_u64() * p.width.to_u64() + pixel[0u64].to_u64()
+    let n = p.samples[idx]
+    if n == 0u32 { return [0.0f32; 4] }
+    let k = 1.0f32 / n.to_f32()
+    let at = idx * 4u64
+    [p.sum[at] * k, p.sum[at + 1u64] * k, p.sum[at + 2u64] * k, p.sum[at + 3u64] * k]
+}

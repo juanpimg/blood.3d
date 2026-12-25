@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/gpu/AGENTS.md](../../pkg/blood3d/render/gpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 110 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 145 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/gpu/caps.blood`
 
@@ -358,6 +358,205 @@ Decodes one sRGB `[0, 1]` channel to linear light (IEC 61966-2-1).
 ### `pub fn tonemap_rgb(c: [f32; 3], exposure: f32, kind: TonemapKind) -> [f32; 3]`
 
 Applies exposure and `kind` tone mapping to linear HDR RGB `c`.
+
+## `pkg/blood3d/render/gpu/pbr_v2.blood`
+
+### `pub const PBR2_DRAW_BYTES: u32`
+
+Bytes in a packed PBR draw descriptor.
+
+### `pub const PBR2_DRAW_FLOATS: u32`
+
+Floats in a packed PBR draw descriptor.
+
+### `pub const PBR2_FLAG_INSTANCING: u32`
+
+`pbr_flags` bit enabling the per-instance matrix stream.
+
+### `pub const PBR2_FLAG_MORPHS: u32`
+
+`pbr_flags` bit enabling morph-target deltas.
+
+### `pub const PBR2_FLAG_SKINNING: u32`
+
+`pbr_flags` bit enabling 4-influence linear blend skinning.
+
+### `pub const PBR2_LIGHT_BYTES: u32`
+
+Bytes per light in the std140 UBO (four vec4).
+
+### `pub const PBR2_LIGHT_UBO_BYTES: u32`
+
+Total size of `LightBlock` in bytes (16 lights + one vec4 of globals).
+
+### `pub const PBR2_MAP_ALPHA: u32`
+
+Bit of `alpha_map` in `map_mask`.
+
+### `pub const PBR2_MAP_AO: u32`
+
+Bit of `ao_map` in `map_mask`.
+
+### `pub const PBR2_MAP_BASE: u32`
+
+Bit of `base_map` in `map_mask`.
+
+### `pub const PBR2_MAP_EMISSIVE: u32`
+
+Bit of `emissive_map` in `map_mask`.
+
+### `pub const PBR2_MAP_NORMAL: u32`
+
+Bit of `normal_map` in `map_mask`.
+
+### `pub const PBR2_MAP_ORM: u32`
+
+Bit of `orm_map` in `map_mask`.
+
+### `pub const PBR2_MAX_BONES: u32`
+
+Maximum skinning matrices.
+
+### `pub const PBR2_MAX_CASCADES: u32`
+
+Maximum cascaded shadow cascades.
+
+### `pub const PBR2_MAX_LIGHTS: u32`
+
+Maximum lights packed in the std140 `LightBlock` UBO.
+
+### `pub const PBR2_MAX_MORPHS: u32`
+
+Maximum morph targets.
+
+### `pub const PBR2_SH_FLOATS: u32`
+
+Nine SH9 coefficients (27 `f32`) for diffuse irradiance.
+
+### `pub struct Pbr2DrawDesc`
+
+The 32-float (128-byte) per-draw descriptor consumed by `gl_draw_pbr`.
+
+**Miembros:**
+
+- `camera_pos`: World-space camera position.
+- `flags`: Bitwise OR of `PBR2_FLAG_*`.
+- `ibl_intensity`: IBL intensity multiplier.
+- `material`: Material factors and UV transform.
+- `morph_tex_width`: Width of the morph delta texture in texels.
+- `shadow`: Shadow parameters and cascade splits.
+
+### `pub fn Pbr2DrawDesc.floats(d: Pbr2DrawDesc) -> [f32; 32]`
+
+Packs `d` into 32 `f32` matching the GLSL uniform layout exactly.
+
+### `pub struct Pbr2Globals`
+
+The tail of `LightBlock`: light count, exposure, tonemap, shadow mode.
+
+**Miembros:**
+
+- `exposure`: Linear exposure multiplier.
+- `light_count`: Active light count in `[0, 16]`.
+- `shadow_filter`: `Pbr2ShadowFilter.code()`.
+- `tonemap`: `Pbr2Tonemap.code()`.
+
+### `pub fn Pbr2Globals.floats(g: Pbr2Globals) -> [f32; 4]`
+
+Packs `globals` as one std140 `vec4`.
+
+### `pub struct Pbr2Light`
+
+One light in std140 layout: four `vec4`, 64 bytes.
+
+**Miembros:**
+
+- `color_cone`: rgb linear radiance, w cosine of the outer cone.
+- `dir_range`: xyz direction (or position for hemisphere), w attenuation range.
+- `extra`: x intensity, y cosine of the inner cone, z cascade index (-1 = none), w unused.
+- `pos_type`: xyz position, w `Pbr2LightKind.code()`.
+
+### `pub fn Pbr2Light.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> Pbr2Light`
+
+Creates a directional light pointing along `dir` with linear `color`.
+
+### `pub fn Pbr2Light.floats(l: Pbr2Light) -> [f32; 16]`
+
+Flattens a light to 16 consecutive `f32`, ready for `bufferSubData`.
+
+### `pub enum Pbr2LightKind`
+
+The four light types accepted by the PBR `LightBlock`.
+
+**Miembros:**
+
+- `Dir`: Directional light; `direction` is the direction *towards* the light.
+- `Hemisphere`: Hemisphere ambient light.
+- `Point`: Point light with inverse-square-like range attenuation.
+- `Spot`: Spot light with inner/outer cosine cone.
+
+### `pub fn Pbr2LightKind.code(k: Pbr2LightKind) -> u32`
+
+Numeric code of `k`, matching `light_pos_type[i].w` in GLSL.
+
+### `pub struct Pbr2Material`
+
+PBR material parameters for one draw, mirror of the GLSL uniforms.
+
+**Miembros:**
+
+- `base_factor`: Linear base colour and alpha.
+- `emissive`: HDR emissive colour and strength.
+- `maps`: Six logical texture handles (0 = absent) in base/normal/orm/emissive/ao/alpha order.
+- `params`: `metallic`, `roughness`, `ao`, `normal_scale`.
+- `uv`: UV `scale.xy` and `offset.xy`.
+
+### `pub fn Pbr2Material.map_mask(m: Pbr2Material) -> u32`
+
+Bit mask of the maps actually present in `m`.
+
+### `pub fn Pbr2Sh9.zero() -> [f32; 27]`
+
+Creates the zeroed 27-float SH9 coefficient vector.
+
+### `pub struct Pbr2Shadow`
+
+CSM and shadow filter parameters for a draw.
+
+**Miembros:**
+
+- `bias`: Depth bias in shadow-map units.
+- `cascade_blend`: Blend factor between neighbouring cascades.
+- `normal_offset`: Normal-offset slope scale.
+- `pcf_radius`: PCF radius in shadow texels.
+- `splits`: View-space cascade split distances.
+
+### `pub enum Pbr2ShadowFilter`
+
+Shadow filter used by the cascaded shadow pass.
+
+**Miembros:**
+
+- `Pcf`: Fixed-radius percentage-closer filtering.
+- `Pcss`: Percentage-closer soft shadows (blocker search).
+
+### `pub fn Pbr2ShadowFilter.code(f: Pbr2ShadowFilter) -> u32`
+
+Numeric code of `f`, matching `globals.w` in GLSL.
+
+### `pub enum Pbr2Tonemap`
+
+Tone-mapping operator applied at the end of the HDR pipeline.
+
+**Miembros:**
+
+- `Aces`: ACES filmic.
+- `Agx`: AgX filmic.
+- `Linear`: Linear clamp only.
+
+### `pub fn Pbr2Tonemap.code(t: Pbr2Tonemap) -> u32`
+
+Numeric code of `t`, matching `globals.z` in GLSL.
 
 ## `pkg/blood3d/render/gpu/record.blood`
 

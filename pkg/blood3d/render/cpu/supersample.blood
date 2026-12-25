@@ -1,16 +1,16 @@
 namespace blood3d.render.cpu
 
-/// Supersampling factor:...
+/// Supersampling...
 @derive(Copy, Eq, Show)
 pub struct Supersample {
-/// Linear multiplier per...
+/// Linear multiplier...
     pub factor: u32,
 }
 
-/// No supersampling: one...
+/// No supersampling:...
 pub fn Supersample.off() -> Supersample { Supersample { factor: 1u32 } }
 
-/// `factor`x supersampling,
+/// `factor`x...
 pub fn Supersample.new(factor: u32) -> Supersample {
     let f = if factor < 1u32 { 1u32 } else if factor > 4u32 { 4u32 } else { factor }
     Supersample { factor: f }
@@ -24,7 +24,7 @@ pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32,
     (width * s.factor, height * s.factor)
 }
 
-/// Averages the `factor` x...
+/// Averages the...
 pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool {
     let f = s.factor.to_u64()
     if f <= 1u64 {
@@ -55,7 +55,7 @@ pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffe
     true
 }
 
-/// The averaged pixels of...
+/// The averaged...
 priv fn resolve_block(src: Framebuffer, f: u64, dst_w: u32, dst_h: u32) -> Vec<u8> {
     let src_px = src.pixels()
     let src_w = src.width().to_u64()

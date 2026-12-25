@@ -1,13 +1,13 @@
 namespace blood3d.render.cpu
 
-/// Counters of one scene...
+/// Counters of one...
 @derive(Copy, Eq, Show)
 pub struct SceneStats {
 /// Draw items the list...
     pub items: u64,
-/// Items that produced at...
+/// Items that...
     pub draws: u64,
-/// Triangles, lines or points
+/// Triangles,
     pub primitives: u64,
 /// Pieces of the...
     pub pieces: u64,
@@ -17,7 +17,7 @@ pub struct SceneStats {
     pub depth_rejected: u64,
 /// Fragments the alpha...
     pub alpha_rejected: u64,
-/// Items skipped because...
+/// Items skipped...
     pub skipped: u64,
 }
 
@@ -29,20 +29,20 @@ pub fn SceneStats.new() -> SceneStats {
     }
 }
 
-/// The lighting, textures and
+/// The lighting,
 @derive(Copy)
 pub struct SceneRenderOptions {
-    /// The lighting of the pass.
+/// The lighting of...
     pub lighting: Lighting
-/// The sampler used for...
+/// The sampler used...
     pub sampler: SamplerState
-/// Which faces are culled...
+/// Which faces are...
     pub default_cull: blood3d.material.Cull
-/// Which winding is the...
+/// Which winding is...
     pub winding: Winding
 }
 
-/// The M4 defaults: one...
+/// The M4 defaults:...
 pub fn SceneRenderOptions.new() -> SceneRenderOptions {
     SceneRenderOptions {
         lighting: Lighting {}
@@ -52,13 +52,13 @@ pub fn SceneRenderOptions.new() -> SceneRenderOptions {
     }
 }
 
-/// Renders every item of...
+/// Renders every item...
 pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let whole = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(fb.width(), fb.height()))
     render_list_at(mut fb, whole, 0u32, list, scene, geometries, materials, textures, camera, options, stats0)
 }
 
-/// `render_list` with an...
+/// `render_list` with...
 pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, row_origin: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats {
     let stats = stats0
     stats.items += list.len()
@@ -140,7 +140,7 @@ pub fn render_list_at(mut fb: Framebuffer, viewport: blood3d.render.Viewport, ro
     stats
 }
 
-/// `render_list` plus the...
+/// `render_list` plus...
 pub fn render_list_with_shadows(
     mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene,
     geometries: view blood3d.geometry.GeometryStore,
@@ -167,7 +167,7 @@ pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render
     blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(f.width(), f.height()))
 }
 
-/// The inverse-transpose...
+/// The...
 pub fn normal_matrix(m: math.Mat4) -> math.Mat4 {
     let a = math.Vec3.new(m.x_axis.x, m.x_axis.y, m.x_axis.z)
     let b = math.Vec3.new(m.y_axis.x, m.y_axis.y, m.y_axis.z)

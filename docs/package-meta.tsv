@@ -34,6 +34,7 @@ web_wgpu	app	wasm32	host.web.wgpu, render.gpu, math
 film_sample	app	nativo + wasm	blood3d.video, render.cpu
 blood3d.animation	núcleo	nativo + wasm	math
 blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu
+blood3d.render.pt	núcleo	nativo + wasm	render.cpu, render.post, pick, core
 blood3d.assets	núcleo	nativo + wasm	core
 blood3d.loaders.formats	núcleo	nativo + wasm	core
 blood3d.loaders.textures	núcleo	nativo + wasm	core

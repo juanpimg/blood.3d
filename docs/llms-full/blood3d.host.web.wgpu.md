@@ -15,7 +15,251 @@
 
 Contexto local: [pkg/blood3d/host.web.wgpu/AGENTS.md](../../pkg/blood3d/host.web.wgpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 20 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 66 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/host.web.wgpu/pbr.blood`
+
+### `pub const PBR_CSM_CASCADES: u64`
+
+Cascaded shadow map count.
+
+### `pub const PBR_DEPTH_FORMAT: str`
+
+Core WebGPU depth attachment format.
+
+### `pub const PBR_ENV_UBO_BYTES: u64`
+
+Size of the environment UBO (SH9, ambient, params).
+
+### `pub const PBR_FLAGS_ALPHA_TEST: u32`
+
+Variant flag: alpha cutoff test.
+
+### `pub const PBR_FLAGS_INSTANCED: u32`
+
+Variant flag: per-instance model matrices.
+
+### `pub const PBR_FLAGS_MORPH: u32`
+
+Variant flag: weighted morph targets.
+
+### `pub const PBR_FLAGS_SKINNED: u32`
+
+Variant flag: linear blend skinning with 4 influences.
+
+### `pub const PBR_FRAME_UBO_BYTES: u64`
+
+Size of the frame UBO (view_proj, view, inv_view_proj, camera, params).
+
+### `pub const PBR_HDR_FORMAT: str`
+
+Core WebGPU HDR offscreen attachment format.
+
+### `pub const PBR_INSTANCE_STRIDE_BYTES: u64`
+
+Byte stride of the PBR per-instance slot 1.
+
+### `pub const PBR_LIGHTS_HEADER_BYTES: u64`
+
+Bytes in the lights UBO header (count, cascades, flags, pad).
+
+### `pub const PBR_LIGHTS_UBO_BYTES: u64`
+
+Total size of the lights UBO.
+
+### `pub const PBR_LIGHT_STRIDE_BYTES: u64`
+
+Deterministic bytes per packed `LightV2` record.
+
+### `pub const PBR_MAP_COUNT: u64`
+
+Number of material texture maps.
+
+### `pub const PBR_MAX_LIGHTS: u64`
+
+Maximum lights in the production PBR UBO (contract C3).
+
+### `pub const PBR_MORPH_UBO_BYTES: u64`
+
+Size of the morph UBO (16 weights, params).
+
+### `pub const PBR_POST_UBO_BYTES: u64`
+
+Size of the post-chain UBO.
+
+### `pub const PBR_SHADOW_UBO_BYTES: u64`
+
+Size of the shadow UBO (4 cascade matrices, splits, bias, params).
+
+### `pub const PBR_SKIN_UBO_BYTES: u64`
+
+Size of the skin palette UBO (64 joint matrices).
+
+### `pub const PBR_VERTEX_STRIDE_BYTES: u64`
+
+Byte stride of the PBR vertex slot 0.
+
+### `pub const PIPELINE_BLIT: str`
+
+Pipeline id for the final canvas blit.
+
+### `pub const PIPELINE_BLOOM_BLUR: str`
+
+Pipeline id for separable bloom blur.
+
+### `pub const PIPELINE_BLOOM_EXTRACT: str`
+
+Pipeline id for bloom bright extraction.
+
+### `pub const PIPELINE_DOF_MOTION_TAA: str`
+
+Pipeline id for DOF / motion blur / TAA.
+
+### `pub const PIPELINE_PBR: str`
+
+Pipeline id for the PBR main pass.
+
+### `pub const PIPELINE_SHADOW: str`
+
+Pipeline id for the CSM depth pass.
+
+### `pub const PIPELINE_TONEMAP: str`
+
+Pipeline id for HDR tonemapping.
+
+### `pub const TONEMAP_ACES: u32`
+
+ACES filmic tonemap.
+
+### `pub const TONEMAP_AGX: u32`
+
+AgX tonemap.
+
+### `pub const TONEMAP_LINEAR: u32`
+
+Linear HDR passthrough tonemap.
+
+### `pub const WGSL_BLIT_FS: str`
+
+Final blit of the tonemapped HDR texture to the canvas attachment.
+
+### `pub const WGSL_BLOOM_BLUR_FS: str`
+
+Separable 9-tap Gaussian bloom blur on `rgba16float`.
+
+### `pub const WGSL_BLOOM_EXTRACT_FS: str`
+
+Bloom bright-pass extraction in linear HDR with a soft knee threshold.
+
+### `pub const WGSL_PBR_FS: str`
+
+Production fragment shader: 6 maps, Cook-Torrance GGX/Smith/Fresnel with
+multiscatter, 16 `LightV2` UBO lights, SH9 + IBL cubemap + BRDF LUT,
+4-cascade CSM/PCF shadows and linear HDR `rgba16float` output.
+
+### `pub const WGSL_PBR_VS: str`
+
+Production vertex shader: 4-influence skinning, weighted morphs, instancing,
+two UV sets, tangent frame and vertex colour.
+
+### `pub const WGSL_POST_FS: str`
+
+Combined DOF, motion blur and TAA pass selected by `post.flags.x`.
+
+### `pub const WGSL_POST_VS: str`
+
+Fullscreen triangle vertex shader for the HDR post chain.
+
+### `pub const WGSL_SHADOW_VS: str`
+
+CSM depth-only vertex shader with 4 cascade view-projection matrices.
+
+### `pub const WGSL_TONEMAP_FS: str`
+
+HDR tonemap with ACES/AgX, exposure, vignette, grain, dithering and sRGB.
+
+### `pub struct WgpuPbrLayout`
+
+Frozen strides, field offsets, uniform sizes and binding points of the
+production WebGPU PBR pipeline. Shared by WGSL, the JS host and the tests.
+
+**Miembros:**
+
+- `binding_alpha`: Alpha map binding.
+- `binding_ao`: AO map binding.
+- `binding_base`: Base colour map binding.
+- `binding_brdf_lut`: BRDF LUT binding.
+- `binding_emissive`: Emissive map binding.
+- `binding_env`: Environment UBO binding.
+- `binding_env_sampler`: Environment sampler binding.
+- `binding_frame`: Frame UBO binding.
+- `binding_ibl`: IBL cubemap binding.
+- `binding_lights`: Lights UBO binding.
+- `binding_morph`: Morph weights UBO binding.
+- `binding_morph_delta`: Morph delta storage binding.
+- `binding_normal`: Normal map binding.
+- `binding_orm`: ORM map binding.
+- `binding_shadow`: Shadow UBO binding.
+- `binding_shadow_csm`: CSM depth array binding.
+- `binding_shadow_sampler`: Shadow comparison sampler binding.
+- `binding_skin`: Skin palette UBO binding.
+- `binding_tex_sampler`: Material sampler binding.
+- `csm_cascades`: CSM cascade count.
+- `depth_format`: Depth attachment format.
+- `env_ubo`: Bytes in the environment UBO.
+- `frame_ubo`: Bytes in the frame UBO.
+- `group_env`: IBL/shadow group.
+- `group_frame`: Frame UBO group.
+- `group_maps`: Material maps group.
+- `group_skin`: Skin and morph group.
+- `hdr_format`: HDR colour attachment format.
+- `instance_stride`: Instance slot 1 stride.
+- `light_stride`: Bytes per packed `LightV2`.
+- `lights_header`: Bytes in the lights UBO header.
+- `lights_ubo`: Bytes in the lights UBO.
+- `map_count`: Material map count.
+- `max_lights`: Number of lights in the UBO.
+- `morph_ubo`: Bytes in the morph UBO.
+- `offset_color`: Offset of `color`.
+- `offset_joints`: Offset of `joints`.
+- `offset_normal`: Offset of `normal`.
+- `offset_position`: Offset of `position`.
+- `offset_tangent`: Offset of `tangent`.
+- `offset_uv0`: Offset of `uv0`.
+- `offset_uv1`: Offset of `uv1`.
+- `offset_weights`: Offset of `weights`.
+- `post_ubo`: Bytes in the post UBO.
+- `shadow_ubo`: Bytes in the shadow UBO.
+- `skin_ubo`: Bytes in the skin palette UBO.
+- `vertex_stride`: Vertex slot 0 stride.
+
+### `pub fn WgpuPbrLayout.canonical() -> WgpuPbrLayout`
+
+Returns the canonical frozen PBR layout.
+
+### `pub fn WgpuPbrLayout.validate(l: WgpuPbrLayout) -> bool`
+
+Checks alignment, sizes and sequential vertex offsets of a PBR layout.
+
+### `pub fn js_brackets_balanced(js: str) -> bool`
+
+Checks that JS source has balanced (), {}, [] outside comments and strings.
+
+### `pub fn pack_light(light: blood3d.render.LightV2) -> [f32; 16]`
+
+Packs one `LightV2` into four deterministic `vec4f` words (64 bytes).
+
+`c0 = (pos.xyz, intensity)`, `c1 = (dir.xyz, range)`,
+`c2 = (color.rgb, kind)`, `c3 = (inner, outer, shadow_index, casts_shadow)`.
+
+### `pub fn pbr_lights_ubo_bytes(lights: [blood3d.render.LightV2]) -> Vec<u8>`
+
+Builds the little-endian lights UBO with 16 fixed slots, zero-padded.
+
+### `pub fn pbr_wgsl_bindings_match(l: WgpuPbrLayout, vs: str, fs: str) -> bool`
+
+Checks that the binding points declared in the WGSL vertex and fragment
+shaders agree with `l` and that both shaders share the same uniform structs.
 
 ## `pkg/blood3d/host.web.wgpu/tape.blood`
 

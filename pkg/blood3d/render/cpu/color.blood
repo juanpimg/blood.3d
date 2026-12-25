@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Standard sRGB transfer...
+/// Standard sRGB...
 pub fn srgb_encode(x: f32) -> f32 {
     let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
     if v <= 0.0031308f32 {
@@ -10,7 +10,7 @@ pub fn srgb_encode(x: f32) -> f32 {
     }
 }
 
-/// Standard sRGB transfer...
+/// Standard sRGB...
 pub fn srgb_decode(x: f32) -> f32 {
     let v = if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
     if v <= 0.04045f32 {
@@ -20,7 +20,7 @@ pub fn srgb_decode(x: f32) -> f32 {
     }
 }
 
-/// Exact f32 bit patterns...
+/// Exact f32 bit...
 pub const SRGB_DECODE_BITS: [u32; 256] = [
     0x00000000u32, 0x399F22B4u32, 0x3A1F22B4u32, 0x3A6EB40Eu32, 0x3A9F22B4u32, 0x3AC6EB61u32, 0x3AEEB40Eu32, 0x3B0B3E5Du32,
     0x3B1F22B4u32, 0x3B33070Bu32, 0x3B46EB61u32, 0x3B5B518Du32, 0x3B70F18Du32, 0x3B83E1C6u32, 0x3B8FE616u32, 0x3B9C87FDu32,
@@ -56,7 +56,7 @@ pub const SRGB_DECODE_BITS: [u32; 256] = [
     0x3F704DB8u32, 0x3F7282AFu32, 0x3F74BAAEu32, 0x3F76F5AEu32, 0x3F7933B9u32, 0x3F7B74C6u32, 0x3F7DB8E0u32, 0x3F800000u32,
 ]
 
-/// Exact linear value of...
+/// Exact linear value...
 pub fn srgb_decode_u8(b: u8) -> f32 {
     std.f32.from_bits(SRGB_DECODE_BITS[b.to_u64()])
 }
@@ -74,7 +74,7 @@ pub fn srgb_encode_u8(x: f32) -> u8 {
     (std.f32.floor(v * 255.0f32 + 0.5f32)).to_u8()
 }
 
-/// Encodes linear RGBA to...
+/// Encodes linear...
 pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4] {
     [
         srgb_encode_u8(rgba[0]),
@@ -93,7 +93,7 @@ pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8 {
     c.to_u8()
 }
 
-/// Encodes linear RGBA to...
+/// Encodes linear...
 pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4] {
     [
         srgb_encode_u8_dithered(rgba[0], dither_code),

@@ -1,0 +1,393 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="x-shader/wgsl" id="WGSL_PBR_VS">
+const MAX_LIGHTS: u32 = 16u;
+const CSM_CASCADES: u32 = 4u;
+struct FrameUBO {
+    view_proj: mat4x4f,
+    view: mat4x4f,
+    inv_view_proj: mat4x4f,
+    camera: vec4f,
+    params: vec4f,
+};
+struct LightV2 { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f };
+struct LightsUBO { header: vec4f, data: array<LightV2, 16> };
+struct EnvUBO { sh: array<vec4f, 9>, ambient: vec4f, params: vec4f };
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+struct SkinUBO { joints: array<mat4x4f, 64> };
+struct MorphUBO { weights: array<vec4f, 4>, params: vec4f };
+@group(0) @binding(0) var<uniform> frame: FrameUBO;
+@group(0) @binding(1) var<uniform> lights: LightsUBO;
+@group(0) @binding(2) var<uniform> env: EnvUBO;
+@group(0) @binding(3) var<uniform> shadow: ShadowUBO;
+@group(3) @binding(0) var<uniform> skin: SkinUBO;
+@group(3) @binding(1) var<uniform> morph: MorphUBO;
+@group(3) @binding(2) var<storage, read> morph_delta: array<vec4f>;
+struct VSIn {
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv0: vec2f,
+    @location(3) uv1: vec2f,
+    @location(4) tangent: vec4f,
+    @location(5) joints: vec4u,
+    @location(6) weights: vec4f,
+    @location(7) color: vec4f,
+    @location(8) m0: vec4f,
+    @location(9) m1: vec4f,
+    @location(10) m2: vec4f,
+    @location(11) m3: vec4f,
+    @location(12) instance: vec4f,
+    @location(13) tint: vec4f,
+};
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) world_pos: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) tangent: vec4f,
+    @location(3) uv0: vec2f,
+    @location(4) uv1: vec2f,
+    @location(5) color: vec4f,
+    @location(6) material: vec4f,
+    @location(7) view_pos: vec3f,
+};
+@vertex fn vs(@builtin(vertex_index) vid: u32, i: VSIn) -> VSOut {
+    var p = i.position;
+    var n = i.normal;
+    var t = i.tangent.xyz;
+    let skinCount = u32(morph.params.x + 0.5);
+    if skinCount > 0u {
+        let j = i.joints;
+        let w = i.weights;
+        let sk = skin.joints[min(j.x, skinCount - 1u)] * w.x
+               + skin.joints[min(j.y, skinCount - 1u)] * w.y
+               + skin.joints[min(j.z, skinCount - 1u)] * w.z
+               + skin.joints[min(j.w, skinCount - 1u)] * w.w;
+        p = (sk * vec4f(p, 1.0)).xyz;
+        n = (sk * vec4f(n, 0.0)).xyz;
+        t = (sk * vec4f(t, 0.0)).xyz;
+    }
+    let morphCount = min(u32(morph.params.y + 0.5), 16u);
+    let vertexCount = u32(morph.params.z + 0.5);
+    let base = u32(morph.params.w + 0.5) + vid * 3u;
+    for (var k = 0u; k < morphCount; k = k + 1u) {
+        let w = morph.weights[k / 4u][k % 4u];
+        let off = base + k * vertexCount * 3u;
+        p += morph_delta[off].xyz * w;
+        n += morph_delta[off + 1u].xyz * w;
+        t += morph_delta[off + 2u].xyz * w;
+    }
+    let model = mat4x4f(i.m0, i.m1, i.m2, i.m3);
+    let world = model * vec4f(p, 1.0);
+    var o: VSOut;
+    o.pos = frame.view_proj * world;
+    o.world_pos = world.xyz;
+    o.normal = normalize((model * vec4f(n, 0.0)).xyz);
+    o.tangent = vec4f(normalize((model * vec4f(t, 0.0)).xyz), i.tangent.w);
+    o.uv0 = i.uv0;
+    o.uv1 = i.uv1;
+    o.color = i.color * i.tint;
+    o.material = i.instance;
+    o.view_pos = (frame.view * world).xyz;
+    return o;
+}
+</script>
+<script type="x-shader/wgsl" id="WGSL_PBR_FS">
+const PI: f32 = 3.14159265359;
+const MAX_LIGHTS: u32 = 16u;
+const CSM_CASCADES: u32 = 4u;
+struct FrameUBO {
+    view_proj: mat4x4f,
+    view: mat4x4f,
+    inv_view_proj: mat4x4f,
+    camera: vec4f,
+    params: vec4f,
+};
+struct LightV2 { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f };
+struct LightsUBO { header: vec4f, data: array<LightV2, 16> };
+struct EnvUBO { sh: array<vec4f, 9>, ambient: vec4f, params: vec4f };
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+@group(0) @binding(0) var<uniform> frame: FrameUBO;
+@group(0) @binding(1) var<uniform> lights: LightsUBO;
+@group(0) @binding(2) var<uniform> env: EnvUBO;
+@group(0) @binding(3) var<uniform> shadow: ShadowUBO;
+@group(1) @binding(0) var tex_base: texture_2d<f32>;
+@group(1) @binding(1) var tex_normal: texture_2d<f32>;
+@group(1) @binding(2) var tex_orm: texture_2d<f32>;
+@group(1) @binding(3) var tex_emissive: texture_2d<f32>;
+@group(1) @binding(4) var tex_ao: texture_2d<f32>;
+@group(1) @binding(5) var tex_alpha: texture_2d<f32>;
+@group(1) @binding(6) var tex_sampler: sampler;
+@group(2) @binding(0) var ibl_cubemap: texture_cube<f32>;
+@group(2) @binding(1) var brdf_lut: texture_2d<f32>;
+@group(2) @binding(2) var shadow_csm: texture_depth_2d_array;
+@group(2) @binding(3) var shadow_sampler: sampler_comparison;
+@group(2) @binding(4) var env_sampler: sampler;
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) world_pos: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) tangent: vec4f,
+    @location(3) uv0: vec2f,
+    @location(4) uv1: vec2f,
+    @location(5) color: vec4f,
+    @location(6) material: vec4f,
+    @location(7) view_pos: vec3f,
+};
+fn ndf_ggx(ndh: f32, a: f32) -> f32 {
+    let a2 = a * a;
+    let d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-5);
+}
+fn smith_schlick(ndv: f32, ndl: f32, a: f32) -> f32 {
+    let k = (a + 1.0) * (a + 1.0) / 8.0;
+    let gv = ndv / (ndv * (1.0 - k) + k);
+    let gl = ndl / (ndl * (1.0 - k) + k);
+    return gv * gl;
+}
+fn fresnel_schlick(cos_t: f32, f0: vec3f) -> vec3f {
+    return f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
+}
+fn sh9_irradiance(n: vec3f) -> vec3f {
+    let x = n.x; let y = n.y; let z = n.z;
+    var e = env.sh[0].xyz * 0.282095;
+    e += env.sh[1].xyz * (0.488603 * y);
+    e += env.sh[2].xyz * (0.488603 * z);
+    e += env.sh[3].xyz * (0.488603 * x);
+    e += env.sh[4].xyz * (1.092548 * x * y);
+    e += env.sh[5].xyz * (1.092548 * y * z);
+    e += env.sh[6].xyz * (0.315392 * (3.0 * z * z - 1.0));
+    e += env.sh[7].xyz * (1.092548 * x * z);
+    e += env.sh[8].xyz * (0.546274 * (x * x - y * y));
+    return max(e, vec3f(0.0));
+}
+fn shadow_csm_pcf(wpos: vec3f, n: vec3f, vpos: vec3f, idx: u32) -> f32 {
+    var c = min(idx, 3u);
+    for (var k = 0u; k < CSM_CASCADES; k = k + 1u) {
+        if -vpos.z < shadow.splits[k] { c = k; break; }
+    }
+    let lp = shadow.cascade[c] * vec4f(wpos + n * shadow.bias.y, 1.0);
+    let ndc = lp.xyz / lp.w;
+    let uv = ndc.xy * vec2f(0.5, -0.5) + vec2f(0.5, 0.5);
+    if uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z > 1.0 { return 1.0; }
+    let depth_ref = ndc.z - shadow.bias.x;
+    let texel = shadow.params.zw;
+    var sum = 0.0;
+    for (var y = -1; y <= 1; y = y + 1) {
+        for (var x = -1; x <= 1; x = x + 1) {
+            let o = vec2f(f32(x), f32(y)) * texel;
+            sum += textureSampleCompareLevel(shadow_csm, shadow_sampler, uv + o, c, depth_ref);
+        }
+    }
+    return mix(1.0, sum / 9.0, shadow.bias.w);
+}
+@fragment fn fs(i: VSOut) -> @location(0) vec4f {
+    let base = textureSample(tex_base, tex_sampler, i.uv0) * i.color;
+    let alpha = textureSample(tex_alpha, tex_sampler, i.uv0).a * base.a;
+    if alpha < i.material.y { discard; }
+    let nmap = textureSample(tex_normal, tex_sampler, i.uv0).xyz * 2.0 - 1.0;
+    let nn = normalize(i.normal);
+    let tan = normalize(i.tangent.xyz - nn * dot(nn, i.tangent.xyz));
+    let bit = cross(nn, tan) * i.tangent.w;
+    let n = normalize(tan * nmap.x + bit * nmap.y + nn * nmap.z);
+    let v = normalize(frame.camera.xyz - i.world_pos);
+    let orm = textureSample(tex_orm, tex_sampler, i.uv0);
+    let roughness = clamp(orm.g * i.material.z, 0.045, 1.0);
+    let metallic = clamp(orm.b * i.material.w, 0.0, 1.0);
+    let ao = orm.r * textureSample(tex_ao, tex_sampler, i.uv0).r;
+    let albedo = base.rgb * (1.0 - metallic);
+    let a = roughness * roughness;
+    let f0 = mix(vec3f(0.04), base.rgb, metallic);
+    let ndv = max(dot(n, v), 1e-4);
+    var direct = vec3f(0.0);
+    for (var li = 0u; li < MAX_LIGHTS; li = li + 1u) {
+        let L = lights.data[li];
+        let kind = u32(L.c2.w + 0.5);
+        if kind > 4u { continue; }
+        var radiance = L.c2.xyz * L.c0.w;
+        var ldir = normalize(L.c1.xyz);
+        if kind == 1u || kind == 2u {
+            let to = L.c0.xyz - i.world_pos;
+            let d = length(to);
+            ldir = to / max(d, 1e-4);
+            let rng = max(L.c1.w, 1e-3);
+            let att = clamp(1.0 - pow(d / rng, 4.0), 0.0, 1.0);
+            radiance *= att * att / max(d * d, 0.01);
+        }
+        if kind == 2u {
+            let cs = dot(-ldir, normalize(L.c1.xyz));
+            radiance *= smoothstep(cos(L.c3.y), cos(L.c3.x), cs);
+        }
+        if kind == 3u {
+            radiance *= clamp(dot(n, normalize(L.c1.xyz)) * 0.5 + 0.5, 0.0, 1.0);
+            ldir = normalize(L.c1.xyz);
+        }
+        if kind == 4u { ldir = n; }
+        let ndl = max(dot(n, ldir), 0.0);
+        if ndl <= 0.0 { continue; }
+        var vis = 1.0;
+        if kind == 0u && L.c3.w > 0.5 && shadow.params.x > 0.5 {
+            vis = shadow_csm_pcf(i.world_pos, n, i.view_pos, u32(L.c3.z + 0.5));
+        }
+        let h = normalize(ldir + v);
+        let ndh = max(dot(n, h), 0.0);
+        let vdh = max(dot(v, h), 0.0);
+        let d = ndf_ggx(ndh, a);
+        let g = smith_schlick(ndv, ndl, a);
+        let f = fresnel_schlick(vdh, f0);
+        let spec = (d * g * f) / max(4.0 * ndv * ndl, 1e-4);
+        let kd = (vec3f(1.0) - f) * (1.0 - metallic);
+        direct += (kd * albedo / PI + spec) * radiance * ndl * vis;
+    }
+    let r = normalize(reflect(-v, n));
+    let lod = roughness * max(env.params.y, 1.0);
+    let prefiltered = textureSampleLevel(ibl_cubemap, env_sampler, r, lod).rgb;
+    let dfg = textureSample(brdf_lut, env_sampler, vec2f(ndv, roughness)).rg;
+    let ibl_spec = prefiltered * (dfg.x * f0 + dfg.y);
+    let multiscatter = f0 * max(1.0 - dfg.x - dfg.y, 0.0) * (1.0 / max(dfg.x, 0.05) - 1.0) * 0.08;
+    let diffuse = (albedo * (1.0 - fresnel_schlick(ndv, f0)) / PI)
+        * (sh9_irradiance(n) * env.params.x + env.ambient.rgb + diffuse_ibl(n, roughness));
+    let emissive = textureSample(tex_emissive, tex_sampler, i.uv0).rgb * env.params.z;
+    let hdr = direct + (ibl_spec + multiscatter) * ao + diffuse * ao + emissive;
+    return vec4f(max(hdr, vec3f(0.0)), alpha);
+}
+fn diffuse_ibl(n: vec3f, roughness: f32) -> vec3f {
+    return textureSampleLevel(ibl_cubemap, env_sampler, n, max(roughness * 5.0, 4.0)).rgb * 0.25;
+}
+</script>
+<script type="x-shader/wgsl" id="WGSL_SHADOW_VS">
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+@group(0) @binding(0) var<uniform> shadow: ShadowUBO;
+@group(0) @binding(1) var<uniform> cascade_idx: vec4f;
+struct VSIn {
+    @location(0) position: vec3f,
+    @location(8) m0: vec4f,
+    @location(9) m1: vec4f,
+    @location(10) m2: vec4f,
+    @location(11) m3: vec4f,
+};
+@vertex fn vs(i: VSIn) -> @builtin(position) vec4f {
+    let model = mat4x4f(i.m0, i.m1, i.m2, i.m3);
+    let c = min(u32(cascade_idx.x + 0.5), 3u);
+    return shadow.cascade[c] * model * vec4f(i.position, 1.0);
+}
+</script>
+<script type="module">
+// Production PBR/IBL/CSM harness against a real WebGPU adapter through
+// bench/browser/wgpu-host.js. No external JS dependencies.
+import { createWgpuHost } from './wgpu-host.js';
+const W = 640, H = 360, FRAMES = 12;
+const canvas = document.getElementById('c');
+const src = id => document.getElementById(id).textContent;
+function report(o) {
+  document.title = 'RESULT ' + JSON.stringify(o);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(o))).catch(() => {});
+}
+try {
+  const host = await createWgpuHost(canvas);
+  if (!host.ready) {
+    report({ engine: 'blood.3d WebGPU PBR', api: 'WebGPU', adapter: null,
+      lit_pixels: 0, gpu_ms: null, gpu_error: host.error || 'no adapter' });
+  } else {
+    const mem = new ArrayBuffer(W * H * 8 + 65536);
+    const u8 = new Uint8Array(mem), f32 = new Float32Array(mem), u32 = new Uint32Array(mem);
+    host.setMemory({ buffer: mem });
+    const sid = host.wgpu_create_session(W, H);
+    let p = 0;
+    for (const [x, y, z] of [[-1, -0.6, 0], [1, -0.6, 0], [1, 0.6, 0], [-1, 0.6, 0]]) {
+      const o = p / 4;
+      f32.set([x, y, z, 0, 0, 1, x * .5 + .5, y * .5 + .5], o);
+      f32.set([x * .5 + .5, y * .5 + .5, 1, 0, 0, 1], o + 8);
+      u32.set([0, 0, 0, 0], o + 14);
+      f32.set([0, 0, 0, 0, 1, 1, 1, 1], o + 18);
+      p += 104;
+    }
+    const vb = host.wgpu_create_buffer(sid, 1, 1, 0, p);
+    const ip = p;
+    u32.set([0, 1, 2, 0, 2, 3], ip / 4);
+    const ib = host.wgpu_create_buffer(sid, 2, 2, ip, 24);
+    const inst = ip + 32, io = inst / 4;
+    f32.set([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 0,0,1,1, 1,1,1,1], io);
+    const instBuf = host.wgpu_create_buffer(sid, 3, 8, inst, 96);
+    const lights = new Float32Array(260);
+    lights[0] = 2; lights[1] = 4;
+    lights.set([0,0,0,3, 0.25,0.45,0.85,0, 1,0.9,0.75,0, 0,0,0,0], 4);
+    lights.set([0,0,2,8, 0,0,-1,6, 0.4,0.7,1,1, 0,0,0,0], 20);
+    const env = new Float32Array(44);
+    env.set([0.05,0.04,0.03], 0);
+    env.set([0.05,0.05,0.06,1, 1,4,1], 36);
+    const shadow = new Float32Array(76);
+    for (let c = 0; c < 4; c++) shadow.set([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1], c * 16);
+    shadow.set([12,35,80,120], 64);
+    shadow.set([0.0005,0.02,1,1], 68);
+    shadow.set([1,4,1/1024,1/1024], 72);
+    const skin = new Float32Array(1024);
+    for (let c = 0; c < 64; c++) skin.set([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1], c * 16);
+    const morph = new Float32Array(20);
+    host.wgpu_pbr_bind_groups(sid, { lights: lights.buffer, env: env.buffer,
+      shadow: shadow.buffer, skin: skin.buffer, morph: morph.buffer });
+    const pipe = await host.wgpu_pbr_pipeline(sid, 1, src('WGSL_PBR_VS'), src('WGSL_PBR_FS'), 104, 1);
+    const shPipe = await host.wgpu_pbr_shadow_pipeline(sid, 1, src('WGSL_SHADOW_VS'));
+    if (!pipe || !shPipe) throw new Error(host.error || 'pipeline creation failed');
+    for (let i = 0; i < FRAMES; i++) {
+      if (!host.wgpu_begin_frame(sid, 0.05, 0.06, 0.09, 1)) throw new Error('begin_frame');
+      host.wgpu_bind(sid, pipe, vb, ib, instBuf, 0);
+      host.wgpu_draw(sid, 6, 0, 1);
+      if (!host.wgpu_end_frame(sid)) throw new Error('end_frame');
+      if (!await host.wgpu_sync(sid)) throw new Error(host.error || 'sync');
+      if (i === 1) host.wgpu_post_params(sid, 1.2, 0.9, 0.35, 1);
+    }
+    if (!host.wgpu_begin_readback(sid)) throw new Error('begin_readback');
+    if (!host.wgpu_begin_frame(sid, 0.05, 0.06, 0.09, 1)) throw new Error('readback begin_frame');
+    host.wgpu_bind(sid, pipe, vb, ib, instBuf, 0);
+    host.wgpu_draw(sid, 6, 0, 1);
+    if (!host.wgpu_end_frame(sid)) throw new Error('readback end_frame');
+    await host.wgpu_sync(sid);
+    const ready = await host.wgpu_readback_ready(sid);
+    const got = ready ? host.wgpu_read_pixels(sid, 0, W * H * 4) : 0;
+    let litPixels = 0;
+    if (got === W * H * 4) {
+      const cr = u8[0], cg = u8[1], cb = u8[2];
+      for (let i = 0; i < got; i += 4) {
+        if (Math.max(Math.abs(u8[i] - cr), Math.abs(u8[i + 1] - cg),
+                     Math.abs(u8[i + 2] - cb)) > 24) litPixels++;
+      }
+    }
+    const r = host.wgpu_report(sid);
+    report({
+      engine: 'blood.3d WebGPU PBR', api: 'WebGPU',
+      adapter: r.adapter, adapter_info: r.adapter && r.adapter.description,
+      width: W, height: H, frames: FRAMES,
+      lit_pixels: litPixels, readback_bytes: got,
+      gpu_ms: r.gpu_ms, timer_source: r.timer_source,
+      draw_calls: r.draw_calls, gpu_error: r.gpu_error,
+      hdr_format: 'rgba16float', shadows: 'CSM4/PCF',
+    });
+    host.wgpu_destroy_session(sid);
+  }
+} catch (err) {
+  report({ engine: 'blood.3d WebGPU PBR', lit_pixels: 0,
+    gpu_ms: null, gpu_error: String(err) });
+}
+</script>
+</body>
+</html>

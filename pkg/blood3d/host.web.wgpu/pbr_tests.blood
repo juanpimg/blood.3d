@@ -1,0 +1,175 @@
+namespace blood3d.host.web.wgpu
+
+/// The canonical PBR layout must agree with the frozen render contracts, with
+/// 16 `LightV2` records packed deterministically and 16-byte uniform alignment.
+test "pbr-layout: canonical bindings, strides, offsets and LightV2 packing" {
+    let l = WgpuPbrLayout.canonical()
+    assert WgpuPbrLayout.validate(l)
+    assert l.max_lights == blood3d.render.MAX_LIGHTS_V2
+    assert l.max_lights == 16u64
+    assert l.csm_cascades == 4u64
+    assert l.map_count == 6u64
+    assert l.light_stride == 64u64
+    assert l.lights_ubo == l.lights_header + l.max_lights * l.light_stride
+    assert l.lights_ubo == 1040u64
+    assert l.frame_ubo == 224u64 && l.env_ubo == 176u64
+    assert l.shadow_ubo == 304u64 && l.skin_ubo == 4096u64
+    assert l.morph_ubo == 80u64 && l.post_ubo == 96u64
+    assert l.vertex_stride == 104u64 && l.instance_stride == 96u64
+    assert l.vertex_stride % 4u64 == 0u64 && l.instance_stride % 16u64 == 0u64
+    assert l.hdr_format == "rgba16float" && l.depth_format == "depth24plus"
+    assert l.offset_position == 0u64 && l.offset_normal == 12u64
+    assert l.offset_uv0 == 24u64 && l.offset_uv1 == 32u64
+    assert l.offset_tangent == 40u64 && l.offset_joints == 56u64
+    assert l.offset_weights == 72u64 && l.offset_color == 88u64
+    assert l.offset_joints + 16u64 == l.offset_weights
+    assert l.offset_weights + 16u64 == l.offset_color
+    assert l.offset_color + 16u64 == l.vertex_stride
+    assert l.group_frame == 0u32 && l.binding_frame == 0u32
+    assert l.binding_lights == 1u32 && l.binding_env == 2u32 && l.binding_shadow == 3u32
+    assert l.group_maps == 1u32 && l.binding_base == 0u32
+    assert l.binding_normal == 1u32 && l.binding_orm == 2u32
+    assert l.binding_emissive == 3u32 && l.binding_ao == 4u32
+    assert l.binding_alpha == 5u32 && l.binding_tex_sampler == 6u32
+    assert l.group_env == 2u32 && l.binding_ibl == 0u32
+    assert l.binding_brdf_lut == 1u32 && l.binding_shadow_csm == 2u32
+    assert l.binding_shadow_sampler == 3u32 && l.binding_env_sampler == 4u32
+    assert l.group_skin == 3u32 && l.binding_skin == 0u32
+    assert l.binding_morph == 1u32 && l.binding_morph_delta == 2u32
+
+    let light = blood3d.render.LightV2.point([1.0f32, 2.0f32, 3.0f32],
+                                             [0.25f32, 0.5f32, 0.75f32], 4.0f32, 10.0f32)
+    let rec = pack_light(light)
+    assert rec.len() == 16u64
+    assert rec[0u64] == 1.0f32 && rec[1u64] == 2.0f32 && rec[2u64] == 3.0f32
+    assert rec[3u64] == 4.0f32
+    assert rec[4u64] == 0.0f32 && rec[5u64] == 0.0f32 && rec[6u64] == 0.0f32
+    assert rec[7u64] == 10.0f32
+    assert rec[8u64] == 0.25f32 && rec[9u64] == 0.5f32 && rec[10u64] == 0.75f32
+    assert rec[11u64] == 1.0f32
+    assert rec[12u64] == 0.0f32 && rec[13u64] == 0.0f32
+    assert rec[14u64] == 0.0f32 && rec[15u64] == 0.0f32
+    let bytes = pbr_lights_ubo_bytes([light])
+    assert bytes.len() == l.lights_ubo
+
+    let bad = WgpuPbrLayout { light_stride: 60u64, ..WgpuPbrLayout.canonical() }
+    assert !WgpuPbrLayout.validate(bad)
+    let bad2 = WgpuPbrLayout { vertex_stride: 103u64, ..WgpuPbrLayout.canonical() }
+    assert !WgpuPbrLayout.validate(bad2)
+}
+
+/// Production WGSL must expose every binding, map, IBL/SH/BRDF input, CSM
+/// comparison, skinning/morph/instancing path and HDR output contract.
+test "pbr-wgsl: VS/FS and post chain match the layout and feature contract" {
+    let l = WgpuPbrLayout.canonical()
+    assert pbr_wgsl_bindings_match(l, WGSL_PBR_VS, WGSL_PBR_FS)
+    assert WGSL_PBR_VS.contains("@group(0) @binding(0) var<uniform> frame: FrameUBO;")
+    assert WGSL_PBR_VS.contains("@group(0) @binding(1) var<uniform> lights: LightsUBO;")
+    assert WGSL_PBR_VS.contains("@group(3) @binding(0) var<uniform> skin: SkinUBO;")
+    assert WGSL_PBR_VS.contains("@group(3) @binding(1) var<uniform> morph: MorphUBO;")
+    assert WGSL_PBR_VS.contains("@group(3) @binding(2) var<storage, read> morph_delta:")
+    assert WGSL_PBR_VS.contains("skin.joints[min(j.x, skinCount - 1u)]")
+    assert WGSL_PBR_VS.contains("morph_delta[off]")
+    assert WGSL_PBR_VS.contains("@location(8) m0: vec4f")
+    assert WGSL_PBR_VS.contains("@location(13) tint: vec4f")
+    assert WGSL_PBR_FS.contains("array<LightV2, 16>")
+    assert WGSL_PBR_FS.contains("textureSampleCompareLevel(shadow_csm")
+    assert WGSL_PBR_FS.contains("texture_cube<f32>")
+    assert WGSL_PBR_FS.contains("brdf_lut")
+    assert WGSL_PBR_FS.contains("sh[")
+    assert WGSL_PBR_FS.contains("ndf_ggx") && WGSL_PBR_FS.contains("smith_schlick")
+    assert WGSL_PBR_FS.contains("fresnel_schlick")
+    assert WGSL_PBR_FS.contains("tex_base") && WGSL_PBR_FS.contains("tex_normal")
+    assert WGSL_PBR_FS.contains("tex_orm") && WGSL_PBR_FS.contains("tex_emissive")
+    assert WGSL_PBR_FS.contains("tex_ao") && WGSL_PBR_FS.contains("tex_alpha")
+    assert WGSL_PBR_FS.contains("@location(0) vec4f")
+    assert WGSL_SHADOW_VS.contains("@builtin(position)") && WGSL_SHADOW_VS.contains("cascade")
+    assert WGSL_POST_VS.contains("@builtin(vertex_index)")
+    assert WGSL_BLOOM_EXTRACT_FS.contains("threshold")
+    assert WGSL_BLOOM_BLUR_FS.contains("gaussian")
+    assert WGSL_POST_FS.contains("dof") && WGSL_POST_FS.contains("motion_blur")
+    assert WGSL_POST_FS.contains("taa")
+    assert WGSL_TONEMAP_FS.contains("aces") && WGSL_TONEMAP_FS.contains("agx")
+    assert WGSL_TONEMAP_FS.contains("srgb_encode")
+    assert WGSL_BLIT_FS.contains("textureSample")
+    assert PIPELINE_PBR == "pbr" && PIPELINE_SHADOW == "shadow"
+    assert PIPELINE_BLOOM_EXTRACT == "bloom_extract"
+    assert PIPELINE_BLOOM_BLUR == "bloom_blur"
+    assert PIPELINE_DOF_MOTION_TAA == "dof_motion_taa"
+    assert PIPELINE_TONEMAP == "tonemap" && PIPELINE_BLIT == "blit"
+    assert TONEMAP_LINEAR == 0u32 && TONEMAP_ACES == 1u32 && TONEMAP_AGX == 2u32
+}
+
+/// The browser host must implement the production PBR pipeline with core
+/// WebGPU HDR targets, CSM shadows, HDR post, async pipeline cache and scopes.
+test "pbr-host: wgpu-host.js implements PBR, CSM, HDR post and audit" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
+        assert js.contains("rgba16float")
+        assert js.contains("depth24plus")
+        assert js.contains("s.hdr")
+        assert js.contains("s.postA")
+        assert js.contains("texture_depth_2d_array")
+        assert js.contains("device.createRenderPipelineAsync({")
+        assert js.contains("wgpu_pbr_pipeline")
+        assert js.contains("wgpu_pbr_bind_groups")
+        assert js.contains("wgpu_push_error_scope")
+        assert js.contains("wgpu_pop_error_scope")
+        assert js.contains("pushErrorScope('validation')")
+        assert js.contains("popErrorScope()")
+        assert js.contains("wgpu_report")
+        assert js.contains("lit_pixels")
+        assert js.contains("adapter")
+        assert js.contains("gpu_error")
+        assert js.contains("halfToRgba8")
+        assert js.contains("wgpuAudit")
+        assert !js.contains("EXT_color_buffer_float")
+        assert !js.contains("Math.random")
+        assert js.len() <= 24576u64
+        assert js_brackets_balanced(js)
+    }
+}
+
+/// Extending the host must never break the frozen 18-import ABI or the
+/// existing static invariants of `wgpu_tests.blood`.
+test "pbr-host: 18 imports and wgpu_tests.blood stay intact" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/wgpu.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
+        let legacy = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/wgpu_tests.blood") ?? return
+        let parts = abi.split("= \"wgpu_")
+        assert parts.len() == 19u64
+        let i = 1u64
+        while i < parts.len() {
+            let tail = parts[i]
+            let end = tail.find("\"") ?? return
+            let name = "wgpu_${tail[0u64..end]}"
+            assert js.contains("${name} = function")
+            i += 1u64
+        }
+        assert legacy.contains("js.len() <= 24576u64")
+        assert legacy.contains("host.error = 'requestAdapter() returned null'")
+        assert legacy.contains("new BigUint64Array(s.queryRead.getMappedRange())")
+        assert legacy.contains("assert !js.contains(\"Math.random\")")
+    }
+}
+
+/// The optional PBR harness page carries the production WGSL without any
+/// external JavaScript dependency and reports real adapter metrics.
+test "pbr-page: wgpu-pbr.html is self-contained and reports real metrics" {
+    provide { std.sys.Host } {
+        let html = std.sys.Fs.read_text("bench/browser/wgpu-pbr.html") ?? return
+        assert html.contains("createWgpuHost")
+        assert html.contains("wgpu_pbr_pipeline")
+        assert html.contains("wgpu_pbr_bind_groups")
+        assert html.contains("wgpu_report")
+        assert html.contains("lit_pixels")
+        assert html.contains("gpu_ms")
+        assert html.contains("gpu_error")
+        assert html.contains("/r?data=")
+        assert html.contains("WGSL_PBR_VS")
+        assert html.contains("WGSL_PBR_FS")
+        assert !html.contains("https://")
+        assert !html.contains("Math.random")
+    }
+}

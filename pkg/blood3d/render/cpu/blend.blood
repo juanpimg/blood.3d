@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Alpha test: true when a...
+/// Alpha test: true...
 pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool {
     match mode {
         .Mask => alpha >= cutoff
@@ -56,7 +56,7 @@ pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4] {
     ]
 }
 
-/// Writes a linear RGBA...
+/// Writes a linear...
 pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend) {
     if blend == blood3d.material.Blend.None {
         let out = encode_rgba8(color)

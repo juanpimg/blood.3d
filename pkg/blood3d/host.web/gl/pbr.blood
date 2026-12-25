@@ -1,0 +1,471 @@
+namespace blood3d.host.web.gl
+
+// L8a · Production WebGL2 PBR pipeline shared with bench/browser/gl-host.js.
+//
+// The GLSL ES 3.00 descriptors below are the canonical source of truth for the
+// vertex layout, UBO packing, shadow cascade bindings and tone mapping; the
+// JavaScript host mirrors them via `PBR_LAYOUT` in gl-host-bench.js and the
+// coherence tests in pbr_tests.blood verify both sides agree.
+//
+// Linear HDR RGBA16F throughout; tone mapping (ACES/AgX) and sRGB happen in
+// GLSL_POST_FS (or in GLSL_PBR_FS when rendering straight to the canvas).
+
+/// Maximum number of lights in the std140 UBO (dir, point, spot, hemisphere).
+pub const PBR_MAX_LIGHTS: u32 = 16u32
+/// Maximum number of cascaded shadow maps sampled by one PBR fragment.
+pub const PBR_MAX_CASCADES: u32 = 4u32
+/// Maximum number of skinning matrices uploaded per draw.
+pub const PBR_MAX_BONES: u32 = 64u32
+/// Maximum number of blended morph targets.
+pub const PBR_MAX_MORPHS: u32 = 8u32
+/// Byte stride of the interleaved PBR vertex (position, normal, uv, tangent).
+pub const PBR_VERTEX_STRIDE: u32 = 48u32
+/// Byte stride of one per-instance column-major `mat4`.
+pub const PBR_INSTANCE_STRIDE: u32 = 64u32
+/// Byte stride of the optional skin stream (`joints: u8x4`, `weights: f32x4`).
+pub const PBR_SKIN_STRIDE: u32 = 24u32
+/// Size of `LightBlock`: 16 * 4 vec4 + one vec4 of globals, all std140 aligned.
+pub const PBR_UBO_BYTES: u32 = 1040u32
+/// Size of one light in the std140 UBO (four vec4).
+pub const PBR_LIGHT_STRIDE: u32 = 64u32
+/// Attribute location of `position`.
+pub const PBR_ATTRIB_POSITION: u32 = 0u32
+/// Attribute location of `normal`.
+pub const PBR_ATTRIB_NORMAL: u32 = 1u32
+/// Attribute location of `m_col0`.
+pub const PBR_ATTRIB_M_COL0: u32 = 2u32
+/// Attribute location of `m_col1`.
+pub const PBR_ATTRIB_M_COL1: u32 = 3u32
+/// Attribute location of `m_col2`.
+pub const PBR_ATTRIB_M_COL2: u32 = 4u32
+/// Attribute location of `m_col3`.
+pub const PBR_ATTRIB_M_COL3: u32 = 5u32
+/// Attribute location of `tangent`.
+pub const PBR_ATTRIB_TANGENT: u32 = 6u32
+/// Attribute location of `uv` (shared with the legacy host layout).
+pub const PBR_ATTRIB_UV: u32 = 7u32
+/// Attribute location of `joints`.
+pub const PBR_ATTRIB_JOINTS: u32 = 9u32
+/// Attribute location of `weights`.
+pub const PBR_ATTRIB_WEIGHTS: u32 = 10u32
+/// Byte offset of `normal` in a PBR vertex.
+pub const PBR_OFF_NORMAL: u32 = 12u32
+/// Byte offset of `uv` in a PBR vertex.
+pub const PBR_OFF_UV: u32 = 24u32
+/// Byte offset of `tangent` in a PBR vertex.
+pub const PBR_OFF_TANGENT: u32 = 32u32
+/// Byte offset of `joints` in a skin vertex.
+pub const PBR_OFF_JOINTS: u32 = 0u32
+/// Byte offset of `weights` in a skin vertex.
+pub const PBR_OFF_WEIGHTS: u32 = 8u32
+/// Texture unit of `base_map`.
+pub const PBR_UNIT_BASE_MAP: u32 = 0u32
+/// Texture unit of `normal_map`.
+pub const PBR_UNIT_NORMAL_MAP: u32 = 1u32
+/// Texture unit of `orm_map`.
+pub const PBR_UNIT_ORM_MAP: u32 = 2u32
+/// Texture unit of `emissive_map`.
+pub const PBR_UNIT_EMISSIVE_MAP: u32 = 3u32
+/// Texture unit of `ao_map`.
+pub const PBR_UNIT_AO_MAP: u32 = 4u32
+/// Texture unit of `alpha_map`.
+pub const PBR_UNIT_ALPHA_MAP: u32 = 5u32
+/// First texture unit of `shadow_maps[4]`.
+pub const PBR_UNIT_SHADOW0: u32 = 6u32
+/// Texture unit of the IBL radiance cubemap.
+pub const PBR_UNIT_IBL_CUBE: u32 = 10u32
+/// Texture unit of the split-sum BRDF LUT.
+pub const PBR_UNIT_BRDF_LUT: u32 = 11u32
+/// Texture unit of the morph delta texture.
+pub const PBR_UNIT_MORPH_TEX: u32 = 12u32
+/// Uniform buffer binding point of `LightBlock`.
+pub const PBR_BIND_UBO: u32 = 0u32
+/// WebGL2 extension required for RGBA16F render targets.
+pub const PBR_REQUIRED_EXT: str = "EXT_color_buffer_float"
+
+/// The byte layout, attribute locations, texture units and bind points shared
+/// by the GLSL descriptors and the JavaScript host.
+@derive(Copy, Eq, Show)
+pub struct GlPbrLayout {
+    /// Interleaved vertex stride in bytes.
+    pub vertex_stride: u32
+    /// Per-instance matrix stride in bytes.
+    pub instance_stride: u32
+    /// Skin stream stride in bytes.
+    pub skin_stride: u32
+    /// Size of the std140 light UBO in bytes.
+    pub ubo_bytes: u32
+    /// Number of lights in the UBO.
+    pub max_lights: u32
+    /// Number of shadow cascades.
+    pub max_cascades: u32
+    /// Number of skinning matrices.
+    pub max_bones: u32
+    /// Number of morph weights.
+    pub max_morphs: u32
+    /// First shadow-map texture unit.
+    pub shadow_unit0: u32
+    /// IBL cubemap texture unit.
+    pub ibl_unit: u32
+    /// BRDF LUT texture unit.
+    pub brdf_unit: u32
+    /// Morph delta texture unit.
+    pub morph_unit: u32
+    /// Uniform buffer binding point.
+    pub ubo_binding: u32
+}
+
+/// Default production layout; matches `PBR_LAYOUT` and `GlPbrLayout.new()`.
+pub fn GlPbrLayout.new() -> GlPbrLayout {
+    GlPbrLayout {
+        vertex_stride: PBR_VERTEX_STRIDE,
+        instance_stride: PBR_INSTANCE_STRIDE,
+        skin_stride: PBR_SKIN_STRIDE,
+        ubo_bytes: PBR_UBO_BYTES,
+        max_lights: PBR_MAX_LIGHTS,
+        max_cascades: PBR_MAX_CASCADES,
+        max_bones: PBR_MAX_BONES,
+        max_morphs: PBR_MAX_MORPHS,
+        shadow_unit0: PBR_UNIT_SHADOW0,
+        ibl_unit: PBR_UNIT_IBL_CUBE,
+        brdf_unit: PBR_UNIT_BRDF_LUT,
+        morph_unit: PBR_UNIT_MORPH_TEX,
+        ubo_binding: PBR_BIND_UBO,
+    }
+}
+
+/// Texture unit of cascade `c` in `[0, 4)`.
+pub fn GlPbrLayout.shadow_unit(l: GlPbrLayout, cascade: u32) -> u32 {
+    l.shadow_unit0 + cascade
+}
+
+/// True when the layout fits WebGL2's minimum 16 fragment texture units.
+pub fn GlPbrLayout.fits_webgl2(l: GlPbrLayout) -> bool {
+    l.vertex_stride == 48u32
+        && l.instance_stride == 64u32
+        && l.ubo_bytes == 1040u32
+        && l.max_lights == 16u32
+        && l.max_cascades == 4u32
+        && l.shadow_unit0 == 6u32
+        && l.ibl_unit == 10u32
+        && l.brdf_unit == 11u32
+        && l.morph_unit == 12u32
+        && l.ubo_binding == 0u32
+}
+
+/// GLSL ES 3.00 vertex shader: instancing, 4-influence LBS skinning, morph
+/// deltas via `texelFetch`, tangent frame and 4 CSM light-space positions.
+pub const GLSL_PBR_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 7) in vec2 uv;
+layout(location = 6) in vec4 tangent;
+layout(location = 9) in uvec4 joints;
+layout(location = 10) in vec4 weights;
+layout(location = 2) in vec4 m_col0;
+layout(location = 3) in vec4 m_col1;
+layout(location = 4) in vec4 m_col2;
+layout(location = 5) in vec4 m_col3;
+uniform mat4 view_proj;
+uniform mat4 model;
+uniform mat4 light_view_proj[4];
+uniform mat4 bones[64];
+uniform float morph_weights[8];
+uniform int pbr_flags;
+uniform int morph_tex_width;
+uniform sampler2D morph_tex;
+out vec3 v_world_pos;
+out vec3 v_normal;
+out vec4 v_tangent;
+out vec2 v_uv;
+out vec4 v_light_pos[4];
+void main() {
+    mat4 m = (pbr_flags & 1) != 0 ? mat4(m_col0, m_col1, m_col2, m_col3) : model;
+    vec3 p = position;
+    vec3 n = normal;
+    if ((pbr_flags & 2) != 0) {
+        mat4 sk = bones[joints.x] * weights.x + bones[joints.y] * weights.y
+                + bones[joints.z] * weights.z + bones[joints.w] * weights.w;
+        m = m * sk;
+    }
+    if ((pbr_flags & 4) != 0) {
+        int w = max(morph_tex_width, 1);
+        for (int k = 0; k < 8; k++) {
+            float mw = morph_weights[k];
+            if (mw == 0.0) continue;
+            ivec2 tc = ivec2(gl_VertexID % w, gl_VertexID / w + k * 4096);
+            vec4 d = texelFetch(morph_tex, tc, 0);
+            p += d.xyz * mw;
+            n += vec3(d.w) * mw;
+        }
+    }
+    vec4 world = m * vec4(p, 1.0);
+    v_world_pos = world.xyz;
+    v_normal = mat3(m) * n;
+    v_tangent = vec4(mat3(m) * tangent.xyz, tangent.w);
+    v_uv = uv;
+    for (int c = 0; c < 4; c++) v_light_pos[c] = light_view_proj[c] * world;
+    gl_Position = view_proj * world;
+}
+"""
+
+/// Empty fragment shader for the CSM depth-only pass.
+pub const GLSL_SHADOW_FS: str = """
+#version 300 es
+precision highp float;
+out vec4 out_color;
+void main() { out_color = vec4(1.0); }
+"""
+
+/// GLSL ES 3.00 fragment shader: metallic-roughness GGX with 6 PBR maps,
+/// 16 lights in a std140 UBO, CSM with PCF/PCSS, IBL cubemap + SH9 + BRDF LUT,
+/// emissive HDR and optional ACES/AgX + gamma output.
+pub const GLSL_PBR_FS: str = """
+#version 300 es
+precision highp float;
+in vec3 v_world_pos;
+in vec3 v_normal;
+in vec4 v_tangent;
+in vec2 v_uv;
+in vec4 v_light_pos[4];
+layout(std140) uniform LightBlock {
+    vec4 light_dir_range[16];
+    vec4 light_pos_type[16];
+    vec4 light_color_cone[16];
+    vec4 light_extra[16];
+    vec4 globals;
+};
+uniform vec3 camera_pos;
+uniform vec4 pbr_base_factor;
+uniform vec4 pbr_emissive;
+uniform vec4 pbr_params;
+uniform vec4 uv_params;
+uniform vec4 shadow_params;
+uniform vec4 cascade_splits;
+uniform int map_mask;
+uniform sampler2D base_map;
+uniform sampler2D normal_map;
+uniform sampler2D orm_map;
+uniform sampler2D emissive_map;
+uniform sampler2D ao_map;
+uniform sampler2D alpha_map;
+uniform sampler2D shadow_maps[4];
+uniform samplerCube ibl_cube;
+uniform sampler2D brdf_lut;
+uniform vec3 sh_coeffs[9];
+uniform float ibl_intensity;
+out vec4 out_color;
+const float PI = 3.14159265359;
+
+float ndf_ggx(float ndh, float a) { float a2 = a * a; float d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / max(PI * d * d, 1e-5); }
+float geom_smith(float ndv, float ndl, float a) { float k = a * 0.5; return (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k)); }
+vec3 fresnel(float c, vec3 f0) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 agx(vec3 x) {
+    const mat3 m1 = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                        0.0784335999999992, 0.878468636469772, 0.0784336,
+                        0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+    vec3 v = m1 * x;
+    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    return clamp(v, 0.0, 1.0);
+}
+vec3 sh9_irradiance(vec3 n) {
+    vec3 r = sh_coeffs[0] * 0.282095;
+    r += sh_coeffs[1] * (0.488603 * n.y);
+    r += sh_coeffs[2] * (0.488603 * n.z);
+    r += sh_coeffs[3] * (0.488603 * n.x);
+    r += sh_coeffs[4] * (1.092548 * n.x * n.y);
+    r += sh_coeffs[5] * (1.092548 * n.y * n.z);
+    r += sh_coeffs[6] * (0.315392 * (3.0 * n.z * n.z - 1.0));
+    r += sh_coeffs[7] * (1.092548 * n.x * n.z);
+    r += sh_coeffs[8] * (0.546274 * (n.x * n.x - n.y * n.y));
+    return max(r, vec3(0.0));
+}
+float pcf_tap(vec4 lp, float bias, float radius, sampler2D sm) {
+    vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - bias;
+    vec2 tx = radius / vec2(textureSize(sm, 0));
+    float s = 0.0;
+    for (int y = -1; y <= 1; y++)
+        for (int x = -1; x <= 1; x++)
+            s += (d <= texture(sm, p.xy + tx * vec2(float(x), float(y))).r) ? 1.0 : 0.0;
+    return s / 9.0;
+}
+float pcss_tap(vec4 lp, float bias, sampler2D sm) {
+    vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+    float d = p.z - bias;
+    float blocker = 0.0;
+    vec2 tx = 1.0 / vec2(textureSize(sm, 0));
+    for (int k = 0; k < 8; k++) {
+        float a = float(k) * 0.78539816;
+        blocker += texture(sm, p.xy + tx * 3.0 * vec2(cos(a), sin(a))).r;
+    }
+    float penumbra = clamp((blocker * 0.125 - d) * 8.0, 0.5, 4.0);
+    float lit = 0.0;
+    for (int k = 0; k < 8; k++) {
+        float a = float(k) * 0.78539816;
+        lit += (d <= texture(sm, p.xy + tx * penumbra * vec2(cos(a), sin(a))).r) ? 1.0 : 0.0;
+    }
+    return lit * 0.125;
+}
+float cascade_shadow(vec4 lp, int idx) {
+    float bias = shadow_params.x, rad = shadow_params.z;
+    bool pcss = int(globals.w) == 1;
+    if (idx == 0) return pcss ? pcss_tap(lp, bias, shadow_maps[0]) : pcf_tap(lp, bias, rad, shadow_maps[0]);
+    if (idx == 1) return pcss ? pcss_tap(lp, bias, shadow_maps[1]) : pcf_tap(lp, bias, rad, shadow_maps[1]);
+    if (idx == 2) return pcss ? pcss_tap(lp, bias, shadow_maps[2]) : pcf_tap(lp, bias, rad, shadow_maps[2]);
+    return pcss ? pcss_tap(lp, bias, shadow_maps[3]) : pcf_tap(lp, bias, rad, shadow_maps[3]);
+}
+vec3 shade_light(int i, vec3 n, vec3 v, vec3 albedo, vec3 f0, float rough, float metallic) {
+    float typ = light_pos_type[i].w;
+    vec3 l = light_dir_range[i].xyz;
+    float atten = 1.0;
+    if (typ > 0.5) {
+        l = light_pos_type[i].xyz - v_world_pos;
+        float dist = length(l);
+        l /= max(dist, 1e-4);
+        float range = max(light_dir_range[i].w, 1e-3);
+        atten = pow(clamp(1.0 - dist / range, 0.0, 1.0), 2.0) / (1.0 + 0.05 * dist * dist);
+    }
+    if (typ > 1.5 && typ < 2.5)
+        atten *= smoothstep(light_color_cone[i].w, light_extra[i].y, dot(-l, normalize(light_dir_range[i].xyz)));
+    if (typ > 2.5) {
+        float hemi = 0.5 + 0.5 * dot(n, normalize(light_dir_range[i].xyz));
+        return albedo * light_color_cone[i].rgb * light_extra[i].x * hemi;
+    }
+    float sh = 1.0;
+    int sidx = int(light_extra[i].z);
+    if (sidx >= 0 && sidx < 4) {
+        vec4 lp = v_light_pos[0];
+        if (sidx == 1) lp = v_light_pos[1];
+        else if (sidx == 2) lp = v_light_pos[2];
+        else if (sidx == 3) lp = v_light_pos[3];
+        sh = cascade_shadow(lp, sidx);
+    }
+    vec3 h = normalize(l + v);
+    float ndl = max(dot(n, l), 0.0);
+    float ndv = max(dot(n, v), 1e-4);
+    float ndh = max(dot(n, h), 0.0);
+    float vdh = max(dot(v, h), 0.0);
+    float a = max(rough * rough, 0.0025);
+    vec3 F = fresnel(vdh, f0);
+    vec3 spec = ndf_ggx(ndh, a) * geom_smith(ndv, ndl, a) * F / max(4.0 * ndv * ndl, 1e-4);
+    vec3 kd = (1.0 - F) * (1.0 - metallic);
+    return (kd * albedo / PI + spec) * light_color_cone[i].rgb * light_extra[i].x * ndl * atten * sh;
+}
+void main() {
+    vec2 tuv = v_uv * uv_params.xy + uv_params.zw;
+    vec3 albedo = ((map_mask & 1) != 0) ? texture(base_map, tuv).rgb : vec3(1.0);
+    albedo *= pbr_base_factor.rgb;
+    float alpha = ((map_mask & 32) != 0) ? texture(alpha_map, tuv).a : pbr_base_factor.a;
+    if (alpha < 0.005) discard;
+    vec3 n = normalize(v_normal);
+    if ((map_mask & 2) != 0) {
+        vec3 t = normalize(v_tangent.xyz);
+        vec3 b = normalize(cross(n, t) * v_tangent.w);
+        vec3 tn = texture(normal_map, tuv).xyz * 2.0 - 1.0;
+        n = normalize(mat3(t, b, n) * vec3(tn.xy * pbr_params.w, tn.z));
+    }
+    vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0, pbr_params.y, 1.0);
+    float metallic = clamp(pbr_params.x, 0.0, 1.0);
+    float rough = clamp(orm.g * pbr_params.y, 0.045, 1.0);
+    float ao = ((map_mask & 16) != 0) ? texture(ao_map, tuv).r : orm.r * pbr_params.z;
+    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+    vec3 v = normalize(camera_pos - v_world_pos);
+    vec3 color = vec3(0.0);
+    int count = clamp(int(globals.x), 0, 16);
+    for (int i = 0; i < 16; i++) {
+        if (i >= count) break;
+        color += shade_light(i, n, v, albedo, f0, rough, metallic);
+    }
+    vec3 r = reflect(-v, n);
+    vec3 env_spec = textureLod(ibl_cube, r, rough * 7.0).rgb;
+    vec2 brdf = texture(brdf_lut, vec2(max(dot(n, v), 0.0), rough)).rg;
+    vec3 ibl_spec = env_spec * (f0 * brdf.x + brdf.y);
+    vec3 ibl_diff = sh9_irradiance(n) * albedo * (1.0 - metallic);
+    color += (ibl_diff + ibl_spec) * ao * ibl_intensity;
+    vec3 em = ((map_mask & 8) != 0) ? texture(emissive_map, tuv).rgb : vec3(1.0);
+    color += pbr_emissive.rgb * pbr_emissive.w * em;
+    int tm = int(globals.z);
+    if (tm == 1) color = aces(color * globals.y);
+    else if (tm == 2) color = agx(color * globals.y);
+    else color *= globals.y;
+    out_color = vec4(pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
+}
+"""
+
+/// Fullscreen-triangle vertex shader for the HDR post chain.
+pub const GLSL_POST_VS: str = """
+#version 300 es
+precision highp float;
+layout(location = 0) in vec3 position;
+layout(location = 7) in vec2 uv;
+out vec2 v_uv;
+void main() { v_uv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+"""
+
+/// HDR post chain: mode 0 bloom bright-pass, mode 1 separable blur,
+/// mode 2 FXAA + bloom composite + ACES/AgX + exact sRGB encode.
+pub const GLSL_POST_FS: str = """
+#version 300 es
+precision highp float;
+in vec2 v_uv;
+uniform sampler2D hdr_tex;
+uniform sampler2D bloom_tex;
+uniform vec4 post_params;
+uniform vec2 post_dir;
+uniform float post_fxaa;
+out vec4 out_color;
+vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 agx(vec3 x) {
+    const mat3 m1 = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
+                        0.0784335999999992, 0.878468636469772, 0.0784336,
+                        0.0792237451477643, 0.0791661274605434, 0.879142973793104);
+    vec3 v = m1 * x;
+    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    return clamp(v, 0.0, 1.0);
+}
+vec3 srgb(vec3 c) {
+    return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055,
+               step(vec3(0.0031308), c));
+}
+void main() {
+    int mode = int(post_params.w);
+    if (mode == 0) {
+        vec3 c = texture(hdr_tex, v_uv).rgb;
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        out_color = vec4(c * smoothstep(0.8, 1.6, l), 1.0);
+        return;
+    }
+    if (mode == 1) {
+        vec3 c = texture(hdr_tex, v_uv).rgb * 0.227027;
+        c += (texture(hdr_tex, v_uv + post_dir * 1.384615).rgb
+            + texture(hdr_tex, v_uv - post_dir * 1.384615).rgb) * 0.316216;
+        c += (texture(hdr_tex, v_uv + post_dir * 3.230769).rgb
+            + texture(hdr_tex, v_uv - post_dir * 3.230769).rgb) * 0.070270;
+        out_color = vec4(c, 1.0);
+        return;
+    }
+    vec2 tx = 1.0 / vec2(textureSize(hdr_tex, 0));
+    vec3 c = texture(hdr_tex, v_uv).rgb;
+    vec3 nw = texture(hdr_tex, v_uv + vec2(-tx.x, tx.y)).rgb;
+    vec3 ne = texture(hdr_tex, v_uv + vec2( tx.x, tx.y)).rgb;
+    vec3 sw = texture(hdr_tex, v_uv + vec2(-tx.x,-tx.y)).rgb;
+    vec3 se = texture(hdr_tex, v_uv + vec2( tx.x,-tx.y)).rgb;
+    vec3 luma = vec3(0.299, 0.587, 0.114);
+    float lum = dot(c, luma);
+    float lmin = min(lum, min(min(dot(nw, luma), dot(ne, luma)), min(dot(sw, luma), dot(se, luma))));
+    float lmax = max(lum, max(max(dot(nw, luma), dot(ne, luma)), max(dot(sw, luma), dot(se, luma))));
+    if (lmax - lmin > max(0.0312, lum * 0.125))
+        c = mix(c, (nw + ne + sw + se) * 0.25, 0.5 * post_fxaa);
+    c += texture(bloom_tex, v_uv).rgb * post_params.z;
+    c *= post_params.x;
+    int tm = int(post_params.y);
+    c = tm == 1 ? aces(c) : tm == 2 ? agx(c) : clamp(c, 0.0, 1.0);
+    out_color = vec4(srgb(c), 1.0);
+}
+"""

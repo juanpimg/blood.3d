@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Procedural linear RGBA...
+/// Procedural linear...
 pub struct CubeTexture {
 /// Edge size of each...
     pub size: u32
@@ -24,7 +24,7 @@ pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture {
     CubeTexture { size: s, data }
 }
 
-/// Generates a vertical...
+/// Generates a...
 pub fn CubeTexture.room(size: u32, sky: [f32; 3], ground: [f32; 3]) -> CubeTexture {
     let s = if size == 0u32 { 1u32 } else { size }
     let n = 6u64 * s.to_u64() * s.to_u64()
@@ -61,7 +61,7 @@ fn clamp01_ibl(x: f32) -> f32 {
     if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
 }
 
-/// Samples `cube` along...
+/// Samples `cube`...
 pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3] {
     let ax = std.f32.abs(dir[0u64])
     let ay = std.f32.abs(dir[1u64])
@@ -100,13 +100,13 @@ pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3] {
 pub struct PmremEnv {
 /// Average sky/upper...
     pub sky: [f32; 3]
-/// Average ground/lower...
+/// Average...
     pub ground: [f32; 3]
-/// Global mean radiance...
+/// Global mean...
     pub mean: [f32; 3]
 }
 
-/// Builds a `PmremEnv` by...
+/// Builds a...
 pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv {
     let s = cube.size.to_u64()
     let face_elems = s * s
@@ -140,7 +140,7 @@ pub fn pmrem_from_cube(cube: CubeTexture) -> PmremEnv {
     }
 }
 
-/// Evaluates hemisphere...
+/// Evaluates...
 pub fn hemisphere_light(n: [f32; 3], sky_color: [f32; 3],
                         ground_color: [f32; 3], intensity: f32) -> [f32; 3] {
     let w = clamp01_ibl(n[1u64] * 0.5f32 + 0.5f32)
@@ -152,7 +152,7 @@ pub fn hemisphere_light(n: [f32; 3], sky_color: [f32; 3],
     ]
 }
 
-/// Quantized toon diffuse...
+/// Quantized toon...
 pub fn shade_toon(base_color: [f32; 3], ndl: f32, steps: u32) -> [f32; 3] {
     let n = if steps < 2u32 { 2u32 } else { steps }
     let d = clamp01_ibl(ndl)
@@ -183,13 +183,13 @@ pub fn ibl_radiance(env: PmremEnv, base_color: [f32; 3], metallic: f32,
 // deterministic Hammersley/radical-inverse sequences and mathdet trig.
 // ---------------------------------------------------------------------------
 
-/// Chain of prefiltered...
+/// Chain of...
 pub struct CubeMipChain {
-/// One `CubeTexture` per...
+/// One `CubeTexture`...
     pub mips: Vec<CubeTexture>
 }
 
-/// 2D split-sum GGX BRDF LUT,
+/// 2D split-sum GGX...
 pub struct BrdfLut {
 /// Edge size of the...
     pub size: u32
@@ -197,7 +197,7 @@ pub struct BrdfLut {
     pub data: Vec<f32>
 }
 
-/// Base-2 radical inverse...
+/// Base-2 radical...
 fn radical_inverse_2_ibl(i: u64) -> f32 {
     let bits = i
     let weight = 0.5f32
@@ -221,7 +221,7 @@ fn dot3_ibl(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
 }
 
-/// Unit direction of cube...
+/// Unit direction of...
 fn face_dir_ibl(face: u64, u: f32, v: f32) -> [f32; 3] {
     match face {
         0u64 => norm3_ibl([1.0f32, -v, -u]),
@@ -402,7 +402,7 @@ pub fn cube_to_sh9(cube: CubeTexture) -> [f32; 27] {
     sh
 }
 
-/// Builds a `size x size`...
+/// Builds a `size x...
 pub fn ggx_brdf_lut(size: u32, samples: u32) -> BrdfLut {
     let n = if size == 0u32 { 1u32 } else { size }
     let k_samples = if samples == 0u32 { 1u32 } else { samples }
@@ -455,7 +455,7 @@ pub fn ggx_brdf_lut(size: u32, samples: u32) -> BrdfLut {
     BrdfLut { size: n, data }
 }
 
-/// Bilinear-free nearest...
+/// Bilinear-free...
 pub fn BrdfLut.sample(lut: BrdfLut, ndotv: f32, roughness: f32) -> [f32; 2] {
     if lut.size == 0u32 || lut.data.len() < 2u64 { return [0.0f32; 2] }
     let s = lut.size - 1u32
@@ -467,7 +467,7 @@ pub fn BrdfLut.sample(lut: BrdfLut, ndotv: f32, roughness: f32) -> [f32; 2] {
     [lut.data[at], lut.data[at + 1u64]]
 }
 
-/// Diffuse IBL radiance...
+/// Diffuse IBL...
 pub fn sample_ibl_diffuse(sh: [f32; 27], normal: [f32; 3]) -> [f32; 3] {
     let probe = blood3d.core.SphericalHarmonics3 { coeffs: sh }
     let e = blood3d.core.SphericalHarmonics3.get_irradiance(probe, normal)
@@ -475,7 +475,7 @@ pub fn sample_ibl_diffuse(sh: [f32; 27], normal: [f32; 3]) -> [f32; 3] {
     [e[0u64] * inv_pi, e[1u64] * inv_pi, e[2u64] * inv_pi]
 }
 
-/// Specular IBL radiance...
+/// Specular IBL...
 pub fn sample_ibl_specular(cube_mips: CubeMipChain, brdf_lut: BrdfLut,
                            normal: [f32; 3], view: [f32; 3], roughness: f32,
                            f0: [f32; 3]) -> [f32; 3] {

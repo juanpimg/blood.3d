@@ -1,0 +1,785 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// L7 scene representation and flat binned-SAH BVH.
+//
+// Every triangle stores its world-space positions at time 0 plus linear vertex
+// velocities, so motion blur is evaluated per sub-frame without cloning the
+// acceleration structure. BVH bounds expand by half the velocity magnitude to
+// stay conservative for `time` in [-0.5, 0.5]. No mutable globals, no hidden
+// caches, no randomness: identical input produces bit-identical trees.
+// ---------------------------------------------------------------------------
+
+/// Number of SAH bins evaluated per axis.
+pub const PT_SAH_BINS: u32 = 8u32
+/// Maximum triangles in one BVH leaf.
+pub const PT_LEAF_SIZE: u32 = 4u32
+/// Initial capacity of the caller-owned explicit traversal stack.
+pub const PT_STACK_CAPACITY: u64 = 64u64
+
+/// One world-space triangle with interpolated vertex attributes and an
+/// optional linear motion vector per vertex.
+@derive(Copy, Eq)
+pub struct PtTriangle {
+    /// Vertex positions at frame time `0`.
+    pub p0: [f32; 3]
+    /// Vertex positions at frame time `0`.
+    pub p1: [f32; 3]
+    /// Vertex positions at frame time `0`.
+    pub p2: [f32; 3]
+    /// Per-frame linear displacement of `p0`.
+    pub v0: [f32; 3]
+    /// Per-frame linear displacement of `p1`.
+    pub v1: [f32; 3]
+    /// Per-frame linear displacement of `p2`.
+    pub v2: [f32; 3]
+    /// Shading normal at `p0`.
+    pub n0: [f32; 3]
+    /// Shading normal at `p1`.
+    pub n1: [f32; 3]
+    /// Shading normal at `p2`.
+    pub n2: [f32; 3]
+    /// First UV set at `p0`.
+    pub uv0: [f32; 2]
+    /// First UV set at `p1`.
+    pub uv1: [f32; 2]
+    /// First UV set at `p2`.
+    pub uv2: [f32; 2]
+    /// Tangent at `p0`.
+    pub t0: [f32; 3]
+    /// Tangent at `p1`.
+    pub t1: [f32; 3]
+    /// Tangent at `p2`.
+    pub t2: [f32; 3]
+    /// Index into `PtScene.materials`.
+    pub material_id: u32
+    /// Index into `PtScene.area_lights`, or `std.u32.MAX` when non-emissive.
+    pub light_id: u32
+    /// When true, both winding sides are intersected.
+    pub double_sided: bool
+}
+
+/// Evaluates one vertex position at sub-frame `time` in `[-0.5, 0.5]`.
+@budget(max_heap_allocs: 0)
+pub fn pt_vertex_at(p: [f32; 3], v: [f32; 3], time: f32) -> [f32; 3] {
+    if v[0u64] == 0.0f32 && v[1u64] == 0.0f32 && v[2u64] == 0.0f32 { return p }
+    [p[0u64] + v[0u64] * time,
+     p[1u64] + v[1u64] * time,
+     p[2u64] + v[2u64] * time]
+}
+
+fn pt_sub3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0u64] - b[0u64], a[1u64] - b[1u64], a[2u64] - b[2u64]]
+}
+
+fn pt_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1u64] * b[2u64] - a[2u64] * b[1u64],
+     a[2u64] * b[0u64] - a[0u64] * b[2u64],
+     a[0u64] * b[1u64] - a[1u64] * b[0u64]]
+}
+
+fn pt_dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn pt_norm3(v: [f32; 3]) -> [f32; 3] {
+    let d2 = pt_dot3(v, v)
+    if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 0.0f32, 1.0f32] }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+/// Static triangle with flat geometric normal, simple tangent and zero motion.
+pub fn PtTriangle.static_tri(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3],
+                             material_id: u32) -> PtTriangle {
+    let n = pt_norm3(pt_cross3(pt_sub3(p1, p0), pt_sub3(p2, p0)))
+    let t = pt_norm3(pt_sub3(p1, p0))
+    PtTriangle {
+        p0, p1, p2,
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: n, n1: n, n2: n,
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 0.0f32], uv2: [0.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id,
+        light_id: std.u32.MAX,
+        double_sided: false,
+    }
+}
+
+/// Flat BVH node: internal nodes have `count == 0` and two child indices;
+/// leaves address `[first, first + count)` in `PtScene.tri_order`.
+@derive(Copy, Eq)
+pub struct PtBvhNode {
+    /// Conservative bounds covering the full shutter interval.
+    pub bounds: math.Aabb
+    /// Left child index or first triangle index in `tri_order`.
+    pub first: u32
+    /// Right child index (`0` for leaves).
+    pub second: u32
+    /// Triangle count (`0` for internal nodes).
+    pub count: u32
+}
+
+/// One emissive triangle registered as an NEE/MIS area light.
+@derive(Copy, Eq)
+pub struct PtAreaLight {
+    /// Triangle index in `PtScene.triangles`.
+    pub tri: u32
+    /// Linear HDR emitted radiance.
+    pub emission: [f32; 3]
+    /// Surface area in world units squared.
+    pub area: f32
+    /// Geometric normal at time 0.
+    pub normal: [f32; 3]
+}
+
+/// Owner of all geometry, materials, area lights and the flat BVH.
+pub struct PtScene {
+    /// Flat triangle array.
+    pub triangles: Vec<PtTriangle>
+    /// Flat BVH nodes, root at index `0` when non-empty.
+    pub nodes: Vec<PtBvhNode>
+    /// Permutation of triangle indices referenced by BVH leaves.
+    pub tri_order: Vec<u32>
+    /// Material parallel to `PtTriangle.material_id`.
+    pub materials: Vec<blood3d.material.Material>
+    /// Versioned PBR extensions parallel to `PtScene.materials`.
+    pub ext: Vec<blood3d.material.MaterialExtV2>
+    /// Emissive triangles parallel to `PtTriangle.light_id`.
+    pub area_lights: Vec<PtAreaLight>
+    /// True when any triangle carries a non-zero velocity.
+    pub has_motion: bool
+}
+
+/// Empty path-tracing scene.
+pub fn PtScene.new() -> PtScene {
+    PtScene {
+        triangles: Vec.new<PtTriangle>()
+        nodes: Vec.new<PtBvhNode>()
+        tri_order: Vec.new<u32>()
+        materials: Vec.new<blood3d.material.Material>()
+        ext: Vec.new<blood3d.material.MaterialExtV2>()
+        area_lights: Vec.new<PtAreaLight>()
+        has_motion: false,
+    }
+}
+
+/// Appends a triangle and returns its index.
+pub fn pt_scene_add_triangle(mut s: PtScene, move tri: PtTriangle) -> u32 {
+    if tri.v0[0u64] != 0.0f32 || tri.v0[1u64] != 0.0f32 || tri.v0[2u64] != 0.0f32
+       || tri.v1[0u64] != 0.0f32 || tri.v1[1u64] != 0.0f32 || tri.v1[2u64] != 0.0f32
+       || tri.v2[0u64] != 0.0f32 || tri.v2[1u64] != 0.0f32 || tri.v2[2u64] != 0.0f32 {
+        s.has_motion = true
+    }
+    let idx = s.triangles.len().to_u32()
+    s.triangles.push(tri)
+    idx
+}
+
+/// Appends `(material, ext)` and returns its `material_id`.
+pub fn pt_scene_add_material(mut s: PtScene, mat: blood3d.material.Material,
+                             ext: blood3d.material.MaterialExtV2) -> u32 {
+    let idx = s.materials.len().to_u32()
+    s.materials.push(mat)
+    s.ext.push(ext)
+    idx
+}
+
+fn pt_to_arr3(v: math.Vec3) -> [f32; 3] { [v.x, v.y, v.z] }
+
+/// Explicit node-to-(geometry, material) binding, as produced by the glTF
+/// scene importer / `RenderList` assembly (contract C5).
+@derive(Copy, Eq)
+pub struct PtMeshBinding {
+    /// Scene node carrying the world transform.
+    pub node: blood3d.scene.NodeId
+    /// Geometry to trace.
+    pub geometry: blood3d.geometry.GeometryId
+    /// Material assigned to the geometry.
+    pub material: blood3d.material.MaterialId
+}
+
+/// Collects world-space triangles from a `blood3d.scene.Scene`, its geometry
+/// and material stores, and explicit `bindings`, applying node world transforms.
+/// `ext` supplies optional C2 material extensions and `pt_build_bvh` is called
+/// before returning.
+pub fn pt_scene_from_importer(
+    scene: blood3d.scene.Scene,
+    geometries: blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    bindings: [PtMeshBinding],
+    ext: [blood3d.material.MaterialExtV2],
+) -> PtScene {
+    let out = PtScene.new()
+    let e = 0u64
+    while e < ext.len() {
+        let _ = pt_scene_add_material(mut out, blood3d.material.pbr(), ext[e])
+        e += 1u64
+    }
+    let b = 0u64
+    while b < bindings.len() {
+        let bind = bindings[b]
+        if scene.node(bind.node) is .Some(node) {
+            if node.visible() {
+                if geometries.get(bind.geometry) is .Some(geo) {
+                    let world = node.world()
+                    let count = geo.index_count()
+                    let k = 0u32
+                    while k + 2u32 < count {
+                        let ia = geo.indices()[k.to_u64()]
+                        let ib = geo.indices()[(k + 1u32).to_u64()]
+                        let ic = geo.indices()[(k + 2u32).to_u64()]
+                        if geo.position(ia) is .Some(pa) {
+                            if geo.position(ib) is .Some(pb) {
+                                if geo.position(ic) is .Some(pc) {
+                                    let wa = pt_to_arr3(math.Mat4.transform_point3(world, pa))
+                                    let wb = pt_to_arr3(math.Mat4.transform_point3(world, pb))
+                                    let wc = pt_to_arr3(math.Mat4.transform_point3(world, pc))
+                                    let tri0 = PtTriangle.static_tri(wa, wb, wc, bind.material.h.index)
+                                    let tri = tri0
+                                    if geo.normal(ia) is .Some(na) {
+                                        tri.n0 = pt_to_arr3(math.Mat4.transform_vector3(world, na))
+                                    }
+                                    if geo.normal(ib) is .Some(nb) {
+                                        tri.n1 = pt_to_arr3(math.Mat4.transform_vector3(world, nb))
+                                    }
+                                    if geo.normal(ic) is .Some(nc) {
+                                        tri.n2 = pt_to_arr3(math.Mat4.transform_vector3(world, nc))
+                                    }
+                                    if geo.uv0(ia) is .Some(ua) { tri.uv0 = [ua.x, ua.y] }
+                                    if geo.uv0(ib) is .Some(ub) { tri.uv1 = [ub.x, ub.y] }
+                                    if geo.uv0(ic) is .Some(uc) { tri.uv2 = [uc.x, uc.y] }
+                                    tri.t1 = tri.t0
+                                    tri.t2 = tri.t0
+                                    if materials.get(bind.material) is .Some(mat) {
+                                        tri.double_sided = mat.cull == blood3d.material.Cull.None
+                                    }
+                                    let _ = pt_scene_add_triangle(mut out, tri)
+                                }
+                            }
+                        }
+                        k += 3u32
+                    }
+                }
+            }
+        }
+        b += 1u64
+    }
+    pt_build_bvh(mut out)
+    out
+}
+
+/// Surface area of an `Aabb` (0 when empty).
+fn pt_aabb_area(b: math.Aabb) -> f32 {
+    if b.min.x > b.max.x { return 0.0f32 }
+    let dx = b.max.x - b.min.x
+    let dy = b.max.y - b.min.y
+    let dz = b.max.z - b.min.z
+    2.0f32 * (dx * dy + dy * dz + dz * dx)
+}
+
+/// Conservative bounds of one triangle over the full shutter interval.
+fn pt_tri_bounds(t: PtTriangle) -> math.Aabb {
+    let b = math.Aabb.EMPTY
+    let p = [t.p0, t.p1, t.p2]
+    let v = [t.v0, t.v1, t.v2]
+    let i = 0u64
+    while i < 3u64 {
+        let ex = std.f32.abs(v[i][0u64]) * 0.5f32
+        let ey = std.f32.abs(v[i][1u64]) * 0.5f32
+        let ez = std.f32.abs(v[i][2u64]) * 0.5f32
+        b = b.expand(math.Vec3.new(p[i][0u64] - ex, p[i][1u64] - ey, p[i][2u64] - ez))
+        b = b.expand(math.Vec3.new(p[i][0u64] + ex, p[i][1u64] + ey, p[i][2u64] + ez))
+        i += 1u64
+    }
+    b
+}
+
+fn pt_tri_centroid(t: PtTriangle, axis: u32) -> f32 {
+    match axis {
+        0u32 => (t.p0[0u64] + t.p1[0u64] + t.p2[0u64]) / 3.0f32
+        1u32 => (t.p0[1u64] + t.p1[1u64] + t.p2[1u64]) / 3.0f32
+        _ => (t.p0[2u64] + t.p1[2u64] + t.p2[2u64]) / 3.0f32
+    }
+}
+
+fn pt_aabb_union(a: math.Aabb, b: math.Aabb) -> math.Aabb {
+    if a.min.x > a.max.x { return b }
+    if b.min.x > b.max.x { return a }
+    math.Aabb.new(
+        math.Vec3.new(std.f32.min(a.min.x, b.min.x),
+                      std.f32.min(a.min.y, b.min.y),
+                      std.f32.min(a.min.z, b.min.z)),
+        math.Vec3.new(std.f32.max(a.max.x, b.max.x),
+                      std.f32.max(a.max.y, b.max.y),
+                      std.f32.max(a.max.z, b.max.z)),
+    )
+}
+
+/// Deterministic `(centroid, triangle_index)` key of one order entry.
+fn pt_order_key(s: PtScene, start: u32, offset: u32, axis: u32) -> (f32, u32) {
+    let ti = s.tri_order[(start + offset).to_u64()]
+    (pt_tri_centroid(s.triangles[ti.to_u64()], axis), ti)
+}
+
+/// Bounded partition of `order[start..start + count]` around `pivot`, returning
+/// `(less_count, equal_end_offset)`.
+fn pt_partition_around(mut s: PtScene, start: u32, count: u32, axis: u32,
+                       pivot: (f32, u32)) -> (u32, u32) {
+    let lo = start
+    let eq = start
+    let hi = start + count
+    while eq < hi {
+        let ti = s.tri_order[eq.to_u64()]
+        let k = (pt_tri_centroid(s.triangles[ti.to_u64()], axis), ti)
+        if k.0 < pivot.0 || (k.0 == pivot.0 && k.1 < pivot.1) {
+            let tmp = s.tri_order[lo.to_u64()]
+            s.tri_order[lo.to_u64()] = ti
+            s.tri_order[eq.to_u64()] = tmp
+            lo += 1u32
+            eq += 1u32
+        } else if k.0 > pivot.0 || (k.0 == pivot.0 && k.1 > pivot.1) {
+            hi -= 1u32
+            let tmp = s.tri_order[hi.to_u64()]
+            s.tri_order[hi.to_u64()] = ti
+            s.tri_order[eq.to_u64()] = tmp
+        } else {
+            eq += 1u32
+        }
+    }
+    (lo - start, eq - start)
+}
+
+/// Deterministic split with exactly `target` elements on the left, bounded by
+/// a small constant number of 3-way partitions per call (no `O(N^2)` sorting).
+fn pt_partition_select(mut s: PtScene, start: u32, count: u32, axis: u32,
+                       target: u32) -> u32 {
+    if target == 0u32 || target >= count { return count / 2u32 }
+    let pivot_ti = s.tri_order[(start + (target / 2u32)).to_u64()]
+    let pivot = (pt_tri_centroid(s.triangles[pivot_ti.to_u64()], axis), pivot_ti)
+    let (left_count, eq_end) = pt_partition_around(mut s, start, count, axis, pivot)
+    if target <= left_count && left_count < count {
+        pt_partition_select(mut s, start, left_count, axis, target)
+    } else if target > eq_end && eq_end < count {
+        eq_end + pt_partition_select(mut s, start + eq_end, count - eq_end, axis,
+                                     target - eq_end)
+    } else {
+        target
+    }
+}
+
+/// Median split used when all centroids fall into a single SAH bin.
+fn pt_partition_median(mut s: PtScene, start: u32, count: u32, axis: u32) -> u32 {
+    if count <= 1u32 { return count }
+    let mid = count / 2u32
+    let ka = pt_order_key(s, start, 0u32, axis)
+    let kb = pt_order_key(s, start, mid, axis)
+    let kc = pt_order_key(s, start, count - 1u32, axis)
+    let pivot = if (ka.0 < kb.0 || (ka.0 == kb.0 && ka.1 <= kb.1))
+                    && (kb.0 < kc.0 || (kb.0 == kc.0 && kb.1 <= kc.1)) {
+        kb
+    } else if (kc.0 < ka.0 || (kc.0 == ka.0 && kc.1 <= ka.1))
+                  && (ka.0 < kb.0 || (ka.0 == kb.0 && ka.1 <= kb.1)) {
+        ka
+    } else {
+        kc
+    }
+    let (left_count, eq_end) = pt_partition_around(mut s, start, count, axis, pivot)
+    if mid <= left_count {
+        pt_partition_select(mut s, start, left_count, axis, mid)
+    } else if mid >= eq_end {
+        eq_end + pt_partition_select(mut s, start + eq_end, count - eq_end, axis,
+                                     mid - eq_end)
+    } else {
+        mid
+    }
+}
+
+/// Builds the flat binned-SAH BVH and registers emissive triangles as area
+/// lights. Every split step scans its range once with constant bin work, so
+/// build cost is `O(N log N)` with no quadratic sorting or O(N^2) worst case.
+pub fn pt_build_bvh(mut s: PtScene) {
+    let n = s.triangles.len().to_u32()
+    s.tri_order.clear()
+    s.nodes.clear()
+    s.area_lights.clear()
+    let i = 0u32
+    while i < n {
+        s.tri_order.push(i)
+        i += 1u32
+    }
+    let m = 0u64
+    while m < s.triangles.len() {
+        let tri = s.triangles[m]
+        if tri.material_id.to_u64() < s.materials.len() {
+            let mat = s.materials[tri.material_id.to_u64()]
+            let ext = s.ext[tri.material_id.to_u64()]
+            let scale = ext.emissive_strength
+            let em = [mat.emissive.r * scale, mat.emissive.g * scale, mat.emissive.b * scale]
+            if em[0u64] > 0.0f32 || em[1u64] > 0.0f32 || em[2u64] > 0.0f32 {
+                let cr = pt_cross3(pt_sub3(tri.p1, tri.p0), pt_sub3(tri.p2, tri.p0))
+                let area = 0.5f32 * std.f32.sqrt(pt_dot3(cr, cr))
+                if area > 0.0f32 {
+                    let lid = s.area_lights.len().to_u32()
+                    s.area_lights.push(PtAreaLight {
+                        tri: m.to_u32(), emission: em, area, normal: pt_norm3(cr),
+                    })
+                    s.triangles[m].light_id = lid
+                }
+            }
+        }
+        m += 1u64
+    }
+    if n == 0u32 { return }
+    s.nodes.push(PtBvhNode {
+        bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32,
+    })
+    let bc: Vec<u32> = Vec.filled(PT_SAH_BINS.to_u64(), 0u32)
+    let bb: Vec<math.Aabb> = Vec.filled(PT_SAH_BINS.to_u64(), math.Aabb.EMPTY)
+    pt_build_range(mut s, mut bc, mut bb, 0u32, 0u32, n)
+}
+
+fn pt_build_range(mut s: PtScene, mut bc: Vec<u32>, mut bb: Vec<math.Aabb>,
+                  node_idx: u32, start: u32, count: u32) {
+    let box_all = math.Aabb.EMPTY
+    let cmin = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let cmax = [std.f32.NEG_INFINITY, std.f32.NEG_INFINITY, std.f32.NEG_INFINITY]
+    let i = 0u32
+    while i < count {
+        let tri = s.triangles[s.tri_order[(start + i).to_u64()].to_u64()]
+        box_all = pt_aabb_union(box_all, pt_tri_bounds(tri))
+        let ax = 0u32
+        while ax < 3u32 {
+            let c = pt_tri_centroid(tri, ax)
+            cmin[ax] = std.f32.min(cmin[ax], c)
+            cmax[ax] = std.f32.max(cmax[ax], c)
+            ax += 1u32
+        }
+        i += 1u32
+    }
+    if count <= PT_LEAF_SIZE || pt_aabb_area(box_all) <= 0.0f32 {
+        s.nodes[node_idx.to_u64()] = PtBvhNode {
+            bounds: box_all, first: start, second: 0u32, count,
+        }
+        return
+    }
+    let bins = PT_SAH_BINS
+    let best_cost = count.to_f32()
+    let best_axis = 0u32
+    let best_bin = 0u32
+    let parent_area = pt_aabb_area(box_all)
+    let axis = 0u32
+    while axis < 3u32 {
+        let bi = 0u64
+        while bi < bc.len() {
+            bc[bi] = 0u32
+            bb[bi] = math.Aabb.EMPTY
+            bi += 1u64
+        }
+        let span = cmax[axis] - cmin[axis]
+        let k = 0u32
+        while k < count {
+            let tri = s.triangles[s.tri_order[(start + k).to_u64()].to_u64()]
+            let c = pt_tri_centroid(tri, axis)
+            let b = if span > 0.0f32 {
+                let raw = ((c - cmin[axis]) / span * bins.to_f32()).to_u32()
+                if raw >= bins { bins - 1u32 } else { raw }
+            } else {
+                0u32
+            }
+            bc[b.to_u64()] += 1u32
+            bb[b.to_u64()] = pt_aabb_union(bb[b.to_u64()], pt_tri_bounds(tri))
+            k += 1u32
+        }
+        let left_count = 0u32
+        let left_box = math.Aabb.EMPTY
+        let split = 0u32
+        while split + 1u32 < bins {
+            left_count += bc[split.to_u64()]
+            left_box = pt_aabb_union(left_box, bb[split.to_u64()])
+            if left_count > 0u32 && left_count < count {
+                let right_box = math.Aabb.EMPTY
+                let right_count = 0u32
+                let j = split + 1u32
+                while j < bins {
+                    right_count += bc[j.to_u64()]
+                    right_box = pt_aabb_union(right_box, bb[j.to_u64()])
+                    j += 1u32
+                }
+                if right_count > 0u32 {
+                    let cost = 1.0f32
+                        + (pt_aabb_area(left_box) * left_count.to_f32()
+                           + pt_aabb_area(right_box) * right_count.to_f32()) / parent_area
+                    if cost < best_cost {
+                        best_cost = cost
+                        best_axis = axis
+                        best_bin = split
+                    }
+                }
+            }
+            split += 1u32
+        }
+        axis += 1u32
+    }
+    let best_left = if best_cost >= count.to_f32() {
+        pt_partition_median(mut s, start, count, best_axis)
+    } else {
+        let c0 = cmin[best_axis]
+        let span = cmax[best_axis] - c0
+        let pivot = if span > 0.0f32 {
+            c0 + (best_bin.to_f32() + 1.0f32) / bins.to_f32() * span
+        } else {
+            c0
+        }
+        let lo = start
+        let hi = start + count
+        while lo < hi {
+            let t = s.tri_order[lo.to_u64()]
+            if pt_tri_centroid(s.triangles[t.to_u64()], best_axis) < pivot {
+                lo += 1u32
+            } else {
+                hi -= 1u32
+                let tmp = s.tri_order[lo.to_u64()]
+                s.tri_order[lo.to_u64()] = s.tri_order[hi.to_u64()]
+                s.tri_order[hi.to_u64()] = tmp
+            }
+        }
+        let split = lo - start
+        if split == 0u32 || split == count {
+            pt_partition_median(mut s, start, count, best_axis)
+        } else {
+            split
+        }
+    }
+    let left_idx = s.nodes.len().to_u32()
+    s.nodes.push(PtBvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    let right_idx = s.nodes.len().to_u32()
+    s.nodes.push(PtBvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    s.nodes[node_idx.to_u64()] = PtBvhNode {
+        bounds: box_all, first: left_idx, second: right_idx, count: 0u32,
+    }
+    pt_build_range(mut s, mut bc, mut bb, left_idx, start, best_left)
+    pt_build_range(mut s, mut bc, mut bb, right_idx, start + best_left, count - best_left)
+}
+
+/// Conservative slab test in f64, with slack for f32 triangle rounding.
+fn pt_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
+    if b.min.x > b.max.x { return false }
+    let m = if std.f32.is_finite(max_t) { max_t.to_f64().abs() } else { 0.0f64 }
+    let slack = 1.0e-5f64 * (1.0f64 + m)
+    let tmin = -slack
+    let tmax = max_t.to_f64() + slack
+    let axes = [
+        (ray.origin.x.to_f64(), ray.dir.x.to_f64(), b.min.x.to_f64(), b.max.x.to_f64())
+        (ray.origin.y.to_f64(), ray.dir.y.to_f64(), b.min.y.to_f64(), b.max.y.to_f64())
+        (ray.origin.z.to_f64(), ray.dir.z.to_f64(), b.min.z.to_f64(), b.max.z.to_f64())
+    ]
+    let i = 0u64
+    while i < 3u64 {
+        let (o, d, lo, hi) = axes[i]
+        let pad = 1.0e-5f64 * (1.0f64 + lo.abs() + hi.abs())
+        let lp = lo - pad
+        let hp = hi + pad
+        if d == 0.0f64 {
+            if o < lp || o > hp { return false }
+        } else {
+            let inv = 1.0f64 / d
+            let t0 = (lp - o) * inv
+            let t1 = (hp - o) * inv
+            let a = if t0 < t1 { t0 } else { t1 }
+            let c = if t0 > t1 { t0 } else { t1 }
+            if a > tmin { tmin = a }
+            if c < tmax { tmax = c }
+            if tmin > tmax { return false }
+        }
+        i += 1u64
+    }
+    true
+}
+
+/// Robust Möller–Trumbore triangle test at sub-frame `time`.
+///
+/// Returns `(t, u, v, front_facing)` or `.None` for degenerate triangles,
+/// back faces of single-sided materials, and hits outside `[t_min, t_max]`.
+@budget(max_heap_allocs: 0)
+pub fn pt_intersect_tri(tri: PtTriangle, ray: math.Ray, t_min: f32, t_max: f32,
+                        time: f32) -> Option<(f32, f32, f32, bool)> {
+    let a = pt_vertex_at(tri.p0, tri.v0, time)
+    let b = pt_vertex_at(tri.p1, tri.v1, time)
+    let c = pt_vertex_at(tri.p2, tri.v2, time)
+    let e1 = pt_sub3(b, a)
+    let e2 = pt_sub3(c, a)
+    let pvec = pt_cross3([ray.dir.x, ray.dir.y, ray.dir.z], e2)
+    let det = pt_dot3(e1, pvec)
+    if det == 0.0f32 || !std.f32.is_finite(det) { return .None }
+    let front = det > 0.0f32
+    if !front && !tri.double_sided { return .None }
+    let inv_det = 1.0f32 / det
+    let tvec = pt_sub3([ray.origin.x, ray.origin.y, ray.origin.z], a)
+    let u = pt_dot3(tvec, pvec) * inv_det
+    if u < 0.0f32 || u > 1.0f32 { return .None }
+    let qvec = pt_cross3(tvec, e1)
+    let v = pt_dot3([ray.dir.x, ray.dir.y, ray.dir.z], qvec) * inv_det
+    if v < 0.0f32 || u + v > 1.0f32 { return .None }
+    let t = pt_dot3(e2, qvec) * inv_det
+    if !(t >= t_min && t <= t_max) { return .None }
+    .Some((t, u, v, front))
+}
+
+/// One BVH hit with barycentric coordinates and orientation.
+@derive(Copy, Eq)
+pub struct PtHit {
+    /// Ray parameter of the closest hit.
+    pub t: f32
+    /// Triangle index in `PtScene.triangles`.
+    pub tri: u32
+    /// Barycentric weight of `p1`.
+    pub u: f32
+    /// Barycentric weight of `p2`.
+    pub v: f32
+    /// True when the ray hit the front face of the triangle.
+    pub front_facing: bool
+}
+
+/// Closest hit in `[t_min, t_max]` under `time`, with deterministic tie-break
+/// by lowest triangle index. `stack` is caller-owned (0 allocs steady state).
+@budget(max_heap_allocs: 0)
+pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
+                    time: f32, mut stack: Vec<u32>) -> Option<PtHit> {
+    if s.nodes.len() == 0u64 { return .None }
+    stack.clear()
+    stack.push(0u32)
+    let best_t = t_max
+    let best_tri = std.u32.MAX
+    let best_u = 0.0f32
+    let best_v = 0.0f32
+    let best_front = true
+    let hit = false
+    while stack.len() > 0u64 {
+        let last = stack.len() - 1u64
+        let ni = stack[last]
+        stack.truncate(last)
+        let node = s.nodes[ni.to_u64()]
+        if !pt_hits_aabb(ray, node.bounds, best_t) { continue }
+        if node.count > 0u32 {
+            let k = 0u32
+            while k < node.count {
+                let ti = s.tri_order[(node.first + k).to_u64()]
+                if pt_intersect_tri(s.triangles[ti.to_u64()], ray, t_min, best_t, time)
+                   is .Some((t, u, v, front)) {
+                    if !hit || t < best_t || (t == best_t && ti < best_tri) {
+                        best_t = t
+                        best_tri = ti
+                        best_u = u
+                        best_v = v
+                        best_front = front
+                        hit = true
+                    }
+                }
+                k += 1u32
+            }
+        } else {
+            stack.push(node.first)
+            stack.push(node.second)
+        }
+    }
+    if hit {
+        .Some(PtHit { t: best_t, tri: best_tri, u: best_u, v: best_v, front_facing: best_front })
+    } else {
+        .None
+    }
+}
+
+/// True when any triangle is hit in `[t_min, t_max]` at sub-frame `time`.
+@budget(max_heap_allocs: 0)
+pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
+                   time: f32, mut stack: Vec<u32>) -> bool {
+    if s.nodes.len() == 0u64 { return false }
+    stack.clear()
+    stack.push(0u32)
+    while stack.len() > 0u64 {
+        let last = stack.len() - 1u64
+        let ni = stack[last]
+        stack.truncate(last)
+        let node = s.nodes[ni.to_u64()]
+        if !pt_hits_aabb(ray, node.bounds, t_max) { continue }
+        if node.count > 0u32 {
+            let k = 0u32
+            while k < node.count {
+                let ti = s.tri_order[(node.first + k).to_u64()]
+                if pt_intersect_tri(s.triangles[ti.to_u64()], ray, t_min, t_max, time).is_some() {
+                    return true
+                }
+                k += 1u32
+            }
+        } else {
+            stack.push(node.first)
+            stack.push(node.second)
+        }
+    }
+    false
+}
+
+/// Interpolated surface frame and material of one hit.
+@derive(Copy, Eq)
+pub struct PtShadingPoint {
+    /// Hit position in world space.
+    pub point: [f32; 3]
+    /// Shading normal oriented toward the incoming ray.
+    pub normal: [f32; 3]
+    /// Orthonormalized shading tangent.
+    pub tangent: [f32; 3]
+    /// Orthonormalized shading bitangent.
+    pub bitangent: [f32; 3]
+    /// Outward geometric triangle normal.
+    pub geometric_normal: [f32; 3]
+    /// Interpolated first UV set.
+    pub uv: [f32; 2]
+    /// Material index.
+    pub material_id: u32
+    /// Area-light index, or `std.u32.MAX`.
+    pub light_id: u32
+    /// Linear HDR emitted radiance at this point.
+    pub emission: [f32; 3]
+    /// True when the ray hit the front face.
+    pub front_facing: bool
+}
+
+/// Resolves interpolated normals, UVs, tangents and emission for `hit`.
+@budget(max_heap_allocs: 0)
+pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
+    let tri = s.triangles[hit.tri.to_u64()]
+    let w0 = 1.0f32 - hit.u - hit.v
+    let a = pt_vertex_at(tri.p0, tri.v0, time)
+    let b = pt_vertex_at(tri.p1, tri.v1, time)
+    let c = pt_vertex_at(tri.p2, tri.v2, time)
+    let point = [a[0u64] * w0 + b[0u64] * hit.u + c[0u64] * hit.v,
+                 a[1u64] * w0 + b[1u64] * hit.u + c[1u64] * hit.v,
+                 a[2u64] * w0 + b[2u64] * hit.u + c[2u64] * hit.v]
+    let g = pt_norm3(pt_cross3(pt_sub3(b, a), pt_sub3(c, a)))
+    let nraw = [tri.n0[0u64] * w0 + tri.n1[0u64] * hit.u + tri.n2[0u64] * hit.v,
+                tri.n0[1u64] * w0 + tri.n1[1u64] * hit.u + tri.n2[1u64] * hit.v,
+                tri.n0[2u64] * w0 + tri.n1[2u64] * hit.u + tri.n2[2u64] * hit.v]
+    let n0 = pt_norm3(nraw)
+    let n = if hit.front_facing { n0 } else { [-n0[0u64], -n0[1u64], -n0[2u64]] }
+    let traw = [tri.t0[0u64] * w0 + tri.t1[0u64] * hit.u + tri.t2[0u64] * hit.v,
+                tri.t0[1u64] * w0 + tri.t1[1u64] * hit.u + tri.t2[1u64] * hit.v,
+                tri.t0[2u64] * w0 + tri.t1[2u64] * hit.u + tri.t2[2u64] * hit.v]
+    let proj = pt_dot3(traw, n)
+    let t = pt_norm3([traw[0u64] - n[0u64] * proj,
+                      traw[1u64] - n[1u64] * proj,
+                      traw[2u64] - n[2u64] * proj])
+    let bn = pt_norm3(pt_cross3(n, t))
+    let uv = [tri.uv0[0u64] * w0 + tri.uv1[0u64] * hit.u + tri.uv2[0u64] * hit.v,
+              tri.uv0[1u64] * w0 + tri.uv1[1u64] * hit.u + tri.uv2[1u64] * hit.v]
+    let emission = if tri.light_id != std.u32.MAX {
+        s.area_lights[tri.light_id.to_u64()].emission
+    } else {
+        [0.0f32; 3]
+    }
+    PtShadingPoint {
+        point, normal: n, tangent: t, bitangent: bn, geometric_normal: g,
+        uv, material_id: tri.material_id, light_id: tri.light_id,
+        emission, front_facing: hit.front_facing,
+    }
+}

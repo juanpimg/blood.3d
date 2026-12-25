@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// State of one live frame.
+/// State of one live...
 @derive(Copy, Eq, Show)
 priv enum FrameState {
     /// Accepting passes.
@@ -15,7 +15,7 @@ priv enum FrameState {
     Poisoned
 }
 
-/// One live frame: its id,
+/// One live frame:...
 priv struct LiveFrame {
     priv id: u64,
     priv target: blood3d.render.RenderTarget,
@@ -43,7 +43,7 @@ priv struct CpuState {
     priv spare_passes: Option<Vec<blood3d.render.PassStats>>,
 }
 
-/// An empty state: no frames,
+/// An empty state: no...
 priv fn cpu_state_new() -> CpuState {
     CpuState {
         next_id: 1u64,
@@ -55,7 +55,7 @@ priv fn cpu_state_new() -> CpuState {
     }
 }
 
-/// Builds the record of a...
+/// Builds the record...
 priv fn new_live_frame(id: u64, target: blood3d.render.RenderTarget, move fb: Framebuffer) -> LiveFrame {
     let stats = blood3d.render.FrameStats {
         cpu_ns: 0u64,
@@ -111,7 +111,7 @@ priv fn copy_stats(s: blood3d.render.FrameStats) -> blood3d.render.FrameStats {
     out
 }
 
-/// Moves `s`'s counters...
+/// Moves `s`'s...
 priv fn fill_stats(mut out: blood3d.render.FrameStats, s: blood3d.render.FrameStats) {
     out.reset()
     out.cpu_ns = s.cpu_ns
@@ -128,7 +128,7 @@ priv fn fill_stats(mut out: blood3d.render.FrameStats, s: blood3d.render.FrameSt
     for i in 0..s.per_pass.len() { out.per_pass.push(s.per_pass[i]) }
 }
 
-/// Takes a framebuffer of...
+/// Takes a...
 priv fn take_target(mut st: CpuState, t: blood3d.render.RenderTarget) -> Framebuffer
     fails { blood3d.render.RenderError } {
     let n = st.pool.len()
@@ -160,7 +160,7 @@ priv fn retire(mut st: CpuState, i: u64) {
     }
 }
 
-/// Marks `id` as poisoned...
+/// Marks `id` as...
 priv fn poison(mut st: CpuState, id: u64) {
     let .Some(i) = find_frame(st, id) else { return }
     let state = st.frames[i].state
@@ -277,7 +277,7 @@ priv fn state_end_pass(store: std.sync.Shared<std.sync.Mutex<CpuState>>, id: u64
     }
 }
 
-/// `finish`: stamps the...
+/// `finish`: stamps...
 priv fn state_finish(store: std.sync.Shared<std.sync.Mutex<CpuState>>, id: u64)
     fails { blood3d.render.RenderError } {
     let verdict = std.sync.Shared.with_mutex<CpuState, Result<(), blood3d.render.RenderError>>(store, { mut st =>
@@ -402,15 +402,15 @@ priv fn state_read_pixels(store: std.sync.Shared<std.sync.Mutex<CpuState>>, id: 
     }
 }
 
-/// Test-visible counters...
+/// Test-visible...
 pub service CpuTape {
 /// Tokens alive right...
     fn live_frames() -> u64
-/// Framebuffers retained...
+/// Framebuffers...
     fn pooled_targets() -> u64
-/// Color + depth bytes of...
+/// Color + depth...
     fn pixel_bytes() -> u64
-/// Counters of the last...
+/// Counters of the...
     fn last_stats() -> blood3d.render.FrameStats
 }
 
@@ -497,7 +497,7 @@ pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape {
 // optional depth and velocity planes, and sRGB8 readback for PNG output.
 // ---------------------------------------------------------------------------
 
-/// One live frame of the...
+/// One live frame of...
 priv struct HdrLiveFrame {
     priv id: u64,
     priv target: blood3d.render.FrameTarget,
@@ -509,7 +509,7 @@ priv struct HdrLiveFrame {
     priv readbacks: u32,
 }
 
-/// Scope-local state of...
+/// Scope-local state...
 priv struct HdrCpuState {
     priv next_id: u64,
     priv frames: Vec<HdrLiveFrame>,
@@ -750,13 +750,13 @@ priv fn hdr_state_stats(store: std.sync.Shared<std.sync.Mutex<HdrCpuState>>, id:
     })
 }
 
-/// Test-visible state of...
+/// Test-visible state...
 pub service CpuHdrTape {
-/// `FrameTarget` of the...
+/// `FrameTarget` of...
     fn target() -> blood3d.render.FrameTarget
-    /// Number of live HDR frames.
+/// Number of live HDR...
     fn live_frames() -> u64
-/// Number of recycled HDR...
+/// Number of recycled...
     fn pooled_targets() -> u64
 /// Copies a validated...
     fn read_linear_rgba(rect: blood3d.render.ReadRect) -> Vec<f32>

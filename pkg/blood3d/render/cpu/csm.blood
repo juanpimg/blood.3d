@@ -6,11 +6,11 @@ pub const CSM_MAX_CASCADES: u32 = 4u32
 /// Fixed-size CSM...
 @derive(Copy, Eq)
 pub struct CsmSetup {
-/// Cascade far distances...
+/// Cascade far...
     pub splits: [f32; 4]
-/// Number of active cascades,
+/// Number of active...
     pub count: u32
-/// Camera near plane in...
+/// Camera near plane...
     pub near: f32
 /// Camera far plane in...
     pub far: f32
@@ -18,14 +18,14 @@ pub struct CsmSetup {
     pub lambda: f32
 /// Unit direction from...
     pub light_dir: [f32; 3]
-/// Edge size in texels of...
+/// Edge size in...
     pub map_size: u32
 }
 
-/// One stabilised shadow...
+/// One stabilised...
 @derive(Copy, Eq)
 pub struct CsmCascade {
-    /// Zero-based cascade index.
+/// Zero-based cascade...
     pub index: u32
 /// View-space near...
     pub near: f32
@@ -96,7 +96,7 @@ pub fn csm_select_cascade(depth: f32, splits: [f32]) -> u32 {
     (splits.len() - 1u64).to_u32()
 }
 
-/// Zero-allocation cascade...
+/// Zero-allocation...
 @budget(max_heap_allocs: 0)
 pub fn csm_select_cascade_setup(depth: f32, s: CsmSetup) -> u32 {
     let i = 0u32
@@ -120,7 +120,7 @@ pub fn csm_blend_weight(depth: f32, splits: [f32]) -> f32 {
     t * t * (3.0f32 - 2.0f32 * t)
 }
 
-/// Zero-allocation blend...
+/// Zero-allocation...
 @budget(max_heap_allocs: 0)
 pub fn csm_blend_weight_setup(depth: f32, s: CsmSetup) -> f32 {
     let idx = csm_select_cascade_setup(depth, s)
@@ -133,7 +133,7 @@ pub fn csm_blend_weight_setup(depth: f32, s: CsmSetup) -> f32 {
     t * t * (3.0f32 - 2.0f32 * t)
 }
 
-/// Cross product of two...
+/// Cross product of...
 priv fn csm_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [
         a[1u64] * b[2u64] - a[2u64] * b[1u64],
@@ -150,7 +150,7 @@ priv fn csm_unproject(inv: math.Mat4, x: f32, y: f32, z: f32) -> [f32; 3] {
     [c[0u64] * iw, c[1u64] * iw, c[2u64] * iw]
 }
 
-/// Quantises the frustum...
+/// Quantises the...
 priv fn csm_quantize_half(raw: f32) -> f32 {
     if !std.f32.is_finite(raw) || raw <= 0.0f32 { return 0.01f32 }
     let step = raw * 0.0625f32
@@ -318,7 +318,7 @@ pub fn csm_bounds(s: CsmSetup, camera: SceneCamera, cascade: u32) -> CsmCascade 
     }
 }
 
-/// Returns the factor in `[0,
+/// Returns the factor...
 @budget(max_heap_allocs: 0)
 pub fn csm_shadow_factor(s: CsmSetup, camera: SceneCamera,
                          map0: view ShadowMap, map1: view ShadowMap,

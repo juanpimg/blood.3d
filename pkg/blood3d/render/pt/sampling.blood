@@ -1,0 +1,523 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// Deterministic sampling for L7: PCG RNG seeded by (pixel, sample, seed),
+// Sobol/Halton from scheduler_v2, cosine and GGX VNDF lobes, Walker alias
+// light selection and SH9/cubemap environment importance sampling.
+// ---------------------------------------------------------------------------
+
+/// PCG-XSH-RR state seeded by pixel index, sample index and frame seed.
+@derive(Copy, Eq)
+pub struct RngState {
+    /// 64-bit PCG state.
+    pub state: u64
+    /// Monotonic draw counter for provenance.
+    pub seq: u64
+}
+
+fn rng_mix64(x: u64) -> u64 {
+    let z = std.u64.mul_wide(x ^ (x >> 30u64), 0xbf58476d1ce4e5b9u64).lo
+    let y = std.u64.mul_wide(z ^ (z >> 27u64), 0x94d049bb133111ebu64).lo
+    y ^ (y >> 31u64)
+}
+
+/// Creates a deterministic RNG state from `(pixel_index, sample_index, seed)`.
+@budget(max_heap_allocs: 0)
+pub fn RngState.new(pixel_index: u64, sample_index: u64, seed: u64) -> RngState {
+    let h = seed
+        ^ rng_mix64(std.u64.wrapping_mul(pixel_index + 1u64, 0x9e3779b97f4a7c15u64))
+        ^ rng_mix64(std.u64.wrapping_mul(sample_index + 1u64, 0xbf58476d1ce4e5b9u64))
+    let s = std.u64.wrapping_add(
+        std.u64.wrapping_mul(rng_mix64(h) | 1u64, 6364136223846793005u64),
+        1442695040888963407u64,
+    )
+    RngState { state: s, seq: 0u64 }
+}
+
+/// Advances `r` by one PCG step and returns a 32-bit uniform integer.
+@budget(max_heap_allocs: 0)
+pub fn rng_next(mut r: RngState) -> u32 {
+    let old = r.state
+    r.state = std.u64.wrapping_add(
+        std.u64.wrapping_mul(old, 6364136223846793005u64),
+        1442695040888963407u64,
+    )
+    r.seq = r.seq + 1u64
+    let xorshifted = (((old >> 18u64) ^ old) >> 27u64).to_u32()
+    let rot = (old >> 59u64).to_u32()
+    (xorshifted >> rot) | (xorshifted << ((32u32 - rot) & 31u32))
+}
+
+/// Uniform f32 in `[0, 1)` with 24 bits of mantissa precision.
+@budget(max_heap_allocs: 0)
+pub fn rng_f32(mut r: RngState) -> f32 {
+    (rng_next(mut r) >> 8u32).to_f32() / 16777216.0f32
+}
+
+/// Scrambled Sobol sample from `blood3d.core.sample_at`.
+@budget(max_heap_allocs: 0)
+pub fn sample_sobol(index: u64, dimension: u32, seed: u64) -> f32 {
+    blood3d.core.sample_at(index, seed, dimension)
+}
+
+/// Scrambled Halton sample from `blood3d.core.halton_at`.
+@budget(max_heap_allocs: 0)
+pub fn sample_halton(index: u64, dimension: u32, seed: u64) -> f32 {
+    blood3d.core.halton_at(index, seed, dimension)
+}
+
+/// Deterministic low-discrepancy sample from a `SampleSchedule`.
+@budget(max_heap_allocs: 0)
+pub fn sample_schedule(s: blood3d.core.SampleSchedule, index: u64, dimension: u32) -> f32 {
+    blood3d.core.SampleSchedule.sample(s, index, dimension)
+}
+
+fn samp_clamp01(x: f32) -> f32 {
+    if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+fn samp_dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
+}
+
+fn samp_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1u64] * b[2u64] - a[2u64] * b[1u64],
+     a[2u64] * b[0u64] - a[0u64] * b[2u64],
+     a[0u64] * b[1u64] - a[1u64] * b[0u64]]
+}
+
+fn samp_norm3(v: [f32; 3]) -> [f32; 3] {
+    let d2 = samp_dot3(v, v)
+    if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 0.0f32, 1.0f32] }
+    let inv = 1.0f32 / std.f32.sqrt(d2)
+    [v[0u64] * inv, v[1u64] * inv, v[2u64] * inv]
+}
+
+/// Uniform point on the unit disk via concentric mapping (thin-lens DOF).
+@budget(max_heap_allocs: 0)
+pub fn sample_concentric_disk(u1: f32, u2: f32) -> [f32; 2] {
+    let a = 2.0f32 * u1 - 1.0f32
+    let b = 2.0f32 * u2 - 1.0f32
+    if a == 0.0f32 && b == 0.0f32 { return [0.0f32, 0.0f32] }
+    if std.f32.abs(a) > std.f32.abs(b) {
+        [a * std.f32.sqrt(1.0f32 - 0.5f32 * b * b),
+         b * std.f32.sqrt(0.5f32 * a * a)]
+    } else {
+        [a * std.f32.sqrt(0.5f32 * b * b),
+         b * std.f32.sqrt(1.0f32 - 0.5f32 * a * a)]
+    }
+}
+
+/// Cosine-weighted hemisphere direction around local `+Z`.
+@budget(max_heap_allocs: 0)
+pub fn sample_cosine_hemisphere(u1: f32, u2: f32) -> [f32; 3] {
+    let r = std.f32.sqrt(samp_clamp01(u1))
+    let phi = 2.0f32 * std.f32.PI * samp_clamp01(u2)
+    let z = std.f32.sqrt(max0(1.0f32 - u1))
+    [r * std.f32.cos(phi), r * std.f32.sin(phi), z]
+}
+
+fn max0(x: f32) -> f32 { if x > 0.0f32 { x } else { 0.0f32 } }
+
+/// PDF of `sample_cosine_hemisphere` in solid-angle measure.
+@budget(max_heap_allocs: 0)
+pub fn pdf_cosine_hemisphere(cos_theta: f32) -> f32 {
+    max0(cos_theta) / std.f32.PI
+}
+
+/// Deterministic 24-bit uniform derived from a seed integer.
+fn samp_hash_f32(x: u64) -> f32 {
+    (rng_mix64(x) >> 40u64).to_f32() / 16777216.0f32
+}
+
+/// GGX visible-normal (VNDF) sampling around local `+Z`, with `v` in the upper
+/// hemisphere. Draws from the exact GGX NDF and rejects with `v·h`, producing
+/// `D_v(h) ∝ (v·h) D(h)` with deterministic per-attempt sub-streams.
+@budget(max_heap_allocs: 0)
+pub fn sample_ggx_vndf(v: [f32; 3], roughness: f32, u1: f32, u2: f32) -> [f32; 3] {
+    let r = samp_clamp01(roughness)
+    let alpha = if r > 0.001f32 { r * r } else { 0.001f32 * 0.001f32 }
+    let a2 = alpha * alpha
+    let vv = samp_norm3(v)
+    let b1 = std.f32.to_bits(u1).to_u64()
+    let b2 = std.f32.to_bits(u2).to_u64()
+    let attempt = 0u32
+    while attempt < 32u32 {
+        let key = attempt.to_u64().wrapping_mul(0x9e3779b97f4a7c15u64)
+        let ua = samp_hash_f32(b1 ^ key ^ 0x517cc1b727220a95u64)
+        let ub = samp_hash_f32(b2 ^ key ^ 0x94d049bb133111ebu64)
+        let uc = samp_hash_f32(b1 ^ b2 ^ rng_mix64(key) ^ 0xbf58476d1ce4e5b9u64)
+        let denom = 1.0f32 - samp_clamp01(ua)
+        let tan2 = a2 * samp_clamp01(ua) / if denom > 1.0e-6f32 { denom } else { 1.0e-6f32 }
+        let cos_t = 1.0f32 / std.f32.sqrt(1.0f32 + tan2)
+        let sin_t = std.f32.sqrt(max0(1.0f32 - cos_t * cos_t))
+        let phi = 2.0f32 * std.f32.PI * samp_clamp01(ub)
+        let h = [sin_t * std.f32.cos(phi), sin_t * std.f32.sin(phi), cos_t]
+        let vdh = max0(samp_dot3(vv, h))
+        if uc <= vdh { return h }
+        attempt += 1u32
+    }
+    [0.0f32, 0.0f32, 1.0f32]
+}
+
+/// Solid-angle PDF of `sample_ggx_vndf`: `G1(v) * (v·h) * D(h) / (v·n)`.
+@budget(max_heap_allocs: 0)
+pub fn pdf_ggx_vndf(n_dot_v: f32, n_dot_h: f32, v_dot_h: f32, roughness: f32) -> f32 {
+    if !(n_dot_v > 0.0f32) || !(n_dot_h > 0.0f32) || !(v_dot_h > 0.0f32) { return 0.0f32 }
+    let g1_over_nv = 4.0f32 * blood3d.render.cpu.visibility_smith_ggx(n_dot_v, n_dot_v, roughness)
+    let d = blood3d.render.cpu.distribution_ggx(n_dot_h, roughness)
+    let p = g1_over_nv * v_dot_h * d
+    if std.f32.is_finite(p) { p } else { 0.0f32 }
+}
+
+/// Power heuristic MIS weight for two PDFs (`beta = 2`).
+@budget(max_heap_allocs: 0)
+pub fn mis_power(pdf_a: f32, pdf_b: f32) -> f32 {
+    if pdf_a <= 0.0f32 { return 0.0f32 }
+    if pdf_b <= 0.0f32 { return 1.0f32 }
+    let a = pdf_a * pdf_a
+    let b = pdf_b * pdf_b
+    if a + b <= 0.0f32 { 0.5f32 } else { a / (a + b) }
+}
+
+/// Linear HDR environment descriptor: SH9 irradiance + procedural preset
+/// radiance (cubemap-equivalent) + constant ambient.
+@derive(Copy, Eq)
+pub struct PtEnv {
+    /// Procedural cubemap preset used for ray/importance sampling.
+    pub preset: blood3d.scene.EnvironmentPreset
+    /// Nine SH9 irradiance bands (3 RGB triples), as in `LightingV2.sh`.
+    pub sh: [f32; 27]
+    /// Constant linear ambient radiance.
+    pub ambient: [f32; 3]
+    /// Linear HDR multiplier for environment radiance.
+    pub intensity: f32
+    /// When false, environment sampling returns zero.
+    pub has_env: bool
+}
+
+/// Dark environment (no IBL, no ambient).
+pub fn PtEnv.none() -> PtEnv {
+    PtEnv {
+        preset: .Studio,
+        sh: [0.0f32; 27],
+        ambient: [0.0f32; 3],
+        intensity: 0.0f32,
+        has_env: false,
+    }
+}
+
+/// Environment from one L3 procedural preset, including its SH9 bands.
+pub fn PtEnv.from_preset(p: blood3d.scene.EnvironmentPreset) -> PtEnv {
+    let m = blood3d.scene.env_from_preset(p)
+    PtEnv {
+        preset: p,
+        sh: m.sh,
+        ambient: [0.0f32; 3],
+        intensity: m.intensity,
+        has_env: true,
+    }
+}
+
+/// Environment carrying the SH9 irradiance and ambient of a `LightingV2`.
+pub fn PtEnv.from_lighting(l: blood3d.render.LightingV2) -> PtEnv {
+    PtEnv {
+        preset: .Studio,
+        sh: l.sh,
+        ambient: l.ambient,
+        intensity: 0.0f32,
+        has_env: false,
+    }
+}
+
+/// Linear HDR radiance of `env` along unit `dir`.
+@budget(max_heap_allocs: 0)
+pub fn pt_env_radiance(env: PtEnv, dir: [f32; 3]) -> [f32; 3] {
+    let base = if env.has_env && env.intensity > 0.0f32 {
+        let r = blood3d.scene.preset_radiance(env.preset, dir)
+        [r[0u64] * env.intensity, r[1u64] * env.intensity, r[2u64] * env.intensity]
+    } else {
+        [0.0f32; 3]
+    }
+    [base[0u64] + env.ambient[0u64],
+     base[1u64] + env.ambient[1u64],
+     base[2u64] + env.ambient[2u64]]
+}
+
+/// Diffuse IBL reflected by a white Lambertian surface with normal `n`.
+@budget(max_heap_allocs: 0)
+pub fn pt_env_diffuse(env: PtEnv, n: [f32; 3]) -> [f32; 3] {
+    let probe = blood3d.core.SphericalHarmonics3 { coeffs: env.sh }
+    let irr = blood3d.core.SphericalHarmonics3.get_irradiance(probe, n)
+    let k = if env.has_env { env.intensity / std.f32.PI } else { 0.0f32 }
+    [irr[0u64] * k + env.ambient[0u64],
+     irr[1u64] * k + env.ambient[1u64],
+     irr[2u64] * k + env.ambient[2u64]]
+}
+
+/// 8×8 equal-solid-angle environment CDF cells.
+const PT_ENV_LAT: u32 = 8u32
+const PT_ENV_LON: u32 = 8u32
+const PT_ENV_CELLS: u64 = 64u64
+const PT_ENV_CELL_SOLID_ANGLE: f32 = 0.19634955f32 // 4π / 64
+
+fn env_cell_dir(cell: u64) -> [f32; 3] {
+    let band = cell / PT_ENV_LON.to_u64()
+    let lon = cell % PT_ENV_LON.to_u64()
+    let y = -1.0f32 + (band.to_f32() + 0.5f32) * 2.0f32 / PT_ENV_LAT.to_f32()
+    let phi = (lon.to_f32() + 0.5f32) * 2.0f32 * std.f32.PI / PT_ENV_LON.to_f32()
+    let r = std.f32.sqrt(max0(1.0f32 - y * y))
+    [r * mathdet.cos(phi), y, r * mathdet.sin(phi)]
+}
+
+fn env_cell_weight(env: PtEnv, cell: u64) -> f32 {
+    let rad = pt_env_radiance(env, env_cell_dir(cell))
+    let lum = 0.2126f32 * rad[0u64] + 0.7152f32 * rad[1u64] + 0.0722f32 * rad[2u64]
+    if lum > 0.0001f32 && std.f32.is_finite(lum) { lum } else { 0.0001f32 }
+}
+
+fn env_cdf_total(env: PtEnv, mut cdf: [f32; 64]) -> f32 {
+    let sum = 0.0f32
+    let i = 0u64
+    while i < PT_ENV_CELLS {
+        sum += env_cell_weight(env, i)
+        cdf[i] = sum
+        i += 1u64
+    }
+    sum
+}
+
+fn env_luminance(x: [f32; 3]) -> f32 {
+    0.2126f32 * x[0u64] + 0.7152f32 * x[1u64] + 0.0722f32 * x[2u64]
+}
+
+/// Importance-samples direction and solid-angle PDF from the environment
+/// SH9/cubemap CDF (8×8 equal-solid-angle cells).
+@budget(max_heap_allocs: 0)
+pub fn sample_env_importance(env: PtEnv, u1: f32, u2: f32) -> ([f32; 3], f32) {
+    let cdf: [f32; 64] = [0.0f32; 64]
+    let total = env_cdf_total(env, mut cdf)
+    if !(total > 0.0f32) { return ([0.0f32, 1.0f32, 0.0f32], 1.0f32 / (4.0f32 * std.f32.PI)) }
+    let target = samp_clamp01(u1) * total
+    let cell = 0u64
+    while cell + 1u64 < PT_ENV_CELLS && cdf[cell] < target {
+        cell += 1u64
+    }
+    let band = cell / PT_ENV_LON.to_u64()
+    let lon = cell % PT_ENV_LON.to_u64()
+    let y = -1.0f32 + (band.to_f32() + samp_clamp01(u2)) * 2.0f32 / PT_ENV_LAT.to_f32()
+    let phi = (lon.to_f32() + 0.5f32) * 2.0f32 * std.f32.PI / PT_ENV_LON.to_f32()
+    let r = std.f32.sqrt(max0(1.0f32 - y * y))
+    let dir = samp_norm3([r * mathdet.cos(phi), y,
+                          r * mathdet.sin(phi)])
+    let pdf = env_cell_weight(env, cell) / (total * PT_ENV_CELL_SOLID_ANGLE)
+    (dir, pdf)
+}
+
+/// Solid-angle PDF of `sample_env_importance` for an arbitrary direction `dir`.
+@budget(max_heap_allocs: 0)
+pub fn pt_env_pdf(env: PtEnv, dir: [f32; 3]) -> f32 {
+    let cdf: [f32; 64] = [0.0f32; 64]
+    let total = env_cdf_total(env, mut cdf)
+    if !(total > 0.0f32) { return 1.0f32 / (4.0f32 * std.f32.PI) }
+    let best = 0u64
+    let best_dot = -2.0f32
+    let cell = 0u64
+    while cell < PT_ENV_CELLS {
+        let d = samp_dot3(samp_norm3(dir), env_cell_dir(cell))
+        if d > best_dot {
+            best_dot = d
+            best = cell
+        }
+        cell += 1u64
+    }
+    env_cell_weight(env, best) / (total * PT_ENV_CELL_SOLID_ANGLE)
+}
+
+/// Deterministic Walker alias table over direct lights, environment and
+/// emissive triangles of one frame.
+pub struct PtLightTable {
+    /// Number of active sources (`0` when total weight is zero).
+    pub count: u64
+    /// Number of leading `LightingV2` directional/point/spot sources.
+    pub direct_count: u64
+    /// Number of trailing emissive-triangle area sources.
+    pub area_count: u64
+    /// Walker alias index per slot.
+    pub alias: Vec<u32>
+    /// Acceptance probability per slot (`u < prob` chooses the slot itself).
+    pub prob: Vec<f32>
+    /// Working weights consumed while building the alias table.
+    pub weight: Vec<f32>
+    /// Exact selection probability of each source.
+    pub pdf: Vec<f32>
+    /// Reusable small-bucket build scratch.
+    pub small: Vec<u32>
+    /// Reusable large-bucket build scratch.
+    pub large: Vec<u32>
+    /// Reserved capacity of all build vectors.
+    pub capacity: u64
+    /// Sum of all original weights.
+    pub total_weight: f32
+}
+
+/// Empty light table.
+pub fn PtLightTable.new() -> PtLightTable {
+    PtLightTable {
+        count: 0u64,
+        direct_count: 0u64,
+        area_count: 0u64,
+        alias: Vec.with_capacity(32u64),
+        prob: Vec.with_capacity(32u64),
+        weight: Vec.with_capacity(32u64),
+        pdf: Vec.with_capacity(32u64),
+        small: Vec.with_capacity(32u64),
+        large: Vec.with_capacity(32u64),
+        capacity: 32u64,
+        total_weight: 0.0f32,
+    }
+}
+
+fn light_sample_weight(light: blood3d.render.LightV2) -> f32 {
+    let k = if light.intensity > 0.0f32 && std.f32.is_finite(light.intensity) {
+        light.intensity
+    } else {
+        0.0f32
+    }
+    let tint = (light.color[0u64] + light.color[1u64] + light.color[2u64]) / 3.0f32
+    match light.kind {
+        .Directional | .Point | .Spot => k * tint,
+        .Ambient | .Hemisphere => 0.0f32,
+    }
+}
+
+/// Builds an alias table for direct lights, the environment slot and area
+/// lights (`area[i]` = area × emission luminance). Reuses `t`'s vectors.
+pub fn pt_build_light_table(mut t: PtLightTable,
+                            lights: [blood3d.render.LightV2],
+                            env: PtEnv, area: [f32]) {
+    t.alias.clear()
+    t.prob.clear()
+    t.weight.clear()
+    t.pdf.clear()
+    let direct = if lights.len() > blood3d.render.MAX_LIGHTS_V2 {
+        blood3d.render.MAX_LIGHTS_V2
+    } else {
+        lights.len()
+    }
+    let n = direct + 1u64 + area.len()
+    let total = 0.0f32
+    let i = 0u64
+    while i < direct {
+        let w = light_sample_weight(lights[i])
+        t.weight.push(w)
+        total += w
+        i += 1u64
+    }
+    let env_w = if env.has_env && env.intensity > 0.0f32 {
+        env_luminance(pt_env_radiance(env, [0.0f32, 1.0f32, 0.0f32])) * 2.0f32
+    } else {
+        0.0f32
+    }
+    t.weight.push(env_w)
+    total += env_w
+    let j = 0u64
+    while j < area.len() {
+        let w = if std.f32.is_finite(area[j]) && area[j] > 0.0f32 { area[j] } else { 0.0f32 }
+        t.weight.push(w)
+        total += w
+        j += 1u64
+    }
+    t.direct_count = direct
+    t.area_count = area.len()
+    t.total_weight = total
+    if !(total > 0.0f32) || n == 0u64 {
+        t.count = 0u64
+        return
+    }
+    t.count = n
+    let inv_n = 1.0f32 / n.to_f32()
+    let scale = n.to_f32() / total
+    if t.capacity < n {
+        t.alias.reserve(n)
+        t.prob.reserve(n)
+        t.weight.reserve(n)
+        t.pdf.reserve(n)
+        t.small.reserve(n)
+        t.large.reserve(n)
+        t.capacity = n
+    }
+    t.small.clear()
+    t.large.clear()
+    let k = 0u64
+    while k < n {
+        let q = t.weight[k] * scale
+        t.weight[k] = q
+        t.alias.push(k.to_u32())
+        t.prob.push(0.0f32)
+        if q < 1.0f32 {
+            t.small.push(k.to_u32())
+        } else {
+            t.large.push(k.to_u32())
+        }
+        k += 1u64
+    }
+    while t.small.len() > 0u64 && t.large.len() > 0u64 {
+        let last_s = t.small.len() - 1u64
+        let s = t.small[last_s]
+        t.small.truncate(last_s)
+        let last_l = t.large.len() - 1u64
+        let l = t.large[last_l]
+        t.large.truncate(last_l)
+        let qs = t.weight[s.to_u64()]
+        t.prob[s.to_u64()] = qs
+        t.alias[s.to_u64()] = l
+        let rem = t.weight[l.to_u64()] - (1.0f32 - qs)
+        t.weight[l.to_u64()] = rem
+        if rem < 1.0f32 {
+            t.small.push(l)
+        } else {
+            t.large.push(l)
+        }
+    }
+    while t.large.len() > 0u64 {
+        let last_l = t.large.len() - 1u64
+        let l = t.large[last_l]
+        t.large.truncate(last_l)
+        t.prob[l.to_u64()] = 1.0f32
+    }
+    while t.small.len() > 0u64 {
+        let last_s = t.small.len() - 1u64
+        let s = t.small[last_s]
+        t.small.truncate(last_s)
+        t.prob[s.to_u64()] = 1.0f32
+    }
+    t.pdf.reserve(n)
+    while t.pdf.len() < n { t.pdf.push(0.0f32) }
+    let k = 0u64
+    while k < n {
+        t.pdf[k] = 0.0f32
+        let p = t.prob[k]
+        t.pdf[k] += p * inv_n
+        t.pdf[t.alias[k].to_u64()] += (1.0f32 - p) * inv_n
+        k += 1u64
+    }
+}
+
+/// Samples one source index in `[0, count)` using the deterministic alias
+/// table, or `std.u32.MAX` when every weight is zero.
+@budget(max_heap_allocs: 0)
+pub fn sample_light_alias(t: PtLightTable, u: f32) -> u32 {
+    if t.count == 0u64 || t.alias.len() < t.count { return std.u32.MAX }
+    let q = samp_clamp01(u) * t.count.to_f32()
+    let slot = if q >= t.count.to_f32() { t.count - 1u64 } else { q.to_u64() }
+    let frac = q - slot.to_f32()
+    if frac < t.prob[slot] { slot.to_u32() } else { t.alias[slot] }
+}
+
+/// Probability of selecting source `index` under the alias table.
+@budget(max_heap_allocs: 0)
+pub fn light_selection_pdf(t: PtLightTable, index: u32) -> f32 {
+    if index.to_u64() >= t.pdf.len() || !(t.total_weight > 0.0f32) { return 0.0f32 }
+    t.pdf[index.to_u64()]
+}

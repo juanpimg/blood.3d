@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// GGX / Trowbridge-Reitz...
+/// GGX /...
 pub fn distribution_ggx(n_dot_h: f32, roughness: f32) -> f32 {
     let r = clamp01(roughness)
     let alpha = r * r
@@ -59,7 +59,7 @@ pub fn f0_from_ior(ior: f32, metallic: f32, base_color: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// Deterministic polynomial
+/// Deterministic
 pub fn directional_albedo_ggx(roughness: f32) -> f32 {
     let r = clamp01(roughness)
     let r2 = r * r
@@ -85,7 +85,7 @@ pub fn multiscatter_compensation(roughness: f32, f0: [f32; 3], n_dot_v: f32) -> 
     out
 }
 
-/// Anisotropic GGX normal...
+/// Anisotropic GGX...
 pub fn distribution_ggx_aniso(n_dot_h: f32, t_dot_h: f32, b_dot_h: f32, roughness: f32, anisotropy: f32) -> f32 {
     let alpha = clamp01(roughness) * clamp01(roughness)
     let a = clamp01(anisotropy)
@@ -120,7 +120,7 @@ pub fn visibility_smith_ggx_aniso(n_dot_v: f32, n_dot_l: f32, t_dot_v: f32, b_do
     if !std.f32.is_finite(v) { 0.0f32 } else { v }
 }
 
-/// Deterministic Charlie...
+/// Deterministic...
 pub fn sheen_charlie(n_dot_h: f32, n_dot_v: f32, n_dot_l: f32, sheen_roughness: f32) -> f32 {
     if !(n_dot_l > 0.0f32) || !(n_dot_v > 0.0f32) { return 0.0f32 }
     let alpha = if sheen_roughness < 0.05f32 { 0.05f32 } else { clamp01(sheen_roughness) }
@@ -139,20 +139,20 @@ pub fn attenuation_beer_lambert(attenuation_color: [f32; 3], attenuation_distanc
     blood3d.material.attenuation_from_distance(attenuation_color, attenuation_distance, thickness)
 }
 
-/// Wrapped diffuse cosine...
+/// Wrapped diffuse...
 pub fn wrap_diffuse(n_dot_l: f32, wrap: f32) -> f32 {
     let w = clamp01(wrap)
     max0(n_dot_l + w) / (1.0f32 + w)
 }
 
-/// Per-fragment surface...
+/// Per-fragment...
 @derive(Copy)
 pub struct PbrSurface {
 /// Linear base colour...
     pub albedo: [f32; 3]
 /// Shaded world normal,
     pub normal: [f32; 3]
-/// World tangent used for...
+/// World tangent used...
     pub tangent: [f32; 3]
 /// Linear HDR emissive...
     pub emissive: [f32; 3]
@@ -166,13 +166,13 @@ pub struct PbrSurface {
     pub ao: f32
     /// Linear RGB sheen tint.
     pub sheen_color: [f32; 3]
-/// Optical path length in...
+/// Optical path...
     pub thickness: f32
-/// Subsurface-lite wrap...
+/// Subsurface-lite...
     pub subsurface: f32
 }
 
-/// Neutral surface: white...
+/// Neutral surface:...
 pub fn PbrSurface.default() -> PbrSurface {
     PbrSurface {
         albedo: [1.0f32, 1.0f32, 1.0f32]
@@ -189,7 +189,7 @@ pub fn PbrSurface.default() -> PbrSurface {
     }
 }
 
-/// Resolves coverage of...
+/// Resolves coverage...
 pub fn alpha_coverage(mat: blood3d.material.Material, alpha: f32) -> f32 {
     match mat.alpha_mode {
         .Opaque => 1.0f32
@@ -382,7 +382,7 @@ pub fn eval_v2_light(light: blood3d.render.LightV2, world_pos: [f32; 3], normal:
     }
 }
 
-/// Copies a `Spot` light...
+/// Copies a `Spot`...
 priv fn light3_as_point(light: blood3d.render.LightV2) -> blood3d.render.LightV2 {
     blood3d.render.LightV2 {
         kind: blood3d.render.LightKindV2.Point
@@ -390,7 +390,7 @@ priv fn light3_as_point(light: blood3d.render.LightV2) -> blood3d.render.LightV2
     }
 }
 
-/// v2 shading entry point...
+/// v2 shading entry...
 pub fn shade_surface_v2(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lights: [blood3d.render.LightV2], ambient: [f32; 3]) -> [f32; 4] {
     if mat.kind != blood3d.material.MaterialKind.Pbr {
         let first = if lights.len() > 0u64 { lights[0] } else { blood3d.render.LightV2.directional([0.0f32, 0.0f32, 1.0f32], [1.0f32; 3], 0.0f32) }
@@ -447,7 +447,7 @@ pub fn shade_surface_v2(s: Surface, mat: blood3d.material.Material, ext: blood3d
     [acc[0], acc[1], acc[2], alpha_coverage(mat, surf.opacity)]
 }
 
-/// Deterministic 12-swatch...
+/// Deterministic...
 pub fn render_material_chart() -> Framebuffer fails { blood3d.render.RenderError } {
     let w = 384u32
     let h = 96u32

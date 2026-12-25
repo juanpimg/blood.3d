@@ -1,11 +1,11 @@
 namespace blood3d.render.cpu
 
-/// How a sampler resolves...
+/// How a sampler...
 @derive(Copy, Eq, Show)
 pub enum WrapMode {
     /// Tile: `u - floor(u)`.
     Repeat
-    /// Clamp to the edge texel.
+/// Clamp to the edge...
     ClampToEdge
 /// Tile with the odd...
     MirroredRepeat
@@ -16,31 +16,31 @@ pub enum WrapMode {
 pub enum FilterMode {
 /// The texel under the...
     Nearest
-/// The bilinear blend of...
+/// The bilinear blend...
     Linear
 }
 
-/// The full sampler state...
+/// The full sampler...
 @derive(Copy, Eq, Show)
 pub struct SamplerState {
     /// Horizontal wrap.
     pub wrap_u: WrapMode = WrapMode.Repeat
     /// Vertical wrap.
     pub wrap_v: WrapMode = WrapMode.Repeat
-/// Filter used when the...
+/// Filter used when...
     pub mag_filter: FilterMode = FilterMode.Linear
-/// Filter used inside a...
+/// Filter used inside...
     pub min_filter: FilterMode = FilterMode.Linear
 /// Level selection:...
     pub mip_filter: bool = false
-/// The level `mip_filter`...
+/// The level...
     pub lod: f32 = 0.0
 }
 
-/// The default sampler:...
+/// The default...
 pub fn SamplerState.linear() -> SamplerState { SamplerState {} }
 
-/// Nearest sampling with...
+/// Nearest sampling...
 pub fn SamplerState.nearest() -> SamplerState {
     SamplerState {
         wrap_u: WrapMode.Repeat
@@ -88,7 +88,7 @@ priv fn level_size(base: u32, level: u32) -> u32 {
     if size == 0u32 { 1u32 } else { size }
 }
 
-/// Wraps one normalized...
+/// Wraps one...
 pub fn wrap_coord(u: f32, mode: WrapMode) -> f32 {
     if !std.f32.is_finite(u) { return 0.0f32 }
     match mode {
@@ -111,7 +111,7 @@ pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat
     decode_texel_ex(bytes, at, format, format.is_srgb())
 }
 
-/// Decodes texel `at` of...
+/// Decodes texel `at`...
 /// `texture_srgb` for...
 /// `TextureDesc` layouts
 pub fn decode_texel_ex(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat, texture_srgb: bool) -> [f32; 4] {
@@ -171,17 +171,17 @@ pub fn sample(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v
     return sample_bytes(bytes, desc, state, u, v)
 }
 
-/// Samples a concatenated...
+/// Samples a...
 pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     sample_bytes_ex(bytes, desc, state, u, v, desc.format.is_srgb())
 }
 
-/// Samples a concatenated mip
+/// Samples a
 pub fn sample_bytes_ex(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
     sample_bytes_at(bytes, 0u64, desc, state, u, v, texture_srgb)
 }
 
-/// Samples a concatenated mip
+/// Samples a
 priv fn sample_bytes_at(bytes: [u8], origin: u64, desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
     let level = if state.mip_filter { select_level(desc, state.lod) } else { 0u32 }
     let filter = if state.mip_filter { state.min_filter } else { state.mag_filter }
@@ -224,12 +224,12 @@ priv fn level_texel(desc: blood3d.resource.TextureDesc, level: u32, x: u32, y: u
     texel_at(level_offset(desc, level), level_width(desc, level), desc.format.bytes_per_pixel().to_u64(), x, y)
 }
 
-/// Bilinear sample of the...
+/// Bilinear sample of...
 priv fn sample_bilinear(bytes: [u8], format: blood3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     sample_bilinear_ex(bytes, format, base, w, h, bpp, state, u, v, format.is_srgb())
 }
 
-/// Bilinear sample with an
+/// Bilinear sample
 priv fn sample_bilinear_ex(bytes: [u8], format: blood3d.resource.TextureFormat, base: u64, w: u32, h: u32, bpp: u64, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4] {
     // Sample points sit at texel centers: subtract half a texel so `u = 0`
     // lands on the center of the first texel.
@@ -282,12 +282,12 @@ priv fn wrap_texel(x: f32, size: u32, mode: WrapMode) -> u32 {
 }
 
 /// Generates the mip...
-/// for sRGB textures and...
+/// for sRGB textures...
 pub fn generate_mips(mut bytes: [u8], desc: blood3d.resource.TextureDesc) -> u32 {
     generate_mips_ex(mut bytes, desc, desc.format.is_srgb())
 }
 
-/// Generates the mip chain of
+/// Generates the mip
 /// so an sRGB view of an
 /// sRGB codes back and a
 pub fn generate_mips_ex(mut bytes: [u8], desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> u32 {
@@ -378,12 +378,12 @@ pub fn generate_mips_ex(mut bytes: [u8], desc: blood3d.resource.TextureDesc, tex
     filled
 }
 
-/// Little-endian `u16` read.
+/// Little-endian...
 pub fn le16(bytes: [u8], at: u64) -> u16 {
     bytes[at].to_u16() | (bytes[at + 1u64].to_u16() << 8u16)
 }
 
-/// Little-endian `u32` read.
+/// Little-endian...
 pub fn le32(bytes: [u8], at: u64) -> u32 {
     bytes[at].to_u32()
         | (bytes[at + 1u64].to_u32() << 8u32)
@@ -391,17 +391,17 @@ pub fn le32(bytes: [u8], at: u64) -> u32 {
         | (bytes[at + 3u64].to_u32() << 24u32)
 }
 
-/// Little-endian 48-bit...
+/// Little-endian...
 pub fn le48(bytes: [u8], at: u64) -> u64 {
     le32(bytes, at).to_u64() | (le16(bytes, at + 4u64).to_u64() << 32u64)
 }
 
-/// Little-endian `u64` read.
+/// Little-endian...
 pub fn le64(bytes: [u8], at: u64) -> u64 {
     le32(bytes, at).to_u64() | (le32(bytes, at + 4u64).to_u64() << 32u64)
 }
 
-/// Converts an IEEE-754...
+/// Converts an...
 pub fn decode_f16(h: u16) -> f32 {
     let hv = h.to_u32()
     let sign = (hv & 0x8000u32) << 16u32
@@ -427,7 +427,7 @@ pub fn decode_f16(h: u16) -> f32 {
     }
 }
 
-/// Converts a finite `f32` to
+/// Converts a finite
 pub fn encode_f16(v: f32) -> u16 {
     let bits = v.to_bits()
     let sign = (bits >> 16u32) & 0x8000u32
@@ -470,12 +470,12 @@ pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bo
     TextureSampleDesc { desc, texture_srgb, max_aniso: MAX_ANISO_TAPS }
 }
 
-/// Samples a concatenated mip
+/// Samples a
 pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     sample_bytes_ex(bytes, view.desc, state, u, v, view.texture_srgb)
 }
 
-/// Deterministic anisotropic
+/// Deterministic
 /// explicit...
 pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
     let fp = aniso_footprint(du, dv, view.desc, state, view.max_aniso)
@@ -505,7 +505,7 @@ pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState
 /// A regular grid of
 @derive(Copy, Eq, Show)
 pub struct AtlasGrid {
-    /// Number of tile columns.
+/// Number of tile...
     pub columns: u32
     /// Number of tile rows.
     pub rows: u32
@@ -560,7 +560,7 @@ pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer
 }
 
 /// Samples `layer` of a
-/// concatenated in `bytes`.
+/// concatenated in...
 pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
     let start = array_layer_offset(desc, layers, layer)
     let end = start ?? return [0.0f32, 0.0f32, 0.0f32, 0.0f32]
@@ -569,12 +569,12 @@ pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32
     sample_bytes_at(bytes, end, desc, state, u, v, desc.format.is_srgb())
 }
 
-/// Typed error of the pure...
+/// Typed error of the...
 @derive(Copy, Eq, Show)
 pub enum TextureCodecError {
 /// Container or block...
     BadHeader { offset: u64 }
-/// Compressed payload ended
+/// Compressed payload
     Truncated { wanted: u64, available: u64 }
 /// Compression scheme or
     UnsupportedFormat
@@ -589,16 +589,16 @@ pub fn TextureCodecError.describe(e: TextureCodecError) -> str {
     }
 }
 
-/// Compressed block formats
+/// Compressed block
 @derive(Copy, Eq, Show)
 pub enum CompressedFormat {
 /// BC1 / DXT1 RGB (8...
     Bc1
 /// BC3 / DXT5 RGBA (16...
     Bc3
-/// BC5 / RGNM (two 8-byte...
+/// BC5 / RGNM (two...
     Bc5
-/// ETC2 RGB (8 bytes per...
+/// ETC2 RGB (8 bytes...
     Etc2Rgb
 /// ETC2 RGBA8 (8 bytes...
     Etc2Rgba
@@ -606,22 +606,22 @@ pub enum CompressedFormat {
     Astc
 }
 
-/// One decoded KTX2 level...
+/// One decoded KTX2...
 @derive(Eq)
 pub struct DecodedKtx2 {
     /// Width in texels.
     pub width: u32
     /// Height in texels.
     pub height: u32
-/// Compressed format of...
+/// Compressed format...
     pub format: CompressedFormat
-/// True when the Vulkan...
+/// True when the...
     pub srgb: bool
-/// Decoded RGBA8 pixels...
+/// Decoded RGBA8...
     pub pixels: Vec<u8>
 }
 
-/// Number of texel blocks...
+/// Number of texel...
 priv fn block_count(dim: u32) -> u64 {
     (dim.to_u64() + 3u64) / 4u64
 }
@@ -639,7 +639,7 @@ priv fn check_compressed(w: u32, h: u32, bytes_len: u64, block_bytes: u64) -> u6
     wanted
 }
 
-/// Expands an RGB565 code...
+/// Expands an RGB565...
 priv fn rgb565(code: u16, alpha: u8) -> [u8; 4] {
     let r = ((code >> 11u16) & 0x1Fu16).to_u32()
     let g = ((code >> 5u16) & 0x3Fu16).to_u32()
@@ -664,12 +664,12 @@ priv fn interp8(a0: u8, a1: u8, idx: u32, alpha_special: bool) -> u8 {
 }
 
 /// Decodes BC1,
-/// `TextureCodecError.Unsu
+/// `TextureCodecError.
 pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
     decode_bc_at(bytes, 0u64, bytes.len(), width, height, format)?
 }
 
-/// Decodes BC blocks from...
+/// Decodes BC blocks...
 priv fn decode_bc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
     let block_bytes = match format {
         .Bc1 => 8u64
@@ -776,7 +776,7 @@ pub const EAC_MOD: [i32; 128] = [
     -4, -6, -8, -9, 3, 5, 7, 8, -3, -5, -7, -9, 2, 4, 6, 8
 ]
 
-/// Extracts `count` bits...
+/// Extracts `count`...
 priv fn bits64(blk: u64, shift: u64, count: u64) -> u32 {
     ((blk >> shift) & ((1u64 << count) - 1u64)).to_u32()
 }
@@ -792,10 +792,10 @@ priv fn ext4(v: u32) -> i32 { ((v << 4u32) | v).to_i32() }
 /// Expands a 5-bit ETC
 priv fn ext5(v: u32) -> i32 { ((v << 3u32) | (v >> 2u32)).to_i32() }
 
-/// Expands a 6-bit ETC2...
+/// Expands a 6-bit...
 priv fn ext6(v: u32) -> i32 { ((v << 2u32) | (v >> 4u32)).to_i32() }
 
-/// Expands a 7-bit ETC2...
+/// Expands a 7-bit...
 priv fn ext7(v: u32) -> i32 { ((v << 1u32) | (v >> 6u32)).to_i32() }
 
 /// Writes the 16 RGB
@@ -1009,7 +1009,7 @@ priv fn decode_etc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, f
     out
 }
 
-/// Decodes level 0 of a KTX2
+/// Decodes level 0 of
 /// into RGBA8.
 /// Zstd and Zlib fail...
 pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError } {
@@ -1044,7 +1044,7 @@ pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError } {
     DecodedKtx2 { width, height, format, srgb, pixels: move pixels }
 }
 
-/// Maps a Vulkan `vkFormat`
+/// Maps a Vulkan
 /// its sRGB flag.
 pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError } {
     match vk {

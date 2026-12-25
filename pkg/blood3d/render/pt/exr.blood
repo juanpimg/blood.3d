@@ -1,0 +1,79 @@
+namespace blood3d.render.pt
+
+// ---------------------------------------------------------------------------
+// L7 output bridge: linear HDR progress -> OpenEXR 16F (C8) and ACES/sRGB
+// PNG-ready RGBA8 via the L1 color pipeline. No `std.sys`: pure byte encoders
+// whose file I/O belongs to the host/L12 layer.
+// ---------------------------------------------------------------------------
+
+/// Resolves `PtProgress` running means into a linear HDR `HdrBuffer`.
+pub fn pt_frame_to_hdr(p: PtProgress) -> blood3d.render.post.HdrBuffer {
+    let out = blood3d.render.post.HdrBuffer.new(p.width, p.height)
+    let n = p.width.to_u64() * p.height.to_u64()
+    let i = 0u64
+    while i < n {
+        let c = p.samples[i]
+        let k = if c > 0u32 { 1.0f32 / c.to_f32() } else { 0.0f32 }
+        let at = i * 4u64
+        out.data[at] = p.sum[at] * k
+        out.data[at + 1u64] = p.sum[at + 1u64] * k
+        out.data[at + 2u64] = p.sum[at + 2u64] * k
+        out.data[at + 3u64] = p.sum[at + 3u64] * k
+        i += 1u64
+    }
+    out
+}
+
+/// Copies the denoised `HdrBuffer` of `scratch` into an owned `HdrBuffer`.
+pub fn pt_hdr_from_denoise(scratch: PtDenoiseScratch) -> blood3d.render.post.HdrBuffer {
+    let out = blood3d.render.post.HdrBuffer.new(scratch.output.width, scratch.output.height)
+    let i = 0u64
+    while i < scratch.output.data.len() {
+        out.data[i] = scratch.output.data[i]
+        i += 1u64
+    }
+    out
+}
+
+/// Encodes a linear HDR buffer as uncompressed scanline OpenEXR v2 (RGBA16F),
+/// reusing `blood3d.render.post.encode_exr_bytes`.
+pub fn pt_exr_from_hdr(hdr: blood3d.render.post.HdrBuffer,
+                       target: blood3d.render.FrameTarget) -> Vec<u8> {
+    blood3d.render.post.encode_exr_bytes(hdr, target)
+}
+
+/// Encodes `PtProgress` directly as an OpenEXR v2 RGBA16F byte stream.
+pub fn pt_frame_to_exr(p: PtProgress) -> Vec<u8> {
+    let target = blood3d.render.FrameTarget.new(p.width, p.height, .Rgba16Float)
+    pt_exr_from_hdr(pt_frame_to_hdr(p), target)
+}
+
+/// Applies `pipeline` (exposure, white balance, ACES/AgX, sRGB, Bayer dither)
+/// to `hdr` and encodes packed sRGB RGBA8 bytes.
+pub fn pt_rgba8_from_hdr(hdr: blood3d.render.post.HdrBuffer,
+                         pipeline: blood3d.render.ColorPipeline) -> Vec<u8> {
+    let mapped = blood3d.render.post.HdrBuffer.new(hdr.width, hdr.height)
+    blood3d.render.post.apply_color_pipeline(hdr, mut mapped, pipeline)
+    let n = hdr.width.to_u64() * hdr.height.to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n * 4u64)
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        let px = blood3d.render.cpu.encode_rgba8([
+            mapped.data[at], mapped.data[at + 1u64],
+            mapped.data[at + 2u64], mapped.data[at + 3u64],
+        ])
+        out.push(px[0u64])
+        out.push(px[1u64])
+        out.push(px[2u64])
+        out.push(px[3u64])
+        i += 1u64
+    }
+    out
+}
+
+/// Applies the C1 color pipeline to `PtProgress` and returns RGBA8 bytes.
+pub fn pt_frame_to_rgba8(p: PtProgress,
+                         pipeline: blood3d.render.ColorPipeline) -> Vec<u8> {
+    pt_rgba8_from_hdr(pt_frame_to_hdr(p), pipeline)
+}

@@ -6,11 +6,11 @@ pub const MAX_LIGHTS_L3: u64 = blood3d.render.MAX_LIGHTS_V2
 /// One light's...
 @derive(Copy, Eq)
 pub struct LightV2Sample {
-/// Unit vector from the...
+/// Unit vector from...
     pub direction: [f32; 3]
 /// Incident linear HDR...
     pub radiance: [f32; 3]
-/// Incident irradiance:...
+/// Incident...
     pub irradiance: [f32; 3]
 }
 
@@ -18,16 +18,16 @@ pub struct LightV2Sample {
 pub struct LightAccumulator {
 /// Valid samples in...
     pub count: u64
-/// Per-light samples in...
+/// Per-light samples...
     pub contributions: [LightV2Sample; 16]
 }
 
 /// Screen/viewport...
 @derive(Copy, Eq)
 pub struct ViewportDesc {
-    /// Viewport width in pixels.
+/// Viewport width in...
     pub width: u32
-    /// Viewport height in pixels.
+/// Viewport height in...
     pub height: u32
     /// Tile edge in pixels.
     pub tile_size: u32
@@ -54,12 +54,12 @@ pub fn LightAccumulator.new() -> LightAccumulator {
     }
 }
 
-/// Resets `acc` in place...
+/// Resets `acc` in...
 pub fn LightAccumulator.reset(mut acc: LightAccumulator) {
     acc.count = 0u64
 }
 
-/// Number of tiles along...
+/// Number of tiles...
 pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2] {
     if viewport.width == 0u32 || viewport.height == 0u32 || viewport.tile_size == 0u32 {
         return [0u32; 2]
@@ -104,7 +104,7 @@ pub fn point_attenuation_l3(distance: f32, range: f32) -> f32 {
     inv_sq * t * t
 }
 
-/// Smoothstep spot-cone...
+/// Smoothstep...
 pub fn spot_cone_l3(cos_theta: f32, inner_angle: f32, outer_angle: f32) -> f32 {
     if !std.f32.is_finite(cos_theta) { return 0.0f32 }
     let ci = mathdet.cos(inner_angle)
@@ -197,7 +197,7 @@ pub fn accumulator_total(acc: LightAccumulator) -> [f32; 3] {
     out
 }
 
-/// True when a light can...
+/// True when a light...
 pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool {
     match light.kind {
         blood3d.render.LightKindV2.Directional => true,
@@ -222,7 +222,7 @@ pub fn light_touches_aabb(light: blood3d.render.LightV2, aabb: TileAabb) -> bool
     }
 }
 
-/// Deterministic per-tile...
+/// Deterministic...
 pub fn cull_lights_tile(lights: [blood3d.render.LightV2], viewport: ViewportDesc,
                         tile_x: u32, tile_y: u32, aabb: TileAabb,
                         mut out: [u32; 16]) -> u64 {

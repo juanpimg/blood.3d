@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1270 tests) | **6.58 s** en caliente (208/1270 ejecutados, 1062 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1330 tests) | **6.01 s** en caliente (214/1330 ejecutados, 1116 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -292,6 +292,7 @@ Lote 1 de optimización; techos y estados de los 42 presupuestos de entonces sin
 | Pase de sombra PCF 3×3 (64×64, mapa 32×32) | — | 115 µs | 0 allocs/copies |
 | Presupuestos `B-*` | 42 | 45 (31+11+3 provisionales) | `B-ALLOC-LIST`, `B-ALLOC-DECODE`, `B-GLUE-LOADER` |
 | Tests y pub items (Tren 0+1) | 998 / 2181 | 1270 / 2802 | L0–L5 + L9–L11 + L13a |
+| Tests y pub items (Tren 2) | 1270 / 2802 | 1330 / 3082 | L6 raster CPU, L7 path tracer, L8a/b GPU |
 
 Bit-exactitud: goldens PNG en `--dev`, `--release` y `--release --guard`, `canonical`,
 BLAKE3 de builders `Geometry` y oráculos bit a bit de `compute_normals`, `shade_surface`,
@@ -461,3 +462,10 @@ Tests nativos (`pkg/blood3d/host.web.wgpu`, 3): coherencia ABI ↔ host JS
 `Math.random`), `parse_device_info` (cabecera, strings, truncado, UTF-8
 inválido, sin adaptador) y helpers de tape. `examples/web-wgpu` se compila como
 probe adicional en `tools/ci.sh wasm`.
+
+### Acta de contexto (L1-L6)
+
+El paquete `blood3d.render.cpu` pasa de 64 KiB a ~71 KiB en `docs/llms-full/`
+al integrar G-buffer, PBR v2, CSM/PCSS/VSM, IBL y tiling; se eleva el techo de
+contexto de ese único fichero a 80 KiB (generador) / 81920 B (`check-context.sh`)
+con esta acta. Todos los demas ficheros generados mantienen 64 KiB.

@@ -1,0 +1,234 @@
+namespace blood3d.render.gpu
+
+// L8a · Backend-agnostic PBR descriptors shared by the WebGL2/WebGPU producers
+// and the GLSL/WGSL shaders. Pure data and deterministic packing: no GPU calls,
+// no allocation in the hot path, no change to any existing `render.gpu` API.
+
+/// Maximum lights packed in the std140 `LightBlock` UBO.
+pub const PBR2_MAX_LIGHTS: u32 = 16u32
+/// Maximum cascaded shadow cascades.
+pub const PBR2_MAX_CASCADES: u32 = 4u32
+/// Maximum skinning matrices.
+pub const PBR2_MAX_BONES: u32 = 64u32
+/// Maximum morph targets.
+pub const PBR2_MAX_MORPHS: u32 = 8u32
+/// Bytes per light in the std140 UBO (four vec4).
+pub const PBR2_LIGHT_BYTES: u32 = 64u32
+/// Total size of `LightBlock` in bytes (16 lights + one vec4 of globals).
+pub const PBR2_LIGHT_UBO_BYTES: u32 = 1040u32
+/// Floats in a packed PBR draw descriptor.
+pub const PBR2_DRAW_FLOATS: u32 = 32u32
+/// Bytes in a packed PBR draw descriptor.
+pub const PBR2_DRAW_BYTES: u32 = 128u32
+/// Bit of `base_map` in `map_mask`.
+pub const PBR2_MAP_BASE: u32 = 1u32
+/// Bit of `normal_map` in `map_mask`.
+pub const PBR2_MAP_NORMAL: u32 = 2u32
+/// Bit of `orm_map` in `map_mask`.
+pub const PBR2_MAP_ORM: u32 = 4u32
+/// Bit of `emissive_map` in `map_mask`.
+pub const PBR2_MAP_EMISSIVE: u32 = 8u32
+/// Bit of `ao_map` in `map_mask`.
+pub const PBR2_MAP_AO: u32 = 16u32
+/// Bit of `alpha_map` in `map_mask`.
+pub const PBR2_MAP_ALPHA: u32 = 32u32
+/// `pbr_flags` bit enabling the per-instance matrix stream.
+pub const PBR2_FLAG_INSTANCING: u32 = 1u32
+/// `pbr_flags` bit enabling 4-influence linear blend skinning.
+pub const PBR2_FLAG_SKINNING: u32 = 2u32
+/// `pbr_flags` bit enabling morph-target deltas.
+pub const PBR2_FLAG_MORPHS: u32 = 4u32
+
+/// The four light types accepted by the PBR `LightBlock`.
+@derive(Copy, Eq, Show)
+pub enum Pbr2LightKind {
+    /// Directional light; `direction` is the direction *towards* the light.
+    Dir
+    /// Point light with inverse-square-like range attenuation.
+    Point
+    /// Spot light with inner/outer cosine cone.
+    Spot
+    /// Hemisphere ambient light.
+    Hemisphere
+}
+
+/// Tone-mapping operator applied at the end of the HDR pipeline.
+@derive(Copy, Eq, Show)
+pub enum Pbr2Tonemap {
+    /// Linear clamp only.
+    Linear
+    /// ACES filmic.
+    Aces
+    /// AgX filmic.
+    Agx
+}
+
+/// Shadow filter used by the cascaded shadow pass.
+@derive(Copy, Eq, Show)
+pub enum Pbr2ShadowFilter {
+    /// Fixed-radius percentage-closer filtering.
+    Pcf
+    /// Percentage-closer soft shadows (blocker search).
+    Pcss
+}
+
+/// Numeric code of `k`, matching `light_pos_type[i].w` in GLSL.
+pub fn Pbr2LightKind.code(k: Pbr2LightKind) -> u32 {
+    match k {
+        .Dir => 0u32,
+        .Point => 1u32,
+        .Spot => 2u32,
+        .Hemisphere => 3u32,
+    }
+}
+
+/// Numeric code of `t`, matching `globals.z` in GLSL.
+pub fn Pbr2Tonemap.code(t: Pbr2Tonemap) -> u32 {
+    match t {
+        .Linear => 0u32,
+        .Aces => 1u32,
+        .Agx => 2u32,
+    }
+}
+
+/// Numeric code of `f`, matching `globals.w` in GLSL.
+pub fn Pbr2ShadowFilter.code(f: Pbr2ShadowFilter) -> u32 {
+    match f {
+        .Pcf => 0u32,
+        .Pcss => 1u32,
+    }
+}
+
+/// One light in std140 layout: four `vec4`, 64 bytes.
+@derive(Copy, Eq, Show)
+pub struct Pbr2Light {
+    /// xyz direction (or position for hemisphere), w attenuation range.
+    pub dir_range: [f32; 4]
+    /// xyz position, w `Pbr2LightKind.code()`.
+    pub pos_type: [f32; 4]
+    /// rgb linear radiance, w cosine of the outer cone.
+    pub color_cone: [f32; 4]
+    /// x intensity, y cosine of the inner cone, z cascade index (-1 = none), w unused.
+    pub extra: [f32; 4]
+}
+
+/// Creates a directional light pointing along `dir` with linear `color`.
+pub fn Pbr2Light.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> Pbr2Light {
+    Pbr2Light {
+        dir_range: [dir[0u64], dir[1u64], dir[2u64], 0.0f32],
+        pos_type: [0.0f32, 0.0f32, 0.0f32, 0.0f32],
+        color_cone: [color[0u64], color[1u64], color[2u64], -1.0f32],
+        extra: [intensity, 1.0f32, -1.0f32, 0.0f32],
+    }
+}
+
+/// Flattens a light to 16 consecutive `f32`, ready for `bufferSubData`.
+pub fn Pbr2Light.floats(l: Pbr2Light) -> [f32; 16] {
+    [
+        l.dir_range[0u64], l.dir_range[1u64], l.dir_range[2u64], l.dir_range[3u64],
+        l.pos_type[0u64], l.pos_type[1u64], l.pos_type[2u64], l.pos_type[3u64],
+        l.color_cone[0u64], l.color_cone[1u64], l.color_cone[2u64], l.color_cone[3u64],
+        l.extra[0u64], l.extra[1u64], l.extra[2u64], l.extra[3u64],
+    ]
+}
+
+/// The tail of `LightBlock`: light count, exposure, tonemap, shadow mode.
+@derive(Copy, Eq, Show)
+pub struct Pbr2Globals {
+    /// Active light count in `[0, 16]`.
+    pub light_count: u32
+    /// Linear exposure multiplier.
+    pub exposure: f32
+    /// `Pbr2Tonemap.code()`.
+    pub tonemap: u32
+    /// `Pbr2ShadowFilter.code()`.
+    pub shadow_filter: u32
+}
+
+/// Packs `globals` as one std140 `vec4`.
+pub fn Pbr2Globals.floats(g: Pbr2Globals) -> [f32; 4] {
+    [g.light_count.to_f32(), g.exposure, g.tonemap.to_f32(), g.shadow_filter.to_f32()]
+}
+
+/// PBR material parameters for one draw, mirror of the GLSL uniforms.
+@derive(Copy, Eq, Show)
+pub struct Pbr2Material {
+    /// Linear base colour and alpha.
+    pub base_factor: [f32; 4]
+    /// HDR emissive colour and strength.
+    pub emissive: [f32; 4]
+    /// `metallic`, `roughness`, `ao`, `normal_scale`.
+    pub params: [f32; 4]
+    /// UV `scale.xy` and `offset.xy`.
+    pub uv: [f32; 4]
+    /// Six logical texture handles (0 = absent) in base/normal/orm/emissive/ao/alpha order.
+    pub maps: [u32; 6]
+}
+
+/// Bit mask of the maps actually present in `m`.
+pub fn Pbr2Material.map_mask(m: Pbr2Material) -> u32 {
+    (if m.maps[0u64] != 0u32 { PBR2_MAP_BASE } else { 0u32 })
+        | (if m.maps[1u64] != 0u32 { PBR2_MAP_NORMAL } else { 0u32 })
+        | (if m.maps[2u64] != 0u32 { PBR2_MAP_ORM } else { 0u32 })
+        | (if m.maps[3u64] != 0u32 { PBR2_MAP_EMISSIVE } else { 0u32 })
+        | (if m.maps[4u64] != 0u32 { PBR2_MAP_AO } else { 0u32 })
+        | (if m.maps[5u64] != 0u32 { PBR2_MAP_ALPHA } else { 0u32 })
+}
+
+/// CSM and shadow filter parameters for a draw.
+@derive(Copy, Eq, Show)
+pub struct Pbr2Shadow {
+    /// Depth bias in shadow-map units.
+    pub bias: f32
+    /// Normal-offset slope scale.
+    pub normal_offset: f32
+    /// PCF radius in shadow texels.
+    pub pcf_radius: f32
+    /// Blend factor between neighbouring cascades.
+    pub cascade_blend: f32
+    /// View-space cascade split distances.
+    pub splits: [f32; 4]
+}
+
+/// The 32-float (128-byte) per-draw descriptor consumed by `gl_draw_pbr`.
+@derive(Copy, Eq, Show)
+pub struct Pbr2DrawDesc {
+    /// Material factors and UV transform.
+    pub material: Pbr2Material
+    /// Shadow parameters and cascade splits.
+    pub shadow: Pbr2Shadow
+    /// World-space camera position.
+    pub camera_pos: [f32; 3]
+    /// IBL intensity multiplier.
+    pub ibl_intensity: f32
+    /// Bitwise OR of `PBR2_FLAG_*`.
+    pub flags: u32
+    /// Width of the morph delta texture in texels.
+    pub morph_tex_width: u32
+}
+
+/// Packs `d` into 32 `f32` matching the GLSL uniform layout exactly.
+pub fn Pbr2DrawDesc.floats(d: Pbr2DrawDesc) -> [f32; 32] {
+    let m = d.material
+    let s = d.shadow
+    let mask = Pbr2Material.map_mask(m).to_f32()
+    [
+        m.base_factor[0u64], m.base_factor[1u64], m.base_factor[2u64], m.base_factor[3u64],
+        m.emissive[0u64], m.emissive[1u64], m.emissive[2u64], m.emissive[3u64],
+        m.params[0u64], m.params[1u64], m.params[2u64], m.params[3u64],
+        m.uv[0u64], m.uv[1u64], m.uv[2u64], m.uv[3u64],
+        s.bias, s.normal_offset, s.pcf_radius, s.cascade_blend,
+        s.splits[0u64], s.splits[1u64], s.splits[2u64], s.splits[3u64],
+        d.camera_pos[0u64], d.camera_pos[1u64], d.camera_pos[2u64], d.ibl_intensity,
+        d.flags.to_f32(), mask, d.morph_tex_width.to_f32(), 0.0f32,
+    ]
+}
+
+/// Nine SH9 coefficients (27 `f32`) for diffuse irradiance.
+pub const PBR2_SH_FLOATS: u32 = 27u32
+
+/// Creates the zeroed 27-float SH9 coefficient vector.
+pub fn Pbr2Sh9.zero() -> [f32; 27] {
+    let out = [0.0f32; 27]
+    out
+}

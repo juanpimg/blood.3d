@@ -12,7 +12,7 @@ priv fn extent_ok(width: u32, height: u32) -> bool {
     width <= blood3d.render.MAX_TARGET_DIM && height <= blood3d.render.MAX_TARGET_DIM
 }
 
-/// Tightly packed RGBA8...
+/// Tightly packed...
 pub struct ColorBuffer {
     priv width: u32,
     priv height: u32,
@@ -47,7 +47,7 @@ pub fn ColorBuffer.width(c: ColorBuffer) -> u32 { c.width }
 /// Height in pixels.
 pub fn ColorBuffer.height(c: ColorBuffer) -> u32 { c.height }
 
-/// Bytes of the pixel plane,
+/// Bytes of the pixel...
 pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
 
 /// The pixels,
@@ -56,7 +56,7 @@ pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 /// Mutable view of the...
 pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
-/// Fills the whole plane...
+/// Fills the whole...
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {
     let px = encode_rgba8(rgba)
     let n = c.pixels.len()
@@ -95,7 +95,7 @@ pub fn DepthBuffer.width(d: DepthBuffer) -> u32 { d.width }
 /// Height in pixels.
 pub fn DepthBuffer.height(d: DepthBuffer) -> u32 { d.height }
 
-/// Bytes of the depth plane,
+/// Bytes of the depth...
 pub fn DepthBuffer.bytes(d: DepthBuffer) -> u64 {
     d.values.len() * DEPTH_BYTES
 }
@@ -106,7 +106,7 @@ pub fn DepthBuffer.values(d: DepthBuffer) -> [f32] { d.values.view_of() }
 /// Mutable view of the...
 pub fn DepthBuffer.values_mut(mut d: DepthBuffer) -> [f32] { d.values.view_of_mut() }
 
-/// Fills the whole plane...
+/// Fills the whole...
 pub fn DepthBuffer.clear(mut d: DepthBuffer, value: f32)
     requires value >= 0.0f32 && value <= 1.0f32 {
     std.slice.fill(mut d.values.view_of_mut(), value)
@@ -146,7 +146,7 @@ pub fn Framebuffer.pixel_bytes(f: Framebuffer) -> u64 {
     f.color.bytes() + f.depth.bytes()
 }
 
-/// `std.mem.size_of<Frameb...
+/// `std.mem.size_of<Fr...
 pub fn Framebuffer.overhead_bytes() -> u64 { std.mem.size_of<Framebuffer>() }
 
 /// The color plane,
@@ -168,7 +168,7 @@ pub fn Framebuffer.clear(mut f: Framebuffer, rgba: [f32; 4], depth: f32)
     f.depth.clear(depth)
 }
 
-/// Copies a validated rect,
+/// Copies a validated...
 pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mut dst: [u8]) -> u64 {
     let row_bytes = rect.width.to_u64() * RGBA_BYTES
     let src = f.color.pixels.view_of()
@@ -181,7 +181,7 @@ pub fn Framebuffer.read_pixels(f: Framebuffer, rect: blood3d.render.ReadRect, mu
     at
 }
 
-/// Linear HDR framebuffer...
+/// Linear HDR...
 pub struct HdrFramebuffer {
     priv width: u32,
     priv height: u32,
@@ -224,13 +224,13 @@ pub fn HdrFramebuffer.height(f: HdrFramebuffer) -> u32 { f.height }
 /// Primary color...
 pub fn HdrFramebuffer.format(f: HdrFramebuffer) -> blood3d.render.TargetFormat { f.format }
 
-/// Row-major linear RGBA...
+/// Row-major linear...
 pub fn HdrFramebuffer.color_data(f: HdrFramebuffer) -> [f32] { f.color.view_of() }
 
 /// Mutable view of the...
 pub fn HdrFramebuffer.color_data_mut(mut f: HdrFramebuffer) -> [f32] { f.color.view_of_mut() }
 
-/// Linear ZO depth values,
+/// Linear ZO depth...
 pub fn HdrFramebuffer.depth_data(f: HdrFramebuffer) -> [f32] { f.depth.view_of() }
 
 /// Mutable view of the...
@@ -242,7 +242,7 @@ pub fn HdrFramebuffer.velocity_data(f: HdrFramebuffer) -> [f32] { f.velocity.vie
 /// Mutable view of the...
 pub fn HdrFramebuffer.velocity_data_mut(mut f: HdrFramebuffer) -> [f32] { f.velocity.view_of_mut() }
 
-/// Clears the color plane...
+/// Clears the color...
 pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
     requires depth >= 0.0f32 && depth <= 1.0f32 {
     let i = 0u64
@@ -253,7 +253,7 @@ pub fn HdrFramebuffer.clear(mut f: HdrFramebuffer, rgba: [f32; 4], depth: f32)
     if f.depth.len() > 0u64 { std.slice.fill(mut f.depth.view_of_mut(), depth) }
 }
 
-/// Writes linear RGBA `c`...
+/// Writes linear RGBA...
 pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4]) {
     if x >= f.width || y >= f.height { return }
     let at = (y.to_u64() * f.width.to_u64() + x.to_u64()) * 4u64
@@ -263,7 +263,7 @@ pub fn HdrFramebuffer.set(mut f: HdrFramebuffer, x: u32, y: u32, c: [f32; 4]) {
     f.color[at + 3u64] = c[3u64]
 }
 
-/// Reads linear RGBA at `(x,
+/// Reads linear RGBA...
 pub fn HdrFramebuffer.get_clamped(f: HdrFramebuffer, x: i32, y: i32) -> [f32; 4] {
     if f.width == 0u32 || f.height == 0u32 { return [0.0f32, 0.0f32, 0.0f32, 1.0f32] }
     let cx = if x < 0i32 { 0u32 } else if x >= f.width.to_i32() { f.width - 1u32 } else { x.to_u32() }

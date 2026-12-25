@@ -11,7 +11,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `bindings.draco` | [`docs/llms-full/bindings.draco.md`](llms-full/bindings.draco.md) | 3 | 1404 |
 | `blood3d.animation` | [`docs/llms-full/blood3d.animation.md`](llms-full/blood3d.animation.md) | 139 | 34111 |
 | `blood3d.assets` | [`docs/llms-full/blood3d.assets.md`](llms-full/blood3d.assets.md) | 57 | 9839 |
-| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 26 | 7969 |
+| `blood3d.bench` | [`docs/llms-full/blood3d.bench.md`](llms-full/blood3d.bench.md) | 30 | 8479 |
 | `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 63 | 12945 |
 | `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 125 | 21322 |
 | `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 50 | 11942 |
@@ -20,8 +20,8 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.host.web` | [`docs/llms-full/blood3d.host.web.md`](llms-full/blood3d.host.web.md) | 0 | 712 |
 | `blood3d.host.web.audio` | [`docs/llms-full/blood3d.host.web.audio.md`](llms-full/blood3d.host.web.audio.md) | 5 | 1630 |
 | `blood3d.host.web.dom` | [`docs/llms-full/blood3d.host.web.dom.md`](llms-full/blood3d.host.web.dom.md) | 16 | 3957 |
-| `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 32 | 10021 |
-| `blood3d.host.web.wgpu` | [`docs/llms-full/blood3d.host.web.wgpu.md`](llms-full/blood3d.host.web.wgpu.md) | 20 | 4539 |
+| `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 77 | 14971 |
+| `blood3d.host.web.wgpu` | [`docs/llms-full/blood3d.host.web.wgpu.md`](llms-full/blood3d.host.web.wgpu.md) | 66 | 11354 |
 | `blood3d.host.web.xr` | [`docs/llms-full/blood3d.host.web.xr.md`](llms-full/blood3d.host.web.xr.md) | 13 | 3370 |
 | `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 33 | 8536 |
 | `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 134 | 38504 |
@@ -31,9 +31,10 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.physics` | [`docs/llms-full/blood3d.physics.md`](llms-full/blood3d.physics.md) | 6 | 1968 |
 | `blood3d.pick` | [`docs/llms-full/blood3d.pick.md`](llms-full/blood3d.pick.md) | 24 | 8767 |
 | `blood3d.render` | [`docs/llms-full/blood3d.render.md`](llms-full/blood3d.render.md) | 173 | 37233 |
-| `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 445 | 61658 |
-| `blood3d.render.gpu` | [`docs/llms-full/blood3d.render.gpu.md`](llms-full/blood3d.render.gpu.md) | 110 | 26897 |
+| `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 516 | 71072 |
+| `blood3d.render.gpu` | [`docs/llms-full/blood3d.render.gpu.md`](llms-full/blood3d.render.gpu.md) | 145 | 32036 |
 | `blood3d.render.post` | [`docs/llms-full/blood3d.render.post.md`](llms-full/blood3d.render.post.md) | 103 | 27561 |
+| `blood3d.render.pt` | [`docs/llms-full/blood3d.render.pt.md`](llms-full/blood3d.render.pt.md) | 79 | 20367 |
 | `blood3d.resource` | [`docs/llms-full/blood3d.resource.md`](llms-full/blood3d.resource.md) | 107 | 19672 |
 | `blood3d.scene` | [`docs/llms-full/blood3d.scene.md`](llms-full/blood3d.scene.md) | 384 | 56453 |
 | `blood3d.shader` | [`docs/llms-full/blood3d.shader.md`](llms-full/blood3d.shader.md) | 51 | 13141 |

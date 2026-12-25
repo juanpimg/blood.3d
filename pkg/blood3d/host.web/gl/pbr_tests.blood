@@ -1,0 +1,185 @@
+namespace blood3d.host.web.gl
+
+/// The GLSL ES 3.00 descriptors and `GlPbrLayout` agree on attribute locations,
+/// byte offsets/strides, the std140 light UBO, texture units and bind points.
+test "pbr: GLSL descriptors match GlPbrLayout" {
+    let l = GlPbrLayout.new()
+    assert l.fits_webgl2()
+    assert l.vertex_stride == 48u32
+    assert l.instance_stride == 64u32
+    assert l.skin_stride == 24u32
+    assert l.ubo_bytes == 1040u32
+    assert l.max_lights == 16u32
+    assert l.max_cascades == 4u32
+    assert l.max_bones == 64u32
+    assert l.max_morphs == 8u32
+    assert l.shadow_unit(0u32) == 6u32
+    assert l.shadow_unit(3u32) == 9u32
+    assert l.ibl_unit == 10u32
+    assert l.brdf_unit == 11u32
+    assert l.morph_unit == 12u32
+    assert l.ubo_binding == 0u32
+    assert PBR_REQUIRED_EXT == "EXT_color_buffer_float"
+    assert PBR_ATTRIB_POSITION == 0u32
+    assert PBR_ATTRIB_NORMAL == 1u32
+    assert PBR_ATTRIB_M_COL0 == 2u32
+    assert PBR_ATTRIB_M_COL3 == 5u32
+    assert PBR_ATTRIB_TANGENT == 6u32
+    assert PBR_ATTRIB_UV == 7u32
+    assert PBR_ATTRIB_JOINTS == 9u32
+    assert PBR_ATTRIB_WEIGHTS == 10u32
+    assert PBR_OFF_NORMAL == 12u32
+    assert PBR_OFF_UV == 24u32
+    assert PBR_OFF_TANGENT == 32u32
+    assert PBR_OFF_JOINTS == 0u32
+    assert PBR_OFF_WEIGHTS == 8u32
+    assert PBR_LIGHT_STRIDE * PBR_MAX_LIGHTS + 16u32 == PBR_UBO_BYTES
+    assert PBR_UNIT_BASE_MAP == 0u32
+    assert PBR_UNIT_ALPHA_MAP == 5u32
+    assert PBR_UNIT_SHADOW0 + PBR_MAX_CASCADES == PBR_UNIT_IBL_CUBE
+    assert PBR_UNIT_IBL_CUBE + 1u32 == PBR_UNIT_BRDF_LUT
+    assert PBR_UNIT_BRDF_LUT + 1u32 == PBR_UNIT_MORPH_TEX
+
+    let vs = GLSL_PBR_VS
+    assert vs.starts_with("#version 300 es")
+    assert vs.contains("layout(location = 0) in vec3 position;")
+    assert vs.contains("layout(location = 1) in vec3 normal;")
+    assert vs.contains("layout(location = 7) in vec2 uv;")
+    assert vs.contains("layout(location = 6) in vec4 tangent;")
+    assert vs.contains("layout(location = 9) in uvec4 joints;")
+    assert vs.contains("layout(location = 10) in vec4 weights;")
+    assert vs.contains("layout(location = 2) in vec4 m_col0;")
+    assert vs.contains("layout(location = 5) in vec4 m_col3;")
+    assert vs.contains("uniform mat4 light_view_proj[4];")
+    assert vs.contains("uniform mat4 bones[64];")
+    assert vs.contains("uniform float morph_weights[8];")
+    assert vs.contains("texelFetch(morph_tex, tc, 0)")
+    assert vs.contains("(pbr_flags & 1) != 0")
+    assert vs.contains("(pbr_flags & 2) != 0")
+    assert vs.contains("(pbr_flags & 4) != 0")
+    assert vs.contains("gl_Position = view_proj * world;")
+
+    let fs = GLSL_PBR_FS
+    assert fs.starts_with("#version 300 es")
+    assert fs.contains("layout(std140) uniform LightBlock")
+    assert fs.contains("vec4 light_dir_range[16];")
+    assert fs.contains("vec4 light_pos_type[16];")
+    assert fs.contains("vec4 light_color_cone[16];")
+    assert fs.contains("vec4 light_extra[16];")
+    assert fs.contains("uniform sampler2D base_map;")
+    assert fs.contains("uniform sampler2D normal_map;")
+    assert fs.contains("uniform sampler2D orm_map;")
+    assert fs.contains("uniform sampler2D emissive_map;")
+    assert fs.contains("uniform sampler2D ao_map;")
+    assert fs.contains("uniform sampler2D alpha_map;")
+    assert fs.contains("uniform sampler2D shadow_maps[4];")
+    assert fs.contains("uniform samplerCube ibl_cube;")
+    assert fs.contains("uniform sampler2D brdf_lut;")
+    assert fs.contains("uniform vec3 sh_coeffs[9];")
+    assert fs.contains("textureLod(ibl_cube, r, rough * 7.0)")
+    assert fs.contains("sh9_irradiance(n)")
+    assert fs.contains("ndf_ggx(")
+    assert fs.contains("geom_smith(")
+    assert fs.contains("fresnel(")
+    assert fs.contains("pcf_tap(")
+    assert fs.contains("pcss_tap(")
+    assert fs.contains("cascade_shadow(")
+    assert fs.contains("aces(")
+    assert fs.contains("agx(")
+    assert fs.contains("out vec4 out_color;")
+    assert GLSL_SHADOW_FS.starts_with("#version 300 es")
+    assert GLSL_POST_VS.starts_with("#version 300 es")
+    assert GLSL_POST_FS.starts_with("#version 300 es")
+    assert GLSL_POST_FS.contains("srgb(")
+    assert GLSL_POST_FS.contains("post_fxaa")
+}
+
+/// The JS host mirrors the GLSL descriptors, requires `EXT_color_buffer_float`,
+/// validates shader compile/link logs into `gl_last_error` and keeps the legacy
+/// ABI, shader-literal count and `B-JS-GLUE` budget untouched.
+test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
+    provide { std.sys.Host } {
+        let abi = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/gl.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        let bench = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        let glTests = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/gl_host_tests.blood") ?? return
+        let litTests = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/lit_tests.blood") ?? return
+        let both = "${js}\n${bench}"
+        // Frozen contracts: 31 ABI imports, 5 GLSL literals, JS glue <= 20480 B.
+        assert abi.split("= \"gl_").len() == 32u64
+        assert js.split("#version 300 es").len() == 6u64
+        assert js.len() <= 20480u64
+        assert glTests.contains("assert js.split(\"#version 300 es\").len() == 6u64")
+        assert glTests.contains("assert js.len() <= 20480u64")
+        assert litTests.contains("assert host.contains(\"gl.vertexAttribPointer(7, 2, gl.FLOAT, false, stride, 24)\")")
+        // Installed hooks.
+        assert js.contains("import { installPbr } from './gl-host-bench.js'")
+        assert js.contains("return installPbr(HOST)")
+        assert bench.contains("export function installPbr(host)")
+        assert both.contains("gl_create_hdr_target")
+        assert both.contains("gl_begin_hdr_frame")
+        assert both.contains("gl_end_hdr_frame")
+        assert both.contains("gl_bind_env")
+        assert both.contains("gl_bind_shadow")
+        assert both.contains("gl_bind_csm_cascade")
+        assert both.contains("gl_bind_lights")
+        assert both.contains("gl_bind_pbr_vao")
+        assert both.contains("gl_draw_pbr")
+        assert both.contains("gl_read_hdr_pixels")
+        assert both.contains("gl_count_hdr_lit_pixels")
+        assert both.contains("gl_create_cube_map")
+        assert both.contains("gl_pbr_program")
+        assert bench.contains("export function glPbrAudit()")
+        // HDR extension and RGBA16F render target with depth.
+        assert both.contains("EXT_color_buffer_float")
+        assert both.contains("gl.RGBA16F")
+        assert both.contains("gl.HALF_FLOAT")
+        assert both.contains("gl.DEPTH_COMPONENT24")
+        assert both.contains("gl.checkFramebufferStatus(gl.FRAMEBUFFER)")
+        // 16-light std140 UBO, IBL cubemap/BRDF LUT/SH9, CSM binds.
+        assert both.contains("getUniformBlockIndex")
+        assert both.contains("uniformBlockBinding")
+        assert both.contains("bindBufferBase")
+        assert both.contains("LightBlock")
+        assert both.contains("sh_coeffs[0]")
+        assert both.contains("shadow_maps[")
+        assert both.contains("texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X")
+        // Production shaders and compile-log validation into gl_last_error.
+        assert bench.contains("export const GLSL_PBR_VS")
+        assert bench.contains("export const GLSL_PBR_FS")
+        assert bench.contains("export const GLSL_POST_FS")
+        assert bench.contains("export const GLSL_SHADOW_FS")
+        assert js.contains("throw Error(gl.getProgramInfoLog(p))")
+        assert glTests.contains("return fail(s, msg)")
+        assert both.contains("fail(s, 'pbr program: ' + e.message)")
+        assert both.contains("fail(s, 'hdr: EXT_color_buffer_float missing')")
+        // Layout mirror matches Blood constants.
+        assert bench.contains("max_lights: 16")
+        assert bench.contains("max_cascades: 4")
+        assert bench.contains("vertex_stride: 48")
+        assert bench.contains("instance_stride: 64")
+        assert bench.contains("skin_stride: 24")
+        assert bench.contains("ubo_bytes: 1040")
+        assert bench.contains("shadow: 6, ibl: 10, brdf: 11, morph: 12")
+        assert bench.contains("gl.vertexAttribIPointer(9, 4, gl.UNSIGNED_BYTE")
+        assert bench.contains("'post_fxaa'")
+    }
+}
+
+/// Shader source budget: one `#version 300 es` per descriptor, real GLSL bodies,
+/// and no timer-query extension leaking into the frozen production glue.
+test "pbr: shader descriptors meet the source budget" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return
+        assert !js.contains("EXT_disjoint_timer_query_webgl2")
+        assert GLSL_PBR_VS.split("#version 300 es").len() == 2u64
+        assert GLSL_PBR_FS.split("#version 300 es").len() == 2u64
+        assert GLSL_POST_VS.split("#version 300 es").len() == 2u64
+        assert GLSL_POST_FS.split("#version 300 es").len() == 2u64
+        assert GLSL_SHADOW_FS.split("#version 300 es").len() == 2u64
+        assert GLSL_PBR_VS.len() > 1000u64
+        assert GLSL_PBR_FS.len() > 4000u64
+        assert GLSL_PBR_VS.len() + GLSL_PBR_FS.len()
+            + GLSL_POST_VS.len() + GLSL_POST_FS.len() < 24000u64
+    }
+}

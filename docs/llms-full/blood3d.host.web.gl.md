@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web/gl/AGENTS.md](../../pkg/blood3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 32 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 77 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web/gl/gl.blood`
 
@@ -101,6 +101,209 @@ El par de shaders de la pasada de sombra: solo posición, sin color.
 
 Renders the shadow pass and then the lit pass, returning the stats of the
 main one (draw calls counted across both are reported by the host).
+
+## `pkg/blood3d/host.web/gl/pbr.blood`
+
+### `pub const GLSL_PBR_FS: str`
+
+GLSL ES 3.00 fragment shader: metallic-roughness GGX with 6 PBR maps,
+16 lights in a std140 UBO, CSM with PCF/PCSS, IBL cubemap + SH9 + BRDF LUT,
+emissive HDR and optional ACES/AgX + gamma output.
+
+### `pub const GLSL_PBR_VS: str`
+
+GLSL ES 3.00 vertex shader: instancing, 4-influence LBS skinning, morph
+deltas via `texelFetch`, tangent frame and 4 CSM light-space positions.
+
+### `pub const GLSL_POST_FS: str`
+
+HDR post chain: mode 0 bloom bright-pass, mode 1 separable blur,
+mode 2 FXAA + bloom composite + ACES/AgX + exact sRGB encode.
+
+### `pub const GLSL_POST_VS: str`
+
+Fullscreen-triangle vertex shader for the HDR post chain.
+
+### `pub const GLSL_SHADOW_FS: str`
+
+Empty fragment shader for the CSM depth-only pass.
+
+### `pub struct GlPbrLayout`
+
+The byte layout, attribute locations, texture units and bind points shared
+by the GLSL descriptors and the JavaScript host.
+
+**Miembros:**
+
+- `brdf_unit`: BRDF LUT texture unit.
+- `ibl_unit`: IBL cubemap texture unit.
+- `instance_stride`: Per-instance matrix stride in bytes.
+- `max_bones`: Number of skinning matrices.
+- `max_cascades`: Number of shadow cascades.
+- `max_lights`: Number of lights in the UBO.
+- `max_morphs`: Number of morph weights.
+- `morph_unit`: Morph delta texture unit.
+- `shadow_unit0`: First shadow-map texture unit.
+- `skin_stride`: Skin stream stride in bytes.
+- `ubo_binding`: Uniform buffer binding point.
+- `ubo_bytes`: Size of the std140 light UBO in bytes.
+- `vertex_stride`: Interleaved vertex stride in bytes.
+
+### `pub fn GlPbrLayout.fits_webgl2(l: GlPbrLayout) -> bool`
+
+True when the layout fits WebGL2's minimum 16 fragment texture units.
+
+### `pub fn GlPbrLayout.new() -> GlPbrLayout`
+
+Default production layout; matches `PBR_LAYOUT` and `GlPbrLayout.new()`.
+
+### `pub fn GlPbrLayout.shadow_unit(l: GlPbrLayout, cascade: u32) -> u32`
+
+Texture unit of cascade `c` in `[0, 4)`.
+
+### `pub const PBR_ATTRIB_JOINTS: u32`
+
+Attribute location of `joints`.
+
+### `pub const PBR_ATTRIB_M_COL0: u32`
+
+Attribute location of `m_col0`.
+
+### `pub const PBR_ATTRIB_M_COL1: u32`
+
+Attribute location of `m_col1`.
+
+### `pub const PBR_ATTRIB_M_COL2: u32`
+
+Attribute location of `m_col2`.
+
+### `pub const PBR_ATTRIB_M_COL3: u32`
+
+Attribute location of `m_col3`.
+
+### `pub const PBR_ATTRIB_NORMAL: u32`
+
+Attribute location of `normal`.
+
+### `pub const PBR_ATTRIB_POSITION: u32`
+
+Attribute location of `position`.
+
+### `pub const PBR_ATTRIB_TANGENT: u32`
+
+Attribute location of `tangent`.
+
+### `pub const PBR_ATTRIB_UV: u32`
+
+Attribute location of `uv` (shared with the legacy host layout).
+
+### `pub const PBR_ATTRIB_WEIGHTS: u32`
+
+Attribute location of `weights`.
+
+### `pub const PBR_BIND_UBO: u32`
+
+Uniform buffer binding point of `LightBlock`.
+
+### `pub const PBR_INSTANCE_STRIDE: u32`
+
+Byte stride of one per-instance column-major `mat4`.
+
+### `pub const PBR_LIGHT_STRIDE: u32`
+
+Size of one light in the std140 UBO (four vec4).
+
+### `pub const PBR_MAX_BONES: u32`
+
+Maximum number of skinning matrices uploaded per draw.
+
+### `pub const PBR_MAX_CASCADES: u32`
+
+Maximum number of cascaded shadow maps sampled by one PBR fragment.
+
+### `pub const PBR_MAX_LIGHTS: u32`
+
+Maximum number of lights in the std140 UBO (dir, point, spot, hemisphere).
+
+### `pub const PBR_MAX_MORPHS: u32`
+
+Maximum number of blended morph targets.
+
+### `pub const PBR_OFF_JOINTS: u32`
+
+Byte offset of `joints` in a skin vertex.
+
+### `pub const PBR_OFF_NORMAL: u32`
+
+Byte offset of `normal` in a PBR vertex.
+
+### `pub const PBR_OFF_TANGENT: u32`
+
+Byte offset of `tangent` in a PBR vertex.
+
+### `pub const PBR_OFF_UV: u32`
+
+Byte offset of `uv` in a PBR vertex.
+
+### `pub const PBR_OFF_WEIGHTS: u32`
+
+Byte offset of `weights` in a skin vertex.
+
+### `pub const PBR_REQUIRED_EXT: str`
+
+WebGL2 extension required for RGBA16F render targets.
+
+### `pub const PBR_SKIN_STRIDE: u32`
+
+Byte stride of the optional skin stream (`joints: u8x4`, `weights: f32x4`).
+
+### `pub const PBR_UBO_BYTES: u32`
+
+Size of `LightBlock`: 16 * 4 vec4 + one vec4 of globals, all std140 aligned.
+
+### `pub const PBR_UNIT_ALPHA_MAP: u32`
+
+Texture unit of `alpha_map`.
+
+### `pub const PBR_UNIT_AO_MAP: u32`
+
+Texture unit of `ao_map`.
+
+### `pub const PBR_UNIT_BASE_MAP: u32`
+
+Texture unit of `base_map`.
+
+### `pub const PBR_UNIT_BRDF_LUT: u32`
+
+Texture unit of the split-sum BRDF LUT.
+
+### `pub const PBR_UNIT_EMISSIVE_MAP: u32`
+
+Texture unit of `emissive_map`.
+
+### `pub const PBR_UNIT_IBL_CUBE: u32`
+
+Texture unit of the IBL radiance cubemap.
+
+### `pub const PBR_UNIT_MORPH_TEX: u32`
+
+Texture unit of the morph delta texture.
+
+### `pub const PBR_UNIT_NORMAL_MAP: u32`
+
+Texture unit of `normal_map`.
+
+### `pub const PBR_UNIT_ORM_MAP: u32`
+
+Texture unit of `orm_map`.
+
+### `pub const PBR_UNIT_SHADOW0: u32`
+
+First texture unit of `shadow_maps[4]`.
+
+### `pub const PBR_VERTEX_STRIDE: u32`
+
+Byte stride of the interleaved PBR vertex (position, normal, uv, tangent).
 
 ## `pkg/blood3d/host.web/gl/replay.blood`
 

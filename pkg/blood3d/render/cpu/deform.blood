@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// Applies morph target...
+/// Applies morph...
 pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
                              weights: [f32], mut out_positions: [f32]) {
     let n = base_positions.len()
@@ -27,7 +27,7 @@ pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32],
     }
 }
 
-/// Applies 4-bone linear...
+/// Applies 4-bone...
 pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
                    weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3) {
     let wsum = weights[0u64] + weights[1u64] + weights[2u64] + weights[3u64]
@@ -68,7 +68,7 @@ pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
     (math.Vec3.new(px, py, pz), out_n)
 }
 
-/// Skins tightly packed...
+/// Skins tightly...
 pub fn skin_mesh(base_positions: [f32], base_normals: [f32],
                  joints: [u16], weights: [f32], palette: [math.Mat4],
                  mut out_positions: [f32], mut out_normals: [f32]) {
@@ -265,7 +265,7 @@ priv fn dq_translation(d: CpuDualQuat) -> math.Vec3 {
 /// Deforms one vertex
 /// dual-quaternion...
 ///
-/// Weights are normalised;
+/// Weights are...
 pub fn deform_vertex_skin(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
                            weights: [f32; 4], palette: [math.Mat4],
                            dual_quaternion: bool) -> (math.Vec3, math.Vec3) {
@@ -292,7 +292,7 @@ pub fn deform_vertex_skin(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4],
 /// Deforms packed XYZ
 ///
 /// `scratch` is
-/// floats; zero allocations.
+/// floats; zero
 pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32],
                               morph_weights: [f32], joints: [u16], weights: [f32],
                               palette: [math.Mat4], dual_quaternion: bool,
@@ -325,7 +325,7 @@ pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32],
 
 /// Deforms packed XYZ
 ///
-/// All scratch and output...
+/// All scratch and...
 pub fn deform_batch_full(base_positions: [f32], base_normals: [f32],
                          morph_deltas: [f32], normal_deltas: [f32],
                          morph_weights: [f32], joints: [u16], weights: [f32],

@@ -1,0 +1,210 @@
+namespace blood3d.render.pt
+
+/// Builds a Cornell box with an emissive ceiling panel and two diffuse blocks.
+fn pt_cornell_for_integrator() -> PtScene {
+    let s = PtScene.new()
+    let white = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.9f32, 0.0f32)
+    let red = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.75f32, 0.12f32, 0.1f32), 0.9f32, 0.0f32)
+    let green = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.12f32, 0.7f32, 0.14f32), 0.9f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m0 = pt_scene_add_material(mut s, white, ext)
+    let _ = pt_scene_add_material(mut s, red, ext)
+    let _ = pt_scene_add_material(mut s, green, ext)
+    let m_light = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 1.0f32, 0.0f32)
+    let m_light = blood3d.material.Material.with_color(m_light, blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32))
+    let em = blood3d.material.Material {
+        emissive: blood3d.material.Color.linear(12.0f32, 11.0f32, 10.0f32)
+        ..m_light
+    }
+    let _ = pt_scene_add_material(mut s, em, ext)
+
+    for q in test_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
+                       [1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, 1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, 1.0f32],
+                       [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
+                       [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, -1.0f32],
+                       [-1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, 1.0f32], 1u32) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, 1.0f32],
+                       [1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, -1.0f32], 2u32) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    // Emissive ceiling panel (visible from below: winding toward -Y).
+    for q in test_quad([-0.4f32, 0.999f32, -0.4f32], [-0.4f32, 0.999f32, 0.4f32],
+                       [0.4f32, 0.999f32, 0.4f32], [0.4f32, 0.999f32, -0.4f32], 3u32) {
+        let t = q
+        t.double_sided = true
+        let _ = pt_scene_add_triangle(mut s, t)
+    }
+    // Two interior blocks (tall left, short right).
+    for q in test_quad([-0.6f32, -1.0f32, -0.6f32], [-0.1f32, -1.0f32, -0.6f32],
+                       [-0.1f32, 0.4f32, -0.6f32], [-0.6f32, 0.4f32, -0.6f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-0.6f32, 0.4f32, -0.6f32], [-0.1f32, 0.4f32, -0.6f32],
+                       [-0.1f32, 0.4f32, -0.1f32], [-0.6f32, 0.4f32, -0.1f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([0.15f32, -1.0f32, 0.0f32], [0.65f32, -1.0f32, 0.0f32],
+                       [0.65f32, -0.3f32, 0.0f32], [0.15f32, -0.3f32, 0.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    pt_build_bvh(mut s)
+    s
+}
+
+fn pt_cornell_camera() -> PtCamera {
+    PtCamera.look_at(
+        [0.0f32, 0.0f32, 3.2f32], [0.0f32, 0.0f32, -1.0f32], [0.0f32, 1.0f32, 0.0f32],
+        1.15f32, 1.0f32, 0.0f32, 4.2f32, 0.0f32,
+    )
+}
+
+/// Sum of the RGB channels of one trace.
+fn pt_luma(c: [f32; 4]) -> f64 {
+    (0.2126f64 * c[0u64].to_f64()
+     + 0.7152f64 * c[1u64].to_f64()
+     + 0.0722f64 * c[2u64].to_f64())
+}
+
+test "pt integrator: max_bounces=0 renders emissive and direct lighting only" {
+    let s = pt_cornell_for_integrator()
+    let cam = pt_cornell_camera()
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let scratch = PtScratch.new()
+    let sum_direct = 0.0f64
+    let sum_full = 0.0f64
+    let y = 24u32
+    while y < 40u32 {
+        let x = 24u32
+        while x < 40u32 {
+            let k = 0u64
+            while k < 2u64 {
+                sum_direct += pt_luma(pt_trace_path(s, cam, lights, env, [x, y], k,
+                                                    20261225u64, 0u32, mut scratch))
+                sum_full += pt_luma(pt_trace_path(s, cam, lights, env, [x, y], k,
+                                                  20261225u64, 4u32, mut scratch))
+                k += 1u64
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    assert sum_direct > 0.0f64 && sum_direct < 1000.0f64
+    assert sum_full > 0.0f64 && sum_full < 1000.0f64
+    assert sum_full > sum_direct
+    let pixel = [32u32, 32u32]
+    let hit = pt_intersect(s, pt_camera_ray(cam, pixel, [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32),
+                           0.0001f32, 100.0f32, 0.0f32, mut scratch.stack)
+    assert hit.is_some()
+}
+
+test "pt integrator: NEE+MIS does not double-count a back light" {
+    let s = PtScene.new()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m = pt_scene_add_material(mut s,
+        blood3d.material.pbr_colored(blood3d.material.Color.linear(0.9f32, 0.9f32, 0.9f32), 0.8f32, 0.0f32), ext)
+    // Plane facing +Z (front visible from camera at +Z).
+    let t = PtTriangle.static_tri([-2.0f32, -2.0f32, 0.0f32],
+                                  [2.0f32, -2.0f32, 0.0f32],
+                                  [2.0f32, 2.0f32, 0.0f32], m)
+    let t2 = PtTriangle.static_tri([-2.0f32, -2.0f32, 0.0f32],
+                                   [2.0f32, 2.0f32, 0.0f32],
+                                   [-2.0f32, 2.0f32, 0.0f32], m)
+    let _ = pt_scene_add_triangle(mut s, t)
+    let _ = pt_scene_add_triangle(mut s, t2)
+    pt_build_bvh(mut s)
+    let cam = PtCamera.look_at([0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32],
+                               [0.0f32, 1.0f32, 0.0f32], 0.8f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32)
+    // Light behind the plane (z < 0) must not illuminate the front face.
+    let back = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut back,
+        blood3d.render.LightV2.point([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 20.0f32, 0.0f32))
+    let scratch = PtScratch.new()
+    let r_back = pt_trace_path(s, cam, back, PtEnv.none(), [32u32, 32u32], 3u64, 7u64,
+                               2u32, mut scratch)
+    assert pt_luma(r_back) < 0.001f64
+    // Light on the front side produces finite positive energy.
+    let front = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut front,
+        blood3d.render.LightV2.point([0.0f32, 0.0f32, 1.0f32], [1.0f32; 3], 20.0f32, 0.0f32))
+    let r_front = pt_trace_path(s, cam, front, PtEnv.none(), [32u32, 32u32], 3u64, 7u64,
+                                2u32, mut scratch)
+    assert pt_luma(r_front) > 0.01f64 && pt_luma(r_front) < 100.0f64
+}
+
+test "pt integrator: Russian roulette and full path are reproducible with the same seed" {
+    let s = pt_cornell_for_integrator()
+    let cam = pt_cornell_camera()
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let a = PtScratch.new()
+    let b = PtScratch.new()
+    let i = 0u64
+    while i < 8u64 {
+        let r0 = pt_trace_path(s, cam, lights, env, [20u32, 40u32], i, 999u64, 5u32, mut a)
+        let r1 = pt_trace_path(s, cam, lights, env, [20u32, 40u32], i, 999u64, 5u32, mut b)
+        assert std.f32.to_bits(r0[0u64]) == std.f32.to_bits(r1[0u64])
+        assert std.f32.to_bits(r0[1u64]) == std.f32.to_bits(r1[1u64])
+        assert std.f32.to_bits(r0[2u64]) == std.f32.to_bits(r1[2u64])
+        i += 1u64
+    }
+}
+
+test "pt integrator: DOF responds to aperture and motion blur to shutter" {
+    let s = pt_cornell_for_integrator()
+    let cam_pin = PtCamera.look_at([0.0f32, 0.0f32, 3.2f32], [0.0f32, 0.0f32, -1.0f32],
+                                   [0.0f32, 1.0f32, 0.0f32], 1.15f32, 1.0f32,
+                                   0.0f32, 3.2f32, 0.0f32)
+    let cam_dof = PtCamera { aperture: 0.25f32, focus_distance: 1.0f32, ..cam_pin }
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let scratch = PtScratch.new()
+    let sum_pin = 0.0f64
+    let sum_dof = 0.0f64
+    let k = 0u64
+    while k < 8u64 {
+        sum_pin += pt_luma(pt_trace_path(s, cam_pin, lights, env, [32u32, 32u32], k, 42u64, 2u32, mut scratch))
+        sum_dof += pt_luma(pt_trace_path(s, cam_dof, lights, env, [32u32, 32u32], k, 42u64, 2u32, mut scratch))
+        k += 1u64
+    }
+    assert std.f64.abs(sum_pin / 8.0f64 - sum_dof / 8.0f64) > 0.001f64
+
+    let cam_static = PtCamera { shutter: 0.0f32, ..cam_pin }
+    let cam_blur = PtCamera { shutter: 1.0f32, velocity: [1.5f32, 0.0f32, 0.0f32], ..cam_pin }
+    let sum_static = 0.0f64
+    let sum_blur = 0.0f64
+    let k = 0u64
+    while k < 8u64 {
+        sum_static += pt_luma(pt_trace_path(s, cam_static, lights, env, [32u32, 32u32], k, 42u64, 2u32, mut scratch))
+        sum_blur += pt_luma(pt_trace_path(s, cam_blur, lights, env, [32u32, 32u32], k, 42u64, 2u32, mut scratch))
+        k += 1u64
+    }
+    assert std.f64.abs(sum_static / 8.0f64 - sum_blur / 8.0f64) > 0.001f64
+}
+
+test "pt integrator: progressive accumulation is bit-exact in sample order" {
+    let p = PtProgress.new(8u32, 8u32)
+    let i = 0u64
+    while i < 4u64 {
+        pt_accumulate(mut p, [3u32, 4u32],
+                      [i.to_f32() * 0.25f32, 1.0f32, 2.0f32, 1.0f32],
+                      [0.5f32, 0.5f32, 0.5f32], [0.0f32, 0.0f32, 1.0f32], 3.0f32)
+        i += 1u64
+    }
+    let mean = pt_progress_mean(p, [3u32, 4u32])
+    assert mean[0u64] == 0.375f32
+    assert mean[1u64] == 1.0f32
+    assert p.samples[35u64] == 4u32
+    assert p.depth[35u64] == 3.0f32
+}

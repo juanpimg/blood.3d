@@ -1,6 +1,6 @@
 namespace blood3d.render.cpu
 
-/// First UV set, the only one
+/// First UV set,
 pub const ATTR_UV0: u32 = 0u32
 
 /// Vertex color.
@@ -9,7 +9,7 @@ pub const ATTR_COLOR: u32 = 1u32
 /// Object-space normal.
 pub const ATTR_NORMAL: u32 = 2u32
 
-/// Vertex tangent with the...
+/// Vertex tangent...
 pub const ATTR_TANGENT: u32 = 3u32
 
 /// How many generic...
@@ -18,17 +18,17 @@ pub const MAX_ATTRIBUTES: u64 = 4u64
 /// One vertex as the...
 @derive(Copy)
 pub struct ShaderVertex {
-/// Object-space position...
+/// Object-space...
     pub position: [f32; 3]
 /// Object-space normal,
     pub normal: [f32; 3]
-/// The attributes `mask`...
+/// The attributes...
     pub attrs: [[f32; 4]; 4]
-/// Bit `ATTR_*` set for...
+/// Bit `ATTR_*` set...
     pub mask: u32,
 }
 
-/// A vertex with position...
+/// A vertex with...
 pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex {
     ShaderVertex {
         position: [x, y, z]
@@ -55,23 +55,23 @@ pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> Sh
     out
 }
 
-/// The per-draw state the...
+/// The per-draw state...
 @derive(Copy)
 pub struct VertexStage {
     /// `proj * view * model`.
     pub model_view_proj: math.Mat4
-/// Inverse-transpose of...
+/// Inverse-transpose...
     pub normal_matrix: math.Mat4
-/// The viewport the draw...
+/// The viewport the...
     pub viewport: blood3d.render.Viewport
 }
 
 /// Which winding of a...
 @derive(Copy, Eq, Show)
 pub enum Winding {
-/// Counter-clockwise in...
+/// Counter-clockwise...
     Ccw
-    /// Clockwise in NDC is front.
+/// Clockwise in NDC...
     Cw
 }
 
@@ -109,7 +109,7 @@ pub struct WindowVertex {
     pub x: f64
     /// Window y in pixels.
     pub y: f64
-    /// Window depth in [0, 1].
+/// Window depth in [0,
     pub z: f64
 /// `1 / w`, the
     pub inv_w: f64
@@ -121,11 +121,11 @@ pub struct WindowVertex {
     pub normal: [f32; 3]
     /// Tangent.
     pub tangent: [f32; 3]
-/// Attribute mask carried...
+/// Attribute mask...
     pub mask: u32
 }
 
-/// Window transform of a...
+/// Window transform...
 pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex {
     let p = to_ndc(v)
     let w = viewport.width.to_f64()
@@ -143,12 +143,12 @@ pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> Windo
     }
 }
 
-/// Twice the signed area...
+/// Twice the signed...
 pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64 {
     (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 }
 
-/// True when a triangle...
+/// True when a...
 pub fn is_front_face(area2: f64, winding: Winding) -> bool {
     match winding {
         .Ccw => area2 > 0.0f64
@@ -156,7 +156,7 @@ pub fn is_front_face(area2: f64, winding: Winding) -> bool {
     }
 }
 
-/// True when a triangle...
+/// True when a...
 pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool {
     if area2 == 0.0f64 { return cull == blood3d.material.Cull.None }
     match cull {

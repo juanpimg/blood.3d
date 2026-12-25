@@ -1,0 +1,92 @@
+namespace blood3d.render.pt
+
+/// Steady-state hot wrapper for one path trace.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+fn hot_trace(scene: PtScene, cam: PtCamera, lights: view blood3d.render.LightingV2,
+             env: PtEnv, mut scratch: PtScratch) -> [f32; 4] {
+    pt_trace_path(scene, cam, lights, env, [16u32, 16u32], 3u64, 99u64, 3u32, mut scratch)
+}
+
+/// Steady-state hot wrapper for one 32x32 tile.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+fn hot_tile(mut progress: PtProgress, scene: PtScene, cam: PtCamera,
+            lights: view blood3d.render.LightingV2, env: PtEnv,
+            params: PtFrameParams, mut scratch: PtScratch) -> u32 {
+    pt_render_tile(mut progress, scene, cam, lights, env, 0u64, params, mut scratch)
+    progress.samples[16u64 * 32u64 + 16u64]
+}
+
+test "pt budget: pt_trace_path and pt_render_tile allocate zero bytes steady state" {
+    let scene = pt_cornell_for_integrator()
+    let cam = PtCamera.with_dimensions(pt_cornell_camera(), 64u32, 64u32)
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let scratch = PtScratch.new()
+    pt_prepare_scratch(mut scratch, scene, lights, env)
+    // Warm up all reusable buffers before measuring steady state.
+    let warm = hot_trace(scene, cam, lights, env, mut scratch)
+    assert std.f32.is_finite(warm[0u64])
+
+    let progress = PtProgress.new(64u32, 64u32)
+    let params = PtFrameParams { spp: 1u32, workers: 1u32, denoise: false,
+                                 max_bounces: 2u32, seed: 99u64 }
+    let _ = hot_tile(mut progress, scene, cam, lights, env, params, mut scratch)
+    let before = std.perf.heap_allocs()
+    let k = 0u32
+    while k < 4u32 {
+        let _ = hot_trace(scene, cam, lights, env, mut scratch)
+        let _ = hot_tile(mut progress, scene, cam, lights, env, params, mut scratch)
+        k += 1u32
+    }
+    assert std.perf.heap_allocs() == before
+}
+
+test "pt bvh: large scene builds with bounded tree depth and no traps" {
+    let s = PtScene.new()
+    let i = 0u32
+    while i < 2048u32 {
+        let row = (i / 64u32).to_f32()
+        let col = (i % 64u32).to_f32()
+        let tri = PtTriangle.static_tri([col, row, 0.0f32],
+                                        [col + 1.0f32, row, 0.0f32],
+                                        [col + 0.5f32, row + 1.0f32, 0.0f32], 0u32)
+        let _ = pt_scene_add_triangle(mut s, tri)
+        i += 1u32
+    }
+    pt_build_bvh(mut s)
+    assert s.nodes.len() > 1u64
+    assert s.tri_order.len() == 2048u64
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let ray = math.Ray.new(math.Vec3.new(32.25f32, 16.25f32, 10.0f32),
+                           math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+    match pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack) {
+        .Some(hit) => assert hit.t > 9.0f32 && hit.t < 11.0f32,
+        .None => assert false,
+    }
+}
+
+test "pt scene: pt_scene_from_importer extracts world-space triangles" {
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let geo = blood3d.geometry.box(math.Vec3.new(2.0f32, 2.0f32, 2.0f32), 1u32, 1u32, 1u32)
+    let store = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut store, move geo)
+    let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.5f32, 0.5f32, 0.5f32), 0.5f32, 0.0f32)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats, mat)
+    let desc = blood3d.scene.NodeDesc {
+        local: blood3d.scene.Trs.from_translation(math.Vec3.new(5.0f32, 0.0f32, 0.0f32))
+    }
+    let nid = blood3d.scene.Scene.add_mesh(mut scene, root, "box", desc) ?? return
+    let ext = [blood3d.material.MaterialExtV2.default()]
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let bindings = [PtMeshBinding { node: nid, geometry: gid, material: mid }]
+    let pt = pt_scene_from_importer(scene, store, mats, bindings, ext)
+    assert pt.triangles.len() == 12u64
+    assert pt.nodes.len() > 1u64
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let ray = math.Ray.new(math.Vec3.new(5.0f32, 0.0f32, 10.0f32),
+                           math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+    assert pt_intersect(pt, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack).is_some()
+    let _ = mid
+}

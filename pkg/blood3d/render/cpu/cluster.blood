@@ -1,0 +1,484 @@
+namespace blood3d.render.cpu
+
+// Deterministic 32x32 tile clustering: light culling via L3 `cull_lights_tile`,
+// conservative triangle bounds, draw-item binning and conservative early-Z
+// that preserves colour, depth and `depth_rejected` bit for bit.
+
+/// Canonical tile...
+pub const CLUSTER_TILE_SIZE: u32 = 32u32
+
+/// Hard cap on lights...
+pub const CLUSTER_MAX_LIGHTS: u64 = 16u64
+
+/// Inclusive integer
+/// projected triangle.
+@derive(Copy, Eq, Show)
+pub struct ScreenBounds {
+    /// Minimum integer x.
+    pub x0: i64
+    /// Maximum integer x.
+    pub x1: i64
+    /// Minimum integer y.
+    pub y0: i64
+    /// Maximum integer y.
+    pub y1: i64
+/// True when the...
+    pub valid: bool
+}
+
+/// Inclusive
+/// `(tx0, tx1, ty0,
+@derive(Copy, Eq, Show)
+pub struct TileRect {
+    /// First tile column.
+    pub tx0: u32
+    /// Last tile column.
+    pub tx1: u32
+    /// First tile row.
+    pub ty0: u32
+    /// Last tile row.
+    pub ty1: u32
+}
+
+/// Caller-owned
+/// `RenderList` item...
+/// canonical order.
+pub struct TileBinScratch {
+    priv width: u32
+    priv height: u32
+    priv tile_size: u32
+    priv bins: Vec<Vec<u32>>
+}
+
+/// Allocates empty
+/// `width` x `height`...
+pub fn TileBinScratch.new(width: u32, height: u32, tile_size: u32) -> TileBinScratch {
+    let grid = cluster_tile_count(width, height, tile_size)
+    let count = grid[0u64].to_u64() * grid[1u64].to_u64()
+    let bins = Vec.with_capacity<Vec<u32>>(count)
+    let i = 0u64
+    while i < count {
+        bins.push(Vec.with_capacity<u32>(8u64))
+        i += 1u64
+    }
+    TileBinScratch { width, height, tile_size, bins }
+}
+
+/// Number of bins.
+@budget(max_heap_allocs: 0)
+pub fn TileBinScratch.len(s: TileBinScratch) -> u64 { s.bins.len() }
+
+/// Bin at canonical...
+@budget(max_heap_allocs: 0)
+pub fn TileBinScratch.at(s: TileBinScratch, i: u64) -> [u32] { s.bins[i].view_of() }
+
+/// Clears every bin
+/// storage.
+@budget(max_heap_allocs: 0)
+pub fn tile_bins_clear(mut s: TileBinScratch) {
+    for b in mut s.bins { Vec.clear(mut b) }
+}
+
+/// True when `s`
+/// `height` with...
+@budget(max_heap_allocs: 0)
+pub fn tile_bins_match(s: TileBinScratch, width: u32, height: u32, tile_size: u32) -> bool {
+    s.width == width && s.height == height && s.tile_size == tile_size
+}
+
+/// Number of tiles
+/// `width` x `height`.
+@budget(max_heap_allocs: 0)
+pub fn cluster_tile_count(width: u32, height: u32, tile_size: u32 = CLUSTER_TILE_SIZE) -> [u32; 2] {
+    if width == 0u32 || height == 0u32 || tile_size == 0u32 { return [0u32; 2] }
+    [(width + tile_size - 1u32) / tile_size,
+     (height + tile_size - 1u32) / tile_size]
+}
+
+/// Inclusive pixel...
+/// y1)` of tile `(tx,
+@budget(max_heap_allocs: 0)
+pub fn cluster_tile_rect(tx: u32, ty: u32, width: u32, height: u32,
+                         tile_size: u32) -> [u32; 4] {
+    let x0 = tx * tile_size
+    let y0 = ty * tile_size
+    let x1 = if x0 + tile_size > width { width - 1u32 } else { x0 + tile_size - 1u32 }
+    let y1 = if y0 + tile_size > height { height - 1u32 } else { y0 + tile_size - 1u32 }
+    [x0, x1, y0, y1]
+}
+
+/// Conservative
+/// clipped triangle...
+@budget(max_heap_allocs: 0)
+pub fn triangle_screen_bounds(a: ClipVertex, b: ClipVertex, c: ClipVertex,
+                              viewport: blood3d.render.Viewport) -> ScreenBounds {
+    let wa = clip_to_window(a, viewport)
+    let wb = clip_to_window(b, viewport)
+    let wc = clip_to_window(c, viewport)
+    if !std.f64.is_finite(wa.x) || !std.f64.is_finite(wb.x) || !std.f64.is_finite(wc.x)
+        || !std.f64.is_finite(wa.y) || !std.f64.is_finite(wb.y) || !std.f64.is_finite(wc.y) {
+        return ScreenBounds { x0: 0i64, y0: 0i64, x1: 0i64, y1: 0i64, valid: false }
+    }
+    let ax = snap_window(wa.x); let bx = snap_window(wb.x); let cx = snap_window(wc.x)
+    let ay = snap_window(wa.y); let by = snap_window(wb.y); let cy = snap_window(wc.y)
+    ScreenBounds {
+        x0: cluster_floor_px(cluster_min2(ax, cluster_min2(bx, cx)))
+        x1: cluster_floor_px(cluster_max2(ax, cluster_max2(bx, cx)))
+        y0: cluster_floor_px(cluster_min2(ay, cluster_min2(by, cy)))
+        y1: cluster_floor_px(cluster_max2(ay, cluster_max2(by, cy)))
+        valid: true
+    }
+}
+
+/// Inclusive tile
+/// `b`, clipped to
+@budget(max_heap_allocs: 0)
+pub fn screen_bounds_tiles(b: ScreenBounds, width: u32, height: u32,
+                           tile_size: u32) -> TileRect {
+    let grid = cluster_tile_count(width, height, tile_size)
+    if !b.valid || grid[0u64] == 0u32 || b.x1 < 0i64 || b.y1 < 0i64
+        || b.x0 >= width.to_i64() || b.y0 >= height.to_i64() {
+        return TileRect { tx0: 0u32, tx1: 0u32, ty0: 0u32, ty1: 0u32 }
+    }
+    let x0 = if b.x0 < 0i64 { 0i64 } else { b.x0 }
+    let y0 = if b.y0 < 0i64 { 0i64 } else { b.y0 }
+    let x1 = if b.x1 >= width.to_i64() { width.to_i64() - 1i64 } else { b.x1 }
+    let y1 = if b.y1 >= height.to_i64() { height.to_i64() - 1i64 } else { b.y1 }
+    let tx0 = (x0 / tile_size.to_i64()).to_u32()
+    let ty0 = (y0 / tile_size.to_i64()).to_u32()
+    let tx1 = (x1 / tile_size.to_i64()).to_u32()
+    let ty1 = (y1 / tile_size.to_i64()).to_u32()
+    TileRect {
+        tx0: if tx0 >= grid[0u64] { grid[0u64] - 1u32 } else { tx0 }
+        tx1: if tx1 >= grid[0u64] { grid[0u64] - 1u32 } else { tx1 }
+        ty0: if ty0 >= grid[1u64] { grid[1u64] - 1u32 } else { ty0 }
+        ty1: if ty1 >= grid[1u64] { grid[1u64] - 1u32 } else { ty1 }
+    }
+}
+
+/// Conservative
+/// tile's view...
+@budget(max_heap_allocs: 0)
+pub fn tile_world_aabb(camera: SceneCamera, width: u32, height: u32,
+                       tx: u32, ty: u32, tile_size: u32) -> TileAabb {
+    let rect = cluster_tile_rect(tx, ty, width, height, tile_size)
+    let inv = match math.Mat4.try_inverse(camera.view_proj) {
+        .Some(m) => m
+        .None => return TileAabb {
+            min: [-1.0e9f32, -1.0e9f32, -1.0e9f32]
+            max: [1.0e9f32, 1.0e9f32, 1.0e9f32]
+        }
+    }
+    let wf = width.to_f32()
+    let hf = height.to_f32()
+    let x0 = rect[0u64].to_f32() / wf * 2.0f32 - 1.0f32
+    let x1 = (rect[1u64].to_f32() + 1.0f32) / wf * 2.0f32 - 1.0f32
+    let y0 = 1.0f32 - rect[3u64].to_f32() / hf * 2.0f32
+    let y1 = 1.0f32 - (rect[2u64].to_f32() + 1.0f32) / hf * 2.0f32
+    let mn = [1.0e30f32, 1.0e30f32, 1.0e30f32]
+    let mx = [-1.0e30f32, -1.0e30f32, -1.0e30f32]
+    let ci = 0u64
+    while ci < 4u64 {
+        let nx = if ci == 0u64 || ci == 2u64 { x0 } else { x1 }
+        let ny = if ci < 2u64 { y0 } else { y1 }
+        let zi = 0u64
+        while zi < 2u64 {
+            let nz = if zi == 0u64 { 0.0f32 } else { 1.0f32 }
+            let v = mul_vec4(inv, [nx, ny, nz, 1.0f32])
+            let iw = if v[3u64] != 0.0f32 { 1.0f32 / v[3u64] } else { 0.0f32 }
+            let k = 0u64
+            while k < 3u64 {
+                let c = v[k] * iw
+                if c < mn[k] { mn[k] = c }
+                if c > mx[k] { mx[k] = c }
+                k += 1u64
+            }
+            zi += 1u64
+        }
+        ci += 1u64
+    }
+    let ext = cluster_max2_f32(mx[0u64] - mn[0u64], cluster_max2_f32(mx[1u64] - mn[1u64], mx[2u64] - mn[2u64]))
+    let pad = 0.001f32 * (ext + 1.0f32)
+    TileAabb {
+        min: [mn[0u64] - pad, mn[1u64] - pad, mn[2u64] - pad]
+        max: [mx[0u64] + pad, mx[1u64] + pad, mx[2u64] + pad]
+    }
+}
+
+/// Culls lights for...
+/// using L3...
+@budget(max_heap_allocs: 0)
+pub fn cull_tile_lights(lights: [blood3d.render.LightV2], camera: SceneCamera,
+                        viewport: ViewportDesc, tx: u32, ty: u32) -> ([u32; 16], u64) {
+    let out = [0u32; 16]
+    let aabb = tile_world_aabb(camera, viewport.width, viewport.height,
+        tx, ty, viewport.tile_size)
+    let count = cull_lights_tile(lights, viewport, tx, ty, aabb, mut out)
+    (out, count)
+}
+
+/// Projected
+/// draw item's vertex...
+@budget(max_heap_allocs: 0)
+pub fn draw_item_screen_bounds(g: view blood3d.geometry.Geometry,
+                               stage: VertexStage, start: u32, count: u32,
+                               pad: f64) -> ScreenBounds {
+    let ok = try {
+        let _ = validate_run(g, start, count)?
+        true
+    } catch {
+        CpuDrawError.RunOutOfRange { .. } => false
+        CpuDrawError.IndexOutOfRange { .. } => false
+        CpuDrawError.ShortVertexStream { .. } => false
+    }
+    if !ok { return ScreenBounds { x0: 0i64, y0: 0i64, x1: 0i64, y1: 0i64, valid: false } }
+    let idx = g.indices()
+    let vd = g.vertices()
+    let layout = g.layout()
+    let n = start.to_u64() + count.to_u64()
+    let mn_x = 1.0e30f64
+    let mx_x = -1.0e30f64
+    let mn_y = 1.0e30f64
+    let mx_y = -1.0e30f64
+    let full = false
+    let i = start.to_u64()
+    while i < n {
+        let vi = idx[i].to_u64()
+        let sv = read_vertex(vd, layout, vi.to_u32())
+        let cv = shade_shader_vertex(sv, stage)
+        if cv.w <= 0.0f64 || !std.f64.is_finite(cv.w) {
+            full = true
+            break
+        }
+        let wv = clip_to_window(cv, stage.viewport)
+        let x = snap_window(wv.x)
+        let y = snap_window(wv.y)
+        if x < mn_x { mn_x = x }
+        if x > mx_x { mx_x = x }
+        if y < mn_y { mn_y = y }
+        if y > mx_y { mx_y = y }
+        i += 1u64
+    }
+    if full {
+        return ScreenBounds {
+            x0: 0i64
+            y0: 0i64
+            x1: stage.viewport.width.to_i64() - 1i64
+            y1: stage.viewport.height.to_i64() - 1i64
+            valid: true
+        }
+    }
+    ScreenBounds {
+        x0: cluster_floor_px(mn_x - pad)
+        x1: cluster_floor_px(mx_x + pad)
+        y0: cluster_floor_px(mn_y - pad)
+        y1: cluster_floor_px(mx_y + pad)
+        valid: true
+    }
+}
+
+/// Bins `RenderList`
+/// in ascending...
+@budget(max_heap_allocs: 0)
+pub fn bin_draw_items(mut bins: TileBinScratch, list: blood3d.render.RenderList,
+                      scene: blood3d.scene.Scene,
+                      geometries: view blood3d.geometry.GeometryStore,
+                      camera: SceneCamera, viewport: blood3d.render.Viewport,
+                      tile_size: u32) -> (u64, u64) {
+    let valid = 0u64
+    let skipped = 0u64
+    if !tile_bins_match(bins, viewport.width, viewport.height, tile_size) {
+        return (0u64, list.len())
+    }
+    tile_bins_clear(mut bins)
+    let cache_index = std.u32.MAX
+    let cache_generation = std.u32.MAX
+    let cache_normal = math.Mat4.IDENTITY
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(blood3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { skipped += 1u64; continue }
+        }
+        let node = match scene.node(blood3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { skipped += 1u64; continue }
+        }
+        let ok = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !ok { skipped += 1u64; continue }
+        valid += 1u64
+        let world = node.world()
+        let mvp = math.Mat4.mul(camera.view_proj, world)
+        let normal = if item.node.index == cache_index && item.node.generation == cache_generation {
+            cache_normal
+        } else {
+            let c = normal_matrix(world)
+            cache_index = item.node.index
+            cache_generation = item.node.generation
+            cache_normal = c
+            c
+        }
+        let stage = VertexStage { model_view_proj: mvp, normal_matrix: normal, viewport }
+        let b = draw_item_screen_bounds(g, stage, item.index_start, item.index_count, 2.0f64)
+        if !b.valid { continue }
+        let tr = screen_bounds_tiles(b, viewport.width, viewport.height, tile_size)
+        let ty = tr.ty0
+        while ty <= tr.ty1 {
+            let tx = tr.tx0
+            while tx <= tr.tx1 {
+                let slot = (ty * (viewport.width / tile_size + if viewport.width % tile_size > 0u32 { 1u32 } else { 0u32 }) + tx).to_u64()
+                if slot < bins.len() {
+                    bins.bins[slot].push(k.to_u32())
+                }
+                tx += 1u32
+            }
+            ty += 1u32
+        }
+    }
+    (valid, skipped)
+}
+
+/// Conservative
+/// exact
+/// every
+/// covered fragment
+/// triangle fails the...
+/// `.None`.
+@budget(max_heap_allocs: 0)
+pub fn early_z_conservative_reject(ca: ClipVertex, cb: ClipVertex, cc: ClipVertex,
+                                   state: DrawState, fb: Framebuffer) -> Option<u64> {
+    let poly = clip_triangle(ca, cb, cc)
+    let n = poly.len.to_u64()
+    if n < 3u64 { return .None }
+    let v0 = snap_vertex_cluster(clip_to_window(poly.v[0u64], state.viewport))
+    let v1 = snap_vertex_cluster(clip_to_window(poly.v[1u64], state.viewport))
+    let prev0 = snap_vertex_cluster(clip_to_window(poly.v[2u64], state.viewport))
+    let area = (v1[0u64] - v0[0u64]) * (prev0[1u64] - v0[1u64])
+             - (v1[1u64] - v0[1u64]) * (prev0[0u64] - v0[0u64])
+    if area == 0.0f64 { return .None }
+    if !keep_face(area, state.winding, state.cull) { return .None }
+    let .Some(acc) = early_z_piece(v0, v1, prev0, state, fb) else { return .None }
+    let prev = prev0
+    let i = 3u64
+    while i < n {
+        let cur = snap_vertex_cluster(clip_to_window(poly.v[i], state.viewport))
+        let .Some(rej) = early_z_piece(v0, prev, cur, state, fb) else { return .None }
+        acc += rej
+        prev = cur
+        i += 1u64
+    }
+    if acc > 0u64 { .Some(acc) } else { .None }
+}
+
+/// Snapped window...
+@budget(max_heap_allocs: 0)
+priv fn snap_vertex_cluster(v: WindowVertex) -> [f64; 3] {
+    [snap_window(v.x), snap_window(v.y), v.z]
+}
+
+/// Exact rejection...
+/// `.None` if any...
+@budget(max_heap_allocs: 0)
+priv fn early_z_piece(a: [f64; 3], b: [f64; 3], c: [f64; 3],
+                      state: DrawState, fb: Framebuffer) -> Option<u64> {
+    let area = (b[0u64] - a[0u64]) * (c[1u64] - a[1u64])
+             - (b[1u64] - a[1u64]) * (c[0u64] - a[0u64])
+    if area == 0.0f64 { return .Some(0u64) }
+    let p0 = a
+    let p1 = if area < 0.0f64 { c } else { b }
+    let p2 = if area < 0.0f64 { b } else { c }
+    let abs_area = if area < 0.0f64 { -area } else { area }
+    let inv_area = 1.0f64 / abs_area
+    let dx1 = p2[0u64] - p1[0u64]
+    let dy1 = p2[1u64] - p1[1u64]
+    let dx2 = p0[0u64] - p2[0u64]
+    let dy2 = p0[1u64] - p2[1u64]
+    let dx0 = p1[0u64] - p0[0u64]
+    let dy0 = p1[1u64] - p0[1u64]
+    let x0 = cluster_floor_px(cluster_min2(p0[0u64], cluster_min2(p1[0u64], p2[0u64])))
+    let x1 = cluster_floor_px(cluster_max2(p0[0u64], cluster_max2(p1[0u64], p2[0u64])))
+    let y0 = cluster_floor_px(cluster_min2(p0[1u64], cluster_min2(p1[1u64], p2[1u64])))
+    let y1 = cluster_floor_px(cluster_max2(p0[1u64], cluster_max2(p1[1u64], p2[1u64])))
+    let vx0 = state.viewport.x.to_i64()
+    let vy0 = state.viewport.y.to_i64()
+    let vx1 = vx0 + state.viewport.width.to_i64() - 1i64
+    let vy1 = vy0 + state.viewport.height.to_i64() - 1i64
+    let oy = state.row_origin.to_i64()
+    let by0 = cluster_imax(cluster_imax(y0, vy0), oy)
+    let by1 = cluster_imin(cluster_imin(y1, vy1), oy + fb.height().to_i64() - 1i64)
+    let bx0 = cluster_imax(cluster_imax(x0, vx0), 0i64)
+    let bx1 = cluster_imin(cluster_imin(x1, vx1), fb.width().to_i64() - 1i64)
+    if bx0 > bx1 || by0 > by1 { return .Some(0u64) }
+    let w = fb.width().to_u64()
+    let depth = fb.depth.values.view_of()
+    let rejected = 0u64
+    let py = by0
+    while py <= by1 {
+        let px = bx0
+        while px <= bx1 {
+            let e0 = (p2[0u64] - p1[0u64]) * (py.to_f64() + 0.5f64 - p1[1u64])
+                    - (p2[1u64] - p1[1u64]) * (px.to_f64() + 0.5f64 - p1[0u64])
+            let e1 = (p0[0u64] - p2[0u64]) * (py.to_f64() + 0.5f64 - p2[1u64])
+                    - (p0[1u64] - p2[1u64]) * (px.to_f64() + 0.5f64 - p2[0u64])
+            let e2 = (p1[0u64] - p0[0u64]) * (py.to_f64() + 0.5f64 - p0[1u64])
+                    - (p1[1u64] - p0[1u64]) * (px.to_f64() + 0.5f64 - p0[0u64])
+            if cluster_include_edge(e0, dx1, dy1)
+                && cluster_include_edge(e1, dx2, dy2)
+                && cluster_include_edge(e2, dx0, dy0) {
+                let l0 = e0 * inv_area
+                let l1 = e1 * inv_area
+                let l2 = e2 * inv_area
+                let z = l0 * p0[2u64] + l1 * p1[2u64] + l2 * p2[2u64]
+                let zf = narrow(z)
+                let at = (py.to_u64() - state.row_origin.to_u64()) * w + px.to_u64()
+                if !std.f32.is_finite(zf) || zf < 0.0f32 || zf > 1.0f32
+                    || (state.depth_test && !(zf <= depth[at])) {
+                    rejected += 1u64
+                } else {
+                    return .None
+                }
+            }
+            px += 1i64
+        }
+        py += 1i64
+    }
+    .Some(rejected)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_floor_px(v: f64) -> i64 {
+    if !std.f64.is_finite(v) { return 0i64 }
+    let t = v.to_i64()
+    if t.to_f64() > v { t - 1i64 } else { t }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_min2(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_max2(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_max2_f32(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_imax(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_imin(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn cluster_include_edge(e: f64, dx: f64, dy: f64) -> bool {
+    if e > 0.0f64 { return true }
+    e == 0.0f64 && (if dy < 0.0f64 { true } else { dy == 0.0f64 && dx > 0.0f64 })
+}

@@ -13,14 +13,14 @@ pub struct AnisoFootprint {
 /// Major-axis footprint
     pub major_u: f32
     pub major_v: f32
-/// Length of `major` in...
+/// Length of `major`...
     pub major_len: f32
 /// Ratio `major_len /...
     pub elongation: f32
 }
 
 /// Length of the two UV
-/// finite. Returns `(len_du,
+/// finite. Returns
 priv fn derivative_extents(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> (f32, f32) {
     let w = desc.width.to_f32()
     let h = desc.height.to_f32()
@@ -31,10 +31,10 @@ priv fn derivative_extents(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.Te
     (std.f32.hypot(a, b), std.f32.hypot(c, d))
 }
 
-/// Resolves the deterministic
+/// Resolves the
 /// `du`, `dv` and the
 ///
-/// When `state.mip_filter` is
+/// When
 /// `state.lod` is the
 /// by `log2(taps)`;
 pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint {
@@ -85,9 +85,9 @@ pub fn aniso_weights(taps: u32, mut out: [f32]) {
     }
 }
 
-/// Deterministic anisotropic
+/// Deterministic
 /// explicit tap cap.
-/// of `(du, dv)`, with fixed
+/// of `(du, dv)`,
 pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4] {
     let fp = aniso_footprint(du, dv, desc, state, cap)
     let weights = [0.0f32; 16]
@@ -113,14 +113,14 @@ pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc
     out
 }
 
-/// Deterministic anisotropic
+/// Deterministic
 /// `MAX_ANISO_TAPS`.
 /// bit-identical to
 pub fn sample_aniso_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
     sample_aniso_bytes_capped(bytes, desc, state, u, v, du, dv, MAX_ANISO_TAPS)
 }
 
-/// Deterministic anisotropic
+/// Deterministic
 /// `du` (change along
 pub fn sample_aniso(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
     sample_aniso_bytes(tex.bytes(), tex.desc(), state, u, v, du, dv)

@@ -1,0 +1,56 @@
+namespace blood3d.render.pt
+
+test "pt exr: EXR bridge encodes the same bytes as post encode_exr_bytes" {
+    let p = PtProgress.new(4u32, 3u32)
+    pt_accumulate(mut p, [1u32, 2u32], [0.25f32, 2.5f32, 65504.0f32, 1.0f32],
+                  [0.5f32; 3], [0.0f32, 0.0f32, 1.0f32], 3.0f32)
+    pt_accumulate(mut p, [1u32, 2u32], [0.75f32, 0.5f32, 1.0f32, 0.0f32],
+                  [0.5f32; 3], [0.0f32, 0.0f32, 1.0f32], 3.0f32)
+    let hdr = pt_frame_to_hdr(p)
+    let mean = pt_progress_mean(p, [1u32, 2u32])
+    assert std.f32.abs(mean[0u64] - 0.5f32) < 0.00001f32
+    assert std.f32.abs(mean[1u64] - 1.5f32) < 0.00001f32
+    let exr = pt_frame_to_exr(p)
+    let target = blood3d.render.FrameTarget.new(4u32, 3u32, .Rgba16Float)
+    assert exr == blood3d.render.post.encode_exr_bytes(hdr, target)
+    assert exr.len() > 0u64
+    // EXR magic 0x01312F76 little-endian.
+    assert exr[0u64] == 0x76u8 && exr[1u64] == 0x2Fu8
+        && exr[2u64] == 0x31u8 && exr[3u64] == 0x01u8
+}
+
+test "pt exr: PNG color pipeline applies ACES and sRGB deterministically" {
+    let p = PtProgress.new(2u32, 2u32)
+    pt_accumulate(mut p, [0u32, 0u32], [1.0f32, 0.5f32, 0.25f32, 1.0f32],
+                  [0.5f32; 3], [0.0f32, 0.0f32, 1.0f32], 2.0f32)
+    let pipe = blood3d.render.ColorPipeline {
+        tonemap: .Aces
+        ..blood3d.render.ColorPipeline.neutral()
+    }
+    let rgba = pt_frame_to_rgba8(p, pipe)
+    assert rgba.len() == 16u64
+    let a = pt_frame_to_rgba8(p, pipe)
+    assert rgba == a
+    let mapped = blood3d.render.post.HdrBuffer.new(2u32, 2u32)
+    blood3d.render.post.apply_color_pipeline(pt_frame_to_hdr(p), mut mapped, pipe)
+    let e = mapped.get_clamped(0i32, 0i32)
+    let encoded = blood3d.render.cpu.encode_rgba8(e)
+    assert rgba[0u64] == encoded[0u64]
+    assert rgba[1u64] == encoded[1u64]
+    assert rgba[2u64] == encoded[2u64]
+    assert rgba[3u64] == encoded[3u64]
+}
+
+test "pt exr: denoised buffer converts to EXR with matching dimensions" {
+    let p = PtProgress.new(4u32, 4u32)
+    pt_accumulate(mut p, [2u32, 2u32], [2.0f32, 1.0f32, 0.5f32, 1.0f32],
+                  [0.8f32; 3], [0.0f32, 0.0f32, 1.0f32], 1.0f32)
+    let scratch = PtDenoiseScratch.new(4u32, 4u32)
+    pt_denoise_into(mut scratch, p.sum.view_of(), p.albedo.view_of(),
+                    p.normal.view_of(), p.depth.view_of(), 4u32, 4u32,
+                    PtDenoiseParams.default())
+    let hdr = pt_hdr_from_denoise(scratch)
+    let exr = pt_exr_from_hdr(hdr, blood3d.render.FrameTarget.new(4u32, 4u32, .Rgba16Float))
+    assert exr.len() > 0u64
+    assert pt_exr_from_hdr(hdr, blood3d.render.FrameTarget.new(4u32, 4u32, .Rgba8)).len() == 0u64
+}

@@ -1,0 +1,610 @@
+namespace blood3d.render.cpu
+
+// ---------------------------------------------------------------------------
+// Deterministic fixture: plane + sphere + 2 lights + IBL + shadow map.
+// ---------------------------------------------------------------------------
+
+priv struct V2Fixture {
+    scene: blood3d.scene.Scene
+    geometries: blood3d.geometry.GeometryStore
+    materials: blood3d.material.MaterialStore
+    textures: blood3d.resource.ResourceStore
+    list: blood3d.render.RenderList
+    camera: SceneCamera
+    lighting: blood3d.render.LightingV2
+    env: EnvironmentMapView
+    shadow: ShadowMap
+}
+
+priv fn v2_hex(bytes: [u8]) -> str {
+    let h = std.hash.blake3(bytes)
+    let digits: [u8; 16] = [
+        48u8, 49u8, 50u8, 51u8, 52u8, 53u8, 54u8, 55u8,
+        56u8, 57u8, 97u8, 98u8, 99u8, 100u8, 101u8, 102u8,
+    ]
+    let hex: Vec<u8> = Vec.with_capacity(64u64)
+    let i = 0u64
+    while i < 32u64 {
+        let b = h[i]
+        hex.push(digits[(b >> 4u8).to_u64()])
+        hex.push(digits[(b & 0x0Fu8).to_u64()])
+        i += 1u64
+    }
+    std.text.from_utf8(hex) ?? ""
+}
+
+priv fn v2_fixture(w: u32, h: u32, quality: blood3d.render.QualityPreset) -> V2Fixture {
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let n_plane = blood3d.scene.Scene.add_mesh(mut scene, root, "floor", blood3d.scene.NodeDesc {}) ?? return V2Fixture { scene, geometries: blood3d.geometry.GeometryStore.new(), materials: blood3d.material.MaterialStore.new(), textures: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)), list: blood3d.render.RenderList.new(1u64), camera: v2_camera(w, h), lighting: blood3d.render.LightingV2.new(), env: v2_env(), shadow: v2_shadow() }
+    let n_sphere = blood3d.scene.Scene.add_mesh(mut scene, root, "ball", blood3d.scene.NodeDesc {}) ?? return V2Fixture { scene, geometries: blood3d.geometry.GeometryStore.new(), materials: blood3d.material.MaterialStore.new(), textures: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64)), list: blood3d.render.RenderList.new(1u64), camera: v2_camera(w, h), lighting: blood3d.render.LightingV2.new(), env: v2_env(), shadow: v2_shadow() }
+    let _ = blood3d.scene.Scene.set_local(mut scene, n_sphere,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(0.0f32, 0.0f32, 0.6f32)))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let g_plane = blood3d.geometry.GeometryStore.insert(mut geometries, blood3d.geometry.plane(6.0f32, 6.0f32, 1u32, 1u32))
+    let g_sphere = blood3d.geometry.GeometryStore.insert(mut geometries, blood3d.geometry.sphere(0.9f32, 10u32, 6u32))
+    let materials = blood3d.material.MaterialStore.new()
+    let m_plane = blood3d.material.MaterialStore.insert(mut materials,
+        blood3d.material.pbr_colored(blood3d.material.Color { r: 0.6f32, g: 0.55f32, b: 0.5f32 }, 0.75f32, 0.0f32))
+    let m_ball = blood3d.material.MaterialStore.insert(mut materials,
+        blood3d.material.pbr_colored(blood3d.material.Color { r: 0.85f32, g: 0.5f32, b: 0.2f32 }, 0.28f32, 0.85f32))
+    let draws = SceneDraws.new()
+    draws.bind(n_plane, g_plane, m_plane)
+    draws.bind(n_sphere, g_sphere, m_ball)
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geometries, materials, v2_camera(w, h), ListOptions {})
+    let lighting = blood3d.render.LightingV2.new()
+    let key = blood3d.render.LightV2.directional([0.4f32, -0.6f32, -0.7f32], [1.0f32, 0.92f32, 0.82f32], 2.4f32)
+    let key_shadow = blood3d.render.LightV2 { casts_shadow: true, shadow_index: 0u32, ..key }
+    let fill = blood3d.render.LightV2.point([-1.5f32, 1.0f32, 2.5f32], [0.35f32, 0.55f32, 1.0f32], 6.0f32, 12.0f32)
+    let _ = blood3d.render.LightingV2.add(mut lighting, key_shadow)
+    let _ = blood3d.render.LightingV2.add(mut lighting, fill)
+    lighting.ambient = [0.06f32, 0.06f32, 0.08f32]
+    let _ = quality
+    V2Fixture {
+        scene
+        geometries
+        materials
+        textures: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+        list
+        camera: v2_camera(w, h)
+        lighting
+        env: v2_env()
+        shadow: v2_shadow()
+    }
+}
+
+priv fn v2_camera(w: u32, h: u32) -> SceneCamera {
+    SceneCamera.perspective(1.0f32, w.to_f32() / h.to_f32(), 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+}
+
+priv fn v2_env() -> EnvironmentMapView {
+    let cube = CubeTexture.room(8u32, [0.35f32, 0.5f32, 0.8f32], [0.12f32, 0.1f32, 0.08f32])
+    let mips = prefilter_ggx_cube(cube, 3u32, 8u32)
+    let lut = ggx_brdf_lut(8u32, 8u32)
+    EnvironmentMapView.from_ibl(cube_to_sh9(cube), CubeMipChain { mips: move mips }, move lut)
+}
+
+priv fn v2_shadow() -> ShadowMap {
+    let lvp = shadow_light_view_proj([-0.4f32, 0.6f32, 0.7f32], [0.0f32, 0.0f32, 0.0f32], 4.0f32, 0.1f32, 20.0f32)
+    let sm = ShadowMap.new(64u32, 64u32, lvp)
+    sm
+}
+
+priv fn v2_options(quality: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2 {
+    blood3d.render.RenderOptionsV2 {
+        quality
+        backend: 0u32
+        max_lights: blood3d.render.QualityPreset.max_lights(quality)
+        shadow_cascades: 1u32
+        ssaa: 1u32
+        samples_spp: blood3d.render.QualityPreset.spp(quality)
+        post: blood3d.render.PostSettings.off()
+        color: blood3d.render.ColorPipeline.neutral()
+    }
+}
+
+/// Private `@budget` wrapper for the steady-state v2 frame.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn v2_frame_no_alloc(
+    mut fb: Framebuffer,
+    list: blood3d.render.RenderList,
+    scene: blood3d.scene.Scene,
+    geometries: view blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    textures: view blood3d.resource.ResourceStore,
+    camera: SceneCamera,
+    lighting: blood3d.render.LightingV2,
+    options: blood3d.render.RenderOptionsV2,
+    env: Option<view EnvironmentMapView>,
+    shadow_map: Option<view ShadowMap>,
+    mut scratch: RenderV2Scratch,
+    stats: blood3d.render.FrameStatsV2,
+) -> blood3d.render.FrameStatsV2 {
+    render_scene_v2_with_scratch(mut fb, list, scene, geometries, materials, textures,
+        camera, lighting, options, env, shadow_map, mut scratch, stats)
+}
+
+test "L6 render_scene_v2: PBR multi-luz + IBL + sombra + post sin NaN" {
+    let w = 160u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Film)
+    let fb = Framebuffer.new(w, h)?
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let scratch = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Film)
+    opts.post = blood3d.render.PostSettings.cinematic()
+    let stats = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new())
+    assert stats.draws == 2u64
+    assert stats.triangles > 0u64
+    assert stats.lights == 2u32
+    assert stats.shadowed_pixels > 0u64
+    let px = fb.pixels()
+    let lit = 0u64
+    for c in px {
+        assert std.f32.is_finite(c.to_f32())
+        if c > 8u8 { lit += 1u64 }
+    }
+    assert lit > 100u64
+}
+
+test "L6 render_scene_v2: 1 hilo vs render_tiles_v2 byte a byte" {
+    let w = 128u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Final)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb1 = Framebuffer.new(w, h)?
+    let fb2 = Framebuffer.new(w, h)?
+    let s1 = RenderV2Scratch.new(target)?
+    let s2 = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Final)
+    let st1 = render_scene_v2_with_scratch(mut fb1, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+        mut s1, blood3d.render.FrameStatsV2.new())
+    let plan = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    let st2 = render_tiles_v2(mut fb2, plan, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+        mut s2, blood3d.render.FrameStatsV2.new())
+    assert st1.draws == st2.draws && st1.triangles == st2.triangles
+    assert st1.samples == st2.samples && st1.lights == st2.lights
+    assert fb1.pixels() == fb2.pixels()
+    assert fb1.depth_values() == fb2.depth_values()
+}
+
+test "L6 render_scene_v2: Draft and Film produce distinct frames" {
+    let w = 128u32
+    let h = 96u32
+    let f = v2_fixture(w, h, .Film)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb_draft = Framebuffer.new(w, h)?
+    let fb_film = Framebuffer.new(w, h)?
+    let sd = RenderV2Scratch.new(target)?
+    let sf = RenderV2Scratch.new(target)?
+    let _ = render_scene_v2_with_scratch(mut fb_draft, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, v2_options(.Draft), .Some(f.env), .Some(f.shadow),
+        mut sd, blood3d.render.FrameStatsV2.new())
+    let _ = render_scene_v2_with_scratch(mut fb_film, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, v2_options(.Film), .Some(f.env), .Some(f.shadow),
+        mut sf, blood3d.render.FrameStatsV2.new())
+    assert fb_draft.pixels() != fb_film.pixels()
+}
+
+test "L6 render_scene_v2: steady-state frame performs 0 heap allocations" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Preview)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let opts = v2_options(.Preview)
+    let _ = v2_frame_no_alloc(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new())
+    assert v2_frame_no_alloc(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new()).draws == 2u64
+}
+
+test "L6 render_scene_v2: golden BLAKE3 of plane + sphere + 2 lights + IBL + shadow" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let _ = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new())
+    let hash = v2_hex(fb.pixels())
+    assert hash == "5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c"
+    let fb2 = Framebuffer.new(w, h)?
+    let scratch2 = RenderV2Scratch.new(target)?
+    let _ = render_scene_v2_with_scratch(mut fb2, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env), .Some(f.shadow),
+        mut scratch2, blood3d.render.FrameStatsV2.new())
+    assert v2_hex(fb2.pixels()) == hash
+}
+
+test "L6 render_scene_v2: v1 render_list path stays bit-identical" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let fb = Framebuffer.new(w, h)?
+    let opts = SceneRenderOptions.new()
+    let st = render_list(mut fb, f.list, f.scene, f.geometries, f.materials, f.textures,
+        f.camera, opts, SceneStats.new())
+    assert st.draws == 2u64
+    assert st.fragments > 100u64
+    let fb2 = Framebuffer.new(w, h)?
+    let st2 = render_list(mut fb2, f.list, f.scene, f.geometries, f.materials, f.textures,
+        f.camera, opts, SceneStats.new())
+    assert fb.pixels() == fb2.pixels()
+    assert fb.depth_values() == fb2.depth_values()
+    assert st.depth_rejected == st2.depth_rejected
+}
+
+test "L6 render_scene_v2: environment view resolves IBL irradiance and specular" {
+    let env = v2_env()
+    let n = [0.0f32, 1.0f32, 0.0f32]
+    let diff = sample_ibl_diffuse(env.sh, n)
+    let spec = sample_ibl_specular(env.mips, env.lut, n, [0.0f32, 0.5f32, 0.8660254f32], 0.3f32, [0.9f32, 0.7f32, 0.4f32])
+    for c in diff { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    for c in spec { assert std.f32.is_finite(c) && c >= 0.0f32 }
+    assert diff[1u64] > 0.0f32
+}
+
+test "L6 render_scene_v2: tile ranges cover the canonical plan" {
+    let plan = blood3d.core.ParallelPlan.tiles(640u32, 360u32, 4u32, 1u64)
+    assert blood3d.core.ParallelPlan.verify_plan(plan)
+    let total = plan.range_count()
+    let cursor = 0u64
+    let i = 0u64
+    while i < total {
+        let .Some(span) = tile_range_for(plan.total(), 4u32, 1u64, i) else { return }
+        assert span.first == cursor
+        assert span.count > 0u64
+        cursor += span.count
+        i += 1u64
+    }
+    assert cursor == blood3d.core.ParallelPlan.tile_count(640u32, 360u32)
+}
+
+test "L6 render_scene_v2: quality preset caps lights and non-CPU backend is inert" {
+    let w = 64u32
+    let h = 48u32
+    let f = v2_fixture(w, h, .Film)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let gpu_opts = v2_options(.Film)
+    gpu_opts.backend = 2u32
+    let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, gpu_opts, .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new())
+    assert st.draws == 0u64
+    assert st.lights == 0u32
+    for c in fb.pixels() { assert c == 0u8 }
+}
+
+test "L6 render_scene_v2: pbr map sampling resolves base, normal, roughness and emissive" {
+    let desc = blood3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let store = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(65_536u64))
+    let base = blood3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = blood3d.resource.ResourceStore.write_texture(mut store, base, 0u64, [180u8, 90u8, 40u8, 255u8])
+    let orm = blood3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = blood3d.resource.ResourceStore.write_texture(mut store, orm, 0u64, [255u8, 128u8, 64u8, 255u8])
+    let em = blood3d.resource.ResourceStore.create_texture(mut store, desc) ?? return
+    let _ = blood3d.resource.ResourceStore.write_texture(mut store, em, 0u64, [40u8, 20u8, 10u8, 255u8])
+    let maps = blood3d.material.Maps.new()
+    maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.BaseColor, base)
+    maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.RoughnessMetalness, orm)
+    maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Emissive, em)
+    let mat = blood3d.material.Material { maps, ..blood3d.material.Material {} }
+    let (maps, bytes) = pbr_maps_of(mat, store, SamplerState.nearest())
+    let s = sample_pbr_maps(maps, bytes, blood3d.material.MaterialExtV2.default(),
+        [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32)
+    assert (s.present_flags & MAP_FLAG_BASE_COLOR) != 0u32
+    assert (s.present_flags & MAP_FLAG_ORM) != 0u32
+    assert (s.present_flags & MAP_FLAG_EMISSIVE) != 0u32
+    assert s.base_color[0u64] < 1.0f32 && s.base_color[0u64] > 0.4f32
+    assert s.orm[1u64] > 0.4f32 && s.orm[1u64] < 0.6f32
+    assert s.emissive[0u64] > 0.0f32
+}
+
+/// Private `@budget` wrapper for the tiled v2 path.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn v2_tiles_no_alloc(
+    mut fb: Framebuffer,
+    move plan: blood3d.core.ParallelPlan,
+    f: view V2Fixture,
+    options: blood3d.render.RenderOptionsV2,
+    mut scratch: RenderV2Scratch,
+) -> blood3d.render.FrameStatsV2 {
+    render_tiles_v2(mut fb, move plan, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, options, .Some(f.env), .Some(f.shadow),
+        mut scratch, blood3d.render.FrameStatsV2.new())
+}
+
+test "L6 render_scene_v2: tiled path performs 0 heap allocations" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let plan = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    let _ = v2_tiles_no_alloc(mut fb, move plan, f, v2_options(.Final), mut scratch)
+    let plan2 = blood3d.core.ParallelPlan.tiles(w, h, 4u32, 1u64)
+    assert v2_tiles_no_alloc(mut fb, move plan2, f, v2_options(.Final), mut scratch).draws == 2u64
+}
+
+test "L6 render_scene_v2: CSM cascade path shades without NaN" {
+    let w = 96u32
+    let h = 64u32
+    let f = v2_fixture(w, h, .Final)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let setup = csm_setup(0.1f32, 50.0f32, 2u32, 0.5f32, [0.0f32, 1.0f32, 0.0f32], 64u32)
+    let st = render_scene_v2_csm(mut fb, f.list, f.scene, f.geometries, f.materials,
+        f.textures, f.camera, f.lighting, v2_options(.Final), .Some(f.env),
+        setup, f.shadow, f.shadow, f.shadow, f.shadow,
+        mut scratch, blood3d.render.FrameStatsV2.new())
+    assert st.shadowed_pixels > 0u64
+    for c in fb.pixels() { assert std.f32.is_finite(c.to_f32()) }
+}
+
+priv fn v2_write_f32(mut bytes: Vec<u8>, at: u64, v: f32) {
+    let bits = v.to_bits()
+    bytes[at] = (bits & 0xFFu32).to_u8()
+    bytes[at + 1u64] = ((bits >> 8u32) & 0xFFu32).to_u8()
+    bytes[at + 2u64] = ((bits >> 16u32) & 0xFFu32).to_u8()
+    bytes[at + 3u64] = ((bits >> 24u32) & 0xFFu32).to_u8()
+}
+
+priv fn v2_write_u16(mut bytes: Vec<u8>, at: u64, v: u16) {
+    bytes[at] = (v & 0xFFu16).to_u8()
+    bytes[at + 1u64] = (v >> 8u16).to_u8()
+}
+
+test "L6 render_scene_v2: skinning and morph deform the vertex stage" {
+    let w = 64u32
+    let h = 48u32
+    let layout = blood3d.geometry.VertexLayout.new(56u32)
+    let _ = blood3d.geometry.VertexLayout.push(mut layout, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Position
+        format: blood3d.geometry.VertexFormat.F32x3
+        offset: 0u32
+        shader_location: 0u32
+    })?
+    let _ = blood3d.geometry.VertexLayout.push(mut layout, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Normal
+        format: blood3d.geometry.VertexFormat.F32x3
+        offset: 12u32
+        shader_location: 1u32
+    })?
+    let _ = blood3d.geometry.VertexLayout.push(mut layout, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Uv0
+        format: blood3d.geometry.VertexFormat.F32x2
+        offset: 24u32
+        shader_location: 2u32
+    })?
+    let _ = blood3d.geometry.VertexLayout.push(mut layout, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Joints
+        format: blood3d.geometry.VertexFormat.U16x4
+        offset: 32u32
+        shader_location: 3u32
+    })?
+    let _ = blood3d.geometry.VertexLayout.push(mut layout, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Weights
+        format: blood3d.geometry.VertexFormat.F32x4
+        offset: 40u32
+        shader_location: 4u32
+    })?
+    let g = blood3d.geometry.Geometry.new(move layout)
+    let tri = [[-0.6f32, -0.6f32, 0.0f32], [0.6f32, -0.6f32, 0.0f32], [0.0f32, 0.6f32, 0.0f32]]
+    let i = 0u64
+    while i < 3u64 {
+        let vb: Vec<u8> = Vec.filled(56u64, 0u8)
+        v2_write_f32(mut vb, 0u64, tri[i][0u64])
+        v2_write_f32(mut vb, 4u64, tri[i][1u64])
+        v2_write_f32(mut vb, 8u64, tri[i][2u64])
+        v2_write_f32(mut vb, 12u64, 0.0f32)
+        v2_write_f32(mut vb, 16u64, 0.0f32)
+        v2_write_f32(mut vb, 20u64, 1.0f32)
+        v2_write_u16(mut vb, 32u64, 0u16)
+        v2_write_f32(mut vb, 40u64, 1.0f32)
+        let _ = blood3d.geometry.Geometry.push_vertex(mut g, vb.view_of())?
+        let _ = blood3d.geometry.Geometry.push_index(mut g, i.to_u32())?
+        i += 1u64
+    }
+    let scene = blood3d.scene.Scene.new(9u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let node = blood3d.scene.Scene.add_mesh(mut scene, root, "skinned", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats,
+        blood3d.material.Material {
+            cull: blood3d.material.Cull.None
+            ..blood3d.material.pbr_colored(blood3d.material.Color { r: 0.8f32, g: 0.3f32, b: 0.2f32 }, 0.4f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(9u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats,
+        SceneCamera.perspective(1.0f32, 64.0f32 / 48.0f32, 0.1f32, 50.0f32,
+            [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32]), ListOptions {})
+    let skin = blood3d.scene.Skin.empty(node)
+    skin.palette.push(math.Mat4.from_translation(math.Vec3.new(0.25f32, 0.0f32, 0.0f32)))
+    let morph = V2MorphInput {
+        deltas: [
+            0.3f32, 0.0f32, 0.0f32
+            -0.3f32, 0.0f32, 0.0f32
+            0.0f32, 0.3f32, 0.0f32
+        ]
+        weights: [0.5f32]
+    }
+    let deform = V2Deform { skin: .Some(skin), morph: .Some(morph), dual_quaternion: false }
+    let rigid = V2Deform.none()
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let skinned = deform_vertex_skin(math.Vec3.new(-0.6f32, -0.6f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 1.0f32), [0u16, 0u16, 0u16, 0u16],
+        [1.0f32, 0.0f32, 0.0f32, 0.0f32], skin.palette.view_of(), false)
+    assert skinned.0.x > -0.5f32
+    let base_fb = Framebuffer.new(w, h)?
+    let def_fb = Framebuffer.new(w, h)?
+    let s1 = RenderV2Scratch.new(target)?
+    let s2 = RenderV2Scratch.new(target)?
+    let cam = SceneCamera.perspective(1.0f32, 64.0f32 / 48.0f32, 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let opts = v2_options(.Draft)
+    let lighting = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lighting,
+        blood3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 2.0f32))
+    let res = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1024u64))
+    let _ = render_scene_v2_deformed(mut base_fb, list, scene, geos, mats, res,
+        cam, lighting, opts, .None, .None, rigid, mut s1, blood3d.render.FrameStatsV2.new())
+    let st = render_scene_v2_deformed(mut def_fb, list, scene, geos, mats, res,
+        cam, lighting, opts, .None, .None, deform, mut s2, blood3d.render.FrameStatsV2.new())
+    assert st.draws == 1u64
+    assert st.triangles == 1u64
+    let cov = 0u64
+    for c in gbuffer_coverage_data(s2.gbuffer) { if c != 0u8 { cov += 1u64 } }
+    assert cov > 0u64
+    let nz = 0u64
+    for c in base_fb.pixels() { if c > 0u8 { nz += 1u64 } }
+    assert nz > 0u64
+    assert base_fb.pixels() != def_fb.pixels()
+}
+
+/// Benchmark: 640x360 v2 deferred PBR frame.
+pub fn bench_scene_v2_640x360(mut b: std.perf.Bencher) -> u64 {
+    let w = 640u32
+    let h = 360u32
+    let f = v2_fixture(w, h, .Preview)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h) ?? return 0u64
+    let scratch = try { RenderV2Scratch.new(target)? } catch {
+        _ => return 0u64
+    }
+    let opts = v2_options(.Preview)
+    let shaded = 0u64
+    while b.step() {
+        let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
+            f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+            mut scratch, blood3d.render.FrameStatsV2.new())
+        shaded += st.samples.to_u64()
+    }
+    shaded
+}
+
+/// Benchmark: 1080p v2 deferred PBR frame.
+pub fn bench_scene_v2_1080p(mut b: std.perf.Bencher) -> u64 {
+    let w = 1920u32
+    let h = 1080u32
+    let f = v2_fixture(w, h, .Draft)
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let fb = Framebuffer.new(w, h) ?? return 0u64
+    let scratch = try { RenderV2Scratch.new(target)? } catch {
+        _ => return 0u64
+    }
+    let opts = v2_options(.Draft)
+    let shaded = 0u64
+    while b.step() {
+        let st = render_scene_v2_with_scratch(mut fb, f.list, f.scene, f.geometries, f.materials,
+            f.textures, f.camera, f.lighting, opts, .Some(f.env), .Some(f.shadow),
+            mut scratch, blood3d.render.FrameStatsV2.new())
+        shaded += st.samples.to_u64()
+    }
+    shaded
+}

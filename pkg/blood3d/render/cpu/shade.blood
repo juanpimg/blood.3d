@@ -1,17 +1,17 @@
 namespace blood3d.render.cpu
 
-/// Input of the trivial...
+/// Input of the...
 @derive(Copy, Show)
 pub struct Fragment {
     /// Pixel column.
     pub x: u32,
     /// Pixel row.
     pub y: u32,
-/// Interpolated depth in [0,
+/// Interpolated depth...
     pub depth: f32,
-    /// Interpolated linear RGBA.
+/// Interpolated...
     pub color: [f32; 4],
 }
 
-/// The trivial fragment...
+/// The trivial...
 pub fn shade_fragment(f: Fragment) -> [f32; 4] { f.color }

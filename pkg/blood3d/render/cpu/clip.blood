@@ -1,15 +1,15 @@
 namespace blood3d.render.cpu
 
-/// Homogeneous clip-space...
+/// Homogeneous...
 @derive(Copy, Eq)
 pub struct ClipVertex {
     /// Clip-space x.
     pub x: f64,
     /// Clip-space y.
     pub y: f64,
-/// Clip-space z (ZO: 0 at...
+/// Clip-space z (ZO:...
     pub z: f64,
-/// Clip-space w (`1` for...
+/// Clip-space w (`1`...
     pub w: f64,
     /// Linear RGB.
     pub color: [f32; 3],
@@ -17,9 +17,9 @@ pub struct ClipVertex {
     pub uv: [f32; 2],
     /// Object-space normal.
     pub normal: [f32; 3],
-/// Object-space tangent...
+/// Object-space...
     pub tangent: [f32; 3],
-/// Bit `ATTR_*` set for...
+/// Bit `ATTR_*` set...
     pub mask: u32,
 }
 
@@ -35,14 +35,14 @@ pub fn ClipVertex.at(x: f64, y: f64, z: f64, w: f64) -> ClipVertex {
     }
 }
 
-/// The six clip planes of...
+/// The six clip...
 @derive(Copy, Eq, Show)
 pub enum ClipSide {
     /// `x >= -w`.
     Left
     /// `x <= w`.
     Right
-/// `y >= -w` (bottom in a...
+/// `y >= -w` (bottom...
     Bottom
     /// `y <= w`.
     Top
@@ -61,7 +61,7 @@ pub const CLIP_PLANES: [ClipSide; 6] = [
 /// How many polygon...
 pub const MAX_CLIPPED_VERTICES: u64 = 9u64
 
-/// A clipped polygon: up...
+/// A clipped polygon:...
 @derive(Copy)
 pub struct ClipPolygon {
 /// The vertices,
@@ -76,7 +76,7 @@ pub fn ClipPolygon.empty() -> ClipPolygon {
     ClipPolygon { v: [z, z, z, z, z, z, z, z, z], len: 0u8 }
 }
 
-/// Signed distance of `p`...
+/// Signed distance of...
 pub fn clip_distance(p: ClipVertex, plane: ClipSide) -> f64 {
     match plane {
         .Left => p.x + p.w
@@ -91,7 +91,7 @@ pub fn clip_distance(p: ClipVertex, plane: ClipSide) -> f64 {
 /// True when `p` is...
 pub fn clip_inside(p: ClipVertex, plane: ClipSide) -> bool { clip_distance(p, plane) >= 0.0f64 }
 
-/// `a + (b - a) * t` for...
+/// `a + (b - a) * t`...
 pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex {
     ClipVertex {
         x: a.x + (b.x - a.x) * t
@@ -162,22 +162,22 @@ priv fn triangle_polygon(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPol
     ClipPolygon { v: [a, b, c, a, a, a, a, a, a], len: 3u8 }
 }
 
-/// An empty polygon that...
+/// An empty polygon...
 priv fn empty_like(v: ClipVertex) -> ClipPolygon {
     ClipPolygon { v: [v; 9], len: 0u8 }
 }
 
-/// Caller-owned two-buffer...
+/// Caller-owned...
 pub struct ClipScratch {
     /// First polygon buffer.
     pub a: ClipPolygon
     /// Second polygon buffer.
     pub b: ClipPolygon
-/// Which buffer holds the...
+/// Which buffer holds...
     pub current: u8
 }
 
-/// A fresh scratch with...
+/// A fresh scratch...
 pub fn ClipScratch.new() -> ClipScratch {
     let empty = ClipPolygon.empty()
     ClipScratch { a: empty, b: empty, current: 0u8 }
@@ -293,7 +293,7 @@ pub fn clip_triangle(a: ClipVertex, b: ClipVertex, c: ClipVertex) -> ClipPolygon
     poly
 }
 
-/// Narrows a f64 to f32...
+/// Narrows a f64 to...
 pub fn narrow(x: f64) -> f32 {
     if std.f64.is_nan(x) { return std.f32.from_bits(0x7FC0_0000u32) }
     if x > 3.4028234663852886e38f64 { return std.f32.from_bits(0x7F80_0000u32) }

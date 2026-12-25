@@ -3,15 +3,15 @@ namespace blood3d.render.cpu
 /// Error of reading...
 @derive(Copy, Eq, Show)
 pub enum CpuDrawError {
-/// A vertex index of the...
+/// A vertex index of...
     IndexOutOfRange { index: u32, vertex_count: u32 }
 /// The run `[index_start,
     RunOutOfRange { start: u32, count: u32, index_count: u32 }
-/// The vertex stream is...
+/// The vertex stream...
     ShortVertexStream { expected: u64, found: u64 }
 }
 
-/// Stable diagnostic code...
+/// Stable diagnostic...
 pub fn CpuDrawError.b3d_id(e: CpuDrawError) -> str {
     match e {
         .IndexOutOfRange { .. } => "B3D-0029"
@@ -30,7 +30,7 @@ priv fn read_f32_at(bytes: [u8], at: u64) -> f32 {
     std.f32.from_bits(bits)
 }
 
-/// Reads one attribute of...
+/// Reads one...
 pub fn read_attribute(bytes: [u8], at: u64, format: blood3d.geometry.VertexFormat) -> [f32; 4] {
     let out = [0.0f32; 4]
     match format {
@@ -107,7 +107,7 @@ priv fn read_u32_at(bytes: [u8], at: u64) -> u32 {
         | (bytes[at + 3u64].to_u32() << 24u32)
 }
 
-/// One resolved attribute...
+/// One resolved...
 @derive(Copy)
 priv struct AttrBinding {
     present: bool
@@ -115,7 +115,7 @@ priv struct AttrBinding {
     format: blood3d.geometry.VertexFormat
 }
 
-/// Stride and attribute...
+/// Stride and...
 @derive(Copy)
 priv struct VertexBindings {
     stride: u64
@@ -126,7 +126,7 @@ priv struct VertexBindings {
     tangent: AttrBinding
 }
 
-/// Looks up one semantic...
+/// Looks up one...
 priv fn bind_attribute(layout: blood3d.geometry.VertexLayout, s: blood3d.geometry.Semantic, default_format: blood3d.geometry.VertexFormat) -> AttrBinding {
     match layout.offset_of(s) {
         .Some(o) => AttrBinding {
@@ -182,7 +182,7 @@ pub fn read_vertex(bytes: [u8], layout: blood3d.geometry.VertexLayout, index: u3
     read_vertex_bound(bytes, resolve_bindings(layout), index)
 }
 
-/// Validates the draw run...
+/// Validates the draw...
 pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError } {
     let total = g.index_count()
     let end = start.to_u64() + count.to_u64()
@@ -211,7 +211,7 @@ pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -
     }
 }
 
-/// Conservative snapped...
+/// Conservative...
 pub fn projected_y_range(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> [f64; 2] {
     let indices = g.indices()
     let vertices = g.vertices()
@@ -315,7 +315,7 @@ pub fn draw_geometry_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8]
     }
 }
 
-/// Draws one object-space...
+/// Draws one...
 pub fn draw_line_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, b: ShaderVertex, stats0: DrawStats) -> DrawStats {
     let ca = shade_shader_vertex(a, stage)
     let cb = shade_shader_vertex(b, stage)
@@ -329,7 +329,7 @@ pub fn draw_line_staged_into(mut fb: Framebuffer, state: DrawState, tex_bytes: [
     draw_line_into(mut fb, state, tex_bytes, ca, cb, mut stats)
 }
 
-/// Draws one object-space...
+/// Draws one...
 pub fn draw_point_staged(mut fb: Framebuffer, state: DrawState, tex_bytes: [u8], stage: VertexStage, a: ShaderVertex, stats0: DrawStats) -> DrawStats {
     let ca = shade_shader_vertex(a, stage)
     draw_point(mut fb, state, tex_bytes, ca, state.material.point_size, stats0)

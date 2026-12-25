@@ -1,0 +1,815 @@
+namespace blood3d.host.web.wgpu
+
+/// Maximum lights in the production PBR UBO (contract C3).
+pub const PBR_MAX_LIGHTS: u64 = blood3d.render.MAX_LIGHTS_V2
+/// Cascaded shadow map count.
+pub const PBR_CSM_CASCADES: u64 = 4u64
+/// Number of material texture maps.
+pub const PBR_MAP_COUNT: u64 = 6u64
+/// Deterministic bytes per packed `LightV2` record.
+pub const PBR_LIGHT_STRIDE_BYTES: u64 = 64u64
+/// Bytes in the lights UBO header (count, cascades, flags, pad).
+pub const PBR_LIGHTS_HEADER_BYTES: u64 = 16u64
+/// Total size of the lights UBO.
+pub const PBR_LIGHTS_UBO_BYTES: u64 = PBR_LIGHTS_HEADER_BYTES + PBR_MAX_LIGHTS * PBR_LIGHT_STRIDE_BYTES
+/// Size of the frame UBO (view_proj, view, inv_view_proj, camera, params).
+pub const PBR_FRAME_UBO_BYTES: u64 = 224u64
+/// Size of the environment UBO (SH9, ambient, params).
+pub const PBR_ENV_UBO_BYTES: u64 = 176u64
+/// Size of the shadow UBO (4 cascade matrices, splits, bias, params).
+pub const PBR_SHADOW_UBO_BYTES: u64 = 304u64
+/// Size of the skin palette UBO (64 joint matrices).
+pub const PBR_SKIN_UBO_BYTES: u64 = 4096u64
+/// Size of the morph UBO (16 weights, params).
+pub const PBR_MORPH_UBO_BYTES: u64 = 80u64
+/// Size of the post-chain UBO.
+pub const PBR_POST_UBO_BYTES: u64 = 96u64
+/// Byte stride of the PBR vertex slot 0.
+pub const PBR_VERTEX_STRIDE_BYTES: u64 = 104u64
+/// Byte stride of the PBR per-instance slot 1.
+pub const PBR_INSTANCE_STRIDE_BYTES: u64 = 96u64
+/// Core WebGPU HDR offscreen attachment format.
+pub const PBR_HDR_FORMAT: str = "rgba16float"
+/// Core WebGPU depth attachment format.
+pub const PBR_DEPTH_FORMAT: str = "depth24plus"
+/// Pipeline id for the PBR main pass.
+pub const PIPELINE_PBR: str = "pbr"
+/// Pipeline id for the CSM depth pass.
+pub const PIPELINE_SHADOW: str = "shadow"
+/// Pipeline id for bloom bright extraction.
+pub const PIPELINE_BLOOM_EXTRACT: str = "bloom_extract"
+/// Pipeline id for separable bloom blur.
+pub const PIPELINE_BLOOM_BLUR: str = "bloom_blur"
+/// Pipeline id for DOF / motion blur / TAA.
+pub const PIPELINE_DOF_MOTION_TAA: str = "dof_motion_taa"
+/// Pipeline id for HDR tonemapping.
+pub const PIPELINE_TONEMAP: str = "tonemap"
+/// Pipeline id for the final canvas blit.
+pub const PIPELINE_BLIT: str = "blit"
+/// Linear HDR passthrough tonemap.
+pub const TONEMAP_LINEAR: u32 = 0u32
+/// ACES filmic tonemap.
+pub const TONEMAP_ACES: u32 = 1u32
+/// AgX tonemap.
+pub const TONEMAP_AGX: u32 = 2u32
+/// Variant flag: linear blend skinning with 4 influences.
+pub const PBR_FLAGS_SKINNED: u32 = 1u32
+/// Variant flag: weighted morph targets.
+pub const PBR_FLAGS_MORPH: u32 = 2u32
+/// Variant flag: per-instance model matrices.
+pub const PBR_FLAGS_INSTANCED: u32 = 4u32
+/// Variant flag: alpha cutoff test.
+pub const PBR_FLAGS_ALPHA_TEST: u32 = 8u32
+
+/// Frozen strides, field offsets, uniform sizes and binding points of the
+/// production WebGPU PBR pipeline. Shared by WGSL, the JS host and the tests.
+@derive(Eq)
+pub struct WgpuPbrLayout {
+    /// Number of lights in the UBO.
+    pub max_lights: u64
+    /// CSM cascade count.
+    pub csm_cascades: u64
+    /// Material map count.
+    pub map_count: u64
+    /// Bytes per packed `LightV2`.
+    pub light_stride: u64
+    /// Bytes in the lights UBO header.
+    pub lights_header: u64
+    /// Bytes in the lights UBO.
+    pub lights_ubo: u64
+    /// Bytes in the frame UBO.
+    pub frame_ubo: u64
+    /// Bytes in the environment UBO.
+    pub env_ubo: u64
+    /// Bytes in the shadow UBO.
+    pub shadow_ubo: u64
+    /// Bytes in the skin palette UBO.
+    pub skin_ubo: u64
+    /// Bytes in the morph UBO.
+    pub morph_ubo: u64
+    /// Bytes in the post UBO.
+    pub post_ubo: u64
+    /// Vertex slot 0 stride.
+    pub vertex_stride: u64
+    /// Instance slot 1 stride.
+    pub instance_stride: u64
+    /// Offset of `position`.
+    pub offset_position: u64
+    /// Offset of `normal`.
+    pub offset_normal: u64
+    /// Offset of `uv0`.
+    pub offset_uv0: u64
+    /// Offset of `uv1`.
+    pub offset_uv1: u64
+    /// Offset of `tangent`.
+    pub offset_tangent: u64
+    /// Offset of `joints`.
+    pub offset_joints: u64
+    /// Offset of `weights`.
+    pub offset_weights: u64
+    /// Offset of `color`.
+    pub offset_color: u64
+    /// HDR colour attachment format.
+    pub hdr_format: str
+    /// Depth attachment format.
+    pub depth_format: str
+    /// Frame UBO group.
+    pub group_frame: u32
+    /// Frame UBO binding.
+    pub binding_frame: u32
+    /// Lights UBO binding.
+    pub binding_lights: u32
+    /// Environment UBO binding.
+    pub binding_env: u32
+    /// Shadow UBO binding.
+    pub binding_shadow: u32
+    /// Material maps group.
+    pub group_maps: u32
+    /// Base colour map binding.
+    pub binding_base: u32
+    /// Normal map binding.
+    pub binding_normal: u32
+    /// ORM map binding.
+    pub binding_orm: u32
+    /// Emissive map binding.
+    pub binding_emissive: u32
+    /// AO map binding.
+    pub binding_ao: u32
+    /// Alpha map binding.
+    pub binding_alpha: u32
+    /// Material sampler binding.
+    pub binding_tex_sampler: u32
+    /// IBL/shadow group.
+    pub group_env: u32
+    /// IBL cubemap binding.
+    pub binding_ibl: u32
+    /// BRDF LUT binding.
+    pub binding_brdf_lut: u32
+    /// CSM depth array binding.
+    pub binding_shadow_csm: u32
+    /// Shadow comparison sampler binding.
+    pub binding_shadow_sampler: u32
+    /// Environment sampler binding.
+    pub binding_env_sampler: u32
+    /// Skin and morph group.
+    pub group_skin: u32
+    /// Skin palette UBO binding.
+    pub binding_skin: u32
+    /// Morph weights UBO binding.
+    pub binding_morph: u32
+    /// Morph delta storage binding.
+    pub binding_morph_delta: u32
+}
+
+/// Returns the canonical frozen PBR layout.
+pub fn WgpuPbrLayout.canonical() -> WgpuPbrLayout {
+    WgpuPbrLayout {
+        max_lights: PBR_MAX_LIGHTS,
+        csm_cascades: PBR_CSM_CASCADES,
+        map_count: PBR_MAP_COUNT,
+        light_stride: PBR_LIGHT_STRIDE_BYTES,
+        lights_header: PBR_LIGHTS_HEADER_BYTES,
+        lights_ubo: PBR_LIGHTS_UBO_BYTES,
+        frame_ubo: PBR_FRAME_UBO_BYTES,
+        env_ubo: PBR_ENV_UBO_BYTES,
+        shadow_ubo: PBR_SHADOW_UBO_BYTES,
+        skin_ubo: PBR_SKIN_UBO_BYTES,
+        morph_ubo: PBR_MORPH_UBO_BYTES,
+        post_ubo: PBR_POST_UBO_BYTES,
+        vertex_stride: PBR_VERTEX_STRIDE_BYTES,
+        instance_stride: PBR_INSTANCE_STRIDE_BYTES,
+        offset_position: 0u64,
+        offset_normal: 12u64,
+        offset_uv0: 24u64,
+        offset_uv1: 32u64,
+        offset_tangent: 40u64,
+        offset_joints: 56u64,
+        offset_weights: 72u64,
+        offset_color: 88u64,
+        hdr_format: PBR_HDR_FORMAT,
+        depth_format: PBR_DEPTH_FORMAT,
+        group_frame: 0u32,
+        binding_frame: 0u32,
+        binding_lights: 1u32,
+        binding_env: 2u32,
+        binding_shadow: 3u32,
+        group_maps: 1u32,
+        binding_base: 0u32,
+        binding_normal: 1u32,
+        binding_orm: 2u32,
+        binding_emissive: 3u32,
+        binding_ao: 4u32,
+        binding_alpha: 5u32,
+        binding_tex_sampler: 6u32,
+        group_env: 2u32,
+        binding_ibl: 0u32,
+        binding_brdf_lut: 1u32,
+        binding_shadow_csm: 2u32,
+        binding_shadow_sampler: 3u32,
+        binding_env_sampler: 4u32,
+        group_skin: 3u32,
+        binding_skin: 0u32,
+        binding_morph: 1u32,
+        binding_morph_delta: 2u32,
+    }
+}
+
+/// Checks alignment, sizes and sequential vertex offsets of a PBR layout.
+pub fn WgpuPbrLayout.validate(l: WgpuPbrLayout) -> bool {
+    if l.max_lights != blood3d.render.MAX_LIGHTS_V2 { return false }
+    if l.csm_cascades != 4u64 || l.map_count != 6u64 { return false }
+    if l.light_stride != 64u64 || l.lights_header != 16u64 { return false }
+    if l.lights_ubo != l.lights_header + l.max_lights * l.light_stride { return false }
+    if l.frame_ubo % 16u64 != 0u64 || l.env_ubo % 16u64 != 0u64 { return false }
+    if l.shadow_ubo % 16u64 != 0u64 || l.skin_ubo % 16u64 != 0u64 { return false }
+    if l.morph_ubo % 16u64 != 0u64 || l.post_ubo % 16u64 != 0u64 { return false }
+    if l.vertex_stride % 4u64 != 0u64 || l.instance_stride % 16u64 != 0u64 { return false }
+    if l.offset_position != 0u64 || l.offset_normal != 12u64 { return false }
+    if l.offset_uv0 != 24u64 || l.offset_uv1 != 32u64 { return false }
+    if l.offset_tangent != 40u64 || l.offset_joints != 56u64 { return false }
+    if l.offset_weights != 72u64 || l.offset_color != 88u64 { return false }
+    if l.offset_color + 16u64 != l.vertex_stride { return false }
+    if l.hdr_format != PBR_HDR_FORMAT || l.depth_format != PBR_DEPTH_FORMAT { return false }
+    true
+}
+
+/// Packs one `LightV2` into four deterministic `vec4f` words (64 bytes).
+///
+/// `c0 = (pos.xyz, intensity)`, `c1 = (dir.xyz, range)`,
+/// `c2 = (color.rgb, kind)`, `c3 = (inner, outer, shadow_index, casts_shadow)`.
+pub fn pack_light(light: blood3d.render.LightV2) -> [f32; 16] {
+    let kind = match light.kind {
+        .Directional => 0.0f32,
+        .Point => 1.0f32,
+        .Spot => 2.0f32,
+        .Hemisphere => 3.0f32,
+        .Ambient => 4.0f32,
+    }
+    let shadow = if light.casts_shadow { 1.0f32 } else { 0.0f32 }
+    [light.position[0u64], light.position[1u64], light.position[2u64], light.intensity,
+     light.direction[0u64], light.direction[1u64], light.direction[2u64], light.range,
+     light.color[0u64], light.color[1u64], light.color[2u64], kind,
+     light.inner_angle, light.outer_angle, light.shadow_index.to_f32(), shadow]
+}
+
+/// Builds the little-endian lights UBO with 16 fixed slots, zero-padded.
+pub fn pbr_lights_ubo_bytes(lights: [blood3d.render.LightV2]) -> Vec<u8> {
+    let n = if lights.len() > PBR_MAX_LIGHTS { PBR_MAX_LIGHTS } else { lights.len() }
+    let words: Vec<f32> = Vec.with_capacity<f32>(4u64 + PBR_MAX_LIGHTS * 16u64)
+    words.push(n.to_f32())
+    words.push(PBR_CSM_CASCADES.to_f32())
+    words.push(0.0f32)
+    words.push(0.0f32)
+    let i = 0u64
+    while i < PBR_MAX_LIGHTS {
+        if i < n {
+            let rec = pack_light(lights[i])
+            let k = 0u64
+            while k < 16u64 {
+                words.push(rec[k])
+                k += 1u64
+            }
+        } else {
+            let k = 0u64
+            while k < 16u64 {
+                words.push(0.0f32)
+                k += 1u64
+            }
+        }
+        i += 1u64
+    }
+    floats_bytes(words.view_of())
+}
+
+/// Checks that the binding points declared in the WGSL vertex and fragment
+/// shaders agree with `l` and that both shaders share the same uniform structs.
+pub fn pbr_wgsl_bindings_match(l: WgpuPbrLayout, vs: str, fs: str) -> bool {
+    if !vs.contains("@group(0) @binding(${l.binding_frame}) var<uniform> frame: FrameUBO;") { return false }
+    if !vs.contains("@group(0) @binding(${l.binding_lights}) var<uniform> lights: LightsUBO;") { return false }
+    if !vs.contains("@group(0) @binding(${l.binding_env}) var<uniform> env: EnvUBO;") { return false }
+    if !vs.contains("@group(0) @binding(${l.binding_shadow}) var<uniform> shadow: ShadowUBO;") { return false }
+    if !vs.contains("@group(${l.group_skin}) @binding(${l.binding_skin}) var<uniform> skin: SkinUBO;") { return false }
+    if !vs.contains("@group(${l.group_skin}) @binding(${l.binding_morph}) var<uniform> morph: MorphUBO;") { return false }
+    if !vs.contains("@group(${l.group_skin}) @binding(${l.binding_morph_delta})") { return false }
+    let names = ["tex_base", "tex_normal", "tex_orm", "tex_emissive", "tex_ao", "tex_alpha"]
+    let bindings = [l.binding_base, l.binding_normal, l.binding_orm,
+                    l.binding_emissive, l.binding_ao, l.binding_alpha]
+    let i = 0u64
+    while i < names.len() {
+        let needle = "@group(${l.group_maps}) @binding(${bindings[i]}) var ${names[i]}: texture_2d<f32>;"
+        if !fs.contains(needle) { return false }
+        i += 1u64
+    }
+    if !fs.contains("@group(${l.group_maps}) @binding(${l.binding_tex_sampler}) var tex_sampler: sampler;") { return false }
+    if !fs.contains("@group(${l.group_env}) @binding(${l.binding_ibl}) var ibl_cubemap: texture_cube<f32>;") { return false }
+    if !fs.contains("@group(${l.group_env}) @binding(${l.binding_brdf_lut}) var brdf_lut: texture_2d<f32>;") { return false }
+    if !fs.contains("@group(${l.group_env}) @binding(${l.binding_shadow_csm}) var shadow_csm: texture_depth_2d_array;") { return false }
+    if !fs.contains("@group(${l.group_env}) @binding(${l.binding_shadow_sampler}) var shadow_sampler: sampler_comparison;") { return false }
+    if !fs.contains("@group(${l.group_env}) @binding(${l.binding_env_sampler}) var env_sampler: sampler;") { return false }
+    if !fs.contains("array<LightV2, ${l.max_lights}>") { return false }
+    true
+}
+
+/// Checks that JS source has balanced (), {}, [] outside comments and strings.
+pub fn js_brackets_balanced(js: str) -> bool {
+    let state = 0u8
+    let quote = 0u8
+    let par = 0i64
+    let bra = 0i64
+    let sq = 0i64
+    let i = 0u64
+    while i < js.len() {
+        let c = js.byte(i)
+        let next = if i + 1u64 < js.len() { js.byte(i + 1u64) } else { 0u8 }
+        if state == 0u8 {
+            if c == 34u8 || c == 39u8 {
+                state = 2u8
+                quote = c
+            } else if c == 96u8 {
+                state = 3u8
+            } else if c == 47u8 && next == 47u8 {
+                state = 1u8
+                i += 1u64
+            } else if c == 47u8 && next == 42u8 {
+                state = 4u8
+                i += 1u64
+            } else if c == 40u8 {
+                par += 1i64
+            } else if c == 41u8 {
+                par -= 1i64
+            } else if c == 123u8 {
+                bra += 1i64
+            } else if c == 125u8 {
+                bra -= 1i64
+            } else if c == 91u8 {
+                sq += 1i64
+            } else if c == 93u8 {
+                sq -= 1i64
+            }
+            if par < 0i64 || bra < 0i64 || sq < 0i64 { return false }
+        } else if state == 1u8 {
+            if c == 10u8 { state = 0u8 }
+        } else if state == 4u8 {
+            if c == 42u8 && next == 47u8 {
+                state = 0u8
+                i += 1u64
+            }
+        } else if c == 92u8 {
+            i += 1u64
+        } else if (state == 2u8 && c == quote) || (state == 3u8 && c == 96u8) {
+            state = 0u8
+        }
+        i += 1u64
+    }
+    state == 0u8 && par == 0i64 && bra == 0i64 && sq == 0i64
+}
+
+/// Production vertex shader: 4-influence skinning, weighted morphs, instancing,
+/// two UV sets, tangent frame and vertex colour.
+pub const WGSL_PBR_VS: str = """
+const MAX_LIGHTS: u32 = 16u;
+const CSM_CASCADES: u32 = 4u;
+struct FrameUBO {
+    view_proj: mat4x4f,
+    view: mat4x4f,
+    inv_view_proj: mat4x4f,
+    camera: vec4f,
+    params: vec4f,
+};
+struct LightV2 { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f };
+struct LightsUBO { header: vec4f, data: array<LightV2, 16> };
+struct EnvUBO { sh: array<vec4f, 9>, ambient: vec4f, params: vec4f };
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+struct SkinUBO { joints: array<mat4x4f, 64> };
+struct MorphUBO { weights: array<vec4f, 4>, params: vec4f };
+@group(0) @binding(0) var<uniform> frame: FrameUBO;
+@group(0) @binding(1) var<uniform> lights: LightsUBO;
+@group(0) @binding(2) var<uniform> env: EnvUBO;
+@group(0) @binding(3) var<uniform> shadow: ShadowUBO;
+@group(3) @binding(0) var<uniform> skin: SkinUBO;
+@group(3) @binding(1) var<uniform> morph: MorphUBO;
+@group(3) @binding(2) var<storage, read> morph_delta: array<vec4f>;
+struct VSIn {
+    @location(0) position: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) uv0: vec2f,
+    @location(3) uv1: vec2f,
+    @location(4) tangent: vec4f,
+    @location(5) joints: vec4u,
+    @location(6) weights: vec4f,
+    @location(7) color: vec4f,
+    @location(8) m0: vec4f,
+    @location(9) m1: vec4f,
+    @location(10) m2: vec4f,
+    @location(11) m3: vec4f,
+    @location(12) instance: vec4f,
+    @location(13) tint: vec4f,
+};
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) world_pos: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) tangent: vec4f,
+    @location(3) uv0: vec2f,
+    @location(4) uv1: vec2f,
+    @location(5) color: vec4f,
+    @location(6) material: vec4f,
+    @location(7) view_pos: vec3f,
+};
+@vertex fn vs(@builtin(vertex_index) vid: u32, i: VSIn) -> VSOut {
+    var p = i.position;
+    var n = i.normal;
+    var t = i.tangent.xyz;
+    let skinCount = u32(morph.params.x + 0.5);
+    if skinCount > 0u {
+        let j = i.joints;
+        let w = i.weights;
+        let sk = skin.joints[min(j.x, skinCount - 1u)] * w.x
+               + skin.joints[min(j.y, skinCount - 1u)] * w.y
+               + skin.joints[min(j.z, skinCount - 1u)] * w.z
+               + skin.joints[min(j.w, skinCount - 1u)] * w.w;
+        p = (sk * vec4f(p, 1.0)).xyz;
+        n = (sk * vec4f(n, 0.0)).xyz;
+        t = (sk * vec4f(t, 0.0)).xyz;
+    }
+    let morphCount = min(u32(morph.params.y + 0.5), 16u);
+    let vertexCount = u32(morph.params.z + 0.5);
+    let base = u32(morph.params.w + 0.5) + vid * 3u;
+    for (var k = 0u; k < morphCount; k = k + 1u) {
+        let w = morph.weights[k / 4u][k % 4u];
+        let off = base + k * vertexCount * 3u;
+        p += morph_delta[off].xyz * w;
+        n += morph_delta[off + 1u].xyz * w;
+        t += morph_delta[off + 2u].xyz * w;
+    }
+    let model = mat4x4f(i.m0, i.m1, i.m2, i.m3);
+    let world = model * vec4f(p, 1.0);
+    var o: VSOut;
+    o.pos = frame.view_proj * world;
+    o.world_pos = world.xyz;
+    o.normal = normalize((model * vec4f(n, 0.0)).xyz);
+    o.tangent = vec4f(normalize((model * vec4f(t, 0.0)).xyz), i.tangent.w);
+    o.uv0 = i.uv0;
+    o.uv1 = i.uv1;
+    o.color = i.color * i.tint;
+    o.material = i.instance;
+    o.view_pos = (frame.view * world).xyz;
+    return o;
+}
+"""
+
+/// Production fragment shader: 6 maps, Cook-Torrance GGX/Smith/Fresnel with
+/// multiscatter, 16 `LightV2` UBO lights, SH9 + IBL cubemap + BRDF LUT,
+/// 4-cascade CSM/PCF shadows and linear HDR `rgba16float` output.
+pub const WGSL_PBR_FS: str = """
+const PI: f32 = 3.14159265359;
+const MAX_LIGHTS: u32 = 16u;
+const CSM_CASCADES: u32 = 4u;
+struct FrameUBO {
+    view_proj: mat4x4f,
+    view: mat4x4f,
+    inv_view_proj: mat4x4f,
+    camera: vec4f,
+    params: vec4f,
+};
+struct LightV2 { c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f };
+struct LightsUBO { header: vec4f, data: array<LightV2, 16> };
+struct EnvUBO { sh: array<vec4f, 9>, ambient: vec4f, params: vec4f };
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+@group(0) @binding(0) var<uniform> frame: FrameUBO;
+@group(0) @binding(1) var<uniform> lights: LightsUBO;
+@group(0) @binding(2) var<uniform> env: EnvUBO;
+@group(0) @binding(3) var<uniform> shadow: ShadowUBO;
+@group(1) @binding(0) var tex_base: texture_2d<f32>;
+@group(1) @binding(1) var tex_normal: texture_2d<f32>;
+@group(1) @binding(2) var tex_orm: texture_2d<f32>;
+@group(1) @binding(3) var tex_emissive: texture_2d<f32>;
+@group(1) @binding(4) var tex_ao: texture_2d<f32>;
+@group(1) @binding(5) var tex_alpha: texture_2d<f32>;
+@group(1) @binding(6) var tex_sampler: sampler;
+@group(2) @binding(0) var ibl_cubemap: texture_cube<f32>;
+@group(2) @binding(1) var brdf_lut: texture_2d<f32>;
+@group(2) @binding(2) var shadow_csm: texture_depth_2d_array;
+@group(2) @binding(3) var shadow_sampler: sampler_comparison;
+@group(2) @binding(4) var env_sampler: sampler;
+struct VSOut {
+    @builtin(position) pos: vec4f,
+    @location(0) world_pos: vec3f,
+    @location(1) normal: vec3f,
+    @location(2) tangent: vec4f,
+    @location(3) uv0: vec2f,
+    @location(4) uv1: vec2f,
+    @location(5) color: vec4f,
+    @location(6) material: vec4f,
+    @location(7) view_pos: vec3f,
+};
+fn ndf_ggx(ndh: f32, a: f32) -> f32 {
+    let a2 = a * a;
+    let d = ndh * ndh * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-5);
+}
+fn smith_schlick(ndv: f32, ndl: f32, a: f32) -> f32 {
+    let k = (a + 1.0) * (a + 1.0) / 8.0;
+    let gv = ndv / (ndv * (1.0 - k) + k);
+    let gl = ndl / (ndl * (1.0 - k) + k);
+    return gv * gl;
+}
+fn fresnel_schlick(cos_t: f32, f0: vec3f) -> vec3f {
+    return f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - cos_t, 0.0, 1.0), 5.0);
+}
+fn sh9_irradiance(n: vec3f) -> vec3f {
+    let x = n.x; let y = n.y; let z = n.z;
+    var e = env.sh[0].xyz * 0.282095;
+    e += env.sh[1].xyz * (0.488603 * y);
+    e += env.sh[2].xyz * (0.488603 * z);
+    e += env.sh[3].xyz * (0.488603 * x);
+    e += env.sh[4].xyz * (1.092548 * x * y);
+    e += env.sh[5].xyz * (1.092548 * y * z);
+    e += env.sh[6].xyz * (0.315392 * (3.0 * z * z - 1.0));
+    e += env.sh[7].xyz * (1.092548 * x * z);
+    e += env.sh[8].xyz * (0.546274 * (x * x - y * y));
+    return max(e, vec3f(0.0));
+}
+fn shadow_csm_pcf(wpos: vec3f, n: vec3f, vpos: vec3f, idx: u32) -> f32 {
+    var c = min(idx, 3u);
+    for (var k = 0u; k < CSM_CASCADES; k = k + 1u) {
+        if -vpos.z < shadow.splits[k] { c = k; break; }
+    }
+    let lp = shadow.cascade[c] * vec4f(wpos + n * shadow.bias.y, 1.0);
+    let ndc = lp.xyz / lp.w;
+    let uv = ndc.xy * vec2f(0.5, -0.5) + vec2f(0.5, 0.5);
+    if uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || ndc.z > 1.0 { return 1.0; }
+    let depth_ref = ndc.z - shadow.bias.x;
+    let texel = shadow.params.zw;
+    var sum = 0.0;
+    for (var y = -1; y <= 1; y = y + 1) {
+        for (var x = -1; x <= 1; x = x + 1) {
+            let o = vec2f(f32(x), f32(y)) * texel;
+            sum += textureSampleCompareLevel(shadow_csm, shadow_sampler, uv + o, c, depth_ref);
+        }
+    }
+    return mix(1.0, sum / 9.0, shadow.bias.w);
+}
+@fragment fn fs(i: VSOut) -> @location(0) vec4f {
+    let base = textureSample(tex_base, tex_sampler, i.uv0) * i.color;
+    let alpha = textureSample(tex_alpha, tex_sampler, i.uv0).a * base.a;
+    if alpha < i.material.y { discard; }
+    let nmap = textureSample(tex_normal, tex_sampler, i.uv0).xyz * 2.0 - 1.0;
+    let nn = normalize(i.normal);
+    let tan = normalize(i.tangent.xyz - nn * dot(nn, i.tangent.xyz));
+    let bit = cross(nn, tan) * i.tangent.w;
+    let n = normalize(tan * nmap.x + bit * nmap.y + nn * nmap.z);
+    let v = normalize(frame.camera.xyz - i.world_pos);
+    let orm = textureSample(tex_orm, tex_sampler, i.uv0);
+    let roughness = clamp(orm.g * i.material.z, 0.045, 1.0);
+    let metallic = clamp(orm.b * i.material.w, 0.0, 1.0);
+    let ao = orm.r * textureSample(tex_ao, tex_sampler, i.uv0).r;
+    let albedo = base.rgb * (1.0 - metallic);
+    let a = roughness * roughness;
+    let f0 = mix(vec3f(0.04), base.rgb, metallic);
+    let ndv = max(dot(n, v), 1e-4);
+    var direct = vec3f(0.0);
+    for (var li = 0u; li < MAX_LIGHTS; li = li + 1u) {
+        let L = lights.data[li];
+        let kind = u32(L.c2.w + 0.5);
+        if kind > 4u { continue; }
+        var radiance = L.c2.xyz * L.c0.w;
+        var ldir = normalize(L.c1.xyz);
+        if kind == 1u || kind == 2u {
+            let to = L.c0.xyz - i.world_pos;
+            let d = length(to);
+            ldir = to / max(d, 1e-4);
+            let rng = max(L.c1.w, 1e-3);
+            let att = clamp(1.0 - pow(d / rng, 4.0), 0.0, 1.0);
+            radiance *= att * att / max(d * d, 0.01);
+        }
+        if kind == 2u {
+            let cs = dot(-ldir, normalize(L.c1.xyz));
+            radiance *= smoothstep(cos(L.c3.y), cos(L.c3.x), cs);
+        }
+        if kind == 3u {
+            radiance *= clamp(dot(n, normalize(L.c1.xyz)) * 0.5 + 0.5, 0.0, 1.0);
+            ldir = normalize(L.c1.xyz);
+        }
+        if kind == 4u { ldir = n; }
+        let ndl = max(dot(n, ldir), 0.0);
+        if ndl <= 0.0 { continue; }
+        var vis = 1.0;
+        if kind == 0u && L.c3.w > 0.5 && shadow.params.x > 0.5 {
+            vis = shadow_csm_pcf(i.world_pos, n, i.view_pos, u32(L.c3.z + 0.5));
+        }
+        let h = normalize(ldir + v);
+        let ndh = max(dot(n, h), 0.0);
+        let vdh = max(dot(v, h), 0.0);
+        let d = ndf_ggx(ndh, a);
+        let g = smith_schlick(ndv, ndl, a);
+        let f = fresnel_schlick(vdh, f0);
+        let spec = (d * g * f) / max(4.0 * ndv * ndl, 1e-4);
+        let kd = (vec3f(1.0) - f) * (1.0 - metallic);
+        direct += (kd * albedo / PI + spec) * radiance * ndl * vis;
+    }
+    let r = normalize(reflect(-v, n));
+    let lod = roughness * max(env.params.y, 1.0);
+    let prefiltered = textureSampleLevel(ibl_cubemap, env_sampler, r, lod).rgb;
+    let dfg = textureSample(brdf_lut, env_sampler, vec2f(ndv, roughness)).rg;
+    let ibl_spec = prefiltered * (dfg.x * f0 + dfg.y);
+    let multiscatter = f0 * max(1.0 - dfg.x - dfg.y, 0.0) * (1.0 / max(dfg.x, 0.05) - 1.0) * 0.08;
+    let diffuse = (albedo * (1.0 - fresnel_schlick(ndv, f0)) / PI)
+        * (sh9_irradiance(n) * env.params.x + env.ambient.rgb + diffuse_ibl(n, roughness));
+    let emissive = textureSample(tex_emissive, tex_sampler, i.uv0).rgb * env.params.z;
+    let hdr = direct + (ibl_spec + multiscatter) * ao + diffuse * ao + emissive;
+    return vec4f(max(hdr, vec3f(0.0)), alpha);
+}
+fn diffuse_ibl(n: vec3f, roughness: f32) -> vec3f {
+    return textureSampleLevel(ibl_cubemap, env_sampler, n, max(roughness * 5.0, 4.0)).rgb * 0.25;
+}
+"""
+
+/// CSM depth-only vertex shader with 4 cascade view-projection matrices.
+pub const WGSL_SHADOW_VS: str = """
+struct ShadowUBO {
+    cascade: array<mat4x4f, 4>,
+    splits: vec4f,
+    bias: vec4f,
+    params: vec4f,
+};
+@group(0) @binding(0) var<uniform> shadow: ShadowUBO;
+@group(0) @binding(1) var<uniform> cascade_idx: vec4f;
+struct VSIn {
+    @location(0) position: vec3f,
+    @location(8) m0: vec4f,
+    @location(9) m1: vec4f,
+    @location(10) m2: vec4f,
+    @location(11) m3: vec4f,
+};
+@vertex fn vs(i: VSIn) -> @builtin(position) vec4f {
+    let model = mat4x4f(i.m0, i.m1, i.m2, i.m3);
+    let c = min(u32(cascade_idx.x + 0.5), 3u);
+    return shadow.cascade[c] * model * vec4f(i.position, 1.0);
+}
+"""
+
+/// Fullscreen triangle vertex shader for the HDR post chain.
+pub const WGSL_POST_VS: str = """
+struct Out {
+    @builtin(position) pos: vec4f,
+    @location(0) uv: vec2f,
+};
+@vertex fn vs(@builtin(vertex_index) vid: u32) -> Out {
+    let x = f32((vid << 1u) & 2u) * 2.0 - 1.0;
+    let y = f32(vid & 2u) * 2.0 - 1.0;
+    var o: Out;
+    o.pos = vec4f(x, y, 0.0, 1.0);
+    o.uv = vec2f(x * 0.5 + 0.5, 0.5 - y * 0.5);
+    return o;
+}
+"""
+
+/// Bloom bright-pass extraction in linear HDR with a soft knee threshold.
+pub const WGSL_BLOOM_EXTRACT_FS: str = """
+struct PostUBO { params: vec4f, size: vec4f, extra: vec4f, flags: vec4f, texel: vec4f, tint: vec4f };
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var<uniform> post: PostUBO;
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    let c = textureSample(src, samp, uv).rgb;
+    let threshold = post.params.x;
+    let knee = max(post.params.y, 0.001);
+    let br = max(max(c.r, c.g), c.b);
+    let soft = clamp(br - threshold + knee, 0.0, 2.0 * knee);
+    let w = max(soft * soft / (4.0 * knee), br - threshold) / max(br, 1e-4);
+    return vec4f(c * w, 1.0);
+}
+"""
+
+/// Separable 9-tap Gaussian bloom blur on `rgba16float`.
+pub const WGSL_BLOOM_BLUR_FS: str = """
+// separable 9-tap gaussian blur
+struct PostUBO { params: vec4f, size: vec4f, extra: vec4f, flags: vec4f, texel: vec4f, tint: vec4f };
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var<uniform> post: PostUBO;
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    let dir = vec2f(post.params.y, post.params.z) * post.texel.xy;
+    var acc = textureSample(src, samp, uv).rgb * 0.227027;
+    acc += (textureSample(src, samp, uv + dir * 1.384615).rgb
+          + textureSample(src, samp, uv - dir * 1.384615).rgb) * 0.316216;
+    acc += (textureSample(src, samp, uv + dir * 3.230769).rgb
+          + textureSample(src, samp, uv - dir * 3.230769).rgb) * 0.070270;
+    return vec4f(acc, 1.0);
+}
+"""
+
+/// Combined DOF, motion blur and TAA pass selected by `post.flags.x`.
+pub const WGSL_POST_FS: str = """
+struct PostUBO { params: vec4f, size: vec4f, extra: vec4f, flags: vec4f, texel: vec4f, tint: vec4f };
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var depth_tex: texture_depth_2d;
+@group(0) @binding(2) var velocity_tex: texture_2d<f32>;
+@group(0) @binding(3) var history_tex: texture_2d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(0) @binding(5) var<uniform> post: PostUBO;
+fn dof(uv: vec2f) -> vec3f {
+    let z = textureSample(depth_tex, samp, uv);
+    let coc = clamp(abs(z - post.params.x) * post.params.y, 0.0, 1.0) * post.params.w;
+    if coc < 0.01 { return textureSample(src, samp, uv).rgb; }
+    var acc = vec3f(0.0);
+    var wsum = 0.0;
+    for (var y = -2; y <= 2; y = y + 1) {
+        for (var x = -2; x <= 2; x = x + 1) {
+            let o = vec2f(f32(x), f32(y)) * post.texel.xy * coc;
+            let w = 1.0 / (1.0 + f32(x * x + y * y));
+            acc += textureSample(src, samp, uv + o).rgb * w;
+            wsum += w;
+        }
+    }
+    return acc / wsum;
+}
+fn motion_blur(uv: vec2f) -> vec3f {
+    let vel = textureSample(velocity_tex, samp, uv).xy * post.params.z;
+    var acc = vec3f(0.0);
+    for (var k = 0; k < 8; k = k + 1) {
+        let t = (f32(k) - 3.5) / 8.0;
+        acc += textureSample(src, samp, uv + vel * t).rgb;
+    }
+    return acc / 8.0;
+}
+fn taa(uv: vec2f, cur: vec3f) -> vec3f {
+    let vel = textureSample(velocity_tex, samp, uv).xy;
+    let prev = textureSample(history_tex, samp, uv - vel).rgb;
+    let lo = min(cur, prev) * post.flags.y;
+    let hi = max(cur, prev) * post.flags.z;
+    let hist = clamp(prev, lo, hi);
+    return mix(cur, hist, clamp(post.flags.w, 0.0, 0.95));
+}
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    let mode = u32(post.flags.x + 0.5);
+    var c = textureSample(src, samp, uv).rgb;
+    if mode == 1u { c = dof(uv); }
+    else if mode == 2u { c = motion_blur(uv); }
+    else if mode == 3u { c = taa(uv, c); }
+    return vec4f(c, 1.0);
+}
+"""
+
+/// HDR tonemap with ACES/AgX, exposure, vignette, grain, dithering and sRGB.
+pub const WGSL_TONEMAP_FS: str = """
+struct PostUBO { params: vec4f, size: vec4f, extra: vec4f, flags: vec4f, texel: vec4f, tint: vec4f };
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var bloom: texture_2d<f32>;
+@group(0) @binding(2) var grad_lut: texture_2d<f32>;
+@group(0) @binding(3) var samp: sampler;
+@group(0) @binding(4) var<uniform> post: PostUBO;
+fn aces(x: vec3f) -> vec3f {
+    let a = 2.51; let b = 0.03; let c = 2.43; let d = 0.59; let e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3f(0.0), vec3f(1.0));
+}
+fn agx(x: vec3f) -> vec3f {
+    let m0 = vec3f(0.842479, 0.078433, 0.079223);
+    let m1 = vec3f(0.042328, 0.878375, 0.042127);
+    let m2 = vec3f(0.042468, 0.078433, 0.839887);
+    let v = mat3x3f(m0, m1, m2) * max(x, vec3f(0.0));
+    let t = v / (v + vec3f(0.01));
+    return clamp(pow(t, vec3f(1.0 / 2.2)), vec3f(0.0), vec3f(1.0));
+}
+fn srgb_encode(x: vec3f) -> vec3f {
+    let lo = x * 12.92;
+    let hi = 1.055 * pow(max(x, vec3f(0.0)), vec3f(1.0 / 2.4)) - 0.055;
+    return select(hi, lo, x <= vec3f(0.0031308));
+}
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    var hdr = textureSample(src, samp, uv).rgb
+            + textureSample(bloom, samp, uv).rgb * post.params.z;
+    hdr = hdr * post.params.x * post.tint.rgb;
+    let kind = u32(post.flags.x + 0.5);
+    var out = hdr;
+    if kind == 1u { out = aces(hdr); }
+    else if kind == 2u { out = agx(hdr); }
+    out = mix(out, textureSample(grad_lut, samp, out).rgb, post.flags.y);
+    let q = uv * 2.0 - 1.0;
+    let vig = 1.0 - dot(q, q) * post.flags.z;
+    out *= vig;
+    let grain = fract(sin(dot(uv * post.size.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
+    out += grain * post.flags.w;
+    return vec4f(srgb_encode(clamp(out, vec3f(0.0), vec3f(1.0))), 1.0);
+}
+"""
+
+/// Final blit of the tonemapped HDR texture to the canvas attachment.
+pub const WGSL_BLIT_FS: str = """
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@fragment fn fs(@location(0) uv: vec2f) -> @location(0) vec4f {
+    return textureSample(src, samp, uv);
+}
+"""

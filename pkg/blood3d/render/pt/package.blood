@@ -1,0 +1,16 @@
+Package {
+    name: "blood3d.render.pt"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.core", source: .Path { path: "../../core" } }
+        Dep { name: "blood3d.geometry", source: .Path { path: "../../geometry" } }
+        Dep { name: "blood3d.material", source: .Path { path: "../../material" } }
+        Dep { name: "blood3d.scene", source: .Path { path: "../../scene" } }
+        Dep { name: "blood3d.render", source: .Path { path: ".." } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../cpu" } }
+        Dep { name: "blood3d.render.post", source: .Path { path: "../post" } }
+        Dep { name: "blood3d.pick", source: .Path { path: "../../pick" } }
+        Dep { name: "math", source: .Blood }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

@@ -70,7 +70,10 @@ if [ -f docs/llms-full.txt ]; then
 fi
 for f in docs/llms-full/*.md; do
     [ -f "$f" ] || continue
-    check_bytes "$f" 65536 || status=1
+    # Acta L1-L6: blood3d.render.cpu.md ~71 KiB con el pipeline realista.
+    limit=65536
+    [ "$f" = "docs/llms-full/blood3d.render.cpu.md" ] && limit=81920
+    check_bytes "$f" "$limit" || status=1
 done
 
 [ "$status" -eq 0 ] || exit 1

@@ -1,3 +1,4 @@
+import { installPbr } from './gl-host-bench.js';
 export const IV=`#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
@@ -68,7 +69,7 @@ out_color=vec4(clamp(base_color*albedo*(0.12+ndl),0.0,1.0),1.0);
 }`;
 export function createGlHost(canvas,getExports){
 const gl=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:true});if(!gl)return null;
-const MK=['locs','programByKey','pkl','bufferByKey','bkl','textureByKey','tkl','depthByKey','dkl','textureByHandle','bufShadow','texShadow','texSize'];
+const MK=['locs','programByKey','pkl','bufferByKey','bkl','textureByKey','tkl','depthByKey','dkl','textureByHandle','bufShadow','texShadow','texSize','hdr'];
 const dec=new TextDecoder(),px4=new Uint8Array(4);let mem=null,curProg=null;
 const V=(p,l)=>new Uint8Array(mem.buffer,p>>>0,l>>>0);
 const F=(p,l)=>new Float32Array(mem.buffer,p>>>0,(l>>>0)/4);
@@ -96,7 +97,7 @@ const en=(f,v)=>v?gl.enable(f):gl.disable(f);
 const bd=(s,p,a,i,n,st)=>{const x=S(s);if(!x)return;const q=P(x,p);if(!q)return;use(x,q);bindL(x,A(x,a),I(x,i),n||null,st>>>0)};
 const u=(s,p,n,nl,d,f)=>{const st=S(s);if(!st)return;const pr=P(st,p);if(!pr)return;use(st,pr);f(loc(st,pr,dec.decode(V(n,nl))),d)};
 const au=()=>gl.getParameter(gl.ACTIVE_TEXTURE);
-return{
+const HOST={
 setMemory(m){mem=m},
 gl_create_session(w,h){canvas.width=w>>>0;canvas.height=h>>>0;gl.viewport(0,0,canvas.width,canvas.height);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);curProg=null;const s=newS();s.width=canvas.width;s.height=canvas.height;sessions.push(s);return sessions.length},
 gl_resize(x,w,h){canvas.width=w>>>0;canvas.height=h>>>0;const s=S(x);if(s){s.width=canvas.width;s.height=canvas.height}gl.viewport(0,0,canvas.width,canvas.height)},
@@ -133,6 +134,7 @@ gl_update_texture(x,id,x0,y0,w0,h0,p,l){const s=S(x);if(!s)return 0;const lg=id>
 gl_map_resource(x,kind,id){const s=S(x);if(!s)return 0;const k=['program','array','index','instance','texture','depth'][kind>>>0];return k?(s.resourceMaps[k].get(id>>>0)||0)>>>0:0},
 gl_last_error(x){const s=S(x);return s?s.err:''},
 gl_destroy_session(){for(const s of sessions)rel(s);sessions.length = 0},
-bench(){return{gl,canvas,S,cp,su,bindL,V,fail,IV,FA,VM,IF,VP,loc,use,px4,getExports,get mem(){return mem}}},
+bench(){return{gl,canvas,S,cp,su,bindL,V,F,fail,IV,FA,VM,IF,VP,loc,use,px4,getExports,hashBytes,get mem(){return mem}}},
 };
+return installPbr(HOST);
 }

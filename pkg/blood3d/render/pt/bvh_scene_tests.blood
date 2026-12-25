@@ -1,0 +1,257 @@
+namespace blood3d.render.pt
+
+/// Independent linear oracle over `scene.triangles` using `blood3d.pick`.
+fn oracle_closest(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
+                  time: f32) -> Option<(f32, u32)> {
+    let best_t = t_max
+    let best_i = std.u32.MAX
+    let hit = false
+    let i = 0u64
+    while i < s.triangles.len() {
+        let tri = s.triangles[i]
+        let pa = pt_vertex_at(tri.p0, tri.v0, time)
+        let pb = pt_vertex_at(tri.p1, tri.v1, time)
+        let pc = pt_vertex_at(tri.p2, tri.v2, time)
+        let a = math.Vec3.new(pa[0u64], pa[1u64], pa[2u64])
+        let b = math.Vec3.new(pb[0u64], pb[1u64], pb[2u64])
+        let c = math.Vec3.new(pc[0u64], pc[1u64], pc[2u64])
+        let cull_back = !tri.double_sided
+        if blood3d.pick.intersect_triangle(ray, a, b, c, cull_back) is .Some((t, _, _)) {
+            if t >= t_min && t <= t_max
+               && (!hit || t < best_t || (t == best_t && i.to_u32() < best_i)) {
+                best_t = t
+                best_i = i.to_u32()
+                hit = true
+            }
+        }
+        i += 1u64
+    }
+    if hit { .Some((best_t, best_i)) } else { .None }
+}
+
+fn test_sph(center: [f32; 3], radius: f32, theta: f32, phi: f32) -> [f32; 3] {
+    [radius * std.f32.sin(theta) * std.f32.cos(phi) + center[0u64],
+     radius * std.f32.cos(theta) + center[1u64],
+     radius * std.f32.sin(theta) * std.f32.sin(phi) + center[2u64]]
+}
+
+fn test_quad(a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3],
+             m: u32) -> [PtTriangle; 2] {
+    [PtTriangle.static_tri(a, b, c, m), PtTriangle.static_tri(a, c, d, m)]
+}
+
+/// Builds an icosphere-like UV sphere of `seg * rings * 2` triangles.
+fn test_sphere_scene(center: [f32; 3], radius: f32, seg: u32, rings: u32) -> PtScene {
+    let s = PtScene.new()
+    let r = 0u32
+    while r < rings {
+        let c = 0u32
+        while c < seg {
+            let t0 = (r.to_f32() / rings.to_f32()) * std.f32.PI
+            let t1 = ((r + 1u32).to_f32() / rings.to_f32()) * std.f32.PI
+            let p0 = (c.to_f32() / seg.to_f32()) * std.f32.TAU
+            let p1 = ((c + 1u32).to_f32() / seg.to_f32()) * std.f32.TAU
+            let a = test_sph(center, radius, t0, p0)
+            let b = test_sph(center, radius, t1, p0)
+            let d = test_sph(center, radius, t1, p1)
+            let e = test_sph(center, radius, t0, p1)
+            let tri1 = PtTriangle.static_tri(a, b, d, 0u32)
+            let tri2 = PtTriangle.static_tri(a, d, e, 0u32)
+            tri1.double_sided = true
+            tri2.double_sided = true
+            let _ = pt_scene_add_triangle(mut s, tri1)
+            let _ = pt_scene_add_triangle(mut s, tri2)
+            c += 1u32
+        }
+        r += 1u32
+    }
+    pt_build_bvh(mut s)
+    s
+}
+
+/// Cornell box with an emissive ceiling panel and two blocks.
+fn test_cornell_scene() -> PtScene {
+    let s = PtScene.new()
+    let white = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.8f32, 0.0f32)
+    let red = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.7f32, 0.1f32, 0.1f32), 0.8f32, 0.0f32)
+    let green = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.1f32, 0.7f32, 0.1f32), 0.8f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m0 = pt_scene_add_material(mut s, white, ext)
+    let _ = pt_scene_add_material(mut s, red, ext)
+    let _ = pt_scene_add_material(mut s, green, ext)
+
+    // Floor, ceiling, back, left, right.
+    for q in test_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
+                  [1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, 1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, 1.0f32],
+                  [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, -1.0f32],
+                  [1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, -1.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.0f32, -1.0f32, 1.0f32], [-1.0f32, -1.0f32, -1.0f32],
+                  [-1.0f32, 1.0f32, -1.0f32], [-1.0f32, 1.0f32, 1.0f32], 1u32) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([1.0f32, -1.0f32, -1.0f32], [1.0f32, -1.0f32, 1.0f32],
+                  [1.0f32, 1.0f32, 1.0f32], [1.0f32, 1.0f32, -1.0f32], 2u32) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    // Two interior blocks (6 faces each, simplified to 4 vertical + 2 caps).
+    for q in test_quad([-0.6f32, -1.0f32, -0.6f32], [-0.1f32, -1.0f32, -0.6f32],
+                  [-0.1f32, 0.4f32, -0.6f32], [-0.6f32, 0.4f32, -0.6f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-0.6f32, 0.4f32, -0.6f32], [-0.1f32, 0.4f32, -0.6f32],
+                  [-0.1f32, 0.4f32, -0.1f32], [-0.6f32, 0.4f32, -0.1f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([0.15f32, -1.0f32, 0.0f32], [0.65f32, -1.0f32, 0.0f32],
+                  [0.65f32, -0.3f32, 0.0f32], [0.15f32, -0.3f32, 0.0f32], m0) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    pt_build_bvh(mut s)
+    s
+}
+
+test "pt bvh: sphere raycast matches analytic sphere distance" {
+    let s = test_sphere_scene([0.0f32, 0.0f32, -5.0f32], 1.0f32, 24u32, 16u32)
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let i = 0u32
+    while i < 16u32 {
+        let frac = i.to_f32() / 15.0f32 - 0.5f32
+        let ox = frac * 1.4f32
+        let oy = frac * 0.6f32
+        let ray = math.Ray.new(math.Vec3.new(ox, oy, 0.0f32),
+                               math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+        let dx = ox - 0.0f32
+        let dy = oy - 0.0f32
+        let qa = dx * dx + dy * dy + 0.0f32
+        if qa < 1.0f32 {
+            let t_an = 5.0f32 - std.f32.sqrt(1.0f32 - qa)
+            match pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack) {
+                .Some(hit) => assert std.f32.abs(hit.t - t_an) < 0.04f32,
+                .None => assert false,
+            }
+        } else {
+            assert pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack).is_none()
+        }
+        i += 1u32
+    }
+}
+
+test "pt bvh: Cornell box matches linear oracle for a grid of rays" {
+    let s = test_cornell_scene()
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let y = 0u32
+    while y < 9u32 {
+        let x = 0u32
+        while x < 9u32 {
+            let px = x.to_f32() / 8.0f32 * 1.6f32 - 0.8f32
+            let py = y.to_f32() / 8.0f32 * 1.6f32 - 0.8f32
+            let ray = math.Ray.new(math.Vec3.new(px, py, 3.0f32),
+                                   math.Vec3.new(0.05f32 * px, -0.05f32 * py, -1.0f32))
+            let expected = oracle_closest(s, ray, 0.0001f32, 100.0f32, 0.0f32)
+            let got = pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack)
+            match (expected, got) {
+                (.Some((te, ie)), .Some(hg)) => {
+                    assert std.f32.abs(te - hg.t) <= 0.0002f32
+                    assert ie == hg.tri
+                }
+                (.None, .None) => {}
+                _ => assert false,
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+}
+
+test "pt bvh: degenerate and duplicate triangles never trap and match oracle" {
+    let s = PtScene.new()
+    let zero = PtTriangle.static_tri([0.0f32; 3], [0.0f32; 3], [0.0f32; 3], 0u32)
+    let line = PtTriangle.static_tri([0.0f32, 0.0f32, -2.0f32],
+                                     [1.0f32, 0.0f32, -2.0f32],
+                                     [2.0f32, 0.0f32, -2.0f32], 0u32)
+    let good = PtTriangle.static_tri([-1.0f32, -1.0f32, -2.0f32],
+                                     [1.0f32, -1.0f32, -2.0f32],
+                                     [0.0f32, 1.0f32, -2.0f32], 0u32)
+    let i = 0u32
+    while i < 32u32 {
+        let _ = pt_scene_add_triangle(mut s, zero)
+        let _ = pt_scene_add_triangle(mut s, line)
+        let _ = pt_scene_add_triangle(mut s, good)
+        i += 1u32
+    }
+    pt_build_bvh(mut s)
+    assert s.nodes.len() > 1u64
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let x = 0u32
+    while x < 7u32 {
+        let px = x.to_f32() / 6.0f32 * 2.4f32 - 1.2f32
+        let ray = math.Ray.new(math.Vec3.new(px, 0.0f32, 0.0f32),
+                               math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+        let expected = oracle_closest(s, ray, 0.0001f32, 100.0f32, 0.0f32)
+        let got = pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack)
+        match (expected, got) {
+            (.Some((te, ie)), .Some(hg)) => {
+                assert std.f32.abs(te - hg.t) <= 0.0002f32
+                assert ie == hg.tri
+            }
+            (.None, .None) => {}
+            _ => assert false,
+        }
+        x += 1u32
+    }
+}
+
+test "pt bvh: t_min/t_max clip, double-sided and interpolated normal" {
+    let s = PtScene.new()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m = pt_scene_add_material(mut s,
+        blood3d.material.pbr_colored(blood3d.material.Color.linear(0.5f32, 0.5f32, 0.5f32), 0.5f32, 0.0f32), ext)
+    let tri = PtTriangle.static_tri([-1.0f32, -1.0f32, -2.0f32],
+                                        [1.0f32, -1.0f32, -2.0f32],
+                                        [0.0f32, 1.0f32, -2.0f32], m)
+    tri.n0 = [0.2f32, 0.0f32, 0.9797959f32]
+    tri.n1 = [-0.2f32, 0.0f32, 0.9797959f32]
+    tri.n2 = [0.0f32, 0.2f32, 0.9797959f32]
+    tri.uv0 = [0.0f32, 0.0f32]
+    tri.uv1 = [1.0f32, 0.0f32]
+    tri.uv2 = [0.5f32, 1.0f32]
+    let _ = pt_scene_add_triangle(mut s, tri)
+    pt_build_bvh(mut s)
+    let stack: Vec<u32> = Vec.with_capacity(64u64)
+    let ray = math.Ray.new(math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+                           math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
+    assert pt_intersect(s, ray, 0.0001f32, 1.0f32, 0.0f32, mut stack).is_none()
+    assert pt_intersect(s, ray, 3.0f32, 10.0f32, 0.0f32, mut stack).is_none()
+    // Back face of single-sided triangle is culled.
+    let ray_back = math.Ray.new(math.Vec3.new(0.0f32, 0.0f32, -4.0f32),
+                                math.Vec3.new(0.0f32, 0.0f32, 1.0f32))
+    assert pt_intersect(s, ray_back, 0.0001f32, 100.0f32, 0.0f32, mut stack).is_none()
+    match pt_intersect(s, ray, 0.0001f32, 100.0f32, 0.0f32, mut stack) {
+        .Some(hit) => {
+            let sp = pt_hit_surface(s, hit, 0.0f32)
+            assert std.f32.abs(sp.uv[0u64] - 0.5f32) < 0.001f32
+            assert std.f32.abs(sp.uv[1u64] - 0.5f32) < 0.001f32
+            assert sp.normal[2u64] > 0.9f32
+            assert sp.front_facing
+        }
+        .None => assert false,
+    }
+    // Double-sided accepts the back face and flips the normal toward the ray.
+    s.triangles[0u64].double_sided = true
+    match pt_intersect(s, ray_back, 0.0001f32, 100.0f32, 0.0f32, mut stack) {
+        .Some(hit) => {
+            let sp = pt_hit_surface(s, hit, 0.0f32)
+            assert !sp.front_facing
+            assert sp.normal[2u64] < -0.9f32
+        }
+        .None => assert false,
+    }
+}

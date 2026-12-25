@@ -1,0 +1,72 @@
+namespace blood3d.render.gpu
+
+/// The PBR v2 descriptors pack to the exact byte/float layout expected by the
+/// GLSL ES 3.00 `LightBlock` UBO and `gl_draw_pbr` uniform block.
+test "pbr_v2: light UBO, draw descriptor and codes match the GPU layout" {
+    assert PBR2_MAX_LIGHTS == 16u32
+    assert PBR2_MAX_CASCADES == 4u32
+    assert PBR2_MAX_BONES == 64u32
+    assert PBR2_MAX_MORPHS == 8u32
+    assert PBR2_LIGHT_BYTES == 64u32
+    assert PBR2_LIGHT_BYTES * PBR2_MAX_LIGHTS + 16u32 == PBR2_LIGHT_UBO_BYTES
+    assert PBR2_LIGHT_UBO_BYTES == 1040u32
+    assert PBR2_DRAW_FLOATS == 32u32
+    assert PBR2_DRAW_BYTES == 128u32
+    assert PBR2_DRAW_FLOATS * 4u32 == PBR2_DRAW_BYTES
+    assert PBR2_SH_FLOATS == 27u32
+    assert Pbr2LightKind.code(.Dir) == 0u32
+    assert Pbr2LightKind.code(.Point) == 1u32
+    assert Pbr2LightKind.code(.Spot) == 2u32
+    assert Pbr2LightKind.code(.Hemisphere) == 3u32
+    assert Pbr2Tonemap.code(.Linear) == 0u32
+    assert Pbr2Tonemap.code(.Aces) == 1u32
+    assert Pbr2Tonemap.code(.Agx) == 2u32
+    assert Pbr2ShadowFilter.code(.Pcf) == 0u32
+    assert Pbr2ShadowFilter.code(.Pcss) == 1u32
+
+    let l = Pbr2Light.directional([0.0f32, 1.0f32, 0.0f32], [1.0f32, 0.8f32, 0.6f32], 2.5f32)
+    let lf = Pbr2Light.floats(l)
+    assert lf.len() == 16u64
+    assert lf[1u64] == 1.0f32
+    assert lf[3u64] == 0.0f32
+    assert lf[7u64] == 0.0f32
+    assert lf[12u64] == 2.5f32
+    assert lf[14u64] == -1.0f32
+    let g = Pbr2Globals { light_count: 8u32, exposure: 1.2f32,
+        tonemap: Pbr2Tonemap.code(.Aces), shadow_filter: Pbr2ShadowFilter.code(.Pcss) }
+    let gf = Pbr2Globals.floats(g)
+    assert gf == [8.0f32, 1.2f32, 1.0f32, 1.0f32]
+
+    let mat = Pbr2Material {
+        base_factor: [0.8f32, 0.4f32, 0.2f32, 1.0f32],
+        emissive: [0.0f32; 4],
+        params: [0.25f32, 0.6f32, 1.0f32, 1.0f32],
+        uv: [2.0f32, 2.0f32, 0.0f32, 0.0f32],
+        maps: [7u32, 8u32, 0u32, 0u32, 9u32, 0u32],
+    }
+    assert Pbr2Material.map_mask(mat) == PBR2_MAP_BASE | PBR2_MAP_NORMAL | PBR2_MAP_AO
+    let desc = Pbr2DrawDesc {
+        material: mat,
+        shadow: Pbr2Shadow { bias: 0.002f32, normal_offset: 0.5f32,
+            pcf_radius: 1.5f32, cascade_blend: 0.2f32, splits: [4.0f32, 12.0f32, 32.0f32, 96.0f32] },
+        camera_pos: [1.0f32, 2.0f32, 3.0f32],
+        ibl_intensity: 0.9f32,
+        flags: PBR2_FLAG_INSTANCING | PBR2_FLAG_SKINNING | PBR2_FLAG_MORPHS,
+        morph_tex_width: 256u32,
+    }
+    let d = Pbr2DrawDesc.floats(desc)
+    assert d.len() == 32u64
+    assert d[0u64] == 0.8f32
+    assert d[8u64] == 0.25f32
+    assert d[12u64] == 2.0f32
+    assert d[16u64] == 0.002f32
+    assert d[20u64] == 4.0f32
+    assert d[26u64] == 3.0f32
+    assert d[27u64] == 0.9f32
+    assert d[28u64] == 7.0f32
+    assert d[29u64] == 19.0f32
+    assert d[30u64] == 256.0f32
+    let sh = Pbr2Sh9.zero()
+    assert sh.len() == 27u64
+    assert sh[26u64] == 0.0f32
+}
