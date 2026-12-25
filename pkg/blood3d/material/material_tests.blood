@@ -109,15 +109,16 @@ test "material: with_map routes to the right slot" {
 
 test "material: size ceilings" {
     assert std.mem.size_of<Material>() <= 112
-    assert std.mem.size_of<MaterialExt>() <= 64
+    assert std.mem.size_of<MaterialExtV2>() == 84
     assert std.mem.size_of<Maps>() == 48
 }
 
 test "material: the extended parameters live outside Material" {
-    let e = MaterialExt {}
+    let e = MaterialExtV2.default()
     assert e.ior == 1.5
     assert e.clearcoat == 0.0
-    let moved = MaterialExt { transmission: 0.8 }
+    let moved = MaterialExtV2 { transmission: 0.8, ..e }
     assert moved.transmission == 0.8
     assert moved.ior == 1.5
+    assert moved.emissive_strength == 1.0
 }

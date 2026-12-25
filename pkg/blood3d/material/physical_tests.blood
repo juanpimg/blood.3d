@@ -28,7 +28,7 @@ test "c1-02: LineDashedParams alternates dash and gap intervals" {
     assert d.is_visible(4.5f32) == true
 }
 
-test "l2-material: pbr_ext_from_gltf derives MaterialExtV2 from PhysicalParams" {
+test "l2-material: clamp_pbr_ext accepts physical layer factors" {
     let p = PhysicalParams {
         ior: 1.52f32
         transmission: 0.85f32
@@ -44,7 +44,17 @@ test "l2-material: pbr_ext_from_gltf derives MaterialExtV2 from PhysicalParams" 
         iridescence_ior: 1.3f32
         sheen_color: [1.0f32; 3]
     }
-    let e = pbr_ext_from_gltf(p)
+    let e = clamp_pbr_ext(MaterialExtV2 {
+        ior: p.ior
+        transmission: p.transmission
+        attenuation_color: p.attenuation_color
+        attenuation_distance: p.attenuation_distance
+        clearcoat: p.clearcoat
+        clearcoat_roughness: p.clearcoat_roughness
+        sheen: p.sheen
+        sheen_roughness: p.sheen_roughness
+        ..MaterialExtV2.default()
+    })
     assert e.validate()
     assert e.ior == 1.52f32
     assert e.transmission == 0.85f32

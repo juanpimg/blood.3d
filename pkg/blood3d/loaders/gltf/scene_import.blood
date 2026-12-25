@@ -161,54 +161,6 @@ pub struct ImportedTexture {
     pub id: blood3d.resource.TextureId
 }
 
-/// Extended PBR factors that do not fit in v1 `blood3d.material.Material`
-/// (C2 `MaterialV2` parameters), stored per imported material.
-@derive(Copy, Eq, Show)
-pub struct PbrExtension {
-    /// Material this extension describes.
-    pub material: blood3d.material.MaterialId
-    /// Clearcoat layer strength.
-    pub clearcoat: f32
-    /// Clearcoat roughness.
-    pub clearcoat_roughness: f32
-    /// Sheen strength.
-    pub sheen: f32
-    /// Sheen roughness.
-    pub sheen_roughness: f32
-    /// Sheen colour.
-    pub sheen_color: [f32; 3]
-    /// Transmission factor.
-    pub transmission: f32
-    /// Index of refraction.
-    pub ior: f32
-    /// Anisotropy strength.
-    pub anisotropy: f32
-    /// Anisotropy rotation in radians.
-    pub anisotropy_rotation: f32
-    /// Volume attenuation colour.
-    pub attenuation_color: [f32; 3]
-    /// Volume attenuation distance.
-    pub attenuation_distance: f32
-    /// Iridescence strength.
-    pub iridescence: f32
-    /// Specular factor.
-    pub specular_factor: f32
-    /// Emissive multiplier.
-    pub emissive_strength: f32
-    /// Normal map scale.
-    pub normal_scale: f32
-    /// Occlusion strength.
-    pub occlusion_strength: f32
-    /// Base-colour UV offset from `KHR_texture_transform`.
-    pub uv_offset: [f32; 2]
-    /// Base-colour UV scale from `KHR_texture_transform`.
-    pub uv_scale: [f32; 2]
-    /// Base-colour UV rotation from `KHR_texture_transform`.
-    pub uv_rotation: f32
-    /// Base-colour UV set index.
-    pub uv_set: u32
-}
-
 /// The complete result of importing one glTF 2.0 document (contract C5).
 pub struct ImportedScene {
     /// Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
@@ -217,8 +169,6 @@ pub struct ImportedScene {
     pub geometries: blood3d.geometry.GeometryStore
     /// Imported PBR materials.
     pub materials: blood3d.material.MaterialStore
-    /// Extended material sidecar (clearcoat, transmission, IOR, …).
-    pub material_ext: blood3d.material.MaterialExtStore
     /// CPU texture storage for decoded/sized images.
     pub textures: blood3d.resource.ResourceStore
     /// Material ids in glTF material order.
@@ -241,10 +191,10 @@ pub struct ImportedScene {
     pub cameras: Vec<ImportedCamera>
     /// Punctual lights in node order.
     pub lights: Vec<ImportedLight>
-    /// Extended PBR parameters in glTF material order.
-    pub pbr_ext: Vec<PbrExtension>
-    /// C2 `MaterialExtV2` sidecar in glTF material order, derived from the
-    /// decoded `KHR_materials_*` and `KHR_texture_transform` factors.
+    /// Single C2 `MaterialExtV2` sidecar in glTF material order, derived from
+    /// the decoded `KHR_materials_*` and `KHR_texture_transform` factors.
+    /// `emissive_strength` stays at `1.0`: the glTF factor is baked once into
+    /// `Material.emissive` so C2 renderers never double-scale emission.
     pub pbr_ext_v2: Vec<blood3d.material.MaterialExtV2>
     /// Morph target deltas per primitive in `Gltf.primitives` order.
     pub morph_targets: Vec<Vec<MorphTargetData>>
@@ -262,7 +212,6 @@ pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene {
         scene: blood3d.scene.Scene.new(options.scene_owner),
         geometries: blood3d.geometry.GeometryStore.new(),
         materials: blood3d.material.MaterialStore.new(),
-        material_ext: blood3d.material.MaterialExtStore.new(),
         textures: blood3d.resource.ResourceStore.new(
             blood3d.resource.MemoryBudget.new(options.texture_budget_bytes)),
         material_ids: Vec.new(),
@@ -275,7 +224,6 @@ pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene {
         clips: Vec.new(),
         cameras: Vec.new(),
         lights: Vec.new(),
-        pbr_ext: Vec.new(),
         pbr_ext_v2: Vec.new(),
         morph_targets: Vec.new(),
         diagnostics: Vec.new(),
@@ -622,71 +570,29 @@ fn import_materials(g: Gltf, mut out: ImportedScene, options: ImportOptions,
         }
         let mid = out.materials.insert(mat)
         out.material_ids.push(mid)
-        let ext = blood3d.material.MaterialExt {
-            ior: finite_or(m.ior, 1.5f32),
-            transmission: clamp01(m.transmission),
-            attenuation_color: blood3d.material.Color.linear(
-                m.attenuation_color[0u64], m.attenuation_color[1u64], m.attenuation_color[2u64]),
-            attenuation_distance: finite_or(m.attenuation_distance, 0.0f32),
-            clearcoat: clamp01(m.clearcoat),
-            clearcoat_roughness: clamp01(m.clearcoat_roughness),
-            iridescence: clamp01(m.iridescence),
-        }
-        let _ = out.material_ext.set(mid, ext)
         let base_uv = m.uv_transforms[0u64]
-        out.pbr_ext.push(PbrExtension {
-            material: mid,
-            clearcoat: clamp01(m.clearcoat),
-            clearcoat_roughness: clamp01(m.clearcoat_roughness),
-            sheen: clamp01(m.sheen),
-            sheen_roughness: clamp01(m.sheen_roughness),
-            sheen_color: m.sheen_color,
-            transmission: clamp01(m.transmission),
-            ior: finite_or(m.ior, 1.5f32),
-            anisotropy: clamp01(m.anisotropy),
-            anisotropy_rotation: m.anisotropy_rotation,
-            attenuation_color: m.attenuation_color,
-            attenuation_distance: finite_or(m.attenuation_distance, 0.0f32),
-            iridescence: clamp01(m.iridescence),
-            specular_factor: finite_or(m.specular_factor, 1.0f32),
-            emissive_strength: finite_or(m.emissive_strength, 1.0f32),
-            normal_scale: finite_or(m.normal_scale, 1.0f32),
-            occlusion_strength: clamp01(m.occlusion_strength),
-            uv_offset: base_uv.offset,
-            uv_scale: base_uv.scale,
-            uv_rotation: base_uv.rotation,
-            uv_set: base_uv.uv_set,
-        })
-        let pp = blood3d.material.PhysicalParams {
-            ior: finite_or(m.ior, 1.5f32),
-            transmission: clamp01(m.transmission),
-            attenuation_color: [
-                finite_or(m.attenuation_color[0u64], 1.0f32),
-                finite_or(m.attenuation_color[1u64], 1.0f32),
-                finite_or(m.attenuation_color[2u64], 1.0f32),
-            ],
-            attenuation_distance: finite_or(m.attenuation_distance, 0.0f32),
-            clearcoat: clamp01(m.clearcoat),
-            clearcoat_roughness: clamp01(m.clearcoat_roughness),
-            sheen: clamp01(m.sheen),
-            sheen_roughness: clamp01(m.sheen_roughness),
-            iridescence: clamp01(m.iridescence),
-        }
-        let v2 = blood3d.material.pbr_ext_with_layers(
-            blood3d.material.pbr_ext_from_gltf(pp),
-            m.anisotropy, m.anisotropy_rotation,
-            finite_or(m.emissive_strength, 1.0f32),
-            finite_or(m.normal_scale, 1.0f32),
-            clamp01(m.occlusion_strength))
+        // Single PBR extension representation: all glTF factors land directly in
+        // `MaterialExtV2`. `emissive_strength` is already baked into
+        // `Material.emissive` above, so this multiplier stays neutral at 1.0.
         out.pbr_ext_v2.push(blood3d.material.clamp_pbr_ext(
             blood3d.material.MaterialExtV2 {
-                uv_offset: base_uv.offset,
-                uv_scale: base_uv.scale,
-                uv_rotation: base_uv.rotation,
-                uv_set: if base_uv.uv_set < blood3d.material.MAX_UV_SETS_V2 {
-                    base_uv.uv_set
-                } else { 0u32 },
-                ..v2
+                clearcoat: m.clearcoat
+                clearcoat_roughness: m.clearcoat_roughness
+                sheen: m.sheen
+                sheen_roughness: m.sheen_roughness
+                transmission: m.transmission
+                ior: m.ior
+                anisotropy: m.anisotropy
+                anisotropy_rotation: m.anisotropy_rotation
+                attenuation_color: m.attenuation_color
+                attenuation_distance: m.attenuation_distance
+                emissive_strength: 1.0f32
+                normal_scale: m.normal_scale
+                occlusion_strength: m.occlusion_strength
+                uv_offset: base_uv.offset
+                uv_scale: base_uv.scale
+                uv_rotation: base_uv.rotation
+                uv_set: base_uv.uv_set
             }))
         mi += 1u64
     }

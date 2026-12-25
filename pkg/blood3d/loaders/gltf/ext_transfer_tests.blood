@@ -10,10 +10,10 @@ test "extensions: decoded factors reach Material and MaterialExtV2" {
         let options = ImportOptions.default()
         let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
         assert out.materials.len() == 1u64
-        assert out.pbr_ext.len() == 1u64
         assert out.pbr_ext_v2.len() == 1u64
         let mid = out.material_ids[0u64]
-        // `KHR_materials_emissive_strength` (4.0) scales the v1 emissive factor.
+        // `KHR_materials_emissive_strength` (4.0) is baked once into
+        // `Material.emissive`; the V2 multiplier stays neutral at 1.0.
         if out.materials.get(mid) is .Some(m) {
             assert std.f32.abs(m.emissive.r - 0.4f32) < 0.0001f32
             assert std.f32.abs(m.emissive.g - 0.8f32) < 0.0001f32
@@ -32,7 +32,7 @@ test "extensions: decoded factors reach Material and MaterialExtV2" {
         assert std.f32.abs(e.anisotropy_rotation - 0.25f32) < 0.0001f32
         assert std.f32.abs(e.attenuation_color[0u64] - 0.5f32) < 0.0001f32
         assert std.f32.abs(e.attenuation_distance - 2.5f32) < 0.0001f32
-        assert std.f32.abs(e.emissive_strength - 4.0f32) < 0.0001f32
+        assert e.emissive_strength == 1.0f32
         assert std.f32.abs(e.normal_scale - 0.75f32) < 0.0001f32
         assert std.f32.abs(e.occlusion_strength - 0.6f32) < 0.0001f32
         assert std.f32.abs(e.uv_offset[0u64] - 0.1f32) < 0.0001f32
@@ -41,8 +41,6 @@ test "extensions: decoded factors reach Material and MaterialExtV2" {
         assert std.f32.abs(e.uv_scale[1u64] - 3.0f32) < 0.0001f32
         assert std.f32.abs(e.uv_rotation - 0.5f32) < 0.0001f32
         assert e.uv_set == 1u32
-        assert std.f32.abs(out.pbr_ext[0u64].sheen_color[0u64] - 0.9f32) < 0.0001f32
-        assert out.pbr_ext[0u64].uv_set == 1u32
     }
 }
 

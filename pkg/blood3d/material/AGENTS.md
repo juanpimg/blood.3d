@@ -12,7 +12,8 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
 | `kind.blood` | `MaterialKind`, `ShadingModel`, `MATERIAL_KINDS`, `SHADING_MODELS`, `AlphaMode`, `Blend`, `Cull` |
 | `maps.blood` | `MapSlot`, `MAP_SLOT_COUNT`, `Maps` (48 B) |
 | `material.blood` | `MaterialId`, `FLAG_*`, `Material` (≤ 112 B), sus `with_*` y los builders |
-| `ext.blood` | `MaterialExt` y `MaterialExtStore` (sidecar por `MaterialId`) |
+| `ext_v2.blood` | `MaterialExtV2` (84 B), contrato C2: única representación de extensiones PBR |
+| `physical.blood` | `PhysicalParams`, `validate_pbr_pair`, `clamp_pbr_ext` y helpers físicos |
 | `store.blood` | `MaterialStore`, `MaterialAudit` y el ciclo de vida |
 
 ## Invariantes
@@ -34,9 +35,15 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
   blend (solo `AlphaMode.Blend` puede mezclar).
 - **`MaterialStore.gc` recorta `users`:** los slots muertos al final de la tabla
   lateral se truncan tras liberar, así que no crece hasta el máximo slot usado.
-- **`MaterialExtStore` no filtra generaciones.** Si el arena reutiliza un slot
-  con otra generación, `get` devuelve `.None` y el primer `set` de la nueva
-  generación descarta el valor viejo en vez de devolverlo.
+- **`MaterialExtV2` es la única representación de parámetros PBR extendidos.**
+  `Material` (100 B) conserva su layout congelado v1; los factores de
+  `KHR_materials_*` y `KHR_texture_transform` viven solo en `MaterialExtV2`,
+  transferidos en orden de material desde `loaders.gltf.ImportedScene.pbr_ext_v2`.
+  `clamp_pbr_ext` acota los factores a los rangos de `MaterialExtV2.validate`.
+- **Semántica única del emisivo:** `KHR_materials_emissive_strength` se hornea
+  una sola vez en `Material.emissive` al importar y `MaterialExtV2.emissive_strength`
+  queda en `1.0`; los renderizadores C2 multiplican `Material.emissive` por ese
+  factor, así que no hay doble escalado y v1/C2 coinciden.
 - **Los builders fijan lo que el roadmap pide:** `pbr`, `pbr_colored`, `unlit`,
   `depth` (con `FLAG_DEPTH_WRITE` apagado), `line` y `points`.
 
@@ -47,7 +54,7 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
 | `Color` | 12 B | congelado |
 | `Maps` | 48 B (6 × 8) | congelado en M2 |
 | `Material` | 100 B medidos (techo 112 B) | **open**, cierra en M9 |
-| `MaterialExt` | 56 B medidos | open, cierra en M9 |
+| `MaterialExtV2` | 84 B medidos | contrato C2, única representación PBR |
 | `MaterialId` | 8 B | congelado |
 
 El test de techo (`material_tests.blood` · `material: size ceilings`) usa

@@ -124,45 +124,6 @@ pub fn attenuation_from_distance(attenuation_color: [f32; 3], attenuation_distan
     out
 }
 
-/// Derives the C2 `MaterialExtV2` sidecar from glTF `MeshPhysicalMaterial`
-/// parameters.
-///
-/// Fields absent from `PhysicalParams` keep their `MaterialExtV2.default()`
-/// values: `emissive_strength = 1`, `normal_scale = 1`,
-/// `occlusion_strength = 1`, identity `uv_transform`, zero anisotropy.
-pub fn pbr_ext_from_gltf(p: PhysicalParams) -> MaterialExtV2 {
-    let e = MaterialExtV2.default()
-    MaterialExtV2 {
-        clearcoat: clamp01_mat(p.clearcoat)
-        clearcoat_roughness: clamp01_mat(p.clearcoat_roughness)
-        sheen: clamp01_mat(p.sheen)
-        sheen_roughness: clamp01_mat(p.sheen_roughness)
-        transmission: clamp01_mat(p.transmission)
-        ior: if p.ior < 1.0f32 { 1.0f32 } else if p.ior > 3.0f32 { 3.0f32 } else { p.ior }
-        attenuation_color: [
-            clamp01_mat(p.attenuation_color[0])
-            clamp01_mat(p.attenuation_color[1])
-            clamp01_mat(p.attenuation_color[2])
-        ]
-        attenuation_distance: if p.attenuation_distance < 0.0f32 { 0.0f32 } else { p.attenuation_distance }
-        ..e
-    }
-}
-
-/// Returns a copy of `e` with the optional L2 layer parameters set
-/// (`anisotropy`, `anisotropy_rotation`, `emissive_strength`, `normal_scale`,
-/// `occlusion_strength`), clamped to the ranges of `MaterialExtV2.validate`.
-pub fn pbr_ext_with_layers(e: MaterialExtV2, anisotropy: f32, anisotropy_rotation: f32, emissive_strength: f32, normal_scale: f32, occlusion_strength: f32) -> MaterialExtV2 {
-    MaterialExtV2 {
-        anisotropy: clamp01_mat(anisotropy)
-        anisotropy_rotation: if std.f32.is_finite(anisotropy_rotation) { anisotropy_rotation } else { 0.0f32 }
-        emissive_strength: if emissive_strength > 0.0f32 && std.f32.is_finite(emissive_strength) { emissive_strength } else { 0.0f32 }
-        normal_scale: if normal_scale > 0.0f32 && std.f32.is_finite(normal_scale) { normal_scale } else { 0.0f32 }
-        occlusion_strength: clamp01_mat(occlusion_strength)
-        ..e
-    }
-}
-
 /// True when `mat` and `ext` are both internally consistent and agree on a PBR
 /// shading pair (`Material` v1 validation plus `MaterialExtV2.validate`).
 pub fn validate_pbr_pair(mat: Material, ext: MaterialExtV2) -> bool {

@@ -45,32 +45,33 @@ sin dependencia de vuelta (ni en `test_deps`).
   píxeles KTX2 transcodeados por el host; si la imagen no se decodifica se
   mantiene el fallback codificado y se emite un diagnóstico (`B3D-0065`).
 
-Salida: `Gltf` y `ImportedScene` (escena, geometrías, materiales,
-`material_ext`, `pbr_ext`, `pbr_ext_v2`, texturas, `primitives`, `nodes`,
-`skeletons`, `skin_ids`, `clips`, `cameras`, `lights`, `morph_targets`,
-`diagnostics`, `content_hash`).
+Salida: `Gltf` y `ImportedScene` (escena, geometrías, materiales, `pbr_ext_v2`,
+texturas, `primitives`, `nodes`, `skeletons`, `skin_ids`, `clips`, `cameras`,
+`lights`, `morph_targets`, `diagnostics`, `content_hash`).
 
 ## Extensiones de material aplicadas
 
-Decodificadas en `decode.blood` y transferidas en `import_materials`:
+Decodificadas en `decode.blood` y transferidas en `import_materials` a la
+**única representación PBR** `blood3d.material.MaterialExtV2` (17 campos,
+`ImportedScene.pbr_ext_v2` en orden de material), acotada con `clamp_pbr_ext`:
 
 | Extensión | Destino |
 |---|---|
 | `KHR_materials_unlit` | `Material.kind = Unlit` |
-| `KHR_materials_emissive_strength` | `Material.emissive` escalado; `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_clearcoat` | `MaterialExt`, `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_sheen` | `pbr_ext` (incl. `sheen_color`), `pbr_ext_v2` |
-| `KHR_materials_transmission` | `MaterialExt`, `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_ior` | `MaterialExt`, `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_anisotropy` | `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_volume` | `MaterialExt`, `pbr_ext`, `pbr_ext_v2` |
-| `KHR_materials_iridescence` | `MaterialExt`, `pbr_ext` |
-| `KHR_materials_specular` | `pbr_ext` |
-| `KHR_materials_alpha`, `KHR_texture_transform` | `MapSlot.Alpha`, `pbr_ext`, `pbr_ext_v2` |
+| `KHR_materials_emissive_strength` | `Material.emissive` escalado una vez; `MaterialExtV2.emissive_strength = 1.0` |
+| `KHR_materials_clearcoat` | `MaterialExtV2.clearcoat`, `clearcoat_roughness` |
+| `KHR_materials_sheen` | `MaterialExtV2.sheen`, `sheen_roughness` |
+| `KHR_materials_transmission` | `MaterialExtV2.transmission` |
+| `KHR_materials_ior` | `MaterialExtV2.ior` |
+| `KHR_materials_anisotropy` | `MaterialExtV2.anisotropy`, `anisotropy_rotation` |
+| `KHR_materials_volume` | `MaterialExtV2.attenuation_color`, `attenuation_distance` |
+| `KHR_materials_alpha`, `KHR_texture_transform` | `MapSlot.Alpha`, `MaterialExtV2.uv_offset/uv_scale/uv_rotation/uv_set` (baseColor) |
 
-Los factores se acotan a los rangos de `MaterialExtV2.validate` mediante
-`pbr_ext_from_gltf`, `pbr_ext_with_layers` y `clamp_pbr_ext`. Sin extensiones,
+`normalTexture.scale` y `occlusionTexture.strength` alimentan
+`MaterialExtV2.normal_scale` y `occlusion_strength`. Sin extensiones,
 `pbr_ext_v2` queda en `MaterialExtV2.default()` (DamagedHelmet y Fox).
+`iridescence` y `specular_factor` permanecen en el IR `Gltf.Material` (paridad
+de decodificación) pero no tienen campo en el contrato C2.
 
 ## Reglas
 
@@ -109,17 +110,14 @@ blood test pkg/blood3d/loaders/io
 - **Canales `weights` en multi-primitiva:** apuntan al nodo glTF (grupo); el
   runtime de animación debe propagar los pesos muestreados a los hijos con
   morph targets. Los canales TRS de joints y nodos no se ven afectados.
-- `emissive_strength` ya está horneado en `Material.emissive` (v1) y además
-  consta como factor en `pbr_ext`/`pbr_ext_v2`; un consumidor C2 que multiplique
-  `mat.emissive * ext.emissive_strength` debe evitar el doble escalado.
-- `KHR_texture_transform` solo alimenta `pbr_ext_v2` desde `baseColorTexture`
+- `KHR_texture_transform` solo alimenta `MaterialExtV2` desde `baseColorTexture`
   (`uv_transforms[0]`); los transform de los otros cinco slots se decodifican
-  en `Material.uv_transforms[6]` pero no tienen campo propio en `MaterialExtV2`.
-- `sheen_color`, `iridescence` y `specular_factor` viven en `pbr_ext` (no hay
-  campos en `MaterialExtV2`); las texturas de las extensiones PBR
-  (`clearcoatTexture`, `sheenColorTexture`, `transmissionTexture`,
-  `anisotropyTexture`, `specularTexture`, `thicknessTexture`,
-  `iridescenceTexture`) no se enlazan a `MapSlot`.
+  en `Gltf.Material.uv_transforms[6]` pero no tienen campo propio en V2.
+- `sheen_color`, `iridescence` y `specular_factor` viven solo en el IR
+  `Gltf.Material`; las texturas de las extensiones PBR (`clearcoatTexture`,
+  `sheenColorTexture`, `transmissionTexture`, `anisotropyTexture`,
+  `specularTexture`, `thicknessTexture`, `iridescenceTexture`) no se enlazan
+  a `MapSlot`.
 - `KHR_draco` requiere `bindings.draco`, `EXT_meshopt_compression` requiere
   códec externo y KTX2 exige píxeles transcodeados por el host (`B3D-0063/64`).
   `KHR_materials_variants` y `EXT_mesh_gpu_instancing` tienen helpers de

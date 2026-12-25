@@ -251,21 +251,19 @@ test "L5: PBR fixture maps all six slots with sRGB flags, transforms and extensi
                 assert tex.bytes()[3u64] == 255u8
             } else { assert false }
         } else { assert false }
-        assert out.pbr_ext.len() == 1u64
-        assert out.pbr_ext[0u64].uv_offset[0u64] > 0.09f32
-        assert out.pbr_ext[0u64].uv_scale[0u64] > 1.9f32
-        assert out.pbr_ext[0u64].uv_rotation > 0.4f32
-        assert out.pbr_ext[0u64].uv_set == 1u32
-        assert out.pbr_ext[0u64].clearcoat > 0.7f32
-        assert out.pbr_ext[0u64].sheen > 0.5f32
-        assert out.pbr_ext[0u64].transmission > 0.3f32
-        assert out.pbr_ext[0u64].ior > 1.6f32
-        assert out.pbr_ext[0u64].anisotropy > 0.3f32
-        if out.material_ext.get(mid) is .Some(ext) {
-            assert ext.clearcoat > 0.7f32
-            assert ext.transmission > 0.3f32
-            assert std.f32.abs(ext.ior - 1.7f32) < 0.001f32
-        } else { assert false }
+        assert out.pbr_ext_v2.len() == out.materials.len()
+        let ext = out.pbr_ext_v2[0u64]
+        assert blood3d.material.MaterialExtV2.validate(ext)
+        assert ext.uv_offset[0u64] > 0.09f32
+        assert ext.uv_scale[0u64] > 1.9f32
+        assert ext.uv_rotation > 0.4f32
+        assert ext.uv_set == 1u32
+        assert ext.clearcoat > 0.7f32
+        assert ext.sheen > 0.5f32
+        assert ext.transmission > 0.3f32
+        assert ext.ior > 1.6f32
+        assert ext.anisotropy > 0.3f32
+        assert ext.emissive_strength == 1.0f32
         assert out.primitives[0u64].vertices == 3u32
         assert out.primitives[0u64].triangles == 1u32
         if out.geometries.get(out.primitives[0u64].geometry) is .Some(g) {

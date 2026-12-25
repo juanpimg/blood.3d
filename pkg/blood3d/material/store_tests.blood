@@ -58,68 +58,68 @@ test "material store: close reports live materials and summed users" {
     assert audit.users == 3
 }
 
-test "material ext store: set, get, remove and dead ids" {
-    let materials = MaterialStore.new()
-    let a = materials.insert(pbr())
-    let b = materials.insert(pbr())
-    let ext = MaterialExtStore.new()
-    assert ext.get(a).is_none()
-    let first = MaterialExt { transmission: 0.5 }
-    assert ext.set(a, first).is_none()
-    if ext.get(a) is .Some(e) { assert e.transmission == 0.5 } else { assert false }
-    let replaced = MaterialExt { clearcoat: 1.0 }
-    if ext.set(a, replaced) is .Some(old) { assert old.transmission == 0.5 } else { assert false }
-    if ext.get(a) is .Some(e) {
-        assert e.clearcoat == 1.0
-        assert e.transmission == 0.0
-    } else { assert false }
-    assert ext.get(b).is_none()
-    assert ext.remove(a) is .Some
-    assert ext.get(a).is_none()
-    assert ext.remove(a).is_none()
-    let _ = materials.close()
-    let live = ext.close()
-    assert live == 0u64
+test "material ext v2: out-of-range layer factors clamp into the contract ranges" {
+    let e = MaterialExtV2.default()
+    let wide = MaterialExtV2 {
+        clearcoat: 1.8f32
+        clearcoat_roughness: -0.2f32
+        sheen: -0.4f32
+        sheen_roughness: 2.0f32
+        transmission: 3.0f32
+        ior: -1.0f32
+        anisotropy: 1.2f32
+        attenuation_color: [-0.1f32, 1.2f32, 0.4f32]
+        attenuation_distance: -5.0f32
+        occlusion_strength: 1.5f32
+        ..e
+    }
+    let c = clamp_pbr_ext(wide)
+    assert c.validate()
+    assert c.clearcoat == 1.0f32
+    assert c.clearcoat_roughness == 0.0f32
+    assert c.sheen == 0.0f32
+    assert c.sheen_roughness == 1.0f32
+    assert c.transmission == 1.0f32
+    assert c.ior == 1.5f32
+    assert c.anisotropy == 1.0f32
+    assert c.attenuation_color == [0.0f32, 1.0f32, 0.4f32]
+    assert c.attenuation_distance == 0.0f32
+    assert c.occlusion_strength == 1.0f32
 }
 
-test "material ext store: a reused slot never leaks the old extension" {
-    let materials = MaterialStore.new()
-    let ext = MaterialExtStore.new()
-    let first = materials.insert(pbr())
-    let _ = ext.set(first, MaterialExt { transmission: 0.9 })
-    let _ = materials.release(first)
-    assert materials.gc() == 1
-    // The arena reuses the slot with a bumped generation: the sidecar must not
-    // hand the old extension to the new material.
-    let second = materials.insert(depth())
-    assert second.h.index == first.h.index
-    assert second.h.generation != first.h.generation
-    // The new generation has no extension of its own...
-    assert ext.get(second).is_none()
-    // ...and the first `set` on it drops the old one instead of handing it back
-    // or leaving it reachable.
-    assert ext.set(second, MaterialExt { clearcoat: 0.5 }).is_none()
-    if ext.get(second) is .Some(e) { assert e.clearcoat == 0.5 } else { assert false }
-    assert ext.get(first).is_none()
-    let _ = materials.close()
-    let live = ext.close()
-    assert live == 1u64
+test "material ext v2: non-finite values fall back to neutral defaults" {
+    let e = MaterialExtV2.default()
+    let broken = MaterialExtV2 {
+        ior: std.f32.NAN
+        attenuation_color: [std.f32.INFINITY, 0.5f32, 0.25f32]
+        emissive_strength: std.f32.NAN
+        normal_scale: std.f32.INFINITY
+        uv_offset: [std.f32.NAN, 0.1f32]
+        uv_scale: [0.0f32, std.f32.INFINITY]
+        uv_rotation: std.f32.NAN
+        uv_set: 9u32
+        ..e
+    }
+    let c = clamp_pbr_ext(broken)
+    assert c.validate()
+    assert c.ior == e.ior
+    assert c.attenuation_color == [1.0f32, 0.5f32, 0.25f32]
+    assert c.emissive_strength == 1.0f32
+    assert c.normal_scale == 1.0f32
+    assert c.uv_offset == [0.0f32, 0.1f32]
+    assert c.uv_scale == [1.0f32, 1.0f32]
+    assert c.uv_rotation == 0.0f32
+    assert c.uv_set == 0u32
 }
 
-test "material ext store: revision only moves on a real change" {
-    let materials = MaterialStore.new()
-    let id = materials.insert(pbr())
-    let ext = MaterialExtStore.new()
-    let r0 = ext.revision()
-    let _ = ext.set(id, MaterialExt {})
-    assert ext.revision() == r0 + 1u32
-    let _ = ext.get(id)
-    assert ext.revision() == r0 + 1u32
-    let _ = ext.set(id, MaterialExt {})
-    assert ext.revision() == r0 + 2u32
-    let _ = ext.remove(id)
-    assert ext.revision() == r0 + 3u32
-    let _ = materials.close()
-    let live = ext.close()
-    assert live == 0u64
+test "material ext v2: emissive multiplier stays neutral on imported pairs" {
+    let m = pbr()
+    let e = MaterialExtV2.default()
+    assert validate_pbr_pair(m, e)
+    assert e.emissive_strength == 1.0f32
+    assert !MaterialExtV2 { emissive_strength: -1.0f32, ..e }.validate()
+    let hdr = MaterialExtV2 { emissive_strength: 4.0f32, ..e }
+    assert validate_pbr_pair(m, hdr)
+    assert e.emissive_strength == 1.0f32
+    assert clamp_pbr_ext(MaterialExtV2 { emissive_strength: -2.0f32, ..e }).emissive_strength == 1.0f32
 }

@@ -9,9 +9,14 @@ pub const MAX_UV_SETS_V2: u32 = 2u32
 
 /// Versioned PBR extension parameters of contract C2.
 ///
-/// This is a pure data contract: `Material` (100 B) and `MaterialExt` stay
-/// untouched so no v1 layout or test changes. L2 consumes these fields in the
-/// BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+/// This is the single PBR extension representation: `Material` (100 B) keeps its
+/// frozen v1 layout and all extended factors live here. L2/L7 consume these
+/// fields in the BRDF and L5 fills them from `KHR_materials_*` glTF extensions.
+///
+/// Emissive semantics: `KHR_materials_emissive_strength` is baked once into
+/// `Material.emissive` at import, so importers leave `emissive_strength = 1.0`.
+/// C2 renderers multiply `Material.emissive` by this field; procedural C2
+/// materials can use it as an extra HDR multiplier without double scaling.
 @repr(C)
 @derive(Copy, Eq)
 pub struct MaterialExtV2 {
@@ -35,7 +40,8 @@ pub struct MaterialExtV2 {
     pub attenuation_color: [f32; 3]
     /// Volumetric attenuation distance in meters; `0` disables attenuation.
     pub attenuation_distance: f32
-    /// HDR emissive multiplier; non-negative (`1` = factor from `Material`).
+    /// HDR emissive multiplier over `Material.emissive`; non-negative (`1` = no
+    /// extra scaling). glTF `emissive_strength` is baked into `Material.emissive`.
     pub emissive_strength: f32
     /// Normal map strength; non-negative (`1` = unmodified normal map).
     pub normal_scale: f32
