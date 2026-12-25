@@ -1,4 +1,4 @@
-# MCP de vídeo · blood3d-mcp
+# MCP de vídeo · blood3d-mcp v2
 
 Puerta determinista para que **agentes de IA** usen blood.3d y creen vídeos por
 su cuenta. blood.3d sigue siendo solo el motor: el agente escribe el vídeo en
@@ -6,11 +6,13 @@ código Blood, pide fotos de prueba, mira el resultado y obtiene un vídeo cuya
 fidelidad se puede comprobar.
 
 El diseño completo está en
-`docs/superpowers/specs/2026-12-24-blood3d-mcp-video-design.md`.
+`docs/superpowers/specs/2026-12-24-blood3d-mcp-video-design.md` y el contrato
+v2 en `docs/superpowers/plans/2026-12-25-realistic-render-engine-plan.md`
+(L12/C7/C8).
 
 ## Arranque rápido
 
-Requisitos: Blood 0.0.19 (`~/.blood/bin/blood`), Python 3.14 stdlib, `ffmpeg`.
+Requisitos: Blood 0.0.19 (`~/.blood/bin/blood`), Python 3 stdlib, `ffmpeg`.
 
 Configuración del cliente MCP (stdio, protocolo `2025-03-26`):
 
@@ -26,61 +28,193 @@ Configuración del cliente MCP (stdio, protocolo `2025-03-26`):
 }
 ```
 
-Variables opcionales: `BLOOD` (binario del toolchain), `BLOOD3D_MCP_FFMPEG`.
+Variables opcionales: `BLOOD` (binario del toolchain), `BLOOD3D_MCP_FFMPEG`,
+`BLOOD3D_MCP_MAX_WORKERS`, `BLOOD3D_MCP_MAX_FRAMES`, `BLOOD3D_MCP_ENGINE_VERSION`.
 
 ## Flujo de un agente
 
-1. `engine_info` → versión, garantías, formatos y límites.
-2. `project_create({ "name": "mi_video" })` → crea `films/mi_video/` desde la
-   plantilla (`film.json`, `scene.blood`, `package.blood`).
+1. `engine_info` → versión, garantías, formatos, límites y `capabilities_v2`.
+2. `project_create({ "name": "mi_video", "template": "pbr-showcase" })` → crea
+   `films/mi_video/` desde `minimal`, `pbr-showcase` o `character`.
 3. El agente edita `scene.blood` (libertad total del motor) y `film.json`
-   (resolución, fps, duración, shots, assets, semilla).
-4. `project_validate({ "project": "films/mi_video" })` → esquema, política de
-   determinismo y compilación; devuelve diagnósticos `archivo:línea` y nº de
-   fotogramas. **No renderiza.**
+   (resolución, fps, duración, shots, calidad, backend, post, assets, overlays,
+   audio, semilla).
+4. `project_assets` y `project_validate` → inventario/confinamiento de assets,
+   esquema v1+v2, política de determinismo y compilación; **no renderizan**.
 5. `preview_frame` / `preview_storyboard` → imágenes PNG inline que el agente
-   puede mirar, con `pixel_blake3` y `recipe_hash`.
-6. `render_video` → MP4/WebM/secuencia PNG, póster, hoja de contactos y
-   manifiesto JSON.
-7. `verify_artifact({ "manifest": "..." })` → re-renderiza una muestra y
-   comprueba hashes de fotogramas y vídeo.
+   puede mirar, con `pixel_blake3`, `recipe_hash` y `comparable`.
+6. `render_video` o `render_farm` → MP4/WebM/secuencia PNG/EXR (+ audio WAV),
+   póster, hoja de contactos y manifiesto con `manifest_v2`.
+7. `verify_artifact({ "manifest": "..." })` → aplica la política del backend
+   (bit-exacta en CPU, perceptual en GPU) y detecta manipulación.
 
-## Formato del proyecto (híbrido C)
+## Formato del proyecto (híbrido C, v1 + v2)
 
 `film.json`:
 
 ```json
 {
-  "title": "Mi vídeo",
-  "width": 320, "height": 180, "fps": 24, "duration_s": 1.0,
-  "shots": [{"id": "apertura", "start_s": 0.0, "end_s": 0.5}],
-  "poster_time_s": 0.25, "assets": [], "seed": 45523
+  "title": "Escaparate PBR",
+  "width": 480, "height": 270, "fps": 24, "duration_s": 1.0,
+  "shots": [{"id": "hero", "start_s": 0.0, "end_s": 1.0}],
+  "poster_time_s": 0.5,
+  "assets": [
+    {"path": "assets/skinned.glb", "id": "skinned", "kind": "glb", "required": true}
+  ],
+  "seed": 4242,
+  "quality": "final",
+  "backend": "cpu_raster",
+  "post": "cinematic",
+  "samples_spp": 64,
+  "environment": "studio",
+  "overlays": [{"kind": "text", "text": "BLOOD 3D", "x": 12, "y": 14, "scale": 1.5,
+                "color": [1.0, 0.95, 0.85, 1.0]}],
+  "audio": "assets/score.wav",
+  "audio_out": "out/score.wav",
+  "exr": false
 }
 ```
 
-`scene.blood`:
+Claves v1 obligatorias: `title`, `width`, `height`, `fps`, `duration_s`, `shots`,
+`poster_time_s`, `seed` (`assets` puede omitirse en v2). Claves v2 opcionales:
+
+| Clave | Valores | Uso |
+|---|---|---|
+| `quality` | `draft\|preview\|final\|film` | Escalera de calidad (spp por defecto: 1/16/256/512) |
+| `backend` | `cpu_raster\|cpu_pt\|webgl2\|webgpu` | Backend de render; fija la política de verificación |
+| `post` | `neutral\|cinematic\|neon\|night` | Preset de post-proceso |
+| `samples_spp` | entero `1..1024` | Muestras por píxel (path tracer / SSAA) |
+| `environment` | preset (`studio`, `sunset`, `neon_night`, `interior`) o ruta `.hdr`/`.exr`/`.png` | IBL / cielo procedural o mapa declarado |
+| `assets` | rutas relativas o `{path, id?, name?, kind?, sha256?, required?}` | glTF/GLB, texturas, fuentes, audio; confinadas al proyecto |
+| `overlays` | `[{kind, text?, x?, y?, scale?, color?, to_color?, start_s?, end_s?, path?}]` | títulos (`text`), formas (`rect`, `circle`, `solid`, `gradient`, `line`) y overlays MCP (`letterbox`, `image`, `fade`) |
+| `audio` | nombre de asset WAV declarado, ruta WAV relativa o `{synth: true, freq_hz?, gain?, bpm?}` / `{path, gain?, ...}` | pista WAV o síntesis determinista mezclada a WAV |
+| `exr` | `bool` o ruta relativa | emite fotogramas EXR vía `--exr-out` |
+| `audio_out` | ruta relativa | destino WAV vía `--audio-out` |
+| `render_steps` | lista de pasos | extensión opcional de composición |
+
+`scene.blood` v1 (`blood3d.video.run(shoot)`) y v2 (`blood3d.video.run_v2(shoot)`):
 
 ```blood
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return blood3d.video.run(shoot) }
+    provide { std.sys.Host } { return blood3d.video.run_v2(shoot) }
 }
-fn shoot(t: f32, mut ctx: blood3d.video.FrameCtx) -> u8 {
-    // escena, cámara, luces, geometría, glTF, animación, post...
-    // ctx.fb / ctx.pixels_mut(), ctx.time_s, ctx.frame_index, ctx.seed, ctx.film
+fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
+    // ctx.v2.settings (quality/backend/post/samples_spp), ctx.fb, ctx.hdr,
+    // blood3d.video.VideoFrameCtxV2.asset(ctx, name) / .load_gltf(...)
     return 0u8
 }
 ```
 
-El proyecto de ejemplo `tools/mcp/sample-film` muestra degradado, ondas, molino
-y cometa animados de forma determinista. Hay un cortometraje 3D completo de 4 s
-(`360×640`, 24 fps, 96 frames, casa *cutaway* + trampilla + túnel subterráneo con
-sombras PCF) en `films/secret-tunnel`, generado y verificado con este MCP.
+El entorno, `audio`, `exr`, `audio_out`, `overlays`, `animation`, `camera_rig` y
+`shadows` se declaran en `film.json`; el arnés v2 los resuelve antes de llamar a
+`shoot` y escribe `--exr-out`, `--audio-out` y `--manifest-out` cuando procede.
+
+Plantillas en `tools/mcp/templates/`:
+
+- `minimal`: degradado + discos deterministas (v1, `run`).
+- `pbr-showcase`: `run_v2` con `quality: final`, entorno procedural `studio`,
+  dos luces, esferas metal/dieléctrico y post `cinematic`.
+- `character`: `run_v2` con `assets/skinned.glb` (GLB 2.0 mínimo con skin y clip
+  `IdleSway`), `animation`, `camera_rig` y `shadows`.
+
+Las rutas `.Path` de `package.blood` usan `__WORKSPACE_ROOT__`, reescrito por
+`project_create`; los ficheros binarios de las plantillas (como `skinned.glb`)
+se copian sin modificar.
+
+## Calidad, backend, post y fidelidad del preview
+
+`preview_frame` y `preview_storyboard` aceptan `quality`, `backend`, `spp` y
+`post`; por defecto toman los valores de `film.json`. Un override se aplica a
+una copia derivada de `film.json` dentro de la caché de la receta (con los
+assets enlazados), sin añadir flags no acordados al CLI del binario.
+
+`comparable: true` solo cuando:
+
+1. `scale == 1` (resolución idéntica al render final),
+2. `backend` es bit-exacto (`cpu_raster` o `cpu_pt`), y
+3. no hay overrides de `quality`/`backend`/`spp`/`post` respecto a `film.json`.
+
+En cualquier otro caso `comparable: false`: el preview sirve para inspeccionar
+pero sus hashes no deben compararse con los del manifiesto final. En backend
+bit-exacto `preview_frame(t)` y el frame correspondiente ejecutan el mismo
+binario y producen el mismo `pixel_blake3` y `raw_sha256`.
+
+## Contrato CLI y manifiesto v2
+
+El binario compilado conserva `--out`, `--raw`, `--stats`, `--frame`/`--time-s`,
+`--film`, `--width`, `--height`, `--seed`; `--stats` v1 mantiene sus claves
+exactas. `run_v2` añade `--exr-out`, `--audio-out` y `--manifest-out`
+opcionales; los metadatos extra viajan en `--manifest-out` o en `manifest_v2`
+del servidor. Si el binario no emite EXR, el servidor escribe un OpenEXR
+determinista (RGBA HALF sin comprimir) desde el RGBA8 del frame.
+
+`render_video` y `render_farm` devuelven `video_sha256`, `audio_sha256`,
+`manifest_v2`, `poster`, `contact_sheet`, `backend`, `quality`, `policy` y
+`recipe_hash`. `manifest_v2` registra versión, backend, calidad, spp, post,
+política, tolerancias, `asset_hashes`, `adapter`, `video_sha256`,
+`audio_sha256`, `exr_sequence` y `generated_outputs` (para que los ficheros
+generados por el MCP no alteren la receta).
+
+### Formatos y audio
+
+- `mp4` (libx264, `-c:a aac` o `-c:a pcm_s16le` si el destino acaba en `.mov`),
+  `webm` (libvpx-vp9, `-c:a libopus`), `png_sequence`, `exr_sequence`.
+- Codificación bitexacta: `-fflags +bitexact -flags:v +bitexact -map_metadata -1
+  -map_chapters -1 -threads 1`; el audio WAV se mezcla desde stdin/ffmpeg con
+  duración fija derivada de `ceil(duration_s*fps)/fps` y sin marcas de tiempo.
+
+## Assets y confinamiento
+
+`project_assets` lista cada asset declarado con `path`, `id`/`name`/`kind`,
+`size_bytes`, `sha256` y `confined: true`; admite filtro por `asset` (ruta, id o
+nombre). Todo asset, `audio` y `environment` con forma de ruta debe resolverse
+dentro del proyecto: se rechazan rutas absolutas, `..` (`VALIDATION_ERROR`) y
+symlinks que salgan del proyecto (`POLICY_ERROR`). Los hashes de assets entran
+en `recipe_hash` y en `manifest_v2.asset_hashes`.
+
+## Render farm
+
+`render_farm` renderiza un rango inclusive `[start_frame, end_frame]` con
+`ThreadPoolExecutor` sobre procesos compilados independientes (`workers` en
+`1..BLOOD3D_MCP_MAX_WORKERS`), ordena los resultados canónicamente por índice
+y reutiliza `encode_video` de `render_video`. Con `resume: true` (por defecto)
+recupera frames válidos de `<project>/.blood3d/cache/<recipe_hash>/farm/` tras
+comprobar su `raw_sha256` y la receta; devuelve `farm` con `workers`,
+`rendered_frames`, `reused_frames` y el mismo `video_sha256` que un render de un
+solo worker.
+
+Ejemplo:
+
+```json
+{"name": "render_farm", "arguments": {
+  "project": "films/mi_video", "start_frame": 0, "end_frame": 239,
+  "workers": 4, "format": "mp4", "resume": true
+}}
+```
+
+## Política de verificación
+
+| Nivel | Backends | Comprobación |
+|---|---|---|
+| `bit-exact` | `cpu_raster`, `cpu_pt` (y `native-software` v1) | re-renderiza muestra o todos (`full`) y compara `pixel_blake3` + `raw_sha256`; además frames cacheados, EXR, vídeo, audio, póster, hoja de contactos y coherencia del manifiesto |
+| `gpu-perceptual` | `webgl2`, `webgpu` | sin comparación byte a byte contra CPU: exige `lit_pixels > 0`, ausencia de `gpu_error`, `adapter` declarado y, si se pasa `golden` (PNG/RAW o directorio de frames `<índice:06d>.rgba`), PSNR ≥ 30 dB y SSIM ≥ 0,95; sigue detectando manipulación de frames/vídeo/audio/manifiesto |
+
+Ejemplos:
+
+```json
+{"name": "project_create", "arguments": {"name": "demo_pbr", "template": "pbr-showcase"}}
+{"name": "project_assets", "arguments": {"project": "films/demo_pbr"}}
+{"name": "preview_frame", "arguments": {"project": "films/demo_pbr", "frame": 12, "backend": "cpu_pt", "spp": 32}}
+{"name": "render_video", "arguments": {"project": "films/demo_pbr", "format": "exr_sequence", "audio_codec": "aac"}}
+{"name": "verify_artifact", "arguments": {"manifest": "films/demo_pbr/.blood3d/cache/<hash>/manifest.json", "golden": "bench/goldens/pbr"}}
+```
 
 ## Garantías
 
 - **Un solo camino de render:** `preview_frame(t)` y el fotograma correspondiente
   del vídeo final ejecutan el mismo binario con `--frame i`; `pixel_blake3` es
-  `std.hash.blake3` del RGBA8 del framebuffer y coincide en ambos.
+  `std.hash.blake3` del RGBA8 del framebuffer y coincide en ambos cuando
+  `comparable: true`.
 - **Tiempo global:** `frame_index = 0..ceil(duration_s*fps)-1`,
   `time_s = frame_index / fps`. `shots` solo etiqueta/selecciona rangos.
 - **Semilla y assets declarados:** `ctx.seed` y `ctx.film.assets`; los assets se
@@ -90,30 +224,42 @@ sombras PCF) en `films/secret-tunnel`, generado y verificado con este MCP.
   azar y red. `blood3d.video` es la única excepción acotada de E/S en
   `pkg/blood3d/*`.
 - **Receta y caché:** `recipe_hash = sha256(JSON canónico)` de versiones,
-  fuentes, assets, `film.json`, backend y codificación; misma receta → mismo
-  artefacto cacheado en `<project>/.blood3d/cache/<recipe_hash>/`.
-- **Codificación bitexacta:** frames RGBA8 por `stdin` a `ffmpeg` con
-  `-fflags +bitexact -flags:v +bitexact -map_metadata -1 -map_chapters -1 -threads 1`;
-  el manifiesto registra `ffmpeg`, `video_sha256` y los hashes de todos los frames.
+  fuentes, assets, `film.json`, `backend`, `quality`, `samples_spp`, `post`,
+  resolución y codificación; misma receta → mismo artefacto cacheado en
+  `<project>/.blood3d/cache/<recipe_hash>/`.
 - **Límites duros del MCP:** 1920×1080, ≤900 fotogramas, timeouts de
   compilación/frame; `film.json` solo puede reducirlos. Los proyectos se crean
   bajo `<workspace>/films/<name>` para mantener las rutas y el confinamiento.
 
 ## Herramientas y recursos
 
-Herramientas: `engine_info`, `project_create`, `project_validate`,
-`preview_frame`, `preview_storyboard`, `render_video`, `verify_artifact`.
+Herramientas v1 (conservadas): `engine_info`, `project_create`,
+`project_validate`, `preview_frame`, `preview_storyboard`, `render_video`,
+`verify_artifact`.
 
-Recursos: `blood3d://docs/llms.txt`, `blood3d://docs/llms-full/<paquete>.md`,
-`blood3d://mcp/film-schema`, `blood3d://mcp/examples/sample`.
+Herramientas v2: `project_assets`, `render_farm`.
+
+Recursos v1 (conservados): `blood3d://docs/llms.txt`,
+`blood3d://docs/llms-full/<paquete>.md`, `blood3d://mcp/film-schema`,
+`blood3d://mcp/examples/sample`.
+
+Recursos v2: `blood3d://mcp/capabilities` (backends, calidades, presets,
+formatos y política de verificación) y `blood3d://mcp/templates` (inventario de
+plantillas con su `film.json`).
 
 Errores estructurados (`isError: true`, `structuredContent`):
 `VALIDATION_ERROR`, `COMPILE_ERROR`, `POLICY_ERROR`, `LIMIT_EXCEEDED`,
 `RENDER_ERROR`, `ENCODE_ERROR`, `VERIFY_FAILED`, con `message`, `file`, `line`,
-`hint`.
+`hint` y, cuando aplica, `mismatches`.
 
 ## Pruebas
 
 ```sh
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
 ```
+
+Los tests mantienen los 10 casos v1 y añaden cobertura v2 con un harness stub
+que implementa el contrato de `run_v2`; el test
+`V2RealHarnessStatusTests.test_run_v2_harness_availability` pasa a validar la
+plantilla `pbr-showcase` con el toolchain real en cuanto L12a publique
+`pub fn run_v2` en `pkg/blood3d/video/frame.blood`.

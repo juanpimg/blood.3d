@@ -15,7 +15,7 @@
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 30 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 38 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `bench/benchmarks.blood`
 
@@ -120,6 +120,40 @@ Seeded deterministic Sobol and Halton sampling over 8 dimensions per step.
 Canonical chunk-aligned partition of 4096 jobs across 8 workers (chunk 4),
 writing into a preallocated range buffer so the measured path has 0 allocs.
 
+## `bench/benchmarks_showcase.blood`
+
+### `pub fn bench_showcase_import_grid(mut b: std.perf.Bencher) -> u64`
+
+L5 glTF importer on the 200-triangle grid GLB (corpus `grid.glb` shape).
+
+### `pub fn bench_showcase_import_skinned(mut b: std.perf.Bencher) -> u64`
+
+L5 glTF importer on the skinned/animated GLB (`corpus/skinned.glb`).
+
+### `pub fn bench_showcase_material_chart(mut b: std.perf.Bencher) -> u64`
+
+L2 12-swatch material chart on a deterministic 384x96 RGBA8 framebuffer.
+
+### `pub fn bench_showcase_post_v2(mut b: std.perf.Bencher) -> u64`
+
+L1 post-v2 cinematic stack through `execute_post_stack` on a 640x360 HDR buffer.
+
+### `pub fn bench_showcase_pt_render_frame(mut b: std.perf.Bencher) -> u64`
+
+L7 path-traced Cornell box, 64x64 x 1 spp per iteration (`B-PT-SPP` throughput).
+
+### `pub fn bench_showcase_render_scene_v2(mut b: std.perf.Bencher) -> u64`
+
+L6 `render_scene_v2` at 640x360 (PBR + 2 lights + IBL + shadow): `B-RENDER-CPU-640`.
+
+### `pub fn bench_showcase_render_scene_v2_1080p(mut b: std.perf.Bencher) -> u64`
+
+L6 v2 scene at 1920x1080 (same fixture): `B-RENDER-CPU-1080` corpus bench.
+
+### `pub fn bench_showcase_shadow_v2(mut b: std.perf.Bencher) -> u64`
+
+L4 shadow-v2 microbench: PCSS visibility over a 64x64 shadow map.
+
 ## `bench/benchmarks_simd.blood`
 
 ### `pub fn bench_transform_scalar(mut b: std.perf.Bencher) -> u64`
@@ -132,17 +166,19 @@ SIMD SoA vertex transform (B-SIMD candidate).
 
 ## `bench/budgets.blood`
 
-### `pub const BUDGETS: [Budget; 45]`
+### `pub const BUDGETS: [Budget; 51]`
 
-The 45 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0)
-plus three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
-`B-GLUE-LOADER`). `ordered` is true only where a row has more than one
-ceiling of the same kind to keep in order (`B-SHADER`, `B-VARIANTS`,
-`B-SIMD`, `B-ALLOC-DECODE`).
+The 51 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0),
+three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
+`B-GLUE-LOADER`) and six Tren 2 realistic-engine provisional rows
+(`B-RENDER-CPU-640`, `B-RENDER-CPU-1080`, `B-PT-SPP`, `B-MATERIAL-CHART`,
+`B-SHADOW-V2`, `B-POST-V2`). `ordered` is true only where a row has more
+than one ceiling of the same kind to keep in order (`B-SHADER`,
+`B-VARIANTS`, `B-SIMD`, `B-ALLOC-DECODE`).
 
-### `pub const BUDGET_IDS: [str; 45]`
+### `pub const BUDGET_IDS: [str; 51]`
 
-The 45 budget ids in table order, mirroring `BUDGETS[i].id`.
+The 51 budget ids in table order, mirroring `BUDGETS[i].id`.
 
 ### `pub struct Budget`
 

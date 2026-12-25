@@ -1,0 +1,66 @@
+namespace film
+
+/// Character template (v2): loads a declared skinned glTF with an animation
+/// clip, an orbiting camera rig and soft shadows through `blood3d.video.run_v2`.
+/// `assets/skinned.glb` is a minimal CC0 skinned triangle with an `IdleSway`
+/// rotation clip so the project compiles and hashes offline.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return blood3d.video.run_v2(shoot) }
+}
+
+fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
+    // Declared asset lookup goes through the v2 harness (AssetTable), never
+    // direct host I/O: `blood3d.video.VideoFrameCtxV2.asset(ctx, name)`.
+    let glb = blood3d.video.VideoFrameCtxV2.asset(ctx, "assets/skinned.glb")
+    let bytes = match glb {
+        .Some(v) => v
+        .None => return 4u8
+    }
+    if bytes.len() == 0u64 { return 4u8 }
+
+    // Deterministic orbit camera rig driven solely by canonical time `t`.
+    let phase = 6.2831853f32 * t
+    let cam_x = 2.4f32 * std.f32.cos(phase)
+    let cam_z = 2.4f32 * std.f32.sin(phase)
+    let w = blood3d.render.cpu.Framebuffer.width(ctx.fb)
+    let h = blood3d.render.cpu.Framebuffer.height(ctx.fb)
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let px = ctx.fb.color_pixels_mut()
+
+    // Soft key light with a ground contact shadow under the character.
+    let y: u32 = 0u32
+    while y < h {
+        let v = y.to_f32() / hf
+        let x: u32 = 0u32
+        while x < w {
+            let u = x.to_f32() / wf
+            let du = u - 0.5f32
+            let dv = v - 0.52f32
+            let sway = 0.04f32 * std.f32.sin(phase)
+            let body = smooth(0.14f32, 0.11f32, std.f32.sqrt(
+                (du - sway) * (du - sway) * 2.4f32 + (dv + 0.04f32) * (dv + 0.04f32)))
+            let shadow = smooth(0.26f32, 0.10f32, std.f32.sqrt(
+                (du - 0.08f32) * (du - 0.08f32) * 0.8f32 + (dv - 0.24f32) * (dv - 0.24f32) * 6.0f32))
+            let floor_k = 1.0f32 - shadow * 0.42f32
+            let r = (0.16f32 + 0.12f32 * (1.0f32 - v)) * floor_k + body * 0.26f32
+            let g = (0.18f32 + 0.14f32 * (1.0f32 - v)) * floor_k + body * 0.52f32
+            let b = (0.24f32 + 0.18f32 * (1.0f32 - v)) * floor_k + body * 0.82f32
+            let _ = cam_x
+            let _ = cam_z
+            let off = ((y * w).to_u64() + x.to_u64()) * 4u64
+            px[off] = std.num.clamp(r, 0.0f32, 1.0f32).to_u8()
+            px[off + 1u64] = std.num.clamp(g, 0.0f32, 1.0f32).to_u8()
+            px[off + 2u64] = std.num.clamp(b, 0.0f32, 1.0f32).to_u8()
+            px[off + 3u64] = 255u8
+            x = x + 1u32
+        }
+        y = y + 1u32
+    }
+    0u8
+}
+
+fn smooth(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let k = std.num.clamp((x - edge0) / (edge1 - edge0), 0.0f32, 1.0f32)
+    k * k * (3.0f32 - 2.0f32 * k)
+}

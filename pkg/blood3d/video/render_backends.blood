@@ -1,0 +1,247 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// L12a · orquestador determinista de backends disponibles desde Blood.
+//
+// CPU raster (L6) y CPU path tracer (L7) se ejecutan de forma bit-exacta con
+// semilla y plan explícitos. WebGL2/WebGPU solo se delegan a un host real:
+// este módulo nunca fabrica píxeles para un backend ausente y devuelve un
+// error tipado en su lugar.
+// ---------------------------------------------------------------------------
+
+/// Error tipado de la orquestación de backends y lotes de frames.
+@derive(Copy, Eq, Show)
+pub enum BackendError {
+    /// El binario nativo no tiene un servicio WebGL2/WebGPU conectado.
+    HostBackendUnavailable
+    /// Las dimensiones de un frame no coinciden con el plan.
+    DimensionMismatch
+    /// El número de frames no coincide con el rango del plan.
+    FrameCountMismatch
+    /// Un digest está a cero o su índice no es canónico.
+    FrameHashMismatch
+    /// El `ParallelPlan` de frames no se pudo verificar o es inválido.
+    InvalidParallelPlan
+    /// El backend de CPU rechazó el render.
+    RenderFailed
+}
+
+/// Identidad canónica de un frame renderizado: índice, dimensiones y BLAKE3 RGBA8.
+@derive(Copy, Eq, Show)
+pub struct FrameDigest {
+    /// Índice absoluto del frame en el plan.
+    pub frame_index: u64
+    /// Ancho del frame, en píxeles.
+    pub width: u32
+    /// Alto del frame, en píxeles.
+    pub height: u32
+    /// BLAKE3 del plano RGBA8 final.
+    pub rgba8_blake3: [u8; 32]
+}
+
+/// Prueba explícita de que un host conectó una sesión GPU real.
+@derive(Copy, Eq, Show)
+pub struct HostedBackendSession {
+    /// Backend ofrecido por el host.
+    pub backend: blood3d.render.BackendId
+    /// Identificador de sesión asignado por el host; 0 significa ausente.
+    pub session_id: u64
+}
+
+/// Petición marcada para que un host WebGL2/WebGPU ejecute el frame.
+@derive(Copy, Eq, Show)
+pub struct HostedFrameRequest {
+    /// Backend solicitado por `film.json`.
+    pub backend: blood3d.render.BackendId
+    /// Sesión del host, o 0 si no está disponible.
+    pub session_id: u64
+    /// Índice del frame.
+    pub frame_index: u64
+    /// Ancho en píxeles.
+    pub width: u32
+    /// Alto en píxeles.
+    pub height: u32
+    /// Semilla determinista del frame.
+    pub seed: u64
+}
+
+/// Recibo para el host: los píxeles los produce el host, no Blood.
+@derive(Copy, Eq, Show)
+pub struct HostedFrameTicket {
+    /// Backend que debe ejecutar el frame.
+    pub backend: blood3d.render.BackendId
+    /// Sesión del host.
+    pub session_id: u64
+    /// Índice del frame solicitado.
+    pub frame_index: u64
+    /// True: el host debe rellenar el plano RGBA8.
+    pub host_must_render: bool
+}
+
+/// Selección resuelta antes de ejecutar un frame v2.
+@derive(Copy, Eq, Show)
+pub enum BackendDispatch {
+    /// Raster CPU HDR determinista (L6).
+    CpuRaster
+    /// Path tracer CPU determinista (L7).
+    CpuPathTracer
+    /// Backend hospedado que requiere una sesión real.
+    Hosted { request: HostedFrameRequest }
+}
+
+/// Resultado de un frame del path tracer CPU: RGBA8 display y EXR 16F lineal.
+pub struct CpuPtFrame {
+    /// Ancho del frame, en píxeles.
+    pub width: u32
+    /// Alto del frame, en píxeles.
+    pub height: u32
+    /// RGBA8 tras el pipeline de color C1.
+    pub rgba8: Vec<u8>
+    /// OpenEXR v2 RGBA16F scene-linear.
+    pub exr: Vec<u8>
+}
+
+/// Resuelve el camino de ejecución de `backend` sin inventar píxeles GPU.
+@budget(max_heap_allocs: 0)
+pub fn backend_frame_dispatch(
+    backend: blood3d.render.BackendId, session: Option<HostedBackendSession>,
+) -> Result<BackendDispatch, BackendError> {
+    if backend.is_bit_exact() {
+        if backend == .CpuRaster { return .Ok(.CpuRaster) }
+        return .Ok(.CpuPathTracer)
+    }
+    let s = match session {
+        .Some(v) => v
+        .None => return .Err(.HostBackendUnavailable)
+    }
+    if s.session_id == 0u64 || s.backend != backend { return .Err(.HostBackendUnavailable) }
+    let req = HostedFrameRequest {
+        backend: backend
+        session_id: s.session_id
+        frame_index: 0u64
+        width: 0u32
+        height: 0u32
+        seed: 0u64
+    }
+    .Ok(.Hosted { request: req })
+}
+
+/// Marca un frame como trabajo de un backend hospedado real (WebGL2/WebGPU).
+///
+/// Sin sesión devuelve `.Err(.HostBackendUnavailable)`: nunca se sustituyen
+/// los píxeles GPU por una imagen sintética.
+@budget(max_heap_allocs: 0)
+pub fn render_frame_hosted(
+    session: Option<HostedBackendSession>, request: HostedFrameRequest,
+) -> Result<HostedFrameTicket, BackendError> {
+    if request.backend.is_bit_exact() { return .Err(.HostBackendUnavailable) }
+    let s = match session {
+        .Some(v) => v
+        .None => return .Err(.HostBackendUnavailable)
+    }
+    if s.session_id == 0u64 || s.backend != request.backend || request.session_id != s.session_id {
+        return .Err(.HostBackendUnavailable)
+    }
+    .Ok(HostedFrameTicket {
+        backend: request.backend
+        session_id: s.session_id
+        frame_index: request.frame_index
+        host_must_render: true
+    })
+}
+
+/// Renderiza un frame determinista con L6 `render_scene_v2` sobre `fb`.
+pub fn render_frame_cpu_raster(
+    mut fb: blood3d.render.cpu.Framebuffer,
+    list: blood3d.render.RenderList,
+    scene: blood3d.scene.Scene,
+    geometries: view blood3d.geometry.GeometryStore,
+    materials: view blood3d.material.MaterialStore,
+    textures: view blood3d.resource.ResourceStore,
+    camera: blood3d.render.cpu.SceneCamera,
+    lighting: blood3d.render.LightingV2,
+    options: blood3d.render.RenderOptionsV2,
+    env: Option<view blood3d.render.cpu.EnvironmentMapView>,
+    shadow_map: blood3d.render.cpu.ShadowMap,
+) -> Result<blood3d.render.FrameStatsV2, BackendError> {
+    let r: Result<blood3d.render.FrameStatsV2, blood3d.render.RenderError> =
+        try blood3d.render.cpu.render_scene_v2(
+            mut fb, list, scene, geometries, materials, textures, camera,
+            lighting, options, env, shadow_map, blood3d.render.FrameStatsV2.new(),
+        )
+    match r {
+        .Ok(stats) => .Ok(stats)
+        .Err(_) => .Err(.RenderFailed)
+    }
+}
+
+/// Renderiza un frame determinista con L7 `pt_render_frame` y devuelve
+/// RGBA8 más EXR 16F lineal con la semilla y `spp` explícitos.
+pub fn render_frame_cpu_pt(
+    scene: blood3d.render.pt.PtScene,
+    camera: blood3d.render.pt.PtCamera,
+    lights: view blood3d.render.LightingV2,
+    env: blood3d.render.pt.PtEnv,
+    params: blood3d.render.pt.PtFrameParams,
+    pipeline: blood3d.render.ColorPipeline,
+) -> CpuPtFrame {
+    let progress = blood3d.render.pt.PtProgress.new(camera.width, camera.height)
+    let scratch = blood3d.render.pt.PtRenderScratch.new(camera.width, camera.height)
+    blood3d.render.pt.pt_render_frame(
+        mut progress, scene, camera, lights, env, params, mut scratch,
+    )
+    let rgba8 = blood3d.render.pt.pt_frame_to_rgba8(progress, pipeline)
+    let exr = blood3d.render.pt.pt_frame_to_exr(progress)
+    CpuPtFrame { width: camera.width, height: camera.height, rgba8: rgba8, exr: exr }
+}
+
+/// Construye el digest canónico de un plano RGBA8 (`index`, tamaño y BLAKE3).
+pub fn frame_digest(
+    frame_index: u64, width: u32, height: u32, rgba8: [u8],
+) -> FrameDigest {
+    FrameDigest {
+        frame_index: frame_index
+        width: width
+        height: height
+        rgba8_blake3: std.hash.blake3(rgba8)
+    }
+}
+
+/// Valida un lote de frames y lo reduce en orden canónico según el
+/// `ParallelPlan` de frames (L13) del plan v2.
+///
+/// Comprueba longitud, dimensiones, índices y que ningún hash sea cero, y
+/// recorre los rangos de `split_jobs` en orden determinista antes de devolver
+/// `output`. Ningún frame se reordena ni se descarta.
+pub fn render_video_v2(
+    frames: [FrameDigest], plan: VideoPlanV2, move output: Vec<FrameDigest>,
+) -> Result<Vec<FrameDigest>, BackendError> {
+    if frames.len() != plan.frame_count { return .Err(.FrameCountMismatch) }
+    if plan.workers == 0u32 || plan.chunk == 0u64 { return .Err(.InvalidParallelPlan) }
+    let ranges = blood3d.core.split_jobs(plan.frame_count, plan.workers, plan.chunk)
+    let parallel = blood3d.core.ParallelPlan.from_ranges(
+        .Frames, .Deterministic, plan.frame_count, plan.workers, plan.chunk, ranges.clone(),
+    )
+    if !blood3d.core.ParallelPlan.verify_plan(parallel) { return .Err(.InvalidParallelPlan) }
+    let i = 0u64
+    while i < frames.len() {
+        let f = frames[i]
+        if f.width != plan.base.width || f.height != plan.base.height {
+            return .Err(.DimensionMismatch)
+        }
+        if f.frame_index != plan.frame_start + i || f.rgba8_blake3 == [0u8; 32] {
+            return .Err(.FrameHashMismatch)
+        }
+        i += 1u64
+    }
+    let reduced = output
+    let k = 0u64
+    while k < plan.frame_count {
+        if blood3d.core.job_of(k, ranges.view_of()) is .None {
+            return .Err(.InvalidParallelPlan)
+        }
+        reduced.push(frames[k])
+        k += 1u64
+    }
+    .Ok(reduced)
+}

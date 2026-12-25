@@ -18,6 +18,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zlib
 from pathlib import Path
@@ -27,19 +28,24 @@ SERVER = Path(__file__).resolve().parent / "blood3d_mcp.py"
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "minimal"
 
 MOCK_FILM = r'''#!/usr/bin/env python3
-"""Contract stub for the blood3d.video harness (pixel hash uses SHA-256)."""
-import hashlib, json, struct, sys, time, zlib
+"""Contract stub for the blood3d.video harness (pixel hash uses SHA-256).
+
+Supports v1 flags (--out/--raw/--stats/--frame/--time-s/--width/--height/--film)
+and optional v2 flags (--exr-out/--audio-out/--manifest-out).
+"""
+import hashlib, json, math, os, struct, sys, time, zlib
 from pathlib import Path
 
 args = sys.argv[1:]
 def opt(name):
     return args[args.index(name) + 1] if name in args else None
 
-_sleep = opt("--sleep") or __import__("os").environ.get("B3D_MOCK_SLEEP")
+_sleep = opt("--sleep") or os.environ.get("B3D_MOCK_SLEEP")
 if _sleep:
     time.sleep(float(_sleep))
 out_p, raw_p, stats_p = opt("--out"), opt("--raw"), opt("--stats")
-film = json.loads((Path.cwd() / "film.json").read_text())
+film_dir = Path(opt("--film") or Path.cwd())
+film = json.loads((film_dir / "film.json").read_text())
 fps = float(film["fps"])
 seed = int(film["seed"])
 frame = int(opt("--frame")) if "--frame" in args else None
@@ -49,13 +55,21 @@ if frame is None:
 w = int(opt("--width") or film["width"])
 h = int(opt("--height") or film["height"])
 q = int(round(time_s * 1000.0))
+# v2 settings influence pixels so backend/quality/spp/post changes are observable.
+backend = os.environ.get("B3D_MOCK_BACKEND") or film.get("backend") or "cpu_raster"
+quality = film.get("quality") or "draft"
+spp = int(film.get("samples_spp") or 1)
+post = film.get("post") or "neutral"
+shift = {"cpu_raster": 0, "cpu_pt": 7, "webgl2": 19, "webgpu": 31}.get(backend, 0)
+shift += {"draft": 0, "preview": 3, "final": 5, "film": 11}.get(quality, 0)
+shift += {"neutral": 0, "cinematic": 2, "neon": 4, "night": 6}.get(post, 0) + spp % 13
 rgba = bytearray(w * h * 4)
 for y in range(h):
     for x in range(w):
         o = (y * w + x) * 4
-        rgba[o] = (x * 3 + q // 7 + seed) & 255
-        rgba[o + 1] = (y * 5 + q // 11 + seed * 2) & 255
-        rgba[o + 2] = ((x + y) + q // 13 + seed * 3) & 255
+        rgba[o] = (x * 3 + q // 7 + seed + shift) & 255
+        rgba[o + 1] = (y * 5 + q // 11 + seed * 2 + shift) & 255
+        rgba[o + 2] = ((x + y) + q // 13 + seed * 3 + shift) & 255
         rgba[o + 3] = 255
 raw = bytes(rgba)
 Path(raw_p).write_bytes(raw)
@@ -70,6 +84,25 @@ Path(out_p).write_bytes(png)
 stats = {"frame_index": frame, "time_s": time_s, "width": w, "height": h,
          "pixel_blake3": hashlib.sha256(raw).hexdigest(), "seed": seed}
 Path(stats_p).write_text(json.dumps(stats))
+if opt("--exr-out"):
+    # Minimal OpenEXR magic + deterministic payload; the server also has a full
+    # stdlib HALF EXR writer fallback when the harness omits this flag.
+    Path(opt("--exr-out")).write_bytes(b"\x76\x2f\x31\x01" + struct.pack("<II", 2, frame) + raw[:64])
+if opt("--audio-out"):
+    n = 4410
+    samples = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 220 * i / 44100))) for i in range(n))
+    data = samples
+    wav = (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
+           + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 88200, 2, 16)
+           + b"data" + struct.pack("<I", len(data)) + data)
+    Path(opt("--audio-out")).write_bytes(wav)
+if opt("--manifest-out"):
+    lit = sum(1 for k in range(0, len(raw), 4) if max(raw[k:k + 3]) > 8)
+    meta = {"backend": backend, "quality": quality, "samples_spp": spp, "post": post,
+            "lit_pixels": lit, "gpu_error": os.environ.get("B3D_MOCK_GPU_ERROR") or None}
+    if backend in ("webgl2", "webgpu"):
+        meta["adapter"] = "mock-gpu-adapter"
+    Path(opt("--manifest-out")).write_text(json.dumps(meta))
 '''
 
 MOCK_BLOOD = '''#!/usr/bin/env python3
@@ -207,15 +240,18 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(c.call("ping")["result"], {})
             tools = c.call("tools/list")["result"]["tools"]
             names = [t["name"] for t in tools]
-            self.assertEqual(names, [
+            self.assertEqual(names[:7], [
                 "engine_info", "project_create", "project_validate", "preview_frame",
                 "preview_storyboard", "render_video", "verify_artifact",
             ])
+            self.assertEqual(set(names[7:]), {"project_assets", "render_farm"})
             res = c.call("resources/list")["result"]["resources"]
             uris = [r["uri"] for r in res]
             self.assertIn("blood3d://docs/llms.txt", uris)
             self.assertIn("blood3d://mcp/film-schema", uris)
             self.assertIn("blood3d://mcp/examples/sample", uris)
+            self.assertIn("blood3d://mcp/capabilities", uris)
+            self.assertIn("blood3d://mcp/templates", uris)
             self.assertTrue(any(u.startswith("blood3d://docs/llms-full/") for u in uris))
             info = c.call("resources/read", {"uri": "blood3d://engine_info"})["error"]
             self.assertEqual(info["code"], -32000)
@@ -252,7 +288,7 @@ class ProjectAndValidationTests(unittest.TestCase):
         info = tool_payload(self.c.tool("engine_info"))
         self.assertIn("blood 0.0.19", info["toolchain_version"])
         self.assertEqual(info["backend"], "native-software")
-        self.assertEqual(info["limits"]["max_resolution"], {"width": 1920, "height": 1080})
+        self.assertEqual(info["limits"]["max_resolution"], {"width": 1920, "height": 1920})
         self.assertEqual(info["formats"], ["mp4", "webm", "png_sequence"])
 
     def test_project_create_and_validate(self):
@@ -468,6 +504,380 @@ class RealHarnessIntegrationTests(unittest.TestCase):
             self.assertTrue(v["ok"])
         finally:
             c.close()
+
+
+# ---------------------------------------------------------------------------
+# v2 helpers and tests
+# ---------------------------------------------------------------------------
+
+
+def make_wav_bytes(duration_s: float = 0.1, freq: float = 220.0) -> bytes:
+    import math
+    n = int(44100 * duration_s)
+    data = b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * freq * i / 44100))) for i in range(n))
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt "
+            + struct.pack("<IHHIIHH", 16, 1, 1, 44100, 88200, 2, 16)
+            + b"data" + struct.pack("<I", len(data)) + data)
+
+
+def make_v2_project(ws: Path, name: str = "v2demo", **updates) -> Path:
+    proj = ws / "films" / name
+    shutil.copytree(TEMPLATE, proj)
+    (proj / "package.blood").write_text(
+        (proj / "package.blood").read_text().replace("__WORKSPACE_ROOT__", "../..")
+    )
+    (proj / "assets").mkdir(exist_ok=True)
+    (proj / "assets" / "model.glb").write_bytes(b"glTF\x02\x00\x00\x00" + b"mock-glb-payload")
+    (proj / "assets" / "audio.wav").write_bytes(make_wav_bytes())
+    film = json.loads((proj / "film.json").read_text())
+    film.update({
+        "width": 64, "height": 36, "fps": 8, "duration_s": 0.5,
+        "shots": [{"id": "s1", "start_s": 0.0, "end_s": 0.5}],
+        "poster_time_s": 0.25,
+        "quality": "preview", "backend": "cpu_raster", "post": "cinematic",
+        "samples_spp": 16, "environment": "studio",
+        "assets": [{"path": "assets/model.glb", "id": "hero", "kind": "glb"}],
+        "overlays": [{"kind": "title", "text": "HELLO", "start_s": 0.0, "end_s": 0.5}],
+        "audio": {"path": "assets/audio.wav", "gain": 0.8},
+        "audio_out": "out/audio.wav",
+        "exr": True,
+    })
+    film.update(updates)
+    (proj / "film.json").write_text(json.dumps(film, indent=2) + "\n")
+    return proj
+
+
+class V2ProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="b3d-mcp-v2-"))
+        self.ws, self.env = make_mock_workspace(self.tmp)
+        self.c = RpcClient(self.env)
+
+    def tearDown(self):
+        self.c.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_engine_info_capabilities_v2_and_resources(self):
+        info = tool_payload(self.c.tool("engine_info"))
+        cap = info["capabilities_v2"]
+        self.assertEqual(cap["backends"], ["cpu_raster", "cpu_pt", "webgl2", "webgpu"])
+        self.assertEqual(cap["qualities"], ["draft", "preview", "final", "film"])
+        self.assertEqual(cap["presets"], ["neutral", "cinematic", "neon", "night"])
+        self.assertEqual(cap["formats"], ["mp4", "webm", "png_sequence", "exr_sequence"])
+        self.assertIn("exr", cap["image_formats"])
+        self.assertIn("wav", cap["audio_formats"])
+        self.assertIn("bit-exact", cap["verification_policy"])
+        self.assertIn("gpu-perceptual", cap["verification_policy"])
+        self.assertEqual(cap["tools_v2"], ["project_assets", "render_farm"])
+        self.assertEqual(info["formats"], ["mp4", "webm", "png_sequence"])
+
+        caps_res = self.c.call("resources/read", {"uri": "blood3d://mcp/capabilities"})["result"]["contents"][0]
+        self.assertEqual(json.loads(caps_res["text"])["backends"], cap["backends"])
+        tpl_res = self.c.call("resources/read", {"uri": "blood3d://mcp/templates"})["result"]["contents"][0]
+        names = [t["name"] for t in json.loads(tpl_res["text"])["templates"]]
+        for expected in ("minimal", "pbr-showcase", "character"):
+            self.assertIn(expected, names)
+
+    def test_v2_film_validation_and_recipe_hash(self):
+        proj = make_v2_project(self.ws)
+        val = tool_payload(self.c.tool("project_validate", {"project": str(proj)}))
+        self.assertTrue(val["ok"])
+        self.assertEqual(val["settings_v2"]["quality"], "preview")
+        self.assertEqual(val["settings_v2"]["backend"], "cpu_raster")
+        self.assertEqual(val["settings_v2"]["samples_spp"], 16)
+        base_recipe = val["recipe_hash"]
+        film_path = proj / "film.json"
+        film = json.loads(film_path.read_text())
+        try:
+            for key, value in (("backend", "cpu_pt"), ("quality", "final"), ("samples_spp", 32)):
+                film[key] = value
+                film_path.write_text(json.dumps(film))
+                changed = tool_payload(self.c.tool("project_validate", {"project": str(proj)}))["recipe_hash"]
+                self.assertNotEqual(base_recipe, changed, f"{key} must affect recipe_hash")
+            # Invalid values yield structured errors with the offending key.
+            valid = dict(film)
+            for key, value in (("quality", "ultra"), ("backend", "cuda"),
+                               ("post", "vhs"), ("samples_spp", 0), ("samples_spp", 2048)):
+                film = dict(valid)
+                film[key] = value
+                film_path.write_text(json.dumps(film))
+                err = tool_error(self.c.tool("project_validate", {"project": str(proj)}))
+                self.assertEqual(err["code"], "VALIDATION_ERROR")
+                self.assertIn(key, err["message"])
+            film = dict(valid)
+            film["overlays"] = [{"kind": "bogus"}]
+            film_path.write_text(json.dumps(film))
+            self.assertIn("overlays", tool_error(self.c.tool("project_validate", {"project": str(proj)}))["message"])
+            film["overlays"] = [{"kind": "title", "text": "OK", "start_s": 0.0, "end_s": 0.5}]
+            film["audio"] = "assets/missing.wav"
+            film_path.write_text(json.dumps(film))
+            self.assertIn("audio", tool_error(self.c.tool("project_validate", {"project": str(proj)}))["message"])
+        finally:
+            film_path.write_text(json.dumps(json.loads((self.ws / "films" / "demo" / "film.json").read_text())))
+            # Restore v2 film content below via make_v2_project replacement.
+            film.update({
+                "quality": "preview", "backend": "cpu_raster", "post": "cinematic", "samples_spp": 16,
+                "overlays": [{"kind": "title", "text": "HELLO", "start_s": 0.0, "end_s": 0.5}],
+                "audio": {"path": "assets/audio.wav", "gain": 0.8},
+            })
+            film_path.write_text(json.dumps(film))
+
+    def test_project_assets_and_confinement(self):
+        proj = make_v2_project(self.ws)
+        payload = tool_payload(self.c.tool("project_assets", {"project": str(proj)}))
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["confined"], True)
+        asset = payload["assets"][0]
+        self.assertEqual(asset["path"], "assets/model.glb")
+        self.assertEqual(asset["id"], "hero")
+        self.assertEqual(asset["size_bytes"], (proj / "assets" / "model.glb").stat().st_size)
+        self.assertEqual(asset["sha256"], hashlib.sha256((proj / "assets" / "model.glb").read_bytes()).hexdigest())
+        self.assertEqual(tool_payload(self.c.tool("project_assets", {"project": str(proj), "asset": "hero"}))["count"], 1)
+        self.assertEqual(tool_error(self.c.tool("project_assets", {"project": str(proj), "asset": "nope"}))["code"], "VALIDATION_ERROR")
+
+        film_path = proj / "film.json"
+        film = json.loads(film_path.read_text())
+        outside = self.tmp / "outside.glb"
+        outside.write_bytes(b"secret")
+        try:
+            (proj / "assets" / "escape.glb").symlink_to(outside)
+            film["assets"] = [{"path": "assets/escape.glb"}]
+            film_path.write_text(json.dumps(film))
+            err = tool_error(self.c.tool("project_assets", {"project": str(proj)}))
+            self.assertEqual(err["code"], "POLICY_ERROR")
+            self.assertIn("escapes", err["message"])
+            err2 = tool_error(self.c.tool("project_validate", {"project": str(proj)}))
+            self.assertEqual(err2["code"], "POLICY_ERROR")
+            film["assets"] = [{"path": "../../outside.glb"}]
+            film_path.write_text(json.dumps(film))
+            self.assertEqual(tool_error(self.c.tool("project_validate", {"project": str(proj)}))["code"], "VALIDATION_ERROR")
+        finally:
+            film["assets"] = [{"path": "assets/model.glb", "id": "hero", "kind": "glb"}]
+            film_path.write_text(json.dumps(film))
+
+    def test_preview_v2_settings_and_comparable(self):
+        proj = make_v2_project(self.ws, backend="cpu_pt", quality="final", samples_spp=32, post="neon")
+        p = tool_payload(self.c.tool("preview_frame", {"project": str(proj), "frame": 1}))
+        self.assertTrue(p["comparable"])
+        self.assertEqual((p["backend"], p["quality"], p["samples_spp"], p["post"]),
+                         ("cpu_pt", "final", 32, "neon"))
+        r = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "mp4"}))
+        match = [f for f in r["manifest"]["frames"] if f["index"] == 1][0]
+        self.assertEqual(p["pixel_blake3"], match["pixel_blake3"])
+        self.assertEqual(p["raw_sha256"], match["raw_sha256"])
+        self.assertEqual(r["backend"], "cpu_pt")
+        self.assertEqual(r["policy"], "bit-exact")
+
+        # Overrides and perceptual backends are never marked comparable.
+        ov = tool_payload(self.c.tool("preview_frame", {"project": str(proj), "frame": 1,
+                                                        "quality": "draft", "spp": 4, "backend": "cpu_raster"}))
+        self.assertFalse(ov["comparable"])
+        self.assertEqual(ov["quality"], "draft")
+        self.assertEqual(ov["samples_spp"], 4)
+        self.assertNotEqual(ov["pixel_blake3"], p["pixel_blake3"])
+        gpu = tool_payload(self.c.tool("preview_frame", {"project": str(proj), "frame": 1, "backend": "webgl2"}))
+        self.assertFalse(gpu["comparable"])
+        self.assertEqual(gpu["policy"], "gpu-perceptual")
+        story = tool_payload(self.c.tool("preview_storyboard", {"project": str(proj),
+                                                                "times_s": [0.0, 0.25], "backend": "webgpu", "post": "night"}))
+        self.assertFalse(story["comparable"])
+        self.assertEqual(story["backend"], "webgpu")
+        self.assertEqual(len(story["frames"]), 2)
+
+    def test_exr_sequence_and_audio_overlays(self):
+        proj = make_v2_project(self.ws)
+        out = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "exr_sequence"}))
+        self.assertEqual(out["manifest_v2"]["exr_sequence"], True)
+        self.assertEqual(out["manifest_v2"]["version"], 2)
+        self.assertIsNotNone(out["audio_sha256"])
+        exr_dir = Path(out["video_path"])
+        exr_files = sorted(exr_dir.glob("*.exr"))
+        self.assertEqual(len(exr_files), 4)
+        self.assertTrue(all(f.read_bytes().startswith(b"\x76\x2f\x31\x01") for f in exr_files))
+        self.assertEqual(out["manifest"]["frames"][0]["exr_sha256"],
+                         hashlib.sha256(exr_files[0].read_bytes()).hexdigest())
+        audio = Path(out["manifest_v2"]["audio_path"])
+        self.assertTrue(audio.is_file())
+        self.assertEqual(out["audio_sha256"], hashlib.sha256(audio.read_bytes()).hexdigest())
+        self.assertTrue(tool_payload(self.c.tool("verify_artifact", {"manifest": out["manifest_path"]}))["ok"])
+        # Also exercise bitexact ffmpeg audio muxing in mp4.
+        mp4 = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "mp4", "audio_codec": "aac"}))
+        self.assertEqual(mp4["policy"], "bit-exact")
+        self.assertIsNotNone(mp4["audio_sha256"])
+        self.assertTrue(tool_payload(self.c.tool("verify_artifact", {"manifest": mp4["manifest_path"]}))["ok"])
+        # pcm_s16le audio codec for mov output path.
+        mov = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "mp4",
+                                                        "out": "out/film.mov"}))
+        self.assertEqual(mov["manifest"]["encoder"]["audio_codec"], "pcm_s16le")
+        self.assertTrue(Path(mov["video_path"]).is_file())
+
+    def test_render_farm_parallel_deterministic_resume(self):
+        proj = make_v2_project(self.ws, audio=None, audio_out=None, exr=False)
+        env4 = {**self.env, "B3D_MOCK_SLEEP": "0.15"}
+        c4 = RpcClient(env4)
+        try:
+            t0 = time.monotonic()
+            f4 = tool_payload(c4.tool("render_farm", {"project": str(proj), "start_frame": 0,
+                                                      "end_frame": 3, "workers": 4, "format": "mp4"}))
+            dt4 = time.monotonic() - t0
+        finally:
+            c4.close()
+        self.assertEqual(f4["frame_count"], 4)
+        self.assertEqual([f["index"] for f in f4["manifest"]["frames"]], [0, 1, 2, 3])
+        self.assertEqual(f4["farm"]["workers"], 4)
+        self.assertEqual(f4["farm"]["rendered_frames"], 4)
+        self.assertIsNotNone(f4["video_sha256"])
+        self.assertEqual(len(tool_images(self.c.tool("render_farm", {"project": str(proj),
+                                                                     "start_frame": 0, "end_frame": 3}))), 2)
+        # Resume from cache: no frames re-rendered, identical video hash.
+        res = tool_payload(self.c.tool("render_farm", {"project": str(proj), "start_frame": 0,
+                                                       "end_frame": 3, "workers": 4}))
+        self.assertEqual(res["farm"]["reused_frames"], 4)
+        self.assertEqual(res["video_sha256"], f4["video_sha256"])
+        # Single worker produces byte-identical frames and video (canonical order).
+        c1 = RpcClient({**self.env, "B3D_MOCK_SLEEP": "0.15"})
+        try:
+            t0 = time.monotonic()
+            f1 = tool_payload(c1.tool("render_farm", {"project": str(proj), "start_frame": 0,
+                                                      "end_frame": 3, "workers": 1,
+                                                      "resume": False, "format": "mp4"}))
+            dt1 = time.monotonic() - t0
+        finally:
+            c1.close()
+        self.assertEqual(f1["video_sha256"], f4["video_sha256"])
+        self.assertEqual(f1["manifest"]["frames"], f4["manifest"]["frames"])
+        self.assertLess(dt4, dt1, "4 workers should finish faster than 1 worker")
+
+    def test_verify_policy_cpu_bit_exact_vs_gpu_perceptual(self):
+        proj = make_v2_project(self.ws, audio=None, audio_out=None, exr=False, backend="cpu_raster")
+        cpu = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "mp4"}))
+        self.assertEqual(tool_payload(self.c.tool("verify_artifact", {"manifest": cpu["manifest_path"]}))["policy"], "bit-exact")
+        # CPU backend rejects any byte difference on re-render.
+        frames = json.loads(Path(cpu["manifest_path"]).read_text())["frames"]
+        orig = frames[0]["pixel_blake3"]
+        frames[0]["pixel_blake3"] = "0" * 64
+        tampered = dict(json.loads(Path(cpu["manifest_path"]).read_text()), frames=frames)
+        err = tool_error(self.c.tool("verify_artifact", {"manifest": tampered, "project": str(proj),
+                                                         "video_path": cpu["video_path"]}))
+        self.assertEqual(err["code"], "VERIFY_FAILED")
+        self.assertTrue(any(m["field"] == "pixel_blake3" for m in err["mismatches"]))
+
+        # GPU backend: perceptual policy, no byte comparison, adapter/lit_pixels required.
+        gpu_proj = make_v2_project(self.ws, "gpudemo", audio=None, audio_out=None, exr=False,
+                                   backend="webgl2", quality="preview")
+        gpu = tool_payload(self.c.tool("render_video", {"project": str(gpu_proj), "format": "mp4"}))
+        self.assertEqual(gpu["policy"], "gpu-perceptual")
+        self.assertEqual(gpu["manifest_v2"]["adapter"], "mock-gpu-adapter")
+        v = tool_payload(self.c.tool("verify_artifact", {"manifest": gpu["manifest_path"]}))
+        self.assertTrue(v["ok"])
+        self.assertEqual(v["policy"], "gpu-perceptual")
+        self.assertEqual(v["tolerance"]["psnr_db"], 30.0)
+        # Per-frame golden references within tolerance -> metrics; bad golden -> failure.
+        golden = self.tmp / "golden_frames"
+        golden.mkdir()
+        seq = Path(gpu["manifest_path"]).parent / "sequence"
+        for idx in (0, 2, 3):
+            (golden / f"{idx:06d}.rgba").write_bytes((seq / f"{idx:06d}.rgba").read_bytes())
+        ok_golden = tool_payload(self.c.tool("verify_artifact", {"manifest": gpu["manifest_path"], "golden": str(golden)}))
+        self.assertEqual([m["psnr_db"] for m in ok_golden["metrics"]], [99.0, 99.0, 99.0])
+        for f in golden.glob("*.rgba"):
+            f.write_bytes(bytes([255 - b for b in f.read_bytes()]))
+        bad = tool_error(self.c.tool("verify_artifact", {"manifest": gpu["manifest_path"], "golden": str(golden)}))
+        self.assertEqual(bad["code"], "VERIFY_FAILED")
+        self.assertTrue(any(m["field"] == "perceptual_tolerance" for m in bad["mismatches"]))
+        # Missing adapter / gpu_error are rejected under gpu-perceptual policy.
+        manifest = json.loads(Path(gpu["manifest_path"]).read_text())
+        manifest["manifest_v2"]["adapter"] = None
+        env_err = {**self.env, "B3D_MOCK_GPU_ERROR": "GL_INVALID_OPERATION"}
+        c_err = RpcClient(env_err)
+        try:
+            err = tool_error(c_err.tool("verify_artifact", {"manifest": manifest, "project": str(gpu_proj)}))
+            self.assertEqual(err["code"], "VERIFY_FAILED")
+            fields = {m["field"] for m in err["mismatches"]}
+            self.assertIn("gpu_error", fields)
+            self.assertIn("adapter", fields)
+        finally:
+            c_err.close()
+
+    def test_manifest_tamper_detection(self):
+        proj = make_v2_project(self.ws, audio=None, audio_out=None, exr=False)
+        r = tool_payload(self.c.tool("render_video", {"project": str(proj), "format": "mp4"}))
+        mp = Path(r["manifest_path"])
+        original = mp.read_text()
+        manifest = json.loads(original)
+        try:
+            manifest["manifest_v2"]["video_sha256"] = "0" * 64
+            mp.write_text(json.dumps(manifest))
+            err = tool_error(self.c.tool("verify_artifact", {"manifest": str(mp)}))
+            self.assertEqual(err["code"], "VERIFY_FAILED")
+            self.assertTrue(any(m["field"] == "video_sha256" for m in err["mismatches"]))
+            manifest = json.loads(original)
+            manifest["frames"][1]["raw_sha256"] = "f" * 64
+            mp.write_text(json.dumps(manifest))
+            err = tool_error(self.c.tool("verify_artifact", {"manifest": str(mp)}))
+            self.assertEqual(err["code"], "VERIFY_FAILED")
+            self.assertTrue(any("cached_frame_raw_sha256" in m["field"] for m in err["mismatches"]))
+        finally:
+            mp.write_text(original)
+
+    def test_v2_templates_create_and_assets(self):
+        created = tool_payload(self.c.tool("project_create", {"name": "showcase", "template": "pbr-showcase"}))
+        proj = Path(created["project"])
+        film = json.loads((proj / "film.json").read_text())
+        self.assertEqual(film["quality"], "final")
+        self.assertEqual(film["post"], "cinematic")
+        self.assertEqual(film["backend"], "cpu_raster")
+        self.assertIn("run_v2", (proj / "scene.blood").read_text())
+        self.assertIn("../../pkg/blood3d/video", (proj / "package.blood").read_text())
+        self.assertTrue(tool_payload(self.c.tool("project_validate", {"project": str(proj)}))["ok"])
+
+        created2 = tool_payload(self.c.tool("project_create", {"name": "hero", "template": "character"}))
+        proj2 = Path(created2["project"])
+        glb = proj2 / "assets" / "skinned.glb"
+        self.assertTrue(glb.is_file())
+        self.assertEqual(glb.read_bytes()[:4], b"glTF")
+        assets = tool_payload(self.c.tool("project_assets", {"project": str(proj2)}))["assets"]
+        self.assertEqual(len(assets), 1)
+        self.assertEqual(assets[0]["id"], "skinned")
+        self.assertEqual(assets[0]["sha256"], hashlib.sha256(glb.read_bytes()).hexdigest())
+        self.assertTrue(tool_payload(self.c.tool("project_validate", {"project": str(proj2)}))["ok"])
+
+
+class V2RealHarnessStatusTests(unittest.TestCase):
+    """Reports the exact gap left by the parallel L12a harness line."""
+
+    def test_run_v2_harness_availability(self):
+        harness = ROOT / "pkg" / "blood3d" / "video" / "frame.blood"
+        pipeline = ROOT / "pkg" / "blood3d" / "video" / "pipeline_v2.blood"
+        if not harness.is_file():
+            self.skipTest("pkg/blood3d/video/frame.blood missing")
+        src = harness.read_text(encoding="utf-8") + (
+            pipeline.read_text(encoding="utf-8") if pipeline.is_file() else ""
+        )
+        if "pub fn run_v2" not in src:
+            self.skipTest("pending L12a: pkg/blood3d/video has no run_v2 yet; "
+                          "v2 templates, --exr-out/--audio-out/--manifest-out and capabilities "
+                          "were validated against the contract stub in test_blood3d_mcp.py")
+        # L12a has published run_v2: validate the pbr-showcase template with the real toolchain.
+        c = RpcClient({
+            "BLOOD3D_MCP_WORKSPACE": str(ROOT),
+            "BLOOD": str(Path.home() / ".blood/bin/blood"),
+            "BLOOD3D_MCP_FFMPEG": "/usr/bin/ffmpeg",
+        })
+        try:
+            created = tool_payload(c.tool("project_create", {"name": "v2_real_smoke", "template": "pbr-showcase"}))
+            resp = c.tool("project_validate", {"project": created["project"]})
+            if resp["result"].get("isError"):
+                err = tool_error(resp)
+                if "pipeline_v2.blood" in err.get("message", ""):
+                    self.skipTest("pending L12a compile fix in pkg/blood3d/video/pipeline_v2.blood: "
+                                  + err["message"].splitlines()[0])
+                self.fail(err)
+            val = tool_payload(resp)
+            self.assertTrue(val["ok"])
+        finally:
+            c.close()
+            shutil.rmtree(ROOT / "films" / "v2_real_smoke", ignore_errors=True)
 
 
 if __name__ == "__main__":

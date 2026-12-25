@@ -8,12 +8,13 @@ fn primary(id: str) -> Option<u64> {
     if find(BUDGETS, id) is .Some(b) { .Some(b.primary) } else { .None }
 }
 
-test "budgets: 45 rows with unique ids and a legal state each" {
-    assert BUDGETS.len() == 45
-    for i in 0..45u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
+test "budgets: 51 rows with unique ids and a legal state each" {
+    assert BUDGETS.len() == 51
+    assert BUDGET_IDS.len() == 51
+    for i in 0..51u64 { assert BUDGETS[i].id == BUDGET_IDS[i] }
     // M26 calibrated/froze 42 CPU, size and GPU rows with published
-    // measurements; the three M28 hot-path rows are provisional and do not
-    // block CI (bench/calibration.md).
+    // measurements; three M28 hot-path rows and six Tren 2 realistic-engine
+    // rows are provisional and do not block CI (bench/calibration.md).
     let frozen = 0u64
     let calibrated = 0u64
     let provisional = 0u64
@@ -24,7 +25,7 @@ test "budgets: 45 rows with unique ids and a legal state each" {
             .Provisional => provisional += 1u64
         }
     }
-    assert frozen == 31u64 && calibrated == 11u64 && provisional == 3u64
+    assert frozen == 31u64 && calibrated == 11u64 && provisional == 9u64
     assert check_hierarchy(BUDGETS).len() == 0
 }
 
@@ -38,6 +39,12 @@ test "budgets: exact spot values" {
     assert primary("B-ALLOC-LIST") == .Some(40000u64)
     assert primary("B-ALLOC-DECODE") == .Some(8u64)
     assert primary("B-GLUE-LOADER") == .Some(2048u64)
+    assert primary("B-RENDER-CPU-640") == .Some(500u64)
+    assert primary("B-RENDER-CPU-1080") == .Some(2000u64)
+    assert primary("B-PT-SPP") == .Some(700u64)
+    assert primary("B-MATERIAL-CHART") == .Some(2000u64)
+    assert primary("B-SHADOW-V2") == .Some(100u64)
+    assert primary("B-POST-V2") == .Some(200u64)
 }
 
 test "budgets: the three M28 rows are provisional" {
@@ -48,6 +55,27 @@ test "budgets: the three M28 rows are provisional" {
             assert b.since == "M28"
         } else { assert false }
     }
+}
+
+test "budgets: the six Tren 2 rows are provisional with a legal hierarchy" {
+    for id in ["B-RENDER-CPU-640", "B-RENDER-CPU-1080", "B-PT-SPP",
+               "B-MATERIAL-CHART", "B-SHADOW-V2", "B-POST-V2"] {
+        if find(BUDGETS, id) is .Some(b) {
+            assert b.state == .Provisional
+            assert b.gate == .Dura
+            assert b.since == "Tren2"
+            assert !b.unit.is_empty()
+        } else { assert false }
+    }
+    if find(BUDGETS, "B-RENDER-CPU-640") is .Some(b) {
+        assert b.subset_of == "B-RENDER-CPU-1080"
+    } else { assert false }
+    if find(BUDGETS, "B-SHADOW-V2") is .Some(b) {
+        assert b.subset_of == "B-RENDER-CPU-640"
+    } else { assert false }
+    if find(BUDGETS, "B-POST-V2") is .Some(b) {
+        assert b.subset_of == "B-RENDER-CPU-640"
+    } else { assert false }
 }
 
 test "budgets: subset over superset is rejected" {

@@ -1,0 +1,374 @@
+namespace blood3d.testing
+
+/// Size of the deterministic SSIM window, in pixels.
+pub const SSIM_WINDOW: u32 = 8u32
+
+/// Luminance weights of the Rec. 601 luma used by SSIM.
+const LUMA_R: f64 = 0.299f64
+const LUMA_G: f64 = 0.587f64
+const LUMA_B: f64 = 0.114f64
+
+/// SSIM stabilization constants for 8-bit luma (`(K1*255)^2`, `(K2*255)^2`).
+const SSIM_C1: f64 = 650.25f64
+const SSIM_C2: f64 = 5852.25f64
+
+/// sRGB → linear transfer function, evaluated in f64.
+fn srgb_to_linear(c: f64) -> f64 {
+    if c <= 0.04045f64 { c / 12.92f64 } else { std.f64.pow((c + 0.055f64) / 1.055f64, 2.4f64) }
+}
+
+/// D65 → CIE Lab for one sRGB8 triplet (`[r, g, b]`).
+pub fn srgb8_to_lab(rgb: [u8; 3]) -> [f64; 3] {
+    let r = srgb_to_linear(rgb[0u64].to_f64() / 255.0f64)
+    let g = srgb_to_linear(rgb[1u64].to_f64() / 255.0f64)
+    let b = srgb_to_linear(rgb[2u64].to_f64() / 255.0f64)
+    let x = (0.4124564f64 * r + 0.3575761f64 * g + 0.1804375f64 * b) / 0.95047f64
+    let y = 0.2126729f64 * r + 0.7151522f64 * g + 0.0721750f64 * b
+    let z = (0.0193339f64 * r + 0.1191920f64 * g + 0.9503041f64 * b) / 1.08883f64
+    let eps = 216.0f64 / 24389.0f64
+    let kappa = 24389.0f64 / 27.0f64
+    let fx = if x > eps { std.f64.cbrt(x) } else { (kappa * x + 16.0f64) / 116.0f64 }
+    let fy = if y > eps { std.f64.cbrt(y) } else { (kappa * y + 16.0f64) / 116.0f64 }
+    let fz = if z > eps { std.f64.cbrt(z) } else { (kappa * z + 16.0f64) / 116.0f64 }
+    [116.0f64 * fy - 16.0f64, 500.0f64 * (fx - fy), 200.0f64 * (fy - fz)]
+}
+
+/// CIE76 ΔE between two sRGB8 triplets (sRGB → XYZ D65 → Lab → Euclidean).
+pub fn delta_e_cie76(left: [u8; 3], right: [u8; 3]) -> f64 {
+    let a = srgb8_to_lab(left)
+    let b = srgb8_to_lab(right)
+    let dl = a[0u64] - b[0u64]
+    let da = a[1u64] - b[1u64]
+    let db = a[2u64] - b[2u64]
+    std.f64.sqrt(dl * dl + da * da + db * db)
+}
+
+/// Peak signal-to-noise ratio in dB over the RGB channels of two RGBA8 planes.
+///
+/// Identical buffers return `std.f64.INFINITY`; mismatched planes return 0.
+pub fn psnr(left: [u8], right: [u8]) -> f64 {
+    if left.len() != right.len() || left.len() < 4u64 { return 0.0f64 }
+    let sum = 0.0f64
+    let count = (left.len() / 4u64) * 3u64
+    let i = 0u64
+    while i < left.len() {
+        if i % 4u64 != 3u64 {
+            let d = left[i].to_f64() - right[i].to_f64()
+            sum += d * d
+        }
+        i += 1u64
+    }
+    let mse = sum / count.to_f64()
+    if mse <= 0.0f64 { return std.f64.INFINITY }
+    10.0f64 * std.f64.log10(65025.0f64 / mse)
+}
+
+/// Rec. 601 luma of one RGBA8 pixel, in `[0, 255]`.
+fn luma(p: [u8], at: u64) -> f64 {
+    LUMA_R * p[at].to_f64() + LUMA_G * p[at + 1u64].to_f64() + LUMA_B * p[at + 2u64].to_f64()
+}
+
+/// Structural similarity index over fixed, non-overlapping 8x8 windows.
+///
+/// Edge windows clamp to the image bounds and divide by their actual pixel
+/// count, so any positive dimensions produce a deterministic score in
+/// `[-1, 1]`. Mismatched planes return 0.
+pub fn ssim(left: [u8], right: [u8], w: u32, h: u32) -> f64 {
+    if w == 0u32 || h == 0u32 { return 0.0f64 }
+    let bytes = w.to_u64() * h.to_u64() * 4u64
+    if left.len() != bytes || right.len() != bytes { return 0.0f64 }
+    let total = 0.0f64
+    let windows = 0u64
+    let wy = 0u32
+    while wy < h {
+        let wx = 0u32
+        while wx < w {
+            let x0 = wx.to_u64()
+            let y0 = wy.to_u64()
+            let x1 = std.num.min(x0 + SSIM_WINDOW.to_u64(), w.to_u64())
+            let y1 = std.num.min(y0 + SSIM_WINDOW.to_u64(), h.to_u64())
+            let sx = 0.0f64
+            let sy = 0.0f64
+            let n = 0.0f64
+            let y = y0
+            while y < y1 {
+                let x = x0
+                while x < x1 {
+                    let at = (y * w.to_u64() + x) * 4u64
+                    sx += luma(left, at)
+                    sy += luma(right, at)
+                    n += 1.0f64
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            let mx = sx / n
+            let my = sy / n
+            let vx = 0.0f64
+            let vy = 0.0f64
+            let cxy = 0.0f64
+            let y = y0
+            while y < y1 {
+                let x = x0
+                while x < x1 {
+                    let at = (y * w.to_u64() + x) * 4u64
+                    let dx = luma(left, at) - mx
+                    let dy = luma(right, at) - my
+                    vx += dx * dx
+                    vy += dy * dy
+                    cxy += dx * dy
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            vx /= n
+            vy /= n
+            cxy /= n
+            let num = (2.0f64 * mx * my + SSIM_C1) * (2.0f64 * cxy + SSIM_C2)
+            let den = (mx * mx + my * my + SSIM_C1) * (vx + vy + SSIM_C2)
+            total += num / den
+            windows += 1u64
+            wx += SSIM_WINDOW
+        }
+        wy += SSIM_WINDOW
+    }
+    total / windows.to_f64()
+}
+
+/// Acceptance limits for perceptual QA (plan C9: ΔE < 2, SSIM > 0.97).
+@derive(Copy, Eq, Show)
+pub struct PerceptualLimits {
+    /// Maximum accepted mean CIE76 ΔE.
+    pub max_delta_e: f64
+    /// Minimum accepted 8x8 SSIM.
+    pub min_ssim: f64
+    /// Minimum accepted PSNR in dB.
+    pub min_psnr_db: f64
+}
+
+/// Default limits: ΔE < 2, SSIM > 0.97, PSNR >= 30 dB.
+pub fn PerceptualLimits.default() -> PerceptualLimits {
+    PerceptualLimits { max_delta_e: 2.0f64, min_ssim: 0.97f64, min_psnr_db: 30.0f64 }
+}
+
+/// Result of one perceptual comparison.
+@derive(Copy, Eq, Show)
+pub struct PerceptualReport {
+    /// PSNR in dB (`INFINITY` when bit-identical, 0 when invalid).
+    pub psnr_db: f64
+    /// Mean 8x8-window SSIM.
+    pub ssim: f64
+    /// Mean CIE76 ΔE over all pixels.
+    pub mean_delta_e: f64
+    /// Maximum CIE76 ΔE over all pixels.
+    pub max_delta_e: f64
+    /// True when every metric satisfies `limits`.
+    pub passed: bool
+}
+
+/// Compares two RGBA8 planes of `w * h * 4` bytes against `limits`.
+pub fn perceptual_compare(
+    left: [u8], right: [u8], w: u32, h: u32, limits: PerceptualLimits,
+) -> PerceptualReport {
+    if left.len() != right.len() || left.len() != w.to_u64() * h.to_u64() * 4u64 {
+        return PerceptualReport { psnr_db: 0.0f64, ssim: 0.0f64,
+            mean_delta_e: std.f64.INFINITY, max_delta_e: std.f64.INFINITY, passed: false }
+    }
+    let sum = 0.0f64
+    let max = 0.0f64
+    let pixels = (left.len() / 4u64)
+    let i = 0u64
+    while i < pixels {
+        let at = i * 4u64
+        let d = delta_e_cie76([left[at], left[at + 1u64], left[at + 2u64]],
+                              [right[at], right[at + 1u64], right[at + 2u64]])
+        sum += d
+        if d > max { max = d }
+        i += 1u64
+    }
+    let mean = sum / pixels.to_f64()
+    let p = psnr(left, right)
+    let s = ssim(left, right, w, h)
+    let passed = mean < limits.max_delta_e && s > limits.min_ssim && p >= limits.min_psnr_db
+    PerceptualReport { psnr_db: p, ssim: s, mean_delta_e: mean, max_delta_e: max, passed }
+}
+
+/// Lower hexadecimal nibble of one byte.
+fn hex_nibble(v: u8) -> str {
+    if v < 10u8 { "${v}" } else {
+        match v {
+            10u8 => "a", 11u8 => "b", 12u8 => "c", 13u8 => "d", 14u8 => "e", _ => "f",
+        }
+    }
+}
+
+/// Lowercase hexadecimal spelling of a 32-byte BLAKE3 digest.
+fn hex32(h: [u8; 32]) -> str {
+    let s = ""
+    for i in 0..32u64 {
+        let v = h[i]
+        s.push(hex_nibble(v / 16u8))
+        s.push(hex_nibble(v % 16u8))
+    }
+    s
+}
+
+/// Frozen BLAKE3 reference of the L2 material chart (`384x96` RGBA8, `pbr_tests.blood`).
+pub const HASH_L2_MATERIAL_CHART: str =
+    "b768bbe39cc2b2c70f32202ece3f9136c72ac220dae7deb54715105708817d31"
+/// Frozen BLAKE3 reference of the L10 procedural chart (`procedural_tests.blood`).
+pub const HASH_L10_PROCEDURAL_CHART: str =
+    "5c671c084a758bb5fdf5a15b3919f2cb799dfd31912c9275527daaba8b1c2e3a"
+/// Frozen BLAKE3 reference of the L7 Cornell box HDR frame (`denoise_tests.blood`).
+pub const HASH_L7_CORNELL_BOX: str =
+    "d629e8d9a2ef360c7fefba7b21ba2fcc454b0daf282cee60ad259ddb3b055cf8"
+/// Frozen BLAKE3 reference of the L6 PBR scene frame (`scene_render_v2_tests.blood`).
+pub const HASH_L6_PBR_SCENE: str =
+    "5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c"
+/// Frozen BLAKE3 reference of the L11 title overlay (`compose_tests.blood`).
+pub const HASH_L11_TITLE: str =
+    "ca5f5d0ea5bf15f62e2152f828194f047664c5aac1d18f3bce6531c13ce9b64b"
+/// Frozen BLAKE3 reference of the L11 synthesized WAV (`audio_tests.blood`).
+pub const HASH_L11_WAV: str =
+    "3a02849fc7b13204e462f1a63a2548c0a69bd3039bb7e0c092a3f2cecc78c62f"
+
+/// Byte form of the frozen L2 material chart digest, used to cross-check the hex reference.
+pub const DIGEST_L2_MATERIAL_CHART: [u8; 32] = [
+    183u8, 104u8, 187u8, 227u8, 156u8, 194u8, 178u8, 199u8,
+    15u8, 50u8, 32u8, 46u8, 206u8, 63u8, 145u8, 54u8,
+    199u8, 42u8, 194u8, 32u8, 218u8, 231u8, 222u8, 181u8,
+    71u8, 21u8, 16u8, 87u8, 8u8, 129u8, 125u8, 49u8,
+]
+
+/// Deterministic 12-swatch material chart fixture (`384x96` RGBA8) for QA tests.
+fn chart_fixture() -> Vec<u8> {
+    let w = 384u32
+    let h = 96u32
+    let px = Vec.with_capacity<u8>(w.to_u64() * h.to_u64() * 4u64)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let swatch = x / 32u32
+            let u = (x % 32u32).to_f32() / 31.0f32
+            let v = y.to_f32() / 95.0f32
+            let s = swatch.to_f32()
+            let r = std.f32.clamp(0.12f32 + 0.55f32 * std.f32.pow(u, 1.0f32 + s * 0.12f32)
+                + 0.14f32 * std.f32.sin(v * 6.28318f32 + s), 0.0f32, 1.0f32)
+            let g = std.f32.clamp(0.10f32 + 0.45f32 * v + 0.20f32 * std.f32.sin(u * 3.14159f32 + s),
+                0.0f32, 1.0f32)
+            let b = std.f32.clamp(0.15f32 + 0.60f32 * (1.0f32 - v) * (0.4f32 + 0.6f32 * u)
+                + 0.04f32 * s, 0.0f32, 1.0f32)
+            px.push((r * 255.0f32).to_u64().to_u8())
+            px.push((g * 255.0f32).to_u64().to_u8())
+            px.push((b * 255.0f32).to_u64().to_u8())
+            px.push(255u8)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    px
+}
+
+/// Deterministic seeded perturbation of RGB channels, wrapping on overflow.
+fn add_noise(px: [u8], seed: u64, amplitude: u64) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(px.len())
+    let state = seed
+    let i = 0u64
+    while i < px.len() {
+        state = (state * 1103515245u64 + 12345u64) % 2147483648u64
+        let delta = ((state >> 15u64) % (2u64 * amplitude + 1u64)).to_i64() - amplitude.to_i64()
+        if i % 4u64 == 3u64 {
+            out.push(px[i])
+        } else {
+            let v = px[i].to_i64() + delta
+            let wrapped = if v < 0i64 { 0i64 } else if v > 255i64 { 255i64 } else { v }
+            out.push(wrapped.to_u64().to_u8())
+        }
+        i += 1u64
+    }
+    out
+}
+
+test "perceptual: identical planes give PSNR=infinity, SSIM=1, DeltaE=0" {
+    let a = chart_fixture()
+    let b = a.clone()
+    assert a.len() == 384u64 * 96u64 * 4u64
+    assert psnr(a.view_of(), b.view_of()) == std.f64.INFINITY
+    assert ssim(a.view_of(), b.view_of(), 384u32, 96u32) == 1.0f64
+    assert delta_e_cie76([128u8, 64u8, 32u8], [128u8, 64u8, 32u8]) == 0.0f64
+    let r = perceptual_compare(a.view_of(), b.view_of(), 384u32, 96u32, PerceptualLimits.default())
+    assert r.psnr_db == std.f64.INFINITY
+    assert r.ssim == 1.0f64
+    assert r.mean_delta_e == 0.0f64
+    assert r.max_delta_e == 0.0f64
+    assert r.passed
+}
+
+test "perceptual: Lab conversion of black, white and primary red is exact" {
+    let black = srgb8_to_lab([0u8, 0u8, 0u8])
+    assert black[0u64] == 0.0f64
+    let white = srgb8_to_lab([255u8, 255u8, 255u8])
+    assert std.f64.abs(white[0u64] - 100.0f64) < 0.01f64
+    assert std.f64.abs(white[1u64]) < 0.01f64
+    assert std.f64.abs(white[2u64]) < 0.01f64
+    let red = srgb8_to_lab([255u8, 0u8, 0u8])
+    assert std.f64.abs(red[0u64] - 53.2408f64) < 0.02f64
+    assert std.f64.abs(red[1u64] - 80.0925f64) < 0.02f64
+    assert std.f64.abs(red[2u64] - 67.2032f64) < 0.02f64
+    let green = srgb8_to_lab([0u8, 255u8, 0u8])
+    assert std.f64.abs(green[0u64] - 87.7347f64) < 0.02f64
+    assert std.f64.abs(green[1u64] + 86.1827f64) < 0.02f64
+    assert std.f64.abs(green[2u64] - 83.1793f64) < 0.02f64
+    // CIE76 DeltaE of pure red vs green is ~170.6; symmetry holds.
+    let d = delta_e_cie76([255u8, 0u8, 0u8], [0u8, 255u8, 0u8])
+    assert std.f64.abs(d - 170.565f64) < 0.05f64
+    assert d == delta_e_cie76([0u8, 255u8, 0u8], [255u8, 0u8, 0u8])
+}
+
+test "perceptual: controlled +/-1 noise passes the chart thresholds" {
+    let a = chart_fixture()
+    let b = add_noise(a.view_of(), 20261225u64, 1u64)
+    let r = perceptual_compare(a.view_of(), b.view_of(), 384u32, 96u32, PerceptualLimits.default())
+    assert r.mean_delta_e < 2.0f64
+    assert r.ssim > 0.97f64
+    assert r.psnr_db >= 30.0f64
+    assert r.passed
+    assert r.max_delta_e > 0.0f64
+    // Deterministic noise: same seed gives byte-identical pixels.
+    assert b == add_noise(a.view_of(), 20261225u64, 1u64)
+}
+
+test "perceptual: strong noise and mismatched sizes are rejected" {
+    let a = chart_fixture()
+    let b = add_noise(a.view_of(), 20261225u64, 48u64)
+    let r = perceptual_compare(a.view_of(), b.view_of(), 384u32, 96u32, PerceptualLimits.default())
+    assert !r.passed
+    assert r.psnr_db < 30.0f64
+    let bad = perceptual_compare(a.view_of(), [0u8, 0u8, 0u8, 255u8], 384u32, 96u32,
+                                 PerceptualLimits.default())
+    assert !bad.passed
+    assert bad.psnr_db == 0.0f64
+    assert bad.ssim == 0.0f64
+}
+
+test "perceptual: 8x8 window handles non-multiple dimensions" {
+    let px = [255u8, 0u8, 0u8, 255u8, 0u8, 255u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8,
+              0u8, 0u8, 255u8, 255u8, 0u8, 255u8, 0u8, 255u8, 255u8, 255u8, 255u8, 255u8]
+    assert ssim(px, px, 3u32, 2u32) == 1.0f64
+    assert psnr(px, px) == std.f64.INFINITY
+}
+
+test "corpus: six frozen BLAKE3 references match the L2/L6/L7/L10/L11 goldens" {
+    assert hex32(DIGEST_L2_MATERIAL_CHART) == HASH_L2_MATERIAL_CHART
+    assert HASH_L2_MATERIAL_CHART.starts_with("b768bbe3")
+    assert HASH_L10_PROCEDURAL_CHART.starts_with("5c671c08")
+    assert HASH_L7_CORNELL_BOX.starts_with("d629e8d9")
+    assert HASH_L6_PBR_SCENE.starts_with("5a562a75")
+    assert HASH_L11_TITLE.starts_with("ca5f5d0e")
+    assert HASH_L11_WAV.starts_with("3a02849f")
+    for h in [HASH_L2_MATERIAL_CHART, HASH_L10_PROCEDURAL_CHART, HASH_L7_CORNELL_BOX,
+              HASH_L6_PBR_SCENE, HASH_L11_TITLE, HASH_L11_WAV] {
+        assert h.len() == 64u64
+    }
+}

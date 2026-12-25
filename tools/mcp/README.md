@@ -1,8 +1,12 @@
 # blood3d-mcp
 
 Servidor MCP local para crear, previsualizar, renderizar y verificar vídeos
-deterministas con `blood.3d` 0.0.19. **Python 3.14 stdlib solamente** (sin
+deterministas con `blood.3d` 0.0.19. **Python 3 stdlib solamente** (sin
 `pip`), usa `blood` y `ffmpeg` como procesos locales.
+
+v2 añade calidad/backend/post/spp, assets/glTF, overlays, audio WAV, EXR,
+render en paralelo por rangos y verificación por política de backend, sin romper
+los 7 nombres de herramientas ni los 4 recursos v1.
 
 ## Transporte
 
@@ -41,7 +45,7 @@ JSON-RPC.
 | `BLOOD3D_MCP_MAX_FRAMES` | `900` | Fotogramas máximos |
 | `BLOOD3D_MCP_COMPILE_TIMEOUT_S` | `180` | Timeout de `blood build` y ffmpeg |
 | `BLOOD3D_MCP_FRAME_TIMEOUT_S` | `60` | Timeout por fotograma |
-| `BLOOD3D_MCP_MAX_WORKERS` | `4` | Procesos de frame en paralelo |
+| `BLOOD3D_MCP_MAX_WORKERS` | `4` | Procesos de frame en paralelo (`render_farm`) |
 
 Nota: `blood build <project_dir>` resuelve el entry del proyecto cuando ese
 directorio está cubierto por `members` en `workspace.blood` (p. ej. `films/*` y
@@ -59,38 +63,47 @@ Ejemplo de cliente:
 
 | Herramienta | Entrada | Salida |
 |---|---|---|
-| `engine_info` | — | versiones, backend `native-software`, garantías, límites, formatos |
-| `project_create` | `name`, `template?` (`minimal`) | crea `<workspace>/films/<name>/`; no sobrescribe |
-| `project_validate` | `project` | esquema, política, `blood build` y diagnósticos, `frame_count`, `estimated_cost`, `asset_hashes`, `recipe_hash`; **no renderiza** |
-| `preview_frame` | `project`, `frame?` \| `time_s?`, `scale?` | imagen PNG (`content` tipo `image`) + `pixel_blake3`, `raw_sha256`, `stats`, `recipe_hash`, `comparable` |
-| `preview_storyboard` | `project`, `times_s?`, `cols?` | hoja de contactos PNG (stdlib) + tabla `{time_s, frame_index, pixel_blake3}` |
-| `render_video` | `project`, `format?`, `shots?`, `out?` | vídeo, póster + contact sheet como imágenes, manifiesto canónico y `video_sha256`; reutiliza caché si pasa `verify` |
-| `verify_artifact` | `manifest`, `project?`, `full?`, `video_path?` | `{ok, checked_frames, mismatches, recipe_hash}` (o `VERIFY_FAILED` con esos campos) |
+| `engine_info` | — | versiones, backend `native-software`, garantías, límites, `formats` v1 y `capabilities_v2` |
+| `project_create` | `name`, `template?` (`minimal\|pbr-showcase\|character`) | crea `<workspace>/films/<name>/`; no sobrescribe; copia binarios sin reescribir |
+| `project_validate` | `project` | esquema v1+v2, política, `blood build`, `settings_v2`, `recipe_hash`, `asset_hashes`; **no renderiza** |
+| `project_assets` | `project`, `asset?` | inventario de assets declarados con rutas, `size_bytes`, `sha256` y `confined`, con control de escape |
+| `preview_frame` | `project`, `frame?` \| `time_s?`, `scale?`, `quality?`, `backend?`, `spp?`, `post?` | PNG + `pixel_blake3`, `raw_sha256`, `stats`, `recipe_hash`, `comparable`, `policy` |
+| `preview_storyboard` | `project`, `times_s?`, `cols?`, v2 opts | hoja de contactos PNG (stdlib) + tabla `{time_s, frame_index, pixel_blake3}` |
+| `render_video` | `project`, `format?`, `shots?`, `out?`, `audio_out?`, `audio_codec?`, `exr?`, v2 opts | vídeo (mp4/webm/png_sequence/exr_sequence), póster + contact sheet, `video_sha256`, `audio_sha256`, `manifest_v2`, `backend`, `quality`, `policy` |
+| `render_farm` | `project`, `start_frame?`, `end_frame?`, `workers?`, `resume?`, `format?`, v2 opts | render paralelo determinista por rangos con reanudación desde caché y `farm` (`workers`, `rendered_frames`, `reused_frames`) |
+| `verify_artifact` | `manifest`, `project?`, `full?`, `video_path?`, `audio_path?`, `golden?` | `{ok, checked_frames, mismatches, recipe_hash, backend, policy, tolerance, metrics?}` según el backend |
 
-`scale == 1` en `preview_frame` garantiza `pixel_blake3`/`raw_sha256`
-idénticos a los del manifiesto de `render_video`; con `scale != 1` se marcó
-`comparable: false`.
+`scale == 1`, backend bit-exacto y sin overrides en `preview_frame` garantizan
+`pixel_blake3`/`raw_sha256` idénticos a los del manifiesto de `render_video`
+(`comparable: true`); en cualquier otro caso `comparable: false`.
 
-### Fidelidad y caché
+### Fidelidad, receta y caché
 
 - `recipe_hash = sha256(canonical_json(engine_version, toolchain_version,
-  project_files_hashes, asset_hashes, normalized_film, backend, width, height,
-  fps, duration, encoder_settings))`.
+  project_files_hashes, asset_hashes, normalized_film, backend, quality,
+  samples_spp, post, width, height, fps, duration, encoder_settings))`.
+  Los ficheros producidos por el propio MCP (`audio_out`, `exr`, `out`) se
+  registran en `manifest_v2.generated_outputs` y se excluyen de la receta.
 - Caché en `<project>/.blood3d/cache/<recipe_hash>/` con el binario `film`,
-  `frames/`, `sequence/`, `poster.png`, `contact_sheet.png` y `manifest.json`.
-  Antes de reutilizar el binario se comprueba `recipe.json` contra el hash
-  actual; si cambia, se recompila.
-- `render_video` usa el mismo binario y los mismos argumentos
-  (`--out/--raw/--stats --frame`) que `preview_frame`, verifica
-  `len(raw) == w*h*4` y escribe un manifiesto sin timestamps.
+  `frames/`, `sequence/`, `exr/`, `poster.png`, `contact_sheet.png`,
+  `manifest.json` y `farm/<rango>/`. Antes de reutilizar el binario se
+  comprueba `recipe.json`; antes de reutilizar frames de farm se comprueba
+  `raw_sha256` y la receta.
+- CLI del binario: conserva `--out/--raw/--stats --frame|--time-s --film` y
+  `--stats` v1 intacto. `run_v2` añade `--exr-out`, `--audio-out` y
+  `--manifest-out` opcionales (solo se pasan cuando `film.json` declara claves
+  v2; si el binario no escribe EXR, el servidor genera un OpenEXR HALF RGBA
+  determinista con stdlib). Los overrides de preview se aplican en un
+  `film.json` derivado bajo la caché de la receta, sin inventar flags CLI.
 - Codificación determinista: `rawvideo` RGBA8 por stdin →
   `-fflags +bitexact -flags:v +bitexact -map_metadata -1 -map_chapters -1
   -threads 1`, `mp4` (`libx264 -preset slow -crf 18 -pix_fmt yuv420p
-  -movflags +faststart`), `webm` (`libvpx-vp9 -b:v 0 -crf 30 -pix_fmt
-  yuv420p`) o copia de PNG (`png_sequence`). Se ha verificado que dos
-  codificaciones consecutivas producen el mismo SHA-256.
+  -movflags +faststart`, audio `-c:a aac` o `pcm_s16le` para `.mov`),
+  `webm` (`libvpx-vp9 -b:v 0 -crf 30 -pix_fmt yuv420p`, audio `libopus`),
+  `png_sequence`, `exr_sequence` o copia de PNG. El audio se mezcla con
+  duración fija `ceil(duration_s*fps)/fps`.
 
-## Política de determinismo
+## Política de determinismo y assets
 
 `scene.blood` solo puede `provide { std.sys.Host }` (lo exige el harness). Se
 rechazan antes de compilar:
@@ -103,33 +116,51 @@ rechazan antes de compilar:
   `rand`, `Math.random`, `fetch`, `network`, `getenv`, `clock`).
 
 Los comentarios y literales de cadena se ignoran al inspeccionar. Los assets
-deben declararse en `film.json`, residir dentro del proyecto y se hashean en
-el recipe; su lectura ocurre a través de `blood3d.video`, nunca por E/S directa
-en `scene.blood`. El tiempo siempre es `frame_index / fps` y la semilla está en
-`film.json`.
+pueden declararse como rutas (v1) o como objetos `{path, id?, name?, kind?,
+sha256?, required?}` (v2); todos deben residir dentro del proyecto y se
+hashean en la receta (rutas absolutas/`..` → `VALIDATION_ERROR`, symlinks que
+escapan → `POLICY_ERROR`). Su lectura ocurre a través de `blood3d.video`, nunca
+por E/S directa en `scene.blood`. El tiempo siempre es `frame_index / fps` y la
+semilla está en `film.json`.
+
+### Verificación por backend
+
+- `bit-exact` (`cpu_raster`, `cpu_pt`, `native-software`): re-renderiza muestra
+  (o `full`) y compara `pixel_blake3` + `raw_sha256`, además de frames/EXR
+  cacheados, vídeo, audio, póster, contact sheet y coherencia de `manifest_v2`.
+- `gpu-perceptual` (`webgl2`, `webgpu`): comprueba `lit_pixels`, ausencia de
+  `gpu_error`, `adapter` declarado y tolerancia PSNR ≥ 30 dB / SSIM ≥ 0,95
+  frente a `golden` (PNG/RAW o directorio `<índice:06d>.rgba`) si se aporta;
+  detecta manipulación de frames, vídeo, audio y manifiesto.
 
 ## Recursos
 
 - `blood3d://docs/llms.txt`
 - `blood3d://docs/llms-full/<paquete>.md` (listados desde `<workspace>/docs/llms-full/`)
-- `blood3d://mcp/film-schema`
+- `blood3d://mcp/film-schema` (esquema v1+v2 y política)
 - `blood3d://mcp/examples/sample` (información de `tools/mcp/sample-film`)
+- `blood3d://mcp/capabilities` (JSON de `capabilities_v2`: backends, calidades, presets, formatos y política)
+- `blood3d://mcp/templates` (JSON con `minimal`, `pbr-showcase` y `character`)
 
 Las rutas de recursos se resuelven y confinan al workspace.
 
-## Plantilla y tests
+## Plantillas y tests
 
-`templates/minimal/` contiene `film.json` (320x180, 24 fps, 1.0 s, semilla
-fija, 1 shot), `scene.blood` determinista (degradado + discos animados con
-`t`) y `package.blood` con dependencias `.Path` al workspace; `project_create`
-sustituye `__WORKSPACE_ROOT__` por la ruta relativa calculada.
+`templates/minimal/` (v1), `templates/pbr-showcase/` (`run_v2` con
+`VideoFrameCtxV2`, `quality: final`, entorno `studio`, 2 luces, post
+`cinematic`) y `templates/character/` (`run_v2`, `assets/skinned.glb`,
+`VideoFrameCtxV2.asset`, `animation`, `camera_rig`, `shadows`). Cada una
+lleva `package.blood`, `film.json`, `scene.blood` y `AGENTS.md` con rutas
+`.Path` parametrizables `__WORKSPACE_ROOT__` reescritas por `project_create`.
 
 ```sh
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
 ```
 
-Los tests usan un stub de `blood`/harness que implementa el contrato fijado de
-FASE 1, de modo que cubren protocolo, política, caché, formatos, ffmpeg y
-verificación sin depender del paquete `pkg/blood3d/video`. Si este existe, se
-ejecuta además un test de integración real contra `tools/mcp/sample-film` o
-`films/mcp-smoke`.
+Los 10 tests v1 se conservan y se añaden 9 tests v2 (claves, `project_assets`,
+confinamiento, preview comparable, EXR/audio/overlays, `render_farm` paralelo y
+reanudación, política CPU vs GPU, manipulación de manifiesto y plantillas) más
+un test de estado que valida la plantilla `pbr-showcase` con el toolchain real
+cuando L12a deja `run_v2` compilando en `pkg/blood3d/video/*.blood`. Los tests usan un stub de
+`blood`/harness; si el harness real está presente, se ejecuta además la
+integración contra `tools/mcp/sample-film` o `films/mcp-smoke`.

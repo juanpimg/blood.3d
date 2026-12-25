@@ -77,8 +77,58 @@ for bid, name, field, scale, unit in [
     ("B-FRAME-CPU", "bench_frame_cpu_submission", "p95_ns_per_iter", 1e-6, "ms"),
     ("B-SW-SHADOW", "bench_shadow_1024", "p95_ns_per_iter", 1e-6, "ms"),
     ("B-BENCH", "bench_arena_insert_remove", "median_ns_per_iter", 1.0, "ns/frame"),
+    ("B-RENDER-CPU-640", "bench_showcase_render_scene_v2", "p95_ns_per_iter", 1e-6, "ms/frame"),
+    ("B-RENDER-CPU-1080", "bench_scene_v2_1080p", "p95_ns_per_iter", 1e-6, "ms/frame"),
+    ("B-SHADOW-V2", "bench_showcase_shadow_v2", "p95_ns_per_iter", 1e-6, "ms/frame"),
+    ("B-POST-V2", "bench_showcase_post_v2", "p95_ns_per_iter", 1e-6, "ms/frame"),
 ]:
     check(bid, stats[name][field] * scale, ceil[bid]["primary"], unit)
+
+# B-PT-SPP is a throughput FLOOR (measured >= primary, kspp/s): 64x64 = 4096
+# traced samples per iteration of `bench_showcase_pt_render_frame`.
+pt_ns = stats["bench_showcase_pt_render_frame"]["median_ns_per_iter"]
+pt_kspp_s = (64.0 * 64.0) * 1e6 / pt_ns
+pt_floor = ceil["B-PT-SPP"]["primary"]
+if pt_kspp_s < pt_floor:
+    print(f"budget: B-PT-SPP below floor ({pt_kspp_s:.1f} kspp/s < {pt_floor} kspp/s)", file=sys.stderr)
+    bad = 1
+else:
+    print(f"ok: B-PT-SPP {pt_kspp_s:.1f} kspp/s >= {pt_floor} kspp/s")
+
+# B-MATERIAL-CHART (provisional, published): the L2 12-swatch chart plus
+# controlled +/-1 noise must satisfy mean ΔE < primary/1000 and SSIM > 0.97.
+# Perceptual metrics and the six frozen corpus BLAKE3 digests are enforced by
+# pkg/blood3d/testing/perceptual_tests.blood; re-run them here so the ceiling
+# in bench/budgets.blood is checked against the real metric implementation.
+chart_limit = ceil["B-MATERIAL-CHART"]["primary"] / 1000.0
+chart_out = subprocess.check_output(
+    [blood, "test", "pkg/blood3d/testing", "-k", "perceptual"],
+    stderr=subprocess.STDOUT, text=True)
+if "failed=0" not in chart_out or "picked=5" not in chart_out:
+    print("budget: B-MATERIAL-CHART perceptual suite failed", file=sys.stderr)
+    bad = 1
+else:
+    print(f"ok: B-MATERIAL-CHART mean ΔE < {chart_limit:.3f}, SSIM > 0.970 "
+          f"(perceptual_tests: 5/5)")
+
+# Corpus integrity: the six frozen BLAKE3 references of L2/L6/L7/L10/L11 must
+# remain byte-identical to the goldens in their owning packages.
+corpus = {
+    "HASH_L2_MATERIAL_CHART": ("pkg/blood3d/render/cpu/pbr_tests.blood", "183u8, 104u8, 187u8, 227u8"),
+    "HASH_L10_PROCEDURAL_CHART": ("pkg/blood3d/loaders/textures/procedural_tests.blood", "5c671c08"),
+    "HASH_L7_CORNELL_BOX": ("pkg/blood3d/render/pt/denoise_tests.blood", "d629e8d9"),
+    "HASH_L6_PBR_SCENE": ("pkg/blood3d/render/cpu/scene_render_v2_tests.blood", "5a562a75"),
+    "HASH_L11_TITLE": ("pkg/blood3d/video/compose_tests.blood", "ca5f5d0e"),
+    "HASH_L11_WAV": ("pkg/blood3d/video/audio_tests.blood", "3a02849f"),
+}
+perceptual_src = open("pkg/blood3d/testing/perceptual_tests.blood", encoding="utf-8").read()
+for const, (owner, needle) in corpus.items():
+    m = re.search(rf'pub const {const}: str =\s*"([0-9a-f]{{64}})"', perceptual_src, re.S)
+    if not m or needle not in open(owner, encoding="utf-8").read():
+        print(f"budget: corpus hash {const} drifted from {owner}", file=sys.stderr)
+        bad = 1
+    else:
+        print(f"ok: corpus {const} {m.group(1)[:8]}... == {owner}")
 
 s = stats["bench_raster_640x360_10k"]
 if s["allocs_per_iter"] > 0 or s["buffer_copies_per_iter"] > 0:

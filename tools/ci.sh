@@ -63,6 +63,10 @@ case "${1:-}" in
     python3 tools/bench-baseline.py bench/out/bench.json -o bench/baselines/ci.json
     "$BLOOD" run blood3d.bench.main -- --budgets
     "$BLOOD" run blood3d.bench.main -- --compare bench/baselines/ci.json bench/baselines/ci.json
+    # Perceptual QA (PSNR/SSIM/CIE76 ΔE, 8x8 windows) and the six frozen corpus
+    # BLAKE3 goldens; `check-budgets.sh` enforces the 51 budgets including the
+    # six Tren 2 rows and the corpus hash cross-check.
+    "$BLOOD" test pkg/blood3d/testing -k perceptual
     tools/check-budgets.sh --bench-json bench/out/bench.json
     # MCP de vídeo determinista (protocolo, política, render/verify de extremo a extremo)
     python3 -m unittest discover -s tools/mcp -p "test_*.py"

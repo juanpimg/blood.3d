@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""blood3d-mcp: deterministic video MCP server for blood.3d.
+"""blood3d-mcp: deterministic video MCP server for blood.3d (v2).
 
 Transport: MCP over stdio using **newline-delimited JSON-RPC 2.0** (one JSON
 object per line on stdin/stdout). Content-Length framed messages are also
@@ -8,6 +8,11 @@ accepted for clients that use the legacy HTTP-style framing.
 Python 3.14 standard library only; no pip dependencies. The server drives the
 `blood` 0.0.19 toolchain and `ffmpeg` as local processes and never touches the
 network.
+
+v1 remains backwards-compatible: the 7 original tools, 4 original resources,
+`--stats` v1 keys and mp4/webm/png_sequence formats are unchanged. v2 adds
+quality/backend/post/spp, assets/overlays/audio/EXR, farm rendering and
+backend-aware artifact verification.
 
 Environment:
     BLOOD3D_MCP_WORKSPACE   workspace root (default: current working directory)
@@ -34,17 +39,17 @@ from pathlib import Path
 from typing import Any
 
 SERVER_NAME = "blood3d-mcp"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.2.0"
 PROTOCOL_VERSION = "2025-03-26"
 BACKEND = "native-software"
 DEFAULT_MAX_WIDTH = 1920
-DEFAULT_MAX_HEIGHT = 1080
+DEFAULT_MAX_HEIGHT = 1920
 DEFAULT_MAX_FRAMES = 900
 DEFAULT_COMPILE_TIMEOUT_S = 180
 DEFAULT_FRAME_TIMEOUT_S = 60
 DEFAULT_MAX_WORKERS = 4
 
-TOOL_NAMES = (
+V1_TOOL_NAMES = (
     "engine_info",
     "project_create",
     "project_validate",
@@ -53,13 +58,58 @@ TOOL_NAMES = (
     "render_video",
     "verify_artifact",
 )
+V2_TOOL_NAMES = ("project_assets", "render_farm")
+TOOL_NAMES = V1_TOOL_NAMES + V2_TOOL_NAMES
+
+V1_RESOURCE_URIS = (
+    "blood3d://docs/llms.txt",
+    "blood3d://mcp/film-schema",
+    "blood3d://mcp/examples/sample",
+)
+V2_RESOURCE_URIS = (
+    "blood3d://mcp/capabilities",
+    "blood3d://mcp/templates",
+)
+
+# Frozen v2 vocabulary (plan L0/L12, contract C7/C8).
+QUALITIES = ("draft", "preview", "final", "film")
+BACKENDS = ("cpu_raster", "cpu_pt", "webgl2", "webgpu")
+POST_PRESETS = ("neutral", "cinematic", "neon", "night")
+V2_FORMATS = ("mp4", "webm", "png_sequence", "exr_sequence")
+BIT_EXACT_BACKENDS = frozenset({"cpu_raster", "cpu_pt"})
+LEVEL_BY_BACKEND = {
+    "native-software": "bit-exact",
+    "cpu_raster": "bit-exact",
+    "cpu_pt": "bit-exact",
+    "webgl2": "gpu-perceptual",
+    "webgpu": "gpu-perceptual",
+}
+DEFAULT_SPP_BY_QUALITY = {"draft": 1, "preview": 16, "final": 256, "film": 512}
+GPU_TOLERANCES = {"psnr_db": 30.0, "ssim": 0.95, "lit_pixels_fraction": 0.15}
+V2_OPTIONAL_FILM_KEYS = (
+    "quality", "backend", "post", "samples_spp", "environment",
+    "assets", "overlays", "audio", "exr", "audio_out", "render_steps",
+)
+V2_ONLY_FILM_KEYS = (
+    "quality", "backend", "post", "samples_spp", "environment",
+    "overlays", "audio", "exr", "audio_out", "render_steps",
+)
+V2_CLI_FLAGS = (
+    "--film", "--out", "--raw", "--stats", "--frame", "--time-s",
+    "--width", "--height", "--seed",
+    "--exr-out", "--audio-out", "--manifest-out",
+)
+ASSET_KINDS = ("gltf", "glb", "texture", "environment", "audio", "font", "data")
+OVERLAY_KINDS = ("text", "title", "subtitle", "letterbox", "rect", "circle", "image", "fade")
+BINARY_TEMPLATE_SUFFIXES = frozenset({".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".wav", ".exr", ".ktx2", ".hdr", ".otf", ".ttf"})
 
 FILM_SCHEMA_DOC = """\
-# blood.3d film.json schema
+# blood.3d film.json schema (v1 + v2)
 
 A video project directory contains `film.json`, `scene.blood` and
-`package.blood`. Only format and timeline live in `film.json`; all visuals are
-Blood code in `scene.blood` using `blood3d.video.run(shoot)`.
+`package.blood`. Format, timeline and (optionally) render settings live in
+`film.json`; all visuals are Blood code in `scene.blood` using
+`blood3d.video.run(shoot)` (v1) or `blood3d.video.run_v2(shoot)` (v2).
 
 {
   "title": "string, non-empty",
@@ -69,14 +119,29 @@ Blood code in `scene.blood` using `blood3d.video.run(shoot)`.
   "duration_s": "finite number > 0; frame_count = ceil(duration_s * fps)",
   "shots": [{"id": "string", "start_s": "number >= 0", "end_s": "number > start_s"}],
   "poster_time_s": "finite number in [0, duration_s]",
-  "assets": ["relative paths inside the project directory"],
-  "seed": "unsigned 64-bit integer"
+  "assets": ["relative path inside the project"] | [{"path": "...", "id": "...", "kind": "glb"}],
+  "seed": "unsigned 64-bit integer",
+
+  // Optional v2 keys (v1 films remain valid with defaults):
+  "quality": "draft|preview|final|film",
+  "backend": "cpu_raster|cpu_pt|webgl2|webgpu",
+  "post": "neutral|cinematic|neon|night",
+  "samples_spp": "integer in [1, 1024]",
+  "environment": "procedural preset name or relative asset path",
+  "overlays": [{"kind": "title|subtitle|text|letterbox|rect|circle|image|fade", ...}],
+  "audio": {"path": "relative WAV path", "gain": 1.0, "start_s": 0.0} | "relative WAV path",
+  "exr": false | true | "relative output directory",
+  "audio_out": "relative WAV output path",
+  "render_steps": ["optional ordered composition steps"]
 }
 
 Invariants:
 - shots are sorted by start_s, do not overlap and stay within [0, duration_s]
-- assets are relative paths that resolve inside the project and exist
+- assets, audio paths and `environment` asset paths resolve inside the project
+  (no absolute paths, no `..`, no symlinks escaping the project)
 - frame_index i has time_s = i / fps (fixed timestep, no wall clock)
+- `comparable: true` in previews requires a bit-exact backend and matching
+  resolution, quality, backend, spp and post relative to the final render
 - determinism policy: scene.blood may only `provide { std.sys.Host }`; any
   `std.sys.*` capability other than that provision, `std.os`, `std.time`,
   `std.perf`, `std.net`, `std.http`, real clocks, randomness or network symbols
@@ -190,7 +255,6 @@ def png_chunk(kind: bytes, data: bytes) -> bytes:
     return (
         struct.pack(">I", len(data))
         + kind
-        + data
         + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
     )
 
@@ -211,6 +275,174 @@ def png_encode_rgba(width: int, height: int, rgba: bytes, *, level: int = 9) -> 
         + png_chunk(b"IDAT", zlib.compress(bytes(raw), level))
         + png_chunk(b"IEND", b"")
     )
+
+
+def png_decode_rgba(data: bytes) -> tuple[int, int, bytes]:
+    """Decode an 8-bit RGB/RGBA non-interlaced PNG into RGBA8 (stdlib only)."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("not a PNG")
+    pos = 8
+    width = height = 0
+    channels = 0
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        size = struct.unpack(">I", data[pos : pos + 4])[0]
+        kind = data[pos + 4 : pos + 8]
+        payload = data[pos + 8 : pos + 8 + size]
+        pos += 12 + size
+        if kind == b"IHDR":
+            width, height, depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", payload)
+            if depth != 8 or interlace != 0 or color_type not in (2, 6):
+                raise ValueError(f"unsupported PNG format depth={depth} color={color_type} interlace={interlace}")
+            channels = 4 if color_type == 6 else 3
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        elif kind == b"IEND":
+            break
+    if width <= 0 or height <= 0 or channels == 0:
+        raise ValueError("malformed PNG header")
+    raw = zlib.decompress(bytes(idat))
+    bpp = channels
+    stride = width * bpp
+    if len(raw) != height * (stride + 1):
+        raise ValueError("malformed PNG scanline data")
+    out = bytearray(width * height * 4)
+    prev = bytearray(stride)
+    for y in range(height):
+        start = y * (stride + 1)
+        ftype = raw[start]
+        scan = bytearray(raw[start + 1 : start + 1 + stride])
+        if ftype == 1:  # Sub
+            for x in range(bpp, stride):
+                scan[x] = (scan[x] + scan[x - bpp]) & 255
+        elif ftype == 2:  # Up
+            for x in range(stride):
+                scan[x] = (scan[x] + prev[x]) & 255
+        elif ftype == 3:  # Average
+            for x in range(stride):
+                left = scan[x - bpp] if x >= bpp else 0
+                scan[x] = (scan[x] + ((left + prev[x]) >> 1)) & 255
+        elif ftype == 4:  # Paeth
+            for x in range(stride):
+                a = scan[x - bpp] if x >= bpp else 0
+                b = prev[x]
+                c = prev[x - bpp] if x >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                scan[x] = (scan[x] + pr) & 255
+        elif ftype != 0:
+            raise ValueError(f"unsupported PNG filter {ftype}")
+        for x in range(width):
+            s = x * bpp
+            d = (y * width + x) * 4
+            out[d] = scan[s]
+            out[d + 1] = scan[s + 1]
+            out[d + 2] = scan[s + 2]
+            out[d + 3] = scan[s + 3] if bpp == 4 else 255
+        prev = scan
+    return width, height, bytes(out)
+
+
+def _half_bits(v: float) -> int:
+    """IEEE-754 binary16 bits for a finite float (round to nearest even)."""
+    if v == 0.0:
+        return 0
+    sign = 0x8000 if v < 0.0 else 0
+    v = abs(v)
+    if v > 65504.0:
+        return sign | 0x7BFF
+    if v < 6.103515625e-5:
+        return sign | min(0x03FF, int(round(v / 5.960464477539063e-8)))
+    bits = struct.unpack(">I", struct.pack(">f", v))[0]
+    exp = (bits >> 23) & 0xFF
+    mant = bits & 0x7FFFFF
+    half_exp = exp - 127 + 15
+    if half_exp <= 0:
+        return sign | ((mant | 0x800000) >> (14 - half_exp))
+    return sign | (half_exp << 10) | (mant >> 13)
+
+
+def write_exr_rgba(path: Path, width: int, height: int, rgba: bytes) -> str:
+    """Write a deterministic uncompressed OpenEXR (RGBA, HALF) from RGBA8.
+
+    Used as a stdlib fallback when the compiled harness does not emit `--exr-out`.
+    Linear-to-sRGB is left untouched: RGBA8 values are normalized to [0, 1].
+    """
+    if len(rgba) != width * height * 4:
+        raise ValueError("EXR source RGBA size mismatch")
+    magic = struct.pack("<II", 20000630, 2)  # EXR magic + scanline image, no tiled/long-names
+    attrs: list[bytes] = []
+    attrs.append(b"channels\0" + struct.pack("<I", 0) + b"chlist\0")
+    # Build channel list: A, B, G, R (OpenEXR requires alphabetical order).
+    chlist = bytearray()
+    for name in ("A", "B", "G", "R"):
+        chlist.extend(name.encode("ascii") + b"\0")
+        chlist.extend(struct.pack("<iI", 1, 0))  # HALF, pLinear=0, reserved
+        chlist.extend(struct.pack("<ii", 1, 1))  # xSampling, ySampling
+    chlist.append(0)
+    attrs[-1] = b"channels\0" + struct.pack("<I", len(chlist)) + b"chlist\0" + bytes(chlist)
+    attrs.append(b"compression\0" + struct.pack("<I", 1) + b"compression\0" + b"\x00")
+    attrs.append(b"dataWindow\0" + struct.pack("<I", 16) + b"box2i\0"
+                 + struct.pack("<iiii", 0, 0, width - 1, height - 1))
+    attrs.append(b"displayWindow\0" + struct.pack("<I", 16) + b"box2i\0"
+                 + struct.pack("<iiii", 0, 0, width - 1, height - 1))
+    attrs.append(b"lineOrder\0" + struct.pack("<I", 1) + b"lineOrder\0" + b"\x00")
+    attrs.append(b"pixelAspectRatio\0" + struct.pack("<I", 4) + b"float\0" + struct.pack("<f", 1.0))
+    attrs.append(b"screenWindowCenter\0" + struct.pack("<I", 8) + b"v2f\0" + struct.pack("<ff", 0.0, 0.0))
+    attrs.append(b"screenWindowWidth\0" + struct.pack("<I", 4) + b"float\0" + struct.pack("<f", 1.0))
+    header = magic + b"".join(attrs) + b"\0"
+    data_start = len(header) + height * 8
+    offsets = [data_start + y * (8 + width * 8) for y in range(height)]
+    offset_table = struct.pack(f"<{height}Q", *offsets)
+    body = bytearray()
+    for y in range(height):
+        body.extend(struct.pack("<ii", y, width * 8))
+        row = rgba[y * width * 4 : (y + 1) * width * 4]
+        for x in range(width):
+            r, g, b, a = row[x * 4 : x * 4 + 4]
+            for c in (a, b, g, r):
+                body.extend(struct.pack("<H", _half_bits(c / 255.0)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + offset_table + bytes(body))
+    return sha256_bytes(header + offset_table + bytes(body))
+
+
+def psnr_ssim(a: bytes, b: bytes) -> dict[str, float]:
+    """Deterministic PSNR (dB) and SSIM on equal-size RGBA8 buffers."""
+    if len(a) != len(b) or len(a) % 4:
+        raise ValueError("RGBA buffer size mismatch for perceptual metrics")
+    count = len(a) // 4
+    if count == 0:
+        return {"psnr_db": 0.0, "ssim": 0.0}
+    mse = 0.0
+    mean_a = mean_b = 0.0
+    var_a = var_b = cov = 0.0
+    for i in range(0, len(a), 4):
+        for c in range(3):
+            x = a[i + c]
+            y = b[i + c]
+            d = x - y
+            mse += d * d
+            mean_a += x
+            mean_b += y
+            var_a += x * x
+            var_b += y * y
+            cov += x * y
+    n = count * 3
+    mean_a /= n
+    mean_b /= n
+    var_a = var_a / n - mean_a * mean_a
+    var_b = var_b / n - mean_b * mean_b
+    cov = cov / n - mean_a * mean_b
+    mse /= n
+    psnr = 99.0 if mse == 0 else 10.0 * math.log10((255.0 * 255.0) / mse)
+    c1 = (0.01 * 255.0) ** 2
+    c2 = (0.03 * 255.0) ** 2
+    ssim = ((2 * mean_a * mean_b + c1) * (2 * cov + c2)) / (
+        (mean_a * mean_a + mean_b * mean_b + c1) * (var_a + var_b + c2)
+    )
+    return {"psnr_db": round(psnr, 4), "ssim": round(ssim, 6)}
 
 
 def compose_contact_sheet(
@@ -325,8 +557,345 @@ def check_determinism_policy(scene_path: Path) -> None:
                 )
 
 
+def policy_for_backend(backend: str) -> dict[str, Any]:
+    """Returns the C8 verification policy for a backend id."""
+    level = LEVEL_BY_BACKEND.get(backend)
+    if level is None:
+        raise McpError(
+            "VALIDATION_ERROR",
+            f"unknown backend `{backend}`",
+            hint="Choose one of " + ", ".join(BACKENDS),
+        )
+    if level == "bit-exact":
+        return {
+            "level": "bit-exact",
+            "backends": sorted(BIT_EXACT_BACKENDS),
+            "method": "re-render sample/full and compare pixel_blake3 + raw_sha256",
+            "tolerance": None,
+            "byte_comparison": True,
+        }
+    return {
+        "level": "gpu-perceptual",
+        "backends": ["webgl2", "webgpu"],
+        "method": "check lit_pixels, absence of gpu_error, adapter and declared PSNR/SSIM tolerance against golden when present",
+        "tolerance": dict(GPU_TOLERANCES),
+        "byte_comparison": False,
+    }
+
+
+def capabilities_v2() -> dict[str, Any]:
+    return {
+        "version": 2,
+        "backends": list(BACKENDS),
+        "bit_exact_backends": sorted(BIT_EXACT_BACKENDS),
+        "qualities": list(QUALITIES),
+        "presets": list(POST_PRESETS),
+        "formats": list(V2_FORMATS),
+        "image_formats": ["png", "exr"],
+        "audio_formats": ["wav", "aac", "pcm_s16le"],
+        "video_formats": ["mp4", "webm"],
+        "default_samples_spp": dict(DEFAULT_SPP_BY_QUALITY),
+        "v2_cli_flags": list(V2_CLI_FLAGS),
+        "v2_film_keys": list(V2_OPTIONAL_FILM_KEYS),
+        "determinism_levels": {
+            "bit-exact": {
+                "backends": sorted(BIT_EXACT_BACKENDS),
+                "criterion": "identical bytes, pixel_blake3 and raw_sha256 for identical recipe",
+                "preview_comparable": True,
+            },
+            "gpu-perceptual": {
+                "backends": ["webgl2", "webgpu"],
+                "criterion": "lit_pixels, no gpu_error, adapter declared, PSNR/SSIM tolerance vs golden",
+                "preview_comparable": False,
+                "tolerance": dict(GPU_TOLERANCES),
+            },
+            "offline-film": {
+                "backends": ["cpu_pt"],
+                "criterion": "fixed sample sequence (seed, spp, deterministic jitter); bit-exact on CPU",
+                "preview_comparable": True,
+            },
+        },
+        "verification_policy": {
+            "bit-exact": policy_for_backend("cpu_raster"),
+            "gpu-perceptual": policy_for_backend("webgl2"),
+        },
+        "tools_v2": list(V2_TOOL_NAMES),
+        "resources_v2": list(V2_RESOURCE_URIS),
+    }
+
+
+def resolve_project_path(project_arg: Any, workspace: Path) -> Path:
+    if not isinstance(project_arg, str) or not project_arg.strip():
+        raise McpError("VALIDATION_ERROR", "`project` must be a path string")
+    project = Path(project_arg)
+    if not project.is_absolute():
+        project = workspace / project
+    project = project.resolve()
+    if not project.is_dir():
+        raise McpError("VALIDATION_ERROR", f"project directory does not exist: {project}")
+    return project
+
+
+def resolve_in_project(project: Path, rel: Any, what: str) -> tuple[str, Path]:
+    """Resolve a relative path inside `project`; rejects escapes and symlinks."""
+    if not isinstance(rel, str) or not rel.strip():
+        raise McpError("VALIDATION_ERROR", f"`{what}` must be a non-empty relative path string")
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        raise McpError(
+            "VALIDATION_ERROR",
+            f"`{what}` `{rel}` must be a relative path inside the project",
+            hint="Use a relative path such as `assets/skinned.glb` without `..`.",
+        )
+    base = project.resolve()
+    candidate = base / p
+    # Check every ancestor (including the target) for symlinks leaving the project.
+    cur = base
+    for part in p.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            try:
+                cur.resolve().relative_to(base)
+            except ValueError as exc:
+                raise McpError(
+                    "POLICY_ERROR",
+                    f"`{what}` `{rel}` escapes the project directory via a symlink",
+                    hint="Copy the asset into the project instead of linking outside it.",
+                ) from exc
+    target = candidate.resolve()
+    try:
+        target.relative_to(base)
+    except ValueError as exc:
+        raise McpError(
+            "POLICY_ERROR",
+            f"`{what}` `{rel}` escapes the project directory",
+            hint="Assets must be confined to the project directory.",
+        ) from exc
+    return p.as_posix(), target
+
+
+def validate_asset_descriptors(film: dict[str, Any], project: Path) -> list[dict[str, Any]]:
+    """Validate v1 string or v2 object `assets` and return descriptors."""
+    assets = film.get("assets", [])
+    if not isinstance(assets, list):
+        raise McpError("VALIDATION_ERROR", "`assets` must be an array of paths or asset objects")
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for idx, entry in enumerate(assets):
+        if isinstance(entry, str):
+            rel, target = resolve_in_project(project, entry, f"assets[{idx}]")
+            if not target.is_file():
+                raise McpError("VALIDATION_ERROR", f"asset `{rel}` does not exist")
+            desc: dict[str, Any] = {"path": rel}
+        elif isinstance(entry, dict):
+            rel, target = resolve_in_project(project, entry.get("path"), f"assets[{idx}].path")
+            if not target.is_file():
+                raise McpError("VALIDATION_ERROR", f"asset `{rel}` does not exist")
+            desc = dict(entry)
+            desc["path"] = rel
+            kind = desc.get("kind")
+            if kind is not None and (not isinstance(kind, str) or kind not in ASSET_KINDS):
+                raise McpError(
+                    "VALIDATION_ERROR",
+                    f"assets[{idx}].kind `{kind}` is unsupported",
+                    hint="Choose one of " + ", ".join(ASSET_KINDS),
+                )
+            for key in ("id", "name", "sha256"):
+                if key in desc and (not isinstance(desc[key], str) or not desc[key].strip()):
+                    raise McpError("VALIDATION_ERROR", f"assets[{idx}].{key} must be a non-empty string")
+            if "sha256" in desc and not re.fullmatch(r"[0-9a-f]{64}", desc["sha256"]):
+                raise McpError("VALIDATION_ERROR", f"assets[{idx}].sha256 must be a 64-char lowercase hex string")
+            if "required" in desc and not isinstance(desc["required"], bool):
+                raise McpError("VALIDATION_ERROR", f"assets[{idx}].required must be a boolean")
+        else:
+            raise McpError("VALIDATION_ERROR", f"assets[{idx}] must be a path string or an object")
+        if rel in seen:
+            raise McpError("VALIDATION_ERROR", f"duplicate declared asset `{rel}`")
+        seen.add(rel)
+        out.append(desc)
+    return out
+
+
+def validate_overlays(film: dict[str, Any], project: Path) -> list[dict[str, Any]]:
+    if "overlays" not in film:
+        return []
+    overlays = film["overlays"]
+    if not isinstance(overlays, list):
+        raise McpError("VALIDATION_ERROR", "`overlays` must be an array of overlay objects")
+    duration = float(film["duration_s"])
+    out: list[dict[str, Any]] = []
+    for idx, ov in enumerate(overlays):
+        if not isinstance(ov, dict):
+            raise McpError("VALIDATION_ERROR", f"overlays[{idx}] must be an object")
+        kind = ov.get("kind")
+        if not isinstance(kind, str) or kind not in OVERLAY_KINDS:
+            raise McpError(
+                "VALIDATION_ERROR",
+                f"overlays[{idx}].kind must be one of {', '.join(OVERLAY_KINDS)}",
+            )
+        for key in ("start_s", "end_s"):
+            if key in ov:
+                v = ov[key]
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > duration + 1e-9:
+                    raise McpError("VALIDATION_ERROR", f"overlays[{idx}].{key} must be in [0, duration_s]")
+        if "start_s" in ov and "end_s" in ov and float(ov["end_s"]) <= float(ov["start_s"]):
+            raise McpError("VALIDATION_ERROR", f"overlays[{idx}] end_s must be greater than start_s")
+        if kind in ("text", "title", "subtitle") and ("text" not in ov or not isinstance(ov["text"], str)):
+            raise McpError("VALIDATION_ERROR", f"overlays[{idx}].text must be a string for kind `{kind}`")
+        if "gain" in ov:
+            g = ov["gain"]
+            if isinstance(g, bool) or not isinstance(g, (int, float)) or not math.isfinite(g) or g < 0:
+                raise McpError("VALIDATION_ERROR", f"overlays[{idx}].gain must be a finite non-negative number")
+        for key in ("x", "y", "width", "height", "scale"):
+            if key in ov:
+                v = ov[key]
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                    raise McpError("VALIDATION_ERROR", f"overlays[{idx}].{key} must be a finite number")
+        for key in ("color", "to_color", "rgba"):
+            if key in ov:
+                v = ov[key]
+                if not isinstance(v, list) or len(v) < 4 or any(
+                    isinstance(c, bool) or not isinstance(c, (int, float)) or not math.isfinite(c) for c in v[:4]
+                ):
+                    raise McpError("VALIDATION_ERROR", f"overlays[{idx}].{key} must be an array of 4 finite numbers")
+        if "path" in ov:
+            _, target = resolve_in_project(project, ov["path"], f"overlays[{idx}].path")
+            if not target.is_file():
+                raise McpError("VALIDATION_ERROR", f"overlays[{idx}].path `{ov['path']}` does not exist")
+        out.append(dict(ov))
+    return out
+
+
+def validate_audio(film: dict[str, Any], project: Path) -> dict[str, Any] | None:
+    if "audio" not in film or film["audio"] is None:
+        return None
+    audio = film["audio"]
+    declared_paths = {
+        (a["path"] if isinstance(a, dict) else a)
+        for a in (film.get("assets") or [])
+        if isinstance(a, (str, dict))
+    }
+    if isinstance(audio, str):
+        # v2 L12a: string `audio` names a declared asset; v1/MCP also accepts a
+        # relative WAV path inside the project.
+        if audio in declared_paths:
+            return {"path": audio}
+        rel, audio_target = resolve_in_project(project, audio, "audio")
+        if not audio_target.is_file():
+            raise McpError("VALIDATION_ERROR", f"audio `{rel}` does not exist")
+        return {"path": rel}
+    if not isinstance(audio, dict):
+        raise McpError("VALIDATION_ERROR", "`audio` must be a relative WAV path or an object")
+    if audio.get("synth") is True:
+        for key in ("freq_hz", "gain", "bpm"):
+            if key in audio:
+                v = audio[key]
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                    raise McpError("VALIDATION_ERROR", f"audio.{key} must be a finite number")
+        return dict(audio)
+    if "path" not in audio and "source" not in audio:
+        raise McpError("VALIDATION_ERROR", "`audio` object requires `path` (or `source`), or `synth: true`")
+    key = "path" if "path" in audio else "source"
+    if audio[key] in declared_paths:
+        return dict(audio)
+    rel, target = resolve_in_project(project, audio[key], f"audio.{key}")
+    if not target.is_file():
+        raise McpError("VALIDATION_ERROR", f"audio `{rel}` does not exist")
+    out = dict(audio)
+    out["path"] = rel
+    for key in ("gain", "volume"):
+        if key in out:
+            v = out[key]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                raise McpError("VALIDATION_ERROR", f"audio.{key} must be a finite non-negative number")
+    for key in ("start_s", "fade_in_s", "fade_out_s"):
+        if key in out:
+            v = out[key]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                raise McpError("VALIDATION_ERROR", f"audio.{key} must be a finite non-negative number")
+    if "clips" in out:
+        if not isinstance(out["clips"], list):
+            raise McpError("VALIDATION_ERROR", "audio.clips must be an array")
+        for idx, clip in enumerate(out["clips"]):
+            if not isinstance(clip, dict):
+                raise McpError("VALIDATION_ERROR", f"audio.clips[{idx}] must be an object")
+            if "path" in clip:
+                resolve_in_project(project, clip["path"], f"audio.clips[{idx}].path")
+    return out
+
+
+def validate_v2_settings(film: dict[str, Any], project: Path) -> dict[str, Any]:
+    """Validate all optional v2 keys and return effective rendering settings."""
+    quality = film.get("quality", "draft")
+    if quality not in QUALITIES:
+        raise McpError("VALIDATION_ERROR", f"`quality` must be one of {', '.join(QUALITIES)}")
+    backend = film.get("backend", "cpu_raster")
+    if backend not in BACKENDS:
+        raise McpError("VALIDATION_ERROR", f"`backend` must be one of {', '.join(BACKENDS)}")
+    post = film.get("post", "neutral")
+    if post not in POST_PRESETS:
+        raise McpError("VALIDATION_ERROR", f"`post` must be one of {', '.join(POST_PRESETS)}")
+    spp = film.get("samples_spp", DEFAULT_SPP_BY_QUALITY[quality])
+    if type(spp) is not int or not (1 <= spp <= 1024):
+        raise McpError("VALIDATION_ERROR", "`samples_spp` must be an integer in [1, 1024]")
+    if "environment" in film:
+        env = film["environment"]
+        if not isinstance(env, str) or not env.strip():
+            raise McpError("VALIDATION_ERROR", "`environment` must be a non-empty preset name or relative asset path")
+        if "/" in env or "\\" in env or env.lower().endswith((".hdr", ".exr", ".ktx2", ".png")):
+            resolve_in_project(project, env, "environment")
+    if "exr" in film:
+        exr = film["exr"]
+        if isinstance(exr, bool):
+            pass
+        elif isinstance(exr, str):
+            resolve_in_project(project, exr, "exr")
+        else:
+            raise McpError("VALIDATION_ERROR", "`exr` must be a boolean or a relative path string")
+    if "audio_out" in film and film["audio_out"] is not None:
+        resolve_in_project(project, film["audio_out"], "audio_out")
+    if "render_steps" in film:
+        steps = film["render_steps"]
+        if not isinstance(steps, list) or any(not isinstance(s, (str, dict)) for s in steps):
+            raise McpError("VALIDATION_ERROR", "`render_steps` must be an array of strings or objects")
+    validate_asset_descriptors(film, project)
+    validate_overlays(film, project)
+    validate_audio(film, project)
+    return {
+        "quality": quality,
+        "backend": backend,
+        "post": post,
+        "samples_spp": spp,
+        "policy": policy_for_backend(backend)["level"],
+        "determinism_level": "offline-film" if quality == "film" else policy_for_backend(backend)["level"],
+    }
+
+
+def resolve_overrides(args: dict[str, Any]) -> dict[str, Any]:
+    """Extract and validate per-call v2 overrides from a tool's arguments."""
+    out: dict[str, Any] = {}
+    if "quality" in args and args["quality"] is not None:
+        if args["quality"] not in QUALITIES:
+            raise McpError("VALIDATION_ERROR", f"`quality` must be one of {', '.join(QUALITIES)}")
+        out["quality"] = args["quality"]
+    if "backend" in args and args["backend"] is not None:
+        if args["backend"] not in BACKENDS:
+            raise McpError("VALIDATION_ERROR", f"`backend` must be one of {', '.join(BACKENDS)}")
+        out["backend"] = args["backend"]
+    if "spp" in args and args["spp"] is not None:
+        spp = args["spp"]
+        if type(spp) is not int or not (1 <= spp <= 1024):
+            raise McpError("VALIDATION_ERROR", "`spp` must be an integer in [1, 1024]")
+        out["samples_spp"] = spp
+    if "post" in args and args["post"] is not None:
+        if args["post"] not in POST_PRESETS:
+            raise McpError("VALIDATION_ERROR", f"`post` must be one of {', '.join(POST_PRESETS)}")
+        out["post"] = args["post"]
+    return out
+
+
 def validate_film(project: Path, cfg: Config) -> tuple[dict[str, Any], list[str], int]:
-    """Validate film.json and return (film, asset_relpaths, frame_count)."""
+    """Validate film.json (v1 and v2) and return (film, asset_relpaths, frame_count)."""
     film_path = project / "film.json"
     if not film_path.is_file():
         raise McpError("VALIDATION_ERROR", "missing film.json", file=str(film_path))
@@ -397,23 +966,32 @@ def validate_film(project: Path, cfg: Config) -> tuple[dict[str, Any], list[str]
         if s0 + 1e-9 < prev_end:
             bad(f"shots[{idx}] ({sid}) overlaps or is out of order")
         prev_end = float(s1)
-    assets = film.get("assets")
-    if not isinstance(assets, list) or any(not isinstance(a, str) for a in assets):
-        bad("`assets` must be an array of relative path strings")
-    asset_rels: list[str] = []
-    for rel in assets:
-        p = Path(rel)
-        if p.is_absolute() or ".." in p.parts:
-            bad(f"asset `{rel}` must be a relative path inside the project")
-        target = (project / p).resolve()
+    # v1 requires `assets`; v2 validation accepts its absence as [].
+    if "assets" not in film:
+        film["assets"] = []
+    descriptors = validate_asset_descriptors(film, project)
+    validate_v2_settings(film, project)
+    return film, [d["path"] for d in descriptors], frame_count
+
+
+def output_ignore(project: Path, *paths: Any, film: dict[str, Any] | None = None) -> set[str]:
+    """Relative paths of files/dirs written by the MCP itself inside a project."""
+    candidates = [p for p in paths if p]
+    if film:
+        for key in ("audio_out", "exr"):
+            val = film.get(key)
+            if isinstance(val, str) and val:
+                candidates.append(val)
+    out: set[str] = set()
+    for c in candidates:
+        p = Path(c)
+        if not p.is_absolute():
+            p = project / p
         try:
-            target.relative_to(project.resolve())
+            out.add(p.resolve().relative_to(project.resolve()).as_posix())
         except ValueError:
-            bad(f"asset `{rel}` escapes the project directory")
-        if not target.is_file():
-            bad(f"asset `{rel}` does not exist")
-        asset_rels.append(p.as_posix())
-    return film, asset_rels, frame_count
+            pass
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -449,20 +1027,21 @@ class Server:
 
     # -- recipe & cache -----------------------------------------------------
 
-    def project_files_hashes(self, project: Path) -> dict[str, str]:
+    def project_files_hashes(self, project: Path, *, ignore: set[str] | frozenset[str] = frozenset()) -> dict[str, str]:
         out: dict[str, str] = {}
         for path in sorted(project.rglob("*")):
             if not path.is_file():
                 continue
             rel = path.relative_to(project)
-            if ".blood3d" in rel.parts:
+            rel_str = rel.as_posix()
+            if ".blood3d" in rel.parts or any(rel_str == ig or rel_str.startswith(ig + "/") for ig in ignore):
                 continue
-            out[rel.as_posix()] = sha256_file(path)
+            out[rel_str] = sha256_file(path)
         return out
 
-    def encoder_settings(self, fmt: str, shots: list[str] | None) -> dict[str, Any]:
+    def encoder_settings(self, fmt: str, shots: list[str] | None, *, audio_codec: str | None = None, out: str | None = None) -> dict[str, Any]:
         if fmt == "mp4":
-            codec = {
+            codec: dict[str, Any] = {
                 "format": "mp4",
                 "codec": "libx264",
                 "preset": "slow",
@@ -486,12 +1065,20 @@ class Server:
             }
         elif fmt == "png_sequence":
             codec = {"format": "png_sequence", "codec": None, "bitexact": True}
+        elif fmt == "exr_sequence":
+            codec = {"format": "exr_sequence", "codec": None, "bitexact": True, "pixel_type": "half", "channels": "RGBA"}
         else:
             raise McpError(
                 "VALIDATION_ERROR",
                 f"unsupported format `{fmt}`",
-                hint="Choose one of mp4, webm, png_sequence.",
+                hint="Choose one of " + ", ".join(V2_FORMATS) + ".",
             )
+        if audio_codec is not None:
+            if audio_codec not in ("aac", "pcm_s16le", "libopus"):
+                raise McpError("VALIDATION_ERROR", "`audio_codec` must be aac, pcm_s16le or libopus")
+            codec["audio_codec"] = audio_codec
+        elif out and out.lower().endswith(".mov"):
+            codec["audio_codec"] = "pcm_s16le"
         return {"encoder": codec, "selected_shots": sorted(shots) if shots else None}
 
     def compute_recipe(
@@ -500,21 +1087,29 @@ class Server:
         film: dict[str, Any],
         asset_rels: list[str],
         enc: dict[str, Any],
+        *,
+        settings: dict[str, Any] | None = None,
+        ignore: set[str] | frozenset[str] = frozenset(),
     ) -> tuple[str, dict[str, str]]:
-        files = self.project_files_hashes(project)
+        files = self.project_files_hashes(project, ignore=ignore)
         assets = {rel: files.get(rel, sha256_file(project / rel)) for rel in asset_rels}
+        settings = settings or validate_v2_settings(film, project)
         recipe_body = {
             "engine_version": self.cfg.engine_version,
             "toolchain_version": self.toolchain_version(),
             "project_files_hashes": files,
             "asset_hashes": assets,
             "normalized_film": film,
-            "backend": BACKEND,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
             "width": film["width"],
             "height": film["height"],
             "fps": film["fps"],
             "duration": film["duration_s"],
             "encoder_settings": enc,
+            "v2": 2 if settings["backend"] != "native-software" else 1,
         }
         return sha256_bytes(canonical_json(recipe_body).encode("utf-8")), assets
 
@@ -575,6 +1170,34 @@ class Server:
         )
         return cache
 
+    def film_render_dir(self, project: Path, film: dict[str, Any], settings: dict[str, Any], cache: Path) -> Path:
+        """Directory passed to `--film` and used as cwd when overrides are active.
+
+        Defaults to `project` itself (v1 behavior). When v2 overrides change
+        quality/backend/spp/post, a derived film.json is written in the recipe
+        cache with hardlinked/copied declared assets, so no extra CLI flags are
+        needed and the compiled binary contract stays unchanged.
+        """
+        base_settings = validate_v2_settings(json.loads((project / "film.json").read_text(encoding="utf-8")), project)
+        if all(film.get(k) == base_settings.get(k) for k in ("quality", "backend", "samples_spp", "post")):
+            return project
+        sig = sha256_bytes(canonical_json({k: settings[k] for k in ("quality", "backend", "samples_spp", "post")}).encode())
+        derived = cache / "render_config" / sig[:16]
+        if derived.is_dir() and (derived / "film.json").is_file():
+            return derived
+        derived.mkdir(parents=True, exist_ok=True)
+        (derived / "film.json").write_text(json.dumps(film, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        for desc in validate_asset_descriptors(film, project):
+            src = project / desc["path"]
+            dst = derived / desc["path"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if not dst.exists():
+                try:
+                    os.link(src, dst)
+                except OSError:
+                    shutil.copyfile(src, dst)
+        return derived
+
     # -- frame rendering ---------------------------------------------------
 
     def render_frame(
@@ -588,13 +1211,20 @@ class Server:
         width: int | None = None,
         height: int | None = None,
         expected_index: int | None = None,
+        film_dir: Path | None = None,
+        exr_path: Path | None = None,
+        audio_path: Path | None = None,
+        manifest_out_path: Path | None = None,
+        film: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        work_dir = film_dir or project
         out_dir.mkdir(parents=True, exist_ok=True)
         png_path = out_dir / "frame.png"
         raw_path = out_dir / "frame.rgba"
         stats_path = out_dir / "frame.json"
         cmd = [
             str(binary),
+            "--film", str(work_dir),
             "--out", str(png_path),
             "--raw", str(raw_path),
             "--stats", str(stats_path),
@@ -607,10 +1237,24 @@ class Server:
             cmd.extend(["--frame", "0"])
         if width is not None and height is not None:
             cmd.extend(["--width", str(width), "--height", str(height)])
+        # v1 compiled binaries reject the three optional v2 flags; only pass
+        # them when film.json actually declares v2 settings (run_v2).
+        v2_flags = bool(film and any(k in film for k in V2_ONLY_FILM_KEYS))
+        if exr_path is not None:
+            exr_path.parent.mkdir(parents=True, exist_ok=True)
+            if v2_flags:
+                cmd.extend(["--exr-out", str(exr_path)])
+        if audio_path is not None:
+            audio_path.parent.mkdir(parents=True, exist_ok=True)
+            if v2_flags:
+                cmd.extend(["--audio-out", str(audio_path)])
+        if manifest_out_path is not None and v2_flags:
+            manifest_out_path.parent.mkdir(parents=True, exist_ok=True)
+            cmd.extend(["--manifest-out", str(manifest_out_path)])
         try:
             cp = subprocess.run(
                 cmd,
-                cwd=str(project),
+                cwd=str(work_dir),
                 capture_output=True,
                 timeout=self.cfg.frame_timeout_s,
                 check=False,
@@ -655,6 +1299,32 @@ class Server:
         if width is not None and (w != width or h != height):
             raise McpError("RENDER_ERROR", f"stats size {w}x{h} != requested {width}x{height}")
         png = png_path.read_bytes() if png_path.is_file() else png_encode_rgba(w, h, raw)
+        extra_manifest: dict[str, Any] | None = None
+        if manifest_out_path is not None and manifest_out_path.is_file():
+            try:
+                parsed = json.loads(manifest_out_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    extra_manifest = parsed
+            except (OSError, ValueError):
+                extra_manifest = None
+        exr_bytes: bytes | None = None
+        exr_sha256: str | None = None
+        if exr_path is not None:
+            if exr_path.is_file() and exr_path.read_bytes().startswith(b"\x76\x2f\x31\x01"):
+                exr_bytes = exr_path.read_bytes()
+                exr_sha256 = sha256_bytes(exr_bytes)
+            else:
+                exr_sha256 = write_exr_rgba(exr_path, w, h, raw)
+                exr_bytes = exr_path.read_bytes()
+        audio_sha256: str | None = None
+        if audio_path is not None:
+            if audio_path.is_file() and audio_path.stat().st_size > 0:
+                audio_sha256 = sha256_file(audio_path)
+            elif film and isinstance(film.get("audio"), (str, dict)):
+                src_rel = film["audio"] if isinstance(film["audio"], str) else film["audio"].get("path")
+                if src_rel and (project / src_rel).is_file():
+                    shutil.copyfile(project / src_rel, audio_path)
+                    audio_sha256 = sha256_file(audio_path)
         return {
             "stats": stats,
             "raw": raw,
@@ -662,6 +1332,10 @@ class Server:
             "png": png,
             "width": w,
             "height": h,
+            "exr": exr_bytes,
+            "exr_sha256": exr_sha256,
+            "audio_sha256": audio_sha256,
+            "extra_manifest": extra_manifest,
         }
 
     # -- tool implementations ---------------------------------------------
@@ -681,10 +1355,12 @@ class Server:
                 "preview_frame at scale=1 hashes match render_video manifest frames",
                 "determinism policy enforced on scene.blood before compiling",
                 "ffmpeg bitexact encoding, no metadata/timestamps in manifest",
+                "v2: bit-exact verification for CPU backends, perceptual policy for GPU backends",
             ],
             "limits": self.cfg.limits(),
             "formats": ["mp4", "webm", "png_sequence"],
             "tools": list(TOOL_NAMES),
+            "capabilities_v2": capabilities_v2(),
         }
 
     def tool_project_create(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -695,8 +1371,12 @@ class Server:
                 "`name` must match [A-Za-z0-9][A-Za-z0-9_-]*",
             )
         template = args.get("template", "minimal")
-        if template != "minimal":
-            raise McpError("VALIDATION_ERROR", f"unknown template `{template}`", hint="Available: minimal")
+        if template not in ("minimal", "pbr-showcase", "character"):
+            raise McpError(
+                "VALIDATION_ERROR",
+                f"unknown template `{template}`",
+                hint="Available: minimal, pbr-showcase, character",
+            )
         tpl = self.cfg.templates / template
         if not tpl.is_dir():
             raise McpError("VALIDATION_ERROR", f"template directory not found: {tpl}")
@@ -711,8 +1391,11 @@ class Server:
                 continue
             dst = project / src.relative_to(tpl)
             dst.parent.mkdir(parents=True, exist_ok=True)
-            text = src.read_text(encoding="utf-8").replace("__WORKSPACE_ROOT__", rel_root)
-            dst.write_text(text, encoding="utf-8")
+            raw = src.read_bytes()
+            if src.suffix.lower() in BINARY_TEMPLATE_SUFFIXES or b"\x00" in raw:
+                dst.write_bytes(raw)
+            else:
+                dst.write_text(raw.decode("utf-8").replace("__WORKSPACE_ROOT__", rel_root), encoding="utf-8")
             created.append(dst.relative_to(self.cfg.workspace).as_posix())
         return {
             "name": name,
@@ -724,36 +1407,52 @@ class Server:
         }
 
     def _prepare(
-        self, project_arg: Any, *, enc: dict[str, Any] | None = None
-    ) -> tuple[Path, dict[str, Any], int, list[str], str, Path]:
-        if not isinstance(project_arg, str) or not project_arg.strip():
-            raise McpError("VALIDATION_ERROR", "`project` must be a path string")
-        project = Path(project_arg)
-        if not project.is_absolute():
-            project = self.cfg.workspace / project
-        project = project.resolve()
-        if not project.is_dir():
-            raise McpError("VALIDATION_ERROR", f"project directory does not exist: {project}")
+        self,
+        project_arg: Any,
+        *,
+        enc: dict[str, Any] | None = None,
+        overrides: dict[str, Any] | None = None,
+        extra_outputs: tuple[Any, ...] = (),
+    ) -> tuple[Path, dict[str, Any], int, list[str], str, Path, dict[str, Any]]:
+        """Return (project, film, frame_count, assets, recipe_hash, cache, settings).
+
+        Note: v1 internal callers may unpack the first 6 fields; `_prepare_v1`
+        preserves that exact arity.
+        """
+        project = resolve_project_path(project_arg, self.cfg.workspace)
         film, assets, frame_count = validate_film(project, self.cfg)
+        settings = validate_v2_settings(film, project)
+        if overrides:
+            film = dict(film)
+            film.update(overrides)
+            settings = dict(settings)
+            settings.update(overrides)
+            settings["policy"] = policy_for_backend(settings["backend"])["level"]
+            settings["determinism_level"] = "offline-film" if settings["quality"] == "film" else settings["policy"]
+            validate_v2_settings(film, project)
         check_determinism_policy(project / "scene.blood")
         enc = enc or self.encoder_settings("mp4", None)
-        recipe_hash, asset_hashes = self.compute_recipe(project, film, assets, enc)
+        ignore = output_ignore(project, *extra_outputs, film=film)
+        recipe_hash, _asset_hashes = self.compute_recipe(project, film, assets, enc, settings=settings, ignore=ignore)
         cache = self.ensure_compiled(project, recipe_hash)
+        return project, film, frame_count, assets, recipe_hash, cache, settings
+
+    def _prepare_v1(
+        self, project_arg: Any, *, enc: dict[str, Any] | None = None
+    ) -> tuple[Path, dict[str, Any], int, list[str], str, Path]:
+        project, film, frame_count, assets, recipe_hash, cache, _ = self._prepare(project_arg, enc=enc)
         return project, film, frame_count, assets, recipe_hash, cache
 
     def tool_project_validate(self, args: dict[str, Any]) -> dict[str, Any]:
-        if not isinstance(args.get("project"), str) or not args["project"].strip():
-            raise McpError("VALIDATION_ERROR", "`project` must be a path string")
-        project = Path(args["project"])
-        if not project.is_absolute():
-            project = self.cfg.workspace / project
-        project = project.resolve()
-        if not project.is_dir():
-            raise McpError("VALIDATION_ERROR", f"project directory does not exist: {project}")
+        project = resolve_project_path(args.get("project"), self.cfg.workspace)
         film, assets, frame_count = validate_film(project, self.cfg)
+        settings = validate_v2_settings(film, project)
         check_determinism_policy(project / "scene.blood")
         enc = self.encoder_settings("mp4", None)
-        recipe_hash, asset_hashes = self.compute_recipe(project, film, assets, enc)
+        recipe_hash, asset_hashes = self.compute_recipe(
+            project, film, assets, enc, settings=settings,
+            ignore=output_ignore(project, film=film),
+        )
         cache = self.ensure_compiled(project, recipe_hash)
         frames = frame_count * film["width"] * film["height"]
         return {
@@ -766,6 +1465,7 @@ class Server:
             "recipe_hash": recipe_hash,
             "asset_hashes": asset_hashes,
             "binary": str(cache / "film"),
+            "settings_v2": settings,
             "estimated_cost": {
                 "frames": frame_count,
                 "total_pixels": frames,
@@ -774,8 +1474,59 @@ class Server:
             },
         }
 
+    def tool_project_assets(self, args: dict[str, Any]) -> dict[str, Any]:
+        project = resolve_project_path(args.get("project"), self.cfg.workspace)
+        film_path = project / "film.json"
+        if not film_path.is_file():
+            raise McpError("VALIDATION_ERROR", "missing film.json", file=str(film_path))
+        try:
+            film = json.loads(film_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise McpError("VALIDATION_ERROR", f"malformed film.json: {exc}", file=str(film_path)) from exc
+        if not isinstance(film, dict):
+            raise McpError("VALIDATION_ERROR", "film.json root must be an object", file=str(film_path))
+        descriptors = validate_asset_descriptors(film, project)
+        audio = validate_audio(film, project)
+        if audio and "path" in audio:
+            # Audio WAVs are assets too, but keep them under `audio` in the response.
+            _, audio_target = resolve_in_project(project, audio["path"], "audio.path")
+            if not audio_target.is_file():
+                raise McpError("VALIDATION_ERROR", f"audio `{audio['path']}` does not exist")
+        entries: list[dict[str, Any]] = []
+        for desc in descriptors:
+            rel, target = resolve_in_project(project, desc["path"], "assets.path")
+            entry = dict(desc)
+            entry["path"] = rel
+            entry["size_bytes"] = target.stat().st_size
+            entry["sha256"] = sha256_file(target)
+            entry["confined"] = True
+            if "sha256" in desc and desc["sha256"] != entry["sha256"]:
+                raise McpError(
+                    "VERIFY_FAILED",
+                    f"asset `{rel}` sha256 mismatch with film.json declaration",
+                    extra={"path": rel, "expected": desc["sha256"], "actual": entry["sha256"]},
+                )
+            entries.append(entry)
+        wanted = args.get("asset")
+        if wanted is not None:
+            if not isinstance(wanted, str):
+                raise McpError("VALIDATION_ERROR", "`asset` must be a path or asset id string")
+            entries = [
+                e for e in entries
+                if e["path"] == wanted or e.get("id") == wanted or e.get("name") == wanted
+            ]
+            if not entries:
+                raise McpError("VALIDATION_ERROR", f"declared asset not found: `{wanted}`")
+        return {
+            "project": str(project),
+            "assets": entries,
+            "count": len(entries),
+            "total_bytes": sum(e["size_bytes"] for e in entries),
+            "confined": True,
+            "audio": audio,
+        }
+
     def tool_preview_frame(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
-        project_arg = args.get("project")
         scale = args.get("scale", 1)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or scale <= 0:
             raise McpError("VALIDATION_ERROR", "`scale` must be a positive number")
@@ -787,7 +1538,8 @@ class Server:
             raise McpError("VALIDATION_ERROR", "`frame` must be a non-negative integer")
         if time_s is not None and (isinstance(time_s, bool) or not isinstance(time_s, (int, float)) or time_s < 0):
             raise McpError("VALIDATION_ERROR", "`time_s` must be a non-negative number")
-        project, film, frame_count, _, recipe_hash, cache = self._prepare(project_arg)
+        overrides = resolve_overrides(args)
+        project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(args.get("project"), overrides=overrides)
         idx = frame if frame is not None else None
         if idx is None and time_s is None:
             idx = 0
@@ -798,7 +1550,7 @@ class Server:
             )
         if time_s is not None and time_s > film["duration_s"] + 1e-9:
             raise McpError("LIMIT_EXCEEDED", f"time_s {time_s} > duration_s {film['duration_s']}")
-        comparable = scale == 1
+        comparable = scale == 1 and settings["backend"] in BIT_EXACT_BACKENDS and not overrides
         if comparable:
             w, h = film["width"], film["height"]
         else:
@@ -807,9 +1559,11 @@ class Server:
             if w > self.cfg.max_width or h > self.cfg.max_height:
                 raise McpError("LIMIT_EXCEEDED", f"scaled resolution {w}x{h} exceeds max {self.cfg.max_width}x{self.cfg.max_height}")
         tag = f"preview_{'f' + str(idx) if idx is not None else 't' + str(float(time_s))}_{w}x{h}"
+        film_dir = self.film_render_dir(project, film, settings, cache)
         res = self.render_frame(
             binary=cache / "film",
             project=project,
+            film_dir=film_dir,
             out_dir=cache / "previews" / tag,
             index=idx,
             time_s=time_s,
@@ -829,16 +1583,23 @@ class Server:
             "pixel_blake3": res["stats"]["pixel_blake3"],
             "raw_sha256": res["raw_sha256"],
             "stats": res["stats"],
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "policy": settings["policy"],
+            "overrides": overrides,
             "note": (
-                "scale=1: pixel_blake3 and raw_sha256 are comparable with the final video manifest"
+                "scale=1, bit-exact backend and final settings: pixel_blake3 and raw_sha256 are comparable with the final video manifest"
                 if comparable
-                else "scale!=1: preview is down/up-scaled by the harness; hashes are NOT comparable with the final video manifest"
+                else "preview is scaled, uses overrides or uses a perceptual GPU backend; hashes are NOT comparable with the final video manifest"
             ),
         }
         return payload, [res["png"]]
 
     def tool_preview_storyboard(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
-        project, film, frame_count, _, recipe_hash, cache = self._prepare(args.get("project"))
+        overrides = resolve_overrides(args)
+        project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(args.get("project"), overrides=overrides)
         times = args.get("times_s")
         if times is None:
             chosen = [float(film["poster_time_s"])]
@@ -857,10 +1618,12 @@ class Server:
             raise McpError("VALIDATION_ERROR", "`cols` must be an integer in [1, 12]")
         rows: list[dict[str, Any]] = []
         frames: list[tuple[int, int, bytes]] = []
+        film_dir = self.film_render_dir(project, film, settings, cache)
         for pos, t in enumerate(times):
             res = self.render_frame(
                 binary=cache / "film",
                 project=project,
+                film_dir=film_dir,
                 out_dir=cache / "previews" / f"story_{pos}_{str(t).replace('.', '_')}",
                 time_s=t,
             )
@@ -881,6 +1644,11 @@ class Server:
             "rows": math.ceil(len(frames) / cols),
             "sheet_size": {"width": sw, "height": sh},
             "frames": rows,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "comparable": settings["backend"] in BIT_EXACT_BACKENDS and not overrides,
         }, [sheet_png]
 
     def tool_render_video(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
@@ -892,8 +1660,19 @@ class Server:
         out_arg = args.get("out")
         if out_arg is not None and not isinstance(out_arg, str):
             raise McpError("VALIDATION_ERROR", "`out` must be a path string")
-        enc = self.encoder_settings(fmt, shots)
-        project, film, frame_count, _, recipe_hash, cache = self._prepare(args.get("project"), enc=enc)
+        audio_out_arg = args.get("audio_out")
+        if audio_out_arg is not None and not isinstance(audio_out_arg, str):
+            raise McpError("VALIDATION_ERROR", "`audio_out` must be a path string")
+        exr_arg = args.get("exr")
+        if exr_arg is not None and not isinstance(exr_arg, (bool, str)):
+            raise McpError("VALIDATION_ERROR", "`exr` must be a boolean or a path string")
+        audio_codec = args.get("audio_codec")
+        overrides = resolve_overrides(args)
+        enc = self.encoder_settings(fmt, shots, audio_codec=audio_codec, out=out_arg)
+        project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(
+            args.get("project"), enc=enc, overrides=overrides,
+            extra_outputs=(out_arg, audio_out_arg),
+        )
 
         all_ids = [s["id"] for s in film["shots"]]
         if shots is not None:
@@ -915,10 +1694,12 @@ class Server:
         manifest_path = cache / "manifest.json"
         poster_png = cache / "poster.png"
         contact_png = cache / "contact_sheet.png"
-        if self._cache_valid(cache, fmt, recipe_hash, indices, video_path, manifest_path, poster_png, contact_png):
+        audio_path = self._audio_path(cache, project, audio_out_arg, film)
+        want_exr = fmt == "exr_sequence" or bool(exr_arg) or bool(film.get("exr"))
+        if self._cache_valid(cache, fmt, recipe_hash, indices, video_path, manifest_path, poster_png, contact_png, audio_path=audio_path):
             try:
                 self.tool_verify_artifact(
-                    {"manifest": str(manifest_path), "video_path": str(video_path)}
+                    {"manifest": str(manifest_path), "video_path": str(video_path), "audio_path": str(audio_path) if audio_path else None}
                 )
             except McpError:
                 pass  # cached artifact failed verification: fall through and re-render
@@ -932,6 +1713,12 @@ class Server:
             shutil.rmtree(frames_dir)
         frames_dir.mkdir(parents=True, exist_ok=True)
         binary = cache / "film"
+        film_dir = self.film_render_dir(project, film, settings, cache)
+        exr_dir = cache / "exr"
+        if want_exr and exr_dir.exists():
+            shutil.rmtree(exr_dir)
+        if want_exr:
+            exr_dir.mkdir(parents=True, exist_ok=True)
         results: dict[int, dict[str, Any]] = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.cfg.max_workers) as pool:
             futures = {
@@ -939,9 +1726,14 @@ class Server:
                     self.render_frame,
                     binary=binary,
                     project=project,
+                    film_dir=film_dir,
                     out_dir=frames_dir / f"{i:06d}",
                     index=i,
                     expected_index=i,
+                    exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
+                    audio_path=audio_path if (i == indices[0] and audio_path) else None,
+                    manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if settings["backend"] != "native-software" or want_exr else None,
+                    film=film,
                 ): i
                 for i in indices
             }
@@ -950,6 +1742,58 @@ class Server:
                 results[i] = fut.result()
         ordered = [(i, results[i]) for i in indices]
 
+        manifest = self.encode_video(
+            project=project,
+            cache=cache,
+            ordered=ordered,
+            fmt=fmt,
+            film=film,
+            video_path=video_path,
+            recipe_hash=recipe_hash,
+            enc=enc,
+            settings=settings,
+            asset_hashes=self.compute_recipe(
+                project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
+                enc, settings=settings, ignore=output_ignore(project, out_arg, audio_out_arg, film=film),
+            )[1],
+            audio_path=audio_path,
+            want_exr=want_exr,
+            extra_manifest=results[indices[0]]["extra_manifest"],
+        )
+        manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
+        return self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=False)
+
+    def _audio_path(self, cache: Path, project: Path, out_arg: str | None, film: dict[str, Any]) -> Path | None:
+        if out_arg:
+            p = Path(out_arg)
+            return p if p.is_absolute() else (project / p).resolve()
+        declared = film.get("audio_out")
+        if isinstance(declared, str) and declared.strip():
+            p = Path(declared)
+            return p if p.is_absolute() else (project / p).resolve()
+        if film.get("audio"):
+            return cache / "audio.wav"
+        return None
+
+    def encode_video(
+        self,
+        *,
+        project: Path,
+        cache: Path,
+        ordered: list[tuple[int, dict[str, Any]]],
+        fmt: str,
+        film: dict[str, Any],
+        video_path: Path,
+        recipe_hash: str,
+        enc: dict[str, Any],
+        settings: dict[str, Any],
+        asset_hashes: dict[str, str],
+        audio_path: Path | None = None,
+        want_exr: bool = False,
+        extra_manifest: dict[str, Any] | None = None,
+        farm_info: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Shared deterministic encoder/manifest assembler for render_video and render_farm."""
         # Contiguous numbering for ffmpeg / png_sequence; preserve canonical index in manifest.
         seq_dir = cache / "sequence"
         if seq_dir.exists():
@@ -959,18 +1803,24 @@ class Server:
         for seq_i, (i, res) in enumerate(ordered):
             (seq_dir / f"{seq_i:06d}.rgba").write_bytes(res["raw"])
             (seq_dir / f"{seq_i:06d}.png").write_bytes(res["png"])
-            manifest_frames.append(
-                {
-                    "index": i,
-                    "time_s": res["stats"]["time_s"],
-                    "pixel_blake3": res["stats"]["pixel_blake3"],
-                    "raw_sha256": res["raw_sha256"],
-                }
-            )
+            if want_exr and res.get("exr"):
+                (seq_dir / f"{seq_i:06d}.exr").write_bytes(res["exr"])
+            entry: dict[str, Any] = {
+                "index": i,
+                "time_s": res["stats"]["time_s"],
+                "pixel_blake3": res["stats"]["pixel_blake3"],
+                "raw_sha256": res["raw_sha256"],
+            }
+            if want_exr and res.get("exr_sha256"):
+                entry["exr_sha256"] = res["exr_sha256"]
+            if res.get("extra_manifest"):
+                entry["render_meta"] = res["extra_manifest"]
+            manifest_frames.append(entry)
 
         # Poster: closest frame to poster_time_s within the selected range.
         target = float(film["poster_time_s"])
         poster_i, poster_res = min(ordered, key=lambda pair: abs(pair[1]["stats"]["time_s"] - target))
+        poster_png = cache / "poster.png"
         poster_png.write_bytes(poster_res["png"])
 
         # Contact sheet: up to 9 evenly spaced frames.
@@ -979,29 +1829,78 @@ class Server:
         sw, sh, sheet_png = compose_contact_sheet(
             [(r["width"], r["height"], r["raw"]) for _, r in picks], min(3, pick_n)
         )
+        contact_png = cache / "contact_sheet.png"
         contact_png.write_bytes(sheet_png)
 
-        video_sha256 = self._encode(cache, seq_dir, video_path, fmt, film)
-        manifest = {
+        audio_sha256 = sha256_file(audio_path) if audio_path and audio_path.is_file() else None
+        video_sha256 = self._encode(
+            cache, seq_dir, video_path, fmt, film,
+            audio_path=audio_path if audio_sha256 else None,
+            audio_codec=enc["encoder"].get("audio_codec"),
+            exr_sequence=want_exr,
+        )
+        policy = policy_for_backend(settings["backend"])
+        poster_entry = {
+            "frame_index": poster_i,
+            "pixel_blake3": poster_res["stats"]["pixel_blake3"],
+            "raw_sha256": poster_res["raw_sha256"],
+            "sha256": sha256_file(poster_png),
+        }
+        contact_entry = {
+            "width": sw,
+            "height": sh,
+            "rows": math.ceil(len(picks) / min(3, pick_n)),
+            "cols": min(3, pick_n),
+            "sha256": sha256_file(contact_png),
+        }
+        manifest_v2 = {
+            "version": 2,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "policy": policy["level"],
+            "tolerance": policy["tolerance"],
+            "determinism_level": settings["determinism_level"],
+            "capabilities": list(V2_CLI_FLAGS),
+            "asset_hashes": asset_hashes,
+            "audio_sha256": audio_sha256,
+            "audio_path": str(audio_path) if audio_path and audio_path.is_file() else None,
+            "exr_sequence": want_exr,
+            "video_sha256": video_sha256,
+            "poster": poster_entry,
+            "contact_sheet": contact_entry,
+            "seed": film["seed"],
+            "width": film["width"],
+            "height": film["height"],
+            "color": {"tonemap": "Agx" if settings["post"] in ("cinematic", "film") else "Aces"},
+            "adapter": (extra_manifest or {}).get("adapter"),
+            "generated_outputs": sorted(output_ignore(project, video_path, audio_path, film=film)),
+        }
+        manifest: dict[str, Any] = {
             "recipe_hash": recipe_hash,
             "engine_version": self.cfg.engine_version,
             "toolchain_version": self.toolchain_version(),
             "film": film,
-            "backend": BACKEND,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "policy": policy["level"],
+            "video_sha256": video_sha256,
+            "audio_sha256": audio_sha256,
+            "manifest_v2": manifest_v2,
             "encoder": enc["encoder"],
             "selected_shots": enc["selected_shots"],
-            "ffmpeg_version": self.ffmpeg_version() if fmt != "png_sequence" else None,
+            "ffmpeg_version": self.ffmpeg_version() if fmt not in ("png_sequence", "exr_sequence") else None,
             "frames": manifest_frames,
-            "poster": {
-                "frame_index": poster_i,
-                "pixel_blake3": poster_res["stats"]["pixel_blake3"],
-                "raw_sha256": poster_res["raw_sha256"],
-            },
-            "video_sha256": video_sha256,
+            "poster": poster_entry,
+            "contact_sheet": contact_entry,
             "frame_count": len(manifest_frames),
         }
-        manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
-        return self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=False)
+        if farm_info:
+            manifest["farm"] = farm_info
+        return manifest
 
     def _render_video_result(
         self,
@@ -1018,13 +1917,19 @@ class Server:
             "project": str(project),
             "video_path": str(video_path),
             "video_sha256": manifest["video_sha256"],
+            "audio_sha256": manifest.get("audio_sha256"),
             "manifest_path": str(cache / "manifest.json"),
             "manifest": manifest,
+            "manifest_v2": manifest.get("manifest_v2"),
             "poster": manifest["poster"],
             "poster_path": str(poster_png),
+            "contact_sheet": manifest.get("contact_sheet"),
             "contact_sheet_path": str(contact_png),
             "frame_count": manifest["frame_count"],
             "recipe_hash": manifest["recipe_hash"],
+            "backend": manifest.get("backend"),
+            "quality": manifest.get("quality"),
+            "policy": manifest.get("policy"),
             "cached": cached,
         }
         return payload, [poster_png.read_bytes(), contact_png.read_bytes()]
@@ -1033,8 +1938,8 @@ class Server:
         if out_arg:
             p = Path(out_arg)
             return p if p.is_absolute() else (project / p).resolve()
-        if fmt == "png_sequence":
-            return cache / "png_sequence"
+        if fmt in ("png_sequence", "exr_sequence"):
+            return cache / fmt
         return cache / f"film.{fmt}"
 
     def _cache_valid(
@@ -1047,6 +1952,8 @@ class Server:
         manifest_path: Path,
         poster_png: Path,
         contact_png: Path,
+        *,
+        audio_path: Path | None = None,
     ) -> bool:
         if not (manifest_path.is_file() and poster_png.is_file() and contact_png.is_file()):
             return False
@@ -1063,25 +1970,45 @@ class Server:
             return False
         if self._hash_video(video_path, fmt) != manifest.get("video_sha256"):
             return False
-        if fmt == "png_sequence":
-            return True
+        if audio_path is not None:
+            if not audio_path.is_file() or sha256_file(audio_path) != manifest.get("audio_sha256"):
+                return False
+        elif manifest.get("audio_sha256") is not None:
+            return False
         for seq_i, f in enumerate(frames):
             p = cache / "sequence" / f"{seq_i:06d}.rgba"
             if not p.is_file() or sha256_file(p) != f.get("raw_sha256"):
                 return False
+            if "exr_sha256" in f:
+                exr = cache / "sequence" / f"{seq_i:06d}.exr"
+                if not exr.is_file() or sha256_file(exr) != f["exr_sha256"]:
+                    return False
         return True
 
     def _hash_video(self, path: Path, fmt: str) -> str:
         if path.is_dir():
-            return sha256_files(sorted(path.glob("*.png")))
+            pattern = "*.exr" if fmt == "exr_sequence" else "*.png"
+            return sha256_files(sorted(path.glob(pattern)))
         return sha256_file(path)
 
-    def _encode(self, cache: Path, seq_dir: Path, video_path: Path, fmt: str, film: dict[str, Any]) -> str:
-        if fmt == "png_sequence":
+    def _encode(
+        self,
+        cache: Path,
+        seq_dir: Path,
+        video_path: Path,
+        fmt: str,
+        film: dict[str, Any],
+        *,
+        audio_path: Path | None = None,
+        audio_codec: str | None = None,
+        exr_sequence: bool = False,
+    ) -> str:
+        if fmt in ("png_sequence", "exr_sequence"):
             if video_path.exists():
                 shutil.rmtree(video_path)
             video_path.mkdir(parents=True, exist_ok=True)
-            for src in sorted(seq_dir.glob("*.png")):
+            ext = "exr" if fmt == "exr_sequence" else "png"
+            for src in sorted(seq_dir.glob(f"*.{ext}")):
                 shutil.copyfile(src, video_path / src.name)
             return self._hash_video(video_path, fmt)
         # The rawvideo demuxer does not expand `%06d` globs in ffmpeg 9.x, so
@@ -1094,6 +2021,10 @@ class Server:
             "-video_size", f"{film['width']}x{film['height']}",
             "-framerate", str(film["fps"]),
             "-i", "pipe:0",
+        ]
+        if audio_path is not None:
+            cmd += ["-i", str(audio_path)]
+        cmd += [
             "-fflags", "+bitexact",
             "-flags:v", "+bitexact",
             "-map_metadata", "-1",
@@ -1107,6 +2038,10 @@ class Server:
             ]
         else:
             cmd += ["-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "30", "-pix_fmt", "yuv420p"]
+        if audio_path is not None:
+            codec = audio_codec or ("libopus" if fmt == "webm" else "aac")
+            cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", codec,
+                    "-t", f"{math.ceil(film['duration_s'] * film['fps']) / film['fps']:.6f}"]
         cmd.append(str(video_path))
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -1128,6 +2063,179 @@ class Server:
                 or f"ffmpeg exited with code {proc.returncode}",
             )
         return sha256_file(video_path)
+
+    def tool_render_farm(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
+        """Render a frame range in parallel over independent film processes."""
+        fmt = args.get("format", "mp4")
+        workers = args.get("workers", self.cfg.max_workers)
+        if type(workers) is not int or not (1 <= workers <= self.cfg.max_workers):
+            raise McpError(
+                "VALIDATION_ERROR",
+                f"`workers` must be an integer in [1, {self.cfg.max_workers}]",
+            )
+        resume = args.get("resume", True)
+        if not isinstance(resume, bool):
+            raise McpError("VALIDATION_ERROR", "`resume` must be a boolean")
+        out_arg = args.get("out")
+        if out_arg is not None and not isinstance(out_arg, str):
+            raise McpError("VALIDATION_ERROR", "`out` must be a path string")
+        audio_codec = args.get("audio_codec")
+        overrides = resolve_overrides(args)
+        enc = self.encoder_settings(fmt, None, audio_codec=audio_codec, out=out_arg)
+        project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(
+            args.get("project"), enc=enc, overrides=overrides,
+            extra_outputs=(out_arg, args.get("audio_out")),
+        )
+        start = args.get("start_frame", 0)
+        end = args.get("end_frame", frame_count - 1)
+        if type(start) is not int or type(end) is not int or not (0 <= start <= end < frame_count):
+            raise McpError(
+                "VALIDATION_ERROR",
+                f"`start_frame`/`end_frame` must satisfy 0 <= start <= end < {frame_count}",
+            )
+        indices = list(range(start, end + 1))
+        video_path = self._video_path(cache, fmt, project, out_arg)
+        audio_path = self._audio_path(cache, project, args.get("audio_out"), film)
+        want_exr = fmt == "exr_sequence" or bool(args.get("exr")) or bool(film.get("exr"))
+        manifest_path = cache / "manifest.json"
+        poster_png = cache / "poster.png"
+        contact_png = cache / "contact_sheet.png"
+        if resume and self._cache_valid(cache, fmt, recipe_hash, indices, video_path, manifest_path, poster_png, contact_png, audio_path=audio_path):
+            try:
+                self.tool_verify_artifact(
+                    {"manifest": str(manifest_path), "video_path": str(video_path), "audio_path": str(audio_path) if audio_path else None}
+                )
+            except McpError:
+                pass
+            else:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                payload, imgs = self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=True)
+                farm = dict(manifest.get("farm") or {})
+                farm.update({"reused_frames": len(indices), "rendered_frames": 0, "cached": True})
+                payload["farm"] = farm
+                payload["reused_frames"] = len(indices)
+                payload["rendered_frames"] = 0
+                return payload, imgs
+
+        farm_dir = cache / "farm" / f"{start:06d}-{end:06d}"
+        stamp = farm_dir / "farm.json"
+        frames_dir = farm_dir / "frames"
+        if resume and stamp.is_file():
+            try:
+                if json.loads(stamp.read_text(encoding="utf-8")).get("recipe_hash") != recipe_hash:
+                    shutil.rmtree(farm_dir)
+            except (OSError, ValueError):
+                shutil.rmtree(farm_dir)
+        elif not resume and farm_dir.exists():
+            shutil.rmtree(farm_dir)
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        exr_dir = farm_dir / "exr"
+        if want_exr:
+            exr_dir.mkdir(parents=True, exist_ok=True)
+        film_dir = self.film_render_dir(project, film, settings, cache)
+        binary = cache / "film"
+
+        manifest_out = (args.get("manifest_out") is not None) or settings["backend"] != "native-software"
+        results: dict[int, dict[str, Any]] = {}
+        pending: list[int] = []
+        for i in indices:
+            entry_dir = frames_dir / f"{i:06d}"
+            meta_path = entry_dir / "frame_meta.json"
+            raw_path = entry_dir / "frame.rgba"
+            png_path = entry_dir / "frame.png"
+            if resume and meta_path.is_file() and raw_path.is_file() and png_path.is_file():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    raw = raw_path.read_bytes()
+                    if (meta.get("recipe_hash") == recipe_hash
+                            and meta.get("raw_sha256") == sha256_bytes(raw)
+                            and len(raw) == film["width"] * film["height"] * 4
+                            and meta["stats"]["frame_index"] == i):
+                        exr_file = exr_dir / f"{i:06d}.exr" if want_exr else None
+                        exr_bytes = exr_file.read_bytes() if exr_file and exr_file.is_file() else None
+                        results[i] = {
+                            "stats": meta["stats"],
+                            "raw": raw,
+                            "raw_sha256": meta["raw_sha256"],
+                            "png": png_path.read_bytes(),
+                            "width": meta["stats"]["width"],
+                            "height": meta["stats"]["height"],
+                            "exr": exr_bytes,
+                            "exr_sha256": sha256_bytes(exr_bytes) if exr_bytes else None,
+                            "audio_sha256": meta.get("audio_sha256"),
+                            "extra_manifest": meta.get("extra_manifest"),
+                        }
+                        continue
+                except (OSError, ValueError, KeyError):
+                    pass
+            pending.append(i)
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(
+                    self.render_frame,
+                    binary=binary,
+                    project=project,
+                    film_dir=film_dir,
+                    out_dir=frames_dir / f"{i:06d}",
+                    index=i,
+                    expected_index=i,
+                    exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
+                    audio_path=audio_path if (i == indices[0] and audio_path) else None,
+                    manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if manifest_out else None,
+                    film=film,
+                ): i
+                for i in pending
+            }
+            for fut in concurrent.futures.as_completed(futures):
+                i = futures[fut]
+                res = fut.result()
+                results[i] = res
+                meta = {
+                    "recipe_hash": recipe_hash,
+                    "raw_sha256": res["raw_sha256"],
+                    "stats": res["stats"],
+                    "audio_sha256": res["audio_sha256"],
+                    "extra_manifest": res["extra_manifest"],
+                }
+                (frames_dir / f"{i:06d}" / "frame_meta.json").write_text(canonical_json(meta) + "\n", encoding="utf-8")
+        stamp.write_text(canonical_json({"recipe_hash": recipe_hash, "start_frame": start, "end_frame": end}) + "\n", encoding="utf-8")
+
+        # Canonical order by frame index regardless of worker completion order.
+        ordered = [(i, results[i]) for i in indices]
+        farm_info = {
+            "start_frame": start,
+            "end_frame": end,
+            "workers": workers,
+            "rendered_frames": len(pending),
+            "reused_frames": len(indices) - len(pending),
+        }
+        manifest = self.encode_video(
+            project=project,
+            cache=cache,
+            ordered=ordered,
+            fmt=fmt,
+            film=film,
+            video_path=video_path,
+            recipe_hash=recipe_hash,
+            enc=enc,
+            settings=settings,
+            asset_hashes=self.compute_recipe(
+                project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
+                enc, settings=settings,
+                ignore=output_ignore(project, out_arg, args.get("audio_out"), film=film),
+            )[1],
+            audio_path=audio_path,
+            want_exr=want_exr,
+            extra_manifest=results[indices[0]]["extra_manifest"],
+            farm_info=farm_info,
+        )
+        manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
+        payload, imgs = self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=False)
+        payload["farm"] = farm_info
+        payload["rendered_frames"] = farm_info["rendered_frames"]
+        payload["reused_frames"] = farm_info["reused_frames"]
+        return payload, imgs
 
     def tool_verify_artifact(self, args: dict[str, Any]) -> dict[str, Any]:
         manifest_arg = args.get("manifest")
@@ -1181,6 +2289,26 @@ class Server:
         if not isinstance(manifest["video_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", manifest["video_sha256"]):
             raise McpError("VERIFY_FAILED", "corrupt manifest: invalid video_sha256")
 
+        backend = manifest.get("backend", BACKEND)
+        policy = policy_for_backend(backend)
+        manifest_v2 = manifest.get("manifest_v2")
+        if manifest_v2 is not None:
+            if not isinstance(manifest_v2, dict):
+                raise McpError("VERIFY_FAILED", "corrupt manifest: manifest_v2 must be an object")
+            for key in ("video_sha256", "backend", "policy"):
+                if key in manifest_v2 and manifest_v2[key] != manifest.get(key):
+                    raise McpError(
+                        "VERIFY_FAILED",
+                        f"corrupt manifest: manifest_v2.{key} disagrees with manifest",
+                        extra={"mismatches": [{"field": key, "manifest_v2": manifest_v2[key], "manifest": manifest.get(key)}]},
+                    )
+            if policy["level"] != policy_for_backend(manifest_v2.get("backend", backend))["level"]:
+                raise McpError("VERIFY_FAILED", "corrupt manifest: verification policy disagrees with backend",
+                               extra={"mismatches": [{"field": "policy", "expected": policy["level"]}]})
+            if manifest_v2.get("audio_sha256") != manifest.get("audio_sha256"):
+                raise McpError("VERIFY_FAILED", "corrupt manifest: audio_sha256 disagrees with manifest_v2",
+                               extra={"mismatches": [{"field": "audio_sha256"}]})
+
         try:
             film, assets, _ = validate_film(project, self.cfg)
             check_determinism_policy(project / "scene.blood")
@@ -1188,7 +2316,18 @@ class Server:
                 "encoder": manifest["encoder"],
                 "selected_shots": manifest.get("selected_shots"),
             }
-            recipe_hash, _ = self.compute_recipe(project, film, assets, enc)
+            settings = validate_v2_settings(film, project)
+            for key in ("quality", "backend", "samples_spp", "post"):
+                if key in manifest:
+                    settings[key] = manifest[key]
+                if manifest_v2 and key in manifest_v2 and manifest_v2[key] != manifest.get(key):
+                    raise McpError(
+                        "VERIFY_FAILED",
+                        f"corrupt manifest: manifest_v2.{key} disagrees with manifest",
+                        extra={"mismatches": [{"field": key, "manifest_v2": manifest_v2[key], "manifest": manifest.get(key)}]},
+                    )
+            ignore = set(manifest_v2.get("generated_outputs", [])) if isinstance(manifest_v2, dict) else set()
+            recipe_hash, _ = self.compute_recipe(project, film, assets, enc, settings=settings, ignore=ignore)
             if recipe_hash != manifest["recipe_hash"]:
                 raise McpError(
                     "VERIFY_FAILED",
@@ -1203,25 +2342,98 @@ class Server:
         fmt = manifest["encoder"]["format"]
         video_arg = args.get("video_path")
         video_path = Path(video_arg) if video_arg else self._video_path(cache, fmt, project, None)
+        audio_arg = args.get("audio_path")
+        audio_path = Path(audio_arg) if audio_arg else None
+        if audio_path is None and manifest.get("audio_sha256"):
+            declared = manifest_v2.get("audio_path") if isinstance(manifest_v2, dict) else None
+            audio_path = Path(declared) if declared and Path(declared).is_file() else (cache / "audio.wav")
         sample = list(range(len(frames))) if full else sorted({0, len(frames) // 2, len(frames) - 1})
         mismatches: list[dict[str, Any]] = []
+        metrics: list[dict[str, Any]] = []
         verify_dir = cache / "verify"
         if verify_dir.exists():
             shutil.rmtree(verify_dir)
+        bit_exact = policy["level"] == "bit-exact"
+        golden_path = args.get("golden") or (manifest_v2.get("golden") if isinstance(manifest_v2, dict) else None)
+        golden_dir: Path | None = None
+        golden_single: bytes | None = None
+        if golden_path:
+            gp = Path(golden_path)
+            if not gp.is_absolute():
+                gp = self.cfg.workspace / gp
+            if gp.is_dir():
+                golden_dir = gp
+            elif gp.is_file():
+                try:
+                    data = gp.read_bytes()
+                    golden_single = png_decode_rgba(data)[2] if data.startswith(b"\x89PNG") else data
+                except ValueError as exc:
+                    mismatches.append({"field": "golden", "error": str(exc)})
+            else:
+                mismatches.append({"field": "golden", "error": f"missing golden reference {gp}"})
+
+        def golden_for(index: int) -> bytes | None:
+            if golden_single is not None:
+                return golden_single
+            if golden_dir is None:
+                return None
+            for name in (f"{index:06d}.rgba", f"{index:06d}.png"):
+                cand = golden_dir / name
+                if cand.is_file():
+                    data = cand.read_bytes()
+                    return png_decode_rgba(data)[2] if data.startswith(b"\x89PNG") else data
+            return None
+
+        settings_from_file = json.loads((project / "film.json").read_text(encoding="utf-8"))
+        film_dir = self.film_render_dir(project, settings_from_file, settings, cache)
         for i in sample:
             entry = frames[i]
             try:
                 res = self.render_frame(
                     binary=cache / "film",
                     project=project,
+                    film_dir=film_dir,
                     out_dir=verify_dir / f"{i:06d}",
                     index=entry["index"],
                     expected_index=entry["index"],
+                    manifest_out_path=verify_dir / f"{i:06d}" / "frame_manifest.json",
+                    film=settings_from_file,
                 )
-                if res["stats"]["pixel_blake3"] != entry["pixel_blake3"]:
-                    mismatches.append({"index": entry["index"], "field": "pixel_blake3", "expected": entry["pixel_blake3"], "actual": res["stats"]["pixel_blake3"]})
-                if res["raw_sha256"] != entry["raw_sha256"]:
-                    mismatches.append({"index": entry["index"], "field": "raw_sha256", "expected": entry["raw_sha256"], "actual": res["raw_sha256"]})
+                stats = res["stats"]
+                if bit_exact:
+                    if stats["pixel_blake3"] != entry["pixel_blake3"]:
+                        mismatches.append({"index": entry["index"], "field": "pixel_blake3", "expected": entry["pixel_blake3"], "actual": stats["pixel_blake3"]})
+                    if res["raw_sha256"] != entry["raw_sha256"]:
+                        mismatches.append({"index": entry["index"], "field": "raw_sha256", "expected": entry["raw_sha256"], "actual": res["raw_sha256"]})
+                else:
+                    # gpu-perceptual: no byte comparison against the CPU/manifest hash,
+                    # but reject GPU errors and missing adapter / unlit frames.
+                    err = stats.get("gpu_error") or (res.get("extra_manifest") or {}).get("gpu_error")
+                    if err:
+                        mismatches.append({"index": entry["index"], "field": "gpu_error", "actual": err})
+                    adapter = None
+                    if isinstance(manifest_v2, dict) and "adapter" in manifest_v2:
+                        adapter = manifest_v2["adapter"]
+                    else:
+                        adapter = stats.get("adapter") or (res.get("extra_manifest") or {}).get("adapter")
+                    if not adapter:
+                        mismatches.append({"index": entry["index"], "field": "adapter", "error": "GPU adapter not declared in manifest or stats"})
+                    lit = stats.get("lit_pixels")
+                    if lit is None:
+                        lit = sum(1 for k in range(0, len(res["raw"]), 4) if max(res["raw"][k : k + 3]) > 8)
+                    if lit <= 0:
+                        mismatches.append({"index": entry["index"], "field": "lit_pixels", "actual": lit, "error": "frame has no lit pixels"})
+                    elif "lit_pixels" in entry and lit < entry["lit_pixels"] * (1.0 - GPU_TOLERANCES["lit_pixels_fraction"]):
+                        mismatches.append({"index": entry["index"], "field": "lit_pixels", "expected": entry["lit_pixels"], "actual": lit})
+                    golden_raw = golden_for(entry["index"])
+                    if golden_raw is not None:
+                        if len(golden_raw) != len(res["raw"]):
+                            mismatches.append({"index": entry["index"], "field": "golden", "error": "golden size mismatch"})
+                        else:
+                            m = psnr_ssim(res["raw"], golden_raw)
+                            metrics.append({"index": entry["index"], **m})
+                            if m["psnr_db"] < policy["tolerance"]["psnr_db"] or m["ssim"] < policy["tolerance"]["ssim"]:
+                                mismatches.append({"index": entry["index"], "field": "perceptual_tolerance", "metrics": m, "tolerance": policy["tolerance"]})
             except McpError as exc:
                 mismatches.append({"index": entry["index"], "field": "render", "error": exc.message})
 
@@ -1232,6 +2444,20 @@ class Server:
             if cached_raw.is_file() and sha256_file(cached_raw) != entry["raw_sha256"]:
                 mismatches.append({"index": entry["index"], "field": "cached_frame_raw_sha256",
                                    "expected": entry["raw_sha256"], "actual": sha256_file(cached_raw)})
+            if "exr_sha256" in entry:
+                cached_exr = seq_dir / f"{seq_i:06d}.exr"
+                if not cached_exr.is_file():
+                    mismatches.append({"index": entry["index"], "field": "cached_frame_exr_sha256", "error": "missing EXR frame"})
+                elif sha256_file(cached_exr) != entry["exr_sha256"]:
+                    mismatches.append({"index": entry["index"], "field": "cached_frame_exr_sha256",
+                                       "expected": entry["exr_sha256"], "actual": sha256_file(cached_exr)})
+        poster_png = cache / "poster.png"
+        if poster_png.is_file() and "sha256" in manifest["poster"] and sha256_file(poster_png) != manifest["poster"]["sha256"]:
+            mismatches.append({"field": "poster_sha256", "expected": manifest["poster"]["sha256"], "actual": sha256_file(poster_png)})
+        contact_png = cache / "contact_sheet.png"
+        if contact_png.is_file() and isinstance(manifest.get("contact_sheet"), dict) and "sha256" in manifest["contact_sheet"]:
+            if sha256_file(contact_png) != manifest["contact_sheet"]["sha256"]:
+                mismatches.append({"field": "contact_sheet_sha256", "expected": manifest["contact_sheet"]["sha256"], "actual": sha256_file(contact_png)})
 
         if not video_path.exists():
             mismatches.append({"field": "video", "error": f"missing artifact {video_path}"})
@@ -1239,13 +2465,25 @@ class Server:
             actual_video = self._hash_video(video_path, fmt)
             if actual_video != manifest["video_sha256"]:
                 mismatches.append({"field": "video_sha256", "expected": manifest["video_sha256"], "actual": actual_video})
+        if manifest.get("audio_sha256") is not None:
+            if audio_path is None or not audio_path.is_file():
+                mismatches.append({"field": "audio_sha256", "error": f"missing audio artifact {audio_path}"})
+            elif sha256_file(audio_path) != manifest["audio_sha256"]:
+                mismatches.append({"field": "audio_sha256", "expected": manifest["audio_sha256"], "actual": sha256_file(audio_path)})
 
         result = {
             "ok": not mismatches,
             "checked_frames": sample,
             "mismatches": mismatches,
             "recipe_hash": recipe_hash,
+            "backend": backend,
+            "policy": policy["level"],
+            "tolerance": policy["tolerance"],
         }
+        if metrics:
+            result["metrics"] = metrics
+        if golden_path:
+            result["golden"] = str(golden_path)
         if mismatches:
             raise McpError(
                 "VERIFY_FAILED",
@@ -1270,36 +2508,77 @@ class Server:
             }
 
         p = {"type": "string", "description": "Path to the video project directory"}
+        quality = {"type": "string", "enum": list(QUALITIES), "description": "Render quality preset (default from film.json)"}
+        backend = {"type": "string", "enum": list(BACKENDS), "description": "Render backend (default from film.json)"}
+        spp = {"type": "integer", "description": "Samples per pixel override (1..1024)"}
+        post = {"type": "string", "enum": list(POST_PRESETS), "description": "Post-processing preset (default from film.json)"}
         tools = [
-            tool("engine_info", "Report engine, toolchain and ffmpeg versions, backend, guarantees and limits.", {}),
+            tool("engine_info", "Report engine, toolchain and ffmpeg versions, backend, guarantees, limits and capabilities_v2.", {}),
             tool("project_create", "Create a new deterministic video project from a template.", {
                 "name": {"type": "string", "description": "Project name ([A-Za-z0-9][A-Za-z0-9_-]*)"},
-                "template": {"type": "string", "description": "Template name (default: minimal)", "default": "minimal"},
+                "template": {"type": "string", "enum": ["minimal", "pbr-showcase", "character"], "description": "Template name (default: minimal)", "default": "minimal"},
             }, ["name"]),
-            tool("project_validate", "Validate film.json, determinism policy and compile the project without rendering.", {"project": p}, ["project"]),
-            tool("preview_frame", "Render one PNG frame and return it as MCP image content plus deterministic hashes.", {
+            tool("project_validate", "Validate film.json (v1+v2), determinism policy and compile without rendering.", {"project": p}, ["project"]),
+            tool("preview_frame", "Render one PNG frame with optional v2 settings and return deterministic hashes.", {
                 "project": p,
                 "frame": {"type": "integer", "description": "Frame index (alternative to time_s)"},
                 "time_s": {"type": "number", "description": "Time in seconds (alternative to frame)"},
                 "scale": {"type": "number", "description": "Resolution scale; 1 guarantees hashes comparable with final video", "default": 1},
+                "quality": quality,
+                "backend": backend,
+                "spp": spp,
+                "post": post,
             }, ["project"]),
-            tool("preview_storyboard", "Render a contact sheet of one or more timestamps using only stdlib PNG encoding.", {
+            tool("preview_storyboard", "Render a contact sheet of timestamps using only stdlib PNG encoding.", {
                 "project": p,
                 "times_s": {"type": "array", "items": {"type": "number"}},
                 "cols": {"type": "integer", "description": "Contact sheet columns", "default": 3},
+                "quality": quality,
+                "backend": backend,
+                "spp": spp,
+                "post": post,
             }, ["project"]),
-            tool("render_video", "Render all frames, encode deterministically and write a verifiable manifest.", {
+            tool("render_video", "Render frames, encode deterministically (MP4/WebM/PNG/EXR + optional WAV audio) and write a verifiable manifest.", {
                 "project": p,
-                "format": {"type": "string", "enum": ["mp4", "webm", "png_sequence"], "default": "mp4"},
+                "format": {"type": "string", "enum": list(V2_FORMATS), "default": "mp4"},
                 "shots": {"type": "array", "items": {"type": "string"}, "description": "Optional shot ids to render"},
                 "out": {"type": "string", "description": "Optional output path (relative to project)"},
+                "audio_out": {"type": "string", "description": "Optional WAV audio output path"},
+                "audio_codec": {"type": "string", "enum": ["aac", "pcm_s16le", "libopus"]},
+                "exr": {"type": ["boolean", "string"], "description": "Emit EXR frames through --exr-out"},
+                "quality": quality,
+                "backend": backend,
+                "spp": spp,
+                "post": post,
             }, ["project"]),
-            tool("verify_artifact", "Re-render a deterministic sample of frames and verify video/manifest hashes.", {
+            tool("verify_artifact", "Verify frames, video, audio and manifest under the backend's determinism policy.", {
                 "manifest": {"type": "string", "description": "Path to manifest.json (or a manifest object)"},
                 "project": p,
                 "full": {"type": "boolean", "description": "Verify every frame instead of a sample", "default": False},
                 "video_path": {"type": "string", "description": "Override the video artifact path"},
+                "audio_path": {"type": "string", "description": "Override the audio artifact path"},
+                "golden": {"type": "string", "description": "Optional reference PNG/RAW for GPU perceptual tolerance"},
             }, ["manifest"]),
+            tool("project_assets", "Inspect declared assets with sizes, SHA-256 and project confinement.", {
+                "project": p,
+                "asset": {"type": "string", "description": "Optional asset path, id or name filter"},
+            }, ["project"]),
+            tool("render_farm", "Render a frame range in parallel over independent film processes, resume from cache and assemble a manifest.", {
+                "project": p,
+                "start_frame": {"type": "integer", "description": "First frame index (inclusive, default 0)"},
+                "end_frame": {"type": "integer", "description": "Last frame index (inclusive, default frame_count-1)"},
+                "workers": {"type": "integer", "description": "Parallel worker processes"},
+                "resume": {"type": "boolean", "description": "Reuse cached valid frames", "default": True},
+                "format": {"type": "string", "enum": list(V2_FORMATS), "default": "mp4"},
+                "out": {"type": "string"},
+                "audio_out": {"type": "string"},
+                "audio_codec": {"type": "string", "enum": ["aac", "pcm_s16le", "libopus"]},
+                "exr": {"type": ["boolean", "string"]},
+                "quality": quality,
+                "backend": backend,
+                "spp": spp,
+                "post": post,
+            }, ["project"]),
         ]
         return {"tools": tools}
 
@@ -1322,6 +2601,10 @@ class Server:
              "description": "film.json schema and determinism policy"},
             {"uri": "blood3d://mcp/examples/sample", "name": "sample", "mimeType": "application/json",
              "description": "Information about tools/mcp/sample-film"},
+            {"uri": "blood3d://mcp/capabilities", "name": "capabilities", "mimeType": "application/json",
+             "description": "v2 backends, qualities, presets, formats and verification policy"},
+            {"uri": "blood3d://mcp/templates", "name": "templates", "mimeType": "application/json",
+             "description": "Available project templates (minimal, pbr-showcase, character)"},
         ]
         return {"resources": resources}
 
@@ -1332,6 +2615,29 @@ class Server:
         if path == "mcp/film-schema":
             text = FILM_SCHEMA_DOC
             mime = "text/plain"
+        elif path == "mcp/capabilities":
+            text = canonical_json(capabilities_v2())
+            mime = "application/json"
+        elif path == "mcp/templates":
+            templates: list[dict[str, Any]] = []
+            if self.cfg.templates.is_dir():
+                for tpl in sorted(self.cfg.templates.iterdir()):
+                    if not tpl.is_dir():
+                        continue
+                    entry: dict[str, Any] = {
+                        "name": tpl.name,
+                        "path": str(tpl),
+                        "files": sorted(f.relative_to(tpl).as_posix() for f in tpl.rglob("*") if f.is_file()),
+                    }
+                    film_file = tpl / "film.json"
+                    if film_file.is_file():
+                        try:
+                            entry["film"] = json.loads(film_file.read_text(encoding="utf-8"))
+                        except ValueError:
+                            entry["film_error"] = "malformed film.json"
+                    templates.append(entry)
+            text = canonical_json({"templates": templates})
+            mime = "application/json"
         elif path == "mcp/examples/sample":
             sample = self.cfg.templates.parent / "sample-film"
             info: dict[str, Any] = {"path": str(sample), "exists": sample.is_dir()}

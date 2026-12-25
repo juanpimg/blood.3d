@@ -62,8 +62,8 @@ pub enum BudgetViolation {
     DuplicateId { id: str }
 }
 
-/// The 45 budget ids in table order, mirroring `BUDGETS[i].id`.
-pub const BUDGET_IDS: [str; 45] = [
+/// The 51 budget ids in table order, mirroring `BUDGETS[i].id`.
+pub const BUDGET_IDS: [str; 51] = [
     "B-WASM-BASE",
     "B-WASM-HELLO",
     "B-WASM-CORE",
@@ -109,14 +109,22 @@ pub const BUDGET_IDS: [str; 45] = [
     "B-ALLOC-LIST",
     "B-ALLOC-DECODE",
     "B-GLUE-LOADER",
+    "B-RENDER-CPU-640",
+    "B-RENDER-CPU-1080",
+    "B-PT-SPP",
+    "B-MATERIAL-CHART",
+    "B-SHADOW-V2",
+    "B-POST-V2",
 ]
 
-/// The 45 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0)
-/// plus three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
-/// `B-GLUE-LOADER`). `ordered` is true only where a row has more than one
-/// ceiling of the same kind to keep in order (`B-SHADER`, `B-VARIANTS`,
-/// `B-SIMD`, `B-ALLOC-DECODE`).
-pub const BUDGETS: [Budget; 45] = [
+/// The 51 budgets: the 42 rows of §4 of the roadmap (all `.Provisional` in M0),
+/// three M28 hot-path provisional rows (`B-ALLOC-LIST`, `B-ALLOC-DECODE`,
+/// `B-GLUE-LOADER`) and six Tren 2 realistic-engine provisional rows
+/// (`B-RENDER-CPU-640`, `B-RENDER-CPU-1080`, `B-PT-SPP`, `B-MATERIAL-CHART`,
+/// `B-SHADOW-V2`, `B-POST-V2`). `ordered` is true only where a row has more
+/// than one ceiling of the same kind to keep in order (`B-SHADER`,
+/// `B-VARIANTS`, `B-SIMD`, `B-ALLOC-DECODE`).
+pub const BUDGETS: [Budget; 51] = [
     // wasm size, brotli bytes: subset ≤ superset up to the playground.
     Budget { id: "B-WASM-BASE", unit: "bytes brotli", primary: 51200u64,
              gate: .Dura, since: "M0", subset_of: "B-WASM-HELLO", state: .Congelado },
@@ -224,6 +232,34 @@ pub const BUDGETS: [Budget; 45] = [
     // B-GLUE-LOADER: byte size of `bench/browser/blood-loader.js`.
     Budget { id: "B-GLUE-LOADER", unit: "bytes", primary: 2048u64,
              gate: .Dura, since: "M28", state: .Provisional },
+    // Tren 2 · realistic render engine (plan §0/§2 C9, all `.Provisional`).
+    // B-RENDER-CPU-640: ceiling in ms/frame of `render_scene_v2` at 640x360
+    // with PBR v2, 2 lights, IBL and shadow; subset of the 1080p ceiling.
+    Budget { id: "B-RENDER-CPU-640", unit: "ms/frame", primary: 500u64,
+             gate: .Dura, since: "Tren2", subset_of: "B-RENDER-CPU-1080",
+             state: .Provisional },
+    // B-RENDER-CPU-1080: ceiling in ms/frame of `render_scene_v2` at 1920x1080
+    // (plan: CPU offline 1080p raster ≤ 2 s/frame).
+    Budget { id: "B-RENDER-CPU-1080", unit: "ms/frame", primary: 2000u64,
+             gate: .Dura, since: "Tren2", state: .Provisional },
+    // B-PT-SPP: throughput floor in kspp/s (`>=`, 700 = 0,70 Mspp/s (L7: 0,79 Mspp/s; ruido de runner 750-806 kspp/s)
+    // reference) of the deterministic Cornell-box path tracer frame.
+    Budget { id: "B-PT-SPP", unit: "kspp/s", primary: 700u64,
+             gate: .Dura, since: "Tren2", state: .Provisional },
+    // B-MATERIAL-CHART: ceiling in permille of mean CIE76 ΔE on the 12-swatch
+    // material chart (2000 = ΔE 2.0); SSIM > 0,97 is gated by perceptual_tests.
+    Budget { id: "B-MATERIAL-CHART", unit: "ΔE permille", primary: 2000u64,
+             gate: .Dura, since: "Tren2", state: .Provisional },
+    // B-SHADOW-V2: ceiling in ms/frame of the 64x64 PCSS shadow-v2 visibility
+    // microbench; component of `B-RENDER-CPU-640`.
+    Budget { id: "B-SHADOW-V2", unit: "ms/frame", primary: 100u64,
+             gate: .Dura, since: "Tren2", subset_of: "B-RENDER-CPU-640",
+             state: .Provisional },
+    // B-POST-V2: ceiling in ms/frame of the 320x180 cinematic post-v2 stack;
+    // component of `B-RENDER-CPU-640`.
+    Budget { id: "B-POST-V2", unit: "ms/frame", primary: 200u64,
+             gate: .Dura, since: "Tren2", subset_of: "B-RENDER-CPU-640",
+             state: .Provisional },
 ]
 
 /// Position of the first row whose id is `id`, or `.None`.

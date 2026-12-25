@@ -31,6 +31,7 @@ blood3d.loaders.gltf	núcleo	nativo + wasm	core, math, std.json
 blood3d.loaders.io	núcleo	nativo + wasm	core, math, std.sys
 web_gltf	app	wasm32	loaders.gltf, host.web.gl, render, math
 web_wgpu	app	wasm32	host.web.wgpu, render.gpu, math
+showcase	app	nativo + wasm	video, render.cpu, render.post, loaders.gltf
 film_sample	app	nativo + wasm	blood3d.video, render.cpu
 blood3d.animation	núcleo	nativo + wasm	math
 blood3d.render.post	núcleo	nativo + wasm	core, render, render.gpu

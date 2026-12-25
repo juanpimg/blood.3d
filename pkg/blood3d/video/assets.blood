@@ -1,0 +1,299 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// L12a · acceso controlado a assets declarados en film.json.
+//
+// Solo el harness (`blood3d.video`) nombra `std.sys.Fs`: el código de escena
+// recibe los bytes ya resueltos y hasheados a través de `AssetTable`, sin E/S
+// directa, sin reloj real y sin aleatoriedad del sistema.
+// ---------------------------------------------------------------------------
+
+/// Tamaño máximo de un único asset declarado, en bytes (64 MiB).
+pub const MAX_ASSET_BYTES: u64 = 67_108_864u64
+
+/// Nombre y BLAKE3 hexadecimal de un asset declarado (para el manifiesto v2).
+@derive(Eq, Show, std.Json)
+pub struct AssetHash {
+    /// Nombre relativo declarado en `film.json`.
+    pub name: str
+    /// BLAKE3 en minúsculas del contenido del asset.
+    pub hash: str
+}
+
+/// Assets declarados precargados por el harness para el callback de escena.
+pub struct AssetTable {
+    /// Nombres en orden de declaración.
+    pub names: Vec<str>
+    /// Contenido de cada asset, en el mismo orden que `names`.
+    pub data: Vec<Vec<u8>>
+    /// BLAKE3 hexadecimal de cada asset, en el mismo orden que `names`.
+    pub hashes: Vec<str>
+}
+
+/// Tabla vacía, usada cuando `film.assets` no declara ningún asset.
+pub fn AssetTable.empty() -> AssetTable {
+    AssetTable {
+        names: Vec.new<str>()
+        data: Vec.new<Vec<u8>>()
+        hashes: Vec.new<str>()
+    }
+}
+
+/// Carga todos los assets declarados en `film` bajo `project_dir`.
+///
+/// Devuelve `.None` si cualquier declaración escapa del proyecto, no está
+/// permitida o excede `MAX_ASSET_BYTES`.
+pub fn AssetTable.load(project_dir: str, film: FilmSpec) -> Option<AssetTable>
+    needs { std.sys.Fs } {
+    let table = AssetTable.empty()
+    let i = 0u64
+    while i < film.assets.len() {
+        let name = film.assets[i]
+        let pair = asset_bytes_hashed(project_dir, film, name)?
+        table.names.push(name.clone())
+        table.data.push(pair.0)
+        table.hashes.push(pair.1)
+        i += 1u64
+    }
+    .Some(table)
+}
+
+/// Bytes de un asset declarado, sin exponer `std.sys` al código de escena.
+pub fn AssetTable.get(t: AssetTable, name: str) -> Option<[u8]> {
+    let i = 0u64
+    while i < t.names.len() {
+        if t.names[i] == name { return .Some(t.data[i].view_of()) }
+        i += 1u64
+    }
+    .None
+}
+
+/// BLAKE3 hexadecimal de un asset declarado ya cargado en `t`.
+pub fn AssetTable.hash(t: AssetTable, name: str) -> Option<str> {
+    let i = 0u64
+    while i < t.names.len() {
+        if t.names[i] == name { return .Some(t.hashes[i].clone()) }
+        i += 1u64
+    }
+    .None
+}
+
+/// Registro ordenado de nombres y hashes de todos los assets de `t`.
+pub fn AssetTable.hashes(t: AssetTable) -> Vec<AssetHash> {
+    let out: Vec<AssetHash> = Vec.with_capacity(t.names.len())
+    let i = 0u64
+    while i < t.names.len() {
+        out.push(AssetHash { name: t.names[i].clone(), hash: t.hashes[i].clone() })
+        i += 1u64
+    }
+    out
+}
+
+/// Valida que `name` sea una ruta relativa, declarada y contenida en `project_dir`.
+///
+/// Rechaza rutas absolutas, `..`, `.`, barras invertidas y NUL, y comprueba la
+/// ruta normalizada resultante para impedir cualquier escape del proyecto.
+pub fn safe_asset_path(project_dir: str, name: str) -> Option<str> {
+    if name.len() == 0u64 || name.len() > 1024u64 { return .None }
+    if name.starts_with("/") || name.contains("\\") { return .None }
+    let parts = name.split("/")
+    for part in parts {
+        if part.len() == 0u64 || part == "." || part == ".." { return .None }
+        let j = 0u64
+        while j < part.len() {
+            if part.byte(j) == 0u8 { return .None }
+            j += 1u64
+        }
+    }
+    let joined = std.path.join(project_dir, name)
+    let norm = std.path.normalize(joined)
+    let root = std.path.normalize(project_dir)
+    let root_clean = if root.len() > 1u64 && root.ends_with("/") {
+        root[0u64..root.len() - 1u64].clone()
+    } else { root.clone() }
+    if !norm.starts_with(root_clean) { return .None }
+    if norm.len() == root_clean.len() { return .None }
+    if norm.byte(root_clean.len()) != 47u8 { return .None }
+    .Some(name.clone())
+}
+
+/// Lee un asset declarado `name` y devuelve sus bytes junto al BLAKE3 hexadecimal.
+/// Devuelve `.None` si no está declarado, escapa del proyecto o no se puede leer.
+pub fn asset_bytes_hashed(project_dir: str, film: FilmSpec, name: str) -> Option<(Vec<u8>, str)>
+    needs { std.sys.Fs } {
+    let declared = false
+    let i = 0u64
+    while i < film.assets.len() {
+        if film.assets[i] == name { declared = true }
+        i += 1u64
+    }
+    if !declared { return .None }
+    let rel = safe_asset_path(project_dir, name)?
+    let path = std.path.join(project_dir, rel)
+    let r: Result<Vec<u8>, std.sys.IoError> = try std.sys.Fs.read(path)
+    let bytes = match r {
+        .Ok(v) => v
+        .Err(_) => return .None
+    }
+    if bytes.len() > MAX_ASSET_BYTES { return .None }
+    let hash = hex_blake3(bytes.view_of())
+    .Some((bytes, hash))
+}
+
+/// Lee un asset declarado en `film.json` bajo `project_dir` con validación de
+/// ruta y hash. Devuelve `.None` ante cualquier fallo.
+pub fn asset_bytes(project_dir: str, film: FilmSpec, name: str) -> Option<Vec<u8>>
+    needs { std.sys.Fs } {
+    let pair = asset_bytes_hashed(project_dir, film, name)?
+    .Some(pair.0)
+}
+
+/// Devuelve los pares `(nombre, hash)` de todos los assets declarados, en orden.
+pub fn asset_hashes(project_dir: str, film: FilmSpec) -> Option<Vec<AssetHash>>
+    needs { std.sys.Fs } {
+    let out = AssetTable.load(project_dir, film)?
+    .Some(out.hashes())
+}
+
+/// Importa un glTF/GLB declarado mediante `blood3d.loaders.gltf.import_gltf` (L5).
+///
+/// El llamador aporta el `ImportedScene` de scratch por `move`; el resultado
+/// conserva `content_hash` sobre los bytes importados.
+pub fn asset_gltf(
+    project_dir: str, film: FilmSpec, name: str,
+    move out: blood3d.loaders.gltf.ImportedScene,
+) -> Option<blood3d.loaders.gltf.ImportedScene>
+    needs { std.sys.Fs } {
+    let pair = asset_bytes_hashed(project_dir, film, name)?
+    let opts = blood3d.loaders.gltf.ImportOptions.default()
+    let r: Result<blood3d.loaders.gltf.ImportedScene, blood3d.loaders.gltf.GltfError> =
+        try blood3d.loaders.gltf.import_gltf(pair.0.view_of(), opts, move out)
+    match r {
+        .Ok(v) => .Some(v)
+        .Err(_) => .None
+    }
+}
+
+/// Preset procedural de L3 correspondiente a `name`, o `.None`.
+@budget(max_heap_allocs: 0)
+pub fn environment_preset_from_name(name: str) -> Option<blood3d.scene.EnvironmentPreset> {
+    if name == "studio" { return .Some(.Studio) }
+    if name == "sunset" { return .Some(.Sunset) }
+    if name == "night_neon" || name == "night" { return .Some(.NightNeon) }
+    if name == "overcast" { return .Some(.Overcast) }
+    .None
+}
+
+/// Resuelve un nombre de preset L3 o un asset declarado en un `EnvironmentMap`.
+///
+/// Un asset puede contener en UTF-8 el nombre de un preset; si no, su BLAKE3
+/// selecciona uno de los `ENV_PRESET_COUNT` presets de forma determinista.
+pub fn environment_from_asset_or_preset(
+    project_dir: str, film: FilmSpec, name: str,
+) -> Option<blood3d.scene.EnvironmentMap>
+    needs { std.sys.Fs } {
+    let preset = match environment_preset_from_name(name) {
+        .Some(p) => p
+        .None => {
+            let bytes = asset_bytes(project_dir, film, name)?
+            let parsed: Result<str, std.Malformed> = try std.text.from_utf8_slice(bytes.view_of())
+            match parsed {
+                .Ok(text) => match environment_preset_from_name(text.trim()) {
+                    .Some(p) => p
+                    .None => preset_from_digest(std.hash.blake3(bytes.view_of()))
+                }
+                .Err(_) => preset_from_digest(std.hash.blake3(bytes.view_of()))
+            }
+        }
+    }
+    .Some(blood3d.scene.env_from_preset(preset))
+}
+
+/// Selección determinista de preset a partir del primer byte de un BLAKE3.
+fn preset_from_digest(digest: [u8; 32]) -> blood3d.scene.EnvironmentPreset {
+    let i = digest[0u64].to_u64() % blood3d.scene.ENV_PRESET_COUNT
+    if i == 0u64 { .Studio }
+    else if i == 1u64 { .Sunset }
+    else if i == 2u64 { .NightNeon }
+    else { .Overcast }
+}
+
+/// Preset de post-proceso de `film.json` a su nombre estable (`contracts.blood`).
+pub fn post_preset_from_name(name: str) -> Option<PostPreset> {
+    if name == "neutral" { return .Some(.Neutral) }
+    if name == "cinematic" { return .Some(.Cinematic) }
+    if name == "neon" { return .Some(.Neon) }
+    if name == "night" { return .Some(.Night) }
+    .None
+}
+
+/// Mapea un `PostPreset` sobre `PostSettings` de L1, partiendo de `settings`.
+@budget(max_heap_allocs: 0)
+pub fn post_preset_to_settings(p: PostPreset, mut settings: blood3d.render.PostSettings)
+    -> blood3d.render.PostSettings {
+    settings = blood3d.render.PostSettings.off()
+    match p {
+        .Neutral => settings
+        .Cinematic => blood3d.render.PostSettings.cinematic()
+        .Neon => {
+            settings.bloom = true
+            settings.bloom_strength = 0.75f32
+            settings.chromatic_aberration = 0.004f32
+            settings.vignette = 0.35f32
+            settings.fxaa = true
+            settings
+        }
+        .Night => {
+            settings.bloom = true
+            settings.bloom_strength = 0.22f32
+            settings.vignette = 0.40f32
+            settings.grain = 0.04f32
+            settings.fxaa = true
+            settings
+        }
+    }
+}
+
+/// Pipeline de color de L1 asociado a `p` (tonemap y exposición deterministas).
+@budget(max_heap_allocs: 0)
+pub fn color_pipeline_for_post(p: PostPreset) -> blood3d.render.ColorPipeline {
+    let c = blood3d.render.ColorPipeline.neutral()
+    match p {
+        .Neutral => c
+        .Cinematic => blood3d.render.ColorPipeline { tonemap: .Aces, ..c }
+        .Neon => blood3d.render.ColorPipeline { tonemap: .Aces, exposure: 1.15f32,
+                                                white_balance: [1.05f32, 1.0f32, 1.12f32], ..c }
+        .Night => blood3d.render.ColorPipeline { tonemap: .Agx, exposure: 0.85f32, ..c }
+    }
+}
+
+/// Preset de calidad de L0 a partir de su nombre en `film.json`.
+@budget(max_heap_allocs: 0)
+pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset> {
+    if name == "draft" { return .Some(.Draft) }
+    if name == "preview" { return .Some(.Preview) }
+    if name == "final" { return .Some(.Final) }
+    if name == "film" { return .Some(.Film) }
+    .None
+}
+
+/// Opciones de render V2 de L0 para `q` (escalera de luces, spp y color).
+@budget(max_heap_allocs: 0)
+pub fn quality_to_options(q: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2 {
+    let o = blood3d.render.RenderOptionsV2.new()
+    o.quality = q
+    o.max_lights = blood3d.render.QualityPreset.max_lights(q)
+    o.samples_spp = blood3d.render.QualityPreset.spp(q)
+    o
+}
+
+/// Backend de L0 a partir de `film.json` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).
+/// Acepta también los nombres canónicos con guion de `BackendId.name`.
+@budget(max_heap_allocs: 0)
+pub fn backend_from_name(name: str) -> Option<blood3d.render.BackendId> {
+    if name == "cpu_raster" || name == "cpu-raster" { return .Some(.CpuRaster) }
+    if name == "cpu_pt" || name == "cpu-path-tracer" { return .Some(.CpuPathTracer) }
+    if name == "webgl2" { return .Some(.WebGl2) }
+    if name == "webgpu" { return .Some(.WebGpu) }
+    .None
+}

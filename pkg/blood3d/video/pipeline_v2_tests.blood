@@ -1,0 +1,521 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// L12a · pipeline de vídeo v2: tests de contrato, assets, CLI, determinismo y
+// orquestación de backends. Todos los recursos temporales viven en TempDir;
+// sin reloj real, sin azar y sin globales mutables.
+// ---------------------------------------------------------------------------
+
+const V1_FILM: str = "{\"title\":\"v1\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[],\"seed\":99}"
+
+const V2_FILM: str = "{\"title\":\"v2\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[\"model.glb\"],\"seed\":99,\"quality\":\"preview\",\"backend\":\"cpu_pt\",\"post\":\"cinematic\",\"samples_spp\":8,\"environment\":\"studio\",\"audio\":{\"synth\":true,\"freq_hz\":220.0,\"gain\":0.2,\"bpm\":120.0},\"exr\":true,\"overlays\":[{\"kind\":\"text\",\"text\":\"TAKE 1\",\"x\":2.0,\"y\":2.0,\"scale\":1.5,\"color\":[1.0,1.0,1.0,1.0]}],\"audio_out\":\"mix.wav\"}"
+
+/// Deterministic temporary project directory under `/tmp/opencode/l12a`.
+fn test_dir(name: str) -> str
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "/tmp/opencode/l12a/${name}"
+    std.sys.Fs.make_dir_all(dir)?
+    dir
+}
+
+/// Writes `text` as `film.json` inside `dir`.
+fn put_film(dir: str, text: str) -> ()
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write(std.path.join(dir, "film.json"), std.bytes.of_str(text))?
+}
+
+/// Deterministic flat-clear scene callback for v2 harness tests.
+fn shoot_v2(t: f32, mut ctx: VideoFrameCtxV2) -> u8 {
+    let g = (t * 4.0f32 + 0.25f32)
+    ctx.fb.clear([g, 0.5f32, 0.25f32, 1.0f32], 1.0f32)
+    0u8
+}
+
+/// Minimal glTF 2.0 JSON asset with a single triangle for `asset_gltf`.
+const TRI_GLTF: str = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":42}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36,\"target\":34962},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6,\"target\":34963}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0.0,0.0,0.0],\"max\":[1.0,1.0,0.0]},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+
+/// Builds the GLB bytes (12-byte header + JSON chunk + BIN chunk) for `TRI_GLTF`.
+fn triangle_glb() -> Vec<u8> {
+    let json = std.bytes.of_str(TRI_GLTF)
+    let pad = (4u64 - json.len() % 4u64) % 4u64
+    let json_len = json.len() + pad
+    let bin = std.bytes.Bytes.with_capacity(42u64)
+    bin.push_u32_le(0u32)
+    bin.push_u32_le(0u32)
+    bin.push_u32_le(1u32)
+    bin.push_u32_le(0u32)
+    bin.push_u32_le(0u32)
+    bin.push_u32_le(1u32)
+    bin.push_u32_le(1u32)
+    bin.push_u32_le(0u32)
+    bin.push_u32_le(0u32)
+    bin.push_u16_le(0u16)
+    bin.push_u16_le(1u16)
+    bin.push_u16_le(2u16)
+    // 42 bytes of BIN chunk, padded to 44.
+    let bin_pad = (4u64 - bin.len() % 4u64) % 4u64
+    let total = 12u64 + 8u64 + json_len + 8u64 + bin.len() + bin_pad
+    let out = std.bytes.Bytes.with_capacity(total)
+    out.push_u32_le(0x46546C67u32)
+    out.push_u32_le(2u32)
+    out.push_u32_le(total.to_u32())
+    out.push_u32_le(json_len.to_u32())
+    out.push_u32_le(0x4E4F534Au32)
+    out.push_bytes(json.view_of())
+    let j = 0u64
+    while j < pad { out.push_byte(32u8); j += 1u64 }
+    out.push_u32_le((bin.len() + bin_pad).to_u32())
+    out.push_u32_le(0x004E4942u32)
+    out.push_bytes(bin.view_of())
+    let k = 0u64
+    while k < bin_pad { out.push_byte(0u8); k += 1u64 }
+    out.into_vec()
+}
+
+test "pipeline_v2: parse_args_v2 accepts v1 flags plus v2 output flags" {
+    let r: Result<VideoJobV2, JobError> = try parse_args_v2([
+        "--film", "tools/mcp/sample-film",
+        "--out", "f.png", "--raw", "f.rgba", "--stats", "f.json",
+        "--frame", "12", "--width", "160", "--height", "90", "--seed", "7",
+        "--exr-out", "f.exr", "--audio-out", "f.wav", "--manifest-out", "f.manifest.json",
+    ])
+    assert r.is_ok()
+    let a = match r {
+        .Ok(v) => v
+        .Err(_) => VideoJobV2.default()
+    }
+    assert a.base.out_path == "f.png"
+    assert a.base.frame_arg == .Some(12u64)
+    assert a.base.seed_override == .Some(7u64)
+    assert a.exr_out == .Some("f.exr")
+    assert a.audio_out == .Some("f.wav")
+    assert a.manifest_out == .Some("f.manifest.json")
+    assert try { parse_args_v2(["--out", "f.png", "--frame", "0", "--bogus", "x"])?; false }
+        catch { JobError.BadArg => true }
+    let ok_time: VideoJobV2 = (try parse_args_v2(["--out", "f.png", "--time-s", "0.5"]))?
+    assert ok_time.base.time_arg == .Some(0.5)
+    assert try { parse_args_v2(["--out", "f.png", "--time-s", "0.5", "--frame", "1"])?; false }
+        catch { JobError.BadArg => true }
+}
+
+test "pipeline_v2: decode_film_v2 applies backwards-compatible defaults" {
+    let v1 = decode_film_v2(V1_FILM)?
+    assert v1.quality == .Draft
+    assert v1.backend == .CpuRaster
+    assert v1.post == .Neutral
+    assert v1.samples_spp == 1u32
+    assert v1.environment == ""
+    assert v1.exr == false
+    assert v1.overlays.len() == 0u64
+    assert v1.audio is .None
+
+    let v2 = decode_film_v2(V2_FILM)?
+    assert v2.quality == .Preview
+    assert v2.backend == .CpuPathTracer
+    assert v2.post == .Cinematic
+    assert v2.samples_spp == 8u32
+    assert v2.environment == "studio"
+    assert v2.exr == true
+    assert v2.audio_out == "mix.wav"
+    assert v2.overlays.len() == 1u64
+    assert v2.overlays[0u64].text == "TAKE 1"
+    assert v2.overlays[0u64].scale == 1.5f32
+    match v2.audio {
+        .Synth { freq_hz, gain, bpm } => {
+            assert freq_hz == 220.0
+            assert gain == 0.2f32
+            assert bpm == 120.0
+        }
+        _ => assert false
+    }
+}
+
+test "pipeline_v2: safe_asset_path and asset_bytes reject undeclared and escaping paths" {
+    provide { std.sys.Host } {
+        let dir = test_dir("asset")?
+        let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+        put_film(dir, V1_FILM)?
+        std.sys.Fs.write(std.path.join(dir, "a.txt"), std.bytes.of_str("hello"))?
+
+        let asset_names = Vec.new<str>()
+        asset_names.push("a.txt")
+        asset_names.push("../escape.txt")
+        asset_names.push("/etc/passwd")
+        let declared = FilmSpec { assets: asset_names, ..film.clone() }
+        assert safe_asset_path(dir, "a.txt") == .Some("a.txt")
+        assert safe_asset_path(dir, "../escape.txt") is .None
+        assert safe_asset_path(dir, "/etc/passwd") is .None
+        assert safe_asset_path(dir, "sub/../a.txt") is .None
+        assert asset_bytes(dir, film, "a.txt") is .None
+        let bytes = asset_bytes(dir, declared, "a.txt") ?? Vec.new<u8>()
+        assert std.text.from_utf8_slice(bytes.view_of())? == "hello"
+        assert asset_bytes(dir, declared, "../escape.txt") is .None
+        assert asset_bytes(dir, declared, "/etc/passwd") is .None
+        let one_name = Vec.new<str>()
+        one_name.push("a.txt")
+        let hashes = asset_hashes(dir, FilmSpec { assets: one_name, ..film.clone() })
+            ?? Vec.new<AssetHash>()
+        assert hashes.len() == 1u64
+        assert hashes[0u64].name == "a.txt"
+        assert hashes[0u64].hash == hex_blake3(std.bytes.of_str("hello").view_of())
+    }
+}
+
+test "pipeline_v2: asset_gltf imports a declared GLB and hashes content" {
+    provide { std.sys.Host } {
+        let dir = test_dir("gltf")?
+        let glb = triangle_glb()
+        put_film(dir, V1_FILM)?
+        std.sys.Fs.write(std.path.join(dir, "model.glb"), glb)?
+        let film: FilmSpec = std.json.decode<FilmSpec>(V2_FILM)?
+        let imported = asset_gltf(dir, film, "model.glb",
+                                  blood3d.loaders.gltf.ImportedScene.new(blood3d.loaders.gltf.ImportOptions.default()))
+        let scene = match imported {
+            .Some(v) => v
+            .None => blood3d.loaders.gltf.ImportedScene.new(blood3d.loaders.gltf.ImportOptions.default())
+        }
+        assert scene.primitives.len() >= 1u64
+        assert scene.content_hash == blood3d.loaders.gltf.content_hash_of(
+            glb.view_of(), blood3d.loaders.gltf.ImportOptions.default())
+        assert asset_gltf(dir, film, "missing.glb",
+                          blood3d.loaders.gltf.ImportedScene.new(blood3d.loaders.gltf.ImportOptions.default())) is .None
+    }
+}
+
+test "pipeline_v2: environment_from_asset_or_preset resolves presets and declared assets" {
+    provide { std.sys.Host } {
+        let dir = test_dir("env")?
+        put_film(dir, V1_FILM)?
+        std.sys.Fs.write(std.path.join(dir, "sky.txt"), std.bytes.of_str("sunset"))?
+        let env_film = "{\"title\":\"v1\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[\"sky.txt\"],\"seed\":99}"
+        let film: FilmSpec = std.json.decode<FilmSpec>(env_film)?
+        let studio = environment_from_asset_or_preset(dir, film, "studio")
+            ?? blood3d.scene.env_from_preset(.Overcast)
+        assert studio.preset == .Studio
+        let night = environment_from_asset_or_preset(dir, film, "night_neon")
+            ?? blood3d.scene.env_from_preset(.Overcast)
+        assert night.preset == .NightNeon
+        let from_asset = environment_from_asset_or_preset(dir, film, "sky.txt")
+            ?? blood3d.scene.env_from_preset(.Overcast)
+        assert from_asset.preset == .Sunset
+        assert environment_from_asset_or_preset(dir, film, "unknown") is .None
+    }
+}
+
+test "pipeline_v2: post_preset_to_settings maps all four presets" {
+    let neutral = post_preset_to_settings(.Neutral, mut .off())
+    assert !neutral.bloom && !neutral.taa && neutral.vignette == 0.0f32
+    let cine = post_preset_to_settings(.Cinematic, mut .off())
+    assert cine.bloom && cine.dof && cine.taa && cine.validate()
+    let neon = post_preset_to_settings(.Neon, mut .off())
+    assert neon.bloom && neon.bloom_strength > cine.bloom_strength && neon.validate()
+    let night = post_preset_to_settings(.Night, mut .off())
+    assert night.grain > 0.0f32 && night.vignette > 0.0f32 && night.validate()
+    assert post_preset_from_name("cinematic") == .Some(.Cinematic)
+    assert post_preset_from_name("unknown") is .None
+    assert color_pipeline_for_post(.Neutral).tonemap == .Linear
+    assert color_pipeline_for_post(.Cinematic).tonemap == .Aces
+    assert color_pipeline_for_post(.Night).tonemap == .Agx
+}
+
+test "pipeline_v2: quality_to_options and backend_from_name map L0 contracts" {
+    let draft = quality_to_options(.Draft)
+    assert draft.quality == .Draft
+    assert draft.samples_spp == 1u32
+    assert draft.max_lights == 2u32
+    assert draft.validate()
+    let film_opt = quality_to_options(.Film)
+    assert film_opt.samples_spp == 64u32
+    assert film_opt.max_lights == 16u32
+    assert film_opt.validate()
+    assert backend_from_name("cpu_raster") == .Some(.CpuRaster)
+    assert backend_from_name("cpu-path-tracer") == .Some(.CpuPathTracer)
+    assert backend_from_name("cpu_pt") == .Some(.CpuPathTracer)
+    assert backend_from_name("webgl2") == .Some(.WebGl2)
+    assert backend_from_name("webgpu") == .Some(.WebGpu)
+    assert backend_from_name("cuda") is .None
+}
+
+test "pipeline_v2: minimal v2 project reproduces v1 PNG, raw and stats bytes" {
+    provide { std.sys.Host } {
+        let dir = test_dir("v1")?
+        put_film(dir, V1_FILM)?
+        let png = std.path.join(dir, "out.png")
+        let raw = std.path.join(dir, "out.rgba")
+        let stats = std.path.join(dir, "out.json")
+        let args = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", png.clone(),
+                                   "--raw", raw.clone(), "--stats", stats.clone(), "--frame", "2"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+        }
+        let rc = execute_v2(args, shoot_v2)
+        assert rc == ERR_OK
+
+        // Canonical v1 path: same FilmSpec, same framebuffer, same encoders.
+        let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+        let v1args: JobArgs = (try parse_args(["--out", png.clone(), "--frame", "2"]))?
+        let plan = resolve_frame(film, v1args)?
+        let ref_fb = blood3d.render.cpu.Framebuffer.new(plan.width, plan.height)?
+        let g = (plan.time_s.to_f32() * 4.0f32 + 0.25f32)
+        ref_fb.clear([g, 0.5f32, 0.25f32, 1.0f32], 1.0f32)
+        assert std.sys.Fs.read(png)? == png_bytes(ref_fb)?
+        let hash = hex_blake3(ref_fb.pixels())
+        assert stats_json(plan.frame_index, plan.time_s, plan.width, plan.height, hash, plan.seed)
+            == std.sys.Fs.read_text(stats)?
+        assert std.sys.Fs.read(raw)? == ref_fb.pixels().to_vec()
+        assert hash.len() == 64u64
+    }
+}
+
+test "pipeline_v2: overlays and title are deterministic and change the frame" {
+    provide { std.sys.Host } {
+        let dir = test_dir("ov")?
+        put_film(dir, V1_FILM)?
+        let base_png = std.path.join(dir, "base.png")
+        let over_png = std.path.join(dir, "over.png")
+        let a = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", base_png.clone(), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+        }
+        assert execute_v2(a, shoot_v2) == ERR_OK
+        let text_film = "{\"title\":\"ov\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[],\"seed\":99,\"overlays\":[{\"kind\":\"rect\",\"x\":8.0,\"y\":6.0,\"width\":8.0,\"height\":4.0,\"color\":[0.0,0.0,0.0,0.8]},{\"kind\":\"text\",\"text\":\"HI\",\"x\":2.0,\"y\":2.0,\"scale\":1.0,\"color\":[1.0,1.0,1.0,1.0]}]}"
+        put_film(dir, text_film)?
+        let b = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", over_png.clone(), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+        }
+        assert execute_v2(b, shoot_v2) == ERR_OK
+        let p1 = std.sys.Fs.read(over_png)?
+        let over2 = std.path.join(dir, "over2.png")
+        let c = VideoJobV2 {
+            base: (try parse_args(["--film", dir, "--out", over2.clone(), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .None
+            manifest_out: .None
+        }
+        assert execute_v2(c, shoot_v2) == ERR_OK
+        assert std.sys.Fs.read(base_png)? != p1
+        assert std.sys.Fs.read(over2)? == p1
+    }
+}
+
+test "pipeline_v2: audio WAV and manifest audio_sha256 are deterministic" {
+    provide { std.sys.Host } {
+        let dir = test_dir("wav")?
+        let film_text = "{\"title\":\"wav\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":1.0,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":1.0}],\"poster_time_s\":0.0,\"assets\":[],\"seed\":99,\"audio\":{\"synth\":true,\"freq_hz\":220.0,\"gain\":0.2,\"bpm\":120.0}}"
+        put_film(dir, film_text)?
+        let wav = std.path.join(dir, "mix.wav")
+        let man = std.path.join(dir, "manifest.json")
+        let a = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", std.path.join(dir, "a.png"), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .Some(wav.clone())
+            manifest_out: .Some(man.clone())
+        }
+        assert execute_v2(a, shoot_v2) == ERR_OK
+        let wav_bytes = std.sys.Fs.read(wav)?
+        assert wav_bytes.len() > WAV_HEADER_BYTES
+        assert wav_bytes[0u64] == 82u8 && wav_bytes[1u64] == 73u8 && wav_bytes[2u64] == 70u8 && wav_bytes[3u64] == 70u8
+        assert wav_bytes[8u64] == 87u8 && wav_bytes[9u64] == 65u8 && wav_bytes[10u64] == 86u8 && wav_bytes[11u64] == 69u8
+        let manifest = std.sys.Fs.read_text(man)?
+        assert manifest.contains("\"audio_sha256\":\"")
+        assert manifest.contains(sha256_hex(wav_bytes.view_of()))
+
+        let wav2 = std.path.join(dir, "mix2.wav")
+        let b = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", std.path.join(dir, "b.png"), "--frame", "0"]))?
+            exr_out: .None
+            audio_out: .Some(wav2.clone())
+            manifest_out: .None
+        }
+        assert execute_v2(b, shoot_v2) == ERR_OK
+        assert std.sys.Fs.read(wav2)? == wav_bytes
+    }
+}
+
+test "pipeline_v2: EXR 16F output is deterministic and pinned in manifest" {
+    provide { std.sys.Host } {
+        let dir = test_dir("exr")?
+        put_film(dir, V1_FILM)?
+        let exr = std.path.join(dir, "frame.exr")
+        let man = std.path.join(dir, "manifest.json")
+        let a = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", std.path.join(dir, "a.png"), "--frame", "0"]))?
+            exr_out: .Some(exr.clone())
+            audio_out: .None
+            manifest_out: .Some(man.clone())
+        }
+        assert execute_v2(a, shoot_v2) == ERR_OK
+        let bytes = std.sys.Fs.read(exr)?
+        assert bytes.len() > 100u64
+        assert bytes[0u64] == 0x76u8 && bytes[1u64] == 0x2Fu8 && bytes[2u64] == 0x31u8 && bytes[3u64] == 0x01u8
+        let manifest = std.sys.Fs.read_text(man)?
+        assert manifest.contains("\"exr_sha256\":\"")
+        assert manifest.contains(sha256_hex(bytes.view_of()))
+        let exr2 = std.path.join(dir, "frame2.exr")
+        let b = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out", std.path.join(dir, "b.png"), "--frame", "0"]))?
+            exr_out: .Some(exr2.clone())
+            audio_out: .None
+            manifest_out: .None
+        }
+        assert execute_v2(b, shoot_v2) == ERR_OK
+        assert std.sys.Fs.read(exr2)? == bytes
+    }
+}
+
+test "pipeline_v2: manifest_v2_json has fixed keys, no timestamps and sha256 vectors pass" {
+    assert sha256_hex([]) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert sha256_hex(std.bytes.of_str("abc").view_of())
+        == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+    let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+    let args = VideoJobV2 { base: (try parse_args(["--out", "x.png", "--frame", "0"]))?,
+                            exr_out: .None, audio_out: .None, manifest_out: .None }
+    let plan = resolve_plan_v2(film, decode_film_v2(V1_FILM)?, args)?
+    let m1 = manifest_v2_json(plan, "aa", "bb", "cc")
+    let m2 = manifest_v2_json(plan, "aa", "bb", "cc")
+    assert m1 == m2
+    assert m1 == "{\"quality\":\"draft\",\"backend\":\"cpu-raster\",\"post\":\"neutral\",\"samples_spp\":1,\"asset_hashes\":[],\"audio_sha256\":\"bb\",\"exr_sha256\":\"cc\",\"pixel_blake3\":\"aa\",\"recipe_inputs\":[\"film.json\",\"quality:draft\",\"backend:cpu-raster\",\"post:neutral\",\"samples_spp:1\",\"seed:99\",\"frame:0\",\"size:16x12\"]}"
+    assert !m1.contains("time") || m1.contains("recipe_inputs")
+    assert !m1.contains("2026")
+}
+
+test "pipeline_v2: hosted backend without session returns typed error, never pixels" {
+    let req = HostedFrameRequest {
+        backend: .WebGpu
+        session_id: 0u64
+        frame_index: 0u64
+        width: 16u32
+        height: 12u32
+        seed: 99u64
+    }
+    let r = render_frame_hosted(.None, req)
+    assert r is .Err(.HostBackendUnavailable)
+    let session = HostedBackendSession { backend: .WebGpu, session_id: 7u64 }
+    let req_live = HostedFrameRequest { session_id: 7u64, ..req }
+    let ok = render_frame_hosted(.Some(session), req_live)
+    let ticket = match ok {
+        .Ok(v) => v
+        .Err(_) => HostedFrameTicket { backend: .CpuRaster, session_id: 0u64,
+                                       frame_index: 0u64, host_must_render: false }
+    }
+    assert ticket.backend == .WebGpu && ticket.host_must_render
+    assert backend_frame_dispatch(.WebGpu, .None) is .Err(.HostBackendUnavailable)
+    assert backend_frame_dispatch(.CpuRaster, .None) is .Ok(.CpuRaster)
+}
+
+test "pipeline_v2: CPU PT and CPU raster produce finite, deterministic RGBA8" {
+    let scene = blood3d.render.pt.PtScene.new()
+    let cam = blood3d.render.pt.PtCamera.with_dimensions(
+        blood3d.render.pt.PtCamera.look_at(
+            [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+            0.8f32, 1.0f32, 0.0f32, 2.0f32, 0.0f32,
+        ), 8u32, 8u32,
+    )
+    let lights = blood3d.render.LightingV2.new()
+    let env = blood3d.render.pt.PtEnv.none()
+    let params = blood3d.render.pt.PtFrameParams {
+        spp: 2u32, workers: 2u32, denoise: false, max_bounces: 2u32, seed: 99u64,
+    }
+    let a = render_frame_cpu_pt(scene, cam, lights, env, params, .neutral())
+    let b = render_frame_cpu_pt(scene, cam, lights, env, params, .neutral())
+    assert a.rgba8 == b.rgba8
+    assert a.exr == b.exr
+    assert a.rgba8.len() == 8u64 * 8u64 * 4u64
+    let i = 0u64
+    while i < a.rgba8.len() {
+        assert std.f32.is_finite(a.rgba8[i].to_f32())
+        i += 1u64
+    }
+
+    // L6 raster on an empty built-in scene: all pixels finite and deterministic.
+    let fb1 = blood3d.render.cpu.Framebuffer.new(8u32, 8u32)?
+    let fb2 = blood3d.render.cpu.Framebuffer.new(8u32, 8u32)?
+    let opts = quality_to_options(.Draft)
+    let s1 = render_frame_cpu_raster(
+        mut fb1, blood3d.render.RenderList.new(0u64),
+        blood3d.scene.Scene.new(0u32),
+        blood3d.geometry.GeometryStore.new(), blood3d.material.MaterialStore.new(),
+        blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64)),
+        blood3d.render.cpu.SceneCamera.perspective(0.8f32, 1.0f32, 0.1f32, 100.0f32,
+                                                   [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        blood3d.render.LightingV2.new(), opts, .None,
+        blood3d.render.cpu.ShadowMap.new(4u32, 4u32, blood3d.render.cpu.SHADOW_IDENTITY_MAT4),
+    )
+    assert s1.is_ok()
+    let s2 = render_frame_cpu_raster(
+        mut fb2, blood3d.render.RenderList.new(0u64),
+        blood3d.scene.Scene.new(0u32),
+        blood3d.geometry.GeometryStore.new(), blood3d.material.MaterialStore.new(),
+        blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64)),
+        blood3d.render.cpu.SceneCamera.perspective(0.8f32, 1.0f32, 0.1f32, 100.0f32,
+                                                   [0.0f32, 0.0f32, 2.0f32], [0.0f32, 0.0f32, 0.0f32]),
+        blood3d.render.LightingV2.new(), opts, .None,
+        blood3d.render.cpu.ShadowMap.new(4u32, 4u32, blood3d.render.cpu.SHADOW_IDENTITY_MAT4),
+    )
+    assert s2.is_ok()
+    assert fb1.pixels() == fb2.pixels()
+    assert fb1.pixels().len() == a.rgba8.len()
+}
+
+test "pipeline_v2: render_video_v2 validates dimensions, hashes and applies ParallelPlan" {
+    let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+    let args = VideoJobV2 { base: (try parse_args(["--out", "x.png", "--frame", "0"]))?,
+                            exr_out: .None, audio_out: .None, manifest_out: .None }
+    let plan = VideoPlanV2 {
+        base: FramePlan { frame_index: 0u64, time_s: 0.0, width: 8u32, height: 8u32, seed: 1u64 }
+        frame_start: 0u64
+        frame_count: 4u64
+        workers: 2u32
+        chunk: 1u64
+        ..resolve_plan_v2(film, decode_film_v2(V1_FILM)?, args)?
+    }
+    let digests: Vec<FrameDigest> = Vec.new<FrameDigest>()
+    let i = 0u64
+    while i < 4u64 {
+        digests.push(FrameDigest {
+            frame_index: i
+            width: 8u32
+            height: 8u32
+            rgba8_blake3: std.hash.blake3(std.bytes.of_str("$i").view_of()),
+        })
+        i += 1u64
+    }
+    let out = render_video_v2(digests.view_of(), plan, move Vec.new<FrameDigest>())?
+    assert out.len() == 4u64
+    assert out[0u64].frame_index == 0u64 && out[3u64].frame_index == 3u64
+    assert out[1u64].rgba8_blake3 == digests[1u64].rgba8_blake3
+
+    let bad = digests.clone()
+    bad[2u64].width = 9u32
+    assert render_video_v2(bad.view_of(), plan, move Vec.new<FrameDigest>()) is .Err(.DimensionMismatch)
+    let zero = digests.clone()
+    zero[1u64].rgba8_blake3 = [0u8; 32]
+    assert render_video_v2(zero.view_of(), plan, move Vec.new<FrameDigest>()) is .Err(.FrameHashMismatch)
+    assert render_video_v2(digests.view_of(), VideoPlanV2 { frame_count: 5u64, ..plan.clone() },
+                           move Vec.new<FrameDigest>()) is .Err(.FrameCountMismatch)
+    assert render_video_v2(digests.view_of(), VideoPlanV2 { chunk: 0u64, ..plan },
+                           move Vec.new<FrameDigest>()) is .Err(.InvalidParallelPlan)
+}
+
+test "v2: overlays honour start_s and end_s windows" {
+    let o = OverlaySpec {
+        kind: "text", text: "HOLA", x: 10.0f32, y: 10.0f32,
+        width: 16.0f32, height: 16.0f32, scale: 1.0f32,
+        start_s: 2.0f32, end_s: 4.0f32,
+        rgba: [1.0f32; 4], to_rgba: [0.0f32; 4],
+    }
+    assert !overlay_active(o, 0.0f64)
+    assert !overlay_active(o, 1.999f64)
+    assert overlay_active(o, 2.0f64)
+    assert overlay_active(o, 3.5f64)
+    assert !overlay_active(o, 4.0f64)
+}

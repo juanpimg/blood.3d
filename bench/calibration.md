@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1330 tests) | **6.01 s** en caliente (214/1330 ejecutados, 1116 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1354 tests) | **6.38 s** en caliente (222/1354 ejecutados, 1132 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -293,6 +293,8 @@ Lote 1 de optimización; techos y estados de los 42 presupuestos de entonces sin
 | Presupuestos `B-*` | 42 | 45 (31+11+3 provisionales) | `B-ALLOC-LIST`, `B-ALLOC-DECODE`, `B-GLUE-LOADER` |
 | Tests y pub items (Tren 0+1) | 998 / 2181 | 1270 / 2802 | L0–L5 + L9–L11 + L13a |
 | Tests y pub items (Tren 2) | 1270 / 2802 | 1330 / 3082 | L6 raster CPU, L7 path tracer, L8a/b GPU |
+| Tests y pub items (Tren 3) | 1330 / 3082 | 1354 / 3151 | L12a/b/c MCP v2, corpus, showcase |
+| Presupuestos `B-*` | 45 | 51 (31+11+9 provisionales) | `B-RENDER-CPU-*`, `B-PT-SPP`, `B-MATERIAL-CHART`, `B-SHADOW-V2`, `B-POST-V2` |
 
 Bit-exactitud: goldens PNG en `--dev`, `--release` y `--release --guard`, `canonical`,
 BLAKE3 de builders `Geometry` y oráculos bit a bit de `compute_normals`, `shade_surface`,
@@ -469,3 +471,79 @@ El paquete `blood3d.render.cpu` pasa de 64 KiB a ~71 KiB en `docs/llms-full/`
 al integrar G-buffer, PBR v2, CSM/PCSS/VSM, IBL y tiling; se eleva el techo de
 contexto de ese único fichero a 80 KiB (generador) / 81920 B (`check-context.sh`)
 con esta acta. Todos los demas ficheros generados mantienen 64 KiB.
+
+## Acta · L12c · Tren 2: corpus, QA perceptual y seis presupuestos nuevos (2026-12-25)
+
+Máquina `linux-x64`, Blood 0.0.19 pinneada, gobernador `powersave`, sin GPU
+dedicada. Todas las cifras son de esta sesión con `blood bench --samples 20
+--format=json` (warmup/protocolo de `docs/performance.md`) y se reproducen con
+los comandos indicados. **Seis filas nuevas `.Provisional`** (publicadas, no
+bloquean CI): **45 → 51 presupuestos** (31 congelados, 11 calibrados,
+9 provisionales). Ningún techo ni estado existente cambia; `check_hierarchy`
+valida las cuatro relaciones `subset_of` nuevas:
+`B-RENDER-CPU-640 ⊂ B-RENDER-CPU-1080`,
+`B-SHADOW-V2 ⊂ B-RENDER-CPU-640` y `B-POST-V2 ⊂ B-RENDER-CPU-640`.
+
+| ID | Estado | Medición | Comando exacto | Techo / suelo |
+|---|---|---|---|---|
+| `B-RENDER-CPU-640` | `.Provisional` | p50 **53,040 ms**, p95 **53,376 ms** (`bench_showcase_render_scene_v2`, 640×360, PBR 6 mapas, 2 luces, IBL y sombra; 0 allocs/copies) | `blood bench -k showcase --samples 20` | ≤ 500 ms/frame (objetivo L6: preview ≤ 0,5 s) |
+| `B-RENDER-CPU-1080` | `.Provisional` | p50 **220,937 ms**, p95 **223,041 ms** (`bench_scene_v2_1080p`; referencia del plan 225,63 ms; el escenario de escaparate completo `bench_showcase_render_scene_v2_1080p` mide 481,581 / 483,135 ms) | `blood bench -k scene_v2 --samples 20` | ≤ 2000 ms/frame (L6: ≤ 2 s/frame) |
+| `B-PT-SPP` | `.Provisional` | p50 **5,083 ms**, p95 **5,254 ms** para Cornell 64×64 × 1 spp = **749,6–805,8 kspp/s (0,75–0,81 Mspp/s)** en tres corridas (`bench_showcase_pt_render_frame`; referencia L7 0,79 Mspp/s) | `blood bench -k pt_render_frame --samples 20` | ≥ 700 kspp/s (**suelo**, gated con `>=` en `tools/check-budgets.sh`; absorbe el ruido de runner compartido) |
+| `B-MATERIAL-CHART` | `.Provisional` | `bench_showcase_material_chart` p50 **1,784 ms**, p95 **1,788 ms**; ruido controlado ±1 en la carta de 12 muestras: ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB (`perceptual_tests`, 5/5) | `blood test pkg/blood3d/testing -k perceptual` | ≤ 2000 ΔE permille (ΔE 2,0) + SSIM > 0,970 |
+| `B-SHADOW-V2` | `.Provisional` | p50 **0,253 ms**, p95 **0,256 ms** (`bench_showcase_shadow_v2`, PCSS 64×64, 0 allocs/copies) | `blood bench -k shadow_v2 --samples 20` | ≤ 100 ms/frame |
+| `B-POST-V2` | `.Provisional` | p50 **12,206 ms**, p95 **12,258 ms** (`bench_showcase_post_v2`, pila `cinematic` 320×180, 0 allocs/copies) | `blood bench -k post_v2 --samples 20` | ≤ 200 ms/frame |
+
+Corpus de benchmarks (`bench/benchmarks_showcase.blood`): además de los seis
+benches anteriores, incluye `bench_showcase_import_grid` (GLB de 10 824 B,
+200 triángulos, PBR; p50 0,016 ms, 82 allocs, 7 copies) y
+`bench_showcase_import_skinned` (`skinned.glb` de 3 188 B, skin + clips; p50
+0,012 ms, 125 allocs, 15 copies). Ambos GLB viajan como literales hexadecimales
+en el bench para que `blood bench` los descubra sin `std.sys.Fs` y el test
+`showcase corpus: embedded grid and skinned GLB fixtures import through L5`
+verifica que L5 los importa sin errores.
+
+### Métricas perceptuales y goldens congelados (`pkg/blood3d/testing/perceptual_tests.blood`)
+
+`psnr` (MSE RGB, ∞ si idénticas), `ssim` (ventanas 8×8 no solapadas, bordes
+recortados, C1=650,25 / C2=5852,25), `delta_e_cie76` (sRGB→XYZ D65→Lab) y
+`perceptual_compare` (ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB) pasan 5/5 tests en
+`--dev`, `--release` y `--release --guard`: identidad (∞ / 1 / 0), Lab de
+negro/blanco/rojo/verde (ΔE rojo-verde 170,565), ruido LCG ±1 aceptado y
+ruido ±48 rechazado, ventanas no múltiplos de 8.
+
+Los seis hashes BLAKE3 congelados del plan se verifican en ambos sentidos:
+`perceptual_tests.blood` los declara como constantes y `tools/check-budgets.sh`
+comprueba cada uno contra el test que lo originó:
+
+| Fixture | BLAKE3 | Origen |
+|---|---|---|
+| Carta de materiales L2 (384×96) | `b768bbe39cc2b2c70f32202ece3f9136c72ac220dae7deb54715105708817d31` | `pkg/blood3d/render/cpu/pbr_tests.blood` |
+| Carta procedural L10 | `5c671c084a758bb5fdf5a15b3919f2cb799dfd31912c9275527daaba8b1c2e3a` | `pkg/blood3d/loaders/textures/procedural_tests.blood` |
+| Cornell box L7 (RGBA16F) | `d629e8d9a2ef360c7fefba7b21ba2fcc454b0daf282cee60ad259ddb3b055cf8` | `pkg/blood3d/render/pt/denoise_tests.blood` |
+| Escena PBR L6 | `5a562a7528593faf0aa3e1f749f322f5259f765e0e67a7cbd81fea9eac364d7c` | `pkg/blood3d/render/cpu/scene_render_v2_tests.blood` |
+| Título L11 | `ca5f5d0ea5bf15f62e2152f828194f047664c5aac1d18f3bce6531c13ce9b64b` | `pkg/blood3d/video/compose_tests.blood` |
+| WAV sintetizado L11 | `3a02849fc7b13204e462f1a63a2548c0a69bd3039bb7e0c092a3f2cecc78c62f` | `pkg/blood3d/video/audio_tests.blood` |
+
+### Cobertura de las seis filas nuevas en `tools/check-budgets.sh`
+
+`B-RENDER-CPU-640`, `B-RENDER-CPU-1080`, `B-SHADOW-V2` y `B-POST-V2` se leen del
+JSON de `blood bench --samples 20`; `B-PT-SPP` se calcula como
+`64*64*1e6 / median_ns` sobre `bench_showcase_pt_render_frame` y se comprueba
+como suelo `>=`; `B-MATERIAL-CHART` ejecuta la suite perceptual y la cruz de
+los seis hashes. Las cuatro filas `.Provisional` se publican y no bloquean CI
+hasta su calibración con acta y PR; `tools/ci.sh native` ejecuta además
+`blood test pkg/blood3d/testing -k perceptual`.
+
+### Corto de escaparate (`films/showcase`)
+
+«El taller del faro», 1080×1920, 8 s a 24 fps (192 frames), `quality: final`,
+`backend: cpu_raster`, `post: cinematic`, `blood3d.video.run_v2`. Assets
+procedurales deterministas (SHA-256 en `films/showcase/AGENTS.md`):
+`fresnel_lantern.glb` (211 052 B, `b781e183…`), `keeper.glb` (46 112 B,
+`c80af568…`) y `workshop_theme.wav` (705 644 B, `ee3a7264…`). QA visual
+revisada con la herramienta de imagen en `/tmp/opencode/showcase-qa/`:
+`storyboard.png` (9 frames a 270×480) y frames a resolución completa
+`final_000.png`, `final_024.png`, `final_096.png`, `final_168.png`,
+`final_191.png`. Cuatro iteraciones de luz/material/sombra hasta eliminar el
+sobreexponado, el suelo negro, las bandas especulares del suelo y encuadrar al
+guardián y el título; `pixel_blake3` del frame 24 en `final_024.json`.

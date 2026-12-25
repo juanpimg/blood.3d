@@ -1,0 +1,47 @@
+{
+  "title": "El taller del faro · luz, materia y tiempo",
+  "width": 1080,
+  "height": 1920,
+  "fps": 24,
+  "duration_s": 8.0,
+  "shots": [
+    { "id": "umbral", "start_s": 0.0, "end_s": 2.6 },
+    { "id": "mecanismo", "start_s": 2.6, "end_s": 5.4 },
+    { "id": "farol", "start_s": 5.4, "end_s": 8.0 }
+  ],
+  "poster_time_s": 4.1,
+  "assets": [
+    "assets/fresnel_lantern.glb",
+    "assets/keeper.glb",
+    "assets/workshop_theme.wav"
+  ],
+  "seed": 20261225,
+  "quality": "final",
+  "backend": "cpu_raster",
+  "post": "cinematic",
+  "samples_spp": 1,
+  "environment": "studio",
+  "overlays": [
+    {
+      "kind": "text",
+      "text": "EL TALLER DEL FARO",
+      "start_s": 5.8,
+      "end_s": 8.0,
+      "x": 150,
+      "y": 1630,
+      "scale": 4.2,
+      "color": [1.0, 0.92, 0.76, 1.0]
+    },
+    {
+      "kind": "text",
+      "text": "blood.3d - luz, materia y tiempo",
+      "start_s": 6.2,
+      "end_s": 8.0,
+      "x": 290,
+      "y": 1730,
+      "scale": 1.8,
+      "color": [0.85, 0.88, 0.95, 1.0]
+    }
+  ],
+  "audio": "assets/workshop_theme.wav"
+}

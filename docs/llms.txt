@@ -50,8 +50,10 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `blood3d.shader` | núcleo | nativo + wasm | — | shader | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) | [AGENTS.md](../pkg/blood3d/shader/AGENTS.md) |
 | `blood3d.spikes` | test-only | nativo + wasm | `blood3d.spikes.wasm_probe.main` | — | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) | [AGENTS.md](../pkg/blood3d/spikes/AGENTS.md) |
 | `blood3d.testing` | test-only | nativo + wasm | — | gpu, image, blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) | [AGENTS.md](../pkg/blood3d/testing/AGENTS.md) |
-| `blood3d.video` | núcleo | nativo + wasm | — | image, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, math | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) | [AGENTS.md](../pkg/blood3d/video/AGENTS.md) |
+| `blood3d.video` | núcleo | nativo + wasm | — | image, blood3d.core, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.render.pt, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.loaders.gltf, math | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) | [AGENTS.md](../pkg/blood3d/video/AGENTS.md) |
+| `blood3d_character` | — | — | `film.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.animation, blood3d.scene, blood3d.core, math | [llms-full/blood3d_character.md](llms-full/blood3d_character.md) | [AGENTS.md](../tools/mcp/templates/character/AGENTS.md) |
 | `blood3d_film` | — | — | `film.main` | blood3d.video, blood3d.core, math | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) | [AGENTS.md](../tools/mcp/templates/minimal/AGENTS.md) |
+| `blood3d_pbr_showcase` | — | — | `film.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.material, blood3d.core, math | [llms-full/blood3d_pbr_showcase.md](llms-full/blood3d_pbr_showcase.md) | [AGENTS.md](../tools/mcp/templates/pbr-showcase/AGENTS.md) |
 | `core_probe` | app | wasm32 | `core_probe.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math | [llms-full/core_probe.md](llms-full/core_probe.md) | [AGENTS.md](../examples/core-probe/AGENTS.md) |
 | `data_smoke` | app | nativo | `data_smoke.main` | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, math | [llms-full/data_smoke.md](llms-full/data_smoke.md) | [AGENTS.md](../examples/data-smoke/AGENTS.md) |
 | `film_sample` | app | nativo + wasm | `film_sample.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/film_sample.md](llms-full/film_sample.md) | [AGENTS.md](../tools/mcp/sample-film/AGENTS.md) |
@@ -61,6 +63,7 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `native_viewer` | app | nativo | `native_viewer.main` | blood3d.host.native, blood3d.testing, blood3d.render.cpu | [llms-full/native_viewer.md](llms-full/native_viewer.md) | [AGENTS.md](../examples/native-viewer/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
 | `secret_tunnel` | app | nativo + wasm | `secret_tunnel.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, math | [llms-full/secret_tunnel.md](llms-full/secret_tunnel.md) | [AGENTS.md](../films/secret-tunnel/AGENTS.md) |
+| `showcase` | app | nativo + wasm | `showcase.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.animation, math | [llms-full/showcase.md](llms-full/showcase.md) | [AGENTS.md](../films/showcase/AGENTS.md) |
 | `wasm_smoke` | app | wasm32 | `wasm_smoke.main` | blood3d.core | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) | [AGENTS.md](../examples/wasm-smoke/AGENTS.md) |
 | `web_gltf` | app | wasm32 | `web_gltf.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.loaders.gltf, blood3d.core, math | [llms-full/web_gltf.md](llms-full/web_gltf.md) | [AGENTS.md](../examples/web-gltf/AGENTS.md) |
 | `web_instanced` | app | wasm32 | `web_instanced.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_instanced.md](llms-full/web_instanced.md) | [AGENTS.md](../examples/web-instanced/AGENTS.md) |
@@ -222,7 +225,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `bindings.draco` | 3 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
 | `blood3d.animation` | 139 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
 | `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
-| `blood3d.bench` | 30 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
+| `blood3d.bench` | 38 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
 | `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
 | `blood3d.core` | 125 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
 | `blood3d.debug` | 50 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
@@ -251,8 +254,10 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
 | `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
 | `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
-| `blood3d.video` | 157 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d.video` | 217 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
+| `blood3d_character` | 0 | [llms-full/blood3d_character.md](llms-full/blood3d_character.md) |
 | `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
+| `blood3d_pbr_showcase` | 0 | [llms-full/blood3d_pbr_showcase.md](llms-full/blood3d_pbr_showcase.md) |
 | `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
 | `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
 | `film_sample` | 1 | [llms-full/film_sample.md](llms-full/film_sample.md) |
@@ -262,6 +267,7 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `native_viewer` | 1 | [llms-full/native_viewer.md](llms-full/native_viewer.md) |
 | `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
 | `secret_tunnel` | 1 | [llms-full/secret_tunnel.md](llms-full/secret_tunnel.md) |
+| `showcase` | 1 | [llms-full/showcase.md](llms-full/showcase.md) |
 | `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
 | `web_gltf` | 3 | [llms-full/web_gltf.md](llms-full/web_gltf.md) |
 | `web_instanced` | 2 | [llms-full/web_instanced.md](llms-full/web_instanced.md) |
@@ -271,4 +277,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 3082 items `pub` documentados en 53 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 3151 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

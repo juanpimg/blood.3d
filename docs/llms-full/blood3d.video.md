@@ -10,12 +10,124 @@
 | Target | nativo + wasm |
 | Runtime | render.cpu, render, scene, image (std.sys acotado) |
 | Entry | — |
-| Deps | image, blood3d.render, blood3d.render.cpu, blood3d.scene, blood3d.geometry, blood3d.material, math |
+| Deps | image, blood3d.core, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.render.pt, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.loaders.gltf, math |
 | Test deps | verify |
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 157 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 217 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/video/assets.blood`
+
+### `pub struct AssetHash`
+
+Nombre y BLAKE3 hexadecimal de un asset declarado (para el manifiesto v2).
+
+**Miembros:**
+
+- `hash`: BLAKE3 en minúsculas del contenido del asset.
+- `name`: Nombre relativo declarado en `film.json`.
+
+### `pub struct AssetTable`
+
+Assets declarados precargados por el harness para el callback de escena.
+
+**Miembros:**
+
+- `data`: Contenido de cada asset, en el mismo orden que `names`.
+- `hashes`: BLAKE3 hexadecimal de cada asset, en el mismo orden que `names`.
+- `names`: Nombres en orden de declaración.
+
+### `pub fn AssetTable.empty() -> AssetTable`
+
+Tabla vacía, usada cuando `film.assets` no declara ningún asset.
+
+### `pub fn AssetTable.get(t: AssetTable, name: str) -> Option<[u8]>`
+
+Bytes de un asset declarado, sin exponer `std.sys` al código de escena.
+
+### `pub fn AssetTable.hash(t: AssetTable, name: str) -> Option<str>`
+
+BLAKE3 hexadecimal de un asset declarado ya cargado en `t`.
+
+### `pub fn AssetTable.hashes(t: AssetTable) -> Vec<AssetHash>`
+
+Registro ordenado de nombres y hashes de todos los assets de `t`.
+
+### `pub fn AssetTable.load(project_dir: str, film: FilmSpec) -> Option<AssetTable> needs { std.sys.Fs }`
+
+Carga todos los assets declarados en `film` bajo `project_dir`.
+
+Devuelve `.None` si cualquier declaración escapa del proyecto, no está
+permitida o excede `MAX_ASSET_BYTES`.
+
+### `pub const MAX_ASSET_BYTES: u64`
+
+Tamaño máximo de un único asset declarado, en bytes (64 MiB).
+
+### `pub fn asset_bytes(project_dir: str, film: FilmSpec, name: str) -> Option<Vec<u8>> needs { std.sys.Fs }`
+
+Lee un asset declarado en `film.json` bajo `project_dir` con validación de
+ruta y hash. Devuelve `.None` ante cualquier fallo.
+
+### `pub fn asset_bytes_hashed(project_dir: str, film: FilmSpec, name: str) -> Option<(Vec<u8>, str)> needs { std.sys.Fs }`
+
+Lee un asset declarado `name` y devuelve sus bytes junto al BLAKE3 hexadecimal.
+Devuelve `.None` si no está declarado, escapa del proyecto o no se puede leer.
+
+### `pub fn asset_gltf( project_dir: str, film: FilmSpec, name: str, move out: blood3d.loaders.gltf.ImportedScene, ) -> Option<blood3d.loaders.gltf.ImportedScene> needs { std.sys.Fs }`
+
+Importa un glTF/GLB declarado mediante `blood3d.loaders.gltf.import_gltf` (L5).
+
+El llamador aporta el `ImportedScene` de scratch por `move`; el resultado
+conserva `content_hash` sobre los bytes importados.
+
+### `pub fn asset_hashes(project_dir: str, film: FilmSpec) -> Option<Vec<AssetHash>> needs { std.sys.Fs }`
+
+Devuelve los pares `(nombre, hash)` de todos los assets declarados, en orden.
+
+### `pub fn backend_from_name(name: str) -> Option<blood3d.render.BackendId>`
+
+Backend de L0 a partir de `film.json` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).
+Acepta también los nombres canónicos con guion de `BackendId.name`.
+
+### `pub fn color_pipeline_for_post(p: PostPreset) -> blood3d.render.ColorPipeline`
+
+Pipeline de color de L1 asociado a `p` (tonemap y exposición deterministas).
+
+### `pub fn environment_from_asset_or_preset( project_dir: str, film: FilmSpec, name: str, ) -> Option<blood3d.scene.EnvironmentMap> needs { std.sys.Fs }`
+
+Resuelve un nombre de preset L3 o un asset declarado en un `EnvironmentMap`.
+
+Un asset puede contener en UTF-8 el nombre de un preset; si no, su BLAKE3
+selecciona uno de los `ENV_PRESET_COUNT` presets de forma determinista.
+
+### `pub fn environment_preset_from_name(name: str) -> Option<blood3d.scene.EnvironmentPreset>`
+
+Preset procedural de L3 correspondiente a `name`, o `.None`.
+
+### `pub fn post_preset_from_name(name: str) -> Option<PostPreset>`
+
+Preset de post-proceso de `film.json` a su nombre estable (`contracts.blood`).
+
+### `pub fn post_preset_to_settings(p: PostPreset, mut settings: blood3d.render.PostSettings) -> blood3d.render.PostSettings`
+
+Mapea un `PostPreset` sobre `PostSettings` de L1, partiendo de `settings`.
+
+### `pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset>`
+
+Preset de calidad de L0 a partir de su nombre en `film.json`.
+
+### `pub fn quality_to_options(q: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2`
+
+Opciones de render V2 de L0 para `q` (escalera de luces, spp y color).
+
+### `pub fn safe_asset_path(project_dir: str, name: str) -> Option<str>`
+
+Valida que `name` sea una ruta relativa, declarada y contenida en `project_dir`.
+
+Rechaza rutas absolutas, `..`, `.`, barras invertidas y NUL, y comprueba la
+ruta normalizada resultante para impedir cualquier escape del proyecto.
 
 ## `pkg/blood3d/video/audio.blood`
 
@@ -703,6 +815,316 @@ calls `frame(time_s, ctx)` and writes the PNG, optional raw RGBA8 and
 optional deterministic stats JSON. Returns `0` on success and a stable
 `ERR_*` code on harness failure; a nonzero code from `frame` is returned
 unchanged. Nothing nondeterministic is printed.
+
+## `pkg/blood3d/video/pipeline_v2.blood`
+
+### `pub enum AudioSpec`
+
+Fuente de audio declarada en `film.json` v2.
+
+**Miembros:**
+
+- `Asset`: Asset WAV PCM16 declarado en `film.assets`.
+- `None`: Sin audio.
+- `Synth`: Síntesis determinista a partir de una frecuencia, ganancia y BPM.
+
+### `pub const ERR_ASSET: u8`
+
+Error de E/S o backend del arnés v2, además de los `ERR_*` de v1.
+
+### `pub const ERR_BACKEND: u8`
+
+Error de backend ausente en el binario nativo.
+
+### `pub struct FilmSpecV2`
+
+Claves opcionales de `film.json` v2 con defaults backwards-compatible.
+
+**Miembros:**
+
+- `audio`: Audio declarado: asset o síntesis (default `.None`).
+- `audio_out`: Ruta relativa de salida de audio declarada en el film (default vacío).
+- `backend`: Backend de render (default `CpuRaster`).
+- `environment`: Nombre de preset de entorno o asset declarado (default vacío).
+- `exr`: Solicita salida EXR 16F (default `false`).
+- `overlays`: Capas de composición y títulos (default vacío).
+- `post`: Preset de post-proceso (default `Neutral`).
+- `quality`: Preset de calidad (default `Draft`).
+- `samples_spp`: Muestras por píxel, en `1..=1024` (default según `quality`).
+
+### `pub fn FilmSpecV2.default() -> FilmSpecV2`
+
+Defaults v1: Draft, CPU raster, Neutral, 1 spp, sin assets ni overlays.
+
+### `pub struct ManifestV2`
+
+Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
+
+**Miembros:**
+
+- `asset_hashes`: Assets declarados y sus hashes BLAKE3, en orden de declaración.
+- `audio_sha256`: SHA-256 del WAV generado (o cadena vacía si no hay audio).
+- `backend`: Nombre canónico del backend (`BackendId.name`).
+- `exr_sha256`: SHA-256 del EXR generado (o cadena vacía si no hay EXR).
+- `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
+- `post`: Preset de post-proceso (`post_preset_name`).
+- `quality`: Preset de calidad (`quality_to_options`).
+- `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
+- `samples_spp`: Muestras por píxel efectivas.
+
+### `pub struct OverlaySpec`
+
+Una capa declarada en el array `overlays` de `film.json` v2.
+
+**Miembros:**
+
+- `end_s`: Último segundo exclusivo (por defecto siempre).
+- `height`: Alto local en píxeles.
+- `kind`: Tipo: `"text"` (por defecto), `"rect"`, `"circle"`, `"solid"`, `"gradient"` o `"line"`.
+- `rgba`: Color RGBA lineal o display (`[r, g, b, a]`).
+- `scale`: Escala del texto o de la forma.
+- `start_s`: Primer segundo activo (por defecto siempre).
+- `text`: Texto a dibujar cuando `kind == "text"`.
+- `to_rgba`: Segundo color para `"gradient"`.
+- `width`: Ancho local en píxeles.
+- `x`: Centro X en píxeles.
+- `y`: Centro Y en píxeles.
+
+### `pub enum PlanErrorV2`
+
+Error de validación de un `VideoPlanV2`.
+
+**Miembros:**
+
+- `BadAsset`: Un asset declarado no se pudo resolver o validar.
+- `BadBackend`: El backend solicitado no está disponible en este binario.
+- `BadSettings`: Una opción v2 (`samples_spp`, post o color) está fuera de rango.
+
+### `pub struct VideoFrameCtxV2`
+
+Contexto del callback de escena v2: expone `FrameCtxV2` de L0, el plano
+RGBA8, el plano lineal HDR y los assets declarados sin `std.sys`.
+
+**Miembros:**
+
+- `assets`: Assets declarados y hasheados por el harness.
+- `fb`: Framebuffer RGBA8 listo para pintar (idéntico a `FrameCtx` v1).
+- `hdr`: Plano lineal HDR RGBA16F-style (`width * height * 4` floats).
+- `plan`: Plan v2 resuelto.
+- `v2`: Contrato L0 de virtual time, semilla y settings.
+
+### `pub fn VideoFrameCtxV2.asset(ctx: VideoFrameCtxV2, name: str) -> Option<[u8]>`
+
+Acceso de solo lectura a un asset declarado (sin `std.sys` en la escena).
+
+### `pub fn VideoFrameCtxV2.load_gltf( ctx: VideoFrameCtxV2, name: str, move out: blood3d.loaders.gltf.ImportedScene, ) -> Option<blood3d.loaders.gltf.ImportedScene>`
+
+Importa un glTF declarado desde la tabla de assets (L5), sin `std.sys`.
+
+### `pub struct VideoJobV2`
+
+Argumentos de CLI v1 más las rutas opcionales de salida v2.
+
+**Miembros:**
+
+- `audio_out`: Ruta opcional del WAV PCM16 (`--audio-out`).
+- `base`: Argumentos v1 intactos (`parse_args`).
+- `exr_out`: Ruta opcional del EXR 16F (`--exr-out`).
+- `manifest_out`: Ruta opcional del manifiesto determinista (`--manifest-out`).
+
+### `pub fn VideoJobV2.default() -> VideoJobV2`
+
+Argumentos v2 vacíos (fallback en caso de parseo fallido).
+
+### `pub struct VideoPlanV2`
+
+Plan v2 resuelto y validado para un único frame (y el rango de la película).
+
+**Miembros:**
+
+- `asset_hashes`: Hashes de los assets declarados (rellenados por el harness).
+- `base`: Plan v1 canónico (`frame_index`, `time_s`, `width`, `height`, `seed`).
+- `chunk`: Tamaño de bloque del `ParallelPlan` (L13).
+- `color`: Pipeline de color L1 resuelto.
+- `film`: `film.json` v1 decodificado.
+- `frame_count`: Número total de frames de la película.
+- `frame_start`: Primer índice de frame del lote.
+- `options`: Opciones L0 de la escalera de calidad.
+- `post`: Post settings L1 resueltos.
+- `settings`: Contrato L0 `VideoSettingsV2`.
+- `target`: Target C1 (`Rgba8` en v1 compatible, `Rgba16Float` en HDR).
+- `v2`: Claves opcionales v2 decodificadas.
+- `workers`: Número de workers del `ParallelPlan` (L13).
+
+### `pub fn decode_film_v2(text: str) -> FilmSpecV2 fails { std.json.Bad, PlanErrorV2 }`
+
+Decodifica las claves opcionales v2 de un `film.json`, ignorando el resto.
+
+### `pub fn decode_wav_pcm16(bytes: [u8]) -> Option<AudioBuffer>`
+
+Decodifica un WAV PCM16 canónico (mono o estéreo) a `AudioBuffer`.
+
+### `pub fn execute_v2(args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs }`
+
+Ejecuta `execute_v2_session` sin sesión GPU (binario nativo).
+
+### `pub fn execute_v2_session( args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs }`
+
+Ejecuta `frame` con argumentos explícitos y una sesión GPU opcional.
+
+Devuelve `ERR_OK`, un `ERR_*` del arnés o el código no nulo del callback.
+Las claves adicionales de `--stats` nunca se mezclan con las 6 de v1.
+
+### `pub fn manifest_v2_json( plan: VideoPlanV2, pixel_blake3: str, audio_sha256: str, exr_sha256: str, ) -> str`
+
+Construye el JSON canónico del manifiesto v2 en orden fijo de claves.
+
+### `pub fn overlay_active(o: OverlaySpec, t: f64) -> bool`
+
+True cuando `t` cae en la ventana temporal de la capa.
+
+### `pub fn parse_args_v2(args: [str]) -> VideoJobV2 fails { JobError }`
+
+Parsea CLI v1 + `--exr-out`, `--audio-out`, `--manifest-out`.
+
+Las flags v1 se delegan a `parse_args` sin cambios para conservar la
+compatibilidad byte a byte con `run` v1 y `tools/mcp`.
+
+### `pub fn plan_is_v1_compatible(plan: VideoPlanV2) -> bool`
+
+True cuando el plan usa exactamente el camino v1 (sin post ni color extra).
+
+### `pub fn resolve_plan_v2( film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 }`
+
+Resuelve `film.json` v1 + v2 y los argumentos en un `VideoPlanV2` validado.
+
+### `pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
+
+Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.
+
+### `pub fn run_v2_with_session( frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
+
+Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).
+
+Lee `std.os.args()`, delega en `execute_v2_session` y devuelve `ERR_OK` o
+un `ERR_*` estable; nunca imprime nada no determinista.
+
+### `pub fn sha256_hex(bytes: [u8]) -> str`
+
+SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
+
+## `pkg/blood3d/video/render_backends.blood`
+
+### `pub enum BackendDispatch`
+
+Selección resuelta antes de ejecutar un frame v2.
+
+**Miembros:**
+
+- `CpuPathTracer`: Path tracer CPU determinista (L7).
+- `CpuRaster`: Raster CPU HDR determinista (L6).
+- `Hosted`: Backend hospedado que requiere una sesión real.
+
+### `pub enum BackendError`
+
+Error tipado de la orquestación de backends y lotes de frames.
+
+**Miembros:**
+
+- `DimensionMismatch`: Las dimensiones de un frame no coinciden con el plan.
+- `FrameCountMismatch`: El número de frames no coincide con el rango del plan.
+- `FrameHashMismatch`: Un digest está a cero o su índice no es canónico.
+- `HostBackendUnavailable`: El binario nativo no tiene un servicio WebGL2/WebGPU conectado.
+- `InvalidParallelPlan`: El `ParallelPlan` de frames no se pudo verificar o es inválido.
+- `RenderFailed`: El backend de CPU rechazó el render.
+
+### `pub struct CpuPtFrame`
+
+Resultado de un frame del path tracer CPU: RGBA8 display y EXR 16F lineal.
+
+**Miembros:**
+
+- `exr`: OpenEXR v2 RGBA16F scene-linear.
+- `height`: Alto del frame, en píxeles.
+- `rgba8`: RGBA8 tras el pipeline de color C1.
+- `width`: Ancho del frame, en píxeles.
+
+### `pub struct FrameDigest`
+
+Identidad canónica de un frame renderizado: índice, dimensiones y BLAKE3 RGBA8.
+
+**Miembros:**
+
+- `frame_index`: Índice absoluto del frame en el plan.
+- `height`: Alto del frame, en píxeles.
+- `rgba8_blake3`: BLAKE3 del plano RGBA8 final.
+- `width`: Ancho del frame, en píxeles.
+
+### `pub struct HostedBackendSession`
+
+Prueba explícita de que un host conectó una sesión GPU real.
+
+**Miembros:**
+
+- `backend`: Backend ofrecido por el host.
+- `session_id`: Identificador de sesión asignado por el host; 0 significa ausente.
+
+### `pub struct HostedFrameRequest`
+
+Petición marcada para que un host WebGL2/WebGPU ejecute el frame.
+
+**Miembros:**
+
+- `backend`: Backend solicitado por `film.json`.
+- `frame_index`: Índice del frame.
+- `height`: Alto en píxeles.
+- `seed`: Semilla determinista del frame.
+- `session_id`: Sesión del host, o 0 si no está disponible.
+- `width`: Ancho en píxeles.
+
+### `pub struct HostedFrameTicket`
+
+Recibo para el host: los píxeles los produce el host, no Blood.
+
+**Miembros:**
+
+- `backend`: Backend que debe ejecutar el frame.
+- `frame_index`: Índice del frame solicitado.
+- `host_must_render`: True: el host debe rellenar el plano RGBA8.
+- `session_id`: Sesión del host.
+
+### `pub fn backend_frame_dispatch( backend: blood3d.render.BackendId, session: Option<HostedBackendSession>, ) -> Result<BackendDispatch, BackendError>`
+
+Resuelve el camino de ejecución de `backend` sin inventar píxeles GPU.
+
+### `pub fn frame_digest( frame_index: u64, width: u32, height: u32, rgba8: [u8], ) -> FrameDigest`
+
+Construye el digest canónico de un plano RGBA8 (`index`, tamaño y BLAKE3).
+
+### `pub fn render_frame_cpu_pt( scene: blood3d.render.pt.PtScene, camera: blood3d.render.pt.PtCamera, lights: view blood3d.render.LightingV2, env: blood3d.render.pt.PtEnv, params: blood3d.render.pt.PtFrameParams, pipeline: blood3d.render.ColorPipeline, ) -> CpuPtFrame`
+
+Renderiza un frame determinista con L7 `pt_render_frame` y devuelve
+RGBA8 más EXR 16F lineal con la semilla y `spp` explícitos.
+
+### `pub fn render_frame_cpu_raster( mut fb: blood3d.render.cpu.Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: blood3d.render.cpu.SceneCamera, lighting: blood3d.render.LightingV2, options: blood3d.render.RenderOptionsV2, env: Option<view blood3d.render.cpu.EnvironmentMapView>, shadow_map: blood3d.render.cpu.ShadowMap, ) -> Result<blood3d.render.FrameStatsV2, BackendError>`
+
+Renderiza un frame determinista con L6 `render_scene_v2` sobre `fb`.
+
+### `pub fn render_frame_hosted( session: Option<HostedBackendSession>, request: HostedFrameRequest, ) -> Result<HostedFrameTicket, BackendError>`
+
+Marca un frame como trabajo de un backend hospedado real (WebGL2/WebGPU).
+
+Sin sesión devuelve `.Err(.HostBackendUnavailable)`: nunca se sustituyen
+los píxeles GPU por una imagen sintética.
+
+### `pub fn render_video_v2( frames: [FrameDigest], plan: VideoPlanV2, move output: Vec<FrameDigest>, ) -> Result<Vec<FrameDigest>, BackendError>`
+
+Valida un lote de frames y lo reduce en orden canónico según el
+`ParallelPlan` de frames (L13) del plan v2.
+
+Comprueba longitud, dimensiones, índices y que ningún hash sea cero, y
+recorre los rangos de `split_jobs` en orden determinista antes de devolver
+`output`. Ningún frame se reordena ni se descarta.
 
 ## `pkg/blood3d/video/text.blood`
 

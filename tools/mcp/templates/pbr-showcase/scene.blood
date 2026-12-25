@@ -1,0 +1,157 @@
+namespace film
+
+/// PBR showcase template (v2): procedural studio IBL, two analytic lights,
+/// metallic-roughness spheres with GGX specular and a cinematic post preset.
+/// Rendered through `blood3d.video.run_v2`; every pixel is a pure function of
+/// `(t, ctx.seed, ctx.settings)` with no wall clock or system RNG.
+pub fn main() -> u8 {
+    provide { std.sys.Host } { return blood3d.video.run_v2(shoot) }
+}
+
+fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
+    // v2 settings come from film.json (quality: final, post: cinematic, ...).
+    let settings = ctx.v2.settings
+    let _ = blood3d.video.post_preset_name(settings.post)
+    let w = blood3d.render.cpu.Framebuffer.width(ctx.fb)
+    let h = blood3d.render.cpu.Framebuffer.height(ctx.fb)
+    let wf = w.to_f32()
+    let hf = h.to_f32()
+    let phase = 6.2831853f32 * t
+    let px = ctx.fb.color_pixels_mut()
+
+    // Two analytic lights: warm key and cool rim fill.
+    let key_dir = dir3(0.55f32 + 0.15f32 * std.f32.sin(phase),
+                      0.62f32, 0.56f32)
+    let key_col = [1.00f32, 0.86f32, 0.68f32]
+    let fill_dir = dir3(-0.70f32, 0.28f32, -0.60f32)
+    let fill_col = [0.32f32, 0.55f32, 1.00f32]
+
+    // Sphere A: brushed gold (metal 1, rough 0.24); Sphere B: dielectric (rough 0.38).
+    let ca = [-0.42f32 + 0.10f32 * std.f32.sin(phase), 0.02f32, 2.4f32]
+    let cb = [0.46f32 - 0.08f32 * std.f32.cos(phase), -0.04f32, 2.8f32]
+    let ra = 0.62f32
+    let rb = 0.46f32
+
+    let y: u32 = 0u32
+    while y < h {
+        let v = y.to_f32() / hf
+        let x: u32 = 0u32
+        while x < w {
+            let u = x.to_f32() / wf
+            let ndcx = (u - 0.5f32) * 2.0f32
+            let ndcy = (0.5f32 - v) * 2.0f32
+            let rd = dir3(ndcx * 0.62f32, ndcy * 0.62f32, 1.0f32)
+            let ro = [0.0f32, 0.0f32, 0.0f32]
+
+            // Procedural studio environment (softbox + horizon gradient).
+            let sky = 0.24f32 + 0.36f32 * (0.5f32 - rd[1])
+            let softbox = std.f32.pow(
+                std.num.clamp(dot3(rd, key_dir), 0.0f32, 1.0f32), 28.0f32)
+            let rgb = [0.06f32 + sky * 0.42f32 + softbox * 1.4f32,
+                           0.07f32 + sky * 0.44f32 + softbox * 1.24f32,
+                           0.11f32 + sky * 0.52f32 + softbox * 1.02f32]
+
+            // Nearest hit among the two PBR spheres.
+            let ta = hit_sphere(ro, rd, ca, ra)
+            let tb = hit_sphere(ro, rd, cb, rb)
+            let hit_a = ta > 0.0f32 && (tb <= 0.0f32 || ta < tb)
+            let hit_b = tb > 0.0f32 && !hit_a
+            if hit_a || hit_b {
+                let dist = if hit_a { ta } else { tb }
+                let center = if hit_a { ca } else { cb }
+                let radius = if hit_a { ra } else { rb }
+                let base = if hit_a { [0.96f32, 0.72f32, 0.30f32] } else { [0.18f32, 0.46f32, 0.72f32] }
+                let rough = if hit_a { 0.24f32 } else { 0.38f32 }
+                let metal = if hit_a { 1.0f32 } else { 0.08f32 }
+                let p = [ro[0] + rd[0] * dist, ro[1] + rd[1] * dist, ro[2] + rd[2] * dist]
+                let n = dir3((p[0] - center[0]) / radius,
+                             (p[1] - center[1]) / radius,
+                             (p[2] - center[2]) / radius)
+                let vdir = dir3(-rd[0], -rd[1], -rd[2])
+                let f0 = mix3([0.04f32, 0.04f32, 0.04f32], base, metal)
+                let diffuse = multiply3(base, 1.0f32 - metal)
+                let lit = env_ibl(n, diffuse, f0, rough)
+                lit = add3(lit, shade_light(n, vdir, key_dir, key_col, diffuse, f0, rough))
+                lit = add3(lit, shade_light(n, vdir, fill_dir, fill_col, diffuse, f0, rough))
+                rgb = lit
+            }
+
+            // Cinematic ACES-like tonemap + sRGB output encoding.
+            let off = ((y * w).to_u64() + x.to_u64()) * 4u64
+            px[off] = srgb_u8(aces(rgb[0]))
+            px[off + 1u64] = srgb_u8(aces(rgb[1]))
+            px[off + 2u64] = srgb_u8(aces(rgb[2]))
+            px[off + 3u64] = 255u8
+            x = x + 1u32
+        }
+        y = y + 1u32
+    }
+    0u8
+}
+
+fn dir3(x: f32, y: f32, z: f32) -> [f32; 3] {
+    let len = std.f32.sqrt(x * x + y * y + z * z)
+    if len > 0.00001f32 { [x / len, y / len, z / len] } else { [0.0f32, 1.0f32, 0.0f32] }
+}
+
+fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+fn add3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn multiply3(a: [f32; 3], k: f32) -> [f32; 3] { [a[0] * k, a[1] * k, a[2] * k] }
+
+fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
+}
+
+fn mix3(a: [f32; 3], b: [f32; 3], k: f32) -> [f32; 3] {
+    [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+}
+
+fn hit_sphere(ro: [f32; 3], rd: [f32; 3], c: [f32; 3], r: f32) -> f32 {
+    let ox = ro[0] - c[0]
+    let oy = ro[1] - c[1]
+    let oz = ro[2] - c[2]
+    let b = ox * rd[0] + oy * rd[1] + oz * rd[2]
+    let cc = ox * ox + oy * oy + oz * oz - r * r
+    let disc = b * b - cc
+    if disc < 0.0f32 { return -1.0f32 }
+    let t = -b - std.f32.sqrt(disc)
+    if t > 0.001f32 { t } else { -1.0f32 }
+}
+
+fn env_ibl(n: [f32; 3], diffuse: [f32; 3], f0: [f32; 3], rough: f32) -> [f32; 3] {
+    let up = std.num.clamp(0.5f32 + 0.5f32 * n[1], 0.0f32, 1.0f32)
+    let irradiance = [0.18f32 + 0.26f32 * up, 0.20f32 + 0.28f32 * up, 0.26f32 + 0.34f32 * up]
+    let gloss = 1.0f32 - rough
+    let reflection = add3(multiply3(irradiance, gloss), multiply3(f0, 0.45f32 * gloss))
+    add3(mul3(diffuse, irradiance), reflection)
+}
+
+fn shade_light(n: [f32; 3], v: [f32; 3], l: [f32; 3], col: [f32; 3],
+               diffuse: [f32; 3], f0: [f32; 3], rough: f32) -> [f32; 3] {
+    let ndl = std.num.clamp(dot3(n, l), 0.0f32, 1.0f32)
+    if ndl <= 0.0f32 { return [0.0f32, 0.0f32, 0.0f32] }
+    let h = dir3(l[0] + v[0], l[1] + v[1], l[2] + v[2])
+    let ndh = std.num.clamp(dot3(n, h), 0.0f32, 1.0f32)
+    let a = rough * rough
+    let a2 = a * a
+    let denom = ndh * ndh * (a2 - 1.0f32) + 1.0f32
+    let d = a2 / (3.14159265f32 * denom * denom + 0.0001f32)
+    let spec = multiply3(f0, d * ndl * 0.35f32)
+    let kd = add3(multiply3(diffuse, 0.31830987f32), spec)
+    [kd[0] * col[0] * ndl, kd[1] * col[1] * ndl, kd[2] * col[2] * ndl]
+}
+
+fn aces(x: f32) -> f32 {
+    let v = std.num.clamp(x, 0.0f32, 12.0f32)
+    std.num.clamp((v * (2.51f32 * v + 0.03f32)) / (v * (2.43f32 * v + 0.59f32) + 0.14f32), 0.0f32, 1.0f32)
+}
+
+fn srgb_u8(x: f32) -> u8 {
+    let v = std.num.clamp(x, 0.0f32, 1.0f32)
+    let e = if v <= 0.0031308f32 { 12.92f32 * v } else { 1.055f32 * std.f32.pow(v, 0.4166667f32) - 0.055f32 }
+    (e * 255.0f32 + 0.5f32).to_u8()
+}

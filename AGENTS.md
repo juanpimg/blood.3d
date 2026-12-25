@@ -9,12 +9,12 @@ fichero es el mapa y las reglas que valen en todo el workspace.
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.19, con
 paridad funcional con three.js r188. Corre como wasm en el navegador
 (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin
-asignaciones en el camino caliente, determinismo bit-exacto y 45 presupuestos
+asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 49 paquetes, 1330 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 49 paquetes, 1354 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados, 11
-calibrados y 3 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
+calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
 

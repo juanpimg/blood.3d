@@ -1,0 +1,22 @@
+{
+  "title": "PBR Showcase",
+  "width": 480,
+  "height": 270,
+  "fps": 24,
+  "duration_s": 1.0,
+  "shots": [
+    {"id": "hero", "start_s": 0.0, "end_s": 1.0}
+  ],
+  "poster_time_s": 0.5,
+  "assets": [],
+  "seed": 4242,
+  "quality": "final",
+  "backend": "cpu_raster",
+  "post": "cinematic",
+  "samples_spp": 64,
+  "environment": "studio",
+  "overlays": [
+    {"kind": "text", "text": "BLOOD 3D PBR SHOWCASE", "x": 12, "y": 14, "scale": 1.5, "color": [1.0, 0.95, 0.85, 1.0]}
+  ],
+  "exr": false
+}

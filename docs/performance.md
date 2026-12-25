@@ -3,9 +3,9 @@
 Resumen de §4 y §5.4 del
 [roadmap](superpowers/plans/2026-12-23-blood-3d-roadmap.md). La tabla completa
 de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
-`bench/budgets.blood` (45 filas: 31 congeladas, 11 calibradas y 3
-provisionales de hot paths añadidas en M28); los techos de tamaño wasm que
-aplica la CI están en `size-budget.json`.
+`bench/budgets.blood` (51 filas: 31 congeladas, 11 calibradas y 9
+provisionales — 3 de hot paths de M28 y 6 del Tren 2); los techos de tamaño
+wasm que aplica la CI están en `size-budget.json`.
 
 ## Unidades canónicas
 
@@ -207,3 +207,36 @@ verify_artifact -> ok=true, checked_frames=[0,12,23], mismatches=[]
 codificaciones idénticas producen el mismo `video_sha256`. Los 10 tests
 `tools/mcp/test_blood3d_mcp.py` cubren protocolo, política, caché, formatos,
 límite/timeout y re-renderizado/verificación, y se ejecutan en `tools/ci.sh native`.
+
+## Resultados del motor realista (Tren 2)
+
+Comparación **antes → después** del motor v1 (hito M28) frente al motor
+realista del plan x100 (Tren 1 + Tren 2). Todas las cifras se reproducen en la
+misma máquina (`linux-x64`, Blood 0.0.19, gobernador `powersave`) con
+`blood bench --samples 20 --format=json` y `tools/check-budgets.sh`; el acta
+completa y los comandos exactos están en `bench/calibration.md`.
+
+| Capacidad / métrica | Antes (M28) | Después (Tren 2) | Presupuesto |
+|---|---:|---:|---|
+| `canonical_640` (100 k tri, 1 luz, 640×360) | **15,95 ms** p50 | **15,38 ms** p50 / 15,45 ms p95 (sin regresión) | `B-SW-640` ≤ 33 ms |
+| Raster CPU escena PBR L6 1080p (`bench_scene_v2_1080p`) | — (solo v1 640×360) | **220,94 ms** p50 / **223,04 ms** p95 (referencia del plan 225,63 ms); escaparate completo con 6 mapas/IBL/sombra: 481,58 / 483,14 ms | `B-RENDER-CPU-1080` ≤ 2000 ms |
+| Raster CPU L6 640×360 (`bench_showcase_render_scene_v2`) | 15,95 ms (v1 canónico) | **53,04 ms** p50 / 53,38 ms p95, 0 allocs/copies | `B-RENDER-CPU-640` ≤ 500 ms |
+| Path tracer L7 Cornell 64×64 (`bench_showcase_pt_render_frame`) | — | **5,08 ms**/frame → **749,6–805,8 kspp/s ≈ 0,75–0,81 Mspp/s** (referencia del plan 0,79 Mspp/s) | `B-PT-SPP` ≥ 700 kspp/s (suelo) |
+| GPU L8a WebGL2 (adaptador real, M26) | 0,60 ms p50 / 1,10 ms p95 | sin cambios: PBR+IBL+CSM+post en GLSL ES 3.00 | `B-FRAME-GPU-WEBGL2` ≤ 16 ms |
+| GPU L8b WebGPU (adaptador real, M26) | 0,10 ms p50 / 0,80 ms p95 | sin cambios: PBR+IBL+CSM+post en WGSL, `timestamp-query` | `B-FRAME-GPU-WEBGPU` ≤ 8 / 2 ms |
+| Carta de materiales L2 / L10 (12 muestras, 6 mapas) | `pbr_colored` + 1 BRDF | `bench_showcase_material_chart` 1,78 ms p50; ruido ±1: **ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB** | `B-MATERIAL-CHART` ≤ 2000 ΔE permille |
+| Sombras L4/L2 PCSS (`bench_showcase_shadow_v2`) | 0,226 ms (pase post M5) | **0,253 ms** p50, integrado en el BRDF | `B-SHADOW-V2` ≤ 100 ms |
+| Post L1 `cinematic` (`bench_showcase_post_v2`, 320×180) | funciones sueltas | **12,21 ms** p50, 0 allocs/copies | `B-POST-V2` ≤ 200 ms |
+| Importación glTF L5 (grid / skin) | `B-ASSET-GLTF` 0,369 ms | 0,016 ms (grid 200 tri) / 0,012 ms (skinned) en fixtures del corpus | `B-ASSET-GLTF` ≤ 300 ms |
+| Goldens y hashes BLAKE3 | 2 goldens PNG M3 | 6 hashes congelados de L2/L6/L7/L10/L11 verificados en `perceptual_tests` y `check-budgets.sh` | `tools/check-budgets.sh` |
+
+La suite `pkg/blood3d/testing/perceptual_tests.blood` aporta `psnr`, `ssim`
+(ventana 8×8 determinista), `delta_e_cie76` (sRGB→XYZ D65→Lab) y
+`perceptual_compare` con los umbrales del plan (ΔE < 2, SSIM > 0,97 en la
+carta de materiales). `tools/ci.sh native` la ejecuta junto con la validación
+de los 51 presupuestos y `tools/check-budgets.sh`; el carril GPU queda
+programable/manual en `.github/workflows/ci.yml` con
+`tools/measure-gpu-budgets.sh` y `bench/browser/compare-current.sh`, sin
+bloquear la CI normal. El corto de escaparate (`films/showcase`, 1080×1920,
+8 s a 24 fps, `run_v2`) integra L5 + L2 + L3 + L4 + L6 + L1 + L9 + L11 y su
+QA visual está en `/tmp/opencode/showcase-qa/`.

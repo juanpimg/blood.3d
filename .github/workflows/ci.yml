@@ -2,7 +2,8 @@
 # same, plus a scheduled/manual GPU lane that reports on a real adapter.
 #   native: check, tests, lint, every no-GPU gate plus the bench budgets
 #   wasm:   builds wasm32-unknown-unknown artifacts and enforces all frozen size budgets
-#   gpu:    measures GPU budgets and the three.js r188 pixel comparison
+#   gpu:    scheduled/manual lane on a real adapter: GPU budgets and the
+#           three.js r188 pixel comparison (Tren 2 PBR/IBL/CSM/post)
 name: ci
 
 on:
