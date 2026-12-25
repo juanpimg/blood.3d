@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 73 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 75 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -258,6 +258,18 @@ Storage descriptor for a decoded texture, used to create it in `ResourceStore`.
 
 Dimensions of a loaded texture; `0` for encoded payloads with no header.
 
+### `pub enum TranscodedKtx2`
+
+Host-transcoded KTX2 pixels, produced by `bindings.basisu`.
+
+The core stays free of `std.sys`: the host runs the official transcoder and
+hands these plain pixels to `load_transcoded_ktx2`.
+
+**Miembros:**
+
+- `Rgba16F`: Linear RGBA32F level (`width * height * 4` floats).
+- `Rgba8`: Tightly packed RGBA8 level (`width * height * 4` bytes).
+
 ### `pub fn detect_format(bytes: [u8]) -> Option<ImageFormat>`
 
 Identifies a container from its leading bytes, or `.None` when unknown.
@@ -276,6 +288,11 @@ Loads one encoded image according to its detected format.
 
 Png and Jpeg return `Encoded` untouched; Hdr, Tga and Ppm are decoded here;
 Exr, Ktx2 and Dds return `Compressed` with their parsed header metadata.
+
+### `pub fn load_transcoded_ktx2(bytes: [u8], pixels: TranscodedKtx2) -> LoadedTexture fails { LoadError }`
+
+Validates host-transcoded KTX2 pixels against `bytes`' header and wraps
+them as a decoded `LoadedTexture`.
 
 ## `pkg/blood3d/loaders/textures/p3.blood`
 

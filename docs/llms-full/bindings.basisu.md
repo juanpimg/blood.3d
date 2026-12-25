@@ -10,12 +10,44 @@
 | Target | nativo |
 | Runtime | core |
 | Entry | — |
-| Deps | — |
+| Deps | blood3d.loaders.textures, blood3d.loaders.gltf |
 | Test deps | — |
 
 Contexto local: [pkg/bindings.basisu/AGENTS.md](../../pkg/bindings.basisu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 8 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/bindings.basisu/codec.blood`
+
+### `pub enum BasisuCodecError`
+
+Failure of the external KTX2 / Basis Universal transcoder.
+
+**Miembros:**
+
+- `Failed`: The transcoder exited non-zero or emitted malformed pixels.
+- `Unavailable`: No `ktx` executable is configured or present on disk.
+
+### `pub fn codec_path() -> Option<str> needs { std.sys.Env, std.sys.Fs }`
+
+Path of the configured KTX2 transcoder (`ktx`), or `.None` when absent.
+
+`BLOOD3D_BASISU_CODEC` overrides the path; otherwise the executable is
+looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+
+### `pub fn is_available() -> bool needs { std.sys.Env, std.sys.Fs }`
+
+True when a usable KTX2 transcoder executable is configured.
+
+### `pub fn transcode_ktx2(bytes: [u8]) -> blood3d.loaders.textures.TranscodedKtx2 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { BasisuCodecError }`
+
+Transcodes a KTX2 image with the official Khronos `ktx` CLI.
+
+Supercompressed BasisU (ETC1S / BasisLZ, UASTC) and Zstd-compressed levels
+are transcoded to tightly packed RGBA8 (`TranscodedKtx2.Rgba8`). Uncompressed
+`VK_FORMAT_R16G16B16A16_SFLOAT` levels are returned as linear RGBA floats
+(`TranscodedKtx2.Rgba16F`). The input file name is a BLAKE3 digest of the
+bytes: no real clock or RNG is used.
 
 ## `pkg/bindings.basisu/p3.blood`
 

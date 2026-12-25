@@ -28,6 +28,40 @@ pub struct DracoHeader {
     pub payload_offset: u64
 }
 
+/// Real Google Draco bitstream header (`DRACO` + version + encoder type/method
+/// + `u16` flags + optional LEB128 metadata block).
+@derive(Copy, Eq, Show)
+pub struct DracoBitstreamHeader {
+    /// Bitstream major version (2 for Draco 1.5.x).
+    pub major: u8
+    /// Bitstream minor version.
+    pub minor: u8
+    /// Encoded geometry kind (`1` = triangular mesh).
+    pub encoder_type: u8
+    /// Encoding method identifier.
+    pub encoder_method: u8
+    /// Bitstream flags word (`0x8000` marks trailing metadata).
+    pub flags: u16
+    /// First byte of the compressed payload.
+    pub payload_offset: u64
+}
+
+/// Decoded attributes of one Draco primitive, as plain data owned by the host.
+///
+/// Core loaders never invoke an external codec: the host decodes the bitstream
+/// with `bindings.draco` and hands this struct to `expand_draco_glb`.
+@derive(Eq)
+pub struct DracoDecoded {
+    /// Three `f32` per vertex.
+    pub positions: Vec<f32>
+    /// Three `f32` per vertex (empty when the bitstream omits normals).
+    pub normals: Vec<f32>
+    /// Two `f32` per vertex (empty when the bitstream omits UVs).
+    pub uvs: Vec<f32>
+    /// Triangle indices into the decoded vertex stream.
+    pub indices: Vec<u32>
+}
+
 /// The binding an external host must link for Draco geometry.
 pub fn DracoBinding.default() -> DracoBinding {
     DracoBinding {
@@ -58,6 +92,35 @@ pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError } {
     }
 }
 
+/// Parses the wire header of a real Google Draco bitstream.
+///
+/// Layout: `"DRACO"` (5 B), `major` (1 B), `minor` (1 B), `encoder_type`
+/// (1 B), `encoder_method` (1 B), `flags` (`u16` LE), then an optional
+/// LEB128-length-prefixed metadata block when `flags & 0x8000 != 0`.
+pub fn parse_draco_bitstream_header(bytes: [u8])
+    -> DracoBitstreamHeader fails { GltfCompError } {
+    if bytes.len() < 11u64 || bytes[0u64] != 68u8 || bytes[1u64] != 82u8
+        || bytes[2u64] != 65u8 || bytes[3u64] != 67u8 || bytes[4u64] != 79u8
+    { fail GltfCompError.CorruptStream { offset: 0u64 } }
+    let major = bytes[5u64]
+    let minor = bytes[6u64]
+    let encoder_type = bytes[7u64]
+    let encoder_method = bytes[8u64]
+    let flags = bytes[9u64].to_u16() | (bytes[10u64].to_u16() << 8u16)
+    let offset = 11u64
+    if (flags & 0x8000u16) != 0u16 {
+        let (meta_len, next) = decode_leb128_u32(bytes, 11u64)?
+        offset = next + meta_len.to_u64()
+    }
+    if major != 2u8 || encoder_type != 1u8
+        || offset >= bytes.len() || offset > bytes.len() {
+        fail GltfCompError.CorruptStream { offset }
+    }
+    DracoBitstreamHeader {
+        major, minor, encoder_type, encoder_method, flags, payload_offset: offset,
+    }
+}
+
 /// Typed guard for a primitive declaring `KHR_draco_mesh_compression`.
 ///
 /// Returns `.None` when no Draco extension is declared or when `linked` is
@@ -82,6 +145,255 @@ pub fn decode_draco_header(bytes: [u8], linked: bool)
     let hdr = parse_draco_header(bytes)?
     require_draco_bindings(linked)?
     hdr
+}
+
+/// Extracts the Draco bitstream of every compressed primitive in `bytes`, in
+/// `Gltf.primitives` order. Uncompressed primitives produce `.None`.
+pub fn draco_bitstreams_of(bytes: [u8]) -> Vec<Option<Vec<u8>>> fails { GltfError } {
+    let chunks = parse_glb(bytes)?
+    let raw = decode_json(bytes, chunks.json)?
+    let bin = slice_of(bytes, chunks.bin)
+    let out: Vec<Option<Vec<u8>>> = Vec.new()
+    for mesh in raw.meshes {
+        for prim in mesh.primitives {
+            let ext = prim.extensions
+            let draco: Option<RawDraco> = .None
+            if ext is .Some(e) { draco = e.KHR_draco_mesh_compression }
+            if draco is .None {
+                out.push(.None)
+            } else {
+                let view_idx = (draco ?? RawDraco {}).bufferView
+                if view_idx.to_u64() >= raw.bufferViews.len() {
+                    fail GltfError.AccessorOutOfRange {
+                        accessor: view_idx, wanted: view_idx.to_u64() + 1u64,
+                        available: raw.bufferViews.len(),
+                    }
+                }
+                let view = raw.bufferViews[view_idx.to_u64()]
+                let base = view.byteOffset ?? 0u64
+                if base > bin.len() || view.byteLength > bin.len() - base {
+                    fail GltfError.AccessorOutOfRange {
+                        accessor: view_idx, wanted: base + view.byteLength,
+                        available: bin.len(),
+                    }
+                }
+                let bitstream = Vec.with_capacity<u8>(view.byteLength)
+                std.Vec.push_bytes(mut bitstream, bin[base..(base + view.byteLength)])
+                out.push(.Some(bitstream))
+            }
+        }
+    }
+    out
+}
+
+/// Rewrites a Draco-compressed GLB into an equivalent plain GLB using the
+/// host-decoded primitive attributes in `meshes` (same flat order as
+/// `draco_bitstreams_of`). Primitives whose entry is `.None` keep their Draco
+/// extension and emit `B3D-0063` on import.
+pub fn expand_draco_glb(bytes: [u8], meshes: [Option<DracoDecoded>])
+    -> Vec<u8> fails { GltfError } {
+    let chunks = parse_glb(bytes)?
+    let raw = decode_json(bytes, chunks.json)?
+    let bin = slice_of(bytes, chunks.bin)
+    let new_bin: Vec<u8> = Vec.with_capacity(bin.len())
+    std.Vec.push_bytes(mut new_bin, bin)
+    let prim_index = 0u64
+    let decoded_count = 0u64
+    let mi = 0u64
+    while mi < raw.meshes.len() {
+        let pi = 0u64
+        while pi < raw.meshes[mi].primitives.len() {
+            let prim = raw.meshes[mi].primitives[pi].clone()
+            let ext = prim.extensions
+            let draco: Option<RawDraco> = .None
+            if ext is .Some(e) { draco = e.KHR_draco_mesh_compression }
+            if draco is .Some(_) && prim_index < meshes.len() {
+                let entry = meshes[prim_index]
+                if entry is .Some(d) {
+                    let nverts = d.positions.len() / 3u64
+                    if nverts == 0u64 || (d.indices.len() % 3u64) != 0u64 {
+                        fail GltfError.NoPosition { mesh: mi.to_u32() }
+                    }
+                    let (pos_view, mn, mx) = append_f32_view(mut new_bin, mut raw,
+                                                             d.positions.view_of(), 3u64)?
+                    let pos_acc = set_accessor(mut raw, prim.attributes.POSITION,
+                                               pos_view, nverts, 5126u32, "VEC3",
+                                               .Some(mn), .Some(mx))
+                    prim.attributes.POSITION = .Some(pos_acc)
+                    if d.normals.len() >= nverts * 3u64 {
+                        let (n_view, _, _) = append_f32_view(mut new_bin, mut raw,
+                                                             d.normals.view_of(), 3u64)?
+                        let n_acc = set_accessor(mut raw, prim.attributes.NORMAL,
+                                                 n_view, nverts, 5126u32, "VEC3",
+                                                 .None, .None)
+                        prim.attributes.NORMAL = .Some(n_acc)
+                    } else {
+                        prim.attributes.NORMAL = .None
+                    }
+                    if d.uvs.len() >= nverts * 2u64 {
+                        let (uv_view, _, _) = append_f32_view(mut new_bin, mut raw,
+                                                              d.uvs.view_of(), 2u64)?
+                        let uv_acc = set_accessor(mut raw, prim.attributes.TEXCOORD_0,
+                                                  uv_view, nverts, 5126u32, "VEC2",
+                                                  .None, .None)
+                        prim.attributes.TEXCOORD_0 = .Some(uv_acc)
+                    } else {
+                        prim.attributes.TEXCOORD_0 = .None
+                    }
+                    if d.indices.len() > 0u64 {
+                        let (idx_view, comp) = append_index_view(mut new_bin, mut raw,
+                                                                 d.indices.view_of(), nverts)?
+                        let idx_acc = set_accessor(mut raw, prim.indices, idx_view,
+                                                   d.indices.len(), comp, "SCALAR",
+                                                   .None, .None)
+                        prim.indices = .Some(idx_acc)
+                    } else {
+                        prim.indices = .None
+                    }
+                    prim.extensions = .None
+                    raw.meshes[mi].primitives[pi] = prim
+                    decoded_count += 1u64
+                }
+            }
+            prim_index += 1u64
+            pi += 1u64
+        }
+        mi += 1u64
+    }
+    if decoded_count == 0u64 { return copy_bytes(bytes) }
+    // Remove the `extensionsUsed` entry only when every Draco primitive was
+    // decoded, so `compression_diagnostics` does not report B3D-0063.
+    let remaining = prim_index - decoded_count
+    if remaining == 0u64 {
+        if raw.extensionsUsed is .Some(used) {
+            let filtered: Vec<str> = Vec.new()
+            for name in used {
+                if name != "KHR_draco_mesh_compression" { filtered.push(name.clone()) }
+            }
+            raw.extensionsUsed = .Some(filtered)
+        }
+    }
+    if raw.buffers is .Some(bs) && bs.len() > 0u64 {
+        bs[0u64].byteLength = new_bin.len()
+    }
+    let json = std.json.encode<RawDoc>(raw)
+    let json_bytes = std.bytes.of_str(json)
+    let jpad = 0u64
+    while (json_bytes.len() + jpad) % 4u64 != 0u64 { jpad += 1u64 }
+    let bpad = 0u64
+    while (new_bin.len() + bpad) % 4u64 != 0u64 { bpad += 1u64 }
+    let total = 12u64 + 8u64 + json_bytes.len() + jpad + 8u64 + new_bin.len() + bpad
+    if total > std.u32.MAX_U64 { fail GltfError.NotGltf { offset: 8u64 } }
+    let out: Vec<u8> = Vec.with_capacity(total)
+    push_u32_le_glb(mut out, 0x46546C67u32) // "glTF"
+    push_u32_le_glb(mut out, 2u32)
+    push_u32_le_glb(mut out, total.to_u32())
+    push_u32_le_glb(mut out, (json_bytes.len() + jpad).to_u32())
+    push_u32_le_glb(mut out, 0x4E4F534Au32) // "JSON"
+    std.Vec.push_bytes(mut out, json_bytes.view_of())
+    let k = 0u64
+    while k < jpad { out.push(0x20u8); k += 1u64 }
+    push_u32_le_glb(mut out, (new_bin.len() + bpad).to_u32())
+    push_u32_le_glb(mut out, 0x004E4942u32) // "BIN\0"
+    std.Vec.push_bytes(mut out, new_bin.view_of())
+    let k = 0u64
+    while k < bpad { out.push(0u8); k += 1u64 }
+    out
+}
+
+fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(bytes.len())
+    std.Vec.push_bytes(mut out, bytes)
+    out
+}
+
+fn push_u32_le_glb(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+fn push_u16_le_glb(mut out: Vec<u8>, v: u16) {
+    out.push((v & 0xFFu16).to_u8())
+    out.push(((v >> 8u16) & 0xFFu16).to_u8())
+}
+
+fn append_f32_view(mut new_bin: Vec<u8>, mut raw: RawDoc, data: [f32],
+                   comps: u64) -> (u32, Vec<f32>, Vec<f32>) fails { GltfError } {
+    while new_bin.len() % 4u64 != 0u64 { new_bin.push(0u8) }
+    let offset = new_bin.len()
+    let mn = Vec.filled(comps, std.f32.MAX)
+    let mx = Vec.filled(comps, -std.f32.MAX)
+    let i = 0u64
+    while i < data.len() {
+        let v = data[i]
+        let c = i % comps
+        if v < mn[c] { mn[c] = v }
+        if v > mx[c] { mx[c] = v }
+        let bits = v.to_bits()
+        push_u32_le_glb(mut new_bin, bits)
+        i += 1u64
+    }
+    raw.bufferViews.push(RawView {
+        byteOffset: .Some(offset),
+        byteLength: data.len() * 4u64,
+    })
+    ((raw.bufferViews.len() - 1u64).to_u32(), move mn, move mx)
+}
+
+fn append_index_view(mut new_bin: Vec<u8>, mut raw: RawDoc, data: [u32],
+                     nverts: u64) -> (u32, u32) fails { GltfError } {
+    while new_bin.len() % 4u64 != 0u64 { new_bin.push(0u8) }
+    let offset = new_bin.len()
+    let wide = nverts > 65535u64
+    let i = 0u64
+    while i < data.len() {
+        if data[i].to_u64() >= nverts {
+            fail GltfError.AccessorOutOfRange {
+                accessor: 0u32, wanted: data[i].to_u64(), available: nverts,
+            }
+        }
+        if wide { push_u32_le_glb(mut new_bin, data[i]) }
+        else { push_u16_le_glb(mut new_bin, data[i].to_u16()) }
+        i += 1u64
+    }
+    let len = if wide { data.len() * 4u64 } else { data.len() * 2u64 }
+    raw.bufferViews.push(RawView {
+        byteOffset: .Some(offset),
+        byteLength: len,
+    })
+    ((raw.bufferViews.len() - 1u64).to_u32(), if wide { 5125u32 } else { 5123u32 })
+}
+
+fn set_accessor(mut raw: RawDoc, existing: Option<u32>, view: u32, count: u64,
+                component: u32, type_name: str, min: Option<Vec<f32>>,
+                max: Option<Vec<f32>>) -> u32 {
+    if existing is .Some(idx) && idx.to_u64() < raw.accessors.len() {
+        let acc = raw.accessors[idx.to_u64()].clone()
+        acc.bufferView = .Some(view)
+        acc.byteOffset = .None
+        acc.componentType = component
+        acc.count = count
+        acc.r#type = .Some(type_name.clone())
+        acc.normalized = .None
+        acc.min = min.clone()
+        acc.max = max.clone()
+        acc.sparse = .None
+        raw.accessors[idx.to_u64()] = acc
+        idx
+    } else {
+        raw.accessors.push(RawAccessor {
+            bufferView: .Some(view),
+            byteOffset: .None,
+            componentType: component,
+            count,
+            r#type: .Some(type_name.clone()),
+            normalized: .None,
+            min: min.clone(), max: max.clone(), sparse: .None,
+        })
+        (raw.accessors.len() - 1u64).to_u32()
+    }
 }
 
 fn read_le_u32(bytes: [u8], at: u64) -> u32 {

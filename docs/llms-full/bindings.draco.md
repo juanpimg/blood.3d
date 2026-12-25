@@ -10,12 +10,51 @@
 | Target | nativo |
 | Runtime | core |
 | Entry | — |
-| Deps | — |
+| Deps | blood3d.loaders.gltf |
 | Test deps | — |
 
 Contexto local: [pkg/bindings.draco/AGENTS.md](../../pkg/bindings.draco/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 3 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 8 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/bindings.draco/codec.blood`
+
+### `pub enum DracoCodecError`
+
+Failure of the external Draco codec.
+
+**Miembros:**
+
+- `Failed`: The decoder exited non-zero or emitted malformed geometry.
+- `Unavailable`: No `draco_decoder` executable is configured or present on disk.
+
+### `pub fn codec_path() -> Option<str> needs { std.sys.Env, std.sys.Fs }`
+
+Path of the configured `draco_decoder` executable, or `.None` when absent.
+
+`BLOOD3D_DRACO_CODEC` overrides the path; otherwise the executable is
+looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+
+### `pub fn decode_buffer(bytes: [u8]) -> blood3d.loaders.gltf.DracoDecoded needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
+
+Decodes one real Google Draco bitstream with the official `draco_decoder`
+CLI into plain vertex attributes (`blood3d.loaders.gltf.DracoDecoded`).
+
+The bitstream is written to a deterministic temporary file named after the
+BLAKE3 digest of `bytes` (no real clock or RNG), decoded to OBJ by the
+official decoder, parsed into typed attributes and cleaned up.
+
+### `pub fn decode_glb(bytes: [u8]) -> Vec<Option<blood3d.loaders.gltf.DracoDecoded>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { DracoCodecError }`
+
+Decodes every `KHR_draco_mesh_compression` primitive of GLB `bytes` into
+plain `DracoDecoded` data, in `Gltf.primitives` order.
+
+Feed the result to `blood3d.loaders.gltf.expand_draco_glb` and then
+`blood3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
+
+### `pub fn is_available() -> bool needs { std.sys.Env, std.sys.Fs }`
+
+True when a usable `draco_decoder` executable is configured.
 
 ## `pkg/bindings.draco/p3.blood`
 

@@ -1,0 +1,160 @@
+namespace bindings.basisu
+
+/// Failure of the external KTX2 / Basis Universal transcoder.
+@derive(Copy, Eq, Show)
+pub enum BasisuCodecError {
+    /// No `ktx` executable is configured or present on disk.
+    Unavailable
+    /// The transcoder exited non-zero or emitted malformed pixels.
+    Failed
+}
+
+/// Path of the configured KTX2 transcoder (`ktx`), or `.None` when absent.
+///
+/// `BLOOD3D_BASISU_CODEC` overrides the path; otherwise the executable is
+/// looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+pub fn codec_path() -> Option<str>
+    needs { std.sys.Env, std.sys.Fs } {
+    let explicit = std.sys.Env.var("BLOOD3D_BASISU_CODEC")
+    if explicit is .Some(p) && p.len() > 0u64 {
+        let found = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        if found { return .Some(p) }
+    }
+    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let path = std.path.join(dir, "ktx")
+    let found = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if found { .Some(path) } else { .None }
+}
+
+/// True when a usable KTX2 transcoder executable is configured.
+pub fn is_available() -> bool
+    needs { std.sys.Env, std.sys.Fs } {
+    codec_path().is_some()
+}
+
+/// Transcodes a KTX2 image with the official Khronos `ktx` CLI.
+///
+/// Supercompressed BasisU (ETC1S / BasisLZ, UASTC) and Zstd-compressed levels
+/// are transcoded to tightly packed RGBA8 (`TranscodedKtx2.Rgba8`). Uncompressed
+/// `VK_FORMAT_R16G16B16A16_SFLOAT` levels are returned as linear RGBA floats
+/// (`TranscodedKtx2.Rgba16F`). The input file name is a BLAKE3 digest of the
+/// bytes: no real clock or RNG is used.
+pub fn transcode_ktx2(bytes: [u8])
+    -> blood3d.loaders.textures.TranscodedKtx2
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { BasisuCodecError } {
+    let hdr: Option<blood3d.loaders.textures.Ktx2Header> = try {
+        .Some(blood3d.loaders.textures.parse_ktx2_header(bytes)?)
+    } catch { _ => .None }
+    let hdr = hdr ?? fail BasisuCodecError.Failed
+    if hdr.width == 0u32 || hdr.height == 0u32 || hdr.levels.len() == 0u64 {
+        fail BasisuCodecError.Failed
+    }
+    let hdr_float = hdr.vk_format == 97u32 && hdr.supercompression_scheme == 0u32
+    let hdr_rgba8 = hdr.vk_format == 37u32 && hdr.supercompression_scheme == 0u32
+    let supercompressed = hdr.vk_format == 0u32 || hdr.supercompression_scheme != 0u32
+    if !hdr_float && !hdr_rgba8 && !supercompressed { fail BasisuCodecError.Failed }
+    let exe = codec_path() ?? fail BasisuCodecError.Unavailable
+    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let (pid, nonce) = std.sys.Fs.temp_seed("b3d_ktx2")
+    let tag = "b3d_ktx2_${hex_of(bytes)}_${pid}_${nonce}"
+    let in_path = std.path.join(dir, "${tag}.ktx2")
+    std.sys.Fs.make_dir_all(dir) catch { _ => fail BasisuCodecError.Failed }
+    std.sys.Fs.write(in_path, copy_bytes(bytes)) catch { _ => fail BasisuCodecError.Failed }
+    let cmd = std.sys.command(exe)
+    std.sys.arg(mut cmd, "extract")
+    std.sys.arg(mut cmd, "--raw")
+    std.sys.arg(mut cmd, "--stdout")
+    std.sys.arg(mut cmd, "--level")
+    std.sys.arg(mut cmd, "0")
+    if !hdr_float {
+        std.sys.arg(mut cmd, "--transcode")
+        std.sys.arg(mut cmd, "rgba8")
+    }
+    std.sys.arg(mut cmd, in_path)
+    std.sys.arg(mut cmd, "-")
+    let out = try {
+        std.sys.run_bytes(cmd, 0u64)?
+    } catch { _ => { remove_file(in_path); fail BasisuCodecError.Failed } }
+    let ok = match out.status {
+        .Code { code: 0u8 } => true
+        _ => false
+    }
+    if !ok || out.truncated {
+        remove_file(in_path)
+        fail BasisuCodecError.Failed
+    }
+    remove_file(in_path)
+    let pixels = hdr.width.to_u64() * hdr.height.to_u64() * 4u64
+    if hdr_float {
+        if out.stdout.len() != pixels * 2u64 {
+            fail BasisuCodecError.Failed
+        }
+        let floats: Vec<f32> = Vec.with_capacity(pixels)
+        let i = 0u64
+        while i < pixels {
+            let lo = out.stdout[i * 2u64].to_u16()
+            let hi = out.stdout[i * 2u64 + 1u64].to_u16()
+            floats.push(half_to_f32(lo | (hi << 8u16)))
+            i += 1u64
+        }
+        blood3d.loaders.textures.TranscodedKtx2.Rgba16F(move floats)
+    } else {
+        if out.stdout.len() != pixels { fail BasisuCodecError.Failed }
+        blood3d.loaders.textures.TranscodedKtx2.Rgba8(out.stdout)
+    }
+}
+
+fn remove_file(path: str)
+    needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.remove(path)? } catch { _ => () }
+}
+
+fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(bytes.len())
+    std.Vec.push_bytes(mut out, bytes)
+    out
+}
+
+fn hex_of(bytes: [u8]) -> str {
+    let h = std.hash.Blake3.new()
+    std.hash.Blake3.update(mut h, bytes)
+    let digest = std.hash.Blake3.finish(h)
+    let out = ""
+    let i = 0u64
+    while i < 16u64 {
+        let b = digest[i]
+        let hi = ((b >> 4u8) & 0x0Fu8).to_u64()
+        let lo = (b & 0x0Fu8).to_u64()
+        let h = if hi < 10u64 { 48u8 + hi.to_u8() } else { 87u8 + hi.to_u8() }
+        let l = if lo < 10u64 { 48u8 + lo.to_u8() } else { 87u8 + lo.to_u8() }
+        if h < 128u8 { out.push_byte(h) }
+        if l < 128u8 { out.push_byte(l) }
+        i += 1u64
+    }
+    out
+}
+
+/// IEEE 754 binary16 -> binary32 conversion (exact, no fast-math).
+fn half_to_f32(bits: u16) -> f32 {
+    let sign = ((bits >> 15u16) & 1u16).to_u32() << 31u32
+    let exp = ((bits >> 10u16) & 0x1Fu16).to_u32()
+    let frac = (bits & 0x3FFu16).to_u32()
+    let out_bits = if exp == 0u32 {
+        if frac == 0u32 { sign }
+        else {
+            let m = frac
+            let e = -14i32
+            while (m & 0x400u32) == 0u32 {
+                m = m << 1u32
+                e -= 1i32
+            }
+            sign | (((e + 127i32).to_u32()) << 23u32) | ((m & 0x3FFu32) << 13u32)
+        }
+    } else if exp == 31u32 {
+        sign | 0x7F800000u32 | (frac << 13u32)
+    } else {
+        sign | ((exp + 112u32) << 23u32) | (frac << 13u32)
+    }
+    std.f32.from_bits(out_bits)
+}

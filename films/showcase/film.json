@@ -2,14 +2,16 @@
   "title": "El taller del faro · luz, materia y tiempo",
   "width": 1080,
   "height": 1920,
-  "fps": 24,
-  "duration_s": 8.0,
+  "fps": 30,
+  "duration_s": 30.0,
   "shots": [
-    { "id": "umbral", "start_s": 0.0, "end_s": 2.6 },
-    { "id": "mecanismo", "start_s": 2.6, "end_s": 5.4 },
-    { "id": "farol", "start_s": 5.4, "end_s": 8.0 }
+    { "id": "umbral", "start_s": 0.0, "end_s": 5.0 },
+    { "id": "mecanismo", "start_s": 5.0, "end_s": 11.0 },
+    { "id": "guardian", "start_s": 11.0, "end_s": 17.0 },
+    { "id": "giro", "start_s": 17.0, "end_s": 23.0 },
+    { "id": "final", "start_s": 23.0, "end_s": 30.0 }
   ],
-  "poster_time_s": 4.1,
+  "poster_time_s": 14.0,
   "assets": [
     "assets/fresnel_lantern.glb",
     "assets/keeper.glb",
@@ -25,22 +27,42 @@
     {
       "kind": "text",
       "text": "EL TALLER DEL FARO",
-      "start_s": 5.8,
-      "end_s": 8.0,
+      "start_s": 0.6,
+      "end_s": 4.6,
       "x": 150,
-      "y": 1630,
+      "y": 1580,
       "scale": 4.2,
       "color": [1.0, 0.92, 0.76, 1.0]
     },
     {
       "kind": "text",
       "text": "blood.3d - luz, materia y tiempo",
-      "start_s": 6.2,
-      "end_s": 8.0,
-      "x": 290,
-      "y": 1730,
+      "start_s": 1.2,
+      "end_s": 4.6,
+      "x": 286,
+      "y": 1685,
       "scale": 1.8,
       "color": [0.85, 0.88, 0.95, 1.0]
+    },
+    {
+      "kind": "text",
+      "text": "EL GUARDIAN DEL FARO",
+      "start_s": 25.2,
+      "end_s": 29.6,
+      "x": 180,
+      "y": 1580,
+      "scale": 3.4,
+      "color": [1.0, 0.88, 0.68, 1.0]
+    },
+    {
+      "kind": "text",
+      "text": "blood.3d - 30 s · 900 frames · CPU bit-exacto",
+      "start_s": 25.8,
+      "end_s": 29.6,
+      "x": 205,
+      "y": 1685,
+      "scale": 1.5,
+      "color": [0.82, 0.86, 0.94, 1.0]
     }
   ],
   "audio": "assets/workshop_theme.wav"

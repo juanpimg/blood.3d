@@ -1,4 +1,8 @@
 Package {
     name: "bindings.basisu"
     version: "0.1.0"
+    deps: [
+        Dep { name: "blood3d.loaders.textures", source: .Path { path: "../blood3d/loaders/textures" } }
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../blood3d/loaders/gltf" } }
+    ]
 }

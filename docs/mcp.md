@@ -192,12 +192,68 @@ Ejemplo:
 }}
 ```
 
+## Puente GPU real (WebGL2 / WebGPU)
+
+Cuando `film.json` (o un argumento `backend` de `preview_frame`,
+`preview_storyboard`, `render_video` o `render_farm`) declara `webgl2` o
+`webgpu` **y los assets GLB del proyecto son GLB 2.0 válidos**, el MCP no
+ejecuta el binario CPU: lanza un arnés determinista de **Chrome headless real**
+(`bench/browser/showcase-gpu.html?backend=webgl2|webgpu&frame=N&...`) sobre un
+servidor HTTP local `127.0.0.1` que sirve únicamente el proyecto confinado y
+los shaders de producción. Otros proyectos (incluidos los stubs de test)
+mantienen el binario compilado sin cambios.
+
+El arnés (`bench/browser/showcase-gpu.js`) usa los **hosts PBR reales**:
+
+- **WebGL2**: `createGlHost` + `installPbr` + `attachGpuTimer` de
+  `bench/browser/gl-host-bench.js`, con `GLSL_PBR_VS`/`GLSL_PBR_FS` y
+  `GLSL_POST_VS`/`GLSL_POST_FS` extraídos literalmente de
+  `pkg/blood3d/host.web/gl/pbr.blood` (L8a), UBO `LightBlock` de 1040 B,
+  shadow map de profundidad 1024², IBL `room` con cadena de mips y post AgX.
+- **WebGPU**: `createWgpuHost` de `bench/browser/wgpu-host.js`, con
+  `WGSL_PBR_VS`/`WGSL_PBR_FS`/`WGSL_SHADOW_VS` extraídos literalmente de
+  `pkg/blood3d/host.web.wgpu/pbr.blood` (L8b), UBOs `frame`/`lights`/`env`/
+  `shadow`/`skin`/`morph`, shadow CSM de 4 capas y cadena de post HDR.
+
+Lee `film.json`, `assets/fresnel_lantern.glb` y `assets/keeper.glb` con un
+lector GLB 2.0 mínimo (posiciones, normales, UV, `JOINTS_0`/`WEIGHTS_0`,
+materiales, PNGs embebidos y clip `KeeperWalk`), y reproduce la escena de
+`films/showcase/scene.blood`: arquitectura, bancada, linterna de Fresnel
+rotatoria, polvo, guardián skinado animado, 10 luces HDR, cámara de 5 planos,
+IBL/sombras y post. `pixel_blake3` es BLAKE3 real sobre el RGBA8 de readback.
+
+**Protocolo de frame**: el arnés devuelve por cada frame un JSON determinista
+con `frame_index`, `time_s`, `width`, `height`, `pixel_blake3`, `raw_sha256`,
+`lit_pixels`, `gpu_ms`, `adapter`, `gpu_error`, y escribe `image.png` y
+`frame.rgba` en el directorio de caché de la receta. El MCP reutiliza
+`encode_video_streaming` / `encode_video` para ensamblar MP4/WebM con el WAV
+declarado, y `manifest_v2` etiqueta `backend`, `policy: gpu-perceptual`,
+`adapter` y `gpu_error`.
+
+Flags de Chrome por defecto (SwiftShader/Vulkan, verificados en esta máquina
+con Chrome 159): `--headless=new --no-sandbox --disable-dev-shm-usage
+--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+--enable-unsafe-webgpu --enable-features=Vulkan`. Se pueden sustituir con
+`BLOOD3D_MCP_CHROME` y `BLOOD3D_MCP_GPU_FLAGS`. Sin esos flags, Chrome devuelve
+`--ozone-platform=wayland is not compatible with Vulkan` y no expone adaptador
+WebGPU; el MCP registra `gpu_error` en lugar de inventar píxeles.
+
+**Diferencias documentadas frente a `scene.blood` / CPU**: el conductor JS
+replica la escena, pero no es bit-idéntico al rasterizador CPU: texturas
+procedurales con ruido suave en lugar de `generate_pbr_set`, IBL `room` con
+mips por caja en lugar de `prefilter_ggx_cube`+SH9 completos, skinning lineal
+en WGSL frente a DQ en CPU, posición de la luz de mano aproximada, títulos
+Canvas2D monospace en lugar de la fuente SDF 5×7 y cadena de post simplificada
+en WebGPU. Por tanto PSNR/SSIM frente a los frames CPU de referencia **puede
+quedar por debajo de los umbrales**; `verify_artifact` informa las métricas
+reales y devuelve `ok: false` con la causa, nunca un `ok` inventado.
+
 ## Política de verificación
 
 | Nivel | Backends | Comprobación |
 |---|---|---|
 | `bit-exact` | `cpu_raster`, `cpu_pt` (y `native-software` v1) | re-renderiza muestra o todos (`full`) y compara `pixel_blake3` + `raw_sha256`; además frames cacheados, EXR, vídeo, audio, póster, hoja de contactos y coherencia del manifiesto |
-| `gpu-perceptual` | `webgl2`, `webgpu` | sin comparación byte a byte contra CPU: exige `lit_pixels > 0`, ausencia de `gpu_error`, `adapter` declarado y, si se pasa `golden` (PNG/RAW o directorio de frames `<índice:06d>.rgba`), PSNR ≥ 30 dB y SSIM ≥ 0,95; sigue detectando manipulación de frames/vídeo/audio/manifiesto |
+| `gpu-perceptual` | `webgl2`, `webgpu` | sin comparación byte a byte contra CPU: exige `lit_pixels > 0`, `gpu_error == null`, `adapter` declarado y PSNR ≥ 30 dB / SSIM ≥ 0,95 frente a `golden` o, si no se pasa, frente a frames CPU de referencia autodescubiertos con la **misma `recipe_hash` de escena** bajo `<project>/.blood3d/cache/<hash>/` (solo lectura); sigue detectando manipulación de frames/vídeo/audio/manifiesto |
 
 Ejemplos:
 

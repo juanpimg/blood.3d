@@ -113,7 +113,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1354 tests) | **6.38 s** en caliente (222/1354 ejecutados, 1132 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1363 tests) | **10.42 s** en caliente (228/1363 ejecutados, 1135 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -547,3 +547,220 @@ revisada con la herramienta de imagen en `/tmp/opencode/showcase-qa/`:
 `final_191.png`. Cuatro iteraciones de luz/material/sombra hasta eliminar el
 sobreexponado, el suelo negro, las bandas especulares del suelo y encuadrar al
 guardián y el título; `pixel_blake3` del frame 24 en `final_024.json`.
+
+## Acta · Comparación perceptual real de la carta de 12 materiales PBR (2026-12-25)
+
+Medición **real** en el mismo navegador y adaptador GPU para las dos partes,
+sin cifras estimadas. **No cambia ningún techo ni estado `B-*`**: acta de
+cobertura y deuda perceptual, no calibración de presupuesto.
+
+### Comandos exactos
+
+```sh
+python3 -m py_compile bench/compare-material-chart.py
+python3 bench/compare-material-chart.py --capture   # captura + métricas + heatmap
+python3 bench/compare-material-chart.py             # recompute desde los PNG guardados
+```
+
+`--capture` sirve `bench/browser/` en un puerto libre, reutiliza `three.module.min.js`
+y `three.core.js` de r188 cacheados desde el commit `ecad852` en
+`bench/out/material-chart/vendor/` (igual que `bench/browser/compare-current.sh`),
+abre las dos páginas en Chrome headless con `--ignore-gpu-blocklist --use-gl=angle
+--use-angle=gl --enable-unsafe-webgpu --enable-features=Vulkan`, recoge el PNG de
+`canvas.toDataURL` por POST y publica el JSON. Los resultados temporales viven en
+`bench/out/material-chart/` (ignorado por git); los perfiles de Chrome van a
+`/tmp/opencode/` para no introducir symlinks en el workspace.
+
+### Contexto y configuración igualada
+
+| Campo | Valor |
+|---|---|
+| Fecha / SO / CPU | 2026-12-25 · linux-x64 · i7-12700H (gobernador `powersave`) |
+| Chrome / GPU | 159.0.8154.112 · `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)` en ambos lados |
+| Versiones | Blood 0.0.19 · three.js r188 (`THREE.REVISION = 188`, bundle de `ecad852`) |
+| Resolución / fondo | 640×360 · `#0d0f17` = sRGB `[13, 15, 23]` en ambos |
+| Carta (`b3d-mat-v1`) | 12 esferas 6×2, `R=0.48`, `SEG_U=32`, `SEG_V=24`, `DX=DY=1.10`, mismos buffers de vértice/índice en los dos motores |
+| Cámara | perspectiva `FOV=40°`, posición `(0, 0, 5.5)`, objetivo `(0, 0, 0)` |
+| Luces | 3 direccionales (key 2.4, fill 1.0, rim 1.6) con direcciones/colores idénticos |
+| IBL | HDRI analítico determinista (cara de 64², RGBA8 lineal); PMREM en three.js, cubemap + SH9 + LUT Karis en blood |
+| Cadena de color | `ACESFilmicToneMapping` + `outputColorSpace=SRGBColorSpace` idénticos (en blood se sustituye la función `aces` de Narkowicz y el gamma `1/2.2` de L8a por r188 ACES + sRGB exacto, documentado en la página) |
+| Backend blood | **WebGL2 L8a real**, 12 draws: `GLSL_PBR_VS`/`GLSL_PBR_FS` de `pkg/blood3d/host.web.gl/pbr.blood` importados desde `bench/browser/gl-host.js` + `gl-host-bench.js`; no se usa raster CPU porque el host WebGL2 sí presenta los 12 materiales |
+
+Nota de driver: la ruta HDR `RGBA16F` del host de bench
+(`gl_create_hdr_target`/`gl_begin_hdr_frame`) dibuja una banda corrupta con
+geometría indexada en este Mesa/Iris Xe headless; por eso la página blood
+renderiza directamente al framebuffer por defecto con los descriptores L8a
+verbatim salvo la cadena de color alineada.
+
+### Métricas medidas (máscara de 55 208 px, 672 ventanas 8×8)
+
+Máscara analítica idéntica para ambos PNG (discos inscritos de las 12 esferas
+proyectadas, `0.90·r_in − 2 px`, sin bordes ni UI); SSIM de ventanas 8×8
+completamente dentro de la máscara; constantes `C1=650,25`, `C2=5852,25`,
+luma Rec. 601 y ΔE CIE76 D65 iguales a `pkg/blood3d/testing/perceptual_tests.blood`.
+
+| Métrica | Valor | Umbral del plan C9 |
+|---|---:|---|
+| PSNR (RGB, máscara) | **14,717 dB** | ≥ 30 dB |
+| SSIM (8×8) | **0,948532** | > 0,97 |
+| ΔE CIE76 medio | **12,2419** | < 2 |
+| ΔE CIE76 p95 / máx | 52,2723 / 72,7131 | — |
+| PSNR full-frame (contexto) | 19,548 dB | — |
+
+**`ok: false` (medición histórica del primer acta).** No se alcanzó el criterio
+C9 (ΔE < 2, SSIM > 0,97, PSNR ≥ 30 dB). Estado: **deuda abierta en ese momento**;
+resuelta y medidas nuevas en el acta «Resolución de la deuda perceptual» más
+abajo. Ningún presupuesto `B-*` cambia.
+
+| Material | ΔE medio | ΔE p95 | Causa principal |
+|---|---:|---:|---|
+| `glass` | 55,723 | 66,276 | transmisión/refracción de three.js; L8a la trata como dieléctrico opaco |
+| `sheen` | 13,387 | 22,290 | capa sheen de tela ausente en L8a |
+| `wet` | 10,846 | 20,805 | clearcoat aproximado por baja rugosidad (0,10) |
+| `clearcoat` | 10,848 | 30,814 | clearcoat aproximado por baja rugosidad (0,14) |
+| `clay` | 9,581 | 21,002 | Smith/GGX visibility + LUT + prefiltrado IBL |
+| `graphite` | 9,753 | 27,703 | id., más distinto reparto diffuse/specular metálico |
+| `copper` | 8,585 | 24,869 | desplazamiento del lóbulo especular |
+| `chrome` | 7,511 | 22,857 | id. |
+| `dielectric` | 7,197 | 21,089 | id. + normalización SH9/PMREM |
+| `gold` | 6,976 | 23,604 | id. |
+| `marble` | 6,580 | 17,897 | id. + TBN derivada frente a tangente explícita |
+| `emissive` | 2,233 | 4,696 | casi solo emisivo: cota de la diferencia residual de cadena/IBL |
+
+### Causa de las diferencias residuales (medidas, no supuestas)
+
+1. **Capas físicas de `MeshPhysicalMaterial` no presentes en L8a**: transmisión
+   (`glass`, ΔE 55,7), sheen (`sheen`, 13,4) y clearcoat (`wet`, `clearcoat`,
+   ~10,8). Los dos primeros dominan el promedio; sin ellos los 9 materiales
+   comunes quedan entre 2,2 y 9,8 de ΔE medio.
+2. **BRDF directo**: `GLSL_PBR_FS` usa `geom_smith` con `k = a/2`, mientras
+   three.js r188 usa `V_GGX_SmithCorrelated`; el heatmap localiza la diferencia
+   en los picos especulares de oro/cobre/cromo/graphite.
+3. **IBL**: el SH9 de blood se integra sobre el mismo HDRI analítico y requiere
+   la normalización `π` frente a la irradiancia de PMREM para igualar la difusa
+   (corrección medida: ΔE 17,91 → 12,24); el specular de L8a consulta
+   `textureLod(ibl_cube, r, rough·7)` sobre el cubemap con mipmaps, frente al
+   prefiltrado GGX de PMREM. El HDRI es RGBA8 (sin picos > 1), lo que acota el
+   contraste de los reflejos en ambos.
+4. **Cadena de color**: ya alineada a r188 (ACESFilmic + sRGB exacto). La
+   sustitución del tone map de Narkowicz de L8a cambió el ΔE de 18,24 a 24,49
+   antes de corregir SH9 (los metales mejoraron y los dieléctricos empeoraron),
+   y a **12,24** tras corregir la normalización π; el
+   material emisivo (ΔE 2,23) sirve de sonda de la diferencia residual.
+
+Evidencia visual: `bench/out/material-chart/three.png`, `blood.png`, `diff.png`
+(heatmap) y `side-by-side.png`; JSON completo en
+`bench/out/material-chart/metrics.json`.
+
+## Resolución de la deuda perceptual · carta de 12 materiales PBR (2026-12-25)
+
+**Resuelta.** Misma carta `b3d-mat-v1`, mismo adaptador `ANGLE (Intel, Mesa
+Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)`, mismos flags
+`--ignore-gpu-blocklist --use-gl=angle --use-angle=gl --enable-unsafe-webgpu
+--enable-features=Vulkan`, 640×360 y máscara analítica de 55 208 px / 672
+ventanas 8×8. Dos capturas consecutivas con
+`python3 bench/compare-material-chart.py --capture` dieron **cifras idénticas
+bit a bit**; no cambia ningún techo ni estado `B-*` (`B-MATERIAL-CHART` sigue
+`.Provisional`: esta acta es de paridad perceptual, no de calibración de
+presupuesto).
+
+| Métrica | Antes | Después | Umbral C9 |
+|---|---:|---:|---|
+| PSNR (RGB, máscara) | 14,717 dB | **55,833 dB** | ≥ 30 dB ✅ |
+| SSIM (8×8) | 0,948532 | **0,999985** | > 0,97 ✅ |
+| ΔE CIE76 medio | 12,2419 | **0,0957** | < 2 ✅ |
+| ΔE CIE76 p95 / máx | 52,2723 / 72,7131 | **0,7601 / 1,4102** | — |
+| PSNR full-frame (contexto) | 19,548 dB | **60,973 dB** | — |
+
+`ok: true` en las dos corridas. `bench/out/material-chart/metrics.json` y
+`capture.json` contienen el detalle; `three.png`, `blood.png` y `diff.png`
+revisados visualmente: no hay banda corrupta y el heatmap queda negro salvo
+ruido de cuantización half-float en los metales.
+
+| Material | ΔE medio antes | ΔE medio después | ΔE p95 después |
+|---|---:|---:|---:|
+| `gold` | 6,976 | 0,162 | 0,752 |
+| `copper` | 8,585 | 0,123 | 0,737 |
+| `chrome` | 7,511 | 0,119 | 0,737 |
+| `dielectric` | 7,197 | 0,000 | 0,000 |
+| `clay` | 9,581 | 0,000 | 0,000 |
+| `wet` | 10,846 | 0,006 | 0,000 |
+| `clearcoat` | 10,848 | 0,007 | 0,000 |
+| `sheen` | 13,387 | 0,001 | 0,000 |
+| `glass` | 55,723 | 0,011 | 0,000 |
+| `emissive` | 2,233 | 0,000 | 0,000 |
+| `marble` | 6,580 | 0,016 | 0,000 |
+| `graphite` | 9,753 | 0,647 | 1,022 |
+
+### Causas raíz corregidas (medidas, no supuestas)
+
+1. **Empaquetado std140 del `LightBlock` en la página blood** (defecto mayor):
+   `light_dir_range[16]` ocupa 64 floats, no 16; las tres luces direccionales
+   se escribían con estrido `i*16` y bases `+4/+8/+12`, de modo que el shader
+   leía ceros o direcciones/colores de otras luces. Corregido a estrido `i*4`
+   con bases `0 / 64 / 128 / 192` y `globals` en el float 256.
+2. **Rugosidad duplicada sin mapa ORM**: el fallback `vec3(1.0, pbr_params.y,
+   1.0)` seguido de `orm.g * pbr_params.y` cuadraba la rugosidad (todos los
+   materiales quedaban en ~0,045). Corregido a `vec3(1.0)`.
+3. **BRDF e IBL alineados a r188** en `GLSL_PBR_FS` (espejo byte a byte en
+   `gl-host-bench.js`, verificado por test): `alpha = roughness²`,
+   `V_GGX_SmithCorrelated`, `F_Schlick` de Karis (`exp2`), multiscatter
+   compensation, `geometryRoughness` por derivadas, capas clearcoat
+   (Charlie/Neubelt no, GGX + `IBLSheenBRDF` para sheen), transmisión/IOR con
+   `refract` + Beer–Lambert, anisotropía, emisivo HDR, LUT DFG exacta de r188
+   (16×16 RG16F) y PMREM GGX de 6 mips generado en GPU.
+4. **Convención X del cubemap de three.js r188**: `CubeMapGenerator` invierte X
+   al copiar el `CubeTexture` al `WebGLCubeRenderTarget` (`flipEnvMap=-1` en el
+   destino). Sin ese espejo, el IBL especular de los metales era ~1,5× más
+   oscuro (ΔE medio 2,6281, PSNR 26,802 dB); alinearlo dejó ΔE 0,0957 y PSNR
+   55,833 dB.
+5. **Banda corrupta de `RGBA16F` (solución elegida)**: sonda aislada
+   (`EXT_color_buffer_float` + FBO RGBA16F + `DEPTH_COMPONENT24` +
+   `drawElements`) confirmó que el FBO RGBA16F es íntegro en este driver;
+   `gl.validateProgram` sobre la ruta HDR del host de bench diagnostics
+   `Two textures of different types use the same sampler location` y se
+   encontraron tres defectos reales en `gl-host-bench.js`: handles lógicos
+   pasados como objetos WebGL a `use`/`loc`/`bindPbrVao`, descriptor leído como
+   32 B en vez de 128 B y `glPbrAudit` pasando `gl_map_resource(...)=0` como
+   target. Corregidos los tres (ahora `glPbrAudit().ok === true`). Para la
+   carta se usa **presentación RGBA8 sRGB directa** con ACES/sRGB exactos en
+   `GLSL_PBR_FS` y `RGBA16F` **solo offscreen** para el búfer lineal de
+   transmisión (con `texStorage2D` para que los mips 1..5 sean adjuntables a
+   FBO en Mesa/Iris Xe). Verificado visualmente: sin banda.
+
+Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
+`metrics.json` (antes en el acta anterior).
+
+### Acta conjunta de cierre (codecs, paridad perceptual, streaming 30 s)
+
+- **Draco/BasisU reales** (`tools/fetch-codecs.sh`): `draco 1.5.9` y `KTX-Software 4.4.2`
+  con SHA-256 fijados; `pkg/bindings.draco` decodifica `cube.drc` (8 vértices/12
+  triángulos, tolerancia de cuantización <0,01 pos/UV, <0,05 normales) y
+  `pkg/bindings.basisu` transcodifica KTX2 UASTC+Zstd (error máximo 0 frente al
+  PNG) y ETC1S/BasisLZ (media ≤40, máx ≤96 por canal), conectados en
+  `import_gltf_with_codecs`. Sin codecs instalados los tests hacen SKIP explícito.
+- **Paridad perceptual real vs three.js r188** (`python3 bench/compare-material-chart.py --capture`,
+  640×360, 55 208 px / 672 ventanas, Intel Iris Xe / Mesa, ambos motores):
+  PSNR **14,717 → 55,833 dB**, SSIM **0,948532 → 0,999985**, ΔE CIE76 medio
+  **12,2419 → 0,0957** (p95 0,7601, máx 1,4102), `ok: true` en dos capturas
+  idénticas. Se alineó `GLSL_PBR_FS` de L8a con el modelo físico r188
+  (clearcoat, sheen, transmisión/IOR, anisotropía, V_GGX_SmithCorrelated,
+  DFG LUT, PMREM, ACES/sRGB) y se corrigió la presentación RGBA8 sRGB con
+  RGBA16F solo offscreen. Umbrales C9: ΔE<2, SSIM>0,97, PSNR≥30 dB ✅.
+- **Streaming MCP**: `render_farm`/`render_video` eliminan `.rgba`/`.png`
+  intermedios tras hashear y alimentan ffmpeg por `stdin` en orden canónico;
+  caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
+  `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
+
+- **Corto 30 s / 30 fps (CPU, verificado)**: `films/showcase` 1080×1920,
+  900 frames, personaje glTF skinado (14 huesos, `KeeperWalk` 2,4 s en bucle,
+  morph `SaluteBreath`, 4 mapas PBR 128², 2904 vértices / 968 triángulos),
+  10 luces, IBL, sombras y post cinematográfico. `render_farm` (4 workers,
+  streaming a ffmpeg, 0 `.rgba` retenidos, caché 1,6 GB):
+  `recipe_hash=7ff2b7f69d0b83fe542b882972df1e8a88eb4d12772639b59f80828141ec9160`,
+  `video_sha256=8bb5fb93f8527974f7f88b893bd0bbab5434e6e3eaf24c595746808f22ce4a22`,
+  `verify_artifact: ok=true, checked_frames=[0,450,899], mismatches=[]`,
+  `ffprobe: h264 1080×1920 30/1 fps, 900 frames, 30,000000 s, AAC 30 s`.
+  Tres defectos visuales corregidos tras QA: jerarquía glTF vs
+  `inverseBindMatrices`, winding invertido en cilindros/cajas y PNGs de mapas
+  entregados codificados al muestreador CPU.

@@ -1,0 +1,557 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Canonical 12-material PBR chart rendered by the production blood.3d
+// WebGL2 L8a pipeline (pkg/blood3d/host.web.gl/pbr.blood GLSL descriptors)
+// imported from bench/browser/gl-host.js + gl-host-bench.js.
+//
+// Chart id b3d-mat-v1: constants mirrored verbatim in material-chart.html
+// and bench/compare-material-chart.py.
+//
+// Color/IBL chain aligned to three.js r188: GPU PMREM GGX convolution of the
+// same analytic HDRI, exact r188 16x16 RG16F DFG LUT, exact ACESFilmic +
+// sRGB transfer in GLSL_PBR_FS. The final presentation goes straight to the
+// RGBA8 default framebuffer; RGBA16F is only used offscreen for the linear
+// transmission buffer (EXT_color_buffer_float), avoiding the driver band
+// historically seen when presenting an RGBA16F HDR target on Mesa/Iris Xe.
+import { createGlHost } from './gl-host.js';
+import { GLSL_PBR_VS, GLSL_PBR_FS, PBR_LAYOUT } from './gl-host-bench.js';
+
+const W = 640, H = 360, R = 0.48, SEG_U = 32, SEG_V = 24;
+const DIST = 5.5, FOV = 40, DX = 1.10, DY = 1.10;
+const BG_SRGB = [13, 15, 23], CUBE_SIZE = 64;
+const EXPOSURE_PRE = 1.0; // r188 ACESFilmicToneMapping applies /0.6 internally
+const LIGHTS = [
+  { dir: [ 0.45,  0.72,  0.53], color: [1.00, 0.95, 0.88], intensity: 2.4 },
+  { dir: [-0.72,  0.18,  0.67], color: [0.55, 0.72, 1.00], intensity: 1.0 },
+  { dir: [ 0.15,  0.35, -0.92], color: [1.00, 0.78, 0.62], intensity: 1.6 },
+];
+const MATERIALS = [
+  { name: 'gold',       base: [1.000, 0.766, 0.336], metal: 1.00, rough: 0.18 },
+  { name: 'copper',     base: [0.955, 0.638, 0.538], metal: 1.00, rough: 0.26 },
+  { name: 'chrome',     base: [0.920, 0.920, 0.940], metal: 1.00, rough: 0.08 },
+  { name: 'dielectric', base: [0.820, 0.820, 0.800], metal: 0.00, rough: 0.45 },
+  { name: 'clay',       base: [0.550, 0.310, 0.220], metal: 0.00, rough: 0.90 },
+  { name: 'wet',        base: [0.180, 0.340, 0.480], metal: 0.00, rough: 0.35,
+    clearcoat: 1.0, clearcoatRoughness: 0.08 },
+  { name: 'clearcoat',  base: [0.620, 0.060, 0.050], metal: 0.00, rough: 0.36,
+    clearcoat: 1.0, clearcoatRoughness: 0.06 },
+  { name: 'sheen',      base: [0.300, 0.120, 0.360], metal: 0.00, rough: 0.80,
+    sheen: 1.0, sheenRoughness: 0.50, sheenColor: [0.85, 0.55, 0.70] },
+  { name: 'glass',      base: [0.820, 0.930, 0.960], metal: 0.00, rough: 0.06,
+    transmission: 0.90, ior: 1.5, thickness: 0.8 },
+  { name: 'emissive',   base: [0.080, 0.080, 0.100], metal: 0.00, rough: 0.45,
+    emissive: [1.00, 0.32, 0.08], emissiveIntensity: 1.5 },
+  { name: 'marble',     base: [0.880, 0.860, 0.820], metal: 0.00, rough: 0.28, maps: true },
+  { name: 'graphite',   base: [0.240, 0.260, 0.300], metal: 0.85, rough: 0.38 },
+];
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+function envSample(x, y, z) {
+  let r = 0.10 + 0.10 * (0.5 + 0.5 * y);
+  let g = 0.11 + 0.11 * (0.5 + 0.5 * y);
+  let b = 0.14 + 0.13 * (0.5 + 0.5 * y);
+  const spot = (dx, dy, dz, p, col, amp) => {
+    const l = Math.hypot(dx, dy, dz), d = Math.max(0, (x * dx + y * dy + z * dz) / l);
+    const s = Math.pow(d, p) * amp;
+    r += col[0] * s; g += col[1] * s; b += col[2] * s;
+  };
+  spot( 0.45,  0.75,  0.48, 10, [1.00, 0.96, 0.90], 0.85);
+  spot(-0.75,  0.25,  0.60,  8, [0.55, 0.72, 1.00], 0.55);
+  spot( 0.10,  0.30, -0.95, 12, [1.00, 0.85, 0.70], 0.65);
+  return [Math.min(1, r), Math.min(1, g), Math.min(1, b)];
+}
+function cubeBytes(size) {
+  const face = size * size * 4, out = new Uint8Array(face * 6);
+  for (let i = 0; i < 6; i++) for (let py = 0; py < size; py++) {
+    const t = ((py + 0.5) / size) * 2 - 1;
+    for (let px = 0; px < size; px++) {
+      const s = ((px + 0.5) / size) * 2 - 1;
+      let v;
+      if (i === 0) v = [ 1, -t, -s];
+      else if (i === 1) v = [-1, -t,  s];
+      else if (i === 2) v = [ s,  1,  t];
+      else if (i === 3) v = [ s, -1, -t];
+      else if (i === 4) v = [ s, -t,  1];
+      else v = [-s, -t, -1];
+      const l = Math.hypot(v[0], v[1], v[2]), c = envSample(v[0] / l, v[1] / l, v[2] / l);
+      const at = i * face + (py * size + px) * 4;
+      out[at] = Math.round(c[0] * 255); out[at + 1] = Math.round(c[1] * 255);
+      out[at + 2] = Math.round(c[2] * 255); out[at + 3] = 255;
+    }
+  }
+  return out;
+}
+// Exact 16x16 RG16F split-sum DFG LUT from three.js r188 (WebGLMaterials).
+const DFG_B64 = 'tTDROkwxTTrSMxw57zUoOPM3pjbRODk1eTkQNPg5UjJTOvAwlDrJL786NS7aOgUt6DofLO064CrqOtEp4Tr/KDg25DhKNs44mTZeOE43LDc5OKQ13DhiNG45xDLeOTQxKzoDMFk6Oi5tOuEsbjq6K186MypJOgopLTomKAo66CaUONc2lzjJNqM4dTa8OKw17jicND45MjOXOYYx4jk4MBM6dS4pOvUsLTqsKyE6/ykEOrwo3DmQJ605GiZ4OfokrDmoNKw5ozSuOYA0rjkjNLE5DjPCOakx4DljMPw5tS4MOh0tFDrPKwc6/ynpOaMovjk8J4k5syVKOYgkBzlFI3c6IzJ2Oh8yczoEMmo6szFYOhQxRTo7MDQ6ti4mOjEtHjrvKws6DSrsOaEowDkbJ4c5gCVEOUkk+ji9Iqw4VSEHO8ovBjvKLwA7uC/0Onwv2zrqLrQ6AC6FOuwsXjrFKzY6ACoNOpko3DkHJ6A5YiVaOSQkCzloIrc4/SBfONEfaTu5LGg7uyxiO7ssVjuuLDs7eCwNOwoszzrjKpI6mClUOmcoFzrQJtM5PCWJOQIkNTkmItw4vSB9OFQfHTizHak7aymoO28pozt7KZg7hyl/O3YpTjsnKQ47lSjCOrcnczo7JiM65yTQOZsjdjnZIRc5fiCyOOceSzhTHcc3HhzSO8sl0TvTJc078CXCOx8mrTtFJn07LSY+O8Ql7DoPJZM6OiQyOs4i0DlbIWk5KiD+OG4ejzjxHB84mxtiN90Z6TurIek7tyHlO+Uh3TtBIsk7pyKgO+wiYjvNIg87RyKuOnUhRDqIINQ5SR9gOb4d6Th3HHA46BrxN1MZCDcbGPY76hz2O/sc8zs4Hew7vR3aO3wetzslH307eR8sO0wfxjqmHlU6ux3aOb0cWjmdG9g4ABpVOKwYqzc8F7c2mBX8OzYX/DtZF/k75xf0O5YY5DuXGcY7qBqRO4QbQzvSG946ihtlOs0a4jnTGVc5zRjKOLMXPjgTFm03vxRvNl4T/zsbEP87ORD8O8gQ+TsmEuo7KBTPO4QVnzvFFlQ7mhfwOs4XdjpxF+o5pBZWOacVvzinFCk4eRM1N+oRLTahEAA8GwYAPGoG/jscCPo7TArtOxYN1TuzD6k7TRFjO3wSATsvE4U6RBP0OdISVzkNErU4IhEXODwQAzfTDvA1bQ0APHoAADyJAP47HQH7O3wC8Dv6BNo7gQixO80KbzuXDBA7ew2TOvEN/jnvDVk5ig2vOOkMCDgxDNU28Aq5NaMJADwAAAA8AQD/OxUA+ztZAPI7/QDdO98BtzscA3k7fAQdO9QFoDrVBgg6WgddOV4Hqjj3BvQ3SAasNnYFhjWfBA==';
+function dfgBytes() {
+  const bin = atob(DFG_B64), out = new Uint16Array(512);
+  for (let i = 0; i < 512; i++) out[i] = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+  return out;
+}
+function marbleMaps(n) {
+  const base = new Uint8Array(n * n * 4), norm = new Uint8Array(n * n * 4);
+  const h = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n;
+    const w = u * 3.0 + 0.32 * Math.sin(v * Math.PI * 4.0) + 0.11 * Math.sin(v * Math.PI * 10.0);
+    const vein = Math.pow(Math.abs(Math.sin(w * Math.PI * 2.0)), 10.0);
+    const at = (y * n + x) * 4, m = vein * 0.65;
+    base[at]     = Math.round(255 * (0.88 * (1 - m) + 0.40 * m));
+    base[at + 1] = Math.round(255 * (0.86 * (1 - m) + 0.38 * m));
+    base[at + 2] = Math.round(255 * (0.82 * (1 - m) + 0.36 * m));
+    base[at + 3] = 255;
+    h[y * n + x] = 0.5 + 0.16 * Math.sin(u * Math.PI * 12.0 + v * Math.PI * 6.0) - 0.30 * vein;
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = (h[y * n + ((x + 1) % n)] - h[y * n + ((x + n - 1) % n)]) * 2.2;
+    const dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * 2.2;
+    const l = Math.hypot(-dx, -dy, 1.0), at = (y * n + x) * 4;
+    norm[at]     = Math.round((-dx / l * 0.5 + 0.5) * 255);
+    norm[at + 1] = Math.round((-dy / l * 0.5 + 0.5) * 255);
+    norm[at + 2] = Math.round((1.0 / l * 0.5 + 0.5) * 255);
+    norm[at + 3] = 255;
+  }
+  return { base, norm };
+}
+// Identical lat-long sphere to material-chart.html, packed in PBR_LAYOUT
+// (48 B per vertex: pos3, normal3, uv2, tangent4).
+function sphereBuffers() {
+  const stride = 12, verts = new Float32Array((SEG_U + 1) * (SEG_V + 1) * stride);
+  let p = 0;
+  for (let iy = 0; iy <= SEG_V; iy++) {
+    const v = iy / SEG_V, th = v * Math.PI;
+    for (let ix = 0; ix <= SEG_U; ix++) {
+      const u = ix / SEG_U, ph = u * Math.PI * 2;
+      const sx = Math.sin(th), nx = -Math.cos(ph) * sx, ny = Math.cos(th), nz = Math.sin(ph) * sx;
+      const tx = Math.sin(ph), tz = Math.cos(ph), tl = Math.hypot(tx, tz) || 1;
+      verts.set([R * nx, R * ny, R * nz, nx, ny, nz, u, 1 - v,
+                 tx / tl, 0, tz / tl, 1], p);
+      p += stride;
+    }
+  }
+  const idx = new Uint16Array(SEG_U * SEG_V * 6);
+  p = 0;
+  for (let iy = 0; iy < SEG_V; iy++) for (let ix = 0; ix < SEG_U; ix++) {
+    const a = iy * (SEG_U + 1) + ix, b = a + SEG_U + 1;
+    idx.set([a, b, a + 1, b, b + 1, a + 1], p);
+    p += 6;
+  }
+  return { verts, idx };
+}
+function perspective(fovDeg, aspect, near, far) {
+  const f = 1 / Math.tan(fovDeg * Math.PI / 360), nf = 1 / (near - far);
+  return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0,
+    0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+}
+function mul4(a, b) {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1]
+                 + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  }
+  return o;
+}
+function translation(x, y, z) {
+  return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+}
+
+// GPU PMREM convolution ported from three.js r188 (PMREMGenerator):
+// 256-sample Hammersley GGX VNDF prefilter + integration for the roughest
+// mips, producing 6 cube mip levels (256..8) with roughness 0..1.
+function createPmrem(gl, cubeSrc) {
+  const compile = (t, src) => {
+    const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  const prog = (fsSrc) => {
+    const vs = compile(gl.VERTEX_SHADER, `#version 300 es
+      out vec2 v_xy;
+      void main() {
+        vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        v_xy = p * 2.0 - 1.0;
+        gl_Position = vec4(v_xy, 0.0, 1.0);
+      }`);
+    const fs = compile(gl.FRAGMENT_SHADER, `#version 300 es
+      precision highp float;
+      in vec2 v_xy;
+      uniform int u_face;
+      out vec4 o;
+      vec3 faceDir(int f, vec2 p) {
+        if (f == 0) return vec3( 1.0, -p.y, -p.x);
+        if (f == 1) return vec3(-1.0, -p.y,  p.x);
+        if (f == 2) return vec3( p.x,  1.0,  p.y);
+        if (f == 3) return vec3( p.x, -1.0, -p.y);
+        if (f == 4) return vec3( p.x, -p.y,  1.0);
+        return vec3(-p.x, -p.y, -1.0);
+      }
+      ${fsSrc}
+    `);
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+    return p;
+  };
+  // r188 CubeMapGenerator samples the source CubeTexture with the X convention
+  // of WebGLCubeRenderTarget (flipEnvMap=-1 on the render target), so the PMREM
+  // source is mirrored in X relative to the raw canvas cube faces.
+  const copyProg = prog(`uniform samplerCube envMap;
+    void main() { vec3 d = normalize(faceDir(u_face, v_xy)); o = vec4(textureLod(envMap, vec3(-d.x, d.y, d.z), 0.0).rgb, 1.0); }`);
+  const ggxProg = prog(`
+    #define GGX_SAMPLES 256u
+    #define PI 3.141592653589793
+    uniform samplerCube envMap;
+    uniform float roughness;
+    uniform float lodBias;
+    float radicalInverse_VdC(uint bits) {
+      bits = (bits << 16u) | (bits >> 16u);
+      bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+      bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+      bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+      bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+      return float(bits) * 2.3283064365386963e-10;
+    }
+    vec2 hammersley(uint i, uint N) { return vec2(float(i)/float(N), radicalInverse_VdC(i)); }
+    void main() {
+      vec3 N = normalize(faceDir(u_face, v_xy));
+      if (roughness < 0.001) { o = vec4(textureLod(envMap, N, 0.0).rgb, 1.0); return; }
+      float alpha = roughness * roughness, alpha2 = alpha * alpha;
+      vec3 up = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+      vec3 tangent = normalize(cross(up, N)), bitangent = cross(N, tangent);
+      vec3 acc = vec3(0.0); float wsum = 0.0;
+      for (uint i = 0u; i < GGX_SAMPLES; i++) {
+        vec2 Xi = hammersley(i, GGX_SAMPLES);
+        float invQ = 1.0 / (1.0 - Xi.x + alpha2 * Xi.x);
+        float NdotL = (1.0 - Xi.x - alpha2 * Xi.x) * invQ;
+        if (NdotL > 0.0) {
+          float phi = 2.0 * PI * Xi.y;
+          float sinTheta = 2.0 * alpha * sqrt(Xi.x * (1.0 - Xi.x)) * invQ;
+          vec3 L = N * NdotL + (tangent * cos(phi) + bitangent * sin(phi)) * sinTheta;
+          float lod = max(log2(alpha2 * invQ) + lodBias, 0.0);
+          acc += textureLod(envMap, L, lod).rgb * NdotL;
+          wsum += NdotL;
+        }
+      }
+      o = vec4(acc / max(wsum, 1e-6), 1.0);
+    }`);
+  const intProg = prog(`
+    uniform samplerCube envMap;
+    uniform float sourceLod;
+    uniform float roughness;
+    void main() {
+      vec3 N = normalize(faceDir(u_face, v_xy));
+      const int sourceSize = 16;
+      float texelSize = 2.0 / float(sourceSize);
+      vec3 acc = vec3(0.0); float wsum = 0.0;
+      for (int face = 0; face < 3; face++) {
+        for (int y = 0; y < sourceSize; y++) {
+          for (int x = 0; x < sourceSize; x++) {
+            vec2 uv = (vec2(x, y) + 0.5) * texelSize - 1.0;
+            vec3 dir = face == 0 ? vec3(1.0, uv) : (face == 1 ? vec3(uv.x, 1.0, uv.y) : vec3(uv, 1.0));
+            float invDistance = inversesqrt(1.0 + dot(uv, uv));
+            float NdotL = dot(N, dir);
+            dir *= NdotL < 0.0 ? -1.0 : 1.0;
+            NdotL = abs(NdotL) * invDistance;
+            float alpha = roughness * roughness, alpha2 = alpha * alpha;
+            float d = 1.0 + alpha2 + (alpha2 - 1.0) * NdotL;
+            float w = NdotL * invDistance * invDistance * invDistance / (d * d);
+            acc += textureLod(envMap, dir, sourceLod).rgb * w;
+            wsum += w;
+          }
+        }
+      }
+      o = vec4(acc / max(wsum, 1e-6), 1.0);
+    }`);
+  const makeCube = (levels) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, t);
+    // Immutable storage: mutable per-level cube texImage2D leaves mip levels
+    // 1..5 incomplete as FBO attachments on Mesa/Iris Xe headless.
+    gl.texStorage2D(gl.TEXTURE_CUBE_MAP, levels.length, gl.RGBA16F, levels[0], levels[0]);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const levels = [256, 128, 64, 32, 16, 8];
+  const src = makeCube(levels), dst = makeCube(levels);
+  const fbo = gl.createFramebuffer(), vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const renderLevel = (tex, level, sz, p, setUniforms) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    for (let f = 0; f < 6; f++) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0,
+        gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, tex, level);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw Error('pmrem fbo incomplete at level ' + level + ' face ' + f);
+      gl.viewport(0, 0, sz, sz);
+      gl.useProgram(p);
+      gl.uniform1i(gl.getUniformLocation(p, 'u_face'), f);
+      gl.uniform1i(gl.getUniformLocation(p, 'envMap'), 0);
+      setUniforms(p);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+  };
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeSrc);
+  const depthWas = gl.isEnabled(gl.DEPTH_TEST), cullWas = gl.isEnabled(gl.CULL_FACE);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+  gl.disable(gl.BLEND); gl.depthMask(false);
+  renderLevel(src, 0, 256, copyProg, () => {});
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, src);
+  gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+  const n = levels.length - 1;
+  for (let i = 0; i <= n; i++) {
+    const rough = i > 0 ? 1 - Math.sqrt(1 - i / n) : 0;
+    if (i > n - 3) {
+      renderLevel(dst, i, levels[i], intProg, p => { gl.uniform1f(gl.getUniformLocation(p, 'sourceLod'), 4); gl.uniform1f(gl.getUniformLocation(p, 'roughness'), rough); });
+    } else {
+      const lodBias = rough > 0 ? Math.log2(256) + 0.5 * Math.log2(6 / (256 * Math.pow(rough, 4))) + 0.5 : 0;
+      renderLevel(dst, i, levels[i], ggxProg, p => {
+        gl.uniform1f(gl.getUniformLocation(p, 'roughness'), rough);
+        gl.uniform1f(gl.getUniformLocation(p, 'lodBias'), lodBias);
+      });
+    }
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindVertexArray(null);
+  gl.depthMask(true);
+  if (depthWas) gl.enable(gl.DEPTH_TEST);
+  if (cullWas) gl.enable(gl.CULL_FACE);
+  gl.deleteFramebuffer(fbo); gl.deleteVertexArray(vao);
+  gl.deleteProgram(copyProg); gl.deleteProgram(ggxProg); gl.deleteProgram(intProg);
+  gl.deleteTexture(src);
+  return dst;
+}
+
+try {
+  const canvas = document.getElementById('c');
+  const host = createGlHost(canvas, () => ({ blood_alloc: () => 0 }));
+  if (!host) throw new Error('no WebGL2');
+  const B = host.bench(), gl = B.gl;
+  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float missing');
+  host.gl_create_session(W, H);
+  gl.viewport(0, 0, W, H);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  gl.enable(gl.CULL_FACE);
+  gl.cullFace(gl.BACK);
+  gl.clearColor(BG_SRGB[0] / 255, BG_SRGB[1] / 255, BG_SRGB[2] / 255, 1);
+  gl.clearDepth(1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  // GLSL_PBR_VS/FS verbatim from the production L8a descriptors: exact r188
+  // ACESFilmicToneMapping + sRGB encode, PMREM split-sum IBL and physical layers.
+  const prog = B.cp(GLSL_PBR_VS, GLSL_PBR_FS);
+  const U = n => gl.getUniformLocation(prog, n);
+
+  const { verts, idx } = sphereBuffers();
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+
+  const tex2d = (w, h, data, wrap = gl.REPEAT, nearest = true) => {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    return t;
+  };
+  const cube = cubeBytes(CUBE_SIZE);
+  const cubeSrc = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeSrc);
+  const faceBytes = CUBE_SIZE * CUBE_SIZE * 4;
+  for (let i = 0; i < 6; i++)
+    gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA8,
+      CUBE_SIZE, CUBE_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE,
+      cube.subarray(i * faceBytes, (i + 1) * faceBytes));
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+  const pmrem = createPmrem(gl, cubeSrc);
+
+  // Exact r188 DFG LUT (16x16 RG16F, linear filtering).
+  const brdfTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, brdfTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, 16, 16, 0, gl.RG, gl.HALF_FLOAT, dfgBytes());
+
+  const mm = marbleMaps(256);
+  const baseTex = tex2d(256, 256, mm.base);
+  const normTex = tex2d(256, 256, mm.norm);
+  const whiteTex = tex2d(1, 1, new Uint8Array([255, 255, 255, 255]), gl.CLAMP_TO_EDGE, true);
+
+  // Linear HDR opaque scene for the transmission pass (RGBA16F offscreen only).
+  const opaqueCol = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, opaqueCol);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  const opaqueDep = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, opaqueDep);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, W, H, 0,
+    gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+  const opaqueFbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, opaqueFbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, opaqueCol, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, opaqueDep, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+    throw Error('transmission FBO incomplete');
+
+  // std140 LightBlock: 16 lights x 4 vec4 + globals (PBR_LAYOUT.ubo_bytes = 1040).
+  const ubo = new Float32Array(PBR_LAYOUT.ubo_bytes / 4);
+  // std140: light_dir_range at float 0, light_pos_type at 64,
+  // light_color_cone at 128, light_extra at 192 (16 floats per light),
+  // globals at 256.
+  for (let i = 0; i < LIGHTS.length; i++) {
+    const L = LIGHTS[i], n = Math.hypot(...L.dir), o = i * 4;
+    ubo.set([L.dir[0] / n, L.dir[1] / n, L.dir[2] / n, 0], o);
+    ubo.set([0, 0, 0, 0], o + 64);
+    ubo.set([L.color[0] * L.intensity, L.color[1] * L.intensity,
+             L.color[2] * L.intensity, 0], o + 128);
+    ubo.set([1, 0, -1, 0], o + 192); // intensity=1, no shadow cascade
+  }
+  ubo.set([LIGHTS.length, EXPOSURE_PRE, 1, 0], 256); // count, exposure, ACES, no PCSS
+  const lightUbo = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, lightUbo);
+  gl.bufferData(gl.UNIFORM_BUFFER, ubo, gl.STATIC_DRAW);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, PBR_LAYOUT.ubo_binding, lightUbo);
+
+  const vp = mul4(perspective(FOV, W / H, 0.1, 100), translation(0, 0, -DIST));
+  gl.useProgram(prog);
+  const bi = gl.getUniformBlockIndex(prog, 'LightBlock');
+  if (bi === gl.INVALID_INDEX) throw new Error('missing LightBlock');
+  gl.uniformBlockBinding(prog, bi, PBR_LAYOUT.ubo_binding);
+  gl.uniformMatrix4fv(U('view_proj'), false, vp);
+  gl.uniform3fv(U('camera_pos'), [0, 0, DIST]);
+  gl.uniform1f(U('ibl_intensity'), 1);
+  gl.uniform1i(U('pbr_flags'), 0);
+  gl.uniform4fv(U('uv_params'), [1, 1, 0, 0]);
+  gl.uniform4fv(U('shadow_params'), [0.001, 0, 1, 0]);
+  gl.uniform3f(U('pbr_attenuation_color'), 1, 1, 1);
+  gl.uniform1f(U('pbr_attenuation_distance'), 1e9);
+  gl.uniform3f(U('pbr_model_scale'), 1, 1, 1);
+  const bindTex = (name, unit, tex, target) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(target, tex);
+    gl.uniform1i(U(name), unit);
+  };
+  bindTex('ibl_cube', PBR_LAYOUT.unit.ibl, pmrem, gl.TEXTURE_CUBE_MAP);
+  bindTex('brdf_lut', PBR_LAYOUT.unit.brdf, brdfTex, gl.TEXTURE_2D);
+  for (const name of ['orm_map', 'emissive_map', 'ao_map', 'alpha_map'])
+    bindTex(name, 2, whiteTex, gl.TEXTURE_2D);
+
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  const A = PBR_LAYOUT.attrib, O = PBR_LAYOUT.offset, stride = PBR_LAYOUT.vertex_stride;
+  gl.enableVertexAttribArray(A.position);
+  gl.vertexAttribPointer(A.position, 3, gl.FLOAT, false, stride, 0);
+  gl.enableVertexAttribArray(A.normal);
+  gl.vertexAttribPointer(A.normal, 3, gl.FLOAT, false, stride, O.normal);
+  gl.enableVertexAttribArray(A.uv);
+  gl.vertexAttribPointer(A.uv, 2, gl.FLOAT, false, stride, O.uv);
+  gl.enableVertexAttribArray(A.tangent);
+  gl.vertexAttribPointer(A.tangent, 4, gl.FLOAT, false, stride, O.tangent);
+  // Typed skin attributes required by GLSL_PBR_VS even with pbr_flags=0.
+  const skinBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, skinBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(PBR_LAYOUT.skin_stride), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(A.joints);
+  gl.vertexAttribIPointer(A.joints, 4, gl.UNSIGNED_BYTE, PBR_LAYOUT.skin_stride, O.joints);
+  gl.enableVertexAttribArray(A.weights);
+  gl.vertexAttribPointer(A.weights, 4, gl.FLOAT, false, PBR_LAYOUT.skin_stride, O.weights);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+
+  const setMaterial = (m, i) => {
+    gl.uniformMatrix4fv(U('model'), false,
+      translation((i % 6 - 2.5) * DX, (0.5 - Math.floor(i / 6)) * DY, 0));
+    gl.uniform4fv(U('pbr_base_factor'), [m.base[0], m.base[1], m.base[2], 1]);
+    gl.uniform4fv(U('pbr_emissive'), m.emissive ? [...m.emissive, m.emissiveIntensity] : [0, 0, 0, 0]);
+    gl.uniform4fv(U('pbr_params'), [m.metal, m.rough, 1, 1]);
+    gl.uniform4fv(U('pbr_physical'), [m.clearcoat || 0, m.clearcoatRoughness || 0,
+                                     m.sheen || 0, m.sheenRoughness || 0]);
+    const sc = m.sheenColor || [0, 0, 0];
+    gl.uniform3fv(U('pbr_sheen_color'), sc.map(v => v * (m.sheen || 0)));
+    gl.uniform4fv(U('pbr_physical2'), [m.transmission || 0, m.ior || 1.5,
+                                      m.thickness || 0, 0]);
+    gl.uniform1i(U('map_mask'), m.maps ? 3 : 0);
+    bindTex('base_map', PBR_LAYOUT.unit.base, m.maps ? baseTex : whiteTex, gl.TEXTURE_2D);
+    bindTex('normal_map', PBR_LAYOUT.unit.normal, m.maps ? normTex : whiteTex, gl.TEXTURE_2D);
+  };
+
+  // Pass 1: opaque scene in linear HDR (RGBA16F) for the glass refraction lookup.
+  const linBg = [13, 15, 23].map(v => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, opaqueFbo);
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(linBg[0], linBg[1], linBg[2], 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  let drawCalls = 0;
+  for (let i = 0; i < MATERIALS.length; i++) {
+    const m = MATERIALS[i];
+    if (m.transmission) continue;
+    setMaterial(m, i);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+    drawCalls++;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, opaqueCol);
+  gl.generateMipmap(gl.TEXTURE_2D);
+
+  // Pass 2: final presentation to the RGBA8 default framebuffer (sRGB encoded
+  // by GLSL_PBR_FS, exact r188 ACESFilmicToneMapping).
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(BG_SRGB[0] / 255, BG_SRGB[1] / 255, BG_SRGB[2] / 255, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  bindTex('transmission_sampler', PBR_LAYOUT.unit.morph + 1, opaqueCol, gl.TEXTURE_2D);
+  gl.uniform2f(U('transmission_size'), W, H);
+  for (let i = 0; i < MATERIALS.length; i++) {
+    setMaterial(MATERIALS[i], i);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+    drawCalls++;
+  }
+  gl.finish();
+  const glErr = gl.getError();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const adapter = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  const png = canvas.toDataURL('image/png');
+  const resp = await fetch('/upload/blood.png', {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: png,
+  });
+  report({ engine: 'blood.3d WebGL2 L8a', chart: 'b3d-mat-v1', width: W, height: H,
+    adapter, upload_status: resp.status, draw_calls: drawCalls, gl_error: glErr,
+    backend: 'pkg/blood3d/host.web.gl/pbr.blood GLSL_PBR_VS/FS + r188 PMREM/DFG/ACES/sRGB' });
+  host.gl_destroy_session();
+} catch (err) {
+  report({ engine: 'blood.3d WebGL2 L8a', error: String(err && err.stack || err) });
+}
+</script>
+</body>
+</html>

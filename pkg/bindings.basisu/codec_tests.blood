@@ -1,0 +1,188 @@
+namespace bindings.basisu
+
+// Fixture UASTC+Zstd: 4x4 RGB checker PNG (`checker4.png`,
+// SHA-256 af717d1410558a07651357c2b10df49c5bea75ce1fc6b41b1e499ebcbe971108)
+// encoded with Khronos toktx 4.4.2 `--t2 --encode uastc --zcmp --assign_oetf srgb`.
+// SHA-256 of u4z.ktx2: af540d384cbc78a9ae17dfa1f4f55ed1388a276b4a8aacaae6e154f194724fe1
+const UASTC_ZSTD_HEX: str = "ab4b5458203230bb0d0a1a0a000000000100000004000000040000000000000000000000010000000100000002000000680000002c0000009400000070000000000000000000000000000000000000000401000000000000190000000000000010000000000000002c0000000000000002002800a601020003030000100000000000000000007f000000000000000000ffffffff120000004b54586f7269656e746174696f6e007264000000270000004b545877726974657200746f6b74782076342e342e32202f206c69626b74782076342e342e320000280000004b54587772697465725363506172616d73002d2d656e636f6465207561737463202d2d7a636d700028b52ffd2010810000f5fdcd1c85564b4b150ffff000000000"
+
+// Fixture ETC1S / BasisLZ: same PNG with `--t2 --encode etc1s --assign_oetf srgb`.
+// SHA-256 of e4.ktx2: 6d1e85a368ba469f4f129fa8f338c7be41cb3f5f409f066e7b38bc83c34c0324
+const ETC1S_HEX: str = "ab4b5458203230bb0d0a1a0a000000000100000004000000040000000000000000000000010000000100000001000000680000002c000000940000006c000000000100000000000081000000000000008101000000000000010000000000000000000000000000002c0000000000000002002800a301020003030000080000000000000000003f000000000000000000ffffffff120000004b54586f7269656e746174696f6e007264000000270000004b545877726974657200746f6b74782076342e342e32202f206c69626b74782076342e342e320000210000004b54587772697465725363506172616d73002d2d656e636f6465206574633173000000000100010029000000050000002b00000000000000000000000000000001000000000000000000000001c004000000000000c2039808000000000040460800260000000000001006c00c0000000000005218fcfaaaaf0700c144000000000000f25f2d0098000000000000400800130002000000008801c00400000000000002080000"
+
+// Original PNG's 4x4 checker pixels, RGBA8 (230,180,90) and (40,90,170) in
+// 2x2 cells; row-major from top-left.
+const CHECKER_REF: [u8; 64] = [
+    230u8, 180u8, 90u8, 255u8, 230u8, 180u8, 90u8, 255u8,
+    40u8, 90u8, 170u8, 255u8, 40u8, 90u8, 170u8, 255u8,
+    230u8, 180u8, 90u8, 255u8, 230u8, 180u8, 90u8, 255u8,
+    40u8, 90u8, 170u8, 255u8, 40u8, 90u8, 170u8, 255u8,
+    40u8, 90u8, 170u8, 255u8, 40u8, 90u8, 170u8, 255u8,
+    230u8, 180u8, 90u8, 255u8, 230u8, 180u8, 90u8, 255u8,
+    40u8, 90u8, 170u8, 255u8, 40u8, 90u8, 170u8, 255u8,
+    230u8, 180u8, 90u8, 255u8, 230u8, 180u8, 90u8, 255u8,
+]
+
+fn from_hex(s: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(s.len() / 2u64)
+    let i = 0u64
+    while i < s.len() {
+        let hi = hex_val(s.byte(i))
+        let lo = hex_val(s.byte(i + 1u64))
+        out.push((hi << 4u8) | lo)
+        i += 2u64
+    }
+    out
+}
+
+fn hex_val(c: u8) -> u8 {
+    if c >= 48u8 && c <= 57u8 { c - 48u8 }
+    else if c >= 97u8 && c <= 102u8 { c - 97u8 + 10u8 }
+    else { 0u8 }
+}
+
+test "codec: KTX2 headers of UASTC+Zstd and ETC1S fixtures parse" {
+    let u = from_hex(UASTC_ZSTD_HEX)
+    let e = from_hex(ETC1S_HEX)
+    let hu = blood3d.loaders.textures.parse_ktx2_header(u.view_of())?
+    let he = blood3d.loaders.textures.parse_ktx2_header(e.view_of())?
+    assert hu.width == 4u32 && hu.height == 4u32
+    assert hu.supercompression_scheme == 2u32 // Zstd
+    assert hu.vk_format == 0u32 // VK_FORMAT_UNDEFINED + DFD UASTC
+    assert he.supercompression_scheme == 1u32 // BasisLZ (ETC1S)
+    assert he.vk_format == 0u32
+}
+
+test "codec: ktx transcodes UASTC+Zstd KTX2 to exact RGBA8 pixels" {
+    provide { std.sys.Host } {
+        if !is_available() {
+            std.sys.Stdio.eprintln(
+                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set BLOOD3D_BASISU_CODEC")
+            return ()
+        }
+        let data = from_hex(UASTC_ZSTD_HEX)
+        let out = transcode_ktx2(data.view_of())?
+        match out {
+            .Rgba8(px) => {
+                assert px.len() == 64u64
+                let i = 0u64
+                while i < 64u64 {
+                    assert px[i] == CHECKER_REF[i]
+                    i += 1u64
+                }
+                let img = blood3d.loaders.textures.load_transcoded_ktx2(
+                    data.view_of(), .Rgba8(px.clone()))?
+                assert img.dimensions() == (4u32, 4u32)
+            }
+            _ => assert false
+        }
+    }
+}
+
+test "codec: ktx transcodes ETC1S BasisLZ KTX2 within documented lossy tolerance" {
+    provide { std.sys.Host } {
+        if !is_available() {
+            std.sys.Stdio.eprintln(
+                "SKIP bindings.basisu: ktx unavailable; run tools/fetch-codecs.sh or set BLOOD3D_BASISU_CODEC")
+            return ()
+        }
+        let data = from_hex(ETC1S_HEX)
+        let out = transcode_ktx2(data.view_of())?
+        match out {
+            .Rgba8(px) => {
+                assert px.len() == 64u64
+                // ETC1S is lossy: high-contrast 2x2 checker in one 4x4 block
+                // yields max channel error ~95 and mean channel error ~36.
+                // Tolerance here: every channel within 96, mean <= 40.
+                let sum = 0u64
+                let i = 0u64
+                while i < 64u64 {
+                    let d = if px[i] >= CHECKER_REF[i] {
+                        px[i].to_u64() - CHECKER_REF[i].to_u64()
+                    } else {
+                        CHECKER_REF[i].to_u64() - px[i].to_u64()
+                    }
+                    assert d <= 96u64
+                    sum += d
+                    i += 1u64
+                }
+                assert sum / 64u64 <= 40u64
+            }
+            _ => assert false
+        }
+    }
+}
+
+const KTX2_GLB_JSON: str = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}}],\"images\":[{\"bufferView\":0,\"mimeType\":\"image/ktx2\"}],\"textures\":[{\"source\":0}],\"samplers\":[{\"magFilter\":9728,\"minFilter\":9728}],\"accessors\":[{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":285},{\"buffer\":0,\"byteOffset\":288,\"byteLength\":36}],\"buffers\":[{\"byteLength\":324}]}"
+
+fn build_ktx2_glb(ktx2: [u8]) -> Vec<u8> {
+    let jb = std.bytes.of_str(KTX2_GLB_JSON)
+    let jpad = (4u64 - (jb.len() % 4u64)) % 4u64
+    let bin = Vec.with_capacity<u8>(324u64)
+    std.Vec.push_bytes(mut bin, ktx2)
+    let i = ktx2.len()
+    while i < 288u64 { bin.push(0u8); i += 1u64 }
+    let tri: [f32; 9] = [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32]
+    let i = 0u64
+    while i < 9u64 {
+        let bits = tri[i].to_bits()
+        bin.push((bits & 0xFFu32).to_u8())
+        bin.push(((bits >> 8u32) & 0xFFu32).to_u8())
+        bin.push(((bits >> 16u32) & 0xFFu32).to_u8())
+        bin.push(((bits >> 24u32) & 0xFFu32).to_u8())
+        i += 1u64
+    }
+    let jlen = jb.len() + jpad
+    let total = 12u64 + 8u64 + jlen + 8u64 + bin.len()
+    let out = Vec.with_capacity<u8>(total)
+    push_u32(mut out, 0x46546C67u32)
+    push_u32(mut out, 2u32)
+    push_u32(mut out, total.to_u32())
+    push_u32(mut out, jlen.to_u32())
+    push_u32(mut out, 0x4E4F534Au32)
+    std.Vec.push_bytes(mut out, jb.view_of())
+    let k = 0u64
+    while k < jpad { out.push(0x20u8); k += 1u64 }
+    push_u32(mut out, bin.len().to_u32())
+    push_u32(mut out, 0x004E4942u32)
+    std.Vec.push_bytes(mut out, bin.view_of())
+    out
+}
+
+fn push_u32(mut out: Vec<u8>, v: u32) {
+    out.push((v & 0xFFu32).to_u8())
+    out.push(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+test "codec: KTX2 GLB import fills images[] and ResourceStore with decoded pixels" {
+    provide { std.sys.Host } {
+        if !is_available() {
+            std.sys.Stdio.eprintln(
+                "SKIP bindings.basisu end-to-end: ktx unavailable; run tools/fetch-codecs.sh")
+            return ()
+        }
+        let ktx2 = from_hex(UASTC_ZSTD_HEX)
+        let glb = build_ktx2_glb(ktx2.view_of())
+        let pixels = transcode_ktx2(ktx2.view_of())?
+        let ktx_list: [Option<blood3d.loaders.textures.TranscodedKtx2>; 1] = [.Some(pixels)]
+        let opts = blood3d.loaders.gltf.ImportOptions.default()
+        let scene = blood3d.loaders.gltf.import_gltf_with_codecs(
+            glb.view_of(), [], ktx_list, opts,
+            move blood3d.loaders.gltf.ImportedScene.new(opts))?
+        assert scene.images.len() == 1u64
+        assert scene.images[0u64].bytes.len() == 285u64
+        assert scene.imported_textures.len() == 1u64
+        let tid = scene.imported_textures[0u64].id
+        let tex = scene.textures.texture(tid) ?? assert false
+        assert tex.desc().width == 4u32 && tex.desc().height == 4u32
+        let rgba = tex.bytes()
+        assert rgba.len() == 64u64
+        let i = 0u64
+        while i < 64u64 {
+            assert rgba[i] == CHECKER_REF[i]
+            i += 1u64
+        }
+    }
+}

@@ -317,12 +317,44 @@ pub fn try_import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedSc
 /// compression extensions append a diagnostic and never trap.
 pub fn import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene)
     -> ImportedScene fails { GltfError } {
+    import_gltf_inner(bytes, options, [], move out)?
+}
+
+/// Imports a Draco-compressed GLB whose bitstreams were decoded beforehand by
+/// the host via `bindings.draco` (`decode_glb`), in `Gltf.primitives` order.
+///
+/// Core packages stay free of `std.sys`: the host owns the codec process.
+pub fn import_gltf_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>],
+                              options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let plain = expand_draco_glb(bytes, decoded)?
+    import_gltf_inner(plain.view_of(), options, [], move out)?
+}
+
+/// Imports a GLB with host-decoded Draco geometry and KTX2 images.
+///
+/// `decoded` is `bindings.draco::decode_glb` output; `ktx2` holds one entry per
+/// `Gltf.images` slot produced by `bindings.basisu::transcode_ktx2`. Decoded
+/// pixels are written into `out.textures` while `out.images` keeps the original
+/// encoded bytes.
+pub fn import_gltf_with_codecs(bytes: [u8], decoded: [Option<DracoDecoded>],
+                               ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>],
+                               options: ImportOptions, move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
+    let plain = expand_draco_glb(bytes, decoded)?
+    import_gltf_inner(plain.view_of(), options, ktx2, move out)?
+}
+
+fn import_gltf_inner(bytes: [u8], options: ImportOptions,
+                     ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>],
+                     move out: ImportedScene)
+    -> ImportedScene fails { GltfError } {
     let g = decode(bytes)?
     out.options = options
     out.content_hash = content_hash_of(bytes, options)
     report_extensions(g.raw, mut out)
-    import_textures(g, mut out, options)?
-    import_materials(g, mut out, options)
+    import_textures(g, mut out, options, ktx2)?
+    import_materials(g, mut out, options, ktx2)
     import_geometries(g, mut out, options)?
     import_hierarchy(g, mut out)?
     out.clips = move g.animations
@@ -398,8 +430,9 @@ fn jpeg_dimensions(bytes: [u8]) -> (u32, u32) {
 /// Returns a `TextureId` for `(image, slot)`, reusing an existing allocation
 /// when the same image is already bound with the same colour space.
 fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
-               slot: blood3d.material.MapSlot,
-               options: ImportOptions) -> blood3d.resource.TextureId {
+               slot: blood3d.material.MapSlot, options: ImportOptions,
+               ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>])
+    -> blood3d.resource.TextureId {
     let srgb = slot_srgb(slot)
     let i = 0u64
     while i < out.imported_textures.len() {
@@ -411,9 +444,20 @@ fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
         return blood3d.resource.TEXTURE_ID_NONE
     }
     let img_bytes = images[img.to_u64()].bytes.view_of()
-    let loaded: Option<blood3d.loaders.textures.LoadedTexture> = try {
-        .Some(blood3d.loaders.textures.load_image(img_bytes)?)
-    } catch { _ => .None }
+    let decoded: Option<blood3d.loaders.textures.TranscodedKtx2> = .None
+    if img.to_u64() < ktx2.len() { decoded = ktx2[img.to_u64()].clone() }
+    let loaded: Option<blood3d.loaders.textures.LoadedTexture> =
+        if decoded is .Some(pixels) {
+            let r: Option<blood3d.loaders.textures.LoadedTexture> = try {
+                .Some(blood3d.loaders.textures.load_transcoded_ktx2(img_bytes, pixels)?)
+            } catch { _ => .None }
+            r
+        } else {
+            let r: Option<blood3d.loaders.textures.LoadedTexture> = try {
+                .Some(blood3d.loaders.textures.load_image(img_bytes)?)
+            } catch { _ => .None }
+            r
+        }
     if loaded is .None {
         out.diagnostics.push("B3D-0065: unsupported image format; texture left empty")
         return blood3d.resource.TEXTURE_ID_NONE
@@ -472,7 +516,8 @@ fn map_of(m: Material, slot: blood3d.material.MapSlot) -> i32 {
     }
 }
 
-fn import_textures(g: Gltf, mut out: ImportedScene, options: ImportOptions)
+fn import_textures(g: Gltf, mut out: ImportedScene, options: ImportOptions,
+                   ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>])
     -> () fails { GltfError } {
     if !options.decode_textures { return }
     let mi = 0u64
@@ -494,7 +539,8 @@ fn import_textures(g: Gltf, mut out: ImportedScene, options: ImportOptions)
                         available: g.images.len(),
                     }
                 }
-                let _ = texture_for(mut out, g.images.view_of(), img.to_u32(), slot, options)
+                let _ = texture_for(mut out, g.images.view_of(), img.to_u32(), slot,
+                                    options, ktx2)
             }
             si += 1u64
         }
@@ -502,7 +548,8 @@ fn import_textures(g: Gltf, mut out: ImportedScene, options: ImportOptions)
     }
 }
 
-fn import_materials(g: Gltf, mut out: ImportedScene, options: ImportOptions) -> () {
+fn import_materials(g: Gltf, mut out: ImportedScene, options: ImportOptions,
+                    ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>]) -> () {
     let mi = 0u64
     while mi < g.materials.len() {
         let m = g.materials[mi]
@@ -533,7 +580,8 @@ fn import_materials(g: Gltf, mut out: ImportedScene, options: ImportOptions) -> 
             let slot = slots[si]
             let img = map_of(m, slot)
             if img >= 0i32 {
-                let tid = texture_for(mut out, g.images.view_of(), img.to_u32(), slot, options)
+                let tid = texture_for(mut out, g.images.view_of(), img.to_u32(), slot,
+                                      options, ktx2)
                 mat = mat.with_map(slot, tid)
             }
             si += 1u64

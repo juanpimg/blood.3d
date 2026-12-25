@@ -21,12 +21,14 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 
 ### `pub fn main() -> u8`
 
-«El taller del faro» · corto vertical 1080x1920, 8 s a 24 fps (192 frames).
+«El taller del faro» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).
 
 Integra los trenes 1 y 2 del motor realista en un único plano continuo:
-L5 importador glTF (`load_gltf` sobre los dos assets declarados), L2 PBR v2
-de 6 mapas con texturas procedurales de L10, L3 IBL/atmósfera con SH9 y
-prefiltrado GGX, L4 sombras suaves, L6 `render_scene_v2` (HDR lineal),
-L1 post `cinematic` aplicado por `run_v2`, L9 clip de cámara/animación y
-L11 títulos/audio declarados en `film.json`. Cada píxel es función pura de
-`(t, ctx.v2.seed)`: sin reloj real, sin azar del sistema y sin globales.
+L5 importador glTF (`import_gltf` sobre la linterna de Fresnel y el guardián
+skinado), L2 PBR v2 de 6 mapas con texturas procedurales de L10, L3 IBL/atmósfera
+con SH9 y prefiltrado GGX, 10 luces HDR, L4 sombras suaves, L6 `render_scene_v2_with_scratch`
+(HDR lineal), L1 post `cinematic` aplicado por `run_v2`, L9 rig de cámara
+(`CameraTimeline`) y skinning/morph del personaje (`pose_from_clip`,
+`joint_palette`, `joint_palette_dq`, `deform_vertex_skin` vía
+`render.cpu.deform.deform_batch_full`), y L11 títulos/audio declarados en
+`film.json`. Cada píxel es función pura de `(t, ctx.v2.seed)`.

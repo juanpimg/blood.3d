@@ -10,6 +10,32 @@
 Comparaciones **medidas**, con el comando exacto al lado. Nada aquí es una
 estimación: si una fila no tiene comando, no entra.
 
+## Carta de 12 materiales PBR · comparación perceptual (2026-12-25)
+
+Misma carta `b3d-mat-v1` (12 esferas, 640×360, cámara/luces/HDRI/fondo/cadena de
+color igualados) en **three.js r188** (`MeshPhysicalMaterial` + PMREM) y
+**blood.3d WebGL2 L8a** (12 draws con los descriptores GLSL de
+`pkg/blood3d/host.web.gl/pbr.blood`), sobre la misma GPU Intel Iris Xe / Mesa:
+
+| PSNR | SSIM 8×8 | ΔE CIE76 medio | ΔE p95 | C9 (`ΔE<2, SSIM>0,97, PSNR≥30 dB`) |
+|---:|---:|---:|---:|---|
+| **55,833 dB** | **0,999985** | **0,0957** | **0,7601** | **resuelta** (`ok: true`, dos capturas idénticas) |
+
+Antes de la corrección: 14,717 dB / 0,948532 / 12,2419 / 52,2723 (`ok: false`).
+Se corrigieron el empaquetado std140 del `LightBlock`, la rugosidad duplicada
+sin ORM, el BRDF/IBL completo a r188 (GGX Smith-correlated, multiscatter, LUT
+DFG exacta, PMREM GGX, clearcoat/sheen/transmisión/anisotropía/emisivo) y la
+convención X del cubemap PMREM de r188; la presentación es RGBA8 sRGB con
+`RGBA16F` solo offscreen para el búfer de transmisión (sin banda).
+
+Capturas y heatmap: [`three.png`](out/material-chart/three.png),
+[`blood.png`](out/material-chart/blood.png), [`diff.png`](out/material-chart/diff.png),
+[`side-by-side.png`](out/material-chart/side-by-side.png). Acta completa,
+comandos, per-material y causas raíz en
+[`bench/calibration.md`](calibration.md) (secciones «Comparación perceptual real
+de la carta de 12 materiales PBR» y «Resolución de la deuda perceptual»).
+Reproducible con `python3 bench/compare-material-chart.py --capture`.
+
 
 ## Comparativa en GPU real (Intel Iris Xe, 2026-12-24)
 

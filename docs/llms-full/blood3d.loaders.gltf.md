@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 134 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 141 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
 
@@ -211,6 +211,34 @@ wasm bundle (B3D-0063).
 
 The binding an external host must link for Draco geometry.
 
+### `pub struct DracoBitstreamHeader`
+
+Real Google Draco bitstream header (`DRACO` + version + encoder type/method
++ `u16` flags + optional LEB128 metadata block).
+
+**Miembros:**
+
+- `encoder_method`: Encoding method identifier.
+- `encoder_type`: Encoded geometry kind (`1` = triangular mesh).
+- `flags`: Bitstream flags word (`0x8000` marks trailing metadata).
+- `major`: Bitstream major version (2 for Draco 1.5.x).
+- `minor`: Bitstream minor version.
+- `payload_offset`: First byte of the compressed payload.
+
+### `pub struct DracoDecoded`
+
+Decoded attributes of one Draco primitive, as plain data owned by the host.
+
+Core loaders never invoke an external codec: the host decodes the bitstream
+with `bindings.draco` and hands this struct to `expand_draco_glb`.
+
+**Miembros:**
+
+- `indices`: Triangle indices into the decoded vertex stream.
+- `normals`: Three `f32` per vertex (empty when the bitstream omits normals).
+- `positions`: Three `f32` per vertex.
+- `uvs`: Two `f32` per vertex (empty when the bitstream omits UVs).
+
 ### `pub struct DracoHeader`
 
 Parseable prefix of a Draco-compressed buffer (`KHR_draco_mesh_compression`).
@@ -231,6 +259,11 @@ A linked host can read the returned header, pass the payload to its own
 `DracoBinding.decode_symbol` and build a `LoadedMesh`; a wasm bundle without
 `bindings.draco` fails with `B3D-0063` instead of silently dropping geometry.
 
+### `pub fn draco_bitstreams_of(bytes: [u8]) -> Vec<Option<Vec<u8>>> fails { GltfError }`
+
+Extracts the Draco bitstream of every compressed primitive in `bytes`, in
+`Gltf.primitives` order. Uncompressed primitives produce `.None`.
+
 ### `pub fn draco_primitive_guard(prim: view RawPrimitive, linked: bool) -> Option<GltfCompError> fails { GltfCompError }`
 
 Typed guard for a primitive declaring `KHR_draco_mesh_compression`.
@@ -239,6 +272,21 @@ Returns `.None` when no Draco extension is declared or when `linked` is
 true (a host can then read `DracoHeader` and call `DracoBinding`); fails
 with `GltfCompError.DracoNotLinked` (`B3D-0063`) otherwise instead of
 inventing a bitstream decode.
+
+### `pub fn expand_draco_glb(bytes: [u8], meshes: [Option<DracoDecoded>]) -> Vec<u8> fails { GltfError }`
+
+Rewrites a Draco-compressed GLB into an equivalent plain GLB using the
+host-decoded primitive attributes in `meshes` (same flat order as
+`draco_bitstreams_of`). Primitives whose entry is `.None` keep their Draco
+extension and emit `B3D-0063` on import.
+
+### `pub fn parse_draco_bitstream_header(bytes: [u8]) -> DracoBitstreamHeader fails { GltfCompError }`
+
+Parses the wire header of a real Google Draco bitstream.
+
+Layout: `"DRACO"` (5 B), `major` (1 B), `minor` (1 B), `encoder_type`
+(1 B), `encoder_method` (1 B), `flags` (`u16` LE), then an optional
+LEB128-length-prefixed metadata block when `flags & 0x8000 != 0`.
 
 ### `pub fn parse_draco_header(bytes: [u8]) -> DracoHeader fails { GltfCompError }`
 
@@ -1003,6 +1051,22 @@ lights and the full node hierarchy.
 
 Malformed files fail with a typed `GltfError`; unsupported image formats or
 compression extensions append a diagnostic and never trap.
+
+### `pub fn import_gltf_with_codecs(bytes: [u8], decoded: [Option<DracoDecoded>], ktx2: [Option<blood3d.loaders.textures.TranscodedKtx2>], options: ImportOptions, move out: ImportedScene) -> ImportedScene fails { GltfError }`
+
+Imports a GLB with host-decoded Draco geometry and KTX2 images.
+
+`decoded` is `bindings.draco::decode_glb` output; `ktx2` holds one entry per
+`Gltf.images` slot produced by `bindings.basisu::transcode_ktx2`. Decoded
+pixels are written into `out.textures` while `out.images` keeps the original
+encoded bytes.
+
+### `pub fn import_gltf_with_draco(bytes: [u8], decoded: [Option<DracoDecoded>], options: ImportOptions, move out: ImportedScene) -> ImportedScene fails { GltfError }`
+
+Imports a Draco-compressed GLB whose bitstreams were decoded beforehand by
+the host via `bindings.draco` (`decode_glb`), in `Gltf.primitives` order.
+
+Core packages stay free of `std.sys`: the host owns the codec process.
 
 ### `pub fn try_import_gltf(bytes: [u8], options: ImportOptions, move out: ImportedScene) -> Result<ImportedScene, GltfError>`
 

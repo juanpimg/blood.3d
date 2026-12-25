@@ -267,7 +267,8 @@ void main() {
     v_uv = uv;
     for (int c = 0; c < 4; c++) v_light_pos[c] = light_view_proj[c] * world;
     gl_Position = view_proj * world;
-}`;
+}
+`;
 export const GLSL_SHADOW_FS = `#version 300 es
 precision highp float;
 out vec4 out_color;
@@ -286,6 +287,7 @@ layout(std140) uniform LightBlock {
     vec4 light_extra[16];
     vec4 globals;
 };
+uniform mat4 view_proj;
 uniform vec3 camera_pos;
 uniform vec4 pbr_base_factor;
 uniform vec4 pbr_emissive;
@@ -293,6 +295,13 @@ uniform vec4 pbr_params;
 uniform vec4 uv_params;
 uniform vec4 shadow_params;
 uniform vec4 cascade_splits;
+uniform vec4 pbr_physical;
+uniform vec4 pbr_physical2;
+uniform vec3 pbr_sheen_color;
+uniform vec3 pbr_attenuation_color;
+uniform float pbr_attenuation_distance;
+uniform vec3 pbr_model_scale;
+uniform vec2 transmission_size;
 uniform int map_mask;
 uniform sampler2D base_map;
 uniform sampler2D normal_map;
@@ -301,17 +310,50 @@ uniform sampler2D emissive_map;
 uniform sampler2D ao_map;
 uniform sampler2D alpha_map;
 uniform sampler2D shadow_maps[4];
+uniform sampler2D transmission_sampler;
 uniform samplerCube ibl_cube;
 uniform sampler2D brdf_lut;
 uniform vec3 sh_coeffs[9];
 uniform float ibl_intensity;
 out vec4 out_color;
 const float PI = 3.14159265359;
+const float RECIPROCAL_PI = 0.31830988618;
 
-float ndf_ggx(float ndh, float a) { float a2 = a * a; float d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / max(PI * d * d, 1e-5); }
-float geom_smith(float ndv, float ndl, float a) { float k = a * 0.5; return (ndv / (ndv * (1.0 - k) + k)) * (ndl / (ndl * (1.0 - k) + k)); }
-vec3 fresnel(float c, vec3 f0) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+float pow2(float x) { return x * x; }
+float pow4(float x) { float x2 = x * x; return x2 * x2; }
+float max3(vec3 v) { return max(max(v.x, v.y), v.z); }
+float average3(vec3 v) { return (v.x + v.y + v.z) / 3.0; }
+float roughnessToMip(float r) { r = clamp(r, 0.0, 1.0); return 5.0 * r * (2.0 - r); }
+
+float ndf_ggx(float alpha, float ndh) {
+    float a2 = alpha * alpha;
+    float denom = ndh * ndh * (a2 - 1.0) + 1.0;
+    return RECIPROCAL_PI * a2 / max(denom * denom, 1e-8);
+}
+float geom_smith(float alpha, float ndv, float ndl) {
+    float a2 = alpha * alpha;
+    float gv = ndl * sqrt(a2 + (1.0 - a2) * ndv * ndv);
+    float gl = ndv * sqrt(a2 + (1.0 - a2) * ndl * ndl);
+    return 0.5 / max(gv + gl, 1e-6);
+}
+vec3 fresnel(float c, vec3 f0, float f90) {
+    float fres = exp2((-5.55473 * c - 6.98316) * c);
+    return f0 * (1.0 - fres) + vec3(f90 * fres);
+}
+vec3 aces(vec3 x) {
+    const mat3 ACESInputMat = mat3(
+        vec3(0.59719, 0.07600, 0.02840),
+        vec3(0.35458, 0.90834, 0.13383),
+        vec3(0.04823, 0.01566, 0.83777));
+    const mat3 ACESOutputMat = mat3(
+        vec3( 1.60475, -0.10208, -0.00327),
+        vec3(-0.53108,  1.10813, -0.07276),
+        vec3(-0.07367, -0.00605,  1.07602));
+    x *= 1.0 / 0.6;
+    x = ACESInputMat * x;
+    x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
+    return clamp(ACESOutputMat * x, 0.0, 1.0);
+}
 vec3 agx(vec3 x) {
     const mat3 m1 = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
                         0.0784335999999992, 0.878468636469772, 0.0784336,
@@ -319,6 +361,10 @@ vec3 agx(vec3 x) {
     vec3 v = m1 * x;
     v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
     return clamp(v, 0.0, 1.0);
+}
+vec3 srgb(vec3 c) {
+    return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055, c * 12.92,
+               vec3(lessThanEqual(c, vec3(0.0031308))));
 }
 vec3 sh9_irradiance(vec3 n) {
     vec3 r = sh_coeffs[0] * 0.282095;
@@ -369,7 +415,50 @@ float cascade_shadow(vec4 lp, int idx) {
     if (idx == 2) return pcss ? pcss_tap(lp, bias, shadow_maps[2]) : pcf_tap(lp, bias, rad, shadow_maps[2]);
     return pcss ? pcss_tap(lp, bias, shadow_maps[3]) : pcf_tap(lp, bias, rad, shadow_maps[3]);
 }
-vec3 shade_light(int i, vec3 n, vec3 v, vec3 albedo, vec3 f0, float rough, float metallic) {
+float IBLSheenBRDF(vec3 n, vec3 v, float rough) {
+    float dotNV = clamp(dot(n, v), 0.0, 1.0);
+    float r2 = rough * rough;
+    float rInv = 1.0 / (rough + 0.1);
+    float a = -1.9362 + 1.0678 * rough + 0.4573 * r2 - 0.8469 * rInv;
+    float b = -0.6014 + 0.5538 * rough - 0.4670 * r2 - 0.1255 * rInv;
+    return clamp(exp(a * dotNV + b), 0.0, 1.0);
+}
+vec3 EnvironmentBRDF(vec3 specColor, float f90, vec2 fab) {
+    return specColor * fab.x + vec3(f90 * fab.y);
+}
+void computeMultiscattering(vec2 fab, vec3 specColor, float f90,
+                            inout vec3 single, inout vec3 multi) {
+    vec3 FssEss = specColor * fab.x + vec3(f90 * fab.y);
+    float Ems = 1.0 - (fab.x + fab.y);
+    vec3 Favg = specColor + (1.0 - specColor) * 0.047619;
+    multi += FssEss * Favg / (1.0 - Ems * Favg) * Ems;
+    single += FssEss;
+}
+vec3 anisotropyBRDF(vec3 l, vec3 v, vec3 n, vec3 nn, float rough, float aniso,
+                    vec3 specColor, float f90) {
+    float alpha = pow2(max(rough, 0.045));
+    float alphaT = mix(alpha, 1.0, pow2(clamp(aniso, 0.0, 1.0)));
+    vec3 t = normalize(v_tangent.xyz);
+    vec3 b = normalize(cross(nn, t) * v_tangent.w);
+    vec3 h = normalize(l + v);
+    float ndv = max(dot(n, v), 1e-4);
+    float ndl = max(dot(n, l), 0.0);
+    float ndh = max(dot(n, h), 0.0);
+    float a2 = alphaT * alpha;
+    vec3 d = vec3(alpha * dot(t, h), alphaT * dot(b, h), a2 * ndh);
+    float w2 = a2 / max(dot(d, d), 1e-8);
+    float D = RECIPROCAL_PI * a2 * w2 * w2;
+    vec3 lv = vec3(alphaT * dot(t, v), alpha * dot(b, v), ndv);
+    vec3 ll = vec3(alphaT * dot(t, l), alpha * dot(b, l), ndl);
+    float V = 0.5 / max(ndl * length(lv) + ndv * length(ll), 1e-6);
+    return fresnel(max(dot(v, h), 0.0), specColor, f90) * (V * D);
+}
+void shade_light(int i, vec3 n, vec3 v, vec3 nn, vec3 diffuseContribution,
+                 vec3 specularColor, vec3 specularColorBlended, float specularF90,
+                 float rough, float clearcoat, float clearcoatRough,
+                 vec3 sheenColor, float sheenRough, vec3 multiScatterComp,
+                 float aniso, inout vec3 directDiffuse, inout vec3 directSpecular,
+                 inout vec3 ccDirect, inout vec3 sheenDirect) {
     float typ = light_pos_type[i].w;
     vec3 l = light_dir_range[i].xyz;
     float atten = 1.0;
@@ -384,7 +473,8 @@ vec3 shade_light(int i, vec3 n, vec3 v, vec3 albedo, vec3 f0, float rough, float
         atten *= smoothstep(light_color_cone[i].w, light_extra[i].y, dot(-l, normalize(light_dir_range[i].xyz)));
     if (typ > 2.5) {
         float hemi = 0.5 + 0.5 * dot(n, normalize(light_dir_range[i].xyz));
-        return albedo * light_color_cone[i].rgb * light_extra[i].x * hemi;
+        directDiffuse += diffuseContribution * light_color_cone[i].rgb * light_extra[i].x * hemi * atten;
+        return;
     }
     float sh = 1.0;
     int sidx = int(light_extra[i].z);
@@ -395,56 +485,141 @@ vec3 shade_light(int i, vec3 n, vec3 v, vec3 albedo, vec3 f0, float rough, float
         else if (sidx == 3) lp = v_light_pos[3];
         sh = cascade_shadow(lp, sidx);
     }
-    vec3 h = normalize(l + v);
+    vec3 lightColor = light_color_cone[i].rgb * light_extra[i].x * atten * sh;
     float ndl = max(dot(n, l), 0.0);
     float ndv = max(dot(n, v), 1e-4);
+    vec3 h = normalize(l + v);
     float ndh = max(dot(n, h), 0.0);
     float vdh = max(dot(v, h), 0.0);
-    float a = max(rough * rough, 0.0025);
-    vec3 F = fresnel(vdh, f0);
-    vec3 spec = ndf_ggx(ndh, a) * geom_smith(ndv, ndl, a) * F / max(4.0 * ndv * ndl, 1e-4);
-    vec3 kd = (1.0 - F) * (1.0 - metallic);
-    return (kd * albedo / PI + spec) * light_color_cone[i].rgb * light_extra[i].x * ndl * atten * sh;
+    vec3 irradiance = ndl * lightColor;
+    if (clearcoat > 0.0) {
+        float ndlcc = max(dot(nn, l), 0.0);
+        float ndhcc = max(dot(nn, h), 0.0);
+        float alphaCC = pow2(max(clearcoatRough, 0.045));
+        ccDirect += ndlcc * lightColor * fresnel(vdh, vec3(0.04), 1.0)
+                  * (geom_smith(alphaCC, max(dot(nn, v), 1e-4), ndlcc) * ndf_ggx(alphaCC, ndhcc));
+    }
+    if (sheenColor != vec3(0.0)) {
+        float alphaS = pow2(sheenRough);
+        float invAlpha = 1.0 / alphaS;
+        float sin2h = max(1.0 - ndh * ndh, 0.0078125);
+        float D = (2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) / (2.0 * PI);
+        float V = clamp(1.0 / (4.0 * (ndl + ndv - ndl * ndv)), 0.0, 1.0);
+        sheenDirect += irradiance * sheenColor * (D * V);
+        float energyComp = 1.0 - max3(sheenColor) * max(IBLSheenBRDF(n, v, sheenRough),
+                                                        IBLSheenBRDF(n, l, sheenRough));
+        irradiance *= energyComp;
+    }
+    float alpha = pow2(max(rough, 0.045));
+    vec3 specBRDF = aniso > 0.0
+        ? anisotropyBRDF(l, v, n, nn, rough, aniso, specularColorBlended, specularF90)
+        : fresnel(vdh, specularColorBlended, specularF90) * (geom_smith(alpha, ndv, ndl) * ndf_ggx(alpha, ndh));
+    directSpecular += irradiance * specBRDF * multiScatterComp;
+    directDiffuse += irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - fresnel(vdh, specularColor, specularF90));
 }
 void main() {
     vec2 tuv = v_uv * uv_params.xy + uv_params.zw;
     vec3 albedo = ((map_mask & 1) != 0) ? texture(base_map, tuv).rgb : vec3(1.0);
-    albedo *= pbr_base_factor.rgb;
+    vec3 diffuseColor = albedo * pbr_base_factor.rgb;
     float alpha = ((map_mask & 32) != 0) ? texture(alpha_map, tuv).a : pbr_base_factor.a;
     if (alpha < 0.005) discard;
-    vec3 n = normalize(v_normal);
+    vec3 nn = normalize(v_normal);
+    vec3 n = nn;
     if ((map_mask & 2) != 0) {
         vec3 t = normalize(v_tangent.xyz);
         vec3 b = normalize(cross(n, t) * v_tangent.w);
         vec3 tn = texture(normal_map, tuv).xyz * 2.0 - 1.0;
         n = normalize(mat3(t, b, n) * vec3(tn.xy * pbr_params.w, tn.z));
     }
-    vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0, pbr_params.y, 1.0);
+    vec3 dxy = max(abs(dFdx(nn)), abs(dFdy(nn)));
+    float geometryRoughness = max(max(dxy.x, dxy.y), dxy.z);
+    vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0);
     float metallic = clamp(pbr_params.x, 0.0, 1.0);
-    float rough = clamp(orm.g * pbr_params.y, 0.045, 1.0);
+    float roughnessFactor = clamp(orm.g * pbr_params.y, 0.0, 1.0);
+    float rough = clamp(max(roughnessFactor, 0.045) + geometryRoughness, 0.045, 1.0);
     float ao = ((map_mask & 16) != 0) ? texture(ao_map, tuv).r : orm.r * pbr_params.z;
-    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+    float ior = pbr_physical2.y > 1.0 ? pbr_physical2.y : 1.5;
+    vec3 specularColor = min(vec3(pow2((ior - 1.0) / (ior + 1.0))), vec3(1.0));
+    vec3 specularColorBlended = mix(specularColor, diffuseColor, metallic);
+    float specularF90 = 1.0;
+    vec3 diffuseContribution = diffuseColor * (1.0 - metallic);
+    float clearcoat = clamp(pbr_physical.x, 0.0, 1.0);
+    float clearcoatRough = clamp(max(pbr_physical.y, 0.045) + geometryRoughness, 0.045, 1.0);
+    vec3 sheenColor = pbr_sheen_color;
+    float sheenRough = clamp(pbr_physical.w, 0.0001, 1.0);
+    float transmission = clamp(pbr_physical2.x, 0.0, 1.0);
+    float thickness = pbr_physical2.z;
+    float aniso = clamp(pbr_physical2.w, 0.0, 1.0);
     vec3 v = normalize(camera_pos - v_world_pos);
-    vec3 color = vec3(0.0);
+    vec2 dfg = textureLod(brdf_lut, vec2(rough, clamp(dot(n, v), 0.0, 1.0)), 0.0).rg;
+    float EssMs = dfg.x + dfg.y;
+    vec3 multiScatterComp = 1.0 + specularColorBlended * (1.0 / max(EssMs, 1e-4) - 1.0);
+    vec3 directDiffuse = vec3(0.0), directSpecular = vec3(0.0);
+    vec3 ccDirect = vec3(0.0), sheenDirect = vec3(0.0);
     int count = clamp(int(globals.x), 0, 16);
     for (int i = 0; i < 16; i++) {
         if (i >= count) break;
-        color += shade_light(i, n, v, albedo, f0, rough, metallic);
+        shade_light(i, n, v, nn, diffuseContribution, specularColor, specularColorBlended,
+                    specularF90, rough, clearcoat, clearcoatRough, sheenColor, sheenRough,
+                    multiScatterComp, aniso, directDiffuse, directSpecular, ccDirect, sheenDirect);
     }
-    vec3 r = reflect(-v, n);
-    vec3 env_spec = textureLod(ibl_cube, r, rough * 7.0).rgb;
-    vec2 brdf = texture(brdf_lut, vec2(max(dot(n, v), 0.0), rough)).rg;
-    vec3 ibl_spec = env_spec * (f0 * brdf.x + brdf.y);
-    vec3 ibl_diff = sh9_irradiance(n) * albedo * (1.0 - metallic);
-    color += (ibl_diff + ibl_spec) * ao * ibl_intensity;
+    // PMREM-like split-sum IBL: mip 5 is the cosine-convolved diffuse radiance.
+    vec3 irradiance = PI * textureLod(ibl_cube, n, 5.0).rgb * ibl_intensity;
+    vec3 singleD = vec3(0.0), multiD = vec3(0.0);
+    vec3 singleM = vec3(0.0), multiM = vec3(0.0);
+    computeMultiscattering(dfg, specularColor, specularF90, singleD, multiD);
+    computeMultiscattering(dfg, diffuseColor, specularF90, singleM, multiM);
+    vec3 single = mix(singleD, singleM, metallic);
+    vec3 multi = mix(multiD, multiM, metallic);
+    vec3 indirectDiffuse = irradiance * (diffuseContribution * RECIPROCAL_PI) * (1.0 - single - multi) * ao;
+    vec3 rDir = normalize(mix(reflect(-v, n), n, pow4(rough)));
+    vec3 radiance = textureLod(ibl_cube, rDir, roughnessToMip(rough)).rgb * ibl_intensity;
+    vec3 indirectSpecular = radiance * (single + multi) * ao;
+    vec3 sheenIndirect = vec3(0.0);
+    if (sheenColor != vec3(0.0)) {
+        float sheenAlbedo = IBLSheenBRDF(n, v, sheenRough);
+        float energyComp = 1.0 - max3(sheenColor) * sheenAlbedo;
+        sheenIndirect += irradiance * sheenColor * sheenAlbedo * RECIPROCAL_PI * ao;
+        indirectDiffuse *= energyComp;
+        indirectSpecular *= energyComp;
+    }
+    vec3 ccIndirect = vec3(0.0);
+    if (clearcoat > 0.0) {
+        vec3 ccDir = normalize(mix(reflect(-v, nn), nn, pow4(clearcoatRough)));
+        vec3 ccRad = textureLod(ibl_cube, ccDir, roughnessToMip(clearcoatRough)).rgb * ibl_intensity;
+        vec2 dfgCC = textureLod(brdf_lut, vec2(clearcoatRough, clamp(dot(nn, v), 0.0, 1.0)), 0.0).rg;
+        ccIndirect += ccRad * EnvironmentBRDF(vec3(0.04), 1.0, dfgCC);
+    }
+    vec3 totalDiffuse = directDiffuse + indirectDiffuse;
+    vec3 totalSpecular = directSpecular + indirectSpecular;
+    if (transmission > 0.0) {
+        vec3 refr = refract(-v, n, 1.0 / ior);
+        vec3 ray = normalize(refr) * thickness * pbr_model_scale;
+        vec4 ndc = view_proj * vec4(v_world_pos + ray, 1.0);
+        vec2 uvT = ndc.xy / max(abs(ndc.w), 1e-4) * 0.5 + 0.5;
+        float lodT = log2(max(transmission_size.x, 2.0))
+                   * clamp(rough * clamp(ior * 2.0 - 2.0, 0.0, 1.0), 0.0, 1.0);
+        vec4 tSample = textureLod(transmission_sampler, clamp(uvT, 0.0, 1.0), lodT);
+        vec3 attCoeff = -log(max(pbr_attenuation_color, vec3(1e-4))) / max(pbr_attenuation_distance, 1e-4);
+        vec3 transmittance = diffuseContribution * exp(-attCoeff * length(ray));
+        vec3 F = EnvironmentBRDF(specularColorBlended, specularF90,
+                                 textureLod(brdf_lut, vec2(rough, clamp(dot(n, v), 0.0, 1.0)), 0.0).rg);
+        totalDiffuse = mix(totalDiffuse, (1.0 - F) * transmittance * tSample.rgb, transmission);
+    }
     vec3 em = ((map_mask & 8) != 0) ? texture(emissive_map, tuv).rgb : vec3(1.0);
-    color += pbr_emissive.rgb * pbr_emissive.w * em;
+    vec3 color = totalDiffuse + totalSpecular + pbr_emissive.rgb * pbr_emissive.w * em;
+    if (sheenColor != vec3(0.0)) color += sheenDirect + sheenIndirect;
+    if (clearcoat > 0.0) {
+        vec3 Fcc = fresnel(clamp(dot(nn, v), 0.0, 1.0), vec3(0.04), 1.0);
+        color = color * (1.0 - clearcoat * Fcc) + (ccDirect + ccIndirect) * clearcoat;
+    }
     int tm = int(globals.z);
     if (tm == 1) color = aces(color * globals.y);
     else if (tm == 2) color = agx(color * globals.y);
     else color *= globals.y;
-    out_color = vec4(pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2)), alpha);
-}`;
+    out_color = vec4(srgb(clamp(color, 0.0, 1.0)), alpha);
+}
+`;
 export const GLSL_POST_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 position;
@@ -470,7 +645,7 @@ vec3 agx(vec3 x) {
     return clamp(v, 0.0, 1.0);
 }
 vec3 srgb(vec3 c) {
-    return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055,
+    return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055,
                step(vec3(0.0031308), c));
 }
 void main() {
@@ -575,6 +750,8 @@ export function installPbr(host) {
     return s;
   };
   const regProg = (s, p) => { s.progs.push(p); return s.progs.length; };
+  // Public hooks exchange 1-based program/buffer handles; internal calls need objects.
+  const progOf = (s, h) => s.progs[(h >>> 0) - 1] || h;
   const pbrProg = s => {
     init(s);
     if (!s.pbrProg) {
@@ -622,7 +799,7 @@ export function installPbr(host) {
     const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(target, tex);
-    gl.uniform1i(loc(s, p, name), unit);
+    gl.uniform1i(loc(s, progOf(s, p), name), unit);
     gl.activeTexture(prev);
   };
   const ensurePost = s => {
@@ -637,7 +814,13 @@ export function installPbr(host) {
     gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 2, gl.FLOAT, false, 32, 24);
     gl.bindVertexArray(null);
   };
+  // Logical 1-based handles from gl_create_{array,index,instance}_buffer.
+  const AB = (s, h) => s.arrays[(h >>> 0) - 1] || null;
+  const IB = (s, h) => s.indices[(h >>> 0) - 1] || null;
   const bindPbrVao = (s, vbuf, ibuf, instbuf, skinbuf, stride, skinStride) => {
+    vbuf = AB(s, vbuf); ibuf = IB(s, ibuf);
+    instbuf = instbuf ? AB(s, instbuf) : null;
+    skinbuf = skinbuf ? AB(s, skinbuf) : null;
     const key = [vbuf, ibuf, instbuf, skinbuf, stride, skinStride].join(':');
     let vao = s.pbrVaos.get(key);
     if (!vao) {
@@ -780,17 +963,17 @@ export function installPbr(host) {
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.depthMask(false);
     gl.bindVertexArray(s.postVao);
-    use(s, p);
+    use(s, progOf(s, p));
     const ex = exposure === undefined ? 1 : exposure;
     const tm = tonemap === undefined ? 1 : tonemap;
     const bs = bloomStrength === undefined ? 0.35 : bloomStrength;
-    gl.uniform1f(loc(s, p, 'post_fxaa'), fxaa === undefined ? 1 : fxaa);
+    gl.uniform1f(loc(s, progOf(s, p), 'post_fxaa'), fxaa === undefined ? 1 : fxaa);
     const post = (fbo, w, h, src, mode, dx, dy) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.viewport(0, 0, w, h);
       bindTex(s, p, 'hdr_tex', 0, src, gl.TEXTURE_2D);
-      gl.uniform4f(loc(s, p, 'post_params'), ex, tm, bs, mode);
-      gl.uniform2f(loc(s, p, 'post_dir'), dx, dy);
+      gl.uniform4f(loc(s, progOf(s, p), 'post_params'), ex, tm, bs, mode);
+      gl.uniform2f(loc(s, progOf(s, p), 'post_dir'), dx, dy);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
     post(s.bloomFbo, bw, bh, t.col, 0, 0, 0);
@@ -800,7 +983,7 @@ export function installPbr(host) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     bindTex(s, p, 'hdr_tex', 0, t.col, gl.TEXTURE_2D);
     bindTex(s, p, 'bloom_tex', 1, s.bloomTex, gl.TEXTURE_2D);
-    gl.uniform4f(loc(s, p, 'post_params'), ex, tm, bs, 2);
+    gl.uniform4f(loc(s, progOf(s, p), 'post_params'), ex, tm, bs, 2);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     s.drawCalls += 4;
     gl.finish();
@@ -863,13 +1046,13 @@ export function installPbr(host) {
     if (!s) return 0;
     const p = pbrProg(s);
     if (!p) return 0;
-    use(s, p);
+    use(s, progOf(s, p));
     const c = s.cubeByHandle.get(cube >>> 0) || envCube(s);
     const b = s.textureByHandle.get(brdf >>> 0) || s.textures[(brdf >>> 0) - 1] || brdfTex(s);
     bindTex(s, p, 'ibl_cube', PBR_LAYOUT.unit.ibl, c, gl.TEXTURE_CUBE_MAP);
     bindTex(s, p, 'brdf_lut', PBR_LAYOUT.unit.brdf, b, gl.TEXTURE_2D);
     if (shPtr && (shLen >>> 0) >= 108)
-      gl.uniform3fv(loc(s, p, 'sh_coeffs[0]'), F(shPtr, 27));
+      gl.uniform3fv(loc(s, progOf(s, p), 'sh_coeffs[0]'), F(shPtr, 27));
     return 1;
   };
 
@@ -878,10 +1061,10 @@ export function installPbr(host) {
     if (!s) return 0;
     const c = cascade >>> 0;
     if (c >= PBR_LAYOUT.max_cascades) return fail(s, 'shadow: cascade');
-    const p = prog ? s.progs[(prog >>> 0) - 1] : pbrProg(s);
+    const p = prog ? progOf(s, prog) : pbrProg(s);
     const t = s.depthTargets[(target >>> 0) - 1];
     if (!p || !t || !t.tex) return fail(s, 'shadow: missing target');
-    use(s, p);
+    use(s, progOf(s, p));
     bindTex(s, p, 'shadow_maps[' + c + ']', PBR_LAYOUT.unit.shadow + c, t.tex, gl.TEXTURE_2D);
     return 1;
   };
@@ -893,22 +1076,22 @@ export function installPbr(host) {
     if (c >= PBR_LAYOUT.max_cascades || (vpLen >>> 0) < 64) return fail(s, 'csm: range');
     const p = pbrProg(s);
     if (!p) return 0;
-    use(s, p);
-    gl.uniformMatrix4fv(loc(s, p, 'light_view_proj[' + c + ']'), false, F(vpPtr, 16));
+    use(s, progOf(s, p));
+    gl.uniformMatrix4fv(loc(s, progOf(s, p), 'light_view_proj[' + c + ']'), false, F(vpPtr, 16));
     return host.gl_bind_shadow(x, p, target, c);
   };
 
   host.gl_bind_lights = (x, prog, ptr, len) => {
     const s = init(S(x));
     if (!s || !B.mem) return 0;
-    const p = prog ? s.progs[(prog >>> 0) - 1] : pbrProg(s);
+    const p = prog ? progOf(s, prog) : pbrProg(s);
     if (!p) return 0;
     if (!s.lightUbo) s.lightUbo = gl.createBuffer();
     const data = V(ptr, Math.min(len >>> 0, PBR_LAYOUT.ubo_bytes));
     gl.bindBuffer(gl.UNIFORM_BUFFER, s.lightUbo);
     gl.bufferData(gl.UNIFORM_BUFFER, PBR_LAYOUT.ubo_bytes, gl.DYNAMIC_DRAW);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
-    const bi = gl.getUniformBlockIndex(p, 'LightBlock');
+    const bi = gl.getUniformBlockIndex(progOf(s, p), 'LightBlock');
     if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, PBR_LAYOUT.ubo_binding);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, PBR_LAYOUT.ubo_binding, s.lightUbo);
     return 1;
@@ -926,22 +1109,29 @@ export function installPbr(host) {
                       stride, skinStride, descPtr, descLen, mapPtr, mapLen) => {
     const s = init(S(x));
     if (!s || !B.mem) return 0;
-    const p = prog ? s.progs[(prog >>> 0) - 1] : pbrProg(s);
+    const p = prog ? progOf(s, prog) : pbrProg(s);
     if (!p) return 0;
     if ((descLen >>> 0) < 128) return fail(s, 'pbr: descriptor');
-    const d = F(descPtr, 32);
-    use(s, p);
+    const d = F(descPtr, Math.min(descLen >>> 0, 128));
+    use(s, progOf(s, p));
     bindPbrVao(s, vbuf >>> 0, ibuf >>> 0, instbuf >>> 0, skinbuf >>> 0,
       stride >>> 0, skinStride >>> 0);
-    const u4 = (n, o) => gl.uniform4fv(loc(s, p, n), d.subarray(o, o + 4));
+    const u4 = (n, o) => gl.uniform4fv(loc(s, progOf(s, p), n), d.subarray(o, o + 4));
     u4('pbr_base_factor', 0); u4('pbr_emissive', 4); u4('pbr_params', 8);
     u4('uv_params', 12); u4('shadow_params', 16); u4('cascade_splits', 20);
-    gl.uniform3fv(loc(s, p, 'camera_pos'), d.subarray(24, 27));
-    gl.uniform1f(loc(s, p, 'ibl_intensity'), d[27]);
+    gl.uniform3fv(loc(s, progOf(s, p), 'camera_pos'), d.subarray(24, 27));
+    gl.uniform1f(loc(s, progOf(s, p), 'ibl_intensity'), d[27]);
     const flags = d[28] | 0, mask = d[29] | 0;
-    gl.uniform1i(loc(s, p, 'pbr_flags'), flags);
-    gl.uniform1i(loc(s, p, 'map_mask'), mask);
-    gl.uniform1i(loc(s, p, 'morph_tex_width'), Math.max(1, d[30] | 0));
+    gl.uniform1i(loc(s, progOf(s, p), 'pbr_flags'), flags);
+    gl.uniform1i(loc(s, progOf(s, p), 'map_mask'), mask);
+    gl.uniform1i(loc(s, progOf(s, p), 'morph_tex_width'), Math.max(1, d[30] | 0));
+    gl.uniform4f(loc(s, progOf(s, p), 'pbr_physical'), 0, 0, 0, 0);
+    gl.uniform4f(loc(s, progOf(s, p), 'pbr_physical2'), 0, 1.5, 0, 0);
+    gl.uniform3f(loc(s, progOf(s, p), 'pbr_sheen_color'), 0, 0, 0);
+    gl.uniform3f(loc(s, progOf(s, p), 'pbr_attenuation_color'), 1, 1, 1);
+    gl.uniform1f(loc(s, progOf(s, p), 'pbr_attenuation_distance'), 1e9);
+    gl.uniform3f(loc(s, progOf(s, p), 'pbr_model_scale'), 1, 1, 1);
+    gl.uniform2f(loc(s, progOf(s, p), 'transmission_size'), 1, 1);
     const names = ['base_map', 'normal_map', 'orm_map', 'emissive_map', 'ao_map', 'alpha_map'];
     const maps = (mapLen >>> 0) >= 24 ? new Uint32Array(B.mem.buffer, mapPtr >>> 0, 6) : null;
     const white = whiteTex(s);
@@ -950,6 +1140,7 @@ export function installPbr(host) {
       const t = s.textureByHandle.get(h) || s.textures[(h >>> 0) - 1] || white;
       bindTex(s, p, names[i], PBR_LAYOUT.unit.base + i, t, gl.TEXTURE_2D);
     }
+    bindTex(s, p, 'transmission_sampler', PBR_LAYOUT.unit.morph + 1, white, gl.TEXTURE_2D);
     const ic = indexCount >>> 0, nc = instCount >>> 0;
     if ((flags & 1) && nc > 0) gl.drawElementsInstanced(gl.TRIANGLES, ic, gl.UNSIGNED_INT, 0, nc);
     else gl.drawElements(gl.TRIANGLES, ic, gl.UNSIGNED_INT, 0);
@@ -999,9 +1190,10 @@ export function glPbrAudit() {
   k.pbr = h.gl_pbr_program(s) > 0;
   k.shadow = h.gl_pbr_shadow_program(s) > 0;
   k.post = h.gl_pbr_post_program(s) > 0;
-  k.hdr = ext ? h.gl_create_hdr_target(s, 0, 32, 32) > 0 : false;
-  k.begin = ext ? h.gl_begin_hdr_frame(s, h.gl_map_resource(s, 6, 0), 0.05, 0.06, 0.09, 1) === 1 : false;
-  k.end = ext ? h.gl_end_hdr_frame(s, h.gl_map_resource(s, 6, 0), 1, 1, 0, 1) === 1 : false;
+  const target = ext ? h.gl_create_hdr_target(s, 0, 32, 32) : 0;
+  k.hdr = target > 0;
+  k.begin = target > 0 ? h.gl_begin_hdr_frame(s, target, 0.05, 0.06, 0.09, 1) === 1 : false;
+  k.end = target > 0 ? h.gl_end_hdr_frame(s, target, 1, 1, 0, 1) === 1 : false;
   k.error = h.gl_last_error(s);
   k.hooks = ['gl_create_hdr_target', 'gl_begin_hdr_frame', 'gl_end_hdr_frame',
     'gl_bind_env', 'gl_bind_shadow', 'gl_bind_lights', 'gl_bind_pbr_vao',

@@ -17,8 +17,8 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | Paquete | Capa | Target | Entry | Deps | Docs | Contexto |
 |---|---|---|---|---|---|---|
 | `asset_peak` | app | nativo | `asset_peak.main` | blood3d.loaders.gltf, blood3d.loaders.io | [llms-full/asset_peak.md](llms-full/asset_peak.md) | [AGENTS.md](../examples/asset-peak/AGENTS.md) |
-| `bindings.basisu` | bindings | nativo | — | — | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) | [AGENTS.md](../pkg/bindings.basisu/AGENTS.md) |
-| `bindings.draco` | bindings | nativo | — | — | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) | [AGENTS.md](../pkg/bindings.draco/AGENTS.md) |
+| `bindings.basisu` | bindings | nativo | — | blood3d.loaders.textures, blood3d.loaders.gltf | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) | [AGENTS.md](../pkg/bindings.basisu/AGENTS.md) |
+| `bindings.draco` | bindings | nativo | — | blood3d.loaders.gltf | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) | [AGENTS.md](../pkg/bindings.draco/AGENTS.md) |
 | `blood3d.animation` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) | [AGENTS.md](../pkg/blood3d/animation/AGENTS.md) |
 | `blood3d.assets` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) | [AGENTS.md](../pkg/blood3d/assets/AGENTS.md) |
 | `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
@@ -221,8 +221,8 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | Paquete | Items `pub` documentados | Fichero |
 |---|---|---|
 | `asset_peak` | 1 | [llms-full/asset_peak.md](llms-full/asset_peak.md) |
-| `bindings.basisu` | 4 | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) |
-| `bindings.draco` | 3 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
+| `bindings.basisu` | 8 | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) |
+| `bindings.draco` | 8 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
 | `blood3d.animation` | 139 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
 | `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
 | `blood3d.bench` | 38 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
@@ -238,9 +238,9 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `blood3d.host.web.wgpu` | 66 | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) |
 | `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
 | `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 134 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
+| `blood3d.loaders.gltf` | 141 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
 | `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
-| `blood3d.loaders.textures` | 73 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
+| `blood3d.loaders.textures` | 75 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
 | `blood3d.material` | 95 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
 | `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
 | `blood3d.pick` | 24 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
@@ -277,4 +277,4 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
 | `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
 
-Total: 3151 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.
+Total: 3169 items `pub` documentados en 56 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

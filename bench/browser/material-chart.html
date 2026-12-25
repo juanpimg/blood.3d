@@ -1,0 +1,252 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>pending</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": { "three": "./three.module.min.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+// Canonical 12-material PBR chart for blood.3d vs three.js r188.
+// Chart id b3d-mat-v1: the constants below are mirrored verbatim in
+// blood-material-chart.html and bench/compare-material-chart.py.
+import * as THREE from 'three';
+
+const W = 640, H = 360, R = 0.48, SEG_U = 32, SEG_V = 24;
+const DIST = 5.5, FOV = 40, DX = 1.10, DY = 1.10;
+const BG_SRGB = [13, 15, 23], CUBE_SIZE = 64;
+const EXPOSURE_PRE = 1.0;
+const LIGHTS = [
+  { dir: [ 0.45,  0.72,  0.53], color: [1.00, 0.95, 0.88], intensity: 2.4 },
+  { dir: [-0.72,  0.18,  0.67], color: [0.55, 0.72, 1.00], intensity: 1.0 },
+  { dir: [ 0.15,  0.35, -0.92], color: [1.00, 0.78, 0.62], intensity: 1.6 },
+];
+const MATERIALS = [
+  { name: 'gold',       base: [1.000, 0.766, 0.336], metal: 1.00, rough: 0.18 },
+  { name: 'copper',     base: [0.955, 0.638, 0.538], metal: 1.00, rough: 0.26 },
+  { name: 'chrome',     base: [0.920, 0.920, 0.940], metal: 1.00, rough: 0.08 },
+  { name: 'dielectric', base: [0.820, 0.820, 0.800], metal: 0.00, rough: 0.45 },
+  { name: 'clay',       base: [0.550, 0.310, 0.220], metal: 0.00, rough: 0.90 },
+  { name: 'wet',        base: [0.180, 0.340, 0.480], metal: 0.00, rough: 0.35,
+    blood_rough: 0.10, clearcoat: 1.0, clearcoatRoughness: 0.08 },
+  { name: 'clearcoat',  base: [0.620, 0.060, 0.050], metal: 0.00, rough: 0.36,
+    blood_rough: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.06 },
+  { name: 'sheen',      base: [0.300, 0.120, 0.360], metal: 0.00, rough: 0.80,
+    sheen: 1.0, sheenRoughness: 0.50, sheenColor: [0.85, 0.55, 0.70] },
+  { name: 'glass',      base: [0.820, 0.930, 0.960], metal: 0.00, rough: 0.06,
+    transmission: 0.90, ior: 1.5, thickness: 0.8 },
+  { name: 'emissive',   base: [0.080, 0.080, 0.100], metal: 0.00, rough: 0.45,
+    emissive: [1.00, 0.32, 0.08], emissiveIntensity: 1.5 },
+  { name: 'marble',     base: [0.880, 0.860, 0.820], metal: 0.00, rough: 0.28, maps: true },
+  { name: 'graphite',   base: [0.240, 0.260, 0.300], metal: 0.85, rough: 0.38 },
+];
+
+function report(obj) {
+  document.title = 'RESULT ' + JSON.stringify(obj);
+  fetch('/r?data=' + encodeURIComponent(JSON.stringify(obj))).catch(() => {});
+}
+
+// Deterministic analytic studio HDRI (RGBA8 linear, no sRGB decode).
+function envSample(x, y, z) {
+  let r = 0.10 + 0.10 * (0.5 + 0.5 * y);
+  let g = 0.11 + 0.11 * (0.5 + 0.5 * y);
+  let b = 0.14 + 0.13 * (0.5 + 0.5 * y);
+  const spot = (dx, dy, dz, p, col, amp) => {
+    const l = Math.hypot(dx, dy, dz), d = Math.max(0, (x * dx + y * dy + z * dz) / l);
+    const s = Math.pow(d, p) * amp;
+    r += col[0] * s; g += col[1] * s; b += col[2] * s;
+  };
+  spot( 0.45,  0.75,  0.48, 10, [1.00, 0.96, 0.90], 0.85);
+  spot(-0.75,  0.25,  0.60,  8, [0.55, 0.72, 1.00], 0.55);
+  spot( 0.10,  0.30, -0.95, 12, [1.00, 0.85, 0.70], 0.65);
+  return [Math.min(1, r), Math.min(1, g), Math.min(1, b)];
+}
+function cubeFaces(size) {
+  const out = [];
+  for (let i = 0; i < 6; i++) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d'), img = ctx.createImageData(size, size), d = img.data;
+    for (let py = 0; py < size; py++) {
+      const t = ((py + 0.5) / size) * 2 - 1;
+      for (let px = 0; px < size; px++) {
+        const s = ((px + 0.5) / size) * 2 - 1;
+        let v;
+        if (i === 0) v = [ 1, -t, -s];
+        else if (i === 1) v = [-1, -t,  s];
+        else if (i === 2) v = [ s,  1,  t];
+        else if (i === 3) v = [ s, -1, -t];
+        else if (i === 4) v = [ s, -t,  1];
+        else v = [-s, -t, -1];
+        const l = Math.hypot(v[0], v[1], v[2]), c = envSample(v[0] / l, v[1] / l, v[2] / l);
+        const at = (py * size + px) * 4;
+        d[at] = Math.round(c[0] * 255); d[at + 1] = Math.round(c[1] * 255);
+        d[at + 2] = Math.round(c[2] * 255); d[at + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    out.push(cv);
+  }
+  return out;
+}
+// Deterministic procedural marble albedo + tangent-space normal map (256x256).
+function marbleMaps(n) {
+  const base = new Uint8Array(n * n * 4), norm = new Uint8Array(n * n * 4);
+  const h = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = x / n, v = y / n;
+    const w = u * 3.0 + 0.32 * Math.sin(v * Math.PI * 4.0) + 0.11 * Math.sin(v * Math.PI * 10.0);
+    const vein = Math.pow(Math.abs(Math.sin(w * Math.PI * 2.0)), 10.0);
+    const at = (y * n + x) * 4;
+    const m = vein * 0.65;
+    base[at]     = Math.round(255 * (0.88 * (1 - m) + 0.40 * m));
+    base[at + 1] = Math.round(255 * (0.86 * (1 - m) + 0.38 * m));
+    base[at + 2] = Math.round(255 * (0.82 * (1 - m) + 0.36 * m));
+    base[at + 3] = 255;
+    h[y * n + x] = 0.5 + 0.16 * Math.sin(u * Math.PI * 12.0 + v * Math.PI * 6.0) - 0.30 * vein;
+  }
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = (h[y * n + ((x + 1) % n)] - h[y * n + ((x + n - 1) % n)]) * 2.2;
+    const dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * 2.2;
+    const l = Math.hypot(-dx, -dy, 1.0), at = (y * n + x) * 4;
+    norm[at]     = Math.round((-dx / l * 0.5 + 0.5) * 255);
+    norm[at + 1] = Math.round((-dy / l * 0.5 + 0.5) * 255);
+    norm[at + 2] = Math.round((1.0 / l * 0.5 + 0.5) * 255);
+    norm[at + 3] = 255;
+  }
+  return { base, norm };
+}
+// Identical lat-long sphere to blood-material-chart.html.
+function sphereGeometry() {
+  const pos = [], nor = [], uv = [], tan = [], idx = [];
+  for (let iy = 0; iy <= SEG_V; iy++) {
+    const v = iy / SEG_V, th = v * Math.PI;
+    for (let ix = 0; ix <= SEG_U; ix++) {
+      const u = ix / SEG_U, ph = u * Math.PI * 2;
+      const sx = Math.sin(th), nx = -Math.cos(ph) * sx, ny = Math.cos(th), nz = Math.sin(ph) * sx;
+      pos.push(R * nx, R * ny, R * nz);
+      nor.push(nx, ny, nz);
+      uv.push(u, 1 - v);
+      const tx = Math.sin(ph), tz = Math.cos(ph), tl = Math.hypot(tx, tz) || 1;
+      tan.push(tx / tl, 0, tz / tl, 1);
+    }
+  }
+  for (let iy = 0; iy < SEG_V; iy++) for (let ix = 0; ix < SEG_U; ix++) {
+    const a = iy * (SEG_U + 1) + ix, b = a + SEG_U + 1;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('tangent', new THREE.Float32BufferAttribute(tan, 4));
+  g.setIndex(idx);
+  return g;
+}
+
+try {
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false,
+    preserveDrawingBuffer: true });
+  renderer.setPixelRatio(1);
+  renderer.setSize(W, H);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color().setRGB(
+    BG_SRGB[0] / 255, BG_SRGB[1] / 255, BG_SRGB[2] / 255, THREE.SRGBColorSpace);
+
+  const camera = new THREE.PerspectiveCamera(FOV, W / H, 0.1, 100);
+  camera.position.set(0, 0, DIST);
+  camera.lookAt(0, 0, 0);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld(true);
+
+  // Deterministic HDRI via PMREMGenerator from the same RGBA8 cube faces.
+  const faces = cubeFaces(CUBE_SIZE);
+  const cubeTex = new THREE.CubeTexture(faces);
+  cubeTex.colorSpace = THREE.NoColorSpace;
+  cubeTex.minFilter = THREE.LinearFilter;
+  cubeTex.magFilter = THREE.LinearFilter;
+  cubeTex.needsUpdate = true;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileCubemapShader();
+  const envRT = pmrem.fromCubemap(cubeTex);
+  scene.environment = envRT.texture;
+  pmrem.dispose();
+
+  for (const L of LIGHTS) {
+    const dl = new THREE.DirectionalLight(
+      new THREE.Color().setRGB(L.color[0], L.color[1], L.color[2], THREE.LinearSRGBColorSpace),
+      L.intensity);
+    const n = Math.hypot(...L.dir);
+    dl.position.set(L.dir[0] / n * 10, L.dir[1] / n * 10, L.dir[2] / n * 10);
+    dl.target.position.set(0, 0, 0);
+    scene.add(dl, dl.target);
+  }
+
+  const geo = sphereGeometry();
+  const mm = marbleMaps(256);
+  const baseTex = new THREE.DataTexture(mm.base, 256, 256, THREE.RGBAFormat, THREE.UnsignedByteType);
+  baseTex.colorSpace = THREE.NoColorSpace;
+  baseTex.wrapS = baseTex.wrapT = THREE.RepeatWrapping;
+  baseTex.magFilter = baseTex.minFilter = THREE.NearestFilter;
+  baseTex.needsUpdate = true;
+  const normTex = new THREE.DataTexture(mm.norm, 256, 256, THREE.RGBAFormat, THREE.UnsignedByteType);
+  normTex.colorSpace = THREE.NoColorSpace;
+  normTex.wrapS = normTex.wrapT = THREE.RepeatWrapping;
+  normTex.magFilter = normTex.minFilter = THREE.NearestFilter;
+  normTex.needsUpdate = true;
+
+  for (let i = 0; i < MATERIALS.length; i++) {
+    const m = MATERIALS[i];
+    const p = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color().setRGB(m.base[0], m.base[1], m.base[2], THREE.LinearSRGBColorSpace),
+      metalness: m.metal, roughness: m.rough, envMapIntensity: 1.0,
+    });
+    if (m.clearcoat) {
+      p.clearcoat = m.clearcoat;
+      p.clearcoatRoughness = m.clearcoatRoughness;
+    }
+    if (m.sheen) {
+      p.sheen = m.sheen;
+      p.sheenRoughness = m.sheenRoughness;
+      p.sheenColor = new THREE.Color().setRGB(
+        m.sheenColor[0], m.sheenColor[1], m.sheenColor[2], THREE.LinearSRGBColorSpace);
+    }
+    if (m.transmission) {
+      p.transmission = m.transmission;
+      p.ior = m.ior;
+      p.thickness = m.thickness;
+    }
+    if (m.emissive) {
+      p.emissive = new THREE.Color().setRGB(
+        m.emissive[0], m.emissive[1], m.emissive[2], THREE.LinearSRGBColorSpace);
+      p.emissiveIntensity = m.emissiveIntensity;
+    }
+    if (m.maps) { p.map = baseTex; p.normalMap = normTex; }
+    const mesh = new THREE.Mesh(geo, p);
+    mesh.position.set((i % 6 - 2.5) * DX, (0.5 - Math.floor(i / 6)) * DY, 0);
+    scene.add(mesh);
+  }
+
+  renderer.render(scene, camera);
+  const gl = renderer.getContext();
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const adapter = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  const png = renderer.domElement.toDataURL('image/png');
+  const resp = await fetch('/upload/three.png', {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: png,
+  });
+  report({ engine: 'three.js r188', chart: 'b3d-mat-v1', width: W, height: H,
+    adapter, upload_status: resp.status, three_revision: THREE.REVISION,
+    tone_mapping: 'ACESFilmicToneMapping', output_color_space: THREE.SRGBColorSpace });
+} catch (err) {
+  report({ engine: 'three.js r188', error: String(err && err.stack || err) });
+}
+</script>
+</body>
+</html>

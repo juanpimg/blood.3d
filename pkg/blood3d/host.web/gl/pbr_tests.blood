@@ -76,8 +76,8 @@ test "pbr: GLSL descriptors match GlPbrLayout" {
     assert fs.contains("uniform samplerCube ibl_cube;")
     assert fs.contains("uniform sampler2D brdf_lut;")
     assert fs.contains("uniform vec3 sh_coeffs[9];")
-    assert fs.contains("textureLod(ibl_cube, r, rough * 7.0)")
-    assert fs.contains("sh9_irradiance(n)")
+    assert fs.contains("textureLod(ibl_cube, rDir, roughnessToMip(rough))")
+    assert fs.contains("sh9_irradiance(vec3 n)")
     assert fs.contains("ndf_ggx(")
     assert fs.contains("geom_smith(")
     assert fs.contains("fresnel(")
@@ -181,5 +181,42 @@ test "pbr: shader descriptors meet the source budget" {
         assert GLSL_PBR_FS.len() > 4000u64
         assert GLSL_PBR_VS.len() + GLSL_PBR_FS.len()
             + GLSL_POST_VS.len() + GLSL_POST_FS.len() < 24000u64
+    }
+}
+
+/// Physical layers (clearcoat, sheen, transmission/IOR, anisotropy, emissive HDR),
+/// the r188 split-sum BRDF/PMREM chain and the exact tone/transfer functions must
+/// match the JS mirror byte for byte so L8a and the chart page cannot drift.
+test "pbr: physical layers and exact JS mirror" {
+    provide { std.sys.Host } {
+        let src = std.sys.Fs.read_text("pkg/blood3d/host.web/gl/pbr.blood") ?? return
+        let js = std.sys.Fs.read_text("bench/browser/gl-host-bench.js") ?? return
+        let q = "\"\"\""
+        let bt = "`"
+        let fsBlood = "#version 300 es${src.split("pub const GLSL_PBR_FS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
+        let vsBlood = "#version 300 es${src.split("pub const GLSL_PBR_VS: str = ${q}")[1].split(q)[0].split("#version 300 es")[1]}".trim()
+        let fsJs = js.split("export const GLSL_PBR_FS = ${bt}")[1].split("`;")[0].trim()
+        let vsJs = js.split("export const GLSL_PBR_VS = ${bt}")[1].split("`;")[0].trim()
+        assert fsBlood == fsJs
+        assert vsBlood == vsJs
+        assert fsBlood == GLSL_PBR_FS
+        assert vsBlood == GLSL_PBR_VS
+        let fs = GLSL_PBR_FS
+        assert fs.contains("uniform vec4 pbr_physical;")
+        assert fs.contains("uniform vec4 pbr_physical2;")
+        assert fs.contains("uniform vec3 pbr_sheen_color;")
+        assert fs.contains("uniform sampler2D transmission_sampler;")
+        assert fs.contains("roughnessToMip(")
+        assert fs.contains("computeMultiscattering(")
+        assert fs.contains("IBLSheenBRDF(")
+        assert fs.contains("anisotropyBRDF(")
+        assert fs.contains("refract(-v, n, 1.0 / ior)")
+        assert fs.contains("multiScatterComp")
+        assert fs.contains("textureLod(brdf_lut, vec2(rough")
+        assert fs.contains("vec3(0.59719, 0.07600, 0.02840)")
+        assert fs.contains("vec3(0.41666)")
+        assert fs.contains("pbr_emissive.rgb * pbr_emissive.w")
+        assert fs.contains("vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0);")
+        assert GLSL_POST_FS.contains("vec3(0.41666)")
     }
 }

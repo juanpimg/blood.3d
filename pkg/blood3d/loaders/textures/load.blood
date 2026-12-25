@@ -35,6 +35,49 @@ pub enum LoadedTexture {
     Encoded(ImageFormat, Vec<u8>)
 }
 
+/// Host-transcoded KTX2 pixels, produced by `bindings.basisu`.
+///
+/// The core stays free of `std.sys`: the host runs the official transcoder and
+/// hands these plain pixels to `load_transcoded_ktx2`.
+@derive(Eq)
+pub enum TranscodedKtx2 {
+    /// Tightly packed RGBA8 level (`width * height * 4` bytes).
+    Rgba8(Vec<u8>)
+    /// Linear RGBA32F level (`width * height * 4` floats).
+    Rgba16F(Vec<f32>)
+}
+
+/// Validates host-transcoded KTX2 pixels against `bytes`' header and wraps
+/// them as a decoded `LoadedTexture`.
+pub fn load_transcoded_ktx2(bytes: [u8], pixels: TranscodedKtx2)
+    -> LoadedTexture fails { LoadError } {
+    let hdr: Ktx2Header = try { parse_ktx2_header(bytes)? } catch {
+        _ => fail LoadError.InvalidSource { offset: 0u64 }
+    }
+    if hdr.width == 0u32 || hdr.height == 0u32 {
+        fail LoadError.BadDimensions { width: hdr.width, height: hdr.height }
+    }
+    let count = hdr.width.to_u64() * hdr.height.to_u64() * 4u64
+    match pixels {
+        .Rgba8(data) => {
+            if data.len() != count {
+                fail LoadError.BadDimensions { width: hdr.width, height: hdr.height }
+            }
+            LoadedTexture.Rgba8(Rgba8Image {
+                width: hdr.width, height: hdr.height, pixels: data.clone(),
+            })
+        }
+        .Rgba16F(data) => {
+            if data.len() != count {
+                fail LoadError.BadDimensions { width: hdr.width, height: hdr.height }
+            }
+            LoadedTexture.Hdr(HdrImage {
+                width: hdr.width, height: hdr.height, pixels: data.clone(),
+            })
+        }
+    }
+}
+
 /// Six faces of a cube texture, in `+X, -X, +Y, -Y, +Z, -Z` order.
 @derive(Eq)
 pub struct CubeTexture {
@@ -158,12 +201,12 @@ pub fn load_data(width: u32, height: u32, pixels: [u8]) -> Rgba8Image fails { Lo
 pub fn load_cube(faces: [LoadedTexture]) -> CubeTexture fails { LoadError } {
     if faces.len() != 6u64 { fail LoadError.InvalidSource { offset: faces.len() } }
     let first = faces[0u64]
-    let (w, h) = dimensions(first)
+    let (w, h) = dims_of(first)
     if w == 0u32 || h == 0u32 { fail LoadError.BadDimensions { width: w, height: h } }
     let out = Vec.with_capacity<LoadedTexture>(6u64)
     let i = 0u64
     while i < 6u64 {
-        let (fw, fh) = dimensions(faces[i])
+        let (fw, fh) = dims_of(faces[i])
         if fw != w || fh != h || !same_kind(first, faces[i]) {
             fail LoadError.InvalidSource { offset: i }
         }
@@ -175,10 +218,10 @@ pub fn load_cube(faces: [LoadedTexture]) -> CubeTexture fails { LoadError } {
 
 /// Dimensions of a loaded texture; `0` for encoded payloads with no header.
 pub fn LoadedTexture.dimensions(t: LoadedTexture) -> (u32, u32) {
-    dimensions(t)
+    dims_of(t)
 }
 
-fn dimensions(t: LoadedTexture) -> (u32, u32) {
+fn dims_of(t: LoadedTexture) -> (u32, u32) {
     match t {
         .Rgba8(v) => (v.width, v.height)
         .Hdr(v) => (v.width, v.height)
@@ -198,7 +241,7 @@ fn same_kind(a: LoadedTexture, b: LoadedTexture) -> bool {
 
 /// Storage descriptor for a decoded texture, used to create it in `ResourceStore`.
 pub fn LoadedTexture.descriptor(t: LoadedTexture) -> blood3d.resource.TextureDesc {
-    let (w, h) = dimensions(t)
+    let (w, h) = dims_of(t)
     let fmt = match t {
         .Rgba8(_) => blood3d.resource.TextureFormat.Rgba8UnormSrgb
         .Hdr(_) => blood3d.resource.TextureFormat.Rgba32Float

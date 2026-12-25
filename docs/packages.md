@@ -6,8 +6,8 @@ y `docs/package-meta.tsv`. No editar a mano.
 | Package | Path | Layer | Target | Runtime | Deps | Test deps |
 |---|---|---|---|---|---|---|
 | asset_peak | examples/asset-peak | app | nativo | loaders.gltf | blood3d.loaders.gltf, blood3d.loaders.io | — |
-| bindings.basisu | pkg/bindings.basisu | bindings | nativo | core | — | — |
-| bindings.draco | pkg/bindings.draco | bindings | nativo | core | — | — |
+| bindings.basisu | pkg/bindings.basisu | bindings | nativo | core | blood3d.loaders.textures, blood3d.loaders.gltf | — |
+| bindings.draco | pkg/bindings.draco | bindings | nativo | core | blood3d.loaders.gltf | — |
 | blood3d.animation | pkg/blood3d/animation | núcleo | nativo + wasm | math | math | — |
 | blood3d.assets | pkg/blood3d/assets | núcleo | nativo + wasm | core | blood3d.core | verify |
 | blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math | — |

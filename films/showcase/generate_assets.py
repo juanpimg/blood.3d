@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Deterministic procedural assets for the «El taller del faro» showcase.
 
-Generates two small GLB files with no external downloads:
+Generates two GLB files and a 30 s WAV with no external downloads:
 
 * ``assets/fresnel_lantern.glb`` — brass lighthouse lantern with faceted
   Fresnel rings, radial ribs, iron pedestal, emissive amber core and an
   embedded 64x64 procedural brushed-brass PNG base-color texture.
-* ``assets/keeper.glb`` — copy of the CC0-style procedural skinned/animated
-  glTF fixture from ``pkg/blood3d/loaders/gltf/corpus/skinned.glb``.
+* ``assets/keeper.glb`` — 14-joint skinned guardian with JOINTS_0/WEIGHTS_0,
+  a breathing morph target, four 128x128 PBR atlas maps (base color, normal,
+  ORM, emissive) and a looping 2.4 s ``KeeperWalk`` clip; built by
+  ``generate_keeper.py``.
+* ``assets/workshop_theme.wav`` — deterministic 30 s PCM16 soundtrack.
 
 Every byte is a function of fixed constants only; rerunning produces the exact
 same SHA-256 digests recorded in ``films/showcase/AGENTS.md``.
@@ -16,10 +19,11 @@ from __future__ import annotations
 
 import hashlib
 import math
-import shutil
 import struct
 import zlib
 from pathlib import Path
+
+from generate_keeper import build as build_skinned_keeper
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
@@ -283,56 +287,8 @@ def build_lantern() -> bytes:
 
 
 def build_keeper() -> bytes:
-    """Stylized lighthouse keeper figurine with coat, cap, arms and a hand lamp."""
-    coat = Mesh()
-    skin = Mesh()
-    brass = Mesh()
-    flame = Mesh()
-
-    # Tapered dark wool coat and belt.
-    coat.cylinder(0.26, 0.44, 0.36, 1.30, 12)
-    coat.cylinder(0.46, 0.46, 0.30, 0.38, 12)
-    # Boots and shoulders.
-    coat.box(-0.16, 0.18, 0.0, 0.20, 0.36, 0.28)
-    coat.box(0.16, 0.18, 0.0, 0.20, 0.36, 0.28)
-    coat.box(0.0, 1.28, 0.0, 0.64, 0.22, 0.34)
-    # Left arm down, right arm raised toward the lantern.
-    coat.box(-0.40, 0.96, 0.02, 0.16, 0.62, 0.18)
-    coat.box(0.40, 1.06, 0.14, 0.16, 0.56, 0.18)
-    # Head and captain cap.
-    skin.sphere(0.0, 1.56, 0.0, 0.19, 10, 6)
-    coat.cylinder(0.23, 0.23, 1.68, 1.80, 12)
-    coat.box(0.0, 1.68, 0.22, 0.44, 0.05, 0.24)
-    # Small brass hand lamp with warm emissive wick.
-    brass.cylinder(0.08, 0.10, 0.62, 0.86, 8)
-    brass.cylinder(0.10, 0.04, 0.86, 0.96, 8)
-    flame.sphere(0.0, 0.78, 0.0, 0.055, 6, 4)
-    # Translate the hand lamp to the keeper's right hand.
-    for m, ox, oy, oz in ((brass, 0.48, 0.74, 0.22), (flame, 0.48, 0.74, 0.22)):
-        for i in range(0, len(m.pos), 3):
-            m.pos[i] += ox
-            m.pos[i + 1] += oy
-            m.pos[i + 2] += oz
-
-    return pack_glb(
-        [(coat, 0), (skin, 1), (brass, 2), (flame, 3)],
-        [
-            {"name": "wool_coat", "pbrMetallicRoughness": {
-                "baseColorFactor": [0.09, 0.13, 0.22, 1.0],
-                "metallicFactor": 0.0, "roughnessFactor": 0.92}},
-            {"name": "skin", "pbrMetallicRoughness": {
-                "baseColorFactor": [0.72, 0.52, 0.40, 1.0],
-                "metallicFactor": 0.0, "roughnessFactor": 0.75}},
-            {"name": "brass_lamp", "pbrMetallicRoughness": {
-                "baseColorFactor": [0.78, 0.56, 0.22, 1.0],
-                "metallicFactor": 0.85, "roughnessFactor": 0.32}},
-            {"name": "wick", "emissiveFactor": [1.0, 0.65, 0.22],
-             "pbrMetallicRoughness": {
-                "baseColorFactor": [1.0, 0.8, 0.4, 1.0],
-                "metallicFactor": 0.0, "roughnessFactor": 0.3}},
-        ],
-        names=("keeper_coat", "keeper_head", "hand_lamp", "wick"),
-    )
+    """14-joint skinned guardian with PBR atlas maps and a looping walk clip."""
+    return build_skinned_keeper()
 
 
 def json_dumps_compact(obj) -> str:
@@ -340,34 +296,41 @@ def json_dumps_compact(obj) -> str:
     return json.dumps(obj, separators=(",", ":"), sort_keys=True)
 
 
-def synth_wav(duration_s: float = 8.0, rate: int = 44100) -> bytes:
-    """Deterministic L11-style offline soundtrack: drone, bell chimes, sea air."""
+def synth_wav(duration_s: float = 30.0, rate: int = 44100) -> bytes:
+    """Deterministic 30 s L11-style soundtrack: sea air, drone, bells, motif."""
     import array
     n = int(duration_s * rate)
     state = 20261225
     lp = 0.0
     pcm = array.array("h")
+    chimes = (
+        (0.25, 392.00), (2.60, 587.33), (5.40, 783.99), (8.20, 523.25),
+        (11.00, 659.25), (13.80, 880.00), (16.60, 587.33), (19.40, 783.99),
+        (22.20, 523.25), (25.00, 659.25), (27.40, 392.00),
+    )
+    motif = (98.00, 110.00, 123.47, 130.81, 146.83, 130.81, 110.00, 98.00)
     for i in range(n):
         t = i / rate
         # LCG noise, one-pole low-passed into a slow sea/wind bed.
         state = (1103515245 * state + 12345) & 0x7FFFFFFF
         white = (state / 0x3FFFFFFF) - 1.0
         lp = lp * 0.996 + white * 0.004
-        swell = 0.55 + 0.45 * math.sin(2 * math.pi * 0.125 * t - 0.5)
-        drone = (0.24 * math.sin(2 * math.pi * 98.0 * t)
-                 + 0.15 * math.sin(2 * math.pi * 146.83 * t + 0.3)
-                 + 0.08 * math.sin(2 * math.pi * 196.0 * t + 0.7)) * swell
+        swell = 0.55 + 0.45 * math.sin(2 * math.pi * 0.0833333 * t - 0.5)
+        root = motif[min(int(t / 3.75), len(motif) - 1)]
+        drone = (0.22 * math.sin(2 * math.pi * root * t)
+                 + 0.14 * math.sin(2 * math.pi * root * 1.4983 * t + 0.3)
+                 + 0.07 * math.sin(2 * math.pi * root * 2.0 * t + 0.7)) * swell
         bell = 0.0
-        for hit, freq in ((0.25, 392.0), (2.60, 587.33), (5.40, 783.99)):
+        for hit, freq in chimes:
             dt = t - hit
-            if 0.0 <= dt < 2.4:
-                env = math.exp(-dt * 1.9) * min(1.0, dt * 80.0)
-                bell += env * (0.18 * math.sin(2 * math.pi * freq * dt)
-                               + 0.08 * math.sin(2 * math.pi * freq * 2.01 * dt)
-                               + 0.03 * math.sin(2 * math.pi * freq * 3.98 * dt))
-        fade_in = min(1.0, t / 0.35)
-        fade_out = min(1.0, (duration_s - t) / 0.85)
-        v = (drone + bell + 0.55 * lp) * fade_in * fade_out
+            if 0.0 <= dt < 2.6:
+                env = math.exp(-dt * 1.7) * min(1.0, dt * 80.0)
+                bell += env * (0.16 * math.sin(2 * math.pi * freq * dt)
+                               + 0.07 * math.sin(2 * math.pi * freq * 2.01 * dt)
+                               + 0.025 * math.sin(2 * math.pi * freq * 3.98 * dt))
+        fade_in = min(1.0, t / 0.45)
+        fade_out = min(1.0, (duration_s - t) / 1.4)
+        v = (drone + bell + 0.50 * lp) * fade_in * fade_out
         s = max(-1.0, min(1.0, v))
         pcm.append(int(round(s * 32767)))
     data = pcm.tobytes()

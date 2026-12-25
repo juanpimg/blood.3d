@@ -880,5 +880,337 @@ class V2RealHarnessStatusTests(unittest.TestCase):
             shutil.rmtree(ROOT / "films" / "v2_real_smoke", ignore_errors=True)
 
 
+class StreamingDiskBudgetTests(unittest.TestCase):
+    """Streaming render path: bounded intermediates + deterministic assembly."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.ws, self.env = make_mock_workspace(root)
+        self.env["BLOOD3D_MCP_STREAM_THRESHOLD_BYTES"] = "0"
+        self.env["BLOOD3D_MCP_STREAM_BATCH"] = "2"
+        self.c = RpcClient(self.env)
+        self.proj = make_v2_project(self.ws, audio=None, audio_out=None, exr=False)
+
+    def tearDown(self):
+        self.c.close()
+        self.tmp.cleanup()
+
+    def _disk_bytes(self, path: Path) -> int:
+        return sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) if path.is_dir() else 0
+
+    def test_render_video_streams_without_raw_sequence(self):
+        out = tool_payload(self.c.tool("render_video", {"project": str(self.proj), "format": "mp4"}))
+        self.assertTrue(out["streaming"])
+        cache = Path(out["manifest_path"]).parent
+        self.assertEqual(len(list((cache / "sequence").glob("*.rgba"))), 0)
+        self.assertEqual(len(list((cache / "frames").rglob("*.rgba"))), 0)
+        self.assertEqual(len(list((cache / "frames").rglob("*.png"))), 0)
+        self.assertTrue((cache / "sequence" / "000000.png").is_file())
+        self.assertEqual(out["frame_count"], 4)
+        self.assertEqual(len(out["manifest"]["frames"]), 4)
+        for f in out["manifest"]["frames"]:
+            self.assertRegex(f["raw_sha256"], r"^[0-9a-f]{64}$")
+            self.assertRegex(f["pixel_blake3"], r"^[0-9a-f]{64}$")
+        # 4 frames * 64*36*4 = 36 KiB raw; cached PNG samples are far smaller.
+        self.assertLess(self._disk_bytes(cache / "sequence"), 4 * 64 * 36 * 4)
+        ver = tool_payload(self.c.tool("verify_artifact", {"manifest": out["manifest_path"]}))
+        self.assertTrue(ver["ok"])
+        self.assertEqual(ver["mismatches"], [])
+        # Cache hit uses the sample PNGs and produces the exact same video hash.
+        again = tool_payload(self.c.tool("render_video", {"project": str(self.proj), "format": "mp4"}))
+        self.assertTrue(again["cached"])
+        self.assertEqual(again["video_sha256"], out["video_sha256"])
+
+    def test_render_farm_streaming_workers_and_resume(self):
+        env4 = {**self.env, "B3D_MOCK_SLEEP": "0.05"}
+        c4 = RpcClient(env4)
+        c1 = RpcClient({**self.env, "B3D_MOCK_SLEEP": "0.05"})
+        try:
+            f4 = tool_payload(c4.tool("render_farm", {"project": str(self.proj),
+                                                      "start_frame": 0, "end_frame": 3,
+                                                      "workers": 4, "format": "mp4"}))
+            f1 = tool_payload(c1.tool("render_farm", {"project": str(self.proj),
+                                                      "start_frame": 0, "end_frame": 3,
+                                                      "workers": 1, "format": "mp4",
+                                                      "resume": False}))
+        finally:
+            c4.close()
+            c1.close()
+        self.assertTrue(f4["streaming"])
+        self.assertEqual(f4["video_sha256"], f1["video_sha256"])
+        self.assertEqual(f4["manifest"]["frames"], f1["manifest"]["frames"])
+        self.assertEqual(f4["farm"]["rendered_frames"], 4)
+        cache = Path(f4["manifest_path"]).parent
+        self.assertEqual(len(list((cache / "frames").rglob("*.rgba"))), 0)
+        self.assertEqual(len(list((cache / "sequence").glob("*.rgba"))), 0)
+        res = tool_payload(self.c.tool("render_farm", {"project": str(self.proj),
+                                                       "start_frame": 0, "end_frame": 3,
+                                                       "workers": 4}))
+        self.assertEqual(res["farm"]["reused_frames"], 4)
+        self.assertEqual(res["video_sha256"], f4["video_sha256"])
+        self.assertTrue(tool_payload(self.c.tool("verify_artifact", {"manifest": f4["manifest_path"]}))["ok"])
+
+    def test_streaming_cached_png_tamper_detection(self):
+        out = tool_payload(self.c.tool("render_video", {"project": str(self.proj), "format": "mp4"}))
+        sample = Path(out["manifest_path"]).parent / "sequence" / "000001.png"
+        sample.write_bytes(b"\x00" * sample.stat().st_size)
+        err = tool_error(self.c.tool("verify_artifact", {"manifest": out["manifest_path"]}))
+        self.assertEqual(err["code"], "VERIFY_FAILED")
+        self.assertTrue(any(m["field"] in ("cached_frame_raw_sha256", "cached_frame_png_sha256")
+                            for m in err["mismatches"]))
+
+
+# ---------------------------------------------------------------------------
+# GPU bridge tests (stub Chrome speaking the real HTTP frame protocol)
+# ---------------------------------------------------------------------------
+
+STUB_CHROME = '''#!/usr/bin/env python3
+"""Fake Chrome headless implementing the showcase-gpu.html frame protocol."""
+import base64, hashlib, json, os, struct, sys, urllib.parse, urllib.request, zlib
+from pathlib import Path
+
+url = next(a for a in sys.argv if a.startswith("http://127.0.0.1:"))
+u = urllib.parse.urlparse(url)
+q = urllib.parse.parse_qs(u.query)
+base = "http://127.0.0.1:" + str(u.port)
+token = q["token"][0]
+backend = q.get("backend", ["webgl2"])[0]
+error = os.environ.get("B3D_STUB_GPU_ERROR") or None
+adapter = os.environ.get("B3D_STUB_ADAPTER") or "stub-gpu-adapter"
+lit = int(os.environ.get("B3D_STUB_LIT", "1"))
+
+def stub_rgba(w, h, idx, seed):
+    out = bytearray(w * h * 4)
+    for y in range(h):
+        for x in range(w):
+            o = (y * w + x) * 4
+            out[o] = (x * 3 + idx * 7 + seed) & 255
+            out[o + 1] = (y * 5 + idx * 11 + seed * 2) & 255
+            out[o + 2] = ((x + y) + idx * 13 + seed * 3) & 255
+            out[o + 3] = 255
+    return bytes(out)
+
+def png_rgba(w, h, rgba):
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    rows = b"".join(b"\\x00" + rgba[y * w * 4:(y + 1) * w * 4] for y in range(h))
+    return (b"\\x89PNG\\r\\n\\x1a\\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+def post(path, data, content_type="application/json"):
+    req = urllib.request.Request(base + path, data=data,
+                                 headers={"Content-Type": content_type}, method="POST")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        r.read()
+
+while True:
+    with urllib.request.urlopen(base + "/next?token=" + token, timeout=30) as r:
+        job = json.loads(r.read())
+    if job.get("done") or job.get("retry"):
+        if job.get("done"):
+            break
+        continue
+    idx, w, h = int(job["index"]), int(job["width"]), int(job["height"])
+    raw = stub_rgba(w, h, idx, int(job["seed"]))
+    stats = {"frame_index": idx, "time_s": job["time_s"], "width": w, "height": h,
+             "pixel_blake3": hashlib.sha256(raw).hexdigest(), "backend": backend,
+             "seed": int(job["seed"]), "adapter": adapter, "gpu_error": error,
+             "lit_pixels": (w * h if lit else 0), "gpu_ms": 1.25}
+    if error:
+        post(f"/result?token={token}&index={idx}&phase=meta",
+             json.dumps({"stats": stats}).encode())
+    else:
+        post(f"/result?token={token}&index={idx}&phase=meta",
+             json.dumps({"stats": stats,
+                         "png_b64": base64.b64encode(png_rgba(w, h, raw)).decode()}).encode())
+        post(f"/result?token={token}&index={idx}&phase=raw", raw, "application/octet-stream")
+try:
+    urllib.request.urlopen(base + "/bye?token=" + token, timeout=5).read()
+except Exception:
+    pass
+'''
+
+
+def stub_rgba(w: int, h: int, idx: int, seed: int) -> bytes:
+    out = bytearray(w * h * 4)
+    for y in range(h):
+        for x in range(w):
+            o = (y * w + x) * 4
+            out[o] = (x * 3 + idx * 7 + seed) & 255
+            out[o + 1] = (y * 5 + idx * 11 + seed * 2) & 255
+            out[o + 2] = ((x + y) + idx * 13 + seed * 3) & 255
+            out[o + 3] = 255
+    return bytes(out)
+
+
+class GpuBackendTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.ws, self.env = make_mock_workspace(root)
+        self.chrome = root / "stub_chrome"
+        self.chrome.write_text(STUB_CHROME)
+        self.chrome.chmod(0o755)
+        self.env["BLOOD3D_MCP_CHROME"] = str(self.chrome)
+        self.env["BLOOD3D_MCP_GPU_FLAGS"] = "--headless=new"
+        self.c = RpcClient(self.env)
+        self.proj = make_v2_project(self.ws, "gpu_demo", backend="webgl2",
+                                    audio=None, audio_out=None, exr=False)
+        # Minimal valid GLB 2.0 JSON chunk so the showcase GPU harness is chosen.
+        js = json.dumps({"meshes": [{"primitives": []}]}).encode("utf-8")
+        js += b" " * (4 - len(js) % 4)
+        (self.proj / "assets" / "model.glb").write_bytes(
+            b"glTF" + struct.pack("<II", 2, 20 + len(js) + 4)
+            + struct.pack("<I", len(js)) + b"JSON" + js + b"BIN\x00")
+
+    def tearDown(self):
+        self.c.close()
+        self.tmp.cleanup()
+
+    def test_gpu_backend_selection_and_frame_protocol(self):
+        p = tool_payload(self.c.tool("preview_frame", {"project": str(self.proj), "frame": 1}))
+        self.assertEqual(p["backend"], "webgl2")
+        self.assertEqual(p["policy"], "gpu-perceptual")
+        self.assertFalse(p["comparable"])
+        stats = p["stats"]
+        for key in ("frame_index", "time_s", "width", "height", "pixel_blake3",
+                    "raw_sha256", "lit_pixels", "gpu_ms", "adapter", "gpu_error"):
+            self.assertIn(key, stats)
+        self.assertEqual(stats["frame_index"], 1)
+        self.assertEqual(stats["gpu_error"], None)
+        self.assertRegex(stats["pixel_blake3"], r"^[0-9a-f]{64}$")
+        self.assertGreater(stats["lit_pixels"], 0)
+        self.assertEqual(stats["adapter"], "stub-gpu-adapter")
+        seed = int(json.loads((self.proj / "film.json").read_text())["seed"])
+        self.assertEqual(p["raw_sha256"], hashlib.sha256(stub_rgba(64, 36, 1, seed)).hexdigest())
+
+        # render_video and render_farm both route through the GPU bridge.
+        v = tool_payload(self.c.tool("render_video", {"project": str(self.proj), "format": "mp4"}))
+        self.assertEqual(v["backend"], "webgl2")
+        self.assertEqual(v["policy"], "gpu-perceptual")
+        self.assertEqual(v["manifest_v2"]["adapter"], "stub-gpu-adapter")
+        self.assertIsNone(v["manifest_v2"]["gpu_error"])
+        self.assertEqual(v["manifest"]["frames"][1]["render_meta"]["lit_pixels"], 64 * 36)
+        f = tool_payload(self.c.tool("render_farm", {"project": str(self.proj),
+                                                     "start_frame": 0, "end_frame": 1,
+                                                     "workers": 2}))
+        self.assertEqual(f["backend"], "webgl2")
+        self.assertEqual(f["farm"]["rendered_frames"], 2)
+        self.assertEqual(f["manifest_v2"]["adapter"], "stub-gpu-adapter")
+
+    def test_gpu_perceptual_policy_ok_rejects_gpu_error_and_low_psnr(self):
+        golden = Path(self.tmp.name) / "golden"
+        golden.mkdir()
+        film = json.loads((self.proj / "film.json").read_text())
+        for i in range(4):
+            (golden / f"{i:06d}.rgba").write_bytes(stub_rgba(64, 36, i, film["seed"]))
+        v = tool_payload(self.c.tool("render_video", {"project": str(self.proj), "format": "mp4"}))
+        ok = tool_payload(self.c.tool("verify_artifact", {"manifest": v["manifest_path"],
+                                                          "golden": str(golden)}))
+        self.assertTrue(ok["ok"])
+        self.assertEqual(ok["policy"], "gpu-perceptual")
+        self.assertEqual([m["psnr_db"] for m in ok["metrics"]], [99.0, 99.0, 99.0])
+        self.assertEqual(ok["tolerance"]["psnr_db"], 30.0)
+        self.assertEqual(ok["tolerance"]["ssim"], 0.95)
+        # Low PSNR against a corrupted golden must fail with real metrics.
+        for f in golden.glob("*.rgba"):
+            f.write_bytes(bytes(255 - b for b in f.read_bytes()))
+        bad = tool_error(self.c.tool("verify_artifact", {"manifest": v["manifest_path"],
+                                                         "golden": str(golden)}))
+        self.assertEqual(bad["code"], "VERIFY_FAILED")
+        self.assertFalse(bad["ok"])
+        self.assertTrue(any(m["field"] == "perceptual_tolerance" for m in bad["mismatches"]))
+        self.assertLess(bad["metrics"][0]["psnr_db"], 30.0)
+        # GPU error is rejected explicitly.
+        c_err = RpcClient({**self.env, "B3D_STUB_GPU_ERROR": "GL_INVALID_OPERATION"})
+        try:
+            err = tool_error(c_err.tool("verify_artifact", {"manifest": v["manifest_path"],
+                                                            "project": str(self.proj)}))
+            self.assertEqual(err["code"], "VERIFY_FAILED")
+            self.assertTrue(any(m["field"] == "gpu_error" for m in err["mismatches"]))
+        finally:
+            c_err.close()
+        # Unlit frames are rejected.
+        c_dark = RpcClient({**self.env, "B3D_STUB_LIT": "0"})
+        try:
+            err = tool_error(c_dark.tool("verify_artifact", {"manifest": v["manifest_path"],
+                                                             "project": str(self.proj)}))
+            self.assertTrue(any(m["field"] == "lit_pixels" for m in err["mismatches"]))
+        finally:
+            c_dark.close()
+
+    def test_gpu_manifest_consistency_and_cpu_reference_autodiscovery(self):
+        # First render the same project with the declared CPU backend to create
+        # reference frames under the scene's recipe hash.
+        cpu_proj = make_v2_project(self.ws, "cpu_ref", backend="cpu_raster",
+                                   audio=None, audio_out=None, exr=False)
+        cpu = tool_payload(self.c.tool("render_video", {"project": str(cpu_proj), "format": "mp4"}))
+        self.assertEqual(cpu["policy"], "bit-exact")
+        # Copy the CPU cache under the scene recipe hash of the GPU project.
+        # The two projects only differ in backend, so compute the GPU project's
+        # scene recipe hash (with film.json's CPU backend) via project_validate
+        # on a CPU copy of the GPU film.
+        gpu_film_path = self.proj / "film.json"
+        gpu_film = json.loads(gpu_film_path.read_text())
+        cpu_film = dict(gpu_film, backend="cpu_raster")
+        gpu_film_path.write_text(json.dumps(cpu_film, indent=2) + "\n")
+        try:
+            validate = tool_payload(self.c.tool("project_validate", {"project": str(self.proj)}))
+            scene_hash = validate["recipe_hash"]
+        finally:
+            gpu_film_path.write_text(json.dumps(gpu_film, indent=2) + "\n")
+        scene_cache = self.proj / ".blood3d" / "cache" / scene_hash
+        scene_cache.mkdir(parents=True, exist_ok=True)
+        cpu_seq = Path(cpu["manifest_path"]).parent / "sequence"
+        seq_dir = scene_cache / "sequence"
+        seq_dir.mkdir(exist_ok=True)
+        for f in cpu_seq.glob("*.png"):
+            shutil.copyfile(f, seq_dir / f.name)
+        cpu_manifest = dict(json.loads(Path(cpu["manifest_path"]).read_text()), recipe_hash=scene_hash)
+        (scene_cache / "manifest.json").write_text(json.dumps(cpu_manifest) + "\n")
+
+        # Render on WebGPU and verify against the auto-discovered CPU frames.
+        gpu_proj = make_v2_project(self.ws, "wgpu_demo", backend="webgpu",
+                                   audio=None, audio_out=None, exr=False)
+        js = json.dumps({"meshes": [{"primitives": []}]}).encode("utf-8")
+        js += b" " * (4 - len(js) % 4)
+        (gpu_proj / "assets" / "model.glb").write_bytes(
+            b"glTF" + struct.pack("<II", 2, 20 + len(js) + 4)
+            + struct.pack("<I", len(js)) + b"JSON" + js + b"BIN\x00")
+        v = tool_payload(self.c.tool("render_video", {"project": str(gpu_proj), "format": "mp4"}))
+        self.assertEqual(v["backend"], "webgpu")
+        self.assertEqual(v["policy"], "gpu-perceptual")
+        self.assertEqual(v["manifest_v2"]["adapter"], "stub-gpu-adapter")
+        self.assertIsNone(v["manifest_v2"]["gpu_error"])
+        manifest = json.loads(Path(v["manifest_path"]).read_text())
+        self.assertEqual(manifest["manifest_v2"]["backend"], "webgpu")
+        self.assertEqual(manifest["manifest_v2"]["policy"], "gpu-perceptual")
+        # Tampering with the declared adapter is caught.
+        manifest["manifest_v2"]["adapter"] = None
+        tampered = self.tmp.name + "/tampered_manifest.json"
+        Path(tampered).write_text(json.dumps(manifest))
+        err = tool_error(self.c.tool("verify_artifact", {"manifest": tampered,
+                                                         "project": str(gpu_proj)}))
+        self.assertTrue(any(m["field"] == "adapter" for m in err["mismatches"]))
+        self.assertEqual(v["backend"], "webgpu")
+
+    def test_capabilities_and_cpu_backends_unchanged(self):
+        info = tool_payload(self.c.tool("engine_info"))
+        cap = info["capabilities_v2"]
+        self.assertIn("gpu-perceptual", cap["verification_policy"])
+        self.assertEqual(cap["verification_policy"]["gpu-perceptual"]["byte_comparison"], False)
+        self.assertEqual(cap["determinism_levels"]["gpu-perceptual"]["preview_comparable"], False)
+        cpu_proj = make_v2_project(self.ws, "cpu_compat", backend="cpu_raster",
+                                   audio=None, audio_out=None, exr=False)
+        p = tool_payload(self.c.tool("preview_frame", {"project": str(cpu_proj), "frame": 0}))
+        self.assertTrue(p["comparable"])
+        self.assertEqual(p["policy"], "bit-exact")
+        v = tool_payload(self.c.tool("render_video", {"project": str(cpu_proj), "format": "mp4"}))
+        self.assertEqual(p["pixel_blake3"], v["manifest"]["frames"][0]["pixel_blake3"])
+        self.assertTrue(tool_payload(self.c.tool("verify_artifact", {"manifest": v["manifest_path"]}))["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

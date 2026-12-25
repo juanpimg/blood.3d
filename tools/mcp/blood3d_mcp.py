@@ -23,20 +23,27 @@ Environment:
 
 from __future__ import annotations
 
+import atexit
 import base64
 import concurrent.futures
 import hashlib
+import http.server
 import json
 import math
 import os
+import queue
 import re
 import shutil
+import socketserver
 import struct
 import subprocess
 import sys
+import threading
+import time
+import urllib.parse
 import zlib
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 SERVER_NAME = "blood3d-mcp"
 SERVER_VERSION = "0.2.0"
@@ -48,6 +55,10 @@ DEFAULT_MAX_FRAMES = 900
 DEFAULT_COMPILE_TIMEOUT_S = 180
 DEFAULT_FRAME_TIMEOUT_S = 60
 DEFAULT_MAX_WORKERS = 4
+# Streaming threshold on *raw* RGBA8 frames: above it, never materialise the
+# full raw frame sequence; render in bounded batches and pipe to ffmpeg.
+DEFAULT_STREAM_THRESHOLD_BYTES = 256 * 1024 * 1024
+DEFAULT_STREAM_BATCH_SIZE = 8
 
 V1_TOOL_NAMES = (
     "engine_info",
@@ -77,6 +88,22 @@ BACKENDS = ("cpu_raster", "cpu_pt", "webgl2", "webgpu")
 POST_PRESETS = ("neutral", "cinematic", "neon", "night")
 V2_FORMATS = ("mp4", "webm", "png_sequence", "exr_sequence")
 BIT_EXACT_BACKENDS = frozenset({"cpu_raster", "cpu_pt"})
+GPU_BACKENDS = frozenset({"webgl2", "webgpu"})
+DEFAULT_CHROME = "google-chrome-stable"
+DEFAULT_GPU_FLAGS = (
+    "--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
+    "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+    "--enable-unsafe-webgpu", "--enable-features=Vulkan",
+)
+GPU_SHADER_LITERALS = {
+    "glsl_pbr_vs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_PBR_VS"),
+    "glsl_pbr_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_PBR_FS"),
+    "glsl_post_vs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_VS"),
+    "glsl_post_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_FS"),
+    "wgsl_pbr_vs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_PBR_VS"),
+    "wgsl_pbr_fs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_PBR_FS"),
+    "wgsl_shadow_vs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_SHADOW_VS"),
+}
 LEVEL_BY_BACKEND = {
     "native-software": "bit-exact",
     "cpu_raster": "bit-exact",
@@ -196,6 +223,10 @@ class Config:
         frame_timeout_s: float = DEFAULT_FRAME_TIMEOUT_S,
         max_workers: int = DEFAULT_MAX_WORKERS,
         engine_version: str | None = None,
+        stream_threshold_bytes: int = DEFAULT_STREAM_THRESHOLD_BYTES,
+        stream_batch_size: int = DEFAULT_STREAM_BATCH_SIZE,
+        chrome: str | None = None,
+        gpu_flags: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         self.workspace = (workspace or Path(os.environ.get("BLOOD3D_MCP_WORKSPACE", os.getcwd()))).resolve()
         self.blood = blood or os.environ.get("BLOOD", str(Path.home() / ".blood/bin/blood"))
@@ -209,6 +240,21 @@ class Config:
         self.engine_version = engine_version or os.environ.get(
             "BLOOD3D_MCP_ENGINE_VERSION", "0.1.0"
         )
+        self.stream_threshold_bytes = max(
+            0, int(os.environ.get("BLOOD3D_MCP_STREAM_THRESHOLD_BYTES", stream_threshold_bytes))
+        )
+        self.stream_batch_size = max(
+            1, int(os.environ.get("BLOOD3D_MCP_STREAM_BATCH", stream_batch_size))
+        )
+        self.chrome = chrome or os.environ.get("BLOOD3D_MCP_CHROME", DEFAULT_CHROME)
+        raw_flags = os.environ.get("BLOOD3D_MCP_GPU_FLAGS")
+        self.gpu_flags = list(gpu_flags) if gpu_flags is not None else (
+            list(DEFAULT_GPU_FLAGS) if raw_flags is None else raw_flags.split()
+        )
+        self.source_root = Path(__file__).resolve().parents[2]
+        self.browser_dir = (self.workspace / "bench" / "browser")
+        if not (self.browser_dir / "showcase-gpu.html").is_file():
+            self.browser_dir = self.source_root / "bench" / "browser"
         self.templates = Path(__file__).resolve().parent / "templates"
 
     def limits(self) -> dict[str, Any]:
@@ -217,6 +263,8 @@ class Config:
             "max_frames": self.max_frames,
             "compile_timeout_s": self.compile_timeout_s,
             "frame_timeout_s": self.frame_timeout_s,
+            "stream_threshold_bytes": self.stream_threshold_bytes,
+            "stream_batch_size": self.stream_batch_size,
         }
 
 
@@ -621,6 +669,16 @@ def capabilities_v2() -> dict[str, Any]:
         },
         "tools_v2": list(V2_TOOL_NAMES),
         "resources_v2": list(V2_RESOURCE_URIS),
+        "gpu_bridge": {
+            "page": "bench/browser/showcase-gpu.html",
+            "driver": "bench/browser/showcase-gpu.js",
+            "hosts": ["bench/browser/gl-host-bench.js (L8a GLSL_PBR_VS/FS)",
+                      "bench/browser/wgpu-host.js + pkg/blood3d/host.web.wgpu/pbr.blood (L8b WGSL_PBR_VS/FS)"],
+            "frame_protocol": ["frame_index", "time_s", "width", "height", "pixel_blake3",
+                               "raw_sha256", "lit_pixels", "gpu_ms", "adapter", "gpu_error"],
+            "chrome_env": ["BLOOD3D_MCP_CHROME", "BLOOD3D_MCP_GPU_FLAGS"],
+            "auto_cpu_reference": "same scene recipe_hash under <project>/.blood3d/cache/<hash>/",
+        },
     }
 
 
@@ -994,6 +1052,309 @@ def output_ignore(project: Path, *paths: Any, film: dict[str, Any] | None = None
     return out
 
 
+def extract_blood_str_const(path: Path, name: str, workspace: Path) -> str:
+    """Read a `pub const NAME: str = \"\"\"...\"\"\"` literal verbatim from Blood source."""
+    full = path if path.is_absolute() else workspace / path
+    try:
+        src = full.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise McpError("RENDER_ERROR", f"cannot read shader source {full}: {exc}") from exc
+    match = re.search(r'pub\s+const\s+' + re.escape(name) + r'\s*:\s*str\s*=\s*"""(.*?)"""', src, re.S)
+    if match is None:
+        raise McpError("RENDER_ERROR", f"shader constant `{name}` not found in {full}")
+    return match.group(1).strip("\n") + "\n"
+
+
+class GpuHarnessSession:
+    """One deterministic Chrome headless process + local HTTP bridge for GPU frames.
+
+    Serves `bench/browser/showcase-gpu.html` (ES modules, production PBR shaders
+    extracted from pbr.blood) and the confined project assets. Frames are queued
+    one at a time, so WebGL2/WebGPU rendering stays strictly deterministic even
+    when the MCP encodes frames with several Python worker threads.
+    """
+
+    def __init__(
+        self,
+        cfg: Config,
+        backend: str,
+        project: Path,
+        cache_dir: Path,
+        width: int,
+        height: int,
+    ) -> None:
+        self.cfg = cfg
+        self.backend = backend
+        self.project = project.resolve()
+        self.cache_dir = cache_dir
+        self.width = width
+        self.height = height
+        self.token = sha256_bytes(f"{backend}:{project}:{time.monotonic_ns()}".encode())[:16]
+        self.jobs: dict[int, dict[str, Any]] = {}
+        self.jobs_lock = threading.Lock()
+        self.pending: dict[int, dict[str, Any]] = {}
+        self.queue: queue.Queue[dict[str, Any]] = queue.Queue()
+        self.ready_event = threading.Event()
+        self.ready_or_error = threading.Event()
+        self.stopped = threading.Event()
+        self.chrome_log = cache_dir / f"chrome-gpu-{backend}.log"
+        self.profile_dir: Path | None = None
+        self.proc: subprocess.Popen[bytes] | None = None
+        self.server: socketserver.ThreadingTCPServer | None = None
+        self.thread: threading.Thread | None = None
+        self.start_error: str | None = None
+        self.url_extra: str = ""
+        self._shaders: dict[str, bytes] = {}
+        shader_root = cfg.workspace if (cfg.workspace / GPU_SHADER_LITERALS["wgsl_pbr_fs"][0]).is_file() else cfg.source_root
+        for key, (rel, const) in GPU_SHADER_LITERALS.items():
+            self._shaders[key] = extract_blood_str_const(Path(rel), const, shader_root).encode("utf-8")
+        atexit.register(self.close)
+
+    def _send_json(self, handler: Any, obj: dict[str, Any], code: int = 200) -> None:
+        body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+        handler.send_response(code)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    def _make_handler(self):
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt: str, *args: Any) -> None:
+                pass
+
+            def _body(self) -> bytes:
+                n = int(self.headers.get("Content-Length", "0"))
+                return self.rfile.read(n) if n > 0 else b""
+
+            def _send_file(self, path: Path, mime: str) -> None:
+                try:
+                    data = path.read_bytes()
+                except OSError:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", mime)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:
+                u = urllib.parse.urlparse(self.path)
+                q = urllib.parse.parse_qs(u.query)
+                if u.path in ("/next", "/bye") and q.get("token", [None])[0] != outer.token:
+                    self.send_error(403)
+                    return
+                if u.path == "/next":
+                    outer.ready_event.set()
+                    outer.ready_or_error.set()
+                    try:
+                        job = outer.queue.get(timeout=5)
+                    except queue.Empty:
+                        outer._send_json(self, {"retry": True})
+                        return
+                    if job.get("done"):
+                        outer._send_json(self, {"done": True})
+                    else:
+                        outer._send_json(self, job)
+                    return
+                if u.path == "/bye":
+                    err = q.get("error", [""])[0]
+                    if err:
+                        outer.start_error = err
+                    outer.stopped.set()
+                    outer.ready_or_error.set()
+                    outer._send_json(self, {"bye": True})
+                    return
+                if u.path.startswith("/shaders/"):
+                    name = u.path[len("/shaders/"):]
+                    data = outer._shaders.get(name)
+                    if data is None:
+                        self.send_error(404)
+                        return
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain; charset=utf-8")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+                if u.path.startswith("/project/"):
+                    rel = urllib.parse.unquote(u.path[len("/project/"):])
+                    try:
+                        _, target = resolve_in_project(outer.project, rel, "asset")
+                    except McpError:
+                        self.send_error(403)
+                        return
+                    self._send_file(target, "application/octet-stream")
+                    return
+                name = Path(u.path).name
+                if u.path == "/" or name == "":
+                    name = "showcase-gpu.html"
+                if name.endswith((".html", ".js")) and "/" not in u.path.strip("/"):
+                    self._send_file(outer.cfg.browser_dir / name,
+                                    "text/html; charset=utf-8" if name.endswith(".html") else "text/javascript; charset=utf-8")
+                    return
+                self.send_error(404)
+
+            def do_POST(self) -> None:
+                u = urllib.parse.urlparse(self.path)
+                q = urllib.parse.parse_qs(u.query)
+                if q.get("token", [None])[0] != outer.token:
+                    self.send_error(403)
+                    return
+                index = int(q.get("index", ["-1"])[0])
+                phase = q.get("phase", ["raw"])[0]
+                body = self._body()
+                with outer.jobs_lock:
+                    job = outer.jobs.get(index)
+                    if phase == "meta":
+                        try:
+                            meta = json.loads(body.decode("utf-8"))
+                        except (UnicodeDecodeError, ValueError):
+                            self.send_error(400)
+                            return
+                        outer.pending[index] = meta
+                        if "png_b64" not in meta:  # GPU error report (no pixels)
+                            if meta.get("stats", {}).get("gpu_error"):
+                                outer.start_error = str(meta["stats"]["gpu_error"])[:2000]
+                            if job:
+                                out_dir = Path(job["out_dir"])
+                                out_dir.mkdir(parents=True, exist_ok=True)
+                                stats = dict(meta.get("stats") or {})
+                                stats.setdefault("raw_sha256", sha256_bytes(b""))
+                                (out_dir / "frame.json").write_text(canonical_json(stats) + "\n", encoding="utf-8")
+                                (out_dir / "frame.rgba").write_bytes(b"")
+                                (out_dir / "frame.png").write_bytes(b"")
+                                ev = job.get("event")
+                                outer.jobs.pop(index, None)
+                                outer.pending.pop(index, None)
+                                if ev is not None:
+                                    ev.set()
+                        outer._send_json(self, {"ok": True})
+                        return
+                    meta = outer.pending.pop(index, {})
+                    stats = dict(meta.get("stats") or {})
+                    out_dir = Path(job["out_dir"]) if job else outer.cache_dir / "gpu_frames" / f"{index:06d}"
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    png_b64 = meta.get("png_b64")
+                    (out_dir / "frame.rgba").write_bytes(body)
+                    if isinstance(png_b64, str):
+                        (out_dir / "frame.png").write_bytes(base64.b64decode(png_b64))
+                    stats["raw_sha256"] = sha256_bytes(body)
+                    (out_dir / "frame.json").write_text(canonical_json(stats) + "\n", encoding="utf-8")
+                    ev = job.get("event") if job else None
+                    outer.jobs.pop(index, None)
+                    outer._send_json(self, {"ok": True})
+                    if ev is not None:
+                        ev.set()
+
+        return Handler
+
+    def start(self) -> None:
+        if self.server is not None:
+            return
+        cache = self.cache_dir
+        cache.mkdir(parents=True, exist_ok=True)
+        try:
+            import tempfile
+            try:
+                base = Path("/tmp/opencode")
+                base.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                base = Path(tempfile.gettempdir())
+            self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
+        except OSError as exc:
+            raise McpError("RENDER_ERROR", f"cannot create Chrome profile: {exc}") from exc
+
+        class Server(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        try:
+            self.server = Server(("127.0.0.1", 0), self._make_handler())
+        except OSError as exc:
+            raise McpError("RENDER_ERROR", f"cannot start GPU harness server: {exc}") from exc
+        port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        url = (f"http://127.0.0.1:{port}/showcase-gpu.html?backend={self.backend}&token={self.token}{self.url_extra}")
+        cmd = [self.cfg.chrome, *self.cfg.gpu_flags,
+               f"--user-data-dir={self.profile_dir}",
+               f"--window-size={max(640, self.width)},{max(480, self.height)}", url]
+        log = self.chrome_log.open("w", encoding="utf-8")
+        try:
+            self.proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            raise McpError("RENDER_ERROR", f"cannot launch Chrome GPU harness ({self.cfg.chrome}): {exc}") from exc
+        finally:
+            log.close()
+        if not self.ready_or_error.wait(timeout=min(90.0, self.cfg.compile_timeout_s)):
+            self.close()
+            raise McpError("RENDER_ERROR", "Chrome GPU harness did not become ready",
+                           hint=f"Check {self.chrome_log} and BLOOD3D_MCP_CHROME / BLOOD3D_MCP_GPU_FLAGS.")
+        if self.start_error and not self.ready_event.is_set():
+            err = self.start_error
+            self.close()
+            raise McpError("RENDER_ERROR", f"Chrome GPU harness init failed: {err}",
+                           hint=f"Check {self.chrome_log}.")
+
+    def render(self, job: dict[str, Any], timeout: float) -> dict[str, Any]:
+        if self.server is None:
+            self.start()
+        ev = threading.Event()
+        payload = dict(job)
+        idx = int(payload["index"])
+        with self.jobs_lock:
+            self.jobs[idx] = {"event": ev, "out_dir": payload["out_dir"]}
+        self.queue.put(payload)
+        if not ev.wait(timeout=timeout):
+            with self.jobs_lock:
+                self.jobs.pop(idx, None)
+            raise McpError("RENDER_ERROR", f"GPU frame {idx} timed out after {timeout}s",
+                           hint=f"Check {self.chrome_log}.")
+        out_dir = Path(payload["out_dir"])
+        stats_path = out_dir / "frame.json"
+        try:
+            stats = json.loads(stats_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise McpError("RENDER_ERROR", f"GPU frame {idx} produced invalid stats: {exc}") from exc
+        return stats
+
+    def close(self) -> None:
+        if self.stopped.is_set() and self.proc is None and self.server is None:
+            return
+        self.stopped.set()
+        try:
+            self.queue.put_nowait({"done": True})
+        except queue.Full:
+            pass
+        if self.proc is not None:
+            try:
+                self.proc.terminate()
+                self.proc.wait(timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    self.proc.kill()
+                except OSError:
+                    pass
+            self.proc = None
+        if self.server is not None:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except OSError:
+                pass
+            self.server = None
+        if self.profile_dir is not None:
+            shutil.rmtree(self.profile_dir, ignore_errors=True)
+            self.profile_dir = None
+
+
 # ---------------------------------------------------------------------------
 # Server
 # ---------------------------------------------------------------------------
@@ -1004,6 +1365,8 @@ class Server:
         self.cfg = cfg
         self._toolchain_version: str | None = None
         self._ffmpeg_version: str | None = None
+        self._gpu_sessions: dict[tuple[str, str, int, int], GpuHarnessSession] = {}
+        self._gpu_lock = threading.Lock()
 
     # -- version probes -----------------------------------------------------
 
@@ -1034,7 +1397,11 @@ class Server:
                 continue
             rel = path.relative_to(project)
             rel_str = rel.as_posix()
-            if ".blood3d" in rel.parts or any(rel_str == ig or rel_str.startswith(ig + "/") for ig in ignore):
+            # `.blood` is the compiler's local store cache and `__pycache__` is
+            # Python bytecode: neither is project source and both are mutated
+            # by builds, so they must not enter the deterministic recipe.
+            if any(part in (".blood3d", ".blood", "__pycache__") for part in rel.parts) \
+                    or any(rel_str == ig or rel_str.startswith(ig + "/") for ig in ignore):
                 continue
             out[rel_str] = sha256_file(path)
         return out
@@ -1116,8 +1483,20 @@ class Server:
     def cache_dir(self, project: Path, recipe_hash: str) -> Path:
         return project / ".blood3d" / "cache" / recipe_hash
 
-    def ensure_compiled(self, project: Path, recipe_hash: str) -> Path:
+    def ensure_compiled(self, project: Path, recipe_hash: str, *, backend: str | None = None) -> Path:
         cache = self.cache_dir(project, recipe_hash)
+        if backend in GPU_BACKENDS:
+            try:
+                film = json.loads((project / "film.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                film = {}
+            if self.should_use_gpu_harness(project, film):
+                cache.mkdir(parents=True, exist_ok=True)
+                (cache / "recipe.json").write_text(
+                    canonical_json({"recipe_hash": recipe_hash, "gpu_harness": True}) + "\n",
+                    encoding="utf-8",
+                )
+                return cache
         binary = cache / "film"
         stamp = cache / "recipe.json"
         try:
@@ -1198,6 +1577,148 @@ class Server:
                     shutil.copyfile(src, dst)
         return derived
 
+    # -- GPU harness bridge ------------------------------------------------
+
+    def _gpu_session(
+        self, backend: str, project: Path, cache: Path, width: int, height: int
+    ) -> GpuHarnessSession:
+        key = (backend, str(project.resolve()), width, height)
+        with self._gpu_lock:
+            sess = self._gpu_sessions.get(key)
+            if sess is not None and not sess.stopped.is_set():
+                return sess
+            sess = GpuHarnessSession(self.cfg, backend, project, cache, width, height)
+            sess.start()
+            self._gpu_sessions[key] = sess
+            return sess
+
+    def render_frame_gpu(
+        self,
+        *,
+        backend: str,
+        project: Path,
+        out_dir: Path,
+        index: int | None = None,
+        time_s: float | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        expected_index: int | None = None,
+        film_dir: Path | None = None,
+        exr_path: Path | None = None,
+        audio_path: Path | None = None,
+        film: dict[str, Any] | None = None,
+        keep_raw_file: bool = False,
+        keep_png_file: bool = False,
+        recipe_hash: str | None = None,
+    ) -> dict[str, Any]:
+        """Render one frame in real Chrome headless through our PBR GPU hosts."""
+        source = film_dir or project
+        film = film or json.loads((source / "film.json").read_text(encoding="utf-8"))
+        fps = float(film["fps"])
+        idx = index if index is not None else (
+            int(round(float(time_s) * fps)) if time_s is not None else 0
+        )
+        t = float(idx) / fps if index is not None else (float(time_s) if time_s is not None else 0.0)
+        w = int(width or film["width"])
+        h = int(height or film["height"])
+        out_dir.mkdir(parents=True, exist_ok=True)
+        # Keep the harness log/Chrome profile inside the recipe cache; never in
+        # the project root, where it would alter the recipe hash on verify.
+        cache = self.cache_dir(project, recipe_hash) if recipe_hash else out_dir
+        if not (cache / "recipe.json").is_file():
+            cache = out_dir.parent.parent if out_dir.parent.name == "frames" else out_dir
+            while cache != project and cache != cache.parent and not (cache / "recipe.json").is_file():
+                cache = cache.parent
+        session = self._gpu_session(backend, project, cache, w, h)
+        stats = session.render({
+            "index": idx, "time_s": t, "width": w, "height": h,
+            "seed": int(film["seed"]), "post": film.get("post", "neutral"),
+            "out_dir": str(out_dir),
+        }, self.cfg.frame_timeout_s)
+        required = {"frame_index", "time_s", "width", "height", "pixel_blake3", "seed"}
+        missing = required - set(stats)
+        if missing:
+            raise McpError("RENDER_ERROR", f"GPU --stats missing keys: {sorted(missing)}")
+        if stats["frame_index"] != idx:
+            raise McpError("RENDER_ERROR", f"GPU frame_index {stats['frame_index']} != requested {idx}")
+        if (stats["width"], stats["height"]) != (w, h):
+            raise McpError("RENDER_ERROR", f"GPU size {w}x{h} != stats {stats['width']}x{stats['height']}")
+        if expected_index is not None and stats["frame_index"] != expected_index:
+            raise McpError("RENDER_ERROR", f"GPU stats frame_index {stats['frame_index']} != requested {expected_index}")
+        if not isinstance(stats["pixel_blake3"], str) or not re.fullmatch(r"[0-9a-f]{64}", stats["pixel_blake3"]):
+            raise McpError("RENDER_ERROR", "GPU stats pixel_blake3 must be a 64-char lowercase hex string")
+        raw_path, png_path = out_dir / "frame.rgba", out_dir / "frame.png"
+        raw = raw_path.read_bytes()
+        if stats.get("gpu_error") and len(raw) == 0:
+            # GPU error report: keep a correctly sized zero buffer so the
+            # verifier can see `gpu_error` in stats instead of a raw size error.
+            raw = bytes(w * h * 4)
+        png = png_path.read_bytes() if png_path.is_file() else png_encode_rgba(w, h, raw)
+        raw_sha256 = sha256_bytes(raw)
+        if len(raw) != w * h * 4:
+            raise McpError("RENDER_ERROR", f"GPU raw RGBA size {len(raw)} != {w}*{h}*4")
+        if not keep_raw_file and raw_path.is_file():
+            raw_path.unlink()
+        if not keep_png_file and png_path.is_file():
+            png_path.unlink()
+        exr_bytes: bytes | None = None
+        exr_sha256: str | None = None
+        if exr_path is not None:
+            exr_sha256 = write_exr_rgba(exr_path, w, h, raw)
+            exr_bytes = exr_path.read_bytes()
+        audio_sha256: str | None = None
+        if audio_path is not None:
+            if audio_path.is_file() and audio_path.stat().st_size > 0:
+                audio_sha256 = sha256_file(audio_path)
+            elif isinstance(film.get("audio"), (str, dict)):
+                src_rel = film["audio"] if isinstance(film["audio"], str) else film["audio"].get("path")
+                if src_rel and (project / src_rel).is_file():
+                    shutil.copyfile(project / src_rel, audio_path)
+                    audio_sha256 = sha256_file(audio_path)
+        extra = {k: stats.get(k) for k in ("backend", "adapter", "gpu_error", "lit_pixels", "gpu_ms")}
+        return {
+            "stats": stats,
+            "raw": raw,
+            "raw_sha256": raw_sha256,
+            "png": png,
+            "width": w,
+            "height": h,
+            "exr": exr_bytes,
+            "exr_sha256": exr_sha256,
+            "audio_sha256": audio_sha256,
+            "extra_manifest": extra,
+        }
+
+    def should_use_gpu_harness(self, project: Path, film: dict[str, Any] | None) -> bool:
+        """True when the project's assets can be rendered by the showcase GPU harness.
+
+        The GPU bridge is tied to the showcase scene/GLBs. Other GPU projects
+        (and contract stubs in tests) keep using the compiled film harness, so
+        v1/v2 behaviour stays unchanged outside the showcase.
+        """
+        if not (self.cfg.browser_dir / "showcase-gpu.html").is_file():
+            return False
+        try:
+            film = film or json.loads((project / "film.json").read_text(encoding="utf-8"))
+            for desc in validate_asset_descriptors(film, project):
+                if not desc["path"].lower().endswith(".glb"):
+                    continue
+                glb = (project / desc["path"]).read_bytes()
+                if len(glb) < 20 or glb[:4] != b"glTF" or struct.unpack_from("<I", glb, 4)[0] != 2:
+                    return False
+                json_len = struct.unpack_from("<I", glb, 12)[0]
+                if glb[16:20] != b"JSON" or 20 + json_len > len(glb):
+                    return False
+                try:
+                    parsed = json.loads(glb[20 : 20 + json_len].decode("utf-8"))
+                except (UnicodeDecodeError, ValueError):
+                    return False
+                if not isinstance(parsed, dict) or not parsed.get("meshes"):
+                    return False
+        except (OSError, McpError):
+            return False
+        return True
+
     # -- frame rendering ---------------------------------------------------
 
     def render_frame(
@@ -1216,7 +1737,19 @@ class Server:
         audio_path: Path | None = None,
         manifest_out_path: Path | None = None,
         film: dict[str, Any] | None = None,
+        keep_raw_file: bool = False,
+        keep_png_file: bool = False,
+        backend: str | None = None,
+        recipe_hash: str | None = None,
     ) -> dict[str, Any]:
+        if backend in GPU_BACKENDS and self.should_use_gpu_harness(project, film):
+            return self.render_frame_gpu(
+                backend=backend, project=project, out_dir=out_dir, index=index,
+                time_s=time_s, width=width, height=height, expected_index=expected_index,
+                film_dir=film_dir, exr_path=exr_path, audio_path=audio_path, film=film,
+                keep_raw_file=keep_raw_file, keep_png_file=keep_png_file,
+                recipe_hash=recipe_hash,
+            )
         work_dir = film_dir or project
         out_dir.mkdir(parents=True, exist_ok=True)
         png_path = out_dir / "frame.png"
@@ -1283,6 +1816,11 @@ class Server:
         if missing:
             raise McpError("RENDER_ERROR", f"--stats missing keys: {sorted(missing)}")
         raw = raw_path.read_bytes()
+        raw_sha256 = sha256_bytes(raw)
+        # Never accumulate 8.3 MB RGBA8 intermediates per frame on disk; the
+        # hash and pixel_blake3 stay in the manifest for bit-exact verification.
+        if not keep_raw_file and raw_path.is_file():
+            raw_path.unlink()
         w, h = stats["width"], stats["height"]
         if len(raw) != w * h * 4:
             raise McpError(
@@ -1299,6 +1837,8 @@ class Server:
         if width is not None and (w != width or h != height):
             raise McpError("RENDER_ERROR", f"stats size {w}x{h} != requested {width}x{height}")
         png = png_path.read_bytes() if png_path.is_file() else png_encode_rgba(w, h, raw)
+        if not keep_png_file and png_path.is_file():
+            png_path.unlink()
         extra_manifest: dict[str, Any] | None = None
         if manifest_out_path is not None and manifest_out_path.is_file():
             try:
@@ -1328,7 +1868,7 @@ class Server:
         return {
             "stats": stats,
             "raw": raw,
-            "raw_sha256": sha256_bytes(raw),
+            "raw_sha256": raw_sha256,
             "png": png,
             "width": w,
             "height": h,
@@ -1434,7 +1974,7 @@ class Server:
         enc = enc or self.encoder_settings("mp4", None)
         ignore = output_ignore(project, *extra_outputs, film=film)
         recipe_hash, _asset_hashes = self.compute_recipe(project, film, assets, enc, settings=settings, ignore=ignore)
-        cache = self.ensure_compiled(project, recipe_hash)
+        cache = self.ensure_compiled(project, recipe_hash, backend=settings["backend"])
         return project, film, frame_count, assets, recipe_hash, cache, settings
 
     def _prepare_v1(
@@ -1453,7 +1993,7 @@ class Server:
             project, film, assets, enc, settings=settings,
             ignore=output_ignore(project, film=film),
         )
-        cache = self.ensure_compiled(project, recipe_hash)
+        cache = self.ensure_compiled(project, recipe_hash, backend=settings["backend"])
         frames = frame_count * film["width"] * film["height"]
         return {
             "ok": True,
@@ -1570,6 +2110,8 @@ class Server:
             width=w if not comparable else None,
             height=h if not comparable else None,
             expected_index=idx,
+            backend=settings["backend"],
+            recipe_hash=recipe_hash,
         )
         payload = {
             "project": str(project),
@@ -1626,6 +2168,8 @@ class Server:
                 film_dir=film_dir,
                 out_dir=cache / "previews" / f"story_{pos}_{str(t).replace('.', '_')}",
                 time_s=t,
+                backend=settings["backend"],
+                recipe_hash=recipe_hash,
             )
             frames.append((res["width"], res["height"], res["raw"]))
             rows.append(
@@ -1719,47 +2263,49 @@ class Server:
             shutil.rmtree(exr_dir)
         if want_exr:
             exr_dir.mkdir(parents=True, exist_ok=True)
-        results: dict[int, dict[str, Any]] = {}
-        with concurrent.futures.ThreadPoolExecutor(max_workers=self.cfg.max_workers) as pool:
-            futures = {
-                pool.submit(
-                    self.render_frame,
-                    binary=binary,
-                    project=project,
-                    film_dir=film_dir,
-                    out_dir=frames_dir / f"{i:06d}",
-                    index=i,
-                    expected_index=i,
-                    exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
-                    audio_path=audio_path if (i == indices[0] and audio_path) else None,
-                    manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if settings["backend"] != "native-software" or want_exr else None,
-                    film=film,
-                ): i
-                for i in indices
-            }
-            for fut in concurrent.futures.as_completed(futures):
-                i = futures[fut]
-                results[i] = fut.result()
-        ordered = [(i, results[i]) for i in indices]
+        asset_hashes = self.compute_recipe(
+            project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
+            enc, settings=settings, ignore=output_ignore(project, out_arg, audio_out_arg, film=film),
+        )[1]
 
-        manifest = self.encode_video(
-            project=project,
-            cache=cache,
-            ordered=ordered,
-            fmt=fmt,
-            film=film,
-            video_path=video_path,
-            recipe_hash=recipe_hash,
-            enc=enc,
-            settings=settings,
-            asset_hashes=self.compute_recipe(
-                project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
-                enc, settings=settings, ignore=output_ignore(project, out_arg, audio_out_arg, film=film),
-            )[1],
-            audio_path=audio_path,
-            want_exr=want_exr,
-            extra_manifest=results[indices[0]]["extra_manifest"],
-        )
+        def render_one(i: int) -> dict[str, Any]:
+            return self.render_frame(
+                binary=binary,
+                project=project,
+                film_dir=film_dir,
+                out_dir=frames_dir / f"{i:06d}",
+                index=i,
+                expected_index=i,
+                exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
+                audio_path=None if self.should_stream(film, len(indices)) else (
+                    audio_path if (i == indices[0] and audio_path) else None),
+                manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if settings["backend"] != "native-software" or want_exr else None,
+                film=film,
+                backend=settings["backend"],
+                recipe_hash=recipe_hash,
+            )
+
+        if self.should_stream(film, len(indices)):
+            manifest = self.encode_video_streaming(
+                project=project, cache=cache, indices=indices, render_one=render_one,
+                fmt=fmt, film=film, video_path=video_path, recipe_hash=recipe_hash,
+                enc=enc, settings=settings, asset_hashes=asset_hashes,
+                audio_path=audio_path, want_exr=want_exr,
+            )
+        else:
+            results: dict[int, dict[str, Any]] = {}
+            with concurrent.futures.ThreadPoolExecutor(max_workers=self.cfg.max_workers) as pool:
+                futures = {pool.submit(render_one, i): i for i in indices}
+                for fut in concurrent.futures.as_completed(futures):
+                    i = futures[fut]
+                    results[i] = fut.result()
+            ordered = [(i, results[i]) for i in indices]
+            manifest = self.encode_video(
+                project=project, cache=cache, ordered=ordered, fmt=fmt, film=film,
+                video_path=video_path, recipe_hash=recipe_hash, enc=enc, settings=settings,
+                asset_hashes=asset_hashes, audio_path=audio_path, want_exr=want_exr,
+                extra_manifest=results[indices[0]]["extra_manifest"],
+            )
         manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
         return self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=False)
 
@@ -1875,6 +2421,7 @@ class Server:
             "height": film["height"],
             "color": {"tonemap": "Agx" if settings["post"] in ("cinematic", "film") else "Aces"},
             "adapter": (extra_manifest or {}).get("adapter"),
+            "gpu_error": (extra_manifest or {}).get("gpu_error"),
             "generated_outputs": sorted(output_ignore(project, video_path, audio_path, film=film)),
         }
         manifest: dict[str, Any] = {
@@ -1888,6 +2435,7 @@ class Server:
             "post": settings["post"],
             "policy": policy["level"],
             "video_sha256": video_sha256,
+            "video_path": str(video_path),
             "audio_sha256": audio_sha256,
             "manifest_v2": manifest_v2,
             "encoder": enc["encoder"],
@@ -1930,6 +2478,7 @@ class Server:
             "backend": manifest.get("backend"),
             "quality": manifest.get("quality"),
             "policy": manifest.get("policy"),
+            "streaming": manifest.get("streaming", False),
             "cached": cached,
         }
         return payload, [poster_png.read_bytes(), contact_png.read_bytes()]
@@ -1975,9 +2524,21 @@ class Server:
                 return False
         elif manifest.get("audio_sha256") is not None:
             return False
+        streaming = bool(manifest.get("streaming"))
+        sample = sorted({0, len(frames) // 2, len(frames) - 1})
         for seq_i, f in enumerate(frames):
+            if streaming and seq_i not in sample:
+                continue
             p = cache / "sequence" / f"{seq_i:06d}.rgba"
-            if not p.is_file() or sha256_file(p) != f.get("raw_sha256"):
+            if streaming or not p.is_file():
+                p = cache / "sequence" / f"{seq_i:06d}.png"
+                try:
+                    raw_from_png = png_decode_rgba(p.read_bytes())[2] if p.is_file() else b""
+                except (OSError, ValueError):
+                    return False
+                if sha256_bytes(raw_from_png) != f.get("raw_sha256"):
+                    return False
+            elif sha256_file(p) != f.get("raw_sha256"):
                 return False
             if "exr_sha256" in f:
                 exr = cache / "sequence" / f"{seq_i:06d}.exr"
@@ -1991,26 +2552,15 @@ class Server:
             return sha256_files(sorted(path.glob(pattern)))
         return sha256_file(path)
 
-    def _encode(
+    def _encode_cmd(
         self,
-        cache: Path,
-        seq_dir: Path,
         video_path: Path,
         fmt: str,
         film: dict[str, Any],
         *,
         audio_path: Path | None = None,
         audio_codec: str | None = None,
-        exr_sequence: bool = False,
-    ) -> str:
-        if fmt in ("png_sequence", "exr_sequence"):
-            if video_path.exists():
-                shutil.rmtree(video_path)
-            video_path.mkdir(parents=True, exist_ok=True)
-            ext = "exr" if fmt == "exr_sequence" else "png"
-            for src in sorted(seq_dir.glob(f"*.{ext}")):
-                shutil.copyfile(src, video_path / src.name)
-            return self._hash_video(video_path, fmt)
+    ) -> list[str]:
         # The rawvideo demuxer does not expand `%06d` globs in ffmpeg 9.x, so
         # stream the ordered RGBA8 frames through stdin with a fixed timestep.
         cmd = [
@@ -2043,19 +2593,36 @@ class Server:
             cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", codec,
                     "-t", f"{math.ceil(film['duration_s'] * film['fps']) / film['fps']:.6f}"]
         cmd.append(str(video_path))
+        return cmd
+
+    def _start_encode(self, cmd: list[str]) -> subprocess.Popen[bytes]:
+        Path(cmd[-1]).parent.mkdir(parents=True, exist_ok=True)
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             assert proc.stdin is not None
-            for raw_file in sorted(seq_dir.glob("*.rgba")):
-                proc.stdin.write(raw_file.read_bytes())
+            return proc
+        except OSError as exc:
+            raise McpError("ENCODE_ERROR", f"cannot run ffmpeg: {exc}") from exc
+
+    def _feed_encode(self, proc: subprocess.Popen[bytes], raw: bytes) -> None:
+        assert proc.stdin is not None
+        try:
+            proc.stdin.write(raw)
+        except OSError as exc:
+            stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+            proc.kill()
+            proc.communicate()
+            raise McpError("ENCODE_ERROR", stderr.strip()[-3000:] or f"cannot feed ffmpeg: {exc}") from exc
+
+    def _finish_encode(self, proc: subprocess.Popen[bytes], video_path: Path) -> str:
+        assert proc.stdin is not None
+        try:
             proc.stdin.close()
-            stdout, stderr = proc.communicate(timeout=self.cfg.compile_timeout_s)
+            _, stderr = proc.communicate(timeout=self.cfg.compile_timeout_s)
         except subprocess.TimeoutExpired as exc:
             proc.kill()
             proc.communicate()
             raise McpError("ENCODE_ERROR", f"ffmpeg timed out after {self.cfg.compile_timeout_s}s") from exc
-        except OSError as exc:
-            raise McpError("ENCODE_ERROR", f"cannot run ffmpeg: {exc}") from exc
         if proc.returncode != 0:
             raise McpError(
                 "ENCODE_ERROR",
@@ -2063,6 +2630,258 @@ class Server:
                 or f"ffmpeg exited with code {proc.returncode}",
             )
         return sha256_file(video_path)
+
+    def _encode(
+        self,
+        cache: Path,
+        seq_dir: Path,
+        video_path: Path,
+        fmt: str,
+        film: dict[str, Any],
+        *,
+        audio_path: Path | None = None,
+        audio_codec: str | None = None,
+        exr_sequence: bool = False,
+    ) -> str:
+        if fmt in ("png_sequence", "exr_sequence"):
+            if video_path.exists():
+                shutil.rmtree(video_path)
+            video_path.mkdir(parents=True, exist_ok=True)
+            ext = "exr" if fmt == "exr_sequence" else "png"
+            for src in sorted(seq_dir.glob(f"*.{ext}")):
+                shutil.copyfile(src, video_path / src.name)
+            return self._hash_video(video_path, fmt)
+        proc = self._start_encode(self._encode_cmd(video_path, fmt, film,
+                                                   audio_path=audio_path, audio_codec=audio_codec))
+        for raw_file in sorted(seq_dir.glob("*.rgba")):
+            self._feed_encode(proc, raw_file.read_bytes())
+        return self._finish_encode(proc, video_path)
+
+    # -- bounded streaming render/encode -----------------------------------
+
+    def should_stream(self, film: dict[str, Any], frame_count: int) -> bool:
+        """True when accumulating raw RGBA8 frames would exceed the disk budget."""
+        full = max(frame_count, math.ceil(float(film["duration_s"]) * film["fps"]))
+        return full * film["width"] * film["height"] * 4 > self.cfg.stream_threshold_bytes
+
+    def _stream_batches(
+        self,
+        indices: list[int],
+        render_one: Callable[[int], dict[str, Any]],
+        max_workers: int,
+    ):
+        """Render in canonical order with at most `stream_batch_size` frames live."""
+        step = min(self.cfg.stream_batch_size, max(1, max_workers * 2))
+        for start in range(0, len(indices), step):
+            batch = indices[start:start + step]
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = {pool.submit(render_one, i): i for i in batch}
+                out: dict[int, dict[str, Any]] = {}
+                for fut in concurrent.futures.as_completed(futures):
+                    out[futures[fut]] = fut.result()
+            for i in batch:
+                yield i, out[i]
+
+    def _ensure_audio_file(self, cache: Path, project: Path, film: dict[str, Any]) -> Path | None:
+        """Copy a declared WAV asset into the recipe cache once for ffmpeg."""
+        target = cache / "audio.wav"
+        if target.is_file() and target.stat().st_size > 0:
+            return target
+        src_rel = film.get("audio") if isinstance(film.get("audio"), str) else None
+        if isinstance(film.get("audio"), dict):
+            src_rel = film["audio"].get("path")
+        if src_rel and (project / src_rel).is_file():
+            shutil.copyfile(project / src_rel, target)
+            return target
+        return None
+
+    def encode_video_streaming(
+        self,
+        *,
+        project: Path,
+        cache: Path,
+        indices: list[int],
+        render_one: Callable[[int], dict[str, Any]],
+        fmt: str,
+        film: dict[str, Any],
+        video_path: Path,
+        recipe_hash: str,
+        enc: dict[str, Any],
+        settings: dict[str, Any],
+        asset_hashes: dict[str, str],
+        audio_path: Path | None = None,
+        want_exr: bool = False,
+        extra_manifest: dict[str, Any] | None = None,
+        farm_info: dict[str, Any] | None = None,
+        max_workers: int | None = None,
+    ) -> dict[str, Any]:
+        """Stream frames directly to ffmpeg in canonical order; no raw sequence on disk.
+
+        Only PNGs needed for verification (`verify_artifact` sample frames) and
+        the poster/contact sheet are cached; `.rgba` intermediates are hashed
+        and freed immediately in `render_frame`.
+        """
+        seq_dir = cache / "sequence"
+        if seq_dir.exists():
+            shutil.rmtree(seq_dir)
+        seq_dir.mkdir(parents=True, exist_ok=True)
+        if fmt in ("png_sequence", "exr_sequence") and video_path.exists():
+            shutil.rmtree(video_path)
+        if fmt in ("png_sequence", "exr_sequence"):
+            video_path.mkdir(parents=True, exist_ok=True)
+
+        if audio_path is not None and not audio_path.is_file() and audio_path.parent == cache:
+            audio_path = None
+        if audio_path is None and film.get("audio"):
+            audio_path = self._ensure_audio_file(cache, project, film)
+        audio_sha256 = sha256_file(audio_path) if audio_path and audio_path.is_file() else None
+        n = len(indices)
+        poster_time = float(film["poster_time_s"])
+        pick_n = min(9, n)
+        pick_seq = (
+            [round(k * (n - 1) / max(1, pick_n - 1)) for k in range(pick_n)]
+            if pick_n > 1 else [0]
+        )
+        # Sample frames kept on disk for cache validity and tamper detection.
+        keep_seq = set(sorted({0, n // 2, n - 1})) | set(pick_seq) | {-1}
+        manifest_frames: list[dict[str, Any]] = []
+        poster_seq = 0
+        poster_png = b""
+        pick_pngs: dict[int, bytes] = {}
+        proc: subprocess.Popen[bytes] | None = None
+        if fmt not in ("png_sequence", "exr_sequence"):
+            proc = self._start_encode(self._encode_cmd(video_path, fmt, film,
+                                                       audio_path=audio_path if audio_sha256 else None,
+                                                       audio_codec=enc["encoder"].get("audio_codec")))
+        try:
+            for seq_i, (i, res) in enumerate(self._stream_batches(
+                indices, render_one, max_workers or self.cfg.max_workers
+            )):
+                if extra_manifest is None and res.get("extra_manifest"):
+                    extra_manifest = res["extra_manifest"]
+                raw = res["raw"]
+                png = res["png"]
+                entry: dict[str, Any] = {
+                    "index": i,
+                    "time_s": res["stats"]["time_s"],
+                    "pixel_blake3": res["stats"]["pixel_blake3"],
+                    "raw_sha256": res["raw_sha256"],
+                }
+                if want_exr and res.get("exr_sha256"):
+                    entry["exr_sha256"] = res["exr_sha256"]
+                if res.get("extra_manifest"):
+                    entry["render_meta"] = res["extra_manifest"]
+                manifest_frames.append(entry)
+                if seq_i in keep_seq or seq_i in pick_seq:
+                    (seq_dir / f"{seq_i:06d}.png").write_bytes(png)
+                if want_exr and res.get("exr"):
+                    (seq_dir / f"{seq_i:06d}.exr").write_bytes(res["exr"])
+                if fmt == "png_sequence":
+                    (video_path / f"{seq_i:06d}.png").write_bytes(png)
+                elif fmt == "exr_sequence" and res.get("exr"):
+                    (video_path / f"{seq_i:06d}.exr").write_bytes(res["exr"])
+                elif proc is not None:
+                    self._feed_encode(proc, raw)
+                if abs(float(entry["time_s"]) - poster_time) < abs(float(manifest_frames[poster_seq]["time_s"]) - poster_time):
+                    poster_seq = seq_i
+                    poster_png = png
+                if seq_i == 0:
+                    poster_png = png
+                if seq_i in pick_seq:
+                    pick_pngs[seq_i] = png
+                # `raw` and `png` go out of scope at the end of this iteration.
+            if proc is not None:
+                video_sha256 = self._finish_encode(proc, video_path)
+                proc = None
+            else:
+                video_sha256 = self._hash_video(video_path, fmt)
+        except Exception:
+            if proc is not None:
+                proc.kill()
+                proc.communicate()
+            raise
+
+        poster_path = cache / "poster.png"
+        poster_path.write_bytes(poster_png)
+        picks_ordered = sorted(pick_seq)
+        sw = sh = 0
+        sheet_png = b""
+        if picks_ordered:
+            decoded = []
+            for seq_i in picks_ordered:
+                w, h, rgba = png_decode_rgba(pick_pngs[seq_i])
+                decoded.append((w, h, rgba))
+            cols = min(3, pick_n)
+            sw, sh, sheet_png = compose_contact_sheet(decoded, cols)
+        contact_path = cache / "contact_sheet.png"
+        contact_path.write_bytes(sheet_png)
+
+        policy = policy_for_backend(settings["backend"])
+        poster_entry = {
+            "frame_index": manifest_frames[poster_seq]["index"],
+            "pixel_blake3": manifest_frames[poster_seq]["pixel_blake3"],
+            "raw_sha256": manifest_frames[poster_seq]["raw_sha256"],
+            "sha256": sha256_file(poster_path),
+        }
+        contact_entry = {
+            "width": sw,
+            "height": sh,
+            "rows": math.ceil(len(picks_ordered) / max(1, min(3, pick_n))),
+            "cols": min(3, pick_n),
+            "sha256": sha256_file(contact_path),
+        }
+        manifest_v2 = {
+            "version": 2,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "policy": policy["level"],
+            "tolerance": policy["tolerance"],
+            "determinism_level": settings["determinism_level"],
+            "capabilities": list(V2_CLI_FLAGS),
+            "asset_hashes": asset_hashes,
+            "audio_sha256": audio_sha256,
+            "audio_path": str(audio_path) if audio_path and audio_path.is_file() else None,
+            "exr_sequence": want_exr,
+            "video_sha256": video_sha256,
+            "poster": poster_entry,
+            "contact_sheet": contact_entry,
+            "seed": film["seed"],
+            "width": film["width"],
+            "height": film["height"],
+            "color": {"tonemap": "Agx" if settings["post"] in ("cinematic", "film") else "Aces"},
+            "adapter": (extra_manifest or {}).get("adapter"),
+            "gpu_error": (extra_manifest or {}).get("gpu_error"),
+            "generated_outputs": sorted(output_ignore(project, video_path, audio_path, film=film)),
+        }
+        manifest: dict[str, Any] = {
+            "recipe_hash": recipe_hash,
+            "engine_version": self.cfg.engine_version,
+            "toolchain_version": self.toolchain_version(),
+            "film": film,
+            "backend": settings["backend"],
+            "quality": settings["quality"],
+            "samples_spp": settings["samples_spp"],
+            "post": settings["post"],
+            "policy": policy["level"],
+            "video_sha256": video_sha256,
+            "video_path": str(video_path),
+            "audio_sha256": audio_sha256,
+            "streaming": True,
+            "stream_batch_size": self.cfg.stream_batch_size,
+            "manifest_v2": manifest_v2,
+            "encoder": enc["encoder"],
+            "selected_shots": enc["selected_shots"],
+            "ffmpeg_version": self.ffmpeg_version() if fmt not in ("png_sequence", "exr_sequence") else None,
+            "frames": manifest_frames,
+            "poster": poster_entry,
+            "contact_sheet": contact_entry,
+            "frame_count": len(manifest_frames),
+        }
+        if farm_info:
+            manifest["farm"] = farm_info
+        return manifest
 
     def tool_render_farm(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
         """Render a frame range in parallel over independent film processes."""
@@ -2117,6 +2936,7 @@ class Server:
                 payload["rendered_frames"] = 0
                 return payload, imgs
 
+        streaming = self.should_stream(film, len(indices))
         farm_dir = cache / "farm" / f"{start:06d}-{end:06d}"
         stamp = farm_dir / "farm.json"
         frames_dir = farm_dir / "frames"
@@ -2136,106 +2956,175 @@ class Server:
         binary = cache / "film"
 
         manifest_out = (args.get("manifest_out") is not None) or settings["backend"] != "native-software"
-        results: dict[int, dict[str, Any]] = {}
-        pending: list[int] = []
-        for i in indices:
+        asset_hashes = self.compute_recipe(
+            project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
+            enc, settings=settings,
+            ignore=output_ignore(project, out_arg, args.get("audio_out"), film=film),
+        )[1]
+        counters = {"rendered": 0, "reused": 0}
+
+        def cached_result(i: int) -> dict[str, Any] | None:
+            if not resume:
+                return None
             entry_dir = frames_dir / f"{i:06d}"
             meta_path = entry_dir / "frame_meta.json"
-            raw_path = entry_dir / "frame.rgba"
             png_path = entry_dir / "frame.png"
-            if resume and meta_path.is_file() and raw_path.is_file() and png_path.is_file():
-                try:
-                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                    raw = raw_path.read_bytes()
-                    if (meta.get("recipe_hash") == recipe_hash
-                            and meta.get("raw_sha256") == sha256_bytes(raw)
-                            and len(raw) == film["width"] * film["height"] * 4
-                            and meta["stats"]["frame_index"] == i):
-                        exr_file = exr_dir / f"{i:06d}.exr" if want_exr else None
-                        exr_bytes = exr_file.read_bytes() if exr_file and exr_file.is_file() else None
-                        results[i] = {
-                            "stats": meta["stats"],
-                            "raw": raw,
-                            "raw_sha256": meta["raw_sha256"],
-                            "png": png_path.read_bytes(),
-                            "width": meta["stats"]["width"],
-                            "height": meta["stats"]["height"],
-                            "exr": exr_bytes,
-                            "exr_sha256": sha256_bytes(exr_bytes) if exr_bytes else None,
-                            "audio_sha256": meta.get("audio_sha256"),
-                            "extra_manifest": meta.get("extra_manifest"),
-                        }
-                        continue
-                except (OSError, ValueError, KeyError):
-                    pass
-            pending.append(i)
+            if not (meta_path.is_file() and png_path.is_file()):
+                return None
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                png = png_path.read_bytes()
+                w, h, raw = png_decode_rgba(png)
+                if (meta.get("recipe_hash") == recipe_hash
+                        and meta.get("raw_sha256") == sha256_bytes(raw)
+                        and len(raw) == film["width"] * film["height"] * 4
+                        and meta["stats"]["frame_index"] == i):
+                    exr_file = exr_dir / f"{i:06d}.exr" if want_exr else None
+                    exr_bytes = exr_file.read_bytes() if exr_file and exr_file.is_file() else None
+                    counters["reused"] += 1
+                    return {
+                        "stats": meta["stats"],
+                        "raw": raw,
+                        "raw_sha256": meta["raw_sha256"],
+                        "png": png,
+                        "width": w,
+                        "height": h,
+                        "exr": exr_bytes,
+                        "exr_sha256": sha256_bytes(exr_bytes) if exr_bytes else None,
+                        "audio_sha256": meta.get("audio_sha256"),
+                        "extra_manifest": meta.get("extra_manifest"),
+                    }
+            except (OSError, ValueError, KeyError):
+                pass
+            return None
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {
-                pool.submit(
-                    self.render_frame,
-                    binary=binary,
-                    project=project,
-                    film_dir=film_dir,
-                    out_dir=frames_dir / f"{i:06d}",
-                    index=i,
-                    expected_index=i,
-                    exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
-                    audio_path=audio_path if (i == indices[0] and audio_path) else None,
-                    manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if manifest_out else None,
-                    film=film,
-                ): i
-                for i in pending
+        def farm_render_one(i: int) -> dict[str, Any]:
+            hit = cached_result(i)
+            if hit is not None:
+                return hit
+            res = self.render_frame(
+                binary=binary,
+                project=project,
+                film_dir=film_dir,
+                out_dir=frames_dir / f"{i:06d}",
+                index=i,
+                expected_index=i,
+                exr_path=(exr_dir / f"{i:06d}.exr") if want_exr else None,
+                audio_path=None if streaming else (
+                    audio_path if (i == indices[0] and audio_path) else None),
+                manifest_out_path=(frames_dir / f"{i:06d}" / "frame_manifest.json") if manifest_out else None,
+                film=film,
+                keep_png_file=resume,
+                backend=settings["backend"],
+                recipe_hash=recipe_hash,
+            )
+            meta = {
+                "recipe_hash": recipe_hash,
+                "raw_sha256": res["raw_sha256"],
+                "png_sha256": sha256_bytes(res["png"]),
+                "stats": res["stats"],
+                "audio_sha256": res["audio_sha256"],
+                "extra_manifest": res["extra_manifest"],
             }
-            for fut in concurrent.futures.as_completed(futures):
-                i = futures[fut]
-                res = fut.result()
-                results[i] = res
-                meta = {
-                    "recipe_hash": recipe_hash,
-                    "raw_sha256": res["raw_sha256"],
-                    "stats": res["stats"],
-                    "audio_sha256": res["audio_sha256"],
-                    "extra_manifest": res["extra_manifest"],
-                }
-                (frames_dir / f"{i:06d}" / "frame_meta.json").write_text(canonical_json(meta) + "\n", encoding="utf-8")
+            (frames_dir / f"{i:06d}" / "frame_meta.json").write_text(canonical_json(meta) + "\n", encoding="utf-8")
+            counters["rendered"] += 1
+            return res
+
+        if streaming:
+            # Bounded batches: frames are hashed and piped to ffmpeg in canonical
+            # order, never materialising a 900-frame raw RGBA sequence on disk.
+            manifest = self.encode_video_streaming(
+                project=project, cache=cache, indices=indices, render_one=farm_render_one,
+                fmt=fmt, film=film, video_path=video_path, recipe_hash=recipe_hash,
+                enc=enc, settings=settings, asset_hashes=asset_hashes,
+                audio_path=audio_path, want_exr=want_exr,
+                farm_info={
+                    "start_frame": start, "end_frame": end, "workers": workers,
+                    "rendered_frames": 0, "reused_frames": 0,
+                },
+                max_workers=workers,
+            )
+        else:
+            results: dict[int, dict[str, Any]] = {}
+            pending: list[int] = []
+            for i in indices:
+                hit = cached_result(i)
+                if hit is not None:
+                    results[i] = hit
+                else:
+                    pending.append(i)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = {pool.submit(farm_render_one, i): i for i in pending}
+                for fut in concurrent.futures.as_completed(futures):
+                    i = futures[fut]
+                    results[i] = fut.result()
+            ordered = [(i, results[i]) for i in indices]
+            manifest = self.encode_video(
+                project=project, cache=cache, ordered=ordered, fmt=fmt, film=film,
+                video_path=video_path, recipe_hash=recipe_hash, enc=enc, settings=settings,
+                asset_hashes=asset_hashes, audio_path=audio_path, want_exr=want_exr,
+                extra_manifest=results[indices[0]]["extra_manifest"],
+                farm_info={
+                    "start_frame": start, "end_frame": end, "workers": workers,
+                    "rendered_frames": 0, "reused_frames": 0,
+                },
+            )
         stamp.write_text(canonical_json({"recipe_hash": recipe_hash, "start_frame": start, "end_frame": end}) + "\n", encoding="utf-8")
 
-        # Canonical order by frame index regardless of worker completion order.
-        ordered = [(i, results[i]) for i in indices]
         farm_info = {
             "start_frame": start,
             "end_frame": end,
             "workers": workers,
-            "rendered_frames": len(pending),
-            "reused_frames": len(indices) - len(pending),
+            "rendered_frames": counters["rendered"],
+            "reused_frames": counters["reused"],
+            "streaming": streaming,
         }
-        manifest = self.encode_video(
-            project=project,
-            cache=cache,
-            ordered=ordered,
-            fmt=fmt,
-            film=film,
-            video_path=video_path,
-            recipe_hash=recipe_hash,
-            enc=enc,
-            settings=settings,
-            asset_hashes=self.compute_recipe(
-                project, film, [d["path"] for d in validate_asset_descriptors(film, project)],
-                enc, settings=settings,
-                ignore=output_ignore(project, out_arg, args.get("audio_out"), film=film),
-            )[1],
-            audio_path=audio_path,
-            want_exr=want_exr,
-            extra_manifest=results[indices[0]]["extra_manifest"],
-            farm_info=farm_info,
-        )
+        manifest["farm"] = farm_info
         manifest_path.write_text(canonical_json(manifest) + "\n", encoding="utf-8")
         payload, imgs = self._render_video_result(project, cache, manifest, video_path, poster_png, contact_png, cached=False)
         payload["farm"] = farm_info
         payload["rendered_frames"] = farm_info["rendered_frames"]
         payload["reused_frames"] = farm_info["reused_frames"]
         return payload, imgs
+
+    def cpu_reference_frames(self, project: Path, scene_recipe_hash: str, indices: list[int]) -> dict[int, bytes]:
+        """Read RGBA8 CPU reference frames for the same scene recipe (read-only).
+
+        Supports streaming manifests (`sequence/<seq:06d>.png`) and farm caches
+        (`farm/<range>/frames/<index:06d>/frame.png`). Never mutates the cache.
+        """
+        scene_cache = project / ".blood3d" / "cache" / scene_recipe_hash
+        if not scene_cache.is_dir():
+            return {}
+        index_to_seq: dict[int, int] = {}
+        manifest_path = scene_cache / "manifest.json"
+        if not manifest_path.is_file():
+            return {}
+        try:
+            cpu_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if (cpu_manifest.get("backend") not in BIT_EXACT_BACKENDS
+                or cpu_manifest.get("recipe_hash") != scene_recipe_hash):
+            return {}
+        for seq_i, f in enumerate(cpu_manifest.get("frames", [])):
+            index_to_seq[int(f["index"])] = seq_i
+        out: dict[int, bytes] = {}
+        for idx in indices:
+            candidates: list[Path] = []
+            if idx in index_to_seq:
+                candidates.append(scene_cache / "sequence" / f"{index_to_seq[idx]:06d}.png")
+            candidates.append(scene_cache / "sequence" / f"{idx:06d}.png")
+            candidates.extend(sorted(scene_cache.glob(f"farm/*/frames/{idx:06d}/frame.png")))
+            for cand in candidates:
+                if cand.is_file():
+                    try:
+                        data = cand.read_bytes()
+                        out[idx] = png_decode_rgba(data)[2] if data.startswith(b"\x89PNG") else data
+                        break
+                    except (OSError, ValueError):
+                        continue
+        return out
 
     def tool_verify_artifact(self, args: dict[str, Any]) -> dict[str, Any]:
         manifest_arg = args.get("manifest")
@@ -2310,7 +3199,10 @@ class Server:
                                extra={"mismatches": [{"field": "audio_sha256"}]})
 
         try:
-            film, assets, _ = validate_film(project, self.cfg)
+            disk_film, assets, _ = validate_film(project, self.cfg)
+            # El manifiesto guarda `film` normalizado con los overrides de backend/quality;
+            # recomputar la receta con `disk_film` fabricaría un recipe mismatch falso.
+            film = manifest.get("film") or disk_film
             check_determinism_policy(project / "scene.blood")
             enc = {
                 "encoder": manifest["encoder"],
@@ -2338,10 +3230,17 @@ class Server:
                 raise
             raise McpError("VERIFY_FAILED", f"invalid project for manifest: {exc.message}") from exc
 
-        cache = self.ensure_compiled(project, recipe_hash)
+        cache = self.ensure_compiled(project, recipe_hash, backend=backend)
         fmt = manifest["encoder"]["format"]
         video_arg = args.get("video_path")
-        video_path = Path(video_arg) if video_arg else self._video_path(cache, fmt, project, None)
+        if video_arg:
+            video_path = Path(video_arg)
+        elif manifest.get("video_path") and (self._video_path(cache, fmt, project, None)).exists() is False:
+            video_path = Path(manifest["video_path"])
+            if not video_path.is_absolute():
+                video_path = (self.cfg.workspace / video_path).resolve()
+        else:
+            video_path = self._video_path(cache, fmt, project, None)
         audio_arg = args.get("audio_path")
         audio_path = Path(audio_arg) if audio_arg else None
         if audio_path is None and manifest.get("audio_sha256"):
@@ -2386,6 +3285,36 @@ class Server:
 
         settings_from_file = json.loads((project / "film.json").read_text(encoding="utf-8"))
         film_dir = self.film_render_dir(project, settings_from_file, settings, cache)
+        # gpu-perceptual: auto-discover CPU reference frames produced with the
+        # same scene recipe hash (film.json with its declared CPU backend).
+        scene_recipe_hash: str | None = None
+        cpu_refs: dict[int, bytes] = {}
+        if policy["level"] == "gpu-perceptual":
+            try:
+                scene_settings = validate_v2_settings(settings_from_file, project)
+                scene_enc = {"encoder": manifest["encoder"], "selected_shots": manifest.get("selected_shots")}
+                candidates = sorted((project / ".blood3d" / "cache").glob("*/manifest.json"))
+                for cand in candidates:
+                    try:
+                        cpu_manifest = json.loads(cand.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        continue
+                    if cpu_manifest.get("backend") not in BIT_EXACT_BACKENDS:
+                        continue
+                    cpu_ignore = set((cpu_manifest.get("manifest_v2") or {}).get("generated_outputs", []))
+                    h = self.compute_recipe(
+                        project, settings_from_file, assets, scene_enc, settings=scene_settings,
+                        ignore=cpu_ignore,
+                    )[0]
+                    if h == cpu_manifest.get("recipe_hash"):
+                        scene_recipe_hash = h
+                        cpu_refs = self.cpu_reference_frames(project, h, sample)
+                        break
+            except McpError:
+                pass
+            # A GPU error declared at manifest level is a hard rejection.
+            if isinstance(manifest_v2, dict) and manifest_v2.get("gpu_error"):
+                mismatches.append({"field": "gpu_error", "actual": manifest_v2["gpu_error"]})
         for i in sample:
             entry = frames[i]
             try:
@@ -2398,6 +3327,8 @@ class Server:
                     expected_index=entry["index"],
                     manifest_out_path=verify_dir / f"{i:06d}" / "frame_manifest.json",
                     film=settings_from_file,
+                    backend=backend,
+                    recipe_hash=recipe_hash,
                 )
                 stats = res["stats"]
                 if bit_exact:
@@ -2408,14 +3339,16 @@ class Server:
                 else:
                     # gpu-perceptual: no byte comparison against the CPU/manifest hash,
                     # but reject GPU errors and missing adapter / unlit frames.
-                    err = stats.get("gpu_error") or (res.get("extra_manifest") or {}).get("gpu_error")
+                    meta = entry.get("render_meta") if isinstance(entry.get("render_meta"), dict) else {}
+                    err = (stats.get("gpu_error") or (res.get("extra_manifest") or {}).get("gpu_error")
+                           or meta.get("gpu_error") or (manifest_v2 or {}).get("gpu_error"))
                     if err:
                         mismatches.append({"index": entry["index"], "field": "gpu_error", "actual": err})
                     adapter = None
                     if isinstance(manifest_v2, dict) and "adapter" in manifest_v2:
                         adapter = manifest_v2["adapter"]
                     else:
-                        adapter = stats.get("adapter") or (res.get("extra_manifest") or {}).get("adapter")
+                        adapter = stats.get("adapter") or (res.get("extra_manifest") or {}).get("adapter") or meta.get("adapter")
                     if not adapter:
                         mismatches.append({"index": entry["index"], "field": "adapter", "error": "GPU adapter not declared in manifest or stats"})
                     lit = stats.get("lit_pixels")
@@ -2423,17 +3356,30 @@ class Server:
                         lit = sum(1 for k in range(0, len(res["raw"]), 4) if max(res["raw"][k : k + 3]) > 8)
                     if lit <= 0:
                         mismatches.append({"index": entry["index"], "field": "lit_pixels", "actual": lit, "error": "frame has no lit pixels"})
-                    elif "lit_pixels" in entry and lit < entry["lit_pixels"] * (1.0 - GPU_TOLERANCES["lit_pixels_fraction"]):
-                        mismatches.append({"index": entry["index"], "field": "lit_pixels", "expected": entry["lit_pixels"], "actual": lit})
-                    golden_raw = golden_for(entry["index"])
+                    elif (meta.get("lit_pixels") is not None
+                          and lit < meta["lit_pixels"] * (1.0 - GPU_TOLERANCES["lit_pixels_fraction"])):
+                        mismatches.append({"index": entry["index"], "field": "lit_pixels", "expected": meta["lit_pixels"], "actual": lit})
+                    golden_raw = golden_for(entry["index"]) or cpu_refs.get(entry["index"])
+                    golden_src = "explicit_golden" if golden_for(entry["index"]) is not None else (
+                        "cpu_reference" if entry["index"] in cpu_refs else None)
                     if golden_raw is not None:
                         if len(golden_raw) != len(res["raw"]):
                             mismatches.append({"index": entry["index"], "field": "golden", "error": "golden size mismatch"})
                         else:
                             m = psnr_ssim(res["raw"], golden_raw)
-                            metrics.append({"index": entry["index"], **m})
+                            if golden_src:
+                                m["source"] = golden_src
+                            if golden_src == "cpu_reference":
+                                m["reference_recipe_hash"] = scene_recipe_hash
+                            metrics.append(m)
                             if m["psnr_db"] < policy["tolerance"]["psnr_db"] or m["ssim"] < policy["tolerance"]["ssim"]:
-                                mismatches.append({"index": entry["index"], "field": "perceptual_tolerance", "metrics": m, "tolerance": policy["tolerance"]})
+                                mismatches.append({
+                                    "index": entry["index"], "field": "perceptual_tolerance",
+                                    "cause": (f"PSNR {m['psnr_db']} dB < {policy['tolerance']['psnr_db']} dB "
+                                              f"or SSIM {m['ssim']} < {policy['tolerance']['ssim']} "
+                                              f"against {golden_src}"),
+                                    "metrics": m, "tolerance": policy["tolerance"],
+                                })
             except McpError as exc:
                 mismatches.append({"index": entry["index"], "field": "render", "error": exc.message})
 
@@ -2441,9 +3387,23 @@ class Server:
         seq_dir = cache / "sequence"
         for seq_i, entry in enumerate(frames):
             cached_raw = seq_dir / f"{seq_i:06d}.rgba"
-            if cached_raw.is_file() and sha256_file(cached_raw) != entry["raw_sha256"]:
-                mismatches.append({"index": entry["index"], "field": "cached_frame_raw_sha256",
-                                   "expected": entry["raw_sha256"], "actual": sha256_file(cached_raw)})
+            if cached_raw.is_file():
+                actual_raw_sha = sha256_file(cached_raw)
+                if actual_raw_sha != entry["raw_sha256"]:
+                    mismatches.append({"index": entry["index"], "field": "cached_frame_raw_sha256",
+                                       "expected": entry["raw_sha256"], "actual": actual_raw_sha})
+            else:
+                cached_png = seq_dir / f"{seq_i:06d}.png"
+                if cached_png.is_file():
+                    try:
+                        actual_raw_sha = sha256_bytes(png_decode_rgba(cached_png.read_bytes())[2])
+                    except (OSError, ValueError) as exc:
+                        mismatches.append({"index": entry["index"], "field": "cached_frame_png_sha256",
+                                           "error": str(exc)})
+                    else:
+                        if actual_raw_sha != entry["raw_sha256"]:
+                            mismatches.append({"index": entry["index"], "field": "cached_frame_raw_sha256",
+                                               "expected": entry["raw_sha256"], "actual": actual_raw_sha})
             if "exr_sha256" in entry:
                 cached_exr = seq_dir / f"{seq_i:06d}.exr"
                 if not cached_exr.is_file():
@@ -2482,6 +3442,9 @@ class Server:
         }
         if metrics:
             result["metrics"] = metrics
+        if scene_recipe_hash:
+            result["cpu_reference_recipe_hash"] = scene_recipe_hash
+            result["cpu_reference_checked"] = sorted(cpu_refs)
         if golden_path:
             result["golden"] = str(golden_path)
         if mismatches:

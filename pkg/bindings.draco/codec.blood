@@ -1,0 +1,266 @@
+namespace bindings.draco
+
+/// Failure of the external Draco codec.
+@derive(Copy, Eq, Show)
+pub enum DracoCodecError {
+    /// No `draco_decoder` executable is configured or present on disk.
+    Unavailable
+    /// The decoder exited non-zero or emitted malformed geometry.
+    Failed
+}
+
+/// Path of the configured `draco_decoder` executable, or `.None` when absent.
+///
+/// `BLOOD3D_DRACO_CODEC` overrides the path; otherwise the executable is
+/// looked up in `BLOOD3D_CODEC_DIR` (default `/tmp/opencode/codecs`).
+pub fn codec_path() -> Option<str>
+    needs { std.sys.Env, std.sys.Fs } {
+    let explicit = std.sys.Env.var("BLOOD3D_DRACO_CODEC")
+    if explicit is .Some(p) && p.len() > 0u64 {
+        let found = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        if found { return .Some(p) }
+    }
+    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let path = std.path.join(dir, "draco_decoder")
+    let found = try { std.sys.Fs.exists(path)? } catch { _ => false }
+    if found { .Some(path) } else { .None }
+}
+
+/// True when a usable `draco_decoder` executable is configured.
+pub fn is_available() -> bool
+    needs { std.sys.Env, std.sys.Fs } {
+    codec_path().is_some()
+}
+
+/// Decodes one real Google Draco bitstream with the official `draco_decoder`
+/// CLI into plain vertex attributes (`blood3d.loaders.gltf.DracoDecoded`).
+///
+/// The bitstream is written to a deterministic temporary file named after the
+/// BLAKE3 digest of `bytes` (no real clock or RNG), decoded to OBJ by the
+/// official decoder, parsed into typed attributes and cleaned up.
+pub fn decode_buffer(bytes: [u8])
+    -> blood3d.loaders.gltf.DracoDecoded
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { DracoCodecError } {
+    let hdr: Option<blood3d.loaders.gltf.DracoBitstreamHeader> = try {
+        .Some(blood3d.loaders.gltf.parse_draco_bitstream_header(bytes)?)
+    } catch { _ => .None }
+    if hdr is .None { fail DracoCodecError.Failed }
+    let exe = codec_path() ?? fail DracoCodecError.Unavailable
+    let dir = std.sys.Env.var("BLOOD3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
+    let (pid, nonce) = std.sys.Fs.temp_seed("b3d_draco")
+    let tag = "b3d_draco_${hex_of(bytes)}_${pid}_${nonce}"
+    let in_path = std.path.join(dir, "${tag}.drc")
+    let out_path = std.path.join(dir, "${tag}.obj")
+    std.sys.Fs.make_dir_all(dir) catch { _ => fail DracoCodecError.Failed }
+    std.sys.Fs.write(in_path, copy_bytes(bytes)) catch { _ => fail DracoCodecError.Failed }
+    let cmd = std.sys.command(exe)
+    std.sys.arg(mut cmd, "-i")
+    std.sys.arg(mut cmd, in_path)
+    std.sys.arg(mut cmd, "-o")
+    std.sys.arg(mut cmd, out_path)
+    let out = try {
+        std.sys.run_bytes(cmd, 0u64)?
+    } catch { _ => { cleanup(in_path, out_path); fail DracoCodecError.Failed } }
+    let ok = match out.status {
+        .Code { code: 0u8 } => true
+        _ => false
+    }
+    if !ok || out.truncated {
+        cleanup(in_path, out_path)
+        fail DracoCodecError.Failed
+    }
+    let text = try {
+        std.sys.Fs.read_text(out_path)?
+    } catch { _ => { cleanup(in_path, out_path); fail DracoCodecError.Failed } }
+    cleanup(in_path, out_path)
+    let parsed = try {
+        parse_obj(text)?
+    } catch { _ => fail DracoCodecError.Failed }
+    parsed
+}
+
+/// Decodes every `KHR_draco_mesh_compression` primitive of GLB `bytes` into
+/// plain `DracoDecoded` data, in `Gltf.primitives` order.
+///
+/// Feed the result to `blood3d.loaders.gltf.expand_draco_glb` and then
+/// `blood3d.loaders.gltf.import_gltf` to build a real `ImportedScene`.
+pub fn decode_glb(bytes: [u8])
+    -> Vec<Option<blood3d.loaders.gltf.DracoDecoded>>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process }
+    fails { DracoCodecError } {
+    let streams: Option<Vec<Option<Vec<u8>>>> = try {
+        .Some(blood3d.loaders.gltf.draco_bitstreams_of(bytes)?)
+    } catch { _ => .None }
+    let streams = streams ?? fail DracoCodecError.Failed
+    let out: Vec<Option<blood3d.loaders.gltf.DracoDecoded>> = Vec.with_capacity(streams.len())
+    for entry in streams {
+        if entry is .Some(data) {
+            out.push(.Some(decode_buffer(data.view_of())?))
+        } else {
+            out.push(.None)
+        }
+    }
+    out
+}
+
+fn cleanup(in_path: str, out_path: str)
+    needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.remove(in_path)? } catch { _ => () }
+    let _ = try { std.sys.Fs.remove(out_path)? } catch { _ => () }
+}
+
+fn copy_bytes(bytes: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(bytes.len())
+    std.Vec.push_bytes(mut out, bytes)
+    out
+}
+
+fn hex_of(bytes: [u8]) -> str {
+    let h = std.hash.Blake3.new()
+    std.hash.Blake3.update(mut h, bytes)
+    let digest = std.hash.Blake3.finish(h)
+    let out = ""
+    let i = 0u64
+    while i < 16u64 {
+        let b = digest[i]
+        let hi = ((b >> 4u8) & 0x0Fu8).to_u64()
+        let lo = (b & 0x0Fu8).to_u64()
+        let h = if hi < 10u64 { 48u8 + hi.to_u8() } else { 87u8 + hi.to_u8() }
+        let l = if lo < 10u64 { 48u8 + lo.to_u8() } else { 87u8 + lo.to_u8() }
+        if h < 128u8 { out.push_byte(h) }
+        if l < 128u8 { out.push_byte(l) }
+        i += 1u64
+    }
+    out
+}
+
+/// Parses the OBJ emitted by `draco_decoder`, deduplicating `v/vt/vn` corners
+/// so shared vertices keep the original mesh topology.
+fn parse_obj(text: str) -> blood3d.loaders.gltf.DracoDecoded
+    fails { std.Malformed, std.Overflow, DracoCodecError } {
+    let positions: Vec<f32> = Vec.new()
+    let normals: Vec<f32> = Vec.new()
+    let uvs: Vec<f32> = Vec.new()
+    let out_positions: Vec<f32> = Vec.new()
+    let out_normals: Vec<f32> = Vec.new()
+    let out_uvs: Vec<f32> = Vec.new()
+    let indices: Vec<u32> = Vec.new()
+    let corners: std.Map<str, u32> = std.Map.new<str, u32>()
+    for line in text.lines() {
+        let t = line.trim()
+        if t.len() == 0u64 || t.byte(0u64) == 35u8 { continue }
+        let parts = t.split(" ")
+        let fields: Vec<str> = Vec.new()
+        for p in parts {
+            let q = p.trim()
+            if q.len() > 0u64 { fields.push(q) }
+        }
+        if fields.len() == 0u64 { continue }
+        if fields[0u64] == "v" && fields.len() >= 4u64 {
+            let x = parse_f32(fields[1u64])?
+            let y = parse_f32(fields[2u64])?
+            let z = parse_f32(fields[3u64])?
+            positions.push(x); positions.push(y); positions.push(z)
+        } else if fields[0u64] == "vn" && fields.len() >= 4u64 {
+            let x = parse_f32(fields[1u64])?
+            let y = parse_f32(fields[2u64])?
+            let z = parse_f32(fields[3u64])?
+            normals.push(x); normals.push(y); normals.push(z)
+        } else if fields[0u64] == "vt" && fields.len() >= 3u64 {
+            let u = parse_f32(fields[1u64])?
+            let v = parse_f32(fields[2u64])?
+            uvs.push(u); uvs.push(v)
+        } else if fields[0u64] == "f" && fields.len() >= 4u64 {
+            let ntri = fields.len() - 3u64
+            let k = 0u64
+            while k < ntri {
+                let a = corner_index(fields[1u64])?
+                let b = corner_index(fields[k + 2u64])?
+                let c = corner_index(fields[k + 3u64])?
+                if !a.ok || !b.ok || !c.ok { fail DracoCodecError.Failed }
+                let ia = intern_corner(mut corners, positions.view_of(), normals.view_of(),
+                                       uvs.view_of(), mut out_positions, mut out_normals,
+                                       mut out_uvs, a.vi, a.vt, a.vn)?
+                let ib = intern_corner(mut corners, positions.view_of(), normals.view_of(),
+                                       uvs.view_of(), mut out_positions, mut out_normals,
+                                       mut out_uvs, b.vi, b.vt, b.vn)?
+                let ic = intern_corner(mut corners, positions.view_of(), normals.view_of(),
+                                       uvs.view_of(), mut out_positions, mut out_normals,
+                                       mut out_uvs, c.vi, c.vt, c.vn)?
+                indices.push(ia); indices.push(ib); indices.push(ic)
+                k += 1u64
+            }
+        }
+    }
+    if out_positions.len() == 0u64 || indices.len() == 0u64
+        || (indices.len() % 3u64) != 0u64 { fail DracoCodecError.Failed }
+    blood3d.loaders.gltf.DracoDecoded {
+        positions: move out_positions, normals: move out_normals,
+        uvs: move out_uvs, indices: move indices,
+    }
+}
+
+@derive(Copy)
+struct ObjCorner {
+    vi: u64
+    vt: u64
+    vn: u64
+    ok: bool
+}
+
+fn corner_index(token: str) -> ObjCorner
+    fails { std.Malformed, std.Overflow } {
+    let parts = token.split("/")
+    let v = 0u64
+    let vt = 0u64
+    let vn = 0u64
+    let ok = true
+    let i = 0u64
+    while i < parts.len() {
+        let p = parts[i]
+        if p.len() > 0u64 {
+            let n = std.num.parse_u64(p)?
+            if n == 0u64 { ok = false }
+            if i == 0u64 { v = n }
+            else if i == 1u64 { vt = n }
+            else { vn = n }
+        }
+        i += 1u64
+    }
+    ObjCorner { vi: v, vt, vn, ok }
+}
+
+fn intern_corner(mut corners: std.Map<str, u32>, positions: [f32],
+                 normals: [f32], uvs: [f32],
+                 mut out_positions: Vec<f32>, mut out_normals: Vec<f32>,
+                 mut out_uvs: Vec<f32>,
+                 vi: u64, vt: u64, vn: u64) -> u32
+    fails { DracoCodecError } {
+    let key = "${vi}/${vt}/${vn}"
+    let existing = corners.lookup(key)
+    if existing is .Some(id) { return id }
+    let pbase = (vi - 1u64) * 3u64
+    if pbase + 2u64 >= positions.len() { fail DracoCodecError.Failed }
+    let id = (out_positions.len() / 3u64).to_u32()
+    corners.insert(key, id)
+    out_positions.push(positions[pbase])
+    out_positions.push(positions[pbase + 1u64])
+    out_positions.push(positions[pbase + 2u64])
+    let nbase = if vn > 0u64 { (vn - 1u64) * 3u64 } else { 0u64 }
+    if vn > 0u64 && nbase + 2u64 < normals.len() {
+        out_normals.push(normals[nbase])
+        out_normals.push(normals[nbase + 1u64])
+        out_normals.push(normals[nbase + 2u64])
+    }
+    let ubase = if vt > 0u64 { (vt - 1u64) * 2u64 } else { 0u64 }
+    if vt > 0u64 && ubase + 1u64 < uvs.len() {
+        out_uvs.push(uvs[ubase])
+        out_uvs.push(uvs[ubase + 1u64])
+    }
+    id
+}
+
+fn parse_f32(s: str) -> f32 fails { std.Malformed } {
+    std.num.parse_f64(s)?.to_f32()
+}
