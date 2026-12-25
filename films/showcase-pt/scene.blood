@@ -1,0 +1,93 @@
+namespace showcase_pt
+
+/// «Materia y luz · path tracer» · corto vertical 360x640, 2 s a 30 fps.
+///
+/// Usa el backend `cpu_pt` del pipeline v2 (`run_v2`): cada frame construye la
+/// misma escena PBR del póster `pt-showcase` (DamagedHelmet con 5 mapas,
+/// Fox skinado en pose Walk, HDRI gradado vía PtIbl, pedestal, latón y brasa)
+/// en la pose determinista `(time_s, seed)` y escribe RGBA8 display en `ctx.fb`.
+/// El arnés aplica su pila de post/color declarada en `film.json` sin doble
+/// gradado y emite PNG/RAW/stats para `verify_artifact` bit-exacto.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        provide { std.tasks.PoolTasks } {
+            blood3d.video.run_v2(shoot)
+        }
+    }
+}
+
+/// Rotates `(x, z)` around the Y axis by `a` radians using deterministic math.
+fn rot_y(x: f32, z: f32, a: f32) -> [f32; 2] {
+    let c = mathdet.cos(a)
+    let s = mathdet.sin(a)
+    [x * c + z * s, -x * s + z * c]
+}
+
+fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
+    needs { std.tasks.Tasks } {
+    let helmet = match ctx.asset("assets/DamagedHelmet.glb") {
+        .Some(b) => b
+        .None => return blood3d.video.ERR_ASSET
+    }
+    let fox = match ctx.asset("assets/Fox.glb") {
+        .Some(b) => b
+        .None => return blood3d.video.ERR_ASSET
+    }
+    let hdr = match ctx.asset("assets/studio_small_09_1k.hdr") {
+        .Some(b) => b
+        .None => return blood3d.video.ERR_ASSET
+    }
+    let seed = ctx.v2.seed + ctx.v2.frame_index * 7919u64
+    let helmet_opts = blood3d.loaders.gltf.ImportOptions {
+        texture_budget_bytes: 268_435_456u64
+        ..blood3d.loaders.gltf.ImportOptions.default()
+    }
+    let imp_helmet = blood3d.loaders.gltf.import_gltf(
+        helmet, helmet_opts,
+        blood3d.loaders.gltf.ImportedScene.new(helmet_opts))
+        ?? return blood3d.video.ERR_ASSET
+    let fox_opts = blood3d.loaders.gltf.ImportOptions.default()
+    let imp_fox = blood3d.loaders.gltf.import_gltf(
+        fox, fox_opts, blood3d.loaders.gltf.ImportedScene.new(fox_opts))
+        ?? return blood3d.video.ERR_ASSET
+    let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
+    blood3d.loaders.textures.generate_pbr_set(
+        blood3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
+
+    let helmet_yaw = -0.95f32 + 0.22f32 * (time_s - 1.0f32)
+    let (bindings, ext) = pt_showcase.helmet_setup(imp_helmet, helmet_yaw)
+    let scene = blood3d.render.pt.pt_scene_from_importer_with_textures(
+        imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
+        imp_helmet.textures, bindings.view_of(), ext.view_of())
+    pt_showcase.finish_showcase_scene(mut scene, imp_fox, hdr,
+        pbr.base_color.view_of(), 0.35f32 + time_s * 0.45f32,
+        [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32, true)
+    blood3d.render.pt.pt_build_bvh(mut scene)
+
+    // Slow orbit around the hero, keeping the poster's framing and lens.
+    let a = 0.13f32 * (time_s - 1.0f32)
+    let orb = rot_y(1.48f32, 4.95f32, a)
+    let eye = [orb[0u64], 2.12f32 + 0.05f32 * time_s, orb[1u64]]
+    let target = [0.0f32, 1.12f32, 0.10f32]
+    let w = ctx.v2.width
+    let h = ctx.v2.height
+    let spp = ctx.plan.v2.samples_spp
+    let workers = if ctx.plan.workers > 1u32 { ctx.plan.workers } else { 8u32 }
+    let (rgba, _ms, _kspp) = pt_showcase.render_showcase_rgba(scene, w, h, spp,
+        workers, seed, 0.88f32, blood3d.render.Tonemap.Aces,
+        eye, target, 0.88f32, 0.018f32)
+    // Workaround for `pipeline_v2.blood:1052-1072` (outside this package's
+    // scope): with `post: neutral` the harness decodes `ctx.fb` from sRGB,
+    // applies `apply_color_pipeline` with `srgb_output: true`, and then calls
+    // `rgba8_from_hdr` -> `encode_rgba8`, which sRGB-encodes a second time.
+    // Writing `linear_u8(srgb_decode_u8(d))` makes the extra encode cancel and
+    // yields the exact showcase display byte `d` in `--raw` / `--stats`.
+    let dst = ctx.fb.color_pixels_mut()
+    let i = 0u64
+    while i < rgba.len() {
+        let lin = blood3d.render.cpu.srgb_decode_u8(rgba[i])
+        dst[i] = blood3d.render.cpu.linear_u8(lin)
+        i += 1u64
+    }
+    0u8
+}

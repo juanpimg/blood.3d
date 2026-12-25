@@ -1,0 +1,171 @@
+namespace blood3d.render.pt
+
+/// Builds an 8x8 RGBA8 checkerboard plane (black/white alternating texels).
+fn pt_checker_plane() -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(8u64 * 8u64 * 4u64)
+    let y = 0u64
+    while y < 8u64 {
+        let x = 0u64
+        while x < 8u64 {
+            let v = if (x + y) % 2u64 == 0u64 { 255u8 } else { 0u8 }
+            out.push(v)
+            out.push(v)
+            out.push(v)
+            out.push(255u8)
+            x += 1u64
+        }
+        y += 1u64
+    }
+    out
+}
+
+test "pt mips: box chain halves dimensions and averages a checkerboard" {
+    let plane = pt_checker_plane()
+    let desc = blood3d.resource.TextureDesc {
+        width: 8u32
+        height: 8u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let chain = pt_mip_chain(plane.view_of(), desc, 4u32, false)
+    assert chain.len() == 64u64 * 4u64 + 16u64 * 4u64 + 4u64 * 4u64 + 4u64
+    let a = pt_mip_chain(plane.view_of(), desc, 4u32, false)
+    let i = 0u64
+    while i < chain.len() {
+        assert chain[i] == a[i]
+        i += 1u64
+    }
+    // Level 1 offset = 256 bytes; each 2x2 average of the checker is ~128.
+    assert chain[256u64] >= 120u8 && chain[256u64] <= 135u8
+    // Level 3 offset = 336 bytes; the whole 8x8 average is 128.
+    assert chain[336u64] >= 124u8 && chain[336u64] <= 132u8
+}
+
+test "pt mips: derivative LOD suppresses checkerboard aliasing" {
+    let plane = pt_checker_plane()
+    let desc0 = blood3d.resource.TextureDesc {
+        width: 8u32
+        height: 8u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let chain = pt_mip_chain(plane.view_of(), desc0, 4u32, false)
+    let desc = blood3d.resource.TextureDesc { mip_levels: 4u32, ..desc0 }
+    let sampler = blood3d.render.cpu.SamplerState.aniso(4u32)
+    let maps = blood3d.render.cpu.PbrMaps {
+        base_color: blood3d.render.cpu.MapTex {
+            present: true
+            desc
+            sampler
+            srgb: false
+        }
+        ..blood3d.render.cpu.PbrMaps.none()
+    }
+    let mtmaps = PtMaterialMaps {
+        maps
+        bytes: blood3d.render.cpu.PbrMapBytes { base_color: chain.view_of(), ..blood3d.render.cpu.PbrMapBytes.empty() }
+    }
+    let ext = blood3d.material.MaterialExtV2.default()
+    let zero = [0.0f32; 2]
+    let du = [0.25f32, 0.0f32]
+    let dv = [0.0f32, 0.25f32]
+    let err_lo = 0.0f32
+    let err_hi = 0.0f32
+    let i = 0u64
+    while i < 16u64 {
+        let u = 0.16f32 + (i % 4u64).to_f32() * 0.18f32
+        let v = 0.16f32 + (i / 4u64).to_f32() * 0.18f32
+        let s0 = pt_sample_material_maps(mtmaps, ext, [u, v])
+        let sf = pt_sample_material_maps_deriv(mtmaps, ext, [u, v], zero, zero)
+        let sd = pt_sample_material_maps_deriv(mtmaps, ext, [u, v], du, dv)
+        let d0 = s0.base_color[0u64] - 0.5f32
+        let dd = sd.base_color[0u64] - 0.5f32
+        err_lo += d0 * d0
+        err_hi += dd * dd
+        assert std.f32.abs(sf.base_color[0u64] - s0.base_color[0u64]) < 0.0001f32
+        i += 1u64
+    }
+    assert err_hi * 10.0f32 < err_lo
+}
+
+test "pt mips: scene enable mipmaps and filtered hit matches base at cone zero" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8Unorm,
+                             [200u8, 100u8, 50u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new()
+            .with(blood3d.material.MapSlot.BaseColor, base_id),
+        ..blood3d.material.pbr()
+    }
+    let mtmaps = pt_material_maps_of(mat, texs)
+    let (pos, nrm, uv, idx) = pt_quad_owned()
+    let mesh = pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                            0u32, math.Mat4.IDENTITY)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let scene = pt_scene_from_deformed([mesh], [mat], [ext], [mtmaps])
+    assert !scene.filter_maps
+    pt_scene_enable_mipmaps(mut scene, 4u32, 4u32)
+    assert scene.filter_maps
+    assert scene.mip_slots.len() == 6u64
+    assert scene.mip_slots[0u64].len > 0u64
+    assert scene.mip_bytes.len() == scene.mip_slots[0u64].len
+    let cam = PtCamera.with_dimensions(PtCamera.look_at(
+        [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+        0.8f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32), 16u32, 16u32)
+    let ray = pt_camera_ray(cam, [8u32, 8u32], [0.5f32, 0.5f32], [0.0f32, 0.0f32], 0.0f32)
+    let stack: Vec<u32> = Vec.with_capacity(PT_STACK_CAPACITY)
+    let hit = match pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, 0.0f32, mut stack) {
+        .Some(h) => h
+        .None => assert false
+    }
+    let a = pt_hit_surface(scene, hit, 0.0f32)
+    let b = pt_hit_surface_filtered(scene, hit, 0.0f32, 0.0f32)
+    assert std.f32.to_bits(a.tex.base_color[0u64]) == std.f32.to_bits(b.tex.base_color[0u64])
+    let c = pt_hit_surface_filtered(scene, hit, 0.0f32, 0.08f32)
+    assert std.f32.to_bits(c.tex.base_color[0u64]) == std.f32.to_bits(a.tex.base_color[0u64])
+}
+
+test "pt mips: filtered render is bit-exact serial and parallel" {
+    let texs = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(16_777_216u64))
+    let base_id = pt_tex_2x2(mut texs, blood3d.resource.TextureFormat.Rgba8UnormSrgb,
+                             [200u8, 100u8, 50u8, 255u8])
+    let mat = blood3d.material.Material {
+        maps: blood3d.material.Maps.new()
+            .with(blood3d.material.MapSlot.BaseColor, base_id),
+        ..blood3d.material.pbr()
+    }
+    let mtmaps = pt_material_maps_of(mat, texs)
+    let (pos, nrm, uv, idx) = pt_quad_owned()
+    let mesh = pt_quad_mesh(pos.view_of(), nrm.view_of(), uv.view_of(), idx.view_of(),
+                            0u32, math.Mat4.IDENTITY)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let scene = pt_scene_from_deformed([mesh], [mat], [ext], [mtmaps])
+    pt_scene_enable_mipmaps(mut scene, 4u32, 4u32)
+    let cam = PtCamera.with_dimensions(PtCamera.look_at(
+        [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32], [0.0f32, 1.0f32, 0.0f32],
+        0.8f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32), 16u32, 16u32)
+    let lights = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lights,
+        blood3d.render.LightV2.point([0.5f32, 0.5f32, 2.0f32], [1.0f32; 3], 8.0f32, 0.0f32))
+    let env = PtEnv.none()
+    let params = PtFrameParams { spp: 2u32, workers: 4u32, denoise: false,
+                                 max_bounces: 2u32, seed: 1234u64 }
+    let serial = PtProgress.new(16u32, 16u32)
+    pt_render_frame(mut serial, scene, cam, lights, env, params,
+                    mut PtRenderScratch.new(16u32, 16u32))
+    let parallel = PtProgress.new(16u32, 16u32)
+    provide { std.tasks.PoolTasks } {
+        pt_render_frame_parallel(mut parallel, scene, cam, lights, env, params,
+                                 mut PtDenoiseScratch.new(16u32, 16u32))
+    }
+    let i = 0u64
+    while i < serial.sum.len() {
+        assert std.f32.to_bits(serial.sum[i]) == std.f32.to_bits(parallel.sum[i])
+        i += 1u64
+    }
+    assert serial.sum[(8u64 * 16u64 + 8u64) * 4u64] > 0.0f32
+}

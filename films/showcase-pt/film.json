@@ -1,0 +1,23 @@
+{
+  "title": "Materia y luz · escaparate path-traced de blood.3d",
+  "width": 360,
+  "height": 640,
+  "fps": 30,
+  "duration_s": 2.0,
+  "shots": [
+    { "id": "orbita_pt", "start_s": 0.0, "end_s": 2.0 }
+  ],
+  "poster_time_s": 1.0,
+  "assets": [
+    "assets/DamagedHelmet.glb",
+    "assets/Fox.glb",
+    "assets/studio_small_09_1k.hdr"
+  ],
+  "seed": 20261225,
+  "quality": "final",
+  "backend": "cpu_pt",
+  "post": "neutral",
+  "samples_spp": 2,
+  "ssaa": 1,
+  "environment": "studio"
+}

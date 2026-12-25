@@ -93,3 +93,175 @@ pub fn pt_sample_material_maps(mtmaps: PtMaterialMaps,
     blood3d.render.cpu.sample_pbr_maps(
         mtmaps.maps, mtmaps.bytes, ext, uv, uv, 0.0f32)
 }
+
+/// Maximum number of mip levels generated for path-traced PBR maps.
+pub const PT_MAP_MIPS: u32 = 6u32
+
+/// One slot's owned mip-chain location and resolved sampling descriptor.
+@derive(Copy, Eq)
+pub struct PtMipSlot {
+    /// Byte offset into `PtScene.mip_bytes`.
+    pub offset: u64
+    /// Length of the concatenated mip chain, in bytes (`0` = no mips).
+    pub len: u64
+    /// Descriptor with `mip_levels` set to the generated chain length.
+    pub desc: blood3d.resource.TextureDesc
+    /// Sampler with `mip_filter = true` and the configured `max_aniso`.
+    pub sampler: blood3d.render.cpu.SamplerState
+    /// True when the base level is sRGB-encoded.
+    pub srgb: bool
+}
+
+/// Empty mip slot: sampling falls back to the level-0 plane in `PtMaterialMaps`.
+pub fn PtMipSlot.none() -> PtMipSlot {
+    PtMipSlot {
+        offset: 0u64
+        len: 0u64
+        desc: blood3d.resource.TextureDesc {
+            width: 1u32
+            height: 1u32
+            format: blood3d.resource.TextureFormat.Rgba8Unorm
+            usage: blood3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
+        }
+        sampler: blood3d.render.cpu.SamplerState.linear()
+        srgb: false
+    }
+}
+
+/// Builds a deterministic box-filtered mip chain from one RGBA8 level-0 plane.
+/// Returns an empty vector when the plane is too small or malformed.
+pub fn pt_mip_chain(plane: [u8], desc: blood3d.resource.TextureDesc,
+                    max_mips: u32, srgb: bool) -> Vec<u8> {
+    let levels = pt_mip_level_count(desc.width, desc.height, max_mips)
+    let mip_desc = blood3d.resource.TextureDesc {
+        mip_levels: levels
+        format: if srgb { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
+            else { blood3d.resource.TextureFormat.Rgba8Unorm }
+        ..desc
+    }
+    let base_bytes = desc.byte_size()
+    if !mip_desc.validate() || base_bytes == 0u64 || plane.len() < base_bytes {
+        return Vec.new<u8>()
+    }
+    let out: Vec<u8> = Vec.filled(mip_desc.byte_size(), 0u8)
+    let i = 0u64
+    while i < base_bytes {
+        out[i] = plane[i]
+        i += 1u64
+    }
+    let levels = blood3d.render.cpu.generate_mips_ex(
+        mut out.view_of_mut(), mip_desc, srgb)
+    if levels == 0u32 { return Vec.new<u8>() }
+    out
+}
+
+/// Builds one slot's mip chain and its resolved sampling descriptor.
+/// Returns `(chain, slot)` with `slot.len == 0` when no chain was generated.
+pub fn pt_mip_slot_of(plane: [u8], desc: blood3d.resource.TextureDesc,
+                      sampler: blood3d.render.cpu.SamplerState, srgb: bool,
+                      max_mips: u32, aniso: u32) -> (Vec<u8>, PtMipSlot) {
+    let chain = pt_mip_chain(plane, desc, max_mips, srgb)
+    if chain.len() == 0u64 { return (chain, PtMipSlot.none()) }
+    let levels = pt_mip_level_count(desc.width, desc.height, max_mips)
+    let d = blood3d.resource.TextureDesc {
+        mip_levels: levels
+        format: if srgb { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
+            else { blood3d.resource.TextureFormat.Rgba8Unorm }
+        ..desc
+    }
+    let cap = if aniso < 1u32 { 1u32 }
+        else if aniso > blood3d.render.cpu.MAX_ANISO_TAPS {
+            blood3d.render.cpu.MAX_ANISO_TAPS
+        } else { aniso }
+    let st = blood3d.render.cpu.SamplerState {
+        mip_filter: true
+        max_aniso: cap
+        ..sampler
+    }
+    (chain, PtMipSlot {
+        offset: 0u64
+        len: chain.len()
+        desc: d
+        sampler: st
+        srgb
+    })
+}
+
+/// Number of mip levels generated for a `w x h` texture capped by `max_mips`.
+pub fn pt_mip_level_count(w: u32, h: u32, max_mips: u32) -> u32 {
+    let cw = w
+    let ch = h
+    let levels = 1u32
+    while levels < max_mips && cw > 1u32 && ch > 1u32 {
+        cw = cw / 2u32
+        ch = ch / 2u32
+        levels += 1u32
+    }
+    levels
+}
+
+/// Samples all bound maps using screen/cone-space UV derivatives `du`, `dv`
+/// with per-slot derivative LOD and deterministic anisotropic tap filtering.
+/// `du`/`dv` are the UV change across one pixel footprint along screen X/Y.
+@budget(max_heap_allocs: 0)
+pub fn pt_sample_material_maps_deriv(mtmaps: PtMaterialMaps,
+                                     ext: blood3d.material.MaterialExtV2,
+                                     uv: [f32; 2],
+                                     du: [f32; 2], dv: [f32; 2])
+    -> blood3d.render.cpu.PbrTexSample {
+    let out = blood3d.render.cpu.PbrTexSample.neutral()
+    let tuv = blood3d.render.cpu.select_uv(uv, uv, ext)
+    if mtmaps.maps.base_color.present {
+        let d = mtmaps.maps.base_color.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.base_color.sampler, lod)
+        out.base_color = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.base_color, d, s, tuv, mtmaps.maps.base_color.srgb, du, dv)
+    }
+    if mtmaps.maps.normal.present {
+        let d = mtmaps.maps.normal.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.normal.sampler, lod)
+        let raw = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.normal, d, s, tuv, false, du, dv)
+        out.normal_tex = blood3d.render.cpu.scale3(
+            blood3d.render.cpu.decode_normal_rgba8(raw), ext.normal_scale)
+    }
+    if mtmaps.maps.orm.present {
+        let d = mtmaps.maps.orm.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.orm.sampler, lod)
+        let raw = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.orm, d, s, tuv, false, du, dv)
+        out.orm = [raw[0u64], raw[1u64], raw[2u64]]
+    }
+    if mtmaps.maps.emissive.present {
+        let d = mtmaps.maps.emissive.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.emissive.sampler, lod)
+        let raw = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.emissive, d, s, tuv, mtmaps.maps.emissive.srgb, du, dv)
+        out.emissive = [raw[0u64], raw[1u64], raw[2u64]]
+    }
+    if mtmaps.maps.occlusion.present {
+        let d = mtmaps.maps.occlusion.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.occlusion.sampler, lod)
+        let raw = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.occlusion, d, s, tuv, false, du, dv)
+        out.ao = blood3d.render.cpu.ao_strength(raw[0u64], ext.occlusion_strength)
+    }
+    if mtmaps.maps.alpha.present {
+        let d = mtmaps.maps.alpha.desc
+        let lod = blood3d.render.cpu.lod_from_derivatives(du, dv, d)
+        let s = blood3d.render.cpu.sampler_with_lod(mtmaps.maps.alpha.sampler, lod)
+        let raw = blood3d.render.cpu.sample_rgba8_deriv(
+            mtmaps.bytes.alpha, d, s, tuv, false, du, dv)
+        out.alpha = raw[3u64]
+    }
+    out.present_flags = blood3d.render.cpu.compile_map_flags(
+        blood3d.material.pbr(), ext, mtmaps.maps)
+    out
+}

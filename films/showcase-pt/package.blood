@@ -1,0 +1,17 @@
+Package {
+    name: "showcase_pt"
+    entry: "showcase_pt.main"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "pt_showcase", source: .Path { path: "../../examples/pt-showcase" } }
+        Dep { name: "blood3d.video", source: .Path { path: "../../pkg/blood3d/video" } }
+        Dep { name: "blood3d.render", source: .Path { path: "../../pkg/blood3d/render" } }
+        Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
+        Dep { name: "blood3d.render.pt", source: .Path { path: "../../pkg/blood3d/render/pt" } }
+        Dep { name: "blood3d.material", source: .Path { path: "../../pkg/blood3d/material" } }
+        Dep { name: "blood3d.resource", source: .Path { path: "../../pkg/blood3d/resource" } }
+        Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../../pkg/blood3d/loaders/gltf" } }
+        Dep { name: "blood3d.loaders.textures", source: .Path { path: "../../pkg/blood3d/loaders/textures" } }
+        Dep { name: "math", source: .Blood }
+    ]
+}

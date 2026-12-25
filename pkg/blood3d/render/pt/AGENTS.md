@@ -12,14 +12,14 @@ globales mutables.
 | Fichero | Qué es |
 |---|---|
 | `bvh_scene.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode`, `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface` |
-| `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps` |
+| `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps`, `pt_mip_chain`, `pt_mip_slot_of`, `pt_sample_material_maps_deriv` |
 | `pt_deform.blood` | `PtDeformedMesh`, `pt_deformed_mesh_from_views`, `pt_scene_from_deformed` (skinning/morphs hechos por el llamador) |
 | `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |
 | `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term` |
 | `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
 | `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel` (hilos reales vía `std.tasks.Tasks`) |
 | `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` |
-| `*_tests.blood` | 38 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
+| `*_tests.blood` | 42 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, mip/aniso por derivadas, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
 
 ## API de texturas PBR
 
@@ -128,12 +128,33 @@ adjunta un payload construido por el llamador desde un equirect HDR lineal f32:
   tabla alias para evitar doble conteo con NEE; las luces directas y de área
   conservan NEE + MIS.
 
+## Filtrado por derivadas de cono (`PtScene.filter_maps`)
+
+`pt_scene_enable_mipmaps(mut scene, max_mips, aniso)` genera cadenas de mips box
+( hasta `PT_MAP_MIPS = 6` niveles ) y samplers `mip_filter + max_aniso` para los
+seis slots de cada material, almacenando los bytes en `PtScene.mip_bytes` y los
+descriptores en `PtScene.mip_slots` (6 entradas por material). Por defecto
+`filter_maps = false`: `pt_hit_surface` y `pt_trace_path` siguen el camino
+bilinear nivel 0 y el golden Cornell es byte a byte idéntico.
+
+Cuando `filter_maps = true`, `pt_trace_path` propaga un cono de rayo
+(`cone_spread = 2·tan(fov_y/2)/height`, ensanchado según el lóbulo BSDF de cada
+bounce), `pt_hit_surface_filtered` deriva `(du, dv)` de la jacobiana UV/mundo
+del triángulo y `pt_sample_material_maps_deriv` aplica LOD por derivadas y taps
+anisotrópicos deterministas reutilizando `blood3d.render.cpu`. Cero asignaciones
+en el camino caliente y fusión serial↔paralelo bit-exacta.
+
+Medición A/B en `pt-showcase` 180×320 (2 spp vs referencia 16 spp, 8 workers):
+PSNR 30,25 → 30,40 dB (+0,15 dB), SSIM 0,9640 → 0,9653; coste 170 → 192 ms
+(+13 %) más ~0,34 s de construcción de mips por escena. En tablero 8×8 oblicuo
+el error cuadrático frente a 0,5 cae >10× con huella de 2 texeles/píxel.
+
 ## Deuda conocida
 
 - Solo `UV0` (el `Geometry` público no expone `UV1` ni tangentes): se usa
   `MaterialExtV2.uv_set` sobre UV0 y tangentes de cara derivadas de UV; sin
-  mapas de microsuperficie ni filtrado anisotrópico/mips en el PT (bilinear
-  nivel 0, sin derivadas de rayo).
+  mapas de microsuperficie. El filtrado por derivadas de cono está disponible
+  bajo `pt_scene_enable_mipmaps` (ver abajo).
 - La IBL prefiltrada es un término indirecto determinista (no muestreo
   estocástico del entorno en rebotes); sin volúmenes participativos ni SSS
   completa (subsurface-lite se evalúa con el BRDF de L2).

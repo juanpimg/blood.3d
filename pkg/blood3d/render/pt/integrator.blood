@@ -313,34 +313,47 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
     let has_prev = false
     let prev_point = [0.0f32; 3]
     let bounce = 0u32
+    let cone_spread = if scene.filter_maps {
+        let hh = if camera.height > 0u32 { camera.height.to_f32() } else { 1.0f32 }
+        2.0f32 * (mathdet.sin(camera.fov_y * 0.5f32)
+            / mathdet.cos(camera.fov_y * 0.5f32)) / hh
+    } else {
+        0.0f32
+    }
+    let cone = 0.0f32
+    let spread = cone_spread
     while bounce <= max_bounces {
-        if pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, time, mut scratch.stack) is .None {
-            let d = [ray.dir.x, ray.dir.y, ray.dir.z]
-            if scene.ibl.enabled {
-                // Primary background comes from the HDR equirect; bounced rays
-                // get their environment contribution from split-sum IBL at the
-                // previous surface, so returning here would double count.
-                if !has_prev {
-                    pt_add_scaled(mut accum, pt_ibl_background(scene.ibl, d), 1.0f32)
-                }
-                break
-            }
-            let sky = pt_env_radiance(env, d)
-            let w = if !has_prev {
-                1.0f32
-            } else if last_pdf <= 0.0f32 {
-                1.0f32
-            } else {
-                mis_power(last_pdf, pt_env_pdf(env, d))
-            }
-            pt_add_scaled(mut accum, sky, w)
-            break
-        }
         let hit = match pt_intersect(scene, ray, 0.0001f32, 1.0e10f32, time, mut scratch.stack) {
             .Some(h) => h,
-            .None => break,
+            .None => {
+                let d = [ray.dir.x, ray.dir.y, ray.dir.z]
+                if scene.ibl.enabled {
+                    // Primary background comes from the HDR equirect; bounced
+                    // rays get their environment contribution from split-sum
+                    // IBL at the previous surface, so no double count here.
+                    if !has_prev {
+                        pt_add_scaled(mut accum, pt_ibl_background(scene.ibl, d), 1.0f32)
+                    }
+                    break
+                }
+                let sky = pt_env_radiance(env, d)
+                let w = if !has_prev {
+                    1.0f32
+                } else if last_pdf <= 0.0f32 {
+                    1.0f32
+                } else {
+                    mis_power(last_pdf, pt_env_pdf(env, d))
+                }
+                pt_add_scaled(mut accum, sky, w)
+                break
+            }
         }
-        let sp = pt_hit_surface(scene, hit, time)
+        let cone_here = if scene.filter_maps { cone + spread * hit.t } else { 0.0f32 }
+        let sp = if scene.filter_maps {
+            pt_hit_surface_filtered(scene, hit, time, cone_here)
+        } else {
+            pt_hit_surface(scene, hit, time)
+        }
         let mat = scene.materials[sp.material_id.to_u64()]
         let ext = scene.ext[sp.material_id.to_u64()]
         let surf = pt_surface_of(sp, mat, ext)
@@ -613,6 +626,18 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
                           std.f32.min(throughput[1u64] * brdf[1u64] * k, 32.0f32)
                           std.f32.min(throughput[2u64] * brdf[2u64] * k, 32.0f32)]
             last_pdf = pdf
+        }
+        if scene.filter_maps {
+            let spec_lobe = tr + pt_spec_prob(surf, mat, ext) * (1.0f32 - tr)
+            let lobe_spread = if tr > 0.001f32 && u_lobe < tr {
+                0.02f32
+            } else if u_lobe < spec_lobe {
+                surf.roughness * 0.85f32 + 0.02f32
+            } else {
+                0.75f32
+            }
+            spread = cone_spread + lobe_spread
+            cone = cone_here
         }
         prev_point = sp.point
         has_prev = true

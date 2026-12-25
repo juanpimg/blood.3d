@@ -1,0 +1,145 @@
+namespace blood3d.video
+
+// ---------------------------------------------------------------------------
+// L12a/L12d · integración del backend `cpu_pt` en el pipeline v2: selección,
+// resolución de `film.json`, render de un frame por `execute_v2` y verificación
+// bit-exacta del plano RGBA8 y su digest canónico.
+// ---------------------------------------------------------------------------
+
+const PT_FILM_JSON: str = "{\"title\":\"pt-integration\",\"width\":16,\"height\":12,\"fps\":4,\"duration_s\":0.25,\"shots\":[{\"id\":\"a\",\"start_s\":0.0,\"end_s\":0.25}],\"poster_time_s\":0.0,\"assets\":[],\"seed\":99,\"quality\":\"final\",\"backend\":\"cpu_pt\",\"post\":\"neutral\",\"samples_spp\":2,\"ssaa\":1}"
+
+fn pt_test_dir(name: str) -> str
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "/tmp/opencode/l12a/${name}"
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write(std.path.join(dir, "film.json"),
+                     std.bytes.of_str(PT_FILM_JSON))?
+    dir
+}
+
+/// Builds a small mip-filtered textured quad scene for the backend tests.
+fn pt_test_scene() -> blood3d.render.pt.PtScene {
+    let mat = blood3d.material.pbr_colored(
+        blood3d.material.Color.linear(0.8f32, 0.6f32, 0.4f32), 0.3f32, 0.0f32)
+    let ext = blood3d.material.MaterialExtV2.default()
+    let tri = blood3d.render.pt.PtTriangle {
+        p0: [-1.0f32, -1.0f32, 0.0f32]
+        p1: [1.0f32, -1.0f32, 0.0f32]
+        p2: [0.0f32, 1.0f32, 0.0f32]
+        v0: [0.0f32; 3]
+        v1: [0.0f32; 3]
+        v2: [0.0f32; 3]
+        n0: [0.0f32, 0.0f32, 1.0f32]
+        n1: [0.0f32, 0.0f32, 1.0f32]
+        n2: [0.0f32, 0.0f32, 1.0f32]
+        uv0: [0.0f32, 0.0f32]
+        uv1: [1.0f32, 0.0f32]
+        uv2: [0.5f32, 1.0f32]
+        t0: [1.0f32, 0.0f32, 0.0f32]
+        t1: [1.0f32, 0.0f32, 0.0f32]
+        t2: [1.0f32, 0.0f32, 0.0f32]
+        material_id: 0u32
+        light_id: std.u32.MAX
+        double_sided: true
+    }
+    let scene = blood3d.render.pt.PtScene.new()
+    let _ = blood3d.render.pt.pt_scene_add_material_with_maps(
+        mut scene, mat, ext, blood3d.render.pt.PtMaterialMaps.none())
+    let _ = blood3d.render.pt.pt_scene_add_triangle(mut scene, tri)
+    blood3d.render.pt.pt_build_bvh(mut scene)
+    scene
+}
+
+/// Scene callback for `execute_v2` using `render_frame_cpu_pt`.
+fn shoot_cpu_pt(t: f32, mut ctx: VideoFrameCtxV2) -> u8 {
+    let scene = pt_test_scene()
+    let cam = blood3d.render.pt.PtCamera.with_dimensions(
+        blood3d.render.pt.PtCamera.look_at(
+            [0.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32],
+            [0.0f32, 1.0f32, 0.0f32], 0.9f32, 1.0f32, 0.0f32, 3.0f32, 0.0f32),
+        ctx.v2.width, ctx.v2.height)
+    let lights = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lights,
+        blood3d.render.LightV2.directional([0.2f32, 0.3f32, -1.0f32],
+                                           [1.0f32; 3], 2.0f32))
+    let env = blood3d.render.pt.PtEnv.none()
+    let params = blood3d.render.pt.PtFrameParams {
+        spp: ctx.plan.v2.samples_spp, workers: 2u32,
+        denoise: false, max_bounces: 3u32, seed: ctx.v2.seed + ctx.v2.frame_index,
+    }
+    let out = render_frame_cpu_pt(scene, cam, lights, env, params, ctx.plan.color)
+    if out.rgba8.len() != ctx.v2.width.to_u64() * ctx.v2.height.to_u64() * 4u64 {
+        return ERR_RENDER
+    }
+    let dst = ctx.fb.color_pixels_mut()
+    let i = 0u64
+    while i < out.rgba8.len() {
+        dst[i] = out.rgba8[i]
+        i += 1u64
+    }
+    0u8
+}
+
+test "render_backends: cpu_pt dispatch and film.json resolve to CpuPathTracer" {
+    assert backend_frame_dispatch(.CpuPathTracer, .None) is .Ok(.CpuPathTracer)
+    assert backend_frame_dispatch(.CpuRaster, .None) is .Ok(.CpuRaster)
+    let film: Result<FilmSpec, std.json.Bad> =
+        try std.json.decode<FilmSpec>(PT_FILM_JSON)
+    let f = match film {
+        .Ok(v) => v
+        .Err(_) => assert false
+    }
+    let v2 = decode_film_v2(PT_FILM_JSON)?
+    assert v2.backend == .CpuPathTracer
+    assert v2.samples_spp == 2u32
+    let args = VideoJobV2.default()
+    let plan = resolve_plan_v2(f, v2, args)?
+    assert plan.v2.backend == .CpuPathTracer
+    assert plan.settings.backend == .CpuPathTracer
+    assert plan.options.backend == backend_ordinal(.CpuPathTracer)
+    assert plan.v2.samples_spp == 2u32
+    assert !plan_is_v1_compatible(plan)
+}
+
+test "render_backends: execute_v2 with cpu_pt frame verifies bit-exact RGBA8" {
+    provide { std.sys.Host } {
+        let dir = pt_test_dir("cpu_pt_execute_v2")?
+        let png = std.path.join(dir, "frame.png")
+        let raw = std.path.join(dir, "frame.rgba")
+        let stats = std.path.join(dir, "frame.json")
+        let argv = ["--film", dir.clone(), "--out", png, "--raw", raw.clone(),
+                    "--stats", stats.clone(), "--frame", "0"]
+        let job = parse_args_v2(argv)?
+        let rc = execute_v2(job, shoot_cpu_pt)
+        assert rc == ERR_OK
+        let raw1 = std.sys.Fs.read(raw) ?? Vec.new<u8>()
+        let st1 = std.sys.Fs.read(stats) ?? Vec.new<u8>()
+        assert raw1.len() == 16u64 * 12u64 * 4u64
+        let d = frame_digest(0u64, 16u32, 12u32, raw1.view_of())
+        assert d.width == 16u32 && d.height == 12u32
+        assert d.rgba8_blake3 == std.hash.blake3(raw1.view_of())
+        let fdec: Result<FilmSpec, std.json.Bad> =
+            try std.json.decode<FilmSpec>(PT_FILM_JSON)
+        let f = match fdec {
+            .Ok(v) => v
+            .Err(_) => assert false
+        }
+        let plan = resolve_plan_v2(f, decode_film_v2(PT_FILM_JSON)?, job)?
+        let reduced: Vec<FrameDigest> = Vec.new<FrameDigest>()
+        let v = render_video_v2([d], plan, move reduced)
+        let reduced = match v {
+            .Ok(vec) => vec
+            .Err(_) => assert false
+        }
+        assert reduced.len() == 1u64
+        assert reduced[0u64].rgba8_blake3 == d.rgba8_blake3
+
+        // Repetir el frame produce exactamente los mismos bytes y stats.
+        let rc2 = execute_v2(job, shoot_cpu_pt)
+        assert rc2 == ERR_OK
+        let raw2 = std.sys.Fs.read(raw) ?? Vec.new<u8>()
+        let st2 = std.sys.Fs.read(stats) ?? Vec.new<u8>()
+        assert raw1.view_of() == raw2.view_of()
+        assert st1.view_of() == st2.view_of()
+    }
+}

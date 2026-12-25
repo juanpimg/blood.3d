@@ -61,6 +61,7 @@ pub struct PtTriangle {
 
 /// Evaluates one vertex position at sub-frame `time` in `[-0.5, 0.5]`.
 @budget(max_heap_allocs: 0)
+@inline(always)
 pub fn pt_vertex_at(p: [f32; 3], v: [f32; 3], time: f32) -> [f32; 3] {
     if v[0u64] == 0.0f32 && v[1u64] == 0.0f32 && v[2u64] == 0.0f32 { return p }
     [p[0u64] + v[0u64] * time,
@@ -68,20 +69,24 @@ pub fn pt_vertex_at(p: [f32; 3], v: [f32; 3], time: f32) -> [f32; 3] {
      p[2u64] + v[2u64] * time]
 }
 
+@inline(always)
 fn pt_sub3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0u64] - b[0u64], a[1u64] - b[1u64], a[2u64] - b[2u64]]
 }
 
+@inline(always)
 fn pt_cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[1u64] * b[2u64] - a[2u64] * b[1u64],
      a[2u64] * b[0u64] - a[0u64] * b[2u64],
      a[0u64] * b[1u64] - a[1u64] * b[0u64]]
 }
 
+@inline(always)
 fn pt_dot3(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0u64] * b[0u64] + a[1u64] * b[1u64] + a[2u64] * b[2u64]
 }
 
+@inline(always)
 fn pt_norm3(v: [f32; 3]) -> [f32; 3] {
     let d2 = pt_dot3(v, v)
     if !(d2 > 1.0e-12f32) || !std.f32.is_finite(d2) { return [0.0f32, 0.0f32, 1.0f32] }
@@ -153,6 +158,12 @@ pub struct PtScene {
     pub has_motion: bool
     /// Optional prefiltered GGX IBL payload; disabled by default.
     pub ibl: PtIbl
+    /// Owned concatenated mip chains of all bound PBR map slots.
+    pub mip_bytes: Vec<u8>
+    /// Six `PtMipSlot` descriptors per material, in `(material_id * 6 + slot)` order.
+    pub mip_slots: Vec<PtMipSlot>
+    /// True when `pt_trace_path` uses cone derivatives and mip/aniso filtering.
+    pub filter_maps: bool
 }
 
 /// Empty path-tracing scene.
@@ -167,7 +178,59 @@ pub fn PtScene.new() -> PtScene {
         area_lights: Vec.new<PtAreaLight>()
         has_motion: false,
         ibl: PtIbl.none(),
+        mip_bytes: Vec.new<u8>()
+        mip_slots: Vec.new<PtMipSlot>()
+        filter_maps: false,
     }
+}
+
+/// Generates deterministic box mip chains and anisotropic samplers for every
+/// bound map slot, enabling ray-cone derivative filtering in `pt_trace_path`.
+/// No-op on scenes without any bound maps (Cornell golden stays bit-identical).
+pub fn pt_scene_enable_mipmaps(mut s: PtScene, max_mips: u32, aniso: u32) {
+    let all_bytes: Vec<u8> = Vec.new<u8>()
+    let all_slots: Vec<PtMipSlot> = Vec.new<PtMipSlot>()
+    let mi = 0u64
+    while mi < s.tex.len() {
+        let mt = s.tex[mi]
+        let maps = mt.maps
+        let bytes = mt.bytes
+        let slots = [
+            (maps.base_color, bytes.base_color, maps.base_color.srgb)
+            (maps.normal, bytes.normal, false)
+            (maps.orm, bytes.orm, false)
+            (maps.emissive, bytes.emissive, maps.emissive.srgb)
+            (maps.occlusion, bytes.occlusion, false)
+            (maps.alpha, bytes.alpha, false)
+        ]
+        let k = 0u64
+        while k < 6u64 {
+            let (desc, plane, srgb) = slots[k]
+            if desc.present {
+                let (chain, slot0) = pt_mip_slot_of(
+                    plane, desc.desc, desc.sampler, srgb, max_mips, aniso)
+                if chain.len() > 0u64 {
+                    let off = all_bytes.len()
+                    let slot = PtMipSlot { offset: off, ..slot0 }
+                    all_slots.push(slot)
+                    let j = 0u64
+                    while j < chain.len() {
+                        all_bytes.push(chain[j])
+                        j += 1u64
+                    }
+                } else {
+                    all_slots.push(PtMipSlot.none())
+                }
+            } else {
+                all_slots.push(PtMipSlot.none())
+            }
+            k += 1u64
+        }
+        mi += 1u64
+    }
+    s.filter_maps = all_bytes.len() > 0u64
+    s.mip_bytes = all_bytes
+    s.mip_slots = all_slots
 }
 
 /// Attaches an owner-built prefiltered IBL to `s` (replaces any previous IBL).
@@ -681,39 +744,51 @@ fn pt_build_range(mut s: PtScene, mut bc: Vec<u32>, mut bb: Vec<math.Aabb>,
     pt_build_range(mut s, mut bc, mut bb, right_idx, start + best_left, count - best_left)
 }
 
+/// One conservative f64 slab, returning updated `(tmin, tmax)` or `.None`.
+@inline(always)
+fn pt_aabb_axis(o: f64, d: f64, lo: f64, hi: f64,
+                tmin: f64, tmax: f64) -> Option<(f64, f64)> {
+    let pad = 1.0e-5f64 * (1.0f64 + lo.abs() + hi.abs())
+    let lp = lo - pad
+    let hp = hi + pad
+    if d == 0.0f64 {
+        if o < lp || o > hp { return .None }
+        .Some((tmin, tmax))
+    } else {
+        let inv = 1.0f64 / d
+        let t0 = (lp - o) * inv
+        let t1 = (hp - o) * inv
+        let a = if t0 < t1 { t0 } else { t1 }
+        let c = if t0 > t1 { t0 } else { t1 }
+        let nmin = if a > tmin { a } else { tmin }
+        let nmax = if c < tmax { c } else { tmax }
+        if nmin > nmax { return .None }
+        .Some((nmin, nmax))
+    }
+}
+
 /// Conservative slab test in f64, with slack for f32 triangle rounding.
+@inline(always)
 fn pt_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
     if b.min.x > b.max.x { return false }
     let m = if std.f32.is_finite(max_t) { max_t.to_f64().abs() } else { 0.0f64 }
     let slack = 1.0e-5f64 * (1.0f64 + m)
-    let tmin = -slack
-    let tmax = max_t.to_f64() + slack
-    let axes = [
-        (ray.origin.x.to_f64(), ray.dir.x.to_f64(), b.min.x.to_f64(), b.max.x.to_f64())
-        (ray.origin.y.to_f64(), ray.dir.y.to_f64(), b.min.y.to_f64(), b.max.y.to_f64())
-        (ray.origin.z.to_f64(), ray.dir.z.to_f64(), b.min.z.to_f64(), b.max.z.to_f64())
-    ]
-    let i = 0u64
-    while i < 3u64 {
-        let (o, d, lo, hi) = axes[i]
-        let pad = 1.0e-5f64 * (1.0f64 + lo.abs() + hi.abs())
-        let lp = lo - pad
-        let hp = hi + pad
-        if d == 0.0f64 {
-            if o < lp || o > hp { return false }
-        } else {
-            let inv = 1.0f64 / d
-            let t0 = (lp - o) * inv
-            let t1 = (hp - o) * inv
-            let a = if t0 < t1 { t0 } else { t1 }
-            let c = if t0 > t1 { t0 } else { t1 }
-            if a > tmin { tmin = a }
-            if c < tmax { tmax = c }
-            if tmin > tmax { return false }
+    let tmin0 = -slack
+    let tmax0 = max_t.to_f64() + slack
+    match pt_aabb_axis(ray.origin.x.to_f64(), ray.dir.x.to_f64(),
+                       b.min.x.to_f64(), b.max.x.to_f64(), tmin0, tmax0) {
+        .None => return false,
+        .Some((tmin1, tmax1)) => {
+            match pt_aabb_axis(ray.origin.y.to_f64(), ray.dir.y.to_f64(),
+                               b.min.y.to_f64(), b.max.y.to_f64(), tmin1, tmax1) {
+                .None => return false,
+                .Some((tmin2, tmax2)) => {
+                    return pt_aabb_axis(ray.origin.z.to_f64(), ray.dir.z.to_f64(),
+                                        b.min.z.to_f64(), b.max.z.to_f64(), tmin2, tmax2).is_some()
+                }
+            }
         }
-        i += 1u64
     }
-    true
 }
 
 /// Robust Möller–Trumbore triangle test at sub-frame `time`.
@@ -766,18 +841,20 @@ pub struct PtHit {
 pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                     time: f32, mut stack: Vec<u32>) -> Option<PtHit> {
     if s.nodes.len() == 0u64 { return .None }
-    stack.clear()
-    stack.push(0u32)
+    let _ = stack
+    let local: [u32; 64] = [0u32; 64]
+    local[0u64] = 0u32
+    let sp = 1u64
     let best_t = t_max
     let best_tri = std.u32.MAX
     let best_u = 0.0f32
     let best_v = 0.0f32
     let best_front = true
     let hit = false
-    while stack.len() > 0u64 {
-        let last = stack.len() - 1u64
-        let ni = stack[last]
-        stack.truncate(last)
+    while sp > 0u64 {
+        let last = sp - 1u64
+        let ni = local[last]
+        sp = last
         let node = s.nodes[ni.to_u64()]
         if !pt_hits_aabb(ray, node.bounds, best_t) { continue }
         if node.count > 0u32 {
@@ -798,8 +875,10 @@ pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                 k += 1u32
             }
         } else {
-            stack.push(node.first)
-            stack.push(node.second)
+            local[sp] = node.first
+            sp += 1u64
+            local[sp] = node.second
+            sp += 1u64
         }
     }
     if hit {
@@ -814,12 +893,14 @@ pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
 pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                    time: f32, mut stack: Vec<u32>) -> bool {
     if s.nodes.len() == 0u64 { return false }
-    stack.clear()
-    stack.push(0u32)
-    while stack.len() > 0u64 {
-        let last = stack.len() - 1u64
-        let ni = stack[last]
-        stack.truncate(last)
+    let _ = stack
+    let local: [u32; 64] = [0u32; 64]
+    local[0u64] = 0u32
+    let sp = 1u64
+    while sp > 0u64 {
+        let last = sp - 1u64
+        let ni = local[last]
+        sp = last
         let node = s.nodes[ni.to_u64()]
         if !pt_hits_aabb(ray, node.bounds, t_max) { continue }
         if node.count > 0u32 {
@@ -832,8 +913,10 @@ pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                 k += 1u32
             }
         } else {
-            stack.push(node.first)
-            stack.push(node.second)
+            local[sp] = node.first
+            sp += 1u64
+            local[sp] = node.second
+            sp += 1u64
         }
     }
     false
@@ -866,6 +949,19 @@ pub struct PtShadingPoint {
     pub front_facing: bool
 }
 
+/// Interpolated, unit-length shading normal at `hit`, oriented toward the ray.
+/// Shared by `pt_hit_surface` and the untextured denoiser-guide fast path.
+@budget(max_heap_allocs: 0)
+pub fn pt_hit_normal(s: PtScene, hit: PtHit) -> [f32; 3] {
+    let tri = s.triangles[hit.tri.to_u64()]
+    let w0 = 1.0f32 - hit.u - hit.v
+    let nraw = [tri.n0[0u64] * w0 + tri.n1[0u64] * hit.u + tri.n2[0u64] * hit.v,
+                tri.n0[1u64] * w0 + tri.n1[1u64] * hit.u + tri.n2[1u64] * hit.v,
+                tri.n0[2u64] * w0 + tri.n1[2u64] * hit.u + tri.n2[2u64] * hit.v]
+    let n0 = pt_norm3(nraw)
+    if hit.front_facing { n0 } else { [-n0[0u64], -n0[1u64], -n0[2u64]] }
+}
+
 /// Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
 @budget(max_heap_allocs: 0)
 pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
@@ -878,11 +974,7 @@ pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
                  a[1u64] * w0 + b[1u64] * hit.u + c[1u64] * hit.v,
                  a[2u64] * w0 + b[2u64] * hit.u + c[2u64] * hit.v]
     let g = pt_norm3(pt_cross3(pt_sub3(b, a), pt_sub3(c, a)))
-    let nraw = [tri.n0[0u64] * w0 + tri.n1[0u64] * hit.u + tri.n2[0u64] * hit.v,
-                tri.n0[1u64] * w0 + tri.n1[1u64] * hit.u + tri.n2[1u64] * hit.v,
-                tri.n0[2u64] * w0 + tri.n1[2u64] * hit.u + tri.n2[2u64] * hit.v]
-    let n0 = pt_norm3(nraw)
-    let n = if hit.front_facing { n0 } else { [-n0[0u64], -n0[1u64], -n0[2u64]] }
+    let n = pt_hit_normal(s, hit)
     let traw = [tri.t0[0u64] * w0 + tri.t1[0u64] * hit.u + tri.t2[0u64] * hit.v,
                 tri.t0[1u64] * w0 + tri.t1[1u64] * hit.u + tri.t2[1u64] * hit.v,
                 tri.t0[2u64] * w0 + tri.t1[2u64] * hit.u + tri.t2[2u64] * hit.v]
@@ -923,4 +1015,158 @@ pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint {
         uv, material_id: tri.material_id, light_id: tri.light_id,
         emission, tex, front_facing: hit.front_facing,
     }
+}
+
+/// UV derivatives of one pixel footprint with world radius `cone` on a triangle.
+/// Returns `(du, dv)` as the UV change along the two screen axes.
+@budget(max_heap_allocs: 0)
+fn pt_uv_footprint(a: [f32; 3], b: [f32; 3], c: [f32; 3],
+                   tri: PtTriangle, t: [f32; 3], bn: [f32; 3],
+                   cone: f32) -> ([f32; 2], [f32; 2]) {
+    let e1 = pt_sub3(b, a)
+    let e2 = pt_sub3(c, a)
+    let du1 = tri.uv1[0u64] - tri.uv0[0u64]
+    let dv1 = tri.uv1[1u64] - tri.uv0[1u64]
+    let du2 = tri.uv2[0u64] - tri.uv0[0u64]
+    let dv2 = tri.uv2[1u64] - tri.uv0[1u64]
+    let det = du1 * dv2 - du2 * dv1
+    if !(std.f32.abs(det) > 1.0e-10f32) || !std.f32.is_finite(det) {
+        return ([0.0f32; 2], [0.0f32; 2])
+    }
+    let inv = 1.0f32 / det
+    let dpdu = [
+        (e1[0u64] * dv2 - e2[0u64] * dv1) * inv
+        (e1[1u64] * dv2 - e2[1u64] * dv1) * inv
+        (e1[2u64] * dv2 - e2[2u64] * dv1) * inv
+    ]
+    let dpdv = [
+        (e2[0u64] * du1 - e1[0u64] * du2) * inv
+        (e2[1u64] * du1 - e1[1u64] * du2) * inv
+        (e2[2u64] * du1 - e1[2u64] * du2) * inv
+    ]
+    let ut = pt_dot3(dpdu, t)
+    let ub = pt_dot3(dpdu, bn)
+    let vt = pt_dot3(dpdv, t)
+    let vb = pt_dot3(dpdv, bn)
+    let lu2 = ut * ut + ub * ub
+    let lv2 = vt * vt + vb * vb
+    let du = if lu2 > 1.0e-12f32 && std.f32.is_finite(lu2) {
+        let k = cone / std.f32.sqrt(lu2)
+        [k, 0.0f32]
+    } else {
+        [0.0f32; 2]
+    }
+    let dv = if lv2 > 1.0e-12f32 && std.f32.is_finite(lv2) {
+        let k = cone / std.f32.sqrt(lv2)
+        [0.0f32, k]
+    } else {
+        [0.0f32; 2]
+    }
+    (du, dv)
+}
+
+/// Resolves a filtered `PtShadingPoint` using cone-space UV derivatives and
+/// mip/anisotropic map chains. Identical to `pt_hit_surface` when `filter_maps`
+/// is disabled or `cone <= 0`.
+@budget(max_heap_allocs: 0)
+pub fn pt_hit_surface_filtered(s: PtScene, hit: PtHit, time: f32, cone: f32)
+    -> PtShadingPoint {
+    if !s.filter_maps || !(cone > 0.0f32) {
+        return pt_hit_surface(s, hit, time)
+    }
+    let tri = s.triangles[hit.tri.to_u64()]
+    let w0 = 1.0f32 - hit.u - hit.v
+    let a = pt_vertex_at(tri.p0, tri.v0, time)
+    let b = pt_vertex_at(tri.p1, tri.v1, time)
+    let c = pt_vertex_at(tri.p2, tri.v2, time)
+    let point = [a[0u64] * w0 + b[0u64] * hit.u + c[0u64] * hit.v,
+                 a[1u64] * w0 + b[1u64] * hit.u + c[1u64] * hit.v,
+                 a[2u64] * w0 + b[2u64] * hit.u + c[2u64] * hit.v]
+    let g = pt_norm3(pt_cross3(pt_sub3(b, a), pt_sub3(c, a)))
+    let nraw = [tri.n0[0u64] * w0 + tri.n1[0u64] * hit.u + tri.n2[0u64] * hit.v,
+                tri.n0[1u64] * w0 + tri.n1[1u64] * hit.u + tri.n2[1u64] * hit.v,
+                tri.n0[2u64] * w0 + tri.n1[2u64] * hit.u + tri.n2[2u64] * hit.v]
+    let n0 = pt_norm3(nraw)
+    let n = if hit.front_facing { n0 } else { [-n0[0u64], -n0[1u64], -n0[2u64]] }
+    let traw = [tri.t0[0u64] * w0 + tri.t1[0u64] * hit.u + tri.t2[0u64] * hit.v,
+                tri.t0[1u64] * w0 + tri.t1[1u64] * hit.u + tri.t2[1u64] * hit.v,
+                tri.t0[2u64] * w0 + tri.t1[2u64] * hit.u + tri.t2[2u64] * hit.v]
+    let proj = pt_dot3(traw, n)
+    let t = pt_norm3([traw[0u64] - n[0u64] * proj,
+                      traw[1u64] - n[1u64] * proj,
+                      traw[2u64] - n[2u64] * proj])
+    let bn = pt_norm3(pt_cross3(n, t))
+    let uv = [tri.uv0[0u64] * w0 + tri.uv1[0u64] * hit.u + tri.uv2[0u64] * hit.v,
+              tri.uv0[1u64] * w0 + tri.uv1[1u64] * hit.u + tri.uv2[1u64] * hit.v]
+    let mid = tri.material_id.to_u64()
+    let (du, dv) = pt_uv_footprint(a, b, c, tri, t, bn, cone)
+    let tex = if mid < s.tex.len() {
+        let ext = s.ext[mid]
+        let maps0 = s.tex[mid].maps
+        let bytes0 = s.tex[mid].bytes
+        let maps = blood3d.render.cpu.PbrMaps {
+            base_color: pt_mip_desc(maps0.base_color, s, mid * 6u64)
+            normal: pt_mip_desc(maps0.normal, s, mid * 6u64 + 1u64)
+            orm: pt_mip_desc(maps0.orm, s, mid * 6u64 + 2u64)
+            emissive: pt_mip_desc(maps0.emissive, s, mid * 6u64 + 3u64)
+            occlusion: pt_mip_desc(maps0.occlusion, s, mid * 6u64 + 4u64)
+            alpha: pt_mip_desc(maps0.alpha, s, mid * 6u64 + 5u64)
+        }
+        let bytes = blood3d.render.cpu.PbrMapBytes {
+            base_color: pt_mip_plane(bytes0.base_color, s, mid * 6u64)
+            normal: pt_mip_plane(bytes0.normal, s, mid * 6u64 + 1u64)
+            orm: pt_mip_plane(bytes0.orm, s, mid * 6u64 + 2u64)
+            emissive: pt_mip_plane(bytes0.emissive, s, mid * 6u64 + 3u64)
+            occlusion: pt_mip_plane(bytes0.occlusion, s, mid * 6u64 + 4u64)
+            alpha: pt_mip_plane(bytes0.alpha, s, mid * 6u64 + 5u64)
+        }
+        pt_sample_material_maps_deriv(PtMaterialMaps { maps, bytes }, ext, uv, du, dv)
+    } else {
+        blood3d.render.cpu.PbrTexSample.neutral()
+    }
+    let n = if (tex.present_flags & blood3d.render.cpu.MAP_FLAG_NORMAL) != 0u32 {
+        blood3d.render.cpu.apply_normal_map(n, t, bn, tex.normal_tex, 1.0f32)
+    } else {
+        n
+    }
+    let emission = if tri.light_id != std.u32.MAX {
+        s.area_lights[tri.light_id.to_u64()].emission
+    } else if (tex.present_flags & blood3d.render.cpu.MAP_FLAG_EMISSIVE) != 0u32
+              && mid < s.materials.len() {
+        let mat = s.materials[mid]
+        let scale = s.ext[mid].emissive_strength
+        [(mat.emissive.r + tex.emissive[0u64]) * scale
+         (mat.emissive.g + tex.emissive[1u64]) * scale
+         (mat.emissive.b + tex.emissive[2u64]) * scale]
+    } else {
+        [0.0f32; 3]
+    }
+    PtShadingPoint {
+        point, normal: n, tangent: t, bitangent: bn, geometric_normal: g,
+        uv, material_id: tri.material_id, light_id: tri.light_id,
+        emission, tex, front_facing: hit.front_facing,
+    }
+}
+
+/// Returns the mip-enabled descriptor of slot `k` when present and generated.
+@budget(max_heap_allocs: 0)
+fn pt_mip_desc(base: blood3d.render.cpu.MapTex, s: PtScene, k: u64)
+    -> blood3d.render.cpu.MapTex {
+    if !base.present || k >= s.mip_slots.len() { return base }
+    let slot = s.mip_slots[k]
+    if slot.len == 0u64 { return base }
+    blood3d.render.cpu.MapTex {
+        desc: slot.desc
+        sampler: slot.sampler
+        ..base
+    }
+}
+
+/// Returns the mip-chain byte plane of slot `k` when present and generated.
+@budget(max_heap_allocs: 0)
+fn pt_mip_plane(base: [u8], s: PtScene, k: u64) -> [u8] {
+    if base.len() == 0u64 || k >= s.mip_slots.len() { return base }
+    let slot = s.mip_slots[k]
+    if slot.len == 0u64 || slot.offset + slot.len > s.mip_bytes.len() { return base }
+    s.mip_bytes.view_of()[slot.offset..slot.offset + slot.len]
 }

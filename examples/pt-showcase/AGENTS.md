@@ -7,13 +7,18 @@ Póster hero path-traced del escaparate (`films/showcase`) sin GPU, con
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood run pt_showcase.main -- [out.png] [w] [h] [spp] [workers] [seed] [assets_dir] [exposure] [tonemap]
+blood run pt_showcase.main -- [out.png] [w] [h] [spp] [workers] [seed] [assets_dir] [exposure] [tonemap] [filter]
 ```
 
 Por defecto: `1080x1920`, 16 spp, 8 workers, seed `20261225`, exposición `0.88`,
-tonemap `aces` (`agx` y `linear` disponibles), assets en `films/showcase/assets/`
-y salida en `/home/jp/opencode-pt/poster_pt.png` (más copia en
-`films/showcase/out/poster_pt.png`).
+tonemap `aces` (`agx` y `linear` disponibles), `filter=mip` (mipmaps + aniso 4x;
+`none` desactiva el filtrado para comparaciones A/B), assets en
+`films/showcase/assets/` y salida en `/home/jp/opencode-pt/poster_pt.png` (más
+copia en `films/showcase/out/poster_pt.png`).
+
+La construcción reutilizable de la escena vive en `scene_setup.blood`
+(`load_showcase_assets`, `helmet_setup`, `finish_showcase_scene`,
+`render_showcase_rgba`), usada también por `films/showcase-pt`.
 
 Verificación determinista: `examples/pt-showcase/verify-determinism.sh`.
 

@@ -246,12 +246,30 @@ fn pt_pixel_guides(scene: PtScene, camera: PtCamera, pixel: [u32; 2],
     let gdepth = 1.0e6f32
     if pt_intersect(scene, gr, 0.0001f32, 1.0e10f32, 0.0f32, mut scratch.stack)
        is .Some(hit) {
-        let sp = pt_hit_surface(scene, hit, 0.0f32)
-        let mat = scene.materials[sp.material_id.to_u64()]
-        let galbedo = [mat.color.r * sp.tex.base_color[0u64]
-                       mat.color.g * sp.tex.base_color[1u64]
-                       mat.color.b * sp.tex.base_color[2u64]]
-        (galbedo, sp.normal, hit.t)
+        let mid = scene.triangles[hit.tri.to_u64()].material_id.to_u64()
+        // Untextured materials need only the interpolated normal and albedo;
+        // skipping the full tangent/UV/texture resolution is bit-identical to
+        // `pt_hit_surface` on neutral `PbrTexSample`.
+        let any_map = if mid < scene.tex.len() {
+            let maps = scene.tex[mid].maps
+            maps.base_color.present || maps.normal.present
+                || maps.orm.present || maps.emissive.present
+                || maps.occlusion.present || maps.alpha.present
+        } else {
+            false
+        }
+        if !any_map {
+            let mat = scene.materials[mid]
+            let galbedo = [mat.color.r, mat.color.g, mat.color.b]
+            (galbedo, blood3d.render.pt.pt_hit_normal(scene, hit), hit.t)
+        } else {
+            let sp = pt_hit_surface(scene, hit, 0.0f32)
+            let mat = scene.materials[sp.material_id.to_u64()]
+            let galbedo = [mat.color.r * sp.tex.base_color[0u64]
+                           mat.color.g * sp.tex.base_color[1u64]
+                           mat.color.b * sp.tex.base_color[2u64]]
+            (galbedo, sp.normal, hit.t)
+        }
     } else {
         (galbedo, gnormal, gdepth)
     }
