@@ -15,10 +15,60 @@
 
 Contexto local: [examples/pt-showcase/AGENTS.md](../../examples/pt-showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 11 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/pt-showcase/main.blood`
 
 ### `pub fn main() -> u8`
 
-Deterministic hero-shot entry point.
+Deterministic hero-shot entry point of the path-traced showcase poster.
+
+## `examples/pt-showcase/scene_setup.blood`
+
+### `pub fn bound_map_slots(scene: blood3d.render.pt.PtScene) -> u64`
+
+Number of bound PBR map slots across all materials in `scene`.
+
+### `pub fn finish_showcase_scene( mut scene: blood3d.render.pt.PtScene, imp_fox: view blood3d.loaders.gltf.ImportedScene, hdr_bytes: [u8], marble_bytes: [u8], fox_t: f32, fox_pos: [f32; 3], fox_scale: f32, fox_yaw: f32, filter_maps: bool, )`
+
+Completes a helmet `PtScene` with the deformed Fox at `fox_t`, marble stage,
+practical ember, softboxes, graded HDRI IBL and optional mip/aniso filtering.
+The caller builds the final BVH with `pt_build_bvh`.
+
+### `pub fn fnv64(bytes: [u8]) -> u64`
+
+FNV-1a 64-bit hash of an RGBA8 plane.
+
+### `pub fn helmet_setup( imp_helmet: view blood3d.loaders.gltf.ImportedScene, yaw: f32, ) -> (Vec<blood3d.render.pt.PtMeshBinding>, Vec<blood3d.material.MaterialExtV2>)`
+
+Computes node bindings and C2 material extensions for the helmet imported
+at `yaw`. Caller then builds its `PtScene` with
+`pt_scene_from_importer_with_textures` and passes it to `finish_showcase_scene`.
+
+### `pub fn load_showcase_assets(root: str) -> Result<(blood3d.loaders.gltf.ImportedScene, blood3d.loaders.gltf.ImportedScene, Vec<u8>), u8> needs { std.sys.Fs }`
+
+Reads the three showcase assets from `root` (falling back to the canonical
+`films/showcase/assets` path) and returns `(helmet, fox, hdr)`.
+
+### `pub fn ms_since(t0: u64) -> f64`
+
+Milliseconds elapsed since `t0` (wall clock, host only).
+
+### `pub fn parse_or(s: str, fb: u64) -> u64`
+
+Parses `s` as `u64`, falling back to `fb`.
+
+### `pub fn pt_showcase_pipeline(exposure: f32, tonemap: blood3d.render.Tonemap) -> blood3d.render.ColorPipeline`
+
+Color pipeline of the showcase: exposure, warm/cool white balance,
+tonemap and deterministic ordered dithering.
+
+### `pub fn render_showcase_frame( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks }`
+
+Renders one deterministic frame as PNG, returning
+`(png_bytes, rgba_hash, elapsed_ms, kspp_s)`.
+
+### `pub fn render_showcase_rgba( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }`
+
+Renders one deterministic showcase frame into display RGBA8, returning
+`(rgba8, render_ms, kspp_s)`.

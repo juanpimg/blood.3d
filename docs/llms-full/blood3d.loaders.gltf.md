@@ -15,9 +15,17 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 142 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 146 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
+
+### `pub fn check_colors(raw: RawDoc, accessor: u32, bin: [u8]) -> ReadPlan fails { GltfError }`
+
+Validates a `COLOR_0` (`VEC3`/`VEC4` of 5126, 5121 or 5123) accessor.
+
+### `pub fn check_floats(raw: RawDoc, accessor: u32, bin: [u8], comp: u32) -> ReadPlan fails { GltfError }`
+
+Validates every constraint of a float accessor read without allocating.
 
 ### `pub fn check_span_fit(accessor: u32, s: Span, width: u64, step: u64) -> () fails { GltfError }`
 
@@ -44,6 +52,14 @@ Packs flat column-major `MAT4` floats into `math.Mat4` values.
 Reads a `COLOR_0` accessor as four floats per vertex (`VEC3` or `VEC4` of
 `FLOAT`, normalized `UNSIGNED_BYTE` or normalized `UNSIGNED_SHORT`). A
 `VEC3` accessor receives an implicit alpha of `1.0`.
+
+### `pub fn read_colors_ok(raw: RawDoc, accessor: u32, bin: [u8], plan: ReadPlan) -> Vec<f32>`
+
+Reads validated `COLOR_0` data as four floats per vertex (VEC3 gets alpha 1.0).
+
+### `pub fn read_floats_ok(raw: RawDoc, accessor: u32, bin: [u8], comp: u32, plan: ReadPlan) -> Vec<f32>`
+
+Reads a validated float accessor; all bounds were checked by `check_floats`.
 
 ### `pub fn saturating_add(a: u64, b: u64) -> u64`
 

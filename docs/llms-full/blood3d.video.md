@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 215 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 223 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -61,9 +61,50 @@ Carga todos los assets declarados en `film` bajo `project_dir`.
 Devuelve `.None` si cualquier declaración escapa del proyecto, no está
 permitida o excede `MAX_ASSET_BYTES`.
 
+### `pub fn AssetTable.recipe_key(t: AssetTable, tag: str, seed: u64) -> str`
+
+Clave estable de 64 hex para la caché estática de `assets`, `tag` y `seed`.
+
+### `pub const CACHE_TRAILER_BYTES: u64`
+
+Longitud del tráiler de un blob de caché: BLAKE3 (32) + longitud (8) + magic (8).
+
 ### `pub const MAX_ASSET_BYTES: u64`
 
 Tamaño máximo de un único asset declarado, en bytes (64 MiB).
+
+### `pub struct RecipeAssetCache`
+
+Caché de blobs estáticos de una receta, bajo `<film_dir>/.blood3d/asset-cache/<key>`.
+
+**Miembros:**
+
+- `key`: Clave BLAKE3 de la receta (64 hex).
+- `dir`: Directorio de la receta, propiedad del directorio del proyecto.
+
+### `pub fn RecipeAssetCache.has(cache: RecipeAssetCache, entry: str) -> bool needs { std.sys.Fs }`
+
+True cuando `entry` existe y su contenido pasa la verificación BLAKE3.
+
+### `pub fn RecipeAssetCache.open( film_dir: str, tag: str, seed: u64, assets: AssetTable, ) -> RecipeAssetCache`
+
+Calcula la ruta de la caché sin tocar el sistema de ficheros.
+
+### `pub fn RecipeAssetCache.read(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>> needs { std.sys.Fs }`
+
+Lee un blob verificado (`payload || BLAKE3 || len || magic`), o `.None` si
+falta o está corrupto. Verifica el contenido completo con BLAKE3.
+
+### `pub fn RecipeAssetCache.read_fast(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>> needs { std.sys.Fs }`
+
+Lectura rápida para blobs grandes generados por el propio harness: valida
+magic y longitud declarada sin recomputar BLAKE3 sobre decenas de MiB, y
+recorta el tráiler en O(1) sin copiar el payload.
+
+### `pub fn RecipeAssetCache.write( cache: view RecipeAssetCache, entry: str, bytes: [u8], ) -> bool needs { std.sys.Fs }`
+
+Escribe `bytes` seguidos de su tráiler (`BLAKE3 || len || magic`).
+Devuelve false si no se pudo crear; un fichero concurrente parcial se rechaza.
 
 ### `pub fn asset_bytes(project_dir: str, film: FilmSpec, name: str) -> Option<Vec<u8>> needs { std.sys.Fs }`
 
@@ -896,6 +937,7 @@ RGBA8, el plano lineal HDR y los assets declarados sin `std.sys`.
 - `fb`: Framebuffer RGBA8 listo para pintar (idéntico a `FrameCtx` v1).
 - `hdr`: Plano lineal HDR RGBA16F-style (`width * height * 4` floats).
 - `assets`: Assets declarados y hasheados por el harness.
+- `film_dir`: Directorio del proyecto, para cachés deterministas declaradas por la escena.
 
 ### `pub fn VideoFrameCtxV2.asset(ctx: VideoFrameCtxV2, name: str) -> Option<[u8]>`
 

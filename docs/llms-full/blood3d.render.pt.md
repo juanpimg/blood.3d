@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 102 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 112 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -92,6 +92,9 @@ Owner of all geometry, materials, area lights and the flat BVH.
 - `area_lights`: Emissive triangles parallel to `PtTriangle.light_id`.
 - `has_motion`: True when any triangle carries a non-zero velocity.
 - `ibl`: Optional prefiltered GGX IBL payload; disabled by default.
+- `mip_bytes`: Owned concatenated mip chains of all bound PBR map slots.
+- `mip_slots`: Six `PtMipSlot` descriptors per material, in `(material_id * 6 + slot)` order.
+- `filter_maps`: True when `pt_trace_path` uses cone derivatives and mip/aniso filtering.
 
 ### `pub fn PtScene.new() -> PtScene`
 
@@ -151,9 +154,20 @@ Builds the flat binned-SAH BVH and registers emissive triangles as area
 lights. Every split step scans its range once with constant bin work, so
 build cost is `O(N log N)` with no quadratic sorting or O(N^2) worst case.
 
+### `pub fn pt_hit_normal(s: PtScene, hit: PtHit) -> [f32; 3]`
+
+Interpolated, unit-length shading normal at `hit`, oriented toward the ray.
+Shared by `pt_hit_surface` and the untextured denoiser-guide fast path.
+
 ### `pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint`
 
 Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
+
+### `pub fn pt_hit_surface_filtered(s: PtScene, hit: PtHit, time: f32, cone: f32) -> PtShadingPoint`
+
+Resolves a filtered `PtShadingPoint` using cone-space UV derivatives and
+mip/anisotropic map chains. Identical to `pt_hit_surface` when `filter_maps`
+is disabled or `cone <= 0`.
 
 ### `pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> Option<PtHit>`
 
@@ -182,6 +196,12 @@ Appends `(material, ext, tex)` and returns its `material_id`.
 ### `pub fn pt_scene_add_triangle(mut s: PtScene, move tri: PtTriangle) -> u32`
 
 Appends a triangle and returns its index.
+
+### `pub fn pt_scene_enable_mipmaps(mut s: PtScene, max_mips: u32, aniso: u32)`
+
+Generates deterministic box mip chains and anisotropic samplers for every
+bound map slot, enabling ray-cone derivative filtering in `pt_trace_path`.
+No-op on scenes without any bound maps (Cornell golden stays bit-identical).
 
 ### `pub fn pt_scene_from_importer( scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, bindings: [PtMeshBinding], ext: [blood3d.material.MaterialExtV2], ) -> PtScene`
 
@@ -525,6 +545,10 @@ surface `roughness` and Fresnel `f0`.
 
 ## `pkg/blood3d/render/pt/pt_textures.blood`
 
+### `pub const PT_MAP_MIPS: u32`
+
+Maximum number of mip levels generated for path-traced PBR maps.
+
 ### `pub struct PtMaterialMaps`
 
 Bound byte planes and sampler descriptors of one path-traced material.
@@ -542,11 +566,41 @@ Number of bound map slots in `mtmaps`.
 
 No map bound in any slot: neutral PBR factors.
 
+### `pub struct PtMipSlot`
+
+One slot's owned mip-chain location and resolved sampling descriptor.
+
+**Miembros:**
+
+- `offset`: Byte offset into `PtScene.mip_bytes`.
+- `len`: Length of the concatenated mip chain, in bytes (`0` = no mips).
+- `desc`: Descriptor with `mip_levels` set to the generated chain length.
+- `sampler`: Sampler with `mip_filter = true` and the configured `max_aniso`.
+- `srgb`: True when the base level is sRGB-encoded.
+
+### `pub fn PtMipSlot.none() -> PtMipSlot`
+
+Empty mip slot: sampling falls back to the level-0 plane in `PtMaterialMaps`.
+
 ### `pub fn pt_material_maps_of(mat: blood3d.material.Material, textures: view blood3d.resource.ResourceStore) -> PtMaterialMaps`
 
 Resolves the six map slots of `mat` against `textures` using linear repeat
 sampling. Base color and emissive are marked sRGB; normal, ORM, occlusion
 and alpha stay linear (matching `blood3d.render.cpu.pbr_maps_of`).
+
+### `pub fn pt_mip_chain(plane: [u8], desc: blood3d.resource.TextureDesc, max_mips: u32, srgb: bool) -> Vec<u8>`
+
+Builds a deterministic box-filtered mip chain from one RGBA8 level-0 plane.
+Returns an empty vector when the plane is too small or malformed.
+
+### `pub fn pt_mip_level_count(w: u32, h: u32, max_mips: u32) -> u32`
+
+Number of mip levels generated for a `w x h` texture capped by `max_mips`.
+
+### `pub fn pt_mip_slot_of(plane: [u8], desc: blood3d.resource.TextureDesc, sampler: blood3d.render.cpu.SamplerState, srgb: bool, max_mips: u32, aniso: u32) -> (Vec<u8>, PtMipSlot)`
+
+Builds one slot's mip chain and its resolved sampling descriptor.
+Returns `(chain, slot)` with `slot.len == 0` when no chain was generated.
 
 ### `pub fn pt_sample_material_maps(mtmaps: PtMaterialMaps, ext: blood3d.material.MaterialExtV2, uv: [f32; 2]) -> blood3d.render.cpu.PbrTexSample`
 
@@ -554,6 +608,12 @@ Samples all bound maps of `mtmaps` at `uv` with the `MaterialExtV2` UV
 transform, sRGB/linear decoding, normal scale and occlusion strength.
 Deterministic bilinear interpolation with texel-center sample points and
 wrap repeat/clamp/mirror from `SamplerState`.
+
+### `pub fn pt_sample_material_maps_deriv(mtmaps: PtMaterialMaps, ext: blood3d.material.MaterialExtV2, uv: [f32; 2], du: [f32; 2], dv: [f32; 2]) -> blood3d.render.cpu.PbrTexSample`
+
+Samples all bound maps using screen/cone-space UV derivatives `du`, `dv`
+with per-slot derivative LOD and deterministic anisotropic tap filtering.
+`du`/`dv` are the UV change across one pixel footprint along screen X/Y.
 
 ## `pkg/blood3d/render/pt/sampling.blood`
 

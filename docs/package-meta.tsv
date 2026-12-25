@@ -52,3 +52,4 @@ native_cli	app	nativo	host.native, testing, render.cpu
 asset_peak	app	nativo	loaders.gltf
 secret_tunnel	app	nativo + wasm	blood3d.video, render.cpu, scene
 pt_showcase	app	nativo	render.pt, video, render.cpu, loaders.gltf
+showcase_pt	app	nativo	render.pt, video, render.cpu, loaders.gltf

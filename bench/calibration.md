@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1407 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1419 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -964,7 +964,7 @@ escáner JSON RFC 8259 propio en `pkg/blood3d/loaders/gltf/json_scan.blood`
 sigue en 6 596 B (sin cambios), `B-WASM-GLTF-EXT` (921 600 B) y
 `B-WASM-P1` (1 228 800 B) permanecen congelados sin tocarse. Showcase frame
 405 (`34d20c5d…`) y los 18 goldens PNG bit-exactos, intactos. `blood test`
-pasa **1407/1407**.
+pasa **1419/1419**.
 
 ### Path tracer · IBL GGX, NEE emisores texturizados y póster hero
 
@@ -1008,3 +1008,127 @@ multiple-scattering completo).
   `Server.close()`/context manager/`finally` en `serve()`, `close()` idempotente
   con `SIGTERM`→`SIGKILL` al grupo y borrado de `profile_dir`; 6 tests nuevos
   con `FakeChromeProc`. Unittest MCP: **44/44 verdes**.
+
+## Acta · Ola 5: GPU showcase, `cpu_pt`, look/showcase CPU y wasm ligero (2026-12-25)
+
+Toolchain **Blood 0.0.23** pinneada (`062fe00`); 50 paquetes en `pkg/` +
+`examples/` más el 51.º manifesto de aplicación `films/showcase-pt` (55 filas
+en `docs/packages.md`, 17 apps en `examples/`), **1419/1419 tests** con
+`BLOOD_NO_VERDICT_CACHE=1`, 51 presupuestos `B-*` sin cambios de techo ni de
+estado. Ninguna cifra de esta acta se ha estimado: las no medidas quedan
+declaradas como pendientes.
+
+### (a) GPU 5A · causa raíz del casco, culling inverso y límite C9
+
+La causa dominante de la divergencia GPU/CPU no era el sombreador sino el
+**bobinado de `DamagedHelmet.glb`**: el rasterizador CPU descarta la cara
+exterior (`keep_face` con convención y-down) y muestra la rejilla interior,
+mientras WebGL2/WebGPU dibujaban ambas caras. `bench/browser/showcase-gpu.js`
+activa culling inverso **solo para el casco** (`gl.enable(gl.CULL_FACE)` +
+`gl.cullFace(gl.FRONT)` en WebGL2; pipeline dedicado `cullMode: 'front'` en
+WebGPU) y añade en el post del showcase viñeta radial `0,22` y grano
+determinista `0,00064` para igualar el post CPU; los shaders de producción
+congelados (`shaders.js`) no cambian.
+
+PSNR dB / SSIM por frame (0/180/405/540/870), **antes → después**:
+
+| Frame | WebGL2 PSNR | WebGL2 SSIM | WebGPU PSNR | WebGPU SSIM |
+|---|---:|---:|---:|---:|
+| 0 | 25,74 | 0,814 | 24,40 | 0,725 |
+| 180 | 19,97 | 0,608 | 16,80 | 0,416 |
+| 405 | 19,44 | 0,510 | 17,63 | 0,481 |
+| 540 | 21,31 | 0,486 | 19,57 | 0,466 |
+| 870 | 22,19 | 0,525 | 20,16 | 0,455 |
+
+**C9 no alcanzado**: máximo 25,74 dB / 0,814, sin render de 900 frames nuevo.
+**Hallazgo crítico de referencia**: los goldens PNG contra los que se compara
+son de la receta antigua `0b019bf` (ganancia HDRI `0,075`, luces
+`1,85/0,30/0,75/2,4`), no del `scene.blood` actual (ganancia `0,055`), y 5C
+cambia además el look; un shader CPU de paridad exacta frente a esos goldens
+daba solo 8–15 dB. Plan: regenerar la familia de goldens con la receta actual
+antes de volver a evaluar C9. La carta C9 sigue intacta en sus otras mediciones
+(55,833 dB / 0,999985 / ΔE 0,0957). Evidencia: `/home/jp/opencode-gpu-qa/v5_final_*`.
+
+### (b) PT 5B · `cpu_pt` en pipeline, cono filtrado y corto de demostración
+
+`pkg/blood3d/render/pt` añade `pt_scene_enable_mipmaps` (cadenas box de 6
+niveles + aniso 4× en `pt_textures.blood`), `pt_uv_footprint` y
+`pt_hit_surface_filtered` (`bvh_scene.blood`), y derivadas de cono por rebote
+en `integrator.blood`; `filter_maps=false` por defecto mantiene el golden
+Cornell (`d629e8d9…`) y el de `scene_render_v2` (`5a562a75…`) bit-exactos.
+A/B a 180×320: **PSNR 30,245 → 30,397 dB**, **SSIM 0,9640 → 0,9653**,
++13 % coste y +0,34 s de mips/frame.
+
+`blood3d.video` integra `cpu_pt` en `render_video`/`render_farm`/
+`preview_frame`/`verify_artifact` y `examples/pt-showcase/scene_setup.blood`
+comparte la construcción de escena con el nuevo `films/showcase-pt`
+(360×640, 60 frames, 30 fps, 2 spp, 8 workers): demo
+`/home/jp/opencode-pt/film_pt.mp4` en **38,2 s**,
+`verify_artifact full 60/60 bit-exacto`, `video_sha256=79d4a962…`.
+Tests: `render.pt` 42, `blood3d.video` 117.
+
+**Deuda documentada**: `pkg/blood3d/video/pipeline_v2.blood:1052-1072` codifica
+sRGB dos veces; `films/showcase-pt/scene.blood` lo compensa con
+`linear_u8(srgb_decode_u8(d))` para `post: neutral`. No se toca el pipeline
+compartido para no invalidar los goldens de `showcase`.
+
+### (c) Showcase CPU 5C · look AgX, encuadre del zorro y caché por receta
+
+`films/showcase/scene.blood`: look AgX exposición `1,28` + WB
+`[1,05, 1,0, 0,94]`, key/fill `2,30/0,16`, fondo y suelo más oscuros,
+bloom `0,18`, viñeta `0,36`; zorro más lento (frame 540 `x_max` 1078 → 962,
+margen 118 px) y dos decals PBR. `pkg/blood3d/video/assets.blood` añade
+`AssetTable.recipe_key` y `RecipeAssetCache`/`RecipeCacheIo`, con directorio
+`.blood3d/asset-cache/<recipe_key>/`: setup de assets **0,22–0,31 s →
+0,019–0,034 s**, frame 180 **3,13 → 2,95–2,99 s**; `pixel_blake3` idéntico
+antes del cambio de look. Nueva receta
+`d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6`.
+**El `video_sha256=bb2a7310…` anterior queda invalidado**: no se han
+renderizado los 900 frames con el nuevo look y no se inventa un hash nuevo.
+Previews en `/home/jp/opencode-showcase-v5/iter7b/`.
+
+### (d) Wasm 5D · `web-gltf` por debajo de three.js y migración 0.0.23
+
+Parser decimal `u128` y recortes en `pkg/blood3d/loaders/gltf/{accessor,decode,
+json_scan,raw_json}.blood`: **40 247 B brotli** bajo Blood 0.0.19 (raw
+141 707 B, CODE 137 697 B, DATA 2 881 B; −47,1 % frente a three.js
+r188 76 116 B). Bajo **Blood 0.0.23** la medición real con
+`tools/ci.sh wasm` / `tools/size-check.sh` es **40 554 B brotli**
+(`brotli -q 11`; en `49e2339` con 0.0.23 era 56 792 B). `B-WASM-GLTF`
+(98 304 B, `Congelado`) sigue válido con 57 750 B de margen; `wasm-smoke`
+5 718 B, showcase frame 405 `34d20c5d…` y los 18 goldens PNG intactos.
+
+### (e) Blood 0.0.23 · migración y `B-PT-SPP`
+
+`062fe00` sube la toolchain pinneada a 0.0.23: deps directas declaradas en
+los `package.blood`, campos sellados y draco. Ni el suelo de 700 kspp/s ni su
+estado `.Provisional` se modifican; `core-probe` compila **sin recortes**
+(`blood check` + build wasm).
+
+**Restauración de `B-PT-SPP` (medición en reposo, sin Chrome/SwiftShader):**
+
+| Camino (`64×64 × 1 spp`) | Antes | Después | Delta |
+|---|---:|---:|---:|
+| `blood bench -k pt_render_frame --samples 20` | **692,0 kspp/s** (5,919 ms) | **767,9–777,3 kspp/s** (5,270–5,334 ms) | **+11–12 %** |
+| `tools/check-budgets.sh` (suite completa) | **551,3 kspp/s** (con contención) / 694,5 kspp/s en reposo | **710,1–716,1 kspp/s** (5,719–5,763 ms, 3 corridas) | ≥ 700 con margen |
+
+Optimizaciones del hot path, todas sin cambiar una sola operación en coma
+flotante ni el orden de muestreo:
+1. Eliminada la **doble traversada BVH** por rebote en `pt_trace_path`
+   (`pt_intersect` se llamaba dos veces con resultados idénticos y `stack`
+   reiniciado).
+2. `cone_spread` (`sin/cos`) y `pt_hit_surface_filtered` quedan tras
+   `scene.filter_maps`; con `false` el camino es directo a `pt_hit_surface`.
+3. `pt_pixel_guides` resuelve sin texturas solo el normal interpolado y el
+   albedo mediante `pt_hit_normal` (compartido con `pt_hit_surface`), en vez
+   de construir el marco tangente/UV completo; la rama texturizada es idéntica.
+4. `pt_intersect` y `pt_occluded` usan pila local `[u32; 64]` con puntero
+   explícito en vez de `Vec<u32>` por llamada (misma capacidad y orden).
+5. `pt_hits_aabb` despliega los tres ejes en `pt_aabb_axis` sin array ni bucle
+   (mismas operaciones f64 y mismo slack conservador).
+
+El golden Cornell (`d629e8d9…`), el golden de `scene_render_v2` (`5a562a75…`),
+los 42 tests PT y la demo determinista siguen **bit-exactos**. Bajo contención
+de Chrome/SwiftShader en la misma máquina (`load ≈ 20–30`) la medición cae a
+~550–300 kspp/s y también `B-SW-640` se dispara: es ruido de runner, no
+regresión; `check-budgets.sh` debe ejecutarse en reposo.
