@@ -304,13 +304,26 @@ vec3 aces(vec3 x) {
     x = (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081);
     return clamp(ACESOutputMat * x, 0.0, 1.0);
 }
-vec3 agx(vec3 x) {
-    const mat3 m1 = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
-                        0.0784335999999992, 0.878468636469772, 0.0784336,
-                        0.0792237451477643, 0.0791661274605434, 0.879142973793104);
-    vec3 v = m1 * x;
-    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-    return clamp(v, 0.0, 1.0);
+vec3 agxContrast(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return clamp(15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4
+               - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232,
+               0.0, 1.0);
+}
+vec3 agx(vec3 c) {
+    c = max(c, vec3(0.0));
+    vec3 e = vec3(
+        0.842479062253094 * c.r + 0.0784335999999992 * c.g + 0.0792237451477643 * c.b,
+        0.0423282422610123 * c.r + 0.878468636469772 * c.g + 0.0791661274605434 * c.b,
+        0.0423756549057051 * c.r + 0.0784336 * c.g + 0.879142973793104 * c.b);
+    vec3 t = agxContrast((clamp(log2(max(e, vec3(1e-10))), -12.47393, 4.026069)
+                          + 12.47393) / 16.5);
+    vec3 o = vec3(
+         1.19687900512017 * t.r - 0.0980208811401368 * t.g - 0.0990297440797205 * t.b,
+        -0.0528968517574562 * t.r + 1.15190312990417 * t.g - 0.0989611768448433 * t.b,
+        -0.0529716355144438 * t.r - 0.0980434501171241 * t.g + 1.15107367264116 * t.b);
+    return pow(clamp(o, 0.0, 1.0), vec3(2.2));
 }
 vec3 srgb(vec3 c) {
     return mix(1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055, c * 12.92,
@@ -484,7 +497,7 @@ void main() {
     vec3 dxy = max(abs(dFdx(nn)), abs(dFdy(nn)));
     float geometryRoughness = max(max(dxy.x, dxy.y), dxy.z);
     vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0);
-    float metallic = clamp(pbr_params.x, 0.0, 1.0);
+    float metallic = clamp(orm.b * pbr_params.x, 0.0, 1.0);
     float roughnessFactor = clamp(orm.g * pbr_params.y, 0.0, 1.0);
     float rough = clamp(max(roughnessFactor, 0.045) + geometryRoughness, 0.045, 1.0);
     float ao = ((map_mask & 16) != 0) ? texture(ao_map, tuv).r : orm.r * pbr_params.z;
@@ -594,13 +607,26 @@ uniform vec2 post_dir;
 uniform float post_fxaa;
 out vec4 out_color;
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
-vec3 agx(vec3 x) {
-    const mat3 m1 = mat3(0.842479062253094, 0.0423282422610123, 0.0423756549057051,
-                        0.0784335999999992, 0.878468636469772, 0.0784336,
-                        0.0792237451477643, 0.0791661274605434, 0.879142973793104);
-    vec3 v = m1 * x;
-    v = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-    return clamp(v, 0.0, 1.0);
+vec3 agxContrast(vec3 x) {
+    vec3 x2 = x * x;
+    vec3 x4 = x2 * x2;
+    return clamp(15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4
+               - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232,
+               0.0, 1.0);
+}
+vec3 agx(vec3 c) {
+    c = max(c, vec3(0.0));
+    vec3 e = vec3(
+        0.842479062253094 * c.r + 0.0784335999999992 * c.g + 0.0792237451477643 * c.b,
+        0.0423282422610123 * c.r + 0.878468636469772 * c.g + 0.0791661274605434 * c.b,
+        0.0423756549057051 * c.r + 0.0784336 * c.g + 0.879142973793104 * c.b);
+    vec3 t = agxContrast((clamp(log2(max(e, vec3(1e-10))), -12.47393, 4.026069)
+                          + 12.47393) / 16.5);
+    vec3 o = vec3(
+         1.19687900512017 * t.r - 0.0980208811401368 * t.g - 0.0990297440797205 * t.b,
+        -0.0528968517574562 * t.r + 1.15190312990417 * t.g - 0.0989611768448433 * t.b,
+        -0.0529716355144438 * t.r - 0.0980434501171241 * t.g + 1.15107367264116 * t.b);
+    return pow(clamp(o, 0.0, 1.0), vec3(2.2));
 }
 vec3 srgb(vec3 c) {
     return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(0.41666)) - 0.055,

@@ -56,3 +56,19 @@ blood build examples/web-wgpu --emit cdylib --release --target wasm32-unknown-un
 ```
 
 La medición en adaptador real vive en `bench/browser/webgpu-wasm.html`.
+
+## Modelo físico y deuda de paridad
+
+`WGSL_PBR_FS` usa Smith GGX correlacionada, Fresnel con `f90`, compensación
+multiscatter, clearcoat/sheen/transmission/ior/anisotropy e IBL difuso
+SH9 + mip coseno prefiltrado. Los parámetros de capas físicas viajan en canales
+libres de los UBO congelados (`frame.params.zw`, `env.params.w`,
+`frame.camera.w`, `env.ambient.a`) empaquetados por `pack_physical_params`;
+los tripletes a cero significan dieléctrico neutro (`ior = 1.5`, sin capas),
+por lo que no cambia la ABI ni los tamaños de uniform. `WGSL_TONEMAP_FS` y el
+`TM` inline de `wgpu-host.js` replican el AgX de `render/post/tonemap.blood`.
+El espejo inline de `wgpu-pbr.html` se mantiene byte a byte con `WGSL_PBR_FS`.
+
+Deuda restante: la transmisión WGSL muestrea el cubemap IBL refractado en vez
+de un buffer de escena (no hay binding de transmisión en el layout congelado),
+y `pack_physical_params` cuantiza cada factor a 7 bits.

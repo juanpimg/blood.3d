@@ -217,6 +217,17 @@ test "pbr: physical layers and exact JS mirror" {
         assert fs.contains("vec3(0.41666)")
         assert fs.contains("pbr_emissive.rgb * pbr_emissive.w")
         assert fs.contains("vec3 orm = ((map_mask & 4) != 0) ? texture(orm_map, tuv).rgb : vec3(1.0);")
+        assert fs.contains("float metallic = clamp(orm.b * pbr_params.x, 0.0, 1.0);")
+        assert !fs.contains("float metallic = clamp(pbr_params.x, 0.0, 1.0);")
+        assert js.contains("float metallic = clamp(orm.b * pbr_params.x, 0.0, 1.0);")
         assert GLSL_POST_FS.contains("vec3(0.41666)")
+        // AgX must match render/post/tonemap.blood (inset, log2 EV clamp,
+        // contrast polynomial, outset and pow 2.2), not a single rational fit.
+        assert fs.contains("-12.47393")
+        assert fs.contains("15.5 * x4 * x2")
+        assert fs.contains("1.19687900512017")
+        assert GLSL_POST_FS.contains("-12.47393")
+        assert GLSL_POST_FS.contains("15.5 * x4 * x2")
+        assert GLSL_POST_FS.contains("1.19687900512017")
     }
 }

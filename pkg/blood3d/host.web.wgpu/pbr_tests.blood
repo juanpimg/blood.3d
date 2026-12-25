@@ -77,11 +77,27 @@ test "pbr-wgsl: VS/FS and post chain match the layout and feature contract" {
     assert WGSL_PBR_FS.contains("texture_cube<f32>")
     assert WGSL_PBR_FS.contains("brdf_lut")
     assert WGSL_PBR_FS.contains("sh[")
-    assert WGSL_PBR_FS.contains("ndf_ggx") && WGSL_PBR_FS.contains("smith_schlick")
+    assert WGSL_PBR_FS.contains("ndf_ggx") && WGSL_PBR_FS.contains("visibility_smith_ggx")
+    assert !WGSL_PBR_FS.contains("fn smith_schlick(")
     assert WGSL_PBR_FS.contains("fresnel_schlick")
+    assert WGSL_PBR_FS.contains("f90")
+    assert WGSL_PBR_FS.contains("compute_multiscattering")
+    assert WGSL_PBR_FS.contains("clearcoat")
+    assert WGSL_PBR_FS.contains("sheen")
+    assert WGSL_PBR_FS.contains("transmission")
+    assert WGSL_PBR_FS.contains("anisotropy")
+    assert WGSL_PBR_FS.contains("ior")
+    assert WGSL_PBR_FS.contains("sh9_irradiance(n)")
+    assert WGSL_PBR_FS.contains("textureSampleLevel(ibl_cubemap, env_sampler, n,")
+    assert !WGSL_PBR_FS.contains("diffuse_ibl(")
+    assert WGSL_PBR_FS.contains("vec2f(roughness, ndv)")
+    assert WGSL_PBR_FS.contains("textureSampleCompareLevel(shadow_csm")
+    assert WGSL_PBR_FS.contains("texture_cube<f32>")
+    assert WGSL_PBR_FS.contains("brdf_lut")
     assert WGSL_PBR_FS.contains("tex_base") && WGSL_PBR_FS.contains("tex_normal")
     assert WGSL_PBR_FS.contains("tex_orm") && WGSL_PBR_FS.contains("tex_emissive")
     assert WGSL_PBR_FS.contains("tex_ao") && WGSL_PBR_FS.contains("tex_alpha")
+    assert WGSL_PBR_FS.contains("clamp(orm.b * i.material.w, 0.0, 1.0)")
     assert WGSL_PBR_FS.contains("@location(0) vec4f")
     assert WGSL_SHADOW_VS.contains("@builtin(position)") && WGSL_SHADOW_VS.contains("cascade")
     assert WGSL_POST_VS.contains("@builtin(vertex_index)")
@@ -91,6 +107,9 @@ test "pbr-wgsl: VS/FS and post chain match the layout and feature contract" {
     assert WGSL_POST_FS.contains("taa")
     assert WGSL_TONEMAP_FS.contains("aces") && WGSL_TONEMAP_FS.contains("agx")
     assert WGSL_TONEMAP_FS.contains("srgb_encode")
+    assert WGSL_TONEMAP_FS.contains("-12.47393")
+    assert WGSL_TONEMAP_FS.contains("15.5 * x4 * x2")
+    assert WGSL_TONEMAP_FS.contains("1.19687900512017")
     assert WGSL_BLIT_FS.contains("textureSample")
     assert PIPELINE_PBR == "pbr" && PIPELINE_SHADOW == "shadow"
     assert PIPELINE_BLOOM_EXTRACT == "bloom_extract"
@@ -98,6 +117,45 @@ test "pbr-wgsl: VS/FS and post chain match the layout and feature contract" {
     assert PIPELINE_DOF_MOTION_TAA == "dof_motion_taa"
     assert PIPELINE_TONEMAP == "tonemap" && PIPELINE_BLIT == "blit"
     assert TONEMAP_LINEAR == 0u32 && TONEMAP_ACES == 1u32 && TONEMAP_AGX == 2u32
+}
+
+/// Physical layer parameters are packed deterministically into the spare
+/// channels of the frozen `frame.params` uniform so no ABI/binding changes.
+test "pbr-physical: packed clearcoat/sheen/transmission/anisotropy/ior roundtrip" {
+    let p = pack_physical_params(1.0f32, 0.03f32, 0.95f32, 0.45f32, 0.92f32, 0.75f32, 1.5f32)
+    assert p.len() == 3u64
+    let cc = unpack_physical_params(p[0u64], p[1u64], p[2u64])
+    assert cc.clearcoat > 0.99f32 && cc.clearcoat <= 1.0f32
+    assert cc.clearcoat_rough > 0.02f32 && cc.clearcoat_rough < 0.04f32
+    assert cc.sheen > 0.94f32 && cc.sheen <= 1.0f32
+    assert cc.sheen_rough > 0.44f32 && cc.sheen_rough < 0.46f32
+    assert cc.transmission > 0.91f32 && cc.transmission <= 1.0f32
+    assert cc.anisotropy > 0.74f32 && cc.anisotropy <= 1.0f32
+    assert cc.ior > 1.49f32 && cc.ior < 1.51f32
+    let zero = unpack_physical_params(0.0f32, 0.0f32, 0.0f32)
+    assert zero.clearcoat == 0.0f32 && zero.sheen == 0.0f32
+    assert zero.transmission == 0.0f32 && zero.anisotropy == 0.0f32
+    assert zero.ior == 1.5f32
+}
+
+/// The inline tonemap of `wgpu-host.js` and the mirrored WGSL_PBR_FS of
+/// `wgpu-pbr.html` must match the production shaders and CPU color pipeline.
+test "pbr-mirrors: wgpu-host.js AgX and wgpu-pbr.html WGSL stay in sync" {
+    provide { std.sys.Host } {
+        let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
+        let html = std.sys.Fs.read_text("bench/browser/wgpu-pbr.html") ?? return
+        let src = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/pbr.blood") ?? return
+        let q = "\"\"\""
+        let fsBlood = src.split("pub const WGSL_PBR_FS: str = ${q}")[1].split(q)[0].trim()
+        let fsHtml = html.split("<script type=\"x-shader/wgsl\" id=\"WGSL_PBR_FS\">")[1]
+            .split("</script>")[0].trim()
+        assert fsBlood == fsHtml
+        assert fsBlood == WGSL_PBR_FS
+        assert js.contains("-12.47393")
+        assert js.contains("15.5*b*a-40.14*b*x+31.96*b")
+        assert js.contains("1.19687900512017")
+        assert !js.contains("x/(x+vec3f(.2))")
+    }
 }
 
 /// The browser host must implement the production PBR pipeline with core

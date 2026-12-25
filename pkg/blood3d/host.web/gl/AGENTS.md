@@ -68,3 +68,9 @@ incluidas sus salvedades.
   `GpuResources`. Ese es el siguiente paso para que la gestión por frame viva en
   Blood y no en JavaScript.
 - Shaders GLSL constantes; M9 los genera desde el material.
+- `GLSL_PBR_FS` toma el metálico de `orm.b * pbr_params.x` (con `orm = vec3(1.0)`
+  sin mapa) y `agx` replica el polinomio de contraste/inset/outset de
+  `render/post/tonemap.blood`; `ACES` de `GLSL_PBR_FS` conserva la matriz r188
+  para la carta de materiales, mientras `GLSL_POST_FS` usa Narkowicz (CPU).
+  El literal `GLSL_PBR_FS` de `bench/browser/gl-host-bench.js` es espejo
+  byte a byte verificado por `pbr_tests.blood`.
