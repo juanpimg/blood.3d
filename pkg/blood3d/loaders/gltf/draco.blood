@@ -273,8 +273,12 @@ pub fn expand_draco_glb(bytes: [u8], meshes: [Option<DracoDecoded>])
             raw.extensionsUsed = .Some(filtered)
         }
     }
-    if raw.buffers is .Some(bs) && bs.len() > 0u64 {
-        bs[0u64].byteLength = new_bin.len()
+    if raw.buffers is .Some(bs) {
+        let bs_copy = bs.clone()
+        if bs_copy.len() > 0u64 {
+            bs_copy[0u64].byteLength = new_bin.len()
+            raw.buffers = .Some(bs_copy)
+        }
     }
     let json = std.json.encode<RawDoc>(raw)
     let json_bytes = std.bytes.of_str(json)

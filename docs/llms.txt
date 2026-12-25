@@ -4,7 +4,7 @@
 
 ## Qué es
 
-blood.3d es una biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.19**, con paridad funcional con three.js (o más). Corre como wasm en el navegador (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y draw calls que la CI hace cumplir (`bench/budgets.blood`, `size-budget.json`).
+blood.3d es una biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con paridad funcional con three.js (o más). Corre como wasm en el navegador (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y draw calls que la CI hace cumplir (`bench/budgets.blood`, `size-budget.json`).
 
 Este fichero es el índice: qué es el proyecto, qué paquetes hay, qué comandos existen y dónde leer. La API pública documento a documento está en un fichero por paquete, en `docs/llms-full/`. Todo lo que hay aquí se genera de los doc comments `///` del código con `tools/gen-docs.sh`; si algo no cuadra, manda el código.
 
@@ -21,7 +21,7 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `bindings.draco` | bindings | nativo | — | blood3d.loaders.gltf | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) | [AGENTS.md](../pkg/bindings.draco/AGENTS.md) |
 | `blood3d.animation` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) | [AGENTS.md](../pkg/blood3d/animation/AGENTS.md) |
 | `blood3d.assets` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) | [AGENTS.md](../pkg/blood3d/assets/AGENTS.md) |
-| `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
+| `blood3d.bench` | app | nativo | `blood3d.bench.main` | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math, blood3d.pick, blood3d.render.post | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) | [AGENTS.md](../bench/AGENTS.md) |
 | `blood3d.controls` | núcleo | nativo + wasm | — | math | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) | [AGENTS.md](../pkg/blood3d/controls/AGENTS.md) |
 | `blood3d.core` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) | [AGENTS.md](../pkg/blood3d/core/AGENTS.md) |
 | `blood3d.debug` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, math | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) | [AGENTS.md](../pkg/blood3d/debug/AGENTS.md) |
@@ -36,12 +36,12 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `blood3d.loaders.formats` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) | [AGENTS.md](../pkg/blood3d/loaders/formats/AGENTS.md) |
 | `blood3d.loaders.gltf` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.loaders.textures, image, math | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) | [AGENTS.md](../pkg/blood3d/loaders/gltf/AGENTS.md) |
 | `blood3d.loaders.io` | núcleo | nativo + wasm | — | blood3d.loaders.gltf, math | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) | [AGENTS.md](../pkg/blood3d/loaders/io/AGENTS.md) |
-| `blood3d.loaders.textures` | núcleo | nativo + wasm | — | blood3d.core | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) | [AGENTS.md](../pkg/blood3d/loaders/textures/AGENTS.md) |
+| `blood3d.loaders.textures` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) | [AGENTS.md](../pkg/blood3d/loaders/textures/AGENTS.md) |
 | `blood3d.material` | núcleo | nativo + wasm | — | blood3d.core, blood3d.resource, color | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) | [AGENTS.md](../pkg/blood3d/material/AGENTS.md) |
 | `blood3d.physics` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) | [AGENTS.md](../pkg/blood3d.physics/AGENTS.md) |
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
-| `blood3d.render.cpu` | núcleo | nativo + wasm | — | blood3d.render, blood3d.core | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
+| `blood3d.render.cpu` | núcleo | nativo + wasm | — | blood3d.render, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.render.post, math | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
 | `blood3d.render.gpu` | núcleo | nativo + wasm | — | blood3d.core, blood3d.render, gpu, math | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) | [AGENTS.md](../pkg/blood3d/render/gpu/AGENTS.md) |
 | `blood3d.render.post` | núcleo | nativo + wasm | — | blood3d.core, blood3d.render, blood3d.render.gpu | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) | [AGENTS.md](../pkg/blood3d/render/post/AGENTS.md) |
 | `blood3d.render.pt` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.resource, blood3d.pick, math | [llms-full/blood3d.render.pt.md](llms-full/blood3d.render.pt.md) | [AGENTS.md](../pkg/blood3d/render/pt/AGENTS.md) |
@@ -78,11 +78,11 @@ Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del paquete: fi
 
 ## Comandos
 
-Toolchain pinneada: Blood 0.0.19 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
+Toolchain pinneada: Blood 0.0.23 (`workspace.blood`). En la máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version        # blood 0.0.19
+blood --version        # blood 0.0.23
 
 blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
@@ -91,7 +91,7 @@ blood test pkg/blood3d/core -k arena     # un paquete o un filtro
 
 blood map --sig pkg/blood3d/core         # firmas de un paquete
 blood show --docs blood3d.core.Arena     # el doc comment de un símbolo
-blood guide std                          # la std real de 0.0.19
+blood guide std                          # la std real de 0.0.23
 ```
 
 Puertas de calidad (las mismas que la CI):
@@ -116,7 +116,7 @@ Las ocho subórdenes de `tools/ai-gates.sh` están cableadas.
 tools/ai-gates.sh no-gpu
 ```
 
-Ejecuta, en orden: los goldens PNG software, `tools/check-docs.sh` (registro B3D, doc comments, presupuestos de contexto, docs generadas), la suite completa y `tools/no-mutable-globals.sh`. El carril wasm es de compilación (`blood check` + build + size gate): `blood test` de 0.0.19 no acepta `--target` y no hay runtime wasm instalado (decisión abierta Q-12).
+Ejecuta, en orden: los goldens PNG software, `tools/check-docs.sh` (registro B3D, doc comments, presupuestos de contexto, docs generadas), la suite completa y `tools/no-mutable-globals.sh`. El carril wasm es de compilación (`blood check` + build + size gate): `blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm instalado (decisión abierta Q-12).
 
 ## Errores
 

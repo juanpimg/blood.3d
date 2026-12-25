@@ -37,10 +37,10 @@ One emissive triangle registered as an NEE/MIS area light.
 
 **Miembros:**
 
-- `area`: Surface area in world units squared.
-- `emission`: Linear HDR emitted radiance.
-- `normal`: Geometric normal at time 0.
 - `tri`: Triangle index in `PtScene.triangles`.
+- `emission`: Linear HDR emitted radiance.
+- `area`: Surface area in world units squared.
+- `normal`: Geometric normal at time 0.
 
 ### `pub struct PtBvhNode`
 
@@ -50,9 +50,9 @@ leaves address `[first, first + count)` in `PtScene.tri_order`.
 **Miembros:**
 
 - `bounds`: Conservative bounds covering the full shutter interval.
-- `count`: Triangle count (`0` for internal nodes).
 - `first`: Left child index or first triangle index in `tri_order`.
 - `second`: Right child index (`0` for leaves).
+- `count`: Triangle count (`0` for internal nodes).
 
 ### `pub struct PtHit`
 
@@ -60,11 +60,11 @@ One BVH hit with barycentric coordinates and orientation.
 
 **Miembros:**
 
-- `front_facing`: True when the ray hit the front face of the triangle.
 - `t`: Ray parameter of the closest hit.
 - `tri`: Triangle index in `PtScene.triangles`.
 - `u`: Barycentric weight of `p1`.
 - `v`: Barycentric weight of `p2`.
+- `front_facing`: True when the ray hit the front face of the triangle.
 
 ### `pub struct PtMeshBinding`
 
@@ -73,9 +73,9 @@ scene importer / `RenderList` assembly (contract C5).
 
 **Miembros:**
 
+- `node`: Scene node carrying the world transform.
 - `geometry`: Geometry to trace.
 - `material`: Material assigned to the geometry.
-- `node`: Scene node carrying the world transform.
 
 ### `pub struct PtScene`
 
@@ -83,15 +83,15 @@ Owner of all geometry, materials, area lights and the flat BVH.
 
 **Miembros:**
 
-- `area_lights`: Emissive triangles parallel to `PtTriangle.light_id`.
+- `triangles`: Flat triangle array.
+- `nodes`: Flat BVH nodes, root at index `0` when non-empty.
+- `tri_order`: Permutation of triangle indices referenced by BVH leaves.
+- `materials`: Material parallel to `PtTriangle.material_id`.
 - `ext`: Versioned PBR extensions parallel to `PtScene.materials`.
+- `tex`: Bound PBR texture planes parallel to `PtScene.materials`.
+- `area_lights`: Emissive triangles parallel to `PtTriangle.light_id`.
 - `has_motion`: True when any triangle carries a non-zero velocity.
 - `ibl`: Optional prefiltered GGX IBL payload; disabled by default.
-- `materials`: Material parallel to `PtTriangle.material_id`.
-- `nodes`: Flat BVH nodes, root at index `0` when non-empty.
-- `tex`: Bound PBR texture planes parallel to `PtScene.materials`.
-- `tri_order`: Permutation of triangle indices referenced by BVH leaves.
-- `triangles`: Flat triangle array.
 
 ### `pub fn PtScene.new() -> PtScene`
 
@@ -103,17 +103,17 @@ Interpolated surface frame and material of one hit.
 
 **Miembros:**
 
-- `bitangent`: Orthonormalized shading bitangent.
-- `emission`: Linear HDR emitted radiance at this point.
-- `front_facing`: True when the ray hit the front face.
-- `geometric_normal`: Outward geometric triangle normal.
-- `light_id`: Area-light index, or `std.u32.MAX`.
-- `material_id`: Material index.
-- `normal`: Shading normal oriented toward the incoming ray.
 - `point`: Hit position in world space.
+- `normal`: Shading normal oriented toward the incoming ray.
 - `tangent`: Orthonormalized shading tangent.
-- `tex`: Sampled PBR texture factors (neutral when no maps are bound).
+- `bitangent`: Orthonormalized shading bitangent.
+- `geometric_normal`: Outward geometric triangle normal.
 - `uv`: Interpolated first UV set.
+- `material_id`: Material index.
+- `light_id`: Area-light index, or `std.u32.MAX`.
+- `emission`: Linear HDR emitted radiance at this point.
+- `tex`: Sampled PBR texture factors (neutral when no maps are bound).
+- `front_facing`: True when the ray hit the front face.
 
 ### `pub struct PtTriangle`
 
@@ -122,24 +122,24 @@ optional linear motion vector per vertex.
 
 **Miembros:**
 
-- `double_sided`: When true, both winding sides are intersected.
-- `light_id`: Index into `PtScene.area_lights`, or `std.u32.MAX` when non-emissive.
-- `material_id`: Index into `PtScene.materials`.
-- `n0`: Shading normal at `p0`.
-- `n1`: Shading normal at `p1`.
-- `n2`: Shading normal at `p2`.
 - `p0`: Vertex positions at frame time `0`.
 - `p1`: Vertex positions at frame time `0`.
 - `p2`: Vertex positions at frame time `0`.
-- `t0`: Tangent at `p0`.
-- `t1`: Tangent at `p1`.
-- `t2`: Tangent at `p2`.
-- `uv0`: First UV set at `p0`.
-- `uv1`: First UV set at `p1`.
-- `uv2`: First UV set at `p2`.
 - `v0`: Per-frame linear displacement of `p0`.
 - `v1`: Per-frame linear displacement of `p1`.
 - `v2`: Per-frame linear displacement of `p2`.
+- `n0`: Shading normal at `p0`.
+- `n1`: Shading normal at `p1`.
+- `n2`: Shading normal at `p2`.
+- `uv0`: First UV set at `p0`.
+- `uv1`: First UV set at `p1`.
+- `uv2`: First UV set at `p2`.
+- `t0`: Tangent at `p0`.
+- `t1`: Tangent at `p1`.
+- `t2`: Tangent at `p2`.
+- `material_id`: Index into `PtScene.materials`.
+- `light_id`: Index into `PtScene.area_lights`, or `std.u32.MAX` when non-emissive.
+- `double_sided`: When true, both winding sides are intersected.
 
 ### `pub fn PtTriangle.static_tri(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], material_id: u32) -> PtTriangle`
 
@@ -221,11 +221,11 @@ Parameters of the deterministic a-trous denoiser.
 
 **Miembros:**
 
+- `sigma_normal`: Normal-difference scale (larger = more edge preservation).
+- `sigma_depth`: Relative depth-difference scale in meters per step.
+- `sigma_albedo`: Albedo-difference scale in linear RGB.
 - `firefly_k`: Firefly clamp multiplier over the 3x3 neighborhood mean luminance.
 - `iterations`: Number of a-trous iterations (1..=4, canonical steps 1, 2, 4, 8).
-- `sigma_albedo`: Albedo-difference scale in linear RGB.
-- `sigma_depth`: Relative depth-difference scale in meters per step.
-- `sigma_normal`: Normal-difference scale (larger = more edge preservation).
 
 ### `pub fn PtDenoiseParams.default() -> PtDenoiseParams`
 
@@ -250,11 +250,11 @@ Progressive render parameters (spp per call, worker plan, seed).
 
 **Miembros:**
 
+- `spp`: Samples per pixel added by this render call.
+- `workers`: Worker count used to build the canonical tile plan.
 - `denoise`: Whether to denoise the accumulated frame after rendering.
 - `max_bounces`: Maximum indirect bounces (0 = emissive + direct only).
 - `seed`: Frame seed for deterministic sample sequences.
-- `spp`: Samples per pixel added by this render call.
-- `workers`: Worker count used to build the canonical tile plan.
 
 ### `pub struct PtRenderScratch`
 
@@ -262,8 +262,8 @@ Combined caller-owned scratch for tracing, tiling and denoising one frame.
 
 **Miembros:**
 
-- `denoise`: Frame-level denoise scratch.
 - `trace`: Per-thread tracing scratch.
+- `denoise`: Frame-level denoise scratch.
 
 ### `pub fn PtRenderScratch.new(width: u32, height: u32) -> PtRenderScratch`
 
@@ -343,18 +343,18 @@ Deterministic thin-lens camera with optional motion.
 
 **Miembros:**
 
-- `aperture`: Lens radius in world units (`0` = pinhole).
-- `aspect`: Aspect ratio `width / height`.
-- `focus_distance`: Focus-plane distance along `forward` in meters.
-- `forward`: Unit forward direction (negative camera Z).
-- `fov_y`: Vertical field of view in radians.
+- `width`: Render width in pixels.
 - `height`: Render height in pixels.
 - `origin`: Lens-center position in world space at time 0.
-- `right`: Unit screen-right direction.
-- `shutter`: Shutter open fraction of one frame in `[0, 1]`.
-- `up`: Unit screen-up direction.
 - `velocity`: Per-frame linear camera translation for motion blur.
-- `width`: Render width in pixels.
+- `forward`: Unit forward direction (negative camera Z).
+- `right`: Unit screen-right direction.
+- `up`: Unit screen-up direction.
+- `fov_y`: Vertical field of view in radians.
+- `aspect`: Aspect ratio `width / height`.
+- `aperture`: Lens radius in world units (`0` = pinhole).
+- `focus_distance`: Focus-plane distance along `forward` in meters.
+- `shutter`: Shutter open fraction of one frame in `[0, 1]`.
 
 ### `pub fn PtCamera.from_scene(cam: view blood3d.scene.Camera, width: u32, height: u32, aperture: f32, focus_distance: f32, shutter: f32) -> PtCamera`
 
@@ -375,13 +375,13 @@ per-pixel guides for the à-trous denoiser.
 
 **Miembros:**
 
-- `albedo`: Albedo guide (RGB per pixel).
-- `depth`: Depth guide (distance from camera per pixel).
+- `width`: Width in pixels.
 - `height`: Height in pixels.
-- `normal`: Shading-normal guide (XYZ per pixel).
 - `samples`: Completed samples per pixel.
 - `sum`: Sum of RGBA samples (divide by `samples` for the running mean).
-- `width`: Width in pixels.
+- `albedo`: Albedo guide (RGB per pixel).
+- `normal`: Shading-normal guide (XYZ per pixel).
+- `depth`: Depth guide (distance from camera per pixel).
 
 ### `pub fn PtProgress.new(width: u32, height: u32) -> PtProgress`
 
@@ -393,10 +393,10 @@ Caller-owned scratch buffers for one path-tracing thread.
 
 **Miembros:**
 
-- `area_weights`: Per-frame area-light weights, reused by `pt_trace_path`.
-- `prepared`: True when `table` has been prepared for the current frame.
 - `stack`: Explicit BVH traversal stack (capacity 64, no steady-state growth).
 - `table`: Walker alias table for NEE source selection.
+- `area_weights`: Per-frame area-light weights, reused by `pt_trace_path`.
+- `prepared`: True when `table` has been prepared for the current frame.
 
 ### `pub fn PtScratch.new() -> PtScratch`
 
@@ -453,13 +453,13 @@ One object-space mesh primitive with deformed vertices and its world transform.
 
 **Miembros:**
 
-- `double_sided`: When true, both winding sides are intersected.
+- `positions`: Packed world-ready object-space positions (`xyz` per vertex, already deformed).
+- `normals`: Packed object-space normals (`xyz` per vertex; may be empty).
+- `uv0`: Packed first UV set (`uv` per vertex; may be empty).
 - `indices`: Triangle indices into `positions`, `normals` and `uv0`.
 - `material_id`: Index into the `materials`, `ext` and `tex` arrays passed to `pt_scene_from_deformed`.
-- `normals`: Packed object-space normals (`xyz` per vertex; may be empty).
-- `positions`: Packed world-ready object-space positions (`xyz` per vertex, already deformed).
-- `uv0`: Packed first UV set (`uv` per vertex; may be empty).
 - `world`: Rigid/affine world transform applied to the deformed vertices.
+- `double_sided`: When true, both winding sides are intersected.
 
 ### `pub fn pt_deformed_mesh_from_views(positions: [f32], normals: [f32], uv0: [f32], indices: [u32], material_id: u32, world: math.Mat4, double_sided: bool) -> PtDeformedMesh`
 
@@ -484,17 +484,17 @@ Caller-owned prefiltered environment for indirect specular and diffuse IBL.
 
 **Miembros:**
 
-- `background_scale`: Linear multiplier applied to background (primary-ray miss) radiance.
-- `brdf`: Split-sum BRDF LUT: `brdf_size * brdf_size * 2` packed `[scale, offset]`.
-- `brdf_size`: Edge size of the split-sum BRDF LUT.
 - `enabled`: True when the IBL payload is built and active.
-- `eq_height`: Height of the equirectangular source.
-- `eq_width`: Width of the equirectangular source.
-- `equirect`: Linear HDR equirectangular source (`eq_width * eq_height * 4`).
+- `size`: Cubemap face resolution of every prefilter level.
 - `levels`: Number of GGX roughness levels.
 - `mips`: Flat RGBA f32 cubemap data: `levels * 6 * size * size * 4`.
+- `brdf`: Split-sum BRDF LUT: `brdf_size * brdf_size * 2` packed `[scale, offset]`.
+- `brdf_size`: Edge size of the split-sum BRDF LUT.
 - `sh`: Nine SH9 irradiance bands (3 RGB triples each).
-- `size`: Cubemap face resolution of every prefilter level.
+- `equirect`: Linear HDR equirectangular source (`eq_width * eq_height * 4`).
+- `eq_width`: Width of the equirectangular source.
+- `eq_height`: Height of the equirectangular source.
+- `background_scale`: Linear multiplier applied to background (primary-ray miss) radiance.
 
 ### `pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32, size: u32, levels: u32, samples: u32, intensity: f32) -> PtIbl`
 
@@ -531,8 +531,8 @@ Bound byte planes and sampler descriptors of one path-traced material.
 
 **Miembros:**
 
-- `bytes`: RGBA8 (or native) byte planes parallel to `maps`.
 - `maps`: Descriptors, wrap/filter state and sRGB flags of the six map slots.
+- `bytes`: RGBA8 (or native) byte planes parallel to `maps`.
 
 ### `pub fn PtMaterialMaps.count(mtmaps: PtMaterialMaps) -> u8`
 
@@ -564,11 +564,11 @@ radiance (cubemap-equivalent) + constant ambient.
 
 **Miembros:**
 
-- `ambient`: Constant linear ambient radiance.
-- `has_env`: When false, environment sampling returns zero.
-- `intensity`: Linear HDR multiplier for environment radiance.
 - `preset`: Procedural cubemap preset used for ray/importance sampling.
 - `sh`: Nine SH9 irradiance bands (3 RGB triples), as in `LightingV2.sh`.
+- `ambient`: Constant linear ambient radiance.
+- `intensity`: Linear HDR multiplier for environment radiance.
+- `has_env`: When false, environment sampling returns zero.
 
 ### `pub fn PtEnv.from_lighting(l: blood3d.render.LightingV2) -> PtEnv`
 
@@ -589,17 +589,17 @@ emissive triangles of one frame.
 
 **Miembros:**
 
-- `alias`: Walker alias index per slot.
-- `area_count`: Number of trailing emissive-triangle area sources.
-- `capacity`: Reserved capacity of all build vectors.
 - `count`: Number of active sources (`0` when total weight is zero).
 - `direct_count`: Number of leading `LightingV2` directional/point/spot sources.
-- `large`: Reusable large-bucket build scratch.
-- `pdf`: Exact selection probability of each source.
+- `area_count`: Number of trailing emissive-triangle area sources.
+- `alias`: Walker alias index per slot.
 - `prob`: Acceptance probability per slot (`u < prob` chooses the slot itself).
-- `small`: Reusable small-bucket build scratch.
-- `total_weight`: Sum of all original weights.
 - `weight`: Working weights consumed while building the alias table.
+- `pdf`: Exact selection probability of each source.
+- `small`: Reusable small-bucket build scratch.
+- `large`: Reusable large-bucket build scratch.
+- `capacity`: Reserved capacity of all build vectors.
+- `total_weight`: Sum of all original weights.
 
 ### `pub fn PtLightTable.new() -> PtLightTable`
 
@@ -611,8 +611,8 @@ PCG-XSH-RR state seeded by pixel index, sample index and frame seed.
 
 **Miembros:**
 
-- `seq`: Monotonic draw counter for provenance.
 - `state`: 64-bit PCG state.
+- `seq`: Monotonic draw counter for provenance.
 
 ### `pub fn RngState.new(pixel_index: u64, sample_index: u64, seed: u64) -> RngState`
 

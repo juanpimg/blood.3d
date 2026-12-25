@@ -25,8 +25,8 @@ Nombre y BLAKE3 hexadecimal de un asset declarado (para el manifiesto v2).
 
 **Miembros:**
 
-- `hash`: BLAKE3 en minúsculas del contenido del asset.
 - `name`: Nombre relativo declarado en `film.json`.
+- `hash`: BLAKE3 en minúsculas del contenido del asset.
 
 ### `pub struct AssetTable`
 
@@ -34,9 +34,9 @@ Assets declarados precargados por el harness para el callback de escena.
 
 **Miembros:**
 
+- `names`: Nombres en orden de declaración.
 - `data`: Contenido de cada asset, en el mismo orden que `names`.
 - `hashes`: BLAKE3 hexadecimal de cada asset, en el mismo orden que `names`.
-- `names`: Nombres en orden de declaración.
 
 ### `pub fn AssetTable.empty() -> AssetTable`
 
@@ -191,13 +191,13 @@ One timed audio clip in a `Timeline`'s audio track.
 
 **Miembros:**
 
-- `beat_aligned`: When true, `start_s` snaps to the nearest beat subdivision of `Timeline.bpm`.
-- `duration_s`: Clip duration in seconds.
-- `envelope`: ADSR amplitude envelope.
-- `gain`: Linear gain.
-- `kind`: Tone or noise source.
-- `pan`: Stereo pan in `[-1, 1]` (`-1` left, `0` center, `1` right).
 - `start_s`: Nominal start time in seconds (quantized when `beat_aligned`).
+- `duration_s`: Clip duration in seconds.
+- `kind`: Tone or noise source.
+- `gain`: Linear gain.
+- `pan`: Stereo pan in `[-1, 1]` (`-1` left, `0` center, `1` right).
+- `envelope`: ADSR amplitude envelope.
+- `beat_aligned`: When true, `start_s` snaps to the nearest beat subdivision of `Timeline.bpm`.
 - `subdivisions`: Beat subdivisions used when `beat_aligned` (e.g. 4 = sixteenth notes).
 
 ### `pub enum AudioEventKind`
@@ -206,8 +206,8 @@ Sound source of one `AudioEvent`.
 
 **Miembros:**
 
-- `Noise`: Seeded LCG noise generator.
 - `Tone`: Seeded tone generator.
+- `Noise`: Seeded LCG noise generator.
 
 ### `pub struct Envelope`
 
@@ -217,8 +217,8 @@ Attack-decay-sustain-release amplitude envelope.
 
 - `attack_s`: Attack time in seconds.
 - `decay_s`: Decay time in seconds.
-- `release_s`: Release time in seconds.
 - `sustain`: Sustain level in `[0, 1]`.
+- `release_s`: Release time in seconds.
 
 ### `pub fn Envelope.flat() -> Envelope`
 
@@ -259,13 +259,13 @@ Waveform family of `synth_tone_into`.
 
 **Miembros:**
 
-- `Fm`: Frequency modulation: `sin(2*pi*carrier*t + index*sin(2*pi*mod*t))`.
-- `Fm.carrier_hz`: Carrier frequency in Hz.
-- `Fm.index`: Modulation index.
-- `Fm.mod_hz`: Modulator frequency in Hz.
-- `Sawtooth`: Rising sawtooth in `[-1, 1)`.
 - `Sine`: Pure sine.
 - `Triangle`: Symmetric triangle in `[-1, 1]`.
+- `Sawtooth`: Rising sawtooth in `[-1, 1)`.
+- `Fm`: Frequency modulation: `sin(2*pi*carrier*t + index*sin(2*pi*mod*t))`.
+- `Fm.carrier_hz`: Carrier frequency in Hz.
+- `Fm.mod_hz`: Modulator frequency in Hz.
+- `Fm.index`: Modulation index.
 
 ### `pub const WAV_HEADER_BYTES: u64`
 
@@ -342,9 +342,9 @@ Blending equation of one composited layer.
 
 **Miembros:**
 
+- `Normal`: Porter-Duff `source-over`.
 - `Additive`: Additive RGB with `source-over` alpha.
 - `Multiply`: Modulative RGB (`dst * (1 - src.a + src.rgb)`) with `source-over` alpha.
-- `Normal`: Porter-Duff `source-over`.
 
 ### `pub enum GradientAxis`
 
@@ -352,9 +352,9 @@ Interpolation axis of a linear gradient.
 
 **Miembros:**
 
-- `Diagonal`: Equal weights of horizontal and vertical.
 - `Horizontal`: Along local X, from left to right.
 - `Vertical`: Along local Y, from top to bottom.
+- `Diagonal`: Equal weights of horizontal and vertical.
 
 ### `pub struct Layer`
 
@@ -366,17 +366,17 @@ Local coordinates are centered at `(0, 0)` and span `[-width/2, width/2] x
 
 **Miembros:**
 
-- `blend`: Blending equation.
-- `height`: Local box height in pixels (ignored for `Line`).
 - `kind`: Geometry and paint source.
-- `mask`: Destination-space mask.
-- `opacity`: Global opacity multiplier in `[0, 1]`.
-- `premultiplied`: When true, `color.rgb` is already premultiplied by `color.a`.
-- `rotation`: Rotation in radians about the layer center.
-- `scale`: Uniform scale about the layer center.
-- `width`: Local box width in pixels (ignored for `Line`, whose bounds come from its endpoints).
 - `x`: Destination center X in pixels.
 - `y`: Destination center Y in pixels.
+- `width`: Local box width in pixels (ignored for `Line`, whose bounds come from its endpoints).
+- `height`: Local box height in pixels (ignored for `Line`).
+- `scale`: Uniform scale about the layer center.
+- `rotation`: Rotation in radians about the layer center.
+- `opacity`: Global opacity multiplier in `[0, 1]`.
+- `blend`: Blending equation.
+- `premultiplied`: When true, `color.rgb` is already premultiplied by `color.a`.
+- `mask`: Destination-space mask.
 
 ### `pub enum LayerKind`
 
@@ -387,20 +387,20 @@ texels are read with deterministic nearest-neighbor mapping.
 
 **Miembros:**
 
-- `Circle`: Filled circle with an optional inset border.
+- `Solid`: Uniform color over the layer box.
 - `Gradient`: Linear color ramp over the layer box.
 - `Image`: RGBA8 image stretched to the layer box.
-- `Line`: Segment in local coordinates relative to the layer center.
 - `Rect`: Rounded-free axis-aligned box with an optional inset border.
-- `Solid`: Uniform color over the layer box.
+- `Circle`: Filled circle with an optional inset border.
+- `Line`: Segment in local coordinates relative to the layer center.
 - `Sprite`: Sub-rectangle (sprite) of an RGBA8 atlas stretched to the layer box.
 - `Sprite.atlas`: Borrowed RGBA8 atlas bytes.
-- `Sprite.atlas_height`: Atlas height in texels.
 - `Sprite.atlas_width`: Atlas width in texels.
-- `Sprite.src_h`: Source height in texels.
-- `Sprite.src_w`: Source width in texels.
+- `Sprite.atlas_height`: Atlas height in texels.
 - `Sprite.src_x`: Source X origin in texels.
 - `Sprite.src_y`: Source Y origin in texels.
+- `Sprite.src_w`: Source width in texels.
+- `Sprite.src_h`: Source height in texels.
 
 ### `pub struct Letterbox`
 
@@ -408,10 +408,10 @@ Integer letterbox bars around a centered content rectangle.
 
 **Miembros:**
 
-- `bottom`: Bottom bar height in pixels.
 - `left`: Left bar width in pixels.
-- `right`: Right bar width in pixels.
 - `top`: Top bar height in pixels.
+- `right`: Right bar width in pixels.
+- `bottom`: Bottom bar height in pixels.
 
 ### `pub enum Mask`
 
@@ -419,9 +419,9 @@ Destination-space mask applied before blending.
 
 **Miembros:**
 
-- `Circle`: Circular window with 1 px anti-aliased edge.
 - `None`: No mask; full coverage.
 - `Rect`: Axis-aligned rectangular window with 1 px anti-aliased edge.
+- `Circle`: Circular window with 1 px anti-aliased edge.
 
 ### `pub struct OverlayScratch`
 
@@ -501,12 +501,12 @@ camera rigs and rendering.
 
 **Miembros:**
 
-- `frame_index`: Zero-based frame index.
+- `width`: Frame width in pixels.
 - `height`: Frame height in pixels.
+- `time_s`: Canonical time of this frame in seconds (`frame_index / fps`).
+- `frame_index`: Zero-based frame index.
 - `seed`: Deterministic seed of this frame.
 - `settings`: Versioned render and post settings.
-- `time_s`: Canonical time of this frame in seconds (`frame_index / fps`).
-- `width`: Frame width in pixels.
 
 ### `pub fn FrameCtxV2.frame_time_s(ctx: FrameCtxV2) -> f64`
 
@@ -518,9 +518,9 @@ Named post-processing preset of `film.json` (contract C7).
 
 **Miembros:**
 
+- `Neutral`: No stylistic grading; neutral color pipeline.
 - `Cinematic`: Bloom, DOF, motion blur and gentle lens grading.
 - `Neon`: Saturated neon grading with bloom and vignette.
-- `Neutral`: No stylistic grading; neutral color pipeline.
 - `Night`: Low-key night grading with soft bloom and grain.
 
 ### `pub struct VideoSettingsV2`
@@ -532,13 +532,13 @@ films stay valid.
 
 **Miembros:**
 
-- `audio_asset`: Audio asset id; 0 means none.
-- `backend`: Backend of `blood3d.render.BackendId`.
-- `env`: Environment map id; 0 means none.
-- `post`: Named post-processing preset.
 - `quality`: Quality ladder of `blood3d.render.QualityPreset`.
+- `backend`: Backend of `blood3d.render.BackendId`.
 - `samples_spp`: Samples per pixel of the frame; in `1..=1024`.
 - `ssaa`: Supersampling factor per axis on CPU backends; in `1..=4`.
+- `post`: Named post-processing preset.
+- `env`: Environment map id; 0 means none.
+- `audio_asset`: Audio asset id; 0 means none.
 
 ### `pub fn VideoSettingsV2.default() -> VideoSettingsV2`
 
@@ -564,11 +564,11 @@ Encoded by `@derive(std.Json)` in declaration order.
 **Miembros:**
 
 - `frame_index`: Zero-based frame index.
+- `time_s`: Canonical time of the frame, `frame_index / fps`.
+- `width`: Frame width in pixels.
 - `height`: Frame height in pixels.
 - `pixel_blake3`: Lowercase hex BLAKE3 of the RGBA8 color plane.
 - `seed`: Effective seed used to render the frame.
-- `time_s`: Canonical time of the frame, `frame_index / fps`.
-- `width`: Frame width in pixels.
 
 ### `pub fn hex_blake3(bytes: [u8]) -> str`
 
@@ -605,12 +605,12 @@ Semantic error of a `FilmSpec` or of a requested frame.
 **Miembros:**
 
 - `EmptyDimension`: Width or height is zero.
-- `FrameOutOfRange`: The requested frame index is at or beyond `total_frames()`.
-- `InvalidDuration`: `duration_s` is not finite, not positive or exceeds `MAX_DURATION_S`.
+- `OversizedDimension`: Width or height exceeds the limit.
 - `InvalidFps`: `fps` is zero or exceeds `MAX_FPS`.
+- `InvalidDuration`: `duration_s` is not finite, not positive or exceeds `MAX_DURATION_S`.
 - `InvalidShot`: A shot, `poster_time_s` or a timeline bound is invalid or non-finite.
 - `NonFinite`: A duration or timeline field is NaN or infinite.
-- `OversizedDimension`: Width or height exceeds the limit.
+- `FrameOutOfRange`: The requested frame index is at or beyond `total_frames()`.
 
 ### `pub struct FilmSpec`
 
@@ -621,15 +621,15 @@ Only format and timeline live here; all pixels are produced by the
 
 **Miembros:**
 
-- `assets`: Declared relative asset paths.
-- `duration_s`: Total duration, in seconds (`0 < duration_s <= 3600`).
-- `fps`: Fixed timestep denominator (`1..=240`).
-- `height`: Frame height, in pixels (`1..=4096`).
-- `poster_time_s`: Recommended poster time, in seconds.
-- `seed`: Explicit seed for deterministic procedural content.
-- `shots`: Ordered, non-overlapping shots covering the timeline.
 - `title`: Human-readable title of the film.
 - `width`: Frame width, in pixels (`1..=4096`).
+- `height`: Frame height, in pixels (`1..=4096`).
+- `fps`: Fixed timestep denominator (`1..=240`).
+- `duration_s`: Total duration, in seconds (`0 < duration_s <= 3600`).
+- `shots`: Ordered, non-overlapping shots covering the timeline.
+- `poster_time_s`: Recommended poster time, in seconds.
+- `assets`: Declared relative asset paths.
+- `seed`: Explicit seed for deterministic procedural content.
 
 ### `pub fn FilmSpec.total_frames(f: FilmSpec) -> u64`
 
@@ -661,9 +661,9 @@ One shot of a film's timeline, in seconds.
 
 **Miembros:**
 
-- `end_s`: End of the shot, exclusive, in seconds.
 - `id`: Stable identifier returned by `shot_at`.
 - `start_s`: Start of the shot, inclusive, in seconds.
+- `end_s`: End of the shot, exclusive, in seconds.
 
 ### `pub fn frame_index_at(time_s: f64, fps: u32) -> u64`
 
@@ -723,13 +723,13 @@ nondeterministic randomness and no mutable global state is available.
 
 **Miembros:**
 
-- `fb`: RGBA8 color plane plus depth buffer of this frame.
-- `film`: Decoded and validated film description.
-- `frame_index`: Zero-based frame index.
-- `height`: Effective frame height, in pixels.
-- `seed`: Effective seed.
-- `time_s`: Canonical time of this frame, `frame_index / fps`, in seconds.
 - `width`: Effective frame width, in pixels.
+- `height`: Effective frame height, in pixels.
+- `time_s`: Canonical time of this frame, `frame_index / fps`, in seconds.
+- `frame_index`: Zero-based frame index.
+- `seed`: Effective seed.
+- `film`: Decoded and validated film description.
+- `fb`: RGBA8 color plane plus depth buffer of this frame.
 
 ### `pub fn FrameCtx.pixels_mut(mut ctx: FrameCtx) -> [u8]`
 
@@ -742,10 +742,10 @@ Resolved, validated parameters of one frame.
 **Miembros:**
 
 - `frame_index`: Zero-based frame index.
-- `height`: Effective frame height, in pixels.
-- `seed`: Effective seed.
 - `time_s`: Canonical time `frame_index / fps`, in seconds.
 - `width`: Effective frame width, in pixels.
+- `height`: Effective frame height, in pixels.
+- `seed`: Effective seed.
 
 ### `pub struct JobArgs`
 
@@ -754,14 +754,14 @@ Parsed command-line arguments of `blood3d.video.run`.
 **Miembros:**
 
 - `film_dir`: Directory holding `film.json` (`--film`, default `"."`).
-- `frame_arg`: Requested zero-based frame index (`--frame`).
-- `height_override`: Optional height override (`--height`).
 - `out_path`: Required PNG output path (`--out`).
 - `raw_path`: Optional RGBA8 raw output path (`--raw`).
-- `seed_override`: Optional seed override (`--seed`).
 - `stats_path`: Optional deterministic JSON stats path (`--stats`).
 - `time_arg`: Requested time in seconds (`--time-s`).
+- `frame_arg`: Requested zero-based frame index (`--frame`).
 - `width_override`: Optional width override (`--width`).
+- `height_override`: Optional height override (`--height`).
+- `seed_override`: Optional seed override (`--seed`).
 
 ### `pub fn JobArgs.default() -> JobArgs`
 
@@ -806,8 +806,8 @@ Fuente de audio declarada en `film.json` v2.
 
 **Miembros:**
 
-- `Asset`: Asset WAV PCM16 declarado en `film.assets`.
 - `None`: Sin audio.
+- `Asset`: Asset WAV PCM16 declarado en `film.assets`.
 - `Synth`: Síntesis determinista a partir de una frecuencia, ganancia y BPM.
 
 ### `pub const ERR_ASSET: u8`
@@ -824,16 +824,16 @@ Claves opcionales de `film.json` v2 con defaults backwards-compatible.
 
 **Miembros:**
 
-- `audio`: Audio declarado: asset o síntesis (default `.None`).
-- `audio_out`: Ruta relativa de salida de audio declarada en el film (default vacío).
-- `backend`: Backend de render (default `CpuRaster`).
-- `environment`: Nombre de preset de entorno o asset declarado (default vacío).
-- `exr`: Solicita salida EXR 16F (default `false`).
-- `overlays`: Capas de composición y títulos (default vacío).
-- `post`: Preset de post-proceso (default `Neutral`).
 - `quality`: Preset de calidad (default `Draft`).
+- `backend`: Backend de render (default `CpuRaster`).
+- `post`: Preset de post-proceso (default `Neutral`).
 - `samples_spp`: Muestras por píxel, en `1..=1024` (default según `quality`).
 - `ssaa`: Factor de supersampling por eje, en `1..=4` (default 1).
+- `environment`: Nombre de preset de entorno o asset declarado (default vacío).
+- `audio`: Audio declarado: asset o síntesis (default `.None`).
+- `overlays`: Capas de composición y títulos (default vacío).
+- `exr`: Solicita salida EXR 16F (default `false`).
+- `audio_out`: Ruta relativa de salida de audio declarada en el film (default vacío).
 
 ### `pub fn FilmSpecV2.default() -> FilmSpecV2`
 
@@ -845,16 +845,16 @@ Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
 
 **Miembros:**
 
-- `asset_hashes`: Assets declarados y sus hashes BLAKE3, en orden de declaración.
-- `audio_sha256`: SHA-256 del WAV generado (o cadena vacía si no hay audio).
-- `backend`: Nombre canónico del backend (`BackendId.name`).
-- `exr_sha256`: SHA-256 del EXR generado (o cadena vacía si no hay EXR).
-- `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
-- `post`: Preset de post-proceso (`post_preset_name`).
 - `quality`: Preset de calidad (`quality_to_options`).
-- `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
+- `backend`: Nombre canónico del backend (`BackendId.name`).
+- `post`: Preset de post-proceso (`post_preset_name`).
 - `samples_spp`: Muestras por píxel efectivas.
 - `ssaa`: Factor de supersampling por eje (`1..=4`).
+- `asset_hashes`: Assets declarados y sus hashes BLAKE3, en orden de declaración.
+- `audio_sha256`: SHA-256 del WAV generado (o cadena vacía si no hay audio).
+- `exr_sha256`: SHA-256 del EXR generado (o cadena vacía si no hay EXR).
+- `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
+- `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
 
 ### `pub struct OverlaySpec`
 
@@ -862,17 +862,17 @@ Una capa declarada en el array `overlays` de `film.json` v2.
 
 **Miembros:**
 
-- `end_s`: Último segundo exclusivo (por defecto siempre).
-- `height`: Alto local en píxeles.
 - `kind`: Tipo: `"text"` (por defecto), `"rect"`, `"circle"`, `"solid"`, `"gradient"` o `"line"`.
-- `rgba`: Color RGBA lineal o display (`[r, g, b, a]`).
-- `scale`: Escala del texto o de la forma.
-- `start_s`: Primer segundo activo (por defecto siempre).
 - `text`: Texto a dibujar cuando `kind == "text"`.
-- `to_rgba`: Segundo color para `"gradient"`.
-- `width`: Ancho local en píxeles.
 - `x`: Centro X en píxeles.
 - `y`: Centro Y en píxeles.
+- `width`: Ancho local en píxeles.
+- `height`: Alto local en píxeles.
+- `scale`: Escala del texto o de la forma.
+- `start_s`: Primer segundo activo (por defecto siempre).
+- `end_s`: Último segundo exclusivo (por defecto siempre).
+- `rgba`: Color RGBA lineal o display (`[r, g, b, a]`).
+- `to_rgba`: Segundo color para `"gradient"`.
 
 ### `pub enum PlanErrorV2`
 
@@ -880,9 +880,9 @@ Error de validación de un `VideoPlanV2`.
 
 **Miembros:**
 
+- `BadSettings`: Una opción v2 (`samples_spp`, post o color) está fuera de rango.
 - `BadAsset`: Un asset declarado no se pudo resolver o validar.
 - `BadBackend`: El backend solicitado no está disponible en este binario.
-- `BadSettings`: Una opción v2 (`samples_spp`, post o color) está fuera de rango.
 
 ### `pub struct VideoFrameCtxV2`
 
@@ -891,11 +891,11 @@ RGBA8, el plano lineal HDR y los assets declarados sin `std.sys`.
 
 **Miembros:**
 
-- `assets`: Assets declarados y hasheados por el harness.
+- `v2`: Contrato L0 de virtual time, semilla y settings.
+- `plan`: Plan v2 resuelto.
 - `fb`: Framebuffer RGBA8 listo para pintar (idéntico a `FrameCtx` v1).
 - `hdr`: Plano lineal HDR RGBA16F-style (`width * height * 4` floats).
-- `plan`: Plan v2 resuelto.
-- `v2`: Contrato L0 de virtual time, semilla y settings.
+- `assets`: Assets declarados y hasheados por el harness.
 
 ### `pub fn VideoFrameCtxV2.asset(ctx: VideoFrameCtxV2, name: str) -> Option<[u8]>`
 
@@ -911,9 +911,9 @@ Argumentos de CLI v1 más las rutas opcionales de salida v2.
 
 **Miembros:**
 
-- `audio_out`: Ruta opcional del WAV PCM16 (`--audio-out`).
 - `base`: Argumentos v1 intactos (`parse_args`).
 - `exr_out`: Ruta opcional del EXR 16F (`--exr-out`).
+- `audio_out`: Ruta opcional del WAV PCM16 (`--audio-out`).
 - `manifest_out`: Ruta opcional del manifiesto determinista (`--manifest-out`).
 - `ssaa`: Override de `--ssaa` (entero 1..=4; validado en `resolve_plan_v2`).
 
@@ -927,19 +927,19 @@ Plan v2 resuelto y validado para un único frame (y el rango de la película).
 
 **Miembros:**
 
-- `asset_hashes`: Hashes de los assets declarados (rellenados por el harness).
 - `base`: Plan v1 canónico (`frame_index`, `time_s`, `width`, `height`, `seed`).
-- `chunk`: Tamaño de bloque del `ParallelPlan` (L13).
-- `color`: Pipeline de color L1 resuelto.
 - `film`: `film.json` v1 decodificado.
-- `frame_count`: Número total de frames de la película.
-- `frame_start`: Primer índice de frame del lote.
+- `v2`: Claves opcionales v2 decodificadas.
+- `settings`: Contrato L0 `VideoSettingsV2`.
 - `options`: Opciones L0 de la escalera de calidad.
 - `post`: Post settings L1 resueltos.
-- `settings`: Contrato L0 `VideoSettingsV2`.
+- `color`: Pipeline de color L1 resuelto.
 - `target`: Target C1 (`Rgba8` en v1 compatible, `Rgba16Float` en HDR).
-- `v2`: Claves opcionales v2 decodificadas.
+- `asset_hashes`: Hashes de los assets declarados (rellenados por el harness).
+- `frame_start`: Primer índice de frame del lote.
+- `frame_count`: Número total de frames de la película.
 - `workers`: Número de workers del `ParallelPlan` (L13).
+- `chunk`: Tamaño de bloque del `ParallelPlan` (L13).
 
 ### `pub fn decode_film_v2(text: str) -> FilmSpecV2 fails { std.json.Bad, PlanErrorV2 }`
 
@@ -1018,8 +1018,8 @@ Selección resuelta antes de ejecutar un frame v2.
 
 **Miembros:**
 
-- `CpuPathTracer`: Path tracer CPU determinista (L7).
 - `CpuRaster`: Raster CPU HDR determinista (L6).
+- `CpuPathTracer`: Path tracer CPU determinista (L7).
 - `Hosted`: Backend hospedado que requiere una sesión real.
 
 ### `pub enum BackendError`
@@ -1028,10 +1028,10 @@ Error tipado de la orquestación de backends y lotes de frames.
 
 **Miembros:**
 
+- `HostBackendUnavailable`: El binario nativo no tiene un servicio WebGL2/WebGPU conectado.
 - `DimensionMismatch`: Las dimensiones de un frame no coinciden con el plan.
 - `FrameCountMismatch`: El número de frames no coincide con el rango del plan.
 - `FrameHashMismatch`: Un digest está a cero o su índice no es canónico.
-- `HostBackendUnavailable`: El binario nativo no tiene un servicio WebGL2/WebGPU conectado.
 - `InvalidParallelPlan`: El `ParallelPlan` de frames no se pudo verificar o es inválido.
 - `RenderFailed`: El backend de CPU rechazó el render.
 
@@ -1041,10 +1041,10 @@ Resultado de un frame del path tracer CPU: RGBA8 display y EXR 16F lineal.
 
 **Miembros:**
 
-- `exr`: OpenEXR v2 RGBA16F scene-linear.
+- `width`: Ancho del frame, en píxeles.
 - `height`: Alto del frame, en píxeles.
 - `rgba8`: RGBA8 tras el pipeline de color C1.
-- `width`: Ancho del frame, en píxeles.
+- `exr`: OpenEXR v2 RGBA16F scene-linear.
 
 ### `pub struct FrameDigest`
 
@@ -1053,9 +1053,9 @@ Identidad canónica de un frame renderizado: índice, dimensiones y BLAKE3 RGBA8
 **Miembros:**
 
 - `frame_index`: Índice absoluto del frame en el plan.
+- `width`: Ancho del frame, en píxeles.
 - `height`: Alto del frame, en píxeles.
 - `rgba8_blake3`: BLAKE3 del plano RGBA8 final.
-- `width`: Ancho del frame, en píxeles.
 
 ### `pub struct HostedBackendSession`
 
@@ -1073,11 +1073,11 @@ Petición marcada para que un host WebGL2/WebGPU ejecute el frame.
 **Miembros:**
 
 - `backend`: Backend solicitado por `film.json`.
+- `session_id`: Sesión del host, o 0 si no está disponible.
 - `frame_index`: Índice del frame.
+- `width`: Ancho en píxeles.
 - `height`: Alto en píxeles.
 - `seed`: Semilla determinista del frame.
-- `session_id`: Sesión del host, o 0 si no está disponible.
-- `width`: Ancho en píxeles.
 
 ### `pub struct HostedFrameTicket`
 
@@ -1086,9 +1086,9 @@ Recibo para el host: los píxeles los produce el host, no Blood.
 **Miembros:**
 
 - `backend`: Backend que debe ejecutar el frame.
+- `session_id`: Sesión del host.
 - `frame_index`: Índice del frame solicitado.
 - `host_must_render`: True: el host debe rellenar el plano RGBA8.
-- `session_id`: Sesión del host.
 
 ### `pub fn backend_frame_dispatch( backend: blood3d.render.BackendId, session: Option<HostedBackendSession>, ) -> Result<BackendDispatch, BackendError>`
 
@@ -1179,8 +1179,8 @@ Horizontal anchoring of a text run.
 
 **Miembros:**
 
-- `Center`: `x` is the horizontal center of the text ink box.
 - `Left`: `x` is the left edge of the text ink box.
+- `Center`: `x` is the horizontal center of the text ink box.
 - `Right`: `x` is the right edge of the text ink box.
 
 ### `pub struct TextStyle`
@@ -1189,13 +1189,13 @@ Styling of a deterministic text run.
 
 **Miembros:**
 
-- `align`: Horizontal alignment relative to `x`.
-- `color`: Straight RGBA fill color.
-- `outline_color`: Straight RGBA outline color.
-- `outline_width`: Outline radius in destination pixels (0 disables the outline).
 - `scale`: Pixel size of one design unit.
-- `shadow_color`: Straight RGBA shadow color (alpha 0 disables the shadow).
+- `color`: Straight RGBA fill color.
 - `shadow_offset`: Shadow offset in destination pixels.
+- `shadow_color`: Straight RGBA shadow color (alpha 0 disables the shadow).
+- `outline_width`: Outline radius in destination pixels (0 disables the outline).
+- `outline_color`: Straight RGBA outline color.
+- `align`: Horizontal alignment relative to `x`.
 - `tracking`: Extra space between glyphs in design units.
 
 ### `pub fn TextStyle.default() -> TextStyle`
@@ -1283,12 +1283,12 @@ Deterministic velocity curve of a transition or animated parameter.
 
 **Miembros:**
 
-- `Bezier`: Cubic Bezier with fixed control points `(x1, y1, x2, y2)`.
-- `EaseInCubic`: `t^3`.
-- `EaseInOutCubic`: Symmetric cubic ease-in-out.
-- `EaseOutCubic`: `1 - (1 - t)^3`.
 - `Linear`: `t`.
 - `SmoothStep`: `t * t * (3 - 2 * t)`.
+- `EaseInCubic`: `t^3`.
+- `EaseOutCubic`: `1 - (1 - t)^3`.
+- `EaseInOutCubic`: Symmetric cubic ease-in-out.
+- `Bezier`: Cubic Bezier with fixed control points `(x1, y1, x2, y2)`.
 
 ### `pub fn Shot.contains(shot: Shot, time_s: f64) -> bool`
 
@@ -1300,11 +1300,11 @@ Deterministic multi-shot timeline with transitions, tracks and beat clock.
 
 **Miembros:**
 
-- `bpm`: Beats per minute; 0 disables beat quantization.
 - `duration_s`: Total duration in seconds.
 - `shots`: Contiguous, non-overlapping shots covering `[0, duration_s]`.
-- `tracks`: Named overlay/audio tracks.
 - `transitions`: One transition per shot boundary (`shots.len() - 1`), or empty for all cuts.
+- `tracks`: Named overlay/audio tracks.
+- `bpm`: Beats per minute; 0 disables beat quantization.
 
 ### `pub fn Timeline.beat_at(tl: Timeline, beat: u64) -> f64`
 
@@ -1339,9 +1339,9 @@ Resolved shot and transition state at one virtual time.
 **Miembros:**
 
 - `from_shot`: Outgoing shot index.
-- `kind`: Active transition family.
-- `mix`: Weight of `to_shot` in `[0, 1]` (`0` outside transitions).
 - `to_shot`: Incoming shot index (equals `from_shot` outside transitions).
+- `mix`: Weight of `to_shot` in `[0, 1]` (`0` outside transitions).
+- `kind`: Active transition family.
 - `wipe`: Wipe progress in `[0, 1]` (equals `mix` for wipes, `0` otherwise).
 
 ### `pub struct Track`
@@ -1350,9 +1350,9 @@ Named sequence of timed entries.
 
 **Miembros:**
 
-- `entries`: Ordered, non-overlapping entries.
-- `kind`: Track category.
 - `name`: Stable track name.
+- `kind`: Track category.
+- `entries`: Ordered, non-overlapping entries.
 
 ### `pub fn Track.entry_at(track: Track, time_s: f64) -> Option<u64>`
 
@@ -1364,10 +1364,10 @@ One timed entry on a `Track`.
 
 **Miembros:**
 
-- `duration_s`: Duration in seconds.
-- `gain`: Linear gain applied to this entry.
-- `label`: Stable label or payload name.
 - `start_s`: Start time in seconds.
+- `duration_s`: Duration in seconds.
+- `label`: Stable label or payload name.
+- `gain`: Linear gain applied to this entry.
 
 ### `pub enum TrackKind`
 
@@ -1375,9 +1375,9 @@ Semantic category of a named timeline track.
 
 **Miembros:**
 
-- `Audio`: Audio event track.
-- `Title`: Overlay title or subtitle track.
 - `Video`: Camera/shot reference track.
+- `Title`: Overlay title or subtitle track.
+- `Audio`: Audio event track.
 
 ### `pub struct Transition`
 
@@ -1385,10 +1385,10 @@ Transition declared at a shot boundary.
 
 **Miembros:**
 
-- `direction`: Wipe direction (ignored by non-wipe transitions).
-- `duration_s`: Blend duration in seconds (0 for `Cut`).
-- `easing`: Velocity curve applied to the normalized transition progress.
 - `kind`: Transition family.
+- `duration_s`: Blend duration in seconds (0 for `Cut`).
+- `direction`: Wipe direction (ignored by non-wipe transitions).
+- `easing`: Velocity curve applied to the normalized transition progress.
 
 ### `pub fn Transition.cut() -> Transition`
 
@@ -1413,8 +1413,8 @@ Kind of cut between two adjacent shots.
 **Miembros:**
 
 - `Cut`: Instantaneous change at the shot boundary.
-- `Dissolve`: Deterministic ordered-dither pixel dissolve.
 - `Fade`: Cross-fade of the full frame.
+- `Dissolve`: Deterministic ordered-dither pixel dissolve.
 - `Wipe`: Directional wipe across the frame.
 
 ### `pub enum WipeDirection`
@@ -1423,10 +1423,10 @@ Direction of a wipe transition, in normalized image coordinates.
 
 **Miembros:**
 
-- `BottomToTop`: From the bottom edge towards the top edge.
 - `LeftToRight`: From the left edge towards the right edge.
 - `RightToLeft`: From the right edge towards the left edge.
 - `TopToBottom`: From the top edge towards the bottom edge.
+- `BottomToTop`: From the bottom edge towards the top edge.
 
 ### `pub fn bayer4_threshold(x: u32, y: u32) -> f64`
 

@@ -26,12 +26,12 @@ against, with the machine and toolchain versions that produced it.
 
 **Miembros:**
 
+- `version`: Schema version of the file.
+- `hardware`: Machine description; two different ones are never compared.
 - `blood`: Blood toolchain version.
 - `blood3d`: blood.3d version.
-- `entries`: One entry per benchmark.
-- `hardware`: Machine description; two different ones are never compared.
 - `head`: Git HEAD of the build that produced the baseline (provenance only).
-- `version`: Schema version of the file.
+- `entries`: One entry per benchmark.
 
 ### `pub fn Baseline.compare(base: Baseline, cand: Baseline, limits: CompareLimits) -> Vec<Regression>`
 
@@ -54,14 +54,14 @@ micro-benchmarks keep enough precision for a 5 % p95 comparison.
 
 **Miembros:**
 
-- `ck`: Normalized work checksum per iteration (`raw_ck / ips`), 0 when unknown. Provenance only: never used as a comparison gate.
-- `min_ns`: Smallest sample of the kept run, in ns/iteration.
 - `name`: Benchmark name, unique inside a baseline.
+- `min_ns`: Smallest sample of the kept run, in ns/iteration.
 - `p50_ns`: Median of the kept run, in ns/iteration.
 - `p95_ns`: 95th percentile of the kept run, in ns/iteration.
 - `p99_ns`: 99th percentile of the kept run, in ns/iteration.
 - `rss_bytes`: Peak resident set size at the end of the run, in bytes (0 unknown).
 - `wasm_bytes`: Size of the wasm artifact under test, in bytes (0 not applicable).
+- `ck`: Normalized work checksum per iteration (`raw_ck / ips`), 0 when unknown. Provenance only: never used as a comparison gate.
 
 ### `pub fn BenchEntry.spread_permille(e: BenchEntry) -> u64`
 
@@ -80,9 +80,9 @@ The protocol is the one in `docs/performance.md`: 60 warmup iterations,
 
 **Miembros:**
 
-- `runs`: Runs to repeat; the best one is kept.
-- `samples`: Timed samples per run.
 - `warmup`: Untimed iterations before sampling.
+- `samples`: Timed samples per run.
+- `runs`: Runs to repeat; the best one is kept.
 
 ### `pub struct CompareLimits`
 
@@ -90,9 +90,9 @@ Tolerance of a baseline comparison, in per-mille (50 = 5 %).
 
 **Miembros:**
 
+- `time_permille`: Allowed p95 time growth.
 - `memory_permille`: Allowed RSS growth.
 - `noise_permille`: Entry spread above which a measurement is too noisy to compare: 250 ‰ covers tail latency of short micro-benchmarks on shared runners.
-- `time_permille`: Allowed p95 time growth.
 
 ### `pub enum Regression`
 
@@ -100,11 +100,11 @@ One reason a candidate baseline is rejected against a reference one.
 
 **Miembros:**
 
-- `Hardware`: The two baselines were measured on different machines.
-- `Memory`: RSS grew past `memory_permille`.
-- `MissingMetric`: The candidate has no entry with that name.
-- `Noisy`: An entry is too noisy to compare: its spread exceeds `noise_permille`.
 - `Time`: p95 time grew past `time_permille`, in ns/iteration.
+- `Memory`: RSS grew past `memory_permille`.
+- `Noisy`: An entry is too noisy to compare: its spread exceeds `noise_permille`.
+- `MissingMetric`: The candidate has no entry with that name.
+- `Hardware`: The two baselines were measured on different machines.
 
 ### `pub fn measure(name: str, options: BenchOptions, wasm_bytes: u64, f: () -> ()) -> BenchEntry`
 
@@ -154,14 +154,14 @@ distinta por test no cuenta").
 
 **Miembros:**
 
-- `camera`: The camera.
-- `draws`: The node → mesh bindings.
+- `scene`: The scene graph.
 - `geometries`: The geometry store.
-- `height`: Height of the target the camera was built for.
 - `materials`: The material store.
 - `resources`: The CPU resources (textures).
-- `scene`: The scene graph.
+- `draws`: The node → mesh bindings.
+- `camera`: The camera.
 - `width`: Width of the target the camera was built for.
+- `height`: Height of the target the camera was built for.
 
 ### `pub fn canonical_list(mut list: blood3d.render.RenderList, s: CanonicalScene) -> blood3d.render.CullStats`
 
@@ -228,8 +228,8 @@ The two golden fixtures of M3: a triangle and an indexed cube.
 
 **Miembros:**
 
-- `Cube`: Eight vertices, 36 indices, depth test on, colors from the position.
 - `Triangle`: Three vertices in NDC with fractional coordinates and distinct colors.
+- `Cube`: Eight vertices, 36 indices, depth test on, colors from the position.
 
 ### `pub fn Golden.from_framebuffer(f: blood3d.render.cpu.Framebuffer) -> Golden fails { GoldenError }`
 
@@ -305,6 +305,12 @@ Reads a golden PNG from `path`.
 
 An expected RGBA8 image: the reference side of a golden comparison.
 
+**Miembros:**
+
+- `w`: 
+- `h`: 
+- `pixels`: 
+
 ### `pub fn Golden.diff(expected: view Golden, actual: view Golden) -> GoldenDiff fails { GoldenError }`
 
 Compares two goldens pixel by pixel.
@@ -335,6 +341,12 @@ Encodes a golden as PNG.
 
 Difference between two goldens.
 
+**Miembros:**
+
+- `max_delta`: 
+- `affected`: 
+- `total`: 
+
 ### `pub fn GoldenDiff.within(d: GoldenDiff, max_lsb: u8, max_affected_per_mille: u64) -> bool`
 
 True when the diff is within `max_lsb` and `max_affected_per_mille`.
@@ -352,8 +364,8 @@ a decoded buffer is validated by its byte count (`PixelCountMismatch`).
 **Miembros:**
 
 - `Empty`: The pixel buffer is empty.
-- `PixelCountMismatch`: The pixel buffer is not `w * h * 4` bytes.
 - `SizeMismatch`: The two goldens have different dimensions or byte lengths.
+- `PixelCountMismatch`: The pixel buffer is not `w * h * 4` bytes.
 
 ## `pkg/blood3d/testing/gpu_compat.blood`
 
@@ -361,18 +373,47 @@ a decoded buffer is validated by its byte count (`PixelCountMismatch`).
 
 Texture coordinate addressing mode of a sampler.
 
+**Miembros:**
+
+- `Repeat`: 
+- `ClampToEdge`: 
+- `MirrorRepeat`: 
+
 ### `pub enum CompareOp`
 
 Depth/stencil comparison function of a sampler.
+
+**Miembros:**
+
+- `Never`: 
+- `Less`: 
+- `Equal`: 
+- `LessEqual`: 
+- `Greater`: 
+- `GreaterEqual`: 
+- `Always`: 
 
 ### `pub enum CompatError`
 
 Error of a compatibility recording that violates the use/barrier rules.
 
+**Miembros:**
+
+- `MissingBarrier`: 
+
 ### `pub enum CompatOp`
 
 One recorded compatibility operation. This is metadata only: no variant
 owns a GPU resource.
+
+**Miembros:**
+
+- `BeginRender`: 
+- `Sampler`: 
+- `IndirectDraw`: 
+- `Timestamp`: 
+- `ResourceUse`: 
+- `Barrier`: 
 
 ### `pub struct CompatRecorder`
 
@@ -383,6 +424,13 @@ It never owns a GPU handle: it is a pure metadata model, so it can be
 asserted in tests without a `Gpu` provider. `last_write` maps a resource id
 to the pass that last wrote it; `barriers` holds `(pass, resource)` pairs
 encoded as `(pass << 32) | resource`.
+
+**Miembros:**
+
+- `ops`: 
+- `last_write`: 
+- `barriers`: 
+- `next_pass`: 
 
 ### `pub fn CompatRecorder.barrier(mut r: CompatRecorder, pass: u32, resource: u32)`
 
@@ -430,26 +478,60 @@ write updates the pending write of the resource.
 
 Texel filtering mode of a sampler.
 
+**Miembros:**
+
+- `Nearest`: 
+- `Linear`: 
+
 ### `pub struct IndirectDraw`
 
 Arguments of an indirect draw: the GPU reads them from a buffer.
 
+**Miembros:**
+
+- `vertices`: 
+- `instances`: 
+- `first_vertex`: 
+- `first_instance`: 
+
 ### `pub enum LoadKind`
 
 How a render pass treats its attachment at the start.
+
+**Miembros:**
+
+- `Clear`: 
+- `Load`: 
 
 ### `pub struct SamplerDesc`
 
 Sampler metadata that `pkg/gpu` 0.0.19 does not model: comparison function,
 addressing and filtering.
 
+**Miembros:**
+
+- `compare`: 
+- `address`: 
+- `filter`: 
+
 ### `pub enum StoreKind`
 
 How a render pass treats its attachment at the end.
 
+**Miembros:**
+
+- `Store`: 
+- `Discard`: 
+
 ### `pub struct TimestampQuery`
 
 A timestamp query scoped to one pass, in nanoseconds.
+
+**Miembros:**
+
+- `pass`: 
+- `begin_ns`: 
+- `end_ns`: 
 
 ## `pkg/blood3d/testing/scene.blood`
 
@@ -460,12 +542,29 @@ Camera of a scene description.
 `position` and `target` are `Vec<f64>` because Blood 0.0.19 has no
 `std.Json` impl for fixed-size arrays; `validate` enforces 3 components.
 
+**Miembros:**
+
+- `kind`: 
+- `fov_y_deg`: 
+- `near`: 
+- `far`: 
+- `position`: 
+- `target`: 
+
 ### `pub struct LightDesc`
 
 One light of a scene description.
 
 `color`, `position` and `target` are `Vec<f64>` because 0.0.19 has no
 `std.Json` impl for fixed-size arrays; `validate` enforces 3 components.
+
+**Miembros:**
+
+- `kind`: 
+- `color`: 
+- `intensity`: 
+- `position`: 
+- `target`: 
 
 ### `pub struct MeshDesc`
 
@@ -475,9 +574,25 @@ One mesh instance of a scene description.
 `std.Json` impl for fixed-size arrays; `validate` enforces 3 components
 (4 for the rotation) and a unit rotation.
 
+**Miembros:**
+
+- `name`: 
+- `primitive`: 
+- `position`: 
+- `rotation`: 
+- `scale`: 
+
 ### `pub struct SceneDesc`
 
 Declarative description of a test scene, loaded from JSON.
+
+**Miembros:**
+
+- `name`: 
+- `version`: 
+- `camera`: 
+- `lights`: 
+- `meshes`: 
 
 ### `pub fn SceneDesc.decode(text: str) -> SceneDesc fails { std.json.Bad, SceneError }`
 
@@ -510,12 +625,12 @@ Error of a scene that is valid JSON but semantically broken.
 **Miembros:**
 
 - `EmptyName`: The scene name is empty.
-- `NearFarInvalid`: The camera near plane is not positive or not below the far plane.
-- `NoLights`: The scene has no lights.
-- `NoMeshes`: The scene has no meshes.
-- `NonPositiveFov`: The camera field of view is not positive.
-- `NonUnitRotation`: A rotation is not a unit quaternion.
+- `UnsupportedVersion`: The scene version is not the one this loader understands.
 - `UnknownCamera`: The camera kind is unknown, or its vectors are malformed.
 - `UnknownLight`: A light kind is unknown, or its vectors are malformed.
 - `UnknownPrimitive`: A mesh primitive is unknown, or its vectors are malformed.
-- `UnsupportedVersion`: The scene version is not the one this loader understands.
+- `NoLights`: The scene has no lights.
+- `NoMeshes`: The scene has no meshes.
+- `NonUnitRotation`: A rotation is not a unit quaternion.
+- `NonPositiveFov`: The camera field of view is not positive.
+- `NearFarInvalid`: The camera near plane is not positive or not below the far plane.

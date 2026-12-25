@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | std |
 | Entry | `blood3d.bench.main` |
-| Deps | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math |
+| Deps | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math, blood3d.pick, blood3d.render.post |
 | Test deps | — |
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -187,16 +187,16 @@ number without a unit is not a budget, so `unit` is never empty.
 
 **Miembros:**
 
-- `gate`: CI lane of the row.
 - `id`: Stable id, `B-<AREA>`.
-- `ordered`: Whether `primary ≤ secondary ≤ tertiary` must hold (zeros ignored).
+- `unit`: Canonical unit of every field (`bytes brotli`, `MiB`, `ms`, `draws`...).
 - `primary`: Hard ceiling, or the floor for rows gated with `>=` (`B-SIMD`).
 - `secondary`: Target ceiling (second field), or 0 when the row has none.
-- `since`: Milestone that introduces the row.
-- `state`: Current lifecycle state.
-- `subset_of`: Id of the budget this one must not exceed, or "" for a root budget.
 - `tertiary`: Stretch ceiling (third field), or 0 when the row has none.
-- `unit`: Canonical unit of every field (`bytes brotli`, `MiB`, `ms`, `draws`...).
+- `gate`: CI lane of the row.
+- `since`: Milestone that introduces the row.
+- `subset_of`: Id of the budget this one must not exceed, or "" for a root budget.
+- `ordered`: Whether `primary ≤ secondary ≤ tertiary` must hold (zeros ignored).
+- `state`: Current lifecycle state.
 
 ### `pub enum BudgetState`
 
@@ -204,9 +204,9 @@ Lifecycle of a budget ceiling: `provisional` → `calibrado` → `congelado`.
 
 **Miembros:**
 
+- `Provisional`: Measured and published, but never blocks CI.
 - `Calibrado`: Blocks CI; changing the ceiling or the state needs a PR with a measurement and an entry in `bench/calibration.md`.
 - `Congelado`: Frozen at M26; only a new measurement PR may touch it.
-- `Provisional`: Measured and published, but never blocks CI.
 
 ### `pub enum BudgetViolation`
 
@@ -214,11 +214,11 @@ Why a set of rows is not a valid budget table.
 
 **Miembros:**
 
-- `DuplicateId`: Two rows share one id.
-- `MissingUnit`: A row has an empty unit.
-- `OrderedFieldsBroken`: An `ordered` row has non-zero fields out of order.
 - `SubsetOverSuperset`: A subset's primary ceiling is above its superset's.
 - `UnknownSuperset`: A row names a `subset_of` id that is not in the table.
+- `OrderedFieldsBroken`: An `ordered` row has non-zero fields out of order.
+- `MissingUnit`: A row has an empty unit.
+- `DuplicateId`: Two rows share one id.
 
 ### `pub enum GateClass`
 

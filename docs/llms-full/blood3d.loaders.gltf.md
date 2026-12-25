@@ -82,8 +82,8 @@ Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).
 
 **Miembros:**
 
-- `CorruptStream`: Corrupt LEB128 varint or compressed attribute stream.
 - `DracoNotLinked`: `KHR_draco_mesh_compression` requires linking `bindings.draco`.
+- `CorruptStream`: Corrupt LEB128 varint or compressed attribute stream.
 
 ### `pub fn GltfCompError.b3d_id(e: GltfCompError) -> str`
 
@@ -95,8 +95,8 @@ One variant override entry for `KHR_materials_variants` (M19).
 
 **Miembros:**
 
-- `material_id`: Override material index.
 - `variant_id`: Variant index.
+- `material_id`: Override material index.
 
 ### `pub fn compression_diagnostics(raw: view RawDoc) -> Vec<str>`
 
@@ -218,11 +218,11 @@ Real Google Draco bitstream header (`DRACO` + version + encoder type/method
 
 **Miembros:**
 
-- `encoder_method`: Encoding method identifier.
-- `encoder_type`: Encoded geometry kind (`1` = triangular mesh).
-- `flags`: Bitstream flags word (`0x8000` marks trailing metadata).
 - `major`: Bitstream major version (2 for Draco 1.5.x).
 - `minor`: Bitstream minor version.
+- `encoder_type`: Encoded geometry kind (`1` = triangular mesh).
+- `encoder_method`: Encoding method identifier.
+- `flags`: Bitstream flags word (`0x8000` marks trailing metadata).
 - `payload_offset`: First byte of the compressed payload.
 
 ### `pub struct DracoDecoded`
@@ -234,10 +234,10 @@ with `bindings.draco` and hands this struct to `expand_draco_glb`.
 
 **Miembros:**
 
-- `indices`: Triangle indices into the decoded vertex stream.
-- `normals`: Three `f32` per vertex (empty when the bitstream omits normals).
 - `positions`: Three `f32` per vertex.
+- `normals`: Three `f32` per vertex (empty when the bitstream omits normals).
 - `uvs`: Two `f32` per vertex (empty when the bitstream omits UVs).
+- `indices`: Triangle indices into the decoded vertex stream.
 
 ### `pub struct DracoHeader`
 
@@ -245,11 +245,11 @@ Parseable prefix of a Draco-compressed buffer (`KHR_draco_mesh_compression`).
 
 **Miembros:**
 
-- `attribute_count`: Declared attribute count.
-- `flags`: Bitstream flags word.
-- `payload_offset`: Byte offset where the attribute payload begins.
 - `version`: Draco bitstream version (major * 100 + minor * 10 + patch).
+- `flags`: Bitstream flags word.
+- `attribute_count`: Declared attribute count.
 - `vertex_count`: Declared vertex count.
+- `payload_offset`: Byte offset where the attribute payload begins.
 
 ### `pub fn decode_draco_header(bytes: [u8], linked: bool) -> DracoHeader fails { GltfCompError }`
 
@@ -314,8 +314,8 @@ The two halves of a GLB: its JSON chunk and its binary chunk.
 
 **Miembros:**
 
-- `bin`: Byte range of the BIN chunk (`len == 0` when the file has none).
 - `json`: Byte range of the JSON chunk inside the file.
+- `bin`: Byte range of the BIN chunk (`len == 0` when the file has none).
 
 ### `pub struct Range`
 
@@ -323,8 +323,8 @@ A half-open byte range.
 
 **Miembros:**
 
-- `len`: Number of bytes.
 - `start`: First byte.
+- `len`: Number of bytes.
 
 ### `pub fn parse_glb(bytes: [u8]) -> GlbChunks fails { GltfError }`
 
@@ -350,11 +350,11 @@ Un accessor: de dónde salen los datos de un atributo.
 - `byteOffset`: Byte offset inside the view.
 - `componentType`: glTF component type (`5126` float, `5123` u16, `5125` u32, `5121` u8).
 - `count`: Number of elements.
-- `max`: Upper bounds.
-- `min`: Bounds, required by the spec for `POSITION`.
-- `normalized`: Normalized flag.
-- `sparse`: Optional sparse override block.
 - `type`: `VEC3`, `VEC2`, `VEC4`, `MAT4`, `SCALAR`…
+- `normalized`: Normalized flag.
+- `min`: Bounds, required by the spec for `POSITION`.
+- `max`: Upper bounds.
+- `sparse`: Optional sparse override block.
 
 ### `pub struct RawAnimChannel`
 
@@ -372,8 +372,8 @@ Un sampler de animación glTF.
 **Miembros:**
 
 - `input`: Accessor index holding keyframe timestamps.
-- `interpolation`: `"LINEAR"`, `"STEP"` or `"CUBICSPLINE"`.
 - `output`: Accessor index holding keyframe values.
+- `interpolation`: `"LINEAR"`, `"STEP"` or `"CUBICSPLINE"`.
 
 ### `pub struct RawAnimTarget`
 
@@ -390,9 +390,9 @@ Un clip de animación glTF.
 
 **Miembros:**
 
-- `channels`: Animated property channels.
 - `name`: Optional clip name.
 - `samplers`: Samplers referenced by `channels`.
+- `channels`: Animated property channels.
 
 ### `pub struct RawAnisotropy`
 
@@ -400,8 +400,8 @@ Un clip de animación glTF.
 
 **Miembros:**
 
-- `anisotropyRotation`: Anisotropy rotation in radians.
 - `anisotropyStrength`: Anisotropy strength.
+- `anisotropyRotation`: Anisotropy rotation in radians.
 - `anisotropyTexture`: Anisotropy texture reference.
 
 ### `pub struct RawAsset`
@@ -418,13 +418,13 @@ Los atributos de una primitiva.
 
 **Miembros:**
 
-- `COLOR_0`: Per-vertex color (`VEC3`/`VEC4` of f32/u8/u16).
-- `JOINTS_0`: Skin joint indices (`VEC4` of u8/u16).
-- `NORMAL`: Normal accessor.
 - `POSITION`: Position accessor.
+- `NORMAL`: Normal accessor.
 - `TANGENT`: Tangent accessor (`VEC4`).
 - `TEXCOORD_0`: UV accessor.
 - `TEXCOORD_1`: Second UV set.
+- `COLOR_0`: Per-vertex color (`VEC3`/`VEC4` of f32/u8/u16).
+- `JOINTS_0`: Skin joint indices (`VEC4` of u8/u16).
 - `WEIGHTS_0`: Skin joint weights (`VEC4` of f32/u8/u16).
 
 ### `pub struct RawBuffer`
@@ -441,10 +441,10 @@ One glTF camera declaration.
 
 **Miembros:**
 
-- `extensions`: Camera extensions.
-- `orthographic`: Core orthographic parameters.
-- `perspective`: Core perspective parameters.
 - `type`: `"perspective"` or `"orthographic"`.
+- `perspective`: Core perspective parameters.
+- `orthographic`: Core orthographic parameters.
+- `extensions`: Camera extensions.
 
 ### `pub struct RawCameraExt`
 
@@ -462,8 +462,8 @@ Camera-level extensions.
 
 - `clearcoatFactor`: Clearcoat strength.
 - `clearcoatRoughnessFactor`: Clearcoat roughness.
-- `clearcoatRoughnessTexture`: Clearcoat roughness texture reference.
 - `clearcoatTexture`: Clearcoat texture reference.
+- `clearcoatRoughnessTexture`: Clearcoat roughness texture reference.
 
 ### `pub struct RawDoc`
 
@@ -471,23 +471,23 @@ El documento completo, en el subconjunto que el cargador soporta.
 
 **Miembros:**
 
-- `accessors`: Accessors.
-- `animations`: Animations.
 - `asset`: `asset`.
-- `bufferViews`: Buffer views.
-- `buffers`: Buffer list; only its presence matters, the BIN chunk holds the bytes.
-- `cameras`: Cameras declared by the file.
-- `extensions`: Root extensions.
-- `extensionsUsed`: Extension names declared by the file (`extensionsUsed`).
-- `images`: Images (their bytes live in a buffer view).
-- `materials`: Materials.
-- `meshes`: Meshes.
 - `nodes`: Nodes.
-- `samplers`: Samplers.
-- `scene`: Default scene index.
-- `scenes`: Scene list and default scene index; the loader walks every node.
+- `meshes`: Meshes.
 - `skins`: Skins.
+- `animations`: Animations.
+- `materials`: Materials.
+- `accessors`: Accessors.
+- `bufferViews`: Buffer views.
+- `extensions`: Root extensions.
+- `buffers`: Buffer list; only its presence matters, the BIN chunk holds the bytes.
+- `scenes`: Scene list and default scene index; the loader walks every node.
+- `scene`: Default scene index.
+- `images`: Images (their bytes live in a buffer view).
 - `textures`: Textures (source + sampler).
+- `samplers`: Samplers.
+- `cameras`: Cameras declared by the file.
+- `extensionsUsed`: Extension names declared by the file (`extensionsUsed`).
 
 ### `pub struct RawDraco`
 
@@ -495,8 +495,8 @@ El documento completo, en el subconjunto que el cargador soporta.
 
 **Miembros:**
 
-- `attributes`: Attributes preserved by the compression.
 - `bufferView`: Buffer view holding the Draco bitstream.
+- `attributes`: Attributes preserved by the compression.
 
 ### `pub struct RawEmissiveStrength`
 
@@ -547,12 +547,12 @@ Una luz punctual.
 
 **Miembros:**
 
-- `color`: Linear colour.
-- `innerConeAngle`: Spot inner cone angle in radians.
-- `intensity`: Intensity.
-- `outerConeAngle`: Spot outer cone angle in radians.
-- `range`: Attenuation range (`KHR_lights_punctual`).
 - `type`: `directional`, `point` or `spot`.
+- `color`: Linear colour.
+- `intensity`: Intensity.
+- `range`: Attenuation range (`KHR_lights_punctual`).
+- `innerConeAngle`: Spot inner cone angle in radians.
+- `outerConeAngle`: Spot outer cone angle in radians.
 
 ### `pub struct RawLights`
 
@@ -568,15 +568,15 @@ Un material.
 
 **Miembros:**
 
-- `alphaCutoff`: Alpha cutoff for `MASK`.
-- `alphaMode`: Alpha mode: `OPAQUE`, `MASK` or `BLEND`.
-- `doubleSided`: Render both faces when true.
+- `pbrMetallicRoughness`: Nearest-filter block.
 - `emissiveFactor`: Linear RGB emissive factor.
-- `emissiveTexture`: Emissive map.
-- `extensions`: Extensiones por material.
 - `normalTexture`: Tangent-space normal map.
 - `occlusionTexture`: Ambient occlusion map (R channel).
-- `pbrMetallicRoughness`: Nearest-filter block.
+- `emissiveTexture`: Emissive map.
+- `alphaMode`: Alpha mode: `OPAQUE`, `MASK` or `BLEND`.
+- `alphaCutoff`: Alpha cutoff for `MASK`.
+- `doubleSided`: Render both faces when true.
+- `extensions`: Extensiones por material.
 
 ### `pub struct RawMaterialExt`
 
@@ -584,17 +584,17 @@ Extensiones de un material.
 
 **Miembros:**
 
-- `KHR_materials_alpha`: Optional dedicated alpha/opacity map (non-core extension).
-- `KHR_materials_anisotropy`: Anisotropy.
-- `KHR_materials_clearcoat`: Clearcoat layer.
-- `KHR_materials_emissive_strength`: Multiplicador HDR para la emisión.
-- `KHR_materials_ior`: Index of refraction.
-- `KHR_materials_iridescence`: Thin-film iridescence.
-- `KHR_materials_sheen`: Fabric sheen.
-- `KHR_materials_specular`: Specular intensity.
-- `KHR_materials_transmission`: Transmission.
 - `KHR_materials_unlit`: Presencia de `KHR_materials_unlit`.
+- `KHR_materials_emissive_strength`: Multiplicador HDR para la emisión.
+- `KHR_materials_clearcoat`: Clearcoat layer.
+- `KHR_materials_sheen`: Fabric sheen.
+- `KHR_materials_transmission`: Transmission.
+- `KHR_materials_ior`: Index of refraction.
+- `KHR_materials_anisotropy`: Anisotropy.
 - `KHR_materials_volume`: Volume attenuation.
+- `KHR_materials_iridescence`: Thin-film iridescence.
+- `KHR_materials_specular`: Specular intensity.
+- `KHR_materials_alpha`: Optional dedicated alpha/opacity map (non-core extension).
 
 ### `pub struct RawMesh`
 
@@ -612,12 +612,12 @@ Una malla.
 **Miembros:**
 
 - `buffer`: Source buffer view.
-- `byteLength`: Compressed length in bytes.
 - `byteOffset`: Byte offset inside the source.
+- `byteLength`: Compressed length in bytes.
 - `byteStride`: Stride of decoded elements.
 - `count`: Element count.
-- `filter`: Meshopt filter (`NONE`, `OCTAHEDRAL`, `QUATERNION`, `EXPONENTIAL`).
 - `type`: Component type.
+- `filter`: Meshopt filter (`NONE`, `OCTAHEDRAL`, `QUATERNION`, `EXPONENTIAL`).
 
 ### `pub struct RawMorphTarget`
 
@@ -625,8 +625,8 @@ Un morph target de una primitiva.
 
 **Miembros:**
 
-- `NORMAL`: Normal delta accessor.
 - `POSITION`: Position delta accessor.
+- `NORMAL`: Normal delta accessor.
 
 ### `pub struct RawNode`
 
@@ -634,16 +634,16 @@ Un nodo: o dibuja una malla, o agrupa.
 
 **Miembros:**
 
+- `name`: Optional node name.
+- `mesh`: Mesh index, when the node draws.
+- `skin`: Skin index, when the node is skinned.
 - `camera`: Camera index, when the node carries a camera.
 - `children`: Children indices.
-- `extensions`: Node extensions (`KHR_lights_punctual`).
-- `mesh`: Mesh index, when the node draws.
-- `name`: Optional node name.
+- `translation`: Local translation.
 - `rotation`: Local rotation (quaternion).
 - `scale`: Local scale.
-- `skin`: Skin index, when the node is skinned.
-- `translation`: Local translation.
 - `weights`: Per-node morph target weights override.
+- `extensions`: Node extensions (`KHR_lights_punctual`).
 
 ### `pub struct RawNodeExt`
 
@@ -669,8 +669,8 @@ Orthographic projection parameters.
 
 - `xmag`: Horizontal magnification.
 - `ymag`: Vertical magnification.
-- `zfar`: Far clipping plane.
 - `znear`: Near clipping plane.
+- `zfar`: Far clipping plane.
 
 ### `pub struct RawPbr`
 
@@ -679,10 +679,10 @@ El bloque PBR de un material.
 **Miembros:**
 
 - `baseColorFactor`: RGBA base colour.
-- `baseColorTexture`: Base colour texture reference.
 - `metallicFactor`: Metallic factor.
-- `metallicRoughnessTexture`: Metallic-roughness texture reference.
 - `roughnessFactor`: Roughness factor.
+- `baseColorTexture`: Base colour texture reference.
+- `metallicRoughnessTexture`: Metallic-roughness texture reference.
 
 ### `pub struct RawPerspective`
 
@@ -690,11 +690,11 @@ Perspective projection parameters shared by core glTF and `KHR_camera_perspectiv
 
 **Miembros:**
 
-- `aspectRatio`: Aspect ratio.
-- `xfov`: Horizontal field of view in radians.
 - `yfov`: Vertical field of view in radians.
-- `zfar`: Far clipping plane (optional in glTF).
+- `xfov`: Horizontal field of view in radians.
+- `aspectRatio`: Aspect ratio.
 - `znear`: Near clipping plane.
+- `zfar`: Far clipping plane (optional in glTF).
 
 ### `pub struct RawPrimitive`
 
@@ -703,11 +703,11 @@ Una primitiva.
 **Miembros:**
 
 - `attributes`: Attribute accessors.
-- `extensions`: Primitive extensions.
+- `targets`: Morph targets.
 - `indices`: Index accessor.
 - `material`: Material index.
 - `mode`: Topology (`4` is triangles).
-- `targets`: Morph targets.
+- `extensions`: Primitive extensions.
 
 ### `pub struct RawPrimitiveExt`
 
@@ -742,10 +742,10 @@ Un sampler: filtros y wrap.
 
 **Miembros:**
 
-- `sheenColorFactor`: Sheen tint.
-- `sheenColorTexture`: Sheen color texture reference.
-- `sheenRoughnessFactor`: Sheen roughness.
 - `sheenStrengthFactor`: Sheen strength.
+- `sheenColorFactor`: Sheen tint.
+- `sheenRoughnessFactor`: Sheen roughness.
+- `sheenColorTexture`: Sheen color texture reference.
 
 ### `pub struct RawSkin`
 
@@ -800,11 +800,11 @@ Una referencia a textura con su UV set.
 
 **Miembros:**
 
-- `extensions`: Optional `KHR_texture_transform`.
 - `index`: Index into `textures`.
+- `texCoord`: UV set (0 unless the asset uses more).
+- `extensions`: Optional `KHR_texture_transform`.
 - `scale`: `normalTexture.scale`.
 - `strength`: `occlusionTexture.strength`.
-- `texCoord`: UV set (0 unless the asset uses more).
 
 ### `pub struct RawTexRefExt`
 
@@ -821,8 +821,8 @@ Extensiones de una referencia de textura.
 **Miembros:**
 
 - `offset`: UV translation.
-- `rotation`: UV rotation in radians.
 - `scale`: UV scale.
+- `rotation`: UV rotation in radians.
 
 ### `pub struct RawTexture`
 
@@ -830,8 +830,8 @@ Una textura: fuente y sampler.
 
 **Miembros:**
 
-- `sampler`: Index into `samplers`.
 - `source`: Index into `images`.
+- `sampler`: Index into `samplers`.
 
 ### `pub struct RawTransmission`
 
@@ -848,8 +848,8 @@ Una buffer view: un rango del BIN.
 
 **Miembros:**
 
-- `byteLength`: Length in bytes.
 - `byteOffset`: Byte offset inside the BIN chunk.
+- `byteLength`: Length in bytes.
 - `byteStride`: Byte stride, for interleaved data.
 - `extensions`: Buffer-view extensions.
 
@@ -867,9 +867,9 @@ Buffer-view extensions.
 
 **Miembros:**
 
-- `attenuationColor`: Volume attenuation colour.
-- `attenuationDistance`: Volume attenuation distance.
 - `thicknessFactor`: Volumetric thickness factor.
+- `attenuationDistance`: Volume attenuation distance.
+- `attenuationColor`: Volume attenuation colour.
 - `thicknessTexture`: Thickness texture reference.
 
 ## `pkg/blood3d/loaders/gltf/raw_json.blood`
@@ -888,8 +888,8 @@ different content hashes.
 
 **Miembros:**
 
-- `compute_normals`: Derive area-weighted normals when the file omits `NORMAL`.
 - `compute_tangents`: Compute MikkTSpace tangents when the file omits `TANGENT`.
+- `compute_normals`: Derive area-weighted normals when the file omits `NORMAL`.
 - `decode_textures`: Allocate `ResourceStore` textures for embedded images.
 - `scene_owner`: Owner tag of the imported `Scene`'s name interner.
 - `texture_budget_bytes`: Byte budget of the imported `ResourceStore` (bytes).
@@ -905,16 +905,16 @@ One imported camera, carrying its glTF projection parameters.
 
 **Miembros:**
 
-- `aspect`: Aspect ratio.
 - `node`: glTF node index that carries the camera.
 - `orthographic`: True for orthographic projection.
-- `xfov`: Horizontal field of view in radians (perspective, when `yfov` is absent).
-- `xmag`: Horizontal half-width (orthographic).
 - `yfov`: Vertical field of view in radians (perspective).
+- `xfov`: Horizontal field of view in radians (perspective, when `yfov` is absent).
+- `aspect`: Aspect ratio.
+- `xmag`: Horizontal half-width (orthographic).
 - `ymag`: Vertical half-height (orthographic).
-- `zfar`: Far clipping plane.
-- `znear`: Near clipping plane.
 - `zoom`: Orthographic zoom.
+- `znear`: Near clipping plane.
+- `zfar`: Far clipping plane.
 
 ### `pub fn ImportedCamera.to_camera(c: ImportedCamera) -> Result<blood3d.scene.Camera, blood3d.scene.CameraError>`
 
@@ -927,14 +927,14 @@ One imported `KHR_lights_punctual` light attached to a node.
 
 **Miembros:**
 
-- `color`: Linear RGB colour.
-- `inner_cone_angle`: Spot inner cone angle in radians.
-- `intensity`: Intensity.
-- `kind`: Light kind.
-- `light`: Index into the file's `KHR_lights_punctual.lights` array.
 - `node`: glTF node index that carries the light.
-- `outer_cone_angle`: Spot outer cone angle in radians.
+- `light`: Index into the file's `KHR_lights_punctual.lights` array.
+- `kind`: Light kind.
+- `color`: Linear RGB colour.
+- `intensity`: Intensity.
 - `range`: Attenuation range (`0` means infinite).
+- `inner_cone_angle`: Spot inner cone angle in radians.
+- `outer_cone_angle`: Spot outer cone angle in radians.
 
 ### `pub struct ImportedNode`
 
@@ -942,15 +942,15 @@ One glTF node resolved into the imported `Scene` hierarchy.
 
 **Miembros:**
 
+- `parent`: Parent glTF node index, `-1` for a root.
 - `id`: Created `Scene` node id.
 - `mesh`: Mesh index (`-1` when the node draws no mesh).
-- `parent`: Parent glTF node index, `-1` for a root.
-- `primitive_count`: Number of primitives drawn by this glTF node (`0` when it has no mesh). `1` keeps the geometry on `id`; `> 1` creates one child mesh node per primitive, in glTF primitive order.
-- `rotation`: Local rotation quaternion (`x, y, z, w`).
-- `scale`: Local scale.
 - `skin`: Skin index (`-1` when unskinned).
 - `translation`: Local translation.
+- `rotation`: Local rotation quaternion (`x, y, z, w`).
+- `scale`: Local scale.
 - `visible`: Initial visibility.
+- `primitive_count`: Number of primitives drawn by this glTF node (`0` when it has no mesh). `1` keeps the geometry on `id`; `> 1` creates one child mesh node per primitive, in glTF primitive order.
 
 ### `pub struct ImportedPrimitive`
 
@@ -960,10 +960,10 @@ One imported primitive: geometry and material handles plus counts.
 
 - `geometry`: Geometry id in `ImportedScene.geometries`.
 - `material`: Material id in `ImportedScene.materials` (`MATERIAL_ID_NONE` when none).
+- `vertices`: Number of vertices.
+- `triangles`: Number of triangles.
 - `morph_targets`: Number of morph targets.
 - `skinned`: True when `JOINTS_0` and `WEIGHTS_0` were imported.
-- `triangles`: Number of triangles.
-- `vertices`: Number of vertices.
 
 ### `pub struct ImportedScene`
 
@@ -971,25 +971,25 @@ The complete result of importing one glTF 2.0 document (contract C5).
 
 **Miembros:**
 
-- `cameras`: Cameras in node order.
-- `clips`: Animation clips in glTF animation order, ready for `animation` (L9).
-- `content_hash`: Deterministic BLAKE3 digest of input bytes and `options`.
-- `diagnostics`: Non-fatal diagnostics: unsupported extensions, undecodable images, etc.
+- `scene`: Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
 - `geometries`: Imported geometries, one per decoded primitive.
+- `materials`: Imported PBR materials.
+- `textures`: CPU texture storage for decoded/sized images.
+- `material_ids`: Material ids in glTF material order.
 - `images`: Still-encoded image bytes from the source (`Gltf.images`).
 - `imported_textures`: Allocated textures with their map slot and sRGB/linear flag.
-- `lights`: Punctual lights in node order.
-- `material_ids`: Material ids in glTF material order.
-- `materials`: Imported PBR materials.
-- `morph_targets`: Morph target deltas per primitive in `Gltf.primitives` order.
-- `nodes`: Imported nodes in glTF node-index order.
-- `options`: Options used for this import.
-- `pbr_ext_v2`: Single C2 `MaterialExtV2` sidecar in glTF material order, derived from the decoded `KHR_materials_*` and `KHR_texture_transform` factors. `emissive_strength` stays at `1.0`: the glTF factor is baked once into `Material.emissive` so C2 renderers never double-scale emission.
 - `primitives`: Imported primitives in `Gltf.primitives` order.
-- `scene`: Scene graph with instantiated hierarchy, cameras, lights, skins and morphs.
+- `nodes`: Imported nodes in glTF node-index order.
 - `skeletons`: Imported skins in glTF skin order.
 - `skin_ids`: Skin store ids in glTF skin order (`SKIN_NONE` when no mesh node uses it).
-- `textures`: CPU texture storage for decoded/sized images.
+- `clips`: Animation clips in glTF animation order, ready for `animation` (L9).
+- `cameras`: Cameras in node order.
+- `lights`: Punctual lights in node order.
+- `pbr_ext_v2`: Single C2 `MaterialExtV2` sidecar in glTF material order, derived from the decoded `KHR_materials_*` and `KHR_texture_transform` factors. `emissive_strength` stays at `1.0`: the glTF factor is baked once into `Material.emissive` so C2 renderers never double-scale emission.
+- `morph_targets`: Morph target deltas per primitive in `Gltf.primitives` order.
+- `diagnostics`: Non-fatal diagnostics: unsupported extensions, undecodable images, etc.
+- `content_hash`: Deterministic BLAKE3 digest of input bytes and `options`.
+- `options`: Options used for this import.
 
 ### `pub fn ImportedScene.new(options: ImportOptions) -> ImportedScene`
 
@@ -1010,8 +1010,8 @@ One imported glTF skin, ready for `PoseMixer` (L9).
 
 **Miembros:**
 
-- `inverse_bind`: Inverse bind matrix per joint.
 - `joints`: Joint glTF node indices in palette order.
+- `inverse_bind`: Inverse bind matrix per joint.
 - `skeleton`: Optional root skeleton node index (`-1` when absent).
 
 ### `pub struct ImportedTexture`
@@ -1020,10 +1020,10 @@ One texture allocated in `ImportedScene.textures` for a material map slot.
 
 **Miembros:**
 
-- `id`: Texture id in `ImportedScene.textures`.
 - `image`: Index into `ImportedScene.images` / `Gltf.images`.
 - `slot`: Material map slot served by this texture.
 - `srgb`: True when the stored format is sRGB, false for linear data.
+- `id`: Texture id in `ImportedScene.textures`.
 
 ### `pub fn content_hash_of(bytes: [u8], options: ImportOptions) -> [u8; 32]`
 
@@ -1067,12 +1067,12 @@ One decoded glTF animation channel.
 
 **Miembros:**
 
-- `components`: Components per value (1, 3, or 4).
-- `interpolation`: Interpolation mode.
-- `path`: Animated property.
 - `target_node`: Target node index (`-1` when omitted).
+- `path`: Animated property.
+- `interpolation`: Interpolation mode.
 - `times`: Keyframe timestamps in seconds.
 - `values`: Packed keyframe output floats.
+- `components`: Components per value (1, 3, or 4).
 
 ### `pub struct AnimClipData`
 
@@ -1080,9 +1080,9 @@ One decoded glTF animation clip.
 
 **Miembros:**
 
-- `channels`: Channels in file order.
-- `duration`: Maximum keyframe time in seconds.
 - `name`: Clip name (empty when unnamed).
+- `duration`: Maximum keyframe time in seconds.
+- `channels`: Channels in file order.
 
 ### `pub enum AnimInterp`
 
@@ -1090,9 +1090,9 @@ Interpolation mode of one glTF animation channel.
 
 **Miembros:**
 
-- `CubicSpline`: Cubic Hermite spline (`CUBICSPLINE`).
-- `Linear`: Linear interpolation (`LINEAR`).
 - `Step`: Hold previous value (`STEP`).
+- `Linear`: Linear interpolation (`LINEAR`).
+- `CubicSpline`: Cubic Hermite spline (`CUBICSPLINE`).
 
 ### `pub enum AnimPath`
 
@@ -1100,9 +1100,9 @@ Property driven by one glTF animation channel.
 
 **Miembros:**
 
+- `Translation`: Node translation (`VEC3`).
 - `Rotation`: Node rotation quaternion (`VEC4`).
 - `Scale`: Node scale (`VEC3`).
-- `Translation`: Node translation (`VEC3`).
 - `Weights`: Morph target weights (`SCALAR` array per keyframe).
 
 ### `pub struct Gltf`
@@ -1111,17 +1111,17 @@ The decoded contents of one glTF file.
 
 **Miembros:**
 
-- `animations`: Animation clips, in file order.
-- `draws`: Drawable nodes, flattened to world space.
-- `images`: Encoded images, in file order.
-- `light_dir`: Direction of the file's directional light, if it declares one.
-- `lights`: Lights, in file order.
-- `materials`: Materials, in file order.
-- `mesh_primitives`: `(first_primitive, primitive_count)` for each glTF mesh.
-- `mesh_weights`: Default morph target weights per mesh (in `primitives` order).
 - `primitives`: Primitives, in file order.
-- `raw`: The raw JSON document, including node hierarchy, cameras, samplers and extensions; lets `scene_import` build the full scene without re-parsing.
+- `materials`: Materials, in file order.
+- `lights`: Lights, in file order.
+- `draws`: Drawable nodes, flattened to world space.
+- `light_dir`: Direction of the file's directional light, if it declares one.
+- `images`: Encoded images, in file order.
 - `skins`: Skins, in file order.
+- `animations`: Animation clips, in file order.
+- `mesh_weights`: Default morph target weights per mesh (in `primitives` order).
+- `mesh_primitives`: `(first_primitive, primitive_count)` for each glTF mesh.
+- `raw`: The raw JSON document, including node hierarchy, cameras, samplers and extensions; lets `scene_import` build the full scene without re-parsing.
 
 ### `pub enum GltfError`
 
@@ -1129,12 +1129,12 @@ An error of the loader, with the JSON path or byte offset that caused it.
 
 **Miembros:**
 
-- `AccessorOutOfRange`: An accessor points outside its buffer view.
+- `NotGltf`: The file is not a GLB and not valid JSON.
 - `BadVersion`: The asset version is not 2.x.
 - `MissingField`: A required array is missing.
-- `NoPosition`: A mesh has no `POSITION`.
-- `NotGltf`: The file is not a GLB and not valid JSON.
+- `AccessorOutOfRange`: An accessor points outside its buffer view.
 - `UnsupportedComponent`: A component type the loader does not decode yet.
+- `NoPosition`: A mesh has no `POSITION`.
 
 ### `pub fn GltfError.b3d_id(e: GltfError) -> str`
 
@@ -1150,8 +1150,8 @@ example. Native hosts decode offline or link `pkg/image` themselves.
 
 **Miembros:**
 
-- `bytes`: The file bytes exactly as they sit in the BIN chunk.
 - `kind`: `0` for PNG, `1` for JPEG, `2` for anything else.
+- `bytes`: The file bytes exactly as they sit in the BIN chunk.
 
 ### `pub struct Light`
 
@@ -1159,9 +1159,9 @@ A light from the file.
 
 **Miembros:**
 
+- `kind`: What kind it is.
 - `color`: Linear colour.
 - `intensity`: Intensity.
-- `kind`: What kind it is.
 
 ### `pub enum LightKind`
 
@@ -1179,41 +1179,41 @@ A material as glTF describes it, narrowed to what blood.3d shades.
 
 **Miembros:**
 
-- `alpha`: Alpha component of `baseColorFactor`.
-- `alpha_cutoff`: Alpha cutoff for `"MASK"`.
-- `alpha_mode`: Alpha blending mode resolved from glTF `"OPAQUE"`, `"MASK"`, `"BLEND"`.
+- `base_color`: Linear base colour.
+- `metallic`: Metallic factor.
+- `roughness`: Roughness factor.
+- `unlit`: `KHR_materials_unlit` present.
+- `emissive_light`: Index into `Gltf.lights` when this material emits, `-1` otherwise.
+- `base_texture`: Index into `Gltf.images` for its base colour map, `-1` when none.
+- `normal_texture`: Index into `Gltf.images` for its normal map, `-1` when none.
+- `metallic_roughness_texture`: Index into `Gltf.images` for its metallic-roughness map, `-1` when none.
+- `emissive_texture`: Index into `Gltf.images` for its emissive map, `-1` when none.
+- `occlusion_texture`: Index into `Gltf.images` for its occlusion map, `-1` when none.
 - `alpha_texture`: Index into `Gltf.images` for its alpha map, `-1` when none.
+- `uv_transforms`: `KHR_texture_transform` per `MapSlot` order (base, normal, MR, emissive, AO, alpha).
+- `normal_scale`: Normal map scale from `KHR_materials_normalmap` / glTF `normalTexture.scale`.
+- `occlusion_strength`: Occlusion strength from `occlusionTexture.strength`.
+- `clearcoat`: `KHR_materials_clearcoat` strength.
+- `clearcoat_roughness`: `KHR_materials_clearcoat` roughness.
+- `sheen`: `KHR_materials_sheen` strength.
+- `sheen_roughness`: `KHR_materials_sheen` roughness.
+- `sheen_color`: `KHR_materials_sheen` colour.
+- `transmission`: `KHR_materials_transmission` factor.
+- `ior`: `KHR_materials_ior` refraction index.
 - `anisotropy`: `KHR_materials_anisotropy` strength.
 - `anisotropy_rotation`: `KHR_materials_anisotropy` rotation in radians.
 - `attenuation_color`: `KHR_materials_volume` attenuation colour.
 - `attenuation_distance`: `KHR_materials_volume` attenuation distance.
-- `base_color`: Linear base colour.
-- `base_texture`: Index into `Gltf.images` for its base colour map, `-1` when none.
-- `clearcoat`: `KHR_materials_clearcoat` strength.
-- `clearcoat_roughness`: `KHR_materials_clearcoat` roughness.
-- `double_sided`: True when both faces are rendered.
-- `emissive_factor`: Linear emissive factor.
-- `emissive_light`: Index into `Gltf.lights` when this material emits, `-1` otherwise.
-- `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
-- `emissive_texture`: Index into `Gltf.images` for its emissive map, `-1` when none.
-- `ior`: `KHR_materials_ior` refraction index.
 - `iridescence`: `KHR_materials_iridescence` strength.
-- `metallic`: Metallic factor.
-- `metallic_roughness_texture`: Index into `Gltf.images` for its metallic-roughness map, `-1` when none.
-- `normal_scale`: Normal map scale from `KHR_materials_normalmap` / glTF `normalTexture.scale`.
-- `normal_texture`: Index into `Gltf.images` for its normal map, `-1` when none.
-- `occlusion_strength`: Occlusion strength from `occlusionTexture.strength`.
-- `occlusion_texture`: Index into `Gltf.images` for its occlusion map, `-1` when none.
-- `roughness`: Roughness factor.
-- `sheen`: `KHR_materials_sheen` strength.
-- `sheen_color`: `KHR_materials_sheen` colour.
-- `sheen_roughness`: `KHR_materials_sheen` roughness.
 - `specular_factor`: `KHR_materials_specular` factor.
-- `transmission`: `KHR_materials_transmission` factor.
-- `unlit`: `KHR_materials_unlit` present.
+- `emissive_strength`: Multiplier from `KHR_materials_emissive_strength` (default `1.0`).
 - `uv_offset`: UV offset from `KHR_texture_transform`.
 - `uv_scale`: UV scale from `KHR_texture_transform`.
-- `uv_transforms`: `KHR_texture_transform` per `MapSlot` order (base, normal, MR, emissive, AO, alpha).
+- `alpha`: Alpha component of `baseColorFactor`.
+- `alpha_mode`: Alpha blending mode resolved from glTF `"OPAQUE"`, `"MASK"`, `"BLEND"`.
+- `alpha_cutoff`: Alpha cutoff for `"MASK"`.
+- `double_sided`: True when both faces are rendered.
+- `emissive_factor`: Linear emissive factor.
 
 ### `pub fn Material.uv_transform(m: Material, slot: blood3d.material.MapSlot) -> UvTransform`
 
@@ -1225,8 +1225,8 @@ Position and optional normal deltas for one morph target.
 
 **Miembros:**
 
-- `normals`: Normal deltas: three `f32` per vertex (empty when absent).
 - `positions`: Position deltas: three `f32` per vertex.
+- `normals`: Normal deltas: three `f32` per vertex (empty when absent).
 
 ### `pub struct NodeDraw`
 
@@ -1250,17 +1250,17 @@ directly from the GLB without holding an interleaved copy of the geometry.
 
 **Miembros:**
 
-- `colors`: Vertex colors: four `f32` per vertex (empty when absent).
-- `indices`: Triangle indices.
-- `joints`: Skin joint indices: four `u16` per vertex (empty when unskinned).
-- `material`: Material this primitive uses (`-1` when it has none).
-- `morph_targets`: Morph targets attached to this primitive.
-- `normals`: Normal: three `f32` per vertex (empty when absent).
 - `positions`: Position: three `f32` per vertex.
+- `normals`: Normal: three `f32` per vertex (empty when absent).
 - `tangents`: Tangent: four `f32` per vertex (`xyz` + handedness), empty when absent.
 - `uvs`: UV: two `f32` per vertex (empty when absent).
 - `uvs1`: Second UV set: two `f32` per vertex (empty when absent).
+- `colors`: Vertex colors: four `f32` per vertex (empty when absent).
+- `indices`: Triangle indices.
+- `material`: Material this primitive uses (`-1` when it has none).
+- `joints`: Skin joint indices: four `u16` per vertex (empty when unskinned).
 - `weights`: Skin joint weights: four `f32` per vertex (empty when unskinned).
+- `morph_targets`: Morph targets attached to this primitive.
 
 ### `pub fn Primitive.interleaved(p: Primitive) -> Vec<f32>`
 
@@ -1276,8 +1276,8 @@ One decoded glTF skin.
 
 **Miembros:**
 
-- `inverse_bind`: Inverse bind matrix per joint (identity when omitted in the file).
 - `joints`: Node indices in joint palette order.
+- `inverse_bind`: Inverse bind matrix per joint (identity when omitted in the file).
 - `skeleton`: Root skeleton node index (`-1` when absent).
 
 ### `pub const UV_TRANSFORM_IDENTITY: UvTransform`
@@ -1291,8 +1291,8 @@ Per-slot `KHR_texture_transform` (offset, scale, rotation and UV set).
 **Miembros:**
 
 - `offset`: UV translation.
-- `rotation`: UV rotation in radians.
 - `scale`: UV scale.
+- `rotation`: UV rotation in radians.
 - `uv_set`: `TEXCOORD_n` set index.
 
 ### `pub fn to_blood_material(m: Material) -> blood3d.material.Material`

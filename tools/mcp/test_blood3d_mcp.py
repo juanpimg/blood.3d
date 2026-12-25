@@ -114,7 +114,7 @@ MOCK_BLOOD = '''#!/usr/bin/env python3
 import pathlib, sys
 MOCK_FILM = ''' + repr(MOCK_FILM) + '''
 if sys.argv[1:2] == ["--version"]:
-    print("blood 0.0.19 (#mock, store vintage #00000000)")
+    print("blood 0.0.23 (#mock, store vintage #00000000)")
     sys.exit(0)
 if sys.argv[1:2] == ["build"]:
     project = pathlib.Path(sys.argv[2]).resolve()
@@ -291,7 +291,7 @@ class ProjectAndValidationTests(unittest.TestCase):
 
     def test_engine_info(self):
         info = tool_payload(self.c.tool("engine_info"))
-        self.assertIn("blood 0.0.19", info["toolchain_version"])
+        self.assertIn("blood 0.0.23", info["toolchain_version"])
         self.assertEqual(info["backend"], "native-software")
         self.assertEqual(info["limits"]["max_resolution"], {"width": 1920, "height": 1920})
         self.assertEqual(info["formats"], ["mp4", "webm", "png_sequence"])

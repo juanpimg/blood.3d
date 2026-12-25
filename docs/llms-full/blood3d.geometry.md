@@ -121,6 +121,13 @@ Packs position, normal and `uv0` the way `interleaved_32` lays them out.
 A 3D curve as data: its kind, the points it is built from, whether it closes
 and (for Catmull-Rom) its tension.
 
+**Miembros:**
+
+- `kind`: 
+- `points`: 
+- `closed`: 
+- `tension`: 
+
 ### `pub fn Curve.catmull_rom(points: [math.Vec3], closed: bool, tension: f32) -> Curve`
 
 Catmull-Rom spline through `points`; `tension` 0.5 is the classic value.
@@ -164,15 +171,20 @@ Family of a `Curve`.
 
 **Miembros:**
 
-- `CatmullRom`: Catmull-Rom spline through every point.
-- `CubicBezier`: Cubic Bézier (4 control points).
 - `Line`: Straight segment between two points.
 - `QuadraticBezier`: Quadratic Bézier (3 control points).
+- `CubicBezier`: Cubic Bézier (4 control points).
+- `CatmullRom`: Catmull-Rom spline through every point.
 
 ### `pub struct CurvePath`
 
 A sequence of curves evaluated as one path. A parameter `t` in `[0, 1]` maps
 onto the curves by arc-length share, so every curve contributes evenly.
+
+**Miembros:**
+
+- `curves`: 
+- `auto_close`: 
 
 ### `pub fn CurvePath.add(mut p: CurvePath, move c: Curve)`
 
@@ -200,6 +212,11 @@ of the parameter range, so `t = 0` is the first endpoint and `t = 1` the last.
 ### `pub struct Path`
 
 A 2D path built from commands; materializing it produces `Vec2` points.
+
+**Miembros:**
+
+- `commands`: 
+- `closed`: 
 
 ### `pub fn Path.bezier_curve_to(mut p: Path, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32)`
 
@@ -245,16 +262,21 @@ One drawing command of a 2D `Path`.
 
 **Miembros:**
 
-- `Close`: Closes the current sub-path back to its first point.
-- `CubicTo`: Cubic Bézier to `(x, y)` with controls `(c1x, c1y)` and `(c2x, c2y)`.
-- `LineTo`: Straight line to `(x, y)`.
 - `MoveTo`: Starts a sub-path at `(x, y)`.
+- `LineTo`: Straight line to `(x, y)`.
 - `QuadraticTo`: Quadratic Bézier to `(x, y)` with control `(cx, cy)`.
+- `CubicTo`: Cubic Bézier to `(x, y)` with controls `(c1x, c1y)` and `(c2x, c2y)`.
+- `Close`: Closes the current sub-path back to its first point.
 
 ### `pub struct Shape`
 
 A closed 2D outline plus its holes. It is a `Path` with the hole paths
 attached, so one shape feeds the future triangulator without a second type.
+
+**Miembros:**
+
+- `path`: 
+- `holes`: 
 
 ### `pub fn Shape.add_hole(mut s: Shape, move hole: Path)`
 
@@ -296,6 +318,10 @@ Adds a quadratic Bézier to the outline.
 
 Records sub-paths with curves and turns them into `Shape`s. A `move_to`
 starts a new sub-path; `to_shapes` builds one shape per sub-path.
+
+**Miembros:**
+
+- `sub_paths`: 
 
 ### `pub fn ShapePath.bezier_curve_to(mut s: ShapePath, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32)`
 
@@ -339,11 +365,11 @@ Error of building or editing a geometry. Each variant carries a stable
 
 **Miembros:**
 
-- `AttributeOverflow`: A layout would carry more attributes than the upload path allows.
-- `InvalidIndex`: An index names a vertex that does not exist, or a draw group runs past the index buffer.
 - `LayoutMismatch`: A pushed vertex does not have the layout's stride, or two geometries with different layouts were merged.
-- `NotIndexed`: An operation that needs indices was given a non-indexed geometry.
+- `InvalidIndex`: An index names a vertex that does not exist, or a draw group runs past the index buffer.
+- `AttributeOverflow`: A layout would carry more attributes than the upload path allows.
 - `TopologyMismatch`: Two geometries disagree on topology where the operation needs them to agree.
+- `NotIndexed`: An operation that needs indices was given a non-indexed geometry.
 
 ### `pub fn GeometryError.b3d_id(e: GeometryError) -> str`
 
@@ -357,16 +383,33 @@ A contiguous run of indices that shares one material slot.
 
 **Miembros:**
 
-- `flags`: Reserved per-group flags; must be 0 in M2.
-- `index_count`: Number of indices in the run.
 - `index_start`: First index of the run.
+- `index_count`: Number of indices in the run.
 - `material_slot`: Material slot the run draws with.
+- `flags`: Reserved per-group flags; must be 0 in M2.
 
 ### `pub struct Geometry`
 
 Indexed mesh data in CPU: interleaved vertices, canonical `u32` indices,
 draw groups, bounds and counters. It owns its `Vec`s and lives in a
 `GeometryStore`; it holds no system memory of its own.
+
+**Miembros:**
+
+- `vertices`: 
+- `indices`: 
+- `layout`: 
+- `groups`: 
+- `bounds`: 
+- `topology`: 
+- `vertex_count`: 
+- `max_index`: 
+- `users`: 
+- `revision`: 
+- `growths`: 
+- `pos_offset`: 
+- `normal_offset`: 
+- `uv0_offset`: 
 
 ### `pub fn Geometry.add_group(mut g: Geometry, group: DrawGroup) fails { GeometryError }`
 
@@ -497,9 +540,9 @@ Primitive topology of an index buffer.
 
 **Miembros:**
 
+- `Triangles`: Every three indices are one triangle.
 - `Lines`: Every two indices are one line segment.
 - `Points`: Every index is one point.
-- `Triangles`: Every three indices are one triangle.
 
 ### `pub struct Triangle`
 
@@ -543,13 +586,13 @@ Descriptor for an externally owned GPU vertex attribute buffer
 **Miembros:**
 
 - `buffer_id`: Opaque backend buffer identifier.
-- `component_bytes`: Byte size of one scalar component (e.g. 4 for `f32`, 2 for `u16`).
 - `component_count`: Number of scalar components per element (e.g. 3 for position, 2 for UV).
-- `count`: Total element count.
-- `normalized`: Whether integer data should be normalized to `[0, 1]` or `[-1, 1]`.
-- `offset`: Byte offset to the first element inside the buffer.
+- `component_bytes`: Byte size of one scalar component (e.g. 4 for `f32`, 2 for `u16`).
 - `stride`: Byte stride between consecutive elements (`0` means tightly packed).
+- `offset`: Byte offset to the first element inside the buffer.
+- `count`: Total element count.
 - `version`: Monotonic version counter bumped on external updates.
+- `normalized`: Whether integer data should be normalized to `[0, 1]` or `[-1, 1]`.
 
 ### `pub fn ExternalBufferAttr.byte_length(a: ExternalBufferAttr) -> u64`
 
@@ -577,6 +620,10 @@ The geometry id that names no geometry.
 
 Handle to a geometry owned by a `GeometryStore`.
 
+**Miembros:**
+
+- `h`: 
+
 ### `pub fn GeometryId.is_none(id: GeometryId) -> bool`
 
 True when `id` names no geometry.
@@ -592,14 +639,20 @@ Attribute backed by a resource buffer (the equivalent of
 **Miembros:**
 
 - `buffer`: The buffer that holds the attribute.
-- `format`: How the attribute is stored.
 - `offset`: Byte offset of the attribute inside one item.
 - `stride`: Bytes one whole item occupies.
+- `format`: How the attribute is stored.
 
 ### `pub struct InstancedBufferGeometry`
 
 A base `Geometry` plus the per-instance attributes that describe how to draw
 it many times.
+
+**Miembros:**
+
+- `base`: 
+- `instance_count`: 
+- `attributes`: 
 
 ### `pub fn InstancedBufferGeometry.attribute(g: InstancedBufferGeometry, semantic: Semantic) -> Option<GpuAttribute>`
 
@@ -637,13 +690,20 @@ Attribute carved out of an `InterleavedBuffer` (the equivalent of
 
 **Miembros:**
 
-- `format`: How the attribute is stored.
 - `offset`: Byte offset of the attribute inside one item.
 - `stride`: Bytes one whole item occupies.
+- `format`: How the attribute is stored.
 
 ### `pub struct InterleavedBuffer`
 
 Interleaved CPU stream: `stride` bytes per item, pushed whole.
+
+**Miembros:**
+
+- `data`: 
+- `stride`: 
+- `count`: 
+- `revision`: 
 
 ### `pub fn InterleavedBuffer.attribute(b: InterleavedBuffer, offset: u32, format: VertexFormat) -> Option<InterleavedAttribute>`
 
@@ -681,6 +741,13 @@ Bytes per item.
 
 Sampler over increasing times and `stride`-component values.
 
+**Miembros:**
+
+- `kind`: 
+- `times`: 
+- `values`: 
+- `stride`: 
+
 ### `pub fn Interpolant.component_count(i: Interpolant) -> u32`
 
 Components per key.
@@ -706,9 +773,9 @@ Which rule an `Interpolant` samples with.
 
 **Miembros:**
 
+- `Linear`: Straight line between the two surrounding keys.
 - `Cubic`: Tangent-blended spline between the two surrounding keys.
 - `Discrete`: The value of the key at or before `t`.
-- `Linear`: Straight line between the two surrounding keys.
 
 ## `pkg/blood3d/geometry/layout.blood`
 
@@ -722,15 +789,15 @@ Meaning of a vertex attribute.
 
 **Miembros:**
 
-- `Color`: Vertex color.
-- `Custom`: A caller-defined attribute.
-- `Joints`: Skinning joint indices.
-- `Normal`: Object-space normal.
 - `Position`: Object-space position.
+- `Normal`: Object-space normal.
 - `Tangent`: Tangent with the handedness in `w`.
 - `Uv0`: First UV set.
 - `Uv1`: Second UV set.
+- `Color`: Vertex color.
+- `Joints`: Skinning joint indices.
 - `Weights`: Skinning weights.
+- `Custom`: A caller-defined attribute.
 
 ### `pub struct VertexAttribute`
 
@@ -739,9 +806,9 @@ starts and which shader location reads it.
 
 **Miembros:**
 
+- `semantic`: What the attribute holds.
 - `format`: How the attribute is stored.
 - `offset`: Byte offset from the start of the vertex.
-- `semantic`: What the attribute holds.
 - `shader_location`: `@location` the vertex shader reads it from.
 
 ### `pub enum VertexFormat`
@@ -754,13 +821,13 @@ Storage format of a vertex attribute.
 - `F32x2`: Two 32-bit floats.
 - `F32x3`: Three 32-bit floats.
 - `F32x4`: Four 32-bit floats.
+- `U8x4`: Four unsigned bytes.
 - `U16x2`: Two unsigned 16-bit integers.
 - `U16x4`: Four unsigned 16-bit integers.
 - `U32`: One unsigned 32-bit integer.
 - `U32x2`: Two unsigned 32-bit integers.
 - `U32x3`: Three unsigned 32-bit integers.
 - `U32x4`: Four unsigned 32-bit integers.
-- `U8x4`: Four unsigned bytes.
 
 ### `pub fn VertexFormat.byte_size(f: VertexFormat) -> u32`
 
@@ -774,6 +841,11 @@ Number of components of format `f`.
 
 Interleaved vertex layout: one stride and the attributes inside it. The
 attributes are append-only and must not overlap or leave the stride.
+
+**Miembros:**
+
+- `stride`: 
+- `attrs`: 
 
 ### `pub fn VertexLayout.attribute(l: VertexLayout, i: u64) -> Option<VertexAttribute>`
 
@@ -833,8 +905,8 @@ Axis-aligned 2D box (16 B). Defaults to `Box2.EMPTY` (`min = +inf`,
 
 **Miembros:**
 
-- `max`: Upper corner; `-inf` on both axes when empty.
 - `min`: Lower corner; `+inf` on both axes when empty.
+- `max`: Upper corner; `-inf` on both axes when empty.
 
 ### `pub fn Box2.contains(b: Box2, p: math.Vec2) -> bool`
 
@@ -873,10 +945,10 @@ the three angles next to the order.
 
 **Miembros:**
 
-- `order`: Order the three rotations compose in.
 - `x`: Rotation about X, in radians.
 - `y`: Rotation about Y, in radians.
 - `z`: Rotation about Z, in radians.
+- `order`: Order the three rotations compose in.
 
 ### `pub fn Euler.from_quat(q: math.Quat, order: math.EulerRot) -> Euler`
 
@@ -893,8 +965,8 @@ Closed 3D segment (24 B). Defaults to a zero-length segment at the origin.
 
 **Miembros:**
 
-- `end`: Second endpoint.
 - `start`: First endpoint.
+- `end`: Second endpoint.
 
 ### `pub fn Line3.closest_point(l: Line3, p: math.Vec3) -> math.Vec3`
 
@@ -940,8 +1012,8 @@ Plane `normal · p = constant` with a unit normal (16 B). Defaults to the
 
 **Miembros:**
 
-- `constant`: Signed distance from the origin along `normal`.
 - `normal`: Unit normal of the plane.
+- `constant`: Signed distance from the origin along `normal`.
 
 ### `pub fn Plane.classify(p: Plane, point: math.Vec3, epsilon: f32) -> PlaneSide`
 
@@ -962,8 +1034,8 @@ Which side of a plane a point lies on.
 **Miembros:**
 
 - `Back`: Behind the plane (`distance < -epsilon`).
-- `Front`: In front of the plane (`distance > epsilon`).
 - `On`: On the plane (`|distance| <= epsilon`).
+- `Front`: In front of the plane (`distance > epsilon`).
 
 ### `pub struct Sphere`
 
@@ -996,8 +1068,8 @@ Spherical coordinates (12 B), `phi` measured from `+Y` and `theta` around
 
 **Miembros:**
 
-- `phi`: Polar angle from `+Y`, in radians.
 - `radius`: Distance from the origin.
+- `phi`: Polar angle from `+Y`, in radians.
 - `theta`: Azimuth around `+Y`, in radians.
 
 ### `pub fn Spherical.from_vec3(v: math.Vec3) -> Spherical`
@@ -1201,6 +1273,11 @@ The audit a `close` reports.
 Owner of the `Geometry` values of a scene. Every id is generational, so a
 released id never resolves again; `gc` frees the entries whose `users` is 0
 and `close` is the single public teardown.
+
+**Miembros:**
+
+- `items`: 
+- `revision`: 
 
 ### `pub fn GeometryStore.close(mut s: GeometryStore) -> GeometryAudit`
 

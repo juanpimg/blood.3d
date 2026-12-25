@@ -1,6 +1,6 @@
 #!/bin/sh
 # deps-check: every pkg/<name> the roadmap names must exist at the pinned
-# revision (0.0.19). With arguments, checks only those names.
+# revision (0.0.23). With arguments, checks only those names.
 #
 # `blood pkg add --dry-run --test <name>` resolves the name against the pinned
 # toolchain. `--test` keeps the check about existence: a package already listed
@@ -26,8 +26,8 @@ printf '%s\n' $list | xargs -P4 -n1 sh -c '
   status=0
   (cd pkg/blood3d/core && "$BLOOD" pkg add --dry-run --test "$name" >/dev/null 2>&1) || status=$?
   case "$status" in
-      0|3) ;; # 3 = exists at 0.0.19 but needs ffi/caps authority (see header).
-      *) echo "deps-check: missing pkg/$name at 0.0.19" >&2; exit 1 ;;
+      0|3) ;; # 3 = exists at 0.0.23 but needs ffi/caps authority (see header).
+      *) echo "deps-check: missing pkg/$name at 0.0.23" >&2; exit 1 ;;
   esac
 ' sh || exit 1
-echo "ok: $(printf '%s\n' $list | wc -l) packages available at 0.0.19"
+echo "ok: $(printf '%s\n' $list | wc -l) packages available at 0.0.23"

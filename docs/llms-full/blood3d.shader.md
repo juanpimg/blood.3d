@@ -25,8 +25,8 @@ Compute shader dispatch descriptor (`ComputeNode` / `ComputePipeline` — D-05 c
 
 **Miembros:**
 
-- `dispatch_count`: Number of workgroups dispatched `(x, y, z)`.
 - `workgroup_size`: Local workgroup dimensions `(x, y, z)`.
+- `dispatch_count`: Number of workgroups dispatched `(x, y, z)`.
 
 ### `pub fn ComputeDispatch.is_valid(d: ComputeDispatch) -> bool`
 
@@ -42,11 +42,11 @@ Reusable WGSL shader snippet identifier (`ShaderChunk`).
 
 **Miembros:**
 
-- `AoMap`: Indirect diffuse ambient occlusion modulation.
-- `ColorSpace`: Linear-to-sRGB output conversion.
 - `Common`: Common math constants and saturate helper.
+- `ColorSpace`: Linear-to-sRGB output conversion.
 - `Fog`: Exponential-squared fog blending.
 - `LightsPbr`: Metallic-roughness PBR direct lighting helper.
+- `AoMap`: Indirect diffuse ambient occlusion modulation.
 - `ShadowMap`: Depth-comparison shadow sampling helper.
 - `Tonemap`: ACES Filmic tone mapping curve.
 
@@ -66,12 +66,12 @@ Error of declaring a uniform group. Each variant carries a stable `B3D` code.
 
 **Miembros:**
 
+- `Misaligned`: A uniform's offset is not a multiple of its WGSL alignment.
 - `DuplicateName`: Another uniform already uses the name.
+- `TooLarge`: The group would exceed `MAX_UNIFORM_BYTES`.
+- `Overlap`: A uniform's `[offset, offset + size)` range overlaps another one.
 - `InvalidSize`: A uniform's declared size differs from its WGSL kind's byte size.
 - `InvalidSource`: `pkg/shader` rejected the source.
-- `Misaligned`: A uniform's offset is not a multiple of its WGSL alignment.
-- `Overlap`: A uniform's `[offset, offset + size)` range overlaps another one.
-- `TooLarge`: The group would exceed `MAX_UNIFORM_BYTES`.
 
 ### `pub fn ShaderError.b3d_id(e: ShaderError) -> str`
 
@@ -86,13 +86,13 @@ Raw custom shader descriptor bypassing built-in uniform injection
 
 **Miembros:**
 
+- `name`: Human-readable shader identifier.
+- `vertex_src`: Vertex stage WGSL source.
+- `fragment_src`: Fragment stage WGSL source.
+- `uniforms`: Declared uniform layout group.
 - `depth_test`: Whether depth testing is enabled.
 - `depth_write`: Whether depth writes are enabled.
-- `fragment_src`: Fragment stage WGSL source.
-- `name`: Human-readable shader identifier.
 - `transparent`: Whether alpha blending is enabled.
-- `uniforms`: Declared uniform layout group.
-- `vertex_src`: Vertex stage WGSL source.
 
 ### `pub fn RawShaderDesc.new(name: str, vertex_src: str, fragment_src: str, move uniforms: UniformsGroup) -> RawShaderDesc`
 
@@ -105,9 +105,9 @@ Entry descriptor returned by `shader_lib_entry` (`ShaderLib`).
 **Miembros:**
 
 - `id`: Preset identifier.
-- `lit`: Whether this shader consumes lighting uniforms.
 - `name`: Stable preset key for the built-in shader library.
 - `uniform_bytes`: Expected uniform group binding size in bytes (16-byte aligned).
+- `lit`: Whether this shader consumes lighting uniforms.
 
 ### `pub enum ShaderLibId`
 
@@ -116,13 +116,13 @@ Built-in shader preset identifier (`ShaderLib`).
 **Miembros:**
 
 - `Basic`: Unlit flat/textured shader (`MeshBasicMaterial`).
-- `Depth`: Linearized depth visualization (`MeshDepthMaterial`).
 - `Lambert`: Diffuse Lambertian shader (`MeshLambertMaterial`).
-- `Line`: Unlit wireframe line shader (`LineBasicMaterial`).
-- `Normal`: World/view normal visualization (`MeshNormalMaterial`).
 - `Phong`: Blinn-Phong shader (`MeshPhongMaterial`).
-- `Points`: Point sprite shader (`PointsMaterial`).
 - `Standard`: Metallic-roughness PBR shader (`MeshStandardMaterial`).
+- `Normal`: World/view normal visualization (`MeshNormalMaterial`).
+- `Depth`: Linearized depth visualization (`MeshDepthMaterial`).
+- `Line`: Unlit wireframe line shader (`LineBasicMaterial`).
+- `Points`: Point sprite shader (`PointsMaterial`).
 
 ### `pub fn shader_lib_entry(id: ShaderLibId) -> ShaderLibEntry fails { ShaderError }`
 
@@ -156,9 +156,9 @@ One lexed token: kind and byte range in the source.
 
 **Miembros:**
 
-- `end`: End byte offset (exclusive).
 - `kind`: Token category.
 - `start`: Start byte offset.
+- `end`: End byte offset (exclusive).
 
 ### `pub enum TokenKind`
 
@@ -216,6 +216,11 @@ builds a module itself.
 A compiled programme: the `pkg/shader` module and its current parameter
 values, in schema order.
 
+**Miembros:**
+
+- `sh`: 
+- `values`: 
+
 ### `pub fn Program.gpu_safe(p: Program) -> bool`
 
 True when `p` is a GPU-safe module.
@@ -259,12 +264,12 @@ directly for deterministic CPU verification.
 
 **Miembros:**
 
-- `Add`: Sum of two expressions.
 - `Const`: A literal scalar.
-- `Div`: Quotient of two expressions (zero denominator yields zero).
-- `Mul`: Product of two expressions.
-- `Saturate`: Clamps a scalar into `[0, 1]`.
 - `Uniform`: A uniform slot index.
+- `Add`: Sum of two expressions.
+- `Mul`: Product of two expressions.
+- `Div`: Quotient of two expressions (zero denominator yields zero).
+- `Saturate`: Clamps a scalar into `[0, 1]`.
 
 ### `pub fn eval_node(node: NodeExpr, uniforms: [f32]) -> f32`
 
@@ -298,8 +303,8 @@ state.
 
 **Miembros:**
 
-- `kind`: Type of the parameter.
 - `name`: Name inside the WGSL struct.
+- `kind`: Type of the parameter.
 - `offset`: Byte offset inside the buffer.
 - `size`: Byte size, as written in the schema.
 
@@ -313,12 +318,12 @@ Type of a uniform parameter.
 - `F32x2`: `vec2f`.
 - `F32x3`: `vec3f`.
 - `F32x4`: `vec4f`.
-- `I32`: One `i32`.
 - `Mat3`: `mat3x3f`; WGSL pads every column to 16 B, so it costs 48.
 - `Mat4`: `mat4x4f`.
-- `Sampler`: A sampler binding (it lives outside the buffer).
-- `Texture2D`: A `texture_2d` binding (it lives outside the buffer).
 - `U32`: One `u32`.
+- `I32`: One `i32`.
+- `Texture2D`: A `texture_2d` binding (it lives outside the buffer).
+- `Sampler`: A sampler binding (it lives outside the buffer).
 
 ### `pub fn UniformKind.alignment(k: UniformKind) -> u32`
 
@@ -337,6 +342,13 @@ A group of uniforms of one frequency (D-04): a binding, its parameters and
 the raw end of the last placed uniform. `size()` reports it rounded up to 16,
 which is how WGSL lays the buffer out; the raw end is what the next offset is
 aligned from, so a scalar leaves a 4-byte hole instead of a 16-byte one.
+
+**Miembros:**
+
+- `binding`: 
+- `uniforms`: 
+- `slot_of`: 
+- `end`: 
 
 ### `pub fn UniformsGroup.add(mut g: UniformsGroup, name: str, kind: UniformKind) -> u32 fails { ShaderError }`
 

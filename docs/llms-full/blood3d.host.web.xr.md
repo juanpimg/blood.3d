@@ -25,9 +25,9 @@ State of one VR controller button (P2-webxr-buttons).
 
 **Miembros:**
 
+- `pressed`: True while the button is held down.
 - `just_pressed`: True on the frame the button was pressed.
 - `just_released`: True on the frame the button was released.
-- `pressed`: True while the button is held down.
 - `value`: Analogue value in `[0, 1]`.
 
 ### `pub fn XrButton.new() -> XrButton`
@@ -45,9 +45,9 @@ One tracked XR controller pose and input (P2-webxr-controllers).
 **Miembros:**
 
 - `hand`: Handedness: `0` = left, `1` = right, `2` = other.
+- `tracked`: True when the pose is currently tracked.
 - `position`: Controller position in world space.
 - `ray_dir`: Forward direction of the pointing ray, unit length.
-- `tracked`: True when the pose is currently tracked.
 - `trigger`: Trigger button state.
 
 ### `pub fn XrController.has_valid_ray(c: XrController) -> bool`
@@ -60,10 +60,10 @@ A detected AR/VR plane (P2-webxr-planes).
 
 **Miembros:**
 
-- `alignment`: Orientation: `0` = horizontal, `1` = vertical.
 - `center`: Plane centre in world space.
-- `extent`: Half-extents along the plane's local X and Y axes.
 - `normal`: Unit plane normal.
+- `extent`: Half-extents along the plane's local X and Y axes.
+- `alignment`: Orientation: `0` = horizontal, `1` = vertical.
 
 ### `pub fn XrPlane.validate(p: XrPlane) -> bool`
 
@@ -79,8 +79,8 @@ Fallback decision for XR sessions when WebGL must drive the view
 **Miembros:**
 
 - `Native`: Native WebXR/WebGPU session.
-- `Unsupported`: No compatible XR session.
 - `WebGl2`: WebGL2 renders to the XR framebuffer.
+- `Unsupported`: No compatible XR session.
 
 ### `pub enum XrGesture`
 
@@ -88,10 +88,10 @@ Motion-controller gesture state (P3-libs-motion-controllers).
 
 **Miembros:**
 
-- `Grab`: Open palm grab.
 - `None`: No recognised gesture.
-- `Pinch`: Pinch between thumb and index.
 - `Point`: Pointing with the trigger ray.
+- `Pinch`: Pinch between thumb and index.
+- `Grab`: Open palm grab.
 
 ### `pub struct XrText2d`
 
@@ -99,10 +99,10 @@ A 2D text billboard in XR space (P3-webxr-text2d).
 
 **Miembros:**
 
-- `billboard`: True when the billboard faces the camera.
-- `position`: World position.
-- `size`: Font size in world units.
 - `text`: Text content handle (interned by the host).
+- `size`: Font size in world units.
+- `position`: World position.
+- `billboard`: True when the billboard faces the camera.
 
 ### `pub fn XrText2d.validate(t: XrText2d) -> bool`
 

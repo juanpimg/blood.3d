@@ -25,8 +25,8 @@ Failure of the external Draco codec.
 
 **Miembros:**
 
-- `Failed`: The decoder exited non-zero or emitted malformed geometry.
 - `Unavailable`: No `draco_decoder` executable is configured or present on disk.
+- `Failed`: The decoder exited non-zero or emitted malformed geometry.
 
 ### `pub fn codec_path() -> Option<str> needs { std.sys.Env, std.sys.Fs }`
 

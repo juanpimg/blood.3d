@@ -25,9 +25,9 @@ Pure state machine for `TransformControls` (no DOM listeners).
 
 **Miembros:**
 
-- `dragging`: True while dragging a handle.
 - `mode`: Active manipulation mode.
 - `snap`: Optional snap increment (`0` disables snapping).
+- `dragging`: True while dragging a handle.
 
 ### `pub fn TransformControlState.apply_snap(st: TransformControlState, value: f32) -> f32`
 
@@ -39,9 +39,9 @@ Manipulation mode for `TransformControls`.
 
 **Miembros:**
 
+- `Translate`: Translate along active axes.
 - `Rotate`: Rotate around active axes.
 - `Scale`: Scale along active axes.
-- `Translate`: Translate along active axes.
 
 ### `pub fn arcball_project(x: f32, y: f32) -> [f32; 3]`
 
@@ -56,10 +56,10 @@ Pure drag-interaction state (M12, `DragControls`).
 
 **Miembros:**
 
-- `delta`: Accumulated drag delta in screen space.
 - `dragging`: True while an object is actively dragged.
-- `last_pos`: Last pointer coordinates in screen space.
 - `target_id`: Logical id of the dragged object (`0` when none).
+- `last_pos`: Last pointer coordinates in screen space.
+- `delta`: Accumulated drag delta in screen space.
 
 ### `pub fn DragControls.begin(mut c: DragControls, target_id: u32, x: f32, y: f32)`
 
@@ -83,11 +83,11 @@ Idle `DragControls`.
 
 **Miembros:**
 
-- `move_speed`: Movement speed in units/second.
-- `pitch`: Pitch angle in radians.
 - `position`: World position.
-- `roll`: Roll angle in radians.
 - `yaw`: Yaw angle in radians.
+- `pitch`: Pitch angle in radians.
+- `roll`: Roll angle in radians.
+- `move_speed`: Movement speed in units/second.
 
 ### `pub fn FlyControls.new(move_speed: f32) -> FlyControls`
 
@@ -106,13 +106,13 @@ and clamped polar tilt so the camera stays above the horizon.
 
 **Miembros:**
 
-- `azimuth`: Horizontal yaw angle in radians.
+- `target`: Look-at target in world space.
 - `distance`: Distance from `target` (`>= min_distance`).
+- `azimuth`: Horizontal yaw angle in radians.
+- `polar`: Vertical tilt from +Y in radians (`(0, max_polar]`).
+- `min_distance`: Minimum zoom distance.
 - `max_distance`: Maximum zoom distance.
 - `max_polar`: Maximum tilt angle from +Y.
-- `min_distance`: Minimum zoom distance.
-- `polar`: Vertical tilt from +Y in radians (`(0, max_polar]`).
-- `target`: Look-at target in world space.
 
 ### `pub fn MapControls.new() -> MapControls`
 
@@ -137,9 +137,9 @@ Pointer-lock state machine (M12, `PointerLockControls`).
 **Miembros:**
 
 - `locked`: True while pointer lock is active.
+- `yaw`: Accumulated yaw in radians.
 - `pitch`: Clamped pitch in radians.
 - `sensitivity`: Look sensitivity multiplier.
-- `yaw`: Accumulated yaw in radians.
 
 ### `pub fn PointerLockControls.look(mut c: PointerLockControls, dx: f32, dy: f32)`
 
@@ -155,8 +155,8 @@ Gimbal-free spherical camera controls (M12, `TrackballControls`).
 
 **Miembros:**
 
-- `distance`: Distance from origin.
 - `orientation`: Camera orientation as a unit quaternion (`x, y, z, w`).
+- `distance`: Distance from origin.
 - `rotate_speed`: Rotation speed multiplier.
 
 ### `pub fn TrackballControls.new(distance: f32) -> TrackballControls`
@@ -184,11 +184,19 @@ Invariants:
 
 **Miembros:**
 
-- `back`: Back input in `[0, 1]`.
+- `position`: 
+- `yaw`: 
+- `pitch`: 
+- `speed`: 
+- `look_speed`: 
+- `max_polar`: 
 - `forward`: Forward input in `[-1, 1]`.
+- `right`: Right input in `[-1, 1]`.
+- `back`: Back input in `[0, 1]`.
 - `left`: Left input in `[0, 1]`.
 - `looking`: True while a pointer button is held.
-- `right`: Right input in `[-1, 1]`.
+- `last_x`: 
+- `last_y`: 
 
 ### `pub fn FirstPerson.apply(mut c: FirstPerson, input: ControlInput) -> CameraDelta`
 
@@ -269,9 +277,9 @@ Which mouse button orbits, pans or zooms.
 
 **Miembros:**
 
-- `dolly_button`: Button that dollies (default middle).
 - `orbit_button`: Button that orbits (default left).
 - `pan_button`: Button that pans (default right).
+- `dolly_button`: Button that dollies (default middle).
 - `pan_key`: Modifier bit that turns a drag into a pan.
 
 ### `pub struct CameraDelta`
@@ -283,10 +291,10 @@ the scene's property and the controller stays pure state.
 
 **Miembros:**
 
-- `changed`: True when the camera should be marked dirty.
-- `dolly`: Multiplicative dolly applied to the distance (1.0 means no zoom).
 - `orbit`: Orbit around the target, in radians: yaw, pitch and roll.
 - `pan`: Pan the target in view space.
+- `dolly`: Multiplicative dolly applied to the distance (1.0 means no zoom).
+- `changed`: True when the camera should be marked dirty.
 
 ### `pub enum ControlInput`
 
@@ -298,13 +306,13 @@ the whole package compiles to wasm without a host.
 
 **Miembros:**
 
+- `PointerMove`: Pointer moved to `x, y` in normalized viewport space `[0, 1]`.
+- `PointerButton`: Pointer button pressed or released at `x, y`.
+- `Wheel`: Wheel or pinch; positive `delta` zooms out.
 - `Drag`: A drag delta in normalized space while a button is held.
 - `Key`: A key changed state.
-- `PointerButton`: Pointer button pressed or released at `x, y`.
-- `PointerMove`: Pointer moved to `x, y` in normalized viewport space `[0, 1]`.
-- `Reset`: Reset to the controller's initial state.
 - `Tick`: Advance the controller by `dt` seconds.
-- `Wheel`: Wheel or pinch; positive `delta` zooms out.
+- `Reset`: Reset to the controller's initial state.
 
 ### `pub fn clamp_ordered(v: f32, lo: f32, hi: f32) -> f32`
 
@@ -345,20 +353,21 @@ Invariants:
 
 **Miembros:**
 
-- `active_button`: Button currently held.
+- `yaw`: Orbit angles: `x` yaw, `y` pitch, `z` roll (`Vec3` keeps the public shape small; roll is unused by the default bindings).
+- `pitch`: Pitch from the equator, radians.
 - `distance`: Distance from the target.
-- `dragging`: True while a pointer button is held.
-- `last_x`: Last pointer position, normalized.
+- `target`: Point the camera looks at.
+- `min_distance`: Minimum distance.
 - `max_distance`: Maximum distance.
 - `max_polar`: Maximum absolute pitch, radians.
-- `min_distance`: Minimum distance.
-- `pan_speed`: Pan units per normalized unit of drag, scaled by distance.
-- `panning`: Whether the drag is panning rather than orbiting.
-- `pitch`: Pitch from the equator, radians.
 - `rotate_speed`: Orbit radians per normalized unit of drag.
-- `target`: Point the camera looks at.
-- `yaw`: Orbit angles: `x` yaw, `y` pitch, `z` roll (`Vec3` keeps the public shape small; roll is unused by the default bindings).
 - `zoom_speed`: Dolly exponent per wheel unit.
+- `pan_speed`: Pan units per normalized unit of drag, scaled by distance.
+- `dragging`: True while a pointer button is held.
+- `active_button`: Button currently held.
+- `last_x`: Last pointer position, normalized.
+- `last_y`: 
+- `panning`: Whether the drag is panning rather than orbiting.
 
 ### `pub fn Orbit.apply(mut o: Orbit, input: ControlInput, bindings: Bindings) -> CameraDelta`
 

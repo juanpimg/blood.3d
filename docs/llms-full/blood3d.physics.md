@@ -25,11 +25,11 @@ A rigid body's deterministic initial state.
 
 **Miembros:**
 
-- `friction`: Friction coefficient.
 - `mass`: Mass in kilograms; `0` marks a static body.
-- `position`: Initial position.
 - `radius`: Sphere radius in metres.
+- `friction`: Friction coefficient.
 - `restitution`: Restitution coefficient.
+- `position`: Initial position.
 - `velocity`: Initial velocity.
 
 ### `pub fn BodyDesc.validate(b: BodyDesc) -> bool`

@@ -25,9 +25,9 @@ An error of the WebGL2 host.
 
 **Miembros:**
 
-- `BadBuffer`: A buffer upload failed.
-- `BadProgram`: A shader or program failed to compile or link.
 - `NoContext`: The canvas context could not be created.
+- `BadProgram`: A shader or program failed to compile or link.
+- `BadBuffer`: A buffer upload failed.
 
 ### `pub fn GlError.b3d_id(e: GlError) -> str`
 
@@ -40,8 +40,8 @@ What one WebGL2 frame did, as the benchmark reports it.
 **Miembros:**
 
 - `draw_calls`: Draw calls issued.
-- `finished`: True when the host finished the frame before the clock stopped.
 - `triangles`: Triangles submitted.
+- `finished`: True when the host finished the frame before the clock stopped.
 
 ## `pkg/blood3d/host.web/gl/lit.blood`
 
@@ -61,28 +61,28 @@ escena "de verdad".
 
 **Miembros:**
 
+- `vertices`: Interleaved `position`, `normal` y `uv`: eight `f32` per vertex.
+- `indices`: Index buffer.
+- `instances`: Sixteen `f32` per instance, column-major model matrix.
+- `texels`: RGBA8 texels of the base texture.
+- `tex_size`: Side of the (square) base texture.
+- `shadow_size`: Side of the (square) shadow map.
+- `view_proj`: Column-major view-projection of the camera.
+- `light_view_proj`: Column-major view-projection of the light.
+- `light_dir`: Direction of the directional light.
+- `light_color`: Colour of the directional light.
 - `ambient`: Ambient term.
 - `clear`: Clear colour of the main pass.
-- `count`: Number of instances to draw.
-- `index_id`: Index buffer identity.
-- `indices`: Index buffer.
-- `instance_id`: Instance buffer identity.
-- `instances`: Sixteen `f32` per instance, column-major model matrix.
-- `light_color`: Colour of the directional light.
-- `light_dir`: Direction of the directional light.
-- `light_view_proj`: Column-major view-projection of the light.
-- `lit_program_id`: Main-pass program identity.
 - `shadow_bias`: Depth bias when comparing against the shadow map.
-- `shadow_id`: Shadow target identity.
-- `shadow_program_id`: Shadow-pass program identity.
-- `shadow_size`: Side of the (square) shadow map.
 - `tex_scale`: How many times the texture repeats over the mesh UVs.
-- `tex_size`: Side of the (square) base texture.
-- `texels`: RGBA8 texels of the base texture.
-- `texture_id`: Base texture identity.
+- `count`: Number of instances to draw.
 - `vertex_id`: Identities Blood assigns to the host resources.
-- `vertices`: Interleaved `position`, `normal` y `uv`: eight `f32` per vertex.
-- `view_proj`: Column-major view-projection of the camera.
+- `index_id`: Index buffer identity.
+- `shadow_program_id`: Shadow-pass program identity.
+- `lit_program_id`: Main-pass program identity.
+- `instance_id`: Instance buffer identity.
+- `texture_id`: Base texture identity.
+- `shadow_id`: Shadow target identity.
 
 ### `pub fn LitScene.new() -> LitScene`
 
@@ -135,19 +135,19 @@ by the GLSL descriptors and the JavaScript host.
 
 **Miembros:**
 
-- `brdf_unit`: BRDF LUT texture unit.
-- `ibl_unit`: IBL cubemap texture unit.
-- `instance_stride`: Per-instance matrix stride in bytes.
-- `max_bones`: Number of skinning matrices.
-- `max_cascades`: Number of shadow cascades.
-- `max_lights`: Number of lights in the UBO.
-- `max_morphs`: Number of morph weights.
-- `morph_unit`: Morph delta texture unit.
-- `shadow_unit0`: First shadow-map texture unit.
-- `skin_stride`: Skin stream stride in bytes.
-- `ubo_binding`: Uniform buffer binding point.
-- `ubo_bytes`: Size of the std140 light UBO in bytes.
 - `vertex_stride`: Interleaved vertex stride in bytes.
+- `instance_stride`: Per-instance matrix stride in bytes.
+- `skin_stride`: Skin stream stride in bytes.
+- `ubo_bytes`: Size of the std140 light UBO in bytes.
+- `max_lights`: Number of lights in the UBO.
+- `max_cascades`: Number of shadow cascades.
+- `max_bones`: Number of skinning matrices.
+- `max_morphs`: Number of morph weights.
+- `shadow_unit0`: First shadow-map texture unit.
+- `ibl_unit`: IBL cubemap texture unit.
+- `brdf_unit`: BRDF LUT texture unit.
+- `morph_unit`: Morph delta texture unit.
+- `ubo_binding`: Uniform buffer binding point.
 
 ### `pub fn GlPbrLayout.fits_webgl2(l: GlPbrLayout) -> bool`
 
@@ -325,11 +325,11 @@ same struct can be built by a test with no GPU.
 
 **Miembros:**
 
-- `color`: Linear RGB albedo.
-- `index_count`: Number of indices.
-- `index_start`: First index of the range.
 - `model`: Column-major model matrix (`math.Mat4` is 64 bytes).
 - `mvp`: Column-major model-view-projection.
+- `color`: Linear RGB albedo.
+- `index_start`: First index of the range.
+- `index_count`: Number of indices.
 
 ### `pub struct GlFrame`
 
@@ -337,16 +337,16 @@ Everything the replay needs for one frame, produced without a GPU.
 
 **Miembros:**
 
-- `ambient`: Ambient term.
-- `clear`: Clear colour, linear RGB.
-- `draws`: Draws, in list order.
-- `index_id`: Identity of the index buffer.
-- `indices`: Index buffer, one `u32` per index.
-- `light_color`: Colour of the directional light.
-- `light_dir`: Direction of the directional light, world space.
-- `program_id`: Identity of the program.
-- `vertex_id`: Identity of the vertex buffer inside the session (Blood's, not a hash).
 - `vertices`: Interleaved vertex data: `position` and `normal`, six `f32` per vertex.
+- `indices`: Index buffer, one `u32` per index.
+- `draws`: Draws, in list order.
+- `clear`: Clear colour, linear RGB.
+- `light_dir`: Direction of the directional light, world space.
+- `light_color`: Colour of the directional light.
+- `ambient`: Ambient term.
+- `vertex_id`: Identity of the vertex buffer inside the session (Blood's, not a hash).
+- `index_id`: Identity of the index buffer.
+- `program_id`: Identity of the program.
 
 ### `pub fn GlFrame.new() -> GlFrame`
 
@@ -359,19 +359,19 @@ per-instance `mat4` stream.
 
 **Miembros:**
 
-- `ambient`: Ambient term.
-- `clear`: Clear colour.
-- `color`: Linear RGB albedo, shared by the batch.
-- `count`: Number of instances.
-- `index_id`: Identity of the index buffer.
-- `indices`: Index buffer.
-- `instance_id`: Identity of the instance buffer.
-- `instances`: Sixteen `f32` per instance, column-major: the model matrix.
-- `light_color`: Directional light colour.
-- `light_dir`: Directional light direction.
-- `program_id`: Identity of the program.
-- `vertex_id`: Identity of the vertex buffer.
 - `vertices`: Interleaved `position` and `normal`, six `f32` per vertex.
+- `indices`: Index buffer.
+- `instances`: Sixteen `f32` per instance, column-major: the model matrix.
+- `color`: Linear RGB albedo, shared by the batch.
+- `clear`: Clear colour.
+- `light_dir`: Directional light direction.
+- `light_color`: Directional light colour.
+- `ambient`: Ambient term.
+- `vertex_id`: Identity of the vertex buffer.
+- `index_id`: Identity of the index buffer.
+- `program_id`: Identity of the program.
+- `instance_id`: Identity of the instance buffer.
+- `count`: Number of instances.
 - `view_proj`: Column-major view-projection, one per batch.
 
 ### `pub fn GlInstancedFrame.new() -> GlInstancedFrame`

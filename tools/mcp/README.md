@@ -1,7 +1,7 @@
 # blood3d-mcp
 
 Servidor MCP local para crear, previsualizar, renderizar y verificar vídeos
-deterministas con `blood.3d` 0.0.19. **Python 3 stdlib solamente** (sin
+deterministas con `blood.3d` 0.0.23. **Python 3 stdlib solamente** (sin
 `pip`), usa `blood` y `ffmpeg` como procesos locales.
 
 v2 añade calidad/backend/post/spp, assets/glTF, overlays, audio WAV, EXR,
@@ -38,7 +38,7 @@ JSON-RPC.
 | Variable | Por defecto | Qué hace |
 |---|---|---|
 | `BLOOD3D_MCP_WORKSPACE` | cwd | Raíz del workspace blood.3d |
-| `BLOOD` | `~/.blood/bin/blood` | Binario de toolchain 0.0.19 |
+| `BLOOD` | `~/.blood/bin/blood` | Binario de toolchain 0.0.23 |
 | `BLOOD3D_MCP_FFMPEG` | `ffmpeg` | Binario de ffmpeg |
 | `BLOOD3D_MCP_ENGINE_VERSION` | `0.1.0` | Versión del motor en el recipe |
 | `BLOOD3D_MCP_MAX_WIDTH` / `_HEIGHT` | `1920` / `1080` | Resolución máxima |

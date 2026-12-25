@@ -185,53 +185,53 @@ production WebGPU PBR pipeline. Shared by WGSL, the JS host and the tests.
 
 **Miembros:**
 
-- `binding_alpha`: Alpha map binding.
-- `binding_ao`: AO map binding.
-- `binding_base`: Base colour map binding.
-- `binding_brdf_lut`: BRDF LUT binding.
-- `binding_emissive`: Emissive map binding.
-- `binding_env`: Environment UBO binding.
-- `binding_env_sampler`: Environment sampler binding.
-- `binding_frame`: Frame UBO binding.
-- `binding_ibl`: IBL cubemap binding.
-- `binding_lights`: Lights UBO binding.
-- `binding_morph`: Morph weights UBO binding.
-- `binding_morph_delta`: Morph delta storage binding.
-- `binding_normal`: Normal map binding.
-- `binding_orm`: ORM map binding.
-- `binding_shadow`: Shadow UBO binding.
-- `binding_shadow_csm`: CSM depth array binding.
-- `binding_shadow_sampler`: Shadow comparison sampler binding.
-- `binding_skin`: Skin palette UBO binding.
-- `binding_tex_sampler`: Material sampler binding.
+- `max_lights`: Number of lights in the UBO.
 - `csm_cascades`: CSM cascade count.
-- `depth_format`: Depth attachment format.
-- `env_ubo`: Bytes in the environment UBO.
-- `frame_ubo`: Bytes in the frame UBO.
-- `group_env`: IBL/shadow group.
-- `group_frame`: Frame UBO group.
-- `group_maps`: Material maps group.
-- `group_skin`: Skin and morph group.
-- `hdr_format`: HDR colour attachment format.
-- `instance_stride`: Instance slot 1 stride.
+- `map_count`: Material map count.
 - `light_stride`: Bytes per packed `LightV2`.
 - `lights_header`: Bytes in the lights UBO header.
 - `lights_ubo`: Bytes in the lights UBO.
-- `map_count`: Material map count.
-- `max_lights`: Number of lights in the UBO.
-- `morph_ubo`: Bytes in the morph UBO.
-- `offset_color`: Offset of `color`.
-- `offset_joints`: Offset of `joints`.
-- `offset_normal`: Offset of `normal`.
-- `offset_position`: Offset of `position`.
-- `offset_tangent`: Offset of `tangent`.
-- `offset_uv0`: Offset of `uv0`.
-- `offset_uv1`: Offset of `uv1`.
-- `offset_weights`: Offset of `weights`.
-- `post_ubo`: Bytes in the post UBO.
+- `frame_ubo`: Bytes in the frame UBO.
+- `env_ubo`: Bytes in the environment UBO.
 - `shadow_ubo`: Bytes in the shadow UBO.
 - `skin_ubo`: Bytes in the skin palette UBO.
+- `morph_ubo`: Bytes in the morph UBO.
+- `post_ubo`: Bytes in the post UBO.
 - `vertex_stride`: Vertex slot 0 stride.
+- `instance_stride`: Instance slot 1 stride.
+- `offset_position`: Offset of `position`.
+- `offset_normal`: Offset of `normal`.
+- `offset_uv0`: Offset of `uv0`.
+- `offset_uv1`: Offset of `uv1`.
+- `offset_tangent`: Offset of `tangent`.
+- `offset_joints`: Offset of `joints`.
+- `offset_weights`: Offset of `weights`.
+- `offset_color`: Offset of `color`.
+- `hdr_format`: HDR colour attachment format.
+- `depth_format`: Depth attachment format.
+- `group_frame`: Frame UBO group.
+- `binding_frame`: Frame UBO binding.
+- `binding_lights`: Lights UBO binding.
+- `binding_env`: Environment UBO binding.
+- `binding_shadow`: Shadow UBO binding.
+- `group_maps`: Material maps group.
+- `binding_base`: Base colour map binding.
+- `binding_normal`: Normal map binding.
+- `binding_orm`: ORM map binding.
+- `binding_emissive`: Emissive map binding.
+- `binding_ao`: AO map binding.
+- `binding_alpha`: Alpha map binding.
+- `binding_tex_sampler`: Material sampler binding.
+- `group_env`: IBL/shadow group.
+- `binding_ibl`: IBL cubemap binding.
+- `binding_brdf_lut`: BRDF LUT binding.
+- `binding_shadow_csm`: CSM depth array binding.
+- `binding_shadow_sampler`: Shadow comparison sampler binding.
+- `binding_env_sampler`: Environment sampler binding.
+- `group_skin`: Skin and morph group.
+- `binding_skin`: Skin palette UBO binding.
+- `binding_morph`: Morph weights UBO binding.
+- `binding_morph_delta`: Morph delta storage binding.
 
 ### `pub fn WgpuPbrLayout.canonical() -> WgpuPbrLayout`
 
@@ -304,11 +304,11 @@ bind group and no instance stream.
 
 **Miembros:**
 
-- `bind_group`: Bind group handle for group 0 (`0` when unused).
-- `index`: Index buffer handle.
-- `instance`: Instance buffer handle (`0` when unused).
 - `pipeline`: Render pipeline handle.
 - `vertex`: Vertex buffer handle.
+- `index`: Index buffer handle.
+- `instance`: Instance buffer handle (`0` when unused).
+- `bind_group`: Bind group handle for group 0 (`0` when unused).
 
 ### `pub struct WgpuDeviceInfo`
 
@@ -316,12 +316,12 @@ Adapter and device description decoded from `Wgpu.device_info`.
 
 **Miembros:**
 
-- `architecture`: `adapter.info.architecture`.
 - `available`: True when an adapter and device were created.
-- `description`: `adapter.info.description` (or `adapter.info.device`).
 - `features`: Bit 0 = `timestamp-query` enabled on the device.
 - `is_fallback`: True when the adapter is a software fallback.
 - `vendor`: `adapter.info.vendor`.
+- `architecture`: `adapter.info.architecture`.
+- `description`: `adapter.info.description` (or `adapter.info.device`).
 
 ### `pub struct WgpuFrame`
 
@@ -347,9 +347,9 @@ What one WebGPU frame did, as the benchmark reports it.
 **Miembros:**
 
 - `draws`: Draw calls issued.
+- `triangles`: Triangles submitted.
 - `frame_time_ns`: Duration of the last completed frame in ns.
 - `timer_source`: `0` = none, `1` = timestamp-query, `2` = CPU wall clock.
-- `triangles`: Triangles submitted.
 
 ### `pub fn count_tape(cmds: [blood3d.render.gpu.GpuCommand]) -> (u32, u32)`
 

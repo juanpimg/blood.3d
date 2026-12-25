@@ -62,9 +62,9 @@ Leaf nodes store a range `[start, start + count)` in `Bvh.tri_order`.
 **Miembros:**
 
 - `bounds`: World/local axis-aligned bounding box.
-- `count`: Triangle count (`0` for internal nodes).
 - `first`: Left child index (internal) or first triangle index (leaf).
 - `second`: Right child index (internal) or `0` (leaf).
+- `count`: Triangle count (`0` for internal nodes).
 
 ## `pkg/blood3d/pick/index.blood`
 
@@ -86,10 +86,10 @@ the index explicit and allocation-free after warm up.
 
 **Miembros:**
 
-- `bvhs`: SAH BVH over each soup in local space, built once per `rebuild`.
-- `local_boxes`: Immutable local-space bounds captured per entry of `nodes` at `rebuild`.
-- `nodes`: Nodes that can be hit (mesh payloads), in dense order.
 - `revision`: `structural_revision` the index was built at.
+- `nodes`: Nodes that can be hit (mesh payloads), in dense order.
+- `local_boxes`: Immutable local-space bounds captured per entry of `nodes` at `rebuild`.
+- `bvhs`: SAH BVH over each soup in local space, built once per `rebuild`.
 - `soups`: Triangle sources per entry of `nodes`.
 
 ### `pub fn PickIndex.add(mut ix: PickIndex, node: blood3d.scene.NodeId, local_box: math.Aabb, move soup: TriangleSoup)`
@@ -151,10 +151,10 @@ One node hit by a pick, ordered by increasing `distance`.
 
 **Miembros:**
 
-- `distance`: Ray parameter of the hit (`t` such that `origin + dir * t` is the point).
 - `node`: Node that was hit.
-- `normal`: Geometric normal of the triangle, in world space, facing the ray.
+- `distance`: Ray parameter of the hit (`t` such that `origin + dir * t` is the point).
 - `point`: Hit point in world space.
+- `normal`: Geometric normal of the triangle, in world space, facing the ray.
 - `triangle`: Triangle index inside the hit soup.
 
 ### `pub struct PickOptions`
@@ -166,11 +166,11 @@ excluded, all layers accepted.
 
 **Miembros:**
 
-- `cull_back_faces`: Skip back faces of every triangle.
+- `max_distance`: Ignore hits farther than this along the ray; `0` means no limit.
 - `first_only`: Return the closest hit only.
 - `include_hidden`: Include nodes whose `NODE_VISIBLE` flag is clear.
 - `layers`: Layer categories the query belongs to; a node matches when its layer mask shares any of them (same semantics as `Layers.test`).
-- `max_distance`: Ignore hits farther than this along the ray; `0` means no limit.
+- `cull_back_faces`: Skip back faces of every triangle.
 
 ### `pub fn intersect_box(ray: math.Ray, box: math.Aabb) -> Option<f32>`
 
@@ -199,8 +199,8 @@ in triples. A soup with no indices (`indices.len() == 0`) treats
 
 **Miembros:**
 
-- `indices`: Vertex indices, three per triangle; empty means "implicit list".
 - `positions`: Vertex positions, three `f32` per vertex.
+- `indices`: Vertex indices, three per triangle; empty means "implicit list".
 
 ### `pub fn TriangleSoup.bounds(s: TriangleSoup) -> math.Aabb`
 

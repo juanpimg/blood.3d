@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | core |
 | Entry | — |
-| Deps | blood3d.core |
+| Deps | blood3d.core, blood3d.resource |
 | Test deps | verify |
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
@@ -25,9 +25,9 @@ Decoded linear floating-point HDR RGBA image (`width * height * 4` floats).
 
 **Miembros:**
 
+- `width`: Width in pixels.
 - `height`: Height in pixels.
 - `pixels`: Tightly packed linear RGBA floats.
-- `width`: Width in pixels.
 
 ### `pub struct Rgba8Image`
 
@@ -35,9 +35,9 @@ Decoded 8-bit RGBA image (`width * height * 4` bytes).
 
 **Miembros:**
 
+- `width`: Width in pixels.
 - `height`: Height in pixels.
 - `pixels`: Tightly packed RGBA8 pixels.
-- `width`: Width in pixels.
 
 ### `pub enum TextureError`
 
@@ -103,12 +103,12 @@ Parsed OpenEXR file header metadata (`EXRLoader`).
 
 **Miembros:**
 
-- `channel_names`: Channel names found in the `channels` attribute.
-- `compression`: Compression id (`0` = none, `1` = RLE, `2` = ZIPS, `3` = ZIP, `4` = PIZ, …).
-- `flags`: Version flag bits (bit 9 = tiled, bit 10 = long names, bit 11 = deep, bit 12 = multipart).
-- `height`: Height from `dataWindow` (`max_y - min_y + 1`).
 - `version`: EXR format version (typically `2`).
+- `flags`: Version flag bits (bit 9 = tiled, bit 10 = long names, bit 11 = deep, bit 12 = multipart).
 - `width`: Width from `dataWindow` (`max_x - min_x + 1`).
+- `height`: Height from `dataWindow` (`max_y - min_y + 1`).
+- `compression`: Compression id (`0` = none, `1` = RLE, `2` = ZIPS, `3` = ZIP, `4` = PIZ, …).
+- `channel_names`: Channel names found in the `channels` attribute.
 
 ### `pub fn parse_exr_header(bytes: [u8]) -> ExrHeader fails { TextureError }`
 
@@ -122,10 +122,10 @@ Format-agnostic metadata summary for a compressed texture container (`Compressed
 
 **Miembros:**
 
-- `compressed`: True if supercompression or block compression is active.
+- `width`: Width in pixels.
 - `height`: Height in pixels.
 - `mip_count`: Number of mip levels.
-- `width`: Width in pixels.
+- `compressed`: True if supercompression or block compression is active.
 
 ### `pub enum DdsFormat`
 
@@ -133,12 +133,12 @@ Recognized DDS pixel formats.
 
 **Miembros:**
 
-- `Dx10`: Extended DX10 header (`dxgi_format` populated).
+- `Unknown`: Unrecognized or custom pixel format.
 - `Dxt1`: BC1 / DXT1 block compression.
 - `Dxt3`: BC2 / DXT3 block compression.
 - `Dxt5`: BC3 / DXT5 block compression.
 - `Rgba8`: Uncompressed 32-bit RGBA.
-- `Unknown`: Unrecognized or custom pixel format.
+- `Dx10`: Extended DX10 header (`dxgi_format` populated).
 
 ### `pub struct DdsHeader`
 
@@ -146,15 +146,15 @@ Parsed DDS container header (128 bytes, or 148 bytes with DX10 extension).
 
 **Miembros:**
 
-- `data_offset`: Byte offset where pixel data begins.
-- `depth`: Depth in pixels (1 for 2D textures).
-- `dxgi_format`: DXGI format when `format == DdsFormat.Dx10`.
-- `format`: Detected format.
-- `four_cc`: Raw FourCC code (0 if none).
+- `width`: Width in pixels.
 - `height`: Height in pixels.
+- `depth`: Depth in pixels (1 for 2D textures).
 - `mip_count`: Mipmap count.
 - `pitch_or_linear_size`: Pitch or linear size of the top level.
-- `width`: Width in pixels.
+- `format`: Detected format.
+- `four_cc`: Raw FourCC code (0 if none).
+- `dxgi_format`: DXGI format when `format == DdsFormat.Dx10`.
+- `data_offset`: Byte offset where pixel data begins.
 
 ### `pub struct Ktx2Header`
 
@@ -162,16 +162,16 @@ Parsed KTX2 container header (80-byte base header + level index).
 
 **Miembros:**
 
-- `depth`: Base depth in pixels (0 for 2D textures).
-- `face_count`: Cubemap face count (1 or 6).
-- `height`: Base height in pixels.
-- `layer_count`: Array layer count (0 for non-array).
-- `level_count`: Mip level count.
-- `levels`: Mip level byte ranges.
-- `supercompression_scheme`: Supercompression scheme (0 = none, 1 = BasisLZ, 2 = Zstd, 3 = Zlib).
-- `type_size`: Component byte size (`typeSize`).
 - `vk_format`: Vulkan format identifier (`vkFormat`).
+- `type_size`: Component byte size (`typeSize`).
 - `width`: Base width in pixels.
+- `height`: Base height in pixels.
+- `depth`: Base depth in pixels (0 for 2D textures).
+- `layer_count`: Array layer count (0 for non-array).
+- `face_count`: Cubemap face count (1 or 6).
+- `level_count`: Mip level count.
+- `supercompression_scheme`: Supercompression scheme (0 = none, 1 = BasisLZ, 2 = Zstd, 3 = Zlib).
+- `levels`: Mip level byte ranges.
 
 ### `pub struct Ktx2Level`
 
@@ -179,8 +179,8 @@ One mip level descriptor in a KTX2 container.
 
 **Miembros:**
 
-- `byte_length`: Compressed byte length.
 - `byte_offset`: Byte offset of this level inside the file.
+- `byte_length`: Compressed byte length.
 - `uncompressed_byte_length`: Uncompressed byte length.
 
 ### `pub fn f16_to_f32(h: u16) -> f32`
@@ -216,14 +216,14 @@ already has a decoder, so the core never carries one in a wasm bundle.
 
 **Miembros:**
 
-- `Dds`: DirectDraw Surface container, inspected without decoding the payload.
-- `Exr`: OpenEXR header, inspected without decoding the pixel payload.
-- `Hdr`: Radiance RGBE HDR, decoded to linear floats.
-- `Jpeg`: JPEG, carried as encoded bytes for the host.
-- `Ktx2`: KTX2 container, inspected without decoding the pixel payload.
 - `Png`: PNG, carried as encoded bytes for the host.
-- `Ppm`: Binary PPM P6, decoded to RGBA8.
+- `Jpeg`: JPEG, carried as encoded bytes for the host.
+- `Hdr`: Radiance RGBE HDR, decoded to linear floats.
 - `Tga`: Uncompressed TGA, decoded to RGBA8.
+- `Ppm`: Binary PPM P6, decoded to RGBA8.
+- `Exr`: OpenEXR header, inspected without decoding the pixel payload.
+- `Ktx2`: KTX2 container, inspected without decoding the pixel payload.
+- `Dds`: DirectDraw Surface container, inspected without decoding the payload.
 
 ### `pub enum LoadError`
 
@@ -231,9 +231,9 @@ Error of the texture loading facade (`B3D-0065..0067`).
 
 **Miembros:**
 
-- `BadDimensions`: Zero or overflowing dimensions, or payload size mismatch.
 - `InvalidSource`: Unrecognised header, truncated header, or wrong cube face count.
 - `Unsupported`: Container is recognised but not supported by this build.
+- `BadDimensions`: Zero or overflowing dimensions, or payload size mismatch.
 
 ### `pub fn LoadError.b3d_id(e: LoadError) -> str`
 
@@ -245,10 +245,10 @@ A uniform texture source: any format a scene can refer to.
 
 **Miembros:**
 
+- `Rgba8`: Decoded 8-bit RGBA pixels.
+- `Hdr`: Decoded linear HDR floats.
 - `Compressed`: Compressed container payload plus its metadata.
 - `Encoded`: Still-encoded PNG or JPEG bytes for the host to decode.
-- `Hdr`: Decoded linear HDR floats.
-- `Rgba8`: Decoded 8-bit RGBA pixels.
 
 ### `pub fn LoadedTexture.descriptor(t: LoadedTexture) -> blood3d.resource.TextureDesc`
 
@@ -267,8 +267,8 @@ hands these plain pixels to `load_transcoded_ktx2`.
 
 **Miembros:**
 
-- `Rgba16F`: Linear RGBA32F level (`width * height * 4` floats).
 - `Rgba8`: Tightly packed RGBA8 level (`width * height * 4` bytes).
+- `Rgba16F`: Linear RGBA32F level (`width * height * 4` floats).
 
 ### `pub fn detect_format(bytes: [u8]) -> Option<ImageFormat>`
 
@@ -302,10 +302,10 @@ Parsed TIFF/UTIF IFD entry (P3-libs-utif / P3-loader-tiff).
 
 **Miembros:**
 
-- `entry_count`: Number of entries in the first IFD.
-- `ifd_offset`: Byte offset of the first image file directory.
 - `little_endian`: Little-endian `II` or big-endian `MM`.
 - `magic`: Four bytes per entry (`42`) or BigTIFF (`43`).
+- `ifd_offset`: Byte offset of the first image file directory.
+- `entry_count`: Number of entries in the first IFD.
 
 ### `pub struct ZstdFrameInfo`
 
@@ -315,8 +315,8 @@ supported by the host zstd library; the core only validates framing.
 **Miembros:**
 
 - `content_size`: Uncompressed content size; 0 when unknown.
-- `has_dictionary`: True when a dictionary ID is present.
 - `window_size`: Window size exponent and mantissa, in bytes.
+- `has_dictionary`: True when a dictionary ID is present.
 
 ### `pub fn parse_ies_lm63(text: str) -> Vec<f32> fails { TextureError }`
 
@@ -349,13 +349,13 @@ f(u, v)` bit-for-bit. Nothing reads a real clock or system randomness.
 **Miembros:**
 
 - `Brick`: Staggered masonry with recessed mortar.
-- `BrushedMetal`: Anisotropic brushed steel with scratches.
-- `Fabric`: Interlaced warp/weft threads.
-- `Marble`: Veined marble from domain-warped sine bands.
-- `NeonPanel`: Framed panels with deterministic neon emitters.
-- `Rust`: Oxidised patches over bare metal.
 - `Stone`: Coarse stone with Worley fissures.
 - `Wood`: Warped annual rings and fine grain.
+- `Fabric`: Interlaced warp/weft threads.
+- `BrushedMetal`: Anisotropic brushed steel with scratches.
+- `Rust`: Oxidised patches over bare metal.
+- `Marble`: Veined marble from domain-warped sine bands.
+- `NeonPanel`: Framed panels with deterministic neon emitters.
 
 ### `pub struct ProceduralPbrSet`
 
@@ -364,10 +364,10 @@ Caller-owned output buffers of `generate_pbr_set`, reused across calls.
 **Miembros:**
 
 - `base_color`: RGBA8 sRGB base color (`size * size * 4` bytes).
-- `emissive`: RGBA8 sRGB emissive (`size * size * 4` bytes).
-- `height`: Linear height field in `[0, 1]` (`size * size` floats).
 - `normal`: RGBA8 linear tangent-space normal (`size * size * 4` bytes).
 - `orm`: RGBA8 linear ORM: R=AO, G=roughness, B=metalness, A=255.
+- `emissive`: RGBA8 sRGB emissive (`size * size * 4` bytes).
+- `height`: Linear height field in `[0, 1]` (`size * size` floats).
 - `size`: Edge length in texels of every square map.
 
 ### `pub fn ProceduralPbrSet.byte_size(s: ProceduralPbrSet) -> u64`
@@ -384,12 +384,12 @@ One procedural material evaluation at normalized `(u, v)`.
 
 **Miembros:**
 
-- `base`: Linear base color RGB.
-- `emissive`: Linear emissive RGB.
 - `height`: Linear height in `[0, 1]`.
-- `metalness`: Metalness in `[0, 1]`.
-- `occlusion`: Cavity mask in `[0, 1]`: 1 in exposed areas, lower in crevices.
+- `base`: Linear base color RGB.
 - `roughness`: Roughness in `[0, 1]`.
+- `metalness`: Metalness in `[0, 1]`.
+- `emissive`: Linear emissive RGB.
+- `occlusion`: Cavity mask in `[0, 1]`: 1 in exposed areas, lower in crevices.
 
 ### `pub fn ao_from_height(height: [f32], size: u32, x: u32, y: u32, strength: f32) -> f32`
 

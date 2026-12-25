@@ -26,9 +26,9 @@ Descriptor of an HTML element placed in 3D (P2-interactive-html-mesh).
 **Miembros:**
 
 - `element`: Host element identifier.
+- `width`: Width in layout units.
 - `height`: Height in layout units.
 - `interactive`: True when the element accepts pointer input.
-- `width`: Width in layout units.
 
 ### `pub fn HtmlMeshDesc.validate(d: HtmlMeshDesc) -> bool`
 
@@ -40,10 +40,10 @@ Descriptor of a DOM element used as a texture source (P2-texture-html).
 
 **Miembros:**
 
-- `flip_y`: Flip Y on upload, matching WebGL texture conventions.
+- `width`: Width in texels.
 - `height`: Height in texels.
 - `revision`: Monotonic repaint revision; changes trigger an upload.
-- `width`: Width in texels.
+- `flip_y`: Flip Y on upload, matching WebGL texture conventions.
 
 ### `pub fn HtmlTextureDesc.validate(d: HtmlTextureDesc) -> bool`
 
@@ -55,8 +55,8 @@ Ordered group of interactive DOM overlays (P2-interactive-group).
 
 **Miembros:**
 
-- `active`: Topmost overlay index, or `u32.MAX` for none.
 - `count`: Number of active overlays.
+- `active`: Topmost overlay index, or `u32.MAX` for none.
 - `pass_through`: Whether pointer events reach the underlying scene.
 
 ### `pub fn InteractiveGroup.focus(mut g: InteractiveGroup, index: u32)`
@@ -80,11 +80,11 @@ A CSS2D element's projected layout (P3-renderer-css2d).
 
 **Miembros:**
 
-- `depth`: Depth used for z-ordering.
-- `height`: Height in pixels.
-- `width`: Width in pixels.
 - `x`: Left offset in pixels.
 - `y`: Top offset in pixels.
+- `width`: Width in pixels.
+- `height`: Height in pixels.
+- `depth`: Depth used for z-ordering.
 
 ### `pub fn Css2dLayout.project( vp: [f32; 16], p: [f32; 3], width: f32, height: f32, ) -> Option<Css2dLayout>`
 
@@ -104,8 +104,8 @@ Frame-jank detector for offscreen canvas rendering (P3-offscreencanvas-jank).
 **Miembros:**
 
 - `budget_ms`: Maximum acceptable frame time in milliseconds.
-- `slow_frames`: Total slow frames observed.
 - `streak`: Consecutive slow frames.
+- `slow_frames`: Total slow frames observed.
 
 ### `pub fn JankTracker.new(budget_ms: f32) -> JankTracker`
 
@@ -121,9 +121,9 @@ A deterministic offscreen-canvas worker message (P3-offscreencanvas-worker).
 
 **Miembros:**
 
-- `Present`: Present the current frame to the main thread.
-- `RenderFrame`: Render a frame on the worker canvas.
 - `UploadTexture`: Upload a texture and its dimensions.
+- `RenderFrame`: Render a frame on the worker canvas.
+- `Present`: Present the current frame to the main thread.
 
 ### `pub fn OffscreenMessage.frame_of(m: OffscreenMessage) -> u64`
 

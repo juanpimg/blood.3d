@@ -34,7 +34,7 @@ operaciones explícito; el resultado se estrecha a f32 **una vez**. Sin FMA, sin
 - **Oráculo:** `std.f64.{exp,ln,pow,sin,cos}` sobre el argumento estrechado a
   f64, y el resultado estrechado a f32 una vez.
 - **Medición:** `pkg/blood3d/core/mathdet_tests.blood` · `mathdet: a dense scan
-  stays inside the documented ULP ceilings` (linux-x64, Blood 0.0.19,
+  stays inside the documented ULP ceilings` (linux-x64, Blood 0.0.23,
   2026-12-23). El test tiene señal propia: afirma que `ulp_distance` ve una
   perturbación de tres bits, así que un barrido vacío no puede pasar.
 - **Especialización determinista de `pow`:** los exponentes fijos

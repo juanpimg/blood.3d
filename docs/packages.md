@@ -10,7 +10,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | bindings.draco | pkg/bindings.draco | bindings | nativo | core | blood3d.loaders.gltf | — |
 | blood3d.animation | pkg/blood3d/animation | núcleo | nativo + wasm | math | math | — |
 | blood3d.assets | pkg/blood3d/assets | núcleo | nativo + wasm | core | blood3d.core | verify |
-| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math | — |
+| blood3d.bench | bench | app | nativo | std | blood3d.core, blood3d.testing, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.loaders.gltf, blood3d.loaders.io, math, blood3d.pick, blood3d.render.post | — |
 | blood3d.controls | pkg/blood3d/controls | núcleo | nativo + wasm | math | math | verify |
 | blood3d.core | pkg/blood3d/core | núcleo | nativo + wasm | std | — | verify |
 | blood3d.debug | pkg/blood3d/debug | núcleo | nativo + wasm | std, math | blood3d.core, blood3d.geometry, blood3d.material, math | verify |
@@ -25,12 +25,12 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.loaders.formats | pkg/blood3d/loaders/formats | núcleo | nativo + wasm | core | blood3d.core | verify |
 | blood3d.loaders.gltf | pkg/blood3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.loaders.textures, image, math | — |
 | blood3d.loaders.io | pkg/blood3d/loaders/io | núcleo | nativo + wasm | core, math, std.sys | blood3d.loaders.gltf, math | — |
-| blood3d.loaders.textures | pkg/blood3d/loaders/textures | núcleo | nativo + wasm | core | blood3d.core | verify |
+| blood3d.loaders.textures | pkg/blood3d/loaders/textures | núcleo | nativo + wasm | core | blood3d.core, blood3d.resource | verify |
 | blood3d.material | pkg/blood3d/material | núcleo | nativo + wasm | std, color, blood3d.core, blood3d.resource | blood3d.core, blood3d.resource, color | verify |
 | blood3d.physics | pkg/blood3d.physics | núcleo | nativo + wasm | core | — | — |
 | blood3d.pick | pkg/blood3d/pick | núcleo | nativo + wasm | std, math, scene | blood3d.core, blood3d.scene, math | verify |
 | blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std | — | — |
-| blood3d.render.cpu | pkg/blood3d/render/cpu | núcleo | nativo + wasm | std, math | blood3d.render, blood3d.core | verify |
+| blood3d.render.cpu | pkg/blood3d/render/cpu | núcleo | nativo + wasm | std, math | blood3d.render, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.render.post, math | verify |
 | blood3d.render.gpu | pkg/blood3d/render/gpu | núcleo | nativo + wasm | core, render, gpu, math | blood3d.core, blood3d.render, gpu, math | — |
 | blood3d.render.post | pkg/blood3d/render/post | núcleo | nativo + wasm | core, render, render.gpu | blood3d.core, blood3d.render, blood3d.render.gpu | verify |
 | blood3d.render.pt | pkg/blood3d/render/pt | núcleo | nativo + wasm | render.cpu, render.post, pick, core | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.resource, blood3d.pick, math | verify |

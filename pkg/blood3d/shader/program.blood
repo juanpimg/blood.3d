@@ -19,7 +19,7 @@ pub struct Program {
 /// `pkg/shader`'s prelude in the assembled module and can call it.
 pub fn load(id: str, source: str) -> Program fails { shader.Error } {
     let sh = shader.load_source(id, with_prelude(source))?
-    let values = shader.default_values(sh.schema)
+    let values = shader.default_values(shader.Shader.schema(sh))
     Program { sh, values }
 }
 
@@ -27,7 +27,7 @@ pub fn load(id: str, source: str) -> Program fails { shader.Error } {
 /// available to it.
 pub fn gpu(id: str, source: str) -> Program fails { shader.Error } {
     let sh = shader.gpu_source(id, with_prelude(source))?
-    let values = shader.default_values(sh.schema)
+    let values = shader.default_values(shader.Shader.schema(sh))
     Program { sh, values }
 }
 
@@ -41,7 +41,7 @@ fn with_prelude(source: str) -> str {
 }
 
 /// True when `p` is a GPU-safe module.
-pub fn Program.gpu_safe(p: Program) -> bool { p.sh.runs == shader.Runs.GpuOnly }
+pub fn Program.gpu_safe(p: Program) -> bool { shader.Shader.runs(p.sh) == shader.Runs.GpuOnly }
 
 /// The current parameter values, in schema order.
 pub fn Program.values(p: Program) -> [shader.V] { p.values.view_of() }
@@ -49,7 +49,7 @@ pub fn Program.values(p: Program) -> [shader.V] { p.values.view_of() }
 /// Sets the value named `name`. Returns false when the schema has no such
 /// parameter (the values are unchanged).
 pub fn Program.set(mut p: Program, name: str, v: shader.V) -> bool {
-    let index = p.sh.schema.find(name) ?? return false
+    let index = shader.Shader.schema(p.sh).find(name) ?? return false
     p.values[index] = v
     true
 }

@@ -30,11 +30,11 @@ L6, L7, L8) fills in its capabilities with tests.
 **Miembros:**
 
 - `backend`: Backend described by these capabilities.
-- `hdr`: Linear HDR intermediate targets supported.
 - `max_lights`: Maximum simultaneous lights supported.
-- `post`: Post-processing stack supported.
+- `hdr`: Linear HDR intermediate targets supported.
 - `shadows`: Integrated shadows supported.
 - `skinning`: GPU/CPU skinning supported.
+- `post`: Post-processing stack supported.
 
 ### `pub enum BackendId`
 
@@ -42,8 +42,8 @@ Selectable v2 rendering backend (contract C6).
 
 **Miembros:**
 
-- `CpuPathTracer`: Deterministic offline progressive CPU path tracer.
 - `CpuRaster`: Deterministic CPU rasterizer with linear HDR pipeline.
+- `CpuPathTracer`: Deterministic offline progressive CPU path tracer.
 - `WebGl2`: Production WebGL2 backend over `host.web.gl`.
 - `WebGpu`: Production WebGPU backend over `host.web.wgpu`.
 
@@ -63,10 +63,10 @@ Work counters of one v2 frame, filled by the backend at submit time.
 **Miembros:**
 
 - `draws`: Number of draw calls submitted.
-- `lights`: Number of active lights.
-- `samples`: Number of samples shaded (`pixels * samples_spp`).
-- `shadowed_pixels`: Number of pixels that evaluated a shadow lookup.
 - `triangles`: Number of triangles processed.
+- `samples`: Number of samples shaded (`pixels * samples_spp`).
+- `lights`: Number of active lights.
+- `shadowed_pixels`: Number of pixels that evaluated a shadow lookup.
 
 ### `pub fn FrameStatsV2.new() -> FrameStatsV2`
 
@@ -96,20 +96,20 @@ can be refused. Each variant has a stable `B3D-XXXX` code in
 
 **Miembros:**
 
-- `DestinationTooSmall`: The destination slice is smaller than the rectangle needs.
-- `FramePoisoned`: The frame hit an error while borrowed and only `abort` can close it.
-- `InvalidClear`: A clear value is outside its range (depth outside [0, 1]).
-- `InvalidReadRect`: The readback rectangle is empty, overflows `u32` or leaves the target.
-- `InvalidTarget`: The target is empty, too large, or has a sample count other than 1.
-- `InvalidViewport`: The viewport is empty or does not fit inside the target.
-- `NoPass`: There is no open pass to end.
-- `NotWaited`: `read_pixels` was called before `wait`.
-- `NothingToLoad`: The first pass of a frame asked to load contents that do not exist.
-- `PassOpen`: A pass is already open: only one may be open at a time.
-- `TargetDiscarded`: The frame's contents were discarded by its last pass.
-- `TargetMismatch`: The pass names a different target than the frame.
 - `UnknownFrame`: The token's id is not a live frame in this `Renderer` scope: stale, forged, or issued by another scope.
+- `FramePoisoned`: The frame hit an error while borrowed and only `abort` can close it.
+- `PassOpen`: A pass is already open: only one may be open at a time.
+- `NoPass`: There is no open pass to end.
+- `InvalidTarget`: The target is empty, too large, or has a sample count other than 1.
 - `UnsupportedTarget`: The target id is not the one this backend implements.
+- `InvalidViewport`: The viewport is empty or does not fit inside the target.
+- `TargetMismatch`: The pass names a different target than the frame.
+- `InvalidClear`: A clear value is outside its range (depth outside [0, 1]).
+- `NothingToLoad`: The first pass of a frame asked to load contents that do not exist.
+- `InvalidReadRect`: The readback rectangle is empty, overflows `u32` or leaves the target.
+- `DestinationTooSmall`: The destination slice is smaller than the rectangle needs.
+- `NotWaited`: `read_pixels` was called before `wait`.
+- `TargetDiscarded`: The frame's contents were discarded by its last pass.
 
 ### `pub fn RenderError.b3d_id(e: RenderError) -> str`
 
@@ -125,6 +125,10 @@ Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 ### `pub linear struct EncodedFrame`
 
 Linear token for a finished frame: `Renderer.submit` or `discard` consume it.
+
+**Miembros:**
+
+- `id`: 
 
 ### `pub fn EncodedFrame.from_id(id: u64) -> EncodedFrame`
 
@@ -145,6 +149,10 @@ Linear token for a frame being encoded.
 `begin_pass` and `end_pass` borrow it with `mut`; `Renderer.finish` or
 `Renderer.abort` consume it exactly once, so using it afterwards does not
 compile.
+
+**Miembros:**
+
+- `id`: 
 
 ### `pub fn Frame.from_id(id: u64) -> Frame`
 
@@ -189,6 +197,10 @@ of this contract.
 Linear token for a submitted frame: `Renderer.present` consumes it, and
 `wait` / `read_pixels` only borrow it.
 
+**Miembros:**
+
+- `id`: 
+
 ### `pub fn Submitted.from_id(id: u64) -> Submitted`
 
 Wraps a `Submitted` id issued by this scope.
@@ -211,11 +223,11 @@ changing these versioned fields.
 
 **Miembros:**
 
-- `dither`: Whether deterministic ordered dithering is applied at output.
 - `exposure`: Linear exposure multiplier; finite and strictly positive.
-- `srgb_output`: Whether the final output is encoded to sRGB.
-- `tonemap`: Output tone-mapping operator.
 - `white_balance`: Per-channel linear white-balance gain; each finite and strictly positive.
+- `tonemap`: Output tone-mapping operator.
+- `srgb_output`: Whether the final output is encoded to sRGB.
+- `dither`: Whether deterministic ordered dithering is applied at output.
 
 ### `pub fn ColorPipeline.neutral() -> ColorPipeline`
 
@@ -236,12 +248,12 @@ explicitly; L1/L6 decide how each backend materializes them.
 
 **Miembros:**
 
-- `depth`: Whether a depth attachment is present.
-- `format`: Format of the primary color attachment.
-- `height`: Height in pixels.
-- `object_id`: Whether an object-id attachment is present.
-- `velocity`: Whether a screen-space velocity attachment is present.
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `format`: Format of the primary color attachment.
+- `depth`: Whether a depth attachment is present.
+- `velocity`: Whether a screen-space velocity attachment is present.
+- `object_id`: Whether an object-id attachment is present.
 
 ### `pub fn FrameTarget.color_bytes(t: FrameTarget) -> u64`
 
@@ -270,12 +282,12 @@ reserved for final display-compatible output.
 
 **Miembros:**
 
-- `Depth24`: 24-bit unsigned normalized depth.
-- `Depth32Float`: 32-bit float depth.
+- `Rgba8`: 8 bits per channel, packed RGBA (display output only).
+- `Rgba16Float`: 16-bit float per channel, packed RGBA (canonical linear HDR work format).
 - `R16Float`: 16-bit float, single channel.
 - `R32Float`: 32-bit float, single channel.
-- `Rgba16Float`: 16-bit float per channel, packed RGBA (canonical linear HDR work format).
-- `Rgba8`: 8 bits per channel, packed RGBA (display output only).
+- `Depth24`: 24-bit unsigned normalized depth.
+- `Depth32Float`: 32-bit float depth.
 
 ### `pub fn TargetFormat.bytes_per_pixel(f: TargetFormat) -> u64`
 
@@ -287,9 +299,9 @@ Tone-mapping operator applied once on linear HDR values at output.
 
 **Miembros:**
 
+- `Linear`: Identity scale by `exposure`, clipped at output.
 - `Aces`: ACES filmic curve (Narkowicz approximation).
 - `Agx`: AgX curve with gentle highlight desaturation.
-- `Linear`: Identity scale by `exposure`, clipped at output.
 
 ## `pkg/blood3d/render/frustum.blood`
 
@@ -301,10 +313,10 @@ rejected.
 **Miembros:**
 
 - `considered`: Draws the build considered.
-- `culled`: Draws rejected by the frustum.
-- `filtered`: Draws rejected because their layer mask did not match.
-- `hidden`: Draws rejected because the node or an ancestor was invisible.
 - `kept`: Draws that passed visibility, layers and the frustum.
+- `culled`: Draws rejected by the frustum.
+- `hidden`: Draws rejected because the node or an ancestor was invisible.
+- `filtered`: Draws rejected because their layer mask did not match.
 
 ### `pub fn CullStats.new() -> CullStats`
 
@@ -357,8 +369,8 @@ culling test uses).
 
 **Miembros:**
 
-- `d`: Plane offset: `dot(n, p) + d > 0` is inside.
 - `n`: Plane normal, pointing inside the frustum.
+- `d`: Plane offset: `dot(n, p) + d > 0` is inside.
 
 ### `pub fn Plane.distance(plane: Plane, p: [f32; 3]) -> f32`
 
@@ -376,11 +388,11 @@ The five v2 light families.
 
 **Miembros:**
 
-- `Ambient`: Constant ambient fill.
 - `Directional`: Infinite directional light (sun / key).
-- `Hemisphere`: Sky/ground hemisphere gradient.
 - `Point`: Omnidirectional point light with range attenuation.
 - `Spot`: Cone-shaped spot light with inner and outer angles.
+- `Hemisphere`: Sky/ground hemisphere gradient.
+- `Ambient`: Constant ambient fill.
 
 ### `pub struct LightV2`
 
@@ -389,15 +401,15 @@ when `casts_shadow` is true.
 
 **Miembros:**
 
-- `casts_shadow`: Whether this light casts a shadow.
-- `color`: Linear HDR tint.
-- `direction`: World-space emission/aim direction (normalized by the renderer).
-- `inner_angle`: Inner cone half-angle in radians, in `[0, PI]`.
-- `intensity`: Linear intensity; finite and non-negative.
 - `kind`: Light family.
-- `outer_angle`: Outer cone half-angle in radians, in `[0, PI]`.
 - `position`: World-space position in meters.
+- `direction`: World-space emission/aim direction (normalized by the renderer).
+- `color`: Linear HDR tint.
+- `intensity`: Linear intensity; finite and non-negative.
 - `range`: Attenuation range in meters; 0 means unbounded for directional lights.
+- `inner_angle`: Inner cone half-angle in radians, in `[0, PI]`.
+- `outer_angle`: Outer cone half-angle in radians, in `[0, PI]`.
+- `casts_shadow`: Whether this light casts a shadow.
 - `shadow_index`: Slot in the shadow atlas; meaningful only when `casts_shadow` is true.
 
 ### `pub fn LightV2.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> LightV2`
@@ -425,10 +437,10 @@ the scalar handle with a resolved environment descriptor.
 
 **Miembros:**
 
-- `ambient`: Constant linear ambient term.
-- `env`: Environment map id; 0 means none.
 - `lights`: Lights of this frame, at most `MAX_LIGHTS_V2`.
+- `ambient`: Constant linear ambient term.
 - `sh`: Nine SH9 irradiance coefficients (3 RGB triples) in row-major order.
+- `env`: Environment map id; 0 means none.
 
 ### `pub fn LightingV2.add(mut l: LightingV2, light: LightV2) -> bool`
 
@@ -465,13 +477,13 @@ Global shadow settings shared by a v2 frame (contract C3).
 
 **Miembros:**
 
-- `bias`: Depth bias; finite and non-negative.
-- `cascades`: Cascaded shadow map count, in `1..=4`.
-- `distance`: Maximum shadowed distance in meters; strictly positive.
-- `map_size`: Shadow map edge size in pixels, in `64..=16_384`.
 - `mode`: Shadow filtering algorithm.
-- `normal_bias`: Normal-offset bias in meters; finite and non-negative.
+- `cascades`: Cascaded shadow map count, in `1..=4`.
+- `map_size`: Shadow map edge size in pixels, in `64..=16_384`.
+- `distance`: Maximum shadowed distance in meters; strictly positive.
 - `softness`: Softness multiplier; finite and non-negative.
+- `bias`: Depth bias; finite and non-negative.
+- `normal_bias`: Normal-offset bias in meters; finite and non-negative.
 - `strength`: Shadow darkness strength in `[0, 1]`.
 
 ### `pub fn ShadowSettingsV2.default() -> ShadowSettingsV2`
@@ -591,15 +603,15 @@ depth lives (it is not duplicated in a field).
 
 **Miembros:**
 
-- `flags`: Packed `pass`, `render_order` and item flags (see `DRAW_*_SHIFT`).
-- `geometry`: The geometry drawn (opaque handle of a `geometry.GeometryId`).
-- `index_count`: Number of indices in the run.
-- `index_start`: First index of the run inside the geometry.
-- `instance_count`: Number of instances of the run.
-- `instance_start`: First instance of the run.
-- `key`: Sort key `[material:20][geometry:20][depth:24]`.
-- `material`: The material drawn with (opaque handle of a `material.MaterialId`).
 - `node`: The node that owns this draw (opaque handle of a `scene.NodeId`).
+- `geometry`: The geometry drawn (opaque handle of a `geometry.GeometryId`).
+- `material`: The material drawn with (opaque handle of a `material.MaterialId`).
+- `index_start`: First index of the run inside the geometry.
+- `index_count`: Number of indices in the run.
+- `instance_start`: First instance of the run.
+- `instance_count`: Number of instances of the run.
+- `key`: Sort key `[material:20][geometry:20][depth:24]`.
+- `flags`: Packed `pass`, `render_order` and item flags (see `DRAW_*_SHIFT`).
 
 ### `pub fn DrawItem.blend_mode(i: DrawItem) -> u32`
 
@@ -689,6 +701,13 @@ key, then the deterministic tiebreak `(NodeId, instance_start,
 index_start)`. Every level is sorted with stable 8-bit radix passes (256
 buckets), skipping digits that are constant across the list; the whole order
 is lexicographic and stable.
+
+**Miembros:**
+
+- `scene`: 
+- `items`: 
+- `scratch`: 
+- `histogram`: 
 
 ### `pub fn RenderList.clear(mut l: RenderList)`
 
@@ -785,15 +804,15 @@ validates the settings.
 
 - `bloom`: Multilevel bloom enabled.
 - `bloom_strength`: Linear bloom strength; finite and non-negative.
-- `chromatic_aberration`: Chromatic aberration strength; finite and non-negative.
 - `dof`: Depth-of-field enabled.
-- `fxaa`: Fast approximate antialiasing enabled.
-- `grain`: Film grain strength in `[0, 1]`.
 - `motion_blur`: Motion blur enabled.
 - `ssao`: Screen-space ambient occlusion enabled.
 - `ssr`: Screen-space reflections enabled.
 - `taa`: Temporal antialiasing enabled.
+- `fxaa`: Fast approximate antialiasing enabled.
+- `chromatic_aberration`: Chromatic aberration strength; finite and non-negative.
 - `vignette`: Vignette strength in `[0, 1]`.
+- `grain`: Film grain strength in `[0, 1]`.
 
 ### `pub fn PostSettings.cinematic() -> PostSettings`
 
@@ -818,9 +837,9 @@ each backend maps them to its own work budget.
 **Miembros:**
 
 - `Draft`: Fast feedback: half resolution, 2 lights, 1 spp.
-- `Film`: Offline film: full resolution, 16 lights, 64 spp.
-- `Final`: Final still or frame: full resolution, 8 lights, 16 spp.
 - `Preview`: Interactive preview: 75 % resolution, 4 lights, 4 spp.
+- `Final`: Final still or frame: full resolution, 8 lights, 16 spp.
+- `Film`: Offline film: full resolution, 16 lights, 64 spp.
 
 ### `pub fn QualityPreset.max_lights(p: QualityPreset) -> u32`
 
@@ -848,13 +867,13 @@ force a dependency direction with `backend.blood`; L2+ convert explicitly.
 
 **Miembros:**
 
-- `backend`: Selected backend discriminant (`BackendId` ordinal).
-- `color`: Exposure, white balance and tonemapping.
-- `max_lights`: Cap on simultaneous lights, in `1..=MAX_LIGHTS_V2`.
-- `post`: Post-processing switches and strengths.
 - `quality`: Quality preset driving the resolution, light and sample ladders.
-- `samples_spp`: Samples per pixel, in `1..=1024`.
+- `backend`: Selected backend discriminant (`BackendId` ordinal).
+- `max_lights`: Cap on simultaneous lights, in `1..=MAX_LIGHTS_V2`.
 - `ssaa`: Supersampling factor per axis, in `1..=4`.
+- `samples_spp`: Samples per pixel, in `1..=1024`.
+- `post`: Post-processing switches and strengths.
+- `color`: Exposure, white balance and tonemapping.
 
 ### `pub fn RenderOptionsV2.new() -> RenderOptionsV2`
 
@@ -881,11 +900,11 @@ this L0 contract fixes identity, resource links, enable flag and order.
 
 **Miembros:**
 
-- `enabled`: Whether the pass executes.
 - `id`: Unique pass identifier inside one graph.
 - `input`: Primary input resource id, or `PASS_RESOURCE_NONE`.
-- `order`: Execution order key; lower runs earlier.
 - `output`: Primary output resource id, or `PASS_RESOURCE_NONE`.
+- `enabled`: Whether the pass executes.
+- `order`: Execution order key; lower runs earlier.
 
 ### `pub fn PassDescV2.new( id: PassIdV2, input: u32, output: u32, enabled: bool, order: u32, ) -> PassDescV2`
 
@@ -922,18 +941,18 @@ Closed set of v2 render pass identifiers (contract C4).
 
 **Miembros:**
 
-- `Bloom`: Multilevel bloom.
-- `DeferredLight`: Deferred direct lighting from the G-buffer.
-- `DepthOfField`: Depth-of-field bokeh.
-- `ForwardPbr`: Forward PBR shading path.
-- `GBuffer`: G-buffer (albedo, normal, ORM, emissive, depth, velocity, object id).
-- `MotionBlur`: Camera motion blur.
-- `Overlay`: 2D overlays, titles and letterbox.
-- `PostComposite`: Tone-mapping, grading and final composite.
 - `Shadow`: Shadow map / cascade rasterization.
+- `GBuffer`: G-buffer (albedo, normal, ORM, emissive, depth, velocity, object id).
+- `DeferredLight`: Deferred direct lighting from the G-buffer.
+- `ForwardPbr`: Forward PBR shading path.
 - `Ssao`: Screen-space ambient occlusion.
 - `Ssr`: Screen-space reflections.
 - `Volumetric`: Volumetric fog / god rays.
+- `Bloom`: Multilevel bloom.
+- `DepthOfField`: Depth-of-field bokeh.
+- `MotionBlur`: Camera motion blur.
+- `PostComposite`: Tone-mapping, grading and final composite.
+- `Overlay`: 2D overlays, titles and letterbox.
 
 ## `pkg/blood3d/render/stats.blood`
 
@@ -948,18 +967,18 @@ M4/M7 fill them.
 
 **Miembros:**
 
+- `cpu_ns`: CPU time between `begin_frame` and `finish`, in ns.
+- `gpu_ns`: GPU time; always 0 for a CPU backend.
+- `per_pass`: One entry per closed pass, in order.
+- `draws`: Draw calls in the frame.
+- `triangles`: Triangles in the frame.
+- `passes`: Number of closed passes.
+- `pipeline_switches`: Pipeline switches.
 - `bind_group_binds`: Bind-group binds.
+- `encoders`: Encoders finished; 1 after a successful `finish`.
 - `bytes_uploaded`: Bytes uploaded from the CPU.
 - `command_buffer_bytes`: Bytes of recorded command buffer.
-- `cpu_ns`: CPU time between `begin_frame` and `finish`, in ns.
-- `draws`: Draw calls in the frame.
-- `encoders`: Encoders finished; 1 after a successful `finish`.
-- `gpu_ns`: GPU time; always 0 for a CPU backend.
-- `passes`: Number of closed passes.
-- `per_pass`: One entry per closed pass, in order.
-- `pipeline_switches`: Pipeline switches.
 - `readbacks`: `read_pixels` calls on this frame.
-- `triangles`: Triangles in the frame.
 
 ### `pub fn FrameStats.new(passes_capacity: u64) -> FrameStats`
 
@@ -978,9 +997,9 @@ Counters of one pass, mirroring roadmap §2.4.
 
 **Miembros:**
 
+- `index`: Pass index inside the frame, from 0.
 - `cpu_ns`: CPU time spent inside the pass, in ns.
 - `draws`: Draw calls recorded in the pass.
-- `index`: Pass index inside the frame, from 0.
 - `triangles`: Triangles submitted in the pass.
 
 ## `pkg/blood3d/render/target.blood`
@@ -1032,8 +1051,8 @@ What a pass does with its attachments at the start.
 
 **Miembros:**
 
-- `Clear`: Clear the whole attachment, not only the viewport.
 - `Load`: Keep the attachment contents; the first pass of a frame needs `Clear`.
+- `Clear`: Clear the whole attachment, not only the viewport.
 
 ### `pub const MAX_SUBPIXEL_COORD: i64`
 
@@ -1050,11 +1069,11 @@ One pass over one target.
 
 **Miembros:**
 
-- `clear`: Values used when `load` is `.Clear`.
-- `load`: Start behaviour of the attachments.
-- `store`: End behaviour of the attachments.
 - `target`: Target this pass writes.
 - `viewport`: Drawable sub-rectangle.
+- `load`: Start behaviour of the attachments.
+- `store`: End behaviour of the attachments.
+- `clear`: Values used when `load` is `.Clear`.
 
 ### `pub fn PassDesc.default(target: RenderTarget) -> PassDesc`
 
@@ -1079,10 +1098,10 @@ Tightly packed rectangle in target pixels, top-left origin.
 
 **Miembros:**
 
-- `height`: Height in pixels; never 0.
-- `width`: Width in pixels; never 0.
 - `x`: Left edge in pixels.
 - `y`: Top edge in pixels.
+- `width`: Width in pixels; never 0.
+- `height`: Height in pixels; never 0.
 
 ### `pub fn ReadRect.byte_count(r: ReadRect) -> u64`
 
@@ -1113,12 +1132,12 @@ Descriptor of one color+depth attachment set.
 
 **Miembros:**
 
+- `id`: Attachment-set id, unique inside one frame.
+- `width`: Width in pixels.
+- `height`: Height in pixels.
 - `color`: Color format.
 - `depth`: Depth format.
-- `height`: Height in pixels.
-- `id`: Attachment-set id, unique inside one frame.
 - `samples`: Sample count; M3 requires exactly 1.
-- `width`: Width in pixels.
 
 ### `pub fn RenderTarget.default(width: u32, height: u32) -> RenderTarget`
 
@@ -1149,8 +1168,8 @@ What a pass does with its attachments at the end.
 
 **Miembros:**
 
-- `Discard`: The contents are undefined afterwards; a later readback fails.
 - `Store`: Keep the attachment contents.
+- `Discard`: The contents are undefined afterwards; a later readback fails.
 
 ### `pub struct Viewport`
 
@@ -1158,10 +1177,10 @@ Drawable sub-rectangle of a target, in pixels, top-left origin.
 
 **Miembros:**
 
-- `height`: Height in pixels; never 0 for a valid viewport.
-- `width`: Width in pixels; never 0 for a valid viewport.
 - `x`: Left edge in pixels.
 - `y`: Top edge in pixels.
+- `width`: Width in pixels; never 0 for a valid viewport.
+- `height`: Height in pixels; never 0 for a valid viewport.
 
 ### `pub fn Viewport.fits(v: Viewport, target: RenderTarget) -> bool`
 

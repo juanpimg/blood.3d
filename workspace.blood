@@ -1,4 +1,4 @@
 Workspace {
     members: ["pkg/**", "examples/*", "bench", "tools/mcp/sample-film", "films/*"]
-    toolchain: "0.0.19"
+    toolchain: "0.0.23"
 }

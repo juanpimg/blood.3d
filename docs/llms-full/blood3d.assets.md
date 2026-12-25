@@ -25,9 +25,9 @@ Deterministic loading progress tracker (`LoadingScreen`).
 
 **Miembros:**
 
-- `failed`: Items that failed.
-- `loaded`: Items completed so far.
 - `total`: Total items scheduled.
+- `loaded`: Items completed so far.
+- `failed`: Items that failed.
 
 ### `pub fn LoadingProgress.fraction(p: LoadingProgress) -> f32`
 
@@ -39,8 +39,9 @@ Deterministic bounded FIFO work queue descriptor (`WorkerPool`).
 
 **Miembros:**
 
-- `completed`: Total completed job count.
+- `pending`: 
 - `concurrency`: Maximum concurrent workers configured.
+- `completed`: Total completed job count.
 
 ### `pub fn WorkerQueue.enqueue(mut q: WorkerQueue, job_id: u32)`
 
@@ -102,8 +103,8 @@ Scheduling priority for asynchronous asset decode and GPU upload tasks (M22).
 **Miembros:**
 
 - `High`: Immediate player-visible asset.
-- `Low`: Background prefetch.
 - `Normal`: Nearby scene chunk.
+- `Low`: Background prefetch.
 
 ### `pub struct TaskScheduler`
 
@@ -111,10 +112,11 @@ Priority scheduler enforcing per-frame upload byte budgets and clean shutdown (M
 
 **Miembros:**
 
-- `clock`: Virtual clock for deterministic testing.
-- `completed_count`: Total tasks completed and uploaded.
+- `queue`: 
 - `max_upload_bytes_per_frame`: Maximum bytes uploaded per frame (`upload <= 2 ms/frame` guard).
 - `max_work_units_per_frame`: Maximum decode work units processed per frame.
+- `completed_count`: Total tasks completed and uploaded.
+- `clock`: Virtual clock for deterministic testing.
 
 ### `pub fn TaskScheduler.enqueue(mut s: TaskScheduler, task: ScheduledTask)`
 
@@ -149,13 +151,13 @@ Metadata + bytes stored inside `AssetStore`.
 
 **Miembros:**
 
-- `bytes`: Owned byte payload.
 - `key`: Key or path string.
 - `kind`: Format tag.
+- `bytes`: Owned byte payload.
 - `last_used`: Logical clock tick when this entry was last accessed.
-- `next`: Next (newer) entry in the intrusive LRU list.
 - `pins`: Pin count preventing LRU eviction while in use.
 - `prev`: Previous (older) entry in the intrusive LRU list.
+- `next`: Next (newer) entry in the intrusive LRU list.
 
 ### `pub enum AssetError`
 
@@ -164,9 +166,9 @@ Typed error of asset loading and cache budgeting.
 **Miembros:**
 
 - `BudgetExceeded`: Inserting an asset would exceed `budget_bytes` even after LRU eviction.
-- `Canceled`: An in-flight load was canceled by the caller.
-- `NotFound`: The asset id is stale or freed.
 - `OutOfBounds`: A scoped byte read fell outside the underlying source.
+- `NotFound`: The asset id is stale or freed.
+- `Canceled`: An in-flight load was canceled by the caller.
 
 ### `pub fn AssetError.b3d_id(e: AssetError) -> str`
 
@@ -178,8 +180,8 @@ Generational id of one asset owned by an `AssetStore`.
 
 **Miembros:**
 
-- `generation`: Generation counter.
 - `index`: Logical slot.
+- `generation`: Generation counter.
 
 ### `pub fn AssetId.is_none(id: AssetId) -> bool`
 
@@ -188,6 +190,17 @@ True when `id` is empty.
 ### `pub struct AssetStore`
 
 Generational asset store with a hard byte budget and LRU eviction.
+
+**Miembros:**
+
+- `entries`: 
+- `keys`: 
+- `lru_head`: 
+- `lru_tail`: 
+- `budget_bytes`: 
+- `used_bytes`: 
+- `tick`: 
+- `evictions`: 
 
 ### `pub fn AssetStore.budget(s: AssetStore) -> u64`
 
@@ -253,8 +266,8 @@ Closed registry of asset formats (closures cannot live in static tables).
 
 - `Gltf`: glTF 2.0 / GLB container.
 - `Obj`: Wavefront OBJ mesh.
-- `Raw`: Unparsed binary blob.
 - `Texture`: Encoded image texture bytes.
+- `Raw`: Unparsed binary blob.
 
 ### `pub struct SliceSource`
 
@@ -263,8 +276,8 @@ buffer.
 
 **Miembros:**
 
-- `data`: Raw bytes owned by the source.
 - `path`: Logical path or asset label (for diagnostics).
+- `data`: Raw bytes owned by the source.
 
 ### `pub fn SliceSource.len(src: SliceSource) -> u64`
 
@@ -307,9 +320,9 @@ Incremental chunked reader over a `SliceSource` enforcing chunk limits and cance
 
 **Miembros:**
 
-- `chunk_size`: Maximum bytes read per `next_chunk` call.
 - `cursor`: Current read cursor in bytes.
 - `total`: Total byte length of the source.
+- `chunk_size`: Maximum bytes read per `next_chunk` call.
 
 ### `pub fn ChunkedReader.new(total: u64, chunk_size: u64) -> ChunkedReader`
 
@@ -330,9 +343,9 @@ One asset entry in a conformance corpus manifest (M15).
 
 **Miembros:**
 
-- `byte_size`: Byte size on disk.
-- `license`: Source license.
 - `name`: Asset identifier or relative path.
+- `license`: Source license.
+- `byte_size`: Byte size on disk.
 
 ### `pub enum LicenseKind`
 
@@ -341,9 +354,9 @@ SPDX license category for conformance corpus auditing (M15).
 **Miembros:**
 
 - `Apache2`: Apache 2.0.
+- `Mit`: MIT.
 - `Cc0`: CC0 Public Domain.
 - `CcBy4`: CC-BY 4.0 Attribution.
-- `Mit`: MIT.
 
 ### `pub fn audit_corpus(assets: [CorpusAsset]) -> bool`
 

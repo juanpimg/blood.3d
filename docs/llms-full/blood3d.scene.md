@@ -25,10 +25,10 @@ Instance record inside a `BatchedMesh`.
 
 **Miembros:**
 
-- `color`: Per-instance linear RGBA tint.
 - `geometry_id`: Registered geometry slot index.
-- `matrix`: Column-major 4x4 local-to-world transform.
 - `visible`: Whether this instance is active and rendered.
+- `color`: Per-instance linear RGBA tint.
+- `matrix`: Column-major 4x4 local-to-world transform.
 
 ### `pub struct BatchedMesh`
 
@@ -36,8 +36,8 @@ Multi-geometry batched draw manager (`BatchedMesh`).
 
 **Miembros:**
 
-- `geom_indices`: Index counts per registered geometry slot.
 - `geom_vertices`: Vertex counts per registered geometry slot.
+- `geom_indices`: Index counts per registered geometry slot.
 - `instances`: Active instance list.
 
 ### `pub fn BatchedMesh.add_geometry(mut bm: BatchedMesh, vertex_count: u32, index_count: u32) -> u32`
@@ -70,12 +70,16 @@ World-space clipping half-space `dot(normal, p) + constant >= 0` (`ClippingGroup
 
 **Miembros:**
 
-- `constant`: Plane offset constant.
 - `normal`: Unit inward normal.
+- `constant`: Plane offset constant.
 
 ### `pub struct ClippingContext`
 
 Collection of active user clipping planes (`ClippingContext` / `WebGLClipping`).
+
+**Miembros:**
+
+- `planes`: 
 
 ### `pub fn ClippingContext.is_clipped(ctx: ClippingContext, point: [f32; 3]) -> bool`
 
@@ -99,10 +103,10 @@ Six-face environment capture camera descriptor (`CubeCamera`).
 
 **Miembros:**
 
-- `face_size`: Resolution per cube face in pixels.
-- `far`: Far clipping plane.
-- `near`: Near clipping plane.
 - `position`: World-space capture origin.
+- `near`: Near clipping plane.
+- `far`: Far clipping plane.
+- `face_size`: Resolution per cube face in pixels.
 
 ### `pub fn cube_face_forward_up(face: u32) -> ([f32; 3], [f32; 3])`
 
@@ -113,6 +117,15 @@ Returns `(forward,
 ### `pub struct Camera`
 
 A camera: its projection,
+
+**Miembros:**
+
+- `projection`: 
+- `view`: 
+- `proj`: 
+- `view_proj`: 
+- `revision`: 
+- `flags`: 
 
 ### `pub const Camera.LAYOUT_VERSION: u32`
 
@@ -188,8 +201,8 @@ Depth convention of the projection matrix.
 
 **Miembros:**
 
-- `NegativeOneToOne`: `z` in `[-1, 1]` (the WebGL2 variant).
 - `ZeroToOne`: `z` in `[0, 1]` (D-07, the default; WebGPU).
+- `NegativeOneToOne`: `z` in `[-1, 1]` (the WebGL2 variant).
 
 ### `pub struct Orthographic`
 
@@ -197,12 +210,12 @@ Orthographic projection parameters.
 
 **Miembros:**
 
-- `bottom`: Bottom plane.
 - `left`: Left plane.
 - `right`: Right plane; must be greater than `left`.
+- `bottom`: Bottom plane.
 - `top`: Top plane; must be greater than `bottom`.
-- `z_far`: Far plane distance; must be greater than `z_near`.
 - `z_near`: Near plane distance; must be positive and less than `z_far`.
+- `z_far`: Far plane distance; must be greater than `z_near`.
 
 ### `pub fn Orthographic.validate(o: Orthographic) -> bool`
 
@@ -214,10 +227,10 @@ Perspective projection parameters.
 
 **Miembros:**
 
-- `aspect`: Width over height; must be positive.
 - `fov_y`: Vertical field of view, in radians, in `(0, PI)`.
-- `z_far`: Far plane distance; must be greater than `z_near`.
+- `aspect`: Width over height; must be positive.
 - `z_near`: Near plane distance; must be positive and less than `z_far`.
+- `z_far`: Far plane distance; must be greater than `z_near`.
 
 ### `pub fn Perspective.validate(p: Perspective) -> bool`
 
@@ -229,14 +242,18 @@ Projection of a camera.
 
 **Miembros:**
 
-- `Orthographic`: Orthographic projection.
 - `Perspective`: Perspective projection.
+- `Orthographic`: Orthographic projection.
 
 ## `pkg/blood3d/scene/cameras_ext.blood`
 
 ### `pub struct ArrayCamera`
 
 Collection of sub-cameras rendered into partitioned viewports (`ArrayCamera`).
+
+**Miembros:**
+
+- `views`: 
 
 ### `pub fn ArrayCamera.add_view(mut ac: ArrayCamera, view: SubCameraView)`
 
@@ -257,9 +274,9 @@ Rectangular area light descriptor (`RectAreaLight`).
 **Miembros:**
 
 - `color`: Linear RGB color.
-- `height`: Emitter height in world units.
 - `intensity`: Intensity multiplier.
 - `width`: Emitter width in world units.
+- `height`: Emitter height in world units.
 
 ### `pub fn RectAreaLight.power(l: RectAreaLight) -> f32`
 
@@ -271,8 +288,8 @@ Stereoscopic camera pair descriptor (`StereoCamera`).
 
 **Miembros:**
 
-- `aspect`: Camera aspect ratio.
 - `eye_sep`: Inter-ocular separation distance in world units.
+- `aspect`: Camera aspect ratio.
 
 ### `pub fn StereoCamera.eye_offsets(sc: StereoCamera) -> (f32, f32)`
 
@@ -284,10 +301,10 @@ Sub-viewport descriptor for `ArrayCamera` (multi-view / split-screen rendering).
 
 **Miembros:**
 
-- `height`: Viewport height in normalized `[0, 1]`.
-- `width`: Viewport width in normalized `[0, 1]`.
 - `x`: Viewport X origin in normalized `[0, 1]`.
 - `y`: Viewport Y origin in normalized `[0, 1]`.
+- `width`: Viewport width in normalized `[0, 1]`.
+- `height`: Viewport height in normalized `[0, 1]`.
 
 ## `pkg/blood3d/scene/deform.blood`
 
@@ -357,10 +374,10 @@ Material descriptor encoding radial distance from a
 
 **Miembros:**
 
-- `alpha_test`: Optional alpha discard threshold (`0` disables).
-- `far_distance`: Distance mapped to encoded depth `1.0`.
-- `near_distance`: Distance mapped to encoded depth `0.0`.
 - `reference_position`: World-space light/reference origin.
+- `near_distance`: Distance mapped to encoded depth `0.0`.
+- `far_distance`: Distance mapped to encoded depth `1.0`.
+- `alpha_test`: Optional alpha discard threshold (`0` disables).
 
 ### `pub fn DistanceMaterial.encode_depth(mat: DistanceMaterial, world_pos: [f32; 3]) -> f32`
 
@@ -378,8 +395,8 @@ Number of procedural environment presets.
 
 **Miembros:**
 
-- `data`: Packed `[scale, bias]` pairs in `(ndotv, roughness)` order.
 - `size`: Edge size of the square LUT in texels.
+- `data`: Packed `[scale, bias]` pairs in `(ndotv, roughness)` order.
 
 ### `pub struct EnvCube`
 
@@ -387,8 +404,8 @@ One linear RGBA face stack of a cube map (`6 * size *...
 
 **Miembros:**
 
-- `data`: Packed linear RGBA floats.
 - `size`: Edge size of each square face in texels.
+- `data`: Packed linear RGBA floats.
 
 ### `pub fn EnvCube.sample(cube: EnvCube, dir: [f32; 3]) -> [f32; 3]`
 
@@ -400,15 +417,15 @@ Complete environment descriptor: cubemap mip chain,
 
 **Miembros:**
 
-- `brdf_lut`: Split-sum BRDF integration LUT.
 - `cube`: Base (roughness 0) radiance cubemap.
-- `intensity`: Linear HDR multiplier applied to every environment lookup.
 - `mips`: GGX-prefiltered mip levels; `mips[0]` holds the base cube.
-- `preset`: Originating procedural preset.
-- `rotation`: Yaw rotation around +Y in radians.
 - `sh`: Nine SH9 irradiance bands (3 RGB triples each).
+- `brdf_lut`: Split-sum BRDF integration LUT.
 - `sun_direction`: Unit vector toward the sun.
 - `sun_intensity`: Linear solar radiance multiplier.
+- `intensity`: Linear HDR multiplier applied to every environment lookup.
+- `rotation`: Yaw rotation around +Y in radians.
+- `preset`: Originating procedural preset.
 
 ### `pub fn EnvironmentMap.diffuse(e: EnvironmentMap, normal: [f32; 3]) -> [f32; 3]`
 
@@ -436,10 +453,10 @@ Procedural linear HDR environment presets (L3).
 
 **Miembros:**
 
-- `NightNeon`: Dark night sky with magenta and cyan neon bands.
-- `Overcast`: Flat overcast sky with a soft grey gradient.
 - `Studio`: Neutral softbox studio rig with overhead key and two side fills.
 - `Sunset`: Warm low sun over a blue zenith and amber horizon.
+- `NightNeon`: Dark night sky with magenta and cyan neon bands.
+- `Overcast`: Flat overcast sky with a soft grey gradient.
 
 ### `pub fn env_from_preset(preset: EnvironmentPreset) -> EnvironmentMap`
 
@@ -461,11 +478,11 @@ Typed error of the scene graph and the scene: a stable...
 
 **Miembros:**
 
-- `DegenerateTransform`: A matrix cannot be decomposed (zero or non-finite scale).
 - `NodeNotFound`: The `NodeId` does not resolve (free slot or old generation).
 - `ParentNotFound`: The parent of an add/reparent does not resolve.
-- `RootImmutable`: The root cannot be detached, reparented, attached or destroyed.
 - `WouldCycle`: The operation would create a cycle (parent inside the node's subtree).
+- `DegenerateTransform`: A matrix cannot be decomposed (zero or non-finite scale).
+- `RootImmutable`: The root cannot be detached, reparented, attached or destroyed.
 
 ### `pub fn SceneError.b3d_id(e: SceneError) -> str`
 
@@ -483,11 +500,11 @@ Scene fog parameters (linear and exponential).
 
 **Miembros:**
 
-- `color`: Linear RGB fog color.
-- `density`: Density parameter for `FogExp2`.
-- `far`: End distance for linear fog.
 - `kind`: Linear or exponential-squared falloff.
+- `color`: Linear RGB fog color.
 - `near`: Start distance for linear fog.
+- `far`: End distance for linear fog.
+- `density`: Density parameter for `FogExp2`.
 
 ### `pub fn Fog.exp2(color: [f32; 3], density: f32) -> Fog`
 
@@ -507,8 +524,8 @@ Attenuation curve of scene fog.
 
 **Miembros:**
 
-- `Exp2`: Exponential-squared density falloff (`FogExp2`).
 - `Linear`: Linear ramp from `near` to `far` (`Fog`).
+- `Exp2`: Exponential-squared density falloff (`FogExp2`).
 
 ### `pub struct LodGroup`
 
@@ -516,9 +533,9 @@ Discrete level-of-detail selector with deterministic Bayer 4x4 dithering.
 
 **Miembros:**
 
-- `blend`: Optional crossfade factor in `[0, 1]` between `current_level` and the next.
-- `current_level`: Currently selected level index.
 - `levels`: Levels sorted by ascending `min_distance`.
+- `current_level`: Currently selected level index.
+- `blend`: Optional crossfade factor in `[0, 1]` between `current_level` and the next.
 
 ### `pub fn LodGroup.add_level(mut g: LodGroup, level: LodLevel)`
 
@@ -542,9 +559,9 @@ One discrete level-of-detail threshold inside a `LodGroup`.
 
 **Miembros:**
 
-- `hysteresis`: Hysteresis margin preventing rapid popping near the threshold.
 - `min_distance`: Minimum camera distance at which this level becomes active.
 - `object_id`: Mesh or group id to render for this level.
+- `hysteresis`: Hysteresis margin preventing rapid popping near the threshold.
 
 ### `pub struct Particle`
 
@@ -552,13 +569,13 @@ One simulated billboard particle inside `ParticleSystem`.
 
 **Miembros:**
 
-- `alive`: Active flag.
-- `color`: Linear RGBA color.
+- `position`: World-space position.
+- `velocity`: Velocity in units per second.
 - `life`: Remaining lifetime in seconds.
 - `max_life`: Initial lifetime in seconds.
-- `position`: World-space position.
 - `size`: Quad size in world units.
-- `velocity`: Velocity in units per second.
+- `color`: Linear RGBA color.
+- `alive`: Active flag.
 
 ### `pub struct ParticleSystem`
 
@@ -566,9 +583,10 @@ Fixed-capacity deterministic CPU particle simulator (zero allocations per `step`
 
 **Miembros:**
 
+- `particles`: 
 - `acceleration`: Constant acceleration applied each step (e.g. gravity).
-- `alive_count`: Number of currently alive particles.
 - `rng_state`: Deterministic PRNG state (LCG).
+- `alive_count`: Number of currently alive particles.
 
 ### `pub fn ParticleSystem.capacity(sys: ParticleSystem) -> u64`
 
@@ -600,15 +618,15 @@ Pure data description of a camera-facing sprite (`Sprite` + `SpriteMaterial`).
 
 **Miembros:**
 
+- `position`: World-space anchor position.
+- `scale`: Width and height in world units.
 - `center`: Pivot point in normalized sprite coordinates `(0.5, 0.5)` = center.
+- `rotation`: In-plane rotation around `center`, radians.
 - `color`: Linear tint RGB.
 - `opacity`: Opacity multiplier in `[0, 1]`.
-- `position`: World-space anchor position.
-- `rotation`: In-plane rotation around `center`, radians.
-- `scale`: Width and height in world units.
-- `size_attenuation`: Whether the sprite scales with distance to the camera.
-- `texture_id`: Texture handle id in the material/resource layer.
 - `uv_rect`: UV sub-rectangle `[u0, v0, u1, v1]`.
+- `texture_id`: Texture handle id in the material/resource layer.
+- `size_attenuation`: Whether the sprite scales with distance to the camera.
 
 ### `pub fn bayer4x4(x: u32, y: u32) -> f32`
 
@@ -630,9 +648,9 @@ Exponential height fog descriptor (scene-side
 
 **Miembros:**
 
-- `color`: Linear inscatter color.
 - `density`: Base fog density in inverse meters.
 - `height_falloff`: Height falloff scale in meters.
+- `color`: Linear inscatter color.
 
 ### `pub fn AerialFog.apply(f: AerialFog, color: [f32; 3], distance: f32, height: f32) -> [f32; 3]`
 
@@ -649,8 +667,8 @@ Deterministic city block placement (P2-generator-city).
 **Miembros:**
 
 - `grid`: Grid side in blocks.
-- `seed`: Seed for the deterministic PRNG.
 - `spacing`: World spacing between block centres.
+- `seed`: Seed for the deterministic PRNG.
 
 ### `pub fn CityGenerator.height_at(g: CityGenerator, x: u32, y: u32) -> u32`
 
@@ -662,9 +680,9 @@ Debug view of the environment map (P2-environment-debug).
 
 **Miembros:**
 
+- `mip`: Level of detail shown, `0` = base mip.
 - `exposure`: Exposure multiplier.
 - `irradiance_only`: Show only the irradiance/ambient term.
-- `mip`: Level of detail shown, `0` = base mip.
 
 ### `pub fn EnvironmentDebugDesc.validate(d: EnvironmentDebugDesc) -> bool`
 
@@ -676,12 +694,12 @@ One 2D Gaussian splat: centre, radii, opacity and colour (P2-object-gaussian-spl
 
 **Miembros:**
 
-- `alpha`: Opacity in `[0, 1]`.
-- `color`: Linear RGB.
-- `rx`: Horizontal radius in pixels.
-- `ry`: Vertical radius in pixels.
 - `x`: Screen-space centre X.
 - `y`: Screen-space centre Y.
+- `rx`: Horizontal radius in pixels.
+- `ry`: Vertical radius in pixels.
+- `alpha`: Opacity in `[0, 1]`.
+- `color`: Linear RGB.
 
 ### `pub fn GaussianSplat.weight(s: GaussianSplat, px: f32, py: f32) -> f32`
 
@@ -732,8 +750,8 @@ Deterministic tree placement on a heightfield (P2-generator-nature).
 
 **Miembros:**
 
-- `seed`: Terrain noise seed.
 - `size`: Side of the sampled area in cells.
+- `seed`: Terrain noise seed.
 - `tree_line`: Minimum elevation for a tree to grow.
 
 ### `pub fn NatureGenerator.elevation(g: NatureGenerator, x: f32, y: f32) -> f32`
@@ -750,9 +768,9 @@ Sky gradient parameters (P2-object-sky).
 
 **Miembros:**
 
-- `ground`: Ground colour, linear.
-- `horizon`: Horizon colour, linear.
 - `zenith`: Zenith colour, linear.
+- `horizon`: Horizon colour, linear.
+- `ground`: Ground colour, linear.
 
 ### `pub fn SkyDesc.color(d: SkyDesc, dir: [f32; 3]) -> [f32; 3]`
 
@@ -765,8 +783,8 @@ Physical sun disc parameters (P2-light-sun).
 **Miembros:**
 
 - `angular_diameter`: Angular diameter of the sun in degrees.
-- `horizon`: Cosine of the elevation angle below which the sun sets.
 - `intensity`: Illuminance in lux.
+- `horizon`: Cosine of the elevation angle below which the sun sets.
 
 ### `pub fn SunDesc.direction(d: SunDesc, elevation: f32, azimuth: f32) -> [f32; 3]`
 
@@ -818,6 +836,10 @@ Number of planes in a frustum.
 
 Six planes with their normals pointing inwards: a point
 
+**Miembros:**
+
+- `planes`: 
+
 ### `pub fn Frustum.contains_point(f: Frustum, p: math.Vec3) -> bool`
 
 True when `p` is inside or on every plane.
@@ -844,12 +866,12 @@ Which plane of the frustum to read.
 
 **Miembros:**
 
-- `Bottom`: Bottom side.
-- `Far`: Far plane.
 - `Left`: Left side.
-- `Near`: Near plane.
 - `Right`: Right side.
+- `Bottom`: Bottom side.
 - `Top`: Top side.
+- `Near`: Near plane.
+- `Far`: Far plane.
 
 ### `pub fn from_view_projection_range(vp: math.Mat4, range: DepthRange) -> Frustum`
 
@@ -860,6 +882,15 @@ Extracts the six planes from a `view_projection` matrix,
 ### `pub struct SceneGraph`
 
 Node arena with intrusive sibling lists,
+
+**Miembros:**
+
+- `nodes`: 
+- `root`: 
+- `structural`: 
+- `transform`: 
+- `deform`: 
+- `stack`: 
 
 ### `pub fn SceneGraph.add(mut g: SceneGraph, parent: NodeId, desc: NodeDesc, payload: Payload) -> NodeId fails { SceneError }`
 
@@ -967,6 +998,11 @@ The empty `InstanceId`: it names no instance batch.
 
 Generational id of an instance batch inside one scene's instance store.
 
+**Miembros:**
+
+- `index`: 
+- `generation`: 
+
 ### `pub fn InstanceId.generation(id: InstanceId) -> u32`
 
 Generation of `id`.
@@ -991,6 +1027,11 @@ The empty `MorphId`: it names no morph target set.
 
 Generational id of a mesh entry inside one mesh store.
 
+**Miembros:**
+
+- `index`: 
+- `generation`: 
+
 ### `pub fn MeshId.generation(id: MeshId) -> u32`
 
 Generation of `id`.
@@ -1006,6 +1047,11 @@ True when `id` is the empty id.
 ### `pub struct MorphId`
 
 Generational id of a morph entry inside one scene's morph store.
+
+**Miembros:**
+
+- `index`: 
+- `generation`: 
 
 ### `pub fn MorphId.generation(id: MorphId) -> u32`
 
@@ -1027,6 +1073,11 @@ The empty `NodeId`: it names no node.
 
 Generational id of a node inside one `SceneGraph`:
 
+**Miembros:**
+
+- `index`: 
+- `generation`: 
+
 ### `pub fn NodeId.generation(id: NodeId) -> u32`
 
 Generation of `id`.
@@ -1046,6 +1097,11 @@ The empty `SkinId`: it names no skin.
 ### `pub struct SkinId`
 
 Generational id of a skin entry inside one scene's skin store.
+
+**Miembros:**
+
+- `index`: 
+- `generation`: 
 
 ### `pub fn SkinId.generation(id: SkinId) -> u32`
 
@@ -1067,8 +1123,8 @@ Projection parameters carried by an imported camera node.
 
 **Miembros:**
 
-- `Orthographic`: Orthographic projection.
 - `Perspective`: Perspective projection.
+- `Orthographic`: Orthographic projection.
 
 ### `pub struct ImportNodeDesc`
 
@@ -1076,15 +1132,15 @@ One node entry to instantiate into a `Scene` (contract C5).
 
 **Miembros:**
 
-- `camera`: Camera projection; takes precedence over mesh and group.
-- `geometry`: Geometry id attached to a mesh node (`GEOMETRY_ID_NONE` for a group).
-- `is_mesh`: True when this entry creates a mesh payload; false creates a group.
-- `light`: Punctual light; takes precedence over mesh and group.
-- `local`: Local translation, rotation and scale.
-- `material`: Material id attached to a mesh node (`MATERIAL_ID_NONE` when none).
-- `name`: Node name interned into the scene.
 - `parent`: Index of the parent entry in the same slice, `-1` for a root.
+- `name`: Node name interned into the scene.
+- `local`: Local translation, rotation and scale.
 - `visible`: Initial visibility.
+- `is_mesh`: True when this entry creates a mesh payload; false creates a group.
+- `geometry`: Geometry id attached to a mesh node (`GEOMETRY_ID_NONE` for a group).
+- `material`: Material id attached to a mesh node (`MATERIAL_ID_NONE` when none).
+- `camera`: Camera projection; takes precedence over mesh and group.
+- `light`: Punctual light; takes precedence over mesh and group.
 
 ### `pub struct InstanceHandle`
 
@@ -1092,8 +1148,8 @@ Node and optional mesh-store handles returned by `instance_in_scene`.
 
 **Miembros:**
 
-- `mesh`: Created mesh payload id, or `MESH_NONE` for a non-mesh node.
 - `node`: Created scene node id.
+- `mesh`: Created mesh payload id, or `MESH_NONE` for a non-mesh node.
 
 ### `pub fn instance_in_scene(mut s: Scene, nodes: [ImportNodeDesc], mut out: Vec<InstanceHandle>) -> u64 fails { SceneError }`
 
@@ -1107,13 +1163,13 @@ Light data (36 B measured,
 
 **Miembros:**
 
-- `color`: Linear color of the light.
-- `flags`: Reserved per-light flags; 0 in M2.
-- `inner_cone`: Inner cone angle in radians, for `Spot`.
-- `intensity`: Intensity; `>= 0`.
 - `kind`: What the light is.
-- `outer_cone`: Outer cone angle in radians, for `Spot`.
+- `color`: Linear color of the light.
+- `intensity`: Intensity; `>= 0`.
 - `range`: Attenuation range; `0` is infinite.
+- `inner_cone`: Inner cone angle in radians, for `Spot`.
+- `outer_cone`: Outer cone angle in radians, for `Spot`.
+- `flags`: Reserved per-light flags; 0 in M2.
 
 ### `pub fn Light.ambient(color: blood3d.material.Color, intensity: f32) -> Light fails { LightError }`
 
@@ -1154,8 +1210,8 @@ Error of building a light.
 **Miembros:**
 
 - `InvalidCone`: The spot cones violate `0 <= inner_cone <= outer_cone <= PI/2`.
-- `InvalidRange`: The range is negative.
 - `NegativeIntensity`: The intensity is negative.
+- `InvalidRange`: The range is negative.
 
 ### `pub fn LightError.b3d_id(e: LightError) -> str`
 
@@ -1193,11 +1249,11 @@ Shadow parameters of a light.
 **Miembros:**
 
 - `atlas_page`: Page of the shadow atlas this light renders into.
-- `bias`: Depth bias.
 - `flags`: Reserved per-shadow flags; 0 in M2.
-- `map_size`: Shadow map resolution in texels.
+- `bias`: Depth bias.
 - `normal_bias`: Normal-scaled depth bias.
 - `radius`: Filter radius in texels.
+- `map_size`: Shadow map resolution in texels.
 
 ### `pub fn LightShadow.auto_bias(map_size: u32) -> (f32, f32)`
 
@@ -1214,6 +1270,12 @@ Returns `v` with its bias and normal bias raised to the
 ### `pub struct LightShadowStore`
 
 Sidecar of `LightShadow` values keyed by `LightId`.
+
+**Miembros:**
+
+- `values`: 
+- `owners`: 
+- `revision`: 
 
 ### `pub fn LightShadowStore.at(s: LightShadowStore, i: u64) -> Option<(LightId, LightShadow)>`
 
@@ -1256,6 +1318,10 @@ The default mask: only channel 0.
 ### `pub struct Layers`
 
 32-channel layer mask: channel 0 is enabled by default
+
+**Miembros:**
+
+- `bits`: 
 
 ### `pub fn Layers.bits(l: Layers) -> u32`
 
@@ -1312,6 +1378,22 @@ The node is visible.
 ### `pub struct Node`
 
 One node of the scene graph: intrusive sibling links,
+
+**Miembros:**
+
+- `parent`: 
+- `first_child`: 
+- `last_child`: 
+- `next_sibling`: 
+- `prev_sibling`: 
+- `name`: 
+- `payload`: 
+- `local`: 
+- `world`: 
+- `layers`: 
+- `flags`: 
+- `depth`: 
+- `render_order`: 
 
 ### `pub fn Node.depth(n: Node) -> u32`
 
@@ -1387,14 +1469,18 @@ Data of node creation: local transform,
 
 **Miembros:**
 
-- `layers`: Layer mask.
 - `local`: Local transform.
+- `layers`: Layer mask.
 - `render_order`: Render order (may be negative).
 - `visible`: Initial visibility.
 
 ### `pub struct NodeFlags`
 
 Bitmask of the per-node boolean state (visibility and...
+
+**Miembros:**
+
+- `bits`: 
 
 ### `pub fn NodeFlags.bits(f: NodeFlags) -> u32`
 
@@ -1418,11 +1504,11 @@ What a node represents: a pure transform,
 
 **Miembros:**
 
-- `Camera`: A camera store entry.
-- `Group`: A group without a store entry.
-- `Light`: A light store entry.
-- `Mesh`: A mesh store entry.
 - `None`: A pure transform node.
+- `Group`: A group without a store entry.
+- `Mesh`: A mesh store entry.
+- `Camera`: A camera store entry.
+- `Light`: A light store entry.
 
 ### `pub fn Payload.is_none(p: Payload) -> bool`
 
@@ -1442,9 +1528,9 @@ Local transform of a node: translation,
 
 **Miembros:**
 
+- `translation`: Translation.
 - `rotation`: Rotation.
 - `scale`: Scale.
-- `translation`: Translation.
 
 ### `pub fn Trs.from_translation(t: math.Vec3) -> Trs`
 
@@ -1462,8 +1548,8 @@ Calibrated gyroscope state (P3-misc-gyroscope):
 
 **Miembros:**
 
-- `bias`: Bias removed from each angular-rate axis.
 - `reference_up`: Unit reference up vector in device space.
+- `bias`: Bias removed from each angular-rate axis.
 
 ### `pub fn Gyroscope.calibrate(mut g: Gyroscope, stationary_rate: [f32; 3])`
 
@@ -1486,6 +1572,19 @@ Derives pitch and roll (radians) from a gravity vector,
 ### `pub struct Scene`
 
 The public owner of one scene: the node graph,
+
+**Miembros:**
+
+- `graph`: 
+- `names`: 
+- `meshes`: 
+- `cameras`: 
+- `lights`: 
+- `skins`: 
+- `morphs`: 
+- `instances`: 
+- `user_data`: 
+- `owner`: 
 
 ### `pub fn Scene.add_camera(mut s: Scene, parent: NodeId, name: str, desc: NodeDesc, move cam: Camera) -> NodeId fails { SceneError }`
 
@@ -1687,8 +1786,8 @@ Summary metrics reported by a scene draw-call optimization pass (`SceneOptimizer
 
 **Miembros:**
 
-- `draws_after`: Output draw count after merging by material.
 - `draws_before`: Input mesh/draw count before merging.
+- `draws_after`: Output draw count after merging by material.
 - `unique_materials`: Unique materials encountered.
 
 ### `pub struct SpatialAudioGain`
@@ -1718,6 +1817,10 @@ The camera id that names no camera.
 
 Identifier of a camera owned by a `CameraStore`.
 
+**Miembros:**
+
+- `h`: 
+
 ### `pub fn CameraId.is_none(id: CameraId) -> bool`
 
 True when `id` names no camera.
@@ -1725,6 +1828,10 @@ True when `id` names no camera.
 ### `pub struct CameraStore`
 
 Owner of the `Camera` values of a scene.
+
+**Miembros:**
+
+- `items`: 
 
 ### `pub fn CameraStore.close(mut s: CameraStore) -> u64`
 
@@ -1762,6 +1869,10 @@ The light id that names no light.
 
 Identifier of a light owned by a `LightStore`.
 
+**Miembros:**
+
+- `h`: 
+
 ### `pub fn LightId.is_none(id: LightId) -> bool`
 
 True when `id` names no light.
@@ -1769,6 +1880,10 @@ True when `id` names no light.
 ### `pub struct LightStore`
 
 Owner of the `Light` values of a scene.
+
+**Miembros:**
+
+- `items`: 
 
 ### `pub fn LightStore.close(mut s: LightStore) -> u64`
 
@@ -1815,9 +1930,9 @@ Instance batch payload: per-instance world matrices and RGBA colors.
 
 **Miembros:**
 
-- `colors`: Linear RGBA color per instance.
-- `matrices`: Column-major world matrix per instance.
 - `node`: Mesh node that owns this instance batch.
+- `matrices`: Column-major world matrix per instance.
+- `colors`: Linear RGBA color per instance.
 - `revision`: Monotonic revision incremented when instances change.
 
 ### `pub fn Instance.count(inst: Instance) -> u64`
@@ -1836,6 +1951,10 @@ Appends one instance transform and linear RGBA color.
 
 Mesh payload: in M1 only the node that owns it (domain...
 
+**Miembros:**
+
+- `node`: 
+
 ### `pub struct Morph`
 
 Morph payload: per-target weights for one mesh node.
@@ -1843,8 +1962,8 @@ Morph payload: per-target weights for one mesh node.
 **Miembros:**
 
 - `node`: Mesh node that owns these morph weights.
-- `revision`: Monotonic revision incremented when a weight changes.
 - `weights`: Weight per morph target.
+- `revision`: Monotonic revision incremented when a weight changes.
 
 ### `pub fn Morph.empty(node: NodeId) -> Morph`
 
@@ -1869,13 +1988,13 @@ Skin payload: joint node references,
 
 **Miembros:**
 
-- `errors`: Number of failed joint validations observed on this skin.
-- `inverse_bind`: Inverse bind matrix per joint.
-- `joints`: Joint nodes in palette order.
 - `node`: Mesh node that owns this skin.
+- `joints`: Joint nodes in palette order.
+- `inverse_bind`: Inverse bind matrix per joint.
 - `palette`: Computed skinning matrices (`joint_world * inverse_bind`).
 - `revision`: Monotonic revision incremented whenever `palette` changes.
 - `valid`: True when every joint resolved on the last update.
+- `errors`: Number of failed joint validations observed on this skin.
 
 ### `pub fn Skin.empty(node: NodeId) -> Skin`
 
@@ -1908,6 +2027,10 @@ Stable diagnostic code of `e`: `B3D-0050`.
 ### `pub struct Store<T: Discard>`
 
 Typed arena of one owner: generational ids,
+
+**Miembros:**
+
+- `entries`: 
 
 ### `pub fn Store.clear<T>(mut s: Store<T>) -> u64`
 
@@ -1951,13 +2074,13 @@ Live counts of every owner in a scene,
 
 **Miembros:**
 
-- `cameras`: Live camera entries.
-- `instances`: Live instance entries.
-- `lights`: Live light entries.
-- `meshes`: Live mesh entries.
-- `morphs`: Live morph entries.
 - `nodes`: Live nodes (the root included).
+- `meshes`: Live mesh entries.
+- `cameras`: Live camera entries.
+- `lights`: Live light entries.
 - `skins`: Live skin entries.
+- `morphs`: Live morph entries.
+- `instances`: Live instance entries.
 - `user_data`: Live user-data entries.
 
 ### `pub fn StoreAudit.is_empty(a: StoreAudit) -> bool`
@@ -1971,6 +2094,11 @@ Sum over every count of `a`.
 ### `pub struct UserData`
 
 Minimal typed user data of a node: a tag and one 64-bit...
+
+**Miembros:**
+
+- `tag`: 
+- `value`: 
 
 ## `pkg/blood3d/scene/transform.blood`
 

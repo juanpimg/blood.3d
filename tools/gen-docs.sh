@@ -337,7 +337,7 @@ def render_index(packages, apis):
         "## Qué es",
         "",
         "blood.3d es una biblioteca de gráficos 3D en tiempo real escrita en "
-        "**Blood 0.0.19**, con paridad funcional con three.js (o más). Corre "
+        "**Blood 0.0.23**, con paridad funcional con three.js (o más). Corre "
         "como wasm en el navegador (`wasm32-unknown-unknown`) y de forma "
         "nativa en Linux/macOS. Sin GC, sin asignaciones en el camino "
         "caliente, y con presupuestos de memoria, tamaño y draw calls que la "
@@ -388,12 +388,12 @@ def render_index(packages, apis):
         "",
         "## Comandos",
         "",
-        "Toolchain pinneada: Blood 0.0.19 (`workspace.blood`). En la máquina "
+        "Toolchain pinneada: Blood 0.0.23 (`workspace.blood`). En la máquina "
         "de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",
-        "blood --version        # blood 0.0.19",
+        "blood --version        # blood 0.0.23",
         "",
         "blood check            # typecheck y ownership de todo el workspace",
         "blood test             # tests de todos los miembros",
@@ -402,7 +402,7 @@ def render_index(packages, apis):
         "",
         "blood map --sig pkg/blood3d/core         # firmas de un paquete",
         "blood show --docs blood3d.core.Arena     # el doc comment de un símbolo",
-        "blood guide std                          # la std real de 0.0.19",
+        "blood guide std                          # la std real de 0.0.23",
         "```",
         "",
         "Puertas de calidad (las mismas que la CI):",
@@ -431,7 +431,7 @@ def render_index(packages, apis):
         "(registro B3D, doc comments, presupuestos de contexto, docs "
         "generadas), la suite completa y `tools/no-mutable-globals.sh`. El "
         "carril wasm es de compilación (`blood check` + build + size gate): "
-        "`blood test` de 0.0.19 no acepta `--target` y no hay runtime wasm "
+        "`blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm "
         "instalado (decisión abierta Q-12).",
         "",
         "## Errores",

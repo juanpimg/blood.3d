@@ -29,6 +29,14 @@ stale `Handle` from resolving after its slot is reused.
 - `generations[slot]` invalidates every handle issued before a free.
 - `free` is a LIFO stack of reusable logical slots.
 
+**Miembros:**
+
+- `values`: 
+- `logical_of`: 
+- `index_of`: 
+- `generations`: 
+- `free`: 
+
 ### `pub fn Arena.clear<T>(mut a: Arena<T>)`
 
 Removes every value, bumps every generation and refills the free list in
@@ -96,6 +104,14 @@ Virtual clock: it never reads the system clock. The host passes `now_ns` and
 the clock only derives deltas from it, so the same sequence of timestamps
 always yields the same virtual time.
 
+**Miembros:**
+
+- `start_ns`: 
+- `last_ns`: 
+- `elapsed_ns`: 
+- `running`: 
+- `auto_start`: 
+
 ### `pub fn Clock.elapsed_ns(c: Clock) -> u64`
 
 Accumulated virtual time in ns.
@@ -132,6 +148,12 @@ Stopped clock that starts itself on the first `tick` when `auto` is true.
 
 Fixed-duration timer driven by explicit deltas. `tick` returns true exactly
 once, when the accumulated time crosses the duration.
+
+**Miembros:**
+
+- `elapsed_ns`: 
+- `duration_ns`: 
+- `running`: 
 
 ### `pub fn Timer.finished(t: Timer) -> bool`
 
@@ -193,9 +215,9 @@ code.
 
 **Miembros:**
 
-- `CapacityExceeded`: A store cannot grow to `requested` entries.
 - `InvalidHandle`: A handle's slot or generation is not live.
 - `NameNotFound`: A `StrId` is not in this interner.
+- `CapacityExceeded`: A store cannot grow to `requested` entries.
 - `OutOfMemory`: Allocating `requested` bytes failed.
 
 ### `pub fn CoreError.b3d_id(e: CoreError) -> str`
@@ -219,6 +241,11 @@ slot.
 Generational handle into an arena: `index` names the slot and
 `generation` invalidates handles whose slot was reused.
 
+**Miembros:**
+
+- `index`: 
+- `generation`: 
+
 ### `pub fn Handle.is_none(h: Handle) -> bool`
 
 True when `h` names no slot (`index == std.u32.MAX`, the `ID_NONE` shape).
@@ -240,8 +267,8 @@ Axis-aligned 2D bounding box (`Box2`).
 
 **Miembros:**
 
-- `max`: Maximum `(x, y)` corner.
 - `min`: Minimum `(x, y)` corner.
+- `max`: Maximum `(x, y)` corner.
 
 ### `pub fn Box2.contains(b: Box2, p: [f32; 2]) -> bool`
 
@@ -275,8 +302,8 @@ Converts cylindrical coordinates to Cartesian `(x, y, z)`.
 
 **Miembros:**
 
-- `end`: End point.
 - `start`: Start point.
+- `end`: End point.
 
 ### `pub fn Line3.closest_point(line: Line3, point: [f32; 3]) -> [f32; 3]`
 
@@ -292,8 +319,8 @@ Spherical coordinates `(radius, phi, theta)` (`Spherical`).
 
 **Miembros:**
 
-- `phi`: Polar angle from `+Y` in radians.
 - `radius`: Radial distance from the origin.
+- `phi`: Polar angle from `+Y` in radians.
 - `theta`: Azimuthal angle around Y in radians.
 
 ### `pub fn Spherical.to_cartesian(s: Spherical) -> [f32; 3]`
@@ -434,6 +461,11 @@ Hermite interpolation of `x` between `edge0` and `edge1`, clamped to `[0, 1]`.
 String interner owned by one scene: it deduplicates text and hands out
 `StrId`s tagged with `owner`.
 
+**Miembros:**
+
+- `owner`: 
+- `index`: 
+
 ### `pub fn Names.intern(mut n: Names, s: str) -> StrId`
 
 Interns `s` and returns the same `StrId` for equal text. The text is copied
@@ -458,6 +490,11 @@ no entry. The returned view borrows this interner.
 Interned string id: `index` into one `Names` and the `owner` that issued it.
 An id is only meaningful in the interner that produced it.
 
+**Miembros:**
+
+- `index`: 
+- `owner`: 
+
 ## `pkg/blood3d/core/scheduler_v2.blood`
 
 ### `pub struct AccumulatorV2`
@@ -465,6 +502,11 @@ An id is only meaningful in the interner that produced it.
 Fixed-size accumulator with one slot per canonical index (tile, sample or
 frame), so reduction can sum in exact ascending order regardless of which
 worker produced each contribution.
+
+**Miembros:**
+
+- `order`: 
+- `values`: 
 
 ### `pub fn AccumulatorV2.len(acc: AccumulatorV2) -> u64`
 
@@ -486,6 +528,11 @@ Zeroes all slots without shrinking or reallocating storage.
 
 Fixed-capacity bump arena for one worker slot. Created once, reset per frame;
 no heap allocations in the steady state.
+
+**Miembros:**
+
+- `storage`: 
+- `cursor`: 
 
 ### `pub fn FrameArena.alloc(mut a: FrameArena, bytes: u64, align: u64) -> Option<u64> requires align > 0u64 && (align & (align - 1u64)) == 0u64`
 
@@ -516,6 +563,12 @@ Borrows `bytes` starting at `offset` inside the allocated region.
 
 Deterministic, chunk-aligned partition of `[0, total)` assigned to one worker.
 
+**Miembros:**
+
+- `start`: 
+- `count`: 
+- `chunk`: 
+
 ### `pub fn JobRange.contains(r: JobRange, index: u64) -> bool`
 
 True when `index` falls inside `[r.start, r.start + r.count)`.
@@ -524,6 +577,15 @@ True when `index` falls inside `[r.start, r.start + r.count)`.
 
 Canonical parallel execution plan over tiles or frames, with explicit
 ranges and the reduction order used to combine their results.
+
+**Miembros:**
+
+- `kind`: 
+- `order`: 
+- `total`: 
+- `workers`: 
+- `chunk`: 
+- `ranges`: 
 
 ### `pub fn ParallelPlan.frames(frames: u64, workers: u32, chunk: u64) -> ParallelPlan`
 
@@ -568,8 +630,8 @@ Work unit of a `ParallelPlan`.
 
 **Miembros:**
 
-- `Frames`: Whole frames of a sequence.
 - `Tiles32`: 32x32 tiles covering a frame.
+- `Frames`: Whole frames of a sequence.
 
 ### `pub enum ReductionOrder`
 
@@ -585,6 +647,11 @@ Canonical ordering contract for work distribution and reduction.
 Seeded deterministic sample schedule for TAA and path tracing; uses only
 integer hashing, never `std.random` or wall-clock time.
 
+**Miembros:**
+
+- `sequence`: 
+- `seed`: 
+
 ### `pub fn SampleSchedule.new(sequence: SampleSequence, seed: u64) -> SampleSchedule`
 
 Creates a schedule with `sequence` and integer `seed`.
@@ -599,12 +666,16 @@ Families of deterministic low-discrepancy sequences.
 
 **Miembros:**
 
-- `Halton`: Scrambled Halton sequence (radical inverse in successive prime bases).
 - `Sobol`: Scrambled Sobol sequence (base 2, Gray-code direction vectors).
+- `Halton`: Scrambled Halton sequence (radical inverse in successive prime bases).
 
 ### `pub struct ScratchPool`
 
 One independent `FrameArena` per worker slot, owned explicitly by the caller.
+
+**Miembros:**
+
+- `slots`: 
 
 ### `pub fn ScratchPool.bytes_used(p: ScratchPool) -> u64`
 

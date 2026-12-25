@@ -27,9 +27,9 @@ Straight linear color without alpha (12 B). sRGB only exists at the boundary
 
 **Miembros:**
 
-- `b`: Linear blue.
-- `g`: Linear green.
 - `r`: Linear red.
+- `g`: Linear green.
+- `b`: Linear blue.
 
 ### `pub fn Color.convert(c: Color, from: color.ColorSpace, to: color.ColorSpace) -> Color`
 
@@ -94,22 +94,22 @@ materials can use it as an extra HDR multiplier without double scaling.
 
 **Miembros:**
 
+- `clearcoat`: Clearcoat layer strength in `[0, 1]`.
+- `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
+- `sheen`: Sheen layer strength in `[0, 1]`.
+- `sheen_roughness`: Sheen roughness in `[0, 1]`.
+- `transmission`: Transmission factor in `[0, 1]`.
+- `ior`: Index of refraction, in `[1, 3]` (`1.5` for glass-like dielectrics).
 - `anisotropy`: Anisotropy strength in `[0, 1]`.
 - `anisotropy_rotation`: Anisotropy direction in radians.
 - `attenuation_color`: Linear volumetric attenuation tint; each channel non-negative.
 - `attenuation_distance`: Volumetric attenuation distance in meters; `0` disables attenuation.
-- `clearcoat`: Clearcoat layer strength in `[0, 1]`.
-- `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
 - `emissive_strength`: HDR emissive multiplier over `Material.emissive`; non-negative (`1` = no extra scaling). glTF `emissive_strength` is baked into `Material.emissive`.
-- `ior`: Index of refraction, in `[1, 3]` (`1.5` for glass-like dielectrics).
 - `normal_scale`: Normal map strength; non-negative (`1` = unmodified normal map).
 - `occlusion_strength`: Ambient occlusion strength in `[0, 1]`.
-- `sheen`: Sheen layer strength in `[0, 1]`.
-- `sheen_roughness`: Sheen roughness in `[0, 1]`.
-- `transmission`: Transmission factor in `[0, 1]`.
 - `uv_offset`: UV translation `(u, v)`.
-- `uv_rotation`: UV rotation in radians.
 - `uv_scale`: UV scale `(u, v)`; both components must be finite and non-zero.
+- `uv_rotation`: UV rotation in radians.
 - `uv_set`: UV set index in `0..MAX_UV_SETS_V2`.
 
 ### `pub fn MaterialExtV2.default() -> MaterialExtV2`
@@ -130,9 +130,9 @@ How a material treats alpha.
 
 **Miembros:**
 
-- `Blend`: Alpha is blended with the framebuffer.
-- `Mask`: Alpha below `alpha_cutoff` discards the fragment, the rest is opaque.
 - `Opaque`: Alpha is ignored; the surface is fully opaque.
+- `Mask`: Alpha below `alpha_cutoff` discards the fragment, the rest is opaque.
+- `Blend`: Alpha is blended with the framebuffer.
 
 ### `pub enum Blend`
 
@@ -140,12 +140,12 @@ Blend equation of a transparent material.
 
 **Miembros:**
 
-- `Additive`: Additive.
-- `Multiply`: Multiplicative.
 - `None`: No blending; the surface writes its color directly.
 - `Normal`: Straight (non-premultiplied) alpha over the destination.
-- `Premultiplied`: Premultiplied alpha over the destination.
+- `Additive`: Additive.
 - `Subtractive`: Subtractive.
+- `Multiply`: Multiplicative.
+- `Premultiplied`: Premultiplied alpha over the destination.
 
 ### `pub enum Cull`
 
@@ -153,9 +153,9 @@ Which faces are culled.
 
 **Miembros:**
 
-- `Back`: Cull back faces (the default).
-- `Front`: Cull front faces.
 - `None`: Draw both sides.
+- `Front`: Cull front faces.
+- `Back`: Cull back faces (the default).
 
 ### `pub const MATERIAL_KINDS: [MaterialKind; 8]`
 
@@ -169,14 +169,14 @@ compile time and the renderer's exhaustive `match` is the dispatch table.
 
 **Miembros:**
 
-- `Depth`: Depth-only, for shadow and depth prepasses.
-- `Lambert`: Lambert diffuse.
-- `Line`: Line segments.
-- `Normal`: Normal as color, for debugging.
+- `Unlit`: Unlit color, no shading.
 - `Pbr`: Metallic-roughness PBR.
 - `Phong`: Blinn-Phong.
+- `Lambert`: Lambert diffuse.
+- `Normal`: Normal as color, for debugging.
+- `Depth`: Depth-only, for shadow and depth prepasses.
+- `Line`: Line segments.
 - `Points`: Point sprites.
-- `Unlit`: Unlit color, no shading.
 
 ### `pub fn MaterialKind.count() -> u8`
 
@@ -194,14 +194,14 @@ written decision and a test.
 
 **Miembros:**
 
-- `Depth`: The depth-only routine.
-- `Lambert`: The Lambert routine.
-- `Line`: The line routine.
-- `Normal`: The normal-visualization routine.
+- `Unlit`: The unlit routine.
 - `Pbr`: The PBR routine.
 - `Phong`: The Phong routine.
+- `Lambert`: The Lambert routine.
+- `Normal`: The normal-visualization routine.
+- `Depth`: The depth-only routine.
+- `Line`: The line routine.
 - `Points`: The point routine.
-- `Unlit`: The unlit routine.
 
 ### `pub fn ShadingModel.count() -> u8`
 
@@ -231,17 +231,21 @@ Identifier of a map slot.
 
 **Miembros:**
 
-- `Alpha`: Alpha / opacity.
 - `BaseColor`: Base color / albedo.
-- `Emissive`: Emissive color.
 - `Normal`: Tangent-space normal.
-- `Occlusion`: Ambient occlusion.
 - `RoughnessMetalness`: Roughness in green, metalness in blue.
+- `Emissive`: Emissive color.
+- `Occlusion`: Ambient occlusion.
+- `Alpha`: Alpha / opacity.
 
 ### `pub struct Maps`
 
 The fixed-size table of texture ids of a material (48 B). Every slot defaults
 to `TEXTURE_ID_NONE`, so an empty `Maps` costs no memory beyond the table.
+
+**Miembros:**
+
+- `slots`: 
 
 ### `pub const Maps.EMPTY: Maps`
 
@@ -301,19 +305,19 @@ blocks a write.
 
 **Miembros:**
 
-- `alpha_cutoff`: Alpha test threshold in `[0, 1]`, for `Mask`.
+- `kind`: What the material is.
 - `alpha_mode`: How it treats alpha.
 - `blend`: Blend equation; only meaningful with `AlphaMode.Blend`.
-- `color`: Linear base color.
 - `cull`: Which faces are culled.
+- `color`: Linear base color.
 - `emissive`: Linear emissive color.
-- `flags`: `FLAG_*` bits.
-- `kind`: What the material is.
-- `maps`: The bound textures.
+- `roughness`: Roughness in `[0, 1]`.
 - `metalness`: Metalness in `[0, 1]`.
 - `opacity`: Opacity in `[0, 1]`.
 - `point_size`: Point size in pixels, for `Points`.
-- `roughness`: Roughness in `[0, 1]`.
+- `alpha_cutoff`: Alpha test threshold in `[0, 1]`, for `Mask`.
+- `maps`: The bound textures.
+- `flags`: `FLAG_*` bits.
 
 ### `pub fn Material.has_flag(m: Material, flag: u32) -> bool`
 
@@ -359,6 +363,10 @@ A copy of `m` with `c` as its opacity.
 ### `pub struct MaterialId`
 
 Identifier of a material owned by a `MaterialStore`.
+
+**Miembros:**
+
+- `h`: 
 
 ### `pub fn MaterialId.is_none(id: MaterialId) -> bool`
 
@@ -410,19 +418,19 @@ Extended physically-based material parameters (`MeshPhysicalMaterial`).
 
 **Miembros:**
 
+- `ior`: Index of refraction (`1.0` = air, `1.5` = glass).
+- `transmission`: Transmission factor in `[0, 1]`.
+- `thickness`: Volumetric thickness used with Beer-Lambert attenuation.
 - `attenuation_color`: Volume attenuation linear RGB tint.
 - `attenuation_distance`: Attenuation distance (`0` disables absorption).
 - `clearcoat`: Clearcoat layer strength in `[0, 1]`.
 - `clearcoat_roughness`: Clearcoat roughness in `[0, 1]`.
-- `ior`: Index of refraction (`1.0` = air, `1.5` = glass).
-- `iridescence`: Thin-film iridescence strength in `[0, 1]`.
-- `iridescence_ior`: Thin-film iridescence IOR.
 - `sheen`: Sheen fabric layer strength in `[0, 1]`.
 - `sheen_color`: Sheen linear RGB tint.
 - `sheen_roughness`: Sheen roughness in `[0, 1]`.
+- `iridescence`: Thin-film iridescence strength in `[0, 1]`.
+- `iridescence_ior`: Thin-film iridescence IOR.
 - `specular_intensity`: Dielectric specular intensity scale.
-- `thickness`: Volumetric thickness used with Beer-Lambert attenuation.
-- `transmission`: Transmission factor in `[0, 1]`.
 
 ### `pub fn attenuation_from_distance(attenuation_color: [f32; 3], attenuation_distance: f32, thickness: f32) -> [f32; 3]`
 
@@ -487,6 +495,13 @@ The reference count lives in a side table indexed by the id's slot, not in
 `Material`: the material is pure shading data (`Copy`, ≤ 112 B) and its
 lifetime is the store's business. The table is validated against the slot's
 generation, so a dead id never resolves.
+
+**Miembros:**
+
+- `items`: 
+- `users`: 
+- `slot_live`: 
+- `revision`: 
 
 ### `pub fn MaterialStore.close(mut s: MaterialStore) -> MaterialAudit`
 

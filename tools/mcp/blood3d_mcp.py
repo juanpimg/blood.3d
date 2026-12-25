@@ -6,7 +6,7 @@ object per line on stdin/stdout). Content-Length framed messages are also
 accepted for clients that use the legacy HTTP-style framing.
 
 Python 3.14 standard library only; no pip dependencies. The server drives the
-`blood` 0.0.19 toolchain and `ffmpeg` as local processes and never touches the
+`blood` 0.0.23 toolchain and `ffmpeg` as local processes and never touches the
 network.
 
 v1 remains backwards-compatible: the 7 original tools, 4 original resources,

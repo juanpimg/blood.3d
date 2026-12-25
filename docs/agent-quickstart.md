@@ -5,7 +5,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 ## Qué es blood.3d, en 5 líneas
 
-1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.19**, con
+1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
    paridad funcional con three.js r188 (318/318 familias cubiertas).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
@@ -46,7 +46,7 @@ generados: no los edites a mano.**
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                        # blood 0.0.19 (#5e13f0cd, store vintage #c0ae8ad1)
+blood --version                        # blood 0.0.23 (#304e45c1, store vintage #ce5d0f30)
 blood check                            # typecheck y ownership
 blood test                             # toda la suite
 blood test pkg/blood3d/core -k arena   # un paquete, un filtro
@@ -69,7 +69,7 @@ tools/ci.sh wasm                # builds wasm + size-check.sh
 
 Las 8 subórdenes de `tools/ai-gates.sh` (`check lint test goldens size bench
 docs no-gpu`) están cableadas. El carril wasm es **solo compilación**:
-`blood test` de 0.0.19 no acepta `--target` (Q-12).
+`blood test` de 0.0.23 no acepta `--target` (Q-12).
 
 ## Tocar código: flujo mínimo
 
@@ -185,7 +185,7 @@ y `render_farm` renderiza por lotes en streaming. Codecs C++ opcionales:
 
 | Error | Arreglo |
 |---|---|
-| `blood: command not found` | `export PATH="$HOME/.blood/bin:$PATH"` (toolchain pinneada 0.0.19) |
+| `blood: command not found` | `export PATH="$HOME/.blood/bin:$PATH"` (toolchain pinneada 0.0.23) |
 | `unknown blood command` / script faltante | `blood map --help`, `blood test --help`, `tools/check-doc-commands.sh ...` |
 | `unbound_name` / API inventada de `std` | `blood guide std`, `blood map --sig <path>` antes de escribir |
 | `tools/gen-docs.sh --check` falla | Docs generadas desactualizadas: `tools/gen-docs.sh --write`; nunca las edites a mano |

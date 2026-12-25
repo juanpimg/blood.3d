@@ -25,9 +25,9 @@ One node entry in an `InspectorSnapshot`.
 
 **Miembros:**
 
-- `child_count`: Number of direct children.
-- `depth`: Nesting depth from its root.
 - `id`: Source node index.
+- `depth`: Nesting depth from its root.
+- `child_count`: Number of direct children.
 
 ### `pub struct InspectorSnapshot`
 
@@ -35,8 +35,8 @@ Flat iterative snapshot of a scene hierarchy (safe for 10,000+ nodes).
 
 **Miembros:**
 
-- `max_depth`: Maximum depth encountered.
 - `nodes`: Nodes in deterministic pre-order.
+- `max_depth`: Maximum depth encountered.
 
 ### `pub fn InspectorSnapshot.from_parents(parents: [u32]) -> InspectorSnapshot`
 
@@ -52,13 +52,13 @@ Per-frame performance snapshot as pure data.
 
 **Miembros:**
 
-- `avg_ms`: Exponential moving average frame duration in milliseconds.
-- `draws`: Draw calls submitted in the last frame.
-- `fps`: Frames per second derived from `avg_ms`.
-- `frame_ms`: Last frame duration in milliseconds.
 - `frames`: Total frames recorded.
-- `memory_bytes`: Resident CPU/GPU memory bytes reported in the last frame.
+- `frame_ms`: Last frame duration in milliseconds.
+- `avg_ms`: Exponential moving average frame duration in milliseconds.
+- `fps`: Frames per second derived from `avg_ms`.
+- `draws`: Draw calls submitted in the last frame.
 - `triangles`: Triangles submitted in the last frame.
+- `memory_bytes`: Resident CPU/GPU memory bytes reported in the last frame.
 
 ### `pub fn Stats.new() -> Stats`
 
@@ -114,8 +114,8 @@ The two colors of a grid: the axis lines and the plain ones.
 
 **Miembros:**
 
-- `axis`: Color of the two axis lines through the origin.
 - `line`: Color of a line that is not an axis.
+- `axis`: Color of the two axis lines through the origin.
 
 ### `pub const LINE_STRIDE: u32`
 
@@ -131,6 +131,11 @@ The builder packs each segment's two vertices straight into `data`; the
 `Lines` indices are `0, 1, ..., 2n - 1` and are generated in `build`, so
 there is no second index array to grow. A helper of `n` segments is exactly
 `2n` vertices and `2n` indices.
+
+**Miembros:**
+
+- `data`: 
+- `count`: 
 
 ### `pub fn LineBuilder.build(move b: LineBuilder) -> blood3d.geometry.Geometry fails { blood3d.geometry.GeometryError }`
 
@@ -213,9 +218,9 @@ Visualisation parameters for an environment light probe (P2-helper-light-probe).
 
 **Miembros:**
 
-- `face`: Which probe face to display (`0..6`, `6` = all).
 - `irradiance`: Show irradiance instead of radiance.
 - `scale`: Display scale applied to probe colours.
+- `face`: Which probe face to display (`0..6`, `6` = all).
 
 ### `pub fn LightProbeHelperDesc.validate(d: LightProbeHelperDesc) -> bool`
 
@@ -228,12 +233,12 @@ Entries are bucketed in leaf cells up to `capacity`, then subdivided once.
 
 **Miembros:**
 
-- `capacity`: Maximum points per leaf before splitting.
 - `center`: Centre of the root cell.
-- `children`: Child octants, in `(x,y,z)` bit order, empty for leaves.
 - `half`: Half-extent of the root cell.
-- `items`: Point ids and positions stored in this leaf.
 - `max_depth`: Maximum depth of subdivision.
+- `capacity`: Maximum points per leaf before splitting.
+- `items`: Point ids and positions stored in this leaf.
+- `children`: Child octants, in `(x,y,z)` bit order, empty for leaves.
 
 ### `pub fn Octree.count(tree: Octree) -> u64`
 
@@ -253,9 +258,9 @@ Interactive selection state: hovered and selected object ids (P2-interactive-sel
 
 **Miembros:**
 
-- `dragging`: True when a drag is in progress.
 - `hovered`: Object under the pointer, or `u32.MAX`.
 - `selected`: Selected object, or `u32.MAX`.
+- `dragging`: True when a drag is in progress.
 
 ### `pub fn SelectionState.click(mut s: SelectionState, hit: u32)`
 
@@ -271,9 +276,9 @@ Texture debug view: mip, array layer and channel swizzle (P2-helper-texture-view
 
 **Miembros:**
 
-- `channel`: Channel to map to luminance (`0`=R, `1`=G, `2`=B, `3`=A, `4`=RGB).
-- `layer`: Array layer or cube face.
 - `mip`: Mip level to display.
+- `layer`: Array layer or cube face.
+- `channel`: Channel to map to luminance (`0`=R, `1`=G, `2`=B, `3`=A, `4`=RGB).
 
 ### `pub fn TextureViewDesc.select(d: TextureViewDesc, texel: [f32; 4]) -> [f32; 4]`
 
@@ -297,8 +302,8 @@ A typed debug GUI control in the style of lil-gui (P3-libs-lil-gui).
 
 **Miembros:**
 
-- `max`: Maximum value.
 - `min`: Minimum value.
+- `max`: Maximum value.
 - `step`: Step quantum.
 - `value`: Current value.
 
@@ -312,8 +317,8 @@ A directed node graph for the shader/TSL inspector (P3-inspector-tsl-graph).
 
 **Miembros:**
 
-- `edges`: Directed edges as `(from, to)` pairs.
 - `node_count`: Number of nodes.
+- `edges`: Directed edges as `(from, to)` pairs.
 
 ### `pub fn InspectorGraph.has_cycle(g: InspectorGraph) -> bool`
 
@@ -326,10 +331,10 @@ Panel state of the debug inspector UI (P3-inspector-ui).
 
 **Miembros:**
 
-- `expanded`: Whether the panel is expanded.
-- `focused`: Index of the focused node, or `u32.MAX`.
-- `scroll`: Scroll offset in rows.
 - `width`: Width of the side panel in pixels.
+- `scroll`: Scroll offset in rows.
+- `focused`: Index of the focused node, or `u32.MAX`.
+- `expanded`: Whether the panel is expanded.
 
 ### `pub fn InspectorUiState.validate(s: InspectorUiState) -> bool`
 

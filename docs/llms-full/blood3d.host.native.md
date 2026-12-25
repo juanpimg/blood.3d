@@ -28,10 +28,10 @@ Metadata emitted alongside every headless capture (`blood3d render` · M13/M20).
 - `backend`: Backend label (`"cpu"`, `"wgpu-vulkan"`, `"wgpu-metal"`, `"webgl2"`).
 - `driver`: Driver/adapter description.
 - `format`: Pixel format (`"rgba8-srgb"`, `"rgba16f-linear"`).
-- `frame`: Rendered frame index.
-- `height`: Height in pixels.
-- `seed`: Fixed PRNG seed used.
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `frame`: Rendered frame index.
+- `seed`: Fixed PRNG seed used.
 
 ### `pub struct HeadlessCliArgs`
 
@@ -39,10 +39,10 @@ Parsed CLI flags for `blood3d render --scene X --frame N --out Y`.
 
 **Miembros:**
 
-- `force_software`: Force software backend even if GPU exists.
+- `scene`: Scene name (`"canonical"` default).
 - `frame`: Frame index (`0` default).
 - `out_path`: Output image path (`"frame.png"` default).
-- `scene`: Scene name (`"canonical"` default).
+- `force_software`: Force software backend even if GPU exists.
 
 ### `pub enum NativeBackend`
 
@@ -50,8 +50,8 @@ Native presentation backend selected at startup (M13).
 
 **Miembros:**
 
-- `SoftwareHeadless`: Deterministic headless CPU rasterizer fallback when no GPU adapter exists.
 - `WgpuNative`: Hardware GPU presentation over wgpu-native (Vulkan/Metal/DX12).
+- `SoftwareHeadless`: Deterministic headless CPU rasterizer fallback when no GPU adapter exists.
 
 ### `pub struct NativeSurfaceConfig`
 
@@ -59,10 +59,10 @@ Native window/surface presentation configuration (M13).
 
 **Miembros:**
 
-- `height`: Surface height in pixels.
-- `prefer_gpu`: Prefer hardware GPU when available.
-- `vsync`: Enable vertical sync.
 - `width`: Surface width in pixels.
+- `height`: Surface height in pixels.
+- `vsync`: Enable vertical sync.
+- `prefer_gpu`: Prefer hardware GPU when available.
 
 ### `pub fn capture_meta_json(m: CaptureMeta) -> str`
 

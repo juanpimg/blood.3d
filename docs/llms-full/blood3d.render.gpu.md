@@ -25,9 +25,9 @@ Version tracking entry for uploaded vertex/index attribute buffers (`WebGLAttrib
 
 **Miembros:**
 
-- `byte_size`: Size of the GPU buffer in bytes.
 - `id`: CPU attribute id.
 - `version`: Last uploaded version counter.
+- `byte_size`: Size of the GPU buffer in bytes.
 
 ### `pub struct AttributeMirror`
 
@@ -35,9 +35,10 @@ Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebG
 
 **Miembros:**
 
-- `bytes_uploaded`: Total bytes uploaded across all updates.
+- `entries`: 
 - `index`: Side index from CPU attribute id to the index in `entries`.
 - `uploads`: Total uploads performed.
+- `bytes_uploaded`: Total bytes uploaded across all updates.
 
 ### `pub fn AttributeMirror.len(m: AttributeMirror) -> u64`
 
@@ -58,8 +59,8 @@ Extended offscreen render target descriptor covering 2D, Cube, 3D, and Array tar
 **Miembros:**
 
 - `base`: Base 2D description (id, width, height, format, samples, mips).
-- `depth_or_layers`: Depth slices for `Tex3D` or layer count for `Tex2DArray` (`1` for `Tex2D`/`Cube`).
 - `kind`: Target dimensionality.
+- `depth_or_layers`: Depth slices for `Tex3D` or layer count for `Tex2DArray` (`1` for `Tex2D`/`Cube`).
 
 ### `pub fn ExtendedTargetDesc.byte_size(d: ExtendedTargetDesc) -> u64`
 
@@ -71,12 +72,12 @@ Deterministic headless animation loop state (`setAnimationLoop` / `WebGLAnimatio
 
 **Miembros:**
 
-- `accumulator_ms`: Accumulated unconsumed time in milliseconds.
-- `fixed_step_ms`: Fixed simulation step in milliseconds.
-- `frames`: Total rendered frames recorded.
-- `max_delta_ms`: Maximum frame delta clamped to prevent spiral of death.
 - `running`: Whether the loop is currently active.
+- `fixed_step_ms`: Fixed simulation step in milliseconds.
+- `max_delta_ms`: Maximum frame delta clamped to prevent spiral of death.
+- `accumulator_ms`: Accumulated unconsumed time in milliseconds.
 - `ticks`: Total fixed ticks executed.
+- `frames`: Total rendered frames recorded.
 
 ### `pub fn FrameLoop.new(fixed_step_ms: f32, max_delta_ms: f32) -> FrameLoop`
 
@@ -100,15 +101,15 @@ Reported hardware/backend capabilities (`WebGLCapabilities` / adapter limits).
 
 **Miembros:**
 
+- `max_texture_size`: Maximum 2D texture dimension in pixels.
+- `max_cube_map_size`: Maximum cube map face dimension in pixels.
+- `max_texture_units`: Maximum bound texture units per draw.
+- `max_vertex_attribs`: Maximum vertex attributes per pipeline.
+- `max_uniform_buffer_bytes`: Maximum uniform buffer binding size in bytes.
+- `max_samples`: Maximum MSAA sample count.
+- `max_anisotropy`: Maximum anisotropic filtering level.
 - `float_textures`: Whether float16/float32 render targets are supported.
 - `instancing`: Whether instanced drawing is supported.
-- `max_anisotropy`: Maximum anisotropic filtering level.
-- `max_cube_map_size`: Maximum cube map face dimension in pixels.
-- `max_samples`: Maximum MSAA sample count.
-- `max_texture_size`: Maximum 2D texture dimension in pixels.
-- `max_texture_units`: Maximum bound texture units per draw.
-- `max_uniform_buffer_bytes`: Maximum uniform buffer binding size in bytes.
-- `max_vertex_attribs`: Maximum vertex attributes per pipeline.
 
 ### `pub fn GpuCapabilities.supports_target(caps: GpuCapabilities, desc: RenderTargetDesc) -> bool`
 
@@ -128,10 +129,10 @@ Dimensionality of an offscreen render target (M8: `WebGLRenderTarget` variants).
 
 **Miembros:**
 
-- `Cube`: Six-face cube render target (`WebGLCubeRenderTarget`).
 - `Tex2D`: Standard 2D render target (`WebGLRenderTarget`).
-- `Tex2DArray`: Layered 2D array render target (`WebGLArrayRenderTarget`).
+- `Cube`: Six-face cube render target (`WebGLCubeRenderTarget`).
 - `Tex3D`: Volumetric 3D render target (`WebGL3DRenderTarget`).
+- `Tex2DArray`: Layered 2D array render target (`WebGLArrayRenderTarget`).
 
 ### `pub struct TextureEntry`
 
@@ -139,10 +140,10 @@ Version tracking entry for uploaded GPU textures (`WebGLTextures`).
 
 **Miembros:**
 
-- `byte_size`: Resident bytes on GPU.
-- `has_mips`: Whether mipmaps have been generated.
 - `id`: CPU texture id.
 - `version`: Last uploaded version counter.
+- `byte_size`: Resident bytes on GPU.
+- `has_mips`: Whether mipmaps have been generated.
 
 ### `pub struct TextureMirror`
 
@@ -150,9 +151,10 @@ Pure mirror tracking GPU texture uploads (`WebGLTextures`).
 
 **Miembros:**
 
+- `entries`: 
 - `index`: Side index from CPU texture id to the index in `entries`.
-- `resident_bytes`: Total resident texture bytes.
 - `uploads`: Total texture uploads performed.
+- `resident_bytes`: Total resident texture bytes.
 
 ### `pub fn TextureMirror.len(m: TextureMirror) -> u64`
 
@@ -220,13 +222,17 @@ One declarative render pass node.
 **Miembros:**
 
 - `id`: Stable pass identifier.
-- `input_target`: Target read as input (`-1` for none).
 - `kind`: Pass stage.
+- `input_target`: Target read as input (`-1` for none).
 - `output_target`: Target written as output (`-1` for the swapchain/backbuffer).
 
 ### `pub struct PassGraph`
 
 Declarative pass graph compiled into a deterministic execution order.
+
+**Miembros:**
+
+- `passes`: 
 
 ### `pub fn PassGraph.add(mut g: PassGraph, p: PassDesc)`
 
@@ -270,11 +276,11 @@ Logical role of one pass inside a `PassGraph`.
 
 **Miembros:**
 
-- `Background`: Scene background (solid color, cubemap, or equirect skybox).
 - `DepthPrepass`: Depth-only prepass.
+- `Background`: Scene background (solid color, cubemap, or equirect skybox).
 - `Opaque`: Opaque geometry pass.
-- `Post`: Screen-space post-processing pass (bloom, tonemap, FXAA).
 - `Transparent`: Alpha-blended pass ordered back to front.
+- `Post`: Screen-space post-processing pass (bloom, tonemap, FXAA).
 
 ### `pub struct RenderTargetDesc`
 
@@ -282,12 +288,12 @@ Description of an offscreen render target (M8).
 
 **Miembros:**
 
-- `format`: Storage format.
-- `height`: Height in pixels.
 - `id`: Caller-assigned target id (`>= 0`).
-- `mips`: Mip levels (`1` for no mip chain).
-- `samples`: Sample count (`1` for non-MSAA).
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `format`: Storage format.
+- `samples`: Sample count (`1` for non-MSAA).
+- `mips`: Mip levels (`1` for no mip chain).
 
 ### `pub fn RenderTargetDesc.byte_size(d: RenderTargetDesc) -> u64`
 
@@ -299,10 +305,10 @@ Pixel format of an offscreen `RenderTargetDesc`.
 
 **Miembros:**
 
-- `Depth32Float`: 32-bit floating-point depth (4 B/texel).
-- `Rgba16Float`: 16-bit floating-point HDR RGBA (8 B/texel).
-- `Rgba8Srgb`: 8-bit sRGB RGBA (4 B/texel).
 - `Rgba8Unorm`: 8-bit unsigned normalized RGBA (4 B/texel).
+- `Rgba8Srgb`: 8-bit sRGB RGBA (4 B/texel).
+- `Rgba16Float`: 16-bit floating-point HDR RGBA (8 B/texel).
+- `Depth32Float`: 32-bit floating-point depth (4 B/texel).
 
 ### `pub fn TargetFormat.bytes_per_texel(f: TargetFormat) -> u64`
 
@@ -314,11 +320,11 @@ Tone-mapping operator applied in the M8 output pass.
 
 **Miembros:**
 
-- `Aces`: Narkowicz ACES filmic approximation.
-- `Agx`: Simplified AgX display transform.
 - `Linear`: Pass-through clamped to `[0, 1]`.
-- `Neutral`: Khronos PBR Neutral curve.
 - `Reinhard`: Simple Reinhard curve `c / (1 + c)`.
+- `Aces`: Narkowicz ACES filmic approximation.
+- `Neutral`: Khronos PBR Neutral curve.
+- `Agx`: Simplified AgX display transform.
 
 ### `pub fn bloom_extract(c: [f32; 3], threshold: f32) -> [f32; 3]`
 
@@ -439,12 +445,12 @@ The 32-float (128-byte) per-draw descriptor consumed by `gl_draw_pbr`.
 
 **Miembros:**
 
-- `camera_pos`: World-space camera position.
-- `flags`: Bitwise OR of `PBR2_FLAG_*`.
-- `ibl_intensity`: IBL intensity multiplier.
 - `material`: Material factors and UV transform.
-- `morph_tex_width`: Width of the morph delta texture in texels.
 - `shadow`: Shadow parameters and cascade splits.
+- `camera_pos`: World-space camera position.
+- `ibl_intensity`: IBL intensity multiplier.
+- `flags`: Bitwise OR of `PBR2_FLAG_*`.
+- `morph_tex_width`: Width of the morph delta texture in texels.
 
 ### `pub fn Pbr2DrawDesc.floats(d: Pbr2DrawDesc) -> [f32; 32]`
 
@@ -456,10 +462,10 @@ The tail of `LightBlock`: light count, exposure, tonemap, shadow mode.
 
 **Miembros:**
 
-- `exposure`: Linear exposure multiplier.
 - `light_count`: Active light count in `[0, 16]`.
-- `shadow_filter`: `Pbr2ShadowFilter.code()`.
+- `exposure`: Linear exposure multiplier.
 - `tonemap`: `Pbr2Tonemap.code()`.
+- `shadow_filter`: `Pbr2ShadowFilter.code()`.
 
 ### `pub fn Pbr2Globals.floats(g: Pbr2Globals) -> [f32; 4]`
 
@@ -471,10 +477,10 @@ One light in std140 layout: four `vec4`, 64 bytes.
 
 **Miembros:**
 
-- `color_cone`: rgb linear radiance, w cosine of the outer cone.
 - `dir_range`: xyz direction (or position for hemisphere), w attenuation range.
-- `extra`: x intensity, y cosine of the inner cone, z cascade index (-1 = none), w unused.
 - `pos_type`: xyz position, w `Pbr2LightKind.code()`.
+- `color_cone`: rgb linear radiance, w cosine of the outer cone.
+- `extra`: x intensity, y cosine of the inner cone, z cascade index (-1 = none), w unused.
 
 ### `pub fn Pbr2Light.directional(dir: [f32; 3], color: [f32; 3], intensity: f32) -> Pbr2Light`
 
@@ -491,9 +497,9 @@ The four light types accepted by the PBR `LightBlock`.
 **Miembros:**
 
 - `Dir`: Directional light; `direction` is the direction *towards* the light.
-- `Hemisphere`: Hemisphere ambient light.
 - `Point`: Point light with inverse-square-like range attenuation.
 - `Spot`: Spot light with inner/outer cosine cone.
+- `Hemisphere`: Hemisphere ambient light.
 
 ### `pub fn Pbr2LightKind.code(k: Pbr2LightKind) -> u32`
 
@@ -507,9 +513,9 @@ PBR material parameters for one draw, mirror of the GLSL uniforms.
 
 - `base_factor`: Linear base colour and alpha.
 - `emissive`: HDR emissive colour and strength.
-- `maps`: Six logical texture handles (0 = absent) in base/normal/orm/emissive/ao/alpha order.
 - `params`: `metallic`, `roughness`, `ao`, `normal_scale`.
 - `uv`: UV `scale.xy` and `offset.xy`.
+- `maps`: Six logical texture handles (0 = absent) in base/normal/orm/emissive/ao/alpha order.
 
 ### `pub fn Pbr2Material.map_mask(m: Pbr2Material) -> u32`
 
@@ -526,9 +532,9 @@ CSM and shadow filter parameters for a draw.
 **Miembros:**
 
 - `bias`: Depth bias in shadow-map units.
-- `cascade_blend`: Blend factor between neighbouring cascades.
 - `normal_offset`: Normal-offset slope scale.
 - `pcf_radius`: PCF radius in shadow texels.
+- `cascade_blend`: Blend factor between neighbouring cascades.
 - `splits`: View-space cascade split distances.
 
 ### `pub enum Pbr2ShadowFilter`
@@ -550,9 +556,9 @@ Tone-mapping operator applied at the end of the HDR pipeline.
 
 **Miembros:**
 
+- `Linear`: Linear clamp only.
 - `Aces`: ACES filmic.
 - `Agx`: AgX filmic.
-- `Linear`: Linear clamp only.
 
 ### `pub fn Pbr2Tonemap.code(t: Pbr2Tonemap) -> u32`
 
@@ -571,9 +577,10 @@ be verified on a machine with no GPU at all.
 
 **Miembros:**
 
+- `draws`: 
+- `pipeline_switches`: Pipeline switches between consecutive draws (a sorting quality metric).
 - `bind_groups`: Bind groups the frame would bind.
 - `bytes_uploaded`: Bytes the frame would upload (uniforms plus changed geometry).
-- `pipeline_switches`: Pipeline switches between consecutive draws (a sorting quality metric).
 - `skipped`: Draws whose pipeline could not be created.
 - `uploaded_geometry`: Geometry ids whose index range was already counted in `bytes_uploaded`.
 
@@ -630,9 +637,9 @@ Low-level command emitted from a `FrameRecording` for a host backend
 
 **Miembros:**
 
+- `BindPipeline`: Bind compiled pipeline `id` (skipped when unchanged from previous draw).
 - `BindGeometry`: Bind vertex buffer `vb` and index buffer `ib` (non-instanced layout).
 - `BindInstances`: Bind the per-instance stream `buffer` with divisor 1 for instanced draws.
-- `BindPipeline`: Bind compiled pipeline `id` (skipped when unchanged from previous draw).
 - `DrawIndexed`: Issue an indexed (optionally instanced) draw call.
 
 ### `pub fn record(mut rec: FrameRecording, list: blood3d.render.RenderList, mut res: GpuResources, structural_revision: u64)`
@@ -669,10 +676,14 @@ never reaches `progs[id - 1]`.
 
 **Miembros:**
 
-- `bytes`: Bytes currently resident.
-- `geometry_revision`: `structural_revision` the buffers were uploaded at.
+- `limits`: 
+- `buffers`: 
+- `textures`: 
+- `pipelines`: 
 - `pipeline_index`: Side index from `PipelineKey` to the index in `pipelines`.
+- `geometry_revision`: `structural_revision` the buffers were uploaded at.
 - `pipeline_revision`: `revision` the pipelines were built at.
+- `bytes`: Bytes currently resident.
 
 ### `pub fn GpuResources.add_buffer(mut r: GpuResources, bytes: u64, kind: BufferKind, ) -> Option<GpuBuffer>`
 
@@ -749,9 +760,9 @@ adapter reports for the base profile.
 **Miembros:**
 
 - `max_buffer_bytes`: Largest single buffer, in bytes.
+- `max_texture_side`: Largest texture side, in texels.
 - `max_draws`: Draws the frame ring can hold.
 - `max_pipelines`: Pipelines the cache can hold before it recycles.
-- `max_texture_side`: Largest texture side, in texels.
 
 ### `pub fn Limits.new() -> Limits`
 
@@ -765,10 +776,10 @@ What a GPU buffer is for.
 
 **Miembros:**
 
-- `Index`: Triangle or line indices.
-- `Staging`: Staging, for a texture upload.
-- `Uniform`: Uniform data uploaded every frame from the frame ring.
 - `Vertex`: Vertex attributes.
+- `Index`: Triangle or line indices.
+- `Uniform`: Uniform data uploaded every frame from the frame ring.
+- `Staging`: Staging, for a texture upload.
 
 ### `pub struct DrawRecord`
 
@@ -779,12 +790,12 @@ test can assert on the exact sequence without a GPU.
 
 **Miembros:**
 
-- `index_buffer`: Index buffer it read (`0` when the draw is not indexed).
-- `index_count`: Index count.
-- `index_start`: First index.
-- `instances`: Instances to draw.
 - `pipeline`: Pipeline the draw used.
 - `vertex_buffer`: Vertex buffer it read.
+- `index_buffer`: Index buffer it read (`0` when the draw is not indexed).
+- `index_start`: First index.
+- `index_count`: Index count.
+- `instances`: Instances to draw.
 
 ### `pub struct GpuBuffer`
 
@@ -797,8 +808,8 @@ uploads only what changed.
 
 **Miembros:**
 
-- `bytes`: Bytes the buffer holds.
 - `id`: Logical id inside `GpuResources`.
+- `bytes`: Bytes the buffer holds.
 - `kind`: Which use the buffer was created for.
 
 ### `pub struct GpuPipeline`
@@ -817,9 +828,9 @@ An error of the GPU backend, mapped to a stable `B3D` code.
 **Miembros:**
 
 - `BufferTooLarge`: A buffer exceeded the device limit.
-- `Device`: The underlying device call failed.
 - `TextureTooLarge`: A texture exceeded the device limit.
 - `TooManyDraws`: The scene asked for more draw slots than the frame ring holds.
+- `Device`: The underlying device call failed.
 
 ### `pub fn GpuRenderError.b3d_id(e: GpuRenderError) -> str`
 
@@ -835,10 +846,10 @@ A texture on the GPU with the descriptor it was created from.
 
 **Miembros:**
 
-- `height`: Height in texels.
 - `id`: Logical id inside `GpuResources`.
-- `mips`: Levels including the base.
 - `width`: Width in texels.
+- `height`: Height in texels.
+- `mips`: Levels including the base.
 
 ### `pub struct PipelineKey`
 
@@ -850,10 +861,10 @@ through a string map; here the key is a value).
 
 **Miembros:**
 
+- `shader`: Shader the pipeline runs.
+- `layout`: Vertex layout signature.
 - `blend`: Blend mode.
 - `cull`: Which faces are culled.
-- `layout`: Vertex layout signature.
-- `shader`: Shader the pipeline runs.
 
 ## `pkg/blood3d/render/gpu/webgl2.blood`
 
@@ -863,8 +874,8 @@ Host backend availability flags for `select_backend`.
 
 **Miembros:**
 
-- `webgl2`: True when a WebGL2 context is available.
 - `webgpu`: True when a WebGPU adapter is available.
+- `webgl2`: True when a WebGL2 context is available.
 
 ### `pub enum BackendTarget`
 
@@ -872,9 +883,9 @@ Runtime backend selected by host capability detection (M11 / Q1).
 
 **Miembros:**
 
-- `SoftwareFallback`: Pure CPU reference renderer (`blood3d.render.cpu`).
-- `WebGl2`: Compatibility fallback backend over WebGL2 (`R-02`).
 - `WebGpu`: Primary WebGPU backend.
+- `WebGl2`: Compatibility fallback backend over WebGL2 (`R-02`).
+- `SoftwareFallback`: Pure CPU reference renderer (`blood3d.render.cpu`).
 
 ### `pub struct GlStateCache`
 
@@ -882,12 +893,12 @@ WebGL2 pipeline state cache deduplicating redundant driver state calls (M11).
 
 **Miembros:**
 
-- `avoided_switches`: State changes skipped due to cache hits.
-- `blend_mode`: Blend mode (`0` = opaque, `1` = alpha).
 - `bound_program`: Currently bound shader program id (`0` = none).
 - `bound_vao`: Currently bound VAO/buffer id (`0` = none).
-- `cull_mode`: Face culling mode (`0` = off, `1` = back, `2` = front).
 - `depth_test`: Depth test enabled.
+- `cull_mode`: Face culling mode (`0` = off, `1` = back, `2` = front).
+- `blend_mode`: Blend mode (`0` = opaque, `1` = alpha).
+- `avoided_switches`: State changes skipped due to cache hits.
 
 ### `pub fn GlStateCache.apply(mut c: GlStateCache, program: u32, vao: u32, depth_test: bool, cull: u8, blend: u8) -> bool`
 
@@ -923,9 +934,9 @@ An adapter selected by the host, with its limits and fallback status.
 
 **Miembros:**
 
+- `limits`: Device limits.
 - `features`: Bitmask of optional features enabled on the device.
 - `is_fallback_adapter`: True when the host had to fall back to a software adapter.
-- `limits`: Device limits.
 
 ### `pub fn WebGpuAdapter.request(available: bool, fallback: bool) -> Option<WebGpuAdapter>`
 
@@ -964,12 +975,12 @@ Limits a WebGPU adapter reports at `requestAdapter`/`requestDevice`.
 
 **Miembros:**
 
-- `max_bind_groups`: `maxBindGroups`.
-- `max_buffer_size`: `maxBufferSize` in bytes.
-- `max_color_bytes_per_sample`: `maxColorAttachmentBytesPerSample`.
-- `max_storage_buffers`: `maxStorageBuffersPerShaderStage`.
 - `max_texture_dimension_2d`: `maxTextureDimension2D`.
+- `max_buffer_size`: `maxBufferSize` in bytes.
+- `max_bind_groups`: `maxBindGroups`.
 - `max_vertex_buffers`: `maxVertexBuffers`.
+- `max_storage_buffers`: `maxStorageBuffersPerShaderStage`.
+- `max_color_bytes_per_sample`: `maxColorAttachmentBytesPerSample`.
 
 ### `pub fn WebGpuLimits.baseline() -> WebGpuLimits`
 
@@ -981,12 +992,12 @@ A WebGPU render pass attachment description.
 
 **Miembros:**
 
-- `bind_groups`: Bind group count required by the pass pipeline.
-- `height`: Colour attachment height in pixels.
-- `load_op`: Colour load op (`0` = clear, `1` = load).
-- `sample_count`: MSAA sample count (`1` or `4`).
-- `store_op`: Colour store op (`0` = store, `1` = discard).
 - `width`: Colour attachment width in pixels.
+- `height`: Colour attachment height in pixels.
+- `sample_count`: MSAA sample count (`1` or `4`).
+- `bind_groups`: Bind group count required by the pass pipeline.
+- `load_op`: Colour load op (`0` = clear, `1` = load).
+- `store_op`: Colour store op (`0` = store, `1` = discard).
 
 ### `pub struct WebGpuSubmission`
 
@@ -995,9 +1006,9 @@ Deterministic summary of one WebGPU submission, replayable on a real device.
 **Miembros:**
 
 - `commands`: Filtered command tape (`GpuCommand`) the host replays.
+- `passes`: Number of render passes encoded.
 - `draws`: Number of draws encoded.
 - `instances`: Total instances across all draws.
-- `passes`: Number of render passes encoded.
 
 ### `pub fn WebGpuSubmission.matches(sub: WebGpuSubmission, rec: FrameRecording) -> bool`
 

@@ -14,5 +14,7 @@ Package {
         Dep { name: "blood3d.loaders.gltf", source: .Path { path: "../pkg/blood3d/loaders/gltf" } }
         Dep { name: "blood3d.loaders.io", source: .Path { path: "../pkg/blood3d/loaders/io" } }
         Dep { name: "math", source: .Blood }
+        Dep { name: "blood3d.pick", source: .Path { path: "../pkg/blood3d/pick" } }
+        Dep { name: "blood3d.render.post", source: .Path { path: "../pkg/blood3d/render/post" } }
     ]
 }

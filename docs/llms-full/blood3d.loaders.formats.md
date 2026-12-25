@@ -25,10 +25,10 @@ One decoded 32-byte Gaussian splat record (`SPLATLoader`).
 
 **Miembros:**
 
-- `color`: RGBA8 color.
 - `position`: World-space center `(x, y, z)`.
-- `rotation`: Quantized quaternion `(w, x, y, z)`.
 - `scale`: Anisotropic scale `(sx, sy, sz)`.
+- `color`: RGBA8 color.
+- `rotation`: Quantized quaternion `(w, x, y, z)`.
 
 ### `pub fn count_3mf_mesh_elements(xml: str) -> (u32, u32)`
 
@@ -64,8 +64,8 @@ Parsed binary FBX document.
 
 **Miembros:**
 
-- `nodes`: Top-level nodes.
 - `version`: FBX file version (`7400`, `7500`, ...).
+- `nodes`: Top-level nodes.
 
 ### `pub struct FbxNode`
 
@@ -73,9 +73,9 @@ A node in the binary FBX node tree.
 
 **Miembros:**
 
-- `children`: Child nodes.
 - `name`: Node name, usually ASCII (`Geometry`, `Model`, `Connections`...).
 - `props`: Ordered properties.
+- `children`: Child nodes.
 
 ### `pub enum FbxProp`
 
@@ -83,13 +83,13 @@ One property of a binary FBX node.
 
 **Miembros:**
 
-- `Bytes`: Opaque bytes (`R`).
-- `Double`: 64-bit float property (`D`).
-- `DoubleArray`: 64-bit float array (`d`).
-- `Float`: 32-bit float property (`F`).
 - `Int`: 64-bit integer property (`Y`, `I`, `L`, `C`).
-- `IntArray`: 32-bit integer array (`i`).
+- `Float`: 32-bit float property (`F`).
+- `Double`: 64-bit float property (`D`).
 - `Str`: UTF-8 text property (`S`).
+- `Bytes`: Opaque bytes (`R`).
+- `IntArray`: 32-bit integer array (`i`).
+- `DoubleArray`: 64-bit float array (`d`).
 
 ### `pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError }`
 
@@ -143,10 +143,10 @@ One linear toolpath move parsed from G-code (P3-loader-vox-gcode).
 
 **Miembros:**
 
-- `e`: Extrusion distance E, 0 for travel moves.
 - `x`: Target X in mm.
 - `y`: Target Y in mm.
 - `z`: Target Z in mm.
+- `e`: Extrusion distance E, 0 for travel moves.
 
 ### `pub struct Mp4Box`
 
@@ -155,9 +155,9 @@ One top-level ISO BMFF / MP4 box (P3-libs-demuxer-mp4).
 **Miembros:**
 
 - `kind`: Four-character box type.
-- `payload_start`: Byte offset of the box payload.
-- `size`: Total box size in bytes.
 - `start`: Byte offset of the box header.
+- `size`: Total box size in bytes.
+- `payload_start`: Byte offset of the box payload.
 
 ### `pub struct ZlibHeader`
 
@@ -165,9 +165,9 @@ A zlib stream header (P3-libs-fflate).
 
 **Miembros:**
 
-- `has_dict`: True when a preset dictionary follows the header.
 - `method`: Compression method; `8` = DEFLATE.
 - `window`: Window size hint (`CMF & 0x0F`).
+- `has_dict`: True when a preset dictionary follows the header.
 
 ### `pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }`
 
@@ -222,8 +222,8 @@ Typed error reported by secondary mesh loaders (`B3D-0056..0059`).
 **Miembros:**
 
 - `BadHeader`: The input header or magic bytes do not match the expected format.
-- `InvalidData`: An index or numeric token was invalid or out of range.
 - `Truncated`: The input ended before the declared payload finished.
+- `InvalidData`: An index or numeric token was invalid or out of range.
 - `UnsupportedVariant`: The input uses a variant or property type not implemented yet.
 
 ### `pub fn FormatError.b3d_id(e: FormatError) -> str`
@@ -236,11 +236,11 @@ Decoded Wavefront MTL material entry.
 
 **Miembros:**
 
+- `name`: Material name (`newmtl`).
 - `ambient`: Ambient color (`Ka`).
 - `diffuse`: Diffuse color (`Kd`).
-- `name`: Material name (`newmtl`).
-- `opacity`: Opacity (`d`, default `1.0`).
 - `specular`: Specular color (`Ks`).
+- `opacity`: Opacity (`d`, default `1.0`).
 
 ### `pub struct LoadedMesh`
 
@@ -248,11 +248,11 @@ Decoded triangle mesh produced by OBJ, PLY, or STL loaders (M21).
 
 **Miembros:**
 
+- `positions`: Tightly packed XYZ positions (`vertex_count * 3`).
+- `normals`: Tightly packed XYZ normals (`vertex_count * 3`, empty when absent).
+- `uvs`: Tightly packed UV coordinates (`vertex_count * 2`, empty when absent).
 - `colors`: Tightly packed RGB vertex colors in `[0, 1]` (empty when absent).
 - `indices`: Triangle indices (`triangle_count * 3`).
-- `normals`: Tightly packed XYZ normals (`vertex_count * 3`, empty when absent).
-- `positions`: Tightly packed XYZ positions (`vertex_count * 3`).
-- `uvs`: Tightly packed UV coordinates (`vertex_count * 2`, empty when absent).
 
 ### `pub fn LoadedMesh.triangle_count(m: LoadedMesh) -> u64`
 

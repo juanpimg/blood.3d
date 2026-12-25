@@ -25,8 +25,8 @@ Failure of the external KTX2 / Basis Universal transcoder.
 
 **Miembros:**
 
-- `Failed`: The transcoder exited non-zero or emitted malformed pixels.
 - `Unavailable`: No `ktx` executable is configured or present on disk.
+- `Failed`: The transcoder exited non-zero or emitted malformed pixels.
 
 ### `pub fn codec_path() -> Option<str> needs { std.sys.Env, std.sys.Fs }`
 
@@ -58,10 +58,10 @@ FFI surface a host must link to transcode Basis Universal / KTX2 textures
 
 **Miembros:**
 
-- `free_symbol`: Symbol that frees the transcoder.
 - `init_symbol`: Symbol that creates a transcoder instance.
-- `min_version`: Minimum supported KTX2 specification version.
 - `transcode_symbol`: Symbol that transcodes a KTX2 image to a target GPU format.
+- `free_symbol`: Symbol that frees the transcoder.
+- `min_version`: Minimum supported KTX2 specification version.
 
 ### `pub fn BasisuBinding.default() -> BasisuBinding`
 
@@ -73,9 +73,9 @@ GPU texture format identifiers chosen by the transcoder.
 
 **Miembros:**
 
-- `Astc4x4`: ASTC 4x4.
-- `Bc7`: BC7 (BCN 7).
 - `Rgba8`: Uncompressed RGBA8 fallback.
+- `Bc7`: BC7 (BCN 7).
+- `Astc4x4`: ASTC 4x4.
 
 ### `pub fn select_target(supports_bc7: bool, supports_astc: bool) -> BasisuTarget`
 

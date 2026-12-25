@@ -25,8 +25,8 @@ Equivalent of `EffectComposer`, backed by `blood3d.render.gpu.PassGraph`.
 
 **Miembros:**
 
-- `order`: Compiled execution order (indices into `passes`).
 - `passes`: Declared passes.
+- `order`: Compiled execution order (indices into `passes`).
 - `ping`: Ping-pong buffer A.
 - `pong`: Ping-pong buffer B.
 - `scratch`: Scratch buffer used by separable filters like bloom.
@@ -60,9 +60,9 @@ No sRGB encoding happens until `output_pass`, preventing double encoding.
 
 **Miembros:**
 
-- `data`: Interleaved linear RGBA values (`width * height * 4`).
-- `height`: Height in pixels.
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `data`: Interleaved linear RGBA values (`width * height * 4`).
 
 ### `pub fn HdrBuffer.get_clamped(b: HdrBuffer, x: i32, y: i32) -> [f32; 4]`
 
@@ -86,14 +86,14 @@ Declarative description of one post-processing pass.
 
 **Miembros:**
 
-- `enabled`: Skip this pass when false.
-- `exposure`: Output exposure multiplier.
 - `id`: Stable pass identifier.
-- `input_target`: Input target index (`-1` for none).
 - `kind`: Which operation runs.
+- `enabled`: Skip this pass when false.
+- `input_target`: Input target index (`-1` for none).
 - `output_target`: Output target index (`-1` for the final output buffer).
-- `strength`: Bloom blend strength.
 - `threshold`: Bloom luminance threshold.
+- `strength`: Bloom blend strength.
+- `exposure`: Output exposure multiplier.
 - `tonemap`: Tone mapper used by `Output`.
 
 ### `pub enum PostPassKind`
@@ -102,11 +102,11 @@ Post-processing pass type (M8).
 
 **Miembros:**
 
-- `Bloom`: Bright-pass extraction and separable box bloom (`BloomPass`).
+- `Render`: Scene render input pass.
 - `Copy`: Straight copy (`CopyShader`).
+- `Bloom`: Bright-pass extraction and separable box bloom (`BloomPass`).
 - `Fxaa`: Luma-based edge smoothing (`FXAAPass`).
 - `Output`: Exposure, tone mapping, and linear-to-sRGB encoding (`OutputPass`).
-- `Render`: Scene render input pass.
 
 ### `pub fn bloom_pass(src: HdrBuffer, mut scratch: HdrBuffer, mut dst: HdrBuffer, threshold: f32, strength: f32)`
 
@@ -154,8 +154,8 @@ Parameters for depth-of-field with a circle-of-confusion from linear depth.
 
 **Miembros:**
 
-- `aperture`: Circle-of-confusion radius in pixels per unit depth difference.
 - `focus`: Focus depth in `[0, 1]` (ZO linear depth).
+- `aperture`: Circle-of-confusion radius in pixels per unit depth difference.
 - `max_radius`: Upper bound of the CoC radius, in pixels.
 
 ### `pub struct EffectComposerV2`
@@ -165,14 +165,14 @@ planes, a bloom pyramid, an SSAO factor plane and two TAA history planes.
 
 **Miembros:**
 
-- `ao`: SSAO factors (`width * height`).
-- `bloom`: Multilevel bloom scratch.
-- `has_history`: True once the first TAA frame seeded `taa_history`.
+- `target`: Validated v2 frame target driving the plane sizes.
 - `plane_a`: Ping-pong plane A (`width * height`).
 - `plane_b`: Ping-pong plane B (`width * height`).
+- `bloom`: Multilevel bloom scratch.
+- `ao`: SSAO factors (`width * height`).
 - `taa_history`: Accepted temporal history (linear HDR).
 - `taa_next`: Next-frame temporal history (linear HDR).
-- `target`: Validated v2 frame target driving the plane sizes.
+- `has_history`: True once the first TAA frame seeded `taa_history`.
 
 ### `pub fn EffectComposerV2.new(target: blood3d.render.FrameTarget) -> EffectComposerV2`
 
@@ -194,16 +194,16 @@ Execution counters and flags of one `execute_post_v2` call.
 
 **Miembros:**
 
-- `bloom_applied`: Multilevel bloom ran.
-- `color_applied`: Final color pipeline ran.
-- `dof_applied`: Depth-of-field ran.
-- `fxaa_applied`: FXAA ran.
-- `lens_applied`: Chromatic aberration, vignette or grain ran.
-- `motion_blur_applied`: Motion blur ran.
 - `passes`: Number of effects actually executed.
 - `ssao_applied`: SSAO ran.
 - `ssr_applied`: SSR ran.
+- `dof_applied`: Depth-of-field ran.
+- `motion_blur_applied`: Motion blur ran.
 - `taa_applied`: Temporal antialiasing ran.
+- `bloom_applied`: Multilevel bloom ran.
+- `fxaa_applied`: FXAA ran.
+- `lens_applied`: Chromatic aberration, vignette or grain ran.
+- `color_applied`: Final color pipeline ran.
 
 ### `pub fn PostV2Stats.new() -> PostV2Stats`
 
@@ -215,9 +215,9 @@ Parameters for simple deterministic screen-space reflections.
 
 **Miembros:**
 
-- `intensity`: Reflection blend strength in `[0, 1]`.
 - `steps`: Number of marching steps.
 - `stride`: March stride in pixels.
+- `intensity`: Reflection blend strength in `[0, 1]`.
 
 ### `pub struct TaaParams`
 
@@ -325,9 +325,9 @@ keep their existing bit-exact output.
 
 **Miembros:**
 
-- `levels`: Number of half-resolution levels (`0..=4`; `3` = 1/2, 1/4, 1/8).
-- `strength`: Additive bloom intensity multiplier.
 - `threshold`: Luminance threshold above which pixels contribute to the pyramid.
+- `strength`: Additive bloom intensity multiplier.
+- `levels`: Number of half-resolution levels (`0..=4`; `3` = 1/2, 1/4, 1/8).
 
 ### `pub struct BloomPyramidScratch`
 
@@ -337,9 +337,9 @@ reused every frame without heap allocations.
 **Miembros:**
 
 - `bright`: Full-resolution bright-pass extraction.
-- `eighth`: Eighth resolution.
 - `half`: Half resolution (`ceil(w/2) x ceil(h/2)`).
 - `quarter`: Quarter resolution.
+- `eighth`: Eighth resolution.
 - `sixteenth`: Sixteenth resolution.
 
 ### `pub fn BloomPyramidScratch.new(width: u32, height: u32) -> BloomPyramidScratch`
@@ -361,9 +361,9 @@ Parameters for screen-space ambient occlusion (`SSAONode` / `GTAONode`).
 
 **Miembros:**
 
+- `radius`: Sample radius in pixels.
 - `bias`: Minimum depth difference counted as occlusion.
 - `intensity`: Occlusion strength multiplier.
-- `radius`: Sample radius in pixels.
 
 ### `pub struct UnrealBloomParams`
 
@@ -371,9 +371,9 @@ Parameters for multi-level `UnrealBloomPass`.
 
 **Miembros:**
 
-- `radius`: Kernel blur radius in pixels.
-- `strength`: Additive bloom intensity multiplier.
 - `threshold`: Luminance threshold above which pixels bloom.
+- `strength`: Additive bloom intensity multiplier.
+- `radius`: Kernel blur radius in pixels.
 
 ### `pub fn bloom_pyramid_pass(src: HdrBuffer, mut dst: HdrBuffer, params: BloomPyramidParams, mut scratch: BloomPyramidScratch)`
 
@@ -434,8 +434,8 @@ bit-identical across build modes.
 
 **Miembros:**
 
-- `data`: `size^3` display-linear RGB triplets.
 - `size`: Number of nodes along each RGB axis (`2..=33`).
+- `data`: `size^3` display-linear RGB triplets.
 
 ### `pub struct HdrChartCheck`
 
@@ -443,10 +443,10 @@ Display-space statistics of an HDR chart after one tone mapper.
 
 **Miembros:**
 
-- `desaturation_gain`: Chroma loss `(in_chroma - out_chroma)` on the brightest saturated highlight: ACES desaturates more strongly at extreme radiance, while AgX preserves hue better (values in `[0, 1]`).
 - `flat_white_fraction`: Fraction of display pixels at or above 0.999 in all three channels.
-- `max_display`: Maximum sRGB-encoded channel.
 - `nan_count`: Number of non-finite display channels.
+- `max_display`: Maximum sRGB-encoded channel.
+- `desaturation_gain`: Chroma loss `(in_chroma - out_chroma)` on the brightest saturated highlight: ACES desaturates more strongly at extreme radiance, while AgX preserves hue better (values in `[0, 1]`).
 
 ### `pub struct HdrChartStats`
 
@@ -454,8 +454,8 @@ Linear statistics of an HDR chart.
 
 **Miembros:**
 
-- `highlights`: Number of texels with at least one channel above 1.0.
 - `max_linear`: Maximum linear RGB channel in the chart.
+- `highlights`: Number of texels with at least one channel above 1.0.
 - `nan_count`: Number of non-finite channels.
 
 ### `pub fn apply_color_pipeline_with_lut(src: HdrBuffer, mut dst: HdrBuffer, pipeline: blood3d.render.ColorPipeline, lut: Option<GradeLut3D>)`
@@ -586,8 +586,8 @@ Color grading parameters (`ColorGrading` / `BrightnessContrastShader` / `LUTPass
 
 - `brightness`: Additive brightness offset.
 - `contrast`: Contrast multiplier around mid-gray `0.5`.
-- `exposure`: Linear exposure multiplier.
 - `saturation`: Saturation multiplier (`0` = grayscale, `1` = unchanged).
+- `exposure`: Linear exposure multiplier.
 
 ### `pub fn color_grade_pass(src: HdrBuffer, mut dst: HdrBuffer, params: ColorGradingParams)`
 

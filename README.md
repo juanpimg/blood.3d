@@ -1,12 +1,12 @@
 # blood.3d
 
-[![Blood](https://img.shields.io/badge/Blood-0.0.19-6f42c1)](workspace.blood)
+[![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1407%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-45%20total%20%2B%203%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.19**, con
+Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
 paridad funcional con three.js r188, diseñada para correr como
 `wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS.
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
@@ -20,8 +20,8 @@ calibrados y 9 provisionales de hot paths), 18 goldens PNG bit-exactos en
 ## Inicio rápido
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.19, no está en PATH por defecto
-blood toolchain install 0.0.19         # si no está instalada
+export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.23, no está en PATH por defecto
+blood toolchain install 0.0.23         # si no está instalada
 blood check && blood test
 tools/ai-gates.sh no-gpu               # verificación completa sin GPU
 examples/run.sh --all-native           # ejemplos nativos de punta a punta

@@ -30,7 +30,7 @@ pkg/blood3d/
 │   └── io/                blood3d.loaders.io        HOST: Fs, MmapSource
 ├── debug/                 blood3d.debug         helpers, stats, inspector, overlays
 ├── testing/               blood3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
-├── spikes/                blood3d.spikes        TEST-ONLY: features del compilador 0.0.19
+├── spikes/                blood3d.spikes        TEST-ONLY: features del compilador 0.0.23
 └── host/                  blood3d.host          viewport, mensajes, bucle de app
     ├── ui/                blood3d.host.ui       ventana nativa y presentación (pkg/ui)
     ├── native/            blood3d.host.native   proveedor wgpu-native + surface

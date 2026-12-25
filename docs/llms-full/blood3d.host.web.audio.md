@@ -26,8 +26,8 @@ Deterministic FFT magnitude analyser state (P2-audio-analyser).
 **Miembros:**
 
 - `fft_size`: FFT size in samples (a power of two).
-- `previous`: Previous smoothed magnitudes, reused across frames.
 - `smoothing`: Temporal smoothing in `[0, 1]`; 0 means no smoothing.
+- `previous`: Previous smoothed magnitudes, reused across frames.
 
 ### `pub fn AudioAnalyser.new(fft_size: u32, smoothing: f32) -> AudioAnalyser`
 

@@ -25,10 +25,10 @@ One node of a deterministic animation blend tree.
 
 **Miembros:**
 
-- `Additive`: Plays a clip additively on top of base layers.
 - `Clip`: Plays a clip as a base layer.
-- `Layered`: Overlays `layer` on `base` with `weight`.
+- `Additive`: Plays a clip additively on top of base layers.
 - `Lerp`: Cross-blends two child nodes by `alpha` in `[0, 1]`.
+- `Layered`: Overlays `layer` on `base` with `weight`.
 - `StateMachine`: Dispatches to the active state of a `BlendTreeState`.
 
 ### `pub struct BlendState`
@@ -47,10 +47,10 @@ Deterministic, ordered state transition.
 
 **Miembros:**
 
-- `duration`: Crossfade duration in seconds (`0` is a cut).
-- `easing`: Easing applied to the crossfade fraction.
 - `from`: Source state index.
 - `to`: Destination state index.
+- `duration`: Crossfade duration in seconds (`0` is a cut).
+- `easing`: Easing applied to the crossfade fraction.
 - `trigger`: Trigger condition.
 
 ### `pub struct BlendTree`
@@ -59,11 +59,11 @@ Static description of a deterministic blend tree and its state machine.
 
 **Miembros:**
 
-- `clip_durations`: Duration of each clip, indexed by `ClipId.index`.
-- `initial_state`: Index of the initial state.
 - `nodes`: Nodes in index order.
 - `states`: States in index order.
 - `transitions`: Transitions in priority order.
+- `initial_state`: Index of the initial state.
+- `clip_durations`: Duration of each clip, indexed by `ClipId.index`.
 
 ### `pub fn BlendTree.add_node(mut tree: BlendTree, node: BlendNode) -> u32`
 
@@ -95,15 +95,15 @@ Mutable runtime state of one `BlendTree`.
 **Miembros:**
 
 - `active_state`: Currently active state index.
-- `elapsed`: Accumulated time in seconds.
-- `fade_duration`: Total crossfade duration in seconds.
-- `fade_easing`: Easing of the active crossfade.
-- `fade_elapsed`: Elapsed crossfade time in seconds.
-- `fading`: True while a crossfade is in progress.
-- `node_times`: Local time of each node, in index order.
 - `previous_state`: State fading out, or the active state when not fading.
 - `target_state`: Destination state of an active crossfade.
+- `fade_elapsed`: Elapsed crossfade time in seconds.
+- `fade_duration`: Total crossfade duration in seconds.
+- `fade_easing`: Easing of the active crossfade.
+- `fading`: True while a crossfade is in progress.
+- `elapsed`: Accumulated time in seconds.
 - `weight`: Last drive weight supplied to `BlendTree.advance`.
+- `node_times`: Local time of each node, in index order.
 
 ### `pub fn BlendTreeState.new(tree: BlendTree) -> BlendTreeState`
 
@@ -116,8 +116,8 @@ Condition that fires a state-machine transition.
 **Miembros:**
 
 - `Always`: Fires on the next update.
-- `Event`: Fires when `id` appears in the event buffer.
 - `WeightAbove`: Fires when the incoming drive `weight` exceeds `threshold`.
+- `Event`: Fires when `id` appears in the event buffer.
 
 ### `pub fn sample_blend_tree(tree: BlendTree, state: BlendTreeState, mut out: PoseMixer)`
 
@@ -134,12 +134,12 @@ Deterministic camera pose in right-handed Y-up world space (`-Z` forward).
 
 **Miembros:**
 
-- `aperture`: Lens aperture in f-stops.
 - `eye`: Camera position in world space.
-- `focus_distance`: Focus plane distance from the camera (for depth of field).
-- `fov_y`: Vertical field of view in radians.
 - `target`: Point the camera looks at.
 - `up`: World up vector.
+- `fov_y`: Vertical field of view in radians.
+- `focus_distance`: Focus plane distance from the camera (for depth of field).
+- `aperture`: Lens aperture in f-stops.
 
 ### `pub fn CameraPose.default() -> CameraPose`
 
@@ -159,12 +159,12 @@ Camera rig parameters with animatable focus and aperture.
 
 **Miembros:**
 
+- `kind`: Motion family.
+- `fov_y`: Vertical field of view in radians.
+- `focus_start`: Focus distance at progress 0.
+- `focus_end`: Focus distance at progress 1.
 - `aperture`: Base aperture in f-stops.
 - `easing`: Easing applied to normalised progress for interpolating rigs.
-- `focus_end`: Focus distance at progress 1.
-- `focus_start`: Focus distance at progress 0.
-- `fov_y`: Vertical field of view in radians.
-- `kind`: Motion family.
 
 ### `pub fn CameraRig.default() -> CameraRig`
 
@@ -176,12 +176,12 @@ Deterministic camera rig family.
 
 **Miembros:**
 
-- `Crane`: Crane move with a parabolic vertical arc.
-- `Dolly`: Straight dolly from `start` to `end` looking at `target`.
-- `Follow`: Follow a moving `target` at a fixed offset, distance and height.
-- `Handheld`: Seeded handheld sway layered on `base` rig index in the caller's rig array.
-- `LookAt`: Fixed eye and look-at target.
 - `Orbit`: Circular orbit around `target` from `(yaw0, pitch0)` to `(yaw1, pitch1)`.
+- `Dolly`: Straight dolly from `start` to `end` looking at `target`.
+- `Crane`: Crane move with a parabolic vertical arc.
+- `Follow`: Follow a moving `target` at a fixed offset, distance and height.
+- `LookAt`: Fixed eye and look-at target.
+- `Handheld`: Seeded handheld sway layered on `base` rig index in the caller's rig array.
 
 ### `pub struct CameraShot`
 
@@ -189,15 +189,15 @@ One shot of a camera timeline, with local time and blending parameters.
 
 **Miembros:**
 
-- `aperture_end`: Aperture at the end of the shot.
-- `aperture_start`: Aperture at the start of the shot.
-- `duration`: Length of the shot in seconds.
-- `easing`: Easing applied to the blend-in transition.
-- `focus_far`: Focus distance at the end of the shot.
-- `focus_near`: Focus distance at the start of the shot.
 - `rig`: Rig evaluated during this shot.
+- `duration`: Length of the shot in seconds.
 - `start_time`: Start time on the timeline in seconds.
+- `easing`: Easing applied to the blend-in transition.
 - `transition`: Blend-in duration from the previous shot in seconds (`0` is a cut).
+- `focus_near`: Focus distance at the start of the shot.
+- `focus_far`: Focus distance at the end of the shot.
+- `aperture_start`: Aperture at the start of the shot.
+- `aperture_end`: Aperture at the end of the shot.
 
 ### `pub fn CameraShot.evaluate(shot: CameraShot, local_t: f32, bases: [CameraRig], mut out: CameraPose)`
 
@@ -209,9 +209,9 @@ Deterministic multi-shot camera timeline state.
 
 **Miembros:**
 
+- `shots`: Shots in timeline order.
 - `active`: Active shot index.
 - `local_time`: Elapsed time inside the active shot in seconds.
-- `shots`: Shots in timeline order.
 - `time`: Total elapsed timeline time in seconds.
 
 ### `pub fn CameraTimeline.advance(mut tl: CameraTimeline, dt: f32)`
@@ -264,10 +264,10 @@ An error of the animation data.
 
 **Miembros:**
 
-- `BadCubicLayout`: A cubic track needs three values per key and a multiple of five inputs.
 - `EmptyTrack`: A track has no keys.
 - `KeyCountMismatch`: `times` and `values` disagree on the number of keys.
 - `UnsortedTimes`: Times are not strictly increasing.
+- `BadCubicLayout`: A cubic track needs three values per key and a multiple of five inputs.
 
 ### `pub fn AnimError.b3d_id(e: AnimError) -> str`
 
@@ -279,8 +279,8 @@ A named set of tracks with a duration.
 
 **Miembros:**
 
-- `duration`: Length in seconds.
 - `name`: Clip name, for diagnostics.
+- `duration`: Length in seconds.
 - `tracks`: Its tracks.
 
 ### `pub fn Clip.sample(clip: Clip, t: f32, mut out: Vec<Sample>)`
@@ -296,9 +296,9 @@ How a track interpolates between two keys.
 
 **Miembros:**
 
-- `CubicSpline`: Cubic spline with tangents (glTF `CUBICSPLINE`).
-- `Linear`: Straight line between keys.
 - `Step`: Hold the previous value until the next key.
+- `Linear`: Straight line between keys.
+- `CubicSpline`: Cubic spline with tangents (glTF `CUBICSPLINE`).
 
 ### `pub struct Mixer`
 
@@ -306,9 +306,9 @@ Playback state: where in a clip we are and how fast it advances.
 
 **Miembros:**
 
-- `looping`: Wrap at the end instead of clamping.
-- `speed`: Playback speed; negative plays backwards, zero pauses.
 - `time`: Current time, seconds.
+- `speed`: Playback speed; negative plays backwards, zero pauses.
+- `looping`: Wrap at the end instead of clamping.
 
 ### `pub fn Mixer.advance(mut m: Mixer, dt: f32, duration: f32)`
 
@@ -327,9 +327,9 @@ Which property of a node a track drives.
 
 **Miembros:**
 
+- `Translation`: `Trs.translation`.
 - `Rotation`: `Trs.rotation`, as a quaternion.
 - `Scale`: `Trs.scale`.
-- `Translation`: `Trs.translation`.
 - `Weights`: Morph target weights.
 
 ### `pub struct Sample`
@@ -352,11 +352,11 @@ tangent`, which is the glTF layout.
 
 **Miembros:**
 
-- `components`: Components per key value (3 or 4).
-- `interpolation`: How it interpolates.
 - `path`: What it drives.
+- `interpolation`: How it interpolates.
 - `times`: Key times, seconds, strictly increasing.
 - `values`: Packed values.
+- `components`: Components per key value (3 or 4).
 
 ### `pub fn Track.sample(track: Track, t: f32, mut out: [f32]) -> bool`
 
@@ -378,13 +378,13 @@ Character IK configuration applied after clip sampling.
 
 **Miembros:**
 
-- `enabled`: When false, `solve_character_rig` copies the pose untouched.
-- `ground_y`: Ground plane height.
-- `head_joint`: Translation sample index of the head joint.
 - `left`: Left leg chain.
+- `right`: Right leg chain.
+- `head_joint`: Translation sample index of the head joint.
 - `look_target`: Optional world-space look-at target.
 - `max_look_angle`: Maximum head rotation angle in radians.
-- `right`: Right leg chain.
+- `ground_y`: Ground plane height.
+- `enabled`: When false, `solve_character_rig` copies the pose untouched.
 
 ### `pub struct FootIkResult`
 
@@ -392,10 +392,10 @@ Result of leg foot IK with ground clamp and foot rotation.
 
 **Miembros:**
 
+- `knee`: Corrected knee position.
 - `ankle`: Corrected ankle position.
 - `foot_rotation`: Foot orientation quaternion `(x, y, z, w)`.
 - `grounded`: True when the target was at or below the ground plane.
-- `knee`: Corrected knee position.
 
 ### `pub struct IkAngleLimit`
 
@@ -403,8 +403,8 @@ Inclusive angular limit of one joint in radians.
 
 **Miembros:**
 
-- `max`: Maximum angle.
 - `min`: Minimum angle.
+- `max`: Maximum angle.
 
 ### `pub struct IkJoint`
 
@@ -414,8 +414,8 @@ Joint constraint for a planar 2D/3D Cyclic Coordinate Descent IK chain (`CCDIKSo
 
 - `angle`: Local angle in radians around the chain's hinge axis.
 - `length`: Segment length to the next joint.
-- `max_angle`: Maximum allowed angle in radians.
 - `min_angle`: Minimum allowed angle in radians.
+- `max_angle`: Maximum allowed angle in radians.
 
 ### `pub struct LegRig`
 
@@ -423,14 +423,14 @@ Per-leg IK configuration for `solve_character_rig`.
 
 **Miembros:**
 
-- `ankle_joint`: Translation sample index of the ankle.
-- `foot_forward`: Local foot forward direction.
 - `hip_joint`: Translation sample index of the hip.
 - `knee_joint`: Translation sample index of the knee.
-- `pole`: Pole vector hint (bend direction).
-- `shin`: Lower leg length.
-- `target`: Desired ankle position in world space.
+- `ankle_joint`: Translation sample index of the ankle.
 - `thigh`: Upper leg length.
+- `shin`: Lower leg length.
+- `pole`: Pole vector hint (bend direction).
+- `target`: Desired ankle position in world space.
+- `foot_forward`: Local foot forward direction.
 
 ### `pub struct TwoBoneIkResult`
 
@@ -438,10 +438,10 @@ Result of an analytic two-bone IK solve (three-dimensional).
 
 **Miembros:**
 
-- `bend_angle`: Angle from the root-to-target direction to the upper bone, in radians.
-- `end`: End-effector position (target clamped to the reachable shell).
 - `mid`: Middle joint (elbow or knee) position.
+- `end`: End-effector position (target clamped to the reachable shell).
 - `reachable`: True when the requested target was inside the reachable shell.
+- `bend_angle`: Angle from the root-to-target direction to the upper bone, in radians.
 
 ### `pub fn clamp_ik_angle(angle: f32, limit: IkAngleLimit) -> f32`
 
@@ -499,9 +499,9 @@ Parsed MD2 model header (P3-misc-md2-character).
 
 **Miembros:**
 
+- `version`: Magic `ID2` validated as `844345785` little-endian.
 - `frame_count`: Number of animation frames.
 - `triangle_count`: Number of triangles per frame.
-- `version`: Magic `ID2` validated as `844345785` little-endian.
 - `vertex_count`: Number of vertices per frame.
 
 ### `pub fn md2_interpolate(a: [f32], b: [f32], t: f32) -> Vec<f32>`
@@ -520,15 +520,15 @@ Playback state of one clip inside a `PoseMixer`.
 
 **Miembros:**
 
-- `additive`: Add this action's delta on top of base poses instead of averaging.
-- `clamp_when_finished`: Hold the last frame when a `Once` action finishes instead of marking it inactive.
 - `clip`: Which clip this action plays.
-- `finished`: True once a `Once` action hits its end.
-- `loop_mode`: Boundary behavior.
-- `paused`: Pause playback without losing time or weight.
 - `time`: Current playback time in seconds (`[0, duration]`).
-- `time_scale`: Playback speed multiplier (negative reverses playback, zero pauses).
 - `weight`: Blend weight (`>= 0`).
+- `time_scale`: Playback speed multiplier (negative reverses playback, zero pauses).
+- `loop_mode`: Boundary behavior.
+- `clamp_when_finished`: Hold the last frame when a `Once` action finishes instead of marking it inactive.
+- `additive`: Add this action's delta on top of base poses instead of averaging.
+- `paused`: Pause playback without losing time or weight.
+- `finished`: True once a `Once` action hits its end.
 
 ### `pub fn Action.advance(mut a: Action, dt: f32, duration: f32)`
 
@@ -555,10 +555,10 @@ Linear crossfade between two action slots inside a `PoseMixer`.
 
 **Miembros:**
 
-- `duration`: Total fade duration in seconds.
-- `elapsed`: Elapsed fade time in seconds.
 - `from`: Slot fading out.
 - `to`: Slot fading in.
+- `elapsed`: Elapsed fade time in seconds.
+- `duration`: Total fade duration in seconds.
 
 ### `pub struct EventMarker`
 
@@ -566,8 +566,8 @@ A deterministic event marker inside a clip (no callbacks: D-03).
 
 **Miembros:**
 
-- `id`: Caller-defined event id.
 - `time`: Time in seconds when the event fires.
+- `id`: Caller-defined event id.
 
 ### `pub enum LoopMode`
 
@@ -576,8 +576,8 @@ How an `Action` behaves when its time reaches a clip boundary.
 **Miembros:**
 
 - `Once`: Stop at `duration` (or `0` when playing backwards).
-- `PingPong`: Bounce back and forth between `0` and `duration`.
 - `Repeat`: Wrap around seamlessly.
+- `PingPong`: Bounce back and forth between `0` and `duration`.
 
 ### `pub struct PoseMixer`
 
@@ -586,8 +586,8 @@ Multi-action animation mixer with zero allocations after warmup.
 **Miembros:**
 
 - `actions`: Active action slots.
-- `elapsed`: Clock time accumulated in seconds.
 - `fades`: Active crossfades.
+- `elapsed`: Clock time accumulated in seconds.
 
 ### `pub fn PoseMixer.crossfade(mut m: PoseMixer, from: u32, to: u32, duration: f32)`
 
@@ -657,13 +657,13 @@ Deterministic spring bone with a fixed rest direction and length.
 
 **Miembros:**
 
+- `head`: World-space head (attachment point).
+- `tail`: Current world-space tail.
+- `rest_dir`: Unit rest direction from head to tail.
+- `length`: Rest length of the bone.
+- `stiffness`: Spring stiffness toward the rest pose.
 - `damping`: Velocity damping coefficient.
 - `gravity`: World-space gravity acceleration.
-- `head`: World-space head (attachment point).
-- `length`: Rest length of the bone.
-- `rest_dir`: Unit rest direction from head to tail.
-- `stiffness`: Spring stiffness toward the rest pose.
-- `tail`: Current world-space tail.
 - `velocity`: Current tail velocity.
 
 ### `pub fn SpringBone.new(head: math.Vec3, tail: math.Vec3, stiffness: f32, damping: f32) -> SpringBone`
@@ -676,9 +676,9 @@ One Verlet particle for cloth and rope simulation.
 
 **Miembros:**
 
-- `pinned`: When true the particle never moves.
 - `pos`: Current world-space position.
 - `prev`: Previous world-space position (encodes velocity).
+- `pinned`: When true the particle never moves.
 
 ### `pub fn seeded_wind(seed: u64, step: u64, particle: u64) -> math.Vec3`
 
@@ -734,11 +734,11 @@ Eased crossfade between two action slots.
 
 **Miembros:**
 
-- `duration`: Total fade duration in seconds.
-- `easing`: Easing applied to the fade fraction.
-- `elapsed`: Elapsed fade time in seconds.
 - `from`: Slot fading out.
 - `to`: Slot fading in.
+- `elapsed`: Elapsed fade time in seconds.
+- `duration`: Total fade duration in seconds.
+- `easing`: Easing applied to the fade fraction.
 
 ### `pub struct ClipEventTrack`
 
@@ -755,8 +755,8 @@ A unit dual quaternion `(real, dual)` encoding a rigid bone transform.
 
 **Miembros:**
 
-- `dual`: Dual part `(x, y, z, w)` encoding translation.
 - `real`: Rotation quaternion `(x, y, z, w)`.
+- `dual`: Dual part `(x, y, z, w)` encoding translation.
 
 ### `pub fn DualQuat.blend4(qs: [DualQuat; 4], weights: [f32; 4]) -> DualQuat`
 
@@ -794,16 +794,16 @@ Deterministic easing curve on normalised time in `[0, 1]`.
 
 **Miembros:**
 
-- `Bezier`: CSS-style cubic Bézier with control points `(x1, y1)` and `(x2, y2)`.
-- `EaseInCubic`: `u^3`.
-- `EaseInOutCubic`: Cubic ease in and out.
-- `EaseInOutQuad`: Quadratic ease in and out.
-- `EaseInQuad`: `u^2`.
-- `EaseOutCubic`: `1 - (1 - u)^3`.
-- `EaseOutQuad`: `1 - (1 - u)^2`.
 - `Linear`: `u`.
-- `SmoothStep`: `3u^2 - 2u^3`.
 - `Step`: Hold 0 until `u == 1`.
+- `EaseInQuad`: `u^2`.
+- `EaseOutQuad`: `1 - (1 - u)^2`.
+- `EaseInOutQuad`: Quadratic ease in and out.
+- `EaseInCubic`: `u^3`.
+- `EaseOutCubic`: `1 - (1 - u)^3`.
+- `EaseInOutCubic`: Cubic ease in and out.
+- `SmoothStep`: `3u^2 - 2u^3`.
+- `Bezier`: CSS-style cubic Bézier with control points `(x1, y1)` and `(x2, y2)`.
 
 ### `pub fn Easing.eval(e: Easing, u: f32) -> f32`
 
@@ -815,9 +815,9 @@ Local joint transform in the animation runtime (pure data, no scene dep).
 
 **Miembros:**
 
+- `translation`: Translation `(x, y, z)`.
 - `rotation`: Rotation quaternion `(x, y, z, w)`.
 - `scale`: Scale `(x, y, z)`.
-- `translation`: Translation `(x, y, z)`.
 
 ### `pub fn JointTrs.identity() -> JointTrs`
 
@@ -829,14 +829,14 @@ Runtime state of a pose mixer with normalised layer weights and root motion.
 
 **Miembros:**
 
-- `fades`: Eased crossfades.
-- `layer_weights`: Per-action weight multiplier, used for additive layers.
 - `mixer`: Underlying v1 `PoseMixer` (reuse its `sample_blended`).
-- `root_action`: Action slot that drives root motion.
-- `root_delta`: Root translation delta of the last `extract_root_motion` call.
-- `root_has_prev`: True once `root_prev_time` has been initialised.
+- `layer_weights`: Per-action weight multiplier, used for additive layers.
+- `fades`: Eased crossfades.
 - `root_position`: Accumulated root translation in world units.
+- `root_delta`: Root translation delta of the last `extract_root_motion` call.
+- `root_action`: Action slot that drives root motion.
 - `root_prev_time`: Previous sampled time of `root_action`.
+- `root_has_prev`: True once `root_prev_time` has been initialised.
 
 ### `pub fn PoseMixerState.crossfade(mut s: PoseMixerState, from: u32, to: u32, duration: f32, easing: Easing)`
 
@@ -867,8 +867,8 @@ How bone influences combine during skinning.
 
 **Miembros:**
 
-- `DualQuaternion`: Dual-quaternion skinning (DQ), preserving volume under large twists.
 - `Linear`: Linear blend skinning (LBS), matching glTF `JOINTS_0` / `WEIGHTS_0`.
+- `DualQuaternion`: Dual-quaternion skinning (DQ), preserving volume under large twists.
 
 ### `pub fn apply_morph_targets(base: [f32], deltas: [f32], weights: [f32], mut out: [f32])`
 
@@ -944,6 +944,10 @@ Dispatches `skin_vertex_lbs` or `skin_vertex_dq` by `mode`.
 
 Group of target object ids animated together (`AnimationObjectGroup`).
 
+**Miembros:**
+
+- `objects`: 
+
 ### `pub fn AnimationObjectGroup.add(mut g: AnimationObjectGroup, id: u32) -> bool`
 
 Adds `id` if it is not already present; returns `true` if inserted.
@@ -974,9 +978,9 @@ Bound TRS target state for pure `PropertyBinding` application.
 
 **Miembros:**
 
+- `translation`: Local translation `(x, y, z)`.
 - `rotation`: Local rotation quaternion `(x, y, z, w)`.
 - `scale`: Local scale `(x, y, z)`.
-- `translation`: Local translation `(x, y, z)`.
 
 ### `pub fn apply_trs_samples(samples: [Sample], mut trs: TrsState)`
 

@@ -25,6 +25,12 @@ Accounting ceiling for the CPU memory a `ResourceStore` owns, in bytes.
 `create_*` is the only place that charges it and `gc` the only one that
 discharges it; an over-budget charge returns `.None` and never traps.
 
+**Miembros:**
+
+- `limit`: 
+- `used`: 
+- `peak`: 
+
 ### `pub fn MemoryBudget.limit(b: MemoryBudget) -> u64`
 
 The ceiling in bytes.
@@ -62,6 +68,13 @@ Bytes currently charged.
 CPU-side buffer: the bytes plus the bookkeeping the store needs
 (`users` for lifetime, `revision` for the uploader).
 
+**Miembros:**
+
+- `data`: 
+- `usage`: 
+- `users`: 
+- `revision`: 
+
 ### `pub fn Buffer.bytes(b: Buffer) -> [u8]`
 
 The buffer's bytes, zero-initialised at creation.
@@ -95,12 +108,12 @@ Creation parameters of a texture.
 
 **Miembros:**
 
-- `format`: Storage format of every texel.
+- `width`: Width in texels.
 - `height`: Height in texels.
+- `format`: Storage format of every texel.
+- `usage`: Usages the texture is created for.
 - `mip_levels`: Number of mip levels, `1..=mip_count`.
 - `samples`: Sample count; `1` (or a power of two when multisampled).
-- `usage`: Usages the texture is created for.
-- `width`: Width in texels.
 
 ### `pub fn TextureDesc.byte_size(d: TextureDesc) -> u64`
 
@@ -127,9 +140,9 @@ Uploads are driven by `revision`, never by a wall clock.
 **Miembros:**
 
 - `desc`: Creation parameters.
-- `dirty`: True when a new upload is pending.
 - `pixels`: Tightly packed RGBA8 pixels.
 - `revision`: Monotonic upload revision.
+- `dirty`: True when a new upload is pending.
 
 ### `pub fn CanvasTexture.clear(mut t: CanvasTexture, r: u8, g: u8, b: u8, a: u8)`
 
@@ -154,10 +167,10 @@ Creation parameters of a CPU-drawn texture (canvas semantics).
 
 **Miembros:**
 
-- `format`: Texel format; only 8-bit RGBA formats are accepted by `CanvasTexture.new`.
-- `height`: Height in pixels.
-- `usage`: Usages the texture is created for.
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `format`: Texel format; only 8-bit RGBA formats are accepted by `CanvasTexture.new`.
+- `usage`: Usages the texture is created for.
 
 ### `pub fn CanvasTextureDesc.validate(d: CanvasTextureDesc) -> bool`
 
@@ -170,10 +183,10 @@ A texture fed by decoded video frames, with explicit frame presents.
 **Miembros:**
 
 - `desc`: Creation parameters.
-- `dirty`: True when a new upload is pending.
-- `frame`: Monotonic frame number, starting at 0 before the first frame.
 - `pixels`: Tightly packed RGBA8 pixels of the latest presented frame.
+- `frame`: Monotonic frame number, starting at 0 before the first frame.
 - `revision`: Monotonic upload revision.
+- `dirty`: True when a new upload is pending.
 
 ### `pub fn VideoTexture.new(d: VideoTextureDesc) -> Option<VideoTexture>`
 
@@ -198,10 +211,10 @@ Creation parameters of a frame-fed texture (video semantics).
 
 **Miembros:**
 
-- `auto_update`: True when newly decoded frames should update the texture automatically.
+- `width`: Frame width in pixels.
 - `height`: Frame height in pixels.
 - `row_stride`: Bytes between consecutive rows in the decoded frame buffer.
-- `width`: Frame width in pixels.
+- `auto_update`: True when newly decoded frames should update the texture automatically.
 
 ### `pub fn VideoTextureDesc.validate(d: VideoTextureDesc) -> bool`
 
@@ -216,15 +229,15 @@ uploads in M7; `bytes_per_pixel` is the CPU accounting unit.
 
 **Miembros:**
 
+- `R8Unorm`: 8-bit single channel, linear.
+- `Rg8Unorm`: 8-bit two-channel, linear.
+- `Rgba8Unorm`: 8-bit four-channel, linear (already linear in memory).
+- `Rgba8UnormSrgb`: 8-bit four-channel stored as sRGB; decoded on sample.
+- `Rgba16Float`: Half-float four-channel.
+- `Rgba32Float`: Full-float four-channel.
 - `Depth16Unorm`: 16-bit depth.
 - `Depth24Plus`: 24-bit depth (implementation may round up to 32).
 - `Depth32Float`: 32-bit float depth.
-- `R8Unorm`: 8-bit single channel, linear.
-- `Rg8Unorm`: 8-bit two-channel, linear.
-- `Rgba16Float`: Half-float four-channel.
-- `Rgba32Float`: Full-float four-channel.
-- `Rgba8Unorm`: 8-bit four-channel, linear (already linear in memory).
-- `Rgba8UnormSrgb`: 8-bit four-channel stored as sRGB; decoded on sample.
 
 ### `pub fn TextureFormat.bytes_per_pixel(f: TextureFormat) -> u32`
 
@@ -248,6 +261,10 @@ The buffer id that names no buffer.
 
 Handle to a CPU buffer owned by a `ResourceStore`.
 
+**Miembros:**
+
+- `h`: 
+
 ### `pub fn BufferId.is_none(id: BufferId) -> bool`
 
 True when `id` names no buffer.
@@ -270,6 +287,10 @@ The texture id that names no texture.
 
 Handle to a CPU texture owned by a `ResourceStore`.
 
+**Miembros:**
+
+- `h`: 
+
 ### `pub fn TextureId.is_none(id: TextureId) -> bool`
 
 True when `id` names no texture.
@@ -282,8 +303,8 @@ A rectangle to pack with potpack (P3-libs-potpack).
 
 **Miembros:**
 
-- `h`: Height in pixels.
 - `w`: Width in pixels.
+- `h`: Height in pixels.
 
 ### `pub struct PackedRect`
 
@@ -309,15 +330,15 @@ only arrive in M15–M21.
 
 **Miembros:**
 
-- `Dds`: DirectDraw Surface containers.
-- `Exr`: OpenEXR images.
-- `Gltf`: glTF 2.0 scenes.
-- `Hdr`: Radiance HDR images.
+- `Png`: PNG images.
 - `Jpeg`: JPEG images.
 - `Ktx2`: KTX2 compressed textures.
+- `Exr`: OpenEXR images.
+- `Hdr`: Radiance HDR images.
+- `Dds`: DirectDraw Surface containers.
+- `Gltf`: glTF 2.0 scenes.
 - `Obj`: Wavefront OBJ meshes.
 - `Ply`: Stanford PLY meshes.
-- `Png`: PNG images.
 - `Stl`: STL meshes.
 
 ### `pub fn LoaderKind.extension(k: LoaderKind) -> str`
@@ -337,10 +358,10 @@ its source.
 
 **Miembros:**
 
-- `DomImage`: An image element the host owns (browser handle).
-- `File`: A file named by the scene interner; the loader resolves it.
-- `GpuTexture`: A GPU texture the host owns.
 - `Memory`: Pixels already in this store.
+- `File`: A file named by the scene interner; the loader resolves it.
+- `DomImage`: An image element the host owns (browser handle).
+- `GpuTexture`: A GPU texture the host owns.
 
 ## `pkg/blood3d/resource/store.blood`
 
@@ -350,10 +371,10 @@ The audit a `close` reports.
 
 **Miembros:**
 
-- `budget_used`: Bytes still charged to the budget.
 - `buffers`: Buffers still alive at close.
-- `bytes`: Bytes the live entries accounted for.
 - `textures`: Textures still alive at close.
+- `bytes`: Bytes the live entries accounted for.
+- `budget_used`: Bytes still charged to the budget.
 
 ### `pub struct ResourceStore`
 
@@ -361,6 +382,13 @@ Owner of the CPU memory of buffers and textures. It charges the budget on
 `create_*`, moves `users` on `retain`/`release`, and only `gc` frees the
 entries whose `users` reached 0. `close` is the single public teardown and
 reports what was still alive.
+
+**Miembros:**
+
+- `buffers`: 
+- `textures`: 
+- `budget`: 
+- `revision`: 
 
 ### `pub fn ResourceStore.buffer(s: ResourceStore, id: BufferId) -> Option<view Buffer>`
 
@@ -434,6 +462,13 @@ mutating) when the range does not fit.
 CPU-side texture: the description, its zeroed mip chain and the same
 lifetime/revision bookkeeping as `Buffer`.
 
+**Miembros:**
+
+- `desc`: 
+- `data`: 
+- `users`: 
+- `revision`: 
+
 ### `pub fn Texture.bytes(t: Texture) -> [u8]`
 
 The texel bytes, level after level, zero-initialised at creation.
@@ -459,11 +494,11 @@ A block-compressed or supercompressed texture stored as opaque bytes
 
 **Miembros:**
 
-- `bytes`: Compressed payload bytes, levels concatenated in order.
-- `four_cc`: FourCC or container format identifier.
+- `width`: Width in texels.
 - `height`: Height in texels.
 - `levels`: Number of mip levels.
-- `width`: Width in texels.
+- `four_cc`: FourCC or container format identifier.
+- `bytes`: Compressed payload bytes, levels concatenated in order.
 
 ### `pub fn CompressedTextureDesc.validate(d: CompressedTextureDesc) -> bool`
 
@@ -475,10 +510,10 @@ A depth-only texture used as a shadow or depth attachment (P2-texture-depth).
 
 **Miembros:**
 
-- `compare`: Whether hardware depth comparisons are enabled.
-- `format`: Storage format; must be a depth format.
-- `height`: Height in texels.
 - `width`: Width in texels.
+- `height`: Height in texels.
+- `format`: Storage format; must be a depth format.
+- `compare`: Whether hardware depth comparisons are enabled.
 
 ### `pub fn DepthTextureDesc.to_texture_desc(d: DepthTextureDesc) -> TextureDesc`
 
@@ -494,10 +529,10 @@ A texture owned by a framebuffer attachment (P2-texture-framebuffer).
 
 **Miembros:**
 
-- `format`: Texel format.
-- `height`: Height in pixels.
-- `samples`: MSAA sample count (power of two).
 - `width`: Width in pixels.
+- `height`: Height in pixels.
+- `format`: Texel format.
+- `samples`: MSAA sample count (power of two).
 
 ### `pub fn FramebufferTextureDesc.to_texture_desc(d: FramebufferTextureDesc) -> TextureDesc`
 
@@ -513,10 +548,10 @@ One resolved subresource binding.
 
 **Miembros:**
 
-- `flip_y`: Flip the vertical axis on upload.
 - `kind`: Where the pixels live.
-- `layer`: Array layer or cube face.
 - `mip`: Mip level to sample.
+- `layer`: Array layer or cube face.
+- `flip_y`: Flip the vertical axis on upload.
 
 ### `pub fn TextureSourceBinding.validate(b: TextureSourceBinding) -> bool`
 
@@ -528,10 +563,10 @@ A named texture source and the subresource it refers to (P2-texture-source).
 
 **Miembros:**
 
-- `DomImage`: A host-owned image element.
-- `File`: A file path or URL resolved by the host.
-- `GpuTexture`: A host-owned GPU texture.
 - `Memory`: CPU pixel memory.
+- `File`: A file path or URL resolved by the host.
+- `DomImage`: A host-owned image element.
+- `GpuTexture`: A host-owned GPU texture.
 
 ## `pkg/blood3d/resource/usage.blood`
 
@@ -539,6 +574,10 @@ A named texture source and the subresource it refers to (P2-texture-source).
 
 Bit set of a buffer's usages. The bit values are the ones `pkg/gpu` 0.0.19
 publishes, so M7 only translates them into GPU flags.
+
+**Miembros:**
+
+- `bits`: 
 
 ### `pub const BufferUsage.COPY_DST: BufferUsage`
 
@@ -580,6 +619,10 @@ True when every bit of `bit` is set in `usage`.
 
 Bit set of a texture's usages, aligned with `pkg/gpu` 0.0.19.
 
+**Miembros:**
+
+- `bits`: 
+
 ### `pub const TextureUsage.COPY_DST: TextureUsage`
 
 Writable as the destination of a copy.
@@ -616,10 +659,10 @@ Descriptor for a volumetric 3D texture (`Data3DTexture`).
 
 **Miembros:**
 
-- `bytes_per_texel`: Bytes per texel.
-- `depth`: Depth slices in texels.
-- `height`: Height in texels.
 - `width`: Width in texels.
+- `height`: Height in texels.
+- `depth`: Depth slices in texels.
+- `bytes_per_texel`: Bytes per texel.
 
 ### `pub fn Data3DTextureDesc.byte_size(d: Data3DTextureDesc) -> u64`
 
@@ -635,10 +678,10 @@ Descriptor for a layered 2D texture array (`DataArrayTexture`).
 
 **Miembros:**
 
-- `bytes_per_texel`: Bytes per texel.
+- `width`: Width in texels.
 - `height`: Height in texels.
 - `layers`: Number of 2D layers.
-- `width`: Width in texels.
+- `bytes_per_texel`: Bytes per texel.
 
 ### `pub fn DataArrayTextureDesc.byte_size(d: DataArrayTextureDesc) -> u64`
 

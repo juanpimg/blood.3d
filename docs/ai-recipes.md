@@ -53,7 +53,7 @@ backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                        # blood 0.0.19 (#5e13f0cd, ...)
+blood --version                        # blood 0.0.23 (#304e45c1, ...)
 blood test pkg/blood3d/core -k arena   # un paquete, filtro rápido
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK
