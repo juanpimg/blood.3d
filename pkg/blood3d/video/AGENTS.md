@@ -46,6 +46,22 @@ RGBA8 crudo y stats); sin reloj real, red ni entorno de negocio.
   `blood3d.render.QualityPreset.post_settings` (sin tabla de respaldo), de modo
   que la escalera calidad→post tiene una única fuente en todo el workspace.
 
+## L12c · Caché determinista de assets estáticos por receta
+
+- `assets.blood`: `AssetTable.recipe_key(t, tag, seed)` (BLAKE3 de `tag`,
+  `seed` y los pares ordenados `(nombre, hash)`) y `RecipeAssetCache`
+  (`open`/`read`/`read_fast`/`write`/`has`) bajo
+  `<film_dir>/.blood3d/asset-cache/<recipe_key>/` (ignorado por `compute_recipe`
+  de MCP, así que no altera el `recipe_hash` ni la firma del vídeo).
+- Formato de cada entrada: `payload || BLAKE3(32) || len(8) || "B3DCACHE"(8)`.
+  `read` verifica el contenido completo; `read_fast` valida magic y longitud
+  sin recomputar BLAKE3 sobre decenas de MiB. Un fichero truncado se rechaza.
+  Sin globales mutables: el dueño es el directorio del proyecto y el callback
+  recibe `VideoFrameCtxV2.film_dir`.
+- `service RecipeCacheIo` + `layer RecipeCacheIo.Host` exponen la E/S a las
+  escenas sin que estas nombren `std.sys` (política C8 de `blood3d-mcp`).
+  Cambiar un asset, la semilla o `CACHE_TAG` de la escena invalida la caché.
+
 ## Cómo probar
 
 ```sh

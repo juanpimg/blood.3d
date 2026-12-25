@@ -720,3 +720,89 @@ test "v2: overlays honour start_s and end_s windows" {
     assert overlay_active(o, 3.5f64)
     assert !overlay_active(o, 4.0f64)
 }
+
+/// Construye una `AssetTable` sintética con dos assets y hashes explícitos.
+fn recipe_test_assets(a: str, b: str) -> AssetTable {
+    AssetTable {
+        names: ["a.bin", "b.bin"]
+        data: [std.bytes.of_str(a), std.bytes.of_str(b)]
+        hashes: [hex_blake3(std.bytes.of_str(a).view_of()),
+                 hex_blake3(std.bytes.of_str(b).view_of())]
+    }
+}
+
+test "asset_cache: write/read roundtrip, digest check and invalidation by recipe" {
+    provide { std.sys.Host } {
+        let c0 = RecipeAssetCache.open(test_dir("asset_cache_roundtrip")?,
+                                       "showcase-v5", 20261225u64,
+                                       recipe_test_assets("alpha", "beta"))
+        assert c0.read("blob.bin") is .None
+        let payload = std.bytes.of_str("datos estaticos deterministas")
+        assert c0.write("blob.bin", payload.view_of())
+        assert c0.has("blob.bin")
+        let loaded = c0.read("blob.bin") ?? Vec.new<u8>()
+        assert loaded.view_of() == payload.view_of()
+        let fast = c0.read_fast("blob.bin") ?? Vec.new<u8>()
+        assert fast.view_of() == payload.view_of()
+        let _ = try { std.sys.Fs.write(std.path.join(c0.dir, "short.bin"),
+                                       std.bytes.of_str("B3DCACHE"))? } catch { _ => () }
+        assert c0.read_fast("short.bin") is .None
+
+        // Una receta distinta no ve la entrada de la anterior.
+        let c1 = RecipeAssetCache.open(c0.dir, "showcase-v6", 20261225u64,
+                                       recipe_test_assets("alpha", "beta"))
+        assert c1.key != c0.key
+        assert c1.read("blob.bin") is .None
+
+        // Otra semilla y otro contenido invalidan la clave.
+        let c2 = RecipeAssetCache.open(c0.dir, "showcase-v5", 20261226u64,
+                                       recipe_test_assets("alpha", "beta"))
+        assert c2.key != c0.key
+        let c3 = RecipeAssetCache.open(c0.dir, "showcase-v5", 20261225u64,
+                                       recipe_test_assets("alpha2", "beta"))
+        assert c3.key != c0.key
+
+        // Corrupción detectada por BLAKE3: se rechaza sin propagar basura.
+        let _ = try { std.sys.Fs.write(std.path.join(c0.dir, "blob.bin"),
+                                       std.bytes.of_str("corrupto"))? } catch { _ => () }
+        assert c0.read("blob.bin") is .None
+    }
+}
+
+test "asset_cache: recipe key is deterministic and invalidated by asset, tag or seed" {
+    let k0 = AssetTable.recipe_key(recipe_test_assets("alpha", "beta"),
+                                   "showcase-v5", 20261225u64)
+    let k1 = AssetTable.recipe_key(recipe_test_assets("alpha", "beta"),
+                                   "showcase-v5", 20261225u64)
+    assert k0 == k1
+    assert k0.len() == 64u64
+    assert AssetTable.recipe_key(recipe_test_assets("alpha", "beta"),
+                                  "showcase-v5", 20261226u64) != k0
+    assert AssetTable.recipe_key(recipe_test_assets("alpha", "beta"),
+                                  "showcase-v6", 20261225u64) != k0
+    assert AssetTable.recipe_key(recipe_test_assets("alpha2", "beta"),
+                                  "showcase-v5", 20261225u64) != k0
+    assert AssetTable.recipe_key(recipe_test_assets("alpha", "beta2"),
+                                  "showcase-v5", 20261225u64) != k0
+}
+
+/// Callback que guarda `film_dir` del ctx en un fichero de estado del test.
+fn shoot_cache_ctx(t: f32, mut ctx: VideoFrameCtxV2) -> u8 {
+    let c = RecipeAssetCache.open(ctx.film_dir, "v2-test", ctx.v2.seed, ctx.assets)
+    ctx.fb.clear([0.25f32, 0.5f32, 0.75f32, 1.0f32], 1.0f32)
+    if c.key.len() == 64u64 { 0u8 } else { 77u8 }
+}
+
+test "asset_cache: v2 callback can open a recipe cache from film_dir" {
+    provide { std.sys.Host } {
+        let dir = test_dir("asset_cache_ctx")?
+        put_film(dir, V1_FILM)?
+        let args = VideoJobV2 {
+            base: (try parse_args(["--film", dir.clone(), "--out",
+                                   std.path.join(dir, "out.png"),
+                                   "--frame", "0"]))?
+            exr_out: .None, audio_out: .None, manifest_out: .None, ssaa: .None
+        }
+        assert execute_v2(args, shoot_cache_ctx) == ERR_OK
+    }
+}

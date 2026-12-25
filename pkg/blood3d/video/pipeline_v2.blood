@@ -437,6 +437,8 @@ pub struct VideoFrameCtxV2 {
     pub hdr: blood3d.render.post.HdrBuffer
     /// Assets declarados y hasheados por el harness.
     pub assets: AssetTable
+    /// Directorio del proyecto, para cachés deterministas declaradas por la escena.
+    pub film_dir: str
 }
 
 /// Acceso de solo lectura a un asset declarado (sin `std.sys` en la escena).
@@ -1008,6 +1010,7 @@ pub fn execute_v2_session(
         fb: fb
         hdr: hdr
         assets: assets
+        film_dir: args.base.film_dir.clone()
     }
     let rc = frame(frame_time, mut ctx)
     if rc != 0u8 { return rc }

@@ -34,9 +34,12 @@ atmósfera.
     occluders del `RenderList` en un `ShadowMap` 1024² con la `light_view_proj`
     de la key light; `render_scene_v2_with_scratch` aplica PCF con bias
     automático y suelo ambiental 0,08.
-  - **L6** G-buffer HDR + PBR v2 de múltiples luces; bloom contenido (0,14),
-    SSAO, FXAA, viñeta (0,22), grano ligero (0,008), un único ACES con
-    exposición 1,05 y sin dithering.
+  - **L6** G-buffer HDR + PBR v2 de múltiples luces; bloom 0,18, SSAO, FXAA,
+    viñeta 0,36, grano 0,010, un único AgX con exposición 1,28, balance
+    `[1,05, 1,0, 0,94]` y sin dithering. Set más oscuro y key/fill 2,30/0,16
+    para contraste y color; sombra de contacto suave mediante dos decals PBR
+    radiales (geometría `decal_geometry` con normal +Y, excluidos del shadow
+    map) que siguen al zorro en su arco.
   - **L9** `CameraTimeline` de 5 `CameraRig` (Crane/Orbit/Dolly),
     `pose_from_clip`, `joint_palette` con rotaciones de reposo y
     `deform_batch_full` → `deform_vertex_skin` (LBS) para el zorro.
@@ -67,6 +70,23 @@ se descargó y evaluó, pero sus 4 PNG 2K (≈64 MiB RGBA8 decodificados por
 fotograma) elevan el coste CPU por encima del objetivo de ~10 min para 900
 frames. Se descarta del corto y se sustituye por una brasa PBR emisiva sobre
 zócalo; el pin y la licencia quedan registrados en `generate_assets.py`.
+
+## Caché estática y estado del look (v5)
+
+`scene.blood` usa `blood3d.video.RecipeAssetCache` vía `RecipeCacheIo` con
+`CACHE_TAG = "showcase-v5-06"` para persistir, bajo
+`.blood3d/asset-cache/<recipe_key>/`, los 6 mapas RGBA8 decodificados de los
+GLB, el mármol 512², el fondo 64×128, la textura radial de contacto y el IBL
+(SH9 + mips GGX + LUT). En acierto de caché el GLB se importa con
+`decode_textures: false` y los mapas se remapean desde el blob; el setup
+estático baja de ~0,22–0,31 s/frame a ~0,019–0,034 s/frame sin cambiar un
+solo píxel (verificado `pixel_blake3` en f0/180/405/540/870 frente a la
+receta base `09ecf985...`). Cambiar `CACHE_TAG`, un asset o la semilla
+invalida la caché. El `video_sha256` base `bb2a7310...` queda invalidado por
+el nuevo look; la receta actual es
+`d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6` y sus
+anclas `pixel_blake3` de f0/180/405/540/870 están en
+`/home/jp/opencode-showcase-v5/iter7/`.
 
 ## Cómo reproducirlo
 

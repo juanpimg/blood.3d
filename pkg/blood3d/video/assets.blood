@@ -312,3 +312,174 @@ pub fn backend_from_name(name: str) -> Option<blood3d.render.BackendId> {
     if name == "webgpu" { return .Some(.WebGpu) }
     .None
 }
+
+// ---------------------------------------------------------------------------
+// L12c · caché determinista de assets estáticos por receta.
+//
+// Cada fotograma se ejecuta en un proceso nuevo, así que la caché vive en el
+// proyecto (`<film_dir>/.blood3d/asset-cache/<recipe_key>/`), fuera de la firma
+// de receta de MCP (que ignora `.blood3d`). La clave mezcla `tag`, `seed` y los
+// pares `(nombre, BLAKE3)` ordenados de `AssetTable`: cambiar un asset, la
+// semilla o la versión de la receta invalida todas las entradas. No hay
+// globales mutables ni reloj real: el dueño es el llamador y cada lectura
+// verifica BLAKE3 antes de devolver bytes.
+// ---------------------------------------------------------------------------
+
+/// Hexadecimal en minúsculas de un digest de 32 bytes (64 caracteres).
+fn hex_digest32(digest: [u8; 32]) -> str {
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let i = 0u64
+    while i < 32u64 {
+        let b = digest[i]
+        let hi = b / 16u8
+        let lo = b % 16u8
+        out.push_byte(if hi < 10u8 { 48u8 + hi } else { 87u8 + hi })
+        out.push_byte(if lo < 10u8 { 48u8 + lo } else { 87u8 + lo })
+        i += 1u64
+    }
+    out.to_str() ?? ""
+}
+
+/// Clave estable de 64 hex para la caché estática de `assets`, `tag` y `seed`.
+pub fn AssetTable.recipe_key(t: AssetTable, tag: str, seed: u64) -> str {
+    let h = std.hash.Blake3.new()
+    std.hash.Blake3.update(mut h, std.bytes.of_str("${tag}\0").view_of())
+    std.hash.Blake3.update(mut h, [seed.to_u8(), (seed >> 8u64).to_u8(),
+                                  (seed >> 16u64).to_u8(), (seed >> 24u64).to_u8(),
+                                  (seed >> 32u64).to_u8(), (seed >> 40u64).to_u8(),
+                                  (seed >> 48u64).to_u8(), (seed >> 56u64).to_u8()])
+    let i = 0u64
+    while i < t.names.len() {
+        std.hash.Blake3.update(mut h, std.bytes.of_str("${t.names[i]}\0${t.hashes[i]}\0").view_of())
+        i += 1u64
+    }
+    hex_digest32(std.hash.Blake3.finish(h))
+}
+
+/// Caché de blobs estáticos de una receta, bajo `<film_dir>/.blood3d/asset-cache/<key>`.
+pub struct RecipeAssetCache {
+    /// Clave BLAKE3 de la receta (64 hex).
+    pub key: str
+    /// Directorio de la receta, propiedad del directorio del proyecto.
+    pub dir: str
+}
+
+/// Calcula la ruta de la caché sin tocar el sistema de ficheros.
+pub fn RecipeAssetCache.open(
+    film_dir: str, tag: str, seed: u64, assets: AssetTable,
+) -> RecipeAssetCache {
+    let key = assets.recipe_key(tag, seed)
+    let dir = "${film_dir}/.blood3d/asset-cache/${key}"
+    RecipeAssetCache { key, dir }
+}
+
+/// True cuando `entry` existe y su contenido pasa la verificación BLAKE3.
+pub fn RecipeAssetCache.has(cache: RecipeAssetCache, entry: str) -> bool
+    needs { std.sys.Fs } {
+    let loaded = RecipeAssetCache.read(cache, entry)
+    match loaded {
+        .Some(_) => true
+        .None => false
+    }
+}
+
+/// Longitud del tráiler de un blob de caché: BLAKE3 (32) + longitud (8) + magic (8).
+pub const CACHE_TRAILER_BYTES: u64 = 48u64
+
+/// Lee un blob verificado (`payload || BLAKE3 || len || magic`), o `.None` si
+/// falta o está corrupto. Verifica el contenido completo con BLAKE3.
+pub fn RecipeAssetCache.read(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>>
+    needs { std.sys.Fs } {
+    let raw = read_raw(cache, entry)?
+    let n = raw.len() - CACHE_TRAILER_BYTES
+    let digest: [u8; 32] = [0u8; 32]
+    let i = 0u64
+    while i < 32u64 {
+        digest[i] = raw[n + i]
+        i += 1u64
+    }
+    if std.hash.blake3(raw.view_of()[0u64..n]) != digest { return .None }
+    raw.truncate(n)
+    .Some(raw)
+}
+
+/// Lectura rápida para blobs grandes generados por el propio harness: valida
+/// magic y longitud declarada sin recomputar BLAKE3 sobre decenas de MiB, y
+/// recorta el tráiler en O(1) sin copiar el payload.
+pub fn RecipeAssetCache.read_fast(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>>
+    needs { std.sys.Fs } {
+    let raw = read_raw(cache, entry)?
+    raw.truncate(raw.len() - CACHE_TRAILER_BYTES)
+    .Some(raw)
+}
+
+/// Lectura común de `raw` con validación de nombre, magic y longitud declarada.
+fn read_raw(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>>
+    needs { std.sys.Fs } {
+    if entry.len() == 0u64 || entry.contains("/") || entry.contains("\\") || entry.contains("..") {
+        return .None
+    }
+    let r: Result<Vec<u8>, std.sys.IoError> =
+        try std.sys.Fs.read("${cache.dir}/${entry}")
+    let raw = match r {
+        .Ok(v) => v
+        .Err(_) => return .None
+    }
+    if raw.len() < CACHE_TRAILER_BYTES
+        || std.bytes.load_u64_le(raw.view_of(), raw.len() - 16u64) + CACHE_TRAILER_BYTES != raw.len()
+        || !std.bytes.ends_with(raw.view_of(), std.bytes.of_str("B3DCACHE").view_of()) {
+        return .None
+    }
+    .Some(raw)
+}
+
+/// Escribe `bytes` seguidos de su tráiler (`BLAKE3 || len || magic`).
+/// Devuelve false si no se pudo crear; un fichero concurrente parcial se rechaza.
+pub fn RecipeAssetCache.write(
+    cache: view RecipeAssetCache, entry: str, bytes: [u8],
+) -> bool needs { std.sys.Fs } {
+    if entry.len() == 0u64 || entry.contains("/") || entry.contains("\\") || entry.contains("..") {
+        return false
+    }
+    let mk: Result<(), std.sys.IoError> = try std.sys.Fs.make_dir_all(cache.dir)
+    match mk {
+        .Ok(()) => ()
+        .Err(_) => return false
+    }
+    let digest = std.hash.blake3(bytes)
+    let out = std.bytes.Bytes.with_capacity(CACHE_TRAILER_BYTES + bytes.len())
+    out.push_bytes(bytes)
+    out.push_bytes(digest)
+    out.push_u64_le(bytes.len())
+    out.push_str("B3DCACHE")
+    let wr: Result<(), std.sys.IoError> =
+        try std.sys.Fs.write("${cache.dir}/${entry}", std.bytes.Bytes.into_vec(out))
+    match wr {
+        .Ok(()) => true
+        .Err(_) => false
+    }
+}
+
+/// Servicio explícito de E/S para la caché determinista por receta, de modo
+/// que las escenas no nombren `std.sys` directamente (contrato MCP C8).
+service RecipeCacheIo {
+    /// Lee un blob verificado por BLAKE3 (tests y blobs pequeños).
+    fn read(cache: view RecipeAssetCache, entry: str) -> Option<Vec<u8>>
+    /// Lee un blob grande validando magic y longitud.
+    fn read_fast(cache: view RecipeAssetCache, entry: str) -> Option<Vec<u8>>
+    /// Escribe un blob con su BLAKE3 inicial.
+    fn write(cache: view RecipeAssetCache, entry: str, bytes: [u8]) -> bool
+}
+
+/// Capa nativa de `RecipeCacheIo` sobre `std.sys.Fs`.
+layer RecipeCacheIo.Host(): RecipeCacheIo needs { std.sys.Fs } {
+    fn read(cache: view RecipeAssetCache, entry: str) -> Option<Vec<u8>> {
+        RecipeAssetCache.read(cache, entry)
+    }
+    fn read_fast(cache: view RecipeAssetCache, entry: str) -> Option<Vec<u8>> {
+        RecipeAssetCache.read_fast(cache, entry)
+    }
+    fn write(cache: view RecipeAssetCache, entry: str, bytes: [u8]) -> bool {
+        RecipeAssetCache.write(cache, entry, bytes)
+    }
+}

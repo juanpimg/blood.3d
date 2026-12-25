@@ -10,7 +10,11 @@ namespace showcase
 /// color pipeline (sin doble gradado). Cada píxel es función pura de
 /// `(t, ctx.v2.seed)`.
 pub fn main() -> u8 {
-    provide { std.sys.Host } { blood3d.video.run_v2(shoot) }
+    provide { std.sys.Host } {
+        provide { blood3d.video.RecipeCacheIo.Host } {
+            blood3d.video.run_v2(shoot)
+        }
+    }
 }
 
 // --- Utilidades deterministas ---------------------------------------------
@@ -116,14 +120,14 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
     let _ = blood3d.animation.CameraTimeline.push(mut tl, blood3d.animation.CameraShot {
         rig: blood3d.animation.CameraRig {
             kind: .Orbit {
-                target: math.Vec3.new(0.0f32, 1.20f32, 0.20f32)
+                target: math.Vec3.new(0.32f32, 1.15f32, 0.20f32)
                 radius: 6.40f32
                 yaw0: -0.55f32
                 yaw1: 0.48f32
                 pitch0: 0.14f32
                 pitch1: 0.08f32
             }
-            fov_y: 1.02f32
+            fov_y: 1.10f32
             focus_start: 5.6f32
             focus_end: 5.4f32
             aperture: 2.8f32
@@ -143,10 +147,10 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
             kind: .Crane {
                 start: math.Vec3.new(-1.60f32, 2.10f32, 6.20f32)
                 end: math.Vec3.new(0.55f32, 2.75f32, 8.20f32)
-                target: math.Vec3.new(0.22f32, 1.15f32, 0.10f32)
+                target: math.Vec3.new(0.30f32, 1.10f32, 0.10f32)
                 arc_height: 0.25f32
             }
-            fov_y: 1.02f32
+            fov_y: 1.10f32
             focus_start: 5.8f32
             focus_end: 7.4f32
             aperture: 3.2f32
@@ -183,25 +187,65 @@ fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8],
     id
 }
 
-/// Material PBR de set con albedo y oclusión procedurales, rugosidad fija y sin
-/// normal map: evita bandas especulares y manchas grandotes en geometría grande.
+/// Versión de la receta de assets estáticos: subirla invalida toda la caché
+/// cuando cambian el set, el IBL o los parámetros de importación.
+const CACHE_TAG: str = "showcase-v5-06"
+
+/// Carga un blob de texturas PBR de set desde la caché, o lo genera y guarda.
+/// Formato: u64 w, u64 h, u64 len_base, base RGBA8, u64 len_occ, occ RGBA8.
 fn set_material(
     mut world: World, kind: blood3d.loaders.textures.ProceduralKind,
     seed: u64, size: u32, tint: blood3d.material.Color,
     metallic: f32, roughness: f32,
-) -> blood3d.material.MaterialId {
-    let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
-    blood3d.loaders.textures.generate_pbr_set(kind, size, seed, mut pbr)
-    let base_id = texture_from_rgba(mut world.textures, pbr.base_color.view_of(),
-        size, size, true)
-    let occ = Vec.with_capacity<u8>(pbr.orm.len())
-    let i = 0u64
-    while i < pbr.orm.len() {
-        if i % 4u64 == 0u64 || i % 4u64 == 3u64 { occ.push(pbr.orm[i]) }
-        else { occ.push(255u8) }
-        i += 1u64
+    cache: view blood3d.video.RecipeAssetCache, entry: str,
+) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
+    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, entry) ?? Vec.new<u8>()
+    let base_bytes: [u8] = []
+    let occ_bytes: [u8] = []
+    let w = size.to_u64()
+    let h = size.to_u64()
+    let owned_base: Vec<u8> = Vec.new<u8>()
+    let owned_occ: Vec<u8> = Vec.new<u8>()
+    let hit = if blob.len() >= 24u64 {
+        let bw = std.bytes.load_u64_le(blob.view_of(), 0u64)
+        let bh = std.bytes.load_u64_le(blob.view_of(), 8u64)
+        let bl = std.bytes.load_u64_le(blob.view_of(), 16u64)
+        if bw == w && bh == h && 24u64 + bl + 8u64 <= blob.len() {
+            let ol = std.bytes.load_u64_le(blob.view_of(), 24u64 + bl)
+            if 32u64 + bl + ol == blob.len() {
+                base_bytes = blob.view_of()[24u64..24u64 + bl]
+                occ_bytes = blob.view_of()[32u64 + bl..32u64 + bl + ol]
+                true
+            } else { false }
+        } else { false }
+    } else { false }
+    if !hit {
+        let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
+        blood3d.loaders.textures.generate_pbr_set(kind, size, seed, mut pbr)
+        owned_base = pbr.base_color.view_of().to_vec()
+        let occ = Vec.with_capacity<u8>(pbr.orm.len())
+        let i = 0u64
+        while i < pbr.orm.len() {
+            if i % 4u64 == 0u64 || i % 4u64 == 3u64 { occ.push(pbr.orm[i]) }
+            else { occ.push(255u8) }
+            i += 1u64
+        }
+        owned_occ = move occ
+        let out = std.bytes.Bytes.with_capacity(32u64 + owned_base.len() + owned_occ.len())
+        out.push_u64_le(w)
+        out.push_u64_le(h)
+        out.push_u64_le(owned_base.len())
+        out.push_bytes(owned_base.view_of())
+        out.push_u64_le(owned_occ.len())
+        out.push_bytes(owned_occ.view_of())
+        let _ = blood3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
+        base_bytes = owned_base.view_of()
+        occ_bytes = owned_occ.view_of()
     }
-    let occ_id = texture_from_rgba(mut world.textures, occ.view_of(), size, size, false)
+    let base_id = texture_from_rgba(mut world.textures, base_bytes,
+        w.to_u32(), h.to_u32(), true)
+    let occ_id = texture_from_rgba(mut world.textures, occ_bytes,
+        w.to_u32(), h.to_u32(), false)
     let maps = blood3d.material.Maps.new()
     let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.BaseColor, base_id)
     let maps = blood3d.material.Maps.with(maps, blood3d.material.MapSlot.Occlusion, occ_id)
@@ -215,29 +259,101 @@ fn set_material(
     })
 }
 
+/// Textura radial RGBA8 de sombra de contacto (RGB negro, alfa gaussiana).
+fn contact_shadow_material(
+    mut world: World, cache: view blood3d.video.RecipeAssetCache,
+) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
+    let size = 128u64
+    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, "contact_128.bin") ?? Vec.new<u8>()
+    let px: [u8] = []
+    let owned: Vec<u8> = Vec.new<u8>()
+    if blob.len() == size * size * 4u64 {
+        px = blob.view_of()
+    } else {
+        let y = 0u64
+        while y < size {
+            let v = (y.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let x = 0u64
+            while x < size {
+                let u = (x.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+                let r2 = u * u + v * v
+                let falloff = std.f32.exp(-r2 * 3.4f32) * clamp01((1.0f32 - r2) * 3.2f32)
+                let shade = clamp01(1.0f32 - 0.96f32 * falloff)
+                let byte = (shade * 255.0f32).to_u64().to_u8()
+                owned.push(byte)
+                owned.push(byte)
+                owned.push(byte)
+                owned.push(255u8)
+                x += 1u64
+            }
+            y += 1u64
+        }
+        let _ = blood3d.video.RecipeCacheIo.write(cache, "contact_128.bin", owned.view_of())
+        px = owned.view_of()
+    }
+    let tid = texture_from_rgba(mut world.textures, px,
+        128u32, 128u32, false)
+    let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
+        blood3d.material.MapSlot.BaseColor, tid)
+    // Mismo PBR que el suelo, con albedo radial: el borde coincide con el
+    // mármol y el centro oscurece la luz indirecta bajo el objeto (contacto).
+    let base = blood3d.material.Material {
+        kind: blood3d.material.MaterialKind.Pbr
+        cull: blood3d.material.Cull.None
+        color: col(0.021f32, 0.024f32, 0.032f32)
+        roughness: 0.82f32
+        metalness: 0.02f32
+        maps
+        ..blood3d.material.Material {}
+    }
+    blood3d.material.MaterialStore.insert(mut world.materials, base)
+}
+
 /// Fondo de estudio: gradiente vertical Azul noche -> carbón, sin bandas
 /// especulares ni ventanas, con un suave halo central.
-fn backdrop_material(mut world: World) -> blood3d.material.MaterialId {
+fn backdrop_material(
+    mut world: World, cache: view blood3d.video.RecipeAssetCache, entry: str,
+) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
     let w = 64u32
     let h = 128u32
+    let cached = blood3d.video.RecipeCacheIo.read_fast(cache, entry)
     let px = Vec.with_capacity<u8>(w.to_u64() * h.to_u64() * 4u64)
-    let y = 0u32
-    while y < h {
-        let v = (y.to_f32() + 0.5f32) / h.to_f32()
-        let x = 0u32
-        while x < w {
-            let u = (x.to_f32() + 0.5f32) / w.to_f32() * 2.0f32 - 1.0f32
-            let halo = std.f32.exp(-(u * u * 2.8f32 + (v - 0.42f32) * (v - 0.42f32) * 5.0f32))
-            let base_r = 0.035f32 + 0.035f32 * (1.0f32 - v) + 0.045f32 * halo
-            let base_g = 0.045f32 + 0.042f32 * (1.0f32 - v) + 0.050f32 * halo
-            let base_b = 0.065f32 + 0.055f32 * (1.0f32 - v) + 0.065f32 * halo
-            px.push((clamp01(base_r) * 255.0f32).to_u64().to_u8())
-            px.push((clamp01(base_g) * 255.0f32).to_u64().to_u8())
-            px.push((clamp01(base_b) * 255.0f32).to_u64().to_u8())
-            px.push(255u8)
-            x += 1u32
+    let hit = match cached {
+        .Some(blob) => {
+            if blob.len() >= 24u64 && std.bytes.load_u64_le(blob.view_of(), 0u64) == w.to_u64()
+                && std.bytes.load_u64_le(blob.view_of(), 8u64) == h.to_u64()
+                && std.bytes.load_u64_le(blob.view_of(), 16u64) + 24u64 == blob.len() {
+                px = blob.slice(24u64, blob.len())
+                true
+            } else { false }
         }
-        y += 1u32
+        .None => false
+    }
+    if !hit {
+        let y = 0u32
+        while y < h {
+            let v = (y.to_f32() + 0.5f32) / h.to_f32()
+            let x = 0u32
+            while x < w {
+                let u = (x.to_f32() + 0.5f32) / w.to_f32() * 2.0f32 - 1.0f32
+                let halo = std.f32.exp(-(u * u * 2.8f32 + (v - 0.42f32) * (v - 0.42f32) * 5.0f32))
+                let base_r = 0.035f32 + 0.035f32 * (1.0f32 - v) + 0.045f32 * halo
+                let base_g = 0.045f32 + 0.042f32 * (1.0f32 - v) + 0.050f32 * halo
+                let base_b = 0.065f32 + 0.055f32 * (1.0f32 - v) + 0.065f32 * halo
+                px.push((clamp01(base_r) * 255.0f32).to_u64().to_u8())
+                px.push((clamp01(base_g) * 255.0f32).to_u64().to_u8())
+                px.push((clamp01(base_b) * 255.0f32).to_u64().to_u8())
+                px.push(255u8)
+                x += 1u32
+            }
+            y += 1u32
+        }
+        let out = std.bytes.Bytes.with_capacity(24u64 + px.len())
+        out.push_u64_le(w.to_u64())
+        out.push_u64_le(h.to_u64())
+        out.push_u64_le(px.len())
+        out.push_bytes(px.view_of())
+        let _ = blood3d.video.RecipeCacheIo.write(cache, entry, out.view_of())
     }
     let tid = texture_from_rgba(mut world.textures, px.view_of(), w, h, true)
     let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
@@ -248,7 +364,7 @@ fn backdrop_material(mut world: World) -> blood3d.material.MaterialId {
         color: col(1.0f32, 1.0f32, 1.0f32)
         roughness: 0.95f32
         metalness: 0.0f32
-        emissive: col(0.018f32, 0.022f32, 0.034f32)
+        emissive: col(0.004f32, 0.006f32, 0.012f32)
         maps
         ..blood3d.material.Material {}
     })
@@ -386,6 +502,9 @@ struct World {
     textures: blood3d.resource.ResourceStore
     draws: blood3d.render.cpu.SceneDraws
     hero_root: blood3d.scene.NodeId
+    contact_mat: blood3d.material.MaterialId
+    fox_contact: blood3d.scene.NodeId
+    plinth_contact: blood3d.scene.NodeId
     skinned: Skinned
     skinned_geo: blood3d.geometry.GeometryId
 }
@@ -413,34 +532,234 @@ fn add_node(
     id
 }
 
+const TEX_SLOTS: [blood3d.material.MapSlot; 6] = [
+    blood3d.material.MapSlot.BaseColor
+    blood3d.material.MapSlot.Normal
+    blood3d.material.MapSlot.RoughnessMetalness
+    blood3d.material.MapSlot.Emissive
+    blood3d.material.MapSlot.Occlusion
+    blood3d.material.MapSlot.Alpha
+]
+
+fn slot_to_u8(slot: blood3d.material.MapSlot) -> u8 {
+    if slot == blood3d.material.MapSlot.BaseColor { return 0u8 }
+    if slot == blood3d.material.MapSlot.Normal { return 1u8 }
+    if slot == blood3d.material.MapSlot.RoughnessMetalness { return 2u8 }
+    if slot == blood3d.material.MapSlot.Emissive { return 3u8 }
+    if slot == blood3d.material.MapSlot.Occlusion { return 4u8 }
+    5u8
+}
+
+fn u8_to_slot(v: u8) -> blood3d.material.MapSlot {
+    if v == 0u8 { return blood3d.material.MapSlot.BaseColor }
+    if v == 1u8 { return blood3d.material.MapSlot.Normal }
+    if v == 2u8 { return blood3d.material.MapSlot.RoughnessMetalness }
+    if v == 3u8 { return blood3d.material.MapSlot.Emissive }
+    if v == 4u8 { return blood3d.material.MapSlot.Occlusion }
+    blood3d.material.MapSlot.Alpha
+}
+
+/// Tabla determinista de texturas decodificadas de un glTF importado.
+struct TexCache {
+    valid: bool
+    /// `mat_count * 6` índices de imagen por `(material, slot)`, `u32.MAX` si ausente.
+    mat_images: Vec<u32>
+    /// Una entrada por `ImportedTexture`, en el mismo orden.
+    images: Vec<u32>
+    slots: Vec<u8>
+    srgb: Vec<u8>
+    widths: Vec<u32>
+    heights: Vec<u32>
+    offsets: Vec<u64>
+    lens: Vec<u64>
+    pixel_base: u64
+}
+
+fn TexCache.empty() -> TexCache {
+    TexCache {
+        valid: false
+        mat_images: Vec.new<u32>()
+        images: Vec.new<u32>()
+        slots: Vec.new<u8>()
+        srgb: Vec.new<u8>()
+        widths: Vec.new<u32>()
+        heights: Vec.new<u32>()
+        offsets: Vec.new<u64>()
+        lens: Vec.new<u64>()
+        pixel_base: 0u64
+    }
+}
+
+/// Serializa las texturas RGBA8 ya decodificadas y la asignación `(material, slot)`
+/// → imagen de `imp` para poder reimportar el GLB sin decodificar JPEG/PNG.
+fn serialize_tex_cache(imp: view blood3d.loaders.gltf.ImportedScene) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(4096u64)
+    out.push_u64_le(imp.material_ids.len())
+    let mi = 0u64
+    while mi < imp.material_ids.len() {
+        let mat = imp.materials.get(imp.material_ids[mi])
+        let si = 0u64
+        while si < 6u64 {
+            let found = match mat {
+                .Some(m) => {
+                    let tid = m.maps.get(TEX_SLOTS[si])
+                    let k = u32.MAX
+                    if !tid.is_none() {
+                        let ti = 0u64
+                        while ti < imp.imported_textures.len() {
+                            if imp.imported_textures[ti].id.h.index == tid.h.index {
+                                k = imp.imported_textures[ti].image
+                                break
+                            }
+                            ti += 1u64
+                        }
+                    }
+                    k
+                }
+                .None => u32.MAX
+            }
+            out.push_u32_le(found)
+            si += 1u64
+        }
+        mi += 1u64
+    }
+    out.push_u64_le(imp.imported_textures.len())
+    let ti = 0u64
+    while ti < imp.imported_textures.len() {
+        let it = imp.imported_textures[ti]
+        let w = 0u32
+        let h = 0u32
+        let n = 0u64
+        if imp.textures.texture(it.id) is .Some(src) {
+            let desc = src.desc()
+            w = desc.width
+            h = desc.height
+            n = src.bytes().len()
+        }
+        out.push_u32_le(it.image)
+        out.push_byte(slot_to_u8(it.slot))
+        out.push_byte(if it.srgb { 1u8 } else { 0u8 })
+        out.push_u32_le(w)
+        out.push_u32_le(h)
+        out.push_u64_le(n)
+        ti += 1u64
+    }
+    let ti = 0u64
+    while ti < imp.imported_textures.len() {
+        if imp.textures.texture(imp.imported_textures[ti].id) is .Some(src) {
+            out.push_bytes(src.bytes())
+        }
+        ti += 1u64
+    }
+    std.bytes.Bytes.into_vec(out)
+}
+
+/// Parsea un blob de `serialize_tex_cache` verificando todos los rangos.
+fn parse_tex_cache(blob: [u8]) -> TexCache {
+    let c = TexCache.empty()
+    if blob.len() < 16u64 { return c }
+    let at = 0u64
+    let mat_count = std.bytes.load_u64_le(blob, at)
+    at += 8u64
+    if mat_count > 4096u64 || at + mat_count * 24u64 > blob.len() { return c }
+    let k = 0u64
+    while k < mat_count * 6u64 {
+        c.mat_images.push(std.bytes.load_u32_le(blob, at))
+        at += 4u64
+        k += 1u64
+    }
+    let tex_count = std.bytes.load_u64_le(blob, at)
+    at += 8u64
+    if tex_count > 128u64 || at + tex_count * 22u64 > blob.len() { return c }
+    let headers = at
+    let pixel_base = headers + tex_count * 22u64
+    let total = 0u64
+    let ti = 0u64
+    while ti < tex_count {
+        let h = headers + ti * 22u64
+        let n = std.bytes.load_u64_le(blob, h + 14u64)
+        c.images.push(std.bytes.load_u32_le(blob, h))
+        c.slots.push(blob[h + 4u64])
+        c.srgb.push(blob[h + 5u64])
+        c.widths.push(std.bytes.load_u32_le(blob, h + 6u64))
+        c.heights.push(std.bytes.load_u32_le(blob, h + 10u64))
+        c.offsets.push(total)
+        c.lens.push(n)
+        total += n
+        ti += 1u64
+    }
+    if pixel_base + total > blob.len() { return c }
+    c.pixel_base = pixel_base
+    c.valid = true
+    c
+}
+
+/// Resuelve `(image, slot)` de la tabla cacheada al `TextureId` del mundo.
+fn remap_cached(img: u32, slot: u64, tc: TexCache, new_ids: [blood3d.resource.TextureId])
+    -> blood3d.resource.TextureId {
+    if img == u32.MAX { return blood3d.resource.TEXTURE_ID_NONE }
+    let k = 0u64
+    while k < tc.images.len() {
+        if tc.images[k] == img && tc.slots[k] == slot.to_u8() { return new_ids[k] }
+        k += 1u64
+    }
+    blood3d.resource.TEXTURE_ID_NONE
+}
+
 /// Copia texturas (ya decodificadas a RGBA8 por `import_gltf`), materiales y
 /// geometrías al mundo principal y enlaza las primitivas bajo `parent`.
-/// Para el personaje skinado captura además la plantilla de vértices, matrices
-/// inverse-bind, rotaciones de reposo y el clip seleccionado.
+/// `cached` es el blob de `serialize_tex_cache` en caché, o `[]` si se importó
+/// con `decode_textures: true`. Para el personaje skinado captura además la
+/// plantilla de vértices, matrices inverse-bind, rotaciones de reposo y el clip.
 fn attach_gltf(
     mut world: World, parent: blood3d.scene.NodeId,
     imported: blood3d.loaders.gltf.ImportedScene, name: str,
-    base: blood3d.scene.Trs,
+    base: blood3d.scene.Trs, cached: [u8],
 ) -> blood3d.scene.NodeId {
     let root = blood3d.scene.Scene.add_group(mut world.scene, parent, name,
         blood3d.scene.NodeDesc { local: base })
         ?? return blood3d.scene.NODE_NONE
-    // 1. Texturas decodificadas a RGBA8 por el importador (PNG/JPEG/KTX2).
+    // 1. Texturas decodificadas a RGBA8: desde la caché de la receta o del
+    //    importador (PNG/JPEG/KTX2) en el primer fotograma.
+    let tc = parse_tex_cache(cached)
+    let from_cache = cached.len() > 0u64 && tc.valid
     let old_tex_idx = Vec.new<u32>()
     let new_tex_ids = Vec.new<blood3d.resource.TextureId>()
     let ti = 0u64
-    while ti < imported.imported_textures.len() {
-        let it = imported.imported_textures[ti]
-        if imported.textures.texture(it.id) is .Some(src) {
-            let desc = src.desc()
-            let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
-                ?? return root
-            let _ = blood3d.resource.ResourceStore.write_texture(
-                mut world.textures, dst, 0u64, src.bytes())
-            old_tex_idx.push(it.id.h.index)
-            new_tex_ids.push(dst)
+    while ti < tc.images.len() {
+        let desc = blood3d.resource.TextureDesc {
+            width: tc.widths[ti]
+            height: tc.heights[ti]
+            format: if tc.srgb[ti] == 1u8 { blood3d.resource.TextureFormat.Rgba8UnormSrgb }
+                else { blood3d.resource.TextureFormat.Rgba8Unorm }
+            usage: blood3d.resource.TextureUsage.SAMPLED
+            mip_levels: 1u32
+            samples: 1u32
         }
+        let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
+            ?? return root
+        let start = tc.pixel_base + tc.offsets[ti]
+        let _ = blood3d.resource.ResourceStore.write_texture(
+            mut world.textures, dst, 0u64, cached[start..start + tc.lens[ti]])
+        old_tex_idx.push(tc.images[ti])
+        new_tex_ids.push(dst)
         ti += 1u64
+    }
+    if !from_cache {
+        let iti = 0u64
+        while iti < imported.imported_textures.len() {
+            let it = imported.imported_textures[iti]
+            if imported.textures.texture(it.id) is .Some(src) {
+                let desc = src.desc()
+                let dst = blood3d.resource.ResourceStore.create_texture(mut world.textures, desc)
+                    ?? return root
+                let _ = blood3d.resource.ResourceStore.write_texture(
+                    mut world.textures, dst, 0u64, src.bytes())
+                old_tex_idx.push(it.id.h.index)
+                new_tex_ids.push(dst)
+            }
+            iti += 1u64
+        }
     }
     // 2. Materiales PBR con todos los mapas slots remapeados.
     let old_mat_idx = Vec.new<u32>()
@@ -449,20 +768,17 @@ fn attach_gltf(
     while mi < imported.material_ids.len() {
         let mid = imported.material_ids[mi]
         if imported.materials.get(mid) is .Some(src) {
-            let slots = [
-                blood3d.material.MapSlot.BaseColor
-                blood3d.material.MapSlot.Normal
-                blood3d.material.MapSlot.RoughnessMetalness
-                blood3d.material.MapSlot.Emissive
-                blood3d.material.MapSlot.Occlusion
-                blood3d.material.MapSlot.Alpha
-            ]
+            let slots = TEX_SLOTS
             let maps = blood3d.material.Maps.new()
             let si = 0u64
             while si < 6u64 {
-                let tid = src.maps.get(slots[si])
-                maps = blood3d.material.Maps.with(maps, slots[si],
-                    remap_texture(tid, old_tex_idx.view_of(), new_tex_ids.view_of()))
+                let tid = if from_cache {
+                    remap_cached(tc.mat_images[mi * 6u64 + si], si, tc, new_tex_ids.view_of())
+                } else {
+                    remap_texture(src.maps.get(slots[si]),
+                        old_tex_idx.view_of(), new_tex_ids.view_of())
+                }
+                maps = blood3d.material.Maps.with(maps, slots[si], tid)
                 si += 1u64
             }
             let mat_base = src.to_owned()
@@ -470,7 +786,10 @@ fn attach_gltf(
             // el rasterizador suma `mat.emissive + tex.emissive`. Con un mapa
             // emisivo presente, el factor ya está en la textura: poner el factor
             // a cero evita un blanco uniforme en DamagedHelmet (factor 1,1,1).
-            let em_factor = if !src.maps.get(blood3d.material.MapSlot.Emissive).is_none() {
+            let has_emissive = if from_cache {
+                tc.mat_images[mi * 6u64 + 3u64] != u32.MAX
+            } else { !src.maps.get(blood3d.material.MapSlot.Emissive).is_none() }
+            let em_factor = if has_emissive {
                 col(0.0f32, 0.0f32, 0.0f32)
             } else { mat_base.emissive }
             let mat = blood3d.material.Material {
@@ -697,7 +1016,43 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
 
 // --- Set de estudio --------------------------------------------------------
 
-fn World.build_base(seed: u64) -> World {
+/// Quad horizontal en XZ con normal +Y y UV 0..1: base geométrica de los
+/// decals de contacto (sin rotaciones que inviertan la normal).
+fn decal_geometry() -> blood3d.geometry.Geometry
+    fails { blood3d.geometry.GeometryError } {
+    let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+    let corners: [[f32; 5]; 4] = [
+        [-0.5f32, 0.0f32, -0.5f32, 0.0f32, 0.0f32]
+        [ 0.5f32, 0.0f32, -0.5f32, 1.0f32, 0.0f32]
+        [ 0.5f32, 0.0f32,  0.5f32, 1.0f32, 1.0f32]
+        [-0.5f32, 0.0f32,  0.5f32, 0.0f32, 1.0f32]
+    ]
+    let i = 0u64
+    while i < 4u64 {
+        let v: [u8; 32] = [0u8; 32]
+        blood3d.geometry.write_f32(mut v, 0u64, corners[i][0u64])
+        blood3d.geometry.write_f32(mut v, 4u64, corners[i][1u64])
+        blood3d.geometry.write_f32(mut v, 8u64, corners[i][2u64])
+        blood3d.geometry.write_f32(mut v, 12u64, 0.0f32)
+        blood3d.geometry.write_f32(mut v, 16u64, 1.0f32)
+        blood3d.geometry.write_f32(mut v, 20u64, 0.0f32)
+        blood3d.geometry.write_f32(mut v, 24u64, corners[i][3u64])
+        blood3d.geometry.write_f32(mut v, 28u64, corners[i][4u64])
+        blood3d.geometry.Geometry.push_vertex(mut g, v)?
+        i += 1u64
+    }
+    blood3d.geometry.Geometry.push_index(mut g, 0u32)?
+    blood3d.geometry.Geometry.push_index(mut g, 2u32)?
+    blood3d.geometry.Geometry.push_index(mut g, 1u32)?
+    blood3d.geometry.Geometry.push_index(mut g, 0u32)?
+    blood3d.geometry.Geometry.push_index(mut g, 3u32)?
+    blood3d.geometry.Geometry.push_index(mut g, 2u32)?
+    blood3d.geometry.Geometry.set_topology(mut g, .Triangles)
+    g
+}
+
+fn World.build_base(seed: u64, cache: view blood3d.video.RecipeAssetCache) -> World
+    needs { blood3d.video.RecipeCacheIo } {
     let scene = blood3d.scene.Scene.new(1u32)
     let root = blood3d.scene.Scene.root(scene)
     let w = World {
@@ -708,27 +1063,30 @@ fn World.build_base(seed: u64) -> World {
             blood3d.resource.MemoryBudget.new(268_435_456u64))
         draws: blood3d.render.cpu.SceneDraws.new()
         hero_root: blood3d.scene.NODE_NONE
+        contact_mat: blood3d.material.MATERIAL_ID_NONE
+        fox_contact: blood3d.scene.NODE_NONE
+        plinth_contact: blood3d.scene.NODE_NONE
         skinned: Skinned.empty()
         skinned_geo: blood3d.geometry.GEOMETRY_ID_NONE
     }
     let floor_mat = set_material(mut w,
         blood3d.loaders.textures.ProceduralKind.Marble, seed + 1u64, 512u32,
-        col(0.038f32, 0.043f32, 0.053f32), 0.02f32, 0.88f32)
+        col(0.021f32, 0.024f32, 0.032f32), 0.02f32, 0.82f32, cache, "marble_512.bin")
     // Pedestal de piedra pulida limpia, sin bandas ni normal map periódica.
     let plinth_mat = blood3d.material.MaterialStore.insert(mut w.materials,
         blood3d.material.Material {
             kind: blood3d.material.MaterialKind.Pbr
             cull: blood3d.material.Cull.None
-            color: col(0.085f32, 0.095f32, 0.115f32)
-            roughness: 0.62f32
-            metalness: 0.42f32
+            color: col(0.050f32, 0.058f32, 0.074f32)
+            roughness: 0.54f32
+            metalness: 0.55f32
             ..blood3d.material.Material {}
         })
     let trim_mat = blood3d.material.MaterialStore.insert(mut w.materials,
         blood3d.material.Material {
             kind: blood3d.material.MaterialKind.Pbr
             cull: blood3d.material.Cull.None
-            color: col(0.52f32, 0.38f32, 0.20f32)
+            color: col(0.68f32, 0.46f32, 0.20f32)
             roughness: 0.38f32
             metalness: 0.85f32
             ..blood3d.material.Material {}
@@ -742,7 +1100,8 @@ fn World.build_base(seed: u64) -> World {
             emissive: col(1.8f32, 0.62f32, 0.14f32)
             ..blood3d.material.Material {}
         })
-    let backdrop_mat = backdrop_material(mut w)
+    let backdrop_mat = backdrop_material(mut w, cache, "backdrop_64x128.bin")
+    w.contact_mat = contact_shadow_material(mut w, cache)
     let g_box = blood3d.geometry.GeometryStore.insert(mut w.geometries,
         blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
     let g_plane = blood3d.geometry.GeometryStore.insert(mut w.geometries,
@@ -751,6 +1110,10 @@ fn World.build_base(seed: u64) -> World {
         blood3d.geometry.cylinder(1.0f32, 1.0f32, 1.0f32, 48u32, 1u32, true))
     let g_sphere = blood3d.geometry.GeometryStore.insert(mut w.geometries,
         blood3d.geometry.sphere(1.0f32, 24u32, 14u32))
+    let dg: Result<blood3d.geometry.Geometry, blood3d.geometry.GeometryError> =
+        try { .Ok(decal_geometry()?) } catch { e => .Err(e) }
+    let g_decal = blood3d.geometry.GeometryStore.insert(mut w.geometries,
+        match move dg { .Ok(v) => move v, .Err(_) => blood3d.geometry.plane(1.0f32, 1.0f32, 1u32, 1u32) })
 
     // Suelo oscuro de estudio con parte superior exactamente en y = 0.
     let _ = add_node(mut w, root, "floor", g_box, floor_mat,
@@ -768,6 +1131,14 @@ fn World.build_base(seed: u64) -> World {
         trs(0.0f32, 0.44f32, 0.0f32, 0.58f32, 0.60f32, 0.58f32, math.Quat.IDENTITY))
     let _ = add_node(mut w, root, "plinth_top", g_cyl, plinth_mat,
         trs(0.0f32, 0.79f32, 0.0f32, 0.72f32, 0.10f32, 0.72f32, math.Quat.IDENTITY))
+    // Sombras de contacto suaves: anclan pedestal y zorro al suelo incluso
+    // cuando el mapa de sombras PCF no resuelve el primer centímetro.
+    w.fox_contact = add_node(mut w, root, "fox_contact", g_decal, w.contact_mat,
+        trs(0.0f32, 0.0025f32, 0.0f32, 1.10f32, 1.0f32, 0.65f32,
+            math.Quat.IDENTITY))
+    w.plinth_contact = add_node(mut w, root, "plinth_contact", g_decal, w.contact_mat,
+        trs(0.0f32, 0.002f32, 0.0f32, 2.20f32, 1.0f32, 2.20f32,
+            math.Quat.IDENTITY))
     // Pequeña luz práctica de atmósfera sobre un zócalo lateral, sin halos
     // borrosos ni partículas gigantes.
     let _ = add_node(mut w, root, "ember_plinth", g_cyl, plinth_mat,
@@ -777,8 +1148,100 @@ fn World.build_base(seed: u64) -> World {
     w
 }
 
-/// IBL real desde el HDRI de estudio: RGBE -> cubemap -> SH9 + prefiltrado GGX.
-fn showcase_env(hdr_bytes: [u8]) -> blood3d.render.cpu.EnvironmentMapView {
+/// Serializa SH9, la cadena de mipmaps GGX y la LUT BRDF en f32 little-endian.
+fn serialize_ibl(sh: [f32; 27], mips: [blood3d.render.cpu.CubeTexture],
+                 lut: blood3d.render.cpu.BrdfLut) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(16384u64)
+    out.push_u64_le(27u64)
+    let i = 0u64
+    while i < 27u64 { out.push_u32_le(sh[i].to_bits()); i += 1u64 }
+    out.push_u64_le(mips.len())
+    let mi = 0u64
+    while mi < mips.len() {
+        out.push_u32_le(mips[mi].size)
+        out.push_u64_le(mips[mi].data.len())
+        let k = 0u64
+        while k < mips[mi].data.len() {
+            out.push_u32_le(mips[mi].data[k].to_bits())
+            k += 1u64
+        }
+        mi += 1u64
+    }
+    out.push_u32_le(lut.size)
+    out.push_u64_le(lut.data.len())
+    let k = 0u64
+    while k < lut.data.len() {
+        out.push_u32_le(lut.data[k].to_bits())
+        k += 1u64
+    }
+    std.bytes.Bytes.into_vec(out)
+}
+
+/// Reconstruye el IBL desde el blob de `serialize_blob`, o `.None` si está truncado.
+fn deserialize_ibl(blob: [u8]) -> Option<blood3d.render.cpu.EnvironmentMapView> {
+    if blob.len() < 8u64 { return .None }
+    let sh_count = std.bytes.load_u64_le(blob, 0u64)
+    let at = 8u64
+    if sh_count != 27u64 || at + 27u64 * 4u64 > blob.len() { return .None }
+    let sh: [f32; 27] = [0.0f32; 27]
+    let i = 0u64
+    while i < 27u64 {
+        sh[i] = std.f32.from_bits(std.bytes.load_u32_le(blob, at + i * 4u64))
+        i += 1u64
+    }
+    let at = at + 108u64
+    if at + 8u64 > blob.len() { return .None }
+    let mip_count = std.bytes.load_u64_le(blob, at)
+    at += 8u64
+    if mip_count > 16u64 { return .None }
+    let mips = Vec.with_capacity<blood3d.render.cpu.CubeTexture>(mip_count)
+    let mi = 0u64
+    while mi < mip_count {
+        if at + 12u64 > blob.len() { return .None }
+        let size = std.bytes.load_u32_le(blob, at)
+        let n = std.bytes.load_u64_le(blob, at + 4u64)
+        at += 12u64
+        if n > 1_048_576u64 || at + n * 4u64 > blob.len() { return .None }
+        let data = Vec.with_capacity<f32>(n)
+        let k = 0u64
+        while k < n {
+            data.push(std.f32.from_bits(std.bytes.load_u32_le(blob, at + k * 4u64)))
+            k += 1u64
+        }
+        at += n * 4u64
+        mips.push(blood3d.render.cpu.CubeTexture { size, data: move data })
+        mi += 1u64
+    }
+    if at + 12u64 > blob.len() { return .None }
+    let lut_size = std.bytes.load_u32_le(blob, at)
+    let lut_n = std.bytes.load_u64_le(blob, at + 4u64)
+    at += 12u64
+    if lut_n > 1_048_576u64 || at + lut_n * 4u64 != blob.len() { return .None }
+    let lut_data = Vec.with_capacity<f32>(lut_n)
+    let k = 0u64
+    while k < lut_n {
+        lut_data.push(std.f32.from_bits(std.bytes.load_u32_le(blob, at + k * 4u64)))
+        k += 1u64
+    }
+    .Some(blood3d.render.cpu.EnvironmentMapView.from_ibl(sh,
+        blood3d.render.cpu.CubeMipChain { mips: move mips },
+        blood3d.render.cpu.BrdfLut { size: lut_size, data: move lut_data }))
+}
+
+/// IBL real desde el HDRI de estudio: RGBE -> cubemap -> SH9 + prefiltrado GGX,
+/// cacheado por receta para no repetir el coste en cada fotograma.
+fn showcase_env(hdr_bytes: [u8], cache: view blood3d.video.RecipeAssetCache)
+    -> blood3d.render.cpu.EnvironmentMapView needs { blood3d.video.RecipeCacheIo } {
+    let cached = blood3d.video.RecipeCacheIo.read_fast(cache, "ibl.bin")
+    match cached {
+        .Some(blob) => {
+            match deserialize_ibl(blob.view_of()) {
+                .Some(env) => return env
+                .None => ()
+            }
+        }
+        .None => ()
+    }
     let hdr: Option<blood3d.loaders.textures.HdrImage> =
         if hdr_bytes.len() > 0u64 {
             let r: Result<blood3d.loaders.textures.HdrImage, blood3d.loaders.textures.TextureError> =
@@ -789,7 +1252,7 @@ fn showcase_env(hdr_bytes: [u8]) -> blood3d.render.cpu.EnvironmentMapView {
     let cube = match hdr {
         .Some(img) => {
             // Atenúa el HDRI fotográfico al rango del set de estudio.
-            let gain = 0.075f32
+            let gain = 0.055f32
             let scaled = img.pixels.clone()
             let i = 0u64
             while i < scaled.len() {
@@ -804,6 +1267,7 @@ fn showcase_env(hdr_bytes: [u8]) -> blood3d.render.cpu.EnvironmentMapView {
     let sh = blood3d.render.cpu.cube_to_sh9(cube)
     let mips = blood3d.render.cpu.prefilter_ggx_cube(cube, 3u32, 16u32)
     let lut = blood3d.render.cpu.ggx_brdf_lut(16u32, 16u32)
+    let _ = blood3d.video.RecipeCacheIo.write(cache, "ibl.bin", serialize_ibl(sh, mips.view_of(), lut).view_of())
     blood3d.render.cpu.EnvironmentMapView.from_ibl(sh,
         blood3d.render.cpu.CubeMipChain { mips: move mips }, move lut)
 }
@@ -823,7 +1287,7 @@ fn showcase_shadow(
         enabled: true
         light_view_proj: lvp
         config: blood3d.render.cpu.ShadowConfig {}
-        ambient_floor: 0.08f32
+        ambient_floor: 0.035f32
     }
     let _ = blood3d.render.cpu.render_shadow_map(mut sm, list, scene,
         geometries, opts, blood3d.render.cpu.ShadowPassStats.new())
@@ -839,43 +1303,55 @@ fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
         casts_shadow: true
         shadow_index: 0u32
         ..blood3d.render.LightV2.directional(
-            [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.87f32, 0.74f32],
-            1.85f32 * pulse * fade)
+            [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.84f32, 0.66f32],
+            2.30f32 * pulse * fade)
     }
     let fill = blood3d.render.LightV2.directional(
-        [0.62f32, -0.36f32, -0.70f32], [0.58f32, 0.72f32, 1.0f32],
-        0.30f32 * fade)
+        [0.62f32, -0.36f32, -0.70f32], [0.50f32, 0.68f32, 1.0f32],
+        0.16f32 * fade)
     let rim = blood3d.render.LightV2.directional(
-        [-0.18f32, -0.42f32, 0.89f32], [0.72f32, 0.84f32, 1.0f32],
-        0.75f32 * fade)
+        [-0.18f32, -0.42f32, 0.89f32], [0.70f32, 0.85f32, 1.0f32],
+        1.05f32 * fade)
     let practical = blood3d.render.LightV2.point(
-        [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.56f32, 0.22f32],
-        2.4f32 * pulse * fade, 4.8f32)
+        [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.50f32, 0.18f32],
+        2.8f32 * pulse * fade, 4.8f32)
     let _ = blood3d.render.LightingV2.add(mut lighting, key)
     let _ = blood3d.render.LightingV2.add(mut lighting, fill)
     let _ = blood3d.render.LightingV2.add(mut lighting, rim)
     let _ = blood3d.render.LightingV2.add(mut lighting, practical)
-    lighting.ambient = [0.010f32 * fade, 0.013f32 * fade, 0.020f32 * fade]
+    lighting.ambient = [0.004f32 * fade, 0.006f32 * fade, 0.011f32 * fade]
     lighting
 }
 
 /// Un fotograma determinista del escaparate, invocado por `run_v2`.
-fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
+fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
+    needs { blood3d.video.RecipeCacheIo } {
     let w = ctx.fb.width()
     let h = ctx.fb.height()
-    let fade = (0.30f32 + 0.70f32 * ramp(0.0f32, 0.55f32, t))
+    let fade = (0.38f32 + 0.62f32 * ramp(0.0f32, 0.55f32, t))
         * (1.0f32 - 0.65f32 * ramp(29.1f32, 30.0f32, t))
-    let world = World.build_base(ctx.v2.seed)
+    let cache = blood3d.video.RecipeAssetCache.open(
+        ctx.film_dir, CACHE_TAG, ctx.v2.seed, ctx.assets)
+    let world = World.build_base(ctx.v2.seed, cache)
 
     // Héroe PBR: DamagedHelmet.glb (rotación +90 X del nodo glTF, giro lento Y).
     if ctx.asset("assets/DamagedHelmet.glb") is .Some(helmet_bytes) {
+        let hit = blood3d.video.RecipeCacheIo.read_fast(cache, "helmet_tex.bin") ?? Vec.new<u8>()
+        let from_cache = hit.len() > 0u64
         let opts = blood3d.loaders.gltf.ImportOptions {
             texture_budget_bytes: 268_435_456u64
+            decode_textures: !from_cache
             ..blood3d.loaders.gltf.ImportOptions.default()
         }
         let imp = blood3d.loaders.gltf.import_gltf(
             helmet_bytes, opts,
             blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 11u8
+        let fresh: Vec<u8> = Vec.new<u8>()
+        if !from_cache {
+            fresh = serialize_tex_cache(imp)
+            let _ = blood3d.video.RecipeCacheIo.write(cache, "helmet_tex.bin", fresh.view_of())
+        }
+        let blob = if from_cache { hit.view_of() } else { fresh.view_of() }
         // El nodo glTF del casco gira +90 X para pasar de Z-up a Y-up; encima
         // aplicamos un giro lento en Y para lucir el frente y los detalles PBR.
         let q_gltf = math.Quat.from_xyzw(0.7071068f32, 0.0f32, 0.0f32, 0.7071068f32)
@@ -883,23 +1359,39 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
             math.Quat.from_rotation_y(-1.25f32 + t * 0.085f32), q_gltf)
         world.hero_root = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
             imp, "helmet", trs(0.0f32, 1.49f32, 0.0f32,
-                0.72f32, 0.72f32, 0.72f32, q_spin))
+                0.72f32, 0.72f32, 0.72f32, q_spin), blob)
     }
     // Personaje animado: Fox.glb en arco alrededor del pedestal.
     if ctx.asset("assets/Fox.glb") is .Some(fox_bytes) {
-        let opts = blood3d.loaders.gltf.ImportOptions.default()
+        let hit = blood3d.video.RecipeCacheIo.read_fast(cache, "fox_tex.bin") ?? Vec.new<u8>()
+        let from_cache = hit.len() > 0u64
+        let opts = blood3d.loaders.gltf.ImportOptions {
+            decode_textures: !from_cache
+            ..blood3d.loaders.gltf.ImportOptions.default()
+        }
         let imp = blood3d.loaders.gltf.import_gltf(
             fox_bytes, opts,
             blood3d.loaders.gltf.ImportedScene.new(opts)) ?? return 12u8
-        let arc = (t - 13.5f32) * 0.115f32
-        let radius = 2.15f32
+        let fresh: Vec<u8> = Vec.new<u8>()
+        if !from_cache {
+            fresh = serialize_tex_cache(imp)
+            let _ = blood3d.video.RecipeCacheIo.write(cache, "fox_tex.bin", fresh.view_of())
+        }
+        let blob = if from_cache { hit.view_of() } else { fresh.view_of() }
+        let arc = (t - 13.5f32) * 0.060f32 + ramp(23.0f32, 30.0f32, t) * 0.75f32
+        let radius = 1.85f32
         let fx = radius * std.f32.sin(arc)
         let fz = radius * std.f32.cos(arc)
         let yaw = arc + 1.5707963f32 + 0.06f32 * std.f32.sin(t * 0.9f32)
+        if !world.fox_contact.is_none() {
+            let _ = blood3d.scene.Scene.set_local(mut world.scene, world.fox_contact,
+                trs(fx, 0.0025f32, fz, 1.10f32, 1.0f32, 0.65f32,
+                    math.Quat.from_rotation_y(yaw)))
+        }
         let _ = attach_gltf(mut world, blood3d.scene.Scene.root(world.scene),
             imp, "fox", trs(fx, 0.004f32, fz,
                 0.0125f32, 0.0125f32, 0.0125f32,
-                math.Quat.from_rotation_y(yaw)))
+                math.Quat.from_rotation_y(yaw)), blob)
         let rc = try { deform_fox(mut world, t)? } catch { _ => return 13u8 }
         let _ = rc
     }
@@ -930,7 +1422,7 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
         samples_spp: 1u32
         post: blood3d.render.PostSettings {
             bloom: true
-            bloom_strength: 0.14f32
+            bloom_strength: 0.18f32
             dof: false
             motion_blur: false
             ssao: true
@@ -938,13 +1430,13 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
             taa: false
             fxaa: true
             chromatic_aberration: 0.0f32
-            vignette: 0.22f32
-            grain: 0.008f32
+            vignette: 0.36f32
+            grain: 0.010f32
         }
         color: blood3d.render.ColorPipeline {
-            exposure: 1.05f32 * fade
-            white_balance: [1.0f32, 1.0f32, 1.0f32]
-            tonemap: .Aces
+            exposure: 1.28f32 * fade
+            white_balance: [1.05f32, 1.0f32, 0.94f32]
+            tonemap: .Agx
             srgb_output: false
             dither: false
         }
@@ -952,9 +1444,19 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8 {
     let target = blood3d.render.FrameTarget.new(w, h, .Rgba8)
     let scratch = blood3d.render.cpu.RenderV2Scratch.new(target)
         ?? return 5u8
-    let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr")
-        ?? [0u8])
-    let shadow = showcase_shadow(list, world.scene, world.geometries)
+    // Los decals de contacto no occluden el mapa de sombras: si lo hicieran,
+    // se auto-sombrearían y proyectarían un rectángulo duro sobre el suelo.
+    let shadow_list = blood3d.render.RenderList.new(32u64)
+    let li = 0u64
+    while li < list.len() {
+        let item = list.get(li) ?? break
+        if item.node.index != world.fox_contact.index && item.node.index != world.plinth_contact.index {
+            shadow_list.push(item)
+        }
+        li += 1u64
+    }
+    let env = showcase_env(ctx.asset("assets/studio_small_09_1k.hdr") ?? [0u8], cache)
+    let shadow = showcase_shadow(shadow_list, world.scene, world.geometries)
     let input = blood3d.render.cpu.RenderV2Input {
         fb: ctx.fb
         list
