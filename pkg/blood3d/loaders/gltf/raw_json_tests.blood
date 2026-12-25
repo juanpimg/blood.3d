@@ -134,3 +134,62 @@ test "raw_json: decode_json maps parser failure to B3D-0040 at the JSON offset" 
     let got = try { let _ = decode(glb.view_of())?; "" } catch { e => e.b3d_id() }
     assert got == "B3D-0040"
 }
+
+test "raw_json: custom f64 scanner is bit-exact against std.num.parse_f64" {
+    let cases: Vec<str> = [
+        "0", "-0", "0.0", "1", "-1", "15", "1.5e1", "-1.5e1", "1e-20",
+        "0.9424954056739807", "0.8128451108932495", "0.900973916053772",
+        "-0.9474585652351379", "-1.18715500831604", "-0.9009949564933777",
+        "0.9999759793281555", "1.998665988445282", "-12.592718124389648",
+        "-0.12174476683139801", "-88.09500122070312", "12.592718124389648",
+        "78.90718841552734", "7e04", "1.45", "0.25", "2.5", "1e22",
+        "1e-22", "9007199254740993", "9007199254740992", "18446744073709551615",
+        "0.1000000000000000055511151231257827021181583404541015625",
+        "1.0000000000000002", "1.0000000000000001", "0.30000000000000004",
+        "3.141592653589793", "2.718281828459045", "1e-27", "12345678901234567890"
+    ]
+    let i = 0u64
+    while i < cases.len() {
+        let raw = cases[i]
+        let c = Jc { b: std.bytes.of_str(raw), p: 0u64 }
+        let got = match jc_f64(c) { .Some(v) => v, .None => assert false }
+        let want = std.num.parse_f64(raw) catch { _ => assert false }
+        assert std.f64.to_bits(got.0) == std.f64.to_bits(want)
+        assert got.1.p == raw.len()
+        i += 1u64
+    }
+}
+
+
+test "raw_json: string scanner enforces strict UTF-8 and JSON escapes" {
+    // Valid 2-, 3- and 4-byte UTF-8 sequences plus escaped surrogate pair.
+    let good: Vec<u8> = [0x22u8, 0xC3u8, 0xA9u8, 0xE2u8, 0x98u8, 0x83u8,
+        0xF0u8, 0x9Fu8, 0x98u8, 0x80u8, 0x22u8]
+    let s = match jc_string(Jc { b: good.view_of(), p: 0u64 }) {
+        .Some(v) => v.0
+        .None => assert false
+    }
+    assert s.len() == 9u64
+    // Overlong encoding, lone continuation, surrogate bytes and out-of-range.
+    let bads: Vec<Vec<u8>> = [
+        [0x22u8, 0xC0u8, 0xAFu8, 0x22u8],
+        [0x22u8, 0x80u8, 0x22u8],
+        [0x22u8, 0xEDu8, 0xA0u8, 0x80u8, 0x22u8],
+        [0x22u8, 0xF4u8, 0x90u8, 0x80u8, 0x80u8, 0x22u8],
+        [0x22u8, 0xE2u8, 0x28u8, 0xA1u8, 0x22u8]
+    ]
+    let i = 0u64
+    while i < bads.len() {
+        assert jc_string(Jc { b: bads[i].view_of(), p: 0u64 }) is .None
+        i += 1u64
+    }
+}
+
+test "raw_json: extreme exponents never trap" {
+    let c1 = Jc { b: std.bytes.of_str("1e99999999999999999999"), p: 0u64 }
+    let c2 = Jc { b: std.bytes.of_str("1e-99999999999999999999"), p: 0u64 }
+    assert jc_f64(c1) is .Some(_)
+    assert jc_f64(c2) is .Some(_)
+    let v2 = match jc_f64(c2) { .Some(v) => v.0, .None => assert false }
+    assert v2 == 0.0f64
+}

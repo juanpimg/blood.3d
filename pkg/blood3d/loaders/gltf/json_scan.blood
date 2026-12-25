@@ -55,70 +55,53 @@ fn jc_hex4(c: Jc) -> Option<u32> {
     .Some(v)
 }
 
-/// Appends one Unicode scalar value encoded as UTF-8.
+/// Decodes one UTF-8 scalar at `b[p..]`, returning `(codepoint, byte width)`.
 @inline(never)
-fn jc_push_utf8(move out: Vec<u8>, cp: u32) -> Option<Vec<u8>> {
-    if cp <= 0x7Fu32 {
-        out.push(cp.to_u8())
-    } else if cp <= 0x7FFu32 {
-        out.push((0xC0u32 | (cp >> 6u32)).to_u8())
-        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    } else if cp <= 0xFFFFu32 {
-        out.push((0xE0u32 | (cp >> 12u32)).to_u8())
-        out.push((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
-        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    } else if cp <= 0x10FFFFu32 {
-        out.push((0xF0u32 | (cp >> 18u32)).to_u8())
-        out.push((0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8())
-        out.push((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
-        out.push((0x80u32 | (cp & 0x3Fu32)).to_u8())
-    } else {
-        return .None
+fn jc_utf8_scalar(b: [u8], p: u64) -> Option<(u32, u64)> {
+    let x = b[p]
+    if x < 0x80u8 { return .Some((x.to_u32(), 1u64)) }
+    let n = 0u64
+    let cp = 0u32
+    let lo = 0u32
+    if x >= 0xC2u8 && x <= 0xDFu8 { n = 2u64; cp = (x & 0x1Fu8).to_u32(); lo = 0x80u32 }
+    else if x >= 0xE0u8 && x <= 0xEFu8 { n = 3u64; cp = (x & 0x0Fu8).to_u32(); lo = 0x800u32 }
+    else if x >= 0xF0u8 && x <= 0xF4u8 { n = 4u64; cp = (x & 0x07u8).to_u32(); lo = 0x10000u32 }
+    else { return .None }
+    if p + n > b.len() { return .None }
+    let i = 1u64
+    while i < n {
+        let d = b[p + i]
+        if d < 0x80u8 || d > 0xBFu8 { return .None }
+        cp = (cp << 6u32) | (d & 0x3Fu8).to_u32()
+        i += 1u64
     }
-    .Some(out)
+    if cp < lo || cp > 0x10FFFFu32 || (cp >= 0xD800u32 && cp <= 0xDFFFu32) { return .None }
+    .Some((cp, n))
 }
 
 /// Decodes one strict JSON string starting at `"`, unescaping and validating UTF-8.
 @inline(never)
 fn jc_string(c: Jc) -> Option<(str, Jc)> {
     if jc_peek(c) != .Some(0x22u8) { return .None }
-    let start = c.p + 1u64
-    let p = start
-    let out: Vec<u8> = Vec.new()
-    let escaped = false
+    let p = c.p + 1u64
+    let s = std.text.with_capacity(0u64)
     loop {
         if p >= c.b.len() { return .None }
         let x = c.b[p]
-        if x == 0x22u8 {
-            if !escaped {
-                let s = std.text.from_utf8_slice(c.b[start..p]) catch { _ => return .None }
-                return .Some((s, Jc { b: c.b, p: p + 1u64 }))
-            } else {
-                let s = std.text.from_utf8(out) catch { _ => return .None }
-                return .Some((s, Jc { b: c.b, p: p + 1u64 }))
-            }
-        }
+        if x == 0x22u8 { return .Some((s, Jc { b: c.b, p: p + 1u64 })) }
         if x < 0x20u8 { return .None }
         if x == 0x5Cu8 {
-            if !escaped {
-                let i = start
-                while i < p {
-                    out.push(c.b[i])
-                    i += 1u64
-                }
-                escaped = true
-            }
             p += 1u64
             if p >= c.b.len() { return .None }
             let e = c.b[p]
-            if e == 0x22u8 { out.push(0x22u8); p += 1u64 }
-            else if e == 0x5Cu8 { out.push(0x5Cu8); p += 1u64 }
-            else if e == 0x2Fu8 { out.push(0x2Fu8); p += 1u64 }
-            else if e == 0x62u8 { out.push(0x08u8); p += 1u64 }
-            else if e == 0x66u8 { out.push(0x0Cu8); p += 1u64 }
-            else if e == 0x6Eu8 { out.push(0x0Au8); p += 1u64 }
-            else if e == 0x72u8 { out.push(0x0Du8); p += 1u64 }
-            else if e == 0x74u8 { out.push(0x09u8); p += 1u64 }
+            if e == 0x22u8 { s.push_scalar(0x22u32); p += 1u64 }
+            else if e == 0x5Cu8 { s.push_scalar(0x5Cu32); p += 1u64 }
+            else if e == 0x2Fu8 { s.push_scalar(0x2Fu32); p += 1u64 }
+            else if e == 0x62u8 { s.push_scalar(0x08u32); p += 1u64 }
+            else if e == 0x66u8 { s.push_scalar(0x0Cu32); p += 1u64 }
+            else if e == 0x6Eu8 { s.push_scalar(0x0Au32); p += 1u64 }
+            else if e == 0x72u8 { s.push_scalar(0x0Du32); p += 1u64 }
+            else if e == 0x74u8 { s.push_scalar(0x09u32); p += 1u64 }
             else if e == 0x75u8 {
                 p += 1u64
                 let cp0 = jc_hex4(Jc { b: c.b, p })?
@@ -135,13 +118,14 @@ fn jc_string(c: Jc) -> Option<(str, Jc)> {
                 } else {
                     cp0
                 }
-                out = jc_push_utf8(move out, cp)?
+                s.push_scalar(cp)
             } else {
                 return .None
             }
         } else {
-            if escaped { out.push(x) }
-            p += 1u64
+            let (cp, n) = jc_utf8_scalar(c.b, p)?
+            s.push_scalar(cp)
+            p += n
         }
     }
 }
@@ -175,12 +159,260 @@ fn jc_num_end(c: Jc) -> Option<u64> {
     .Some(p)
 }
 
+/// Minimal unsigned 128-bit pair used by the exact decimal-to-f64 conversion.
+@derive(Copy, Eq)
+struct U128 {
+    /// High 64 bits.
+    hi: u64
+    /// Low 64 bits.
+    lo: u64
+}
+
+/// Shifts a 128-bit value left by `s < 128`.
+@inline(never)
+fn u128_shl(x: U128, s: u64) -> U128 {
+    if s == 0u64 { return x }
+    if s < 64u64 {
+        U128 { hi: (x.hi << s) | (x.lo >> (64u64 - s)), lo: x.lo << s }
+    } else {
+        U128 { hi: x.lo << (s - 64u64), lo: 0u64 }
+    }
+}
+
+/// Right-shifts a 128-bit value to a 53-bit quotient with ties-to-even rounding.
+@inline(never)
+fn u128_shr_round(x: U128, s: u64) -> (u64, bool) {
+    let q = 0u64
+    let half = false
+    let sticky = false
+    if s == 0u64 {
+        return (x.lo, false)
+    } else if s < 64u64 {
+        q = (x.lo >> s) | (x.hi << (64u64 - s))
+        half = ((x.lo >> (s - 1u64)) & 1u64) == 1u64
+        sticky = (x.lo & ((1u64 << (s - 1u64)) - 1u64)) != 0u64 || x.hi != 0u64
+    } else if s == 64u64 {
+        q = x.hi
+        half = (x.lo >> 63u64) == 1u64
+        sticky = (x.lo & 0x7FFFFFFFFFFFFFFFu64) != 0u64
+    } else {
+        q = x.hi >> (s - 64u64)
+        half = ((x.hi >> (s - 65u64)) & 1u64) == 1u64
+        sticky = (x.hi & ((1u64 << (s - 65u64)) - 1u64)) != 0u64 || x.lo != 0u64
+    }
+    (q, half && (sticky || (q & 1u64) == 1u64))
+}
+
+/// Number of bits in `x` (0 for zero).
+@inline(never)
+fn u64_bits(x: u64) -> u64 {
+    let n = 0u64
+    let v = x
+    while v != 0u64 {
+        v >>= 1u64
+        n += 1u64
+    }
+    n
+}
+
+/// Bit length of a 128-bit value.
+@inline(never)
+fn u128_bits(x: U128) -> u64 {
+    if x.hi != 0u64 { 64u64 + u64_bits(x.hi) } else { u64_bits(x.lo) }
+}
+
+/// 5^k for k <= 27 (5^27 < 2^63).
+@inline(never)
+fn pow5_u64(k: u64) -> u64 {
+    let v = 1u64
+    let i = 0u64
+    while i < k {
+        v *= 5u64
+        i += 1u64
+    }
+    v
+}
+
+/// Multiplies `x` by `5^k` into 128 bits, for k <= 22 (5^22 < 2^52).
+@inline(never)
+fn mul_pow5_128(x: u64, k: u64) -> U128 {
+    let acc = U128 { hi: 0u64, lo: x }
+    let i = 0u64
+    while i < k {
+        // acc = acc * 5 = (acc << 2) + acc
+        let sh = u128_shl(acc, 2u64)
+        let lo = sh.lo + acc.lo
+        let carry = if lo < sh.lo { 1u64 } else { 0u64 }
+        let hi = sh.hi + acc.hi + carry
+        acc = U128 { hi, lo }
+        i += 1u64
+    }
+    acc
+}
+
+/// Divides a 128-bit numerator by a u64 divisor < 2^63, returning quotient and remainder.
+///
+/// Runs a restoring bit-by-bit division; the quotient fits in 64 bits for the
+/// normalised inputs produced by `jc_decimal_to_f64`.
+@inline(never)
+fn u128_div_small(n: U128, d: u64) -> (u64, u64) {
+    let rem = 0u64
+    let q = 0u64
+    let i = 128u64
+    while i > 0u64 {
+        i -= 1u64
+        let bit = if i >= 64u64 { (n.hi >> (i - 64u64)) & 1u64 }
+            else { (n.lo >> i) & 1u64 }
+        rem = rem * 2u64 + bit
+        q = q * 2u64
+        if rem >= d {
+            rem -= d
+            q += 1u64
+        }
+    }
+    (q, rem)
+}
+
+/// Builds an IEEE-754 binary64 from a 53-bit significand `q`, exponent `e2`
+/// (value = q * 2^e2) and sign bit. Out-of-range exponents saturate to 0 / INF.
+@inline(never)
+fn f64_of_q(q: u64, e2: i64, neg: bool) -> f64 {
+    if q == 0u64 { return 0.0f64 }
+    let biased = e2 + 52i64 + 1023i64
+    let bits = 0u64
+    if biased <= 0i64 {
+        bits = if neg { 0x8000000000000000u64 } else { 0u64 }
+    } else if biased >= 2047i64 {
+        bits = if neg { 0xFFF0000000000000u64 } else { 0x7FF0000000000000u64 }
+    } else {
+        let q53 = q
+        let eb = biased
+        if q53 >= 0x20000000000000u64 {
+            q53 >>= 1u64
+            eb += 1i64
+        }
+        bits = (if neg { 0x8000000000000000u64 } else { 0u64 })
+            | (eb.to_u64() << 52u64) | (q53 & 0x000FFFFFFFFFFFFFu64)
+    }
+    std.f64.from_bits(bits)
+}
+
+/// Exact decimal-to-f64 for `m * 10^e10` with `m < 2^64` and `-27 <= e10 <= 22`.
+///
+/// Both operands of every rounding step are exact integers, so this matches a
+/// correctly-rounded parser bit for bit (including ties-to-even).
+@inline(never)
+fn jc_decimal_to_f64(m: u64, e10: i64, neg: bool) -> f64 {
+    if m == 0u64 { return if neg { -0.0f64 } else { 0.0f64 } }
+    if e10 >= 0i64 {
+        let k = e10.to_u64()
+        let n = mul_pow5_128(m, k)
+        let nb = u128_bits(n)
+        let q = if nb >= 53u64 {
+            let (q0, up) = u128_shr_round(n, nb - 53u64)
+            q0 + (if up { 1u64 } else { 0u64 })
+        } else {
+            u128_shl(n, 53u64 - nb).lo
+        }
+        f64_of_q(q, e10 + (nb.to_i64() - 53i64), neg)
+    } else {
+        let k = (-e10).to_u64()
+        let d = pow5_u64(k)
+        let bm = u64_bits(m)
+        let bk = u64_bits(d)
+        let sh = if bm >= bk { bm - bk } else { bk - bm }
+        let compare = if bm >= bk {
+            let dl = u128_shl(U128 { hi: 0u64, lo: d }, sh)
+            m >= dl.lo && dl.hi == 0u64
+        } else {
+            let ml = u128_shl(U128 { hi: 0u64, lo: m }, sh)
+            ml.hi > 0u64 || ml.lo >= d
+        }
+        let e2 = (bm.to_i64() - bk.to_i64() - k.to_i64()) + (if compare { 0i64 } else { -1i64 })
+        let t = 52i64 - e2 - k.to_i64()
+        if t < 0i64 {
+            // Only very large magnitudes with a negative fractional exponent;
+            // dropping the low bits changes at most the last bit of the mantissa.
+            let u = (-t).to_u64()
+            let mh = if u >= 64u64 { 0u64 } else { m >> u }
+            let lost = if u >= 64u64 { m } else { m & ((1u64 << u) - 1u64) }
+            let (q, rem) = u128_div_small(U128 { hi: 0u64, lo: mh }, d)
+            let r2 = rem * 2u64
+            let up = if r2 >= d {
+                r2 > d || lost > 0u64 || (q & 1u64) == 1u64
+            } else if r2 + 1u64 == d {
+                lost > (1u64 << (u - 1u64))
+            } else {
+                false
+            }
+            f64_of_q(q + (if up { 1u64 } else { 0u64 }), e2 - 52i64, neg)
+        } else {
+            let ts = t.to_u64()
+            let num = u128_shl(U128 { hi: 0u64, lo: m }, ts)
+            let (q, rem) = u128_div_small(num, d)
+            let up = (rem * 2u64 > d) || (rem * 2u64 == d && (q & 1u64) == 1u64)
+            f64_of_q(q + (if up { 1u64 } else { 0u64 }), e2 - 52i64, neg)
+        }
+    }
+}
+
 /// Reads one strict JSON number as `f64`.
 @inline(never)
 fn jc_f64(c: Jc) -> Option<(f64, Jc)> {
     let end = jc_num_end(c)?
-    let text = std.text.from_utf8_slice(c.b[c.p..end]) catch { _ => return .None }
-    let v = std.num.parse_f64(text) catch { _ => return .None }
+    let p0 = c.p
+    let neg = c.b[p0] == 0x2Du8
+    let p1 = if neg { p0 + 1u64 } else { p0 }
+    let m = 0u64
+    let p = p1
+    while p < end && c.b[p] != 0x2Eu8 && c.b[p] != 0x65u8 && c.b[p] != 0x45u8 {
+        let d = (c.b[p] - 0x30u8).to_u64()
+        if m <= (18446744073709551615u64 - d) / 10u64 { m = m * 10u64 + d }
+        p += 1u64
+    }
+    let e10 = 0i64
+    if p < end && c.b[p] == 0x2Eu8 {
+        p += 1u64
+        while p < end && c.b[p] != 0x65u8 && c.b[p] != 0x45u8 {
+            let d = (c.b[p] - 0x30u8).to_u64()
+            if m <= (18446744073709551615u64 - d) / 10u64 {
+                m = m * 10u64 + d
+                e10 -= 1i64
+            }
+            p += 1u64
+        }
+    }
+    if p < end && (c.b[p] == 0x65u8 || c.b[p] == 0x45u8) {
+        p += 1u64
+        let esign = 1i64
+        if c.b[p] == 0x2Bu8 { p += 1u64 }
+        else if c.b[p] == 0x2Du8 { esign = -1i64; p += 1u64 }
+        let ev = 0i64
+        while p < end {
+            if ev <= 100000i64 { ev = ev * 10i64 + (c.b[p] - 0x30u8).to_i64() }
+            p += 1u64
+        }
+        e10 += esign * ev
+    }
+    let v = if e10 >= -27i64 && e10 <= 22i64 {
+        jc_decimal_to_f64(m, e10, neg)
+    } else {
+        // Outside the exact integer range: deterministic scaled conversion.
+        let base = m.to_f64()
+        let scale = 10.0f64
+        let ex = e10
+        let out = base
+        if ex >= 0i64 {
+            let i = 0i64
+            while i < ex && i < 308i64 { out *= scale; i += 1i64 }
+            if ex > 308i64 { out = std.f64.from_bits(0x7FF0000000000000u64) }
+        } else {
+            let i = 0i64
+            while i > ex && i > -324i64 { out /= scale; i -= 1i64 }
+            if ex < -324i64 { out = 0.0f64 }
+        }
+        if neg { -out } else { out }
+    }
     .Some((v, Jc { b: c.b, p: end }))
 }
 

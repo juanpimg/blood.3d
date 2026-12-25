@@ -1106,10 +1106,27 @@ pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc> {
     if !jc_validate(bytes) { return .None }
     let c = jc_ws(Jc { b: bytes, p: 0u64 })
     if jc_peek(c) != .Some(0x7Bu8) { return .None }
+    // Resolve all required field cursors before allocating any document data,
+    // so parsing has a single failure/drop site.
+    let asset_c = j_req_cursor(c, "asset")?
+    let nodes_c = j_req_cursor(c, "nodes")?
+    let meshes_c = j_req_cursor(c, "meshes")?
+    let accessors_c = j_req_cursor(c, "accessors")?
+    let views_c = j_req_cursor(c, "bufferViews")?
     let doc = empty_gltf().raw
-    doc.asset = j_read_asset(j_req_cursor(c, "asset")?)?.0
-    doc.nodes = j_nodes_vec(j_req_cursor(c, "nodes")?)?
-    doc.meshes = j_meshes_vec(j_req_cursor(c, "meshes")?)?
+    let failed = false
+    match j_read_asset(asset_c) {
+        .Some(v) => doc.asset = v.0
+        .None => { failed = true }
+    }
+    match j_nodes_vec(nodes_c) {
+        .Some(v) => doc.nodes = v
+        .None => { failed = true }
+    }
+    match j_meshes_vec(meshes_c) {
+        .Some(v) => doc.meshes = v
+        .None => { failed = true }
+    }
     doc.skins = match j_opt_cursor(c, "skins") {
         .Some(v) => j_skins_vec(v)
         .None => .None
@@ -1122,10 +1139,19 @@ pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc> {
         .Some(v) => j_materials_vec(v)
         .None => .None
     }
-    doc.accessors = j_accessors_vec(j_req_cursor(c, "accessors")?)?
-    doc.bufferViews = j_views_vec(j_req_cursor(c, "bufferViews")?)?
+    match j_accessors_vec(accessors_c) {
+        .Some(v) => doc.accessors = v
+        .None => { failed = true }
+    }
+    match j_views_vec(views_c) {
+        .Some(v) => doc.bufferViews = v
+        .None => { failed = true }
+    }
     doc.extensions = match j_opt_cursor(c, "extensions") {
-        .Some(v) => .Some(j_read_root_ext(v)?.0)
+        .Some(v) => match j_read_root_ext(v) {
+            .Some(r) => .Some(r.0)
+            .None => { failed = true; .None }
+        }
         .None => .None
     }
     doc.buffers = match j_opt_cursor(c, "buffers") {
@@ -1154,5 +1180,6 @@ pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc> {
         .None => .None
     }
     doc.extensionsUsed = j_opt_strs(c, "extensionsUsed")
+    if failed { return .None }
     .Some(doc)
 }

@@ -5,6 +5,7 @@ namespace blood3d.loaders.gltf
 /// It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
 /// colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
 /// refused with a typed error rather than turned into a silently wrong mesh.
+@inline(never)
 pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
     let chunks = parse_glb(bytes)?
     let raw = decode_json(bytes, chunks.json)?
@@ -22,6 +23,7 @@ pub fn decode(bytes: [u8]) -> Gltf fails { GltfError } {
 }
 
 /// Strictly decodes the JSON chunk of a GLB, trimming its 4-byte padding.
+@inline(never)
 pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
     let raw = slice_of(bytes, json)
     let end = raw.len()
@@ -32,6 +34,7 @@ pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError } {
 }
 
 /// A fresh, empty decoded glTF document.
+@inline(never)
 pub fn empty_gltf() -> Gltf {
     Gltf {
         primitives: Vec.new(),
@@ -67,6 +70,7 @@ pub fn empty_gltf() -> Gltf {
 }
 
 /// Resolves a glTF `textureInfo` to its image index and `KHR_texture_transform`.
+@inline(never)
 fn resolve_tex_ref(raw: RawDoc, tr: RawTexRef) -> (i32, UvTransform) fails { GltfError } {
     let textures: Vec<RawTexture> = raw.textures ?? Vec.new()
     let images: Vec<RawImage> = raw.images ?? Vec.new()
@@ -93,6 +97,7 @@ fn resolve_tex_ref(raw: RawDoc, tr: RawTexRef) -> (i32, UvTransform) fails { Glt
     (src.to_i32(), uv)
 }
 
+@inline(never)
 fn vec3_or(bs: Option<Vec<f32>>, fallback: [f32; 3]) -> [f32; 3] {
     let out = fallback
     if bs is .Some(v) && v.len() >= 3u64 {
@@ -103,6 +108,7 @@ fn vec3_or(bs: Option<Vec<f32>>, fallback: [f32; 3]) -> [f32; 3] {
 
 /// Decodes all materials of `raw` into `out`, including the six PBR map slots
 /// and the `KHR_materials_*` extension factors.
+@inline(never)
 pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     if raw.materials is .Some(ms) {
         for m in ms {
@@ -238,6 +244,7 @@ pub fn decode_materials(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
 }
 
 /// Decodes `KHR_lights_punctual` lights of `raw` into `out`.
+@inline(never)
 pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
     if raw.extensions is .Some(ext) {
         if ext.KHR_lights_punctual is .Some(lp) {
@@ -260,6 +267,7 @@ pub fn decode_lights(raw: RawDoc, mut out: Gltf) -> () {
 }
 
 /// Decodes embedded images of `raw` into `out`.
+@inline(never)
 fn decode_images(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.images is .Some(imgs) {
         for img in imgs {
@@ -269,6 +277,7 @@ fn decode_images(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError 
 }
 
 /// Decodes all primitives of every mesh, plus default morph weights.
+@inline(never)
 fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     let mi = 0u64
     while mi < raw.meshes.len() {
@@ -297,6 +306,7 @@ fn decode_primitives(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfEr
 }
 
 /// Decodes skins of `raw` into `out`.
+@inline(never)
 fn decode_skins(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.skins is .Some(skins) {
         let si = 0u64
@@ -308,6 +318,7 @@ fn decode_skins(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError }
 }
 
 /// Decodes animations of `raw` into `out`.
+@inline(never)
 fn decode_animations(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfError } {
     if raw.animations is .Some(anims) {
         let ai = 0u64
@@ -319,6 +330,7 @@ fn decode_animations(raw: RawDoc, bin: [u8], mut out: Gltf) -> () fails { GltfEr
 }
 
 /// Flattens `raw`'s node hierarchy into world-space draws in `out`.
+@inline(never)
 pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
     // Parents, so a child's world can be composed from its ancestors.
     let parents = Vec.filled(raw.nodes.len(), -1i32)
@@ -415,6 +427,7 @@ pub fn decode_nodes(raw: RawDoc, mut out: Gltf) -> () fails { GltfError } {
 }
 
 /// Decodes one skin's joint indices and inverse bind matrices.
+@inline(never)
 fn read_skin(raw: RawDoc, sk: RawSkin, bin: [u8]) -> SkinData fails { GltfError } {
     let joints: Vec<u32> = Vec.with_capacity(sk.joints.len())
     let ji = 0u64
@@ -438,6 +451,7 @@ fn read_skin(raw: RawDoc, sk: RawSkin, bin: [u8]) -> SkinData fails { GltfError 
 }
 
 /// Decodes one animation clip's channels and samplers.
+@inline(never)
 fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fails { GltfError } {
     let channels: Vec<AnimChannelData> = Vec.with_capacity(anim.channels.len())
     let duration = 0.0f32
@@ -497,6 +511,7 @@ fn read_animation(raw: RawDoc, anim: RawAnimation, bin: [u8]) -> AnimClipData fa
 }
 
 /// A node's world matrix from its local TRS.
+@inline(never)
 fn node_world(n: RawNode) -> math.Mat4 {
     let t = math.Vec3.ZERO
     let r = math.Quat.IDENTITY
@@ -514,6 +529,7 @@ fn node_world(n: RawNode) -> math.Mat4 {
 }
 
 /// Checks that accessor `accessor` exists and has exactly `expected` elements.
+@inline(never)
 fn check_accessor_count(raw: RawDoc, accessor: u32, expected: u64) -> () fails { GltfError } {
     if accessor.to_u64() >= raw.accessors.len() {
         fail GltfError.AccessorOutOfRange {
@@ -528,6 +544,7 @@ fn check_accessor_count(raw: RawDoc, accessor: u32, expected: u64) -> () fails {
 }
 
 /// Validates the spec-required `min`/`max` of a `POSITION` accessor.
+@inline(never)
 fn check_position_bounds(raw: RawDoc, accessor: u32) -> () fails { GltfError } {
     if accessor.to_u64() >= raw.accessors.len() { fail GltfError.MissingField { field: 20u32 } }
     let acc = raw.accessors[accessor]
@@ -540,6 +557,7 @@ fn check_position_bounds(raw: RawDoc, accessor: u32) -> () fails { GltfError } {
 
 /// Validates a primitive's mode, `POSITION` bounds and all attribute counts,
 /// returning the vertex count. Shared by the in-memory and streaming decoders.
+@inline(never)
 pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError } {
     if (prim.mode ?? 4u32) != 4u32 {
         fail GltfError.NotGltf { offset: index }
@@ -570,7 +588,75 @@ pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 
     count
 }
 
+/// Validated read plans for one morph target.
+struct MorphPlan {
+    /// Position delta accessor plan.
+    pos: Option<ReadPlan>
+    /// Normal delta accessor plan.
+    normal: Option<ReadPlan>
+}
+
+/// Validated read plans for every attribute of a primitive.
+struct PrimPlans {
+    /// POSITION plan.
+    pos: ReadPlan
+    /// NORMAL plan.
+    normal: Option<ReadPlan>
+    /// TANGENT plan.
+    tangent: Option<ReadPlan>
+    /// TEXCOORD_0 plan.
+    uv: Option<ReadPlan>
+    /// TEXCOORD_1 plan.
+    uv1: Option<ReadPlan>
+    /// COLOR_0 plan.
+    color: Option<ReadPlan>
+    /// Indices plan.
+    indices: Option<ReadPlan>
+    /// JOINTS_0 plan.
+    joints: Option<ReadPlan>
+    /// WEIGHTS_0 plan.
+    weights: Option<ReadPlan>
+    /// Morph target plans, in glTF order.
+    morph: Vec<MorphPlan>
+}
+
+/// Validates all accessor reads of `prim` before any vertex buffer is allocated.
+@inline(never)
+fn check_prim_plans(raw: RawDoc, prim: RawPrimitive, bin: [u8],
+                    mesh: u64) -> PrimPlans fails { GltfError } {
+    let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: mesh.to_u32() }
+    let pos = check_floats(raw, pos_acc, bin, 3u32)?
+    let normal: Option<ReadPlan> = .None
+    if prim.attributes.NORMAL is .Some(na) { normal = .Some(check_floats(raw, na, bin, 3u32)?) }
+    let tangent: Option<ReadPlan> = .None
+    if prim.attributes.TANGENT is .Some(ta) { tangent = .Some(check_floats(raw, ta, bin, 4u32)?) }
+    let uv: Option<ReadPlan> = .None
+    if prim.attributes.TEXCOORD_0 is .Some(ua) { uv = .Some(check_floats(raw, ua, bin, 2u32)?) }
+    let uv1: Option<ReadPlan> = .None
+    if prim.attributes.TEXCOORD_1 is .Some(ua) { uv1 = .Some(check_floats(raw, ua, bin, 2u32)?) }
+    let color: Option<ReadPlan> = .None
+    if prim.attributes.COLOR_0 is .Some(ca) { color = .Some(check_colors(raw, ca, bin)?) }
+    let indices: Option<ReadPlan> = .None
+    if prim.indices is .Some(a) { indices = .Some(check_indices(raw, a, bin)?) }
+    let joints: Option<ReadPlan> = .None
+    if prim.attributes.JOINTS_0 is .Some(a) { joints = .Some(check_joints(raw, a, bin)?) }
+    let weights: Option<ReadPlan> = .None
+    if prim.attributes.WEIGHTS_0 is .Some(a) { weights = .Some(check_weights(raw, a, bin)?) }
+    let morph: Vec<MorphPlan> = Vec.new()
+    if prim.targets is .Some(tgts) {
+        for tg in tgts {
+            let mp: Option<ReadPlan> = .None
+            if tg.POSITION is .Some(pa) { mp = .Some(check_floats(raw, pa, bin, 3u32)?) }
+            let mn: Option<ReadPlan> = .None
+            if tg.NORMAL is .Some(na) { mn = .Some(check_floats(raw, na, bin, 3u32)?) }
+            morph.push(MorphPlan { pos: mp, normal: mn })
+        }
+    }
+    PrimPlans { pos, normal, tangent, uv, uv1, color, indices, joints, weights, morph }
+}
+
 /// Decodes primitive `prim_index` of mesh `index` into flat arrays.
+@inline(never)
 fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
                      bin: [u8]) -> Primitive fails { GltfError } {
     let mesh = raw.meshes[index]
@@ -578,24 +664,28 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
     let prim = mesh.primitives[prim_index]
     let count = check_prim_structure(raw, index, prim)?
     let pos_acc = prim.attributes.POSITION ?? fail GltfError.NoPosition { mesh: index.to_u32() }
-    let positions = read_floats(raw, pos_acc, bin, 3u32)?
-    let normals: Vec<f32> = if prim.attributes.NORMAL is .Some(na) {
-        read_floats(raw, na, bin, 3u32)?
+    // Every read is validated before the first buffer is allocated, so the
+    // decode body has no error unwinding or per-branch drop tables.
+    let plan = check_prim_plans(raw, prim, bin, index)?
+    let positions = read_floats_ok(raw, pos_acc, bin, 3u32, plan.pos)
+    let normals: Vec<f32> = if plan.normal is .Some(p) {
+        read_floats_ok(raw, prim.attributes.NORMAL ?? pos_acc, bin, 3u32, p)
     } else { Vec.new() }
-    let tangents: Vec<f32> = if prim.attributes.TANGENT is .Some(ta) {
-        read_floats(raw, ta, bin, 4u32)?
+    let tangents: Vec<f32> = if plan.tangent is .Some(p) {
+        read_floats_ok(raw, prim.attributes.TANGENT ?? pos_acc, bin, 4u32, p)
     } else { Vec.new() }
-    let uvs: Vec<f32> = if prim.attributes.TEXCOORD_0 is .Some(ua) {
-        read_floats(raw, ua, bin, 2u32)?
+    let uvs: Vec<f32> = if plan.uv is .Some(p) {
+        read_floats_ok(raw, prim.attributes.TEXCOORD_0 ?? pos_acc, bin, 2u32, p)
     } else { Vec.new() }
-    let uvs1: Vec<f32> = if prim.attributes.TEXCOORD_1 is .Some(ua) {
-        read_floats(raw, ua, bin, 2u32)?
+    let uvs1: Vec<f32> = if plan.uv1 is .Some(p) {
+        read_floats_ok(raw, prim.attributes.TEXCOORD_1 ?? pos_acc, bin, 2u32, p)
     } else { Vec.new() }
-    let colors: Vec<f32> = if prim.attributes.COLOR_0 is .Some(ca) {
-        read_colors(raw, ca, bin)?
+    let colors: Vec<f32> = if plan.color is .Some(p) {
+        read_colors_ok(raw, prim.attributes.COLOR_0 ?? pos_acc, bin, p)
     } else { Vec.new() }
-    let indices = if prim.indices is .Some(a) {
-        let v = read_indices_of(raw, a, bin)?
+    let indices = if plan.indices is .Some(p) {
+        let a = prim.indices ?? pos_acc
+        let v = read_indices_ok(raw, a, bin, p)
         let k = 0u64
         while k < v.len() {
             if v[k].to_u64() >= count {
@@ -609,13 +699,13 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
     } else {
         sequential(count)
     }
-    let joints: Vec<u16> = if prim.attributes.JOINTS_0 is .Some(a) {
-        read_joints(raw, a, bin)?
+    let joints: Vec<u16> = if plan.joints is .Some(p) {
+        read_joints_ok(raw, prim.attributes.JOINTS_0 ?? pos_acc, bin, p)
     } else {
         Vec.new()
     }
-    let weights: Vec<f32> = if prim.attributes.WEIGHTS_0 is .Some(a) {
-        read_weights(raw, a, bin)?
+    let weights: Vec<f32> = if plan.weights is .Some(p) {
+        read_weights_ok(raw, prim.attributes.WEIGHTS_0 ?? pos_acc, bin, p)
     } else {
         Vec.new()
     }
@@ -624,17 +714,18 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
         let ti = 0u64
         while ti < tgts.len() {
             let tg = tgts[ti]
-            let mp: Vec<f32> = if tg.POSITION is .Some(pa) {
-                read_floats(raw, pa, bin, 3u32)?
+            let mp = plan.morph[ti]
+            let mp_floats: Vec<f32> = if mp.pos is .Some(p) {
+                read_floats_ok(raw, tg.POSITION ?? pos_acc, bin, 3u32, p)
             } else {
                 Vec.filled(count * 3u64, 0.0f32)
             }
-            let mn: Vec<f32> = if tg.NORMAL is .Some(na) {
-                read_floats(raw, na, bin, 3u32)?
+            let mn_floats: Vec<f32> = if mp.normal is .Some(p) {
+                read_floats_ok(raw, tg.NORMAL ?? pos_acc, bin, 3u32, p)
             } else {
                 Vec.new()
             }
-            morph_targets.push(MorphTargetData { positions: move mp, normals: move mn })
+            morph_targets.push(MorphTargetData { positions: move mp_floats, normals: move mn_floats })
             ti += 1u64
         }
     }
@@ -644,11 +735,13 @@ fn read_primitive_at(raw: RawDoc, index: u64, prim_index: u64,
 }
 
 /// Number of declared materials.
+@inline(never)
 fn materials_len(raw: RawDoc) -> u64 {
     if raw.materials is .Some(ms) { ms.len() } else { 0u64 }
 }
 
 /// `0, 1, 2, …` as `u32`, for a mesh without indices.
+@inline(never)
 pub fn sequential(count: u64) -> Vec<u32> {
     let out = Vec.with_capacity<u32>(count)
     let i = 0u64
@@ -661,6 +754,7 @@ pub fn sequential(count: u64) -> Vec<u32> {
 
 /// Decodes a base64 payload (RFC 4648) without traps; malformed input yields
 /// a typed `GltfError.MissingField`.
+@inline(never)
 fn decode_base64(text: str) -> Vec<u8> fails { GltfError } {
     let out: Vec<u8> = Vec.with_capacity(text.len() / 4u64 * 3u64)
     let acc = 0u32
@@ -685,6 +779,7 @@ fn decode_base64(text: str) -> Vec<u8> fails { GltfError } {
     out
 }
 
+@inline(never)
 fn b64_val(c: u32) -> u32 {
     if c >= 65u32 && c <= 90u32 { c - 65u32 }
     else if c >= 97u32 && c <= 122u32 { c - 97u32 + 26u32 }
@@ -699,6 +794,7 @@ fn b64_val(c: u32) -> u32 {
 /// No image decoding happens here on purpose: the host already has a PNG/JPEG
 /// decoder, and carrying one in wasm cost 292 KB brotli. An external `uri`
 /// is refused with a typed error instead of silently emitting empty bytes.
+@inline(never)
 fn read_image(raw: RawDoc, img: RawImage, bin: [u8]) -> ImageBytes fails { GltfError } {
     let mime = img.mimeType ?? ""
     let kind = match mime {
@@ -756,6 +852,7 @@ fn str_find_from(s: str, start: u64, lit: str) -> Option<u64> {
 
 /// Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
 /// for a plain external URI, which the pure in-memory loader refuses.
+@inline(never)
 pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError } {
     let mime = img.mimeType ?? ""
     let kind = match mime {
