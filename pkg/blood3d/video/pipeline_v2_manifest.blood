@@ -89,38 +89,72 @@ fn sha256_compress(mut state: [u32; 8], block: [u8], mut w: [u32]) {
     state[7u64] = std.u32.wrapping_add(state[7u64], h)
 }
 
-/// SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
-pub fn sha256_hex(bytes: [u8]) -> str {
-    let bit_len = bytes.len() * 8u64
-    let padded_len = ((bytes.len() + 9u64 + 63u64) / 64u64) * 64u64
-    let padded: Vec<u8> = Vec.with_capacity(padded_len)
-    padded.push_bytes(bytes)
-    padded.push(0x80u8)
-    while padded.len() % 64u64 != 56u64 { padded.push(0u8) }
-    padded.push(((bit_len >> 56u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 48u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 40u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 32u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 24u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 16u32) & 0xFFu64).to_u8())
-    padded.push(((bit_len >> 8u32) & 0xFFu64).to_u8())
-    padded.push((bit_len & 0xFFu64).to_u8())
+/// Streaming SHA-256 state with a fixed 64-byte staging buffer.
+pub struct Sha256 {
+    /// Eight 32-bit digest words.
+    pub state: [u32; 8]
+    /// Bytes waiting to complete a 64-byte block.
+    pub buf: Vec<u8>
+    /// Total number of raw bytes absorbed.
+    pub total: u64
+}
 
-    let state = [
-        0x6a09e667u32, 0xbb67ae85u32, 0x3c6ef372u32, 0xa54ff53au32,
-        0x510e527fu32, 0x9b05688cu32, 0x1f83d9abu32, 0x5be0cd19u32,
-    ]
+/// Creates a fresh SHA-256 state.
+pub fn sha256_new() -> Sha256 {
+    Sha256 {
+        state: [
+            0x6a09e667u32, 0xbb67ae85u32, 0x3c6ef372u32, 0xa54ff53au32,
+            0x510e527fu32, 0x9b05688cu32, 0x1f83d9abu32, 0x5be0cd19u32,
+        ]
+        buf: Vec.with_capacity(64u64)
+        total: 0u64
+    }
+}
+
+/// Absorbs `bytes` into `hash` in constant memory, one 64-byte block at a time.
+pub fn sha256_update(move hash: Sha256, bytes: [u8]) -> Sha256 {
     let w: [u32; 64] = [0u32; 64]
+    let i = 0u64
+    while i < bytes.len() {
+        hash.buf.push(bytes[i])
+        hash.total += 1u64
+        if hash.buf.len() == 64u64 {
+            let st = hash.state
+            sha256_compress(mut st, hash.buf.view_of(), mut w)
+            hash.state = st
+            hash.buf.clear()
+        }
+        i += 1u64
+    }
+    hash
+}
+
+/// Finalises `hash` and returns 64 lowercase hexadecimal characters.
+pub fn sha256_finish(move hash: Sha256) -> str {
+    let bit_len = hash.total * 8u64
+    hash.buf.push(0x80u8)
+    while hash.buf.len() % 64u64 != 56u64 { hash.buf.push(0u8) }
+    hash.buf.push(((bit_len >> 56u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 48u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 40u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 32u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 24u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 16u32) & 0xFFu64).to_u8())
+    hash.buf.push(((bit_len >> 8u32) & 0xFFu64).to_u8())
+    hash.buf.push((bit_len & 0xFFu64).to_u8())
+
+    let w: [u32; 64] = [0u32; 64]
+    let st = hash.state
     let off = 0u64
-    while off < padded.len() {
-        let block = padded.items.slice_mut(off, off + 64u64)
-        sha256_compress(mut state, block, mut w)
+    while off < hash.buf.len() {
+        let block = hash.buf.items.slice_mut(off, off + 64u64)
+        sha256_compress(mut st, block, mut w)
         off += 64u64
     }
     let out = std.bytes.Bytes.with_capacity(64u64)
     let k = 0u64
     while k < 8u64 {
-        let v = state[k]
+        let v = st[k]
         let shift = 28u32
         let q = 0u32
         while q < 8u32 {
@@ -131,6 +165,11 @@ pub fn sha256_hex(bytes: [u8]) -> str {
         k += 1u64
     }
     out.to_str() ?? ""
+}
+
+/// SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
+pub fn sha256_hex(bytes: [u8]) -> str {
+    sha256_finish(sha256_update(move sha256_new(), bytes))
 }
 
 /// Manifiesto determinista v2: todos los metadatos extra, sin timestamps.

@@ -157,7 +157,8 @@ lleva `package.blood`, `film.json`, `scene.blood` y `AGENTS.md` con rutas
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
 ```
 
-Los 46 tests cubren el protocolo v1/v2, confinamiento, previews comparables,
+Los 52 tests cubren el protocolo v1/v2, `--call` one-shot, la fachada `stills`,
+confinamiento, previews comparables,
 EXR/audio/overlays, `render_farm` paralelo y reanudación, política CPU vs GPU,
 manipulación de manifiesto, plantillas, shaders de fuente única, ciclo de vida
 de `GpuHarnessSession` (`MAX_LIVE=1`, sin fuga de Chrome) y el layout modular.

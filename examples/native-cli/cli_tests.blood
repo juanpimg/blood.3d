@@ -478,3 +478,103 @@ test "cli: verify checks optional declared SHA-256 of assets" {
         assert res.err().unwrap_or("").contains("sha256 mismatch")
     }
 }
+
+const PROOF_DIR: str = "/tmp/opencode/b3d-cli-proof-tests"
+
+/// Generates a tiny deterministic 2-frame 16x16 MP4 with ffmpeg when available.
+fn proof_fixture() -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    std.sys.Fs.make_dir_all(PROOF_DIR) catch { _ => return .None }
+    let path = "${PROOF_DIR}/proof_2f.mp4"
+    let cmd = std.sys.command("ffmpeg")
+    std.sys.arg(mut cmd, "-y")
+    std.sys.arg(mut cmd, "-v")
+    std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, "lavfi")
+    std.sys.arg(mut cmd, "-i")
+    std.sys.arg(mut cmd, "color=c=red:s=16x16:r=8")
+    std.sys.arg(mut cmd, "-frames:v")
+    std.sys.arg(mut cmd, "2")
+    std.sys.arg(mut cmd, "-pix_fmt")
+    std.sys.arg(mut cmd, "yuv420p")
+    std.sys.arg(mut cmd, path)
+    let out = try { std.sys.run_bytes(cmd, 0u64)? } catch { _ => return .None }
+    match out.status {
+        .Code { code: 0u8 } => .Some(path)
+        _ => .None
+    }
+}
+
+/// Decodes the fixture with ffmpeg to raw rgb24 bytes for an independent hash.
+fn proof_raw_rgb(path: str) -> Option<Vec<u8>> needs { std.sys.Env, std.sys.Process } {
+    let cmd = std.sys.command("ffmpeg")
+    std.sys.arg(mut cmd, "-v")
+    std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-i")
+    std.sys.arg(mut cmd, path)
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, "rawvideo")
+    std.sys.arg(mut cmd, "-pix_fmt")
+    std.sys.arg(mut cmd, "rgb24")
+    std.sys.arg(mut cmd, "-")
+    let out = try { std.sys.run_bytes(cmd, 1048576u64)? } catch { _ => return .None }
+    match out.status {
+        .Code { code: 0u8 } => .Some(out.stdout)
+        _ => .None
+    }
+}
+
+test "cli: proof decodes full video to rgb24 and hashes raw bytes stably" {
+    provide { std.sys.Host } {
+        let path = proof_fixture() ?? return
+        let raw = proof_raw_rgb(path) ?? return
+        assert raw.len() == 1536u64
+        let expected = blood3d.video.sha256_hex(raw.view_of())
+        let r1 = dispatch(["proof", path.clone(), "--json"])
+        let r2 = dispatch(["proof", path.clone(), "--json"])
+        assert r1.status == 0u8
+        assert r2.status == 0u8
+        assert r1.stderr == ""
+        assert r1.stdout == r2.stdout
+        assert r1.stdout.contains("\"ok\":true")
+        assert r1.stdout.contains("\"frames\":2")
+        assert r1.stdout.contains("\"width\":16")
+        assert r1.stdout.contains("\"height\":16")
+        assert r1.stdout.contains("\"fps\":8")
+        assert r1.stdout.contains("\"decoded_rgb_sha256\":\"${expected}\"")
+        let plain = dispatch(["proof", path.clone()])
+        assert plain.status == 0u8
+        assert plain.stderr == ""
+        assert plain.stdout.contains("decoded_rgb_sha256=${expected}")
+    }
+}
+
+test "cli: proof --out extracts a slice and --frames caps decoded frames" {
+    provide { std.sys.Host } {
+        let path = proof_fixture() ?? return
+        let slice = "${PROOF_DIR}/slice.jpg"
+        let r = dispatch(["proof", path.clone(), "--out", slice.clone(), "--frames", "1", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        assert r.stdout.contains("\"frames\":1")
+        let bytes: Vec<u8> = std.sys.Fs.read(slice) ?? return
+        assert bytes.len() > 2u64
+        assert bytes[0u64] == 0xFFu8
+        assert bytes[1u64] == 0xD8u8
+    }
+}
+
+test "cli: proof rejects invalid video and bad --frames" {
+    provide { std.sys.Host } {
+        let r = dispatch(["proof", "${PROOF_DIR}/missing_video.mp4", "--json"])
+        assert r.status == 1u8
+        assert r.stdout == ""
+        assert !r.stderr.is_empty()
+        let r2 = dispatch(["proof", "proof_fixture_missing.mp4", "--frames", "0", "--json"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+        let r3 = dispatch(["proof"])
+        assert r3.status == 2u8
+        assert r3.stdout == ""
+    }
+}

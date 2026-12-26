@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 229 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 233 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -896,13 +896,35 @@ Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
 - `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
 - `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
 
+### `pub struct Sha256`
+
+Streaming SHA-256 state with a fixed 64-byte staging buffer.
+
+**Miembros:**
+
+- `state`: Eight 32-bit digest words.
+- `buf`: Bytes waiting to complete a 64-byte block.
+- `total`: Total number of raw bytes absorbed.
+
 ### `pub fn manifest_v2_json( plan: VideoPlanV2, pixel_blake3: str, audio_sha256: str, exr_sha256: str, ) -> str`
 
 Construye el JSON canónico del manifiesto v2 en orden fijo de claves.
 
+### `pub fn sha256_finish(move hash: Sha256) -> str`
+
+Finalises `hash` and returns 64 lowercase hexadecimal characters.
+
 ### `pub fn sha256_hex(bytes: [u8]) -> str`
 
 SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
+
+### `pub fn sha256_new() -> Sha256`
+
+Creates a fresh SHA-256 state.
+
+### `pub fn sha256_update(move hash: Sha256, bytes: [u8]) -> Sha256`
+
+Absorbs `bytes` into `hash` in constant memory, one 64-byte block at a time.
 
 ## `pkg/blood3d/video/pipeline_v2_plan.blood`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 30 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 33 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/native-cli/catalog.blood`
 
@@ -127,7 +127,7 @@ Pinned Blood toolchain of this workspace.
 
 Release version of blood.3d.
 
-### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env }`
+### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
 
 Parses `argv` (subcommand first) into a response.
 
@@ -135,7 +135,7 @@ Parses `argv` (subcommand first) into a response.
 
 Whether `cmd` is one of the canonical headless render subcommands.
 
-### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
+### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process }`
 
 Writes the response of `argv` to stdout/stderr and returns its exit code.
 
@@ -287,3 +287,33 @@ optional SHA-256 digest.
 ### `pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }`
 
 Dispatches `params` and `verify` from `argv` (subcommand first).
+
+## `examples/native-cli/proof_cli.blood`
+
+### `pub struct ProofJson`
+
+Stable JSON payload of `proof --json`, in declaration order.
+
+**Miembros:**
+
+- `ok`: True when the full decode succeeded and produced at least one frame.
+- `video`: Video path as requested on the command line.
+- `frames`: Number of decoded RGB frames.
+- `width`: Decoded frame width in pixels.
+- `height`: Decoded frame height in pixels.
+- `fps`: Average frame rate reported by ffprobe.
+- `decoded_rgb_sha256`: Lowercase SHA-256 of all decoded RGB24 bytes.
+
+### `pub struct ProofResult`
+
+Pure result of a `proof` invocation: stdout, stderr and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 1 decode failure, 2 usage error.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub fn dispatch(argv: [str]) -> ProofResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
+
+Dispatches `proof` from `argv` (subcommand first).

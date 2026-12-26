@@ -627,6 +627,30 @@ test "pipeline_v2: manifest_v2_json has fixed keys, no timestamps and sha256 vec
     assert !m1.contains("2026")
 }
 
+test "pipeline_v2: streaming sha256 matches one-shot sha256_hex over raw bytes" {
+    let input: Vec<u8> = Vec.with_capacity(1000u64)
+    let k = 0u64
+    while k < 1000u64 {
+        input.push(((k * 37u64 + 11u64) % 256u64).to_u8())
+        k += 1u64
+    }
+    let want = sha256_hex(input.view_of())
+    let chunks: [u64; 5] = [1u64, 7u64, 64u64, 65u64, 863u64]
+    let h = sha256_new()
+    let i = 0u64
+    let at = 0u64
+    while i < chunks.len() {
+        let n = chunks[i]
+        h = sha256_update(move h, input.items.slice(at, at + n))
+        at += n
+        i += 1u64
+    }
+    assert sha256_finish(h) == want
+    assert sha256_finish(sha256_new()) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    assert sha256_hex(std.bytes.of_str("abc").view_of())
+        == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+}
+
 test "pipeline_v2: hosted backend without session returns typed error, never pixels" {
     let req = HostedFrameRequest {
         backend: .WebGpu

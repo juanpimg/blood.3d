@@ -7,7 +7,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host } { return run_main() }
 }
 
-fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process } {
     let argv = std.os.args()
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     let cfg = blood3d.host.native.parse_headless_args(argv)

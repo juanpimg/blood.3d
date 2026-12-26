@@ -1631,6 +1631,108 @@ class GpuSessionLifecycleTests(unittest.TestCase):
         self.assertEqual(self.live(), [])
 
 
+class OneShotCallTests(unittest.TestCase):
+    """`--call` runs a single MCP tool without a persistent stdio server or Chrome."""
+
+    def run_call(self, *args: str, env: dict | None = None):
+        e = {"BLOOD3D_MCP_WORKSPACE": str(ROOT)}
+        if env:
+            e.update(env)
+        return subprocess.run(
+            [sys.executable, str(SERVER), "--call", *args],
+            capture_output=True, text=True, env={**os.environ, **e}, timeout=90,
+        )
+
+    def test_call_engine_info_ok_without_chrome(self):
+        proc = self.run_call("engine_info")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = json.loads(proc.stdout)
+        self.assertTrue(out["ok"])
+        self.assertIn("engine", out)
+        self.assertEqual(out["tool"], "engine_info")
+        self.assertIn("engine_version", out["result"])
+        self.assertEqual(out["files"], [])
+
+    def test_call_unknown_tool_exits_2(self):
+        proc = self.run_call("no_existe")
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("unknown tool", proc.stderr)
+
+    def test_call_invalid_fields_exit_2(self):
+        proc = self.run_call("engine_info", '{"nope": 1}')
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, "")
+        self.assertIn("field", proc.stderr)
+        bad_json = self.run_call("engine_info", "{not json")
+        self.assertEqual(bad_json.returncode, 2)
+        self.assertEqual(bad_json.stdout, "")
+        bad_args = self.run_call("preview_frame", "[]")
+        self.assertEqual(bad_args.returncode, 2)
+        self.assertEqual(bad_args.stdout, "")
+
+    def test_call_preview_frame_writes_blobs_and_json_only_skips_them(self):
+        with tempfile.TemporaryDirectory() as td:
+            ws, env = make_mock_workspace(Path(td))
+            out_dir = Path(td) / "out"
+            args = json.dumps({"project": "films/demo", "frame": 0})
+            proc = self.run_call("preview_frame", args, "--out-dir", str(out_dir), env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertTrue(out["ok"])
+            self.assertEqual(out["tool"], "preview_frame")
+            self.assertIn("pixel_blake3", out["result"])
+            self.assertIn("raw_sha256", out["result"])
+            self.assertEqual(len(out["files"]), 1)
+            self.assertEqual(out["files"][0]["name"], "image_0.png")
+            self.assertGreater(out["files"][0]["bytes"], 0)
+            blob = Path(out["files"][0]["path"])
+            self.assertTrue(blob.is_file())
+            self.assertEqual(blob.read_bytes(), (out_dir / "image_0.png").read_bytes())
+            self.assertEqual(proc.stderr, "")
+
+            json_only_dir = Path(td) / "json_only"
+            proc2 = self.run_call("preview_frame", args, "--out-dir", str(json_only_dir),
+                                  "--json-only", env=env)
+            self.assertEqual(proc2.returncode, 0, proc2.stderr)
+            out2 = json.loads(proc2.stdout)
+            self.assertTrue(out2["ok"])
+            self.assertEqual(out2["files"][0]["name"], "image_0.png")
+            self.assertFalse(json_only_dir.exists())
+
+
+class StillsFacadeTests(unittest.TestCase):
+    """`tools/blood3d stills --help` and `--dry-run` never render or launch Chrome."""
+
+    @staticmethod
+    def run_stills(*args: str):
+        wrapper = ROOT / "tools" / "blood3d"
+        return subprocess.run(
+            [str(wrapper), "stills", *args],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def test_stills_help_lists_options_without_rendering(self):
+        proc = self.run_stills("--help")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--at", proc.stdout)
+        self.assertIn("--out", proc.stdout)
+        self.assertIn("--dry-run", proc.stdout)
+        self.assertNotIn('"frames"', proc.stdout)
+
+    def test_stills_dry_run_emits_plan_json_without_rendering(self):
+        proc = self.run_stills("tools/mcp/sample-film", "--at", "f0,f1", "--dry-run", "--json")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        plan = json.loads(proc.stdout)
+        self.assertEqual(plan["project"], "tools/mcp/sample-film")
+        self.assertEqual(len(plan["frames"]), 2)
+        self.assertEqual([f["frame"] for f in plan["frames"]], [0, 1])
+        self.assertEqual(plan["frames"][0]["time_s"], 0.0)
+        self.assertTrue(plan["dry_run"])
+        self.assertIn("--call", plan["bridge"])
+        self.assertIn("preview_frame", plan["bridge"])
+
+
 class ModuleLayoutTests(unittest.TestCase):
     """Modular MCP layout preserves the entrypoint contract and module size cap."""
 

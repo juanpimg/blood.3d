@@ -26,6 +26,10 @@ fi
 cd "$root"
 
 export PATH="$HOME/.blood/bin:$PATH"
+# `stills` is delegated to the one-shot MCP bridge until its native migration.
+if [ "${1:-}" = "stills" ]; then
+    exec python3 "$root/tools/mcp/blood3d_stills.py" "$@"
+fi
 blood_bin=${BLOOD3D_BIN:-${BLOOD:-$HOME/.blood/bin/blood}}
 if ! command -v "$blood_bin" >/dev/null 2>&1; then
     echo "blood3d: blood executable not found ($blood_bin); set BLOOD3D_BIN or install Blood 0.0.23" >&2

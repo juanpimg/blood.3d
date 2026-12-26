@@ -3112,6 +3112,7 @@ fn	blood3d.video	RecipeAssetCache.read	pub fn RecipeAssetCache.read(cache: Recip
 fn	blood3d.video	RecipeAssetCache.read_fast	pub fn RecipeAssetCache.read_fast(cache: RecipeAssetCache, entry: str) -> Option<Vec<u8>> needs { std.sys.Fs }	Lectura rápida para blobs grandes generados por el propio harness: valida magic y longitud declarada sin recomputar BLAKE3 sobre decenas de MiB, y recorta el tráiler en O(1) sin copiar el payload.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	RecipeAssetCache.write	pub fn RecipeAssetCache.write( cache: view RecipeAssetCache, entry: str, bytes: [u8], ) -> bool needs { std.sys.Fs }	Escribe `bytes` seguidos de su tráiler (`BLAKE3 || len || magic`). Devuelve false si no se pudo crear; un fichero concurrente parcial se rechaza.	docs/llms-full/blood3d.video.md
 const	blood3d.video	SAMPLE_RATE	pub const SAMPLE_RATE: u32	Canonical offline sample rate, in Hz.	docs/llms-full/blood3d.video.md
+struct	blood3d.video	Sha256	pub struct Sha256	Streaming SHA-256 state with a fixed 64-byte staging buffer.	docs/llms-full/blood3d.video.md
 struct	blood3d.video	Shot	pub struct Shot	One shot of a film's timeline, in seconds.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	Shot.contains	pub fn Shot.contains(shot: Shot, time_s: f64) -> bool	True when `shot` covers `time_s` in `[start_s, end_s)`.	docs/llms-full/blood3d.video.md
 enum	blood3d.video	TextAlign	pub enum TextAlign	Horizontal anchoring of a text run.	docs/llms-full/blood3d.video.md
@@ -3231,7 +3232,10 @@ fn	blood3d.video	run	pub fn run(frame: (f32, mut FrameCtx) -> u8) -> u8 needs { 
 fn	blood3d.video	run_v2	pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	run_v2_with_session	pub fn run_v2_with_session( frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).	docs/llms-full/blood3d.video.md
 fn	blood3d.video	safe_asset_path	pub fn safe_asset_path(project_dir: str, name: str) -> Option<str>	Valida que `name` sea una ruta relativa, declarada y contenida en `project_dir`.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	sha256_finish	pub fn sha256_finish(move hash: Sha256) -> str	Finalises `hash` and returns 64 lowercase hexadecimal characters.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	sha256_hex	pub fn sha256_hex(bytes: [u8]) -> str	SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	sha256_new	pub fn sha256_new() -> Sha256	Creates a fresh SHA-256 state.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	sha256_update	pub fn sha256_update(move hash: Sha256, bytes: [u8]) -> Sha256	Absorbs `bytes` into `hash` in constant memory, one 64-byte block at a time.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	shot_at	pub fn shot_at(film: FilmSpec, t: f64) -> str	Identifier of the shot covering `t` in `[start_s, end_s)`, or `""` when no shot covers it.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	stats_json	pub fn stats_json( frame_index: u64, time_s: f64, width: u32, height: u32, pixel_blake3: str, seed: u64, ) -> str	Canonical JSON stats line for one frame.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	sync_to_beat	pub fn sync_to_beat(time_s: f64, bpm: f64, subdivisions: u32) -> f64	Snaps `time_s` to the nearest `subdivisions`-th of a beat.	docs/llms-full/blood3d.video.md
@@ -3278,6 +3282,8 @@ struct	native_cli	MeasureJson	pub struct MeasureJson	Perceptual and per-channel 
 struct	native_cli	ParamsJson	pub struct ParamsJson	JSON payload of `params --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	PickJson	pub struct PickJson	One decoded RGBA8 pixel sample of `pick --json`.	docs/llms-full/native_cli.md
 struct	native_cli	ProjectResult	pub struct ProjectResult	Pure result of a project subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
+struct	native_cli	ProofJson	pub struct ProofJson	Stable JSON payload of `proof --json`, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	ProofResult	pub struct ProofResult	Pure result of a `proof` invocation: stdout, stderr and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	RankedEntry	pub struct RankedEntry	A catalog entry ranked against one query.	docs/llms-full/native_cli.md
 struct	native_cli	RecipeInputsJson	pub struct RecipeInputsJson	Stable recipe inputs (no timestamps or absolute paths).	docs/llms-full/native_cli.md
 const	native_cli	TOOLCHAIN	pub const TOOLCHAIN: str	Pinned Blood toolchain of this workspace.	docs/llms-full/native_cli.md
@@ -3285,12 +3291,13 @@ const	native_cli	VERSION	pub const VERSION: str	Release version of blood.3d.	doc
 struct	native_cli	VerifyJson	pub struct VerifyJson	JSON payload of `verify --json`, in declaration order.	docs/llms-full/native_cli.md
 fn	native_cli	check_assets	pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }	Checks that every declared asset exists, is non-empty and matches its optional SHA-256 digest.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }	Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.	docs/llms-full/native_cli.md
-fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs }	Dispatches `pick <png> <x,y> [--json]` and `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }	Dispatches `params` and `verify` from `argv` (subcommand first).	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProofResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Dispatches `proof` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	is_render_command	pub fn is_render_command(cmd: str) -> bool	Whether `cmd` is one of the canonical headless render subcommands.	docs/llms-full/native_cli.md
 fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `help`, `info` and the agent subcommands, plus the `render`/`bench` canonical software renderer. Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`	docs/llms-full/native_cli.md
-fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
+fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
 fn	native_cli	search	pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs }	Searches `docs/catalog.tsv` for `query`, returning up to `limit` matches ordered by relevance (exact name > name prefix > name tokens > signature and summary tokens), then by name, package and signature.	docs/llms-full/native_cli.md
 fn	native_viewer	main	pub fn main() -> u8	Headless native viewer: renders the canonical scene to a PNG file. Usage: `blood run native_viewer.main -- --out frame.png --software`	docs/llms-full/native_viewer.md
 fn	pt_showcase	bound_map_slots	pub fn bound_map_slots(scene: blood3d.render.pt.PtScene) -> u64	Number of bound PBR map slots across all materials in `scene`.	docs/llms-full/pt_showcase.md

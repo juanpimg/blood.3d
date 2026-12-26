@@ -15,6 +15,8 @@ tools/blood3d params films/showcase --json --set ssaa=1 --set samples_spp=4
 tools/blood3d verify films/showcase --json
 tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
 tools/blood3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
+tools/blood3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/blood3d proof /tmp/opencode/sample.mp4 --json
 tools/blood3d render --out /tmp/opencode/frame.png
 blood build examples/native-cli --release -o /tmp/native-cli
 blood run native_cli.main -- info
@@ -91,3 +93,23 @@ renderizan, lanzan Chrome ni escriben en `film.json`.
 Fixtures: `fixtures/bad_film.json` (dimensión negativa y `fps=0`),
 `fixtures/missing_asset_film.json` (asset inexistente) y
 `fixtures/sha256_film.json` (SHA-256 declarado y válido).
+
+## Stills y prueba de vídeo decodificado
+
+- `stills` se despacha en `tools/blood3d` antes del binario Blood y delega en
+  `python3 tools/mcp/blood3d_stills.py`, que invoca
+  `python3 tools/mcp/blood3d_mcp.py --call preview_frame` por cada frame. Con
+  `--at f0,f180` (o tiempos en segundos), `--out DIR`, `--set k=v`,
+  `--width`/`--height` y `--json` guarda `<out>/f<N>.png` y devuelve
+  `{frames:[{frame,time_s,path,pixel_blake3,raw_sha256}], recipe_hash}`.
+  `--dry-run` y `--help` no renderizan ni abren Chrome; los errores del MCP se
+  propagan con exit != 0.
+- `proof <video> [--out slice.jpg] [--frames N] [--json]` (`proof_cli.blood`)
+  consulta dimensiones y fps con `ffprobe` y decodifica el vídeo completo con
+  `ffmpeg` a `rgb24` por Streaming (`std.sys.spawn_io` + `read_stdout_some`),
+  alimentando el hasher incremental `blood3d.video.sha256_new`/
+  `sha256_update`/`sha256_finish` en memoria constante. Devuelve
+  `{ok,video,frames,width,height,fps,decoded_rgb_sha256}` o una línea compacta;
+  con `--out` extrae el primer frame y con `--frames N` acota la decodificación.
+  Si `ffmpeg` falla o no se decodifica ningún frame devuelve exit 1; los errores
+  de uso devuelven exit 2. Diagnósticos siempre en stderr.

@@ -331,6 +331,34 @@ Errores estructurados (`isError: true`, `structuredContent`):
 `RENDER_ERROR`, `ENCODE_ERROR`, `VERIFY_FAILED`, con `message`, `file`, `line`,
 `hint` y, cuando aplica, `mismatches`.
 
+## Invocación one-shot (`--call`) y fachada `stills`
+
+Además del servidor stdio persistente, el entrypoint admite una llamada única
+sin abrir Chrome salvo que la herramienta lo pida:
+
+```sh
+python3 tools/mcp/blood3d_mcp.py --call engine_info
+python3 tools/mcp/blood3d_mcp.py --call preview_frame '{"project":"films/showcase","frame":0}' \
+    --out-dir /tmp/opencode/stills
+```
+
+`--call TOOL [JSON] [--out-dir DIR] [--json-only]` valida el nombre de la
+herramienta y los campos contra `tools/list` (rechazo con exit 2 en stderr),
+ejecuta `Server.tools_call` y cierra el servidor antes de salir. Escribe un
+único JSON canónico en stdout con `{ok, engine, server_version, tool, result,
+files:[{name,bytes,path?}]}`; los diagnósticos van a stderr. `--out-dir` vuelca
+los blobs PNG (`image_0.png`, …); `--json-only` devuelve solo los metadatos sin
+escribir ficheros. Un fallo de herramienta devuelve `{ok:false, error}` y
+exit != 0.
+
+`tools/blood3d stills <project> --at f0,f180 [--out DIR] [--set k=v]...
+[--width W --height H] [--json]` delega en ese puente invocando
+`preview_frame` por cada entrada de `--at` (índices `f<N>` o segundos), calcula
+`scale` a partir de `film.json` si se piden `--width`/`--height`, guarda
+`<out>/f<N>.png` y emite `{frames:[{frame,time_s,path,pixel_blake3,raw_sha256}],
+recipe_hash}` (o una línea por frame). `--dry-run` imprime el plan sin renderizar
+y `--help` muestra las opciones; los errores del MCP se propagan con exit != 0.
+
 ## Código y pruebas
 
 `tools/mcp/blood3d_mcp.py` es un entrypoint fino que reexporta la superficie
@@ -338,8 +366,9 @@ pública de `tools/mcp/blood3d_mcp_lib/`: constantes y configuración
 (`constants.py`, `config.py`), helpers de imagen (`image.py`), política y
 validación (`policy.py`, `film.py`), shaders de fuente única (`shaders.py`),
 puente Chrome (`gpu_harness.py`), `Server` compuesto de mixins
-(`server_core.py`, `server_{projects,video,encode,farm,verify,rpc}.py`) y
-transporte/CLI (`cli.py`). Ni el protocolo ni las recetas cambian; para un
+(`server_core.py`, `server_{projects,video,encode,farm,verify,rpc}.py`),
+transporte, CLI y `--call` (`cli.py`) y la fachada `stills`
+(`blood3d_stills.py`). Ni el protocolo ni las recetas cambian; para un
 flujo JSON-RPC copiable de extremo a extremo, ver
 [`skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md).
 
