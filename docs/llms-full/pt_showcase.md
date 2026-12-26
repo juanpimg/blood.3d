@@ -15,7 +15,7 @@
 
 Contexto local: [examples/pt-showcase/AGENTS.md](../../examples/pt-showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 11 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 12 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/pt-showcase/main.blood`
 
@@ -38,6 +38,16 @@ The caller builds the final BVH with `pt_build_bvh`.
 ### `pub fn fnv64(bytes: [u8]) -> u64`
 
 FNV-1a 64-bit hash of an RGBA8 plane.
+
+### `pub fn frozen_showcase_look(mut rgba: Vec<u8>)`
+
+Frozen display-referred look of the path-traced poster and `showcase-pt`.
+
+The historical PT bridge encoded sRGB twice (once in `apply_color_pipeline`,
+once in `encode_rgba8`), so its display codes are `srgb(srgb(tone(hdr)))`.
+Now that `pt_rgba8_from_hdr` applies a single OETF, this explicit RGB-only
+display->display curve restores the frozen poster codes bit for bit. Alpha
+is left untouched; no linear HDR radiance is faked.
 
 ### `pub fn helmet_setup( imp_helmet: view blood3d.loaders.gltf.ImportedScene, yaw: f32, ) -> (Vec<blood3d.render.pt.PtMeshBinding>, Vec<blood3d.material.MaterialExtV2>)`
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 223 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 223 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -841,6 +841,63 @@ unchanged. Nothing nondeterministic is printed.
 
 ## `pkg/blood3d/video/pipeline_v2.blood`
 
+### `pub fn execute_v2(args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs }`
+
+Ejecuta `execute_v2_session` sin sesión GPU (binario nativo).
+
+### `pub fn execute_v2_session( args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs }`
+
+Ejecuta `frame` con argumentos explícitos y una sesión GPU opcional.
+
+Devuelve `ERR_OK`, un `ERR_*` del arnés o el código no nulo del callback.
+Las claves adicionales de `--stats` nunca se mezclan con las 6 de v1.
+
+### `pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
+
+Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.
+
+### `pub fn run_v2_with_session( frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
+
+Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).
+
+Lee `std.os.args()`, delega en `execute_v2_session` y devuelve `ERR_OK` o
+un `ERR_*` estable; nunca imprime nada no determinista.
+
+## `pkg/blood3d/video/pipeline_v2_frame.blood`
+
+### `pub fn decode_wav_pcm16(bytes: [u8]) -> Option<AudioBuffer>`
+
+Decodifica un WAV PCM16 canónico (mono o estéreo) a `AudioBuffer`.
+
+## `pkg/blood3d/video/pipeline_v2_manifest.blood`
+
+### `pub struct ManifestV2`
+
+Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
+
+**Miembros:**
+
+- `quality`: Preset de calidad (`quality_to_options`).
+- `backend`: Nombre canónico del backend (`BackendId.name`).
+- `post`: Preset de post-proceso (`post_preset_name`).
+- `samples_spp`: Muestras por píxel efectivas.
+- `ssaa`: Factor de supersampling por eje (`1..=4`).
+- `asset_hashes`: Assets declarados y sus hashes BLAKE3, en orden de declaración.
+- `audio_sha256`: SHA-256 del WAV generado (o cadena vacía si no hay audio).
+- `exr_sha256`: SHA-256 del EXR generado (o cadena vacía si no hay EXR).
+- `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
+- `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
+
+### `pub fn manifest_v2_json( plan: VideoPlanV2, pixel_blake3: str, audio_sha256: str, exr_sha256: str, ) -> str`
+
+Construye el JSON canónico del manifiesto v2 en orden fijo de claves.
+
+### `pub fn sha256_hex(bytes: [u8]) -> str`
+
+SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
+
+## `pkg/blood3d/video/pipeline_v2_plan.blood`
+
 ### `pub enum AudioSpec`
 
 Fuente de audio declarada en `film.json` v2.
@@ -879,23 +936,6 @@ Claves opcionales de `film.json` v2 con defaults backwards-compatible.
 ### `pub fn FilmSpecV2.default() -> FilmSpecV2`
 
 Defaults v1: Draft, CPU raster, Neutral, 1 spp, 1x SSAA, sin assets ni overlays.
-
-### `pub struct ManifestV2`
-
-Manifiesto determinista v2: todos los metadatos extra, sin timestamps.
-
-**Miembros:**
-
-- `quality`: Preset de calidad (`quality_to_options`).
-- `backend`: Nombre canónico del backend (`BackendId.name`).
-- `post`: Preset de post-proceso (`post_preset_name`).
-- `samples_spp`: Muestras por píxel efectivas.
-- `ssaa`: Factor de supersampling por eje (`1..=4`).
-- `asset_hashes`: Assets declarados y sus hashes BLAKE3, en orden de declaración.
-- `audio_sha256`: SHA-256 del WAV generado (o cadena vacía si no hay audio).
-- `exr_sha256`: SHA-256 del EXR generado (o cadena vacía si no hay EXR).
-- `pixel_blake3`: BLAKE3 hexadecimal del plano RGBA8 final (idéntico a `--stats`).
-- `recipe_inputs`: Entradas canónicas que determinan el frame, sin rutas absolutas ni reloj.
 
 ### `pub struct OverlaySpec`
 
@@ -987,25 +1027,6 @@ Plan v2 resuelto y validado para un único frame (y el rango de la película).
 
 Decodifica las claves opcionales v2 de un `film.json`, ignorando el resto.
 
-### `pub fn decode_wav_pcm16(bytes: [u8]) -> Option<AudioBuffer>`
-
-Decodifica un WAV PCM16 canónico (mono o estéreo) a `AudioBuffer`.
-
-### `pub fn execute_v2(args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs }`
-
-Ejecuta `execute_v2_session` sin sesión GPU (binario nativo).
-
-### `pub fn execute_v2_session( args: VideoJobV2, frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs }`
-
-Ejecuta `frame` con argumentos explícitos y una sesión GPU opcional.
-
-Devuelve `ERR_OK`, un `ERR_*` del arnés o el código no nulo del callback.
-Las claves adicionales de `--stats` nunca se mezclan con las 6 de v1.
-
-### `pub fn manifest_v2_json( plan: VideoPlanV2, pixel_blake3: str, audio_sha256: str, exr_sha256: str, ) -> str`
-
-Construye el JSON canónico del manifiesto v2 en orden fijo de claves.
-
 ### `pub fn overlay_active(o: OverlaySpec, t: f64) -> bool`
 
 True cuando `t` cae en la ventana temporal de la capa.
@@ -1036,21 +1057,6 @@ sola vez para `quality`, `post`, `color` (incl. `exposure`), `samples_spp`,
 `plan.options`, `plan.post`, `plan.color`, `plan.settings` y `plan.v2` son
 vistas coherentes del mismo resultado; `v2_effective_config` del backend
 recibe `options.post` ya resuelto y no introduce un segundo mapeo.
-
-### `pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
-
-Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.
-
-### `pub fn run_v2_with_session( frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
-
-Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).
-
-Lee `std.os.args()`, delega en `execute_v2_session` y devuelve `ERR_OK` o
-un `ERR_*` estable; nunca imprime nada no determinista.
-
-### `pub fn sha256_hex(bytes: [u8]) -> str`
-
-SHA-256 hexadecimal en minúsculas (64 caracteres) de `bytes`.
 
 ## `pkg/blood3d/video/render_backends.blood`
 

@@ -34,13 +34,13 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.render.cpu` | [`docs/llms-full/blood3d.render.cpu.md`](llms-full/blood3d.render.cpu.md) | 520 | 73572 |
 | `blood3d.render.gpu` | [`docs/llms-full/blood3d.render.gpu.md`](llms-full/blood3d.render.gpu.md) | 145 | 32163 |
 | `blood3d.render.post` | [`docs/llms-full/blood3d.render.post.md`](llms-full/blood3d.render.post.md) | 103 | 27561 |
-| `blood3d.render.pt` | [`docs/llms-full/blood3d.render.pt.md`](llms-full/blood3d.render.pt.md) | 112 | 31032 |
+| `blood3d.render.pt` | [`docs/llms-full/blood3d.render.pt.md`](llms-full/blood3d.render.pt.md) | 112 | 31365 |
 | `blood3d.resource` | [`docs/llms-full/blood3d.resource.md`](llms-full/blood3d.resource.md) | 107 | 20028 |
 | `blood3d.scene` | [`docs/llms-full/blood3d.scene.md`](llms-full/blood3d.scene.md) | 384 | 57641 |
 | `blood3d.shader` | [`docs/llms-full/blood3d.shader.md`](llms-full/blood3d.shader.md) | 51 | 13248 |
 | `blood3d.spikes` | [`docs/llms-full/blood3d.spikes.md`](llms-full/blood3d.spikes.md) | 1 | 922 |
 | `blood3d.testing` | [`docs/llms-full/blood3d.testing.md`](llms-full/blood3d.testing.md) | 75 | 19757 |
-| `blood3d.video` | [`docs/llms-full/blood3d.video.md`](llms-full/blood3d.video.md) | 223 | 53491 |
+| `blood3d.video` | [`docs/llms-full/blood3d.video.md`](llms-full/blood3d.video.md) | 223 | 53637 |
 | `blood3d_character` | [`docs/llms-full/blood3d_character.md`](llms-full/blood3d_character.md) | 0 | 861 |
 | `blood3d_film` | [`docs/llms-full/blood3d_film.md`](llms-full/blood3d_film.md) | 0 | 753 |
 | `blood3d_pbr_showcase` | [`docs/llms-full/blood3d_pbr_showcase.md`](llms-full/blood3d_pbr_showcase.md) | 0 | 838 |
@@ -51,7 +51,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `gltf_bench` | [`docs/llms-full/gltf_bench.md`](llms-full/gltf_bench.md) | 1 | 937 |
 | `native_cli` | [`docs/llms-full/native_cli.md`](llms-full/native_cli.md) | 1 | 1025 |
 | `native_viewer` | [`docs/llms-full/native_viewer.md`](llms-full/native_viewer.md) | 1 | 1007 |
-| `pt_showcase` | [`docs/llms-full/pt_showcase.md`](llms-full/pt_showcase.md) | 11 | 3719 |
+| `pt_showcase` | [`docs/llms-full/pt_showcase.md`](llms-full/pt_showcase.md) | 12 | 4203 |
 | `scene_render` | [`docs/llms-full/scene_render.md`](llms-full/scene_render.md) | 1 | 1335 |
 | `secret_tunnel` | [`docs/llms-full/secret_tunnel.md`](llms-full/secret_tunnel.md) | 1 | 1338 |
 | `showcase` | [`docs/llms-full/showcase.md`](llms-full/showcase.md) | 1 | 1533 |

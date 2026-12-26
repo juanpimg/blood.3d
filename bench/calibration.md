@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1429 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1438 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -1431,5 +1431,130 @@ tenue en el suelo en f405, iluminación algo plana/deslavada y cola del zorro
 cortada en el borde izquierdo en f405. No se falsea ninguna métrica ni se cierra
 C9 por este render.
 
-> **Vigencia:** `25d776fb…` es el **final vigente actual**; `bb2a7310…` y
-> `172a8e79…` (y `399106c4…`, `d8a0a356…`) son **históricos y superados**.
+> **Vigencia en Ola 7:** `25d776fb…` fue el **final vigente tras 7B**;
+> `bb2a7310…` y `172a8e79…` (y `399106c4…`, `d8a0a356…`) quedaron
+> **históricos y superados**. El look 8B invalidó también `25d776fb…`;
+> vigencia posterior en el apartado `(e)` del acta de Ola 8.
+
+## Acta · Ola 8: base GPU exacta, look v8, color PT y split pipeline (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1438/1438 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
+`blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
+huecos), 75 códigos `B3D`. Ninguna cifra estimada: lo no medido queda declarado
+pendiente. Estado vigente en `docs/state.md`.
+
+### (a) 8A · base exacta CPU-model en GPU (regresión documentada; C9 NO cerrado)
+
+Se integra como **base nueva** el arnés de paridad con el modelo CPU exacto,
+sin tocar los shaders de producción:
+
+- `bench/browser/showcase-shaders.js` nuevo: PBR GLSL/WGSL y post iguales al
+  CPU (SSAO `r=2` / intensidad `0,75`, PCF spiral 16-tap con sesgo de pendiente
+  y suelo ambiental `0,08`, SH9 convolucionada, BRDF LUT f32 nearest, emisivo
+  por luz, AgX + balance + sRGB).
+- `bench/browser/showcase-gpu.js`: cubemap GGX de 3 niveles CPU y FBO/post
+  propios en WebGL2 y WebGPU. Tamaños: `gl-host.js` **18 996 B**,
+  `wgpu-host.js` **24 516 B ≤ 24 576 B**.
+
+Medición contra los **goldens pre-8B** `recipe_hash=5828a1fa…`
+(`/home/jp/opencode-gpu-qa/v7/cpu_golden`, `cpu_raster`, `post:neutral`,
+`ssaa:1`, frames 0/180/405/540/870; `gpu_error=null` en todas las capturas).
+PSNR (dB) / SSIM global **antes (v7) → después (v8)**:
+
+| Backend | f0 | f180 | f405 | f540 | f870 |
+|---|---|---|---|---|---|
+| WebGL2 PSNR | 17,84 → **17,82** | 17,30 → **10,67** | 18,61 → **10,97** | 21,58 → **12,22** | 24,07 → **12,78** |
+| WebGL2 SSIM | 0,364 → **0,140** | 0,652 → **0,009** | 0,652 → **0,030** | 0,734 → **−0,046** | 0,852 → **−0,039** |
+| WebGPU PSNR | 18,95 → **17,47** | 14,14 → **10,67** | 17,38 → **11,22** | 20,37 → **12,09** | 22,08 → **12,67** |
+| WebGPU SSIM | 0,468 → **0,104** | 0,353 → **−0,003** | 0,584 → **0,118** | 0,709 → **0,009** | 0,794 → **0,005** |
+
+> **Regresión real frente a v7 sobre esos goldens, no ocultada.** v7 era mejor
+> contra `5828a1fa…` (hasta 24,07 dB / 0,852 en WebGL2 y 22,08 dB / 0,794 en
+> WebGPU). En v8 ambos backends coinciden entre sí y el fondo queda casi en
+> paridad (RMSE f180 fondo/casco/suelo: GL 10,2/100,2/90,7; WGPU
+> 10,1/112,5/65,0), pero la radiancia directa/especular queda **3–5× baja**
+> con divergencia estructural de normales/specular, y la cadena de mips GGX
+> CPU usa dos niveles 32² mientras GL/WGPU exigen halving de mips
+> (`prefilter(0.5)` → 16², suavizando los softboxes HDRI y reduciendo el IBL
+> especular metálico). El post y SSAO/PCF ya están alineados: el resto es
+> radiancia/normales/mips.
+>
+> **C9 NO cerrado:** umbral intacto **≥ 30 dB y SSIM ≥ 0,95**, sin render GPU
+> de 900 frames ni `ok` falseado. Además, estos goldens `5828a1fa…` quedan
+> **obsoletos por el cambio de escena de 8B** (`e177b088…`): la iteración
+> siguiente debe corregir radiancia/normales/mips, regenerar goldens post-8B y
+> re-medir desde esa base. La carta C9 PBR frente a three.js r188 sigue intacta:
+> **55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`).
+> Evidencia: `/home/jp/opencode-gpu-qa/v8/` (`status.json`, `v8final_*_metrics.json`,
+> `sbs_v8.png`). Validación: `blood check` y tests host **27/27**.
+
+### (b) 8B · correcciones visuales y nuevo look del showcase
+
+Cuatro defectos del QA de 7B corregidos con medición (`cpu_raster`, `ssaa:1`,
+`post neutral`; `CACHE_TAG=showcase-v8-01`):
+
+- **Bandas diagonales del fondo:** `backdrop_material` escribía valores lineares
+  como bytes en una textura `Rgba8UnormSrgb` (3–4 códigos); ahora codifica sRGB
+  con dithering Bayer4 (`srgb_encode_u8_dithered`) y `dither: true` aplica
+  Bayer4 en la única cuantización sRGB8 (`encode_hdr_to_fb`, tras la OETF).
+- **Parche rectangular del suelo en f405:** los decals opacos usaban albedo
+  plano `tint × radial` frente al `tint × mármol` del suelo (media 217/255 ≈
+  0,69 lineal); ahora modulan la textura sRGB del mármol con el radial sobre un
+  disco de 24 segmentos, sin aristas rectas.
+- **Contraste:** key/fill/rim `3,20 / 0,06 / 1,35`, ambient ÷4, exposición
+  `1,12`, viñeta `0,46`, suelo `0,017 / 0,020 / 0,027`. Desviación estándar
+  `sd` f180/f405/f540/f870 `33,6 / 30,7 / 25,8 / 25,6` → `34,6 / 32,6 / 27,0 /
+  26,7`; contraste local f405 `2,39` → `2,48`; `clipHi ≤ 0,029 %`.
+- **Zorro f405:** `target.x = -0,12` en el plano `guardian`, cola completa
+  `x=[110,981]` (antes `[3,926]`), sin tocar f540 ni f870.
+
+3 tests nuevos: dither sin `srgb_output` preserva la fracción sub-código,
+Bayer4 rompe bandas planas de forma determinista y gradiente oscuro sRGB vs
+bytes lineares.
+
+**Nueva receta vigente:**
+`recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`.
+Anclas `pixel_blake3` CPU `ssaa:1` f0/f180/f405/f540/f870:
+`a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` / `b59cb116…`;
+evidencia `/home/jp/opencode-showcase-v8/final/`. **Este look invalida el
+render final de 7B** (`25d776fb…` / `ab89cdf9…`) y todos los anteriores.
+
+### (c) 8C · una sola OETF sRGB en el path tracer (deuda resuelta)
+
+`pt_rgba8_from_hdr` y `pt_frame_to_rgba8` en `pkg/blood3d/render/pt/exr.blood`
+aplican **una sola OETF sRGB** (0,5 → 188) y cuantizan el plano ya display con
+`linear_u8`, eliminando la doble codificación heredada. `films/showcase-pt` no
+compensa nada; `examples/pt-showcase` declara explícitamente
+`frozen_showcase_look` (curva display→display solo sobre RGB, necesaria para
+conservar bit a bit el look congelado del póster, **no una deuda**). +6 tests,
+incluido uno end-to-end en `pkg/blood3d/video/color_pipeline_tests.blood`.
+
+Hashes bit-exactos: póster `sha256=4ccb2b2bb…` / `fnv64=2428148059911948417`,
+showcase-pt f0 `f8fe472d…` / `b57b2301…` (`recipe_hash=7e3fc960…` por cambio
+de escena), golden Cornell `d629e8d9…`. La deuda de doble sRGB PT queda
+**eliminada** (antes documentada en el acta de Ola 7, apartado (b)).
+
+### (d) 8D · split de `pipeline_v2.blood`
+
+`pkg/blood3d/video/pipeline_v2.blood` pasa de 1 159 → 265 LOC y se reparte en
+`pipeline_v2_plan.blood` (453), `pipeline_v2_manifest.blood` (203) y
+`pipeline_v2_frame.blood` (241), todos ≤ 600 LOC. Los mismos **26 `pub`**,
+firmas y doc comments `///` en `namespace blood3d.video`;
+`pkg/blood3d/video/AGENTS.md` actualizado. Preview f0 de `tools/mcp/sample-film`
+idéntico: `pixel_blake3=ee6f708f…`, `video_sha256=bf3fb503…`
+(`recipe_hash=b8772560…`, equivalente en 0.0.23).
+
+### (e) Vigencia del corto CPU y C9 tras Ola 8
+
+El **look vigente es 8B** (`recipe_hash=e177b088…`, hashes `(b)`), y el
+**render final de 900 frames con ese look está PENDIENTE para Ola 9**: todavía
+no hay `video_sha256` ni `verify_artifact` para 8B. Por tanto `25d776fb…`
+(7B) y todos los renders previos quedan **invalidados / históricos** y no se
+presentan como vigentes; tampoco se ejecutó el render GPU de 900 frames.
+**C9 sigue NO cerrado** con el umbral intacto (≥ 30 dB, SSIM ≥ 0,95): la base
+8A documenta la regresión contra goldens `5828a1fa…` que 8B dejó obsoletos;
+Ola 9 debe corregir radiancia/normales/mips de GGX, regenerar goldens post-8B
+y re-medir, además de renderizar y verificar el corto final con el look 8B.
+

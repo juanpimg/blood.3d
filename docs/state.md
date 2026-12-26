@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 7 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 8 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -11,7 +11,7 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1429/1429 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
+- **Tests:** 1438/1438 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 46/46 tests (44 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -20,98 +20,90 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 7 (integrada en `main`: 7C / 7D / 7E / 7A / 7B)
+## Ola 8 (integrada en `main`: 8A / 8B / 8C / 8D)
 
-- **7C IBL cubemap (fix del rectángulo del suelo):** `CubeTexture.sample` en
-  `pkg/blood3d/render/cpu/ibl.blood` pasa de nearest a interpolación bilineal
-  determinista intra-cara (4 taps en orden fijo, `s == 0` seguro, 0 allocs):
-  los mips GGX 16²/32² proyectaban texels como paralelogramos con saltos
-  ~30/255. Test `ibl_tests.blood` (salto < 0,08; RED 0,25 → GREEN). Hashes
-  showcase `cpu_raster ssaa:1` f180/f405/f870:
-  `326a9864…` / `8f8aaa37…` / `3c9f5656…` (antes `ed165be0…` /
-  `9b112c19…` / `7b147055…`). Evidencia visual
-  `/home/jp/opencode-shadowfix/before_f405.png` y `after_f405.png`.
-- **7D color único:** `pkg/blood3d/video/pipeline_v2.blood` aplica exposición,
-  tonemap y OETF sRGB una sola vez (`apply_color_pipeline` / último paso de
-  `execute_post_stack`); `rgba8_from_hdr` solo cuantiza con `linear_u8`.
-  Se elimina la compensación de `films/showcase-pt/scene.blood` y se deja
-  explícita en `films/showcase/scene.blood` (solo RGB) para conservar bit a bit
-  el look congelado. Test `video/color_pipeline_tests.blood` (gris 0,5 → 188
-  no 223, roundtrip 256, OETF única tras ACES/AgX). Hashes idénticos antes y
-  después: showcase f180 `ed165be0…`, f405 `9b112c19…`, showcase-pt f0
-  `f8fe472d…`.
-- **7E split glTF:** `loaders/gltf/scene_import.blood` (1244 LOC / 17 `pub`)
-  partido en `scene_import.blood` (336), `scene_import_materials.blood` (264),
-  `scene_import_geometry.blood` (235) y `scene_import_hierarchy.blood` (412),
-  todos ≤ 600 LOC, mismos 17 `pub`, doc comments y namespace; hash showcase
-  f405 `9b112c19…` idéntico en copia aislada.
-- **7A arnés GPU alineado a goldens CPU frescos:** 4 ficheros
-  (`bench/browser/showcase-gpu.js`, `wgpu-host.js`, `shaders.js`,
-  `pkg/blood3d/host.web.wgpu/pbr.blood`): culling exterior del casco
-  (`cullFace(BACK)` / `cullMode:'back'`), OETF sRGB doble en post GL y WGSL
-  (`k==3`), albedo sRGB-decodeado de backdrop/mármol, SH9 convolucionada
-  (`λ=1, ⅔, ¼`) en mip 5 CPU y `WGSL sh9_irradiance`, y `be=0,5`. Goldens
-  `cpu_raster`, `post:neutral`, `ssaa:1`, frames 0/180/405/540/870,
-  `recipe_hash=5828a1fa…` (post-6E/7C/7D, casco exterior sólido). Sustituye
-  las métricas preliminares obsoletas de 6A.
-- **7B render final vigente:** `films/showcase`, 900 frames 1080×1920,
-  `ssaa: 2`, `quality final`, `post neutral`, `cpu_raster bit-exact`, 6 workers
-  (`nice -n 10`), 4062,5 s total (4,514 s/frame; 706 renderizados + 194
-  reutilizados). `recipe_hash=ab89cdf92ec766332670104597b84b1d406534074713d234e0ca5e92a9c4393b`,
-  `video_sha256=25d776fb5fcc8b34c61cb5976fe9d21e28b945bdb2fb2caad89c4caec8e8d6d9`,
-  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
-  13 414 033 B (12,79 MiB); `verify_artifact ok=true`
-  (`checked_frames=[0,450,899]`, `mismatches=[]`), `ffprobe` h264 1080×1920
-  30/1 900 frames 30,000000 s + AAC 44100 Hz mono; acta en
-  `bench/calibration.md` (Ola 7 f). `bb2a7310…`, `172a8e79…`, `399106c4…` y
-  `d8a0a356…` son **históricos y superados**. El MP4 copiado en
-  `films/showcase/out/showcase30.mp4` es artefacto ignorado (no commitear).
+- **8A base exacta CPU-model en GPU (pre-8B):** `bench/browser/showcase-shaders.js`
+  nuevo (PBR GLSL/WGSL y post exacto CPU: SSAO r2/0,75, PCF spiral 16-tap con
+  sesgo de pendiente y suelo 0,08, SH9 convolucionada, BRDF LUT f32 nearest,
+  emisivo por luz, AgX+WB+sRGB) y `bench/browser/showcase-gpu.js` (cubemap GGX
+  3 niveles CPU, FBO/post propios en ambos backends, sin tocar shaders de
+  producción; `gl-host.js` 18 996 B, `wgpu-host.js` 24 516 B). **Regresión
+  medida** frente a v7 con los goldens pre-8B `5828a1fa…`: WebGL2 PSNR
+  17,82/10,67/10,97/12,22/12,78 dB y SSIM 0,140/0,009/0,030/−0,046/−0,039;
+  WebGPU 17,47/10,67/11,22/12,09/12,67 dB y SSIM 0,104/−0,003/0,118/0,009/0,005
+  (v7 era hasta 24,07 dB / 0,852 en GL y 22,08 dB / 0,794 en WGPU). Ambos
+  backends coinciden entre sí y el fondo está casi en paridad (RMSE ~10 en
+  f180), pero la radiancia directa/especular queda 3–5× baja con divergencia
+  estructural de normales/specular y cadena de mips GGX CPU (dos niveles 32²)
+  frente al halving de mips exigido por GL/WGPU (`prefilter(0.5)` → 16²).
+  **C9 NO cerrado**, sin render GPU de 900 frames; umbral intacto ≥ 30 dB y
+  SSIM ≥ 0,95. Esos goldens quedan **obsoletos por 8B**: la siguiente iteración
+  debe corregir radiancia/normales/mips y re-medir con goldens post-8B.
+  La carta C9 PBR frente a three.js r188 sigue intacta: **55,833 dB /
+  0,999985 / ΔE 0,0957** (`ok=true`). Evidencia `/home/jp/opencode-gpu-qa/v8/`.
+- **8B look del showcase (fixes visuales):** bandas diagonales de la pared
+  (backdrop lineal→sRGB + Bayer4 diferido a la única cuantización
+  `encode_hdr_to_fb`), parche rectangular del suelo en f405 (decals PBR opacos
+  → textura sRGB mármol×radial + disco de 24 segmentos), contraste
+  (key/fill/rim 3,20/0,06/1,35, ambient ÷4, exp 1,12, viñeta 0,46, suelo
+  0,017/0,020/0,027; `sd` f180/f405/f540/f870 33,6/30,7/25,8/25,6 →
+  34,6/32,6/27,0/26,7; contraste local f405 2,39 → 2,48; clipHi ≤ 0,029 %) y
+  zorro completo en f405 (`target.x=-0,12`, x [3,926] → [110,981]; f540/f870
+  intactos). 3 tests nuevos (dither sin `srgb_output` preserva la fracción
+  sub-código; Bayer4 rompe bandas planas determinista; gradiente oscuro sRGB
+  vs bytes lineares). **Nueva receta `e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`**
+  (`CACHE_TAG=showcase-v8-01`), hashes CPU `ssaa:1 post neutral` f0/f180/f405/
+  f540/f870: `a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` /
+  `b59cb116…` (evidencia `/home/jp/opencode-showcase-v8/final/`).
+- **8C color PT (deuda de doble sRGB resuelta):** `pt_rgba8_from_hdr` y
+  `pt_frame_to_rgba8` aplican una sola OETF sRGB (0,5 → 188);
+  `films/showcase-pt` sin compensación; `examples/pt-showcase` usa
+  `frozen_showcase_look` explícito (curva display→display solo RGB) para
+  conservar el look congelado bit a bit. Bit-exacto: póster
+  `sha256=4ccb2b2bb…`/`fnv64=2428148059911948417`, showcase-pt f0
+  `f8fe472d…`/`b57b2301…` (`recipe_hash=7e3fc960…` por cambio de escena),
+  golden Cornell `d629e8d9…`. +6 tests. La deuda PT doble sRGB queda eliminada;
+  el look display→display explícito del ejemplo es intencional y no deuda.
+- **8D split pipeline v2:** `pkg/blood3d/video/pipeline_v2.blood` 1 159 → 265
+  LOC + `pipeline_v2_plan.blood` (453), `pipeline_v2_manifest.blood` (203),
+  `pipeline_v2_frame.blood` (241); 26 `pub`/firmas/doc comments idénticos;
+  preview f0 de `sample-film` `pixel_blake3=ee6f708f…` /
+  `video_sha256=bf3fb503…` idénticos (`recipe_hash=b8772560…`).
 
-## Pendientes de Ola 7
+## Estado del corto (vigente) y pendientes de Ola 9
 
-- **C9 (no cerrado, 7A integrado):** umbral intacto **≥ 30 dB y SSIM global
-  ≥ 0,95**, sin render GPU de 900 frames ni `ok` falseado. PSNR dB / SSIM
-  antes→después contra los goldens frescos `5828a1fa…` (f0/f180/f405/f540/f870):
-  WebGL2 **17,84 / 17,30 / 18,61 / 21,58 / 24,07 dB** y SSIM **0,364 / 0,652 /
-  0,652 / 0,734 / 0,852**; WebGPU **18,95 / 14,14 / 17,38 / 20,37 / 22,08 dB**
-  y SSIM **0,468 / 0,353 / 0,584 / 0,709 / 0,794**. Causas dominantes
-  residuales (f180 RMSE fondo/casco/suelo: GL 4,7/32,7/56,2; WGPU
-  11,8/71,0/56,8): falta SSAO CPU (`0,75`, `r=2`), PCF sin suelo ambiental
-  `0,08` ni bias de pendiente, IBL especular prefiltrado 4 niveles vs
-  `roughnessToMip`, `evaluate_pbr` con `(1-fv)(1-fl)·ao` y emisivo por luz
-  (5×), y divergencia PBR WGSL en el casco. La carta C9 PBR frente a three.js
-  r188 sigue intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`).
-- **QA visual 7B y defectos abiertos:** casco **exterior sólido** en f405/f870
-  (visor/paneles PBR, detalle cyan, sin interior hueco ni transparencia),
-  **7C resuelto** (sin rectángulos IBL luminosos en suelo/fondo), f540 zorro en
-  cuadro con contacto/sombra visibles, títulos/créditos legibles («MATERIA Y
-  LUZ», «GEOMETRÍA, LUZ Y DETALLE»), sin sobreexposición ni acne. Defectos
-  restantes para siguientes iteraciones: **bandas diagonales sutiles en la
-  pared de fondo**, **parche rectangular tenue en el suelo en f405**,
-  **iluminación algo plana/deslavada** y **cola del zorro cortada en el borde
-  izquierdo en f405**. **C9 no cerrado**, pendiente de las próximas iteraciones
-  (umbral intacto ≥ 30 dB y SSIM ≥ 0,95).
+- **Look vigente: 8B** (`recipe_hash=e177b088…`, hashes CPU `ssaa:1` arriba).
+  **El render final de 900 frames con el look 8B está PENDIENTE**; no existe
+  `video_sha256` nuevo. Los renders anteriores, incluido el de 7B
+  (`video_sha256=25d776fb…`, `recipe_hash=ab89cdf9…`) y `bb2a7310…`,
+  `172a8e79…`, `399106c4…`, `d8a0a356…`, quedan **invalidados / históricos** y
+  no deben citarse como vigentes.
+- **C9 (no cerrado):** base 8A documentada con regresión conocida contra los
+  goldens pre-8B `5828a1fa…`; pendiente corregir radiancia directa/especular
+  (3–5× baja), normales/specular y la cadena de mips GGX, regenerar goldens
+  post-8B y re-medir. Umbral intacto ≥ 30 dB y SSIM ≥ 0,95, sin `ok` falseado
+  ni render GPU de 900 frames.
+- **Verificación visual post-8B:** los defectos de 7B (bandas, parche,
+  contraste, zorro) tienen fix aplicado y medido en previews; el QA visual del
+  corto completo se rehará con el render final de Ola 9. Cualquier defecto
+  residual que aparezca en ese render queda por verificar.
 
-## Ola 6 (contexto histórico)
+## Contexto histórico (Ola 7)
 
-- **6E culling CPU:** `v2_clip_triangle` usa `Winding.Cw` para conservar el
-  exterior de los glTF frontales CCW en NDC; casco y zorro correctos. Placa
-  residual del suelo corregida después por 7C.
-- **6C/6D MCP y paridad:** servidor partido en `blood3d_mcp_lib/` (46/46 tests);
-  `detect_format` reconoce TGA 24/32-bit y `load_image` llega a `decode_tga`
-  (`LD-02`), huecos 75→69 sin tocar el manifiesto de 318 familias.
-- **6B/6A:** render 900 frames y arnés GPU de 6A quedaron invalidados por 6E
-  (y las mediciones de C9 también por 7C); ver estado pendiente arriba.
+- **7C** IBL bilineal (fix rectángulo del suelo); **7D** color único en
+  `pipeline_v2` (compensación explícita en `films/showcase/scene.blood` que 8B
+  ya no necesita); **7E** split glTF; **7A** arnés GPU alineado a los goldens
+  `5828a1fa…` (pre-8B, superado por 8A/8B); **7B** render final
+  `25d776fb…`/`ab89cdf9…` (invalidado por el look 8B).
 
 ## Deudas conocidas
 
-- `pkg/blood3d/video/pipeline_v2.blood` ya no codifica sRGB dos veces, pero
-  `render.pt.exr.pt_rgba8_from_hdr` **sigue codificando dos veces**: deuda
-  abierta, documentada y fuera del alcance de 7D.
+- **C9** (paridad perceptual CPU↔GPU del showcase, arriba) y **render final de
+  900 frames con el look 8B** (Ola 9).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
-  [`bench/ai_readiness.md`](../bench/ai_readiness.md) solo registra métricas
+  [`bench/ai_readiness.md`](../bench/ai-readiness.md) solo registra métricas
   observables, sin estimaciones.
 
 ## Seguir leyendo

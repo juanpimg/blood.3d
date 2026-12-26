@@ -344,7 +344,8 @@ Resolves `PtProgress` running means into a linear HDR `HdrBuffer`.
 
 ### `pub fn pt_frame_to_rgba8(p: PtProgress, pipeline: blood3d.render.ColorPipeline) -> Vec<u8>`
 
-Applies the C1 color pipeline to `PtProgress` and returns RGBA8 bytes.
+Applies the C1 color pipeline (one sRGB OETF) to `PtProgress` and returns
+display-ready RGBA8 bytes.
 
 ### `pub fn pt_hdr_from_denoise(scratch: PtDenoiseScratch) -> blood3d.render.post.HdrBuffer`
 
@@ -353,7 +354,12 @@ Copies the denoised `HdrBuffer` of `scratch` into an owned `HdrBuffer`.
 ### `pub fn pt_rgba8_from_hdr(hdr: blood3d.render.post.HdrBuffer, pipeline: blood3d.render.ColorPipeline) -> Vec<u8>`
 
 Applies `pipeline` (exposure, white balance, ACES/AgX, sRGB, Bayer dither)
-to `hdr` and encodes packed sRGB RGBA8 bytes.
+to linear HDR `hdr` and quantizes the display-ready plane to packed RGBA8.
+
+Contract: linear HDR -> exposure/white balance -> tonemap -> exactly one
+sRGB OETF (`pipeline.srgb_output`) -> 8-bit quantization (`linear_u8`, RGB
+and alpha). `apply_color_pipeline` already applies the OETF, so quantizing
+with `encode_rgba8` here would encode sRGB twice.
 
 ## `pkg/blood3d/render/pt/integrator.blood`
 
