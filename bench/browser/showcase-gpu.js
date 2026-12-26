@@ -329,7 +329,7 @@ async function readGlb(bytes) {
       normalTex: texSource(m.normalTexture?.index),
       emissiveTex: texSource(m.emissiveTexture?.index),
       occlusionTex: texSource(m.occlusionTexture?.index),
-      metallic: pbr.metallicFactor ?? 1,
+      metallic: pbr.metallicFactor ?? 0,
       roughness: pbr.roughnessFactor ?? 1,
       emissiveFactor: m.emissiveFactor || [0, 0, 0],
       doubleSided: !!m.doubleSided,
