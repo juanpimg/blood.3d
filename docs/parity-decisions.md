@@ -113,3 +113,16 @@ una familia duplicada ni cambiar los conteos:
 - **`M-29` (`CatmullRomCurve3`).** Conserva `owner: blood3d.core` de la semilla
   P1 (el canonical del inventario pina `owner`), igual que `M-23`/`M-24`,
   aunque la implementación y sus tests viven en `blood3d.geometry`.
+
+## Cierre de 17 huecos P2 (318 → 328 familias)
+
+Se añaden diez familias P2 (`tools/parity/p23.tsv`, `docs/parity-status.json`)
+para utilidades puras de `examples/jsm/{math,utils,geometries,textures}` y
+`ProjectorLight`. Todas son **opt-in** y no tocan el camino de render ni los
+layouts congelados; respetan D-01 (sin `is*` ni herencia), D-05 (sin grafo de
+nodos ni TSL) y D-08 (sin DOM ni red). Dos diferencias explícitas frente a r188:
+`FrameCorners` usa la convención Z `[-1, 1]` del módulo original (el consumo en
+el renderer debe convertir a D-07 `[0, 1]`, como hace `ProjectorLight`), y
+`generate_flakes_rgba8` sustituye `Math.random()` por SplitMix64 sembrado para
+preservar el determinismo bit-exacto. El alcance exacto y los subconjuntos no
+implementados están en `docs/parity-gaps.md`.

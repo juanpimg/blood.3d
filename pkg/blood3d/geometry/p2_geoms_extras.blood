@@ -1,0 +1,241 @@
+namespace blood3d.geometry
+
+/// Generates the line-segment endpoint pairs of a segmented wireframe box
+/// (`BoxLineGeometry`). Two consecutive `Vec3` entries form one line segment.
+pub fn box_line_vertices(width: f32, height: f32, depth: f32,
+                         width_segments: u32, height_segments: u32,
+                         depth_segments: u32) -> Vec<math.Vec3> {
+    let ws = if width_segments >= 1u32 { width_segments } else { 1u32 }
+    let hs = if height_segments >= 1u32 { height_segments } else { 1u32 }
+    let ds = if depth_segments >= 1u32 { depth_segments } else { 1u32 }
+    let hx = width * 0.5f32
+    let hy = height * 0.5f32
+    let hz = depth * 0.5f32
+    let sw = width / ws.to_f32()
+    let sh = height / hs.to_f32()
+    let sd = depth / ds.to_f32()
+    let out: Vec<math.Vec3> = Vec.with_capacity(8u64 * ((ws + hs + ds).to_u64() + 3u64))
+
+    let i = 0u32
+    while i <= ws {
+        let x = -hx + sw * i.to_f32()
+        out.push(math.Vec3.new(x, -hy, -hz)); out.push(math.Vec3.new(x, hy, -hz))
+        out.push(math.Vec3.new(x, hy, -hz)); out.push(math.Vec3.new(x, hy, hz))
+        out.push(math.Vec3.new(x, hy, hz)); out.push(math.Vec3.new(x, -hy, hz))
+        out.push(math.Vec3.new(x, -hy, hz)); out.push(math.Vec3.new(x, -hy, -hz))
+        i += 1u32
+    }
+    let i = 0u32
+    while i <= hs {
+        let y = -hy + sh * i.to_f32()
+        out.push(math.Vec3.new(-hx, y, -hz)); out.push(math.Vec3.new(hx, y, -hz))
+        out.push(math.Vec3.new(hx, y, -hz)); out.push(math.Vec3.new(hx, y, hz))
+        out.push(math.Vec3.new(hx, y, hz)); out.push(math.Vec3.new(-hx, y, hz))
+        out.push(math.Vec3.new(-hx, y, hz)); out.push(math.Vec3.new(-hx, y, -hz))
+        i += 1u32
+    }
+    let i = 0u32
+    while i <= ds {
+        let z = -hz + sd * i.to_f32()
+        out.push(math.Vec3.new(-hx, -hy, z)); out.push(math.Vec3.new(-hx, hy, z))
+        out.push(math.Vec3.new(-hx, hy, z)); out.push(math.Vec3.new(hx, hy, z))
+        out.push(math.Vec3.new(hx, hy, z)); out.push(math.Vec3.new(hx, -hy, z))
+        out.push(math.Vec3.new(hx, -hy, z)); out.push(math.Vec3.new(-hx, -hy, z))
+        i += 1u32
+    }
+    out
+}
+
+/// Options of `LoftGeometry` (closed ring, start/end caps).
+@derive(Copy, Eq)
+pub struct LoftOptions {
+    /// Closed ring sections repeat their first point for continuous UVs.
+    pub closed: bool
+    /// Triangulate and append a flat cap at the first section.
+    pub cap_start: bool
+    /// Triangulate and append a flat cap at the last section.
+    pub cap_end: bool
+}
+
+/// Indexed lofted surface produced by `loft_geometry`.
+@derive(Eq)
+pub struct LoftResult {
+    /// Vertex positions (canonical row-major sections plus cap vertices).
+    pub positions: Vec<math.Vec3>
+    /// UV coordinates, one per position.
+    pub uvs: Vec<math.Vec2>
+    /// Triangle indices into `positions`.
+    pub indices: Vec<u32>
+}
+
+/// Reverses a small `Vec<math.Vec3>` in place for cap winding normalization.
+fn reversed_vec(v: Vec<math.Vec3>) -> Vec<math.Vec3> {
+    let out: Vec<math.Vec3> = Vec.with_capacity(v.len())
+    let i = v.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(v[i])
+    }
+    out
+}
+
+/// Reverses a small `Vec<math.Vec2>` to match `reversed_vec`.
+fn reversed_vec2(v: Vec<math.Vec2>) -> Vec<math.Vec2> {
+    let out: Vec<math.Vec2> = Vec.with_capacity(v.len())
+    let i = v.len()
+    while i > 0u64 {
+        i -= 1u64
+        out.push(v[i])
+    }
+    out
+}
+
+/// Skins `rows = sections.len() / columns` equal-sized cross sections into an
+/// indexed surface with arc-length UVs and optional Newell-plane caps
+/// (`LoftGeometry`). Returns `.None` when fewer than two sections are given.
+pub fn loft_geometry(sections: [math.Vec3], columns: u64, options: LoftOptions) -> Option<LoftResult> {
+    let rows = sections.len() / columns
+    if rows < 2u64 || columns < 3u64 { return .None }
+    let points_per_row = if options.closed { columns + 1u64 } else { columns }
+
+    // Arc-length V coordinate across each row, and U coordinates between rows.
+    let row_u: Vec<f32> = Vec.with_capacity(rows)
+    row_u.push(0.0f32)
+    let i = 1u64
+    while i < rows {
+        let dist = 0.0f32
+        let j = 0u64
+        while j < columns {
+            dist += math.Vec3.distance(sections[i * columns + j], sections[(i - 1u64) * columns + j])
+            j += 1u64
+        }
+        row_u.push(row_u[i - 1u64] + dist / columns.to_f32())
+        i += 1u64
+    }
+    let total_u = row_u[rows - 1u64]
+
+    let positions: Vec<math.Vec3> = Vec.with_capacity(rows * points_per_row)
+    let uvs: Vec<math.Vec2> = Vec.with_capacity(rows * points_per_row)
+    let indices: Vec<u32> = Vec.new()
+
+    let i = 0u64
+    while i < rows {
+        let col_v: Vec<f32> = Vec.with_capacity(points_per_row)
+        col_v.push(0.0f32)
+        let j = 1u64
+        while j < points_per_row {
+            let p = sections[i * columns + (j % columns)]
+            let q = sections[i * columns + ((j - 1u64) % columns)]
+            col_v.push(col_v[j - 1u64] + math.Vec3.distance(p, q))
+            j += 1u64
+        }
+        let total_v = col_v[points_per_row - 1u64]
+        let j = 0u64
+        while j < points_per_row {
+            positions.push(sections[i * columns + (j % columns)])
+            let u = if total_u > 0.0f32 { row_u[i] / total_u } else { i.to_f32() / (rows - 1u64).to_f32() }
+            let v = if total_v > 0.0f32 { col_v[j] / total_v } else { j.to_f32() / (points_per_row - 1u64).to_f32() }
+            uvs.push(math.Vec2.new(u, v))
+            j += 1u64
+        }
+        i += 1u64
+    }
+
+    let i = 0u64
+    while i < rows - 1u64 {
+        let j = 0u64
+        while j < points_per_row - 1u64 {
+            let a = i * points_per_row + j
+            let b = a + 1u64
+            let c = (i + 1u64) * points_per_row + j + 1u64
+            let d = (i + 1u64) * points_per_row + j
+            indices.push(a.to_u32()); indices.push(b.to_u32()); indices.push(d.to_u32())
+            indices.push(b.to_u32()); indices.push(c.to_u32()); indices.push(d.to_u32())
+            j += 1u64
+        }
+        i += 1u64
+    }
+
+    if options.cap_start || options.cap_end {
+        if options.cap_start { append_cap(sections, rows, columns, 0u64, mut positions, mut uvs, mut indices) }
+        if options.cap_end { append_cap(sections, rows, columns, rows - 1u64, mut positions, mut uvs, mut indices) }
+    }
+    let result = LoftResult { positions, uvs, indices }
+    .Some(result)
+}
+
+/// Appends one flat cap with Newell-plane normal and ear-clipped contour.
+fn append_cap(sections: [math.Vec3], rows: u64, columns: u64, row: u64,
+              mut positions: Vec<math.Vec3>, mut uvs: Vec<math.Vec2>, mut indices: Vec<u32>) {
+    let centroid = math.Vec3.ZERO
+    let normal = math.Vec3.ZERO
+    let points: Vec<math.Vec3> = Vec.with_capacity(columns)
+    let i = 0u64
+    while i < columns {
+        let p = sections[row * columns + i]
+        let q = sections[row * columns + ((i + 1u64) % columns)]
+        centroid = centroid.add(p)
+        normal = normal.add(math.Vec3.new(
+            (p.y - q.y) * (p.z + q.z),
+            (p.z - q.z) * (p.x + q.x),
+            (p.x - q.x) * (p.y + q.y)))
+        points.push(p)
+        i += 1u64
+    }
+    let centroid = centroid.scale(1.0f32 / columns.to_f32())
+    let n = normal.normalize_or_zero()
+
+    let neighbor_row = if row == 0u64 { 1u64 } else { rows - 2u64 }
+    let neighbor = math.Vec3.ZERO
+    let i = 0u64
+    while i < columns {
+        neighbor = neighbor.add(sections[neighbor_row * columns + i])
+        i += 1u64
+    }
+    let dir = neighbor.scale(1.0f32 / columns.to_f32()).sub(centroid)
+    let normal = if n.dot(dir) > 0.0f32 { n.neg() } else { n }
+
+    let tangent = if std.f32.abs(normal.x) > 0.9f32 { math.Vec3.Y } else { math.Vec3.X }
+    let bitangent = math.Vec3.cross(normal, tangent).normalize_or_zero()
+    let tangent = math.Vec3.cross(bitangent, normal)
+
+    let contour: Vec<math.Vec2> = Vec.with_capacity(columns)
+    let i = 0u64
+    while i < columns {
+        let d = math.Vec3.sub(points[i], centroid)
+        contour.push(math.Vec2.new(d.dot(tangent), d.dot(bitangent)))
+        i += 1u64
+    }
+    let points = if is_clockwise(contour.view_of()) { reversed_vec(points) } else { points }
+    let contour = if is_clockwise(contour.view_of()) { reversed_vec2(contour) } else { contour }
+
+    let faces = triangulate(contour.view_of(), [])
+    let min_x = std.f32.INFINITY
+    let max_x = std.f32.NEG_INFINITY
+    let min_y = std.f32.INFINITY
+    let max_y = std.f32.NEG_INFINITY
+    let i = 0u64
+    while i < columns {
+        min_x = std.f32.min(min_x, contour[i].x)
+        max_x = std.f32.max(max_x, contour[i].x)
+        min_y = std.f32.min(min_y, contour[i].y)
+        max_y = std.f32.max(max_y, contour[i].y)
+        i += 1u64
+    }
+    let width = std.f32.max(max_x - min_x, std.f32.EPSILON)
+    let height = std.f32.max(max_y - min_y, std.f32.EPSILON)
+    let offset = positions.len()
+    let i = 0u64
+    while i < columns {
+        positions.push(points[i])
+        uvs.push(math.Vec2.new((contour[i].x - min_x) / width, (contour[i].y - min_y) / height))
+        i += 1u64
+    }
+    let i = 0u64
+    while i < faces.len() {
+        indices.push(faces[i][0] + offset.to_u32())
+        indices.push(faces[i][1] + offset.to_u32())
+        indices.push(faces[i][2] + offset.to_u32())
+        i += 1u64
+    }
+}

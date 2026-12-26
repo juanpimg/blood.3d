@@ -1,0 +1,53 @@
+namespace blood3d.scene
+
+/// Spot light with a projective texture and an optional aspect ratio
+/// (`ProjectorLight`). `light` carries the spot cone (`outer_cone` = r188
+/// `angle`, `inner_cone` = `angle * (1 - penumbra)`) and range (`distance`);
+/// `aspect` is `r188 ProjectorLight.aspect` (`null` → use the texture aspect).
+@derive(Copy, Eq)
+pub struct ProjectorLight {
+    /// Underlying spot-light descriptor.
+    pub light: Light
+    /// Optional projection aspect ratio; `.None` defers to the texture aspect.
+    pub aspect: Option<f32>
+}
+
+/// Constructs a projector from a `Light.Spot` descriptor and an optional aspect.
+/// Rejects non-spot lights, non-positive aspect and negative outer cone.
+pub fn ProjectorLight.new(light: Light, aspect: Option<f32>) -> ProjectorLight fails { LightError } {
+    if light.kind != LightKind.Spot { fail .InvalidCone }
+    if !(light.outer_cone > 0.0f32) || !(light.outer_cone <= std.f32.HALF_PI) { fail .InvalidCone }
+    if aspect is .Some(a) {
+        if !std.f32.is_finite(a) || !(a > 0.0f32) { fail .InvalidCone }
+    }
+    ProjectorLight { light, aspect }
+}
+
+/// Projection matrix of the projector frustum with near/far clip planes,
+/// using the engine's `[0, 1]` depth convention (D-07).
+pub fn ProjectorLight.projection_matrix(p: ProjectorLight, near: f32, far: f32) -> math.Mat4 {
+    let aspect = if p.aspect is .Some(a) { a } else { 1.0f32 }
+    math.Mat4.perspective_rh_zo(2.0f32 * p.light.outer_cone, aspect, near, far)
+}
+
+/// Projects a world-space `point` into the projector's texture coordinates
+/// `[0, 1]^2`. Returns `.None` for points behind the eye, outside the clip
+/// volume, or outside the projection cone.
+pub fn ProjectorLight.project_uv(p: ProjectorLight, eye: math.Vec3, direction: math.Vec3,
+                                 up: math.Vec3, point: math.Vec3, near: f32, far: f32) -> Option<[f32; 2]> {
+    if !(far > near) || !(near > 0.0f32) { return .None }
+    let dir = direction.normalize_or_zero()
+    if dir.length_sq() < 0.5f32 { return .None }
+    let view = math.Mat4.look_at_rh(eye, eye.add(dir), up)
+    let proj = ProjectorLight.projection_matrix(p, near, far)
+    let clip = math.Mat4.mul(proj, view).mul_vec4(point.extend(1.0f32))
+    if !(clip.w > near) { return .None }
+    let nx = clip.x / clip.w
+    let ny = clip.y / clip.w
+    let nz = clip.z / clip.w
+    if nz < 0.0f32 || nz > 1.0f32 { return .None }
+    let u = nx * 0.5f32 + 0.5f32
+    let v = ny * 0.5f32 + 0.5f32
+    if u < 0.0f32 || u > 1.0f32 || v < 0.0f32 || v > 1.0f32 { return .None }
+    .Some([u, v])
+}

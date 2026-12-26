@@ -1,12 +1,14 @@
 # Huecos de paridad con three.js
 
 > **Nota histórica (M0):** este documento refleja la partición inicial de 313
-> filas. La partición vigente en Release 1.0 es **318/318 familias cubiertas**
-> (`docs/parity-status.json`, verificada por `tools/parity/check.sh`). Los seis
-> «huecos del manifiesto» que se listaban abajo ya están cerrados: cinco añadieron
-> fila propia en `358bd69` (`Mat-18`..`Mat-21`, `M-29`) y `TGALoader` se asignó a
-> `LD-02` con decodificación real y tests. Las secciones de conteo se conservan
-> como acta histórica y se reconcilian con el estado vigente.
+> filas. La partición vigente tras el cierre de 17 huecos añadidos como familias
+> P2 es **328/328 familias cubiertas** (`docs/parity-status.json`, verificada por
+> `tools/parity/check.sh`) y **52 huecos reales** (antes 69). Los seis «huecos del
+> manifiesto» que se listaban abajo ya están cerrados: cinco añadieron fila propia
+> en `358bd69` (`Mat-18`..`Mat-21`, `M-29`) y `TGALoader` se asignó a `LD-02` con
+> decodificación real y tests. Las secciones de conteo se conservan como acta
+> histórica y se reconcilian con el estado vigente en el apartado «Cierre de 17
+> huecos de `examples/jsm` y `ProjectorLight`».
 
 Lista honesta de lo que three.js **0.188.0** (tag `r188`, commit
 `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y blood.3d **no va a tener en
@@ -25,14 +27,14 @@ API de GitHub (`/repos/mrdoob/three.js/git/trees/<commit>?recursive=1`, 6 440
 entradas, sin truncar) y se cruzó cada ruta con el `three_subject` de las 313
 filas de `docs/parity-status.json` del acta de M0.
 
-Resultado del cruce en M0 y reconciliación con las 318 filas vigentes:
+Resultado del cruce en M0 y reconciliación con las 328 filas vigentes:
 
-| Clase | M0 (313 filas) | Vigente (318 filas) | Qué significa |
-|---|---:|---:|---|
-| Citados por alguna familia | 711 | 717 | tienen fila en el inventario (+6: 4 materiales, `CatmullRomCurve3`, `TGALoader`) |
-| Tripas de una familia | 466 | 466 | sin fila propia, pero la familia existe y los cubre |
-| **Huecos reales** | **75** | **69** | feature de three.js sin familia y sin entrada de cola |
-| Barriles y re-exports | 10 | 10 | `src/Three*.js`, `Addons.js`, `Geometries.js`… sin feature propia |
+| Clase | M0 (313 filas) | Release 1.0 (318 filas) | Vigente (328 filas) | Qué significa |
+|---|---:|---:|---:|---|
+| Citados por alguna familia | 711 | 717 | 734 | tienen fila en el inventario (+6 en Release 1.0, +17 en el cierre P2) |
+| Tripas de una familia | 466 | 466 | 466 | sin fila propia, pero la familia existe y los cubre |
+| **Huecos reales** | **75** | **69** | **52** | feature de three.js sin familia y sin entrada de cola |
+| Barriles y re-exports | 10 | 10 | 10 | `src/Three*.js`, `Addons.js`, `Geometries.js`… sin feature propia |
 
 Los 466 «tripas» no son un hueco: son la implementación de algo que sí está
 particionado. Por ejemplo `src/renderers/common/` (68 de 72 ficheros) es el
@@ -41,24 +43,25 @@ nodos que `S-05` declara diferencia intencional; `src/renderers/webgl-fallback/`
 (11 de 12) es el backend de `R-02`. La familia existe; lo que no existe es una
 fila por fichero, y no la habrá: la partición es por familia, no por fichero.
 
-Los 69 huecos vigentes se reparten así:
+Los 52 huecos vigentes se reparten así (entre paréntesis, los que había antes
+del cierre de 17 ficheros):
 
 | Grupo | Ficheros | Tier / familia | Motivo |
 |---|---:|---|---|
 | MaterialX (`MaterialXLoader` + `loaders/materialx/`) | 13 | ninguna | intérprete de grafos en runtime; choca con D-05 y `B-WASM-P1` lo excluye |
-| Utilidades de `examples/jsm/utils/` | 10 | ninguna | helpers de app, no contrato de biblioteca |
-| Utilidades de `examples/jsm/math/` | 9 | ninguna | conveniencia (`Capsule`, `OBB`, `Halton`, ruido, `Lut`) |
+| Utilidades de `examples/jsm/utils/` | 6 (10) | 4 familias P2 cerradas | `GeometryUtils`, `GeometryCompressionUtils`, `SortUtils`, `CameraUtils`; el resto son helpers de app o DOM/GPU |
+| Utilidades de `examples/jsm/math/` | 0 (9) | 4 familias P2 cerradas | `OBB`/`Capsule`, ruido y `Halton`, `Lut`/`ColorConverter`/`ColorSpaces`, `MeshSurfaceSampler` |
 | Escena JSON de three.js (`ObjectLoader`, `MaterialLoader`…) | 6 | ninguna | serialización con `is*` y herencia; viola D-01 |
 | Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 5 | LD-16 (P1, un solo slot) | C1-09 admite **un** formato extra; el que se elija desplaza al resto |
 | Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 5 | ninguna | formatos de dominio, fuera del corpus del plan |
 | LightWave LWO | 4 | ninguna | formato nicho, parser IFF propio |
 | Collada | 3 | ninguna | el roadmap M21 lo llama «opcional» sin fila que lo recoge |
-| Geometrías de examples (BoxLine, Loft, Teapot) | 3 | ninguna | conveniencia; las primitivas del core están en G-02..G-17 |
+| Geometrías de examples (BoxLine, Loft, Teapot) | 1 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry` cubiertos; `TeapotGeometry` sigue fuera |
 | Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos |
 | Captura BVH y MDD | 2 | ninguna | MOCAP y vertex cache pregrabados |
 | Sondas de capacidad (`capabilities/WebGL`, `WebGPU`) | 2 | ninguna | el host consulta capacidades y las pasa como dato (R-04) |
-| `ProjectorLight` | 1 | ninguna | light con proyector, solo WebGPU; el equivalente es P2-light-ies |
-| `FlakesTexture` | 1 | ninguna | generador de textura de demo |
+| `ProjectorLight` | 0 (1) | `P2-light-projector` | descriptor de proyector y matriz/UV en `blood3d.scene` |
+| `FlakesTexture` | 0 (1) | `P2-texture-flakes` | generador determinista sembrado en `blood3d.loaders.textures` |
 | `src/utils.js` | 1 | ninguna | helpers privados (heaps, typed arrays) |
 | `FrustumArray` | 1 | P2-camera-array | interno de `ArrayCamera` |
 
@@ -92,6 +95,31 @@ implementación:
 5. **Los loaders de nicho y MaterialX** compiten por el único slot
    `LD-16`/`C1-09`. El slot lo ocupa `3MFLoader` (`blood3d.loaders.formats`),
    `TGALoader` se resuelve por `LD-02`, y el resto queda fuera por construcción.
+
+## Cierre de 17 huecos de `examples/jsm` y `ProjectorLight` (P2)
+
+Diez familias P2 nuevas (`docs/parity-status.json`, `tools/parity/p23.tsv`) se
+implementan como código puro, determinista y **opt-in**, sin tocar el camino de
+render ni los layouts congelados. Ninguna usa DOM, `Math.random`, reloj real ni
+FFI; el generador de azar lo aporta el llamador o una semilla explícita.
+
+| Familia | Ficheros cubiertos | API pública y alcance real |
+|---|---|---|
+| `P2-math-obb-capsule` | `OBB`, `Capsule` | `Obb` (`from_aabb`, `clamp_point`, `contains_point`, `intersects_sphere`, `intersects_obb` SAT 15 ejes, `intersects_plane`, `intersect_ray`) y `Capsule3` (`center`, `closest_point_to_point`, `intersects_sphere`, `intersects_aabb`). Supone rotación ortonormal. |
+| `P2-math-noise-halton` | `ImprovedNoise`, `SimplexNoise`, `Halton` | `ImprovedNoise.new/noise` con la tabla de permutación de r188, `simplex_noise2`/`simplex_noise3` (sin 4D), `halton`/`halton_sequence` en `f64`. |
+| `P2-math-color-lut` | `Lut`, `ColorConverter`, `ColorSpaces` | `ColorMapKind`, `lut_build`, `lut_sample`, `color_set_hsv`/`color_get_hsv`, matrices Display-P3/Rec.2020↔XYZ y transferencia sRGB. No incluye `createCanvas`/`updateCanvas` (DOM). |
+| `P2-math-surface-sampler` | `MeshSurfaceSampler` | `SurfaceSampler.build` (CDF de área ponderada), `SurfaceSampler.sample` con uniforms externos y normal geométrica de cara; no interpola normales/color/UV por vértice. |
+| `P2-utils-spacefilling` | `GeometryUtils` | `hilbert2d`, `hilbert3d`, `gosper` (L-system de 4 pasos) en `Vec` puros. |
+| `P2-utils-geom-compression` | `GeometryCompressionUtils` | `oct_encode_normal`/`oct_decode_normal` (1–2 bytes), `quantize_f32`/`dequantize_u32` (1–3 bytes). No muta `Geometry` ni empaqueta atributos en el store. |
+| `P2-utils-camera-sort` | `CameraUtils`, `SortUtils` | `frame_corners` (matriz off-axis, convención Z `[-1,1]` de r188; convertir a D-07 si se usa en el renderer) y `radix_sort_u32` (LSD estable, ascendente o descendente). |
+| `P2-geom-boxline-loft` | `BoxLineGeometry`, `LoftGeometry` | `box_line_vertices` y `loft_geometry` (UVs por longitud de arco, costura duplicada, tapas con Newell + `triangulate`); no promedia normales de costura ni expone `Geometry` directamente. |
+| `P2-texture-flakes` | `FlakesTexture` | `generate_flakes_rgba8` con SplitMix64 sembrado: mismo base `rgb(127,127,255)` y discos de normales que r188, pero **no** bit-exacto con `Math.random()` ni usa canvas. |
+| `P2-light-projector` | `ProjectorLight` | `ProjectorLight` (`Light.Spot` + `aspect: Option<f32>`), `projection_matrix` (Z `[0,1]`, D-07) y `project_uv`; no integra la textura de proyección en el rasterizador. |
+
+Estas diez familias elevan el inventario de 318 a 328 y reducen los huecos
+reales de 69 a 52. Lo no implementado de cada módulo (DOM, canvas, `Math.random`,
+interpolación de atributos por vértice, integración en el pipeline) **no** se
+marca como cubierto.
 
 ## Diferencias intencionales que no son huecos
 
@@ -150,8 +178,8 @@ pinneada), pero el sujeto ya apunta al módulo real y conviene saberlo:
   de normal/alfa); y `Distance` escribe profundidad normalizada en gris lineal
   `[0,1]`, no el empaquetado RGBA de `packDepthToRGBA` para point lights.
 - No afirma que la partición del acta de M0 fuera completa: los seis huecos del
-  manifiesto están cerrados y las 69 entradas restantes son decisiones o
-  exclusiones documentadas arriba.
+  manifiesto y 17 huecos adicionales están cerrados; las 52 entradas restantes
+  son decisiones o exclusiones documentadas arriba.
 - No hay verificación automática del cruce fichero↔familia con el árbol de
   r188. El cruce se hizo una sola vez sobre el árbol de referencia; la
   partición en `main` es autosuficiente y no descarga nada en CI.

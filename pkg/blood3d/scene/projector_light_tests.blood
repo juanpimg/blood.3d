@@ -1,0 +1,27 @@
+namespace blood3d.scene
+
+test "P2-light-projector: projector aspect, projection matrix and projected UV" {
+    let white = blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32)
+    let spot = Light.spot(white, 10.0f32, 20.0f32, 0.2f32, std.f32.PI / 3.0f32)?
+    let p = ProjectorLight.new(spot, .Some(1.5f32))?
+    if p.aspect is .Some(a) { assert std.f32.abs(a - 1.5f32) < 1.0e-6f32 } else { assert false }
+    assert p.light.kind == LightKind.Spot
+    assert p.light.outer_cone == std.f32.PI / 3.0f32
+
+    let m = ProjectorLight.projection_matrix(p, 0.1f32, 50.0f32)
+    assert m.x_axis.x > 0.0f32 && m.y_axis.y > 0.0f32
+    // Wider aspect shrinks horizontal scale.
+    let wide = ProjectorLight.new(spot, .Some(3.0f32))?
+    let mw = ProjectorLight.projection_matrix(wide, 0.1f32, 50.0f32)
+    assert mw.x_axis.x < m.x_axis.x
+
+    let eye = math.Vec3.new(0.0f32, 0.0f32, 0.0f32)
+    let dir = math.Vec3.new(0.0f32, 0.0f32, -1.0f32)
+    let up = math.Vec3.Y
+    let center = ProjectorLight.project_uv(p, eye, dir, up, math.Vec3.new(0.0f32, 0.0f32, -5.0f32), 0.1f32, 50.0f32)
+    if center is .Some(uv) {
+        assert std.f32.abs(uv[0] - 0.5f32) < 1.0e-4f32
+        assert std.f32.abs(uv[1] - 0.5f32) < 1.0e-4f32
+    } else { assert false }
+    assert ProjectorLight.project_uv(p, eye, dir, up, math.Vec3.new(0.0f32, 0.0f32, 5.0f32), 0.1f32, 50.0f32).is_none()
+}

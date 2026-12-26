@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 384 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 388 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -1566,6 +1566,36 @@ Creates an uncalibrated gyroscope with zero bias and world-up reference.
 ### `pub fn gyro_tilt_roll(g: Gyroscope, gravity: [f32; 3]) -> Option<[f32; 2]>`
 
 Derives pitch and roll (radians) from a gravity vector,
+
+## `pkg/blood3d/scene/projector_light.blood`
+
+### `pub struct ProjectorLight`
+
+Spot light with a projective texture and an optional aspect ratio
+(`ProjectorLight`). `light` carries the spot cone (`outer_cone` = r188
+`angle`, `inner_cone` = `angle * (1 - penumbra)`) and range (`distance`);
+`aspect` is `r188 ProjectorLight.aspect` (`null` → use the texture aspect).
+
+**Miembros:**
+
+- `light`: Underlying spot-light descriptor.
+- `aspect`: Optional projection aspect ratio; `.None` defers to the texture aspect.
+
+### `pub fn ProjectorLight.new(light: Light, aspect: Option<f32>) -> ProjectorLight fails { LightError }`
+
+Constructs a projector from a `Light.Spot` descriptor and an optional aspect.
+Rejects non-spot lights, non-positive aspect and negative outer cone.
+
+### `pub fn ProjectorLight.project_uv(p: ProjectorLight, eye: math.Vec3, direction: math.Vec3, up: math.Vec3, point: math.Vec3, near: f32, far: f32) -> Option<[f32; 2]>`
+
+Projects a world-space `point` into the projector's texture coordinates
+`[0, 1]^2`. Returns `.None` for points behind the eye, outside the clip
+volume, or outside the projection cone.
+
+### `pub fn ProjectorLight.projection_matrix(p: ProjectorLight, near: f32, far: f32) -> math.Mat4`
+
+Projection matrix of the projector frustum with near/far clip planes,
+using the engine's `[0, 1]` depth convention (D-07).
 
 ## `pkg/blood3d/scene/scene.blood`
 

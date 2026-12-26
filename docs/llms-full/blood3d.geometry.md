@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 232 items en 17 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 283 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1112,6 +1112,88 @@ Two-element array of `v`.
 
 Three-element array of `v`.
 
+## `pkg/blood3d/geometry/p2_bounds.blood`
+
+### `pub struct Capsule3`
+
+Capsule: a swept sphere of `radius` along the segment `start..end`.
+
+**Miembros:**
+
+- `start`: First endpoint of the inner segment.
+- `end`: Second endpoint of the inner segment.
+- `radius`: Swept sphere radius.
+
+### `pub fn Capsule3.center(c: Capsule3) -> math.Vec3`
+
+Midpoint of the inner segment (`Capsule.getCenter`).
+
+### `pub fn Capsule3.closest_point_to_point(c: Capsule3, p: math.Vec3) -> math.Vec3`
+
+Closest point on the capsule surface to `p` (`closestPointToPoint`).
+
+### `pub fn Capsule3.intersects_aabb(c: Capsule3, b: math.Aabb) -> bool`
+
+Conservative test of `Capsule.intersectsBox` against an `Aabb`.
+
+### `pub fn Capsule3.intersects_sphere(c: Capsule3, center: math.Vec3, radius: f32) -> bool`
+
+True when the capsule intersects the sphere `(center, radius)`.
+
+### `pub fn Capsule3.new(start: math.Vec3, end: math.Vec3, radius: f32) -> Capsule3`
+
+Constructs a capsule from its segment endpoints and radius.
+
+### `pub struct Obb`
+
+Oriented bounding box: center, positive half extents and an orthonormal
+rotation whose columns are the local axes (`OBB`).
+
+**Miembros:**
+
+- `center`: World-space center.
+- `half_size`: Positive half widths along the local axes.
+- `rotation`: Orthonormal rotation; columns are the local `X`, `Y`, `Z` axes.
+
+### `pub fn Obb.clamp_point(o: Obb, p: math.Vec3) -> math.Vec3`
+
+Clamps `p` to the closest point on or inside the box (Ericson 5.1.4).
+
+### `pub fn Obb.contains_point(o: Obb, p: math.Vec3) -> bool`
+
+True when `p` lies within the oriented box (`OBB.containsPoint`).
+
+### `pub fn Obb.from_aabb(b: math.Aabb) -> Obb`
+
+Builds an unrotated `Obb` enclosing the axis-aligned box `b` (`OBB.fromBox3`).
+
+### `pub fn Obb.intersect_ray(o: Obb, ray: math.Ray) -> Option<math.Vec3>`
+
+Intersects `ray` with `o`, returning the world-space hit point or `.None`
+(`OBB.intersectRay`); assumes an orthonormal rotation.
+
+### `pub fn Obb.intersects_obb(a: Obb, b: Obb, epsilon: f32) -> bool`
+
+True when `o` and `b` intersect; 15 separating axes with `epsilon`
+(`OBB.intersectsOBB`, Ericson 4.4.1).
+
+### `pub fn Obb.intersects_plane(o: Obb, normal: math.Vec3, constant: f32) -> bool`
+
+True when the plane `dot(normal, p) + constant = 0` intersects `o`
+(`OBB.intersectsPlane`, Ericson 5.2.3).
+
+### `pub fn Obb.intersects_ray(o: Obb, ray: math.Ray) -> bool`
+
+True when `ray` intersects `o` (`OBB.intersectsRay`).
+
+### `pub fn Obb.intersects_sphere(o: Obb, center: math.Vec3, radius: f32) -> bool`
+
+True when the sphere `(center, radius)` intersects `o` (`OBB.intersectsSphere`).
+
+### `pub fn Obb.new(center: math.Vec3, half_size: math.Vec3, rotation: math.Mat3) -> Obb`
+
+Constructs an `Obb` from its center, half extents and rotation.
+
 ## `pkg/blood3d/geometry/p2_geoms.blood`
 
 ### `pub fn clamp_bevel_radius(size: [f32; 3], radius: f32) -> f32`
@@ -1130,6 +1212,39 @@ Generates circular cross-section ring vertices along a polyline (`TubeGeometry`)
 ### `pub fn wireframe_edges(indices: [u32]) -> Vec<(u32, u32)>`
 
 Generates all unique wireframe edge endpoint pairs of a triangle index list (`WireframeGeometry`).
+
+## `pkg/blood3d/geometry/p2_geoms_extras.blood`
+
+### `pub struct LoftOptions`
+
+Options of `LoftGeometry` (closed ring, start/end caps).
+
+**Miembros:**
+
+- `closed`: Closed ring sections repeat their first point for continuous UVs.
+- `cap_start`: Triangulate and append a flat cap at the first section.
+- `cap_end`: Triangulate and append a flat cap at the last section.
+
+### `pub struct LoftResult`
+
+Indexed lofted surface produced by `loft_geometry`.
+
+**Miembros:**
+
+- `positions`: Vertex positions (canonical row-major sections plus cap vertices).
+- `uvs`: UV coordinates, one per position.
+- `indices`: Triangle indices into `positions`.
+
+### `pub fn box_line_vertices(width: f32, height: f32, depth: f32, width_segments: u32, height_segments: u32, depth_segments: u32) -> Vec<math.Vec3>`
+
+Generates the line-segment endpoint pairs of a segmented wireframe box
+(`BoxLineGeometry`). Two consecutive `Vec3` entries form one line segment.
+
+### `pub fn loft_geometry(sections: [math.Vec3], columns: u64, options: LoftOptions) -> Option<LoftResult>`
+
+Skins `rows = sections.len() / columns` equal-sized cross sections into an
+indexed surface with arc-length UVs and optional Newell-plane caps
+(`LoftGeometry`). Returns `.None` when fewer than two sections are given.
 
 ## `pkg/blood3d/geometry/p2_more.blood`
 
@@ -1181,6 +1296,165 @@ Welds vertices closer than `epsilon` to reduce triangle count
 
 Layouts one line of ASCII text as quads in the XY plane using a 5x7 glyph
 box (P2-geometry-text). Returns packed quad positions (18 floats per glyph).
+
+## `pkg/blood3d/geometry/p2_noise_color.blood`
+
+### `pub enum ColorMapKind`
+
+Built-in colormaps of three.js `Lut`.
+
+**Miembros:**
+
+- `Rainbow`: Blue → cyan → green → yellow → red.
+- `CoolToWarm`: Cool blue → neutral grey → warm red.
+- `BlackBody`: Black → red → yellow → white.
+- `Grayscale`: Black → white.
+
+### `pub struct ImprovedNoise`
+
+Ken Perlin's improved 3D noise (`ImprovedNoise`).
+
+**Miembros:**
+
+- `perm`: 512-entry doubled permutation table.
+
+### `pub fn ImprovedNoise.new() -> ImprovedNoise`
+
+Constructs `ImprovedNoise` with the fixed permutation of three.js r188.
+
+### `pub fn ImprovedNoise.noise(n: ImprovedNoise, x: f64, y: f64, z: f64) -> f64`
+
+Evaluates 3D improved Perlin noise in `[-1, 1]` (`ImprovedNoise.noise`).
+
+### `pub fn color_get_hsv(rgb: [f32; 3]) -> [f32; 3]`
+
+Converts linear RGB to HSV `(h, s, v)` (`ColorConverter.getHSV`).
+
+### `pub fn color_set_hsv(h: f32, s: f32, v: f32) -> [f32; 3]`
+
+Converts HSV `(h, s, v)` in `[0, 1]` to linear RGB (`ColorConverter.setHSV`).
+
+### `pub fn display_p3_to_xyz(c: [f32; 3]) -> [f32; 3]`
+
+Multiplies `c` by the `LINEAR_DISPLAY_P3_TO_XYZ` matrix (`ColorSpaces.js`).
+
+### `pub fn halton(index: u64, base: u64) -> f64`
+
+Radical inverse in `base` of the 1-based `index` (`Halton.halton`).
+
+### `pub fn halton_sequence(base_x: u64, base_y: u64, length: u64) -> Vec<[f64; 2]>`
+
+First `length` pairs of the 2D Halton sequence (`Halton.haltonSequence`).
+
+### `pub fn lut_build(kind: ColorMapKind, count: u64) -> Vec<[f32; 3]>`
+
+Builds the `count + 1` linear RGB LUT stops of `Lut.setColorMap`.
+
+### `pub fn lut_sample(lut: [[f32; 3]], min_v: f32, max_v: f32, value: f32) -> [f32; 3]`
+
+Looks up a linear RGB color from `lut` for `value` normalized over `[min_v, max_v]`
+(`Lut.getColor`, nearest stop via round).
+
+### `pub fn rec2020_to_xyz(c: [f32; 3]) -> [f32; 3]`
+
+Multiplies `c` by the `LINEAR_REC2020_TO_XYZ` matrix (`ColorSpaces.js`).
+
+### `pub fn simplex_noise2(xin: f64, yin: f64) -> f64`
+
+2D simplex noise in `[-1, 1]` (`SimplexNoise.noise2d`).
+
+### `pub fn simplex_noise3(xin: f64, yin: f64, zin: f64) -> f64`
+
+3D simplex noise in `[-1, 1]` (`SimplexNoise.noise3d`).
+
+### `pub fn srgb_transfer_decode(c: [f32; 3]) -> [f32; 3]`
+
+Decodes sRGB-transfer components to linear (`SRGBTransfer`).
+
+### `pub fn srgb_transfer_encode(c: [f32; 3]) -> [f32; 3]`
+
+Encodes linear components with the sRGB transfer (`SRGBTransfer`).
+
+### `pub fn xyz_to_display_p3(c: [f32; 3]) -> [f32; 3]`
+
+Multiplies `c` by the `XYZ_TO_LINEAR_DISPLAY_P3` matrix (`ColorSpaces.js`).
+
+### `pub fn xyz_to_rec2020(c: [f32; 3]) -> [f32; 3]`
+
+Multiplies `c` by the `XYZ_TO_LINEAR_REC2020` matrix (`ColorSpaces.js`).
+
+## `pkg/blood3d/geometry/p2_utils_extras.blood`
+
+### `pub struct SurfaceSample`
+
+One deterministic barycentric sample of a surface (`MeshSurfaceSampler.sample`).
+
+**Miembros:**
+
+- `position`: Sampled position.
+- `normal`: Geometric normal of the sampled face.
+
+### `pub struct SurfaceSampler`
+
+Cumulative area (or weighted area) distribution of triangle faces
+(`MeshSurfaceSampler.distribution`).
+
+**Miembros:**
+
+- `distribution`: Cumulative face weights, one entry per face.
+
+### `pub fn SurfaceSampler.build(positions: [math.Vec3], indices: [u32], weights: [f32]) -> SurfaceSampler`
+
+Builds the cumulative distribution over `positions` (3 per face) with optional
+`indices` and per-vertex `weights` (`MeshSurfaceSampler.build`).
+
+### `pub fn SurfaceSampler.sample(s: SurfaceSampler, positions: [math.Vec3], indices: [u32], face_u: f32, u: f32, v: f32) -> Option<SurfaceSample>`
+
+Samples one point from the distribution using external uniforms
+`face_u, u, v` in `[0, 1]`; the caller supplies the deterministic RNG.
+
+### `pub fn dequantize_u32(q: u32, min_v: f32, max_v: f32, bytes: u8) -> f32`
+
+Inverse of `quantize_f32`.
+
+### `pub fn frame_corners(eye: math.Vec3, pa: math.Vec3, pb: math.Vec3, pc: math.Vec3, near: f32, far: f32) -> Option<math.Mat4>`
+
+Off-axis perspective projection matrix framing the rectangle `pa, pb, pc`
+from `eye` with clip planes `near..far` (`CameraUtils.frameCorners`).
+Uses the r188 GL `[-1, 1]` Z convention; callers targeting D-07 `[0, 1]`
+must convert the Z row before use.
+
+### `pub fn gosper(size: f32) -> Vec<[f32; 2]>`
+
+Generates the closed Gosper island curve in the XY plane (`GeometryUtils.gosper`).
+
+### `pub fn hilbert2d(center: math.Vec3, size: f32, iterations: u32) -> Vec<math.Vec3>`
+
+Generates `4^(iterations + 1)` points along a 2D Hilbert curve in the XZ plane
+(`GeometryUtils.hilbert2D`).
+
+### `pub fn hilbert3d(center: math.Vec3, size: f32, iterations: u32) -> Vec<math.Vec3>`
+
+Generates `8^(iterations + 1)` points along a 3D Hilbert curve
+(`GeometryUtils.hilbert3D`).
+
+### `pub fn oct_decode_normal(qx: i32, qy: i32, bytes: u8) -> math.Vec3`
+
+Inverse of `oct_encode_normal` (`GeometryCompressionUtils.octDecodeVec2`).
+
+### `pub fn oct_encode_normal(n: math.Vec3, bytes: u8) -> [i32; 2]`
+
+Octahedral normal encoding into signed 1- or 2-byte components
+(r188 `GeometryCompressionUtils.octEncodeBest`).
+
+### `pub fn quantize_f32(v: f32, min_v: f32, max_v: f32, bytes: u8) -> u32`
+
+Quantizes `v` in `[min_v, max_v]` into an unsigned integer of `bytes` bytes
+(`GeometryCompressionUtils.quantizedEncode`).
+
+### `pub fn radix_sort_u32(keys: [u32], reversed: bool) -> Vec<u32>`
+
+Stable 8-bit LSD radix sort of unsigned 32-bit keys (`SortUtils.radixSort`).
 
 ## `pkg/blood3d/geometry/p3.blood`
 

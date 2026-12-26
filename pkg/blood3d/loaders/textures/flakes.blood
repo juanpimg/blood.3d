@@ -1,0 +1,84 @@
+namespace blood3d.loaders.textures
+
+/// Maps a `u64` state to a float in `[0, 1)`, reusing `procedural.blood`'s
+/// SplitMix64 `mix64`.
+fn flakes_unit(state: u64) -> (f32, u64) {
+    let next = mix64(state)
+    (((next >> 11u64).to_f64() / 9007199254740992.0f64).to_f32(), next)
+}
+
+fn clamp_u8(v: f32) -> u8 {
+    let i = std.f32.round(std.f32.clamp(v, 0.0f32, 255.0f32)).to_i32()
+    if i < 0i32 { 0u8 } else if i > 255i32 { 255u8 } else { i.to_u8() }
+}
+
+/// Deterministic tangent-space flakes normal map (`FlakesTexture`), RGBA8.
+///
+/// Unlike r188's `FlakesTexture`, which uses `Math.random()` and a DOM canvas,
+/// this generator derives every flake from `(seed, index)` with SplitMix64, so
+/// identical arguments produce byte-identical output on every host. The base
+/// color is `rgb(127,127,255)` and each flake disk is painted with a normalized
+/// `(nx, ny, 1.5)` normal packed the same way as three.js.
+pub fn generate_flakes_rgba8(width: u32, height: u32, seed: u64, flake_count: u32) -> Vec<u8> {
+    let w = if width >= 1u32 { width } else { 1u32 }
+    let h = if height >= 1u32 { height } else { 1u32 }
+    let out: Vec<u8> = Vec.filled((w.to_u64() * h.to_u64() * 4u64), 0u8)
+    let p = 0u64
+    while p < out.len() {
+        out[p] = 127u8
+        out[p + 1u64] = 127u8
+        out[p + 2u64] = 255u8
+        out[p + 3u64] = 255u8
+        p += 4u64
+    }
+    let state = seed
+    let i = 0u32
+    while i < flake_count {
+        let (fx, s1) = flakes_unit(state)
+        let (fy, s2) = flakes_unit(s1)
+        let (fr, s3) = flakes_unit(s2)
+        let (fnx, s4) = flakes_unit(s3)
+        let (fny, s5) = flakes_unit(s4)
+        state = s5
+        let cx = fx * w.to_f32()
+        let cy = fy * h.to_f32()
+        let radius = fr * 3.0f32 + 3.0f32
+        let r2 = radius * radius
+        let nx0 = fnx * 2.0f32 - 1.0f32
+        let ny0 = fny * 2.0f32 - 1.0f32
+        let l = std.f32.sqrt(nx0 * nx0 + ny0 * ny0 + 1.5f32 * 1.5f32)
+        let nx = nx0 / l
+        let ny = ny0 / l
+        let nz = 1.5f32 / l
+        let r = clamp_u8(nx * 127.0f32 + 127.0f32)
+        let g = clamp_u8(ny * 127.0f32 + 127.0f32)
+        let b = clamp_u8(nz * 255.0f32)
+        let x0 = if cx > radius { (cx - radius).to_i32() } else { 0i32 }
+        let y0 = if cy > radius { (cy - radius).to_i32() } else { 0i32 }
+        let x1 = std.f32.min(cx + radius, w.to_f32()).to_i32() + 1i32
+        let y1 = std.f32.min(cy + radius, h.to_f32()).to_i32() + 1i32
+        let y = y0
+        while y < y1 {
+            if y >= 0i32 && y.to_u64() < h.to_u64() {
+                let x = x0
+                while x < x1 {
+                    if x >= 0i32 && x.to_u64() < w.to_u64() {
+                        let dx = x.to_f32() + 0.5f32 - cx
+                        let dy = y.to_f32() + 0.5f32 - cy
+                        if dx * dx + dy * dy <= r2 {
+                            let at = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+                            out[at] = r
+                            out[at + 1u64] = g
+                            out[at + 2u64] = b
+                            out[at + 3u64] = 255u8
+                        }
+                    }
+                    x += 1i32
+                }
+            }
+            y += 1i32
+        }
+        i += 1u32
+    }
+    out
+}

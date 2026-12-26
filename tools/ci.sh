@@ -36,12 +36,15 @@ case "${1:-}" in
     fixtures=$(mktemp -d)
     trap 'rm -rf "$fixtures"' EXIT INT TERM
     python3 tools/parity/gen-fixtures.py "$fixtures"
+    read -r parity_total parity_p2 <<EOF
+$(python3 -c 'import json,collections; r=json.load(open("docs/parity-status.json")); print(len(r), collections.Counter(x["tier"] for x in r)["P2"])')
+EOF
     for fixture in duplicate missing p0-difference bad-tier-count; do
       case "$fixture" in
         duplicate) expected="parity: duplicate id: M-01" ;;
-        missing) expected="parity: expected 318 rows, found 317" ;;
+        missing) expected="parity: expected $parity_total rows, found $((parity_total - 1))" ;;
         p0-difference) expected="parity: P0 row M-01 may not be intentional-difference" ;;
-        bad-tier-count) expected="parity: tier count mismatch: P2 expected 97, found 96" ;;
+        bad-tier-count) expected="parity: tier count mismatch: P2 expected $parity_p2, found $((parity_p2 - 1))" ;;
       esac
       if out=$(tools/parity/check.sh --status "$fixtures/$fixture.json" 2>&1); then
         echo "parity fixture $fixture: expected a failure, got success" >&2

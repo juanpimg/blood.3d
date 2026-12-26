@@ -1650,6 +1650,17 @@
     "owner": "blood3d.scene"
   },
   {
+    "id": "P2-geom-boxline-loft",
+    "tier": "P2",
+    "three_subject": "BoxLineGeometry (examples/jsm/geometries/BoxLineGeometry.js), LoftGeometry (examples/jsm/geometries/LoftGeometry.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
     "id": "P2-geometry-convex",
     "tier": "P2",
     "three_subject": "ConvexGeometry (examples/jsm/geometries/ConvexGeometry.js), ConvexHull (examples/jsm/math/ConvexHull.js)",
@@ -1914,6 +1925,17 @@
     "owner": "blood3d.scene"
   },
   {
+    "id": "P2-light-projector",
+    "tier": "P2",
+    "three_subject": "ProjectorLight (src/lights/webgpu/ProjectorLight.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/scene/projector_light_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.scene"
+  },
+  {
     "id": "P2-light-rect-area",
     "tier": "P2",
     "three_subject": "RectAreaLight (src/lights/RectAreaLight.js), RectAreaLightUniformsLib (examples/jsm/lights/RectAreaLightUniformsLib.js), RectAreaLightTexturesLib (examples/jsm/lights/RectAreaLightTexturesLib.js)",
@@ -2046,6 +2068,17 @@
     "owner": "blood3d.core"
   },
   {
+    "id": "P2-math-color-lut",
+    "tier": "P2",
+    "three_subject": "Lut (examples/jsm/math/Lut.js), ColorConverter (examples/jsm/math/ColorConverter.js), ColorSpaces (examples/jsm/math/ColorSpaces.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
     "id": "P2-math-cylindrical",
     "tier": "P2",
     "three_subject": "Cylindrical (src/math/Cylindrical.js)",
@@ -2079,6 +2112,28 @@
     "owner": "blood3d.core"
   },
   {
+    "id": "P2-math-noise-halton",
+    "tier": "P2",
+    "three_subject": "ImprovedNoise (examples/jsm/math/ImprovedNoise.js), SimplexNoise (examples/jsm/math/SimplexNoise.js), Halton (examples/jsm/math/Halton.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
+    "id": "P2-math-obb-capsule",
+    "tier": "P2",
+    "three_subject": "OBB (examples/jsm/math/OBB.js), Capsule (examples/jsm/math/Capsule.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
     "id": "P2-math-spherical",
     "tier": "P2",
     "three_subject": "Spherical (src/math/Spherical.js), SphericalHarmonics3 (src/math/SphericalHarmonics3.js)",
@@ -2088,6 +2143,17 @@
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.core"
+  },
+  {
+    "id": "P2-math-surface-sampler",
+    "tier": "P2",
+    "three_subject": "MeshSurfaceSampler (examples/jsm/math/MeshSurfaceSampler.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
   },
   {
     "id": "P2-math-triangle",
@@ -2332,6 +2398,17 @@
     "owner": "blood3d.resource"
   },
   {
+    "id": "P2-texture-flakes",
+    "tier": "P2",
+    "three_subject": "FlakesTexture (examples/jsm/textures/FlakesTexture.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/loaders/textures/flakes_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.loaders.textures"
+  },
+  {
     "id": "P2-texture-framebuffer",
     "tier": "P2",
     "three_subject": "FramebufferTexture (src/textures/FramebufferTexture.js), ExternalTexture (src/textures/ExternalTexture.js)",
@@ -2398,6 +2475,28 @@
     "owner": "blood3d.scene"
   },
   {
+    "id": "P2-utils-camera-sort",
+    "tier": "P2",
+    "three_subject": "CameraUtils (examples/jsm/utils/CameraUtils.js), SortUtils (examples/jsm/utils/SortUtils.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
+    "id": "P2-utils-geom-compression",
+    "tier": "P2",
+    "three_subject": "GeometryCompressionUtils (examples/jsm/utils/GeometryCompressionUtils.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
+  },
+  {
     "id": "P2-utils-scene-optimizer",
     "tier": "P2",
     "three_subject": "SceneOptimizer (examples/jsm/utils/SceneOptimizer.js)",
@@ -2418,6 +2517,17 @@
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.debug"
+  },
+  {
+    "id": "P2-utils-spacefilling",
+    "tier": "P2",
+    "three_subject": "GeometryUtils (examples/jsm/utils/GeometryUtils.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
   },
   {
     "id": "P2-utils-uv",

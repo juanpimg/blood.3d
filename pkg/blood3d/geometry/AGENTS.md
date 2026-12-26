@@ -97,3 +97,9 @@ watertight donde toca y determinismo byte a byte con BLAKE3.
 
 - `p2_more.blood`: convex hull 2D, decal, parametric grid, texto, line2,
   modifiers (bend, simplify) y UV (10 familias P2).
+- `p2_bounds.blood`, `p2_noise_color.blood`, `p2_utils_extras.blood`,
+  `p2_geoms_extras.blood`: extensiones P2 opt-in (`OBB`/`Capsule3`, ruido y
+  Halton, LUT/HSV/espacios de color, `SurfaceSampler`, Hilbert/Gosper, compresión
+  octaédrica, `frame_corners`, `radix_sort_u32`, `box_line_vertices`,
+  `loft_geometry`); tests en `p2_extras_tests.blood`. Ninguno altera los builders
+  ni el camino de render por defecto.

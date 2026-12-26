@@ -5,9 +5,9 @@ Each fixture injects exactly one defect and therefore fails
 `tools/parity/check.sh --status FILE` with its documented message:
 
   duplicate       duplicate id M-01          -> parity: duplicate id: M-01
-  missing         remove row M-02            -> parity: expected 318 rows, found 317
+  missing         remove row M-02            -> parity: expected 328 rows, found 327
   p0-difference   M-01 intentional-difference-> parity: P0 row M-01 may not be intentional-difference
-  bad-tier-count  P2-animation-ccdik -> P3   -> parity: tier count mismatch: P2 expected 97, found 96
+  bad-tier-count  P2-animation-ccdik -> P3   -> parity: tier count mismatch: P2 expected 107, found 106
 
 Usage: python3 tools/parity/gen-fixtures.py [OUTPUT_DIR]
 """

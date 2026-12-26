@@ -1,0 +1,401 @@
+namespace blood3d.geometry
+
+/// Radical inverse in `base` of the 1-based `index` (`Halton.halton`).
+pub fn halton(index: u64, base: u64) -> f64 {
+    if index == 0u64 || base < 2u64 { return 0.0f64 }
+    let scale = 1.0f64
+    let n = index
+    let out = 0.0f64
+    while n > 0u64 {
+        scale /= base.to_f64()
+        out += scale * (n % base).to_f64()
+        n /= base
+    }
+    out
+}
+
+/// First `length` pairs of the 2D Halton sequence (`Halton.haltonSequence`).
+pub fn halton_sequence(base_x: u64, base_y: u64, length: u64) -> Vec<[f64; 2]> {
+    let out: Vec<[f64; 2]> = Vec.with_capacity(length)
+    let i = 0u64
+    while i < length {
+        out.push([halton(i + 1u64, base_x), halton(i + 1u64, base_y)])
+        i += 1u64
+    }
+    out
+}
+
+/// The 256-entry permutation table of three.js `ImprovedNoise` and `SimplexNoise`.
+fn perm_base() -> [u8; 256] {
+    [
+        151u8, 160u8, 137u8, 91u8, 90u8, 15u8, 131u8, 13u8, 201u8, 95u8, 96u8, 53u8, 194u8, 233u8, 7u8, 225u8,
+        140u8, 36u8, 103u8, 30u8, 69u8, 142u8, 8u8, 99u8, 37u8, 240u8, 21u8, 10u8, 23u8, 190u8, 6u8, 148u8,
+        247u8, 120u8, 234u8, 75u8, 0u8, 26u8, 197u8, 62u8, 94u8, 252u8, 219u8, 203u8, 117u8, 35u8, 11u8, 32u8,
+        57u8, 177u8, 33u8, 88u8, 237u8, 149u8, 56u8, 87u8, 174u8, 20u8, 125u8, 136u8, 171u8, 168u8, 68u8, 175u8,
+        74u8, 165u8, 71u8, 134u8, 139u8, 48u8, 27u8, 166u8, 77u8, 146u8, 158u8, 231u8, 83u8, 111u8, 229u8, 122u8,
+        60u8, 211u8, 133u8, 230u8, 220u8, 105u8, 92u8, 41u8, 55u8, 46u8, 245u8, 40u8, 244u8, 102u8, 143u8, 54u8,
+        65u8, 25u8, 63u8, 161u8, 1u8, 216u8, 80u8, 73u8, 209u8, 76u8, 132u8, 187u8, 208u8, 89u8, 18u8, 169u8,
+        200u8, 196u8, 135u8, 130u8, 116u8, 188u8, 159u8, 86u8, 164u8, 100u8, 109u8, 198u8, 173u8, 186u8, 3u8, 64u8,
+        52u8, 217u8, 226u8, 250u8, 124u8, 123u8, 5u8, 202u8, 38u8, 147u8, 118u8, 126u8, 255u8, 82u8, 85u8, 212u8,
+        207u8, 206u8, 59u8, 227u8, 47u8, 16u8, 58u8, 17u8, 182u8, 189u8, 28u8, 42u8, 223u8, 183u8, 170u8, 213u8,
+        119u8, 248u8, 152u8, 2u8, 44u8, 154u8, 163u8, 70u8, 221u8, 153u8, 101u8, 155u8, 167u8, 43u8, 172u8, 9u8,
+        129u8, 22u8, 39u8, 253u8, 19u8, 98u8, 108u8, 110u8, 79u8, 113u8, 224u8, 232u8, 178u8, 185u8, 112u8, 104u8,
+        218u8, 246u8, 97u8, 228u8, 251u8, 34u8, 242u8, 193u8, 238u8, 210u8, 144u8, 12u8, 191u8, 179u8, 162u8, 241u8,
+        81u8, 51u8, 145u8, 235u8, 249u8, 14u8, 239u8, 107u8, 49u8, 192u8, 214u8, 31u8, 181u8, 199u8, 106u8, 157u8,
+        184u8, 84u8, 204u8, 176u8, 115u8, 121u8, 50u8, 45u8, 127u8, 4u8, 150u8, 254u8, 138u8, 236u8, 205u8, 93u8,
+        222u8, 114u8, 67u8, 29u8, 24u8, 72u8, 243u8, 141u8, 128u8, 195u8, 78u8, 66u8, 215u8, 61u8, 156u8, 180u8
+    ]
+}
+
+/// Doubles the 256-entry table to 512 entries for wrap-around indexing.
+fn perm_doubled() -> Vec<u8> {
+    let base = perm_base()
+    let out: Vec<u8> = Vec.with_capacity(512u64)
+    let i = 0u64
+    while i < 256u64 {
+        out.push(base[i])
+        i += 1u64
+    }
+    let i = 0u64
+    while i < 256u64 {
+        out.push(base[i])
+        i += 1u64
+    }
+    out
+}
+
+/// Ken Perlin's improved 3D noise (`ImprovedNoise`).
+@derive(Eq)
+pub struct ImprovedNoise {
+    /// 512-entry doubled permutation table.
+    pub perm: Vec<u8>
+}
+
+/// Constructs `ImprovedNoise` with the fixed permutation of three.js r188.
+pub fn ImprovedNoise.new() -> ImprovedNoise {
+    ImprovedNoise { perm: perm_doubled() }
+}
+
+fn fade(t: f64) -> f64 { t * t * t * (t * (t * 6.0f64 - 15.0f64) + 10.0f64) }
+
+fn lerp(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+fn grad(hash: u8, x: f64, y: f64, z: f64) -> f64 {
+    let h = hash & 15u8
+    let u = if h < 8u8 { x } else { y }
+    let v = if h < 4u8 { y } else if h == 12u8 || h == 14u8 { x } else { z }
+    (if (h & 1u8) == 0u8 { u } else { -u }) + (if (h & 2u8) == 0u8 { v } else { -v })
+}
+
+/// Evaluates 3D improved Perlin noise in `[-1, 1]` (`ImprovedNoise.noise`).
+pub fn ImprovedNoise.noise(n: ImprovedNoise, x: f64, y: f64, z: f64) -> f64 {
+    let fx = std.f64.floor(x)
+    let fy = std.f64.floor(y)
+    let fz = std.f64.floor(z)
+    let xi = (fx.to_i64() & 255i64).to_u64()
+    let yi = (fy.to_i64() & 255i64).to_u64()
+    let zi = (fz.to_i64() & 255i64).to_u64()
+    let dx = x - fx
+    let dy = y - fy
+    let dz = z - fz
+    let u = fade(dx)
+    let v = fade(dy)
+    let w = fade(dz)
+    let p = n.perm
+    let a = p[xi].to_u64() + yi
+    let aa = p[a].to_u64() + zi
+    let ab = p[a + 1u64].to_u64() + zi
+    let b = p[xi + 1u64].to_u64() + yi
+    let ba = p[b].to_u64() + zi
+    let bb = p[b + 1u64].to_u64() + zi
+    lerp(
+        lerp(
+            lerp(grad(p[aa], dx, dy, dz), grad(p[ba], dx - 1.0f64, dy, dz), u),
+            lerp(grad(p[ab], dx, dy - 1.0f64, dz), grad(p[bb], dx - 1.0f64, dy - 1.0f64, dz), u),
+            v),
+        lerp(
+            lerp(grad(p[aa + 1u64], dx, dy, dz - 1.0f64), grad(p[ba + 1u64], dx - 1.0f64, dy, dz - 1.0f64), u),
+            lerp(grad(p[ab + 1u64], dx, dy - 1.0f64, dz - 1.0f64), grad(p[bb + 1u64], dx - 1.0f64, dy - 1.0f64, dz - 1.0f64), u),
+            v),
+        w)
+}
+
+fn simplex_grad2(hash: u8, x: f64, y: f64) -> f64 {
+    let h = hash & 7u8
+    let u = if h < 4u8 { x } else { y }
+    let v = if h < 4u8 { y } else { x }
+    (if (h & 1u8) == 0u8 { u } else { -u }) + (if (h & 2u8) == 0u8 { v } else { -v })
+}
+
+fn simplex_grad3(hash: u8, x: f64, y: f64, z: f64) -> f64 {
+    let h = hash & 15u8
+    let u = if h < 8u8 { x } else { y }
+    let v = if h < 4u8 { y } else if h == 12u8 || h == 14u8 { x } else { z }
+    (if (h & 1u8) == 0u8 { u } else { -u }) + (if (h & 2u8) == 0u8 { v } else { -v }) + (if (h & 4u8) == 0u8 { 0.0f64 } else { -z })
+}
+
+/// 2D simplex noise in `[-1, 1]` (`SimplexNoise.noise2d`).
+pub fn simplex_noise2(xin: f64, yin: f64) -> f64 {
+    let f2 = 0.5f64 * (std.f64.sqrt(3.0f64) - 1.0f64)
+    let g2 = (3.0f64 - std.f64.sqrt(3.0f64)) / 6.0f64
+    let p = perm_doubled()
+    let s = (xin + yin) * f2
+    let i = std.f64.floor(xin + s).to_i64()
+    let j = std.f64.floor(yin + s).to_i64()
+    let t = (i + j).to_f64() * g2
+    let x0 = xin - (i.to_f64() - t)
+    let y0 = yin - (j.to_f64() - t)
+    let i1 = if x0 > y0 { 1i64 } else { 0i64 }
+    let j1 = if x0 > y0 { 0i64 } else { 1i64 }
+    let x1 = x0 - i1.to_f64() + g2
+    let y1 = y0 - j1.to_f64() + g2
+    let x2 = x0 - 1.0f64 + 2.0f64 * g2
+    let y2 = y0 - 1.0f64 + 2.0f64 * g2
+    let ii = (i & 255i64).to_u64()
+    let jj = (j & 255i64).to_u64()
+    let gi0 = (p[ii + p[jj].to_u64()].to_u64() % 12u64)
+    let gi1 = (p[ii + i1.to_u64() + p[jj + j1.to_u64()].to_u64()].to_u64() % 12u64)
+    let gi2 = (p[ii + 1u64 + p[jj + 1u64].to_u64()].to_u64() % 12u64)
+    let n0 = 0.0f64
+    let t0 = 0.5f64 - x0 * x0 - y0 * y0
+    if t0 >= 0.0f64 { n0 = t0 * t0 * t0 * t0 * simplex_grad2(p[gi0], x0, y0) }
+    let n1 = 0.0f64
+    let t1 = 0.5f64 - x1 * x1 - y1 * y1
+    if t1 >= 0.0f64 { n1 = t1 * t1 * t1 * t1 * simplex_grad2(p[gi1], x1, y1) }
+    let n2 = 0.0f64
+    let t2 = 0.5f64 - x2 * x2 - y2 * y2
+    if t2 >= 0.0f64 { n2 = t2 * t2 * t2 * t2 * simplex_grad2(p[gi2], x2, y2) }
+    70.0f64 * (n0 + n1 + n2)
+}
+
+/// 3D simplex noise in `[-1, 1]` (`SimplexNoise.noise3d`).
+pub fn simplex_noise3(xin: f64, yin: f64, zin: f64) -> f64 {
+    let f3 = 1.0f64 / 3.0f64
+    let g3 = 1.0f64 / 6.0f64
+    let p = perm_doubled()
+    let s = (xin + yin + zin) * f3
+    let i = std.f64.floor(xin + s).to_i64()
+    let j = std.f64.floor(yin + s).to_i64()
+    let k = std.f64.floor(zin + s).to_i64()
+    let t = (i + j + k).to_f64() * g3
+    let x0 = xin - (i.to_f64() - t)
+    let y0 = yin - (j.to_f64() - t)
+    let z0 = zin - (k.to_f64() - t)
+    let i1 = if x0 >= y0 {
+        if y0 >= z0 { 1i64 } else if x0 >= z0 { 1i64 } else { 0i64 }
+    } else if y0 < z0 { 0i64 } else if x0 < z0 { 0i64 } else { 1i64 }
+    let j1 = if x0 >= y0 {
+        if y0 >= z0 { 0i64 } else if x0 >= z0 { 0i64 } else { 1i64 }
+    } else if y0 < z0 { 1i64 } else if x0 < z0 { 0i64 } else { 0i64 }
+    let k1 = if x0 >= y0 {
+        if y0 >= z0 { 0i64 } else if x0 >= z0 { 1i64 } else { 0i64 }
+    } else if y0 < z0 { 0i64 } else if x0 < z0 { 1i64 } else { 0i64 }
+    let x1 = x0 - i1.to_f64() + g3
+    let y1 = y0 - j1.to_f64() + g3
+    let z1 = z0 - k1.to_f64() + g3
+    let x2 = x0 - (1i64 - i1).to_f64() + 2.0f64 * g3
+    let y2 = y0 - (1i64 - j1).to_f64() + 2.0f64 * g3
+    let z2 = z0 - (1i64 - k1).to_f64() + 2.0f64 * g3
+    let x3 = x0 - 1.0f64 + 3.0f64 * g3
+    let y3 = y0 - 1.0f64 + 3.0f64 * g3
+    let z3 = z0 - 1.0f64 + 3.0f64 * g3
+    let ii = (i & 255i64).to_u64()
+    let jj = (j & 255i64).to_u64()
+    let kk = (k & 255i64).to_u64()
+    let gi0 = p[ii + p[jj + p[kk].to_u64()].to_u64()].to_u64() % 12u64
+    let gi1 = p[ii + i1.to_u64() + p[jj + j1.to_u64() + p[kk + k1.to_u64()].to_u64()].to_u64()].to_u64() % 12u64
+    let gi2 = p[ii + 1u64 + p[jj + 1u64 + p[kk].to_u64()].to_u64()].to_u64() % 12u64
+    let gi3 = p[ii + 1u64 + p[jj + 1u64 + p[kk + 1u64].to_u64()].to_u64()].to_u64() % 12u64
+    let n0 = 0.0f64
+    let t0 = 0.6f64 - x0 * x0 - y0 * y0 - z0 * z0
+    if t0 >= 0.0f64 { n0 = t0 * t0 * t0 * t0 * simplex_grad3(p[gi0], x0, y0, z0) }
+    let n1 = 0.0f64
+    let t1 = 0.6f64 - x1 * x1 - y1 * y1 - z1 * z1
+    if t1 >= 0.0f64 { n1 = t1 * t1 * t1 * t1 * simplex_grad3(p[gi1], x1, y1, z1) }
+    let n2 = 0.0f64
+    let t2 = 0.6f64 - x2 * x2 - y2 * y2 - z2 * z2
+    if t2 >= 0.0f64 { n2 = t2 * t2 * t2 * t2 * simplex_grad3(p[gi2], x2, y2, z2) }
+    let n3 = 0.0f64
+    let t3 = 0.6f64 - x3 * x3 - y3 * y3 - z3 * z3
+    if t3 >= 0.0f64 { n3 = t3 * t3 * t3 * t3 * simplex_grad3(p[gi3], x3, y3, z3) }
+    32.0f64 * (n0 + n1 + n2 + n3)
+}
+
+/// Built-in colormaps of three.js `Lut`.
+@derive(Copy, Eq)
+pub enum ColorMapKind {
+    /// Blue → cyan → green → yellow → red.
+    Rainbow
+    /// Cool blue → neutral grey → warm red.
+    CoolToWarm
+    /// Black → red → yellow → white.
+    BlackBody
+    /// Black → white.
+    Grayscale
+}
+
+/// Linear RGB hex stop of one `ColorMapKind` threshold.
+fn colormap_stop(kind: ColorMapKind, stop: u64) -> (f32, u32) {
+    match kind {
+        .Rainbow => match stop {
+            0u64 => (0.0f32, 0x0000FFu32)
+            1u64 => (0.2f32, 0x00FFFFu32)
+            2u64 => (0.5f32, 0x00FF00u32)
+            3u64 => (0.8f32, 0xFFFF00u32)
+            _ => (1.0f32, 0xFF0000u32)
+        }
+        .CoolToWarm => match stop {
+            0u64 => (0.0f32, 0x3C4EC2u32)
+            1u64 => (0.2f32, 0x9BBCFFu32)
+            2u64 => (0.5f32, 0xDCDCDCu32)
+            3u64 => (0.8f32, 0xF6A385u32)
+            _ => (1.0f32, 0xB40426u32)
+        }
+        .BlackBody => match stop {
+            0u64 => (0.0f32, 0x000000u32)
+            1u64 => (0.2f32, 0x780000u32)
+            2u64 => (0.5f32, 0xE63200u32)
+            3u64 => (0.8f32, 0xFFFF00u32)
+            _ => (1.0f32, 0xFFFFFFu32)
+        }
+        .Grayscale => match stop {
+            0u64 => (0.0f32, 0x000000u32)
+            1u64 => (0.2f32, 0x404040u32)
+            2u64 => (0.5f32, 0x7F7F80u32)
+            3u64 => (0.8f32, 0xBFBFBFu32)
+            _ => (1.0f32, 0xFFFFFFu32)
+        }
+    }
+}
+
+fn hex_to_linear_rgb(hex: u32) -> [f32; 3] {
+    [
+        ((hex >> 16u32) & 0xFFu32).to_f32() / 255.0f32,
+        ((hex >> 8u32) & 0xFFu32).to_f32() / 255.0f32,
+        (hex & 0xFFu32).to_f32() / 255.0f32
+    ]
+}
+
+/// Builds the `count + 1` linear RGB LUT stops of `Lut.setColorMap`.
+pub fn lut_build(kind: ColorMapKind, count: u64) -> Vec<[f32; 3]> {
+    let stops = if count < 1u64 { 1u64 } else { count }
+    let out: Vec<[f32; 3]> = Vec.with_capacity(stops + 1u64)
+    let i = 0u64
+    while i <= stops {
+        let alpha = i.to_f32() / stops.to_f32()
+        let j = 0u64
+        let chosen = hex_to_linear_rgb(colormap_stop(kind, 0u64).1)
+        while j < 4u64 {
+            let (lo, hex_lo) = colormap_stop(kind, j)
+            let (hi, hex_hi) = colormap_stop(kind, j + 1u64)
+            if alpha > lo && alpha <= hi {
+                let t = (alpha - lo) / (hi - lo)
+                let a = hex_to_linear_rgb(hex_lo)
+                let b = hex_to_linear_rgb(hex_hi)
+                chosen = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+            }
+            j += 1u64
+        }
+        out.push(chosen)
+        i += 1u64
+    }
+    out
+}
+
+/// Looks up a linear RGB color from `lut` for `value` normalized over `[min_v, max_v]`
+/// (`Lut.getColor`, nearest stop via round).
+pub fn lut_sample(lut: [[f32; 3]], min_v: f32, max_v: f32, value: f32) -> [f32; 3] {
+    if lut.len() == 0u64 || !(max_v > min_v) { return [0.0f32, 0.0f32, 0.0f32] }
+    let alpha = std.f32.clamp((value - min_v) / (max_v - min_v), 0.0f32, 1.0f32)
+    let n = (lut.len() - 1u64).to_f32()
+    let pos = std.f32.round(alpha * n).to_u64()
+    lut[pos]
+}
+
+/// Converts HSV `(h, s, v)` in `[0, 1]` to linear RGB (`ColorConverter.setHSV`).
+pub fn color_set_hsv(h: f32, s: f32, v: f32) -> [f32; 3] {
+    let hue = std.f32.rem_euclid(h, 1.0f32) * 6.0f32
+    let sat = std.f32.clamp(s, 0.0f32, 1.0f32)
+    let val = std.f32.clamp(v, 0.0f32, 1.0f32)
+    let c = val * sat
+    let x = c * (1.0f32 - std.f32.abs(std.f32.rem_euclid(hue, 2.0f32) - 1.0f32))
+    let m = val - c
+    let rgb = if hue < 1.0f32 { [c, x, 0.0f32] }
+        else if hue < 2.0f32 { [x, c, 0.0f32] }
+        else if hue < 3.0f32 { [0.0f32, c, x] }
+        else if hue < 4.0f32 { [0.0f32, x, c] }
+        else if hue < 5.0f32 { [x, 0.0f32, c] }
+        else { [c, 0.0f32, x] }
+    [rgb[0] + m, rgb[1] + m, rgb[2] + m]
+}
+
+/// Converts linear RGB to HSV `(h, s, v)` (`ColorConverter.getHSV`).
+pub fn color_get_hsv(rgb: [f32; 3]) -> [f32; 3] {
+    let max_c = std.f32.max(rgb[0], std.f32.max(rgb[1], rgb[2]))
+    let min_c = std.f32.min(rgb[0], std.f32.min(rgb[1], rgb[2]))
+    let d = max_c - min_c
+    let h = if d <= 0.0f32 { 0.0f32 }
+        else if max_c == rgb[0] { std.f32.rem_euclid((rgb[1] - rgb[2]) / d, 6.0f32) / 6.0f32 }
+        else if max_c == rgb[1] { ((rgb[2] - rgb[0]) / d + 2.0f32) / 6.0f32 }
+        else { ((rgb[0] - rgb[1]) / d + 4.0f32) / 6.0f32 }
+    let s = if max_c <= 0.0f32 { 0.0f32 } else { d / max_c }
+    [h, s, max_c]
+}
+
+/// Multiplies `c` by the `LINEAR_DISPLAY_P3_TO_XYZ` matrix (`ColorSpaces.js`).
+pub fn display_p3_to_xyz(c: [f32; 3]) -> [f32; 3] {
+    [
+        0.4865709f32 * c[0] + 0.2656677f32 * c[1] + 0.1982173f32 * c[2],
+        0.2289746f32 * c[0] + 0.6917385f32 * c[1] + 0.0792869f32 * c[2],
+        0.0f32 * c[0] + 0.0451134f32 * c[1] + 1.0439444f32 * c[2]
+    ]
+}
+
+/// Multiplies `c` by the `XYZ_TO_LINEAR_DISPLAY_P3` matrix (`ColorSpaces.js`).
+pub fn xyz_to_display_p3(c: [f32; 3]) -> [f32; 3] {
+    [
+        2.4934969f32 * c[0] - 0.9313836f32 * c[1] - 0.4027108f32 * c[2],
+        -0.8294890f32 * c[0] + 1.7626641f32 * c[1] + 0.0236247f32 * c[2],
+        0.0358458f32 * c[0] - 0.0761724f32 * c[1] + 0.9568845f32 * c[2]
+    ]
+}
+
+/// Multiplies `c` by the `LINEAR_REC2020_TO_XYZ` matrix (`ColorSpaces.js`).
+pub fn rec2020_to_xyz(c: [f32; 3]) -> [f32; 3] {
+    [
+        0.6369580f32 * c[0] + 0.1446169f32 * c[1] + 0.1688810f32 * c[2],
+        0.2627002f32 * c[0] + 0.6779981f32 * c[1] + 0.0593017f32 * c[2],
+        0.0f32 * c[0] + 0.0280727f32 * c[1] + 1.0609851f32 * c[2]
+    ]
+}
+
+/// Multiplies `c` by the `XYZ_TO_LINEAR_REC2020` matrix (`ColorSpaces.js`).
+pub fn xyz_to_rec2020(c: [f32; 3]) -> [f32; 3] {
+    [
+        1.7166512f32 * c[0] - 0.3556708f32 * c[1] - 0.2533663f32 * c[2],
+        -0.6666844f32 * c[0] + 1.6164812f32 * c[1] + 0.0157685f32 * c[2],
+        0.0176399f32 * c[0] - 0.0427706f32 * c[1] + 0.9421031f32 * c[2]
+    ]
+}
+
+fn srgb_decode_one(x: f32) -> f32 {
+    let a = std.f32.abs(x)
+    if a <= 0.04045f32 { x / 12.92f32 }
+    else { std.f32.copysign(((a + 0.055f32) / 1.055f32).pow(2.4f32), x) }
+}
+
+fn srgb_encode_one(x: f32) -> f32 {
+    let a = std.f32.abs(x)
+    if a <= 0.0031308f32 { 12.92f32 * x }
+    else { std.f32.copysign(1.055f32 * a.pow(1.0f32 / 2.4f32) - 0.055f32, x) }
+}
+
+/// Decodes sRGB-transfer components to linear (`SRGBTransfer`).
+pub fn srgb_transfer_decode(c: [f32; 3]) -> [f32; 3] {
+    [srgb_decode_one(c[0]), srgb_decode_one(c[1]), srgb_decode_one(c[2])]
+}
+
+/// Encodes linear components with the sRGB transfer (`SRGBTransfer`).
+pub fn srgb_transfer_encode(c: [f32; 3]) -> [f32; 3] {
+    [srgb_encode_one(c[0]), srgb_encode_one(c[1]), srgb_encode_one(c[2])]
+}

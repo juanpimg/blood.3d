@@ -1,0 +1,341 @@
+namespace blood3d.geometry
+
+/// Cumulative area (or weighted area) distribution of triangle faces
+/// (`MeshSurfaceSampler.distribution`).
+@derive(Eq)
+pub struct SurfaceSampler {
+    /// Cumulative face weights, one entry per face.
+    pub distribution: Vec<f32>
+}
+
+/// One deterministic barycentric sample of a surface (`MeshSurfaceSampler.sample`).
+@derive(Copy, Eq)
+pub struct SurfaceSample {
+    /// Sampled position.
+    pub position: math.Vec3
+    /// Geometric normal of the sampled face.
+    pub normal: math.Vec3
+}
+
+/// Builds the cumulative distribution over `positions` (3 per face) with optional
+/// `indices` and per-vertex `weights` (`MeshSurfaceSampler.build`).
+pub fn SurfaceSampler.build(positions: [math.Vec3], indices: [u32], weights: [f32]) -> SurfaceSampler {
+    let face_count = if indices.len() >= 3u64 { indices.len() / 3u64 } else { positions.len() / 3u64 }
+    let dist: Vec<f32> = Vec.with_capacity(face_count)
+    let cumulative = 0.0f32
+    let f = 0u64
+    while f < face_count {
+        let i0 = if indices.len() >= 3u64 { indices[f * 3u64].to_u64() } else { f * 3u64 }
+        let i1 = if indices.len() >= 3u64 { indices[f * 3u64 + 1u64].to_u64() } else { f * 3u64 + 1u64 }
+        let i2 = if indices.len() >= 3u64 { indices[f * 3u64 + 2u64].to_u64() } else { f * 3u64 + 2u64 }
+        let a = positions[i0]
+        let b = positions[i1]
+        let c = positions[i2]
+        let area = math.Vec3.cross(math.Vec3.sub(b, a), math.Vec3.sub(c, a)).length() * 0.5f32
+        let w = if weights.len() > i0 && weights.len() > i1 && weights.len() > i2 {
+            weights[i0] + weights[i1] + weights[i2]
+        } else { 1.0f32 }
+        dist.push(cumulative + area * w)
+        cumulative += area * w
+        f += 1u64
+    }
+    SurfaceSampler { distribution: dist }
+}
+
+/// Samples one point from the distribution using external uniforms
+/// `face_u, u, v` in `[0, 1]`; the caller supplies the deterministic RNG.
+pub fn SurfaceSampler.sample(s: SurfaceSampler, positions: [math.Vec3], indices: [u32],
+                             face_u: f32, u: f32, v: f32) -> Option<SurfaceSample> {
+    let total = if s.distribution.len() > 0u64 { s.distribution[s.distribution.len() - 1u64] } else { 0.0f32 }
+    if !(total > 0.0f32) { return .None }
+    let x = std.f32.clamp(face_u, 0.0f32, 1.0f32) * total
+    let lo = 0u64
+    let hi = s.distribution.len() - 1u64
+    while lo < hi {
+        let mid = (lo + hi) / 2u64
+        if s.distribution[mid] > x { hi = mid } else { lo = mid + 1u64 }
+    }
+    let f = lo
+    let i0 = if indices.len() >= 3u64 { indices[f * 3u64].to_u64() } else { f * 3u64 }
+    let i1 = if indices.len() >= 3u64 { indices[f * 3u64 + 1u64].to_u64() } else { f * 3u64 + 1u64 }
+    let i2 = if indices.len() >= 3u64 { indices[f * 3u64 + 2u64].to_u64() } else { f * 3u64 + 2u64 }
+    let a = positions[i0]
+    let b = positions[i1]
+    let c = positions[i2]
+    let uu = std.f32.clamp(u, 0.0f32, 1.0f32)
+    let vv = std.f32.clamp(v, 0.0f32, 1.0f32)
+    let (su, sv) = if uu + vv > 1.0f32 { (1.0f32 - uu, 1.0f32 - vv) } else { (uu, vv) }
+    let p = a.scale(su).add(b.scale(sv)).add(c.scale(1.0f32 - su - sv))
+    let normal = math.Vec3.cross(math.Vec3.sub(b, a), math.Vec3.sub(c, a)).normalize_or_zero()
+    .Some(SurfaceSample { position: p, normal })
+}
+
+/// Alphabet codes of the Gosper L-system.
+const GOSPER_A: u8 = 65u8
+const GOSPER_B: u8 = 66u8
+const GOSPER_PLUS: u8 = 43u8
+const GOSPER_MINUS: u8 = 45u8
+const GOSPER_F: u8 = 70u8
+
+fn gosper_expand(seq: [u8]) -> Vec<u8> {
+    let ra = [65u8, 43u8, 66u8, 70u8, 43u8, 43u8, 66u8, 70u8, 45u8, 70u8,
+              65u8, 45u8, 45u8, 70u8, 65u8, 70u8, 65u8, 45u8, 66u8, 70u8, 43u8]
+    let rb = [45u8, 70u8, 65u8, 43u8, 66u8, 70u8, 66u8, 70u8, 43u8, 43u8,
+              66u8, 70u8, 43u8, 70u8, 65u8, 45u8, 45u8, 70u8, 65u8, 45u8, 66u8]
+    let out: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < seq.len() {
+        let ch = seq[i]
+        if ch == GOSPER_A {
+            let j = 0u64
+            while j < ra.len() { out.push(ra[j]); j += 1u64 }
+        } else if ch == GOSPER_B {
+            let j = 0u64
+            while j < rb.len() { out.push(rb[j]); j += 1u64 }
+        } else {
+            out.push(ch)
+        }
+        i += 1u64
+    }
+    out
+}
+
+/// Generates the closed Gosper island curve in the XY plane (`GeometryUtils.gosper`).
+pub fn gosper(size: f32) -> Vec<[f32; 2]> {
+    let s: Vec<u8> = Vec.new()
+    s.push(GOSPER_A)
+    let step = 0u32
+    while step < 4u32 {
+        s = gosper_expand(s.view_of())
+        step += 1u32
+    }
+    let out: Vec<[f32; 2]> = Vec.new()
+    out.push([0.0f32, 0.0f32])
+    let x = 0.0f32
+    let y = 0.0f32
+    let angle = 0.0f32
+    let turn = std.f32.PI / 3.0f32
+    let i = 0u64
+    while i < s.len() {
+        let ch = s[i]
+        if ch == GOSPER_PLUS { angle += turn }
+        else if ch == GOSPER_MINUS { angle -= turn }
+        else if ch == GOSPER_F {
+            x += size * std.f32.cos(angle)
+            y -= size * std.f32.sin(angle)
+            out.push([x, y])
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn hilbert2d_rec(center: math.Vec3, size: f32, iterations: i32,
+                 v0: u32, v1: u32, v2: u32, v3: u32, mut out: Vec<math.Vec3>) {
+    let half = size * 0.5f32
+    let corners = [
+        math.Vec3.new(center.x - half, center.y, center.z - half),
+        math.Vec3.new(center.x - half, center.y, center.z + half),
+        math.Vec3.new(center.x + half, center.y, center.z + half),
+        math.Vec3.new(center.x + half, center.y, center.z - half)
+    ]
+    let vec = [corners[v0], corners[v1], corners[v2], corners[v3]]
+    if iterations > 0 {
+        hilbert2d_rec(vec[0], half, iterations - 1i32, v0, v3, v2, v1, mut out)
+        hilbert2d_rec(vec[1], half, iterations - 1i32, v0, v1, v2, v3, mut out)
+        hilbert2d_rec(vec[2], half, iterations - 1i32, v0, v1, v2, v3, mut out)
+        hilbert2d_rec(vec[3], half, iterations - 1i32, v2, v1, v0, v3, mut out)
+    } else {
+        let i = 0u32
+        while i < 4u32 {
+            out.push(vec[i])
+            i += 1u32
+        }
+    }
+}
+
+/// Generates `4^(iterations + 1)` points along a 2D Hilbert curve in the XZ plane
+/// (`GeometryUtils.hilbert2D`).
+pub fn hilbert2d(center: math.Vec3, size: f32, iterations: u32) -> Vec<math.Vec3> {
+    let out: Vec<math.Vec3> = Vec.new()
+    hilbert2d_rec(center, size, iterations.to_i32(), 0u32, 1u32, 2u32, 3u32, mut out)
+    out
+}
+
+fn hilbert3d_rec(center: math.Vec3, size: f32, iterations: i32,
+                 v: [u32; 8], mut out: Vec<math.Vec3>) {
+    let half = size * 0.5f32
+    let corners = [
+        math.Vec3.new(center.x - half, center.y + half, center.z - half),
+        math.Vec3.new(center.x - half, center.y + half, center.z + half),
+        math.Vec3.new(center.x - half, center.y - half, center.z + half),
+        math.Vec3.new(center.x - half, center.y - half, center.z - half),
+        math.Vec3.new(center.x + half, center.y - half, center.z - half),
+        math.Vec3.new(center.x + half, center.y - half, center.z + half),
+        math.Vec3.new(center.x + half, center.y + half, center.z + half),
+        math.Vec3.new(center.x + half, center.y + half, center.z - half)
+    ]
+    let p = [corners[v[0]], corners[v[1]], corners[v[2]], corners[v[3]],
+             corners[v[4]], corners[v[5]], corners[v[6]], corners[v[7]]]
+    if iterations > 0 {
+        let n = iterations - 1i32
+        hilbert3d_rec(p[0], half, n, [v[0], v[3], v[4], v[7], v[6], v[5], v[2], v[1]], mut out)
+        hilbert3d_rec(p[1], half, n, [v[0], v[7], v[6], v[1], v[2], v[5], v[4], v[3]], mut out)
+        hilbert3d_rec(p[2], half, n, [v[0], v[7], v[6], v[1], v[2], v[5], v[4], v[3]], mut out)
+        hilbert3d_rec(p[3], half, n, [v[2], v[3], v[0], v[1], v[6], v[7], v[4], v[5]], mut out)
+        hilbert3d_rec(p[4], half, n, [v[2], v[3], v[0], v[1], v[6], v[7], v[4], v[5]], mut out)
+        hilbert3d_rec(p[5], half, n, [v[4], v[3], v[2], v[5], v[6], v[1], v[0], v[7]], mut out)
+        hilbert3d_rec(p[6], half, n, [v[4], v[3], v[2], v[5], v[6], v[1], v[0], v[7]], mut out)
+        hilbert3d_rec(p[7], half, n, [v[6], v[5], v[2], v[1], v[0], v[3], v[4], v[7]], mut out)
+    } else {
+        let i = 0u32
+        while i < 8u32 {
+            out.push(p[i])
+            i += 1u32
+        }
+    }
+}
+
+/// Generates `8^(iterations + 1)` points along a 3D Hilbert curve
+/// (`GeometryUtils.hilbert3D`).
+pub fn hilbert3d(center: math.Vec3, size: f32, iterations: u32) -> Vec<math.Vec3> {
+    let out: Vec<math.Vec3> = Vec.new()
+    hilbert3d_rec(center, size, iterations.to_i32(), [0u32, 1u32, 2u32, 3u32, 4u32, 5u32, 6u32, 7u32], mut out)
+    out
+}
+
+fn oct_sign(v: f32) -> f32 {
+    if v >= 0.0f32 { 1.0f32 } else { -1.0f32 }
+}
+
+/// Octahedral normal encoding into signed 1- or 2-byte components
+/// (r188 `GeometryCompressionUtils.octEncodeBest`).
+pub fn oct_encode_normal(n: math.Vec3, bytes: u8) -> [i32; 2] {
+    let len = n.length()
+    let v = if len > 0.0f32 { n.scale(1.0f32 / len) } else { math.Vec3.ZERO }
+    let l1 = std.f32.abs(v.x) + std.f32.abs(v.y) + std.f32.abs(v.z)
+    let px = v.x / l1
+    let py = v.y / l1
+    if v.z < 0.0f32 {
+        let nx = (1.0f32 - std.f32.abs(py)) * oct_sign(px)
+        let ny = (1.0f32 - std.f32.abs(px)) * oct_sign(py)
+        px = nx
+        py = ny
+    }
+    let scale = if bytes <= 1u8 { 127.0f32 } else { 32767.0f32 }
+    let qx = std.f32.round(std.f32.clamp(px, -1.0f32, 1.0f32) * scale).to_i32()
+    let qy = std.f32.round(std.f32.clamp(py, -1.0f32, 1.0f32) * scale).to_i32()
+    [qx, qy]
+}
+
+/// Inverse of `oct_encode_normal` (`GeometryCompressionUtils.octDecodeVec2`).
+pub fn oct_decode_normal(qx: i32, qy: i32, bytes: u8) -> math.Vec3 {
+    let scale = if bytes <= 1u8 { 127.0f32 } else { 32767.0f32 }
+    let ox = qx.to_f32() / scale
+    let oy = qy.to_f32() / scale
+    let oz = 1.0f32 - std.f32.abs(ox) - std.f32.abs(oy)
+    if oz < 0.0f32 {
+        let nx = (1.0f32 - std.f32.abs(oy)) * oct_sign(ox)
+        let ny = (1.0f32 - std.f32.abs(ox)) * oct_sign(oy)
+        ox = nx
+        oy = ny
+    }
+    math.Vec3.new(ox, oy, oz).normalize_or_zero()
+}
+
+/// Quantizes `v` in `[min_v, max_v]` into an unsigned integer of `bytes` bytes
+/// (`GeometryCompressionUtils.quantizedEncode`).
+pub fn quantize_f32(v: f32, min_v: f32, max_v: f32, bytes: u8) -> u32 {
+    let max_q = if bytes <= 1u8 { 255.0f32 } else if bytes == 2u8 { 65535.0f32 } else { 16777215.0f32 }
+    let span = max_v - min_v
+    let t = if span > 0.0f32 { std.f32.clamp((v - min_v) / span, 0.0f32, 1.0f32) } else { 0.0f32 }
+    std.f32.round(t * max_q).to_u32()
+}
+
+/// Inverse of `quantize_f32`.
+pub fn dequantize_u32(q: u32, min_v: f32, max_v: f32, bytes: u8) -> f32 {
+    let max_q = if bytes <= 1u8 { 255.0f32 } else if bytes == 2u8 { 65535.0f32 } else { 16777215.0f32 }
+    min_v + (q.to_f32() / max_q) * (max_v - min_v)
+}
+
+/// Off-axis perspective projection matrix framing the rectangle `pa, pb, pc`
+/// from `eye` with clip planes `near..far` (`CameraUtils.frameCorners`).
+/// Uses the r188 GL `[-1, 1]` Z convention; callers targeting D-07 `[0, 1]`
+/// must convert the Z row before use.
+pub fn frame_corners(eye: math.Vec3, pa: math.Vec3, pb: math.Vec3, pc: math.Vec3,
+                     near: f32, far: f32) -> Option<math.Mat4> {
+    if !(near > 0.0f32) || !(far > near) { return .None }
+    let vr = math.Vec3.sub(pb, pa).normalize_or_zero()
+    let vu = math.Vec3.sub(pc, pa).normalize_or_zero()
+    let vn = math.Vec3.cross(vr, vu).normalize_or_zero()
+    let va = math.Vec3.sub(pa, eye)
+    let vb = math.Vec3.sub(pb, eye)
+    let vc = math.Vec3.sub(pc, eye)
+    let d = -va.dot(vn)
+    if !(d > 0.0f32) { return .None }
+    let l = vr.dot(va) * near / d
+    let r = vr.dot(vb) * near / d
+    let b = vu.dot(va) * near / d
+    let t = vu.dot(vc) * near / d
+    if !(r > l) || !(t > b) { return .None }
+    .Some(math.Mat4.from_cols(
+        math.Vec4.new(2.0f32 * near / (r - l), 0.0f32, 0.0f32, 0.0f32),
+        math.Vec4.new(0.0f32, 2.0f32 * near / (t - b), 0.0f32, 0.0f32),
+        math.Vec4.new((r + l) / (r - l), (t + b) / (t - b), (far + near) / (near - far), -1.0f32),
+        math.Vec4.new(0.0f32, 0.0f32, 2.0f32 * far * near / (near - far), 0.0f32)))
+}
+
+/// Stable 8-bit LSD radix sort of unsigned 32-bit keys (`SortUtils.radixSort`).
+pub fn radix_sort_u32(keys: [u32], reversed: bool) -> Vec<u32> {
+    let n = keys.len()
+    let src: Vec<u32> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { src.push(keys[i]); i += 1u64 }
+    let a = src
+    let b: Vec<u32> = Vec.filled(n, 0u32)
+    let pass = 0u32
+    while pass < 4u32 {
+        let count = [0u64; 256]
+        let shift = pass * 8u32
+        let k = 0u64
+        while k < n {
+            let byte = ((a[k] >> shift) & 0xFFu32).to_u64()
+            count[byte] += 1u64
+            k += 1u64
+        }
+        let acc = 0u64
+        if reversed {
+            let bin = 255u64
+            while bin > 0u64 {
+                let c = count[bin]
+                count[bin] = acc
+                acc += c
+                bin -= 1u64
+            }
+            let c0 = count[0u64]
+            count[0u64] = acc
+            acc += c0
+        } else {
+            let bin = 0u64
+            while bin < 256u64 {
+                let c = count[bin]
+                count[bin] = acc
+                acc += c
+                bin += 1u64
+            }
+        }
+        let k = 0u64
+        while k < n {
+            let byte = ((a[k] >> shift) & 0xFFu32).to_u64()
+            let at = count[byte]
+            b[at] = a[k]
+            count[byte] += 1u64
+            k += 1u64
+        }
+        let tmp = a
+        a = b
+        b = tmp
+        pass += 1u32
+    }
+    a
+}

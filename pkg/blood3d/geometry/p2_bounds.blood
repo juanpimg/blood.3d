@@ -1,0 +1,226 @@
+namespace blood3d.geometry
+
+/// Oriented bounding box: center, positive half extents and an orthonormal
+/// rotation whose columns are the local axes (`OBB`).
+@derive(Copy, Eq)
+pub struct Obb {
+    /// World-space center.
+    pub center: math.Vec3
+    /// Positive half widths along the local axes.
+    pub half_size: math.Vec3
+    /// Orthonormal rotation; columns are the local `X`, `Y`, `Z` axes.
+    pub rotation: math.Mat3
+}
+
+/// Constructs an `Obb` from its center, half extents and rotation.
+pub fn Obb.new(center: math.Vec3, half_size: math.Vec3, rotation: math.Mat3) -> Obb {
+    Obb { center, half_size, rotation }
+}
+
+/// Builds an unrotated `Obb` enclosing the axis-aligned box `b` (`OBB.fromBox3`).
+pub fn Obb.from_aabb(b: math.Aabb) -> Obb {
+    Obb {
+        center: b.center(),
+        half_size: b.extents().scale(0.5f32),
+        rotation: math.Mat3.IDENTITY
+    }
+}
+
+/// Clamps `p` to the closest point on or inside the box (Ericson 5.1.4).
+pub fn Obb.clamp_point(o: Obb, p: math.Vec3) -> math.Vec3 {
+    let d = math.Vec3.sub(p, o.center)
+    let ux = o.rotation.x_axis
+    let uy = o.rotation.y_axis
+    let uz = o.rotation.z_axis
+    let x = std.f32.clamp(d.dot(ux), -o.half_size.x, o.half_size.x)
+    let y = std.f32.clamp(d.dot(uy), -o.half_size.y, o.half_size.y)
+    let z = std.f32.clamp(d.dot(uz), -o.half_size.z, o.half_size.z)
+    o.center.add(ux.scale(x)).add(uy.scale(y)).add(uz.scale(z))
+}
+
+/// True when `p` lies within the oriented box (`OBB.containsPoint`).
+pub fn Obb.contains_point(o: Obb, p: math.Vec3) -> bool {
+    let d = math.Vec3.sub(p, o.center)
+    std.f32.abs(d.dot(o.rotation.x_axis)) <= o.half_size.x
+        && std.f32.abs(d.dot(o.rotation.y_axis)) <= o.half_size.y
+        && std.f32.abs(d.dot(o.rotation.z_axis)) <= o.half_size.z
+}
+
+/// True when the sphere `(center, radius)` intersects `o` (`OBB.intersectsSphere`).
+pub fn Obb.intersects_sphere(o: Obb, center: math.Vec3, radius: f32) -> bool {
+    let q = Obb.clamp_point(o, center)
+    math.Vec3.distance_sq(q, center) <= radius * radius
+}
+
+/// True when `o` and `b` intersect; 15 separating axes with `epsilon`
+/// (`OBB.intersectsOBB`, Ericson 4.4.1).
+pub fn Obb.intersects_obb(a: Obb, b: Obb, epsilon: f32) -> bool {
+    let au = [a.rotation.x_axis, a.rotation.y_axis, a.rotation.z_axis]
+    let bu = [b.rotation.x_axis, b.rotation.y_axis, b.rotation.z_axis]
+    let ae = [a.half_size.x, a.half_size.y, a.half_size.z]
+    let be = [b.half_size.x, b.half_size.y, b.half_size.z]
+    let r = [0.0f32; 9]
+    let ar = [0.0f32; 9]
+    let i = 0u64
+    while i < 3u64 {
+        let j = 0u64
+        while j < 3u64 {
+            let dot = au[i].dot(bu[j])
+            r[i * 3u64 + j] = dot
+            ar[i * 3u64 + j] = std.f32.abs(dot) + epsilon
+            j += 1u64
+        }
+        i += 1u64
+    }
+    let d = math.Vec3.sub(b.center, a.center)
+    let t = [d.dot(au[0]), d.dot(au[1]), d.dot(au[2])]
+
+    // Axes L = A0, A1, A2.
+    let i = 0u64
+    while i < 3u64 {
+        let rb = be[0] * ar[i * 3u64] + be[1] * ar[i * 3u64 + 1u64] + be[2] * ar[i * 3u64 + 2u64]
+        if std.f32.abs(t[i]) > ae[i] + rb { return false }
+        i += 1u64
+    }
+    // Axes L = B0, B1, B2.
+    let j = 0u64
+    while j < 3u64 {
+        let ra = ae[0] * ar[j] + ae[1] * ar[3u64 + j] + ae[2] * ar[6u64 + j]
+        let proj = t[0] * r[j] + t[1] * r[3u64 + j] + t[2] * r[6u64 + j]
+        if std.f32.abs(proj) > ra + be[j] { return false }
+        j += 1u64
+    }
+
+    // Nine cross-product axes A_i x B_j (Ericson 4.4.1).
+    let ra0 = ae[1] * ar[6u64] + ae[2] * ar[3u64]
+    let rb0 = be[1] * ar[2u64] + be[2] * ar[1u64]
+    if std.f32.abs(t[2] * r[3u64] - t[1] * r[6u64]) > ra0 + rb0 { return false }
+    let ra1 = ae[1] * ar[7u64] + ae[2] * ar[4u64]
+    let rb1 = be[0] * ar[2u64] + be[2] * ar[0]
+    if std.f32.abs(t[2] * r[4u64] - t[1] * r[7u64]) > ra1 + rb1 { return false }
+    let ra2 = ae[1] * ar[8u64] + ae[2] * ar[5u64]
+    let rb2 = be[0] * ar[1u64] + be[1] * ar[0]
+    if std.f32.abs(t[2] * r[5u64] - t[1] * r[8u64]) > ra2 + rb2 { return false }
+
+    let ra3 = ae[0] * ar[6u64] + ae[2] * ar[0]
+    let rb3 = be[1] * ar[5u64] + be[2] * ar[4u64]
+    if std.f32.abs(t[0] * r[6u64] - t[2] * r[0]) > ra3 + rb3 { return false }
+    let ra4 = ae[0] * ar[7u64] + ae[2] * ar[1u64]
+    let rb4 = be[0] * ar[5u64] + be[2] * ar[3u64]
+    if std.f32.abs(t[0] * r[7u64] - t[2] * r[1u64]) > ra4 + rb4 { return false }
+    let ra5 = ae[0] * ar[8u64] + ae[2] * ar[2u64]
+    let rb5 = be[0] * ar[4u64] + be[1] * ar[3u64]
+    if std.f32.abs(t[0] * r[8u64] - t[2] * r[2u64]) > ra5 + rb5 { return false }
+
+    let ra6 = ae[0] * ar[3u64] + ae[1] * ar[0]
+    let rb6 = be[1] * ar[8u64] + be[2] * ar[7u64]
+    if std.f32.abs(t[1] * r[0] - t[0] * r[3u64]) > ra6 + rb6 { return false }
+    let ra7 = ae[0] * ar[4u64] + ae[1] * ar[1u64]
+    let rb7 = be[0] * ar[8u64] + be[2] * ar[6u64]
+    if std.f32.abs(t[1] * r[1u64] - t[0] * r[4u64]) > ra7 + rb7 { return false }
+    let ra8 = ae[0] * ar[5u64] + ae[1] * ar[2u64]
+    let rb8 = be[0] * ar[7u64] + be[1] * ar[6u64]
+    if std.f32.abs(t[1] * r[2u64] - t[0] * r[5u64]) > ra8 + rb8 { return false }
+    true
+}
+
+/// True when the plane `dot(normal, p) + constant = 0` intersects `o`
+/// (`OBB.intersectsPlane`, Ericson 5.2.3).
+pub fn Obb.intersects_plane(o: Obb, normal: math.Vec3, constant: f32) -> bool {
+    let radius = o.half_size.x * std.f32.abs(normal.dot(o.rotation.x_axis))
+        + o.half_size.y * std.f32.abs(normal.dot(o.rotation.y_axis))
+        + o.half_size.z * std.f32.abs(normal.dot(o.rotation.z_axis))
+    std.f32.abs(normal.dot(o.center) + constant) <= radius
+}
+
+/// Intersects `ray` with `o`, returning the world-space hit point or `.None`
+/// (`OBB.intersectRay`); assumes an orthonormal rotation.
+pub fn Obb.intersect_ray(o: Obb, ray: math.Ray) -> Option<math.Vec3> {
+    let rel = math.Vec3.sub(ray.origin, o.center)
+    let x = o.rotation.x_axis
+    let y = o.rotation.y_axis
+    let z = o.rotation.z_axis
+    let local_origin = math.Vec3.new(rel.dot(x), rel.dot(y), rel.dot(z))
+    let local_dir = math.Vec3.new(ray.dir.dot(x), ray.dir.dot(y), ray.dir.dot(z))
+    let local_ray = math.Ray.new(local_origin, local_dir)
+    let box3 = math.Aabb.new(math.Vec3.scale(o.half_size, -1.0f32), o.half_size)
+    if local_ray.intersect_aabb(box3) is .Some(t) {
+        let q = math.Ray.at(local_ray, t)
+        .Some(o.center.add(x.scale(q.x)).add(y.scale(q.y)).add(z.scale(q.z)))
+    } else {
+        .None
+    }
+}
+
+/// True when `ray` intersects `o` (`OBB.intersectsRay`).
+pub fn Obb.intersects_ray(o: Obb, ray: math.Ray) -> bool {
+    Obb.intersect_ray(o, ray).is_some()
+}
+
+/// Capsule: a swept sphere of `radius` along the segment `start..end`.
+@derive(Copy, Eq)
+pub struct Capsule3 {
+    /// First endpoint of the inner segment.
+    pub start: math.Vec3
+    /// Second endpoint of the inner segment.
+    pub end: math.Vec3
+    /// Swept sphere radius.
+    pub radius: f32
+}
+
+/// Constructs a capsule from its segment endpoints and radius.
+pub fn Capsule3.new(start: math.Vec3, end: math.Vec3, radius: f32) -> Capsule3 {
+    Capsule3 { start, end, radius }
+}
+
+/// Midpoint of the inner segment (`Capsule.getCenter`).
+pub fn Capsule3.center(c: Capsule3) -> math.Vec3 {
+    math.Vec3.add(c.start, c.end).scale(0.5f32)
+}
+
+/// Closest point on the inner segment to `p`.
+fn segment_closest_point(c: Capsule3, p: math.Vec3) -> math.Vec3 {
+    let ab = math.Vec3.sub(c.end, c.start)
+    let len2 = ab.length_sq()
+    let t = if len2 > 0.0f32 {
+        std.f32.clamp(math.Vec3.sub(p, c.start).dot(ab) / len2, 0.0f32, 1.0f32)
+    } else { 0.0f32 }
+    c.start.add(ab.scale(t))
+}
+
+/// Closest point on the capsule surface to `p` (`closestPointToPoint`).
+pub fn Capsule3.closest_point_to_point(c: Capsule3, p: math.Vec3) -> math.Vec3 {
+    let closest = segment_closest_point(c, p)
+    let d = math.Vec3.sub(p, closest)
+    let l = d.length()
+    if l > 0.0f32 {
+        closest.add(d.scale(c.radius / l))
+    } else {
+        closest.add(math.Vec3.new(c.radius, 0.0f32, 0.0f32))
+    }
+}
+
+/// True when the capsule intersects the sphere `(center, radius)`.
+pub fn Capsule3.intersects_sphere(c: Capsule3, center: math.Vec3, radius: f32) -> bool {
+    let closest = segment_closest_point(c, center)
+    math.Vec3.distance_sq(closest, center) <= (c.radius + radius) * (c.radius + radius)
+}
+
+/// Conservative 2D axis-pair AABB test used by `Capsule.intersectsBox`.
+fn check_aabb_axis(p1x: f32, p1y: f32, p2x: f32, p2y: f32,
+                   minx: f32, maxx: f32, miny: f32, maxy: f32, radius: f32) -> bool {
+    (minx - p1x < radius || minx - p2x < radius)
+        && (p1x - maxx < radius || p2x - maxx < radius)
+        && (miny - p1y < radius || miny - p2y < radius)
+        && (p1y - maxy < radius || p2y - maxy < radius)
+}
+
+/// Conservative test of `Capsule.intersectsBox` against an `Aabb`.
+pub fn Capsule3.intersects_aabb(c: Capsule3, b: math.Aabb) -> bool {
+    check_aabb_axis(c.start.x, c.start.y, c.end.x, c.end.y,
+        b.min.x, b.max.x, b.min.y, b.max.y, c.radius)
+        && check_aabb_axis(c.start.x, c.start.z, c.end.x, c.end.z,
+            b.min.x, b.max.x, b.min.z, b.max.z, c.radius)
+        && check_aabb_axis(c.start.y, c.start.z, c.end.y, c.end.z,
+            b.min.y, b.max.y, b.min.z, b.max.z, c.radius)
+}

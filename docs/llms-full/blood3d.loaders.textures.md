@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/textures/AGENTS.md](../../pkg/blood3d/loaders/textures/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 75 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 76 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/textures/decode.blood`
 
@@ -198,6 +198,18 @@ Parses a DDS container header (magic `DDS `, 124-byte header, optional DX10).
 ### `pub fn parse_ktx2_header(bytes: [u8]) -> Ktx2Header fails { TextureError }`
 
 Parses a KTX2 container header without decompressing payloads.
+
+## `pkg/blood3d/loaders/textures/flakes.blood`
+
+### `pub fn generate_flakes_rgba8(width: u32, height: u32, seed: u64, flake_count: u32) -> Vec<u8>`
+
+Deterministic tangent-space flakes normal map (`FlakesTexture`), RGBA8.
+
+Unlike r188's `FlakesTexture`, which uses `Math.random()` and a DOM canvas,
+this generator derives every flake from `(seed, index)` with SplitMix64, so
+identical arguments produce byte-identical output on every host. The base
+color is `rgb(127,127,255)` and each flake disk is painted with a normalized
+`(nx, ny, 1.5)` normal packed the same way as three.js.
 
 ## `pkg/blood3d/loaders/textures/load.blood`
 

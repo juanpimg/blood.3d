@@ -1,0 +1,27 @@
+namespace blood3d.loaders.textures
+
+test "P2-texture-flakes: seeded flakes normal map is deterministic and tangent-space" {
+    let a = generate_flakes_rgba8(32u32, 32u32, 7u64, 64u32)
+    let b = generate_flakes_rgba8(32u32, 32u32, 7u64, 64u32)
+    let c = generate_flakes_rgba8(32u32, 32u32, 8u64, 64u32)
+    assert a.len() == 32u64 * 32u64 * 4u64
+    assert a == b
+    assert a != c
+    // Base color is rgb(127,127,255) in r188; every texel must be a valid
+    // tangent-space unit normal packed into RGB with A=255.
+    let base = generate_flakes_rgba8(4u32, 4u32, 7u64, 0u32)
+    assert base[0] == 127u8 && base[1] == 127u8 && base[2] == 255u8 && base[3] == 255u8
+    let valid = true
+    let i = 0u64
+    while i < a.len() {
+        let nx = (a[i].to_f32() - 127.0f32) / 127.0f32
+        let ny = (a[i + 1u64].to_f32() - 127.0f32) / 127.0f32
+        let nz = a[i + 2u64].to_f32() / 255.0f32
+        if !(nx * nx + ny * ny + nz * nz > 0.9f32 && nx * nx + ny * ny + nz * nz < 1.1f32) {
+            valid = false
+        }
+        if a[i + 3u64] != 255u8 { valid = false }
+        i += 4u64
+    }
+    assert valid
+}

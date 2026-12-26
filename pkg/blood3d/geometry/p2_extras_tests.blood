@@ -1,0 +1,188 @@
+namespace blood3d.geometry
+
+test "P2-math-obb-capsule: OBB SAT, plane, ray and capsule distance" {
+    let identity = math.Mat3.IDENTITY
+    let a = Obb.new(math.Vec3.new(0.0f32, 0.0f32, 0.0f32), math.Vec3.new(1.0f32, 1.0f32, 1.0f32), identity)
+    assert Obb.contains_point(a, math.Vec3.new(0.5f32, -0.5f32, 0.0f32))
+    assert !Obb.contains_point(a, math.Vec3.new(1.5f32, 0.0f32, 0.0f32))
+
+    let c = Obb.clamp_point(a, math.Vec3.new(2.0f32, 0.0f32, 0.0f32))
+    assert math.Vec3.distance(c, math.Vec3.new(1.0f32, 0.0f32, 0.0f32)) < 1.0e-6f32
+    assert Obb.intersects_sphere(a, math.Vec3.new(1.5f32, 0.0f32, 0.0f32), 0.5f32)
+    assert !Obb.intersects_sphere(a, math.Vec3.new(2.0f32, 0.0f32, 0.0f32), 0.5f32)
+
+    let rot = math.Mat3.from_rotation_y(std.f32.PI * 0.25f32)
+    let b = Obb.new(math.Vec3.new(1.2f32, 0.0f32, 0.0f32), math.Vec3.new(1.0f32, 1.0f32, 1.0f32), rot)
+    assert Obb.intersects_obb(a, b, 1.0e-6f32)
+    let far = Obb.new(math.Vec3.new(10.0f32, 0.0f32, 0.0f32), math.Vec3.new(1.0f32, 1.0f32, 1.0f32), identity)
+    assert !Obb.intersects_obb(a, far, 1.0e-6f32)
+
+    assert Obb.intersects_plane(a, math.Vec3.X, 0.5f32)
+    assert !Obb.intersects_plane(a, math.Vec3.X, 2.0f32)
+
+    let ray = math.Ray.new(math.Vec3.new(-3.0f32, 0.0f32, 0.0f32), math.Vec3.X)
+    assert Obb.intersects_ray(a, ray)
+    if Obb.intersect_ray(a, ray) is .Some(p) {
+        assert math.Vec3.distance(p, math.Vec3.new(-1.0f32, 0.0f32, 0.0f32)) < 1.0e-5f32
+    } else { assert false }
+    let miss = math.Ray.new(math.Vec3.new(-3.0f32, 5.0f32, 0.0f32), math.Vec3.X)
+    assert Obb.intersect_ray(a, miss).is_none()
+
+    let box3 = math.Aabb.new(math.Vec3.new(-1.0f32, -1.0f32, -1.0f32), math.Vec3.new(1.0f32, 1.0f32, 1.0f32))
+    let from_aabb = Obb.from_aabb(box3)
+    assert math.Vec3.distance(from_aabb.center, math.Vec3.ZERO) < 1.0e-6f32
+    assert math.Vec3.distance(from_aabb.half_size, math.Vec3.ONE) < 1.0e-6f32
+
+    let cap = Capsule3.new(math.Vec3.new(-1.0f32, 0.0f32, 0.0f32), math.Vec3.new(1.0f32, 0.0f32, 0.0f32), 0.5f32)
+    assert math.Vec3.distance(Capsule3.center(cap), math.Vec3.ZERO) < 1.0e-6f32
+    assert math.Vec3.distance(Capsule3.closest_point_to_point(cap, math.Vec3.new(0.0f32, 2.0f32, 0.0f32)),
+        math.Vec3.new(0.0f32, 0.5f32, 0.0f32)) < 1.0e-5f32
+    assert Capsule3.intersects_sphere(cap, math.Vec3.new(0.0f32, 0.75f32, 0.0f32), 0.3f32)
+    assert Capsule3.intersects_aabb(cap, box3)
+    let far_box = math.Aabb.new(math.Vec3.new(5.0f32, 5.0f32, 5.0f32), math.Vec3.new(6.0f32, 6.0f32, 6.0f32))
+    assert !Capsule3.intersects_aabb(cap, far_box)
+}
+
+test "P2-math-noise-halton: Halton, ImprovedNoise and SimplexNoise are deterministic" {
+    assert std.f32.abs(halton(1u64, 2u64).to_f32() - 0.5f32) < 1.0e-6f32
+    assert std.f32.abs(halton(2u64, 2u64).to_f32() - 0.25f32) < 1.0e-6f32
+    assert std.f32.abs(halton(3u64, 2u64).to_f32() - 0.75f32) < 1.0e-6f32
+    assert std.f32.abs(halton(1u64, 3u64).to_f32() - (1.0f32 / 3.0f32)) < 1.0e-6f32
+    let seq = halton_sequence(2u64, 3u64, 4u64)
+    assert seq.len() == 4u64
+    assert std.f32.abs(seq[0][0].to_f32() - 0.5f32) < 1.0e-6f32
+
+    let noise = ImprovedNoise.new()
+    let v = noise.noise(0.5f64, 0.2f64, 0.7f64)
+    assert v >= -1.0f64 && v <= 1.0f64
+    assert noise.noise(0.5f64, 0.2f64, 0.7f64) == v
+    assert noise.noise(0.5f64 + 256.0f64, 0.2f64, 0.7f64) == v
+
+    let s2 = simplex_noise2(0.3f64, 0.7f64)
+    assert s2 >= -1.0f64 && s2 <= 1.0f64
+    assert simplex_noise2(0.3f64, 0.7f64) == s2
+    let s3 = simplex_noise3(0.3f64, 0.7f64, 1.1f64)
+    assert s3 >= -1.0f64 && s3 <= 1.0f64
+    assert simplex_noise3(0.3f64, 0.7f64, 1.1f64) == s3
+}
+
+test "P2-math-color-lut: colormap LUT, HSV conversion and wide-gamut matrices" {
+    let lut = lut_build(ColorMapKind.Grayscale, 4u64)
+    assert lut.len() == 5u64
+    let c = lut_sample(lut, 0.0f32, 1.0f32, 0.5f32)
+    assert std.f32.abs(c[0] - 0.498f32) < 0.005f32
+    assert std.f32.abs(c[1] - 0.498f32) < 0.005f32
+    assert std.f32.abs(c[2] - 0.502f32) < 0.005f32
+    let red = color_set_hsv(0.0f32, 1.0f32, 1.0f32)
+    assert std.f32.abs(red[0] - 1.0f32) < 1.0e-5f32 && red[1] < 1.0e-5f32
+    let hsv = color_get_hsv(red)
+    assert std.f32.abs(hsv[0]) < 1.0e-5f32 && std.f32.abs(hsv[1] - 1.0f32) < 1.0e-5f32
+        && std.f32.abs(hsv[2] - 1.0f32) < 1.0e-5f32
+
+    let xyz = display_p3_to_xyz([1.0f32, 0.0f32, 0.0f32])
+    let back = xyz_to_display_p3(xyz)
+    assert std.f32.abs(back[0] - 1.0f32) < 1.0e-4f32
+    assert std.f32.abs(back[1]) < 1.0e-4f32 && std.f32.abs(back[2]) < 1.0e-4f32
+    let xyz20 = rec2020_to_xyz([0.0f32, 1.0f32, 0.0f32])
+    let back20 = xyz_to_rec2020(xyz20)
+    assert std.f32.abs(back20[1] - 1.0f32) < 1.0e-4f32
+    let lin = srgb_transfer_decode([0.5f32, 0.5f32, 0.5f32])
+    assert std.f32.abs(srgb_transfer_encode(lin)[0] - 0.5f32) < 1.0e-5f32
+}
+
+test "P2-math-surface-sampler: cumulative area distribution and barycentric sampling" {
+    let positions = [
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(2.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 2.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(10.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 10.0f32, 0.0f32)
+    ]
+    let sampler = SurfaceSampler.build(positions, [], [])
+    assert sampler.distribution.len() == 2u64
+    assert std.f32.abs(sampler.distribution[0] - 2.0f32) < 1.0e-5f32
+    assert std.f32.abs(sampler.distribution[1] - 52.0f32) < 1.0e-5f32
+
+    if SurfaceSampler.sample(sampler, positions, [], 0.01f32, 0.0f32, 0.0f32) is .Some(first) {
+        assert std.f32.abs(first.position.y - 2.0f32) < 1.0e-4f32
+    } else { assert false }
+    if SurfaceSampler.sample(sampler, positions, [], 0.95f32, 0.5f32, 0.25f32) is .Some(second) {
+        assert std.f32.abs(second.position.x - 2.5f32) < 1.0e-4f32
+        assert std.f32.abs(second.position.y - 2.5f32) < 1.0e-4f32
+        assert std.f32.abs(second.normal.z - 1.0f32) < 1.0e-5f32
+    } else { assert false }
+}
+
+test "P2-utils-spacefilling: Hilbert 2D/3D and Gosper curve counts and endpoints" {
+    let h2 = hilbert2d(math.Vec3.ZERO, 10.0f32, 0u32)
+    assert h2.len() == 4u64
+    assert math.Vec3.distance(h2[0], math.Vec3.new(-5.0f32, 0.0f32, -5.0f32)) < 1.0e-5f32
+    let h2b = hilbert2d(math.Vec3.ZERO, 10.0f32, 1u32)
+    assert h2b.len() == 16u64
+    let h3 = hilbert3d(math.Vec3.ZERO, 10.0f32, 0u32)
+    assert h3.len() == 8u64
+    let h3b = hilbert3d(math.Vec3.ZERO, 10.0f32, 1u32)
+    assert h3b.len() == 64u64
+    let g = gosper(1.0f32)
+    assert g.len() >= 7u64
+    assert g == gosper(1.0f32)
+    assert g[0] == [0.0f32, 0.0f32]
+}
+
+test "P2-utils-geometry-compression: octahedral normals and quantization round-trip" {
+    let n = math.Vec3.new(0.0f32, 0.6f32, 0.8f32)
+    let enc = oct_encode_normal(n, 2u8)
+    let dec = oct_decode_normal(enc[0], enc[1], 2u8)
+    assert math.Vec3.distance(dec, n) < 0.01f32
+    let enc1 = oct_encode_normal(n, 1u8)
+    let dec1 = oct_decode_normal(enc1[0], enc1[1], 1u8)
+    assert math.Vec3.distance(dec1, n) < 0.05f32
+    let q = quantize_f32(0.25f32, 0.0f32, 1.0f32, 2u8)
+    assert q == 16384u32
+    assert std.f32.abs(dequantize_u32(q, 0.0f32, 1.0f32, 2u8) - 0.25f32) < 1.0e-4f32
+}
+
+test "P2-utils-camera-sort: off-axis frameCorners and stable radix sort" {
+    let eye = math.Vec3.new(0.0f32, 0.0f32, 5.0f32)
+    let pa = math.Vec3.new(-1.0f32, -1.0f32, 0.0f32)
+    let pb = math.Vec3.new(1.0f32, -1.0f32, 0.0f32)
+    let pc = math.Vec3.new(-1.0f32, 1.0f32, 0.0f32)
+    if frame_corners(eye, pa, pb, pc, 0.1f32, 100.0f32) is .Some(m) {
+        assert m.x_axis.x > 0.0f32 && m.y_axis.y > 0.0f32
+    } else { assert false }
+    let sorted = radix_sort_u32([7u32, 2u32, 9u32, 2u32, 0u32, 65538u32], false)
+    assert sorted == [0u32, 2u32, 2u32, 7u32, 9u32, 65538u32]
+    let desc = radix_sort_u32([7u32, 2u32, 9u32, 2u32, 0u32], true)
+    assert desc == [9u32, 7u32, 2u32, 2u32, 0u32]
+}
+
+test "P2-geom-boxline-loft: segmented box wireframe and lofted sections with caps" {
+    let lines = box_line_vertices(2.0f32, 2.0f32, 2.0f32, 2u32, 1u32, 1u32)
+    assert lines.len() == 56u64
+    assert math.Vec3.distance(lines[0], math.Vec3.new(-1.0f32, -1.0f32, -1.0f32)) < 1.0e-6f32
+
+    let sections = [
+        math.Vec3.new(1.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+        math.Vec3.new(-1.0f32, 0.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 0.0f32, -1.0f32),
+        math.Vec3.new(0.5f32, 2.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 2.0f32, 0.5f32),
+        math.Vec3.new(-0.5f32, 2.0f32, 0.0f32),
+        math.Vec3.new(0.0f32, 2.0f32, -0.5f32)
+    ]
+    let opts = LoftOptions { closed: true, cap_start: true, cap_end: true }
+    if loft_geometry(sections, 4u64, opts) is .Some(loft) {
+        // 2 rows * (4 + 1) seam vertices + 2 * 4 cap vertices.
+        assert loft.positions.len() == 18u64
+        assert loft.uvs.len() == 18u64
+        // body: 1 * 4 * 2 triangles (24 indices); two square caps (6 each).
+        assert loft.indices.len() == 36u64
+    } else { assert false }
+    let open = LoftOptions { closed: false, cap_start: false, cap_end: false }
+    if loft_geometry(sections, 4u64, open) is .Some(ribbon) {
+        assert ribbon.positions.len() == 8u64
+        assert ribbon.indices.len() == 18u64
+    } else { assert false }
+}

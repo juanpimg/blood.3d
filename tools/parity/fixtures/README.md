@@ -10,6 +10,6 @@ Cada fixture inyecta exactamente un defecto y falla
 | Fixture | Defecto | Mensaje |
 |---|---|---|
 | `duplicate` | duplica la fila `M-01` | `parity: duplicate id: M-01` |
-| `missing` | elimina `M-02` | `parity: expected 318 rows, found 317` |
+| `missing` | elimina `M-02` | `parity: expected 328 rows, found 327` |
 | `p0-difference` | `M-01` → `intentional-difference` | `parity: P0 row M-01 may not be intentional-difference` |
-| `bad-tier-count` | `P2-animation-ccdik` → `P3` | `parity: tier count mismatch: P2 expected 97, found 96` |
+| `bad-tier-count` | `P2-animation-ccdik` → `P3` | `parity: tier count mismatch: P2 expected 107, found 106` |
