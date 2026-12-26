@@ -9,8 +9,10 @@ está verificado contra el estado **M28 · Release 1.0**.
    paridad funcional con three.js r188 (318/318 familias cubiertas).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
-3. 49 paquetes, 51 presupuestos `B-*`, 75 códigos de error `B3D`, determinismo
-   bit-exacto (timestep fijo, semilla fija, sin reloj real ni azar del sistema).
+3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1425 tests,
+   51 presupuestos `B-*`, 75 códigos `B3D`, determinismo bit-exacto (timestep
+   fijo, semilla fija, sin reloj real ni azar del sistema); estado vigente y
+   deudas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
    showcase PBR (`films/showcase`) y comparativa por píxeles frente a three.js.
 5. Incluye un servidor MCP de vídeo v2 (`python3 tools/mcp/blood3d_mcp.py`)
@@ -20,11 +22,12 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`../AGENTS.md`](../AGENTS.md) | 222 líneas / 10,8 KiB | mapa, convenciones duras, comandos exactos |
-| 2 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 157 líneas / 9,1 KiB | skill operativa: paquetes por tarea, MCP, pitfalls |
-| 3 | [`llms.txt`](llms.txt) | 281 líneas / 29,6 KiB (techo 32 KiB) | índice generado de 49 paquetes y comandos |
-| 4 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
-| 5 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
+| 1 | [`state.md`](state.md) | 75 líneas / 4,2 KiB | estado vigente (Ola 6) y deudas abiertas |
+| 2 | [`../AGENTS.md`](../AGENTS.md) | 224 líneas / 11,0 KiB | mapa, convenciones duras, comandos exactos |
+| 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 211 líneas / 11,4 KiB | skill operativa: paquetes, flujo JSON-RPC del MCP, pitfalls |
+| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,1 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |
+| 5 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
+| 6 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
 
 La API pública con firmas exactas y doc comments está en
 `docs/llms-full/<paquete>.md`. **`docs/llms*` y `docs/packages.md` son

@@ -1,41 +1,47 @@
 # AI-readiness · registro de verificación (M28 · Release 1.0)
 
-Fecha: 25 dic 2026 · Toolchain Blood `0.0.19 (#5e13f0cd)` · Máquina sin
-necesidad de GPU para las puertas `no-gpu` (Linux x86_64).
+Fecha: 25 dic 2026 · Toolchain Blood `0.0.23` pinneada · Máquina sin GPU para
+las puertas `no-gpu` (Linux x86_64).
 
 Este fichero archiva el estado verificable de la evaluación descrita en
 [`docs/ai-eval.md`](../docs/ai-eval.md). La rúbrica T1–T6 y el hash de
 `docs/ai-eval.md` (`tools/ai-eval.sha256`) permanecen congelados; aquí solo se
 registran métricas reproduciblemente observables en el checkout actual.
 
-## Métricas medidas
+## Estado de la evaluación T1–T6 (sin medir)
+
+**No se han ejecutado las seis sesiones independientes T1–T6.** Por tanto no
+existen transcripts, diffs, tokens, tiempo de pared ni conteo de comandos
+fallidos por tarea, y **el delta T6↔T1 prometido en `docs/ai-eval.md` no está
+medido ni archivado**. No se publican estimaciones ni números sustitutos: la
+rúbrica sigue pendiente de una corrida real con sesiones sin contexto previo
+(una con `AGENTS.md` + `SKILL.md`, el control T6 sin ellos). Lo único verificable
+hoy son las puertas del checkout, registradas abajo.
+
+## Métricas medidas en este checkout (0.0.23, Ola 6)
 
 | Magnitud | Comando | Resultado |
 |---|---|---|
-| Tests declarados y ejecutados | `blood test` | `picked=1384 passed=1384 failed=0` |
-| Paquetes y presupuestos | `tools/check-budgets.sh` | 49 paquetes, 51 `B-*` válidos |
-| Paridad three.js r188 | `tools/parity/check.sh` | 318/318 familias (71 P0 / 92 P1 / 97 P2 / 58 P3) |
-| Spikes | `tools/spikes-check.sh` | 12 (11 verdes, 1 con fallback adoptado) |
-| MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 33 tests OK |
-| Goldens software | `blood test pkg/blood3d/testing -k golden` | verde en `--dev`, `--release` y `--release --guard` |
-| Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 30 298 B / 32 768 B) |
+| Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1425 executed=1425 passed=1425 failed=0` |
+| Goldens software | `blood test pkg/blood3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
+| MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 46 tests OK (44 de contrato + 2 de layout modular) |
+| Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |
+| Paridad three.js r188 | `tools/parity/check.sh` | 318/318 familias (71 P0 / 92 P1 / 97 P2 / 58 P3), 69 huecos documentados |
+| Lint y globales | `blood lint`, `tools/no-mutable-globals.sh` | 0 findings; sin globales mutables en el núcleo |
+| Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 716 B / 32 768 B) |
 | Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 95 comandos, 34 layouts, `shaders.js` sincronizado |
-| Carril wasm | `tools/ci.sh wasm` | 8 artefactos compilados; `web-gltf` 83 303 B brotli (`B-WASM-GLTF` 409 600 B) |
-| Puertas AI | `tools/ai-gates.sh <gate> --json` | 8 subórdenes cableados: `check`, `lint`, `test`, `goldens`, `size`, `bench`, `docs`, `no-gpu` |
+| Puertas AI | `tools/ai-gates.sh no-gpu` | verde (goldens ×3, `check-docs.sh`, suite completa, `no-mutable-globals.sh`) |
 
-## Cobertura de la verificación sin GPU
+Las ocho subórdenes de `tools/ai-gates.sh` siguen cableados (`check`, `lint`,
+`test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`). El estado vigente de
+cifras, Ola 6 y deudas abiertas está en [`docs/state.md`](../docs/state.md).
 
-- `tools/ai-gates.sh no-gpu` encadena goldens, `check-docs.sh`, suite completa y
-  `tools/no-mutable-globals.sh`; es la puerta única de una sesión de IA.
-- `tools/ci.sh native` añade comprobación de scaffold, dependencias, paridad,
-  cierre M0, spikes, fixtures negativos de paridad, ejecución nativa de los
-  probes wasm, benchmarks, presupuestos y los 33 tests del MCP.
-- Showcase CPU (`films/showcase/scene.blood`) y replay GPU
-  (`bench/browser/showcase-gpu.html`, `/shaders/*` servidos por el MCP desde
-  los literales `pub const` de `host.web.gl/pbr.blood` y
-  `host.web.wgpu/pbr.blood`) comparten hoy HDRIs con decodificación RLE real y
-  sombras PCF rasterizadas, con fuente única de GLSL/WGSL verificada por
-  `tools/mcp/blood3d_mcp.py --check-shaders`.
+## Acta histórica (checkpoint anterior, Blood 0.0.19)
+
+A modo de referencia, el registro previo de este fichero verificó
+`picked=1384 passed=1384`, 49 paquetes, 33 tests del MCP y `docs/llms.txt` de
+30 298 B bajo `0.0.19 (#5e13f0cd)`. Esas cifras quedan superadas por la tabla
+de arriba y no deben citarse como estado actual.
 
 ## Deuda conocida y reproducibilidad
 
@@ -44,6 +50,5 @@ registran métricas reproduciblemente observables en el checkout actual.
   anfitrión; ante dispersiones altas, repetir la medición con load bajo antes
   de concluir una regresión real. No se modifican techos congelados para
   enmascarar ruido.
-- La evaluación T1–T6 con sesiones independientes y conteo de tokens/tiempo
-  sigue pendiente de archivarse como acta de ejecución; esta tabla registra
-  únicamente las cifras verificadas arriba, sin estimaciones.
+- El delta T6↔T1 sigue pendiente de ejecución (ver «Estado de la evaluación
+  T1–T6»); esta tabla registra únicamente las cifras verificadas arriba.

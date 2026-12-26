@@ -4,13 +4,13 @@
 
 ## Qué es
 
-blood.3d es una biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con paridad funcional con three.js (o más). Corre como wasm en el navegador (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin asignaciones en el camino caliente, y con presupuestos de memoria, tamaño y draw calls que la CI hace cumplir (`bench/budgets.blood`, `size-budget.json`).
+Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funcional con three.js (o más); corre en wasm y nativo Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos en `bench/budgets.blood` y `size-budget.json`.
 
-Este fichero es el índice: qué es el proyecto, qué paquetes hay, qué comandos existen y dónde leer. La API pública documento a documento está en un fichero por paquete, en `docs/llms-full/`. Todo lo que hay aquí se genera de los doc comments `///` del código con `tools/gen-docs.sh`; si algo no cuadra, manda el código.
+Índice generado de los doc comments `///` del código con `tools/gen-docs.sh`; si algo no cuadra, manda el código.
 
 ## Estado
 
-Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paquetes de la biblioteca y del arnés son los de la tabla de abajo; el roadmap completo (29 hitos) está en [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); el mapa del repositorio y las convenciones duras, en [`AGENTS.md`](../AGENTS.md).
+**M28 · Release 1.0** (declarado en [`README.md`](../README.md)); estado vigente y deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); mapa y convenciones en [`AGENTS.md`](../AGENTS.md).
 
 ## Paquetes
 
@@ -75,7 +75,7 @@ Estado declarado en [`README.md`](../README.md): **M28 · Release 1.0**. Los paq
 | `web_shadow` | app | wasm32 | `web_shadow.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | blood3d.host.web.wgpu, blood3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del paquete: firma exacta del compilador y su doc comment. La tabla generada de rutas, capas y runtime está en [`docs/packages.md`](packages.md).
+Total: 3219 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
@@ -117,95 +117,96 @@ Las ocho subórdenes de `tools/ai-gates.sh` están cableadas.
 tools/ai-gates.sh no-gpu
 ```
 
-Ejecuta, en orden: los goldens PNG software, `tools/check-docs.sh` (registro B3D, doc comments, presupuestos de contexto, docs generadas), la suite completa y `tools/no-mutable-globals.sh`. El carril wasm es de compilación (`blood check` + build + size gate): `blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm instalado (decisión abierta Q-12).
+Goldens PNG software, `tools/check-docs.sh` (B3D, doc comments, presupuestos, docs generadas), suite completa y `tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm (Q-12).
 
 ## Errores
 
-Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El registro es [`docs/errors.md`](errors.md) y la puerta `tools/check-b3d.sh` verifica las dos direcciones: todo código emitido está registrado y todo registrado se emite. Los que hay hoy:
+Códigos `B3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); puerta `tools/check-b3d.sh`):
 
 | Code | Símbolo | Causa |
 |---|---|---|
-| B3D-0001 | `CoreError.InvalidHandle` | Un `Handle` nombra un slot libre o una generación vieja. |
-| B3D-0002 | `CoreError.NameNotFound` | Un `StrId` no pertenece a este interner (`index` fuera de rango u `owner` distinto). |
-| B3D-0003 | `CoreError.CapacityExceeded` | Un store no puede crecer a `requested` entradas. |
-| B3D-0004 | `CoreError.OutOfMemory` | Falló la reserva de `requested` bytes. |
-| B3D-0005 | `SceneError.NodeNotFound` | El `NodeId` no resuelve (slot libre o generación vieja). |
-| B3D-0006 | `SceneError.ParentNotFound` | El padre de un alta o reparent no resuelve. |
-| B3D-0007 | `SceneError.WouldCycle` | El reparent/attach crearía un ciclo. |
-| B3D-0008 | `SceneError.DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. |
-| B3D-0009 | `SceneError.RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. |
-| B3D-0024 | `GeometryError.LayoutMismatch` | Un vértice empujado no tiene el stride del layout, o se fusionaron geometrías con layouts distintos. |
-| B3D-0025 | `GeometryError.InvalidIndex` | Un índice nombra un vértice que no existe, o un `DrawGroup` se sale del buffer de índices. |
-| B3D-0026 | `GeometryError.AttributeOverflow` | Un layout intenta llevar más de `MAX_ATTRIBUTES` atributos. |
-| B3D-0027 | `GeometryError.TopologyMismatch` | Dos geometrías no coinciden en topología donde la operación exige que coincidan. |
-| B3D-0028 | `GeometryError.NotIndexed` | Una operación que necesita índices recibió geometría no indexada. |
-| B3D-0010 | `RenderError.UnknownFrame` | El id del token no es un frame vivo de este scope `Renderer`: obsoleto, forjado o de otro scope. |
-| B3D-0011 | `RenderError.FramePoisoned` | El frame falló mientras estaba prestado; `finish` no puede cerrarlo. |
-| B3D-0012 | `RenderError.PassOpen` | Ya hay un pass abierto: solo puede haber uno a la vez. |
-| B3D-0013 | `RenderError.NoPass` | No hay pass abierto que cerrar. |
-| B3D-0014 | `RenderError.InvalidTarget` | El target está vacío, supera `MAX_TARGET_DIM` o no tiene `samples == 1`. |
-| B3D-0015 | `RenderError.UnsupportedTarget` | El id del target no es el que implementa este backend. |
-| B3D-0016 | `RenderError.InvalidViewport` | El viewport está vacío o no cabe en el target. |
-| B3D-0017 | `RenderError.TargetMismatch` | El pass nombra otro target que el frame. |
-| B3D-0018 | `RenderError.InvalidClear` | Un valor de clear está fuera de rango (`depth` fuera de `[0, 1]`) o no es finito. |
-| B3D-0019 | `RenderError.NothingToLoad` | El primer pass del frame pidió cargar contenido que no existe. |
-| B3D-0020 | `RenderError.InvalidReadRect` | El rect de lectura está vacío, desborda `u32` o se sale del target. |
-| B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect.byte_count()`. |
-| B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait`. |
-| B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp.Discard`: el contenido no existe. |
-| B3D-0029 | `CpuDrawError.IndexOutOfRange` | Un índice del run nombra un vértice que no existe en la geometría. |
-| B3D-0030 | `CpuDrawError.RunOutOfRange` | El run `[index_start, index_start + index_count)` se sale del buffer de índices. |
-| B3D-0031 | `CpuDrawError.ShortVertexStream` | El stream interleaved es más corto que `vertex_count * stride`. |
-| B3D-0033 | `GpuRenderError.BufferTooLarge` | Un buffer supera el límite del dispositivo. |
-| B3D-0034 | `GpuRenderError.TextureTooLarge` | Una textura supera el lado máximo del dispositivo. |
-| B3D-0035 | `GpuRenderError.TooManyDraws` | El frame pide más draws que el ring. |
-| B3D-0036 | `GpuRenderError.Device` | Falló una llamada al dispositivo. |
-| B3D-0037 | `GlError.NoContext` | El canvas no dio contexto WebGL2. |
-| B3D-0038 | `GlError.BadProgram` | Un shader o programa no compiló ni enlazó. |
-| B3D-0039 | `GlError.BadBuffer` | Una subida de buffer falló. |
-| B3D-0040 | `GltfError.NotGltf` | El fichero no es un GLB válido ni su JSON decodifica. |
-| B3D-0041 | `GltfError.BadVersion` | La versión del contenedor no es 2. |
-| B3D-0042 | `GltfError.MissingField` | Falta un campo obligatorio (un accessor, un `bufferView`). |
-| B3D-0043 | `GltfError.AccessorOutOfRange` | El accessor apunta fuera del BIN. |
-| B3D-0044 | `GltfError.UnsupportedComponent` | El `componentType` no es float, u16 o u32. |
-| B3D-0045 | `GltfError.NoPosition` | Una malla no tiene `POSITION`. |
-| B3D-0046 | `AnimError.EmptyTrack` | Un track no tiene claves. |
-| B3D-0047 | `AnimError.KeyCountMismatch` | `times` y `values` no coinciden en número de claves. |
-| B3D-0048 | `AnimError.UnsortedTimes` | Las claves no están en orden creciente. |
-| B3D-0049 | `AnimError.BadCubicLayout` | Un spline cúbico no tiene el layout `(in, value, out)` por clave. |
-| B3D-0050 | `SkinError.DeadJoint` | Un joint referenciado por una skin ya no existe en el grafo de escena. |
-| B3D-0051 | `PassGraphError.Cycle` | Dos o más passes forman un ciclo por sus `input_target`/`output_target`. |
-| B3D-0052 | `AssetError.BudgetExceeded` | Insertar el asset supera `budget_bytes` incluso tras expulsar entradas LRU. |
-| B3D-0053 | `AssetError.OutOfBounds` | Una lectura con `with_view` se sale del rango de `SliceSource`. |
-| B3D-0054 | `AssetError.NotFound` | El `AssetId` ya fue liberado o expulsado por LRU. |
-| B3D-0055 | `AssetError.Canceled` | La carga solicitada fue cancelada por el llamador. |
-| B3D-0056 | `FormatError.BadHeader` | La cabecera o los bytes mágicos no coinciden con OBJ/PLY/STL. |
-| B3D-0057 | `FormatError.Truncated` | El archivo terminó antes de completar los datos declarados. |
-| B3D-0058 | `FormatError.InvalidData` | Un índice o token numérico es inválido o está fuera de rango. |
-| B3D-0059 | `FormatError.UnsupportedVariant` | El formato usa una variante o propiedad aún no soportada (p. ej. PLY big-endian). |
-| B3D-0060 | `TextureError.BadHeader` | Cabecera RGBE HDR o PPM P6 inválida. |
-| B3D-0061 | `TextureError.Truncated` | Los datos de imagen acabaron antes de completar todos los píxeles. |
-| B3D-0062 | `TextureError.UnsupportedFormat` | Profundidad de bits o compresión de TGA/PPM no soportada. |
-| B3D-0063 | `GltfCompError.DracoNotLinked` | La malla usa `KHR_draco_mesh_compression` pero no se enlazó `bindings.draco`. |
-| B3D-0064 | `GltfCompError.CorruptStream` | Stream LEB128/meshopt truncado o corrupto en `offset`. |
-| B3D-0065 | `LoadError.InvalidSource` | Cabecera no reconocida, truncada o número de caras de cubo distinto de 6. |
-| B3D-0066 | `LoadError.Unsupported` | Formato reconocido pero sin soporte en esta compilación. |
-| B3D-0067 | `LoadError.BadDimensions` | Dimensiones cero o desbordamiento, o tamaño de píxeles distinto de `w*h*4`. |
-| B3D-0068 | `LightError.InvalidRange` | Rango de luz negativo o no finito. |
-| B3D-0069 | `CameraError.InvalidProjection` | Parámetros de proyección no finitos o inválidos. |
-| B3D-0070 | `LightError.InvalidCone` | Ángulo de cono de spot fuera de rango. |
-| B3D-0071 | `LightError.NegativeIntensity` | Intensidad de luz negativa o no finita. |
-| B3D-0072 | `ShaderError.Misaligned` | Uniform 或 descriptor no alineado a su requisito. |
-| B3D-0073 | `ShaderError.DuplicateName` | Dos uniforms o bindings comparten nombre. |
-| B3D-0074 | `ShaderError.TooLarge` | Bloque de uniformes/superdición por encima del límite. |
-| B3D-0075 | `ShaderError.Overlap` | Dos rangos de uniformes se solapan. |
-| B3D-0076 | `ShaderError.InvalidSource` | Fuente GLSL/WGSL inválida o vacía. |
+| B3D-0001 | `CoreError.InvalidHandle` | Un `Handle` nombra un slot libre o una generación vieja |
+| B3D-0002 | `CoreError.NameNotFound` | Un `StrId` no pertenece a este interner (`index` fuera… |
+| B3D-0003 | `CoreError.CapacityExceeded` | Un store no puede crecer a `requested` entradas |
+| B3D-0004 | `CoreError.OutOfMemory` | Falló la reserva de `requested` bytes |
+| B3D-0005 | `SceneError.NodeNotFound` | El `NodeId` no resuelve (slot libre o generación vieja) |
+| B3D-0006 | `SceneError.ParentNotFound` | El padre de un alta o reparent no resuelve |
+| B3D-0007 | `SceneError.WouldCycle` | El reparent/attach crearía un ciclo |
+| B3D-0008 | `SceneError.DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0… |
+| B3D-0009 | `SceneError.RootImmutable` | La raíz no se puede detach/reparent/attach/destroy |
+| B3D-0024 | `GeometryError.LayoutMismatch` | Un vértice empujado no tiene el stride del layout, o… |
+| B3D-0025 | `GeometryError.InvalidIndex` | Un índice nombra un vértice que no existe, o un… |
+| B3D-0026 | `GeometryError.AttributeOverflow` | Un layout intenta llevar más de `MAX_ATTRIBUTES`… |
+| B3D-0027 | `GeometryError.TopologyMismatch` | Dos geometrías no coinciden en topología donde la… |
+| B3D-0028 | `GeometryError.NotIndexed` | Una operación que necesita índices recibió geometría… |
+| B3D-0010 | `RenderError.UnknownFrame` | El id del token no es un frame vivo de este scope… |
+| B3D-0011 | `RenderError.FramePoisoned` | El frame falló mientras estaba prestado |
+| B3D-0012 | `RenderError.PassOpen` | Ya hay un pass abierto: solo puede haber uno a la vez |
+| B3D-0013 | `RenderError.NoPass` | No hay pass abierto que cerrar |
+| B3D-0014 | `RenderError.InvalidTarget` | El target está vacío, supera `MAX_TARGET_DIM` o no… |
+| B3D-0015 | `RenderError.UnsupportedTarget` | El id del target no es el que implementa este backend |
+| B3D-0016 | `RenderError.InvalidViewport` | El viewport está vacío o no cabe en el target |
+| B3D-0017 | `RenderError.TargetMismatch` | El pass nombra otro target que el frame |
+| B3D-0018 | `RenderError.InvalidClear` | Un valor de clear está fuera de rango (`depth` fuera… |
+| B3D-0019 | `RenderError.NothingToLoad` | El primer pass del frame pidió cargar contenido que no… |
+| B3D-0020 | `RenderError.InvalidReadRect` | El rect de lectura está vacío, desborda `u32` o se… |
+| B3D-0021 | `RenderError.DestinationTooSmall` | El slice destino es menor que `rect |
+| B3D-0022 | `RenderError.NotWaited` | `read_pixels` se llamó antes de `wait` |
+| B3D-0023 | `RenderError.TargetDiscarded` | El último pass usó `StoreOp |
+| B3D-0029 | `CpuDrawError.IndexOutOfRange` | Un índice del run nombra un vértice que no existe en… |
+| B3D-0030 | `CpuDrawError.RunOutOfRange` | El run `[index_start, index_start + index_count)` se… |
+| B3D-0031 | `CpuDrawError.ShortVertexStream` | El stream interleaved es más corto que `vertex_count *… |
+| B3D-0033 | `GpuRenderError.BufferTooLarge` | Un buffer supera el límite del dispositivo |
+| B3D-0034 | `GpuRenderError.TextureTooLarge` | Una textura supera el lado máximo del dispositivo |
+| B3D-0035 | `GpuRenderError.TooManyDraws` | El frame pide más draws que el ring |
+| B3D-0036 | `GpuRenderError.Device` | Falló una llamada al dispositivo |
+| B3D-0037 | `GlError.NoContext` | El canvas no dio contexto WebGL2 |
+| B3D-0038 | `GlError.BadProgram` | Un shader o programa no compiló ni enlazó |
+| B3D-0039 | `GlError.BadBuffer` | Una subida de buffer falló |
+| B3D-0040 | `GltfError.NotGltf` | El fichero no es un GLB válido ni su JSON decodifica |
+| B3D-0041 | `GltfError.BadVersion` | La versión del contenedor no es 2 |
+| B3D-0042 | `GltfError.MissingField` | Falta un campo obligatorio (un accessor, un… |
+| B3D-0043 | `GltfError.AccessorOutOfRange` | El accessor apunta fuera del BIN |
+| B3D-0044 | `GltfError.UnsupportedComponent` | El `componentType` no es float, u16 o u32 |
+| B3D-0045 | `GltfError.NoPosition` | Una malla no tiene `POSITION` |
+| B3D-0046 | `AnimError.EmptyTrack` | Un track no tiene claves |
+| B3D-0047 | `AnimError.KeyCountMismatch` | `times` y `values` no coinciden en número de claves |
+| B3D-0048 | `AnimError.UnsortedTimes` | Las claves no están en orden creciente |
+| B3D-0049 | `AnimError.BadCubicLayout` | Un spline cúbico no tiene el layout `(in, value, out)`… |
+| B3D-0050 | `SkinError.DeadJoint` | Un joint referenciado por una skin ya no existe en el… |
+| B3D-0051 | `PassGraphError.Cycle` | Dos o más passes forman un ciclo por sus… |
+| B3D-0052 | `AssetError.BudgetExceeded` | Insertar el asset supera `budget_bytes` incluso tras… |
+| B3D-0053 | `AssetError.OutOfBounds` | Una lectura con `with_view` se sale del rango de… |
+| B3D-0054 | `AssetError.NotFound` | El `AssetId` ya fue liberado o expulsado por LRU |
+| B3D-0055 | `AssetError.Canceled` | La carga solicitada fue cancelada por el llamador |
+| B3D-0056 | `FormatError.BadHeader` | La cabecera o los bytes mágicos no coinciden con… |
+| B3D-0057 | `FormatError.Truncated` | El archivo terminó antes de completar los datos… |
+| B3D-0058 | `FormatError.InvalidData` | Un índice o token numérico es inválido o está fuera de… |
+| B3D-0059 | `FormatError.UnsupportedVariant` | El formato usa una variante o propiedad aún no… |
+| B3D-0060 | `TextureError.BadHeader` | Cabecera RGBE HDR o PPM P6 inválida |
+| B3D-0061 | `TextureError.Truncated` | Los datos de imagen acabaron antes de completar todos… |
+| B3D-0062 | `TextureError.UnsupportedFormat` | Profundidad de bits o compresión de TGA/PPM no soportada |
+| B3D-0063 | `GltfCompError.DracoNotLinked` | La malla usa `KHR_draco_mesh_compression` pero no se… |
+| B3D-0064 | `GltfCompError.CorruptStream` | Stream LEB128/meshopt truncado o corrupto en `offset` |
+| B3D-0065 | `LoadError.InvalidSource` | Cabecera no reconocida, truncada o número de caras de… |
+| B3D-0066 | `LoadError.Unsupported` | Formato reconocido pero sin soporte en esta compilación |
+| B3D-0067 | `LoadError.BadDimensions` | Dimensiones cero o desbordamiento, o tamaño de píxeles… |
+| B3D-0068 | `LightError.InvalidRange` | Rango de luz negativo o no finito |
+| B3D-0069 | `CameraError.InvalidProjection` | Parámetros de proyección no finitos o inválidos |
+| B3D-0070 | `LightError.InvalidCone` | Ángulo de cono de spot fuera de rango |
+| B3D-0071 | `LightError.NegativeIntensity` | Intensidad de luz negativa o no finita |
+| B3D-0072 | `ShaderError.Misaligned` | Uniform 或 descriptor no alineado a su requisito |
+| B3D-0073 | `ShaderError.DuplicateName` | Dos uniforms o bindings comparten nombre |
+| B3D-0074 | `ShaderError.TooLarge` | Bloque de uniformes/superdición por encima del límite |
+| B3D-0075 | `ShaderError.Overlap` | Dos rangos de uniformes se solapan |
+| B3D-0076 | `ShaderError.InvalidSource` | Fuente GLSL/WGSL inválida o vacía |
 
 ## Dónde leer
 
 | Necesitas | Lee |
 |---|---|
 | el contexto raíz (mapa, comandos, convenciones) | [`AGENTS.md`](../AGENTS.md) |
+| el estado vigente y las deudas conocidas | [`docs/state.md`](state.md) |
 | el arranque rápido para una sesión de IA | [`docs/agent-quickstart.md`](agent-quickstart.md) |
 | recetas de tareas paso a paso | [`docs/ai-recipes.md`](ai-recipes.md) |
 | la API de un paquete | `docs/llms-full/<paquete>.md` |
@@ -218,68 +219,3 @@ Los errores llevan un código `B3D-XXXX` estable, con causa y sugerencia. El reg
 | evaluar la IA | [`docs/ai-eval.md`](ai-eval.md) |
 | paridad con three.js | [`docs/parity-inventory.md`](parity-inventory.md), [`docs/parity-decisions.md`](parity-decisions.md) |
 | el plan | [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md) |
-
-## Inventario generado
-
-| Paquete | Items `pub` documentados | Fichero |
-|---|---|---|
-| `asset_peak` | 1 | [llms-full/asset_peak.md](llms-full/asset_peak.md) |
-| `bindings.basisu` | 8 | [llms-full/bindings.basisu.md](llms-full/bindings.basisu.md) |
-| `bindings.draco` | 8 | [llms-full/bindings.draco.md](llms-full/bindings.draco.md) |
-| `blood3d.animation` | 139 | [llms-full/blood3d.animation.md](llms-full/blood3d.animation.md) |
-| `blood3d.assets` | 57 | [llms-full/blood3d.assets.md](llms-full/blood3d.assets.md) |
-| `blood3d.bench` | 38 | [llms-full/blood3d.bench.md](llms-full/blood3d.bench.md) |
-| `blood3d.controls` | 63 | [llms-full/blood3d.controls.md](llms-full/blood3d.controls.md) |
-| `blood3d.core` | 125 | [llms-full/blood3d.core.md](llms-full/blood3d.core.md) |
-| `blood3d.debug` | 50 | [llms-full/blood3d.debug.md](llms-full/blood3d.debug.md) |
-| `blood3d.geometry` | 232 | [llms-full/blood3d.geometry.md](llms-full/blood3d.geometry.md) |
-| `blood3d.host.native` | 7 | [llms-full/blood3d.host.native.md](llms-full/blood3d.host.native.md) |
-| `blood3d.host.web` | 0 | [llms-full/blood3d.host.web.md](llms-full/blood3d.host.web.md) |
-| `blood3d.host.web.audio` | 5 | [llms-full/blood3d.host.web.audio.md](llms-full/blood3d.host.web.audio.md) |
-| `blood3d.host.web.dom` | 16 | [llms-full/blood3d.host.web.dom.md](llms-full/blood3d.host.web.dom.md) |
-| `blood3d.host.web.gl` | 77 | [llms-full/blood3d.host.web.gl.md](llms-full/blood3d.host.web.gl.md) |
-| `blood3d.host.web.wgpu` | 66 | [llms-full/blood3d.host.web.wgpu.md](llms-full/blood3d.host.web.wgpu.md) |
-| `blood3d.host.web.xr` | 13 | [llms-full/blood3d.host.web.xr.md](llms-full/blood3d.host.web.xr.md) |
-| `blood3d.loaders.formats` | 33 | [llms-full/blood3d.loaders.formats.md](llms-full/blood3d.loaders.formats.md) |
-| `blood3d.loaders.gltf` | 146 | [llms-full/blood3d.loaders.gltf.md](llms-full/blood3d.loaders.gltf.md) |
-| `blood3d.loaders.io` | 1 | [llms-full/blood3d.loaders.io.md](llms-full/blood3d.loaders.io.md) |
-| `blood3d.loaders.textures` | 75 | [llms-full/blood3d.loaders.textures.md](llms-full/blood3d.loaders.textures.md) |
-| `blood3d.material` | 84 | [llms-full/blood3d.material.md](llms-full/blood3d.material.md) |
-| `blood3d.physics` | 6 | [llms-full/blood3d.physics.md](llms-full/blood3d.physics.md) |
-| `blood3d.pick` | 24 | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) |
-| `blood3d.render` | 174 | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) |
-| `blood3d.render.cpu` | 520 | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) |
-| `blood3d.render.gpu` | 145 | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) |
-| `blood3d.render.post` | 103 | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) |
-| `blood3d.render.pt` | 112 | [llms-full/blood3d.render.pt.md](llms-full/blood3d.render.pt.md) |
-| `blood3d.resource` | 107 | [llms-full/blood3d.resource.md](llms-full/blood3d.resource.md) |
-| `blood3d.scene` | 384 | [llms-full/blood3d.scene.md](llms-full/blood3d.scene.md) |
-| `blood3d.shader` | 51 | [llms-full/blood3d.shader.md](llms-full/blood3d.shader.md) |
-| `blood3d.spikes` | 1 | [llms-full/blood3d.spikes.md](llms-full/blood3d.spikes.md) |
-| `blood3d.testing` | 75 | [llms-full/blood3d.testing.md](llms-full/blood3d.testing.md) |
-| `blood3d.video` | 223 | [llms-full/blood3d.video.md](llms-full/blood3d.video.md) |
-| `blood3d_character` | 0 | [llms-full/blood3d_character.md](llms-full/blood3d_character.md) |
-| `blood3d_film` | 0 | [llms-full/blood3d_film.md](llms-full/blood3d_film.md) |
-| `blood3d_pbr_showcase` | 0 | [llms-full/blood3d_pbr_showcase.md](llms-full/blood3d_pbr_showcase.md) |
-| `core_probe` | 1 | [llms-full/core_probe.md](llms-full/core_probe.md) |
-| `data_smoke` | 1 | [llms-full/data_smoke.md](llms-full/data_smoke.md) |
-| `film_sample` | 1 | [llms-full/film_sample.md](llms-full/film_sample.md) |
-| `geometry_gallery` | 1 | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) |
-| `gltf_bench` | 1 | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) |
-| `native_cli` | 1 | [llms-full/native_cli.md](llms-full/native_cli.md) |
-| `native_viewer` | 1 | [llms-full/native_viewer.md](llms-full/native_viewer.md) |
-| `pt_showcase` | 11 | [llms-full/pt_showcase.md](llms-full/pt_showcase.md) |
-| `scene_render` | 1 | [llms-full/scene_render.md](llms-full/scene_render.md) |
-| `secret_tunnel` | 1 | [llms-full/secret_tunnel.md](llms-full/secret_tunnel.md) |
-| `showcase` | 1 | [llms-full/showcase.md](llms-full/showcase.md) |
-| `showcase_pt` | 1 | [llms-full/showcase_pt.md](llms-full/showcase_pt.md) |
-| `wasm_smoke` | 1 | [llms-full/wasm_smoke.md](llms-full/wasm_smoke.md) |
-| `web_gltf` | 3 | [llms-full/web_gltf.md](llms-full/web_gltf.md) |
-| `web_instanced` | 2 | [llms-full/web_instanced.md](llms-full/web_instanced.md) |
-| `web_many` | 2 | [llms-full/web_many.md](llms-full/web_many.md) |
-| `web_probe` | 3 | [llms-full/web_probe.md](llms-full/web_probe.md) |
-| `web_scene` | 5 | [llms-full/web_scene.md](llms-full/web_scene.md) |
-| `web_shadow` | 2 | [llms-full/web_shadow.md](llms-full/web_shadow.md) |
-| `web_wgpu` | 10 | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) |
-
-Total: 3219 items `pub` documentados en 58 paquetes. Los `impl` que genera `@derive` no cuentan: no llevan doc comment propio.

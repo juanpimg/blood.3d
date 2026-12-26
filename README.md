@@ -1,7 +1,7 @@
 # blood.3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
-[![Tests](https://img.shields.io/badge/tests-1419%20passing-brightgreen)](bench/calibration.md)
+[![Tests](https://img.shields.io/badge/tests-1425%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-45%20total%20%2B%203%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -12,7 +12,7 @@ paridad funcional con three.js r188, diseñada para correr como
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 50 paquetes, 1419 tests en verde,
+**M28 · Release 1.0.** Estado completo: 50 paquetes, 1425 tests en verde,
 318/318 familias de paridad cubiertas, 51 presupuestos (31 congelados, 11
 calibrados y 9 provisionales de hot paths), 18 goldens PNG bit-exactos en
 `--dev`, `--release` y `--release --guard`.
@@ -83,7 +83,8 @@ docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
 
 ## Documentación
 
-- [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md)
+- [Estado vigente y deudas](docs/state.md) ·
+  [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
 - [Paridad con three.js](docs/parity-inventory.md) · [Guía de migración](docs/migration-threejs.md)
 - [Índice para IA](docs/llms.txt) y [API generada](docs/llms-full.txt)

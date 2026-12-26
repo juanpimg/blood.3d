@@ -157,10 +157,20 @@ lleva `package.blood`, `film.json`, `scene.blood` y `AGENTS.md` con rutas
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
 ```
 
-Los 10 tests v1 se conservan y se añaden 9 tests v2 (claves, `project_assets`,
-confinamiento, preview comparable, EXR/audio/overlays, `render_farm` paralelo y
-reanudación, política CPU vs GPU, manipulación de manifiesto y plantillas) más
-un test de estado que valida la plantilla `pbr-showcase` con el toolchain real
-cuando L12a deja `run_v2` compilando en `pkg/blood3d/video/*.blood`. Los tests usan un stub de
-`blood`/harness; si el harness real está presente, se ejecuta además la
-integración contra `tools/mcp/sample-film` o `films/mcp-smoke`.
+Los 46 tests cubren el protocolo v1/v2, confinamiento, previews comparables,
+EXR/audio/overlays, `render_farm` paralelo y reanudación, política CPU vs GPU,
+manipulación de manifiesto, plantillas, shaders de fuente única, ciclo de vida
+de `GpuHarnessSession` (`MAX_LIVE=1`, sin fuga de Chrome) y el layout modular.
+Usan un stub de `blood`/harness (sin Chrome real); si el harness real está
+presente, se ejecuta además la integración contra `tools/mcp/sample-film` o
+`films/mcp-smoke`.
+
+## Estructura del código
+
+`blood3d_mcp.py` es el entrypoint fino (reexporta la superficie pública y
+arranca `main()`). El cuerpo vive en `blood3d_mcp_lib/`, con módulos ≤ 600
+líneas: `constants`, `config`, `image`, `policy`, `film`, `shaders`,
+`gpu_harness`, `server_core` (`class Server` compuesta de mixins),
+`server_projects`, `server_video`, `server_encode`, `server_farm`,
+`server_verify`, `server_rpc` y `cli`. Los contratos JSON-RPC y las recetas no
+cambian.

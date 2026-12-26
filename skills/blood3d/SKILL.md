@@ -1,13 +1,15 @@
 ---
 name: blood3d
-description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.19, M28 · Release 1.0, 49 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 50 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
 ---
 
 # blood3d · skill de agente
 
-Estado real: **M28 · Release 1.0**, 49 paquetes, 1378 tests, 51 presupuestos
-`B-*`, 75 códigos `B3D`, 318/318 familias de paridad con three.js r188.
-Toolchain **Blood 0.0.19** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
+Estado vigente: **M28 · Release 1.0**, 50 paquetes (+ 51.º manifiesto
+`films/showcase-pt`), 1425 tests, 51 presupuestos `B-*`, 75 códigos `B3D`,
+318/318 familias de paridad con three.js r188, deudas en
+[`docs/state.md`](../../docs/state.md).
+Toolchain **Blood 0.0.23** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.
 
 ## Cuándo usarla
@@ -18,9 +20,10 @@ Toolchain **Blood 0.0.19** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 
 ## Contexto mínimo y mapa por tarea
 
-Lee `AGENTS.md` (raíz) y el `AGENTS.md` del paquete/proyecto que tocas.
-`docs/llms.txt` es el índice generado; `docs/llms-full/<paquete>.md` tiene la
-API pública con firmas y doc comments. Guía rápida: `../../docs/agent-quickstart.md`.
+Lee `AGENTS.md` (raíz), [`docs/state.md`](../../docs/state.md) (estado vigente) y
+el `AGENTS.md` del paquete/proyecto que tocas. `docs/llms.txt` es el índice
+generado; `docs/llms-full/<paquete>.md` tiene la API pública con firmas y doc
+comments. Guía rápida: `../../docs/agent-quickstart.md`.
 
 | Quieres… | Va en… |
 |---|---|
@@ -42,12 +45,12 @@ API pública con firmas y doc comments. Guía rápida: `../../docs/agent-quickst
 blood map --sig pkg/blood3d/core          # firmas de un path o glob
 blood show --sig blood3d.core.Arena       # una firma concreta
 blood show --docs blood3d.core.Arena      # doc comment y miembros
-blood guide std                           # la std real de 0.0.19
-blood --version                           # blood 0.0.19 (#5e13f0cd, ...)
+blood guide std                           # la std real de 0.0.23
+blood --version                           # blood 0.0.23
 ```
 
 `blood check` (typecheck + ownership), `blood test`, `blood test pkg/blood3d/core -k arena`,
-`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.19 no
+`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.23 no
 acepta `--target` y no hay runtime wasm (Q-12).
 
 ## Flujo TDD y puertas
@@ -98,6 +101,57 @@ Herramientas (9): `engine_info`, `project_create` (`minimal|pbr-showcase|charact
 - Referencia PBR real: `films/showcase` (`DamagedHelmet.glb`, `Fox.glb`, HDRI
   `studio_small_09_1k.hdr`, 30 s · 900 frames). Reproducir con
   `python3 films/showcase/generate_assets.py --no-net` y `render_farm` (streaming).
+
+### Flujo JSON-RPC copiable (stdio, una línea por mensaje)
+
+El servidor habla JSON-RPC 2.0 por líneas en stdin/stdout; la respuesta a una
+llamada de herramienta trae el payload JSON en `result.structuredContent` y los
+PNG en `result.content` (`type: image`). Secuencia completa:
+`initialize → tools/call engine_info → project_create → (editar scene.blood /
+film.json) → project_validate → preview_frame → render_farm → verify_artifact`.
+
+```python
+import json, subprocess, sys
+
+p = subprocess.Popen(
+    [sys.executable, "tools/mcp/blood3d_mcp.py"],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
+)
+i = 0
+def rpc(method, params=None):
+    global i
+    i += 1
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method,
+                              "params": params or {}}) + "\n")
+    p.stdin.flush()
+    resp = json.loads(p.stdout.readline())
+    if "error" in resp:
+        raise RuntimeError(resp["error"])
+    return resp.get("result", {})
+
+def tool(name, **args):
+    res = rpc("tools/call", {"name": name, "arguments": args})
+    if res.get("isError"):
+        raise RuntimeError(res["structuredContent"])
+    return res["structuredContent"]
+
+print(rpc("initialize", {"protocolVersion": "2025-03-26"})["serverInfo"])
+print(tool("engine_info")["capabilities_v2"]["version"])
+proj = tool("project_create", {"name": "demo_agente", "template": "minimal"})["project"]
+# Edita films/demo_agente/scene.blood y film.json antes de validar.
+print(tool("project_validate", project=proj)["ok"])
+shot = tool("preview_frame", project=proj, frame=0, scale=1)
+print(shot["pixel_blake3"], shot["comparable"])
+farm = tool("render_farm", project=proj, start_frame=0, end_frame=23,
+            workers=2, format="mp4")
+print(tool("verify_artifact", manifest=farm["manifest_path"], full=True)["ok"])
+p.stdin.close(); p.wait()
+```
+
+Nota: `project_create` usa `BLOOD3D_MCP_WORKSPACE` (por defecto el cwd); en
+`render_farm` el rango es inclusivo y `manifest_path` es relativo al workspace o
+absoluto bajo `<project>/.blood3d/cache/<recipe_hash>/`. Para un render corto de
+un solo proceso usa `render_video` en lugar de `render_farm`.
 
 ## Assets y codecs
 

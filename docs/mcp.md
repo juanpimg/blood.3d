@@ -331,14 +331,23 @@ Errores estructurados (`isError: true`, `structuredContent`):
 `RENDER_ERROR`, `ENCODE_ERROR`, `VERIFY_FAILED`, con `message`, `file`, `line`,
 `hint` y, cuando aplica, `mismatches`.
 
-## Pruebas
+## Código y pruebas
+
+`tools/mcp/blood3d_mcp.py` es un entrypoint fino que reexporta la superficie
+pública de `tools/mcp/blood3d_mcp_lib/`: constantes y configuración
+(`constants.py`, `config.py`), helpers de imagen (`image.py`), política y
+validación (`policy.py`, `film.py`), shaders de fuente única (`shaders.py`),
+puente Chrome (`gpu_harness.py`), `Server` compuesto de mixins
+(`server_core.py`, `server_{projects,video,encode,farm,verify,rpc}.py`) y
+transporte/CLI (`cli.py`). Ni el protocolo ni las recetas cambian; para un
+flujo JSON-RPC copiable de extremo a extremo, ver
+[`skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md).
 
 ```sh
 python3 -m unittest discover -s tools/mcp -p 'test_*.py' -v
 ```
 
-Los tests mantienen los 10 casos v1 y añaden cobertura v2 con un harness stub
-que implementa el contrato de `run_v2`; el test
-`V2RealHarnessStatusTests.test_run_v2_harness_availability` pasa a validar la
-plantilla `pbr-showcase` con el toolchain real en cuanto L12a publique
-`pub fn run_v2` en `pkg/blood3d/video/frame.blood`.
+Los tests cubren v1 y v2 con un harness stub del contrato `run_v2`, sin Chrome
+real, y verifican el límite de tamaño de los módulos y los reexports del
+entrypoint. El estado vigente del motor y las deudas abiertas están en
+[`docs/state.md`](state.md).

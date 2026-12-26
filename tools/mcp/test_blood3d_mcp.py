@@ -1631,5 +1631,36 @@ class GpuSessionLifecycleTests(unittest.TestCase):
         self.assertEqual(self.live(), [])
 
 
+class ModuleLayoutTests(unittest.TestCase):
+    """Modular MCP layout preserves the entrypoint contract and module size cap."""
+
+    def test_library_modules_are_bounded_and_entrypoint_reexports_surface(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        import blood3d_mcp_lib as lib
+
+        modules = sorted((Path(lib.__file__).parent).glob("*.py"))
+        self.assertGreaterEqual(len(modules), 12)
+        for path in modules:
+            loc = len(path.read_text(encoding="utf-8").splitlines())
+            self.assertLessEqual(loc, 600, f"{path.name} exceeds 600 lines ({loc})")
+        for name in lib.__all__:
+            self.assertTrue(hasattr(m, name), f"blood3d_mcp does not re-export {name}")
+        for name in m.TOOL_NAMES:
+            self.assertTrue(callable(getattr(m.Server, f"tool_{name}")), name)
+        self.assertEqual(m.GpuHarnessSession.MAX_LIVE, 1)
+        self.assertEqual(m.SOURCE_ROOT, ROOT)
+        self.assertEqual(m.MCP_DIR, Path(__file__).resolve().parent)
+
+    def test_entrypoint_import_shares_one_gpu_session_registry_with_library(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        import blood3d_mcp_lib as lib
+
+        self.assertIs(m.GpuHarnessSession, lib.GpuHarnessSession)
+        self.assertIs(m.Server, lib.Server)
+        self.assertEqual(lib.SOURCE_ROOT, ROOT)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,12 +6,12 @@ canónico** (código real del repo, no inventado) y **validación** (el comando 
 la puerta que demuestra que está bien). Si un comando de esta página no existe,
 `tools/check-doc-commands.sh` hace fallar la CI.
 
-Contexto mínimo antes de empezar: [`AGENTS.md`](../AGENTS.md) raíz, el
-`AGENTS.md` del paquete que vas a tocar y [`docs/llms.txt`](llms.txt) para
-saber qué hay. Para una puerta de entrada de 5 minutos,
-[`docs/agent-quickstart.md`](agent-quickstart.md).
+Contexto mínimo antes de empezar: [`docs/state.md`](state.md) (estado vigente y
+deudas), [`AGENTS.md`](../AGENTS.md) raíz, el `AGENTS.md` del paquete que vas a
+tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
+entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
-Estado: **M28 · Release 1.0**, 49 paquetes, 51 presupuestos `B-*`, 75 códigos
+Estado: **M28 · Release 1.0**, 50 paquetes, 1425 tests, 51 presupuestos `B-*`, 75 códigos
 `B3D`, 318/318 familias de paridad con three.js r188, MCP de vídeo v2 y
 backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 

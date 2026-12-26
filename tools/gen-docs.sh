@@ -50,7 +50,7 @@ FULL_DIR = pathlib.Path("docs/llms-full")
 META = pathlib.Path("docs/package-meta.tsv")
 RECIPES = pathlib.Path("docs/ai-recipes.md")
 
-INDEX_MAX = 32 * 1024
+INDEX_MAX = 26 * 1024
 FULL_INDEX_MAX = 32 * 1024
 # L1-L6 (render realista) elevan el paquete mas grande a ~71 KiB; 80 KiB con acta.
 PACKAGE_MAX = 80 * 1024
@@ -336,28 +336,21 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "blood.3d es una biblioteca de gráficos 3D en tiempo real escrita en "
-        "**Blood 0.0.23**, con paridad funcional con three.js (o más). Corre "
-        "como wasm en el navegador (`wasm32-unknown-unknown`) y de forma "
-        "nativa en Linux/macOS. Sin GC, sin asignaciones en el camino "
-        "caliente, y con presupuestos de memoria, tamaño y draw calls que la "
-        "CI hace cumplir (`bench/budgets.blood`, `size-budget.json`).",
+        "Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con "
+        "paridad funcional con three.js (o más); corre en wasm y nativo "
+        "Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos "
+        "en `bench/budgets.blood` y `size-budget.json`.",
         "",
-        "Este fichero es el índice: qué es el proyecto, qué paquetes hay, qué "
-        "comandos existen y dónde leer. La API pública documento a documento "
-        "está en un fichero por paquete, en `docs/llms-full/`. Todo lo que hay "
-        "aquí se genera de los doc comments `///` del código con "
+        "Índice generado de los doc comments `///` del código con "
         "`tools/gen-docs.sh`; si algo no cuadra, manda el código.",
         "",
         "## Estado",
         "",
-        "Estado declarado en [`README.md`](../README.md): **%s**. Los paquetes "
-        "de la biblioteca y del arnés son los de la tabla de abajo; el roadmap "
-        "completo (29 hitos) está en "
+        "**%s** (declarado en [`README.md`](../README.md)); estado vigente y "
+        "deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en "
         "[`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`]"
-        "(../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); el mapa "
-        "del repositorio y las convenciones duras, en "
-        "[`AGENTS.md`](../AGENTS.md)." % milestone(),
+        "(../docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md); mapa y "
+        "convenciones en [`AGENTS.md`](../AGENTS.md)." % milestone(),
         "",
         "## Paquetes",
         "",
@@ -381,10 +374,10 @@ def render_index(packages, apis):
         )
     lines += [
         "",
-        "Cada fichero `docs/llms-full/<paquete>.md` lleva la API pública del "
-        "paquete: firma exacta del compilador y su doc comment. La tabla "
-        "generada de rutas, capas y runtime está en "
-        "[`docs/packages.md`](packages.md).",
+        "Total: %d items `pub` documentados en %d paquetes; API por paquete en "
+        "`docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en "
+        "[`docs/packages.md`](packages.md)." % (
+            sum(len(apis[p["name"]]) for p in packages), len(packages)),
         "",
         "## Comandos",
         "",
@@ -427,19 +420,15 @@ def render_index(packages, apis):
         "tools/ai-gates.sh no-gpu",
         "```",
         "",
-        "Ejecuta, en orden: los goldens PNG software, `tools/check-docs.sh` "
-        "(registro B3D, doc comments, presupuestos de contexto, docs "
-        "generadas), la suite completa y `tools/no-mutable-globals.sh`. El "
-        "carril wasm es de compilación (`blood check` + build + size gate): "
-        "`blood test` de 0.0.23 no acepta `--target` y no hay runtime wasm "
-        "instalado (decisión abierta Q-12).",
+        "Goldens PNG software, `tools/check-docs.sh` (B3D, doc comments, "
+        "presupuestos, docs generadas), suite completa y "
+        "`tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood "
+        "test` de 0.0.23 no acepta `--target` y no hay runtime wasm (Q-12).",
         "",
         "## Errores",
         "",
-        "Los errores llevan un código `B3D-XXXX` estable, con causa y "
-        "sugerencia. El registro es [`docs/errors.md`](errors.md) y la puerta "
-        "`tools/check-b3d.sh` verifica las dos direcciones: todo código "
-        "emitido está registrado y todo registrado se emite. Los que hay hoy:",
+        "Códigos `B3D-XXXX` estables (causa completa en "
+        "[`docs/errors.md`](errors.md); puerta `tools/check-b3d.sh`):",
         "",
         "| Code | Símbolo | Causa |",
         "|---|---|---|",
@@ -453,6 +442,7 @@ def render_index(packages, apis):
         "| Necesitas | Lee |",
         "|---|---|",
         "| el contexto raíz (mapa, comandos, convenciones) | [`AGENTS.md`](../AGENTS.md) |",
+        "| el estado vigente y las deudas conocidas | [`docs/state.md`](state.md) |",
         "| el arranque rápido para una sesión de IA | [`docs/agent-quickstart.md`](agent-quickstart.md) |",
         "| recetas de tareas paso a paso | [`docs/ai-recipes.md`](ai-recipes.md) |",
         "| la API de un paquete | `docs/llms-full/<paquete>.md` |",
@@ -466,29 +456,13 @@ def render_index(packages, apis):
         "| paridad con three.js | [`docs/parity-inventory.md`](parity-inventory.md), [`docs/parity-decisions.md`](parity-decisions.md) |",
         "| el plan | [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md) |",
         "",
-        "## Inventario generado",
-        "",
-        "| Paquete | Items `pub` documentados | Fichero |",
-        "|---|---|---|",
-    ]
-    for package in packages:
-        lines.append(
-            "| `%s` | %d | [llms-full/%s.md](llms-full/%s.md) |"
-            % (package["name"], len(apis[package["name"]]), package["name"], package["name"])
-        )
-    total = sum(len(apis[p["name"]]) for p in packages)
-    lines += [
-        "",
-        "Total: %d items `pub` documentados en %d paquetes. Los `impl` que "
-        "genera `@derive` no cuentan: no llevan doc comment propio." % (total, len(packages)),
-        "",
     ]
     return "\n".join(lines)
 
 
 def b3d_rows():
     """The registry table of docs/errors.md, so the index and the registry
-    cannot drift."""
+    cannot drift. The index keeps a brief cause; docs/errors.md is canonical."""
     registry = ROOT / "docs/errors.md"
     if not registry.is_file():
         return []
@@ -496,7 +470,10 @@ def b3d_rows():
     for line in registry.read_text(encoding="utf-8").splitlines():
         match = re.match(r"\|\s*(B3D-\d{4})\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|", line)
         if match:
-            rows.append((match.group(1), match.group(2), match.group(3)))
+            cause = re.split(r"[.;]", match.group(3), maxsplit=1)[0].strip()
+            if len(cause) > 56:
+                cause = cause[:55].rsplit(" ", 1)[0] + "…"
+            rows.append((match.group(1), match.group(2), cause))
     return rows
 
 
