@@ -266,7 +266,7 @@ PY
 # inspected before deciding between a code fix and an approved update.
 if [ "$fixture" -eq 0 ] && [ "$mode" = "check" ]; then
     blood_bin=${BLOOD:-$HOME/.blood/bin/blood}
-    if ! "$blood_bin" test pkg/blood3d/testing -k golden >&2; then
+    if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden) >&2; then
         echo "pictures: golden tests failed" >&2
         exit 1
     fi
