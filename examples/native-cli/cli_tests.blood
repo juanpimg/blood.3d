@@ -1,5 +1,24 @@
 namespace native_cli
 
+const PICK_FIXTURE: str = "examples/native-cli/fixtures/pick_2x2.png"
+
+/// Encodes the 2x2 fixture RGBA plane, optionally bumping one red channel by 1.
+fn fixture_png(changed: bool) -> Vec<u8> {
+    let px: Vec<u8> = [10u8, 20u8, 30u8, 255u8, 40u8, 50u8, 60u8, 255u8,
+                       70u8, 80u8, 90u8, 255u8, if changed { 201u8 } else { 200u8 },
+                       210u8, 220u8, 128u8].to_vec()
+    image.png_encode(image.Image { w: 2u32, h: 2u32, pixels: px }) ?? Vec.new<u8>()
+}
+
+/// Writes one scratch PNG under `/tmp/opencode` and returns its path.
+fn write_scratch_png(name: str, bytes: Vec<u8>) -> str needs { std.sys.Fs } {
+    let dir = "/tmp/opencode/b3d-cli-image-tests"
+    std.sys.Fs.make_dir_all(dir) ?? ()
+    let path = "${dir}/${name}"
+    std.sys.Fs.write(path, bytes) ?? ()
+    path
+}
+
 test "cli: info --json reports toolchain, workspace, version and commands" {
     provide { std.sys.Host } {
         let r = dispatch(["info", "--json"])
@@ -138,5 +157,122 @@ test "cli: catalog plain text stays compact and non-json" {
         assert r.stderr == ""
         assert !r.stdout.contains("\"query\"")
         assert r.stdout.contains("docs/catalog.tsv")
+    }
+}
+
+test "cli: pick on 2x2 fixture returns exact RGBA in declaration order" {
+    provide { std.sys.Host } {
+        let r = dispatch(["pick", PICK_FIXTURE, "0,0", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let p = std.json.decode<native_cli.image_cli.PickJson>(r.stdout) ?? return
+        assert p.x == 0u64
+        assert p.y == 0u64
+        assert p.r == 10u8
+        assert p.g == 20u8
+        assert p.b == 30u8
+        assert p.a == 255u8
+        let r2 = dispatch(["pick", PICK_FIXTURE, "1,1", "--json"])
+        assert r2.status == 0u8
+        let p2 = std.json.decode<native_cli.image_cli.PickJson>(r2.stdout) ?? return
+        assert p2.x == 1u64
+        assert p2.y == 1u64
+        assert p2.r == 200u8
+        assert p2.g == 210u8
+        assert p2.b == 220u8
+        assert p2.a == 128u8
+    }
+}
+
+test "cli: pick plain text prints a compact rgba line" {
+    provide { std.sys.Host } {
+        let r = dispatch(["pick", PICK_FIXTURE, "1,0"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        assert r.stdout == "x=1 y=0 r=40 g=50 b=60 a=255\n"
+    }
+}
+
+test "cli: pick out of range, bad coords, missing or invalid PNG return exit 2" {
+    provide { std.sys.Host } {
+        let r = dispatch(["pick", PICK_FIXTURE, "2,0", "--json"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("out of range")
+        let r2 = dispatch(["pick", PICK_FIXTURE, "0,2", "--json"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+        let r3 = dispatch(["pick", PICK_FIXTURE, "-1,0", "--json"])
+        assert r3.status == 2u8
+        assert r3.stdout == ""
+        let r4 = dispatch(["pick", PICK_FIXTURE, "bad", "--json"])
+        assert r4.status == 2u8
+        assert r4.stdout == ""
+        let r5 = dispatch(["pick", "examples/native-cli/fixtures/nope.png", "0,0", "--json"])
+        assert r5.status == 2u8
+        assert r5.stdout == ""
+        let bad = write_scratch_png("bad_pick.png", std.bytes.of_str("not a png"))
+        let r6 = dispatch(["pick", bad, "0,0", "--json"])
+        assert r6.status == 2u8
+        assert r6.stdout == ""
+        assert r6.stderr.contains("png")
+    }
+}
+
+test "cli: measure identical PNG gives infinite PSNR, SSIM 1 and zero diff" {
+    provide { std.sys.Host } {
+        let r = dispatch(["measure", PICK_FIXTURE, PICK_FIXTURE, "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let m = std.json.decode<native_cli.image_cli.MeasureJson>(r.stdout) ?? return
+        assert m.width == 2u32
+        assert m.height == 2u32
+        assert m.pixels == 4u64
+        assert m.psnr_db.is_none()
+        assert m.ssim == 1.0f64
+        assert m.max_abs_diff == 0u8
+        assert m.mean_abs_diff == 0.0f64
+        let plain = dispatch(["measure", PICK_FIXTURE, PICK_FIXTURE])
+        assert plain.status == 0u8
+        assert plain.stderr == ""
+        assert plain.stdout == "psnr=inf ssim=1.000000 max=0\n"
+    }
+}
+
+test "cli: measure one-pixel change reports max_abs_diff 1" {
+    provide { std.sys.Host } {
+        let changed = write_scratch_png("changed.png", fixture_png(true))
+        let r = dispatch(["measure", PICK_FIXTURE, changed, "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let m = std.json.decode<native_cli.image_cli.MeasureJson>(r.stdout) ?? return
+        assert m.width == 2u32
+        assert m.height == 2u32
+        assert m.pixels == 4u64
+        assert m.max_abs_diff == 1u8
+        assert std.f64.abs(m.mean_abs_diff - 0.0625f64) < 0.000001f64
+        assert m.psnr_db.is_some()
+        assert m.psnr_db.unwrap_or(0.0f64) > 50.0f64
+        assert m.ssim < 1.0f64
+        assert m.ssim > 0.9f64
+    }
+}
+
+test "cli: measure size mismatch and invalid PNG return exit 2" {
+    provide { std.sys.Host } {
+        let small = write_scratch_png("small.png", image.png_encode(image.Image {
+            w: 1u32, h: 1u32, pixels: [1u8, 2u8, 3u8, 255u8].to_vec(),
+        }) ?? Vec.new<u8>())
+        let bad = write_scratch_png("bad_measure.png", std.bytes.of_str("not a png"))
+        let r = dispatch(["measure", PICK_FIXTURE, small, "--json"])
+        let r2 = dispatch(["measure", PICK_FIXTURE, bad, "--json"])
+        let r3 = dispatch(["measure", PICK_FIXTURE])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("size")
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+        assert r3.status == 2u8
+        assert r3.stdout == ""
     }
 }

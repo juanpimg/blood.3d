@@ -53,6 +53,10 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs } {
         let c = native_cli.catalog.dispatch(argv)
         return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
     }
+    if cmd == "pick" || cmd == "measure" {
+        let c = native_cli.image_cli.dispatch(argv)
+        return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
+    }
     let i = 0u64
     while i < COMMANDS.len() {
         if cmd == COMMANDS[i] {

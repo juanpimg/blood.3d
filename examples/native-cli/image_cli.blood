@@ -1,0 +1,349 @@
+namespace native_cli.image_cli
+
+/// One decoded RGBA8 pixel sample of `pick --json`.
+@derive(Copy, std.Json)
+pub struct PickJson {
+    /// Column coordinate of the pixel, starting at 0.
+    pub x: u64
+    /// Row coordinate of the pixel, starting at 0.
+    pub y: u64
+    /// Red channel, 0..255.
+    pub r: u8
+    /// Green channel, 0..255.
+    pub g: u8
+    /// Blue channel, 0..255.
+    pub b: u8
+    /// Alpha channel, 0..255.
+    pub a: u8
+}
+
+/// Perceptual and per-channel comparison of two PNGs for `measure --json`.
+@derive(Copy, std.Json)
+pub struct MeasureJson {
+    /// Width of both images in pixels.
+    pub width: u32
+    /// Height of both images in pixels.
+    pub height: u32
+    /// PSNR in dB; `null` represents infinite PSNR (bit-identical RGB planes).
+    pub psnr_db: Option<f64>
+    /// Mean 8x8-window SSIM of the RGB planes.
+    pub ssim: f64
+    /// Largest per-channel absolute RGBA delta, 0..255.
+    pub max_abs_diff: u8
+    /// Mean per-channel absolute RGBA delta.
+    pub mean_abs_diff: f64
+    /// Number of compared pixels (`width * height`).
+    pub pixels: u64
+}
+
+/// Pure result of an image subcommand: stdout text, stderr text and exit status.
+pub struct ImageResult {
+    /// Exit code: 0 ok, 2 usage or invalid image.
+    pub status: u8
+    /// Complete standard output, including its trailing newline when non-empty.
+    pub stdout: str
+    /// Complete standard error, including its trailing newline when non-empty.
+    pub stderr: str
+}
+
+/// Dispatches `pick <png> <x,y> [--json]` and
+/// `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).
+pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs } {
+    if argv.is_empty() {
+        return usage("image: usage: tools/blood3d pick|measure ...")
+    }
+    if argv[0u64] == "pick" {
+        return pick_args(argv)
+    }
+    if argv[0u64] == "measure" {
+        return measure_args(argv)
+    }
+    usage("image: unknown command '${argv[0u64]}'")
+}
+
+fn pick_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
+    let json = false
+    let path = ""
+    let coord = ""
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i].clone()
+        if a == "--json" {
+            json = true
+        } else if a.starts_with("-") {
+            return usage("pick: unknown flag '${a}'")
+        } else if path.is_empty() {
+            path = a
+        } else if coord.is_empty() {
+            coord = a
+        } else {
+            return usage("pick: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if path.is_empty() || coord.is_empty() {
+        return usage("pick: usage: tools/blood3d pick <png> <x,y> [--json]")
+    }
+    let xy = coord.split(",")
+    if xy.len() != 2u64 {
+        return usage("pick: invalid coordinate '${coord}' (expected x,y)")
+    }
+    let x = try { std.num.parse_u64(xy[0u64].trim())? }
+        catch { _ => return usage("pick: invalid x coordinate '${coord}'") }
+    let y = try { std.num.parse_u64(xy[1u64].trim())? }
+        catch { _ => return usage("pick: invalid y coordinate '${coord}'") }
+    let img = load_png(path) ?? return bad_png("pick", path)
+    defer release_image(mut img)
+    if x >= img.width.to_u64() || y >= img.height.to_u64() {
+        return usage("pick: (${x},${y}) out of range for ${img.width}x${img.height}")
+    }
+    let at = (y * img.width.to_u64() + x) * 4u64
+    let p = PickJson {
+        x, y,
+        r: img.pixels[at],
+        g: img.pixels[at + 1u64],
+        b: img.pixels[at + 2u64],
+        a: img.pixels[at + 3u64],
+    }
+    if json {
+        return ImageResult {
+            status: 0u8, stdout: "${std.json.encode<PickJson>(p)}\n", stderr: "",
+        }
+    }
+    ImageResult {
+        status: 0u8,
+        stdout: "x=${x} y=${y} r=${p.r} g=${p.g} b=${p.b} a=${p.a}\n",
+        stderr: "",
+    }
+}
+
+fn measure_args(argv: [str]) -> ImageResult needs { std.sys.Fs } {
+    let json = false
+    let left = ""
+    let right = ""
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i].clone()
+        if a == "--json" {
+            json = true
+        } else if a.starts_with("-") {
+            return usage("measure: unknown flag '${a}'")
+        } else if left.is_empty() {
+            left = a
+        } else if right.is_empty() {
+            right = a
+        } else {
+            return usage("measure: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if left.is_empty() || right.is_empty() {
+        return usage("measure: usage: tools/blood3d measure <a.png> <b.png> [--json]")
+    }
+    let a = load_png(left) ?? return bad_png("measure", left)
+    defer release_image(mut a)
+    let b = load_png(right) ?? return bad_png("measure", right)
+    defer release_image(mut b)
+    if a.width != b.width || a.height != b.height {
+        return usage("measure: size mismatch: ${a.width}x${a.height} vs ${b.width}x${b.height}")
+    }
+    // PSNR and 8x8-window SSIM match `pkg/blood3d/testing/perceptual_tests.blood`
+    // and `bench/compare-material-chart.py`: f64 RGB MSE and Rec.601 luma with
+    // C1=650.25, C2=5852.25, clamped edge windows divided by their pixel count.
+    let psnr = psnr_rgb(a.pixels.view_of(), b.pixels.view_of())
+    let ssim = ssim_8x8(a.pixels.view_of(), b.pixels.view_of(), a.width, a.height)
+    let m = MeasureJson {
+        width: a.width,
+        height: a.height,
+        psnr_db: if std.f64.is_finite(psnr) { .Some(psnr) } else { .None },
+        ssim,
+        max_abs_diff: max_channel_diff(a.pixels.view_of(), b.pixels.view_of()),
+        mean_abs_diff: mean_abs_diff(a.pixels.view_of(), b.pixels.view_of()),
+        pixels: a.width.to_u64() * a.height.to_u64(),
+    }
+    if json {
+        return ImageResult {
+            status: 0u8, stdout: "${std.json.encode<MeasureJson>(m)}\n", stderr: "",
+        }
+    }
+    let psnr_text = if m.psnr_db.is_none() { "inf" } else { fmt3(m.psnr_db.unwrap_or(0.0f64)) }
+    ImageResult {
+        status: 0u8,
+        stdout: "psnr=${psnr_text} ssim=${fmt6(ssim)} max=${m.max_abs_diff}\n",
+        stderr: "",
+    }
+}
+
+/// Decodes a PNG into an owned RGBA8 plane, validating the container through
+/// `blood3d.loaders.textures` before running the toolchain `image` decoder.
+fn load_png(path: str) -> Option<blood3d.loaders.textures.Rgba8Image> needs { std.sys.Fs } {
+    let bytes: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => return .None }
+    if blood3d.loaders.textures.detect_format(bytes.view_of()) != .Some(.Png) {
+        return .None
+    }
+    let out = Vec.new<u8>()
+    let header: image.Header = try { image.decode_into(bytes, image.Caps.default(), mut out)? }
+        catch { _ => return .None }
+    if header.w == 0u32 || header.h == 0u32 { return .None }
+    let r: Result<blood3d.loaders.textures.Rgba8Image, blood3d.loaders.textures.LoadError> =
+        try { .Ok(blood3d.loaders.textures.load_data(header.w, header.h, out.view_of())?) }
+        catch { _ => return .None }
+    match r {
+        .Ok(img) => .Some(img)
+        .Err(_) => .None
+    }
+}
+
+/// Explicitly releases a decoded image buffer (paired with `defer`).
+fn release_image(mut img: blood3d.loaders.textures.Rgba8Image) {
+    img.pixels.clear()
+}
+
+/// PSNR in dB over the RGB channels of two RGBA8 planes; `INFINITY` if equal.
+fn psnr_rgb(left: [u8], right: [u8]) -> f64 {
+    if left.len() != right.len() || left.len() < 4u64 { return 0.0f64 }
+    let sum = 0.0f64
+    let count = (left.len() / 4u64) * 3u64
+    let i = 0u64
+    while i < left.len() {
+        if i % 4u64 != 3u64 {
+            let d = left[i].to_f64() - right[i].to_f64()
+            sum += d * d
+        }
+        i += 1u64
+    }
+    let mse = sum / count.to_f64()
+    if mse <= 0.0f64 { return std.f64.INFINITY }
+    10.0f64 * std.f64.log10(65025.0f64 / mse)
+}
+
+/// Rec. 601 luma of one RGBA8 pixel, in `[0, 255]`.
+fn luma(p: [u8], at: u64) -> f64 {
+    0.299f64 * p[at].to_f64() + 0.587f64 * p[at + 1u64].to_f64()
+        + 0.114f64 * p[at + 2u64].to_f64()
+}
+
+/// Mean SSIM over fixed 8x8 windows with clamped edges (`C1=650.25`, `C2=5852.25`).
+fn ssim_8x8(left: [u8], right: [u8], w: u32, h: u32) -> f64 {
+    let bytes = w.to_u64() * h.to_u64() * 4u64
+    if w == 0u32 || h == 0u32 || left.len() != bytes || right.len() != bytes {
+        return 0.0f64
+    }
+    let total = 0.0f64
+    let windows = 0u64
+    let wy = 0u32
+    while wy < h {
+        let wx = 0u32
+        while wx < w {
+            let x0 = wx.to_u64()
+            let y0 = wy.to_u64()
+            let x1 = std.num.min(x0 + 8u64, w.to_u64())
+            let y1 = std.num.min(y0 + 8u64, h.to_u64())
+            let sx = 0.0f64
+            let sy = 0.0f64
+            let n = 0.0f64
+            let y = y0
+            while y < y1 {
+                let x = x0
+                while x < x1 {
+                    let at = (y * w.to_u64() + x) * 4u64
+                    sx += luma(left, at)
+                    sy += luma(right, at)
+                    n += 1.0f64
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            let mx = sx / n
+            let my = sy / n
+            let vx = 0.0f64
+            let vy = 0.0f64
+            let cxy = 0.0f64
+            let y = y0
+            while y < y1 {
+                let x = x0
+                while x < x1 {
+                    let at = (y * w.to_u64() + x) * 4u64
+                    let dx = luma(left, at) - mx
+                    let dy = luma(right, at) - my
+                    vx += dx * dx
+                    vy += dy * dy
+                    cxy += dx * dy
+                    x += 1u64
+                }
+                y += 1u64
+            }
+            let num = (2.0f64 * mx * my + 650.25f64) * (2.0f64 * (cxy / n) + 5852.25f64)
+            let den = (mx * mx + my * my + 650.25f64) * ((vx + vy) / n + 5852.25f64)
+            total += num / den
+            windows += 1u64
+            wx += 8u32
+        }
+        wy += 8u32
+    }
+    total / windows.to_f64()
+}
+
+/// Largest absolute per-channel RGBA difference.
+fn max_channel_diff(left: [u8], right: [u8]) -> u8 {
+    let max = 0u8
+    let i = 0u64
+    while i < left.len() {
+        let a = left[i]
+        let b = right[i]
+        let d = if a > b { a - b } else { b - a }
+        if d > max { max = d }
+        i += 1u64
+    }
+    max
+}
+
+/// Mean absolute per-channel RGBA difference.
+fn mean_abs_diff(left: [u8], right: [u8]) -> f64 {
+    if left.is_empty() { return 0.0f64 }
+    let sum = 0.0f64
+    let i = 0u64
+    while i < left.len() {
+        let a = left[i]
+        let b = right[i]
+        let d = if a > b { a - b } else { b - a }
+        sum += d.to_f64()
+        i += 1u64
+    }
+    sum / left.len().to_f64()
+}
+
+/// Formats a finite float with three decimal places.
+fn fmt3(v: f64) -> str {
+    let scaled = std.f64.round(v * 1000.0f64).to_i64()
+    "${scaled / 1000i64}.${pad3((if scaled < 0i64 { -scaled } else { scaled }) % 1000i64)}"
+}
+
+/// Formats a finite float with six decimal places.
+fn fmt6(v: f64) -> str {
+    let scaled = std.f64.round(v * 1000000.0f64).to_i64()
+    "${scaled / 1000000i64}.${pad6((if scaled < 0i64 { -scaled } else { scaled }) % 1000000i64)}"
+}
+
+fn pad3(v: i64) -> str {
+    let n = v.to_u64()
+    if n < 10u64 { "00${n}" } else if n < 100u64 { "0${n}" } else { "${n}" }
+}
+
+fn pad6(v: i64) -> str {
+    let n = v.to_u64()
+    if n < 10u64 { "00000${n}" }
+    else if n < 100u64 { "0000${n}" }
+    else if n < 1000u64 { "000${n}" }
+    else if n < 10000u64 { "00${n}" }
+    else if n < 100000u64 { "0${n}" }
+    else { "${n}" }
+}
+
+fn usage(msg: str) -> ImageResult {
+    ImageResult { status: 2u8, stdout: "", stderr: "${msg}\n" }
+}
+
+fn bad_png(cmd: str, path: str) -> ImageResult {
+    ImageResult { status: 2u8, stdout: "", stderr: "${cmd}: cannot read PNG '${path}'\n" }
+}

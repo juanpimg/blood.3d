@@ -59,7 +59,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `film_sample` | app | nativo + wasm | `film_sample.main` | blood3d.video, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/film_sample.md](llms-full/film_sample.md) | [AGENTS.md](../tools/mcp/sample-film/AGENTS.md) |
 | `geometry_gallery` | app | nativo | `geometry_gallery.main` | blood3d.core, blood3d.geometry, math | [llms-full/geometry_gallery.md](llms-full/geometry_gallery.md) | [AGENTS.md](../examples/geometry-gallery/AGENTS.md) |
 | `gltf_bench` | app | nativo | — | blood3d.loaders.gltf | [llms-full/gltf_bench.md](llms-full/gltf_bench.md) | [AGENTS.md](../examples/gltf-bench/AGENTS.md) |
-| `native_cli` | app | nativo | `native_cli.main` | blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene | [llms-full/native_cli.md](llms-full/native_cli.md) | [AGENTS.md](../examples/native-cli/AGENTS.md) |
+| `native_cli` | app | nativo | `native_cli.main` | image, blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene | [llms-full/native_cli.md](llms-full/native_cli.md) | [AGENTS.md](../examples/native-cli/AGENTS.md) |
 | `native_viewer` | app | nativo | `native_viewer.main` | blood3d.host.native, blood3d.testing, blood3d.render.cpu | [llms-full/native_viewer.md](llms-full/native_viewer.md) | [AGENTS.md](../examples/native-viewer/AGENTS.md) |
 | `pt_showcase` | app | nativo | `pt_showcase.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.render.pt, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.animation, blood3d.video, math | [llms-full/pt_showcase.md](llms-full/pt_showcase.md) | [AGENTS.md](../examples/pt-showcase/AGENTS.md) |
 | `scene_render` | app | nativo | `scene_render.main` | blood3d.core, blood3d.scene, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.render, blood3d.render.cpu, math, image | [llms-full/scene_render.md](llms-full/scene_render.md) | [AGENTS.md](../examples/scene-render/AGENTS.md) |
@@ -75,7 +75,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `web_shadow` | app | wasm32 | `web_shadow.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | blood3d.host.web.wgpu, blood3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3308 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3312 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 

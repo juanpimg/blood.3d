@@ -10,12 +10,12 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_cli.main` |
-| Deps | blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene |
+| Deps | image, blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene |
 | Test deps | — |
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 18 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 22 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/native-cli/catalog.blood`
 
@@ -138,6 +138,50 @@ Whether `cmd` is one of the canonical headless render subcommands.
 ### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }`
 
 Writes the response of `argv` to stdout/stderr and returns its exit code.
+
+## `examples/native-cli/image_cli.blood`
+
+### `pub struct ImageResult`
+
+Pure result of an image subcommand: stdout text, stderr text and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 2 usage or invalid image.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub struct MeasureJson`
+
+Perceptual and per-channel comparison of two PNGs for `measure --json`.
+
+**Miembros:**
+
+- `width`: Width of both images in pixels.
+- `height`: Height of both images in pixels.
+- `psnr_db`: PSNR in dB; `null` represents infinite PSNR (bit-identical RGB planes).
+- `ssim`: Mean 8x8-window SSIM of the RGB planes.
+- `max_abs_diff`: Largest per-channel absolute RGBA delta, 0..255.
+- `mean_abs_diff`: Mean per-channel absolute RGBA delta.
+- `pixels`: Number of compared pixels (`width * height`).
+
+### `pub struct PickJson`
+
+One decoded RGBA8 pixel sample of `pick --json`.
+
+**Miembros:**
+
+- `x`: Column coordinate of the pixel, starting at 0.
+- `y`: Row coordinate of the pixel, starting at 0.
+- `r`: Red channel, 0..255.
+- `g`: Green channel, 0..255.
+- `b`: Blue channel, 0..255.
+- `a`: Alpha channel, 0..255.
+
+### `pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs }`
+
+Dispatches `pick <png> <x,y> [--json]` and
+`measure <a.png> <b.png> [--json]` from `argv` (subcommand first).
 
 ## `examples/native-cli/main.blood`
 

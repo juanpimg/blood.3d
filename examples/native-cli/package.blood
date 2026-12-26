@@ -3,6 +3,7 @@ Package {
     entry: "native_cli.main"
     version: "0.1.0"
     deps: [
+        Dep { name: "image", source: .Blood }
         Dep { name: "blood3d.host.native", source: .Path { path: "../../pkg/blood3d/host.native" } }
         Dep { name: "blood3d.testing", source: .Path { path: "../../pkg/blood3d/testing" } }
         Dep { name: "blood3d.render.cpu", source: .Path { path: "../../pkg/blood3d/render/cpu" } }
