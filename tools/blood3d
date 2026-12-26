@@ -1,0 +1,38 @@
+#!/bin/sh
+# blood3d: agent-first CLI for the blood.3d workspace.
+#
+#   tools/blood3d <command> [args...]
+#
+# Resolves the workspace root from the current directory (not `.`), then
+# delegates to the native Blood CLI with `blood run --release native_cli.main`.
+# BLOOD3D_BIN overrides the blood executable; BLOOD is honoured as a fallback.
+set -eu
+
+dir=$(CDPATH= cd -- "$(pwd)" && pwd)
+root=""
+while :; do
+    if [ -f "$dir/workspace.blood" ]; then
+        root=$dir
+        break
+    fi
+    parent=$(dirname "$dir")
+    [ "$parent" != "$dir" ] || break
+    dir=$parent
+done
+if [ -z "$root" ] || [ ! -f "$root/examples/native-cli/package.blood" ]; then
+    echo "blood3d: not inside a blood.3d workspace (no workspace.blood in any parent directory)" >&2
+    exit 2
+fi
+cd "$root"
+
+export PATH="$HOME/.blood/bin:$PATH"
+blood_bin=${BLOOD3D_BIN:-${BLOOD:-$HOME/.blood/bin/blood}}
+if ! command -v "$blood_bin" >/dev/null 2>&1; then
+    echo "blood3d: blood executable not found ($blood_bin); set BLOOD3D_BIN or install Blood 0.0.23" >&2
+    exit 2
+fi
+
+if [ "$#" -eq 0 ]; then
+    set -- help
+fi
+exec "$blood_bin" run --release native_cli.main -- "$@"

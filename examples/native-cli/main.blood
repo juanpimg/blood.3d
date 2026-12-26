@@ -1,23 +1,21 @@
 namespace native_cli
 
-/// Headless native CLI: `info`, `render` and `bench` subcommands over the
-/// canonical software renderer.
-/// Usage: `blood run native_cli.main -- info|render|bench [--out frame.png]`
+/// Headless native CLI: `help`, `info` and the agent subcommands, plus the
+/// `render`/`bench` canonical software renderer.
+/// Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`
 pub fn main() -> u8 {
-    provide { std.sys.Host } { return run() }
+    provide { std.sys.Host } { return run_main() }
 }
 
-fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let argv = std.os.args()
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     let cfg = blood3d.host.native.parse_headless_args(argv)
-    // `info` reports the CLI is up without building a scene or rasterising
+    // Pure subcommands (including `info`) never build a scene or rasterise
     // 640x360; only `render` and `bench` pay for the canonical frame.
-    if cmd == "info" {
-        dbg(0u64)
-        return 0u8
+    if !is_render_command(cmd) {
+        return run(argv)
     }
-    if cmd != "render" && cmd != "bench" { return 6u8 }
     let s = blood3d.testing.canonical_scene(640u32, 360u32) ?? return 2u8
     let opts = blood3d.testing.canonical_options()
     let fb = blood3d.render.cpu.Framebuffer.new(640u32, 360u32) ?? return 3u8
@@ -34,8 +32,12 @@ fn run() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
             catch { _ => .Err(.Empty) }
         if out is .Err(_) { return 5u8 }
     } else {
-        dbg(dt)
+        write_diag("bench: ${dt} ns\n")
     }
-    dbg(st.fragments)
+    write_diag("fragments: ${st.fragments}\n")
     0u8
+}
+
+fn write_diag(s: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_err_bytes(std.bytes.of_str(s)) ?? ()
 }

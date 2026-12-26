@@ -1,0 +1,57 @@
+namespace native_cli
+
+test "cli: info --json reports toolchain, workspace, version and commands" {
+    let r = dispatch(["info", "--json"])
+    assert r.status == 0u8
+    assert r.stderr == ""
+    let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
+    assert parsed.toolchain == "0.0.23"
+    assert parsed.workspace == "blood.3d"
+    assert parsed.version == "1.0.0"
+    assert parsed.commands.len() == COMMANDS.len()
+    let i = 0u64
+    while i < COMMANDS.len() {
+        assert parsed.commands[i] == COMMANDS[i]
+        i += 1u64
+    }
+}
+
+test "cli: info plain text stays compact and non-json" {
+    let r = dispatch(["info"])
+    assert r.status == 0u8
+    assert r.stderr == ""
+    assert r.stdout.contains("blood.3d")
+    assert !r.stdout.contains("\"toolchain\"")
+}
+
+test "cli: help lists every advertised subcommand" {
+    let r = dispatch(["help"])
+    assert r.status == 0u8
+    assert r.stderr == ""
+    let i = 0u64
+    while i < COMMANDS.len() {
+        assert r.stdout.contains(COMMANDS[i])
+        i += 1u64
+    }
+}
+
+test "cli: unknown command returns exit 2 and writes stderr" {
+    let r = dispatch(["nope"])
+    assert r.status == 2u8
+    assert r.stdout == ""
+    assert r.stderr.contains("unknown command")
+    assert r.stderr.contains("nope")
+}
+
+test "cli: empty argv defaults to info" {
+    let r = dispatch([])
+    assert r.status == 0u8
+    assert r.stderr == ""
+}
+
+test "cli: pending commands return exit 3 without faking ok" {
+    let r = dispatch(["catalog", "--json"])
+    assert r.status == 3u8
+    assert r.stdout == ""
+    assert r.stderr.contains("not implemented")
+}

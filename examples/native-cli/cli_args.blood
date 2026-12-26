@@ -1,0 +1,114 @@
+namespace native_cli
+
+/// Pinned Blood toolchain of this workspace.
+pub const TOOLCHAIN: str = "0.0.23"
+/// Release version of blood.3d.
+pub const VERSION: str = "1.0.0"
+/// Agent-facing subcommands advertised by `info --json`.
+pub const COMMANDS: [str; 8] = [
+    "catalog", "params", "verify", "pick", "measure", "stills", "qa", "proof",
+]
+
+/// Pure result of one CLI invocation: stdout text, stderr text and exit code.
+pub struct CliResponse {
+    /// Exit code: 0 ok, 2 usage error, 3 command not implemented yet.
+    pub status: u8
+    /// Complete standard output, including its trailing newline when non-empty.
+    pub stdout: str
+    /// Complete standard error, including its trailing newline when non-empty.
+    pub stderr: str
+}
+
+/// Stable JSON payload of `info --json`, in declaration order.
+@derive(std.Json)
+pub struct InfoJson {
+    /// Pinned Blood toolchain version.
+    pub toolchain: str
+    /// Workspace name.
+    pub workspace: str
+    /// Library release version.
+    pub version: str
+    /// Agent-facing subcommands.
+    pub commands: Vec<str>
+}
+
+/// Whether `cmd` is one of the canonical headless render subcommands.
+pub fn is_render_command(cmd: str) -> bool {
+    cmd == "render" || cmd == "bench"
+}
+
+/// Parses `argv` (subcommand first) into a response without performing I/O.
+pub fn dispatch(argv: [str]) -> CliResponse {
+    let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
+    if cmd == "help" || cmd == "--help" || cmd == "-h" {
+        return CliResponse { status: 0u8, stdout: help_text(), stderr: "" }
+    }
+    if cmd == "info" {
+        if has_flag(argv, "--json") {
+            return CliResponse { status: 0u8, stdout: info_json(), stderr: "" }
+        }
+        return CliResponse { status: 0u8, stdout: info_text(), stderr: "" }
+    }
+    let i = 0u64
+    while i < COMMANDS.len() {
+        if cmd == COMMANDS[i] {
+            return CliResponse {
+                status: 3u8,
+                stdout: "",
+                stderr: "blood3d: command '${cmd}' is not implemented yet\n",
+            }
+        }
+        i += 1u64
+    }
+    CliResponse {
+        status: 2u8,
+        stdout: "",
+        stderr: "blood3d: unknown command '${cmd}' (try 'tools/blood3d help')\n",
+    }
+}
+
+/// Writes the response of `argv` to stdout/stderr and returns its exit code.
+pub fn run(argv: [str]) -> u8 needs { std.sys.Stdio } {
+    let r = dispatch(argv)
+    if !r.stdout.is_empty() {
+        std.sys.Stdio.write_out(std.bytes.of_str(r.stdout)) ?? ()
+    }
+    if !r.stderr.is_empty() {
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str(r.stderr)) ?? ()
+    }
+    r.status
+}
+
+fn has_flag(args: [str], flag: str) -> bool {
+    let i = 0u64
+    while i < args.len() {
+        if args[i] == flag { return true }
+        i += 1u64
+    }
+    false
+}
+
+fn info_json() -> str {
+    let payload = InfoJson {
+        toolchain: TOOLCHAIN,
+        workspace: "blood.3d",
+        version: VERSION,
+        commands: COMMANDS.to_vec(),
+    }
+    let encoded = std.json.encode<InfoJson>(payload)
+    "${encoded}\n"
+}
+
+fn info_text() -> str {
+    "blood.3d ${VERSION} (blood ${TOOLCHAIN})\n"
+}
+
+fn help_text() -> str {
+    let text = "usage: tools/blood3d <command> [args...]\n\ncommands:\n"
+    let i = 0u64
+    while i < COMMANDS.len() {
+        text = "${text}  ${COMMANDS[i]}\n"
+        i += 1u64
+    }
+    "${text}\ninfo --json reports toolchain, workspace, version and commands.\n"
+}
