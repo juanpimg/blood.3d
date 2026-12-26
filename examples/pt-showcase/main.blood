@@ -23,8 +23,8 @@ pub fn main() -> u8 {
         let root = if args.len() > 6u64 { args[6u64] }
             else { "films/showcase/assets/" }
         let exp = if args.len() > 7u64 {
-            try { std.num.parse_f64(args[7u64])? } catch { _ => 0.88f64 }
-        } else { 0.88f64 }
+            try { std.num.parse_f64(args[7u64])? } catch { _ => 1.70f64 }
+        } else { 1.70f64 }
         let tm_name = if args.len() > 8u64 { args[8u64] } else { "aces" }
         let tonemap = if tm_name == "aces" { blood3d.render.Tonemap.Aces }
                       else if tm_name == "linear" { blood3d.render.Tonemap.Linear }
@@ -37,11 +37,12 @@ pub fn main() -> u8 {
         let pbr = blood3d.loaders.textures.ProceduralPbrSet.new()
         blood3d.loaders.textures.generate_pbr_set(
             blood3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
-        let (bindings, ext) = helmet_setup(imp_helmet, -0.95f32)
+        let (bindings, ext) = helmet_setup(mut imp_helmet, -0.95f32)
         let scene = blood3d.render.pt.pt_scene_from_importer_with_textures(
             imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
             imp_helmet.textures, bindings.view_of(), ext.view_of())
         let filter_maps = if args.len() > 9u64 { args[9u64] != "none" } else { true }
+        let frozen_look = if args.len() > 10u64 { args[10u64] == "frozen" } else { false }
         finish_showcase_scene(mut scene, imp_fox, hdr_bytes.view_of(),
                               pbr.base_color.view_of(), 0.35f32,
                               [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32,
@@ -54,7 +55,7 @@ pub fn main() -> u8 {
         let target = [0.00f32, 1.12f32, 0.10f32]
         let (png, hash, ms, kspp) = provide { std.tasks.PoolTasks } {
             render_showcase_frame(scene, w, h, spp, workers, seed, exp.to_f32(), tonemap,
-                                  eye, target, 0.88f32, 0.018f32)
+                                  eye, target, 0.88f32, 0.018f32, frozen_look)
         }
         if png.len() == 0u64 { return 6u8 }
         let _ = try { std.sys.Fs.write(out, png)? }

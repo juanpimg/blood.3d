@@ -128,6 +128,44 @@ test "pt denoise: progressive accumulation matches a single 4-spp pass bit-exact
     }
 }
 
+test "pt denoise: caller-supplied denoise params reach the parallel frame path" {
+    let scene = pt_cornell_for_integrator()
+    let cam = PtCamera.with_dimensions(pt_cornell_camera(), 32u32, 32u32)
+    let lights = blood3d.render.LightingV2.new()
+    let env = PtEnv.none()
+    let params = PtFrameParams { spp: 2u32, workers: 4u32, denoise: true,
+                                 max_bounces: 3u32, seed: 20261225u64 }
+    let p_default = PtProgress.new(32u32, 32u32)
+    let p_tuned = PtProgress.new(32u32, 32u32)
+    let tuned = PtDenoiseParams { sigma_normal: 0.22f32, sigma_albedo: 0.30f32,
+                                  firefly_k: 2.0f32, iterations: 2u32,
+                                  ..PtDenoiseParams.default() }
+    provide { std.tasks.PoolTasks } {
+        pt_render_frame_parallel(mut p_default, scene, cam, lights, env, params,
+                                 mut PtDenoiseScratch.new(32u32, 32u32))
+        pt_render_frame_parallel_with_denoise(mut p_tuned, scene, cam, lights, env,
+                                              params, tuned,
+                                              mut PtDenoiseScratch.new(32u32, 32u32))
+    }
+    // Accumulation must stay bit-identical; only the denoised output changes.
+    let i = 0u64
+    while i < p_default.sum.len() {
+        assert std.f32.to_bits(p_default.sum[i]) == std.f32.to_bits(p_tuned.sum[i])
+        i += 1u64
+    }
+    let d_default = PtDenoiseScratch.new(32u32, 32u32)
+    let d_tuned = PtDenoiseScratch.new(32u32, 32u32)
+    pt_denoise_progress_with(mut d_default, p_default, PtDenoiseParams.default())
+    pt_denoise_progress_with(mut d_tuned, p_tuned, tuned)
+    let j = 0u64
+    let diff = 0.0f32
+    while j < d_default.output.data.len() {
+        diff += std.f32.abs(d_default.output.data[j] - d_tuned.output.data[j])
+        j += 1u64
+    }
+    assert diff > 0.001f32
+}
+
 test "pt golden: Cornell box 64x64 x 16 spp BLAKE3" {
     let p = pt_denoise_render_cornell(16u32, 4u32, false, mut PtRenderScratch.new(64u32, 64u32))
     let hash = pt_denoise_frame_hash(p)

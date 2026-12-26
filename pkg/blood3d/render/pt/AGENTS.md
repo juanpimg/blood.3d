@@ -17,7 +17,7 @@ globales mutables.
 | `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |
 | `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term` |
 | `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
-| `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel` (hilos reales vía `std.tasks.Tasks`) |
+| `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`/`_with`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel`/`_with_denoise` (hilos reales vía `std.tasks.Tasks`) |
 | `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` (OETF sRGB **una sola vez**) |
 | `*_tests.blood` | 45 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, mip/aniso por derivadas, malla deformada, 0 allocs, bit-exactitud serial↔paralelo, golden BLAKE3, EXR/PNG y OETF sRGB única |
 
@@ -132,6 +132,22 @@ adjunta un payload construido por el llamador desde un equirect HDR lineal f32:
 - Cuando `ibl.enabled`, `pt_prepare_scratch` anula la ranura de entorno de la
   tabla alias para evitar doble conteo con NEE; las luces directas y de área
   conservan NEE + MIS.
+- `pt_scene_enable_ao(scene, rays, distance)` activa hasta 4 rayos coseno
+  deterministas de oclusión de corto alcance en el hit primario para corregir
+  el término IBL analítico frente a geometría cercana (sombras de contacto del
+  pedestal y del zorro). Por defecto `ao_rays = 0`: sin coste ni cambio de bits
+  en los goldens.
+
+## Denoise parametrizable
+
+`pt_denoise_progress_with` y `pt_render_frame_parallel_with_denoise` aceptan
+`PtDenoiseParams` explícitos (sigma de normal/albedo/profundidad, `firefly_k` e
+iteraciones) sin alterar la acumulación lineal; los entry points históricos
+siguen usando `PtDenoiseParams.default()`. Medido en el póster PT a 180×320
+frente a una referencia de 32 spp: `firefly_k=3`, `sigma_normal=0.16`,
+`sigma_albedo=0.18`, `sigma_depth=0.20` sube PSNR 24,98 → 25,72 dB y SSIM
+0,9260 → 0,9374 a 2 spp; los rayos AO añaden +0,33 dB / +0,0062 SSIM con
++14 % de coste de trazado.
 
 ## Filtrado por derivadas de cono (`PtScene.filter_maps`)
 

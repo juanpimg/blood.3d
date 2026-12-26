@@ -289,6 +289,39 @@ fn pt_safe_inv(x: f32) -> f32 {
     if x > 1.0e-6f32 && std.f32.is_finite(x) { 1.0f32 / x } else { 0.0f32 }
 }
 
+/// Deterministic cosine-ray visibility in `[0, 1]` over a short radius,
+/// correcting analytic IBL where nearby geometry occludes the environment.
+@budget(max_heap_allocs: 0)
+fn pt_ao_fraction(scene: PtScene, sp: PtShadingPoint,
+                  surf: blood3d.render.cpu.PbrSurface, time: f32,
+                  mut rng: RngState, mut stack: Vec<u32>,
+                  rays: u32, distance: f32) -> f32 {
+    let n = surf.normal
+    let o = [sp.point[0u64] + n[0u64] * 0.002f32,
+             sp.point[1u64] + n[1u64] * 0.002f32,
+             sp.point[2u64] + n[2u64] * 0.002f32]
+    let vis = 0.0f32
+    let k = 0u32
+    while k < rays {
+        let dloc = sample_cosine_hemisphere(rng_f32(mut rng), rng_f32(mut rng))
+        let d = pt_cam_norm([
+            surf.tangent[0u64] * dloc[0u64] + sp.bitangent[0u64] * dloc[1u64]
+            + n[0u64] * dloc[2u64],
+            surf.tangent[1u64] * dloc[0u64] + sp.bitangent[1u64] * dloc[1u64]
+            + n[1u64] * dloc[2u64],
+            surf.tangent[2u64] * dloc[0u64] + sp.bitangent[2u64] * dloc[1u64]
+            + n[2u64] * dloc[2u64],
+        ])
+        let ray = math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                               math.Vec3.new(d[0u64], d[1u64], d[2u64]))
+        if !pt_occluded(scene, ray, 0.0001f32, distance, time, mut stack) {
+            vis += 1.0f32
+        }
+        k += 1u32
+    }
+    vis / rays.to_f32()
+}
+
 /// Traces one complete sample for `pixel` with deterministic `sample_index`
 /// and `seed`, returning linear HDR `[r, g, b, alpha]` (alpha = coverage/CoC).
 @budget(max_heap_allocs: 0)
@@ -366,17 +399,24 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
         // split-sum specular reflection. Applied once per hit with a bounce
         // decay so multi-bounce environment light is not over-counted.
         if scene.ibl.enabled && !has_emission {
+            let ao = if scene.ao_rays > 0u32 && bounce == 0u32 {
+                pt_ao_fraction(scene, sp, surf, time, mut rng, mut scratch.stack,
+                               scene.ao_rays, scene.ao_distance)
+            } else {
+                1.0f32
+            }
             let f0 = blood3d.render.cpu.f0_from_ior(ext.ior, surf.metalness, surf.albedo)
             let diff = pt_ibl_diffuse(scene.ibl, surf.normal, surf.albedo,
-                                      surf.metalness, surf.ao)
+                                      surf.metalness, surf.ao * ao)
             let spec = pt_ibl_specular(scene.ibl, surf.normal, wo,
                                        surf.roughness, f0)
+            let spec_ao = surf.ao * (0.35f32 + 0.65f32 * ao)
             let ibl_scale = if bounce == 0u32 { 1.0f32 }
                             else if bounce == 1u32 { 0.55f32 }
                             else { 0.25f32 }
-            let direct = [diff[0u64] + spec[0u64] * surf.ao,
-                          diff[1u64] + spec[1u64] * surf.ao,
-                          diff[2u64] + spec[2u64] * surf.ao]
+            let direct = [diff[0u64] + spec[0u64] * spec_ao,
+                          diff[1u64] + spec[1u64] * spec_ao,
+                          diff[2u64] + spec[2u64] * spec_ao]
             pt_add_scaled(mut accum, pt_mul3(throughput, direct), ibl_scale)
         }
 

@@ -720,7 +720,7 @@ pub fn render_showcase_rgba(
     w: u32, h: u32, spp: u32, workers: u32, seed: u64,
     exposure: f32, tonemap: blood3d.render.Tonemap,
     cam_eye: [f32; 3], cam_target: [f32; 3],
-    fov_y: f32, aperture: f32,
+    fov_y: f32, aperture: f32, frozen_look: bool,
 ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks } {
     let cam = blood3d.render.pt.PtCamera.look_at(
         cam_eye, cam_target, [0.0f32, 1.0f32, 0.0f32],
@@ -742,21 +742,30 @@ pub fn render_showcase_rgba(
     let params = blood3d.render.pt.PtFrameParams {
         spp, workers, denoise: true, max_bounces: 5u32, seed
     }
+    // Tighter firefly clamp and edge guides keep 2-4 spp film frames clean
+    // without smearing the helmet's panel seams or the brass trim.
+    let dparams = blood3d.render.pt.PtDenoiseParams {
+        sigma_normal: 0.16f32
+        sigma_depth: 0.20f32
+        sigma_albedo: 0.18f32
+        firefly_k: 3.0f32
+        iterations: 4u32
+    }
     let t0 = std.perf.now_ns()
     let progress = blood3d.render.pt.PtProgress.new(w, h)
     let dscratch = blood3d.render.pt.PtDenoiseScratch.new(w, h)
     provide { std.tasks.PoolTasks } {
-        blood3d.render.pt.pt_render_frame_parallel(mut progress, scene, cam,
-                                                   lights, env, params,
-                                                   mut dscratch)
+        blood3d.render.pt.pt_render_frame_parallel_with_denoise(
+            mut progress, scene, cam, lights, env, params, dparams,
+            mut dscratch)
     }
     let ms = ms_since(t0)
     let hdr = blood3d.render.pt.pt_hdr_from_denoise(dscratch)
-    // `pt_rgba8_from_hdr` applies exactly one sRGB OETF; the explicit look
-    // curve below preserves the frozen poster/film bytes bit for bit.
+    // `pt_rgba8_from_hdr` applies exactly one sRGB OETF over the linear HDR
+    // radiance. The historical display->display curve is opt-in for A/B only.
     let rgba = blood3d.render.pt.pt_rgba8_from_hdr(hdr,
         pt_showcase_pipeline(exposure, tonemap))
-    frozen_showcase_look(mut rgba)
+    if frozen_look { frozen_showcase_look(mut rgba) }
     let kspp = ((w.to_u64() * h.to_u64() * spp.to_u64()).to_f64()
                 / (ms / 1000.0f64)) / 1000.0f64
     (rgba, ms, kspp)
@@ -769,11 +778,11 @@ pub fn render_showcase_frame(
     w: u32, h: u32, spp: u32, workers: u32, seed: u64,
     exposure: f32, tonemap: blood3d.render.Tonemap,
     cam_eye: [f32; 3], cam_target: [f32; 3],
-    fov_y: f32, aperture: f32,
+    fov_y: f32, aperture: f32, frozen_look: bool,
 ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks } {
     let (rgba, ms, kspp) = render_showcase_rgba(
         scene, w, h, spp, workers, seed, exposure, tonemap,
-        cam_eye, cam_target, fov_y, aperture)
+        cam_eye, cam_target, fov_y, aperture, frozen_look)
     let hash = fnv64(rgba.view_of())
     let fb = blood3d.render.cpu.Framebuffer.new(w, h) ?? return ([], 0u64, ms, kspp)
     let dst = fb.color_pixels_mut()
@@ -790,10 +799,11 @@ pub fn render_showcase_frame(
 /// at `yaw`. Caller then builds its `PtScene` with
 /// `pt_scene_from_importer_with_textures` and passes it to `finish_showcase_scene`.
 pub fn helmet_setup(
-    imp_helmet: view blood3d.loaders.gltf.ImportedScene, yaw: f32,
+    mut imp_helmet: blood3d.loaders.gltf.ImportedScene, yaw: f32,
 ) -> (Vec<blood3d.render.pt.PtMeshBinding>, Vec<blood3d.material.MaterialExtV2>) {
-    let imp_h = imp_helmet.to_owned()
-    helmet_bindings_ext(mut imp_h, yaw)
+    // The hero transform must be applied to the caller's scene: a cloned copy
+    // would leave the helmet buried at the glTF origin, below the pedestal.
+    helmet_bindings_ext(mut imp_helmet, yaw)
 }
 
 /// Completes a helmet `PtScene` with the deformed Fox at `fox_t`, marble stage,
@@ -842,9 +852,12 @@ pub fn finish_showcase_scene(
     let eq_w = 128u32
     let eq_h = 64u32
     let hdr_eq = hdri_hdr_equirect(hdr_bytes, eq_w, eq_h, 0.22f32)
+    // 48^2 cubemap faces, 5 GGX levels and 48 Hammersley samples per texel:
+    // sharper studio-panel reflections on the helmet visor and brass rings.
     let ibl = blood3d.render.pt.PtIbl.from_equirect(
-        hdr_eq, eq_w, eq_h, 32u32, 5u32, 32u32, 1.0f32)
-    ibl.background_scale = 0.78f32
+        hdr_eq, eq_w, eq_h, 48u32, 5u32, 48u32, 1.0f32)
+    // Keep the visible backdrop deep while preserving full HDRI reflection energy.
+    ibl.background_scale = 0.52f32
     scene.ibl = ibl
 
     add_stage(mut scene, floor_maps)
@@ -852,6 +865,9 @@ pub fn finish_showcase_scene(
         blood3d.render.pt.pt_scene_enable_mipmaps(mut scene,
             blood3d.render.pt.PT_MAP_MIPS, 4u32)
     }
+    // Deterministic short-range cosine AO corrects the analytic IBL term where
+    // the pedestal and the walking fox occlude the environment (contact shadows).
+    blood3d.render.pt.pt_scene_enable_ao(mut scene, 2u32, 0.75f32)
 }
 
 /// Reads the three showcase assets from `root` (falling back to the canonical

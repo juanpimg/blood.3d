@@ -184,3 +184,124 @@ test "pt nee: textured emitter registers a bounded area light and lights a recei
     assert red_total > green_total * 2.0f32
 }
 
+/// Builds a floor plus a vertical blocker at `x = 0` for contact-AO tests.
+fn pt_ao_corner_scene(ibl: PtIbl) -> PtScene {
+    let scene = PtScene.new()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m = pt_scene_add_material(mut scene,
+        blood3d.material.pbr_colored(
+            blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 1.0f32, 0.0f32), ext)
+    let t = [1.0f32, 0.0f32, 0.0f32]
+    // Floor y=0, two triangles (normals point +Y after backface flip).
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        double_sided: true
+        ..PtTriangle.static_tri(
+            [-2.0f32, 0.0f32, -2.0f32], [2.0f32, 0.0f32, -2.0f32],
+            [2.0f32, 0.0f32, 2.0f32], m)
+    })
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        double_sided: true
+        ..PtTriangle.static_tri(
+            [-2.0f32, 0.0f32, -2.0f32], [2.0f32, 0.0f32, 2.0f32],
+            [-2.0f32, 0.0f32, 2.0f32], m)
+    })
+    // Blocker wall at x=0, rising to y=1.2, facing +X.
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [0.0f32, 0.0f32, -2.0f32], p1: [0.0f32, 1.2f32, -2.0f32],
+        p2: [0.0f32, 1.2f32, 2.0f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: [1.0f32, 0.0f32, 0.0f32], n1: [1.0f32, 0.0f32, 0.0f32],
+        n2: [1.0f32, 0.0f32, 0.0f32],
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 0.0f32], uv2: [1.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m, light_id: u32.MAX, double_sided: true
+    })
+    let _ = pt_scene_add_triangle(mut scene, PtTriangle {
+        p0: [0.0f32, 0.0f32, -2.0f32], p1: [0.0f32, 1.2f32, 2.0f32],
+        p2: [0.0f32, 0.0f32, 2.0f32],
+        v0: [0.0f32; 3], v1: [0.0f32; 3], v2: [0.0f32; 3],
+        n0: [1.0f32, 0.0f32, 0.0f32], n1: [1.0f32, 0.0f32, 0.0f32],
+        n2: [1.0f32, 0.0f32, 0.0f32],
+        uv0: [0.0f32, 0.0f32], uv1: [1.0f32, 1.0f32], uv2: [0.0f32, 1.0f32],
+        t0: t, t1: t, t2: t,
+        material_id: m, light_id: u32.MAX, double_sided: true
+    })
+    let _ = pt_scene_set_ibl(mut scene, ibl.clone())
+    pt_build_bvh(mut scene)
+    scene
+}
+
+fn pt_ao_luma_sum(p: PtProgress) -> f32 {
+    let total = 0.0f32
+    let i = 0u64
+    while i < p.width.to_u64() * p.height.to_u64() {
+        total += 0.2126f32 * p.sum[i * 4u64]
+                 + 0.7152f32 * p.sum[i * 4u64 + 1u64]
+                 + 0.0722f32 * p.sum[i * 4u64 + 2u64]
+        i += 1u64
+    }
+    total
+}
+
+test "pt ibl: deterministic short-range AO darkens IBL near an occluder" {
+    let eq = ibl_const_equirect(8u32, 4u32, 1.0f32, 1.0f32, 1.0f32)
+    let ibl = PtIbl.from_equirect(eq, 8u32, 4u32, 8u32, 3u32, 8u32, 1.0f32)
+    let cam = PtCamera.with_dimensions(
+        PtCamera.look_at([0.9f32, 1.6f32, 0.8f32], [0.25f32, 0.0f32, 0.0f32],
+                         [0.0f32, 1.0f32, 0.0f32], 0.7f32, 1.0f32,
+                         0.0f32, 1.0f32, 0.0f32), 24u32, 24u32)
+    let lights = blood3d.render.LightingV2.new()
+    let params = PtFrameParams { spp: 4u32, workers: 2u32, denoise: false,
+                                 max_bounces: 0u32, seed: 4242u64 }
+    let scene0 = pt_ao_corner_scene(ibl)
+    assert scene0.ao_rays == 0u32
+    let p0 = PtProgress.new(24u32, 24u32)
+    pt_render_frame(mut p0, scene0, cam, lights, PtEnv.none(), params,
+                    mut PtRenderScratch.new(24u32, 24u32))
+    let scene_ao = pt_ao_corner_scene(ibl)
+    scene_ao.ao_rays = 4u32
+    scene_ao.ao_distance = 1.2f32
+    assert scene_ao.ao_rays == 4u32
+    assert scene_ao.ibl.enabled
+    let probe_sp = PtShadingPoint {
+        point: [0.2f32, 0.0f32, 0.0f32],
+        normal: [0.0f32, 1.0f32, 0.0f32],
+        tangent: [1.0f32, 0.0f32, 0.0f32],
+        bitangent: [0.0f32, 0.0f32, -1.0f32],
+        geometric_normal: [0.0f32, 1.0f32, 0.0f32],
+        uv: [0.0f32, 0.0f32], material_id: 0u32, light_id: u32.MAX,
+        emission: [0.0f32; 3], tex: blood3d.render.cpu.PbrTexSample.neutral(),
+        front_facing: true
+    }
+    let probe_surf = blood3d.render.cpu.PbrSurface {
+        albedo: [0.8f32; 3], normal: [0.0f32, 1.0f32, 0.0f32],
+        tangent: [1.0f32, 0.0f32, 0.0f32],
+        ..blood3d.render.cpu.PbrSurface.default()
+    }
+    let probe_ao = pt_ao_fraction(scene_ao, probe_sp, probe_surf, 0.0f32,
+        mut RngState.new(1u64, 1u64, 4242u64),
+        mut Vec.with_capacity(64u64), 4u32, 1.2f32)
+    assert probe_ao < 1.0f32
+    let trace0 = pt_trace_path(scene0, cam, lights, PtEnv.none(), [12u32, 12u32],
+                               0u64, 4242u64, 0u32, mut PtScratch.new())
+    let trace1 = pt_trace_path(scene_ao, cam, lights, PtEnv.none(), [12u32, 12u32],
+                               0u64, 4242u64, 0u32, mut PtScratch.new())
+    assert trace1[0u64] < trace0[0u64]
+    let p1 = PtProgress.new(24u32, 24u32)
+    pt_render_frame(mut p1, scene_ao, cam, lights, PtEnv.none(), params,
+                    mut PtRenderScratch.new(24u32, 24u32))
+    let p2 = PtProgress.new(24u32, 24u32)
+    pt_render_frame(mut p2, scene_ao, cam, lights, PtEnv.none(), params,
+                    mut PtRenderScratch.new(24u32, 24u32))
+    let l0 = pt_ao_luma_sum(p0)
+    let l1 = pt_ao_luma_sum(p1)
+    let l2 = pt_ao_luma_sum(p2)
+    assert l0 > 0.0f32 && l1 > 0.0f32
+    assert l1 < l0 * 0.92f32 && l2 < l0 * 0.92f32
+    let i = 0u64
+    while i < p1.sum.len() {
+        assert std.f32.to_bits(p1.sum[i]) == std.f32.to_bits(p2.sum[i])
+        i += 1u64
+    }
+}
+

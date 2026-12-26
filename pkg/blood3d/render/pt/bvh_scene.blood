@@ -164,6 +164,11 @@ pub struct PtScene {
     pub mip_slots: Vec<PtMipSlot>
     /// True when `pt_trace_path` uses cone derivatives and mip/aniso filtering.
     pub filter_maps: bool
+    /// Number of deterministic cosine occlusion rays for primary-ray IBL AO
+    /// (`0` disables AO; the Cornell golden keeps the default `0`).
+    pub ao_rays: u32
+    /// Maximum distance in world units of the short-range AO occlusion rays.
+    pub ao_distance: f32
 }
 
 /// Empty path-tracing scene.
@@ -181,7 +186,16 @@ pub fn PtScene.new() -> PtScene {
         mip_bytes: Vec.new<u8>()
         mip_slots: Vec.new<PtMipSlot>()
         filter_maps: false,
+        ao_rays: 0u32,
+        ao_distance: 0.5f32,
     }
+}
+
+/// Enables deterministic short-range cosine occlusion rays for IBL diffuse and
+/// specular contact shadows on primary hits (`rays` in `1..=4`).
+pub fn pt_scene_enable_ao(mut s: PtScene, rays: u32, distance: f32) {
+    s.ao_rays = if rays > 4u32 { 4u32 } else { rays }
+    s.ao_distance = if distance > 0.0f32 && std.f32.is_finite(distance) { distance } else { 0.5f32 }
 }
 
 /// Generates deterministic box mip chains and anisotropic samplers for every

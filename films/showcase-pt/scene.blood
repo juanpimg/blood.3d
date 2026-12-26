@@ -55,7 +55,7 @@ fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         blood3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
 
     let helmet_yaw = -0.95f32 + 0.22f32 * (time_s - 1.0f32)
-    let (bindings, ext) = pt_showcase.helmet_setup(imp_helmet, helmet_yaw)
+    let (bindings, ext) = pt_showcase.helmet_setup(mut imp_helmet, helmet_yaw)
     let scene = blood3d.render.pt.pt_scene_from_importer_with_textures(
         imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
         imp_helmet.textures, bindings.view_of(), ext.view_of())
@@ -74,11 +74,11 @@ fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     let spp = ctx.plan.v2.samples_spp
     let workers = if ctx.plan.workers > 1u32 { ctx.plan.workers } else { 8u32 }
     let (rgba, _ms, _kspp) = pt_showcase.render_showcase_rgba(scene, w, h, spp,
-        workers, seed, 0.88f32, blood3d.render.Tonemap.Aces,
-        eye, target, 0.88f32, 0.018f32)
-    // `render_showcase_rgba` ya entrega RGBA8 display con el gradado del póster;
-    // el arnés v2 (`post: neutral`) hace el viaje de ida y vuelta sRGB una sola
-    // vez y conserva estos bytes en `--raw` / `--stats` sin compensación.
+        workers, seed, 1.70f32, blood3d.render.Tonemap.Aces,
+        eye, target, 0.88f32, 0.018f32, false)
+    // `render_showcase_rgba` entrega RGBA8 display con una sola OETF sRGB;
+    // el arnés v2 (`post: neutral`) conserva estos bytes en `--raw` / `--stats`
+    // sin compensación ni curva display->display.
     let dst = ctx.fb.color_pixels_mut()
     let i = 0u64
     while i < rgba.len() {
