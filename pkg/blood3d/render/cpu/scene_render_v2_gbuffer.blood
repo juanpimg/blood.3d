@@ -173,6 +173,7 @@ priv fn v2_geometry_pass(mut scratch: RenderV2Scratch,
                          viewport: blood3d.render.Viewport,
                          deform: view V2Deform,
                          sampler: SamplerState,
+                         mut cap: ExactCapture,
                          stats0: SceneStats) -> SceneStats {
     let stats = stats0
     stats.items += list.len()
@@ -243,7 +244,8 @@ priv fn v2_geometry_pass(mut scratch: RenderV2Scratch,
             let b = v2_vertex_at(g, idx[base + 1u64], stage, world, normal, deform, use_morph, scratch.morph_out.view_of())
             let c = v2_vertex_at(g, idx[base + 2u64], stage, world, normal, deform, use_morph, scratch.morph_out.view_of())
             stats = v2_clip_triangle(mut scratch.gbuffer, viewport, m, ext, maps, bytes,
-                a, b, c, (k + 1u64).to_u32(), sampler, stats)
+                a, b, c, (k + 1u64).to_u32(), sampler, mut cap, cap.tri_seq, stats)
+            cap.tri_seq += 1u32
             tri += 3u64
         }
         stats.draws += 1u64
@@ -303,6 +305,7 @@ priv fn v2_clip_triangle(mut gbuffer: GBuffer, viewport: blood3d.render.Viewport
                          maps: PbrMaps, bytes: PbrMapBytes,
                          a: V2Vert, b: V2Vert, c: V2Vert,
                          object_id: u32, sampler: SamplerState,
+                         mut cap: ExactCapture, tri_seq: u32,
                          stats0: SceneStats) -> SceneStats {
     let stats = stats0
     let poly = clip_triangle(a.clip, b.clip, c.clip)
@@ -318,12 +321,14 @@ priv fn v2_clip_triangle(mut gbuffer: GBuffer, viewport: blood3d.render.Viewport
     // a ventana (Y abajo) invierte el signo del área, así que la cara frontal
     // tiene área **negativa** y se conserva con `Winding.Cw`.
     if !keep_face(area, Winding.Cw, m.cull) { return stats }
-    stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, vb, vc, object_id, sampler, stats)
+    stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, vb, vc, object_id, sampler,
+        mut cap, tri_seq, stats)
     let prev = vc
     let i = 3u64
     while i < n {
         let cur = v2_snap(clip_to_window(poly.v[i], viewport), c)
-        stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, prev, cur, object_id, sampler, stats)
+        stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, prev, cur, object_id, sampler,
+            mut cap, tri_seq, stats)
         prev = cur
         i += 1u64
     }
@@ -338,6 +343,7 @@ priv fn v2_shade_piece(mut gbuffer: GBuffer, m: blood3d.material.Material,
                        maps: PbrMaps, bytes: PbrMapBytes,
                        a: V2Snap, b: V2Snap, c: V2Snap,
                        object_id: u32, sampler: SamplerState,
+                       mut cap: ExactCapture, tri_seq: u32,
                         stats0: SceneStats) -> SceneStats {
     let stats = stats0
     let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
@@ -484,6 +490,10 @@ priv fn v2_shade_piece(mut gbuffer: GBuffer, m: blood3d.material.Material,
                                 object_id
                             }
                             gbuffer_write(mut gbuffer, px.to_u32(), py.to_u32(), surface)
+                            if cap.enabled {
+                                exact_capture_write_pixel(mut cap, px.to_u32(), py.to_u32(),
+                                    tri_seq, l0, l1, l2, zf)
+                            }
                             stats.fragments += 1u64
                         }
                     }

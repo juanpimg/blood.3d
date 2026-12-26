@@ -225,6 +225,7 @@ pub fn v2_effective_config(o: blood3d.render.RenderOptionsV2)
 @budget(max_heap_allocs: 0)
 priv fn render_v2_core(
     mut input: RenderV2Input, mut scratch: RenderV2Scratch,
+    mut exact_cap: ExactCapture,
 ) -> blood3d.render.FrameStatsV2 {
     let stats = input.stats0
     let options = input.options
@@ -247,7 +248,7 @@ priv fn render_v2_core(
     let viewport = blood3d.render.Viewport.full(blood3d.render.RenderTarget.default(rw, rh))
     let gstats = v2_geometry_pass(mut scratch, input.list, input.scene, input.geometries,
         input.materials, input.textures, input.camera, viewport, input.deform,
-        input.sampler, SceneStats.new())
+        input.sampler, mut exact_cap, SceneStats.new())
     stats.draws = gstats.draws
     stats.triangles = gstats.primitives
     let active_lights = if cap < input.lighting.lights.len().to_u32() {
@@ -334,6 +335,9 @@ priv fn render_v2_core(
             post, options.color, 0u64)
     }
     encode_hdr_to_fb(scratch.final_hdr, mut input.fb, options.color.dither)
+    if exact_cap.enabled {
+        ExactCapture.capture_hdr(mut exact_cap, scratch.final_hdr)
+    }
     shaded.samples = rw * rh
     shaded
 }
@@ -441,7 +445,30 @@ pub fn render_scene_v2(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2
     }
     let taken: Option<RenderV2Scratch> = std.mem.take(mut input.scratch)
     let .Some(scratch) = move taken else { return input.stats0 }
-    render_v2_core(mut input, mut scratch)
+    render_v2_core(mut input, mut scratch, mut ExactCapture.disabled())
+}
+
+/// Renders one deterministic v2 frame and additionally captures the exact
+/// visibility G-buffer and the Q16.16 display-linear plane into `capture`.
+/// With `capture.enabled == false` the pixels are byte-identical to
+/// `render_scene_v2`; this entry point never modifies the default path.
+pub fn render_scene_v2_exact(mut input: RenderV2Input, mut capture: ExactCapture)
+    -> blood3d.render.FrameStatsV2 fails { blood3d.render.RenderError } {
+    if input.scratch.is_none() {
+        let target = blood3d.render.FrameTarget {
+            width: input.fb.width()
+            height: input.fb.height()
+            format: blood3d.render.TargetFormat.Rgba16Float
+            depth: true
+            velocity: true
+            object_id: true
+        }
+        let provisioned = RenderV2Scratch.new_ssaa(target, input.options.ssaa)?
+        input.scratch = .Some(move provisioned)
+    }
+    let taken: Option<RenderV2Scratch> = std.mem.take(mut input.scratch)
+    let .Some(scratch) = move taken else { return input.stats0 }
+    render_v2_core(mut input, mut scratch, mut capture)
 }
 
 

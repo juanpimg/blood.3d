@@ -42,6 +42,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `blood3d.pick` | núcleo | nativo + wasm | — | blood3d.core, blood3d.scene, math | [llms-full/blood3d.pick.md](llms-full/blood3d.pick.md) | [AGENTS.md](../pkg/blood3d/pick/AGENTS.md) |
 | `blood3d.render` | núcleo | nativo + wasm | — | — | [llms-full/blood3d.render.md](llms-full/blood3d.render.md) | [AGENTS.md](../pkg/blood3d/render/AGENTS.md) |
 | `blood3d.render.cpu` | núcleo | nativo + wasm | — | blood3d.render, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.render.post, math | [llms-full/blood3d.render.cpu.md](llms-full/blood3d.render.cpu.md) | [AGENTS.md](../pkg/blood3d/render/cpu/AGENTS.md) |
+| `blood3d.render.exact` | núcleo | nativo + wasm | — | math, blood3d.core, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.resource | [llms-full/blood3d.render.exact.md](llms-full/blood3d.render.exact.md) | [AGENTS.md](../pkg/blood3d/render/exact/AGENTS.md) |
 | `blood3d.render.gpu` | núcleo | nativo + wasm | — | blood3d.core, blood3d.render, gpu, math | [llms-full/blood3d.render.gpu.md](llms-full/blood3d.render.gpu.md) | [AGENTS.md](../pkg/blood3d/render/gpu/AGENTS.md) |
 | `blood3d.render.post` | núcleo | nativo + wasm | — | blood3d.core, blood3d.render, blood3d.render.gpu | [llms-full/blood3d.render.post.md](llms-full/blood3d.render.post.md) | [AGENTS.md](../pkg/blood3d/render/post/AGENTS.md) |
 | `blood3d.render.pt` | núcleo | nativo + wasm | — | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.resource, blood3d.pick, math | [llms-full/blood3d.render.pt.md](llms-full/blood3d.render.pt.md) | [AGENTS.md](../pkg/blood3d/render/pt/AGENTS.md) |
@@ -75,7 +76,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `web_shadow` | app | wasm32 | `web_shadow.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | blood3d.host.web.wgpu, blood3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3348 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3375 items `pub` documentados en 59 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 
@@ -200,6 +201,9 @@ Códigos `B3D-XXXX` estables (causa completa en [`docs/errors.md`](errors.md); p
 | B3D-0074 | `ShaderError.TooLarge` | Bloque de uniformes/superdición por encima del límite |
 | B3D-0075 | `ShaderError.Overlap` | Dos rangos de uniformes se solapan |
 | B3D-0076 | `ShaderError.InvalidSource` | Fuente GLSL/WGSL inválida o vacía |
+| B3D-0077 | `ExactError.BadMagic` | Un snapshot `B3DX` no empieza por la magic `B3DX` |
+| B3D-0078 | `ExactError.BadVersion` | La versión del snapshot `B3DX` no es la soportada (1) |
+| B3D-0079 | `ExactError.Truncated` | El snapshot `B3DX` está truncado o malformado |
 
 ## Dónde leer
 

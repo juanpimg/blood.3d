@@ -31,6 +31,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | blood3d.pick | pkg/blood3d/pick | núcleo | nativo + wasm | std, math, scene | blood3d.core, blood3d.scene, math | verify |
 | blood3d.render | pkg/blood3d/render | núcleo | nativo + wasm | std | — | — |
 | blood3d.render.cpu | pkg/blood3d/render/cpu | núcleo | nativo + wasm | std, math | blood3d.render, blood3d.core, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene, blood3d.render.post, math | verify |
+| blood3d.render.exact | pkg/blood3d/render/exact | núcleo | nativo + wasm | std, math, core, render, render.cpu, geometry, material, scene, resource | math, blood3d.core, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.resource | verify |
 | blood3d.render.gpu | pkg/blood3d/render/gpu | núcleo | nativo + wasm | core, render, gpu, math | blood3d.core, blood3d.render, gpu, math | — |
 | blood3d.render.post | pkg/blood3d/render/post | núcleo | nativo + wasm | core, render, render.gpu | blood3d.core, blood3d.render, blood3d.render.gpu | verify |
 | blood3d.render.pt | pkg/blood3d/render/pt | núcleo | nativo + wasm | render.cpu, render.post, pick, core | blood3d.core, blood3d.geometry, blood3d.material, blood3d.scene, blood3d.render, blood3d.render.cpu, blood3d.render.post, blood3d.resource, blood3d.pick, math | verify |

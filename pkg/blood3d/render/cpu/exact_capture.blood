@@ -1,0 +1,137 @@
+namespace blood3d.render.cpu
+
+/// Per-pixel exact visibility planes captured alongside the canonical render.
+pub struct ExactCapturePlanes {
+    /// Triangle id per pixel (`0xFFFF_FFFF` = background).
+    pub tri_id: Vec<u32>
+    /// Three Q16.16 screen barycentrics per pixel.
+    pub bary: Vec<u32>
+    /// Q16.16 depth per pixel.
+    pub depth: Vec<u32>
+}
+
+/// Opt-in capture buffers of `render_scene_v2_exact`. When `enabled` is false
+/// the canonical render path performs no capture writes and allocates nothing.
+pub struct ExactCapture {
+    /// Whether capture is active.
+    pub enabled: bool
+    /// Output width (SSAA-scaled for visibility).
+    pub width: u32
+    /// Output height (SSAA-scaled for visibility).
+    pub height: u32
+    /// Visibility planes at `width * height`.
+    pub vis: ExactCapturePlanes
+    /// Sequential triangle id assigned by the geometry pass.
+    pub tri_seq: u32
+    /// Q16.16 RGBA display-linear plane at output resolution (4 per pixel).
+    pub hdr_q: Vec<i32>
+    /// Whether ordered dithering is enabled in `RenderOptionsV2.color`.
+    pub dither: bool
+}
+
+/// Disabled capture (zero heap allocations, canonical path untouched).
+pub fn ExactCapture.disabled() -> ExactCapture {
+    ExactCapture {
+        enabled: false
+        width: 0u32
+        height: 0u32
+        vis: ExactCapturePlanes {
+            tri_id: Vec.new<u32>()
+            bary: Vec.new<u32>()
+            depth: Vec.new<u32>()
+        }
+        tri_seq: 0u32
+        hdr_q: Vec.new<i32>()
+        dither: false
+    }
+}
+
+/// Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels
+/// and an output display-linear plane of `ow * oh` pixels.
+pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture {
+    let n = rw.to_u64() * rh.to_u64()
+    let tri_id = Vec.with_capacity(n)
+    let bary = Vec.with_capacity(n * 3u64)
+    let depth = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        tri_id.push(0xFFFF_FFFFu32)
+        bary.push(0u32)
+        bary.push(0u32)
+        bary.push(0u32)
+        depth.push(0u32)
+        i += 1u64
+    }
+    let hdr_q = Vec.with_capacity(ow.to_u64() * oh.to_u64() * 4u64)
+    ExactCapture {
+        enabled: true
+        width: rw
+        height: rh
+        vis: ExactCapturePlanes { tri_id, bary, depth }
+        tri_seq: 0u32
+        hdr_q
+        dither
+    }
+}
+
+/// Writes one visible pixel's triangle id, barycentrics and Q16.16 depth.
+@budget(max_heap_allocs: 0)
+pub fn exact_capture_write_pixel(mut c: ExactCapture, x: u32, y: u32,
+                                tri_id: u32, l0: f64, l1: f64, l2: f64,
+                                depth: f32) {
+    let at = y.to_u64() * c.width.to_u64() + x.to_u64()
+    if at >= c.vis.tri_id.len() { return }
+    let b0 = exact_q16_f64(l0)
+    let b1 = exact_q16_f64(l1)
+    let b2 = exact_q16_f64(l2)
+    let fix = 65536i32 - (b0 + b1 + b2)
+    let q0 = b0
+    let q1 = b1
+    let q2 = b2
+    if b0 >= b1 && b0 >= b2 { q0 += fix }
+    else if b1 >= b2 { q1 += fix }
+    else { q2 += fix }
+    c.vis.tri_id[at] = tri_id
+    c.vis.bary[at * 3u64] = exact_clamp_bary(q0)
+    c.vis.bary[at * 3u64 + 1u64] = exact_clamp_bary(q1)
+    c.vis.bary[at * 3u64 + 2u64] = exact_clamp_bary(q2)
+    c.vis.depth[at] = exact_clamp_bary(exact_q16_f32(depth))
+}
+
+/// Quantises the display-linear `HdrBuffer` into Q16.16 RGBA in row-major order.
+@budget(max_heap_allocs: 0)
+pub fn ExactCapture.capture_hdr(mut c: ExactCapture,
+                                src: blood3d.render.post.HdrBuffer) {
+    let w = src.width.to_u64()
+    let h = src.height.to_u64()
+    let y = 0u64
+    while y < h {
+        let x = 0u64
+        while x < w {
+            let p = src.get_clamped(x.to_i32(), y.to_i32())
+            let k = 0u64
+            while k < 4u64 {
+                c.hdr_q.push(exact_q16_f32(p[k]))
+                k += 1u64
+            }
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+
+/// Deterministic `f32` -> Q16.16 with round-half-away-from-zero and saturation.
+pub fn exact_q16_f32(v: f32) -> i32 { exact_q16_f64(v.to_f64()) }
+
+/// Deterministic `f64` -> Q16.16 with round-half-away-from-zero and saturation.
+pub fn exact_q16_f64(v: f64) -> i32 {
+    let x = v * 65536.0f64
+    let r = if x >= 0.0f64 { std.f64.floor(x + 0.5f64) } else { -std.f64.floor(-x + 0.5f64) }
+    if r > 2147483647.0f64 { return 2147483647i32 }
+    if r < -2147483648.0f64 { return -2147483648i32 }
+    r.to_i32()
+}
+
+fn exact_clamp_bary(v: i32) -> u32 {
+    if v < 0i32 { 0u32 } else if v > 65536i32 { 65536u32 } else { v.to_u32() }
+}

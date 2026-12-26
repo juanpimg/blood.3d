@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 521 items en 41 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 530 items en 42 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -682,6 +682,58 @@ The full draw of...
 ### `pub fn snap_window(x: f64) -> f64`
 
 Snaps a window...
+
+## `pkg/blood3d/render/cpu/exact_capture.blood`
+
+### `pub struct ExactCapture`
+
+Opt-in capture buffers of `render_scene_v2_exact`. When `enabled` is false
+the canonical render path performs no capture writes and allocates nothing.
+
+**Miembros:**
+
+- `enabled`: Whether capture is active.
+- `width`: Output width (SSAA-scaled for visibility).
+- `height`: Output height (SSAA-scaled for visibility).
+- `vis`: Visibility planes at `width * height`.
+- `tri_seq`: Sequential triangle id assigned by the geometry pass.
+- `hdr_q`: Q16.16 RGBA display-linear plane at output resolution (4 per pixel).
+- `dither`: Whether ordered dithering is enabled in `RenderOptionsV2.color`.
+
+### `pub fn ExactCapture.capture_hdr(mut c: ExactCapture, src: blood3d.render.post.HdrBuffer)`
+
+Quantises the display-linear `HdrBuffer` into Q16.16 RGBA in row-major order.
+
+### `pub fn ExactCapture.disabled() -> ExactCapture`
+
+Disabled capture (zero heap allocations, canonical path untouched).
+
+### `pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture`
+
+Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels
+and an output display-linear plane of `ow * oh` pixels.
+
+### `pub struct ExactCapturePlanes`
+
+Per-pixel exact visibility planes captured alongside the canonical render.
+
+**Miembros:**
+
+- `tri_id`: Triangle id per pixel (`0xFFFF_FFFF` = background).
+- `bary`: Three Q16.16 screen barycentrics per pixel.
+- `depth`: Q16.16 depth per pixel.
+
+### `pub fn exact_capture_write_pixel(mut c: ExactCapture, x: u32, y: u32, tri_id: u32, l0: f64, l1: f64, l2: f64, depth: f32)`
+
+Writes one visible pixel's triangle id, barycentrics and Q16.16 depth.
+
+### `pub fn exact_q16_f32(v: f32) -> i32`
+
+Deterministic `f32` -> Q16.16 with round-half-away-from-zero and saturation.
+
+### `pub fn exact_q16_f64(v: f64) -> i32`
+
+Deterministic `f64` -> Q16.16 with round-half-away-from-zero and saturation.
 
 ## `pkg/blood3d/render/cpu/framebuffer.blood`
 
@@ -1938,6 +1990,13 @@ Renders one deterministic v2 frame described by `input` into `input.fb`.
 
 Fails with `RenderError.InvalidTarget` when provisioning scratch for an
 invalid `options.ssaa` or an oversized scaled target.
+
+### `pub fn render_scene_v2_exact(mut input: RenderV2Input, mut capture: ExactCapture) -> blood3d.render.FrameStatsV2 fails { blood3d.render.RenderError }`
+
+Renders one deterministic v2 frame and additionally captures the exact
+visibility G-buffer and the Q16.16 display-linear plane into `capture`.
+With `capture.enabled == false` the pixels are byte-identical to
+`render_scene_v2`; this entry point never modifies the default path.
 
 ### `pub fn tile_range_for(total: u64, workers: u32, chunk: u64, slot: u64) -> Option<TileRange>`
 
