@@ -340,7 +340,11 @@ fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
         }
     })
     let declared = declared_assets(bytes.view_of())
-    let assets_check = check_assets(film_dir, declared.view_of())
+    let assets_check: Result<str, str> = if declared.error.len() > 0u64 {
+        .Err(declared.error.clone())
+    } else {
+        check_assets(film_dir, declared.items.view_of())
+    }
     checks.push(CheckJson {
         name: "assets"
         ok: assets_check.is_ok()
@@ -511,33 +515,49 @@ fn strict_json_syntax(bytes: [u8]) -> str {
     }
 }
 
+/// Declared asset paths with their optional SHA-256 hex digests, plus a
+/// non-empty `error` when a present `asset_sha256` field is not a valid map.
+struct DeclaredAssets {
+    items: Vec<(str, Option<str>)>
+    error: str
+}
+
 /// One declared asset path plus an optional SHA-256 hex digest.
-fn declared_assets(bytes: [u8]) -> Vec<(str, Option<str>)> {
+fn declared_assets(bytes: [u8]) -> DeclaredAssets {
     let out: Vec<(str, Option<str>)> = Vec.new<(str, Option<str>)>()
     let c = std.json.Cursor.new(bytes)
     // Optional `"asset_sha256": {"<rel path>": "<64 hex>"}` map; unknown to v1
     // and ignored by `decode_film_v2`, so it never changes the film recipe.
+    // A present but malformed map must fail the integrity check, never degrade.
     let hashes_field: Option<std.json.Cursor> = try { c.opt_field("asset_sha256")? }
         catch { _ => .None }
-    let hashes: std.Map<str, str> = match hashes_field {
+    let hashes_res: Result<std.Map<str, str>, str> = match hashes_field {
         .Some(hf) => {
             let d: Result<std.Map<str, str>, std.json.Bad> = try hf.decode<std.Map<str, str>>()
             match d {
-                .Ok(m) => m
-                .Err(_) => std.Map.new<str, str>()
+                .Ok(m) => .Ok(m)
+                .Err(_) => .Err("malformed asset_sha256: expected a map of path to hex digest")
             }
         }
-        .None => std.Map.new<str, str>()
+        .None => .Ok(std.Map.new<str, str>())
+    }
+    let err = match hashes_res {
+        .Ok(_) => ""
+        .Err(m) => m.clone()
+    }
+    let hashes = match hashes_res {
+        .Ok(m) => m
+        .Err(_) => std.Map.new<str, str>()
     }
     let arr: Option<std.json.Cursor> = try { c.opt_field("assets")? }
         catch { _ => .None }
     let elements = match arr {
         .Some(v) => v
-        .None => return out
+        .None => return DeclaredAssets { items: out, error: err }
     }
     let is_array: Result<bool, str> = try { .Ok(elements.kind()? == std.json.Kind.Array) }
         catch { _ => .Err("bad") }
-    if !is_array.unwrap_or(false) { return out }
+    if !is_array.unwrap_or(false) { return DeclaredAssets { items: out, error: err } }
     loop {
         let item: Option<std.json.Cursor> = try { elements.next_elem()? }
             catch { _ => .None }
@@ -575,7 +595,7 @@ fn declared_assets(bytes: [u8]) -> Vec<(str, Option<str>)> {
             }
         }
     }
-    out
+    DeclaredAssets { items: out, error: err }
 }
 
 /// Checks that every declared asset exists, is non-empty and matches its

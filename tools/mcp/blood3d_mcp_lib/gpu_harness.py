@@ -29,7 +29,7 @@ class GpuHarnessSession:
     """One deterministic Chrome headless process + local HTTP bridge for GPU frames.
 
     Serves `bench/browser/showcase-gpu.html` (ES modules, production PBR shaders
-    extracted from pbr.blood) and the confined project assets. Frames are queued
+    extracted from pbr_wgsl.blood) and the confined project assets. Frames are queued
     one at a time, so WebGL2/WebGPU rendering stays strictly deterministic even
     when the MCP encodes frames with several Python worker threads.
 

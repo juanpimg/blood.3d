@@ -7,8 +7,10 @@
 # fixture output, writes target/pictures/<name>.json plus an x8 absolute-diff
 # PNG when pixels differ, and exits 1 on any diff. --approve requires a
 # non-empty --reason, prints max_abs_diff/changed_pixels before updating only
-# the selected goldens and appends the decision to target/pictures/approvals.log.
-# Tolerances and the Golden comparator are never modified.
+# the selected goldens, recomputes the frozen BLAKE3 constants for the two M3
+# fixtures when approved, and appends the decision (including old->new hashes)
+# to target/pictures/approvals.log. Both paths verify the real golden test
+# suite; tolerances and the Golden comparator are never modified.
 #
 # PNG decoding and diff encoding use Python stdlib (zlib/struct) as a
 # transitional bridge until Fase 3 migrates the image tooling to native Blood;
@@ -86,10 +88,10 @@ mkdir -p "$actual"
 if [ "$fixture" -eq 0 ]; then
     # Build the current fixture frames with the repository's own generator
     # (blood3d.testing.build_fixture + dump_framebuffer) before comparing.
-    "$root/tools/blood3d" pictures-actual "$actual" >&2 || {
+    if ! (cd "$root" && "$root/tools/blood3d" pictures-actual "$actual") >&2; then
         echo "pictures: cannot build actual fixture PNGs" >&2
         exit 2
-    }
+    fi
 fi
 
 [ -d "$goldens" ] || { echo "pictures: no goldens directory: $goldens" >&2; exit 2; }
@@ -107,13 +109,17 @@ fi
 [ -n "$selected" ] || { echo "pictures: no golden PNGs found in $goldens" >&2; exit 2; }
 
 diff_status=0
-python3 - "$goldens" "$actual" "$out" "$mode" "$reason" $selected <<'PY' || diff_status=$?
-import datetime, json, math, pathlib, shutil, struct, sys, zlib
+set -- "$root" "$goldens" "$actual" "$out" "$mode" "$reason"
+for name in $selected; do set -- "$@" "$name"; done
+python3 - "$@" <<'PY' || diff_status=$?
+import datetime, json, math, pathlib, re, shutil, struct, subprocess, sys, zlib
 
-goldens, actual, out = map(pathlib.Path, sys.argv[1:4])
-mode, reason = sys.argv[4], sys.argv[5]
-names = sys.argv[6:]
+root = pathlib.Path(sys.argv[1])
+goldens, actual, out = map(pathlib.Path, sys.argv[2:5])
+mode, reason = sys.argv[5], sys.argv[6]
+names = sys.argv[7:]
 BITS = {0: 0, 2: 3, 4: 2, 6: 4}
+FROZEN = {"m3_triangle": "M3_TRIANGLE_HASH", "m3_cube": "M3_CUBE_HASH"}
 
 
 def fail(msg):
@@ -245,15 +251,71 @@ for name in names:
     print("name=%s max_abs_diff=%d changed_pixels=%d total_pixels=%d psnr_db=%s"
           % (name, max_abs, changed, total, "inf" if psnr is None else psnr))
 
+def frozen_fixture_hashes():
+    """BLAKE3 color-plane hashes computed by the native fixture generator."""
+    proc = subprocess.run([str(root / "tools" / "blood3d"), "pictures-hashes"],
+                          cwd=str(root), capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("cannot recompute frozen golden hashes: "
+             + (proc.stderr or proc.stdout).strip())
+    hashes = {}
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            hashes[parts[0]] = parts[1].lower()
+    for name in FROZEN:
+        h = hashes.get(name, "")
+        if len(h) != 64 or any(c not in "0123456789abcdef" for c in h):
+            fail("invalid BLAKE3 hash for %s: %r" % (name, h))
+    return hashes
+
+
+def update_frozen_constants(approved, hashes):
+    """Update M3_TRIANGLE_HASH/M3_CUBE_HASH; return old->new log suffixes."""
+    source = root / "pkg/blood3d/testing/frame_golden.blood"
+    text = source.read_text(encoding="utf-8")
+    updates = {}
+    for name in approved:
+        const_name = FROZEN.get(name)
+        if not const_name:
+            continue
+        pattern = re.compile(
+            r"(pub const %s: \[u8; 32\] = \[\n)(.*?)(\n\])" % const_name, re.S)
+        match = pattern.search(text)
+        if not match:
+            fail("cannot find frozen constant %s in %s" % (const_name, source))
+        old_bytes = re.findall(r"0x([0-9A-Fa-f]{2})u8", match.group(2))
+        if len(old_bytes) != 32:
+            fail("malformed frozen constant %s in %s" % (const_name, source))
+        old_hex = "".join(b.lower() for b in old_bytes)
+        new_hex = hashes[name]
+        bs = [int(new_hex[i:i + 2], 16) for i in range(0, 64, 2)]
+        lines = ["    " + ", ".join("0x%02Xu8" % b for b in bs[i:i + 8]) + ","
+                 for i in range(0, 32, 8)]
+        text = text[:match.start(2)] + "\n".join(lines) + text[match.end(2):]
+        updates[name] = "\told_hash=%s\tnew_hash=%s" % (old_hex, new_hex)
+    if updates:
+        source.write_text(text, encoding="utf-8")
+    return updates
+
+
 if mode == "approve":
     if diffs:
+        approved = [name for name, _, _ in diffs]
+        frozen_source = root / "pkg/blood3d/testing/frame_golden.blood"
+        updates = (update_frozen_constants(approved, frozen_fixture_hashes())
+                   if any(n in FROZEN for n in approved) and frozen_source.is_file()
+                   else {})
         ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with (out / "approvals.log").open("a") as log:
             for name, max_abs, changed in diffs:
                 shutil.copyfile(actual / (name + ".png"), goldens / (name + ".png"))
-                log.write("%s\t%s\tmax_abs_diff=%d\tchanged_pixels=%d\treason=%s\n"
-                          % (ts, name, max_abs, changed, reason.replace("\t", " ").replace("\n", " ")))
-        print("pictures: approved %d golden(s)" % len(diffs))
+                log.write("%s\t%s\tmax_abs_diff=%d\tchanged_pixels=%d\treason=%s%s\n"
+                          % (ts, name, max_abs, changed,
+                             reason.replace("\t", " ").replace("\n", " "),
+                             updates.get(name, "")))
+        print("pictures: approved %d golden(s)%s" % (
+            len(diffs), "; %d frozen hash(es) updated" % len(updates) if updates else ""))
     else:
         print("pictures: no diff to approve")
     sys.exit(0)
@@ -264,11 +326,27 @@ PY
 [ "$diff_status" -ne 2 ] || exit 2
 # The reports are on disk even when the golden tests fail, so the diff can be
 # inspected before deciding between a code fix and an approved update.
-if [ "$fixture" -eq 0 ] && [ "$mode" = "check" ]; then
+if [ "$fixture" -eq 0 ]; then
     blood_bin=${BLOOD:-$HOME/.blood/bin/blood}
-    if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden) >&2; then
-        echo "pictures: golden tests failed" >&2
-        exit 1
+    if [ "$mode" = "approve" ]; then
+        # An approval is only complete when the real golden gate is green in
+        # all three modes (including the frozen BLAKE3 constants).
+        for variant in dev release guard; do
+            case "$variant" in
+                dev) set -- --dev ;;
+                release) set -- --release ;;
+                guard) set -- --release --guard ;;
+            esac
+            if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden "$@") >&2; then
+                echo "pictures: golden tests failed after approval ($variant)" >&2
+                exit 1
+            fi
+        done
+    elif [ "$mode" = "check" ]; then
+        if ! (cd "$root" && "$blood_bin" test pkg/blood3d/testing -k golden) >&2; then
+            echo "pictures: golden tests failed" >&2
+            exit 1
+        fi
     fi
 fi
 exit "$diff_status"

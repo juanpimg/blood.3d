@@ -219,7 +219,7 @@ El arnés (`bench/browser/showcase-gpu.js`) usa los **hosts PBR reales**:
   shadow map de profundidad 1024², IBL `room` con cadena de mips y post AgX.
 - **WebGPU**: `createWgpuHost` de `bench/browser/wgpu-host.js`, con
   `WGSL_PBR_VS`/`WGSL_PBR_FS`/`WGSL_SHADOW_VS` extraídos literalmente de
-  `pkg/blood3d/host.web.wgpu/pbr.blood` (L8b), UBOs `frame`/`lights`/`env`/
+  `pkg/blood3d/host.web.wgpu/pbr_wgsl.blood` (L8b), UBOs `frame`/`lights`/`env`/
   `shadow`/`skin`/`morph`, shadow CSM de 4 capas y cadena de post HDR.
 
 Lee `film.json`, `assets/DamagedHelmet.glb` (5 mapas JPEG 2048²

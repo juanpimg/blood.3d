@@ -48,6 +48,16 @@ if [ -n "$dirs" ]; then
     fi
 fi
 
+rows=$(mktemp)
+trap 'rm -f "$rows"' EXIT HUP INT TERM
+# Column 2 of the notice table (`| <local> | <upstream> | <commit> |`):
+# match the exact upstream path, never a substring of another row.
+awk -F '|' '/^[[:space:]]*\|/ {
+    col = $3
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", col)
+    if (col != "" && col != "---" && col != "fichero bloodshot") print col
+}' "$notices" > "$rows"
+
 count=0
 while IFS= read -r match; do
     [ -n "$match" ] || continue
@@ -63,7 +73,7 @@ while IFS= read -r match; do
         fail=1
         continue
     fi
-    if ! grep -E '^[[:space:]]*\|' "$notices" | grep -Fq -- "$orig"; then
+    if ! grep -Fxq -- "$orig" "$rows"; then
         echo "check-copy-notices: $file:$lineno: Adapted from bloodshot $orig has no row in $notices" >&2
         fail=1
     fi

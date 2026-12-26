@@ -88,6 +88,18 @@ manifests.sort()
 for pkg in manifests:
     if pkg not in layers:
         errors.append("check-dag: %s: missing layers.tsv row for package %s" % (layers_path, pkg))
+# Workspace member manifests (bench, films/*, tools/mcp/sample-film) also have
+# legitimate layers.tsv rows; only rows without any package.blood are stale.
+all_manifests = set(manifests)
+for base in ("bench", "films", "tools/mcp"):
+    if not os.path.isdir(base):
+        continue
+    for cur, dirs, files in os.walk(base):
+        dirs[:] = [d for d in dirs if d != ".blood" and d != ".git"]
+        if "package.blood" in files:
+            all_manifests.add(cur.replace(os.sep, "/"))
+for pkg in sorted(set(layers) - all_manifests):
+    errors.append("check-dag: %s: stale layers.tsv row for non-existent package %s" % (layers_path, pkg))
 if len(manifests) < min_packages:
     errors.append("check-dag: expected at least %d packages, found %d" % (min_packages, len(manifests)))
 

@@ -1731,6 +1731,12 @@ class StillsFacadeTests(unittest.TestCase):
         self.assertTrue(plan["dry_run"])
         self.assertIn("--call", plan["bridge"])
         self.assertIn("preview_frame", plan["bridge"])
+        # Non-finite and negative `--at` values must never reach the JSON plan.
+        for bad in ("inf", "-inf", "nan", "-0.5", "f0,1e400"):
+            bad_proc = self.run_stills("tools/mcp/sample-film", "--at", bad, "--dry-run", "--json")
+            self.assertEqual(bad_proc.returncode, 2, bad)
+            self.assertEqual(bad_proc.stdout, "", bad)
+            self.assertIn("invalid time", bad_proc.stderr, bad)
 
     def test_stills_every_set_key_is_accepted_by_preview_frame_schema(self):
         """Every advertised `--set` key must survive `preview_frame` validation."""

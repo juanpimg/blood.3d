@@ -11,9 +11,13 @@ fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Proc
     let argv = std.os.args()
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     let cfg = blood3d.host.native.parse_headless_args(argv)
-    // Hidden input of tools/pictures.sh: dumps the current golden fixtures.
+    // Hidden inputs of tools/pictures.sh: dump the current golden fixtures and
+    // their BLAKE3 color-plane hashes (used by `--approve`).
     if cmd == "pictures-actual" {
         return pictures_actual(argv)
+    }
+    if cmd == "pictures-hashes" {
+        return pictures_hashes()
     }
     // Pure subcommands (including `info`) never build a scene or rasterise
     // 640x360; only `render` and `bench` pay for the canonical frame.
@@ -67,6 +71,16 @@ fn pictures_actual(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         write_diag("pictures-actual: cannot dump golden fixtures into ${out_dir}\n")
         return 5u8
     }
+    0u8
+}
+
+/// Prints `m3_triangle <hex>` and `m3_cube <hex>`: the BLAKE3 color-plane hashes
+/// frozen in `pkg/blood3d/testing/frame_golden.blood`.
+fn pictures_hashes() -> u8 needs { std.sys.Stdio } {
+    let triangle = blood3d.testing.build_fixture(blood3d.testing.FrameFixture.Triangle) ?? return 5u8
+    let cube = blood3d.testing.build_fixture(blood3d.testing.FrameFixture.Cube) ?? return 5u8
+    let text = "m3_triangle ${blood3d.testing.frame_hash(triangle)}\nm3_cube ${blood3d.testing.frame_hash(cube)}\n"
+    std.sys.Stdio.write_out(std.bytes.of_str(text)) ?? ()
     0u8
 }
 

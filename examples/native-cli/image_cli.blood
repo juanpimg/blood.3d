@@ -313,16 +313,22 @@ fn mean_abs_diff(left: [u8], right: [u8]) -> f64 {
     sum / left.len().to_f64()
 }
 
-/// Formats a finite float with three decimal places.
+/// Formats a finite float with three decimal places, preserving the sign even
+/// when rounding yields zero (e.g. -0.0001 -> "-0.000").
 fn fmt3(v: f64) -> str {
     let scaled = std.f64.round(v * 1000.0f64).to_i64()
-    "${scaled / 1000i64}.${pad3((if scaled < 0i64 { -scaled } else { scaled }) % 1000i64)}"
+    let neg = scaled < 0i64 || (scaled == 0i64 && v < 0.0f64)
+    let abs = if scaled < 0i64 { -scaled } else { scaled }
+    "${if neg { "-" } else { "" }}${abs / 1000i64}.${pad3(abs % 1000i64)}"
 }
 
-/// Formats a finite float with six decimal places.
+/// Formats a finite float with six decimal places, preserving the sign even
+/// when rounding yields zero (e.g. -0.0000001 -> "-0.000000").
 fn fmt6(v: f64) -> str {
     let scaled = std.f64.round(v * 1000000.0f64).to_i64()
-    "${scaled / 1000000i64}.${pad6((if scaled < 0i64 { -scaled } else { scaled }) % 1000000i64)}"
+    let neg = scaled < 0i64 || (scaled == 0i64 && v < 0.0f64)
+    let abs = if scaled < 0i64 { -scaled } else { scaled }
+    "${if neg { "-" } else { "" }}${abs / 1000000i64}.${pad6(abs % 1000000i64)}"
 }
 
 fn pad3(v: i64) -> str {

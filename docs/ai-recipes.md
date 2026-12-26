@@ -323,6 +323,11 @@ tools/pictures.sh --check                 # exit 0 tras la aprobación
 tools/ai-gates.sh goldens --json          # 19/19 ×3 + pictures --check
 ```
 
+`--approve` recalcula las constantes BLAKE3 congeladas de los fixtures M3
+(`M3_TRIANGLE_HASH`/`M3_CUBE_HASH`), registra `old_hash`→`new_hash` en
+`target/pictures/approvals.log` y comprueba que `blood test -k golden` pasa en
+`--dev`, `--release` y `--release --guard` antes de devolver 0.
+
 **Validación**
 
 ```sh

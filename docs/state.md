@@ -11,8 +11,9 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1501/1501 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
-  en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
+- **Tests:** 1501/1501 (`BLOOD_NO_VERDICT_CACHE=1`), 2 goldens PNG (19 tests
+  golden) bit-exactos en `--dev`/`--release`/`--release --guard`, `blood lint`
+  0 findings; MCP de
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.

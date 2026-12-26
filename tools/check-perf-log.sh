@@ -6,8 +6,10 @@
 #
 # Validates bench/perf-log.jsonl line by line: strict JSON object, required
 # fields (ts, id, hypothesis, decision, metrics, parity, notes), decision in
-# {baseline, keep, discard}, non-empty numeric metrics and non-decreasing ISO
-# timestamps. --root selects another workspace root (used by the fixture test).
+# {baseline, keep, discard}, non-empty finite numeric metrics and non-decreasing
+# ISO-8601 UTC timestamps (optional fractional seconds). Metric units are a
+# naming convention documented in docs/performance.md, not enforced here.
+# --root selects another workspace root (used by the fixture test).
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 if [ "${1:-}" = "--root" ]; then

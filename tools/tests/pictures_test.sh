@@ -182,4 +182,93 @@ if [ "$status" -ne 2 ]; then
     exit 1
 fi
 
-echo "ok: pictures fixture test (6 cases)"
+# 7. Integration with the real golden test (no Chrome): approving a fixture
+#    visual change must also refresh the frozen BLAKE3 constants so that
+#    `blood test pkg/blood3d/testing -k golden` is green again.
+work="$tmp/workspace"
+mkdir -p "$work/tools/mcp"
+cat > "$work/workspace.blood" <<'EOF'
+Workspace {
+    members: ["pkg/**", "examples/*", "bench", "tools/mcp/sample-film"]
+    toolchain: "0.0.23"
+}
+EOF
+cp "$root/package.lock" "$work/package.lock"
+cp "$root/tools/blood3d" "$work/tools/blood3d"
+cp -R "$root/tools/mcp/sample-film" "$work/tools/mcp/sample-film"
+for d in pkg examples bench; do
+    cp -R "$root/$d" "$work/$d"
+done
+find "$work" -type d -name .blood -prune -exec rm -rf {} +
+old_tri=$(cd "$work" && "$work/tools/blood3d" pictures-hashes \
+    | awk '$1 == "m3_triangle" { print $2 }')
+python3 - "$work/pkg/blood3d/testing/frame_golden.blood" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text(encoding="utf-8")
+old = "color: [0.9f32, 0.15f32, 0.1f32, 1.0f32],"
+assert old in t
+p.write_text(t.replace(old, "color: [0.8f32, 0.15f32, 0.1f32, 1.0f32],", 1),
+             encoding="utf-8")
+PY
+if ! (cd "$work" && "$work/tools/blood3d" pictures-actual "$work/target/pictures/actual") \
+    >"$tmp/out" 2>&1; then
+    echo "FAIL: cannot build actual fixture PNGs in integration workspace" >&2
+    cat "$tmp/out" >&2
+    exit 1
+fi
+status=0
+"$pictures" --root "$work" --check m3_triangle >"$tmp/out" 2>&1 || status=$?
+if [ "$status" -ne 1 ]; then
+    echo "FAIL: expected exit 1 for a changed real fixture, got $status" >&2
+    cat "$tmp/out" >&2
+    exit 1
+fi
+"$pictures" --root "$work" --approve --reason "revisión visual de fixture" m3_triangle \
+    >"$tmp/out" 2>&1 || {
+    echo "FAIL: --approve on a real fixture change failed" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+grep -Fq "old_hash=${old_tri}" "$work/target/pictures/approvals.log" || {
+    echo "FAIL: approvals.log has no old_hash entry" >&2
+    cat "$work/target/pictures/approvals.log" >&2
+    exit 1
+}
+grep -Fq 'new_hash=' "$work/target/pictures/approvals.log" || {
+    echo "FAIL: approvals.log has no new_hash entry" >&2
+    cat "$work/target/pictures/approvals.log" >&2
+    exit 1
+}
+python3 - "$work" "$old_tri" <<'PY'
+import pathlib, re, subprocess, sys
+work, old_tri = pathlib.Path(sys.argv[1]), sys.argv[2]
+src = (work / "pkg/blood3d/testing/frame_golden.blood").read_text(encoding="utf-8")
+def constant(name):
+    m = re.search(r"pub const %s: \[u8; 32\] = \[(.*?)\]" % name, src, re.S)
+    assert m, name
+    return "".join(re.findall(r"0x([0-9A-Fa-f]{2})u8", m.group(1))).lower()
+tri = constant("M3_TRIANGLE_HASH")
+assert tri != old_tri, "frozen triangle hash was not updated"
+hashes = dict(line.split() for line in subprocess.check_output(
+    [str(work / "tools/blood3d"), "pictures-hashes"], cwd=str(work),
+    text=True).splitlines())
+assert tri == hashes["m3_triangle"], (tri, hashes["m3_triangle"])
+assert constant("M3_CUBE_HASH") == hashes["m3_cube"]
+PY
+blood_bin=${BLOOD:-$HOME/.blood/bin/blood}
+for flags in "--dev" "--release" "--release --guard"; do
+    # shellcheck disable=SC2086
+    if ! (cd "$work" && "$blood_bin" test pkg/blood3d/testing -k golden $flags) >"$tmp/out" 2>&1; then
+        echo "FAIL: real golden gate failed after approval ($flags)" >&2
+        cat "$tmp/out" >&2
+        exit 1
+    fi
+done
+"$pictures" --root "$work" --check m3_triangle >"$tmp/out" 2>&1 || {
+    echo "FAIL: --check failed after real approval" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+
+echo "ok: pictures fixture test (7 cases)"

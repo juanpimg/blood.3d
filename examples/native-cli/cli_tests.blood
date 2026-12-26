@@ -476,6 +476,29 @@ test "cli: verify checks optional declared SHA-256 of assets" {
         let res = native_cli.project_cli.check_assets(dir, bad)
         assert res.is_err()
         assert res.err().unwrap_or("").contains("sha256 mismatch")
+        // Malformed `asset_sha256` must fail the assets check, never degrade to
+        // an empty map and report CLEAN.
+        let malformed = dispatch(["verify",
+            "examples/native-cli/fixtures/bad_sha256_film.json", "--json"])
+        assert malformed.status == 1u8
+        let bad_v = std.json.decode<native_cli.project_cli.VerifyJson>(malformed.stdout) ?? return
+        assert !bad_v.ok
+        let schema_pass = false
+        let assets_detail = ""
+        let j = 0u64
+        while j < bad_v.checks.len() {
+            if bad_v.checks[j].name == "film_schema" { schema_pass = bad_v.checks[j].ok }
+            if bad_v.checks[j].name == "assets" {
+                assets_detail = bad_v.checks[j].detail.clone()
+            }
+            j += 1u64
+        }
+        assert schema_pass
+        assert assets_detail.contains("malformed asset_sha256")
+        let plain_bad = dispatch(["verify",
+            "examples/native-cli/fixtures/bad_sha256_film.json"])
+        assert plain_bad.status == 1u8
+        assert plain_bad.stdout.contains("ERROR code=CLI-ASSETS")
     }
 }
 

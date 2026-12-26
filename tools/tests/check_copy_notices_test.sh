@@ -81,7 +81,40 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 
-# 3. The upstream MIT license text must be present.
+# 3. Exact column-2 match: a nested upstream path must not match a flat row
+#    (or vice versa), even as a substring.
+printf '// %s src/nested/foo.blood (MIT, Anomaly, commit 6d06c60)\npub fn y() {}\n' \
+    "$marker" > "$tmp/pkg/fixture/y.blood"
+status=0
+"$checker" --root "$tmp" >"$tmp/out" 2>&1 || status=$?
+if [ "$status" -ne 1 ]; then
+    echo "FAIL: expected exit 1 for nested-path mismatch, got $status" >&2
+    cat "$tmp/out" >&2
+    exit 1
+fi
+grep -Fq 'src/nested/foo.blood' "$tmp/out" || {
+    echo "FAIL: error does not name the nested upstream path" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+printf '| pkg/fixture/y.blood | src/nested/foo.blood | 6d06c60 |\n' >> "$tmp/THIRD-PARTY-NOTICES.md"
+printf '// %s src/foo.blood (MIT, Anomaly, commit 6d06c60)\npub fn z() {}\n' \
+    "$marker" > "$tmp/pkg/fixture/z.blood"
+status=0
+"$checker" --root "$tmp" >"$tmp/out" 2>&1 || status=$?
+if [ "$status" -ne 1 ]; then
+    echo "FAIL: expected exit 1 for flat path vs nested row, got $status" >&2
+    cat "$tmp/out" >&2
+    exit 1
+fi
+printf '| pkg/fixture/z.blood | src/foo.blood | 6d06c60 |\n' >> "$tmp/THIRD-PARTY-NOTICES.md"
+"$checker" --root "$tmp" >"$tmp/out" 2>&1 || {
+    echo "FAIL: expected exit 0 with exact nested and flat rows present" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+
+# 4. The upstream MIT license text must be present.
 sed '/^Copyright (c) 2026 Anomaly$/d' "$tmp/THIRD-PARTY-NOTICES.md" > "$tmp/notices-no-mit"
 mv "$tmp/notices-no-mit" "$tmp/THIRD-PARTY-NOTICES.md"
 status=0
@@ -97,4 +130,4 @@ grep -Fq 'Anomaly' "$tmp/out" || {
     exit 1
 }
 
-echo "ok: copy notices fixture test (3 cases)"
+echo "ok: copy notices fixture test (4 cases)"

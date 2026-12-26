@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1501 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1501 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -2319,11 +2319,14 @@ goldens, corpus, paridad o showcase cambia.
   `let mut`) y `tools/check-dag.sh` (`tools/layers.tsv`, capas 0..4, **50
   paquetes / 171 aristas**, sin aristas ascendentes ni ciclos); los tres con
   fixtures autónomos en `tools/tests/` y cableados en `tools/ai-gates.sh docs`.
-- `tools/pictures.sh --check|--approve`: compara los 19 goldens PNG comprometidos
-  contra los fixtures (`target/pictures/<name>.json` y `.diff.png` ×8);
-  `--approve` exige `--reason` y registra la aprobación sin tocar tolerancias ni
-  el comparador `Golden.diff`. Cableado en `tools/ai-gates.sh goldens`; 6 cases
-  en `tools/tests/pictures_test.sh`.
+- `tools/pictures.sh --check|--approve`: compara los 2 goldens PNG comprometidos
+  (`m3_triangle`, `m3_cube`; 19 tests golden) contra los fixtures
+  (`target/pictures/<name>.json` y `.diff.png` ×8); `--approve` exige `--reason`,
+  recalcula las constantes BLAKE3 congeladas (`M3_TRIANGLE_HASH`/`M3_CUBE_HASH`)
+  y registra la aprobación con `old_hash`→`new_hash` sin tocar tolerancias ni el
+  comparador `Golden.diff`. Cableado en `tools/ai-gates.sh goldens`; 7 cases
+  (incluida la comprobación real de `blood test -k golden` tras aprobar) en
+  `tools/tests/pictures_test.sh`.
 
 ### (c) Seis splits literales para cumplir ≤ 750 LOC (A8)
 

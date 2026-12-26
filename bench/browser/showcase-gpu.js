@@ -3,7 +3,7 @@
 //   DamagedHelmet.glb (PBR JPEG 2048^2), Fox.glb (skinned, Walk),
 //   studio_small_09_1k.hdr (RGBE -> cube32 -> SH9 + GGX mips), 5-shot camera,
 //   3-point lighting + ember, pedestal, single ACES, film.json overlays.
-// Production shaders: GLSL_PBR_* (gl-host-bench.js) and WGSL_PBR_* (pbr.blood).
+// Production shaders: GLSL_PBR_* (gl-host-bench.js) and WGSL_PBR_* (pbr_wgsl.blood).
 // No external JS dependencies; every value is a pure function of (frame, seed).
 
 import { createGlHost } from './gl-host.js';

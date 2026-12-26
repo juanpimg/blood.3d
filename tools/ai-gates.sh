@@ -107,10 +107,8 @@ case "$gate" in
         finish
         ;;
     docs)
+        # check-docs.sh already hosts the structure, lexicon and DAG gates.
         step docs tools/check-docs.sh
-        step structure tools/check-structure.sh
-        step lexicon tools/check-lexicon.sh
-        step dag tools/check-dag.sh
         step ai-eval sha256_check tools/ai-eval.sha256
         step copy-notices tools/check-copy-notices.sh
         step perf-log tools/check-perf-log.sh

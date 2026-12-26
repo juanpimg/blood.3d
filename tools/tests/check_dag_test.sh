@@ -76,4 +76,14 @@ printf 'pkg/a\t0\npkg/b\t2\npkg/c\t1\npkg/d\t1\n' > "$tmp/tools/layers.tsv"
 write_deps '{"deps":[{"from":"pkg/a","to":".blood/pkgs/abc/math","count":10},{"from":"pkg/c","to":"std","count":5},{"from":"pkg/b","to":"pkg/a","count":2}]}'
 run_check 0
 
-echo "ok: DAG fixture test (4 cases)"
+# 5. Stale rows for non-existent packages are rejected.
+printf 'pkg/a\t0\npkg/b\t2\npkg/c\t1\npkg/d\t1\npkg/gone\t0\n' > "$tmp/tools/layers.tsv"
+write_deps '{"deps":[]}'
+run_check 1
+grep -Fq 'stale layers.tsv row' "$tmp/out" || {
+    echo "FAIL: stale layers.tsv row not reported" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+
+echo "ok: DAG fixture test (5 cases)"

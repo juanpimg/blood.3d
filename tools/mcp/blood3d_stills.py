@@ -9,6 +9,7 @@ the MCP server, so hashes and recipe remain identical.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -65,7 +66,7 @@ def _parse_at(spec: str) -> tuple[list[dict], str | None]:
             value = float(tok)
         except ValueError:
             return [], f"invalid time '{tok}' in --at"
-        if value < 0 or value != value:
+        if not math.isfinite(value) or value < 0:
             return [], f"invalid time '{tok}' in --at"
         out.append({"time_s": value})
     if not out:
@@ -227,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
             if proc.stderr:
                 print(proc.stderr, end="", file=sys.stderr)
             if proc.stdout:
-                print(proc.stdout, end="")
+                print(proc.stdout, end="", file=sys.stderr)
             return proc.returncode
         try:
             envelope = json.loads(proc.stdout)

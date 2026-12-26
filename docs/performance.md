@@ -253,17 +253,17 @@ Esquema de cada línea (un objeto JSON por línea, RFC 8259 estricto):
 
 | Campo | Tipo | Regla |
 |---|---|---|
-| `ts` | `str` | Fecha UTC ISO-8601 `YYYY-MM-DDTHH:MM:SSZ`, no decreciente entre líneas |
+| `ts` | `str` | Fecha UTC ISO-8601 `YYYY-MM-DDTHH:MM:SS[.frac]Z`, no decreciente entre líneas |
 | `id` | `str` | Identificador único no vacío del experimento |
 | `hypothesis` | `str` | Hipótesis comprobable, no vacía |
 | `decision` | `str` | `baseline`, `keep` o `discard` |
-| `metrics` | objeto | No vacío; cada valor es un número finito con unidad en el nombre (`*_ms`, `*_mib`, `*_bytes`, `*_tests`) |
+| `metrics` | objeto | No vacío; cada valor es un número finito; la unidad se nombra en la clave (`*_ms`, `*_mib`, `*_bytes`, `*_tests`, `*_s`, `*_db`, `*_ssim`, recuentos) |
 | `parity` | objeto | Familias cubiertas, huecos y prueba de paridad exacta / goldens / hashes |
 | `notes` | `str` | Procedencia: comando, hardware, receta y hashes; texto libre |
 
 Las entradas `keep`/`discard` registran mediana, MAD y carga del protocolo
 único (§5.4) y el resultado de la paridad exacta frente a la baseline. La
-primera línea del fichero es la baseline verificada de la Ola 14 (1497 tests,
+primera línea del fichero registra la baseline verificada de la Ola 14 (1497 tests,
 53 tests del MCP, 328/328 paridad, C9 v9 y render CPU v9 `c458aa20…` /
 `ccaa6ee8…`).
 
