@@ -1,0 +1,39 @@
+namespace blood3d.render.exact
+
+test "q16: mul rounds half-away-from-zero and saturates" {
+    assert q16_mul(65536i32, 32768i32) == 32768i32
+    assert q16_mul(65536i32, 65536i32) == 65536i32
+    assert q16_mul(-65536i32, 32768i32) == -32768i32
+    assert q16_mul(3i32, 65536i32) == 3i32
+    assert q16_mul(2147483647i32, 65536i32) == 2147483647i32
+    assert q16_mul(-2147483648i32, 65536i32) == -2147483648i32
+}
+
+test "q16: add/sat and clamp" {
+    assert q16_add_sat(2000000000i32, 2000000000i32) == 2147483647i32
+    assert q16_add_sat(-2000000000i32, -2000000000i32) == -2147483648i32
+    assert q16_clamp(70000i32, 0i32, 65536i32) == 65536i32
+    assert q16_clamp(-1i32, 0i32, 65536i32) == 0i32
+}
+
+test "q16: srgb encode LUT is monotone and endpoints match" {
+    assert srgb_encode_q16_u8(0i32) == 0u8
+    assert srgb_encode_q16_u8(65536i32) == 255u8
+    let mid = srgb_encode_q16_u8(32768i32)
+    assert mid > 0u8
+    assert mid < 255u8
+    // monotone
+    let a = srgb_encode_q16_u8(1000i32)
+    let b = srgb_encode_q16_u8(1001i32)
+    assert b >= a
+}
+
+test "q16: exact RGBA8 encode matches deterministic dithering" {
+    let px = encode_rgba8_q16(65536i32, 32768i32, 0i32, 65536i32, 0i32)
+    assert px[0u64] == 255u8
+    assert px[3u64] == 255u8
+    let d0 = encode_rgba8_q16(65536i32, 65536i32, 65536i32, 65536i32, -2i32)
+    let d1 = encode_rgba8_q16(65536i32, 65536i32, 65536i32, 65536i32, 2i32)
+    assert d0[0u64] == 254u8 || d0[0u64] == 255u8
+    assert d1[0u64] == 255u8
+}

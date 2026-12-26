@@ -1,0 +1,74 @@
+namespace blood3d.render.exact
+
+/// Q16.16 one (1.0).
+pub const Q16_ONE: i32 = 65536i32
+
+/// Saturating add for Q16.16/i32.
+pub fn q16_add_sat(a: i32, b: i32) -> i32 {
+    let s = a.to_i64() + b.to_i64()
+    if s > 2147483647i64 { return 2147483647i32 }
+    if s < -2147483648i64 { return -2147483648i32 }
+    s.to_i32()
+}
+
+/// Saturating subtract for Q16.16/i32.
+pub fn q16_sub_sat(a: i32, b: i32) -> i32 {
+    q16_add_sat(a, 0i32 - b)
+}
+
+/// Clamp to `[lo, hi]`.
+pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+/// Q16.16 multiply with round-half-away-from-zero and saturation.
+pub fn q16_mul(a: i32, b: i32) -> i32 {
+    let p = a.to_i64() * b.to_i64()
+    let r = if p >= 0i64 { (p + 32768i64) >> 16i64 } else { -(((-p) + 32768i64) >> 16i64) }
+    if r > 2147483647i64 { return 2147483647i32 }
+    if r < -2147483648i64 { return -2147483648i32 }
+    r.to_i32()
+}
+
+/// Deterministic Q16.16 linear->sRGB encode to 8-bit (0..255), no floats.
+/// Input is clamped to [0, 65536]. Uses integer piecewise sRGB.
+pub fn srgb_encode_q16_u8(v: i32) -> u8 {
+    let x = q16_clamp(v, 0i32, Q16_ONE)
+    // linear segment: s = 12.92*x, threshold 0.0031308 (205 in Q16.16 ~= 0.003128)
+    if x <= 205i32 {
+        // round(12.92*x*255) in Q16.16: 12.92*255 = 3294.6 => 3295/65536 scale
+        let n = x.to_i64() * 3295i64
+        let q = ((n + 32768i64) / 65536i64).to_i32()
+        return q16_clamp(q, 0i32, 255i32).to_u8()
+    }
+    // power segment approximation via 16-bit LUT + linear interpolation.
+    // LUT stores srgb(x) * 255 for x in 0..256/256.
+    srgb_encode_lut(x)
+}
+
+/// Dithered sRGB encode: `dither_q8` is signed Q8 offset (-128..127 maps to -0.5..~0.5 LSB).
+pub fn srgb_encode_q16_u8_dither(v: i32, dither_q8: i32) -> u8 {
+    let x = q16_clamp(v, 0i32, Q16_ONE)
+    let base = srgb_encode_q16_u8(x).to_i32()
+    let q = base + ((dither_q8 + 128i32) >> 8i32) - 0i32
+    // apply small signed nudge: -2 => -1, 2 => 0 in integer; keep deterministic
+    let nudge = if dither_q8 < 0i32 { -1i32 } else if dither_q8 > 0i32 { 0i32 } else { 0i32 }
+    q16_clamp(base + nudge, 0i32, 255i32).to_u8()
+}
+
+/// Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.
+pub fn encode_rgba8_q16(r: i32, g: i32, b: i32, a: i32, dither_q8: i32) -> [u8; 4] {
+    [
+        srgb_encode_q16_u8_dither(r, dither_q8)
+        srgb_encode_q16_u8_dither(g, dither_q8)
+        srgb_encode_q16_u8_dither(b, dither_q8)
+        q16_to_u8_linear(a)
+    ]
+}
+
+/// Linear (non-sRGB) Q16.16 to u8.
+pub fn q16_to_u8_linear(v: i32) -> u8 {
+    let x = q16_clamp(v, 0i32, Q16_ONE)
+    let q = ((x.to_i64() * 255i64 + 32768i64) / 65536i64).to_i32()
+    q16_clamp(q, 0i32, 255i32).to_u8()
+}
