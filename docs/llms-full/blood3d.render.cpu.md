@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 520 items en 35 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 520 items en 40 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -1930,11 +1930,6 @@ one geometry.
 - `deltas`: Concatenated deltas.
 - `weights`: Weight of each...
 
-### `pub fn pbr_maps_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> (PbrMaps, PbrMapBytes)`
-
-Resolves the six
-their byte planes...
-
 ### `pub fn render_scene_v2(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 fails { blood3d.render.RenderError }`
 
 Renders one deterministic v2 frame described by `input` into `input.fb`.
@@ -1952,6 +1947,13 @@ of a...
 Effective light cap and post settings of `o`: the single quality-to-post
 ladder is `blood3d.render.QualityPreset.post_settings`, overridden by an
 explicit `o.post`.
+
+## `pkg/blood3d/render/cpu/scene_render_v2_gbuffer.blood`
+
+### `pub fn pbr_maps_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> (PbrMaps, PbrMapBytes)`
+
+Resolves the six
+their byte planes...
 
 ## `pkg/blood3d/render/cpu/shade.blood`
 
@@ -2518,54 +2520,6 @@ Applies...
 
 ## `pkg/blood3d/render/cpu/texture.blood`
 
-### `pub struct AtlasGrid`
-
-A regular grid of
-
-**Miembros:**
-
-- `columns`: Number of tile...
-- `rows`: Number of tile rows.
-- `tile_width`: Tile width in texels.
-- `tile_height`: Tile height in texels.
-
-### `pub enum CompressedFormat`
-
-Compressed block
-
-**Miembros:**
-
-- `Bc1`: BC1 / DXT1 RGB (8...
-- `Bc3`: BC3 / DXT5 RGBA (16...
-- `Bc5`: BC5 / RGNM (two...
-- `Etc2Rgb`: ETC2 RGB (8 bytes...
-- `Etc2Rgba`: ETC2 RGBA8 (8 bytes...
-- `Astc`: ASTC (requires an...
-
-### `pub struct DecodedKtx2`
-
-One decoded KTX2...
-
-**Miembros:**
-
-- `width`: Width in texels.
-- `height`: Height in texels.
-- `format`: Compressed format...
-- `srgb`: True when the...
-- `pixels`: Decoded RGBA8...
-
-### `pub const EAC_MOD: [i32; 128]`
-
-EAC alpha modifier...
-
-### `pub const ETC_DIST: [i32; 8]`
-
-ETC2 T/H/Planar...
-
-### `pub const ETC_MOD: [i32; 32]`
-
-ETC1/ETC2 intensity
-
 ### `pub enum FilterMode`
 
 How a sampler reads...
@@ -2601,35 +2555,6 @@ The default...
 
 Nearest sampling...
 
-### `pub enum TextureCodecError`
-
-Typed error of the...
-
-**Miembros:**
-
-- `BadHeader`: Container or block...
-- `Truncated`: Compressed payload
-- `UnsupportedFormat`: Compression scheme or
-
-### `pub fn TextureCodecError.describe(e: TextureCodecError) -> str`
-
-Human-readable...
-
-### `pub struct TextureSampleDesc`
-
-Explicit sampling view
-changing the frozen
-
-**Miembros:**
-
-- `desc`: Underlying texture...
-- `texture_srgb`: True when the RGB...
-- `max_aniso`: Maximum anisotropic...
-
-### `pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc`
-
-Constructs a
-
 ### `pub enum WrapMode`
 
 How a sampler...
@@ -2640,38 +2565,9 @@ How a sampler...
 - `ClampToEdge`: Clamp to the edge...
 - `MirroredRepeat`: Tile with the odd...
 
-### `pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>`
-
-Byte offset of `layer`
-full mip chains.
-
-### `pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32)`
-
-Pixel rectangle `(x,
-
-### `pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2]`
-
-Maps local `(u,
-half-texel margin in
-
-### `pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes BC1,
-`TextureCodecError.
-
-### `pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes ETC2 RGB or...
-
 ### `pub fn decode_f16(h: u16) -> f32`
 
 Converts an...
-
-### `pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError }`
-
-Decodes level 0 of
-into RGBA8.
-Zstd and Zlib fail...
 
 ### `pub fn decode_texel(bytes: [u8], at: u64, format: blood3d.resource.TextureFormat) -> [f32; 4]`
 
@@ -2697,11 +2593,6 @@ for sRGB textures...
 Generates the mip
 so an sRGB view of an
 sRGB codes back and a
-
-### `pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError }`
-
-Maps a Vulkan
-its sRGB flag.
 
 ### `pub fn le16(bytes: [u8], at: u64) -> u16`
 
@@ -2735,15 +2626,6 @@ Width of mip `level`,
 
 Samples `tex` at...
 
-### `pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-explicit...
-
-### `pub fn sample_atlas(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4]`
-
-Samples one tile of an
-
 ### `pub fn sample_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
 
 Samples a...
@@ -2751,15 +2633,6 @@ Samples a...
 ### `pub fn sample_bytes_ex(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, texture_srgb: bool) -> [f32; 4]`
 
 Samples a
-
-### `pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples a
-
-### `pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
-
-Samples `layer` of a
-concatenated in...
 
 ### `pub fn select_level(desc: blood3d.resource.TextureDesc, lod: f32) -> u32`
 
@@ -2772,6 +2645,143 @@ Texel column of the...
 ### `pub fn wrap_coord(u: f32, mode: WrapMode) -> f32`
 
 Wraps one...
+
+## `pkg/blood3d/render/cpu/texture_codec.blood`
+
+### `pub enum CompressedFormat`
+
+Compressed block
+
+**Miembros:**
+
+- `Bc1`: BC1 / DXT1 RGB (8...
+- `Bc3`: BC3 / DXT5 RGBA (16...
+- `Bc5`: BC5 / RGNM (two...
+- `Etc2Rgb`: ETC2 RGB (8 bytes...
+- `Etc2Rgba`: ETC2 RGBA8 (8 bytes...
+- `Astc`: ASTC (requires an...
+
+### `pub struct DecodedKtx2`
+
+One decoded KTX2...
+
+**Miembros:**
+
+- `width`: Width in texels.
+- `height`: Height in texels.
+- `format`: Compressed format...
+- `srgb`: True when the...
+- `pixels`: Decoded RGBA8...
+
+### `pub enum TextureCodecError`
+
+Typed error of the...
+
+**Miembros:**
+
+- `BadHeader`: Container or block...
+- `Truncated`: Compressed payload
+- `UnsupportedFormat`: Compression scheme or
+
+### `pub fn TextureCodecError.describe(e: TextureCodecError) -> str`
+
+Human-readable...
+
+### `pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
+
+Decodes BC1,
+`TextureCodecError.
+
+## `pkg/blood3d/render/cpu/texture_etc.blood`
+
+### `pub const EAC_MOD: [i32; 128]`
+
+EAC alpha modifier...
+
+### `pub const ETC_DIST: [i32; 8]`
+
+ETC2 T/H/Planar...
+
+### `pub const ETC_MOD: [i32; 32]`
+
+ETC1/ETC2 intensity
+
+### `pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
+
+Decodes ETC2 RGB or...
+
+## `pkg/blood3d/render/cpu/texture_ktx2.blood`
+
+### `pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError }`
+
+Decodes level 0 of
+into RGBA8.
+Zstd and Zlib fail...
+
+### `pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError }`
+
+Maps a Vulkan
+its sRGB flag.
+
+## `pkg/blood3d/render/cpu/texture_views.blood`
+
+### `pub struct AtlasGrid`
+
+A regular grid of
+
+**Miembros:**
+
+- `columns`: Number of tile...
+- `rows`: Number of tile rows.
+- `tile_width`: Tile width in texels.
+- `tile_height`: Tile height in texels.
+
+### `pub struct TextureSampleDesc`
+
+Explicit sampling view
+changing the frozen
+
+**Miembros:**
+
+- `desc`: Underlying texture...
+- `texture_srgb`: True when the RGB...
+- `max_aniso`: Maximum anisotropic...
+
+### `pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc`
+
+Constructs a
+
+### `pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>`
+
+Byte offset of `layer`
+full mip chains.
+
+### `pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32)`
+
+Pixel rectangle `(x,
+
+### `pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2]`
+
+Maps local `(u,
+half-texel margin in
+
+### `pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
+
+Deterministic
+explicit...
+
+### `pub fn sample_atlas(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4]`
+
+Samples one tile of an
+
+### `pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
+
+Samples a
+
+### `pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4]`
+
+Samples `layer` of a
+concatenated in...
 
 ## `pkg/blood3d/render/cpu/vertex.blood`
 

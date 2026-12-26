@@ -1078,10 +1078,12 @@ comparte la construcción de escena con el nuevo `films/showcase-pt`
 `verify_artifact full 60/60 bit-exacto`, `video_sha256=79d4a962…`.
 Tests: `render.pt` 42, `blood3d.video` 117.
 
-**Deuda documentada**: `pkg/blood3d/video/pipeline_v2.blood:1052-1072` codifica
-sRGB dos veces; `films/showcase-pt/scene.blood` lo compensa con
-`linear_u8(srgb_decode_u8(d))` para `post: neutral`. No se toca el pipeline
-compartido para no invalidar los goldens de `showcase`.
+**Deuda documentada (resuelta en 8C)**: `pkg/blood3d/video/pipeline_v2.blood:1052-1072`
+codificaba sRGB dos veces; `films/showcase-pt/scene.blood` lo compensaba con
+`linear_u8(srgb_decode_u8(d))` para `post: neutral`. No se tocó el pipeline
+compartido para no invalidar los goldens de `showcase`. Tras el split 8D el
+código equivalente vive en `pipeline_v2_frame.blood:101-112`; 8C aplica una
+sola OETF y elimina la compensación.
 
 ### (c) Showcase CPU 5C · look AgX, encuadre del zorro y caché por receta
 
@@ -1158,7 +1160,8 @@ queda declarado pendiente.
 ### (a) 6E · corrección de bobinado en el rasterizador CPU (fix crítico)
 
 `pkg/blood3d/render/cpu/scene_render_v2.blood` cambia `Winding.Ccw` →
-`Winding.Cw` en `v2_clip_triangle`: `keep_face` evalúa el **área firmada en
+`Winding.Cw` en `v2_clip_triangle` (tras el split 9C, el código vive en
+`scene_render_v2_gbuffer.blood:317-318`): `keep_face` evalúa el **área firmada en
 ventana Y-abajo**, y las caras frontales CCW de glTF/builders proyectan a NDC
 con área negativa, de modo que `Cull.Back` descartaba el **exterior** del
 `DamagedHelmet.glb` (mostrando la rejilla interior) e invertía el `Fox.glb`.
@@ -1481,8 +1484,8 @@ PSNR (dB) / SSIM global **antes (v7) → después (v8)**:
 > especular metálico). El post y SSAO/PCF ya están alineados: el resto es
 > radiancia/normales/mips.
 >
-> **C9 NO cerrado:** umbral intacto **≥ 30 dB y SSIM ≥ 0,95**, sin render GPU
-> de 900 frames ni `ok` falseado. Además, estos goldens `5828a1fa…` quedan
+**C9 NO cerrado:** umbral intacto **≥ 30 dB y SSIM ≥ 0,95**, sin render GPU
+de 900 frames ni `ok` falseado. Además, estos goldens `5828a1fa…` quedan
 > **obsoletos por el cambio de escena de 8B** (`e177b088…`): la iteración
 > siguiente debe corregir radiancia/normales/mips, regenerar goldens post-8B y
 > re-medir desde esa base. La carta C9 PBR frente a three.js r188 sigue intacta:
@@ -1558,3 +1561,98 @@ presentan como vigentes; tampoco se ejecutó el render GPU de 900 frames.
 Ola 9 debe corregir radiancia/normales/mips de GGX, regenerar goldens post-8B
 y re-medir, además de renderizar y verificar el corto final con el look 8B.
 
+
+## Acta · Ola 9: arnés v7 + look 8B, split render/cpu y estado del corte (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1438/1438 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
+`blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
+huecos), 75 códigos `B3D`. Lo no medido queda declarado pendiente: el render
+final de 900 frames con el look 8B (9B) sigue en curso. Estado vigente en
+`docs/state.md`.
+
+### (a) 9A · decisión de revertir 8A exacto y restaurar el arnés v7 + deltas 8B
+
+Se integra desde `/home/jp/opencode-gpu-v9/ws` el arnés de shaders de
+**producción v7 + deltas de look 8B** en `bench/browser/showcase-gpu.js` y
+`bench/browser/wgpu-host.js`: key/fill/rim `3,20/0,06/1,35`, exposición `1,12`,
+viñeta `0,46`, `be=1`, ambient WGPU v7, cadena de mips completa 128→1 con SH9
+en los niveles 5–7, BRDF LUT u8, cubemap nearest. Se elimina
+`bench/browser/showcase-shaders.js` (módulo de 8A sin referencias ni uso tras
+el revert, confirmado por grep: código muerto). Tamaños:
+`gl-host.js` **18 996 B**, `wgpu-host.js` **24 516 B ≤ 24 576 B**.
+
+**Motivo de la decisión:** los shaders exactos CPU-model de 8A reproducían el
+algoritmo del CPU pero renderizaban la radiancia directa/especular del casco y
+suelo ~**10× baja** frente al golden CPU (misma divergencia que en v8). El
+arnés v7 de producción + 8B recupera ~14 dB de PSNR y ~+0,6 de SSIM global.
+
+Medición sobre **goldens CPU frescos post-8B**
+(`/home/jp/opencode-gpu-qa/v9/cpu_golden`, `cpu_raster`, `post:neutral`,
+`ssaa:1`, frames 0/180/405/540/870; `recipe_hash=91a580ca…`;
+`pixel_blake3` `a4c7ad14…`/`019571be…`/`8c9467c4…`/`8d051e03…`/
+`b59cb116…`, anclas 8B bit-exactas; `gpu_error=null` en todas las capturas).
+PSNR (dB) / SSIM global **antes (8A exacto) → después (v7 + 8B)**:
+
+| Backend | f0 | f180 | f405 | f540 | f870 |
+|---|---|---|---|---|---|
+| WebGL2 PSNR | 17,79 → **18,53** | 10,86 → **17,02** | 10,93 → **18,20** | 12,29 → **20,99** | 12,84 → **24,27** |
+| WebGL2 SSIM | 0,083 → **0,380** | 0,017 → **0,627** | −0,015 → **0,611** | −0,050 → **0,692** | −0,054 → **0,847** |
+| WebGPU PSNR | 17,43 → **20,41** | 10,78 → **13,53** | 11,19 → **16,97** | 12,15 → **20,33** | 12,67 → **22,88** |
+| WebGPU SSIM | 0,047 → **0,570** | −0,014 → **0,243** | 0,083 → **0,543** | 0,003 → **0,677** | 0,005 → **0,806** |
+
+RMSE por regiones tras 9A: casco **25,4–48,9 GL** / **31,2–80,7 WGPU**;
+suelo f180 **57,8 / 59,0**; fondo casi paridad **2–7** salvo f405 **13,9 /
+25,9**. Causa residual: divergencia estructural de especular/normales en
+DamaskHelmet y en el suelo iluminado de f180, porque los shaders de
+producción (BRDF/SH9/IBL) difieren del rasterizador CPU.
+
+**C9 NO cerrado:** umbral intacto **≥ 30 dB y SSIM ≥ 0,95**, sin render GPU
+de 900 frames ni `ok` falseado; no se ejecutó ni se inventa ningún `ok` de
+C9. La carta C9 PBR frente a three.js r188 sigue intacta: **55,833 dB /
+0,999985 / ΔE 0,0957** (`ok = true`). Evidencia:
+`/home/jp/opencode-gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
+`status.json`, `final_webgl2_metrics.json`, `final_webgpu_metrics.json`).
+Validado en la copia aislada: `blood check`, host.web/wgpu **27/27**,
+**1438/1438** tests, goldens **19/19 ×3**, `blood lint` 0 findings, MCP
+**46/46**, `--check-shaders`, `no-mutable-globals`.
+
+### (b) 9C · split de `scene_render_v2.blood` y `texture.blood`
+
+| Fichero original | LOC antes | Ficheros tras el split | LOC |
+|---|---|---|---|
+| `scene_render_v2.blood` | 1 182 | `scene_render_v2.blood` (orquestador) | 448 |
+| | | `scene_render_v2_gbuffer.blood` | 496 |
+| | | `scene_render_v2_shading.blood` | 242 |
+| `texture.blood` | 1 068 | `texture.blood` | 463 |
+| | | `texture_views.blood` | 117 |
+| | | `texture_codec.blood` | 187 |
+| | | `texture_etc.blood` | 256 |
+| | | `texture_ktx2.blood` | 50 |
+
+Mismos `pub`, firmas, doc comments `///` y cuerpos literales en
+`namespace blood3d.render.cpu`; `pkg/blood3d/render/cpu/AGENTS.md` actualizado y
+docs generadas regeneradas con `tools/gen-docs.sh --write`
+(`docs/llms-full/blood3d.render.cpu.md`, `docs/llms-full.txt`; `gen-packages.sh
+--check` y `--check-shaders` sin diff). `blood check`, **1438/1438** tests,
+`render/cpu` **317/317**, goldens **19/19 ×3**, lint 0. Corpus intactos:
+`HASH_L6_PBR_SCENE=5a562a75…`, `HASH_L2_MATERIAL_CHART=b768bbe3…`,
+`HASH_L10_PROCEDURAL_CHART=5c671c08…`; showcase f405
+`pixel_blake3=8c9467c4b78d58705efe67e4469de954f21ea542b59c2a0602578a155c9ce2e0`.
+
+### (c) Vigencia del corto CPU, C9 y nota de `recipe_hash`
+
+El look vigente sigue siendo **8B** (anclas `(a)`); el **render final de 900
+frames con ese look está PENDIENTE** (9B en curso), por lo que no hay
+`video_sha256` vigente nuevo y `25d776fb…` (7B) y anteriores siguen
+invalidados / históricos. **C9 sigue NO cerrado** con la mejor medición de `(a)`
+y la causa residual documentada; la verificación visual del corto completo se
+rehará al rematar 9B.
+
+Nota de reconciliación para ese remate: en `5c79879` el `recipe_hash` real del
+look 8B es `e36ae9ba…` (`ssaa:1`) / `aaf92982…` (`ssaa:2`), y la generación de
+goldens CPU de 9A sobre la copia aislada registra `91a580ca…` (`ssaa:1`,
+`post:neutral`), frente a `e177b088…` documentado en el acta 8B (probable
+diferencia de `CACHE_TAG`/contexto); los 5 `pixel_blake3` anclas coinciden
+bit-exacto. No se modifica el acta 8B sin evidencia de 9B.

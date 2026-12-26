@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 8 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 9 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -20,15 +20,60 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
+## Ola 9 (integrada en `main`: 9A / 9C; 9B en curso)
+
+- **9A arnés GPU v7 + deltas de look 8B (decisión: revertir 8A exacto):**
+  `bench/browser/showcase-gpu.js` y `bench/browser/wgpu-host.js` vuelven al
+  arnés de shaders de producción v7 con los deltas de 8B (key/fill/rim
+  3,20/0,06/1,35, exp 1,12, viñeta 0,46, `be=1`, ambient WGPU v7); se elimina
+  `bench/browser/showcase-shaders.js` (código muerto sin referencias). Tamaños:
+  `gl-host.js` **18 996 B**, `wgpu-host.js` **24 516 B ≤ 24 576 B**. Motivo:
+  los shaders exactos CPU-model de 8A renderizaban el casco/suelo iluminados
+  ~10× oscuros frente al golden CPU pese a reproducir el algoritmo. Medición
+  PSNR (dB) / SSIM global **antes (8A exacto) → después (v7 + 8B)** sobre
+  goldens CPU post-8B (`cpu_raster`, `post:neutral`, `ssaa:1`,
+  `recipe_hash=91a580ca…`; `pixel_blake3` f0/f180/f405/f540/f870
+  `a4c7ad14…`/`019571be…`/`8c9467c4…`/`8d051e03…`/`b59cb116…`, idénticos a
+  las anclas 8B):
+  WebGL2 f0 17,79/0,083 → **18,53/0,380**; f180 10,86/0,017 →
+  **17,02/0,627**; f405 10,93/−0,015 → **18,20/0,611**; f540 12,29/−0,050 →
+  **20,99/0,692**; f870 12,84/−0,054 → **24,27/0,847**. WebGPU f0 17,43/0,047
+  → **20,41/0,570**; f180 10,78/−0,014 → **13,53/0,243**; f405 11,19/0,083 →
+  **16,97/0,543**; f540 12,15/0,003 → **20,33/0,677**; f870 12,67/0,005 →
+  **22,88/0,806**. **C9 NO cerrado** (umbral intacto ≥ 30 dB y SSIM ≥ 0,95,
+  sin render GPU de 900 frames ni `ok` falseado): divergencia estructural de
+  especular/normales en DamaskHelmet (RMSE casco 25,4–48,9 GL / 31,2–80,7 WGPU)
+  y suelo f180 (57,8/59,0); fondo casi paridad (2–7 salvo f405 13,9/25,9);
+  los shaders de producción difieren del BRDF/SH9/IBL CPU. Carta C9 PBR frente
+  a three.js r188 intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`).
+  Evidencia `/home/jp/opencode-gpu-qa/v9/` (`sbs_v9_f180.png`, `report.json`,
+  `status.json`, `final_*_metrics.json`). Validado: `blood check`, host
+  web/wgpu 27/27, 1438/1438 tests, goldens 19/19 ×3, lint 0, MCP 46/46,
+  `--check-shaders`.
+- **9C split `render/cpu`:** `scene_render_v2.blood` 1 182 → **448 LOC** +
+  `scene_render_v2_gbuffer.blood` (**496**) + `scene_render_v2_shading.blood`
+  (**242**); `texture.blood` 1 068 → **463 LOC** + `texture_views.blood`
+  (**117**), `texture_codec.blood` (**187**), `texture_etc.blood` (**256**),
+  `texture_ktx2.blood` (**50**). API, `pub`, firmas y doc comments `///`
+  idénticos, cuerpo literal; `pkg/blood3d/render/cpu/AGENTS.md` actualizado y
+  docs generadas regeneradas (`docs/llms-full/blood3d.render.cpu.md`,
+  `docs/llms-full.txt`). Corpus intactos
+  (`HASH_L6_PBR_SCENE=5a562a75…`, `HASH_L2_MATERIAL_CHART=b768bbe3…`,
+  `HASH_L10_PROCEDURAL_CHART=5c671c08…`); showcase f405
+  `pixel_blake3=8c9467c4b78d58705efe67e4469de954f21ea542b59c2a0602578a155c9ce2e0`.
+  `blood check`, 1438/1438 tests, `render/cpu` 317/317, goldens 19/19 ×3,
+  lint 0.
+
 ## Ola 8 (integrada en `main`: 8A / 8B / 8C / 8D)
 
-- **8A base exacta CPU-model en GPU (pre-8B):** `bench/browser/showcase-shaders.js`
-  nuevo (PBR GLSL/WGSL y post exacto CPU: SSAO r2/0,75, PCF spiral 16-tap con
-  sesgo de pendiente y suelo 0,08, SH9 convolucionada, BRDF LUT f32 nearest,
-  emisivo por luz, AgX+WB+sRGB) y `bench/browser/showcase-gpu.js` (cubemap GGX
-  3 niveles CPU, FBO/post propios en ambos backends, sin tocar shaders de
-  producción; `gl-host.js` 18 996 B, `wgpu-host.js` 24 516 B). **Regresión
-  medida** frente a v7 con los goldens pre-8B `5828a1fa…`: WebGL2 PSNR
+- **8A base exacta CPU-model en GPU (pre-8B; revertida en 9A):**
+  `bench/browser/showcase-shaders.js` nuevo (PBR GLSL/WGSL y post exacto CPU:
+  SSAO r2/0,75, PCF spiral 16-tap con sesgo de pendiente y suelo 0,08, SH9
+  convolucionada, BRDF LUT f32 nearest, emisivo por luz, AgX+WB+sRGB) y
+  `bench/browser/showcase-gpu.js` (cubemap GGX 3 niveles CPU, FBO/post propios
+  en ambos backends, sin tocar shaders de producción; `gl-host.js` 18 996 B,
+  `wgpu-host.js` 24 516 B). **Regresión medida** frente a v7 con los goldens
+  pre-8B `5828a1fa…`: WebGL2 PSNR
   17,82/10,67/10,97/12,22/12,78 dB y SSIM 0,140/0,009/0,030/−0,046/−0,039;
   WebGPU 17,47/10,67/11,22/12,09/12,67 dB y SSIM 0,104/−0,003/0,118/0,009/0,005
   (v7 era hasta 24,07 dB / 0,852 en GL y 22,08 dB / 0,794 en WGPU). Ambos
@@ -37,10 +82,10 @@
   estructural de normales/specular y cadena de mips GGX CPU (dos niveles 32²)
   frente al halving de mips exigido por GL/WGPU (`prefilter(0.5)` → 16²).
   **C9 NO cerrado**, sin render GPU de 900 frames; umbral intacto ≥ 30 dB y
-  SSIM ≥ 0,95. Esos goldens quedan **obsoletos por 8B**: la siguiente iteración
-  debe corregir radiancia/normales/mips y re-medir con goldens post-8B.
-  La carta C9 PBR frente a three.js r188 sigue intacta: **55,833 dB /
-  0,999985 / ΔE 0,0957** (`ok=true`). Evidencia `/home/jp/opencode-gpu-qa/v8/`.
+  SSIM ≥ 0,95. Esos goldens quedan **obsoletos por 8B**. La carta C9 PBR frente
+  a three.js r188 sigue intacta: **55,833 dB / 0,999985 / ΔE 0,0957**
+  (`ok=true`). Evidencia `/home/jp/opencode-gpu-qa/v8/`. **9A revirtió esta
+  base al arnés v7 + 8B y eliminó `showcase-shaders.js` por código muerto.**
 - **8B look del showcase (fixes visuales):** bandas diagonales de la pared
   (backdrop lineal→sRGB + Bayer4 diferido a la única cuantización
   `encode_hdr_to_fb`), parche rectangular del suelo en f405 (decals PBR opacos
@@ -51,7 +96,8 @@
   zorro completo en f405 (`target.x=-0,12`, x [3,926] → [110,981]; f540/f870
   intactos). 3 tests nuevos (dither sin `srgb_output` preserva la fracción
   sub-código; Bayer4 rompe bandas planas determinista; gradiente oscuro sRGB
-  vs bytes lineares). **Nueva receta `e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`**
+  vs bytes lineares). **Receta documentada por 8B
+  `e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`**
   (`CACHE_TAG=showcase-v8-01`), hashes CPU `ssaa:1 post neutral` f0/f180/f405/
   f540/f870: `a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` /
   `b59cb116…` (evidencia `/home/jp/opencode-showcase-v8/final/`).
@@ -72,17 +118,24 @@
 
 ## Estado del corto (vigente) y pendientes de Ola 9
 
-- **Look vigente: 8B** (`recipe_hash=e177b088…`, hashes CPU `ssaa:1` arriba).
-  **El render final de 900 frames con el look 8B está PENDIENTE**; no existe
-  `video_sha256` nuevo. Los renders anteriores, incluido el de 7B
-  (`video_sha256=25d776fb…`, `recipe_hash=ab89cdf9…`) y `bb2a7310…`,
+- **Look vigente: 8B** (anclas CPU `ssaa:1` arriba).
+  **El render final de 900 frames con el look 8B está PENDIENTE** (9B en
+  curso); no hay `video_sha256` vigente aún. Los renders anteriores, incluido
+  el de 7B (`video_sha256=25d776fb…`, `recipe_hash=ab89cdf9…`) y `bb2a7310…`,
   `172a8e79…`, `399106c4…`, `d8a0a356…`, quedan **invalidados / históricos** y
   no deben citarse como vigentes.
-- **C9 (no cerrado):** base 8A documentada con regresión conocida contra los
-  goldens pre-8B `5828a1fa…`; pendiente corregir radiancia directa/especular
-  (3–5× baja), normales/specular y la cadena de mips GGX, regenerar goldens
-  post-8B y re-medir. Umbral intacto ≥ 30 dB y SSIM ≥ 0,95, sin `ok` falseado
-  ni render GPU de 900 frames.
+- **Nota de reconciliación para el remate de 9B:** en `5c79879` el
+  `recipe_hash` real del look 8B es `e36ae9ba…` (`ssaa:1`) / `aaf92982…`
+  (`ssaa:2`), y en la generación de goldens CPU de 9A sobre la copia aislada
+  es `91a580ca…` (`ssaa:1`, `post:neutral`), frente a `e177b088…` documentado
+  por 8B (probable diferencia de `CACHE_TAG`/contexto); los 5 `pixel_blake3`
+  anclas coinciden bit-exacto. No se cambia el acta 8B sin evidencia de 9B.
+- **C9 (no cerrado):** tras 9A la mejor medición es WebGL2 18,53–24,27 dB /
+  SSIM 0,380–0,847 y WebGPU 13,53–22,88 dB / SSIM 0,243–0,806 frente a los
+  goldens post-8B; causa residual: divergencia estructural de
+  especular/normales en DamaskHelmet y suelo f180, porque los shaders de
+  producción difieren del BRDF/SH9/IBL CPU. Umbral intacto ≥ 30 dB y SSIM
+  ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames.
 - **Verificación visual post-8B:** los defectos de 7B (bandas, parche,
   contraste, zorro) tienen fix aplicado y medido en previews; el QA visual del
   corto completo se rehará con el render final de Ola 9. Cualquier defecto
@@ -99,7 +152,7 @@
 ## Deudas conocidas
 
 - **C9** (paridad perceptual CPU↔GPU del showcase, arriba) y **render final de
-  900 frames con el look 8B** (Ola 9).
+  900 frames con el look 8B** (9B en curso, Ola 9).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
