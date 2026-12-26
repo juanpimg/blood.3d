@@ -36,6 +36,21 @@ comandos, per-material y causas raíz en
 de la carta de 12 materiales PBR» y «Resolución de la deuda perceptual»).
 Reproducible con `python3 bench/compare-material-chart.py --capture`.
 
+## Paridad perceptual CPU↔GPU del showcase (C9 · cerrada en 12A, 2026-12-26)
+
+Frente a los goldens CPU 8B (`post: neutral`, OETF única), los 5 frames de
+anclaje superan el umbral intacto **≥ 30 dB y SSIM global ≥ 0,95** en **ambos**
+backends GPU reales: WebGL2 **34,93 / 0,977** (f0), **36,97 / 0,995** (f180),
+**34,94 / 0,990** (f405), **32,36 / 0,976** (f540), **33,74 / 0,981** (f870);
+WebGPU **34,86 / 0,976**, **37,73 / 0,996**, **34,60 / 0,989**, **32,26 / 0,974**,
+**33,76 / 0,981**. Rendidos completos de **900 frames GPU** (30,000000 s, h264
+1080×1920 + AAC, `gpu_error: null`), `verify_artifact ok: true` policy
+`gpu-perceptual` con **0 mismatches** en `[0, 450, 899]` y `ffprobe` 900 frames
+en ambos backends; las 5 anclas extraídas del farm reproducen las métricas.
+La carta C9 PBR frente a three.js r188 de arriba sigue intacta (55,833 dB /
+0,999985 / ΔE 0,0957). Actas, causas y evidencia en
+[`calibration.md`](calibration.md) (Ola 12) y [`docs/state.md`](../docs/state.md).
+
 
 ## Comparativa en GPU real (Intel Iris Xe, 2026-12-24)
 

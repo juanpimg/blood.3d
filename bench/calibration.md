@@ -1930,3 +1930,88 @@ MCP **46/46**, **51** presupuestos, 318/318 paridad, 12 spikes,
 `check-context`, `check-repo`, `deps-check`, `gen-packages.sh --check`,
 `gen-docs.sh --check`, `check-docs.sh`, `sha256sum -c tools/ai-eval.sha256` y
 `--check-shaders`. Sin Chrome ni renders nuevos.
+
+## Acta · Ola 12: cierre de C9 en WebGL2 y WebGPU con 900 frames GPU (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1449/1449 tests**, 19/19 goldens PNG ×3, `blood lint` 0 findings, MCP
+**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `B3D`. Estado
+vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
+`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…` (9B); tampoco el póster PT
+`078cdd64…` ni la demo `1c7b7b36…` (10B).
+
+Integrado desde `/home/jp/opencode-gpu-v12/ws`: únicamente el arnés
+`bench/browser/showcase-gpu.js` (**108 347 B**), `bench/browser/showcase-shaders.js`
+(**29 868 B**) y el fichero nuevo `bench/browser/showcase-decal.js`
+(**87 569 B**, `SHOWCASE_DECAL_B64`: `contact_marble_128.bin` exacto). **No se
+tocaron shaders de producción, layouts ni presupuestos.** `gl-host.js`
+**18 996 B ≤ 20 480 B** y `wgpu-host.js` **24 516 B ≤ 24 576 B** intactos.
+`showcase-decal.js` debe viajar junto a `showcase-gpu.js`: el servidor del MCP
+(`tools/mcp/blood3d_mcp_lib/gpu_harness.py`) sirve automáticamente cualquier
+`.js` de primer nivel bajo `bench/browser/`, así que no se requirió cambio en
+el MCP; `--check-shaders` en verde (`ok: shaders.js matches Blood literals;
+no inline shader copies`).
+
+### Causas corregidas (arnés, sin tocar shaders de producción)
+
+1. **Decal de contacto (suelo f180, ~12 % de píxeles):** el arnés sintetizaba el
+   albedo sin el producto mármol×tinta CPU y subía el ORM/AO 1×1 como textura
+   128² en GL, dando una textura negra. Se embebe `contact_marble_128.bin`
+   exacto (`showcase-decal.js`) y se expanden los maps 1×1.
+2. **Clip de animación Fox (f405):** `readGlb` forzaba `dur ≥ 1` para Walk
+   (0,7083 s), desfasando el clip Z y produciendo la paleta Fox equivocada.
+3. **Normales skinned (f405/f540):** `inverse(mat3(model)) · (mat3(sk) · n)` en
+   GLSL, `inverse` exacta en WGSL (`cpuNormalMat` con columnas traspuestas) y
+   Y-flip de `raw_shadow` (`1023 - ij.y`) para alinear la convención de
+   render-target WebGPU con el mapa de sombras CPU/GL.
+4. **Cubemap IBL WGSL (fondo y specular):** `writeTexture` con `bytesPerRow`
+   acolchado a 256 dejaba los mips 1/2 a cero; subida sin padding y downsample
+   en float.
+
+### PSNR (dB) / SSIM global · antes (11A) → después (12A), goldens CPU 8B
+
+| Frame | WebGL2 11A | WebGL2 12A | WebGPU 11A | WebGPU 12A |
+|---|---|---|---|---|
+| f0 | 32,838 / 0,9620 | **34,928 / 0,9765** | 21,915 / 0,6392 | **34,856 / 0,9763** |
+| f180 | 18,616 / 0,7241 | **36,965 / 0,9947** | 15,823 / 0,6118 | **37,735 / 0,9956** |
+| f405 | 21,162 / 0,7831 | **34,939 / 0,9903** | 17,973 / 0,6440 | **34,597 / 0,9895** |
+| f540 | 24,536 / 0,8513 | **32,363 / 0,9757** | 20,131 / 0,7203 | **32,255 / 0,9742** |
+| f870 | 27,469 / 0,9195 | **33,740 / 0,9806** | 22,106 / 0,8140 | **33,760 / 0,9806** |
+
+**C9 CERRADO:** umbral intacto **≥ 30 dB y SSIM global ≥ 0,95** en los 5
+frames en **ambos** backends (mínimo 32,255 dB / 0,9742), confirmado además
+sobre las 5 anclas extraídas del render GPU de 900 frames
+(`c9_900_webgl2.json`, `c9_900_webgpu.json`). `gpu_error: null` en los 900
+frames. La carta C9 PBR frente a three.js r188 sigue intacta, sin repetir la
+captura para evitar Chrome extra: **55,833 dB / 0,999985 / ΔE 0,0957**
+(`ok = true`).
+
+### Render GPU real de 900 frames y verificación
+
+Un único Chrome a la vez (workers 1, resume, ~12 GiB libres en `free -h`):
+`v12_webgl2.mp4` (**17 425 627 B**, `recipe_hash=6d3eff7e…`) y
+`v12_webgpu.mp4` (**17 399 728 B**, `recipe_hash=617ae44e…`), 900 frames,
+30,000000 s, h264 1080×1920 30/1 fps + AAC 44100 Hz, `gpu_error: null`.
+`verify_artifact ok: true`, policy **`gpu-perceptual`**, tolerancia intacta
+(PSNR ≥ 30 dB, SSIM ≥ 0,95, `lit_pixels_fraction ≥ 0,15`), **0 mismatches** en
+`[0, 450, 899]` en ambos backends; `ffprobe` confirma 900 frames. Copias
+locales (ignoradas por git) en `films/showcase/out/showcase30_gpu_webgl2.mp4`
+(`sha256=6e6544e5d24b0a5ef778662cbe6aff875dc6503b63bd501ad87cdf621443be8b`)
+y `films/showcase/out/showcase30_gpu_webgpu.mp4`
+(`sha256=279d02c4c97b3e0eaaf54e370150bb68ca7e654536955fc0530eca6757dcdaf3`).
+
+**Limitación residual:** ~0,005 RMSE lineal en IBL especular por el downsample
+de mips `32/32/16 → 32/16/8`. Evidencia completa en
+`/home/jp/opencode-gpu-qa/v12/` (`c9_900_*.json`, `v12_webgl2.mp4`,
+`v12_webgpu.mp4`, `final_*_metrics.json`, `*_verify.json`, `*_ffprobe.json`).
+
+### Verificación en reposo de Ola 12
+
+En la copia aislada: `blood check`, host web/wgpu 27/27,
+`BLOOD_NO_VERDICT_CACHE=1 blood test` 1449/1449, goldens 19/19 ×3,
+`blood lint` 0 findings, `no-mutable-globals`, MCP 46/46 y `--check-shaders`.
+En `main`: 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`, budgets 51,
+paridad 318, spikes 12, `check-context`, `check-repo`, `deps-check`,
+`gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh` y
+`sha256sum -c tools/ai-eval.sha256`. Sin Chrome ni renders nuevos.

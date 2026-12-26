@@ -18,7 +18,7 @@ rúbrica sigue pendiente de una corrida real con sesiones sin contexto previo
 (una con `AGENTS.md` + `SKILL.md`, el control T6 sin ellos). Lo único verificable
 hoy son las puertas del checkout, registradas abajo.
 
-## Métricas medidas en este checkout (0.0.23, Ola 11)
+## Métricas medidas en este checkout (0.0.23, Ola 12)
 
 | Magnitud | Comando | Resultado |
 |---|---|---|
@@ -34,8 +34,8 @@ hoy son las puertas del checkout, registradas abajo.
 
 Las ocho subórdenes de `tools/ai-gates.sh` siguen cableados (`check`, `lint`,
 `test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`). El estado vigente de
-cifras, Ola 11 y deudas abiertas (incl. C9 no cerrado) está en
-[`docs/state.md`](../docs/state.md).
+cifras, Ola 12 y deudas abiertas (C9 cerrado en 12A en ambos backends GPU) está
+en [`docs/state.md`](../docs/state.md).
 
 ## Acta histórica (checkpoint anterior, Blood 0.0.19)
 

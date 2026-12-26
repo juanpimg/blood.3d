@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 11 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 12 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -19,6 +19,43 @@
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
+
+## Ola 12 (integrada en `main`: 12A) · **C9 CERRADO**
+
+- **12A GPU C9 cerrado en WebGL2 y WebGPU:** solo arnés
+  (`bench/browser/showcase-gpu.js` 108 347 B, `showcase-shaders.js` 29 868 B,
+  nuevo `showcase-decal.js` 87 569 B con `contact_marble_128.bin` exacto; debe
+  viajar junto al arnés, servido automáticamente por el MCP sin cambios; shaders
+  de producción intactos). Causas corregidas: (1) decal de contacto (albedo
+  sintético sin mármol×tinta CPU y ORM/AO 1×1 subido como 128² en GL → textura
+  negra), (2) `readGlb` forzaba `dur ≥ 1` para Walk (0,7083 s) y desfasaba el
+  clip Z → paleta Fox, (3) normales skinned `inverse(mat3(model))·(mat3(sk)·n)`
+  GLSL, `inverse` exacta WGSL y Y-flip de `raw_shadow`, (4) cubemap IBL WGSL:
+  `writeTexture` con `bytesPerRow` acolchado a 256 dejaba mips 1/2 a cero →
+  subida sin padding y downsample en float.
+- **PSNR (dB) / SSIM antes (11A) → después (12A), goldens CPU 8B:** WebGL2 f0
+  32,84/0,962 → **34,93/0,977**, f180 18,62/0,724 → **36,97/0,995**, f405
+  21,16/0,783 → **34,94/0,990**, f540 24,54/0,851 → **32,36/0,976**, f870
+  27,47/0,920 → **33,74/0,981**; WebGPU f0 21,91/0,639 → **34,86/0,976**,
+  f180 15,82/0,612 → **37,73/0,996**, f405 17,97/0,644 → **34,60/0,989**,
+  f540 20,13/0,720 → **32,26/0,974**, f870 22,11/0,814 → **33,76/0,981**.
+  Umbral intacto ≥ 30 dB y ≥ 0,95 SSIM en los 5 frames de ambos backends;
+  mínimo 32,26 dB / 0,9742.
+- **Evidencia 900 frames GPU reales:** `v12_webgl2.mp4` y `v12_webgpu.mp4`
+  (900 frames, 30,000000 s, h264 1080×1920 + AAC, `gpu_error: null`),
+  `verify_artifact ok: true` policy `gpu-perceptual` **0 mismatches** en
+  `[0, 450, 899]`, `ffprobe` 900 frames; las 5 anclas extraídas del farm
+  reproducen las métricas (`c9_900_*.json`). Copias locales ignoradas por git
+  en `films/showcase/out/showcase30_gpu_webgl2.mp4` y
+  `showcase30_gpu_webgpu.mp4`. Carta C9 three.js r188 intacta 55,833 dB /
+  0,999985 / ΔE 0,0957 (no repetida). Limitación residual: ~0,005 RMSE lineal
+  en IBL especular por downsample de mips `32/32/16 → 32/16/8`. Evidencia
+  `/home/jp/opencode-gpu-qa/v12/`; acta en
+  [`bench/calibration.md`](../bench/calibration.md) (Ola 12).
+- **Puertas Ola 12 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
+  MCP 46/46, 51 presupuestos, 318/318 paridad, 12 spikes,
+  `sha256sum -c tools/ai-eval.sha256`. Render CPU final, póster y demo PT
+  intactos.
 
 ## Ola 11 (integrada en `main`: 11A / 11B)
 
@@ -253,17 +290,17 @@
   **Defectos menores residuales:** facetas low-poly propias del zorro, leve
   moteado suave del suelo y gradiente diagonal muy tenue en pared f870 (difuso,
   no las bandas de 7B).
-- **C9 (no cerrado):** tras 11A la mejor medición es WebGL2 f0 **32,84 dB /
-  0,962** (C9 OK solo en f0), f180–f870 18,62–27,47 dB / 0,724–0,920, y
-  WebGPU 15,82–22,11 dB / 0,612–0,814 frente a los goldens post-8B
-  (`post: neutral`, OETF única). Resueltos: post neutral, IBL exacto embebido,
-  radiancia HDR lineal (fondo RMSE 0,001; casco < 0,0016 en 8 puntos),
-  `inverse(mat3(world))`, `worldShade`, `raw_shadow`, `perLightEm`, metálico y
-  fuga de estado WGPU. Residual dominante: solape sombra/albedo del suelo
-  (~12 % en f180) y radiancia de fondo WGPU / chroma-post WGSL. Umbral intacto
-  ≥ 30 dB y SSIM ≥ 0,95 en los 5 frames en ambos backends, sin `ok` falseado
-  ni render GPU de 900 frames. Carta C9 PBR frente a three.js r188 intacta:
-  55,833 dB / 0,999985 / ΔE 0,0957 (`ok=true`).
+- **C9 (CERRADO en 12A, ver Ola 12 arriba):** frente a los goldens post-8B
+  (`post: neutral`, OETF única), los 5 frames superan ≥ 30 dB y ≥ 0,95 SSIM en
+  WebGL2 (32,36–36,97 dB / 0,9757–0,9947) y WebGPU (32,26–37,74 dB /
+  0,9742–0,9956), confirmado sobre renders GPU de 900 frames con
+  `verify_artifact ok: true` (`gpu-perceptual`, 0 mismatches). Resueltos en
+  11A–12A: post neutral, IBL exacto embebido, radiancia HDR lineal,
+  `inverse(mat3(world))`, `worldShade`, `raw_shadow`, `perLightEm`, metálico,
+  fuga de estado WGPU, decal de contacto, duración de clip Walk, normales
+  skinned y mips IBL WGSL. Limitación residual ~0,005 RMSE lineal en IBL
+  especular. Carta C9 PBR frente a three.js r188 intacta: 55,833 dB /
+  0,999985 / ΔE 0,0957 (`ok=true`).
 
 ## Contexto histórico (Ola 7) y splits
 
@@ -279,10 +316,10 @@
 
 ## Deudas conocidas
 
-- **C9** (paridad perceptual CPU↔GPU del showcase, arriba): tras 11A queda el
-  solape sombra/albedo del suelo (~12 % en f180), la radiancia de fondo WGPU y
-  el chroma-post WGSL; el render final de 900 frames con el look 8B ya **no
-  está pendiente** (9B, `ab2a6963…`).
+- **C9** (paridad perceptual CPU↔GPU del showcase): **cerrado en 12A** en
+  WebGL2 y WebGPU con 900 frames GPU verificados; queda solo la limitación
+  residual ~0,005 RMSE lineal en IBL especular. El render final CPU de 900
+  frames con el look 8B sigue vigente (9B, `ab2a6963…`).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
