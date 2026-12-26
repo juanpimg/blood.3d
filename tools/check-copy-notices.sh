@@ -40,7 +40,12 @@ for d in pkg examples bench tools; do
 done
 matches=""
 if [ -n "$dirs" ]; then
-    matches=$(grep -RInE --exclude='*.md' '^[[:space:]]*//[[:space:]]*Adapted from bloodshot[[:space:]]' $dirs 2>/dev/null || true)
+    scan_status=0
+    matches=$(grep -RInE --exclude='*.md' '^[[:space:]]*//[[:space:]]*Adapted from bloodshot[[:space:]]' $dirs 2>/dev/null) || scan_status=$?
+    if [ "$scan_status" -gt 1 ]; then
+        echo "check-copy-notices: scan failed (grep status $scan_status)" >&2
+        exit 1
+    fi
 fi
 
 count=0
