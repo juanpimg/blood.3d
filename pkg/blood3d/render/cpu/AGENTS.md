@@ -196,8 +196,5 @@ fijada en `simd_tests.blood`.
 
 Tests: `debug_materials_v2_tests.blood` (píxel esperado, UV, sombra, distancia,
 flat shading, determinismo y 0 allocs).
-
-## Captura exacta (bit-exact D2)
-
-- `exact_capture.blood`: `ExactCapture`/`ExactCapturePlanes` (Q16.16) + `render_scene_v2_exact` captura `tri_id`/baricéntricas/depth y `hdr_q` display-linear sin tocar `render_scene_v2`.
-- El camino normal (`render_scene_v2`) no cambia bytes; la captura es opt-in y `ExactCapture.disabled()` no asigna.
+## Captura exacta (D2)
+- `exact_capture.blood`: `render_scene_v2_exact` captura `tri_id`/bary/depth y `hdr_q` Q16.16 opt-in; `render_scene_v2` intacto.

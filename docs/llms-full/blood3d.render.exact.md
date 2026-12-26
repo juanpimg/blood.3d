@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 18 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 29 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -40,6 +40,53 @@ Converts `f32` to Q16.16 with round-half-away-from-zero and saturation.
 ### `pub fn q16_from_f64(v: f64) -> i32`
 
 Converts `f64` to Q16.16 with round-half-away-from-zero and saturation.
+
+## `pkg/blood3d/render/exact/encode.blood`
+
+### `pub fn encode_rgba8_plane(hdr_q: [i32], width: u32, height: u32, dither: bool) -> Vec<u8>`
+
+Encodes a Q16.16 linear RGBA plane into deterministic RGBA8 bytes.
+`hdr_q` is row-major RGBA Q16.16 (4 values per pixel). Dithering uses a
+fixed signed Bayer4 nudge derived from pixel coordinates (no clock/randomness).
+
+## `pkg/blood3d/render/exact/math.blood`
+
+### `pub const Q16_ONE: i32`
+
+Q16.16 one (1.0).
+
+### `pub fn encode_rgba8_q16(r: i32, g: i32, b: i32, a: i32, dither_q8: i32) -> [u8; 4]`
+
+Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.
+
+### `pub fn q16_add_sat(a: i32, b: i32) -> i32`
+
+Saturating add for Q16.16/i32.
+
+### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
+
+Clamp to `[lo, hi]`.
+
+### `pub fn q16_mul(a: i32, b: i32) -> i32`
+
+Q16.16 multiply with round-half-away-from-zero and saturation.
+
+### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
+
+Saturating subtract for Q16.16/i32.
+
+### `pub fn q16_to_u8_linear(v: i32) -> u8`
+
+Linear (non-sRGB) Q16.16 to u8.
+
+### `pub fn srgb_encode_q16_u8(v: i32) -> u8`
+
+Deterministic Q16.16 linear->sRGB encode to 8-bit (0..255), no floats.
+Input is clamped to [0, 65536]. Uses integer piecewise sRGB.
+
+### `pub fn srgb_encode_q16_u8_dither(v: i32, dither_q8: i32) -> u8`
+
+Dithered sRGB encode: `dither_q8` is signed Q8 offset (-128..127 maps to -0.5..~0.5 LSB).
 
 ## `pkg/blood3d/render/exact/scene.blood`
 
@@ -115,6 +162,12 @@ Encodes `ExactScene` into the canonical unpadded `B3DX` v1 byte format.
 ### `pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]`
 
 BLAKE3 hash of the canonical `B3DX` encoding of `s`.
+
+## `pkg/blood3d/render/exact/tables.blood`
+
+### `pub fn srgb_encode_lut(x: i32) -> u8`
+
+Lookup sRGB encode for Q16.16 linear value using 257-entry LUT.
 
 ## `pkg/blood3d/render/exact/visibility.blood`
 

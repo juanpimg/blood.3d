@@ -470,9 +470,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   ~0,005 RMSE lineal en IBL especular. **Look v9 (13B) pendiente de
   re-validación y re-render CPU/GPU de 900 frames en Ola 14**; el render 9B
   (`ab2a6963…`) queda invalidado.
-- **Pixel-exactitud GPU D1/D2** (13A): no alcanzados (≤1 LSB, ≥99,9 % idénticos,
-  ≥60 dB / 0 bytes); causas restantes documentadas en el Acta · Ola 13 de
-  `bench/calibration.md`.
+- **Pixel-exactitud GPU D1/D2** (13A): el modo opt-in `exact` (`preview_frame`/`render_farm` con `exact: true`, gate `tools/check-bit-exact.sh --exact --require d2`) alcanza **D2 en frame 405 (2026-12-26)** con CPU autoritativo: WebGL2 y WebGPU devuelven bytes RGBA8 idénticos al golden CPU (max 0, 100 % idénticos, SSIM 1.0). Queda pendiente extender la evidencia a las 5 anclas/900 frames y cerrar D2 con shading GPU propio (M1/M2 del plan bit-exact).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
