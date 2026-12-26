@@ -167,6 +167,38 @@ test "l3: metallic sphere reflects the environment and responds to ambient energ
                                                       view, 0.2f32, f0)[0u64]) < 0.001f32
 }
 
+fn gradient_cube(size: u32) -> CubeTexture {
+    let s = size
+    let data: Vec<f32> = Vec.with_capacity<f32>(6u64 * s.to_u64() * s.to_u64() * 4u64)
+    let face = 0u32
+    while face < 6u32 {
+        let y = 0u32
+        while y < s {
+            let x = 0u32
+            while x < s {
+                let v = (x.to_f32() + 0.5f32) / s.to_f32()
+                data.push(v); data.push(v); data.push(v); data.push(1.0f32)
+                x += 1u32
+            }
+            y += 1u32
+        }
+        face += 1u32
+    }
+    CubeTexture { size: s, data }
+}
+
+test "l3: CubeTexture.sample interpolates across texel boundaries without rectangular steps" {
+    let cube = gradient_cube(4u32)
+    // Crossing a texel boundary on the +X face with a tiny angular change.
+    let a = cube.sample([1.0f32, 0.04f32, 0.02f32])
+    let b = cube.sample([1.0f32, 0.04f32, -0.02f32])
+    assert std.f32.abs(a[0u64] - b[0u64]) < 0.08f32
+    let chain = CubeMipChain { mips: [cube] }
+    let ma = chain.sample([1.0f32, 0.04f32, 0.02f32], 0.82f32)
+    let mb = chain.sample([1.0f32, 0.04f32, -0.02f32], 0.82f32)
+    assert std.f32.abs(ma[0u64] - mb[0u64]) < 0.08f32
+}
+
 @budget(max_heap_allocs: 0)
 priv fn alloc_free_ibl_v2(sh: [f32; 27], mips: CubeMipChain, lut: BrdfLut) -> f32 {
     let d = sample_ibl_diffuse(sh, [0.0f32, 1.0f32, 0.0f32])

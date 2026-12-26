@@ -61,7 +61,8 @@ fn clamp01_ibl(x: f32) -> f32 {
     if !(x > 0.0f32) { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
 }
 
-/// Samples `cube`...
+/// Samples `cube` with deterministic bilinear filtering inside the selected
+/// face, avoiding hard texel rectangles in low-resolution GGX mipmaps.
 pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3] {
     let ax = std.f32.abs(dir[0u64])
     let ay = std.f32.abs(dir[1u64])
@@ -87,12 +88,30 @@ pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3] {
     let u = clamp01_ibl(uc * inv + 0.5f32)
     let v = clamp01_ibl(vc * inv + 0.5f32)
     let s = cube.size
-    let tx = (u * (s - 1u32).to_f32() + 0.5f32).to_u32()
-    let ty = (v * (s - 1u32).to_f32() + 0.5f32).to_u32()
-    let cx = if tx >= s { s - 1u32 } else { tx }
-    let cy = if ty >= s { s - 1u32 } else { ty }
-    let idx = (face.to_u64() * s.to_u64() * s.to_u64() + cy.to_u64() * s.to_u64() + cx.to_u64()) * 4u64
-    [cube.data[idx], cube.data[idx + 1u64], cube.data[idx + 2u64]]
+    if s == 0u32 { return [0.0f32; 3] }
+    let sm = (s - 1u32).to_f32()
+    let fx = u * sm
+    let fy = v * sm
+    let x0 = fx.to_u32()
+    let y0 = fy.to_u32()
+    let x1 = if x0 + 1u32 < s { x0 + 1u32 } else { s - 1u32 }
+    let y1 = if y0 + 1u32 < s { y0 + 1u32 } else { s - 1u32 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let f = face.to_u64()
+    let c00 = face_texel_ibl(cube, f, x0.to_u64(), y0.to_u64())
+    let c10 = face_texel_ibl(cube, f, x1.to_u64(), y0.to_u64())
+    let c01 = face_texel_ibl(cube, f, x0.to_u64(), y1.to_u64())
+    let c11 = face_texel_ibl(cube, f, x1.to_u64(), y1.to_u64())
+    let out = [0.0f32; 3]
+    let ch = 0u64
+    while ch < 3u64 {
+        let a = c00[ch] + (c10[ch] - c00[ch]) * tx
+        let b = c01[ch] + (c11[ch] - c01[ch]) * tx
+        out[ch] = a + (b - a) * ty
+        ch += 1u64
+    }
+    out
 }
 
 /// Precomputed diffuse...
