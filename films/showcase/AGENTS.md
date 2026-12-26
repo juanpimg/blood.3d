@@ -99,11 +99,15 @@ Correcciones de fidelidad v8 (previews `cpu_raster`, `ssaa:1`, `post neutral`):
 - **Zorro f405:** `target.x = -0,12` en el plano `guardian` (shot 3), sin tocar
   el arco del zorro; cola completa `x=[110,981]` en f405, f540/f870 intactos.
 
-Receta de previews `recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`
-y anclas `pixel_blake3` (f0/f180/f405/f540/f870):
+Receta contextual de previews 8B
+`recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`
+(`CACHE_TAG=showcase-v8-01`; en `5c79879` el real es `e36ae9ba…` en `ssaa:1` y
+`aaf92982…` en `ssaa:2`) y anclas `pixel_blake3` (f0/f180/f405/f540/f870):
 `a4c7ad14…`, `019571be…`, `8c9467c4…`, `8d051e03…`, `b59cb116…` en
-`/home/jp/opencode-showcase-v8/final/`. El `video_sha256` de 7B (`25d776fb…`)
-está invalidado por este look y el render final de 900 frames pendiente.
+`/home/jp/opencode-showcase-v8/final/`. El render final vigente es 9B
+(`video_sha256=ab2a6963…`, `recipe_hash=aaf92982…`, `ssaa:2`, 63,0 min, 6
+workers, `verify_artifact ok=true`); el de 7B (`25d776fb…`) y anteriores quedan
+invalidados. Reconciliación en `bench/calibration.md` (Ola 9 `(d)`).
 
 ## Cómo reproducirlo
 

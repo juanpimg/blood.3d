@@ -753,15 +753,17 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
   `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
 
-> **Vigencia (Ola 7 / 7B):** el **render final vigente actual** es el de 7B
+> **Vigencia histórica (Ola 7 / 7B, superada por 9B):** en su momento el
+> **render final vigente** fue el de 7B
 > (`recipe_hash=ab89cdf92ec766332670104597b84b1d406534074713d234e0ca5e92a9c4393b`,
 > `video_sha256=25d776fb5fcc8b34c61cb5976fe9d21e28b945bdb2fb2caad89c4caec8e8d6d9`,
-> acta `(f)` al final). Ni `video_sha256=bb2a7310…` (esta sección, look pre-5C
-> y casco pre-6E) ni `video_sha256=172a8e79…` (render 6B, look 5C pero casco
-> hueco pre-6E) ni `399106c4…` / `d8a0a356…` representan el look actual: son
-> **históricos y superados** (7C cambia además los píxeles del suelo frente a
-> Ola 6). **C9 sigue NO cerrado** con los goldens CPU frescos `5828a1fa…`
-> (7A, ≥ 30 dB y ≥ 0,95 SSIM sin rebajar), ver apartado 7A abajo.
+> acta `(f)` al final), invalidado por el look 8B y sustituido por el render
+> final de 9B (`ab2a6963…`, acta de Ola 9 `(c)`). Ni `video_sha256=bb2a7310…`
+> (esta sección, look pre-5C y casco pre-6E) ni `video_sha256=172a8e79…`
+> (render 6B, look 5C pero casco hueco pre-6E) ni `399106c4…` / `d8a0a356…`
+> representan el look actual: son **históricos y superados** (7C cambia además
+> los píxeles del suelo frente a Ola 6). **C9 sigue NO cerrado** (≥ 30 dB y ≥
+> 0,95 SSIM sin rebajar), ver apartado Ola 9 `(c)`.
 
 - **Corto 30 s / 30 fps (CPU, verificado · acta histórica Ola 2 · reforma visual «Materia
   y luz»)**: `films/showcase` 1080×1920, 900 frames, `ssaa: 2`, set de estudio
@@ -1486,7 +1488,8 @@ PSNR (dB) / SSIM global **antes (v7) → después (v8)**:
 >
 **C9 NO cerrado:** umbral intacto **≥ 30 dB y SSIM ≥ 0,95**, sin render GPU
 de 900 frames ni `ok` falseado. Además, estos goldens `5828a1fa…` quedan
-> **obsoletos por el cambio de escena de 8B** (`e177b088…`): la iteración
+> **obsoletos por el cambio de escena de 8B** (`e177b088…`, hash contextual
+> documentado en `(b)`, reconciliado en el acta de Ola 9 `(d)`): la iteración
 > siguiente debe corregir radiancia/normales/mips, regenerar goldens post-8B y
 > re-medir desde esa base. La carta C9 PBR frente a three.js r188 sigue intacta:
 > **55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`).
@@ -1517,12 +1520,17 @@ Cuatro defectos del QA de 7B corregidos con medición (`cpu_raster`, `ssaa:1`,
 Bayer4 rompe bandas planas de forma determinista y gradiente oscuro sRGB vs
 bytes lineares.
 
-**Nueva receta vigente:**
-`recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`.
+**Receta documentada por 8B (contextual, NO el hash vigente del render
+final):** `recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`,
+calculada con `CACHE_TAG=showcase-v8-01`/contexto distinto; en la copia
+congelada `5c79879` el hash real de esta misma receta visual es
+`e36ae9ba…` (`ssaa:1`) / `aaf92982…` (`ssaa:2`, render final de 9B).
 Anclas `pixel_blake3` CPU `ssaa:1` f0/f180/f405/f540/f870:
-`a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` / `b59cb116…`;
-evidencia `/home/jp/opencode-showcase-v8/final/`. **Este look invalida el
-render final de 7B** (`25d776fb…` / `ab89cdf9…`) y todos los anteriores.
+`a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` / `b59cb116…`
+(idénticas a los goldens 9A y al `ssaa:1` de `5c79879`; 9B usa `ssaa:2`);
+evidencia `/home/jp/opencode-showcase-v8/final/`.
+Reconciliación completa en Ola 9 `(d)`. **Este look invalida el render final
+de 7B** (`25d776fb…` / `ab89cdf9…`) y todos los anteriores.
 
 ### (c) 8C · una sola OETF sRGB en el path tracer (deuda resuelta)
 
@@ -1549,28 +1557,25 @@ firmas y doc comments `///` en `namespace blood3d.video`;
 idéntico: `pixel_blake3=ee6f708f…`, `video_sha256=bf3fb503…`
 (`recipe_hash=b8772560…`, equivalente en 0.0.23).
 
-### (e) Vigencia del corto CPU y C9 tras Ola 8
+### (e) Vigencia del corto CPU y C9 tras Ola 8 (histórica, superada por 9B)
 
-El **look vigente es 8B** (`recipe_hash=e177b088…`, hashes `(b)`), y el
-**render final de 900 frames con ese look está PENDIENTE para Ola 9**: todavía
-no hay `video_sha256` ni `verify_artifact` para 8B. Por tanto `25d776fb…`
-(7B) y todos los renders previos quedan **invalidados / históricos** y no se
-presentan como vigentes; tampoco se ejecutó el render GPU de 900 frames.
-**C9 sigue NO cerrado** con el umbral intacto (≥ 30 dB, SSIM ≥ 0,95): la base
-8A documenta la regresión contra goldens `5828a1fa…` que 8B dejó obsoletos;
-Ola 9 debe corregir radiancia/normales/mips de GGX, regenerar goldens post-8B
-y re-medir, además de renderizar y verificar el corto final con el look 8B.
+El **look vigente pasó a ser 8B** (`e177b088…` contextual, hashes `(b)`), con
+el **render final de 900 frames PENDIENTE en ese momento**; por tanto
+`25d776fb…` (7B) y todos los renders previos quedaron **invalidados /
+históricos** y no se presentan como vigentes; tampoco se ejecutó el render GPU
+de 900 frames. **C9 sigue NO cerrado** con el umbral intacto (≥ 30 dB, SSIM ≥
+0,95): la base 8A documenta la regresión contra goldens `5828a1fa…` que 8B
+dejó obsoletos. Ola 9 completó el render final CPU y la re-medición GPU en los
+apartados `(a)`–`(d)` del acta de Ola 9; el render final vigente es `ab2a6963…`.
 
 
-## Acta · Ola 9: arnés v7 + look 8B, split render/cpu y estado del corte (2026-12-26)
+## Acta · Ola 9: arnés v7 + look 8B, render final 9B y split render/cpu (2026-12-26)
 
 Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1438/1438 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
 `blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
-huecos), 75 códigos `B3D`. Lo no medido queda declarado pendiente: el render
-final de 900 frames con el look 8B (9B) sigue en curso. Estado vigente en
-`docs/state.md`.
+huecos), 75 códigos `B3D`. Estado vigente en `docs/state.md`.
 
 ### (a) 9A · decisión de revertir 8A exacto y restaurar el arnés v7 + deltas 8B
 
@@ -1641,18 +1646,72 @@ docs generadas regeneradas con `tools/gen-docs.sh --write`
 `HASH_L10_PROCEDURAL_CHART=5c671c08…`; showcase f405
 `pixel_blake3=8c9467c4b78d58705efe67e4469de954f21ea542b59c2a0602578a155c9ce2e0`.
 
-### (c) Vigencia del corto CPU, C9 y nota de `recipe_hash`
+### (c) 9B · render final de 900 frames con el look 8B (**final vigente actual**)
 
-El look vigente sigue siendo **8B** (anclas `(a)`); el **render final de 900
-frames con ese look está PENDIENTE** (9B en curso), por lo que no hay
-`video_sha256` vigente nuevo y `25d776fb…` (7B) y anteriores siguen
-invalidados / históricos. **C9 sigue NO cerrado** con la mejor medición de `(a)`
-y la causa residual documentada; la verificación visual del corto completo se
-rehará al rematar 9B.
+Render completo de `films/showcase` en la copia congelada `5c79879` con look
+**8B** sobre **Blood 0.0.23**: 900 frames, 1080×1920, `ssaa: 2`, `quality
+final`, `post neutral`, `policy: bit-exact`, `backend: cpu_raster`,
+`streaming: true`, 6 workers (`nice -n 10`), timeout de frame **300 s desde el
+primer intento** (sin reanudación: 900 renderizados / 0 reutilizados). Tiempo
+total **3780,1 s (63,0 min)** = **4,20 s/frame** de pared (**25,20
+worker-s/frame**).
 
-Nota de reconciliación para ese remate: en `5c79879` el `recipe_hash` real del
-look 8B es `e36ae9ba…` (`ssaa:1`) / `aaf92982…` (`ssaa:2`), y la generación de
-goldens CPU de 9A sobre la copia aislada registra `91a580ca…` (`ssaa:1`,
-`post:neutral`), frente a `e177b088…` documentado en el acta 8B (probable
-diferencia de `CACHE_TAG`/contexto); los 5 `pixel_blake3` anclas coinciden
-bit-exacto. No se modifica el acta 8B sin evidencia de 9B.
+- `recipe_hash=aaf9298214928d267780cd97da26ccf3e7b6aa285f59aeb87a0fab47bb48eb19`
+  (`ssaa: 2`; para `ssaa: 1` en `5c79879` es `e36ae9ba…`; ver reconciliación
+  en `(d)`).
+- `video_sha256=ab2a6963d410757af0bdd145e84dce4fdad82be749e2a025905058db2790b452`,
+  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+  **13 604 614 B (13,0 MiB)**, **3,63 Mb/s** (30 s).
+- `verify_artifact`: `ok: true`, `checked_frames: [0, 450, 899]`,
+  `mismatches: []`, `policy: "bit-exact"`, `backend: "cpu_raster"`,
+  `tolerance: null`.
+- `ffprobe`: h264 High 1080×1920 30/1 fps, 900 frames, 30,000000 s +
+  AAC LC 44100 Hz mono (30,000000 s).
+- Evidencia: `/home/jp/opencode-render-v9/{render,verify,ffprobe,manifest}.json`
+  y `/home/jp/opencode-render-v9/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
+  el MP4 (`ab2a6963…`) está en `/home/jp/opencode-render-v9/out/showcase30.mp4`
+  y copiado en `films/showcase/out/showcase30.mp4` (artefacto ignorado, no
+  commiteado).
+
+**QA visual honesto:** casco exterior opaco y sólido (visor y paneles PBR, sin
+interior hueco ni transparencias); resueltos los defectos de 7B: sin bandas
+diagonales duras en la pared ni parche rectangular en el suelo en f405; zorro
+completo con la cola dentro del cuadro en f405 y f540; contraste y luz más
+ricos, sin recortes, acne ni banding evidente; títulos y créditos legibles
+(«MATERIA Y LUZ», «GEOMETRÍA, LUZ Y DETALLE»). **Defectos menores residuales:**
+facetas low-poly propias del modelo `Fox.glb`, leve moteado suave del suelo y
+gradiente diagonal muy tenue en la pared de f870 (difuso, no las bandas de 7B).
+No se falsea ninguna métrica ni se cierra C9 por este render.
+
+### (d) Vigencia del corto CPU, reconciliación de `recipe_hash` y C9
+
+**Final vigente actual:** `video_sha256=ab2a6963…` /
+`recipe_hash=aaf92982…` (`ssaa: 2`, `(c)`), con `verify_artifact ok=true` y
+audio incluido. Quedan **históricos / invalidados**: `25d776fb…` (7B,
+`ab89cdf9…`, look 7C/7D), `172a8e79…` (6B, casco hueco pre-6E),
+`bb2a7310…` (Ola 2, look pre-5C), `399106c4…` y `d8a0a356…`, así como sus
+recetas `ab89cdf9…`, `1353bab6…` y anteriores.
+
+**Reconciliación de hashes de receta (sin borrar trazabilidad):** el
+`e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0` que
+documentó 8B se calculó con `CACHE_TAG=showcase-v8-01` / contexto distinto
+(la receta parece incluir tag/contexto); en la copia congelada `5c79879` los
+hashes reales del mismo look 8B son `e36ae9ba…` (`ssaa: 1`) y `aaf92982…`
+(`ssaa: 2`). Los goldens CPU de 9A sobre la copia aislada registran
+`91a580ca…` (`ssaa: 1`, `post: neutral`), otra instantánea/contexto con los
+**mismos píxeles**: las 5 anclas `pixel_blake3` CPU `ssaa: 1` en
+f0/f180/f405/f540/f870 (`a4c7ad14…` / `019571be…` / `8c9467c4…` /
+`8d051e03…` / `b59cb116…`) coinciden **bit-exacto** entre 8B, 9A y el
+`ssaa:1` de `5c79879` (el render final 9B es `ssaa:2`). Por
+ello `e177b088…` queda como **histórico/contextual**, no como hash vigente, y
+`91a580ca…` como contexto de goldens 9A, sin alterar los hechos registrados
+en el acta 8B.
+
+**C9 NO cerrado:** tras 9A la mejor medición GPU sigue siendo WebGL2
+18,53–24,27 dB / SSIM 0,380–0,847 y WebGPU 13,53–22,88 dB / SSIM 0,243–0,806
+frente a los goldens post-8B; causa residual: divergencia estructural de
+especular/normales en DamaskHelmet y suelo f180, porque los shaders de
+producción (BRDF/SH9/IBL) difieren del rasterizador CPU. Umbral intacto
+≥ 30 dB y SSIM ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames. La carta
+C9 PBR frente a three.js r188 sigue intacta: **55,833 dB / 0,999985 / ΔE
+0,0957** (`ok: true`).

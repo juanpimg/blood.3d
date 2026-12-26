@@ -20,7 +20,7 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 9 (integrada en `main`: 9A / 9C; 9B en curso)
+## Ola 9 (integrada en `main`: 9A / 9B / 9C)
 
 - **9A arnés GPU v7 + deltas de look 8B (decisión: revertir 8A exacto):**
   `bench/browser/showcase-gpu.js` y `bench/browser/wgpu-host.js` vuelven al
@@ -50,6 +50,20 @@
   `status.json`, `final_*_metrics.json`). Validado: `blood check`, host
   web/wgpu 27/27, 1438/1438 tests, goldens 19/19 ×3, lint 0, MCP 46/46,
   `--check-shaders`.
+- **9B render final del corto con look 8B (final vigente actual):** copia
+  congelada `5c79879`, `films/showcase` 900 frames 1080×1920, `ssaa: 2`,
+  `quality final`, `post neutral`, `cpu_raster`, 6 workers (`nice -n 10`),
+  timeout 300 s desde el primer intento, **3780,1 s (63,0 min)**, **4,20
+  s/frame** de pared (**25,20 worker-s/frame**), 900 renderizados / 0
+  reutilizados. `recipe_hash=aaf9298214928d267780cd97da26ccf3e7b6aa285f59aeb87a0fab47bb48eb19`
+  (`ssaa: 2`), `video_sha256=ab2a6963d410757af0bdd145e84dce4fdad82be749e2a025905058db2790b452`,
+  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+  **13 604 614 B (13,0 MiB)**, 3,63 Mb/s. `verify_artifact ok=true`,
+  `[0,450,899]`, `mismatches:[]`, `bit-exact`, `tolerance:null`; `ffprobe`
+  h264 1080×1920 30/1 900 frames 30,000000 s + AAC 44100 Hz mono 30 s.
+  Evidencia `/home/jp/opencode-render-v9/{render,verify,ffprobe,manifest}.json`
+  y `qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`; MP4 ignorado en
+  `films/showcase/out/showcase30.mp4` (no commiteado).
 - **9C split `render/cpu`:** `scene_render_v2.blood` 1 182 → **448 LOC** +
   `scene_render_v2_gbuffer.blood` (**496**) + `scene_render_v2_shading.blood`
   (**242**); `texture.blood` 1 068 → **463 LOC** + `texture_views.blood`
@@ -98,7 +112,8 @@
   sub-código; Bayer4 rompe bandas planas determinista; gradiente oscuro sRGB
   vs bytes lineares). **Receta documentada por 8B
   `e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`**
-  (`CACHE_TAG=showcase-v8-01`), hashes CPU `ssaa:1 post neutral` f0/f180/f405/
+  (`CACHE_TAG=showcase-v8-01`, **contextual/histórico, no vigente**; ver
+  reconciliación abajo), hashes CPU `ssaa:1 post neutral` f0/f180/f405/
   f540/f870: `a4c7ad14…` / `019571be…` / `8c9467c4…` / `8d051e03…` /
   `b59cb116…` (evidencia `/home/jp/opencode-showcase-v8/final/`).
 - **8C color PT (deuda de doble sRGB resuelta):** `pt_rgba8_from_hdr` y
@@ -116,43 +131,54 @@
   preview f0 de `sample-film` `pixel_blake3=ee6f708f…` /
   `video_sha256=bf3fb503…` idénticos (`recipe_hash=b8772560…`).
 
-## Estado del corto (vigente) y pendientes de Ola 9
+## Estado del corto (vigente)
 
-- **Look vigente: 8B** (anclas CPU `ssaa:1` arriba).
-  **El render final de 900 frames con el look 8B está PENDIENTE** (9B en
-  curso); no hay `video_sha256` vigente aún. Los renders anteriores, incluido
-  el de 7B (`video_sha256=25d776fb…`, `recipe_hash=ab89cdf9…`) y `bb2a7310…`,
-  `172a8e79…`, `399106c4…`, `d8a0a356…`, quedan **invalidados / históricos** y
-  no deben citarse como vigentes.
-- **Nota de reconciliación para el remate de 9B:** en `5c79879` el
-  `recipe_hash` real del look 8B es `e36ae9ba…` (`ssaa:1`) / `aaf92982…`
-  (`ssaa:2`), y en la generación de goldens CPU de 9A sobre la copia aislada
-  es `91a580ca…` (`ssaa:1`, `post:neutral`), frente a `e177b088…` documentado
-  por 8B (probable diferencia de `CACHE_TAG`/contexto); los 5 `pixel_blake3`
-  anclas coinciden bit-exacto. No se cambia el acta 8B sin evidencia de 9B.
+- **Render final vigente (9B, look 8B):** `video_sha256=ab2a6963…` /
+  `recipe_hash=aaf92982…` (`ssaa:2`), **63,0 min**, 6 workers, **4,20 s/frame**
+  (25,20 worker-s/frame), `verify_artifact ok=true` bit-exacto con audio
+  (`415cebda…`, 13,0 MiB). Todos los renders anteriores (`25d776fb…` /
+  `ab89cdf9…` de 7B, `172a8e79…`, `bb2a7310…`, `399106c4…`, `d8a0a356…` y sus
+  recetas) quedan **históricos / invalidados** y no deben citarse como vigentes.
+- **Reconciliación de hashes de receta:** el `e177b088…` documentado por 8B se
+  calculó con `CACHE_TAG=showcase-v8-01`/contexto distinto y queda
+  **histórico/contextual**; en `5c79879` los hashes reales del mismo look 8B son
+  `e36ae9ba…` (`ssaa:1`) y `aaf92982…` (`ssaa:2`), y los goldens CPU de 9A
+  sobre la copia aislada registran `91a580ca…` (`ssaa:1`, `post:neutral`), otra
+  instantánea/contexto con los mismos píxeles: las 5 anclas `pixel_blake3`
+  CPU `ssaa:1` f0/f180/f405/f540/f870 (`a4c7ad14…`/`019571be…`/`8c9467c4…`/
+  `8d051e03…`/`b59cb116…`) coinciden **bit-exacto** entre 8B, 9A y el
+  `ssaa:1` de `5c79879` (9B renderiza con `ssaa:2`).
+- **QA visual del corto final (9B):** casco exterior opaco y sólido; sin
+  bandas diagonales duras en pared ni parche rectangular en suelo f405; zorro
+  completo con cola dentro de cuadro en f405 y f540; contraste/luz más ricos,
+  sin recortes, acne ni banding evidente; títulos y créditos legibles.
+  **Defectos menores residuales:** facetas low-poly propias del zorro, leve
+  moteado suave del suelo y gradiente diagonal muy tenue en pared f870 (difuso,
+  no las bandas de 7B).
 - **C9 (no cerrado):** tras 9A la mejor medición es WebGL2 18,53–24,27 dB /
   SSIM 0,380–0,847 y WebGPU 13,53–22,88 dB / SSIM 0,243–0,806 frente a los
   goldens post-8B; causa residual: divergencia estructural de
   especular/normales en DamaskHelmet y suelo f180, porque los shaders de
   producción difieren del BRDF/SH9/IBL CPU. Umbral intacto ≥ 30 dB y SSIM
-  ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames.
-- **Verificación visual post-8B:** los defectos de 7B (bandas, parche,
-  contraste, zorro) tienen fix aplicado y medido en previews; el QA visual del
-  corto completo se rehará con el render final de Ola 9. Cualquier defecto
-  residual que aparezca en ese render queda por verificar.
+  ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames. Carta C9 PBR frente a
+  three.js r188 intacta: 55,833 dB / 0,999985 / ΔE 0,0957 (`ok=true`).
 
-## Contexto histórico (Ola 7)
+## Contexto histórico (Ola 7) y splits
 
 - **7C** IBL bilineal (fix rectángulo del suelo); **7D** color único en
   `pipeline_v2` (compensación explícita en `films/showcase/scene.blood` que 8B
   ya no necesita); **7E** split glTF; **7A** arnés GPU alineado a los goldens
   `5828a1fa…` (pre-8B, superado por 8A/8B); **7B** render final
   `25d776fb…`/`ab89cdf9…` (invalidado por el look 8B).
+- **Splits completados:** 7E (`loaders/gltf`), 8D (`video/pipeline_v2.blood`) y
+  9C (`render/cpu`: `scene_render_v2.blood` y `texture.blood`), sin cambios de
+  API ni de píxeles. **Deuda PT de doble sRGB resuelta en 8C** (una sola OETF
+  sRGB; `frozen_showcase_look` explícito en `examples/pt-showcase`, intencional).
 
 ## Deudas conocidas
 
-- **C9** (paridad perceptual CPU↔GPU del showcase, arriba) y **render final de
-  900 frames con el look 8B** (9B en curso, Ola 9).
+- **C9** (paridad perceptual CPU↔GPU del showcase, arriba); el render final de
+  900 frames con el look 8B ya **no está pendiente** (9B, `ab2a6963…`).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
