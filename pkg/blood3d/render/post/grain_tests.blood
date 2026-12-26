@@ -1,0 +1,51 @@
+namespace blood3d.render.post
+
+test "film grain: luminance-aware amplitude preserves clean darks and is deterministic" {
+    let src = HdrBuffer.new(8u32, 4u32)
+    let sh = 0.005f32
+    let br = 0.5f32
+    let y = 0u32
+    while y < 4u32 {
+        let x = 0u32
+        while x < 8u32 {
+            let v = if x < 4u32 { sh } else { br }
+            src.set(x, y, [v, v, v, 1.0f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let dst = HdrBuffer.new(8u32, 4u32)
+    film_grain_pass(src, mut dst, 0.01f32, 7u32)
+    let dark_max = 0.0f32
+    let bright_max = 0.0f32
+    let y = 0u32
+    while y < 4u32 {
+        let x = 0u32
+        while x < 8u32 {
+            let d = std.f32.abs(dst.get_clamped(x.to_i32(), y.to_i32())[0u64]
+                - src.get_clamped(x.to_i32(), y.to_i32())[0u64])
+            if x < 4u32 {
+                if d > dark_max { dark_max = d }
+            } else {
+                if d > bright_max { bright_max = d }
+            }
+            x += 1u32
+        }
+        y += 1u32
+    }
+    assert bright_max > 0.0f32
+    assert dark_max < bright_max * 0.25f32
+
+    let dst2 = HdrBuffer.new(8u32, 4u32)
+    film_grain_pass(src, mut dst2, 0.01f32, 7u32)
+    let y = 0u32
+    while y < 4u32 {
+        let x = 0u32
+        while x < 8u32 {
+            assert std.f32.to_bits(dst.get_clamped(x.to_i32(), y.to_i32())[0u64])
+                == std.f32.to_bits(dst2.get_clamped(x.to_i32(), y.to_i32())[0u64])
+            x += 1u32
+        }
+        y += 1u32
+    }
+}

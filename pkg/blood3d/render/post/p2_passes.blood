@@ -70,7 +70,11 @@ pub fn rgb_shift_pass(src: HdrBuffer, mut dst: HdrBuffer, offset_px: i32) {
     }
 }
 
-/// Adds deterministic seeded film grain (`FilmShader`).
+/// Adds deterministic seeded film grain (`FilmShader`) with a luminance-aware
+/// roll-off: additive noise in linear HDR is disproportionately amplified by
+/// the sRGB OETF in dark tones, so the amplitude follows
+/// `(luma + 0.02) / (luma + 0.20)`. Mid/high lights keep their filmic texture
+/// while dark backdrops and floors stay clean.
 @overflow(wrap)
 pub fn film_grain_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32, seed: u32) {
     let y = 0u32
@@ -79,9 +83,11 @@ pub fn film_grain_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32, seed: 
         while x < src.width {
             let h = (x * 374761393u32 + y * 668265263u32 + seed * 1442695041u32) * 1274126177u32
             let n = ((h >> 16u32) & 0xFFFFu32).to_f32() / 65535.0f32 - 0.5f32
-            let g = n * strength
             let p = src.get_clamped(x.to_i32(), y.to_i32())
-            dst.set(x, y, [p[0] + g, p[1] + g, p[2] + g, p[3]])
+            let luma = 0.2126f32 * p[0u64] + 0.7152f32 * p[1u64] + 0.0722f32 * p[2u64]
+            let roll = (luma + 0.02f32) / (luma + 0.20f32)
+            let g = n * strength * roll
+            dst.set(x, y, [p[0u64] + g, p[1u64] + g, p[2u64] + g, p[3u64]])
             x += 1u32
         }
         y += 1u32

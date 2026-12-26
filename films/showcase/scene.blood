@@ -189,7 +189,7 @@ fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8],
 
 /// Versión de la receta de assets estáticos: subirla invalida toda la caché
 /// cuando cambian el set, el IBL o los parámetros de importación.
-const CACHE_TAG: str = "showcase-v8-01"
+const CACHE_TAG: str = "showcase-v9-02"
 
 /// Carga un blob de texturas PBR de set desde la caché, o lo genera y guarda.
 /// Formato: u64 w, u64 h, u64 len_base, base RGBA8, u64 len_occ, occ RGBA8.
@@ -350,10 +350,11 @@ fn contact_shadow_material(
     blood3d.material.MaterialStore.insert(mut world.materials, base)
 }
 
-/// Fondo de estudio: gradiente vertical Azul noche -> carbón, sin bandas
-/// especulares ni ventanas, con un suave halo central. Los bytes se codifican
-/// en sRGB con dithering Bayer4 antes de la etiqueta `Rgba8UnormSrgb`: así se
-/// evita la cuantización de ~13 % por paso que producían las bandas diagonales.
+/// Fondo de estudio: albedo sRGB uniforme Azul noche -> carbón. Un gradiente
+/// tan oscuro en una textura RGBA8 (pocos códigos) proyecta iso-contornos de
+/// cuantización diagonales sobre el plano oblicuo del plano final; la profundidad
+/// del fondo la aportan el IBL, la key y la viñeta, con un único dithering
+/// Bayer4 en la cuantización sRGB8 final (`encode_hdr_to_fb`).
 fn backdrop_material(
     mut world: World, cache: view blood3d.video.RecipeAssetCache, entry: str,
 ) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
@@ -375,18 +376,12 @@ fn backdrop_material(
     if !hit {
         let y = 0u32
         while y < h {
-            let v = (y.to_f32() + 0.5f32) / h.to_f32()
             let x = 0u32
             while x < w {
-                let u = (x.to_f32() + 0.5f32) / w.to_f32() * 2.0f32 - 1.0f32
-                let halo = std.f32.exp(-(u * u * 2.8f32 + (v - 0.42f32) * (v - 0.42f32) * 5.0f32))
-                let base_r = 0.0040f32 + 0.0040f32 * (1.0f32 - v) + 0.0050f32 * halo
-                let base_g = 0.0052f32 + 0.0048f32 * (1.0f32 - v) + 0.0055f32 * halo
-                let base_b = 0.0076f32 + 0.0064f32 * (1.0f32 - v) + 0.0070f32 * halo
                 let d = blood3d.render.post.ordered_dither(.Bayer4, x, y)
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_r), d))
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_g), d))
-                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_b), d))
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0070f32, d))
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0085f32, d))
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(0.0120f32, d))
                 px.push(255u8)
                 x += 1u32
             }
@@ -1416,6 +1411,9 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         let hit = blood3d.video.RecipeCacheIo.read_fast(cache, "fox_tex.bin") ?? Vec.new<u8>()
         let from_cache = hit.len() > 0u64
         let opts = blood3d.loaders.gltf.ImportOptions {
+            // Fox.glb no trae NORMAL y tiene 3 vértices por triángulo: sin
+            // suavizado por ángulo de pliegue el zorro queda con sombreado plano.
+            smooth_normal_angle_deg: 60.0f32
             decode_textures: !from_cache
             ..blood3d.loaders.gltf.ImportOptions.default()
         }

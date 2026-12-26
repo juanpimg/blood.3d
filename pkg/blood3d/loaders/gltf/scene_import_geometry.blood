@@ -98,6 +98,156 @@ fn add_at(mut v: Vec<f32>, at: u64, d: [f32; 3]) {
     v[at] += d[0u64]; v[at + 1u64] += d[1u64]; v[at + 2u64] += d[2u64]
 }
 
+/// Quantized position key for deterministic welding of coincident vertices.
+@derive(Copy, Eq, Hash)
+struct WeldPosKey {
+    x: i64
+    y: i64
+    z: i64
+}
+
+fn weld_key_component(v: f32) -> i64 {
+    let q = std.f32.floor(v * 10000.0f32 + 0.5f32)
+    let clamped = if q > 1.0e12f32 { 1.0e12f32 }
+        else if q < -1.0e12f32 { -1.0e12f32 }
+        else { q }
+    clamped.to_i64()
+}
+
+/// Deterministic crease-angle normal smoothing for low-poly meshes without a
+/// `NORMAL` attribute (e.g. unindexed Fox.glb, whose 3 vertices per triangle
+/// would otherwise get pure flat shading). Coincident vertices are welded by a
+/// 1e-4 position key; a face contributes to a vertex only when its unit normal
+/// is within `cos_threshold` of one of that vertex's own faces, so folds
+/// below the crease angle blend smoothly while sharp edges stay crisp.
+fn derive_smooth_normals(positions: [f32], indices: [u32], cos_threshold: f32) -> Vec<f32> {
+    let nverts = positions.len() / 3u64
+    let ntri = indices.len() / 3u64
+    let face_n = Vec.filled(ntri * 3u64, 0.0f32)
+    let face_u = Vec.filled(ntri * 3u64, 0.0f32)
+    let t = 0u64
+    while t < ntri {
+        let ia = indices[t * 3u64].to_u64()
+        let ib = indices[t * 3u64 + 1u64].to_u64()
+        let ic = indices[t * 3u64 + 2u64].to_u64()
+        let b = t * 3u64
+        if ia < nverts && ib < nverts && ic < nverts {
+            let pa = ia * 3u64
+            let pb = ib * 3u64
+            let pc = ic * 3u64
+            let e1 = [positions[pb] - positions[pa],
+                      positions[pb + 1u64] - positions[pa + 1u64],
+                      positions[pb + 2u64] - positions[pa + 2u64]]
+            let e2 = [positions[pc] - positions[pa],
+                      positions[pc + 1u64] - positions[pa + 1u64],
+                      positions[pc + 2u64] - positions[pa + 2u64]]
+            let n = [e1[1u64] * e2[2u64] - e1[2u64] * e2[1u64],
+                     e1[2u64] * e2[0u64] - e1[0u64] * e2[2u64],
+                     e1[0u64] * e2[1u64] - e1[1u64] * e2[0u64]]
+            face_n[b] = n[0u64]; face_n[b + 1u64] = n[1u64]; face_n[b + 2u64] = n[2u64]
+            let l2 = n[0u64] * n[0u64] + n[1u64] * n[1u64] + n[2u64] * n[2u64]
+            if l2 > 1.0e-16f32 && std.f32.is_finite(l2) {
+                let inv = 1.0f32 / std.f32.sqrt(l2)
+                face_u[b] = n[0u64] * inv
+                face_u[b + 1u64] = n[1u64] * inv
+                face_u[b + 2u64] = n[2u64] * inv
+            }
+        }
+        t += 1u64
+    }
+    // Weld positions in first-appearance order (Map only resolves keys).
+    let group_of = Vec.filled(nverts, 0u64)
+    let key_to_group = Map.new<WeldPosKey, u64>()
+    let groups = Vec.new<WeldPosKey>()
+    let i = 0u64
+    while i < nverts {
+        let b = i * 3u64
+        let key = WeldPosKey {
+            x: weld_key_component(positions[b])
+            y: weld_key_component(positions[b + 1u64])
+            z: weld_key_component(positions[b + 2u64])
+        }
+        let g = match key_to_group.lookup(key) {
+            .Some(found) => found
+            .None => {
+                let added = groups.len()
+                groups.push(key)
+                let _ = key_to_group.insert(key, added)
+                added
+            }
+        }
+        group_of[i] = g
+        i += 1u64
+    }
+    let tris_of_group = Vec.with_capacity<Vec<u64>>(groups.len())
+    let gi = 0u64
+    while gi < groups.len() {
+        tris_of_group.push(Vec.new<u64>())
+        gi += 1u64
+    }
+    let faces_of_vert = Vec.with_capacity<Vec<u64>>(nverts)
+    let i = 0u64
+    while i < nverts {
+        faces_of_vert.push(Vec.new<u64>())
+        i += 1u64
+    }
+    let t = 0u64
+    while t < ntri {
+        let k = 0u64
+        while k < 3u64 {
+            let vi = indices[t * 3u64 + k].to_u64()
+            if vi < nverts {
+                tris_of_group[group_of[vi]].push(t)
+                faces_of_vert[vi].push(t)
+            }
+            k += 1u64
+        }
+        t += 1u64
+    }
+    let out = Vec.filled(nverts * 3u64, 0.0f32)
+    let i = 0u64
+    while i < nverts {
+        let bucket = tris_of_group[group_of[i]]
+        let own = faces_of_vert[i]
+        let j = 0u64
+        while j < bucket.len() {
+            let t2 = bucket[j]
+            let b2 = t2 * 3u64
+            let include = false
+            let k = 0u64
+            while k < own.len() && !include {
+                let b1 = own[k] * 3u64
+                let dot = face_u[b1] * face_u[b2]
+                    + face_u[b1 + 1u64] * face_u[b2 + 1u64]
+                    + face_u[b1 + 2u64] * face_u[b2 + 2u64]
+                if dot >= cos_threshold { include = true }
+                k += 1u64
+            }
+            if include {
+                out[i * 3u64] += face_n[b2]
+                out[i * 3u64 + 1u64] += face_n[b2 + 1u64]
+                out[i * 3u64 + 2u64] += face_n[b2 + 2u64]
+            }
+            j += 1u64
+        }
+        let b = i * 3u64
+        let l2 = out[b] * out[b] + out[b + 1u64] * out[b + 1u64] + out[b + 2u64] * out[b + 2u64]
+        if l2 > 1.0e-12f32 && std.f32.is_finite(l2) {
+            let inv = 1.0f32 / std.f32.sqrt(l2)
+            out[b] *= inv; out[b + 1u64] *= inv; out[b + 2u64] *= inv
+        } else if own.len() > 0u64 {
+            let fb = own[0u64] * 3u64
+            out[b] = face_u[fb]
+            out[b + 1u64] = face_u[fb + 1u64]
+            out[b + 2u64] = face_u[fb + 2u64]
+        } else {
+            out[b] = 0.0f32; out[b + 1u64] = 0.0f32; out[b + 2u64] = 1.0f32
+        }
+        i += 1u64
+    }
+    out
+}
+
 fn draco_flags(raw: view RawDoc) -> Vec<bool> {
     let flags: Vec<bool> = Vec.new()
     if raw.meshes.len() > 0u64 {
@@ -135,6 +285,12 @@ fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
         let nverts = p.positions.len() / 3u64
         let normals: Vec<f32> = if p.normals.len() >= nverts * 3u64 {
             p.normals
+        } else if options.compute_normals
+            && options.smooth_normal_angle_deg > 0.0f32
+            && options.smooth_normal_angle_deg < 180.0f32 {
+            let angle = options.smooth_normal_angle_deg * 0.017453292519943295f32
+            derive_smooth_normals(p.positions.view_of(), p.indices.view_of(),
+                std.f32.cos(angle))
         } else if options.compute_normals {
             derive_normals(p.positions.view_of(), p.indices.view_of())
         } else {

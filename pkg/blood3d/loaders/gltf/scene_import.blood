@@ -9,6 +9,10 @@ pub struct ImportOptions {
     pub compute_tangents: bool = true
     /// Derive area-weighted normals when the file omits `NORMAL`.
     pub compute_normals: bool = true
+    /// Crease angle in degrees (0 disables) for welding coincident vertices
+    /// when deriving normals: faces within this angle share a smoothed normal,
+    /// sharper creases stay split. Only applies when `NORMAL` is omitted.
+    pub smooth_normal_angle_deg: f32 = 0.0f32
     /// Allocate `ResourceStore` textures for embedded images.
     pub decode_textures: bool = true
     /// Owner tag of the imported `Scene`'s name interner.
@@ -23,6 +27,7 @@ pub fn ImportOptions.default() -> ImportOptions {
     ImportOptions {
         compute_tangents: true,
         compute_normals: true,
+        smooth_normal_angle_deg: 0.0f32,
         decode_textures: true,
         scene_owner: 1u32,
         texture_budget_bytes: 67108864u64,
@@ -240,7 +245,9 @@ pub fn content_hash_of(bytes: [u8], options: ImportOptions) -> [u8; 32] {
         if options.compute_tangents { 1u8 } else { 0u8 },
         if options.compute_normals { 1u8 } else { 0u8 },
         if options.decode_textures { 1u8 } else { 0u8 },
-        0u8,
+        if options.smooth_normal_angle_deg > 0.0f32 && options.smooth_normal_angle_deg < 180.0f32 {
+            (std.f32.floor(options.smooth_normal_angle_deg + 0.5f32)).to_u8()
+        } else { 0u8 },
         (options.scene_owner & 0xFFu32).to_u8(),
         ((options.scene_owner >> 8u32) & 0xFFu32).to_u8(),
         ((options.scene_owner >> 16u32) & 0xFFu32).to_u8(),

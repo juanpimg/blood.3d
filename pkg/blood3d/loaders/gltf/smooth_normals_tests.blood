@@ -1,0 +1,138 @@
+namespace blood3d.loaders.gltf
+
+fn sn_build_glb(json: str, bin: [u8]) -> Vec<u8> {
+    let jb = std.bytes.of_str(json)
+    let jpad = (4u64 - (jb.len() & 3u64)) & 3u64
+    let jlen = jb.len() + jpad
+    let bpad = (4u64 - (bin.len() & 3u64)) & 3u64
+    let blen = bin.len() + bpad
+    let out = std.bytes.Bytes.new()
+    out.push_u32_le(0x46546C67u32)
+    out.push_u32_le(2u32)
+    out.push_u32_le((20u64 + jlen + 8u64 + blen).to_u32())
+    out.push_u32_le(jlen.to_u32())
+    out.push_bytes([0x4Au8, 0x53u8, 0x4Fu8, 0x4Eu8])
+    out.push_bytes(jb.view_of())
+    let k = 0u64
+    while k < jpad { out.push_byte(0x20u8); k += 1u64 }
+    out.push_u32_le(blen.to_u32())
+    out.push_bytes([0x42u8, 0x49u8, 0x4Eu8, 0x00u8])
+    out.push_bytes(bin)
+    let k = 0u64
+    while k < bpad { out.push_byte(0u8); k += 1u64 }
+    out.into_vec()
+}
+
+fn sn_push_f32(mut out: std.bytes.Bytes, v: f32) {
+    out.push_u32_le(v.to_bits())
+}
+
+/// Two unindexed hinges sharing an edge along X: a shallow 30 degree fold
+/// (vertices 0..5) and a sharp 100 degree fold (vertices 6..11), no NORMAL.
+fn hinge_fixture() -> Vec<u8> fails { std.Malformed } {
+    let b = std.bytes.Bytes.new()
+    let shallow = 0.52359878f32
+    let sharp = 1.7453293f32
+    // Hinge 1: flat triangle A(0,0,0) B(1,0,0) C(0,1,0) + 30 deg fold
+    sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 1.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 1.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 1.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, std.f32.cos(shallow));
+        sn_push_f32(mut b, -std.f32.sin(shallow))
+    // Hinge 2: offset in X by 4, 100 deg fold (crease must stay sharp)
+    sn_push_f32(mut b, 4.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 5.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 4.0f32); sn_push_f32(mut b, 1.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 4.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 5.0f32); sn_push_f32(mut b, 0.0f32); sn_push_f32(mut b, 0.0f32)
+    sn_push_f32(mut b, 4.0f32); sn_push_f32(mut b, std.f32.cos(sharp));
+        sn_push_f32(mut b, -std.f32.sin(sharp))
+    let json = std.bytes.Bytes.new()
+    json.push_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":")
+    json.push_str(std.text.show(b.len()))
+    json.push_str("}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":")
+    json.push_str(std.text.show(b.len()))
+    json.push_str("}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":12,")
+    json.push_str("\"type\":\"VEC3\",\"min\":[0,-1,-1],\"max\":[5,1,1]}],")
+    json.push_str("\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],")
+    json.push_str("\"nodes\":[{\"mesh\":0,\"name\":\"hinges\"}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
+    let json = json.to_str()?
+    sn_build_glb(json, b.view_of())
+}
+
+fn sn_normal_of(g: blood3d.geometry.Geometry, vi: u64) -> [f32; 3] {
+    let at = vi * 96u64 + 12u64
+    [blood3d.geometry.read_f32(g.vertices(), at),
+     blood3d.geometry.read_f32(g.vertices(), at + 4u64),
+     blood3d.geometry.read_f32(g.vertices(), at + 8u64)]
+}
+
+test "gltf smooth normals: crease angle welds gentle folds and preserves sharp edges" {
+    provide { std.sys.Host } {
+        let bytes = hinge_fixture()?
+        let flat_opts = ImportOptions.default()
+        let flat = import_gltf(bytes.view_of(), flat_opts,
+            move ImportedScene.new(flat_opts))?
+        let opts = ImportOptions {
+            smooth_normal_angle_deg: 60.0f32
+            ..ImportOptions.default()
+        }
+        let sm = import_gltf(bytes.view_of(), opts, move ImportedScene.new(opts))?
+        let sm2 = import_gltf(bytes.view_of(), opts, move ImportedScene.new(opts))?
+        assert sm.content_hash == content_hash_of(bytes.view_of(), opts)
+        assert sm.content_hash != flat.content_hash
+        if flat.geometries.get(flat.primitives[0u64].geometry) is .Some(gf) {
+            if sm.geometries.get(sm.primitives[0u64].geometry) is .Some(gs) {
+                if sm2.geometries.get(sm2.primitives[0u64].geometry) is .Some(gs2) {
+                    assert gf.vertex_count() == 12u32
+                    assert gs.vertex_count() == gf.vertex_count()
+                    assert gs.index_count() == gf.index_count()
+                    // Default stays flat-derived: the folded triangle has n=(0,0.5,0.866).
+                    let nf = sn_normal_of(gf, 3u64)
+                    assert std.f32.abs(nf[0u64]) < 1.0e-5f32
+                    assert std.f32.abs(nf[1u64] - 0.5f32) < 1.0e-5f32
+                    assert std.f32.abs(nf[2u64] - 0.8660254f32) < 1.0e-5f32
+                    // Shallow 30 deg hinge: shared vertices (0,1 vs 3,4) get the same
+                    // smooth normal bisecting the two faces (~15 deg from +Z).
+                    let n0 = sn_normal_of(gs, 0u64)
+                    let n1 = sn_normal_of(gs, 1u64)
+                    let n3 = sn_normal_of(gs, 3u64)
+                    let n4 = sn_normal_of(gs, 4u64)
+                    assert std.f32.abs(n0[1u64] - n3[1u64]) < 1.0e-5f32
+                    assert std.f32.abs(n0[2u64] - n3[2u64]) < 1.0e-5f32
+                    assert std.f32.abs(n1[1u64] - n4[1u64]) < 1.0e-5f32
+                    assert std.f32.abs(n0[1u64] - 0.258819f32) < 1.0e-4f32
+                    assert std.f32.abs(n0[2u64] - 0.965926f32) < 1.0e-4f32
+                    // Sharp 100 deg hinge: shared vertices keep separate face normals.
+                    let s0 = sn_normal_of(gs, 6u64)
+                    let s3 = sn_normal_of(gs, 9u64)
+                    assert std.f32.abs(s0[2u64] - 1.0f32) < 1.0e-5f32
+                    assert s3[2u64] < -0.15f32
+                    // Bit-exact determinism over all vertices.
+                    let i = 0u64
+                    while i < gs.vertices().len() {
+                        assert gs.vertices()[i] == gs2.vertices()[i]
+                        i += 1u64
+                    }
+                } else { assert false }
+            } else { assert false }
+        } else { assert false }
+    }
+}
+
+test "gltf smooth normals: angle below the fold leaves derived normals unchanged" {
+    provide { std.sys.Host } {
+        let bytes = hinge_fixture()?
+        let opts = ImportOptions {
+            smooth_normal_angle_deg: 10.0f32
+            ..ImportOptions.default()
+        }
+        let out = import_gltf(bytes.view_of(), opts, move ImportedScene.new(opts))?
+        if out.geometries.get(out.primitives[0u64].geometry) is .Some(g) {
+            let n3 = sn_normal_of(g, 3u64)
+            assert std.f32.abs(n3[2u64] - 0.8660254f32) < 1.0e-5f32
+        } else { assert false }
+    }
+}
