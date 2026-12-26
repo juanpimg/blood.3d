@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1456 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1466 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -2150,3 +2150,132 @@ presupuestos, 318/318 paridad, 12 spikes, `check-context`, `check-repo`,
 `deps-check`, `gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh`,
 `sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders
 nuevos en la integración.
+
+## Acta · Ola 14: render final v9, C9 v9 y cierre de 10 familias P2 (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1466/1466 tests** (`BLOOD_NO_VERDICT_CACHE=1`, +10 de 14C), 19/19 goldens PNG
+×3, `blood lint` 0 findings, MCP **46/46**, **328/328** familias de paridad
+(52 huecos), 75 códigos `B3D`, 34 layouts, 50 paquetes, 17 apps. Estado vigente
+en `docs/state.md`; esta acta sustituye la vigencia pendiente del apartado (d)
+del Acta · Ola 13 sin alterar sus mediciones históricas.
+
+### (a) 14A · Render final CPU v9 (`films/showcase`)
+
+Render completo de 900 frames a 1080×1920 con `backend=cpu_raster`, `ssaa:2`,
+`quality:final`, `policy:bit-exact`, 6 workers con `nice 10` y timeout de
+300 s desde el 1.er intento (sin reanudación): **4497,0 s (74,95 min)**,
+**5,00 s/frame** (900 renderizados / 0 reutilizados).
+
+- `recipe_hash=ccaa6ee849b750d7e33a956e5ea4bf8ac44f47b09e913a97a3e52a64aaf57045`
+- `video_sha256=c458aa208e570595748f46c2d0efcfc438457d5f46910e421ffb0a7648fa8e3a`
+- `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`
+- Tamaño: **12 699 076 B (12,11 MiB)**; copia ignorada en
+  `films/showcase/out/showcase30.mp4`.
+- `verify_artifact`: `ok=true`, `policy=bit-exact`, `checked_frames=[0,450,899]`,
+  `mismatches=[]` sobre `cpu_raster`.
+- `ffprobe`: h264 1080×1920 30/1, 900 frames, 30,000000 s + AAC 44100 Hz mono
+  30 s.
+
+**QA visual:** zorro de cuerpo suave sin facetas, suelo sin moteado, pared
+uniforme sin gradiente ni banding (f870 `hp_x_sd`=0,40), casco exterior sólido,
+zorro completo, contraste/luz adecuados, títulos legibles, sin recortes ni
+acne. **Defecto menor honesto:** finos destellos/blancos de 1–2 px en la arista
+dorsal, oreja y base de la cola del zorro en f405 (costuras de mesh low-poly)
+y límite de color dorsal poligonal heredado de `Fox.glb`.
+
+Evidencia `/home/jp/opencode-render-v14/` (`driver.log`, `render.json`,
+`manifest.json`, `verify.json`, `ffprobe.json`, `qa/`). **Vigencia:** este es el
+render final vigente de look v9; `video_sha256=ab2a6963…` /
+`recipe_hash=aaf92982…` (9B, look 8B) y anteriores pasan a históricos,
+invalidados por el cambio de look de 13B.
+
+### (b) 14B · C9 v9 revalidado en WebGL2 y WebGPU (5 anclas)
+
+Solo arnés de navegador, sin tocar shaders de producción ni `gl-host.js` /
+`wgpu-host.js`: `showcase-gpu.js` (**121 145 B**; `backdropMap` uniforme v9
+`0,0070/0,0085/0,0120` con Bayer4+SDEC, `computeSmoothNormals` 60° / weld
+`1e-4` f32) y `showcase-shaders.js` (**32 033 B**; roll-off de grano
+`(luma+0,02)/(luma+0,20)` en GLSL y WGSL). Techos JS intactos: `gl-host.js`
+18 996 B ≤ 20 480 B, `wgpu-host.js` 24 516 B ≤ 24 576 B; `--check-shaders` OK.
+
+Goldens CPU v9 en `/home/jp/opencode-gpu-qa/v14/cpu_golden/`,
+`recipe_hash=90ced5ded84b3311c8d39bf83ac8da4f04f396592571d3e6df5ca616c699b443`,
+anclas `pixel_blake3` f0/f180/f405/f540/f870 `128cfa85…`/`8e0a66fb…`/
+`1a886cd9…`/`bf5674ba…`/`71cbf44b…` (idénticas a las de 13B). Adaptadores:
+ANGLE Intel Iris Xe (WebGL2) y nvidia lovelace (WebGPU); `gpu_error: null`.
+
+**PSNR (dB) / SSIM y diff stats contra goldens CPU v9** (máx LSB / media /
+p99 / %bytes idénticos; evidencia `v9b_webgl2_metrics.json` y
+`v9b_webgpu_metrics.json`):
+
+| Frame | WebGL2 PSNR / SSIM | WebGPU PSNR / SSIM | GL−CPU máx / media / p99 / %id | WGPU−CPU máx / media / p99 / %id |
+|---|---|---|---|---|
+| f0 | 33,912 / 0,970559 | 36,470 / 0,983773 | 124 / 3,4103 / 15 / 43,48 | 124 / 1,7750 / 12 / 69,27 |
+| f180 | 38,604 / 0,996254 | 38,933 / 0,996550 | 119 / 1,4526 / 12 / 42,06 | 119 / 1,1136 / 12 / 63,84 |
+| f405 | 38,590 / 0,995958 | 38,129 / 0,995537 | 140 / 1,9352 / 9 / 31,30 | 119 / 1,7157 / 9 / 45,03 |
+| f540 | 34,667 / 0,985538 | 33,681 / 0,982146 | 102 / 2,7562 / 17 / 29,55 | 111 / 2,7253 / 17 / 44,23 |
+| f870 | 32,897 / 0,977917 | 32,952 / 0,978086 | 93 / 2,9948 / 23 / 31,09 | 103 / 2,7349 / 23 / 45,34 |
+
+**C9 SÍ alcanzado (10/10 OK)** con el umbral intacto ≥ 30 dB y ≥ 0,95 SSIM en
+los 5 frames de ambos backends: mínimo **32,897 dB / 0,970559** (GL) y
+**32,952 dB / 0,978086** (WGPU). La carta C9 PBR frente a three.js r188
+permanece intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`, no
+repetida).
+
+**D1 (máx ≤ 1 LSB, ≥ 99,9 % idénticos, PSNR ≥ 60 dB) y D2 (0 bytes) NO
+alcanzados**: máx 93–140 LSB (GL) y 103–124 LSB (WGPU), % idénticos 29,55–43,48
+% (GL) y 44,23–69,27 % (WGPU). Causas residuales: `log2`/`pow` de `mathdet` f64
+frente a f32 del shader, filtrado hardware de cubemap frente a
+`cubeSampleBilinear`, G-buffer f16 en CPU y diferencias de rasterizado en
+siluetas.
+
+**Render GPU de 900 frames no realizado:** abortado por cambio de alcance al
+comprobar que no era necesario para cerrar C9; quedaron 615 frames GL cacheados
+y un MP4 parcial **no entregable** (`v14_webgl2.mp4` en la carpeta de evidencia,
+sin `verify_artifact` ni `ffprobe` de 900 frames). No se reemplaza la evidencia
+histórica de 900 frames GPU de 12A (`v12_webgl2.mp4` / `v12_webgpu.mp4`,
+look 8B), que sigue siendo válida solo para 8B.
+
+### (c) 14C · Cierre de diez familias P2 de paridad
+
+Lote opt-in de código puro y determinista (+17 ficheros, +10 tests →
+**1466/1466**), sin tocar el camino de render ni los layouts congelados:
+`P2-math-obb-capsule`, `P2-math-noise-halton`, `P2-math-color-lut`,
+`P2-math-surface-sampler`, `P2-utils-spacefilling`,
+`P2-utils-geom-compression`, `P2-utils-camera-sort`, `P2-geom-boxline-loft`,
+`P2-texture-flakes` y `P2-light-projector` (detalle y alcance en
+`docs/parity-gaps.md` y `docs/parity-decisions.md`).
+
+Paridad **318/318 → 328/328** familias (71 P0 / 92 P1 / 107 P2 / 58 P3),
+referencias citadas 717→734, huecos reales **69 → 52**; manifest
+`d0e0761d97b3437c25288e1dea21eb4de3e16884f5cafcdb125d2ab25879969f`.
+Límites declarados: sin DOM/canvas/`Math.random` ni reloj real; `flakes`
+sembrado con SplitMix64, no bit-exacto con `Math.random()` de r188;
+`frame_corners` en convención Z `[-1,1]` de r188 (D-07 para el renderer);
+`SurfaceSampler` sin interpolación de atributos por vértice; `ProjectorLight`
+sin integrar la proyección en el rasterizador; `simplex` sin 4D. Corpus,
+goldens y showcase f405 `1a886cd9…` intactos; 50 paquetes sin cambios;
+`docs/llms-full` regenerado (3291 pub items).
+
+### (d) Vigencia y deudas abiertas
+
+- **Vigente:** render CPU final `c458aa20…` / `ccaa6ee8…`; C9 v9 verificado en
+  las 5 anclas GL/WGPU sin render GPU 900 frames; paridad 328/328 (52 huecos);
+  1466 tests; MCP 46/46; 51 presupuestos; 50 paquetes; 17 apps.
+- **Deudas abiertas:** D1/D2 GPU (diff máx 93–140 LSB, %id 29–69 %);
+  destellos menores de 1–2 px en el zorro de f405; 52 huecos intencionales de
+  paridad (MaterialX 13, `ObjectLoader`/`is*` 6 por D-01, loaders de nicho 5,
+  nubes científicas 5, LWO 4, Collada 3, etc.); T1–T6 sin medir; IBL PT residual.
+
+### Verificación en reposo de Ola 14
+
+En la copia aislada de 14B: `blood check`, host web/wgpu 27/27, 1456/1456
+tests, goldens 19/19 ×3, `blood lint` 0 findings, `no-mutable-globals`,
+MCP 46/46, `--check-shaders` y techos JS. En `main` tras integrar 14A+14B+14C:
+8/8 `ai-gates.sh <gate> --json`, `ci.sh native`/`wasm`, MCP **46/46**, 51
+presupuestos, **1466/1466 tests**, 328/328 paridad (`tools/parity/check.sh` y
+`--phase release`), 12 spikes, `check-context`, `check-repo`, `deps-check`,
+`gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh`,
+`sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders.

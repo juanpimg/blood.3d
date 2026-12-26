@@ -6,10 +6,10 @@ está verificado contra el estado **M28 · Release 1.0**.
 ## Qué es blood.3d, en 5 líneas
 
 1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
-   paridad funcional con three.js r188 (318/318 familias cubiertas).
+   paridad funcional con three.js r188 (328/328 familias cubiertas, 52 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
-3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1456 tests,
+3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1466 tests,
    51 presupuestos `B-*`, 75 códigos `B3D`, determinismo bit-exacto (timestep
    fijo, semilla fija, sin reloj real ni azar del sistema); estado vigente y
    deudas en [`state.md`](state.md).
@@ -22,7 +22,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`state.md`](state.md) | 296 líneas / 19,3 KiB | estado vigente (Ola 11) y deudas abiertas |
+| 1 | [`state.md`](state.md) | 448 líneas / 29,6 KiB | estado vigente (Ola 14) y deudas abiertas |
 | 2 | [`../AGENTS.md`](../AGENTS.md) | 224 líneas / 11,0 KiB | mapa, convenciones duras, comandos exactos |
 | 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 211 líneas / 11,4 KiB | skill operativa: paquetes, flujo JSON-RPC del MCP, pitfalls |
 | 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,1 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |

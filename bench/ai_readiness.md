@@ -18,15 +18,15 @@ rúbrica sigue pendiente de una corrida real con sesiones sin contexto previo
 (una con `AGENTS.md` + `SKILL.md`, el control T6 sin ellos). Lo único verificable
 hoy son las puertas del checkout, registradas abajo.
 
-## Métricas medidas en este checkout (0.0.23, Ola 13)
+## Métricas medidas en este checkout (0.0.23, Ola 14)
 
 | Magnitud | Comando | Resultado |
 |---|---|---|
-| Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1456 executed=1456 passed=1456 failed=0` |
+| Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1466 executed=1466 passed=1466 failed=0` |
 | Goldens software | `blood test pkg/blood3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
 | MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 46 tests OK (44 de contrato + 2 de layout modular) |
 | Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |
-| Paridad three.js r188 | `tools/parity/check.sh` | 318/318 familias (71 P0 / 92 P1 / 97 P2 / 58 P3), 69 huecos documentados |
+| Paridad three.js r188 | `tools/parity/check.sh` | 328/328 familias (71 P0 / 92 P1 / 107 P2 / 58 P3), 52 huecos documentados |
 | Lint y globales | `blood lint`, `tools/no-mutable-globals.sh` | 0 findings; sin globales mutables en el núcleo |
 | Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 716 B / 32 768 B) |
 | Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 95 comandos, 34 layouts, `shaders.js` sincronizado |
@@ -34,8 +34,8 @@ hoy son las puertas del checkout, registradas abajo.
 
 Las ocho subórdenes de `tools/ai-gates.sh` siguen cableados (`check`, `lint`,
 `test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`). El estado vigente de
-cifras, Ola 13 y deudas abiertas (C9 cerrado en 12A/13A para look 8B, v9
-pendiente de re-validación; D1/D2 pendientes) está en
+cifras, Ola 14 y deudas abiertas (C9 v9 validado en 5 anclas GL/WGPU; sin
+render GPU 900 frames; D1/D2 pendientes) está en
 [`docs/state.md`](../docs/state.md).
 
 ## Acta histórica (checkpoint anterior, Blood 0.0.19)

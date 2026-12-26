@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 13 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 14 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -11,14 +11,70 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1456/1456 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
+- **Tests:** 1466/1466 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 46/46 tests (44 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
-  provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
-  (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
+  provisionales) sin cambios de techo; 328/328 familias frente a three.js r188
+  (52 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
+
+## Ola 14 (integrada en `main`: 14A / 14B / 14C)
+
+- **14A · Render final CPU v9 (`films/showcase`):** 900 frames 1080×1920,
+  `ssaa:2`, `cpu_raster` bit-exacto, 6 workers `nice 10`, timeout 300 s desde el
+  1.er intento; 4497,0 s (74,95 min), 5,00 s/frame (900 renderizados / 0
+  reutilizados). `recipe_hash=ccaa6ee849b750d7e33a956e5ea4bf8ac44f47b09e913a97a3e52a64aaf57045`,
+  `video_sha256=c458aa208e570595748f46c2d0efcfc438457d5f46910e421ffb0a7648fa8e3a`,
+  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+  12 699 076 B (12,11 MiB). `verify_artifact ok=true` `[0,450,899]`
+  `mismatches=[]` policy `bit-exact`; `ffprobe` h264 1080×1920 30/1, 900 frames,
+  30,000000 s + AAC 44100 mono 30 s. QA: zorro de cuerpo suave sin facetas,
+  suelo sin moteado, pared uniforme sin gradiente/bandas (f870 `hp_x_sd`=0,40),
+  casco exterior sólido, zorro completo, contraste/luz adecuados, títulos
+  legibles, sin recortes/acne/banding; **defecto menor honesto**: finos
+  destellos/blancos de 1–2 px en arista dorsal, oreja y base de la cola del
+  zorro en f405 (costuras mesh low-poly) y límite de color dorsal poligonal
+  heredado de `Fox.glb`. Evidencia `/home/jp/opencode-render-v14/`; MP4
+  ignorado en `films/showcase/out/showcase30.mp4`. **Render final vigente**;
+  `ab2a6963…`/`aaf92982…` y anteriores pasan a históricos (invalidados por v9).
+- **14B · C9 v9 revalidado en WebGL2 y WebGPU (5 anclas, sin render GPU 900
+  frames):** `showcase-gpu.js` (121 145 B; `backdropMap` uniforme v9
+  0,0070/0,0085/0,0120 con Bayer4+SDEC, `computeSmoothNormals` 60° / weld
+  1e-4 f32) y `showcase-shaders.js` (32 033 B; roll-off de grano
+  `(luma+0,02)/(luma+0,20)` GLSL/WGSL). Goldens CPU v9 en
+  `/home/jp/opencode-gpu-qa/v14/cpu_golden/`,
+  `recipe_hash=90ced5ded84b3311c8d39bf83ac8da4f04f396592571d3e6df5ca616c699b443`,
+  anclas `128cfa85…`/`8e0a66fb…`/`1a886cd9…`/`bf5674ba…`/`71cbf44b…`.
+  **C9 SÍ alcanzado** en f0/f180/f405/f540/f870 en ambos backends: GL
+  33,912/0,970559, 38,604/0,996254, 38,590/0,995958, 34,667/0,985538,
+  32,897/0,977917 (mín **32,897 dB / 0,9706**); WGPU 36,470/0,983773,
+  38,933/0,996550, 38,129/0,995537, 33,681/0,982146, 32,952/0,978086
+  (mín **32,952 dB / 0,9781**). Diff GL−CPU máx 93–140 LSB, media 1,45–3,41,
+  p99 9–23, %id 29,55–43,48; WGPU−CPU máx 103–124, media 1,11–2,73, p99 9–23,
+  %id 44,23–69,27. **D1 (≤1 LSB, ≥99,9 % id, ≥60 dB) y D2 (0 bytes) no
+  alcanzados**: `log2/pow` `mathdet` f64 vs f32 shader, filtrado hardware
+  cubemap, G-buffer f16 y rasterizado. Render GPU 900 frames **abortado por
+  cambio de alcance** (opcional para C9; 615 frames GL cacheados, MP4 parcial
+  no entregable); carta C9 three.js r188 intacta 55,833 dB / 0,999985 /
+  ΔE 0,0957. Evidencia `/home/jp/opencode-gpu-qa/v14/`.
+- **14C · Cierre de 10 familias P2 de paridad:** Obb/Capsule,
+  ImprovedNoise/simplex/Halton, colormaps/HSV/P3, SurfaceSampler,
+  Hilbert/Gosper, compresión octaédrica, camera sort, box-line/loft,
+  FlakesTexture, ProjectorLight (+17 ficheros, +10 tests → **1466/1466**).
+  Paridad **318/318 → 328/328** (71/92/107/58), citados 717→734, huecos
+  **69 → 52**; inventario sha `d0e0761d…`. Límites: sin DOM/canvas/
+  `Math.random`; flakes sembrado no bit-exacto r188; `frame_corners` Z[-1,1];
+  SurfaceSampler sin atributos; ProjectorLight no integrado en el rasterizador;
+  simplex sin 4D.
+- **Puertas Ola 14 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
+  MCP 46/46, 51 presupuestos, 328/328 paridad, 12 spikes,
+  `sha256sum -c tools/ai-eval.sha256`, `--check-shaders`, `gen-docs.sh --check`
+  y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
+- **Deudas abiertas:** D1/D2 GPU, destellos menores del zorro en f405,
+  52 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual y
+  ausencia de render GPU 900 frames sobre v9.
 
 ## Ola 13 (integrada en `main`: 13A / 13B / 13C)
 
