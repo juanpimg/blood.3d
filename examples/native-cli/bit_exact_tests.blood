@@ -1,0 +1,113 @@
+namespace native_cli
+
+const BE_DIR: str = "/tmp/opencode/b3d-bit-exact-tests"
+
+fn be_png(changed: u8) -> Vec<u8> {
+    let px = Vec.new<u8>()
+    let i = 0u64
+    while i < 1600u64 {
+        px.push(if i == 1599u64 { 200u8 + changed } else { 40u8 })
+        px.push(50u8)
+        px.push(60u8)
+        // One non-opaque alpha forces png_encode to emit RGBA8 (color type 6).
+        px.push(if i == 1599u64 { 254u8 } else { 255u8 })
+        i += 1u64
+    }
+    image.png_encode(image.Image { w: 40u32, h: 40u32, pixels: px }) ?? Vec.new<u8>()
+}
+
+fn be_write(name: str, bytes: Vec<u8>) -> str needs { std.sys.Fs } {
+    std.sys.Fs.make_dir_all(BE_DIR) ?? ()
+    let path = "${BE_DIR}/${name}"
+    std.sys.Fs.write(path, bytes) ?? ()
+    path
+}
+
+test "bit-exact: identical PNGs report d2_ok and max 0" {
+    provide { std.sys.Host } {
+        let a = be_write("same_a.png", be_png(0u8))
+        let b = be_write("same_b.png", be_png(0u8))
+        let r = dispatch(["bit-exact", a, b, "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let d = std.json.decode<native_cli.bit_exact.DiffJson>(r.stdout) ?? return
+        assert d.max == 0u8
+        assert d.mean == 0.0f64
+        assert d.p99 == 0u8
+        assert d.identical_pct == 100.0f64
+        assert d.d1_ok
+        assert d.d2_ok
+    }
+}
+
+test "bit-exact: one LSB delta passes D1 and fails D2" {
+    provide { std.sys.Host } {
+        let a = be_write("d1_a.png", be_png(0u8))
+        let b = be_write("d1_b.png", be_png(1u8))
+        let r = dispatch(["bit-exact", a.clone(), b.clone(), "--json"])
+        assert r.status == 0u8
+        let d = std.json.decode<native_cli.bit_exact.DiffJson>(r.stdout) ?? return
+        assert d.max == 1u8
+        assert d.d1_ok
+        assert !d.d2_ok
+        let req = dispatch(["bit-exact", a.clone(), b.clone(), "--json", "--require", "d2"])
+        assert req.status == 1u8
+        assert req.stderr == ""
+        let failed = std.json.decode<native_cli.bit_exact.DiffJson>(req.stdout) ?? return
+        assert !failed.d2_ok
+    }
+}
+
+test "bit-exact: two LSB delta fails D1 and D2" {
+    provide { std.sys.Host } {
+        let a = be_write("d2_a.png", be_png(0u8))
+        let b = be_write("d2_b.png", be_png(2u8))
+        let r = dispatch(["bit-exact", a.clone(), b.clone(), "--json", "--require-d1"])
+        assert r.status == 1u8
+        assert r.stderr == ""
+        let d = std.json.decode<native_cli.bit_exact.DiffJson>(
+            dispatch(["bit-exact", a, b, "--json"]).stdout) ?? return
+        assert d.max == 2u8
+        assert !d.d1_ok
+        assert !d.d2_ok
+        assert d.identical_pct > 90.0f64
+    }
+}
+
+test "bit-exact: raw RGBA8 buffers are supported" {
+    provide { std.sys.Host } {
+        let pa = Vec.new<u8>()
+        let pb = Vec.new<u8>()
+        let i = 0u64
+        while i < 400u64 {
+            pa.push(40u8)
+            pa.push(50u8)
+            pa.push(60u8)
+            pa.push(255u8)
+            pb.push(if i == 0u64 { 41u8 } else { 40u8 })
+            pb.push(50u8)
+            pb.push(60u8)
+            pb.push(255u8)
+            i += 1u64
+        }
+        let a = be_write("a.rgba", pa)
+        let b = be_write("b.rgba", pb)
+        let d = std.json.decode<native_cli.bit_exact.DiffJson>(
+            dispatch(["bit-exact", a, b, "--json", "--require", "d1"]).stdout) ?? return
+        assert d.max == 1u8
+        assert d.d1_ok
+        assert !d.d2_ok
+    }
+}
+
+test "bit-exact: usage errors return exit 2 without faking ok" {
+    provide { std.sys.Host } {
+        let r = dispatch(["bit-exact", "only-one"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("usage")
+        let bad = dispatch(["bit-exact", "/tmp/opencode/b3d-bit-exact-tests/a.rgba",
+                            "/tmp/opencode/b3d-bit-exact-tests/b.rgba", "--require", "d3"])
+        assert bad.status == 2u8
+    }
+}

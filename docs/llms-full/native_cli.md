@@ -15,7 +15,43 @@
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 44 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 48 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `examples/native-cli/bit_exact_cli.blood`
+
+### `pub struct BitExactResult`
+
+Result of a `bit-exact` subcommand: stdout, stderr and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 1 requirement not met, 2 usage or invalid input.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub struct DiffJson`
+
+Diff metrics of two RGBA8 planes for the D1/D2 bit-exact contract.
+
+**Miembros:**
+
+- `max`: Largest absolute per-channel RGB difference (0..255).
+- `mean`: Mean absolute per-channel RGB difference.
+- `p99`: 99th percentile of the per-channel RGB absolute differences.
+- `identical_pct`: Percentage of RGB channels with zero difference (0..100).
+- `psnr_db`: PSNR in dB over RGB; `null` represents infinite PSNR (identical planes).
+- `ssim`: Global SSIM over RGB with C1=650.25 and C2=5852.25.
+- `d1_ok`: D1: max <= 1 LSB, >= 99.9% identical channels and PSNR >= 60 dB.
+- `d2_ok`: D2: zero differing bytes (max == 0).
+
+### `pub fn diff(left: [u8], right: [u8]) -> DiffJson`
+
+Computes D1/D2 diff metrics over the RGB channels of two equal-size RGBA8 planes.
+
+### `pub fn dispatch(argv: [str]) -> BitExactResult needs { std.sys.Fs }`
+
+Dispatches `bit-exact <a> <b> [--json] [--require d1|d2] [--require-d1|--require-d2]`.
+Inputs are PNG files or raw RGBA8 buffers; all diff stats run over RGB.
 
 ## `examples/native-cli/catalog.blood`
 

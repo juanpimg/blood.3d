@@ -28,6 +28,27 @@ blood run native_cli.main -- info
 ni escriben en `film.json`; las órdenes aún pendientes devuelven exit 3 con
 un diagnóstico en stderr.
 
+## Contrato D1/D2 (`bit_exact_cli.blood`)
+
+`bit-exact <a.rgba|png> <b.rgba|png> [--json] [--require d1|d2]` compara dos
+planos RGBA8 (PNG decodificado a RGBA8 o buffer crudo) sobre los canales RGB y
+devuelve `{max,mean,p99,identical_pct,psnr_db,ssim,d1_ok,d2_ok}`:
+
+- `d1_ok`: `max <= 1` LSB, `identical_pct >= 99,9 %` y `psnr_db >= 60 dB`
+  (`psnr_db: null` = PSNR infinito, planos idénticos).
+- `d2_ok`: `max == 0` (0 bytes RGB distintos).
+- `p99` se calcula con histograma de 256 cubos; `mean`, `identical_pct`,
+  `psnr` (MSE f64) y `ssim` global (`C1=650,25`, `C2=5852,25`) recorren RGB.
+- Exit 0 si cumple `--require` (o sin requisito), 1 si no lo cumple emitiendo
+  igualmente las métricas, 2 por error de uso o entrada ilegible; el diagnóstico
+  va siempre a stderr. Se despacha en `cli_args.blood` sin entrar en `COMMANDS`
+  para no alterar `info --json` ni `help`.
+
+`tools/check-bit-exact.sh` orquesta la comparación CPU ↔ WebGL2 ↔ WebGPU
+(vía MCP `preview_frame` o con fixtures `--cpu`/`--gl`/`--wgpu`), nunca imprime
+`ok` si falta un backend y devuelve exit 3 en ese caso. Baseline en
+`bench/bit-exact-baseline.json`; test autónomo en `tools/tests/check_bit_exact_test.sh`.
+
 ## Catálogo de API y recetas
 
 `catalog.blood` consulta `docs/catalog.tsv` (6 columnas tabuladas:

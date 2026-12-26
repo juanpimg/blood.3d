@@ -3267,6 +3267,7 @@ recipe	docs	Reglas que valen en todas las recetas	Reglas que valen en todas las 
 fn	film_sample	main	pub fn main() -> u8	Minimal deterministic sample video for the blood3d MCP harness.	docs/llms-full/film_sample.md
 fn	geometry_gallery	main	pub fn main() -> u8	Walks every builder of `blood3d.geometry` without rendering: it checks the counts, that every index is in range, that nothing grew, that bounds are finite, that normals are unit and UVs finite, and that the builders are deterministic byte...	docs/llms-full/geometry_gallery.md
 fn	gltf_bench	main	pub fn main() -> u8 needs { std.sys.Fs }	Measures the pure decode time of the corpus grid.glb (300 meshes, PNG). Prints the median nanoseconds over 20 decodes after 2 warmups.	docs/llms-full/gltf_bench.md
+struct	native_cli	BitExactResult	pub struct BitExactResult	Result of a `bit-exact` subcommand: stdout, stderr and exit status.	docs/llms-full/native_cli.md
 const	native_cli	CATALOG_PATH	pub const CATALOG_PATH: str	Relative path to the generated catalog of API docs and recipes.	docs/llms-full/native_cli.md
 const	native_cli	COMMANDS	pub const COMMANDS: [str; 8]	Agent-facing subcommands advertised by `info --json`.	docs/llms-full/native_cli.md
 struct	native_cli	CatalogEntry	pub struct CatalogEntry	One row of `docs/catalog.tsv` (six tab-separated columns).	docs/llms-full/native_cli.md
@@ -3277,6 +3278,7 @@ struct	native_cli	CheckJson	pub struct CheckJson	One named preflight check of `v
 struct	native_cli	CliResponse	pub struct CliResponse	Pure result of one CLI invocation: stdout text, stderr text and exit code.	docs/llms-full/native_cli.md
 struct	native_cli	ClippingCheck	pub struct ClippingCheck	Serialised result of the `clipping` check.	docs/llms-full/native_cli.md
 const	native_cli	DEFAULT_LIMIT	pub const DEFAULT_LIMIT: u64	Default number of matches returned by `catalog <query>`.	docs/llms-full/native_cli.md
+struct	native_cli	DiffJson	pub struct DiffJson	Diff metrics of two RGBA8 planes for the D1/D2 bit-exact contract.	docs/llms-full/native_cli.md
 struct	native_cli	EffectiveJson	pub struct EffectiveJson	Effective parameters after `--set` overrides, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	FlashCheck	pub struct FlashCheck	Serialised result of the `flash` check.	docs/llms-full/native_cli.md
 struct	native_cli	ImageResult	pub struct ImageResult	Pure result of an image subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
@@ -3299,6 +3301,8 @@ const	native_cli	VERSION	pub const VERSION: str	Release version of blood.3d.	doc
 struct	native_cli	VerifyJson	pub struct VerifyJson	JSON payload of `verify --json`, in declaration order.	docs/llms-full/native_cli.md
 fn	native_cli	check_assets	pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }	Checks that every declared asset exists, is non-empty and matches its optional SHA-256 digest.	docs/llms-full/native_cli.md
 fn	native_cli	check_flash	pub fn check_flash(means: [f64], fps: f64, delta: f64) -> FlashCheck	Detects flash spikes (an up/down pair in 1 s) and strobes (>2 large changes in 1 s), returning the number of distinct bursts.	docs/llms-full/native_cli.md
+fn	native_cli	diff	pub fn diff(left: [u8], right: [u8]) -> DiffJson	Computes D1/D2 diff metrics over the RGB channels of two equal-size RGBA8 planes.	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> BitExactResult needs { std.sys.Fs }	Dispatches `bit-exact <a> <b> [--json] [--require d1|d2] [--require-d1|--require-d2]`. Inputs are PNG files or raw RGBA8 buffers; all diff stats run over RGB.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }	Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs }	Dispatches `pick <png> <x,y> [--json]` and `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).	docs/llms-full/native_cli.md

@@ -1,0 +1,195 @@
+namespace native_cli.bit_exact
+
+/// Diff metrics of two RGBA8 planes for the D1/D2 bit-exact contract.
+@derive(Copy, std.Json)
+pub struct DiffJson {
+    /// Largest absolute per-channel RGB difference (0..255).
+    pub max: u8
+    /// Mean absolute per-channel RGB difference.
+    pub mean: f64
+    /// 99th percentile of the per-channel RGB absolute differences.
+    pub p99: u8
+    /// Percentage of RGB channels with zero difference (0..100).
+    pub identical_pct: f64
+    /// PSNR in dB over RGB; `null` represents infinite PSNR (identical planes).
+    pub psnr_db: Option<f64>
+    /// Global SSIM over RGB with C1=650.25 and C2=5852.25.
+    pub ssim: f64
+    /// D1: max <= 1 LSB, >= 99.9% identical channels and PSNR >= 60 dB.
+    pub d1_ok: bool
+    /// D2: zero differing bytes (max == 0).
+    pub d2_ok: bool
+}
+
+/// Result of a `bit-exact` subcommand: stdout, stderr and exit status.
+pub struct BitExactResult {
+    /// Exit code: 0 ok, 1 requirement not met, 2 usage or invalid input.
+    pub status: u8
+    /// Complete standard output, including its trailing newline when non-empty.
+    pub stdout: str
+    /// Complete standard error, including its trailing newline when non-empty.
+    pub stderr: str
+}
+
+/// Dispatches `bit-exact <a> <b> [--json] [--require d1|d2] [--require-d1|--require-d2]`.
+/// Inputs are PNG files or raw RGBA8 buffers; all diff stats run over RGB.
+pub fn dispatch(argv: [str]) -> BitExactResult needs { std.sys.Fs } {
+    let json = false
+    let require = ""
+    let left = ""
+    let right = ""
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i].clone()
+        if a == "--json" {
+            json = true
+        } else if a == "--require-d1" {
+            require = "d1"
+        } else if a == "--require-d2" {
+            require = "d2"
+        } else if a == "--require" {
+            if i + 1u64 >= argv.len() {
+                return usage("bit-exact: --require expects d1 or d2")
+            }
+            require = argv[i + 1u64]
+            i += 1u64
+        } else if a.starts_with("-") {
+            return usage("bit-exact: unknown flag '${a}'")
+        } else if left.is_empty() {
+            left = a
+        } else if right.is_empty() {
+            right = a
+        } else {
+            return usage("bit-exact: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if left.is_empty() || right.is_empty() {
+        return usage("bit-exact: usage: tools/blood3d bit-exact <a.rgba|png> <b.rgba|png> [--json] [--require d1|d2]")
+    }
+    if require != "" && require != "d1" && require != "d2" {
+        return usage("bit-exact: invalid requirement '${require}' (expected d1 or d2)")
+    }
+    let a = load_rgba(left) ?? return usage("bit-exact: cannot read '${left}'")
+    let b = load_rgba(right) ?? return usage("bit-exact: cannot read '${right}'")
+    if a.len() != b.len() || a.len() < 4u64 || a.len() % 4u64 != 0u64 {
+        return usage("bit-exact: size mismatch or invalid RGBA8 length (${a.len()} vs ${b.len()})")
+    }
+    let d = diff(a.view_of(), b.view_of())
+    let ok = if require == "d2" { d.d2_ok } else if require == "d1" { d.d1_ok } else { true }
+    let status = if ok { 0u8 } else { 1u8 }
+    if json {
+        return BitExactResult { status, stdout: "${std.json.encode<DiffJson>(d)}\n", stderr: "" }
+    }
+    let psnr_text = if d.psnr_db.is_none() { "inf" } else { "${d.psnr_db.unwrap_or(0.0f64)}" }
+    let text = "max=${d.max} mean=${d.mean} p99=${d.p99} identical=${d.identical_pct} psnr=${psnr_text} ssim=${d.ssim} d1=${d.d1_ok} d2=${d.d2_ok}\n"
+    BitExactResult { status, stdout: text, stderr: "" }
+}
+
+/// Computes D1/D2 diff metrics over the RGB channels of two equal-size RGBA8 planes.
+pub fn diff(left: [u8], right: [u8]) -> DiffJson {
+    let hist: [u64; 256] = [0u64; 256]
+    let mean_sum = 0.0f64
+    let mse_sum = 0.0f64
+    let ma = 0.0f64
+    let mb = 0.0f64
+    let va = 0.0f64
+    let vb = 0.0f64
+    let cov = 0.0f64
+    let identical = 0u64
+    let count = (left.len() / 4u64) * 3u64
+    let i = 0u64
+    while i < left.len() {
+        if i % 4u64 != 3u64 {
+            let x = left[i].to_f64()
+            let y = right[i].to_f64()
+            let delta = if x > y { x - y } else { y - x }
+            let d = delta.to_u64()
+            if d > 255u64 { return zero_diff() }
+            hist[d] += 1u64
+            if d == 0u64 { identical += 1u64 }
+            mean_sum += delta
+            let e = x - y
+            mse_sum += e * e
+            ma += x
+            mb += y
+            va += x * x
+            vb += y * y
+            cov += x * y
+        }
+        i += 1u64
+    }
+    if count == 0u64 { return zero_diff() }
+    let max = max_bucket(hist)
+    let p99 = percentile(hist, count, 99u64)
+    let cn = count.to_f64()
+    let mean_a = ma / cn
+    let mean_b = mb / cn
+    let var_a = va / cn - mean_a * mean_a
+    let var_b = vb / cn - mean_b * mean_b
+    let cov_ab = cov / cn - mean_a * mean_b
+    let mse = mse_sum / cn
+    let psnr = if mse <= 0.0f64 { std.f64.INFINITY } else { 10.0f64 * std.f64.log10(65025.0f64 / mse) }
+    let c1 = 650.25f64
+    let c2 = 5852.25f64
+    let ssim = ((2.0f64 * mean_a * mean_b + c1) * (2.0f64 * cov_ab + c2))
+        / ((mean_a * mean_a + mean_b * mean_b + c1) * (var_a + var_b + c2))
+    let identical_pct = 100.0f64 * identical.to_f64() / cn
+    let psnr_ok = !std.f64.is_finite(psnr) || psnr >= 60.0f64
+    DiffJson {
+        max,
+        mean: mean_sum / cn,
+        p99,
+        identical_pct,
+        psnr_db: if std.f64.is_finite(psnr) { .Some(psnr) } else { .None },
+        ssim,
+        d1_ok: max <= 1u8 && identical_pct >= 99.9f64 && psnr_ok,
+        d2_ok: max == 0u8,
+    }
+}
+
+fn zero_diff() -> DiffJson {
+    DiffJson { max: 0u8, mean: 0.0f64, p99: 0u8, identical_pct: 0.0f64,
+               psnr_db: .None, ssim: 0.0f64, d1_ok: false, d2_ok: false }
+}
+
+fn max_bucket(hist: [u64; 256]) -> u8 {
+    let d = 255u64
+    while d > 0u64 {
+        if hist[d] > 0u64 { return d.to_u8() }
+        d -= 1u64
+    }
+    0u8
+}
+
+fn percentile(hist: [u64; 256], count: u64, pct: u64) -> u8 {
+    let target = (count * pct + 99u64) / 100u64
+    let seen = 0u64
+    let d = 0u64
+    while d < 256u64 {
+        seen += hist[d]
+        if seen >= target { return d.to_u8() }
+        d += 1u64
+    }
+    255u8
+}
+
+fn load_rgba(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let bytes: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => return .None }
+    if blood3d.loaders.textures.detect_format(bytes.view_of()) == .Some(.Png) {
+        let out = Vec.new<u8>()
+        let header: image.Header = try { image.decode_into(bytes, image.Caps.default(), mut out)? }
+            catch { _ => return .None }
+        if header.w == 0u32 || header.h == 0u32 { return .None }
+        let img: blood3d.loaders.textures.Rgba8Image =
+            try { blood3d.loaders.textures.load_data(header.w, header.h, out.view_of())? }
+            catch { _ => return .None }
+        .Some(img.pixels)
+    } else {
+        .Some(bytes)
+    }
+}
+
+fn usage(msg: str) -> BitExactResult {
+    BitExactResult { status: 2u8, stdout: "", stderr: "${msg}\n" }
+}

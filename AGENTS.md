@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1501 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1506 tests verdes,
 328/328 familias de paridad cubiertas (52 huecos documentados), 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -244,10 +244,12 @@ tools/check-dag.sh            # capas 0..4 en tools/layers.tsv, sin aristas asce
 tools/check-copy-notices.sh   # trazabilidad MIT de cabeceras Adapted from bloodshot
 tools/check-perf-log.sh       # esquema y orden de bench/perf-log.jsonl
 tools/pictures.sh --check     # diff/aprobación de los 19 goldens PNG
+tools/check-bit-exact.sh      # contrato D1/D2 CPU ↔ WebGL2 ↔ WebGPU (baseline en bench/bit-exact-baseline.json)
 sh tools/tests/check_structure_test.sh
 sh tools/tests/check_lexicon_test.sh
 sh tools/tests/check_dag_test.sh
 sh tools/tests/pictures_test.sh
+sh tools/tests/check_bit_exact_test.sh
 ```
 
 Los ficheros `structure-allowlist.txt` y `lexicon-allowlist.txt` (en `tools/`)

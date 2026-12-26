@@ -1,0 +1,34 @@
+{
+  "look": "v9",
+  "frame": 405,
+  "width": 1080,
+  "height": 1920,
+  "cpu_golden": "/home/jp/opencode-gpu-qa/v14/cpu_golden/000405.rgba",
+  "recipe_hash": "ccaa6ee849b750d7e33a956e5ea4bf8ac44f47b09e913a97a3e52a64aaf57045",
+  "measured_with": "tools/check-bit-exact.sh --frames 405 --backend both --json",
+  "backends": {
+    "webgl2": {
+      "psnr_db": 38.293796,
+      "ssim": 0.998804,
+      "max": 142,
+      "mean": 1.9542695473251028,
+      "p99": 9,
+      "identical_pct": 31.084619341563787,
+      "d1_ok": false,
+      "d2_ok": false
+    },
+    "webgpu": {
+      "psnr_db": 37.873537,
+      "ssim": 0.998686,
+      "max": 137,
+      "mean": 1.7364732831790124,
+      "p99": 9,
+      "identical_pct": 44.52099408436214,
+      "d1_ok": false,
+      "d2_ok": false
+    }
+  },
+  "d1_definition": "max<=1 LSB, identical_pct>=99.9, psnr_db>=60",
+  "d2_definition": "max==0 (0 differing RGB bytes)",
+  "note": "Baseline measured 2026-12-26 via tools/check-bit-exact.sh on Intel Iris Xe (ANGLE/Mesa GL, WebGL2) and NVIDIA RTX 4060 Laptop (WebGPU) before the exact opt-in mode."
+}
