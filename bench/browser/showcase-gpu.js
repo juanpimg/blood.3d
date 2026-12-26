@@ -443,7 +443,8 @@ const faceDir = (face, u, v) => {
 // + SH9 cosine diffuse; mip chain 128..4 for GLSL/WGSL split-sum IBL.
 const Y_SH = [0.282095, 0.488603, 0.488603, 0.488603,
               1.092548, 1.092548, 0.315392, 1.092548, 0.546274];
-const shEval = (sh, d) => {
+const SH_LAMBDA = [1, 2 / 3, 2 / 3, 2 / 3, 1 / 4, 1 / 4, 1 / 4, 1 / 4, 1 / 4];
+const shEval = (sh, d, conv = false) => {
   const [x, y, z] = d;
   const B = [Y_SH[0], Y_SH[1] * y, Y_SH[2] * z, Y_SH[3] * x,
              Y_SH[4] * x * y, Y_SH[5] * y * z,
@@ -451,7 +452,7 @@ const shEval = (sh, d) => {
              Y_SH[8] * (x * x - y * y)];
   const out = [0, 0, 0];
   for (let k = 0; k < 9; k++) for (let c = 0; c < 3; c++)
-    out[c] += sh[k * 3 + c] * B[k];
+    out[c] += sh[k * 3 + c] * B[k] * (conv ? SH_LAMBDA[k] : 1) / (conv ? Math.PI : 1);
   return out;
 };
 function cubeSampleNearest(faces, size, dir) {
@@ -573,7 +574,7 @@ function hdrCubeLevels(hdrBytes, gain = 0.055) {
       const out = new Float32Array(S5 * S5 * 4);
       for (let y = 0; y < S5; y++) for (let x = 0; x < S5; x++) {
         const u = (x + 0.5) / S5 * 2 - 1, v = (y + 0.5) / S5 * 2 - 1;
-        const c = shEval(sh, faceDir(f, u, v)), o = (y * S5 + x) * 4;
+        const c = shEval(sh, faceDir(f, u, v), true), o = (y * S5 + x) * 4;
         out[o] = Math.max(0, c[0]); out[o + 1] = Math.max(0, c[1]);
         out[o + 2] = Math.max(0, c[2]); out[o + 3] = 1;
       }
@@ -749,9 +750,11 @@ function makeMarbleMap(size, seed, tint, metallic, roughness) {
     }
     const cavity = Math.max(0, avg / 8 - height[y * size + x]);
     const ao = clamp(1 - 2.5 * cavity, 0, 1) * sm.occlusion;
-    base[i] = linearU8(sm.base[0] * tint[0]);
-    base[i + 1] = linearU8(sm.base[1] * tint[1]);
-    base[i + 2] = linearU8(sm.base[2] * tint[2]);
+    // CPU stores the procedural base as an sRGB-marked texture and multiplies
+    // by tint in linear space; decode the procedural channel to match.
+    base[i] = linearU8(SRGB_TO_LINEAR[linearU8(sm.base[0])] / 255 * tint[0]);
+    base[i + 1] = linearU8(SRGB_TO_LINEAR[linearU8(sm.base[1])] / 255 * tint[1]);
+    base[i + 2] = linearU8(SRGB_TO_LINEAR[linearU8(sm.base[2])] / 255 * tint[2]);
     base[i + 3] = 255;
     orm[i] = linearU8(ao);
     orm[i + 1] = 255; // CPU set_material binds only BaseColor + Occlusion
@@ -767,11 +770,11 @@ function backdropMap() {
     const u = (x + 0.5) / w * 2 - 1;
     const halo = Math.exp(-(u * u * 2.8 + (v - 0.42) * (v - 0.42) * 5.0));
     const i = (y * w + x) * 4;
-    // CPU uses an sRGB texture (srgb_decode -> linear); GPU uploads RGBA8 raw,
-    // so store the linear value directly.
-    px[i] = linearU8(0.035 + 0.035 * (1 - v) + 0.045 * halo);
-    px[i + 1] = linearU8(0.045 + 0.042 * (1 - v) + 0.050 * halo);
-    px[i + 2] = linearU8(0.065 + 0.055 * (1 - v) + 0.065 * halo);
+    // CPU stores linear*255 bytes in an sRGB-marked texture, which srgb_decode
+    // turns into a much darker albedo; match the decoded value exactly.
+    px[i] = linearU8(SRGB_TO_LINEAR[linearU8(0.035 + 0.035 * (1 - v) + 0.045 * halo)] / 255);
+    px[i + 1] = linearU8(SRGB_TO_LINEAR[linearU8(0.045 + 0.042 * (1 - v) + 0.050 * halo)] / 255);
+    px[i + 2] = linearU8(SRGB_TO_LINEAR[linearU8(0.065 + 0.055 * (1 - v) + 0.065 * halo)] / 255);
     px[i + 3] = 255;
   }
   return { width: w, height: h, base: px };
@@ -1281,7 +1284,7 @@ async function initScene() {
   materials = makeMaterials(film.seed, [helmet, fox]);
   // CPU shade_pixel_v2 adds the backdrop emissive once per light (4) plus once
   // in the pixel tail; mirror that total linear HDR emission on both backends.
-  const be = Number(QS.get('be') || 5.0);
+  const be = Number(QS.get('be') || 0.5);
   const backdropEm = [0.004 * be, 0.006 * be, 0.012 * be];
   materials.backdrop.emissive = backdropEm;
   if (BACKEND === 'webgpu') materials.backdrop.emHdr = new Float32Array([...backdropEm, 1]);
@@ -1361,7 +1364,7 @@ function createGLRenderer(w, h) {
   const postFs = glslSources.post_fs.replace('c += texture(bloom_tex, v_uv).rgb * post_params.z;',
       `c = mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c)); c += texture(bloom_tex, v_uv).rgb * post_params.z;`)
     .replace('out_color = vec4(srgb(c), 1.0);',
-      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.36 * tv * tv * (3.0 - 2.0 * tv); uvec2 gp = uvec2(gl_FragCoord.xy); uint h = (gp.x * 374761393u + gp.y * 668265263u + 1442695041u) * 1274126177u; c += (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * 0.0008; c *= post_params.x * vec3(1.05, 1.0, 0.94); c = agx(c); out_color = vec4(srgb(clamp(c, 0.0, 1.0)), 1.0);`);
+      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.36 * tv * tv * (3.0 - 2.0 * tv); uvec2 gp = uvec2(gl_FragCoord.xy); uint h = (gp.x * 374761393u + gp.y * 668265263u + 1442695041u) * 1274126177u; c += (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * 0.0008; c *= post_params.x * vec3(1.05, 1.0, 0.94); c = agx(c); out_color = vec4(srgb(srgb(clamp(c, 0.0, 1.0))), 1.0);`);
   const postProg = host.bench().cp(glslSources.post_vs, postFs);
   const PU = n => gl.getUniformLocation(postProg, n);
   const postVao = gl.createVertexArray();
@@ -1592,7 +1595,7 @@ function createGLRenderer(w, h) {
         const mesh = getMesh(d.geo, d.skinned);
         const m = materials[d.matName] || materials.white, tx = mapTextures[d.matName] || mapTextures.white;
         gl.bindVertexArray(mesh.vao);
-        if (d.matName === 'helmet') { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+        if (d.matName === 'helmet') { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); }
         else gl.disable(gl.CULL_FACE);
         gl.uniformMatrix4fv(U('model'), false, d.model);
         gl.uniform1i(U('pbr_flags'), d.skinned ? 2 : 0);
@@ -1664,7 +1667,7 @@ async function createWgpuRenderer(w, h) {
         attributes: [8,9,10,11,12,13].map((l, k) => ({ shaderLocation: l, offset: k * 16, format: 'float32x4' })) }] },
     fragment: { module: device.createShaderModule({ code: wgslSources.fs }), entryPoint: 'fs',
       targets: [{ format: s.hdr.format }] },
-    primitive: { topology: 'triangle-list', cullMode: 'front' },
+    primitive: { topology: 'triangle-list', cullMode: 'back' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
   });
   s.pipelines.push(helmetPipe);

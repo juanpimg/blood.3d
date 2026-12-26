@@ -664,15 +664,17 @@ fn roughness_to_mip(r: f32, levels: f32) -> f32 {
 }
 fn sh9_irradiance(n: vec3f) -> vec3f {
     let x = n.x; let y = n.y; let z = n.z;
+    // Ramamoorthi cosine-convolved bands (lambda = 1, 2/3, 1/4) matching
+    // SphericalHarmonics3.get_irradiance / PI in the CPU renderer.
     var e = env.sh[0].xyz * 0.282095;
-    e += env.sh[1].xyz * (0.488603 * y);
-    e += env.sh[2].xyz * (0.488603 * z);
-    e += env.sh[3].xyz * (0.488603 * x);
-    e += env.sh[4].xyz * (1.092548 * x * y);
-    e += env.sh[5].xyz * (1.092548 * y * z);
-    e += env.sh[6].xyz * (0.315392 * (3.0 * z * z - 1.0));
-    e += env.sh[7].xyz * (1.092548 * x * z);
-    e += env.sh[8].xyz * (0.546274 * (x * x - y * y));
+    e += env.sh[1].xyz * (0.325735333 * y);
+    e += env.sh[2].xyz * (0.325735333 * z);
+    e += env.sh[3].xyz * (0.325735333 * x);
+    e += env.sh[4].xyz * (0.273137 * x * y);
+    e += env.sh[5].xyz * (0.273137 * y * z);
+    e += env.sh[6].xyz * (0.078848 * (3.0 * z * z - 1.0));
+    e += env.sh[7].xyz * (0.273137 * x * z);
+    e += env.sh[8].xyz * (0.1365685 * (x * x - y * y));
     return max(e, vec3f(0.0));
 }
 fn shadow_csm_pcf(wpos: vec3f, n: vec3f, vpos: vec3f, idx: u32) -> f32 {
@@ -1030,7 +1032,7 @@ fn srgb_encode(x: vec3f) -> vec3f {
     out *= vig;
     let grain = fract(sin(dot(uv * post.size.xy, vec2f(12.9898, 78.233))) * 43758.5453) - 0.5;
     out += grain * post.flags.w;
-    return vec4f(srgb_encode(clamp(out, vec3f(0.0), vec3f(1.0))), 1.0);
+    return vec4f(srgb_encode(srgb_encode(clamp(out, vec3f(0.0), vec3f(1.0)))), 1.0);
 }
 """
 
