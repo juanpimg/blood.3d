@@ -273,15 +273,24 @@ fn hdri_hdr_equirect(hdr_bytes: [u8], out_w: u32, out_h: u32,
         let grad = 0.18f32 + 0.82f32 * h2
         // Darken the horizon band in the direction the camera looks, while
         // keeping the upper-hemisphere studio softboxes bright for reflections.
-        let dip = 0.34f32 + 0.66f32 * clamp01(std.f32.abs(v - 0.45f32) / 0.20f32)
-        // Soft cool horizon glow behind the hero silhouette.
-        let dv = (v - 0.47f32) / 0.075f32
+        let dip = 0.42f32 + 0.58f32 * clamp01(std.f32.abs(v - 0.45f32) / 0.20f32)
+        // Azimuthally structured studio haze behind the hero silhouette: two
+        // soft cool light pools plus a rising zenith gradient, so the upper
+        // backdrop carries real directional structure rather than a flat fill.
+        let dv = (v - 0.44f32) / 0.085f32
         let glow = mathdet.exp(-(dv * dv))
-        let bg_r = 0.001f32 + 0.004f32 * h2 * h2 + 0.005f32 * glow
-        let bg_g = 0.003f32 + 0.014f32 * h2 * h2 + 0.014f32 * glow
-        let bg_b = 0.010f32 + 0.055f32 * h2 * h2 + 0.038f32 * glow
+        let dv2 = (v - 0.41f32) / 0.09f32
+        let glow2 = mathdet.exp(-(dv2 * dv2))
+        let base_r = 0.001f32 + 0.006f32 * h2 * h2 + 0.004f32 * glow
+        let base_g = 0.003f32 + 0.020f32 * h2 * h2 + 0.011f32 * glow
+        let base_b = 0.010f32 + 0.075f32 * h2 * h2 + 0.032f32 * glow
         let x = 0u32
         while x < out_w {
+            let u = (x.to_f32() + 0.5f32) / out_w.to_f32()
+            let d1 = (u - 0.14f32) / 0.11f32
+            let d2 = (u - 0.23f32) / 0.16f32
+            let pool1 = mathdet.exp(-(d1 * d1)) * glow
+            let pool2 = mathdet.exp(-(d2 * d2)) * glow2
             let sy0 = y * bh
             let sx0 = x * bw
             let r = 0.0f32
@@ -301,9 +310,9 @@ fn hdri_hdr_equirect(hdr_bytes: [u8], out_w: u32, out_h: u32,
                 dy += 1u32
             }
             let inv = gain * grad * dip / (bw.to_f32() * bh.to_f32())
-            out.push(r * inv + bg_r)
-            out.push(g * inv + bg_g)
-            out.push(b * inv + bg_b)
+            out.push(r * inv + base_r + 0.014f32 * pool1 + 0.006f32 * pool2)
+            out.push(g * inv + base_g + 0.036f32 * pool1 + 0.020f32 * pool2)
+            out.push(b * inv + base_b + 0.084f32 * pool1 + 0.056f32 * pool2)
             out.push(1.0f32)
             x += 1u32
         }
@@ -713,6 +722,59 @@ pub fn frozen_showcase_look(mut rgba: Vec<u8>) {
     }
 }
 
+/// Denoise parameters of the showcase by preset name.
+pub fn showcase_denoise_params(mode: str) -> blood3d.render.pt.PtDenoiseParams {
+    if mode == "v2" {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.14f32
+            sigma_depth: 0.22f32
+            sigma_albedo: 0.20f32
+            firefly_k: 2.5f32
+            iterations: 5u32
+        }
+    } else if mode == "v3" {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.18f32
+            sigma_depth: 0.25f32
+            sigma_albedo: 0.22f32
+            firefly_k: 2.2f32
+            iterations: 5u32
+        }
+    } else if mode == "t1" {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.12f32
+            sigma_depth: 0.18f32
+            sigma_albedo: 0.12f32
+            firefly_k: 4.0f32
+            iterations: 4u32
+        }
+    } else if mode == "t2" {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.10f32
+            sigma_depth: 0.15f32
+            sigma_albedo: 0.10f32
+            firefly_k: 3.0f32
+            iterations: 5u32
+        }
+    } else if mode == "t3" {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.08f32
+            sigma_depth: 0.12f32
+            sigma_albedo: 0.08f32
+            firefly_k: 2.0f32
+            iterations: 5u32
+        }
+    } else {
+        blood3d.render.pt.PtDenoiseParams {
+            sigma_normal: 0.16f32
+            sigma_depth: 0.20f32
+            sigma_albedo: 0.18f32
+            firefly_k: 3.0f32
+            iterations: 4u32
+        }
+    }
+}
+
 /// Renders one deterministic showcase frame into display RGBA8, returning
 /// `(rgba8, render_ms, kspp_s)`.
 pub fn render_showcase_rgba(
@@ -720,7 +782,7 @@ pub fn render_showcase_rgba(
     w: u32, h: u32, spp: u32, workers: u32, seed: u64,
     exposure: f32, tonemap: blood3d.render.Tonemap,
     cam_eye: [f32; 3], cam_target: [f32; 3],
-    fov_y: f32, aperture: f32, frozen_look: bool,
+    fov_y: f32, aperture: f32, frozen_look: bool, denoise_mode: str, max_bounces: u32,
 ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks } {
     let cam = blood3d.render.pt.PtCamera.look_at(
         cam_eye, cam_target, [0.0f32, 1.0f32, 0.0f32],
@@ -740,17 +802,9 @@ pub fn render_showcase_rgba(
     let env = blood3d.render.pt.PtEnv.none()
     env.ambient = [0.002f32, 0.003f32, 0.006f32]
     let params = blood3d.render.pt.PtFrameParams {
-        spp, workers, denoise: true, max_bounces: 5u32, seed
+        spp, workers, denoise: denoise_mode != "raw", max_bounces, seed
     }
-    // Tighter firefly clamp and edge guides keep 2-4 spp film frames clean
-    // without smearing the helmet's panel seams or the brass trim.
-    let dparams = blood3d.render.pt.PtDenoiseParams {
-        sigma_normal: 0.16f32
-        sigma_depth: 0.20f32
-        sigma_albedo: 0.18f32
-        firefly_k: 3.0f32
-        iterations: 4u32
-    }
+    let dparams = showcase_denoise_params(denoise_mode)
     let t0 = std.perf.now_ns()
     let progress = blood3d.render.pt.PtProgress.new(w, h)
     let dscratch = blood3d.render.pt.PtDenoiseScratch.new(w, h)
@@ -760,7 +814,11 @@ pub fn render_showcase_rgba(
             mut dscratch)
     }
     let ms = ms_since(t0)
-    let hdr = blood3d.render.pt.pt_hdr_from_denoise(dscratch)
+    let hdr = if params.denoise {
+        blood3d.render.pt.pt_hdr_from_denoise(dscratch)
+    } else {
+        blood3d.render.pt.pt_frame_to_hdr(progress)
+    }
     // `pt_rgba8_from_hdr` applies exactly one sRGB OETF over the linear HDR
     // radiance. The historical display->display curve is opt-in for A/B only.
     let rgba = blood3d.render.pt.pt_rgba8_from_hdr(hdr,
@@ -778,11 +836,11 @@ pub fn render_showcase_frame(
     w: u32, h: u32, spp: u32, workers: u32, seed: u64,
     exposure: f32, tonemap: blood3d.render.Tonemap,
     cam_eye: [f32; 3], cam_target: [f32; 3],
-    fov_y: f32, aperture: f32, frozen_look: bool,
+    fov_y: f32, aperture: f32, frozen_look: bool, denoise_mode: str, max_bounces: u32,
 ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks } {
     let (rgba, ms, kspp) = render_showcase_rgba(
         scene, w, h, spp, workers, seed, exposure, tonemap,
-        cam_eye, cam_target, fov_y, aperture, frozen_look)
+        cam_eye, cam_target, fov_y, aperture, frozen_look, denoise_mode, max_bounces)
     let hash = fnv64(rgba.view_of())
     let fb = blood3d.render.cpu.Framebuffer.new(w, h) ?? return ([], 0u64, ms, kspp)
     let dst = fb.color_pixels_mut()
@@ -814,7 +872,7 @@ pub fn finish_showcase_scene(
     imp_fox: view blood3d.loaders.gltf.ImportedScene,
     hdr_bytes: [u8], marble_bytes: [u8],
     fox_t: f32, fox_pos: [f32; 3], fox_scale: f32, fox_yaw: f32,
-    filter_maps: bool,
+    filter_maps: bool, stochastic_env: bool,
 ) {
     // glTF multiplies emissiveFactor by emissiveTexture; PtScene adds them.
     let mi = 0u64
@@ -851,7 +909,7 @@ pub fn finish_showcase_scene(
     // + split-sum BRDF LUT + SH9 irradiance (deterministic, no 8-bit dome).
     let eq_w = 128u32
     let eq_h = 64u32
-    let hdr_eq = hdri_hdr_equirect(hdr_bytes, eq_w, eq_h, 0.22f32)
+    let hdr_eq = hdri_hdr_equirect(hdr_bytes, eq_w, eq_h, 0.28f32)
     // 48^2 cubemap faces, 5 GGX levels and 48 Hammersley samples per texel:
     // sharper studio-panel reflections on the helmet visor and brass rings.
     let ibl = blood3d.render.pt.PtIbl.from_equirect(
@@ -865,9 +923,15 @@ pub fn finish_showcase_scene(
         blood3d.render.pt.pt_scene_enable_mipmaps(mut scene,
             blood3d.render.pt.PT_MAP_MIPS, 4u32)
     }
-    // Deterministic short-range cosine AO corrects the analytic IBL term where
-    // the pedestal and the walking fox occlude the environment (contact shadows).
-    blood3d.render.pt.pt_scene_enable_ao(mut scene, 2u32, 0.75f32)
+    if stochastic_env {
+        // MIS importance-sampled HDR environment with real visibility and
+        // multi-bounce reflections; short-range AO would double-darken it.
+        blood3d.render.pt.pt_scene_enable_stochastic_env(mut scene)
+    } else {
+        // Deterministic short-range cosine AO corrects the analytic IBL term
+        // where the pedestal and the walking fox occlude the environment.
+        blood3d.render.pt.pt_scene_enable_ao(mut scene, 2u32, 0.75f32)
+    }
 }
 
 /// Reads the three showcase assets from `root` (falling back to the canonical

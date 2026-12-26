@@ -30,6 +30,10 @@ pub fn main() -> u8 {
                       else if tm_name == "linear" { blood3d.render.Tonemap.Linear }
                       else { blood3d.render.Tonemap.Agx }
         let t_start = std.perf.now_ns()
+        let env_mode = if args.len() > 11u64 { args[11u64] } else { "stoch" }
+        let stochastic_env = env_mode != "analytic"
+        let dmode = if args.len() > 12u64 { args[12u64] } else { "tuned" }
+        let max_bounces = if args.len() > 13u64 { parse_or(args[13u64], 4u64).to_u32() } else { 4u32 }
         let (imp_helmet, imp_fox, hdr_bytes) = match load_showcase_assets(root) {
             .Ok(v) => v
             .Err(code) => return code
@@ -46,7 +50,7 @@ pub fn main() -> u8 {
         finish_showcase_scene(mut scene, imp_fox, hdr_bytes.view_of(),
                               pbr.base_color.view_of(), 0.35f32,
                               [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32,
-                              filter_maps)
+                              filter_maps, stochastic_env)
         blood3d.render.pt.pt_build_bvh(mut scene)
         let tex_slots = bound_map_slots(scene)
         print("scene: tris=${scene.triangles.len()} mats=${scene.materials.len()} area_lights=${scene.area_lights.len()} bound_maps=${tex_slots} filter_maps=${scene.filter_maps} mip_bytes=${scene.mip_bytes.len()}")
@@ -55,7 +59,7 @@ pub fn main() -> u8 {
         let target = [0.00f32, 1.12f32, 0.10f32]
         let (png, hash, ms, kspp) = provide { std.tasks.PoolTasks } {
             render_showcase_frame(scene, w, h, spp, workers, seed, exp.to_f32(), tonemap,
-                                  eye, target, 0.88f32, 0.018f32, frozen_look)
+                                  eye, target, 0.88f32, 0.018f32, frozen_look, dmode, max_bounces)
         }
         if png.len() == 0u64 { return 6u8 }
         let _ = try { std.sys.Fs.write(out, png)? }

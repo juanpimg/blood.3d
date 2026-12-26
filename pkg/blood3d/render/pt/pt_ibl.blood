@@ -34,6 +34,16 @@ pub struct PtIbl {
     pub eq_height: u32
     /// Linear multiplier applied to background (primary-ray miss) radiance.
     pub background_scale: f32
+    /// Number of equirectangular importance-sampling rows.
+    pub env_rows: u32
+    /// Number of equirectangular importance-sampling columns per row.
+    pub env_cols: u32
+    /// Cumulative solid-angle × luminance weight of each row (`env_rows`).
+    pub env_row_cdf: Vec<f32>
+    /// Cumulative cell weights within each row (`env_rows * env_cols`).
+    pub env_col_cdf: Vec<f32>
+    /// Total `∫ L_luminance dω` over the equirectangular source.
+    pub env_total: f32
 }
 
 /// Disabled IBL with empty payload.
@@ -50,6 +60,11 @@ pub fn PtIbl.none() -> PtIbl {
         eq_width: 0u32
         eq_height: 0u32
         background_scale: 1.0f32
+        env_rows: 0u32
+        env_cols: 0u32
+        env_row_cdf: Vec.new<f32>()
+        env_col_cdf: Vec.new<f32>()
+        env_total: 0.0f32
     }
 }
 
@@ -309,6 +324,38 @@ fn ibl_project_sh9(cube: [f32], size: u32) -> [f32; 27] {
     sh
 }
 
+/// Builds a solid-angle × luminance CDF over the equirectangular source, one
+/// cell per texel, for exact importance sampling of environment radiance.
+fn ibl_build_env_importance(eq: [f32], w: u32, h: u32)
+    -> (u32, u32, Vec<f32>, Vec<f32>, f32) {
+    let row_cdf: Vec<f32> = Vec.with_capacity(h.to_u64())
+    let col_cdf: Vec<f32> = Vec.with_capacity(w.to_u64() * h.to_u64())
+    let total = 0.0f32
+    let two_pi = 2.0f32 * std.f32.PI
+    let dphi = two_pi / w.to_f32()
+    let y = 0u32
+    while y < h {
+        let t0 = std.f32.PI * y.to_f32() / h.to_f32()
+        let t1 = std.f32.PI * (y.to_f32() + 1.0f32) / h.to_f32()
+        let domega = dphi * (mathdet.cos(t0) - mathdet.cos(t1))
+        let row_sum = 0.0f32
+        let x = 0u32
+        while x < w {
+            let at = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            let lum = 0.2126f32 * eq[at] + 0.7152f32 * eq[at + 1u64] + 0.0722f32 * eq[at + 2u64]
+            let safe = if lum > 0.0f32 && std.f32.is_finite(lum) { lum } else { 0.0f32 }
+            let cw = safe * domega
+            row_sum += cw
+            col_cdf.push(row_sum)
+            x += 1u32
+        }
+        total += row_sum
+        row_cdf.push(total)
+        y += 1u32
+    }
+    (h, w, row_cdf, col_cdf, total)
+}
+
 /// Builds a deterministic GGX-prefiltered IBL payload from a linear HDR
 /// equirectangular radiance buffer (`width * height * 4` RGBA f32).
 pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32,
@@ -407,6 +454,8 @@ pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32,
     let bls = 32u32
     let brdf = ibl_build_brdf_lut(bls, if ns > 32u32 { ns } else { 32u32 })
     let sh = ibl_project_sh9(cube0.view_of(), s)
+    let (env_rows, env_cols, env_row_cdf, env_col_cdf, env_total) =
+        ibl_build_env_importance(eq.view_of(), width, height)
     PtIbl {
         enabled: true
         size: s
@@ -419,7 +468,79 @@ pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32,
         eq_width: width,
         eq_height: height,
         background_scale: 1.0f32,
+        env_rows,
+        env_cols,
+        env_row_cdf,
+        env_col_cdf,
+        env_total,
     }
+}
+
+/// Samples a direction from the environment's solid-angle × luminance CDF and
+/// returns `(unit_direction, solid_angle_pdf)` for MIS with the BSDF.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_sample_env(ibl: PtIbl, u1: f32, u2: f32, u3: f32, u4: f32)
+    -> ([f32; 3], f32) {
+    let rows = ibl.env_rows.to_u64()
+    let cols = ibl.env_cols.to_u64()
+    if !ibl.enabled || rows == 0u64 || cols == 0u64
+       || !(ibl.env_total > 0.0f32) || ibl.env_row_cdf.len() < rows {
+        return ([0.0f32, 1.0f32, 0.0f32], 0.0f32)
+    }
+    let target = ibl_clamp01(u1) * ibl.env_total
+    let y = 0u64
+    while y + 1u64 < rows && ibl.env_row_cdf[y] < target {
+        y += 1u64
+    }
+    let row_start = if y > 0u64 { ibl.env_row_cdf[y - 1u64] } else { 0.0f32 }
+    let row_end = ibl.env_row_cdf[y]
+    let row_sum = row_end - row_start
+    if !(row_sum > 0.0f32) { return ([0.0f32, 1.0f32, 0.0f32], 0.0f32) }
+    let base = y * cols
+    let c_target = row_start + ibl_clamp01(u2) * row_sum
+    let x = 0u64
+    while x + 1u64 < cols && ibl.env_col_cdf[base + x] < c_target {
+        x += 1u64
+    }
+    let col_start = if x > 0u64 { ibl.env_col_cdf[base + x - 1u64] } else { row_start }
+    let cell_w = ibl.env_col_cdf[base + x] - col_start
+    let phi = 2.0f32 * std.f32.PI * ((x.to_f32() + ibl_clamp01(u3)) / cols.to_f32() - 0.5f32)
+    let theta = std.f32.PI * (y.to_f32() + ibl_clamp01(u4)) / rows.to_f32()
+    let st = mathdet.sin(theta)
+    let dir = [st * mathdet.cos(phi), mathdet.cos(theta), st * mathdet.sin(phi)]
+    let t0 = std.f32.PI * y.to_f32() / rows.to_f32()
+    let t1 = std.f32.PI * (y.to_f32() + 1.0f32) / rows.to_f32()
+    let domega = (2.0f32 * std.f32.PI / cols.to_f32()) * (mathdet.cos(t0) - mathdet.cos(t1))
+    let pdf = if domega > 0.0f32 { (cell_w / ibl.env_total) / domega } else { 0.0f32 }
+    (dir, if pdf > 0.0f32 && std.f32.is_finite(pdf) { pdf } else { 0.0f32 })
+}
+
+/// Solid-angle PDF of `pt_ibl_sample_env` for an arbitrary unit `dir`.
+@budget(max_heap_allocs: 0)
+pub fn pt_ibl_env_pdf(ibl: PtIbl, dir: [f32; 3]) -> f32 {
+    let rows = ibl.env_rows.to_u64()
+    let cols = ibl.env_cols.to_u64()
+    if !ibl.enabled || rows == 0u64 || cols == 0u64 || !(ibl.env_total > 0.0f32) {
+        return 0.0f32
+    }
+    let dy = if dir[1u64] < -1.0f32 { -1.0f32 }
+             else if dir[1u64] > 1.0f32 { 1.0f32 }
+             else { dir[1u64] }
+    let phi = std.f32.atan2(dir[2u64], dir[0u64])
+    let u = phi / (2.0f32 * std.f32.PI) + 0.5f32
+    let uw = u - std.f32.floor(u)
+    let v = std.f32.acos(dy) / std.f32.PI
+    let x = std.num.min((ibl_clamp01(uw) * cols.to_f32()).to_u64(), cols - 1u64)
+    let y = std.num.min((ibl_clamp01(v) * rows.to_f32()).to_u64(), rows - 1u64)
+    let base = y * cols
+    let row_start = if y > 0u64 { ibl.env_row_cdf[y - 1u64] } else { 0.0f32 }
+    let col_start = if x > 0u64 { ibl.env_col_cdf[base + x - 1u64] } else { row_start }
+    let cell_w = ibl.env_col_cdf[base + x] - col_start
+    let t0 = std.f32.PI * y.to_f32() / rows.to_f32()
+    let t1 = std.f32.PI * (y.to_f32() + 1.0f32) / rows.to_f32()
+    let domega = (2.0f32 * std.f32.PI / cols.to_f32()) * (mathdet.cos(t0) - mathdet.cos(t1))
+    let pdf = if domega > 0.0f32 { (cell_w / ibl.env_total) / domega } else { 0.0f32 }
+    if pdf > 0.0f32 && std.f32.is_finite(pdf) { pdf } else { 0.0f32 }
 }
 
 /// Linear HDR radiance seen by primary camera rays along unit `dir`.

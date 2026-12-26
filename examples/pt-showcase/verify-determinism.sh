@@ -16,7 +16,7 @@ hash_b=$(sed -n 's/.*hash=\([0-9]*\).*/\1/p' "$tmp/b.log")
     echo "verify-determinism: hash mismatch ($hash_a vs $hash_b)" >&2
     exit 1
 }
-[ "$hash_a" = "9364724853974261587" ] || {
+[ "$hash_a" = "16806433731208360467" ] || {
     echo "verify-determinism: unexpected fnv64 ($hash_a)" >&2
     exit 1
 }

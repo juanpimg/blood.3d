@@ -20,7 +20,7 @@ pub struct PtDenoiseParams {
     pub sigma_albedo: f32
     /// Firefly clamp multiplier over the 3x3 neighborhood mean luminance.
     pub firefly_k: f32
-    /// Number of a-trous iterations (1..=4, canonical steps 1, 2, 4, 8).
+    /// Number of a-trous iterations (1..=5, canonical steps 1, 2, 4, 8, 16).
     pub iterations: u32
 }
 
@@ -41,6 +41,8 @@ pub struct PtDenoiseScratch {
     pub output: blood3d.render.post.HdrBuffer
     /// Horizontal-pass scratch, same dimensions as `output`.
     pub temp: blood3d.render.post.HdrBuffer
+    /// Reusable running-mean HDR buffer (`width * height * 4` floats).
+    pub mean: Vec<f32>
 }
 
 /// Allocates denoise scratch for `width` x `height`.
@@ -48,6 +50,7 @@ pub fn PtDenoiseScratch.new(width: u32, height: u32) -> PtDenoiseScratch {
     PtDenoiseScratch {
         output: blood3d.render.post.HdrBuffer.new(width, height),
         temp: blood3d.render.post.HdrBuffer.new(width, height),
+        mean: Vec.filled(width.to_u64() * height.to_u64() * 4u64, 0.0f32),
     }
 }
 
@@ -55,54 +58,106 @@ fn pt_clamp_i(x: i32, hi: i32) -> i32 {
     if x < 0i32 { 0i32 } else if x > hi { hi } else { x }
 }
 
+/// Per-iteration reciprocal sigmas, precomputed once instead of per tap.
+@derive(Copy, Eq)
+struct PtGuideKernel {
+    inv_sn2: f32
+    inv_sa2: f32
+    inv_sd_step: f32
+}
+
+fn pt_kernel_of(step: i32, p: PtDenoiseParams) -> PtGuideKernel {
+    let sn = if p.sigma_normal > 0.0f32 { p.sigma_normal } else { 0.12f32 }
+    let sa = if p.sigma_albedo > 0.0f32 { p.sigma_albedo } else { 0.15f32 }
+    let sd = if p.sigma_depth > 0.0f32 { p.sigma_depth } else { 0.25f32 }
+    PtGuideKernel {
+        inv_sn2: 1.0f32 / (sn * sn)
+        inv_sa2: 1.0f32 / (sa * sa)
+        inv_sd_step: 1.0f32 / (sd * step.to_f32() + 0.001f32)
+    }
+}
+
+/// Deterministic 256-entry linear-interpolated `exp` table on `[-20, 0]`.
+fn pt_exp_lut() -> [f32; 256] {
+    let lut: [f32; 256] = [0.0f32; 256]
+    let i = 0u64
+    while i < 256u64 {
+        lut[i] = mathdet.exp(-20.0f32 + i.to_f32() * (20.0f32 / 255.0f32))
+        i += 1u64
+    }
+    lut
+}
+
+@inline(always)
+fn pt_exp_lut_sample(lut: [f32; 256], e: f32) -> f32 {
+    let q = (e + 20.0f32) * (255.0f32 / 20.0f32)
+    if q <= 0.0f32 { 0.0f32 }
+    else if q >= 255.0f32 { 1.0f32 }
+    else {
+        let idx = q.to_u64()
+        lut[idx] + (lut[idx + 1u64] - lut[idx]) * (q - idx.to_f32())
+    }
+}
+
 /// Guide similarity in `(0, 1]` for two pixels of one tile/frame.
-fn pt_guide_weight(albedo: [f32], normal: [f32], depth: [f32],
-                   c: u64, o: u64, step: i32, p: PtDenoiseParams) -> f32 {
+@inline(always)
+fn pt_guide_weight_k(albedo: [f32], normal: [f32], depth: [f32],
+                     c: u64, o: u64, k: PtGuideKernel, lut: [f32; 256]) -> f32 {
     let dn0 = normal[c * 3u64] - normal[o * 3u64]
     let dn1 = normal[c * 3u64 + 1u64] - normal[o * 3u64 + 1u64]
     let dn2 = normal[c * 3u64 + 2u64] - normal[o * 3u64 + 2u64]
     let da0 = albedo[c * 3u64] - albedo[o * 3u64]
     let da1 = albedo[c * 3u64 + 1u64] - albedo[o * 3u64 + 1u64]
     let da2 = albedo[c * 3u64 + 2u64] - albedo[o * 3u64 + 2u64]
-    let sn = if p.sigma_normal > 0.0f32 { p.sigma_normal } else { 0.12f32 }
-    let sa = if p.sigma_albedo > 0.0f32 { p.sigma_albedo } else { 0.15f32 }
-    let sd = if p.sigma_depth > 0.0f32 { p.sigma_depth } else { 0.25f32 }
-    let e = -((dn0 * dn0 + dn1 * dn1 + dn2 * dn2) / (sn * sn)
-              + (da0 * da0 + da1 * da1 + da2 * da2) / (sa * sa)
-              + std.f32.abs(depth[c] - depth[o]) / (sd * step.to_f32() + 0.001f32))
-    if e <= -20.0f32 { 0.0f32 } else { mathdet.exp(e) }
+    let e = -((dn0 * dn0 + dn1 * dn1 + dn2 * dn2) * k.inv_sn2
+              + (da0 * da0 + da1 * da1 + da2 * da2) * k.inv_sa2
+              + std.f32.abs(depth[c] - depth[o]) * k.inv_sd_step)
+    pt_exp_lut_sample(lut, e)
 }
 
-/// Deterministic firefly clamped copy of `mean` into `scratch.output`.
-fn pt_firefly_clamp(mut scratch: PtDenoiseScratch, mean: [f32], w: u32, h: u32,
-                    k: f32) {
-    let y = 0u32
-    while y < h {
+/// Deterministic guide-aware firefly clamp of `mean` into `scratch.output`.
+/// The 3x3 neighborhood mean uses guide similarity so that a bright specular
+/// highlight on a uniform metal is not crushed by dark adjacent background.
+fn pt_firefly_clamp_range(mut scratch: PtDenoiseScratch, mean: [f32],
+                          albedo: [f32], normal: [f32], depth: [f32],
+                          w: u32, h: u32, y0: u32, y1: u32, k: f32) {
+    let lut = pt_exp_lut()
+    let k1 = pt_kernel_of(1i32, PtDenoiseParams {
+        sigma_normal: 0.22f32
+        sigma_albedo: 0.25f32
+        sigma_depth: 0.30f32
+        ..PtDenoiseParams.default()
+    })
+    let y = y0
+    while y < y1 {
         let x = 0u32
         while x < w {
-            let idx = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+            let c = y.to_u64() * w.to_u64() + x.to_u64()
+            let idx = c * 4u64
             let lum = 0.2126f32 * mean[idx] + 0.7152f32 * mean[idx + 1u64]
                 + 0.0722f32 * mean[idx + 2u64]
             let nb_lum = 0.0f32
-            let count = 0.0f32
+            let nb_w = 0.0f32
             let dy = -1i32
             while dy <= 1i32 {
                 let dx = -1i32
                 while dx <= 1i32 {
                     let nx = pt_clamp_i(x.to_i32() + dx, (w - 1u32).to_i32()).to_u64()
                     let ny = pt_clamp_i(y.to_i32() + dy, (h - 1u32).to_i32()).to_u64()
-                    let ni = (ny * w.to_u64() + nx) * 4u64
+                    let o = ny * w.to_u64() + nx
+                    let ni = o * 4u64
                     let l = 0.2126f32 * mean[ni] + 0.7152f32 * mean[ni + 1u64]
                         + 0.0722f32 * mean[ni + 2u64]
                     if std.f32.is_finite(l) {
-                        nb_lum += l
-                        count += 1.0f32
+                        let gw = pt_guide_weight_k(albedo, normal, depth, c, o, k1, lut)
+                        nb_lum += l * gw
+                        nb_w += gw
                     }
                     dx += 1i32
                 }
                 dy += 1i32
             }
-            let avg_nb = if count > 0.0f32 { nb_lum / count } else { 0.0f32 }
+            let avg_nb = if nb_w > 0.0f32 { nb_lum / nb_w } else { 0.0f32 }
             if !std.f32.is_finite(lum) {
                 // A single non-finite sample must not poison the a-trous pyramid.
                 scratch.output.data[idx] = avg_nb
@@ -110,7 +165,7 @@ fn pt_firefly_clamp(mut scratch: PtDenoiseScratch, mean: [f32], w: u32, h: u32,
                 scratch.output.data[idx + 2u64] = avg_nb
                 scratch.output.data[idx + 3u64] = 1.0f32
             } else {
-                let limit = if count > 0.0f32 { k * avg_nb + 0.05f32 } else { 1.0e6f32 }
+                let limit = if nb_w > 0.0f32 { k * avg_nb + 0.05f32 } else { 1.0e6f32 }
                 let scale = if lum > limit && lum > 0.0f32 { limit / lum } else { 1.0f32 }
                 scratch.output.data[idx] = mean[idx] * scale
                 scratch.output.data[idx + 1u64] = mean[idx + 1u64] * scale
@@ -123,6 +178,11 @@ fn pt_firefly_clamp(mut scratch: PtDenoiseScratch, mean: [f32], w: u32, h: u32,
     }
 }
 
+fn pt_firefly_clamp(mut scratch: PtDenoiseScratch, mean: [f32], albedo: [f32],
+                    normal: [f32], depth: [f32], w: u32, h: u32, k: f32) {
+    pt_firefly_clamp_range(mut scratch, mean, albedo, normal, depth, w, h, 0u32, h, k)
+}
+
 /// Runs the guided a-trous filter on a linear HDR RGBA f32 image.
 ///
 /// `mean`, `albedo`, `normal` and `depth` are caller-owned packed arrays of
@@ -132,13 +192,15 @@ fn pt_firefly_clamp(mut scratch: PtDenoiseScratch, mean: [f32], w: u32, h: u32,
 pub fn pt_denoise_into(mut scratch: PtDenoiseScratch, mean: [f32], albedo: [f32],
                        normal: [f32], depth: [f32], w: u32, h: u32,
                        params: PtDenoiseParams) {
-    pt_firefly_clamp(mut scratch, mean, w, h, params.firefly_k)
-    let steps = [1i32, 2i32, 4i32, 8i32]
+    let lut = pt_exp_lut()
+    pt_firefly_clamp(mut scratch, mean, albedo, normal, depth, w, h, params.firefly_k)
+    let steps = [1i32, 2i32, 4i32, 8i32, 16i32]
     let b3 = [0.0625f32, 0.25f32, 0.375f32, 0.25f32, 0.0625f32]
-    let iters = if params.iterations > 4u32 { 4u32 } else { params.iterations }
+    let iters = if params.iterations > 5u32 { 5u32 } else { params.iterations }
     let iter = 0u32
     while iter < iters {
         let step = steps[iter.to_u64()]
+        let ker = pt_kernel_of(step, params)
         let y = 0u32
         while y < h {
             let x = 0u32
@@ -152,8 +214,7 @@ pub fn pt_denoise_into(mut scratch: PtDenoiseScratch, mean: [f32], albedo: [f32]
                     let dx = (t.to_i32() - 2i32) * step
                     let nx = pt_clamp_i(x.to_i32() + dx, (w - 1u32).to_i32()).to_u64()
                     let o = y.to_u64() * w.to_u64() + nx
-                    let weight = b3[t] * pt_guide_weight(albedo, normal, depth, c, o,
-                                                         step, params)
+                    let weight = b3[t] * pt_guide_weight_k(albedo, normal, depth, c, o, ker, lut)
                     sum[0u64] += scratch.output.data[o * 4u64] * weight
                     sum[1u64] += scratch.output.data[o * 4u64 + 1u64] * weight
                     sum[2u64] += scratch.output.data[o * 4u64 + 2u64] * weight
@@ -183,8 +244,7 @@ pub fn pt_denoise_into(mut scratch: PtDenoiseScratch, mean: [f32], albedo: [f32]
                     let dy = (t.to_i32() - 2i32) * step
                     let ny = pt_clamp_i(y.to_i32() + dy, (h - 1u32).to_i32()).to_u64()
                     let o = ny * w.to_u64() + x.to_u64()
-                    let weight = b3[t] * pt_guide_weight(albedo, normal, depth, c, o,
-                                                         step, params)
+                    let weight = b3[t] * pt_guide_weight_k(albedo, normal, depth, c, o, ker, lut)
                     sum[0u64] += scratch.temp.data[o * 4u64] * weight
                     sum[1u64] += scratch.temp.data[o * 4u64 + 1u64] * weight
                     sum[2u64] += scratch.temp.data[o * 4u64 + 2u64] * weight
@@ -320,18 +380,23 @@ pub fn pt_render_tile(mut progress: PtProgress, scene: PtScene, camera: PtCamera
 pub fn pt_denoise_progress_with(mut scratch: PtDenoiseScratch, progress: PtProgress,
                                 params: PtDenoiseParams) {
     let pixels = progress.width.to_u64() * progress.height.to_u64()
-    let mean: Vec<f32> = Vec.with_capacity(pixels * 4u64)
+    let need = pixels * 4u64
+    if scratch.mean.len() < need {
+        scratch.mean.reserve(need - scratch.mean.len())
+        while scratch.mean.len() < need { scratch.mean.push(0.0f32) }
+    }
     let i = 0u64
     while i < pixels {
         let n = progress.samples[i]
         let k = if n > 0u32 { 1.0f32 / n.to_f32() } else { 0.0f32 }
-        mean.push(progress.sum[i * 4u64] * k)
-        mean.push(progress.sum[i * 4u64 + 1u64] * k)
-        mean.push(progress.sum[i * 4u64 + 2u64] * k)
-        mean.push(progress.sum[i * 4u64 + 3u64] * k)
+        let at = i * 4u64
+        scratch.mean[at] = progress.sum[at] * k
+        scratch.mean[at + 1u64] = progress.sum[at + 1u64] * k
+        scratch.mean[at + 2u64] = progress.sum[at + 2u64] * k
+        scratch.mean[at + 3u64] = progress.sum[at + 3u64] * k
         i += 1u64
     }
-    pt_denoise_into(mut scratch, mean.view_of(), progress.albedo.view_of(),
+    pt_denoise_into(mut scratch, scratch.mean.view_of(), progress.albedo.view_of(),
                     progress.normal.view_of(), progress.depth.view_of(),
                     progress.width, progress.height, params)
 }
@@ -516,6 +581,99 @@ pub fn pt_render_frame_parallel_with_denoise(
         r += 1u64
     }
     if params.denoise {
-        pt_denoise_progress_with(mut denoise, progress, denoise_params)
+        pt_denoise_progress_parallel(mut denoise, progress, denoise_params, workers)
+    }
+}
+
+/// Parallel guided a-trous denoise over canonical row stripes, using one
+/// caller-independent `PtDenoiseScratch` per worker with a 64-row halo
+/// (`2 * sum(steps) = 62` for 5 scales) so it is bit-exact to serial.
+/// Results are merged in canonical stripe order.
+pub fn pt_denoise_progress_parallel(
+    mut scratch: PtDenoiseScratch, progress: PtProgress,
+    params: PtDenoiseParams, workers: u32)
+    needs { std.tasks.Tasks } {
+    let w = progress.width.to_u64()
+    let h = progress.height.to_u64()
+    let need = w * h * 4u64
+    if scratch.mean.len() < need {
+        scratch.mean.reserve(need - scratch.mean.len())
+        while scratch.mean.len() < need { scratch.mean.push(0.0f32) }
+    }
+    let i = 0u64
+    while i < w * h {
+        let n = progress.samples[i]
+        let k = if n > 0u32 { 1.0f32 / n.to_f32() } else { 0.0f32 }
+        let at = i * 4u64
+        scratch.mean[at] = progress.sum[at] * k
+        scratch.mean[at + 1u64] = progress.sum[at + 1u64] * k
+        scratch.mean[at + 2u64] = progress.sum[at + 2u64] * k
+        scratch.mean[at + 3u64] = progress.sum[at + 3u64] * k
+        i += 1u64
+    }
+    let nw = if workers > 0u32 { workers.to_u64() } else { 1u64 }
+    let stripes = if h < nw { h } else { nw }
+    if stripes <= 1u64 {
+        pt_denoise_into(mut scratch, scratch.mean.view_of(), progress.albedo.view_of(),
+                        progress.normal.view_of(), progress.depth.view_of(),
+                        progress.width, progress.height, params)
+        return
+    }
+    let halo = 64u64
+    let parts = std.tasks.run_workers(stripes, { s =>
+        let y0 = s * h / stripes
+        let y1 = (s + 1u64) * h / stripes
+        let yb = if y0 > halo { y0 - halo } else { 0u64 }
+        let ye = if y1 + halo < h { y1 + halo } else { h }
+        let lh = ye - yb
+        let local = PtDenoiseScratch.new(progress.width, lh.to_u32())
+        // Pack guides into local views by constructing temporary vectors once.
+        let lmean: Vec<f32> = Vec.with_capacity(lh * w * 4u64)
+        let lalb: Vec<f32> = Vec.with_capacity(lh * w * 3u64)
+        let lnrm: Vec<f32> = Vec.with_capacity(lh * w * 3u64)
+        let ldep: Vec<f32> = Vec.with_capacity(lh * w)
+        let ly = 0u64
+        while ly < lh {
+            let src_y = yb + ly
+            let x = 0u64
+            while x < w {
+                let si = src_y * w + x
+                let c = 0u64
+                while c < 4u64 { lmean.push(scratch.mean[si * 4u64 + c]); c += 1u64 }
+                let c = 0u64
+                while c < 3u64 { lalb.push(progress.albedo[si * 3u64 + c]); c += 1u64 }
+                let c = 0u64
+                while c < 3u64 { lnrm.push(progress.normal[si * 3u64 + c]); c += 1u64 }
+                ldep.push(progress.depth[si])
+                x += 1u64
+            }
+            ly += 1u64
+        }
+        pt_denoise_into(mut local, lmean.view_of(), lalb.view_of(),
+                        lnrm.view_of(), ldep.view_of(),
+                        progress.width, lh.to_u32(), params)
+        let off = y0 - yb
+        let rows = y1 - y0
+        let out: Vec<f32> = Vec.with_capacity(rows * w * 4u64)
+        let ly = 0u64
+        while ly < rows {
+            let li = (off + ly) * w * 4u64
+            let c = 0u64
+            while c < w * 4u64 { out.push(local.output.data[li + c]); c += 1u64 }
+            ly += 1u64
+        }
+        out
+    })
+    let s = 0u64
+    while s < parts.len() {
+        let y0 = s * h / stripes
+        let out = parts[s]
+        let at0 = y0 * w * 4u64
+        let c = 0u64
+        while c < out.len() {
+            scratch.output.data[at0 + c] = out[c]
+            c += 1u64
+        }
+        s += 1u64
     }
 }

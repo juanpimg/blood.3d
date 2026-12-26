@@ -9,8 +9,9 @@ Corto de verificación del backend `cpu_pt` dentro del pipeline de película v2
 ## Configuración
 
 - `film.json`: 360×640 vertical, 30 fps, 2 s (60 frames), un plano `orbita_pt`,
-  `quality: final`, `backend: cpu_pt`, `post: neutral`, `samples_spp: 2`,
+  `quality: final`, `backend: cpu_pt`, `post: neutral`, `samples_spp: 3`,
   `ssaa: 1`, semilla `20261225`, assets declarados copiados de `films/showcase/assets`.
+  Cada frame traza 4 bounces con entorno estocástico MIS y denoise `tuned`.
 - `scene.blood`: `showcase_pt.main` → `provide { std.sys.Host, std.tasks.PoolTasks }`
   → `blood3d.video.run_v2(shoot)`. Cada frame construye la escena en la pose
   determinista `(time_s, seed = film.seed + frame_index * 7919)`, orbita
@@ -74,4 +75,7 @@ PY
 - `resume`, `workers`, `spp`, `seed`, `width`, `height`, `fps` y `frames` se
   resuelven en `pipeline_v2`/`frame.blood` y se respetan en `scene.blood`.
 - Mismos `(film.json, assets, recipe_hash)` → mismo `pixel_blake3` y mismo
-  `video_sha256`, verificables con `verify_artifact`.
+  `video_sha256`, verificables con `verify_artifact`. Render final 360×640, 60
+  frames, 3 spp, 8 workers (~105 s): `recipe_hash=7ee77cd0…`,
+  `video_sha256=ee3bb46dd55d44cbc83713db9b39f1cf353670cc34ba33ef089a299a6643fc47`,
+  `verify_artifact` bit-exacto en frames 0/30/59.

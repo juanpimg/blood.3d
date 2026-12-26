@@ -178,3 +178,89 @@ test "pt golden: Cornell box 64x64 x 16 spp BLAKE3" {
         173u8, 37u8, 157u8, 219u8, 59u8, 5u8, 92u8, 248u8,
     ]
 }
+
+test "pt denoise: fifth a-trous scale and guide-aware firefly clamp stay deterministic" {
+    let w = 16u32
+    let h = 16u32
+    let mean: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 4u64, 0.2f32)
+    let albedo: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 3u64, 0.5f32)
+    let normal: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 3u64, 0.0f32)
+    let depth: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64(), 2.0f32)
+    let y = 0u32
+    while y < h {
+        normal[(y.to_u64() * w.to_u64()) * 3u64 + 2u64] = 1.0f32
+        y += 1u32
+    }
+    let c = 8u64 * w.to_u64() + 8u64
+    mean[c * 4u64] = 90.0f32
+    mean[c * 4u64 + 1u64] = 90.0f32
+    mean[c * 4u64 + 2u64] = 90.0f32
+    mean[(c + 1u64) * 4u64] = std.f32.NAN
+    let p4 = PtDenoiseParams.default()
+    let p5 = PtDenoiseParams { iterations: 5u32, firefly_k: 2.0f32, ..p4 }
+    let a = PtDenoiseScratch.new(w, h)
+    let b = PtDenoiseScratch.new(w, h)
+    pt_denoise_into(mut a, mean.view_of(), albedo.view_of(), normal.view_of(),
+                    depth.view_of(), w, h, p5)
+    pt_denoise_into(mut b, mean.view_of(), albedo.view_of(), normal.view_of(),
+                    depth.view_of(), w, h, p5)
+    let i = 0u64
+    while i < a.output.data.len() {
+        assert std.f32.to_bits(a.output.data[i]) == std.f32.to_bits(b.output.data[i])
+        assert std.f32.is_finite(a.output.data[i])
+        i += 1u64
+    }
+    // The firefly at the center is clamped relative to its 3x3 neighborhood.
+    assert a.output.data[c * 4u64] < 10.0f32
+}
+
+test "pt denoise: parallel row stripes with halo are bit-exact to serial" {
+    let w = 24u32
+    let h = 64u32
+    let mean: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 4u64, 0.0f32)
+    let albedo: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 3u64, 0.4f32)
+    let normal: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64() * 3u64, 0.0f32)
+    let depth: Vec<f32> = Vec.filled(w.to_u64() * h.to_u64(), 3.0f32)
+    let y = 0u32
+    while y < h {
+        let x = 0u32
+        while x < w {
+            let p = y.to_u64() * w.to_u64() + x.to_u64()
+            mean[p * 4u64] = 0.2f32 + (x.to_f32() * 0.01f32)
+            mean[p * 4u64 + 1u64] = 0.3f32 + (y.to_f32() * 0.002f32)
+            mean[p * 4u64 + 2u64] = 0.5f32
+            mean[p * 4u64 + 3u64] = 1.0f32
+            normal[p * 3u64 + 2u64] = 1.0f32
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let p = PtDenoiseParams { iterations: 5u32, ..PtDenoiseParams.default() }
+    let a = PtDenoiseScratch.new(w, h)
+    pt_denoise_into(mut a, mean.view_of(), albedo.view_of(), normal.view_of(),
+                    depth.view_of(), w, h, p)
+    let progress = PtProgress.new(w, h)
+    let i = 0u64
+    while i < w.to_u64() * h.to_u64() {
+        progress.samples[i] = 1u32
+        progress.sum[i * 4u64] = mean[i * 4u64]
+        progress.sum[i * 4u64 + 1u64] = mean[i * 4u64 + 1u64]
+        progress.sum[i * 4u64 + 2u64] = mean[i * 4u64 + 2u64]
+        progress.sum[i * 4u64 + 3u64] = mean[i * 4u64 + 3u64]
+        progress.albedo[i * 3u64] = albedo[i * 3u64]
+        progress.albedo[i * 3u64 + 1u64] = albedo[i * 3u64 + 1u64]
+        progress.albedo[i * 3u64 + 2u64] = albedo[i * 3u64 + 2u64]
+        progress.normal[i * 3u64 + 2u64] = 1.0f32
+        progress.depth[i] = 3.0f32
+        i += 1u64
+    }
+    provide { std.tasks.PoolTasks } {
+        let b = PtDenoiseScratch.new(w, h)
+        pt_denoise_progress_parallel(mut b, progress, p, 4u32)
+        let i = 0u64
+        while i < a.output.data.len() {
+            assert std.f32.to_bits(a.output.data[i]) == std.f32.to_bits(b.output.data[i])
+            i += 1u64
+        }
+    }
+}

@@ -305,3 +305,29 @@ test "pt ibl: deterministic short-range AO darkens IBL near an occluder" {
     }
 }
 
+
+test "pt ibl: equirect importance CDF concentrates samples in bright lobes with consistent pdf" {
+    let eq: Vec<f32> = Vec.filled(32u64 * 16u64 * 4u64, 0.0f32)
+    let at = (4u64 * 32u64 + 24u64) * 4u64
+    eq[at] = 30.0f32; eq[at + 1u64] = 30.0f32; eq[at + 2u64] = 30.0f32; eq[at + 3u64] = 1.0f32
+    let ibl = PtIbl.from_equirect(eq.view_of(), 32u32, 16u32, 8u32, 3u32, 8u32, 1.0f32)
+    assert ibl.enabled && ibl.env_rows == 16u32 && ibl.env_cols == 32u32
+    assert ibl.env_total > 0.0f32 && ibl.env_row_cdf.len() == 16u64
+    assert ibl.env_col_cdf.len() == 512u64
+    let bright = 0u64
+    let k = 0u64
+    while k < 64u64 {
+        let u1 = (k.to_f32() + 0.5f32) / 64.0f32
+        let (d, pdf) = pt_ibl_sample_env(ibl, u1, 0.5f32, 0.5f32, 0.5f32)
+        let pdf_dir = pt_ibl_env_pdf(ibl, d)
+        assert pdf > 0.0f32 && pdf_dir > 0.0f32
+        assert std.f32.abs(pdf - pdf_dir) < 1.0e-3f32 * pdf
+        if d[1u64] > 0.3f32 { bright += 1u64 }
+        k += 1u64
+    }
+    assert bright >= 60u64
+    let (d0, p0) = pt_ibl_sample_env(ibl, 0.25f32, 0.5f32, 0.5f32, 0.5f32)
+    let (d1, p1) = pt_ibl_sample_env(ibl, 0.25f32, 0.5f32, 0.5f32, 0.5f32)
+    assert std.f32.to_bits(d0[0u64]) == std.f32.to_bits(d1[0u64])
+    assert std.f32.to_bits(p0) == std.f32.to_bits(p1)
+}

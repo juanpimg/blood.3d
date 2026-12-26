@@ -361,11 +361,17 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
             .None => {
                 let d = [ray.dir.x, ray.dir.y, ray.dir.z]
                 if scene.ibl.enabled {
-                    // Primary background comes from the HDR equirect; bounced
-                    // rays get their environment contribution from split-sum
-                    // IBL at the previous surface, so no double count here.
+                    // Primary background always comes from the HDR equirect.
+                    // Bounced rays are MIS-combined with stochastic env NEE
+                    // when enabled, otherwise split-sum IBL at the last hit
+                    // already accounted for indirect environment radiance.
                     if !has_prev {
                         pt_add_scaled(mut accum, pt_ibl_background(scene.ibl, d), 1.0f32)
+                    } else if scene.env_stochastic {
+                        let pdf_env = pt_ibl_env_pdf(scene.ibl, d)
+                        let w = if last_pdf <= 0.0f32 { 1.0f32 }
+                                else { mis_power(last_pdf, pdf_env) }
+                        pt_add_scaled(mut accum, pt_ibl_background(scene.ibl, d), w)
                     }
                     break
                 }
@@ -398,7 +404,7 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
         // Deterministic prefiltered IBL: SH9 diffuse irradiance plus GGX
         // split-sum specular reflection. Applied once per hit with a bounce
         // decay so multi-bounce environment light is not over-counted.
-        if scene.ibl.enabled && !has_emission {
+        if scene.ibl.enabled && !scene.env_stochastic && !has_emission {
             let ao = if scene.ao_rays > 0u32 && bounce == 0u32 {
                 pt_ao_fraction(scene, sp, surf, time, mut rng, mut scratch.stack,
                                scene.ao_rays, scene.ao_distance)
@@ -418,6 +424,32 @@ pub fn pt_trace_path(scene: PtScene, camera: PtCamera,
                           diff[1u64] + spec[1u64] * spec_ao,
                           diff[2u64] + spec[2u64] * spec_ao]
             pt_add_scaled(mut accum, pt_mul3(throughput, direct), ibl_scale)
+        }
+
+        // Stochastic environment NEE: importance-sample the real HDR
+        // equirectangular radiance with visibility and MIS against the BSDF.
+        // Together with the MIS-weighted BSDF escape above this is an unbiased
+        // multi-bounce environment estimator with real contact shadows.
+        if scene.ibl.enabled && scene.env_stochastic && !has_emission {
+            let (wi, pdf_env) = pt_ibl_sample_env(scene.ibl,
+                rng_f32(mut rng), rng_f32(mut rng),
+                rng_f32(mut rng), rng_f32(mut rng))
+            if pdf_env > 0.0f32 {
+                let o = [sp.point[0u64] + surf.normal[0u64] * 0.001f32,
+                         sp.point[1u64] + surf.normal[1u64] * 0.001f32,
+                         sp.point[2u64] + surf.normal[2u64] * 0.001f32]
+                let sr = math.Ray.new(math.Vec3.new(o[0u64], o[1u64], o[2u64]),
+                                      math.Vec3.new(wi[0u64], wi[1u64], wi[2u64]))
+                if !pt_occluded(scene, sr, 0.0001f32, 1.0e10f32, time, mut scratch.stack) {
+                    let pdf_bsdf = pt_bsdf_pdf(surf, wo, wi, mat, ext)
+                    let w = mis_power(pdf_env, pdf_bsdf)
+                    let brdf = pt_brdf_cos(surf, wo, wi, mat, ext)
+                    let rad = pt_ibl_background(scene.ibl, wi)
+                    let k = w / pdf_env
+                    pt_add_scaled(mut accum,
+                                  pt_mul3(pt_mul3(throughput, brdf), rad), k)
+                }
+            }
         }
 
         // Direct camera visibility of an emitter, MIS-weighted against NEE.

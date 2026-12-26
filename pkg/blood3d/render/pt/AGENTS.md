@@ -11,15 +11,15 @@ globales mutables.
 
 | Fichero | Qué es |
 |---|---|
-| `bvh_scene.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode`, `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface` |
+| `bvh_scene.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode` (bounds acolchados en f32), `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface`, `pt_scene_enable_stochastic_env` |
 | `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps`, `pt_mip_chain`, `pt_mip_slot_of`, `pt_sample_material_maps_deriv` |
 | `pt_deform.blood` | `PtDeformedMesh`, `pt_deformed_mesh_from_views`, `pt_scene_from_deformed` (skinning/morphs hechos por el llamador) |
 | `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |
-| `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term` |
-| `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
-| `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`/`_with`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel`/`_with_denoise` (hilos reales vía `std.tasks.Tasks`) |
+| `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9, CDF de importancia por texel), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term`, `pt_ibl_sample_env`, `pt_ibl_env_pdf` |
+| `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL analítica o estocástica + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
+| `denoise.blood` | `PtDenoiseParams` (1..=5 escalas), `pt_denoise_into`, `pt_denoise_progress`/`_with`/`_parallel`, `pt_render_tile`, `pt_render_frame`, `pt_render_frame_parallel`/`_with_denoise` (hilos reales vía `std.tasks.Tasks`) |
 | `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` (OETF sRGB **una sola vez**) |
-| `*_tests.blood` | 45 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, mip/aniso por derivadas, malla deformada, 0 allocs, bit-exactitud serial↔paralelo, golden BLAKE3, EXR/PNG y OETF sRGB única |
+| `*_tests.blood` | 53 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum/CDF estocástica, NEE+MIS de entorno con sombras, NEE sobre emisores texturizados, RR, DOF, shutter, texturas, mip/aniso, malla deformada, 0 allocs, bit-exactitud serial↔paralelo (trazado y denoise), golden BLAKE3, EXR/PNG y OETF sRGB única |
 
 ## API de texturas PBR
 
@@ -172,14 +172,29 @@ el error cuadrático frente a 0,5 cae >10× con huella de 2 texeles/píxel.
 
 ## Deuda conocida
 
-- Solo `UV0` (el `Geometry` público no expone `UV1` ni tangentes): se usa
-  `MaterialExtV2.uv_set` sobre UV0 y tangentes de cara derivadas de UV; sin
-  mapas de microsuperficie. El filtrado por derivadas de cono está disponible
-  bajo `pt_scene_enable_mipmaps` (ver abajo).
-- La IBL prefiltrada es un término indirecto determinista (no muestreo
-  estocástico del entorno en rebotes); sin volúmenes participativos ni SSS
-  completa (subsurface-lite se evalúa con el BRDF de L2).
-- Denoiser à-trous guiado por G-buffer aproximado (primaria), no por features
-  de todos los bounces.
-- Alpha blend se maneja por cobertura estocástica en la primaria; alpha mask
-  usa `alpha_coverage` de `Material`.
+- Solo `UV0`: `MaterialExtV2.uv_set` sobre UV0 y tangentes derivadas de UV;
+  sin mapas de microsuperficie (`pt_scene_enable_mipmaps` filtra por cono).
+- Sin volúmenes participativos ni SSS completa (subsurface-lite usa L2).
+- Denoiser guiado por G-buffer aproximado (primaria), no por todos los bounces.
+- Alpha blend por cobertura estocástica en la primaria; alpha mask usa
+  `alpha_coverage` de `Material`.
+
+## Entorno estocástico MIS y traversal rápido
+
+`pt_scene_enable_stochastic_env` (requiere `scene.ibl.enabled`) combina NEE
+sobre la CDF luminancia×sólido angular del equirect (`pt_ibl_sample_env` /
+`pt_ibl_env_pdf`) con oclusión real y el escape BSDF vía `mis_power`,
+sustituyendo SH9/split-sum y el AO analítico. `env_stochastic = false` por
+defecto: los goldens son bit-idénticos. El BVH usa planos f32 preacolchados,
+`1/dir` por rayo y `time == 0` sin velocidad. En 180×320×4 spp/8 workers
+(release, carga comparable): 235–250 → 413–429 kspp/s (~1,74×); póster
+1080×1920×32 spp en 157,7 s (420,9 kspp/s).
+
+## Denoise à-trous paralelo
+
+`pt_denoise_progress_parallel` usa franjas con halo de 64 filas
+(`2·sum(1,2,4,8,16) = 62`) y fusión canónica: bit-exacto al secuencial. Peso
+de guía con LUT de 256 entradas sobre `mathdet.exp([-20,0])`, clamp de
+fireflies consciente de guías, `PtDenoiseScratch.mean` reutilizado (0 allocs)
+y hasta 5 escalas. Contra referencia 64 spp cruda en 180×320: 2 spp 15,63 →
+21,71 dB / SSIM 0,6133 → 0,8358; 4 spp 17,73 → 22,67 dB / 0,7027 → 0,8461.

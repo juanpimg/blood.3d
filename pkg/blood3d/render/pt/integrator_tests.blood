@@ -208,3 +208,63 @@ test "pt integrator: progressive accumulation is bit-exact in sample order" {
     assert p.samples[35u64] == 4u32
     assert p.depth[35u64] == 3.0f32
 }
+
+test "pt integrator: stochastic environment MIS casts shadows and stays bit-exact" {
+    let eq: Vec<f32> = Vec.filled(64u64 * 32u64 * 4u64, 0.0f32)
+    let y = 0u32
+    while y < 16u32 {
+        let x = 0u32
+        while x < 64u32 {
+            let at = (y.to_u64() * 64u64 + x.to_u64()) * 4u64
+            eq[at] = 6.0f32; eq[at + 1u64] = 6.0f32; eq[at + 2u64] = 6.0f32; eq[at + 3u64] = 1.0f32
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let ibl = PtIbl.from_equirect(eq.view_of(), 64u32, 32u32, 8u32, 3u32, 8u32, 1.0f32)
+    let s = PtScene.new()
+    let ext = blood3d.material.MaterialExtV2.default()
+    let m_floor = pt_scene_add_material(mut s,
+        blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.9f32, 0.0f32), ext)
+    let m_block = pt_scene_add_material(mut s,
+        blood3d.material.pbr_colored(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 1.0f32, 0.0f32), ext)
+    for q in test_quad([-6.0f32, 0.0f32, -6.0f32], [-6.0f32, 0.0f32, 6.0f32],
+                       [6.0f32, 0.0f32, 6.0f32], [6.0f32, 0.0f32, -6.0f32], m_floor) {
+        let _ = pt_scene_add_triangle(mut s, q)
+    }
+    for q in test_quad([-1.5f32, 0.6f32, -1.5f32], [1.5f32, 0.6f32, -1.5f32],
+                       [1.5f32, 0.6f32, 1.5f32], [-1.5f32, 0.6f32, 1.5f32], m_block) {
+        let t = q
+        t.double_sided = true
+        let _ = pt_scene_add_triangle(mut s, t)
+    }
+    pt_build_bvh(mut s)
+    s.ibl = ibl
+    pt_scene_enable_stochastic_env(mut s)
+    assert s.env_stochastic
+    let cam = PtCamera.look_at([0.0f32, 8.0f32, 0.001f32], [0.0f32, 0.0f32, 0.0f32],
+                               [0.0f32, 1.0f32, 0.0f32], 0.6f32, 1.0f32, 0.0f32, 8.0f32, 0.0f32)
+    let cam = PtCamera.with_dimensions(cam, 32u32, 32u32)
+    let lights = blood3d.render.LightingV2.new()
+    let a = PtScratch.new()
+    let probe = pt_intersect(s, pt_camera_ray(cam, [16u32, 16u32], [0.5f32, 0.5f32], [0.0f32; 2], 0.0f32),
+                             0.0001f32, 100.0f32, 0.0f32, mut a.stack)
+    assert probe.is_some()
+    assert pt_occluded(s, math.Ray.new(math.Vec3.new(0.0f32, 0.001f32, 0.0f32),
+                                      math.Vec3.new(0.0f32, 1.0f32, 0.0f32)),
+                       0.0001f32, 100.0f32, 0.0f32, mut a.stack)
+    let shadow = 0.0f64
+    let lit = 0.0f64
+    let k = 0u64
+    while k < 64u64 {
+        shadow += pt_luma(pt_trace_path(s, cam, lights, PtEnv.none(), [16u32, 16u32], k, 77u64, 2u32, mut a))
+        lit += pt_luma(pt_trace_path(s, cam, lights, PtEnv.none(), [2u32, 16u32], k, 77u64, 2u32, mut a))
+        k += 1u64
+    }
+    assert lit > 0.1f64 && shadow > 0.0f64 && shadow < lit * 0.75f64
+    let b = PtScratch.new()
+    assert std.f32.to_bits(
+        pt_trace_path(s, cam, lights, PtEnv.none(), [2u32, 16u32], 2u64, 77u64, 2u32, mut a)[0u64])
+        == std.f32.to_bits(
+        pt_trace_path(s, cam, lights, PtEnv.none(), [2u32, 16u32], 2u64, 77u64, 2u32, mut b)[0u64])
+}

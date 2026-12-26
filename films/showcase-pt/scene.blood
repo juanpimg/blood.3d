@@ -61,7 +61,7 @@ fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         imp_helmet.textures, bindings.view_of(), ext.view_of())
     pt_showcase.finish_showcase_scene(mut scene, imp_fox, hdr,
         pbr.base_color.view_of(), 0.35f32 + time_s * 0.45f32,
-        [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32, true)
+        [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32, true, true)
     blood3d.render.pt.pt_build_bvh(mut scene)
 
     // Slow orbit around the hero, keeping the poster's framing and lens.
@@ -75,7 +75,7 @@ fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     let workers = if ctx.plan.workers > 1u32 { ctx.plan.workers } else { 8u32 }
     let (rgba, _ms, _kspp) = pt_showcase.render_showcase_rgba(scene, w, h, spp,
         workers, seed, 1.70f32, blood3d.render.Tonemap.Aces,
-        eye, target, 0.88f32, 0.018f32, false)
+        eye, target, 0.88f32, 0.018f32, false, "tuned", 4u32)
     // `render_showcase_rgba` entrega RGBA8 display con una sola OETF sRGB;
     // el arnés v2 (`post: neutral`) conserva estos bytes en `--raw` / `--stats`
     // sin compensación ni curva display->display.

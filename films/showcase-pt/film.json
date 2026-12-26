@@ -17,7 +17,7 @@
   "quality": "final",
   "backend": "cpu_pt",
   "post": "neutral",
-  "samples_spp": 2,
+  "samples_spp": 3,
   "ssaa": 1,
   "environment": "studio"
 }

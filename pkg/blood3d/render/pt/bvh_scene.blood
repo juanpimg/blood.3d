@@ -117,12 +117,37 @@ pub fn PtTriangle.static_tri(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3],
 pub struct PtBvhNode {
     /// Conservative bounds covering the full shutter interval.
     pub bounds: math.Aabb
+    /// Conservatively pad-expanded lower bounds for f32 slab traversal.
+    pub fast_lo: [f32; 3]
+    /// Conservatively pad-expanded upper bounds for f32 slab traversal.
+    pub fast_hi: [f32; 3]
     /// Left child index or first triangle index in `tri_order`.
     pub first: u32
     /// Right child index (`0` for leaves).
     pub second: u32
     /// Triangle count (`0` for internal nodes).
     pub count: u32
+}
+
+/// Conserves every triangle bound under f32 ray/slab arithmetic.
+fn pt_node_pads_f32(b: math.Aabb) -> ([f32; 3], [f32; 3]) {
+    let lo = [b.min.x, b.min.y, b.min.z]
+    let hi = [b.max.x, b.max.y, b.max.z]
+    let pl = [0.0f32; 3]
+    let ph = [0.0f32; 3]
+    let ax = 0u64
+    while ax < 3u64 {
+        let pad = 1.0e-4f32 * (1.0f32 + std.f32.abs(lo[ax]) + std.f32.abs(hi[ax]))
+        pl[ax] = lo[ax] - pad
+        ph[ax] = hi[ax] + pad
+        ax += 1u64
+    }
+    (pl, ph)
+}
+
+fn pt_node_of(b: math.Aabb, first: u32, second: u32, count: u32) -> PtBvhNode {
+    let (fast_lo, fast_hi) = pt_node_pads_f32(b)
+    PtBvhNode { bounds: b, fast_lo, fast_hi, first, second, count }
 }
 
 /// One emissive triangle registered as an NEE/MIS area light.
@@ -169,6 +194,9 @@ pub struct PtScene {
     pub ao_rays: u32
     /// Maximum distance in world units of the short-range AO occlusion rays.
     pub ao_distance: f32
+    /// True when environment light is sampled stochastically from `PtIbl`
+    /// with MIS against the BSDF (instead of analytic SH9/GGX split-sum).
+    pub env_stochastic: bool
 }
 
 /// Empty path-tracing scene.
@@ -188,7 +216,14 @@ pub fn PtScene.new() -> PtScene {
         filter_maps: false,
         ao_rays: 0u32,
         ao_distance: 0.5f32,
+        env_stochastic: false,
     }
+}
+
+/// Enables stochastic environment importance sampling with MIS against the
+/// BSDF, replacing the analytic SH9/GGX split-sum term. Requires `scene.ibl`.
+pub fn pt_scene_enable_stochastic_env(mut s: PtScene) {
+    s.env_stochastic = s.ibl.enabled && s.ibl.env_total > 0.0f32
 }
 
 /// Enables deterministic short-range cosine occlusion rays for IBL diffuse and
@@ -627,9 +662,7 @@ pub fn pt_build_bvh(mut s: PtScene) {
         m += 1u64
     }
     if n == 0u32 { return }
-    s.nodes.push(PtBvhNode {
-        bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32,
-    })
+    s.nodes.push(pt_node_of(math.Aabb.EMPTY, 0u32, 0u32, 0u32))
     let bc: Vec<u32> = Vec.filled(PT_SAH_BINS.to_u64(), 0u32)
     let bb: Vec<math.Aabb> = Vec.filled(PT_SAH_BINS.to_u64(), math.Aabb.EMPTY)
     pt_build_range(mut s, mut bc, mut bb, 0u32, 0u32, n)
@@ -654,9 +687,7 @@ fn pt_build_range(mut s: PtScene, mut bc: Vec<u32>, mut bb: Vec<math.Aabb>,
         i += 1u32
     }
     if count <= PT_LEAF_SIZE || pt_aabb_area(box_all) <= 0.0f32 {
-        s.nodes[node_idx.to_u64()] = PtBvhNode {
-            bounds: box_all, first: start, second: 0u32, count,
-        }
+        s.nodes[node_idx.to_u64()] = pt_node_of(box_all, start, 0u32, count)
         return
     }
     let bins = PT_SAH_BINS
@@ -748,30 +779,23 @@ fn pt_build_range(mut s: PtScene, mut bc: Vec<u32>, mut bb: Vec<math.Aabb>,
         }
     }
     let left_idx = s.nodes.len().to_u32()
-    s.nodes.push(PtBvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
+    s.nodes.push(pt_node_of(math.Aabb.EMPTY, 0u32, 0u32, 0u32))
     let right_idx = s.nodes.len().to_u32()
-    s.nodes.push(PtBvhNode { bounds: math.Aabb.EMPTY, first: 0u32, second: 0u32, count: 0u32 })
-    s.nodes[node_idx.to_u64()] = PtBvhNode {
-        bounds: box_all, first: left_idx, second: right_idx, count: 0u32,
-    }
+    s.nodes.push(pt_node_of(math.Aabb.EMPTY, 0u32, 0u32, 0u32))
+    s.nodes[node_idx.to_u64()] = pt_node_of(box_all, left_idx, right_idx, 0u32)
     pt_build_range(mut s, mut bc, mut bb, left_idx, start, best_left)
     pt_build_range(mut s, mut bc, mut bb, right_idx, start + best_left, count - best_left)
 }
 
-/// One conservative f64 slab, returning updated `(tmin, tmax)` or `.None`.
-@inline(always)
-fn pt_aabb_axis(o: f64, d: f64, lo: f64, hi: f64,
-                tmin: f64, tmax: f64) -> Option<(f64, f64)> {
-    let pad = 1.0e-5f64 * (1.0f64 + lo.abs() + hi.abs())
-    let lp = lo - pad
-    let hp = hi + pad
-    if d == 0.0f64 {
-        if o < lp || o > hp { return .None }
+/// One conservative f32 slab, returning updated `(tmin, tmax)` or `.None`.
+fn pt_aabb_axis_f32(o: f32, inv: f32, lo: f32, hi: f32,
+                    tmin: f32, tmax: f32) -> Option<(f32, f32)> {
+    if inv == 0.0f32 {
+        if o < lo || o > hi { return .None }
         .Some((tmin, tmax))
     } else {
-        let inv = 1.0f64 / d
-        let t0 = (lp - o) * inv
-        let t1 = (hp - o) * inv
+        let t0 = (lo - o) * inv
+        let t1 = (hi - o) * inv
         let a = if t0 < t1 { t0 } else { t1 }
         let c = if t0 > t1 { t0 } else { t1 }
         let nmin = if a > tmin { a } else { tmin }
@@ -781,28 +805,39 @@ fn pt_aabb_axis(o: f64, d: f64, lo: f64, hi: f64,
     }
 }
 
-/// Conservative slab test in f64, with slack for f32 triangle rounding.
+/// Conservative f32 slab test using precomputed padded bounds and inverse dir.
 @inline(always)
-fn pt_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
-    if b.min.x > b.max.x { return false }
-    let m = if std.f32.is_finite(max_t) { max_t.to_f64().abs() } else { 0.0f64 }
-    let slack = 1.0e-5f64 * (1.0f64 + m)
-    let tmin0 = -slack
-    let tmax0 = max_t.to_f64() + slack
-    match pt_aabb_axis(ray.origin.x.to_f64(), ray.dir.x.to_f64(),
-                       b.min.x.to_f64(), b.max.x.to_f64(), tmin0, tmax0) {
+fn pt_hits_aabb_fast(ray: math.Ray, inv: [f32; 3], node: PtBvhNode,
+                     max_t: f32) -> bool {
+    if node.bounds.min.x > node.bounds.max.x { return false }
+    let tmin0 = -1.0e-3f32
+    let tmax0 = if std.f32.is_finite(max_t) { max_t + 1.0e-3f32 } else { max_t }
+    match pt_aabb_axis_f32(ray.origin.x, inv[0u64],
+                           node.fast_lo[0u64], node.fast_hi[0u64], tmin0, tmax0) {
         .None => return false,
         .Some((tmin1, tmax1)) => {
-            match pt_aabb_axis(ray.origin.y.to_f64(), ray.dir.y.to_f64(),
-                               b.min.y.to_f64(), b.max.y.to_f64(), tmin1, tmax1) {
+            match pt_aabb_axis_f32(ray.origin.y, inv[1u64],
+                                   node.fast_lo[1u64], node.fast_hi[1u64], tmin1, tmax1) {
                 .None => return false,
                 .Some((tmin2, tmax2)) => {
-                    return pt_aabb_axis(ray.origin.z.to_f64(), ray.dir.z.to_f64(),
-                                        b.min.z.to_f64(), b.max.z.to_f64(), tmin2, tmax2).is_some()
+                    return pt_aabb_axis_f32(ray.origin.z, inv[2u64],
+                                            node.fast_lo[2u64], node.fast_hi[2u64],
+                                            tmin2, tmax2).is_some()
                 }
             }
         }
     }
+}
+
+/// Precomputed f32 `1 / dir` for `pt_hits_aabb_fast` (`0` when `dir == 0`).
+@inline(always)
+fn pt_ray_inv_dir_f32(ray: math.Ray) -> [f32; 3] {
+    let dx = ray.dir.x
+    let dy = ray.dir.y
+    let dz = ray.dir.z
+    [if dx == 0.0f32 { 0.0f32 } else { 1.0f32 / dx },
+     if dy == 0.0f32 { 0.0f32 } else { 1.0f32 / dy },
+     if dz == 0.0f32 { 0.0f32 } else { 1.0f32 / dz }]
 }
 
 /// Robust Möller–Trumbore triangle test at sub-frame `time`.
@@ -812,9 +847,9 @@ fn pt_hits_aabb(ray: math.Ray, b: math.Aabb, max_t: f32) -> bool {
 @budget(max_heap_allocs: 0)
 pub fn pt_intersect_tri(tri: PtTriangle, ray: math.Ray, t_min: f32, t_max: f32,
                         time: f32) -> Option<(f32, f32, f32, bool)> {
-    let a = pt_vertex_at(tri.p0, tri.v0, time)
-    let b = pt_vertex_at(tri.p1, tri.v1, time)
-    let c = pt_vertex_at(tri.p2, tri.v2, time)
+    let a = if time == 0.0f32 { tri.p0 } else { pt_vertex_at(tri.p0, tri.v0, time) }
+    let b = if time == 0.0f32 { tri.p1 } else { pt_vertex_at(tri.p1, tri.v1, time) }
+    let c = if time == 0.0f32 { tri.p2 } else { pt_vertex_at(tri.p2, tri.v2, time) }
     let e1 = pt_sub3(b, a)
     let e2 = pt_sub3(c, a)
     let pvec = pt_cross3([ray.dir.x, ray.dir.y, ray.dir.z], e2)
@@ -856,6 +891,7 @@ pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                     time: f32, mut stack: Vec<u32>) -> Option<PtHit> {
     if s.nodes.len() == 0u64 { return .None }
     let _ = stack
+    let inv = pt_ray_inv_dir_f32(ray)
     let local: [u32; 64] = [0u32; 64]
     local[0u64] = 0u32
     let sp = 1u64
@@ -870,7 +906,7 @@ pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
         let ni = local[last]
         sp = last
         let node = s.nodes[ni.to_u64()]
-        if !pt_hits_aabb(ray, node.bounds, best_t) { continue }
+        if !pt_hits_aabb_fast(ray, inv, node, best_t) { continue }
         if node.count > 0u32 {
             let k = 0u32
             while k < node.count {
@@ -908,6 +944,7 @@ pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
                    time: f32, mut stack: Vec<u32>) -> bool {
     if s.nodes.len() == 0u64 { return false }
     let _ = stack
+    let inv = pt_ray_inv_dir_f32(ray)
     let local: [u32; 64] = [0u32; 64]
     local[0u64] = 0u32
     let sp = 1u64
@@ -916,7 +953,7 @@ pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32,
         let ni = local[last]
         sp = last
         let node = s.nodes[ni.to_u64()]
-        if !pt_hits_aabb(ray, node.bounds, t_max) { continue }
+        if !pt_hits_aabb_fast(ray, inv, node, t_max) { continue }
         if node.count > 0u32 {
             let k = 0u32
             while k < node.count {
