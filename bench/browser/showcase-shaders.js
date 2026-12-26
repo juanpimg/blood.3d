@@ -5,9 +5,11 @@
 // CPU v2_geometry_pass transforms normals/tangents by inverse(mat3(world)),
 // not mat3(world); mirror that exactly for DamagedHelmet/box/cylinder parity.
 export const SHOWCASE_PBR_VS_NORMAL_FIX = (vs) => vs
-  .replace('v_normal = mat3(m) * n;', 'v_normal = inverse(mat3(m)) * n;')
+  .replace('if ((pbr_flags & 2) != 0) {', 'mat4 sk = mat4(1.0);\n    if ((pbr_flags & 2) != 0) {')
+  .replace('        mat4 sk = bones[joints.x]', '        sk = bones[joints.x]')
+  .replace('v_normal = mat3(m) * n;', 'v_normal = inverse(mat3(model)) * (mat3(sk) * n);')
   .replace('v_tangent = vec4(mat3(m) * tangent.xyz, tangent.w);',
-           'v_tangent = vec4(inverse(mat3(m)) * tangent.xyz, tangent.w);');
+           'v_tangent = vec4(inverse(mat3(model)) * (mat3(sk) * tangent.xyz), tangent.w);');
 
 export const SHOWCASE_GLSL_PBR_FS = `#version 300 es
 precision highp float;
@@ -198,7 +200,7 @@ export const SHOWCASE_WGSL_PBR_VS_FIX = (vs) => vs
            'let nm = cpuNormalMat(model); o.normal = normalize(nm * n);')
   .replace('o.tangent = vec4f(normalize((model * vec4f(t, 0.0)).xyz), i.tangent.w);',
            'o.tangent = vec4f(normalize(nm * t), i.tangent.w);')
-  + '\nfn cpuNormalMat(m: mat4x4f) -> mat3x3f { let a = m[0].xyz; let b = m[1].xyz; let c = m[2].xyz; let d = cross(b, c); let e = cross(c, a); let f = cross(a, b); let det = dot(a, d); if (abs(det) < 1e-8) { return mat3x3f(a, b, c); } return mat3x3f(d / det, e / det, f / det); }\n';
+  + '\nfn cpuNormalMat(m: mat4x4f) -> mat3x3f { let a = m[0].xyz; let b = m[1].xyz; let c = m[2].xyz; let d = cross(b, c); let e = cross(c, a); let f = cross(a, b); let det = dot(a, d); if (abs(det) < 1e-8) { return mat3x3f(a, b, c); } return mat3x3f(vec3f(d.x, e.x, f.x) / det, vec3f(d.y, e.y, f.y) / det, vec3f(d.z, e.z, f.z) / det); }\n';
 
 export const SHOWCASE_WGSL_PBR_FS = `const PI: f32 = 3.14159265359;
 const MAX_LIGHTS: u32 = 16u;
@@ -272,7 +274,9 @@ fn sh9_irradiance(n: vec3f) -> vec3f {
     return max(e, vec3f(0.0));
 }
 fn raw_shadow(ij: vec2i) -> f32 {
-    let c = clamp(ij, vec2i(0), vec2i(1023));
+    // WebGPU render-target Y grows downward from NDC +1; CPU/GL shadow maps
+    // store NDC -1 at row 0, so flip the row on lookup.
+    let c = clamp(vec2i(ij.x, 1023 - ij.y), vec2i(0), vec2i(1023));
     return textureLoad(shadow_csm, c, 0, 0);
 }
 fn cpu_shadow(wpos: vec3f, n: vec3f) -> f32 {

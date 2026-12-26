@@ -16,6 +16,7 @@ import { createWgpuHost } from './wgpu-host.js';
 
 import { drawSdfText } from './sdf-font.js';
 import { SHOWCASE_IBL_B64 } from './showcase-ibl.js';
+import { SHOWCASE_DECAL_B64 } from './showcase-decal.js';
 
 // Exact CPU IBL blob from serialize_ibl (SH9, 3 GGX mips, 16x16 BRDF LUT).
 function decodeShowcaseIbl() {
@@ -276,20 +277,6 @@ function sampleTrack(times, values, comps, t) {
   for (let k = 0; k < comps; k++) out[k] = lerp(values[a + k], values[b + k], u);
   return out;
 }
-function quatSlerp(a, b, u) {
-  let d = dot3([a[0], a[1], a[2]], [b[0], b[1], b[2]]) + a[3] * b[3];
-  let bb = b;
-  if (d < 0) { bb = [-b[0], -b[1], -b[2], -b[3]]; d = -d; }
-  if (d > 0.9995) {
-    const q = [lerp(a[0], bb[0], u), lerp(a[1], bb[1], u), lerp(a[2], bb[2], u), lerp(a[3], bb[3], u)];
-    const l = Math.hypot(...q) || 1;
-    return q.map(v => v / l);
-  }
-  const th = Math.acos(clamp(d, -1, 1)), st = Math.sin(th);
-  const s0 = Math.sin((1 - u) * th) / st, s1 = Math.sin(u * th) / st;
-  return [a[0] * s0 + bb[0] * s1, a[1] * s0 + bb[1] * s1,
-          a[2] * s0 + bb[2] * s1, a[3] * s0 + bb[3] * s1];
-}
 function sampleQuatTrack(times, values, t) {
   const n = times.length;
   if (!n) return [0, 0, 0, 1];
@@ -297,9 +284,12 @@ function sampleQuatTrack(times, values, t) {
   if (t >= times[n - 1]) return Array.from(values.subarray((n - 1) * 4, n * 4));
   let i = 0;
   while (i + 1 < n && times[i + 1] < t) i++;
-  return quatSlerp(Array.from(values.subarray(i * 4, i * 4 + 4)),
-                   Array.from(values.subarray((i + 1) * 4, (i + 1) * 4 + 4)),
-                   (t - times[i]) / Math.max(1e-8, times[i + 1] - times[i]));
+  // CPU Track.sample(.Linear) for rotations: component-wise lerp + normalize.
+  const u = clamp((t - times[i]) / Math.max(1e-8, times[i + 1] - times[i]), 0, 1);
+  const a = i * 4, b = (i + 1) * 4, q = new Array(4);
+  for (let k = 0; k < 4; k++) q[k] = lerp(values[a + k], values[b + k], u);
+  const l = Math.hypot(...q) || 1;
+  return q.map(v => v / l);
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +392,7 @@ async function readGlb(bytes) {
   if (json.animations && json.animations.length) {
     const a = json.animations.find(x => x.name === 'Walk') || json.animations[0];
     const channels = [];
-    let dur = 1;
+    let dur = 0;
     for (const ch of a.channels) {
       const smp = a.samplers[ch.sampler];
       const times = accessor(smp.input).values;
@@ -836,21 +826,6 @@ function uniformPbr(rgb, metallic, roughness) {
   const orm = new Uint8Array([255, Math.round(roughness * 255), 255, 255]);
   return materialOf({ width: n, height: n, base, orm, ao: orm, metallic });
 }
-function contactShadowMap() {
-  const size = 128, px = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    const v = (y + 0.5) / size * 2 - 1;
-    for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size * 2 - 1;
-      const r2 = u * u + v * v;
-      const falloff = Math.exp(-r2 * 3.4) * clamp((1 - r2) * 3.2, 0, 1);
-      const shade = clamp(1 - 0.96 * falloff, 0, 1);
-      const b = linearU8(shade), i = (y * size + x) * 4;
-      px[i] = b; px[i + 1] = b; px[i + 2] = b; px[i + 3] = 255;
-    }
-  }
-  return px;
-}
 function makeMaterials(seed, gltfs) {
   const FS = 512;
   const floor = makeMarbleMap(FS, seed + 1, [0.017, 0.020, 0.027], 0.02, 0.82);
@@ -860,8 +835,16 @@ function makeMaterials(seed, gltfs) {
     bdOrm[i * 4] = 255; bdOrm[i * 4 + 1] = Math.round(0.95 * 255);
     bdOrm[i * 4 + 2] = 255; bdOrm[i * 4 + 3] = 255;
   }
-  const decalBase = contactShadowMap();
-  const decalOrm = new Uint8Array([255, Math.round(0.82 * 255), 255, 255]);
+  const decalBin = atob(SHOWCASE_DECAL_B64), decalSrgb = new Uint8Array(decalBin.length);
+  for (let i = 0; i < decalBin.length; i++) decalSrgb[i] = decalBin.charCodeAt(i);
+  const decalBase = new Uint8Array(decalSrgb.length);
+  for (let i = 0; i < decalSrgb.length; i += 4) {
+    decalBase[i] = linearU8(SRGB_TO_LINEAR[decalSrgb[i]] / 255 * 0.017);
+    decalBase[i + 1] = linearU8(SRGB_TO_LINEAR[decalSrgb[i + 1]] / 255 * 0.020);
+    decalBase[i + 2] = linearU8(SRGB_TO_LINEAR[decalSrgb[i + 2]] / 255 * 0.027);
+    decalBase[i + 3] = 255;
+  }
+  const decalOrm = new Uint8Array([255, 255, 255, 255]);
   const out = {
     floor: materialOf({ width: FS, height: FS, base: floor.base, orm: floor.orm, ao: floor.ao,
       metallic: 0.02, roughnessFactor: 0.82 }),
@@ -1024,6 +1007,7 @@ function computeNormals(g) {
 function computeTangents(g) {
   const t = new Float32Array(g.count * 4);
   const tan = new Float32Array(g.count * 3), bit = new Float32Array(g.count * 3);
+  const dets = new Float32Array(g.count);
   for (let i = 0; i < g.idx.length; i += 3) {
     const ia = g.idx[i], ib = g.idx[i + 1], ic = g.idx[i + 2];
     const a = ia * 3, b = ib * 3, c = ic * 3;
@@ -1032,27 +1016,38 @@ function computeTangents(g) {
     const du1 = g.uv[ib * 2] - g.uv[ia * 2], dv1 = g.uv[ib * 2 + 1] - g.uv[ia * 2 + 1];
     const du2 = g.uv[ic * 2] - g.uv[ia * 2], dv2 = g.uv[ic * 2 + 1] - g.uv[ia * 2 + 1];
     const det = du1 * dv2 - du2 * dv1;
-    if (Math.abs(det) < 1e-10) continue;
-    const r = 1 / det;
-    const T = norm3([(e1[0] * dv2 - e2[0] * dv1) * r, (e1[1] * dv2 - e2[1] * dv1) * r, (e1[2] * dv2 - e2[2] * dv1) * r]);
-    const B = norm3([(e2[0] * du1 - e1[0] * du2) * r, (e2[1] * du1 - e1[1] * du2) * r, (e2[2] * du1 - e1[2] * du2) * r]);
-    for (const o of [a, b, c]) {
-      tan[o] += T[0]; tan[o + 1] += T[1]; tan[o + 2] += T[2];
-      bit[o] += B[0]; bit[o + 1] += B[1]; bit[o + 2] += B[2];
+    if (Number.isFinite(det) && Math.abs(det) > 1e-12) {
+      const r = 1 / det;
+      const T = [(e1[0] * dv2 - e2[0] * dv1) * r, (e1[1] * dv2 - e2[1] * dv1) * r, (e1[2] * dv2 - e2[2] * dv1) * r];
+      const B = [(e2[0] * du1 - e1[0] * du2) * r, (e2[1] * du1 - e1[1] * du2) * r, (e2[2] * du1 - e1[2] * du2) * r];
+      for (const v of [ia, ib, ic]) {
+        tan[v * 3] += T[0]; tan[v * 3 + 1] += T[1]; tan[v * 3 + 2] += T[2];
+        bit[v * 3] += B[0]; bit[v * 3 + 1] += B[1]; bit[v * 3 + 2] += B[2];
+        dets[v] += det;
+      }
     }
   }
   for (let i = 0; i < g.count; i++) {
     const n = norm3([g.nrm[i * 3], g.nrm[i * 3 + 1], g.nrm[i * 3 + 2]]);
     const tv = [tan[i * 3], tan[i * 3 + 1], tan[i * 3 + 2]];
     const d = dot3(n, tv);
-    const o = norm3([tv[0] - n[0] * d, tv[1] - n[1] * d, tv[2] - n[2] * d]);
+    const p = [tv[0] - n[0] * d, tv[1] - n[1] * d, tv[2] - n[2] * d];
+    const len2 = dot3(p, p);
+    let o;
+    if (Number.isFinite(len2) && len2 > 1e-12) {
+      const inv = 1 / Math.sqrt(len2); o = [p[0] * inv, p[1] * inv, p[2] * inv];
+    } else {
+      const axis = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      o = norm3(cross3(axis, n));
+    }
+    const bv = [bit[i * 3], bit[i * 3 + 1], bit[i * 3 + 2]];
+    const w = dot3(bv, bv) > 1e-12 ? (dot3(cross3(n, o), bv) < 0 ? -1 : 1) : (dets[i] < 0 ? -1 : 1);
     const len = Math.hypot(o[0], o[1], o[2]);
     if (!Number.isFinite(len) || len < 0.5) {
       t[i * 4] = 1; t[i * 4 + 1] = 0; t[i * 4 + 2] = 0; t[i * 4 + 3] = 1;
       continue;
     }
-    const hand = dot3(cross3(n, o), [bit[i * 3], bit[i * 3 + 1], bit[i * 3 + 2]]) < 0 ? -1 : 1;
-    t[i * 4] = o[0]; t[i * 4 + 1] = o[1]; t[i * 4 + 2] = o[2]; t[i * 4 + 3] = hand;
+    t[i * 4] = o[0]; t[i * 4 + 1] = o[1]; t[i * 4 + 2] = o[2]; t[i * 4 + 3] = w;
   }
   return t;
 }
@@ -1195,6 +1190,10 @@ function evalSkin(gltf, t) {
     return global[i];
   };
   const palette = new Float32Array(64 * 16);
+  for (let i = 0; i < 64; i++) {
+    palette[i * 16] = 1; palette[i * 16 + 5] = 1;
+    palette[i * 16 + 10] = 1; palette[i * 16 + 15] = 1;
+  }
   for (let j = 0; j < joints.length && j < 64; j++) {
     const g = computeGlobal(joints[j]);
     palette.set(mMul(g, skin.inverseBind.subarray(j * 16, j * 16 + 16)), j * 16);
@@ -1462,6 +1461,11 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   const tex2d = (data, w0, h0, nearest = false, flip = false, hdr = false) => {
+    if (data.length === 4 && w0 * h0 > 1) {
+      const full = new data.constructor(w0 * h0 * 4);
+      for (let i = 0; i < full.length; i += 4) full.set(data, i);
+      data = full;
+    }
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
@@ -1806,15 +1810,20 @@ async function createWgpuRenderer(w, h) {
   const downsampleHalf = (lvl) => {
     const s = lvl.size, d = s >> 1;
     const faces = [];
+    const hf = (bits) => {
+      const e = (bits >>> 10) & 31, m = bits & 1023;
+      return e === 0 ? Math.pow(2, -14) * (m / 1024)
+           : e === 31 ? 1 : Math.pow(2, e - 15) * (1 + m / 1024);
+    };
     for (let f = 0; f < 6; f++) {
-      const src = lvl.faces[f], out = new Uint16Array(d * d * 4);
+      const src = lvl.faces[f], out = new Float32Array(d * d * 4);
       for (let y = 0; y < d; y++) for (let x = 0; x < d; x++)
         for (let c = 0; c < 4; c++) {
           const i0 = ((y * 2) * s + x * 2) * 4 + c, i1 = i0 + 4;
           const i2 = ((y * 2 + 1) * s + x * 2) * 4 + c, i3 = i2 + 4;
-          out[(y * d + x) * 4 + c] = (src[i0] + src[i1] + src[i2] + src[i3]) >> 2;
+          out[(y * d + x) * 4 + c] = (hf(src[i0]) + hf(src[i1]) + hf(src[i2]) + hf(src[i3])) * 0.25;
         }
-      faces.push(out);
+      faces.push(floatRgbaToHalf(out));
     }
     return { size: d, faces };
   };
@@ -1828,15 +1837,8 @@ async function createWgpuRenderer(w, h) {
   for (let level = 0; level < cubeHalfWgpu.length; level++) {
     const lvl = cubeHalfWgpu[level], row = lvl.size * 8;
     for (let face = 0; face < 6; face++) {
-      let data = lvl.faces[face], bytesPerRow = row;
-      if (row % 256 !== 0) {
-        const padded = new Uint8Array(256 * lvl.size);
-        const src = new Uint8Array(lvl.faces[face].buffer, lvl.faces[face].byteOffset, row);
-        for (let y = 0; y < lvl.size; y++) padded.set(src.subarray(y * row, (y + 1) * row), y * 256);
-        data = padded; bytesPerRow = 256;
-      }
       device.queue.writeTexture({ texture: cubeTex, origin: [0, 0, face], mipLevel: level },
-        data, { bytesPerRow }, [lvl.size, lvl.size]);
+        lvl.faces[face], { bytesPerRow: row }, [lvl.size, lvl.size]);
     }
   }
   const brdfTex = device.createTexture({
