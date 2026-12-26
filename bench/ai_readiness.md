@@ -18,7 +18,7 @@ rúbrica sigue pendiente de una corrida real con sesiones sin contexto previo
 (una con `AGENTS.md` + `SKILL.md`, el control T6 sin ellos). Lo único verificable
 hoy son las puertas del checkout, registradas abajo.
 
-## Métricas medidas en este checkout (0.0.23, Ola 14)
+## Métricas medidas en este checkout (0.0.23, Ola 15)
 
 | Magnitud | Comando | Resultado |
 |---|---|---|
@@ -28,14 +28,18 @@ hoy son las puertas del checkout, registradas abajo.
 | Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |
 | Paridad three.js r188 | `tools/parity/check.sh` | 328/328 familias (71 P0 / 92 P1 / 107 P2 / 58 P3), 52 huecos documentados |
 | Lint y globales | `blood lint`, `tools/no-mutable-globals.sh` | 0 findings; sin globales mutables en el núcleo |
-| Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 716 B / 32 768 B) |
-| Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 95 comandos, 34 layouts, `shaders.js` sincronizado |
-| Puertas AI | `tools/ai-gates.sh no-gpu` | verde (goldens ×3, `check-docs.sh`, suite completa, `no-mutable-globals.sh`) |
+| Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 817 B / 32 768 B; generador a 26 KiB) |
+| Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 145 comandos, 34 layouts, `shaders.js` sincronizado |
+| Catálogo y bitácora | `tools/check-docs.sh`, `tools/check-perf-log.sh` | `docs/catalog.tsv` 3358 entradas; `bench/perf-log.jsonl` 1 entrada válida |
+| Disciplina y avisos | `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`, `tools/check-copy-notices.sh`, `tools/pictures.sh --check` | ≤750 LOC / ≤25 `.blood`, capas 0..4 (50 paquetes, 171 aristas), 0 avisos MIT, 19 goldens sin diff |
+| Puertas AI | `tools/ai-gates.sh no-gpu` | verde (goldens ×3 + `pictures --check`, `check-docs.sh`, suite completa, `no-mutable-globals.sh`) |
 
 Las ocho subórdenes de `tools/ai-gates.sh` siguen cableados (`check`, `lint`,
-`test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`). El estado vigente de
-cifras, Ola 14 y deudas abiertas (C9 v9 validado en 5 anclas GL/WGPU; sin
-render GPU 900 frames; D1/D2 pendientes) está en
+`test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`), con las puertas de
+estructura, léxico, DAG, avisos, bitácora y goldens visuales integradas en
+`docs`/`goldens`; la CLI de agente está en `tools/blood3d`. El estado vigente
+de cifras, Ola 15 y deudas abiertas (C9 v9 validado en 5 anclas GL/WGPU; sin
+render GPU 900 frames; D1/D2 pendientes y ratchet A8) está en
 [`docs/state.md`](../docs/state.md).
 
 ## Acta histórica (checkpoint anterior, Blood 0.0.19)

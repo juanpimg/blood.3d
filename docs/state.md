@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 14 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 15 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -16,9 +16,46 @@
   vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.
+  Gates de disciplina: `tools/check-structure.sh`, `tools/check-lexicon.sh`,
+  `tools/check-dag.sh`, `tools/check-copy-notices.sh`,
+  `tools/check-perf-log.sh`, `tools/pictures.sh --check` (en `docs`/`goldens`).
+- **Herramientas de agente:** `tools/blood3d` (`help`, `info`, `catalog`,
+  `params`/`--set`, `verify`, `pick`, `measure`, `stills`, `proof`, `qa`,
+  `pictures-actual`), `docs/catalog.tsv` (3358 entradas),
+  `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 328/328 familias frente a three.js r188
-  (52 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
+  (52 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`;
+  34 layouts; 50 paquetes, 17 apps; `docs/llms.txt` 24 817 B (techo 26 KiB).
+
+## Ola 15 (Phase 1 · adopción de herramientas de agente, `bloodshot-adoption`)
+
+Instrumentación para agentes (A1–A9), sin cambios de render ni de techos de
+presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
+
+- **CLI `tools/blood3d`:** wrapper que resuelve la raíz del workspace y delega
+  en `native_cli.main` (`stills` vía `tools/mcp/blood3d_stills.py`); añade
+  `catalog` (`docs/catalog.tsv`, 3358 entradas generadas por
+  `tools/gen-catalog.sh`), `pick`/`measure` de PNG, `params`/`--set`/`verify`
+  de película sin renderizar, `--call` one-shot del MCP, `proof` de vídeo
+  decodificado y `qa` (flash/loop/clipping en streaming).
+- **Gates y procesos:** `tools/check-copy-notices.sh` + `THIRD-PARTY-NOTICES.md`;
+  `tools/check-structure.sh` (≤750 LOC, ≤25 `.blood`/directorio),
+  `tools/check-lexicon.sh` (`docs/GLOSSARY.md`, `docs/style.md`, sin `let mut`)
+  y `tools/check-dag.sh` (`tools/layers.tsv`, capas 0..4, 50 paquetes / 171
+  aristas); `bench/perf-log.jsonl` + `tools/check-perf-log.sh`;
+  `tools/pictures.sh --check|--approve` para diff/aprobación de los 19 goldens.
+  Seis splits literales llevaron todos los módulos nuevos por debajo de 750 LOC.
+- **Ratchet documentado:** `tools/{structure,lexicon}-allowlist.txt` conservan
+  3 ficheros de producción >750 LOC (764/841/799), 2 directorios >25 ficheros
+  (`render/cpu` 43, `scene` 26), 5 ficheros de test con `pub` (24 instancias),
+  3 símbolos y 6 variantes `None`; los allowlists solo pueden decrecer.
+- **Verificación en reposo:** **1501/1501** tests, MCP **53/53**, **8/8**
+  `ai-gates.sh --json`, `ci.sh native`/`wasm`, 51 presupuestos, 328/328 paridad,
+  12 spikes, `sha256sum -c tools/ai-eval.sha256`, `tools/pictures.sh --check`.
+  Goldens 19/19 ×3, corpus, C9 v9 y render final v9 `c458aa20…`/`ccaa6ee8…`
+  intactos. **Deudas abiertas:** las de la Ola 14 más las excepciones del
+  ratchet A8.
 
 ## Ola 14 (integrada en `main`: 14A / 14B / 14C)
 

@@ -37,9 +37,9 @@ backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 **Checklist**
 
-1. Lee el contexto mínimo (en este orden): `AGENTS.md` raíz (221 líneas),
-   `SKILL.md` del proyecto (`skills/blood3d/SKILL.md`, ~157 líneas) y
-   `docs/llms.txt` (índice generado de APIs). Añade el `AGENTS.md` del paquete
+1. Lee el contexto mínimo (en este orden): `AGENTS.md` raíz (268 líneas),
+   `SKILL.md` del proyecto (`skills/blood3d/SKILL.md`, 242 líneas) y
+   `docs/llms.txt` (índice generado de APIs, 24,2 KiB). Añade el `AGENTS.md` del paquete
    o proyecto que vas a tocar.
 2. Comprueba la toolchain pinneada y ejecuta una puerta corta antes de tocar nada.
 3. Ubica la pieza: `pkg/blood3d/<paquete>/` (biblioteca), `bench/` (presupuestos
@@ -47,7 +47,8 @@ backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
    (apps nativas/wasm), `films/showcase` (showcase PBR), `docs/llms-full/`
    (API pública por paquete), `docs/mcp.md` (contrato del servidor de vídeo).
 4. Nunca inventes una API: `blood map --sig <path>`, `blood show --sig <sym>`,
-   `blood show --docs <sym>`, `blood guide std`.
+   `blood show --docs <sym>`, `blood guide std` o
+   `tools/blood3d catalog "<término>" --json` (receta 12).
 
 **Ejemplo canónico**
 
@@ -582,3 +583,52 @@ tools/check-docs.sh
 | Adapter GPU ausente (`--ozone-platform=wayland is not compatible with Vulkan`) | Configura `BLOOD3D_MCP_GPU_FLAGS` según `docs/mcp.md`: SwiftShader/Vulkan por defecto o `--use-angle=gl --ignore-gpu-blocklist` para GPU real. Sin adaptador, `verify_artifact` reporta `gpu_error` |
 | `preview_frame` no coincide con el vídeo | `comparable: false`: usa `scale: 1`, backend `cpu_raster`/`cpu_pt` y sin overrides de calidad/backend/spp/post |
 | `verify_artifact`: `pass project or a manifest under…` | Pasa `project` junto al `manifest_path` devuelto por `render_video` (ruta relativa al workspace) |
+
+---
+
+## 12 · Descubrir APIs e inspeccionar PNG/vídeo con `tools/blood3d`
+
+`tools/blood3d` es el entry point de agente: resuelve la raíz del workspace
+desde cualquier subdirectorio, exporta `$HOME/.blood/bin` y delega en
+`blood run --release native_cli.main -- "$@"` (`stills` vía el puente MCP
+one-shot). Los subcomandos de inspección **no renderizan ni escriben
+`film.json`**. Referencia completa: `examples/native-cli/AGENTS.md`.
+
+**Checklist**
+
+1. Descubre símbolos con `catalog` sobre `docs/catalog.tsv` (3358 entradas de
+   6 columnas generadas desde `docs/llms-full/*.md` y `docs/ai-recipes.md` con
+   `tools/gen-catalog.sh --write`); confirma la firma exacta con
+   `blood show --sig <sym>` antes de escribir código.
+2. Lee los parámetros efectivos de una película con `params --set k=v` y
+   precomprueba esquema, assets y `plan_v2` con `verify` (sin Chrome ni renders).
+3. Inspecciona píxeles con `pick` o compara dos PNG con `measure`
+   (`psnr_db`, `ssim` de ventanas 8×8, `max_abs_diff`); usa `stills` para
+   frames concretos del MCP y `proof`/`qa` para el vídeo ya decodificado.
+4. Registra cada optimización de rendimiento en `bench/perf-log.jsonl` y
+   valida la bitácora con `tools/check-perf-log.sh` (nunca reescribas una
+   entrada ni subas un techo sin acta en `bench/calibration.md`).
+
+**Ejemplo canónico**
+
+```sh
+tools/blood3d help
+tools/blood3d catalog "shadow" --json --limit 3
+tools/blood3d params films/showcase --json --set ssaa=1 --set samples_spp=4
+tools/blood3d verify films/showcase --json
+tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/blood3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
+tools/blood3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/blood3d proof /tmp/opencode/sample.mp4 --json
+tools/blood3d qa /tmp/opencode/sample.mp4 --json
+```
+
+**Validación**
+
+```sh
+tools/gen-catalog.sh --check
+tools/check-perf-log.sh
+sh tools/tests/gen_catalog_test.sh
+sh tools/tests/check_perf_log_test.sh
+tools/ai-gates.sh docs --json
+```

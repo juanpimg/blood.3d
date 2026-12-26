@@ -2279,3 +2279,96 @@ presupuestos, **1466/1466 tests**, 328/328 paridad (`tools/parity/check.sh` y
 `--phase release`), 12 spikes, `check-context`, `check-repo`, `deps-check`,
 `gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh`,
 `sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders.
+
+## Acta · Ola 15 (Phase 1 · adopción de herramientas de agente, `bloodshot-adoption`)
+
+26 dic 2026 · Rama `bloodshot-adoption` integrada en `main` · Toolchain Blood
+`0.0.23` pinneada · Sin GPU, sin Chrome y sin renders. Ola de instrumentación
+para agentes (tareas A1–A9), **sin cambios de comportamiento en el camino de
+render (solo los splits literales de A8) ni en los layouts congelados**: ni un
+techo ni un estado de presupuesto se ha bajado o modificado, y ningún hash de
+goldens, corpus, paridad o showcase cambia.
+
+### (a) CLI de agente `tools/blood3d`, catálogo y bitácora (A2–A7)
+
+- `tools/blood3d` resuelve la raíz desde el cwd, exporta `$HOME/.blood/bin` y
+  delega en `blood run --release native_cli.main -- "$@"` (`BLOOD3D_BIN` lo
+  sustituye); `stills` se desvía al puente MCP one-shot. Comandos: `help`,
+  `info --json`, `catalog`, `params` (`--set`), `verify`, `pick`, `measure`,
+  `stills`, `proof`, `qa`, `pictures-actual` y los heredados `render`/`bench`.
+- `examples/native-cli/catalog.blood` consulta `docs/catalog.tsv` (**3358
+  entradas**, 6 columnas tabuladas generadas desde `docs/llms-full/*.md` y
+  `docs/ai-recipes.md` por `tools/gen-catalog.sh`); `pick`/`measure` decodifican
+  PNG a RGBA8 con PSNR/SSIM de ventanas 8×8; `params`/`verify` aplican overrides
+  y comprueban esquema, assets y `plan_v2` sin renderizar ni tocar `film.json`.
+- MCP: `--call` one-shot, `tools/mcp/blood3d_stills.py` y `proof_cli.blood`
+  para prueba del MP4 decodificado; `qa_cli.blood` (flash/loop/clipping en
+  streaming); `bench/perf-log.jsonl` append-only con baseline Ola 14 y
+  `tools/check-perf-log.sh` en `tools/ai-gates.sh docs`.
+- Tests añadidos: **1466 → 1501/1501**; MCP **46/46 → 53/53** (51 de contrato
+  + 2 de layout modular), sin Chrome real.
+
+### (b) Gates de disciplina, avisos y goldens visuales (A1, A8, A9)
+
+- `tools/check-copy-notices.sh` + `THIRD-PARTY-NOTICES.md`: trazabilidad MIT
+  bidireccional de cabeceras `Adapted from bloodshot`; actualmente **0**
+  ficheros adaptados (gate en `tools/ai-gates.sh docs`).
+- `tools/check-structure.sh` (≤ 750 LOC por módulo, ≤ 25 `.blood` de
+  producción por directorio, sin `*_tests_*.blood` ni `pub` en tests),
+  `tools/check-lexicon.sh` (canon de `docs/GLOSSARY.md` y `docs/style.md`, sin
+  `let mut`) y `tools/check-dag.sh` (`tools/layers.tsv`, capas 0..4, **50
+  paquetes / 171 aristas**, sin aristas ascendentes ni ciclos); los tres con
+  fixtures autónomos en `tools/tests/` y cableados en `tools/ai-gates.sh docs`.
+- `tools/pictures.sh --check|--approve`: compara los 19 goldens PNG comprometidos
+  contra los fixtures (`target/pictures/<name>.json` y `.diff.png` ×8);
+  `--approve` exige `--reason` y registra la aprobación sin tocar tolerancias ni
+  el comparador `Golden.diff`. Cableado en `tools/ai-gates.sh goldens`; 6 cases
+  en `tools/tests/pictures_test.sh`.
+
+### (c) Seis splits literales para cumplir ≤ 750 LOC (A8)
+
+División por responsabilidad en el mismo namespace, sin cambiar la API `pub`
+ni los doc comments; LOC del fichero original → par resultante:
+
+| Fichero original | Antes | Después |
+|---|---:|---|
+| `pkg/blood3d/host.web.wgpu/pbr.blood` | 1046 | `pbr.blood` 422 + `pbr_wgsl.blood` 626 |
+| `pkg/blood3d/loaders/gltf/decode.blood` | 870 | `decode.blood` 428 + `decode_readers.blood` 444 |
+| `pkg/blood3d/loaders/gltf/raw_json.blood` | 1185 | `raw_json.blood` 618 + `raw_json_doc.blood` 569 |
+| `pkg/blood3d/render/cpu/renderer.blood` | 943 | `renderer.blood` 491 + `renderer_hdr.blood` 454 |
+| `pkg/blood3d/render/pt/bvh_scene.blood` | 1223 | `bvh_scene.blood` 600 + `bvh_build.blood` 625 |
+| `pkg/blood3d/video/text.blood` | 922 | `text.blood` 479 + `text_draw.blood` 445 |
+
+### (d) Ratchet y vigencia
+
+- **Excepciones documentadas (honestas):** el ratchet de A8 deja **3 ficheros
+  de producción** por encima de 750 LOC (`geometry/builders.blood` 764,
+  `loaders/io/stream.blood` 841, `render/pt/integrator.blood` 799) y **2
+  directorios** por encima de 25 ficheros (`render/cpu` 43, `scene` 26), más 5
+  ficheros de test con `pub` (24 instancias) en `tools/structure-allowlist.txt`
+  / `tools/lexicon-allowlist.txt`, 3 símbolos y 6 variantes `None` en el
+  léxico. Los allowlists son decrecientes y sus techos (`entries=10`,
+  `sym=3 testpub=24 nones=6`) se comprueban contra la realidad.
+- **Presupuestos y render intactos:** **51** `B-*` (31 congelados, 11
+  calibrados, 9 provisionales), sin cambios de techo ni de estado; **34**
+  layouts y **75** códigos `B3D`; **19/19** goldens bit-exactos ×3 y diff de
+  píxeles 0 en `tools/pictures.sh --check`; corpus y showcase sin cambios.
+  Siguen vigentes el render final CPU v9
+  `video_sha256=c458aa20…` / `recipe_hash=ccaa6ee8…`, C9 v9 en las 5 anclas
+  GL/WGPU y la paridad **328/328** (52 huecos), 50 paquetes y 17 apps.
+- **Estado vigente:** 1501 tests, MCP 53/53, `docs/llms.txt` 24 817 B
+  (techo 26 KiB), `docs/catalog.tsv` 3358 entradas, `docs/GLOSSARY.md` y
+  `docs/style.md` como canon de nombres y estructura. Deudas abiertas:
+  las de la Ola 14 (D1/D2 GPU, destellos del zorro en f405, 52 huecos de
+  paridad, T1–T6 sin medir, IBL PT residual y sin render GPU 900 frames sobre
+  v9) más las excepciones del ratchet A8 arriba.
+
+### Verificación en reposo de Ola 15
+
+8/8 `ai-gates.sh <gate> --json`, `ci.sh native`/`wasm`, MCP **53/53**,
+`tools/check-budgets.sh` (**51**; `B-PT-SPP` 857,3 kspp/s ≥ 700, `B-SW-640`
+15,694 ms ≤ 33), `tools/parity/check.sh` (328), `tools/spikes-check.sh` (12),
+`tools/check-repo.sh`, `tools/deps-check.sh`, `tools/check-copy-notices.sh`,
+`tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`,
+`tools/check-perf-log.sh`, `tools/pictures.sh --check`,
+`sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders.

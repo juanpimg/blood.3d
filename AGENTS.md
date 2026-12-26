@@ -18,9 +18,9 @@ calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejec
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
 
-El **estado vigente** (cifras, Ola 14, C9 v9 y deudas abiertas, separado de las actas
-históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está en
-`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
+El **estado vigente** (cifras, Ola 15, C9 v9 y deudas abiertas, separado de las
+actas históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está
+en `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
 
 ## Mapa del repositorio
 
@@ -75,6 +75,22 @@ blood check            # typecheck y ownership de todo el workspace
 blood test             # tests de todos los miembros
 blood lint             # avisos de estilo; 0 findings en código propio
 blood test pkg/blood3d/core -k arena     # un paquete o un filtro de test
+```
+
+CLI de agente (resuelve la raíz desde el cwd; detalles en
+`examples/native-cli/AGENTS.md`):
+
+```sh
+tools/blood3d help                       # comandos disponibles
+tools/blood3d catalog "shadow" --json --limit 3   # docs/catalog.tsv (3358 entradas)
+tools/blood3d params films/showcase --json --set ssaa=1
+tools/blood3d verify films/showcase --json
+tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/blood3d measure a.png b.png --json
+tools/blood3d stills tools/mcp/sample-film --at f0,f1 --dry-run --json
+tools/blood3d proof <video> --json        # hash del vídeo decodificado
+tools/blood3d qa <video> --json           # flash/loop/clipping
+tools/pictures.sh --check                 # diff de los 19 goldens PNG
 ```
 
 Build wasm (el carril wasm de M0 es de compilación, no de ejecución):
@@ -225,9 +241,13 @@ y en `tools/check-docs.sh`, y tienen tests fixture autónomos en `tools/tests/`)
 tools/check-structure.sh      # ≤750 LOC por módulo, ≤25 .blood por carpeta, tests sin pub
 tools/check-lexicon.sh        # nombres canónicos (docs/GLOSSARY.md), sin let mut
 tools/check-dag.sh            # capas 0..4 en tools/layers.tsv, sin aristas ascendentes ni ciclos
+tools/check-copy-notices.sh   # trazabilidad MIT de cabeceras Adapted from bloodshot
+tools/check-perf-log.sh       # esquema y orden de bench/perf-log.jsonl
+tools/pictures.sh --check     # diff/aprobación de los 19 goldens PNG
 sh tools/tests/check_structure_test.sh
 sh tools/tests/check_lexicon_test.sh
 sh tools/tests/check_dag_test.sh
+sh tools/tests/pictures_test.sh
 ```
 
 Los ficheros `structure-allowlist.txt` y `lexicon-allowlist.txt` (en `tools/`)

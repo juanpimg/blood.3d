@@ -35,6 +35,18 @@ blood build examples/web-gltf --emit cdylib --release \
   --target wasm32-unknown-unknown -o dist/web-gltf.wasm
 ```
 
+CLI de agente (`tools/blood3d`) para descubrir la API, inspeccionar píxeles y
+verificar películas sin renderizar:
+
+```sh
+tools/blood3d help
+tools/blood3d catalog "shadow" --json --limit 3
+tools/blood3d params films/showcase --json
+tools/blood3d verify films/showcase --json
+tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/blood3d qa <video> --json
+```
+
 ## Qué incluye
 
 | Área | Capacidades |
@@ -46,7 +58,7 @@ blood build examples/web-gltf --emit cdylib --release \
 | **Render GPU** | `GpuResources`, `FrameRecording`, `GpuCommand`, `PassGraph`, WebGL2 y WebGPU reales desde wasm (`host.web.gl` / `host.web.wgpu`) |
 | **Assets** | glTF 2.0/GLB (jerarquía, texturas, skins, morphs, animaciones, sparse, meshopt, multi-primitiva), streaming por ventanas de 1 MiB, OBJ/MTL, PLY, STL, FBX, USD, 3MF, HDR/TGA/PPM/EXR/KTX2/DDS, exportadores |
 | **Interacción y depuración** | picking con BVH SAH, 9 controles de cámara, `Stats`, `InspectorSnapshot`, helpers de línea |
-| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa y MCP de vídeo determinista para agentes (`docs/mcp.md`) |
+| **Hosts y herramientas** | puentes wasm↔WebGL2/WebGPU, backend nativo headless, `AssetStore` LRU, `TaskScheduler`, arnés de benchmarks, comparativa, CLI `tools/blood3d` y MCP de vídeo determinista para agentes (`docs/mcp.md`, `examples/native-cli/AGENTS.md`) |
 
 ## Rendimiento medido
 
@@ -83,9 +95,10 @@ docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
 
 ## Documentación
 
-- [Estado vigente y deudas](docs/state.md) ·
+- [Estado vigente y deudas (Ola 15)](docs/state.md) ·
   [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
+- [Catálogo de API](docs/catalog.tsv) · [Glosario](docs/GLOSSARY.md) · [Estilo](docs/style.md) · [Bitácora de experimentos](bench/perf-log.jsonl)
 - [Paridad con three.js](docs/parity-inventory.md) · [Guía de migración](docs/migration-threejs.md)
 - [Índice para IA](docs/llms.txt) y [API generada](docs/llms-full.txt)
 - [Quickstart de agente](docs/agent-quickstart.md) · [Recetas de tareas](docs/ai-recipes.md) · [Contribuir](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

@@ -10,9 +10,9 @@ está verificado contra el estado **M28 · Release 1.0**.
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
 3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1501 tests,
-   51 presupuestos `B-*`, 75 códigos `B3D`, determinismo bit-exacto (timestep
-   fijo, semilla fija, sin reloj real ni azar del sistema); estado vigente y
-   deudas en [`state.md`](state.md).
+   51 presupuestos `B-*`, 75 códigos `B3D`, 34 layouts, determinismo bit-exacto
+   (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
+   vigente (Ola 15) y deudas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
    showcase PBR (`films/showcase`) y comparativa por píxeles frente a three.js.
 5. Incluye un servidor MCP de vídeo v2 (`python3 tools/mcp/blood3d_mcp.py`)
@@ -22,10 +22,10 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`state.md`](state.md) | 448 líneas / 29,6 KiB | estado vigente (Ola 14) y deudas abiertas |
-| 2 | [`../AGENTS.md`](../AGENTS.md) | 224 líneas / 11,0 KiB | mapa, convenciones duras, comandos exactos |
-| 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 211 líneas / 11,4 KiB | skill operativa: paquetes, flujo JSON-RPC del MCP, pitfalls |
-| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,1 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |
+| 1 | [`state.md`](state.md) | 485 líneas / 32,0 KiB | estado vigente (Ola 15) y deudas abiertas |
+| 2 | [`../AGENTS.md`](../AGENTS.md) | 268 líneas / 13,2 KiB | mapa, convenciones duras, comandos exactos |
+| 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 242 líneas / 13,0 KiB | skill operativa: paquetes, CLI `tools/blood3d`, flujo JSON-RPC del MCP, pitfalls |
+| 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,2 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |
 | 5 | `AGENTS.md` del paquete/proyecto que toques | ≤ 200 líneas | API, invariantes y cómo probar |
 | 6 | [`ai-recipes.md`](ai-recipes.md), [`mcp.md`](mcp.md) | bajo demanda | recetas verificadas y contrato del MCP |
 
@@ -39,6 +39,8 @@ generados: no los edites a mano.**
 ¿Qué quieres hacer?
 ├─ Tocar el motor (feature / bug / test / budget / golden)
 │   → § "Tocar código" + recetas 1–7 de docs/ai-recipes.md
+├─ Descubrir una API o inspeccionar PNG/vídeo sin renders
+│   → § "CLI de agente" (`tools/blood3d`) + receta 12 de docs/ai-recipes.md
 ├─ Hacer o verificar un vídeo
 │   → § "Vídeo por MCP" + recetas 8–11 de docs/ai-recipes.md
 └─ Medir paridad / rendimiento
@@ -65,9 +67,27 @@ tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard + check-docs +
 tools/check-docs.sh             # B3D, ///, contexto, docs generadas, cifras y comandos
 tools/check-context.sh          # presupuestos de líneas/bytes de contexto
 tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md
-tools/parity/check.sh           # 318 familias (71/92/97/58)
+tools/parity/check.sh           # 328 familias (71/92/107/58), 52 huecos
+tools/check-structure.sh        # ≤750 LOC, ≤25 .blood/directorio, tests sin pub
+tools/check-lexicon.sh          # canon de docs/GLOSSARY.md y docs/style.md
+tools/check-dag.sh              # capas 0..4 en tools/layers.tsv
+tools/check-copy-notices.sh     # trazabilidad MIT de cabeceras adaptadas
+tools/check-perf-log.sh         # esquema de bench/perf-log.jsonl
+tools/pictures.sh --check       # diff de los 19 goldens PNG
 tools/ci.sh native              # carril completo nativo
 tools/ci.sh wasm                # builds wasm + size-check.sh
+```
+
+CLI de agente (`tools/blood3d`, ver `examples/native-cli/AGENTS.md`):
+`catalog` busca en `docs/catalog.tsv` (3358 entradas), `params`/`verify`
+inspeccionan y precomprueban una película sin renderizar, `pick`/`measure`
+operan sobre PNG, `stills`/`proof`/`qa` cubren frames y vídeo decodificado:
+
+```sh
+tools/blood3d catalog "shadow" --json --limit 3
+tools/blood3d params films/showcase --json --set ssaa=1
+tools/blood3d verify films/showcase --json
+tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
 ```
 
 Las 8 subórdenes de `tools/ai-gates.sh` (`check lint test goldens size bench

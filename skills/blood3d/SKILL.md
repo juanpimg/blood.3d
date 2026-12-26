@@ -74,6 +74,37 @@ size bench docs no-gpu`); las que no proceden no se omiten. Carriles completos
 de CI: `tools/ci.sh native` (check, tests, lint, paridad, goldens, budgets, MCP)
 y `tools/ci.sh wasm` (builds + `tools/size-check.sh`). Para paridad y presupuestos:
 `tools/parity/check.sh`, `tools/check-budgets.sh`, `tools/gen-docs.sh --check`.
+Gates de disciplina en `tools/ai-gates.sh docs`/`goldens`:
+`tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`,
+`tools/check-copy-notices.sh`, `tools/check-perf-log.sh` y
+`tools/pictures.sh --check` (canon en `docs/GLOSSARY.md` y `docs/style.md`;
+ratchets solo decrecientes en los allowlists de estructura y léxico).
+
+## CLI de agente (`tools/blood3d`)
+
+Entry point único desde cualquier subdirectorio; delega en `native_cli.main`
+y `stills` en el puente one-shot del MCP (`docs/mcp.md`). Referencia completa:
+`examples/native-cli/AGENTS.md`.
+
+```sh
+tools/blood3d help
+tools/blood3d info --json
+tools/blood3d catalog "shadow" --json --limit 3   # 3358 entradas de docs/catalog.tsv
+tools/blood3d params films/showcase --json --set ssaa=1
+tools/blood3d verify films/showcase --json         # esquema, assets y plan_v2, sin renderizar
+tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
+tools/blood3d measure a.png b.png --json           # PSNR/SSIM/max_abs_diff
+tools/blood3d stills tools/mcp/sample-film --at f0,f1 --json
+tools/blood3d proof <video> --json                 # SHA-256 del vídeo decodificado
+tools/blood3d qa <video> --json                    # flash/loop/clipping
+```
+
+`docs/catalog.tsv` se genera con `tools/gen-catalog.sh --write` desde
+`docs/llms-full/*.md` y `docs/ai-recipes.md`; `tools/check-docs.sh` exige
+frescura. Toda optimización de rendimiento añade una línea a
+`bench/perf-log.jsonl` (esquema en `docs/performance.md`, validada por
+`tools/check-perf-log.sh`); nunca se reescribe una entrada ni se sube un techo
+sin acta en `bench/calibration.md`.
 
 ## Vídeo y MCP v2
 
