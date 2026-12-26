@@ -1,0 +1,235 @@
+namespace blood3d.loaders.gltf
+
+/// Canonical interleaved vertex layout for imported geometry (up to 8 attrs):
+/// position @0, normal @12, tangent @24, uv0 @40, uv1 @48, color @56,
+/// joints @72, weights @80; stride 96 bytes.
+fn import_layout(has_uv1: bool, has_colors: bool, has_joints: bool)
+    -> blood3d.geometry.VertexLayout fails { blood3d.geometry.GeometryError } {
+    let l = blood3d.geometry.VertexLayout.new(96u32)
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Position,
+        format: blood3d.geometry.VertexFormat.F32x3, offset: 0u32, shader_location: 0u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Normal,
+        format: blood3d.geometry.VertexFormat.F32x3, offset: 12u32, shader_location: 1u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Tangent,
+        format: blood3d.geometry.VertexFormat.F32x4, offset: 24u32, shader_location: 2u32,
+    })?
+    blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+        semantic: blood3d.geometry.Semantic.Uv0,
+        format: blood3d.geometry.VertexFormat.F32x2, offset: 40u32, shader_location: 3u32,
+    })?
+    if has_uv1 {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Uv1,
+            format: blood3d.geometry.VertexFormat.F32x2, offset: 48u32, shader_location: 4u32,
+        })?
+    }
+    if has_colors {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Color,
+            format: blood3d.geometry.VertexFormat.F32x4, offset: 56u32, shader_location: 5u32,
+        })?
+    }
+    if has_joints {
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Joints,
+            format: blood3d.geometry.VertexFormat.U16x4, offset: 72u32, shader_location: 6u32,
+        })?
+        blood3d.geometry.VertexLayout.push(mut l, blood3d.geometry.VertexAttribute {
+            semantic: blood3d.geometry.Semantic.Weights,
+            format: blood3d.geometry.VertexFormat.F32x4, offset: 80u32, shader_location: 7u32,
+        })?
+    }
+    l
+}
+
+fn write_u16_le(mut out: [u8], at: u64, v: u16) {
+    out[at] = (v & 0xFFu16).to_u8()
+    out[at + 1u64] = (v >> 8u16).to_u8()
+}
+
+/// Area-weighted vertex normals from triangle positions, for glTF files
+/// without a `NORMAL` attribute.
+fn derive_normals(positions: [f32], indices: [u32]) -> Vec<f32> {
+    let nverts = positions.len() / 3u64
+    let out = Vec.filled(nverts * 3u64, 0.0f32)
+    let t = 0u64
+    while t + 2u64 < indices.len() {
+        let a = indices[t].to_u64()
+        let b = indices[t + 1u64].to_u64()
+        let c = indices[t + 2u64].to_u64()
+        if a < nverts && b < nverts && c < nverts {
+            let pa = a * 3u64
+            let pb = b * 3u64
+            let pc = c * 3u64
+            let e1 = [positions[pb] - positions[pa],
+                      positions[pb + 1u64] - positions[pa + 1u64],
+                      positions[pb + 2u64] - positions[pa + 2u64]]
+            let e2 = [positions[pc] - positions[pa],
+                      positions[pc + 1u64] - positions[pa + 1u64],
+                      positions[pc + 2u64] - positions[pa + 2u64]]
+            let n = [e1[1u64] * e2[2u64] - e1[2u64] * e2[1u64],
+                     e1[2u64] * e2[0u64] - e1[0u64] * e2[2u64],
+                     e1[0u64] * e2[1u64] - e1[1u64] * e2[0u64]]
+            add_at(mut out, pa, n); add_at(mut out, pb, n); add_at(mut out, pc, n)
+        }
+        t += 3u64
+    }
+    let i = 0u64
+    while i < nverts {
+        let b = i * 3u64
+        let l2 = out[b] * out[b] + out[b + 1u64] * out[b + 1u64] + out[b + 2u64] * out[b + 2u64]
+        if l2 > 0.000000000001f32 && std.f32.is_finite(l2) {
+            let l = std.f32.sqrt(l2)
+            out[b] /= l; out[b + 1u64] /= l; out[b + 2u64] /= l
+        } else {
+            out[b] = 0.0f32; out[b + 1u64] = 0.0f32; out[b + 2u64] = 1.0f32
+        }
+        i += 1u64
+    }
+    out
+}
+
+fn add_at(mut v: Vec<f32>, at: u64, d: [f32; 3]) {
+    v[at] += d[0u64]; v[at + 1u64] += d[1u64]; v[at + 2u64] += d[2u64]
+}
+
+fn draco_flags(raw: view RawDoc) -> Vec<bool> {
+    let flags: Vec<bool> = Vec.new()
+    if raw.meshes.len() > 0u64 {
+        let mi = 0u64
+        while mi < raw.meshes.len() {
+            let pi = 0u64
+            while pi < raw.meshes[mi].primitives.len() {
+                let p = raw.meshes[mi].primitives[pi]
+                flags.push(p.extensions is .Some(e) && e.KHR_draco_mesh_compression is .Some(_))
+                pi += 1u64
+            }
+            mi += 1u64
+        }
+    }
+    flags
+}
+
+fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
+    -> () fails { GltfError } {
+    let draco = draco_flags(g.raw)
+    let pi = 0u64
+    while pi < g.primitives.len() {
+        let p = g.primitives[pi]
+        if pi < draco.len() && draco[pi] {
+            out.diagnostics.push("B3D-0063: Draco-compressed primitive skipped without bindings")
+            out.primitives.push(ImportedPrimitive {
+                geometry: blood3d.geometry.GEOMETRY_ID_NONE,
+                material: blood3d.material.MATERIAL_ID_NONE,
+                vertices: 0u32, triangles: 0u32, morph_targets: 0u32, skinned: false,
+            })
+            out.morph_targets.push(Vec.new())
+            pi += 1u64
+            continue
+        }
+        let nverts = p.positions.len() / 3u64
+        let normals: Vec<f32> = if p.normals.len() >= nverts * 3u64 {
+            p.normals
+        } else if options.compute_normals {
+            derive_normals(p.positions.view_of(), p.indices.view_of())
+        } else {
+            Vec.filled(nverts * 3u64, 0.0f32)
+        }
+        let normals_view = normals.view_of()
+        let tangents: Vec<f32> = if p.tangents.len() >= nverts * 4u64 {
+            p.tangents
+        } else if options.compute_tangents {
+            blood3d.geometry.compute_tangents(
+                p.positions.view_of(), normals_view, p.uvs.view_of(), p.indices.view_of())
+        } else {
+            let fallback: Vec<f32> = Vec.with_capacity(nverts * 4u64)
+            let k = 0u64
+            while k < nverts {
+                fallback.push(1.0f32); fallback.push(0.0f32)
+                fallback.push(0.0f32); fallback.push(1.0f32)
+                k += 1u64
+            }
+            fallback
+        }
+        let tangents_view = tangents.view_of()
+        let has_uv1 = p.uvs1.len() >= nverts * 2u64
+        let has_colors = p.colors.len() >= nverts * 4u64
+        let has_joints = p.joints.len() >= nverts * 4u64 && p.weights.len() >= nverts * 4u64
+        let layout = try {
+            import_layout(has_uv1, has_colors, has_joints)?
+        } catch { _ => fail GltfError.NotGltf { offset: pi } }
+        let geom = blood3d.geometry.Geometry.new(move layout)
+        geom.reserve(nverts.to_u32(), p.indices.len().to_u32())
+        let vertex: [u8; 96] = [0u8; 96]
+        let i = 0u64
+        while i < nverts {
+            let b = i * 3u64
+            blood3d.geometry.write_f32(mut vertex, 0u64, p.positions[b])
+            blood3d.geometry.write_f32(mut vertex, 4u64, p.positions[b + 1u64])
+            blood3d.geometry.write_f32(mut vertex, 8u64, p.positions[b + 2u64])
+            blood3d.geometry.write_f32(mut vertex, 12u64, normals_view[b])
+            blood3d.geometry.write_f32(mut vertex, 16u64, normals_view[b + 1u64])
+            blood3d.geometry.write_f32(mut vertex, 20u64, normals_view[b + 2u64])
+            blood3d.geometry.write_tangent_le(mut vertex, 24u64, [
+                tangents_view[i * 4u64], tangents_view[i * 4u64 + 1u64],
+                tangents_view[i * 4u64 + 2u64], tangents_view[i * 4u64 + 3u64],
+            ])
+            let ub = i * 2u64
+            if p.uvs.len() >= nverts * 2u64 {
+                blood3d.geometry.write_f32(mut vertex, 40u64, p.uvs[ub])
+                blood3d.geometry.write_f32(mut vertex, 44u64, p.uvs[ub + 1u64])
+            }
+            if has_uv1 {
+                blood3d.geometry.write_f32(mut vertex, 48u64, p.uvs1[ub])
+                blood3d.geometry.write_f32(mut vertex, 52u64, p.uvs1[ub + 1u64])
+            }
+            if has_colors {
+                let cb = i * 4u64
+                let k = 0u64
+                while k < 4u64 {
+                    blood3d.geometry.write_f32(mut vertex, 56u64 + k * 4u64, p.colors[cb + k])
+                    k += 1u64
+                }
+            }
+            if has_joints {
+                let jb = i * 4u64
+                let k = 0u64
+                while k < 4u64 {
+                    write_u16_le(mut vertex, 72u64 + k * 2u64, p.joints[jb + k])
+                    blood3d.geometry.write_f32(mut vertex, 80u64 + k * 4u64, p.weights[jb + k])
+                    k += 1u64
+                }
+            }
+            let r: Option<()> = try { blood3d.geometry.Geometry.push_vertex(mut geom, vertex)? }
+            if r is .None { fail GltfError.AccessorOutOfRange {
+                accessor: pi.to_u32(), wanted: i, available: nverts,
+            } }
+            i += 1u64
+        }
+        let k = 0u64
+        while k < p.indices.len() {
+            let r: Option<()> = try { blood3d.geometry.Geometry.push_index(mut geom, p.indices[k])? }
+            if r is .None { fail GltfError.AccessorOutOfRange {
+                accessor: pi.to_u32(), wanted: p.indices[k].to_u64(), available: nverts,
+            } }
+            k += 1u64
+        }
+        let gid = out.geometries.insert(move geom)
+        let mid = if p.material >= 0i32 && p.material.to_u64() < out.material_ids.len() {
+            out.material_ids[p.material.to_u64()]
+        } else { blood3d.material.MATERIAL_ID_NONE }
+        out.primitives.push(ImportedPrimitive {
+            geometry: gid, material: mid,
+            vertices: nverts.to_u32(), triangles: (p.indices.len() / 3u64).to_u32(),
+            morph_targets: p.morph_targets.len().to_u32(),
+            skinned: has_joints,
+        })
+        out.morph_targets.push(move p.morph_targets)
+        pi += 1u64
+    }
+}

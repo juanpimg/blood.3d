@@ -1,0 +1,412 @@
+namespace blood3d.loaders.gltf
+
+fn camera_params(rc: view RawCamera) -> ImportedCamera {
+    let c = ImportedCamera {
+        node: 0u32, orthographic: false, yfov: 0.8726646f32, xfov: 0.0f32,
+        aspect: 1.0f32, xmag: 1.0f32, ymag: 1.0f32, zoom: 1.0f32,
+        znear: 0.1f32, zfar: 1000.0f32,
+    }
+    if rc.perspective is .Some(p) {
+        if p.yfov is .Some(v) { c.yfov = v }
+        if p.xfov is .Some(v) { c.xfov = v }
+        if p.aspectRatio is .Some(v) { c.aspect = v }
+        if p.znear is .Some(v) { c.znear = v }
+        if p.zfar is .Some(v) { c.zfar = v }
+        if c.zfar <= c.znear { c.zfar = 1000.0f32 }
+    }
+    if rc.extensions is .Some(e) && e.KHR_camera_perspective is .Some(p) {
+        if p.yfov is .Some(v) { c.yfov = v }
+        if p.znear is .Some(v) { c.znear = v }
+        if p.zfar is .Some(v) { c.zfar = v }
+    }
+    if rc.orthographic is .Some(o) {
+        c.orthographic = true
+        if o.xmag is .Some(v) { c.xmag = v }
+        if o.ymag is .Some(v) { c.ymag = v }
+        if o.znear is .Some(v) { c.znear = v }
+        if o.zfar is .Some(v) { c.zfar = v }
+        if c.zfar <= c.znear { c.zfar = 1000.0f32 }
+    }
+    c
+}
+
+fn light_params(g: Gltf, li: u32) -> (LightKind, [f32; 3], f32, f32, f32, f32) {
+    let l = g.lights[li.to_u64()]
+    let range = 0.0f32
+    let inner = 0.0f32
+    let outer = 0.7853982f32
+    if g.raw.extensions is .Some(ext) && ext.KHR_lights_punctual is .Some(lp) {
+        if li.to_u64() < lp.lights.len() {
+            let rl = lp.lights[li.to_u64()]
+            if rl.range is .Some(v) { range = v }
+            if rl.innerConeAngle is .Some(v) { inner = v }
+            if rl.outerConeAngle is .Some(v) { outer = v }
+        }
+    }
+    (l.kind, l.color, l.intensity, range, inner, outer)
+}
+
+/// Builds the parent-first traversal order of `raw.nodes`, matching the
+/// validation already performed by `decode_nodes`.
+fn node_order(raw: RawDoc) -> Vec<u64> {
+    let parents = Vec.filled(raw.nodes.len(), -1i32)
+    let pi = 0u64
+    while pi < raw.nodes.len() {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() < parents.len() { parents[k.to_u64()] = pi.to_i32() }
+            }
+        }
+        pi += 1u64
+    }
+    let order: Vec<u64> = Vec.with_capacity(raw.nodes.len())
+    let stack: Vec<u64> = Vec.with_capacity(raw.nodes.len())
+    let ri = 0u64
+    while ri < raw.nodes.len() {
+        if parents[ri] < 0i32 {
+            stack.push(ri)
+            while stack.len() > 0u64 {
+                let popped: Option<u64> = try { .Some(stack.pop()?) } catch { _ => .None }
+                let ni = match popped { .Some(v) => v, .None => break }
+                order.push(ni)
+                if raw.nodes[ni].children is .Some(kids) {
+                    let k = kids.len()
+                    while k > 0u64 {
+                        k -= 1u64
+                        stack.push(kids[k].to_u64())
+                    }
+                }
+            }
+        }
+        ri += 1u64
+    }
+    order
+}
+
+fn node_trs(n: RawNode) -> blood3d.scene.Trs {
+    let t = math.Vec3.ZERO
+    let r = math.Quat.IDENTITY
+    let s = math.Vec3.ONE
+    if n.translation is .Some(ts) && ts.len() >= 3u64 {
+        t = math.Vec3.new(finite_or(ts[0u64], 0.0f32),
+                          finite_or(ts[1u64], 0.0f32), finite_or(ts[2u64], 0.0f32))
+    }
+    if n.scale is .Some(ss) && ss.len() >= 3u64 {
+        s = math.Vec3.new(finite_or(ss[0u64], 1.0f32),
+                          finite_or(ss[1u64], 1.0f32), finite_or(ss[2u64], 1.0f32))
+    }
+    if n.rotation is .Some(qs) && qs.len() >= 4u64 {
+        r = math.Quat.normalize_or_identity(math.Quat {
+            x: finite_or(qs[0u64], 0.0f32), y: finite_or(qs[1u64], 0.0f32),
+            z: finite_or(qs[2u64], 0.0f32), w: finite_or(qs[3u64], 1.0f32),
+        })
+    }
+    blood3d.scene.Trs { translation: t, rotation: r, scale: s }
+}
+
+fn scene_light_of(lp: (LightKind, [f32; 3], f32, f32, f32, f32)) -> blood3d.scene.Light {
+    let intensity = finite_or(lp.2, 0.0f32)
+    let range = finite_or(lp.3, 0.0f32)
+    let inner = clamp01(lp.4)
+    let outer = clamp01(lp.5)
+    let lo = if inner <= outer { inner } else { outer }
+    let hi = if inner <= outer { outer } else { inner }
+    let half_pi = 1.5707963f32
+    let cone_inner = if lo < 0.0f32 { 0.0f32 } else if lo > half_pi { half_pi } else { lo }
+    let cone_outer = if hi < cone_inner { cone_inner } else if hi > half_pi { half_pi } else { hi }
+    blood3d.scene.Light {
+        kind: match lp.0 {
+            .Directional => blood3d.scene.LightKind.Directional
+            .Point => blood3d.scene.LightKind.Point
+            .Spot => blood3d.scene.LightKind.Spot
+        },
+        color: blood3d.material.Color.linear(lp.1[0u64], lp.1[1u64], lp.1[2u64]),
+        intensity, range, inner_cone: cone_inner, outer_cone: cone_outer, flags: 0u16,
+    }
+}
+
+fn import_hierarchy(g: Gltf, mut out: ImportedScene) -> () fails { GltfError } {
+    let raw = g.raw
+    let count = raw.nodes.len()
+    let parents = Vec.filled(count, -1i32)
+    let pi = 0u64
+    while pi < count {
+        if raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                if k.to_u64() < parents.len() { parents[k.to_u64()] = pi.to_i32() }
+            }
+        }
+        pi += 1u64
+    }
+    let order = node_order(raw)
+    let mesh_weights: Vec<Vec<f32>> = Vec.new()
+    let wi = 0u64
+    while wi < g.mesh_primitives.len() {
+        mesh_weights.push(g.mesh_weights[wi].clone())
+        wi += 1u64
+    }
+    let cameras = raw.cameras ?? Vec.new()
+    let entries: Vec<blood3d.scene.ImportNodeDesc> = Vec.with_capacity(order.len())
+    // glTF node index -> its own entry in `entries`, and -> first child entry
+    // when its mesh has more than one primitive.
+    let entry_of = Vec.filled(count, -1i32)
+    let first_child_entry = Vec.filled(count, -1i32)
+    let oi = 0u64
+    while oi < order.len() {
+        let ni = order[oi]
+        let n = raw.nodes[ni]
+        let pidx = parents[ni]
+        let desc_parent = if pidx < 0i32 { -1i32 } else { entry_of[pidx.to_u64()] }
+        let local = node_trs(n)
+        let mesh = if n.mesh is .Some(m) {
+            if m.to_u64() >= g.mesh_primitives.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: m, wanted: m.to_u64() + 1u64,
+                    available: g.mesh_primitives.len(),
+                }
+            }
+            m.to_i32()
+        } else { -1i32 }
+        let range = if mesh >= 0i32 {
+            g.mesh_primitives[mesh.to_u64()]
+        } else { (0u32, 0u32) }
+        let prim_count = range.1.to_u64()
+        let single = mesh >= 0i32 && prim_count == 1u64
+        let prim = range.0.to_u64()
+        let geom = if single && prim < out.primitives.len() {
+            out.primitives[prim].geometry
+        } else { blood3d.geometry.GEOMETRY_ID_NONE }
+        let mat = if single && prim < out.primitives.len() {
+            out.primitives[prim].material
+        } else { blood3d.material.MATERIAL_ID_NONE }
+        let name = if n.name is .Some(s) { s.clone() } else { "" }
+        let cam_spec: Option<blood3d.scene.ImportCameraSpec> = .None
+        if n.camera is .Some(ci) {
+            if ci.to_u64() >= cameras.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: ci, wanted: ci.to_u64() + 1u64, available: cameras.len(),
+                }
+            }
+            let c = camera_params(cameras[ci.to_u64()])
+            c.node = ni.to_u32()
+            out.cameras.push(c)
+            if c.orthographic {
+                cam_spec = .Some(.Orthographic(blood3d.scene.Orthographic {
+                    left: -c.xmag / c.zoom, right: c.xmag / c.zoom,
+                    bottom: -c.ymag / c.zoom, top: c.ymag / c.zoom,
+                    z_near: c.znear, z_far: c.zfar,
+                }))
+            } else {
+                cam_spec = .Some(.Perspective(blood3d.scene.Perspective {
+                    fov_y: c.yfov, aspect: c.aspect, z_near: c.znear, z_far: c.zfar,
+                }))
+            }
+        }
+        let light_data: Option<ImportedLight> = .None
+        let light_spec: Option<blood3d.scene.Light> = .None
+        if n.extensions is .Some(e) && e.KHR_lights_punctual is .Some(lref) {
+            let li = lref.light
+            if li.to_u64() >= g.lights.len() {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: li, wanted: li.to_u64() + 1u64, available: g.lights.len(),
+                }
+            }
+            let lp = light_params(g, li)
+            let intensity = finite_or(lp.2, 0.0f32)
+            let range = finite_or(lp.3, 0.0f32)
+            let inner = clamp01(lp.4)
+            let outer = clamp01(lp.5)
+            light_spec = .Some(scene_light_of(lp))
+            light_data = .Some(ImportedLight {
+                node: ni.to_u32(), light: li, kind: lp.0, color: lp.1,
+                intensity, range, inner_cone_angle: inner, outer_cone_angle: outer,
+            })
+        }
+        entry_of[ni] = entries.len().to_i32()
+        entries.push(blood3d.scene.ImportNodeDesc {
+            parent: desc_parent, name, local, visible: true, is_mesh: single,
+            geometry: geom, material: mat, camera: cam_spec, light: light_spec,
+        })
+        // Multi-primitive mesh: the glTF node retains its TRS (and any camera
+        // or light) as a group, and one child mesh node is created per
+        // primitive in glTF order with identity local TRS.
+        if prim_count > 1u64 {
+            first_child_entry[ni] = entries.len().to_i32()
+            let k = 0u64
+            while k < prim_count {
+                let p = range.0.to_u64() + k
+                let pgeom = if p < out.primitives.len() {
+                    out.primitives[p].geometry
+                } else { blood3d.geometry.GEOMETRY_ID_NONE }
+                let pmat = if p < out.primitives.len() {
+                    out.primitives[p].material
+                } else { blood3d.material.MATERIAL_ID_NONE }
+                entries.push(blood3d.scene.ImportNodeDesc {
+                    parent: entry_of[ni], name: "", local: blood3d.scene.Trs.identity(),
+                    visible: true, is_mesh: true, geometry: pgeom, material: pmat,
+                    camera: .None, light: .None,
+                })
+                k += 1u64
+            }
+        }
+        if light_data is .Some(ld) { out.lights.push(ld) }
+        oi += 1u64
+    }
+    let handles: Vec<blood3d.scene.InstanceHandle> = Vec.with_capacity(entries.len())
+    let inst_err: Option<blood3d.scene.SceneError> = try {
+        let _ = blood3d.scene.instance_in_scene(mut out.scene, entries.view_of(), mut handles)?
+        .None
+    } catch { e => .Some(e) }
+    if inst_err is .Some(_) { fail GltfError.NotGltf { offset: 0u64 } }
+    // `out.nodes` stays indexed by glTF node index, so joint indices and
+    // animation channel targets keep resolving to the same Scene node.
+    let ids = Vec.filled(count, blood3d.scene.NODE_NONE)
+    let ni = 0u64
+    while ni < count {
+        ids[ni] = handles[entry_of[ni].to_u64()].node
+        ni += 1u64
+    }
+    out.nodes = Vec.filled(count, ImportedNode {
+        parent: -1i32, id: blood3d.scene.NODE_NONE, mesh: -1i32, skin: -1i32,
+        translation: [0.0f32, 0.0f32, 0.0f32], rotation: [0.0f32, 0.0f32, 0.0f32, 1.0f32],
+        scale: [1.0f32, 1.0f32, 1.0f32], visible: true, primitive_count: 0u32,
+    })
+    let ni = 0u64
+    while ni < count {
+        let n = raw.nodes[ni]
+        let desc = node_trs(n)
+        let mesh = if n.mesh is .Some(m) { m.to_i32() } else { -1i32 }
+        let skin = if n.skin is .Some(sk) { sk.to_i32() } else { -1i32 }
+        let range = if mesh >= 0i32 {
+            g.mesh_primitives[mesh.to_u64()]
+        } else { (0u32, 0u32) }
+        out.nodes[ni] = ImportedNode {
+            parent: parents[ni], id: ids[ni], mesh, skin,
+            translation: [desc.translation.x, desc.translation.y, desc.translation.z],
+            rotation: [desc.rotation.x, desc.rotation.y, desc.rotation.z, desc.rotation.w],
+            scale: [desc.scale.x, desc.scale.y, desc.scale.z],
+            visible: true, primitive_count: range.1,
+        }
+        if mesh >= 0i32 {
+            let weights: Option<Vec<f32>> = .None
+            if n.weights is .Some(ws) { weights = .Some(ws.clone()) }
+            else if mesh.to_u64() < mesh_weights.len() { weights = .Some(mesh_weights[mesh.to_u64()].clone()) }
+            if weights is .Some(ws) && ws.len() > 0u64 {
+                if range.1 <= 1u64 {
+                    let _ = out.scene.add_morph(ids[ni], ws.clone())
+                } else {
+                    // Morph weights are shared by every primitive of the mesh;
+                    // register them on each child that declares morph targets.
+                    let k = 0u64
+                    while k < range.1.to_u64() {
+                        let p = range.0.to_u64() + k
+                        if p < out.primitives.len() && out.primitives[p].morph_targets > 0u32 {
+                            let entry = first_child_entry[ni].to_u64() + k
+                            let _ = out.scene.add_morph(handles[entry].node, ws.clone())
+                        }
+                        k += 1u64
+                    }
+                }
+            }
+        }
+        ni += 1u64
+    }
+    let li = 0u64
+    while li < g.lights.len() {
+        let used = false
+        let k = 0u64
+        while k < out.lights.len() {
+            if out.lights[k].light == li.to_u32() { used = true }
+            k += 1u64
+        }
+        if !used {
+            let lp = light_params(g, li.to_u32())
+            let light = scene_light_of(lp)
+            let light_err: Option<blood3d.scene.SceneError> = try {
+                let _ = out.scene.add_light(out.scene.root(), "",
+                                            blood3d.scene.NodeDesc {}, move light)?
+                .None
+            } catch { e => .Some(e) }
+            if light_err is .Some(_) { fail GltfError.NotGltf { offset: 0u64 } }
+            let intensity = finite_or(lp.2, 0.0f32)
+            let range = finite_or(lp.3, 0.0f32)
+            let inner = clamp01(lp.4)
+            let outer = clamp01(lp.5)
+            out.lights.push(ImportedLight {
+                node: 0u32, light: li.to_u32(), kind: lp.0, color: lp.1,
+                intensity, range, inner_cone_angle: inner, outer_cone_angle: outer,
+            })
+        }
+        li += 1u64
+    }
+    let si = 0u64
+    while si < g.skins.len() {
+        let sk = g.skins[si]
+        let joints: Vec<u32> = Vec.with_capacity(sk.joints.len())
+        let ji = 0u64
+        while ji < sk.joints.len() {
+            let j = sk.joints[ji]
+            if j.to_u64() >= count {
+                fail GltfError.AccessorOutOfRange {
+                    accessor: j, wanted: j.to_u64() + 1u64, available: count,
+                }
+            }
+            joints.push(j)
+            ji += 1u64
+        }
+        out.skeletons.push(ImportedSkeleton {
+            joints: move joints, inverse_bind: sk.inverse_bind.clone(), skeleton: sk.skeleton,
+        })
+        let owner = blood3d.scene.NODE_NONE
+        let ni = 0u64
+        while ni < count {
+            if out.nodes[ni].skin == si.to_i32() { owner = out.nodes[ni].id; break }
+            ni += 1u64
+        }
+        if !owner.is_none() {
+            let jids: Vec<blood3d.scene.NodeId> = Vec.with_capacity(sk.joints.len())
+            let ji = 0u64
+            while ji < sk.joints.len() {
+                jids.push(out.nodes[sk.joints[ji].to_u64()].id)
+                ji += 1u64
+            }
+            out.skin_ids.push(out.scene.add_skin(owner,
+                                                 move jids, sk.inverse_bind.clone()))
+        } else {
+            out.skin_ids.push(blood3d.scene.SKIN_NONE)
+        }
+        si += 1u64
+    }
+}
+
+/// Resolves the `Scene` node carrying primitive `k` of glTF node `ni`.
+///
+/// Single-primitive meshes keep their geometry on `out.nodes[ni].id`;
+/// multi-primitive meshes place a group there and one child mesh node per
+/// primitive, in glTF primitive order. Returns `.None` for out-of-range nodes
+/// or primitive indices.
+pub fn ImportedScene.primitive_node(out: ImportedScene, ni: u32, k: u32)
+    -> Option<blood3d.scene.NodeId> {
+    if ni.to_u64() >= out.nodes.len() { return .None }
+    let node = out.nodes[ni.to_u64()]
+    if k >= node.primitive_count { return .None }
+    if out.scene.node(node.id) is .Some(nd) {
+        if node.primitive_count == 1u32 {
+            if nd.payload() is .Mesh(_) { return .Some(node.id) }
+            return .None
+        }
+        let child = nd.first_child()
+        let i = 0u32
+        while !child.is_none() && i < k {
+            if out.scene.node(child) is .Some(cn) {
+                child = cn.next_sibling()
+            } else { return .None }
+            i += 1u32
+        }
+        if child.is_none() { return .None }
+        if out.scene.node(child) is .Some(cn) {
+            if cn.payload() is .Mesh(_) { return .Some(child) }
+        }
+    }
+    .None
+}

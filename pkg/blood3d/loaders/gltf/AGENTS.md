@@ -49,6 +49,21 @@ Salida: `Gltf` y `ImportedScene` (escena, geometrías, materiales, `pbr_ext_v2`,
 texturas, `primitives`, `nodes`, `skeletons`, `skin_ids`, `clips`, `cameras`,
 `lights`, `morph_targets`, `diagnostics`, `content_hash`).
 
+## Mapa del importador de escena
+
+El importador se reparte en cuatro ficheros del mismo namespace
+(`blood3d.loaders.gltf`), preservando la API pública y el orden de operaciones:
+
+| Fichero | Contenido |
+|---|---|
+| `scene_import.blood` | tipos de resultado (`ImportOptions`, `ImportedScene`, `ImportedNode`, `ImportedPrimitive`, `ImportedSkeleton`, `ImportedCamera`, `ImportedLight`, `ImportedTexture`), `content_hash_of`, entradas `import_gltf*` y orquestación (`import_gltf_inner`, `report_extensions`), además de `clamp01`/`finite_or`. |
+| `scene_import_materials.blood` | dimensiones y decodificación de imágenes, `texture_for`, `import_textures`, `map_of` e `import_materials`. |
+| `scene_import_geometry.blood` | `import_layout`, `write_u16_le`, `derive_normals`, `draco_flags` e `import_geometries`. |
+| `scene_import_hierarchy.blood` | `camera_params`, `light_params`, `node_order`, `node_trs`, `scene_light_of`, `import_hierarchy` e `ImportedScene.primitive_node`. |
+
+Los helpers `fn` son privados al paquete y se comparten entre ficheros hermanos
+sin re-exportaciones; cada fichero de producción permanece por debajo de 600 LOC.
+
 ## Extensiones de material aplicadas
 
 Decodificadas en `decode.blood` y transferidas en `import_materials` a la
