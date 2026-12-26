@@ -209,12 +209,14 @@ PY
 #    must match the `.blood` literals byte for byte, with no inline copies.
 python3 tools/mcp/blood3d_mcp.py --check-shaders
 
-# 8. Structure, lexicon and DAG gates (Ola 15 / Task A8), plus their fixture tests.
+# 8. Structure, lexicon and DAG gates (Ola 15 / Task A8), plus their fixture tests;
+#    the visual-golden diff/approve workflow (Task A9) has its own fixture test.
 tools/check-structure.sh
 tools/check-lexicon.sh
 tools/check-dag.sh
 sh tools/tests/check_structure_test.sh
 sh tools/tests/check_lexicon_test.sh
 sh tools/tests/check_dag_test.sh
+sh tools/tests/pictures_test.sh
 
 echo "ok: docs gates"

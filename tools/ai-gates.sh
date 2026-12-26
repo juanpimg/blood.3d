@@ -99,6 +99,7 @@ case "$gate" in
         step goldens-dev "$BLOOD" test pkg/blood3d/testing -k golden --dev
         step goldens-release "$BLOOD" test pkg/blood3d/testing -k golden --release
         step goldens-guard "$BLOOD" test pkg/blood3d/testing -k golden --release --guard
+        step pictures-check tools/pictures.sh --check
         finish
         ;;
     size)

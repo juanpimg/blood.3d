@@ -11,6 +11,10 @@ fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Proc
     let argv = std.os.args()
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     let cfg = blood3d.host.native.parse_headless_args(argv)
+    // Hidden input of tools/pictures.sh: dumps the current golden fixtures.
+    if cmd == "pictures-actual" {
+        return pictures_actual(argv)
+    }
     // Pure subcommands (including `info`) never build a scene or rasterise
     // 640x360; only `render` and `bench` pay for the canonical frame.
     if !is_render_command(cmd) {
@@ -40,4 +44,40 @@ fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Proc
 
 fn write_diag(s: str) needs { std.sys.Stdio } {
     std.sys.Stdio.write_err_bytes(std.bytes.of_str(s)) ?? ()
+}
+
+/// Dumps the two committed golden fixtures into `out_dir` for `tools/pictures.sh`.
+fn pictures_actual(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if argv.len() < 2u64 {
+        write_diag("pictures-actual: usage: tools/blood3d pictures-actual <out_dir>\n")
+        return 2u8
+    }
+    let out_dir = argv[1u64]
+    let made: Result<(), blood3d.testing.GoldenError> = try {
+        std.sys.Fs.make_dir_all(out_dir)?
+        .Ok(())
+    } catch { _ => .Err(blood3d.testing.GoldenError.Empty) }
+    if made is .Err(_) {
+        write_diag("pictures-actual: cannot create ${out_dir}\n")
+        return 2u8
+    }
+    let triangle = dump_fixture(out_dir, "m3_triangle", blood3d.testing.FrameFixture.Triangle)
+    let cube = dump_fixture(out_dir, "m3_cube", blood3d.testing.FrameFixture.Cube)
+    if !triangle || !cube {
+        write_diag("pictures-actual: cannot dump golden fixtures into ${out_dir}\n")
+        return 5u8
+    }
+    0u8
+}
+
+/// Builds one golden fixture and writes its color plane to `<out_dir>/<name>.png`.
+fn dump_fixture(out_dir: str, name: str, which: blood3d.testing.FrameFixture)
+    -> bool needs { std.sys.Fs } {
+    let path = "${out_dir}/${name}.png"
+    let r: Result<(), blood3d.testing.GoldenError> = try {
+        let fb = blood3d.testing.build_fixture(which)?
+        blood3d.testing.dump_framebuffer(fb, path)?
+        .Ok(())
+    } catch { _ => .Err(blood3d.testing.GoldenError.Empty) }
+    r is .Ok(_)
 }

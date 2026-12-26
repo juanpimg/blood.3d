@@ -272,12 +272,20 @@ afectados, exacta en enteros.
 
 **Checklist**
 
-1. Reproduce el fallo:
-   `blood test pkg/blood3d/testing -k golden` muestra `max_delta` y píxeles
-   afectados.
+1. Reproduce el fallo con `tools/pictures.sh --check`: ejecuta los 19 tests
+   golden, compara los PNG comprometidos frente a los fixtures actuales y
+   escribe `target/pictures/<name>.json` (`max_abs_diff`, `changed_pixels`,
+   `total_pixels`, `psnr_db`) y `target/pictures/<name>.diff.png` (diferencia
+   absoluta amplificada ×8). Sale 1 si hay diff. Para inspeccionar solo algunos,
+   pasa sus nombres: `tools/pictures.sh --check m3_triangle`.
 2. Decide con el diff, no con la intuición:
    - **regresión** → arregla el código que la causó; el golden no se toca;
-   - **cambio visual correcto** → regenera el golden con el arnés del paquete.
+   - **cambio visual correcto** → aprueba el diff con
+     `tools/pictures.sh --approve --reason "<motivo>" <name>`. El motivo es
+     obligatorio (sin él sale 2 sin escribir nada) y se registra junto a las
+     métricas en `target/pictures/approvals.log`. Solo se reescriben los
+     goldens seleccionados; `--approve` nunca modifica tolerancias ni el
+     comparador `Golden.diff`.
 3. **Nunca** subas la tolerancia ni toques el comparador para que pase. Eso
    convierte el golden en un test que no prueba nada, y la CI no lo detecta
    por ti.
@@ -285,7 +293,7 @@ afectados, exacta en enteros.
    BLAKE3 del JSON: cualquier cambio en `scenes/canonical.json` cambia la
    identidad de **todos** los goldens que la usan.
 5. Deja en el mensaje del commit el motivo del cambio (qué se ve distinto y
-   por qué es correcto).
+   por qué es correcto) y verifica las tres modalidades.
 
 **Ejemplo canónico** — la regla exacta del 0,1 %, en
 `pkg/blood3d/testing/golden_tests.blood`:
@@ -301,9 +309,23 @@ test "golden: the 0.1% pixel rule is exact" {
 }
 ```
 
+**Ejemplo canónico** — flujo «diff → razón → approve» (los PNG actuales los
+genera `blood3d.testing.build_fixture` a través del subcomando interno
+`tools/blood3d pictures-actual`; el decodificador y la imagen ×8 son Python
+stdlib, puente transitorio hasta la Fase 3):
+
+```sh
+tools/pictures.sh --check m3_triangle     # exit 1: target/pictures/m3_triangle.json + .diff.png
+tools/pictures.sh --approve m3_triangle   # exit 2: exige --reason
+tools/pictures.sh --approve --reason "sRGB encode corregido tras M28" m3_triangle
+tools/pictures.sh --check                 # exit 0 tras la aprobación
+tools/ai-gates.sh goldens --json          # 19/19 ×3 + pictures --check
+```
+
 **Validación**
 
 ```sh
+sh tools/tests/pictures_test.sh
 blood test pkg/blood3d/testing -k golden
 tools/ai-gates.sh goldens
 ```
@@ -553,7 +575,7 @@ tools/check-docs.sh
 |---|---|
 | `unknown blood command` o `missing script` en docs | Un comando citado no existe: comprueba `blood map --help`, `blood test --help` y corrige el doc. La puerta es `tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md` |
 | Test rojo | Primero confirma RED con `blood test pkg/blood3d/<paquete> -k <filtro>` y que falla por la razón esperada; luego cambio mínimo y GREEN. Caso negativo: afirma la variante concreta del error, no `is_err` |
-| Golden rojo | Mira `max_delta` y `affected` en `blood test pkg/blood3d/testing -k golden`; regresión → arregla código, cambio visual correcto → regenera con el arnés. Nunca subas tolerancia ni toques el comparador; valida con `tools/ai-gates.sh goldens` |
+| Golden rojo | Mira `max_abs_diff` y `changed_pixels` en `target/pictures/<name>.json` tras `tools/pictures.sh --check` (diff ×8 en `.diff.png`); regresión → arregla código, cambio visual correcto → `tools/pictures.sh --approve --reason "<motivo>" <name>`. Nunca subas tolerancia ni toques el comparador; valida con `tools/ai-gates.sh goldens` |
 | Presupuesto `B-*` o brotli roto | Mide antes de tocar el techo: `blood bench`, `tools/check-budgets.sh`, `tools/size-check.sh dist/wasm-smoke.wasm`. Cambiar `calibrado`/`congelado` exige PR con acta en `bench/calibration.md` |
 | `tools/gen-docs.sh --check` falla | `docs/llms*`, `docs/llms-full/*.md` o `docs/packages.md` son generados: regenera con `tools/gen-docs.sh --write` (o `tools/gen-packages.sh --write`) y nunca los edites a mano |
 | `ENOSPC` / timeout de 60 s por frame en GPU | `/tmp` es tmpfs (~7,7 GiB): usa `TMPDIR=/tmp/opencode`, `BLOOD3D_CODEC_DIR=/tmp/opencode/codecs` y `BLOOD3D_MCP_WORKSPACE` fuera de `/tmp`; `df -h /tmp` para confirmar |
