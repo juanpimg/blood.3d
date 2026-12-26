@@ -49,6 +49,7 @@ class ServerRpcMixin:
                 "spp": spp,
                 "ssaa": ssaa,
                 "post": post,
+                "exact": {"type": "boolean", "description": "Exact CPU-authoritative bit-exact mode (D2 source)", "default": False},
             }, ["project"]),
             tool("preview_storyboard", "Render a contact sheet of timestamps using only stdlib PNG encoding.", {
                 "project": p,

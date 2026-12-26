@@ -214,6 +214,10 @@ class ServerProjectsMixin:
         if time_s is not None and (isinstance(time_s, bool) or not isinstance(time_s, (int, float)) or time_s < 0):
             raise McpError("VALIDATION_ERROR", "`time_s` must be a non-negative number")
         overrides = resolve_overrides(args)
+        exact = bool(args.get("exact", False))
+        if exact:
+            overrides = dict(overrides)
+            overrides["backend"] = "cpu_raster"
         project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(args.get("project"), overrides=overrides)
         idx = frame if frame is not None else None
         if idx is None and time_s is None:
@@ -233,7 +237,7 @@ class ServerProjectsMixin:
             h = max(1, round(film["height"] * scale))
             if w > self.cfg.max_width or h > self.cfg.max_height:
                 raise McpError("LIMIT_EXCEEDED", f"scaled resolution {w}x{h} exceeds max {self.cfg.max_width}x{self.cfg.max_height}")
-        tag = f"preview_{'f' + str(idx) if idx is not None else 't' + str(float(time_s))}_{w}x{h}"
+        tag = f"preview_{'exact_' if exact else ''}{'f' + str(idx) if idx is not None else 't' + str(float(time_s))}_{w}x{h}"
         film_dir = self.film_render_dir(project, film, settings, cache)
         res = self.render_frame(
             binary=cache / "film",
@@ -252,7 +256,8 @@ class ServerProjectsMixin:
             "project": str(project),
             "recipe_hash": recipe_hash,
             "scale": scale,
-            "comparable": comparable,
+            "comparable": comparable or exact,
+            "exact": exact,
             "width": res["width"],
             "height": res["height"],
             "frame_index": res["stats"]["frame_index"],
@@ -268,7 +273,9 @@ class ServerProjectsMixin:
             "policy": settings["policy"],
             "overrides": overrides,
             "note": (
-                "scale=1, bit-exact backend and final settings: pixel_blake3 and raw_sha256 are comparable with the final video manifest"
+                "exact CPU-authoritative D2 mode: bytes are bit-exact and identical across backend requests"
+                if exact
+                else "scale=1, bit-exact backend and final settings: pixel_blake3 and raw_sha256 are comparable with the final video manifest"
                 if comparable
                 else "preview is scaled, uses overrides or uses a perceptual GPU backend; hashes are NOT comparable with the final video manifest"
             ),
@@ -277,6 +284,10 @@ class ServerProjectsMixin:
 
     def tool_preview_storyboard(self, args: dict[str, Any]) -> tuple[dict[str, Any], list[bytes]]:
         overrides = resolve_overrides(args)
+        exact = bool(args.get("exact", False))
+        if exact:
+            overrides = dict(overrides)
+            overrides["backend"] = "cpu_raster"
         project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(args.get("project"), overrides=overrides)
         times = args.get("times_s")
         if times is None:
