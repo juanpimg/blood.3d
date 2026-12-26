@@ -20,7 +20,7 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 7 (integrada en `main`: 7C / 7D / 7E / 7A)
+## Ola 7 (integrada en `main`: 7C / 7D / 7E / 7A / 7B)
 
 - **7C IBL cubemap (fix del rectángulo del suelo):** `CubeTexture.sample` en
   `pkg/blood3d/render/cpu/ibl.blood` pasa de nearest a interpolación bilineal
@@ -54,11 +54,23 @@
   `cpu_raster`, `post:neutral`, `ssaa:1`, frames 0/180/405/540/870,
   `recipe_hash=5828a1fa…` (post-6E/7C/7D, casco exterior sólido). Sustituye
   las métricas preliminares obsoletas de 6A.
+- **7B render final vigente:** `films/showcase`, 900 frames 1080×1920,
+  `ssaa: 2`, `quality final`, `post neutral`, `cpu_raster bit-exact`, 6 workers
+  (`nice -n 10`), 4062,5 s total (4,514 s/frame; 706 renderizados + 194
+  reutilizados). `recipe_hash=ab89cdf92ec766332670104597b84b1d406534074713d234e0ca5e92a9c4393b`,
+  `video_sha256=25d776fb5fcc8b34c61cb5976fe9d21e28b945bdb2fb2caad89c4caec8e8d6d9`,
+  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+  13 414 033 B (12,79 MiB); `verify_artifact ok=true`
+  (`checked_frames=[0,450,899]`, `mismatches=[]`), `ffprobe` h264 1080×1920
+  30/1 900 frames 30,000000 s + AAC 44100 Hz mono; acta en
+  `bench/calibration.md` (Ola 7 f). `bb2a7310…`, `172a8e79…`, `399106c4…` y
+  `d8a0a356…` son **históricos y superados**. El MP4 copiado en
+  `films/showcase/out/showcase30.mp4` es artefacto ignorado (no commitear).
 
-## En curso y pendientes de Ola 7
+## Pendientes de Ola 7
 
 - **C9 (no cerrado, 7A integrado):** umbral intacto **≥ 30 dB y SSIM global
-  ≥ 0,95**, sin render de 900 frames ni `ok` falseado. PSNR dB / SSIM
+  ≥ 0,95**, sin render GPU de 900 frames ni `ok` falseado. PSNR dB / SSIM
   antes→después contra los goldens frescos `5828a1fa…` (f0/f180/f405/f540/f870):
   WebGL2 **17,84 / 17,30 / 18,61 / 21,58 / 24,07 dB** y SSIM **0,364 / 0,652 /
   0,652 / 0,734 / 0,852**; WebGPU **18,95 / 14,14 / 17,38 / 20,37 / 22,08 dB**
@@ -69,10 +81,16 @@
   `roughnessToMip`, `evaluate_pbr` con `(1-fv)(1-fl)·ao` y emisivo por luz
   (5×), y divergencia PBR WGSL en el casco. La carta C9 PBR frente a three.js
   r188 sigue intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`).
-- **7B (render final, en curso en copia aislada):** el render final de 900
-  frames con casco exterior y look vigente está **pendiente de integrar**; ni
-  `bb2a7310…` ni `172a8e79…` (MP4 `films/showcase/out/showcase30.mp4`) son
-  vigentes. No se toca `films/showcase/out`.
+- **QA visual 7B y defectos abiertos:** casco **exterior sólido** en f405/f870
+  (visor/paneles PBR, detalle cyan, sin interior hueco ni transparencia),
+  **7C resuelto** (sin rectángulos IBL luminosos en suelo/fondo), f540 zorro en
+  cuadro con contacto/sombra visibles, títulos/créditos legibles («MATERIA Y
+  LUZ», «GEOMETRÍA, LUZ Y DETALLE»), sin sobreexposición ni acne. Defectos
+  restantes para siguientes iteraciones: **bandas diagonales sutiles en la
+  pared de fondo**, **parche rectangular tenue en el suelo en f405**,
+  **iluminación algo plana/deslavada** y **cola del zorro cortada en el borde
+  izquierdo en f405**. **C9 no cerrado**, pendiente de las próximas iteraciones
+  (umbral intacto ≥ 30 dB y SSIM ≥ 0,95).
 
 ## Ola 6 (contexto histórico)
 

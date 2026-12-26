@@ -753,14 +753,15 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
   `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
 
-> **Vigencia (Ola 7):** ni `video_sha256=bb2a7310…` (esta sección, look
-> pre-5C y casco pre-6E) ni `video_sha256=172a8e79…` (render 6B, look 5C pero
-> casco hueco pre-6E) son el render final vigente; 7C (IBL bilineal) cambia
-> además los píxeles del suelo respecto a Ola 6, así que ningún render previo
-> representa el look actual. **El render final de 900 frames con casco exterior
-> y goldens post-7C está pendiente (7B en curso)**; no se publica ningún hash
-> nuevo hasta medirlo, y **C9 sigue pendiente de re-medición con goldens frescos
-> post-7C (7A en curso)** sin rebajar el umbral (≥ 30 dB, ≥ 0,95 SSIM).
+> **Vigencia (Ola 7 / 7B):** el **render final vigente actual** es el de 7B
+> (`recipe_hash=ab89cdf92ec766332670104597b84b1d406534074713d234e0ca5e92a9c4393b`,
+> `video_sha256=25d776fb5fcc8b34c61cb5976fe9d21e28b945bdb2fb2caad89c4caec8e8d6d9`,
+> acta `(f)` al final). Ni `video_sha256=bb2a7310…` (esta sección, look pre-5C
+> y casco pre-6E) ni `video_sha256=172a8e79…` (render 6B, look 5C pero casco
+> hueco pre-6E) ni `399106c4…` / `d8a0a356…` representan el look actual: son
+> **históricos y superados** (7C cambia además los píxeles del suelo frente a
+> Ola 6). **C9 sigue NO cerrado** con los goldens CPU frescos `5828a1fa…`
+> (7A, ≥ 30 dB y ≥ 0,95 SSIM sin rebajar), ver apartado 7A abajo.
 
 - **Corto 30 s / 30 fps (CPU, verificado · acta histórica Ola 2 · reforma visual «Materia
   y luz»)**: `films/showcase` 1080×1920, 900 frames, `ssaa: 2`, set de estudio
@@ -1322,14 +1323,15 @@ showcase f405 `9b112c19…` idéntico en copia aislada (pre-7C, igual que 7D).
 ### (d) Vigencia del corto CPU y C9
 
 Con 7C integrado, los hashes de showcase del apartado (a) son los vigentes
-para `cpu_raster ssaa:1`, pero **no existe un render final de 900 frames
-vigente**: 7B trabaja en copia aislada y ni `bb2a7310…` ni `172a8e79…`
-(MP4 `films/showcase/out/showcase30.mp4`) son actuales; no se publica hash
-alguno hasta medirlo. **C9 tampoco está logrado**: los goldens CPU de 6A son
-pre-6E y pre-7C y sus métricas quedan obsoletas; 7A trabaja en copia aislada y
-debe re-medir con goldens frescos post-7C sin rebajar el umbral (≥ 30 dB y
-≥ 0,95 SSIM). La carta C9 PBR frente a three.js r188 sigue intacta
-(55,833 dB / 0,999985 / ΔE 0,0957).
+para `cpu_raster ssaa:1`, y el **render final vigente de 900 frames es el de
+7B** (`video_sha256=25d776fb…`, `recipe_hash=ab89cdf9…`, apartado `(f)`):
+`bb2a7310…` y `172a8e79…` (así como `399106c4…` y `d8a0a356…`) quedan
+**históricos y superados**, incluido el MP4 ignorado
+`films/showcase/out/showcase30.mp4` antes de la copia de 7B. **C9 sigue NO
+cerrado**: los goldens CPU de 6A son pre-6E y pre-7C y sus métricas quedan
+obsoletas; 7A re-midió con goldens frescos `5828a1fa…` (apartado `(e)`) sin
+alcanzar el umbral (≥ 30 dB y ≥ 0,95 SSIM, intacto). La carta C9 PBR frente a
+three.js r188 sigue intacta (55,833 dB / 0,999985 / ΔE 0,0957).
 
 ### (e) 7A · alineación del arnés GPU con goldens CPU frescos (C9 NO cerrado)
 
@@ -1393,3 +1395,41 @@ Validación de la integración: `blood check`, host.web/wgpu **27/27**, suite
 completa **1429/1429**, goldens **19/19 ×3**, `blood lint` 0 findings,
 `no-mutable-globals`, MCP **46/46**, `--check-shaders`, `check-docs.sh` y
 `check-context.sh` en verde; sin regeneración de docs ni artefactos añadidos.
+
+### (f) 7B · render final de 900 frames (`cpu_raster`, final vigente actual)
+
+Render completo de `films/showcase` en copia congelada con **7C / 7D / 7E / 6E**
+sobre **Blood 0.0.23**: 900 frames, 1080×1920, `ssaa: 2`, `quality final`,
+`post neutral`, `policy: bit-exact`, 6 workers (`nice -n 10`), streaming a
+ffmpeg sin `.rgba` intermedios. Tiempo total **4062,5 s** = 952,4 s del primer
+intento (timeout de frame 60 s, 194 frames cacheados) + 3110,1 s del reanudado
+(timeout 300 s), **4,514 s/frame** de pared (706 renderizados + 194
+reutilizados).
+
+- `recipe_hash=ab89cdf92ec766332670104597b84b1d406534074713d234e0ca5e92a9c4393b`
+  (real 0.0.23 + 7C/7D; distinto de `399106c4…` de 6B y de `d8a0a356…` de
+  0.0.19).
+- `video_sha256=25d776fb5fcc8b34c61cb5976fe9d21e28b945bdb2fb2caad89c4caec8e8d6d9`,
+  `audio_sha256=415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+  **13 414 033 B (12,79 MiB)**.
+- `verify_artifact`: `ok: true`, `checked_frames: [0, 450, 899]`,
+  `mismatches: []`, `policy: "bit-exact"`, `backend: "cpu_raster"`.
+- `ffprobe`: h264 1080×1920 30/1 fps, 900 frames, 30,000000 s + AAC 44100 Hz
+  mono (30 s).
+- Evidencia: `/home/jp/opencode-render-v7/{render,verify,ffprobe,manifest}.json`
+  y `/home/jp/opencode-render-v7/qa/{storyboard,key_f0405_t13.5s,key_f0870_t29.0s}.png`;
+  el MP4 `out/showcase30.mp4` (idéntico, 25d776fb…) está copiado en
+  `films/showcase/out/showcase30.mp4` y es artefacto ignorado, no commiteado.
+
+**QA visual honesto:** casco **exterior sólido** en f405/f870 (visor y paneles
+PBR, detalle cyan, sin interior hueco ni transparencia); **resuelto 7C**, sin
+rectángulos IBL luminosos en suelo/fondo; f540 zorro en cuadro con contacto y
+sombra visibles; títulos y créditos legibles («MATERIA Y LUZ»,
+«GEOMETRÍA, LUZ Y DETALLE»); sin sobreexposición ni acne. **Defectos
+restantes:** bandas diagonales sutiles en la pared de fondo, parche rectangular
+tenue en el suelo en f405, iluminación algo plana/deslavada y cola del zorro
+cortada en el borde izquierdo en f405. No se falsea ninguna métrica ni se cierra
+C9 por este render.
+
+> **Vigencia:** `25d776fb…` es el **final vigente actual**; `bb2a7310…` y
+> `172a8e79…` (y `399106c4…`, `d8a0a356…`) son **históricos y superados**.
