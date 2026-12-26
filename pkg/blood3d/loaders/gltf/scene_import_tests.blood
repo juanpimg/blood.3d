@@ -519,3 +519,27 @@ test "L5: Draco compression produces a diagnostic and never traps" {
     }
     assert found
 }
+
+test "L5: imported glTF primitive keeps spec CCW outward winding (render.cpu v2 front face)" {
+    provide { std.sys.Host } {
+        let bytes = pbr_fixture()?
+        let options = ImportOptions.default()
+        let out = import_gltf(bytes.view_of(), options, move ImportedScene.new(options))?
+        assert out.primitives.len() == 1u64
+        let gid = out.primitives[0u64].geometry
+        if out.geometries.get(gid) is .Some(g) {
+            let idx = g.indices()
+            assert idx.len() == 3u64
+            assert idx[0u64] == 0u32 && idx[1u64] == 1u32 && idx[2u64] == 2u32
+            let p0 = g.position(idx[0u64]) ?? math.Vec3.ZERO
+            let p1 = g.position(idx[1u64]) ?? math.Vec3.ZERO
+            let p2 = g.position(idx[2u64]) ?? math.Vec3.ZERO
+            let cross = p1.sub(p0).cross(p2.sub(p0))
+            let n = g.normal(idx[0u64]) ?? math.Vec3.ZERO
+            // glTF 2.0: CCW front face in a right-handed Y-up world, so
+            // cross(p1-p0, p2-p0) points along the outward vertex normal.
+            assert cross.z > 0.0f32
+            assert cross.dot(n) > 0.0f32
+        } else { assert false }
+    }
+}

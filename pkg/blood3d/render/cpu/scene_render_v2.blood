@@ -531,7 +531,11 @@ priv fn v2_clip_triangle(mut gbuffer: GBuffer, viewport: blood3d.render.Viewport
     let vc = v2_snap(clip_to_window(poly.v[2u64], viewport), c)
     let area = (vb.x - va.x) * (vc.y - va.y) - (vb.y - va.y) * (vc.x - va.x)
     if area == 0.0f64 { return stats }
-    if !keep_face(area, Winding.Ccw, m.cull) { return stats }
+    // Geometría del motor (glTF 2.0 y `blood3d.geometry` builders): cara
+    // frontal CCW en NDC (Y arriba), cross(b-a, c-a) hacia fuera. El transform
+    // a ventana (Y abajo) invierte el signo del área, así que la cara frontal
+    // tiene área **negativa** y se conserva con `Winding.Cw`.
+    if !keep_face(area, Winding.Cw, m.cull) { return stats }
     stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, vb, vc, object_id, sampler, stats)
     let prev = vc
     let i = 3u64

@@ -17,6 +17,7 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `texture.blood` | `SamplerState`, wrap repeat/clamp/mirror, nearest/bilinear, mips CPU |
 | `blend.blood` | `blend_rgba`, `alpha_passes`, `write_pixel` (opaque/alpha/premultiplied/additive) |
 | `shading.blood` | `ShadingModel` → rutina (`Unlit`, `Normal`, `Depth`, `Lambert`, `Phong`, `Pbr`, `Line`, `Points`) |
+| `materials_ext.blood` | `apply_ao_map`, `matcap_uv`, `shade_matcap`, `shade_shadow_material` (`Mat-19`/`Mat-20`), `shade_material_physical` |
 | `draw.blood` | `DrawState`, `DrawStats`, `draw_clip_triangle`, `draw_line`, `draw_point` |
 | `vertex.blood` | `CpuDrawError`, `read_vertex` (layout declarativo), `validate_run`, `draw_geometry` |
 | `scene.blood` | `SceneDraws`, `SceneCamera`, `ListOptions`, `build_scene_list` (culling + orden) |
@@ -70,9 +71,12 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
   transforma con el orden de M3 (`(x*0.5+0.5)*w + x0`), los vértices se
   redondean a 1/256 px con *half away from zero* y el recorte se decide con
   funciones de borde exactas en f64 sobre el punto de muestra (+0.5, +0.5).
-- **Culling por área firmada.** `Winding` se declara en NDC (Y arriba); el
-  transform a ventana invierte el signo, así que la cara frontal tiene área de
-  ventana **positiva** para `Ccw`. `keep_face` es el único oráculo de culling.
+- **Culling por área firmada.** `Winding` se declara en ventana (Y abajo): `Ccw`
+  conserva área positiva y `Cw` negativa. Como NDC es Y arriba, la convención de
+  geometría del motor (glTF 2.0 y builders: frontal CCW en NDC, `cross` hacia
+  fuera) da área negativa: `render_scene_v2` usa `Winding.Cw` con `Cull.Back`,
+  mientras `draw`/goldens M3 conservan su `winding` explícito. `keep_face` es el
+  único oráculo de culling.
 - **Interpolación perspectiva-correcta.** `sum(l_i * a_i / w_i) / sum(l_i / w_i)`
   para todo atributo; la profundidad se interpola afín en espacio de ventana
   (que es exactamente lo que el z-buffer ZO necesita). Los atributos constantes

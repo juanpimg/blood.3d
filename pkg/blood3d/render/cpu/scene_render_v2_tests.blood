@@ -962,3 +962,73 @@ pub fn bench_scene_v2_1080p(mut b: std.perf.Bencher) -> u64 {
     }
     shaded
 }
+
+/// Renders one world-space CCW front-facing triangle (glTF spec winding) and
+/// returns the centre pixel's red channel with back-face culling enabled.
+priv fn v2_ccw_front_pixel(reverse: bool) -> u8 fails { blood3d.geometry.GeometryError, blood3d.render.RenderError } {
+    let w = 32u32
+    let h = 32u32
+    let scene = blood3d.scene.Scene.new(1u32)
+    let node = blood3d.scene.Scene.add_mesh(mut scene, blood3d.scene.Scene.root(scene),
+        "tri", blood3d.scene.NodeDesc {}) ?? return 0u8
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+    let p = [[-0.8f32, -0.8f32], [0.8f32, -0.8f32], [0.0f32, 0.8f32]]
+    let i = 0u64
+    while i < 3u64 {
+        let vb = blood3d.geometry.vertex_bytes(
+            math.Vec3.new(p[i][0u64], p[i][1u64], 0.0f32),
+            math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            math.Vec2.new(0.0f32, 0.0f32))
+        let _ = blood3d.geometry.Geometry.push_vertex(mut g, vb)?
+        i += 1u64
+    }
+    // World CCW seen from +Z: cross(p1-p0, p2-p0) = +Z (glTF front face).
+    let order = if reverse { [0u32, 2u32, 1u32] } else { [0u32, 1u32, 2u32] }
+    let i = 0u64
+    while i < 3u64 {
+        let _ = blood3d.geometry.Geometry.push_index(mut g, order[i])?
+        i += 1u64
+    }
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats,
+        blood3d.material.Material {
+            cull: blood3d.material.Cull.Back
+            ..blood3d.material.pbr_colored(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }, 0.9f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let cam = v2_camera(w, h)
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam, ListOptions {})
+    let lighting = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lighting,
+        blood3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], 4.0f32))
+    let target = blood3d.render.FrameTarget {
+        width: w, height: h,
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true, velocity: true, object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let input = RenderV2Input {
+        fb: fb, list, scene, geometries: geos, materials: mats,
+        textures: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1024u64)),
+        camera: cam, lighting, options: v2_options(.Draft),
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    let out = input.fb
+    out.pixels()[(16u64 * 32u64 + 16u64) * 4u64]
+}
+
+test "L6 render_scene_v2: world-CCW (glTF spec) front face is kept under Cull.Back" {
+    let front = v2_ccw_front_pixel(false)?
+    let back = v2_ccw_front_pixel(true)?
+    assert front > 40u8
+    assert back == 0u8
+}

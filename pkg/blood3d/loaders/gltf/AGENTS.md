@@ -81,6 +81,12 @@ de decodificación) pero no tienen campo en el contrato C2.
    `bufferView` como por elemento (`count`/`stride`/`width`).
 3. El orden de instanciación es determinista: orden de recorrido padre-primero
    de `node_order`, y primitivas en orden creciente de `mesh.primitives`.
+4. **Bobinado:** el importador conserva los índices en orden glTF 2.0 (cara
+   frontal CCW en mundo Y-up diestro, `cross(p1-p0, p2-p0)` hacia el exterior);
+   `derive_normals` y `compute_tangents` se calculan sobre ese mismo orden para
+   que las normales derivadas apunten hacia fuera. La inversión de signo al
+   proyectar a ventana Y-abajo la resuelve `render.cpu` con `Winding.Cw` en
+   `render_scene_v2`, no el importador.
 
 ## Corpus
 
