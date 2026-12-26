@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1419 tests) | **36,4 s** (240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1425 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -753,7 +753,13 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
   `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
 
-- **Corto 30 s / 30 fps (CPU, verificado · render final · reforma visual «Materia
+> **Vigencia (Ola 6):** ni `video_sha256=bb2a7310…` (esta sección, look
+> pre-5C y casco pre-6E) ni `video_sha256=172a8e79…` (render 6B, look 5C pero
+> casco hueco pre-6E) son el render final vigente. **El render final de 900
+> frames con el casco exterior corregido está pendiente y se producirá en Ola 7**;
+> no se publica ningún hash nuevo hasta medirlo.
+
+- **Corto 30 s / 30 fps (CPU, verificado · acta histórica Ola 2 · reforma visual «Materia
   y luz»)**: `films/showcase` 1080×1920, 900 frames, `ssaa: 2`, set de estudio
   con suelo de mármol 512², pedestal de piedra con anillo de latón, brasa
   emisiva, **HDRI RLE real** `studio_small_09_1k.hdr` (Poly Haven CC0,
@@ -848,9 +854,10 @@ idénticas). La paridad perceptual fotograma a fotograma del showcase GPU sigue
 siendo **deuda abierta**: sin ejecutar los shaders reales del rasterizador CPU
 sobre la misma escena (o portar cámara/luces/materiales/post y la geometría de
 sombras completos al arnés JS), no se alcanzan los umbrales C9 y no se relajan.
-La referencia determinista bit-exacta de la película de 30 s sigue siendo
+La referencia determinista bit-exacta histórica de la película de 30 s es
 `cpu_raster` (`video_sha256=bb2a7310…`, `verify_artifact ok=true`,
-`policy=bit-exact`).
+`policy=bit-exact`; referencia Ola 3 ya superada, ver vigencia Ola 6 arriba y
+acta Ola 6 al final).
 
 **Ola 4A · bug WGSL corregido y arnés alineado (2026-12-25).** Se corrigió el
 especular indirecto metálico en `pkg/blood3d/host.web.wgpu/pbr.blood`
@@ -1132,3 +1139,115 @@ los 42 tests PT y la demo determinista siguen **bit-exactos**. Bajo contención
 de Chrome/SwiftShader en la misma máquina (`load ≈ 20–30`) la medición cae a
 ~550–300 kspp/s y también `B-SW-640` se dispara: es ruido de runner, no
 regresión; `check-budgets.sh` debe ejecutarse en reposo.
+
+## Acta · Ola 6: culling CPU, arnés GPU, render 6B, MCP modular y paridad TGA (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada (ya documentada en el acta Ola 5, sin
+cambio); 50 paquetes en `pkg/` + `examples/` más el 51.º manifiesto
+`films/showcase-pt` (17 apps), **1425/1425 tests** (`BLOOD_NO_VERDICT_CACHE=1`),
+19/19 goldens PNG en `--dev`/`--release`/`--release --guard`, `blood lint` 0
+findings, MCP **46/46**, 51 presupuestos `B-*` sin cambios de techo ni de estado
+(31 congelados, 11 calibrados, 9 provisionales), 75 códigos `B3D`,
+318/318 familias de paridad (69 huecos). Ninguna cifra estimada: lo no medido
+queda declarado pendiente.
+
+### (a) 6E · corrección de bobinado en el rasterizador CPU (fix crítico)
+
+`pkg/blood3d/render/cpu/scene_render_v2.blood` cambia `Winding.Ccw` →
+`Winding.Cw` en `v2_clip_triangle`: `keep_face` evalúa el **área firmada en
+ventana Y-abajo**, y las caras frontales CCW de glTF/builders proyectan a NDC
+con área negativa, de modo que `Cull.Back` descartaba el **exterior** del
+`DamagedHelmet.glb` (mostrando la rejilla interior) e invertía el `Fox.glb`.
+Fix general sin tocar layouts congelados, índices ni importador; la compensación
+de culling inverso del arnés GPU queda obsoleta y se revisará en Ola 7.
+
+Evidencia visual `/home/jp/opencode-helmet/after_f405.png` (frente a
+`before_f405.png`): casco exterior sólido (visor frontal, paneles PBR, anillo
+emisivo, sin interior), zorro con orientación correcta, pedestal/mármol/decals/
+fondo intactos. Hashes del showcase: frame 180 `e623cbaf… → ed165be0…`,
+frame 405 `920609d8… → 9b112c19…`. Tests RED→GREEN:
+`scene_render_v2_tests.blood:1029` y `scene_import_tests.blood:523`; la
+convención queda documentada en `render/cpu/AGENTS.md` y
+`loaders/gltf/AGENTS.md`. Goldens y corpus: **19/19 ×3 sin cambios**.
+
+**Limitación abierta:** persiste un rectángulo claro acotado en el suelo
+(posible early-out `[0,1]` de frustum en `v2_shadow_for_light` o tile de post);
+no se toca en Ola 6 y queda para Ola 7.
+
+### (b) 6A · arnés GPU y goldens CPU frescos (diagnóstico preliminar, C9 NO cerrado)
+
+`bench/browser/showcase-gpu.js` y `bench/browser/wgpu-host.js` se alinean al
+look 5C: AgX `1,28` + WB, key/fill `2,30/0,16`, HDRI `0,055`, fade/cámara/zorro/
+decals, bloom `0,18`, viñeta `0,36`, grano, emisivo de fondo ×5, y sRGB/AgX
+aplicados **una sola vez** en ambos backends. Tamaños verificados:
+`wgpu-host.js` **24 510 B ≤ 24 576 B**, `gl_host` **18 996 B**;
+`--check-shaders` y `blood check` en verde.
+
+Se regeneraron goldens CPU **pre-6E** en
+`/home/jp/opencode-gpu-qa/v6/cpu_golden/` (`recipe=cce05ae5e0a2a8b50c2807a2feccc65d795ada2dc1d7f23cd6f0e53755732322`,
+`scene.blood @ a4e34c9`, look 5C con casco hueco, `cpu_raster`, `ssaa: 1`,
+`post: neutral`, frames 0/180/405/540/870). Métricas PSNR dB / SSIM frente a
+esos goldens (frames 0/180/405/540/870): WebGL2 **16,39 / 14,85 / 13,56 /
+14,50 / 14,45 dB** y SSIM **0,1029 / 0,3252 / 0,2487 / 0,1559 / 0,0529**;
+WebGPU **17,81 / 13,67 / 12,72 / 13,91 / 13,73 dB** y SSIM **0,1131 /
+0,2729 / 0,2466 / 0,2318 / 0,1483** (región `top` de frame 180: 31,6 dB
+estructural). Evidencia en `/home/jp/opencode-gpu-qa/v6/status.json`,
+`measure.py` y `final_{webgl2,webgpu}_metrics.json`.
+
+> **Estos goldens y métricas quedan OBSOLETOS por el fix 6E** (cambia el
+> exterior del casco y el zorro); se registran como estado de diagnóstico y
+> alineación preliminar, **no como medición definitiva ni cierre de C9**
+> (umbral ≥ 30 dB y ≥ 0,95 SSIM sin rebajar). Causas residuales identificadas:
+> sombra PCF y suelo ambiental CPU vs GPU, SH9 vs base `Y_SH`, pila
+> SSAO/bloom/FXAA vs post single-pass, y casco hueco pre-fix. Próximos pasos
+> (Ola 7): regenerar goldens CPU post-6E, revisar/alinear las compensaciones de
+> culling del arnés (que parsea el GLB directamente) y re-medir C9. La carta C9
+> PBR frente a three.js r188 sigue intacta: 55,833 dB / 0,999985 / ΔE 0,0957.
+
+### (c) 6B · render de 900 frames completado y verificado, invalidado por 6E
+
+Render CPU de `films/showcase` en copia congelada de `a4e34c9`, look 5C,
+`ssaa: 2`, 6 workers, **3804,2 s (63,4 min)**:
+`recipe_hash=399106c474ca62f66c3a9ed5c1ee8151943197f35f2783c815c87f0363b7661a`
+(difiere de `d8a0a356…` por la toolchain 0.0.23),
+`video_sha256=172a8e79f240f0d49cabd66d00cc7cc42c5b80772ee9bf982456c041cf93884d`,
+audio `415cebdcad4984c3f77ee2aae19740d0900b37e275a933931165f12412d6d39a`,
+**15 983 483 B**, `verify_artifact ok=true` (`checked_frames=[0,450,899]`,
+`mismatches=[]`, `policy=bit-exact`), `ffprobe` h264 1080×1920 30/1 fps,
+900 frames, 30,000000 s + AAC. Evidencia: `/home/jp/opencode-render-v6/`
+(`driver.log`, `manifest.json`, `render.json`, `verify.json`, `ffprobe.json`).
+
+> **Invalidado por 6E**: ese MP4 tiene el casco hueco pre-fix. El fichero
+> ignorado `films/showcase/out/showcase30.mp4` **no debe publicarse como final**.
+> El **render final de 900 frames con casco exterior queda pendiente para Ola 7**
+> y no se inventa ningún hash nuevo; tampoco `bb2a7310…` ni `172a8e79…` son
+> vigentes.
+
+### (d) 6C · MCP modular y documentación IA; 6D · TGA y paridad
+
+- **6C:** `tools/mcp/blood3d_mcp.py` reducido a entrypoint de 50 LOC con
+  reexports y `tools/mcp/blood3d_mcp_lib/` de **15 módulos ≤ 578 LOC**; se
+  conservan CLI/JSON-RPC, recetas, `MAX_LIVE=1` y cierre de Chrome; **46/46**
+  tests MCP (44 de contrato + 2 de layout). Añadido `docs/state.md` (foto del
+  estado vigente, separada de las actas), flujo JSON-RPC copiable en
+  `skills/blood3d/SKILL.md`, `bench/ai_readiness.md` honesto (T1–T6 sin
+  ejecutar, sin estimaciones) y enlaces en `AGENTS.md`, `README.md`,
+  `agent-quickstart.md`, `ai-recipes.md`, `docs/mcp.md`, `tools/mcp/README.md`.
+  `tools/gen-docs.sh` baja `INDEX_MAX` a 26 KiB y regenera `docs/llms.txt` de
+  31 356 → **24 716 B**; `--emit-shaders`, `check-context.sh` y
+  `gen-docs.sh --check` en verde.
+- **6D:** `detect_format` en `pkg/blood3d/loaders/textures` reconoce TGA 24/32-bit
+  mediante `is_tga_header` y `load_image` llega a `decode_tga` (RED→GREEN con
+  `load_tests.blood`); `ld-02` cubre `TGALoader` con API real. Paridad
+  **318/318** y **huecos 75 → 69** (`docs/parity-gaps.md`,
+  `docs/parity-status.json`, `docs/parity-inventory.md`,
+  `docs/parity-decisions.md`), con `docs/parity-manifest.json` intacto;
+  `tools/parity/check.sh` verde.
+
+### (e) Toolchain y vigencia
+
+La migración a **Blood 0.0.23** y la restauración de `B-PT-SPP` ya están
+documentadas en el acta Ola 5 y no se modifican: la receta 6B difiere de
+`d8a0a356…` por esa toolchain, no por un cambio de look. Estado vigente
+reconciliado en `docs/state.md`; **C9 y el render final de 900 frames con casco
+exterior quedan pendientes de Ola 7**, sin rebajar umbrales ni falsear `ok`.
