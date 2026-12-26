@@ -22,7 +22,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`state.md`](state.md) | 256 líneas / 16,7 KiB | estado vigente (Ola 10) y deudas abiertas |
+| 1 | [`state.md`](state.md) | 296 líneas / 19,3 KiB | estado vigente (Ola 11) y deudas abiertas |
 | 2 | [`../AGENTS.md`](../AGENTS.md) | 224 líneas / 11,0 KiB | mapa, convenciones duras, comandos exactos |
 | 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 211 líneas / 11,4 KiB | skill operativa: paquetes, flujo JSON-RPC del MCP, pitfalls |
 | 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,1 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |

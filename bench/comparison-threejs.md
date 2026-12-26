@@ -112,7 +112,7 @@ M5/M13; las filas de abajo son históricas y se conservan con sus advertencias.
 El `web-gltf.wasm` de esa medición M26 pesaba **91 798 B brotli** (incluye el
 servicio `Gl` completo de M7/M11), por encima de los 76 116 B de
 `three.module.min.js` r188; es un acta histórica de Blood 0.0.19. Con la
-toolchain pinneada 0.0.23 (Ola 10), `tools/size-check.sh dist/web-gltf.wasm`
+toolchain pinneada 0.0.23 (Ola 11), `tools/size-check.sh dist/web-gltf.wasm`
 mide **40 554 B brotli** y `dist/wasm-smoke.wasm` **5 718 B brotli**. Ambas
 cifras históricas quedan registradas en `bench/calibration.md`.
 

@@ -1847,3 +1847,86 @@ y `wasm`, MCP **46/46**, `tools/check-budgets.sh` (**51**),
 los presupuestos sensibles a carga pasan sin reintento: **B-SW-640 15,303 ms ≤
 33 ms** y **B-PT-SPP 710,1 kspp/s ≥ 700 kspp/s** (bajo carga paralela previa
 habían mostrado ruido; no se bajaron suelos ni techos).
+
+## Acta · Ola 11: arnés GPU exacto neutral, IBL embebido y auditoría de docs (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1449/1449 tests**, 19/19 goldens PNG ×3, `blood lint` 0 findings, MCP
+**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `B3D`. Estado
+vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
+`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…` (9B); tampoco el póster PT
+`078cdd64…` ni la demo `1c7b7b36…` (10B).
+
+### (a) 11A · arnés exacto CPU-model neutral, IBL embebido y fixes GPU
+
+Integrado desde `/home/jp/opencode-gpu-v11/ws`: `bench/browser/showcase-gpu.js`
+vuelve a la base exacta CPU-model de 8A con los deltas de look 8B, ahora con
+post **neutral** (una sola OETF sRGB, sin AgX/exposición/WB/viñeta) sobre los
+mismos goldens CPU post-8B de 9A/10A (`recipe_hash=91a580ca…`, `ssaa:1`,
+`post:neutral`; anclas `a4c7ad14…`, `019571be…`, `8c9467c4…`, `8d051e03…`,
+`b59cb116…`). Ficheros nuevos: `bench/browser/showcase-shaders.js` (**29 442 B**,
+GLSL/WGSL PBR y post exactos, sin copias en línea) y
+`bench/browser/showcase-ibl.js` (**298 122 B**, `SHOWCASE_IBL_B64`): el blob
+exacto de `films/showcase/.blood3d/asset-cache/…/ibl.bin` (**223 452 B**;
+SH9 convolucionada, 3 mips GGX prefiltrados y LUT BRDF 16×16) serializado por
+`films/showcase/scene.blood::serialize_ibl`. **Decisión sobre `showcase-ibl.js`:**
+el blob fuente vive bajo `.blood3d/`, ignorado por `.gitignore`, así que no
+puede referenciarse desde el checkout ni desde un servidor estático; se
+commitea la representación base64 generada para que el arnés funcione **offline
+y sin rutas externas**, sin rederivar IBL en runtime (que no sería bit-exacto
+frente a los goldens CPU). `gl-host.js` **18 996 B ≤ 20 480 B** y
+`wgpu-host.js` **24 516 B ≤ 24 576 B** intactos; `showcase-gpu.js` 108 168 B.
+
+**Fixes medidos:** `postU.w = h` en WGPU, eliminación de la doble OETF sRGB en
+post, `inverse(mat3(world))` para normales/tangentes, reconstrucción
+`worldShade` desde profundidad ZO, `raw_shadow`, `perLightEm`, y `metallicFactor
+?? 0` (10A). Diagnóstico de radiancia HDR lineal: el shader coincide con el CPU
+en fondo (**RMSE 0,001**) y en 8 puntos del casco (**< 0,0016**); en f180
+queda **12,1 % del suelo** con RMSE lineal **0,0193** (sombra/contacto del
+pedestal) y **0,2 % del casco** con RMSE **0,568** (specular). **Fuga de estado
+WGPU resuelta:** f180 aislado **15,82 dB / 0,6118 SSIM** ≈ secuencial tras f0
+**15,99 dB / 0,6178** (antes 16,49/0,605 → 13,53/0,243). Queda ~3× menos
+radiancia en el fondo WGPU (SH9 reempaquetado, mips `[32,16,8]`).
+
+**PSNR (dB) / SSIM global, antes (10A) → después (11A):**
+
+| Frame | WebGL2 10A | WebGL2 11A | WebGPU 10A | WebGPU 11A |
+|---|---|---|---|---|
+| f0 | 18,525 / 0,380 | **32,84 / 0,962** (C9 OK en f0) | 20,411 / 0,570 | 21,91 / 0,639 |
+| f180 | 17,017 / 0,627 | **18,62 / 0,724** | 13,531 / 0,243 | **15,82 / 0,612** |
+| f405 | 18,201 / 0,611 | **21,16 / 0,783** | 16,971 / 0,543 | 17,97 / 0,644 |
+| f540 | 20,987 / 0,692 | **24,54 / 0,851** | 20,329 / 0,677 | 20,13 / 0,720 |
+| f870 | 24,265 / 0,847 | **27,47 / 0,920** | 22,880 / 0,806 | 22,11 / 0,814 |
+
+**C9 NO cerrado globalmente:** el umbral intacto exige ≥ 30 dB y SSIM global
+≥ 0,95 en los 5 frames en **ambos** backends; solo f0 en WebGL2 lo supera. Sin
+render GPU de 900 frames ni `ok` falseado. Limitación dominante: el solape
+sombra/albedo del suelo (~12 % en f180) y la radiancia de fondo WGPU /
+chroma-post WGSL pendiente. Carta C9 PBR frente a three.js r188 intacta:
+**55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`). Evidencia
+`/home/jp/opencode-gpu-qa/v11/`. Validado en la copia aislada: `blood check`,
+host web/wgpu 27/27, 1449/1449 tests, goldens 19/19 ×3, `blood lint` 0,
+`no-mutable-globals`, MCP 46/46 y `--check-shaders`.
+
+### (b) 11B · correcciones de auditoría de documentación
+
+Sin cambios de código: `README.md` (badge 51 presupuestos + 9 provisionales,
+`web-gltf` 40 554 B, `wasm-smoke` 5 718 B, 17 apps), `AGENTS.md` /
+`bench/ai_readiness.md` / `docs/agent-quickstart.md` (estado Ola 10, 1449 tests,
+fecha 26 dic, C9 no cerrado y tamaño real de `state.md`),
+`docs/agent-quickstart.md` / `docs/ai-recipes.md` (`recipe_hash=b8772560…` real
+de `sample-film` bajo 0.0.23), `docs/state.md` (enlace roto corregido),
+`docs/architecture.md` (árbol de módulos real y frontera núcleo/hosts),
+`docs/layouts.md` (`Node` 180 B confirmado en 0.0.23) y
+`bench/comparison-threejs.md` (91 798 B como histórico + medición vigente
+40 554 / 5 718 B). Enlaces locales 0 rotos; puertas `check-docs` y `ai-eval.sha256`
+en verde.
+
+### (c) Verificación en reposo de Ola 11
+
+8/8 subórdenes `tools/ai-gates.sh <gate> --json`, `tools/ci.sh native`/`wasm`,
+MCP **46/46**, **51** presupuestos, 318/318 paridad, 12 spikes,
+`check-context`, `check-repo`, `deps-check`, `gen-packages.sh --check`,
+`gen-docs.sh --check`, `check-docs.sh`, `sha256sum -c tools/ai-eval.sha256` y
+`--check-shaders`. Sin Chrome ni renders nuevos.
