@@ -13,7 +13,7 @@
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
 - **Tests:** 1497/1497 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
-  vídeo 52/52 tests (50 de contrato + 2 de layout modular), sin Chrome real.
+  vídeo 53/53 tests (51 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
   size bench docs no-gpu`); verificación sin GPU: `tools/ai-gates.sh no-gpu`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9

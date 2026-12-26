@@ -1732,6 +1732,42 @@ class StillsFacadeTests(unittest.TestCase):
         self.assertIn("--call", plan["bridge"])
         self.assertIn("preview_frame", plan["bridge"])
 
+    def test_stills_every_set_key_is_accepted_by_preview_frame_schema(self):
+        """Every advertised `--set` key must survive `preview_frame` validation."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import blood3d_mcp as m
+        import blood3d_stills as stills
+        from blood3d_mcp_lib.cli import _validate_call_fields
+
+        help_text = self.run_stills("--help").stdout
+        self.assertIn("--set key=value", help_text)
+        for key in stills.OVERRIDE_KEYS:
+            self.assertRegex(help_text, r"\b" + re.escape(key) + r"\b", key)
+        tool_spec = next(t for t in m.Server(m.Config(workspace=ROOT)).tools_list()["tools"]
+                         if t["name"] == "preview_frame")
+        schema = tool_spec["inputSchema"]
+        required = set(schema.get("required", []))
+        optional = set(schema["properties"]) - required
+        samples = {
+            "quality": "draft", "backend": "cpu_raster", "post": "neutral",
+            "spp": 4, "samples_spp": 4, "ssaa": 2, "exposure": 1.2,
+            "width": 32, "height": 18,
+        }
+        args = ["tools/mcp/sample-film", "--at", "f0", "--dry-run", "--json"]
+        for key in stills.OVERRIDE_KEYS:
+            args += ["--set", f"{key}={samples[key]}"]
+        proc = self.run_stills(*args)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        plan = json.loads(proc.stdout)
+        call_args = plan["frames"][0]["args"]
+        self.assertIn("scale", call_args)
+        for key, target in stills.OVERRIDE_KEYS.items():
+            if target in ("width", "height"):
+                continue  # translated to `scale`, not a preview_frame field
+            self.assertIn(target, optional, f"--set {key} maps to undeclared field")
+            self.assertEqual(call_args[target], samples[key])
+        self.assertIsNone(_validate_call_fields(tool_spec, "preview_frame", call_args))
+
 
 class ModuleLayoutTests(unittest.TestCase):
     """Modular MCP layout preserves the entrypoint contract and module size cap."""

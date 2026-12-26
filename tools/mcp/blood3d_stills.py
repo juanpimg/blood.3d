@@ -24,7 +24,7 @@ options:
   --at LIST        comma-separated frame indices (`f0`, `f180`) or times in seconds
   --out DIR        output directory (default: <project>/.blood3d/stills)
   --set key=value  MCP override: quality, backend, post, spp/samples_spp, ssaa,
-                   exposure, width, height
+                   width, height
   --width W        target width (scaled from film.json via `scale`)
   --height H       target height (must be consistent with --width if both given)
   --json           emit one JSON object with frames and recipe_hash
@@ -39,7 +39,6 @@ OVERRIDE_KEYS = {
     "spp": "spp",
     "samples_spp": "spp",
     "ssaa": "ssaa",
-    "exposure": "exposure",
     "width": "width",
     "height": "height",
 }
@@ -166,19 +165,10 @@ def main(argv: list[str] | None = None) -> int:
                         width = int(raw)
                     else:
                         height = int(raw)
-                    continue
-                if name in ("spp", "ssaa"):
+                elif name in ("spp", "ssaa"):
                     if not raw.isdigit() or int(raw) <= 0:
                         return _usage_error(f"invalid --set '{val}'")
                     overrides[name] = int(raw)
-                elif name == "exposure":
-                    try:
-                        exposure = float(raw)
-                    except ValueError:
-                        return _usage_error(f"invalid --set '{val}'")
-                    if exposure <= 0:
-                        return _usage_error(f"invalid --set '{val}'")
-                    overrides[name] = exposure
                 else:
                     overrides[name] = raw.strip()
         elif a.startswith("-"):
