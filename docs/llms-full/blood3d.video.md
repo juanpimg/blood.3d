@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 223 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 229 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -590,10 +590,18 @@ Neutral post, no environment and no audio.
 
 True when `samples_spp` is in `1..=1024` and `ssaa` is in `1..=4`.
 
+### `pub fn backend_name(b: blood3d.render.BackendId) -> str`
+
+Stable machine-readable name of `b`, inverse of `backend_from_name`.
+
 ### `pub fn post_preset_name(p: PostPreset) -> str`
 
 Stable machine-readable name of `p`, used in manifests and settings
 validation.
+
+### `pub fn quality_preset_name(q: blood3d.render.QualityPreset) -> str`
+
+Stable machine-readable name of `q`, inverse of `quality_from_name`.
 
 ## `pkg/blood3d/video/encode.blood`
 
@@ -916,6 +924,26 @@ Error de E/S o backend del arnés v2, además de los `ERR_*` de v1.
 
 Error de backend ausente en el binario nativo.
 
+### `pub struct FilmOverridesV2`
+
+Overrides tipados de la CLI/MCP sobre `film.json`, aplicados encima de
+`resolve_plan_v2` con la misma tabla de nombres y rangos.
+
+**Miembros:**
+
+- `quality`: Override de `quality` (`draft`, `preview`, `final`, `film`).
+- `backend`: Override de `backend` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).
+- `post`: Override de `post` (`neutral`, `cinematic`, `neon`, `night`).
+- `samples_spp`: Override de `samples_spp` (`1..=1024`).
+- `ssaa`: Override de `ssaa` (`1..=4`).
+- `width`: Override de `width` (`1..=MAX_WIDTH`).
+- `height`: Override de `height` (`1..=MAX_HEIGHT`).
+- `seed`: Override de `seed`.
+
+### `pub fn FilmOverridesV2.default() -> FilmOverridesV2`
+
+Sin overrides: `resolve_plan_v2` conserva su comportamiento exacto.
+
 ### `pub struct FilmSpecV2`
 
 Claves opcionales de `film.json` v2 con defaults backwards-compatible.
@@ -1023,6 +1051,14 @@ Plan v2 resuelto y validado para un único frame (y el rango de la película).
 - `workers`: Número de workers del `ParallelPlan` (L13).
 - `chunk`: Tamaño de bloque del `ParallelPlan` (L13).
 
+### `pub fn apply_override_v2( mut o: FilmOverridesV2, key: str, value: str, ) -> () fails { PlanErrorV2 }`
+
+Parsea y valida un par `clave=valor` con la tabla canónica de `film.json` v2.
+
+Acepta `quality`, `backend`, `post`, `samples_spp` (o `spp`), `ssaa`,
+`width`, `height` y `seed`; falla con `.BadSettings` ante clave, tipo o
+rango inválido. Nunca toca `film.json`.
+
 ### `pub fn decode_film_v2(text: str) -> FilmSpecV2 fails { std.json.Bad, PlanErrorV2 }`
 
 Decodifica las claves opcionales v2 de un `film.json`, ignorando el resto.
@@ -1057,6 +1093,14 @@ sola vez para `quality`, `post`, `color` (incl. `exposure`), `samples_spp`,
 `plan.options`, `plan.post`, `plan.color`, `plan.settings` y `plan.v2` son
 vistas coherentes del mismo resultado; `v2_effective_config` del backend
 recibe `options.post` ya resuelto y no introduce un segundo mapeo.
+
+### `pub fn resolve_plan_v2_with_overrides( film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, overrides: FilmOverridesV2, ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 }`
+
+Misma escalera única que `resolve_plan_v2` con overrides tipados de CLI/MCP.
+
+Prioridad (menor a mayor): defaults de calidad → preset de post/color →
+claves de `film.json` → `--ssaa`/`--width`/`--height`/`--seed` de `args` →
+`overrides` (`--set`).
 
 ## `pkg/blood3d/video/render_backends.blood`
 

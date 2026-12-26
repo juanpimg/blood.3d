@@ -3063,6 +3063,8 @@ const	blood3d.video	FONT_INK_HEIGHT	pub const FONT_INK_HEIGHT: f32	Ink height in
 const	blood3d.video	FONT_SDF	pub const FONT_SDF: [u8; 6976]	Embedded 8x8 signed distance field atlas: 109 glyphs x 64 bytes.	docs/llms-full/blood3d.video.md
 const	blood3d.video	FONT_SDF_LEN	pub const FONT_SDF_LEN: u64	Total length of `FONT_SDF` in bytes.	docs/llms-full/blood3d.video.md
 enum	blood3d.video	FilmError	pub enum FilmError	Semantic error of a `FilmSpec` or of a requested frame.	docs/llms-full/blood3d.video.md
+struct	blood3d.video	FilmOverridesV2	pub struct FilmOverridesV2	Overrides tipados de la CLI/MCP sobre `film.json`, aplicados encima de `resolve_plan_v2` con la misma tabla de nombres y rangos.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	FilmOverridesV2.default	pub fn FilmOverridesV2.default() -> FilmOverridesV2	Sin overrides: `resolve_plan_v2` conserva su comportamiento exacto.	docs/llms-full/blood3d.video.md
 struct	blood3d.video	FilmSpec	pub struct FilmSpec	Declarative film format and timeline, decoded from `film.json`.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	FilmSpec.total_frames	pub fn FilmSpec.total_frames(f: FilmSpec) -> u64	Number of frames in `film`: `ceil(duration_s * fps)`.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	FilmSpec.validate	pub fn FilmSpec.validate(f: FilmSpec) -> () fails { FilmError }	Checks format limits, finite times and shot ordering against `duration_s`.	docs/llms-full/blood3d.video.md
@@ -3146,6 +3148,7 @@ fn	blood3d.video	VideoSettingsV2.validate	pub fn VideoSettingsV2.validate(s: Vid
 const	blood3d.video	WAV_HEADER_BYTES	pub const WAV_HEADER_BYTES: u64	Exact byte length of the canonical RIFF/WAVE PCM16 header.	docs/llms-full/blood3d.video.md
 enum	blood3d.video	WipeDirection	pub enum WipeDirection	Direction of a wipe transition, in normalized image coordinates.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	apply_letterbox	pub fn apply_letterbox( mut dst: [u8], width: u32, height: u32, bars: Letterbox, color: [f32; 4], )	Fills the letterbox bars of an RGBA8 plane with `color`.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	apply_override_v2	pub fn apply_override_v2( mut o: FilmOverridesV2, key: str, value: str, ) -> () fails { PlanErrorV2 }	Parsea y valida un par `clave=valor` con la tabla canónica de `film.json` v2.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	asset_bytes	pub fn asset_bytes(project_dir: str, film: FilmSpec, name: str) -> Option<Vec<u8>> needs { std.sys.Fs }	Lee un asset declarado en `film.json` bajo `project_dir` con validación de ruta y hash. Devuelve `.None` ante cualquier fallo.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	asset_bytes_hashed	pub fn asset_bytes_hashed(project_dir: str, film: FilmSpec, name: str) -> Option<(Vec<u8>, str)> needs { std.sys.Fs }	Lee un asset declarado `name` y devuelve sus bytes junto al BLAKE3 hexadecimal. Devuelve `.None` si no está declarado, escapa del proyecto o no se puede leer.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	asset_gltf	pub fn asset_gltf( project_dir: str, film: FilmSpec, name: str, move out: blood3d.loaders.gltf.ImportedScene, ) -> Option<blood3d.loaders.gltf.ImportedScene> needs { std.sys.Fs }	Importa un glTF/GLB declarado mediante `blood3d.loaders.gltf.import_gltf` (L5).	docs/llms-full/blood3d.video.md
@@ -3155,6 +3158,7 @@ fn	blood3d.video	audio_peak	pub fn audio_peak(samples: [f32]) -> f32	Maximum abs
 fn	blood3d.video	audio_rms	pub fn audio_rms(samples: [f32]) -> f32	Root-mean-square amplitude of a PCM sample slice.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	backend_frame_dispatch	pub fn backend_frame_dispatch( backend: blood3d.render.BackendId, session: Option<HostedBackendSession>, ) -> Result<BackendDispatch, BackendError>	Resuelve el camino de ejecución de `backend` sin inventar píxeles GPU.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	backend_from_name	pub fn backend_from_name(name: str) -> Option<blood3d.render.BackendId>	Backend de L0 a partir de `film.json` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`). Acepta también los nombres canónicos con guion de `BackendId.name`.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	backend_name	pub fn backend_name(b: blood3d.render.BackendId) -> str	Stable machine-readable name of `b`, inverse of `backend_from_name`.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	backend_ordinal	pub fn backend_ordinal(b: blood3d.render.BackendId) -> u32	Ordinal de `BackendId` para `RenderOptionsV2.backend` (contract C6).	docs/llms-full/blood3d.video.md
 fn	blood3d.video	bayer4_threshold	pub fn bayer4_threshold(x: u32, y: u32) -> f64	4x4 Bayer ordered threshold value in `[0, 1)` for dissolve determinism.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	beat_duration_s	pub fn beat_duration_s(bpm: f64) -> f64	Duration of one beat in seconds (0 when beat sync is disabled).	docs/llms-full/blood3d.video.md
@@ -3209,6 +3213,7 @@ fn	blood3d.video	post_preset_from_name	pub fn post_preset_from_name(name: str) -
 fn	blood3d.video	post_preset_name	pub fn post_preset_name(p: PostPreset) -> str	Stable machine-readable name of `p`, used in manifests and settings validation.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	post_preset_to_settings	pub fn post_preset_to_settings(p: PostPreset) -> blood3d.render.PostSettings	Capa 2 del orden único: `PostPreset` → `PostSettings` (sustituye al preset de post derivado de `quality`; `film.json` y CLI/MCP tienen mayor prioridad).	docs/llms-full/blood3d.video.md
 fn	blood3d.video	quality_from_name	pub fn quality_from_name(name: str) -> Option<blood3d.render.QualityPreset>	Preset de calidad de L0 a partir de su nombre en `film.json`.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	quality_preset_name	pub fn quality_preset_name(q: blood3d.render.QualityPreset) -> str	Stable machine-readable name of `q`, inverse of `quality_from_name`.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	quality_to_options	pub fn quality_to_options(q: blood3d.render.QualityPreset) -> blood3d.render.RenderOptionsV2	Capa 1 del orden único: defaults derivados de `q` (luces, spp y post) desde la tabla única `blood3d.render.QualityPreset.*`. Las capas de post/color, `film.json` y CLI se aplican después en `resolve_plan_v2`.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	quantize_u8	pub fn quantize_u8(v: f32) -> u8	Deterministic linear `[0, 1]` to RGBA8 byte quantization.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	render_frame_cpu_pt	pub fn render_frame_cpu_pt( scene: blood3d.render.pt.PtScene, camera: blood3d.render.pt.PtCamera, lights: view blood3d.render.LightingV2, env: blood3d.render.pt.PtEnv, params: blood3d.render.pt.PtFrameParams, pipeline: blood3d.render.ColorPipeline, ) -> CpuPtFrame	Renderiza un frame determinista con L7 `pt_render_frame` y devuelve RGBA8 más EXR 16F lineal con la semilla y `spp` explícitos.	docs/llms-full/blood3d.video.md
@@ -3221,6 +3226,7 @@ fn	blood3d.video	render_text_bitmap	pub fn render_text_bitmap(text: str, width: 
 fn	blood3d.video	render_video_v2	pub fn render_video_v2( frames: [FrameDigest], plan: VideoPlanV2, move output: Vec<FrameDigest>, ) -> Result<Vec<FrameDigest>, BackendError>	Valida un lote de frames y lo reduce en orden canónico según el `ParallelPlan` de frames (L13) del plan v2.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	resolve_frame	pub fn resolve_frame(film: FilmSpec, args: JobArgs) -> FramePlan fails { FilmError }	Validates the film and resolves `--time-s`/`--frame` plus overrides into one canonical `(frame_index, time_s)` pair.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	resolve_plan_v2	pub fn resolve_plan_v2( film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 }	Resuelve `film.json` v1 + v2 y los argumentos en un `VideoPlanV2` validado.	docs/llms-full/blood3d.video.md
+fn	blood3d.video	resolve_plan_v2_with_overrides	pub fn resolve_plan_v2_with_overrides( film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, overrides: FilmOverridesV2, ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 }	Misma escalera única que `resolve_plan_v2` con overrides tipados de CLI/MCP.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	run	pub fn run(frame: (f32, mut FrameCtx) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Entry point of a `scene.blood` video program.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	run_v2	pub fn run_v2(frame: (f32, mut VideoFrameCtxV2) -> u8) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Entry point v2 de un `scene.blood` nativo; CLI v1 intacto más opciones v2.	docs/llms-full/blood3d.video.md
 fn	blood3d.video	run_v2_with_session	pub fn run_v2_with_session( frame: (f32, mut VideoFrameCtxV2) -> u8, session: Option<HostedBackendSession>, ) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Entry point v2 con sesión GPU explícita (para un host WebGL2/WebGPU real).	docs/llms-full/blood3d.video.md
@@ -3262,21 +3268,29 @@ struct	native_cli	CatalogEntry	pub struct CatalogEntry	One row of `docs/catalog.
 struct	native_cli	CatalogJson	pub struct CatalogJson	Stable JSON payload of `catalog --json`.	docs/llms-full/native_cli.md
 struct	native_cli	CatalogMatchJson	pub struct CatalogMatchJson	One match object of `catalog --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	CatalogResult	pub struct CatalogResult	Pure result of a catalog invocation: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
+struct	native_cli	CheckJson	pub struct CheckJson	One named preflight check of `verify --json`.	docs/llms-full/native_cli.md
 struct	native_cli	CliResponse	pub struct CliResponse	Pure result of one CLI invocation: stdout text, stderr text and exit code.	docs/llms-full/native_cli.md
 const	native_cli	DEFAULT_LIMIT	pub const DEFAULT_LIMIT: u64	Default number of matches returned by `catalog <query>`.	docs/llms-full/native_cli.md
+struct	native_cli	EffectiveJson	pub struct EffectiveJson	Effective parameters after `--set` overrides, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	ImageResult	pub struct ImageResult	Pure result of an image subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	InfoJson	pub struct InfoJson	Stable JSON payload of `info --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	MeasureJson	pub struct MeasureJson	Perceptual and per-channel comparison of two PNGs for `measure --json`.	docs/llms-full/native_cli.md
+struct	native_cli	ParamsJson	pub struct ParamsJson	JSON payload of `params --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	PickJson	pub struct PickJson	One decoded RGBA8 pixel sample of `pick --json`.	docs/llms-full/native_cli.md
+struct	native_cli	ProjectResult	pub struct ProjectResult	Pure result of a project subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	RankedEntry	pub struct RankedEntry	A catalog entry ranked against one query.	docs/llms-full/native_cli.md
+struct	native_cli	RecipeInputsJson	pub struct RecipeInputsJson	Stable recipe inputs (no timestamps or absolute paths).	docs/llms-full/native_cli.md
 const	native_cli	TOOLCHAIN	pub const TOOLCHAIN: str	Pinned Blood toolchain of this workspace.	docs/llms-full/native_cli.md
 const	native_cli	VERSION	pub const VERSION: str	Release version of blood.3d.	docs/llms-full/native_cli.md
+struct	native_cli	VerifyJson	pub struct VerifyJson	JSON payload of `verify --json`, in declaration order.	docs/llms-full/native_cli.md
+fn	native_cli	check_assets	pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }	Checks that every declared asset exists, is non-empty and matches its optional SHA-256 digest.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }	Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.	docs/llms-full/native_cli.md
-fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs }	Dispatches `pick <png> <x,y> [--json]` and `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }	Dispatches `params` and `verify` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	is_render_command	pub fn is_render_command(cmd: str) -> bool	Whether `cmd` is one of the canonical headless render subcommands.	docs/llms-full/native_cli.md
 fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `help`, `info` and the agent subcommands, plus the `render`/`bench` canonical software renderer. Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`	docs/llms-full/native_cli.md
-fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
+fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
 fn	native_cli	search	pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs }	Searches `docs/catalog.tsv` for `query`, returning up to `limit` matches ordered by relevance (exact name > name prefix > name tokens > signature and summary tokens), then by name, package and signature.	docs/llms-full/native_cli.md
 fn	native_viewer	main	pub fn main() -> u8	Headless native viewer: renders the canonical scene to a PNG file. Usage: `blood run native_viewer.main -- --out frame.png --software`	docs/llms-full/native_viewer.md
 fn	pt_showcase	bound_map_slots	pub fn bound_map_slots(scene: blood3d.render.pt.PtScene) -> u64	Number of bound PBR map slots across all materials in `scene`.	docs/llms-full/pt_showcase.md

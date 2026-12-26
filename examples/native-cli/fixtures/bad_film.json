@@ -1,0 +1,13 @@
+{
+  "title": "invalid film fixture for CLI verify",
+  "width": -1,
+  "height": 180,
+  "fps": 0,
+  "duration_s": 1.0,
+  "shots": [
+    { "id": "opening", "start_s": 0.0, "end_s": 1.0 }
+  ],
+  "poster_time_s": 0.5,
+  "assets": [],
+  "seed": 1
+}

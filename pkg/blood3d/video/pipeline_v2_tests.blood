@@ -428,6 +428,45 @@ test "pipeline_v2: single resolution order quality -> post/color -> film.json ->
     assert plan_is_v1_compatible(p1)
 }
 
+test "pipeline_v2: typed CLI overrides validate with the canonical ranges" {
+    let film: FilmSpec = std.json.decode<FilmSpec>(V1_FILM)?
+    let v2 = decode_film_v2(V1_FILM)?
+    let base = VideoJobV2 { ..VideoJobV2.default() }
+    let o = FilmOverridesV2.default()
+    apply_override_v2(mut o, "quality", "final")?
+    apply_override_v2(mut o, "samples_spp", "4")?
+    apply_override_v2(mut o, "ssaa", "2")?
+    apply_override_v2(mut o, "width", "64")?
+    apply_override_v2(mut o, "height", "48")?
+    apply_override_v2(mut o, "seed", "123")?
+    let p = resolve_plan_v2_with_overrides(film, v2, base, o)?
+    assert p.base.width == 64u32
+    assert p.base.height == 48u32
+    assert p.base.seed == 123u64
+    assert p.options.quality == .Final
+    assert p.options.samples_spp == 4u32
+    assert p.options.ssaa == 2u32
+    assert p.settings.ssaa == 2u32
+    assert p.v2.ssaa == 2u32
+    // Priority over explicit film.json keys and CLI `--ssaa`.
+    let prefix = V1_FILM[0u64..V1_FILM.len() - 1u64]
+    let explicit = decode_film_v2("${prefix},\"samples_spp\":8,\"ssaa\":3}")?
+    let cli = (try parse_args_v2(["--out", "f.png", "--frame", "0", "--ssaa", "4"]))?
+    let p2 = resolve_plan_v2_with_overrides(film, explicit, cli, o)?
+    assert p2.options.samples_spp == 4u32
+    assert p2.options.ssaa == 2u32
+    // Same single ladder rejects out-of-range values.
+    let bad = FilmOverridesV2.default()
+    assert try { apply_override_v2(mut bad, "ssaa", "9")?; false }
+        catch { PlanErrorV2.BadSettings => true, _ => false }
+    assert try { apply_override_v2(mut bad, "samples_spp", "0")?; false }
+        catch { PlanErrorV2.BadSettings => true, _ => false }
+    assert try { apply_override_v2(mut bad, "quality", "ultra")?; false }
+        catch { PlanErrorV2.BadSettings => true, _ => false }
+    assert try { apply_override_v2(mut bad, "nope", "1")?; false }
+        catch { PlanErrorV2.BadSettings => true, _ => false }
+}
+
 test "pipeline_v2: minimal v2 project reproduces v1 PNG, raw and stats bytes" {
     provide { std.sys.Host } {
         let dir = test_dir("v1")?

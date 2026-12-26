@@ -305,6 +305,102 @@ pub fn parse_args_v2(args: [str]) -> VideoJobV2 fails { JobError } {
     job
 }
 
+/// Overrides tipados de la CLI/MCP sobre `film.json`, aplicados encima de
+/// `resolve_plan_v2` con la misma tabla de nombres y rangos.
+@derive(Copy)
+pub struct FilmOverridesV2 {
+    /// Override de `quality` (`draft`, `preview`, `final`, `film`).
+    pub quality: Option<blood3d.render.QualityPreset>
+    /// Override de `backend` (`cpu_raster`, `cpu_pt`, `webgl2`, `webgpu`).
+    pub backend: Option<blood3d.render.BackendId>
+    /// Override de `post` (`neutral`, `cinematic`, `neon`, `night`).
+    pub post: Option<PostPreset>
+    /// Override de `samples_spp` (`1..=1024`).
+    pub samples_spp: Option<u32>
+    /// Override de `ssaa` (`1..=4`).
+    pub ssaa: Option<u32>
+    /// Override de `width` (`1..=MAX_WIDTH`).
+    pub width: Option<u32>
+    /// Override de `height` (`1..=MAX_HEIGHT`).
+    pub height: Option<u32>
+    /// Override de `seed`.
+    pub seed: Option<u64>
+}
+
+/// Sin overrides: `resolve_plan_v2` conserva su comportamiento exacto.
+pub fn FilmOverridesV2.default() -> FilmOverridesV2 {
+    FilmOverridesV2 {
+        quality: .None
+        backend: .None
+        post: .None
+        samples_spp: .None
+        ssaa: .None
+        width: .None
+        height: .None
+        seed: .None
+    }
+}
+
+/// Parsea y valida un par `clave=valor` con la tabla canónica de `film.json` v2.
+///
+/// Acepta `quality`, `backend`, `post`, `samples_spp` (o `spp`), `ssaa`,
+/// `width`, `height` y `seed`; falla con `.BadSettings` ante clave, tipo o
+/// rango inválido. Nunca toca `film.json`.
+pub fn apply_override_v2(
+    mut o: FilmOverridesV2, key: str, value: str,
+) -> () fails { PlanErrorV2 } {
+    if key == "quality" {
+        match quality_from_name(value) {
+            .Some(q) => o.quality = .Some(q)
+            .None => fail .BadSettings
+        }
+    } else if key == "backend" {
+        match backend_from_name(value) {
+            .Some(b) => o.backend = .Some(b)
+            .None => fail .BadSettings
+        }
+    } else if key == "post" {
+        match post_preset_from_name(value) {
+            .Some(p) => o.post = .Some(p)
+            .None => fail .BadSettings
+        }
+    } else if key == "samples_spp" || key == "spp" {
+        let n = parse_override_u64(value)?
+        if n < 1u64 || n > 1024u64 { fail .BadSettings }
+        o.samples_spp = .Some(n.to_u32())
+    } else if key == "ssaa" {
+        let n = parse_override_u64(value)?
+        if n < 1u64 || n > 4u64 { fail .BadSettings }
+        o.ssaa = .Some(n.to_u32())
+    } else if key == "width" {
+        let n = parse_override_u64(value)?
+        if n < 1u64 || n > MAX_WIDTH.to_u64() { fail .BadSettings }
+        o.width = .Some(n.to_u32())
+    } else if key == "height" {
+        let n = parse_override_u64(value)?
+        if n < 1u64 || n > MAX_HEIGHT.to_u64() { fail .BadSettings }
+        o.height = .Some(n.to_u32())
+    } else if key == "seed" {
+        o.seed = .Some(parse_override_u64(value)?)
+    } else {
+        fail .BadSettings
+    }
+}
+
+/// Entero decimal sin signo de un override, o `.BadSettings`.
+fn parse_override_u64(value: str) -> u64 fails { PlanErrorV2 } {
+    let r: Result<u64, u8> = try {
+        .Ok(std.num.parse_u64(value)?)
+    } catch {
+        std.Malformed => .Err(1u8)
+        std.Overflow => .Err(1u8)
+    }
+    match r {
+        .Ok(n) => n
+        .Err(_) => fail .BadSettings
+    }
+}
+
 /// Plan v2 resuelto y validado para un único frame (y el rango de la película).
 pub struct VideoPlanV2 {
     /// Plan v1 canónico (`frame_index`, `time_s`, `width`, `height`, `seed`).
@@ -351,19 +447,50 @@ pub struct VideoPlanV2 {
 pub fn resolve_plan_v2(
     film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2,
 ) -> VideoPlanV2 fails { FilmError, PlanErrorV2 } {
-    let base = resolve_frame(film, args.base)?
-    if v2.samples_spp == 0u32 || v2.samples_spp > 1024u32 { fail .BadSettings }
-    let ssaa = match args.ssaa {
-        .Some(n) => n
-        .None => v2.ssaa.to_u64()
+    resolve_plan_v2_with_overrides(film, v2, args, FilmOverridesV2.default())?
+}
+
+/// Misma escalera única que `resolve_plan_v2` con overrides tipados de CLI/MCP.
+///
+/// Prioridad (menor a mayor): defaults de calidad → preset de post/color →
+/// claves de `film.json` → `--ssaa`/`--width`/`--height`/`--seed` de `args` →
+/// `overrides` (`--set`).
+pub fn resolve_plan_v2_with_overrides(
+    film: FilmSpec, v2: FilmSpecV2, args: VideoJobV2, overrides: FilmOverridesV2,
+) -> VideoPlanV2 fails { FilmError, PlanErrorV2 } {
+    let base_args = JobArgs {
+        width_override: if overrides.width.is_some() { overrides.width } else { args.base.width_override }
+        height_override: if overrides.height.is_some() { overrides.height } else { args.base.height_override }
+        seed_override: if overrides.seed.is_some() { overrides.seed } else { args.base.seed_override }
+        ..args.base.clone()
     }
-    if ssaa < 1u64 || ssaa > 4u64 { fail .BadSettings }
-    let effective = FilmSpecV2 { ssaa: ssaa.to_u32(), ..v2.clone() }
+    let base = resolve_frame(film, base_args)?
+    let spp = match overrides.samples_spp {
+        .Some(n) => n
+        .None => v2.samples_spp
+    }
+    if spp == 0u32 || spp > 1024u32 { fail .BadSettings }
+    let cli_ssaa = match overrides.ssaa {
+        .Some(n) => n.to_u64()
+        .None => match args.ssaa {
+            .Some(n) => n
+            .None => v2.ssaa.to_u64()
+        }
+    }
+    if cli_ssaa < 1u64 || cli_ssaa > 4u64 { fail .BadSettings }
+    let effective = FilmSpecV2 {
+        quality: overrides.quality.unwrap_or(v2.quality)
+        backend: overrides.backend.unwrap_or(v2.backend)
+        post: overrides.post.unwrap_or(v2.post)
+        samples_spp: spp
+        ssaa: cli_ssaa.to_u32()
+        ..v2.clone()
+    }
     // Capas 1 y 2: tabla única de calidad y preset de post/color.
     let base_options = quality_to_options(effective.quality)
     let post = post_preset_to_settings(effective.post)
     let color = color_pipeline_for_post(effective.post)
-    // Capas 3 y 4: valores efectivos de film.json + override de CLI, una sola vez.
+    // Capas 3 y 4: valores efectivos de film.json + overrides, una sola vez.
     let options = blood3d.render.RenderOptionsV2 {
         backend: backend_ordinal(effective.backend)
         ssaa: effective.ssaa

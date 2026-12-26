@@ -75,7 +75,7 @@ Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con paridad funci
 | `web_shadow` | app | wasm32 | `web_shadow.main` | blood3d.host.web.gl, blood3d.render, blood3d.render.cpu, blood3d.geometry, blood3d.core, math | [llms-full/web_shadow.md](llms-full/web_shadow.md) | [AGENTS.md](../examples/web-shadow/AGENTS.md) |
 | `web_wgpu` | app | wasm32 | `web_wgpu.main` | blood3d.host.web.wgpu, blood3d.render.gpu | [llms-full/web_wgpu.md](llms-full/web_wgpu.md) | [AGENTS.md](../examples/web-wgpu/AGENTS.md) |
 
-Total: 3312 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
+Total: 3326 items `pub` documentados en 58 paquetes; API por paquete en `docs/llms-full/<paquete>.md`, tabla de rutas/capas/runtime en [`docs/packages.md`](packages.md).
 
 ## Comandos
 

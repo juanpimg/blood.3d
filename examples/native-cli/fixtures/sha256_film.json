@@ -1,0 +1,16 @@
+{
+  "title": "optional SHA-256 asset declaration fixture for CLI verify",
+  "width": 320,
+  "height": 180,
+  "fps": 24,
+  "duration_s": 1.0,
+  "shots": [
+    { "id": "opening", "start_s": 0.0, "end_s": 1.0 }
+  ],
+  "poster_time_s": 0.5,
+  "assets": ["pick_2x2.png"],
+  "asset_sha256": {
+    "pick_2x2.png": "924d78040a249773261f2c01976aaa2af4c5fa84eb460e582e01c78cccec07dd"
+  },
+  "seed": 1
+}

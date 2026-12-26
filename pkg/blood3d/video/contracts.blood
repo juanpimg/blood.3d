@@ -81,6 +81,26 @@ pub fn FrameCtxV2.frame_time_s(ctx: FrameCtxV2) -> f64 {
     ctx.time_s
 }
 
+/// Stable machine-readable name of `b`, inverse of `backend_from_name`.
+pub fn backend_name(b: blood3d.render.BackendId) -> str {
+    match b {
+        .CpuRaster => "cpu_raster"
+        .CpuPathTracer => "cpu_pt"
+        .WebGl2 => "webgl2"
+        .WebGpu => "webgpu"
+    }
+}
+
+/// Stable machine-readable name of `q`, inverse of `quality_from_name`.
+pub fn quality_preset_name(q: blood3d.render.QualityPreset) -> str {
+    match q {
+        .Draft => "draft"
+        .Preview => "preview"
+        .Final => "final"
+        .Film => "film"
+    }
+}
+
 /// Stable machine-readable name of `p`, used in manifests and settings
 /// validation.
 pub fn post_preset_name(p: PostPreset) -> str {

@@ -80,7 +80,7 @@ test "cli: empty argv defaults to info" {
 
 test "cli: pending commands return exit 3 without faking ok" {
     provide { std.sys.Host } {
-        let r = dispatch(["params", "--json"])
+        let r = dispatch(["stills", "--json"])
         assert r.status == 3u8
         assert r.stdout == ""
         assert r.stderr.contains("not implemented")
@@ -274,5 +274,207 @@ test "cli: measure size mismatch and invalid PNG return exit 2" {
         assert r2.stdout == ""
         assert r3.status == 2u8
         assert r3.stdout == ""
+    }
+}
+
+test "cli: params films/showcase --json reports resolved defaults" {
+    provide { std.sys.Host } {
+        let r = dispatch(["params", "films/showcase", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let p = std.json.decode<native_cli.project_cli.ParamsJson>(r.stdout) ?? return
+        assert p.project == "films/showcase"
+        assert p.width == 1080u32
+        assert p.height == 1920u32
+        assert p.fps == 30u32
+        assert p.frame_count == 900u64
+        assert p.quality == "final"
+        assert p.post == "neutral"
+        assert p.samples_spp == 1u32
+        assert p.ssaa == 1u32
+        assert p.backend == "cpu_raster"
+        assert p.seed == 20261225u64
+        assert p.overrides.is_empty()
+        assert p.effective.width == 1080u32
+        assert p.effective.height == 1920u32
+        assert p.effective.fps == 30u32
+        assert p.effective.frame_count == 900u64
+        assert p.effective.quality == "final"
+        assert p.effective.post == "neutral"
+        assert p.effective.samples_spp == 1u32
+        assert p.effective.ssaa == 1u32
+        assert p.effective.backend == "cpu_raster"
+        assert p.effective.seed == 20261225u64
+        assert p.recipe_inputs.width == 1080u32
+        assert p.recipe_inputs.fps == 30u32
+        assert p.recipe_inputs.duration_s > 29.9f64
+        assert p.recipe_inputs.film_sha256.len() == 64u64
+    }
+}
+
+test "cli: params --set overrides are reflected and film.json bytes stay intact" {
+    provide { std.sys.Host } {
+        let before: Vec<u8> = std.sys.Fs.read("films/showcase/film.json") ?? return
+        let r = dispatch(["params", "films/showcase", "--json",
+                          "--set", "ssaa=1", "--set", "samples_spp=4"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let p = std.json.decode<native_cli.project_cli.ParamsJson>(r.stdout) ?? return
+        assert p.overrides.len() == 2u64
+        assert p.overrides[0u64] == "ssaa=1"
+        assert p.overrides[1u64] == "samples_spp=4"
+        assert p.samples_spp == 1u32
+        assert p.ssaa == 1u32
+        assert p.effective.samples_spp == 4u32
+        assert p.effective.ssaa == 1u32
+        assert p.recipe_inputs.samples_spp == 4u32
+        let after: Vec<u8> = std.sys.Fs.read("films/showcase/film.json") ?? return
+        assert before.view_of() == after.view_of()
+    }
+}
+
+test "cli: params --set out of range, unknown key or malformed value returns exit 2" {
+    provide { std.sys.Host } {
+        let r = dispatch(["params", "films/showcase", "--json", "--set", "ssaa=9"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("ssaa")
+        let r2 = dispatch(["params", "films/showcase", "--json", "--set", "quality=ultra"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+        let r3 = dispatch(["params", "films/showcase", "--json", "--set", "samples_spp=0"])
+        assert r3.status == 2u8
+        assert r3.stdout == ""
+        let r4 = dispatch(["params", "films/showcase", "--json", "--set", "nope=1"])
+        assert r4.status == 2u8
+        assert r4.stdout == ""
+        let r5 = dispatch(["params", "films/showcase", "--json", "--set", "ssaa"])
+        assert r5.status == 2u8
+        assert r5.stdout == ""
+    }
+}
+
+test "cli: params plain text is compact and sample-film defaults resolve" {
+    provide { std.sys.Host } {
+        let r = dispatch(["params", "tools/mcp/sample-film"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        assert r.stdout.contains("width=320")
+        assert r.stdout.contains("height=180")
+        assert r.stdout.contains("fps=24")
+        assert !r.stdout.contains("\"width\"")
+        let j = dispatch(["params", "tools/mcp/sample-film", "--json"])
+        assert j.status == 0u8
+        let p = std.json.decode<native_cli.project_cli.ParamsJson>(j.stdout) ?? return
+        assert p.width == 320u32
+        assert p.height == 180u32
+        assert p.fps == 24u32
+        assert p.frame_count == 24u64
+        assert p.quality == "draft"
+        assert p.post == "neutral"
+        assert p.samples_spp == 1u32
+        assert p.ssaa == 1u32
+        assert p.backend == "cpu_raster"
+        assert p.seed == 45523u64
+    }
+}
+
+test "cli: params rejects paths outside the workspace with exit 2" {
+    provide { std.sys.Host } {
+        let r = dispatch(["params", "/etc/passwd", "--json"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("workspace")
+        let r2 = dispatch(["params", "../../../../etc", "--json"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+    }
+}
+
+test "cli: verify films/showcase --json passes all preflight checks" {
+    provide { std.sys.Host } {
+        let r = dispatch(["verify", "films/showcase", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let v = std.json.decode<native_cli.project_cli.VerifyJson>(r.stdout) ?? return
+        assert v.ok
+        assert v.project == "films/showcase"
+        assert v.checks.len() == 3u64
+        let i = 0u64
+        while i < v.checks.len() {
+            assert v.checks[i].ok
+            assert !v.checks[i].detail.is_empty()
+            i += 1u64
+        }
+        let plain = dispatch(["verify", "films/showcase"])
+        assert plain.status == 0u8
+        assert plain.stderr == ""
+        assert plain.stdout == "CLEAN\n"
+    }
+}
+
+test "cli: verify bad_film.json fails film_schema with exit 1" {
+    provide { std.sys.Host } {
+        let r = dispatch(["verify", "examples/native-cli/fixtures/bad_film.json", "--json"])
+        assert r.status == 1u8
+        assert r.stderr == ""
+        let v = std.json.decode<native_cli.project_cli.VerifyJson>(r.stdout) ?? return
+        assert !v.ok
+        assert v.project == "examples/native-cli/fixtures/bad_film.json"
+        let found = false
+        let i = 0u64
+        while i < v.checks.len() {
+            if v.checks[i].name == "film_schema" {
+                assert !v.checks[i].ok
+                found = true
+            }
+            i += 1u64
+        }
+        assert found
+        let plain = dispatch(["verify", "examples/native-cli/fixtures/bad_film.json"])
+        assert plain.status == 1u8
+        assert plain.stdout.contains("ERROR code=CLI-FILM-SCHEMA")
+    }
+}
+
+test "cli: verify missing asset fails assets check with exit 1" {
+    provide { std.sys.Host } {
+        let r = dispatch(["verify", "examples/native-cli/fixtures/missing_asset_film.json", "--json"])
+        assert r.status == 1u8
+        assert r.stderr == ""
+        let v = std.json.decode<native_cli.project_cli.VerifyJson>(r.stdout) ?? return
+        assert !v.ok
+        let schema_ok = false
+        let assets_ok = true
+        let i = 0u64
+        while i < v.checks.len() {
+            if v.checks[i].name == "film_schema" { schema_ok = v.checks[i].ok }
+            if v.checks[i].name == "assets" { assets_ok = v.checks[i].ok }
+            i += 1u64
+        }
+        assert schema_ok
+        assert !assets_ok
+        let plain = dispatch(["verify", "examples/native-cli/fixtures/missing_asset_film.json"])
+        assert plain.status == 1u8
+        assert plain.stdout.contains("ERROR code=CLI-ASSETS")
+    }
+}
+
+test "cli: verify checks optional declared SHA-256 of assets" {
+    provide { std.sys.Host } {
+        let r = dispatch(["verify", "examples/native-cli/fixtures/sha256_film.json", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let v = std.json.decode<native_cli.project_cli.VerifyJson>(r.stdout) ?? return
+        assert v.ok
+        let dir = "examples/native-cli/fixtures"
+        let good: [(str, Option<str>)] = [("pick_2x2.png", .Some(
+            "924d78040a249773261f2c01976aaa2af4c5fa84eb460e582e01c78cccec07dd"))]
+        assert native_cli.project_cli.check_assets(dir, good).is_ok()
+        let bad: [(str, Option<str>)] = [("pick_2x2.png", .Some(
+            "0000000000000000000000000000000000000000000000000000000000000000"))]
+        let res = native_cli.project_cli.check_assets(dir, bad)
+        assert res.is_err()
+        assert res.err().unwrap_or("").contains("sha256 mismatch")
     }
 }

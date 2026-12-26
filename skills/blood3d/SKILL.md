@@ -6,7 +6,7 @@ description: Trabajar en blood.3d (biblioteca de gráficos 3D en Blood 0.0.23, M
 # blood3d · skill de agente
 
 Estado vigente: **M28 · Release 1.0**, 50 paquetes (+ 51.º manifiesto
-`films/showcase-pt`), 1483 tests, 51 presupuestos `B-*`, 75 códigos `B3D`,
+`films/showcase-pt`), 1493 tests, 51 presupuestos `B-*`, 75 códigos `B3D`,
 328/328 familias de paridad con three.js r188 (52 huecos), deudas en
 [`docs/state.md`](../../docs/state.md).
 Toolchain **Blood 0.0.23** pinneada (`workspace.blood`), en `~/.blood/bin/blood`

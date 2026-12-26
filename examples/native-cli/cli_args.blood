@@ -38,7 +38,7 @@ pub fn is_render_command(cmd: str) -> bool {
 }
 
 /// Parses `argv` (subcommand first) into a response.
-pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs } {
+pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env } {
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     if cmd == "help" || cmd == "--help" || cmd == "-h" {
         return CliResponse { status: 0u8, stdout: help_text(), stderr: "" }
@@ -55,6 +55,10 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs } {
     }
     if cmd == "pick" || cmd == "measure" {
         let c = native_cli.image_cli.dispatch(argv)
+        return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
+    }
+    if cmd == "params" || cmd == "verify" {
+        let c = native_cli.project_cli.dispatch(argv)
         return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
     }
     let i = 0u64
@@ -76,7 +80,7 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs } {
 }
 
 /// Writes the response of `argv` to stdout/stderr and returns its exit code.
-pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
     let r = dispatch(argv)
     if !r.stdout.is_empty() {
         std.sys.Stdio.write_out(std.bytes.of_str(r.stdout)) ?? ()

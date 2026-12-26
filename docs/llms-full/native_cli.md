@@ -15,7 +15,7 @@
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 22 items en 4 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 30 items en 5 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/native-cli/catalog.blood`
 
@@ -127,7 +127,7 @@ Pinned Blood toolchain of this workspace.
 
 Release version of blood.3d.
 
-### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs }`
+### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env }`
 
 Parses `argv` (subcommand first) into a response.
 
@@ -135,7 +135,7 @@ Parses `argv` (subcommand first) into a response.
 
 Whether `cmd` is one of the canonical headless render subcommands.
 
-### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }`
+### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env }`
 
 Writes the response of `argv` to stdout/stderr and returns its exit code.
 
@@ -190,3 +190,100 @@ Dispatches `pick <png> <x,y> [--json]` and
 Headless native CLI: `help`, `info` and the agent subcommands, plus the
 `render`/`bench` canonical software renderer.
 Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`
+
+## `examples/native-cli/project_cli.blood`
+
+### `pub struct CheckJson`
+
+One named preflight check of `verify --json`.
+
+**Miembros:**
+
+- `name`: Stable check identifier (`film_schema`, `assets`, `plan_v2`).
+- `ok`: Whether the check passed.
+- `detail`: Human-readable diagnostic detail.
+
+### `pub struct EffectiveJson`
+
+Effective parameters after `--set` overrides, in declaration order.
+
+**Miembros:**
+
+- `width`: Effective frame width in pixels.
+- `height`: Effective frame height in pixels.
+- `fps`: Frames per second.
+- `frame_count`: Total number of frames (`ceil(duration_s * fps)`).
+- `quality`: Resolved quality preset name.
+- `post`: Resolved post preset name.
+- `samples_spp`: Resolved samples per pixel.
+- `ssaa`: Resolved supersampling factor per axis.
+- `backend`: Resolved backend name.
+- `seed`: Resolved deterministic seed.
+
+### `pub struct ParamsJson`
+
+JSON payload of `params --json`, in declaration order.
+
+**Miembros:**
+
+- `project`: Requested project path.
+- `width`: Frame width declared in `film.json`.
+- `height`: Frame height declared in `film.json`.
+- `fps`: Frames per second declared in `film.json`.
+- `frame_count`: Total number of frames.
+- `quality`: Quality preset declared in `film.json` (or default).
+- `post`: Post preset declared in `film.json` (or default).
+- `samples_spp`: Samples per pixel declared in `film.json` (or default).
+- `ssaa`: Supersampling factor declared in `film.json` (or default).
+- `backend`: Backend declared in `film.json` (or default).
+- `seed`: Deterministic seed declared in `film.json`.
+- `overrides`: CLI `--set key=value` overrides in argument order.
+- `effective`: Parameters after applying `--set` overrides.
+- `recipe_inputs`: Stable inputs of the rendering recipe.
+
+### `pub struct ProjectResult`
+
+Pure result of a project subcommand: stdout text, stderr text and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 1 preflight failure, 2 usage error.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub struct RecipeInputsJson`
+
+Stable recipe inputs (no timestamps or absolute paths).
+
+**Miembros:**
+
+- `width`: Effective frame width in pixels.
+- `height`: Effective frame height in pixels.
+- `fps`: Frames per second.
+- `duration_s`: Duration of the film in seconds.
+- `quality`: Resolved quality preset name.
+- `post`: Resolved post preset name.
+- `samples_spp`: Resolved samples per pixel.
+- `ssaa`: Resolved supersampling factor per axis.
+- `backend`: Resolved backend name.
+- `seed`: Resolved deterministic seed.
+- `film_sha256`: SHA-256 of the `film.json` bytes on disk.
+
+### `pub struct VerifyJson`
+
+JSON payload of `verify --json`, in declaration order.
+
+**Miembros:**
+
+- `ok`: True when every check passed.
+- `project`: Requested project path.
+- `checks`: Ordered preflight checks.
+
+### `pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }`
+
+Checks that every declared asset exists, is non-empty and matches its
+optional SHA-256 digest.
+
+### `pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }`
+
+Dispatches `params` and `verify` from `argv` (subcommand first).

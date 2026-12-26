@@ -1,0 +1,620 @@
+namespace native_cli.project_cli
+
+// ---------------------------------------------------------------------------
+// Parámetros y preflight CPU de proyectos de película (sin render ni Chrome).
+// Toda la escalera de calidad, backend, post y overrides vive en
+// `blood3d.video`: aquí solo se parsean argumentos, se lee `film.json` y se
+// formatea la salida estable (JSON o texto compacto).
+// ---------------------------------------------------------------------------
+
+/// Effective parameters after `--set` overrides, in declaration order.
+@derive(std.Json)
+pub struct EffectiveJson {
+    /// Effective frame width in pixels.
+    pub width: u32
+    /// Effective frame height in pixels.
+    pub height: u32
+    /// Frames per second.
+    pub fps: u32
+    /// Total number of frames (`ceil(duration_s * fps)`).
+    pub frame_count: u64
+    /// Resolved quality preset name.
+    pub quality: str
+    /// Resolved post preset name.
+    pub post: str
+    /// Resolved samples per pixel.
+    pub samples_spp: u32
+    /// Resolved supersampling factor per axis.
+    pub ssaa: u32
+    /// Resolved backend name.
+    pub backend: str
+    /// Resolved deterministic seed.
+    pub seed: u64
+}
+
+/// Stable recipe inputs (no timestamps or absolute paths).
+@derive(std.Json)
+pub struct RecipeInputsJson {
+    /// Effective frame width in pixels.
+    pub width: u32
+    /// Effective frame height in pixels.
+    pub height: u32
+    /// Frames per second.
+    pub fps: u32
+    /// Duration of the film in seconds.
+    pub duration_s: f64
+    /// Resolved quality preset name.
+    pub quality: str
+    /// Resolved post preset name.
+    pub post: str
+    /// Resolved samples per pixel.
+    pub samples_spp: u32
+    /// Resolved supersampling factor per axis.
+    pub ssaa: u32
+    /// Resolved backend name.
+    pub backend: str
+    /// Resolved deterministic seed.
+    pub seed: u64
+    /// SHA-256 of the `film.json` bytes on disk.
+    pub film_sha256: str
+}
+
+/// JSON payload of `params --json`, in declaration order.
+@derive(std.Json)
+pub struct ParamsJson {
+    /// Requested project path.
+    pub project: str
+    /// Frame width declared in `film.json`.
+    pub width: u32
+    /// Frame height declared in `film.json`.
+    pub height: u32
+    /// Frames per second declared in `film.json`.
+    pub fps: u32
+    /// Total number of frames.
+    pub frame_count: u64
+    /// Quality preset declared in `film.json` (or default).
+    pub quality: str
+    /// Post preset declared in `film.json` (or default).
+    pub post: str
+    /// Samples per pixel declared in `film.json` (or default).
+    pub samples_spp: u32
+    /// Supersampling factor declared in `film.json` (or default).
+    pub ssaa: u32
+    /// Backend declared in `film.json` (or default).
+    pub backend: str
+    /// Deterministic seed declared in `film.json`.
+    pub seed: u64
+    /// CLI `--set key=value` overrides in argument order.
+    pub overrides: Vec<str>
+    /// Parameters after applying `--set` overrides.
+    pub effective: EffectiveJson
+    /// Stable inputs of the rendering recipe.
+    pub recipe_inputs: RecipeInputsJson
+}
+
+/// One named preflight check of `verify --json`.
+@derive(std.Json)
+pub struct CheckJson {
+    /// Stable check identifier (`film_schema`, `assets`, `plan_v2`).
+    pub name: str
+    /// Whether the check passed.
+    pub ok: bool
+    /// Human-readable diagnostic detail.
+    pub detail: str
+}
+
+/// JSON payload of `verify --json`, in declaration order.
+@derive(std.Json)
+pub struct VerifyJson {
+    /// True when every check passed.
+    pub ok: bool
+    /// Requested project path.
+    pub project: str
+    /// Ordered preflight checks.
+    pub checks: Vec<CheckJson>
+}
+
+/// Pure result of a project subcommand: stdout text, stderr text and exit status.
+pub struct ProjectResult {
+    /// Exit code: 0 ok, 1 preflight failure, 2 usage error.
+    pub status: u8
+    /// Complete standard output, including its trailing newline when non-empty.
+    pub stdout: str
+    /// Complete standard error, including its trailing newline when non-empty.
+    pub stderr: str
+}
+
+/// Dispatches `params` and `verify` from `argv` (subcommand first).
+pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
+    if argv.is_empty() {
+        return usage("project: usage: tools/blood3d params|verify <project> [--json]")
+    }
+    if argv[0u64] == "params" { return params_args(argv) }
+    if argv[0u64] == "verify" { return verify_args(argv) }
+    usage("project: unknown command '${argv[0u64]}'")
+}
+
+fn params_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
+    let json = false
+    let project = ""
+    let overrides: Vec<str> = Vec.new<str>()
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i]
+        if a == "--json" {
+            json = true
+        } else if a == "--set" {
+            if i + 1u64 >= argv.len() {
+                return usage("params: --set requires key=value")
+            }
+            overrides.push(argv[i + 1u64].clone())
+            i += 1u64
+        } else if a.starts_with("-") {
+            return usage("params: unknown flag '${a}'")
+        } else if project.is_empty() {
+            project = a.clone()
+        } else {
+            return usage("params: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if project.is_empty() {
+        return usage("params: usage: tools/blood3d params <project> [--json] [--set key=value]...")
+    }
+    let film_path = match resolve_project("params", project) {
+        .Ok(p) => p
+        .Err(msg) => return usage(msg)
+    }
+    let bytes = read_bytes(film_path) ?? return usage("params: cannot read '${film_path}'")
+    let text = to_utf8(bytes.view_of()) ?? return usage("params: film.json is not valid UTF-8")
+    let json_err = strict_json_syntax(bytes.view_of())
+    if json_err.len() > 0u64 {
+        return usage("params: invalid film.json syntax: ${json_err}")
+    }
+    let decoded: Result<blood3d.video.FilmSpec, std.json.Bad> = try std.json.decode<blood3d.video.FilmSpec>(text)
+    let film = match decoded {
+        .Ok(v) => v
+        .Err(_) => return usage("params: film.json does not match the v1 film format")
+    }
+    let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
+        .Ok(blood3d.video.decode_film_v2(text)?)
+    } catch {
+        _ => .Err(1u8)
+    }
+    let v2 = match v2dec {
+        .Ok(v) => v
+        .Err(_) => return usage("params: invalid v2 keys in film.json")
+    }
+    let plain_args = blood3d.video.VideoJobV2.default()
+    let base: Result<blood3d.video.VideoPlanV2, u8> = try {
+        .Ok(blood3d.video.resolve_plan_v2(film.clone(), v2, plain_args)?)
+    } catch {
+        _ => .Err(1u8)
+    }
+    let p0 = match base {
+        .Ok(v) => v
+        .Err(_) => return usage("params: invalid film parameters (dimensions, fps, frames or settings)")
+    }
+    let ov = blood3d.video.FilmOverridesV2.default()
+    let j = 0u64
+    while j < overrides.len() {
+        let raw = overrides[j]
+        let kv = raw.split("=")
+        if kv.len() != 2u64 {
+            return usage("params: invalid --set '${raw}' (expected key=value)")
+        }
+        let done: Result<(), u8> = try {
+            blood3d.video.apply_override_v2(mut ov, kv[0u64].trim(), kv[1u64].trim())?
+            .Ok(())
+        } catch {
+            _ => .Err(1u8)
+        }
+        if done.is_err() {
+            return usage("params: invalid --set '${raw}' (unknown key, type or out of range)")
+        }
+        j += 1u64
+    }
+    let resolved: Result<blood3d.video.VideoPlanV2, u8> = try {
+        .Ok(blood3d.video.resolve_plan_v2_with_overrides(film.clone(), v2, plain_args, ov)?)
+    } catch {
+        _ => .Err(1u8)
+    }
+    let p1 = match resolved {
+        .Ok(v) => v
+        .Err(_) => return usage("params: overrides produce an invalid film plan")
+    }
+    let payload = ParamsJson {
+        project: project.clone()
+        width: p0.base.width
+        height: p0.base.height
+        fps: film.fps
+        frame_count: p0.frame_count
+        quality: blood3d.video.quality_preset_name(p0.v2.quality)
+        post: blood3d.video.post_preset_name(p0.v2.post)
+        samples_spp: p0.v2.samples_spp
+        ssaa: p0.v2.ssaa
+        backend: blood3d.video.backend_name(p0.v2.backend)
+        seed: p0.base.seed
+        overrides: overrides
+        effective: EffectiveJson {
+            width: p1.base.width
+            height: p1.base.height
+            fps: film.fps
+            frame_count: p1.frame_count
+            quality: blood3d.video.quality_preset_name(p1.v2.quality)
+            post: blood3d.video.post_preset_name(p1.v2.post)
+            samples_spp: p1.v2.samples_spp
+            ssaa: p1.v2.ssaa
+            backend: blood3d.video.backend_name(p1.v2.backend)
+            seed: p1.base.seed
+        }
+        recipe_inputs: RecipeInputsJson {
+            width: p1.base.width
+            height: p1.base.height
+            fps: film.fps
+            duration_s: film.duration_s
+            quality: blood3d.video.quality_preset_name(p1.v2.quality)
+            post: blood3d.video.post_preset_name(p1.v2.post)
+            samples_spp: p1.v2.samples_spp
+            ssaa: p1.v2.ssaa
+            backend: blood3d.video.backend_name(p1.v2.backend)
+            seed: p1.base.seed
+            film_sha256: blood3d.video.sha256_hex(bytes.view_of())
+        }
+    }
+    if json {
+        return ok("${std.json.encode<ParamsJson>(payload)}\n")
+    }
+    let line = "params: project=${payload.project} width=${payload.width} height=${payload.height} fps=${payload.fps} frames=${payload.frame_count} quality=${payload.quality} post=${payload.post} samples_spp=${payload.samples_spp} ssaa=${payload.ssaa} backend=${payload.backend} seed=${payload.seed}\n"
+    ok(line)
+}
+
+fn verify_args(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env } {
+    let json = false
+    let project = ""
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i]
+        if a == "--json" {
+            json = true
+        } else if a.starts_with("-") {
+            return usage("verify: unknown flag '${a}'")
+        } else if project.is_empty() {
+            project = a.clone()
+        } else {
+            return usage("verify: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if project.is_empty() {
+        return usage("verify: usage: tools/blood3d verify <project> [--json]")
+    }
+    let film_path = match resolve_project("verify", project) {
+        .Ok(p) => p
+        .Err(msg) => return usage(msg)
+    }
+    let bytes = read_bytes(film_path) ?? return usage("verify: cannot read '${film_path}'")
+    let parent: Option<str> = try { .Some(std.path.parent(film_path)?) }
+        catch { _ => .None }
+    let film_dir = parent.unwrap_or(".")
+    let text = to_utf8(bytes.view_of()) ?? return usage("verify: film.json is not valid UTF-8")
+    let checks: Vec<CheckJson> = Vec.new<CheckJson>()
+    let syntax_err = strict_json_syntax(bytes.view_of())
+    let film_res: Result<blood3d.video.FilmSpec, str> = if syntax_err.len() > 0u64 {
+        .Err("invalid JSON syntax: ${syntax_err}")
+    } else {
+        let dec: Result<blood3d.video.FilmSpec, std.json.Bad> = try std.json.decode<blood3d.video.FilmSpec>(text)
+        match dec {
+            .Ok(f) => .Ok(f)
+            .Err(_) => .Err("film.json does not match the v1 film format")
+        }
+    }
+    let schema_check: Result<str, str> = match film_res {
+        .Ok(f) => {
+            if f.width == 0u32 || f.height == 0u32 {
+                .Err("width and height must be > 0")
+            } else if f.fps == 0u32 {
+                .Err("fps must be > 0")
+            } else if f.total_frames() == 0u64 {
+                .Err("frame_count must be > 0")
+            } else {
+                let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
+                    .Ok(blood3d.video.decode_film_v2(text)?)
+                } catch {
+                    _ => .Err(1u8)
+                }
+                match v2dec {
+                    .Ok(_) => .Ok("film.json v1+v2 valid (${f.width}x${f.height}, ${f.fps} fps, ${f.total_frames()} frames)")
+                    .Err(_) => .Err("invalid v2 keys or values")
+                }
+            }
+        }
+        .Err(msg) => .Err(msg.clone())
+    }
+    checks.push(CheckJson {
+        name: "film_schema"
+        ok: schema_check.is_ok()
+        detail: match schema_check {
+            .Ok(d) => d.clone()
+            .Err(d) => d.clone()
+        }
+    })
+    let declared = declared_assets(bytes.view_of())
+    let assets_check = check_assets(film_dir, declared.view_of())
+    checks.push(CheckJson {
+        name: "assets"
+        ok: assets_check.is_ok()
+        detail: match assets_check {
+            .Ok(d) => d.clone()
+            .Err(d) => d.clone()
+        }
+    })
+    let plan_check: CheckJson = match film_res {
+        .Ok(f) => {
+            let v2dec: Result<blood3d.video.FilmSpecV2, u8> = try {
+                .Ok(blood3d.video.decode_film_v2(text)?)
+            } catch {
+                _ => .Err(1u8)
+            }
+            match v2dec {
+                .Ok(v2) => {
+                    let r: Result<blood3d.video.VideoPlanV2, u8> = try {
+                        .Ok(blood3d.video.resolve_plan_v2(f, v2, blood3d.video.VideoJobV2.default())?)
+                    } catch {
+                        _ => .Err(1u8)
+                    }
+                    match r {
+                        .Ok(p) => CheckJson {
+                            name: "plan_v2"
+                            ok: true
+                            detail: "quality=${blood3d.video.quality_preset_name(p.v2.quality)} post=${blood3d.video.post_preset_name(p.v2.post)} samples_spp=${p.v2.samples_spp} ssaa=${p.v2.ssaa} backend=${blood3d.video.backend_name(p.v2.backend)}"
+                        }
+                        .Err(_) => CheckJson {
+                            name: "plan_v2"
+                            ok: false
+                            detail: "resolve_plan_v2 failed"
+                        }
+                    }
+                }
+                .Err(_) => CheckJson {
+                    name: "plan_v2"
+                    ok: false
+                    detail: "decode_film_v2 failed"
+                }
+            }
+        }
+        .Err(_) => CheckJson {
+            name: "plan_v2"
+            ok: false
+            detail: "resolve_plan_v2 skipped (invalid film.json)"
+        }
+    }
+    checks.push(plan_check)
+    let ok = checks[0u64].ok && checks[1u64].ok && checks[2u64].ok
+    let status = if ok { 0u8 } else { 1u8 }
+    if json {
+        let payload = VerifyJson { ok, project: project.clone(), checks }
+        return ProjectResult {
+            status
+            stdout: "${std.json.encode<VerifyJson>(payload)}\n"
+            stderr: ""
+        }
+    }
+    let text_out = ""
+    if ok {
+        text_out = "CLEAN\n"
+    } else {
+        let i = 0u64
+        while i < checks.len() {
+            if !checks[i].ok {
+                text_out = "${text_out}ERROR code=${error_code(checks[i].name)} ${checks[i].name}: ${checks[i].detail}\n"
+            }
+            i += 1u64
+        }
+    }
+    ProjectResult { status, stdout: text_out, stderr: "" }
+}
+
+/// Walks up from the current directory to find the pinned workspace root.
+fn workspace_root() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let cwd = std.sys.Env.var("PWD").unwrap_or(".")
+    let dir = std.path.normalize(cwd)
+    loop {
+        if file_exists("${dir}/workspace.blood")
+            && file_exists("${dir}/examples/native-cli/package.blood") {
+            return .Some(dir)
+        }
+        let parent: Option<str> = try { .Some(std.path.parent(dir)?) }
+            catch { _ => .None }
+        match parent {
+            .Some(p) => {
+                if p == dir { return .None }
+                dir = p
+            }
+            .None => return .None
+        }
+    }
+}
+
+/// Resolves a workspace-relative project path to its `film.json`, rejecting escapes.
+fn resolve_project(cmd: str, project: str) -> Result<str, str>
+    needs { std.sys.Fs, std.sys.Env } {
+    let root = workspace_root() ?? return .Err("${cmd}: workspace root not found (run from inside the repo)")
+    if project.is_empty() || project.starts_with("/") || project.contains("\\") {
+        return .Err("${cmd}: project '${project}' must be a relative path inside the workspace")
+    }
+    let root_clean = if root.len() > 1u64 && root.ends_with("/") {
+        root[0u64..root.len() - 1u64].clone()
+    } else { root.clone() }
+    let joined = std.path.normalize("${root_clean}/${project}")
+    if !joined.starts_with("${root_clean}/") {
+        return .Err("${cmd}: project '${project}' escapes the workspace")
+    }
+    let path = if joined.ends_with(".json") { joined } else { "${joined}/film.json" }
+    if !file_exists(path) {
+        return .Err("${cmd}: film.json not found for project '${project}'")
+    }
+    .Ok(path)
+}
+
+/// Decodes UTF-8 bytes, returning `.None` on invalid input.
+fn to_utf8(bytes: [u8]) -> Option<str> {
+    let r: Result<str, std.Malformed> = try std.text.from_utf8_slice(bytes)
+    match r {
+        .Ok(v) => .Some(v)
+        .Err(_) => .None
+    }
+}
+
+/// Reads a file, returning `.None` on any I/O error.
+fn read_bytes(path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let r: Result<Vec<u8>, std.sys.IoError> = try std.sys.Fs.read(path)
+    match r {
+        .Ok(v) => .Some(v)
+        .Err(_) => .None
+    }
+}
+
+/// True when `path` exists; I/O errors are treated as absence.
+fn file_exists(path: str) -> bool needs { std.sys.Fs } {
+    let r: Result<bool, std.sys.IoError> = try std.sys.Fs.exists(path)
+    match r {
+        .Ok(v) => v
+        .Err(_) => false
+    }
+}
+
+/// Validates one complete RFC 8259 JSON object, allowing unknown v2 keys.
+/// Returns an empty string on success or a short diagnostic.
+fn strict_json_syntax(bytes: [u8]) -> str {
+    let c = std.json.Cursor.new(bytes)
+    let first: Result<Option<std.json.Cursor>, str> = try { .Ok(c.next_doc()?) }
+        catch { _ => .Err("malformed document") }
+    let doc = match first {
+        .Ok(.Some(v)) => v
+        .Ok(.None) => return "empty document"
+        .Err(msg) => return msg.clone()
+    }
+    let kind: Result<std.json.Kind, str> = try { .Ok(doc.kind()?) }
+        catch { _ => .Err("malformed document") }
+    let root_kind = match kind {
+        .Ok(k) => k
+        .Err(msg) => return msg.clone()
+    }
+    if root_kind != std.json.Kind.Object { return "root must be an object" }
+    let rest: Result<Option<std.json.Cursor>, str> = try { .Ok(c.next_doc()?) }
+        catch { _ => .Err("trailing data") }
+    match rest {
+        .Ok(.None) => ""
+        .Ok(.Some(_)) => "trailing document"
+        .Err(msg) => msg.clone()
+    }
+}
+
+/// One declared asset path plus an optional SHA-256 hex digest.
+fn declared_assets(bytes: [u8]) -> Vec<(str, Option<str>)> {
+    let out: Vec<(str, Option<str>)> = Vec.new<(str, Option<str>)>()
+    let c = std.json.Cursor.new(bytes)
+    // Optional `"asset_sha256": {"<rel path>": "<64 hex>"}` map; unknown to v1
+    // and ignored by `decode_film_v2`, so it never changes the film recipe.
+    let hashes_field: Option<std.json.Cursor> = try { c.opt_field("asset_sha256")? }
+        catch { _ => .None }
+    let hashes: std.Map<str, str> = match hashes_field {
+        .Some(hf) => {
+            let d: Result<std.Map<str, str>, std.json.Bad> = try hf.decode<std.Map<str, str>>()
+            match d {
+                .Ok(m) => m
+                .Err(_) => std.Map.new<str, str>()
+            }
+        }
+        .None => std.Map.new<str, str>()
+    }
+    let arr: Option<std.json.Cursor> = try { c.opt_field("assets")? }
+        catch { _ => .None }
+    let elements = match arr {
+        .Some(v) => v
+        .None => return out
+    }
+    let is_array: Result<bool, str> = try { .Ok(elements.kind()? == std.json.Kind.Array) }
+        catch { _ => .Err("bad") }
+    if !is_array.unwrap_or(false) { return out }
+    loop {
+        let item: Option<std.json.Cursor> = try { elements.next_elem()? }
+            catch { _ => .None }
+        let e = match item {
+            .Some(v) => v
+            .None => break
+        }
+        let k: Result<std.json.Kind, str> = try { .Ok(e.kind()?) }
+            catch { _ => .Err("bad") }
+        let kind = k.unwrap_or(std.json.Kind.Null)
+        if kind == std.json.Kind.Str {
+            let name: Option<str> = try { .Some(e.as_str()?) } catch { _ => .None }
+            match name {
+                .Some(n) => {
+                    let want: Option<str> = try { .Some(hashes.get(n.clone())?) }
+                        catch { _ => .None }
+                    out.push((n, want))
+                }
+                .None => ()
+            }
+        } else if kind == std.json.Kind.Object {
+            let name: Option<str> = try { e.opt_str("path")? } catch { _ => .None }
+            let sha: Option<str> = try { e.opt_str("sha256")? } catch { _ => .None }
+            match name {
+                .Some(n) => {
+                    let want = if sha.is_some() { sha }
+                        else {
+                            let from_map: Option<str> = try { .Some(hashes.get(n.clone())?) }
+                                catch { _ => .None }
+                            from_map
+                        }
+                    out.push((n, want))
+                }
+                .None => ()
+            }
+        }
+    }
+    out
+}
+
+/// Checks that every declared asset exists, is non-empty and matches its
+/// optional SHA-256 digest.
+pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str>
+    needs { std.sys.Fs } {
+    let i = 0u64
+    while i < declared.len() {
+        let name = declared[i].0
+        if blood3d.video.safe_asset_path(film_dir, name).is_none() {
+            return .Err("unsafe asset path '${name}'")
+        }
+        let path = std.path.join(film_dir, name)
+        let bytes = read_bytes(path) ?? return .Err("missing asset '${name}'")
+        if bytes.is_empty() {
+            return .Err("empty asset '${name}'")
+        }
+        match declared[i].1 {
+            .Some(want) => {
+                let got = blood3d.video.sha256_hex(bytes.view_of())
+                if got != want { return .Err("sha256 mismatch for '${name}'") }
+            }
+            .None => ()
+        }
+        i += 1u64
+    }
+    .Ok("${declared.len()} declared assets present and non-empty")
+}
+
+fn error_code(name: str) -> str {
+    if name == "film_schema" { "CLI-FILM-SCHEMA" }
+    else if name == "assets" { "CLI-ASSETS" }
+    else { "CLI-PLAN-V2" }
+}
+
+fn ok(move stdout: str) -> ProjectResult {
+    ProjectResult { status: 0u8, stdout, stderr: "" }
+}
+
+fn usage(msg: str) -> ProjectResult {
+    ProjectResult { status: 2u8, stdout: "", stderr: "${msg}\n" }
+}

@@ -1,8 +1,8 @@
 # AGENTS · native-cli
 
-CLI nativa de blood.3d: despacha `help`, `info`, `catalog`, `pick`, `measure` y
-los demás subcomandos de agente, además de `render`/`bench` sobre el renderer
-software canónico.
+CLI nativa de blood.3d: despacha `help`, `info`, `catalog`, `params`, `verify`,
+`pick`, `measure` y los demás subcomandos de agente, además de `render`/`bench`
+sobre el renderer software canónico.
 
 ## Cómo ejecutar
 
@@ -11,6 +11,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 tools/blood3d help
 tools/blood3d info --json
 tools/blood3d catalog "shadow" --json --limit 3
+tools/blood3d params films/showcase --json --set ssaa=1 --set samples_spp=4
+tools/blood3d verify films/showcase --json
 tools/blood3d pick examples/native-cli/fixtures/pick_2x2.png 0,0 --json
 tools/blood3d measure examples/native-cli/fixtures/pick_2x2.png examples/native-cli/fixtures/pick_2x2.png --json
 tools/blood3d render --out /tmp/opencode/frame.png
@@ -60,3 +62,32 @@ los diagnósticos van a stderr y los errores de uso o imagen devuelven exit 2.
 
 La fixture `fixtures/pick_2x2.png` contiene los cuatro píxeles RGBA
 `[10,20,30,255, 40,50,60,255, 70,80,90,255, 200,210,220,128]`.
+
+## Parámetros y preflight de película (`project_cli.blood`)
+
+`<project>` es una ruta relativa al raíz del workspace (directorio con
+`film.json` o fichero `film.json` directo); las rutas absolutas o que escapan
+del repo devuelven exit 2 con diagnóstico en stderr. Ni `params` ni `verify`
+renderizan, lanzan Chrome ni escriben en `film.json`.
+
+- `params <project> [--json] [--set key=value]...` → `{project, width, height,
+  fps, frame_count, quality, post, samples_spp, ssaa, backend, seed, overrides,
+  effective, recipe_inputs}` o una línea compacta `params: project=… width=…`.
+  Las claves de `--set` (`quality`, `backend`, `post`, `samples_spp`/`spp`,
+  `ssaa`, `width`, `height`, `seed`) se validan con la misma tabla de nombres y
+  rangos que `blood3d.video.resolve_plan_v2` vía `apply_override_v2` y
+  `resolve_plan_v2_with_overrides`; `effective` y `recipe_inputs` reflejan los
+  overrides sin mutar el proyecto. `recipe_inputs` incluye `film_sha256` y no
+  contiene marcas de tiempo ni rutas absolutas. Clave desconocida, tipo
+  inválido o valor fuera de rango (p. ej. `--set ssaa=9`) → exit 2.
+- `verify <project> [--json]` → comprueba `film_schema` (sintaxis RFC 8259
+  estricta con claves v2 desconocidas permitidas, dimensions/fps/frames > 0 y
+  `decode_film_v2`), `assets` (cada asset declarado existe, tiene tamaño > 0 y
+  coincide con su SHA-256 si se declara en `asset_sha256` o en el descriptor)
+  y `plan_v2` (`resolve_plan_v2` no falla). Imprime `CLEAN` (exit 0) o
+  `ERROR code=CLI-… <check>: <detail>` (exit 1); `--json` devuelve
+  `{ok, project, checks:[{name,ok,detail}]}`.
+
+Fixtures: `fixtures/bad_film.json` (dimensión negativa y `fps=0`),
+`fixtures/missing_asset_film.json` (asset inexistente) y
+`fixtures/sha256_film.json` (SHA-256 declarado y válido).
