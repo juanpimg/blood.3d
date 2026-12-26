@@ -20,7 +20,7 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 7 (integrada en `main`: 7C / 7D / 7E)
+## Ola 7 (integrada en `main`: 7C / 7D / 7E / 7A)
 
 - **7C IBL cubemap (fix del rectángulo del suelo):** `CubeTexture.sample` en
   `pkg/blood3d/render/cpu/ibl.blood` pasa de nearest a interpolación bilineal
@@ -45,15 +45,34 @@
   `scene_import_geometry.blood` (235) y `scene_import_hierarchy.blood` (412),
   todos ≤ 600 LOC, mismos 17 `pub`, doc comments y namespace; hash showcase
   f405 `9b112c19…` idéntico en copia aislada.
+- **7A arnés GPU alineado a goldens CPU frescos:** 4 ficheros
+  (`bench/browser/showcase-gpu.js`, `wgpu-host.js`, `shaders.js`,
+  `pkg/blood3d/host.web.wgpu/pbr.blood`): culling exterior del casco
+  (`cullFace(BACK)` / `cullMode:'back'`), OETF sRGB doble en post GL y WGSL
+  (`k==3`), albedo sRGB-decodeado de backdrop/mármol, SH9 convolucionada
+  (`λ=1, ⅔, ¼`) en mip 5 CPU y `WGSL sh9_irradiance`, y `be=0,5`. Goldens
+  `cpu_raster`, `post:neutral`, `ssaa:1`, frames 0/180/405/540/870,
+  `recipe_hash=5828a1fa…` (post-6E/7C/7D, casco exterior sólido). Sustituye
+  las métricas preliminares obsoletas de 6A.
 
 ## En curso y pendientes de Ola 7
 
-- **7A (C9, en copia aislada):** C9 **no logrado aún**. Los goldens CPU de 6A
-  son pre-6E y pre-7C y sus métricas quedan obsoletas; hace falta re-medir con
-  goldens frescos post-7C sin rebajar el umbral (≥ 30 dB y ≥ 0,95 SSIM).
-- **7B (render final, en copia aislada):** el render final de 900 frames con
-  casco exterior y look vigente está **pendiente**; ni `bb2a7310…` ni
-  `172a8e79…` (MP4 `films/showcase/out/showcase30.mp4`) son vigentes.
+- **C9 (no cerrado, 7A integrado):** umbral intacto **≥ 30 dB y SSIM global
+  ≥ 0,95**, sin render de 900 frames ni `ok` falseado. PSNR dB / SSIM
+  antes→después contra los goldens frescos `5828a1fa…` (f0/f180/f405/f540/f870):
+  WebGL2 **17,84 / 17,30 / 18,61 / 21,58 / 24,07 dB** y SSIM **0,364 / 0,652 /
+  0,652 / 0,734 / 0,852**; WebGPU **18,95 / 14,14 / 17,38 / 20,37 / 22,08 dB**
+  y SSIM **0,468 / 0,353 / 0,584 / 0,709 / 0,794**. Causas dominantes
+  residuales (f180 RMSE fondo/casco/suelo: GL 4,7/32,7/56,2; WGPU
+  11,8/71,0/56,8): falta SSAO CPU (`0,75`, `r=2`), PCF sin suelo ambiental
+  `0,08` ni bias de pendiente, IBL especular prefiltrado 4 niveles vs
+  `roughnessToMip`, `evaluate_pbr` con `(1-fv)(1-fl)·ao` y emisivo por luz
+  (5×), y divergencia PBR WGSL en el casco. La carta C9 PBR frente a three.js
+  r188 sigue intacta: **55,833 dB / 0,999985 / ΔE 0,0957** (`ok=true`).
+- **7B (render final, en curso en copia aislada):** el render final de 900
+  frames con casco exterior y look vigente está **pendiente de integrar**; ni
+  `bb2a7310…` ni `172a8e79…` (MP4 `films/showcase/out/showcase30.mp4`) son
+  vigentes. No se toca `films/showcase/out`.
 
 ## Ola 6 (contexto histórico)
 

@@ -1330,3 +1330,66 @@ pre-6E y pre-7C y sus métricas quedan obsoletas; 7A trabaja en copia aislada y
 debe re-medir con goldens frescos post-7C sin rebajar el umbral (≥ 30 dB y
 ≥ 0,95 SSIM). La carta C9 PBR frente a three.js r188 sigue intacta
 (55,833 dB / 0,999985 / ΔE 0,0957).
+
+### (e) 7A · alineación del arnés GPU con goldens CPU frescos (C9 NO cerrado)
+
+Integración en `main` de la copia aislada 7A (4 ficheros, commit
+`b05a28a`): `bench/browser/showcase-gpu.js`, `bench/browser/wgpu-host.js`,
+`bench/browser/shaders.js` y `pkg/blood3d/host.web.wgpu/pbr.blood`. Sustituye
+**todas las métricas preliminares de 6A** (goldens pre-6E y pre-7C), que quedan
+obsoletas y solo conservan valor histórico de diagnóstico.
+
+Cambios medidos frente a los goldens CPU vigentes post-6E/7C/7D:
+
+- **Culling exterior del casco:** `gl.cullFace(BACK)` en WebGL2 y
+  `cullMode: 'back'` en WGSL PBR, acorde a `Winding.Cw` de 6E; desaparecen los
+  rectángulos del interior y el casco se muestra sólido por fuera.
+- **OETF sRGB doble en post:** `srgb(srgb(...))` en el shader `post_fs` de GL y
+  `srgb(srgb(clamp(agx(...))))` en WGSL (`k == 3`), porque el CPU codifica dos
+  veces (`films/showcase/scene.blood` + `rgba8_from_hdr`); verificado en
+  `pbr.blood` y `wgpu-host.js`, y `shaders.js` verificado con
+  `python3 tools/mcp/blood3d_mcp.py --check-shaders`.
+- **Albedo sRGB-decodeado:** backdrop y base procedural del mármol decodifican
+  con `SRGB_TO_LINEAR` antes de multiplicar por `tint` para igualar la textura
+  sRGB-marked del CPU.
+- **SH9 convolucionada por coseno:** `SH_LAMBDA = [1, ⅔, ⅔, ¼, …]` y división
+  por `π` en `shEval(..., true)` para el mip 5 CPU; bandas equivalentes
+  (`0,325735333`, `0,273137`, `0,078848`, `0,1365685`) en
+  `WGSL sh9_irradiance` (`pbr.blood` / `shaders.js`).
+- **Emisivo de fondo:** `be = 0,5` (antes `5,0`), igualando la emisión lineal
+  total del CPU.
+
+Goldens CPU frescos en `/home/jp/opencode-gpu-qa/v7/cpu_golden/`:
+`backend=cpu_raster`, `post=neutral`, `ssaa=1`, frames 0/180/405/540/870,
+`recipe_hash=5828a1fa9ad218f915fe37013b197ba303d03565b02133ada3cdcea16b5784bd`
+(casco exterior sólido, sin rectángulos). Evidencia en
+`/home/jp/opencode-gpu-qa/v7/status.json` y `sbs_final.png`.
+Tamaños: `gl-host.js` **18 996 B**, `wgpu-host.js` **24 516 B ≤ 24 576 B**.
+
+Métricas PSNR (dB) / SSIM global **antes → después** contra esos goldens
+(frames 0/180/405/540/870, `gpu_error=null` en todos los casos):
+
+| Backend | f0 | f180 | f405 | f540 | f870 |
+|---|---|---|---|---|---|
+| WebGL2 PSNR | 16,92 → **17,84** | 13,51 → **17,30** | 13,35 → **18,61** | 14,45 → **21,58** | 14,61 → **24,07** |
+| WebGL2 SSIM | 0,136 → **0,364** | 0,183 → **0,652** | 0,206 → **0,652** | 0,143 → **0,734** | 0,064 → **0,852** |
+| WebGPU PSNR | 18,38 → **18,95** | 12,49 → **14,14** | 12,66 → **17,38** | 13,89 → **20,37** | 13,88 → **22,08** |
+| WebGPU SSIM | 0,190 → **0,468** | 0,145 → **0,353** | 0,250 → **0,584** | 0,232 → **0,709** | 0,160 → **0,794** |
+
+> **C9 NO cerrado:** el umbral sigue siendo **≥ 30 dB y SSIM global ≥ 0,95**;
+> no se rebaja, no se falsea `ok` y **no se ha lanzado el render de 900 frames
+> en 7A**. RMSE por región en f180 (fondo / casco / suelo): WebGL2
+> 4,7 / 32,7 / 56,2; WebGPU 11,8 / 71,0 / 56,8. Causas dominantes residuales,
+> medidas y no supuestas: falta de SSAO CPU (`0,75`, `r = 2`) en el post GPU;
+> PCF sin suelo ambiental `0,08` ni bias de pendiente/normal; IBL especular
+> prefiltrado en 4 niveles + LUT 16×16 del CPU frente al `roughnessToMip` de
+> 8 mips GPU; `evaluate_pbr` con `(1-fv)(1-fl)·ao` y emisivo por luz (5×); y
+> divergencia PBR WGSL en el casco (RMSE 71,0 frente a 32,7 en GLSL).
+>
+> **La carta C9 PBR frente a three.js r188 sigue intacta:** 55,833 dB /
+> 0,999985 / ΔE 0,0957 (`ok = true`).
+
+Validación de la integración: `blood check`, host.web/wgpu **27/27**, suite
+completa **1429/1429**, goldens **19/19 ×3**, `blood lint` 0 findings,
+`no-mutable-globals`, MCP **46/46**, `--check-shaders`, `check-docs.sh` y
+`check-context.sh` en verde; sin regeneración de docs ni artefactos añadidos.
