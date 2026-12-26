@@ -81,3 +81,30 @@ Además:
 - **M-11 `Interpolant`** no está en esta lista: sigue siendo de M18 y la fila
   sigue `pending`. M2 entrega el tipo puro `geometry.Interpolant` como
   preparación, no como paridad cerrada.
+
+## Cierre de los seis huecos del manifiesto (Release 1.0)
+
+El cruce de `docs/parity-gaps.md` contra r188 dejó seis features implementadas
+sin fila. `358bd69` añadió cinco filas (`Mat-18`..`Mat-21`, `M-29`), con lo que
+el manifiesto pasó de 313 a 318; la sexta, `TGALoader`, se resuelve sin crear
+una familia duplicada ni cambiar los conteos:
+
+- **`TGALoader` → `LD-02` (P0).** `LD-02` es la familia de loaders de imagen y
+  textura, con dueño `blood3d.loaders.textures` y test
+  `load_tests.blood`. `detect_format` reconoce TGA 24/32-bit sin comprimir
+  (tipo 2, sin mapa de color, descriptor válido, payload completo) y
+  `load_image` delega en `decode_tga`. TGA no ocupa el slot único
+  `LD-16`/`C1-09`, que sigue asignado a `3MFLoader` en
+  `blood3d.loaders.formats`.
+- **Granularidad de las filas `Mat-18`..`Mat-21`.** `Mat-18`
+  (`MeshNormalMaterial`) está integrado en `MaterialKind.Normal` →
+  `ShadingModel.Normal` → `shade_surface`. `Mat-19` (`MeshMatcapMaterial`) y
+  `Mat-20` (`ShadowMaterial`) se cubren con las rutinas CPU `matcap_uv`,
+  `shade_matcap` y `shade_shadow_material`; `Mat-21` (`MeshDistanceMaterial`)
+  con `blood3d.scene.DistanceMaterial.encode_depth`. Son coberturas a nivel de
+  helper con tests propios, **no** variantes nuevas del enum cerrado
+  `MaterialKind` (D-05 fija variantes compile-time y prohíbe añadir completa
+  dinámica sin decisión escrita).
+- **`M-29` (`CatmullRomCurve3`).** Conserva `owner: blood3d.core` de la semilla
+  P1 (el canonical del inventario pina `owner`), igual que `M-23`/`M-24`,
+  aunque la implementación y sus tests viven en `blood3d.geometry`.

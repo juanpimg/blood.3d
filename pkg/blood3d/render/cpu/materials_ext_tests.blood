@@ -25,6 +25,32 @@ test "m9: matcap_uv, shade_matcap and shade_shadow_material" {
     assert std.f32.abs(sh[3] - 0.5f32) < 1.0e-5f32
 }
 
+test "Mat-19: MeshMatcapMaterial maps view normals and adds rim tone" {
+    let tint = [0.8f32, 0.4f32, 0.2f32]
+    let uv = matcap_uv([1.0f32, 0.0f32, 0.0f32])
+    assert std.f32.abs(uv[0] - 0.99f32) < 1.0e-5f32
+    assert std.f32.abs(uv[1] - 0.5f32) < 1.0e-5f32
+    let front = shade_matcap([0.0f32, 0.0f32, 1.0f32], tint, 1.0f32)
+    let edge = shade_matcap([1.0f32, 0.0f32, 0.0f32], tint, 1.0f32)
+    assert front[0] > edge[0]
+    assert std.f32.abs(edge[0] - 0.4f32) < 1.0e-5f32
+    assert std.f32.abs(edge[1] - 0.2f32) < 1.0e-5f32
+    assert std.f32.abs(edge[2] - 0.1f32) < 1.0e-5f32
+    assert shade_matcap([0.0f32, 0.0f32, 1.0f32], tint, 2.0f32)[3] == 1.0f32
+}
+
+test "Mat-20: ShadowMaterial draws only shadowed area with its color and opacity" {
+    let color = [0.1f32, 0.2f32, 0.3f32]
+    let lit = shade_shadow_material(1.0f32, color, 0.75f32)
+    let occluded = shade_shadow_material(0.0f32, color, 0.75f32)
+    let half = shade_shadow_material(0.5f32, color, 0.75f32)
+    assert lit[3] == 0.0f32
+    assert std.f32.abs(occluded[3] - 0.75f32) < 1.0e-5f32
+    assert std.f32.abs(half[3] - 0.375f32) < 1.0e-5f32
+    assert occluded[0] == color[0] && occluded[1] == color[1] && occluded[2] == color[2]
+    assert shade_shadow_material(-1.0f32, color, 2.0f32)[3] == 1.0f32
+}
+
 test "l2-materials-ext: shade_material_physical accumulates v2 lights and ambient" {
     let mat = blood3d.material.pbr_colored(blood3d.material.Color.linear(0.8f32, 0.8f32, 0.8f32), 0.5f32, 0.0f32)
     let ext = blood3d.material.MaterialExtV2.default()

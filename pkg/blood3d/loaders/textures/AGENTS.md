@@ -20,8 +20,10 @@ enlazar `pkg/image` en el core ni en wasm mínimo.
   dimensiones contra el payload (saturating) antes de reservar buffers;
   `decode_rgbe_hdr` comprueba además el tamaño final del buffer de salida.
 - Errores tipados `TextureError` (`B3D-0060..0062`).
-- Fachada de carga `load.blood` (`LD-02`): `detect_format`, `load_image`,
-  `load_data`, `load_cube`, `LoadedTexture.descriptor`; PNG/JPEG/EXR viajan
+- Fachada de carga `load.blood` (`LD-02`, con cobertura `TGALoader`):
+  `detect_format`, `load_image`, `load_data`, `load_cube`,
+  `LoadedTexture.descriptor`; `detect_format` reconoce TGA 24/32-bit sin
+  comprimir y `load_image` lo decodifica con `decode_tga`. PNG/JPEG/EXR viajan
   codificados al host, KTX2/DDS entregan metadatos, `LoadError` (`B3D-0065..0067`).
 
 ## Cómo probar

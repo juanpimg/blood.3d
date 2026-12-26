@@ -31,7 +31,7 @@ Inventario sha256: `3d0953515c4d70b9005ef13859d36df5abfabc94d5909e519cda6a11fd2f
 | L-09 | LightShadow (src/lights/LightShadow.js), DirectionalLightShadow (src/lights/DirectionalLightShadow.js), PointLightShadow (src/lights/PointLightShadow.js), SpotLightShadow (src/lights/SpotLightShadow.js) | covered | M5 | pkg/blood3d/render/cpu/shadow_tests.blood | — | — | blood3d.render.cpu |
 | L-10 | BasicShadowMap/PCFShadowMap/PCFSoftShadowMap constants (src/constants.js), WebGLShadowMap (src/renderers/webgl/WebGLShadowMap.js) | covered | M5 | pkg/blood3d/render/cpu/shadow_tests.blood | — | — | blood3d.render.cpu |
 | LD-01 | Loader (src/loaders/Loader.js), FileLoader (src/loaders/FileLoader.js), LoadingManager (src/loaders/LoadingManager.js), Cache (src/loaders/Cache.js) | covered | M15 | pkg/blood3d/assets/store_tests.blood | — | — | blood3d.loaders |
-| LD-02 | ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js) | covered | M16 | pkg/blood3d/loaders/textures/load_tests.blood | — | — | blood3d.loaders.textures |
+| LD-02 | ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js), TGALoader (examples/jsm/loaders/TGALoader.js) | covered | M16 | pkg/blood3d/loaders/textures/load_tests.blood | — | — | blood3d.loaders.textures |
 | LD-03 | GLTFLoader (examples/jsm/loaders/GLTFLoader.js) | covered | M17 | pkg/blood3d/loaders/gltf/glb_tests.blood | examples/web-gltf | — | blood3d.loaders.gltf |
 | M-01 | Vector2 (src/math/Vector2.js), Vector3 (src/math/Vector3.js), Vector4 (src/math/Vector4.js) | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood | — | — | blood3d.core |
 | M-02 | Matrix2 (src/math/Matrix2.js), Matrix3 (src/math/Matrix3.js), Matrix4 (src/math/Matrix4.js) | covered | M2 | pkg/blood3d/geometry/mathx_tests.blood | — | — | blood3d.core |
@@ -137,7 +137,7 @@ Inventario sha256: `3d0953515c4d70b9005ef13859d36df5abfabc94d5909e519cda6a11fd2f
 | M-24 | Shape (src/extras/core/Shape.js), ShapePath (src/extras/core/ShapePath.js), Path (src/extras/core/Path.js) | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
 | M-25 | Earcut (src/extras/Earcut.js), earcut port (src/extras/lib/earcut.js) | covered | C1-07 | pkg/blood3d/geometry/advanced_tests.blood | — | — | blood3d.geometry |
 | M-28 | DataUtils (src/extras/DataUtils.js), ImageUtils (src/extras/ImageUtils.js) | covered | M16 | pkg/blood3d/loaders/textures/extra_tests.blood | — | — | blood3d.loaders.textures |
-| M-29 | CatmullRomCurve3 | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
+| M-29 | CatmullRomCurve3 (src/extras/curves/CatmullRomCurve3.js) | covered | M2 | pkg/blood3d/geometry/curves_tests.blood | — | — | blood3d.core |
 | Mat-04 | MeshPhysicalMaterial (src/materials/MeshPhysicalMaterial.js) | covered | C1-01 | pkg/blood3d/material/physical_tests.blood | — | — | blood3d.material |
 | Mat-05 | MeshPhongMaterial (src/materials/MeshPhongMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
 | Mat-06 | MeshLambertMaterial (src/materials/MeshLambertMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
@@ -145,10 +145,10 @@ Inventario sha256: `3d0953515c4d70b9005ef13859d36df5abfabc94d5909e519cda6a11fd2f
 | Mat-13 | LineDashedMaterial (src/materials/LineDashedMaterial.js), linedashed ShaderLib (src/renderers/shaders/ShaderLib/linedashed.glsl.js) | covered | C1-02 | pkg/blood3d/material/physical_tests.blood | — | — | blood3d.material |
 | Mat-15 | SpriteMaterial (src/materials/SpriteMaterial.js) | covered | M10 | pkg/blood3d/scene/features_tests.blood | — | — | blood3d.scene |
 | Mat-17 | RawShaderMaterial (src/materials/RawShaderMaterial.js) | covered | M7 | pkg/blood3d/shader/lib_tests.blood | — | — | blood3d.shader |
-| Mat-18 | MeshNormalMaterial | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
-| Mat-19 | MeshMatcapMaterial | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
-| Mat-20 | ShadowMaterial | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
-| Mat-21 | MeshDistanceMaterial | covered | M10 | pkg/blood3d/scene/distance_mat_tests.blood | — | — | blood3d.scene |
+| Mat-18 | MeshNormalMaterial (src/materials/MeshNormalMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/shading_tests.blood | — | — | blood3d.render.cpu |
+| Mat-19 | MeshMatcapMaterial (src/materials/MeshMatcapMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
+| Mat-20 | ShadowMaterial (src/materials/ShadowMaterial.js) | covered | M9 | pkg/blood3d/render/cpu/materials_ext_tests.blood | — | — | blood3d.render.cpu |
+| Mat-21 | MeshDistanceMaterial (src/materials/MeshDistanceMaterial.js) | covered | M10 | pkg/blood3d/scene/distance_mat_tests.blood | — | — | blood3d.scene |
 | O-05 | BatchedMesh (src/objects/BatchedMesh.js) | covered | C1-11 | pkg/blood3d/scene/c1_objects_tests.blood | — | — | blood3d.scene |
 | O-07 | SkinnedMesh (src/objects/SkinnedMesh.js) | covered | M10 | pkg/blood3d/testing/anim_e2e_tests.blood | — | — | blood3d.scene |
 | O-09 | Skeleton (src/objects/Skeleton.js) | covered | M10 | pkg/blood3d/scene/deform_stores_tests.blood | — | — | blood3d.scene |

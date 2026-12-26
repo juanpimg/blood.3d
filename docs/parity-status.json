@@ -574,7 +574,7 @@
   {
     "id": "LD-02",
     "tier": "P0",
-    "three_subject": "ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js)",
+    "three_subject": "ImageLoader (src/loaders/ImageLoader.js), ImageBitmapLoader (src/loaders/ImageBitmapLoader.js), TextureLoader (src/loaders/TextureLoader.js), CubeTextureLoader (src/loaders/CubeTextureLoader.js), CompressedTextureLoader (src/loaders/CompressedTextureLoader.js), DataTextureLoader (src/loaders/DataTextureLoader.js), TGALoader (examples/jsm/loaders/TGALoader.js)",
     "state": "covered",
     "milestone": "M16",
     "test_id": "pkg/blood3d/loaders/textures/load_tests.blood",
@@ -948,7 +948,7 @@
   {
     "id": "M-29",
     "tier": "P1",
-    "three_subject": "CatmullRomCurve3",
+    "three_subject": "CatmullRomCurve3 (src/extras/curves/CatmullRomCurve3.js)",
     "state": "covered",
     "milestone": "M2",
     "test_id": "pkg/blood3d/geometry/curves_tests.blood",
@@ -1113,7 +1113,7 @@
   {
     "id": "Mat-18",
     "tier": "P1",
-    "three_subject": "MeshNormalMaterial",
+    "three_subject": "MeshNormalMaterial (src/materials/MeshNormalMaterial.js)",
     "state": "covered",
     "milestone": "M9",
     "test_id": "pkg/blood3d/render/cpu/shading_tests.blood",
@@ -1124,7 +1124,7 @@
   {
     "id": "Mat-19",
     "tier": "P1",
-    "three_subject": "MeshMatcapMaterial",
+    "three_subject": "MeshMatcapMaterial (src/materials/MeshMatcapMaterial.js)",
     "state": "covered",
     "milestone": "M9",
     "test_id": "pkg/blood3d/render/cpu/materials_ext_tests.blood",
@@ -1135,7 +1135,7 @@
   {
     "id": "Mat-20",
     "tier": "P1",
-    "three_subject": "ShadowMaterial",
+    "three_subject": "ShadowMaterial (src/materials/ShadowMaterial.js)",
     "state": "covered",
     "milestone": "M9",
     "test_id": "pkg/blood3d/render/cpu/materials_ext_tests.blood",
@@ -1146,7 +1146,7 @@
   {
     "id": "Mat-21",
     "tier": "P1",
-    "three_subject": "MeshDistanceMaterial",
+    "three_subject": "MeshDistanceMaterial (src/materials/MeshDistanceMaterial.js)",
     "state": "covered",
     "milestone": "M10",
     "test_id": "pkg/blood3d/scene/distance_mat_tests.blood",

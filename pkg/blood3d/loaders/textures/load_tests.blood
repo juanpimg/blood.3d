@@ -46,6 +46,30 @@ fn push_u32_le_load(mut out: Vec<u8>, v: u32) {
     out.push(((v >> 24u32) & 0xFFu32).to_u8())
 }
 
+fn tga_sample_24() -> Vec<u8> {
+    let tga = Vec.filled(18u64, 0u8)
+    tga[2u64] = 2u8 // uncompressed true-color
+    tga[12u64] = 1u8; tga[14u64] = 2u8 // 1x2
+    tga[16u64] = 24u8
+    // Row 0 (bottom): blue in BGR.
+    tga.push(255u8); tga.push(0u8); tga.push(0u8)
+    // Row 1 (top): red in BGR.
+    tga.push(0u8); tga.push(0u8); tga.push(255u8)
+    tga
+}
+
+fn tga_sample_32_top() -> Vec<u8> {
+    let tga = Vec.filled(18u64, 0u8)
+    tga[2u64] = 2u8
+    tga[12u64] = 2u8; tga[14u64] = 1u8 // 2x1
+    tga[16u64] = 32u8
+    tga[17u64] = 0x28u8 // top-left origin, 8 alpha bits
+    // BGR(A): (30, 20, 10, 128) and (60, 50, 40, 64).
+    tga.push(10u8); tga.push(20u8); tga.push(30u8); tga.push(128u8)
+    tga.push(40u8); tga.push(50u8); tga.push(60u8); tga.push(64u8)
+    tga
+}
+
 fn hdr_sample(w: u32, h: u32) -> HdrImage {
     let n = (w * h * 4u32).to_u64()
     let out: Vec<f32> = Vec.with_capacity(n)
@@ -110,6 +134,44 @@ test "LD-02: load_image decodes PPM and carries PNG untouched" {
         }
         _ => assert false
     }
+}
+
+test "TGALoader: detect_format and load_image decode uncompressed true-color TGA" {
+    if detect_format(tga_sample_24().view_of()) is .Some(f) { assert f == .Tga } else { assert false }
+    match try_image(tga_sample_24().view_of()) {
+        .Ok(.Rgba8(img)) => {
+            assert img.width == 1u32 && img.height == 2u32
+            assert img.pixels[0u64] == 255u8 && img.pixels[1u64] == 0u8 && img.pixels[2u64] == 0u8
+            assert img.pixels[4u64] == 0u8 && img.pixels[5u64] == 0u8 && img.pixels[6u64] == 255u8
+        }
+        _ => assert false
+    }
+    if detect_format(tga_sample_32_top().view_of()) is .Some(f) { assert f == .Tga } else { assert false }
+    match try_image(tga_sample_32_top().view_of()) {
+        .Ok(.Rgba8(img)) => {
+            assert img.width == 2u32 && img.height == 1u32
+            assert img.pixels[0u64] == 30u8 && img.pixels[1u64] == 20u8
+            assert img.pixels[2u64] == 10u8 && img.pixels[3u64] == 128u8
+            assert img.pixels[4u64] == 60u8 && img.pixels[7u64] == 64u8
+        }
+        _ => assert false
+    }
+    // Compressed, colormapped, truncated and zero-sized TGA headers are not TGA
+    // payloads this loader can decode, so they stay unrecognised (B3D-0065).
+    let rle = tga_sample_24()
+    rle[2u64] = 10u8
+    assert detect_format(rle.view_of()) is .None
+    let mapped = tga_sample_24()
+    mapped[1u64] = 1u8
+    assert detect_format(mapped.view_of()) is .None
+    let full = tga_sample_24()
+    let short: Vec<u8> = Vec.new()
+    let i = 0u64
+    while i < 17u64 { short.push(full[i]); i += 1u64 }
+    assert detect_format(short.view_of()) is .None
+    let empty = tga_sample_24()
+    empty[12u64] = 0u8; empty[13u64] = 0u8
+    assert detect_format(empty.view_of()) is .None
 }
 
 test "LD-02: load_image reports compressed KTX2 metadata" {

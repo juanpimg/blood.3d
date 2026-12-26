@@ -27,7 +27,7 @@ test "curves: a cubic bezier is symmetric" {
     assert near_vec3(c.point(1.0), math.Vec3.new(10.0, 0.0, 0.0), 1.0e-6)
 }
 
-test "curves: a catmull-rom passes through its points" {
+test "M-29: CatmullRomCurve3 passes through every control point and honours closed/tension" {
     let ps: [math.Vec3] = [
         math.Vec3.ZERO,
         math.Vec3.new(1.0, 0.0, 0.0),
@@ -35,11 +35,23 @@ test "curves: a catmull-rom passes through its points" {
         math.Vec3.new(3.0, 0.0, 0.0),
     ]
     let c = Curve.catmull_rom(ps, false, 0.5)
-    assert near_vec3(c.point(0.0), ps[0], 1.0e-5)
-    assert near_vec3(c.point(1.0), ps[3], 1.0e-5)
+    assert c.kind() == CurveKind.CatmullRom
+    assert c.point_count() == 4u64
+    assert c.get_points(12).len() == 13u64
+    let i = 0u64
+    while i < 4u64 {
+        assert near_vec3(c.point(i.to_f32() / 3.0f32), ps[i], 1.0e-5)
+        i += 1u64
+    }
     let mid = c.point(0.5)
     assert std.f32.is_finite(mid.x)
     assert c.length(32) > 3.0
+    let loose = Curve.catmull_rom(ps, false, 0.0)
+    assert std.f32.abs(loose.point(0.5).y - mid.y) > 1.0e-3
+    let closed = Curve.catmull_rom(ps, true, 0.5)
+    assert near_vec3(closed.point(0.0), closed.point(1.0), 1.0e-5)
+    assert near_vec3(closed.point(0.0), ps[0], 1.0e-5)
+    assert closed.length(32) > c.length(32)
 }
 
 test "curves: a curve path concatenates its curves" {
