@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1497 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1501 tests verdes,
 328/328 familias de paridad cubiertas (52 huecos documentados), 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -156,6 +156,9 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 - **TDD, DRY, YAGNI:** cada cambio empieza por el test que falla, incluye solo
   lo que su hito necesita y termina con `blood check`, `blood lint`, sus tests
   y un commit.
+- **Bitácora de rendimiento:** toda optimización añade una entrada a
+  `bench/perf-log.jsonl` (hipótesis, decisión, métricas y paridad exacta),
+  validada por `tools/check-perf-log.sh` en `tools/ai-gates.sh docs`.
 - **No se commitea** `.blood/` ni `dist/` (ya están en `.gitignore`).
 
 ## Cómo verificar sin GPU

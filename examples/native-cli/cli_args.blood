@@ -61,6 +61,10 @@ pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std
         let c = native_cli.project_cli.dispatch(argv)
         return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
     }
+    if cmd == "qa" {
+        let c = native_cli.qa_cli.dispatch(argv)
+        return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
+    }
     if cmd == "proof" {
         let c = native_cli.proof_cli.dispatch(argv)
         return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }

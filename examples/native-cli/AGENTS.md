@@ -113,3 +113,40 @@ Fixtures: `fixtures/bad_film.json` (dimensión negativa y `fps=0`),
   con `--out` extrae el primer frame y con `--frames N` acota la decodificación.
   Si `ffmpeg` falla o no se decodifica ningún frame devuelve exit 1; los errores
   de uso devuelven exit 2. Diagnósticos siempre en stderr.
+
+## QA de vídeo (`qa_cli.blood`)
+
+`qa <video> [--checks flash,loop,clipping] [--loop-threshold N]
+[--flash-delta N] [--json]` decodifica con `ffprobe` + `ffmpeg`
+(`scale=64:-1,format=gray`) en streaming, sin retener píxeles de frame: guarda
+solo la luminancia media por frame y cuenta píxeles extremos. Los umbrales por
+defecto son `loop-threshold=24` y `flash-delta=96` (0–255).
+
+- `flash`: falla si hay un pico arriba/abajo en 1 s deslizante o >2 cambios
+  grandes en esa ventana (`flash_fail`); reporta `{ok,violations}`.
+- `loop`: `delta = |luma[0] − luma[last]|`, falla si supera `--loop-threshold`;
+  reporta `{ok,delta}`.
+- `clipping`: global, cuenta píxeles ≥250 (`high_pct`) y ≤5 (`low_pct`);
+  falla si alguno supera el 99,5 % (menos del 0,5 % de píxeles no extremos);
+  reporta `{ok,high_pct,low_pct}`.
+
+`--json` emite `{ok,video,frames,checks:{flash,loop,clipping}}` con orden de
+claves estable; la salida de texto es una línea compacta con `loop_delta`,
+`max_luma`, `high_pct` y `low_pct`. Exit 0 si pasan todos los checks activos,
+1 si falla alguno o falla la decodificación, 2 por error de uso. Diagnósticos
+siempre en stderr. Los tests generan fixtures MKV gray sin pérdida con `ffmpeg`
+en `/tmp/opencode/b3d-cli-qa-tests` (sin Chrome ni GPU).
+
+```sh
+tools/blood3d qa /tmp/opencode/b3d-cli-qa-tests/loop3.mkv --json
+tools/check-perf-log.sh
+sh tools/tests/check_perf_log_test.sh
+```
+
+## Bitácora de rendimiento
+
+`bench/perf-log.jsonl` guarda cada experimento de optimización (hipótesis,
+decisión `baseline`/`keep`/`discard`, `metrics`, `parity` y `notes`); toda
+optimización añade una entrada. El esquema y el protocolo están en
+`docs/performance.md`, y `tools/check-perf-log.sh` valida la bitácora en
+`tools/ai-gates.sh docs`.

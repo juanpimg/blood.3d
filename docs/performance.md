@@ -240,3 +240,39 @@ programable/manual en `.github/workflows/ci.yml` con
 bloquear la CI normal. El corto de escaparate (`films/showcase`, 1080×1920,
 8 s a 24 fps, `run_v2`) integra L5 + L2 + L3 + L4 + L6 + L1 + L9 + L11 y su
 QA visual está en `/tmp/opencode/showcase-qa/`.
+
+## Bitácora de experimentos de rendimiento (`bench/perf-log.jsonl`)
+
+Toda optimización —aceptada o descartada— añade una línea JSON a
+`bench/perf-log.jsonl` con la hipótesis, la decisión, la medición y la prueba
+de paridad exacta. La bitácora es append-only y ordenada por `ts`: nunca se
+reescribe una entrada para disfrazar una regresión ni se sube un techo sin
+acta en `bench/calibration.md`.
+
+Esquema de cada línea (un objeto JSON por línea, RFC 8259 estricto):
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `ts` | `str` | Fecha UTC ISO-8601 `YYYY-MM-DDTHH:MM:SSZ`, no decreciente entre líneas |
+| `id` | `str` | Identificador único no vacío del experimento |
+| `hypothesis` | `str` | Hipótesis comprobable, no vacía |
+| `decision` | `str` | `baseline`, `keep` o `discard` |
+| `metrics` | objeto | No vacío; cada valor es un número finito con unidad en el nombre (`*_ms`, `*_mib`, `*_bytes`, `*_tests`) |
+| `parity` | objeto | Familias cubiertas, huecos y prueba de paridad exacta / goldens / hashes |
+| `notes` | `str` | Procedencia: comando, hardware, receta y hashes; texto libre |
+
+Las entradas `keep`/`discard` registran mediana, MAD y carga del protocolo
+único (§5.4) y el resultado de la paridad exacta frente a la baseline. La
+primera línea del fichero es la baseline verificada de la Ola 14 (1497 tests,
+53 tests del MCP, 328/328 paridad, C9 v9 y render CPU v9 `c458aa20…` /
+`ccaa6ee8…`).
+
+```sh
+tools/check-perf-log.sh
+sh tools/tests/check_perf_log_test.sh
+```
+
+`tools/check-perf-log.sh` valida JSON por línea, campos obligatorios,
+`decision`, `metrics` no vacío y orden temporal no decreciente; está cableado
+en `tools/ai-gates.sh docs`. El test autónomo con fixtures válidos e inválidos
+vive en `tools/tests/check_perf_log_test.sh`.

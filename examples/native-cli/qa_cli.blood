@@ -1,0 +1,465 @@
+namespace native_cli.qa_cli
+
+// ---------------------------------------------------------------------------
+// Deterministic video QA: `ffprobe` for geometry/fps and `ffmpeg` streaming
+// 64-pixel-wide grayscale frames for mean/max luma, flashes, loop seam and
+// clipped extremes. Frame size stays bounded (64 x scaled height) and only
+// per-frame means are kept in memory, so arbitrarily long videos are cheap.
+// ---------------------------------------------------------------------------
+
+/// Serialised result of the `flash` check.
+@derive(std.Json, Copy)
+pub struct FlashCheck {
+    /// True when no flash or strobe burst was found.
+    pub ok: bool
+    /// Number of distinct flash/strobe bursts within a 1 s sliding window.
+    pub violations: u64
+}
+
+/// Serialised result of the `loop` check.
+@derive(std.Json, Copy)
+pub struct LoopCheck {
+    /// True when the first-to-last luma delta is within the threshold.
+    pub ok: bool
+    /// Absolute mean luma difference between the first and last frame (0–255).
+    pub delta: f64
+}
+
+/// Serialised result of the `clipping` check.
+@derive(std.Json, Copy)
+pub struct ClippingCheck {
+    /// True when neither near-white nor near-black pixels dominate the video.
+    pub ok: bool
+    /// Percentage of sampled pixels with luma >= 250.
+    pub high_pct: f64
+    /// Percentage of sampled pixels with luma <= 5.
+    pub low_pct: f64
+}
+
+/// Serialised set of the three QA checks, in stable declaration order.
+@derive(std.Json, Copy)
+pub struct QaChecks {
+    /// Flash and strobe detection.
+    pub flash: FlashCheck
+    /// Loop seam detection.
+    pub r#loop: LoopCheck
+    /// Global clipping detection.
+    pub clipping: ClippingCheck
+}
+
+/// Stable JSON payload of `qa --json`, in declaration order.
+@derive(std.Json)
+pub struct QaJson {
+    /// True when every enabled check passed.
+    pub ok: bool
+    /// Video path as requested on the command line.
+    pub video: str
+    /// Number of decoded grayscale frames.
+    pub frames: u64
+    /// Individual check results.
+    pub checks: QaChecks
+}
+
+/// Pure result of a `qa` invocation: stdout, stderr and exit status.
+pub struct QaResult {
+    /// Exit code: 0 ok, 1 QA or decode failure, 2 usage error.
+    pub status: u8
+    /// Complete standard output, including its trailing newline when non-empty.
+    pub stdout: str
+    /// Complete standard error, including its trailing newline when non-empty.
+    pub stderr: str
+}
+
+/// Selection of checks requested by `--checks`.
+@derive(Copy)
+pub struct QaSelection {
+    /// Run flash/strobe detection.
+    pub flash: bool
+    /// Run loop-seam detection.
+    pub r#loop: bool
+    /// Run global clipping detection.
+    pub clipping: bool
+}
+
+@derive(std.Json)
+struct ProbeStream {
+    width: u32
+    height: u32
+    r_frame_rate: str
+}
+
+@derive(std.Json)
+struct ProbeJson {
+    streams: Vec<ProbeStream>
+}
+
+/// Parses `--checks` as a comma-separated subset of `flash,loop,clipping`.
+pub fn parse_checks(s: str) -> Option<QaSelection> {
+    let sel = QaSelection { flash: false, r#loop: false, clipping: false }
+    let parts = s.split(",")
+    if parts.is_empty() { return .None }
+    let i = 0u64
+    while i < parts.len() {
+        let tok = parts[i].trim()
+        if tok == "flash" { sel.flash = true }
+        else if tok == "loop" { sel.r#loop = true }
+        else if tok == "clipping" { sel.clipping = true }
+        else { return .None }
+        i += 1u64
+    }
+    .Some(sel)
+}
+
+/// Computes `|means[0] - means[last]|` in 0–255, or 0 for an empty stream.
+pub fn loop_delta(means: [f64]) -> f64 {
+    if means.is_empty() { return 0.0f64 }
+    std.f64.abs(means[0u64] - means[means.len() - 1u64])
+}
+
+/// Detects flash spikes (an up/down pair in 1 s) and strobes (>2 large changes
+/// in 1 s), returning the number of distinct bursts.
+pub fn check_flash(means: [f64], fps: f64, delta: f64) -> FlashCheck {
+    let window = std.f64.max(1.0f64, std.f64.round(fps)).to_u64()
+    let n = means.len()
+    let violations = 0u64
+    let i = 1u64
+    while i < n {
+        let start = if i > window { i - window } else { 1u64 }
+        let j = i
+        let count = 0u64
+        let has_up = false
+        let has_down = false
+        loop {
+            let d = means[j] - means[j - 1u64]
+            if std.f64.abs(d) >= delta {
+                count += 1u64
+                if d > 0.0f64 { has_up = true } else { has_down = true }
+            }
+            if j == start { break }
+            j -= 1u64
+        }
+        if count > 2u64 || (count >= 2u64 && has_up && has_down) {
+            return FlashCheck { ok: false, violations: violations + 1u64 }
+        }
+        i += 1u64
+    }
+    FlashCheck { ok: true, violations: 0u64 }
+}
+
+/// Dispatches `qa` from `argv` (subcommand first).
+pub fn dispatch(argv: [str]) -> QaResult
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let json = false
+    let video = ""
+    let sel = QaSelection { flash: true, r#loop: true, clipping: true }
+    let loop_threshold = 24.0f64
+    let flash_delta = 96.0f64
+    let i = 1u64
+    while i < argv.len() {
+        let a = argv[i]
+        if a == "--json" {
+            json = true
+        } else if a == "--checks" {
+            if i + 1u64 >= argv.len() { return usage("qa: --checks requires flash,loop,clipping") }
+            let parsed = parse_checks(argv[i + 1u64]) ?? return usage("qa: unknown check in --checks")
+            sel = parsed
+            i += 1u64
+        } else if a == "--loop-threshold" {
+            if i + 1u64 >= argv.len() { return usage("qa: --loop-threshold requires 0..255") }
+            let v = parse_threshold(argv[i + 1u64]) ?? return usage("qa: --loop-threshold requires 0..255")
+            loop_threshold = v
+            i += 1u64
+        } else if a == "--flash-delta" {
+            if i + 1u64 >= argv.len() { return usage("qa: --flash-delta requires 0..255") }
+            let v = parse_threshold(argv[i + 1u64]) ?? return usage("qa: --flash-delta requires 0..255")
+            flash_delta = v
+            i += 1u64
+        } else if a.starts_with("-") {
+            return usage("qa: unknown flag '${a}'")
+        } else if video.is_empty() {
+            video = a.clone()
+        } else {
+            return usage("qa: unexpected argument '${a}'")
+        }
+        i += 1u64
+    }
+    if video.is_empty() {
+        return usage("qa: usage: tools/blood3d qa <video> [--checks flash,loop,clipping] [--loop-threshold N] [--flash-delta N] [--json]")
+    }
+    let root = workspace_root() ?? return failure("qa: workspace root not found")
+    let path = if video.starts_with("/") {
+        std.path.normalize(video)
+    } else {
+        std.path.normalize("${root}/${video}")
+    }
+    if !file_exists(path) {
+        return failure("qa: video not found: ${video}")
+    }
+    let probe = std.sys.command("ffprobe")
+    std.sys.arg(mut probe, "-v")
+    std.sys.arg(mut probe, "error")
+    std.sys.arg(mut probe, "-select_streams")
+    std.sys.arg(mut probe, "v:0")
+    std.sys.arg(mut probe, "-show_entries")
+    std.sys.arg(mut probe, "stream=width,height,r_frame_rate")
+    std.sys.arg(mut probe, "-of")
+    std.sys.arg(mut probe, "json")
+    std.sys.arg(mut probe, path)
+    let pr: Result<std.sys.BytesOutput, std.sys.IoError> = try std.sys.run_bytes(probe, 1048576u64)
+    let meta_bytes = match pr {
+        .Ok(o) => {
+            if !exit_ok(o.status) || o.truncated {
+                return failure("qa: ffprobe failed for '${video}'")
+            }
+            o.stdout
+        }
+        .Err(_) => return failure("qa: cannot run ffprobe"),
+    }
+    let meta_text = to_utf8(meta_bytes.view_of()) ?? return failure("qa: ffprobe output is not UTF-8")
+    let meta_dec: Result<ProbeJson, std.json.Bad> = try std.json.decode<ProbeJson>(meta_text)
+    let meta = match meta_dec {
+        .Ok(v) => v
+        .Err(_) => return failure("qa: cannot parse ffprobe output"),
+    }
+    if meta.streams.is_empty() {
+        return failure("qa: video has no visual stream")
+    }
+    let stream = meta.streams[0u64]
+    if stream.width == 0u32 || stream.height == 0u32 {
+        return failure("qa: invalid source dimensions")
+    }
+    // `scale=64:-1` rounds the height to the nearest integer from the aspect.
+    let scaled_h = ((stream.height.to_u64() * 64u64 * 2u64 + stream.width.to_u64())
+        / (2u64 * stream.width.to_u64()))
+    let frame_bytes = 64u64 * scaled_h
+    let fps = parse_fps(stream.r_frame_rate)
+    let window_fps = if fps > 0.0f64 { fps } else { 24.0f64 }
+
+    let cmd = std.sys.command("ffmpeg")
+    std.sys.arg(mut cmd, "-v")
+    std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-i")
+    std.sys.arg(mut cmd, path)
+    std.sys.arg(mut cmd, "-vf")
+    std.sys.arg(mut cmd, "scale=64:-1,format=gray")
+    std.sys.arg(mut cmd, "-f")
+    std.sys.arg(mut cmd, "rawvideo")
+    std.sys.arg(mut cmd, "-pix_fmt")
+    std.sys.arg(mut cmd, "gray")
+    std.sys.arg(mut cmd, "-")
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stdin = std.sys.StdinMode.Null
+    opts.stdout = std.sys.Stream.Capture
+    opts.stderr = std.sys.Stream.Capture
+    let child = match try std.sys.spawn_io(cmd, opts) {
+        .Ok(c) => c
+        .Err(_) => return failure("qa: cannot run ffmpeg"),
+    }
+    let v = stream_stats(move child, frame_bytes)
+    if !v.err.is_empty() {
+        return failure("qa: ${v.err}")
+    }
+    if v.frames == 0u64 || v.pending != 0u64 {
+        return failure("qa: incomplete grayscale frame stream")
+    }
+    let total_pixels = v.frames * frame_bytes
+    let means = v.means
+    let flash = if sel.flash {
+        check_flash(means.view_of(), window_fps, flash_delta)
+    } else {
+        FlashCheck { ok: true, violations: 0u64 }
+    }
+    let delta = loop_delta(means.view_of())
+    let loop_check = LoopCheck {
+        ok: !sel.r#loop || delta <= loop_threshold,
+        delta,
+    }
+    let high_pct = v.high.to_f64() * 100.0f64 / total_pixels.to_f64()
+    let low_pct = v.low.to_f64() * 100.0f64 / total_pixels.to_f64()
+    let clipping = ClippingCheck {
+        ok: !sel.clipping || (high_pct <= 99.5f64 && low_pct <= 99.5f64),
+        high_pct,
+        low_pct,
+    }
+    let all_ok = flash.ok && loop_check.ok && clipping.ok
+    let payload = QaJson {
+        ok: all_ok
+        video: video.clone()
+        frames: v.frames
+        checks: QaChecks { flash, r#loop: loop_check, clipping },
+    }
+    if json {
+        return QaResult {
+            status: if all_ok { 0u8 } else { 1u8 }
+            stdout: "${std.json.encode<QaJson>(payload)}\n"
+            stderr: "",
+        }
+    }
+    QaResult {
+        status: if all_ok { 0u8 } else { 1u8 }
+        stdout: "qa: video=${video} frames=${payload.frames} ok=${all_ok} flash=${payload.checks.flash.ok} violations=${payload.checks.flash.violations} loop_delta=${fmt_f64(delta)} max_luma=${v.max_luma} high_pct=${fmt_f64(high_pct)} low_pct=${fmt_f64(low_pct)}\n"
+        stderr: "",
+    }
+}
+
+struct StatStream {
+    means: Vec<f64>
+    frames: u64
+    high: u64
+    low: u64
+    max_luma: u8
+    pending: u64
+    err: str
+}
+
+/// Streams grayscale frames in fixed-size chunks, computing per-frame mean and
+/// max luma plus global near-white/near-black pixel counts without retaining
+/// frame pixels.
+fn stream_stats(move child: std.sys.IoChild, frame_bytes: u64) -> StatStream
+    needs { std.sys.Process } {
+    let means: Vec<f64> = Vec.new<f64>()
+    let pending: Vec<u8> = Vec.with_capacity(frame_bytes * 2u64)
+    let chunk = std.bytes.Bytes.with_capacity(65536u64)
+    let frames = 0u64
+    let high = 0u64
+    let low = 0u64
+    let max_luma = 0u8
+    loop {
+        chunk.clear()
+        let n: Result<u64, std.sys.IoError> = try child.read_stdout_some(mut chunk)
+        match n {
+            .Err(_) => {
+                child.abort()
+                return StatStream { means, frames, high, low, max_luma, pending: 1u64, err: "ffmpeg decode failed" }
+            }
+            .Ok(k) => {
+                if k == 0u64 { break }
+                std.Vec.push_bytes(mut pending, chunk.view_of())
+                while pending.len() >= frame_bytes {
+                    let frame = pending.view_range(0u64, frame_bytes)
+                    let sum = 0u64
+                    let max = 0u8
+                    let hi = 0u64
+                    let lo = 0u64
+                    let i = 0u64
+                    while i < frame_bytes {
+                        let p = frame[i]
+                        sum += p.to_u64()
+                        if p > max { max = p }
+                        if p >= 250u8 { hi += 1u64 }
+                        if p <= 5u8 { lo += 1u64 }
+                        i += 1u64
+                    }
+                    means.push(sum.to_f64() / frame_bytes.to_f64())
+                    high += hi
+                    low += lo
+                    if max > max_luma { max_luma = max }
+                    frames += 1u64
+                    std.Vec.consume(mut pending, frame_bytes)
+                }
+            }
+        }
+    }
+    let out: Result<std.sys.Output, std.sys.IoError> = try child.close()
+    match out {
+        .Err(_) => StatStream { means, frames, high, low, max_luma, pending: pending.len(), err: "ffmpeg wait failed" }
+        .Ok(o) => {
+            if !exit_ok(o.status) {
+                StatStream { means, frames, high, low, max_luma, pending: pending.len(), err: "ffmpeg failed" }
+            } else {
+                StatStream { means, frames, high, low, max_luma, pending: pending.len(), err: "" }
+            }
+        }
+    }
+}
+
+/// Walks up from the current directory to find the pinned workspace root.
+fn workspace_root() -> Option<str> needs { std.sys.Fs, std.sys.Env } {
+    let cwd = std.sys.Env.var("PWD").unwrap_or(".")
+    let dir = std.path.normalize(cwd)
+    loop {
+        if file_exists("${dir}/workspace.blood")
+            && file_exists("${dir}/examples/native-cli/package.blood") {
+            return .Some(dir)
+        }
+        let parent: Option<str> = try { .Some(std.path.parent(dir)?) }
+            catch { _ => .None }
+        match parent {
+            .Some(p) => {
+                if p == dir { return .None }
+                dir = p
+            }
+            .None => return .None
+        }
+    }
+}
+
+fn exit_ok(exit: std.sys.Exit) -> bool {
+    match exit {
+        .Code { code: 0u8 } => true
+        _ => false
+    }
+}
+
+fn to_utf8(bytes: [u8]) -> Option<str> {
+    let r: Result<str, std.Malformed> = try std.text.from_utf8_slice(bytes)
+    match r {
+        .Ok(v) => .Some(v)
+        .Err(_) => .None
+    }
+}
+
+fn file_exists(path: str) -> bool needs { std.sys.Fs } {
+    let r: Result<bool, std.sys.IoError> = try std.sys.Fs.exists(path)
+    match r {
+        .Ok(v) => v
+        .Err(_) => false
+    }
+}
+
+fn parse_threshold(s: str) -> Option<f64> {
+    let r: Result<f64, u8> = try { .Ok(std.num.parse_f64(s)?) }
+        catch { _ => .Err(1u8) }
+    match r {
+        .Ok(v) => {
+            if v < 0.0f64 || v > 255.0f64 || !std.f64.is_finite(v) {
+                .None
+            } else {
+                .Some(v)
+            }
+        }
+        .Err(_) => .None
+    }
+}
+
+/// Parses an ffprobe `r_frame_rate` such as `24/1` or `30000/1001`.
+fn parse_fps(s: str) -> f64 {
+    let parts = s.split("/")
+    if parts.len() != 2u64 { return 0.0f64 }
+    let num = parse_u64(parts[0u64].trim())
+    let den = parse_u64(parts[1u64].trim())
+    if num == 0u64 || den == 0u64 { return 0.0f64 }
+    num.to_f64() / den.to_f64()
+}
+
+fn parse_u64(s: str) -> u64 {
+    let r: Result<u64, u8> = try { .Ok(std.num.parse_u64(s)?) }
+        catch { _ => .Err(1u8) }
+    match r {
+        .Ok(v) => v
+        .Err(_) => 0u64
+    }
+}
+
+fn fmt_f64(v: f64) -> str {
+    let scaled = (v * 1000.0f64 + 0.5f64).to_u64()
+    "${scaled / 1000u64}.${scaled % 1000u64}"
+}
+
+fn failure(move stderr: str) -> QaResult {
+    QaResult { status: 1u8, stdout: "", stderr: "${stderr}\n" }
+}
+
+fn usage(move stderr: str) -> QaResult {
+    QaResult { status: 2u8, stdout: "", stderr: "${stderr}\n" }
+}

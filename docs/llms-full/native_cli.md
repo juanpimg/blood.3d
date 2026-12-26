@@ -15,7 +15,7 @@
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 33 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 44 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/native-cli/catalog.blood`
 
@@ -317,3 +317,91 @@ Pure result of a `proof` invocation: stdout, stderr and exit status.
 ### `pub fn dispatch(argv: [str]) -> ProofResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
 
 Dispatches `proof` from `argv` (subcommand first).
+
+## `examples/native-cli/qa_cli.blood`
+
+### `pub struct ClippingCheck`
+
+Serialised result of the `clipping` check.
+
+**Miembros:**
+
+- `ok`: True when neither near-white nor near-black pixels dominate the video.
+- `high_pct`: Percentage of sampled pixels with luma >= 250.
+- `low_pct`: Percentage of sampled pixels with luma <= 5.
+
+### `pub struct FlashCheck`
+
+Serialised result of the `flash` check.
+
+**Miembros:**
+
+- `ok`: True when no flash or strobe burst was found.
+- `violations`: Number of distinct flash/strobe bursts within a 1 s sliding window.
+
+### `pub struct LoopCheck`
+
+Serialised result of the `loop` check.
+
+**Miembros:**
+
+- `ok`: True when the first-to-last luma delta is within the threshold.
+- `delta`: Absolute mean luma difference between the first and last frame (0–255).
+
+### `pub struct QaChecks`
+
+Serialised set of the three QA checks, in stable declaration order.
+
+**Miembros:**
+
+- `flash`: Flash and strobe detection.
+- `loop`: Loop seam detection.
+- `clipping`: Global clipping detection.
+
+### `pub struct QaJson`
+
+Stable JSON payload of `qa --json`, in declaration order.
+
+**Miembros:**
+
+- `ok`: True when every enabled check passed.
+- `video`: Video path as requested on the command line.
+- `frames`: Number of decoded grayscale frames.
+- `checks`: Individual check results.
+
+### `pub struct QaResult`
+
+Pure result of a `qa` invocation: stdout, stderr and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 1 QA or decode failure, 2 usage error.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub struct QaSelection`
+
+Selection of checks requested by `--checks`.
+
+**Miembros:**
+
+- `flash`: Run flash/strobe detection.
+- `loop`: Run loop-seam detection.
+- `clipping`: Run global clipping detection.
+
+### `pub fn check_flash(means: [f64], fps: f64, delta: f64) -> FlashCheck`
+
+Detects flash spikes (an up/down pair in 1 s) and strobes (>2 large changes
+in 1 s), returning the number of distinct bursts.
+
+### `pub fn dispatch(argv: [str]) -> QaResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
+
+Dispatches `qa` from `argv` (subcommand first).
+
+### `pub fn loop_delta(means: [f64]) -> f64`
+
+Computes `|means[0] - means[last]|` in 0–255, or 0 for an empty stream.
+
+### `pub fn parse_checks(s: str) -> Option<QaSelection>`
+
+Parses `--checks` as a comma-separated subset of `flash,loop,clipping`.

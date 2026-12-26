@@ -578,3 +578,181 @@ test "cli: proof rejects invalid video and bad --frames" {
         assert r3.stdout == ""
     }
 }
+
+const QA_DIR: str = "/tmp/opencode/b3d-cli-qa-tests"
+
+/// Encodes a tiny lossless 64x64 gray MKV with exact per-frame luma values.
+fn qa_fixture(name: str, lumas: [u64]) -> Option<str>
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    std.sys.Fs.make_dir_all(QA_DIR) catch { _ => return .None }
+    let gray = "${QA_DIR}/${name}.gray"
+    let video = "${QA_DIR}/${name}.mkv"
+    let data: Vec<u8> = Vec.with_capacity(lumas.len() * 4096u64)
+    let i = 0u64
+    while i < lumas.len() {
+        let v = lumas[i].to_u8()
+        let j = 0u64
+        while j < 4096u64 {
+            data.push_byte(v)
+            j += 1u64
+        }
+        i += 1u64
+    }
+    std.sys.Fs.write(gray, data) catch { _ => return .None }
+    let enc = std.sys.command("ffmpeg")
+    std.sys.arg(mut enc, "-y")
+    std.sys.arg(mut enc, "-v")
+    std.sys.arg(mut enc, "error")
+    std.sys.arg(mut enc, "-f")
+    std.sys.arg(mut enc, "rawvideo")
+    std.sys.arg(mut enc, "-pix_fmt")
+    std.sys.arg(mut enc, "gray")
+    std.sys.arg(mut enc, "-s")
+    std.sys.arg(mut enc, "64x64")
+    std.sys.arg(mut enc, "-r")
+    std.sys.arg(mut enc, "8")
+    std.sys.arg(mut enc, "-i")
+    std.sys.arg(mut enc, gray)
+    std.sys.arg(mut enc, "-c:v")
+    std.sys.arg(mut enc, "ffv1")
+    std.sys.arg(mut enc, "-level")
+    std.sys.arg(mut enc, "3")
+    std.sys.arg(mut enc, "-pix_fmt")
+    std.sys.arg(mut enc, "gray")
+    std.sys.arg(mut enc, video)
+    let out = try { std.sys.run_bytes(enc, 0u64)? } catch { _ => return .None }
+    match out.status {
+        .Code { code: 0u8 } => .Some(video)
+        _ => .None
+    }
+}
+
+@derive(std.Json, Copy)
+struct QaFlashJson {
+    ok: bool
+    violations: u64
+}
+
+@derive(std.Json, Copy)
+struct QaLoopJson {
+    ok: bool
+    delta: f64
+}
+
+@derive(std.Json, Copy)
+struct QaClippingJson {
+    ok: bool
+    high_pct: f64
+    low_pct: f64
+}
+
+@derive(std.Json, Copy)
+struct QaChecksJson {
+    flash: QaFlashJson
+    r#loop: QaLoopJson
+    clipping: QaClippingJson
+}
+
+@derive(std.Json)
+struct QaTestJson {
+    ok: bool
+    video: str
+    frames: u64
+    checks: QaChecksJson
+}
+
+test "cli: qa on 3-frame fixture reports expected loop delta and stable JSON" {
+    provide { std.sys.Host } {
+        let path = qa_fixture("loop3", [10u64, 128u64, 200u64]) ?? return
+        let r = dispatch(["qa", path.clone(), "--json"])
+        assert r.status == 1u8
+        assert r.stderr == ""
+        let r2 = dispatch(["qa", path.clone(), "--json"])
+        assert r2.stdout == r.stdout
+        let p = std.json.decode<QaTestJson>(r.stdout)?
+        assert !p.ok
+        assert p.video == path
+        assert p.frames == 3u64
+        assert p.checks.flash.ok
+        assert p.checks.flash.violations == 0u64
+        assert !p.checks.r#loop.ok
+        assert p.checks.r#loop.delta == 190.0f64
+        assert p.checks.clipping.ok
+        assert p.checks.clipping.high_pct == 0.0f64
+        assert p.checks.clipping.low_pct == 0.0f64
+        let plain = dispatch(["qa", path.clone()])
+        assert plain.status == 1u8
+        assert plain.stderr == ""
+        assert plain.stdout.contains("loop_delta=190")
+        assert plain.stdout.contains("max_luma=200")
+    }
+}
+
+test "cli: qa detects synthetic flash 0->255->0 and fails with exit 1" {
+    provide { std.sys.Host } {
+        let path = qa_fixture("flash3", [0u64, 255u64, 0u64]) ?? return
+        let r = dispatch(["qa", path.clone(), "--json"])
+        assert r.status == 1u8
+        assert r.stderr == ""
+        let p = std.json.decode<QaTestJson>(r.stdout)?
+        assert !p.ok
+        assert p.frames == 3u64
+        assert !p.checks.flash.ok
+        assert p.checks.flash.violations >= 1u64
+        let strobe = qa_fixture("strobe5", [0u64, 255u64, 0u64, 255u64, 0u64]) ?? return
+        let r2 = dispatch(["qa", strobe, "--json"])
+        assert r2.status == 1u8
+        let p2 = std.json.decode<QaTestJson>(r2.stdout)?
+        assert !p2.checks.flash.ok
+        assert p2.checks.flash.violations >= 1u64
+    }
+}
+
+test "cli: qa --checks, --loop-threshold and clipping extremes are configurable" {
+    provide { std.sys.Host } {
+        let path = qa_fixture("loop3", [10u64, 128u64, 200u64]) ?? return
+        let loose = dispatch(["qa", path.clone(), "--loop-threshold", "200", "--json"])
+        assert loose.status == 0u8
+        let pl = std.json.decode<QaTestJson>(loose.stdout)?
+        assert pl.ok
+        assert pl.checks.r#loop.delta == 190.0f64
+        let white = qa_fixture("white2", [255u64, 255u64]) ?? return
+        let w = dispatch(["qa", white.clone(), "--json"])
+        assert w.status == 1u8
+        let pw = std.json.decode<QaTestJson>(w.stdout)?
+        assert pw.checks.clipping.high_pct > 99.5f64
+        assert !pw.checks.clipping.ok
+        let black = qa_fixture("black2", [0u64, 0u64]) ?? return
+        let b = dispatch(["qa", black, "--json"])
+        assert b.status == 1u8
+        let pb = std.json.decode<QaTestJson>(b.stdout)?
+        assert pb.checks.clipping.low_pct > 99.5f64
+        assert !pb.checks.clipping.ok
+        let flash = qa_fixture("flash3", [0u64, 255u64, 0u64]) ?? return
+        let only_loop = dispatch(["qa", flash.clone(), "--checks", "loop", "--json"])
+        assert only_loop.status == 0u8
+        let po = std.json.decode<QaTestJson>(only_loop.stdout)?
+        assert po.ok
+        assert po.checks.flash.ok
+        assert po.checks.flash.violations == 0u64
+        assert po.checks.r#loop.delta == 0.0f64
+    }
+}
+
+test "cli: qa rejects bad flags and missing video without fake ok" {
+    provide { std.sys.Host } {
+        let r = dispatch(["qa"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("usage")
+        let r2 = dispatch(["qa", "${QA_DIR}/missing.mkv", "--json"])
+        assert r2.status == 1u8
+        assert r2.stdout == ""
+        let r3 = dispatch(["qa", "no_such.mp4", "--checks", "nope", "--json"])
+        assert r3.status == 2u8
+        assert r3.stdout == ""
+        let r4 = dispatch(["qa", "no_such.mp4", "--loop-threshold", "bad", "--json"])
+        assert r4.status == 2u8
+        assert r4.stdout == ""
+    }
+}

@@ -3274,29 +3274,40 @@ struct	native_cli	CatalogMatchJson	pub struct CatalogMatchJson	One match object 
 struct	native_cli	CatalogResult	pub struct CatalogResult	Pure result of a catalog invocation: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	CheckJson	pub struct CheckJson	One named preflight check of `verify --json`.	docs/llms-full/native_cli.md
 struct	native_cli	CliResponse	pub struct CliResponse	Pure result of one CLI invocation: stdout text, stderr text and exit code.	docs/llms-full/native_cli.md
+struct	native_cli	ClippingCheck	pub struct ClippingCheck	Serialised result of the `clipping` check.	docs/llms-full/native_cli.md
 const	native_cli	DEFAULT_LIMIT	pub const DEFAULT_LIMIT: u64	Default number of matches returned by `catalog <query>`.	docs/llms-full/native_cli.md
 struct	native_cli	EffectiveJson	pub struct EffectiveJson	Effective parameters after `--set` overrides, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	FlashCheck	pub struct FlashCheck	Serialised result of the `flash` check.	docs/llms-full/native_cli.md
 struct	native_cli	ImageResult	pub struct ImageResult	Pure result of an image subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	InfoJson	pub struct InfoJson	Stable JSON payload of `info --json`, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	LoopCheck	pub struct LoopCheck	Serialised result of the `loop` check.	docs/llms-full/native_cli.md
 struct	native_cli	MeasureJson	pub struct MeasureJson	Perceptual and per-channel comparison of two PNGs for `measure --json`.	docs/llms-full/native_cli.md
 struct	native_cli	ParamsJson	pub struct ParamsJson	JSON payload of `params --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	PickJson	pub struct PickJson	One decoded RGBA8 pixel sample of `pick --json`.	docs/llms-full/native_cli.md
 struct	native_cli	ProjectResult	pub struct ProjectResult	Pure result of a project subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	ProofJson	pub struct ProofJson	Stable JSON payload of `proof --json`, in declaration order.	docs/llms-full/native_cli.md
 struct	native_cli	ProofResult	pub struct ProofResult	Pure result of a `proof` invocation: stdout, stderr and exit status.	docs/llms-full/native_cli.md
+struct	native_cli	QaChecks	pub struct QaChecks	Serialised set of the three QA checks, in stable declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	QaJson	pub struct QaJson	Stable JSON payload of `qa --json`, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	QaResult	pub struct QaResult	Pure result of a `qa` invocation: stdout, stderr and exit status.	docs/llms-full/native_cli.md
+struct	native_cli	QaSelection	pub struct QaSelection	Selection of checks requested by `--checks`.	docs/llms-full/native_cli.md
 struct	native_cli	RankedEntry	pub struct RankedEntry	A catalog entry ranked against one query.	docs/llms-full/native_cli.md
 struct	native_cli	RecipeInputsJson	pub struct RecipeInputsJson	Stable recipe inputs (no timestamps or absolute paths).	docs/llms-full/native_cli.md
 const	native_cli	TOOLCHAIN	pub const TOOLCHAIN: str	Pinned Blood toolchain of this workspace.	docs/llms-full/native_cli.md
 const	native_cli	VERSION	pub const VERSION: str	Release version of blood.3d.	docs/llms-full/native_cli.md
 struct	native_cli	VerifyJson	pub struct VerifyJson	JSON payload of `verify --json`, in declaration order.	docs/llms-full/native_cli.md
 fn	native_cli	check_assets	pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }	Checks that every declared asset exists, is non-empty and matches its optional SHA-256 digest.	docs/llms-full/native_cli.md
+fn	native_cli	check_flash	pub fn check_flash(means: [f64], fps: f64, delta: f64) -> FlashCheck	Detects flash spikes (an up/down pair in 1 s) and strobes (>2 large changes in 1 s), returning the number of distinct bursts.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }	Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ImageResult needs { std.sys.Fs }	Dispatches `pick <png> <x,y> [--json]` and `measure <a.png> <b.png> [--json]` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }	Dispatches `params` and `verify` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProofResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Dispatches `proof` from `argv` (subcommand first).	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> QaResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Dispatches `qa` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	is_render_command	pub fn is_render_command(cmd: str) -> bool	Whether `cmd` is one of the canonical headless render subcommands.	docs/llms-full/native_cli.md
+fn	native_cli	loop_delta	pub fn loop_delta(means: [f64]) -> f64	Computes `|means[0] - means[last]|` in 0–255, or 0 for an empty stream.	docs/llms-full/native_cli.md
 fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `help`, `info` and the agent subcommands, plus the `render`/`bench` canonical software renderer. Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`	docs/llms-full/native_cli.md
+fn	native_cli	parse_checks	pub fn parse_checks(s: str) -> Option<QaSelection>	Parses `--checks` as a comma-separated subset of `flash,loop,clipping`.	docs/llms-full/native_cli.md
 fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
 fn	native_cli	search	pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs }	Searches `docs/catalog.tsv` for `query`, returning up to `limit` matches ordered by relevance (exact name > name prefix > name tokens > signature and summary tokens), then by name, package and signature.	docs/llms-full/native_cli.md
 fn	native_viewer	main	pub fn main() -> u8	Headless native viewer: renders the canonical scene to a PNG file. Usage: `blood run native_viewer.main -- --out frame.png --software`	docs/llms-full/native_viewer.md
