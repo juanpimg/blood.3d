@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 9 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 10 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -11,7 +11,7 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1438/1438 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
+- **Tests:** 1449/1449 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 46/46 tests (44 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -19,6 +19,66 @@
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
+
+## Ola 10 (integrada en `main`: 10A / 10B / 10C)
+
+- **10B PT · hero/póster/demo (regresión crítica corregida):** `helmet_setup`
+  toma `mut imp_helmet` y aplica el transform del héroe sobre la escena del
+  llamador; desde el split `008a1e9` el casco quedaba enterrado en el origen
+  bajo el pedestal. Color display de una sola OETF sRGB sin curva
+  display→display por defecto (`frozen_showcase_look` solo A/B `look=frozen`),
+  exposición `0,88 → 1,70`, IBL `48² × 5 mips GGX × 48 muestras` con
+  `background_scale=0,52`, AO de contacto `pt_scene_enable_ao` (≤ 4 rayos
+  coseno, `0` por defecto) y denoise parametrizable
+  (`pt_denoise_progress_with`/`pt_render_frame_parallel_with_denoise`,
+  `firefly_k=3`). A/B 180×320 vs ref 32 spp: denoise 24,98 → 25,72 dB / SSIM
+  0,9260 → 0,9374; AO +0,33 dB / +0,0062 con +14 % de coste; contraste std
+  29,1 → 38,8 (`clipHi 0,07 %`, `clipLo 0,00 %`). **+2 tests PT (47/47).**
+  Póster final 1080×1920 24 spp, 8 workers, 252,4 s, 197,14 kspp/s,
+  `hash_fnv64=4895883300356620843`,
+  `sha256=078cdd6440a7cd78bcff7746d4c5dc7c40ccc4141f69d84a4de71789408f03fc`;
+  `verify-determinism.sh` (muestra `180x320 4spp`, no el póster) 2 corridas
+  `fnv64=9364724853974261587`, `sha256=71dc1544…`. Demo 360×640, 60 frames,
+  30 fps, 2 spp, 4 workers MCP, 35,2 s, `video_sha256=1c7b7b36…`,
+  `recipe_hash=befd91ab…`, `verify_artifact ok=true` bit-exacto `[f0,f30,f59]`,
+  `ffprobe` h264 yuv420p 360×640 30/1 60 frames 2,000 s 652 670 B, frame 30
+  `pixel_blake3=328c9052…`; golden Cornell `d629e8d9…` intacto. Limitaciones:
+  fondo superior ~28 % plano, facetas low-poly del zorro, moteado a 2 spp,
+  suelo suavizado por denoiser, IBL analítica.
+- **10C materiales v2 (`Mat-18`..`Mat-21`):** integrados en `render_scene_v2`
+  mediante despacho compile-time antes de la rama PBR: `Normal` (flat shading),
+  `Matcap` (`material.matcap(color)`, `matcap_uv` + tint/fallback), `Shadow`
+  (`material.shadow_material(color, opacity)`, visibilidad `ShadowMap`/CSM,
+  `Blend.Normal`/`Cull.None`/sin depth write) y `Distance`
+  (`material.distance(ref, near, far)`, `DistanceMaterial.encode_depth`, mask
+  alpha). Enum cerrado: 8 canónicos (`count()==8`, tabla congelada intacta) +
+  3 variantes compile-time (`all_count()==11`); layouts `Material` 100 B,
+  `MaterialExtV2` 84 B, `DrawItem` 56 B intactos. **+9 tests (1449/1449)**,
+  paridad 318/318 (69 huecos), corpus y showcase f405 `8c9467c4…` intactos.
+  Límites: G-buffer de una capa (Shadow sin composición multicapa), matcap
+  escala 0,49 sin `viewDir`/normal maps, distance gris lineal `[0,1]` sin
+  `packDepthToRGBA`.
+- **10A GPU C9 (no cerrado):** `bench/browser/showcase-gpu.js` corrige el
+  default glTF `metallic: pbr.metallicFactor ?? 0` (1 línea; Blood importa
+  `metal=0`). Diagnóstico medido (`/home/jp/opencode-gpu-qa/v10/`): los goldens
+  CPU usan `post: neutral` = **una sola OETF sRGB del HDR lineal** (sin
+  AgX/exposición 1,12/WB/viñeta 0,46/bloom/SSAO/FXAA/grano), mientras 8A
+  aplicaba AgX+WB encima deprimiendo medios ~10×; `raw_shadow=depth*2-1`
+  anulaba la key light, `perLightEm` duplicaba `pbr_emissive` (casco +7,9
+  lineal), y el HDR lineal CPU es ~4–7× el del shader exacto (escalar ×4 solo
+  15,21 dB / 0,491 en f180). Fuga de estado WGPU acotada al casco (f180 aislado
+  16,49 dB / 0,605 vs 13,53 / 0,243 tras f0). Métricas sin cambio vs 9A:
+  WebGL2 f0 18,525/0,380, f180 17,017/0,627, f405 18,201/0,611, f540
+  20,987/0,692, f870 24,265/0,847; WebGPU 20,411/0,570, 13,531/0,243,
+  16,971/0,543, 20,329/0,677, 22,880/0,806. **C9 NO cerrado**, sin 900 frames
+  GPU ni `ok` falseado; carta C9 intacta 55,833 dB / 0,999985 / ΔE 0,0957.
+  Próximos pasos: arnés con post neutral + OETF única, corregir
+  radiancia/normales/IBL y la fuga WGPU.
+- **Puertas Ola 10 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
+  MCP 46/46, 51 presupuestos, 318/318 paridad, 12 spikes; **B-SW-640 15,303 ms
+  ≤ 33 ms**, **B-PT-SPP 710,1 kspp/s ≥ 700 kspp/s** sin reintento. Render
+  final CPU vigente `ab2a6963…`/`aaf92982…` **sin cambios** (ni 10A, 10B ni
+  10C tocan el render CPU del corto).
 
 ## Ola 9 (integrada en `main`: 9A / 9B / 9C)
 
@@ -155,13 +215,15 @@
   **Defectos menores residuales:** facetas low-poly propias del zorro, leve
   moteado suave del suelo y gradiente diagonal muy tenue en pared f870 (difuso,
   no las bandas de 7B).
-- **C9 (no cerrado):** tras 9A la mejor medición es WebGL2 18,53–24,27 dB /
-  SSIM 0,380–0,847 y WebGPU 13,53–22,88 dB / SSIM 0,243–0,806 frente a los
-  goldens post-8B; causa residual: divergencia estructural de
-  especular/normales en DamaskHelmet y suelo f180, porque los shaders de
-  producción difieren del BRDF/SH9/IBL CPU. Umbral intacto ≥ 30 dB y SSIM
-  ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames. Carta C9 PBR frente a
-  three.js r188 intacta: 55,833 dB / 0,999985 / ΔE 0,0957 (`ok=true`).
+- **C9 (no cerrado):** tras 10A la mejor medición sigue siendo WebGL2
+  18,525–24,265 dB / SSIM 0,380–0,847 y WebGPU 13,531–22,880 dB / SSIM
+  0,243–0,806 frente a los goldens post-8B (`post: neutral`, OETF única).
+  Causas medidas en 10A: desajuste AgX/exposición/WB del arnés, radiancia
+  ~4–7× baja, `raw_shadow`/`perLightEm`/metálico y fuga de estado WGPU acotada
+  al casco; queda divergencia estructural BRDF/normales/IBL. Umbral intacto
+  ≥ 30 dB y SSIM ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames. Carta
+  C9 PBR frente a three.js r188 intacta: 55,833 dB / 0,999985 / ΔE 0,0957
+  (`ok=true`).
 
 ## Contexto histórico (Ola 7) y splits
 
@@ -177,8 +239,10 @@
 
 ## Deudas conocidas
 
-- **C9** (paridad perceptual CPU↔GPU del showcase, arriba); el render final de
-  900 frames con el look 8B ya **no está pendiente** (9B, `ab2a6963…`).
+- **C9** (paridad perceptual CPU↔GPU del showcase, arriba): para Ola 11, arnés
+  con `post: neutral` + OETF única, corregir radiancia/normales/IBL y la fuga
+  de estado WGPU; el render final de 900 frames con el look 8B ya **no está
+  pendiente** (9B, `ab2a6963…`).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:

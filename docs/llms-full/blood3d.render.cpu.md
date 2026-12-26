@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 520 items en 40 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 521 items en 40 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/aniso.blood`
 
@@ -2068,6 +2068,10 @@ Blinn-Phong...
 ### `pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32`
 
 `blinn_highlight`...
+
+### `pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]`
+
+Cross product of two 3-vectors.
 
 ### `pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32`
 

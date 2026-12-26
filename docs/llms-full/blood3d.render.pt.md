@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 112 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 115 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -95,6 +95,8 @@ Owner of all geometry, materials, area lights and the flat BVH.
 - `mip_bytes`: Owned concatenated mip chains of all bound PBR map slots.
 - `mip_slots`: Six `PtMipSlot` descriptors per material, in `(material_id * 6 + slot)` order.
 - `filter_maps`: True when `pt_trace_path` uses cone derivatives and mip/aniso filtering.
+- `ao_rays`: Number of deterministic cosine occlusion rays for primary-ray IBL AO (`0` disables AO; the Cornell golden keeps the default `0`).
+- `ao_distance`: Maximum distance in world units of the short-range AO occlusion rays.
 
 ### `pub fn PtScene.new() -> PtScene`
 
@@ -196,6 +198,11 @@ Appends `(material, ext, tex)` and returns its `material_id`.
 ### `pub fn pt_scene_add_triangle(mut s: PtScene, move tri: PtTriangle) -> u32`
 
 Appends a triangle and returns its index.
+
+### `pub fn pt_scene_enable_ao(mut s: PtScene, rays: u32, distance: f32)`
+
+Enables deterministic short-range cosine occlusion rays for IBL diffuse and
+specular contact shadows on primary hits (`rays` in `1..=4`).
 
 ### `pub fn pt_scene_enable_mipmaps(mut s: PtScene, max_mips: u32, aniso: u32)`
 
@@ -299,7 +306,12 @@ The result is left in `scratch.output`.
 
 ### `pub fn pt_denoise_progress(mut scratch: PtDenoiseScratch, progress: PtProgress)`
 
-Runs the guided a-trous denoiser on the running means of `progress`.
+Runs the guided a-trous denoiser with `PtDenoiseParams.default()`.
+
+### `pub fn pt_denoise_progress_with(mut scratch: PtDenoiseScratch, progress: PtProgress, params: PtDenoiseParams)`
+
+Runs the guided a-trous denoiser on the running means of `progress` with
+caller-supplied `params` (firefly clamp, guide sigmas and iteration count).
 
 ### `pub fn pt_render_frame(mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, params: PtFrameParams, mut scratch: PtRenderScratch)`
 
@@ -320,6 +332,12 @@ work-stealing pool; with `Tasks.Deterministic` it runs as deterministic
 fibers. Results are merged in canonical range/pixel order, so `progress.sum`
 is bit-identical to `pt_render_frame` for identical inputs. Denoising runs
 once after the merge.
+
+### `pub fn pt_render_frame_parallel_with_denoise( mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, params: PtFrameParams, denoise_params: PtDenoiseParams, mut denoise: PtDenoiseScratch) needs { std.tasks.Tasks }`
+
+Real-thread parallel render as `pt_render_frame_parallel`, using explicit
+`denoise_params` for the post-merge a-trous pass. Accumulation is unaffected,
+so serial/parallel and default/tuned runs remain bit-identical before denoise.
 
 ### `pub fn pt_render_tile(mut progress: PtProgress, scene: PtScene, camera: PtCamera, lights: view blood3d.render.LightingV2, env: PtEnv, tile_index: u64, params: PtFrameParams, mut scratch: PtScratch)`
 

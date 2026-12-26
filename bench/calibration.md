@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1438 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1449 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -1715,3 +1715,135 @@ producción (BRDF/SH9/IBL) difieren del rasterizador CPU. Umbral intacto
 ≥ 30 dB y SSIM ≥ 0,95, sin `ok` falseado ni render GPU de 900 frames. La carta
 C9 PBR frente a three.js r188 sigue intacta: **55,833 dB / 0,999985 / ΔE
 0,0957** (`ok: true`).
+
+
+## Acta · Ola 10: hero/póster/demo PT, materiales v2 y diagnóstico C9 (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1449/1449 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
+`blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
+huecos), 75 códigos `B3D`. Estado vigente en `docs/state.md`. **El render final
+CPU vigente no cambia:** `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`
+(9B, acta anterior); ni 10A, 10B ni 10C modifican el render CPU del corto.
+
+### (a) 10A · corrección del default metálico y causas medidas de C9
+
+Cambio integrado desde `/home/jp/opencode-gpu-v10/ws` en
+`bench/browser/showcase-gpu.js` (1 línea): `metallic: pbr.metallicFactor ?? 0`
+(en vez de `?? 1`), acorde con el importador glTF de Blood, que fija `metal=0`
+para `DamagedHelmet` (dieléctrico). Sin otros cambios en el arnés ni en los
+shaders de producción; `gl-host.js` **18 996 B**, `wgpu-host.js` **24 516 B ≤
+24 576 B**. Medido sobre los mismos goldens CPU post-8B de 9A
+(`recipe_hash=91a580ca…`, `post: neutral`, `ssaa:1`, 5 anclas `a4c7ad14…` /
+`019571be…` / `8c9467c4…` / `8d051e03…` / `b59cb116…`): PSNR (dB) / SSIM
+sin cambio frente a 9A — WebGL2 f0 **18,525/0,380**, f180 **17,017/0,627**,
+f405 **18,201/0,611**, f540 **20,987/0,692**, f870 **24,265/0,847**; WebGPU
+f0 **20,411/0,570**, f180 **13,531/0,243**, f405 **16,971/0,543**, f540
+**20,329/0,677**, f870 **22,880/0,806**. RMSE de regiones: casco **25,4–49,0
+GL** / **31,2–80,7 WGPU**, suelo f180 **57,8 / 59,0**, fondo **2–7** salvo
+f405 **18,0 / 29,6**.
+
+**Causas raíz diagnosticadas (medidas, no supuestas; evidencia
+`/home/jp/opencode-gpu-qa/v10/report.json`):**
+
+1. **Post de los goldens:** `post: neutral` (`PostSettings.off` +
+   `ColorPipeline.neutral`) = **una sola OETF sRGB del HDR lineal** de
+   `render_scene_v2`; sin AgX, exposición 1,12, WB, viñeta 0,46, bloom 0,18,
+   SSAO, FXAA ni grano. Aplicar AgX + exposición + WB encima deprimía los
+   medios ~**10×** y explica gran parte del déficit de 8A exacto.
+2. **Radiancia y sombras en el arnés exacto 8A:** `raw_shadow = depth*2-1`
+   sobre profundidad 0..1 anulaba la luz key; `perLightEm` duplicaba
+   `pbr_emissive` sobre `emHdr` (casco +7,9 lineal constante; el CPU anula
+   `mat.emissive` cuando hay mapa emisivo). El HDR lineal CPU exacto extraído
+   con OpenEXR en f180 es **~4–7×** el del shader exacto en casco/suelo;
+   escalar uniformemente ×4 solo alcanza **15,21 dB / 0,491 SSIM** en f180,
+   así que queda divergencia estructural de BRDF/normales/sombras.
+3. **Fuga de estado WGPU entre frames:** f180 aislado mide **16,49 dB /
+   0,605 SSIM** (media 118,115,116), pero tras renderizar f0 cae a
+   **13,53 dB / 0,243** con el casco localmente oscurecido y el fondo intacto
+   (RMSE 2,09): la fuga está acotada al estado del draw del casco.
+
+**C9 NO cerrado:** umbral intacto ≥ 30 dB y SSIM ≥ 0,95, sin render GPU de
+900 frames ni `ok` falseado. Carta C9 PBR frente a three.js r188 intacta:
+**55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`). **Próximos pasos para Ola
+11:** arnés con `post: neutral` y OETF única, corregir radiancia/normales/IBL
+y eliminar la fuga de estado WGPU antes de cualquier intento de cerrar C9.
+
+### (b) 10B · regresión del héroe PT, color, AO/denoise, póster y demo
+
+**Fix crítico:** desde el split `008a1e9`, `helmet_setup` clonaba
+`ImportedScene` y descartaba el transform del héroe, dejando el casco enterrado
+en el origen bajo el pedestal. Ahora toma `mut imp_helmet` y aplica el transform
+en la escena del llamador (`examples/pt-showcase/scene_setup.blood`,
+`main.blood`, `films/showcase-pt/scene.blood`).
+
+**Look y muestreo:** `pt_rgba8_from_hdr` aplica una sola OETF sRGB; se retira la
+curva display→display por defecto (`frozen_showcase_look` queda cableado solo a
+`look=frozen` para A/B), exposición `0,88 → 1,70`, IBL `48² × 5 mips GGX × 48
+muestras` con `background_scale = 0,52`, `pt_scene_enable_ao(scene, 2, 0.75)`
+(hasta 4 rayos coseno deterministas, `0` por defecto para no alterar goldens) y
+`pt_denoise_progress_with`/`pt_render_frame_parallel_with_denoise` con
+`firefly_k=3`, `sigma_normal=0,16`, `sigma_depth=0,20`, `sigma_albedo=0,18`,
+`iterations=4`. +2 tests PT (**47/47** en `render/pt`). A/B a 180×320 frente a
+referencia 32 spp: denoise **24,98 → 25,72 dB** / SSIM **0,9260 → 0,9374**;
+AO **+0,33 dB / +0,0062** con **+14 %** de coste de trazado; contraste del
+póster std **29,1 → 38,8**, `clipHi 0,07 %`, `clipLo 0,00 %`.
+
+- **Póster final:** `/home/jp/opencode-pt/poster_pt.png`, 1080×1920, 24 spp,
+  8 workers, **252 447,6 ms**, **197,14 kspp/s**, `exposure=1,70`, `aces`,
+  `hash_fnv64=4895883300356620843`,
+  `sha256=078cdd6440a7cd78bcff7746d4c5dc7c40ccc4141f69d84a4de71789408f03fc`;
+  copia ignorada en `films/showcase/out/poster_pt.png`.
+- **Determinismo** (`examples/pt-showcase/verify-determinism.sh`, muestra del
+  script `180x320 4spp`, *no* el póster): 2 corridas idénticas,
+  `fnv64=9364724853974261587`, `sha256=71dc1544…`.
+- **Demo película PT:** `/home/jp/opencode-pt/film_pt.mp4`, 360×640, 60 frames,
+  30 fps, 2 spp, 4 workers MCP, **35,2 s**, `video_sha256=1c7b7b36…`,
+  `recipe_hash=befd91ab…`, `verify_artifact ok=true` bit-exacto en
+  `[f0, f30, f59]`, `mismatches:[]`; `ffprobe` h264 yuv420p 360×640 30/1,
+  60 frames, 2,000000 s, **652 670 B**; frame 30
+  `pixel_blake3=328c9052…`. Golden Cornell `HASH_L7_CORNELL_BOX=d629e8d9…`
+  intacto (`ao_rays=0` por defecto).
+
+**Limitaciones honestas:** fondo superior ~28 % algo plano, facetas low-poly
+del `Fox.glb`, moteado a 2 spp, suelo suavizado por el denoiser e IBL
+analítica (sin cúpula emisiva ni GI completa).
+
+### (c) 10C · materiales de depuración/paridad integrados en `render_scene_v2`
+
+Cuatro filas `Mat-18`..`Mat-21` pasan de helpers aislados al rasterizador v2
+mediante despacho compile-time en `shade_pixel_v2` antes de la rama PBR:
+`Mat-18 Normal` (`MaterialKind.Normal`, `FLAG_FLAT_SHADING` vía
+`v2_shade_piece`), `Mat-19 Matcap` (`MaterialKind.Matcap`,
+`material.matcap(color)`, textura en `MapSlot.BaseColor` por `matcap_uv(n_view)`
+con fallback `shade_matcap`), `Mat-20 Shadow` (`material.shadow_material(color,
+opacity)`, visibilidad real `ShadowMap`/CSM, `Blend.Normal`, `Cull.None`, sin
+`FLAG_DEPTH_WRITE`) y `Mat-21 Distance` (`material.distance(ref, near, far)`,
+`DistanceMaterial.encode_depth`, `MapSlot.Alpha` + `Mask`).
+
+Enum cerrado: **8 canónicos** (`MATERIAL_KINDS`/`SHADING_MODELS`, `count()==8`,
+tabla congelada intacta) **+ 3 variantes compile-time** en índices 8..10
+(`all_count()==11`, `match` exhaustivo, sin despacho dinámico). Layouts
+congelados intactos: `Material` **100 B**, `MaterialExtV2` **84 B**, `DrawItem`
+**56 B**. +9 tests (PT 10B + 10C → **1449/1449**), 318/318 familias de paridad
+(69 huecos), corpus `5a562a75…` / `b768bbe3…` / `5c671c08…` y showcase f405
+`pixel_blake3=8c9467c4b78d58705efe67e4469de954f21ea542b59c2a0602578a155c9ce2e0`
+intactos. `docs/parity-gaps.md` y `docs/parity-decisions.md` actualizados.
+
+**Límites explícitos frente a r188:** G-buffer v2 de una sola capa (`Shadow`
+escribe RGBA con alfa de oclusión, sin composición multicapa); `Matcap` usa
+`matcap_uv` con escala `0,49`, sin corrección de `viewDir` ni mapas de
+normal/alfa; `Distance` escribe gris lineal `[0,1]`, no el empaquetado RGBA de
+`packDepthToRGBA` para point lights.
+
+### (d) Verificación en reposo de Ola 10
+
+8/8 subórdenes `tools/ai-gates.sh <gate> --json` en verde; `tools/ci.sh native`
+y `wasm`, MCP **46/46**, `tools/check-budgets.sh` (**51**),
+`tools/parity/check.sh` (**318**), `tools/spikes-check.sh` (**12**),
+`tools/check-context.sh`, `tools/check-repo.sh`, `tools/deps-check.sh`,
+`gen-packages.sh --check`, `gen-docs.sh --check` y `--check-shaders`. En reposo
+los presupuestos sensibles a carga pasan sin reintento: **B-SW-640 15,303 ms ≤
+33 ms** y **B-PT-SPP 710,1 kspp/s ≥ 700 kspp/s** (bajo carga paralela previa
+habían mostrado ruido; no se bajaron suelos ni techos).

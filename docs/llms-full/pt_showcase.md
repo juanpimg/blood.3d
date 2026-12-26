@@ -49,7 +49,7 @@ Now that `pt_rgba8_from_hdr` applies a single OETF, this explicit RGB-only
 display->display curve restores the frozen poster codes bit for bit. Alpha
 is left untouched; no linear HDR radiance is faked.
 
-### `pub fn helmet_setup( imp_helmet: view blood3d.loaders.gltf.ImportedScene, yaw: f32, ) -> (Vec<blood3d.render.pt.PtMeshBinding>, Vec<blood3d.material.MaterialExtV2>)`
+### `pub fn helmet_setup( mut imp_helmet: blood3d.loaders.gltf.ImportedScene, yaw: f32, ) -> (Vec<blood3d.render.pt.PtMeshBinding>, Vec<blood3d.material.MaterialExtV2>)`
 
 Computes node bindings and C2 material extensions for the helmet imported
 at `yaw`. Caller then builds its `PtScene` with
@@ -73,12 +73,12 @@ Parses `s` as `u64`, falling back to `fb`.
 Color pipeline of the showcase: exposure, warm/cool white balance,
 tonemap and deterministic ordered dithering.
 
-### `pub fn render_showcase_frame( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks }`
+### `pub fn render_showcase_frame( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks }`
 
 Renders one deterministic frame as PNG, returning
 `(png_bytes, rgba_hash, elapsed_ms, kspp_s)`.
 
-### `pub fn render_showcase_rgba( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }`
+### `pub fn render_showcase_rgba( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }`
 
 Renders one deterministic showcase frame into display RGBA8, returning
 `(rgba8, render_ms, kspp_s)`.

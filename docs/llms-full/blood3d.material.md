@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/material/AGENTS.md](../../pkg/blood3d/material/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 84 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 90 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/material/color.blood`
 
@@ -159,8 +159,9 @@ Which faces are culled.
 
 ### `pub const MATERIAL_KINDS: [MaterialKind; 8]`
 
-Every `MaterialKind`, in index order. The shading table is indexed by the
-same positions.
+The eight canonical `MaterialKind`s of the M2 dispatch table, in index
+order. Debug/parity variants (`Matcap`, `Shadow`, `Distance`) extend the
+closed enum at indices 8..10 without growing this frozen table.
 
 ### `pub enum MaterialKind`
 
@@ -177,14 +178,21 @@ compile time and the renderer's exhaustive `match` is the dispatch table.
 - `Depth`: Depth-only, for shadow and depth prepasses.
 - `Line`: Line segments.
 - `Points`: Point sprites.
+- `Matcap`: View-normal lookup in a matcap texture (`MeshMatcapMaterial`, Mat-19).
+- `Shadow`: Shadow-only receiver with color and opacity (`ShadowMaterial`, Mat-20).
+- `Distance`: Radial distance to a light for distance shadow maps (`MeshDistanceMaterial`, Mat-21).
+
+### `pub fn MaterialKind.all_count() -> u8`
+
+Total number of variants in the closed enum (canonical + debug/parity).
 
 ### `pub fn MaterialKind.count() -> u8`
 
-Number of material kinds.
+Size of the canonical M2 dispatch table.
 
 ### `pub const SHADING_MODELS: [ShadingModel; 8]`
 
-Every `ShadingModel`, in index order.
+The eight canonical `ShadingModel`s of the M2 dispatch table, in index order.
 
 ### `pub enum ShadingModel`
 
@@ -202,10 +210,17 @@ written decision and a test.
 - `Depth`: The depth-only routine.
 - `Line`: The line routine.
 - `Points`: The point routine.
+- `Matcap`: The matcap routine.
+- `Shadow`: The shadow-only routine.
+- `Distance`: The radial-distance routine.
+
+### `pub fn ShadingModel.all_count() -> u8`
+
+Total number of variants in the closed enum (canonical + debug/parity).
 
 ### `pub fn ShadingModel.count() -> u8`
 
-Number of shading models.
+Size of the canonical M2 dispatch table.
 
 ### `pub fn ShadingModel.from_index(i: u8) -> Option<ShadingModel>`
 
@@ -376,9 +391,26 @@ True when `id` names no material.
 
 Depth-only material: it writes depth and nothing else.
 
+### `pub fn distance(reference_position: [f32; 3], near: f32, far: f32) -> Material`
+
+Distance material (`MeshDistanceMaterial`, Mat-21) for point-light shadow
+maps. Without growing the frozen `Material` layout, `emissive` holds the
+world-space `reference_position`, `roughness` the `near` distance and
+`metalness` the `far` distance (both in meters, `far > near`). An optional
+`MapSlot.Alpha` map with `alpha_cutoff` discards fragments below the cutoff.
+
 ### `pub fn line(color: Color) -> Material`
 
 Line material of the given color.
+
+### `pub fn matcap(color: Color) -> Material`
+
+Matcap material (`MeshMatcapMaterial`, Mat-19): bind the matcap texture to
+`MapSlot.BaseColor`; `color` tints the lookup.
+
+### `pub fn normal() -> Material`
+
+Normal-visualization material (`MeshNormalMaterial`, Mat-18).
 
 ### `pub fn pbr() -> Material`
 
@@ -391,6 +423,11 @@ PBR material with the given color, roughness and metalness.
 ### `pub fn points(color: Color, size: f32) -> Material`
 
 Point material of the given color and pixel size.
+
+### `pub fn shadow_material(color: Color, opacity: f32) -> Material`
+
+Shadow-only receiver (`ShadowMaterial`, Mat-20): transparent, double-sided,
+no depth writes; `color` and `opacity` tint the shadowed area only.
 
 ### `pub fn unlit(color: Color) -> Material`
 
