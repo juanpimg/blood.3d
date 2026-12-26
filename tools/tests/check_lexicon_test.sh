@@ -9,7 +9,8 @@
 #    Opts/Cfg/Err/Problem/Info/Bank suffixes;
 # 2. rejects pub in *_tests.blood and *_tests_*.blood;
 # 3. rejects new enum variants named None (std.Option.None is fine);
-# 4. enforces a decreasing-only allowlist ratchet.
+# 4. enforces a per-instance decreasing-only allowlist ratchet (a second pub
+#    or None variant in an allowlisted file fails).
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 checker="$root/tools/check-lexicon.sh"
@@ -77,13 +78,37 @@ printf 'namespace fixture\n\nfn maybe(x: u64) -> Option<u64> {\n    if x == 0u64
     > "$tmp/pkg/fixture/types.blood"
 run_check 0 'Option.None usage'
 
-# 4. Ratchet allowlist: symbol names, test-pub files and enum-none files.
+# 4. Ratchet allowlist: per-instance counts (not just one entry per file).
 printf 'namespace fixture\n\n/// Doc.\npub struct FooOpts\n' > "$tmp/pkg/fixture/api.blood"
 printf 'namespace fixture\n\n/// Doc.\npub enum Maybe {\n    Some\n    None\n}\n' > "$tmp/pkg/fixture/types.blood"
 printf 'namespace fixture\n\n/// Doc.\npub fn helper() -> u64 { 1u64 }\n' > "$tmp/pkg/fixture/smoke_tests.blood"
-printf '# ratchet sym=1 testpub=1 nones=1\nsymbol\tFooOpts\ntest-pub\tpkg/fixture/smoke_tests.blood\nenum-none\tpkg/fixture/types.blood\n' \
+printf '# ratchet sym=1 testpub=1 nones=1\nsymbol\tFooOpts\ntest-pub\tpkg/fixture/smoke_tests.blood\t1\nenum-none\tpkg/fixture/types.blood\t1\n' \
     > "$tmp/tools/lexicon-allowlist.txt"
 run_check 0 'allowlisted violations'
+
+# A second pub in the allowlisted test file must fail with path:line.
+printf 'namespace fixture\n\n/// Doc.\npub fn helper() -> u64 { 1u64 }\n/// Doc.\npub fn helper2() -> u64 { 2u64 }\n' \
+    > "$tmp/pkg/fixture/smoke_tests.blood"
+run_check 1 'second pub in allowlisted test file'
+grep -Fq 'pkg/fixture/smoke_tests.blood:6:' "$tmp/out" || {
+    echo "FAIL: second pub in allowlisted test file was not reported" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+printf 'namespace fixture\n\n/// Doc.\npub fn helper() -> u64 { 1u64 }\n' \
+    > "$tmp/pkg/fixture/smoke_tests.blood"
+
+# A second None variant in the allowlisted enum file must fail with path:line.
+printf 'namespace fixture\n\n/// Doc.\npub enum Maybe {\n    Some\n    None\n}\n/// Doc.\npub enum Other {\n    None\n}\n' \
+    > "$tmp/pkg/fixture/types.blood"
+run_check 1 'second None variant in allowlisted file'
+grep -Fq 'pkg/fixture/types.blood:10:' "$tmp/out" || {
+    echo "FAIL: second None variant in allowlisted file was not reported" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+printf 'namespace fixture\n\n/// Doc.\npub enum Maybe {\n    Some\n    None\n}\n' \
+    > "$tmp/pkg/fixture/types.blood"
 
 # An unused allowlist entry is stale and must be removed.
 printf 'symbol\tUnusedOpts\n' >> "$tmp/tools/lexicon-allowlist.txt"
@@ -93,8 +118,17 @@ grep -Fq 'stale' "$tmp/out" || {
     cat "$tmp/out" >&2
     exit 1
 }
-# A ratchet ceiling that exceeds the real count fails too.
-printf '# ratchet sym=2 testpub=1 nones=1\nsymbol\tFooOpts\ntest-pub\tpkg/fixture/smoke_tests.blood\nenum-none\tpkg/fixture/types.blood\n' \
+# A per-file count above the real count is stale (ratchet must be lowered).
+printf '# ratchet sym=1 testpub=2 nones=1\nsymbol\tFooOpts\ntest-pub\tpkg/fixture/smoke_tests.blood\t2\nenum-none\tpkg/fixture/types.blood\t1\n' \
+    > "$tmp/tools/lexicon-allowlist.txt"
+run_check 1 'per-file count above real count'
+grep -Fq 'stale' "$tmp/out" || {
+    echo "FAIL: loose per-file count not reported as stale" >&2
+    cat "$tmp/out" >&2
+    exit 1
+}
+# A ratchet ceiling that exceeds the real total fails too.
+printf '# ratchet sym=2 testpub=1 nones=1\nsymbol\tFooOpts\ntest-pub\tpkg/fixture/smoke_tests.blood\t1\nenum-none\tpkg/fixture/types.blood\t1\n' \
     > "$tmp/tools/lexicon-allowlist.txt"
 run_check 1 'ratchet ceiling above real count'
 grep -Fq 'ratchet' "$tmp/out" || {
@@ -109,4 +143,4 @@ printf 'namespace fixture\n\n/// Doc.\npub fn build_scene() -> u64 { 1u64 }\n' >
 printf '# ratchet sym=0 testpub=0 nones=0\n' > "$tmp/tools/lexicon-allowlist.txt"
 run_check 0 'clean code'
 
-echo "ok: lexicon fixture test (4 cases)"
+echo "ok: lexicon fixture test (6 cases)"

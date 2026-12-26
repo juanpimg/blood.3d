@@ -10,10 +10,12 @@
 #
 # tools/lexicon-allowlist.txt is a decreasing ratchet of pre-existing cases:
 #   # ratchet sym=N testpub=M nones=K
-#   symbol<TAB>Name
-#   test-pub<TAB>path/to/file_tests.blood
-#   enum-none<TAB>path/to/file.blood
-# Every entry must be used, and the ceilings must equal the real counts.
+#   symbol<TAB>Name                         (one instance per name)
+#   test-pub<TAB>path/to/file_tests.blood<TAB>count
+#   enum-none<TAB>path/to/file.blood<TAB>count
+# Ceilings and per-file counts count individual violations (not files): each
+# entry must match the real count exactly, so a second pub/None in an
+# allowlisted file fails until the ratchet is explicitly lowered.
 #
 # --root selects another workspace root (used by tools/tests/check_lexicon_test.sh).
 set -eu
@@ -114,7 +116,7 @@ import sys
 
 viol_path, allow_path = sys.argv[1:3]
 ceiling = {"sym": None, "testpub": None, "nones": None}
-entries = {"symbol": set(), "test-pub": set(), "enum-none": set()}
+entries = {"symbol": {}, "test-pub": {}, "enum-none": {}}
 errors = []
 
 with open(allow_path, encoding="utf-8") as fh:
@@ -127,15 +129,18 @@ with open(allow_path, encoding="utf-8") as fh:
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         parts = line.split("\t")
-        if len(parts) != 2 or parts[0] not in entries or not parts[1].strip():
+        kind, key = parts[0], parts[1] if len(parts) > 1 else ""
+        if kind == "symbol" and len(parts) == 2 and key.strip():
+            entries[kind][key] = entries[kind].get(key, 0) + 1
+        elif kind in ("test-pub", "enum-none") and len(parts) == 3 and key.strip() and parts[2].isdigit() and int(parts[2]) > 0:
+            entries[kind][key] = entries[kind].get(key, 0) + int(parts[2])
+        else:
             errors.append("check-lexicon: %s:%d: malformed allowlist entry: %s" % (allow_path, lineno, line))
-            continue
-        entries[parts[0]].add(parts[1])
 
 if any(v is None for v in ceiling.values()):
     errors.append("check-lexicon: %s: missing '# ratchet sym=N testpub=M nones=K' ceiling" % allow_path)
 
-used = {"symbol": set(), "test-pub": set(), "enum-none": set()}
+instances = {"symbol": {}, "test-pub": {}, "enum-none": {}}
 with open(viol_path, encoding="utf-8") as fh:
     for raw in fh:
         line = raw.rstrip("\n")
@@ -143,30 +148,43 @@ with open(viol_path, encoding="utf-8") as fh:
         kind = parts[0]
         if kind == "PUBNAME":
             name, loc = parts[1], parts[2]
-            used["symbol"].add(name)
-            if name not in entries["symbol"]:
-                errors.append("check-lexicon: " + loc)
+            cat, key = "symbol", name
         elif kind == "ENUMNONE":
-            file, loc = parts[1], parts[2]
-            used["enum-none"].add(file)
-            if file not in entries["enum-none"]:
-                errors.append("check-lexicon: " + loc)
+            key, loc = parts[1], parts[2]
+            cat = "enum-none"
         elif kind == "LETMUT":
             errors.append("check-lexicon: " + parts[1])
+            continue
         else:
-            loc = line.split(":1:", 1)[0] if ":1:" in line else line
-            file = loc.split(":", 1)[0]
-            used["test-pub"].add(file)
-            if file not in entries["test-pub"]:
-                errors.append("check-lexicon: " + line)
+            loc = line
+            key = loc.split(":", 1)[0]
+            cat = "test-pub"
+        instances[cat].setdefault(key, []).append(loc)
 
-for kind, key in (("symbol", "sym"), ("test-pub", "testpub"), ("enum-none", "nones")):
-    for stale in sorted(entries[kind] - used[kind]):
-        errors.append("check-lexicon: %s: stale allowlist entry (%s): %s" % (allow_path, kind, stale))
-    if ceiling[key] is not None and ceiling[key] != len(used[kind]):
+def line_no(loc):
+    m = re.search(r":(\d+):", loc)
+    return int(m.group(1)) if m else 0
+
+for cat in instances:
+    for key, locs in instances[cat].items():
+        allowed = entries[cat].get(key, 0)
+        ordered = sorted(locs, key=lambda s: (s.split(":", 1)[0], line_no(s)))
+        for excess in ordered[allowed:]:
+            errors.append("check-lexicon: " + excess)
+
+for kind, ceil_key in (("symbol", "sym"), ("test-pub", "testpub"), ("enum-none", "nones")):
+    actual = sum(len(v) for v in instances[kind].values())
+    for key in sorted(set(entries[kind]) | set(instances[kind])):
+        allowed, found = entries[kind].get(key, 0), len(instances[kind].get(key, []))
+        if allowed != found:
+            errors.append(
+                "check-lexicon: %s: stale allowlist entry (%s): %s allows %d, found %d"
+                % (allow_path, kind, key, allowed, found)
+            )
+    if ceiling[ceil_key] is not None and ceiling[ceil_key] != actual:
         errors.append(
             "check-lexicon: %s: ratchet %s=%d does not match %d current case(s)"
-            % (allow_path, key, ceiling[key], len(used[kind]))
+            % (allow_path, ceil_key, ceiling[ceil_key], actual)
         )
 
 if errors:
@@ -174,5 +192,5 @@ if errors:
         print(err, file=sys.stderr)
     sys.exit(1)
 print("ok: lexicon gate (sym=%d testpub=%d nones=%d)" %
-      (len(used["symbol"]), len(used["test-pub"]), len(used["enum-none"])))
+      tuple(sum(len(v) for v in instances[k].values()) for k in ("symbol", "test-pub", "enum-none")))
 PY

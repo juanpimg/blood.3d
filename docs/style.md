@@ -48,7 +48,10 @@ nombres y estructura se comprueba con `tools/check-lexicon.sh`,
   mayor a menor); `core`/`scene` no nombran FFI ni I/O.
 - Ratchets: `tools/structure-allowlist.txt` y `tools/lexicon-allowlist.txt`
   solo pueden decrecer. Al corregir una excepción, borra o baja su entrada y
-  el techo del encabezado en el mismo commit.
+  el techo del encabezado en el mismo commit. En el léxico, los techos y los
+  recuentos por fichero cuentan **instancias** (cada `pub` en test y cada
+  variante `None`), no ficheros: añadir una segunda instancia en un fichero
+  permitido falla hasta bajar el ratchet.
 
 ## Copias de código
 

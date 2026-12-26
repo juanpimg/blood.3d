@@ -49,4 +49,5 @@ si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 
 Las excepciones preexistentes están congeladas en
 `tools/lexicon-allowlist.txt` y `tools/structure-allowlist.txt` como ratchet
-que solo puede decrecer.
+que solo puede decrecer; el léxico cuenta instancias individuales (cada `pub`
+en test y cada variante `None`), no ficheros.

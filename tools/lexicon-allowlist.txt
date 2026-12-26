@@ -1,16 +1,17 @@
 # Pre-existing lexicon exceptions; decreasing ratchet (never add new entries).
-# Ceilings must match the current count of cases; unused entries fail as stale.
-# ratchet sym=3 testpub=5 nones=5
+# Ceilings and per-file counts are per instance (not per file) and must match
+# the real count exactly; unused or loose entries fail as stale.
+# ratchet sym=3 testpub=24 nones=6
 symbol	CompressedTextureInfo
 symbol	WgpuDeviceInfo
 symbol	ZstdFrameInfo
-test-pub	pkg/blood3d/render/cpu/brdf_tests.blood
-test-pub	pkg/blood3d/render/cpu/raster_bench_tests.blood
-test-pub	pkg/blood3d/render/cpu/scene_render_v2_tests.blood
-test-pub	pkg/blood3d/testing/frame_golden_tests.blood
-test-pub	pkg/blood3d/testing/perceptual_tests.blood
-enum-none	pkg/blood3d/host.web.xr/p3.blood
-enum-none	pkg/blood3d/material/kind.blood
-enum-none	pkg/blood3d/scene/node.blood
-enum-none	pkg/blood3d/video/compose.blood
-enum-none	pkg/blood3d/video/pipeline_v2_plan.blood
+test-pub	pkg/blood3d/render/cpu/brdf_tests.blood	1
+test-pub	pkg/blood3d/render/cpu/raster_bench_tests.blood	2
+test-pub	pkg/blood3d/render/cpu/scene_render_v2_tests.blood	2
+test-pub	pkg/blood3d/testing/frame_golden_tests.blood	3
+test-pub	pkg/blood3d/testing/perceptual_tests.blood	16
+enum-none	pkg/blood3d/host.web.xr/p3.blood	1
+enum-none	pkg/blood3d/material/kind.blood	2
+enum-none	pkg/blood3d/scene/node.blood	1
+enum-none	pkg/blood3d/video/compose.blood	1
+enum-none	pkg/blood3d/video/pipeline_v2_plan.blood	1
