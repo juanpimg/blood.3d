@@ -17,9 +17,9 @@ const QS = new URLSearchParams(location.search);
 const BACKEND = QS.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2';
 const TOKEN = QS.get('token') || 'showcase';
 // Calibrated against the CPU raster reference for the current showcase scene.
-const EXPOSURE_SCALE = 0.35;
-const WGPU_EXPOSURE_SCALE = 2.6;
-const SPEC_BOOST = 3.0;
+const EXPOSURE_SCALE = Number(QS.get('ex') || 1.28);
+const WGPU_EXPOSURE_SCALE = EXPOSURE_SCALE;
+const SPEC_BOOST = Number(QS.get('sb') || 1.0);
 const canvas = document.getElementById('c');
 let contextLost = null;
 let currentJob = null;
@@ -522,7 +522,7 @@ function prefilterLevel(srcFaces, srcSize, rough, size, samples = 16) {
   }
   return faces;
 }
-function hdrCubeLevels(hdrBytes, gain = 0.075) {
+function hdrCubeLevels(hdrBytes, gain = 0.055) {
   const hdr = decodeHdrRgbe(hdrBytes);
   const W = hdr.width, H = hdr.height, px = hdr.pixels, S = 32;
   const base = [];
@@ -803,28 +803,48 @@ function uniformPbr(rgb, metallic, roughness) {
   const orm = new Uint8Array([255, Math.round(roughness * 255), 255, 255]);
   return materialOf({ width: n, height: n, base, orm, ao: orm, metallic });
 }
+function contactShadowMap() {
+  const size = 128, px = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = (y + 0.5) / size * 2 - 1;
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size * 2 - 1;
+      const r2 = u * u + v * v;
+      const falloff = Math.exp(-r2 * 3.4) * clamp((1 - r2) * 3.2, 0, 1);
+      const shade = clamp(1 - 0.96 * falloff, 0, 1);
+      const b = linearU8(shade), i = (y * size + x) * 4;
+      px[i] = b; px[i + 1] = b; px[i + 2] = b; px[i + 3] = 255;
+    }
+  }
+  return px;
+}
 function makeMaterials(seed, gltfs) {
-  const FS = 256;
-  const floor = makeMarbleMap(FS, seed + 1, [0.038, 0.043, 0.053], 0.02, 0.88);
+  const FS = 512;
+  const floor = makeMarbleMap(FS, seed + 1, [0.021, 0.024, 0.032], 0.02, 0.82);
   const bd = backdropMap();
   const bdOrm = new Uint8Array(bd.width * bd.height * 4);
   for (let i = 0; i < bd.width * bd.height; i++) {
     bdOrm[i * 4] = 255; bdOrm[i * 4 + 1] = Math.round(0.95 * 255);
     bdOrm[i * 4 + 2] = 255; bdOrm[i * 4 + 3] = 255;
   }
+  const decalBase = contactShadowMap();
+  const decalOrm = new Uint8Array([255, Math.round(0.82 * 255), 255, 255]);
   const out = {
     floor: materialOf({ width: FS, height: FS, base: floor.base, orm: floor.orm, ao: floor.ao,
-      metallic: 0.02, roughnessFactor: 0.88 }),
+      metallic: 0.02, roughnessFactor: 0.82 }),
     backdrop: materialOf({ width: bd.width, height: bd.height, base: bd.base, orm: bdOrm, ao: bdOrm,
-      emissive: [0.018, 0.022, 0.034], metallic: 0 }),
-    plinth: uniformPbr([0.085, 0.095, 0.115], 0.42, 0.62),
-    trim: uniformPbr([0.52, 0.38, 0.20], 0.85, 0.38),
+      emissive: [0.004, 0.006, 0.012], metallic: 0 }),
+    plinth: uniformPbr([0.050, 0.058, 0.074], 0.55, 0.54),
+    trim: uniformPbr([0.68, 0.46, 0.20], 0.85, 0.38),
     ember: materialOf({ width: 1, height: 1,
       base: new Uint8Array([64, 23, 5, 255]),
       orm: new Uint8Array([255, Math.round(0.35 * 255), 255, 255]),
       em: new Uint8Array([255, 255, 255, 255]),
       emHdr: new Float32Array([1.8, 0.62, 0.14, 1]),
       emissive: [1.8, 0.62, 0.14], metallic: 0, mapMask: MAP_BASE | MAP_ORM | MAP_EM }),
+    decal: materialOf({ width: 128, height: 128,
+      base: decalBase, orm: decalOrm, ao: decalOrm,
+      metallic: 0.02, roughnessFactor: 0.82, mapMask: MAP_BASE | MAP_ORM | MAP_AO }),
     white: materialOf({}),
   };
   for (const g of gltfs) {
@@ -905,6 +925,14 @@ function buildPlane() {
     nrm: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]),
     uv: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
     idx: new Uint32Array([0, 1, 2, 0, 2, 3]), count: 4,
+  };
+}
+function buildDecal() {
+  return {
+    pos: new Float32Array([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5]),
+    nrm: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+    uv: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+    idx: new Uint32Array([0, 2, 1, 0, 3, 2]), count: 4,
   };
 }
 function buildSphere(r = 1, segU = 24, segV = 14) {
@@ -1046,12 +1074,12 @@ const SHOTS = [
   { kind: 'dolly', start_time: 11, duration: 6,
     start: [-2.10, 1.60, 5.60], end: [0.85, 1.50, 5.25], target: [0, 0.55, 1.60],
     fov: 0.96, rigEasing: 'quad', easing: 'smooth', trans: 0.9 },
-  { kind: 'orbit', start_time: 17, duration: 6, target: [0, 1.20, 0.20], radius: 6.40,
-    yaw0: -0.55, yaw1: 0.48, pitch0: 0.14, pitch1: 0.08, fov: 1.02,
+  { kind: 'orbit', start_time: 17, duration: 6, target: [0.32, 1.15, 0.20], radius: 6.40,
+    yaw0: -0.55, yaw1: 0.48, pitch0: 0.14, pitch1: 0.08, fov: 1.10,
     rigEasing: 'smooth', easing: 'quad', trans: 0.9 },
   { kind: 'crane', start_time: 23, duration: 7,
-    start: [-1.60, 2.10, 6.20], end: [0.55, 2.75, 8.20], target: [0.22, 1.15, 0.10],
-    arc: 0.25, fov: 1.02, rigEasing: 'outquad', easing: 'smooth', trans: 1.0 },
+    start: [-1.60, 2.10, 6.20], end: [0.55, 2.75, 8.20], target: [0.30, 1.10, 0.10],
+    arc: 0.25, fov: 1.10, rigEasing: 'outquad', easing: 'smooth', trans: 1.0 },
 ];
 function ease(kind, u) {
   u = clamp(u, 0, 1);
@@ -1149,6 +1177,8 @@ function buildDrawList(prims, add) {
   add(prims.cyl, 'plinth', trs([0, 0.79, 0], [0.72, 0.10, 0.72]));
   add(prims.cyl, 'plinth', trs([-2.10, 0.20, -1.45], [0.24, 0.40, 0.24]));
   add(prims.sphere, 'ember', trs([-2.10, 0.48, -1.45], [0.075, 0.095, 0.075]));
+  add(prims.decal, 'decal', trs([0, 0.0025, 0], [1.10, 1.0, 0.65]));
+  add(prims.decal, 'decal', trs([0, 0.002, 0], [2.20, 1.0, 2.20]));
   return trs;
 }
 
@@ -1159,10 +1189,10 @@ function lightArray(t, fade) {
   const pulse = 0.96 + 0.04 * Math.sin(t * 1.9);
   return [
     // Directional `dir` is light travel; `L.dir` here is the vector toward the light.
-    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.87, 0.74], intensity: 1.85 * pulse * fade, shadow: 0 },
-    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.58, 0.72, 1.0], intensity: 0.30 * fade },
-    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.72, 0.84, 1.0], intensity: 0.75 * fade },
-    { kind: 1, pos: [-2.10, 0.58, -1.45], dir: [0, -1, 0], color: [1, 0.56, 0.22], intensity: 2.4 * pulse * fade, range: 4.8 },
+    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.84, 0.66], intensity: 2.30 * pulse * fade, shadow: QS.has('ns') ? undefined : 0 },
+    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.50, 0.68, 1.0], intensity: 0.16 * fade },
+    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.70, 0.85, 1.0], intensity: 1.05 * fade },
+    { kind: 1, pos: [-2.10, 0.58, -1.45], dir: [0, -1, 0], color: [1, 0.50, 0.18], intensity: 2.8 * pulse * fade, range: 4.8 },
   ];
 }
 function packGlLights(lights, exposure, tonemap, sh9) {
@@ -1249,14 +1279,17 @@ async function initScene() {
   foxBase.nrm = fp.normal || computeNormals(foxBase);
   foxGeo = foxBase;
   materials = makeMaterials(film.seed, [helmet, fox]);
-  // The CPU showcase rasterizer resolves the hero glTF ORM metallic factor to a
-  // dielectric response; WGSL_PBR_FS also drops metallic indirect specular.
+  // CPU shade_pixel_v2 adds the backdrop emissive once per light (4) plus once
+  // in the pixel tail; mirror that total linear HDR emission on both backends.
+  const be = Number(QS.get('be') || 5.0);
+  const backdropEm = [0.004 * be, 0.006 * be, 0.012 * be];
+  materials.backdrop.emissive = backdropEm;
+  if (BACKEND === 'webgpu') materials.backdrop.emHdr = new Float32Array([...backdropEm, 1]);
+  // The production GLSL/WGSL multiscatter metallic specular path diverges from
+  // the CPU rasterizer's dielectric hero response.
   materials.helmet.metallic = 0;
-  // WGSL_PBR_FS takes emissive only from the emissive texture (no uniform);
-  // supply the CPU backdrop's constant HDR emissive explicitly.
-  if (BACKEND === 'webgpu') materials.backdrop.emHdr = new Float32Array([0.018, 0.022, 0.034, 1]);
-  // Both GPU backends use the scene's real HDRI gain (0.075).
-  cubeLevels = hdrCubeLevels(hdrResp);
+  // Both GPU backends use the scene's real HDRI gain (0.055).
+  cubeLevels = hdrCubeLevels(hdrResp, 0.055);
   cubeHalf = cubeLevels.map(lvl => ({
     size: lvl.size,
     faces: lvl.faces.map(f => floatRgbaToHalf(f)),
@@ -1265,7 +1298,8 @@ async function initScene() {
   sh9 = sh9FromCube(cubeLevels[0].faces, cubeLevels[0].size);
   brdf = brdfLutData(16);
   prims = {
-    box: buildBox(), plane: buildPlane(), sphere: buildSphere(1, 24, 14), cyl: buildCylinder(1, 1, 48),
+    box: buildBox(), plane: buildPlane(), sphere: buildSphere(1, 24, 14),
+    cyl: buildCylinder(1, 1, 48), decal: buildDecal(),
   };
   ident = m4id();
 
@@ -1273,7 +1307,7 @@ async function initScene() {
 
 function prepareFrame(job) {
   const t = job.time_s, w = job.width, h = job.height;
-  const fade = (0.30 + 0.70 * ramp(0.0, 0.55, t)) * (1.0 - 0.65 * ramp(29.1, 30.0, t));
+  const fade = (0.38 + 0.62 * ramp(0.0, 0.55, t)) * (1.0 - 0.65 * ramp(29.1, 30.0, t));
   const camera = cameraAt(t, w / h);
   const lights = lightArray(t, fade);
   for (let i = 0; i < lights.length; i++) {
@@ -1292,10 +1326,11 @@ function prepareFrame(job) {
   const qGlTF = [0.7071068, 0, 0, 0.7071068];
   const qSpin = quatMul(quatY(-1.25 + t * 0.085), qGlTF);
   add(helmetGeo, 'helmet', mQuatTrs([0, 1.49, 0], [0.72, 0.72, 0.72], qSpin));
-  // Fox: Walk clip on an arc around the pedestal.
-  const arc = (t - 13.5) * 0.115, radius = 2.15;
+  // Fox: Walk clip on an arc around the pedestal (scene.blood 5C).
+  const arc = (t - 13.5) * 0.060 + ramp(23.0, 30.0, t) * 0.75, radius = 1.85;
   const fx = radius * Math.sin(arc), fz = radius * Math.cos(arc);
   const yaw = arc + 1.5707963 + 0.06 * Math.sin(t * 0.9);
+  base[8].model = mTRS([fx, 0.0025, fz], [1.10, 1.0, 0.65], 0, yaw);
   const sk = evalSkin(fox, t);
   assertFinite('skin.palette', sk.palette);
   const foxModel = mQuatTrs([fx, 0.004, fz], [0.0125, 0.0125, 0.0125], quatY(yaw));
@@ -1321,10 +1356,12 @@ function createGLRenderer(w, h) {
   const prog = s.progs[host.gl_pbr_program(session) - 1];
   const U = n => gl.getUniformLocation(prog, n);
   const shadowProg = s.progs[host.gl_pbr_shadow_program(session) - 1];
-  // Showcase-only post polish: CPU reference applies a smooth radial vignette
-  // (0.22) and seeded film grain (0.00064); production shaders stay frozen.
-  const postFs = glslSources.post_fs.replace('out_color = vec4(srgb(c), 1.0);',
-      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.22 * tv * tv * (3.0 - 2.0 * tv); float gn = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += gn * 0.00064; out_color = vec4(srgb(clamp(c, 0.0, 1.0)), 1.0);`);
+  // Showcase-only post: exact CPU post tail (vignette 0.36, seeded grain
+  // 0.0008, exposure 1.28*fade, WB, AgX, linear u8); production shaders stay frozen.
+  const postFs = glslSources.post_fs.replace('c += texture(bloom_tex, v_uv).rgb * post_params.z;',
+      `c = mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c)); c += texture(bloom_tex, v_uv).rgb * post_params.z;`)
+    .replace('out_color = vec4(srgb(c), 1.0);',
+      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.36 * tv * tv * (3.0 - 2.0 * tv); uvec2 gp = uvec2(gl_FragCoord.xy); uint h = (gp.x * 374761393u + gp.y * 668265263u + 1442695041u) * 1274126177u; c += (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * 0.0008; c *= post_params.x * vec3(1.05, 1.0, 0.94); c = agx(c); out_color = vec4(srgb(clamp(c, 0.0, 1.0)), 1.0);`);
   const postProg = host.bench().cp(glslSources.post_vs, postFs);
   const PU = n => gl.getUniformLocation(postProg, n);
   const postVao = gl.createVertexArray();
@@ -1483,7 +1520,7 @@ function createGLRenderer(w, h) {
     adapter, timer,
     render(state) {
       const { camera, lights, draws, fade, job } = state;
-      const exposure = 1.05 * fade * EXPOSURE_SCALE;
+      const exposure = EXPOSURE_SCALE * fade;
       const smvp = shadowViewProj(false);
       for (let u = 0; u < 16; u++) {
         gl.activeTexture(gl.TEXTURE0 + u);
@@ -1509,6 +1546,7 @@ function createGLRenderer(w, h) {
       gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'view_proj'), false, smvp);
       gl.uniform1i(gl.getUniformLocation(shadowProg, 'pbr_flags'), 0);
       for (const d of draws) {
+        if (d.matName === 'decal') continue;
         const mesh = getMesh(d.geo, d.skinned);
         gl.bindVertexArray(mesh.vao);
         gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'model'), false, d.model);
@@ -1522,11 +1560,13 @@ function createGLRenderer(w, h) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
       timer.begin();
-      host.gl_begin_hdr_frame(session, target, 0.006 * fade, 0.009 * fade, 0.018 * fade, 1);
+      host.gl_begin_hdr_frame(session, target, 0, 0, 0, 1);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       gl.disable(gl.CULL_FACE);
       gl.useProgram(prog);
-      const ubo = packGlLights(lights, exposure, 0, sh9);
+      // GLSL_PBR_FS pre-exposes and sRGB-encodes into the HDR target; the
+      // showcase post decodes it and applies exposure + AgX once.
+      const ubo = packGlLights(lights, 1, 0, sh9);
 
       host.bench().V(0, ubo.byteLength).set(new Uint8Array(ubo.buffer));
       host.gl_bind_lights(session, host.gl_pbr_program(session), 0, ubo.byteLength);
@@ -1577,10 +1617,10 @@ function createGLRenderer(w, h) {
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       gl.depthMask(false);
       const dummy = mapTextures.white.base;
-      postPass(bloomFbo[0], bw, bh, hdrTarget.col, dummy, 1, 0, 0.14, 0, 0, 0);
-      postPass(bloomFbo[1], bw, bh, bloomTex[0], dummy, 1, 0, 0.14, 1, 1 / bw, 0);
-      postPass(bloomFbo[0], bw, bh, bloomTex[1], dummy, 1, 0, 0.14, 1, 0, 1 / bh);
-      postPass(null, job.width, job.height, hdrTarget.col, bloomTex[0], 1, 1, 0.14, 2, 0, 0);
+      postPass(bloomFbo[0], bw, bh, hdrTarget.col, dummy, 1, 0, 0.18, 0, 0, 0);
+      postPass(bloomFbo[1], bw, bh, bloomTex[0], dummy, 1, 0, 0.18, 1, 1 / bw, 0);
+      postPass(bloomFbo[0], bw, bh, bloomTex[1], dummy, 1, 0, 0.18, 1, 0, 1 / bh);
+      postPass(null, job.width, job.height, hdrTarget.col, bloomTex[0], exposure, 0, 0.18, 2, 0, 0);
       checkErr('post');
       timer.end();
       const gpuMs = timer.collect();
@@ -1808,13 +1848,13 @@ async function createWgpuRenderer(w, h) {
       frameData.set(viewProj, 0); frameData.set(camera.view, 16);
       frameData.set(m4id(), 32);
       frameData.set([camera.eye[0], camera.eye[1], camera.eye[2], 0], 48);
-      const wgpuExposure = 1.05 * fade * (WGPU_EXPOSURE_SCALE + 4.0 * (1.0 - fade));
-      frameData.set([1, wgpuExposure, 0, 0], 52);
+      const wgpuExposure = WGPU_EXPOSURE_SCALE * fade;
+      frameData.set([1, 1.0, 0, 0], 52);
       device.queue.writeBuffer(G.frame, 0, frameData);
       device.queue.writeBuffer(G.lights, 0, packWgpuLights(lights));
       const envData = new Float32Array(44);
       envData.set(sh9, 0);
-      envData.set([0.010 * fade, 0.013 * fade, 0.020 * fade, 1], 36);
+      envData.set([0.004 * fade, 0.006 * fade, 0.011 * fade, 1], 36);
       envData.set([1.0, 5.0, 1.0, 1], 40);
       device.queue.writeBuffer(G.env, 0, envData);
       const morphData = new Float32Array(20);
@@ -1834,7 +1874,9 @@ async function createWgpuRenderer(w, h) {
             depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
         });
         sp.setPipeline(csmPipe); sp.setBindGroup(0, shadowBG[c]);
-        for (const mesh of meshes) {
+        for (let di = 0; di < meshes.length; di++) {
+          if (draws[di].matName === 'decal') continue;
+          const mesh = meshes[di];
           sp.setVertexBuffer(0, mesh.vb); sp.setVertexBuffer(1, mesh.inst);
           sp.setIndexBuffer(mesh.ib, 'uint32');
           sp.drawIndexed(mesh.idx, 1, 0, 0, 0);
@@ -1842,8 +1884,8 @@ async function createWgpuRenderer(w, h) {
         sp.end();
       }
       device.queue.submit([sEnc.finish()]);
-      host.wgpu_begin_frame(session, 0.006 * fade, 0.009 * fade, 0.018 * fade, 1);
-      host.wgpu_post_params(session, wgpuExposure, 1, 0.14, 1);
+      host.wgpu_begin_frame(session, 0, 0, 0, 1);
+      host.wgpu_post_params(session, wgpuExposure, 1, 0.18, 3);
       for (let di = 0; di < draws.length; di++) {
         const d = draws[di];
         const mesh = meshes[di];
@@ -1998,7 +2040,7 @@ async function main() {
       const state = prepareFrame(job);
       let out = renderer.render(state);
       if (out.finish) out = await out.finish();
-      let raw = applyVignette(out.raw, job.width, job.height);
+      let raw = applyVignette(out.raw, job.width, job.height, 0);
       raw = drawOverlays(raw, job.width, job.height, job.time_s);
       let lit = 0;
       for (let i = 0; i < raw.length; i += 4)
