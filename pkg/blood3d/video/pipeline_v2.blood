@@ -760,21 +760,20 @@ fn hdr_has_data(buf: blood3d.render.post.HdrBuffer) -> bool {
     false
 }
 
-/// Cuantiza un `HdrBuffer` display-linear a RGBA8 con `encode_rgba8` de L1.
+/// Cuantiza un `HdrBuffer` **listo para display** a RGBA8 sin volver a codificar
+/// sRGB: `apply_color_pipeline` / `execute_post_stack` ya aplicaron una sola vez
+/// exposición, tonemap y OETF sRGB (`ColorPipeline.srgb_output`), y el alfa se
+/// mantiene lineal. Usar `encode_rgba8` aquí codificaría sRGB dos veces.
 fn rgba8_from_hdr(buf: blood3d.render.post.HdrBuffer) -> Vec<u8> {
     let n = buf.width.to_u64() * buf.height.to_u64()
     let out: Vec<u8> = Vec.with_capacity(n * 4u64)
     let i = 0u64
     while i < n {
         let at = i * 4u64
-        let px = blood3d.render.cpu.encode_rgba8([
-            buf.data[at], buf.data[at + 1u64],
-            buf.data[at + 2u64], buf.data[at + 3u64],
-        ])
-        out.push(px[0u64])
-        out.push(px[1u64])
-        out.push(px[2u64])
-        out.push(px[3u64])
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 1u64]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 2u64]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 3u64]))
         i += 1u64
     }
     out
@@ -1059,6 +1058,9 @@ pub fn execute_v2_session(
         }
         let output = blood3d.render.post.HdrBuffer.new(plan.base.width, plan.base.height)
         let composer = blood3d.render.post.EffectComposerV2.new(plan.target)
+        // Una sola transformación de color: `apply_color_pipeline` (directo o
+        // al final de `execute_post_stack`) aplica exposición, balance, tonemap
+        // y codificación sRGB; `rgba8_from_hdr` solo cuantiza el plano display.
         if blood3d.render.post.post_settings_is_off(plan.post) {
             blood3d.render.post.apply_color_pipeline(input, mut output, plan.color)
         } else {

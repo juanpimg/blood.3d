@@ -76,17 +76,13 @@ fn shoot(time_s: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
     let (rgba, _ms, _kspp) = pt_showcase.render_showcase_rgba(scene, w, h, spp,
         workers, seed, 0.88f32, blood3d.render.Tonemap.Aces,
         eye, target, 0.88f32, 0.018f32)
-    // Workaround for `pipeline_v2.blood:1052-1072` (outside this package's
-    // scope): with `post: neutral` the harness decodes `ctx.fb` from sRGB,
-    // applies `apply_color_pipeline` with `srgb_output: true`, and then calls
-    // `rgba8_from_hdr` -> `encode_rgba8`, which sRGB-encodes a second time.
-    // Writing `linear_u8(srgb_decode_u8(d))` makes the extra encode cancel and
-    // yields the exact showcase display byte `d` in `--raw` / `--stats`.
+    // `render_showcase_rgba` ya entrega RGBA8 display con el gradado del póster;
+    // el arnés v2 (`post: neutral`) hace el viaje de ida y vuelta sRGB una sola
+    // vez y conserva estos bytes en `--raw` / `--stats` sin compensación.
     let dst = ctx.fb.color_pixels_mut()
     let i = 0u64
     while i < rgba.len() {
-        let lin = blood3d.render.cpu.srgb_decode_u8(rgba[i])
-        dst[i] = blood3d.render.cpu.linear_u8(lin)
+        dst[i] = rgba[i]
         i += 1u64
     }
     0u8

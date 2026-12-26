@@ -1412,8 +1412,9 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         world.geometries, world.materials, camera,
         blood3d.render.cpu.ListOptions {})
 
-    // Un único ACES en este paso: `film.json` usa post `neutral`, así que
-    // run_v2 solo copia el resultado sin volver a aplicar tone mapping.
+    // AgX + exposición 1,28 y balance [1,05, 1,0, 0,94] fijan el look del corto;
+    // `options.color.srgb_output: false` deja la OETF sRGB única a
+    // `encode_hdr_to_fb`, y el arnés v2 (`post: neutral`) ya no la repite.
     let options = blood3d.render.RenderOptionsV2 {
         quality: .Final
         backend: 0u32
@@ -1475,5 +1476,22 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
         0u8
     } catch { _ => 14u8 }
     ctx.fb = input.fb
+    // El look congelado del corto incluía la OETF sRGB extra que antes aplicaba
+    // `pipeline_v2.blood` sobre los bytes display. El arnés ya no la duplica
+    // (correcto para cualquier `post`/`color`), así que el corto la aplica
+    // explícitamente aquí sobre RGB para conservar sus píxeles bit a bit; el
+    // alfa lineal y los overlays del arnés quedan intactos.
+    let px = ctx.fb.color_pixels_mut()
+    let pi = 0u64
+    while pi < px.len() {
+        let k = 0u64
+        while k < 3u64 {
+            let lin = blood3d.render.cpu.srgb_decode_u8(px[pi + k])
+            let display = blood3d.render.post.srgb_encode_exact(lin)
+            px[pi + k] = blood3d.render.cpu.srgb_encode_u8(display)
+            k += 1u64
+        }
+        pi += 4u64
+    }
     code
 }

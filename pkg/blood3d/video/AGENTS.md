@@ -25,6 +25,18 @@ RGBA8 crudo y stats); sin reloj real, red ni entorno de negocio.
 - `--raw` emite `width*height*4` bytes RGBA8 idénticos al plano de color del PNG.
 - `run` no imprime nada no determinista y devuelve 0 o un `ERR_*` estable.
 
+## L12 · Transformación de color única
+
+`execute_v2_session` aplica la gestión de color **una sola vez** para cualquier
+`post`/`color`: `hdr_from_rgba8` decodifica el RGBA8 display de `ctx.fb` a HDR
+lineal, y `apply_color_pipeline` (o `execute_post_stack`, cuyo último paso es
+`apply_color_pipeline`) aplica exposición, balance, tonemap y la OETF sRGB
+(`ColorPipeline.srgb_output`). `rgba8_from_hdr` **solo cuantiza** el plano
+display-ready a RGBA8 con `linear_u8` (alfa lineal), sin volver a codificar
+sRGB. Para `post: neutral` el viaje `sRGB⁻¹ → sRGB` es la identidad bit-exacta
+en los 256 códigos; `color_pipeline_tests.blood` fija los valores de un gris
+lineal (`0.5 → 188`, no `223`) y el round trip completo.
+
 ## L12 · Tabla única de calidad y orden de resolución
 
 - `blood3d.render.QualityPreset.spp` (`1/4/16/64` para `Draft/Preview/Final/Film`)

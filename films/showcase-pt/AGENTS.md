@@ -21,18 +21,16 @@ Corto de verificación del backend `cpu_pt` dentro del pipeline de película v2
   `blood3d.video`, `blood3d.render.pt` y los loaders, sin FFI ni `std.sys` en
   `render/pt`.
 
-## Gradado y limitación de `pipeline_v2.blood`
+## Gradado y color del arnés v2
 
 `film.json` declara `post: neutral` y el callback produce el gradado del póster
 (exposición `0.88`, ACES, balance `[1.02, 1.0, 0.97]`, dither Bayer4) con
-`pt_showcase.pt_showcase_pipeline`. `pipeline_v2.blood:1052-1072` (fuera del
-alcance de este proyecto) aplica `hdr_from_rgba8` → `apply_color_pipeline`
-(`srgb_output: true`) → `rgba8_from_hdr` (`encode_rgba8`), lo que codifica sRGB
-**dos veces** sobre `ctx.fb`. Para conservar la fidelidad del póster sin tocar
-`pipeline_v2.blood`, `scene.blood` escribe `linear_u8(srgb_decode_u8(d))` en
-`ctx.fb`: el segundo encode cancela el previo y `--raw`/`--stats`/`verify_artifact`
-recuperan el byte display `d` exacto. Con `post != neutral` sería necesario
-corregir esa doble codificación en `pipeline_v2.blood`.
+`pt_showcase.render_showcase_rgba` y escribe esos bytes display directamente en
+`ctx.fb`, sin compensación. El arnés v2 (`hdr_from_rgba8` →
+`apply_color_pipeline` → `rgba8_from_hdr`) codifica sRGB **una sola vez**, de
+modo que con `post: neutral` el plano RGBA8 se conserva bit a bit en
+`--raw`/`--stats`/`verify_artifact` y el pipeline es válido para cualquier
+`post`/`color`.
 
 ## Reproducir
 
