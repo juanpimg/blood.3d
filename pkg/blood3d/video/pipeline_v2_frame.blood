@@ -1,0 +1,241 @@
+namespace blood3d.video
+
+/// Convierte las capas geométricas de `overlays` en `Layer` del compositor L11.
+fn overlays_to_layers(overlays: [OverlaySpec], t: f64) -> Vec<Layer> {
+    let layers = Vec.new<Layer>()
+    let i = 0u64
+    while i < overlays.len() {
+        let o = overlays[i]
+        if !overlay_active(o, t) {
+            i += 1u64
+            continue
+        }
+        if o.kind == "text" || o.text.len() > 0u64 {
+            i += 1u64
+            continue
+        }
+        let kind = if o.kind == "rect" {
+            LayerKind.Rect { fill: o.rgba, border: [0.0f32; 4], border_width: 0.0f32 }
+        } else if o.kind == "circle" {
+            LayerKind.Circle { fill: o.rgba, border: [0.0f32; 4], border_width: 0.0f32 }
+        } else if o.kind == "gradient" {
+            LayerKind.Gradient { from: o.rgba, to: o.to_rgba, axis: .Horizontal }
+        } else if o.kind == "line" {
+            LayerKind.Line {
+                x0: -o.width * 0.5f32, y0: 0.0f32,
+                x1: o.width * 0.5f32, y1: 0.0f32,
+                color: o.rgba, thickness: 1.0f32,
+            }
+        } else {
+            LayerKind.Solid { color: o.rgba }
+        }
+        layers.push(Layer {
+            kind: kind
+            x: o.x
+            y: o.y
+            width: o.width
+            height: o.height
+            scale: o.scale
+            rotation: 0.0f32
+            opacity: 1.0f32
+            blend: .Normal
+            premultiplied: false
+            mask: .None
+        })
+        i += 1u64
+    }
+    layers
+}
+
+/// Aplica `render_overlay_stack` y `draw_text` de L11 sobre `fb`.
+fn apply_overlays(mut fb: blood3d.render.cpu.Framebuffer, overlays: [OverlaySpec], t: f64) {
+    let w = fb.width()
+    let h = fb.height()
+    let layers = overlays_to_layers(overlays, t)
+    if layers.len() > 0u64 {
+        let scratch = OverlayScratch.new(w)
+        render_overlay_stack(mut fb.color_pixels_mut(), w, h,
+                             layers.view_of(), mut scratch)
+    }
+    let i = 0u64
+    while i < overlays.len() {
+        let o = overlays[i]
+        if o.text.len() > 0u64 && overlay_active(o, t) {
+            let style = TextStyle { scale: o.scale, color: o.rgba, ..TextStyle.default() }
+            draw_text(mut fb.color_pixels_mut(), w, h, o.text, o.x, o.y, style)
+        }
+        i += 1u64
+    }
+}
+
+/// Convierte un plano RGBA8 display en HDR lineal (sRGB decodificado) para post.
+fn hdr_from_rgba8(pixels: [u8], width: u32, height: u32)
+    -> blood3d.render.post.HdrBuffer {
+    let out = blood3d.render.post.HdrBuffer.new(width, height)
+    let n = width.to_u64() * height.to_u64()
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        out.data[at] = blood3d.render.cpu.srgb_decode_u8(pixels[at])
+        out.data[at + 1u64] = blood3d.render.cpu.srgb_decode_u8(pixels[at + 1u64])
+        out.data[at + 2u64] = blood3d.render.cpu.srgb_decode_u8(pixels[at + 2u64])
+        out.data[at + 3u64] = pixels[at + 3u64].to_f32() / 255.0f32
+        i += 1u64
+    }
+    out
+}
+
+/// True cuando el plano HDR recibió al menos un valor finito distinto de cero.
+fn hdr_has_data(buf: blood3d.render.post.HdrBuffer) -> bool {
+    let i = 0u64
+    while i < buf.data.len() {
+        let v = buf.data[i]
+        if std.f32.is_finite(v) && v != 0.0f32 { return true }
+        i += 1u64
+    }
+    false
+}
+
+/// Cuantiza un `HdrBuffer` **listo para display** a RGBA8 sin volver a codificar
+/// sRGB: `apply_color_pipeline` / `execute_post_stack` ya aplicaron una sola vez
+/// exposición, tonemap y OETF sRGB (`ColorPipeline.srgb_output`), y el alfa se
+/// mantiene lineal. Usar `encode_rgba8` aquí codificaría sRGB dos veces.
+fn rgba8_from_hdr(buf: blood3d.render.post.HdrBuffer) -> Vec<u8> {
+    let n = buf.width.to_u64() * buf.height.to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n * 4u64)
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 1u64]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 2u64]))
+        out.push(blood3d.render.cpu.linear_u8(buf.data[at + 3u64]))
+        i += 1u64
+    }
+    out
+}
+
+/// Decodifica un WAV PCM16 canónico (mono o estéreo) a `AudioBuffer`.
+pub fn decode_wav_pcm16(bytes: [u8]) -> Option<AudioBuffer> {
+    if bytes.len() < WAV_HEADER_BYTES { return .None }
+    if bytes[0u64] != 82u8 || bytes[1u64] != 73u8 || bytes[2u64] != 70u8 || bytes[3u64] != 70u8 {
+        return .None
+    }
+    if bytes[8u64] != 87u8 || bytes[9u64] != 65u8 || bytes[10u64] != 86u8 || bytes[11u64] != 69u8 {
+        return .None
+    }
+    let channels = 0u32
+    let sample_rate = 0u32
+    let bits = 0u32
+    let data_at = 0u64
+    let data_len = 0u64
+    let off = 12u64
+    while off + 8u64 <= bytes.len() {
+        let size = u32_le(bytes, off + 4u64).to_u64()
+        let body = off + 8u64
+        if body + size > bytes.len() { return .None }
+        if bytes[off] == 102u8 && bytes[off + 1u64] == 109u8
+            && bytes[off + 2u64] == 116u8 && bytes[off + 3u64] == 32u8 {
+            if size < 16u64 { return .None }
+            if u16_le(bytes, body) != 1u16 { return .None }
+            channels = u16_le(bytes, body + 2u64).to_u32()
+            sample_rate = u32_le(bytes, body + 4u64)
+            bits = u16_le(bytes, body + 14u64).to_u32()
+        } else if bytes[off] == 100u8 && bytes[off + 1u64] == 97u8
+            && bytes[off + 2u64] == 116u8 && bytes[off + 3u64] == 97u8 {
+            data_at = body
+            data_len = size
+        }
+        off = body + size + (size % 2u64)
+    }
+    if channels < 1u32 || channels > AUDIO_MAX_CHANNELS || sample_rate == 0u32
+        || bits != 16u32 || data_len == 0u64 { return .None }
+    if data_at + data_len > bytes.len() { return .None }
+    let frames = data_len / (channels.to_u64() * 2u64)
+    let buf = AudioBuffer.new(channels, frames, sample_rate)
+    let i = 0u64
+    while i < buf.samples.len() {
+        let at = data_at + i * 2u64
+        if at + 2u64 > bytes.len() { return .None }
+        let raw = u16_le(bytes, at)
+        let signed = if raw >= 32768u16 { raw.to_i32() - 65536i32 } else { raw.to_i32() }
+        buf.samples[i] = signed.to_f32() / 32768.0f32
+        i += 1u64
+    }
+    .Some(buf)
+}
+
+/// Lee un little-endian u16 desde `bytes[at]`.
+@budget(max_heap_allocs: 0)
+fn u16_le(bytes: [u8], at: u64) -> u16 {
+    (bytes[at].to_u32() | (bytes[at + 1u64].to_u32() << 8u32)).to_u16()
+}
+
+/// Lee un little-endian u32 desde `bytes[at]`.
+@budget(max_heap_allocs: 0)
+fn u32_le(bytes: [u8], at: u64) -> u32 {
+    (bytes[at].to_u32() | (bytes[at + 1u64].to_u32() << 8u32)
+     | (bytes[at + 2u64].to_u32() << 16u32) | (bytes[at + 3u64].to_u32() << 24u32))
+}
+
+/// Construye la lista determinista de eventos de audio para una síntesis v2.
+fn audio_events_from_synth(spec: AudioSpec, duration_s: f64) -> Vec<AudioEvent> {
+    let out = Vec.new<AudioEvent>()
+    let (freq, gain, bpm) = match spec {
+        .Synth { freq_hz, gain, bpm } => (freq_hz, gain, bpm)
+        _ => return out
+    }
+    out.push(AudioEvent {
+        start_s: 0.0
+        duration_s: duration_s
+        kind: .Tone { kind: .Sine, freq_hz: freq }
+        gain: gain
+        pan: 0.0f32
+        envelope: Envelope.flat()
+        beat_aligned: false
+        subdivisions: 1u32
+    })
+    out.push(AudioEvent {
+        start_s: duration_s * 0.5f64
+        duration_s: duration_s * 0.5f64
+        kind: .Tone { kind: .Triangle, freq_hz: freq * 1.5f64 }
+        gain: gain * 0.35f32
+        pan: 0.25f32
+        envelope: Envelope { attack_s: 0.01f64, decay_s: 0.1f64,
+                             sustain: 0.6f32, release_s: 0.1f64 }
+        beat_aligned: bpm > 0.0f64
+        subdivisions: 4u32
+    })
+    out
+}
+
+/// Calcula los bytes WAV PCM16 de `spec` usando `audio_from_clips` y
+/// `encode_wav_pcm16` de L11, o un asset WAV declarado.
+fn audio_bytes_for_spec(
+    spec: AudioSpec, duration_s: f64, assets: AssetTable,
+) -> Option<Vec<u8>> {
+    let wav = match spec {
+        .None => return .None
+        .Asset { name } => {
+            let bytes = assets.get(name)?
+            let buf = decode_wav_pcm16(bytes)?
+            encode_wav_pcm16(buf)
+        }
+        .Synth { .. } => {
+            let frames = std.f64.ceil(duration_s * SAMPLE_RATE.to_f64()).to_u64()
+            let buf = AudioBuffer.new(2u32, frames, SAMPLE_RATE)
+            let events = audio_events_from_synth(spec, duration_s)
+            let tl = Timeline { duration_s: duration_s
+                                shots: Vec.new<Shot>()
+                                transitions: Vec.new<Transition>()
+                                tracks: Vec.new<Track>()
+                                bpm: match spec {
+                                    .Synth { bpm, .. } => bpm
+                                    _ => 0.0f64
+                                } }
+            audio_from_clips(mut buf, events.view_of(), tl, .Clamp)
+            encode_wav_pcm16(buf)
+        }
+    }
+    .Some(wav)
+}

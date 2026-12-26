@@ -16,6 +16,29 @@ RGBA8 crudo y stats); sin reloj real, red ni entorno de negocio.
   `hex_blake3`, `stats_json` (claves fijas, sin marcas de tiempo).
 - `video_tests.blood`: 10 tests de contrato, límites y determinismo.
 
+## L12a · Pipeline v2 repartido (mismo `namespace blood3d.video`)
+
+El pipeline v2 (contrato C7) se divide en cuatro ficheros de producción, cada
+uno ≤ 600 LOC, sin cambiar ninguna firma ni doc comment `///` pública:
+
+- `pipeline_v2_plan.blood`: `PlanErrorV2`, `ERR_ASSET`/`ERR_BACKEND`,
+  `OverlaySpec`, `AudioSpec`, `FilmSpecV2` (+ `default`, `decode_film_v2`),
+  `overlay_active`, `VideoJobV2` (+ `default`, `parse_args_v2`), `VideoPlanV2`,
+  `resolve_plan_v2`, `plan_is_v1_compatible`, `VideoFrameCtxV2` (`asset`,
+  `load_gltf`). Especificación, decodificación y resolución única del plan.
+- `pipeline_v2_manifest.blood`: SHA-256 puro (`sha256_hex`) y
+  `ManifestV2`/`manifest_v2_json` (metadatos deterministas sin timestamps).
+- `pipeline_v2_frame.blood`: helpers por frame — overlays (`overlays_to_layers`,
+  `apply_overlays`), conversión RGBA8↔HDR (`hdr_from_rgba8`, `hdr_has_data`,
+  `rgba8_from_hdr`) y audio (`decode_wav_pcm16`, `audio_events_from_synth`,
+  `audio_bytes_for_spec`).
+- `pipeline_v2.blood`: orquestador con `execute_v2_session`, `execute_v2`,
+  `run_v2_with_session` y `run_v2` (entry point nativo; lo localizan
+  `tools/mcp/test_blood3d_mcp.py` y los `scene.blood`).
+
+En Blood los ficheros del mismo paquete comparten `namespace`: no hay imports
+entre ellos y el orden de declaración no altera la semántica.
+
 ## Invariantes
 
 - `time_s = frame_index / fps` con `frame_count = ceil(duration_s * fps)`:
@@ -46,7 +69,7 @@ lineal (`0.5 → 188`, no `223`) y el round trip completo.
   `QualityAndResolutionSingleSourceTests`.
 - `assets.blood`: `quality_to_options` (capa 1, tabla de calidad),
   `post_preset_to_settings` y `color_pipeline_for_post` (capa 2, preset de
-  post/color) y `backend_ordinal`. `pipeline_v2.blood:resolve_plan_v2` aplica
+  post/color) y `backend_ordinal`. `pipeline_v2_plan.blood:resolve_plan_v2` aplica
   el orden único una sola vez:
   **defaults de calidad → preset de post/color → claves explícitas de
   `film.json` → overrides de CLI (`--ssaa`) / MCP**.
