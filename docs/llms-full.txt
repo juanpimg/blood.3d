@@ -49,7 +49,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `film_sample` | [`docs/llms-full/film_sample.md`](llms-full/film_sample.md) | 1 | 1152 |
 | `geometry_gallery` | [`docs/llms-full/geometry_gallery.md`](llms-full/geometry_gallery.md) | 1 | 1235 |
 | `gltf_bench` | [`docs/llms-full/gltf_bench.md`](llms-full/gltf_bench.md) | 1 | 937 |
-| `native_cli` | [`docs/llms-full/native_cli.md`](llms-full/native_cli.md) | 1 | 1025 |
+| `native_cli` | [`docs/llms-full/native_cli.md`](llms-full/native_cli.md) | 18 | 4756 |
 | `native_viewer` | [`docs/llms-full/native_viewer.md`](llms-full/native_viewer.md) | 1 | 1007 |
 | `pt_showcase` | [`docs/llms-full/pt_showcase.md`](llms-full/pt_showcase.md) | 13 | 4474 |
 | `scene_render` | [`docs/llms-full/scene_render.md`](llms-full/scene_render.md) | 1 | 1335 |

@@ -22,7 +22,7 @@ hoy son las puertas del checkout, registradas abajo.
 
 | Magnitud | Comando | Resultado |
 |---|---|---|
-| Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1466 executed=1466 passed=1466 failed=0` |
+| Tests declarados y ejecutados | `BLOOD_NO_VERDICT_CACHE=1 blood test` | `picked=1477 executed=1477 passed=1477 failed=0` |
 | Goldens software | `blood test pkg/blood3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
 | MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 46 tests OK (44 de contrato + 2 de layout modular) |
 | Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |

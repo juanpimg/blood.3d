@@ -10,17 +10,139 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_cli.main` |
-| Deps | blood3d.host.native, blood3d.testing, blood3d.render.cpu |
+| Deps | blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene |
 | Test deps | — |
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 18 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `examples/native-cli/catalog.blood`
+
+### `pub const CATALOG_PATH: str`
+
+Relative path to the generated catalog of API docs and recipes.
+
+### `pub struct CatalogEntry`
+
+One row of `docs/catalog.tsv` (six tab-separated columns).
+
+**Miembros:**
+
+- `kind`: Kind of entry: `fn`, `struct`, `enum`, `const`, `trait`, `service`, `layer` or `recipe`.
+- `package`: Package owning the entry, or `docs` for a recipe.
+- `name`: Short symbol or recipe name.
+- `signature`: Full documented signature, or recipe heading.
+- `summary`: First paragraph of the doc comment or recipe.
+- `source`: Relative path of the source document.
+
+### `pub struct CatalogJson`
+
+Stable JSON payload of `catalog --json`.
+
+**Miembros:**
+
+- `query`: Trimmed search query.
+- `matches`: Ranked matches, at most `--limit`.
+- `count`: Number of matches in `matches`.
+
+### `pub struct CatalogMatchJson`
+
+One match object of `catalog --json`, in declaration order.
+
+**Miembros:**
+
+- `kind`: Kind of entry.
+- `package`: Package owning the entry.
+- `name`: Short symbol or recipe name.
+- `signature`: Full documented signature or recipe heading.
+- `summary`: First paragraph of the doc comment or recipe.
+- `source`: Relative path of the source document.
+
+### `pub struct CatalogResult`
+
+Pure result of a catalog invocation: stdout text, stderr text and exit status.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 2 usage error, 3 catalog unavailable.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub const DEFAULT_LIMIT: u64`
+
+Default number of matches returned by `catalog <query>`.
+
+### `pub struct RankedEntry`
+
+A catalog entry ranked against one query.
+
+**Miembros:**
+
+- `entry`: Catalog row.
+- `score`: Relevance score: 4 exact name, 3 name prefix, 2 name tokens, 1 body tokens.
+
+### `pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }`
+
+Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.
+
+### `pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs }`
+
+Searches `docs/catalog.tsv` for `query`, returning up to `limit` matches
+ordered by relevance (exact name > name prefix > name tokens > signature
+and summary tokens), then by name, package and signature.
+
+## `examples/native-cli/cli_args.blood`
+
+### `pub const COMMANDS: [str; 8]`
+
+Agent-facing subcommands advertised by `info --json`.
+
+### `pub struct CliResponse`
+
+Pure result of one CLI invocation: stdout text, stderr text and exit code.
+
+**Miembros:**
+
+- `status`: Exit code: 0 ok, 2 usage error, 3 command not implemented yet.
+- `stdout`: Complete standard output, including its trailing newline when non-empty.
+- `stderr`: Complete standard error, including its trailing newline when non-empty.
+
+### `pub struct InfoJson`
+
+Stable JSON payload of `info --json`, in declaration order.
+
+**Miembros:**
+
+- `toolchain`: Pinned Blood toolchain version.
+- `workspace`: Workspace name.
+- `version`: Library release version.
+- `commands`: Agent-facing subcommands.
+
+### `pub const TOOLCHAIN: str`
+
+Pinned Blood toolchain of this workspace.
+
+### `pub const VERSION: str`
+
+Release version of blood.3d.
+
+### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs }`
+
+Parses `argv` (subcommand first) into a response.
+
+### `pub fn is_render_command(cmd: str) -> bool`
+
+Whether `cmd` is one of the canonical headless render subcommands.
+
+### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }`
+
+Writes the response of `argv` to stdout/stderr and returns its exit code.
 
 ## `examples/native-cli/main.blood`
 
 ### `pub fn main() -> u8`
 
-Headless native CLI: `info`, `render` and `bench` subcommands over the
-canonical software renderer.
-Usage: `blood run native_cli.main -- info|render|bench [--out frame.png]`
+Headless native CLI: `help`, `info` and the agent subcommands, plus the
+`render`/`bench` canonical software renderer.
+Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`

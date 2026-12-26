@@ -3256,7 +3256,24 @@ recipe	docs	Reglas que valen en todas las recetas	Reglas que valen en todas las 
 fn	film_sample	main	pub fn main() -> u8	Minimal deterministic sample video for the blood3d MCP harness.	docs/llms-full/film_sample.md
 fn	geometry_gallery	main	pub fn main() -> u8	Walks every builder of `blood3d.geometry` without rendering: it checks the counts, that every index is in range, that nothing grew, that bounds are finite, that normals are unit and UVs finite, and that the builders are deterministic byte...	docs/llms-full/geometry_gallery.md
 fn	gltf_bench	main	pub fn main() -> u8 needs { std.sys.Fs }	Measures the pure decode time of the corpus grid.glb (300 meshes, PNG). Prints the median nanoseconds over 20 decodes after 2 warmups.	docs/llms-full/gltf_bench.md
-fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `info`, `render` and `bench` subcommands over the canonical software renderer. Usage: `blood run native_cli.main -- info|render|bench [--out frame.png]`	docs/llms-full/native_cli.md
+const	native_cli	CATALOG_PATH	pub const CATALOG_PATH: str	Relative path to the generated catalog of API docs and recipes.	docs/llms-full/native_cli.md
+const	native_cli	COMMANDS	pub const COMMANDS: [str; 8]	Agent-facing subcommands advertised by `info --json`.	docs/llms-full/native_cli.md
+struct	native_cli	CatalogEntry	pub struct CatalogEntry	One row of `docs/catalog.tsv` (six tab-separated columns).	docs/llms-full/native_cli.md
+struct	native_cli	CatalogJson	pub struct CatalogJson	Stable JSON payload of `catalog --json`.	docs/llms-full/native_cli.md
+struct	native_cli	CatalogMatchJson	pub struct CatalogMatchJson	One match object of `catalog --json`, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	CatalogResult	pub struct CatalogResult	Pure result of a catalog invocation: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
+struct	native_cli	CliResponse	pub struct CliResponse	Pure result of one CLI invocation: stdout text, stderr text and exit code.	docs/llms-full/native_cli.md
+const	native_cli	DEFAULT_LIMIT	pub const DEFAULT_LIMIT: u64	Default number of matches returned by `catalog <query>`.	docs/llms-full/native_cli.md
+struct	native_cli	InfoJson	pub struct InfoJson	Stable JSON payload of `info --json`, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	RankedEntry	pub struct RankedEntry	A catalog entry ranked against one query.	docs/llms-full/native_cli.md
+const	native_cli	TOOLCHAIN	pub const TOOLCHAIN: str	Pinned Blood toolchain of this workspace.	docs/llms-full/native_cli.md
+const	native_cli	VERSION	pub const VERSION: str	Release version of blood.3d.	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CatalogResult needs { std.sys.Fs }	Parses `argv` (`catalog <query> [--json] [--limit N]`) into a catalog result.	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs }	Parses `argv` (subcommand first) into a response.	docs/llms-full/native_cli.md
+fn	native_cli	is_render_command	pub fn is_render_command(cmd: str) -> bool	Whether `cmd` is one of the canonical headless render subcommands.	docs/llms-full/native_cli.md
+fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `help`, `info` and the agent subcommands, plus the `render`/`bench` canonical software renderer. Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`	docs/llms-full/native_cli.md
+fn	native_cli	run	pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }	Writes the response of `argv` to stdout/stderr and returns its exit code.	docs/llms-full/native_cli.md
+fn	native_cli	search	pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { std.sys.Fs }	Searches `docs/catalog.tsv` for `query`, returning up to `limit` matches ordered by relevance (exact name > name prefix > name tokens > signature and summary tokens), then by name, package and signature.	docs/llms-full/native_cli.md
 fn	native_viewer	main	pub fn main() -> u8	Headless native viewer: renders the canonical scene to a PNG file. Usage: `blood run native_viewer.main -- --out frame.png --software`	docs/llms-full/native_viewer.md
 fn	pt_showcase	bound_map_slots	pub fn bound_map_slots(scene: blood3d.render.pt.PtScene) -> u64	Number of bound PBR map slots across all materials in `scene`.	docs/llms-full/pt_showcase.md
 fn	pt_showcase	finish_showcase_scene	pub fn finish_showcase_scene( mut scene: blood3d.render.pt.PtScene, imp_fox: view blood3d.loaders.gltf.ImportedScene, hdr_bytes: [u8], marble_bytes: [u8], fox_t: f32, fox_pos: [f32; 3], fox_scale: f32, fox_yaw: f32, filter_maps: bool, stochastic_env: bool, )	Completes a helmet `PtScene` with the deformed Fox at `fox_t`, marble stage, practical ember, softboxes, graded HDRI IBL and optional mip/aniso filtering. The caller builds the final BVH with `pt_build_bvh`.	docs/llms-full/pt_showcase.md
