@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1449 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1456 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -2015,3 +2015,138 @@ En `main`: 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`, budgets 51,
 paridad 318, spikes 12, `check-context`, `check-repo`, `deps-check`,
 `gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh` y
 `sha256sum -c tools/ai-eval.sha256`. Sin Chrome ni renders nuevos.
+
+## Acta · Ola 13: look v9, PT estocástico y exactitud GPU (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1456/1456 tests** (`BLOOD_NO_VERDICT_CACHE=1`, +3 de 13B y +4 de 13C),
+19/19 goldens PNG ×3, `blood lint` 0 findings, MCP **46/46**, 318/318 familias
+de paridad (69 huecos), 75 códigos `B3D`, 50 paquetes, 17 apps. Estado vigente
+en `docs/state.md`.
+
+### (a) 13B · Acabado visual v9 del showcase (`cpu_raster`)
+
+Tres correcciones de fidelidad en `films/showcase` (`CACHE_TAG="showcase-v9-02"`),
+`pkg/blood3d/render/post/p2_passes.blood` y `pkg/blood3d/loaders/gltf/**`
+(+3 tests: `smooth_normals_tests.blood` ×2, `grain_tests.blood` ×1):
+
+1. **Facetas del zorro:** `Fox.glb` no incluye `NORMAL` y es no indexado (1728
+   vértices = 576 triángulos, 290 posiciones únicas), por lo que `derive_normals`
+   producía sombreado plano. El nuevo `ImportOptions.smooth_normal_angle_deg`
+   (60° solo para el zorro) suelda por posición cuantizada a `1e-4` y promedia
+   normales ponderadas por área dentro del pliegue, sin alterar la silueta
+   (`bbox` idéntico en f0/f405/f540/f870); `content_hash` incluye el ángulo.
+2. **Moteado del suelo:** `film_grain_pass` aplica roll-off por luminancia
+   `(luma + 0,02)/(luma + 0,20)` antes de AgX, evitando amplificar grano lineal
+   en sombras oscuras a través de la OETF sRGB.
+3. **Gradiente diagonal tenue de la pared (f870):** `backdrop_material` pasa de
+   textura sRGB 64×128 con ~6 códigos a albedo uniforme
+   `0,0070/0,0085/0,0120` lineal sRGB; la profundidad la aportan IBL, key y
+   viñeta.
+
+**Métricas (previews `ssaa:1`, post neutral, mismas luces/exposición/encuadre
+que v8):** media ±0,7 por cuadro (f405 121,6 → 120,9; f870 111,07 → 110,59),
+`sd` +0,3..+0,4, `clipHi ≤ 0,055 %`, `clipLo` f405 0,0041 → 0 %; `hp_sd` del
+suelo −22..−28 % (f405 0,65 → 0,48) y de la pared −40..−45 % (f870 1,17 →
+0,62). Receta de previews v9:
+`recipe_hash=195cac7baf59a27834f68702e0624251df66eae488072ecfc4be4a6293ee2f01`
+(con override `ssaa:1`) y
+`ea63da6b04b201c0e6d168854ccbaa0e2e269b02a8f6746a25fe090f4ad170e0` (sin
+override); anclas `pixel_blake3` f0/f180/f405/f540/f870:
+`128cfa85…` / `8e0a66fb…` / `1a886cd9…` / `bf5674ba…` / `71cbf44b…`.
+Evidencia `/home/jp/opencode-showcase-v13/v9b/`. **El render final de 900 frames
+de 9B (`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`, look 8B) queda
+invalidado por v9**: no hay `video_sha256` de v9 aún (render pendiente de
+Ola 14).
+
+### (b) 13C · Path tracer de producción (`pkg/blood3d/render/pt/**`)
+
+`pt_scene_enable_stochastic_env` (en `PtScene`, desactivado por defecto para no
+alterar goldens) sustituye SH9/split-sum/AO analítico por NEE sobre la CDF de
+luminancia×sólido angular por texel del equirect (`PtIbl`,
+`pt_ibl_sample_env`/`pt_ibl_env_pdf`) con oclusión real y MIS contra el escape
+BSDF, en multi-bounce. BVH con planos f32 preacolchados, `1/dir` por rayo y
+`time == 0` sin velocidad; hot path y denoiser à-trous optimizados (+4 tests:
+`pt_ibl_tests.blood`, `integrator_tests.blood`, `denoise_tests.blood` nuevos).
+
+**Fidelidad frente a referencia 64 spp (PSNR dB / SSIM, antes → después):**
+2 spp 22,90/0,9027 → **23,91/0,9380**; 4 spp 24,16/0,9163 →
+**26,09/0,9554**; 8 spp 25,24/0,9267 → **28,75/0,9714**. HDRI con ganancia
+0,28 y neblina azul; 4 bounces iguala a 5.
+
+**Rendimiento:** 235–250 → **413–429 kspp/s (~1,74×)** a 180×320×4 spp/8
+workers en `--release`; rayo miss/sombra 1384 → 148 ms/200k (9,3×); denoise
+954 → 536 ms; 4 bounces sin pérdida de fidelidad.
+
+**Artefactos nuevos:** póster 1080×1920 × 32 spp, 8 workers, 157,67 s,
+420,85 kspp/s, `fnv64=1606782513555139390`,
+`sha256=4de1c775eb5801082ad79bdaf44e948b3d215885e876b1db309021ea5b234078`
+(copia ignorada en `films/showcase/out/poster_pt.png`); demo `films/showcase-pt`
+360×640, 60 frames, 3 spp, 8 workers, ~105 s,
+`recipe_hash=7ee77cd0…`,
+`video_sha256=ee3bb46dd55d44cbc83713db9b39f1cf353670cc34ba33ef089a299a6643fc47`,
+`verify_artifact` bit-exacto (f0/f30/f59), `ffprobe` h264 360×640 30 fps 2 s
+(`/home/jp/opencode-pt/film_pt.mp4`). `examples/pt-showcase/verify-determinism.sh`
+actualizado a `fnv64=16806433731208360467` / `sha256=af98f277…`; golden
+Cornell `d629e8d9…` intacto. Límites: sin haces volumétricos en el fondo
+superior, facetas del zorro, grano temporal a 2–3 spp y denoiser guiado solo
+por G-buffer primario.
+
+### (c) 13A · Exactitud GPU del arnés (`bench/browser`, aislado en 13A)
+
+Copiados a `main`: `showcase-gpu.js` (117 870 B), `showcase-shaders.js`
+(31 808 B) y nuevo `showcase-sdec.js` (1 488 B). Cambios: semilla FBM mármol
+`0x9E3779B9` (suelo f405 29,41 → 36,73 dB frente a CPU), mapas de material f32
+lineal exactos vía tabla `SRGB_DECODE_BITS`, pila post RGBA32F en orden CPU
+(SSAO → bloom → FXAA → viñeta → grano sembrado por frame → AgX + dither
+Bayer4), OETF sRGB doble exacta desde el byte `q` (`showcase-sdec.js`), mips
+IBL CPU 32/32/16 sin downsample WGPU y depth ZO hardware para SSAO. Shaders de
+producción, `showcase-ibl.js` y `showcase-decal.js` intactos; `gl-host.js`
+18 996 B ≤ 20 480 B, `wgpu-host.js` 24 516 B ≤ 24 576 B, `--check-shaders` OK.
+
+**Diff contra goldens CPU (look 8B) antes → después** (máx LSB / media / p99 /
+%bytes idénticos / PSNR dB), evidencia `/home/jp/opencode-gpu-qa/v13/`,
+`base_diffstats.json` → `it6_diffstats.json`:
+
+| Frame | WebGL2 antes | WebGL2 después | WebGPU antes | WebGPU después |
+|---|---|---|---|---|
+| f0 | 130 / 3,11 / 13 / 24,84 / 34,93 | 125 / 4,00 / 15 / 18,14 / 33,57 | 133 / 3,15 / 13 / 25,02 / 34,86 | 125 / 2,62 / 12 / 31,98 / 35,34 |
+| f180 | 119 / 2,63 / 12 / 14,46 / 36,97 | 120 / 2,66 / 11 / 11,87 / 36,74 | 119 / 2,65 / 10 / 12,61 / 37,73 | 120 / 2,59 / 11 / 16,79 / 36,65 |
+| f405 | 140 / 3,13 / 16 / 10,11 / 34,94 | 140 / 2,54 / 9 / 9,69 / 37,69 | 123 / 3,34 / 16 / 8,72 / 34,60 | 123 / 2,50 / 9 / 12,90 / 37,28 |
+| f540 | 124 / 4,05 / 19 / 5,37 / 32,36 | 122 / 3,37 / 17 / 8,87 / 34,23 | 122 / 4,11 / 19 / 4,72 / 32,26 | 118 / 3,40 / 17 / 9,92 / 33,37 |
+| f870 | 87 / 3,56 / 19 / 3,29 / 33,74 | 93 / 3,96 / 23 / 7,43 / 32,42 | 90 / 3,66 / 19 / 3,21 / 33,76 | 104 / 3,95 / 22 / 8,68 / 32,43 |
+
+**C9 sigue 10/10 OK** sobre goldens CPU look 8B (mínimo **32,419 dB** /
+SSIM **0,968055**; PSNR ≥ 30 dB y SSIM ≥ 0,95 en los 5 frames de ambos
+backends). La carta C9 PBR frente a three.js r188 permanece intacta:
+**55,833 dB / 0,999985 / ΔE 0,0957** (`ok = true`). Determinismo por backend
+confirmado. **D1 (máx ≤ 1 LSB, ≥ 99,9 % idénticos, PSNR ≥ 60 dB) y D2 (0 bytes
+diferentes) NO alcanzados**; GL↔WGPU empeoró frente a 12A (f0 45,36 → 35,54 dB;
+f870 47,53 → 42,86 dB; máx 104–117 LSB). Causas restantes: `log2`/`pow`
+hardware frente a `mathdet` f64, G-buffer f16 CPU, `cubeSampleBilinear` frente
+a filtrado hardware, rasterizado/interpolación de siluetas (máx 100–140 LSB) y
+AgX en frames de bajo fade.
+
+### (d) Vigencia y decisiones para Ola 14
+
+- **Render final CPU vigente:** pendiente de re-renderizar los 900 frames con
+  **look v9** (13B); el `video_sha256=ab2a6963…` de 9B es histórico/invalidado
+  y `video_sha256` de v9 se registrará tras el render completo.
+- **C9 y render GPU 900 frames:** cerrado en 12A y verificado en 13A sobre
+  **look 8B** (`v12_webgl2.mp4` / `v12_webgpu.mp4`, `verify_artifact ok: true`,
+  0 mismatches); sigue siendo la evidencia histórica reciente válida para 8B,
+  pero **no cubre v9**: los goldens CPU cambian con 13B y C9/paridad GPU y los
+  renders GPU de 900 frames deben re-validarse/re-renderizarse con look v9 en
+  Ola 14. **D1/D2 siguen pendientes.**
+
+### Verificación en reposo de Ola 13
+
+En la copia aislada de 13A: `blood check`, host web/wgpu 27/27, 1449/1449 tests,
+goldens 19/19 ×3, `blood lint` 0 findings, `no-mutable-globals`, MCP 46/46,
+`--check-shaders` y techos JS. En `main` con 13A+13B+13C: 8/8
+`ai-gates.sh <gate> --json`, `ci.sh native`/`wasm`, MCP **46/46**, 51
+presupuestos, 318/318 paridad, 12 spikes, `check-context`, `check-repo`,
+`deps-check`, `gen-packages.sh --check`, `gen-docs.sh --check`, `check-docs.sh`,
+`sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders
+nuevos en la integración.

@@ -906,6 +906,7 @@ different content hashes.
 
 - `compute_tangents`: Compute MikkTSpace tangents when the file omits `TANGENT`.
 - `compute_normals`: Derive area-weighted normals when the file omits `NORMAL`.
+- `smooth_normal_angle_deg`: Crease angle in degrees (0 disables) for welding coincident vertices when deriving normals: faces within this angle share a smoothed normal, sharper creases stay split. Only applies when `NORMAL` is omitted.
 - `decode_textures`: Allocate `ResourceStore` textures for embedded images.
 - `scene_owner`: Owner tag of the imported `Scene`'s name interner.
 - `texture_budget_bytes`: Byte budget of the imported `ResourceStore` (bytes).

@@ -15,7 +15,7 @@
 
 Contexto local: [examples/pt-showcase/AGENTS.md](../../examples/pt-showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 12 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 13 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/pt-showcase/main.blood`
 
@@ -29,7 +29,7 @@ Deterministic hero-shot entry point of the path-traced showcase poster.
 
 Number of bound PBR map slots across all materials in `scene`.
 
-### `pub fn finish_showcase_scene( mut scene: blood3d.render.pt.PtScene, imp_fox: view blood3d.loaders.gltf.ImportedScene, hdr_bytes: [u8], marble_bytes: [u8], fox_t: f32, fox_pos: [f32; 3], fox_scale: f32, fox_yaw: f32, filter_maps: bool, )`
+### `pub fn finish_showcase_scene( mut scene: blood3d.render.pt.PtScene, imp_fox: view blood3d.loaders.gltf.ImportedScene, hdr_bytes: [u8], marble_bytes: [u8], fox_t: f32, fox_pos: [f32; 3], fox_scale: f32, fox_yaw: f32, filter_maps: bool, stochastic_env: bool, )`
 
 Completes a helmet `PtScene` with the deformed Fox at `fox_t`, marble stage,
 practical ember, softboxes, graded HDRI IBL and optional mip/aniso filtering.
@@ -73,12 +73,16 @@ Parses `s` as `u64`, falling back to `fb`.
 Color pipeline of the showcase: exposure, warm/cool white balance,
 tonemap and deterministic ordered dithering.
 
-### `pub fn render_showcase_frame( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks }`
+### `pub fn render_showcase_frame( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, denoise_mode: str, max_bounces: u32, ) -> (Vec<u8>, u64, f64, f64) needs { std.tasks.Tasks }`
 
 Renders one deterministic frame as PNG, returning
 `(png_bytes, rgba_hash, elapsed_ms, kspp_s)`.
 
-### `pub fn render_showcase_rgba( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }`
+### `pub fn render_showcase_rgba( scene: blood3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: blood3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, denoise_mode: str, max_bounces: u32, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }`
 
 Renders one deterministic showcase frame into display RGBA8, returning
 `(rgba8, render_ms, kspp_s)`.
+
+### `pub fn showcase_denoise_params(mode: str) -> blood3d.render.pt.PtDenoiseParams`
+
+Denoise parameters of the showcase by preset name.

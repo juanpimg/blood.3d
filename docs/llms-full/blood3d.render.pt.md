@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 115 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 119 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -50,6 +50,8 @@ leaves address `[first, first + count)` in `PtScene.tri_order`.
 **Miembros:**
 
 - `bounds`: Conservative bounds covering the full shutter interval.
+- `fast_lo`: Conservatively pad-expanded lower bounds for f32 slab traversal.
+- `fast_hi`: Conservatively pad-expanded upper bounds for f32 slab traversal.
 - `first`: Left child index or first triangle index in `tri_order`.
 - `second`: Right child index (`0` for leaves).
 - `count`: Triangle count (`0` for internal nodes).
@@ -97,6 +99,7 @@ Owner of all geometry, materials, area lights and the flat BVH.
 - `filter_maps`: True when `pt_trace_path` uses cone derivatives and mip/aniso filtering.
 - `ao_rays`: Number of deterministic cosine occlusion rays for primary-ray IBL AO (`0` disables AO; the Cornell golden keeps the default `0`).
 - `ao_distance`: Maximum distance in world units of the short-range AO occlusion rays.
+- `env_stochastic`: True when environment light is sampled stochastically from `PtIbl` with MIS against the BSDF (instead of analytic SH9/GGX split-sum).
 
 ### `pub fn PtScene.new() -> PtScene`
 
@@ -210,6 +213,11 @@ Generates deterministic box mip chains and anisotropic samplers for every
 bound map slot, enabling ray-cone derivative filtering in `pt_trace_path`.
 No-op on scenes without any bound maps (Cornell golden stays bit-identical).
 
+### `pub fn pt_scene_enable_stochastic_env(mut s: PtScene)`
+
+Enables stochastic environment importance sampling with MIS against the
+BSDF, replacing the analytic SH9/GGX split-sum term. Requires `scene.ibl`.
+
 ### `pub fn pt_scene_from_importer( scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, bindings: [PtMeshBinding], ext: [blood3d.material.MaterialExtV2], ) -> PtScene`
 
 Collects world-space triangles from a `blood3d.scene.Scene`, its geometry
@@ -252,7 +260,7 @@ Parameters of the deterministic a-trous denoiser.
 - `sigma_depth`: Relative depth-difference scale in meters per step.
 - `sigma_albedo`: Albedo-difference scale in linear RGB.
 - `firefly_k`: Firefly clamp multiplier over the 3x3 neighborhood mean luminance.
-- `iterations`: Number of a-trous iterations (1..=4, canonical steps 1, 2, 4, 8).
+- `iterations`: Number of a-trous iterations (1..=5, canonical steps 1, 2, 4, 8, 16).
 
 ### `pub fn PtDenoiseParams.default() -> PtDenoiseParams`
 
@@ -266,6 +274,7 @@ Caller-owned ping-pong buffers for one denoise pass (zero steady allocs).
 
 - `output`: Final denoised linear HDR RGBA.
 - `temp`: Horizontal-pass scratch, same dimensions as `output`.
+- `mean`: Reusable running-mean HDR buffer (`width * height * 4` floats).
 
 ### `pub fn PtDenoiseScratch.new(width: u32, height: u32) -> PtDenoiseScratch`
 
@@ -307,6 +316,13 @@ The result is left in `scratch.output`.
 ### `pub fn pt_denoise_progress(mut scratch: PtDenoiseScratch, progress: PtProgress)`
 
 Runs the guided a-trous denoiser with `PtDenoiseParams.default()`.
+
+### `pub fn pt_denoise_progress_parallel( mut scratch: PtDenoiseScratch, progress: PtProgress, params: PtDenoiseParams, workers: u32) needs { std.tasks.Tasks }`
+
+Parallel guided a-trous denoise over canonical row stripes, using one
+caller-independent `PtDenoiseScratch` per worker with a 64-row halo
+(`2 * sum(steps) = 62` for 5 scales) so it is bit-exact to serial.
+Results are merged in canonical stripe order.
 
 ### `pub fn pt_denoise_progress_with(mut scratch: PtDenoiseScratch, progress: PtProgress, params: PtDenoiseParams)`
 
@@ -539,6 +555,11 @@ Caller-owned prefiltered environment for indirect specular and diffuse IBL.
 - `eq_width`: Width of the equirectangular source.
 - `eq_height`: Height of the equirectangular source.
 - `background_scale`: Linear multiplier applied to background (primary-ray miss) radiance.
+- `env_rows`: Number of equirectangular importance-sampling rows.
+- `env_cols`: Number of equirectangular importance-sampling columns per row.
+- `env_row_cdf`: Cumulative solid-angle × luminance weight of each row (`env_rows`).
+- `env_col_cdf`: Cumulative cell weights within each row (`env_rows * env_cols`).
+- `env_total`: Total `∫ L_luminance dω` over the equirectangular source.
 
 ### `pub fn PtIbl.from_equirect(equirect: [f32], width: u32, height: u32, size: u32, levels: u32, samples: u32, intensity: f32) -> PtIbl`
 
@@ -561,6 +582,15 @@ Split-sum environment BRDF `[scale, offset]` for `ndotv` and `roughness`.
 
 SH9 diffuse irradiance reflected by a Lambertian surface of `albedo`,
 `metalness` and ambient occlusion `ao`.
+
+### `pub fn pt_ibl_env_pdf(ibl: PtIbl, dir: [f32; 3]) -> f32`
+
+Solid-angle PDF of `pt_ibl_sample_env` for an arbitrary unit `dir`.
+
+### `pub fn pt_ibl_sample_env(ibl: PtIbl, u1: f32, u2: f32, u3: f32, u4: f32) -> ([f32; 3], f32)`
+
+Samples a direction from the environment's solid-angle × luminance CDF and
+returns `(unit_direction, solid_angle_pdf)` for MIS with the BSDF.
 
 ### `pub fn pt_ibl_specular(ibl: PtIbl, n: [f32; 3], wo: [f32; 3], roughness: f32, f0: [f32; 3]) -> [f32; 3]`
 

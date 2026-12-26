@@ -595,7 +595,11 @@ Applies deterministic color grading from `src` into `dst`.
 
 ### `pub fn film_grain_pass(src: HdrBuffer, mut dst: HdrBuffer, strength: f32, seed: u32)`
 
-Adds deterministic seeded film grain (`FilmShader`).
+Adds deterministic seeded film grain (`FilmShader`) with a luminance-aware
+roll-off: additive noise in linear HDR is disproportionately amplified by
+the sRGB OETF in dark tones, so the amplitude follows
+`(luma + 0.02) / (luma + 0.20)`. Mid/high lights keep their filmic texture
+while dark backdrops and floors stay clean.
 
 ### `pub fn pixelate_pass(src: HdrBuffer, mut dst: HdrBuffer, pixel_size: u32)`
 

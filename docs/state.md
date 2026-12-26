@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 12 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 13 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -11,7 +11,7 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1449/1449 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
+- **Tests:** 1456/1456 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 46/46 tests (44 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -20,7 +20,52 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 12 (integrada en `main`: 12A) · **C9 CERRADO**
+## Ola 13 (integrada en `main`: 13A / 13B / 13C)
+
+- **13B · Look v9 del showcase (`cpu_raster`):** `ImportOptions.smooth_normal_angle_deg`
+  (60° solo para el zorro; soldadura por posición `1e-4` y promedio por área,
+  sin cambiar silueta ni `bbox`), roll-off de grano `(luma+0,02)/(luma+0,20)`
+  en `film_grain_pass` y fondo uniforme `0,0070/0,0085/0,0120` lineal sRGB
+  (`CACHE_TAG="showcase-v9-02"`). Media ±0,7, `sd` +0,3..+0,4, `clipHi ≤ 0,055 %`,
+  `clipLo` f405 → 0 %; `hp_sd` suelo −22..−28 % y pared −40..−45 %. Previews
+  `recipe_hash=195cac7baf59a27834f68702e0624251df66eae488072ecfc4be4a6293ee2f01`
+  (`ssaa:1`) / `ea63da6b04b201c0e6d168854ccbaa0e2e269b02a8f6746a25fe090f4ad170e0`
+  (sin override), `pixel_blake3` f0/f180/f405/f540/f870 `128cfa85…` /
+  `8e0a66fb…` / `1a886cd9…` / `bf5674ba…` / `71cbf44b…`
+  (`/home/jp/opencode-showcase-v13/v9b/`). **Invalida el render 9B**;
+  `video_sha256` de v9 pendiente (Ola 14). +3 tests.
+- **13C · PT de producción:** `pt_scene_enable_stochastic_env` (CDF luminancia×
+  sólido angular en `PtIbl`, NEE con oclusión real + MIS contra escape BSDF,
+  multi-bounce; sustituye SH9/split-sum/AO analítico), BVH, denoiser y hot path
+  optimizados. Fidelidad vs ref 64 spp: 2 spp 22,90→23,91 dB / 0,9027→0,9380;
+  4 spp 24,16→26,09 / 0,9163→0,9554; 8 spp 25,24→28,75 / 0,9267→0,9714.
+  Rendimiento 235–250 → **413–429 kspp/s (~1,74×)**; rayo miss/sombra
+  1384 → 148 ms/200k (9,3×), denoise 954 → 536 ms. Póster 1080×1920 32 spp
+  157,67 s / 420,85 kspp/s, `fnv64=1606782513555139390`,
+  `sha256=4de1c775eb5801082ad79bdaf44e948b3d215885e876b1db309021ea5b234078`;
+  demo `films/showcase-pt` 360×640 60 frames 3 spp ~105 s,
+  `recipe_hash=7ee77cd0…`,
+  `video_sha256=ee3bb46dd55d44cbc83713db9b39f1cf353670cc34ba33ef089a299a6643fc47`,
+  `verify_artifact` bit-exacto; `verify-determinism.sh` `fnv64=16806433731208360467` /
+  `sha256=af98f277…`; golden Cornell `d629e8d9…` intacto. +4 tests.
+- **13A · Exactitud GPU (arnés):** `showcase-gpu.js` (117 870 B),
+  `showcase-shaders.js` (31 808 B) y nuevo `showcase-sdec.js` (1 488 B):
+  semilla FBM mármol `0x9E3779B9`, mapas f32 lineal exactos `SRGB_DECODE_BITS`,
+  pila post RGBA32F en orden CPU, OETF sRGB doble exacta, mips IBL CPU 32/32/16
+  y depth ZO hardware SSAO. **C9 sigue 10/10 OK sobre look 8B** (mín. 32,419 dB /
+  0,968055 SSIM); carta three.js r188 intacta 55,833 dB / 0,999985 / ΔE 0,0957.
+  **D1 (≤1 LSB, ≥99,9 % idénticos, ≥60 dB) y D2 (0 bytes) no alcanzados**;
+  GL↔WGPU empeora (f0 45,36→35,54 dB; f870 47,53→42,86 dB). Causas restantes:
+  `log2/pow` hardware vs `mathdet`, G-buffer f16 CPU, `cubeSampleBilinear`,
+  siluetas (máx 100–140 LSB) y AgX en bajo fade. Tabla completa y evidencia
+  `/home/jp/opencode-gpu-qa/v13/` en
+  [`bench/calibration.md`](../bench/calibration.md) (Acta · Ola 13).
+- **Puertas Ola 13 en reposo:** 8/8 `ai-gates.sh --json`, `ci.sh native`/`wasm`,
+  MCP 46/46, 51 presupuestos, 318/318 paridad, 12 spikes,
+  `sha256sum -c tools/ai-eval.sha256`, `--check-shaders`, `gen-docs.sh --check`
+  y `gen-packages.sh --check`. **1456/1456 tests**. Sin Chrome ni renders.
+
+## Ola 12 (integrada en `main`: 12A) · **C9 CERRADO (look 8B)**
 
 - **12A GPU C9 cerrado en WebGL2 y WebGPU:** solo arnés
   (`bench/browser/showcase-gpu.js` 108 347 B, `showcase-shaders.js` 29 868 B,
@@ -268,12 +313,20 @@
 
 ## Estado del corto (vigente)
 
-- **Render final vigente (9B, look 8B):** `video_sha256=ab2a6963…` /
-  `recipe_hash=aaf92982…` (`ssaa:2`), **63,0 min**, 6 workers, **4,20 s/frame**
-  (25,20 worker-s/frame), `verify_artifact ok=true` bit-exacto con audio
-  (`415cebda…`, 13,0 MiB). Todos los renders anteriores (`25d776fb…` /
-  `ab89cdf9…` de 7B, `172a8e79…`, `bb2a7310…`, `399106c4…`, `d8a0a356…` y sus
-  recetas) quedan **históricos / invalidados** y no deben citarse como vigentes.
+- **Look vigente: v9 (13B); render final de 900 frames pendiente.** El último
+  render CPU completo (`video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`, 9B,
+  look 8B, 63,0 min, 6 workers, 4,20 s/frame, `verify_artifact ok=true` con
+  audio `415cebda…`, 13,0 MiB) queda **histórico/invalidado** por el look v9;
+  el `video_sha256` de v9 se registrará tras re-renderizar en Ola 14. Igualmente
+  históricos: `25d776fb…` / `ab89cdf9…` (7B), `172a8e79…`, `bb2a7310…`,
+  `399106c4…`, `d8a0a356…` y sus recetas. Anclas v9 arriba (Ola 13 · 13B).
+- **PT vigente (13C):** póster 1080×1920 32 spp
+  `sha256=4de1c775eb5801082ad79bdaf44e948b3d215885e876b1db309021ea5b234078` /
+  `fnv64=1606782513555139390`; demo `films/showcase-pt`
+  `recipe_hash=7ee77cd0…` /
+  `video_sha256=ee3bb46dd55d44cbc83713db9b39f1cf353670cc34ba33ef089a299a6643fc47`,
+  `verify_artifact` bit-exacto. El póster `078cdd64…` y la demo `1c7b7b36…` de
+  10B quedan históricos.
 - **Reconciliación de hashes de receta:** el `e177b088…` documentado por 8B se
   calculó con `CACHE_TAG=showcase-v8-01`/contexto distinto y queda
   **histórico/contextual**; en `5c79879` los hashes reales del mismo look 8B son
@@ -290,7 +343,7 @@
   **Defectos menores residuales:** facetas low-poly propias del zorro, leve
   moteado suave del suelo y gradiente diagonal muy tenue en pared f870 (difuso,
   no las bandas de 7B).
-- **C9 (CERRADO en 12A, ver Ola 12 arriba):** frente a los goldens post-8B
+- **C9 (CERRADO en 12A/13A para look 8B, ver Olas 12 y 13 arriba):** frente a los goldens post-8B
   (`post: neutral`, OETF única), los 5 frames superan ≥ 30 dB y ≥ 0,95 SSIM en
   WebGL2 (32,36–36,97 dB / 0,9757–0,9947) y WebGPU (32,26–37,74 dB /
   0,9742–0,9956), confirmado sobre renders GPU de 900 frames con
@@ -300,7 +353,9 @@
   fuga de estado WGPU, decal de contacto, duración de clip Walk, normales
   skinned y mips IBL WGSL. Limitación residual ~0,005 RMSE lineal en IBL
   especular. Carta C9 PBR frente a three.js r188 intacta: 55,833 dB /
-  0,999985 / ΔE 0,0957 (`ok=true`).
+  0,999985 / ΔE 0,0957 (`ok=true`). **Tras 13B (look v9) los goldens CPU
+  cambian: C9/paridad GPU y los renders GPU de 900 frames deben re-validarse y
+  re-renderizarse con v9 en Ola 14; 12A sigue siendo evidencia válida para 8B.**
 
 ## Contexto histórico (Ola 7) y splits
 
@@ -316,10 +371,14 @@
 
 ## Deudas conocidas
 
-- **C9** (paridad perceptual CPU↔GPU del showcase): **cerrado en 12A** en
-  WebGL2 y WebGPU con 900 frames GPU verificados; queda solo la limitación
-  residual ~0,005 RMSE lineal en IBL especular. El render final CPU de 900
-  frames con el look 8B sigue vigente (9B, `ab2a6963…`).
+- **C9 (look 8B)** (paridad perceptual CPU↔GPU del showcase): **cerrado en 12A/
+  13A** en WebGL2 y WebGPU con 900 frames GPU verificados; limitación residual
+  ~0,005 RMSE lineal en IBL especular. **Look v9 (13B) pendiente de
+  re-validación y re-render CPU/GPU de 900 frames en Ola 14**; el render 9B
+  (`ab2a6963…`) queda invalidado.
+- **Pixel-exactitud GPU D1/D2** (13A): no alcanzados (≤1 LSB, ≥99,9 % idénticos,
+  ≥60 dB / 0 bytes); causas restantes documentadas en el Acta · Ola 13 de
+  `bench/calibration.md`.
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
