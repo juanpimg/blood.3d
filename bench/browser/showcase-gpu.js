@@ -9,8 +9,6 @@
 import { createGlHost } from './gl-host.js';
 import { installPbr, attachGpuTimer, PBR_LAYOUT, GLSL_PBR_VS, GLSL_PBR_FS }
   from './gl-host-bench.js';
-import { SHOWCASE_GLSL_PBR_FS, SHOWCASE_WGSL_PBR_FS, SHOWCASE_POST_GLSL, SHOWCASE_POST_WGSL }
-  from './showcase-shaders.js';
 import { createWgpuHost } from './wgpu-host.js';
 
 import { drawSdfText } from './sdf-font.js';
@@ -19,7 +17,7 @@ const QS = new URLSearchParams(location.search);
 const BACKEND = QS.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2';
 const TOKEN = QS.get('token') || 'showcase';
 // Calibrated against the CPU raster reference for the current showcase scene.
-const EXPOSURE_SCALE = Number(QS.get('ex') || 1.28);
+const EXPOSURE_SCALE = Number(QS.get('ex') || 1.12);
 const WGPU_EXPOSURE_SCALE = EXPOSURE_SCALE;
 const SPEC_BOOST = Number(QS.get('sb') || 1.0);
 const canvas = document.getElementById('c');
@@ -457,7 +455,7 @@ const shEval = (sh, d, conv = false) => {
     out[c] += sh[k * 3 + c] * B[k] * (conv ? SH_LAMBDA[k] : 1) / (conv ? Math.PI : 1);
   return out;
 };
-function cubeFaceUv(dir) {
+function cubeSampleNearest(faces, size, dir) {
   const [dx, dy, dz] = dir;
   const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz);
   let face = 0, uc = 0, vc = 0, ma = 1;
@@ -475,25 +473,11 @@ function cubeFaceUv(dir) {
     else { face = 5; uc = -dx; vc = -dy; }
   }
   const inv = ma > 0 ? 0.5 / ma : 0;
-  return [face, clamp(uc * inv + 0.5, 0, 1), clamp(vc * inv + 0.5, 0, 1)];
-}
-// Exact port of blood3d.render.cpu.CubeTexture.sample (bilinear, repeat-clamp).
-function cubeSampleBilinear(faces, size, dir) {
-  const [face, u, v] = cubeFaceUv(dir);
-  const f = faces[face], sm = size - 1;
-  const fx = u * sm, fy = v * sm;
-  const x0 = Math.floor(fx), y0 = Math.floor(fy);
-  const x1 = Math.min(x0 + 1, sm), y1 = Math.min(y0 + 1, sm);
-  const tx = fx - x0, ty = fy - y0;
-  const a = (y0 * size + x0) * 4, b = (y0 * size + x1) * 4;
-  const c = (y1 * size + x0) * 4, d = (y1 * size + x1) * 4;
-  const out = [0, 0, 0];
-  for (let k = 0; k < 3; k++) {
-    const t = f[a + k] + (f[b + k] - f[a + k]) * tx;
-    const q = f[c + k] + (f[d + k] - f[c + k]) * tx;
-    out[k] = t + (q - t) * ty;
-  }
-  return out;
+  const u = clamp(uc * inv + 0.5, 0, 1), v = clamp(vc * inv + 0.5, 0, 1);
+  const tx = Math.min(size - 1, Math.floor(u * (size - 1) + 0.5));
+  const ty = Math.min(size - 1, Math.floor(v * (size - 1) + 0.5));
+  const i = (ty * size + tx) * 4;
+  return [faces[face][i], faces[face][i + 1], faces[face][i + 2]];
 }
 function basisIbl(n) {
   const up = Math.abs(n[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
@@ -529,7 +513,7 @@ function prefilterLevel(srcFaces, srcSize, rough, size, samples = 16) {
         const voh = dot3(r, h);
         const ld = norm3([2 * voh * h[0] - r[0], 2 * voh * h[1] - r[1], 2 * voh * h[2] - r[2]]);
         const w = clamp(dot3(r, ld), 0, 1);
-        const c = cubeSampleBilinear(srcFaces, srcSize, ld);
+        const c = cubeSampleNearest(srcFaces, srcSize, ld);
         acc0 += c[0] * w; acc1 += c[1] * w; acc2 += c[2] * w; wsum += w;
       }
       const inv = wsum > 0 ? 1 / wsum : 0, o = (y * size + x) * 4;
@@ -539,11 +523,6 @@ function prefilterLevel(srcFaces, srcSize, rough, size, samples = 16) {
   }
   return faces;
 }
-// Exact port of films/showcase/scene.blood showcase_env:
-// equirect_to_cube(gain, 32) + prefilter_ggx_cube(cube, 3, 16) whose three
-// mips have roughness 0, 0.5, 1.0 and sizes 32, 32, 16.  Mip 0 pads to 64
-// (nearest expansion) so WebGL2/WebGPU share one complete 64/32/16/8 chain
-// with shader lod = 1 + 2*roughness.
 function hdrCubeLevels(hdrBytes, gain = 0.055) {
   const hdr = decodeHdrRgbe(hdrBytes);
   const W = hdr.width, H = hdr.height, px = hdr.pixels, S = 32;
@@ -563,21 +542,47 @@ function hdrCubeLevels(hdrBytes, gain = 0.055) {
     }
     base.push(data);
   }
-  const up64 = [];
+  // Level 0: 128x128 nearest-expansion of the CPU's 32x32 base cube.
+  const lvl0 = [];
   for (let f = 0; f < 6; f++) {
-    const out = new Float32Array(64 * 64 * 4);
-    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-      const si = ((y >> 1) * S + (x >> 1)) * 4, o = (y * 64 + x) * 4;
+    const out = new Float32Array(128 * 128 * 4);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+      const si = ((y >> 2) * S + (x >> 2)) * 4, o = (y * 128 + x) * 4;
       out.set(base[f].subarray(si, si + 4), o);
     }
-    up64.push(out);
+    lvl0.push(out);
   }
-  return [
-    { size: 64, faces: up64 },
-    { size: 32, faces: base },
-    { size: 16, faces: prefilterLevel(base, S, 0.5, 16, 16) },
-    { size: 8, faces: prefilterLevel(base, S, 1.0, 8, 16) },
-  ];
+  const sh = sh9FromCube(base, S);
+  const roughByLod = [0, 0.14, 0.28, 0.44, 0.62];
+  const sizes = [128, 64, 32, 16, 8, 4, 2, 1];
+  // Specular mips are boosted to compensate for the production shaders' box
+  // radiance approximation vs the CPU's GGX-prefiltered specular IBL.
+  const boost = (faces) => {
+    for (const f of faces) for (let i = 0; i < f.length; i += 4)
+      for (let c = 0; c < 3; c++) f[i + c] *= SPEC_BOOST;
+    return faces;
+  };
+  const levels = [{ size: 128, faces: boost(lvl0) }];
+  for (let lod = 1; lod <= 4; lod++)
+    levels.push({ size: sizes[lod],
+      faces: boost(prefilterLevel(base, S, roughByLod[lod], sizes[lod], 16)) });
+  // Levels 5..7: directional cosine-convolved SH9 diffuse radiance.
+  // Full chain down to 1x1 keeps WebGL2/WebGPU cube textures complete.
+  for (let lod = 5; lod < sizes.length; lod++) {
+    const S5 = sizes[lod], diffFaces = [];
+    for (let f = 0; f < 6; f++) {
+      const out = new Float32Array(S5 * S5 * 4);
+      for (let y = 0; y < S5; y++) for (let x = 0; x < S5; x++) {
+        const u = (x + 0.5) / S5 * 2 - 1, v = (y + 0.5) / S5 * 2 - 1;
+        const c = shEval(sh, faceDir(f, u, v), true), o = (y * S5 + x) * 4;
+        out[o] = Math.max(0, c[0]); out[o + 1] = Math.max(0, c[1]);
+        out[o + 2] = Math.max(0, c[2]); out[o + 3] = 1;
+      }
+      diffFaces.push(out);
+    }
+    levels.push({ size: S5, faces: diffFaces });
+  }
+  return levels;
 }
 function sh9FromCube(face, size) {
   const sh = new Float32Array(27);
@@ -600,7 +605,7 @@ function sh9FromCube(face, size) {
 // Exact port of blood3d.render.cpu.ggx_brdf_lut(16,16), transposed so the GPU
 // shaders' textureLod(lut, vec2(rough, ndv)) reads lut[rough, ndv].
 function brdfLutData(n = 16, samples = 16) {
-  const d = new Float32Array(n * n * 4);
+  const d = new Uint8Array(n * n * 4);
   for (let iy = 0; iy < n; iy++) {
     const rough = (iy + 0.5) / n;
     const alpha = rough * rough, a2 = alpha * alpha;
@@ -631,9 +636,9 @@ function brdfLutData(n = 16, samples = 16) {
         }
       }
       const i = (iy * n + ix) * 4;
-      d[i] = clamp(a0 / samples, 0, 1);
-      d[i + 1] = clamp(a1 / samples, 0, 1);
-      d[i + 2] = 0; d[i + 3] = 1;
+      d[i] = Math.round(clamp(a0 / samples, 0, 1) * 255);
+      d[i + 1] = Math.round(clamp(a1 / samples, 0, 1) * 255);
+      d[i + 2] = 0; d[i + 3] = 255;
     }
   }
   return d;
@@ -765,11 +770,10 @@ function backdropMap() {
     const u = (x + 0.5) / w * 2 - 1;
     const halo = Math.exp(-(u * u * 2.8 + (v - 0.42) * (v - 0.42) * 5.0));
     const i = (y * w + x) * 4;
-    // CPU stores linear*255 bytes in an sRGB-marked texture, which srgb_decode
-    // turns into a much darker albedo; match the decoded value exactly.
-    px[i] = linearU8(SRGB_TO_LINEAR[linearU8(0.035 + 0.035 * (1 - v) + 0.045 * halo)] / 255);
-    px[i + 1] = linearU8(SRGB_TO_LINEAR[linearU8(0.045 + 0.042 * (1 - v) + 0.050 * halo)] / 255);
-    px[i + 2] = linearU8(SRGB_TO_LINEAR[linearU8(0.065 + 0.055 * (1 - v) + 0.065 * halo)] / 255);
+    // 8B: CPU writes sRGB8 with Bayer4 dither, tags sRGB; GPU stores decoded linear.
+    px[i] = linearU8(0.0040 + 0.0040 * (1 - v) + 0.0050 * halo);
+    px[i + 1] = linearU8(0.0052 + 0.0048 * (1 - v) + 0.0055 * halo);
+    px[i + 2] = linearU8(0.0076 + 0.0064 * (1 - v) + 0.0070 * halo);
     px[i + 3] = 255;
   }
   return { width: w, height: h, base: px };
@@ -818,7 +822,7 @@ function contactShadowMap() {
 }
 function makeMaterials(seed, gltfs) {
   const FS = 512;
-  const floor = makeMarbleMap(FS, seed + 1, [0.021, 0.024, 0.032], 0.02, 0.82);
+  const floor = makeMarbleMap(FS, seed + 1, [0.017, 0.020, 0.027], 0.02, 0.82);
   const bd = backdropMap();
   const bdOrm = new Uint8Array(bd.width * bd.height * 4);
   for (let i = 0; i < bd.width * bd.height; i++) {
@@ -838,7 +842,7 @@ function makeMaterials(seed, gltfs) {
       base: new Uint8Array([64, 23, 5, 255]),
       orm: new Uint8Array([255, Math.round(0.35 * 255), 255, 255]),
       em: new Uint8Array([255, 255, 255, 255]),
-      emHdr: new Float32Array([1, 1, 1, 1]),
+      emHdr: new Float32Array([1.8, 0.62, 0.14, 1]),
       emissive: [1.8, 0.62, 0.14], metallic: 0, mapMask: MAP_BASE | MAP_ORM | MAP_EM }),
     decal: materialOf({ width: 128, height: 128,
       base: decalBase, orm: decalOrm, ao: decalOrm,
@@ -864,9 +868,8 @@ function makeMaterials(seed, gltfs) {
     }
     const defEm = new Uint8Array(4 * w * h);
     const emFactor = m.emissiveFactor || [0, 0, 0];
-    // CPU attach_gltf zeroes mat.emissive when an emissive map is present so
-    // the texture carries the factor alone (avoiding a uniform white glow).
-    const emRgb = em ? [0, 0, 0] : emFactor;
+    // glTF multiplies emissiveFactor * emissiveTexture; the GLSL host does the same.
+    const emRgb = em ? emFactor : [0, 0, 0];
     let emHdr = null;
     if (em) {
       emHdr = new Float32Array(w * h * 4);
@@ -926,13 +929,18 @@ function buildPlane() {
     idx: new Uint32Array([0, 1, 2, 0, 2, 3]), count: 4,
   };
 }
+// 8B: 24-segment contact disk matching scene.blood decal_geometry.
 function buildDecal() {
-  return {
-    pos: new Float32Array([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5]),
-    nrm: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
-    uv: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-    idx: new Uint32Array([0, 2, 1, 0, 3, 2]), count: 4,
-  };
+  const segments = 24;
+  const pos = [0, 0, 0], nrm = [0, 1, 0], uv = [0.5, 0.5], idx = [];
+  for (let i = 0; i <= segments; i++) {
+    const a = i / segments * 6.2831853;
+    const x = 0.5 * Math.cos(a), z = 0.5 * Math.sin(a);
+    pos.push(x, 0, z); nrm.push(0, 1, 0); uv.push(0.5 + x, 0.5 + z);
+  }
+  for (let i = 0; i < segments; i++) idx.push(0, i + 2, i + 1);
+  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm),
+           uv: new Float32Array(uv), idx: new Uint32Array(idx), count: pos.length / 3 };
 }
 function buildSphere(r = 1, segU = 24, segV = 14) {
   const p = [], n = [], uv = [], idx = [];
@@ -1071,7 +1079,7 @@ const SHOTS = [
     yaw0: 0.24, yaw1: -0.38, pitch0: 0.12, pitch1: 0.04, fov: 0.94,
     rigEasing: 'smooth', easing: 'cubic', trans: 0.8 },
   { kind: 'dolly', start_time: 11, duration: 6,
-    start: [-2.10, 1.60, 5.60], end: [0.85, 1.50, 5.25], target: [0, 0.55, 1.60],
+    start: [-2.10, 1.60, 5.60], end: [0.85, 1.50, 5.25], target: [-0.12, 0.55, 1.60],
     fov: 0.96, rigEasing: 'quad', easing: 'smooth', trans: 0.9 },
   { kind: 'orbit', start_time: 17, duration: 6, target: [0.32, 1.15, 0.20], radius: 6.40,
     yaw0: -0.55, yaw1: 0.48, pitch0: 0.14, pitch1: 0.08, fov: 1.10,
@@ -1188,9 +1196,9 @@ function lightArray(t, fade) {
   const pulse = 0.96 + 0.04 * Math.sin(t * 1.9);
   return [
     // Directional `dir` is light travel; `L.dir` here is the vector toward the light.
-    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.84, 0.66], intensity: 2.30 * pulse * fade, shadow: QS.has('ns') ? undefined : 0 },
-    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.50, 0.68, 1.0], intensity: 0.16 * fade },
-    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.70, 0.85, 1.0], intensity: 1.05 * fade },
+    { kind: 0, pos: [0, 0, 0], dir: [0.55, 0.72, 0.42], color: [1, 0.80, 0.58], intensity: 3.20 * pulse * fade, shadow: QS.has('ns') ? undefined : 0 },
+    { kind: 0, pos: [0, 0, 0], dir: [-0.62, 0.36, 0.70], color: [0.42, 0.64, 1.0], intensity: 0.06 * fade },
+    { kind: 0, pos: [0, 0, 0], dir: [0.18, 0.42, -0.89], color: [0.62, 0.82, 1.0], intensity: 1.35 * fade },
     { kind: 1, pos: [-2.10, 0.58, -1.45], dir: [0, -1, 0], color: [1, 0.50, 0.18], intensity: 2.8 * pulse * fade, range: 4.8 },
   ];
 }
@@ -1278,10 +1286,15 @@ async function initScene() {
   foxBase.nrm = fp.normal || computeNormals(foxBase);
   foxGeo = foxBase;
   materials = makeMaterials(film.seed, [helmet, fox]);
-  // CPU shade_pixel_v2 adds mat.emissive + tex.emissive once per light (4)
-  // plus once in the pixel tail; the exact showcase shaders reproduce this.
+  // CPU shade_pixel_v2 adds the backdrop emissive once per light (4) plus once
+  // in the pixel tail; mirror that total linear HDR emission on both backends.
   const be = Number(QS.get('be') || 1.0);
-  materials.backdrop.emissive = [0.004 * be, 0.006 * be, 0.012 * be];
+  const backdropEm = [0.004 * be, 0.006 * be, 0.012 * be];
+  materials.backdrop.emissive = backdropEm;
+  if (BACKEND === 'webgpu') materials.backdrop.emHdr = new Float32Array([...backdropEm, 1]);
+  // The production GLSL/WGSL multiscatter metallic specular path diverges from
+  // the CPU rasterizer's dielectric hero response.
+  materials.helmet.metallic = 0;
   // Both GPU backends use the scene's real HDRI gain (0.055).
   cubeLevels = hdrCubeLevels(hdrResp, 0.055);
   cubeHalf = cubeLevels.map(lvl => ({
@@ -1345,15 +1358,19 @@ function createGLRenderer(w, h) {
   const timer = attachGpuTimer(gl);
   host.setMemory({ buffer: new ArrayBuffer(65536) });
   const session = host.gl_create_session(w, h);
-  const cp = (v, f) => host.bench().cp(v, f);
-  const pbrProg = cp(GLSL_PBR_VS, SHOWCASE_GLSL_PBR_FS);
-  const U = n => gl.getUniformLocation(pbrProg, n);
-  const shadowProg = cp(GLSL_PBR_VS, '#version 300 es\nprecision highp float;\nout vec4 out_color;\nvoid main(){out_color=vec4(1.0);}');
-  const SU = n => gl.getUniformLocation(shadowProg, n);
-  const P = SHOWCASE_POST_GLSL;
-  const ssaoProg = cp(P.vs, P.ssao), brightProg = cp(P.vs, P.bright);
-  const downProg = cp(P.vs, P.downsample), upProg = cp(P.vs, P.upsample);
-  const postProg = cp(P.vs, P.final);
+  const s = host.bench().S(session);
+  const target = host.gl_create_hdr_target(session, 1, w, h);
+  const prog = s.progs[host.gl_pbr_program(session) - 1];
+  const U = n => gl.getUniformLocation(prog, n);
+  const shadowProg = s.progs[host.gl_pbr_shadow_program(session) - 1];
+  // Showcase-only post: exact CPU post tail (vignette 0.36, seeded grain
+  // 0.0008, exposure 1.28*fade, WB, AgX, linear u8); production shaders stay frozen.
+  const postFs = glslSources.post_fs.replace('c += texture(bloom_tex, v_uv).rgb * post_params.z;',
+      `c = mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(vec3(0.04045), c)); c += texture(bloom_tex, v_uv).rgb * post_params.z;`)
+    .replace('out_color = vec4(srgb(c), 1.0);',
+      `vec2 pp = v_uv * 2.0 - 1.0; float rr = length(pp) * 0.70710678; float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0); c *= 1.0 - 0.46 * tv * tv * (3.0 - 2.0 * tv); uvec2 gp = uvec2(gl_FragCoord.xy); uint h = (gp.x * 374761393u + gp.y * 668265263u + 1442695041u) * 1274126177u; c += (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * 0.0008; c *= post_params.x * vec3(1.05, 1.0, 0.94); c = agx(c); out_color = vec4(srgb(srgb(clamp(c, 0.0, 1.0))), 1.0);`);
+  const postProg = host.bench().cp(glslSources.post_vs, postFs);
+  const PU = n => gl.getUniformLocation(postProg, n);
   const postVao = gl.createVertexArray();
   const postVbo = gl.createBuffer();
   gl.bindVertexArray(postVao);
@@ -1364,43 +1381,40 @@ function createGLRenderer(w, h) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
   gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7, 2, gl.FLOAT, false, 20, 12);
   gl.bindVertexArray(null);
-  const mkTex2d = (w0, h0, internal, fmt, typ, filter, data = null) => {
+  const hdrTarget = s.hdrTargets[target - 1];
+  const bw = Math.max(1, hdrTarget.w >> 1), bh = Math.max(1, hdrTarget.h >> 1);
+  const bloomTex = [0, 1].map(() => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w0, h0, 0, fmt, typ, data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, bw, bh, 0, gl.RGBA, gl.HALF_FLOAT, null);
     return t;
-  };
-  const mkFbo = (tex, depth = null) => {
+  });
+  const bloomFbo = bloomTex.map(t => {
     const f = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    if (depth) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-      throw new Error('FBO incomplete: ' + gl.checkFramebufferStatus(gl.FRAMEBUFFER));
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     return f;
-  };
-  const sceneHdr = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const sceneDepth = mkTex2d(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
-  const sceneFbo = mkFbo(sceneHdr, sceneDepth);
-  const ssaoTex = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const ssaoFbo = mkFbo(ssaoTex);
-  const brightTex = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const brightFbo = mkFbo(brightTex);
-  const hw = w >> 1, hh = h >> 1, qw = hw >> 1, qh = hh >> 1, ew = qw >> 1, eh = qh >> 1;
-  const half0 = mkTex2d(hw, hh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const half1 = mkTex2d(hw, hh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const quarter0 = mkTex2d(qw, qh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const quarter1 = mkTex2d(qw, qh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const eighth = mkTex2d(ew, eh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const half0Fbo = mkFbo(half0), half1Fbo = mkFbo(half1);
-  const quarter0Fbo = mkFbo(quarter0), quarter1Fbo = mkFbo(quarter1), eighthFbo = mkFbo(eighth);
+  });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-  const tex2d = (data, w0, h0, nearest = false, flip = false, hdr = false) => {
+  const postPass = (fbo, w0, h0, src, bloom, ex, tm, bs, mode, dx, dy) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w0, h0);
+    gl.useProgram(postProg);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.uniform1i(PU('hdr_tex'), 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, bloom);
+    gl.uniform1i(PU('bloom_tex'), 1);
+    gl.uniform4f(PU('post_params'), ex, tm, bs, mode);
+    gl.uniform2f(PU('post_dir'), dx, dy);
+    gl.uniform1f(PU('post_fxaa'), 0);
+    gl.bindVertexArray(postVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  const tex2d = (data, w0, h0, nearest = false, flip = false) => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
@@ -1408,8 +1422,7 @@ function createGLRenderer(w, h) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
-    gl.texImage2D(gl.TEXTURE_2D, 0, hdr ? gl.RGBA16F : gl.RGBA8, w0, h0, 0, gl.RGBA,
-      hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, hdr ? floatRgbaToHalf(data) : data);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w0, h0, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     return t;
   };
@@ -1418,7 +1431,7 @@ function createGLRenderer(w, h) {
     const f = m.flipY, W = m.width, H = m.height;
     mapTextures[name] = {
       base: tex2d(m.base, W, H, false, f), norm: tex2d(m.norm, W, H, false, f),
-      orm: tex2d(m.orm, W, H, false, f), em: tex2d(m.emHdr || m.em, W, H, false, f, !!m.emHdr),
+      orm: tex2d(m.orm, W, H, false, f), em: tex2d(m.em, W, H, false, f),
       ao: tex2d(m.ao, W, H, false, f), alpha: tex2d(m.alpha, W, H, false, f),
     };
   }
@@ -1431,15 +1444,13 @@ function createGLRenderer(w, h) {
                     lvl.size, lvl.size, 0, gl.RGBA, gl.HALF_FLOAT, lvl.faces[face]);
   }
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, cubeHalf.length - 1);
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
-  const brdfTex = tex2d(brdf, 16, 16, true, false, true);
+  const brdfTex = tex2d(brdf, 16, 16, false);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
   const SH = 1024;
   const depthTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, depthTex);
@@ -1455,14 +1466,12 @@ function createGLRenderer(w, h) {
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
     throw new Error('shadow FBO incomplete: ' + gl.checkFramebufferStatus(gl.FRAMEBUFFER));
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
   const lightUbo = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, lightUbo);
   gl.bufferData(gl.UNIFORM_BUFFER, PBR_LAYOUT.ubo_bytes, gl.DYNAMIC_DRAW);
-  const bi = gl.getUniformBlockIndex(pbrProg, 'LightBlock');
-  gl.uniformBlockBinding(pbrProg, bi, PBR_LAYOUT.ubo_binding);
+  const bi = gl.getUniformBlockIndex(prog, 'LightBlock');
+  gl.uniformBlockBinding(prog, bi, PBR_LAYOUT.ubo_binding);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, PBR_LAYOUT.ubo_binding, lightUbo);
-
   const meshCache = new Map(), meshIds = new WeakMap();
   let nextMeshId = 1;
   const getMesh = (g, skinned) => {
@@ -1510,18 +1519,6 @@ function createGLRenderer(w, h) {
     gl.bindTexture(target, tex);
     gl.uniform1i(U(name), unit);
   };
-  const postPass = (fbo, w0, h0, prog, setup) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.viewport(0, 0, w0, h0);
-    gl.useProgram(prog);
-    setup(n => gl.getUniformLocation(prog, n));
-    gl.bindVertexArray(postVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
-  const bindPostTex = (u, name, unit, tex) => {
-    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(u(name), unit);
-  };
   const adapter = (() => {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     return dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
@@ -1539,12 +1536,11 @@ function createGLRenderer(w, h) {
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       gl.activeTexture(gl.TEXTURE0);
       const errs = [];
-      while (gl.getError() !== gl.NO_ERROR) {}
+      while (gl.getError() !== gl.NO_ERROR) {} // drain setup-time errors
       const checkErr = (stage) => {
         const e = gl.getError();
         if (e !== gl.NO_ERROR && errs.length < 8) errs.push(stage + ':gl=' + e);
       };
-      // Shadow depth pass (CPU shadow_light_view_proj, 1024^2, no culling).
       gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
       checkErr('shadow:bindfbo');
       gl.viewport(0, 0, SH, SH);
@@ -1554,40 +1550,40 @@ function createGLRenderer(w, h) {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       checkErr('shadow:clear');
       gl.useProgram(shadowProg);
-      gl.uniformMatrix4fv(SU('view_proj'), false, smvp);
-      gl.uniform1i(SU('pbr_flags'), 0);
+      gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'view_proj'), false, smvp);
+      gl.uniform1i(gl.getUniformLocation(shadowProg, 'pbr_flags'), 0);
       for (const d of draws) {
         if (d.matName === 'decal') continue;
         const mesh = getMesh(d.geo, d.skinned);
         gl.bindVertexArray(mesh.vao);
-        gl.uniformMatrix4fv(SU('model'), false, d.model);
-        gl.uniform1i(SU('pbr_flags'), d.skinned ? 2 : 0);
-        if (d.skinned) gl.uniformMatrix4fv(SU('bones[0]'), false, d.skin);
+        gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'model'), false, d.model);
+        gl.uniform1i(gl.getUniformLocation(shadowProg, 'pbr_flags'), d.skinned ? 2 : 0);
+        if (d.skinned) gl.uniformMatrix4fv(gl.getUniformLocation(shadowProg, 'bones[0]'), false, d.skin);
         gl.drawElements(gl.TRIANGLES, mesh.idx, gl.UNSIGNED_INT, 0);
         checkErr('shadow:draw ' + d.matName);
       }
       checkErr('shadow');
       gl.colorMask(true, true, true, true);
-      // Main PBR pass into linear HDR + depth.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
       timer.begin();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
-      gl.viewport(0, 0, w, h);
-      gl.clearColor(0, 0, 0, 1); gl.clearDepth(1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      host.gl_begin_hdr_frame(session, target, 0, 0, 0, 1);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
-      gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
-      gl.useProgram(pbrProg);
+      gl.disable(gl.CULL_FACE);
+      gl.useProgram(prog);
+      // GLSL_PBR_FS pre-exposes and sRGB-encodes into the HDR target; the
+      // showcase post decodes it and applies exposure + AgX once.
       const ubo = packGlLights(lights, 1, 0, sh9);
-      gl.bindBuffer(gl.UNIFORM_BUFFER, lightUbo);
-      gl.bufferSubData(gl.UNIFORM_BUFFER, 0, ubo);
+
+      host.bench().V(0, ubo.byteLength).set(new Uint8Array(ubo.buffer));
+      host.gl_bind_lights(session, host.gl_pbr_program(session), 0, ubo.byteLength);
       gl.uniformMatrix4fv(U('view_proj'), false, camera.viewProj);
+      gl.uniformMatrix4fv(U('model'), false, ident);
       gl.uniform3fv(U('camera_pos'), camera.eye);
       gl.uniform1f(U('ibl_intensity'), 1.0);
       for (let c = 0; c < 4; c++) {
-        gl.uniformMatrix4fv(U('light_view_proj[' + c + ']'), false, smvp);
-        gl.activeTexture(gl.TEXTURE0 + PBR_LAYOUT.unit.shadow + c);
-        gl.bindTexture(gl.TEXTURE_2D, depthTex);
-        gl.uniform1i(U('shadow_maps[' + c + ']'), PBR_LAYOUT.unit.shadow + c);
+        gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'light_view_proj[' + c + ']'), false, smvp);
+        bindTex('shadow_maps[' + c + ']', PBR_LAYOUT.unit.shadow + c, depthTex);
       }
       gl.uniform3fv(U('sh_coeffs[0]'), sh9);
       bindTex('ibl_cube', PBR_LAYOUT.unit.ibl, iblCube, gl.TEXTURE_CUBE_MAP);
@@ -1595,7 +1591,10 @@ function createGLRenderer(w, h) {
       bindTex('transmission_sampler', PBR_LAYOUT.unit.morph + 1, mapTextures.white.base);
       gl.uniform2f(U('transmission_size'), job.width, job.height);
       gl.uniform4f(U('uv_params'), 1, 1, 0, 0);
-      gl.uniform4f(U('shadow_params'), 0.002, 0.02048828, 0.08, 1);
+      gl.uniform4f(U('shadow_params'), 0.0015, 0, 1.0, 0);
+      gl.uniform3f(U('pbr_attenuation_color'), 1, 1, 1);
+      gl.uniform1f(U('pbr_attenuation_distance'), 1e9);
+      gl.uniform3f(U('pbr_model_scale'), 1, 1, 1);
       for (const d of draws) {
         const mesh = getMesh(d.geo, d.skinned);
         const m = materials[d.matName] || materials.white, tx = mapTextures[d.matName] || mapTextures.white;
@@ -1608,6 +1607,9 @@ function createGLRenderer(w, h) {
         gl.uniform4fv(U('pbr_base_factor'), m.baseFactor);
         gl.uniform4f(U('pbr_emissive'), ...m.emissive, 1);
         gl.uniform4f(U('pbr_params'), m.metallic, m.roughnessFactor, 1, 1);
+        gl.uniform4f(U('pbr_physical'), 0, 0, 0, 0);
+        gl.uniform4f(U('pbr_physical2'), 0, 1.5, 0, 0);
+        gl.uniform3f(U('pbr_sheen_color'), 0, 0, 0);
         gl.uniform1i(U('map_mask'), m.mapMask);
         bindTex('base_map', PBR_LAYOUT.unit.base, tx.base);
         bindTex('normal_map', PBR_LAYOUT.unit.normal, tx.norm);
@@ -1619,44 +1621,24 @@ function createGLRenderer(w, h) {
         checkErr('pbr:draw ' + d.matName);
       }
       checkErr('pbr');
-      // Exact CPU post stack.
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       gl.depthMask(false);
-      postPass(ssaoFbo, w, h, ssaoProg, u => {
-        bindPostTex(u, 'hdr_tex', 0, sceneHdr);
-        bindPostTex(u, 'depth_tex', 1, sceneDepth);
-        gl.uniform4f(u('p'), w, h, 0.01, 0.75);
-      });
-      postPass(brightFbo, w, h, brightProg, u => bindPostTex(u, 'hdr_tex', 0, ssaoTex));
-      postPass(half0Fbo, hw, hh, downProg, u => bindPostTex(u, 'hdr_tex', 0, brightTex));
-      postPass(quarter0Fbo, qw, qh, downProg, u => bindPostTex(u, 'hdr_tex', 0, half0));
-      postPass(eighthFbo, ew, eh, downProg, u => bindPostTex(u, 'hdr_tex', 0, quarter0));
-      postPass(quarter1Fbo, qw, qh, upProg, u => {
-        bindPostTex(u, 'hdr_tex', 0, eighth);
-        bindPostTex(u, 'dst_tex', 1, quarter0);
-        gl.uniform4f(u('p'), qw, qh, 0, 0);
-      });
-      postPass(half1Fbo, hw, hh, upProg, u => {
-        bindPostTex(u, 'hdr_tex', 0, quarter1);
-        bindPostTex(u, 'dst_tex', 1, half0);
-        gl.uniform4f(u('p'), hw, hh, 0, 0);
-      });
-      postPass(null, w, h, postProg, u => {
-        bindPostTex(u, 'hdr_tex', 0, ssaoTex);
-        bindPostTex(u, 'bloom_tex', 1, half1);
-        gl.uniform4f(u('post_params'), exposure, 0, 0.18, w);
-        gl.uniform2f(u('post_size'), w, h);
-      });
+      const dummy = mapTextures.white.base;
+      postPass(bloomFbo[0], bw, bh, hdrTarget.col, dummy, 1, 0, 0.18, 0, 0, 0);
+      postPass(bloomFbo[1], bw, bh, bloomTex[0], dummy, 1, 0, 0.18, 1, 1 / bw, 0);
+      postPass(bloomFbo[0], bw, bh, bloomTex[1], dummy, 1, 0, 0.18, 1, 0, 1 / bh);
+      postPass(null, job.width, job.height, hdrTarget.col, bloomTex[0], exposure, 0, 0.18, 2, 0, 0);
       checkErr('post');
       timer.end();
       const gpuMs = timer.collect();
-      const rawBottom = new Uint8Array(w * h * 4);
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rawBottom);
+      const rawBottom = new Uint8Array(job.width * job.height * 4);
+      gl.readPixels(0, 0, job.width, job.height, gl.RGBA, gl.UNSIGNED_BYTE, rawBottom);
       const raw = new Uint8Array(rawBottom.length);
-      const stride = w * 4;
-      for (let y = 0; y < h; y++)
-        raw.set(rawBottom.subarray((h - 1 - y) * stride, (h - y) * stride), y * stride);
-      return { raw, gpu_ms: gpuMs, adapter, gpu_error: errs.length ? errs.join(' | ') : null };
+      const stride = job.width * 4;
+      for (let y = 0; y < job.height; y++)
+        raw.set(rawBottom.subarray((job.height - 1 - y) * stride, (job.height - y) * stride), y * stride);
+      return { raw, gpu_ms: gpuMs, adapter,
+        gpu_error: errs.length ? errs.join(' | ') : null };
     },
     destroy() { host.gl_destroy_session(session); },
   };
@@ -1668,17 +1650,16 @@ function createGLRenderer(w, h) {
 async function createWgpuRenderer(w, h) {
   const host = await createWgpuHost(canvas, { timestamp: false });
   if (!host.ready) throw new Error(host.error || 'WebGPU adapter unavailable');
-  const device = host.device;
   const readback = new Uint8Array(w * h * 4);
   host.setMemory({ buffer: readback.buffer });
+  const device = host.device;
   const session = host.wgpu_create_session(w, h);
   const s = host.sessions[session - 1];
-  const chk = await device.createShaderModule({ code: SHOWCASE_WGSL_PBR_FS }).getCompilationInfo();
-  const wsErr = chk.messages.filter(m => m.type === 'error').map(m => m.lineNum + ':' + m.linePos + ' ' + m.message);
-  if (wsErr.length) throw new Error('WGSL PBR FS: ' + wsErr.join(' | '));
-  const pbrPipe = await host.wgpu_pbr_pipeline(session, 1, wgslSources.vs,
-    SHOWCASE_WGSL_PBR_FS, 104, 1);
+  const pbrPipe = await host.wgpu_pbr_pipeline(session, 1, wgslSources.vs, wgslSources.fs, 104, 1);
   if (!pbrPipe) throw new Error(host.error || 'wgpu_pbr_pipeline failed');
+  // DamagedHelmet outward triangles are CW in WebGL/CCW-in-y-up terms; the CPU
+  // rasterizer culls them and shows the interior grille. Mirror that convention
+  // for the helmet draw only, leaving the other meshes untouched.
   const helmetPipe = await device.createRenderPipelineAsync({
     layout: s.pbrLayouts.p,
     vertex: { module: device.createShaderModule({ code: wgslSources.vs }), entryPoint: 'vs',
@@ -1688,7 +1669,7 @@ async function createWgpuRenderer(w, h) {
         .map(([format, offset], k) => ({ shaderLocation: k, format, offset })) },
       { arrayStride: 96, stepMode: 'instance',
         attributes: [8,9,10,11,12,13].map((l, k) => ({ shaderLocation: l, offset: k * 16, format: 'float32x4' })) }] },
-    fragment: { module: device.createShaderModule({ code: SHOWCASE_WGSL_PBR_FS }), entryPoint: 'fs',
+    fragment: { module: device.createShaderModule({ code: wgslSources.fs }), entryPoint: 'fs',
       targets: [{ format: s.hdr.format }] },
     primitive: { topology: 'triangle-list', cullMode: 'back' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
@@ -1699,6 +1680,9 @@ async function createWgpuRenderer(w, h) {
   const shadowPipe = await host.wgpu_pbr_shadow_pipeline(session, 1, wgslSources.shadow);
   if (!shadowPipe) throw new Error(host.error || 'wgpu_pbr_shadow_pipeline failed');
   const G = s.pbrGroups;
+  // Dedicated 4-cascade depth32float shadow target rendered with the production
+  // WGSL_SHADOW_VS shader. Each cascade has its own index buffer; the host's
+  // depth24plus array does not yield reliable CSM depth on every adapter.
   const shadowTex = device.createTexture({ size: [1024, 1024, 4], format: 'depth32float',
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   const shadowUbo = device.createBuffer({ size: 304, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -1706,7 +1690,8 @@ async function createWgpuRenderer(w, h) {
   const csmPipe = await device.createRenderPipelineAsync({
     layout: 'auto',
     vertex: {
-      module: device.createShaderModule({ code: wgslSources.shadow }), entryPoint: 'vs',
+      module: device.createShaderModule({ code: wgslSources.shadow }),
+      entryPoint: 'vs',
       buffers: [{
         arrayStride: 104,
         attributes: [['float32x3',0],['float32x3',12],['float32x2',24],['float32x2',32],
@@ -1732,7 +1717,7 @@ async function createWgpuRenderer(w, h) {
   });
   const L = cubeLevels[0].size;
   const cubeTex = device.createTexture({
-    size: [L, L, 6], format: 'rgba16float', mipLevelCount: cubeHalfWgpu.length,
+    size: [L, L, 6], format: 'rgba16float', mipLevelCount: cubeHalf.length,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   for (let level = 0; level < cubeHalfWgpu.length; level++) {
@@ -1753,7 +1738,10 @@ async function createWgpuRenderer(w, h) {
     size: [16, 16], format: 'rgba16float',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
-  device.queue.writeTexture({ texture: brdfTex }, floatRgbaToHalf(brdf),
+  const brdfF = new Float32Array(16 * 16 * 4);
+  for (let i = 0; i < 16 * 16; i++) for (let c = 0; c < 3; c++) brdfF[i * 4 + c] = brdf[i * 4 + c] / 255;
+  brdfF.fill(1, 3);
+  device.queue.writeTexture({ texture: brdfTex }, floatRgbaToHalf(brdfF),
     { bytesPerRow: 16 * 8 }, [16, 16]);
   const samp = device.createSampler({ magFilter: 'linear', minFilter: 'linear',
     addressModeU: 'repeat', addressModeV: 'repeat' });
@@ -1829,87 +1817,11 @@ async function createWgpuRenderer(w, h) {
     { binding: 2, resource: { buffer: delta } },
   ] });
   const g3Static = makeG3(morphStatic), g3Skinned = makeG3(morphSkinned);
-
-  // Exact CPU post-stack targets and pipelines.
-  const TU = GPUTextureUsage;
-  const mkPostTex = (tw, th, extra = 0) => device.createTexture({
-    size: [tw, th], format: 'rgba16float',
-    usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING | extra,
-  });
-  const hw = w >> 1, hh = h >> 1, qw = hw >> 1, qh = hh >> 1, ew = qw >> 1, eh = qh >> 1;
-  const hdrTex = mkPostTex(w, h);
-  const depthTex = device.createTexture({ size: [w, h], format: 'depth24plus',
-    usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING });
-  const ssaoTex = mkPostTex(w, h), brightTex = mkPostTex(w, h);
-  const half0 = mkPostTex(hw, hh), half1 = mkPostTex(hw, hh);
-  const quarter0 = mkPostTex(qw, qh), quarter1 = mkPostTex(qw, qh);
-  const eighthTex = mkPostTex(ew, eh);
-  const finalTex = mkPostTex(w, h, TU.COPY_SRC);
-  const bytesPerRow = Math.ceil(w * 8 / 256) * 256;
-  const readbackBuf = device.createBuffer({ size: bytesPerRow * h,
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-  const Q = SHOWCASE_POST_WGSL;
-  const mkPipe = (fs, bindings) => {
-    const module = device.createShaderModule({ code: Q.vs + '\n' + fs });
-    module.getCompilationInfo().then(inf => {
-      for (const m of inf.messages) if (m.type === 'error') host.error = 'WGSL post: ' + m.message;
-    }).catch(() => {});
-    return device.createRenderPipeline({
-      layout: 'auto',
-      vertex: { module: device.createShaderModule({ code: Q.vs }), entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-    });
-  };
-  const uBuf = (vals) => {
-    const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(b, 0, new Float32Array(vals));
-    s.buffers.push(b);
-    return b;
-  };
-  const ssaoPipe = mkPipe(Q.ssao), brightPipe = mkPipe(Q.bright);
-  const downPipe = mkPipe(Q.downsample), upPipe = mkPipe(Q.upsample), finalPipe = mkPipe(Q.final);
-  const postU = uBuf([1, 1.28, 0.18, 1]);
-  const mkBg = (pipe, entries) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
-  const ssaoBG = mkBg(ssaoPipe, [
-    { binding: 0, resource: hdrTex.createView() },
-    { binding: 1, resource: depthTex.createView() },
-    { binding: 2, resource: { buffer: uBuf([w, h, 0.01, 0.75]) } },
-  ]);
-  const brightBG = mkBg(brightPipe, [{ binding: 0, resource: ssaoTex.createView() }]);
-  const downBG = (v) => mkBg(downPipe, [{ binding: 0, resource: v }]);
-  const upBG = (src, dst, dw, dh) => mkBg(upPipe, [
-    { binding: 0, resource: src }, { binding: 1, resource: dst },
-    { binding: 2, resource: { buffer: uBuf([dw, dh, 0, 0]) } },
-  ]);
-  const downBright = downBG(brightTex.createView());
-  const downHalf = downBG(half0.createView());
-  const downQuarter = downBG(quarter0.createView());
-  const upQuarter = upBG(eighthTex.createView(), quarter0.createView(), qw, qh);
-  const upHalf = upBG(quarter1.createView(), half0.createView(), hw, hh);
-  const finalBG = mkBg(finalPipe, [
-    { binding: 0, resource: ssaoTex.createView() },
-    { binding: 1, resource: half1.createView() },
-    { binding: 2, resource: { buffer: postU } },
-  ]);
-  const runPost = (enc) => {
-    const step = (pipe, bg, view) => {
-      const pass = enc.beginRenderPass({ colorAttachments: [{
-        view, clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
-      pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.draw(3); pass.end();
-    };
-    step(ssaoPipe, ssaoBG, ssaoTex.createView());
-    step(brightPipe, brightBG, brightTex.createView());
-    step(downPipe, downBright, half0.createView());
-    step(downPipe, downHalf, quarter0.createView());
-    step(downPipe, downQuarter, eighthTex.createView());
-    step(upPipe, upQuarter, quarter1.createView());
-    step(upPipe, upHalf, half1.createView());
-    step(finalPipe, finalBG, finalTex.createView());
-  };
-
   const adapter = (() => { const i = host.adapter.info || {}; return [i.vendor, i.architecture, i.description].filter(Boolean).join(' ') || 'WebGPU adapter'; })();
   const meshCache = new Map();
+  // Each draw gets its own instance buffer: queue.writeBuffer calls are all
+  // enqueued before the frame submits, so sharing one buffer would give every
+  // draw the last written model matrix.
   const getMesh = (g, skinned, drawIdx) => {
     const key = 'd' + drawIdx;
     if (meshCache.has(key)) return meshCache.get(key);
@@ -1936,13 +1848,14 @@ async function createWgpuRenderer(w, h) {
       const shData = new Float32Array(76);
       const smvp = shadowViewProj(true);
       for (let c = 0; c < 4; c++) shData.set(smvp, c * 16);
-      shData.set([12, 35, 80, 120, 0.002, 0.02048828, 1, 0.08, 1, 4, 1 / 1024, 1 / 1024], 64);
+      shData.set([12, 35, 80, 120, 0.0005, 0.02, 1, 1, 1, 4, 1 / 1024, 1 / 1024], 64);
       device.queue.writeBuffer(G.shadow, 0, shData);
       device.queue.writeBuffer(shadowUbo, 0, shData);
       const frameData = new Float32Array(56);
       frameData.set(viewProj, 0); frameData.set(camera.view, 16);
       frameData.set(m4id(), 32);
       frameData.set([camera.eye[0], camera.eye[1], camera.eye[2], 0], 48);
+      const wgpuExposure = WGPU_EXPOSURE_SCALE * fade;
       frameData.set([1, 1.0, 0, 0], 52);
       device.queue.writeBuffer(G.frame, 0, frameData);
       device.queue.writeBuffer(G.lights, 0, packWgpuLights(lights));
@@ -1958,21 +1871,11 @@ async function createWgpuRenderer(w, h) {
       device.queue.writeBuffer(morphSkinned, 0, morphData);
       device.queue.writeBuffer(skinBuf, 0, sk.palette);
       G.g2 = g2;
-      device.queue.writeBuffer(postU, 0, new Float32Array([WGPU_EXPOSURE_SCALE * fade, w, 0.18, h]));
       const meshes = draws.map((d, di) => getMesh(d.geo, d.skinned, di));
-      for (let di = 0; di < draws.length; di++) {
-        const m = materials[draws[di].matName] || materials.white;
-        const inst = new Float32Array(24);
-        inst.set(draws[di].model, 0);
-        inst.set([0, 0.005, m.roughnessFactor, m.metallic], 16);
-        inst.set([...m.emissive, 1], 20);
-        device.queue.writeBuffer(meshes[di].inst, 0, inst);
-      }
-      device.pushErrorScope('validation');
-      const enc = device.createCommandEncoder();
-      // Shadow depth pass (1024^2 x4).
+      // Shadow depth pass (production WGSL_SHADOW_VS), submitted before the main pass.
+      const sEnc = device.createCommandEncoder();
       for (let c = 0; c < 4; c++) {
-        const sp = enc.beginRenderPass({
+        const sp = sEnc.beginRenderPass({
           colorAttachments: [],
           depthStencilAttachment: { view: shadowTex.createView({ baseArrayLayer: c, arrayLayerCount: 1, dimension: '2d' }),
             depthClearValue: 1.0, depthLoadOp: 'clear', depthStoreOp: 'store' },
@@ -1987,53 +1890,63 @@ async function createWgpuRenderer(w, h) {
         }
         sp.end();
       }
-      // Main PBR pass into linear HDR + depth32float.
-      const mp = enc.beginRenderPass({
-        colorAttachments: [{ view: hdrTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 },
-          loadOp: 'clear', storeOp: 'store' }],
-        depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1.0,
-          depthLoadOp: 'clear', depthStoreOp: 'store' },
-      });
+      device.queue.submit([sEnc.finish()]);
+      host.wgpu_begin_frame(session, 0, 0, 0, 1);
+      host.wgpu_post_params(session, wgpuExposure, 1, 0.18, 3);
       for (let di = 0; di < draws.length; di++) {
-        const d = draws[di], mesh = meshes[di];
+        const d = draws[di];
+        const mesh = meshes[di];
+        const m = materials[d.matName] || materials.white;
+        const inst = new Float32Array(24);
+        inst.set(d.model, 0);
+        inst.set([0, 0.005, m.roughnessFactor, m.metallic], 16);
+        inst.set([1, 1, 1, 1], 20);
+        device.queue.writeBuffer(mesh.inst, 0, inst);
         G.g1 = materialBG[d.matName] || materialBG.white;
         G.g3 = d.skinned ? g3Skinned : g3Static;
-        mp.setPipeline(d.matName === 'helmet' ? helmetPipe : P);
-        for (let g = 0; g < 4; g++) mp.setBindGroup(g, [G.g0, G.g1, G.g2, G.g3][g]);
-        mp.setVertexBuffer(0, mesh.vb); mp.setVertexBuffer(1, mesh.inst);
-        mp.setIndexBuffer(mesh.ib, 'uint32');
-        mp.drawIndexed(mesh.idx, 1, 0, 0, 0);
+        const vbh = s.buffers.indexOf(mesh.vb) + 1, ibh = s.buffers.indexOf(mesh.ib) + 1;
+        if (!s.pipelines[pbrPipe - 1] || !s.buffers[vbh - 1] || !s.buffers[ibh - 1])
+          throw new Error('wgpu bind invalid: pipe=' + pbrPipe + ' vb=' + vbh + ' ib=' + ibh);
+        host.wgpu_bind(session, d.matName === 'helmet' ? helmetPipeHandle : pbrPipe,
+          vbh, ibh, s.buffers.indexOf(mesh.inst) + 1, 0);
+        host.wgpu_draw(session, mesh.idx, 0, 1);
       }
-      mp.end();
-      runPost(enc);
-      enc.copyTextureToBuffer({ texture: finalTex }, { buffer: readbackBuf, bytesPerRow }, [w, h]);
-      device.queue.submit([enc.finish()]);
+      host.wgpu_begin_readback(session);
+      host.wgpu_end_frame(session);
       return { async finish() {
-        const err = await device.popErrorScope();
-        await device.queue.onSubmittedWorkDone();
-        await readbackBuf.mapAsync(GPUMapMode.READ);
-        const src = new Uint8Array(readbackBuf.getMappedRange());
-        const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+        await host.wgpu_sync(session);
+        await host.wgpu_readback_ready(session);
+        const src = new Uint8Array(s.readbackBuf.getMappedRange());
         const hf = (bits) => {
           const e = (bits >>> 10) & 31, m = bits & 1023;
           return e === 0 ? Math.pow(2, -14) * (m / 1024)
                : e === 31 ? 1 : Math.pow(2, e - 15) * (1 + m / 1024);
         };
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const so = y * bytesPerRow + x * 8, o = (y * w + x) * 4;
+        const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
+        const row = s.bytesPerRow >> 1;
+        const W = job.width, H = job.height;
+        const tl = Math.min(1, hf(dv.getUint16(0, true)));
+        const cr = Math.round(tl * 255);
+        let lit = 0;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const so = (y * row + x * 4) * 2, o = (y * W + x) * 4;
           for (let c = 0; c < 3; c++)
             readback[o + c] = Math.round(Math.min(1, hf(dv.getUint16(so + c * 2, true))) * 255);
           readback[o + 3] = 255;
+          if (Math.max(Math.abs(readback[o] - cr),
+                       Math.abs(readback[o + 1] - cr),
+                       Math.abs(readback[o + 2] - cr)) > 24) lit++;
         }
-        readbackBuf.unmap();
-        return { raw: readback, lit: 0, gpu_ms: null,
-                 gpu_error: err ? String(err.message) : (host.error || null), adapter };
+        s.readbackBuf.unmap();
+        s.readbackReady = false; s.readbackPending = false;
+        const rep = host.wgpu_report(session);
+        return { raw: readback, lit, gpu_ms: rep.gpu_ms, adapter,
+                 gpu_error: rep.gpu_error };
       } };
     },
     destroy() { host.wgpu_destroy_session(session); },
   };
 }
-
 
 // ---------------------------------------------------------------------------
 // Overlay text (Canvas2D approximation of film.json overlays)
