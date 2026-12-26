@@ -1,0 +1,50 @@
+namespace blood3d.render.cpu
+
+/// Decodes level 0 of
+/// into RGBA8.
+/// Zstd and Zlib fail...
+pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError } {
+    let magic = [0xABu8, 0x4Bu8, 0x54u8, 0x58u8, 0x20u8, 0x32u8, 0x30u8, 0xBBu8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8]
+    if bytes.len() < 104u64 { fail TextureCodecError.Truncated { wanted: 104u64, available: bytes.len() } }
+    let m = 0u64
+    while m < 12u64 {
+        if bytes[m] != magic[m] { fail TextureCodecError.BadHeader { offset: m } }
+        m += 1u64
+    }
+    let vk = le32(bytes, 12u64)
+    let width = le32(bytes, 20u64)
+    let height = le32(bytes, 24u64)
+    let level_count = le32(bytes, 40u64)
+    let scheme = le32(bytes, 44u64)
+    if scheme != 0u32 { fail TextureCodecError.UnsupportedFormat }
+    let count = if level_count == 0u32 { 1u64 } else { level_count.to_u64() }
+    if 80u64 + count * 24u64 > bytes.len() {
+        fail TextureCodecError.Truncated { wanted: 80u64 + count * 24u64, available: bytes.len() }
+    }
+    let offset = le64(bytes, 80u64)
+    let length = le64(bytes, 88u64)
+    if offset > bytes.len() || length > bytes.len() - offset {
+        fail TextureCodecError.Truncated { wanted: offset.saturating_add(length), available: bytes.len() }
+    }
+    let (format, srgb) = ktx2_vk_format(vk)?
+    let pixels = match format {
+        .Bc1 | .Bc3 | .Bc5 => decode_bc_at(bytes, offset, length, width, height, format)?
+        .Etc2Rgb | .Etc2Rgba => decode_etc_at(bytes, offset, length, width, height, format)?
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    DecodedKtx2 { width, height, format, srgb, pixels: move pixels }
+}
+
+/// Maps a Vulkan
+/// its sRGB flag.
+pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError } {
+    match vk {
+        131u32 | 132u32 => (.Bc1, vk == 132u32)
+        133u32 | 134u32 => (.Bc1, vk == 134u32)
+        137u32 | 138u32 => (.Bc3, vk == 138u32)
+        141u32 | 142u32 => (.Bc5, false)
+        147u32 | 148u32 => (.Etc2Rgb, vk == 148u32)
+        151u32 | 152u32 => (.Etc2Rgba, vk == 152u32)
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+}

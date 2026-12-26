@@ -1,0 +1,187 @@
+namespace blood3d.render.cpu
+
+/// Typed error of the...
+@derive(Copy, Eq, Show)
+pub enum TextureCodecError {
+/// Container or block...
+    BadHeader { offset: u64 }
+/// Compressed payload
+    Truncated { wanted: u64, available: u64 }
+/// Compression scheme or
+    UnsupportedFormat
+}
+
+/// Human-readable...
+pub fn TextureCodecError.describe(e: TextureCodecError) -> str {
+    match e {
+        .BadHeader { offset } => "bad compressed header at ${offset}"
+        .Truncated { wanted, available } => "compressed payload truncated: wanted ${wanted} bytes, ${available} available"
+        .UnsupportedFormat => "compression format requires an external codec or is not supported"
+    }
+}
+
+/// Compressed block
+@derive(Copy, Eq, Show)
+pub enum CompressedFormat {
+/// BC1 / DXT1 RGB (8...
+    Bc1
+/// BC3 / DXT5 RGBA (16...
+    Bc3
+/// BC5 / RGNM (two...
+    Bc5
+/// ETC2 RGB (8 bytes...
+    Etc2Rgb
+/// ETC2 RGBA8 (8 bytes...
+    Etc2Rgba
+/// ASTC (requires an...
+    Astc
+}
+
+/// One decoded KTX2...
+@derive(Eq)
+pub struct DecodedKtx2 {
+    /// Width in texels.
+    pub width: u32
+    /// Height in texels.
+    pub height: u32
+/// Compressed format...
+    pub format: CompressedFormat
+/// True when the...
+    pub srgb: bool
+/// Decoded RGBA8...
+    pub pixels: Vec<u8>
+}
+
+/// Number of texel...
+priv fn block_count(dim: u32) -> u64 {
+    (dim.to_u64() + 3u64) / 4u64
+}
+
+/// Validates a compressed
+priv fn check_compressed(w: u32, h: u32, bytes_len: u64, block_bytes: u64) -> u64 fails { TextureCodecError } {
+    if w == 0u32 || h == 0u32 || w > 16384u32 || h > 16384u32 {
+        fail TextureCodecError.BadHeader { offset: 0u64 }
+    }
+    let blocks = block_count(w) * block_count(h)
+    let wanted = blocks.saturating_mul(block_bytes)
+    if bytes_len < wanted {
+        fail TextureCodecError.Truncated { wanted, available: bytes_len }
+    }
+    wanted
+}
+
+/// Expands an RGB565...
+priv fn rgb565(code: u16, alpha: u8) -> [u8; 4] {
+    let r = ((code >> 11u16) & 0x1Fu16).to_u32()
+    let g = ((code >> 5u16) & 0x3Fu16).to_u32()
+    let b = (code & 0x1Fu16).to_u32()
+    [((r * 255u32 + 15u32) / 31u32).to_u8(), ((g * 255u32 + 31u32) / 63u32).to_u8(), ((b * 255u32 + 15u32) / 31u32).to_u8(), alpha]
+}
+
+/// BC3/BC5 8-bit endpoint
+priv fn interp8(a0: u8, a1: u8, idx: u32, alpha_special: bool) -> u8 {
+    if idx == 0u32 {
+        a0
+    } else if idx == 1u32 {
+        a1
+    } else if a0 > a1 {
+        ((((8u32 - idx) * a0.to_u32()) + ((idx - 1u32) * a1.to_u32()) + 3u32) / 7u32).to_u8()
+    } else if alpha_special && idx >= 6u32 {
+        if idx == 6u32 { 0u8 } else { 255u8 }
+    } else {
+        let k = if idx > 6u32 { 6u32 } else { idx }
+        ((((6u32 - k) * a0.to_u32()) + ((k - 1u32) * a1.to_u32()) + 2u32) / 5u32).to_u8()
+    }
+}
+
+/// Decodes BC1,
+/// `TextureCodecError.
+pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    decode_bc_at(bytes, 0u64, bytes.len(), width, height, format)?
+}
+
+/// Decodes BC blocks...
+priv fn decode_bc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError } {
+    let block_bytes = match format {
+        .Bc1 => 8u64
+        .Bc3 => 16u64
+        .Bc5 => 16u64
+        _ => fail TextureCodecError.UnsupportedFormat
+    }
+    let _ = check_compressed(width, height, len, block_bytes)?
+    let out = Vec.filled(width.to_u64() * height.to_u64() * 4u64, 0u8)
+    let bw = block_count(width)
+    let bh = block_count(height)
+    let by = 0u64
+    while by < bh {
+        let bx = 0u64
+        while bx < bw {
+            let blk = at + (by * bw + bx) * block_bytes
+            let r_blk = if format == .Bc5 || format == .Bc3 { blk + 8u64 } else { blk }
+            let c0 = le16(bytes, r_blk)
+            let c1 = le16(bytes, r_blk + 2u64)
+            let p0 = rgb565(c0, 255u8)
+            let p1 = rgb565(c1, 255u8)
+            let (p2, p3) = if c0 > c1 {
+                (
+                    [((2u32 * p0[0u64].to_u32() + p1[0u64].to_u32() + 1u32) / 3u32).to_u8(), ((2u32 * p0[1u64].to_u32() + p1[1u64].to_u32() + 1u32) / 3u32).to_u8(), ((2u32 * p0[2u64].to_u32() + p1[2u64].to_u32() + 1u32) / 3u32).to_u8(), 255u8],
+                    [((p0[0u64].to_u32() + 2u32 * p1[0u64].to_u32() + 1u32) / 3u32).to_u8(), ((p0[1u64].to_u32() + 2u32 * p1[1u64].to_u32() + 1u32) / 3u32).to_u8(), ((p0[2u64].to_u32() + 2u32 * p1[2u64].to_u32() + 1u32) / 3u32).to_u8(), 255u8]
+                )
+            } else {
+                (
+                    [((p0[0u64].to_u32() + p1[0u64].to_u32() + 1u32) / 2u32).to_u8(), ((p0[1u64].to_u32() + p1[1u64].to_u32() + 1u32) / 2u32).to_u8(), ((p0[2u64].to_u32() + p1[2u64].to_u32() + 1u32) / 2u32).to_u8(), 255u8],
+                    [0u8, 0u8, 0u8, 255u8]
+                )
+            }
+            let alpha_bits = if format == .Bc3 { le48(bytes, blk + 2u64) } else { 0u64 }
+            let red_bits = if format == .Bc5 { le48(bytes, blk + 2u64) } else { 0u64 }
+            let green_bits = if format == .Bc5 { le48(bytes, blk + 10u64) } else { 0u64 }
+            let color_blk = if format == .Bc3 { blk + 8u64 } else { blk }
+            let py = 0u64
+            while py < 4u64 {
+                let y = by * 4u64 + py
+                if y < height.to_u64() {
+                    let px = 0u64
+                    while px < 4u64 {
+                        let x = bx * 4u64 + px
+                        if x < width.to_u64() {
+                            let p = py * 4u64 + px
+                            let dst = (y * width.to_u64() + x) * 4u64
+                            let color = match format {
+                                .Bc1 | .Bc3 => {
+                                    let idx = (le32(bytes, color_blk + 4u64) >> (2u32 * p.to_u32())) & 3u32
+                                    if idx == 0u32 { p0 } else if idx == 1u32 { p1 } else if idx == 2u32 { p2 } else { p3 }
+                                }
+                                _ => [0u8, 0u8, 0u8, 255u8]
+                            }
+                            if format == .Bc3 {
+                                let ai = (alpha_bits >> (3u64 * p)) & 7u64
+                                out[dst] = color[0u64]
+                                out[dst + 1u64] = color[1u64]
+                                out[dst + 2u64] = color[2u64]
+                                out[dst + 3u64] = interp8(bytes[blk], bytes[blk + 1u64], ai.to_u32(), true)
+                            } else if format == .Bc5 {
+                                let ri = (red_bits >> (3u64 * p)) & 7u64
+                                let gi = (green_bits >> (3u64 * p)) & 7u64
+                                out[dst] = interp8(bytes[blk], bytes[blk + 1u64], ri.to_u32(), false)
+                                out[dst + 1u64] = interp8(bytes[blk + 8u64], bytes[blk + 9u64], gi.to_u32(), false)
+                                out[dst + 2u64] = 0u8
+                                out[dst + 3u64] = 255u8
+                            } else {
+                                out[dst] = color[0u64]
+                                out[dst + 1u64] = color[1u64]
+                                out[dst + 2u64] = color[2u64]
+                                out[dst + 3u64] = color[3u64]
+                            }
+                        }
+                        px += 1u64
+                    }
+                }
+                py += 1u64
+            }
+            bx += 1u64
+        }
+        by += 1u64
+    }
+    out
+}

@@ -14,7 +14,8 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `shade.blood` | el fragment trivial de M3 (`Fragment`, `shade_fragment`) |
 | `clip.blood` | `ClipVertex`, `ClipSide`, Sutherland–Hodgman contra 6 planos, `to_ndc` |
 | `pipeline.blood` | `ShaderVertex`, `VertexStage`, `WindowVertex`, `Winding`, `keep_face` |
-| `texture.blood` | `SamplerState`, wrap repeat/clamp/mirror, nearest/bilinear, mips CPU |
+| `texture.blood`, `texture_views.blood` | `SamplerState`, wrap repeat/clamp/mirror, nearest/bilinear, mips CPU, LE/f16; `TextureSampleDesc`, `sample_ex`, `sample_aniso_ex`, `AtlasGrid`, `sample_atlas`, `sample_layer` |
+| `texture_codec.blood`, `texture_etc.blood`, `texture_ktx2.blood` | `TextureCodecError`, `CompressedFormat`, `DecodedKtx2`, `decode_bc`; tablas ETC/EAC y `decode_etc`; `decode_ktx2`, `ktx2_vk_format` |
 | `blend.blood` | `blend_rgba`, `alpha_passes`, `write_pixel` (opaque/alpha/premultiplied/additive) |
 | `shading.blood` | `ShadingModel` → rutina (`Unlit`, `Normal`, `Depth`, `Lambert`, `Phong`, `Pbr`, `Line`, `Points`) |
 | `materials_ext.blood` | `apply_ao_map`, `matcap_uv`, `shade_matcap`, `shade_shadow_material` (`Mat-19`/`Mat-20`), `shade_material_physical` |
@@ -25,6 +26,9 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `shadow.blood` | `ShadowMap`, `ShadowConfig`, pase de sombras opcional (`render_shadow_map`, `apply_shadow_pass`) |
 | `band.blood` | `BandSlot`, `band_slots`, `render_bands` (binning por bandas), `slots_resolve` |
 | `supersample.blood` | `Supersample`, `supersample_resolve` (RGBA8), `supersample_resolve_hdr` (HDR lineal), `supersample_resolve_aux` (depth/velocity) |
+| `scene_render_v2.blood` | orquestador v2: `EnvironmentMapView`, `V2MorphInput`, `V2Deform`, `TileRange`, `RenderV2Scratch`, `v2_effective_config`, `render_v2_core`, `RenderV2Csm`, `RenderV2Input`, `render_scene_v2` |
+| `scene_render_v2_gbuffer.blood` | `pbr_maps_of`, deform/vertices, `v2_geometry_pass`, clip y raster al G-buffer |
+| `scene_render_v2_shading.blood` | `shade_pixel_v2`, `v2_shadow_for_light`, `shade_region_v2`, `encode_hdr_to_fb` |
 
 ## API pública (resumen)
 
@@ -148,10 +152,9 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 
 ## Pase de sombras opcional (arquitectura)
 
-`render_list_with_shadows` es la única puerta de entrada del pase de sombras y
-**está desactivada por defecto** (`ShadowRenderOptions.enabled == false`). Con la
-opción apagada devuelve exactamente el framebuffer de `render_list` y no toca el
-`ShadowMap`, por lo que los goldens PNG y la escena canónica siguen bit-idénticos.
+`render_list_with_shadows` es la única puerta del pase de sombras y **está
+desactivada por defecto** (`ShadowRenderOptions.enabled == false`): con la opción
+apagada devuelve `render_list` sin tocar `ShadowMap`, así que los goldens siguen bit-idénticos.
 
 Cuando se activa, el pase sigue dos fases sin tocar `shading.blood` ni
 `draw.blood` (propiedad de otro agente):
@@ -169,10 +172,9 @@ Cuando se activa, el pase sigue dos fases sin tocar `shading.blood` ni
    píxeles ocultos en espacio lineal (`srgb_decode_u8` → factor →
    `srgb_encode_u8`), manteniendo alfa y sin reescribir píxeles iluminados.
 
-Es un pase de post-sombreado explícito porque el `Framebuffer` ya almacena color
-RGBA8 sRGB: multiplicar el factor de visibilidad en el shading exigiría
-tocar `shading.blood`/`draw.blood`. El coste se mide con `@budget` (0 allocs,
-0 copies) y cronómetro en `shadow_integration_tests.blood`.
+Es post-sombreado explícito porque `Framebuffer` ya guarda RGBA8 sRGB: multiplicar
+la visibilidad en el shading exigiría tocar `shading.blood`/`draw.blood`. El coste
+se mide con `@budget` (0 allocs, 0 copies) en `shadow_integration_tests.blood`.
 
 ## Filtrado anisotrópico del shading v2
 
@@ -191,9 +193,8 @@ PSNR 48,06 dB vs `aniso(1)` (49,34 dB en suelo). `SamplerState`: 12 → 16 B.
 ## `B-SIMD` (transformación SoA→SoA)
 
 El escalar ya se autovectoriza con LLVM `-O3` a YMM de 8 lanes. `f32x4` daba
-≈830–856 ‰ porque `std.simd.f32x4.{mul,add}` son helpers `inlinehint` con
-`sret` a `alloca` (18 llamadas + unpack escalar por cada 4 vértices).
-`transform_soa3_simd` usa `std.simd.f32x8` (8 lanes, `store_slice`, sin FMA):
-mediana 1 017 ‰ (rango 711–1 112 ‰ bajo 8 workers de `render_farm`), frente a
-856 ‰ antes. No se hard-gatea `check-budgets.sh` por el ruido en CI compartida;
-la igualdad bit a bit con el escalar está fijada en `simd_tests.blood`.
+≈830–856 ‰ porque `std.simd.f32x4.{mul,add}` son helpers `inlinehint` con `sret`
+a `alloca` (18 llamadas + unpack por cada 4 vértices). `transform_soa3_simd` usa
+`std.simd.f32x8` (8 lanes, `store_slice`, sin FMA):
+mediana 1 017 ‰ (rango 711–1 112 ‰ bajo 8 workers de `render_farm`), frente a 856 ‰ antes.
+No se hard-gatea `check-budgets.sh` por el ruido en CI; la igualdad bit a bit con el escalar está fijada en `simd_tests.blood`.

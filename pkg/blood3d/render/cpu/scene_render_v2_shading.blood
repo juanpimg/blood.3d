@@ -1,0 +1,242 @@
+namespace blood3d.render.cpu
+
+/// Shades one
+/// multi-light PBR,
+@budget(max_heap_allocs: 0)
+priv fn shade_pixel_v2(
+    gbuffer: view GBuffer, x: u32, y: u32,
+    list: blood3d.render.RenderList,
+    materials: view blood3d.material.MaterialStore,
+    camera: SceneCamera, inv_vp: math.Mat4,
+    lighting: view blood3d.render.LightingV2, cap: u32,
+    env: Option<view EnvironmentMapView>,
+    settings: blood3d.render.ShadowSettingsV2,
+    shadow_map: Option<view ShadowMap>,
+    use_csm: bool, csm_setup: CsmSetup,
+    map0: view ShadowMap, map1: view ShadowMap,
+    map2: view ShadowMap, map3: view ShadowMap,
+    mut accum: LightAccumulator,
+    stats0: blood3d.render.FrameStatsV2) -> ([f32; 4], blood3d.render.FrameStatsV2) {
+    let stats = stats0
+    if !gbuffer_valid(gbuffer, x, y) {
+        return ([0.0f32, 0.0f32, 0.0f32, 1.0f32], stats)
+    }
+    let s = gbuffer_read(gbuffer, x, y)
+    let idx = if s.object_id > 0u32 { s.object_id.to_u64() - 1u64 } else { 0u64 }
+    let item = match list.get(idx) {
+        .Some(v) => v
+        .None => return ([0.0f32, 0.0f32, 0.0f32, 1.0f32], stats)
+    }
+    let mat = match materials.get(blood3d.material.MaterialId { h: item.material }) {
+        .Some(v) => v
+        .None => return ([0.0f32, 0.0f32, 0.0f32, 1.0f32], stats)
+    }
+    let ext = blood3d.material.MaterialExtV2.default()
+    let wf = gbuffer.width().to_f32()
+    let hf = gbuffer.height().to_f32()
+    let ndc = [
+        x.to_f32() / wf * 2.0f32 - 1.0f32
+        1.0f32 - y.to_f32() / hf * 2.0f32
+        s.depth * 2.0f32 - 1.0f32
+        1.0f32
+    ]
+    let v = mul_vec4(inv_vp, ndc)
+    let world = if v[3u64] != 0.0f32 {
+        [v[0u64] / v[3u64], v[1u64] / v[3u64], v[2u64] / v[3u64]]
+    } else { camera.position }
+    let view_dir = normalize3([
+        camera.position[0u64] - world[0u64]
+        camera.position[1u64] - world[1u64]
+        camera.position[2u64] - world[2u64]
+    ])
+    let n = normalize3(s.normal)
+    let albedo = [clamp01(s.albedo[0u64]), clamp01(s.albedo[1u64]), clamp01(s.albedo[2u64])]
+    let metal = clamp01(s.metalness)
+    let (tan, _) = tbn_frame(n, [1.0f32, 0.0f32, 0.0f32])
+    let surf = PbrSurface {
+        albedo
+        normal: n
+        tangent: tan
+        emissive: [0.0f32; 3]
+        roughness: clamp01(s.roughness)
+        metalness: metal
+        opacity: clamp01(s.albedo[3u64])
+        ao: clamp01(s.ao)
+        ..PbrSurface.default()
+    }
+    let mat_direct = blood3d.material.Material {
+        kind: mat.kind
+        alpha_mode: mat.alpha_mode
+        blend: mat.blend
+        cull: mat.cull
+        color: mat.color
+        roughness: mat.roughness
+        metalness: mat.metalness
+        opacity: mat.opacity
+        point_size: mat.point_size
+        alpha_cutoff: mat.alpha_cutoff
+        maps: mat.maps
+        flags: mat.flags
+        ..blood3d.material.Material {}
+    }
+    let nlights = lighting.lights.len()
+    let count = if cap.to_u64() < nlights { cap } else { nlights.to_u32() }
+    let lights = lighting.lights.view_of()[0u64..count.to_u64()]
+    shade_lights(lights, world, n, mut accum)
+    let acc0 = [0.0f32; 4]
+    let i = 0u64
+    while i < accum.count {
+        let light = lights[i]
+        let sample = accum.contributions[i]
+        let kind = light.kind
+        if kind == blood3d.render.LightKindV2.Ambient
+            || kind == blood3d.render.LightKindV2.Hemisphere {
+            continue
+        }
+        let vis = if light.casts_shadow {
+            stats.shadowed_pixels += 1u64
+            if use_csm {
+                csm_shadow_factor(csm_setup, camera, map0, map1, map2, map3,
+                    settings, world, n, 0.08f32)
+            } else {
+                match shadow_map {
+                    .Some(sm) => v2_shadow_for_light(settings, sm, world, n)
+                    .None => 1.0f32
+                }
+            }
+        } else { 1.0f32 }
+        let rad = scale3(sample.radiance, vis)
+        let out = evaluate_pbr(surf, view_dir, sample.direction, rad, mat_direct, ext)
+        acc0 = accumulate4_simd(acc0, out)
+        i += 1u64
+    }
+    let f0 = f0_from_ior(ext.ior, metal, albedo)
+    let fv = fresnel_schlick(max0(dot3(n, view_dir)), f0)
+    let sh = match env {
+        .Some(e) => e.sh
+        .None => lighting.sh
+    }
+    let idiff = sample_ibl_diffuse(sh, n)
+    let indirect = [0.0f32; 4]
+    let c = 0u64
+    while c < 3u64 {
+        let amb = lighting.ambient[c] + idiff[c]
+        indirect[c] = amb * albedo[c] * (1.0f32 - metal) * (1.0f32 - fv[c]) * clamp01(s.ao)
+        c += 1u64
+    }
+    match env {
+        .Some(e) => {
+            let spec = sample_ibl_specular(e.mips, e.lut, n, view_dir, clamp01(s.roughness), f0)
+            indirect[0u64] += spec[0u64]
+            indirect[1u64] += spec[1u64]
+            indirect[2u64] += spec[2u64]
+        }
+        .None => {}
+    }
+    let combined = accumulate4_simd(acc0, indirect)
+    let em_scale = if ext.emissive_strength > 0.0f32 && std.f32.is_finite(ext.emissive_strength) { ext.emissive_strength } else { 1.0f32 }
+    let out = [0.0f32, 0.0f32, 0.0f32, clamp01(s.albedo[3u64])]
+    let c = 0u64
+    while c < 3u64 {
+        let v = combined[c] + s.emissive[c] * em_scale
+        out[c] = if std.f32.is_finite(v) && v > 0.0f32 { v } else { 0.0f32 }
+        c += 1u64
+    }
+    (out, stats)
+}
+
+/// Shadow factor for
+/// light with the...
+@budget(max_heap_allocs: 0)
+priv fn v2_shadow_for_light(settings: blood3d.render.ShadowSettingsV2,
+                            sm: view ShadowMap,
+                            world_pos: [f32; 3], normal: [f32; 3]) -> f32 {
+    let sc = ShadowConfig {}
+    match settings.mode {
+        blood3d.render.ShadowModeV2.Pcss => {
+            let (_, nb) = auto_shadow_bias(sm.width, settings)
+            let offset = [
+                world_pos[0u64] + normal[0u64] * nb
+                world_pos[1u64] + normal[1u64] * nb
+                world_pos[2u64] + normal[2u64] * nb
+            ]
+            let p = sm.project(offset)
+            if p[0u64] < 0.0f32 || p[0u64] > 1.0f32 || p[1u64] < 0.0f32
+                || p[1u64] > 1.0f32 || p[2u64] < 0.0f32 || p[2u64] > 1.0f32 {
+                return 1.0f32
+            }
+            let radius = if settings.softness > 0.0f32 { settings.softness * 8.0f32 } else { 1.0f32 }
+            let vis = visibility_pcss(sm, [p[0u64], p[1u64]], p[2u64],
+                settings.softness, radius)
+            let strength = clamp01(settings.strength)
+            0.08f32 + 0.92f32 * (1.0f32 - strength * (1.0f32 - clamp01(vis)))
+        }
+        _ => shadow_factor_v2(sc, settings.mode, settings, sm, world_pos, normal, 0.08f32)
+    }
+}
+
+/// Shades a
+/// G-buffer into `hdr`.
+@budget(max_heap_allocs: 0)
+priv fn shade_region_v2(
+    mut hdr: blood3d.render.post.HdrBuffer,
+    gbuffer: view GBuffer, x0: u32, x1: u32, y0: u32, y1: u32,
+    list: blood3d.render.RenderList,
+    materials: view blood3d.material.MaterialStore,
+    camera: SceneCamera, inv_vp: math.Mat4,
+    lighting: view blood3d.render.LightingV2, cap: u32,
+    env: Option<view EnvironmentMapView>,
+    settings: blood3d.render.ShadowSettingsV2,
+    shadow_map: Option<view ShadowMap>,
+    use_csm: bool, csm_setup: CsmSetup,
+    map0: view ShadowMap, map1: view ShadowMap,
+    map2: view ShadowMap, map3: view ShadowMap,
+    mut accum: LightAccumulator,
+    stats0: blood3d.render.FrameStatsV2) -> blood3d.render.FrameStatsV2 {
+    let stats = stats0
+    let y = y0
+    while y <= y1 {
+        let x = x0
+        while x <= x1 {
+            let (color, s2) = shade_pixel_v2(gbuffer, x, y, list, materials,
+                camera, inv_vp, lighting, cap, env, settings, shadow_map,
+                use_csm, csm_setup, map0, map1, map2, map3, mut accum, stats)
+            stats = s2
+            hdr.set(x, y, color)
+            x += 1u32
+        }
+        y += 1u32
+    }
+    stats
+}
+
+/// Encodes a
+/// plane into an...
+@budget(max_heap_allocs: 0)
+priv fn encode_hdr_to_fb(src: blood3d.render.post.HdrBuffer, mut fb: Framebuffer,
+                         dither: bool) {
+    let w = fb.width().to_u64()
+    let h = fb.height().to_u64()
+    let pixels = fb.color_pixels_mut()
+    let y = 0u64
+    while y < h {
+        let x = 0u64
+        while x < w {
+            let c = src.get_clamped(x.to_i32(), y.to_i32())
+            let px = if dither {
+                encode_rgba8_dithered(c,
+                    blood3d.render.post.ordered_dither(.Bayer4, x.to_u32(), y.to_u32()))
+            } else {
+                encode_rgba8(c)
+            }
+            let at = (y * w + x) * 4u64
+            pixels[at] = px[0u64]
+            pixels[at + 1u64] = px[1u64]
+            pixels[at + 2u64] = px[2u64]
+            pixels[at + 3u64] = px[3u64]
+            x += 1u64
+        }
+        y += 1u64
+    }
+}
+

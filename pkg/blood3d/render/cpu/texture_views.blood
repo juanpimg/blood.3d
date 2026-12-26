@@ -1,0 +1,117 @@
+namespace blood3d.render.cpu
+
+/// Explicit sampling view
+/// changing the frozen
+@derive(Copy, Eq)
+pub struct TextureSampleDesc {
+/// Underlying texture...
+    pub desc: blood3d.resource.TextureDesc
+/// True when the RGB...
+    pub texture_srgb: bool
+/// Maximum anisotropic...
+    pub max_aniso: u32
+}
+
+/// Constructs a
+pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc {
+    TextureSampleDesc { desc, texture_srgb, max_aniso: MAX_ANISO_TAPS }
+}
+
+/// Samples a
+pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bytes_ex(bytes, view.desc, state, u, v, view.texture_srgb)
+}
+
+/// Deterministic
+/// explicit...
+pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, view.desc, state, view.max_aniso)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    let inv_w = 1.0f32 / view.desc.width.to_f32()
+    let inv_h = 1.0f32 / view.desc.height.to_f32()
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u32
+    while i < fp.taps {
+        let f = ((i.to_f32() + 0.5f32) / fp.taps.to_f32()) - 0.5f32
+        let tu = u + f * fp.major_u * inv_w
+        let tv = v + f * fp.major_v * inv_h
+        let s = SamplerState { mip_filter: true, lod: fp.lod, ..state }
+        let px = sample_bytes_ex(bytes, view.desc, s, tu, tv, view.texture_srgb)
+        let w = weights[i.to_u64()]
+        let c = 0u64
+        while c < 4u64 {
+            out[c] += px[c] * w
+            c += 1u64
+        }
+        i += 1u32
+    }
+    out
+}
+
+/// A regular grid of
+@derive(Copy, Eq, Show)
+pub struct AtlasGrid {
+/// Number of tile...
+    pub columns: u32
+    /// Number of tile rows.
+    pub rows: u32
+    /// Tile width in texels.
+    pub tile_width: u32
+    /// Tile height in texels.
+    pub tile_height: u32
+}
+
+/// Pixel rectangle `(x,
+pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32) {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return (0u32, 0u32, 0u32, 0u32)
+    }
+    (index % grid.columns * grid.tile_width, index / grid.columns * grid.tile_height, grid.tile_width, grid.tile_height)
+}
+
+/// Maps local `(u,
+/// half-texel margin in
+pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2] {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return [0.0f32, 0.0f32]
+    }
+    let col = (index % grid.columns).to_f32()
+    let row = (index / grid.columns).to_f32()
+    let su = proc_clamp01_u(u)
+    let sv = proc_clamp01_u(v)
+    let pad = if inset > 0.0f32 && inset < 0.5f32 { inset } else { 0.0f32 }
+    let lu = pad + su * (1.0f32 - 2.0f32 * pad)
+    let lv = pad + sv * (1.0f32 - 2.0f32 * pad)
+    [(col + lu) / grid.columns.to_f32(), (row + lv) / grid.rows.to_f32()]
+}
+
+priv fn proc_clamp01_u(x: f32) -> f32 {
+    if !std.f32.is_finite(x) { return 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Samples one tile of an
+pub fn sample_atlas(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4] {
+    let uv = atlas_tile_uv(grid, index, u, v, 0.0f32)
+    sample_bytes(bytes, desc, state, uv[0u64], uv[1u64])
+}
+
+/// Byte offset of `layer`
+/// full mip chains.
+pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64> {
+    if layer >= layers || !desc.validate() { return .None }
+    let per_layer = desc.byte_size()
+    if per_layer == 0u64 { return .None }
+    .Some(per_layer * layer.to_u64())
+}
+
+/// Samples `layer` of a
+/// concatenated in...
+pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let start = array_layer_offset(desc, layers, layer)
+    let end = start ?? return [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let len = desc.byte_size()
+    if end + len > bytes.len() { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    sample_bytes_at(bytes, end, desc, state, u, v, desc.format.is_srgb())
+}

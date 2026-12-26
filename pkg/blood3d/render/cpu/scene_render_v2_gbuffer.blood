@@ -1,0 +1,496 @@
+namespace blood3d.render.cpu
+
+/// One resolved
+/// its byte plane.
+@derive(Copy)
+priv struct BoundMap {
+    priv tex: MapTex
+    priv plane: [u8]
+}
+
+/// Resolves the six
+/// their byte planes...
+@budget(max_heap_allocs: 0)
+pub fn pbr_maps_of(m: blood3d.material.Material,
+                   textures: view blood3d.resource.ResourceStore,
+                   sampler: SamplerState) -> (PbrMaps, PbrMapBytes) {
+    let slots = [
+        blood3d.material.MapSlot.BaseColor
+        blood3d.material.MapSlot.Normal
+        blood3d.material.MapSlot.RoughnessMetalness
+        blood3d.material.MapSlot.Emissive
+        blood3d.material.MapSlot.Occlusion
+        blood3d.material.MapSlot.Alpha
+    ]
+    let maps = PbrMaps.none()
+    let bytes = PbrMapBytes.empty()
+    let i = 0u64
+    while i < 6u64 {
+        let tid = m.maps.get(slots[i])
+        if !tid.is_none() {
+            let bound: Option<BoundMap> = match textures.texture(tid) {
+                .Some(t) => .Some(BoundMap {
+                    tex: MapTex {
+                        present: true
+                        desc: t.desc()
+                        sampler
+                        srgb: i == 0u64 || i == 3u64
+                    }
+                    plane: t.bytes()
+                })
+                .None => .None
+            }
+            match bound {
+                .Some(b) => {
+                    if i == 0u64 { maps.base_color = b.tex; bytes.base_color = b.plane }
+                    if i == 1u64 { maps.normal = b.tex; bytes.normal = b.plane }
+                    if i == 2u64 { maps.orm = b.tex; bytes.orm = b.plane }
+                    if i == 3u64 { maps.emissive = b.tex; bytes.emissive = b.plane }
+                    if i == 4u64 { maps.occlusion = b.tex; bytes.occlusion = b.plane }
+                    if i == 5u64 { maps.alpha = b.tex; bytes.alpha = b.plane }
+                }
+                .None => {}
+            }
+        }
+        i += 1u64
+    }
+    (maps, bytes)
+}
+/// One deformed,
+/// ready for clipping.
+@derive(Copy)
+priv struct V2Vert {
+    priv clip: ClipVertex
+    priv world: [f32; 3]
+    priv uv1: [f32; 2]
+    priv color: [f32; 3]
+    priv normal: [f32; 3]
+    priv tangent: [f32; 3]
+}
+
+/// Multiplies the
+/// by `v`.
+@budget(max_heap_allocs: 0)
+priv fn v2_mat3_mul(m: math.Mat4, v: [f32; 3]) -> [f32; 3] {
+    [
+        m.x_axis.x * v[0u64] + m.y_axis.x * v[1u64] + m.z_axis.x * v[2u64]
+        m.x_axis.y * v[0u64] + m.y_axis.y * v[1u64] + m.z_axis.y * v[2u64]
+        m.x_axis.z * v[0u64] + m.y_axis.z * v[1u64] + m.z_axis.z * v[2u64]
+    ]
+}
+
+/// Packs object-space
+/// into a reusable...
+@budget(max_heap_allocs: 0)
+priv fn v2_fill_base_positions(g: view blood3d.geometry.Geometry,
+                               mut out: Vec<f32>) {
+    Vec.clear(mut out)
+    let vd = g.vertices()
+    let stride = g.layout().stride().to_u64()
+    let pos_off = match g.layout().offset_of(blood3d.geometry.Semantic.Position) {
+        .Some(o) => o.to_u64()
+        .None => 0u64
+    }
+    let pos_fmt = match g.layout().format_of(blood3d.geometry.Semantic.Position) {
+        .Some(f) => f
+        .None => blood3d.geometry.VertexFormat.F32x3
+    }
+    let i = 0u64
+    while i < g.vertex_count().to_u64() {
+        let p = read_attribute(vd, i * stride + pos_off, pos_fmt)
+        out.push(p[0u64]); out.push(p[1u64]); out.push(p[2u64])
+        i += 1u64
+    }
+}
+
+/// Resolves one
+/// morph and skin...
+@budget(max_heap_allocs: 0)
+priv fn v2_vertex_at(g: view blood3d.geometry.Geometry, vi: u32,
+                     stage: VertexStage, world: math.Mat4, normal: math.Mat4,
+                     deform: view V2Deform, use_morph: bool,
+                     morph_out: [f32]) -> V2Vert {
+    let sv = read_vertex(g.vertices(), g.layout(), vi)
+    let pos0 = [sv.position[0u64], sv.position[1u64], sv.position[2u64]]
+    let pos = if use_morph {
+        let k = vi.to_u64() * 3u64
+        if k + 2u64 < morph_out.len() {
+            [morph_out[k], morph_out[k + 1u64], morph_out[k + 2u64]]
+        } else { pos0 }
+    } else { pos0 }
+    let nrm = sv.normal
+    let (dp, dn) = match deform.skin {
+        .Some(sk) if sk.palette.len() > 0u64
+            && g.layout().offset_of(blood3d.geometry.Semantic.Joints).is_some()
+            && g.layout().offset_of(blood3d.geometry.Semantic.Weights).is_some() => {
+            let vd = g.vertices()
+            let stride = g.layout().stride().to_u64()
+            let base = vi.to_u64() * stride
+            let jo = g.layout().offset_of(blood3d.geometry.Semantic.Joints) ?? return V2Vert { clip: ClipVertex.at(0.0f64, 0.0f64, 0.0f64, 1.0f64), world: pos, uv1: [0.0f32; 2], color: [1.0f32; 3], normal: nrm, tangent: [1.0f32, 0.0f32, 0.0f32] }
+            let wo = g.layout().offset_of(blood3d.geometry.Semantic.Weights) ?? return V2Vert { clip: ClipVertex.at(0.0f64, 0.0f64, 0.0f64, 1.0f64), world: pos, uv1: [0.0f32; 2], color: [1.0f32; 3], normal: nrm, tangent: [1.0f32, 0.0f32, 0.0f32] }
+            let jf = read_attribute(vd, base + jo.to_u64(), g.layout().format_of(blood3d.geometry.Semantic.Joints) ?? blood3d.geometry.VertexFormat.U16x4)
+            let wf = read_attribute(vd, base + wo.to_u64(), g.layout().format_of(blood3d.geometry.Semantic.Weights) ?? blood3d.geometry.VertexFormat.F32x4)
+            let joints = [jf[0u64].to_u16(), jf[1u64].to_u16(), jf[2u64].to_u16(), jf[3u64].to_u16()]
+            let (p, n) = deform_vertex_skin(
+                math.Vec3.new(pos[0u64], pos[1u64], pos[2u64]),
+                math.Vec3.new(nrm[0u64], nrm[1u64], nrm[2u64]),
+                joints, wf, sk.palette.view_of(), deform.dual_quaternion)
+            ([p.x, p.y, p.z], [n.x, n.y, n.z])
+        }
+        .Some(_) | .None => (pos, nrm)
+    }
+    let wp = transform_point(world, dp)
+    let wn = normalize3(v2_mat3_mul(normal, dn))
+    let tv = sv.attr(ATTR_TANGENT)
+    let wt = v2_mat3_mul(normal, [tv[0u64], tv[1u64], tv[2u64]])
+    let vcolor = [sv.attr(ATTR_COLOR)[0u64], sv.attr(ATTR_COLOR)[1u64], sv.attr(ATTR_COLOR)[2u64]]
+    let clip = shade_shader_vertex(ShaderVertex {
+        position: wp
+        normal: dn
+        ..sv
+    }, stage)
+    V2Vert {
+        clip
+        world: wp
+        uv1: [sv.attr(2u32)[0u64], sv.attr(2u32)[1u64]]
+        color: vcolor
+        normal: wn
+        tangent: wt
+    }
+}
+
+/// Fills the G-buffer
+/// canonical v1
+/// rules.
+@budget(max_heap_allocs: 0)
+priv fn v2_geometry_pass(mut scratch: RenderV2Scratch,
+                         list: blood3d.render.RenderList,
+                         scene: blood3d.scene.Scene,
+                         geometries: view blood3d.geometry.GeometryStore,
+                         materials: view blood3d.material.MaterialStore,
+                         textures: view blood3d.resource.ResourceStore,
+                         camera: SceneCamera,
+                         viewport: blood3d.render.Viewport,
+                         deform: view V2Deform,
+                         sampler: SamplerState,
+                         stats0: SceneStats) -> SceneStats {
+    let stats = stats0
+    stats.items += list.len()
+    gbuffer_clear(mut scratch.gbuffer, [0.0f32, 0.0f32, 0.0f32, 0.0f32], 1.0f32)
+    let cache_index = std.u32.MAX
+    let cache_generation = std.u32.MAX
+    let cache_normal = math.Mat4.IDENTITY
+    for k in 0..list.len() {
+        let item = match list.get(k) {
+            .Some(v) => v
+            .None => break
+        }
+        let g = match geometries.get(blood3d.geometry.GeometryId { h: item.geometry }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let m = match materials.get(blood3d.material.MaterialId { h: item.material }) {
+            .Some(v) => v
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let node = match scene.node(blood3d.scene.NodeId { index: item.node.index, generation: item.node.generation }) {
+            .Some(n) => n
+            .None => { stats.skipped += 1u64; continue }
+        }
+        let valid = try {
+            let _ = validate_run(g, item.index_start, item.index_count)?
+            true
+        } catch {
+            CpuDrawError.RunOutOfRange { .. } => false
+            CpuDrawError.IndexOutOfRange { .. } => false
+            CpuDrawError.ShortVertexStream { .. } => false
+        }
+        if !valid { stats.skipped += 1u64; continue }
+        let world = node.world()
+        let normal = if item.node.index == cache_index && item.node.generation == cache_generation {
+            cache_normal
+        } else {
+            let c = normal_matrix(world)
+            cache_index = item.node.index
+            cache_generation = item.node.generation
+            cache_normal = c
+            c
+        }
+        let stage = VertexStage {
+            model_view_proj: camera.view_proj
+            normal_matrix: math.Mat4.IDENTITY
+            viewport
+        }
+        let (maps, bytes) = pbr_maps_of(m, textures, sampler)
+        let ext = blood3d.material.MaterialExtV2.default()
+        let use_morph = false
+        match deform.morph {
+            .Some(mo) if mo.weights.len() > 0u64
+                && mo.deltas.len() >= g.vertex_count().to_u64() * 3u64
+                && g.vertex_count().to_u64() * 3u64 <= scratch.morph_out.len() => {
+                v2_fill_base_positions(g, mut scratch.base_pos)
+                apply_morph_positions(scratch.base_pos.view_of(), mo.deltas,
+                    mo.weights, mut scratch.morph_out.view_of_mut())
+                use_morph = true
+            }
+            _ => {}
+        }
+        let idx = g.indices()
+        let tri = 0u64
+        while tri + 2u64 < item.index_count.to_u64() {
+            let base = item.index_start.to_u64() + tri
+            let a = v2_vertex_at(g, idx[base], stage, world, normal, deform, use_morph, scratch.morph_out.view_of())
+            let b = v2_vertex_at(g, idx[base + 1u64], stage, world, normal, deform, use_morph, scratch.morph_out.view_of())
+            let c = v2_vertex_at(g, idx[base + 2u64], stage, world, normal, deform, use_morph, scratch.morph_out.view_of())
+            stats = v2_clip_triangle(mut scratch.gbuffer, viewport, m, ext, maps, bytes,
+                a, b, c, (k + 1u64).to_u32(), sampler, stats)
+            tri += 3u64
+        }
+        stats.draws += 1u64
+        stats.primitives += valid_triangles(g, item.index_start, item.index_count)
+    }
+    stats
+}
+
+/// Number of
+/// run.
+@budget(max_heap_allocs: 0)
+priv fn valid_triangles(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 {
+    if start.to_u64() + count.to_u64() > g.index_count().to_u64() { return 0u64 }
+    count.to_u64() / 3u64
+}
+
+/// Snapped window
+/// interpolated v2...
+@derive(Copy)
+priv struct V2Snap {
+    priv x: f64
+    priv y: f64
+    priv z: f64
+    priv inv_w: f64
+    priv uv0: [f32; 2]
+    priv uv1: [f32; 2]
+    priv color: [f32; 3]
+    priv normal: [f32; 3]
+    priv tangent: [f32; 3]
+}
+
+/// Snaps window
+/// vertex attributes.
+@budget(max_heap_allocs: 0)
+priv fn v2_snap(w: WindowVertex, src: V2Vert) -> V2Snap {
+    V2Snap {
+        x: snap_window(w.x)
+        y: snap_window(w.y)
+        z: w.z
+        inv_w: w.inv_w
+        uv0: src.clip.uv
+        uv1: src.uv1
+        color: src.color
+        normal: src.normal
+        tangent: src.tangent
+    }
+}
+
+/// Clips and
+/// into the G-buffer.
+@budget(max_heap_allocs: 0)
+priv fn v2_clip_triangle(mut gbuffer: GBuffer, viewport: blood3d.render.Viewport,
+                         m: blood3d.material.Material,
+                         ext: blood3d.material.MaterialExtV2,
+                         maps: PbrMaps, bytes: PbrMapBytes,
+                         a: V2Vert, b: V2Vert, c: V2Vert,
+                         object_id: u32, sampler: SamplerState,
+                         stats0: SceneStats) -> SceneStats {
+    let stats = stats0
+    let poly = clip_triangle(a.clip, b.clip, c.clip)
+    let n = poly.len.to_u64()
+    if n < 3u64 { return stats }
+    let va = v2_snap(clip_to_window(poly.v[0u64], viewport), a)
+    let vb = v2_snap(clip_to_window(poly.v[1u64], viewport), b)
+    let vc = v2_snap(clip_to_window(poly.v[2u64], viewport), c)
+    let area = (vb.x - va.x) * (vc.y - va.y) - (vb.y - va.y) * (vc.x - va.x)
+    if area == 0.0f64 { return stats }
+    // Geometría del motor (glTF 2.0 y `blood3d.geometry` builders): cara
+    // frontal CCW en NDC (Y arriba), cross(b-a, c-a) hacia fuera. El transform
+    // a ventana (Y abajo) invierte el signo del área, así que la cara frontal
+    // tiene área **negativa** y se conserva con `Winding.Cw`.
+    if !keep_face(area, Winding.Cw, m.cull) { return stats }
+    stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, vb, vc, object_id, sampler, stats)
+    let prev = vc
+    let i = 3u64
+    while i < n {
+        let cur = v2_snap(clip_to_window(poly.v[i], viewport), c)
+        stats = v2_shade_piece(mut gbuffer, m, ext, maps, bytes, va, prev, cur, object_id, sampler, stats)
+        prev = cur
+        i += 1u64
+    }
+    stats
+}
+
+/// Rasterizes one CCW
+/// into the G-buffer.
+@budget(max_heap_allocs: 0)
+priv fn v2_shade_piece(mut gbuffer: GBuffer, m: blood3d.material.Material,
+                       ext: blood3d.material.MaterialExtV2,
+                       maps: PbrMaps, bytes: PbrMapBytes,
+                       a: V2Snap, b: V2Snap, c: V2Snap,
+                       object_id: u32, sampler: SamplerState,
+                        stats0: SceneStats) -> SceneStats {
+    let stats = stats0
+    let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+    if area == 0.0f64 { return stats }
+    let p0 = a
+    let p1 = if area < 0.0f64 { c } else { b }
+    let p2 = if area < 0.0f64 { b } else { c }
+    let abs_area = if area < 0.0f64 { -area } else { area }
+    let inv_area = 1.0f64 / abs_area
+    let dx1 = p2.x - p1.x; let dy1 = p2.y - p1.y
+    let dx2 = p0.x - p2.x; let dy2 = p0.y - p2.y
+    let dx0 = p1.x - p0.x; let dy0 = p1.y - p0.y
+    let use_aniso = sampler.max_aniso > 1u32
+    // Analytic screen-space UV derivatives of the perspective-correct
+    // barycentrics: d(bw_i)/dx = (dq_i/dx - bw_i * dA/dx) / A, with
+    // q_i = p_i.inv_w and A = sum(l_j * q_j). Precompute per-triangle terms.
+    let gq0x = -dy1 * inv_area * p0.inv_w
+    let gq1x = -dy2 * inv_area * p1.inv_w
+    let gq2x = -dy0 * inv_area * p2.inv_w
+    let gq0y = dx1 * inv_area * p0.inv_w
+    let gq1y = dx2 * inv_area * p1.inv_w
+    let gq2y = dx0 * inv_area * p2.inv_w
+    let dAx = gq0x + gq1x + gq2x
+    let dAy = gq0y + gq1y + gq2y
+    let w = gbuffer.width().to_u64()
+    let h = gbuffer.height().to_u64()
+    let x0 = cluster_imax(0i64, v2_floor(v2_min2(p0.x, v2_min2(p1.x, p2.x))))
+    let x1 = cluster_imin(w.to_i64() - 1i64, v2_floor(v2_max2(p0.x, v2_max2(p1.x, p2.x))))
+    let y0 = cluster_imax(0i64, v2_floor(v2_min2(p0.y, v2_min2(p1.y, p2.y))))
+    let y1 = cluster_imin(h.to_i64() - 1i64, v2_floor(v2_max2(p0.y, v2_max2(p1.y, p2.y))))
+    if x0 > x1 || y0 > y1 { return stats }
+    stats.pieces += 1u64
+    let py = y0
+    while py <= y1 {
+        let px = x0
+        while px <= x1 {
+            let fx = px.to_f64() + 0.5f64
+            let fy = py.to_f64() + 0.5f64
+            let e0 = dx1 * (fy - p1.y) - dy1 * (fx - p1.x)
+            let e1 = dx2 * (fy - p2.y) - dy2 * (fx - p2.x)
+            let e2 = dx0 * (fy - p0.y) - dy0 * (fx - p0.x)
+            if cluster_include_edge(e0, dx1, dy1)
+                && cluster_include_edge(e1, dx2, dy2)
+                && cluster_include_edge(e2, dx0, dy0) {
+                let l0 = e0 * inv_area
+                let l1 = e1 * inv_area
+                let l2 = e2 * inv_area
+                let z = l0 * p0.z + l1 * p1.z + l2 * p2.z
+                let zf = narrow(z)
+                if !std.f32.is_finite(zf) || zf < 0.0f32 || zf > 1.0f32 {
+                    stats.depth_rejected += 1u64
+                } else {
+                    let at = py.to_u64() * w + px.to_u64()
+                    let depth_test = m.has_flag(blood3d.material.FLAG_DEPTH_TEST)
+                    if depth_test && !(zf <= gbuffer.depth[at]) {
+                        stats.depth_rejected += 1u64
+                    } else {
+                        let iw = l0 * p0.inv_w + l1 * p1.inv_w + l2 * p2.inv_w
+                        let iw_num = if iw == 0.0f64 { 1.0f64 } else { iw }
+                        let inv = 1.0f64 / iw_num
+                        let bw0 = l0 * p0.inv_w * inv
+                        let bw1 = l1 * p1.inv_w * inv
+                        let bw2 = l2 * p2.inv_w * inv
+                        let uv0 = [
+                            narrow(bw0 * p0.uv0[0u64].to_f64() + bw1 * p1.uv0[0u64].to_f64() + bw2 * p2.uv0[0u64].to_f64())
+                            narrow(bw0 * p0.uv0[1u64].to_f64() + bw1 * p1.uv0[1u64].to_f64() + bw2 * p2.uv0[1u64].to_f64())
+                        ]
+                        let uv1 = [
+                            narrow(bw0 * p0.uv1[0u64].to_f64() + bw1 * p1.uv1[0u64].to_f64() + bw2 * p2.uv1[0u64].to_f64())
+                            narrow(bw0 * p0.uv1[1u64].to_f64() + bw1 * p1.uv1[1u64].to_f64() + bw2 * p2.uv1[1u64].to_f64())
+                        ]
+                        let vc = [0.0f32, 0.0f32, 0.0f32]
+                        let vn = [0.0f32, 0.0f32, 0.0f32]
+                        let vt = [0.0f32, 0.0f32, 0.0f32]
+                        let ci = 0u64
+                        while ci < 3u64 {
+                            vc[ci] = narrow(bw0 * p0.color[ci].to_f64() + bw1 * p1.color[ci].to_f64() + bw2 * p2.color[ci].to_f64())
+                            vn[ci] = narrow(bw0 * p0.normal[ci].to_f64() + bw1 * p1.normal[ci].to_f64() + bw2 * p2.normal[ci].to_f64())
+                            vt[ci] = narrow(bw0 * p0.tangent[ci].to_f64() + bw1 * p1.tangent[ci].to_f64() + bw2 * p2.tangent[ci].to_f64())
+                            ci += 1u64
+                        }
+                        let du = [0.0f32; 2]
+                        let dv = [0.0f32; 2]
+                        if use_aniso {
+                            let db0x = (gq0x - bw0 * dAx) * inv
+                            let db1x = (gq1x - bw1 * dAx) * inv
+                            let db2x = (gq2x - bw2 * dAx) * inv
+                            let db0y = (gq0y - bw0 * dAy) * inv
+                            let db1y = (gq1y - bw1 * dAy) * inv
+                            let db2y = (gq2y - bw2 * dAy) * inv
+                            du[0u64] = narrow(db0x * p0.uv0[0u64].to_f64() + db1x * p1.uv0[0u64].to_f64() + db2x * p2.uv0[0u64].to_f64())
+                            du[1u64] = narrow(db0x * p0.uv0[1u64].to_f64() + db1x * p1.uv0[1u64].to_f64() + db2x * p2.uv0[1u64].to_f64())
+                            dv[0u64] = narrow(db0y * p0.uv0[0u64].to_f64() + db1y * p1.uv0[0u64].to_f64() + db2y * p2.uv0[0u64].to_f64())
+                            dv[1u64] = narrow(db0y * p0.uv0[1u64].to_f64() + db1y * p1.uv0[1u64].to_f64() + db2y * p2.uv0[1u64].to_f64())
+                        }
+                        let tex = if use_aniso {
+                            sample_pbr_maps_deriv(maps, bytes, ext, uv0, uv1, 0.0f32, du, dv)
+                        } else {
+                            sample_pbr_maps(maps, bytes, ext, uv0, uv1, 0.0f32)
+                        }
+                        let vcol = if m.has_flag(blood3d.material.FLAG_VERTEX_COLORS) { vc } else { [1.0f32; 3] }
+                        let base = [m.color.r * vcol[0u64] * tex.base_color[0u64],
+                                    m.color.g * vcol[1u64] * tex.base_color[1u64],
+                                    m.color.b * vcol[2u64] * tex.base_color[2u64],
+                                    m.opacity * tex.alpha]
+                        let (rough, metal) = apply_orm(m, [tex.orm[0u64], tex.orm[1u64], tex.orm[2u64], 1.0f32])
+                        let ao = ao_strength(tex.ao, ext.occlusion_strength)
+                        let nworld = normalize3(vn)
+                        let (tan, bitan) = tbn_frame(nworld, normalize3(vt))
+                        let nmap = if (tex.present_flags & MAP_FLAG_NORMAL) != 0u32 {
+                            apply_normal_map(nworld, tan, bitan, tex.normal_tex, ext.normal_scale)
+                        } else { nworld }
+                        let em_scale = if ext.emissive_strength > 0.0f32 && std.f32.is_finite(ext.emissive_strength) { ext.emissive_strength } else { 0.0f32 }
+                        let emissive = [
+                            (m.emissive.r + tex.emissive[0u64]) * em_scale
+                            (m.emissive.g + tex.emissive[1u64]) * em_scale
+                            (m.emissive.b + tex.emissive[2u64]) * em_scale
+                        ]
+                        let opacity = base[3u64]
+                        if !alpha_passes(opacity, m.alpha_mode, m.alpha_cutoff) {
+                            stats.alpha_rejected += 1u64
+                        } else {
+                            if m.has_flag(blood3d.material.FLAG_DEPTH_WRITE) { gbuffer.depth[at] = zf }
+                            let surface = GSurface {
+                                albedo: base
+                                normal: nmap
+                                roughness: rough
+                                metalness: metal
+                                ao
+                                emissive
+                                depth: zf
+                                velocity: [0.0f32, 0.0f32]
+                                object_id
+                            }
+                            gbuffer_write(mut gbuffer, px.to_u32(), py.to_u32(), surface)
+                            stats.fragments += 1u64
+                        }
+                    }
+                }
+            }
+            px += 1i64
+        }
+        py += 1i64
+    }
+    stats
+}
+
+@budget(max_heap_allocs: 0)
+priv fn v2_floor(v: f64) -> i64 {
+    let t = v.to_i64()
+    if t.to_f64() > v { t - 1i64 } else { t }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn v2_min2(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+@budget(max_heap_allocs: 0)
+priv fn v2_max2(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
