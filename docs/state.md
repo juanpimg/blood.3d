@@ -246,7 +246,7 @@
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:
-  [`bench/ai_readiness.md`](../bench/ai-readiness.md) solo registra métricas
+  [`bench/ai_readiness.md`](../bench/ai_readiness.md) solo registra métricas
   observables, sin estimaciones.
 
 ## Seguir leyendo

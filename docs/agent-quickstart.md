@@ -22,7 +22,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 
 | Orden | Fichero | Tamaño | Para qué |
 |---|---|---|---|
-| 1 | [`state.md`](state.md) | 113 líneas / 6,9 KiB | estado vigente (Ola 8) y deudas abiertas |
+| 1 | [`state.md`](state.md) | 256 líneas / 16,7 KiB | estado vigente (Ola 10) y deudas abiertas |
 | 2 | [`../AGENTS.md`](../AGENTS.md) | 224 líneas / 11,0 KiB | mapa, convenciones duras, comandos exactos |
 | 3 | [`../skills/blood3d/SKILL.md`](../skills/blood3d/SKILL.md) | 211 líneas / 11,4 KiB | skill operativa: paquetes, flujo JSON-RPC del MCP, pitfalls |
 | 4 | [`llms.txt`](llms.txt) | 221 líneas / 24,1 KiB (techo 26 KiB) | índice generado de 50 paquetes y comandos |
@@ -143,7 +143,7 @@ PY
 ```
 
 Respuesta verificada (`structuredContent`, resumida a las claves impresas):
-`True 053a2232952d5ce26c8152c2fb0bf85367000aaee5e51866124ffa06e99ade4b bit-exact`
+`True b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed bit-exact`
 (además incluye `frame_count: 24`, `fps: 24`, `resolution`, `binary`,
 `asset_hashes` y `estimated_cost`).
 

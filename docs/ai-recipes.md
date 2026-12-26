@@ -479,10 +479,10 @@ PY
 ```
 
 Salida real de `verify_artifact`:
-`{"ok": true, "checked_frames": [0, 12, 23], "mismatches": [], "recipe_hash": "053a2232952d5ce26c8152c2fb0bf85367000aaee5e51866124ffa06e99ade4b", "backend": "cpu_raster", "policy": "bit-exact", "tolerance": null}`.
+`{"ok": true, "checked_frames": [0, 12, 23], "mismatches": [], "recipe_hash": "b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed", "backend": "cpu_raster", "policy": "bit-exact", "tolerance": null}`.
 
 ```sh
-ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 tools/mcp/sample-film/.blood3d/cache/053a2232952d5ce26c8152c2fb0bf85367000aaee5e51866124ffa06e99ade4b/film.mp4
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of default=noprint_wrappers=1 tools/mcp/sample-film/.blood3d/cache/b87725609a62c666dcc7465f8c3a10cedf152ddfd29581d376d49f9eabe91eed/film.mp4
 ```
 
 Devuelve `codec_name=h264`, `width=320`, `height=180`, `r_frame_rate=24/1`,

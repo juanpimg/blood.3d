@@ -73,7 +73,8 @@ dueño del layout y el modelo de owners/cierre están en
 
 ## Node v1 (congelado en M1)
 
-`blood3d.scene.Node`, `@repr(C)`, medido con Blood 0.0.19 en `linux-x64`:
+`blood3d.scene.Node`, `@repr(C)`, medido con Blood 0.0.19 en `linux-x64` y
+confirmado bajo la toolchain pinneada 0.0.23:
 `std.mem.size_of<Node>() == 180` (techo contractual ≤ 192). El orden de campos
 es parte del layout: primero los de 8 B, luego 4 y 2.
 

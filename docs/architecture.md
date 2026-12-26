@@ -8,39 +8,41 @@ El roadmap es la especificación: si algo diverge, manda el roadmap.
 
 ```text
 pkg/blood3d/
-├── core/                  blood3d.core          ids, Handle, Arena<T>, Names, errores POD, mathdet
-├── resource/              blood3d.resource      buffers/texturas CPU, MemoryBudget, revisiones
-├── geometry/              blood3d.geometry      layouts, Geometry, MeshData, primitivas, bounds, BVH
-├── material/              blood3d.material      MaterialKind, Material, estados, slots de textura
-│   └── procedural/        blood3d.material.procedural
-├── shader/                blood3d.shader        WGSL como dato, variantes compile-time, referencia CPU
-├── scene/                 blood3d.scene         Node/Scene, stores, cámara, luz, Skin/Morph/Instance, picking
 ├── animation/             blood3d.animation     clips, tracks tipados, mixer, acciones
+├── assets/                blood3d.assets        ByteSource, AssetStore, caché LRU
 ├── controls/              blood3d.controls      orbit/map/fly/transform como estado puro
-├── render/                blood3d.render        RenderList, culling, claves, servicio Renderer
-│   ├── cpu/               blood3d.render.cpu    OPCIONAL: rasterizador software determinista
-│   ├── gpu/               blood3d.render.gpu    grabación sobre gpu.Gpu, arenas, pipelines
-│   └── post/              blood3d.render.post   PassGraph, bloom, FXAA, tonemap, grading
-├── assets/                blood3d.assets        ByteSource, AssetStore, caché LRU, streaming
-├── loaders/               blood3d.loaders       tipos comunes, registro cerrado por MIME/extensión
-│   ├── gltf/              blood3d.loaders.gltf
-│   ├── obj/               blood3d.loaders.obj
-│   ├── formats/           blood3d.loaders.formats   PLY, STL, 3MF, FBX…
-│   ├── textures/          blood3d.loaders.textures  KTX2, EXR, HDR, DDS…
-│   └── io/                blood3d.loaders.io        HOST: Fs, MmapSource
+├── core/                  blood3d.core          ids, Handle, Arena<T>, Names, errores POD, mathdet
 ├── debug/                 blood3d.debug         helpers, stats, inspector, overlays
-├── testing/               blood3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
+├── geometry/              blood3d.geometry      layouts, Geometry, MeshData, primitivas, bounds, BVH
+├── host.native/           blood3d.host.native   backend nativo headless
+├── host.web/              blood3d.host.web      puente ui.web/canvas (wasm32)
+├── host.web.audio/        blood3d.host.web.audio
+├── host.web.dom/          blood3d.host.web.dom
+├── host.web.gl/           blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
+├── host.web.wgpu/         blood3d.host.web.wgpu servicio WebGPU real ejecutable desde wasm
+├── host.web.xr/           blood3d.host.web.xr
+├── loaders/               blood3d.loaders       tipos comunes, registro cerrado por MIME/extensión
+│   ├── formats/           blood3d.loaders.formats   OBJ, PLY, STL, 3MF, FBX, USD…
+│   ├── gltf/              blood3d.loaders.gltf      glTF 2.0/GLB
+│   ├── io/                blood3d.loaders.io        HOST: Fs, MmapSource
+│   └── textures/          blood3d.loaders.textures  KTX2, EXR, HDR, DDS…
+├── material/              blood3d.material      Material, MaterialKind, MaterialExtV2, mapas
+├── pick/                  blood3d.pick          picking con BVH SAH
+├── physics/               blood3d.physics       física
+├── render/                blood3d.render        RenderList, culling, claves, contratos v2
+│   ├── cpu/               blood3d.render.cpu    rasterizador software determinista
+│   ├── gpu/               blood3d.render.gpu    grabación sobre gpu.Gpu, arenas, pipelines
+│   ├── post/              blood3d.render.post   post-proceso
+│   └── pt/                blood3d.render.pt     path tracer determinista
+├── resource/              blood3d.resource      buffers/texturas CPU, MemoryBudget, revisiones
+├── scene/                 blood3d.scene         Node/Scene, stores, cámara, luz, Skin/Morph/Instance
+├── shader/                blood3d.shader        WGSL como dato, variantes compile-time
 ├── spikes/                blood3d.spikes        TEST-ONLY: features del compilador 0.0.23
-└── host/                  blood3d.host          viewport, mensajes, bucle de app
-    ├── ui/                blood3d.host.ui       ventana nativa y presentación (pkg/ui)
-    ├── native/            blood3d.host.native   proveedor wgpu-native + surface
-    ├── web/               blood3d.host.web      ui.web + WebGPU + canvas (wasm32)
-    │   ├── gl/            blood3d.host.web.gl   backend WebGL2 (solo existe en el navegador)
-    │   └── wgpu/          blood3d.host.web.wgpu servicio WebGPU real ejecutable desde wasm
-    └── headless/          blood3d.host.headless APP: CLI de render y assets (no es host de la biblioteca)
+├── testing/               blood3d.testing       TEST-ONLY: goldens, escenas, arnés de bench
+└── video/                 blood3d.video         arnés determinista de vídeo (std.sys acotado)
 
-bindings/                                         FFI fuera del núcleo: draco, basisu
-examples/
+pkg/bindings.basisu, pkg/bindings.draco          FFI fuera del núcleo: basisu, draco
+examples/, films/, bench/, tools/mcp/            apps y herramientas
 ```
 
 El namespace coincide con el nombre del paquete y cada paquete vive en
@@ -55,8 +57,10 @@ de diff en CI.
 - Las dependencias van en un solo sentido. `scene` no depende de `render`;
   `render` no depende de `render.gpu`; ningún paquete del núcleo depende de un
   host, de `bindings/*` ni de las apps.
-- Solo `host/*`, `bindings/*`, `loaders.io` y las apps pueden nombrar FFI,
-  `std.sys` o `ui`. Un grep en CI lo verifica.
+- Solo `host/*`, `bindings/*`, `loaders.io`, `blood3d.video` (excepción acotada:
+  E/S de assets declarados, PNG/raw/stats del proyecto; sin reloj real, red ni
+  entorno de negocio) y las apps pueden nombrar FFI, `std.sys` o `ui`.
+  `blood3d.core` solo nombra `std`. Un grep en CI lo verifica.
 - Las dependencias test-only (`verify`, `image` cuando solo se usa para
   goldens) no entran en un bundle de producción.
 - `blood3d.assets` declara solo la interfaz `ByteSource` y `SliceSource`. Los
@@ -139,13 +143,13 @@ runtime (decisión abierta **Q-12**), así que el carril wasm de M0 es de
 compilación (`blood check`, `blood build --target wasm32-unknown-unknown` y
 size gate), no de ejecución.
 
-## 5. Render v2 (contratos L0, en construcción)
+## 5. Render v2 (contratos L0 y líneas L1–L13 integradas)
 
 El plan
 [`2026-12-25-realistic-render-engine-plan.md`](superpowers/plans/2026-12-25-realistic-render-engine-plan.md)
 define el motor realista «x100» como líneas paralelas contra los contratos de
 L0. Esta sección fija la ubicación y propiedad de los contratos ya mergeados;
-**los bodies de renderizado real los implementan L1–L13**, no L0.
+**los bodies de renderizado real están integrados en L1–L13**, no en L0.
 
 ```text
 Datos de escena (Scene, MaterialExtV2, LightingV2, Camera, Animation)
@@ -173,6 +177,6 @@ núcleo/hosts: `render` y `material` siguen nombrando solo `std`, y `video`
 conserva su excepción acotada de E/S sin tocar `FrameCtx` ni `run` v1.
 `MaterialExtV2` es un sidecar versionado (`MATERIAL_V2_VERSION = 2`) que no
 modifica el layout congelado de `Material` (100 B medidos). `PassGraphV2` y `BackendCaps` son declaraciones conservadoras: L1, L6, L7 y L8
-sustituyen los stubs por ejecución y capacidades medidas, respectivamente, sin
+sustituyeron los stubs por ejecución y capacidades medidas, respectivamente, sin
 cambiar los tipos publicados aquí.
 

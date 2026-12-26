@@ -18,7 +18,7 @@ calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejec
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
 
-El **estado vigente** (cifras, Ola 8 y deudas abiertas, separado de las actas
+El **estado vigente** (cifras, Ola 10 y deudas abiertas, separado de las actas
 históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
 

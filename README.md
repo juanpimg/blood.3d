@@ -3,7 +3,7 @@
 [![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1449%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-318%2F318-brightgreen)](docs/parity-status.json)
-[![Presupuestos](https://img.shields.io/badge/budgets-45%20total%20%2B%203%20provisional-brightgreen)](bench/budgets.blood)
+[![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
@@ -59,8 +59,8 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 | **NVIDIA RTX 4060 (WebGPU)** | **0,10 ms** | — | 1 |
 | SwiftShader WebGL2 | 0,60–0,70 ms | 3,60–3,80 ms | 1 vs 300 |
 
-`examples/web-gltf.wasm`: 91 798 B brotli con el servicio WebGL2 completo;
-`dist/wasm-smoke.wasm`: 5 804 B brotli. Todas las cifras, comandos y actas en
+`examples/web-gltf.wasm`: 40 554 B brotli con el servicio WebGL2 completo;
+`dist/wasm-smoke.wasm`: 5 718 B brotli. Todas las cifras, comandos y actas en
 [`bench/comparison-threejs.md`](bench/comparison-threejs.md) y
 [`bench/calibration.md`](bench/calibration.md).
 
@@ -74,7 +74,7 @@ pkg/blood3d/         50 paquetes: core, scene, geometry, material, shader, rende
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)
-examples/            15 apps nativas y wasm (ver examples/INDEX.md)
+examples/            17 apps nativas y wasm (ver examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración, comparativa y arnés web
 tools/               puertas deterministas de CI y generadores de documentación
 docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
