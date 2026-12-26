@@ -1,0 +1,16 @@
+# Pre-existing structure exceptions; this allowlist is a decreasing ratchet.
+# Each entry is "path max" (LOC for files, file count for dirs, pub count for tests).
+# Entries whose value meets the gate limit are stale and must be removed or lowered.
+# pkg/blood3d/render/cpu pasa de 42 a 43 por el split literal de renderer.blood (A8);
+# el numero de excepciones baja de 16 a 10 y los 6 ficheros-split quedan fuera.
+# ratchet entries=10
+pkg/blood3d/geometry/builders.blood	764
+pkg/blood3d/loaders/io/stream.blood	841
+pkg/blood3d/render/cpu	43
+pkg/blood3d/render/cpu/brdf_tests.blood	1
+pkg/blood3d/render/cpu/raster_bench_tests.blood	2
+pkg/blood3d/render/cpu/scene_render_v2_tests.blood	2
+pkg/blood3d/render/pt/integrator.blood	799
+pkg/blood3d/scene	26
+pkg/blood3d/testing/frame_golden_tests.blood	3
+pkg/blood3d/testing/perceptual_tests.blood	16

@@ -11,7 +11,7 @@ globales mutables.
 
 | Fichero | Qué es |
 |---|---|
-| `bvh_scene.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode` (bounds acolchados en f32), `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface`, `pt_scene_enable_stochastic_env` |
+| `bvh_scene.blood`, `bvh_build.blood` | `PtTriangle`, `PtScene` (con `tex: Vec<PtMaterialMaps>`), `PtBvhNode`, `pt_scene_from_importer`, `pt_scene_from_importer_with_textures`, `pt_scene_add_material_with_maps`, `pt_scene_set_material_maps`, `pt_uv_tangent`, `pt_scene_enable_stochastic_env` (escena) y `pt_build_bvh` (SAH binado), `pt_intersect`, `pt_occluded`, `pt_hit_surface`, `pt_hit_normal`, `pt_hit_surface_filtered` (BVH y shading, split literal) |
 | `pt_textures.blood` | `PtMaterialMaps` (6 slots RGBA8 + descriptores/samplers), `PtMaterialMaps.count`, `pt_material_maps_of`, `pt_sample_material_maps`, `pt_mip_chain`, `pt_mip_slot_of`, `pt_sample_material_maps_deriv` |
 | `pt_deform.blood` | `PtDeformedMesh`, `pt_deformed_mesh_from_views`, `pt_scene_from_deformed` (skinning/morphs hechos por el llamador) |
 | `sampling.blood` | `RngState` (PCG sembrado por pixel/sample/seed), `sample_sobol`/`sample_halton`, cos-weighted y GGX VNDF, `PtLightTable`/`sample_light_alias`, `PtEnv`/`sample_env_importance`, `mis_power` (con rescale si cuadrados desbordan f32) |

@@ -1,0 +1,16 @@
+# Pre-existing lexicon exceptions; decreasing ratchet (never add new entries).
+# Ceilings must match the current count of cases; unused entries fail as stale.
+# ratchet sym=3 testpub=5 nones=5
+symbol	CompressedTextureInfo
+symbol	WgpuDeviceInfo
+symbol	ZstdFrameInfo
+test-pub	pkg/blood3d/render/cpu/brdf_tests.blood
+test-pub	pkg/blood3d/render/cpu/raster_bench_tests.blood
+test-pub	pkg/blood3d/render/cpu/scene_render_v2_tests.blood
+test-pub	pkg/blood3d/testing/frame_golden_tests.blood
+test-pub	pkg/blood3d/testing/perceptual_tests.blood
+enum-none	pkg/blood3d/host.web.xr/p3.blood
+enum-none	pkg/blood3d/material/kind.blood
+enum-none	pkg/blood3d/scene/node.blood
+enum-none	pkg/blood3d/video/compose.blood
+enum-none	pkg/blood3d/video/pipeline_v2_plan.blood

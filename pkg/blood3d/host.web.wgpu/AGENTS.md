@@ -11,6 +11,12 @@ Servicio WebGPU ejecutable desde wasm32 contra un adaptador real.
 - `tape.blood`: constantes de uso de buffers, shaders WGSL (`WGSL_LIT`,
   `WGSL_LIT_INSTANCED`, `WGSL_SOLID`), `WgpuDeviceInfo` y `parse_device_info`,
   `WgpuFrame`/`WgpuBindings`/`count_tape` y `replay` sobre `GpuCommand`.
+- `pbr.blood`: layout `WgpuPbrLayout`, empaquetado UBO y validación de
+  bindings; `pbr_wgsl.blood`: literales WGSL de producción (`WGSL_PBR_VS`,
+  `WGSL_PBR_FS`, `WGSL_SHADOW_VS`, `WGSL_POST_VS` y posteriores). Ambos
+  comparten namespace; las constantes WGSL son la única fuente de
+  `bench/browser/shaders.js` (regenerar con
+  `python3 tools/mcp/blood3d_mcp.py --emit-shaders`).
 - `wgpu_tests.blood`: coherencia ABI ↔ JS, invariantes estáticos del host y
   helpers puros, sin navegador ni GPU.
 

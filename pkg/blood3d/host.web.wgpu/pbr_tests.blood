@@ -146,7 +146,7 @@ test "pbr-mirrors: wgpu-host.js AgX and shaders.js WGSL stay in sync" {
         let js = std.sys.Fs.read_text("bench/browser/wgpu-host.js") ?? return
         let html = std.sys.Fs.read_text("bench/browser/wgpu-pbr.html") ?? return
         let shaders = std.sys.Fs.read_text("bench/browser/shaders.js") ?? return
-        let src = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/pbr.blood") ?? return
+        let src = std.sys.Fs.read_text("pkg/blood3d/host.web.wgpu/pbr_wgsl.blood") ?? return
         let q = "\"\"\""
         let bt = "`"
         let fsBlood = src.split("pub const WGSL_PBR_FS: str = ${q}")[1].split(q)[0].trim()

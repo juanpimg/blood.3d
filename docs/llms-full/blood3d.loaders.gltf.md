@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 146 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 146 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
 
@@ -166,11 +166,6 @@ ZigZag decode mapping unsigned `u32` varints to signed `i32` (`EXT_meshopt_compr
 
 ## `pkg/blood3d/loaders/gltf/decode.blood`
 
-### `pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError }`
-
-Validates a primitive's mode, `POSITION` bounds and all attribute counts,
-returning the vertex count. Shared by the in-memory and streaming decoders.
-
 ### `pub fn decode(bytes: [u8]) -> Gltf fails { GltfError }`
 
 Decodes a GLB into `Gltf`.
@@ -178,11 +173,6 @@ Decodes a GLB into `Gltf`.
 It reads `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, the PBR base
 colour, `KHR_materials_unlit` and `KHR_lights_punctual`. Anything else is
 refused with a typed error rather than turned into a silently wrong mesh.
-
-### `pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError }`
-
-Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
-for a plain external URI, which the pure in-memory loader refuses.
 
 ### `pub fn decode_json(bytes: [u8], json: Range) -> RawDoc fails { GltfError }`
 
@@ -204,6 +194,18 @@ Flattens `raw`'s node hierarchy into world-space draws in `out`.
 ### `pub fn empty_gltf() -> Gltf`
 
 A fresh, empty decoded glTF document.
+
+## `pkg/blood3d/loaders/gltf/decode_readers.blood`
+
+### `pub fn check_prim_structure(raw: RawDoc, index: u64, prim: RawPrimitive) -> u64 fails { GltfError }`
+
+Validates a primitive's mode, `POSITION` bounds and all attribute counts,
+returning the vertex count. Shared by the in-memory and streaming decoders.
+
+### `pub fn decode_image_uri(img: RawImage) -> ImageBytes fails { GltfError }`
+
+Decodes an embedded `data:` URI image into `ImageBytes`; returns `.None`
+for a plain external URI, which the pure in-memory loader refuses.
 
 ### `pub fn sequential(count: u64) -> Vec<u32>`
 
@@ -888,7 +890,7 @@ Buffer-view extensions.
 - `attenuationColor`: Volume attenuation colour.
 - `thicknessTexture`: Thickness texture reference.
 
-## `pkg/blood3d/loaders/gltf/raw_json.blood`
+## `pkg/blood3d/loaders/gltf/raw_json_doc.blood`
 
 ### `pub fn j_decode_raw_doc(bytes: [u8]) -> Option<RawDoc>`
 

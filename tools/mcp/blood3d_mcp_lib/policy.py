@@ -155,7 +155,7 @@ def capabilities_v2() -> dict[str, Any]:
             "page": "bench/browser/showcase-gpu.html",
             "driver": "bench/browser/showcase-gpu.js",
             "hosts": ["bench/browser/gl-host-bench.js (L8a GLSL_PBR_VS/FS)",
-                      "bench/browser/wgpu-host.js + pkg/blood3d/host.web.wgpu/pbr.blood (L8b WGSL_PBR_VS/FS)"],
+                      "bench/browser/wgpu-host.js + pkg/blood3d/host.web.wgpu/pbr_wgsl.blood (L8b WGSL_PBR_VS/FS)"],
             "frame_protocol": ["frame_index", "time_s", "width", "height", "pixel_blake3",
                                "raw_sha256", "lit_pixels", "gpu_ms", "adapter", "gpu_error"],
             "chrome_env": ["BLOOD3D_MCP_CHROME", "BLOOD3D_MCP_GPU_FLAGS"],

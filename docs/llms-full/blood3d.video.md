@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/video/AGENTS.md](../../pkg/blood3d/video/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 233 items en 14 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 233 items en 15 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/video/assets.blood`
 
@@ -1274,6 +1274,8 @@ Embedded 8x8 signed distance field atlas: 109 glyphs x 64 bytes.
 ### `pub const FONT_SDF_LEN: u64`
 
 Total length of `FONT_SDF` in bytes.
+
+## `pkg/blood3d/video/text_draw.blood`
 
 ### `pub struct FontScratch`
 

@@ -66,6 +66,14 @@ sin re-exportaciones; cada fichero de producción permanece por debajo de 600 LO
 
 ## Extensiones de material aplicadas
 
+El decode y el parseo JSON se reparten en pares del mismo namespace
+(`blood3d.loaders.gltf`), sin cambiar la API ni el orden de operaciones:
+`decode.blood` (entradas, materiales, luces, nodos) + `decode_readers.blood`
+(lectura de skins, animaciones, validación de accessors, imágenes y URI), y
+`raw_json.blood` (helpers de campo) + `raw_json_doc.blood` (lectores de doc y
+`j_decode_raw_doc`). Los helpers `fn` privados se comparten entre ficheros
+hermanos sin re-exportaciones.
+
 Decodificadas en `decode.blood` y transferidas en `import_materials` a la
 **única representación PBR** `blood3d.material.MaterialExtV2` (17 campos,
 `ImportedScene.pbr_ext_v2` en orden de material), acotada con `clamp_pbr_ext`:

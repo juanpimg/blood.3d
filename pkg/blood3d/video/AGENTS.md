@@ -117,10 +117,11 @@ son propiedad del llamador:
   `Mask`, `OverlayScratch`, `composite_layer`, `render_overlay_stack(_hdr|_fb)`,
   `letterbox_bars`/`apply_letterbox`. Submuestreo fijo 2×2 en orden de fila y
   cobertura SDF analítica para formas; 0 asignaciones por capa (`@budget`).
-- `text.blood`: fuente SDF 8×8 empotrada de 109 glifos (ASCII imprimible más
-  `ÁÉÍÓÚÑáéíóúñ¿¡`), `measure_text`, `draw_text(_hdr|_fb|_with_scratch)`,
-  `TextStyle` (escala, color, sombra, contorno, alineación), kerning fijo y
-  cargador opcional de glifos desde `[u8]` (`load_glyphs_from_bytes`).
+- `text.blood`, `text_draw.blood`: fuente SDF 8×8 empotrada de 109 glifos
+  (ASCII imprimible más `ÁÉÍÓÚÑáéíóúñ¿¡`) en `text.blood`; `TextStyle`,
+  `measure_text`, `draw_text(_hdr|_fb|_with_scratch)`, kerning fijo y cargador
+  opcional de glifos desde `[u8]` (`load_glyphs_from_bytes`) en
+  `text_draw.blood` (mismo namespace, split literal).
 - `timeline.blood`: `Transition`, `Track`, `TimelineSample`, `evaluate_timeline`,
   `Timeline.shot_at`/`transition_alpha`, easing (lineal, smoothstep, cúbico y
   Bézier) y sincronización por beat/time. Usa `Shot` y `FilmError` de

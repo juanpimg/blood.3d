@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 174 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 174 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/backend.blood`
 
@@ -81,6 +81,8 @@ Conservative v1 capability declaration for `backend`.
 ### `pub layer blood3d.render.Renderer.Cpu(): blood3d.render.Renderer, CpuTape`
 
 The roadmap's...
+
+## `pkg/blood3d/render/cpu/renderer_hdr.blood`
 
 ### `pub layer blood3d.render.Renderer.CpuHdr(): blood3d.render.Renderer, CpuHdrTape`
 

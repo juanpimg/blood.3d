@@ -15,7 +15,76 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 119 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 119 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+
+## `pkg/blood3d/render/pt/bvh_build.blood`
+
+### `pub struct PtHit`
+
+One BVH hit with barycentric coordinates and orientation.
+
+**Miembros:**
+
+- `t`: Ray parameter of the closest hit.
+- `tri`: Triangle index in `PtScene.triangles`.
+- `u`: Barycentric weight of `p1`.
+- `v`: Barycentric weight of `p2`.
+- `front_facing`: True when the ray hit the front face of the triangle.
+
+### `pub struct PtShadingPoint`
+
+Interpolated surface frame and material of one hit.
+
+**Miembros:**
+
+- `point`: Hit position in world space.
+- `normal`: Shading normal oriented toward the incoming ray.
+- `tangent`: Orthonormalized shading tangent.
+- `bitangent`: Orthonormalized shading bitangent.
+- `geometric_normal`: Outward geometric triangle normal.
+- `uv`: Interpolated first UV set.
+- `material_id`: Material index.
+- `light_id`: Area-light index, or `std.u32.MAX`.
+- `emission`: Linear HDR emitted radiance at this point.
+- `tex`: Sampled PBR texture factors (neutral when no maps are bound).
+- `front_facing`: True when the ray hit the front face.
+
+### `pub fn pt_build_bvh(mut s: PtScene)`
+
+Builds the flat binned-SAH BVH and registers emissive triangles as area
+lights. Every split step scans its range once with constant bin work, so
+build cost is `O(N log N)` with no quadratic sorting or O(N^2) worst case.
+
+### `pub fn pt_hit_normal(s: PtScene, hit: PtHit) -> [f32; 3]`
+
+Interpolated, unit-length shading normal at `hit`, oriented toward the ray.
+Shared by `pt_hit_surface` and the untextured denoiser-guide fast path.
+
+### `pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint`
+
+Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
+
+### `pub fn pt_hit_surface_filtered(s: PtScene, hit: PtHit, time: f32, cone: f32) -> PtShadingPoint`
+
+Resolves a filtered `PtShadingPoint` using cone-space UV derivatives and
+mip/anisotropic map chains. Identical to `pt_hit_surface` when `filter_maps`
+is disabled or `cone <= 0`.
+
+### `pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> Option<PtHit>`
+
+Closest hit in `[t_min, t_max]` under `time`, with deterministic tie-break
+by lowest triangle index. `stack` is caller-owned (0 allocs steady state).
+
+### `pub fn pt_intersect_tri(tri: PtTriangle, ray: math.Ray, t_min: f32, t_max: f32, time: f32) -> Option<(f32, f32, f32, bool)>`
+
+Robust Möller–Trumbore triangle test at sub-frame `time`.
+
+Returns `(t, u, v, front_facing)` or `.None` for degenerate triangles,
+back faces of single-sided materials, and hits outside `[t_min, t_max]`.
+
+### `pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> bool`
+
+True when any triangle is hit in `[t_min, t_max]` at sub-frame `time`.
 
 ## `pkg/blood3d/render/pt/bvh_scene.blood`
 
@@ -56,18 +125,6 @@ leaves address `[first, first + count)` in `PtScene.tri_order`.
 - `second`: Right child index (`0` for leaves).
 - `count`: Triangle count (`0` for internal nodes).
 
-### `pub struct PtHit`
-
-One BVH hit with barycentric coordinates and orientation.
-
-**Miembros:**
-
-- `t`: Ray parameter of the closest hit.
-- `tri`: Triangle index in `PtScene.triangles`.
-- `u`: Barycentric weight of `p1`.
-- `v`: Barycentric weight of `p2`.
-- `front_facing`: True when the ray hit the front face of the triangle.
-
 ### `pub struct PtMeshBinding`
 
 Explicit node-to-(geometry, material) binding, as produced by the glTF
@@ -105,24 +162,6 @@ Owner of all geometry, materials, area lights and the flat BVH.
 
 Empty path-tracing scene.
 
-### `pub struct PtShadingPoint`
-
-Interpolated surface frame and material of one hit.
-
-**Miembros:**
-
-- `point`: Hit position in world space.
-- `normal`: Shading normal oriented toward the incoming ray.
-- `tangent`: Orthonormalized shading tangent.
-- `bitangent`: Orthonormalized shading bitangent.
-- `geometric_normal`: Outward geometric triangle normal.
-- `uv`: Interpolated first UV set.
-- `material_id`: Material index.
-- `light_id`: Area-light index, or `std.u32.MAX`.
-- `emission`: Linear HDR emitted radiance at this point.
-- `tex`: Sampled PBR texture factors (neutral when no maps are bound).
-- `front_facing`: True when the ray hit the front face.
-
 ### `pub struct PtTriangle`
 
 One world-space triangle with interpolated vertex attributes and an
@@ -152,43 +191,6 @@ optional linear motion vector per vertex.
 ### `pub fn PtTriangle.static_tri(p0: [f32; 3], p1: [f32; 3], p2: [f32; 3], material_id: u32) -> PtTriangle`
 
 Static triangle with flat geometric normal, simple tangent and zero motion.
-
-### `pub fn pt_build_bvh(mut s: PtScene)`
-
-Builds the flat binned-SAH BVH and registers emissive triangles as area
-lights. Every split step scans its range once with constant bin work, so
-build cost is `O(N log N)` with no quadratic sorting or O(N^2) worst case.
-
-### `pub fn pt_hit_normal(s: PtScene, hit: PtHit) -> [f32; 3]`
-
-Interpolated, unit-length shading normal at `hit`, oriented toward the ray.
-Shared by `pt_hit_surface` and the untextured denoiser-guide fast path.
-
-### `pub fn pt_hit_surface(s: PtScene, hit: PtHit, time: f32) -> PtShadingPoint`
-
-Resolves interpolated normals, UVs, tangents, PBR textures and emission for `hit`.
-
-### `pub fn pt_hit_surface_filtered(s: PtScene, hit: PtHit, time: f32, cone: f32) -> PtShadingPoint`
-
-Resolves a filtered `PtShadingPoint` using cone-space UV derivatives and
-mip/anisotropic map chains. Identical to `pt_hit_surface` when `filter_maps`
-is disabled or `cone <= 0`.
-
-### `pub fn pt_intersect(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> Option<PtHit>`
-
-Closest hit in `[t_min, t_max]` under `time`, with deterministic tie-break
-by lowest triangle index. `stack` is caller-owned (0 allocs steady state).
-
-### `pub fn pt_intersect_tri(tri: PtTriangle, ray: math.Ray, t_min: f32, t_max: f32, time: f32) -> Option<(f32, f32, f32, bool)>`
-
-Robust Möller–Trumbore triangle test at sub-frame `time`.
-
-Returns `(t, u, v, front_facing)` or `.None` for degenerate triangles,
-back faces of single-sided materials, and hits outside `[t_min, t_max]`.
-
-### `pub fn pt_occluded(s: PtScene, ray: math.Ray, t_min: f32, t_max: f32, time: f32, mut stack: Vec<u32>) -> bool`
-
-True when any triangle is hit in `[t_min, t_max]` at sub-frame `time`.
 
 ### `pub fn pt_scene_add_material(mut s: PtScene, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> u32`
 

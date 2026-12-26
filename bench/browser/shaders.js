@@ -1,5 +1,5 @@
 // GENERATED from pkg/blood3d/host.web/gl/pbr.blood and
-// pkg/blood3d/host.web.wgpu/pbr.blood -- DO NOT EDIT.
+// pkg/blood3d/host.web.wgpu/pbr_wgsl.blood -- DO NOT EDIT.
 // Regenerate: python3 tools/mcp/blood3d_mcp.py --emit-shaders
 // Verify:     python3 tools/mcp/blood3d_mcp.py --check-shaders
 // Single source of truth: the Blood `pub const ...: str` literals below;

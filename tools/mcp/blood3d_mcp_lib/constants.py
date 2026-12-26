@@ -67,9 +67,9 @@ GPU_SHADER_LITERALS = {
     "glsl_pbr_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_PBR_FS"),
     "glsl_post_vs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_VS"),
     "glsl_post_fs": ("pkg/blood3d/host.web/gl/pbr.blood", "GLSL_POST_FS"),
-    "wgsl_pbr_vs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_PBR_VS"),
-    "wgsl_pbr_fs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_PBR_FS"),
-    "wgsl_shadow_vs": ("pkg/blood3d/host.web.wgpu/pbr.blood", "WGSL_SHADOW_VS"),
+    "wgsl_pbr_vs": ("pkg/blood3d/host.web.wgpu/pbr_wgsl.blood", "WGSL_PBR_VS"),
+    "wgsl_pbr_fs": ("pkg/blood3d/host.web.wgpu/pbr_wgsl.blood", "WGSL_PBR_FS"),
+    "wgsl_shadow_vs": ("pkg/blood3d/host.web.wgpu/pbr_wgsl.blood", "WGSL_SHADOW_VS"),
 }
 # Ordered JS export names of the generated bench/browser/shaders.js module.
 # The `pub const ...: str = """..."""` literals in Blood are the only source.
@@ -85,7 +85,7 @@ SHADER_JS_EXPORTS = {
 }
 SHADERS_JS_HEADER = """\
 // GENERATED from pkg/blood3d/host.web/gl/pbr.blood and
-// pkg/blood3d/host.web.wgpu/pbr.blood -- DO NOT EDIT.
+// pkg/blood3d/host.web.wgpu/pbr_wgsl.blood -- DO NOT EDIT.
 // Regenerate: python3 tools/mcp/blood3d_mcp.py --emit-shaders
 // Verify:     python3 tools/mcp/blood3d_mcp.py --check-shaders
 // Single source of truth: the Blood `pub const ...: str` literals below;

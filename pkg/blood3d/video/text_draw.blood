@@ -1,0 +1,445 @@
+namespace blood3d.video
+
+/// Horizontal anchoring of a text run.
+@derive(Copy, Eq, Show)
+pub enum TextAlign {
+    /// `x` is the left edge of the text ink box.
+    Left
+    /// `x` is the horizontal center of the text ink box.
+    Center
+    /// `x` is the right edge of the text ink box.
+    Right
+}
+
+/// Styling of a deterministic text run.
+@derive(Copy, Eq)
+pub struct TextStyle {
+    /// Pixel size of one design unit.
+    pub scale: f32
+    /// Straight RGBA fill color.
+    pub color: [f32; 4]
+    /// Shadow offset in destination pixels.
+    pub shadow_offset: [f32; 2]
+    /// Straight RGBA shadow color (alpha 0 disables the shadow).
+    pub shadow_color: [f32; 4]
+    /// Outline radius in destination pixels (0 disables the outline).
+    pub outline_width: f32
+    /// Straight RGBA outline color.
+    pub outline_color: [f32; 4]
+    /// Horizontal alignment relative to `x`.
+    pub align: TextAlign
+    /// Extra space between glyphs in design units.
+    pub tracking: f32
+}
+
+/// Neutral default style: 2x white text with a subtle offset shadow.
+pub fn TextStyle.default() -> TextStyle {
+    TextStyle {
+        scale: 2.0f32
+        color: [1.0f32, 1.0f32, 1.0f32, 1.0f32]
+        shadow_offset: [1.0f32, 1.0f32]
+        shadow_color: [0.0f32, 0.0f32, 0.0f32, 0.5f32]
+        outline_width: 0.0f32
+        outline_color: [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+        align: .Left
+        tracking: 0.0f32
+    }
+}
+
+/// Caller-owned scratch for loading external glyph bitmaps into SDFs.
+pub struct FontScratch {
+    /// Generated SDF bytes (`glyph_count * 64`).
+    pub sdf: Vec<u8>
+}
+
+/// Allocates scratch for `glyph_count` external 5x7 glyphs.
+pub fn FontScratch.new(glyph_count: u32) -> FontScratch {
+    let n = glyph_count.to_u64() * FONT_GLYPH_BYTES
+    let sdf: Vec<u8> = Vec.with_capacity(n)
+    let i = 0u64
+    while i < n { sdf.push(128u8); i += 1u64 }
+    FontScratch { sdf: sdf }
+}
+
+/// Fixed pair kerning adjustment in design units (negative tightens).
+///
+/// Only a small fixed table is used: no font files, shaping engine or runtime
+/// hinting are involved, so measurement is bit-exact and platform-independent.
+pub fn kerning(left: u32, right: u32) -> f32 {
+    if left == 65u32 && right == 86u32 { return -1.0f32 } // A V
+    if left == 65u32 && right == 89u32 { return -1.0f32 } // A Y
+    if left == 65u32 && right == 121u32 { return -0.5f32 } // A y
+    if left == 70u32 && right == 65u32 { return -0.5f32 } // F A
+    if left == 76u32 && right == 84u32 { return -0.5f32 } // L T
+    if left == 84u32 && right == 111u32 { return -0.5f32 } // T o
+    if left == 84u32 && right == 97u32 { return -0.5f32 } // T a
+    if left == 86u32 && right == 97u32 { return -0.5f32 } // V a
+    if left == 87u32 && right == 97u32 { return -0.5f32 } // W a
+    if left == 89u32 && right == 111u32 { return -0.5f32 } // Y o
+    0.0f32
+}
+
+/// Resolves `codepoint` against an explicit codepoint table or a contiguous range.
+pub fn font_glyph_index(
+    codepoints: [u32], glyph_count: u32, first_cp: u32, codepoint: u32,
+) -> Option<u32> {
+    if codepoints.len() > 0u64 {
+        let i = 0u32
+        while i < glyph_count {
+            if codepoints[i.to_u64()] == codepoint { return .Some(i) }
+            i += 1u32
+        }
+        .None
+    } else if codepoint >= first_cp && codepoint < first_cp + glyph_count {
+        .Some(codepoint - first_cp)
+    } else {
+        .None
+    }
+}
+
+/// True when `codepoint` has an embedded glyph (ASCII printable or Spanish accent).
+pub fn glyph_supported(codepoint: u32) -> bool {
+    font_glyph_index(FONT_CODEPOINTS, FONT_GLYPH_COUNT, 32u32, codepoint).is_some()
+}
+
+/// Signed distance in design texels at normalized cell coordinates `(u, v)`.
+pub fn glyph_sdf_at(sdf: [u8], glyph_count: u32, glyph: u32, u: f32, v: f32) -> f32 {
+    if glyph >= glyph_count { return 8.0f32 }
+    let base = glyph.to_u64() * FONT_GLYPH_BYTES
+    if sdf.len() < base + FONT_GLYPH_BYTES { return 8.0f32 }
+    let gx = std.f32.clamp(u * FONT_CELL_W.to_f32() - 0.5f32, 0.0f32, FONT_CELL_W.to_f32() - 1.0f32)
+    let gy = std.f32.clamp(v * FONT_CELL_H.to_f32() - 0.5f32, 0.0f32, FONT_CELL_H.to_f32() - 1.0f32)
+    let x0 = gx.to_u32()
+    let y0 = gy.to_u32()
+    let x1 = std.f32.min(x0.to_f32() + 1.0f32, FONT_CELL_W.to_f32() - 1.0f32).to_u32()
+    let y1 = std.f32.min(y0.to_f32() + 1.0f32, FONT_CELL_H.to_f32() - 1.0f32).to_u32()
+    let tx = gx - x0.to_f32()
+    let ty = gy - y0.to_f32()
+    let v00 = sdf[base + y0.to_u64() * FONT_CELL_W.to_u64() + x0.to_u64()].to_f32()
+    let v10 = sdf[base + y0.to_u64() * FONT_CELL_W.to_u64() + x1.to_u64()].to_f32()
+    let v01 = sdf[base + y1.to_u64() * FONT_CELL_W.to_u64() + x0.to_u64()].to_f32()
+    let v11 = sdf[base + y1.to_u64() * FONT_CELL_W.to_u64() + x1.to_u64()].to_f32()
+    let a = (v00 + (v10 - v00) * tx - 128.0f32) / 16.0f32
+    let b = (v01 + (v11 - v01) * tx - 128.0f32) / 16.0f32
+    a + (b - a) * ty
+}
+
+/// Deterministic SDF coverage of one glyph sample, optionally dilated by `outline_texels`.
+pub fn glyph_coverage(
+    sdf: [u8], glyph_count: u32, glyph: u32, u: f32, v: f32, outline_texels: f32,
+) -> f32 {
+    clamp01(0.5f32 - (glyph_sdf_at(sdf, glyph_count, glyph, u, v) - outline_texels))
+}
+
+/// Measures the ink width and height of `text` at `scale` and `tracking`.
+///
+/// Unsupported codepoints are skipped; kerning and tracking are applied in the
+/// same fixed order as `draw_text`.
+pub fn measure_text(text: str, scale: f32, tracking: f32) -> [f32; 2] {
+    let sc = if scale > 0.0f32 { scale } else { 0.0f32 }
+    let pen = 0.0f32
+    let count = 0u32
+    let prev: Option<u32> = .None
+    for c: u32 in text.chars() {
+        if font_glyph_index(FONT_CODEPOINTS, FONT_GLYPH_COUNT, 32u32, c).is_none() { continue }
+        match prev {
+            .Some(p) => {
+                pen += kerning(p, c) * sc + tracking * sc
+            }
+            .None => {}
+        }
+        pen += FONT_ADVANCE * sc
+        prev = .Some(c)
+        count += 1u32
+    }
+    let width = if count > 0u32 { std.f32.max(0.0f32, pen - sc) } else { 0.0f32 }
+    [width, FONT_INK_HEIGHT * sc]
+}
+
+/// Builds 8x8 SDF glyphs from an external 5x7 packed bitmap atlas.
+///
+/// `bitmap` contains `glyph_count * 35` bytes (one 5x7 block per glyph, row
+/// major, zero = empty, nonzero = filled) starting at `first_cp`. Results are
+/// written into caller-owned `scratch.sdf` with 0 allocations; returns the
+/// number of glyphs actually built (0 when the buffers are too small).
+@budget(max_heap_allocs: 0)
+pub fn load_glyphs_from_bytes(
+    bitmap: [u8], glyph_count: u32, first_cp: u32, mut scratch: FontScratch,
+) -> u32 {
+    let need = glyph_count.to_u64() * FONT_GLYPH_BYTES
+    if scratch.sdf.len() < need || bitmap.len() < glyph_count.to_u64() * 35u64 {
+        return 0u32
+    }
+    let g = 0u32
+    while g < glyph_count {
+        let bmp = g.to_u64() * 35u64
+        let dst = g.to_u64() * FONT_GLYPH_BYTES
+        let gy = 0u32
+        while gy < FONT_CELL_H {
+            let gx = 0u32
+            while gx < FONT_CELL_W {
+                let px = gx.to_f32() - 0.5f32
+                let py = gy.to_f32() + 0.5f32
+                let d_fill = 1000.0f32
+                let d_empty = 1000.0f32
+                let inside = false
+                let by = 0u32
+                while by < 7u32 {
+                    let bx = 0u32
+                    while bx < 5u32 {
+                        let filled = bitmap[bmp + by.to_u64() * 5u64 + bx.to_u64()] != 0u8
+                        let dx = std.f32.max(bx.to_f32() - px, std.f32.max(0.0f32, px - (bx.to_f32() + 1.0f32)))
+                        let dy = std.f32.max(by.to_f32() - py, std.f32.max(0.0f32, py - (by.to_f32() + 1.0f32)))
+                        let d = std.f32.hypot(dx, dy)
+                        if filled {
+                            if d < d_fill { d_fill = d }
+                            if bx.to_f32() <= px && px < bx.to_f32() + 1.0f32
+                                && by.to_f32() <= py && py < by.to_f32() + 1.0f32 {
+                                inside = true
+                            }
+                        } else if d < d_empty {
+                            d_empty = d
+                        }
+                        bx += 1u32
+                    }
+                    by += 1u32
+                }
+                let sd = if inside { -d_empty } else { d_fill }
+                let q = std.f32.round(128.0f32 + sd * 16.0f32)
+                scratch.sdf[dst + gy.to_u64() * FONT_CELL_W.to_u64() + gx.to_u64()] =
+                    if q < 0.0f32 { 0u8 } else if q > 255.0f32 { 255u8 } else { q.to_u8() }
+                gx += 1u32
+            }
+            gy += 1u32
+        }
+        g += 1u32
+    }
+    glyph_count
+}
+
+/// Premultiplied source contribution of one text pass at destination sample `(px, py)`.
+fn text_sample(
+    sdf: [u8], glyph_count: u32, glyph: u32, color: [f32; 4],
+    gx: f32, gy: f32, cell: f32, px: f32, py: f32, outline_texels: f32,
+) -> [f32; 4] {
+    let u = (px - gx) / cell
+    let v = (py - gy) / cell
+    if u < 0.0f32 || u > 1.0f32 || v < 0.0f32 || v > 1.0f32 {
+        return [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    }
+    let cov = if outline_texels > 0.0f32 {
+        clamp01(glyph_coverage(sdf, glyph_count, glyph, u, v, outline_texels)
+            - glyph_coverage(sdf, glyph_count, glyph, u, v, 0.0f32))
+    } else {
+        glyph_coverage(sdf, glyph_count, glyph, u, v, 0.0f32)
+    }
+    let a = clamp01(color[3u64] * cov)
+    [color[0u64] * a, color[1u64] * a, color[2u64] * a, a]
+}
+
+/// Draws one glyph pass (shadow, outline or fill) into an RGBA8 plane.
+fn draw_glyph_pass_rgba8(
+    mut dst: [u8], width: u32, height: u32, sdf: [u8], glyph_count: u32, glyph: u32,
+    gx: f32, gy: f32, cell: f32, color: [f32; 4], outline_texels: f32,
+) {
+    let x0 = if gx > 0.0f32 { gx.to_i32() } else { 0i32 }
+    let y0 = if gy > 0.0f32 { gy.to_i32() } else { 0i32 }
+    let x1 = std.f32.min(gx + cell, width.to_f32()).to_i32()
+    let y1 = std.f32.min(gy + cell, height.to_f32()).to_i32()
+    let y = y0
+    while y < y1 {
+        let x = x0
+        while x < x1 {
+            let src = text_sample(sdf, glyph_count, glyph, color, gx, gy, cell,
+                x.to_f32() + 0.5f32, y.to_f32() + 0.5f32, outline_texels)
+            if src[3u64] > 0.0f32 {
+                let o = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+                let d = [
+                    dst[o].to_f32() / 255.0f32,
+                    dst[o + 1u64].to_f32() / 255.0f32,
+                    dst[o + 2u64].to_f32() / 255.0f32,
+                    dst[o + 3u64].to_f32() / 255.0f32,
+                ]
+                let out = blend_premultiplied(d, src, .Normal)
+                dst[o] = quantize_u8(out[0u64])
+                dst[o + 1u64] = quantize_u8(out[1u64])
+                dst[o + 2u64] = quantize_u8(out[2u64])
+                dst[o + 3u64] = quantize_u8(out[3u64])
+            }
+            x += 1i32
+        }
+        y += 1i32
+    }
+}
+
+/// Draws one glyph pass into a normalized HDR `[f32]` plane.
+fn draw_glyph_pass_hdr(
+    mut dst: [f32], width: u32, height: u32, sdf: [u8], glyph_count: u32, glyph: u32,
+    gx: f32, gy: f32, cell: f32, color: [f32; 4], outline_texels: f32,
+) {
+    let x0 = if gx > 0.0f32 { gx.to_i32() } else { 0i32 }
+    let y0 = if gy > 0.0f32 { gy.to_i32() } else { 0i32 }
+    let x1 = std.f32.min(gx + cell, width.to_f32()).to_i32()
+    let y1 = std.f32.min(gy + cell, height.to_f32()).to_i32()
+    let y = y0
+    while y < y1 {
+        let x = x0
+        while x < x1 {
+            let src = text_sample(sdf, glyph_count, glyph, color, gx, gy, cell,
+                x.to_f32() + 0.5f32, y.to_f32() + 0.5f32, outline_texels)
+            if src[3u64] > 0.0f32 {
+                let o = (y.to_u64() * width.to_u64() + x.to_u64()) * 4u64
+                let out = blend_premultiplied([dst[o], dst[o + 1u64], dst[o + 2u64], dst[o + 3u64]], src, .Normal)
+                dst[o] = out[0u64]
+                dst[o + 1u64] = out[1u64]
+                dst[o + 2u64] = out[2u64]
+                dst[o + 3u64] = out[3u64]
+            }
+            x += 1i32
+        }
+        y += 1i32
+    }
+}
+
+/// Computes the anchored start X of `text` under `style`.
+fn text_start_x(text: str, x: f32, style: TextStyle) -> f32 {
+    let size = measure_text(text, style.scale, style.tracking)
+    match style.align {
+        .Left => x
+        .Center => x - size[0u64] * 0.5f32
+        .Right => x - size[0u64]
+    }
+}
+
+/// Renders `text` with an explicit SDF font into an RGBA8 plane.
+///
+/// `codepoints` is empty for contiguous atlases starting at `first_cp`.
+/// Fixed pass order: shadow, outline, fill. Zero allocations.
+@budget(max_heap_allocs: 0)
+pub fn draw_text_with_sdf(
+    mut dst: [u8], width: u32, height: u32, text: str,
+    x: f32, y: f32, style: TextStyle,
+    sdf: [u8], glyph_count: u32, codepoints: [u32], first_cp: u32,
+) {
+    if width == 0u32 || height == 0u32 || dst.len() < width.to_u64() * height.to_u64() * 4u64 { return }
+    let sc = if style.scale > 0.0f32 { style.scale } else { 0.0f32 }
+    let cell = FONT_CELL_W.to_f32() * sc
+    let outline_texels = if sc > 0.0f32 { style.outline_width / sc } else { 0.0f32 }
+    let cur = text_start_x(text, x, style)
+    let prev: Option<u32> = .None
+    for c: u32 in text.chars() {
+        match prev {
+            .Some(p) => { cur += (kerning(p, c) + style.tracking) * sc }
+            .None => {}
+        }
+        match font_glyph_index(codepoints, glyph_count, first_cp, c) {
+            .Some(idx) => {
+                let gx = cur - sc
+                if style.shadow_color[3u64] > 0.0f32 {
+                    draw_glyph_pass_rgba8(mut dst, width, height, sdf, glyph_count, idx,
+                        gx + style.shadow_offset[0u64], y + style.shadow_offset[1u64],
+                        cell, style.shadow_color, 0.0f32)
+                }
+                if style.outline_width > 0.0f32 {
+                    draw_glyph_pass_rgba8(mut dst, width, height, sdf, glyph_count, idx,
+                        gx, y, cell, style.outline_color, outline_texels)
+                }
+                draw_glyph_pass_rgba8(mut dst, width, height, sdf, glyph_count, idx,
+                    gx, y, cell, style.color, 0.0f32)
+                cur += FONT_ADVANCE * sc
+                prev = .Some(c)
+            }
+            .None => {}
+        }
+    }
+}
+
+/// Renders `text` with the embedded SDF font into an RGBA8 plane.
+@budget(max_heap_allocs: 0)
+pub fn draw_text(
+    mut dst: [u8], width: u32, height: u32, text: str,
+    x: f32, y: f32, style: TextStyle,
+) {
+    draw_text_with_sdf(mut dst, width, height, text, x, y, style,
+        FONT_SDF, FONT_GLYPH_COUNT, FONT_CODEPOINTS, 32u32)
+}
+
+/// Renders `text` using SDFs built by `load_glyphs_from_bytes` into `scratch`.
+pub fn draw_text_with_scratch(
+    mut dst: [u8], width: u32, height: u32, text: str,
+    x: f32, y: f32, style: TextStyle, scratch: FontScratch,
+    glyph_count: u32, first_cp: u32,
+) {
+    draw_text_with_sdf(mut dst, width, height, text, x, y, style,
+        scratch.sdf.view_of(), glyph_count, [], first_cp)
+}
+
+/// Renders `text` with an explicit SDF font into a normalized HDR `[f32]` plane.
+@budget(max_heap_allocs: 0)
+pub fn draw_text_with_sdf_hdr(
+    mut dst: [f32], width: u32, height: u32, text: str,
+    x: f32, y: f32, style: TextStyle,
+    sdf: [u8], glyph_count: u32, codepoints: [u32], first_cp: u32,
+) {
+    if width == 0u32 || height == 0u32 || dst.len() < width.to_u64() * height.to_u64() * 4u64 { return }
+    let sc = if style.scale > 0.0f32 { style.scale } else { 0.0f32 }
+    let cell = FONT_CELL_W.to_f32() * sc
+    let outline_texels = if sc > 0.0f32 { style.outline_width / sc } else { 0.0f32 }
+    let cur = text_start_x(text, x, style)
+    let prev: Option<u32> = .None
+    for c: u32 in text.chars() {
+        match prev {
+            .Some(p) => { cur += (kerning(p, c) + style.tracking) * sc }
+            .None => {}
+        }
+        match font_glyph_index(codepoints, glyph_count, first_cp, c) {
+            .Some(idx) => {
+                let gx = cur - sc
+                if style.shadow_color[3u64] > 0.0f32 {
+                    draw_glyph_pass_hdr(mut dst, width, height, sdf, glyph_count, idx,
+                        gx + style.shadow_offset[0u64], y + style.shadow_offset[1u64],
+                        cell, style.shadow_color, 0.0f32)
+                }
+                if style.outline_width > 0.0f32 {
+                    draw_glyph_pass_hdr(mut dst, width, height, sdf, glyph_count, idx,
+                        gx, y, cell, style.outline_color, outline_texels)
+                }
+                draw_glyph_pass_hdr(mut dst, width, height, sdf, glyph_count, idx,
+                    gx, y, cell, style.color, 0.0f32)
+                cur += FONT_ADVANCE * sc
+                prev = .Some(c)
+            }
+            .None => {}
+        }
+    }
+}
+
+/// Renders `text` with the embedded SDF font into a normalized HDR `[f32]` plane.
+@budget(max_heap_allocs: 0)
+pub fn draw_text_hdr(
+    mut dst: [f32], width: u32, height: u32, text: str,
+    x: f32, y: f32, style: TextStyle,
+) {
+    draw_text_with_sdf_hdr(mut dst, width, height, text, x, y, style,
+        FONT_SDF, FONT_GLYPH_COUNT, FONT_CODEPOINTS, 32u32)
+}
+
+/// Renders `text` directly over `fb`'s RGBA8 color plane.
+@budget(max_heap_allocs: 0)
+pub fn draw_text_fb(
+    mut fb: blood3d.render.cpu.Framebuffer, text: str, x: f32, y: f32, style: TextStyle,
+) {
+    let w = fb.width()
+    let h = fb.height()
+    draw_text(mut fb.color_pixels_mut(), w, h, text, x, y, style)
+}
+
+/// Allocates a transparent RGBA8 bitmap and renders `text` into it.
+///
+/// Intended for deterministic reference hashes and golden fixtures, not for
+/// hot frames.
+pub fn render_text_bitmap(text: str, width: u32, height: u32, x: f32, y: f32, style: TextStyle) -> Vec<u8> {
+    let pixels: Vec<u8> = Vec.zeroed_u8(width.to_u64() * height.to_u64() * 4u64)
+    draw_text(mut pixels, width, height, text, x, y, style)
+    pixels
+}

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/host.web.wgpu/AGENTS.md](../../pkg/blood3d/host.web.wgpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 66 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 66 items en 3 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/host.web.wgpu/pbr.blood`
 
@@ -139,45 +139,6 @@ AgX tonemap.
 
 Linear HDR passthrough tonemap.
 
-### `pub const WGSL_BLIT_FS: str`
-
-Final blit of the tonemapped HDR texture to the canvas attachment.
-
-### `pub const WGSL_BLOOM_BLUR_FS: str`
-
-Separable 9-tap Gaussian bloom blur on `rgba16float`.
-
-### `pub const WGSL_BLOOM_EXTRACT_FS: str`
-
-Bloom bright-pass extraction in linear HDR with a soft knee threshold.
-
-### `pub const WGSL_PBR_FS: str`
-
-Production fragment shader: 6 maps, Cook-Torrance GGX/Smith/Fresnel with
-multiscatter, 16 `LightV2` UBO lights, SH9 + IBL cubemap + BRDF LUT,
-4-cascade CSM/PCF shadows and linear HDR `rgba16float` output.
-
-### `pub const WGSL_PBR_VS: str`
-
-Production vertex shader: 4-influence skinning, weighted morphs, instancing,
-two UV sets, tangent frame and vertex colour.
-
-### `pub const WGSL_POST_FS: str`
-
-Combined DOF, motion blur and TAA pass selected by `post.flags.x`.
-
-### `pub const WGSL_POST_VS: str`
-
-Fullscreen triangle vertex shader for the HDR post chain.
-
-### `pub const WGSL_SHADOW_VS: str`
-
-CSM depth-only vertex shader with 4 cascade view-projection matrices.
-
-### `pub const WGSL_TONEMAP_FS: str`
-
-HDR tonemap with ACES/AgX, exposure, vignette, grain, dithering and sRGB.
-
 ### `pub struct WgpuPbrLayout`
 
 Frozen strides, field offsets, uniform sizes and binding points of the
@@ -260,6 +221,47 @@ Builds the little-endian lights UBO with 16 fixed slots, zero-padded.
 
 Checks that the binding points declared in the WGSL vertex and fragment
 shaders agree with `l` and that both shaders share the same uniform structs.
+
+## `pkg/blood3d/host.web.wgpu/pbr_wgsl.blood`
+
+### `pub const WGSL_BLIT_FS: str`
+
+Final blit of the tonemapped HDR texture to the canvas attachment.
+
+### `pub const WGSL_BLOOM_BLUR_FS: str`
+
+Separable 9-tap Gaussian bloom blur on `rgba16float`.
+
+### `pub const WGSL_BLOOM_EXTRACT_FS: str`
+
+Bloom bright-pass extraction in linear HDR with a soft knee threshold.
+
+### `pub const WGSL_PBR_FS: str`
+
+Production fragment shader: 6 maps, Cook-Torrance GGX/Smith/Fresnel with
+multiscatter, 16 `LightV2` UBO lights, SH9 + IBL cubemap + BRDF LUT,
+4-cascade CSM/PCF shadows and linear HDR `rgba16float` output.
+
+### `pub const WGSL_PBR_VS: str`
+
+Production vertex shader: 4-influence skinning, weighted morphs, instancing,
+two UV sets, tangent frame and vertex colour.
+
+### `pub const WGSL_POST_FS: str`
+
+Combined DOF, motion blur and TAA pass selected by `post.flags.x`.
+
+### `pub const WGSL_POST_VS: str`
+
+Fullscreen triangle vertex shader for the HDR post chain.
+
+### `pub const WGSL_SHADOW_VS: str`
+
+CSM depth-only vertex shader with 4 cascade view-projection matrices.
+
+### `pub const WGSL_TONEMAP_FS: str`
+
+HDR tonemap with ACES/AgX, exposure, vignette, grain, dithering and sRGB.
 
 ## `pkg/blood3d/host.web.wgpu/tape.blood`
 

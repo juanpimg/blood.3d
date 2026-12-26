@@ -9,7 +9,7 @@
 // Production PBR/IBL/CSM harness against a real WebGPU adapter through
 // bench/browser/wgpu-host.js. No external JS dependencies.
 import { createWgpuHost } from './wgpu-host.js';
-// WGSL shaders generated from pkg/blood3d/host.web.wgpu/pbr.blood in ./shaders.js.
+// WGSL shaders generated from pkg/blood3d/host.web.wgpu/pbr_wgsl.blood in ./shaders.js.
 import { WGSL_PBR_VS, WGSL_PBR_FS, WGSL_SHADOW_VS } from './shaders.js';
 const W = 640, H = 360, FRAMES = 12;
 const canvas = document.getElementById('c');

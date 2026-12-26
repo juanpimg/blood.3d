@@ -29,6 +29,7 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `scene_render_v2.blood` | orquestador v2: `EnvironmentMapView`, `V2MorphInput`, `V2Deform`, `TileRange`, `RenderV2Scratch`, `v2_effective_config`, `render_v2_core`, `RenderV2Csm`, `RenderV2Input`, `render_scene_v2` |
 | `scene_render_v2_gbuffer.blood` | `pbr_maps_of`, deform/vertices, `v2_geometry_pass`, clip y raster al G-buffer |
 | `scene_render_v2_shading.blood` | `shade_pixel_v2`, `v2_shadow_for_light`, `shade_region_v2`, `encode_hdr_to_fb` |
+| `renderer.blood`, `renderer_hdr.blood` | estado y `CpuTape`/`Renderer.Cpu` RGBA8; `HdrCpuState`, `CpuHdrTape`/`Renderer.CpuHdr` lineal HDR (mismo namespace, split literal) |
 
 ## API pública (resumen)
 

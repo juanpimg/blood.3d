@@ -195,6 +195,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 | el índice para IA (qué es, paquetes, comandos, enlaces) | `docs/llms.txt` |
 | la API de un paquete con firmas y doc comments | `docs/llms-full/<paquete>.md` |
 | el arranque rápido para una sesión de IA | `docs/agent-quickstart.md` |
+| canon de nombres y estilo de código | `docs/GLOSSARY.md`, `docs/style.md` |
 | una receta paso a paso (feature, loader, test, budget, golden, `B3D`) | `docs/ai-recipes.md` |
 | entender el sistema | `docs/architecture.md` |
 | reglas de determinismo | `docs/determinism.md` |
@@ -213,6 +214,26 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 la fuente son los doc comments `///` y se regeneran con
 `tools/gen-docs.sh --write`. No se editan a mano; `tools/check-docs.sh` falla
 si hay diff.
+
+## Gates de estructura, léxico y DAG
+
+Además de `tools/check-docs.sh` y `tools/ai-gates.sh no-gpu`, tres gates
+comprueban la disciplina de ingeniería (se integran en `tools/ai-gates.sh docs`
+y en `tools/check-docs.sh`, y tienen tests fixture autónomos en `tools/tests/`):
+
+```sh
+tools/check-structure.sh      # ≤750 LOC por módulo, ≤25 .blood por carpeta, tests sin pub
+tools/check-lexicon.sh        # nombres canónicos (docs/GLOSSARY.md), sin let mut
+tools/check-dag.sh            # capas 0..4 en tools/layers.tsv, sin aristas ascendentes ni ciclos
+sh tools/tests/check_structure_test.sh
+sh tools/tests/check_lexicon_test.sh
+sh tools/tests/check_dag_test.sh
+```
+
+Los ficheros `structure-allowlist.txt` y `lexicon-allowlist.txt` (en `tools/`)
+congelan las excepciones preexistentes como ratchet que solo puede decrecer:
+al corregir un caso, elimina o baja su entrada y el techo del encabezado en el
+mismo commit.
 
 ## Reglas para agentes
 
