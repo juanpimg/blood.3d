@@ -32,7 +32,7 @@
 
 ---
 
-### Task B0: Contrato, métricas D1/D2 y gate
+### Task 1: B0 — Contrato, métricas D1/D2 y gate
 
 **Files:**
 - Create: `examples/native-cli/bit_exact_cli.blood` (subcomando `bit-exact <a.rgba> <b.rgba> [--json]`), modificar `examples/native-cli/cli_args.blood` y `cli_tests.blood`
@@ -54,7 +54,7 @@
 - [ ] **Step 4: Run** tests, `tools/check-bit-exact.sh --frames 405 --backend both --json` (debe reportar baseline y exit 1 con `--require d2`), `blood check`, `blood lint`, `tools/check-docs.sh` (regenerar docs/catálogo y conteos si cambian) → PASS.
 - [ ] **Step 5: Commit** `feat(exact): add D1/D2 diff metrics and bit-exact gate`.
 
-### Task B1: Snapshot exacto de escena y G-buffer de visibilidad CPU
+### Task 2: B1 — Snapshot exacto de escena y G-buffer de visibilidad CPU
 
 **Files:**
 - Create: `pkg/blood3d/render/exact/package.blood` (`name: "blood3d.render.exact"`, deps `blood3d.core`, `blood3d.render`, `blood3d.render.cpu`, `blood3d.geometry`, `blood3d.material`, `blood3d.scene`, `blood3d.resource`, `math`), `scene.blood`, `visibility.blood`, `AGENTS.md`
@@ -76,7 +76,7 @@
 - [ ] **Step 4: Run** tests nuevos, `blood check`, `blood lint`, `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`, `tools/check-docs.sh`, goldens 19/19 ×3, corpus/showcase f405 `1a886cd9…` intacto, MCP 53+ → PASS.
 - [ ] **Step 5: Commit** `feat(exact): deterministic scene snapshot and CPU visibility G-buffer`.
 
-### Task B2: Matemática y LUTs exactas compartidas (Q16.16) + probes
+### Task 3: B2 — Matemática y LUTs exactas compartidas (Q16.16) + probes
 
 **Files:**
 - Create: `pkg/blood3d/render/exact/math.blood` (operaciones Q16.16: `q_add/q_sub/q_mul/q_div/q_sqrt/q_rsqrt/q_dot/q_cross/q_norm/q_clamp/q_lerp/q_round`, con saturación y redondeo documentados), `tables.blood` (LUTs sRGB decode/encode, AgX, BRDF 16×16, IBL SH9/mips/LUT, Bayer4, hash de grano)
@@ -97,7 +97,7 @@
 - [ ] **Step 4: Run** tests, `tools/gen-exact-shaders.sh --check`, `tools/check-exact-probe.sh` (CPU vs GL/WGPU 0 mismatches), `blood check`, `blood lint`, `tools/check-docs.sh` → PASS.
 - [ ] **Step 5: Commit** `feat(exact): shared Q16.16 math, LUT tables and bit-exact shader probes`.
 
-### Task B3: Shading y post exactos en CPU desde el G-buffer
+### Task 4: B3 — Shading y post exactos en CPU desde el G-buffer
 
 **Files:**
 - Create: `pkg/blood3d/render/exact/shade.blood` (`pub fn shade_exact(scene: ExactScene, vis: ExactVisibility, out: [u8])`, `pub fn render_exact_cpu(scene: ExactScene) -> Vec<u8>`), `shade_tests.blood`
@@ -113,7 +113,7 @@
 - [ ] **Step 4: Run** tests, `blood check`, `blood lint`, goldens 19/19 ×3, corpus/showcase f405 `1a886cd9…` intacto, `tools/check-structure.sh`/`lexicon`/`dag` → PASS.
 - [ ] **Step 5: Commit** `feat(exact): deterministic Q16.16 CPU shading and post from visibility buffer`.
 
-### Task B4: Shading y post exactos en GPU (WebGL2 y WebGPU) + D2 en 5 anclas
+### Task 5: B4 — Shading y post exactos en GPU (WebGL2 y WebGPU) + D2 en 5 anclas
 
 **Files:**
 - Create: `bench/browser/exact-shaders.js` (generado por `tools/gen-exact-shaders.sh` desde `math/tables`; GLSL y WGSL con las mismas operaciones enteras/LUTs), `bench/browser/exact-render.js` (carga snapshot+visibilidad, sube buffers/texturas enteras, ejecuta pase full-screen de shading/post en WebGL2 y WebGPU, lee RGBA8)
@@ -130,7 +130,7 @@
 - [ ] **Step 4: Run** `tools/check-bit-exact.sh --frames 0,180,405,540,870 --backend both --require d2 --json` → PASS; `blood check`, `blood lint`, MCP 53+, goldens 19/19 ×3, `--check-shaders`, techos JS (`gl-host.js` ≤20 480, `wgpu-host.js` ≤24 576; `exact-*` sin techo congelado pero medir tamaño) → PASS.
 - [ ] **Step 5: Commit** `feat(exact): bit-exact Q16.16 GPU shading and post for WebGL2/WebGPU`.
 
-### Task B5: D2 en 900 frames, gate, rendimiento y acta
+### Task 6: B5 — D2 en 900 frames, gate, rendimiento y acta
 
 **Files:**
 - Modify: `tools/check-bit-exact.sh` (modo `--frames all`/`--video` verifica 900 frames y `video_sha256`), `tools/ai-gates.sh` (gate `exact` documentado), `tools/ci.sh` (si aplica), `AGENTS.md`, `docs/state.md`, `bench/calibration.md`, `bench/perf-log.jsonl`, `README.md`, `skills/blood3d/SKILL.md`, `docs/agent-quickstart.md`, `docs/ai-recipes.md`, docs generadas
@@ -146,7 +146,7 @@
 - [ ] **Step 4: Run** `tools/check-bit-exact.sh --video --require d2 --json` → PASS; `tools/ai-gates.sh <8 gates> --json`, `ci.sh native/wasm`, MCP 53+, budgets 51, parity 328, spikes 12, context/repo/deps/check-docs, `sha256sum -c tools/ai-eval.sha256` → PASS; actualizar docs/actas/conteos (51 paquetes si `render.exact` se registra; tests reales) y regenerar docs.
 - [ ] **Step 5: Commit** `docs: wave 16 bit-exact D2 acta, state and gate` (más commits de features ya hechos).
 
-### Task B6: Rasterización GPU completa (opcional, tras D2)
+### Task 7: B6 — Rasterización GPU completa (opcional, tras D2)
 
 **Files:**
 - Create: `pkg/blood3d/render/exact/raster.blood` (tile binning CPU determinista: 16×16 tiles, listas de triángulos por tile, edge functions enteras, top-left, z-buffer Q16.16), `bench/browser/exact-raster.js` (WebGPU compute/WebGL2 fragment que ejecuta el rasterizador por tiles con las mismas edge functions), tests `raster_tests.blood`
