@@ -17,6 +17,7 @@ import { createWgpuHost } from './wgpu-host.js';
 import { drawSdfText } from './sdf-font.js';
 import { SHOWCASE_IBL_B64 } from './showcase-ibl.js';
 import { SHOWCASE_DECAL_B64 } from './showcase-decal.js';
+import { SHOWCASE_SDEC_B64 } from './showcase-sdec.js';
 
 // Exact CPU IBL blob from serialize_ibl (SH9, 3 GGX mips, 16x16 BRDF LUT).
 function decodeShowcaseIbl() {
@@ -52,6 +53,37 @@ function decodeShowcaseIbl() {
   return { sh, mips, lut };
 }
 
+const SDEC = (() => {
+  const bin = atob(SHOWCASE_SDEC_B64);
+  const dv = new DataView(new ArrayBuffer(1024));
+  for (let i = 0; i < 1024; i++) dv.setUint8(i, bin.charCodeAt(i));
+  const out = new Float32Array(256);
+  for (let i = 0; i < 256; i++) out[i] = dv.getFloat32(i * 4, true);
+  return out;
+})();
+const f32 = Math.fround;
+const sencExact = (x) => {
+  const v = x < 0 ? 0 : x > 1 ? 1 : f32(x);
+  return v <= 0.0031308 ? f32(12.92 * v)
+    : f32(f32(1.055 * f32(Math.exp(0.4166666666666667 * Math.log(v)))) - 0.055);
+};
+function applyCpuExtraSrgb(raw) {
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 4) {
+    for (let c = 0; c < 3; c++) {
+      const q = raw[i + c];
+      const e2 = sencExact(sencExact(SDEC[q]));
+      out[i + c] = Math.floor(Math.min(1, Math.max(0, e2)) * 255 + 0.5);
+    }
+    out[i + 3] = raw[i + 3];
+  }
+  return out;
+}
+const linFromBytes = (data, srgb = false) => {
+  const out = new Float32Array(data.length);
+  for (let i = 0; i < data.length; i++) out[i] = srgb ? SDEC[data[i]] : data[i] / 255;
+  return out;
+};
 const QS = new URLSearchParams(location.search);
 const BACKEND = QS.get('backend') === 'webgpu' ? 'webgpu' : 'webgl2';
 const TOKEN = QS.get('token') || 'showcase';
@@ -199,6 +231,25 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
+function m4inv(a) {
+  const o = new Float32Array(16);
+  const b00 = a[0]*a[5]-a[1]*a[4], b01 = a[0]*a[6]-a[2]*a[4], b02 = a[0]*a[7]-a[3]*a[4];
+  const b03 = a[1]*a[6]-a[2]*a[5], b04 = a[1]*a[7]-a[3]*a[5], b05 = a[2]*a[7]-a[3]*a[6];
+  const b06 = a[8]*a[13]-a[9]*a[12], b07 = a[8]*a[14]-a[10]*a[12], b08 = a[8]*a[15]-a[11]*a[12];
+  const b09 = a[9]*a[14]-a[10]*a[13], b10 = a[9]*a[15]-a[11]*a[13], b11 = a[10]*a[15]-a[11]*a[14];
+  let det = b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;
+  if (!det) return m4id();
+  det = 1 / det;
+  o[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*det; o[1]=(-a[1]*b11+a[2]*b10-a[3]*b09)*det;
+  o[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*det; o[3]=(-a[9]*b05+a[10]*b04-a[11]*b03)*det;
+  o[4]=(-a[4]*b11+a[6]*b08-a[7]*b07)*det; o[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*det;
+  o[6]=(-a[12]*b05+a[14]*b02-a[15]*b01)*det; o[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*det;
+  o[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*det; o[9]=(-a[0]*b10+a[1]*b08-a[3]*b06)*det;
+  o[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*det; o[11]=(-a[8]*b04+a[9]*b02-a[11]*b00)*det;
+  o[12]=(-a[4]*b09+a[5]*b07-a[6]*b06)*det; o[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*det;
+  o[14]=(-a[12]*b03+a[13]*b01-a[14]*b00)*det; o[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*det;
+  return o;
+}
 function m4id() {
   return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 }
@@ -731,7 +782,7 @@ function valueNoise2d(u, v, px, py, seed) {
 function fbm(u, v, period, octaves, seed) {
   let sum = 0, norm = 0, amp = 1;
   for (let i = 0; i < octaves; i++) {
-    sum += valueNoise2d(u, v, period << i, period << i, (seed + BigInt(i) * C1) & M64) * amp;
+    sum += valueNoise2d(u, v, period << i, period << i, (seed + BigInt(i) * 0x9E3779B9n) & M64) * amp;
     norm += amp; amp *= 0.5;
   }
   return sum / norm;
@@ -755,6 +806,7 @@ function sampleMarble(u, v, seed) {
 }
 function makeMarbleMap(size, seed, tint, metallic, roughness) {
   const base = new Uint8Array(size * size * 4);
+  const baseF32 = new Float32Array(size * size * 4);
   const orm = new Uint8Array(size * size * 4);
   const height = new Float32Array(size * size);
   const samples = new Array(size * size);
@@ -777,27 +829,31 @@ function makeMarbleMap(size, seed, tint, metallic, roughness) {
     base[i + 1] = linearU8(SRGB_TO_LINEAR[linearU8(sm.base[1])] / 255 * tint[1]);
     base[i + 2] = linearU8(SRGB_TO_LINEAR[linearU8(sm.base[2])] / 255 * tint[2]);
     base[i + 3] = 255;
+    baseF32[i] = SDEC[linearU8(sm.base[0])] * tint[0];
+    baseF32[i + 1] = SDEC[linearU8(sm.base[1])] * tint[1];
+    baseF32[i + 2] = SDEC[linearU8(sm.base[2])] * tint[2];
+    baseF32[i + 3] = 1;
     orm[i] = linearU8(ao);
     orm[i + 1] = 255; // CPU set_material binds only BaseColor + Occlusion
     orm[i + 2] = 255;
     orm[i + 3] = 255;
   }
-  return { base, orm, ao: orm };
+  return { base, baseF32, orm, ao: orm };
 }
 function backdropMap() {
-  const w = 64, h = 128, px = new Uint8Array(w * h * 4);
+  const w = 64, h = 128, px = new Uint8Array(w * h * 4), pxF32 = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const v = (y + 0.5) / h;
     const u = (x + 0.5) / w * 2 - 1;
     const halo = Math.exp(-(u * u * 2.8 + (v - 0.42) * (v - 0.42) * 5.0));
     const i = (y * w + x) * 4;
-    // 8B: CPU writes sRGB8 with Bayer4 dither, tags sRGB; GPU stores decoded linear.
-    px[i] = linearU8(0.0040 + 0.0040 * (1 - v) + 0.0050 * halo);
-    px[i + 1] = linearU8(0.0052 + 0.0048 * (1 - v) + 0.0055 * halo);
-    px[i + 2] = linearU8(0.0076 + 0.0064 * (1 - v) + 0.0070 * halo);
-    px[i + 3] = 255;
+    const r = 0.0040 + 0.0040 * (1 - v) + 0.0050 * halo;
+    const g = 0.0052 + 0.0048 * (1 - v) + 0.0055 * halo;
+    const b = 0.0076 + 0.0064 * (1 - v) + 0.0070 * halo;
+    px[i] = linearU8(r); px[i + 1] = linearU8(g); px[i + 2] = linearU8(b); px[i + 3] = 255;
+    pxF32[i] = r; pxF32[i + 1] = g; pxF32[i + 2] = b; pxF32[i + 3] = 1;
   }
-  return { width: w, height: h, base: px };
+  return { width: w, height: h, base: px, baseF32: pxF32 };
 }
 const MAP_BASE = 1, MAP_NORMAL = 2, MAP_ORM = 4, MAP_EM = 8, MAP_AO = 16, MAP_ALPHA = 32;
 function materialOf(opts) {
@@ -818,13 +874,22 @@ function materialOf(opts) {
     flipY: !!opts.flipY,
     mapMask: opts.mapMask ?? (MAP_BASE | MAP_ORM | MAP_AO | MAP_ALPHA),
   };
+  m.baseF32 = opts.baseF32 || linFromBytes(m.base, false);
+  m.normF32 = opts.normF32 || linFromBytes(m.norm, false);
+  m.ormF32 = opts.ormF32 || linFromBytes(m.orm, false);
+  m.emF32 = opts.emF32 || (m.emHdr ? m.emHdr : linFromBytes(m.em, false));
+  m.aoF32 = opts.aoF32 || linFromBytes(m.ao, false);
+  m.alphaF32 = opts.alphaF32 || linFromBytes(m.alpha, false);
   if (opts.emHdr) m.emHdr = opts.emHdr;
   return m;
 }
 function uniformPbr(rgb, metallic, roughness) {
   const n = 1, base = new Uint8Array([Math.round(rgb[0] * 255), Math.round(rgb[1] * 255), Math.round(rgb[2] * 255), 255]);
   const orm = new Uint8Array([255, Math.round(roughness * 255), 255, 255]);
-  return materialOf({ width: n, height: n, base, orm, ao: orm, metallic });
+  const baseF32 = new Float32Array([rgb[0], rgb[1], rgb[2], 1]);
+  const ormF32 = new Float32Array([1, roughness, 1, 1]);
+  return materialOf({ width: n, height: n, base, orm, ao: orm, baseF32,
+    ormF32, aoF32: ormF32, metallic });
 }
 function makeMaterials(seed, gltfs) {
   const FS = 512;
@@ -838,17 +903,23 @@ function makeMaterials(seed, gltfs) {
   const decalBin = atob(SHOWCASE_DECAL_B64), decalSrgb = new Uint8Array(decalBin.length);
   for (let i = 0; i < decalBin.length; i++) decalSrgb[i] = decalBin.charCodeAt(i);
   const decalBase = new Uint8Array(decalSrgb.length);
+  const decalBaseF32 = new Float32Array(decalSrgb.length);
   for (let i = 0; i < decalSrgb.length; i += 4) {
     decalBase[i] = linearU8(SRGB_TO_LINEAR[decalSrgb[i]] / 255 * 0.017);
     decalBase[i + 1] = linearU8(SRGB_TO_LINEAR[decalSrgb[i + 1]] / 255 * 0.020);
     decalBase[i + 2] = linearU8(SRGB_TO_LINEAR[decalSrgb[i + 2]] / 255 * 0.027);
     decalBase[i + 3] = 255;
+    decalBaseF32[i] = SDEC[decalSrgb[i]] * 0.017;
+    decalBaseF32[i + 1] = SDEC[decalSrgb[i + 1]] * 0.020;
+    decalBaseF32[i + 2] = SDEC[decalSrgb[i + 2]] * 0.027;
+    decalBaseF32[i + 3] = 1;
   }
   const decalOrm = new Uint8Array([255, 255, 255, 255]);
   const out = {
     floor: materialOf({ width: FS, height: FS, base: floor.base, orm: floor.orm, ao: floor.ao,
-      metallic: 0.02, roughnessFactor: 0.82 }),
+      baseF32: floor.baseF32, metallic: 0.02, roughnessFactor: 0.82 }),
     backdrop: materialOf({ width: bd.width, height: bd.height, base: bd.base, orm: bdOrm, ao: bdOrm,
+      baseF32: bd.baseF32, ormF32: linFromBytes(bdOrm, false),
       emissive: [0.004, 0.006, 0.012], metallic: 0 }),
     plinth: uniformPbr([0.050, 0.058, 0.074], 0.55, 0.54),
     trim: uniformPbr([0.68, 0.46, 0.20], 0.85, 0.38),
@@ -857,10 +928,13 @@ function makeMaterials(seed, gltfs) {
       orm: new Uint8Array([255, Math.round(0.35 * 255), 255, 255]),
       em: new Uint8Array([255, 255, 255, 255]),
       emHdr: new Float32Array([1.8, 0.62, 0.14, 1]),
+      baseF32: new Float32Array([0.25, 0.09, 0.02, 1]),
+      ormF32: new Float32Array([1, 0.35, 1, 1]),
       emissive: [1.8, 0.62, 0.14], metallic: 0, mapMask: MAP_BASE | MAP_ORM | MAP_EM }),
     decal: materialOf({ width: 128, height: 128,
       base: decalBase, orm: decalOrm, ao: decalOrm,
-      metallic: 0.02, roughnessFactor: 0.82, mapMask: MAP_BASE | MAP_ORM | MAP_AO }),
+      baseF32: decalBaseF32, metallic: 0.02, roughnessFactor: 0.82,
+      mapMask: MAP_BASE | MAP_ORM | MAP_AO }),
     white: materialOf({}),
   };
   for (const g of gltfs) {
@@ -870,8 +944,8 @@ function makeMaterials(seed, gltfs) {
     const base = img(m.baseTex), orm = img(m.ormTex), nrm = img(m.normalTex);
     const em = img(m.emissiveTex), occ = img(m.occlusionTex);
     // glTF baseColor/emissive textures are sRGB; the GPU shaders sample linear maps.
-    const linBase = base ? srgbToLinearRgba(base.data) : null;
-    const linEm = em ? srgbToLinearRgba(em.data) : null;
+    const baseF32 = base ? linFromBytes(base.data, true) : null;
+    const emF32 = em ? linFromBytes(em.data, true) : null;
     const w = base ? base.width : 1, h = base ? base.height : 1;
     const defOrm = new Uint8Array(w * h * 4);
     for (let i = 0; i < w * h; i++) {
@@ -888,7 +962,7 @@ function makeMaterials(seed, gltfs) {
     if (em) {
       emHdr = new Float32Array(w * h * 4);
       for (let i = 0; i < w * h; i++) for (let c = 0; c < 3; c++)
-        emHdr[i * 4 + c] = linEm[i * 4 + c] / 255 * emFactor[c];
+        emHdr[i * 4 + c] = emF32[i * 4 + c] * emFactor[c];
       for (let i = 0; i < w * h; i++) emHdr[i * 4 + 3] = 1;
     }
     let mask = MAP_BASE | MAP_ORM | MAP_AO | MAP_ALPHA;
@@ -896,11 +970,16 @@ function makeMaterials(seed, gltfs) {
     if (em) mask |= MAP_EM;
     out[g === gltfs[0] ? 'helmet' : 'fox'] = materialOf({
       width: w, height: h,
-      base: linBase,
+      base: base ? srgbToLinearRgba(base.data) : null,
+      baseF32: baseF32 || null,
       norm: nrm ? nrm.data : null,
+      normF32: nrm ? linFromBytes(nrm.data, false) : null,
       orm: orm ? orm.data : defOrm,
-      em: linEm || defEm,
+      ormF32: orm ? linFromBytes(orm.data, false) : linFromBytes(defOrm, false),
+      em: defEm,
+      emF32: emF32 || linFromBytes(defEm, false),
       ao: occ ? occ.data : null,
+      aoF32: occ ? linFromBytes(occ.data, false) : null,
       emissive: emRgb,
       baseFactor: m.baseFactor,
       metallic: m.metallic,
@@ -1377,6 +1456,7 @@ function createGLRenderer(w, h) {
   installPbr(host);
   const gl = canvas.getContext('webgl2');
   if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float missing');
+  gl.getExtension('OES_texture_float_linear');
   const timer = attachGpuTimer(gl);
   host.setMemory({ buffer: new ArrayBuffer(65536) });
   const session = host.gl_create_session(w, h);
@@ -1388,32 +1468,29 @@ function createGLRenderer(w, h) {
     : QS.get('only') === 'albedo' ? 'out_color = vec4(albedo, alpha);'
     : QS.get('only') === 'ndv' ? 'out_color = vec4(vec3(max(dot(nd, v), 0.0)), alpha);'
     : 'out_color = vec4(max(color + idiff + ispec + surfEm, vec3(0.0)), alpha);');
-  const pbrProg = cp(SHOWCASE_PBR_VS_NORMAL_FIX(GLSL_PBR_VS), dbgPbr);
+  const pbrFs = dbgPbr
+    .replace('out vec4 out_color;', 'layout(location = 0) out vec4 out_color;\nlayout(location = 1) out float out_lin_depth;')
+    .replace('uniform mat4 view_proj;', 'uniform mat4 view_proj;\nuniform mat4 inverse_view_proj;\nuniform vec2 shade_size;')
+    .replace('out_color = vec4(max(color + idiff + ispec + surfEm, vec3(0.0)), alpha);',
+             'out_color = vec4(max(color + idiff + ispec + surfEm, vec3(0.0)), alpha);\n    out_lin_depth = gl_FragCoord.z;');
+  const pbrProg = cp(SHOWCASE_PBR_VS_NORMAL_FIX(GLSL_PBR_VS), pbrFs);
   const U = n => gl.getUniformLocation(pbrProg, n);
   const shadowProg = cp(GLSL_PBR_VS, '#version 300 es\nprecision highp float;\nout vec4 out_color;\nvoid main(){out_color=vec4(1.0);}');
   const SU = n => gl.getUniformLocation(shadowProg, n);
-  const P = { ...SHOWCASE_POST_GLSL,
-    final: SHOWCASE_POST_GLSL.final
-      .replace("if (mx - mn >= 0.06)", QS.has("nofxaa") ? "if (false)" : "if (mx - mn >= 0.06)")
-      .replace("* 0.0008;", QS.has("nograin") ? "* 0.0;" : "* 0.0008;")
-      .replace("0.46 * tv", QS.has("novig") ? "0.0 * tv" : "0.46 * tv"),
-    final: QS.has('shadow') ? `#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform sampler2D hdr_tex;
-out vec4 out_color;
-void main() { out_color = vec4(vec3(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 0).r), 1.0); }
-` : QS.has('hdr') ? `#version 300 es
-precision highp float;
-in vec2 v_uv;
-uniform sampler2D hdr_tex;
-out vec4 out_color;
-vec3 senc(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(0.4166666666666667)) - 0.055, step(vec3(0.0031308), c)); }
-void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 0).rgb * ${QS.get('hdr') || '0.05'}), 1.0); }
-` : SHOWCASE_POST_GLSL.final };
+  const P = SHOWCASE_POST_GLSL;
   const ssaoProg = cp(P.vs, P.ssao), brightProg = cp(P.vs, P.bright);
   const downProg = cp(P.vs, P.downsample), upProg = cp(P.vs, P.upsample);
+  const compProg = cp(P.vs, P.composite), fxaaProg = cp(P.vs, P.fxaa);
+  const vigProg = cp(P.vs, P.vignette), grainProg = cp(P.vs, P.grain);
   const postProg = cp(P.vs, P.final);
+  const sdecF32 = (() => {
+    const bits = atob(SHOWCASE_SDEC_B64);
+    const dv = new DataView(new ArrayBuffer(1024));
+    for (let i = 0; i < 1024; i++) dv.setUint8(i, bits.charCodeAt(i));
+    const out = new Float32Array(256);
+    for (let i = 0; i < 256; i++) out[i] = dv.getFloat32(i * 4, true);
+    return out;
+  })();
   const postVao = gl.createVertexArray();
   const postVbo = gl.createBuffer();
   gl.bindVertexArray(postVao);
@@ -1443,23 +1520,21 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
       throw new Error('FBO incomplete: ' + gl.checkFramebufferStatus(gl.FRAMEBUFFER));
     return f;
   };
-  const sceneHdr = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+  const sceneHdr = mkTex2d(w, h, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
   const sceneDepth = mkTex2d(w, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
   const sceneFbo = mkFbo(sceneHdr, sceneDepth);
-  const ssaoTex = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const ssaoFbo = mkFbo(ssaoTex);
-  const brightTex = mkTex2d(w, h, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const brightFbo = mkFbo(brightTex);
+  const F32 = (tw, th) => mkTex2d(tw, th, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+  const ssaoTex = F32(w, h), brightTex = F32(w, h);
+  const ssaoFbo = mkFbo(ssaoTex), brightFbo = mkFbo(brightTex);
   const hw = w >> 1, hh = h >> 1, qw = hw >> 1, qh = hh >> 1, ew = qw >> 1, eh = qh >> 1;
-  const half0 = mkTex2d(hw, hh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const half1 = mkTex2d(hw, hh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const quarter0 = mkTex2d(qw, qh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const quarter1 = mkTex2d(qw, qh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
-  const eighth = mkTex2d(ew, eh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+  const half0 = F32(hw, hh), half1 = F32(hw, hh);
+  const quarter0 = F32(qw, qh), quarter1 = F32(qw, qh);
+  const eighth = F32(ew, eh);
   const half0Fbo = mkFbo(half0), half1Fbo = mkFbo(half1);
   const quarter0Fbo = mkFbo(quarter0), quarter1Fbo = mkFbo(quarter1), eighthFbo = mkFbo(eighth);
+  const compTex = F32(w, h), fxaaTex = F32(w, h), vigTex = F32(w, h), grainTex = F32(w, h);
+  const compFbo = mkFbo(compTex), fxaaFbo = mkFbo(fxaaTex), vigFbo = mkFbo(vigTex), grainFbo = mkFbo(grainTex);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
   const tex2d = (data, w0, h0, nearest = false, flip = false, hdr = false) => {
     if (data.length === 4 && w0 * h0 > 1) {
       const full = new data.constructor(w0 * h0 * 4);
@@ -1473,8 +1548,13 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
-    gl.texImage2D(gl.TEXTURE_2D, 0, hdr ? gl.RGBA16F : gl.RGBA8, w0, h0, 0, gl.RGBA,
-      hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, hdr ? floatRgbaToHalf(data) : data);
+    const isF32 = data instanceof Float32Array;
+    if (isF32) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w0, h0, 0, gl.RGBA, gl.FLOAT, data);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, hdr ? gl.RGBA16F : gl.RGBA8, w0, h0, 0, gl.RGBA,
+        hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, hdr ? floatRgbaToHalf(data) : data);
+    }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     return t;
   };
@@ -1482,9 +1562,10 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
   for (const [name, m] of Object.entries(materials)) {
     const f = m.flipY, W = m.width, H = m.height;
     mapTextures[name] = {
-      base: tex2d(m.base, W, H, false, f), norm: tex2d(m.norm, W, H, false, f),
-      orm: tex2d(m.orm, W, H, false, f), em: tex2d(m.emHdr || m.em, W, H, false, f, !!m.emHdr),
-      ao: tex2d(m.ao, W, H, false, f), alpha: tex2d(m.alpha, W, H, false, f),
+      base: tex2d(m.baseF32 || m.base, W, H, false, f), norm: tex2d(m.normF32 || m.norm, W, H, false, f),
+      orm: tex2d(m.ormF32 || m.orm, W, H, false, f),
+      em: tex2d(m.emHdr || m.emF32 || m.em, W, H, false, f, !!m.emHdr),
+      ao: tex2d(m.aoF32 || m.ao, W, H, false, f), alpha: tex2d(m.alphaF32 || m.alpha, W, H, false, f),
     };
   }
   const iblCubes = cubeHalf.map(lvl => {
@@ -1645,6 +1726,8 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
       gl.bindBuffer(gl.UNIFORM_BUFFER, lightUbo);
       gl.bufferSubData(gl.UNIFORM_BUFFER, 0, ubo);
       gl.uniformMatrix4fv(U('view_proj'), false, camera.viewProj);
+      gl.uniformMatrix4fv(U('inverse_view_proj'), false, m4inv(camera.viewProj));
+      gl.uniform2f(U('shade_size'), w, h);
       gl.uniform3fv(U('camera_pos'), camera.eye);
       gl.uniform1f(U('ibl_intensity'), 1.0);
       for (let c = 0; c < 4; c++) {
@@ -1686,22 +1769,22 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
       // Exact CPU post stack.
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
       gl.depthMask(false);
-      if (QS.has('shadow')) {
-        postPass(null, SH, SH, postProg, u => bindPostTex(u, 'hdr_tex', 0, depthTex));
+      if (QS.has('dbghdr')) {
         timer.end();
-        const small = new Uint8Array(SH * SH * 4);
-        gl.readPixels(0, 0, SH, SH, gl.RGBA, gl.UNSIGNED_BYTE, small);
-        const raw = new Uint8Array(job.width * job.height * 4);
-        for (let y = 0; y < SH; y++)
-          raw.set(small.subarray(y * SH * 4, (y + 1) * SH * 4), y * job.width * 4);
-        return { raw, gpu_ms: timer.collect(), adapter, gpu_error: errs.length ? errs.join(' | ') : null };
+        gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo);
+        const f32 = new Float32Array(w * h * 4);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, f32);
+        const raw = new Uint8Array(f32.buffer);
+        const flip = new Uint8Array(raw.length);
+        const stride = w * 16;
+        for (let y = 0; y < h; y++)
+          flip.set(raw.subarray((h - 1 - y) * stride, (h - y) * stride), y * stride);
+        return { raw: flip, gpu_ms: timer.collect(), adapter, gpu_error: errs.length ? errs.join(' | ') : null };
       }
-      if (QS.has('nossao')) { gl.bindFramebuffer(gl.FRAMEBUFFER, ssaoFbo); gl.bindTexture(gl.TEXTURE_2D, sceneHdr); }
-      else
       postPass(ssaoFbo, w, h, ssaoProg, u => {
         bindPostTex(u, 'hdr_tex', 0, sceneHdr);
         bindPostTex(u, 'depth_tex', 1, sceneDepth);
-        gl.uniform4f(u('p'), w, h, 0.01, 0.75);
+        gl.uniform4f(u('p'), w, h, 0.01, QS.has('nossao') ? 0 : 0.75);
       });
       postPass(brightFbo, w, h, brightProg, u => bindPostTex(u, 'hdr_tex', 0, ssaoTex));
       postPass(half0Fbo, hw, hh, downProg, u => bindPostTex(u, 'hdr_tex', 0, brightTex));
@@ -1717,11 +1800,21 @@ void main() { out_color = vec4(senc(texelFetch(hdr_tex, ivec2(gl_FragCoord.xy), 
         bindPostTex(u, 'dst_tex', 1, half0);
         gl.uniform4f(u('p'), hw, hh, 0, 0);
       });
-      postPass(null, w, h, postProg, u => {
+      postPass(compFbo, w, h, compProg, u => {
         bindPostTex(u, 'hdr_tex', 0, ssaoTex);
         bindPostTex(u, 'bloom_tex', 1, half1);
-        gl.uniform4f(u('post_params'), exposure, job.frame_index + 1, QS.has('nobloom') ? 0 : 0.18, w);
-        gl.uniform2f(u('post_size'), w, h);
+        gl.uniform4f(u('p'), w, h, QS.has('nobloom') ? 0 : 0.18, 0);
+      });
+      postPass(fxaaFbo, w, h, fxaaProg, u => bindPostTex(u, 'hdr_tex', 0, compTex));
+      postPass(vigFbo, w, h, vigProg, u => bindPostTex(u, 'hdr_tex', 0, fxaaTex));
+      postPass(grainFbo, w, h, grainProg, u => {
+        bindPostTex(u, 'hdr_tex', 0, vigTex);
+        gl.uniform4f(u('p'), w, h, job.frame_index + 1, QS.has('nograin') ? 0 : 0.0008);
+      });
+      postPass(null, w, h, postProg, u => {
+        bindPostTex(u, 'hdr_tex', 0, grainTex);
+        gl.uniform4f(u('post_params'), exposure, QS.has('qbyte') ? 1 : 0, 0, w);
+        gl.uniform1fv(u('sdec[0]'), sdecF32);
       });
       checkErr('post');
       timer.end();
@@ -1749,13 +1842,35 @@ async function createWgpuRenderer(w, h) {
   host.setMemory({ buffer: readback.buffer });
   const session = host.wgpu_create_session(w, h);
   const s = host.sessions[session - 1];
-  const chk = await device.createShaderModule({ code: SHOWCASE_WGSL_PBR_FS }).getCompilationInfo();
+  const wgslPbrFs = SHOWCASE_WGSL_PBR_FS
+    .replace('@fragment fn fs(i: VSOut) -> @location(0) vec4f {',
+             'struct FOut{@location(0) color:vec4f,@location(1) lindepth:f32};\n@fragment fn fs(i: VSOut) -> FOut {')
+    .replace('return vec4f(max(color + idiff + ispec + surfEm, vec3f(0.0)), alpha);',
+             'var fout:FOut; fout.color=vec4f(max(color + idiff + ispec + surfEm, vec3f(0.0)), alpha); fout.lindepth=i.pos.z; return fout;');
+  const chk = await device.createShaderModule({ code: wgslPbrFs }).getCompilationInfo();
   const wsErr = chk.messages.filter(m => m.type === 'error').map(m => m.lineNum + ':' + m.linePos + ' ' + m.message);
   if (wsErr.length) throw new Error('WGSL PBR FS: ' + wsErr.join(' | '));
   const wgslPbrVs = SHOWCASE_WGSL_PBR_VS_FIX(wgslSources.vs);
-  const pbrPipe = await host.wgpu_pbr_pipeline(session, 1, wgslPbrVs,
-    SHOWCASE_WGSL_PBR_FS, 104, 1);
-  if (!pbrPipe) throw new Error(host.error || 'wgpu_pbr_pipeline failed');
+  s.hdr.destroy();
+  s.hdr = device.createTexture({ size: [w, h], format: 'rgba32float',
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  const pbrVertexLayout = () => [{ arrayStride: 104, attributes: [
+    ['float32x3',0],['float32x3',12],['float32x2',24],['float32x2',32],
+    ['float32x4',40],['uint32x4',56],['float32x4',72],['float32x4',88]]
+    .map(([format, offset], k) => ({ shaderLocation: k, format, offset })) },
+    { arrayStride: 96, stepMode: 'instance',
+      attributes: [8,9,10,11,12,13].map((l, k) => ({ shaderLocation: l, offset: k * 16, format: 'float32x4' })) }];
+  if (!host.wgpu_pbr_bind_groups(session, {})) throw new Error('pbr bind groups failed: ' + (host.error || s.lastError || 'unknown'));
+  const pbrPipe = await device.createRenderPipelineAsync({
+    layout: s.pbrLayouts.p,
+    vertex: { module: device.createShaderModule({ code: wgslPbrVs }), entryPoint: 'vs',
+      buffers: pbrVertexLayout() },
+    fragment: { module: device.createShaderModule({ code: wgslPbrFs }), entryPoint: 'fs',
+      targets: [{ format: 'rgba32float' }, { format: 'r32float' }] },
+    primitive: { topology: 'triangle-list', cullMode: 'none' },
+    depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
+  });
+  s.pipelines.push(pbrPipe);
   const helmetPipe = await device.createRenderPipelineAsync({
     layout: s.pbrLayouts.p,
     vertex: { module: device.createShaderModule({ code: wgslPbrVs }), entryPoint: 'vs',
@@ -1765,14 +1880,13 @@ async function createWgpuRenderer(w, h) {
         .map(([format, offset], k) => ({ shaderLocation: k, format, offset })) },
       { arrayStride: 96, stepMode: 'instance',
         attributes: [8,9,10,11,12,13].map((l, k) => ({ shaderLocation: l, offset: k * 16, format: 'float32x4' })) }] },
-    fragment: { module: device.createShaderModule({ code: SHOWCASE_WGSL_PBR_FS }), entryPoint: 'fs',
-      targets: [{ format: s.hdr.format }] },
+    fragment: { module: device.createShaderModule({ code: wgslPbrFs }), entryPoint: 'fs',
+      targets: [{ format: 'rgba32float' }, { format: 'r32float' }] },
     primitive: { topology: 'triangle-list', cullMode: 'back' },
     depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' },
   });
   s.pipelines.push(helmetPipe);
   const helmetPipeHandle = s.pipelines.length;
-  if (!host.wgpu_pbr_bind_groups(session, {})) throw new Error('pbr bind groups failed: ' + (host.error || s.lastError || 'unknown'));
   const shadowPipe = await host.wgpu_pbr_shadow_pipeline(session, 1, wgslSources.shadow);
   if (!shadowPipe) throw new Error(host.error || 'wgpu_pbr_shadow_pipeline failed');
   const G = s.pbrGroups;
@@ -1827,11 +1941,10 @@ async function createWgpuRenderer(w, h) {
     }
     return { size: d, faces };
   };
-  const wgpuCube = [cubeHalfWgpu[0], downsampleHalf(cubeHalfWgpu[1]), downsampleHalf(cubeHalfWgpu[2])];
-  cubeHalfWgpu = wgpuCube;
+  cubeHalfWgpu = [cubeHalfWgpu[0], cubeHalfWgpu[2]];
   const L = cubeHalfWgpu[0].size;
   const cubeTex = device.createTexture({
-    size: [L, L, 6], format: 'rgba16float', mipLevelCount: cubeHalfWgpu.length,
+    size: [L, L, 6], format: 'rgba16float', mipLevelCount: 2,
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   });
   for (let level = 0; level < cubeHalfWgpu.length; level++) {
@@ -1851,7 +1964,7 @@ async function createWgpuRenderer(w, h) {
     addressModeU: 'repeat', addressModeV: 'repeat' });
   const csamp = device.createSampler({ compare: 'less', magFilter: 'linear', minFilter: 'linear' });
   const esamp = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-  const P = s.pipelines[pbrPipe - 1];
+  const P = pbrPipe;
   const mapTextures = {};
   for (const [name, m] of Object.entries(materials)) {
     const flipRows = (data, rowFloats) => {
@@ -1867,7 +1980,7 @@ async function createWgpuRenderer(w, h) {
         for (let i = 0; i < full.length; i += 4) full.set(data, i);
         data = full;
       }
-      if (hdr) {
+      if (hdr || data instanceof Float32Array) {
         const t = device.createTexture({ size: [m.width, m.height], format: 'rgba16float',
           usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
         device.queue.writeTexture({ texture: t }, floatRgbaToHalf(flipRows(data, 4)),
@@ -1890,9 +2003,10 @@ async function createWgpuRenderer(w, h) {
         emHdr[i * 4 + 3] = 1;
       }
     }
-    const em = emHdr ? mk(emHdr, true) : mk(rgba8ToFloat(m.em), true);
-    mapTextures[name] = [mk(m.base, false), mk(m.norm, false), mk(m.orm, false),
-                         em, mk(m.ao, false), mk(m.alpha, false)];
+    const em = emHdr ? mk(emHdr, true) : mk(m.emF32 || rgba8ToFloat(m.em), true);
+    mapTextures[name] = [mk(m.baseF32 || m.base, false), mk(m.normF32 || m.norm, false),
+                         mk(m.ormF32 || m.orm, false),
+                         em, mk(m.aoF32 || m.ao, false), mk(m.alphaF32 || m.alpha, false)];
   }
   const makeG1 = (name) => device.createBindGroup({
     layout: P.getBindGroupLayout(1),
@@ -1922,26 +2036,39 @@ async function createWgpuRenderer(w, h) {
   ] });
   const g3Static = makeG3(morphStatic), g3Skinned = makeG3(morphSkinned);
 
-  // Exact CPU post-stack targets and pipelines.
+  // Exact CPU post-stack targets and pipelines (f32 throughout).
   const TU = GPUTextureUsage;
-  const mkPostTex = (tw, th, extra = 0) => device.createTexture({
-    size: [tw, th], format: 'rgba16float',
+  const mkPostTex = (tw, th, fmt = 'rgba32float', extra = 0) => device.createTexture({
+    size: [tw, th], format: fmt,
     usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING | extra,
   });
   const hw = w >> 1, hh = h >> 1, qw = hw >> 1, qh = hh >> 1, ew = qw >> 1, eh = qh >> 1;
-  const hdrTex = mkPostTex(w, h);
   const depthTex = device.createTexture({ size: [w, h], format: 'depth24plus',
     usage: TU.RENDER_ATTACHMENT | TU.TEXTURE_BINDING });
-  const ssaoTex = mkPostTex(w, h), brightTex = mkPostTex(w, h);
+  const linDepthTex = mkPostTex(w, h, 'r32float');
+  const hdrTex = mkPostTex(w, h, 'rgba32float', TU.COPY_SRC), ssaoTex = mkPostTex(w, h), brightTex = mkPostTex(w, h);
   const half0 = mkPostTex(hw, hh), half1 = mkPostTex(hw, hh);
   const quarter0 = mkPostTex(qw, qh), quarter1 = mkPostTex(qw, qh);
   const eighthTex = mkPostTex(ew, eh);
-  const finalTex = mkPostTex(w, h, TU.COPY_SRC);
-  const bytesPerRow = Math.ceil(w * 8 / 256) * 256;
+  const compTex = mkPostTex(w, h), fxaaTex = mkPostTex(w, h), vigTex = mkPostTex(w, h);
+  const grainTex = mkPostTex(w, h);
+  const finalTex = mkPostTex(w, h, 'rgba32float', TU.COPY_SRC);
+  const bytesPerRow = Math.ceil(w * 16 / 256) * 256;
   const readbackBuf = device.createBuffer({ size: bytesPerRow * h,
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const Q = SHOWCASE_POST_WGSL;
-  const mkPipe = (fs, bindings) => {
+  const sdecF32 = (() => {
+    const bits = atob(SHOWCASE_SDEC_B64);
+    const dv = new DataView(new ArrayBuffer(1024));
+    for (let i = 0; i < 256; i++) dv.setUint8(i, bits.charCodeAt(i));
+    const out = new Float32Array(256);
+    for (let i = 0; i < 256; i++) out[i] = dv.getFloat32(i * 4, true);
+    return out;
+  })();
+  const sdecBuf = device.createBuffer({ size: 1024,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(sdecBuf, 0, sdecF32);
+  const mkPipe = (fs) => {
     const module = device.createShaderModule({ code: Q.vs + '\n' + fs });
     module.getCompilationInfo().then(inf => {
       for (const m of inf.messages) if (m.type === 'error') host.error = 'WGSL post: ' + m.message;
@@ -1949,25 +2076,27 @@ async function createWgpuRenderer(w, h) {
     return device.createRenderPipeline({
       layout: 'auto',
       vertex: { module: device.createShaderModule({ code: Q.vs }), entryPoint: 'vs' },
-      fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba16float' }] },
+      fragment: { module, entryPoint: 'fs', targets: [{ format: 'rgba32float' }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
     });
   };
-  const uBuf = (vals) => {
-    const b = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    device.queue.writeBuffer(b, 0, new Float32Array(vals));
+  const uBuf = (floats) => {
+    const b = device.createBuffer({ size: Math.max(16, floats.length * 4),
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(b, 0, new Float32Array(floats));
     s.buffers.push(b);
     return b;
   };
   const ssaoPipe = mkPipe(Q.ssao), brightPipe = mkPipe(Q.bright);
-  const downPipe = mkPipe(Q.downsample), upPipe = mkPipe(Q.upsample), finalPipe = mkPipe(Q.final);
-  const postU = uBuf([1, 1.12, 0.18, 1]);
-  const mkBg = (pipe, entries) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
-  const ssaoBG = mkBg(ssaoPipe, [
+  const downPipe = mkPipe(Q.downsample), upPipe = mkPipe(Q.upsample);
+  const compPipe = mkPipe(Q.composite), fxaaPipe = mkPipe(Q.fxaa);
+  const vigPipe = mkPipe(Q.vignette), grainPipe = mkPipe(Q.grain), finalPipe = mkPipe(Q.final);
+  const ssaoBG = device.createBindGroup({ layout: ssaoPipe.getBindGroupLayout(0), entries: [
     { binding: 0, resource: hdrTex.createView() },
     { binding: 1, resource: depthTex.createView() },
-    { binding: 2, resource: { buffer: uBuf([w, h, 0.01, 0.75]) } },
-  ]);
+    { binding: 2, resource: { buffer: uBuf([w, h, 0.01, QS.has('nossao') ? 0 : 0.75, 0, 0, 0, 0]) } },
+  ] });
+  const mkBg = (pipe, entries) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
   const brightBG = mkBg(brightPipe, [{ binding: 0, resource: ssaoTex.createView() }]);
   const downBG = (v) => mkBg(downPipe, [{ binding: 0, resource: v }]);
   const upBG = (src, dst, dw, dh) => mkBg(upPipe, [
@@ -1979,12 +2108,26 @@ async function createWgpuRenderer(w, h) {
   const downQuarter = downBG(quarter0.createView());
   const upQuarter = upBG(eighthTex.createView(), quarter0.createView(), qw, qh);
   const upHalf = upBG(quarter1.createView(), half0.createView(), hw, hh);
-  const finalBG = mkBg(finalPipe, [
+  const compBG = mkBg(compPipe, [
     { binding: 0, resource: ssaoTex.createView() },
     { binding: 1, resource: half1.createView() },
-    { binding: 2, resource: { buffer: postU } },
+    { binding: 2, resource: { buffer: uBuf([w, h, 0.18, 0]) } },
   ]);
-  const runPost = (enc) => {
+  const fxaaBG = mkBg(fxaaPipe, [{ binding: 0, resource: compTex.createView() }]);
+  const vigBG = mkBg(vigPipe, [{ binding: 0, resource: fxaaTex.createView() }]);
+  const grainU = uBuf([w, h, 1, 0.0008]);
+  const grainBG = mkBg(grainPipe, [
+    { binding: 0, resource: vigTex.createView() },
+    { binding: 1, resource: { buffer: grainU } },
+  ]);
+  const finalU = uBuf([1.12, 0, 0, 0]);
+  const finalBG = mkBg(finalPipe, [
+    { binding: 0, resource: grainTex.createView() },
+    { binding: 1, resource: { buffer: finalU } },
+  ]);
+  const runPost = (enc, frameIndex, exposure) => {
+    device.queue.writeBuffer(grainU, 0, new Float32Array([w, h, frameIndex + 1, QS.has('nograin') ? 0 : 0.0008]));
+    device.queue.writeBuffer(finalU, 0, new Float32Array([exposure, QS.has('qbyte') ? 1 : 0, 0, 0]));
     const step = (pipe, bg, view) => {
       const pass = enc.beginRenderPass({ colorAttachments: [{
         view, clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
@@ -1997,6 +2140,10 @@ async function createWgpuRenderer(w, h) {
     step(downPipe, downQuarter, eighthTex.createView());
     step(upPipe, upQuarter, quarter1.createView());
     step(upPipe, upHalf, half1.createView());
+    step(compPipe, compBG, compTex.createView());
+    step(fxaaPipe, fxaaBG, fxaaTex.createView());
+    step(vigPipe, vigBG, vigTex.createView());
+    step(grainPipe, grainBG, grainTex.createView());
     step(finalPipe, finalBG, finalTex.createView());
   };
 
@@ -2033,9 +2180,9 @@ async function createWgpuRenderer(w, h) {
       device.queue.writeBuffer(shadowUbo, 0, shData);
       const frameData = new Float32Array(56);
       frameData.set(viewProj, 0); frameData.set(camera.view, 16);
-      frameData.set(m4id(), 32);
+      frameData.set(m4inv(viewProj), 32);
       frameData.set([camera.eye[0], camera.eye[1], camera.eye[2], 0], 48);
-      frameData.set([1, 1.0, 0, 0], 52);
+      frameData.set([1, w, 0, h], 52);
       device.queue.writeBuffer(G.frame, 0, frameData);
       device.queue.writeBuffer(G.lights, 0, packWgpuLights(lights));
       const envData = new Float32Array(44);
@@ -2050,7 +2197,6 @@ async function createWgpuRenderer(w, h) {
       device.queue.writeBuffer(morphSkinned, 0, morphData);
       device.queue.writeBuffer(skinBuf, 0, sk.palette);
       G.g2 = g2;
-      device.queue.writeBuffer(postU, 0, new Float32Array([WGPU_EXPOSURE_SCALE * fade, w, 0.18, h]));
       const meshes = draws.map((d, di) => getMesh(d.geo, d.skinned, di));
       for (let di = 0; di < draws.length; di++) {
         const m = materials[draws[di].matName] || materials.white;
@@ -2081,8 +2227,12 @@ async function createWgpuRenderer(w, h) {
       }
       // Main PBR pass into linear HDR + depth32float.
       const mp = enc.beginRenderPass({
-        colorAttachments: [{ view: hdrTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 },
-          loadOp: 'clear', storeOp: 'store' }],
+        colorAttachments: [
+          { view: hdrTex.createView(), clearValue: { r: 0, g: 0, b: 0, a: 1 },
+            loadOp: 'clear', storeOp: 'store' },
+          { view: linDepthTex.createView(), clearValue: { r: 1, g: 0, b: 0, a: 1 },
+            loadOp: 'clear', storeOp: 'store' },
+        ],
         depthStencilAttachment: { view: depthTex.createView(), depthClearValue: 1.0,
           depthLoadOp: 'clear', depthStoreOp: 'store' },
       });
@@ -2097,8 +2247,11 @@ async function createWgpuRenderer(w, h) {
         mp.drawIndexed(mesh.idx, 1, 0, 0, 0);
       }
       mp.end();
-      runPost(enc);
-      enc.copyTextureToBuffer({ texture: finalTex }, { buffer: readbackBuf, bytesPerRow }, [w, h]);
+      if (QS.has('dbghdr')) {
+        enc.copyTextureToBuffer({ texture: hdrTex }, { buffer: readbackBuf, bytesPerRow }, [w, h]);
+      } else runPost(enc, job.frame_index, WGPU_EXPOSURE_SCALE * fade);
+      if (!QS.has('dbghdr'))
+        enc.copyTextureToBuffer({ texture: finalTex }, { buffer: readbackBuf, bytesPerRow }, [w, h]);
       device.queue.submit([enc.finish()]);
       return { async finish() {
         const err = await device.popErrorScope();
@@ -2106,15 +2259,15 @@ async function createWgpuRenderer(w, h) {
         await readbackBuf.mapAsync(GPUMapMode.READ);
         const src = new Uint8Array(readbackBuf.getMappedRange());
         const dv = new DataView(src.buffer, src.byteOffset, src.byteLength);
-        const hf = (bits) => {
-          const e = (bits >>> 10) & 31, m = bits & 1023;
-          return e === 0 ? Math.pow(2, -14) * (m / 1024)
-               : e === 31 ? 1 : Math.pow(2, e - 15) * (1 + m / 1024);
-        };
+        if (QS.has('dbghdr')) {
+          const out = new Uint8Array(w * h * 16);
+          for (let y = 0; y < h; y++) out.set(src.subarray(y * bytesPerRow, y * bytesPerRow + w * 16), y * w * 16);
+          return { raw: out, lit: 0, gpu_ms: null, gpu_error: null, adapter };
+        }
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const so = y * bytesPerRow + x * 8, o = (y * w + x) * 4;
+          const so = y * bytesPerRow + x * 16, o = (y * w + x) * 4;
           for (let c = 0; c < 3; c++)
-            readback[o + c] = Math.round(Math.min(1, hf(dv.getUint16(so + c * 2, true))) * 255);
+            readback[o + c] = Math.round(Math.min(1, Math.max(0, dv.getFloat32(so + c * 4, true))) * 255);
           readback[o + 3] = 255;
         }
         readbackBuf.unmap();
@@ -2227,6 +2380,24 @@ async function main() {
       let out = renderer.render(state);
       if (out.finish) out = await out.finish();
       let raw = applyVignette(out.raw, job.width, job.height, 0);
+      if (!QS.has('qbyte')) raw = applyCpuExtraSrgb(raw);
+      if (QS.has('dbghdr')) {
+        const st = {
+          frame_index: job.index, time_s: job.time_s, width: job.width, height: job.height,
+          pixel_blake3: blake3Hex(raw), backend: BACKEND, seed: job.seed, adapter: renderer.adapter,
+          gpu_error: out.gpu_error, lit_pixels: 0, gpu_ms: out.gpu_ms,
+        };
+        const tiny = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+        await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stats: st, png_b64: tiny }),
+        }, 20000);
+        await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=raw`, {
+          method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: raw,
+        }, 20000);
+        currentJob = null;
+        continue;
+      }
       raw = drawOverlays(raw, job.width, job.height, job.time_s);
       let lit = 0;
       for (let i = 0; i < raw.length; i += 4)

@@ -117,9 +117,6 @@ void main() {
         vec3 tn = texture(normal_map, tuv).xyz * 2.0 - 1.0;
         n = normalize(t * tn.x * pbr_params.w + b * tn.y * pbr_params.w + nn * max(tn.z, 0.0));
     }
-    // CPU shade_pixel_v2 reconstructs world from G-buffer ZO depth with
-    // ndc.z = s.depth * 2 - 1, placing the shading point along the view ray
-    // closer to the camera; mirror that exact view_dir for direct/IBL parity.
     float dTrue = length(v_world_pos - camera_pos);
     float sDepth = 1.002004008 - 0.100200401 / max(dTrue, 1e-4);
     float ndcShade = sDepth * 2.0 - 1.0;
@@ -181,13 +178,11 @@ void main() {
     vec3 fv = fresnel(ndv, f0);
     vec3 idiff = (sh9_irradiance(n) * ibl_intensity) * albedo * (1.0 - metal) * (1.0 - fv) * ao;
     vec3 rDir = normalize(2.0 * ndv * n - v);
-    float ef = clamp(rough, 0.0, 1.0) * 2.0; int elo = int(min(ef, 2.0)); float et = ef - float(elo);
-    vec3 e0 = texture(ibl_cube0, rDir).rgb;
+    float ef = clamp(rough, 0.0, 1.0) * 2.0;
+    // CPU prefilter_ggx_cube(3,16): mip0 = mip1 = base32, mip2 = pre16(rough .5).
     vec3 e1 = texture(ibl_cube1, rDir).rgb;
     vec3 e2 = texture(ibl_cube2, rDir).rgb;
-    vec3 ea = elo == 0 ? e0 : e1;
-    vec3 eb = elo >= 1 ? e2 : e1;
-    vec3 env = mix(ea, eb, et) * ibl_intensity;
+    vec3 env = mix(e1, e2, clamp(ef - 1.0, 0.0, 1.0)) * ibl_intensity;
     ivec2 lutIj = ivec2(clamp(int(ndv * 16.0), 0, 15), clamp(int(rough * 16.0), 0, 15));
     vec2 ab = texelFetch(brdf_lut, lutIj, 0).rg;
     vec3 ispec = env * (f0 * ab.x + ab.y);
@@ -372,18 +367,21 @@ fn cpu_shadow(wpos: vec3f, n: vec3f) -> f32 {
     let fv = fresnel(ndv, f0);
     let idiff = sh9_irradiance(n) * albedo * (1.0 - metal) * (vec3f(1.0) - fv) * ao;
     let rDir = normalize(2.0 * ndv * n - v);
-    let ef = clamp(rough, 0.0, 1.0) * 2.0; let elo = i32(min(ef, 2.0)); let et = ef - f32(elo);
-    let envRad = mix(textureSampleLevel(ibl_cubemap, env_sampler, rDir, f32(elo)).rgb, textureSampleLevel(ibl_cubemap, env_sampler, rDir, f32(min(elo + 1, 2))).rgb, et);
+    // CPU prefilter_ggx_cube(3,16): mip0 = mip1 = base32, mip2 = pre16(rough .5).
+    let ef = clamp(rough, 0.0, 1.0) * 2.0;
+    let envRad = mix(textureSampleLevel(ibl_cubemap, env_sampler, rDir, 0.0).rgb,
+                     textureSampleLevel(ibl_cubemap, env_sampler, rDir, 1.0).rgb,
+                     clamp(ef - 1.0, 0.0, 1.0));
     let ab = textureLoad(brdf_lut, vec2i(clamp(i32(ndv * 16.0), 0, 15), clamp(i32(rough * 16.0), 0, 15)), 0).rg;
     let ispec = envRad * (f0 * ab.x + vec3f(ab.y));
     return vec4f(max(color + idiff + ispec + surfEm, vec3f(0.0)), alpha);
 }
 `;
 
-// ---------------------------------------------------------------------------
-// Post stack: SSAO (radius 2, bias 0.01, intensity 0.75), bloom pyramid,
-// FXAA, vignette, seeded grain, AgX + double sRGB OETF.
-// ---------------------------------------------------------------------------
+// Post stack: exact CPU order (SSAO -> bloom -> FXAA -> vignette -> grain ->
+// AgX + Bayer4 dithered sRGB8 + extra sRGB OETF) in f32 (RGBA32F targets).
+// Production shaders in shaders.js stay untouched.
+
 const GLSL_FULL_VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec3 position;
@@ -394,7 +392,6 @@ void main() { v_uv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 
 const GLSL_SSAO = `#version 300 es
 precision highp float;
-in vec2 v_uv;
 uniform sampler2D hdr_tex;
 uniform sampler2D depth_tex;
 uniform vec4 p; // width, height, bias, intensity
@@ -419,7 +416,6 @@ void main() {
 
 const GLSL_BRIGHT = `#version 300 es
 precision highp float;
-in vec2 v_uv;
 uniform sampler2D hdr_tex;
 out vec4 out_color;
 void main() {
@@ -431,7 +427,6 @@ void main() {
 
 const GLSL_DOWNSAMPLE = `#version 300 es
 precision highp float;
-in vec2 v_uv;
 uniform sampler2D hdr_tex;
 out vec4 out_color;
 void main() {
@@ -440,14 +435,12 @@ void main() {
     vec3 b = texelFetch(hdr_tex, q + ivec2(1, 0), 0).rgb;
     vec3 c = texelFetch(hdr_tex, q + ivec2(0, 1), 0).rgb;
     vec3 d = texelFetch(hdr_tex, q + ivec2(1, 1), 0).rgb;
-    out_color = vec4((a + b + c + d) * 0.25, 1.0);
+    out_color = vec4(((a + b) + (c + d)) * 0.25, 1.0);
 }
 `;
 
-// bilinear upsample matching pyramid_bilinear (texel-center coordinates)
 const GLSL_UPSAMPLE_ADD = `#version 300 es
 precision highp float;
-in vec2 v_uv;
 uniform sampler2D hdr_tex;
 uniform sampler2D dst_tex;
 uniform vec4 p; // dst_w, dst_h, 0, 0
@@ -462,22 +455,92 @@ void main() {
     vec2 f = sx - vec2(i0);
     vec3 a = mix(fetch_clamp(i0), fetch_clamp(i0 + ivec2(1, 0)), f.x);
     vec3 b = mix(fetch_clamp(i0 + ivec2(0, 1)), fetch_clamp(i0 + ivec2(1, 1)), f.x);
-    out_color = vec4(texelFetch(dst_tex, o, 0).rgb + mix(a, b, f.y), 1.0);
+    out_color = vec4(texelFetch(dst_tex, o, 0).rgb + (a + (b - a) * f.y), 1.0);
+}
+`;
+
+const GLSL_COMPOSITE = `#version 300 es
+precision highp float;
+uniform sampler2D hdr_tex;
+uniform sampler2D bloom_tex;
+uniform vec4 p; // width, height, strength, 0
+out vec4 out_color;
+vec3 fetch_c(ivec2 ij) {
+    return texelFetch(bloom_tex, clamp(ij, ivec2(0), textureSize(bloom_tex, 0) - 1), 0).rgb;
+}
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    vec2 bsz = vec2(textureSize(bloom_tex, 0));
+    vec2 bs = (vec2(o) + 0.5) * bsz / p.xy - 0.5;
+    ivec2 bi = ivec2(floor(bs));
+    vec2 bf = bs - vec2(bi);
+    vec3 a = mix(fetch_c(bi), fetch_c(bi + ivec2(1, 0)), bf.x);
+    vec3 b = mix(fetch_c(bi + ivec2(0, 1)), fetch_c(bi + ivec2(1, 1)), bf.x);
+    out_color = vec4(texelFetch(hdr_tex, o, 0).rgb + (a + (b - a) * bf.y) * p.z, 1.0);
+}
+`;
+
+const GLSL_FXAA = `#version 300 es
+precision highp float;
+uniform sampler2D hdr_tex;
+out vec4 out_color;
+float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
+void main() {
+    ivec2 o = ivec2(gl_FragCoord.xy);
+    ivec2 sz = textureSize(hdr_tex, 0) - 1;
+    vec3 c = texelFetch(hdr_tex, o, 0).rgb;
+    vec3 l = texelFetch(hdr_tex, clamp(o + ivec2(-1, 0), ivec2(0), sz), 0).rgb;
+    vec3 r = texelFetch(hdr_tex, clamp(o + ivec2( 1, 0), ivec2(0), sz), 0).rgb;
+    vec3 u = texelFetch(hdr_tex, clamp(o + ivec2( 0, 1), ivec2(0), sz), 0).rgb;
+    vec3 d = texelFetch(hdr_tex, clamp(o + ivec2( 0,-1), ivec2(0), sz), 0).rgb;
+    float lc = luma(c), ll = luma(l), lr = luma(r), lu = luma(u), ld = luma(d);
+    float mn = min(lc, min(min(ll, lr), min(lu, ld)));
+    float mx = max(lc, max(max(ll, lr), max(lu, ld)));
+    if (mx - mn < 0.06) { out_color = vec4(c, 1.0); }
+    else {
+        vec3 bl = abs(ll - lr) >= abs(lu - ld) ? (l + r) * 0.5 : (u + d) * 0.5;
+        out_color = vec4(c * 0.5 + bl * 0.5, 1.0);
+    }
+}
+`;
+
+const GLSL_VIGNETTE = `#version 300 es
+precision highp float;
+uniform sampler2D hdr_tex;
+out vec4 out_color;
+void main() {
+    ivec2 c = ivec2(gl_FragCoord.xy);
+    float w = float(textureSize(hdr_tex, 0).x), h = float(textureSize(hdr_tex, 0).y);
+    float cx = (w - 1.0) * 0.5, cy = (h - 1.0) * 0.5;
+    float dx = (float(c.x) - cx) / cx;
+    float dy = ((h - 1.0 - float(c.y)) - cy) / cy;
+    float r = sqrt(dx * dx + dy * dy) * 0.70710678;
+    float t = clamp((r - 0.3) / 0.7, 0.0, 1.0);
+    float k = 1.0 - 0.46 * (t * t * (3.0 - 2.0 * t));
+    out_color = vec4(texelFetch(hdr_tex, c, 0).rgb * k, 1.0);
+}
+`;
+
+const GLSL_GRAIN = `#version 300 es
+precision highp float;
+uniform sampler2D hdr_tex;
+uniform vec4 p; // width, height, seed, strength
+out vec4 out_color;
+void main() {
+    ivec2 c = ivec2(gl_FragCoord.xy);
+    uint x = uint(c.x), y = uint(int(p.y) - 1 - c.y), seed = uint(p.z + 0.5);
+    uint h = (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
+    float g = (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * p.w;
+    out_color = vec4(texelFetch(hdr_tex, c, 0).rgb + vec3(g), 1.0);
 }
 `;
 
 const GLSL_FINAL = `#version 300 es
 precision highp float;
-in vec2 v_uv;
 uniform sampler2D hdr_tex;
-uniform sampler2D bloom_tex;
-uniform vec4 post_params; // exposure, 0, bloom_strength, width
-uniform vec2 post_size;
+uniform vec4 post_params; // exposure, qbyte, 0, width
+uniform float sdec[256];
 out vec4 out_color;
-vec3 fetch_c(vec2 px) {
-    return texelFetch(hdr_tex, clamp(ivec2(px), ivec2(0), ivec2(post_size) - 1), 0).rgb;
-}
-float luma(vec3 c) { return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; }
 vec3 agx(vec3 c) {
     c = max(c, vec3(0.0));
     vec3 e = vec3(
@@ -494,74 +557,53 @@ vec3 agx(vec3 c) {
         -0.0529716355144438 * t.r - 0.0980434501171241 * t.g + 1.15107367264116 * t.b);
     return pow(clamp(o, 0.0, 1.0), vec3(2.2));
 }
-float srgb_enc(float x) {
+float senc(float x) {
     float v = clamp(x, 0.0, 1.0);
     return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 0.4166666666666667) - 0.055;
 }
 void main() {
-    vec2 fc = gl_FragCoord.xy;
-    vec3 c = fetch_c(fc);
-    vec3 l = fetch_c(fc + vec2(-1.0, 0.0));
-    vec3 r = fetch_c(fc + vec2( 1.0, 0.0));
-    vec3 u = fetch_c(fc + vec2( 0.0, 1.0));
-    vec3 d = fetch_c(fc + vec2( 0.0,-1.0));
-    float lc = luma(c), ll = luma(l), lr = luma(r), lu = luma(u), ld = luma(d);
-    float mn = min(lc, min(min(ll, lr), min(lu, ld)));
-    float mx = max(lc, max(max(ll, lr), max(lu, ld)));
-    if (mx - mn >= 0.06) {
-        vec3 blend = abs(ll - lr) >= abs(lu - ld) ? (l + r) * 0.5 : (u + d) * 0.5;
-        c = c * 0.5 + blend * 0.5;
+    ivec2 c = ivec2(gl_FragCoord.xy);
+    float qb = post_params.y;
+    const int b4[16] = int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+    float d = (float(b4[(c.y % 4) * 4 + (c.x % 4)]) + 0.5) / 16.0 - 0.5;
+    vec3 lin = agx(texelFetch(hdr_tex, c, 0).rgb * post_params.x * vec3(1.05, 1.0, 0.94));
+    vec3 o;
+    for (int k = 0; k < 3; k++) {
+        float e1 = clamp(senc(lin[k]), 0.0, 1.0);
+        int q = int(clamp(floor(e1 * 255.0 + 0.5 + d), 0.0, 255.0));
+        float dl = sdec[q];
+        float e2 = clamp(senc(dl), 0.0, 1.0);
+        float e3 = clamp(senc(e2), 0.0, 1.0);
+        o[k] = float(q) / 255.0;
     }
-    vec2 bsz = vec2(textureSize(bloom_tex, 0));
-    vec2 bs = (fc + 0.5) * bsz / post_size - 0.5;
-    ivec2 bi = ivec2(floor(bs));
-    vec2 bf = bs - vec2(bi);
-    vec3 b00 = texelFetch(bloom_tex, clamp(bi, ivec2(0), ivec2(bsz) - 1), 0).rgb;
-    vec3 b10 = texelFetch(bloom_tex, clamp(bi + ivec2(1, 0), ivec2(0), ivec2(bsz) - 1), 0).rgb;
-    vec3 b01 = texelFetch(bloom_tex, clamp(bi + ivec2(0, 1), ivec2(0), ivec2(bsz) - 1), 0).rgb;
-    vec3 b11 = texelFetch(bloom_tex, clamp(bi + ivec2(1, 1), ivec2(0), ivec2(bsz) - 1), 0).rgb;
-    c += mix(mix(b00, b10, bf.x), mix(b01, b11, bf.x), bf.y) * post_params.z;
-    float cx = (post_size.x - 1.0) * 0.5, cy = (post_size.y - 1.0) * 0.5;
-    float rr = length(vec2((fc.x - 0.5 - cx) / cx, (fc.y - 0.5 - cy) / cy)) * 0.70710678;
-    float tv = clamp((rr - 0.3) / 0.7, 0.0, 1.0);
-    c *= 1.0 - 0.46 * tv * tv * (3.0 - 2.0 * tv);
-    uint yTop = uint(post_size.y) - 1u - uint(fc.y);
-    uint h = (uint(fc.x) * 374761393u + yTop * 668265263u + 1442695041u) * 1274126177u;
-    c += (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * 0.0008;
-    c = agx(c * post_params.x * vec3(1.05, 1.0, 0.94));
-    vec3 e1 = clamp(vec3(srgb_enc(c.r), srgb_enc(c.g), srgb_enc(c.b)), 0.0, 1.0);
-    vec3 q = floor(e1 * 255.0 + 0.5) / 255.0;
-    vec3 lin = mix(q / 12.92, pow((q + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), q));
-    vec3 e2 = clamp(vec3(srgb_enc(lin.r), srgb_enc(lin.g), srgb_enc(lin.b)), 0.0, 1.0);
-    vec3 e3 = clamp(vec3(srgb_enc(e2.r), srgb_enc(e2.g), srgb_enc(e2.b)), 0.0, 1.0);
-    out_color = vec4(floor(e3 * 255.0 + 0.5) / 255.0, 1.0);
+    out_color = vec4(o, 1.0);
 }
 `;
 
 export const SHOWCASE_POST_GLSL = {
   vs: GLSL_FULL_VS, ssao: GLSL_SSAO, bright: GLSL_BRIGHT,
-  downsample: GLSL_DOWNSAMPLE, upsample: GLSL_UPSAMPLE_ADD, final: GLSL_FINAL,
+  downsample: GLSL_DOWNSAMPLE, upsample: GLSL_UPSAMPLE_ADD,
+  composite: GLSL_COMPOSITE, fxaa: GLSL_FXAA, vignette: GLSL_VIGNETTE,
+  grain: GLSL_GRAIN, final: GLSL_FINAL,
 };
 
-// WebGPU post stack (same exact CPU math).
+// WebGPU post stack (same exact CPU math, y=0 at top).
 const WGPU_FULL_VS = `struct O{@builtin(position) p:vec4f,@location(0) u:vec2f};
 @vertex fn vs(@builtin(vertex_index) v:u32)->O{let x=f32((v<<1u)&2u)*2.0-1.0;let y=f32(v&2u)*2.0-1.0;var o:O;o.p=vec4f(x,y,0,1);o.u=vec2f(x*.5+.5,.5-y*.5);return o;}`;
 
 const WGPU_AGX = `fn agx(c:vec3f)->vec3f{let x=max(c,vec3f(0));let e=vec3f(.842479062253094*x.r+.0784335999999992*x.g+.0792237451477643*x.b,.0423282422610123*x.r+.878468636469772*x.g+.0791661274605434*x.b,.0423756549057051*x.r+.0784336*x.g+.879142973793104*x.b);let q=clamp((clamp(log2(max(e,vec3f(1e-10))),vec3f(-12.47393),vec3f(4.026069))+12.47393)/16.5,vec3f(0),vec3f(1));let x2=q*q;let x4=x2*x2;let t=clamp(15.5*x4*x2-40.14*x4*q+31.96*x4-6.868*x2*q+.4298*x2+.1191*q-.00232,vec3f(0),vec3f(1));let o=vec3f(1.19687900512017*t.r-.0980208811401368*t.g-.0990297440797205*t.b,-.0528968517574562*t.r+1.15190312990417*t.g-.0989611768448433*t.b,-.0529716355144438*t.r-.0980434501171241*t.g+1.15107367264116*t.b);return pow(clamp(o,vec3f(0),vec3f(1)),vec3f(2.2));}
-fn senc(x:f32)->f32{let v=clamp(x,0.,1.);return select(1.055*pow(v,0.4166666666666667)-.055,12.92*v,v<=.0031308);}
-fn sdec(v:f32)->f32{return select(pow((v+.055)/1.055,2.4),v/12.92,v<=.04045);}
-fn enc2(c:vec3f)->vec3f{let e1=clamp(vec3f(senc(c.r),senc(c.g),senc(c.b)),vec3f(0),vec3f(1));let q=floor(e1*255.+.5)/255.;let lin=vec3f(sdec(q.r),sdec(q.g),sdec(q.b));let e2=clamp(vec3f(senc(lin.r),senc(lin.g),senc(lin.b)),vec3f(0),vec3f(1));let e3=clamp(vec3f(senc(e2.r),senc(e2.g),senc(e2.b)),vec3f(0),vec3f(1));return floor(e3*255.+.5)/255.;}`;
+fn senc(x:f32)->f32{let v=clamp(x,0.,1.);return select(1.055*pow(v,0.4166666666666667)-.055,12.92*v,v<=.0031308);}`;
 
-const WGPU_SSAO = `@group(0) @binding(0) var t:texture_2d<f32>;
+const WGPU_SSAO = `struct U{wh:vec4f,params:vec4f};@group(0) @binding(0) var t:texture_2d<f32>;
 @group(0) @binding(1) var d:texture_depth_2d;
-@group(0) @binding(2) var<uniform> u:vec4f;
+@group(0) @binding(2) var<uniform> u:U;
 @fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
 let c=vec2i(fp.xy);let cd=textureLoad(d,c,0);var occ=0.;var ns=0.;
 for(var dy=-2;dy<=2;dy=dy+1){for(var dx=-2;dx<=2;dx=dx+1){
 if(dx==0&&dy==0){continue;}
 let q=c+vec2i(dx,dy);
-if(q.x>=0&&q.y>=0&&q.x<i32(u.x)&&q.y<i32(u.y)){if(textureLoad(d,q,0)<cd-u.z){occ+=1.;}ns+=1.;}}}
-let ao=clamp(1.-select(0.,occ/ns,ns>0.)*u.w,0.,1.);
+if(q.x>=0&&q.y>=0&&q.x<i32(u.wh.x)&&q.y<i32(u.wh.y)){if(textureLoad(d,q,0)<cd-u.params.x){occ+=1.;}ns+=1.;}}}
+let ao=clamp(1.-select(0.,occ/ns,ns>0.)*u.params.y,0.,1.);
 return vec4f(textureLoad(t,c,0).rgb*ao,1.);}`;
 
 const WGPU_BRIGHT = `@group(0) @binding(0) var t:texture_2d<f32>;
@@ -576,7 +618,7 @@ let a=textureLoad(t,clamp(q,vec2i(0),sz-vec2i(1)),0).rgb;
 let b=textureLoad(t,clamp(q+vec2i(1,0),vec2i(0),sz-vec2i(1)),0).rgb;
 let c=textureLoad(t,clamp(q+vec2i(0,1),vec2i(0),sz-vec2i(1)),0).rgb;
 let e=textureLoad(t,clamp(q+vec2i(1,1),vec2i(0),sz-vec2i(1)),0).rgb;
-return vec4f((a+b+c+e)*.25,1.);}`;
+return vec4f(((a+b)+(c+e))*.25,1.);}`;
 
 const WGPU_UPSAMPLE = `@group(0) @binding(0) var t:texture_2d<f32>;
 @group(0) @binding(1) var b:texture_2d<f32>;
@@ -587,34 +629,70 @@ let sx=(vec2f(o)+.5)*ts/u.xy-.5;let i0=vec2i(floor(sx));let f=sx-vec2f(i0);
 let g=vec2i(0);let hi=sz-vec2i(1);
 let a=mix(textureLoad(t,clamp(i0,g,hi),0).rgb,textureLoad(t,clamp(i0+vec2i(1,0),g,hi),0).rgb,f.x);
 let d=mix(textureLoad(t,clamp(i0+vec2i(0,1),g,hi),0).rgb,textureLoad(t,clamp(i0+vec2i(1,1),g,hi),0).rgb,f.x);
-return vec4f(textureLoad(b,o,0).rgb+mix(a,d,f.y),1.);}`;
+return vec4f(textureLoad(b,o,0).rgb+(a+(d-a)*f.y),1.);}`;
 
-const WGPU_FINAL = `@group(0) @binding(0) var t:texture_2d<f32>;
+const WGPU_COMPOSITE = `@group(0) @binding(0) var t:texture_2d<f32>;
 @group(0) @binding(1) var b:texture_2d<f32>;
-@group(0) @binding(2) var<uniform> u:vec4f; // exposure, w, bloomStrength, h
-${WGPU_AGX}
-fn fc(px:vec2f)->vec3f{let sz=vec2i(i32(u.y),i32(u.w));return textureLoad(t,clamp(vec2i(px),vec2i(0),sz-vec2i(1)),0).rgb;}
+@group(0) @binding(2) var<uniform> u:vec4f;
+@fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
+let o=vec2i(fp.xy);let bsz=vec2f(textureDimensions(b));let hi=vec2i(textureDimensions(b))-vec2i(1);
+let bs=(vec2f(o)+.5)*bsz/u.xy-.5;let bi=vec2i(floor(bs));let bf=bs-vec2f(bi);
+let a=mix(textureLoad(b,clamp(bi,vec2i(0),hi),0).rgb,textureLoad(b,clamp(bi+vec2i(1,0),vec2i(0),hi),0).rgb,bf.x);
+let d=mix(textureLoad(b,clamp(bi+vec2i(0,1),vec2i(0),hi),0).rgb,textureLoad(b,clamp(bi+vec2i(1,1),vec2i(0),hi),0).rgb,bf.x);
+return vec4f(textureLoad(t,o,0).rgb+(a+(d-a)*bf.y)*u.z,1.);}`;
+
+const WGPU_FXAA = `@group(0) @binding(0) var t:texture_2d<f32>;
 fn lum(c:vec3f)->f32{return .2126*c.r+.7152*c.g+.0722*c.b;}
 @fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
-let fcxy=fp.xy;let w=u.y;let h=u.w;
-let c0=fc(fcxy);let l=fc(fcxy+vec2f(-1.,0.));let r=fc(fcxy+vec2f(1.,0.));
-let up=fc(fcxy+vec2f(0.,1.));let dn=fc(fcxy+vec2f(0.,-1.));
-let lc=lum(c0);let ll=lum(l);let lr=lum(r);let lu=lum(up);let ld=lum(dn);
+let o=vec2i(fp.xy);let hi=vec2i(textureDimensions(t))-vec2i(1);
+let c=textureLoad(t,o,0).rgb;
+let l=textureLoad(t,clamp(o+vec2i(-1,0),vec2i(0),hi),0).rgb;
+let r=textureLoad(t,clamp(o+vec2i(1,0),vec2i(0),hi),0).rgb;
+let u=textureLoad(t,clamp(o+vec2i(0,-1),vec2i(0),hi),0).rgb;
+let d=textureLoad(t,clamp(o+vec2i(0,1),vec2i(0),hi),0).rgb;
+let lc=lum(c);let ll=lum(l);let lr=lum(r);let lu=lum(u);let ld=lum(d);
 let mn=min(lc,min(min(ll,lr),min(lu,ld)));let mx=max(lc,max(max(ll,lr),max(lu,ld)));
-var c=c0;
-if(mx-mn>=.06){let bl=select((up+dn)*.5,(l+r)*.5,abs(ll-lr)>=abs(lu-ld));c=c0*.5+bl*.5;}
-let bsz=vec2f(textureDimensions(b));let bs=(fcxy+.5)*bsz/vec2f(w,h)-.5;let bi=vec2i(floor(bs));let bf=bs-vec2f(bi);let bhi=vec2i(textureDimensions(b))-vec2i(1);
-let b00=textureLoad(b,clamp(bi,vec2i(0),bhi),0).rgb;let b10=textureLoad(b,clamp(bi+vec2i(1,0),vec2i(0),bhi),0).rgb;
-let b01=textureLoad(b,clamp(bi+vec2i(0,1),vec2i(0),bhi),0).rgb;let b11=textureLoad(b,clamp(bi+vec2i(1,1),vec2i(0),bhi),0).rgb;
-c+=mix(mix(b00,b10,bf.x),mix(b01,b11,bf.x),bf.y)*u.z;
-let cx=(w-1.)*.5;let cy=(h-1.)*.5;let rr=length(vec2f((fcxy.x-.5-cx)/cx,(fcxy.y-.5-cy)/cy))*.70710678;
-let tv=clamp((rr-.3)/.7,0.,1.);c*=1.-.46*tv*tv*(3.-2.*tv);
-let yTop=u32(fcxy.y);
-let hh=(u32(fcxy.x)*374761393u+yTop*668265263u+1442695041u)*1274126177u;
-c+=(f32((hh>>16u)&0xFFFFu)/65535.-.5)*.0008;
-return vec4f(enc2(agx(c*u.x*vec3f(1.05,1.,.94))),1.);}`;
+if(mx-mn<.06){return vec4f(c,1.);}
+let bl=select((u+d)*.5,(l+r)*.5,abs(ll-lr)>=abs(lu-ld));
+return vec4f(c*.5+bl*.5,1.);}`;
+
+const WGPU_VIGNETTE = `@group(0) @binding(0) var t:texture_2d<f32>;
+@fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
+let c=vec2i(fp.xy);let w=f32(textureDimensions(t).x);let h=f32(textureDimensions(t).y);
+let cx=(w-1.)*.5;let cy=(h-1.)*.5;
+let dx=(f32(c.x)-cx)/cx;let dy=(f32(c.y)-cy)/cy;
+let r=sqrt(dx*dx+dy*dy)*.70710678;let tv=clamp((r-.3)/.7,0.,1.);
+let k=1.-.46*tv*tv*(3.-2.*tv);
+return vec4f(textureLoad(t,c,0).rgb*k,1.);}`;
+
+const WGPU_GRAIN = `@group(0) @binding(0) var t:texture_2d<f32>;
+@group(0) @binding(1) var<uniform> u:vec4f; // w, h, seed, strength
+@fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
+let c=vec2i(fp.xy);let x=u32(c.x);let y=u32(c.y);let seed=u32(u.z+.5);
+let h=(x*374761393u+y*668265263u+seed*1442695041u)*1274126177u;
+let g=(f32((h>>16u)&0xFFFFu)/65535.-.5)*u.w;
+return vec4f(textureLoad(t,c,0).rgb+vec3f(g),1.);}`;
+
+const WGPU_FINAL = `@group(0) @binding(0) var t:texture_2d<f32>;
+@group(0) @binding(1) var<uniform> u:vec4f; // exposure
+${WGPU_AGX}
+@fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
+let c=vec2i(fp.xy);
+let b4=array<u32,16>(0u,8u,2u,10u,12u,4u,14u,6u,3u,11u,1u,9u,15u,7u,13u,5u);
+let d=(f32(b4[u32(c.y%4)*4u+u32(c.x%4)])+.5)/16.-.5;
+let lin=agx(textureLoad(t,c,0).rgb*u.x*vec3f(1.05,1.,.94));
+var o=vec3f(0.);
+let q0=i32(clamp(floor(senc(lin.r)*255.+.5+d),0.,255.));
+let q1=i32(clamp(floor(senc(lin.g)*255.+.5+d),0.,255.));
+let q2=i32(clamp(floor(senc(lin.b)*255.+.5+d),0.,255.));
+o.r=f32(q0)/255.;
+o.g=f32(q1)/255.;
+o.b=f32(q2)/255.;
+return vec4f(o,1.);}`;
 
 export const SHOWCASE_POST_WGSL = {
   vs: WGPU_FULL_VS, ssao: WGPU_SSAO, bright: WGPU_BRIGHT,
-  downsample: WGPU_DOWNSAMPLE, upsample: WGPU_UPSAMPLE, final: WGPU_FINAL,
+  downsample: WGPU_DOWNSAMPLE, upsample: WGPU_UPSAMPLE,
+  composite: WGPU_COMPOSITE, fxaa: WGPU_FXAA, vignette: WGPU_VIGNETTE,
+  grain: WGPU_GRAIN, final: WGPU_FINAL,
 };
