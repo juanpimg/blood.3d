@@ -690,6 +690,29 @@ pub fn pt_showcase_pipeline(exposure: f32, tonemap: blood3d.render.Tonemap)
     }
 }
 
+/// Frozen display-referred look of the path-traced poster and `showcase-pt`.
+///
+/// The historical PT bridge encoded sRGB twice (once in `apply_color_pipeline`,
+/// once in `encode_rgba8`), so its display codes are `srgb(srgb(tone(hdr)))`.
+/// Now that `pt_rgba8_from_hdr` applies a single OETF, this explicit RGB-only
+/// display->display curve restores the frozen poster codes bit for bit. Alpha
+/// is left untouched; no linear HDR radiance is faked.
+pub fn frozen_showcase_look(mut rgba: Vec<u8>) {
+    let lut = Vec.with_capacity<u8>(256u64)
+    let k = 0u64
+    while k < 256u64 {
+        lut.push(blood3d.render.cpu.srgb_encode_u8(k.to_f32() / 255.0f32))
+        k += 1u64
+    }
+    let i = 0u64
+    while i < rgba.len() {
+        if i % 4u64 != 3u64 {
+            rgba[i] = lut[rgba[i].to_u64()]
+        }
+        i += 1u64
+    }
+}
+
 /// Renders one deterministic showcase frame into display RGBA8, returning
 /// `(rgba8, render_ms, kspp_s)`.
 pub fn render_showcase_rgba(
@@ -729,8 +752,11 @@ pub fn render_showcase_rgba(
     }
     let ms = ms_since(t0)
     let hdr = blood3d.render.pt.pt_hdr_from_denoise(dscratch)
+    // `pt_rgba8_from_hdr` applies exactly one sRGB OETF; the explicit look
+    // curve below preserves the frozen poster/film bytes bit for bit.
     let rgba = blood3d.render.pt.pt_rgba8_from_hdr(hdr,
         pt_showcase_pipeline(exposure, tonemap))
+    frozen_showcase_look(mut rgba)
     let kspp = ((w.to_u64() * h.to_u64() * spp.to_u64()).to_f64()
                 / (ms / 1000.0f64)) / 1000.0f64
     (rgba, ms, kspp)

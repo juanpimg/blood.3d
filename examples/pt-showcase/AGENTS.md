@@ -18,7 +18,9 @@ copia en `films/showcase/out/poster_pt.png`).
 
 La construcción reutilizable de la escena vive en `scene_setup.blood`
 (`load_showcase_assets`, `helmet_setup`, `finish_showcase_scene`,
-`render_showcase_rgba`), usada también por `films/showcase-pt`.
+`render_showcase_rgba`, `pt_showcase_pipeline`, `frozen_showcase_look`),
+usada también por `films/showcase-pt`. Pruebas propias:
+`BLOOD_NO_VERDICT_CACHE=1 blood test examples/pt-showcase`.
 
 Verificación determinista: `examples/pt-showcase/verify-determinism.sh`.
 
@@ -37,6 +39,19 @@ blood run pt_showcase.main -- /home/jp/opencode-pt/iter.png 360 640 4 8
   softboxes NEE. El HDRI `studio_small_09_1k.hdr` se decodifica a f32 lineal y
   alimenta `PtIbl` (mips GGX prefiltrados + LUT split-sum + SH9), sin cúpula
   emisiva cuantizada a 8 bits.
+
+## Color del póster y del corto `showcase-pt`
+
+`blood3d.render.pt.pt_rgba8_from_hdr` aplica **una sola OETF sRGB** sobre el
+HDR lineal (exposición `0.88`, balance `[1.02, 1.0, 0.97]`, ACES/AgX/linear y
+dither Bayer4), igual que `video.pipeline_v2`. El póster y `films/showcase-pt`
+conservan bit a bit su look congelado histórico (que codificaba sRGB dos veces)
+mediante `frozen_showcase_look`: una curva **explícita display→display solo
+sobre RGB**, sin tocar HDR ni alfa, aplicada a los códigos RGBA8 ya
+display-referred. Es una decisión de look del ejemplo/película, no una
+compensación del pipeline de color de la biblioteca: `render_showcase_rgba`
+no decodifica ni re-codifica HDR, y `films/showcase-pt/scene.blood` escribe
+esos bytes display directamente en `ctx.fb`.
 
 ## Determinismo
 

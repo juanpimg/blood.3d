@@ -49,7 +49,12 @@ pub fn pt_frame_to_exr(p: PtProgress) -> Vec<u8> {
 }
 
 /// Applies `pipeline` (exposure, white balance, ACES/AgX, sRGB, Bayer dither)
-/// to `hdr` and encodes packed sRGB RGBA8 bytes.
+/// to linear HDR `hdr` and quantizes the display-ready plane to packed RGBA8.
+///
+/// Contract: linear HDR -> exposure/white balance -> tonemap -> exactly one
+/// sRGB OETF (`pipeline.srgb_output`) -> 8-bit quantization (`linear_u8`, RGB
+/// and alpha). `apply_color_pipeline` already applies the OETF, so quantizing
+/// with `encode_rgba8` here would encode sRGB twice.
 pub fn pt_rgba8_from_hdr(hdr: blood3d.render.post.HdrBuffer,
                          pipeline: blood3d.render.ColorPipeline) -> Vec<u8> {
     let mapped = blood3d.render.post.HdrBuffer.new(hdr.width, hdr.height)
@@ -59,20 +64,17 @@ pub fn pt_rgba8_from_hdr(hdr: blood3d.render.post.HdrBuffer,
     let i = 0u64
     while i < n {
         let at = i * 4u64
-        let px = blood3d.render.cpu.encode_rgba8([
-            mapped.data[at], mapped.data[at + 1u64],
-            mapped.data[at + 2u64], mapped.data[at + 3u64],
-        ])
-        out.push(px[0u64])
-        out.push(px[1u64])
-        out.push(px[2u64])
-        out.push(px[3u64])
+        out.push(blood3d.render.cpu.linear_u8(mapped.data[at]))
+        out.push(blood3d.render.cpu.linear_u8(mapped.data[at + 1u64]))
+        out.push(blood3d.render.cpu.linear_u8(mapped.data[at + 2u64]))
+        out.push(blood3d.render.cpu.linear_u8(mapped.data[at + 3u64]))
         i += 1u64
     }
     out
 }
 
-/// Applies the C1 color pipeline to `PtProgress` and returns RGBA8 bytes.
+/// Applies the C1 color pipeline (one sRGB OETF) to `PtProgress` and returns
+/// display-ready RGBA8 bytes.
 pub fn pt_frame_to_rgba8(p: PtProgress,
                          pipeline: blood3d.render.ColorPipeline) -> Vec<u8> {
     pt_rgba8_from_hdr(pt_frame_to_hdr(p), pipeline)

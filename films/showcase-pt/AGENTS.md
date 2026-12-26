@@ -26,11 +26,14 @@ Corto de verificación del backend `cpu_pt` dentro del pipeline de película v2
 `film.json` declara `post: neutral` y el callback produce el gradado del póster
 (exposición `0.88`, ACES, balance `[1.02, 1.0, 0.97]`, dither Bayer4) con
 `pt_showcase.render_showcase_rgba` y escribe esos bytes display directamente en
-`ctx.fb`, sin compensación. El arnés v2 (`hdr_from_rgba8` →
-`apply_color_pipeline` → `rgba8_from_hdr`) codifica sRGB **una sola vez**, de
-modo que con `post: neutral` el plano RGBA8 se conserva bit a bit en
-`--raw`/`--stats`/`verify_artifact` y el pipeline es válido para cualquier
-`post`/`color`.
+`ctx.fb`, sin compensación. Tanto `pt_rgba8_from_hdr` (una sola OETF sRGB) como
+el arnés v2 (`hdr_from_rgba8` → `apply_color_pipeline` → `rgba8_from_hdr`)
+codifican sRGB **una sola vez**, de modo que con `post: neutral` el plano RGBA8
+se conserva bit a bit en `--raw`/`--stats`/`verify_artifact` y el pipeline es
+válido para cualquier `post`/`color`. El look congelado del póster (históricamente
+de doble encode) se mantiene explícitamente solo en
+`pt_showcase.frozen_showcase_look` como curva display→display sobre RGB, sin
+tocar el HDR ni el arnés; `scene.blood` no compensa nada.
 
 ## Reproducir
 

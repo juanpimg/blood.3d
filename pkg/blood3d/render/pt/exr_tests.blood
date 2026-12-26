@@ -19,7 +19,7 @@ test "pt exr: EXR bridge encodes the same bytes as post encode_exr_bytes" {
         && exr[2u64] == 0x31u8 && exr[3u64] == 0x01u8
 }
 
-test "pt exr: PNG color pipeline applies ACES and sRGB deterministically" {
+test "pt exr: PNG color pipeline applies ACES and one sRGB OETF deterministically" {
     let p = PtProgress.new(2u32, 2u32)
     pt_accumulate(mut p, [0u32, 0u32], [1.0f32, 0.5f32, 0.25f32, 1.0f32],
                   [0.5f32; 3], [0.0f32, 0.0f32, 1.0f32], 2.0f32)
@@ -34,11 +34,83 @@ test "pt exr: PNG color pipeline applies ACES and sRGB deterministically" {
     let mapped = blood3d.render.post.HdrBuffer.new(2u32, 2u32)
     blood3d.render.post.apply_color_pipeline(pt_frame_to_hdr(p), mut mapped, pipe)
     let e = mapped.get_clamped(0i32, 0i32)
-    let encoded = blood3d.render.cpu.encode_rgba8(e)
+    let encoded = [
+        blood3d.render.cpu.linear_u8(e[0u64]),
+        blood3d.render.cpu.linear_u8(e[1u64]),
+        blood3d.render.cpu.linear_u8(e[2u64]),
+        blood3d.render.cpu.linear_u8(e[3u64]),
+    ]
     assert rgba[0u64] == encoded[0u64]
     assert rgba[1u64] == encoded[1u64]
     assert rgba[2u64] == encoded[2u64]
     assert rgba[3u64] == encoded[3u64]
+}
+
+test "pt color: pt_rgba8_from_hdr applies one sRGB OETF (0.5 -> 188, not 223)" {
+    let src = blood3d.render.post.HdrBuffer.new(1u32, 1u32)
+    blood3d.render.post.HdrBuffer.set(mut src, 0u32, 0u32,
+                                      [0.5f32, 0.0f32, 1.0f32, 0.75f32])
+    let rgba = pt_rgba8_from_hdr(src, blood3d.render.ColorPipeline.neutral())
+    // Linear 0.5 -> sRGB OETF once = 188; double encode gave 223.
+    assert rgba[0u64] == 188u8
+    assert rgba[1u64] == 0u8
+    assert rgba[2u64] == 255u8
+    // Alpha is display-linear, never sRGB-encoded.
+    assert rgba[3u64] == 191u8
+}
+
+test "pt color: pt_frame_to_rgba8 applies one sRGB OETF over accumulated HDR" {
+    let p = PtProgress.new(2u32, 2u32)
+    pt_accumulate(mut p, [0u32, 0u32], [0.5f32, 0.25f32, 0.0f32, 1.0f32],
+                  [0.5f32; 3], [0.0f32, 0.0f32, 1.0f32], 2.0f32)
+    let rgba = pt_frame_to_rgba8(p, blood3d.render.ColorPipeline.neutral())
+    assert rgba[0u64] == 188u8
+    assert rgba[1u64] == 137u8
+    assert rgba[2u64] == 0u8
+    assert rgba[3u64] == 255u8
+}
+
+test "pt color: one OETF after ACES and AgX, monotonic ramp and exact round trip" {
+    let xs = [0.0f32, 0.01f32, 0.1f32, 0.5f32, 1.0f32, 4.0f32]
+    let kinds = [blood3d.render.Tonemap.Linear, blood3d.render.Tonemap.Aces,
+                 blood3d.render.Tonemap.Agx]
+    let exposure = 0.88f32
+    let ki = 0u64
+    while ki < kinds.len() {
+        let xi = 0u64
+        let prev = 0u8
+        while xi < xs.len() {
+            let src = blood3d.render.post.HdrBuffer.new(1u32, 1u32)
+            blood3d.render.post.HdrBuffer.set(mut src, 0u32, 0u32,
+                                              [xs[xi], xs[xi], xs[xi], 1.0f32])
+            let pipe = blood3d.render.ColorPipeline {
+                exposure
+                tonemap: kinds[ki]
+                ..blood3d.render.ColorPipeline.neutral()
+            }
+            let rgba = pt_rgba8_from_hdr(src, pipe)
+            let expected = blood3d.render.cpu.srgb_encode_u8(
+                blood3d.render.post.tonemap_scalar(xs[xi] * exposure, kinds[ki]))
+            assert rgba[0u64] == expected
+            assert rgba[1u64] == expected
+            assert rgba[2u64] == expected
+            assert rgba[3u64] == 255u8
+            assert rgba[0u64] >= prev
+            prev = rgba[0u64]
+            xi += 1u64
+        }
+        ki += 1u64
+    }
+    let i = 0u64
+    while i <= 255u64 {
+        let b = i.to_u8()
+        let src = blood3d.render.post.HdrBuffer.new(1u32, 1u32)
+        blood3d.render.post.HdrBuffer.set(mut src, 0u32, 0u32,
+            [blood3d.render.cpu.srgb_decode_u8(b), 0.0f32, 0.0f32, 1.0f32])
+        let rgba = pt_rgba8_from_hdr(src, blood3d.render.ColorPipeline.neutral())
+        assert rgba[0u64] == b
+        i += 1u64
+    }
 }
 
 test "pt exr: denoised buffer converts to EXR with matching dimensions" {

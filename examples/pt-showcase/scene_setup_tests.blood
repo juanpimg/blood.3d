@@ -1,0 +1,68 @@
+namespace pt_showcase
+
+// The library PT bridge applies one sRGB OETF; the poster/film keep their
+// frozen display look through an explicit RGB-only display->display curve.
+// These tests pin that curve to the historical double-encode codes.
+
+test "pt_showcase: single OETF plus frozen look equals historical double encode" {
+    let src = blood3d.render.post.HdrBuffer.new(4u32, 4u32)
+    let y = 0u32
+    while y < 4u32 {
+        let x = 0u32
+        while x < 4u32 {
+            let v = (x.to_f32() * 0.17f32 + y.to_f32() * 0.09f32 + 0.02f32)
+            blood3d.render.post.HdrBuffer.set(mut src, x, y,
+                [v, v * 0.65f32, v * 0.30f32, 0.87f32])
+            x += 1u32
+        }
+        y += 1u32
+    }
+    let pipe = pt_showcase_pipeline(0.88f32, blood3d.render.Tonemap.Aces)
+    let mapped = blood3d.render.post.HdrBuffer.new(4u32, 4u32)
+    blood3d.render.post.apply_color_pipeline(src, mut mapped, pipe)
+    let historical: Vec<u8> = Vec.with_capacity(64u64)
+    let i = 0u64
+    while i < 64u64 {
+        let px = blood3d.render.cpu.encode_rgba8([
+            mapped.data[i], mapped.data[i + 1u64],
+            mapped.data[i + 2u64], mapped.data[i + 3u64],
+        ])
+        historical.push(px[0u64]); historical.push(px[1u64])
+        historical.push(px[2u64]); historical.push(px[3u64])
+        i += 4u64
+    }
+    let current = blood3d.render.pt.pt_rgba8_from_hdr(src, pipe)
+    frozen_showcase_look(mut current)
+    assert current == historical
+}
+
+test "pt_showcase: frozen look maps display codes monotonically and preserves alpha" {
+    let codes = Vec.new<u8>()
+    let i = 0u64
+    while i < 256u64 {
+        codes.push(i.to_u8())
+        codes.push(0u8)
+        codes.push(255u8)
+        codes.push(200u8)
+        i += 1u64
+    }
+    frozen_showcase_look(mut codes)
+    assert codes[0u64] == 0u8
+    assert codes[188u64 * 4u64] == 223u8
+    assert codes[255u64 * 4u64] == 255u8
+    let i = 0u64
+    while i < 256u64 {
+        let at = i * 4u64
+        let expected = blood3d.render.cpu.encode_rgba8([
+            i.to_f32() / 255.0f32, 0.0f32, 1.0f32, 200.0f32 / 255.0f32,
+        ])
+        assert codes[at] == expected[0u64]
+        assert codes[at + 1u64] == 0u8
+        assert codes[at + 2u64] == 255u8
+        assert codes[at + 3u64] == 200u8
+        if i > 0u64 {
+            assert codes[at] >= codes[at - 4u64]
+        }
+        i += 1u64
+    }
+}

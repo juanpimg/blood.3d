@@ -18,8 +18,8 @@ globales mutables.
 | `pt_ibl.blood` | `PtIbl` (equirect HDR f32, mips GGX prefiltrados, LUT split-sum, SH9), `PtIbl.from_equirect`, `pt_ibl_background`, `pt_ibl_specular`, `pt_ibl_diffuse`, `pt_ibl_brdf_term` |
 | `integrator.blood` | `PtCamera`, `pt_surface_of` (PBR + texturas), `pt_brdf_cos`, `pt_spec_prob`, `pt_bsdf_pdf`, `pt_trace_path` (IBL + NEE+MIS, RR ≥3), `PtProgress`/`pt_accumulate` |
 | `denoise.blood` | `PtDenoiseParams`, `pt_denoise_into` (à-trous, inmune a una muestra no finita), `pt_denoise_progress`, `pt_render_tile`, `pt_render_frame` (partición secuencial), `pt_render_frame_parallel` (hilos reales vía `std.tasks.Tasks`) |
-| `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` |
-| `*_tests.blood` | 42 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, mip/aniso por derivadas, malla deformada, 0 allocs, bit-exactitud serial↔ paralelo, golden BLAKE3, EXR/PNG |
+| `exr.blood` | `pt_frame_to_hdr`, `pt_hdr_from_denoise`, `pt_frame_to_exr`, `pt_exr_from_hdr`, `pt_frame_to_rgba8`, `pt_rgba8_from_hdr` (OETF sRGB **una sola vez**) |
+| `*_tests.blood` | 45 tests: BVH, RNG/Sobol, PDF, MIS overflow, NEE+MIS, IBL GGX/SH9/split-sum, NEE sobre emisores texturizados, RR, DOF, shutter, texturas sRGB/lineal/UV/ORM/normal/emisivo, mip/aniso por derivadas, malla deformada, 0 allocs, bit-exactitud serial↔paralelo, golden BLAKE3, EXR/PNG y OETF sRGB única |
 
 ## API de texturas PBR
 
@@ -94,7 +94,12 @@ y renders distintos sin acoplamiento con `blood3d.animation`.
    su vecindad antes del à-trous, para que un único píxel no contamine un bloque.
 8. **Progreso y salida:** `PtProgress.sum` acumula RGBA32F en orden ascendente
    de `sample_index`; los valores lineares pasan a RGBA16F/EXR o RGBA8
-   sRGB/ACES solo en `exr.blood`.
+   sRGB/ACES solo en `exr.blood`. El contrato de `pt_rgba8_from_hdr` /
+   `pt_frame_to_rgba8` es HDR lineal → exposición/balance → tonemap → **una
+   sola OETF sRGB** (`apply_color_pipeline`) → cuantización `linear_u8` (RGB y
+   alfa); `encode_rgba8` aquí codificaría sRGB dos veces. Gris lineal 0,5 →
+   188 (no 223); `render_frame_cpu_pt` de `blood3d.video` usa este mismo
+   camino.
 
 ## Cómo probar
 
