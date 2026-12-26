@@ -37,8 +37,8 @@ pub fn is_render_command(cmd: str) -> bool {
     cmd == "render" || cmd == "bench"
 }
 
-/// Parses `argv` (subcommand first) into a response without performing I/O.
-pub fn dispatch(argv: [str]) -> CliResponse {
+/// Parses `argv` (subcommand first) into a response.
+pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs } {
     let cmd = if argv.len() > 0u64 { argv[0u64] } else { "info" }
     if cmd == "help" || cmd == "--help" || cmd == "-h" {
         return CliResponse { status: 0u8, stdout: help_text(), stderr: "" }
@@ -48,6 +48,10 @@ pub fn dispatch(argv: [str]) -> CliResponse {
             return CliResponse { status: 0u8, stdout: info_json(), stderr: "" }
         }
         return CliResponse { status: 0u8, stdout: info_text(), stderr: "" }
+    }
+    if cmd == "catalog" {
+        let c = native_cli.catalog.dispatch(argv)
+        return CliResponse { status: c.status, stdout: c.stdout, stderr: c.stderr }
     }
     let i = 0u64
     while i < COMMANDS.len() {
@@ -68,7 +72,7 @@ pub fn dispatch(argv: [str]) -> CliResponse {
 }
 
 /// Writes the response of `argv` to stdout/stderr and returns its exit code.
-pub fn run(argv: [str]) -> u8 needs { std.sys.Stdio } {
+pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let r = dispatch(argv)
     if !r.stdout.is_empty() {
         std.sys.Stdio.write_out(std.bytes.of_str(r.stdout)) ?? ()

@@ -50,6 +50,33 @@ fi
 
 tools/check-context.sh
 tools/gen-docs.sh --check
+tools/gen-catalog.sh --check
+# Catalog row structure and count: header plus one well-formed six-column row
+# per generated API item or recipe (freshness is enforced byte-for-byte above).
+awk -F '\t' '
+    BEGIN { bad = 0 }
+    NR == 1 {
+        if ($0 != "kind\tpackage\tname\tsignature\tsummary\tsource") {
+            print "docs: docs/catalog.tsv: unexpected header" > "/dev/stderr"
+            bad = 1
+        }
+        next
+    }
+    {
+        if (NF != 6 || $1 == "" || $2 == "" || $3 == "" || $6 == "") {
+            printf "docs: docs/catalog.tsv:%d: malformed row (%d columns)\n", NR, NF > "/dev/stderr"
+            bad = 1
+        }
+        rows++
+    }
+    END {
+        if (bad || rows < 100 || NR < 101) {
+            printf "docs: docs/catalog.tsv: invalid catalog (%d entries)\n", rows > "/dev/stderr"
+            exit 1
+        }
+        printf "ok: catalog rows (%d entries)\n", rows
+    }
+' docs/catalog.tsv
 tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md
 
 # Every tools/*.sh path cited anywhere in AGENTS.md must exist and be

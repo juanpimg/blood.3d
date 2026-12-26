@@ -1,57 +1,142 @@
 namespace native_cli
 
 test "cli: info --json reports toolchain, workspace, version and commands" {
-    let r = dispatch(["info", "--json"])
-    assert r.status == 0u8
-    assert r.stderr == ""
-    let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
-    assert parsed.toolchain == "0.0.23"
-    assert parsed.workspace == "blood.3d"
-    assert parsed.version == "1.0.0"
-    assert parsed.commands.len() == COMMANDS.len()
-    let i = 0u64
-    while i < COMMANDS.len() {
-        assert parsed.commands[i] == COMMANDS[i]
-        i += 1u64
+    provide { std.sys.Host } {
+        let r = dispatch(["info", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
+        assert parsed.toolchain == "0.0.23"
+        assert parsed.workspace == "blood.3d"
+        assert parsed.version == "1.0.0"
+        assert parsed.commands.len() == COMMANDS.len()
+        let i = 0u64
+        while i < COMMANDS.len() {
+            assert parsed.commands[i] == COMMANDS[i]
+            i += 1u64
+        }
     }
 }
 
 test "cli: info plain text stays compact and non-json" {
-    let r = dispatch(["info"])
-    assert r.status == 0u8
-    assert r.stderr == ""
-    assert r.stdout.contains("blood.3d")
-    assert !r.stdout.contains("\"toolchain\"")
+    provide { std.sys.Host } {
+        let r = dispatch(["info"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        assert r.stdout.contains("blood.3d")
+        assert !r.stdout.contains("\"toolchain\"")
+    }
 }
 
 test "cli: help lists every advertised subcommand" {
-    let r = dispatch(["help"])
-    assert r.status == 0u8
-    assert r.stderr == ""
-    let i = 0u64
-    while i < COMMANDS.len() {
-        assert r.stdout.contains(COMMANDS[i])
-        i += 1u64
+    provide { std.sys.Host } {
+        let r = dispatch(["help"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let i = 0u64
+        while i < COMMANDS.len() {
+            assert r.stdout.contains(COMMANDS[i])
+            i += 1u64
+        }
     }
 }
 
 test "cli: unknown command returns exit 2 and writes stderr" {
-    let r = dispatch(["nope"])
-    assert r.status == 2u8
-    assert r.stdout == ""
-    assert r.stderr.contains("unknown command")
-    assert r.stderr.contains("nope")
+    provide { std.sys.Host } {
+        let r = dispatch(["nope"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("unknown command")
+        assert r.stderr.contains("nope")
+    }
 }
 
 test "cli: empty argv defaults to info" {
-    let r = dispatch([])
-    assert r.status == 0u8
-    assert r.stderr == ""
+    provide { std.sys.Host } {
+        let r = dispatch([])
+        assert r.status == 0u8
+        assert r.stderr == ""
+    }
 }
 
 test "cli: pending commands return exit 3 without faking ok" {
-    let r = dispatch(["catalog", "--json"])
-    assert r.status == 3u8
-    assert r.stdout == ""
-    assert r.stderr.contains("not implemented")
+    provide { std.sys.Host } {
+        let r = dispatch(["params", "--json"])
+        assert r.status == 3u8
+        assert r.stdout == ""
+        assert r.stderr.contains("not implemented")
+    }
+}
+
+test "cli: catalog shadow --json --limit 3 returns up to 3 matches with real sources" {
+    provide { std.sys.Host } {
+        let r = dispatch(["catalog", "shadow", "--json", "--limit", "3"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let parsed = std.json.decode<native_cli.catalog.CatalogJson>(r.stdout) ?? return
+        assert parsed.query == "shadow"
+        assert parsed.count == parsed.matches.len()
+        assert parsed.count > 0u64
+        assert parsed.count <= 3u64
+        let i = 0u64
+        while i < parsed.matches.len() {
+            let m = parsed.matches[i]
+            assert !m.kind.is_empty()
+            assert !m.package.is_empty()
+            assert !m.name.is_empty()
+            assert !m.signature.is_empty()
+            assert !m.summary.is_empty()
+            assert m.source.starts_with("docs/")
+            assert (try { std.sys.Fs.exists(m.source)? } catch { _ => false })
+            i += 1u64
+        }
+    }
+}
+
+test "cli: catalog nope-xyz --json returns count 0" {
+    provide { std.sys.Host } {
+        let r = dispatch(["catalog", "nope-xyz", "--json"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        let parsed = std.json.decode<native_cli.catalog.CatalogJson>(r.stdout) ?? return
+        assert parsed.query == "nope-xyz"
+        assert parsed.count == 0u64
+        assert parsed.matches.is_empty()
+    }
+}
+
+test "cli: catalog with empty query returns exit 2" {
+    provide { std.sys.Host } {
+        let r = dispatch(["catalog", "--json"])
+        assert r.status == 2u8
+        assert r.stdout == ""
+        assert r.stderr.contains("usage")
+        let r2 = dispatch(["catalog", "   ", "--json"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+    }
+}
+
+test "cli: catalog default limit is 10 and ranking prefers exact name" {
+    provide { std.sys.Host } {
+        let r = dispatch(["catalog", "ShadowMap", "--json"])
+        assert r.status == 0u8
+        let parsed = std.json.decode<native_cli.catalog.CatalogJson>(r.stdout) ?? return
+        assert parsed.count > 0u64
+        assert parsed.count <= 10u64
+        assert parsed.matches[0u64].name == "ShadowMap"
+        let r2 = dispatch(["catalog", "shadow", "--json", "--limit", "bad"])
+        assert r2.status == 2u8
+        assert r2.stdout == ""
+    }
+}
+
+test "cli: catalog plain text stays compact and non-json" {
+    provide { std.sys.Host } {
+        let r = dispatch(["catalog", "shadow", "--limit", "2"])
+        assert r.status == 0u8
+        assert r.stderr == ""
+        assert !r.stdout.contains("\"query\"")
+        assert r.stdout.contains("docs/catalog.tsv")
+    }
 }
