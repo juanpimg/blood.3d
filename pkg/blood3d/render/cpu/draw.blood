@@ -290,6 +290,7 @@ priv fn attr_needs(state: DrawState) -> AttrNeed {
             || shading == blood3d.material.ShadingModel.Lambert
             || shading == blood3d.material.ShadingModel.Phong
             || shading == blood3d.material.ShadingModel.Pbr
+            || shading == blood3d.material.ShadingModel.Matcap
         uv: state.base_color_map.present
         color: state.material.vertex_colors
     }

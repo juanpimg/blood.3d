@@ -79,6 +79,15 @@ pub fn normalize3(v: [f32; 3]) -> [f32; 3] {
 /// Dot product of two...
 pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 
+/// Cross product of two 3-vectors.
+pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1]
+        a[2] * b[0] - a[0] * b[2]
+        a[0] * b[1] - a[1] * b[0]
+    ]
+}
+
 /// Component-wise `a...
 pub fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3] { [a[0] * b[0], a[1] * b[1], a[2] * b[2]] }
 
@@ -228,6 +237,9 @@ pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [
             ]
             [clamp01(lit[0]), clamp01(lit[1]), clamp01(lit[2]), mat.opacity]
         }
+        .Matcap => shade_matcap(s.normal, base, mat.opacity)
+        .Shadow => shade_shadow_material(1.0f32, base, mat.opacity)
+        .Distance => [s.depth, s.depth, s.depth, mat.opacity]
     }
 }
 

@@ -70,10 +70,10 @@ reclamara. Estado vigente, con el alcance escrito sin exagerar:
 
 | Feature de r188 | Fila | Test que la acredita | Alcance real en 1.0 |
 |---|---|---|---|
-| `MeshNormalMaterial` | `Mat-18` (P1) | `pkg/blood3d/render/cpu/shading_tests.blood` · `Mat-18: MeshNormalMaterial encodes view-space normals and ignores lights` | **Integrado**: `MaterialKind.Normal` → `ShadingModel.Normal` → `shade_surface`, con `FLAG_FLAT_SHADING` en `draw.blood` |
-| `MeshMatcapMaterial` | `Mat-19` (P1) | `pkg/blood3d/render/cpu/materials_ext_tests.blood` · `Mat-19: MeshMatcapMaterial maps view normals and adds rim tone` | **Helper CPU**: `matcap_uv` y `shade_matcap`; no es una variante de `MaterialKind` ni carga textura matcap |
-| `ShadowMaterial` | `Mat-20` (P1) | `pkg/blood3d/render/cpu/materials_ext_tests.blood` · `Mat-20: ShadowMaterial draws only shadowed area with its color and opacity` | **Helper CPU**: `shade_shadow_material` calcula el alfa de oclusión; el pase de sombras real es `R-12`/`shadow.blood` |
-| `MeshDistanceMaterial` | `Mat-21` (P1) | `pkg/blood3d/scene/distance_mat_tests.blood` · `m10: DistanceMaterial encodes radial depth in [0, 1]` | **Helper aislado**: `blood3d.scene.DistanceMaterial.encode_depth`; no conectado al pipeline de sombreado v2 |
+| `MeshNormalMaterial` | `Mat-18` (P1) | `pkg/blood3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-18 v2: MaterialKind.Normal encodes camera-space normal and ignores lights` | **Integrado en v2**: `MaterialKind.Normal` → `shade_pixel_v2` (normal de vista `n*0.5+0.5`, sin luces) y `FLAG_FLAT_SHADING` en `v2_shade_piece` |
+| `MeshMatcapMaterial` | `Mat-19` (P1) | `pkg/blood3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-19 v2: MeshMatcapMaterial samples the matcap texture by view normal` | **Integrado en v2**: `MaterialKind.Matcap` → `shade_pixel_v2`, textura en `MapSlot.BaseColor` por `matcap_uv(n_view)`; sin textura, fallback `shade_matcap` |
+| `ShadowMaterial` | `Mat-20` (P1) | `pkg/blood3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-20 v2: ShadowMaterial draws only the shadowed area with its opacity` | **Integrado en v2**: `MaterialKind.Shadow` → `shade_pixel_v2`, visibilidad real de `ShadowMap`/CSM (suelo 0) con `shade_shadow_material` |
+| `MeshDistanceMaterial` | `Mat-21` (P1) | `pkg/blood3d/render/cpu/debug_materials_v2_tests.blood` · `Mat-21 v2: MeshDistanceMaterial encodes radial distance from the light` | **Integrado en v2**: `MaterialKind.Distance` → `shade_pixel_v2` con `blood3d.scene.DistanceMaterial.encode_depth`; ref/near/far en campos existentes de `Material` |
 | `CatmullRomCurve3` | `M-29` (P1) | `pkg/blood3d/geometry/curves_tests.blood` · `M-29: CatmullRomCurve3 passes through every control point and honours closed/tension` | **Integrado**: `Curve.catmull_rom` (abierta/cerrada, `tension`) en `blood3d.geometry` |
 | `TGALoader` | `LD-02` (P0) | `pkg/blood3d/loaders/textures/load_tests.blood` · `TGALoader: detect_format and load_image decode uncompressed true-color TGA` | **Integrado en la fachada**: `detect_format` → `load_image` → `decode_tga` (24/32-bit sin comprimir, top/bottom); PNG/JPEG/EXR/KTX2/DDS siguen pasando al host |
 
@@ -142,8 +142,13 @@ pinneada), pero el sujeto ya apunta al módulo real y conviene saberlo:
   dice que su familia existe y tiene fila. La cobertura real se mide con
   `test_id`, que hoy apunta a tests concretos por familia.
 - No afirma que todas las filas `covered` estén integradas en el pipeline de
-  render completo: `Mat-19`, `Mat-20` y `Mat-21` son rutinas/helpers con tests
-  propios, no variantes de `MaterialKind` conectadas al rasterizador v2.
+  render completo. Sí lo están `Mat-18`..`Mat-21` en el rasterizador v2
+  (`render_scene_v2`), con estos límites explícitos frente a r188: el G-buffer
+  v2 tiene una sola capa, así que `ShadowMaterial` escribe RGBA con alfa de
+  oclusión pero no compone múltiples capas transparentes sobre una escena;
+  `Matcap` usa `matcap_uv` (escala `0.49`, sin corrección de `viewDir` ni mapas
+  de normal/alfa); y `Distance` escribe profundidad normalizada en gris lineal
+  `[0,1]`, no el empaquetado RGBA de `packDepthToRGBA` para point lights.
 - No afirma que la partición del acta de M0 fuera completa: los seis huecos del
   manifiesto están cerrados y las 69 entradas restantes son decisiones o
   exclusiones documentadas arriba.

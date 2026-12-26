@@ -141,8 +141,14 @@ pub fn Material.has_flag(m: Material, flag: u32) -> bool { (m.flags & flag) == f
 pub fn Material.validate(m: Material) -> bool {
     if !(m.opacity >= 0.0 && m.opacity <= 1.0) { return false }
     if !(m.alpha_cutoff >= 0.0 && m.alpha_cutoff <= 1.0) { return false }
-    if !(m.roughness >= 0.0 && m.roughness <= 1.0) { return false }
-    if !(m.metalness >= 0.0 && m.metalness <= 1.0) { return false }
+    if m.kind == MaterialKind.Distance {
+        // Distance reuses `roughness`/`metalness` as near/far distances in meters.
+        if !std.f32.is_finite(m.roughness) || m.roughness < 0.0f32 { return false }
+        if !std.f32.is_finite(m.metalness) || m.metalness <= m.roughness { return false }
+    } else {
+        if !(m.roughness >= 0.0 && m.roughness <= 1.0) { return false }
+        if !(m.metalness >= 0.0 && m.metalness <= 1.0) { return false }
+    }
     if m.kind == MaterialKind.Points && !(m.point_size > 0.0 && std.f32.is_finite(m.point_size)) {
         return false
     }
@@ -189,5 +195,40 @@ pub fn points(color: Color, size: f32) -> Material {
         emissive: m.emissive, roughness: m.roughness, metalness: m.metalness,
         opacity: m.opacity, point_size: size, alpha_cutoff: m.alpha_cutoff,
         maps: m.maps, flags: m.flags,
+    }
+}
+
+/// Normal-visualization material (`MeshNormalMaterial`, Mat-18).
+pub fn normal() -> Material { Material { kind: MaterialKind.Normal } }
+
+/// Matcap material (`MeshMatcapMaterial`, Mat-19): bind the matcap texture to
+/// `MapSlot.BaseColor`; `color` tints the lookup.
+pub fn matcap(color: Color) -> Material { Material { kind: MaterialKind.Matcap, color } }
+
+/// Shadow-only receiver (`ShadowMaterial`, Mat-20): transparent, double-sided,
+/// no depth writes; `color` and `opacity` tint the shadowed area only.
+pub fn shadow_material(color: Color, opacity: f32) -> Material {
+    let m = Material {
+        kind: MaterialKind.Shadow
+        alpha_mode: AlphaMode.Blend
+        blend: Blend.Normal
+        cull: Cull.None
+        color
+        opacity
+    }
+    m.with_flag(FLAG_DEPTH_WRITE, false)
+}
+
+/// Distance material (`MeshDistanceMaterial`, Mat-21) for point-light shadow
+/// maps. Without growing the frozen `Material` layout, `emissive` holds the
+/// world-space `reference_position`, `roughness` the `near` distance and
+/// `metalness` the `far` distance (both in meters, `far > near`). An optional
+/// `MapSlot.Alpha` map with `alpha_cutoff` discards fragments below the cutoff.
+pub fn distance(reference_position: [f32; 3], near: f32, far: f32) -> Material {
+    Material {
+        kind: MaterialKind.Distance
+        emissive: Color.linear(reference_position[0u64], reference_position[1u64], reference_position[2u64])
+        roughness: near
+        metalness: far
     }
 }

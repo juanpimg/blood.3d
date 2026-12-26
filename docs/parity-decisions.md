@@ -96,15 +96,20 @@ una familia duplicada ni cambiar los conteos:
   `load_image` delega en `decode_tga`. TGA no ocupa el slot único
   `LD-16`/`C1-09`, que sigue asignado a `3MFLoader` en
   `blood3d.loaders.formats`.
-- **Granularidad de las filas `Mat-18`..`Mat-21`.** `Mat-18`
-  (`MeshNormalMaterial`) está integrado en `MaterialKind.Normal` →
-  `ShadingModel.Normal` → `shade_surface`. `Mat-19` (`MeshMatcapMaterial`) y
-  `Mat-20` (`ShadowMaterial`) se cubren con las rutinas CPU `matcap_uv`,
-  `shade_matcap` y `shade_shadow_material`; `Mat-21` (`MeshDistanceMaterial`)
-  con `blood3d.scene.DistanceMaterial.encode_depth`. Son coberturas a nivel de
-  helper con tests propios, **no** variantes nuevas del enum cerrado
-  `MaterialKind` (D-05 fija variantes compile-time y prohíbe añadir completa
-  dinámica sin decisión escrita).
+- **Granularidad de las filas `Mat-18`..`Mat-21`.** Las cuatro están integradas
+  en `render_scene_v2`: `Mat-18` usa `MaterialKind.Normal` (ya existente) con
+  `FLAG_FLAT_SHADING`; `Mat-19`/`Mat-20`/`Mat-21` añaden variantes
+  compile-time al enum cerrado (`Matcap`, `Shadow`, `Distance`, índices 8..10,
+  `all_count() == 11`) sin crecer la tabla congelada de despacho de 8 entradas
+  (`MATERIAL_KINDS`/`SHADING_MODELS`, `count() == 8`) ni los layouts congelados
+  (`Material` 100 B, `MaterialExtV2` 84 B, `DrawItem` 56 B). `shade_pixel_v2`
+  despacha por `MaterialKind` antes de la rama PBR; `Matcap` usa `matcap_uv` y
+  `shade_matcap`, `Shadow` usa `shade_shadow_material` con el `ShadowMap`/CSM
+  real, y `Distance` delega en `blood3d.scene.DistanceMaterial.encode_depth`
+  reutilizando `emissive`, `roughness` y `metalness` de `Material` como
+  referencia/near/far (sin nuevos campos). D-05 se conserva: variantes
+  compile-time con `match` exhaustivo, sin despacho dinámico. Límites y tests
+  en `docs/parity-gaps.md` y `debug_materials_v2_tests.blood`.
 - **`M-29` (`CatmullRomCurve3`).** Conserva `owner: blood3d.core` de la semilla
   P1 (el canonical del inventario pina `owner`), igual que `M-23`/`M-24`,
   aunque la implementación y sus tests viven en `blood3d.geometry`.

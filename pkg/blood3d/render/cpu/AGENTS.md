@@ -17,8 +17,8 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 | `texture.blood`, `texture_views.blood` | `SamplerState`, wrap repeat/clamp/mirror, nearest/bilinear, mips CPU, LE/f16; `TextureSampleDesc`, `sample_ex`, `sample_aniso_ex`, `AtlasGrid`, `sample_atlas`, `sample_layer` |
 | `texture_codec.blood`, `texture_etc.blood`, `texture_ktx2.blood` | `TextureCodecError`, `CompressedFormat`, `DecodedKtx2`, `decode_bc`; tablas ETC/EAC y `decode_etc`; `decode_ktx2`, `ktx2_vk_format` |
 | `blend.blood` | `blend_rgba`, `alpha_passes`, `write_pixel` (opaque/alpha/premultiplied/additive) |
-| `shading.blood` | `ShadingModel` → rutina (`Unlit`, `Normal`, `Depth`, `Lambert`, `Phong`, `Pbr`, `Line`, `Points`) |
-| `materials_ext.blood` | `apply_ao_map`, `matcap_uv`, `shade_matcap`, `shade_shadow_material` (`Mat-19`/`Mat-20`), `shade_material_physical` |
+| `shading.blood` | `ShadingModel` → rutina (8 canónicos + `Matcap`, `Shadow`, `Distance`), `normalize3`, `dot3`, `cross3` |
+| `materials_ext.blood` | `apply_ao_map`, `matcap_uv`, `shade_matcap`, `shade_shadow_material` (usados por v2), `shade_material_physical` |
 | `draw.blood` | `DrawState`, `DrawStats`, `draw_clip_triangle`, `draw_line`, `draw_point` |
 | `vertex.blood` | `CpuDrawError`, `read_vertex` (layout declarativo), `validate_run`, `draw_geometry` |
 | `scene.blood` | `SceneDraws`, `SceneCamera`, `ListOptions`, `build_scene_list` (culling + orden) |
@@ -106,17 +106,12 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 - **Fan de recorte:** cada esquina del polígono recortado se transforma y
   redondea una sola vez; el vértice anterior se arrastra al siguiente triángulo
   del abanico en vez de recalcular `to_ndc`/`clip_to_window`.
-- **Binning determinista de bandas.** `render_bands` proyecta el rango Y de
-  cada draw una sola vez (`projected_y_range`) y asigna cada draw, en orden de
-  lista, a las bandas cuyo rango de filas intersecta su bbox proyectado (con
-  margen conservador de 2 px + 1 fila). Cada banda conserva su `row_origin` y
-  su framebuffer; con una sola banda toma la ruta sin binning. Los contadores
-  `items`/`draws`/`skipped` de cada banda reflejan todos los items considerados
-  en el binning, así que `slots_resolve` suma los mismos totales que la ruta
-  secuencial y la imagen es byte a byte idéntica.
+- **Binning determinista de bandas.** `render_bands` proyecta el rango Y de cada
+  draw (`projected_y_range`) y lo asigna, en orden, a las bandas que intersectan
+  su bbox (margen 2 px + 1 fila); con una sola banda toma la ruta sin binning.
+  `slots_resolve` suma los mismos contadores y la imagen es byte a byte idéntica.
 - **`row_origin`** permite escribir un *band* en su propio framebuffer: el window
-  transform usa `row_origin` como origen de filas mientras el framebuffer solo
-  guarda las filas del band.
+  transform lo usa como origen de filas y el framebuffer solo guarda esas filas.
 
 ## Supersampling (SSAA) del rasterizador v2
 
@@ -137,18 +132,13 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
   un `ssaa` fuera de `1..=4`, un scratch no aprovisionado para ese factor o un
   escalado que exceda `MAX_FRAME_TARGET_DIM`. `render_scene_v2` devuelve
   `RenderError.InvalidTarget` en esos casos de aprovisionamiento.
-- **Dónde se aplica el resolve:** justo después del sombreado y **antes** del
-  post-proceso y del `ColorPipeline`. El filtro de caja promedia HDR lineal en
-  `f64` en orden fijo (`sy` exterior, `sx` interior) y estrecha a `f32`;
-  profundidad y velocidad conservan el sub-muestra central de cada bloque
-  `s×s` para no difuminar siluetas. Así SSAO/DOF/bloom/TAA y la codificación
-  tonemap + sRGB se ejecutan **una sola vez** a resolución de salida, y el
-  resultado es determinista e idéntico con 1 o N workers.
-- En el arnés `blood3d.video` (`execute_v2_session`), `ssaa > 1` amplía el
-  `Framebuffer`/`HdrBuffer` y `ctx.v2.width`/`height` que recibe el callback de
-  escena y resuelve su plano antes de la pila de post/color del arnés; el
-  `ColorPipeline` propio de la escena y el del arnés siguen aplicándose una vez
-  cada uno, sin doble sRGB.
+- **Dónde se aplica el resolve:** tras el sombreado y **antes** del post y del
+  `ColorPipeline`; filtro de caja en HDR lineal `f64` en orden fijo (`sy`, `sx`),
+  profundidad y velocidad con sub-muestra central para no difuminar siluetas.
+  SSAO/DOF/bloom/TAA y tonemap + sRGB se ejecutan una sola vez a resolución de
+  salida, idénticos con 1 o N workers.
+- En `blood3d.video` (`execute_v2_session`), `ssaa > 1` amplía el target y
+  resuelve antes de la pila de post/color del arnés, sin doble sRGB.
 
 ## Pase de sombras opcional (arquitectura)
 
@@ -180,21 +170,28 @@ se mide con `@budget` (0 allocs, 0 copies) en `shadow_integration_tests.blood`.
 
 `SamplerState.max_aniso` (`1..=MAX_ANISO_TAPS`, default `1`) y
 `SamplerState.aniso(cap)` son el único knob; `RenderV2Input.sampler` lo expone
-sin asignaciones. Los llamadores existentes usan `max_aniso = 1`, así
-que los goldens y el default siguen **byte a byte idénticos**. Con `max_aniso > 1`,
-`v2_shade_piece` deriva analíticamente `du`/`dv` de los barycéntricos
-perspectivo-correctos (gradientes f64 precalculados por triángulo) y llama a
+sin asignaciones. Con `1` los goldens siguen **byte a byte idénticos**. Con
+`max_aniso > 1`, `v2_shade_piece` deriva `du`/`dv` de los barycéntricos y llama a
 `sample_pbr_maps_deriv` → `sample_rgba8_deriv` → `sample_aniso_bytes_capped`
-(tap triangular determinista, 0 allocs); con `1` delega a `sample_rgba8` sin
-coste extra. Medido: MSE 5,22× menor en cuadros oblicuos 8:1; +5,75 dB frente
-a SSAA=4 en plano oblicuo v2; showcase frame 180 `aniso(4)` = +3,5 % de pared y
-PSNR 48,06 dB vs `aniso(1)` (49,34 dB en suelo). `SamplerState`: 12 → 16 B.
+(0 allocs). Medido: MSE 5,22× menor en oblicuos 8:1; +5,75 dB frente a SSAA=4.
+`SamplerState`: 12 → 16 B.
+
+## Materiales de depuración/paridad en v2 (Mat-18..Mat-21)
+
+`shade_pixel_v2` despacha sobre `MaterialKind` antes de la rama PBR, sin cambiar
+los resultados de los materiales existentes. `v2_view_basis` deriva la base de
+vista de `inv_vp` (ZO, Y-up) y `v2_geometry_pass` aplica `FLAG_FLAT_SHADING`
+(normal de cara) para `Normal`:
+- `Normal` (Mat-18): `n_view * 0.5 + 0.5`, sin luces; `FLAG_FLAT_SHADING` usa `cross(b-a, c-a)`.
+- `Matcap` (Mat-19): textura en `MapSlot.BaseColor` muestreada con `matcap_uv(n_view)` y tint `color`; sin textura usa `shade_matcap`.
+- `Shadow` (Mat-20): `shade_shadow_material(vis, color, opacity)` con visibilidad del `ShadowMap`/CSM (suelo 0); `alpha_mode: Blend`, sin color base.
+- `Distance` (Mat-21): `blood3d.scene.DistanceMaterial.encode_depth` sobre posición mundial ZO desproyectada con `ndc.z = s.depth`; `emissive` = referencia, `roughness`/`metalness` = near/far, `MapSlot.Alpha` + `Mask` = alpha test.
 
 ## `B-SIMD` (transformación SoA→SoA)
 
-El escalar ya se autovectoriza con LLVM `-O3` a YMM de 8 lanes. `f32x4` daba
-≈830–856 ‰ porque `std.simd.f32x4.{mul,add}` son helpers `inlinehint` con `sret`
-a `alloca` (18 llamadas + unpack por cada 4 vértices). `transform_soa3_simd` usa
-`std.simd.f32x8` (8 lanes, `store_slice`, sin FMA):
-mediana 1 017 ‰ (rango 711–1 112 ‰ bajo 8 workers de `render_farm`), frente a 856 ‰ antes.
-No se hard-gatea `check-budgets.sh` por el ruido en CI; la igualdad bit a bit con el escalar está fijada en `simd_tests.blood`.
+El escalar se autovectoriza a YMM de 8 lanes. `transform_soa3_simd` usa
+`std.simd.f32x8` (sin FMA): mediana 1 017 ‰ frente a 856 ‰ antes; igualdad bit a bit
+fijada en `simd_tests.blood`.
+
+Tests: `debug_materials_v2_tests.blood` (píxel esperado, UV, sombra, distancia,
+flat shading, determinismo y 0 allocs).

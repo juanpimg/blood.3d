@@ -1,0 +1,428 @@
+namespace blood3d.render.cpu
+
+// Integración real de los materiales de depuración/paridad (Mat-18..Mat-21) en
+// `render_scene_v2`: una escena mínima con material y cámara explícitos.
+
+priv struct DbgFrame {
+    fb: Framebuffer
+    stats: blood3d.render.FrameStatsV2
+}
+
+priv fn dbg_cam() -> SceneCamera {
+    SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 50.0f32,
+        [0.0f32, 0.0f32, 4.0f32], [0.0f32, 0.0f32, 0.0f32])
+}
+
+priv fn dbg_options() -> blood3d.render.RenderOptionsV2 {
+    blood3d.render.RenderOptionsV2 {
+        color: blood3d.render.ColorPipeline {
+            tonemap: blood3d.render.Tonemap.Linear
+            srgb_output: false
+            dither: false
+            ..blood3d.render.ColorPipeline.neutral()
+        }
+        ..blood3d.render.RenderOptionsV2.new()
+    }
+}
+
+priv fn dbg_lighting() -> blood3d.render.LightingV2 {
+    let l = blood3d.render.LightingV2.new()
+    let key = blood3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32],
+        [1.0f32, 1.0f32, 1.0f32], 10.0f32)
+    // Luz intensa con sombra: los materiales de depuración deben ignorarla
+    // salvo `ShadowMaterial`, que solo lee la visibilidad de sombra.
+    let _ = blood3d.render.LightingV2.add(mut l,
+        blood3d.render.LightV2 { casts_shadow: true, shadow_index: 0u32, ..key })
+    l
+}
+
+priv fn dbg_empty(w: u32, h: u32) -> DbgFrame fails { blood3d.render.RenderError } {
+    DbgFrame { fb: Framebuffer.new(w, h)?, stats: blood3d.render.FrameStatsV2.new() }
+}
+
+/// Un triángulo +Z con normales de vértice deliberadamente sesgadas (0,1,0)
+/// para distinguir sombreado suave de `FLAG_FLAT_SHADING`.
+priv fn dbg_skewed_triangle() -> blood3d.geometry.Geometry
+    fails { blood3d.geometry.GeometryError } {
+    let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+    let _ = g.reserve(3u32, 3u32)
+    let vertices = [
+        [-1.0f32, -1.0f32, 0.0f32]
+        [1.0f32, -1.0f32, 0.0f32]
+        [0.0f32, 1.0f32, 0.0f32]
+    ]
+    let i = 0u64
+    while i < 3u64 {
+        let p = vertices[i]
+        let bytes: [u8; 32] = [0u8; 32]
+        let k = 0u64
+        while k < 3u64 {
+            let pb = priv_f32_le(p[k])
+            bytes[k * 4u64 + 0u64] = pb[0u64]
+            bytes[k * 4u64 + 1u64] = pb[1u64]
+            bytes[k * 4u64 + 2u64] = pb[2u64]
+            bytes[k * 4u64 + 3u64] = pb[3u64]
+            let nb = priv_f32_le(if k == 1u64 { 1.0f32 } else { 0.0f32 })
+            bytes[12u64 + k * 4u64 + 0u64] = nb[0u64]
+            bytes[12u64 + k * 4u64 + 1u64] = nb[1u64]
+            bytes[12u64 + k * 4u64 + 2u64] = nb[2u64]
+            bytes[12u64 + k * 4u64 + 3u64] = nb[3u64]
+            k += 1u64
+        }
+        let _ = blood3d.geometry.Geometry.push_vertex(mut g, bytes)?
+        i += 1u64
+    }
+    let _ = blood3d.geometry.Geometry.push_index(mut g, 0u32)?
+    let _ = blood3d.geometry.Geometry.push_index(mut g, 1u32)?
+    let _ = blood3d.geometry.Geometry.push_index(mut g, 2u32)?
+    g
+}
+
+priv fn priv_f32_le(v: f32) -> [u8; 4] {
+    let b = std.f32.to_bits(v)
+    [
+        (b & 0xFFu32).to_u8()
+        ((b >> 8u8) & 0xFFu32).to_u8()
+        ((b >> 16u8) & 0xFFu32).to_u8()
+        ((b >> 24u8) & 0xFFu32).to_u8()
+    ]
+}
+
+priv fn dbg_render(m: blood3d.material.Material,
+                   shadow: Option<view ShadowMap>,
+                   cam: SceneCamera,
+                   move geom: Option<blood3d.geometry.Geometry>,
+                   move textures: Option<blood3d.resource.ResourceStore>)
+    -> DbgFrame fails { blood3d.render.RenderError, blood3d.scene.SceneError } {
+    let w = 16u32
+    let h = 16u32
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let node = try {
+        blood3d.scene.Scene.add_mesh(mut scene, root, "quad", blood3d.scene.NodeDesc {})?
+    } catch {
+        _ => return dbg_empty(w, h)?
+    }
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let g = match move geom {
+        .Some(v) => v
+        .None => blood3d.geometry.plane(2.0f32, 2.0f32, 1u32, 1u32)
+    }
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geometries, g)
+    let materials = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut materials, m)
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geometries, materials, cam, ListOptions {})
+    let res = match move textures {
+        .Some(t) => t
+        .None => blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1_048_576u64))
+    }
+    let fb = Framebuffer.new(w, h)?
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let scratch = RenderV2Scratch.new(target)?
+    let input = RenderV2Input {
+        fb: fb
+        list: list, scene: scene, geometries: geometries,
+        materials: materials, textures: res,
+        camera: cam, lighting: dbg_lighting(), options: dbg_options(),
+        env: .None, shadow_map: shadow,
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let stats = render_scene_v2(mut input)?
+    DbgFrame { fb: input.fb, stats }
+}
+
+priv fn dbg_pixel(fb: Framebuffer, x: u32, y: u32) -> [u8; 4] {
+    let p = fb.pixels()
+    let at = (y.to_u64() * fb.width().to_u64() + x.to_u64()) * 4u64
+    [p[at], p[at + 1u64], p[at + 2u64], p[at + 3u64]]
+}
+
+priv fn dbg_linear(px: [u8; 4]) -> [f32; 4] {
+    [srgb_decode_u8(px[0u64]), srgb_decode_u8(px[1u64]),
+     srgb_decode_u8(px[2u64]), px[3u64].to_f32() / 255.0f32]
+}
+
+priv fn dbg_near(a: f32, b: f32) -> bool {
+    std.f32.abs(a - b) <= 0.004f32
+}
+
+priv fn dbg_tex1(rgba: [u8; 4]) -> blood3d.resource.ResourceStore {
+    let desc = blood3d.resource.TextureDesc {
+        width: 1u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let store = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(65_536u64))
+    let id = blood3d.resource.ResourceStore.create_texture(mut store, desc) ?? return store
+    let _ = blood3d.resource.ResourceStore.write_texture(mut store, id, 0u64, rgba)
+    store
+}
+
+test "Mat-18 v2: MaterialKind.Normal encodes camera-space normal and ignores lights" {
+    let f = dbg_render(blood3d.material.normal(), .None, dbg_cam(), .None, .None)?
+    let lin = dbg_linear(dbg_pixel(f.fb, 8u32, 8u32))
+    // Cara +Z, cámara en +Z mirando a -Z: normal de vista (0,0,1) -> (0.5,0.5,1).
+    assert dbg_near(lin[0u64], 0.5f32)
+    assert dbg_near(lin[1u64], 0.5f32)
+    assert dbg_near(lin[2u64], 1.0f32)
+    assert lin[3u64] == 1.0f32
+    // Cámara inclinada desde +X: la normal de vista rota a (-0.707, 0, 0.707).
+    let tilted = SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 50.0f32,
+        [3.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let f2 = dbg_render(blood3d.material.normal(), .None, tilted, .None, .None)?
+    let l2 = dbg_linear(dbg_pixel(f2.fb, 8u32, 8u32))
+    assert dbg_near(l2[0u64], 0.5f32 - 0.7071068f32 * 0.5f32)
+    assert dbg_near(l2[1u64], 0.5f32)
+    assert dbg_near(l2[2u64], 0.5f32 + 0.7071068f32 * 0.5f32)
+}
+
+test "Mat-18 v2: FLAG_FLAT_SHADING uses the face normal instead of vertex normals" {
+    let m = blood3d.material.normal()
+    let smooth = dbg_render(m, .None, dbg_cam(), .Some(dbg_skewed_triangle()?), .None)?
+    let flat = dbg_render(m.with_flag(blood3d.material.FLAG_FLAT_SHADING, true),
+        .None, dbg_cam(), .Some(dbg_skewed_triangle()?), .None)?
+    let ps = dbg_linear(dbg_pixel(smooth.fb, 8u32, 8u32))
+    let pf = dbg_linear(dbg_pixel(flat.fb, 8u32, 8u32))
+    // Normales de vértice (0,1,0) -> (0.5,1,0.5); cara +Z -> (0.5,0.5,1).
+    assert dbg_near(ps[1u64], 1.0f32) && dbg_near(ps[2u64], 0.5f32)
+    assert dbg_near(pf[0u64], 0.5f32) && dbg_near(pf[1u64], 0.5f32) && dbg_near(pf[2u64], 1.0f32)
+}
+
+test "Mat-19 v2: MeshMatcapMaterial samples the matcap texture by view normal" {
+    let tex = dbg_tex1([200u8, 100u8, 50u8, 255u8])
+    let m = blood3d.material.matcap(blood3d.material.Color.linear(0.5f32, 1.0f32, 0.25f32))
+        .with_map(blood3d.material.MapSlot.BaseColor,
+            blood3d.resource.TextureId { h: blood3d.core.Handle.new(0u32, 1u32) })
+    let f = dbg_render(m, .None, dbg_cam(), .None, .Some(tex))?
+    let lin = dbg_linear(dbg_pixel(f.fb, 8u32, 8u32))
+    assert dbg_near(lin[0u64], srgb_decode_u8(200u8) * 0.5f32)
+    assert dbg_near(lin[1u64], srgb_decode_u8(100u8))
+    assert dbg_near(lin[2u64], srgb_decode_u8(50u8) * 0.25f32)
+    assert lin[3u64] == 1.0f32
+    // Sin textura matcap cae al helper procedural `shade_matcap`, sin luces.
+    let plain = dbg_render(blood3d.material.matcap(blood3d.material.Color.linear(0.8f32, 0.4f32, 0.2f32)),
+        .None, dbg_cam(), .None, .None)?
+    let p = dbg_linear(dbg_pixel(plain.fb, 8u32, 8u32))
+    assert dbg_near(p[0u64], 0.8f32) && dbg_near(p[1u64], 0.4f32) && dbg_near(p[2u64], 0.2f32)
+}
+
+priv fn dbg_tex2() -> blood3d.resource.ResourceStore {
+    let desc = blood3d.resource.TextureDesc {
+        width: 2u32
+        height: 1u32
+        format: blood3d.resource.TextureFormat.Rgba8Unorm
+        usage: blood3d.resource.TextureUsage.SAMPLED
+        mip_levels: 1u32
+        samples: 1u32
+    }
+    let store = blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(65_536u64))
+    let id = blood3d.resource.ResourceStore.create_texture(mut store, desc) ?? return store
+    let _ = blood3d.resource.ResourceStore.write_texture(mut store, id, 0u64,
+        [255u8, 0u8, 0u8, 255u8, 0u8, 0u8, 255u8, 255u8])
+    store
+}
+
+test "Mat-19 v2: matcap UV follows the view normal on a tilted camera" {
+    let m = blood3d.material.matcap(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32))
+        .with_map(blood3d.material.MapSlot.BaseColor,
+            blood3d.resource.TextureId { h: blood3d.core.Handle.new(0u32, 1u32) })
+    // Cámara desde +X: nv.x < 0 -> u < 0.5 -> domina el texel rojo.
+    let tilted = SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 50.0f32,
+        [3.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let f = dbg_render(m, .None, tilted, .None, .Some(dbg_tex2()))?
+    let px = dbg_pixel(f.fb, 8u32, 8u32)
+    assert px[0u64] > px[2u64] && px[0u64] > 150u8
+    let tilted_left = SceneCamera.perspective(1.0f32, 1.0f32, 0.1f32, 50.0f32,
+        [-3.0f32, 0.0f32, 3.0f32], [0.0f32, 0.0f32, 0.0f32])
+    let f2 = dbg_render(m, .None, tilted_left, .None, .Some(dbg_tex2()))?
+    let px2 = dbg_pixel(f2.fb, 8u32, 8u32)
+    assert px2[2u64] > px2[0u64] && px2[2u64] > 150u8
+}
+
+priv fn dbg_shadow(occluded: bool) -> ShadowMap {
+    let lvp = shadow_light_view_proj([0.0f32, 0.0f32, 1.0f32],
+        [0.0f32, 0.0f32, 0.0f32], 4.0f32, 0.1f32, 20.0f32)
+    let sm = ShadowMap.new(16u32, 16u32, lvp)
+    if occluded {
+        let y = 0u32
+        while y < 16u32 {
+            let x = 0u32
+            while x < 16u32 {
+                ShadowMap.write_depth(mut sm, x, y, 0.0f32)
+                x += 1u32
+            }
+            y += 1u32
+        }
+    }
+    sm
+}
+
+test "Mat-20 v2: ShadowMaterial draws only the shadowed area with its opacity" {
+    let m = blood3d.material.shadow_material(
+        blood3d.material.Color.linear(0.2f32, 0.4f32, 0.6f32), 0.75f32)
+    let occluded = dbg_shadow(true)
+    let lit = dbg_shadow(false)
+    let f_sh = dbg_render(m, .Some(occluded), dbg_cam(), .None, .None)?
+    let f_li = dbg_render(m, .Some(lit), dbg_cam(), .None, .None)?
+    let ps = dbg_linear(dbg_pixel(f_sh.fb, 8u32, 8u32))
+    let pl = dbg_linear(dbg_pixel(f_li.fb, 8u32, 8u32))
+    assert dbg_near(ps[0u64], 0.2f32) && dbg_near(ps[1u64], 0.4f32) && dbg_near(ps[2u64], 0.6f32)
+    assert dbg_near(ps[3u64], 0.75f32)
+    assert pl[3u64] == 0.0f32
+    assert f_sh.stats.shadowed_pixels > 0u64
+}
+
+test "Mat-21 v2: MeshDistanceMaterial encodes radial distance from the light" {
+    let m = blood3d.material.distance([0.0f32, 0.0f32, 4.0f32], 1.0f32, 9.0f32)
+    let f = dbg_render(m, .None, dbg_cam(), .None, .None)?
+    let lin = dbg_linear(dbg_pixel(f.fb, 8u32, 8u32))
+    // Quad en z=0, referencia en z=4 -> dist 4 -> (4-1)/(9-1) = 0.375.
+    assert dbg_near(lin[0u64], 0.375f32)
+    assert dbg_near(lin[1u64], 0.375f32)
+    assert dbg_near(lin[2u64], 0.375f32)
+    assert lin[3u64] == 1.0f32
+    let near = dbg_render(blood3d.material.distance([0.0f32, 0.0f32, 4.0f32], 5.0f32, 6.0f32),
+        .None, dbg_cam(), .None, .None)?
+    let far = dbg_render(blood3d.material.distance([0.0f32, 0.0f32, 4.0f32], 0.0f32, 2.0f32),
+        .None, dbg_cam(), .None, .None)?
+    assert dbg_pixel(near.fb, 8u32, 8u32)[0u64] == 0u8
+    assert dbg_pixel(far.fb, 8u32, 8u32)[0u64] == 255u8
+}
+
+test "Mat-21 v2: alpha mask discards fragments with a low alpha map" {
+    let tex = dbg_tex1([0u8, 0u8, 0u8, 32u8])
+    let m = blood3d.material.distance([0.0f32, 0.0f32, 4.0f32], 1.0f32, 9.0f32)
+        .with_alpha_mode(blood3d.material.AlphaMode.Mask)
+        .with_map(blood3d.material.MapSlot.Alpha,
+            blood3d.resource.TextureId { h: blood3d.core.Handle.new(0u32, 1u32) })
+    let f = dbg_render(m, .None, dbg_cam(), .None, .Some(tex))?
+    // Fragmento descartado: queda el fondo claro (0,0,0,1).
+    assert dbg_pixel(f.fb, 8u32, 8u32) == [0u8, 0u8, 0u8, 255u8]
+    let lit = 0u64
+    for c in f.fb.pixels() {
+        if c > 0u8 && c != 255u8 { lit += 1u64 }
+    }
+    assert lit == 0u64
+}
+
+/// Envoltorio `@budget` del frame steady-state con las cuatro variantes activas.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn dbg_frame_no_alloc(mut input: RenderV2Input) -> blood3d.render.FrameStatsV2 {
+    try { render_scene_v2(mut input)? } catch {
+        _ => blood3d.render.FrameStatsV2.new()
+    }
+}
+
+test "debug materials v2: bit-exact determinism and 0 allocs with all four kinds" {
+    let w = 32u32
+    let h = 16u32
+    let scene = blood3d.scene.Scene.new(1u32)
+    let root = blood3d.scene.Scene.root(scene)
+    let n0 = blood3d.scene.Scene.add_mesh(mut scene, root, "n", blood3d.scene.NodeDesc {})?
+    let n1 = blood3d.scene.Scene.add_mesh(mut scene, root, "m", blood3d.scene.NodeDesc {})?
+    let n2 = blood3d.scene.Scene.add_mesh(mut scene, root, "s", blood3d.scene.NodeDesc {})?
+    let n3 = blood3d.scene.Scene.add_mesh(mut scene, root, "d", blood3d.scene.NodeDesc {})?
+    let _ = blood3d.scene.Scene.set_local(mut scene, n0,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(-1.35f32, 0.0f32, 0.0f32)))
+    let _ = blood3d.scene.Scene.set_local(mut scene, n1,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(-0.45f32, 0.0f32, 0.0f32)))
+    let _ = blood3d.scene.Scene.set_local(mut scene, n2,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(0.45f32, 0.0f32, 0.0f32)))
+    let _ = blood3d.scene.Scene.set_local(mut scene, n3,
+        blood3d.scene.Trs.from_translation(math.Vec3.new(1.35f32, 0.0f32, 0.0f32)))
+    let _ = blood3d.scene.Scene.update_world(mut scene)
+    let geometries = blood3d.geometry.GeometryStore.new()
+    let g = blood3d.geometry.GeometryStore.insert(mut geometries,
+        blood3d.geometry.plane(0.8f32, 2.0f32, 1u32, 1u32))
+    let tex = dbg_tex1([180u8, 90u8, 40u8, 255u8])
+    let mid = blood3d.resource.TextureId { h: blood3d.core.Handle.new(0u32, 1u32) }
+    let mc = blood3d.material.matcap(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32))
+        .with_map(blood3d.material.MapSlot.BaseColor, mid)
+    let materials = blood3d.material.MaterialStore.new()
+    let m0 = blood3d.material.MaterialStore.insert(mut materials, blood3d.material.normal())
+    let m1 = blood3d.material.MaterialStore.insert(mut materials, mc)
+    let m2 = blood3d.material.MaterialStore.insert(mut materials,
+        blood3d.material.shadow_material(blood3d.material.Color.linear(0.1f32, 0.1f32, 0.1f32), 0.6f32))
+    let m3 = blood3d.material.MaterialStore.insert(mut materials,
+        blood3d.material.distance([0.0f32, 0.0f32, 4.0f32], 1.0f32, 9.0f32))
+    let draws = SceneDraws.new()
+    draws.bind(n0, g, m0)
+    draws.bind(n1, g, m1)
+    draws.bind(n2, g, m2)
+    draws.bind(n3, g, m3)
+    let cam = dbg_cam()
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geometries, materials, cam, ListOptions {})
+    let lighting = dbg_lighting()
+    let opts = dbg_options()
+    let sm = dbg_shadow(true)
+    let fb = Framebuffer.new(w, h)?
+    let target = blood3d.render.FrameTarget {
+        width: w
+        height: h
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true
+        velocity: true
+        object_id: true
+    }
+    let scratch = RenderV2Scratch.new(target)?
+    let input = RenderV2Input {
+        fb: fb
+        list: list, scene: scene, geometries: geometries,
+        materials: materials, textures: tex,
+        camera: cam, lighting: lighting, options: opts,
+        env: .None, shadow_map: .Some(sm),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st1 = dbg_frame_no_alloc(mut input)
+    let h1 = std.hash.blake3(input.fb.pixels())
+    fb = input.fb
+    let .Some(s_restored) = std.mem.take(mut input.scratch) else { return }
+    scratch = s_restored
+    let input2 = RenderV2Input {
+        fb: fb
+        list: list, scene: scene, geometries: geometries,
+        materials: materials, textures: tex,
+        camera: cam, lighting: lighting, options: opts,
+        env: .None, shadow_map: .Some(sm),
+        plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let st2 = dbg_frame_no_alloc(mut input2)
+    let h2 = std.hash.blake3(input2.fb.pixels())
+    assert st1.draws == 4u64 && st1.triangles == 8u64
+    assert st1.shadowed_pixels > 0u64
+    assert h1 == h2
+    assert st1.triangles == st2.triangles
+}
+
+test "debug materials v2: closed enum maps 1:1 to shading models" {
+    assert blood3d.material.MaterialKind.count() == 8u8
+    assert blood3d.material.MaterialKind.all_count() == 11u8
+    assert blood3d.material.normal().shading() == blood3d.material.ShadingModel.Normal
+    assert blood3d.material.matcap(blood3d.material.Color.linear(1.0f32, 1.0f32, 1.0f32)).shading()
+        == blood3d.material.ShadingModel.Matcap
+    assert blood3d.material.shadow_material(blood3d.material.Color.linear(0.0f32, 0.0f32, 0.0f32), 0.5f32).shading()
+        == blood3d.material.ShadingModel.Shadow
+    assert blood3d.material.distance([0.0f32; 3], 1.0f32, 9.0f32).shading()
+        == blood3d.material.ShadingModel.Distance
+}

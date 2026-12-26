@@ -268,6 +268,7 @@ priv struct V2Snap {
     priv y: f64
     priv z: f64
     priv inv_w: f64
+    priv world: [f32; 3]
     priv uv0: [f32; 2]
     priv uv1: [f32; 2]
     priv color: [f32; 3]
@@ -284,6 +285,7 @@ priv fn v2_snap(w: WindowVertex, src: V2Vert) -> V2Snap {
         y: snap_window(w.y)
         z: w.z
         inv_w: w.inv_w
+        world: src.world
         uv0: src.clip.uv
         uv1: src.uv1
         color: src.color
@@ -348,6 +350,17 @@ priv fn v2_shade_piece(mut gbuffer: GBuffer, m: blood3d.material.Material,
     let dx1 = p2.x - p1.x; let dy1 = p2.y - p1.y
     let dx2 = p0.x - p2.x; let dy2 = p0.y - p2.y
     let dx0 = p1.x - p0.x; let dy0 = p1.y - p0.y
+    // Flat shading (MeshNormalMaterial.flatShading y homólogos): una sola
+    // normal geométrica por triángulo, en espacio mundo y orientada hacia
+    // fuera (NDC CCW -> cross(b-a, c-a)).
+    let flat = m.has_flag(blood3d.material.FLAG_FLAT_SHADING)
+    let e1 = [b.world[0u64] - a.world[0u64], b.world[1u64] - a.world[1u64], b.world[2u64] - a.world[2u64]]
+    let e2 = [c.world[0u64] - a.world[0u64], c.world[1u64] - a.world[1u64], c.world[2u64] - a.world[2u64]]
+    let face_n = normalize3([
+        e1[1u64] * e2[2u64] - e1[2u64] * e2[1u64]
+        e1[2u64] * e2[0u64] - e1[0u64] * e2[2u64]
+        e1[0u64] * e2[1u64] - e1[1u64] * e2[0u64]
+    ])
     let use_aniso = sampler.max_aniso > 1u32
     // Analytic screen-space UV derivatives of the perspective-correct
     // barycentrics: d(bw_i)/dx = (dq_i/dx - bw_i * dA/dx) / A, with
@@ -443,7 +456,7 @@ priv fn v2_shade_piece(mut gbuffer: GBuffer, m: blood3d.material.Material,
                                     m.opacity * tex.alpha]
                         let (rough, metal) = apply_orm(m, [tex.orm[0u64], tex.orm[1u64], tex.orm[2u64], 1.0f32])
                         let ao = ao_strength(tex.ao, ext.occlusion_strength)
-                        let nworld = normalize3(vn)
+                        let nworld = if flat { face_n } else { normalize3(vn) }
                         let (tan, bitan) = tbn_frame(nworld, normalize3(vt))
                         let nmap = if (tex.present_flags & MAP_FLAG_NORMAL) != 0u32 {
                             apply_normal_map(nworld, tan, bitan, tex.normal_tex, ext.normal_scale)

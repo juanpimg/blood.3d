@@ -9,9 +9,9 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
 | Fichero | Qué contiene |
 |---|---|
 | `color.blood` | `Color` (12 B, lineal, sin alfa) y el adaptador sobre `color.Rgb`/`ColorSpace` |
-| `kind.blood` | `MaterialKind`, `ShadingModel`, `MATERIAL_KINDS`, `SHADING_MODELS`, `AlphaMode`, `Blend`, `Cull` |
+| `kind.blood` | `MaterialKind`, `ShadingModel`, `MATERIAL_KINDS`/`SHADING_MODELS` (tabla canónica de 8) + 3 variantes de depuración, `AlphaMode`, `Blend`, `Cull` |
 | `maps.blood` | `MapSlot`, `MAP_SLOT_COUNT`, `Maps` (48 B) |
-| `material.blood` | `MaterialId`, `FLAG_*`, `Material` (≤ 112 B), sus `with_*` y los builders |
+| `material.blood` | `MaterialId`, `FLAG_*`, `Material` (100 B), sus `with_*` y los builders |
 | `ext_v2.blood` | `MaterialExtV2` (84 B), contrato C2: única representación de extensiones PBR |
 | `physical.blood` | `PhysicalParams`, `validate_pbr_pair`, `clamp_pbr_ext` y helpers físicos |
 | `store.blood` | `MaterialStore`, `MaterialAudit` y el ciclo de vida |
@@ -25,7 +25,9 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
   `ShadeId`, no hay closures en datos: el rasterizador despacha con un `match`
   exhaustivo y `to_index`/`from_index` existen solo para su tabla. Añadir una
   variante rompe el `match` hasta actualizar la tabla, que es justo lo que el
-  test exige.
+  test exige. Los 8 canónicos (`MATERIAL_KINDS`/`SHADING_MODELS`, `count() == 8`)
+  conservan la tabla congelada; `Matcap`, `Shadow` y `Distance` (índices 8..10,
+  `all_count() == 11`) son variantes compile-time para `render.cpu` v2 (Mat-19..21).
 - **`Material` es `Copy` y no lleva `users`.** La vida la lleva el store en una
   tabla lateral indexada por el slot del id y validada por generación. Copiar o
   leer un material nunca bloquea una escritura.
@@ -45,7 +47,12 @@ puro: nombra `std`, `color`, `blood3d.core` y `blood3d.resource`.
   queda en `1.0`; los renderizadores C2 multiplican `Material.emissive` por ese
   factor, así que no hay doble escalado y v1/C2 coinciden.
 - **Los builders fijan lo que el roadmap pide:** `pbr`, `pbr_colored`, `unlit`,
-  `depth` (con `FLAG_DEPTH_WRITE` apagado), `line` y `points`.
+  `depth` (con `FLAG_DEPTH_WRITE` apagado), `line`, `points`, más los de
+  depuración/paridad: `normal`, `matcap`, `shadow_material` (`Blend.Normal`,
+  `Cull.None`, sin `FLAG_DEPTH_WRITE`) y `distance`. Este último reutiliza campos
+  sin crecer el layout: `emissive` = posición de referencia, `roughness` = near,
+  `metalness` = far (en metros, `far > near`; `validate` exime el rango `[0,1]`
+  solo para `Distance`), `MapSlot.Alpha` + `Mask` = alpha test.
 
 ## Layouts
 

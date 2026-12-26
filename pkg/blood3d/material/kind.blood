@@ -20,6 +20,12 @@ pub enum MaterialKind {
     Line
     /// Point sprites.
     Points
+    /// View-normal lookup in a matcap texture (`MeshMatcapMaterial`, Mat-19).
+    Matcap
+    /// Shadow-only receiver with color and opacity (`ShadowMaterial`, Mat-20).
+    Shadow
+    /// Radial distance to a light for distance shadow maps (`MeshDistanceMaterial`, Mat-21).
+    Distance
 }
 
 /// Which shading routine the rasterizer runs. It is 1:1 with `MaterialKind` in
@@ -43,26 +49,39 @@ pub enum ShadingModel {
     Line
     /// The point routine.
     Points
+    /// The matcap routine.
+    Matcap
+    /// The shadow-only routine.
+    Shadow
+    /// The radial-distance routine.
+    Distance
 }
 
-/// Every `MaterialKind`, in index order. The shading table is indexed by the
-/// same positions.
+/// The eight canonical `MaterialKind`s of the M2 dispatch table, in index
+/// order. Debug/parity variants (`Matcap`, `Shadow`, `Distance`) extend the
+/// closed enum at indices 8..10 without growing this frozen table.
 pub const MATERIAL_KINDS: [MaterialKind; 8] = [
     MaterialKind.Unlit, MaterialKind.Pbr, MaterialKind.Phong, MaterialKind.Lambert,
     MaterialKind.Normal, MaterialKind.Depth, MaterialKind.Line, MaterialKind.Points,
 ]
 
-/// Every `ShadingModel`, in index order.
+/// The eight canonical `ShadingModel`s of the M2 dispatch table, in index order.
 pub const SHADING_MODELS: [ShadingModel; 8] = [
     ShadingModel.Unlit, ShadingModel.Pbr, ShadingModel.Phong, ShadingModel.Lambert,
     ShadingModel.Normal, ShadingModel.Depth, ShadingModel.Line, ShadingModel.Points,
 ]
 
-/// Number of material kinds.
+/// Size of the canonical M2 dispatch table.
 pub fn MaterialKind.count() -> u8 { 8u8 }
 
-/// Number of shading models.
+/// Size of the canonical M2 dispatch table.
 pub fn ShadingModel.count() -> u8 { 8u8 }
+
+/// Total number of variants in the closed enum (canonical + debug/parity).
+pub fn MaterialKind.all_count() -> u8 { 11u8 }
+
+/// Total number of variants in the closed enum (canonical + debug/parity).
+pub fn ShadingModel.all_count() -> u8 { 11u8 }
 
 /// The shading routine of `kind`. In M2 it is the identity mapping.
 pub fn ShadingModel.of(kind: MaterialKind) -> ShadingModel {
@@ -75,6 +94,9 @@ pub fn ShadingModel.of(kind: MaterialKind) -> ShadingModel {
         .Depth => ShadingModel.Depth
         .Line => ShadingModel.Line
         .Points => ShadingModel.Points
+        .Matcap => ShadingModel.Matcap
+        .Shadow => ShadingModel.Shadow
+        .Distance => ShadingModel.Distance
     }
 }
 
@@ -89,11 +111,17 @@ pub fn ShadingModel.to_index(s: ShadingModel) -> u8 {
         .Depth => 5u8
         .Line => 6u8
         .Points => 7u8
+        .Matcap => 8u8
+        .Shadow => 9u8
+        .Distance => 10u8
     }
 }
 
 /// The shading model at `i`, or `.None` when `i` is out of range.
 pub fn ShadingModel.from_index(i: u8) -> Option<ShadingModel> {
+    if i == 8u8 { return .Some(ShadingModel.Matcap) }
+    if i == 9u8 { return .Some(ShadingModel.Shadow) }
+    if i == 10u8 { return .Some(ShadingModel.Distance) }
     if i.to_u64() >= 8u64 { return .None }
     .Some(SHADING_MODELS[i.to_u64()])
 }

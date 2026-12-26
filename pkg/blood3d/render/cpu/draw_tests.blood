@@ -610,6 +610,9 @@ test "draw: unused attributes never change the shaded image" {
         blood3d.material.ShadingModel.Pbr
         blood3d.material.ShadingModel.Line
         blood3d.material.ShadingModel.Points
+        blood3d.material.ShadingModel.Matcap
+        blood3d.material.ShadingModel.Shadow
+        blood3d.material.ShadingModel.Distance
     ]
     for model in models {
         let state = opaque_state(12u32, 12u32)
@@ -618,6 +621,7 @@ test "draw: unused attributes never change the shaded image" {
             || model == blood3d.material.ShadingModel.Lambert
             || model == blood3d.material.ShadingModel.Phong
             || model == blood3d.material.ShadingModel.Pbr
+            || model == blood3d.material.ShadingModel.Matcap
         // Only dead attributes are varied: changing live ones must of course
         // change the image.
         let a = attrs_image(state, [0u8], n0, uv0, c0)

@@ -3,7 +3,9 @@ namespace blood3d.material
 test "material: every MaterialKind has exactly one ShadingModel" {
     assert MaterialKind.count() == 8
     assert ShadingModel.count() == 8
-    let seen: [bool; 8] = [false; 8]
+    assert MaterialKind.all_count() == 11
+    assert ShadingModel.all_count() == 11
+    let seen: [bool; 11] = [false; 11]
     for ki in 0..8 {
         let k = MATERIAL_KINDS[ki]
         let s = ShadingModel.of(k)
@@ -13,7 +15,22 @@ test "material: every MaterialKind has exactly one ShadingModel" {
         assert ShadingModel.from_index(i.to_u8()) == .Some(s)
         assert SHADING_MODELS[i] == s
     }
-    for i in 0..8 { assert seen[i] }
+    let extra = [
+        MaterialKind.Matcap
+        MaterialKind.Shadow
+        MaterialKind.Distance
+    ]
+    let i = 8u64
+    for k in extra {
+        let s = ShadingModel.of(k)
+        assert ShadingModel.to_index(s) == i.to_u8()
+        assert ShadingModel.from_index(i.to_u8()) == .Some(s)
+        assert !seen[i]
+        seen[i] = true
+        i += 1u64
+    }
+    for j in 0..11 { assert seen[j] }
+    assert ShadingModel.from_index(11u8) == .None
 }
 
 test "material: alpha mode and blend agree" {
@@ -36,6 +53,20 @@ test "material: the builders produce the right kind and shading" {
     let pts = points(Color.linear(1.0, 1.0, 1.0), 4.0)
     assert pts.kind == MaterialKind.Points
     assert pts.point_size == 4.0
+    assert normal().kind == MaterialKind.Normal
+    let mc = matcap(Color.linear(0.8, 0.4, 0.2))
+    assert mc.kind == MaterialKind.Matcap && mc.shading() == ShadingModel.Matcap
+    let sh = shadow_material(Color.linear(0.1, 0.1, 0.1), 0.5)
+    assert sh.kind == MaterialKind.Shadow && sh.shading() == ShadingModel.Shadow
+    assert sh.alpha_mode == AlphaMode.Blend && sh.blend == Blend.Normal
+    assert sh.cull == Cull.None && !sh.has_flag(FLAG_DEPTH_WRITE)
+    let dm = distance([1.0, 2.0, 3.0], 2.0, 12.0)
+    assert dm.kind == MaterialKind.Distance && dm.shading() == ShadingModel.Distance
+    assert dm.emissive.r == 1.0 && dm.emissive.g == 2.0 && dm.emissive.b == 3.0
+    assert dm.roughness == 2.0 && dm.metalness == 12.0
+    assert Material.validate(dm)
+    assert !Material.validate(distance([0.0; 3], 12.0, 2.0))
+    assert !Material.validate(distance([0.0; 3], 2.0, 2.0))
 }
 
 test "material: flag helpers toggle single bits" {

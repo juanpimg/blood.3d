@@ -279,9 +279,9 @@ priv fn render_v2_core(
     let shaded = match input.plan {
         .None => shade_region_v2(mut scratch.hdr, scratch.gbuffer,
             0u32, rw - 1u32, 0u32, rh - 1u32, input.list, input.materials,
-            input.camera, inv_vp, input.lighting, cap, input.env, settings,
+            input.textures, input.camera, inv_vp, input.lighting, cap, input.env, settings,
             input.shadow_map, use_csm, csm_setup,
-            map0, map1, map2, map3, mut scratch.lights, stats)
+            map0, map1, map2, map3, input.sampler, mut scratch.lights, stats)
         .Some(p) => {
             let grid = cluster_tile_count(rw, rh, CLUSTER_TILE_SIZE)
             let total = p.total()
@@ -293,9 +293,9 @@ priv fn render_v2_core(
                 let r = cluster_tile_rect(tx, ty, rw, rh, CLUSTER_TILE_SIZE)
                 acc = shade_region_v2(mut scratch.hdr, scratch.gbuffer,
                     r[0u64], r[1u64], r[2u64], r[3u64], input.list, input.materials,
-                    input.camera, inv_vp, input.lighting, cap, input.env, settings,
+                    input.textures, input.camera, inv_vp, input.lighting, cap, input.env, settings,
                     input.shadow_map, use_csm, csm_setup, map0, map1, map2, map3,
-                    mut scratch.lights, acc)
+                    input.sampler, mut scratch.lights, acc)
                 t += 1u64
             }
             acc

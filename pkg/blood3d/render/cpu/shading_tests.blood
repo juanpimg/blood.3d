@@ -112,6 +112,9 @@ test "shading: precomputed lighting constants are bit-exact against the direct p
         blood3d.material.ShadingModel.Pbr
         blood3d.material.ShadingModel.Line
         blood3d.material.ShadingModel.Points
+        blood3d.material.ShadingModel.Matcap
+        blood3d.material.ShadingModel.Shadow
+        blood3d.material.ShadingModel.Distance
     ]
     let normals = [
         [0.0f32, 0.0f32, 1.0f32]
@@ -150,7 +153,7 @@ test "shading: precomputed lighting constants are bit-exact against the direct p
 test "shading: every output channel stays in [0, 1] under a bright light" {
     let hot = front_light()
     hot.light.intensity = 100.0f32
-    for model in 0..blood3d.material.ShadingModel.count() {
+    for model in 0..blood3d.material.ShadingModel.all_count() {
         let m = blood3d.material.ShadingModel.from_index(model) ?? blood3d.material.ShadingModel.Unlit
         let out = shade_surface(lit_surface(1.0f32), grey(m), hot)
         assert out[0] >= 0.0f32
