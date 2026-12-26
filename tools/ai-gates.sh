@@ -108,6 +108,7 @@ case "$gate" in
     docs)
         step docs tools/check-docs.sh
         step ai-eval sha256_check tools/ai-eval.sha256
+        step copy-notices tools/check-copy-notices.sh
         finish
         ;;
     no-gpu)
