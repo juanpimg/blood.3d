@@ -1,6 +1,6 @@
 # Estado vigente · blood.3d
 
-> **Estado vigente (26 dic 2026, Ola 6 / M28 · Release 1.0).** Foto actual del
+> **Estado vigente (26 dic 2026, Ola 7 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
 > [`docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`](superpowers/plans/2026-12-23-blood-3d-roadmap.md).
@@ -11,7 +11,7 @@
   `~/.blood/bin/blood` (`export PATH="$HOME/.blood/bin:$PATH"`).
 - **Paquetes:** 50 paquetes en `pkg/` y `examples/` + el 51.º manifiesto de
   aplicación `films/showcase-pt` (55 filas en `docs/packages.md`, 17 apps).
-- **Tests:** 1425/1425 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
+- **Tests:** 1429/1429 (`BLOOD_NO_VERDICT_CACHE=1`), 19 goldens PNG bit-exactos
   en `--dev`/`--release`/`--release --guard`, `blood lint` 0 findings; MCP de
   vídeo 46/46 tests (44 de contrato + 2 de layout modular), sin Chrome real.
 - **Puertas:** 8 subórdenes en `tools/ai-gates.sh` (`check lint test goldens
@@ -20,48 +20,57 @@
   provisionales) sin cambios de techo; 318/318 familias frente a three.js r188
   (69 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`.
 
-## Ola 6
+## Ola 7 (integrada en `main`: 7C / 7D / 7E)
 
-- **Culling CPU (6E, correctivo):** `v2_clip_triangle` usa `Winding.Cw` para
-  que `keep_face` (área firmada en ventana Y-abajo) conserve el exterior de los
-  glTF frontales CCW en NDC; casco y zorro correctos sin tocar layouts ni
-  importador. Showcase f180 `e623cbaf…→ed165be0…`, f405 `920609d8…→9b112c19…`.
-- **Render 900 frames (6B):** completado y verificado en copia congelada de
-  `a4e34c9` con look 5C y `ssaa: 2` (63,4 min, 6 workers, `recipe
-  399106c4…`, `video_sha256=172a8e79…`), **pero invalidado por 6E** (casco
-  hueco pre-fix): el render final de 900 frames con exterior sólido queda
-  **pendiente para Ola 7** y no se publica ningún hash nuevo.
-- **GPU showcase y C9 (6A):** arnés WebGL2/WebGPU alineado al look 5C con
-  emisión/sRGB una sola vez; goldens CPU regenerados **pre-6E**
-  (`recipe=cce05ae5…`, 13,6–16,4 dB WebGL2 / 12,7–17,8 dB WebGPU). Esas
-  métricas quedan **obsoletas por 6E**: C9 no está cerrado y habrá que
-  regenerar goldens CPU post-6E y revisar las compensaciones de culling del
-  arnés en Ola 7. La carta C9 PBR sigue intacta (55,833 dB / 0,999985).
-- **MCP modular y paridad (6C/6D):** servidor partido en `blood3d_mcp_lib/`
-  (≤ 578 LOC por módulo, 46/46 tests); `detect_format` reconoce TGA 24/32-bit
-  y `load_image` llega a `decode_tga` (`LD-02`), huecos 75→69 sin tocar el
-  manifiesto de 318 familias.
+- **7C IBL cubemap (fix del rectángulo del suelo):** `CubeTexture.sample` en
+  `pkg/blood3d/render/cpu/ibl.blood` pasa de nearest a interpolación bilineal
+  determinista intra-cara (4 taps en orden fijo, `s == 0` seguro, 0 allocs):
+  los mips GGX 16²/32² proyectaban texels como paralelogramos con saltos
+  ~30/255. Test `ibl_tests.blood` (salto < 0,08; RED 0,25 → GREEN). Hashes
+  showcase `cpu_raster ssaa:1` f180/f405/f870:
+  `326a9864…` / `8f8aaa37…` / `3c9f5656…` (antes `ed165be0…` /
+  `9b112c19…` / `7b147055…`). Evidencia visual
+  `/home/jp/opencode-shadowfix/before_f405.png` y `after_f405.png`.
+- **7D color único:** `pkg/blood3d/video/pipeline_v2.blood` aplica exposición,
+  tonemap y OETF sRGB una sola vez (`apply_color_pipeline` / último paso de
+  `execute_post_stack`); `rgba8_from_hdr` solo cuantiza con `linear_u8`.
+  Se elimina la compensación de `films/showcase-pt/scene.blood` y se deja
+  explícita en `films/showcase/scene.blood` (solo RGB) para conservar bit a bit
+  el look congelado. Test `video/color_pipeline_tests.blood` (gris 0,5 → 188
+  no 223, roundtrip 256, OETF única tras ACES/AgX). Hashes idénticos antes y
+  después: showcase f180 `ed165be0…`, f405 `9b112c19…`, showcase-pt f0
+  `f8fe472d…`.
+- **7E split glTF:** `loaders/gltf/scene_import.blood` (1244 LOC / 17 `pub`)
+  partido en `scene_import.blood` (336), `scene_import_materials.blood` (264),
+  `scene_import_geometry.blood` (235) y `scene_import_hierarchy.blood` (412),
+  todos ≤ 600 LOC, mismos 17 `pub`, doc comments y namespace; hash showcase
+  f405 `9b112c19…` idéntico en copia aislada.
 
-## Ola 5 (contexto histórico)
+## En curso y pendientes de Ola 7
 
-- **Wasm:** `examples/web-gltf` = **40 554 B brotli** bajo 0.0.23, por debajo
-  de three.js r188; `B-WASM-GLTF` (98 304 B, congelado) con 57 750 B de margen.
-- **Showcase CPU:** look AgX, receta
-  `d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6`; su
-  `video_sha256=bb2a7310…` quedó invalidado por cambio de receta.
-- **PT:** `cpu_pt` integrado en `render_video`/`render_farm`/`preview_frame`/
-  `verify_artifact`, con cono filtrado y mips; corto en `films/showcase-pt`
-  (360×640, 60 frames, 2 spp, `full` bit-exacto). IBL PT **analítica** (sin
-  mips anisotrópicos ni multiple-scattering completo).
+- **7A (C9, en copia aislada):** C9 **no logrado aún**. Los goldens CPU de 6A
+  son pre-6E y pre-7C y sus métricas quedan obsoletas; hace falta re-medir con
+  goldens frescos post-7C sin rebajar el umbral (≥ 30 dB y ≥ 0,95 SSIM).
+- **7B (render final, en copia aislada):** el render final de 900 frames con
+  casco exterior y look vigente está **pendiente**; ni `bb2a7310…` ni
+  `172a8e79…` (MP4 `films/showcase/out/showcase30.mp4`) son vigentes.
+
+## Ola 6 (contexto histórico)
+
+- **6E culling CPU:** `v2_clip_triangle` usa `Winding.Cw` para conservar el
+  exterior de los glTF frontales CCW en NDC; casco y zorro correctos. Placa
+  residual del suelo corregida después por 7C.
+- **6C/6D MCP y paridad:** servidor partido en `blood3d_mcp_lib/` (46/46 tests);
+  `detect_format` reconoce TGA 24/32-bit y `load_image` llega a `decode_tga`
+  (`LD-02`), huecos 75→69 sin tocar el manifiesto de 318 familias.
+- **6B/6A:** render 900 frames y arnés GPU de 6A quedaron invalidados por 6E
+  (y las mediciones de C9 también por 7C); ver estado pendiente arriba.
 
 ## Deudas conocidas
 
-- Rectángulo claro acotado en el suelo del showcase tras 6E (posible frontera
-  frustum de `v2_shadow_for_light` o tile post): pendiente de Ola 7.
-- `pkg/blood3d/video/pipeline_v2.blood:1052-1072` codifica **sRGB dos veces**;
-  `films/showcase-pt/scene.blood` lo compensa con
-  `linear_u8(srgb_decode_u8(d))` para `post: neutral`. No se toca el pipeline
-  compartido para no invalidar los goldens de `showcase`.
+- `pkg/blood3d/video/pipeline_v2.blood` ya no codifica sRGB dos veces, pero
+  `render.pt.exr.pt_rgba8_from_hdr` **sigue codificando dos veces**: deuda
+  abierta, documentada y fuera del alcance de 7D.
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
 - La evaluación T1–T6 y el delta T6↔T1 siguen sin ejecutarse:

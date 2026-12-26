@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/gltf/AGENTS.md](../../pkg/blood3d/loaders/gltf/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 146 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 146 items en 12 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/gltf/accessor.blood`
 
@@ -1011,15 +1011,6 @@ The complete result of importing one glTF 2.0 document (contract C5).
 
 A fresh, empty `ImportedScene` configured with `options`.
 
-### `pub fn ImportedScene.primitive_node(out: ImportedScene, ni: u32, k: u32) -> Option<blood3d.scene.NodeId>`
-
-Resolves the `Scene` node carrying primitive `k` of glTF node `ni`.
-
-Single-primitive meshes keep their geometry on `out.nodes[ni].id`;
-multi-primitive meshes place a group there and one child mesh node per
-primitive, in glTF primitive order. Returns `.None` for out-of-range nodes
-or primitive indices.
-
 ### `pub struct ImportedSkeleton`
 
 One imported glTF skin, ready for `PoseMixer` (L9).
@@ -1074,6 +1065,17 @@ Core packages stay free of `std.sys`: the host owns the codec process.
 
 Result-returning wrapper around `import_gltf` for callers that prefer a
 `Result` over `fails { GltfError }`.
+
+## `pkg/blood3d/loaders/gltf/scene_import_hierarchy.blood`
+
+### `pub fn ImportedScene.primitive_node(out: ImportedScene, ni: u32, k: u32) -> Option<blood3d.scene.NodeId>`
+
+Resolves the `Scene` node carrying primitive `k` of glTF node `ni`.
+
+Single-primitive meshes keep their geometry on `out.nodes[ni].id`;
+multi-primitive meshes place a group there and one child mesh node per
+primitive, in glTF primitive order. Returns `.None` for out-of-range nodes
+or primitive indices.
 
 ## `pkg/blood3d/loaders/gltf/types.blood`
 

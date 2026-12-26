@@ -1082,7 +1082,8 @@ Generates a...
 
 ### `pub fn CubeTexture.sample(cube: CubeTexture, dir: [f32; 3]) -> [f32; 3]`
 
-Samples `cube`...
+Samples `cube` with deterministic bilinear filtering inside the selected
+face, avoiding hard texel rectangles in low-resolution GGX mipmaps.
 
 ### `pub fn CubeTexture.solid(size: u32, color: [f32; 4]) -> CubeTexture`
 

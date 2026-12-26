@@ -12,13 +12,13 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1425 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 50 paquetes, 1429 tests verdes,
 318/318 familias de paridad cubiertas, 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
 
-El **estado vigente** (cifras, Ola 6 y deudas abiertas, separado de las actas
+El **estado vigente** (cifras, Ola 7 y deudas abiertas, separado de las actas
 históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está en
 `docs/superpowers/plans/2026-12-23-blood-3d-roadmap.md`.
 

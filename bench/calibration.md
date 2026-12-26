@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1425 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1429 tests) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -753,11 +753,14 @@ Evidencia: `bench/out/material-chart/{three,blood,diff,side-by-side}.png` y
   caché de 900 frames 1080×1920 pasa de ~7,47 GB (raw) a 1,6 GB (PNG), con
   `project_files_hashes` estable frente a `.blood/`/`.blood3d/`/`__pycache__/`.
 
-> **Vigencia (Ola 6):** ni `video_sha256=bb2a7310…` (esta sección, look
+> **Vigencia (Ola 7):** ni `video_sha256=bb2a7310…` (esta sección, look
 > pre-5C y casco pre-6E) ni `video_sha256=172a8e79…` (render 6B, look 5C pero
-> casco hueco pre-6E) son el render final vigente. **El render final de 900
-> frames con el casco exterior corregido está pendiente y se producirá en Ola 7**;
-> no se publica ningún hash nuevo hasta medirlo.
+> casco hueco pre-6E) son el render final vigente; 7C (IBL bilineal) cambia
+> además los píxeles del suelo respecto a Ola 6, así que ningún render previo
+> representa el look actual. **El render final de 900 frames con casco exterior
+> y goldens post-7C está pendiente (7B en curso)**; no se publica ningún hash
+> nuevo hasta medirlo, y **C9 sigue pendiente de re-medición con goldens frescos
+> post-7C (7A en curso)** sin rebajar el umbral (≥ 30 dB, ≥ 0,95 SSIM).
 
 - **Corto 30 s / 30 fps (CPU, verificado · acta histórica Ola 2 · reforma visual «Materia
   y luz»)**: `films/showcase` 1080×1920, 900 frames, `ssaa: 2`, set de estudio
@@ -1251,3 +1254,79 @@ documentadas en el acta Ola 5 y no se modifican: la receta 6B difiere de
 `d8a0a356…` por esa toolchain, no por un cambio de look. Estado vigente
 reconciliado en `docs/state.md`; **C9 y el render final de 900 frames con casco
 exterior quedan pendientes de Ola 7**, sin rebajar umbrales ni falsear `ok`.
+
+## Acta · Ola 7: IBL bilineal, color único y split glTF (2026-12-26)
+
+Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
+51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
+**1429/1429 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
+`blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
+huecos), 75 códigos `B3D`. Ninguna cifra estimada: lo no medido queda declarado
+pendiente. Estado vigente en `docs/state.md`.
+
+### (a) 7C · muestreo bilineal de cubemap IBL (fix del rectángulo del suelo)
+
+Causa real del rectángulo claro acotado en el suelo del showcase tras 6E:
+`CubeTexture.sample` en `pkg/blood3d/render/cpu/ibl.blood` hacía **nearest**
+sobre los mips GGX de 16²/32², de modo que la reflexión IBL del suelo/fondo
+proyectaba texels como paralelogramos con saltos ~30/255 entre celdas.
+Fix: **interpolación bilineal determinista intra-cara** (4 taps en orden fijo,
+`tx`/`ty` y mezcla por canal en bucle acotado, `s == 0` seguro, 0 allocs), sin
+cambiar layouts congelados ni introducir globales. Test nuevo
+`pkg/blood3d/render/cpu/ibl_tests.blood`: salto < 0,08 en borde de texel
+(RED 0,25 → GREEN).
+
+Hashes del showcase (`cpu_raster ssaa:1`), frames 180 / 405 / 870:
+
+| Frame | Antes (nearest) | Vigente (bilineal) |
+|---|---|---|
+| 180 | `ed165be0…` | `326a986498a1b46b8d132df896dffa89e9294094b50367a80fdda988323e7c4c` |
+| 405 | `9b112c19…` | `8f8aaa371947f9715edf349b54e62f5d02b4c077752f68570174939a64b1c4ca` |
+| 870 | `7b147055…` | `3c9f565684ac409e1dc7a5a275e09496d20c2167bc5a2ae82c24163488e97abd` |
+
+Evidencia visual: `/home/jp/opencode-shadowfix/before_f405.png` y
+`after_f405.png` (desaparece el bloque rectangular del suelo). No se ajustó el
+contacto del zorro ni el contraste: fuera de alcance; el aspecto plano procede
+de la luz y los materiales de la escena, no de este artefacto.
+
+### (b) 7D · transformación de color display una sola vez
+
+`pkg/blood3d/video/pipeline_v2.blood` aplica exposición, balance, tonemap y
+OETF sRGB **una sola vez** en `apply_color_pipeline` (directo o al final de
+`execute_post_stack`); `rgba8_from_hdr` solo cuantiza el plano ya display con
+`linear_u8`, sin segundo `encode_rgba8`, y mantiene el alfa lineal. Se elimina
+la compensación `linear_u8(srgb_decode_u8(d))` de
+`films/showcase-pt/scene.blood` (escribe display directo) y se deja explícita
+en `films/showcase/scene.blood` una curva display→display solo sobre RGB para
+preservar bit a bit el look congelado sin tocar receta, cámara ni overlays.
+Tests nuevos `pkg/blood3d/video/color_pipeline_tests.blood`: gris 0,5 → 188
+(no 223), roundtrip bit-exacto de los 256 códigos y OETF única tras ACES/AgX.
+
+Hashes idénticos antes/después: showcase f180 `ed165be0…`, f405 `9b112c19…`;
+showcase-pt f0 `f8fe472d…`. Documentado en `pkg/blood3d/video/AGENTS.md` y
+`films/showcase-pt/AGENTS.md`.
+
+> **Deuda abierta fuera de alcance:** `render.pt.exr.pt_rgba8_from_hdr` sigue
+> codificando sRGB dos veces. No se oculta ni se corrige en 7D; queda
+> registrada en `docs/state.md` para una corrección posterior.
+
+### (c) 7E · split de `scene_import.blood`
+
+`pkg/blood3d/loaders/gltf/scene_import.blood` (1244 LOC, 17 `pub`) partido en
+`scene_import.blood` (336 LOC), `scene_import_materials.blood` (264),
+`scene_import_geometry.blood` (235) y `scene_import_hierarchy.blood` (412):
+todos ≤ 600 LOC, los mismos 17 `pub`, doc comments y namespace, código copiado
+literal 1202/1202 líneas no vacías. `loaders/gltf/AGENTS.md` actualizado; hash
+showcase f405 `9b112c19…` idéntico en copia aislada (pre-7C, igual que 7D).
+
+### (d) Vigencia del corto CPU y C9
+
+Con 7C integrado, los hashes de showcase del apartado (a) son los vigentes
+para `cpu_raster ssaa:1`, pero **no existe un render final de 900 frames
+vigente**: 7B trabaja en copia aislada y ni `bb2a7310…` ni `172a8e79…`
+(MP4 `films/showcase/out/showcase30.mp4`) son actuales; no se publica hash
+alguno hasta medirlo. **C9 tampoco está logrado**: los goldens CPU de 6A son
+pre-6E y pre-7C y sus métricas quedan obsoletas; 7A trabaja en copia aislada y
+debe re-medir con goldens frescos post-7C sin rebajar el umbral (≥ 30 dB y
+≥ 0,95 SSIM). La carta C9 PBR frente a three.js r188 sigue intacta
+(55,833 dB / 0,999985 / ΔE 0,0957).
