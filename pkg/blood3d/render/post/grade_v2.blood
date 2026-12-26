@@ -161,9 +161,11 @@ pub fn apply_color_pipeline_with_lut(src: HdrBuffer, mut dst: HdrBuffer,
                 } else {
                     clamp01_unit(graded[k])
                 }
-                out[k] = if pipeline.dither {
+                out[k] = if pipeline.dither && pipeline.srgb_output {
                     clamp01_unit(std.f32.floor(v * 255.0f32 + 0.5f32 + d) / 255.0f32)
                 } else {
+                    // Defer dithering to the single sRGB8 encode when the
+                    // pipeline hands display-linear floats to the framebuffer.
                     v
                 }
                 k += 1u64

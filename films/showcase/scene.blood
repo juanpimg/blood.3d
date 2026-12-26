@@ -100,7 +100,7 @@ fn camera_timeline() -> blood3d.animation.CameraTimeline {
             kind: .Dolly {
                 start: math.Vec3.new(-2.10f32, 1.60f32, 5.60f32)
                 end: math.Vec3.new(0.85f32, 1.50f32, 5.25f32)
-                target: math.Vec3.new(0.0f32, 0.55f32, 1.60f32)
+                target: math.Vec3.new(-0.12f32, 0.55f32, 1.60f32)
             }
             fov_y: 0.96f32
             focus_start: 5.6f32
@@ -189,7 +189,7 @@ fn texture_from_rgba(mut res: blood3d.resource.ResourceStore, bytes: [u8],
 
 /// Versión de la receta de assets estáticos: subirla invalida toda la caché
 /// cuando cambian el set, el IBL o los parámetros de importación.
-const CACHE_TAG: str = "showcase-v5-06"
+const CACHE_TAG: str = "showcase-v8-01"
 
 /// Carga un blob de texturas PBR de set desde la caché, o lo genera y guarda.
 /// Formato: u64 w, u64 h, u64 len_base, base RGBA8, u64 len_occ, occ RGBA8.
@@ -259,27 +259,68 @@ fn set_material(
     })
 }
 
-/// Textura radial RGBA8 de sombra de contacto (RGB negro, alfa gaussiana).
+/// Muestrea el canal rojo del mármol base RGBA8 (sRGB) con bilineal
+/// determinista para modular la sombra de contacto sin parche rectangular.
+fn sample_marble_srgb(base: [u8], w: u32, h: u32, u: f32, v: f32) -> u8 {
+    let sm = (w - 1u32).to_f32()
+    let sn = (h - 1u32).to_f32()
+    let fx = clamp01(u) * sm
+    let fy = clamp01(v) * sn
+    let x0 = fx.to_u32()
+    let y0 = fy.to_u32()
+    let x1 = if x0 + 1u32 < w { x0 + 1u32 } else { w - 1u32 }
+    let y1 = if y0 + 1u32 < h { y0 + 1u32 } else { h - 1u32 }
+    let tx = fx - x0.to_f32()
+    let ty = fy - y0.to_f32()
+    let r = 4u64
+    let a = base[(y0.to_u64() * w.to_u64() + x0.to_u64()) * r].to_f32()
+    let b = base[(y0.to_u64() * w.to_u64() + x1.to_u64()) * r].to_f32()
+    let c = base[(y1.to_u64() * w.to_u64() + x0.to_u64()) * r].to_f32()
+    let d = base[(y1.to_u64() * w.to_u64() + x1.to_u64()) * r].to_f32()
+    let top = a + (b - a) * tx
+    let bot = c + (d - c) * tx
+    (std.f32.floor(top + (bot - top) * ty + 0.5f32)).to_u8()
+}
+
+/// Textura RGBA8 sRGB de sombra de contacto: mármol del suelo atenuado por
+/// un radial gaussiano. En el borde del disco `shade == 1`, así que el albedo
+/// coincide con el suelo y no aparece ningún rectángulo ni costura dura.
 fn contact_shadow_material(
     mut world: World, cache: view blood3d.video.RecipeAssetCache,
 ) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
     let size = 128u64
-    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, "contact_128.bin") ?? Vec.new<u8>()
+    let blob = blood3d.video.RecipeCacheIo.read_fast(cache, "contact_marble_128.bin") ?? Vec.new<u8>()
+    let marble = blood3d.video.RecipeCacheIo.read_fast(cache, "marble_512.bin") ?? Vec.new<u8>()
     let px: [u8] = []
     let owned: Vec<u8> = Vec.new<u8>()
     if blob.len() == size * size * 4u64 {
         px = blob.view_of()
     } else {
+        let mw = 512u32
+        let mh = 512u32
+        let white = Vec.filled<u8>(mw.to_u64() * mh.to_u64() * 4u64, 255u8)
+        let base = if marble.len() >= 24u64 + mw.to_u64() * mh.to_u64() * 4u64 {
+            marble.view_of()[24u64..24u64 + mw.to_u64() * mh.to_u64() * 4u64]
+        } else { white.view_of() }
         let y = 0u64
         while y < size {
-            let v = (y.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
+            let v = (y.to_f32() + 0.5f32) / size.to_f32()
+            let dz = v - 0.5f32
             let x = 0u64
             while x < size {
-                let u = (x.to_f32() + 0.5f32) / size.to_f32() * 2.0f32 - 1.0f32
-                let r2 = u * u + v * v
+                let u = (x.to_f32() + 0.5f32) / size.to_f32()
+                let dx = u - 0.5f32
+                let r2 = (dx * 2.0f32) * (dx * 2.0f32) + (dz * 2.0f32) * (dz * 2.0f32)
                 let falloff = std.f32.exp(-r2 * 3.4f32) * clamp01((1.0f32 - r2) * 3.2f32)
                 let shade = clamp01(1.0f32 - 0.96f32 * falloff)
-                let byte = (shade * 255.0f32).to_u64().to_u8()
+                // UV del mármol alineado con el suelo bajo el pedestal
+                // (2,2 m de ancho sobre un suelo de 22 x 20 m).
+                let mu = 0.5f32 + 0.1f32 * dx
+                let mv = 0.45f32 - 0.11f32 * dz
+                let mb = sample_marble_srgb(base, mw, mh, mu, mv)
+                let byte = if shade >= 0.999f32 { mb }
+                    else { blood3d.render.cpu.srgb_encode_u8(
+                        blood3d.render.cpu.srgb_decode_u8(mb) * shade) }
                 owned.push(byte)
                 owned.push(byte)
                 owned.push(byte)
@@ -288,19 +329,19 @@ fn contact_shadow_material(
             }
             y += 1u64
         }
-        let _ = blood3d.video.RecipeCacheIo.write(cache, "contact_128.bin", owned.view_of())
+        let _ = blood3d.video.RecipeCacheIo.write(cache, "contact_marble_128.bin", owned.view_of())
         px = owned.view_of()
     }
     let tid = texture_from_rgba(mut world.textures, px,
-        128u32, 128u32, false)
+        128u32, 128u32, true)
     let maps = blood3d.material.Maps.with(blood3d.material.Maps.new(),
         blood3d.material.MapSlot.BaseColor, tid)
-    // Mismo PBR que el suelo, con albedo radial: el borde coincide con el
-    // mármol y el centro oscurece la luz indirecta bajo el objeto (contacto).
+    // Mismo PBR que el suelo, con albedo de mármol modulado por el radial:
+    // el borde coincide con el mármol y el centro oscurece el contacto.
     let base = blood3d.material.Material {
         kind: blood3d.material.MaterialKind.Pbr
         cull: blood3d.material.Cull.None
-        color: col(0.021f32, 0.024f32, 0.032f32)
+        color: col(0.017f32, 0.020f32, 0.027f32)
         roughness: 0.82f32
         metalness: 0.02f32
         maps
@@ -310,7 +351,9 @@ fn contact_shadow_material(
 }
 
 /// Fondo de estudio: gradiente vertical Azul noche -> carbón, sin bandas
-/// especulares ni ventanas, con un suave halo central.
+/// especulares ni ventanas, con un suave halo central. Los bytes se codifican
+/// en sRGB con dithering Bayer4 antes de la etiqueta `Rgba8UnormSrgb`: así se
+/// evita la cuantización de ~13 % por paso que producían las bandas diagonales.
 fn backdrop_material(
     mut world: World, cache: view blood3d.video.RecipeAssetCache, entry: str,
 ) -> blood3d.material.MaterialId needs { blood3d.video.RecipeCacheIo } {
@@ -337,12 +380,13 @@ fn backdrop_material(
             while x < w {
                 let u = (x.to_f32() + 0.5f32) / w.to_f32() * 2.0f32 - 1.0f32
                 let halo = std.f32.exp(-(u * u * 2.8f32 + (v - 0.42f32) * (v - 0.42f32) * 5.0f32))
-                let base_r = 0.035f32 + 0.035f32 * (1.0f32 - v) + 0.045f32 * halo
-                let base_g = 0.045f32 + 0.042f32 * (1.0f32 - v) + 0.050f32 * halo
-                let base_b = 0.065f32 + 0.055f32 * (1.0f32 - v) + 0.065f32 * halo
-                px.push((clamp01(base_r) * 255.0f32).to_u64().to_u8())
-                px.push((clamp01(base_g) * 255.0f32).to_u64().to_u8())
-                px.push((clamp01(base_b) * 255.0f32).to_u64().to_u8())
+                let base_r = 0.0040f32 + 0.0040f32 * (1.0f32 - v) + 0.0050f32 * halo
+                let base_g = 0.0052f32 + 0.0048f32 * (1.0f32 - v) + 0.0055f32 * halo
+                let base_b = 0.0076f32 + 0.0064f32 * (1.0f32 - v) + 0.0070f32 * halo
+                let d = blood3d.render.post.ordered_dither(.Bayer4, x, y)
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_r), d))
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_g), d))
+                px.push(blood3d.render.cpu.srgb_encode_u8_dithered(clamp01(base_b), d))
                 px.push(255u8)
                 x += 1u32
             }
@@ -1016,37 +1060,43 @@ fn deform_fox(mut world: World, t: f32) -> u8 fails { blood3d.geometry.GeometryE
 
 // --- Set de estudio --------------------------------------------------------
 
-/// Quad horizontal en XZ con normal +Y y UV 0..1: base geométrica de los
-/// decals de contacto (sin rotaciones que inviertan la normal).
+/// Disco horizontal en XZ con normal +Y y UV radial 0..1: base geométrica de
+/// los decals de contacto, sin aristas rectas que delaten el parche.
 fn decal_geometry() -> blood3d.geometry.Geometry
     fails { blood3d.geometry.GeometryError } {
     let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
-    let corners: [[f32; 5]; 4] = [
-        [-0.5f32, 0.0f32, -0.5f32, 0.0f32, 0.0f32]
-        [ 0.5f32, 0.0f32, -0.5f32, 1.0f32, 0.0f32]
-        [ 0.5f32, 0.0f32,  0.5f32, 1.0f32, 1.0f32]
-        [-0.5f32, 0.0f32,  0.5f32, 0.0f32, 1.0f32]
-    ]
+    let segments = 24u64
+    let center: [u8; 32] = [0u8; 32]
+    blood3d.geometry.write_f32(mut center, 12u64, 0.0f32)
+    blood3d.geometry.write_f32(mut center, 16u64, 1.0f32)
+    blood3d.geometry.write_f32(mut center, 20u64, 0.0f32)
+    blood3d.geometry.write_f32(mut center, 24u64, 0.5f32)
+    blood3d.geometry.write_f32(mut center, 28u64, 0.5f32)
+    blood3d.geometry.Geometry.push_vertex(mut g, center)?
     let i = 0u64
-    while i < 4u64 {
+    while i <= segments {
+        let (sin_t, cos_t) = std.f32.sin_cos(i.to_f32() / segments.to_f32() * 6.2831853f32)
+        let x = 0.5f32 * cos_t
+        let z = 0.5f32 * sin_t
         let v: [u8; 32] = [0u8; 32]
-        blood3d.geometry.write_f32(mut v, 0u64, corners[i][0u64])
-        blood3d.geometry.write_f32(mut v, 4u64, corners[i][1u64])
-        blood3d.geometry.write_f32(mut v, 8u64, corners[i][2u64])
+        blood3d.geometry.write_f32(mut v, 0u64, x)
+        blood3d.geometry.write_f32(mut v, 4u64, 0.0f32)
+        blood3d.geometry.write_f32(mut v, 8u64, z)
         blood3d.geometry.write_f32(mut v, 12u64, 0.0f32)
         blood3d.geometry.write_f32(mut v, 16u64, 1.0f32)
         blood3d.geometry.write_f32(mut v, 20u64, 0.0f32)
-        blood3d.geometry.write_f32(mut v, 24u64, corners[i][3u64])
-        blood3d.geometry.write_f32(mut v, 28u64, corners[i][4u64])
+        blood3d.geometry.write_f32(mut v, 24u64, 0.5f32 + x)
+        blood3d.geometry.write_f32(mut v, 28u64, 0.5f32 + z)
         blood3d.geometry.Geometry.push_vertex(mut g, v)?
         i += 1u64
     }
-    blood3d.geometry.Geometry.push_index(mut g, 0u32)?
-    blood3d.geometry.Geometry.push_index(mut g, 2u32)?
-    blood3d.geometry.Geometry.push_index(mut g, 1u32)?
-    blood3d.geometry.Geometry.push_index(mut g, 0u32)?
-    blood3d.geometry.Geometry.push_index(mut g, 3u32)?
-    blood3d.geometry.Geometry.push_index(mut g, 2u32)?
+    let i = 0u64
+    while i < segments {
+        blood3d.geometry.Geometry.push_index(mut g, 0u32)?
+        blood3d.geometry.Geometry.push_index(mut g, (i + 2u64).to_u32())?
+        blood3d.geometry.Geometry.push_index(mut g, (i + 1u64).to_u32())?
+        i += 1u64
+    }
     blood3d.geometry.Geometry.set_topology(mut g, .Triangles)
     g
 }
@@ -1071,7 +1121,7 @@ fn World.build_base(seed: u64, cache: view blood3d.video.RecipeAssetCache) -> Wo
     }
     let floor_mat = set_material(mut w,
         blood3d.loaders.textures.ProceduralKind.Marble, seed + 1u64, 512u32,
-        col(0.021f32, 0.024f32, 0.032f32), 0.02f32, 0.82f32, cache, "marble_512.bin")
+        col(0.017f32, 0.020f32, 0.027f32), 0.02f32, 0.82f32, cache, "marble_512.bin")
     // Pedestal de piedra pulida limpia, sin bandas ni normal map periódica.
     let plinth_mat = blood3d.material.MaterialStore.insert(mut w.materials,
         blood3d.material.Material {
@@ -1100,7 +1150,7 @@ fn World.build_base(seed: u64, cache: view blood3d.video.RecipeAssetCache) -> Wo
             emissive: col(1.8f32, 0.62f32, 0.14f32)
             ..blood3d.material.Material {}
         })
-    let backdrop_mat = backdrop_material(mut w, cache, "backdrop_64x128.bin")
+    let backdrop_mat = backdrop_material(mut w, cache, "backdrop_srgb_64x128.bin")
     w.contact_mat = contact_shadow_material(mut w, cache)
     let g_box = blood3d.geometry.GeometryStore.insert(mut w.geometries,
         blood3d.geometry.box(math.Vec3.ONE, 1u32, 1u32, 1u32))
@@ -1303,15 +1353,15 @@ fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
         casts_shadow: true
         shadow_index: 0u32
         ..blood3d.render.LightV2.directional(
-            [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.84f32, 0.66f32],
-            2.30f32 * pulse * fade)
+            [-0.55f32, -0.72f32, -0.42f32], [1.0f32, 0.80f32, 0.58f32],
+            3.20f32 * pulse * fade)
     }
     let fill = blood3d.render.LightV2.directional(
-        [0.62f32, -0.36f32, -0.70f32], [0.50f32, 0.68f32, 1.0f32],
-        0.16f32 * fade)
+        [0.62f32, -0.36f32, -0.70f32], [0.42f32, 0.64f32, 1.0f32],
+        0.06f32 * fade)
     let rim = blood3d.render.LightV2.directional(
-        [-0.18f32, -0.42f32, 0.89f32], [0.70f32, 0.85f32, 1.0f32],
-        1.05f32 * fade)
+        [-0.18f32, -0.42f32, 0.89f32], [0.62f32, 0.82f32, 1.0f32],
+        1.35f32 * fade)
     let practical = blood3d.render.LightV2.point(
         [-2.10f32, 0.58f32, -1.45f32], [1.0f32, 0.50f32, 0.18f32],
         2.8f32 * pulse * fade, 4.8f32)
@@ -1319,7 +1369,7 @@ fn showcase_lighting(t: f32, fade: f32) -> blood3d.render.LightingV2 {
     let _ = blood3d.render.LightingV2.add(mut lighting, fill)
     let _ = blood3d.render.LightingV2.add(mut lighting, rim)
     let _ = blood3d.render.LightingV2.add(mut lighting, practical)
-    lighting.ambient = [0.004f32 * fade, 0.006f32 * fade, 0.011f32 * fade]
+    lighting.ambient = [0.001f32 * fade, 0.0015f32 * fade, 0.003f32 * fade]
     lighting
 }
 
@@ -1431,15 +1481,15 @@ fn shoot(t: f32, mut ctx: blood3d.video.VideoFrameCtxV2) -> u8
             taa: false
             fxaa: true
             chromatic_aberration: 0.0f32
-            vignette: 0.36f32
+            vignette: 0.46f32
             grain: 0.010f32
         }
         color: blood3d.render.ColorPipeline {
-            exposure: 1.28f32 * fade
+            exposure: 1.12f32 * fade
             white_balance: [1.05f32, 1.0f32, 0.94f32]
             tonemap: .Agx
             srgb_output: false
-            dither: false
+            dither: true
         }
     }
     let target = blood3d.render.FrameTarget.new(w, h, .Rgba8)

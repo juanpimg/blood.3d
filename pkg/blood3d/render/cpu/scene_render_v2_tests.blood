@@ -1032,3 +1032,104 @@ test "L6 render_scene_v2: world-CCW (glTF spec) front face is kept under Cull.Ba
     assert front > 40u8
     assert back == 0u8
 }
+
+/// Renders a flat lit quad and returns its RGBA8 bytes.
+priv fn v2_dither_quad(intensity: f32, dither: bool) -> Vec<u8>
+    fails { blood3d.render.RenderError, blood3d.scene.SceneError, blood3d.geometry.GeometryError } {
+    let w = 16u32
+    let h = 16u32
+    let scene = blood3d.scene.Scene.new(1u32)
+    let node = blood3d.scene.Scene.add_mesh(mut scene,
+        blood3d.scene.Scene.root(scene), "quad", blood3d.scene.NodeDesc {})?
+    let g = blood3d.geometry.Geometry.new(blood3d.geometry.VertexLayout.interleaved_32())
+    let p = [[-0.9f32, -0.9f32], [0.9f32, -0.9f32], [0.9f32, 0.9f32], [-0.9f32, 0.9f32]]
+    let i = 0u64
+    while i < 4u64 {
+        let vb = blood3d.geometry.vertex_bytes(
+            math.Vec3.new(p[i][0u64], p[i][1u64], 0.0f32),
+            math.Vec3.new(0.0f32, 0.0f32, 1.0f32),
+            math.Vec2.new(0.0f32, 0.0f32))
+        let _ = blood3d.geometry.Geometry.push_vertex(mut g, vb)?
+        i += 1u64
+    }
+    let idx = [0u32, 1u32, 2u32, 0u32, 2u32, 3u32]
+    let i = 0u64
+    while i < 6u64 {
+        let _ = blood3d.geometry.Geometry.push_index(mut g, idx[i])?
+        i += 1u64
+    }
+    let geos = blood3d.geometry.GeometryStore.new()
+    let gid = blood3d.geometry.GeometryStore.insert(mut geos, move g)
+    let mats = blood3d.material.MaterialStore.new()
+    let mid = blood3d.material.MaterialStore.insert(mut mats,
+        blood3d.material.Material {
+            cull: blood3d.material.Cull.Back
+            ..blood3d.material.pbr_colored(blood3d.material.Color { r: 1.0f32, g: 1.0f32, b: 1.0f32 }, 0.9f32, 0.0f32)
+        })
+    let draws = SceneDraws.new()
+    draws.bind(node, gid, mid)
+    let cam = v2_camera(w, h)
+    let list = blood3d.render.RenderList.new(1u64)
+    let _ = build_scene_list(mut list, scene, draws, geos, mats, cam, ListOptions {})
+    let lighting = blood3d.render.LightingV2.new()
+    let _ = blood3d.render.LightingV2.add(mut lighting,
+        blood3d.render.LightV2.directional([0.0f32, 0.0f32, -1.0f32], [1.0f32; 3], intensity))
+    let target = blood3d.render.FrameTarget {
+        width: w, height: h,
+        format: blood3d.render.TargetFormat.Rgba16Float
+        depth: true, velocity: true, object_id: true
+    }
+    let fb = Framebuffer.new(w, h)?
+    let scratch = RenderV2Scratch.new(target)?
+    let options = blood3d.render.RenderOptionsV2 {
+        color: blood3d.render.ColorPipeline {
+            tonemap: .Agx
+            srgb_output: false
+            dither
+            ..blood3d.render.ColorPipeline.neutral()
+        }
+        ..v2_options(.Draft)
+    }
+    let input = RenderV2Input {
+        fb: fb, list, scene, geometries: geos, materials: mats,
+        textures: blood3d.resource.ResourceStore.new(blood3d.resource.MemoryBudget.new(1024u64)),
+        camera: cam, lighting, options,
+        env: .None, shadow_map: .None, plan: .None, csm: .None,
+        deform: V2Deform.none(), sampler: SamplerState.linear(),
+        scratch: .Some(scratch), stats0: blood3d.render.FrameStatsV2.new()
+    }
+    let _ = render_scene_v2(mut input)?
+    let out = input.fb
+    let src = out.pixels()
+    let res = Vec.with_capacity<u8>(src.len())
+    let i = 0u64
+    while i < src.len() { res.push(src[i]); i += 1u64 }
+    res
+}
+
+test "L6 render_scene_v2: Bayer4 dithering breaks flat 8-bit bands deterministically" {
+    let k = 0u64
+    let split = false
+    while k < 40u64 {
+        let intensity = 0.60f32 + k.to_f32() * 0.02f32
+        let plain = v2_dither_quad(intensity, false)?
+        let dithered = v2_dither_quad(intensity, true)?
+        let again = v2_dither_quad(intensity, true)?
+        assert dithered == again
+        let levels = 0u64
+        let c = plain[(8u64 * 16u64 + 8u64) * 4u64]
+        let i = 0u64
+        while i < dithered.len() {
+            if dithered[i] != c && i % 4u64 == 0u64 { levels += 1u64 }
+            i += 1u64
+        }
+        if levels > 0u64 {
+            assert plain[(8u64 * 16u64 + 8u64) * 4u64 + 1u64]
+                == plain[(9u64 * 16u64 + 8u64) * 4u64 + 1u64]
+            split = true
+            break
+        }
+        k += 1u64
+    }
+    assert split
+}

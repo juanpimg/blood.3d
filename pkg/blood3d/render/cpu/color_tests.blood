@@ -96,3 +96,30 @@ test "post: dithered sRGB8 encoding is deterministic and bounded" {
     assert px == encode_rgba8_dithered([0.5f32, 0.25f32, 0.1f32, 0.75f32], 0.25f32)
     assert px[3u64] == linear_u8(0.75f32)
 }
+
+test "post: sRGB8 encoding of a dark linear gradient avoids the few-level banding of raw linear bytes" {
+    // A dark studio backdrop spans ~0.004..0.014 linear. Storing those linear
+    // values as raw 8-bit bytes in an sRGB texture collapses the ramp to 3
+    // levels; encoding to sRGB first preserves > 12 distinct code values.
+    let naive = [false; 256u64]
+    let proper = [false; 256u64]
+    let i = 0u64
+    while i < 256u64 {
+        let lin = 0.004f32 + i.to_f32() * (0.010f32 / 255.0f32)
+        naive[linear_u8(lin).to_u64()] = true
+        proper[srgb_encode_u8(lin).to_u64()] = true
+        i += 1u64
+    }
+    let naive_levels = 0u64
+    let proper_levels = 0u64
+    let k = 0u64
+    while k < 256u64 {
+        if naive[k] { naive_levels += 1u64 }
+        if proper[k] { proper_levels += 1u64 }
+        k += 1u64
+    }
+    assert naive_levels <= 4u64
+    assert proper_levels >= 12u64
+    assert srgb_decode_u8(srgb_encode_u8(0.008f32)) > 0.007f32
+    assert srgb_decode_u8(srgb_encode_u8(0.008f32)) < 0.009f32
+}

@@ -927,7 +927,8 @@ priv fn shade_region_v2(
 /// Encodes a
 /// plane into an...
 @budget(max_heap_allocs: 0)
-priv fn encode_hdr_to_fb(src: blood3d.render.post.HdrBuffer, mut fb: Framebuffer) {
+priv fn encode_hdr_to_fb(src: blood3d.render.post.HdrBuffer, mut fb: Framebuffer,
+                         dither: bool) {
     let w = fb.width().to_u64()
     let h = fb.height().to_u64()
     let pixels = fb.color_pixels_mut()
@@ -936,7 +937,12 @@ priv fn encode_hdr_to_fb(src: blood3d.render.post.HdrBuffer, mut fb: Framebuffer
         let x = 0u64
         while x < w {
             let c = src.get_clamped(x.to_i32(), y.to_i32())
-            let px = encode_rgba8(c)
+            let px = if dither {
+                encode_rgba8_dithered(c,
+                    blood3d.render.post.ordered_dither(.Bayer4, x.to_u32(), y.to_u32()))
+            } else {
+                encode_rgba8(c)
+            }
             let at = (y * w + x) * 4u64
             pixels[at] = px[0u64]
             pixels[at + 1u64] = px[1u64]
@@ -1061,7 +1067,7 @@ priv fn render_v2_core(
             gbuffer_velocity_data(scratch.gbuffer),
             post, options.color, 0u64)
     }
-    encode_hdr_to_fb(scratch.final_hdr, mut input.fb)
+    encode_hdr_to_fb(scratch.final_hdr, mut input.fb, options.color.dither)
     shaded.samples = rw * rh
     shaded
 }

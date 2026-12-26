@@ -155,6 +155,26 @@ test "post: apply_color_pipeline does exposure, white balance, tonemap, sRGB and
     assert distinct > 0u64
 }
 
+test "post: dither with srgb_output false preserves display-linear precision for the final sRGB8 encode" {
+    let src = HdrBuffer.new(4u32, 4u32)
+    HdrBuffer.set(mut src, 1u32, 1u32, [0.123f32, 0.123f32, 0.123f32, 1.0f32])
+    let dst = HdrBuffer.new(4u32, 4u32)
+    let p = blood3d.render.ColorPipeline {
+        exposure: 1.0f32
+        white_balance: [1.0f32, 1.0f32, 1.0f32]
+        tonemap: .Agx
+        srgb_output: false
+        dither: true
+    }
+    apply_color_pipeline(src, mut dst, p)
+    let v = dst.get_clamped(1i32, 1i32)[0u64]
+    assert v > 0.0f32 && v < 1.0f32
+    // A premature 1/255 quantization here would destroy the sub-code fraction
+    // that the final sRGB8 Bayer dithering needs to break up gradient bands.
+    let frac = std.f32.abs(v * 255.0f32 - std.f32.floor(v * 255.0f32 + 0.5f32))
+    assert frac > 0.001f32
+}
+
 test "post: ordered Bayer 4x4 and 8x8 dithering matrices are deterministic" {
     assert bayer_value(.Bayer4, 0u32, 0u32) == 0u32
     assert bayer_value(.Bayer4, 1u32, 0u32) == 8u32

@@ -361,9 +361,12 @@ pub fn apply_color_pipeline_bayer(src: HdrBuffer, mut dst: HdrBuffer,
                 } else {
                     clamp01_hdr(mapped[k])
                 }
-                out[k] = if pipeline.dither {
+                out[k] = if pipeline.dither && pipeline.srgb_output {
                     clamp01_hdr(std.f32.floor(v * 255.0f32 + 0.5f32 + d) / 255.0f32)
                 } else {
+                    // With `srgb_output: false` the OETF and the 8-bit
+                    // quantization happen once in `encode_hdr_to_fb`, so keep
+                    // the sub-code fraction here for Bayer dithering there.
                     v
                 }
                 k += 1u64

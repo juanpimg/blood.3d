@@ -35,11 +35,13 @@ atmósfera.
     de la key light; `render_scene_v2_with_scratch` aplica PCF con bias
     automático y suelo ambiental 0,08.
   - **L6** G-buffer HDR + PBR v2 de múltiples luces; bloom 0,18, SSAO, FXAA,
-    viñeta 0,36, grano 0,010, un único AgX con exposición 1,28, balance
-    `[1,05, 1,0, 0,94]` y sin dithering. Set más oscuro y key/fill 2,30/0,16
-    para contraste y color; sombra de contacto suave mediante dos decals PBR
-    radiales (geometría `decal_geometry` con normal +Y, excluidos del shadow
-    map) que siguen al zorro en su arco.
+    viñeta 0,46, grano 0,010, un único AgX con exposición 1,12, balance
+    `[1,05, 1,0, 0,94]` y dithering Bayer4 en la cuantización sRGB8 final.
+    Key/fill/rim 3,20/0,06/1,35 con key cálido y fill frío para más contraste
+    sin recortes; suelo y fondo más profundos. Sombra de contacto suave mediante
+    dos discos PBR (`decal_geometry`, 24 segmentos, normal +Y, excluidos del
+    shadow map) con textura sRGB de mármol × radial gaussiano: en el borde el
+    albedo coincide con el suelo y no deja parche rectangular.
   - **L9** `CameraTimeline` de 5 `CameraRig` (Crane/Orbit/Dolly),
     `pose_from_clip`, `joint_palette` con rotaciones de reposo y
     `deform_batch_full` → `deform_vertex_skin` (LBS) para el zorro.
@@ -71,22 +73,37 @@ fotograma) elevan el coste CPU por encima del objetivo de ~10 min para 900
 frames. Se descarta del corto y se sustituye por una brasa PBR emisiva sobre
 zócalo; el pin y la licencia quedan registrados en `generate_assets.py`.
 
-## Caché estática y estado del look (v5)
+## Caché estática y estado del look (v8)
 
 `scene.blood` usa `blood3d.video.RecipeAssetCache` vía `RecipeCacheIo` con
-`CACHE_TAG = "showcase-v5-06"` para persistir, bajo
+`CACHE_TAG = "showcase-v8-01"` para persistir, bajo
 `.blood3d/asset-cache/<recipe_key>/`, los 6 mapas RGBA8 decodificados de los
-GLB, el mármol 512², el fondo 64×128, la textura radial de contacto y el IBL
-(SH9 + mips GGX + LUT). En acierto de caché el GLB se importa con
-`decode_textures: false` y los mapas se remapean desde el blob; el setup
-estático baja de ~0,22–0,31 s/frame a ~0,019–0,034 s/frame sin cambiar un
-solo píxel (verificado `pixel_blake3` en f0/180/405/540/870 frente a la
-receta base `09ecf985...`). Cambiar `CACHE_TAG`, un asset o la semilla
-invalida la caché. El `video_sha256` base `bb2a7310...` queda invalidado por
-el nuevo look; la receta actual es
-`d8a0a35625db17eb98c98e242432082c25c420d90a509d8e46f8700a94d785f6` y sus
-anclas `pixel_blake3` de f0/180/405/540/870 están en
-`/home/jp/opencode-showcase-v5/iter7/`.
+GLB, el mármol 512², el fondo sRGB 64×128, la textura radial de contacto
+sobre mármol y el IBL (SH9 + mips GGX + LUT). En acierto de caché el GLB se
+importa con `decode_textures: false` y los mapas se remapean desde el blob.
+Cambiar `CACHE_TAG`, un asset o la semilla invalida la caché.
+
+Correcciones de fidelidad v8 (previews `cpu_raster`, `ssaa:1`, `post neutral`):
+
+- **Bandas diagonales del fondo:** `backdrop_material` guardaba valores lineares
+  como bytes en una textura `Rgba8UnormSrgb`, colapsando el gradiente oscuro a
+  3–4 códigos; ahora codifica sRGB con dithering Bayer4 (`srgb_encode_u8_dithered`)
+  y `dither: true` aplica Bayer4 también en la cuantización sRGB8 final
+  (`encode_hdr_to_fb`, sin cronometrar antes de la OETF).
+- **Parche rectangular del suelo:** los decals opacos usaban albedo plano
+  `tint × radial` frente al `tint × mármol` del suelo (media 217/255 ≈ 0,69
+  lineal). Ahora la textura sRGB del decal modula el mármol cacheado con el
+  radial y la geometría es un disco de 24 segmentos, sin aristas rectas.
+- **Contraste:** key/fill/rim 3,20/0,06/1,35, ambient reducido, exp 1,12 y
+  viñeta 0,46; `sd` +3..+7 % y `clipHi ≤ 0,029 %` en f180/f405/f540/f870.
+- **Zorro f405:** `target.x = -0,12` en el plano `guardian` (shot 3), sin tocar
+  el arco del zorro; cola completa `x=[110,981]` en f405, f540/f870 intactos.
+
+Receta de previews `recipe_hash=e177b088aadca8ee99ffa83062f50e25aaaa801178fc733de4122b9c42f45db0`
+y anclas `pixel_blake3` (f0/f180/f405/f540/f870):
+`a4c7ad14…`, `019571be…`, `8c9467c4…`, `8d051e03…`, `b59cb116…` en
+`/home/jp/opencode-showcase-v8/final/`. El `video_sha256` de 7B (`25d776fb…`)
+está invalidado por este look y el render final de 900 frames pendiente.
 
 ## Cómo reproducirlo
 
