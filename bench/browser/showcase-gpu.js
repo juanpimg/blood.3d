@@ -840,18 +840,21 @@ function makeMarbleMap(size, seed, tint, metallic, roughness) {
   }
   return { base, baseF32, orm, ao: orm };
 }
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+// Exact port of films/showcase/scene.blood backdrop_srgb_64x128.bin (v9 uniform 0.0070/0.0085/0.0120).
 function backdropMap() {
   const w = 64, h = 128, px = new Uint8Array(w * h * 4), pxF32 = new Float32Array(w * h * 4);
+  const lin = [0.0070, 0.0085, 0.0120];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const v = (y + 0.5) / h;
-    const u = (x + 0.5) / w * 2 - 1;
-    const halo = Math.exp(-(u * u * 2.8 + (v - 0.42) * (v - 0.42) * 5.0));
+    const d = (BAYER4[(y % 4) * 4 + (x % 4)] + 0.5) / 16 - 0.5;
     const i = (y * w + x) * 4;
-    const r = 0.0040 + 0.0040 * (1 - v) + 0.0050 * halo;
-    const g = 0.0052 + 0.0048 * (1 - v) + 0.0055 * halo;
-    const b = 0.0076 + 0.0064 * (1 - v) + 0.0070 * halo;
-    px[i] = linearU8(r); px[i + 1] = linearU8(g); px[i + 2] = linearU8(b); px[i + 3] = 255;
-    pxF32[i] = r; pxF32[i + 1] = g; pxF32[i + 2] = b; pxF32[i + 3] = 1;
+    for (let c = 0; c < 3; c++) {
+      const s = sencExact(lin[c]);
+      const q = clamp(Math.floor(s * 255 + 0.5 + d), 0, 255);
+      px[i + c] = q;
+      pxF32[i + c] = SDEC[q];
+    }
+    px[i + 3] = 255; pxF32[i + 3] = 1;
   }
   return { width: w, height: h, base: px, baseF32: pxF32 };
 }
@@ -1082,6 +1085,71 @@ function computeNormals(g) {
     n[i * 3] = v[0]; n[i * 3 + 1] = v[1]; n[i * 3 + 2] = v[2];
   }
   return n;
+}
+// Exact port of blood3d.loaders.gltf.scene_import_geometry.derive_smooth_normals
+// (weld 1e-4, crease angle 60 deg, f32 accumulation, unit face normals).
+function computeSmoothNormals(g, angleDeg) {
+  const pos = g.pos, idx = g.idx, nverts = g.count, ntri = Math.floor(idx.length / 3);
+  const F = Math.fround;
+  const cosThreshold = F(Math.cos(F(angleDeg * 0.017453292519943295)));
+  const faceN = new Float32Array(ntri * 3), faceU = new Float32Array(ntri * 3);
+  for (let t = 0; t < ntri; t++) {
+    const ia = idx[t * 3], ib = idx[t * 3 + 1], ic = idx[t * 3 + 2];
+    const a = ia * 3, b = ib * 3, c = ic * 3;
+    const nx = F(F(F(pos[b + 1] - pos[a + 1]) * F(pos[c + 2] - pos[a + 2])) - F(F(pos[b + 2] - pos[a + 2]) * F(pos[c + 1] - pos[a + 1])));
+    const ny = F(F(F(pos[b + 2] - pos[a + 2]) * F(pos[c] - pos[a])) - F(F(pos[b] - pos[a]) * F(pos[c + 2] - pos[a + 2])));
+    const nz = F(F(F(pos[b] - pos[a]) * F(pos[c + 1] - pos[a + 1])) - F(F(pos[b + 1] - pos[a + 1]) * F(pos[c] - pos[a])));
+    const o = t * 3;
+    faceN[o] = nx; faceN[o + 1] = ny; faceN[o + 2] = nz;
+    const l2 = F(F(F(nx * nx) + F(ny * ny)) + F(nz * nz));
+    if (l2 > 1e-16 && Number.isFinite(l2)) {
+      const inv = F(1 / Math.sqrt(l2));
+      faceU[o] = F(nx * inv); faceU[o + 1] = F(ny * inv); faceU[o + 2] = F(nz * inv);
+    }
+  }
+  const weld = (v) => {
+    const q = F(F(F(v * 10000) + 0.5));
+    return q > 1e12 ? 1e12 : q < -1e12 ? -1e12 : Math.floor(q);
+  };
+  const groupOf = new Int32Array(nverts), keyToGroup = new Map();
+  for (let i = 0; i < nverts; i++) {
+    const o = i * 3;
+    const key = weld(pos[o]) + ',' + weld(pos[o + 1]) + ',' + weld(pos[o + 2]);
+    let g = keyToGroup.get(key);
+    if (g === undefined) { g = keyToGroup.size; keyToGroup.set(key, g); }
+    groupOf[i] = g;
+  }
+  const trisOfGroup = Array.from({ length: keyToGroup.size }, () => []);
+  const facesOfVert = Array.from({ length: nverts }, () => []);
+  for (let t = 0; t < ntri; t++) for (let k = 0; k < 3; k++) {
+    const vi = idx[t * 3 + k];
+    if (vi < nverts) { trisOfGroup[groupOf[vi]].push(t); facesOfVert[vi].push(t); }
+  }
+  const out = new Float32Array(nverts * 3);
+  for (let i = 0; i < nverts; i++) {
+    const bucket = trisOfGroup[groupOf[i]], own = facesOfVert[i];
+    let sx = 0, sy = 0, sz = 0;
+    for (let j = 0; j < bucket.length; j++) {
+      const b2 = bucket[j] * 3;
+      let include = false;
+      for (let k = 0; k < own.length && !include; k++) {
+        const b1 = own[k] * 3;
+        const dot = F(F(F(faceU[b1] * faceU[b2]) + F(faceU[b1 + 1] * faceU[b2 + 1])) + F(faceU[b1 + 2] * faceU[b2 + 2]));
+        if (dot >= cosThreshold) include = true;
+      }
+      if (include) { sx = F(sx + faceN[b2]); sy = F(sy + faceN[b2 + 1]); sz = F(sz + faceN[b2 + 2]); }
+    }
+    const o = i * 3;
+    const l2 = F(F(F(sx * sx) + F(sy * sy)) + F(sz * sz));
+    if (l2 > 1e-12 && Number.isFinite(l2)) {
+      const inv = F(1 / Math.sqrt(l2));
+      out[o] = F(sx * inv); out[o + 1] = F(sy * inv); out[o + 2] = F(sz * inv);
+    } else if (own.length > 0) {
+      const fb = own[0] * 3;
+      out[o] = faceU[fb]; out[o + 1] = faceU[fb + 1]; out[o + 2] = faceU[fb + 2];
+    } else { out[o] = 0; out[o + 1] = 0; out[o + 2] = 1; }
+  }
+  return out;
 }
 function computeTangents(g) {
   const t = new Float32Array(g.count * 4);
@@ -1392,7 +1460,7 @@ async function initScene() {
   const fidx = new Uint32Array(fp.indices);
   const foxBase = { pos: fp.position, uv: fp.uv, idx: fidx, count: fp.count,
                     joints: fp.joints, weights: fp.weights };
-  foxBase.nrm = fp.normal || computeNormals(foxBase);
+  foxBase.nrm = fp.normal || computeSmoothNormals(foxBase, 60.0);
   foxGeo = foxBase;
   materials = makeMaterials(film.seed, [helmet, fox]);
   // CPU shade_pixel_v2 adds mat.emissive + tex.emissive once per light (4)

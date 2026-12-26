@@ -530,8 +530,11 @@ void main() {
     ivec2 c = ivec2(gl_FragCoord.xy);
     uint x = uint(c.x), y = uint(int(p.y) - 1 - c.y), seed = uint(p.z + 0.5);
     uint h = (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
-    float g = (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * p.w;
-    out_color = vec4(texelFetch(hdr_tex, c, 0).rgb + vec3(g), 1.0);
+    vec3 rgb = texelFetch(hdr_tex, c, 0).rgb;
+    float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+    float roll = (luma + 0.02) / (luma + 0.20);
+    float g = (float((h >> 16u) & 0xFFFFu) / 65535.0 - 0.5) * p.w * roll;
+    out_color = vec4(rgb + vec3(g), 1.0);
 }
 `;
 
@@ -670,8 +673,10 @@ const WGPU_GRAIN = `@group(0) @binding(0) var t:texture_2d<f32>;
 @fragment fn fs(@builtin(position) fp:vec4f)->@location(0) vec4f{
 let c=vec2i(fp.xy);let x=u32(c.x);let y=u32(c.y);let seed=u32(u.z+.5);
 let h=(x*374761393u+y*668265263u+seed*1442695041u)*1274126177u;
-let g=(f32((h>>16u)&0xFFFFu)/65535.-.5)*u.w;
-return vec4f(textureLoad(t,c,0).rgb+vec3f(g),1.);}`;
+let rgb=textureLoad(t,c,0).rgb;let luma=dot(rgb,vec3f(.2126,.7152,.0722));
+let roll=(luma+.02)/(luma+.20);
+let g=(f32((h>>16u)&0xFFFFu)/65535.-.5)*u.w*roll;
+return vec4f(rgb+vec3f(g),1.);}`;
 
 const WGPU_FINAL = `@group(0) @binding(0) var t:texture_2d<f32>;
 @group(0) @binding(1) var<uniform> u:vec4f; // exposure
