@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/AGENTS.md](../../pkg/blood3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 174 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 179 items en 13 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/backend.blood`
 
@@ -362,6 +362,30 @@ True when the sphere `(center, radius)` is not entirely outside `f`.
 This is the cheap half-space test: a sphere is rejected only when it lies
 fully behind one plane. It never rejects a visible sphere, so it is sound for
 culling; it may accept a sphere outside a corner.
+
+### `pub struct FrustumArray`
+
+Collection of frustums for multi-view culling (`FrustumArray` in r188).
+
+**Miembros:**
+
+- `frustums`: 
+
+### `pub fn FrustumArray.get(fa: FrustumArray, i: u64) -> Option<Frustum>`
+
+Gets the frustum at `i` (or `None` if out of range).
+
+### `pub fn FrustumArray.len(fa: FrustumArray) -> u64`
+
+Number of frustums.
+
+### `pub fn FrustumArray.new() -> FrustumArray`
+
+Creates an empty `FrustumArray`.
+
+### `pub fn FrustumArray.push(mut fa: FrustumArray, f: Frustum)`
+
+Adds a frustum for one sub-camera view.
 
 ### `pub struct Plane`
 

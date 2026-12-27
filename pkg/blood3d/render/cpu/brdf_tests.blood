@@ -12,7 +12,7 @@ namespace blood3d.render.cpu
 /// No FMA: every product and sum is its own statement, in the order the golden
 /// expects, and the polynomial for `pow(1 - voh, 5)` is written out because
 /// `1 - voh == 0`.
-pub fn eval_brdf(n_dot_l: f32, n_dot_v: f32, roughness: f32, f0: f32) -> f32 {
+priv fn eval_brdf(n_dot_l: f32, n_dot_v: f32, roughness: f32, f0: f32) -> f32 {
     let a = roughness * roughness
     let a2 = a * a
     let n_dot_h = 1.0f32

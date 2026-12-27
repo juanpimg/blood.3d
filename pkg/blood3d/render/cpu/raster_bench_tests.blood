@@ -18,7 +18,7 @@ const BENCH_SEED: u64 = 0xB1D3_0010u64
 /// and not generating. Each triangle is small (about 8 px across) and spread
 /// over the whole viewport, which is the M3 workload: the frame clears and then
 /// rasterizes the whole soup.
-pub fn build_raster_bench_soup() -> Vec<[Vertex; 3]> {
+priv fn build_raster_bench_soup() -> Vec<[Vertex; 3]> {
     let out = Vec.with_capacity<[Vertex; 3]>(BENCH_TRIS)
     for i in 0..BENCH_TRIS {
         let seed = lcg_next(BENCH_SEED + i)

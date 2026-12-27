@@ -4,7 +4,7 @@ namespace blood3d.testing
 priv fn caps() -> image.Caps { image.Caps.default() }
 
 /// The color plane hash of a fixture, as 64 lowercase hex digits.
-pub fn fixture_hash_text(which: FrameFixture) -> str fails { blood3d.render.RenderError } {
+priv fn fixture_hash_text(which: FrameFixture) -> str fails { blood3d.render.RenderError } {
     let fb = build_fixture(which)?
     hex_of(hash_framebuffer(fb))
 }
@@ -21,7 +21,7 @@ pub fn hex_of(h: [u8; 32]) -> str {
 }
 
 /// The `B3D` id of a fixture failure, or "" on success.
-pub fn fixture_error(which: FrameFixture) -> str {
+priv fn fixture_error(which: FrameFixture) -> str {
     try {
         let fb = build_fixture(which)?
         let _ = fb
