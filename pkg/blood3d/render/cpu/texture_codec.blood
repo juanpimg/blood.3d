@@ -185,3 +185,249 @@ priv fn decode_bc_at(bytes: [u8], at: u64, len: u64, width: u32, height: u32, fo
     }
     out
 }
+
+// --- merged from texture_views.blood ---
+
+/// Explicit sampling view
+/// changing the frozen
+@derive(Copy, Eq)
+pub struct TextureSampleDesc {
+/// Underlying texture...
+    pub desc: blood3d.resource.TextureDesc
+/// True when the RGB...
+    pub texture_srgb: bool
+/// Maximum anisotropic...
+    pub max_aniso: u32
+}
+
+/// Constructs a
+pub fn TextureSampleDesc.of(desc: blood3d.resource.TextureDesc, texture_srgb: bool) -> TextureSampleDesc {
+    TextureSampleDesc { desc, texture_srgb, max_aniso: MAX_ANISO_TAPS }
+}
+
+/// Samples a
+pub fn sample_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    sample_bytes_ex(bytes, view.desc, state, u, v, view.texture_srgb)
+}
+
+/// Deterministic
+/// explicit...
+pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, view.desc, state, view.max_aniso)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    let inv_w = 1.0f32 / view.desc.width.to_f32()
+    let inv_h = 1.0f32 / view.desc.height.to_f32()
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u32
+    while i < fp.taps {
+        let f = ((i.to_f32() + 0.5f32) / fp.taps.to_f32()) - 0.5f32
+        let tu = u + f * fp.major_u * inv_w
+        let tv = v + f * fp.major_v * inv_h
+        let s = SamplerState { mip_filter: true, lod: fp.lod, ..state }
+        let px = sample_bytes_ex(bytes, view.desc, s, tu, tv, view.texture_srgb)
+        let w = weights[i.to_u64()]
+        let c = 0u64
+        while c < 4u64 {
+            out[c] += px[c] * w
+            c += 1u64
+        }
+        i += 1u32
+    }
+    out
+}
+
+/// A regular grid of
+@derive(Copy, Eq, Show)
+pub struct AtlasGrid {
+/// Number of tile...
+    pub columns: u32
+    /// Number of tile rows.
+    pub rows: u32
+    /// Tile width in texels.
+    pub tile_width: u32
+    /// Tile height in texels.
+    pub tile_height: u32
+}
+
+/// Pixel rectangle `(x,
+pub fn atlas_tile_rect(grid: AtlasGrid, index: u32) -> (u32, u32, u32, u32) {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return (0u32, 0u32, 0u32, 0u32)
+    }
+    (index % grid.columns * grid.tile_width, index / grid.columns * grid.tile_height, grid.tile_width, grid.tile_height)
+}
+
+/// Maps local `(u,
+/// half-texel margin in
+pub fn atlas_tile_uv(grid: AtlasGrid, index: u32, u: f32, v: f32, inset: f32) -> [f32; 2] {
+    if grid.columns == 0u32 || grid.rows == 0u32 || index >= grid.columns * grid.rows {
+        return [0.0f32, 0.0f32]
+    }
+    let col = (index % grid.columns).to_f32()
+    let row = (index / grid.columns).to_f32()
+    let su = proc_clamp01_u(u)
+    let sv = proc_clamp01_u(v)
+    let pad = if inset > 0.0f32 && inset < 0.5f32 { inset } else { 0.0f32 }
+    let lu = pad + su * (1.0f32 - 2.0f32 * pad)
+    let lv = pad + sv * (1.0f32 - 2.0f32 * pad)
+    [(col + lu) / grid.columns.to_f32(), (row + lv) / grid.rows.to_f32()]
+}
+
+priv fn proc_clamp01_u(x: f32) -> f32 {
+    if !std.f32.is_finite(x) { return 0.0f32 }
+    if x < 0.0f32 { 0.0f32 } else if x > 1.0f32 { 1.0f32 } else { x }
+}
+
+/// Samples one tile of an
+pub fn sample_atlas(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, grid: AtlasGrid, index: u32, u: f32, v: f32) -> [f32; 4] {
+    let uv = atlas_tile_uv(grid, index, u, v, 0.0f32)
+    sample_bytes(bytes, desc, state, uv[0u64], uv[1u64])
+}
+
+/// Byte offset of `layer`
+/// full mip chains.
+pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64> {
+    if layer >= layers || !desc.validate() { return .None }
+    let per_layer = desc.byte_size()
+    if per_layer == 0u64 { return .None }
+    .Some(per_layer * layer.to_u64())
+}
+
+/// Samples `layer` of a
+/// concatenated in...
+pub fn sample_layer(bytes: [u8], desc: blood3d.resource.TextureDesc, layers: u32, layer: u32, state: SamplerState, u: f32, v: f32) -> [f32; 4] {
+    let start = array_layer_offset(desc, layers, layer)
+    let end = start ?? return [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let len = desc.byte_size()
+    if end + len > bytes.len() { return [0.0f32, 0.0f32, 0.0f32, 0.0f32] }
+    sample_bytes_at(bytes, end, desc, state, u, v, desc.format.is_srgb())
+}
+
+// --- merged from aniso.blood ---
+
+/// Hard upper bound on
+pub const MAX_ANISO_TAPS: u32 = 16u32
+
+/// One resolved...
+@derive(Copy, Eq, Show)
+pub struct AnisoFootprint {
+/// Number of bilinear
+    pub taps: u32
+/// Mip level used for all
+    pub lod: f32
+/// Major-axis footprint
+    pub major_u: f32
+    pub major_v: f32
+/// Length of `major`...
+    pub major_len: f32
+/// Ratio `major_len /...
+    pub elongation: f32
+}
+
+/// Length of the two UV
+/// finite. Returns
+priv fn derivative_extents(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc) -> (f32, f32) {
+    let w = desc.width.to_f32()
+    let h = desc.height.to_f32()
+    let a = if std.f32.is_finite(du[0u64]) { du[0u64] * w } else { 0.0f32 }
+    let b = if std.f32.is_finite(du[1u64]) { du[1u64] * h } else { 0.0f32 }
+    let c = if std.f32.is_finite(dv[0u64]) { dv[0u64] * w } else { 0.0f32 }
+    let d = if std.f32.is_finite(dv[1u64]) { dv[1u64] * h } else { 0.0f32 }
+    (std.f32.hypot(a, b), std.f32.hypot(c, d))
+}
+
+/// Resolves the
+/// `du`, `dv` and the
+///
+/// When
+/// `state.lod` is the
+/// by `log2(taps)`;
+pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint {
+    let cap = if max_aniso > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else if max_aniso == 0u32 { 1u32 } else { max_aniso }
+    let (lu, lv) = derivative_extents(du, dv, desc)
+    let major_len = if lu > lv { lu } else { lv }
+    let minor_len = if lu < lv { lu } else { lv }
+    let elongation = if major_len <= 1.0e-6f32 { 1.0f32 } else if minor_len > 1.0e-6f32 { major_len / minor_len } else { cap.to_f32() }
+    let ratio = if !(elongation > 1.0f32) || !std.f32.is_finite(elongation) { 1.0f32 } else { elongation }
+    let taps = std.f32.floor(ratio + 0.5f32).to_u32()
+    let taps = if taps < 1u32 { 1u32 } else if taps > cap { cap } else { taps }
+    let max_lod = if desc.mip_levels > 1u32 { (desc.mip_levels - 1u32).to_f32() } else { 0.0f32 }
+    let iso_lod = if state.mip_filter {
+        if std.f32.is_finite(state.lod) && state.lod > 0.0f32 { state.lod } else { 0.0f32 }
+    } else if major_len > 1.0f32 && std.f32.is_finite(major_len) {
+        std.f32.log2(major_len)
+    } else {
+        0.0f32
+    }
+    let reduction = if taps > 1u32 { std.f32.log2(taps.to_f32()) } else { 0.0f32 }
+    let lod = iso_lod - reduction
+    let lod = if lod < 0.0f32 { 0.0f32 } else if lod > max_lod { max_lod } else { lod }
+    // Express the major axis in base-level texels and its UV counterpart.
+    let major_u = if lu >= lv { du[0u64] * desc.width.to_f32() } else { dv[0u64] * desc.width.to_f32() }
+    let major_v = if lu >= lv { du[1u64] * desc.height.to_f32() } else { dv[1u64] * desc.height.to_f32() }
+    let major_u = if std.f32.is_finite(major_u) { major_u } else { 0.0f32 }
+    let major_v = if std.f32.is_finite(major_v) { major_v } else { 0.0f32 }
+    AnisoFootprint { taps, lod, major_u, major_v, major_len, elongation: ratio }
+}
+
+/// Deterministic
+/// `out[0..taps]` and...
+pub fn aniso_weights(taps: u32, mut out: [f32]) {
+    let n = if taps > MAX_ANISO_TAPS { MAX_ANISO_TAPS } else if taps == 0u32 { 1u32 } else { taps }
+    let sum = 0.0f32
+    let i = 0u32
+    while i < n {
+        let k = (2u32 * i).to_i32() - (n - 1u32).to_i32()
+        let w = (n.to_i32() - if k < 0i32 { -k } else { k }).to_f32()
+        out[i.to_u64()] = w
+        sum += w
+        i += 1u32
+    }
+    let i = 0u32
+    while i < n {
+        out[i.to_u64()] = out[i.to_u64()] / sum
+        i += 1u32
+    }
+}
+
+/// Deterministic
+/// explicit tap cap.
+/// of `(du, dv)`,
+pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4] {
+    let fp = aniso_footprint(du, dv, desc, state, cap)
+    let weights = [0.0f32; 16]
+    aniso_weights(fp.taps, mut weights)
+    let inv_w = 1.0f32 / desc.width.to_f32()
+    let inv_h = 1.0f32 / desc.height.to_f32()
+    let out = [0.0f32, 0.0f32, 0.0f32, 0.0f32]
+    let i = 0u32
+    while i < fp.taps {
+        let f = ((i.to_f32() + 0.5f32) / fp.taps.to_f32()) - 0.5f32
+        let tu = u + f * fp.major_u * inv_w
+        let tv = v + f * fp.major_v * inv_h
+        let s = SamplerState { mip_filter: true, lod: fp.lod, ..state }
+        let px = sample_bytes(bytes, desc, s, tu, tv)
+        let w = weights[i.to_u64()]
+        let c = 0u64
+        while c < 4u64 {
+            out[c] += px[c] * w
+            c += 1u64
+        }
+        i += 1u32
+    }
+    out
+}
+
+/// Deterministic
+/// `MAX_ANISO_TAPS`.
+/// bit-identical to
+pub fn sample_aniso_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    sample_aniso_bytes_capped(bytes, desc, state, u, v, du, dv, MAX_ANISO_TAPS)
+}
+
+/// Deterministic
+/// `du` (change along
+pub fn sample_aniso(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4] {
+    sample_aniso_bytes(tex.bytes(), tex.desc(), state, u, v, du, dv)
+}

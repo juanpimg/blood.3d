@@ -15,178 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/cpu/AGENTS.md](../../pkg/blood3d/render/cpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 530 items en 42 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
-
-## `pkg/blood3d/render/cpu/aniso.blood`
-
-### `pub struct AnisoFootprint`
-
-One resolved...
-
-**Miembros:**
-
-- `taps`: Number of bilinear
-- `lod`: Mip level used for all
-- `major_u`: Major-axis footprint
-- `major_v`: 
-- `major_len`: Length of `major`...
-- `elongation`: Ratio `major_len /...
-
-### `pub const MAX_ANISO_TAPS: u32`
-
-Hard upper bound on
-
-### `pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint`
-
-Resolves the
-`du`, `dv` and the
-
-When
-`state.lod` is the
-by `log2(taps)`;
-
-### `pub fn aniso_weights(taps: u32, mut out: [f32])`
-
-Deterministic
-`out[0..taps]` and...
-
-### `pub fn sample_aniso(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-`du` (change along
-
-### `pub fn sample_aniso_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
-
-Deterministic
-`MAX_ANISO_TAPS`.
-bit-identical to
-
-### `pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4]`
-
-Deterministic
-explicit tap cap.
-of `(du, dv)`,
-
-## `pkg/blood3d/render/cpu/atmosphere.blood`
-
-### `pub struct Atmosphere`
-
-Analytical sky,
-
-**Miembros:**
-
-- `sky`: Zenith sky radiance.
-- `horizon`: Horizon sky radiance.
-- `ground`: Lower-hemisphere...
-- `sun_direction`: Unit vector...
-- `sun_intensity`: Linear HDR solar...
-- `turbidity`: Aerosol/turbidity...
-- `fog_density`: Default...
-- `fog_height`: Fog height falloff...
-- `aerial_perspective`: Fraction of sky...
-
-### `pub fn Atmosphere.day() -> Atmosphere`
-
-Clear daytime...
-
-### `pub fn Atmosphere.night() -> Atmosphere`
-
-Moonlit clear night...
-
-### `pub fn Atmosphere.validate(a: Atmosphere) -> bool`
-
-True when every...
-
-### `pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32, a: Atmosphere) -> [f32; 3]`
-
-Applies exponential...
-
-### `pub fn god_rays_mask(depth: [f32], width: u32, height: u32, px: u32, py: u32, sun_xy: [f32; 2], steps: u32, a: Atmosphere) -> f32`
-
-Deterministic...
-
-### `pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3]`
-
-Evaluates linear...
-
-## `pkg/blood3d/render/cpu/band.blood`
-
-### `pub struct BandSlot`
-
-One band of a...
-
-**Miembros:**
-
-- `fb`: The band's...
-- `y0`: First row of the...
-- `frame_height`: Height of the whole...
-- `stats`: Counters of the...
-
-### `pub fn band_first_row(height: u32, count: u32, i: u32) -> u32`
-
-First row of band...
-
-### `pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError }`
-
-Allocates `count`...
-
-### `pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64`
-
-Total pixel bytes...
-
-### `pub fn band_rows(height: u32, count: u32, i: u32) -> u32`
-
-Number of rows of...
-
-### `pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { blood3d.render.RenderError }`
-
-Splits a `width` x...
-
-### `pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
-
-Clears every band...
-
-### `pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)`
-
-Copies every band...
-
-### `pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats`
-
-Renders `list` into...
-
-### `pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }`
-
-Renders bands in...
-
-### `pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
-
-Clears every band.
-
-### `pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats`
-
-Copies every band...
-
-## `pkg/blood3d/render/cpu/blend.blood`
-
-### `pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool`
-
-Alpha test: true...
-
-### `pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4]`
-
-Composites `src`...
-
-### `pub fn clamp01(x: f32) -> f32`
-
-Clamps `x` to `[0,
-
-### `pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4]`
-
-Decodes the RGBA8...
-
-### `pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend)`
-
-Writes a linear...
+API pública documentada: 530 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/cpu/clip.blood`
 
@@ -278,6 +107,10 @@ NDC vertex with its...
 - `tangent`: Object-space tangent.
 - `mask`: Attribute mask.
 
+### `pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32], weights: [f32], mut out_positions: [f32])`
+
+Applies morph...
+
 ### `pub fn clip_against(mut out: ClipPolygon, poly: [ClipVertex], n: u8, plane: ClipSide) -> u8`
 
 Sutherland-Hodgman...
@@ -306,6 +139,26 @@ Clips `(a, b, c)`
 
 Clips `(a, b, c)` into
 
+### `pub fn deform_batch_full(base_positions: [f32], base_normals: [f32], morph_deltas: [f32], normal_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch_pos: [f32], mut scratch_nrm: [f32], mut out_positions: [f32], mut out_normals: [f32])`
+
+Deforms packed XYZ
+
+All scratch and...
+
+### `pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch: [f32], mut out_positions: [f32])`
+
+Deforms packed XYZ
+
+`scratch` is
+floats; zero
+
+### `pub fn deform_vertex_skin(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4], dual_quaternion: bool) -> (math.Vec3, math.Vec3)`
+
+Deforms one vertex
+dual-quaternion...
+
+Weights are...
+
 ### `pub fn lerp_clip(a: ClipVertex, b: ClipVertex, t: f64) -> ClipVertex`
 
 `a + (b - a) * t`...
@@ -314,169 +167,32 @@ Clips `(a, b, c)` into
 
 Narrows a f64 to...
 
+### `pub fn skin_mesh(base_positions: [f32], base_normals: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], mut out_positions: [f32], mut out_normals: [f32])`
+
+Skins tightly...
+
+### `pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
+
+Applies 4-bone...
+
 ### `pub fn to_ndc(v: ClipVertex) -> Perspective`
 
 Divides by `w`: NDC...
 
-## `pkg/blood3d/render/cpu/cluster.blood`
-
-### `pub const CLUSTER_MAX_LIGHTS: u64`
-
-Hard cap on lights...
-
-### `pub const CLUSTER_TILE_SIZE: u32`
-
-Canonical tile...
-
-### `pub struct ScreenBounds`
-
-Inclusive integer
-projected triangle.
-
-**Miembros:**
-
-- `x0`: Minimum integer x.
-- `x1`: Maximum integer x.
-- `y0`: Minimum integer y.
-- `y1`: Maximum integer y.
-- `valid`: True when the...
-
-### `pub struct TileBinScratch`
-
-Caller-owned
-`RenderList` item...
-canonical order.
-
-**Miembros:**
-
-- `width`: 
-- `height`: 
-- `tile_size`: 
-- `bins`: 
-
-### `pub fn TileBinScratch.at(s: TileBinScratch, i: u64) -> [u32]`
-
-Bin at canonical...
-
-### `pub fn TileBinScratch.len(s: TileBinScratch) -> u64`
-
-Number of bins.
-
-### `pub fn TileBinScratch.new(width: u32, height: u32, tile_size: u32) -> TileBinScratch`
-
-Allocates empty
-`width` x `height`...
-
-### `pub struct TileRect`
-
-Inclusive
-`(tx0, tx1, ty0,
-
-**Miembros:**
-
-- `tx0`: First tile column.
-- `tx1`: Last tile column.
-- `ty0`: First tile row.
-- `ty1`: Last tile row.
-
-### `pub fn bin_draw_items(mut bins: TileBinScratch, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, camera: SceneCamera, viewport: blood3d.render.Viewport, tile_size: u32) -> (u64, u64)`
-
-Bins `RenderList`
-in ascending...
-
-### `pub fn cluster_tile_count(width: u32, height: u32, tile_size: u32 = CLUSTER_TILE_SIZE) -> [u32; 2]`
-
-Number of tiles
-`width` x `height`.
-
-### `pub fn cluster_tile_rect(tx: u32, ty: u32, width: u32, height: u32, tile_size: u32) -> [u32; 4]`
-
-Inclusive pixel...
-y1)` of tile `(tx,
-
-### `pub fn cull_tile_lights(lights: [blood3d.render.LightV2], camera: SceneCamera, viewport: ViewportDesc, tx: u32, ty: u32) -> ([u32; 16], u64)`
-
-Culls lights for...
-using L3...
-
-### `pub fn draw_item_screen_bounds(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> ScreenBounds`
-
-Projected
-draw item's vertex...
-
-### `pub fn early_z_conservative_reject(ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, state: DrawState, fb: Framebuffer) -> Option<u64>`
-
-Conservative
-exact
-every
-covered fragment
-triangle fails the...
-`.None`.
-
-### `pub fn screen_bounds_tiles(b: ScreenBounds, width: u32, height: u32, tile_size: u32) -> TileRect`
-
-Inclusive tile
-`b`, clipped to
-
-### `pub fn tile_bins_clear(mut s: TileBinScratch)`
-
-Clears every bin
-storage.
-
-### `pub fn tile_bins_match(s: TileBinScratch, width: u32, height: u32, tile_size: u32) -> bool`
-
-True when `s`
-`height` with...
-
-### `pub fn tile_world_aabb(camera: SceneCamera, width: u32, height: u32, tx: u32, ty: u32, tile_size: u32) -> TileAabb`
-
-Conservative
-tile's view...
-
-### `pub fn triangle_screen_bounds(a: ClipVertex, b: ClipVertex, c: ClipVertex, viewport: blood3d.render.Viewport) -> ScreenBounds`
-
-Conservative
-clipped triangle...
-
-## `pkg/blood3d/render/cpu/color.blood`
-
-### `pub const SRGB_DECODE_BITS: [u32; 256]`
-
-Exact f32 bit...
-
-### `pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]`
-
-Encodes linear...
-
-### `pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4]`
-
-Encodes linear...
-
-### `pub fn linear_u8(x: f32) -> u8`
-
-Rounds `x` in [0,
-
-### `pub fn srgb_decode(x: f32) -> f32`
-
-Standard sRGB...
-
-### `pub fn srgb_decode_u8(b: u8) -> f32`
-
-Exact linear value...
-
-### `pub fn srgb_encode(x: f32) -> f32`
-
-Standard sRGB...
-
-### `pub fn srgb_encode_u8(x: f32) -> u8`
-
-Encodes a linear...
-
-### `pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8`
-
-Encodes a linear...
-
 ## `pkg/blood3d/render/cpu/csm.blood`
+
+### `pub struct AtlasRect`
+
+One non-overlapping...
+
+**Miembros:**
+
+- `x`: Left texel in the...
+- `y`: Top texel in the...
+- `width`: Region width in...
+- `height`: Region height in...
+- `light_index`: Index of the owning...
+- `cascade`: Cascade index for...
 
 ### `pub const CSM_MAX_CASCADES: u32`
 
@@ -511,6 +227,95 @@ Fixed-size CSM...
 - `lambda`: Logarithmic/uniform...
 - `light_dir`: Unit direction from...
 - `map_size`: Edge size in...
+
+### `pub const SHADOW_ATLAS_DEFAULT_SIZE: u32`
+
+Default edge size...
+
+### `pub struct ShadowAtlasV2`
+
+Uniform grid atlas...
+
+**Miembros:**
+
+- `size`: Atlas edge size in...
+- `tile`: Width/height of one...
+- `cols`: Number of tile...
+- `rows`: Number of tile rows.
+- `rects`: 
+
+### `pub fn ShadowAtlasV2.at(a: ShadowAtlasV2, i: u64) -> Option<AtlasRect>`
+
+Region at `i`,
+
+### `pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> Option<AtlasRect>`
+
+Region of...
+
+### `pub fn ShadowAtlasV2.len(a: ShadowAtlasV2) -> u64`
+
+Number of allocated...
+
+### `pub fn ShadowAtlasV2.new(size: u32) -> ShadowAtlasV2`
+
+An empty atlas of...
+
+### `pub fn ShadowAtlasV2.push_rect(mut a: ShadowAtlasV2, r: AtlasRect)`
+
+Appends a region;
+
+### `pub const VSM_MAX_VARIANCE: f32`
+
+Ceiling applied to...
+
+### `pub const VSM_MIN_VARIANCE: f32`
+
+Floor applied to...
+
+### `pub struct VsmShadowMap`
+
+Variance shadow map...
+
+**Miembros:**
+
+- `width`: Shadow map width in...
+- `height`: Shadow map height...
+- `light_view_proj`: Column-major 4x4...
+- `moments`: First and second...
+- `blur_scratch`: Scratch for the...
+- `depth_scratch`: Depth-only scratch...
+
+### `pub fn VsmShadowMap.clear(mut vsm: VsmShadowMap)`
+
+Clears all moments...
+
+### `pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> VsmShadowMap`
+
+Allocates a VSM...
+
+### `pub fn VsmShadowMap.read_moments(vsm: VsmShadowMap, x: i32, y: i32) -> VsmMoments`
+
+Reads moments at `(x,
+
+### `pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoments`
+
+Bilinearly samples...
+
+### `pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments)`
+
+Writes explicit...
+
+### `pub fn atlas_alloc(lights: [blood3d.render.LightV2]) -> ShadowAtlasV2`
+
+Allocates regions...
+
+### `pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2`
+
+Allocates...
+
+### `pub fn atlas_validate(a: ShadowAtlasV2) -> bool`
+
+True when every...
 
 ### `pub fn csm_blend_weight(depth: f32, splits: [f32]) -> f32`
 
@@ -556,39 +361,21 @@ View-space far...
 
 View-space near...
 
-## `pkg/blood3d/render/cpu/deform.blood`
+### `pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32)`
 
-### `pub fn apply_morph_positions(base_positions: [f32], target_deltas: [f32], weights: [f32], mut out_positions: [f32])`
+Deterministic...
 
-Applies morph...
+### `pub fn vsm_commit_depth(mut vsm: VsmShadowMap)`
 
-### `pub fn deform_batch_full(base_positions: [f32], base_normals: [f32], morph_deltas: [f32], normal_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch_pos: [f32], mut scratch_nrm: [f32], mut out_positions: [f32], mut out_normals: [f32])`
+Commits closer...
 
-Deforms packed XYZ
+### `pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
 
-All scratch and...
+Rasterises one...
 
-### `pub fn deform_positions_batch(base_positions: [f32], morph_deltas: [f32], morph_weights: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], dual_quaternion: bool, mut scratch: [f32], mut out_positions: [f32])`
+### `pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32, min_variance: f32) -> f32`
 
-Deforms packed XYZ
-
-`scratch` is
-floats; zero
-
-### `pub fn deform_vertex_skin(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4], dual_quaternion: bool) -> (math.Vec3, math.Vec3)`
-
-Deforms one vertex
-dual-quaternion...
-
-Weights are...
-
-### `pub fn skin_mesh(base_positions: [f32], base_normals: [f32], joints: [u16], weights: [f32], palette: [math.Mat4], mut out_positions: [f32], mut out_normals: [f32])`
-
-Skins tightly...
-
-### `pub fn skin_vertex(pos: math.Vec3, nrm: math.Vec3, joints: [u16; 4], weights: [f32; 4], palette: [math.Mat4]) -> (math.Vec3, math.Vec3)`
-
-Applies 4-bone...
+Evaluates VSM...
 
 ## `pkg/blood3d/render/cpu/draw.blood`
 
@@ -682,58 +469,6 @@ The full draw of...
 ### `pub fn snap_window(x: f64) -> f64`
 
 Snaps a window...
-
-## `pkg/blood3d/render/cpu/exact_capture.blood`
-
-### `pub struct ExactCapture`
-
-Opt-in capture buffers of `render_scene_v2_exact`. When `enabled` is false
-the canonical render path performs no capture writes and allocates nothing.
-
-**Miembros:**
-
-- `enabled`: Whether capture is active.
-- `width`: Output width (SSAA-scaled for visibility).
-- `height`: Output height (SSAA-scaled for visibility).
-- `vis`: Visibility planes at `width * height`.
-- `tri_seq`: Sequential triangle id assigned by the geometry pass.
-- `hdr_q`: Q16.16 RGBA display-linear plane at output resolution (4 per pixel).
-- `dither`: Whether ordered dithering is enabled in `RenderOptionsV2.color`.
-
-### `pub fn ExactCapture.capture_hdr(mut c: ExactCapture, src: blood3d.render.post.HdrBuffer)`
-
-Quantises the display-linear `HdrBuffer` into Q16.16 RGBA in row-major order.
-
-### `pub fn ExactCapture.disabled() -> ExactCapture`
-
-Disabled capture (zero heap allocations, canonical path untouched).
-
-### `pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture`
-
-Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels
-and an output display-linear plane of `ow * oh` pixels.
-
-### `pub struct ExactCapturePlanes`
-
-Per-pixel exact visibility planes captured alongside the canonical render.
-
-**Miembros:**
-
-- `tri_id`: Triangle id per pixel (`0xFFFF_FFFF` = background).
-- `bary`: Three Q16.16 screen barycentrics per pixel.
-- `depth`: Q16.16 depth per pixel.
-
-### `pub fn exact_capture_write_pixel(mut c: ExactCapture, x: u32, y: u32, tri_id: u32, l0: f64, l1: f64, l2: f64, depth: f32)`
-
-Writes one visible pixel's triangle id, barycentrics and Q16.16 depth.
-
-### `pub fn exact_q16_f32(v: f32) -> i32`
-
-Deterministic `f32` -> Q16.16 with round-half-away-from-zero and saturation.
-
-### `pub fn exact_q16_f64(v: f64) -> i32`
-
-Deterministic `f64` -> Q16.16 with round-half-away-from-zero and saturation.
 
 ## `pkg/blood3d/render/cpu/framebuffer.blood`
 
@@ -939,7 +674,84 @@ Mutable view of the...
 
 Width in pixels.
 
+### `pub struct RasterState`
+
+Fixed-function...
+
+**Miembros:**
+
+- `viewport`: Drawable...
+- `depth_test`: Compare the...
+- `depth_write`: Write the fragment...
+
+### `pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState`
+
+Depth test and...
+
+### `pub struct RasterStats`
+
+Outcome counters...
+
+**Miembros:**
+
+- `covered`: Pixels the...
+- `shaded`: Pixels that reached...
+- `depth_rejected`: Pixels rejected by...
+- `clamped`: A coordinate was...
+
+### `pub struct ScreenVertex`
+
+Output of the...
+
+**Miembros:**
+
+- `x`: Window x in pixels...
+- `y`: Window y in pixels...
+- `z`: Depth in [0, 1].
+- `color`: Linear RGBA.
+
+### `pub struct Vertex`
+
+Input vertex in...
+
+**Miembros:**
+
+- `position`: Position in NDC.
+- `color`: Linear RGBA.
+
+### `pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats`
+
+Rasterizes one...
+
+### `pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex`
+
+Window transform...
+
 ## `pkg/blood3d/render/cpu/gbuffer.blood`
+
+### `pub struct BaseColorMap`
+
+Points sampled...
+
+**Miembros:**
+
+- `present`: True when a...
+- `desc`: The texture...
+- `sampler`: The sampler state...
+
+### `pub fn BaseColorMap.none() -> BaseColorMap`
+
+No base-color texture.
+
+### `pub struct DirLight`
+
+One directional...
+
+**Miembros:**
+
+- `direction`: Unit direction...
+- `color`: Linear RGB of the...
+- `intensity`: Multiplier of `color`.
 
 ### `pub const GBUFFER_BYTES_PER_PIXEL: u64`
 
@@ -1029,6 +841,85 @@ pixel.
 
 Neutral background...
 
+### `pub struct Lighting`
+
+The lighting...
+
+**Miembros:**
+
+- `light`: The single...
+- `ambient`: Constant ambient...
+
+### `pub struct LightingConst`
+
+Per-draw lighting...
+
+**Miembros:**
+
+- `direction`: Unit direction...
+- `ambient`: Constant ambient...
+- `radiance`: `light.color *...
+- `half`: Normalized...
+- `phong_shininess`: Blinn-Phong...
+- `pbr_a2`: PBR `alpha^4`,
+- `pbr_k`: PBR Smith...
+- `pbr_f0`: PBR Schlick base...
+- `kd`: Diffuse weight `1 -...
+
+### `pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst`
+
+Precomputes the...
+
+### `pub struct ShadeMaterial`
+
+The material...
+
+**Miembros:**
+
+- `shading`: What the surface is.
+- `base_color`: Linear base color.
+- `emissive`: Linear emissive color.
+- `roughness`: Roughness in [0, 1].
+- `metalness`: Metalness in [0, 1].
+- `opacity`: Opacity in [0, 1].
+- `point_size`: Point size in pixels,
+- `vertex_colors`: Read the...
+
+### `pub fn ShadeMaterial.of(m: blood3d.material.Material) -> ShadeMaterial`
+
+The flattened...
+
+### `pub struct Surface`
+
+Input of one...
+
+**Miembros:**
+
+- `normal`: Interpolated...
+- `uv`: Interpolated first...
+- `color`: Interpolated vertex...
+- `depth`: Window-space depth...
+
+### `pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial`
+
+Samples the...
+
+### `pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32`
+
+Blinn-Phong...
+
+### `pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32`
+
+`blinn_highlight`...
+
+### `pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]`
+
+Cross product of two 3-vectors.
+
+### `pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32`
+
+Dot product of two...
+
 ### `pub fn gbuffer_clear(mut g: GBuffer, albedo: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
 
 Clears all planes
@@ -1087,6 +978,38 @@ Mutable...
 
 Writes `s` at `(x,
 writes are ignored.
+
+### `pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32`
+
+GGX specular term...
+
+### `pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32`
+
+`ggx_specular` with...
+
+### `pub fn max0(x: f32) -> f32`
+
+`max(0, x)` that also
+
+### `pub fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]`
+
+Component-wise `a...
+
+### `pub fn normalize3(v: [f32; 3]) -> [f32; 3]`
+
+Normalizes `v`,
+
+### `pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3]`
+
+Component-wise `a...
+
+### `pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4]`
+
+Evaluates the base...
+
+### `pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4]`
+
+The shading-model
 
 ## `pkg/blood3d/render/cpu/ibl.blood`
 
@@ -1193,6 +1116,14 @@ Quantized toon...
 
 ## `pkg/blood3d/render/cpu/lighting_v2.blood`
 
+### `pub const CLUSTER_MAX_LIGHTS: u64`
+
+Hard cap on lights...
+
+### `pub const CLUSTER_TILE_SIZE: u32`
+
+Canonical tile...
+
 ### `pub struct LightAccumulator`
 
 Caller-owned,
@@ -1224,6 +1155,19 @@ One light's...
 
 Maximum number of...
 
+### `pub struct ScreenBounds`
+
+Inclusive integer
+projected triangle.
+
+**Miembros:**
+
+- `x0`: Minimum integer x.
+- `x1`: Maximum integer x.
+- `y0`: Minimum integer y.
+- `y1`: Maximum integer y.
+- `valid`: True when the...
+
 ### `pub struct TileAabb`
 
 Conservative...
@@ -1232,6 +1176,44 @@ Conservative...
 
 - `min`: Minimum corner `(x,
 - `max`: Maximum corner `(x,
+
+### `pub struct TileBinScratch`
+
+Caller-owned
+`RenderList` item...
+canonical order.
+
+**Miembros:**
+
+- `width`: 
+- `height`: 
+- `tile_size`: 
+- `bins`: 
+
+### `pub fn TileBinScratch.at(s: TileBinScratch, i: u64) -> [u32]`
+
+Bin at canonical...
+
+### `pub fn TileBinScratch.len(s: TileBinScratch) -> u64`
+
+Number of bins.
+
+### `pub fn TileBinScratch.new(width: u32, height: u32, tile_size: u32) -> TileBinScratch`
+
+Allocates empty
+`width` x `height`...
+
+### `pub struct TileRect`
+
+Inclusive
+`(tx0, tx1, ty0,
+
+**Miembros:**
+
+- `tx0`: First tile column.
+- `tx1`: Last tile column.
+- `ty0`: First tile row.
+- `ty1`: Last tile row.
 
 ### `pub struct ViewportDesc`
 
@@ -1247,9 +1229,43 @@ Screen/viewport...
 
 Sums the direct...
 
+### `pub fn bin_draw_items(mut bins: TileBinScratch, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, camera: SceneCamera, viewport: blood3d.render.Viewport, tile_size: u32) -> (u64, u64)`
+
+Bins `RenderList`
+in ascending...
+
+### `pub fn cluster_tile_count(width: u32, height: u32, tile_size: u32 = CLUSTER_TILE_SIZE) -> [u32; 2]`
+
+Number of tiles
+`width` x `height`.
+
+### `pub fn cluster_tile_rect(tx: u32, ty: u32, width: u32, height: u32, tile_size: u32) -> [u32; 4]`
+
+Inclusive pixel...
+y1)` of tile `(tx,
+
 ### `pub fn cull_lights_tile(lights: [blood3d.render.LightV2], viewport: ViewportDesc, tile_x: u32, tile_y: u32, aabb: TileAabb, mut out: [u32; 16]) -> u64`
 
 Deterministic...
+
+### `pub fn cull_tile_lights(lights: [blood3d.render.LightV2], camera: SceneCamera, viewport: ViewportDesc, tx: u32, ty: u32) -> ([u32; 16], u64)`
+
+Culls lights for...
+using L3...
+
+### `pub fn draw_item_screen_bounds(g: view blood3d.geometry.Geometry, stage: VertexStage, start: u32, count: u32, pad: f64) -> ScreenBounds`
+
+Projected
+draw item's vertex...
+
+### `pub fn early_z_conservative_reject(ca: ClipVertex, cb: ClipVertex, cc: ClipVertex, state: DrawState, fb: Framebuffer) -> Option<u64>`
+
+Conservative
+exact
+every
+covered fragment
+triangle fails the...
+`.None`.
 
 ### `pub fn eval_light(light: blood3d.render.LightV2, surface_pos: [f32; 3], normal: [f32; 3]) -> LightV2Sample`
 
@@ -1263,6 +1279,11 @@ True when a light...
 
 Inverse-square...
 
+### `pub fn screen_bounds_tiles(b: ScreenBounds, width: u32, height: u32, tile_size: u32) -> TileRect`
+
+Inclusive tile
+`b`, clipped to
+
 ### `pub fn shade_lights(lights: [blood3d.render.LightV2], surface_pos: [f32; 3], normal: [f32; 3], mut acc: LightAccumulator)`
 
 Evaluates up to...
@@ -1271,85 +1292,29 @@ Evaluates up to...
 
 Smoothstep...
 
+### `pub fn tile_bins_clear(mut s: TileBinScratch)`
+
+Clears every bin
+storage.
+
+### `pub fn tile_bins_match(s: TileBinScratch, width: u32, height: u32, tile_size: u32) -> bool`
+
+True when `s`
+`height` with...
+
 ### `pub fn tile_grid(viewport: ViewportDesc) -> [u32; 2]`
 
 Number of tiles...
 
-## `pkg/blood3d/render/cpu/materials_ext.blood`
+### `pub fn tile_world_aabb(camera: SceneCamera, width: u32, height: u32, tx: u32, ty: u32, tile_size: u32) -> TileAabb`
 
-### `pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]`
+Conservative
+tile's view...
 
-Applies an ambient...
+### `pub fn triangle_screen_bounds(a: ClipVertex, b: ClipVertex, c: ClipVertex, viewport: blood3d.render.Viewport) -> ScreenBounds`
 
-### `pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]`
-
-Projects a...
-
-### `pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]`
-
-Evaluates a...
-
-### `pub fn shade_material_physical(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lighting: blood3d.render.LightingV2) -> [f32; 4]`
-
-Shades one v2...
-
-### `pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4]`
-
-Evaluates...
-
-## `pkg/blood3d/render/cpu/p2_shadows.blood`
-
-### `pub struct VsmMoments`
-
-First and second...
-
-**Miembros:**
-
-- `mean`: Mean occluder depth.
-- `mean_sq`: Mean squared...
-
-### `pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32>`
-
-Computes practical...
-
-### `pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32, min_variance: f32) -> f32`
-
-Evaluates...
-
-## `pkg/blood3d/render/cpu/p3_pipeline.blood`
-
-### `pub struct MeshletDesc`
-
-Descriptor for one...
-
-**Miembros:**
-
-- `tri_offset`: First triangle...
-- `tri_count`: Number of...
-
-### `pub fn bitonic_sort_u32(mut data: [u32])`
-
-Deterministic...
-
-### `pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc>`
-
-Partitions...
-
-### `pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32>`
-
-Computes the...
-
-### `pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32>`
-
-Maps 3D froxel...
-
-### `pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32`
-
-Packs `(instance_id,
-
-### `pub fn unpack_vis_id(packed: u32) -> (u16, u16)`
-
-Unpacks a 32-bit...
+Conservative
+clipped triangle...
 
 ## `pkg/blood3d/render/cpu/pbr.blood`
 
@@ -1445,6 +1410,34 @@ Wrapped diffuse...
 
 ## `pkg/blood3d/render/cpu/pcss.blood`
 
+### `pub struct Atmosphere`
+
+Analytical sky,
+
+**Miembros:**
+
+- `sky`: Zenith sky radiance.
+- `horizon`: Horizon sky radiance.
+- `ground`: Lower-hemisphere...
+- `sun_direction`: Unit vector...
+- `sun_intensity`: Linear HDR solar...
+- `turbidity`: Aerosol/turbidity...
+- `fog_density`: Default...
+- `fog_height`: Fog height falloff...
+- `aerial_perspective`: Fraction of sky...
+
+### `pub fn Atmosphere.day() -> Atmosphere`
+
+Clear daytime...
+
+### `pub fn Atmosphere.night() -> Atmosphere`
+
+Moonlit clear night...
+
+### `pub fn Atmosphere.validate(a: Atmosphere) -> bool`
+
+True when every...
+
 ### `pub const PCF_SPIRAL_TAPS: u32`
 
 Number of taps in...
@@ -1461,13 +1454,25 @@ Number of taps in...
 
 Fixed, deterministic
 
+### `pub fn apply_fog(color: [f32; 3], distance: f32, density: f32, height: f32, a: Atmosphere) -> [f32; 3]`
+
+Applies exponential...
+
 ### `pub fn blocker_search(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, search_radius: f32, bias: f32) -> (f32, u32)`
 
 Searches a fixed...
 
+### `pub fn god_rays_mask(depth: [f32], width: u32, height: u32, px: u32, py: u32, sun_xy: [f32; 2], steps: u32, a: Atmosphere) -> f32`
+
+Deterministic...
+
 ### `pub fn pcss_penumbra(receiver_z: f32, blocker_z: f32, softness: f32) -> f32`
 
 Estimates the PCSS...
+
+### `pub fn sample_sky(dir: [f32; 3], a: Atmosphere) -> [f32; 3]`
+
+Evaluates linear...
 
 ### `pub fn visibility_pcf(sm: ShadowMap, uv: [f32; 3], bias: f32) -> f32`
 
@@ -1484,161 +1489,6 @@ Percentage-closer...
 ### `pub fn visibility_pcss_with_bias(sm: ShadowMap, uv: [f32; 2], receiver_z: f32, softness: f32, blocker_radius: f32, bias: f32) -> f32`
 
 PCSS with an...
-
-## `pkg/blood3d/render/cpu/pipeline.blood`
-
-### `pub const ATTR_COLOR: u32`
-
-Vertex color.
-
-### `pub const ATTR_NORMAL: u32`
-
-Object-space normal.
-
-### `pub const ATTR_TANGENT: u32`
-
-Vertex tangent...
-
-### `pub const ATTR_UV0: u32`
-
-First UV set,
-
-### `pub const MAX_ATTRIBUTES: u64`
-
-How many generic...
-
-### `pub struct ShaderVertex`
-
-One vertex as the...
-
-**Miembros:**
-
-- `position`: Object-space...
-- `normal`: Object-space normal,
-- `attrs`: The attributes...
-- `mask`: Bit `ATTR_*` set...
-
-### `pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex`
-
-A vertex with...
-
-### `pub fn ShaderVertex.attr(v: ShaderVertex, slot: u32) -> [f32; 4]`
-
-The value of slot...
-
-### `pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> ShaderVertex`
-
-A copy of `v` with...
-
-### `pub struct VertexStage`
-
-The per-draw state...
-
-**Miembros:**
-
-- `model_view_proj`: `proj * view * model`.
-- `normal_matrix`: Inverse-transpose...
-- `viewport`: The viewport the...
-
-### `pub enum Winding`
-
-Which winding of a...
-
-**Miembros:**
-
-- `Ccw`: Counter-clockwise...
-- `Cw`: Clockwise in NDC...
-
-### `pub struct WindowVertex`
-
-A vertex after the...
-
-**Miembros:**
-
-- `x`: Window x in pixels.
-- `y`: Window y in pixels.
-- `z`: Window depth in [0,
-- `inv_w`: `1 / w`, the
-- `color`: Linear RGB.
-- `uv`: First UV set.
-- `normal`: Object-space normal.
-- `tangent`: Tangent.
-- `mask`: Attribute mask...
-
-### `pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex`
-
-Window transform...
-
-### `pub fn is_front_face(area2: f64, winding: Winding) -> bool`
-
-True when a...
-
-### `pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool`
-
-True when a...
-
-### `pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex`
-
-Transforms `v` with...
-
-### `pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64`
-
-Twice the signed...
-
-## `pkg/blood3d/render/cpu/raster.blood`
-
-### `pub struct RasterState`
-
-Fixed-function...
-
-**Miembros:**
-
-- `viewport`: Drawable...
-- `depth_test`: Compare the...
-- `depth_write`: Write the fragment...
-
-### `pub fn RasterState.new(viewport: blood3d.render.Viewport) -> RasterState`
-
-Depth test and...
-
-### `pub struct RasterStats`
-
-Outcome counters...
-
-**Miembros:**
-
-- `covered`: Pixels the...
-- `shaded`: Pixels that reached...
-- `depth_rejected`: Pixels rejected by...
-- `clamped`: A coordinate was...
-
-### `pub struct ScreenVertex`
-
-Output of the...
-
-**Miembros:**
-
-- `x`: Window x in pixels...
-- `y`: Window y in pixels...
-- `z`: Depth in [0, 1].
-- `color`: Linear RGBA.
-
-### `pub struct Vertex`
-
-Input vertex in...
-
-**Miembros:**
-
-- `position`: Position in NDC.
-- `color`: Linear RGBA.
-
-### `pub fn raster_triangle(mut fb: Framebuffer, state: RasterState, v0: Vertex, v1: Vertex, v2: Vertex) -> RasterStats`
-
-Rasterizes one...
-
-### `pub fn shade_vertex(v: Vertex, viewport: blood3d.render.Viewport) -> ScreenVertex`
-
-Window transform...
 
 ## `pkg/blood3d/render/cpu/renderer.blood`
 
@@ -1677,6 +1527,22 @@ Test-visible state...
 
 ## `pkg/blood3d/render/cpu/scene.blood`
 
+### `pub const ATTR_COLOR: u32`
+
+Vertex color.
+
+### `pub const ATTR_NORMAL: u32`
+
+Object-space normal.
+
+### `pub const ATTR_TANGENT: u32`
+
+Vertex tangent...
+
+### `pub const ATTR_UV0: u32`
+
+First UV set,
+
 ### `pub struct ListOptions`
 
 Options of one...
@@ -1685,6 +1551,10 @@ Options of one...
 
 - `override_material`: A material that...
 - `cull`: Apply the camera...
+
+### `pub const MAX_ATTRIBUTES: u64`
+
+How many generic...
 
 ### `pub struct MeshBinding`
 
@@ -1766,9 +1636,71 @@ An empty table.
 
 Drops the binding...
 
+### `pub struct ShaderVertex`
+
+One vertex as the...
+
+**Miembros:**
+
+- `position`: Object-space...
+- `normal`: Object-space normal,
+- `attrs`: The attributes...
+- `mask`: Bit `ATTR_*` set...
+
+### `pub fn ShaderVertex.at(x: f32, y: f32, z: f32) -> ShaderVertex`
+
+A vertex with...
+
+### `pub fn ShaderVertex.attr(v: ShaderVertex, slot: u32) -> [f32; 4]`
+
+The value of slot...
+
+### `pub fn ShaderVertex.with_attr(v: ShaderVertex, slot: u32, value: [f32; 4]) -> ShaderVertex`
+
+A copy of `v` with...
+
+### `pub struct VertexStage`
+
+The per-draw state...
+
+**Miembros:**
+
+- `model_view_proj`: `proj * view * model`.
+- `normal_matrix`: Inverse-transpose...
+- `viewport`: The viewport the...
+
+### `pub enum Winding`
+
+Which winding of a...
+
+**Miembros:**
+
+- `Ccw`: Counter-clockwise...
+- `Cw`: Clockwise in NDC...
+
+### `pub struct WindowVertex`
+
+A vertex after the...
+
+**Miembros:**
+
+- `x`: Window x in pixels.
+- `y`: Window y in pixels.
+- `z`: Window depth in [0,
+- `inv_w`: `1 / w`, the
+- `color`: Linear RGB.
+- `uv`: First UV set.
+- `normal`: Object-space normal.
+- `tangent`: Tangent.
+- `mask`: Attribute mask...
+
 ### `pub fn build_scene_list(mut list: blood3d.render.RenderList, scene: blood3d.scene.Scene, draws: SceneDraws, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, camera: SceneCamera, options: ListOptions) -> blood3d.render.CullStats`
 
 Builds the...
+
+### `pub fn clip_to_window(v: ClipVertex, viewport: blood3d.render.Viewport) -> WindowVertex`
+
+Window transform...
 
 ### `pub fn fmax(a: f32, b: f32) -> f32`
 
@@ -1778,15 +1710,89 @@ Larger of two f32.
 
 Smaller of two f32.
 
+### `pub fn is_front_face(area2: f64, winding: Winding) -> bool`
+
+True when a...
+
+### `pub fn keep_face(area2: f64, winding: Winding, cull: blood3d.material.Cull) -> bool`
+
+True when a...
+
 ### `pub fn mul_vec4(m: math.Mat4, v: [f32; 4]) -> [f32; 4]`
 
 `m * v` for a...
+
+### `pub fn shade_shader_vertex(v: ShaderVertex, stage: VertexStage) -> ClipVertex`
+
+Transforms `v` with...
+
+### `pub fn signed_area2(a: WindowVertex, b: WindowVertex, c: WindowVertex) -> f64`
+
+Twice the signed...
 
 ### `pub fn transform_point(m: math.Mat4, p: [f32; 3]) -> [f32; 3]`
 
 `m * p` for a...
 
 ## `pkg/blood3d/render/cpu/scene_render.blood`
+
+### `pub struct ExactCapture`
+
+Opt-in capture buffers of `render_scene_v2_exact`. When `enabled` is false
+the canonical render path performs no capture writes and allocates nothing.
+
+**Miembros:**
+
+- `enabled`: Whether capture is active.
+- `width`: Output width (SSAA-scaled for visibility).
+- `height`: Output height (SSAA-scaled for visibility).
+- `vis`: Visibility planes at `width * height`.
+- `tri_seq`: Sequential triangle id assigned by the geometry pass.
+- `hdr_q`: Q16.16 RGBA display-linear plane at output resolution (4 per pixel).
+- `dither`: Whether ordered dithering is enabled in `RenderOptionsV2.color`.
+
+### `pub fn ExactCapture.capture_hdr(mut c: ExactCapture, src: blood3d.render.post.HdrBuffer)`
+
+Quantises the display-linear `HdrBuffer` into Q16.16 RGBA in row-major order.
+
+### `pub fn ExactCapture.disabled() -> ExactCapture`
+
+Disabled capture (zero heap allocations, canonical path untouched).
+
+### `pub fn ExactCapture.new(rw: u32, rh: u32, ow: u32, oh: u32, dither: bool) -> ExactCapture`
+
+Allocates capture buffers for an SSAA-scaled G-buffer of `rw * rh` pixels
+and an output display-linear plane of `ow * oh` pixels.
+
+### `pub struct ExactCapturePlanes`
+
+Per-pixel exact visibility planes captured alongside the canonical render.
+
+**Miembros:**
+
+- `tri_id`: Triangle id per pixel (`0xFFFF_FFFF` = background).
+- `bary`: Three Q16.16 screen barycentrics per pixel.
+- `depth`: Q16.16 depth per pixel.
+
+### `pub struct Fragment`
+
+Input of the...
+
+**Miembros:**
+
+- `x`: Pixel column.
+- `y`: Pixel row.
+- `depth`: Interpolated depth...
+- `color`: Interpolated...
+
+### `pub struct MeshletDesc`
+
+Descriptor for one...
+
+**Miembros:**
+
+- `tri_offset`: First triangle...
+- `tri_count`: Number of...
 
 ### `pub struct SceneRenderOptions`
 
@@ -1822,17 +1828,97 @@ Counters of one...
 
 An empty counter.
 
+### `pub struct VsmMoments`
+
+First and second...
+
+**Miembros:**
+
+- `mean`: Mean occluder depth.
+- `mean_sq`: Mean squared...
+
+### `pub fn alpha_passes(alpha: f32, mode: blood3d.material.AlphaMode, cutoff: f32) -> bool`
+
+Alpha test: true...
+
+### `pub fn apply_ao_map(indirect_diffuse: [f32; 3], ao_sample: f32, ao_intensity: f32) -> [f32; 3]`
+
+Applies an ambient...
+
 ### `pub fn base_color_map_of(m: blood3d.material.Material, textures: view blood3d.resource.ResourceStore, sampler: SamplerState) -> BaseColorMap`
 
 The base-color map...
+
+### `pub fn bitonic_sort_u32(mut data: [u32])`
+
+Deterministic...
+
+### `pub fn blend_rgba(dst: [f32; 4], src: [f32; 4], blend: blood3d.material.Blend) -> [f32; 4]`
+
+Composites `src`...
+
+### `pub fn build_meshlets(total_triangles: u32, max_tris_per_meshlet: u32) -> Vec<MeshletDesc>`
+
+Partitions...
+
+### `pub fn clamp01(x: f32) -> f32`
+
+Clamps `x` to `[0,
+
+### `pub fn compute_csm_splits(near: f32, far: f32, cascades: u32, lambda: f32) -> Vec<f32>`
+
+Computes practical...
+
+### `pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError }`
+
+Decodes level 0 of
+into RGBA8.
+Zstd and Zlib fail...
+
+### `pub fn decode_pixel(bytes: [u8], at: u64) -> [f32; 4]`
+
+Decodes the RGBA8...
 
 ### `pub fn default_viewport(f: Framebuffer, o: SceneRenderOptions) -> blood3d.render.Viewport`
 
 The viewport of a...
 
+### `pub fn exact_capture_write_pixel(mut c: ExactCapture, x: u32, y: u32, tri_id: u32, l0: f64, l1: f64, l2: f64, depth: f32)`
+
+Writes one visible pixel's triangle id, barycentrics and Q16.16 depth.
+
+### `pub fn exact_q16_f32(v: f32) -> i32`
+
+Deterministic `f32` -> Q16.16 with round-half-away-from-zero and saturation.
+
+### `pub fn exact_q16_f64(v: f64) -> i32`
+
+Deterministic `f64` -> Q16.16 with round-half-away-from-zero and saturation.
+
+### `pub fn exclusive_prefix_sum(values: [u32]) -> Vec<u32>`
+
+Computes the...
+
+### `pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError }`
+
+Maps a Vulkan
+its sRGB flag.
+
+### `pub fn light_cluster_index(x: u32, y: u32, z: u32, dims: [u32; 3]) -> Option<u32>`
+
+Maps 3D froxel...
+
+### `pub fn matcap_uv(view_normal: [f32; 3]) -> [f32; 2]`
+
+Projects a...
+
 ### `pub fn normal_matrix(m: math.Mat4) -> math.Mat4`
 
 The...
+
+### `pub fn pack_vis_id(instance_id: u16, triangle_id: u16) -> u32`
+
+Packs `(instance_id,
 
 ### `pub fn render_list(mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, stats0: SceneStats) -> SceneStats`
 
@@ -1845,6 +1931,34 @@ Renders every item...
 ### `pub fn render_list_with_shadows( mut fb: Framebuffer, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions, shadow_opts: ShadowRenderOptions, mut shadow_map: ShadowMap, stats0: SceneStats, ) -> (SceneStats, ShadowPassStats)`
 
 `render_list` plus...
+
+### `pub fn shade_fragment(f: Fragment) -> [f32; 4]`
+
+The trivial...
+
+### `pub fn shade_matcap(view_normal: [f32; 3], tint: [f32; 3], opacity: f32) -> [f32; 4]`
+
+Evaluates a...
+
+### `pub fn shade_material_physical(s: Surface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2, view_dir: [f32; 3], lighting: blood3d.render.LightingV2) -> [f32; 4]`
+
+Shades one v2...
+
+### `pub fn shade_shadow_material(shadow_visibility: f32, color: [f32; 3], opacity: f32) -> [f32; 4]`
+
+Evaluates...
+
+### `pub fn unpack_vis_id(packed: u32) -> (u16, u16)`
+
+Unpacks a 32-bit...
+
+### `pub fn vsm_chebyshev_visibility(moments: VsmMoments, receiver_depth: f32, min_variance: f32) -> f32`
+
+Evaluates...
+
+### `pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: blood3d.material.Blend)`
+
+Writes a linear...
 
 ## `pkg/blood3d/render/cpu/scene_render_v2.blood`
 
@@ -2016,160 +2130,6 @@ explicit `o.post`.
 Resolves the six
 their byte planes...
 
-## `pkg/blood3d/render/cpu/shade.blood`
-
-### `pub struct Fragment`
-
-Input of the...
-
-**Miembros:**
-
-- `x`: Pixel column.
-- `y`: Pixel row.
-- `depth`: Interpolated depth...
-- `color`: Interpolated...
-
-### `pub fn shade_fragment(f: Fragment) -> [f32; 4]`
-
-The trivial...
-
-## `pkg/blood3d/render/cpu/shading.blood`
-
-### `pub struct BaseColorMap`
-
-Points sampled...
-
-**Miembros:**
-
-- `present`: True when a...
-- `desc`: The texture...
-- `sampler`: The sampler state...
-
-### `pub fn BaseColorMap.none() -> BaseColorMap`
-
-No base-color texture.
-
-### `pub struct DirLight`
-
-One directional...
-
-**Miembros:**
-
-- `direction`: Unit direction...
-- `color`: Linear RGB of the...
-- `intensity`: Multiplier of `color`.
-
-### `pub struct Lighting`
-
-The lighting...
-
-**Miembros:**
-
-- `light`: The single...
-- `ambient`: Constant ambient...
-
-### `pub struct LightingConst`
-
-Per-draw lighting...
-
-**Miembros:**
-
-- `direction`: Unit direction...
-- `ambient`: Constant ambient...
-- `radiance`: `light.color *...
-- `half`: Normalized...
-- `phong_shininess`: Blinn-Phong...
-- `pbr_a2`: PBR `alpha^4`,
-- `pbr_k`: PBR Smith...
-- `pbr_f0`: PBR Schlick base...
-- `kd`: Diffuse weight `1 -...
-
-### `pub fn LightingConst.of(lighting: Lighting, mat: ShadeMaterial) -> LightingConst`
-
-Precomputes the...
-
-### `pub struct ShadeMaterial`
-
-The material...
-
-**Miembros:**
-
-- `shading`: What the surface is.
-- `base_color`: Linear base color.
-- `emissive`: Linear emissive color.
-- `roughness`: Roughness in [0, 1].
-- `metalness`: Metalness in [0, 1].
-- `opacity`: Opacity in [0, 1].
-- `point_size`: Point size in pixels,
-- `vertex_colors`: Read the...
-
-### `pub fn ShadeMaterial.of(m: blood3d.material.Material) -> ShadeMaterial`
-
-The flattened...
-
-### `pub struct Surface`
-
-Input of one...
-
-**Miembros:**
-
-- `normal`: Interpolated...
-- `uv`: Interpolated first...
-- `color`: Interpolated vertex...
-- `depth`: Window-space depth...
-
-### `pub fn apply_base_color_map(mat: ShadeMaterial, map: BaseColorMap, tex_bytes: [u8], uv: [f32; 2]) -> ShadeMaterial`
-
-Samples the...
-
-### `pub fn blinn_highlight(n: [f32; 3], l: [f32; 3], v: [f32; 3], roughness: f32) -> f32`
-
-Blinn-Phong...
-
-### `pub fn blinn_highlight_pre(n: [f32; 3], h: [f32; 3], s: f32, alpha: f32) -> f32`
-
-`blinn_highlight`...
-
-### `pub fn cross3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]`
-
-Cross product of two 3-vectors.
-
-### `pub fn dot3(a: [f32; 3], b: [f32; 3]) -> f32`
-
-Dot product of two...
-
-### `pub fn ggx_specular(n: [f32; 3], l: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, roughness: f32, metalness: f32) -> f32`
-
-GGX specular term...
-
-### `pub fn ggx_specular_pre(n: [f32; 3], v: [f32; 3], ndl: f32, ndv: f32, h: [f32; 3], a2: f32, k: f32, f0: f32) -> f32`
-
-`ggx_specular` with...
-
-### `pub fn max0(x: f32) -> f32`
-
-`max(0, x)` that also
-
-### `pub fn mul3(a: [f32; 3], b: [f32; 3]) -> [f32; 3]`
-
-Component-wise `a...
-
-### `pub fn normalize3(v: [f32; 3]) -> [f32; 3]`
-
-Normalizes `v`,
-
-### `pub fn scale3(a: [f32; 3], s: f32) -> [f32; 3]`
-
-Component-wise `a...
-
-### `pub fn shade_surface(s: Surface, mat: ShadeMaterial, lighting: Lighting) -> [f32; 4]`
-
-Evaluates the base...
-
-### `pub fn shade_surface_pre(s: Surface, mat: ShadeMaterial, lc: LightingConst) -> [f32; 4]`
-
-The shading-model
-
 ## `pkg/blood3d/render/cpu/shadow.blood`
 
 ### `pub const SHADOW_IDENTITY_MAT4: [f32; 16]`
@@ -2292,23 +2252,9 @@ Converts a...
 
 ## `pkg/blood3d/render/cpu/simd.blood`
 
-### `pub fn transform_soa3_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
+### `pub const SRGB_DECODE_BITS: [u32; 256]`
 
-SoA → SoA vertex...
-
-### `pub fn transform_soa3_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
-
-SoA → SoA vertex...
-
-### `pub fn transform_soa_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
-
-Transforms `count`...
-
-### `pub fn transform_soa_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
-
-Same transformation...
-
-## `pkg/blood3d/render/cpu/simd_shade.blood`
+Exact f32 bit...
 
 ### `pub fn accumulate4_scalar(a: [f32; 4], b: [f32; 4]) -> [f32; 4]`
 
@@ -2328,6 +2274,18 @@ contributions in...
 
 Accumulates
 contributions with...
+
+### `pub fn encode_rgba8(rgba: [f32; 4]) -> [u8; 4]`
+
+Encodes linear...
+
+### `pub fn encode_rgba8_dithered(rgba: [f32; 4], dither_code: f32) -> [u8; 4]`
+
+Encodes linear...
+
+### `pub fn linear_u8(x: f32) -> u8`
+
+Rounds `x` in [0,
 
 ### `pub fn mad4_scalar(a: [f32; 4], b: [f32; 4], c: [f32; 4]) -> [f32; 4]`
 
@@ -2349,7 +2307,54 @@ Shades four pixels...
 Shades four pixels...
 bit-identical to...
 
+### `pub fn srgb_decode(x: f32) -> f32`
+
+Standard sRGB...
+
+### `pub fn srgb_decode_u8(b: u8) -> f32`
+
+Exact linear value...
+
+### `pub fn srgb_encode(x: f32) -> f32`
+
+Standard sRGB...
+
+### `pub fn srgb_encode_u8(x: f32) -> u8`
+
+Encodes a linear...
+
+### `pub fn srgb_encode_u8_dithered(x: f32, dither_code: f32) -> u8`
+
+Encodes a linear...
+
+### `pub fn transform_soa3_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
+
+SoA → SoA vertex...
+
+### `pub fn transform_soa3_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut ox: [f32], mut oy: [f32], mut oz: [f32], )`
+
+SoA → SoA vertex...
+
+### `pub fn transform_soa_scalar( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
+
+Transforms `count`...
+
+### `pub fn transform_soa_simd( xs: [f32], ys: [f32], zs: [f32], m: [f32; 16], count: u64, mut dst: [f32], )`
+
+Same transformation...
+
 ## `pkg/blood3d/render/cpu/supersample.blood`
+
+### `pub struct BandSlot`
+
+One band of a...
+
+**Miembros:**
+
+- `fb`: The band's...
+- `y0`: First row of the...
+- `frame_height`: Height of the whole...
+- `stats`: Counters of the...
 
 ### `pub struct Supersample`
 
@@ -2374,6 +2379,50 @@ No supersampling:...
 ### `pub fn Supersample.scaled_size(s: Supersample, width: u32, height: u32) -> (u32, u32)`
 
 Width and height a...
+
+### `pub fn band_first_row(height: u32, count: u32, i: u32) -> u32`
+
+First row of band...
+
+### `pub fn band_framebuffers(width: u32, height: u32, count: u32) -> Vec<Framebuffer> fails { blood3d.render.RenderError }`
+
+Allocates `count`...
+
+### `pub fn band_pixel_bytes(bands: [Framebuffer]) -> u64`
+
+Total pixel bytes...
+
+### `pub fn band_rows(height: u32, count: u32, i: u32) -> u32`
+
+Number of rows of...
+
+### `pub fn band_slots(width: u32, height: u32, count: u32) -> Vec<BandSlot> fails { blood3d.render.RenderError }`
+
+Splits a `width` x...
+
+### `pub fn bands_clear(mut bands: Vec<Framebuffer>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
+
+Clears every band...
+
+### `pub fn bands_resolve(bands: [Framebuffer], height: u32, count: u32, mut dst: Framebuffer)`
+
+Copies every band...
+
+### `pub fn render_band(mut fb: Framebuffer, y0: u32, frame_height: u32, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: blood3d.geometry.GeometryStore, materials: blood3d.material.MaterialStore, textures: blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) -> SceneStats`
+
+Renders `list` into...
+
+### `pub fn render_bands(mut slots: Vec<BandSlot>, list: blood3d.render.RenderList, scene: blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore, textures: view blood3d.resource.ResourceStore, camera: SceneCamera, options: SceneRenderOptions) needs { std.tasks.Tasks }`
+
+Renders bands in...
+
+### `pub fn slots_clear(mut slots: Vec<BandSlot>, rgba: [f32; 4], depth: f32) requires depth >= 0.0f32 && depth <= 1.0f32`
+
+Clears every band.
+
+### `pub fn slots_resolve(mut slots: Vec<BandSlot>, mut dst: Framebuffer) -> SceneStats`
+
+Copies every band...
 
 ### `pub fn supersample_resolve(src: Framebuffer, s: Supersample, mut dst: Framebuffer) -> bool`
 
@@ -2713,6 +2762,30 @@ Wraps one...
 
 ## `pkg/blood3d/render/cpu/texture_codec.blood`
 
+### `pub struct AnisoFootprint`
+
+One resolved...
+
+**Miembros:**
+
+- `taps`: Number of bilinear
+- `lod`: Mip level used for all
+- `major_u`: Major-axis footprint
+- `major_v`: 
+- `major_len`: Length of `major`...
+- `elongation`: Ratio `major_len /...
+
+### `pub struct AtlasGrid`
+
+A regular grid of
+
+**Miembros:**
+
+- `columns`: Number of tile...
+- `rows`: Number of tile rows.
+- `tile_width`: Tile width in texels.
+- `tile_height`: Tile height in texels.
+
 ### `pub enum CompressedFormat`
 
 Compressed block
@@ -2738,6 +2811,10 @@ One decoded KTX2...
 - `srgb`: True when the...
 - `pixels`: Decoded RGBA8...
 
+### `pub const MAX_ANISO_TAPS: u32`
+
+Hard upper bound on
+
 ### `pub enum TextureCodecError`
 
 Typed error of the...
@@ -2751,55 +2828,6 @@ Typed error of the...
 ### `pub fn TextureCodecError.describe(e: TextureCodecError) -> str`
 
 Human-readable...
-
-### `pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes BC1,
-`TextureCodecError.
-
-## `pkg/blood3d/render/cpu/texture_etc.blood`
-
-### `pub const EAC_MOD: [i32; 128]`
-
-EAC alpha modifier...
-
-### `pub const ETC_DIST: [i32; 8]`
-
-ETC2 T/H/Planar...
-
-### `pub const ETC_MOD: [i32; 32]`
-
-ETC1/ETC2 intensity
-
-### `pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
-
-Decodes ETC2 RGB or...
-
-## `pkg/blood3d/render/cpu/texture_ktx2.blood`
-
-### `pub fn decode_ktx2(bytes: [u8]) -> DecodedKtx2 fails { TextureCodecError }`
-
-Decodes level 0 of
-into RGBA8.
-Zstd and Zlib fail...
-
-### `pub fn ktx2_vk_format(vk: u32) -> (CompressedFormat, bool) fails { TextureCodecError }`
-
-Maps a Vulkan
-its sRGB flag.
-
-## `pkg/blood3d/render/cpu/texture_views.blood`
-
-### `pub struct AtlasGrid`
-
-A regular grid of
-
-**Miembros:**
-
-- `columns`: Number of tile...
-- `rows`: Number of tile rows.
-- `tile_width`: Tile width in texels.
-- `tile_height`: Tile height in texels.
 
 ### `pub struct TextureSampleDesc`
 
@@ -2816,6 +2844,20 @@ changing the frozen
 
 Constructs a
 
+### `pub fn aniso_footprint(du: [f32; 2], dv: [f32; 2], desc: blood3d.resource.TextureDesc, state: SamplerState, max_aniso: u32) -> AnisoFootprint`
+
+Resolves the
+`du`, `dv` and the
+
+When
+`state.lod` is the
+by `log2(taps)`;
+
+### `pub fn aniso_weights(taps: u32, mut out: [f32])`
+
+Deterministic
+`out[0..taps]` and...
+
 ### `pub fn array_layer_offset(desc: blood3d.resource.TextureDesc, layers: u32, layer: u32) -> Option<u64>`
 
 Byte offset of `layer`
@@ -2829,6 +2871,28 @@ Pixel rectangle `(x,
 
 Maps local `(u,
 half-texel margin in
+
+### `pub fn decode_bc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
+
+Decodes BC1,
+`TextureCodecError.
+
+### `pub fn sample_aniso(tex: view blood3d.resource.Texture, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
+
+Deterministic
+`du` (change along
+
+### `pub fn sample_aniso_bytes(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
+
+Deterministic
+`MAX_ANISO_TAPS`.
+bit-identical to
+
+### `pub fn sample_aniso_bytes_capped(bytes: [u8], desc: blood3d.resource.TextureDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2], cap: u32) -> [f32; 4]`
+
+Deterministic
+explicit tap cap.
+of `(du, dv)`,
 
 ### `pub fn sample_aniso_ex(bytes: [u8], view: TextureSampleDesc, state: SamplerState, u: f32, v: f32, du: [f32; 2], dv: [f32; 2]) -> [f32; 4]`
 
@@ -2847,6 +2911,24 @@ Samples a
 
 Samples `layer` of a
 concatenated in...
+
+## `pkg/blood3d/render/cpu/texture_etc.blood`
+
+### `pub const EAC_MOD: [i32; 128]`
+
+EAC alpha modifier...
+
+### `pub const ETC_DIST: [i32; 8]`
+
+ETC2 T/H/Planar...
+
+### `pub const ETC_MOD: [i32; 32]`
+
+ETC1/ETC2 intensity
+
+### `pub fn decode_etc(bytes: [u8], width: u32, height: u32, format: CompressedFormat) -> Vec<u8> fails { TextureCodecError }`
+
+Decodes ETC2 RGB or...
 
 ## `pkg/blood3d/render/cpu/vertex.blood`
 
@@ -2903,123 +2985,3 @@ Builds the...
 ### `pub fn validate_run(g: view blood3d.geometry.Geometry, start: u32, count: u32) -> u64 fails { CpuDrawError }`
 
 Validates the draw...
-
-## `pkg/blood3d/render/cpu/vsm_atlas.blood`
-
-### `pub struct AtlasRect`
-
-One non-overlapping...
-
-**Miembros:**
-
-- `x`: Left texel in the...
-- `y`: Top texel in the...
-- `width`: Region width in...
-- `height`: Region height in...
-- `light_index`: Index of the owning...
-- `cascade`: Cascade index for...
-
-### `pub const SHADOW_ATLAS_DEFAULT_SIZE: u32`
-
-Default edge size...
-
-### `pub struct ShadowAtlasV2`
-
-Uniform grid atlas...
-
-**Miembros:**
-
-- `size`: Atlas edge size in...
-- `tile`: Width/height of one...
-- `cols`: Number of tile...
-- `rows`: Number of tile rows.
-- `rects`: 
-
-### `pub fn ShadowAtlasV2.at(a: ShadowAtlasV2, i: u64) -> Option<AtlasRect>`
-
-Region at `i`,
-
-### `pub fn ShadowAtlasV2.find(a: ShadowAtlasV2, light_index: u32, cascade: u32) -> Option<AtlasRect>`
-
-Region of...
-
-### `pub fn ShadowAtlasV2.len(a: ShadowAtlasV2) -> u64`
-
-Number of allocated...
-
-### `pub fn ShadowAtlasV2.new(size: u32) -> ShadowAtlasV2`
-
-An empty atlas of...
-
-### `pub fn ShadowAtlasV2.push_rect(mut a: ShadowAtlasV2, r: AtlasRect)`
-
-Appends a region;
-
-### `pub const VSM_MAX_VARIANCE: f32`
-
-Ceiling applied to...
-
-### `pub const VSM_MIN_VARIANCE: f32`
-
-Floor applied to...
-
-### `pub struct VsmShadowMap`
-
-Variance shadow map...
-
-**Miembros:**
-
-- `width`: Shadow map width in...
-- `height`: Shadow map height...
-- `light_view_proj`: Column-major 4x4...
-- `moments`: First and second...
-- `blur_scratch`: Scratch for the...
-- `depth_scratch`: Depth-only scratch...
-
-### `pub fn VsmShadowMap.clear(mut vsm: VsmShadowMap)`
-
-Clears all moments...
-
-### `pub fn VsmShadowMap.new(width: u32, height: u32, light_view_proj: [f32; 16]) -> VsmShadowMap`
-
-Allocates a VSM...
-
-### `pub fn VsmShadowMap.read_moments(vsm: VsmShadowMap, x: i32, y: i32) -> VsmMoments`
-
-Reads moments at `(x,
-
-### `pub fn VsmShadowMap.sample_moments(vsm: VsmShadowMap, uv: [f32; 2]) -> VsmMoments`
-
-Bilinearly samples...
-
-### `pub fn VsmShadowMap.write_moments(mut vsm: VsmShadowMap, x: u32, y: u32, m: VsmMoments)`
-
-Writes explicit...
-
-### `pub fn atlas_alloc(lights: [blood3d.render.LightV2]) -> ShadowAtlasV2`
-
-Allocates regions...
-
-### `pub fn atlas_alloc_with(lights: [blood3d.render.LightV2], size: u32, cascades: u32) -> ShadowAtlasV2`
-
-Allocates...
-
-### `pub fn atlas_validate(a: ShadowAtlasV2) -> bool`
-
-True when every...
-
-### `pub fn vsm_blur_moments(mut vsm: VsmShadowMap, radius: u32)`
-
-Deterministic...
-
-### `pub fn vsm_commit_depth(mut vsm: VsmShadowMap)`
-
-Commits closer...
-
-### `pub fn vsm_raster_triangle_depth(mut vsm: VsmShadowMap, p0: [f32; 3], p1: [f32; 3], p2: [f32; 3])`
-
-Rasterises one...
-
-### `pub fn vsm_visibility(vsm: VsmShadowMap, uv: [f32; 2], receiver_z: f32, min_variance: f32) -> f32`
-
-Evaluates VSM...
