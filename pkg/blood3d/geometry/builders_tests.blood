@@ -438,3 +438,11 @@ test "geometry: the closed builders are watertight" {
     assert !watertight(circle(1.0, 6, 0.0, std.f32.TAU))
     assert !watertight(ring(0.5, 1.0, 6, 1, 0.0, std.f32.TAU))
 }
+
+test "geometry: teapot builds a non-empty mesh" {
+    let t = teapot(1.0, 4)
+    assert t.vertex_count() > 0u32
+    assert t.index_count() > 0u32
+    assert t.index_count() % 3u32 == 0u32
+    assert t.growths() == 0u32
+}
