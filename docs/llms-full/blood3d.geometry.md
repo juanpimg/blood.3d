@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 284 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 284 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -107,14 +107,6 @@ with a stable frame and the UV scheme is the torus one.
 ### `pub fn vertex_bytes(p: math.Vec3, n: math.Vec3, uv: math.Vec2) -> [u8; 32]`
 
 Packs position, normal and `uv0` the way `interleaved_32` lays them out.
-
-## `pkg/blood3d/geometry/builders_polyhedron.blood`
-
-### `pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0`
-
-Convex polyhedron from `vertices` and triangle `indices`, projected onto a
-sphere of `radius`. Each level of `detail` splits every triangle into four,
-and every triangle keeps its own three vertices so normals stay flat.
 
 ## `pkg/blood3d/geometry/curves.blood`
 
@@ -360,6 +352,10 @@ One `Shape` per recorded sub-path, in insertion order.
 
 ## `pkg/blood3d/geometry/error.blood`
 
+### `pub const GEOMETRY_ID_NONE: GeometryId`
+
+The geometry id that names no geometry.
+
 ### `pub enum GeometryError`
 
 Error of building or editing a geometry. Each variant carries a stable
@@ -376,6 +372,18 @@ Error of building or editing a geometry. Each variant carries a stable
 ### `pub fn GeometryError.b3d_id(e: GeometryError) -> str`
 
 Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.
+
+### `pub struct GeometryId`
+
+Handle to a geometry owned by a `GeometryStore`.
+
+**Miembros:**
+
+- `h`: 
+
+### `pub fn GeometryId.is_none(id: GeometryId) -> bool`
+
+True when `id` names no geometry.
 
 ## `pkg/blood3d/geometry/geometry.blood`
 
@@ -612,23 +620,11 @@ Marks the external buffer contents updated.
 
 Creates a tightly packed `ExternalBufferAttr`.
 
-## `pkg/blood3d/geometry/ids.blood`
+### `pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0`
 
-### `pub const GEOMETRY_ID_NONE: GeometryId`
-
-The geometry id that names no geometry.
-
-### `pub struct GeometryId`
-
-Handle to a geometry owned by a `GeometryStore`.
-
-**Miembros:**
-
-- `h`: 
-
-### `pub fn GeometryId.is_none(id: GeometryId) -> bool`
-
-True when `id` names no geometry.
+Convex polyhedron from `vertices` and triangle `indices`, projected onto a
+sphere of `radius`. Each level of `detail` splits every triangle into four,
+and every triangle keeps its own three vertices so normals stay flat.
 
 ## `pkg/blood3d/geometry/instanced.blood`
 
