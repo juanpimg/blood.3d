@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 283 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 283 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -83,12 +83,6 @@ and the cap radius is greater than 0.
 
 Flat quad of `width x height` in the XY plane, facing `+Z`, UVs `0..1`.
 
-### `pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0`
-
-Convex polyhedron from `vertices` and triangle `indices`, projected onto a
-sphere of `radius`. Each level of `detail` splits every triangle into four,
-and every triangle keeps its own three vertices so normals stay flat.
-
 ### `pub fn ring(inner_radius: f32, outer_radius: f32, theta_segments: u32, phi_segments: u32, theta_start: f32, theta_length: f32) -> Geometry requires inner_radius >= 0.0 && outer_radius > inner_radius && theta_segments >= 3 && phi_segments >= 1 && theta_length > 0.0 && theta_length <= std.f32.TAU`
 
 Flat annulus in the XY plane, facing `+Z`, between `inner_radius` and
@@ -113,6 +107,14 @@ with a stable frame and the UV scheme is the torus one.
 ### `pub fn vertex_bytes(p: math.Vec3, n: math.Vec3, uv: math.Vec2) -> [u8; 32]`
 
 Packs position, normal and `uv0` the way `interleaved_32` lays them out.
+
+## `pkg/blood3d/geometry/builders_polyhedron.blood`
+
+### `pub fn polyhedron(vertices: [math.Vec3], indices: [u32], radius: f32, detail: u32) -> Geometry fails { GeometryError } requires vertices.len() >= 3 && indices.len() % 3 == 0 && radius > 0.0`
+
+Convex polyhedron from `vertices` and triangle `indices`, projected onto a
+sphere of `radius`. Each level of `detail` splits every triangle into four,
+and every triangle keeps its own three vertices so normals stay flat.
 
 ## `pkg/blood3d/geometry/curves.blood`
 
