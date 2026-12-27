@@ -154,3 +154,26 @@ pub struct CullStats {
 pub fn CullStats.new() -> CullStats {
     CullStats { considered: 0u64, kept: 0u64, culled: 0u64, hidden: 0u64, filtered: 0u64 }
 }
+
+/// Collection of frustums for multi-view culling (`FrustumArray` in r188).
+pub struct FrustumArray {
+    frustums: Vec<Frustum>
+}
+
+/// Creates an empty `FrustumArray`.
+pub fn FrustumArray.new() -> FrustumArray {
+    FrustumArray { frustums: Vec.new<Frustum>() }
+}
+
+/// Adds a frustum for one sub-camera view.
+pub fn FrustumArray.push(mut fa: FrustumArray, f: Frustum) {
+    fa.frustums.push(f)
+}
+
+/// Number of frustums.
+pub fn FrustumArray.len(fa: FrustumArray) -> u64 { fa.frustums.len() }
+
+/// Gets the frustum at `i` (or `None` if out of range).
+pub fn FrustumArray.get(fa: FrustumArray, i: u64) -> Option<Frustum> {
+    if i >= fa.frustums.len() { .None } else { .Some(fa.frustums[i]) }
+}

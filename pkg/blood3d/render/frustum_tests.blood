@@ -82,3 +82,13 @@ test "frustum: the published layout of Frustum and Plane stays compact" {
     assert c.considered == 0u64
     assert c.kept == 0u64
 }
+
+test "p2: FrustumArray collects frustums" {
+    let fa = FrustumArray.new()
+    assert fa.len() == 0u64
+    let f = Frustum.infinite()
+    fa.push(f)
+    assert fa.len() == 1u64
+    assert fa.get(0u64) is .Some(_)
+    assert fa.get(1u64) is .None
+}

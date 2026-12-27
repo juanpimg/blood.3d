@@ -2627,6 +2627,11 @@ fn	blood3d.scene	Frustum.from_view_projection	pub fn Frustum.from_view_projectio
 fn	blood3d.scene	Frustum.intersects_aabb	pub fn Frustum.intersects_aabb(f: Frustum, b: math.Aabb) -> bool	True when any part of `b` may be inside the frustum.	docs/llms-full/blood3d.scene.md
 fn	blood3d.scene	Frustum.intersects_sphere	pub fn Frustum.intersects_sphere(f: Frustum, s: blood3d.geometry.Sphere) -> bool	True when any part of `s` may be inside the frustum	docs/llms-full/blood3d.scene.md
 fn	blood3d.scene	Frustum.plane	pub fn Frustum.plane(f: Frustum, which: FrustumPlane) -> blood3d.geometry.Plane	The plane `which`, with its inward normal.	docs/llms-full/blood3d.scene.md
+struct	blood3d.scene	FrustumArray	pub struct FrustumArray	Collection of frustums for multi-view culling (`FrustumArray` in r188).	docs/llms-full/blood3d.scene.md
+fn	blood3d.scene	FrustumArray.get	pub fn FrustumArray.get(fa: FrustumArray, i: u64) -> Option<blood3d.render.Frustum>	Gets the frustum at `i` (or `None` if out of range).	docs/llms-full/blood3d.scene.md
+fn	blood3d.scene	FrustumArray.len	pub fn FrustumArray.len(fa: FrustumArray) -> u64	Number of frustums.	docs/llms-full/blood3d.scene.md
+fn	blood3d.scene	FrustumArray.new	pub fn FrustumArray.new() -> FrustumArray	Creates an empty `FrustumArray`.	docs/llms-full/blood3d.scene.md
+fn	blood3d.scene	FrustumArray.push	pub fn FrustumArray.push(mut fa: FrustumArray, f: blood3d.render.Frustum)	Adds a frustum for one sub-camera view.	docs/llms-full/blood3d.scene.md
 enum	blood3d.scene	FrustumPlane	pub enum FrustumPlane	Which plane of the frustum to read.	docs/llms-full/blood3d.scene.md
 struct	blood3d.scene	GaussianSplat	pub struct GaussianSplat	One 2D Gaussian splat: centre, radii, opacity and colour (P2-object-gaussian-splat).	docs/llms-full/blood3d.scene.md
 fn	blood3d.scene	GaussianSplat.weight	pub fn GaussianSplat.weight(s: GaussianSplat, px: f32, py: f32) -> f32	Evaluates a Gaussian splat's weight at `(px, py)` in `[0, 1]`.	docs/llms-full/blood3d.scene.md

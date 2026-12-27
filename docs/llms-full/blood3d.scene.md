@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 388 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 393 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -266,6 +266,30 @@ Number of sub-camera viewports.
 ### `pub fn ArrayCamera.new() -> ArrayCamera`
 
 Creates an empty `ArrayCamera`.
+
+### `pub struct FrustumArray`
+
+Collection of frustums for multi-view culling (`FrustumArray` in r188).
+
+**Miembros:**
+
+- `frustums`: 
+
+### `pub fn FrustumArray.get(fa: FrustumArray, i: u64) -> Option<blood3d.render.Frustum>`
+
+Gets the frustum at `i` (or `None` if out of range).
+
+### `pub fn FrustumArray.len(fa: FrustumArray) -> u64`
+
+Number of frustums.
+
+### `pub fn FrustumArray.new() -> FrustumArray`
+
+Creates an empty `FrustumArray`.
+
+### `pub fn FrustumArray.push(mut fa: FrustumArray, f: blood3d.render.Frustum)`
+
+Adds a frustum for one sub-camera view.
 
 ### `pub struct RectAreaLight`
 

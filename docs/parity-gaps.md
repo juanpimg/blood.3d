@@ -63,7 +63,7 @@ del cierre de 17 ficheros):
 | `ProjectorLight` | 0 (1) | `P2-light-projector` | descriptor de proyector y matriz/UV en `blood3d.scene` |
 | `FlakesTexture` | 0 (1) | `P2-texture-flakes` | generador determinista sembrado en `blood3d.loaders.textures` |
 | `src/utils.js` | 1 | ninguna | helpers privados (heaps, typed arrays) |
-| `FrustumArray` | 1 | P2-camera-array | interno de `ArrayCamera` |
+| `FrustumArray` | 0 | P2-camera-array | cubierto por `FrustumArray` en `blood3d.scene` |
 
 ## Los seis huecos del manifiesto: estado y alcance real
 
