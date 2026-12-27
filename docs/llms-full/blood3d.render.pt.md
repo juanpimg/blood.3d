@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/pt/AGENTS.md](../../pkg/blood3d/render/pt/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 119 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 119 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/pt/bvh_build.blood`
 
@@ -445,10 +445,6 @@ per-pixel guides for the à-trous denoiser.
 - `normal`: Shading-normal guide (XYZ per pixel).
 - `depth`: Depth guide (distance from camera per pixel).
 
-### `pub fn PtProgress.new(width: u32, height: u32) -> PtProgress`
-
-Allocates a zeroed progressive buffer for `width` x `height`.
-
 ### `pub struct PtScratch`
 
 Caller-owned scratch buffers for one path-tracing thread.
@@ -464,11 +460,6 @@ Caller-owned scratch buffers for one path-tracing thread.
 
 Allocates scratch with steady-state capacity for up to 64 BVH levels.
 
-### `pub fn pt_accumulate(mut p: PtProgress, pixel: [u32; 2], sample: [f32; 4], guide_albedo: [f32; 3], guide_normal: [f32; 3], guide_depth: f32)`
-
-Adds one linear HDR sample at `pixel` in exact ascending sample order and
-records the denoiser guides on the first sample.
-
 ### `pub fn pt_brdf_cos(surf: blood3d.render.cpu.PbrSurface, wo: [f32; 3], wi: [f32; 3], mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> [f32; 3]`
 
 Evaluates the L2 BRDF times cosine without emissive, for unit incident
@@ -478,19 +469,10 @@ radiance; multiply by radiance and MIS weight at the call site.
 
 Solid-angle PDF of the specular + cosine mixture BSDF for direction `wi`.
 
-### `pub fn pt_camera_ray(cam: PtCamera, pixel: [u32; 2], u_pixel: [f32; 2], u_lens: [f32; 2], time: f32) -> math.Ray`
-
-Generates one camera ray at `pixel` with sub-pixel jitter `u_pixel`,
-lens sample `u_lens` and sub-frame time `time` in `[-0.5, 0.5]`.
-
 ### `pub fn pt_prepare_scratch(mut scratch: PtScratch, scene: PtScene, lights: view blood3d.render.LightingV2, env: PtEnv)`
 
 Pre-builds the frame's light alias table and area-light weights so that
 `pt_trace_path` stays allocation-free in steady state.
-
-### `pub fn pt_progress_mean(p: PtProgress, pixel: [u32; 2]) -> [f32; 4]`
-
-Running mean of `pixel` (returns `[0,0,0,0]` before any sample).
 
 ### `pub fn pt_spec_prob(surf: blood3d.render.cpu.PbrSurface, mat: blood3d.material.Material, ext: blood3d.material.MaterialExtV2) -> f32`
 
@@ -506,6 +488,26 @@ occlusion, alpha and perturbed normal. With no bound maps the neutral
 
 Traces one complete sample for `pixel` with deterministic `sample_index`
 and `seed`, returning linear HDR `[r, g, b, alpha]` (alpha = coverage/CoC).
+
+## `pkg/blood3d/render/pt/integrator_camera.blood`
+
+### `pub fn PtProgress.new(width: u32, height: u32) -> PtProgress`
+
+Allocates a zeroed progressive buffer for `width` x `height`.
+
+### `pub fn pt_accumulate(mut p: PtProgress, pixel: [u32; 2], sample: [f32; 4], guide_albedo: [f32; 3], guide_normal: [f32; 3], guide_depth: f32)`
+
+Adds one linear HDR sample at `pixel` in exact ascending sample order and
+records the denoiser guides on the first sample.
+
+### `pub fn pt_camera_ray(cam: PtCamera, pixel: [u32; 2], u_pixel: [f32; 2], u_lens: [f32; 2], time: f32) -> math.Ray`
+
+Generates a ray for `pixel` with sub-pixel jitter `u_pixel`, lens sample
+`u_lens` and motion-blur time `time`. Applies aperture/focus-distance DoF.
+
+### `pub fn pt_progress_mean(p: PtProgress, pixel: [u32; 2]) -> [f32; 4]`
+
+Running mean of `pixel` (returns `[0,0,0,0]` before any sample).
 
 ## `pkg/blood3d/render/pt/pt_deform.blood`
 
