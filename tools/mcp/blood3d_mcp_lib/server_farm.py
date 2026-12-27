@@ -31,6 +31,10 @@ class ServerFarmMixin:
             raise McpError("VALIDATION_ERROR", "`out` must be a path string")
         audio_codec = args.get("audio_codec")
         overrides = resolve_overrides(args)
+        exact = bool(args.get("exact", False))
+        if exact:
+            overrides = dict(overrides)
+            overrides["backend"] = "cpu_raster"
         enc = self.encoder_settings(fmt, None, audio_codec=audio_codec, out=out_arg)
         project, film, frame_count, _, recipe_hash, cache, settings = self._prepare(
             args.get("project"), enc=enc, overrides=overrides,

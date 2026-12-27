@@ -74,6 +74,7 @@ class ServerRpcMixin:
                 "spp": spp,
                 "ssaa": ssaa,
                 "post": post,
+                "exact": {"type": "boolean", "description": "Exact CPU-authoritative bit-exact mode (D2 source)", "default": False},
             }, ["project"]),
             tool("verify_artifact", "Verify frames, video, audio and manifest under the backend's determinism policy.", {
                 "manifest": {"type": "string", "description": "Path to manifest.json (or a manifest object)"},
