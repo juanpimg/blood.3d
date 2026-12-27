@@ -10,4 +10,7 @@ GPU path tracer (WebGPU compute) para blood.3d. Prototipo mínimo.
 
 ## Verificación
 
-Sin navegador en CI: verificación manual en Chrome con WebGPU.
+Verificado en Chrome 159 (WebGPU disponible): `bench/browser/pt-gpu.html` carga,
+ejecuta el compute shader y reporta `GPU PT done, SPP=4` sin errores de consola.
+Shader WGSL compila y produce output. Evidencia: screenshot guardado por la
+sesión.
