@@ -361,7 +361,7 @@ class GpuHarnessSession:
                 raise McpError("RENDER_ERROR", f"cannot launch Chrome GPU harness ({self.cfg.chrome}): {exc}") from exc
             finally:
                 log.close()
-            if not self.ready_or_error.wait(timeout=min(90.0, self.cfg.compile_timeout_s)):
+            if not self.ready_or_error.wait(timeout=self.cfg.compile_timeout_s):
                 self.close()
                 raise McpError("RENDER_ERROR", "Chrome GPU harness did not become ready",
                                hint=f"Check {self.chrome_log} and BLOOD3D_MCP_CHROME / BLOOD3D_MCP_GPU_FLAGS.")
