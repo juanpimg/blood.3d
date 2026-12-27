@@ -14,6 +14,7 @@ puro: nombra `std`, `math`, `blood3d.core` y `blood3d.resource`.
 | `layout.blood` | `Semantic`, `VertexFormat`, `VertexAttribute`, `VertexLayout` |
 | `geometry.blood` | `Topology`, `IndexFormat`, `Triangle`, `DrawGroup`, `Geometry`, `compute_bounds` |
 | `builders.blood` | `box`, `plane`, `sphere`, `cylinder`, `cone`, `circle`, `ring`, `torus`, `torus_knot`, `capsule`, `polyhedron` |
+| `teapot.blood` | `teapot` (Utah teapot, 32 Bezier patches) |
 | `utils.blood` | `merge`, `to_non_indexed`, `compute_normals`, `edges`, `wireframe` |
 | `store.blood` | `GeometryStore`, `GeometryAudit` |
 | `mathx.blood` | `Mat2`, `Euler`, `Sphere`, `Plane`, `Box2`, `Line3`, `Spherical`, `Cylindrical` y los puentes array/columnas |

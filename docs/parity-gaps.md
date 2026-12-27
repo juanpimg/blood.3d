@@ -56,7 +56,7 @@ del cierre de 17 ficheros):
 | Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 5 | ninguna | formatos de dominio, fuera del corpus del plan |
 | LightWave LWO | 4 | ninguna | formato nicho, parser IFF propio |
 | Collada | 3 | ninguna | el roadmap M21 lo llama «opcional» sin fila que lo recoge |
-| Geometrías de examples (BoxLine, Loft, Teapot) | 1 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry` cubiertos; `TeapotGeometry` sigue fuera |
+| Geometrías de examples (BoxLine, Loft, Teapot) | 0 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry`/`TeapotGeometry` cubiertos |
 | Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos |
 | Captura BVH y MDD | 2 | ninguna | MOCAP y vertex cache pregrabados |
 | Sondas de capacidad (`capabilities/WebGL`, `WebGPU`) | 2 | ninguna | el host consulta capacidades y las pasa como dato (R-04) |

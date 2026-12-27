@@ -1,0 +1,257 @@
+namespace blood3d.geometry
+
+// Matrix multiply: a (4x4) * b (4x4), both flat row-major, result flat.
+priv fn mat4_mul(a: Vec<f32>, b: Vec<f32>) -> Vec<f32> {
+    let r: Vec<f32> = Vec.with_capacity(16u64)
+    let i = 0u64
+    while i < 4u64 {
+        let j = 0u64
+        while j < 4u64 {
+            let s = 0.0f32
+            let k = 0u64
+            while k < 4u64 {
+                s += a[i*4u64 + k] * b[k*4u64 + j]
+                k += 1u64
+            }
+            r.push(s)
+            j += 1u64
+        }
+        i += 1u64
+    }
+    r
+}
+
+// Matrix * vector (4x4 flat * [f32;4]) -> Vec<f32>
+priv fn mat4_mul_vec(m: Vec<f32>, v: [f32]) -> Vec<f32> {
+    let r: Vec<f32> = Vec.with_capacity(4u64)
+    let i = 0u64
+    while i < 4u64 {
+        let s = 0.0f32
+        let j = 0u64
+        while j < 4u64 {
+            s += m[i*4u64 + j] * v[j]
+            j += 1u64
+        }
+        r.push(s)
+        i += 1u64
+    }
+    r
+}
+
+// Dot product of two [f32;4]
+priv fn dot4(a: [f32], b: Vec<f32>) -> f32 {
+    a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]
+}
+
+/// Teapot of `size`, tessellated into `segments` per patch edge.
+pub fn teapot(size: f32, segments: u32) -> Geometry {
+    let g = Geometry.new(VertexLayout.interleaved_32())
+    let segs = if segments < 2u32 { 2u32 } else { segments }
+    let blinn = true
+    let fit_lid = true
+    let bottom = true
+    let lid = true
+    let body = true
+
+    let blinn_scale = 1.3f32
+    let max_height = 3.15f32 * (if blinn { 1.0f32 } else { blinn_scale })
+    let max_height2 = max_height / 2.0f32
+    let true_size = size / max_height2
+
+    let patches = teapot_patches()
+    let verts = teapot_vertices()
+
+    let vert_per_row = segs + 1u32
+    let vert_per_patch = vert_per_row.to_u64() * vert_per_row.to_u64()
+
+    let min_patches: u64 = if body { 0u64 } else { 20u64 }
+    let max_patches: u64 = if bottom { 32u64 } else { 28u64 }
+
+    let n_surfs: u64 = 0u64
+    let s = min_patches
+    while s < max_patches {
+        if lid || (s < 20u64 || s >= 28u64) {
+            n_surfs += 1u64
+        }
+        s += 1u64
+    }
+
+    let num_verts = n_surfs * vert_per_patch
+    let num_tris = (if bottom { (8u64*segs.to_u64() - 4u64)*segs.to_u64() } else { 0u64 })
+        + (if lid { (16u64*segs.to_u64() - 4u64)*segs.to_u64() } else { 0u64 })
+        + (if body { 40u64*segs.to_u64()*segs.to_u64() } else { 0u64 })
+    g.reserve(num_verts.to_u32(), (num_tris * 3u64).to_u32())
+
+    let ms = teapot_ms()
+    // mst = ms^T
+    let mst: Vec<f32> = Vec.with_capacity(16u64)
+    let i = 0u64
+    while i < 4u64 {
+        let j = 0u64
+        while j < 4u64 {
+            mst.push(ms[j*4u64 + i])
+            j += 1u64
+        }
+        i += 1u64
+    }
+
+    let surf_count: u64 = 0u64
+    let vert_count: u64 = 0u64
+    let norm_count: u64 = 0u64
+    let uv_count: u64 = 0u64
+    let index_count: u64 = 0u64
+
+    let indices: Vec<u32> = Vec.with_capacity(num_tris * 3u64)
+
+    let surf = min_patches
+    while surf < max_patches {
+        if lid || (surf < 20u64 || surf >= 28u64) {
+            let mgm0: Vec<f32> = Vec.with_capacity(16u64)
+            let mgm1: Vec<f32> = Vec.with_capacity(16u64)
+            let mgm2: Vec<f32> = Vec.with_capacity(16u64)
+
+            let comp = 0u64
+            while comp < 3u64 {
+                let gmat: Vec<f32> = Vec.with_capacity(16u64)
+                let r = 0u64
+                while r < 4u64 {
+                    let c = 0u64
+                    while c < 4u64 {
+                        let idx = patches[surf*16u64 + r*4u64 + c].to_u64()
+                        let val = verts[idx*3u64 + comp]
+                        if fit_lid && surf >= 20u64 && surf < 28u64 && comp != 2u64 {
+                            val = val * 1.077f32
+                        }
+                        if !blinn && comp == 2u64 {
+                            val = val * blinn_scale
+                        }
+                        gmat.push(val)
+                        c += 1u64
+                    }
+                    r += 1u64
+                }
+                let tmtx = mat4_mul(gmat, ms)
+                let mgm = mat4_mul(mst, tmtx)
+                if comp == 0u64 {
+                    let k = 0u64
+                    while k < 16u64 { mgm0.push(mgm[k]); k += 1u64 }
+                } else if comp == 1u64 {
+                    let k = 0u64
+                    while k < 16u64 { mgm1.push(mgm[k]); k += 1u64 }
+                } else {
+                    let k = 0u64
+                    while k < 16u64 { mgm2.push(mgm[k]); k += 1u64 }
+                }
+                comp += 1u64
+            }
+
+            // step along
+            let sstep = 0u32
+            while sstep <= segs {
+                let s = sstep.to_f32() / segs.to_f32()
+                let tstep = 0u32
+                while tstep <= segs {
+                    let t = tstep.to_f32() / segs.to_f32()
+
+                    let spv = [s*s*s, s*s, s, 1.0f32]
+                    let tpv = [t*t*t, t*t, t, 1.0f32]
+                    let dspv = [3.0f32*s*s, 2.0f32*s, 1.0f32, 0.0f32]
+                    let dtpv = [3.0f32*t*t, 2.0f32*t, 1.0f32, 0.0f32]
+
+                    let vert = [0.0f32, 0.0f32, 0.0f32]
+                    let sdir = [0.0f32, 0.0f32, 0.0f32]
+                    let tdir = [0.0f32, 0.0f32, 0.0f32]
+                    let ci = 0u64
+                    while ci < 3u64 {
+                        let mgm = if ci == 0u64 { mgm0 } else if ci == 1u64 { mgm1 } else { mgm2 }
+                        let mvtp = mat4_mul_vec(mgm, tpv)
+                        vert[ci] = dot4(spv, mvtp)
+                        let mvds = mat4_mul_vec(mgm, dspv)
+                        sdir[ci] = dot4(tpv, mvds)
+                        let mvdt = mat4_mul_vec(mgm, dtpv)
+                        tdir[ci] = dot4(spv, mvdt)
+                        ci += 1u64
+                    }
+
+                    let vsdir = [sdir[0], sdir[1], sdir[2]]
+                    let vtdir = [tdir[0], tdir[1], tdir[2]]
+                    let cx = vtdir[1]*vsdir[2] - vtdir[2]*vsdir[1]
+                    let cy = vtdir[2]*vsdir[0] - vtdir[0]*vsdir[2]
+                    let cz = vtdir[0]*vsdir[1] - vtdir[1]*vsdir[0]
+                    let len = (cx*cx + cy*cy + cz*cz).sqrt()
+                    let (nx, ny, nz) = if len > 0.000001f32 {
+                        (cx/len, cy/len, cz/len)
+                    } else {
+                        (0.0f32, 1.0f32, 0.0f32)
+                    }
+
+                    let norm_out = if vert[0] == 0.0f32 && vert[1] == 0.0f32 {
+                        let ny2 = if vert[2] > max_height2 { 1.0f32 } else { -1.0f32 }
+                        (0.0f32, ny2, 0.0f32)
+                    } else {
+                        (nx, nz, -ny)
+                    }
+
+                    let vx = true_size * vert[0]
+                    let vy = true_size * (vert[2] - max_height2)
+                    let vz = -true_size * vert[1]
+
+                    let nn = math.Vec3.new(norm_out.0, norm_out.1, norm_out.2)
+                    let pos = math.Vec3.new(vx, vy, vz)
+                    let uv = math.Vec2.new(1.0f32 - t, 1.0f32 - s)
+
+                    put_vertex(mut g, pos, nn, uv)
+                    tstep += 1u32
+                }
+                sstep += 1u32
+            }
+
+            // save faces
+            let sstep2 = 0u32
+            while sstep2 < segs {
+                let tstep2 = 0u32
+                while tstep2 < segs {
+                    let v1 = (surf_count * vert_per_patch + sstep2.to_u64() * vert_per_row.to_u64() + tstep2.to_u64()).to_u32()
+                    let v2 = v1 + 1u32
+                    let v3 = v2 + vert_per_row
+                    let v4 = v1 + vert_per_row
+
+                    let pa = builder_position(g, v1)
+                    let pb = builder_position(g, v2)
+                    let pc = builder_position(g, v3)
+                    let pd = builder_position(g, v4)
+                    let deg123 = (pa.x == pb.x && pa.y == pb.y && pa.z == pb.z)
+                        || (pa.x == pc.x && pa.y == pc.y && pa.z == pc.z)
+                        || (pb.x == pc.x && pb.y == pc.y && pb.z == pc.z)
+                    if !deg123 {
+                        indices.push(v1)
+                        indices.push(v2)
+                        indices.push(v3)
+                    }
+                    let deg134 = (pa.x == pc.x && pa.y == pc.y && pa.z == pc.z)
+                        || (pa.x == pd.x && pa.y == pd.y && pa.z == pd.z)
+                        || (pc.x == pd.x && pc.y == pd.y && pc.z == pd.z)
+                    if !deg134 {
+                        indices.push(v1)
+                        indices.push(v3)
+                        indices.push(v4)
+                    }
+                    tstep2 += 1u32
+                }
+                sstep2 += 1u32
+            }
+
+            surf_count += 1u64
+        }
+        surf += 1u64
+    }
+
+    let ii = 0u64
+    while ii < indices.len() {
+        put_index(mut g, indices[ii])
+        ii += 1u64
+    }
+
+    put_default_group(mut g)
+    g
+}

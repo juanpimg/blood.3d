@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 283 items en 22 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 284 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1588,6 +1588,12 @@ already at 0 (a released geometry never resurrects).
 ### `pub fn GeometryStore.revision(s: GeometryStore) -> u32`
 
 The store's revision: it rises with insert and with a gc that freed something.
+
+## `pkg/blood3d/geometry/teapot.blood`
+
+### `pub fn teapot(size: f32, segments: u32) -> Geometry`
+
+Teapot of `size`, tessellated into `segments` per patch edge.
 
 ## `pkg/blood3d/geometry/utils.blood`
 
