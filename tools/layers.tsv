@@ -56,3 +56,4 @@ pkg/blood3d/testing	4
 pkg/blood3d/video	4
 tools/mcp/sample-film	4
 pkg/blood3d/render/exact	2
+pkg/blood3d/render/pt/gpu	2

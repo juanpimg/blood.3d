@@ -12,7 +12,7 @@ paridad funcional con three.js r188, diseñada para correr como
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 51 paquetes, 1521 tests en verde,
+**M28 · Release 1.0.** Estado completo: 52 paquetes, 1521 tests en verde,
 328/328 familias de paridad cubiertas (52 huecos documentados), 51 presupuestos (31 congelados, 11
 calibrados y 9 provisionales de hot paths), 19 goldens PNG bit-exactos en
 `--dev`, `--release` y `--release --guard`.
@@ -82,7 +82,7 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            este fichero
 LICENSE / NOTICE     MIT
-pkg/blood3d/         51 paquetes: core, scene, geometry, material, shader, render,
+pkg/blood3d/         52 paquetes: core, scene, geometry, material, shader, render,
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)

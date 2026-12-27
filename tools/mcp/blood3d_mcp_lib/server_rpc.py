@@ -104,6 +104,7 @@ class ServerRpcMixin:
                 "spp": spp,
                 "ssaa": ssaa,
                 "post": post,
+                "exact": {"type": "boolean", "description": "Exact CPU-authoritative bit-exact mode (D2 source)", "default": False},
             }, ["project"]),
         ]
         return {"tools": tools}

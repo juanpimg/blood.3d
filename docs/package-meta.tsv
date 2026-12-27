@@ -54,3 +54,4 @@ secret_tunnel	app	nativo + wasm	blood3d.video, render.cpu, scene
 pt_showcase	app	nativo	render.pt, video, render.cpu, loaders.gltf
 showcase_pt	app	nativo	render.pt, video, render.cpu, loaders.gltf
 blood3d.render.exact	núcleo	nativo + wasm	std, math, core, render, render.cpu, geometry, material, scene, resource
+blood3d.render.pt.gpu	núcleo	nativo + wasm	core, render, render.pt, math
