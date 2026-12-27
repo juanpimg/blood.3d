@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/scene/AGENTS.md](../../pkg/blood3d/scene/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 388 items en 24 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 388 items en 23 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/scene/c1_objects.blood`
 
@@ -267,6 +267,21 @@ Number of sub-camera viewports.
 
 Creates an empty `ArrayCamera`.
 
+### `pub struct DistanceMaterial`
+
+Material descriptor encoding radial distance from a
+
+**Miembros:**
+
+- `reference_position`: World-space light/reference origin.
+- `near_distance`: Distance mapped to encoded depth `0.0`.
+- `far_distance`: Distance mapped to encoded depth `1.0`.
+- `alpha_test`: Optional alpha discard threshold (`0` disables).
+
+### `pub fn DistanceMaterial.encode_depth(mat: DistanceMaterial, world_pos: [f32; 3]) -> f32`
+
+Encodes normalized distance in `[0, 1]` from `mat.reference_position` to `world_pos`.
+
 ### `pub struct RectAreaLight`
 
 Rectangular area light descriptor (`RectAreaLight`).
@@ -365,23 +380,6 @@ This is the L9 animation runtime path: `worlds[i]` is the world transform of
 `skin.joints[i]` after clip sampling and IK. Returns `SkinError.DeadJoint`
 with `B3D-0050` when a world matrix is missing, falling back to the bind
 pose as `Skin.update_palette`.
-
-## `pkg/blood3d/scene/distance_mat.blood`
-
-### `pub struct DistanceMaterial`
-
-Material descriptor encoding radial distance from a
-
-**Miembros:**
-
-- `reference_position`: World-space light/reference origin.
-- `near_distance`: Distance mapped to encoded depth `0.0`.
-- `far_distance`: Distance mapped to encoded depth `1.0`.
-- `alpha_test`: Optional alpha discard threshold (`0` disables).
-
-### `pub fn DistanceMaterial.encode_depth(mat: DistanceMaterial, world_pos: [f32; 3]) -> f32`
-
-Encodes normalized distance in `[0, 1]` from `mat.reference_position` to `world_pos`.
 
 ## `pkg/blood3d/scene/environment.blood`
 

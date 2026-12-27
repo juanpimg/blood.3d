@@ -3,12 +3,12 @@
 # Entries whose value meets the gate limit are stale and must be removed or lowered.
 # pkg/blood3d/render/cpu pasa de 42 a 43 por el split literal de renderer.blood (A8);
 # el numero de excepciones baja de 16 a 10 y los 6 ficheros-split quedan fuera.
-# ratchet entries=6
+# ratchet entries=5
 pkg/blood3d/geometry	28
 pkg/blood3d/render/cpu	44
 
 pkg/blood3d/render/cpu/raster_bench_tests.blood	1
 pkg/blood3d/render/cpu/scene_render_v2_tests.blood	2
-pkg/blood3d/scene	26
+
 pkg/blood3d/testing/frame_golden_tests.blood	1
 
