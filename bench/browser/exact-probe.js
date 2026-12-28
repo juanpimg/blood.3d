@@ -34,6 +34,8 @@ import {
   q16_to_u8_linear,
   q16_sample_rgba8_js,
   q16_shadow_pcf4,
+  q16_ibl_sample_js,
+  q16_ibl_mip,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -97,6 +99,7 @@ uniform isampler2D uInput;
 uniform int uOp;
 uniform isampler2D uTex;
 uniform isampler2D uShadowTex;
+uniform isampler2D uCubeTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -494,7 +497,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -527,6 +530,23 @@ function makeShadeVectors(n) {
   }
   return out;
 }
+
+const CUBE_SIZE = 2;
+const PROBE_CUBE = (() => {
+  const t = new Uint8Array(6 * CUBE_SIZE * CUBE_SIZE * 4);
+  for (let f = 0; f < 6; f++) {
+    for (let y = 0; y < CUBE_SIZE; y++) {
+      for (let x = 0; x < CUBE_SIZE; x++) {
+        const i = ((f * CUBE_SIZE + y) * CUBE_SIZE + x) * 4;
+        t[i] = (f * 40 + x * 20 + 5) % 256;
+        t[i + 1] = (y * 100 + f * 17 + 11) % 256;
+        t[i + 2] = (x * 90 + y * 30 + f * 7 + 23) % 256;
+        t[i + 3] = 255;
+      }
+    }
+  }
+  return t;
+})();
 
 const SHADOW_W = 4;
 const SHADOW_H = 4;
@@ -582,6 +602,16 @@ function shadeExpected(op, v) {
   if (op === "shadow_pixel") {
     return packI32(q16_shadow_pcf4(PROBE_SHADOW, SHADOW_W, SHADOW_H, v[0], v[1], v[2], v[3]));
   }
+  if (op === "ibl_pixel") {
+    const c = q16_ibl_sample_js(PROBE_CUBE, CUBE_SIZE, [v[0], v[1], v[2]]);
+    return [
+      srgb_encode_q16_u8_dither(c[0], 0),
+      srgb_encode_q16_u8_dither(c[1], 0),
+      srgb_encode_q16_u8_dither(c[2], 0),
+      q16_to_u8_linear(c[3]),
+    ];
+  }
+  if (op === "mip_pixel") return packI32(q16_ibl_mip(v[0], 5));
   return [0, 0, 0, 0];
 }
 
@@ -613,6 +643,7 @@ uniform isampler2D uIn3;
 uniform int uOp;
 uniform isampler2D uTex;
 uniform isampler2D uShadowTex;
+uniform isampler2D uCubeTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -696,6 +727,23 @@ void main() {
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
+  if (uOp == 18) {
+    ivec4 c = q16_ibl_sample(uCubeTex, 2, ivec3(A.x, A.y, A.z));
+    int b0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    int b3 = q16_to_u8_linear_impl(c.w);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 19) {
+    int r = q16_ibl_mip(A.x, 5);
+    uint ur = uint(r);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
   uint ur = uint(r);
   int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
   int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -771,6 +819,25 @@ async function runShadeGL2(vectors) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, SHADOW_W, SHADOW_H, 0, gl.RED_INTEGER, gl.INT, PROBE_SHADOW);
   gl.uniform1i(gl.getUniformLocation(prog, "uShadowTex"), 9);
+  const cubeData = new Int32Array(6 * CUBE_SIZE * CUBE_SIZE * 4);
+  for (let f = 0; f < 6; f++) {
+    for (let y = 0; y < CUBE_SIZE; y++) {
+      for (let x = 0; x < CUBE_SIZE; x++) {
+        const src = ((f * CUBE_SIZE + y) * CUBE_SIZE + x) * 4;
+        const dst = ((y * (6 * CUBE_SIZE) + f * CUBE_SIZE + x)) * 4;
+        for (let c = 0; c < 4; c++) cubeData[dst + c] = PROBE_CUBE[src + c];
+      }
+    }
+  }
+  const cubeTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE10);
+  gl.bindTexture(gl.TEXTURE_2D, cubeTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, 6 * CUBE_SIZE, CUBE_SIZE, 0, gl.RGBA_INTEGER, gl.INT, cubeData);
+  gl.uniform1i(gl.getUniformLocation(prog, "uCubeTex"), 10);
   const outTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D, outTex);
@@ -804,6 +871,7 @@ const WGSL_SHADE_MAIN = `
 @group(0) @binding(3) var<uniform> uop: u32;
 @group(0) @binding(6) var<storage, read> stex: array<u32>;
 @group(0) @binding(7) var<storage, read> sshadow: array<i32>;
+@group(0) @binding(8) var<storage, read> scube: array<u32>;
 ${EXACT_WGSL}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -921,6 +989,43 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
+  if (uop == 18u) {
+    let fuv = q16_cube_face_uv(vec3<i32>(A.x, A.y, A.z));
+    let face = fuv.x; let sz = 2i;
+    let fx = q16_clamp(fuv.y, 0, 65536) * sz - 32768;
+    let fy = q16_clamp(fuv.z, 0, 65536) * sz - 32768;
+    let ix = q16_floor16(fx);
+    let iy = q16_floor16(fy);
+    let fux = fx - ix * 65536;
+    let fvy = fy - iy * 65536;
+    let x0 = select(select(ix, sz - 1, ix > sz - 1), 0, ix < 0);
+    let x1 = select(select(ix + 1, sz - 1, ix + 1 > sz - 1), 0, ix + 1 < 0);
+    let y0 = select(select(iy, sz - 1, iy > sz - 1), 0, iy < 0);
+    let y1 = select(select(iy + 1, sz - 1, iy + 1 > sz - 1), 0, iy + 1 < 0);
+    let p00 = scube[u32((face * sz + y0) * sz + x0)];
+    let p10 = scube[u32((face * sz + y0) * sz + x1)];
+    let p01 = scube[u32((face * sz + y1) * sz + x0)];
+    let p11 = scube[u32((face * sz + y1) * sz + x1)];
+    let t00 = vec4<i32>(q16_from_u8(i32(p00 & 255u)), q16_from_u8(i32((p00 >> 8u) & 255u)), q16_from_u8(i32((p00 >> 16u) & 255u)), q16_from_u8(i32((p00 >> 24u) & 255u)));
+    let t10 = vec4<i32>(q16_from_u8(i32(p10 & 255u)), q16_from_u8(i32((p10 >> 8u) & 255u)), q16_from_u8(i32((p10 >> 16u) & 255u)), q16_from_u8(i32((p10 >> 24u) & 255u)));
+    let t01 = vec4<i32>(q16_from_u8(i32(p01 & 255u)), q16_from_u8(i32((p01 >> 8u) & 255u)), q16_from_u8(i32((p01 >> 16u) & 255u)), q16_from_u8(i32((p01 >> 24u) & 255u)));
+    let t11 = vec4<i32>(q16_from_u8(i32(p11 & 255u)), q16_from_u8(i32((p11 >> 8u) & 255u)), q16_from_u8(i32((p11 >> 16u) & 255u)), q16_from_u8(i32((p11 >> 24u) & 255u)));
+    let c = q16_bilinear4(t00, t10, t01, t11, fux, fvy);
+    let e0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    let e2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    let e3 = q16_to_u8_linear_impl(c.w);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 19u) {
+    let r = q16_ibl_mip(A.x, 5);
+    let ur = bitcast<u32>(r);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
   outp[idx] = bitcast<u32>(r);
 }`;
 
@@ -964,6 +1069,13 @@ async function runShadeWGPU(vectors) {
   device.queue.writeBuffer(texBuf, 0, texPacked);
   const shadowBuf = device.createBuffer({ size: PROBE_SHADOW.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(shadowBuf, 0, PROBE_SHADOW);
+  const cubePacked = new Uint32Array(6 * CUBE_SIZE * CUBE_SIZE);
+  for (let i = 0; i < cubePacked.length; i++) {
+    cubePacked[i] = (PROBE_CUBE[i * 4] | (PROBE_CUBE[i * 4 + 1] << 8)
+      | (PROBE_CUBE[i * 4 + 2] << 16) | (PROBE_CUBE[i * 4 + 3] << 24)) >>> 0;
+  }
+  const cubeBuf = device.createBuffer({ size: cubePacked.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(cubeBuf, 0, cubePacked);
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
     entries: [
@@ -975,6 +1087,7 @@ async function runShadeWGPU(vectors) {
       { binding: 5, resource: { buffer: pow22Buf } },
       { binding: 6, resource: { buffer: texBuf } },
       { binding: 7, resource: { buffer: shadowBuf } },
+      { binding: 8, resource: { buffer: cubeBuf } },
     ],
   });
   const results = {};

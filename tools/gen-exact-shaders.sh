@@ -484,6 +484,69 @@ ivec4 q16_bilinear4(ivec4 t00, ivec4 t10, ivec4 t01, ivec4 t11, int fu, int fv) 
                  q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
 }}
 
+ivec3 q16_cube_face_uv(ivec3 dir) {{
+    int x = dir.x; int y = dir.y; int z = dir.z;
+    int ax = x < 0 ? 0 - x : x;
+    int ay = y < 0 ? 0 - y : y;
+    int az = z < 0 ? 0 - z : z;
+    int face = 0; int sc = 0; int tc = 0; int ma = 0;
+    if (ax >= ay && ax >= az) {{
+        ma = ax;
+        if (x >= 0) {{ face = 0; sc = 0 - z; tc = 0 - y; }}
+        else {{ face = 1; sc = z; tc = 0 - y; }}
+    }} else if (ay >= az) {{
+        ma = ay;
+        if (y >= 0) {{ face = 2; sc = x; tc = z; }}
+        else {{ face = 3; sc = x; tc = 0 - z; }}
+    }} else {{
+        ma = az;
+        if (z >= 0) {{ face = 4; sc = x; tc = 0 - y; }}
+        else {{ face = 5; sc = 0 - x; tc = 0 - y; }}
+    }}
+    if (ma <= 0) return ivec3(0, 32768, 32768);
+    int u = q16_add_sat(32768, q16_mul(q16_div(sc, ma), 32768));
+    int v = q16_add_sat(32768, q16_mul(q16_div(tc, ma), 32768));
+    return ivec3(face, q16_clamp(u, 0, 65536), q16_clamp(v, 0, 65536));
+}}
+
+int q16_ibl_mip(int roughness, int levels) {{
+    if (levels <= 1) return 0;
+    int r = q16_clamp(roughness, 0, 65536);
+    int last = levels - 1;
+    int m = (r * last + 32768) / 65536;
+    return q16_clamp(m, 0, last);
+}}
+
+ivec4 q16_cube_sample_face(isampler2D tex, int size, int face, int u, int v) {{
+    if (size <= 0) return ivec4(0);
+    int fx = q16_clamp(u, 0, 65536) * size - 32768;
+    int fy = q16_clamp(v, 0, 65536) * size - 32768;
+    int ix = q16_floor16(fx);
+    int iy = q16_floor16(fy);
+    int fux = fx - ix * 65536;
+    int fvy = fy - iy * 65536;
+    int x0 = ix < 0 ? 0 : (ix > size - 1 ? size - 1 : ix);
+    int x1 = ix + 1 < 0 ? 0 : (ix + 1 > size - 1 ? size - 1 : ix + 1);
+    int y0 = iy < 0 ? 0 : (iy > size - 1 ? size - 1 : iy);
+    int y1 = iy + 1 < 0 ? 0 : (iy + 1 > size - 1 ? size - 1 : iy + 1);
+    int bx = face * size;
+    ivec4 t00 = texelFetch(tex, ivec2(bx + x0, y0), 0);
+    ivec4 t10 = texelFetch(tex, ivec2(bx + x1, y0), 0);
+    ivec4 t01 = texelFetch(tex, ivec2(bx + x0, y1), 0);
+    ivec4 t11 = texelFetch(tex, ivec2(bx + x1, y1), 0);
+    return q16_bilinear4(
+        ivec4(q16_from_u8(t00.x), q16_from_u8(t00.y), q16_from_u8(t00.z), q16_from_u8(t00.w)),
+        ivec4(q16_from_u8(t10.x), q16_from_u8(t10.y), q16_from_u8(t10.z), q16_from_u8(t10.w)),
+        ivec4(q16_from_u8(t01.x), q16_from_u8(t01.y), q16_from_u8(t01.z), q16_from_u8(t01.w)),
+        ivec4(q16_from_u8(t11.x), q16_from_u8(t11.y), q16_from_u8(t11.z), q16_from_u8(t11.w)),
+        fux, fvy);
+}}
+
+ivec4 q16_ibl_sample(isampler2D tex, int size, ivec3 dir) {{
+    ivec3 fuv = q16_cube_face_uv(dir);
+    return q16_cube_sample_face(tex, size, fuv.x, fuv.y, fuv.z);
+}}
+
 int q16_shadow_tap(int stored, int recv) {{
     return recv <= stored ? 16384 : 0;
 }}
@@ -776,6 +839,39 @@ fn q16_bilinear4(t00: vec4<i32>, t10: vec4<i32>, t01: vec4<i32>, t11: vec4<i32>,
     let a0 = q16_lerp(t00.w, t10.w, fu); let a1 = q16_lerp(t01.w, t11.w, fu);
     return vec4<i32>(q16_lerp(r0, r1, fv), q16_lerp(g0, g1, fv),
                      q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
+}}
+
+fn q16_cube_face_uv(dir: vec3<i32>) -> vec3<i32> {{
+    let x = dir.x; let y = dir.y; let z = dir.z;
+    let ax = select(x, 0 - x, x < 0);
+    let ay = select(y, 0 - y, y < 0);
+    let az = select(z, 0 - z, z < 0);
+    var face = 0; var sc = 0; var tc = 0; var ma = 0;
+    if (ax >= ay && ax >= az) {{
+        ma = ax;
+        if (x >= 0) {{ face = 0; sc = 0 - z; tc = 0 - y; }}
+        else {{ face = 1; sc = z; tc = 0 - y; }}
+    }} else if (ay >= az) {{
+        ma = ay;
+        if (y >= 0) {{ face = 2; sc = x; tc = z; }}
+        else {{ face = 3; sc = x; tc = 0 - z; }}
+    }} else {{
+        ma = az;
+        if (z >= 0) {{ face = 4; sc = x; tc = 0 - y; }}
+        else {{ face = 5; sc = 0 - x; tc = 0 - y; }}
+    }}
+    if (ma <= 0) {{ return vec3<i32>(0, 32768, 32768); }}
+    let u = q16_add_sat(32768, q16_mul(q16_div(sc, ma), 32768));
+    let v = q16_add_sat(32768, q16_mul(q16_div(tc, ma), 32768));
+    return vec3<i32>(face, q16_clamp(u, 0, 65536), q16_clamp(v, 0, 65536));
+}}
+
+fn q16_ibl_mip(roughness: i32, levels: i32) -> i32 {{
+    if (levels <= 1) {{ return 0; }}
+    let r = q16_clamp(roughness, 0, 65536);
+    let last = levels - 1;
+    let m = (r * last + 32768) / 65536;
+    return q16_clamp(m, 0, last);
 }}
 
 fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {{
@@ -1365,6 +1461,66 @@ export function q16_shadow_pcf4(shadow, w, h, u, v, depth, bias) {{
   s += q16_shadow_tap(at(x0, y1), recv);
   s += q16_shadow_tap(at(x1, y1), recv);
   return s;
+}}
+
+export function q16_cube_face_uv(dir) {{
+  const x = dir[0], y = dir[1], z = dir[2];
+  const ax = x < 0 ? 0 - x : x;
+  const ay = y < 0 ? 0 - y : y;
+  const az = z < 0 ? 0 - z : z;
+  let face = 0, sc = 0, tc = 0, ma = 0;
+  if (ax >= ay && ax >= az) {{
+    ma = ax;
+    if (x >= 0) {{ face = 0; sc = 0 - z; tc = 0 - y; }}
+    else {{ face = 1; sc = z; tc = 0 - y; }}
+  }} else if (ay >= az) {{
+    ma = ay;
+    if (y >= 0) {{ face = 2; sc = x; tc = z; }}
+    else {{ face = 3; sc = x; tc = 0 - z; }}
+  }} else {{
+    ma = az;
+    if (z >= 0) {{ face = 4; sc = x; tc = 0 - y; }}
+    else {{ face = 5; sc = 0 - x; tc = 0 - y; }}
+  }}
+  if (ma <= 0) return [0, 32768, 32768];
+  const u = q16_add_sat(32768, q16_mul(q16_div(sc, ma), 32768));
+  const v = q16_add_sat(32768, q16_mul(q16_div(tc, ma), 32768));
+  return [face, q16_clamp(u, 0, 65536), q16_clamp(v, 0, 65536)];
+}}
+
+export function q16_ibl_mip(roughness, levels) {{
+  if (levels <= 1) return 0;
+  const r = q16_clamp(roughness, 0, 65536);
+  const last = levels - 1;
+  const m = Math.trunc((r * last + 32768) / 65536);
+  return q16_clamp(m, 0, last);
+}}
+
+export function q16_cube_sample_face_js(cube, base, size, u, v) {{
+  if (size === 0) return [0, 0, 0, 0];
+  const fx = q16_clamp(u, 0, 65536) * size - 32768;
+  const fy = q16_clamp(v, 0, 65536) * size - 32768;
+  const ix = q16_floor16(fx);
+  const iy = q16_floor16(fy);
+  const fux = fx - ix * 65536;
+  const fvy = fy - iy * 65536;
+  const cl = (a, lo, hi) => (a < lo ? lo : (a > hi ? hi : a));
+  const x0 = cl(ix, 0, size - 1);
+  const x1 = cl(ix + 1, 0, size - 1);
+  const y0 = cl(iy, 0, size - 1);
+  const y1 = cl(iy + 1, 0, size - 1);
+  const texel = (x, y) => {{
+    const at = base + (y * size + x) * 4;
+    return [q16_from_u8(cube[at]), q16_from_u8(cube[at + 1]),
+            q16_from_u8(cube[at + 2]), q16_from_u8(cube[at + 3])];
+  }};
+  return q16_bilinear4(texel(x0, y0), texel(x1, y0), texel(x0, y1), texel(x1, y1), fux, fvy);
+}}
+
+export function q16_ibl_sample_js(cube, size, dir) {{
+  const fuv = q16_cube_face_uv(dir);
+  const base = fuv[0] * size * size * 4;
+  return q16_cube_sample_face_js(cube, base, size, fuv[1], fuv[2]);
 }}
 
 export function grainEncodePixelJs(v) {{

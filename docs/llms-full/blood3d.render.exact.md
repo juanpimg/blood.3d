@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 66 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 70 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -96,6 +96,16 @@ Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
 
 Clamp to `[lo, hi]`.
 
+### `pub fn q16_cube_face_uv(dir: [i32; 3]) -> [i32; 3]`
+
+Cube face and UV (Q16.16) for a direction vector (`face` 0..5:
++X,-X,+Y,-Y,+Z,-Z).
+
+### `pub fn q16_cube_sample_face(cube: [u8], base: u64, size: u32, u: i32, v: i32) -> [i32; 4]`
+
+Bilinear clamp-to-edge sample of one cube face (`size x size` RGBA8)
+starting at byte `base` inside `cube`.
+
 ### `pub fn q16_div(a: i32, b: i32) -> i32`
 
 Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).
@@ -132,6 +142,15 @@ GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.
 ### `pub fn q16_grain_noise(h: u32) -> i32`
 
 Maps the grain hash to signed Q16.16 noise in `[-32768, 32768]`.
+
+### `pub fn q16_ibl_mip(roughness: i32, levels: u32) -> u32`
+
+GGX mip index for `roughness` in `[0, 1]` across `levels` mips
+(`round(roughness * (levels - 1))`).
+
+### `pub fn q16_ibl_sample(cube: [u8], size: u32, dir: [i32; 3]) -> [i32; 4]`
+
+IBL specular sample: direction -> face/UV -> bilinear face sample.
 
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 

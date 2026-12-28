@@ -149,3 +149,40 @@ test "q16: shadow PCF4 lookup (lit/shadowed/bias/mixed)" {
     assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 49152i32, 16384i32, 45000i32, 0i32) == 0i32
     assert q16_shadow_pcf4(mixed.view_of(), 2u32, 2u32, 32768i32, 16384i32, 35000i32, 0i32) == 32768i32
 }
+
+test "q16: IBL cube face/UV, mip selection and face sampling" {
+    let px = q16_cube_face_uv([65536i32, 0i32, 0i32])
+    assert px[0u64] == 0i32 && px[1u64] == 32768i32 && px[2u64] == 32768i32
+    let nx = q16_cube_face_uv([-65536i32, 0i32, 0i32])
+    assert nx[0u64] == 1i32
+    let py = q16_cube_face_uv([0i32, 65536i32, 0i32])
+    assert py[0u64] == 2i32
+    let ny = q16_cube_face_uv([0i32, -65536i32, 0i32])
+    assert ny[0u64] == 3i32
+    let pz = q16_cube_face_uv([0i32, 0i32, 65536i32])
+    assert pz[0u64] == 4i32
+    let nz = q16_cube_face_uv([0i32, 0i32, -65536i32])
+    assert nz[0u64] == 5i32
+    let diag = q16_cube_face_uv([65536i32, 32768i32, 0i32])
+    assert diag[0u64] == 0i32 && diag[1u64] == 32768i32 && diag[2u64] == 16384i32
+
+    assert q16_ibl_mip(0i32, 5u32) == 0u32
+    assert q16_ibl_mip(65536i32, 5u32) == 4u32
+    assert q16_ibl_mip(32768i32, 5u32) == 2u32
+    assert q16_ibl_mip(32768i32, 1u32) == 0u32
+
+    let cube: Vec<u8> = Vec.new()
+    // 6 faces of 1x1 RGBA8: red, green, blue, yellow, white, black
+    cube.push(255u8); cube.push(0u8); cube.push(0u8); cube.push(255u8)
+    cube.push(0u8); cube.push(255u8); cube.push(0u8); cube.push(255u8)
+    cube.push(0u8); cube.push(0u8); cube.push(255u8); cube.push(255u8)
+    cube.push(255u8); cube.push(255u8); cube.push(0u8); cube.push(255u8)
+    cube.push(255u8); cube.push(255u8); cube.push(255u8); cube.push(255u8)
+    cube.push(0u8); cube.push(0u8); cube.push(0u8); cube.push(255u8)
+    let red = q16_ibl_sample(cube.view_of(), 1u32, [65536i32, 0i32, 0i32])
+    assert red[0u64] == 65536i32 && red[1u64] == 0i32 && red[2u64] == 0i32 && red[3u64] == 65536i32
+    let blue = q16_ibl_sample(cube.view_of(), 1u32, [0i32, 65536i32, 0i32])
+    assert blue[0u64] == 0i32 && blue[2u64] == 65536i32
+    let black = q16_ibl_sample(cube.view_of(), 1u32, [0i32, 0i32, -65536i32])
+    assert black[0u64] == 0i32 && black[3u64] == 65536i32
+}
