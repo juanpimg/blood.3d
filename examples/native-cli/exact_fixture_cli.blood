@@ -31,6 +31,22 @@ pub struct ExactFixtureJson {
     pub tex_w: u32
     /// Base texture height.
     pub tex_h: u32
+    /// 1 Q16.16 ambient-occlusion factor per triangle.
+    pub aos: Vec<i32>
+    /// 3 Q16.16 emissive RGB values per triangle.
+    pub emissive: Vec<i32>
+    /// Q16.16 emissive strength.
+    pub emissive_strength: i32
+    /// Q16.16 ambient RGB.
+    pub ambient: Vec<i32>
+    /// Environment cubemap RGBA8 (6 faces of `env_size x env_size`).
+    pub env_cube: Vec<u8>
+    /// Environment cubemap face size.
+    pub env_size: u32
+    /// Split-sum BRDF LUT `(scale, bias)` Q16.16 pairs (`brdf_size x brdf_size`).
+    pub brdf_lut: Vec<i32>
+    /// BRDF LUT size.
+    pub brdf_size: u32
     /// Q16.16 light direction.
     pub light_dir: Vec<i32>
     /// Q16.16 light color.
@@ -205,12 +221,47 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         base_tex.push(255u8)
         ti += 1u64
     }
+    let nt = table.bases.len() / 3u64
+    let aos: Vec<i32> = Vec.with_capacity(nt)
+    let emissive: Vec<i32> = Vec.with_capacity(nt * 3u64)
+    let ai = 0u64
+    while ai < nt {
+        aos.push(32768i32 + ((ai * 4096u64) % 32769u64).to_i32())
+        emissive.push(((ai * 2048u64) % 8193u64).to_i32())
+        emissive.push(0i32)
+        emissive.push(0i32)
+        ai += 1u64
+    }
+    let env_cube: Vec<u8> = Vec.with_capacity(96u64)
+    let fi = 0u64
+    while fi < 6u64 {
+        let pi = 0u64
+        while pi < 4u64 {
+            env_cube.push(((fi * 30u64 + pi * 11u64 + 20u64) % 256u64).to_u8())
+            env_cube.push(((fi * 17u64 + pi * 23u64 + 40u64) % 256u64).to_u8())
+            env_cube.push(((fi * 11u64 + pi * 31u64 + 60u64) % 256u64).to_u8())
+            env_cube.push(255u8)
+            pi += 1u64
+        }
+        fi += 1u64
+    }
+    let brdf_lut: Vec<i32> = Vec.with_capacity(32u64)
+    let bi = 0u64
+    while bi < 16u64 {
+        brdf_lut.push(((bi * 3571u64 + 1000u64) % 65537u64).to_i32())
+        brdf_lut.push(((bi * 1237u64 + 500u64) % 32769u64).to_i32())
+        bi += 1u64
+    }
+    let ambient_v: Vec<i32> = vec3_i32(4096i32, 4096i32, 4096i32)
     let hdr: Vec<i32> = Vec.filled(n * 4u64, 0i32)
-    blood3d.render.exact.exact_shade_pbr_textured(vis, table.normals.view_of(), table.bases.view_of(),
+    blood3d.render.exact.exact_shade_pbr_ibl(vis, table.normals.view_of(), table.bases.view_of(),
         table.metallic.view_of(), table.roughness.view_of(), table.uvs.view_of(),
         base_tex.view_of(), 4u32, 4u32, shadow.view_of(),
         [0i32, 0i32, 65536i32], [65536i32, 65536i32, 65536i32], [0i32, 0i32, 65536i32],
-        sh9.view_of(), [0i32, 0i32, 0i32, 65536i32], mut hdr)
+        sh9.view_of(), [4096i32, 4096i32, 4096i32],
+        env_cube.view_of(), 2u32, brdf_lut.view_of(), 4u32,
+        aos.view_of(), emissive.view_of(), 32768i32,
+        [0i32, 0i32, 0i32, 65536i32], mut hdr)
     let post: Vec<i32> = Vec.filled(n * 4u64, 0i32)
     let pi = 0u64
     while pi < n {
@@ -242,6 +293,14 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         base_tex
         tex_w: 4u32
         tex_h: 4u32
+        aos
+        emissive
+        emissive_strength: 32768i32
+        ambient: ambient_v
+        env_cube
+        env_size: 2u32
+        brdf_lut
+        brdf_size: 4u32
         light_dir: vec3_i32(0i32, 0i32, 65536i32)
         light_color: vec3_i32(65536i32, 65536i32, 65536i32)
         view_dir: vec3_i32(0i32, 0i32, 65536i32)

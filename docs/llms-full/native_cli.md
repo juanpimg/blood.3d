@@ -198,6 +198,14 @@ probe (`bench/browser/exact-probe.html`).
 - `base_tex`: Base color RGBA8 texture (`tex_w x tex_h`).
 - `tex_w`: Base texture width.
 - `tex_h`: Base texture height.
+- `aos`: 1 Q16.16 ambient-occlusion factor per triangle.
+- `emissive`: 3 Q16.16 emissive RGB values per triangle.
+- `emissive_strength`: Q16.16 emissive strength.
+- `ambient`: Q16.16 ambient RGB.
+- `env_cube`: Environment cubemap RGBA8 (6 faces of `env_size x env_size`).
+- `env_size`: Environment cubemap face size.
+- `brdf_lut`: Split-sum BRDF LUT `(scale, bias)` Q16.16 pairs (`brdf_size x brdf_size`).
+- `brdf_size`: BRDF LUT size.
 - `light_dir`: Q16.16 light direction.
 - `light_color`: Q16.16 light color.
 - `view_dir`: Q16.16 view direction.

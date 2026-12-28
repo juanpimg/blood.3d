@@ -22,6 +22,15 @@ import {
   srgb_encode_q16_u8_dither,
   q16_to_u8_linear,
   q16_sample_rgba8_js,
+  q16_reflect3,
+  q16_ibl_sample_js,
+  q16_brdf_lut_sample_js,
+  q16_ibl_specular,
+  q16_pbr_indirect,
+  q16_pbr_combine,
+  q16_f0,
+  q16_lambert,
+  q16_clamp,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -77,15 +86,20 @@ export function sceneBytesJs(fx) {
           q16_mul(fx.bases[t * 3 + 1], texel[1]),
           q16_mul(fx.bases[t * 3 + 2], texel[2]),
         ];
-        const direct = q16_pbr_direct(base, nn, fx.light_dir, fx.view_dir, fx.light_color,
-          fx.metallic[t], fx.roughness[t]);
-        const amb = q16_sh9_eval(nn, SH_COEFFS);
-        const sh = fx.shadow[i];
-        col = [
-          q16_add_sat(q16_mul(direct[0], sh), q16_mul(base[0], amb[0])),
-          q16_add_sat(q16_mul(direct[1], sh), q16_mul(base[1], amb[1])),
-          q16_add_sat(q16_mul(direct[2], sh), q16_mul(base[2], amb[2])),
-        ];
+        const m = fx.metallic[t];
+        const rough = fx.roughness[t];
+        const direct = q16_pbr_direct(base, nn, fx.light_dir, fx.view_dir, fx.light_color, m, rough);
+        const sh = q16_clamp(fx.shadow[i], 0, 65536);
+        const dsh = [q16_mul(direct[0], sh), q16_mul(direct[1], sh), q16_mul(direct[2], sh)];
+        const indirect = q16_pbr_indirect(base, m, nn, fx.view_dir, fx.aos[t], SH_COEFFS, fx.ambient);
+        const rdir = q16_reflect3(nn, fx.view_dir);
+        const env = q16_ibl_sample_js(fx.env_cube, fx.env_size, rdir);
+        const ndv = q16_lambert(nn, fx.view_dir);
+        const ab = q16_brdf_lut_sample_js(fx.brdf_lut, fx.brdf_size, ndv, rough);
+        const f0 = [q16_f0(base[0], m), q16_f0(base[1], m), q16_f0(base[2], m)];
+        const spec = q16_ibl_specular([env[0], env[1], env[2]], f0, ab);
+        const em = [fx.emissive[t * 3], fx.emissive[t * 3 + 1], fx.emissive[t * 3 + 2]];
+        col = q16_pbr_combine(dsh, indirect, spec, em, fx.emissive_strength);
       }
       let pc = q16_film_grain(col[0], col[1], col[2], x, y, fx.grain_seed, fx.grain_strength);
       pc = q16_vignette(pc[0], pc[1], pc[2], x, y, W, H, fx.vignette_strength);
@@ -124,6 +138,13 @@ uniform isampler2D uShadow;
 uniform isampler2D uUv;
 uniform isampler2D uBaseTex;
 uniform ivec2 uTexSize;
+uniform isampler2D uEnvTex;
+uniform isampler2D uBrdfTex;
+uniform isampler2D uAoEmis;
+uniform int uEnvSize;
+uniform int uBrdfSize;
+uniform ivec3 uAmbient;
+uniform int uEmisStrength;
 uniform ivec3 uLightDir;
 uniform ivec3 uViewDir;
 uniform ivec3 uLightColor;
@@ -162,12 +183,18 @@ void main() {
     ivec4 texel = q16_sample_rgba8(uBaseTex, uTexSize.x, uTexSize.y, u, v);
     ivec3 base = ivec3(q16_mul(m0.x, texel.x), q16_mul(m0.y, texel.y), q16_mul(m0.z, texel.z));
     ivec3 nn = q16_normalize3(q16_bary3(vis.y, vis.z, vis.w, n0, n1, n2));
+    ivec4 ae = texelFetch(uAoEmis, ivec2(t, 0), 0);
     ivec3 direct = q16_pbr_direct(base, nn, uLightDir, uViewDir, uLightColor, metal, rough);
-    ivec3 amb = q16_sh9_eval_fixed(nn);
-    col = ivec3(
-      q16_add_sat(q16_mul(direct.x, sh), q16_mul(base.x, amb.x)),
-      q16_add_sat(q16_mul(direct.y, sh), q16_mul(base.y, amb.y)),
-      q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, amb.z)));
+    int shc = q16_clamp(sh, 0, 65536);
+    ivec3 dsh = ivec3(q16_mul(direct.x, shc), q16_mul(direct.y, shc), q16_mul(direct.z, shc));
+    ivec3 indirect = q16_pbr_indirect(base, metal, nn, uViewDir, ae.x, uAmbient);
+    ivec3 rdir = q16_reflect3(nn, uViewDir);
+    ivec4 env = q16_ibl_sample(uEnvTex, uEnvSize, rdir);
+    int ndv = q16_lambert(nn, uViewDir);
+    ivec2 ab = q16_brdf_lut_sample(uBrdfTex, uBrdfSize, ndv, rough);
+    ivec3 f0 = ivec3(q16_f0(base.x, metal), q16_f0(base.y, metal), q16_f0(base.z, metal));
+    ivec3 spec = q16_ibl_specular(ivec3(env.x, env.y, env.z), f0, ab);
+    col = q16_pbr_combine(dsh, indirect, spec, ivec3(ae.y, ae.z, ae.w), uEmisStrength);
   }
   ivec3 pc = q16_film_grain(col.x, col.y, col.z, uint(c.x), uint(c.y), uGrainSeed, uGrainStrength);
   pc = q16_vignette(pc.x, pc.y, pc.z, uint(c.x), uint(c.y), uint(uW), uint(uH), uVignetteStrength);
@@ -257,6 +284,33 @@ export async function renderExactGL2(fx) {
   makeIntTex(gl, 7, new Int32Array(EXACT_POW22_LUT), 257, 1, gl.R32I, gl.RED_INTEGER);
   makeIntTex(gl, 9, uvData, T * 3, 1, gl.RGBA32I, gl.RGBA_INTEGER);
   makeIntTex(gl, 10, baseData, fx.tex_w, fx.tex_h, gl.RGBA32I, gl.RGBA_INTEGER);
+  const es = fx.env_size;
+  const envData = new Int32Array(6 * es * es * 4);
+  for (let f = 0; f < 6; f++) {
+    for (let y = 0; y < es; y++) {
+      for (let x = 0; x < es; x++) {
+        const src = ((f * es + y) * es + x) * 4;
+        const dst = (y * (6 * es) + f * es + x) * 4;
+        for (let c = 0; c < 4; c++) envData[dst + c] = fx.env_cube[src + c];
+      }
+    }
+  }
+  makeIntTex(gl, 11, envData, 6 * es, es, gl.RGBA32I, gl.RGBA_INTEGER);
+  const bs = fx.brdf_size;
+  const brdfData = new Int32Array(bs * bs * 4);
+  for (let i = 0; i < bs * bs; i++) {
+    brdfData[i * 4] = fx.brdf_lut[i * 2];
+    brdfData[i * 4 + 1] = fx.brdf_lut[i * 2 + 1];
+  }
+  makeIntTex(gl, 12, brdfData, bs, bs, gl.RGBA32I, gl.RGBA_INTEGER);
+  const aoData = new Int32Array(T * 4);
+  for (let t = 0; t < T; t++) {
+    aoData[t * 4] = fx.aos[t];
+    aoData[t * 4 + 1] = fx.emissive[t * 3];
+    aoData[t * 4 + 2] = fx.emissive[t * 3 + 1];
+    aoData[t * 4 + 3] = fx.emissive[t * 3 + 2];
+  }
+  makeIntTex(gl, 13, aoData, T, 1, gl.RGBA32I, gl.RGBA_INTEGER);
 
   gl.uniform1i(gl.getUniformLocation(prog, "uVis"), 0);
   gl.uniform1i(gl.getUniformLocation(prog, "uNorm"), 1);
@@ -269,6 +323,13 @@ export async function renderExactGL2(fx) {
   gl.uniform1i(gl.getUniformLocation(prog, "uUv"), 9);
   gl.uniform1i(gl.getUniformLocation(prog, "uBaseTex"), 10);
   gl.uniform2i(gl.getUniformLocation(prog, "uTexSize"), fx.tex_w, fx.tex_h);
+  gl.uniform1i(gl.getUniformLocation(prog, "uEnvTex"), 11);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBrdfTex"), 12);
+  gl.uniform1i(gl.getUniformLocation(prog, "uAoEmis"), 13);
+  gl.uniform1i(gl.getUniformLocation(prog, "uEnvSize"), fx.env_size);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBrdfSize"), fx.brdf_size);
+  gl.uniform3i(gl.getUniformLocation(prog, "uAmbient"), fx.ambient[0], fx.ambient[1], fx.ambient[2]);
+  gl.uniform1i(gl.getUniformLocation(prog, "uEmisStrength"), fx.emissive_strength);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightDir"), fx.light_dir[0], fx.light_dir[1], fx.light_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uViewDir"), fx.view_dir[0], fx.view_dir[1], fx.view_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightColor"), fx.light_color[0], fx.light_color[1], fx.light_color[2]);
@@ -307,9 +368,12 @@ const WGSL_SCENE_MAIN = `
 @group(0) @binding(6) var<storage, read> smat1: array<vec4<i32>>;
 @group(0) @binding(7) var<storage, read> sshadow: array<i32>;
 @group(0) @binding(8) var<storage, read_write> sout: array<u32>;
-@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 7>;
+@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 8>;
 @group(0) @binding(10) var<storage, read> suv: array<vec4<i32>>;
 @group(0) @binding(11) var<storage, read> sbase: array<u32>;
+@group(0) @binding(12) var<storage, read> senv: array<u32>;
+@group(0) @binding(13) var<storage, read> sbrdf: array<vec4<i32>>;
+@group(0) @binding(14) var<storage, read> saoe: array<vec4<i32>>;
 ${EXACT_WGSL}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -362,12 +426,42 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let light = vec3<i32>(sparams[0].x, sparams[0].y, sparams[0].z);
     let view = vec3<i32>(sparams[1].x, sparams[1].y, sparams[1].z);
     let lcol = vec3<i32>(sparams[2].x, sparams[2].y, sparams[2].z);
+    let ae = saoe[t];
     let direct = q16_pbr_direct(base, nn, light, view, lcol, metal, rough);
-    let amb = q16_sh9_eval_fixed(nn);
-    col = vec3<i32>(
-      q16_add_sat(q16_mul(direct.x, sh), q16_mul(base.x, amb.x)),
-      q16_add_sat(q16_mul(direct.y, sh), q16_mul(base.y, amb.y)),
-      q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, amb.z)));
+    let shc = q16_clamp(sh, 0, 65536);
+    let dsh = vec3<i32>(q16_mul(direct.x, shc), q16_mul(direct.y, shc), q16_mul(direct.z, shc));
+    let amb = vec3<i32>(sparams[7].x, sparams[7].y, sparams[7].z);
+    let indirect = q16_pbr_indirect(base, metal, nn, view, ae.x, amb);
+    let rdir = q16_reflect3(nn, view);
+    let fuv = q16_cube_face_uv(rdir);
+    let es = sparams[6].z;
+    let efx = q16_clamp(fuv.y, 0, 65536) * es - 32768;
+    let efy = q16_clamp(fuv.z, 0, 65536) * es - 32768;
+    let eix = q16_floor16(efx);
+    let eiy = q16_floor16(efy);
+    let efux = efx - eix * 65536;
+    let efvy = efy - eiy * 65536;
+    let ex0 = select(select(eix, es - 1, eix > es - 1), 0, eix < 0);
+    let ex1 = select(select(eix + 1, es - 1, eix + 1 > es - 1), 0, eix + 1 < 0);
+    let ey0 = select(select(eiy, es - 1, eiy > es - 1), 0, eiy < 0);
+    let ey1 = select(select(eiy + 1, es - 1, eiy + 1 > es - 1), 0, eiy + 1 < 0);
+    let eface = fuv.x;
+    let ep00 = senv[u32((eface * es + ey0) * es + ex0)];
+    let ep10 = senv[u32((eface * es + ey0) * es + ex1)];
+    let ep01 = senv[u32((eface * es + ey1) * es + ex0)];
+    let ep11 = senv[u32((eface * es + ey1) * es + ex1)];
+    let et00 = vec4<i32>(q16_from_u8(i32(ep00 & 255u)), q16_from_u8(i32((ep00 >> 8u) & 255u)), q16_from_u8(i32((ep00 >> 16u) & 255u)), q16_from_u8(i32((ep00 >> 24u) & 255u)));
+    let et10 = vec4<i32>(q16_from_u8(i32(ep10 & 255u)), q16_from_u8(i32((ep10 >> 8u) & 255u)), q16_from_u8(i32((ep10 >> 16u) & 255u)), q16_from_u8(i32((ep10 >> 24u) & 255u)));
+    let et01 = vec4<i32>(q16_from_u8(i32(ep01 & 255u)), q16_from_u8(i32((ep01 >> 8u) & 255u)), q16_from_u8(i32((ep01 >> 16u) & 255u)), q16_from_u8(i32((ep01 >> 24u) & 255u)));
+    let et11 = vec4<i32>(q16_from_u8(i32(ep11 & 255u)), q16_from_u8(i32((ep11 >> 8u) & 255u)), q16_from_u8(i32((ep11 >> 16u) & 255u)), q16_from_u8(i32((ep11 >> 24u) & 255u)));
+    let env = q16_bilinear4(et00, et10, et01, et11, efux, efvy);
+    let ndv = q16_lambert(nn, view);
+    let bs = sparams[6].w;
+    let bc = q16_brdf_lut_index(bs, ndv, rough);
+    let bp = sbrdf[u32(bc.y * bs + bc.x)];
+    let f0 = vec3<i32>(q16_f0(base.x, metal), q16_f0(base.y, metal), q16_f0(base.z, metal));
+    let spec = q16_ibl_specular(vec3<i32>(env.x, env.y, env.z), f0, vec2<i32>(bp.x, bp.y));
+    col = q16_pbr_combine(dsh, indirect, spec, vec3<i32>(ae.y, ae.z, ae.w), sparams[7].w);
   }
   let g0 = q16_film_grain(col.x, col.y, col.z, x, y, bitcast<u32>(sparams[4].z), sparams[4].w);
   let v0 = q16_vignette(g0.x, g0.y, g0.z, x, y, w, u32(sparams[4].y), sparams[5].x);
@@ -446,7 +540,7 @@ export async function renderExactWGPU(fx) {
     basePacked[i] = (fx.base_tex[i * 4] | (fx.base_tex[i * 4 + 1] << 8)
       | (fx.base_tex[i * 4 + 2] << 16) | (fx.base_tex[i * 4 + 3] << 24)) >>> 0;
   }
-  const params = new Int32Array(28);
+  const params = new Int32Array(32);
   params[0] = fx.light_dir[0]; params[1] = fx.light_dir[1]; params[2] = fx.light_dir[2];
   params[4] = fx.view_dir[0]; params[5] = fx.view_dir[1]; params[6] = fx.view_dir[2];
   params[8] = fx.light_color[0]; params[9] = fx.light_color[1]; params[10] = fx.light_color[2];
@@ -454,6 +548,9 @@ export async function renderExactWGPU(fx) {
   params[16] = W; params[17] = H; params[18] = fx.grain_seed; params[19] = fx.grain_strength;
   params[20] = fx.vignette_strength; params[21] = fx.use_agx ? 1 : 0; params[22] = fx.dither ? 1 : 0;
   params[24] = fx.tex_w; params[25] = fx.tex_h;
+  params[26] = fx.env_size; params[27] = fx.brdf_size;
+  params[28] = fx.ambient[0]; params[29] = fx.ambient[1]; params[30] = fx.ambient[2];
+  params[31] = fx.emissive_strength;
 
   const inVis = mk(visData);
   const inNorm = mk(normData);
@@ -462,6 +559,28 @@ export async function renderExactWGPU(fx) {
   const inShadow = mk(shData);
   const inUv = mk(uvData);
   const inBase = mk(basePacked);
+  const es = fx.env_size;
+  const envPacked = new Uint32Array(6 * es * es);
+  for (let i = 0; i < envPacked.length; i++) {
+    envPacked[i] = (fx.env_cube[i * 4] | (fx.env_cube[i * 4 + 1] << 8)
+      | (fx.env_cube[i * 4 + 2] << 16) | (fx.env_cube[i * 4 + 3] << 24)) >>> 0;
+  }
+  const inEnv = mk(envPacked);
+  const bs = fx.brdf_size;
+  const brdfData = new Int32Array(bs * bs * 4);
+  for (let i = 0; i < bs * bs; i++) {
+    brdfData[i * 4] = fx.brdf_lut[i * 2];
+    brdfData[i * 4 + 1] = fx.brdf_lut[i * 2 + 1];
+  }
+  const inBrdf = mk(brdfData);
+  const aoData = new Int32Array(T * 4);
+  for (let t = 0; t < T; t++) {
+    aoData[t * 4] = fx.aos[t];
+    aoData[t * 4 + 1] = fx.emissive[t * 3];
+    aoData[t * 4 + 2] = fx.emissive[t * 3 + 1];
+    aoData[t * 4 + 3] = fx.emissive[t * 3 + 2];
+  }
+  const inAo = mk(aoData);
   const inLut = mk(new Int32Array(EXACT_SRGB_ENC_LUT));
   const inAgx = mk(new Int32Array(EXACT_AGX_CURVE_LUT));
   const inPow = mk(new Int32Array(EXACT_POW22_LUT));
@@ -485,6 +604,9 @@ export async function renderExactWGPU(fx) {
       { binding: 9, resource: { buffer: inParams } },
       { binding: 10, resource: { buffer: inUv } },
       { binding: 11, resource: { buffer: inBase } },
+      { binding: 12, resource: { buffer: inEnv } },
+      { binding: 13, resource: { buffer: inBrdf } },
+      { binding: 14, resource: { buffer: inAo } },
     ],
   });
   const encoder = device.createCommandEncoder();

@@ -72,7 +72,8 @@
   `q16_fxaa_cross` (overlay/SSAO/bloom/FXAA); `shade.blood` compone `exact_shade_lambert`
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) y
   `exact_shade_pbr_textured` (UV interpoladas + textura base RGBA8 bilineal
-  repeat) sobre `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae
+  repeat) y `exact_shade_pbr_ibl` (directo con sombra + indirecto difuso +
+  especular IBL cubemap/BRDF LUT + emisivo) sobre `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae
   normales, base, metallic, roughness y UVs por triángulo desde el
   `RenderList`/stores real y se conecta con la visibilidad
   capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
@@ -84,7 +85,7 @@
   `indirect_pixel` y `combine_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
-  `exact_shade_pbr_textured` + post + encode): **CPU Blood == CPU JS == WebGL2 ==
+  `exact_shade_pbr_ibl` + post + encode): **CPU Blood == CPU JS == WebGL2 ==
   WebGPU, 0 mismatches** (Chrome 159). Módulo reutilizable
   `bench/browser/exact-render.js` (`renderExactGL2`/`renderExactWGPU`) usado por
   `exact-probe.html`, `exact-scene.html` y la ruta `exact=1` de

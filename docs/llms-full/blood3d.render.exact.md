@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 82 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 83 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -394,6 +394,13 @@ modulated by the triangle base color.
 per triangle, `shadow` 1 Q16.16 value per pixel (0 = fully shadowed,
 65536 = lit) and `sh9` 27 Q16.16 coefficients (9 x RGB). `out` holds
 `width * height * 4` Q16.16 RGBA entries.
+
+### `pub fn exact_shade_pbr_ibl(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], tex_w: u32, tex_h: u32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], ambient: [i32; 3], env_cube: [u8], env_size: u32, brdf_lut: [i32], brdf_size: u32, aos: [i32], emissive: [i32], emissive_strength: i32, background: [i32; 4], mut out: Vec<i32>)`
+
+Full exact PBR shading: textured base color, direct PBR scaled by per-pixel
+shadow, indirect diffuse IBL (`q16_pbr_indirect`), specular IBL
+(`q16_reflect3` + `q16_ibl_sample` + `q16_brdf_lut_sample` +
+`q16_ibl_specular`), emissive and combine (`q16_pbr_combine`).
 
 ### `pub fn exact_shade_pbr_textured(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], tex_w: u32, tex_h: u32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], background: [i32; 4], mut out: Vec<i32>)`
 

@@ -113,3 +113,57 @@ test "exact shade: textured PBR modulates base color by sampled UV texel" {
     assert out[0u64] > out[1u64] && out[1u64] > out[2u64] && out[2u64] > 0i32
     assert out[3u64] == 65536i32
 }
+
+test "exact shade: full PBR adds indirect diffuse, specular IBL and emissive" {
+    let vis = ExactVisibility.new(1u32, 1u32)
+    vis.write_pixel(0u32, 0u32, 0u32, 1.0, 0.0, 0.0, 0.5)
+    let normals: Vec<i32> = Vec.new()
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    let bases: Vec<i32> = Vec.new()
+    bases.push(65536i32); bases.push(65536i32); bases.push(65536i32)
+    let metallic: Vec<i32> = Vec.new(); metallic.push(0i32)
+    let roughness: Vec<i32> = Vec.new(); roughness.push(32768i32)
+    let uvs: Vec<i32> = Vec.new()
+    uvs.push(16384i32); uvs.push(16384i32)
+    uvs.push(16384i32); uvs.push(16384i32)
+    uvs.push(16384i32); uvs.push(16384i32)
+    let tex: Vec<u8> = Vec.filled(16u64, 255u8)
+    let shadow: Vec<i32> = Vec.new(); shadow.push(65536i32)
+    let sh9: Vec<i32> = Vec.filled(27u64, 0i32)
+    let ambient: [i32; 3] = [0i32, 0i32, 0i32]
+    let cube: Vec<u8> = Vec.new()
+    let f = 0u64
+    while f < 6u64 {
+        let px = 0u64
+        while px < 16u64 {
+            cube.push(128u8); cube.push(128u8); cube.push(128u8); cube.push(255u8)
+            px += 1u64
+        }
+        f += 1u64
+    }
+    let brdf: Vec<i32> = Vec.new()
+    let k = 0u64
+    while k < 32u64 { brdf.push(32768i32); k += 1u64 }
+    let aos: Vec<i32> = Vec.new(); aos.push(65536i32)
+    let emissive: Vec<i32> = Vec.new()
+    emissive.push(16384i32); emissive.push(0i32); emissive.push(0i32)
+    let out: Vec<i32> = Vec.filled(4u64, 0i32)
+    exact_shade_pbr_ibl(vis, normals.view_of(), bases.view_of(), metallic.view_of(),
+        roughness.view_of(), uvs.view_of(), tex.view_of(), 2u32, 2u32, shadow.view_of(),
+        [0i32, 0i32, 65536i32], [65536i32, 65536i32, 65536i32], [0i32, 0i32, 65536i32],
+        sh9.view_of(), ambient, cube.view_of(), 2u32, brdf.view_of(), 4u32,
+        aos.view_of(), emissive.view_of(), 32768i32, [0i32, 0i32, 0i32, 65536i32], mut out)
+    assert out[0u64] > 0i32 && out[3u64] == 65536i32
+    // With all-black environment and zero direct/shadow, only emissive remains.
+    let black_cube: Vec<u8> = Vec.filled(6u64 * 16u64, 0u8)
+    let zero_sh: Vec<i32> = Vec.filled(27u64, 0i32)
+    let dark: Vec<i32> = Vec.filled(4u64, 0i32)
+    exact_shade_pbr_ibl(vis, normals.view_of(), bases.view_of(), metallic.view_of(),
+        roughness.view_of(), uvs.view_of(), tex.view_of(), 2u32, 2u32, shadow.view_of(),
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        zero_sh.view_of(), ambient, black_cube.view_of(), 2u32, brdf.view_of(), 4u32,
+        aos.view_of(), emissive.view_of(), 32768i32, [0i32, 0i32, 0i32, 65536i32], mut dark)
+    assert dark[0u64] == 8192i32 && dark[1u64] == 0i32 && dark[2u64] == 0i32
+}
