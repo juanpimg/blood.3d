@@ -72,3 +72,69 @@ pub fn q16_to_u8_linear(v: i32) -> u8 {
     let q = ((x.to_i64() * 255i64 + 32768i64) / 65536i64).to_i32()
     q16_clamp(q, 0i32, 255i32).to_u8()
 }
+
+/// Q16.16 dot product of two 3-vectors (saturating).
+pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32 {
+    let s = 0i32
+    let k = 0u64
+    while k < 3u64 {
+        s = q16_add_sat(s, q16_mul(a[k], b[k]))
+        k += 1u64
+    }
+    s
+}
+
+/// Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
+pub fn q16_bary3(b0: i32, b1: i32, b2: i32,
+                a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let k = 0u64
+    while k < 3u64 {
+        let s = q16_add_sat(
+            q16_add_sat(q16_mul(b0, a0[k]), q16_mul(b1, a1[k])),
+            q16_mul(b2, a2[k]))
+        out[k] = s
+        k += 1u64
+    }
+    out
+}
+
+/// Q16.16 reciprocal square root via range reduction and Newton iterations.
+/// Returns `0` for `x <= 0`.
+pub fn q16_rsqrt(x: i32) -> i32 {
+    if x <= 0i32 { return 0i32 }
+    let m = x
+    let s = 0i32
+    while m >= 262144i32 { m = m >> 2i32; s += 1i32 }
+    while m < 65536i32 { m = m << 2i32; s -= 1i32 }
+    let y0 = if m < 131072i32 { 65536i32 } else { 32768i32 }
+    let y1 = q16_mul(q16_mul(y0, q16_sub_sat(196608i32, q16_mul(m, q16_mul(y0, y0)))), 32768i32)
+    let y2 = q16_mul(q16_mul(y1, q16_sub_sat(196608i32, q16_mul(m, q16_mul(y1, y1)))), 32768i32)
+    let y3 = q16_mul(q16_mul(y2, q16_sub_sat(196608i32, q16_mul(m, q16_mul(y2, y2)))), 32768i32)
+    let y4 = q16_mul(q16_mul(y3, q16_sub_sat(196608i32, q16_mul(m, q16_mul(y3, y3)))), 32768i32)
+    let y5 = q16_mul(q16_mul(y4, q16_sub_sat(196608i32, q16_mul(m, q16_mul(y4, y4)))), 32768i32)
+    if s > 0i32 {
+        if s >= 17i32 { return 0i32 }
+        return q16_mul(y5, 65536i32 >> s)
+    }
+    if s < 0i32 {
+        let k = 0i32 - s
+        if k > 14i32 { return 2147483647i32 }
+        return q16_mul(y5, 65536i32 << k)
+    }
+    y5
+}
+
+/// Q16.16 normalize a 3-vector (zero vector stays zero).
+pub fn q16_normalize3(v: [i32; 3]) -> [i32; 3] {
+    let len2 = q16_dot3(v, v)
+    if len2 <= 0i32 { return [0i32, 0i32, 0i32] }
+    let inv = q16_rsqrt(len2)
+    [q16_mul(v[0], inv), q16_mul(v[1], inv), q16_mul(v[2], inv)]
+}
+
+/// Q16.16 Lambert term `max(0, dot(n, l))`.
+pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32 {
+    let d = q16_dot3(n, l)
+    if d < 0i32 { 0i32 } else { d }
+}

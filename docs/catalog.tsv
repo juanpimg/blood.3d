@@ -2073,10 +2073,15 @@ fn	blood3d.render.exact	encode_rgba8_q16	pub fn encode_rgba8_q16(r: i32, g: i32,
 fn	blood3d.render.exact	encode_visibility	pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8>	Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	exact_scene_hash	pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]	BLAKE3 hash of the canonical `B3DX` encoding of `s`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_add_sat	pub fn q16_add_sat(a: i32, b: i32) -> i32	Saturating add for Q16.16/i32.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_bary3	pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]	Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_clamp	pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32	Clamp to `[lo, hi]`.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_dot3	pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32	Q16.16 dot product of two 3-vectors (saturating).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_from_f32	pub fn q16_from_f32(v: f32) -> i32	Converts `f32` to Q16.16 with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_from_f64	pub fn q16_from_f64(v: f64) -> i32	Converts `f64` to Q16.16 with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_lambert	pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32	Q16.16 Lambert term `max(0, dot(n, l))`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_mul	pub fn q16_mul(a: i32, b: i32) -> i32	Q16.16 multiply with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_normalize3	pub fn q16_normalize3(v: [i32; 3]) -> [i32; 3]	Q16.16 normalize a 3-vector (zero vector stays zero).	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_rsqrt	pub fn q16_rsqrt(x: i32) -> i32	Q16.16 reciprocal square root via range reduction and Newton iterations. Returns `0` for `x <= 0`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_sub_sat	pub fn q16_sub_sat(a: i32, b: i32) -> i32	Saturating subtract for Q16.16/i32.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_to_u8_linear	pub fn q16_to_u8_linear(v: i32) -> u8	Linear (non-sRGB) Q16.16 to u8.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	srgb_encode_lut	pub fn srgb_encode_lut(x: i32) -> u8	Lookup sRGB encode for Q16.16 linear value using 257-entry LUT.	docs/llms-full/blood3d.render.exact.md

@@ -6,6 +6,11 @@ import {
   probeOps,
   probeExpected,
   encode_rgba8_plane_js,
+  q16_dot3,
+  q16_bary3,
+  q16_rsqrt,
+  q16_normalize3,
+  q16_lambert,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -476,6 +481,248 @@ async function runPlaneWGPU(hdr, w, h) {
   return compareBytes(encode_rgba8_plane_js(hdr, w, h, true), got);
 }
 
+
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z"];
+
+function packI32(v) {
+  const r = v >>> 0;
+  return [r & 255, (r >>> 8) & 255, (r >>> 16) & 255, (r >>> 24) & 255];
+}
+
+function makeShadeVectors(n) {
+  const edges = [0, 65536, 32768, -65536, 131072, -131072, 1, -1, 46341, 23170, 92682, 98304, -32768, 16384, -16384, 65535];
+  const out = [];
+  for (let i = 0; i < 16; i++) {
+    const v = [];
+    for (let k = 0; k < 16; k++) v.push(edges[(i * 5 + k * 3 + 1) % edges.length] | 0);
+    out.push(v);
+  }
+  let state = 0x1234567;
+  const next = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; return state; };
+  while (out.length < n) {
+    const v = [];
+    for (let k = 0; k < 16; k++) v.push(((next() % 240000) - 120000) | 0);
+    out.push(v);
+  }
+  return out;
+}
+
+function shadeExpected(op, v) {
+  const a = [v[0], v[1], v[2]];
+  const b = [v[4], v[5], v[6]];
+  if (op === "dot3") return packI32(q16_dot3(a, b));
+  if (op === "rsqrt") return packI32(q16_rsqrt(v[0]));
+  if (op === "lambert") return packI32(q16_lambert(a, b));
+  if (op.startsWith("bary_")) {
+    const r = q16_bary3(v[0], v[1], v[2], [v[4], v[5], v[6]], [v[8], v[9], v[10]], [v[12], v[13], v[14]]);
+    return packI32(op === "bary_x" ? r[0] : op === "bary_y" ? r[1] : r[2]);
+  }
+  if (op.startsWith("norm_")) {
+    const r = q16_normalize3(a);
+    return packI32(op === "norm_x" ? r[0] : op === "norm_y" ? r[1] : r[2]);
+  }
+  return [0, 0, 0, 0];
+}
+
+function compareShade(op, vectors, got) {
+  let mismatches = 0;
+  let first = null;
+  for (let i = 0; i < vectors.length; i++) {
+    const exp = shadeExpected(op, vectors[i]);
+    const g = got[i];
+    for (let k = 0; k < 4; k++) {
+      if (g[k] !== exp[k]) {
+        mismatches++;
+        if (!first) first = { index: i, op, expected: exp, got: [...g] };
+        break;
+      }
+    }
+  }
+  return { mismatches, first };
+}
+
+const GL_SHADE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp isampler2D;
+uniform isampler2D uIn0;
+uniform isampler2D uIn1;
+uniform isampler2D uIn2;
+uniform isampler2D uIn3;
+uniform int uOp;
+out vec4 fragColor;
+${EXACT_GLSL}
+void main() {
+  ivec2 c = ivec2(int(gl_FragCoord.x), 0);
+  ivec4 A = texelFetch(uIn0, c, 0);
+  ivec4 B = texelFetch(uIn1, c, 0);
+  ivec4 C = texelFetch(uIn2, c, 0);
+  ivec4 D = texelFetch(uIn3, c, 0);
+  int r = 0;
+  if (uOp == 0) { r = q16_dot3(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z)); }
+  else if (uOp == 1) { r = q16_rsqrt(A.x); }
+  else if (uOp == 2) { r = q16_lambert(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z)); }
+  else if (uOp >= 3 && uOp <= 5) {
+    ivec3 v = q16_bary3(A.x, A.y, A.z, ivec3(B.x, B.y, B.z), ivec3(C.x, C.y, C.z), ivec3(D.x, D.y, D.z));
+    r = uOp == 3 ? v.x : (uOp == 4 ? v.y : v.z);
+  } else if (uOp >= 6 && uOp <= 8) {
+    ivec3 v = q16_normalize3(ivec3(A.x, A.y, A.z));
+    r = uOp == 6 ? v.x : (uOp == 7 ? v.y : v.z);
+  }
+  uint ur = uint(r);
+  int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+  int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+  fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+}`;
+
+async function runShadeGL2(vectors) {
+  const n = vectors.length;
+  const canvas = document.createElement("canvas");
+  canvas.width = n; canvas.height = 1;
+  document.body.appendChild(canvas);
+  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return { ok: false, error: "no webgl2" };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileGL(gl, gl.VERTEX_SHADER, GL_VS));
+  gl.attachShader(prog, compileGL(gl, gl.FRAGMENT_SHADER, GL_SHADE_FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    return { ok: false, error: "link failed: " + gl.getProgramInfoLog(prog) };
+  }
+  gl.useProgram(prog);
+  const names = ["uIn0", "uIn1", "uIn2", "uIn3"];
+  for (let t = 0; t < 4; t++) {
+    const data = new Int32Array(n * 4);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) data[i * 4 + k] = vectors[i][t * 4 + k];
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + t);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, n, 1, 0, gl.RGBA_INTEGER, gl.INT, data);
+    gl.uniform1i(gl.getUniformLocation(prog, names[t]), t);
+  }
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
+  const lutTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, lutData.length, 1, 0, gl.RED_INTEGER, gl.INT, lutData);
+  gl.uniform1i(gl.getUniformLocation(prog, "exact_lut"), 4);
+  const outTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, outTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    return { ok: false, error: "fbo incomplete" };
+  }
+  const opLoc = gl.getUniformLocation(prog, "uOp");
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.viewport(0, 0, n, 1);
+  const results = {};
+  const out = new Uint8Array(n * 4);
+  for (let op = 0; op < SHADE_OPS.length; op++) {
+    gl.uniform1i(opLoc, op);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    const got = [];
+    for (let i = 0; i < n; i++) got.push([out[i * 4], out[i * 4 + 1], out[i * 4 + 2], out[i * 4 + 3]]);
+    results[SHADE_OPS[op]] = compareShade(SHADE_OPS[op], vectors, got);
+  }
+  canvas.remove();
+  return { ok: true, results };
+}
+
+const WGSL_SHADE_MAIN = `
+@group(0) @binding(0) var<storage, read> inp: array<vec4<i32>>;
+@group(0) @binding(1) var<storage, read_write> outp: array<u32>;
+@group(0) @binding(3) var<uniform> uop: u32;
+${EXACT_WGSL}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&inp) / 4u) { return; }
+  let A = inp[idx * 4u];
+  let B = inp[idx * 4u + 1u];
+  let C = inp[idx * 4u + 2u];
+  let D = inp[idx * 4u + 3u];
+  var r = 0i;
+  if (uop == 0u) { r = q16_dot3(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z)); }
+  else if (uop == 1u) { r = q16_rsqrt(A.x); }
+  else if (uop == 2u) { r = q16_lambert(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z)); }
+  else if (uop >= 3u && uop <= 5u) {
+    let v = q16_bary3(A.x, A.y, A.z, vec3<i32>(B.x, B.y, B.z), vec3<i32>(C.x, C.y, C.z), vec3<i32>(D.x, D.y, D.z));
+    r = select(select(v.z, v.y, uop == 4u), v.x, uop == 3u);
+  } else if (uop >= 6u && uop <= 8u) {
+    let v = q16_normalize3(vec3<i32>(A.x, A.y, A.z));
+    r = select(select(v.z, v.y, uop == 7u), v.x, uop == 6u);
+  }
+  outp[idx] = bitcast<u32>(r);
+}`;
+
+async function runShadeWGPU(vectors) {
+  if (!navigator.gpu) return { ok: false, error: "no navigator.gpu" };
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return { ok: false, error: "no adapter" };
+  const device = await adapter.requestDevice();
+  const n = vectors.length;
+  const module = device.createShaderModule({ code: WGSL_SHADE_MAIN });
+  const info = await module.getCompilationInfo();
+  for (const m of info.messages) {
+    if (m.type === "error") return { ok: false, error: "wgsl compile: " + m.message };
+  }
+  const pipeline = await device.createComputePipelineAsync({
+    layout: "auto",
+    compute: { module, entryPoint: "main" },
+  });
+  const input = new Int32Array(n * 16);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 16; k++) input[i * 16 + k] = vectors[i][k];
+  const inBuf = device.createBuffer({ size: input.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(inBuf, 0, input);
+  const outBuf = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const readBuf = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
+  const lutBuf = device.createBuffer({ size: lutData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(lutBuf, 0, lutData);
+  const opBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const bindGroup = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: inBuf } },
+      { binding: 1, resource: { buffer: outBuf } },
+      { binding: 3, resource: { buffer: opBuf } },
+    ],
+  });
+  const results = {};
+  for (let op = 0; op < SHADE_OPS.length; op++) {
+    device.queue.writeBuffer(opBuf, 0, new Uint32Array([op, 0, 0, 0]));
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.dispatchWorkgroups(Math.ceil(n / 64));
+    pass.end();
+    encoder.copyBufferToBuffer(outBuf, 0, readBuf, 0, n * 4);
+    device.queue.submit([encoder.finish()]);
+    await readBuf.mapAsync(GPUMapMode.READ);
+    const u32 = new Uint32Array(readBuf.getMappedRange().slice(0));
+    readBuf.unmap();
+    const got = [];
+    for (let i = 0; i < n; i++) {
+      const w = u32[i];
+      got.push([w & 255, (w >>> 8) & 255, (w >>> 16) & 255, (w >>> 24) & 255]);
+    }
+    results[SHADE_OPS[op]] = compareShade(SHADE_OPS[op], vectors, got);
+  }
+  return { ok: true, results };
+}
+
 async function main() {
   const vectors = makeVectors(64);
   const out = { q16One: EXACT_Q16_ONE, vectorCount: vectors.length, ops: OPS, backends: {} };
@@ -515,8 +762,26 @@ async function main() {
     if (!b.ok) planeOk = false;
     else total += b.mismatches;
   }
+  const sv = makeShadeVectors(64);
+  out.shade = { vectorCount: sv.length, ops: SHADE_OPS, backends: {} };
+  try {
+    out.shade.backends.webgl2 = await runShadeGL2(sv);
+  } catch (e) {
+    out.shade.backends.webgl2 = { ok: false, error: String(e) };
+  }
+  try {
+    out.shade.backends.webgpu = await runShadeWGPU(sv);
+  } catch (e) {
+    out.shade.backends.webgpu = { ok: false, error: String(e) };
+  }
+  let shadeOk = true;
+  for (const name of Object.keys(out.shade.backends)) {
+    const b = out.shade.backends[name];
+    if (!b.ok) { shadeOk = false; continue; }
+    for (const op of SHADE_OPS) total += b.results[op].mismatches;
+  }
   out.mismatches = total;
-  out.ok = total === 0 && planeOk && out.backends.webgl2.ok && out.backends.webgpu.ok;
+  out.ok = total === 0 && planeOk && shadeOk && out.backends.webgl2.ok && out.backends.webgpu.ok;
   window.__exactProbeResult = out;
   const pre = document.getElementById("out");
   if (pre) pre.textContent = JSON.stringify(out, null, 2);

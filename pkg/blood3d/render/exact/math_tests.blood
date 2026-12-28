@@ -37,3 +37,20 @@ test "q16: exact RGBA8 encode matches deterministic dithering" {
     assert d0[0u64] == 254u8 || d0[0u64] == 255u8
     assert d1[0u64] == 255u8
 }
+
+test "q16: shading math (dot, bary, rsqrt, normalize, lambert)" {
+    let x = [65536i32, 0i32, 0i32]
+    let y = [0i32, 65536i32, 0i32]
+    assert q16_dot3(x, x) == 65536i32
+    assert q16_dot3(x, y) == 0i32
+    let b = q16_bary3(32768i32, 32768i32, 0i32, x, y, [0i32, 0i32, 65536i32])
+    assert b[0u64] == 32768i32 && b[1u64] == 32768i32 && b[2u64] == 0i32
+    assert q16_rsqrt(65536i32) == 65536i32
+    assert q16_rsqrt(262144i32) == 32768i32
+    assert q16_rsqrt(0i32) == 0i32
+    let n = q16_normalize3([131072i32, 0i32, 0i32])
+    assert n[0u64] == 65536i32 && n[1u64] == 0i32 && n[2u64] == 0i32
+    assert q16_normalize3([0i32, 0i32, 0i32])[0u64] == 0i32
+    assert q16_lambert(x, x) == 65536i32
+    assert q16_lambert(x, [-65536i32, 0i32, 0i32]) == 0i32
+}

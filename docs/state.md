@@ -59,9 +59,10 @@
 - **M1 · tablas/math exactas compartidas:** `tools/gen-exact-shaders.sh` genera
   `bench/browser/exact-tables.js` (LUT sRGB + Q16.16 en JS/GLSL ES 3.00/WGSL,
   `q16_mul` con emulación 64-bit en 32-bit) desde `tables.blood`/`math.blood`;
-  `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit
-  (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4): **0 mismatches en
-  ambos backends** (Chrome 159).
+  `math.blood` añade `q16_dot3`, `q16_bary3`, `q16_rsqrt`, `q16_normalize3` y
+  `q16_lambert`; `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit
+  a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 9 ops de
+  shading × 64 vectores): **0 mismatches en ambos backends** (Chrome 159).
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
   (antes capado a 90 s); el arnés WebGPU arranca en headless con

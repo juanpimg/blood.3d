@@ -172,6 +172,49 @@ int q16_mul(int a, int b) {{
     return neg ? -q : q;
 }}
 
+int q16_dot3(ivec3 a, ivec3 b) {{
+    int s = 0;
+    s = q16_add_sat(s, q16_mul(a.x, b.x));
+    s = q16_add_sat(s, q16_mul(a.y, b.y));
+    s = q16_add_sat(s, q16_mul(a.z, b.z));
+    return s;
+}}
+
+ivec3 q16_bary3(int b0, int b1, int b2, ivec3 a0, ivec3 a1, ivec3 a2) {{
+    ivec3 res;
+    res.x = q16_add_sat(q16_add_sat(q16_mul(b0, a0.x), q16_mul(b1, a1.x)), q16_mul(b2, a2.x));
+    res.y = q16_add_sat(q16_add_sat(q16_mul(b0, a0.y), q16_mul(b1, a1.y)), q16_mul(b2, a2.y));
+    res.z = q16_add_sat(q16_add_sat(q16_mul(b0, a0.z), q16_mul(b1, a1.z)), q16_mul(b2, a2.z));
+    return res;
+}}
+
+int q16_rsqrt(int x) {{
+    if (x <= 0) return 0;
+    int m = x;
+    int s = 0;
+    while (m >= 262144) {{ m = m >> 2u; s += 1; }}
+    while (m < 65536) {{ m = m << 2u; s -= 1; }}
+    int y = m < 131072 ? 65536 : 32768;
+    for (int i = 0; i < 5; i++) {{
+        y = q16_mul(q16_mul(y, q16_sub_sat(196608, q16_mul(m, q16_mul(y, y)))), 32768);
+    }}
+    if (s > 0) {{ if (s >= 17) return 0; return q16_mul(y, 65536 >> s); }}
+    if (s < 0) {{ int k = 0 - s; if (k > 14) return 2147483647; return q16_mul(y, 65536 << k); }}
+    return y;
+}}
+
+ivec3 q16_normalize3(ivec3 v) {{
+    int len2 = q16_dot3(v, v);
+    if (len2 <= 0) return ivec3(0);
+    int inv = q16_rsqrt(len2);
+    return ivec3(q16_mul(v.x, inv), q16_mul(v.y, inv), q16_mul(v.z, inv));
+}}
+
+int q16_lambert(ivec3 n, ivec3 l) {{
+    int d = q16_dot3(n, l);
+    return d < 0 ? 0 : d;
+}}
+
 int bayer4_nudge(int x, int y) {{
     int xi = x & 3;
     int yi = y & 3;
@@ -271,6 +314,49 @@ fn q16_mul(a: i32, b: i32) -> i32 {{
     return q;
 }}
 
+fn q16_dot3(a: vec3<i32>, b: vec3<i32>) -> i32 {{
+    var s = 0i;
+    s = q16_add_sat(s, q16_mul(a.x, b.x));
+    s = q16_add_sat(s, q16_mul(a.y, b.y));
+    s = q16_add_sat(s, q16_mul(a.z, b.z));
+    return s;
+}}
+
+fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: vec3<i32>, a1: vec3<i32>, a2: vec3<i32>) -> vec3<i32> {{
+    var out = vec3<i32>(0);
+    out.x = q16_add_sat(q16_add_sat(q16_mul(b0, a0.x), q16_mul(b1, a1.x)), q16_mul(b2, a2.x));
+    out.y = q16_add_sat(q16_add_sat(q16_mul(b0, a0.y), q16_mul(b1, a1.y)), q16_mul(b2, a2.y));
+    out.z = q16_add_sat(q16_add_sat(q16_mul(b0, a0.z), q16_mul(b1, a1.z)), q16_mul(b2, a2.z));
+    return out;
+}}
+
+fn q16_rsqrt(x: i32) -> i32 {{
+    if (x <= 0) {{ return 0; }}
+    var m = x;
+    var s = 0;
+    while (m >= 262144) {{ m = m >> 2u; s += 1; }}
+    while (m < 65536) {{ m = m << 2u; s -= 1; }}
+    var y = select(32768, 65536, m < 131072);
+    for (var i = 0; i < 5; i++) {{
+        y = q16_mul(q16_mul(y, q16_sub_sat(196608, q16_mul(m, q16_mul(y, y)))), 32768);
+    }}
+    if (s > 0) {{ if (s >= 17) {{ return 0; }} return q16_mul(y, 65536 >> u32(s)); }}
+    if (s < 0) {{ let k = 0 - s; if (k > 14) {{ return 2147483647; }} return q16_mul(y, 65536 << u32(k)); }}
+    return y;
+}}
+
+fn q16_normalize3(v: vec3<i32>) -> vec3<i32> {{
+    let len2 = q16_dot3(v, v);
+    if (len2 <= 0) {{ return vec3<i32>(0); }}
+    let inv = q16_rsqrt(len2);
+    return vec3<i32>(q16_mul(v.x, inv), q16_mul(v.y, inv), q16_mul(v.z, inv));
+}}
+
+fn q16_lambert(n: vec3<i32>, l: vec3<i32>) -> i32 {{
+    let d = q16_dot3(n, l);
+    return select(d, 0, d < 0);
+}}
+
 fn bayer4_nudge(x: i32, y: i32) -> i32 {{
     let xi = x & 3;
     let yi = y & 3;
@@ -342,6 +428,52 @@ export function encode_rgba8_plane_js(hdr, width, height, dither) {{
     }}
   }}
   return out;
+}}
+
+export function q16_dot3(a, b) {{
+  let s = 0;
+  s = q16_add_sat(s, q16_mul(a[0], b[0]));
+  s = q16_add_sat(s, q16_mul(a[1], b[1]));
+  s = q16_add_sat(s, q16_mul(a[2], b[2]));
+  return s;
+}}
+
+export function q16_bary3(b0, b1, b2, a0, a1, a2) {{
+  const out = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {{
+    out[k] = q16_add_sat(
+      q16_add_sat(q16_mul(b0, a0[k]), q16_mul(b1, a1[k])),
+      q16_mul(b2, a2[k]));
+  }}
+  return out;
+}}
+
+export function q16_rsqrt(x) {{
+  if (x <= 0) return 0;
+  let m = x;
+  let s = 0;
+  while (m >= 262144) {{ m = m >> 2; s += 1; }}
+  while (m < 65536) {{ m = m << 2; s -= 1; }}
+  const y0 = m < 131072 ? 65536 : 32768;
+  let y = y0;
+  for (let i = 0; i < 5; i++) {{
+    y = q16_mul(q16_mul(y, q16_sub_sat(196608, q16_mul(m, q16_mul(y, y)))), 32768);
+  }}
+  if (s > 0) {{ if (s >= 17) return 0; return q16_mul(y, 65536 >> s); }}
+  if (s < 0) {{ const k = 0 - s; if (k > 14) return 2147483647; return q16_mul(y, 65536 << k); }}
+  return y;
+}}
+
+export function q16_normalize3(v) {{
+  const len2 = q16_dot3(v, v);
+  if (len2 <= 0) return [0, 0, 0];
+  const inv = q16_rsqrt(len2);
+  return [q16_mul(v[0], inv), q16_mul(v[1], inv), q16_mul(v[2], inv)];
+}}
+
+export function q16_lambert(n, l) {{
+  const d = q16_dot3(n, l);
+  return d < 0 ? 0 : d;
 }}
 
 export function probeOps() {{

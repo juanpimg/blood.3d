@@ -8,7 +8,7 @@ Snapshot binario `B3DX` y visibilidad exacta para el modo bit-exact CPU↔GPU (D
 - `visibility.blood`: `ExactVisibility` (`tri_id` u32, `bary` 3×u32 Q16.16 sumando 65536, `depth` u32 Q16.16) + encode/decode/hash.
 - `codec.blood`: cursor LE, helpers Q16.16, `ExactError` (`B3D-0077` bad magic, `B3D-0078` bad version, `B3D-0079` truncado).
 - La captura CPU vive en `pkg/blood3d/render/cpu/exact_capture.blood` y se activa con `render_scene_v2_exact` (opt-in; `render_scene_v2` queda byte-idéntico).
-- `tools/gen-exact-shaders.sh --write|--check` genera `bench/browser/exact-tables.js` desde `tables.blood`/`math.blood`: LUT sRGB, Q16.16 en JS, GLSL ES 3.00 y WGSL (mul con emulación 64-bit en 32-bit). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 = `encode_rgba8_plane`); verificado con 0 mismatches en Chrome 159 (WebGL2 y WebGPU). `tools/tests/gen_exact_shaders_test.sh` prueba frescura.
+- `tools/gen-exact-shaders.sh --write|--check` genera `bench/browser/exact-tables.js` desde `tables.blood`/`math.blood`: LUT sRGB, Q16.16 en JS, GLSL ES 3.00 y WGSL (mul con emulación 64-bit en 32-bit). `math.blood` añade `q16_dot3`, `q16_bary3`, `q16_rsqrt` (Newton), `q16_normalize3` y `q16_lambert`. `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 = `encode_rgba8_plane` + 9 ops de shading × 64 vectores); verificado con 0 mismatches en Chrome 159 (WebGL2 y WebGPU). `tools/tests/gen_exact_shaders_test.sh` prueba frescura.
 
 ## Invariantes
 

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 29 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 34 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -63,13 +63,34 @@ Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.
 
 Saturating add for Q16.16/i32.
 
+### `pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]`
+
+Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
+
 ### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
 
 Clamp to `[lo, hi]`.
 
+### `pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32`
+
+Q16.16 dot product of two 3-vectors (saturating).
+
+### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
+
+Q16.16 Lambert term `max(0, dot(n, l))`.
+
 ### `pub fn q16_mul(a: i32, b: i32) -> i32`
 
 Q16.16 multiply with round-half-away-from-zero and saturation.
+
+### `pub fn q16_normalize3(v: [i32; 3]) -> [i32; 3]`
+
+Q16.16 normalize a 3-vector (zero vector stays zero).
+
+### `pub fn q16_rsqrt(x: i32) -> i32`
+
+Q16.16 reciprocal square root via range reduction and Newton iterations.
+Returns `0` for `x <= 0`.
 
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 
