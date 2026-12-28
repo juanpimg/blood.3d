@@ -29,6 +29,29 @@
   (52 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`;
   34 layouts; 50 paquetes, 17 apps; `docs/llms.txt` 24 817 B (techo 26 KiB).
 
+## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)
+
+- **C9 v9 · render GPU de 900 frames en WebGL2 (verificado):** `render_farm`
+  WebGL2 1080×1920 × 900 frames, `quality: final`, `post: neutral`, 2 workers,
+  `frame_count=900`, `gpu_error: null`, `policy: gpu-perceptual`,
+  `video_sha256=e8010948a5a842d128d69ac4a8cf4e6ef109b5dff27e7508f806746c3f78cbf9`.
+  `verify_artifact ok: true`, `mismatches: []`. Anclas vs goldens CPU v9
+  (`/home/jp/opencode-gpu-qa/v14/cpu_golden/`): f0 **33,86 dB / 0,9942**,
+  f180 **38,28 / 0,9994**, f405 **38,29 / 0,9995**, f540 **34,57 / 0,9989**,
+  f870 **32,86 / 0,9983** (mín **32,86 dB / 0,9942**, C9 ≥30 dB / ≥0,95 SSIM).
+- **PT GPU verificado en Chrome 159 (WebGPU):** `bench/browser/pt-gpu.html`
+  ejecuta el compute shader y reporta `GPU PT done, SPP=4` sin errores.
+- **D2 exacto re-verificado en ambos backends:** `tools/check-bit-exact.sh
+  --frames 0,180,405,540,870 --backend both --require d2 --exact` → max 0,
+  100 % idénticos, SSIM 1.0 (5 anclas × WebGL2 + WebGPU).
+- **Paridad:** `TeapotGeometry` (Utah teapot, 32 patches Bézier, portado de
+  three.js) y `FrustumArray` (multi-view culling) implementados con tests.
+- **Ratchet:** structure 10→3 entradas (0 archivos >750 LOC, 0 directorios >25
+  ficheros); lexicon testpub 24→4.
+- **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
+  (antes capado a 90 s); el arnés WebGPU arranca en headless con
+  `--ozone-platform=x11 --disable-vulkan-surface` + Dawn features.
+
 ## Ola 15 (Phase 1 · adopción de herramientas de agente, `bloodshot-adoption`)
 
 Instrumentación para agentes (A1–A9), sin cambios de render ni de techos de
@@ -110,9 +133,10 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   MCP 46/46, 51 presupuestos, 328/328 paridad, 12 spikes,
   `sha256sum -c tools/ai-eval.sha256`, `--check-shaders`, `gen-docs.sh --check`
   y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
-- **Deudas abiertas:** D1/D2 GPU, destellos menores del zorro en f405,
+- **Deudas abiertas:** D1/D2 GPU (modo exacto CPU-autoritativo logrado; shading
+  GPU propio M1/M2 pendiente), destellos menores del zorro en f405,
   52 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual y
-  ausencia de render GPU 900 frames sobre v9.
+  render GPU 900 frames sobre v9: WebGL2 verificado (Ola 16), WebGPU en curso.
 
 ## Ola 13 (integrada en `main`: 13A / 13B / 13C)
 
