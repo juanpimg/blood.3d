@@ -6,7 +6,7 @@ está verificado contra el estado **M28 · Release 1.0**.
 ## Qué es blood.3d, en 5 líneas
 
 1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
-   paridad funcional con three.js r188 (329/329 familias cubiertas, 44 huecos).
+   paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
 3. 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 1501 tests,
@@ -67,7 +67,7 @@ tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard + check-docs +
 tools/check-docs.sh             # B3D, ///, contexto, docs generadas, cifras y comandos
 tools/check-context.sh          # presupuestos de líneas/bytes de contexto
 tools/check-doc-commands.sh AGENTS.md skills/blood3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md
-tools/parity/check.sh           # 329 familias (71/92/108/58), 44 huecos
+tools/parity/check.sh           # 330 familias (71/92/109/58), 43 huecos
 tools/check-structure.sh        # ≤750 LOC, ≤25 .blood/directorio, tests sin pub
 tools/check-lexicon.sh          # canon de docs/GLOSSARY.md y docs/style.md
 tools/check-dag.sh              # capas 0..4 en tools/layers.tsv

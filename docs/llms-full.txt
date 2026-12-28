@@ -15,7 +15,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.controls` | [`docs/llms-full/blood3d.controls.md`](llms-full/blood3d.controls.md) | 63 | 13066 |
 | `blood3d.core` | [`docs/llms-full/blood3d.core.md`](llms-full/blood3d.core.md) | 125 | 21991 |
 | `blood3d.debug` | [`docs/llms-full/blood3d.debug.md`](llms-full/blood3d.debug.md) | 50 | 11981 |
-| `blood3d.geometry` | [`docs/llms-full/blood3d.geometry.md`](llms-full/blood3d.geometry.md) | 293 | 54111 |
+| `blood3d.geometry` | [`docs/llms-full/blood3d.geometry.md`](llms-full/blood3d.geometry.md) | 295 | 54492 |
 | `blood3d.host.native` | [`docs/llms-full/blood3d.host.native.md`](llms-full/blood3d.host.native.md) | 7 | 2569 |
 | `blood3d.host.web` | [`docs/llms-full/blood3d.host.web.md`](llms-full/blood3d.host.web.md) | 0 | 712 |
 | `blood3d.host.web.audio` | [`docs/llms-full/blood3d.host.web.audio.md`](llms-full/blood3d.host.web.audio.md) | 5 | 1630 |

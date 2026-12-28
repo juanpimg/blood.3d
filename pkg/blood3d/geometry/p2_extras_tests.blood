@@ -217,3 +217,22 @@ test "p2: Gaussian splat helpers convert SH0, colors, covariance and packed band
     assert band[0u64] == 0x80808080u32
     assert band[5u64] == 0x80808080u32
 }
+
+test "p2: Scene instance sorting is stable and reorders blocks" {
+    let keys: Vec<u32> = Vec.new()
+    keys.push(30u32); keys.push(10u32); keys.push(20u32); keys.push(10u32)
+    let order = sort_instance_order(4u64, keys.view_of())
+    assert order[0u64] == 1u32
+    assert order[1u64] == 3u32
+    assert order[2u64] == 2u32
+    assert order[3u64] == 0u32
+
+    let data: Vec<u8> = Vec.new()
+    data.push(0u8); data.push(1u8); data.push(2u8); data.push(3u8)
+    data.push(4u8); data.push(5u8); data.push(6u8); data.push(7u8)
+    let re = reorder_instances(data.view_of(), 2u64, order.view_of())
+    assert re[0u64] == 2u8 && re[1u64] == 3u8
+    assert re[2u64] == 6u8 && re[3u64] == 7u8
+    assert re[4u64] == 4u8 && re[5u64] == 5u8
+    assert re[6u64] == 0u8 && re[7u64] == 1u8
+}

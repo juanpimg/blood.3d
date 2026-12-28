@@ -5,8 +5,8 @@ y `docs/parity-status.json`. No editar a mano.
 
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
-Familias: 329 (P0 71 · P1 92 · P2 108 · P3 58).
-Inventario sha256: `0a2f3f51aa7e31616ad516ec775ff28a36f191ecd46df1c1a9ff9b00cef0b6dc`.
+Familias: 330 (P0 71 · P1 92 · P2 109 · P3 58).
+Inventario sha256: `569862a2ec40b53765cd36b360e7db05d2d7fa19889afd8b3446b428e78adc47`.
 
 ## P0 (71)
 
@@ -181,7 +181,7 @@ Inventario sha256: `0a2f3f51aa7e31616ad516ec775ff28a36f191ecd46df1c1a9ff9b00cef0
 | U-06 | ColorUtils (examples/jsm/utils/ColorUtils.js) | covered | M9 | pkg/blood3d/material/color_tests.blood | — | — | blood3d.material |
 | U-14 | ShapeUtils (src/extras/ShapeUtils.js) | covered | M2 | pkg/blood3d/geometry/shape_utils_tests.blood | — | — | blood3d.geometry |
 
-## P2 (108)
+## P2 (109)
 
 | ID | three.js | Estado | Hito | Test | Ejemplo | Decisión | Dueño |
 |---|---|---|---|---|---|---|---|
@@ -285,6 +285,7 @@ Inventario sha256: `0a2f3f51aa7e31616ad516ec775ff28a36f191ecd46df1c1a9ff9b00cef0
 | P2-utils-camera-sort | CameraUtils (examples/jsm/utils/CameraUtils.js), SortUtils (examples/jsm/utils/SortUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
 | P2-utils-gaussian-splat | GaussianSplatUtils (examples/jsm/utils/GaussianSplatUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
 | P2-utils-geom-compression | GeometryCompressionUtils (examples/jsm/utils/GeometryCompressionUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
+| P2-utils-scene | SceneUtils (examples/jsm/utils/SceneUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
 | P2-utils-scene-optimizer | SceneOptimizer (examples/jsm/utils/SceneOptimizer.js) | covered | — | pkg/blood3d/scene/spatial_tests.blood | — | — | blood3d.scene |
 | P2-utils-shadow-map-viewer | ShadowMapViewer (examples/jsm/utils/ShadowMapViewer.js), ShadowMapViewerGPU (examples/jsm/utils/ShadowMapViewerGPU.js) | covered | — | pkg/blood3d/debug/p2_helpers_tests.blood | — | — | blood3d.debug |
 | P2-utils-spacefilling | GeometryUtils (examples/jsm/utils/GeometryUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |

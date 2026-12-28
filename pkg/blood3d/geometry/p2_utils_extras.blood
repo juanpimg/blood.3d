@@ -439,3 +439,66 @@ pub fn gs_pack_sh_band(count: u64, degree: u32) -> Vec<u32> {
     let words = if degree < 4u32 { GS_SH_BAND_WORDS[degree.to_u64()].to_u64() } else { 0u64 }
     Vec.filled(count * words, 0x80808080u32)
 }
+
+// --- Scene instance sorting helpers (three.js SceneUtils.sortInstancedMesh) ---
+
+/// Stable ascending order of `count` instance indices sorted by `keys` (LSD
+/// radix over 4 bytes, ties keep original index order).
+pub fn sort_instance_order(count: u64, keys: [u32]) -> Vec<u32> {
+    let src: Vec<u32> = Vec.with_capacity(count)
+    let i = 0u64
+    while i < count { src.push(i.to_u32()); i += 1u64 }
+    let dst: Vec<u32> = Vec.filled(count, 0u32)
+    let pass = 0u32
+    while pass < 4u32 {
+        let bins = [0u64; 256]
+        let shift = pass * 8u32
+        let k = 0u64
+        while k < count {
+            let idx = src[k].to_u64()
+            let key = if idx < keys.len() { keys[idx] } else { 0u32 }
+            let byte = ((key >> shift) & 0xFFu32).to_u64()
+            bins[byte] += 1u64
+            k += 1u64
+        }
+        let acc = 0u64
+        let bin = 0u64
+        while bin < 256u64 {
+            let c = bins[bin]
+            bins[bin] = acc
+            acc += c
+            bin += 1u64
+        }
+        let k2 = 0u64
+        while k2 < count {
+            let idx = src[k2].to_u64()
+            let key = if idx < keys.len() { keys[idx] } else { 0u32 }
+            let byte = ((key >> shift) & 0xFFu32).to_u64()
+            dst[bins[byte]] = src[k2]
+            bins[byte] += 1u64
+            k2 += 1u64
+        }
+        let tmp = src
+        src = dst
+        dst = tmp
+        pass += 1u32
+    }
+    src
+}
+
+/// Reorders fixed-size `stride`-byte instance blocks by `order` (out-of-range
+/// source bytes read as 0).
+pub fn reorder_instances(data: [u8], stride: u64, order: [u32]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity(order.len() * stride)
+    let i = 0u64
+    while i < order.len() {
+        let base = order[i].to_u64() * stride
+        let b = 0u64
+        while b < stride {
+            out.push(if base + b < data.len() { data[base + b] } else { 0u8 })
+            b += 1u64
+        }
+        i += 1u64
+    }
+    out
+}

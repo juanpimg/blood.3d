@@ -164,3 +164,4 @@ P3-transpiler	P3	Transpiler (examples/jsm/transpiler/Transpiler.js), AST (exampl
 P3-webxr-text2d	P3	Text2D (examples/jsm/webxr/Text2D.js)	blood3d.host.web.xr
 P3-webxr-webgl-fallback	P3	WebGLXRFallback (examples/jsm/webxr/WebGLXRFallback.js)	blood3d.host.web.xr
 P2-utils-gaussian-splat	P2	GaussianSplatUtils (examples/jsm/utils/GaussianSplatUtils.js)	blood3d.geometry
+P2-utils-scene	P2	SceneUtils (examples/jsm/utils/SceneUtils.js)	blood3d.geometry

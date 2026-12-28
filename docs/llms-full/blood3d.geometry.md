@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 293 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 295 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1491,6 +1491,16 @@ Quantizes `v` in `[min_v, max_v]` into an unsigned integer of `bytes` bytes
 ### `pub fn radix_sort_u32(keys: [u32], reversed: bool) -> Vec<u32>`
 
 Stable 8-bit LSD radix sort of unsigned 32-bit keys (`SortUtils.radixSort`).
+
+### `pub fn reorder_instances(data: [u8], stride: u64, order: [u32]) -> Vec<u8>`
+
+Reorders fixed-size `stride`-byte instance blocks by `order` (out-of-range
+source bytes read as 0).
+
+### `pub fn sort_instance_order(count: u64, keys: [u32]) -> Vec<u32>`
+
+Stable ascending order of `count` instance indices sorted by `keys` (LSD
+radix over 4 bytes, ties keep original index order).
 
 ## `pkg/blood3d/geometry/p3.blood`
 
