@@ -51,6 +51,7 @@ fi
 tools/check-context.sh
 tools/gen-docs.sh --check
 tools/gen-catalog.sh --check
+tools/gen-exact-shaders.sh --check
 # Catalog row structure and count: header plus one well-formed six-column row
 # per generated API item or recipe (freshness is enforced byte-for-byte above).
 awk -F '\t' '
@@ -218,5 +219,6 @@ sh tools/tests/check_structure_test.sh
 sh tools/tests/check_lexicon_test.sh
 sh tools/tests/check_dag_test.sh
 sh tools/tests/pictures_test.sh
+sh tools/tests/gen_exact_shaders_test.sh
 
 echo "ok: docs gates"

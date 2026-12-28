@@ -56,6 +56,12 @@
   tests.
 - **Ratchet:** structure 10→3 entradas (0 archivos >750 LOC, 0 directorios >25
   ficheros); lexicon testpub 24→4.
+- **M1 · tablas/math exactas compartidas:** `tools/gen-exact-shaders.sh` genera
+  `bench/browser/exact-tables.js` (LUT sRGB + Q16.16 en JS/GLSL ES 3.00/WGSL,
+  `q16_mul` con emulación 64-bit en 32-bit) desde `tables.blood`/`math.blood`;
+  `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit
+  (8 ops × 64 vectores): **0 mismatches en ambos backends** (Chrome 159).
+  `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
   (antes capado a 90 s); el arnés WebGPU arranca en headless con
   `--ozone-platform=x11 --disable-vulkan-surface` + Dawn features.

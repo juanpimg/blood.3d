@@ -1,0 +1,333 @@
+import {
+  EXACT_Q16_ONE,
+  EXACT_SRGB_ENC_LUT,
+  EXACT_GLSL,
+  EXACT_WGSL,
+  probeOps,
+  probeExpected,
+} from "./exact-tables.js";
+
+const OPS = probeOps();
+
+// Deterministic vectors: edge values + an LCG sequence (no Math.random).
+function makeVectors(n) {
+  const edges = [
+    0, 1, 205, 206, 32768, 65536, 65535, -1, -65536, 2147483647,
+    -2147483648, 2, -2, 12345, 50000, 100000, -205, -206, 255, 256,
+  ];
+  const out = [];
+  const push = (v) => out.push([v[0] | 0, v[1] | 0, v[2] | 0, v[3] | 0]);
+  for (let i = 0; i < 16; i++) {
+    push([
+      edges[i % edges.length],
+      edges[(i * 7 + 3) % edges.length],
+      edges[(i * 5 + 1) % edges.length],
+      edges[(i * 3 + 2) % edges.length],
+    ]);
+  }
+  let state = 0x9e3779b9;
+  const next = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) | 0;
+    return state;
+  };
+  while (out.length < n) {
+    const a = next();
+    const b = next();
+    const c = next() % 200000;
+    const d = (next() % 260) - 130;
+    push([a, b, c, d]);
+  }
+  return out;
+}
+
+function compareOp(op, vectors, got) {
+  let mismatches = 0;
+  let first = null;
+  for (let i = 0; i < vectors.length; i++) {
+    const exp = probeExpected(op, vectors[i]);
+    const g = got[i];
+    for (let k = 0; k < 4; k++) {
+      if (g[k] !== exp[k]) {
+        mismatches++;
+        if (!first) first = { index: i, input: vectors[i], expected: exp, got: [...g] };
+        break;
+      }
+    }
+  }
+  return { mismatches, first };
+}
+
+const GL_VS = `#version 300 es
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+const GL_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp isampler2D;
+uniform isampler2D uInput;
+uniform int uOp;
+out vec4 fragColor;
+${EXACT_GLSL}
+void main() {
+  ivec2 c = ivec2(int(gl_FragCoord.x), 0);
+  ivec4 v = texelFetch(uInput, c, 0);
+  int a = v.x; int b = v.y; int c3 = v.z; int d = v.w;
+  int b0 = 0; int b1 = 0; int b2 = 0; int b3 = 0;
+  if (uOp == 0) {
+    b0 = srgb_encode_q16_u8_dither_impl(a, d);
+    b1 = srgb_encode_q16_u8_dither_impl(b, d);
+    b2 = srgb_encode_q16_u8_dither_impl(c3, d);
+    b3 = q16_to_u8_linear_impl(65536);
+  } else if (uOp == 1) {
+    b0 = q16_to_u8_linear_impl(a);
+  } else if (uOp == 2) {
+    b0 = srgb_encode_q16_u8_impl(a);
+  } else if (uOp == 3) {
+    b0 = srgb_encode_q16_u8_dither_impl(a, b);
+  } else if (uOp == 4) {
+    b0 = srgb_encode_q16_u8_lut(a);
+  } else if (uOp == 5) {
+    uint r = uint(q16_mul(a, b));
+    b0 = int(r & 255u); b1 = int((r >> 8u) & 255u); b2 = int((r >> 16u) & 255u); b3 = int((r >> 24u) & 255u);
+  } else if (uOp == 6) {
+    uint r = uint(q16_add_sat(a, b));
+    b0 = int(r & 255u); b1 = int((r >> 8u) & 255u); b2 = int((r >> 16u) & 255u); b3 = int((r >> 24u) & 255u);
+  } else if (uOp == 7) {
+    uint r = uint(q16_sub_sat(a, b));
+    b0 = int(r & 255u); b1 = int((r >> 8u) & 255u); b2 = int((r >> 16u) & 255u); b3 = int((r >> 24u) & 255u);
+  }
+  fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+}`;
+
+function compileGL(gl, type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh);
+    throw new Error("shader compile failed: " + log);
+  }
+  return sh;
+}
+
+async function runGL2(vectors) {
+  const n = vectors.length;
+  const canvas = document.createElement("canvas");
+  canvas.width = n;
+  canvas.height = 1;
+  document.body.appendChild(canvas);
+  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return { ok: false, error: "no webgl2" };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileGL(gl, gl.VERTEX_SHADER, GL_VS));
+  gl.attachShader(prog, compileGL(gl, gl.FRAGMENT_SHADER, GL_FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    return { ok: false, error: "link failed: " + gl.getProgramInfoLog(prog) };
+  }
+  gl.useProgram(prog);
+
+  const input = new Int32Array(n * 4);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) input[i * 4 + k] = vectors[i][k];
+  const inTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, inTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, n, 1, 0, gl.RGBA_INTEGER, gl.INT, input);
+
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT.length);
+  for (let i = 0; i < lutData.length; i++) lutData[i] = EXACT_SRGB_ENC_LUT[i];
+  const lutTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, lutData.length, 1, 0, gl.RED_INTEGER, gl.INT, lutData);
+
+  const outTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, outTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    return { ok: false, error: "fbo incomplete" };
+  }
+
+  gl.uniform1i(gl.getUniformLocation(prog, "uInput"), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, "exact_lut"), 1);
+  const opLoc = gl.getUniformLocation(prog, "uOp");
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.viewport(0, 0, n, 1);
+
+  const results = {};
+  const out = new Uint8Array(n * 4);
+  for (let op = 0; op < OPS.length; op++) {
+    gl.uniform1i(opLoc, op);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    const got = [];
+    for (let i = 0; i < n; i++) got.push([out[i * 4], out[i * 4 + 1], out[i * 4 + 2], out[i * 4 + 3]]);
+    results[OPS[op]] = compareOp(OPS[op], vectors, got);
+  }
+  canvas.remove();
+  return { ok: true, results };
+}
+
+const WGSL_MAIN = `
+@group(0) @binding(0) var<storage, read> inp: array<vec4<i32>>;
+@group(0) @binding(1) var<storage, read_write> outp: array<u32>;
+@group(0) @binding(3) var<uniform> uop: u32;
+${EXACT_WGSL}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&inp)) { return; }
+  let v = inp[idx];
+  let a = v.x; let b = v.y; let c3 = v.z; let d = v.w;
+  var b0 = 0i; var b1 = 0i; var b2 = 0i; var b3 = 0i;
+  if (uop == 0u) {
+    b0 = srgb_encode_q16_u8_dither_impl(a, d);
+    b1 = srgb_encode_q16_u8_dither_impl(b, d);
+    b2 = srgb_encode_q16_u8_dither_impl(c3, d);
+    b3 = q16_to_u8_linear_impl(65536);
+  } else if (uop == 1u) {
+    b0 = q16_to_u8_linear_impl(a);
+  } else if (uop == 2u) {
+    b0 = srgb_encode_q16_u8_impl(a);
+  } else if (uop == 3u) {
+    b0 = srgb_encode_q16_u8_dither_impl(a, b);
+  } else if (uop == 4u) {
+    b0 = srgb_encode_q16_u8_lut(a);
+  } else if (uop == 5u) {
+    let r = bitcast<u32>(q16_mul(a, b));
+    b0 = i32(r & 255u); b1 = i32((r >> 8u) & 255u); b2 = i32((r >> 16u) & 255u); b3 = i32((r >> 24u) & 255u);
+  } else if (uop == 6u) {
+    let r = bitcast<u32>(q16_add_sat(a, b));
+    b0 = i32(r & 255u); b1 = i32((r >> 8u) & 255u); b2 = i32((r >> 16u) & 255u); b3 = i32((r >> 24u) & 255u);
+  } else if (uop == 7u) {
+    let r = bitcast<u32>(q16_sub_sat(a, b));
+    b0 = i32(r & 255u); b1 = i32((r >> 8u) & 255u); b2 = i32((r >> 16u) & 255u); b3 = i32((r >> 24u) & 255u);
+  }
+  outp[idx] = bitcast<u32>(b0) | (bitcast<u32>(b1) << 8u) | (bitcast<u32>(b2) << 16u) | (bitcast<u32>(b3) << 24u);
+}`;
+
+async function runWGPU(vectors) {
+  if (!navigator.gpu) return { ok: false, error: "no navigator.gpu" };
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return { ok: false, error: "no adapter" };
+  const device = await adapter.requestDevice();
+  const n = vectors.length;
+  const module = device.createShaderModule({ code: WGSL_MAIN });
+  const info = await module.getCompilationInfo();
+  for (const m of info.messages) {
+    if (m.type === "error") return { ok: false, error: "wgsl compile: " + m.message };
+  }
+  const pipeline = await device.createComputePipelineAsync({
+    layout: "auto",
+    compute: { module, entryPoint: "main" },
+  });
+
+  const input = new Int32Array(n * 4);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) input[i * 4 + k] = vectors[i][k];
+  const inBuf = device.createBuffer({
+    size: input.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(inBuf, 0, input);
+
+  const outBuf = device.createBuffer({
+    size: n * 4,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+  });
+  const readBuf = device.createBuffer({
+    size: n * 4,
+    usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  });
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
+  const lutBuf = device.createBuffer({
+    size: lutData.byteLength,
+    usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(lutBuf, 0, lutData);
+
+  const opBuf = device.createBuffer({
+    size: 16,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+  });
+
+  const bindGroup = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: inBuf } },
+      { binding: 1, resource: { buffer: outBuf } },
+      { binding: 2, resource: { buffer: lutBuf } },
+      { binding: 3, resource: { buffer: opBuf } },
+    ],
+  });
+
+  const results = {};
+  const groups = Math.ceil(n / 64);
+  for (let op = 0; op < OPS.length; op++) {
+    device.queue.writeBuffer(opBuf, 0, new Uint32Array([op, 0, 0, 0]));
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginComputePass();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.dispatchWorkgroups(groups);
+    pass.end();
+    encoder.copyBufferToBuffer(outBuf, 0, readBuf, 0, n * 4);
+    device.queue.submit([encoder.finish()]);
+    await readBuf.mapAsync(GPUMapMode.READ);
+    const u32 = new Uint32Array(readBuf.getMappedRange().slice(0));
+    readBuf.unmap();
+    const got = [];
+    for (let i = 0; i < n; i++) {
+      const w = u32[i];
+      got.push([w & 255, (w >>> 8) & 255, (w >>> 16) & 255, (w >>> 24) & 255]);
+    }
+    results[OPS[op]] = compareOp(OPS[op], vectors, got);
+  }
+  return { ok: true, results };
+}
+
+async function main() {
+  const vectors = makeVectors(64);
+  const out = { q16One: EXACT_Q16_ONE, vectorCount: vectors.length, ops: OPS, backends: {} };
+  try {
+    out.backends.webgl2 = await runGL2(vectors);
+  } catch (e) {
+    out.backends.webgl2 = { ok: false, error: String(e) };
+  }
+  try {
+    out.backends.webgpu = await runWGPU(vectors);
+  } catch (e) {
+    out.backends.webgpu = { ok: false, error: String(e) };
+  }
+  let total = 0;
+  for (const name of Object.keys(out.backends)) {
+    const b = out.backends[name];
+    if (!b.ok) continue;
+    for (const op of OPS) total += b.results[op].mismatches;
+  }
+  out.mismatches = total;
+  out.ok = total === 0 && out.backends.webgl2.ok && out.backends.webgpu.ok;
+  window.__exactProbeResult = out;
+  const pre = document.getElementById("out");
+  if (pre) pre.textContent = JSON.stringify(out, null, 2);
+  return out;
+}
+
+main();

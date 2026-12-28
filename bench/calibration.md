@@ -2404,6 +2404,12 @@ ni los doc comments; LOC del fichero original → par resultante:
   ficheros); lexicon testpub 24→4. `tools/structure-allowlist.txt` conserva 3
   entradas (2 bench pub necesarios + `hex_of` usado por `bindings.basisu`) y
   `tools/lexicon-allowlist.txt` testpub=4.
+- **M1 · tablas/math exactas compartidas:** `tools/gen-exact-shaders.sh`
+  genera `bench/browser/exact-tables.js` (LUT sRGB 257 + Q16.16 JS/GLSL ES 3.00/
+  WGSL; `q16_mul` con emulación 64-bit en 32-bit) desde `tables.blood`/
+  `math.blood`; `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit
+  a bit (8 ops × 64 vectores): **0 mismatches en ambos backends** (Chrome 159).
+  `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11
   --disable-vulkan-surface` + Dawn features.
