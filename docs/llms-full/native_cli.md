@@ -213,6 +213,15 @@ probe (`bench/browser/exact-probe.html`).
 - `grain_seed`: Film grain seed.
 - `grain_strength`: Q16.16 film grain strength.
 - `vignette_strength`: Q16.16 vignette strength.
+- `depth`: Per-pixel Q16.16 depth (from captured visibility).
+- `overlay`: Per-pixel RGBA8 overlay source.
+- `ssao_radius`: SSAO neighborhood radius in pixels.
+- `ssao_bias`: SSAO depth bias (Q16.16).
+- `bloom_threshold`: Bloom bright-pass threshold (Q16.16).
+- `bloom_strength`: Bloom combine strength (Q16.16).
+- `fxaa_threshold`: FXAA luma threshold (Q16.16).
+- `exposure`: Q16.16 exposure applied before AgX.
+- `white_balance`: Q16.16 white balance RGB applied before AgX.
 - `use_agx`: Whether AgX tonemapping is applied.
 - `dither`: Whether Bayer4 dithering is applied on encode.
 - `expected`: Expected RGBA8 bytes from the Blood CPU reference pipeline.

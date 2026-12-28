@@ -61,6 +61,24 @@ pub struct ExactFixtureJson {
     pub grain_strength: i32
     /// Q16.16 vignette strength.
     pub vignette_strength: i32
+    /// Per-pixel Q16.16 depth (from captured visibility).
+    pub depth: Vec<i32>
+    /// Per-pixel RGBA8 overlay source.
+    pub overlay: Vec<u8>
+    /// SSAO neighborhood radius in pixels.
+    pub ssao_radius: u32
+    /// SSAO depth bias (Q16.16).
+    pub ssao_bias: i32
+    /// Bloom bright-pass threshold (Q16.16).
+    pub bloom_threshold: i32
+    /// Bloom combine strength (Q16.16).
+    pub bloom_strength: i32
+    /// FXAA luma threshold (Q16.16).
+    pub fxaa_threshold: i32
+    /// Q16.16 exposure applied before AgX.
+    pub exposure: i32
+    /// Q16.16 white balance RGB applied before AgX.
+    pub white_balance: Vec<i32>
     /// Whether AgX tonemapping is applied.
     pub use_agx: bool
     /// Whether Bayer4 dithering is applied on encode.
@@ -79,6 +97,15 @@ fn vec4_i32(a: i32, b: i32, c: i32, d: i32) -> Vec<i32> {
     let v: Vec<i32> = Vec.with_capacity(4u64)
     v.push(a); v.push(b); v.push(c); v.push(d)
     v
+}
+
+fn hdr_at(hdr: [i32], w: u32, h: u32, x: i32, y: i32) -> [i32; 3] {
+    let xm = w.to_i32() - 1i32
+    let ym = h.to_i32() - 1i32
+    let cx = if x < 0i32 { 0i32 } else if x > xm { xm } else { x }
+    let cy = if y < 0i32 { 0i32 } else if y > ym { ym } else { y }
+    let at = (cy.to_u64() * w.to_u64() + cx.to_u64()) * 4u64
+    [hdr[at], hdr[at + 1u64], hdr[at + 2u64]]
 }
 
 /// Hidden subcommand `exact-fixture [out.js]`: renders a small canonical scene
@@ -162,6 +189,7 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     let tri: Vec<i32> = Vec.with_capacity(n)
     let bary: Vec<i32> = Vec.with_capacity(n * 3u64)
     let shadow: Vec<i32> = Vec.with_capacity(n)
+    let depth: Vec<i32> = Vec.with_capacity(n)
     let i = 0u64
     while i < n {
         let id = cap.vis.tri_id[i]
@@ -170,7 +198,23 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         bary.push(cap.vis.bary[i * 3u64 + 1u64].to_i32())
         bary.push(cap.vis.bary[i * 3u64 + 2u64].to_i32())
         shadow.push(65536i32)
+        depth.push(cap.vis.depth[i].to_i32())
         i += 1u64
+    }
+    let overlay: Vec<u8> = Vec.with_capacity(n * 4u64)
+    let oi = 0u64
+    while oi < n {
+        let ox = oi % w.to_u64()
+        let oy = oi / w.to_u64()
+        if ox >= 2u64 && ox < 10u64 && oy >= 3u64 && oy < 11u64 {
+            overlay.push(((ox * 31u64 + oy * 17u64) % 256u64).to_u8())
+            overlay.push(((ox * 13u64 + oy * 47u64 + 40u64) % 256u64).to_u8())
+            overlay.push(((ox * 71u64 + oy * 7u64 + 80u64) % 256u64).to_u8())
+            overlay.push(((ox * 5u64 + oy * 3u64 + 120u64) % 256u64).to_u8())
+        } else {
+            overlay.push(0u8); overlay.push(0u8); overlay.push(0u8); overlay.push(0u8)
+        }
+        oi += 1u64
     }
 
     let vis = blood3d.render.exact.ExactVisibility {
@@ -267,10 +311,41 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     while pi < n {
         let px = (pi % w.to_u64()).to_u32()
         let py = (pi / w.to_u64()).to_u32()
-        let g = blood3d.render.exact.q16_film_grain(hdr[pi * 4u64], hdr[pi * 4u64 + 1u64],
-            hdr[pi * 4u64 + 2u64], px, py, 1234u32, 4096i32)
+        let cx = px.to_i32()
+        let cy = py.to_i32()
+        let center = hdr_at(hdr.view_of(), w, h, cx, cy)
+        let h_n = hdr_at(hdr.view_of(), w, h, cx, cy - 1i32)
+        let h_s = hdr_at(hdr.view_of(), w, h, cx, cy + 1i32)
+        let h_e = hdr_at(hdr.view_of(), w, h, cx + 1i32, cy)
+        let h_w = hdr_at(hdr.view_of(), w, h, cx - 1i32, cy)
+        let fx = blood3d.render.exact.q16_fxaa_cross(center, h_n, h_s, h_e, h_w, 4096i32)
+        let ao = blood3d.render.exact.q16_ssao_factor(depth.view_of(), w, h, px, py, 1u32, 256i32)
+        let aoed = blood3d.render.exact.q16_ssao_apply(fx, ao)
+        let b0 = blood3d.render.exact.q16_bright_pass(center, 32768i32)
+        let b1 = blood3d.render.exact.q16_bright_pass(h_n, 32768i32)
+        let b2 = blood3d.render.exact.q16_bright_pass(h_s, 32768i32)
+        let b3 = blood3d.render.exact.q16_bright_pass(h_e, 32768i32)
+        let b4 = blood3d.render.exact.q16_bright_pass(h_w, 32768i32)
+        let avg = [
+            (b0[0u64] + b1[0u64] + b2[0u64] + b3[0u64] + b4[0u64]) / 5i32,
+            (b0[1u64] + b1[1u64] + b2[1u64] + b3[1u64] + b4[1u64]) / 5i32,
+            (b0[2u64] + b1[2u64] + b2[2u64] + b3[2u64] + b4[2u64]) / 5i32,
+        ]
+        let bloomed = blood3d.render.exact.q16_bloom_combine(aoed, avg, 16384i32)
+        let oa = pi * 4u64
+        let ov_src = [
+            blood3d.render.exact.q16_from_u8(overlay[oa]),
+            blood3d.render.exact.q16_from_u8(overlay[oa + 1u64]),
+            blood3d.render.exact.q16_from_u8(overlay[oa + 2u64]),
+            blood3d.render.exact.q16_from_u8(overlay[oa + 3u64]),
+        ]
+        let ov = blood3d.render.exact.q16_blend_over(
+            [bloomed[0u64], bloomed[1u64], bloomed[2u64], 65536i32], ov_src, ov_src[3u64])
+        let g = blood3d.render.exact.q16_film_grain(ov[0u64], ov[1u64], ov[2u64],
+            px, py, 1234u32, 4096i32)
         let v = blood3d.render.exact.q16_vignette(g[0u64], g[1u64], g[2u64], px, py, w, h, 16384i32)
-        let a = blood3d.render.exact.q16_agx_apply([v[0u64], v[1u64], v[2u64]])
+        let a = blood3d.render.exact.q16_agx_graded([v[0u64], v[1u64], v[2u64]],
+            73400i32, [68813i32, 65536i32, 61604i32])
         post[pi * 4u64] = a[0u64]
         post[pi * 4u64 + 1u64] = a[1u64]
         post[pi * 4u64 + 2u64] = a[2u64]
@@ -308,6 +383,15 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         grain_seed: 1234u32
         grain_strength: 4096i32
         vignette_strength: 16384i32
+        depth
+        overlay
+        ssao_radius: 1u32
+        ssao_bias: 256i32
+        bloom_threshold: 32768i32
+        bloom_strength: 16384i32
+        fxaa_threshold: 4096i32
+        exposure: 73400i32
+        white_balance: vec3_i32(68813i32, 65536i32, 61604i32)
         use_agx: true
         dither: true
         expected

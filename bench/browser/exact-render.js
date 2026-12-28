@@ -31,6 +31,14 @@ import {
   q16_f0,
   q16_lambert,
   q16_clamp,
+  q16_fxaa_cross,
+  q16_ssao_factor,
+  q16_ssao_apply,
+  q16_bright_pass,
+  q16_bloom_combine,
+  q16_blend_over,
+  q16_from_u8,
+  q16_agx_graded,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -59,7 +67,8 @@ export function compileGL(gl, type, src) {
 
 export function sceneBytesJs(fx) {
   const W = fx.width, H = fx.height;
-  const out = new Uint8Array(W * H * 4);
+  const n = W * H;
+  const hdr = new Int32Array(n * 4);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
@@ -74,8 +83,8 @@ export function sceneBytesJs(fx) {
         const n0 = [fx.normals[t * 9], fx.normals[t * 9 + 1], fx.normals[t * 9 + 2]];
         const n1 = [fx.normals[t * 9 + 3], fx.normals[t * 9 + 4], fx.normals[t * 9 + 5]];
         const n2 = [fx.normals[t * 9 + 6], fx.normals[t * 9 + 7], fx.normals[t * 9 + 8]];
-        const nn = q16_normalize3(q16_bary3(fx.bary[i * 3], fx.bary[i * 3 + 1], fx.bary[i * 3 + 2], n0, n1, n2));
         const b0 = fx.bary[i * 3], b1 = fx.bary[i * 3 + 1], b2 = fx.bary[i * 3 + 2];
+        const nn = q16_normalize3(q16_bary3(b0, b1, b2, n0, n1, n2));
         const u = q16_add_sat(q16_add_sat(q16_mul(b0, fx.uvs[t * 6]), q16_mul(b1, fx.uvs[t * 6 + 2])),
           q16_mul(b2, fx.uvs[t * 6 + 4]));
         const v = q16_add_sat(q16_add_sat(q16_mul(b0, fx.uvs[t * 6 + 1]), q16_mul(b1, fx.uvs[t * 6 + 3])),
@@ -101,14 +110,57 @@ export function sceneBytesJs(fx) {
         const em = [fx.emissive[t * 3], fx.emissive[t * 3 + 1], fx.emissive[t * 3 + 2]];
         col = q16_pbr_combine(dsh, indirect, spec, em, fx.emissive_strength);
       }
-      let pc = q16_film_grain(col[0], col[1], col[2], x, y, fx.grain_seed, fx.grain_strength);
-      pc = q16_vignette(pc[0], pc[1], pc[2], x, y, W, H, fx.vignette_strength);
-      if (fx.use_agx) pc = q16_agx_apply(pc);
+      hdr[i * 4] = col[0];
+      hdr[i * 4 + 1] = col[1];
+      hdr[i * 4 + 2] = col[2];
+      hdr[i * 4 + 3] = alpha;
+    }
+  }
+  const at = (x, y) => {
+    const cx = x < 0 ? 0 : (x > W - 1 ? W - 1 : x);
+    const cy = y < 0 ? 0 : (y > H - 1 ? H - 1 : y);
+    const o = (cy * W + cx) * 4;
+    return [hdr[o], hdr[o + 1], hdr[o + 2]];
+  };
+  const out = new Uint8Array(n * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const center = at(x, y);
+      const hn = at(x, y - 1);
+      const hs = at(x, y + 1);
+      const he = at(x + 1, y);
+      const hw = at(x - 1, y);
+      const fxaa = q16_fxaa_cross(center, hn, hs, he, hw, fx.fxaa_threshold);
+      const ao = q16_ssao_factor(fx.depth, W, H, x, y, fx.ssao_radius, fx.ssao_bias);
+      const aoed = q16_ssao_apply(fxaa, ao);
+      const b0 = q16_bright_pass(center, fx.bloom_threshold);
+      const b1 = q16_bright_pass(hn, fx.bloom_threshold);
+      const b2 = q16_bright_pass(hs, fx.bloom_threshold);
+      const b3 = q16_bright_pass(he, fx.bloom_threshold);
+      const b4 = q16_bright_pass(hw, fx.bloom_threshold);
+      const avg = [
+        Math.trunc((b0[0] + b1[0] + b2[0] + b3[0] + b4[0]) / 5),
+        Math.trunc((b0[1] + b1[1] + b2[1] + b3[1] + b4[1]) / 5),
+        Math.trunc((b0[2] + b1[2] + b2[2] + b3[2] + b4[2]) / 5),
+      ];
+      const bloomed = q16_bloom_combine(aoed, avg, fx.bloom_strength);
+      const oa = i * 4;
+      const ovSrc = [
+        q16_from_u8(fx.overlay[oa]),
+        q16_from_u8(fx.overlay[oa + 1]),
+        q16_from_u8(fx.overlay[oa + 2]),
+        q16_from_u8(fx.overlay[oa + 3]),
+      ];
+      const ov = q16_blend_over([bloomed[0], bloomed[1], bloomed[2], 65536], ovSrc, ovSrc[3]);
+      const g = q16_film_grain(ov[0], ov[1], ov[2], x, y, fx.grain_seed, fx.grain_strength);
+      let pc = q16_vignette(g[0], g[1], g[2], x, y, W, H, fx.vignette_strength);
+      if (fx.use_agx) pc = q16_agx_graded(pc, fx.exposure, fx.white_balance);
       const dn = fx.dither ? bayer4_nudge(x, y) : 0;
       out[i * 4] = srgb_encode_q16_u8_dither(pc[0], dn);
       out[i * 4 + 1] = srgb_encode_q16_u8_dither(pc[1], dn);
       out[i * 4 + 2] = srgb_encode_q16_u8_dither(pc[2], dn);
-      out[i * 4 + 3] = q16_to_u8_linear(alpha);
+      out[i * 4 + 3] = q16_to_u8_linear(hdr[i * 4 + 3]);
     }
   }
   return out;
@@ -145,6 +197,15 @@ uniform int uEnvSize;
 uniform int uBrdfSize;
 uniform ivec3 uAmbient;
 uniform int uEmisStrength;
+uniform isampler2D uDepth;
+uniform isampler2D uOverlay;
+uniform int uSsaoRadius;
+uniform int uSsaoBias;
+uniform int uBloomThreshold;
+uniform int uBloomStrength;
+uniform int uFxaaThreshold;
+uniform int uExposure;
+uniform ivec3 uWb;
 uniform ivec3 uLightDir;
 uniform ivec3 uViewDir;
 uniform ivec3 uLightColor;
@@ -158,8 +219,7 @@ uniform int uUseAgx;
 uniform int uDither;
 out vec4 fragColor;
 ${EXACT_GLSL}
-void main() {
-  ivec2 c = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y));
+ivec4 shade_px(ivec2 c) {
   ivec4 vis = texelFetch(uVis, c, 0);
   ivec3 col;
   int alpha = 65536;
@@ -196,15 +256,50 @@ void main() {
     ivec3 spec = q16_ibl_specular(ivec3(env.x, env.y, env.z), f0, ab);
     col = q16_pbr_combine(dsh, indirect, spec, ivec3(ae.y, ae.z, ae.w), uEmisStrength);
   }
-  ivec3 pc = q16_film_grain(col.x, col.y, col.z, uint(c.x), uint(c.y), uGrainSeed, uGrainStrength);
-  pc = q16_vignette(pc.x, pc.y, pc.z, uint(c.x), uint(c.y), uint(uW), uint(uH), uVignetteStrength);
-  if (uUseAgx == 1) pc = q16_agx_apply(pc);
-  int dn = uDither == 1 ? bayer4_nudge(c.x, c.y) : 0;
+  return ivec4(col.x, col.y, col.z, alpha);
+}
+void main() {
+  ivec2 c = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y));
+  int cx = c.x; int cy = c.y;
+  int xm = uW - 1; int ym = uH - 1;
+  int xl = cx <= 0 ? 0 : cx - 1;
+  int xr = cx >= xm ? xm : cx + 1;
+  int yu = cy <= 0 ? 0 : cy - 1;
+  int yd = cy >= ym ? ym : cy + 1;
+  ivec4 self = shade_px(c);
+  ivec4 hn4 = shade_px(ivec2(cx, yu));
+  ivec4 hs4 = shade_px(ivec2(cx, yd));
+  ivec4 he4 = shade_px(ivec2(xr, cy));
+  ivec4 hw4 = shade_px(ivec2(xl, cy));
+  ivec3 center = ivec3(self.x, self.y, self.z);
+  ivec3 hn = ivec3(hn4.x, hn4.y, hn4.z);
+  ivec3 hs = ivec3(hs4.x, hs4.y, hs4.z);
+  ivec3 he = ivec3(he4.x, he4.y, he4.z);
+  ivec3 hw = ivec3(hw4.x, hw4.y, hw4.z);
+  ivec3 fxaa = q16_fxaa_cross(center, hn, hs, he, hw, uFxaaThreshold);
+  int ao = q16_ssao_factor(uDepth, uW, uH, cx, cy, uSsaoRadius, uSsaoBias);
+  ivec3 aoed = q16_ssao_apply(fxaa, ao);
+  ivec3 b0 = q16_bright_pass(center, uBloomThreshold);
+  ivec3 b1 = q16_bright_pass(hn, uBloomThreshold);
+  ivec3 b2 = q16_bright_pass(hs, uBloomThreshold);
+  ivec3 b3 = q16_bright_pass(he, uBloomThreshold);
+  ivec3 b4 = q16_bright_pass(hw, uBloomThreshold);
+  ivec3 avg = ivec3((b0.x + b1.x + b2.x + b3.x + b4.x) / 5,
+                    (b0.y + b1.y + b2.y + b3.y + b4.y) / 5,
+                    (b0.z + b1.z + b2.z + b3.z + b4.z) / 5);
+  ivec3 bloomed = q16_bloom_combine(aoed, avg, uBloomStrength);
+  ivec4 ovsrc = texelFetch(uOverlay, c, 0);
+  ivec4 ovq = ivec4(q16_from_u8(ovsrc.x), q16_from_u8(ovsrc.y), q16_from_u8(ovsrc.z), q16_from_u8(ovsrc.w));
+  ivec4 ov = q16_blend_over(ivec4(bloomed.x, bloomed.y, bloomed.z, 65536), ovq, ovq.w);
+  ivec3 g = q16_film_grain(ov.x, ov.y, ov.z, uint(cx), uint(cy), uGrainSeed, uGrainStrength);
+  ivec3 vg = q16_vignette(g.x, g.y, g.z, uint(cx), uint(cy), uint(uW), uint(uH), uVignetteStrength);
+  ivec3 pc = uUseAgx == 1 ? q16_agx_graded(vg, uExposure, uWb) : vg;
+  int dn = uDither == 1 ? bayer4_nudge(cx, cy) : 0;
   int r = srgb_encode_q16_u8_dither_impl(pc.x, dn);
-  int g = srgb_encode_q16_u8_dither_impl(pc.y, dn);
+  int gg = srgb_encode_q16_u8_dither_impl(pc.y, dn);
   int b = srgb_encode_q16_u8_dither_impl(pc.z, dn);
-  int a = q16_to_u8_linear_impl(alpha);
-  fragColor = vec4(float(r), float(g), float(b), float(a)) / 255.0;
+  int a = q16_to_u8_linear_impl(self.w);
+  fragColor = vec4(float(r), float(gg), float(b), float(a)) / 255.0;
 }`;
 
 function makeIntTex(gl, unit, data, w, h, internal, format) {
@@ -311,6 +406,12 @@ export async function renderExactGL2(fx) {
     aoData[t * 4 + 3] = fx.emissive[t * 3 + 2];
   }
   makeIntTex(gl, 13, aoData, T, 1, gl.RGBA32I, gl.RGBA_INTEGER);
+  const depthData = new Int32Array(W * H);
+  for (let i = 0; i < W * H; i++) depthData[i] = fx.depth[i];
+  makeIntTex(gl, 14, depthData, W, H, gl.R32I, gl.RED_INTEGER);
+  const overlayData = new Int32Array(W * H * 4);
+  for (let i = 0; i < W * H * 4; i++) overlayData[i] = fx.overlay[i];
+  makeIntTex(gl, 15, overlayData, W, H, gl.RGBA32I, gl.RGBA_INTEGER);
 
   gl.uniform1i(gl.getUniformLocation(prog, "uVis"), 0);
   gl.uniform1i(gl.getUniformLocation(prog, "uNorm"), 1);
@@ -330,6 +431,15 @@ export async function renderExactGL2(fx) {
   gl.uniform1i(gl.getUniformLocation(prog, "uBrdfSize"), fx.brdf_size);
   gl.uniform3i(gl.getUniformLocation(prog, "uAmbient"), fx.ambient[0], fx.ambient[1], fx.ambient[2]);
   gl.uniform1i(gl.getUniformLocation(prog, "uEmisStrength"), fx.emissive_strength);
+  gl.uniform1i(gl.getUniformLocation(prog, "uDepth"), 14);
+  gl.uniform1i(gl.getUniformLocation(prog, "uOverlay"), 15);
+  gl.uniform1i(gl.getUniformLocation(prog, "uSsaoRadius"), fx.ssao_radius);
+  gl.uniform1i(gl.getUniformLocation(prog, "uSsaoBias"), fx.ssao_bias);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBloomThreshold"), fx.bloom_threshold);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBloomStrength"), fx.bloom_strength);
+  gl.uniform1i(gl.getUniformLocation(prog, "uFxaaThreshold"), fx.fxaa_threshold);
+  gl.uniform1i(gl.getUniformLocation(prog, "uExposure"), fx.exposure);
+  gl.uniform3i(gl.getUniformLocation(prog, "uWb"), fx.white_balance[0], fx.white_balance[1], fx.white_balance[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightDir"), fx.light_dir[0], fx.light_dir[1], fx.light_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uViewDir"), fx.view_dir[0], fx.view_dir[1], fx.view_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightColor"), fx.light_color[0], fx.light_color[1], fx.light_color[2]);
@@ -368,20 +478,15 @@ const WGSL_SCENE_MAIN = `
 @group(0) @binding(6) var<storage, read> smat1: array<vec4<i32>>;
 @group(0) @binding(7) var<storage, read> sshadow: array<i32>;
 @group(0) @binding(8) var<storage, read_write> sout: array<u32>;
-@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 8>;
+@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 11>;
 @group(0) @binding(10) var<storage, read> suv: array<vec4<i32>>;
 @group(0) @binding(11) var<storage, read> sbase: array<u32>;
 @group(0) @binding(12) var<storage, read> senv: array<u32>;
 @group(0) @binding(13) var<storage, read> sbrdf: array<vec4<i32>>;
 @group(0) @binding(14) var<storage, read> saoe: array<vec4<i32>>;
+@group(0) @binding(15) var<storage, read> spost: array<vec4<i32>>;
 ${EXACT_WGSL}
-@compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let idx = gid.x;
-  if (idx >= arrayLength(&svis)) { return; }
-  let w = u32(sparams[4].x);
-  let x = idx % w;
-  let y = idx / w;
+fn shade_px(idx: u32) -> vec4<i32> {
   let vis = svis[idx];
   var col = vec3<i32>(sparams[3].x, sparams[3].y, sparams[3].z);
   var alpha = 65536i;
@@ -463,16 +568,75 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let spec = q16_ibl_specular(vec3<i32>(env.x, env.y, env.z), f0, vec2<i32>(bp.x, bp.y));
     col = q16_pbr_combine(dsh, indirect, spec, vec3<i32>(ae.y, ae.z, ae.w), sparams[7].w);
   }
-  let g0 = q16_film_grain(col.x, col.y, col.z, x, y, bitcast<u32>(sparams[4].z), sparams[4].w);
-  let v0 = q16_vignette(g0.x, g0.y, g0.z, x, y, w, u32(sparams[4].y), sparams[5].x);
-  var pc = v0;
-  if (sparams[5].y == 1) { pc = q16_agx_apply(pc); }
+  return vec4<i32>(col.x, col.y, col.z, alpha);
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&svis)) { return; }
+  let w = u32(sparams[4].x);
+  let h = u32(sparams[4].y);
+  let x = idx % w;
+  let y = idx / w;
+  let xm = i32(w) - 1;
+  let ym = i32(h) - 1;
+  let cx = i32(x); let cy = i32(y);
+  let xl = select(cx - 1, 0, cx <= 0);
+  let xr = select(cx + 1, xm, cx >= xm);
+  let yu = select(cy - 1, 0, cy <= 0);
+  let yd = select(cy + 1, ym, cy >= ym);
+  let own = shade_px(idx);
+  let hn4 = shade_px(u32(yu) * w + u32(cx));
+  let hs4 = shade_px(u32(yd) * w + u32(cx));
+  let he4 = shade_px(u32(cy) * w + u32(xr));
+  let hw4 = shade_px(u32(cy) * w + u32(xl));
+  let center = vec3<i32>(own.x, own.y, own.z);
+  let hn = vec3<i32>(hn4.x, hn4.y, hn4.z);
+  let hs = vec3<i32>(hs4.x, hs4.y, hs4.z);
+  let he = vec3<i32>(he4.x, he4.y, he4.z);
+  let hw = vec3<i32>(hw4.x, hw4.y, hw4.z);
+  let fxaa = q16_fxaa_cross(center, hn, hs, he, hw, sparams[9].x);
+  let dw = i32(w); let dh = i32(h);
+  let rad = sparams[8].x;
+  let r = select(rad, 1, rad == 0);
+  let cxp = select(select(cx, dw - 1, cx > dw - 1), 0, cx < 0);
+  let cyp = select(select(cy, dh - 1, cy > dh - 1), 0, cy < 0);
+  let dc = spost[u32(cyp * dw + cxp)].x;
+  let nx8 = array<i32, 8>(cx - r, cx + r, cx, cx, cx - r, cx + r, cx - r, cx + r);
+  let ny8 = array<i32, 8>(cy, cy, cy - r, cy + r, cy - r, cy - r, cy + r, cy + r);
+  var occ = 0i;
+  for (var k = 0; k < 8; k++) {
+    let ax = select(select(nx8[k], dw - 1, nx8[k] > dw - 1), 0, nx8[k] < 0);
+    let ay = select(select(ny8[k], dh - 1, ny8[k] > dh - 1), 0, ny8[k] < 0);
+    let d = spost[u32(ay * dw + ax)].x;
+    if (d + sparams[8].y < dc) { occ += 1; }
+  }
+  let ao = q16_clamp(65536 - occ * 8192, 0, 65536);
+  let aoed = q16_ssao_apply(fxaa, ao);
+  let b0 = q16_bright_pass(center, sparams[8].z);
+  let b1 = q16_bright_pass(hn, sparams[8].z);
+  let b2 = q16_bright_pass(hs, sparams[8].z);
+  let b3 = q16_bright_pass(he, sparams[8].z);
+  let b4 = q16_bright_pass(hw, sparams[8].z);
+  let avg = vec3<i32>((b0.x + b1.x + b2.x + b3.x + b4.x) / 5,
+                      (b0.y + b1.y + b2.y + b3.y + b4.y) / 5,
+                      (b0.z + b1.z + b2.z + b3.z + b4.z) / 5);
+  let bloomed = q16_bloom_combine(aoed, avg, sparams[8].w);
+  let ou = bitcast<u32>(spost[idx].y);
+  let ovsrc = vec4<i32>(q16_from_u8(i32(ou & 255u)), q16_from_u8(i32((ou >> 8u) & 255u)),
+                        q16_from_u8(i32((ou >> 16u) & 255u)), q16_from_u8(i32((ou >> 24u) & 255u)));
+  let ov = q16_blend_over(vec4<i32>(bloomed.x, bloomed.y, bloomed.z, 65536), ovsrc, ovsrc.w);
+  let g = q16_film_grain(ov.x, ov.y, ov.z, x, y, bitcast<u32>(sparams[4].z), sparams[4].w);
+  let vg = q16_vignette(g.x, g.y, g.z, x, y, w, h, sparams[5].x);
+  let wb = vec3<i32>(sparams[9].z, sparams[9].w, sparams[10].x);
+  var pc = vg;
+  if (sparams[5].y == 1) { pc = q16_agx_graded(vg, sparams[9].y, wb); }
   let dn = select(0, bayer4_nudge(i32(x), i32(y)), sparams[5].z == 1);
-  let r = srgb_encode_q16_u8_dither_impl(pc.x, dn);
-  let g = srgb_encode_q16_u8_dither_impl(pc.y, dn);
-  let b = srgb_encode_q16_u8_dither_impl(pc.z, dn);
-  let a = q16_to_u8_linear_impl(alpha);
-  sout[idx] = bitcast<u32>(r) | (bitcast<u32>(g) << 8u) | (bitcast<u32>(b) << 16u) | (bitcast<u32>(a) << 24u);
+  let rch = srgb_encode_q16_u8_dither_impl(pc.x, dn);
+  let gch = srgb_encode_q16_u8_dither_impl(pc.y, dn);
+  let bch = srgb_encode_q16_u8_dither_impl(pc.z, dn);
+  let ach = q16_to_u8_linear_impl(own.w);
+  sout[idx] = bitcast<u32>(rch) | (bitcast<u32>(gch) << 8u) | (bitcast<u32>(bch) << 16u) | (bitcast<u32>(ach) << 24u);
 }`;
 
 export async function renderExactWGPU(fx) {
@@ -540,7 +704,7 @@ export async function renderExactWGPU(fx) {
     basePacked[i] = (fx.base_tex[i * 4] | (fx.base_tex[i * 4 + 1] << 8)
       | (fx.base_tex[i * 4 + 2] << 16) | (fx.base_tex[i * 4 + 3] << 24)) >>> 0;
   }
-  const params = new Int32Array(32);
+  const params = new Int32Array(44);
   params[0] = fx.light_dir[0]; params[1] = fx.light_dir[1]; params[2] = fx.light_dir[2];
   params[4] = fx.view_dir[0]; params[5] = fx.view_dir[1]; params[6] = fx.view_dir[2];
   params[8] = fx.light_color[0]; params[9] = fx.light_color[1]; params[10] = fx.light_color[2];
@@ -551,6 +715,11 @@ export async function renderExactWGPU(fx) {
   params[26] = fx.env_size; params[27] = fx.brdf_size;
   params[28] = fx.ambient[0]; params[29] = fx.ambient[1]; params[30] = fx.ambient[2];
   params[31] = fx.emissive_strength;
+  params[32] = fx.ssao_radius; params[33] = fx.ssao_bias;
+  params[34] = fx.bloom_threshold; params[35] = fx.bloom_strength;
+  params[36] = fx.fxaa_threshold; params[37] = fx.exposure;
+  params[38] = fx.white_balance[0]; params[39] = fx.white_balance[1];
+  params[40] = fx.white_balance[2];
 
   const inVis = mk(visData);
   const inNorm = mk(normData);
@@ -581,6 +750,13 @@ export async function renderExactWGPU(fx) {
     aoData[t * 4 + 3] = fx.emissive[t * 3 + 2];
   }
   const inAo = mk(aoData);
+  const postData = new Int32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    postData[i * 4] = fx.depth[i];
+    postData[i * 4 + 1] = (fx.overlay[i * 4] | (fx.overlay[i * 4 + 1] << 8)
+      | (fx.overlay[i * 4 + 2] << 16) | (fx.overlay[i * 4 + 3] << 24)) | 0;
+  }
+  const inPost = mk(postData);
   const inLut = mk(new Int32Array(EXACT_SRGB_ENC_LUT));
   const inAgx = mk(new Int32Array(EXACT_AGX_CURVE_LUT));
   const inPow = mk(new Int32Array(EXACT_POW22_LUT));
@@ -607,6 +783,7 @@ export async function renderExactWGPU(fx) {
       { binding: 12, resource: { buffer: inEnv } },
       { binding: 13, resource: { buffer: inBrdf } },
       { binding: 14, resource: { buffer: inAo } },
+      { binding: 15, resource: { buffer: inPost } },
     ],
   });
   const encoder = device.createCommandEncoder();

@@ -86,8 +86,9 @@
   `indirect_pixel`, `combine_pixel`, `grade_pixel` y `point_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
-  `exact_shade_pbr_ibl` + post + encode): **CPU Blood == CPU JS == WebGL2 ==
-  WebGPU, 0 mismatches** (Chrome 159). Módulo reutilizable
+  `exact_shade_pbr_ibl` + post FXAA/SSAO/bloom/overlay/grano/viñeta/AgX
+  graduado + encode): **CPU Blood == CPU JS == WebGL2 == WebGPU, 0 mismatches**
+  (Chrome 159). Módulo reutilizable
   `bench/browser/exact-render.js` (`renderExactGL2`/`renderExactWGPU`) usado por
   `exact-probe.html`, `exact-scene.html` y la ruta `exact=1` de
   `showcase-gpu.js` (verificada: bytes idénticos a Blood en WebGL2 y WebGPU).

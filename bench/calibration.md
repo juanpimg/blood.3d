@@ -2420,7 +2420,9 @@ ni los doc comments; LOC del fichero original → par resultante:
   `q16_bloom_combine`, `q16_fxaa_cross`) y `shade.blood`
   (`exact_shade_lambert`, `exact_shade_pbr`: PBR directo + sombra + SH9, y
   `exact_shade_pbr_textured`: UV + textura base bilineal, y
-  `exact_shade_pbr_ibl`: directo + indirecto + especular IBL + emisivo),
+  `exact_shade_pbr_ibl`: directo + indirecto + especular IBL + emisivo), y la
+  cadena post del fixture (FXAA, SSAO, bloom, overlay, grano, viñeta y AgX
+  graduado) verificada 0 mismatches CPU/WebGL2/WebGPU en 16×16,
   `wire.blood` (`exact_shade_table` desde `RenderList`/stores + visibilidad
   capturada por `render_scene_v2_exact`);
   `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops ×
