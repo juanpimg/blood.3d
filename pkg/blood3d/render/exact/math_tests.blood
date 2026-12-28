@@ -275,3 +275,14 @@ test "q16: PBR indirect diffuse IBL and full combine" {
         [0i32, 0i32, 0i32], [0i32, 0i32, 0i32], 65536i32)
     assert cn[0u64] == 0i32
 }
+
+test "q16: exposure + white balance grade before AgX" {
+    let c = [32768i32, 32768i32, 32768i32]
+    let e = q16_exposure_balance(c, 65536i32, [65536i32, 32768i32, 0i32])
+    assert e[0u64] == 32768i32 && e[1u64] == 16384i32 && e[2u64] == 0i32
+    let e2 = q16_exposure_balance(c, 32768i32, [65536i32, 65536i32, 65536i32])
+    assert e2[0u64] == 16384i32 && e2[1u64] == 16384i32 && e2[2u64] == 16384i32
+    let g = q16_agx_graded(c, 65536i32, [65536i32, 65536i32, 65536i32])
+    let a = q16_agx_apply(c)
+    assert g[0u64] == a[0u64] && g[1u64] == a[1u64] && g[2u64] == a[2u64]
+}

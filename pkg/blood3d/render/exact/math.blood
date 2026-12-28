@@ -722,3 +722,20 @@ pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3],
     }
     out
 }
+
+/// Applies exposure and per-channel white balance: `c * exposure * balance`.
+pub fn q16_exposure_balance(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let k = 0u64
+    while k < 3u64 {
+        out[k] = q16_mul(c[k], q16_mul(exposure, balance[k]))
+        k += 1u64
+    }
+    out
+}
+
+/// Showcase grade: exposure + white balance followed by AgX tone mapping.
+pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3] {
+    let e = q16_exposure_balance(c, exposure, balance)
+    q16_agx_apply(e)
+}

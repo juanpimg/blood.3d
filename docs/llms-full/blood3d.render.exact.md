@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 83 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 85 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -84,6 +84,10 @@ outset matrix and `pow(2.2)` LUT (`agx_linear`).
 
 AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
 
+### `pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
+
+Showcase grade: exposure + white balance followed by AgX tone mapping.
+
 ### `pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]`
 
 Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
@@ -130,6 +134,10 @@ Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).
 ### `pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32`
 
 Q16.16 dot product of two 3-vectors (saturating).
+
+### `pub fn q16_exposure_balance(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
+
+Applies exposure and per-channel white balance: `c * exposure * balance`.
 
 ### `pub fn q16_f0(base: i32, metallic: i32) -> i32`
 

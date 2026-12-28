@@ -648,6 +648,16 @@ ivec3 q16_agx_apply(ivec3 c) {
     return ivec3(q16_pow22(orv), q16_pow22(ogv), q16_pow22(obv));
 }
 
+ivec3 q16_exposure_balance(ivec3 c, int exposure, ivec3 balance) {
+    return ivec3(q16_mul(c.x, q16_mul(exposure, balance.x)),
+                 q16_mul(c.y, q16_mul(exposure, balance.y)),
+                 q16_mul(c.z, q16_mul(exposure, balance.z)));
+}
+
+ivec3 q16_agx_graded(ivec3 c, int exposure, ivec3 balance) {
+    return q16_agx_apply(q16_exposure_balance(c, exposure, balance));
+}
+
 int bayer4_nudge(int x, int y) {
     int xi = x & 3;
     int yi = y & 3;
@@ -1152,6 +1162,16 @@ fn q16_pbr_combine(direct: vec3<i32>, indirect: vec3<i32>, spec: vec3<i32>,
     let y = q16_add_sat(q16_add_sat(direct.y, indirect.y), q16_add_sat(spec.y, q16_mul(emissive.y, s)));
     let z = q16_add_sat(q16_add_sat(direct.z, indirect.z), q16_add_sat(spec.z, q16_mul(emissive.z, s)));
     return vec3<i32>(select(x, 0, x <= 0), select(y, 0, y <= 0), select(z, 0, z <= 0));
+}
+
+fn q16_exposure_balance(c: vec3<i32>, exposure: i32, balance: vec3<i32>) -> vec3<i32> {
+    return vec3<i32>(q16_mul(c.x, q16_mul(exposure, balance.x)),
+                     q16_mul(c.y, q16_mul(exposure, balance.y)),
+                     q16_mul(c.z, q16_mul(exposure, balance.z)));
+}
+
+fn q16_agx_graded(c: vec3<i32>, exposure: i32, balance: vec3<i32>) -> vec3<i32> {
+    return q16_agx_apply(q16_exposure_balance(c, exposure, balance));
 }
 
 fn exact_shade_pbr_pixel(base: vec3<i32>, normal: vec3<i32>, light: vec3<i32>, view: vec3<i32>,
@@ -1854,6 +1874,18 @@ export function q16_pbr_combine(direct, indirect, spec, emissive, emissive_stren
     out[c] = sum > 0 ? sum : 0;
   }
   return out;
+}
+
+export function q16_exposure_balance(c, exposure, balance) {
+  const out = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {
+    out[k] = q16_mul(c[k], q16_mul(exposure, balance[k]));
+  }
+  return out;
+}
+
+export function q16_agx_graded(c, exposure, balance) {
+  return q16_agx_apply(q16_exposure_balance(c, exposure, balance));
 }
 
 export function grainEncodePixelJs(v) {
