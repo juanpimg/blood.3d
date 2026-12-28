@@ -1,0 +1,43 @@
+namespace blood3d.render.exact
+
+test "exact shade: barycentric normal + Lambert over visibility buffer" {
+    let vis = ExactVisibility.new(2u32, 2u32)
+    vis.write_pixel(0u32, 0u32, 0u32, 1.0, 0.0, 0.0, 0.5)
+    vis.write_pixel(1u32, 0u32, 0u32, 0.0, 1.0, 0.0, 0.5)
+    vis.write_pixel(0u32, 1u32, 0u32, 0.5, 0.5, 0.0, 0.5)
+
+    let normals: Vec<i32> = Vec.new()
+    // tri 0: n0 = +Z, n1 = +X, n2 = +Z
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    normals.push(65536i32); normals.push(0i32); normals.push(0i32)
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    let colors: Vec<i32> = Vec.new()
+    colors.push(65536i32); colors.push(32768i32); colors.push(16384i32); colors.push(65536i32)
+    let light = [0i32, 0i32, 65536i32]
+    let bg = [1i32, 2i32, 3i32, 65536i32]
+
+    let out: Vec<i32> = Vec.filled(16u64, 0i32)
+    exact_shade_lambert(vis, normals.view_of(), colors.view_of(), light, bg, mut out)
+
+    // pixel 0 (bary 1,0,0): normal +Z, full Lambert
+    assert out[0u64] == 65536i32 && out[1u64] == 32768i32
+    assert out[2u64] == 16384i32 && out[3u64] == 65536i32
+    // pixel 1 (bary 0,1,0): normal +X, unlit
+    assert out[4u64] == 0i32 && out[5u64] == 0i32 && out[6u64] == 0i32
+    assert out[7u64] == 65536i32
+    // pixel 2 (mixed): lit partially
+    assert out[8u64] > 0i32 && out[8u64] < 65536i32
+    assert out[11u64] == 65536i32
+    // pixel 3: background
+    assert out[12u64] == 1i32 && out[13u64] == 2i32 && out[14u64] == 3i32
+    assert out[15u64] == 65536i32
+
+    // Determinism: a second run is byte-identical.
+    let out2: Vec<i32> = Vec.filled(16u64, 0i32)
+    exact_shade_lambert(vis, normals.view_of(), colors.view_of(), light, bg, mut out2)
+    let k = 0u64
+    while k < 16u64 {
+        assert out[k] == out2[k]
+        k += 1u64
+    }
+}

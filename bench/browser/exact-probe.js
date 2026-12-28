@@ -11,6 +11,7 @@ import {
   q16_rsqrt,
   q16_normalize3,
   q16_lambert,
+  shadeEncodePixelJs,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -482,7 +483,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -504,6 +505,7 @@ function makeShadeVectors(n) {
     for (let k = 0; k < 16; k++) v.push(((next() % 240000) - 120000) | 0);
     out.push(v);
   }
+  for (let i = 1; i <= 4; i++) out[n - i][0] = -1;
   return out;
 }
 
@@ -521,6 +523,7 @@ function shadeExpected(op, v) {
     const r = q16_normalize3(a);
     return packI32(op === "norm_x" ? r[0] : op === "norm_y" ? r[1] : r[2]);
   }
+  if (op === "shade_pixel") return shadeEncodePixelJs(v);
   return [0, 0, 0, 0];
 }
 
@@ -568,6 +571,18 @@ void main() {
   } else if (uOp >= 6 && uOp <= 8) {
     ivec3 v = q16_normalize3(ivec3(A.x, A.y, A.z));
     r = uOp == 6 ? v.x : (uOp == 7 ? v.y : v.z);
+  }
+  if (uOp == 9) {
+    ivec4 c = exact_shade_pixel(
+      ivec3(A.y, A.z, A.w),
+      ivec3(B.x, B.y, B.z), ivec3(B.w, C.x, C.y), ivec3(C.z, C.w, D.x),
+      ivec3(D.y, D.z, D.w), A.x);
+    int b0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    int b3 = q16_to_u8_linear_impl(c.w);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
   }
   uint ur = uint(r);
   int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
@@ -663,6 +678,18 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let v = q16_normalize3(vec3<i32>(A.x, A.y, A.z));
     r = select(select(v.z, v.y, uop == 7u), v.x, uop == 6u);
   }
+  if (uop == 9u) {
+    let c = exact_shade_pixel(
+      vec3<i32>(A.y, A.z, A.w),
+      vec3<i32>(B.x, B.y, B.z), vec3<i32>(B.w, C.x, C.y), vec3<i32>(C.z, C.w, D.x),
+      vec3<i32>(D.y, D.z, D.w), A.x);
+    let e0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    let e2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    let e3 = q16_to_u8_linear_impl(c.w);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
   outp[idx] = bitcast<u32>(r);
 }`;
 
@@ -696,6 +723,7 @@ async function runShadeWGPU(vectors) {
     entries: [
       { binding: 0, resource: { buffer: inBuf } },
       { binding: 1, resource: { buffer: outBuf } },
+      { binding: 2, resource: { buffer: lutBuf } },
       { binding: 3, resource: { buffer: opBuf } },
     ],
   });

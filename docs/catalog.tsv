@@ -2072,6 +2072,7 @@ fn	blood3d.render.exact	encode_rgba8_plane	pub fn encode_rgba8_plane(hdr_q: [i32
 fn	blood3d.render.exact	encode_rgba8_q16	pub fn encode_rgba8_q16(r: i32, g: i32, b: i32, a: i32, dither_q8: i32) -> [u8; 4]	Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	encode_visibility	pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8>	Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	exact_scene_hash	pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]	BLAKE3 hash of the canonical `B3DX` encoding of `s`.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	exact_shade_lambert	pub fn exact_shade_lambert(vis: ExactVisibility, normals: [i32], colors: [i32], light_dir: [i32; 3], background: [i32; 4], mut out: Vec<i32>)	Shades `vis` with flat Lambert lighting in Q16.16.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_add_sat	pub fn q16_add_sat(a: i32, b: i32) -> i32	Saturating add for Q16.16/i32.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_bary3	pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]	Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_clamp	pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32	Clamp to `[lo, hi]`.	docs/llms-full/blood3d.render.exact.md

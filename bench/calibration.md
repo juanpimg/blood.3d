@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1530 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1531 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -2408,13 +2408,15 @@ ni los doc comments; LOC del fichero original → par resultante:
   genera `bench/browser/exact-tables.js` (LUT sRGB 257 + Q16.16 JS/GLSL ES 3.00/
   WGSL; `q16_mul` con emulación 64-bit en 32-bit) desde `tables.blood`/
   `math.blood` (incl. `q16_dot3`, `q16_bary3`, `q16_rsqrt`, `q16_normalize3`,
-  `q16_lambert`); `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit
-  a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 9 ops de
-  shading × 64 vectores): **0 mismatches en ambos backends** (Chrome 159).
+  `q16_lambert`) y `shade.blood` (`exact_shade_lambert` sobre `ExactVisibility`);
+  `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops ×
+  64 vectores + plano HDR 16×16 con dither Bayer4 + 10 ops de shading × 64
+  vectores incl. `shade_pixel` + encode): **0 mismatches en ambos backends**
+  (Chrome 159).
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11
   --disable-vulkan-surface` + Dawn features.
-- **Estado vigente:** 1530 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
+- **Estado vigente:** 1531 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
   Deudas abiertas: shading GPU propio M1/M2, destellos menores del zorro en
   f405, 43 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.

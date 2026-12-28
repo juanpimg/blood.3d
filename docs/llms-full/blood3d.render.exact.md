@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 34 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 35 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -183,6 +183,19 @@ Encodes `ExactScene` into the canonical unpadded `B3DX` v1 byte format.
 ### `pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]`
 
 BLAKE3 hash of the canonical `B3DX` encoding of `s`.
+
+## `pkg/blood3d/render/exact/shade.blood`
+
+### `pub fn exact_shade_lambert(vis: ExactVisibility, normals: [i32], colors: [i32], light_dir: [i32; 3], background: [i32; 4], mut out: Vec<i32>)`
+
+Shades `vis` with flat Lambert lighting in Q16.16.
+
+`normals` holds 9 Q16.16 values per triangle (3 vertices x 3 components),
+`colors` holds 4 Q16.16 RGBA values per triangle, `light_dir` is the
+normalized Q16.16 direction toward the light and `background` the Q16.16
+RGBA written for background pixels (or out-of-range triangle ids).
+`out` must hold `width * height * 4` entries and is filled in row-major
+order.
 
 ## `pkg/blood3d/render/exact/tables.blood`
 

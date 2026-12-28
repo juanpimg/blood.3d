@@ -215,6 +215,14 @@ int q16_lambert(ivec3 n, ivec3 l) {{
     return d < 0 ? 0 : d;
 }}
 
+ivec4 exact_shade_pixel(ivec3 bary, ivec3 n0, ivec3 n1, ivec3 n2, ivec3 l, int tri) {{
+    if (tri == -1) return ivec4(1, 2, 3, 65536);
+    ivec3 interp = q16_bary3(bary.x, bary.y, bary.z, n0, n1, n2);
+    ivec3 nn = q16_normalize3(interp);
+    int lam = q16_lambert(nn, l);
+    return ivec4(q16_mul(65536, lam), q16_mul(32768, lam), q16_mul(16384, lam), 65536);
+}}
+
 int bayer4_nudge(int x, int y) {{
     int xi = x & 3;
     int yi = y & 3;
@@ -357,6 +365,14 @@ fn q16_lambert(n: vec3<i32>, l: vec3<i32>) -> i32 {{
     return select(d, 0, d < 0);
 }}
 
+fn exact_shade_pixel(bary: vec3<i32>, n0: vec3<i32>, n1: vec3<i32>, n2: vec3<i32>, l: vec3<i32>, tri: i32) -> vec4<i32> {{
+    if (tri == -1) {{ return vec4<i32>(1, 2, 3, 65536); }}
+    let interp = q16_bary3(bary.x, bary.y, bary.z, n0, n1, n2);
+    let nn = q16_normalize3(interp);
+    let lam = q16_lambert(nn, l);
+    return vec4<i32>(q16_mul(65536, lam), q16_mul(32768, lam), q16_mul(16384, lam), 65536);
+}}
+
 fn bayer4_nudge(x: i32, y: i32) -> i32 {{
     let xi = x & 3;
     let yi = y & 3;
@@ -474,6 +490,33 @@ export function q16_normalize3(v) {{
 export function q16_lambert(n, l) {{
   const d = q16_dot3(n, l);
   return d < 0 ? 0 : d;
+}}
+
+export const SHADE_COLOR = [65536, 32768, 16384, 65536];
+export const SHADE_BG = [1, 2, 3, 65536];
+
+export function shadeLambertPixelJs(v) {{
+  const tri = v[0] >>> 0;
+  if (tri === 0xFFFFFFFF) return SHADE_BG.slice();
+  const interp = q16_bary3(v[1], v[2], v[3], [v[4], v[5], v[6]], [v[7], v[8], v[9]], [v[10], v[11], v[12]]);
+  const nn = q16_normalize3(interp);
+  const lam = q16_lambert(nn, [v[13], v[14], v[15]]);
+  return [
+    q16_mul(SHADE_COLOR[0], lam),
+    q16_mul(SHADE_COLOR[1], lam),
+    q16_mul(SHADE_COLOR[2], lam),
+    SHADE_COLOR[3],
+  ];
+}}
+
+export function shadeEncodePixelJs(v) {{
+  const c = shadeLambertPixelJs(v);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(c[3]),
+  ];
 }}
 
 export function probeOps() {{
