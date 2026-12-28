@@ -370,6 +370,55 @@ int q16_pow22(int v) {
     return a + (((b - a) * frac8) >> 8);
 }
 
+int q16_floor16(int x) {
+    if (x >= 0) return x / 65536;
+    return -(((-x) + 65535) / 65536);
+}
+
+int q16_wrap(int x) {
+    return x - q16_floor16(x) * 65536;
+}
+
+int q16_from_u8(int v) {
+    return ((v * 65536) + 127) / 255;
+}
+
+int q16_lerp(int a, int b, int t) {
+    return q16_add_sat(a, q16_mul(q16_sub_sat(b, a), t));
+}
+
+ivec4 q16_bilinear4(ivec4 t00, ivec4 t10, ivec4 t01, ivec4 t11, int fu, int fv) {
+    int r0 = q16_lerp(t00.x, t10.x, fu); int r1 = q16_lerp(t01.x, t11.x, fu);
+    int g0 = q16_lerp(t00.y, t10.y, fu); int g1 = q16_lerp(t01.y, t11.y, fu);
+    int b0 = q16_lerp(t00.z, t10.z, fu); int b1 = q16_lerp(t01.z, t11.z, fu);
+    int a0 = q16_lerp(t00.w, t10.w, fu); int a1 = q16_lerp(t01.w, t11.w, fu);
+    return ivec4(q16_lerp(r0, r1, fv), q16_lerp(g0, g1, fv),
+                 q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
+}
+
+ivec4 q16_sample_rgba8(isampler2D tex, int w, int h, int u, int v) {
+    if (w <= 0 || h <= 0) return ivec4(0);
+    int fx = q16_wrap(u) * w - 32768;
+    int fy = q16_wrap(v) * h - 32768;
+    int ix = q16_floor16(fx);
+    int iy = q16_floor16(fy);
+    int fux = fx - ix * 65536;
+    int fvy = fy - iy * 65536;
+    int x0 = ((ix % w) + w) % w;
+    int x1 = (x0 + 1) % w;
+    int y0 = ((iy % h) + h) % h;
+    int y1 = (y0 + 1) % h;
+    ivec4 t00 = texelFetch(tex, ivec2(x0, y0), 0);
+    ivec4 t10 = texelFetch(tex, ivec2(x1, y0), 0);
+    ivec4 t01 = texelFetch(tex, ivec2(x0, y1), 0);
+    ivec4 t11 = texelFetch(tex, ivec2(x1, y1), 0);
+    return q16_bilinear4(ivec4(q16_from_u8(t00.x), q16_from_u8(t00.y), q16_from_u8(t00.z), q16_from_u8(t00.w)),
+                         ivec4(q16_from_u8(t10.x), q16_from_u8(t10.y), q16_from_u8(t10.z), q16_from_u8(t10.w)),
+                         ivec4(q16_from_u8(t01.x), q16_from_u8(t01.y), q16_from_u8(t01.z), q16_from_u8(t01.w)),
+                         ivec4(q16_from_u8(t11.x), q16_from_u8(t11.y), q16_from_u8(t11.z), q16_from_u8(t11.w)),
+                         fux, fvy);
+}
+
 ivec3 q16_agx_apply(ivec3 c) {
     int r = q16_add_sat(q16_add_sat(q16_mul(55213, c.x), q16_mul(5140, c.y)), q16_mul(5192, c.z));
     int g = q16_add_sat(q16_add_sat(q16_mul(2774, c.x), q16_mul(57571, c.y)), q16_mul(5188, c.z));
@@ -589,6 +638,33 @@ fn q16_pow22(v: i32) -> i32 {
     let a = exact_pow22_lut[u32(idx)];
     let b = exact_pow22_lut[u32(idx + 1)];
     return a + (((b - a) * frac8) >> 8);
+}
+
+fn q16_floor16(x: i32) -> i32 {
+    if (x >= 0) { return x / 65536; }
+    return -(((-x) + 65535) / 65536);
+}
+
+fn q16_wrap(x: i32) -> i32 {
+    return x - q16_floor16(x) * 65536;
+}
+
+fn q16_from_u8(v: i32) -> i32 {
+    return ((v * 65536) + 127) / 255;
+}
+
+fn q16_lerp(a: i32, b: i32, t: i32) -> i32 {
+    return q16_add_sat(a, q16_mul(q16_sub_sat(b, a), t));
+}
+
+fn q16_bilinear4(t00: vec4<i32>, t10: vec4<i32>, t01: vec4<i32>, t11: vec4<i32>,
+                 fu: i32, fv: i32) -> vec4<i32> {
+    let r0 = q16_lerp(t00.x, t10.x, fu); let r1 = q16_lerp(t01.x, t11.x, fu);
+    let g0 = q16_lerp(t00.y, t10.y, fu); let g1 = q16_lerp(t01.y, t11.y, fu);
+    let b0 = q16_lerp(t00.z, t10.z, fu); let b1 = q16_lerp(t01.z, t11.z, fu);
+    let a0 = q16_lerp(t00.w, t10.w, fu); let a1 = q16_lerp(t01.w, t11.w, fu);
+    return vec4<i32>(q16_lerp(r0, r1, fv), q16_lerp(g0, g1, fv),
+                     q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
 }
 
 fn q16_agx_apply(c: vec3<i32>) -> vec3<i32> {
@@ -1144,6 +1220,58 @@ export function q16_agx_apply(c) {
   const og = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
   const ob = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
   return [q16_pow22(or), q16_pow22(og), q16_pow22(ob)];
+}
+
+export function q16_floor16(x) {
+  if (x >= 0) return Math.trunc(x / 65536);
+  return -Math.trunc(((-x) + 65535) / 65536);
+}
+
+export function q16_wrap(x) {
+  return x - q16_floor16(x) * 65536;
+}
+
+export function q16_from_u8(v) {
+  return Math.trunc((v * 65536 + 127) / 255);
+}
+
+export function q16_lerp(a, b, t) {
+  return q16_add_sat(a, q16_mul(q16_sub_sat(b, a), t));
+}
+
+export function q16_bilinear4(t00, t10, t01, t11, fu, fv) {
+  const out = [0, 0, 0, 0];
+  for (let c = 0; c < 4; c++) {
+    const top = q16_lerp(t00[c], t10[c], fu);
+    const bot = q16_lerp(t01[c], t11[c], fu);
+    out[c] = q16_lerp(top, bot, fv);
+  }
+  return out;
+}
+
+function exactTexelJs(tex, w, x, y) {
+  const at = (y * w + x) * 4;
+  return [q16_from_u8(tex[at]), q16_from_u8(tex[at + 1]),
+          q16_from_u8(tex[at + 2]), q16_from_u8(tex[at + 3])];
+}
+
+export function q16_sample_rgba8_js(tex, w, h, u, v) {
+  if (w === 0 || h === 0) return [0, 0, 0, 0];
+  const fx = q16_wrap(u) * w - 32768;
+  const fy = q16_wrap(v) * h - 32768;
+  const ix = q16_floor16(fx);
+  const iy = q16_floor16(fy);
+  const fux = fx - ix * 65536;
+  const fvy = fy - iy * 65536;
+  const x0 = ((ix % w) + w) % w;
+  const x1 = (x0 + 1) % w;
+  const y0 = ((iy % h) + h) % h;
+  const y1 = (y0 + 1) % h;
+  const t00 = exactTexelJs(tex, w, x0, y0);
+  const t10 = exactTexelJs(tex, w, x1, y0);
+  const t01 = exactTexelJs(tex, w, x0, y1);
+  const t11 = exactTexelJs(tex, w, x1, y1);
+  return q16_bilinear4(t00, t10, t01, t11, fux, fvy);
 }
 
 export function grainEncodePixelJs(v) {

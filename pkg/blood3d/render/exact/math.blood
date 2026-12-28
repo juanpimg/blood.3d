@@ -373,3 +373,67 @@ pub fn q16_agx_apply(c: [i32; 3]) -> [i32; 3] {
         q16_mul(75437i32, tb))
     [q16_pow22(or), q16_pow22(og), q16_pow22(ob)]
 }
+
+/// Floor division of Q16.16 by 65536 (`floor(x / 65536)`).
+pub fn q16_floor16(x: i32) -> i32 {
+    if x >= 0i32 { return x / 65536i32 }
+    -(((-x) + 65535i32) / 65536i32)
+}
+
+/// Wraps a Q16.16 value into `[0, 65536)` (repeat wrapping).
+pub fn q16_wrap(x: i32) -> i32 {
+    x - q16_floor16(x) * 65536i32
+}
+
+/// Converts an 8-bit channel to Q16.16 (`v / 255`).
+pub fn q16_from_u8(v: u8) -> i32 {
+    ((v.to_i32() * 65536i32) + 127i32) / 255i32
+}
+
+/// Q16.16 linear interpolation `a + (b - a) * t`.
+pub fn q16_lerp(a: i32, b: i32, t: i32) -> i32 {
+    q16_add_sat(a, q16_mul(q16_sub_sat(b, a), t))
+}
+
+/// Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
+pub fn q16_bilinear4(t00: [i32; 4], t10: [i32; 4], t01: [i32; 4], t11: [i32; 4],
+                     fu: i32, fv: i32) -> [i32; 4] {
+    let out: [i32; 4] = [0i32, 0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 4u64 {
+        let top = q16_lerp(t00[c], t10[c], fu)
+        let bot = q16_lerp(t01[c], t11[c], fu)
+        out[c] = q16_lerp(top, bot, fv)
+        c += 1u64
+    }
+    out
+}
+
+priv fn exact_texel_rgba8(tex: [u8], w: i32, x: i32, y: i32) -> [i32; 4] {
+    let at = (y.to_u64() * w.to_u64() + x.to_u64()) * 4u64
+    [q16_from_u8(tex[at]), q16_from_u8(tex[at + 1u64]),
+     q16_from_u8(tex[at + 2u64]), q16_from_u8(tex[at + 3u64])]
+}
+
+/// Bilinear sample of an RGBA8 texture (row-major, repeat wrap) at UV Q16.16.
+pub fn q16_sample_rgba8(tex: [u8], w: u32, h: u32, u: i32, v: i32) -> [i32; 4] {
+    let out: [i32; 4] = [0i32, 0i32, 0i32, 0i32]
+    if w == 0u32 || h == 0u32 { return out }
+    let wi = w.to_i32()
+    let hi = h.to_i32()
+    let fx = q16_wrap(u) * wi - 32768i32
+    let fy = q16_wrap(v) * hi - 32768i32
+    let ix = q16_floor16(fx)
+    let iy = q16_floor16(fy)
+    let fux = fx - ix * 65536i32
+    let fvy = fy - iy * 65536i32
+    let x0 = ((ix % wi) + wi) % wi
+    let x1 = (x0 + 1i32) % wi
+    let y0 = ((iy % hi) + hi) % hi
+    let y1 = (y0 + 1i32) % hi
+    let t00 = exact_texel_rgba8(tex, wi, x0, y0)
+    let t10 = exact_texel_rgba8(tex, wi, x1, y0)
+    let t01 = exact_texel_rgba8(tex, wi, x0, y1)
+    let t11 = exact_texel_rgba8(tex, wi, x1, y1)
+    q16_bilinear4(t00, t10, t01, t11, fux, fvy)
+}

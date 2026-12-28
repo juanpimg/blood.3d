@@ -63,14 +63,16 @@
   `q16_lambert`; PBR `q16_rcp`/`q16_div`, `q16_f0`, `q16_fresnel`,
   `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct` (Cook-Torrance + Lambert) y
   `q16_sh9_eval`, post `q16_sqrt`/`q16_luma`/`q16_film_grain`/`q16_vignette`/
-  `q16_agx_apply` (LUTs AgX/pow2.2); `shade.blood` compone `exact_shade_lambert`
+  `q16_agx_apply` (LUTs AgX/pow2.2), texturas `q16_bilinear4`/`q16_sample_rgba8`
+  (bilineal Q16.16 repeat); `shade.blood` compone `exact_shade_lambert`
   y `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) sobre
   `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae la tabla por
   triángulo desde el `RenderList`/stores real y se conecta con la visibilidad
   capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
   bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops
   de shading/post × 64 vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`,
-  `pbr_full_pixel`, `grain_pixel`, `vignette_pixel` y `agx_pixel`) + plano real
+  `pbr_full_pixel`, `grain_pixel`, `vignette_pixel`, `agx_pixel` y `tex_pixel`)
+  + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr` + post + encode): **CPU Blood == CPU JS == WebGL2 ==

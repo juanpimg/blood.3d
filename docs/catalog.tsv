@@ -2084,17 +2084,21 @@ fn	blood3d.render.exact	q16_add_sat	pub fn q16_add_sat(a: i32, b: i32) -> i32	Sa
 fn	blood3d.render.exact	q16_agx_apply	pub fn q16_agx_apply(c: [i32; 3]) -> [i32; 3]	AgX display transform in Q16.16: inset matrix, per-channel curve LUT, outset matrix and `pow(2.2)` LUT (`agx_linear`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_agx_curve	pub fn q16_agx_curve(s: i32) -> i32	AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_bary3	pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]	Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_bilinear4	pub fn q16_bilinear4(t00: [i32; 4], t10: [i32; 4], t01: [i32; 4], t11: [i32; 4], fu: i32, fv: i32) -> [i32; 4]	Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_clamp	pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32	Clamp to `[lo, hi]`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_div	pub fn q16_div(a: i32, b: i32) -> i32	Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_dot3	pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32	Q16.16 dot product of two 3-vectors (saturating).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_f0	pub fn q16_f0(base: i32, metallic: i32) -> i32	Metallic F0: `mix(0.04, base, metallic)`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_film_grain	pub fn q16_film_grain(r: i32, g: i32, b: i32, x: u32, y: u32, seed: u32, strength: i32) -> [i32; 3]	Applies deterministic film grain with luminance roll-off `(luma + 0.02) / (luma + 0.20)` to Q16.16 RGB (`film_grain_pass`).	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_floor16	pub fn q16_floor16(x: i32) -> i32	Floor division of Q16.16 by 65536 (`floor(x / 65536)`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_fresnel	pub fn q16_fresnel(f0: i32, cos_theta: i32) -> i32	Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_from_f32	pub fn q16_from_f32(v: f32) -> i32	Converts `f32` to Q16.16 with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_from_f64	pub fn q16_from_f64(v: f64) -> i32	Converts `f64` to Q16.16 with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_from_u8	pub fn q16_from_u8(v: u8) -> i32	Converts an 8-bit channel to Q16.16 (`v / 255`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_ggx_d	pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32	GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_grain_noise	pub fn q16_grain_noise(h: u32) -> i32	Maps the grain hash to signed Q16.16 noise in `[-32768, 32768]`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_lambert	pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32	Q16.16 Lambert term `max(0, dot(n, l))`.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_lerp	pub fn q16_lerp(a: i32, b: i32, t: i32) -> i32	Q16.16 linear interpolation `a + (b - a) * t`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_luma	pub fn q16_luma(r: i32, g: i32, b: i32) -> i32	Rec.709 luma of Q16.16 linear RGB.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_mul	pub fn q16_mul(a: i32, b: i32) -> i32	Q16.16 multiply with round-half-away-from-zero and saturation.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_normalize3	pub fn q16_normalize3(v: [i32; 3]) -> [i32; 3]	Q16.16 normalize a 3-vector (zero vector stays zero).	docs/llms-full/blood3d.render.exact.md
@@ -2102,12 +2106,14 @@ fn	blood3d.render.exact	q16_pbr_direct	pub fn q16_pbr_direct(base: [i32; 3], nor
 fn	blood3d.render.exact	q16_pow22	pub fn q16_pow22(v: i32) -> i32	`v^2.2` LUT over `v` in `[0, 1]` (Q16.16).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_rcp	pub fn q16_rcp(x: i32) -> i32	Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_rsqrt	pub fn q16_rsqrt(x: i32) -> i32	Q16.16 reciprocal square root via range reduction and Newton iterations. Returns `0` for `x <= 0`.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_sample_rgba8	pub fn q16_sample_rgba8(tex: [u8], w: u32, h: u32, u: i32, v: i32) -> [i32; 4]	Bilinear sample of an RGBA8 texture (row-major, repeat wrap) at UV Q16.16.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_sh9_eval	pub fn q16_sh9_eval(normal: [i32; 3], coeffs: [i32]) -> [i32; 3]	Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at `normal` (Q16.16 unit vector). `coeffs` is 9 triples `[R,G,B]` Q16.16.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_smith_g1	pub fn q16_smith_g1(ndx: i32, roughness: i32) -> i32	Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_sqrt	pub fn q16_sqrt(x: i32) -> i32	Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_sub_sat	pub fn q16_sub_sat(a: i32, b: i32) -> i32	Saturating subtract for Q16.16/i32.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_to_u8_linear	pub fn q16_to_u8_linear(v: i32) -> u8	Linear (non-sRGB) Q16.16 to u8.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	q16_vignette	pub fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32, strength: i32) -> [i32; 3]	Applies the radial smoothstep vignette (`vignette_pass`) to Q16.16 RGB.	docs/llms-full/blood3d.render.exact.md
+fn	blood3d.render.exact	q16_wrap	pub fn q16_wrap(x: i32) -> i32	Wraps a Q16.16 value into `[0, 65536)` (repeat wrapping).	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	srgb_encode_lut	pub fn srgb_encode_lut(x: i32) -> u8	Lookup sRGB encode for Q16.16 linear value using 257-entry LUT.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	srgb_encode_q16_u8	pub fn srgb_encode_q16_u8(v: i32) -> u8	Deterministic Q16.16 linear->sRGB encode to 8-bit (0..255), no floats. Input is clamped to [0, 65536]. Uses integer piecewise sRGB.	docs/llms-full/blood3d.render.exact.md
 fn	blood3d.render.exact	srgb_encode_q16_u8_dither	pub fn srgb_encode_q16_u8_dither(v: i32, dither_q8: i32) -> u8	Dithered sRGB encode: `dither_q8` is signed Q8 offset (-128..127 maps to -0.5..~0.5 LSB).	docs/llms-full/blood3d.render.exact.md

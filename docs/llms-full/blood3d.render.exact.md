@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 58 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 64 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -88,6 +88,10 @@ AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
 
 Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
 
+### `pub fn q16_bilinear4(t00: [i32; 4], t10: [i32; 4], t01: [i32; 4], t11: [i32; 4], fu: i32, fv: i32) -> [i32; 4]`
+
+Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
+
 ### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
 
 Clamp to `[lo, hi]`.
@@ -109,9 +113,17 @@ Metallic F0: `mix(0.04, base, metallic)`.
 Applies deterministic film grain with luminance roll-off
 `(luma + 0.02) / (luma + 0.20)` to Q16.16 RGB (`film_grain_pass`).
 
+### `pub fn q16_floor16(x: i32) -> i32`
+
+Floor division of Q16.16 by 65536 (`floor(x / 65536)`).
+
 ### `pub fn q16_fresnel(f0: i32, cos_theta: i32) -> i32`
 
 Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
+
+### `pub fn q16_from_u8(v: u8) -> i32`
+
+Converts an 8-bit channel to Q16.16 (`v / 255`).
 
 ### `pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32`
 
@@ -124,6 +136,10 @@ Maps the grain hash to signed Q16.16 noise in `[-32768, 32768]`.
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 
 Q16.16 Lambert term `max(0, dot(n, l))`.
+
+### `pub fn q16_lerp(a: i32, b: i32, t: i32) -> i32`
+
+Q16.16 linear interpolation `a + (b - a) * t`.
 
 ### `pub fn q16_luma(r: i32, g: i32, b: i32) -> i32`
 
@@ -155,6 +171,10 @@ Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).
 Q16.16 reciprocal square root via range reduction and Newton iterations.
 Returns `0` for `x <= 0`.
 
+### `pub fn q16_sample_rgba8(tex: [u8], w: u32, h: u32, u: i32, v: i32) -> [i32; 4]`
+
+Bilinear sample of an RGBA8 texture (row-major, repeat wrap) at UV Q16.16.
+
 ### `pub fn q16_sh9_eval(normal: [i32; 3], coeffs: [i32]) -> [i32; 3]`
 
 Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at
@@ -179,6 +199,10 @@ Linear (non-sRGB) Q16.16 to u8.
 ### `pub fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32, strength: i32) -> [i32; 3]`
 
 Applies the radial smoothstep vignette (`vignette_pass`) to Q16.16 RGB.
+
+### `pub fn q16_wrap(x: i32) -> i32`
+
+Wraps a Q16.16 value into `[0, 65536)` (repeat wrapping).
 
 ### `pub fn srgb_encode_q16_u8(v: i32) -> u8`
 

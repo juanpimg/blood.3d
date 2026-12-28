@@ -108,3 +108,27 @@ test "q16: post-processing (sqrt, grain, vignette, AgX)" {
     let a2 = q16_agx_apply([65536i32, 65536i32, 65536i32])
     assert a1[0u64] == a2[0u64]
 }
+
+test "q16: texture sampling (from_u8, wrap, lerp, bilinear RGBA8)" {
+    assert q16_from_u8(0u8) == 0i32
+    assert q16_from_u8(255u8) == 65536i32
+    assert q16_from_u8(128u8) == 32897i32
+    assert q16_wrap(-1i32) == 65535i32
+    assert q16_wrap(65536i32) == 0i32
+    assert q16_wrap(70000i32) == 4464i32
+    assert q16_lerp(0i32, 65536i32, 32768i32) == 32768i32
+
+    let tex: Vec<u8> = Vec.new()
+    // (0,0) red, (1,0) green, (0,1) blue, (1,1) white
+    tex.push(255u8); tex.push(0u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(255u8); tex.push(0u8); tex.push(255u8)
+    tex.push(0u8); tex.push(0u8); tex.push(255u8); tex.push(255u8)
+    tex.push(255u8); tex.push(255u8); tex.push(255u8); tex.push(255u8)
+
+    let c0 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 16384i32, 16384i32)
+    assert c0[0u64] == 65536i32 && c0[1u64] == 0i32 && c0[2u64] == 0i32 && c0[3u64] == 65536i32
+    let c1 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 49152i32, 16384i32)
+    assert c1[0u64] == 0i32 && c1[1u64] == 65536i32
+    let c2 = q16_sample_rgba8(tex.view_of(), 2u32, 2u32, 32768i32, 16384i32)
+    assert c2[0u64] == 32768i32 && c2[1u64] == 32768i32 && c2[2u64] == 0i32 && c2[3u64] == 65536i32
+}
