@@ -172,6 +172,20 @@ int q16_mul(int a, int b) {{
     return neg ? -q : q;
 }}
 
+int bayer4_nudge(int x, int y) {{
+    int xi = x & 3;
+    int yi = y & 3;
+    int m = 0;
+    if (yi == 0) {{ m = xi == 0 ? 0 : xi == 1 ? 8 : xi == 2 ? 2 : 10; }}
+    else if (yi == 1) {{ m = xi == 0 ? 12 : xi == 1 ? 4 : xi == 2 ? 14 : 6; }}
+    else if (yi == 2) {{ m = xi == 0 ? 3 : xi == 1 ? 11 : xi == 2 ? 1 : 9; }}
+    else {{ m = xi == 0 ? 15 : xi == 1 ? 7 : xi == 2 ? 13 : 5; }}
+    if (m < 4) return -2;
+    if (m < 8) return -1;
+    if (m < 12) return 0;
+    return 1;
+}}
+
 uniform isampler2D exact_lut;
 
 int srgb_encode_q16_u8_lut(int x) {{
@@ -257,6 +271,25 @@ fn q16_mul(a: i32, b: i32) -> i32 {{
     return q;
 }}
 
+fn bayer4_nudge(x: i32, y: i32) -> i32 {{
+    let xi = x & 3;
+    let yi = y & 3;
+    var m = 0;
+    if (yi == 0) {{
+        if (xi == 0) {{ m = 0; }} else if (xi == 1) {{ m = 8; }} else if (xi == 2) {{ m = 2; }} else {{ m = 10; }}
+    }} else if (yi == 1) {{
+        if (xi == 0) {{ m = 12; }} else if (xi == 1) {{ m = 4; }} else if (xi == 2) {{ m = 14; }} else {{ m = 6; }}
+    }} else if (yi == 2) {{
+        if (xi == 0) {{ m = 3; }} else if (xi == 1) {{ m = 11; }} else if (xi == 2) {{ m = 1; }} else {{ m = 9; }}
+    }} else {{
+        if (xi == 0) {{ m = 15; }} else if (xi == 1) {{ m = 7; }} else if (xi == 2) {{ m = 13; }} else {{ m = 5; }}
+    }}
+    if (m < 4) {{ return -2; }}
+    if (m < 8) {{ return -1; }}
+    if (m < 12) {{ return 0; }}
+    return 1;
+}}
+
 @group(0) @binding(2) var<storage, read> exact_lut: array<i32>;
 
 fn srgb_encode_q16_u8_lut(x: i32) -> i32 {{
@@ -289,6 +322,27 @@ fn q16_to_u8_linear_impl(v: i32) -> i32 {{
     return q16_clamp(q, 0, 255);
 }}
 `;
+
+export function bayer4_nudge(x, y) {{
+  const rows = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  const m = rows[y & 3][x & 3];
+  return m < 4 ? -2 : m < 8 ? -1 : m < 12 ? 0 : 1;
+}}
+
+export function encode_rgba8_plane_js(hdr, width, height, dither) {{
+  const out = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {{
+    for (let x = 0; x < width; x++) {{
+      const at = (y * width + x) * 4;
+      const dn = dither ? bayer4_nudge(x, y) : 0;
+      out[at] = srgb_encode_q16_u8_dither(hdr[at], dn);
+      out[at + 1] = srgb_encode_q16_u8_dither(hdr[at + 1], dn);
+      out[at + 2] = srgb_encode_q16_u8_dither(hdr[at + 2], dn);
+      out[at + 3] = q16_to_u8_linear(hdr[at + 3]);
+    }}
+  }}
+  return out;
+}}
 
 export function probeOps() {{
   return ["encode", "linear", "srgb", "dither", "lut", "mul", "add", "sub"];

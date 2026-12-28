@@ -5,6 +5,7 @@ import {
   EXACT_WGSL,
   probeOps,
   probeExpected,
+  encode_rgba8_plane_js,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -303,6 +304,178 @@ async function runWGPU(vectors) {
   return { ok: true, results };
 }
 
+
+function makePlane(w, h) {
+  const hdr = new Int32Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      hdr[idx * 4] = ((idx * 257) % 70000) - 2000;
+      hdr[idx * 4 + 1] = ((idx * 997) % 66000) - 100;
+      hdr[idx * 4 + 2] = (idx * 131) % 65537;
+      hdr[idx * 4 + 3] = ((idx * 511) % 70000) - 1000;
+    }
+  }
+  return hdr;
+}
+
+function compareBytes(exp, got) {
+  let mismatches = 0;
+  let first = null;
+  for (let i = 0; i < exp.length; i++) {
+    if (exp[i] !== got[i]) {
+      mismatches++;
+      if (!first) first = { byte: i, expected: exp[i], got: got[i] };
+    }
+  }
+  return { mismatches, first };
+}
+
+const GL_PLANE_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp isampler2D;
+uniform isampler2D uInput;
+out vec4 fragColor;
+${EXACT_GLSL}
+void main() {
+  ivec2 c = ivec2(int(gl_FragCoord.x), int(gl_FragCoord.y));
+  ivec4 v = texelFetch(uInput, c, 0);
+  int dn = bayer4_nudge(c.x, c.y);
+  int r = srgb_encode_q16_u8_dither_impl(v.x, dn);
+  int g = srgb_encode_q16_u8_dither_impl(v.y, dn);
+  int b = srgb_encode_q16_u8_dither_impl(v.z, dn);
+  int a = q16_to_u8_linear_impl(v.w);
+  fragColor = vec4(float(r), float(g), float(b), float(a)) / 255.0;
+}`;
+
+async function runPlaneGL2(hdr, w, h) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  document.body.appendChild(canvas);
+  const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return { ok: false, error: "no webgl2" };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileGL(gl, gl.VERTEX_SHADER, GL_VS));
+  gl.attachShader(prog, compileGL(gl, gl.FRAGMENT_SHADER, GL_PLANE_FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    return { ok: false, error: "link failed: " + gl.getProgramInfoLog(prog) };
+  }
+  gl.useProgram(prog);
+  const inTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, inTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, w, h, 0, gl.RGBA_INTEGER, gl.INT, hdr);
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
+  const lutTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, lutData.length, 1, 0, gl.RED_INTEGER, gl.INT, lutData);
+  const outTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, outTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, outTex, 0);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    return { ok: false, error: "fbo incomplete" };
+  }
+  gl.uniform1i(gl.getUniformLocation(prog, "uInput"), 0);
+  gl.uniform1i(gl.getUniformLocation(prog, "exact_lut"), 1);
+  gl.bindVertexArray(gl.createVertexArray());
+  gl.viewport(0, 0, w, h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const out = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  canvas.remove();
+  return compareBytes(encode_rgba8_plane_js(hdr, w, h, true), out);
+}
+
+const WGSL_PLANE_MAIN = `
+@group(0) @binding(0) var<storage, read> inp: array<vec4<i32>>;
+@group(0) @binding(1) var<storage, read_write> outp: array<u32>;
+@group(0) @binding(3) var<uniform> dims: vec2<u32>;
+${EXACT_WGSL}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&inp)) { return; }
+  let w = dims.x;
+  let x = i32(idx % w);
+  let y = i32(idx / w);
+  let v = inp[idx];
+  let dn = bayer4_nudge(x, y);
+  let r = srgb_encode_q16_u8_dither_impl(v.x, dn);
+  let g = srgb_encode_q16_u8_dither_impl(v.y, dn);
+  let b = srgb_encode_q16_u8_dither_impl(v.z, dn);
+  let a = q16_to_u8_linear_impl(v.w);
+  outp[idx] = bitcast<u32>(r) | (bitcast<u32>(g) << 8u) | (bitcast<u32>(b) << 16u) | (bitcast<u32>(a) << 24u);
+}`;
+
+async function runPlaneWGPU(hdr, w, h) {
+  if (!navigator.gpu) return { ok: false, error: "no navigator.gpu" };
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) return { ok: false, error: "no adapter" };
+  const device = await adapter.requestDevice();
+  const n = w * h;
+  const module = device.createShaderModule({ code: WGSL_PLANE_MAIN });
+  const info = await module.getCompilationInfo();
+  for (const m of info.messages) {
+    if (m.type === "error") return { ok: false, error: "wgsl compile: " + m.message };
+  }
+  const pipeline = await device.createComputePipelineAsync({
+    layout: "auto",
+    compute: { module, entryPoint: "main" },
+  });
+  const inBuf = device.createBuffer({ size: hdr.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(inBuf, 0, hdr);
+  const outBuf = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const readBuf = device.createBuffer({ size: n * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
+  const lutBuf = device.createBuffer({ size: lutData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(lutBuf, 0, lutData);
+  const dimsBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(dimsBuf, 0, new Uint32Array([w, h, 0, 0]));
+  const bindGroup = device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: inBuf } },
+      { binding: 1, resource: { buffer: outBuf } },
+      { binding: 2, resource: { buffer: lutBuf } },
+      { binding: 3, resource: { buffer: dimsBuf } },
+    ],
+  });
+  const encoder = device.createCommandEncoder();
+  const pass = encoder.beginComputePass();
+  pass.setPipeline(pipeline);
+  pass.setBindGroup(0, bindGroup);
+  pass.dispatchWorkgroups(Math.ceil(n / 64));
+  pass.end();
+  encoder.copyBufferToBuffer(outBuf, 0, readBuf, 0, n * 4);
+  device.queue.submit([encoder.finish()]);
+  await readBuf.mapAsync(GPUMapMode.READ);
+  const u32 = new Uint32Array(readBuf.getMappedRange().slice(0));
+  readBuf.unmap();
+  const got = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const v = u32[i];
+    got[i * 4] = v & 255;
+    got[i * 4 + 1] = (v >>> 8) & 255;
+    got[i * 4 + 2] = (v >>> 16) & 255;
+    got[i * 4 + 3] = (v >>> 24) & 255;
+  }
+  return compareBytes(encode_rgba8_plane_js(hdr, w, h, true), got);
+}
+
 async function main() {
   const vectors = makeVectors(64);
   const out = { q16One: EXACT_Q16_ONE, vectorCount: vectors.length, ops: OPS, backends: {} };
@@ -316,14 +489,34 @@ async function main() {
   } catch (e) {
     out.backends.webgpu = { ok: false, error: String(e) };
   }
+  const pw = 16;
+  const ph = 16;
+  const plane = makePlane(pw, ph);
+  out.plane = { width: pw, height: ph, backends: {} };
+  try {
+    out.plane.backends.webgl2 = { ok: true, ...(await runPlaneGL2(plane, pw, ph)) };
+  } catch (e) {
+    out.plane.backends.webgl2 = { ok: false, error: String(e) };
+  }
+  try {
+    out.plane.backends.webgpu = { ok: true, ...(await runPlaneWGPU(plane, pw, ph)) };
+  } catch (e) {
+    out.plane.backends.webgpu = { ok: false, error: String(e) };
+  }
   let total = 0;
   for (const name of Object.keys(out.backends)) {
     const b = out.backends[name];
     if (!b.ok) continue;
     for (const op of OPS) total += b.results[op].mismatches;
   }
+  let planeOk = true;
+  for (const name of Object.keys(out.plane.backends)) {
+    const b = out.plane.backends[name];
+    if (!b.ok) planeOk = false;
+    else total += b.mismatches;
+  }
   out.mismatches = total;
-  out.ok = total === 0 && out.backends.webgl2.ok && out.backends.webgpu.ok;
+  out.ok = total === 0 && planeOk && out.backends.webgl2.ok && out.backends.webgpu.ok;
   window.__exactProbeResult = out;
   const pre = document.getElementById("out");
   if (pre) pre.textContent = JSON.stringify(out, null, 2);
