@@ -3,7 +3,7 @@
 > **Nota histórica (M0):** este documento refleja la partición inicial de 313
 > filas. La partición vigente tras el cierre de 17 huecos añadidos como familias
 > P2 es **328/328 familias cubiertas** (`docs/parity-status.json`, verificada por
-> `tools/parity/check.sh`) y **52 huecos reales** (antes 69). Los seis «huecos del
+> `tools/parity/check.sh`) y **48 huecos reales** (antes 69). Los seis «huecos del
 > manifiesto» que se listaban abajo ya están cerrados: cinco añadieron fila propia
 > en `358bd69` (`Mat-18`..`Mat-21`, `M-29`) y `TGALoader` se asignó a `LD-02` con
 > decodificación real y tests. Las secciones de conteo se conservan como acta
@@ -33,7 +33,7 @@ Resultado del cruce en M0 y reconciliación con las 328 filas vigentes:
 |---|---:|---:|---:|---|
 | Citados por alguna familia | 711 | 717 | 734 | tienen fila en el inventario (+6 en Release 1.0, +17 en el cierre P2) |
 | Tripas de una familia | 466 | 466 | 466 | sin fila propia, pero la familia existe y los cubre |
-| **Huecos reales** | **75** | **69** | **52** | feature de three.js sin familia y sin entrada de cola |
+| **Huecos reales** | **75** | **69** | **48** | feature de three.js sin familia y sin entrada de cola |
 | Barriles y re-exports | 10 | 10 | 10 | `src/Three*.js`, `Addons.js`, `Geometries.js`… sin feature propia |
 
 Los 466 «tripas» no son un hueco: son la implementación de algo que sí está
@@ -43,7 +43,7 @@ nodos que `S-05` declara diferencia intencional; `src/renderers/webgl-fallback/`
 (11 de 12) es el backend de `R-02`. La familia existe; lo que no existe es una
 fila por fichero, y no la habrá: la partición es por familia, no por fichero.
 
-Los 52 huecos vigentes se reparten así (entre paréntesis, los que había antes
+Los 48 huecos vigentes se reparten así (entre paréntesis, los que había antes
 del cierre de 17 ficheros):
 
 | Grupo | Ficheros | Tier / familia | Motivo |
@@ -54,7 +54,7 @@ del cierre de 17 ficheros):
 | Escena JSON de three.js (`ObjectLoader`, `MaterialLoader`…) | 6 | ninguna | serialización con `is*` y herencia; viola D-01 |
 | Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 5 | LD-16 (P1, un solo slot) | C1-09 admite **un** formato extra; el que se elija desplaza al resto |
 | Nubes de puntos y volúmenes científicos (PCD, PDB, XYZ, VTK, NRRD) | 5 | ninguna | formatos de dominio, fuera del corpus del plan |
-| LightWave LWO | 4 | ninguna | formato nicho, parser IFF propio |
+| LightWave LWO | 0 (4) | — | cubierto por `parse_lwo` (LWO2) en `blood3d.loaders.formats` |
 | Collada | 3 | ninguna | el roadmap M21 lo llama «opcional» sin fila que lo recoge |
 | Geometrías de examples (BoxLine, Loft, Teapot) | 0 (3) | 1 familia P2 cerrada | `BoxLineGeometry`/`LoftGeometry`/`TeapotGeometry` cubiertos |
 | Materiales de examples (LDraw, WoodNodeMaterial) | 3 | ninguna | acoplados a LDraw o al sistema de nodos |

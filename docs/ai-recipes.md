@@ -12,7 +12,7 @@ tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
 Estado: **M28 · Release 1.0**, 50 paquetes, 1501 tests, 51 presupuestos `B-*`, 75 códigos
-`B3D`, 328/328 familias de paridad con three.js r188 (52 huecos), MCP de vídeo v2 y
+`B3D`, 328/328 familias de paridad con three.js r188 (48 huecos), MCP de vídeo v2 y
 backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 ## Reglas que valen en todas las recetas

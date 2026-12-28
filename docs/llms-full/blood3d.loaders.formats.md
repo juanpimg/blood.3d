@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 33 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 34 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/formats/ascii_extras.blood`
 
@@ -105,6 +105,16 @@ Parses a binary FBX file (magic `Kaydara FBX Binary  \0\x1a\0`).
 
 Node records are bounded by their declared `end_offset`, so an unknown
 property type can be skipped safely instead of desynchronising the parser.
+
+## `pkg/blood3d/loaders/formats/lwo.blood`
+
+### `pub fn parse_lwo(bytes: [u8]) -> LoadedMesh fails { FormatError }`
+
+Parses a LightWave Object (`LWO2`) mesh (M21).
+
+Reads `PNTS` (big-endian f32 XYZ points) and `POLS` type-3 face lists,
+fan-triangulating n-gons. Rejects `LWOB` and other variants with
+`FormatError.UnsupportedVariant`.
 
 ## `pkg/blood3d/loaders/formats/obj.blood`
 
