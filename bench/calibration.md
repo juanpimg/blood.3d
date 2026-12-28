@@ -2375,3 +2375,33 @@ ni los doc comments; LOC del fichero original → par resultante:
 `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`,
 `tools/check-perf-log.sh`, `tools/pictures.sh --check`,
 `sha256sum -c tools/ai-eval.sha256` y `--check-shaders`. Sin Chrome ni renders.
+
+## Acta · Ola 16 (27–28 dic 2026 · C9 v9 900 frames GPU, PT GPU, D2, paridad, ratchet)
+
+- **C9 v9 · 900 frames GPU en WebGL2 y WebGPU:** `render_farm` 1080×1920 × 900
+  frames, `quality: final`, `post: neutral`, `gpu_error: null`,
+  `policy: gpu-perceptual`, `verify_artifact ok: true`, `mismatches: []` en
+  ambos backends. WebGL2 (2 workers) `video_sha256=e8010948a5a842d128d69ac4a8cf4e6ef109b5dff27e7508f806746c3f78cbf9`,
+  anclas vs goldens CPU v9 f0 33,86/0,9942, f180 38,28/0,9994, f405
+  38,29/0,9995, f540 34,57/0,9989, f870 32,86/0,9983 (mín 32,86 dB / 0,9942).
+  WebGPU (1 worker) `video_sha256=519180f4613ed24bf86910a828ac3d75cca44be7a7d9cfba51f298007e149cf6`,
+  anclas f0 36,47/0,9960, f180 38,93/0,9988, f405 38,13/0,9990, f540
+  33,68/0,9980, f870 32,95/0,9982 (mín 32,95 dB / 0,9960). C9 (≥30 dB /
+  ≥0,95 SSIM) superado en las 5 anclas en ambos backends.
+- **PT GPU verificado en Chrome 159 (WebGPU):** `bench/browser/pt-gpu.html`
+  ejecuta el compute shader y reporta `GPU PT done, SPP=4` sin errores.
+- **D2 exacto re-verificado:** `tools/check-bit-exact.sh --frames
+  0,180,405,540,870 --backend both --require d2 --exact` → max 0, 100 %
+  idénticos, SSIM 1.0 (5 anclas × WebGL2 + WebGPU).
+- **Paridad:** `TeapotGeometry` (Utah teapot, 32 patches Bézier) y
+  `FrustumArray` (multi-view culling) implementados con tests.
+- **Ratchet:** structure 10→3 entradas (0 archivos >750 LOC, 0 directorios >25
+  ficheros); lexicon testpub 24→4. `tools/structure-allowlist.txt` conserva 3
+  entradas (2 bench pub necesarios + `hex_of` usado por `bindings.basisu`) y
+  `tools/lexicon-allowlist.txt` testpub=4.
+- **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
+  capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11
+  --disable-vulkan-surface` + Dawn features.
+- **Estado vigente:** 1523 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
+  Deudas abiertas: shading GPU propio M1/M2, destellos menores del zorro en
+  f405, 52 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
