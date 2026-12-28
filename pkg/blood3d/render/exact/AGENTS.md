@@ -7,7 +7,7 @@ Snapshot binario `B3DX` y visibilidad exacta para el modo bit-exact CPU↔GPU (D
 - `scene.blood`: `ExactScene`/material/luz/cámara + `encode_exact_scene`/`decode_exact_scene`/`exact_scene_hash`. Formato `B3DX` v1, little-endian, sin padding, longitudes `u64`.
 - `visibility.blood`: `ExactVisibility` (`tri_id` u32, `bary` 3×u32 Q16.16 sumando 65536, `depth` u32 Q16.16) + encode/decode/hash.
 - `codec.blood`: cursor LE, helpers Q16.16, `ExactError` (`B3D-0077` bad magic, `B3D-0078` bad version, `B3D-0079` truncado).
-- `shade.blood`: `exact_shade_lambert` (normal por baricéntricas + Lambert + color sobre `ExactVisibility`) y `exact_shade_pbr` (normal + `q16_pbr_direct` escalado por sombra por píxel + ambiente `q16_sh9_eval` modulado por base).
+- `shade.blood`: `exact_shade_lambert` (normal por baricéntricas + Lambert + color sobre `ExactVisibility`), `exact_shade_pbr` (normal + `q16_pbr_direct` escalado por sombra por píxel + ambiente `q16_sh9_eval` modulado por base) y `exact_shade_pbr_textured` (interpola UV, muestrea `base_tex` RGBA8 bilineal repeat y modula la base).
 - `math.blood` PBR: `q16_rcp`/`q16_div`, `q16_f0`, `q16_fresnel`, `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct` (Cook-Torrance + Lambert) y `q16_sh9_eval` (irradiancia SH9 3 canales).
 - `math.blood` post: `q16_sqrt`, `q16_luma`, `q16_film_grain` (hash + roll-off), `q16_vignette` (smoothstep radial), `q16_agx_apply` (LUTs `AGX_CURVE_LUT`/`POW22_LUT` de `tables.blood`).
 - `math.blood` texturas: `q16_floor16`, `q16_wrap`, `q16_from_u8`, `q16_lerp`, `q16_bilinear4` y `q16_sample_rgba8` (bilineal Q16.16 repeat).

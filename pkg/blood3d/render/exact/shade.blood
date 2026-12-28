@@ -101,3 +101,59 @@ pub fn exact_shade_pbr(vis: ExactVisibility, normals: [i32], bases: [i32],
         i += 1u64
     }
 }
+
+/// Textured Q16.16 PBR shading: like `exact_shade_pbr` but interpolates the
+/// per-vertex UVs with the pixel barycentrics, samples `base_tex` (RGBA8,
+/// bilinear repeat) and modulates the triangle base color by the texel RGB.
+pub fn exact_shade_pbr_textured(vis: ExactVisibility, normals: [i32], bases: [i32],
+                                metallic: [i32], roughness: [i32], uvs: [i32],
+                                base_tex: [u8], tex_w: u32, tex_h: u32,
+                                shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3],
+                                view_dir: [i32; 3], sh9: [i32], background: [i32; 4],
+                                mut out: Vec<i32>) {
+    let n = vis.width.to_u64() * vis.height.to_u64()
+    let i = 0u64
+    while i < n {
+        let at = i * 4u64
+        if at + 3u64 >= out.len() { return }
+        let tri = vis.tri_id[i]
+        let t = tri.to_u64()
+        let valid = tri != 0xFFFF_FFFFu32 && t * 9u64 + 8u64 < normals.len()
+            && t * 3u64 + 2u64 < bases.len() && t * 6u64 + 5u64 < uvs.len()
+            && t < metallic.len() && t < roughness.len()
+            && i < shadow.len() && sh9.len() >= 27u64 && tex_w > 0u32 && tex_h > 0u32
+        if !valid {
+            out[at] = background[0]
+            out[at + 1u64] = background[1]
+            out[at + 2u64] = background[2]
+            out[at + 3u64] = background[3]
+        } else {
+            let b0 = vis.bary[i * 3u64].to_i32()
+            let b1 = vis.bary[i * 3u64 + 1u64].to_i32()
+            let b2 = vis.bary[i * 3u64 + 2u64].to_i32()
+            let n0 = [normals[t * 9u64], normals[t * 9u64 + 1u64], normals[t * 9u64 + 2u64]]
+            let n1 = [normals[t * 9u64 + 3u64], normals[t * 9u64 + 4u64], normals[t * 9u64 + 5u64]]
+            let n2 = [normals[t * 9u64 + 6u64], normals[t * 9u64 + 7u64], normals[t * 9u64 + 8u64]]
+            let nn = q16_normalize3(q16_bary3(b0, b1, b2, n0, n1, n2))
+            let u = q16_add_sat(q16_add_sat(q16_mul(b0, uvs[t * 6u64]), q16_mul(b1, uvs[t * 6u64 + 2u64])),
+                q16_mul(b2, uvs[t * 6u64 + 4u64]))
+            let v = q16_add_sat(q16_add_sat(q16_mul(b0, uvs[t * 6u64 + 1u64]), q16_mul(b1, uvs[t * 6u64 + 3u64])),
+                q16_mul(b2, uvs[t * 6u64 + 5u64]))
+            let texel = q16_sample_rgba8(base_tex, tex_w, tex_h, u, v)
+            let base = [
+                q16_mul(bases[t * 3u64], texel[0u64]),
+                q16_mul(bases[t * 3u64 + 1u64], texel[1u64]),
+                q16_mul(bases[t * 3u64 + 2u64], texel[2u64]),
+            ]
+            let direct = q16_pbr_direct(base, nn, light_dir, view_dir, light_color,
+                                        metallic[t], roughness[t])
+            let ambient = q16_sh9_eval(nn, sh9)
+            let sh = q16_clamp(shadow[i], 0i32, 65536i32)
+            out[at] = q16_add_sat(q16_mul(direct[0u64], sh), q16_mul(base[0u64], ambient[0u64]))
+            out[at + 1u64] = q16_add_sat(q16_mul(direct[1u64], sh), q16_mul(base[1u64], ambient[1u64]))
+            out[at + 2u64] = q16_add_sat(q16_mul(direct[2u64], sh), q16_mul(base[2u64], ambient[2u64]))
+            out[at + 3u64] = 65536i32
+        }
+        i += 1u64
+    }
+}

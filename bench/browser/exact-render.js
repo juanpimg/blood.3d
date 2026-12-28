@@ -21,6 +21,7 @@ import {
   bayer4_nudge,
   srgb_encode_q16_u8_dither,
   q16_to_u8_linear,
+  q16_sample_rgba8_js,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -65,7 +66,17 @@ export function sceneBytesJs(fx) {
         const n1 = [fx.normals[t * 9 + 3], fx.normals[t * 9 + 4], fx.normals[t * 9 + 5]];
         const n2 = [fx.normals[t * 9 + 6], fx.normals[t * 9 + 7], fx.normals[t * 9 + 8]];
         const nn = q16_normalize3(q16_bary3(fx.bary[i * 3], fx.bary[i * 3 + 1], fx.bary[i * 3 + 2], n0, n1, n2));
-        const base = [fx.bases[t * 3], fx.bases[t * 3 + 1], fx.bases[t * 3 + 2]];
+        const b0 = fx.bary[i * 3], b1 = fx.bary[i * 3 + 1], b2 = fx.bary[i * 3 + 2];
+        const u = q16_add_sat(q16_add_sat(q16_mul(b0, fx.uvs[t * 6]), q16_mul(b1, fx.uvs[t * 6 + 2])),
+          q16_mul(b2, fx.uvs[t * 6 + 4]));
+        const v = q16_add_sat(q16_add_sat(q16_mul(b0, fx.uvs[t * 6 + 1]), q16_mul(b1, fx.uvs[t * 6 + 3])),
+          q16_mul(b2, fx.uvs[t * 6 + 5]));
+        const texel = q16_sample_rgba8_js(fx.base_tex, fx.tex_w, fx.tex_h, u, v);
+        const base = [
+          q16_mul(fx.bases[t * 3], texel[0]),
+          q16_mul(fx.bases[t * 3 + 1], texel[1]),
+          q16_mul(fx.bases[t * 3 + 2], texel[2]),
+        ];
         const direct = q16_pbr_direct(base, nn, fx.light_dir, fx.view_dir, fx.light_color,
           fx.metallic[t], fx.roughness[t]);
         const amb = q16_sh9_eval(nn, SH_COEFFS);
@@ -110,6 +121,9 @@ uniform isampler2D uNorm;
 uniform isampler2D uMat0;
 uniform isampler2D uMat1;
 uniform isampler2D uShadow;
+uniform isampler2D uUv;
+uniform isampler2D uBaseTex;
+uniform ivec2 uTexSize;
 uniform ivec3 uLightDir;
 uniform ivec3 uViewDir;
 uniform ivec3 uLightColor;
@@ -137,10 +151,16 @@ void main() {
     ivec3 n1 = texelFetch(uNorm, ivec2(t * 3 + 1, 0), 0).xyz;
     ivec3 n2 = texelFetch(uNorm, ivec2(t * 3 + 2, 0), 0).xyz;
     ivec4 m0 = texelFetch(uMat0, ivec2(t, 0), 0);
-    ivec3 base = ivec3(m0.x, m0.y, m0.z);
     int metal = m0.w;
     int rough = texelFetch(uMat1, ivec2(t, 0), 0).x;
     int sh = texelFetch(uShadow, c, 0).x;
+    ivec3 uv0 = texelFetch(uUv, ivec2(t * 3, 0), 0).xyz;
+    ivec3 uv1 = texelFetch(uUv, ivec2(t * 3 + 1, 0), 0).xyz;
+    ivec3 uv2 = texelFetch(uUv, ivec2(t * 3 + 2, 0), 0).xyz;
+    int u = q16_add_sat(q16_add_sat(q16_mul(vis.y, uv0.x), q16_mul(vis.z, uv1.x)), q16_mul(vis.w, uv2.x));
+    int v = q16_add_sat(q16_add_sat(q16_mul(vis.y, uv0.y), q16_mul(vis.z, uv1.y)), q16_mul(vis.w, uv2.y));
+    ivec4 texel = q16_sample_rgba8(uBaseTex, uTexSize.x, uTexSize.y, u, v);
+    ivec3 base = ivec3(q16_mul(m0.x, texel.x), q16_mul(m0.y, texel.y), q16_mul(m0.z, texel.z));
     ivec3 nn = q16_normalize3(q16_bary3(vis.y, vis.z, vis.w, n0, n1, n2));
     ivec3 direct = q16_pbr_direct(base, nn, uLightDir, uViewDir, uLightColor, metal, rough);
     ivec3 amb = q16_sh9_eval_fixed(nn);
@@ -216,6 +236,16 @@ export async function renderExactGL2(fx) {
   }
   const shData = new Int32Array(W * H * 4);
   for (let i = 0; i < W * H; i++) shData[i * 4] = fx.shadow[i];
+  const uvData = new Int32Array(T * 3 * 4);
+  for (let t = 0; t < T; t++) {
+    for (let v = 0; v < 3; v++) {
+      const o = (t * 3 + v) * 4;
+      uvData[o] = fx.uvs[t * 6 + v * 2];
+      uvData[o + 1] = fx.uvs[t * 6 + v * 2 + 1];
+    }
+  }
+  const baseData = new Int32Array(fx.tex_w * fx.tex_h * 4);
+  for (let i = 0; i < baseData.length; i++) baseData[i] = fx.base_tex[i];
 
   makeIntTex(gl, 0, visData, W, H, gl.RGBA32I, gl.RGBA_INTEGER);
   makeIntTex(gl, 1, normData, T * 3, 1, gl.RGBA32I, gl.RGBA_INTEGER);
@@ -225,6 +255,8 @@ export async function renderExactGL2(fx) {
   makeIntTex(gl, 5, new Int32Array(EXACT_SRGB_ENC_LUT), 257, 1, gl.R32I, gl.RED_INTEGER);
   makeIntTex(gl, 6, new Int32Array(EXACT_AGX_CURVE_LUT), 257, 1, gl.R32I, gl.RED_INTEGER);
   makeIntTex(gl, 7, new Int32Array(EXACT_POW22_LUT), 257, 1, gl.R32I, gl.RED_INTEGER);
+  makeIntTex(gl, 9, uvData, T * 3, 1, gl.RGBA32I, gl.RGBA_INTEGER);
+  makeIntTex(gl, 10, baseData, fx.tex_w, fx.tex_h, gl.RGBA32I, gl.RGBA_INTEGER);
 
   gl.uniform1i(gl.getUniformLocation(prog, "uVis"), 0);
   gl.uniform1i(gl.getUniformLocation(prog, "uNorm"), 1);
@@ -234,6 +266,9 @@ export async function renderExactGL2(fx) {
   gl.uniform1i(gl.getUniformLocation(prog, "exact_lut"), 5);
   gl.uniform1i(gl.getUniformLocation(prog, "exact_agx_lut"), 6);
   gl.uniform1i(gl.getUniformLocation(prog, "exact_pow22_lut"), 7);
+  gl.uniform1i(gl.getUniformLocation(prog, "uUv"), 9);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBaseTex"), 10);
+  gl.uniform2i(gl.getUniformLocation(prog, "uTexSize"), fx.tex_w, fx.tex_h);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightDir"), fx.light_dir[0], fx.light_dir[1], fx.light_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uViewDir"), fx.view_dir[0], fx.view_dir[1], fx.view_dir[2]);
   gl.uniform3i(gl.getUniformLocation(prog, "uLightColor"), fx.light_color[0], fx.light_color[1], fx.light_color[2]);
@@ -272,7 +307,9 @@ const WGSL_SCENE_MAIN = `
 @group(0) @binding(6) var<storage, read> smat1: array<vec4<i32>>;
 @group(0) @binding(7) var<storage, read> sshadow: array<i32>;
 @group(0) @binding(8) var<storage, read_write> sout: array<u32>;
-@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 6>;
+@group(0) @binding(9) var<uniform> sparams: array<vec4<i32>, 7>;
+@group(0) @binding(10) var<storage, read> suv: array<vec4<i32>>;
+@group(0) @binding(11) var<storage, read> sbase: array<u32>;
 ${EXACT_WGSL}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -293,10 +330,35 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let n2 = vec3<i32>(snormals[t * 3u + 2u].x, snormals[t * 3u + 2u].y, snormals[t * 3u + 2u].z);
     let nn = q16_normalize3(q16_bary3(vis.y, vis.z, vis.w, n0, n1, n2));
     let m0 = smat0[t];
-    let base = vec3<i32>(m0.x, m0.y, m0.z);
     let metal = m0.w;
     let rough = smat1[t].x;
     let sh = sshadow[idx];
+    let uv0 = suv[t * 3u];
+    let uv1 = suv[t * 3u + 1u];
+    let uv2 = suv[t * 3u + 2u];
+    let u = q16_add_sat(q16_add_sat(q16_mul(vis.y, uv0.x), q16_mul(vis.z, uv1.x)), q16_mul(vis.w, uv2.x));
+    let v = q16_add_sat(q16_add_sat(q16_mul(vis.y, uv0.y), q16_mul(vis.z, uv1.y)), q16_mul(vis.w, uv2.y));
+    let tw = sparams[6].x; let th = sparams[6].y;
+    let fx = q16_wrap(u) * tw - 32768;
+    let fy = q16_wrap(v) * th - 32768;
+    let ix = q16_floor16(fx);
+    let iy = q16_floor16(fy);
+    let fux = fx - ix * 65536;
+    let fvy = fy - iy * 65536;
+    let x0 = ((ix % tw) + tw) % tw;
+    let x1 = (x0 + 1) % tw;
+    let y0 = ((iy % th) + th) % th;
+    let y1 = (y0 + 1) % th;
+    let p00 = sbase[u32(y0 * tw + x0)];
+    let p10 = sbase[u32(y0 * tw + x1)];
+    let p01 = sbase[u32(y1 * tw + x0)];
+    let p11 = sbase[u32(y1 * tw + x1)];
+    let t00 = vec4<i32>(q16_from_u8(i32(p00 & 255u)), q16_from_u8(i32((p00 >> 8u) & 255u)), q16_from_u8(i32((p00 >> 16u) & 255u)), q16_from_u8(i32((p00 >> 24u) & 255u)));
+    let t10 = vec4<i32>(q16_from_u8(i32(p10 & 255u)), q16_from_u8(i32((p10 >> 8u) & 255u)), q16_from_u8(i32((p10 >> 16u) & 255u)), q16_from_u8(i32((p10 >> 24u) & 255u)));
+    let t01 = vec4<i32>(q16_from_u8(i32(p01 & 255u)), q16_from_u8(i32((p01 >> 8u) & 255u)), q16_from_u8(i32((p01 >> 16u) & 255u)), q16_from_u8(i32((p01 >> 24u) & 255u)));
+    let t11 = vec4<i32>(q16_from_u8(i32(p11 & 255u)), q16_from_u8(i32((p11 >> 8u) & 255u)), q16_from_u8(i32((p11 >> 16u) & 255u)), q16_from_u8(i32((p11 >> 24u) & 255u)));
+    let texel = q16_bilinear4(t00, t10, t01, t11, fux, fvy);
+    let base = vec3<i32>(q16_mul(m0.x, texel.x), q16_mul(m0.y, texel.y), q16_mul(m0.z, texel.z));
     let light = vec3<i32>(sparams[0].x, sparams[0].y, sparams[0].z);
     let view = vec3<i32>(sparams[1].x, sparams[1].y, sparams[1].z);
     let lcol = vec3<i32>(sparams[2].x, sparams[2].y, sparams[2].z);
@@ -371,19 +433,35 @@ export async function renderExactWGPU(fx) {
   }
   const shData = new Int32Array(N);
   for (let i = 0; i < N; i++) shData[i] = fx.shadow[i];
-  const params = new Int32Array(24);
+  const uvData = new Int32Array(T * 3 * 4);
+  for (let t = 0; t < T; t++) {
+    for (let v = 0; v < 3; v++) {
+      const o = (t * 3 + v) * 4;
+      uvData[o] = fx.uvs[t * 6 + v * 2];
+      uvData[o + 1] = fx.uvs[t * 6 + v * 2 + 1];
+    }
+  }
+  const basePacked = new Uint32Array(fx.tex_w * fx.tex_h);
+  for (let i = 0; i < basePacked.length; i++) {
+    basePacked[i] = (fx.base_tex[i * 4] | (fx.base_tex[i * 4 + 1] << 8)
+      | (fx.base_tex[i * 4 + 2] << 16) | (fx.base_tex[i * 4 + 3] << 24)) >>> 0;
+  }
+  const params = new Int32Array(28);
   params[0] = fx.light_dir[0]; params[1] = fx.light_dir[1]; params[2] = fx.light_dir[2];
   params[4] = fx.view_dir[0]; params[5] = fx.view_dir[1]; params[6] = fx.view_dir[2];
   params[8] = fx.light_color[0]; params[9] = fx.light_color[1]; params[10] = fx.light_color[2];
   params[12] = fx.background[0]; params[13] = fx.background[1]; params[14] = fx.background[2]; params[15] = fx.background[3];
   params[16] = W; params[17] = H; params[18] = fx.grain_seed; params[19] = fx.grain_strength;
   params[20] = fx.vignette_strength; params[21] = fx.use_agx ? 1 : 0; params[22] = fx.dither ? 1 : 0;
+  params[24] = fx.tex_w; params[25] = fx.tex_h;
 
   const inVis = mk(visData);
   const inNorm = mk(normData);
   const inMat0 = mk(mat0);
   const inMat1 = mk(mat1);
   const inShadow = mk(shData);
+  const inUv = mk(uvData);
+  const inBase = mk(basePacked);
   const inLut = mk(new Int32Array(EXACT_SRGB_ENC_LUT));
   const inAgx = mk(new Int32Array(EXACT_AGX_CURVE_LUT));
   const inPow = mk(new Int32Array(EXACT_POW22_LUT));
@@ -405,6 +483,8 @@ export async function renderExactWGPU(fx) {
       { binding: 7, resource: { buffer: inShadow } },
       { binding: 8, resource: { buffer: outBuf } },
       { binding: 9, resource: { buffer: inParams } },
+      { binding: 10, resource: { buffer: inUv } },
+      { binding: 11, resource: { buffer: inBase } },
     ],
   });
   const encoder = device.createCommandEncoder();

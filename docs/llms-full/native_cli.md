@@ -194,6 +194,10 @@ probe (`bench/browser/exact-probe.html`).
 - `bases`: 3 Q16.16 linear RGB base colors per triangle.
 - `metallic`: 1 Q16.16 metallic value per triangle.
 - `roughness`: 1 Q16.16 roughness value per triangle.
+- `uvs`: 6 Q16.16 UV values per triangle (3 vertices x 2 components).
+- `base_tex`: Base color RGBA8 texture (`tex_w x tex_h`).
+- `tex_w`: Base texture width.
+- `tex_h`: Base texture height.
 - `light_dir`: Q16.16 light direction.
 - `light_color`: Q16.16 light color.
 - `view_dir`: Q16.16 view direction.

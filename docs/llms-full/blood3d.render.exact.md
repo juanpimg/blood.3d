@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 76 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 77 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -371,6 +371,12 @@ per triangle, `shadow` 1 Q16.16 value per pixel (0 = fully shadowed,
 65536 = lit) and `sh9` 27 Q16.16 coefficients (9 x RGB). `out` holds
 `width * height * 4` Q16.16 RGBA entries.
 
+### `pub fn exact_shade_pbr_textured(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], tex_w: u32, tex_h: u32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], background: [i32; 4], mut out: Vec<i32>)`
+
+Textured Q16.16 PBR shading: like `exact_shade_pbr` but interpolates the
+per-vertex UVs with the pixel barycentrics, samples `base_tex` (RGBA8,
+bilinear repeat) and modulates the triangle base color by the texel RGB.
+
 ## `pkg/blood3d/render/exact/tables.blood`
 
 ### `pub fn srgb_encode_lut(x: i32) -> u8`
@@ -429,6 +435,7 @@ Per-triangle Q16.16 shading table matching the visibility `tri_id` order.
 - `bases`: 3 Q16.16 linear RGB base colors per triangle.
 - `metallic`: 1 Q16.16 metallic value per triangle.
 - `roughness`: 1 Q16.16 roughness value per triangle.
+- `uvs`: 6 Q16.16 UV values per triangle (3 vertices x 2 components).
 
 ### `pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64`
 

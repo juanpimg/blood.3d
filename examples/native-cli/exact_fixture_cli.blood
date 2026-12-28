@@ -23,6 +23,14 @@ pub struct ExactFixtureJson {
     pub metallic: Vec<i32>
     /// 1 Q16.16 roughness value per triangle.
     pub roughness: Vec<i32>
+    /// 6 Q16.16 UV values per triangle (3 vertices x 2 components).
+    pub uvs: Vec<i32>
+    /// Base color RGBA8 texture (`tex_w x tex_h`).
+    pub base_tex: Vec<u8>
+    /// Base texture width.
+    pub tex_w: u32
+    /// Base texture height.
+    pub tex_h: u32
     /// Q16.16 light direction.
     pub light_dir: Vec<i32>
     /// Q16.16 light color.
@@ -188,9 +196,19 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     sh9.push(11386i32)
     sh9.push(20559i32)
     sh9.push(29732i32)
+    let base_tex: Vec<u8> = Vec.with_capacity(64u64)
+    let ti = 0u64
+    while ti < 16u64 {
+        base_tex.push(((ti * 37u64 + 20u64) % 256u64).to_u8())
+        base_tex.push(((ti * 71u64 + 40u64) % 256u64).to_u8())
+        base_tex.push(((ti * 113u64 + 60u64) % 256u64).to_u8())
+        base_tex.push(255u8)
+        ti += 1u64
+    }
     let hdr: Vec<i32> = Vec.filled(n * 4u64, 0i32)
-    blood3d.render.exact.exact_shade_pbr(vis, table.normals.view_of(), table.bases.view_of(),
-        table.metallic.view_of(), table.roughness.view_of(), shadow.view_of(),
+    blood3d.render.exact.exact_shade_pbr_textured(vis, table.normals.view_of(), table.bases.view_of(),
+        table.metallic.view_of(), table.roughness.view_of(), table.uvs.view_of(),
+        base_tex.view_of(), 4u32, 4u32, shadow.view_of(),
         [0i32, 0i32, 65536i32], [65536i32, 65536i32, 65536i32], [0i32, 0i32, 65536i32],
         sh9.view_of(), [0i32, 0i32, 0i32, 65536i32], mut hdr)
     let post: Vec<i32> = Vec.filled(n * 4u64, 0i32)
@@ -220,6 +238,10 @@ pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         bases: table.bases
         metallic: table.metallic
         roughness: table.roughness
+        uvs: table.uvs
+        base_tex
+        tex_w: 4u32
+        tex_h: 4u32
         light_dir: vec3_i32(0i32, 0i32, 65536i32)
         light_color: vec3_i32(65536i32, 65536i32, 65536i32)
         view_dir: vec3_i32(0i32, 0i32, 65536i32)

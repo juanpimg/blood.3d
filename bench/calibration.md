@@ -2415,7 +2415,8 @@ ni los doc comments; LOC del fichero original → par resultante:
   (`q16_shadow_pcf4`), IBL (`q16_cube_face_uv`, `q16_ibl_mip`, `q16_ibl_sample`),
   overlay/SSAO/bloom/FXAA (`q16_blend_over`, `q16_ssao_factor`, `q16_bright_pass`,
   `q16_bloom_combine`, `q16_fxaa_cross`) y `shade.blood`
-  (`exact_shade_lambert` y `exact_shade_pbr`: PBR directo + sombra + SH9),
+  (`exact_shade_lambert`, `exact_shade_pbr`: PBR directo + sombra + SH9, y
+  `exact_shade_pbr_textured`: UV + textura base bilineal),
   `wire.blood` (`exact_shade_table` desde `RenderList`/stores + visibilidad
   capturada por `render_scene_v2_exact`);
   `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops ×
