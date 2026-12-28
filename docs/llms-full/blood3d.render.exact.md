@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 70 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 76 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -92,6 +92,18 @@ Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
 
 Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
 
+### `pub fn q16_blend_over(dst: [i32; 4], src: [i32; 4], alpha: i32) -> [i32; 4]`
+
+Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
+
+### `pub fn q16_bloom_combine(base: [i32; 3], bloom: [i32; 3], strength: i32) -> [i32; 3]`
+
+Additive bloom combine: `base + bloom * strength`.
+
+### `pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3]`
+
+Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
+
 ### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
 
 Clamp to `[lo, hi]`.
@@ -134,6 +146,12 @@ Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
 ### `pub fn q16_from_u8(v: u8) -> i32`
 
 Converts an 8-bit channel to Q16.16 (`v / 255`).
+
+### `pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w: [i32; 3], threshold: i32) -> [i32; 3]`
+
+5-tap cross FXAA-lite: returns `center` in flat areas (luma range of the
+four neighbors below `threshold`), otherwise a `(2*center + n+s+e+w)/6`
+blend.
 
 ### `pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32`
 
@@ -216,6 +234,16 @@ Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.
 ### `pub fn q16_sqrt(x: i32) -> i32`
 
 Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).
+
+### `pub fn q16_ssao_apply(c: [i32; 3], ao: i32) -> [i32; 3]`
+
+Multiplies Q16.16 RGB by an AO factor.
+
+### `pub fn q16_ssao_factor(depth: [i32], w: u32, h: u32, x: u32, y: u32, radius: u32, bias: i32) -> i32`
+
+8-neighbor screen-space ambient occlusion factor in `0..65536` from a
+Q16.16 depth buffer: each neighbor closer than `center - bias` occludes
+1/8 of the factor.
 
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 

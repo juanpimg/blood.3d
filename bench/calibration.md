@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1538 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1539 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -155,7 +155,7 @@ medición; los dos cambios de techo van acompañados de la razón y del comando.
 | `B-BVH-MEM` | **574,5 ‰** (383 nodos × 36 B / 24 000 B de geometría) | `blood run gltf_bench.main` + `blood bench -k bench_bvh_build --samples 20` | 1500 ‰ | `Congelado` |
 | `B-SHADER` | **1,6 KiB** (1 640 B, 5 programas GLSL) | recuento de literales `#version 300 es` en `bench/browser/gl-host.js` | 32 / 64 / 512 KiB | `Congelado` |
 | `B-VARIANTS` | **5** variantes de programa | `compileProgram` en `bench/browser/gl-host.js` | 64 / 256 | `Congelado` |
-| `B-NATIVE-CORE` | **225 KiB** (230 960 B, `core-probe` nativo; cota inferior del núcleo) | `blood build examples/core-probe --release -o …` | 1538 KiB | `Calibrado` |
+| `B-NATIVE-CORE` | **225 KiB** (230 960 B, `core-probe` nativo; cota inferior del núcleo) | `blood build examples/core-probe --release -o …` | 1539 KiB | `Calibrado` |
 | `B-START` | **1 059 ms** arranque en frío de `blood run core_probe.main` | medido con `date +%s%N` antes/después | **100 → 1 200 ms** | `Calibrado` |
 | `B-READBACK` | **1 readback/frame** (1 px en `gl_end_frame`) | `gl.finish()` solo da 0,00 ms en SwiftShader (driver difiere el draw); sin el readback la medición es falsa | **0 → 1** | `Calibrado` |
 
@@ -2412,8 +2412,9 @@ ni los doc comments; LOC del fichero original → par resultante:
   `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct`, `q16_sh9_eval`), post
   (`q16_sqrt`, `q16_luma`, `q16_film_grain`, `q16_vignette`, `q16_agx_apply`
   con LUTs), texturas (`q16_bilinear4`, `q16_sample_rgba8`), sombras
-  (`q16_shadow_pcf4`), IBL (`q16_cube_face_uv`, `q16_ibl_mip`, `q16_ibl_sample`)
-  y `shade.blood`
+  (`q16_shadow_pcf4`), IBL (`q16_cube_face_uv`, `q16_ibl_mip`, `q16_ibl_sample`),
+  overlay/SSAO/bloom/FXAA (`q16_blend_over`, `q16_ssao_factor`, `q16_bright_pass`,
+  `q16_bloom_combine`, `q16_fxaa_cross`) y `shade.blood`
   (`exact_shade_lambert` y `exact_shade_pbr`: PBR directo + sombra + SH9),
   `wire.blood` (`exact_shade_table` desde `RenderList`/stores + visibilidad
   capturada por `render_scene_v2_exact`);
@@ -2421,7 +2422,8 @@ ni los doc comments; LOC del fichero original → par resultante:
   64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops de shading/post × 64
   vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`, `pbr_full_pixel`,
   `grain_pixel`, `vignette_pixel`, `agx_pixel`, `tex_pixel`, `shadow_pixel`,
-  `ibl_pixel` y `mip_pixel`) + plano real 16×16
+  `ibl_pixel`, `mip_pixel`, `overlay_pixel`, `ssao_pixel`, `bloom_pixel` y
+  `fxaa_pixel`) + plano real 16×16
   (`exact-scene-fixture.js` vía `tools/blood3d exact-fixture`): **CPU Blood ==
   CPU JS == WebGL2 == WebGPU, 0 mismatches** (Chrome 159);
   `exact-render.js` + `exact-scene.html` + `showcase-gpu.js?exact=1` (ruta
@@ -2430,6 +2432,6 @@ ni los doc comments; LOC del fichero original → par resultante:
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11
   --disable-vulkan-surface` + Dawn features.
-- **Estado vigente:** 1538 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
+- **Estado vigente:** 1539 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
   Deudas abiertas: shading GPU propio M1/M2, destellos menores del zorro en
   f405, 43 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.

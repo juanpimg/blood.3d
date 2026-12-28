@@ -186,3 +186,36 @@ test "q16: IBL cube face/UV, mip selection and face sampling" {
     let black = q16_ibl_sample(cube.view_of(), 1u32, [0i32, 0i32, -65536i32])
     assert black[0u64] == 0i32 && black[3u64] == 65536i32
 }
+
+test "q16: post stages (overlay blend, SSAO, bloom, FXAA)" {
+    let dst = [0i32, 0i32, 0i32, 65536i32]
+    let src = [65536i32, 32768i32, 0i32, 65536i32]
+    let bl = q16_blend_over(dst, src, 32768i32)
+    assert bl[0u64] == 32768i32 && bl[1u64] == 16384i32 && bl[2u64] == 0i32 && bl[3u64] == 65536i32
+    let bl0 = q16_blend_over(dst, src, 0i32)
+    assert bl0[0u64] == 0i32 && bl0[3u64] == 65536i32
+    let bl1 = q16_blend_over(dst, src, 65536i32)
+    assert bl1[0u64] == 65536i32 && bl1[1u64] == 32768i32
+
+    let depth: Vec<i32> = Vec.filled(16u64, 65536i32)
+    assert q16_ssao_factor(depth.view_of(), 4u32, 4u32, 1u32, 1u32, 1u32, 100i32) == 65536i32
+    let depth2: Vec<i32> = Vec.filled(16u64, 32768i32)
+    depth2[5u64] = 65536i32
+    assert q16_ssao_factor(depth2.view_of(), 4u32, 4u32, 1u32, 1u32, 1u32, 0i32) == 0i32
+    let ao = q16_ssao_apply([65536i32, 32768i32, 0i32], 32768i32)
+    assert ao[0u64] == 32768i32 && ao[1u64] == 16384i32
+
+    let bp = q16_bright_pass([65536i32, 65536i32, 65536i32], 32768i32)
+    assert bp[0u64] == 32768i32 && bp[1u64] == 32768i32 && bp[2u64] == 32768i32
+    let bp0 = q16_bright_pass([16384i32, 16384i32, 16384i32], 32768i32)
+    assert bp0[0u64] == 0i32
+    let bc = q16_bloom_combine([32768i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 32768i32)
+    assert bc[0u64] == 65536i32 && bc[1u64] == 0i32
+
+    let flat = q16_fxaa_cross([65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32],
+        [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 1000i32)
+    assert flat[0u64] == 65536i32 && flat[1u64] == 0i32
+    let edge = q16_fxaa_cross([65536i32, 0i32, 0i32], [0i32, 65536i32, 0i32],
+        [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], [65536i32, 0i32, 0i32], 1000i32)
+    assert edge[0u64] == 54613i32 && edge[1u64] == 10922i32 && edge[2u64] == 0i32
+}

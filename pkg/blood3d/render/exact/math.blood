@@ -548,3 +548,95 @@ pub fn q16_ibl_sample(cube: [u8], size: u32, dir: [i32; 3]) -> [i32; 4] {
     let base = fuv[0u64].to_u64() * size.to_u64() * size.to_u64() * 4u64
     q16_cube_sample_face(cube, base, size, fuv[1u64], fuv[2u64])
 }
+
+/// Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
+pub fn q16_blend_over(dst: [i32; 4], src: [i32; 4], alpha: i32) -> [i32; 4] {
+    let a = q16_clamp(alpha, 0i32, 65536i32)
+    let inv = 65536i32 - a
+    let out: [i32; 4] = [0i32, 0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        out[c] = q16_add_sat(q16_mul(src[c], a), q16_mul(dst[c], inv))
+        c += 1u64
+    }
+    out[3u64] = q16_add_sat(a, q16_mul(dst[3u64], inv))
+    out
+}
+
+priv fn exact_depth_at(depth: [i32], w: u32, h: u32, x: i32, y: i32) -> i32 {
+    let cx = exact_clamp_i(x, 0i32, w.to_i32() - 1i32)
+    let cy = exact_clamp_i(y, 0i32, h.to_i32() - 1i32)
+    let at = cy.to_u64() * w.to_u64() + cx.to_u64()
+    if at < depth.len() { depth[at] } else { 0i32 }
+}
+
+/// 8-neighbor screen-space ambient occlusion factor in `0..65536` from a
+/// Q16.16 depth buffer: each neighbor closer than `center - bias` occludes
+/// 1/8 of the factor.
+pub fn q16_ssao_factor(depth: [i32], w: u32, h: u32, x: u32, y: u32, radius: u32, bias: i32) -> i32 {
+    if w == 0u32 || h == 0u32 { return 65536i32 }
+    let r = if radius == 0u32 { 1i32 } else { radius.to_i32() }
+    let cx = x.to_i32()
+    let cy = y.to_i32()
+    let center = exact_depth_at(depth, w, h, cx, cy)
+    let nx = [cx - r, cx + r, cx, cx, cx - r, cx + r, cx - r, cx + r]
+    let ny = [cy, cy, cy - r, cy + r, cy - r, cy - r, cy + r, cy + r]
+    let occ = 0i32
+    let k = 0u64
+    while k < 8u64 {
+        let d = exact_depth_at(depth, w, h, nx[k], ny[k])
+        if d + bias < center { occ += 1i32 }
+        k += 1u64
+    }
+    q16_clamp(65536i32 - occ * 8192i32, 0i32, 65536i32)
+}
+
+/// Multiplies Q16.16 RGB by an AO factor.
+pub fn q16_ssao_apply(c: [i32; 3], ao: i32) -> [i32; 3] {
+    let a = q16_clamp(ao, 0i32, 65536i32)
+    [q16_mul(c[0u64], a), q16_mul(c[1u64], a), q16_mul(c[2u64], a)]
+}
+
+/// Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
+pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3] {
+    let t = q16_clamp(threshold, 0i32, 65536i32)
+    let luma = q16_luma(c[0u64], c[1u64], c[2u64])
+    if luma <= t || luma <= 0i32 { return [0i32, 0i32, 0i32] }
+    let k = q16_div(q16_sub_sat(luma, t), luma)
+    [q16_mul(c[0u64], k), q16_mul(c[1u64], k), q16_mul(c[2u64], k)]
+}
+
+/// Additive bloom combine: `base + bloom * strength`.
+pub fn q16_bloom_combine(base: [i32; 3], bloom: [i32; 3], strength: i32) -> [i32; 3] {
+    let s = q16_clamp(strength, 0i32, 65536i32)
+    [q16_add_sat(base[0u64], q16_mul(bloom[0u64], s)),
+     q16_add_sat(base[1u64], q16_mul(bloom[1u64], s)),
+     q16_add_sat(base[2u64], q16_mul(bloom[2u64], s))]
+}
+
+/// 5-tap cross FXAA-lite: returns `center` in flat areas (luma range of the
+/// four neighbors below `threshold`), otherwise a `(2*center + n+s+e+w)/6`
+/// blend.
+pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w: [i32; 3],
+                      threshold: i32) -> [i32; 3] {
+    let ln = q16_luma(n[0u64], n[1u64], n[2u64])
+    let ls = q16_luma(s[0u64], s[1u64], s[2u64])
+    let le = q16_luma(e[0u64], e[1u64], e[2u64])
+    let lw = q16_luma(w[0u64], w[1u64], w[2u64])
+    let lmax = ln
+    let lmin = ln
+    if ls > lmax { lmax = ls }
+    if ls < lmin { lmin = ls }
+    if le > lmax { lmax = le }
+    if le < lmin { lmin = le }
+    if lw > lmax { lmax = lw }
+    if lw < lmin { lmin = lw }
+    if lmax - lmin < threshold { return center }
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        out[c] = (center[c] * 2i32 + n[c] + s[c] + e[c] + w[c]) / 6i32
+        c += 1u64
+    }
+    out
+}

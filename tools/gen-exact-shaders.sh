@@ -547,6 +547,74 @@ ivec4 q16_ibl_sample(isampler2D tex, int size, ivec3 dir) {{
     return q16_cube_sample_face(tex, size, fuv.x, fuv.y, fuv.z);
 }}
 
+ivec4 q16_blend_over(ivec4 dst, ivec4 src, int alpha) {{
+    int a = q16_clamp(alpha, 0, 65536);
+    int inv = 65536 - a;
+    ivec4 res;
+    res.x = q16_add_sat(q16_mul(src.x, a), q16_mul(dst.x, inv));
+    res.y = q16_add_sat(q16_mul(src.y, a), q16_mul(dst.y, inv));
+    res.z = q16_add_sat(q16_mul(src.z, a), q16_mul(dst.z, inv));
+    res.w = q16_add_sat(a, q16_mul(dst.w, inv));
+    return res;
+}}
+
+int q16_ssao_factor(isampler2D depthTex, int w, int h, int x, int y, int radius, int bias) {{
+    if (w <= 0 || h <= 0) return 65536;
+    int r = radius == 0 ? 1 : radius;
+    int cxp = x < 0 ? 0 : (x > w - 1 ? w - 1 : x);
+    int cyp = y < 0 ? 0 : (y > h - 1 ? h - 1 : y);
+    int center = texelFetch(depthTex, ivec2(cxp, cyp), 0).r;
+    int nx[8] = int[8](x - r, x + r, x, x, x - r, x + r, x - r, x + r);
+    int ny[8] = int[8](y, y, y - r, y + r, y - r, y - r, y + r, y + r);
+    int occ = 0;
+    for (int k = 0; k < 8; k++) {{
+        int ax = nx[k] < 0 ? 0 : (nx[k] > w - 1 ? w - 1 : nx[k]);
+        int ay = ny[k] < 0 ? 0 : (ny[k] > h - 1 ? h - 1 : ny[k]);
+        int d = texelFetch(depthTex, ivec2(ax, ay), 0).r;
+        if (d + bias < center) occ += 1;
+    }}
+    return q16_clamp(65536 - occ * 8192, 0, 65536);
+}}
+
+ivec3 q16_ssao_apply(ivec3 c, int ao) {{
+    int a = q16_clamp(ao, 0, 65536);
+    return ivec3(q16_mul(c.x, a), q16_mul(c.y, a), q16_mul(c.z, a));
+}}
+
+ivec3 q16_bright_pass(ivec3 c, int threshold) {{
+    int t = q16_clamp(threshold, 0, 65536);
+    int luma = q16_luma(c.x, c.y, c.z);
+    if (luma <= t || luma <= 0) return ivec3(0);
+    int k = q16_div(q16_sub_sat(luma, t), luma);
+    return ivec3(q16_mul(c.x, k), q16_mul(c.y, k), q16_mul(c.z, k));
+}}
+
+ivec3 q16_bloom_combine(ivec3 base, ivec3 bloom, int strength) {{
+    int s = q16_clamp(strength, 0, 65536);
+    return ivec3(q16_add_sat(base.x, q16_mul(bloom.x, s)),
+                 q16_add_sat(base.y, q16_mul(bloom.y, s)),
+                 q16_add_sat(base.z, q16_mul(bloom.z, s)));
+}}
+
+ivec3 q16_fxaa_cross(ivec3 center, ivec3 n, ivec3 s, ivec3 e, ivec3 w, int threshold) {{
+    int ln = q16_luma(n.x, n.y, n.z);
+    int ls = q16_luma(s.x, s.y, s.z);
+    int le = q16_luma(e.x, e.y, e.z);
+    int lw = q16_luma(w.x, w.y, w.z);
+    int lmax = ln;
+    int lmin = ln;
+    if (ls > lmax) lmax = ls;
+    if (ls < lmin) lmin = ls;
+    if (le > lmax) lmax = le;
+    if (le < lmin) lmin = le;
+    if (lw > lmax) lmax = lw;
+    if (lw < lmin) lmin = lw;
+    if (lmax - lmin < threshold) return center;
+    return ivec3((center.x * 2 + n.x + s.x + e.x + w.x) / 6,
+                 (center.y * 2 + n.y + s.y + e.y + w.y) / 6,
+                 (center.z * 2 + n.z + s.z + e.z + w.z) / 6);
+}}
+
 int q16_shadow_tap(int stored, int recv) {{
     return recv <= stored ? 16384 : 0;
 }}
@@ -872,6 +940,57 @@ fn q16_ibl_mip(roughness: i32, levels: i32) -> i32 {{
     let last = levels - 1;
     let m = (r * last + 32768) / 65536;
     return q16_clamp(m, 0, last);
+}}
+
+fn q16_blend_over(dst: vec4<i32>, src: vec4<i32>, alpha: i32) -> vec4<i32> {{
+    let a = q16_clamp(alpha, 0, 65536);
+    let inv = 65536 - a;
+    var res = vec4<i32>(0);
+    res.x = q16_add_sat(q16_mul(src.x, a), q16_mul(dst.x, inv));
+    res.y = q16_add_sat(q16_mul(src.y, a), q16_mul(dst.y, inv));
+    res.z = q16_add_sat(q16_mul(src.z, a), q16_mul(dst.z, inv));
+    res.w = q16_add_sat(a, q16_mul(dst.w, inv));
+    return res;
+}}
+
+fn q16_ssao_apply(c: vec3<i32>, ao: i32) -> vec3<i32> {{
+    let a = q16_clamp(ao, 0, 65536);
+    return vec3<i32>(q16_mul(c.x, a), q16_mul(c.y, a), q16_mul(c.z, a));
+}}
+
+fn q16_bright_pass(c: vec3<i32>, threshold: i32) -> vec3<i32> {{
+    let t = q16_clamp(threshold, 0, 65536);
+    let luma = q16_luma(c.x, c.y, c.z);
+    if (luma <= t || luma <= 0) {{ return vec3<i32>(0); }}
+    let k = q16_div(q16_sub_sat(luma, t), luma);
+    return vec3<i32>(q16_mul(c.x, k), q16_mul(c.y, k), q16_mul(c.z, k));
+}}
+
+fn q16_bloom_combine(base: vec3<i32>, bloom: vec3<i32>, strength: i32) -> vec3<i32> {{
+    let s = q16_clamp(strength, 0, 65536);
+    return vec3<i32>(q16_add_sat(base.x, q16_mul(bloom.x, s)),
+                     q16_add_sat(base.y, q16_mul(bloom.y, s)),
+                     q16_add_sat(base.z, q16_mul(bloom.z, s)));
+}}
+
+fn q16_fxaa_cross(center: vec3<i32>, n: vec3<i32>, s: vec3<i32>, e: vec3<i32>, w: vec3<i32>,
+                  threshold: i32) -> vec3<i32> {{
+    let ln = q16_luma(n.x, n.y, n.z);
+    let ls = q16_luma(s.x, s.y, s.z);
+    let le = q16_luma(e.x, e.y, e.z);
+    let lw = q16_luma(w.x, w.y, w.z);
+    var lmax = ln;
+    var lmin = ln;
+    if (ls > lmax) {{ lmax = ls; }}
+    if (ls < lmin) {{ lmin = ls; }}
+    if (le > lmax) {{ lmax = le; }}
+    if (le < lmin) {{ lmin = le; }}
+    if (lw > lmax) {{ lmax = lw; }}
+    if (lw < lmin) {{ lmin = lw; }}
+    if (lmax - lmin < threshold) {{ return center; }}
+    return vec3<i32>((center.x * 2 + n.x + s.x + e.x + w.x) / 6,
+                     (center.y * 2 + n.y + s.y + e.y + w.y) / 6,
+                     (center.z * 2 + n.z + s.z + e.z + w.z) / 6);
 }}
 
 fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {{
@@ -1521,6 +1640,78 @@ export function q16_ibl_sample_js(cube, size, dir) {{
   const fuv = q16_cube_face_uv(dir);
   const base = fuv[0] * size * size * 4;
   return q16_cube_sample_face_js(cube, base, size, fuv[1], fuv[2]);
+}}
+
+export function q16_blend_over(dst, src, alpha) {{
+  const a = q16_clamp(alpha, 0, 65536);
+  const inv = 65536 - a;
+  const out = [0, 0, 0, 0];
+  for (let c = 0; c < 3; c++) {{
+    out[c] = q16_add_sat(q16_mul(src[c], a), q16_mul(dst[c], inv));
+  }}
+  out[3] = q16_add_sat(a, q16_mul(dst[3], inv));
+  return out;
+}}
+
+export function q16_ssao_factor(depth, w, h, x, y, radius, bias) {{
+  if (w === 0 || h === 0) return 65536;
+  const r = radius === 0 ? 1 : radius;
+  const cl = (a, lo, hi) => (a < lo ? lo : (a > hi ? hi : a));
+  const at = (xx, yy) => {{
+    const k = cl(yy, 0, h - 1) * w + cl(xx, 0, w - 1);
+    return k < depth.length ? depth[k] : 0;
+  }};
+  const center = at(x, y);
+  const nx = [x - r, x + r, x, x, x - r, x + r, x - r, x + r];
+  const ny = [y, y, y - r, y + r, y - r, y - r, y + r, y + r];
+  let occ = 0;
+  for (let k = 0; k < 8; k++) {{
+    if (at(nx[k], ny[k]) + bias < center) occ += 1;
+  }}
+  return q16_clamp(65536 - occ * 8192, 0, 65536);
+}}
+
+export function q16_ssao_apply(c, ao) {{
+  const a = q16_clamp(ao, 0, 65536);
+  return [q16_mul(c[0], a), q16_mul(c[1], a), q16_mul(c[2], a)];
+}}
+
+export function q16_bright_pass(c, threshold) {{
+  const t = q16_clamp(threshold, 0, 65536);
+  const luma = q16_luma(c[0], c[1], c[2]);
+  if (luma <= t || luma <= 0) return [0, 0, 0];
+  const k = q16_div(q16_sub_sat(luma, t), luma);
+  return [q16_mul(c[0], k), q16_mul(c[1], k), q16_mul(c[2], k)];
+}}
+
+export function q16_bloom_combine(base, bloom, strength) {{
+  const s = q16_clamp(strength, 0, 65536);
+  return [
+    q16_add_sat(base[0], q16_mul(bloom[0], s)),
+    q16_add_sat(base[1], q16_mul(bloom[1], s)),
+    q16_add_sat(base[2], q16_mul(bloom[2], s)),
+  ];
+}}
+
+export function q16_fxaa_cross(center, n, s, e, w, threshold) {{
+  const ln = q16_luma(n[0], n[1], n[2]);
+  const ls = q16_luma(s[0], s[1], s[2]);
+  const le = q16_luma(e[0], e[1], e[2]);
+  const lw = q16_luma(w[0], w[1], w[2]);
+  let lmax = ln;
+  let lmin = ln;
+  if (ls > lmax) lmax = ls;
+  if (ls < lmin) lmin = ls;
+  if (le > lmax) lmax = le;
+  if (le < lmin) lmin = le;
+  if (lw > lmax) lmax = lw;
+  if (lw < lmin) lmin = lw;
+  if (lmax - lmin < threshold) return center;
+  const out = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {{
+    out[c] = Math.trunc((center[c] * 2 + n[c] + s[c] + e[c] + w[c]) / 6);
+  }}
+  return out;
 }}
 
 export function grainEncodePixelJs(v) {{
