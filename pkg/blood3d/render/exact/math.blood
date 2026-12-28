@@ -138,3 +138,141 @@ pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32 {
     let d = q16_dot3(n, l)
     if d < 0i32 { 0i32 } else { d }
 }
+
+/// Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).
+pub fn q16_rcp(x: i32) -> i32 {
+    if x == 0i32 { return 0i32 }
+    let neg = x < 0i32
+    let ax = if neg { 0i32 - x } else { x }
+    let m = ax
+    let s = 0i32
+    while m >= 131072i32 { m = m >> 1i32; s += 1i32 }
+    while m < 65536i32 { m = m << 1i32; s -= 1i32 }
+    let y1 = q16_mul(65536i32, q16_sub_sat(131072i32, q16_mul(m, 65536i32)))
+    let y2 = q16_mul(y1, q16_sub_sat(131072i32, q16_mul(m, y1)))
+    let y3 = q16_mul(y2, q16_sub_sat(131072i32, q16_mul(m, y2)))
+    let y4 = q16_mul(y3, q16_sub_sat(131072i32, q16_mul(m, y3)))
+    let y5 = q16_mul(y4, q16_sub_sat(131072i32, q16_mul(m, y4)))
+    let r = if s > 0i32 {
+        if s >= 17i32 { 0i32 } else { q16_mul(y5, 65536i32 >> s) }
+    } else if s < 0i32 {
+        let k = 0i32 - s
+        if k > 14i32 { 2147483647i32 } else { q16_mul(y5, 65536i32 << k) }
+    } else { y5 }
+    if neg { 0i32 - r } else { r }
+}
+
+/// Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).
+pub fn q16_div(a: i32, b: i32) -> i32 {
+    q16_mul(a, q16_rcp(b))
+}
+
+/// Dielectric F0 (0.04 in Q16.16).
+pub const Q16_F0_DIELECTRIC: i32 = 2621i32
+
+/// 1/pi in Q16.16 (20861).
+pub const Q16_INV_PI: i32 = 20861i32
+
+/// Metallic F0: `mix(0.04, base, metallic)`.
+pub fn q16_f0(base: i32, metallic: i32) -> i32 {
+    let m = q16_clamp(metallic, 0i32, 65536i32)
+    q16_add_sat(Q16_F0_DIELECTRIC, q16_mul(q16_sub_sat(base, Q16_F0_DIELECTRIC), m))
+}
+
+/// Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
+pub fn q16_fresnel(f0: i32, cos_theta: i32) -> i32 {
+    let c = q16_clamp(cos_theta, 0i32, 65536i32)
+    let om = 65536i32 - c
+    let p2 = q16_mul(om, om)
+    let p4 = q16_mul(p2, p2)
+    let p5 = q16_mul(p4, om)
+    q16_add_sat(f0, q16_mul(65536i32 - f0, p5))
+}
+
+/// GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.
+pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32 {
+    let r = q16_clamp(roughness, 0i32, 65536i32)
+    let a = q16_mul(r, r)
+    let a2 = q16_mul(a, a)
+    let nh = q16_clamp(ndh, 0i32, 65536i32)
+    let nh2 = q16_mul(nh, nh)
+    let dp = q16_add_sat(q16_mul(nh2, q16_sub_sat(a2, 65536i32)), 65536i32)
+    let denom = q16_mul(dp, dp)
+    q16_mul(q16_div(a2, denom), Q16_INV_PI)
+}
+
+/// Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.
+pub fn q16_smith_g1(ndx: i32, roughness: i32) -> i32 {
+    let r = q16_clamp(roughness, 0i32, 65536i32)
+    let rp1 = q16_add_sat(r, 65536i32)
+    let k = q16_div(q16_mul(rp1, rp1), 524288i32)
+    let x = q16_clamp(ndx, 0i32, 65536i32)
+    let denom = q16_add_sat(q16_mul(x, q16_sub_sat(65536i32, k)), k)
+    q16_div(x, denom)
+}
+
+/// Direct Cook-Torrance (GGX + Smith + Schlick) + Lambert diffuse term for one
+/// light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
+pub fn q16_pbr_direct(base: [i32; 3], normal: [i32; 3], light_dir: [i32; 3],
+                      view_dir: [i32; 3], light_color: [i32; 3],
+                      metallic: i32, roughness: i32) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let nl = q16_lambert(normal, light_dir)
+    let nv = q16_lambert(normal, view_dir)
+    if nl <= 0i32 || nv <= 0i32 { return out }
+    let h = q16_normalize3([
+        q16_add_sat(light_dir[0], view_dir[0]),
+        q16_add_sat(light_dir[1], view_dir[1]),
+        q16_add_sat(light_dir[2], view_dir[2]),
+    ])
+    let ndh = q16_lambert(normal, h)
+    let vdh = q16_lambert(view_dir, h)
+    let d = q16_ggx_d(ndh, roughness)
+    let g1l = q16_smith_g1(nl, roughness)
+    let g1v = q16_smith_g1(nv, roughness)
+    let spec_vis = q16_div(q16_mul(g1l, g1v), q16_mul(262144i32, nv))
+    let m = q16_clamp(metallic, 0i32, 65536i32)
+    let k = 0u64
+    while k < 3u64 {
+        let f0 = q16_f0(base[k], m)
+        let f = q16_fresnel(f0, vdh)
+        let spec = q16_mul(q16_mul(f, d), q16_mul(spec_vis, light_color[k]))
+        let diff = q16_mul(q16_mul(q16_mul(base[k], q16_sub_sat(65536i32, m)), Q16_INV_PI),
+                           q16_mul(nl, light_color[k]))
+        out[k] = q16_add_sat(diff, spec)
+        k += 1u64
+    }
+    out
+}
+
+/// Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at
+/// `normal` (Q16.16 unit vector). `coeffs` is 9 triples `[R,G,B]` Q16.16.
+pub fn q16_sh9_eval(normal: [i32; 3], coeffs: [i32]) -> [i32; 3] {
+    let nx = normal[0]
+    let ny = normal[1]
+    let nz = normal[2]
+    let b0 = 18487i32
+    let b1 = q16_mul(32021i32, ny)
+    let b2 = q16_mul(32021i32, nz)
+    let b3 = q16_mul(32021i32, nx)
+    let b4 = q16_mul(71601i32, q16_mul(nx, ny))
+    let b5 = q16_mul(71601i32, q16_mul(ny, nz))
+    let b6 = q16_mul(20670i32, q16_sub_sat(q16_mul(196608i32, q16_mul(nz, nz)), 65536i32))
+    let b7 = q16_mul(71601i32, q16_mul(nx, nz))
+    let b8 = q16_mul(35801i32, q16_sub_sat(q16_mul(nx, nx), q16_mul(ny, ny)))
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    if coeffs.len() < 27u64 { return out }
+    let basis = [b0, b1, b2, b3, b4, b5, b6, b7, b8]
+    let c = 0u64
+    while c < 3u64 {
+        let s = 0i32
+        let i = 0u64
+        while i < 9u64 {
+            s = q16_add_sat(s, q16_mul(basis[i], coeffs[i * 3u64 + c]))
+            i += 1u64
+        }
+        out[c] = s
+        c += 1u64
+    }
+    out
+}

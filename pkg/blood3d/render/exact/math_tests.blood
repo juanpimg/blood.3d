@@ -54,3 +54,30 @@ test "q16: shading math (dot, bary, rsqrt, normalize, lambert)" {
     assert q16_lambert(x, x) == 65536i32
     assert q16_lambert(x, [-65536i32, 0i32, 0i32]) == 0i32
 }
+
+test "q16: PBR terms (div, f0, fresnel, ggx, smith, direct, sh9)" {
+    assert q16_div(65536i32, 65536i32) == 65536i32
+    assert q16_div(32768i32, 65536i32) == 32768i32
+    assert q16_div(1i32, 0i32) == 0i32
+    assert q16_f0(65536i32, 65536i32) == 65536i32
+    assert q16_f0(65536i32, 0i32) == Q16_F0_DIELECTRIC
+    assert q16_fresnel(Q16_F0_DIELECTRIC, 65536i32) == Q16_F0_DIELECTRIC
+    assert q16_fresnel(Q16_F0_DIELECTRIC, 0i32) == 65536i32
+    assert q16_ggx_d(65536i32, 65536i32) == Q16_INV_PI
+    assert q16_smith_g1(65536i32, 65536i32) == 65536i32
+
+    let base = [65536i32, 0i32, 0i32]
+    let n = [0i32, 0i32, 65536i32]
+    let l = [0i32, 0i32, 65536i32]
+    let lc = [65536i32, 65536i32, 65536i32]
+    let lit = q16_pbr_direct(base, n, l, l, lc, 0i32, 65536i32)
+    assert lit[0u64] > lit[1u64]
+    assert lit[1u64] == lit[2u64]
+    assert lit[1u64] > 0i32
+
+    let coeffs: Vec<i32> = Vec.filled(27u64, 0i32)
+    coeffs[0u64] = 65536i32
+    let sh = q16_sh9_eval(n, coeffs.view_of())
+    assert sh[0u64] == 18487i32
+    assert sh[1u64] == 0i32 && sh[2u64] == 0i32
+}

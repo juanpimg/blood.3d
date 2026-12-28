@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 35 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 45 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -51,6 +51,14 @@ fixed signed Bayer4 nudge derived from pixel coordinates (no clock/randomness).
 
 ## `pkg/blood3d/render/exact/math.blood`
 
+### `pub const Q16_F0_DIELECTRIC: i32`
+
+Dielectric F0 (0.04 in Q16.16).
+
+### `pub const Q16_INV_PI: i32`
+
+1/pi in Q16.16 (20861).
+
 ### `pub const Q16_ONE: i32`
 
 Q16.16 one (1.0).
@@ -71,9 +79,25 @@ Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
 
 Clamp to `[lo, hi]`.
 
+### `pub fn q16_div(a: i32, b: i32) -> i32`
+
+Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).
+
 ### `pub fn q16_dot3(a: [i32; 3], b: [i32; 3]) -> i32`
 
 Q16.16 dot product of two 3-vectors (saturating).
+
+### `pub fn q16_f0(base: i32, metallic: i32) -> i32`
+
+Metallic F0: `mix(0.04, base, metallic)`.
+
+### `pub fn q16_fresnel(f0: i32, cos_theta: i32) -> i32`
+
+Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
+
+### `pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32`
+
+GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.
 
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 
@@ -87,10 +111,28 @@ Q16.16 multiply with round-half-away-from-zero and saturation.
 
 Q16.16 normalize a 3-vector (zero vector stays zero).
 
+### `pub fn q16_pbr_direct(base: [i32; 3], normal: [i32; 3], light_dir: [i32; 3], view_dir: [i32; 3], light_color: [i32; 3], metallic: i32, roughness: i32) -> [i32; 3]`
+
+Direct Cook-Torrance (GGX + Smith + Schlick) + Lambert diffuse term for one
+light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
+
+### `pub fn q16_rcp(x: i32) -> i32`
+
+Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).
+
 ### `pub fn q16_rsqrt(x: i32) -> i32`
 
 Q16.16 reciprocal square root via range reduction and Newton iterations.
 Returns `0` for `x <= 0`.
+
+### `pub fn q16_sh9_eval(normal: [i32; 3], coeffs: [i32]) -> [i32; 3]`
+
+Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at
+`normal` (Q16.16 unit vector). `coeffs` is 9 triples `[R,G,B]` Q16.16.
+
+### `pub fn q16_smith_g1(ndx: i32, roughness: i32) -> i32`
+
+Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.
 
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 

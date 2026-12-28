@@ -12,6 +12,8 @@ import {
   q16_normalize3,
   q16_lambert,
   shadeEncodePixelJs,
+  pbrEncodePixelJs,
+  sh9EncodePixelJs,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -483,7 +485,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -502,7 +504,9 @@ function makeShadeVectors(n) {
   const next = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; return state; };
   while (out.length < n) {
     const v = [];
-    for (let k = 0; k < 16; k++) v.push(((next() % 240000) - 120000) | 0);
+    for (let k = 0; k < 16; k++) v.push(((next() % 131072) - 65536) | 0);
+    v[3] = next() % 65537;
+    v[7] = next() % 65537;
     out.push(v);
   }
   for (let i = 1; i <= 4; i++) out[n - i][0] = -1;
@@ -524,6 +528,8 @@ function shadeExpected(op, v) {
     return packI32(op === "norm_x" ? r[0] : op === "norm_y" ? r[1] : r[2]);
   }
   if (op === "shade_pixel") return shadeEncodePixelJs(v);
+  if (op === "pbr_pixel") return pbrEncodePixelJs(v);
+  if (op === "sh9_pixel") return sh9EncodePixelJs(v);
   return [0, 0, 0, 0];
 }
 
@@ -581,6 +587,18 @@ void main() {
     int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
     int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
     int b3 = q16_to_u8_linear_impl(c.w);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 10 || uOp == 11) {
+    ivec3 c = uOp == 10
+      ? q16_pbr_direct(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z), ivec3(C.x, C.y, C.z),
+                       ivec3(D.x, D.y, D.z), ivec3(65536, 65536, 65536), A.w, B.w)
+      : q16_sh9_eval_fixed(ivec3(A.x, A.y, A.z));
+    int b0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    int b3 = q16_to_u8_linear_impl(65536);
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
@@ -687,6 +705,21 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
     let e2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
     let e3 = q16_to_u8_linear_impl(c.w);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 10u || uop == 11u) {
+    var c = vec3<i32>(0);
+    if (uop == 10u) {
+      c = q16_pbr_direct(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z), vec3<i32>(C.x, C.y, C.z),
+                         vec3<i32>(D.x, D.y, D.z), vec3<i32>(65536, 65536, 65536), A.w, B.w);
+    } else {
+      c = q16_sh9_eval_fixed(vec3<i32>(A.x, A.y, A.z));
+    }
+    let e0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    let e2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    let e3 = q16_to_u8_linear_impl(65536);
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
