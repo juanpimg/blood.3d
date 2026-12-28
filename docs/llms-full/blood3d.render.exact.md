@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 85 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 86 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -221,6 +221,13 @@ light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
 
 Indirect diffuse IBL term matching the CPU v2 shader:
 `(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
+
+### `pub fn q16_point_light(world: [i32; 3], light_pos: [i32; 3], color: [i32; 3], intensity: i32, range: i32) -> [i32; 6]`
+
+Point-light direction and radiance at a world position (Q16.16):
+returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
+`window = (1 - (d2/range^2)^2)^2` when `range > 0`, and
+`radiance = color * intensity * window / (d2 + 1)`.
 
 ### `pub fn q16_pow22(v: i32) -> i32`
 
@@ -475,6 +482,7 @@ Per-triangle Q16.16 shading table matching the visibility `tri_id` order.
 - `metallic`: 1 Q16.16 metallic value per triangle.
 - `roughness`: 1 Q16.16 roughness value per triangle.
 - `uvs`: 6 Q16.16 UV values per triangle (3 vertices x 2 components).
+- `positions`: 9 Q16.16 world-space position values per triangle (3 vertices x 3 components).
 
 ### `pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64`
 

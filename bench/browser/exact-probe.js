@@ -47,6 +47,7 @@ import {
   q16_pbr_indirect,
   q16_pbr_combine,
   q16_agx_graded,
+  q16_point_light,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -510,7 +511,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel", "reflect_pixel", "brdf_pixel", "ibl_spec_pixel", "indirect_pixel", "combine_pixel", "grade_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel", "reflect_pixel", "brdf_pixel", "ibl_spec_pixel", "indirect_pixel", "combine_pixel", "grade_pixel", "point_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -706,6 +707,12 @@ function shadeExpected(op, v) {
   if (op === "grade_pixel") {
     const o = q16_agx_graded([v[0], v[1], v[2]], v[8], [v[9], v[10], v[11]]);
     const sel = ((v[3] % 3) + 3) % 3;
+    return packI32(o[sel]);
+  }
+  if (op === "point_pixel") {
+    const o = q16_point_light([v[0], v[1], v[2]], [v[4], v[5], v[6]],
+      [v[8], v[9], v[10]], v[11], v[12]);
+    const sel = ((v[3] % 6) + 6) % 6;
     return packI32(o[sel]);
   }
   return [0, 0, 0, 0];
@@ -939,6 +946,25 @@ void main() {
     ivec3 o = q16_agx_graded(ivec3(A.x, A.y, A.z), C.x, ivec3(C.y, C.z, C.w));
     int sel = ((A.w % 3) + 3) % 3;
     int val = sel == 0 ? o.x : (sel == 1 ? o.y : o.z);
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 30) {
+    ivec3 wp = ivec3(A.x, A.y, A.z);
+    ivec3 lp = ivec3(B.x, B.y, B.z);
+    ivec3 col = ivec3(C.x, C.y, C.z);
+    int sel = ((A.w % 6) + 6) % 6;
+    int val = 0;
+    if (sel < 3) {
+      ivec3 d = q16_point_light_dir(wp, lp);
+      val = sel == 0 ? d.x : (sel == 1 ? d.y : d.z);
+    } else {
+      ivec3 rd = q16_point_light_radiance(wp, lp, col, C.w, D.x);
+      val = sel == 3 ? rd.x : (sel == 4 ? rd.y : rd.z);
+    }
     uint ur = uint(val);
     int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
     int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -1365,6 +1391,25 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     let o = q16_agx_graded(vec3<i32>(A.x, A.y, A.z), C.x, vec3<i32>(C.y, C.z, C.w));
     let sel = ((A.w % 3) + 3) % 3;
     let val = select(select(o.z, o.y, sel == 1), o.x, sel == 0);
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 30u) {
+    let wp = vec3<i32>(A.x, A.y, A.z);
+    let lp = vec3<i32>(B.x, B.y, B.z);
+    let col = vec3<i32>(C.x, C.y, C.z);
+    let sel = ((A.w % 6) + 6) % 6;
+    var val = 0i;
+    if (sel < 3) {
+      let d = q16_point_light_dir(wp, lp);
+      val = select(select(d.z, d.y, sel == 1), d.x, sel == 0);
+    } else {
+      let rd = q16_point_light_radiance(wp, lp, col, C.w, D.x);
+      val = select(select(rd.z, rd.y, sel == 4), rd.x, sel == 3);
+    }
     let ur = bitcast<u32>(val);
     let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
     let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);

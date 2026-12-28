@@ -286,3 +286,22 @@ test "q16: exposure + white balance grade before AgX" {
     let a = q16_agx_apply(c)
     assert g[0u64] == a[0u64] && g[1u64] == a[1u64] && g[2u64] == a[2u64]
 }
+
+test "q16: point light direction, inverse-square falloff and range window" {
+    let p = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 0i32)
+    assert p[0u64] == 0i32 && p[1u64] == 0i32 && p[2u64] == 65536i32
+    assert p[3u64] == 32768i32 && p[4u64] == 32768i32 && p[5u64] == 32768i32
+
+    let w = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 131072i32)
+    assert w[3u64] == 28800i32
+
+    let far = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [65536i32, 65536i32, 65536i32], 65536i32, 32768i32)
+    assert far[3u64] == 0i32
+
+    let neg = q16_point_light([0i32, 0i32, 0i32], [0i32, 0i32, 65536i32],
+        [-65536i32, 0i32, 0i32], -1i32, 0i32)
+    assert neg[3u64] == 0i32 && neg[4u64] == 0i32
+}

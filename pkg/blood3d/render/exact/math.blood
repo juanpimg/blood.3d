@@ -739,3 +739,39 @@ pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]
     let e = q16_exposure_balance(c, exposure, balance)
     q16_agx_apply(e)
 }
+
+/// Point-light direction and radiance at a world position (Q16.16):
+/// returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
+/// `window = (1 - (d2/range^2)^2)^2` when `range > 0`, and
+/// `radiance = color * intensity * window / (d2 + 1)`.
+pub fn q16_point_light(world: [i32; 3], light_pos: [i32; 3], color: [i32; 3],
+                       intensity: i32, range: i32) -> [i32; 6] {
+    let dx = q16_sub_sat(light_pos[0], world[0])
+    let dy = q16_sub_sat(light_pos[1], world[1])
+    let dz = q16_sub_sat(light_pos[2], world[2])
+    let d2 = q16_add_sat(q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy)), q16_mul(dz, dz))
+    let dir = q16_normalize3([dx, dy, dz])
+    let out: [i32; 6] = [0i32, 0i32, 0i32, 0i32, 0i32, 0i32]
+    out[0u64] = dir[0]
+    out[1u64] = dir[1]
+    out[2u64] = dir[2]
+    let window = 65536i32
+    if range > 0i32 {
+        let r2 = q16_mul(range, range)
+        if r2 > 0i32 {
+            let ratio = q16_div(d2, r2)
+            let q = q16_sub_sat(65536i32, q16_mul(ratio, ratio))
+            if q <= 0i32 { window = 0i32 } else { window = q16_mul(q, q) }
+        }
+    }
+    let denom = q16_add_sat(d2, 65536i32)
+    let atten = if denom > 0i32 { q16_div(window, denom) } else { 0i32 }
+    let inten = if intensity > 0i32 { intensity } else { 0i32 }
+    let c = 0u64
+    while c < 3u64 {
+        let cc = if color[c] > 0i32 { color[c] } else { 0i32 }
+        out[3u64 + c] = q16_mul(q16_mul(cc, inten), atten)
+        c += 1u64
+    }
+    out
+}

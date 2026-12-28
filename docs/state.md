@@ -68,14 +68,14 @@
   `q16_cube_face_uv`/`q16_ibl_mip`/`q16_ibl_sample` (cubemap + LOD GGX), split-sum
   `q16_reflect3`/`q16_brdf_lut_sample`/`q16_ibl_specular`, indirecto
   `q16_pbr_indirect`/`q16_pbr_combine`, grade `q16_exposure_balance`/
-  `q16_agx_graded`, etapas
+  `q16_agx_graded`, luz puntual `q16_point_light`, etapas
   `q16_blend_over`/`q16_ssao_factor`/`q16_bright_pass`/`q16_bloom_combine`/
   `q16_fxaa_cross` (overlay/SSAO/bloom/FXAA); `shade.blood` compone `exact_shade_lambert`
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) y
   `exact_shade_pbr_textured` (UV interpoladas + textura base RGBA8 bilineal
   repeat) y `exact_shade_pbr_ibl` (directo con sombra + indirecto difuso +
   especular IBL cubemap/BRDF LUT + emisivo) sobre `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae
-  normales, base, metallic, roughness y UVs por triángulo desde el
+  normales, base, metallic, roughness, UVs y posiciones por triángulo desde el
   `RenderList`/stores real y se conecta con la visibilidad
   capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
   bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops
@@ -83,7 +83,7 @@
   `pbr_full_pixel`, `grain_pixel`, `vignette_pixel`, `agx_pixel`, `tex_pixel`,
   `shadow_pixel`, `ibl_pixel`, `mip_pixel`, `overlay_pixel`, `ssao_pixel`,
   `bloom_pixel`, `fxaa_pixel`, `reflect_pixel`, `brdf_pixel`, `ibl_spec_pixel`,
-  `indirect_pixel`, `combine_pixel` y `grade_pixel`) + plano real
+  `indirect_pixel`, `combine_pixel`, `grade_pixel` y `point_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr_ibl` + post + encode): **CPU Blood == CPU JS == WebGL2 ==

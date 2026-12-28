@@ -677,6 +677,43 @@ ivec3 q16_ibl_specular(ivec3 env, ivec3 f0, ivec2 ab) {{
     return ivec3(v0 > 0 ? v0 : 0, v1 > 0 ? v1 : 0, v2 > 0 ? v2 : 0);
 }}
 
+ivec3 q16_point_light_dir(ivec3 world, ivec3 light_pos) {{
+    int dx = q16_sub_sat(light_pos.x, world.x);
+    int dy = q16_sub_sat(light_pos.y, world.y);
+    int dz = q16_sub_sat(light_pos.z, world.z);
+    return q16_normalize3(ivec3(dx, dy, dz));
+}}
+
+int q16_point_light_atten(ivec3 world, ivec3 light_pos, int range) {{
+    int dx = q16_sub_sat(light_pos.x, world.x);
+    int dy = q16_sub_sat(light_pos.y, world.y);
+    int dz = q16_sub_sat(light_pos.z, world.z);
+    int d2 = q16_add_sat(q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy)), q16_mul(dz, dz));
+    int window = 65536;
+    if (range > 0) {{
+        int r2 = q16_mul(range, range);
+        if (r2 > 0) {{
+            int ratio = q16_div(d2, r2);
+            int q = q16_sub_sat(65536, q16_mul(ratio, ratio));
+            window = q <= 0 ? 0 : q16_mul(q, q);
+        }}
+    }}
+    int denom = q16_add_sat(d2, 65536);
+    return denom > 0 ? q16_div(window, denom) : 0;
+}}
+
+ivec3 q16_point_light_radiance(ivec3 world, ivec3 light_pos, ivec3 color,
+                               int intensity, int range) {{
+    int atten = q16_point_light_atten(world, light_pos, range);
+    int inten = intensity > 0 ? intensity : 0;
+    int cr = color.x > 0 ? color.x : 0;
+    int cg = color.y > 0 ? color.y : 0;
+    int cb = color.z > 0 ? color.z : 0;
+    return ivec3(q16_mul(q16_mul(cr, inten), atten),
+                 q16_mul(q16_mul(cg, inten), atten),
+                 q16_mul(q16_mul(cb, inten), atten));
+}}
+
 int q16_shadow_tap(int stored, int recv) {{
     return recv <= stored ? 16384 : 0;
 }}
@@ -1092,6 +1129,43 @@ fn q16_ibl_specular(env: vec3<i32>, f0: vec3<i32>, ab: vec2<i32>) -> vec3<i32> {
     let v1 = q16_mul(env.y, k.y);
     let v2 = q16_mul(env.z, k.z);
     return vec3<i32>(select(v0, 0, v0 <= 0), select(v1, 0, v1 <= 0), select(v2, 0, v2 <= 0));
+}}
+
+fn q16_point_light_dir(world: vec3<i32>, light_pos: vec3<i32>) -> vec3<i32> {{
+    let dx = q16_sub_sat(light_pos.x, world.x);
+    let dy = q16_sub_sat(light_pos.y, world.y);
+    let dz = q16_sub_sat(light_pos.z, world.z);
+    return q16_normalize3(vec3<i32>(dx, dy, dz));
+}}
+
+fn q16_point_light_atten(world: vec3<i32>, light_pos: vec3<i32>, range: i32) -> i32 {{
+    let dx = q16_sub_sat(light_pos.x, world.x);
+    let dy = q16_sub_sat(light_pos.y, world.y);
+    let dz = q16_sub_sat(light_pos.z, world.z);
+    let d2 = q16_add_sat(q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy)), q16_mul(dz, dz));
+    var window = 65536;
+    if (range > 0) {{
+        let r2 = q16_mul(range, range);
+        if (r2 > 0) {{
+            let ratio = q16_div(d2, r2);
+            let q = q16_sub_sat(65536, q16_mul(ratio, ratio));
+            window = select(q16_mul(q, q), 0, q <= 0);
+        }}
+    }}
+    let denom = q16_add_sat(d2, 65536);
+    return select(q16_div(window, denom), 0, denom <= 0);
+}}
+
+fn q16_point_light_radiance(world: vec3<i32>, light_pos: vec3<i32>, color: vec3<i32>,
+                            intensity: i32, range: i32) -> vec3<i32> {{
+    let atten = q16_point_light_atten(world, light_pos, range);
+    let inten = select(intensity, 0, intensity <= 0);
+    let cr = select(color.x, 0, color.x <= 0);
+    let cg = select(color.y, 0, color.y <= 0);
+    let cb = select(color.z, 0, color.z <= 0);
+    return vec3<i32>(q16_mul(q16_mul(cr, inten), atten),
+                     q16_mul(q16_mul(cg, inten), atten),
+                     q16_mul(q16_mul(cb, inten), atten));
 }}
 
 fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {{
@@ -1923,6 +1997,32 @@ export function q16_exposure_balance(c, exposure, balance) {{
 
 export function q16_agx_graded(c, exposure, balance) {{
   return q16_agx_apply(q16_exposure_balance(c, exposure, balance));
+}}
+
+export function q16_point_light(world, light_pos, color, intensity, range) {{
+  const dx = q16_sub_sat(light_pos[0], world[0]);
+  const dy = q16_sub_sat(light_pos[1], world[1]);
+  const dz = q16_sub_sat(light_pos[2], world[2]);
+  const d2 = q16_add_sat(q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy)), q16_mul(dz, dz));
+  const dir = q16_normalize3([dx, dy, dz]);
+  const out = [dir[0], dir[1], dir[2], 0, 0, 0];
+  let window = 65536;
+  if (range > 0) {{
+    const r2 = q16_mul(range, range);
+    if (r2 > 0) {{
+      const ratio = q16_div(d2, r2);
+      const q = q16_sub_sat(65536, q16_mul(ratio, ratio));
+      window = q <= 0 ? 0 : q16_mul(q, q);
+    }}
+  }}
+  const denom = q16_add_sat(d2, 65536);
+  const atten = denom > 0 ? q16_div(window, denom) : 0;
+  const inten = intensity > 0 ? intensity : 0;
+  for (let c = 0; c < 3; c++) {{
+    const cc = color[c] > 0 ? color[c] : 0;
+    out[3 + c] = q16_mul(q16_mul(cc, inten), atten);
+  }}
+  return out;
 }}
 
 export function grainEncodePixelJs(v) {{
