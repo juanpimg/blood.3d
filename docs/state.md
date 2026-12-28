@@ -31,14 +31,18 @@
 
 ## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)
 
-- **C9 v9 · render GPU de 900 frames en WebGL2 (verificado):** `render_farm`
-  WebGL2 1080×1920 × 900 frames, `quality: final`, `post: neutral`, 2 workers,
+- **C9 v9 · render GPU de 900 frames en WebGL2 y WebGPU (verificado):**
+  `render_farm` 1080×1920 × 900 frames, `quality: final`, `post: neutral`,
   `frame_count=900`, `gpu_error: null`, `policy: gpu-perceptual`,
-  `video_sha256=e8010948a5a842d128d69ac4a8cf4e6ef109b5dff27e7508f806746c3f78cbf9`.
-  `verify_artifact ok: true`, `mismatches: []`. Anclas vs goldens CPU v9
-  (`/home/jp/opencode-gpu-qa/v14/cpu_golden/`): f0 **33,86 dB / 0,9942**,
-  f180 **38,28 / 0,9994**, f405 **38,29 / 0,9995**, f540 **34,57 / 0,9989**,
-  f870 **32,86 / 0,9983** (mín **32,86 dB / 0,9942**, C9 ≥30 dB / ≥0,95 SSIM).
+  `verify_artifact ok: true`, `mismatches: []` en ambos backends.
+  - **WebGL2** (2 workers): `video_sha256=e8010948a5a842d128d69ac4a8cf4e6ef109b5dff27e7508f806746c3f78cbf9`.
+    Anclas vs goldens CPU v9: f0 **33,86 dB / 0,9942**, f180 **38,28 / 0,9994**,
+    f405 **38,29 / 0,9995**, f540 **34,57 / 0,9989**, f870 **32,86 / 0,9983**
+    (mín **32,86 dB / 0,9942**).
+  - **WebGPU** (1 worker): `video_sha256=519180f4613ed24bf86910a828ac3d75cca44be7a7d9cfba51f298007e149cf6`.
+    Anclas: f0 **36,47 dB / 0,9960**, f180 **38,93 / 0,9988**, f405 **38,13 / 0,9990**,
+    f540 **33,68 / 0,9980**, f870 **32,95 / 0,9982** (mín **32,95 dB / 0,9960**).
+  Ambos superan C9 (≥30 dB / ≥0,95 SSIM) en los 5 anclas.
 - **PT GPU verificado en Chrome 159 (WebGPU):** `bench/browser/pt-gpu.html`
   ejecuta el compute shader y reporta `GPU PT done, SPP=4` sin errores.
 - **D2 exacto re-verificado en ambos backends:** `tools/check-bit-exact.sh
@@ -135,8 +139,8 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
 - **Deudas abiertas:** D1/D2 GPU (modo exacto CPU-autoritativo logrado; shading
   GPU propio M1/M2 pendiente), destellos menores del zorro en f405,
-  52 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual y
-  render GPU 900 frames sobre v9: WebGL2 verificado (Ola 16), WebGPU en curso.
+  52 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
+  Render GPU 900 frames sobre v9: **WebGL2 y WebGPU verificados en Ola 16**.
 
 ## Ola 13 (integrada en `main`: 13A / 13B / 13C)
 
@@ -489,11 +493,12 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
 
 ## Deudas conocidas
 
-- **C9 (look 8B)** (paridad perceptual CPU↔GPU del showcase): **cerrado en 12A/
-  13A** en WebGL2 y WebGPU con 900 frames GPU verificados; limitación residual
-  ~0,005 RMSE lineal en IBL especular. **Look v9 (13B) pendiente de
-  re-validación y re-render CPU/GPU de 900 frames en Ola 14**; el render 9B
-  (`ab2a6963…`) queda invalidado.
+- **C9 (look v9)** (paridad perceptual CPU↔GPU del showcase): **cerrado en
+  Ola 16** en WebGL2 y WebGPU con 900 frames GPU verificados (WebGL2
+  `video_sha256=e8010948…`, WebGPU `519180f4…`, `gpu_error: null`,
+  `verify_artifact ok: true`, `mismatches: []`). Anclas vs goldens CPU v9:
+  WebGL2 mín 32,86 dB / 0,9942, WebGPU mín 32,95 dB / 0,9960 (C9 ≥30 dB /
+  ≥0,95 SSIM). Limitación residual ~0,005 RMSE lineal en IBL especular.
 - **Pixel-exactitud GPU D2 (verificada 2026-12-27):** `tools/check-bit-exact.sh --frames 0,180,405,540,870 --backend both --require d2 --exact --json` → **D2 en los 5 anclas para WebGL2 Y WebGPU**: max 0, mean 0, p99 0, 100 % idénticos, SSIM 1.0 en los 10 renders (5 anclas × 2 backends). Modo exacto CPU-autoritativo. Chrome 159 con WebGPU disponible y verificado. **900 frames renderizados en modo exacto** (video_sha256=8c72b55a7ad8150c2ba8fd503af26b7c58460c8163356c57611d995680d8f840, determinista, policy bit-exact). Pendiente: shading GPU propio (M1/M2).
 - Sin **GI en tiempo real, SSR, TAA ni DOF** en el render en vivo de la 1.0
   (la cobertura TSL de `docs/parity-inventory.md` no da esos efectos en vídeo).
