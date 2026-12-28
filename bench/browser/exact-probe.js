@@ -33,6 +33,7 @@ import {
   srgb_encode_q16_u8_dither,
   q16_to_u8_linear,
   q16_sample_rgba8_js,
+  q16_shadow_pcf4,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -95,6 +96,7 @@ precision highp isampler2D;
 uniform isampler2D uInput;
 uniform int uOp;
 uniform isampler2D uTex;
+uniform isampler2D uShadowTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -492,7 +494,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -525,6 +527,14 @@ function makeShadeVectors(n) {
   }
   return out;
 }
+
+const SHADOW_W = 4;
+const SHADOW_H = 4;
+const PROBE_SHADOW = (() => {
+  const t = new Int32Array(SHADOW_W * SHADOW_H);
+  for (let i = 0; i < t.length; i++) t[i] = 10000 + ((i * 9173 + 3000) % 50000);
+  return t;
+})();
 
 const PROBE_TEX_W = 4;
 const PROBE_TEX_H = 4;
@@ -569,6 +579,9 @@ function shadeExpected(op, v) {
       q16_to_u8_linear(c[3]),
     ];
   }
+  if (op === "shadow_pixel") {
+    return packI32(q16_shadow_pcf4(PROBE_SHADOW, SHADOW_W, SHADOW_H, v[0], v[1], v[2], v[3]));
+  }
   return [0, 0, 0, 0];
 }
 
@@ -599,6 +612,7 @@ uniform isampler2D uIn2;
 uniform isampler2D uIn3;
 uniform int uOp;
 uniform isampler2D uTex;
+uniform isampler2D uShadowTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -674,6 +688,14 @@ void main() {
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
+  if (uOp == 17) {
+    int r = q16_shadow_pcf4(uShadowTex, 4, 4, A.x, A.y, A.z, A.w);
+    uint ur = uint(r);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
   uint ur = uint(r);
   int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
   int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -740,6 +762,15 @@ async function runShadeGL2(vectors) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, PROBE_TEX_W, PROBE_TEX_H, 0, gl.RGBA_INTEGER, gl.INT, texData);
   gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 8);
+  const shadowTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE9);
+  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, SHADOW_W, SHADOW_H, 0, gl.RED_INTEGER, gl.INT, PROBE_SHADOW);
+  gl.uniform1i(gl.getUniformLocation(prog, "uShadowTex"), 9);
   const outTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D, outTex);
@@ -772,6 +803,7 @@ const WGSL_SHADE_MAIN = `
 @group(0) @binding(1) var<storage, read_write> outp: array<u32>;
 @group(0) @binding(3) var<uniform> uop: u32;
 @group(0) @binding(6) var<storage, read> stex: array<u32>;
+@group(0) @binding(7) var<storage, read> sshadow: array<i32>;
 ${EXACT_WGSL}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -867,6 +899,28 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
+  if (uop == 17u) {
+    let sw = 4i; let sh = 4i;
+    let fx = q16_wrap(A.x) * sw - 32768;
+    let fy = q16_wrap(A.y) * sh - 32768;
+    let ix = q16_floor16(fx);
+    let iy = q16_floor16(fy);
+    let x0 = select(select(ix, sw - 1, ix > sw - 1), 0, ix < 0);
+    let x1 = select(select(ix + 1, sw - 1, ix + 1 > sw - 1), 0, ix + 1 < 0);
+    let y0 = select(select(iy, sh - 1, iy > sh - 1), 0, iy < 0);
+    let y1 = select(select(iy + 1, sh - 1, iy + 1 > sh - 1), 0, iy + 1 < 0);
+    let recv = q16_sub_sat(A.z, A.w);
+    var ssum = 0i;
+    ssum += q16_shadow_tap(sshadow[u32(y0 * sw + x0)], recv);
+    ssum += q16_shadow_tap(sshadow[u32(y0 * sw + x1)], recv);
+    ssum += q16_shadow_tap(sshadow[u32(y1 * sw + x0)], recv);
+    ssum += q16_shadow_tap(sshadow[u32(y1 * sw + x1)], recv);
+    let ur = bitcast<u32>(ssum);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
   outp[idx] = bitcast<u32>(r);
 }`;
 
@@ -908,6 +962,8 @@ async function runShadeWGPU(vectors) {
   }
   const texBuf = device.createBuffer({ size: texPacked.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(texBuf, 0, texPacked);
+  const shadowBuf = device.createBuffer({ size: PROBE_SHADOW.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(shadowBuf, 0, PROBE_SHADOW);
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
     entries: [
@@ -918,6 +974,7 @@ async function runShadeWGPU(vectors) {
       { binding: 4, resource: { buffer: agxBuf } },
       { binding: 5, resource: { buffer: pow22Buf } },
       { binding: 6, resource: { buffer: texBuf } },
+      { binding: 7, resource: { buffer: shadowBuf } },
     ],
   });
   const results = {};

@@ -484,6 +484,29 @@ ivec4 q16_bilinear4(ivec4 t00, ivec4 t10, ivec4 t01, ivec4 t11, int fu, int fv) 
                  q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
 }}
 
+int q16_shadow_tap(int stored, int recv) {{
+    return recv <= stored ? 16384 : 0;
+}}
+
+int q16_shadow_pcf4(isampler2D tex, int w, int h, int u, int v, int depth, int bias) {{
+    if (w <= 0 || h <= 0) return 65536;
+    int fx = q16_wrap(u) * w - 32768;
+    int fy = q16_wrap(v) * h - 32768;
+    int ix = q16_floor16(fx);
+    int iy = q16_floor16(fy);
+    int x0 = ix < 0 ? 0 : (ix > w - 1 ? w - 1 : ix);
+    int x1 = ix + 1 < 0 ? 0 : (ix + 1 > w - 1 ? w - 1 : ix + 1);
+    int y0 = iy < 0 ? 0 : (iy > h - 1 ? h - 1 : iy);
+    int y1 = iy + 1 < 0 ? 0 : (iy + 1 > h - 1 ? h - 1 : iy + 1);
+    int recv = q16_sub_sat(depth, bias);
+    int s = 0;
+    s += q16_shadow_tap(texelFetch(tex, ivec2(x0, y0), 0).r, recv);
+    s += q16_shadow_tap(texelFetch(tex, ivec2(x1, y0), 0).r, recv);
+    s += q16_shadow_tap(texelFetch(tex, ivec2(x0, y1), 0).r, recv);
+    s += q16_shadow_tap(texelFetch(tex, ivec2(x1, y1), 0).r, recv);
+    return s;
+}}
+
 ivec4 q16_sample_rgba8(isampler2D tex, int w, int h, int u, int v) {{
     if (w <= 0 || h <= 0) return ivec4(0);
     int fx = q16_wrap(u) * w - 32768;
@@ -753,6 +776,11 @@ fn q16_bilinear4(t00: vec4<i32>, t10: vec4<i32>, t01: vec4<i32>, t11: vec4<i32>,
     let a0 = q16_lerp(t00.w, t10.w, fu); let a1 = q16_lerp(t01.w, t11.w, fu);
     return vec4<i32>(q16_lerp(r0, r1, fv), q16_lerp(g0, g1, fv),
                      q16_lerp(b0, b1, fv), q16_lerp(a0, a1, fv));
+}}
+
+fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {{
+    if (recv <= stored) {{ return 16384; }}
+    return 0;
 }}
 
 fn q16_agx_apply(c: vec3<i32>) -> vec3<i32> {{
@@ -1309,6 +1337,34 @@ export function q16_sample_rgba8_js(tex, w, h, u, v) {{
   const t01 = exactTexelJs(tex, w, x0, y1);
   const t11 = exactTexelJs(tex, w, x1, y1);
   return q16_bilinear4(t00, t10, t01, t11, fux, fvy);
+}}
+
+export function q16_shadow_tap(stored, recv) {{
+  return recv <= stored ? 16384 : 0;
+}}
+
+export function q16_shadow_pcf4(shadow, w, h, u, v, depth, bias) {{
+  if (w === 0 || h === 0) return 65536;
+  const fx = q16_wrap(u) * w - 32768;
+  const fy = q16_wrap(v) * h - 32768;
+  const ix = q16_floor16(fx);
+  const iy = q16_floor16(fy);
+  const cl = (a, lo, hi) => (a < lo ? lo : (a > hi ? hi : a));
+  const x0 = cl(ix, 0, w - 1);
+  const x1 = cl(ix + 1, 0, w - 1);
+  const y0 = cl(iy, 0, h - 1);
+  const y1 = cl(iy + 1, 0, h - 1);
+  const recv = q16_sub_sat(depth, bias);
+  const at = (x, y) => {{
+    const k = y * w + x;
+    return k < shadow.length ? shadow[k] : 0;
+  }};
+  let s = 0;
+  s += q16_shadow_tap(at(x0, y0), recv);
+  s += q16_shadow_tap(at(x1, y0), recv);
+  s += q16_shadow_tap(at(x0, y1), recv);
+  s += q16_shadow_tap(at(x1, y1), recv);
+  return s;
 }}
 
 export function grainEncodePixelJs(v) {{

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 64 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 66 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -179,6 +179,16 @@ Bilinear sample of an RGBA8 texture (row-major, repeat wrap) at UV Q16.16.
 
 Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at
 `normal` (Q16.16 unit vector). `coeffs` is 9 triples `[R,G,B]` Q16.16.
+
+### `pub fn q16_shadow_pcf4(shadow: [i32], w: u32, h: u32, u: i32, v: i32, depth: i32, bias: i32) -> i32`
+
+4-tap PCF shadow factor in `0..65536` from a Q16.16 shadow map.
+UVs wrap repeat; tap indices clamp to edge; `recv = depth - bias`.
+
+### `pub fn q16_shadow_tap(stored: i32, recv: i32) -> i32`
+
+One PCF tap: returns `16384` (1/4) when the receiver `recv` is lit
+(`recv <= stored`), `0` when shadowed.
 
 ### `pub fn q16_smith_g1(ndx: i32, roughness: i32) -> i32`
 

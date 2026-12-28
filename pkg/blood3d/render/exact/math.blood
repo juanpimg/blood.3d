@@ -437,3 +437,42 @@ pub fn q16_sample_rgba8(tex: [u8], w: u32, h: u32, u: i32, v: i32) -> [i32; 4] {
     let t11 = exact_texel_rgba8(tex, wi, x1, y1)
     q16_bilinear4(t00, t10, t01, t11, fux, fvy)
 }
+
+priv fn exact_clamp_i(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+priv fn exact_shadow_at(shadow: [i32], w: i32, x: i32, y: i32) -> i32 {
+    let at = y.to_u64() * w.to_u64() + x.to_u64()
+    if at < shadow.len() { shadow[at] } else { 0i32 }
+}
+
+/// One PCF tap: returns `16384` (1/4) when the receiver `recv` is lit
+/// (`recv <= stored`), `0` when shadowed.
+pub fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {
+    if recv <= stored { 16384i32 } else { 0i32 }
+}
+
+/// 4-tap PCF shadow factor in `0..65536` from a Q16.16 shadow map.
+/// UVs wrap repeat; tap indices clamp to edge; `recv = depth - bias`.
+pub fn q16_shadow_pcf4(shadow: [i32], w: u32, h: u32, u: i32, v: i32,
+                      depth: i32, bias: i32) -> i32 {
+    if w == 0u32 || h == 0u32 { return 65536i32 }
+    let wi = w.to_i32()
+    let hi = h.to_i32()
+    let fx = q16_wrap(u) * wi - 32768i32
+    let fy = q16_wrap(v) * hi - 32768i32
+    let ix = q16_floor16(fx)
+    let iy = q16_floor16(fy)
+    let x0 = exact_clamp_i(ix, 0i32, wi - 1i32)
+    let x1 = exact_clamp_i(ix + 1i32, 0i32, wi - 1i32)
+    let y0 = exact_clamp_i(iy, 0i32, hi - 1i32)
+    let y1 = exact_clamp_i(iy + 1i32, 0i32, hi - 1i32)
+    let recv = q16_sub_sat(depth, bias)
+    let s = 0i32
+    s += q16_shadow_tap(exact_shadow_at(shadow, wi, x0, y0), recv)
+    s += q16_shadow_tap(exact_shadow_at(shadow, wi, x1, y0), recv)
+    s += q16_shadow_tap(exact_shadow_at(shadow, wi, x0, y1), recv)
+    s += q16_shadow_tap(exact_shadow_at(shadow, wi, x1, y1), recv)
+    s
+}
