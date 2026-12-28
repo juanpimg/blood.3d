@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 77 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 80 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -100,6 +100,11 @@ Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
 
 Additive bloom combine: `base + bloom * strength`.
 
+### `pub fn q16_brdf_lut_sample(lut: [i32], size: u32, ndotv: i32, roughness: i32) -> [i32; 2]`
+
+Nearest split-sum BRDF LUT sample: `x = min(floor(clamp01(ndotv) * size), size-1)`,
+same for `y` with `roughness`. `lut` holds 2 Q16.16 values `(scale, bias)` per texel.
+
 ### `pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3]`
 
 Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
@@ -170,6 +175,10 @@ GGX mip index for `roughness` in `[0, 1]` across `levels` mips
 
 IBL specular sample: direction -> face/UV -> bilinear face sample.
 
+### `pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3]`
+
+Split-sum IBL specular combine: `env * (f0 * ab[0] + ab[1])`, clamped at 0.
+
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 
 Q16.16 Lambert term `max(0, dot(n, l))`.
@@ -202,6 +211,11 @@ light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
 ### `pub fn q16_rcp(x: i32) -> i32`
 
 Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).
+
+### `pub fn q16_reflect3(n: [i32; 3], v: [i32; 3]) -> [i32; 3]`
+
+Reflection of view `v` about normal `n` (Q16.16): `normalize(2*(n·v)*n - v)`
+with `n·v` clamped to `[0, 1]` (split-sum IBL reflection vector).
 
 ### `pub fn q16_rsqrt(x: i32) -> i32`
 

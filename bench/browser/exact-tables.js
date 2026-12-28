@@ -527,6 +527,41 @@ ivec3 q16_fxaa_cross(ivec3 center, ivec3 n, ivec3 s, ivec3 e, ivec3 w, int thres
                  (center.z * 2 + n.z + s.z + e.z + w.z) / 6);
 }
 
+ivec3 q16_reflect3(ivec3 n, ivec3 v) {
+    int ndv = q16_clamp(q16_dot3(n, v), 0, 65536);
+    int two = q16_add_sat(ndv, ndv);
+    ivec3 r = ivec3(q16_sub_sat(q16_mul(two, n.x), v.x),
+                    q16_sub_sat(q16_mul(two, n.y), v.y),
+                    q16_sub_sat(q16_mul(two, n.z), v.z));
+    return q16_normalize3(r);
+}
+
+ivec2 q16_brdf_lut_index(int size, int ndotv, int roughness) {
+    if (size <= 0) return ivec2(0);
+    int s = size - 1;
+    int fx = q16_mul(q16_clamp(ndotv, 0, 65536), size * 65536) >> 16;
+    int fy = q16_mul(q16_clamp(roughness, 0, 65536), size * 65536) >> 16;
+    int cx = fx >= size ? s : fx;
+    int cy = fy >= size ? s : fy;
+    return ivec2(cx, cy);
+}
+
+ivec2 q16_brdf_lut_sample(isampler2D lut, int size, int ndotv, int roughness) {
+    if (size <= 0) return ivec2(0);
+    ivec2 c = q16_brdf_lut_index(size, ndotv, roughness);
+    return texelFetch(lut, c, 0).xy;
+}
+
+ivec3 q16_ibl_specular(ivec3 env, ivec3 f0, ivec2 ab) {
+    int k0 = q16_add_sat(q16_mul(f0.x, ab.x), ab.y);
+    int k1 = q16_add_sat(q16_mul(f0.y, ab.x), ab.y);
+    int k2 = q16_add_sat(q16_mul(f0.z, ab.x), ab.y);
+    int v0 = q16_mul(env.x, k0);
+    int v1 = q16_mul(env.y, k1);
+    int v2 = q16_mul(env.z, k2);
+    return ivec3(v0 > 0 ? v0 : 0, v1 > 0 ? v1 : 0, v2 > 0 ? v2 : 0);
+}
+
 int q16_shadow_tap(int stored, int recv) {
     return recv <= stored ? 16384 : 0;
 }
@@ -903,6 +938,35 @@ fn q16_fxaa_cross(center: vec3<i32>, n: vec3<i32>, s: vec3<i32>, e: vec3<i32>, w
     return vec3<i32>((center.x * 2 + n.x + s.x + e.x + w.x) / 6,
                      (center.y * 2 + n.y + s.y + e.y + w.y) / 6,
                      (center.z * 2 + n.z + s.z + e.z + w.z) / 6);
+}
+
+fn q16_reflect3(n: vec3<i32>, v: vec3<i32>) -> vec3<i32> {
+    let ndv = q16_clamp(q16_dot3(n, v), 0, 65536);
+    let two = q16_add_sat(ndv, ndv);
+    let r = vec3<i32>(q16_sub_sat(q16_mul(two, n.x), v.x),
+                      q16_sub_sat(q16_mul(two, n.y), v.y),
+                      q16_sub_sat(q16_mul(two, n.z), v.z));
+    return q16_normalize3(r);
+}
+
+fn q16_brdf_lut_index(size: i32, ndotv: i32, roughness: i32) -> vec2<i32> {
+    if (size <= 0) { return vec2<i32>(0); }
+    let s = size - 1;
+    let fx = q16_mul(q16_clamp(ndotv, 0, 65536), size * 65536) >> 16;
+    let fy = q16_mul(q16_clamp(roughness, 0, 65536), size * 65536) >> 16;
+    let cx = select(fx, s, fx >= size);
+    let cy = select(fy, s, fy >= size);
+    return vec2<i32>(cx, cy);
+}
+
+fn q16_ibl_specular(env: vec3<i32>, f0: vec3<i32>, ab: vec2<i32>) -> vec3<i32> {
+    let k = vec3<i32>(q16_add_sat(q16_mul(f0.x, ab.x), ab.y),
+                      q16_add_sat(q16_mul(f0.y, ab.x), ab.y),
+                      q16_add_sat(q16_mul(f0.z, ab.x), ab.y));
+    let v0 = q16_mul(env.x, k.x);
+    let v1 = q16_mul(env.y, k.y);
+    let v2 = q16_mul(env.z, k.z);
+    return vec3<i32>(select(v0, 0, v0 <= 0), select(v1, 0, v1 <= 0), select(v2, 0, v2 <= 0));
 }
 
 fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {
@@ -1673,6 +1737,39 @@ export function q16_fxaa_cross(center, n, s, e, w, threshold) {
   const out = [0, 0, 0];
   for (let c = 0; c < 3; c++) {
     out[c] = Math.trunc((center[c] * 2 + n[c] + s[c] + e[c] + w[c]) / 6);
+  }
+  return out;
+}
+
+export function q16_reflect3(n, v) {
+  const ndv = q16_clamp(q16_dot3(n, v), 0, 65536);
+  const two = q16_add_sat(ndv, ndv);
+  const r = [
+    q16_sub_sat(q16_mul(two, n[0]), v[0]),
+    q16_sub_sat(q16_mul(two, n[1]), v[1]),
+    q16_sub_sat(q16_mul(two, n[2]), v[2]),
+  ];
+  return q16_normalize3(r);
+}
+
+export function q16_brdf_lut_sample_js(lut, size, ndotv, roughness) {
+  if (size === 0) return [0, 0];
+  const s = size - 1;
+  const fx = q16_mul(q16_clamp(ndotv, 0, 65536), size * 65536) >> 16;
+  const fy = q16_mul(q16_clamp(roughness, 0, 65536), size * 65536) >> 16;
+  const cx = fx >= size ? s : fx;
+  const cy = fy >= size ? s : fy;
+  const at = (cy * size + cx) * 2;
+  if (at + 1 >= lut.length) return [0, 0];
+  return [lut[at], lut[at + 1]];
+}
+
+export function q16_ibl_specular(env, f0, ab) {
+  const out = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    const k = q16_add_sat(q16_mul(f0[c], ab[0]), ab[1]);
+    const val = q16_mul(env[c], k);
+    out[c] = val > 0 ? val : 0;
   }
   return out;
 }

@@ -640,3 +640,47 @@ pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w
     }
     out
 }
+
+/// Reflection of view `v` about normal `n` (Q16.16): `normalize(2*(n·v)*n - v)`
+/// with `n·v` clamped to `[0, 1]` (split-sum IBL reflection vector).
+pub fn q16_reflect3(n: [i32; 3], v: [i32; 3]) -> [i32; 3] {
+    let ndv = q16_clamp(q16_dot3(n, v), 0i32, 65536i32)
+    let two = q16_add_sat(ndv, ndv)
+    let r = [
+        q16_sub_sat(q16_mul(two, n[0u64]), v[0u64]),
+        q16_sub_sat(q16_mul(two, n[1u64]), v[1u64]),
+        q16_sub_sat(q16_mul(two, n[2u64]), v[2u64]),
+    ]
+    q16_normalize3(r)
+}
+
+/// Nearest split-sum BRDF LUT sample: `x = min(floor(clamp01(ndotv) * size), size-1)`,
+/// same for `y` with `roughness`. `lut` holds 2 Q16.16 values `(scale, bias)` per texel.
+pub fn q16_brdf_lut_sample(lut: [i32], size: u32, ndotv: i32, roughness: i32) -> [i32; 2] {
+    let out: [i32; 2] = [0i32, 0i32]
+    if size == 0u32 || lut.len() < 2u64 { return out }
+    let si = size.to_i32()
+    let s = si - 1i32
+    let fx = q16_mul(q16_clamp(ndotv, 0i32, 65536i32), si * 65536i32) >> 16i32
+    let fy = q16_mul(q16_clamp(roughness, 0i32, 65536i32), si * 65536i32) >> 16i32
+    let cx = if fx >= si { s } else { fx }
+    let cy = if fy >= si { s } else { fy }
+    let at = (cy.to_u64() * size.to_u64() + cx.to_u64()) * 2u64
+    if at + 1u64 >= lut.len() { return out }
+    out[0u64] = lut[at]
+    out[1u64] = lut[at + 1u64]
+    out
+}
+
+/// Split-sum IBL specular combine: `env * (f0 * ab[0] + ab[1])`, clamped at 0.
+pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3] {
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let k = q16_add_sat(q16_mul(f0[c], ab[0u64]), ab[1u64])
+        let val = q16_mul(env[c], k)
+        out[c] = if val > 0i32 { val } else { 0i32 }
+        c += 1u64
+    }
+    out
+}

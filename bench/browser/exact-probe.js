@@ -41,6 +41,9 @@ import {
   q16_bright_pass,
   q16_bloom_combine,
   q16_fxaa_cross,
+  q16_reflect3,
+  q16_brdf_lut_sample_js,
+  q16_ibl_specular,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -106,6 +109,7 @@ uniform isampler2D uTex;
 uniform isampler2D uShadowTex;
 uniform isampler2D uCubeTex;
 uniform isampler2D uDepthTex;
+uniform isampler2D uBrdfTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -503,7 +507,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel", "reflect_pixel", "brdf_pixel", "ibl_spec_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -558,6 +562,16 @@ const PROBE_CUBE = (() => {
         t[i + 3] = 255;
       }
     }
+  }
+  return t;
+})();
+
+const PROBE_BRDF_SIZE = 4;
+const PROBE_BRDF = (() => {
+  const t = new Int32Array(PROBE_BRDF_SIZE * PROBE_BRDF_SIZE * 2);
+  for (let i = 0; i < PROBE_BRDF_SIZE * PROBE_BRDF_SIZE; i++) {
+    t[i * 2] = (i * 3571 + 1000) % 65537;
+    t[i * 2 + 1] = (i * 1237 + 500) % 32769;
   }
   return t;
 })();
@@ -659,6 +673,21 @@ function shadeExpected(op, v) {
       q16_to_u8_linear(65536),
     ];
   }
+  if (op === "reflect_pixel") {
+    const r = q16_reflect3([v[0], v[1], v[2]], [v[4], v[5], v[6]]);
+    const sel = ((v[3] % 3) + 3) % 3;
+    return packI32(r[sel]);
+  }
+  if (op === "brdf_pixel") {
+    const ab = q16_brdf_lut_sample_js(PROBE_BRDF, PROBE_BRDF_SIZE, v[0], v[1]);
+    const sel = ((v[2] % 2) + 2) % 2;
+    return packI32(ab[sel]);
+  }
+  if (op === "ibl_spec_pixel") {
+    const o = q16_ibl_specular([v[0], v[1], v[2]], [v[8], v[9], v[10]], [v[12], v[13]]);
+    const sel = ((v[3] % 3) + 3) % 3;
+    return packI32(o[sel]);
+  }
   return [0, 0, 0, 0];
 }
 
@@ -692,6 +721,7 @@ uniform isampler2D uTex;
 uniform isampler2D uShadowTex;
 uniform isampler2D uCubeTex;
 uniform isampler2D uDepthTex;
+uniform isampler2D uBrdfTex;
 out vec4 fragColor;
 ${EXACT_GLSL}
 void main() {
@@ -833,6 +863,36 @@ void main() {
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
+  if (uOp == 24) {
+    ivec3 rv = q16_reflect3(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z));
+    int sel = ((A.w % 3) + 3) % 3;
+    int val = sel == 0 ? rv.x : (sel == 1 ? rv.y : rv.z);
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 25) {
+    ivec2 ab = q16_brdf_lut_sample(uBrdfTex, 4, A.x, A.y);
+    int sel = ((A.z % 2) + 2) % 2;
+    int val = sel == 0 ? ab.x : ab.y;
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 26) {
+    ivec3 o = q16_ibl_specular(ivec3(A.x, A.y, A.z), ivec3(C.x, C.y, C.z), ivec2(D.x, D.y));
+    int sel = ((A.w % 3) + 3) % 3;
+    int val = sel == 0 ? o.x : (sel == 1 ? o.y : o.z);
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
   uint ur = uint(r);
   int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
   int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -936,6 +996,20 @@ async function runShadeGL2(vectors) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, PROBE_DEPTH_W, PROBE_DEPTH_H, 0, gl.RED_INTEGER, gl.INT, PROBE_DEPTH);
   gl.uniform1i(gl.getUniformLocation(prog, "uDepthTex"), 11);
+  const brdfData = new Int32Array(PROBE_BRDF_SIZE * PROBE_BRDF_SIZE * 4);
+  for (let i = 0; i < PROBE_BRDF_SIZE * PROBE_BRDF_SIZE; i++) {
+    brdfData[i * 4] = PROBE_BRDF[i * 2];
+    brdfData[i * 4 + 1] = PROBE_BRDF[i * 2 + 1];
+  }
+  const brdfTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE12);
+  gl.bindTexture(gl.TEXTURE_2D, brdfTex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32I, PROBE_BRDF_SIZE, PROBE_BRDF_SIZE, 0, gl.RGBA_INTEGER, gl.INT, brdfData);
+  gl.uniform1i(gl.getUniformLocation(prog, "uBrdfTex"), 12);
   const outTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D, outTex);
@@ -971,6 +1045,7 @@ const WGSL_SHADE_MAIN = `
 @group(0) @binding(7) var<storage, read> sshadow: array<i32>;
 @group(0) @binding(8) var<storage, read> scube: array<u32>;
 @group(0) @binding(9) var<storage, read> sdepth: array<i32>;
+@group(0) @binding(10) var<storage, read> sbrdf: array<vec4<i32>>;
 ${EXACT_WGSL}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -1181,6 +1256,37 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
+  if (uop == 24u) {
+    let rv = q16_reflect3(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z));
+    let sel = ((A.w % 3) + 3) % 3;
+    let val = select(select(rv.z, rv.y, sel == 1), rv.x, sel == 0);
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 25u) {
+    let c = q16_brdf_lut_index(4, A.x, A.y);
+    let p = sbrdf[u32(c.y * 4 + c.x)];
+    let sel = ((A.z % 2) + 2) % 2;
+    let val = select(p.x, p.y, sel == 1);
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 26u) {
+    let o = q16_ibl_specular(vec3<i32>(A.x, A.y, A.z), vec3<i32>(C.x, C.y, C.z), vec2<i32>(D.x, D.y));
+    let sel = ((A.w % 3) + 3) % 3;
+    let val = select(select(o.z, o.y, sel == 1), o.x, sel == 0);
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
   outp[idx] = bitcast<u32>(r);
 }`;
 
@@ -1235,6 +1341,13 @@ async function runShadeWGPU(vectors) {
   device.queue.writeBuffer(cubeBuf, 0, cubePacked);
   const depthBuf = device.createBuffer({ size: PROBE_DEPTH.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(depthBuf, 0, PROBE_DEPTH);
+  const brdfPacked = new Int32Array(PROBE_BRDF_SIZE * PROBE_BRDF_SIZE * 4);
+  for (let i = 0; i < PROBE_BRDF_SIZE * PROBE_BRDF_SIZE; i++) {
+    brdfPacked[i * 4] = PROBE_BRDF[i * 2];
+    brdfPacked[i * 4 + 1] = PROBE_BRDF[i * 2 + 1];
+  }
+  const brdfBuf = device.createBuffer({ size: brdfPacked.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(brdfBuf, 0, brdfPacked);
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
     entries: [
@@ -1248,6 +1361,7 @@ async function runShadeWGPU(vectors) {
       { binding: 7, resource: { buffer: shadowBuf } },
       { binding: 8, resource: { buffer: cubeBuf } },
       { binding: 9, resource: { buffer: depthBuf } },
+      { binding: 10, resource: { buffer: brdfBuf } },
     ],
   });
   const results = {};
