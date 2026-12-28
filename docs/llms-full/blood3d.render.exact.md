@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 46 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 49 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -297,3 +297,28 @@ Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.
 ### `pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32]`
 
 BLAKE3 hash of the canonical `B3DX` encoding of `v`.
+
+## `pkg/blood3d/render/exact/wire.blood`
+
+### `pub struct ExactShadeTable`
+
+Per-triangle Q16.16 shading table matching the visibility `tri_id` order.
+
+**Miembros:**
+
+- `normals`: 9 Q16.16 normal values per triangle (3 vertices x 3 components).
+- `bases`: 3 Q16.16 linear RGB base colors per triangle.
+- `metallic`: 1 Q16.16 metallic value per triangle.
+- `roughness`: 1 Q16.16 roughness value per triangle.
+
+### `pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64`
+
+Number of triangles in the table.
+
+### `pub fn exact_shade_table(list: view blood3d.render.RenderList, scene: view blood3d.scene.Scene, geometries: view blood3d.geometry.GeometryStore, materials: view blood3d.material.MaterialStore) -> ExactShadeTable`
+
+Builds the per-triangle shading table from the render list, scene graph,
+geometry and material stores. Triangles are enumerated in the same order as
+the visibility capture in `render_scene_v2_exact`: render-list order, three
+indices per triangle from `index_start`, with world-space normals
+transformed by the node's normal matrix.

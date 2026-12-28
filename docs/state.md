@@ -64,7 +64,9 @@
   `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct` (Cook-Torrance + Lambert) y
   `q16_sh9_eval`; `shade.blood` compone `exact_shade_lambert` y
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) sobre
-  `ExactVisibility`. `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
+  `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae la tabla por
+  triángulo desde el `RenderList`/stores real y se conecta con la visibilidad
+  capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
   bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 13 ops
   de shading × 64 vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel` y
   `pbr_full_pixel`): **0 mismatches en ambos backends** (Chrome 159).
