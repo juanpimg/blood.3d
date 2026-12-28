@@ -15,6 +15,11 @@ import {
   pbrEncodePixelJs,
   sh9EncodePixelJs,
   pbrFullEncodePixelJs,
+  grainEncodePixelJs,
+  vignetteEncodePixelJs,
+  agxEncodePixelJs,
+  EXACT_AGX_CURVE_LUT,
+  EXACT_POW22_LUT,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -486,7 +491,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -511,6 +516,12 @@ function makeShadeVectors(n) {
     out.push(v);
   }
   for (let i = 1; i <= 4; i++) out[n - i][0] = -1;
+  for (const v of out) {
+    v[4] = Math.abs(v[4]) % 64;
+    v[5] = Math.abs(v[5]) % 64;
+    v[6] = (Math.abs(v[6]) % 63) + 1;
+    v[7] = (Math.abs(v[7]) % 63) + 1;
+  }
   return out;
 }
 
@@ -532,6 +543,9 @@ function shadeExpected(op, v) {
   if (op === "pbr_pixel") return pbrEncodePixelJs(v);
   if (op === "sh9_pixel") return sh9EncodePixelJs(v);
   if (op === "pbr_full_pixel") return pbrFullEncodePixelJs(v);
+  if (op === "grain_pixel") return grainEncodePixelJs(v);
+  if (op === "vignette_pixel") return vignetteEncodePixelJs(v);
+  if (op === "agx_pixel") return agxEncodePixelJs(v);
   return [0, 0, 0, 0];
 }
 
@@ -611,6 +625,22 @@ void main() {
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
+  if (uOp >= 13 && uOp <= 15) {
+    ivec3 c;
+    if (uOp == 13) {
+      c = q16_film_grain(A.x, A.y, A.z, uint(B.x), uint(B.y), uint(B.z), A.w);
+    } else if (uOp == 14) {
+      c = q16_vignette(A.x, A.y, A.z, uint(B.x), uint(B.y), uint(B.z), uint(B.w), A.w);
+    } else {
+      c = q16_agx_apply(ivec3(A.x, A.y, A.z));
+    }
+    int b0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    int b3 = q16_to_u8_linear_impl(65536);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
   uint ur = uint(r);
   int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
   int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -654,6 +684,18 @@ async function runShadeGL2(vectors) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, lutData.length, 1, 0, gl.RED_INTEGER, gl.INT, lutData);
   gl.uniform1i(gl.getUniformLocation(prog, "exact_lut"), 4);
+  const extraLuts = [EXACT_AGX_CURVE_LUT, EXACT_POW22_LUT];
+  const extraNames = ["exact_agx_lut", "exact_pow22_lut"];
+  for (let li = 0; li < 2; li++) {
+    const ld = new Int32Array(extraLuts[li]);
+    const lt = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE6 + li);
+    gl.bindTexture(gl.TEXTURE_2D, lt);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, ld.length, 1, 0, gl.RED_INTEGER, gl.INT, ld);
+    gl.uniform1i(gl.getUniformLocation(prog, extraNames[li]), 6 + li);
+  }
   const outTex = gl.createTexture();
   gl.activeTexture(gl.TEXTURE5);
   gl.bindTexture(gl.TEXTURE_2D, outTex);
@@ -736,6 +778,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
+  if (uop >= 13u && uop <= 15u) {
+    var c = vec3<i32>(0);
+    if (uop == 13u) {
+      c = q16_film_grain(A.x, A.y, A.z, bitcast<u32>(B.x), bitcast<u32>(B.y), bitcast<u32>(B.z), A.w);
+    } else if (uop == 14u) {
+      c = q16_vignette(A.x, A.y, A.z, bitcast<u32>(B.x), bitcast<u32>(B.y), bitcast<u32>(B.z), bitcast<u32>(B.w), A.w);
+    } else {
+      c = q16_agx_apply(vec3<i32>(A.x, A.y, A.z));
+    }
+    let e0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
+    let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
+    let e2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
+    let e3 = q16_to_u8_linear_impl(65536);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
   outp[idx] = bitcast<u32>(r);
 }`;
 
@@ -763,6 +821,12 @@ async function runShadeWGPU(vectors) {
   const lutData = new Int32Array(EXACT_SRGB_ENC_LUT);
   const lutBuf = device.createBuffer({ size: lutData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(lutBuf, 0, lutData);
+  const agxData = new Int32Array(EXACT_AGX_CURVE_LUT);
+  const agxBuf = device.createBuffer({ size: agxData.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(agxBuf, 0, agxData);
+  const pow22Data = new Int32Array(EXACT_POW22_LUT);
+  const pow22Buf = device.createBuffer({ size: pow22Data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(pow22Buf, 0, pow22Data);
   const opBuf = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const bindGroup = device.createBindGroup({
     layout: pipeline.getBindGroupLayout(0),
@@ -771,6 +835,8 @@ async function runShadeWGPU(vectors) {
       { binding: 1, resource: { buffer: outBuf } },
       { binding: 2, resource: { buffer: lutBuf } },
       { binding: 3, resource: { buffer: opBuf } },
+      { binding: 4, resource: { buffer: agxBuf } },
+      { binding: 5, resource: { buffer: pow22Buf } },
     ],
   });
   const results = {};

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 49 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 58 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -67,9 +67,22 @@ Q16.16 one (1.0).
 
 Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.
 
+### `pub fn exact_grain_hash(x: u32, y: u32, seed: u32) -> u32`
+
+Deterministic film-grain hash (wrapping u32) for `(x, y, seed)`.
+
 ### `pub fn q16_add_sat(a: i32, b: i32) -> i32`
 
 Saturating add for Q16.16/i32.
+
+### `pub fn q16_agx_apply(c: [i32; 3]) -> [i32; 3]`
+
+AgX display transform in Q16.16: inset matrix, per-channel curve LUT,
+outset matrix and `pow(2.2)` LUT (`agx_linear`).
+
+### `pub fn q16_agx_curve(s: i32) -> i32`
+
+AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
 
 ### `pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]`
 
@@ -91,6 +104,11 @@ Q16.16 dot product of two 3-vectors (saturating).
 
 Metallic F0: `mix(0.04, base, metallic)`.
 
+### `pub fn q16_film_grain(r: i32, g: i32, b: i32, x: u32, y: u32, seed: u32, strength: i32) -> [i32; 3]`
+
+Applies deterministic film grain with luminance roll-off
+`(luma + 0.02) / (luma + 0.20)` to Q16.16 RGB (`film_grain_pass`).
+
 ### `pub fn q16_fresnel(f0: i32, cos_theta: i32) -> i32`
 
 Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
@@ -99,9 +117,17 @@ Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
 
 GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.
 
+### `pub fn q16_grain_noise(h: u32) -> i32`
+
+Maps the grain hash to signed Q16.16 noise in `[-32768, 32768]`.
+
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 
 Q16.16 Lambert term `max(0, dot(n, l))`.
+
+### `pub fn q16_luma(r: i32, g: i32, b: i32) -> i32`
+
+Rec.709 luma of Q16.16 linear RGB.
 
 ### `pub fn q16_mul(a: i32, b: i32) -> i32`
 
@@ -115,6 +141,10 @@ Q16.16 normalize a 3-vector (zero vector stays zero).
 
 Direct Cook-Torrance (GGX + Smith + Schlick) + Lambert diffuse term for one
 light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
+
+### `pub fn q16_pow22(v: i32) -> i32`
+
+`v^2.2` LUT over `v` in `[0, 1]` (Q16.16).
 
 ### `pub fn q16_rcp(x: i32) -> i32`
 
@@ -134,6 +164,10 @@ Evaluates a 9-coefficient spherical harmonics irradiance (3 channels) at
 
 Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.
 
+### `pub fn q16_sqrt(x: i32) -> i32`
+
+Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).
+
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 
 Saturating subtract for Q16.16/i32.
@@ -141,6 +175,10 @@ Saturating subtract for Q16.16/i32.
 ### `pub fn q16_to_u8_linear(v: i32) -> u8`
 
 Linear (non-sRGB) Q16.16 to u8.
+
+### `pub fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32, strength: i32) -> [i32; 3]`
+
+Applies the radial smoothstep vignette (`vignette_pass`) to Q16.16 RGB.
 
 ### `pub fn srgb_encode_q16_u8(v: i32) -> u8`
 

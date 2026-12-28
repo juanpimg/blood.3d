@@ -81,3 +81,30 @@ test "q16: PBR terms (div, f0, fresnel, ggx, smith, direct, sh9)" {
     assert sh[0u64] == 18487i32
     assert sh[1u64] == 0i32 && sh[2u64] == 0i32
 }
+
+test "q16: post-processing (sqrt, grain, vignette, AgX)" {
+    assert q16_sqrt(65536i32) == 65536i32
+    assert q16_sqrt(262144i32) == 131072i32
+    assert q16_sqrt(0i32) == 0i32
+    assert q16_luma(65536i32, 0i32, 0i32) == 13933i32
+
+    let g0 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 0i32)
+    assert g0[0u64] == 32768i32 && g0[1u64] == 32768i32 && g0[2u64] == 32768i32
+    let g1 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 8192i32)
+    let g2 = q16_film_grain(32768i32, 32768i32, 32768i32, 3u32, 7u32, 42u32, 8192i32)
+    assert g1[0u64] == g2[0u64] && g1[1u64] == g2[1u64] && g1[2u64] == g2[2u64]
+
+    let vc = q16_vignette(65536i32, 65536i32, 65536i32, 3u32, 3u32, 8u32, 8u32, 32768i32)
+    assert vc[0u64] == 65536i32
+    let ve = q16_vignette(65536i32, 65536i32, 65536i32, 0u32, 0u32, 8u32, 8u32, 32768i32)
+    assert ve[0u64] < 65536i32 && ve[0u64] > 0i32
+
+    assert q16_pow22(0i32) == 0i32
+    assert q16_pow22(65536i32) == 65536i32
+    let a0 = q16_agx_apply([0i32, 0i32, 0i32])
+    assert a0[0u64] == 0i32 && a0[1u64] == 0i32 && a0[2u64] == 0i32
+    let a1 = q16_agx_apply([65536i32, 65536i32, 65536i32])
+    assert a1[0u64] > 0i32 && a1[0u64] < 65536i32
+    let a2 = q16_agx_apply([65536i32, 65536i32, 65536i32])
+    assert a1[0u64] == a2[0u64]
+}

@@ -44,6 +44,29 @@ if not qm:
     sys.exit(1)
 q16_one = int(qm.group(1))
 
+def _parse_i32_lut(name):
+    mm = re.search(rf"const {name}: \[i32; 257\] = \[(.*?)\]", tables, re.S)
+    if not mm:
+        print(f"gen-exact-shaders: {name} not found in tables.blood", file=sys.stderr)
+        sys.exit(1)
+    vals = [int(x) for x in re.findall(r"(-?\d+)i32", mm.group(1))]
+    if len(vals) != 257:
+        print(f"gen-exact-shaders: expected 257 {name} entries, found {len(vals)}", file=sys.stderr)
+        sys.exit(1)
+    return vals
+
+agx_lut = _parse_i32_lut("AGX_CURVE_LUT")
+pow22_lut = _parse_i32_lut("POW22_LUT")
+
+def _fmt_lut_js(vals):
+    lines = []
+    for i in range(0, len(vals), 16):
+        lines.append("  " + ", ".join(str(v) for v in vals[i:i + 16]) + ",")
+    return "\n".join(lines)
+
+agx_js = "export const EXACT_AGX_CURVE_LUT = [\n" + _fmt_lut_js(agx_lut) + "\n];"
+pow22_js = "export const EXACT_POW22_LUT = [\n" + _fmt_lut_js(pow22_lut) + "\n];"
+
 lut_lines = []
 for i in range(0, len(lut), 16):
     lut_lines.append("  " + ", ".join(str(v) for v in lut[i:i + 16]) + ",")
@@ -369,6 +392,85 @@ ivec3 exact_shade_pbr_pixel(ivec3 base, ivec3 normal, ivec3 light, ivec3 view,
         q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, ambient.z)));
 }}
 
+uniform isampler2D exact_agx_lut;
+uniform isampler2D exact_pow22_lut;
+
+int q16_sqrt(int x) {{
+    if (x <= 0) return 0;
+    return q16_mul(x, q16_rsqrt(x));
+}}
+
+int q16_luma(int r, int g, int b) {{
+    return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}}
+
+uint exact_grain_hash(uint x, uint y, uint seed) {{
+    return (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
+}}
+
+int q16_grain_noise(uint h) {{
+    int v = int((h >> 16u) & 0xFFFFu);
+    int extra = v >= 32768 ? 1 : 0;
+    return v + extra - 32768;
+}}
+
+ivec3 q16_film_grain(int r, int g, int b, uint x, uint y, uint seed, int strength) {{
+    uint h = exact_grain_hash(x, y, seed);
+    int n = q16_grain_noise(h);
+    int luma = q16_luma(r, g, b);
+    int roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+    int gv = q16_mul(q16_mul(n, strength), roll);
+    return ivec3(q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv));
+}}
+
+ivec3 q16_vignette(int r, int g, int b, uint x, uint y, uint w, uint h, int strength) {{
+    int cx = w > 1u ? int((w - 1u) * 32768u) : 0;
+    int cy = h > 1u ? int((h - 1u) * 32768u) : 0;
+    int xq = int(x * 65536u);
+    int yq = int(y * 65536u);
+    int dx = cx > 0 ? q16_div(xq - cx, cx) : 0;
+    int dy = cy > 0 ? q16_div(yq - cy, cy) : 0;
+    int r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+    int rl = q16_mul(q16_sqrt(r2), 46341);
+    int t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+    int s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+    int k = 65536 - q16_mul(strength, s);
+    return ivec3(q16_mul(r, k), q16_mul(g, k), q16_mul(b, k));
+}}
+
+int q16_agx_curve(int s) {{
+    int sc = q16_clamp(s, 0, 1048576);
+    int idx = sc >> 12;
+    int frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+    if (idx >= 256) return texelFetch(exact_agx_lut, ivec2(256, 0), 0).r;
+    int a = texelFetch(exact_agx_lut, ivec2(idx, 0), 0).r;
+    int b = texelFetch(exact_agx_lut, ivec2(idx + 1, 0), 0).r;
+    return a + (((b - a) * frac8) >> 8);
+}}
+
+int q16_pow22(int v) {{
+    int sc = q16_clamp(v, 0, 65536);
+    int idx = sc >> 8;
+    int frac8 = ((sc << 8) & 0xFFFF) >> 8;
+    if (idx >= 256) return texelFetch(exact_pow22_lut, ivec2(256, 0), 0).r;
+    int a = texelFetch(exact_pow22_lut, ivec2(idx, 0), 0).r;
+    int b = texelFetch(exact_pow22_lut, ivec2(idx + 1, 0), 0).r;
+    return a + (((b - a) * frac8) >> 8);
+}}
+
+ivec3 q16_agx_apply(ivec3 c) {{
+    int r = q16_add_sat(q16_add_sat(q16_mul(55213, c.x), q16_mul(5140, c.y)), q16_mul(5192, c.z));
+    int g = q16_add_sat(q16_add_sat(q16_mul(2774, c.x), q16_mul(57571, c.y)), q16_mul(5188, c.z));
+    int b = q16_add_sat(q16_add_sat(q16_mul(2777, c.x), q16_mul(5140, c.y)), q16_mul(57616, c.z));
+    int tr = q16_agx_curve(r);
+    int tg = q16_agx_curve(g);
+    int tb = q16_agx_curve(b);
+    int orv = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+    int ogv = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+    int obv = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+    return ivec3(q16_pow22(orv), q16_pow22(ogv), q16_pow22(obv));
+}}
+
 int bayer4_nudge(int x, int y) {{
     int xi = x & 3;
     int yi = y & 3;
@@ -509,6 +611,85 @@ fn q16_normalize3(v: vec3<i32>) -> vec3<i32> {{
 fn q16_lambert(n: vec3<i32>, l: vec3<i32>) -> i32 {{
     let d = q16_dot3(n, l);
     return select(d, 0, d < 0);
+}}
+
+@group(0) @binding(4) var<storage, read> exact_agx_lut: array<i32>;
+@group(0) @binding(5) var<storage, read> exact_pow22_lut: array<i32>;
+
+fn q16_sqrt(x: i32) -> i32 {{
+    if (x <= 0) {{ return 0; }}
+    return q16_mul(x, q16_rsqrt(x));
+}}
+
+fn q16_luma(r: i32, g: i32, b: i32) -> i32 {{
+    return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}}
+
+fn exact_grain_hash(x: u32, y: u32, seed: u32) -> u32 {{
+    return (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
+}}
+
+fn q16_grain_noise(h: u32) -> i32 {{
+    let v = i32((h >> 16u) & 0xFFFFu);
+    let extra = select(0, 1, v >= 32768);
+    return v + extra - 32768;
+}}
+
+fn q16_film_grain(r: i32, g: i32, b: i32, x: u32, y: u32, seed: u32, strength: i32) -> vec3<i32> {{
+    let h = exact_grain_hash(x, y, seed);
+    let n = q16_grain_noise(h);
+    let luma = q16_luma(r, g, b);
+    let roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+    let gv = q16_mul(q16_mul(n, strength), roll);
+    return vec3<i32>(q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv));
+}}
+
+fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32, strength: i32) -> vec3<i32> {{
+    let cx = select(0, i32((w - 1u) * 32768u), w > 1u);
+    let cy = select(0, i32((h - 1u) * 32768u), h > 1u);
+    let xq = i32(x * 65536u);
+    let yq = i32(y * 65536u);
+    let dx = select(0, q16_div(xq - cx, cx), cx > 0);
+    let dy = select(0, q16_div(yq - cy, cy), cy > 0);
+    let r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+    let rl = q16_mul(q16_sqrt(r2), 46341);
+    let t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+    let s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+    let k = 65536 - q16_mul(strength, s);
+    return vec3<i32>(q16_mul(r, k), q16_mul(g, k), q16_mul(b, k));
+}}
+
+fn q16_agx_curve(s: i32) -> i32 {{
+    let sc = q16_clamp(s, 0, 1048576);
+    let idx = sc >> 12;
+    let frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+    if (idx >= 256) {{ return exact_agx_lut[256u]; }}
+    let a = exact_agx_lut[u32(idx)];
+    let b = exact_agx_lut[u32(idx + 1)];
+    return a + (((b - a) * frac8) >> 8);
+}}
+
+fn q16_pow22(v: i32) -> i32 {{
+    let sc = q16_clamp(v, 0, 65536);
+    let idx = sc >> 8;
+    let frac8 = ((sc << 8) & 0xFFFF) >> 8;
+    if (idx >= 256) {{ return exact_pow22_lut[256u]; }}
+    let a = exact_pow22_lut[u32(idx)];
+    let b = exact_pow22_lut[u32(idx + 1)];
+    return a + (((b - a) * frac8) >> 8);
+}}
+
+fn q16_agx_apply(c: vec3<i32>) -> vec3<i32> {{
+    let r = q16_add_sat(q16_add_sat(q16_mul(55213, c.x), q16_mul(5140, c.y)), q16_mul(5192, c.z));
+    let g = q16_add_sat(q16_add_sat(q16_mul(2774, c.x), q16_mul(57571, c.y)), q16_mul(5188, c.z));
+    let b = q16_add_sat(q16_add_sat(q16_mul(2777, c.x), q16_mul(5140, c.y)), q16_mul(57616, c.z));
+    let tr = q16_agx_curve(r);
+    let tg = q16_agx_curve(g);
+    let tb = q16_agx_curve(b);
+    let orv = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+    let ogv = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+    let obv = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+    return vec3<i32>(q16_pow22(orv), q16_pow22(ogv), q16_pow22(obv));
 }}
 
 fn exact_shade_pixel(bary: vec3<i32>, n0: vec3<i32>, n1: vec3<i32>, n2: vec3<i32>, l: vec3<i32>, tri: i32) -> vec4<i32> {{
@@ -918,6 +1099,116 @@ export function pbrFullEncodePixelJs(v) {{
     srgb_encode_q16_u8_dither(out[0], 0),
     srgb_encode_q16_u8_dither(out[1], 0),
     srgb_encode_q16_u8_dither(out[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}}
+
+{agx_js}
+
+{pow22_js}
+
+export function q16_sqrt(x) {{
+  if (x <= 0) return 0;
+  return q16_mul(x, q16_rsqrt(x));
+}}
+
+export function q16_luma(r, g, b) {{
+  return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}}
+
+export function exact_grain_hash(x, y, seed) {{
+  return (Math.imul(x >>> 0, 374761393) + Math.imul(y >>> 0, 668265263)
+    + Math.imul(seed >>> 0, 1442695041)) * 1274126177 | 0;
+}}
+
+export function q16_grain_noise(h) {{
+  const v = ((h >>> 16) & 0xFFFF);
+  return v + (v >= 32768 ? 1 : 0) - 32768;
+}}
+
+export function q16_film_grain(r, g, b, x, y, seed, strength) {{
+  const h = exact_grain_hash(x, y, seed);
+  const n = q16_grain_noise(h);
+  const luma = q16_luma(r, g, b);
+  const roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+  const gv = q16_mul(q16_mul(n, strength), roll);
+  return [q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv)];
+}}
+
+export function q16_vignette(r, g, b, x, y, w, h, strength) {{
+  const cx = w > 1 ? Math.imul(w - 1, 32768) : 0;
+  const cy = h > 1 ? Math.imul(h - 1, 32768) : 0;
+  const xq = Math.imul(x, 65536);
+  const yq = Math.imul(y, 65536);
+  const dx = cx > 0 ? q16_div(xq - cx, cx) : 0;
+  const dy = cy > 0 ? q16_div(yq - cy, cy) : 0;
+  const r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+  const rl = q16_mul(q16_sqrt(r2), 46341);
+  const t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+  const s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+  const k = 65536 - q16_mul(strength, s);
+  return [q16_mul(r, k), q16_mul(g, k), q16_mul(b, k)];
+}}
+
+export function q16_agx_curve(s) {{
+  const sc = q16_clamp(s, 0, 1048576);
+  const idx = sc >> 12;
+  const frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+  if (idx >= 256) return EXACT_AGX_CURVE_LUT[256];
+  const a = EXACT_AGX_CURVE_LUT[idx];
+  const b = EXACT_AGX_CURVE_LUT[idx + 1];
+  return a + (((b - a) * frac8) >> 8);
+}}
+
+export function q16_pow22(v) {{
+  const sc = q16_clamp(v, 0, 65536);
+  const idx = sc >> 8;
+  const frac8 = ((sc << 8) & 0xFFFF) >> 8;
+  if (idx >= 256) return EXACT_POW22_LUT[256];
+  const a = EXACT_POW22_LUT[idx];
+  const b = EXACT_POW22_LUT[idx + 1];
+  return a + (((b - a) * frac8) >> 8);
+}}
+
+export function q16_agx_apply(c) {{
+  const r = q16_add_sat(q16_add_sat(q16_mul(55213, c[0]), q16_mul(5140, c[1])), q16_mul(5192, c[2]));
+  const g = q16_add_sat(q16_add_sat(q16_mul(2774, c[0]), q16_mul(57571, c[1])), q16_mul(5188, c[2]));
+  const b = q16_add_sat(q16_add_sat(q16_mul(2777, c[0]), q16_mul(5140, c[1])), q16_mul(57616, c[2]));
+  const tr = q16_agx_curve(r);
+  const tg = q16_agx_curve(g);
+  const tb = q16_agx_curve(b);
+  const or = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+  const og = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+  const ob = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+  return [q16_pow22(or), q16_pow22(og), q16_pow22(ob)];
+}}
+
+export function grainEncodePixelJs(v) {{
+  const c = q16_film_grain(v[0], v[1], v[2], v[4] >>> 0, v[5] >>> 0, v[6] >>> 0, v[3]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}}
+
+export function vignetteEncodePixelJs(v) {{
+  const c = q16_vignette(v[0], v[1], v[2], v[4] >>> 0, v[5] >>> 0, v[6] >>> 0, v[7] >>> 0, v[3]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}}
+
+export function agxEncodePixelJs(v) {{
+  const c = q16_agx_apply([v[0], v[1], v[2]]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
     q16_to_u8_linear(65536),
   ];
 }}

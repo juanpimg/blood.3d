@@ -62,14 +62,16 @@
   `math.blood` añade `q16_dot3`, `q16_bary3`, `q16_rsqrt`, `q16_normalize3` y
   `q16_lambert`; PBR `q16_rcp`/`q16_div`, `q16_f0`, `q16_fresnel`,
   `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct` (Cook-Torrance + Lambert) y
-  `q16_sh9_eval`; `shade.blood` compone `exact_shade_lambert` y
-  `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) sobre
+  `q16_sh9_eval`, post `q16_sqrt`/`q16_luma`/`q16_film_grain`/`q16_vignette`/
+  `q16_agx_apply` (LUTs AgX/pow2.2); `shade.blood` compone `exact_shade_lambert`
+  y `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) sobre
   `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae la tabla por
   triángulo desde el `RenderList`/stores real y se conecta con la visibilidad
   capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
-  bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 13 ops
-  de shading × 64 vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel` y
-  `pbr_full_pixel`): **0 mismatches en ambos backends** (Chrome 159).
+  bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops
+  de shading/post × 64 vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`,
+  `pbr_full_pixel`, `grain_pixel`, `vignette_pixel` y `agx_pixel`): **0
+  mismatches en ambos backends** (Chrome 159).
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
   (antes capado a 90 s); el arnés WebGPU arranca en headless con

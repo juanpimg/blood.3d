@@ -276,3 +276,100 @@ pub fn q16_sh9_eval(normal: [i32; 3], coeffs: [i32]) -> [i32; 3] {
     }
     out
 }
+
+/// Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).
+pub fn q16_sqrt(x: i32) -> i32 {
+    if x <= 0i32 { return 0i32 }
+    q16_mul(x, q16_rsqrt(x))
+}
+
+/// Rec.709 luma of Q16.16 linear RGB.
+pub fn q16_luma(r: i32, g: i32, b: i32) -> i32 {
+    q16_add_sat(q16_add_sat(q16_mul(13933i32, r), q16_mul(46871i32, g)),
+        q16_mul(4732i32, b))
+}
+
+/// Deterministic film-grain hash (wrapping u32) for `(x, y, seed)`.
+@overflow(wrap)
+pub fn exact_grain_hash(x: u32, y: u32, seed: u32) -> u32 {
+    (x * 374761393u32 + y * 668265263u32 + seed * 1442695041u32) * 1274126177u32
+}
+
+/// Maps the grain hash to signed Q16.16 noise in `[-32768, 32768]`.
+pub fn q16_grain_noise(h: u32) -> i32 {
+    let v = ((h >> 16u32) & 0xFFFFu32).to_i32()
+    let extra = if v >= 32768i32 { 1i32 } else { 0i32 }
+    v + extra - 32768i32
+}
+
+/// Applies deterministic film grain with luminance roll-off
+/// `(luma + 0.02) / (luma + 0.20)` to Q16.16 RGB (`film_grain_pass`).
+pub fn q16_film_grain(r: i32, g: i32, b: i32, x: u32, y: u32, seed: u32,
+                     strength: i32) -> [i32; 3] {
+    let h = exact_grain_hash(x, y, seed)
+    let n = q16_grain_noise(h)
+    let luma = q16_luma(r, g, b)
+    let roll = q16_div(q16_add_sat(luma, 1311i32), q16_add_sat(luma, 13107i32))
+    let gv = q16_mul(q16_mul(n, strength), roll)
+    [q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv)]
+}
+
+/// Applies the radial smoothstep vignette (`vignette_pass`) to Q16.16 RGB.
+pub fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32,
+                   strength: i32) -> [i32; 3] {
+    let cx = if w > 1u32 { ((w - 1u32) * 32768u32).to_i32() } else { 0i32 }
+    let cy = if h > 1u32 { ((h - 1u32) * 32768u32).to_i32() } else { 0i32 }
+    let xq = (x * 65536u32).to_i32()
+    let yq = (y * 65536u32).to_i32()
+    let dx = if cx > 0i32 { q16_div(xq - cx, cx) } else { 0i32 }
+    let dy = if cy > 0i32 { q16_div(yq - cy, cy) } else { 0i32 }
+    let r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy))
+    let rl = q16_mul(q16_sqrt(r2), 46341i32)
+    let t = q16_clamp(q16_div(rl - 19661i32, 45875i32), 0i32, 65536i32)
+    let s = q16_mul(q16_mul(t, t), q16_sub_sat(196608i32, q16_mul(131072i32, t)))
+    let k = 65536i32 - q16_mul(strength, s)
+    [q16_mul(r, k), q16_mul(g, k), q16_mul(b, k)]
+}
+
+/// AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
+pub fn q16_agx_curve(s: i32) -> i32 {
+    let sc = q16_clamp(s, 0i32, 1048576i32)
+    let idx = (sc >> 12i32).to_u64()
+    let frac8 = ((sc << 8i32) & 0xFFFFFi32) >> 12i32
+    if idx >= 256u64 { return AGX_CURVE_LUT[256u64] }
+    let a = AGX_CURVE_LUT[idx]
+    let b = AGX_CURVE_LUT[idx + 1u64]
+    a + (((b - a) * frac8) >> 8i32)
+}
+
+/// `v^2.2` LUT over `v` in `[0, 1]` (Q16.16).
+pub fn q16_pow22(v: i32) -> i32 {
+    let sc = q16_clamp(v, 0i32, 65536i32)
+    let idx = (sc >> 8i32).to_u64()
+    let frac8 = ((sc << 8i32) & 0xFFFFi32) >> 8i32
+    if idx >= 256u64 { return POW22_LUT[256u64] }
+    let a = POW22_LUT[idx]
+    let b = POW22_LUT[idx + 1u64]
+    a + (((b - a) * frac8) >> 8i32)
+}
+
+/// AgX display transform in Q16.16: inset matrix, per-channel curve LUT,
+/// outset matrix and `pow(2.2)` LUT (`agx_linear`).
+pub fn q16_agx_apply(c: [i32; 3]) -> [i32; 3] {
+    let r = q16_add_sat(q16_add_sat(q16_mul(55213i32, c[0u64]), q16_mul(5140i32, c[1u64])),
+        q16_mul(5192i32, c[2u64]))
+    let g = q16_add_sat(q16_add_sat(q16_mul(2774i32, c[0u64]), q16_mul(57571i32, c[1u64])),
+        q16_mul(5188i32, c[2u64]))
+    let b = q16_add_sat(q16_add_sat(q16_mul(2777i32, c[0u64]), q16_mul(5140i32, c[1u64])),
+        q16_mul(57616i32, c[2u64]))
+    let tr = q16_agx_curve(r)
+    let tg = q16_agx_curve(g)
+    let tb = q16_agx_curve(b)
+    let or = q16_add_sat(q16_add_sat(q16_mul(78439i32, tr), q16_mul(-6424i32, tg)),
+        q16_mul(-6490i32, tb))
+    let og = q16_add_sat(q16_add_sat(q16_mul(-3467i32, tr), q16_mul(75491i32, tg)),
+        q16_mul(-6486i32, tb))
+    let ob = q16_add_sat(q16_add_sat(q16_mul(-3472i32, tr), q16_mul(-6425i32, tg)),
+        q16_mul(75437i32, tb))
+    [q16_pow22(or), q16_pow22(og), q16_pow22(ob)]
+}

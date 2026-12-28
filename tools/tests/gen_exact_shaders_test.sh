@@ -18,7 +18,13 @@ python3 - "$tmp" <<'PY'
 import pathlib, sys
 tmp = pathlib.Path(sys.argv[1])
 lut = ", ".join(f"{i}u8" for i in range(257))
-tables = f"namespace blood3d.render.exact\n\nconst SRGB_ENC_LUT: [u8; 257] = [\n    {lut}\n]\n"
+agx = ", ".join(f"{i}i32" for i in range(257))
+pow22 = ", ".join(f"{i}i32" for i in range(257))
+tables = (
+    f"namespace blood3d.render.exact\n\nconst SRGB_ENC_LUT: [u8; 257] = [\n    {lut}\n]\n"
+    f"const AGX_CURVE_LUT: [i32; 257] = [\n    {agx}\n]\n"
+    f"const POW22_LUT: [i32; 257] = [\n    {pow22}\n]\n"
+)
 math = "namespace blood3d.render.exact\n\npub const Q16_ONE: i32 = 65536i32\n"
 (tmp / "pkg/blood3d/render/exact/tables.blood").write_text(tables, encoding="utf-8")
 (tmp / "pkg/blood3d/render/exact/math.blood").write_text(math, encoding="utf-8")

@@ -304,6 +304,85 @@ ivec3 exact_shade_pbr_pixel(ivec3 base, ivec3 normal, ivec3 light, ivec3 view,
         q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, ambient.z)));
 }
 
+uniform isampler2D exact_agx_lut;
+uniform isampler2D exact_pow22_lut;
+
+int q16_sqrt(int x) {
+    if (x <= 0) return 0;
+    return q16_mul(x, q16_rsqrt(x));
+}
+
+int q16_luma(int r, int g, int b) {
+    return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}
+
+uint exact_grain_hash(uint x, uint y, uint seed) {
+    return (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
+}
+
+int q16_grain_noise(uint h) {
+    int v = int((h >> 16u) & 0xFFFFu);
+    int extra = v >= 32768 ? 1 : 0;
+    return v + extra - 32768;
+}
+
+ivec3 q16_film_grain(int r, int g, int b, uint x, uint y, uint seed, int strength) {
+    uint h = exact_grain_hash(x, y, seed);
+    int n = q16_grain_noise(h);
+    int luma = q16_luma(r, g, b);
+    int roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+    int gv = q16_mul(q16_mul(n, strength), roll);
+    return ivec3(q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv));
+}
+
+ivec3 q16_vignette(int r, int g, int b, uint x, uint y, uint w, uint h, int strength) {
+    int cx = w > 1u ? int((w - 1u) * 32768u) : 0;
+    int cy = h > 1u ? int((h - 1u) * 32768u) : 0;
+    int xq = int(x * 65536u);
+    int yq = int(y * 65536u);
+    int dx = cx > 0 ? q16_div(xq - cx, cx) : 0;
+    int dy = cy > 0 ? q16_div(yq - cy, cy) : 0;
+    int r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+    int rl = q16_mul(q16_sqrt(r2), 46341);
+    int t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+    int s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+    int k = 65536 - q16_mul(strength, s);
+    return ivec3(q16_mul(r, k), q16_mul(g, k), q16_mul(b, k));
+}
+
+int q16_agx_curve(int s) {
+    int sc = q16_clamp(s, 0, 1048576);
+    int idx = sc >> 12;
+    int frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+    if (idx >= 256) return texelFetch(exact_agx_lut, ivec2(256, 0), 0).r;
+    int a = texelFetch(exact_agx_lut, ivec2(idx, 0), 0).r;
+    int b = texelFetch(exact_agx_lut, ivec2(idx + 1, 0), 0).r;
+    return a + (((b - a) * frac8) >> 8);
+}
+
+int q16_pow22(int v) {
+    int sc = q16_clamp(v, 0, 65536);
+    int idx = sc >> 8;
+    int frac8 = ((sc << 8) & 0xFFFF) >> 8;
+    if (idx >= 256) return texelFetch(exact_pow22_lut, ivec2(256, 0), 0).r;
+    int a = texelFetch(exact_pow22_lut, ivec2(idx, 0), 0).r;
+    int b = texelFetch(exact_pow22_lut, ivec2(idx + 1, 0), 0).r;
+    return a + (((b - a) * frac8) >> 8);
+}
+
+ivec3 q16_agx_apply(ivec3 c) {
+    int r = q16_add_sat(q16_add_sat(q16_mul(55213, c.x), q16_mul(5140, c.y)), q16_mul(5192, c.z));
+    int g = q16_add_sat(q16_add_sat(q16_mul(2774, c.x), q16_mul(57571, c.y)), q16_mul(5188, c.z));
+    int b = q16_add_sat(q16_add_sat(q16_mul(2777, c.x), q16_mul(5140, c.y)), q16_mul(57616, c.z));
+    int tr = q16_agx_curve(r);
+    int tg = q16_agx_curve(g);
+    int tb = q16_agx_curve(b);
+    int orv = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+    int ogv = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+    int obv = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+    return ivec3(q16_pow22(orv), q16_pow22(ogv), q16_pow22(obv));
+}
+
 int bayer4_nudge(int x, int y) {
     int xi = x & 3;
     int yi = y & 3;
@@ -444,6 +523,85 @@ fn q16_normalize3(v: vec3<i32>) -> vec3<i32> {
 fn q16_lambert(n: vec3<i32>, l: vec3<i32>) -> i32 {
     let d = q16_dot3(n, l);
     return select(d, 0, d < 0);
+}
+
+@group(0) @binding(4) var<storage, read> exact_agx_lut: array<i32>;
+@group(0) @binding(5) var<storage, read> exact_pow22_lut: array<i32>;
+
+fn q16_sqrt(x: i32) -> i32 {
+    if (x <= 0) { return 0; }
+    return q16_mul(x, q16_rsqrt(x));
+}
+
+fn q16_luma(r: i32, g: i32, b: i32) -> i32 {
+    return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}
+
+fn exact_grain_hash(x: u32, y: u32, seed: u32) -> u32 {
+    return (x * 374761393u + y * 668265263u + seed * 1442695041u) * 1274126177u;
+}
+
+fn q16_grain_noise(h: u32) -> i32 {
+    let v = i32((h >> 16u) & 0xFFFFu);
+    let extra = select(0, 1, v >= 32768);
+    return v + extra - 32768;
+}
+
+fn q16_film_grain(r: i32, g: i32, b: i32, x: u32, y: u32, seed: u32, strength: i32) -> vec3<i32> {
+    let h = exact_grain_hash(x, y, seed);
+    let n = q16_grain_noise(h);
+    let luma = q16_luma(r, g, b);
+    let roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+    let gv = q16_mul(q16_mul(n, strength), roll);
+    return vec3<i32>(q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv));
+}
+
+fn q16_vignette(r: i32, g: i32, b: i32, x: u32, y: u32, w: u32, h: u32, strength: i32) -> vec3<i32> {
+    let cx = select(0, i32((w - 1u) * 32768u), w > 1u);
+    let cy = select(0, i32((h - 1u) * 32768u), h > 1u);
+    let xq = i32(x * 65536u);
+    let yq = i32(y * 65536u);
+    let dx = select(0, q16_div(xq - cx, cx), cx > 0);
+    let dy = select(0, q16_div(yq - cy, cy), cy > 0);
+    let r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+    let rl = q16_mul(q16_sqrt(r2), 46341);
+    let t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+    let s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+    let k = 65536 - q16_mul(strength, s);
+    return vec3<i32>(q16_mul(r, k), q16_mul(g, k), q16_mul(b, k));
+}
+
+fn q16_agx_curve(s: i32) -> i32 {
+    let sc = q16_clamp(s, 0, 1048576);
+    let idx = sc >> 12;
+    let frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+    if (idx >= 256) { return exact_agx_lut[256u]; }
+    let a = exact_agx_lut[u32(idx)];
+    let b = exact_agx_lut[u32(idx + 1)];
+    return a + (((b - a) * frac8) >> 8);
+}
+
+fn q16_pow22(v: i32) -> i32 {
+    let sc = q16_clamp(v, 0, 65536);
+    let idx = sc >> 8;
+    let frac8 = ((sc << 8) & 0xFFFF) >> 8;
+    if (idx >= 256) { return exact_pow22_lut[256u]; }
+    let a = exact_pow22_lut[u32(idx)];
+    let b = exact_pow22_lut[u32(idx + 1)];
+    return a + (((b - a) * frac8) >> 8);
+}
+
+fn q16_agx_apply(c: vec3<i32>) -> vec3<i32> {
+    let r = q16_add_sat(q16_add_sat(q16_mul(55213, c.x), q16_mul(5140, c.y)), q16_mul(5192, c.z));
+    let g = q16_add_sat(q16_add_sat(q16_mul(2774, c.x), q16_mul(57571, c.y)), q16_mul(5188, c.z));
+    let b = q16_add_sat(q16_add_sat(q16_mul(2777, c.x), q16_mul(5140, c.y)), q16_mul(57616, c.z));
+    let tr = q16_agx_curve(r);
+    let tg = q16_agx_curve(g);
+    let tb = q16_agx_curve(b);
+    let orv = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+    let ogv = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+    let obv = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+    return vec3<i32>(q16_pow22(orv), q16_pow22(ogv), q16_pow22(obv));
 }
 
 fn exact_shade_pixel(bary: vec3<i32>, n0: vec3<i32>, n1: vec3<i32>, n2: vec3<i32>, l: vec3<i32>, tri: i32) -> vec4<i32> {
@@ -868,6 +1026,152 @@ export function pbrFullEncodePixelJs(v) {
     srgb_encode_q16_u8_dither(out[0], 0),
     srgb_encode_q16_u8_dither(out[1], 0),
     srgb_encode_q16_u8_dither(out[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}
+
+export const EXACT_AGX_CURVE_LUT = [
+  0, 20680, 28297, 33035, 36435, 39058, 41173, 42931, 44425, 45717, 46849, 47852, 48748, 49556, 50288, 50956,
+  51567, 52131, 52651, 53134, 53582, 54001, 54393, 54761, 55106, 55431, 55738, 56028, 56303, 56563, 56810, 57045,
+  57269, 57483, 57686, 57881, 58067, 58245, 58415, 58579, 58736, 58887, 59032, 59171, 59306, 59435, 59560, 59680,
+  59796, 59909, 60017, 60122, 60223, 60321, 60416, 60508, 60598, 60684, 60768, 60850, 60929, 61006, 61080, 61153,
+  61224, 61292, 61359, 61424, 61488, 61549, 61610, 61668, 61726, 61782, 61836, 61889, 61941, 61992, 62042, 62090,
+  62138, 62184, 62229, 62274, 62317, 62359, 62401, 62442, 62482, 62521, 62559, 62597, 62634, 62670, 62705, 62740,
+  62774, 62808, 62841, 62873, 62905, 62936, 62967, 62997, 63027, 63056, 63085, 63113, 63141, 63168, 63195, 63222,
+  63248, 63273, 63299, 63324, 63348, 63373, 63397, 63420, 63444, 63467, 63489, 63512, 63534, 63555, 63577, 63598,
+  63619, 63640, 63661, 63681, 63701, 63721, 63740, 63760, 63779, 63798, 63816, 63835, 63853, 63871, 63889, 63907,
+  63925, 63942, 63960, 63977, 63994, 64011, 64027, 64044, 64060, 64076, 64093, 64109, 64124, 64140, 64156, 64171,
+  64187, 64202, 64217, 64232, 64247, 64262, 64277, 64291, 64306, 64320, 64335, 64349, 64363, 64377, 64391, 64405,
+  64419, 64433, 64447, 64460, 64474, 64488, 64501, 64514, 64528, 64541, 64554, 64567, 64580, 64593, 64606, 64619,
+  64632, 64645, 64658, 64670, 64683, 64696, 64708, 64721, 64733, 64746, 64758, 64770, 64783, 64795, 64807, 64819,
+  64832, 64844, 64856, 64868, 64880, 64892, 64904, 64916, 64928, 64940, 64952, 64963, 64975, 64987, 64999, 65011,
+  65022, 65034, 65046, 65057, 65069, 65081, 65092, 65104, 65116, 65127, 65139, 65150, 65162, 65173, 65185, 65196,
+  65208, 65219, 65231, 65242, 65254, 65265, 65276, 65288, 65299, 65311, 65322, 65333, 65345, 65356, 65367, 65379,
+  65390,
+];
+
+export const EXACT_POW22_LUT = [
+  0, 0, 2, 4, 7, 11, 17, 24, 32, 41, 52, 64, 78, 93, 110, 128,
+  147, 168, 191, 215, 240, 267, 296, 327, 359, 392, 428, 465, 504, 544, 586, 630,
+  676, 723, 772, 823, 875, 930, 986, 1044, 1104, 1165, 1229, 1294, 1361, 1430, 1501, 1574,
+  1648, 1725, 1803, 1884, 1966, 2050, 2136, 2224, 2314, 2406, 2500, 2596, 2693, 2793, 2895, 2998,
+  3104, 3212, 3322, 3433, 3547, 3663, 3781, 3901, 4022, 4146, 4272, 4400, 4530, 4663, 4797, 4933,
+  5072, 5212, 5355, 5500, 5646, 5795, 5946, 6100, 6255, 6412, 6572, 6734, 6897, 7063, 7232, 7402,
+  7574, 7749, 7926, 8105, 8286, 8470, 8655, 8843, 9033, 9225, 9419, 9616, 9815, 10016, 10219, 10425,
+  10632, 10842, 11055, 11269, 11486, 11705, 11926, 12149, 12375, 12603, 12833, 13066, 13301, 13538, 13777, 14019,
+  14263, 14509, 14758, 15009, 15262, 15518, 15775, 16036, 16298, 16563, 16830, 17100, 17371, 17646, 17922, 18201,
+  18482, 18766, 19051, 19340, 19630, 19923, 20219, 20516, 20817, 21119, 21424, 21731, 22041, 22353, 22667, 22984,
+  23303, 23625, 23949, 24275, 24604, 24935, 25269, 25605, 25944, 26285, 26628, 26974, 27322, 27673, 28026, 28382,
+  28740, 29100, 29463, 29828, 30196, 30566, 30939, 31314, 31692, 32072, 32455, 32840, 33228, 33618, 34010, 34405,
+  34803, 35203, 35605, 36010, 36418, 36828, 37240, 37656, 38073, 38493, 38916, 39341, 39768, 40199, 40631, 41066,
+  41504, 41944, 42387, 42832, 43280, 43731, 44184, 44639, 45097, 45558, 46021, 46487, 46955, 47426, 47899, 48375,
+  48854, 49335, 49818, 50305, 50794, 51285, 51779, 52276, 52775, 53276, 53781, 54288, 54797, 55309, 55824, 56341,
+  56861, 57384, 57909, 58437, 58967, 59500, 60036, 60574, 61115, 61658, 62204, 62753, 63304, 63858, 64415, 64974,
+  65536,
+];
+
+export function q16_sqrt(x) {
+  if (x <= 0) return 0;
+  return q16_mul(x, q16_rsqrt(x));
+}
+
+export function q16_luma(r, g, b) {
+  return q16_add_sat(q16_add_sat(q16_mul(13933, r), q16_mul(46871, g)), q16_mul(4732, b));
+}
+
+export function exact_grain_hash(x, y, seed) {
+  return (Math.imul(x >>> 0, 374761393) + Math.imul(y >>> 0, 668265263)
+    + Math.imul(seed >>> 0, 1442695041)) * 1274126177 | 0;
+}
+
+export function q16_grain_noise(h) {
+  const v = ((h >>> 16) & 0xFFFF);
+  return v + (v >= 32768 ? 1 : 0) - 32768;
+}
+
+export function q16_film_grain(r, g, b, x, y, seed, strength) {
+  const h = exact_grain_hash(x, y, seed);
+  const n = q16_grain_noise(h);
+  const luma = q16_luma(r, g, b);
+  const roll = q16_div(q16_add_sat(luma, 1311), q16_add_sat(luma, 13107));
+  const gv = q16_mul(q16_mul(n, strength), roll);
+  return [q16_add_sat(r, gv), q16_add_sat(g, gv), q16_add_sat(b, gv)];
+}
+
+export function q16_vignette(r, g, b, x, y, w, h, strength) {
+  const cx = w > 1 ? Math.imul(w - 1, 32768) : 0;
+  const cy = h > 1 ? Math.imul(h - 1, 32768) : 0;
+  const xq = Math.imul(x, 65536);
+  const yq = Math.imul(y, 65536);
+  const dx = cx > 0 ? q16_div(xq - cx, cx) : 0;
+  const dy = cy > 0 ? q16_div(yq - cy, cy) : 0;
+  const r2 = q16_add_sat(q16_mul(dx, dx), q16_mul(dy, dy));
+  const rl = q16_mul(q16_sqrt(r2), 46341);
+  const t = q16_clamp(q16_div(rl - 19661, 45875), 0, 65536);
+  const s = q16_mul(q16_mul(t, t), q16_sub_sat(196608, q16_mul(131072, t)));
+  const k = 65536 - q16_mul(strength, s);
+  return [q16_mul(r, k), q16_mul(g, k), q16_mul(b, k)];
+}
+
+export function q16_agx_curve(s) {
+  const sc = q16_clamp(s, 0, 1048576);
+  const idx = sc >> 12;
+  const frac8 = ((sc << 8) & 0xFFFFF) >> 12;
+  if (idx >= 256) return EXACT_AGX_CURVE_LUT[256];
+  const a = EXACT_AGX_CURVE_LUT[idx];
+  const b = EXACT_AGX_CURVE_LUT[idx + 1];
+  return a + (((b - a) * frac8) >> 8);
+}
+
+export function q16_pow22(v) {
+  const sc = q16_clamp(v, 0, 65536);
+  const idx = sc >> 8;
+  const frac8 = ((sc << 8) & 0xFFFF) >> 8;
+  if (idx >= 256) return EXACT_POW22_LUT[256];
+  const a = EXACT_POW22_LUT[idx];
+  const b = EXACT_POW22_LUT[idx + 1];
+  return a + (((b - a) * frac8) >> 8);
+}
+
+export function q16_agx_apply(c) {
+  const r = q16_add_sat(q16_add_sat(q16_mul(55213, c[0]), q16_mul(5140, c[1])), q16_mul(5192, c[2]));
+  const g = q16_add_sat(q16_add_sat(q16_mul(2774, c[0]), q16_mul(57571, c[1])), q16_mul(5188, c[2]));
+  const b = q16_add_sat(q16_add_sat(q16_mul(2777, c[0]), q16_mul(5140, c[1])), q16_mul(57616, c[2]));
+  const tr = q16_agx_curve(r);
+  const tg = q16_agx_curve(g);
+  const tb = q16_agx_curve(b);
+  const or = q16_add_sat(q16_add_sat(q16_mul(78439, tr), q16_mul(-6424, tg)), q16_mul(-6490, tb));
+  const og = q16_add_sat(q16_add_sat(q16_mul(-3467, tr), q16_mul(75491, tg)), q16_mul(-6486, tb));
+  const ob = q16_add_sat(q16_add_sat(q16_mul(-3472, tr), q16_mul(-6425, tg)), q16_mul(75437, tb));
+  return [q16_pow22(or), q16_pow22(og), q16_pow22(ob)];
+}
+
+export function grainEncodePixelJs(v) {
+  const c = q16_film_grain(v[0], v[1], v[2], v[4] >>> 0, v[5] >>> 0, v[6] >>> 0, v[3]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}
+
+export function vignetteEncodePixelJs(v) {
+  const c = q16_vignette(v[0], v[1], v[2], v[4] >>> 0, v[5] >>> 0, v[6] >>> 0, v[7] >>> 0, v[3]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}
+
+export function agxEncodePixelJs(v) {
+  const c = q16_agx_apply([v[0], v[1], v[2]]);
+  return [
+    srgb_encode_q16_u8_dither(c[0], 0),
+    srgb_encode_q16_u8_dither(c[1], 0),
+    srgb_encode_q16_u8_dither(c[2], 0),
     q16_to_u8_linear(65536),
   ];
 }
