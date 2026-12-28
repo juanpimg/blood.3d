@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 86 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 91 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -84,6 +84,11 @@ outset matrix and `pow(2.2)` LUT (`agx_linear`).
 
 AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
 
+### `pub fn q16_apply_orm(roughness: i32, metalness: i32, orm: [i32; 4]) -> [i32; 2]`
+
+Applies an ORM sample (Q16.16 RGBA) to material roughness (channel G) and
+metalness (channel B): `[roughness * clamp01(orm.g), metalness * clamp01(orm.b)]`.
+
 ### `pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]`
 
 Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
@@ -95,6 +100,10 @@ Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
 ### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
 
 Clamp to `[lo, hi]`.
+
+### `pub fn q16_cross3(a: [i32; 3], b: [i32; 3]) -> [i32; 3]`
+
+Q16.16 cross product `a x b`.
 
 ### `pub fn q16_cube_face_uv(dir: [i32; 3]) -> [i32; 3]`
 
@@ -168,6 +177,12 @@ Rec.709 luma of Q16.16 linear RGB.
 
 Q16.16 multiply with round-half-away-from-zero and saturation.
 
+### `pub fn q16_normal_map(n: [i32; 3], t: [i32; 3], b: [i32; 3], sample: [i32; 4], scale: i32) -> [i32; 3]`
+
+Applies a tangent-space normal map sample (Q16.16 RGBA in `0..65536`):
+decodes `2*rgb - 1`, scales x/y by `scale`, clamps z >= 0 and transforms by
+the world TBN frame `(t, b, n)`.
+
 ### `pub fn q16_normalize3(v: [i32; 3]) -> [i32; 3]`
 
 Q16.16 normalize a 3-vector (zero vector stays zero).
@@ -220,6 +235,15 @@ Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 
 Saturating subtract for Q16.16/i32.
+
+### `pub fn q16_tbn_bitangent(n: [i32; 3], t: [i32; 3]) -> [i32; 3]`
+
+TBN bitangent: normalized `cross(n, t)`.
+
+### `pub fn q16_tbn_tangent(n: [i32; 3], tangent: [i32; 3]) -> [i32; 3]`
+
+TBN tangent: Gram-Schmidt orthonormalization of `tangent` against `n`,
+with the same axis fallback as the CPU `tbn_frame`.
 
 ### `pub fn q16_to_u8_linear(v: i32) -> u8`
 

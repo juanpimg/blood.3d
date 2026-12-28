@@ -68,7 +68,8 @@
   `q16_cube_face_uv`/`q16_ibl_mip`/`q16_ibl_sample` (cubemap + LOD GGX), split-sum
   `q16_reflect3`/`q16_brdf_lut_sample`/`q16_ibl_specular`, indirecto
   `q16_pbr_indirect`/`q16_pbr_combine`, grade `q16_exposure_balance`/
-  `q16_agx_graded`, luz puntual `q16_point_light`, etapas
+  `q16_agx_graded`, luz puntual `q16_point_light`, normal mapping `q16_cross3`/
+  `q16_tbn_tangent`/`q16_tbn_bitangent`/`q16_normal_map` y `q16_apply_orm`, etapas
   `q16_blend_over`/`q16_ssao_factor`/`q16_bright_pass`/`q16_bloom_combine`/
   `q16_fxaa_cross` (overlay/SSAO/bloom/FXAA); `shade.blood` compone `exact_shade_lambert`
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) y
@@ -83,7 +84,8 @@
   `pbr_full_pixel`, `grain_pixel`, `vignette_pixel`, `agx_pixel`, `tex_pixel`,
   `shadow_pixel`, `ibl_pixel`, `mip_pixel`, `overlay_pixel`, `ssao_pixel`,
   `bloom_pixel`, `fxaa_pixel`, `reflect_pixel`, `brdf_pixel`, `ibl_spec_pixel`,
-  `indirect_pixel`, `combine_pixel`, `grade_pixel` y `point_pixel`) + plano real
+  `indirect_pixel`, `combine_pixel`, `grade_pixel`, `point_pixel`,
+  `normal_map_pixel` y `orm_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr_ibl` + post FXAA/SSAO/bloom/overlay/grano/viñeta/AgX

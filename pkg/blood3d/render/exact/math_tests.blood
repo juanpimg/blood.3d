@@ -305,3 +305,28 @@ test "q16: point light direction, inverse-square falloff and range window" {
         [-65536i32, 0i32, 0i32], -1i32, 0i32)
     assert neg[3u64] == 0i32 && neg[4u64] == 0i32
 }
+
+test "q16: TBN frame, normal map decode and ORM channels" {
+    let c = q16_cross3([65536i32, 0i32, 0i32], [0i32, 65536i32, 0i32])
+    assert c[0u64] == 0i32 && c[1u64] == 0i32 && c[2u64] == 65536i32
+
+    let n = [0i32, 0i32, 65536i32]
+    let t = q16_tbn_tangent(n, [65536i32, 0i32, 0i32])
+    assert t[0u64] == 65536i32 && t[1u64] == 0i32 && t[2u64] == 0i32
+    let b = q16_tbn_bitangent(n, t)
+    assert b[0u64] == 0i32 && b[1u64] == 65536i32 && b[2u64] == 0i32
+    let t_par = q16_tbn_tangent(n, [0i32, 0i32, 65536i32])
+    assert t_par[0u64] == 65536i32 && t_par[2u64] == 0i32
+
+    let flat = q16_normal_map(n, t, b, [32768i32, 32768i32, 65536i32, 65536i32], 65536i32)
+    assert flat[0u64] == 0i32 && flat[1u64] == 0i32 && flat[2u64] == 65536i32
+    let tilt = q16_normal_map(n, t, b, [65536i32, 32768i32, 32768i32, 65536i32], 65536i32)
+    assert tilt[0u64] == 65536i32 && tilt[1u64] == 0i32 && tilt[2u64] == 0i32
+    let half = q16_normal_map(n, t, b, [65536i32, 32768i32, 49152i32, 65536i32], 32768i32)
+    assert half[0u64] == 46341i32 && half[2u64] == 46341i32
+    let no_scale = q16_normal_map(n, t, b, [65536i32, 32768i32, 65536i32, 65536i32], 0i32)
+    assert no_scale[2u64] == 65536i32
+
+    let orm = q16_apply_orm(32768i32, 65536i32, [0i32, 32768i32, 16384i32, 65536i32])
+    assert orm[0u64] == 16384i32 && orm[1u64] == 16384i32
+}

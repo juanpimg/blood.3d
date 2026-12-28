@@ -714,6 +714,48 @@ ivec3 q16_point_light_radiance(ivec3 world, ivec3 light_pos, ivec3 color,
                  q16_mul(q16_mul(cb, inten), atten));
 }}
 
+ivec3 q16_cross3(ivec3 a, ivec3 b) {{
+    return ivec3(q16_sub_sat(q16_mul(a.y, b.z), q16_mul(a.z, b.y)),
+                 q16_sub_sat(q16_mul(a.z, b.x), q16_mul(a.x, b.z)),
+                 q16_sub_sat(q16_mul(a.x, b.y), q16_mul(a.y, b.x)));
+}}
+
+ivec3 q16_tbn_tangent(ivec3 n, ivec3 tangent) {{
+    ivec3 nn = q16_normalize3(n);
+    int proj = q16_dot3(tangent, nn);
+    ivec3 t0 = ivec3(q16_sub_sat(tangent.x, q16_mul(nn.x, proj)),
+                     q16_sub_sat(tangent.y, q16_mul(nn.y, proj)),
+                     q16_sub_sat(tangent.z, q16_mul(nn.z, proj)));
+    if (q16_dot3(t0, t0) > 0) return q16_normalize3(t0);
+    int ax = nn.x < 0 ? 0 - nn.x : nn.x;
+    if (ax < 58982) return ivec3(65536, 0, 0);
+    return ivec3(0, 65536, 0);
+}}
+
+ivec3 q16_tbn_bitangent(ivec3 n, ivec3 t) {{
+    return q16_normalize3(q16_cross3(q16_normalize3(n), q16_normalize3(t)));
+}}
+
+ivec3 q16_normal_map(ivec3 n, ivec3 t, ivec3 b, ivec4 nmap, int scale) {{
+    int x = q16_mul(q16_sub_sat(q16_add_sat(nmap.x, nmap.x), 65536), scale);
+    int y = q16_mul(q16_sub_sat(q16_add_sat(nmap.y, nmap.y), 65536), scale);
+    int z0 = q16_sub_sat(q16_add_sat(nmap.z, nmap.z), 65536);
+    int z = z0 > 0 ? z0 : 0;
+    ivec3 nn = q16_normalize3(n);
+    ivec3 tt = q16_normalize3(t);
+    ivec3 bb = q16_normalize3(b);
+    ivec3 res = ivec3(q16_add_sat(q16_add_sat(q16_mul(tt.x, x), q16_mul(bb.x, y)), q16_mul(nn.x, z)),
+                      q16_add_sat(q16_add_sat(q16_mul(tt.y, x), q16_mul(bb.y, y)), q16_mul(nn.y, z)),
+                      q16_add_sat(q16_add_sat(q16_mul(tt.z, x), q16_mul(bb.z, y)), q16_mul(nn.z, z)));
+    return q16_normalize3(res);
+}}
+
+ivec2 q16_apply_orm(int roughness, int metalness, ivec4 orm) {{
+    int r = q16_clamp(orm.y, 0, 65536);
+    int m = q16_clamp(orm.z, 0, 65536);
+    return ivec2(q16_mul(roughness, r), q16_mul(metalness, m));
+}}
+
 int q16_shadow_tap(int stored, int recv) {{
     return recv <= stored ? 16384 : 0;
 }}
@@ -1166,6 +1208,49 @@ fn q16_point_light_radiance(world: vec3<i32>, light_pos: vec3<i32>, color: vec3<
     return vec3<i32>(q16_mul(q16_mul(cr, inten), atten),
                      q16_mul(q16_mul(cg, inten), atten),
                      q16_mul(q16_mul(cb, inten), atten));
+}}
+
+fn q16_cross3(a: vec3<i32>, b: vec3<i32>) -> vec3<i32> {{
+    return vec3<i32>(q16_sub_sat(q16_mul(a.y, b.z), q16_mul(a.z, b.y)),
+                     q16_sub_sat(q16_mul(a.z, b.x), q16_mul(a.x, b.z)),
+                     q16_sub_sat(q16_mul(a.x, b.y), q16_mul(a.y, b.x)));
+}}
+
+fn q16_tbn_tangent(n: vec3<i32>, tangent: vec3<i32>) -> vec3<i32> {{
+    let nn = q16_normalize3(n);
+    let proj = q16_dot3(tangent, nn);
+    let t0 = vec3<i32>(q16_sub_sat(tangent.x, q16_mul(nn.x, proj)),
+                       q16_sub_sat(tangent.y, q16_mul(nn.y, proj)),
+                       q16_sub_sat(tangent.z, q16_mul(nn.z, proj)));
+    if (q16_dot3(t0, t0) > 0) {{ return q16_normalize3(t0); }}
+    let ax = select(nn.x, 0 - nn.x, nn.x < 0);
+    if (ax < 58982) {{ return vec3<i32>(65536, 0, 0); }}
+    return vec3<i32>(0, 65536, 0);
+}}
+
+fn q16_tbn_bitangent(n: vec3<i32>, t: vec3<i32>) -> vec3<i32> {{
+    return q16_normalize3(q16_cross3(q16_normalize3(n), q16_normalize3(t)));
+}}
+
+fn q16_normal_map(n: vec3<i32>, t: vec3<i32>, b: vec3<i32>, sample: vec4<i32>, scale: i32) -> vec3<i32> {{
+    let x = q16_mul(q16_sub_sat(q16_add_sat(sample.x, sample.x), 65536), scale);
+    let y = q16_mul(q16_sub_sat(q16_add_sat(sample.y, sample.y), 65536), scale);
+    let z0 = q16_sub_sat(q16_add_sat(sample.z, sample.z), 65536);
+    let z = select(z0, 0, z0 <= 0);
+    let nn = q16_normalize3(n);
+    let tt = q16_normalize3(t);
+    let bb = q16_normalize3(b);
+    let res = vec3<i32>(
+        q16_add_sat(q16_add_sat(q16_mul(tt.x, x), q16_mul(bb.x, y)), q16_mul(nn.x, z)),
+        q16_add_sat(q16_add_sat(q16_mul(tt.y, x), q16_mul(bb.y, y)), q16_mul(nn.y, z)),
+        q16_add_sat(q16_add_sat(q16_mul(tt.z, x), q16_mul(bb.z, y)), q16_mul(nn.z, z)));
+    return q16_normalize3(res);
+}}
+
+fn q16_apply_orm(roughness: i32, metalness: i32, orm: vec4<i32>) -> vec2<i32> {{
+    let r = q16_clamp(orm.y, 0, 65536);
+    let m = q16_clamp(orm.z, 0, 65536);
+    return vec2<i32>(q16_mul(roughness, r), q16_mul(metalness, m));
 }}
 
 fn q16_shadow_tap(stored: i32, recv: i32) -> i32 {{
@@ -2023,6 +2108,53 @@ export function q16_point_light(world, light_pos, color, intensity, range) {{
     out[3 + c] = q16_mul(q16_mul(cc, inten), atten);
   }}
   return out;
+}}
+
+export function q16_cross3(a, b) {{
+  return [
+    q16_sub_sat(q16_mul(a[1], b[2]), q16_mul(a[2], b[1])),
+    q16_sub_sat(q16_mul(a[2], b[0]), q16_mul(a[0], b[2])),
+    q16_sub_sat(q16_mul(a[0], b[1]), q16_mul(a[1], b[0])),
+  ];
+}}
+
+export function q16_tbn_tangent(n, tangent) {{
+  const nn = q16_normalize3(n);
+  const proj = q16_dot3(tangent, nn);
+  const t0 = [
+    q16_sub_sat(tangent[0], q16_mul(nn[0], proj)),
+    q16_sub_sat(tangent[1], q16_mul(nn[1], proj)),
+    q16_sub_sat(tangent[2], q16_mul(nn[2], proj)),
+  ];
+  if (q16_dot3(t0, t0) > 0) return q16_normalize3(t0);
+  const ax = nn[0] < 0 ? 0 - nn[0] : nn[0];
+  if (ax < 58982) return [65536, 0, 0];
+  return [0, 65536, 0];
+}}
+
+export function q16_tbn_bitangent(n, t) {{
+  return q16_normalize3(q16_cross3(q16_normalize3(n), q16_normalize3(t)));
+}}
+
+export function q16_normal_map(n, t, b, sample, scale) {{
+  const x = q16_mul(q16_sub_sat(q16_add_sat(sample[0], sample[0]), 65536), scale);
+  const y = q16_mul(q16_sub_sat(q16_add_sat(sample[1], sample[1]), 65536), scale);
+  const z0 = q16_sub_sat(q16_add_sat(sample[2], sample[2]), 65536);
+  const z = z0 > 0 ? z0 : 0;
+  const nn = q16_normalize3(n);
+  const tt = q16_normalize3(t);
+  const bb = q16_normalize3(b);
+  const out = [0, 0, 0];
+  for (let k = 0; k < 3; k++) {{
+    out[k] = q16_add_sat(q16_add_sat(q16_mul(tt[k], x), q16_mul(bb[k], y)), q16_mul(nn[k], z));
+  }}
+  return q16_normalize3(out);
+}}
+
+export function q16_apply_orm(roughness, metalness, orm) {{
+  const r = q16_clamp(orm[1], 0, 65536);
+  const m = q16_clamp(orm[2], 0, 65536);
+  return [q16_mul(roughness, r), q16_mul(metalness, m)];
 }}
 
 export function grainEncodePixelJs(v) {{

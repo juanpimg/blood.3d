@@ -48,6 +48,8 @@ import {
   q16_pbr_combine,
   q16_agx_graded,
   q16_point_light,
+  q16_normal_map,
+  q16_apply_orm,
   SH_COEFFS,
 } from "./exact-tables.js";
 
@@ -511,7 +513,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel", "reflect_pixel", "brdf_pixel", "ibl_spec_pixel", "indirect_pixel", "combine_pixel", "grade_pixel", "point_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel", "grain_pixel", "vignette_pixel", "agx_pixel", "tex_pixel", "shadow_pixel", "ibl_pixel", "mip_pixel", "overlay_pixel", "ssao_pixel", "bloom_pixel", "fxaa_pixel", "reflect_pixel", "brdf_pixel", "ibl_spec_pixel", "indirect_pixel", "combine_pixel", "grade_pixel", "point_pixel", "normal_map_pixel", "orm_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -713,6 +715,17 @@ function shadeExpected(op, v) {
     const o = q16_point_light([v[0], v[1], v[2]], [v[4], v[5], v[6]],
       [v[8], v[9], v[10]], v[11], v[12]);
     const sel = ((v[3] % 6) + 6) % 6;
+    return packI32(o[sel]);
+  }
+  if (op === "normal_map_pixel") {
+    const o = q16_normal_map([v[0], v[1], v[2]], [v[4], v[5], v[6]], [v[8], v[9], v[10]],
+      [v[12], v[13], v[14], v[15]], v[3]);
+    const sel = ((v[11] % 3) + 3) % 3;
+    return packI32(o[sel]);
+  }
+  if (op === "orm_pixel") {
+    const o = q16_apply_orm(v[0], v[1], [v[8], v[9], v[10], v[11]]);
+    const sel = ((v[2] % 2) + 2) % 2;
     return packI32(o[sel]);
   }
   return [0, 0, 0, 0];
@@ -965,6 +978,27 @@ void main() {
       ivec3 rd = q16_point_light_radiance(wp, lp, col, C.w, D.x);
       val = sel == 3 ? rd.x : (sel == 4 ? rd.y : rd.z);
     }
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 31) {
+    ivec3 o = q16_normal_map(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z),
+      ivec3(C.x, C.y, C.z), D, A.w);
+    int sel = ((C.w % 3) + 3) % 3;
+    int val = sel == 0 ? o.x : (sel == 1 ? o.y : o.z);
+    uint ur = uint(val);
+    int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
+    int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
+    fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
+    return;
+  }
+  if (uOp == 32) {
+    ivec2 o = q16_apply_orm(A.x, A.y, C);
+    int sel = ((A.z % 2) + 2) % 2;
+    int val = sel == 0 ? o.x : o.y;
     uint ur = uint(val);
     int b0 = int(ur & 255u); int b1 = int((ur >> 8u) & 255u);
     int b2 = int((ur >> 16u) & 255u); int b3 = int((ur >> 24u) & 255u);
@@ -1410,6 +1444,27 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       let rd = q16_point_light_radiance(wp, lp, col, C.w, D.x);
       val = select(select(rd.z, rd.y, sel == 4), rd.x, sel == 3);
     }
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 31u) {
+    let o = q16_normal_map(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z),
+      vec3<i32>(C.x, C.y, C.z), D, A.w);
+    let sel = ((C.w % 3) + 3) % 3;
+    let val = select(select(o.z, o.y, sel == 1), o.x, sel == 0);
+    let ur = bitcast<u32>(val);
+    let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
+    let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
+    outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
+    return;
+  }
+  if (uop == 32u) {
+    let o = q16_apply_orm(A.x, A.y, C);
+    let sel = ((A.z % 2) + 2) % 2;
+    let val = select(o.x, o.y, sel == 1);
     let ur = bitcast<u32>(val);
     let e0 = i32(ur & 255u); let e1 = i32((ur >> 8u) & 255u);
     let e2 = i32((ur >> 16u) & 255u); let e3 = i32((ur >> 24u) & 255u);
