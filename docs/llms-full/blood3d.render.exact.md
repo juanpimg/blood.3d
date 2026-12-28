@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 80 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 82 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -199,10 +199,20 @@ Q16.16 multiply with round-half-away-from-zero and saturation.
 
 Q16.16 normalize a 3-vector (zero vector stays zero).
 
+### `pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3], emissive: [i32; 3], emissive_strength: i32) -> [i32; 3]`
+
+Combines direct, indirect diffuse, specular IBL and emissive:
+`direct + indirect + spec + emissive * strength`, clamped at 0.
+
 ### `pub fn q16_pbr_direct(base: [i32; 3], normal: [i32; 3], light_dir: [i32; 3], view_dir: [i32; 3], light_color: [i32; 3], metallic: i32, roughness: i32) -> [i32; 3]`
 
 Direct Cook-Torrance (GGX + Smith + Schlick) + Lambert diffuse term for one
 light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
+
+### `pub fn q16_pbr_indirect(base: [i32; 3], metallic: i32, n: [i32; 3], view: [i32; 3], ao: i32, sh9: [i32], ambient: [i32; 3]) -> [i32; 3]`
+
+Indirect diffuse IBL term matching the CPU v2 shader:
+`(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
 
 ### `pub fn q16_pow22(v: i32) -> i32`
 

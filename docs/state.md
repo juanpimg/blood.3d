@@ -66,7 +66,8 @@
   `q16_agx_apply` (LUTs AgX/pow2.2), texturas `q16_bilinear4`/`q16_sample_rgba8`
   (bilineal Q16.16 repeat), sombras `q16_shadow_pcf4` (PCF 4 taps + bias), IBL
   `q16_cube_face_uv`/`q16_ibl_mip`/`q16_ibl_sample` (cubemap + LOD GGX), split-sum
-  `q16_reflect3`/`q16_brdf_lut_sample`/`q16_ibl_specular`, etapas
+  `q16_reflect3`/`q16_brdf_lut_sample`/`q16_ibl_specular`, indirecto
+  `q16_pbr_indirect`/`q16_pbr_combine`, etapas
   `q16_blend_over`/`q16_ssao_factor`/`q16_bright_pass`/`q16_bloom_combine`/
   `q16_fxaa_cross` (overlay/SSAO/bloom/FXAA); `shade.blood` compone `exact_shade_lambert`
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) y
@@ -79,8 +80,8 @@
   de shading/post × 64 vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`,
   `pbr_full_pixel`, `grain_pixel`, `vignette_pixel`, `agx_pixel`, `tex_pixel`,
   `shadow_pixel`, `ibl_pixel`, `mip_pixel`, `overlay_pixel`, `ssao_pixel`,
-  `bloom_pixel`, `fxaa_pixel`, `reflect_pixel`, `brdf_pixel` e `ibl_spec_pixel`)
-  + plano real
+  `bloom_pixel`, `fxaa_pixel`, `reflect_pixel`, `brdf_pixel`, `ibl_spec_pixel`,
+  `indirect_pixel` y `combine_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr_textured` + post + encode): **CPU Blood == CPU JS == WebGL2 ==

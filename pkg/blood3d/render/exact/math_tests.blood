@@ -247,3 +247,31 @@ test "q16: IBL split-sum (reflection, BRDF LUT sample, specular combine)" {
         [65536i32, 0i32])
     assert neg[0u64] == 0i32
 }
+
+test "q16: PBR indirect diffuse IBL and full combine" {
+    // Dielectric white base, normal/view +Z, no ambient, SH9 zero → f0 = 0.04,
+    // fresnel at ndv=1 is f0; indirect = 0 when sh9 and ambient are zero.
+    let sh0: Vec<i32> = Vec.filled(27u64, 0i32)
+    let z = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 0i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [0i32, 0i32, 0i32])
+    assert z[0u64] == 0i32 && z[1u64] == 0i32 && z[2u64] == 0i32
+
+    // With ambient 1.0 and SH9 zero: kd = 1 * (1 - f0) * ao; f0 = 2621 (0.04).
+    let a = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 0i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [65536i32, 65536i32, 65536i32])
+    assert a[0u64] == 62915i32 && a[1u64] == 62915i32 && a[2u64] == 62915i32
+    // Metallic = 1 removes the diffuse term entirely.
+    let m = q16_pbr_indirect([65536i32, 65536i32, 65536i32], 65536i32,
+        [0i32, 0i32, 65536i32], [0i32, 0i32, 65536i32], 65536i32, sh0.view_of(),
+        [65536i32, 65536i32, 65536i32])
+    assert m[0u64] == 0i32
+
+    let c = q16_pbr_combine([16384i32, 0i32, 0i32], [0i32, 16384i32, 0i32],
+        [0i32, 0i32, 16384i32], [32768i32, 32768i32, 32768i32], 32768i32)
+    assert c[0u64] == 32768i32 && c[1u64] == 32768i32 && c[2u64] == 32768i32
+    let cn = q16_pbr_combine([-65536i32, 0i32, 0i32], [0i32, 0i32, 0i32],
+        [0i32, 0i32, 0i32], [0i32, 0i32, 0i32], 65536i32)
+    assert cn[0u64] == 0i32
+}

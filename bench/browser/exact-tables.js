@@ -293,6 +293,33 @@ ivec3 q16_sh9_eval_fixed(ivec3 n) {
     return res;
 }
 
+ivec3 q16_pbr_indirect(ivec3 base, int metallic, ivec3 n, ivec3 view, int ao,
+                       ivec3 ambient) {
+    int m = q16_clamp(metallic, 0, 65536);
+    int ndv = q16_lambert(n, view);
+    ivec3 idiff = q16_sh9_eval_fixed(n);
+    int a = q16_clamp(ao, 0, 65536);
+    int f0x = q16_f0(base.x, m); int fvx = q16_fresnel(f0x, ndv);
+    int f0y = q16_f0(base.y, m); int fvy = q16_fresnel(f0y, ndv);
+    int f0z = q16_f0(base.z, m); int fvz = q16_fresnel(f0z, ndv);
+    int vx = q16_mul(q16_mul(q16_add_sat(ambient.x, idiff.x), base.x),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvx)), a));
+    int vy = q16_mul(q16_mul(q16_add_sat(ambient.y, idiff.y), base.y),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvy)), a));
+    int vz = q16_mul(q16_mul(q16_add_sat(ambient.z, idiff.z), base.z),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvz)), a));
+    return ivec3(vx > 0 ? vx : 0, vy > 0 ? vy : 0, vz > 0 ? vz : 0);
+}
+
+ivec3 q16_pbr_combine(ivec3 direct, ivec3 indirect, ivec3 spec, ivec3 emissive,
+                      int emissive_strength) {
+    int s = q16_clamp(emissive_strength, 0, 65536);
+    int x = q16_add_sat(q16_add_sat(direct.x, indirect.x), q16_add_sat(spec.x, q16_mul(emissive.x, s)));
+    int y = q16_add_sat(q16_add_sat(direct.y, indirect.y), q16_add_sat(spec.y, q16_mul(emissive.y, s)));
+    int z = q16_add_sat(q16_add_sat(direct.z, indirect.z), q16_add_sat(spec.z, q16_mul(emissive.z, s)));
+    return ivec3(x > 0 ? x : 0, y > 0 ? y : 0, z > 0 ? z : 0);
+}
+
 ivec3 exact_shade_pbr_pixel(ivec3 base, ivec3 normal, ivec3 light, ivec3 view,
                             int metallic, int roughness, int shadow) {
     ivec3 direct = q16_pbr_direct(base, normal, light, view, ivec3(65536, 65536, 65536), metallic, roughness);
@@ -1100,6 +1127,33 @@ fn q16_sh9_eval_fixed(n: vec3<i32>) -> vec3<i32> {
     return res;
 }
 
+fn q16_pbr_indirect(base: vec3<i32>, metallic: i32, n: vec3<i32>, view: vec3<i32>,
+                    ao: i32, ambient: vec3<i32>) -> vec3<i32> {
+    let m = q16_clamp(metallic, 0, 65536);
+    let ndv = q16_lambert(n, view);
+    let idiff = q16_sh9_eval_fixed(n);
+    let a = q16_clamp(ao, 0, 65536);
+    let f0x = q16_f0(base.x, m); let fvx = q16_fresnel(f0x, ndv);
+    let f0y = q16_f0(base.y, m); let fvy = q16_fresnel(f0y, ndv);
+    let f0z = q16_f0(base.z, m); let fvz = q16_fresnel(f0z, ndv);
+    let vx = q16_mul(q16_mul(q16_add_sat(ambient.x, idiff.x), base.x),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvx)), a));
+    let vy = q16_mul(q16_mul(q16_add_sat(ambient.y, idiff.y), base.y),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvy)), a));
+    let vz = q16_mul(q16_mul(q16_add_sat(ambient.z, idiff.z), base.z),
+        q16_mul(q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fvz)), a));
+    return vec3<i32>(select(vx, 0, vx <= 0), select(vy, 0, vy <= 0), select(vz, 0, vz <= 0));
+}
+
+fn q16_pbr_combine(direct: vec3<i32>, indirect: vec3<i32>, spec: vec3<i32>,
+                   emissive: vec3<i32>, emissive_strength: i32) -> vec3<i32> {
+    let s = q16_clamp(emissive_strength, 0, 65536);
+    let x = q16_add_sat(q16_add_sat(direct.x, indirect.x), q16_add_sat(spec.x, q16_mul(emissive.x, s)));
+    let y = q16_add_sat(q16_add_sat(direct.y, indirect.y), q16_add_sat(spec.y, q16_mul(emissive.y, s)));
+    let z = q16_add_sat(q16_add_sat(direct.z, indirect.z), q16_add_sat(spec.z, q16_mul(emissive.z, s)));
+    return vec3<i32>(select(x, 0, x <= 0), select(y, 0, y <= 0), select(z, 0, z <= 0));
+}
+
 fn exact_shade_pbr_pixel(base: vec3<i32>, normal: vec3<i32>, light: vec3<i32>, view: vec3<i32>,
                          metallic: i32, roughness: i32, shadow: i32) -> vec3<i32> {
     let direct = q16_pbr_direct(base, normal, light, view, vec3<i32>(65536, 65536, 65536), metallic, roughness);
@@ -1770,6 +1824,34 @@ export function q16_ibl_specular(env, f0, ab) {
     const k = q16_add_sat(q16_mul(f0[c], ab[0]), ab[1]);
     const val = q16_mul(env[c], k);
     out[c] = val > 0 ? val : 0;
+  }
+  return out;
+}
+
+export function q16_pbr_indirect(base, metallic, n, view, ao, sh9, ambient) {
+  const m = q16_clamp(metallic, 0, 65536);
+  const ndv = q16_lambert(n, view);
+  const idiff = q16_sh9_eval(n, sh9);
+  const a = q16_clamp(ao, 0, 65536);
+  const out = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    const f0 = q16_f0(base[c], m);
+    const fv = q16_fresnel(f0, ndv);
+    const amb = q16_add_sat(ambient[c], idiff[c]);
+    const k = q16_mul(q16_sub_sat(65536, m), q16_sub_sat(65536, fv));
+    const val = q16_mul(q16_mul(amb, base[c]), q16_mul(k, a));
+    out[c] = val > 0 ? val : 0;
+  }
+  return out;
+}
+
+export function q16_pbr_combine(direct, indirect, spec, emissive, emissive_strength) {
+  const s = q16_clamp(emissive_strength, 0, 65536);
+  const out = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    const sum = q16_add_sat(q16_add_sat(direct[c], indirect[c]),
+      q16_add_sat(spec[c], q16_mul(emissive[c], s)));
+    out[c] = sum > 0 ? sum : 0;
   }
   return out;
 }

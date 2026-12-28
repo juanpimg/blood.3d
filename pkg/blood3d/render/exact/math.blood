@@ -684,3 +684,41 @@ pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3] {
     }
     out
 }
+
+/// Indirect diffuse IBL term matching the CPU v2 shader:
+/// `(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
+pub fn q16_pbr_indirect(base: [i32; 3], metallic: i32, n: [i32; 3], view: [i32; 3],
+                       ao: i32, sh9: [i32], ambient: [i32; 3]) -> [i32; 3] {
+    let m = q16_clamp(metallic, 0i32, 65536i32)
+    let ndv = q16_lambert(n, view)
+    let idiff = q16_sh9_eval(n, sh9)
+    let a = q16_clamp(ao, 0i32, 65536i32)
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let f0 = q16_f0(base[c], m)
+        let fv = q16_fresnel(f0, ndv)
+        let amb = q16_add_sat(ambient[c], idiff[c])
+        let k = q16_mul(q16_sub_sat(65536i32, m), q16_sub_sat(65536i32, fv))
+        let val = q16_mul(q16_mul(amb, base[c]), q16_mul(k, a))
+        out[c] = if val > 0i32 { val } else { 0i32 }
+        c += 1u64
+    }
+    out
+}
+
+/// Combines direct, indirect diffuse, specular IBL and emissive:
+/// `direct + indirect + spec + emissive * strength`, clamped at 0.
+pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3],
+                       emissive: [i32; 3], emissive_strength: i32) -> [i32; 3] {
+    let s = q16_clamp(emissive_strength, 0i32, 65536i32)
+    let out: [i32; 3] = [0i32, 0i32, 0i32]
+    let c = 0u64
+    while c < 3u64 {
+        let sum = q16_add_sat(q16_add_sat(direct[c], indirect[c]),
+                              q16_add_sat(spec[c], q16_mul(emissive[c], s)))
+        out[c] = if sum > 0i32 { sum } else { 0i32 }
+        c += 1u64
+    }
+    out
+}
