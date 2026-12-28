@@ -195,9 +195,13 @@ probe (`bench/browser/exact-probe.html`).
 - `metallic`: 1 Q16.16 metallic value per triangle.
 - `roughness`: 1 Q16.16 roughness value per triangle.
 - `uvs`: 6 Q16.16 UV values per triangle (3 vertices x 2 components).
+- `tangents`: 9 Q16.16 world-space tangent values per triangle (3 vertices x 3 components).
 - `base_tex`: Base color RGBA8 texture (`tex_w x tex_h`).
 - `tex_w`: Base texture width.
 - `tex_h`: Base texture height.
+- `normal_tex`: Tangent-space normal map RGBA8 (`tex_w x tex_h`).
+- `orm_tex`: ORM map RGBA8 (`tex_w x tex_h`, G = roughness, B = metalness).
+- `normal_scale`: Q16.16 normal map scale.
 - `aos`: 1 Q16.16 ambient-occlusion factor per triangle.
 - `emissive`: 3 Q16.16 emissive RGB values per triangle.
 - `emissive_strength`: Q16.16 emissive strength.

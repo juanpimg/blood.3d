@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 91 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 92 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -374,6 +374,13 @@ shadow, indirect diffuse IBL (`q16_pbr_indirect`), specular IBL
 (`q16_reflect3` + `q16_ibl_sample` + `q16_brdf_lut_sample` +
 `q16_ibl_specular`), emissive and combine (`q16_pbr_combine`).
 
+### `pub fn exact_shade_pbr_mapped(vis: ExactVisibility, normals: [i32], tangents: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], normal_tex: [u8], orm_tex: [u8], tex_w: u32, tex_h: u32, normal_scale: i32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], ambient: [i32; 3], env_cube: [u8], env_size: u32, brdf_lut: [i32], brdf_size: u32, aos: [i32], emissive: [i32], emissive_strength: i32, background: [i32; 4], mut out: Vec<i32>)`
+
+Full exact PBR shading with tangent-space normal map and ORM map: like
+`exact_shade_pbr_ibl`, but interpolates world tangents, builds the TBN
+frame (`q16_tbn_tangent`/`q16_tbn_bitangent`), perturbs the normal with
+`q16_normal_map` and takes roughness/metalness from `q16_apply_orm`.
+
 ### `pub fn exact_shade_pbr_textured(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], tex_w: u32, tex_h: u32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], background: [i32; 4], mut out: Vec<i32>)`
 
 Textured Q16.16 PBR shading: like `exact_shade_pbr` but interpolates the
@@ -509,6 +516,7 @@ Per-triangle Q16.16 shading table matching the visibility `tri_id` order.
 - `roughness`: 1 Q16.16 roughness value per triangle.
 - `uvs`: 6 Q16.16 UV values per triangle (3 vertices x 2 components).
 - `positions`: 9 Q16.16 world-space position values per triangle (3 vertices x 3 components).
+- `tangents`: 9 Q16.16 world-space tangent values per triangle (3 vertices x 3 components).
 
 ### `pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64`
 

@@ -75,8 +75,10 @@
   `exact_shade_pbr` (directo PBR + sombra por píxel + ambiente SH9) y
   `exact_shade_pbr_textured` (UV interpoladas + textura base RGBA8 bilineal
   repeat) y `exact_shade_pbr_ibl` (directo con sombra + indirecto difuso +
-  especular IBL cubemap/BRDF LUT + emisivo) sobre `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae
-  normales, base, metallic, roughness, UVs y posiciones por triángulo desde el
+  especular IBL cubemap/BRDF LUT + emisivo) y `exact_shade_pbr_mapped`
+  (tangentes + TBN + normal map + ORM) sobre `ExactVisibility`; `wire.blood` (`exact_shade_table`) extrae
+  normales, base, metallic, roughness, UVs, posiciones y tangentes por
+  triángulo desde el
   `RenderList`/stores real y se conecta con la visibilidad
   capturada por `render_scene_v2_exact` (test determinista). `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU
   bit a bit (8 ops × 64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops
@@ -88,9 +90,10 @@
   `normal_map_pixel` y `orm_pixel`) + plano real
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
-  `exact_shade_pbr_ibl` + post FXAA/SSAO/bloom/overlay/grano/viñeta/AgX
-  graduado + encode): **CPU Blood == CPU JS == WebGL2 == WebGPU, 0 mismatches**
-  (Chrome 159). Módulo reutilizable
+  `exact_shade_pbr_mapped` con tangentes/normal/ORM + post
+  FXAA/SSAO/bloom/overlay/grano/viñeta/AgX graduado + encode, en dos pases
+  GPU: HDR Q16.16 y post): **CPU Blood == CPU JS == WebGL2 == WebGPU, 0
+  mismatches** (Chrome 159). Módulo reutilizable
   `bench/browser/exact-render.js` (`renderExactGL2`/`renderExactWGPU`) usado por
   `exact-probe.html`, `exact-scene.html` y la ruta `exact=1` de
   `showcase-gpu.js` (verificada: bytes idénticos a Blood en WebGL2 y WebGPU).
