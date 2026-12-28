@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 86 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 86 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -84,10 +84,6 @@ outset matrix and `pow(2.2)` LUT (`agx_linear`).
 
 AgX per-channel curve LUT over linear HDR `s` in `[0, 16)` (Q16.16).
 
-### `pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
-
-Showcase grade: exposure + white balance followed by AgX tone mapping.
-
 ### `pub fn q16_bary3(b0: i32, b1: i32, b2: i32, a0: [i32; 3], a1: [i32; 3], a2: [i32; 3]) -> [i32; 3]`
 
 Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
@@ -95,23 +91,6 @@ Barycentric interpolation of a Q16.16 3-vector: `b0*a0 + b1*a1 + b2*a2`.
 ### `pub fn q16_bilinear4(t00: [i32; 4], t10: [i32; 4], t01: [i32; 4], t11: [i32; 4], fu: i32, fv: i32) -> [i32; 4]`
 
 Bilinear blend of four Q16.16 RGBA texels at fractions `(fu, fv)`.
-
-### `pub fn q16_blend_over(dst: [i32; 4], src: [i32; 4], alpha: i32) -> [i32; 4]`
-
-Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
-
-### `pub fn q16_bloom_combine(base: [i32; 3], bloom: [i32; 3], strength: i32) -> [i32; 3]`
-
-Additive bloom combine: `base + bloom * strength`.
-
-### `pub fn q16_brdf_lut_sample(lut: [i32], size: u32, ndotv: i32, roughness: i32) -> [i32; 2]`
-
-Nearest split-sum BRDF LUT sample: `x = min(floor(clamp01(ndotv) * size), size-1)`,
-same for `y` with `roughness`. `lut` holds 2 Q16.16 values `(scale, bias)` per texel.
-
-### `pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3]`
-
-Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
 
 ### `pub fn q16_clamp(v: i32, lo: i32, hi: i32) -> i32`
 
@@ -135,10 +114,6 @@ Q16.16 division (`a * (1 / b)` via `q16_rcp`; `0` for `b == 0`).
 
 Q16.16 dot product of two 3-vectors (saturating).
 
-### `pub fn q16_exposure_balance(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
-
-Applies exposure and per-channel white balance: `c * exposure * balance`.
-
 ### `pub fn q16_f0(base: i32, metallic: i32) -> i32`
 
 Metallic F0: `mix(0.04, base, metallic)`.
@@ -160,12 +135,6 @@ Schlick Fresnel: `f0 + (1 - f0) * (1 - cos)^5`.
 
 Converts an 8-bit channel to Q16.16 (`v / 255`).
 
-### `pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w: [i32; 3], threshold: i32) -> [i32; 3]`
-
-5-tap cross FXAA-lite: returns `center` in flat areas (luma range of the
-four neighbors below `threshold`), otherwise a `(2*center + n+s+e+w)/6`
-blend.
-
 ### `pub fn q16_ggx_d(ndh: i32, roughness: i32) -> i32`
 
 GGX normal distribution: `a^2 / (pi * (NdotH^2*(a^2-1)+1)^2)`, `a = r^2`.
@@ -182,10 +151,6 @@ GGX mip index for `roughness` in `[0, 1]` across `levels` mips
 ### `pub fn q16_ibl_sample(cube: [u8], size: u32, dir: [i32; 3]) -> [i32; 4]`
 
 IBL specular sample: direction -> face/UV -> bilinear face sample.
-
-### `pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3]`
-
-Split-sum IBL specular combine: `env * (f0 * ab[0] + ab[1])`, clamped at 0.
 
 ### `pub fn q16_lambert(n: [i32; 3], l: [i32; 3]) -> i32`
 
@@ -207,27 +172,10 @@ Q16.16 multiply with round-half-away-from-zero and saturation.
 
 Q16.16 normalize a 3-vector (zero vector stays zero).
 
-### `pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3], emissive: [i32; 3], emissive_strength: i32) -> [i32; 3]`
-
-Combines direct, indirect diffuse, specular IBL and emissive:
-`direct + indirect + spec + emissive * strength`, clamped at 0.
-
 ### `pub fn q16_pbr_direct(base: [i32; 3], normal: [i32; 3], light_dir: [i32; 3], view_dir: [i32; 3], light_color: [i32; 3], metallic: i32, roughness: i32) -> [i32; 3]`
 
 Direct Cook-Torrance (GGX + Smith + Schlick) + Lambert diffuse term for one
 light. All vectors and colors are Q16.16; returns linear RGB Q16.16.
-
-### `pub fn q16_pbr_indirect(base: [i32; 3], metallic: i32, n: [i32; 3], view: [i32; 3], ao: i32, sh9: [i32], ambient: [i32; 3]) -> [i32; 3]`
-
-Indirect diffuse IBL term matching the CPU v2 shader:
-`(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
-
-### `pub fn q16_point_light(world: [i32; 3], light_pos: [i32; 3], color: [i32; 3], intensity: i32, range: i32) -> [i32; 6]`
-
-Point-light direction and radiance at a world position (Q16.16):
-returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
-`window = (1 - (d2/range^2)^2)^2` when `range > 0`, and
-`radiance = color * intensity * window / (d2 + 1)`.
 
 ### `pub fn q16_pow22(v: i32) -> i32`
 
@@ -236,11 +184,6 @@ returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
 ### `pub fn q16_rcp(x: i32) -> i32`
 
 Q16.16 reciprocal via range reduction and Newton iterations (`0` for `x == 0`).
-
-### `pub fn q16_reflect3(n: [i32; 3], v: [i32; 3]) -> [i32; 3]`
-
-Reflection of view `v` about normal `n` (Q16.16): `normalize(2*(n·v)*n - v)`
-with `n·v` clamped to `[0, 1]` (split-sum IBL reflection vector).
 
 ### `pub fn q16_rsqrt(x: i32) -> i32`
 
@@ -273,16 +216,6 @@ Smith G1 (Schlick-GGX): `NdotX / (NdotX*(1-k) + k)`, `k = (r+1)^2 / 8`.
 ### `pub fn q16_sqrt(x: i32) -> i32`
 
 Q16.16 square root (`x * rsqrt(x)`; `0` for `x <= 0`).
-
-### `pub fn q16_ssao_apply(c: [i32; 3], ao: i32) -> [i32; 3]`
-
-Multiplies Q16.16 RGB by an AO factor.
-
-### `pub fn q16_ssao_factor(depth: [i32], w: u32, h: u32, x: u32, y: u32, radius: u32, bias: i32) -> i32`
-
-8-neighbor screen-space ambient occlusion factor in `0..65536` from a
-Q16.16 depth buffer: each neighbor closer than `center - bias` occludes
-1/8 of the factor.
 
 ### `pub fn q16_sub_sat(a: i32, b: i32) -> i32`
 
@@ -422,6 +355,75 @@ shadow, indirect diffuse IBL (`q16_pbr_indirect`), specular IBL
 Textured Q16.16 PBR shading: like `exact_shade_pbr` but interpolates the
 per-vertex UVs with the pixel barycentrics, samples `base_tex` (RGBA8,
 bilinear repeat) and modulates the triangle base color by the texel RGB.
+
+## `pkg/blood3d/render/exact/stages.blood`
+
+### `pub fn q16_agx_graded(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
+
+Showcase grade: exposure + white balance followed by AgX tone mapping.
+
+### `pub fn q16_blend_over(dst: [i32; 4], src: [i32; 4], alpha: i32) -> [i32; 4]`
+
+Alpha-over compositing of a Q16.16 overlay `src` (with `alpha`) onto `dst`.
+
+### `pub fn q16_bloom_combine(base: [i32; 3], bloom: [i32; 3], strength: i32) -> [i32; 3]`
+
+Additive bloom combine: `base + bloom * strength`.
+
+### `pub fn q16_brdf_lut_sample(lut: [i32], size: u32, ndotv: i32, roughness: i32) -> [i32; 2]`
+
+Nearest split-sum BRDF LUT sample: `x = min(floor(clamp01(ndotv) * size), size-1)`,
+same for `y` with `roughness`. `lut` holds 2 Q16.16 values `(scale, bias)` per texel.
+
+### `pub fn q16_bright_pass(c: [i32; 3], threshold: i32) -> [i32; 3]`
+
+Bloom bright-pass: scales RGB by `(luma - threshold) / luma` above threshold.
+
+### `pub fn q16_exposure_balance(c: [i32; 3], exposure: i32, balance: [i32; 3]) -> [i32; 3]`
+
+Applies exposure and per-channel white balance: `c * exposure * balance`.
+
+### `pub fn q16_fxaa_cross(center: [i32; 3], n: [i32; 3], s: [i32; 3], e: [i32; 3], w: [i32; 3], threshold: i32) -> [i32; 3]`
+
+5-tap cross FXAA-lite: returns `center` in flat areas (luma range of the
+four neighbors below `threshold`), otherwise a `(2*center + n+s+e+w)/6`
+blend.
+
+### `pub fn q16_ibl_specular(env: [i32; 3], f0: [i32; 3], ab: [i32; 2]) -> [i32; 3]`
+
+Split-sum IBL specular combine: `env * (f0 * ab[0] + ab[1])`, clamped at 0.
+
+### `pub fn q16_pbr_combine(direct: [i32; 3], indirect: [i32; 3], spec: [i32; 3], emissive: [i32; 3], emissive_strength: i32) -> [i32; 3]`
+
+Combines direct, indirect diffuse, specular IBL and emissive:
+`direct + indirect + spec + emissive * strength`, clamped at 0.
+
+### `pub fn q16_pbr_indirect(base: [i32; 3], metallic: i32, n: [i32; 3], view: [i32; 3], ao: i32, sh9: [i32], ambient: [i32; 3]) -> [i32; 3]`
+
+Indirect diffuse IBL term matching the CPU v2 shader:
+`(ambient + SH9(n)) * base * (1 - metallic) * (1 - fresnel(max(n·v, 0), f0)) * ao`.
+
+### `pub fn q16_point_light(world: [i32; 3], light_pos: [i32; 3], color: [i32; 3], intensity: i32, range: i32) -> [i32; 6]`
+
+Point-light direction and radiance at a world position (Q16.16):
+returns `[dir.x, dir.y, dir.z, rad.r, rad.g, rad.b]` with
+`window = (1 - (d2/range^2)^2)^2` when `range > 0`, and
+`radiance = color * intensity * window / (d2 + 1)`.
+
+### `pub fn q16_reflect3(n: [i32; 3], v: [i32; 3]) -> [i32; 3]`
+
+Reflection of view `v` about normal `n` (Q16.16): `normalize(2*(n·v)*n - v)`
+with `n·v` clamped to `[0, 1]` (split-sum IBL reflection vector).
+
+### `pub fn q16_ssao_apply(c: [i32; 3], ao: i32) -> [i32; 3]`
+
+Multiplies Q16.16 RGB by an AO factor.
+
+### `pub fn q16_ssao_factor(depth: [i32], w: u32, h: u32, x: u32, y: u32, radius: u32, bias: i32) -> i32`
+
+8-neighbor screen-space ambient occlusion factor in `0..65536` from a
+Q16.16 depth buffer: each neighbor closer than `center - bias` occludes
+1/8 of the factor.
 
 ## `pkg/blood3d/render/exact/tables.blood`
 
