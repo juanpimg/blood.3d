@@ -41,3 +41,44 @@ test "exact shade: barycentric normal + Lambert over visibility buffer" {
         k += 1u64
     }
 }
+
+test "exact shade: full PBR kernel (direct + shadow + SH9 ambient)" {
+    let vis = ExactVisibility.new(2u32, 2u32)
+    vis.write_pixel(0u32, 0u32, 0u32, 1.0, 0.0, 0.0, 0.5)
+    vis.write_pixel(1u32, 0u32, 0u32, 0.0, 1.0, 0.0, 0.5)
+    vis.write_pixel(0u32, 1u32, 0u32, 0.0, 0.0, 1.0, 0.5)
+
+    let normals: Vec<i32> = Vec.new()
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    normals.push(65536i32); normals.push(0i32); normals.push(0i32)
+    normals.push(0i32); normals.push(0i32); normals.push(65536i32)
+    let bases: Vec<i32> = Vec.new()
+    bases.push(65536i32); bases.push(0i32); bases.push(0i32)
+    let metallic: Vec<i32> = Vec.new(); metallic.push(0i32)
+    let roughness: Vec<i32> = Vec.new(); roughness.push(65536i32)
+    let shadow: Vec<i32> = Vec.new()
+    shadow.push(65536i32); shadow.push(0i32); shadow.push(65536i32); shadow.push(65536i32)
+    let sh9: Vec<i32> = Vec.filled(27u64, 0i32)
+    sh9[0u64] = 65536i32
+    let light = [0i32, 0i32, 65536i32]
+    let lc = [65536i32, 65536i32, 65536i32]
+    let bg = [1i32, 2i32, 3i32, 65536i32]
+
+    let out: Vec<i32> = Vec.filled(16u64, 0i32)
+    exact_shade_pbr(vis, normals.view_of(), bases.view_of(), metallic.view_of(),
+                    roughness.view_of(), shadow.view_of(), light, lc, light, sh9.view_of(),
+                    bg, mut out)
+
+    // pixel 0 (normal +Z, shadow 1): direct + ambient
+    assert out[0u64] > 18487i32
+    assert out[3u64] == 65536i32
+    // pixel 1 (normal +X, shadow 0): only ambient (Y0 * coeff0 * base)
+    assert out[4u64] == 18487i32
+    assert out[5u64] == 0i32 && out[6u64] == 0i32
+    assert out[7u64] == 65536i32
+    // pixel 2 (normal +Z, shadow 1): same as pixel 0
+    assert out[8u64] == out[0u64]
+    // pixel 3: background
+    assert out[12u64] == 1i32 && out[13u64] == 2i32 && out[14u64] == 3i32
+    assert out[15u64] == 65536i32
+}

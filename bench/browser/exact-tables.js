@@ -293,6 +293,17 @@ ivec3 q16_sh9_eval_fixed(ivec3 n) {
     return res;
 }
 
+ivec3 exact_shade_pbr_pixel(ivec3 base, ivec3 normal, ivec3 light, ivec3 view,
+                            int metallic, int roughness, int shadow) {
+    ivec3 direct = q16_pbr_direct(base, normal, light, view, ivec3(65536, 65536, 65536), metallic, roughness);
+    ivec3 ambient = q16_sh9_eval_fixed(normal);
+    int sh = q16_clamp(shadow, 0, 65536);
+    return ivec3(
+        q16_add_sat(q16_mul(direct.x, sh), q16_mul(base.x, ambient.x)),
+        q16_add_sat(q16_mul(direct.y, sh), q16_mul(base.y, ambient.y)),
+        q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, ambient.z)));
+}
+
 int bayer4_nudge(int x, int y) {
     int xi = x & 3;
     int yi = y & 3;
@@ -546,6 +557,17 @@ fn q16_sh9_eval_fixed(n: vec3<i32>) -> vec3<i32> {
     res.y = q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_mul(b0, -19593), q16_mul(b1, 7926)), q16_mul(b2, -24555)), q16_mul(b3, 2964)), q16_mul(b4, -29517)), q16_mul(b5, -1998)), q16_mul(b6, 25521)), q16_mul(b7, -6960)), q16_mul(b8, 20559));
     res.z = q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_add_sat(q16_mul(b0, -10420), q16_mul(b1, 17099)), q16_mul(b2, -15382)), q16_mul(b3, 12137)), q16_mul(b4, -20344)), q16_mul(b5, 7175)), q16_mul(b6, -25306)), q16_mul(b7, 2213)), q16_mul(b8, 29732));
     return res;
+}
+
+fn exact_shade_pbr_pixel(base: vec3<i32>, normal: vec3<i32>, light: vec3<i32>, view: vec3<i32>,
+                         metallic: i32, roughness: i32, shadow: i32) -> vec3<i32> {
+    let direct = q16_pbr_direct(base, normal, light, view, vec3<i32>(65536, 65536, 65536), metallic, roughness);
+    let ambient = q16_sh9_eval_fixed(normal);
+    let sh = q16_clamp(shadow, 0, 65536);
+    return vec3<i32>(
+        q16_add_sat(q16_mul(direct.x, sh), q16_mul(base.x, ambient.x)),
+        q16_add_sat(q16_mul(direct.y, sh), q16_mul(base.y, ambient.y)),
+        q16_add_sat(q16_mul(direct.z, sh), q16_mul(base.z, ambient.z)));
 }
 
 fn bayer4_nudge(x: i32, y: i32) -> i32 {
@@ -823,6 +845,29 @@ export function sh9EncodePixelJs(v) {
     srgb_encode_q16_u8_dither(c[0], 0),
     srgb_encode_q16_u8_dither(c[1], 0),
     srgb_encode_q16_u8_dither(c[2], 0),
+    q16_to_u8_linear(65536),
+  ];
+}
+
+export function pbrFullEncodePixelJs(v) {
+  const base = [v[0], v[1], v[2]];
+  const metallic = v[3];
+  const normal = [v[4], v[5], v[6]];
+  const roughness = v[7];
+  const light = [v[8], v[9], v[10]];
+  const shadow = q16_clamp(v[11], 0, 65536);
+  const view = [v[12], v[13], v[14]];
+  const direct = q16_pbr_direct(base, normal, light, view, [65536, 65536, 65536], metallic, roughness);
+  const ambient = q16_sh9_eval(normal, SH_COEFFS);
+  const out = [
+    q16_add_sat(q16_mul(direct[0], shadow), q16_mul(base[0], ambient[0])),
+    q16_add_sat(q16_mul(direct[1], shadow), q16_mul(base[1], ambient[1])),
+    q16_add_sat(q16_mul(direct[2], shadow), q16_mul(base[2], ambient[2])),
+  ];
+  return [
+    srgb_encode_q16_u8_dither(out[0], 0),
+    srgb_encode_q16_u8_dither(out[1], 0),
+    srgb_encode_q16_u8_dither(out[2], 0),
     q16_to_u8_linear(65536),
   ];
 }

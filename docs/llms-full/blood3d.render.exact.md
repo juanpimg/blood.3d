@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/render/exact/AGENTS.md](../../pkg/blood3d/render/exact/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 45 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 46 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/render/exact/codec.blood`
 
@@ -238,6 +238,19 @@ normalized Q16.16 direction toward the light and `background` the Q16.16
 RGBA written for background pixels (or out-of-range triangle ids).
 `out` must hold `width * height * 4` entries and is filled in row-major
 order.
+
+### `pub fn exact_shade_pbr(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], background: [i32; 4], mut out: Vec<i32>)`
+
+Full Q16.16 PBR shading over the visibility buffer: barycentric normal
+interpolation + normalize, Cook-Torrance direct lighting (`q16_pbr_direct`)
+scaled by a per-pixel shadow factor, and SH9 ambient (`q16_sh9_eval`)
+modulated by the triangle base color.
+
+`normals` holds 9 Q16.16 values per triangle (3 vertices x 3 components),
+`bases` 3 Q16.16 RGB values per triangle, `metallic` and `roughness` 1 value
+per triangle, `shadow` 1 Q16.16 value per pixel (0 = fully shadowed,
+65536 = lit) and `sh9` 27 Q16.16 coefficients (9 x RGB). `out` holds
+`width * height * 4` Q16.16 RGBA entries.
 
 ## `pkg/blood3d/render/exact/tables.blood`
 

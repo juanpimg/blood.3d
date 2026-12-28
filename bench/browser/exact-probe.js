@@ -14,6 +14,7 @@ import {
   shadeEncodePixelJs,
   pbrEncodePixelJs,
   sh9EncodePixelJs,
+  pbrFullEncodePixelJs,
 } from "./exact-tables.js";
 
 const OPS = probeOps();
@@ -485,7 +486,7 @@ async function runPlaneWGPU(hdr, w, h) {
 }
 
 
-const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel"];
+const SHADE_OPS = ["dot3", "rsqrt", "lambert", "bary_x", "bary_y", "bary_z", "norm_x", "norm_y", "norm_z", "shade_pixel", "pbr_pixel", "sh9_pixel", "pbr_full_pixel"];
 
 function packI32(v) {
   const r = v >>> 0;
@@ -530,6 +531,7 @@ function shadeExpected(op, v) {
   if (op === "shade_pixel") return shadeEncodePixelJs(v);
   if (op === "pbr_pixel") return pbrEncodePixelJs(v);
   if (op === "sh9_pixel") return sh9EncodePixelJs(v);
+  if (op === "pbr_full_pixel") return pbrFullEncodePixelJs(v);
   return [0, 0, 0, 0];
 }
 
@@ -590,11 +592,18 @@ void main() {
     fragColor = vec4(float(b0), float(b1), float(b2), float(b3)) / 255.0;
     return;
   }
-  if (uOp == 10 || uOp == 11) {
-    ivec3 c = uOp == 10
-      ? q16_pbr_direct(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z), ivec3(C.x, C.y, C.z),
-                       ivec3(D.x, D.y, D.z), ivec3(65536, 65536, 65536), A.w, B.w)
-      : q16_sh9_eval_fixed(ivec3(A.x, A.y, A.z));
+  if (uOp >= 10 && uOp <= 12) {
+    ivec3 c;
+    if (uOp == 10) {
+      c = q16_pbr_direct(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z), ivec3(C.x, C.y, C.z),
+                         ivec3(D.x, D.y, D.z), ivec3(65536, 65536, 65536), A.w, B.w);
+    } else if (uOp == 11) {
+      c = q16_sh9_eval_fixed(ivec3(A.x, A.y, A.z));
+    } else {
+      c = exact_shade_pbr_pixel(ivec3(A.x, A.y, A.z), ivec3(B.x, B.y, B.z),
+                                ivec3(C.x, C.y, C.z), ivec3(D.x, D.y, D.z),
+                                A.w, B.w, C.w);
+    }
     int b0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
     int b1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
     int b2 = srgb_encode_q16_u8_dither_impl(c.z, 0);
@@ -708,13 +717,17 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     outp[idx] = bitcast<u32>(e0) | (bitcast<u32>(e1) << 8u) | (bitcast<u32>(e2) << 16u) | (bitcast<u32>(e3) << 24u);
     return;
   }
-  if (uop == 10u || uop == 11u) {
+  if (uop >= 10u && uop <= 12u) {
     var c = vec3<i32>(0);
     if (uop == 10u) {
       c = q16_pbr_direct(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z), vec3<i32>(C.x, C.y, C.z),
                          vec3<i32>(D.x, D.y, D.z), vec3<i32>(65536, 65536, 65536), A.w, B.w);
-    } else {
+    } else if (uop == 11u) {
       c = q16_sh9_eval_fixed(vec3<i32>(A.x, A.y, A.z));
+    } else {
+      c = exact_shade_pbr_pixel(vec3<i32>(A.x, A.y, A.z), vec3<i32>(B.x, B.y, B.z),
+                                vec3<i32>(C.x, C.y, C.z), vec3<i32>(D.x, D.y, D.z),
+                                A.w, B.w, C.w);
     }
     let e0 = srgb_encode_q16_u8_dither_impl(c.x, 0);
     let e1 = srgb_encode_q16_u8_dither_impl(c.y, 0);
