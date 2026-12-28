@@ -186,3 +186,34 @@ test "P2-geom-boxline-loft: segmented box wireframe and lofted sections with cap
         assert ribbon.indices.len() == 18u64
     } else { assert false }
 }
+
+test "p2: Gaussian splat helpers convert SH0, colors, covariance and packed bands" {
+    assert std.f32.abs(GS_SH_C0 - 0.2820947917738781f32) < 1.0e-7f32
+    assert std.f32.abs(gs_sh0_to_linear(0.0f32) - 0.5f32) < 1.0e-6f32
+    assert std.f32.abs(gs_linear_to_sh0(0.5f32)) < 1.0e-6f32
+    assert std.f32.abs(gs_sh0_to_linear(gs_linear_to_sh0(0.75f32)) - 0.75f32) < 1.0e-5f32
+    assert std.f32.abs(gs_sigmoid(0.0f32) - 0.5f32) < 1.0e-6f32
+    assert gs_sigmoid(20.0f32) > 0.999999f32
+    assert gs_sigmoid(-20.0f32) < 1.0e-6f32
+
+    let px = gs_write_color_bytes_from_sh0(0.0f32, 0.0f32, 0.0f32, 1.0f32)
+    assert px[0u64] == 128u8 && px[1u64] == 128u8 && px[2u64] == 128u8 && px[3u64] == 255u8
+
+    let id = gs_write_covariance(1.0f32, 1.0f32, 1.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32)
+    assert std.f32.abs(id[0u64] - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(id[1u64]) < 1.0e-5f32
+    assert std.f32.abs(id[2u64]) < 1.0e-5f32
+    assert std.f32.abs(id[3u64] - 1.0f32) < 1.0e-5f32
+    assert std.f32.abs(id[4u64]) < 1.0e-5f32
+    assert std.f32.abs(id[5u64] - 1.0f32) < 1.0e-5f32
+
+    let scaled = gs_write_covariance(2.0f32, 3.0f32, 4.0f32, 0.0f32, 0.0f32, 0.0f32, 1.0f32)
+    assert std.f32.abs(scaled[0u64] - 4.0f32) < 1.0e-4f32
+    assert std.f32.abs(scaled[3u64] - 9.0f32) < 1.0e-4f32
+    assert std.f32.abs(scaled[5u64] - 16.0f32) < 1.0e-4f32
+
+    let band = gs_pack_sh_band(2u64, 1u32)
+    assert band.len() == 6u64
+    assert band[0u64] == 0x80808080u32
+    assert band[5u64] == 0x80808080u32
+}

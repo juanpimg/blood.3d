@@ -2,8 +2,8 @@
 
 > **Nota histórica (M0):** este documento refleja la partición inicial de 313
 > filas. La partición vigente tras el cierre de 17 huecos añadidos como familias
-> P2 es **328/328 familias cubiertas** (`docs/parity-status.json`, verificada por
-> `tools/parity/check.sh`) y **45 huecos reales** (antes 69). Los seis «huecos del
+> P2 es **329/329 familias cubiertas** (`docs/parity-status.json`, verificada por
+> `tools/parity/check.sh`) y **44 huecos reales** (antes 69). Los seis «huecos del
 > manifiesto» que se listaban abajo ya están cerrados: cinco añadieron fila propia
 > en `358bd69` (`Mat-18`..`Mat-21`, `M-29`) y `TGALoader` se asignó a `LD-02` con
 > decodificación real y tests. Las secciones de conteo se conservan como acta
@@ -27,13 +27,13 @@ API de GitHub (`/repos/mrdoob/three.js/git/trees/<commit>?recursive=1`, 6 440
 entradas, sin truncar) y se cruzó cada ruta con el `three_subject` de las 313
 filas de `docs/parity-status.json` del acta de M0.
 
-Resultado del cruce en M0 y reconciliación con las 328 filas vigentes:
+Resultado del cruce en M0 y reconciliación con las 329 filas vigentes:
 
-| Clase | M0 (313 filas) | Release 1.0 (318 filas) | Vigente (328 filas) | Qué significa |
+| Clase | M0 (313 filas) | Release 1.0 (318 filas) | Vigente (329 filas) | Qué significa |
 |---|---:|---:|---:|---|
 | Citados por alguna familia | 711 | 717 | 734 | tienen fila en el inventario (+6 en Release 1.0, +17 en el cierre P2) |
 | Tripas de una familia | 466 | 466 | 466 | sin fila propia, pero la familia existe y los cubre |
-| **Huecos reales** | **75** | **69** | **45** | feature de three.js sin familia y sin entrada de cola |
+| **Huecos reales** | **75** | **69** | **44** | feature de three.js sin familia y sin entrada de cola |
 | Barriles y re-exports | 10 | 10 | 10 | `src/Three*.js`, `Addons.js`, `Geometries.js`… sin feature propia |
 
 Los 466 «tripas» no son un hueco: son la implementación de algo que sí está
@@ -43,13 +43,13 @@ nodos que `S-05` declara diferencia intencional; `src/renderers/webgl-fallback/`
 (11 de 12) es el backend de `R-02`. La familia existe; lo que no existe es una
 fila por fichero, y no la habrá: la partición es por familia, no por fichero.
 
-Los 45 huecos vigentes se reparten así (entre paréntesis, los que había antes
+Los 44 huecos vigentes se reparten así (entre paréntesis, los que había antes
 del cierre de 17 ficheros):
 
 | Grupo | Ficheros | Tier / familia | Motivo |
 |---|---:|---|---|
 | MaterialX (`MaterialXLoader` + `loaders/materialx/`) | 13 | ninguna | intérprete de grafos en runtime; choca con D-05 y `B-WASM-P1` lo excluye |
-| Utilidades de `examples/jsm/utils/` | 6 (10) | 4 familias P2 cerradas | `GeometryUtils`, `GeometryCompressionUtils`, `SortUtils`, `CameraUtils`; el resto son helpers de app o DOM/GPU |
+| Utilidades de `examples/jsm/utils/` | 5 (10) | 5 familias P2 cerradas | `GeometryUtils`, `GeometryCompressionUtils`, `SortUtils`, `CameraUtils`, `GaussianSplatUtils`; el resto son helpers de app o DOM/GPU |
 | Utilidades de `examples/jsm/math/` | 0 (9) | 4 familias P2 cerradas | `OBB`/`Capsule`, ruido y `Halton`, `Lut`/`ColorConverter`/`ColorSpaces`, `MeshSurfaceSampler` |
 | Escena JSON de three.js (`ObjectLoader`, `MaterialLoader`…) | 6 | ninguna | serialización con `is*` y herencia; viola D-01 |
 | Loaders de nicho (VRML, JXL, KMZ, LDraw, TTF) | 5 | LD-16 (P1, un solo slot) | C1-09 admite **un** formato extra; el que se elija desplaza al resto |

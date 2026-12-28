@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/geometry/AGENTS.md](../../pkg/blood3d/geometry/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 284 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 293 items en 21 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/geometry/advanced.blood`
 
@@ -1383,6 +1383,18 @@ Multiplies `c` by the `XYZ_TO_LINEAR_REC2020` matrix (`ColorSpaces.js`).
 
 ## `pkg/blood3d/geometry/p2_utils_extras.blood`
 
+### `pub const GS_SH_BAND_COMPONENTS: [u32; 4]`
+
+Cumulative SH component counts per degree (`SH_BAND_COMPONENTS`).
+
+### `pub const GS_SH_BAND_WORDS: [u32; 4]`
+
+Packed uint32 word counts per degree (`SH_BAND_WORDS`).
+
+### `pub const GS_SH_C0: f32`
+
+Zeroth-order spherical harmonics normalization constant (`SH_C0`).
+
 ### `pub struct SurfaceSample`
 
 One deterministic barycentric sample of a surface (`MeshSurfaceSampler.sample`).
@@ -1425,6 +1437,32 @@ must convert the Z row before use.
 ### `pub fn gosper(size: f32) -> Vec<[f32; 2]>`
 
 Generates the closed Gosper island curve in the XY plane (`GeometryUtils.gosper`).
+
+### `pub fn gs_linear_to_sh0(c: f32) -> f32`
+
+Converts a linear color channel to an SH0 coefficient (`(c - 0.5) / SH_C0`).
+
+### `pub fn gs_pack_sh_band(count: u64, degree: u32) -> Vec<u32>`
+
+Allocates a packed SH band of `count` splats filled with `0x80808080`
+(`createPackedSphericalHarmonicsBand`).
+
+### `pub fn gs_sh0_to_linear(c: f32) -> f32`
+
+Converts an SH0 coefficient to a linear color channel (`c * SH_C0 + 0.5`).
+
+### `pub fn gs_sigmoid(v: f32) -> f32`
+
+Logistic sigmoid `1 / (1 + exp(-v))` (deterministic `mathdet.exp`).
+
+### `pub fn gs_write_color_bytes_from_sh0(r: f32, g: f32, b: f32, a: f32) -> [u8; 4]`
+
+Converts SH0 RGBA to clamped RGBA8 bytes (`writeColorBytesFromSH0`).
+
+### `pub fn gs_write_covariance(sx: f32, sy: f32, sz: f32, qx: f32, qy: f32, qz: f32, qw: f32) -> [f32; 6]`
+
+Covariance from scale `(sx, sy, sz)` and quaternion `(qx, qy, qz, qw)`:
+`M = R * S`, returns `[C00, C01, C02, C11, C12, C22]` of `C = M * M^T`.
 
 ### `pub fn hilbert2d(center: math.Vec3, size: f32, iterations: u32) -> Vec<math.Vec3>`
 

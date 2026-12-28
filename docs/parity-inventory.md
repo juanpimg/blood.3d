@@ -5,8 +5,8 @@ y `docs/parity-status.json`. No editar a mano.
 
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
-Familias: 328 (P0 71 · P1 92 · P2 107 · P3 58).
-Inventario sha256: `d0e0761d97b3437c25288e1dea21eb4de3e16884f5cafcdb125d2ab25879969f`.
+Familias: 329 (P0 71 · P1 92 · P2 108 · P3 58).
+Inventario sha256: `0a2f3f51aa7e31616ad516ec775ff28a36f191ecd46df1c1a9ff9b00cef0b6dc`.
 
 ## P0 (71)
 
@@ -181,7 +181,7 @@ Inventario sha256: `d0e0761d97b3437c25288e1dea21eb4de3e16884f5cafcdb125d2ab25879
 | U-06 | ColorUtils (examples/jsm/utils/ColorUtils.js) | covered | M9 | pkg/blood3d/material/color_tests.blood | — | — | blood3d.material |
 | U-14 | ShapeUtils (src/extras/ShapeUtils.js) | covered | M2 | pkg/blood3d/geometry/shape_utils_tests.blood | — | — | blood3d.geometry |
 
-## P2 (107)
+## P2 (108)
 
 | ID | three.js | Estado | Hito | Test | Ejemplo | Decisión | Dueño |
 |---|---|---|---|---|---|---|---|
@@ -283,6 +283,7 @@ Inventario sha256: `d0e0761d97b3437c25288e1dea21eb4de3e16884f5cafcdb125d2ab25879
 | P2-tsl-lighting | ClusteredLightsNode (examples/jsm/tsl/lighting/ClusteredLightsNode.js), DynamicLightsNode (examples/jsm/tsl/lighting/DynamicLightsNode.js), LightProbeGridNode (examples/jsm/tsl/lighting/LightProbeGridNode.js), AmbientLightDataNode (examples/jsm/tsl/lighting/data/AmbientLightDataNode.js), DirectionalLightDataNode (examples/jsm/tsl/lighting/data/DirectionalLightDataNode.js), HemisphereLightDataNode (examples/jsm/tsl/lighting/data/HemisphereLightDataNode.js), PointLightDataNode (examples/jsm/tsl/lighting/data/PointLightDataNode.js), SpotLightDataNode (examples/jsm/tsl/lighting/data/SpotLightDataNode.js) | covered | — | pkg/blood3d/shader/tsl_p2_tests.blood | — | — | blood3d.shader |
 | P2-tsl-utils | Bayer (examples/jsm/tsl/math/Bayer.js), curlNoise (examples/jsm/tsl/math/curlNoise.js), voronoiNoise (examples/jsm/tsl/math/voronoiNoise.js), RNoise (examples/jsm/tsl/utils/RNoise.js), Raymarching (examples/jsm/tsl/utils/Raymarching.js), SoftParticles (examples/jsm/tsl/utils/SoftParticles.js), SpecularHelpers (examples/jsm/tsl/utils/SpecularHelpers.js), TAAUtils (examples/jsm/tsl/utils/TAAUtils.js) | covered | — | pkg/blood3d/scene/features_tests.blood | — | — | blood3d.scene |
 | P2-utils-camera-sort | CameraUtils (examples/jsm/utils/CameraUtils.js), SortUtils (examples/jsm/utils/SortUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
+| P2-utils-gaussian-splat | GaussianSplatUtils (examples/jsm/utils/GaussianSplatUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
 | P2-utils-geom-compression | GeometryCompressionUtils (examples/jsm/utils/GeometryCompressionUtils.js) | covered | — | pkg/blood3d/geometry/p2_extras_tests.blood | — | — | blood3d.geometry |
 | P2-utils-scene-optimizer | SceneOptimizer (examples/jsm/utils/SceneOptimizer.js) | covered | — | pkg/blood3d/scene/spatial_tests.blood | — | — | blood3d.scene |
 | P2-utils-shadow-map-viewer | ShadowMapViewer (examples/jsm/utils/ShadowMapViewer.js), ShadowMapViewerGPU (examples/jsm/utils/ShadowMapViewerGPU.js) | covered | — | pkg/blood3d/debug/p2_helpers_tests.blood | — | — | blood3d.debug |

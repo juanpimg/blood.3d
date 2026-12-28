@@ -114,7 +114,7 @@ Comando: `blood bench --samples 30 --format=json` (30 muestras por bench).
 |---|---:|---:|---|
 | `B-SW-640` (`bench_cpu_canonical_640`) | p50 **15,94 ms**, p95 **16,73 ms**, 0 allocs, 0 copies | 33 ms / objetivo 16 ms | `Calibrado` |
 | `B-BENCH` (`bench_arena_insert_remove`) | **6,01 ns/iter**, 0 allocs | 1 000 000 ns/frame | `Calibrado` |
-| `B-TEST-TIME` (`blood test`, 1527 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
+| `B-TEST-TIME` (`blood test`, 1528 tests; medición con 1419) | **36,4 s** (medición Ola 4 con 1419 tests declarados: 240/1384 ejecutados, 1144 cacheados) | 10 min / 15 min | `Calibrado` |
 | `B-ALLOC-HOT` (`bench_raster_640x360_10k`) | 0 allocs, 0 copies, p50 12,18 ms | 0 | ya `Calibrado` |
 
 `B-SW-640` queda `Calibrado` y no `Congelado`: la dispersión entre corridas
@@ -2395,9 +2395,10 @@ ni los doc comments; LOC del fichero original → par resultante:
   idénticos, SSIM 1.0 (5 anclas × WebGL2 + WebGPU).
 - **Paridad:** `TeapotGeometry` (Utah teapot, 32 patches Bézier),
   `FrustumArray` (multi-view culling), `parse_lwo` (LightWave LWO2: `FORM`
-  IFF big-endian, `PNTS` + `POLS` tipo 3) y `parse_collada` (Collada: XML
-  mínimo, `POSITION` + `<triangles>`/`<polylist>`) implementados con tests;
-  huecos 52→45.
+  IFF big-endian, `PNTS` + `POLS` tipo 3), `parse_collada` (Collada: XML
+  mínimo, `POSITION` + `<triangles>`/`<polylist>`) y helpers de
+  `GaussianSplatUtils` (`gs_sigmoid`, `gs_sh0_to_linear`, `gs_write_covariance`,
+  `gs_pack_sh_band`) implementados con tests; familias 328→329, huecos 52→44.
 - **Ratchet:** structure 10→3 entradas (0 archivos >750 LOC, 0 directorios >25
   ficheros); lexicon testpub 24→4. `tools/structure-allowlist.txt` conserva 3
   entradas (2 bench pub necesarios + `hex_of` usado por `bindings.basisu`) y
@@ -2405,6 +2406,6 @@ ni los doc comments; LOC del fichero original → par resultante:
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11
   --disable-vulkan-surface` + Dawn features.
-- **Estado vigente:** 1527 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
+- **Estado vigente:** 1528 tests, MCP 53/53, `tools/ai-gates.sh no-gpu` verde.
   Deudas abiertas: shading GPU propio M1/M2, destellos menores del zorro en
-  f405, 45 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
+  f405, 44 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.

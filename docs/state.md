@@ -25,8 +25,8 @@
   `pictures-actual`), `docs/catalog.tsv` (3358 entradas),
   `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
-  provisionales) sin cambios de techo; 328/328 familias frente a three.js r188
-  (45 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`;
+  provisionales) sin cambios de techo; 329/329 familias frente a three.js r188
+  (44 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`;
   34 layouts; 50 paquetes, 17 apps; `docs/llms.txt` 24 817 B (techo 26 KiB).
 
 ## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)
@@ -50,7 +50,9 @@
   100 % idénticos, SSIM 1.0 (5 anclas × WebGL2 + WebGPU).
 - **Paridad:** `TeapotGeometry` (Utah teapot, 32 patches Bézier, portado de
   three.js), `FrustumArray` (multi-view culling), `parse_lwo` (LightWave LWO2)
-  y `parse_collada` (Collada) implementados con tests.
+  `parse_collada` (Collada) y los helpers de `GaussianSplatUtils`
+  (`gs_sigmoid`, `gs_sh0_to_linear`, `gs_write_covariance`, `gs_pack_sh_band`)
+  implementados con tests.
 - **Ratchet:** structure 10→3 entradas (0 archivos >750 LOC, 0 directorios >25
   ficheros); lexicon testpub 24→4.
 - **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
@@ -140,7 +142,7 @@ presupuesto; acta completa en `bench/calibration.md` («Acta · Ola 15»).
   y `gen-packages.sh --check`. **1466/1466 tests**. Sin Chrome ni renders.
 - **Deudas abiertas:** D1/D2 GPU (modo exacto CPU-autoritativo logrado; shading
   GPU propio M1/M2 pendiente), destellos menores del zorro en f405,
-  45 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
+  44 huecos intencionales de paridad, T1–T6 sin medir, IBL PT residual.
   Render GPU 900 frames sobre v9: **WebGL2 y WebGPU verificados en Ola 16**.
 
 ## Ola 13 (integrada en `main`: 13A / 13B / 13C)

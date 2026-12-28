@@ -3606,5 +3606,16 @@
     "example_id": "",
     "decision_id": "",
     "owner": "blood3d.geometry"
+  },
+  {
+    "id": "P2-utils-gaussian-splat",
+    "tier": "P2",
+    "three_subject": "GaussianSplatUtils (examples/jsm/utils/GaussianSplatUtils.js)",
+    "state": "covered",
+    "milestone": "",
+    "test_id": "pkg/blood3d/geometry/p2_extras_tests.blood",
+    "example_id": "",
+    "decision_id": "",
+    "owner": "blood3d.geometry"
   }
 ]

@@ -12,8 +12,8 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 52 paquetes, 1527 tests verdes,
-328/328 familias de paridad cubiertas (45 huecos documentados), 31 presupuestos congelados, 11
+El proyecto está en **M28 · Release 1.0**: 52 paquetes, 1528 tests verdes,
+329/329 familias de paridad cubiertas (44 huecos documentados), 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
 (`bench/comparison-threejs.md`).
