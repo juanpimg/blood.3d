@@ -2418,8 +2418,9 @@ ni los doc comments; LOC del fichero original → par resultante:
   `bench/browser/exact-probe.html` compara CPU/WebGL2/WebGPU bit a bit (8 ops ×
   64 vectores + plano HDR 16×16 con dither Bayer4 + 16 ops de shading/post × 64
   vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`, `pbr_full_pixel`,
-  `grain_pixel`, `vignette_pixel` y `agx_pixel`): **0 mismatches en ambos
-  backends** (Chrome 159).
+  `grain_pixel`, `vignette_pixel` y `agx_pixel`) + plano real 16×16
+  (`exact-scene-fixture.js` vía `tools/blood3d exact-fixture`): **CPU Blood ==
+  CPU JS == WebGL2 == WebGPU, 0 mismatches** (Chrome 159).
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11

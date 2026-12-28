@@ -10,12 +10,12 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_cli.main` |
-| Deps | image, blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.scene |
+| Deps | image, blood3d.host.native, blood3d.testing, blood3d.render.cpu, blood3d.video, blood3d.loaders.gltf, blood3d.loaders.textures, blood3d.render, blood3d.render.exact, blood3d.geometry, blood3d.material, blood3d.resource, blood3d.scene |
 | Test deps | — |
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 48 items en 8 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 50 items en 9 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/native-cli/bit_exact_cli.blood`
 
@@ -174,6 +174,42 @@ Whether `cmd` is one of the canonical headless render subcommands.
 ### `pub fn run(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process }`
 
 Writes the response of `argv` to stdout/stderr and returns its exit code.
+
+## `examples/native-cli/exact_fixture_cli.blood`
+
+### `pub struct ExactFixtureJson`
+
+Canonical multi-pixel exact-mode fixture: real captured visibility and the
+per-triangle Q16.16 shading table, exported as a JS module for the browser
+probe (`bench/browser/exact-probe.html`).
+
+**Miembros:**
+
+- `width`: Output width.
+- `height`: Output height.
+- `tri`: Per-pixel triangle id (`-1` = background).
+- `bary`: Three Q16.16 barycentrics per pixel.
+- `shadow`: Per-pixel Q16.16 shadow factor.
+- `normals`: 9 Q16.16 normals per triangle.
+- `bases`: 3 Q16.16 linear RGB base colors per triangle.
+- `metallic`: 1 Q16.16 metallic value per triangle.
+- `roughness`: 1 Q16.16 roughness value per triangle.
+- `light_dir`: Q16.16 light direction.
+- `light_color`: Q16.16 light color.
+- `view_dir`: Q16.16 view direction.
+- `background`: Q16.16 background RGBA.
+- `grain_seed`: Film grain seed.
+- `grain_strength`: Q16.16 film grain strength.
+- `vignette_strength`: Q16.16 vignette strength.
+- `use_agx`: Whether AgX tonemapping is applied.
+- `dither`: Whether Bayer4 dithering is applied on encode.
+- `expected`: Expected RGBA8 bytes from the Blood CPU reference pipeline.
+
+### `pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }`
+
+Hidden subcommand `exact-fixture [out.js]`: renders a small canonical scene
+with `render_scene_v2_exact`, extracts the shading table and writes the JS
+fixture module.
 
 ## `examples/native-cli/image_cli.blood`
 

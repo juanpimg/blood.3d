@@ -19,6 +19,9 @@ fn run_main() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Proc
     if cmd == "pictures-hashes" {
         return pictures_hashes()
     }
+    if cmd == "exact-fixture" {
+        return native_cli.exact_fixture.dispatch(argv)
+    }
     // Pure subcommands (including `info`) never build a scene or rasterise
     // 640x360; only `render` and `bench` pay for the canonical frame.
     if !is_render_command(cmd) {

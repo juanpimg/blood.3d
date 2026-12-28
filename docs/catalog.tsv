@@ -3368,6 +3368,7 @@ struct	native_cli	ClippingCheck	pub struct ClippingCheck	Serialised result of th
 const	native_cli	DEFAULT_LIMIT	pub const DEFAULT_LIMIT: u64	Default number of matches returned by `catalog <query>`.	docs/llms-full/native_cli.md
 struct	native_cli	DiffJson	pub struct DiffJson	Diff metrics of two RGBA8 planes for the D1/D2 bit-exact contract.	docs/llms-full/native_cli.md
 struct	native_cli	EffectiveJson	pub struct EffectiveJson	Effective parameters after `--set` overrides, in declaration order.	docs/llms-full/native_cli.md
+struct	native_cli	ExactFixtureJson	pub struct ExactFixtureJson	Canonical multi-pixel exact-mode fixture: real captured visibility and the per-triangle Q16.16 shading table, exported as a JS module for the browser probe (`bench/browser/exact-probe.html`).	docs/llms-full/native_cli.md
 struct	native_cli	FlashCheck	pub struct FlashCheck	Serialised result of the `flash` check.	docs/llms-full/native_cli.md
 struct	native_cli	ImageResult	pub struct ImageResult	Pure result of an image subcommand: stdout text, stderr text and exit status.	docs/llms-full/native_cli.md
 struct	native_cli	InfoJson	pub struct InfoJson	Stable JSON payload of `info --json`, in declaration order.	docs/llms-full/native_cli.md
@@ -3397,6 +3398,7 @@ fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ImageResult needs { std.s
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProjectResult needs { std.sys.Fs, std.sys.Env }	Dispatches `params` and `verify` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> ProofResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Dispatches `proof` from `argv` (subcommand first).	docs/llms-full/native_cli.md
 fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> QaResult needs { std.sys.Fs, std.sys.Env, std.sys.Process }	Dispatches `qa` from `argv` (subcommand first).	docs/llms-full/native_cli.md
+fn	native_cli	dispatch	pub fn dispatch(argv: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio }	Hidden subcommand `exact-fixture [out.js]`: renders a small canonical scene with `render_scene_v2_exact`, extracts the shading table and writes the JS fixture module.	docs/llms-full/native_cli.md
 fn	native_cli	is_render_command	pub fn is_render_command(cmd: str) -> bool	Whether `cmd` is one of the canonical headless render subcommands.	docs/llms-full/native_cli.md
 fn	native_cli	loop_delta	pub fn loop_delta(means: [f64]) -> f64	Computes `|means[0] - means[last]|` in 0–255, or 0 for an empty stream.	docs/llms-full/native_cli.md
 fn	native_cli	main	pub fn main() -> u8	Headless native CLI: `help`, `info` and the agent subcommands, plus the `render`/`bench` canonical software renderer. Usage: `tools/blood3d <command> [args...]` or `blood run native_cli.main -- ...`	docs/llms-full/native_cli.md
