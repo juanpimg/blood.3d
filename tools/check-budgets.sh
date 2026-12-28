@@ -123,7 +123,7 @@ corpus = {
 }
 perceptual_src = open("pkg/blood3d/testing/perceptual_tests.blood", encoding="utf-8").read()
 for const, (owner, needle) in corpus.items():
-    m = re.search(rf'pub const {const}: str =\s*"([0-9a-f]{{64}})"', perceptual_src, re.S)
+    m = re.search(rf'(?:pub )?const {const}: str =\s*"([0-9a-f]{{64}})"', perceptual_src, re.S)
     if not m or needle not in open(owner, encoding="utf-8").read():
         print(f"budget: corpus hash {const} drifted from {owner}", file=sys.stderr)
         bad = 1
