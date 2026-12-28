@@ -2420,7 +2420,9 @@ ni los doc comments; LOC del fichero original → par resultante:
   vectores incl. `shade_pixel`, `pbr_pixel`, `sh9_pixel`, `pbr_full_pixel`,
   `grain_pixel`, `vignette_pixel` y `agx_pixel`) + plano real 16×16
   (`exact-scene-fixture.js` vía `tools/blood3d exact-fixture`): **CPU Blood ==
-  CPU JS == WebGL2 == WebGPU, 0 mismatches** (Chrome 159).
+  CPU JS == WebGL2 == WebGPU, 0 mismatches** (Chrome 159);
+  `exact-render.js` + `exact-scene.html` + `showcase-gpu.js?exact=1` (ruta
+  `exactMain`) renderizan el fixture en GPU con bytes idénticos a Blood.
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` respeta `compile_timeout_s` (antes
   capado a 90 s); el arnés WebGPU arranca en headless con `--ozone-platform=x11

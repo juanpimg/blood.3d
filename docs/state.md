@@ -74,7 +74,10 @@
   16×16 (`bench/browser/exact-scene-fixture.js` vía `tools/blood3d
   exact-fixture`: visibilidad capturada + `exact_shade_table` +
   `exact_shade_pbr` + post + encode): **CPU Blood == CPU JS == WebGL2 ==
-  WebGPU, 0 mismatches** (Chrome 159).
+  WebGPU, 0 mismatches** (Chrome 159). Módulo reutilizable
+  `bench/browser/exact-render.js` (`renderExactGL2`/`renderExactWGPU`) usado por
+  `exact-probe.html`, `exact-scene.html` y la ruta `exact=1` de
+  `showcase-gpu.js` (verificada: bytes idénticos a Blood en WebGL2 y WebGPU).
   `tools/tests/gen_exact_shaders_test.sh` y `check-docs.sh` vigilan frescura.
 - **MCP GPU harness:** el timeout de `ready` ahora respeta `compile_timeout_s`
   (antes capado a 90 s); el arnés WebGPU arranca en headless con

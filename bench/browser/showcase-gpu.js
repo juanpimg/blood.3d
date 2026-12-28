@@ -2400,7 +2400,68 @@ function drawOverlays(raw, w, h, t) {
 // ---------------------------------------------------------------------------
 // Deterministic frame loop / HTTP result protocol
 // ---------------------------------------------------------------------------
+async function exactMain() {
+  const { EXACT_SCENE_FIXTURE } = await import('./exact-scene-fixture.js');
+  const { renderExact } = await import('./exact-render.js');
+  const fx = EXACT_SCENE_FIXTURE;
+  const reportExactError = async (job, err) => {
+    const stats = {
+      frame_index: job.index, time_s: job.time_s, width: fx.width, height: fx.height,
+      backend: BACKEND, seed: job.seed, adapter: 'unavailable',
+      gpu_error: String(err), lit_pixels: 0, gpu_ms: null,
+    };
+    try {
+      await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stats }),
+      }, 10000);
+    } catch (e) {
+      signalFatal('harness error report failed: ' + e.message);
+    }
+  };
+  for (;;) {
+    const nr = await abortFetch(`/next?token=${TOKEN}`, {}, 25000);
+    if (!nr.ok) break;
+    const job = await nr.json();
+    if (job.done) break;
+    if (job.retry) continue;
+    currentJob = job;
+    try {
+      const r = await renderExact(BACKEND, fx);
+      if (!r.ok) throw new Error(r.error || 'exact render failed');
+      const raw = r.bytes;
+      let lit = 0;
+      for (let i = 0; i < raw.length; i += 4)
+        if (Math.max(raw[i], raw[i + 1], raw[i + 2]) > 8) lit++;
+      const stats = {
+        frame_index: job.index, time_s: job.time_s, width: fx.width, height: fx.height,
+        pixel_blake3: blake3Hex(raw), backend: BACKEND, seed: job.seed,
+        adapter: BACKEND === 'webgpu' ? 'exact-webgpu' : 'exact-webgl2',
+        gpu_error: null, lit_pixels: lit, gpu_ms: null,
+      };
+      const oc = document.createElement('canvas');
+      oc.width = fx.width; oc.height = fx.height;
+      oc.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(raw), fx.width, fx.height), 0, 0);
+      const pngB64 = oc.toDataURL('image/png').split(',')[1];
+      const r1 = await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=meta`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stats, png_b64: pngB64 }),
+      }, 20000);
+      if (!r1.ok) throw new Error('meta upload failed ' + r1.status);
+      const r2 = await abortFetch(`/result?token=${TOKEN}&index=${job.index}&phase=raw`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: raw,
+      }, 20000);
+      if (!r2.ok) throw new Error('raw upload failed ' + r2.status);
+      currentJob = null;
+    } catch (e) {
+      await reportExactError(job, e);
+    }
+  }
+  abortFetch('/bye?token=' + TOKEN, {}, 5000).catch(() => {});
+}
+
 async function main() {
+  if (QS.get('exact') === '1') return exactMain();
   await initScene();
   let renderer = null, curW = 0, curH = 0;
   let error = null;
