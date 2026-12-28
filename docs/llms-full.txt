@@ -23,7 +23,7 @@ Un fichero por paquete con la API pública y su doc comment. El índice general 
 | `blood3d.host.web.gl` | [`docs/llms-full/blood3d.host.web.gl.md`](llms-full/blood3d.host.web.gl.md) | 77 | 14971 |
 | `blood3d.host.web.wgpu` | [`docs/llms-full/blood3d.host.web.wgpu.md`](llms-full/blood3d.host.web.wgpu.md) | 66 | 11401 |
 | `blood3d.host.web.xr` | [`docs/llms-full/blood3d.host.web.xr.md`](llms-full/blood3d.host.web.xr.md) | 13 | 3370 |
-| `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 34 | 8873 |
+| `blood3d.loaders.formats` | [`docs/llms-full/blood3d.loaders.formats.md`](llms-full/blood3d.loaders.formats.md) | 35 | 9127 |
 | `blood3d.loaders.gltf` | [`docs/llms-full/blood3d.loaders.gltf.md`](llms-full/blood3d.loaders.gltf.md) | 146 | 42312 |
 | `blood3d.loaders.io` | [`docs/llms-full/blood3d.loaders.io.md`](llms-full/blood3d.loaders.io.md) | 1 | 1295 |
 | `blood3d.loaders.textures` | [`docs/llms-full/blood3d.loaders.textures.md`](llms-full/blood3d.loaders.textures.md) | 76 | 17786 |

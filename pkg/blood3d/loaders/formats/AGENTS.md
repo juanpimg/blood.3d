@@ -14,6 +14,8 @@ Cargadores secundarios de malla en Blood puro, fuera del core (M21).
   (`solid` / `facet normal` / `vertex`).
 - **LWO** (`parse_lwo`): `FORM` IFF con `LWO2`, chunks big-endian `PNTS` y
   `POLS` tipo 3 (abanico); `LWOB` y variantes → `UnsupportedVariant`.
+- **Collada** (`parse_collada`): XML mínimo; `POSITION` `float_array` y
+  `<triangles>`/`<polylist>` (`<p>` + `<vcount>`, abanico).
 - **FBX** (`parse_fbx`, `decode_fbx_mesh`): binario 7.4 (terminador nulo de
   9 B) y 7.5+ (13 B), footer de ceros, triangulación en abanico con validación
   de índices y rechazo de arrays comprimidos (`B3D-0059`, LD-09).

@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/blood3d/loaders/formats/AGENTS.md](../../pkg/blood3d/loaders/formats/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 34 items en 10 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 35 items en 11 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/blood3d/loaders/formats/ascii_extras.blood`
 
@@ -41,6 +41,13 @@ Counts path commands (`M`, `L`, `H`, `V`, `Z`) in an SVG path `d` string (`SVGLo
 ### `pub fn parse_splat_records(bytes: [u8]) -> Vec<SplatRecord>`
 
 Decodes tightly packed 32-byte `.splat` records (`SPLATLoader`).
+
+## `pkg/blood3d/loaders/formats/collada.blood`
+
+### `pub fn parse_collada(text: str) -> LoadedMesh fails { FormatError }`
+
+Parses a Collada (`.dae`) mesh: POSITION `float_array` and the first
+`<triangles>` or `<polylist>` index list (fan-triangulated).
 
 ## `pkg/blood3d/loaders/formats/exporters.blood`
 

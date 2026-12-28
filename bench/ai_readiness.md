@@ -26,7 +26,7 @@ hoy son las puertas del checkout, registradas abajo.
 | Goldens software | `blood test pkg/blood3d/testing -k golden` (`--dev`, `--release`, `--release --guard`) | 19/19 en las tres variantes |
 | MCP de vídeo | `python3 -m unittest discover -s tools/mcp -p 'test_*.py'` | 53 tests OK (51 de contrato + 2 de layout modular) |
 | Paquetes y presupuestos | `tools/check-budgets.sh` y `tools/check-docs.sh` | 50 paquetes (+ 51.º manifiesto `films/showcase-pt`), 51 `B-*` válidos |
-| Paridad three.js r188 | `tools/parity/check.sh` | 328/328 familias (71 P0 / 92 P1 / 107 P2 / 58 P3), 48 huecos documentados |
+| Paridad three.js r188 | `tools/parity/check.sh` | 328/328 familias (71 P0 / 92 P1 / 107 P2 / 58 P3), 45 huecos documentados |
 | Lint y globales | `blood lint`, `tools/no-mutable-globals.sh` | 0 findings; sin globales mutables en el núcleo |
 | Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 817 B / 32 768 B; generador a 26 KiB) |
 | Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 145 comandos, 34 layouts, `shaders.js` sincronizado |
