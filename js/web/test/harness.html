@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>cherry3d test harness</title>
+<style>html,body{margin:0;height:100%;background:#0d0f17}canvas{width:640px;height:360px;display:block}</style>
+</head><body><canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+import { mount } from '../index.js';
+window.mount = mount;
+window.arrays = () => { const m = window.bridge.exports.memory.buffer, s = window.bridge.state;
+  return { sf: new Float32Array(m, s.sf, 12288), si: new Uint32Array(m, s.si, 8192),
+           ev: new Uint32Array(m, s.ev, 2048), out: new Uint32Array(m, s.out, 16384) }; };
+</script>
+</body></html>

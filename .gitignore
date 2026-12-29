@@ -22,6 +22,11 @@ films/*/out/
 # Sistema
 .DS_Store
 
+# Web SDK build artifacts
+/js/web/dist/
+node_modules/
+*.tgz
+
 # Browser benchmark outputs (build artifacts)
 /bench/browser/*.wasm
 /bench/browser/result.json
