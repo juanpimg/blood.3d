@@ -85,8 +85,8 @@ function quadFixture(opts = {}) {
   const idx = [0, 1, 2, 0, 2, 3];
   return fixture({ pos, nrm, uv, idx, ...opts });
 }
-function fixture({ pos, nrm, uv, idx, joints, weights, morph, material = {}, image,
-  animations, skins, nodes, sceneNodes, meshWeights }) {
+function fixture({ pos, nrm, uv, uv1, idx, joints, weights, morph, material = {}, image,
+  sampler, extensionsUsed, animations, skins, nodes, sceneNodes, meshWeights }) {
   const parts = [];
   const views = [], accessors = [];
   let off = 0;
@@ -106,6 +106,7 @@ function fixture({ pos, nrm, uv, idx, joints, weights, morph, material = {}, ima
     NORMAL: add(f32(nrm), 34962, 5126, vcount, 'VEC3'),
     TEXCOORD_0: add(f32(uv), 34962, 5126, vcount, 'VEC2'),
   };
+  if (uv1) attrs.TEXCOORD_1 = add(f32(uv1), 34962, 5126, vcount, 'VEC2');
   if (joints) attrs.JOINTS_0 = add(u16(joints), 34962, 5123, vcount, 'VEC4');
   if (weights) attrs.WEIGHTS_0 = add(f32(weights), 34962, 5126, vcount, 'VEC4');
   const iacc = add(u16(idx), 34963, 5123, idx.length, 'SCALAR');
@@ -122,9 +123,10 @@ function fixture({ pos, nrm, uv, idx, joints, weights, morph, material = {}, ima
     views.push({ buffer: 0, byteOffset: off, byteLength: image.bytes.length });
     off += data.length; parts.push(data);
     doc.images = [{ bufferView: views.length - 1, mimeType: image.mime }];
-    doc.textures = [{ source: 0 }];
-    doc.samplers = [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }];
+    doc.textures = [{ source: 0, sampler: 0 }];
+    doc.samplers = [sampler || { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }];
   }
+  if (extensionsUsed) doc.extensionsUsed = extensionsUsed;
   if (morph) {
     primitive.targets = morph.map(m => ({ POSITION: add(f32(m), 34962, 5126, vcount, 'VEC3') }));
   }
@@ -204,6 +206,136 @@ fs.writeFileSync(`${FX}/morph.glb`, quadFixture({
   material: { pbrMetallicRoughness: { baseColorFactor: [0.2, 0.8, 0.3, 1], metallicFactor: 0, roughnessFactor: 1 } },
   animations: [{ channels: [{ node: 0, path: 'weights', times: [0, 1], values: [0, 1] }] }],
 }));
+// 5b. Shadow fixtures: ground + occluder (static, far, skinned, morphed).
+function shadowGlb(kind) {
+  const parts = [], views = [], accessors = [];
+  let off = 0;
+  const add = (data, target, compType, count, type, extra = {}) => {
+    const padded = pad4(data);
+    views.push({ buffer: 0, byteOffset: off, byteLength: data.length, ...(target ? { target } : {}) });
+    off += padded.length; parts.push(padded);
+    accessors.push({ bufferView: views.length - 1, componentType: compType, count, type, ...extra });
+    return accessors.length - 1;
+  };
+  const groundPos = [-4,0,-4, 4,0,-4, 4,0,4, -4,0,4];
+  const occPos = [-0.3,0,-0.3, 0.3,0,-0.3, 0.3,0,0.3, -0.3,0,0.3];
+  const nrm = [0,1,0, 0,1,0, 0,1,0, 0,1,0];
+  const uv = [0,0, 1,0, 1,1, 0,1];
+  const idx = [0,2,1, 0,3,2];
+  const gPos = add(f32(groundPos), 34962, 5126, 4, 'VEC3', { min: [-4,0,-4], max: [4,0,4] });
+  const gNrm = add(f32(nrm), 34962, 5126, 4, 'VEC3');
+  const gUv = add(f32(uv), 34962, 5126, 4, 'VEC2');
+  const gIdx = add(u16(idx), 34963, 5123, 6, 'SCALAR');
+  const oPos = add(f32(occPos), 34962, 5126, 4, 'VEC3', { min: [-0.3,0,-0.3], max: [0.3,0,0.3] });
+  const oNrm = add(f32(nrm), 34962, 5126, 4, 'VEC3');
+  const oUv = add(f32(uv), 34962, 5126, 4, 'VEC2');
+  const oIdx = add(u16(idx), 34963, 5123, 6, 'SCALAR');
+  const occAttrs = { POSITION: oPos, NORMAL: oNrm, TEXCOORD_0: oUv };
+  const occPrim = { attributes: occAttrs, indices: oIdx, material: 1, mode: 4 };
+  const doc = {
+    asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 1] }],
+    nodes: [{ mesh: 0 }, { mesh: 1 }],
+    meshes: [
+      { primitives: [{ attributes: { POSITION: gPos, NORMAL: gNrm, TEXCOORD_0: gUv }, indices: gIdx, material: 0, mode: 4 }] },
+      { primitives: [occPrim] },
+    ],
+    materials: [
+      { pbrMetallicRoughness: { baseColorFactor: [0.5, 0.5, 0.5, 1], metallicFactor: 0, roughnessFactor: 1 } },
+      { pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], metallicFactor: 0, roughnessFactor: 1 } },
+    ],
+    buffers: [{ byteLength: 0 }], bufferViews: views, accessors,
+  };
+  if (kind === 'far') doc.nodes[1].translation = [5, 1.2, 0];
+  else if (kind === 'skin') {
+    const j = add(u16([0,1,0,0, 0,1,0,0, 0,1,0,0, 0,1,0,0]), 34962, 5123, 4, 'VEC4');
+    const w = add(f32([0,1,0,0, 0,1,0,0, 0,1,0,0, 0,1,0,0]), 34962, 5126, 4, 'VEC4');
+    occPrim.attributes.JOINTS_0 = j; occPrim.attributes.WEIGHTS_0 = w;
+    doc.nodes = [{ children: [1] }, { translation: [0, 1.2, 0] }, { mesh: 0 }, { mesh: 1, skin: 0 }];
+    doc.scenes = [{ nodes: [0, 2, 3] }];
+    doc.skins = [{ joints: [0, 1], inverseBindMatrices: add(f32([
+      1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1,
+      1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]), undefined, 5126, 2, 'MAT4') }];
+    doc.animations = [{ name: 'move', samplers: [{
+      input: add(f32([0, 1]), undefined, 5126, 2, 'SCALAR', { min: [0], max: [1] }),
+      output: add(f32([0,1.2,0, 10,1.2,0]), undefined, 5126, 2, 'VEC3'), interpolation: 'LINEAR' }],
+      channels: [{ sampler: 0, target: { node: 1, path: 'translation' } }] }];
+  } else if (kind === 'morph') {
+    doc.nodes[1].translation = [0, 1.2, 0];
+    occPrim.targets = [{ POSITION: add(f32([10,0,0, 10,0,0, 10,0,0, 10,0,0]), 34962, 5126, 4, 'VEC3') }];
+    doc.meshes[1].weights = [0];
+    doc.animations = [{ name: 'move', samplers: [{
+      input: add(f32([0, 1]), undefined, 5126, 2, 'SCALAR', { min: [0], max: [1] }),
+      output: add(f32([0, 1]), undefined, 5126, 2, 'SCALAR'), interpolation: 'LINEAR' }],
+      channels: [{ sampler: 0, target: { node: 1, path: 'weights' } }] }];
+  } else doc.nodes[1].translation = [0, 1.2, 0];
+  const blob = Buffer.concat(parts);
+  doc.buffers[0].byteLength = blob.length;
+  return buildGlb(doc, blob);
+}
+fs.writeFileSync(`${FX}/shadow.glb`, shadowGlb('static'));
+fs.writeFileSync(`${FX}/shadow_far.glb`, shadowGlb('far'));
+fs.writeFileSync(`${FX}/shadow_skin.glb`, shadowGlb('skin'));
+fs.writeFileSync(`${FX}/shadow_morph.glb`, shadowGlb('morph'));
+
+// 5c. glTF sampler fixtures: wrap, filter, mipmap, KHR_texture_transform, texCoord.
+const uvRepeat = [0, 0, 2, 0, 2, 1, 0, 1];
+const matTex = (extra = {}) => ({
+  pbrMetallicRoughness: { baseColorTexture: { index: 0, ...extra }, metallicFactor: 0, roughnessFactor: 1 },
+});
+fs.writeFileSync(`${FX}/wrap_repeat.glb`, quadFixture({
+  uv: uvRepeat, material: matTex(),
+  sampler: { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/wrap_clamp.glb`, quadFixture({
+  uv: uvRepeat, material: matTex(),
+  sampler: { magFilter: 9729, minFilter: 9987, wrapS: 33071, wrapT: 33071 },
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/filter_nearest.glb`, quadFixture({
+  material: matTex(),
+  sampler: { magFilter: 9728, minFilter: 9728, wrapS: 33071, wrapT: 33071 },
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/filter_linear.glb`, quadFixture({
+  material: matTex(),
+  sampler: { magFilter: 9729, minFilter: 9729, wrapS: 33071, wrapT: 33071 },
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+const chk = Buffer.alloc(256 * 256 * 4);
+for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+  const i = (y * 256 + x) * 4, v = (x + y) & 1 ? 255 : 0;
+  chk[i] = v; chk[i + 1] = v; chk[i + 2] = v; chk[i + 3] = 255;
+}
+const chkPng = png(256, 256, chk);
+fs.writeFileSync(`${FX}/mip_trilinear.glb`, quadFixture({
+  material: matTex(),
+  sampler: { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 },
+  image: { bytes: chkPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/mip_linear.glb`, quadFixture({
+  material: matTex(),
+  sampler: { magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 10497 },
+  image: { bytes: chkPng, mime: 'image/png' },
+}));
+const xformMat = ext => ({
+  pbrMetallicRoughness: { baseColorTexture: { index: 0, extensions: { KHR_texture_transform: ext } },
+    metallicFactor: 0, roughnessFactor: 1 },
+});
+fs.writeFileSync(`${FX}/xform_rot.glb`, quadFixture({
+  material: xformMat({ rotation: Math.PI / 2 }), extensionsUsed: ['KHR_texture_transform'],
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/xform_off.glb`, quadFixture({
+  material: xformMat({ offset: [0.5, 0] }), extensionsUsed: ['KHR_texture_transform'],
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+fs.writeFileSync(`${FX}/texcoord1.glb`, quadFixture({
+  uv1: [0.25, 0.5, 0.25, 0.5, 0.25, 0.5, 0.25, 0.5],
+  material: matTex({ texCoord: 1 }),
+  image: { bytes: texPng, mime: 'image/png' },
+}));
+
 // 6. Invalid GLB.
 fs.writeFileSync(`${FX}/bad.glb`, Buffer.from('not a glb file'));
 
@@ -330,6 +462,96 @@ try {
   if (morphDiff.diff < 100) fail(`morph did not deform mesh: ${JSON.stringify(morphDiff)}`);
   console.log('ok: morph target deforms with animated weights', JSON.stringify(morphDiff));
 
+  // Samplers: wrap, mag filter, mipmaps, KHR_texture_transform and texCoord.
+  const region = async (url, x0, x1, y0, y1, dist) => {
+    await load(`${base}${url}`); await setCam(0, dist ? `sf[5]=${dist};` : '');
+    return evalJS(`(()=>{ const c=document.getElementById('c'), b=window.pixels(); let red=0,green=0,n=0,sum=0,sq=0;
+      for(let y=${y0};y<${y1};y++) for(let x=${x0};x<${x1};x++){ const i=(y*c.width+x)*4;
+        const r=b[i], g=b[i+1]; if(r>g+25) red++; if(g>r+25) green++;
+        const v=(r+g)/2; sum+=v; sq+=v*v; n++; }
+      const mean=sum/n; return {red,green,n,std:Math.sqrt(Math.max(0,sq/n-mean*mean))}; })()`);
+  };
+  const wrapR = await region('/fx/wrap_repeat.glb', 270, 440, 180, 330);
+  const wrapC = await region('/fx/wrap_clamp.glb', 270, 440, 180, 330);
+  if (wrapR.red < 1000 || wrapC.red > 100) fail(`wrap repeat/clamp wrong: ${JSON.stringify({ wrapR, wrapC })}`);
+  console.log('ok: sampler wrap REPEAT vs CLAMP', JSON.stringify({ repeatRed: wrapR.red, clampRed: wrapC.red }));
+
+  const filtN = await evalJS(`(async()=>{ await window.mountGltf(${JSON.stringify(base + '/fx/filter_nearest.glb')});
+    const a=window.arrays(), sf=a.sf; sf[0]=0;sf[1]=0;sf[3]=0;sf[4]=0;sf[5]=2.8;sf[6]=0;sf[7]=0;sf[8]=0;sf[12]=1;
+    window.bridge.frame(0); const c=document.getElementById('c'), b=window.pixels();
+    const at=(x,y)=>{const i=(y*c.width+x)*4; return [b[i],b[i+1],b[i+2]];}; return {l:at(250,256), r:at(262,256)}; })()`);
+  const filtL = await evalJS(`(async()=>{ await window.mountGltf(${JSON.stringify(base + '/fx/filter_linear.glb')});
+    const a=window.arrays(), sf=a.sf; sf[0]=0;sf[1]=0;sf[3]=0;sf[4]=0;sf[5]=2.8;sf[6]=0;sf[7]=0;sf[8]=0;sf[12]=1;
+    window.bridge.frame(0); const c=document.getElementById('c'), b=window.pixels();
+    const at=(x,y)=>{const i=(y*c.width+x)*4; return [b[i],b[i+1],b[i+2]];}; return {l:at(250,256), r:at(262,256)}; })()`);
+  const nearSharp = filtN.l[0] > filtN.l[1] + 60 && filtN.r[1] > filtN.r[0] + 60;
+  const linBlend = filtL.l[1] > 40 && filtL.r[0] > 40;
+  if (!nearSharp || !linBlend) fail(`mag filter wrong: ${JSON.stringify({ filtN, filtL })}`);
+  console.log('ok: sampler mag NEAREST vs LINEAR', JSON.stringify({ nearest: filtN, linear: filtL }));
+
+  const mipT = await region('/fx/mip_trilinear.glb', 200, 312, 200, 312, 8);
+  const mipL = await region('/fx/mip_linear.glb', 200, 312, 200, 312, 8);
+  if (!(mipT.std < 12 && mipL.std > mipT.std * 2)) fail(`mipmap filtering wrong: ${JSON.stringify({ mipT, mipL })}`);
+  console.log('ok: sampler mipmaps smooth minified texture', JSON.stringify({ trilinearStd: mipT.std, linearStd: mipL.std }));
+
+  const rot = await region('/fx/xform_rot.glb', 80, 430, 0, 512);
+  const rotBot = await region('/fx/xform_rot.glb', 80, 430, 80, 240);
+  const rotTop = await region('/fx/xform_rot.glb', 80, 430, 270, 430);
+  const offL = await region('/fx/xform_off.glb', 80, 240, 180, 330);
+  const offR = await region('/fx/xform_off.glb', 270, 430, 180, 330);
+  if (rotBot.red <= rotBot.green || rotTop.green <= rotTop.red || offL.green <= offL.red || offR.red <= offR.green) {
+    fail(`KHR_texture_transform wrong: ${JSON.stringify({ rotBot, rotTop, offL, offR, rot })}`);
+  }
+  console.log('ok: KHR_texture_transform rotation and offset',
+    JSON.stringify({ rotBotRed: rotBot.red, rotTopGreen: rotTop.green, offLeftGreen: offL.green, offRightRed: offR.red }));
+
+  const aniso = await evalJS(`(async()=>{
+    const c=document.getElementById('c'), gl=c.getContext('webgl2');
+    const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+    const read=async (v)=>{ c.dataset.aniso=v; await window.mountGltf(${JSON.stringify(base + '/fx/texture.glb')});
+      window.bridge.frame(0);
+      return ext ? gl.getTexParameter(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT) : 1; };
+    const req=await read('4'), def=await read('');
+    return {req, def, max: ext ? gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1, has: !!ext};
+  })()`);
+  const anisoExp = aniso.has ? Math.min(4, aniso.max) : 1;
+  if (aniso.req !== anisoExp || aniso.def !== 1) fail(`anisotropy option wrong: ${JSON.stringify(aniso)}`);
+  console.log('ok: optional EXT_texture_filter_anisotropic via data-aniso', JSON.stringify(aniso));
+
+  const tc1 = await region('/fx/texcoord1.glb', 80, 430, 80, 430);
+  if (tc1.red < 1000 || tc1.green > tc1.red * 0.1) fail(`texCoord=1 not used: ${JSON.stringify(tc1)}`);
+  console.log('ok: per-slot texCoord selects TEXCOORD_1', JSON.stringify({ red: tc1.red, green: tc1.green }));
+
+  // Shadows: ground darkening under an occluder, including skinned and morphed.
+  const shadowDiff = async (urlA, tA, urlB, tB) => evalJS(`(async()=>{
+    const grab = async (url, t) => {
+      await window.mountGltf(${JSON.stringify(base)} + url);
+      const a=window.arrays(), sf=a.sf; sf[0]=t; sf[1]=0; sf[3]=0; sf[4]=1.45; sf[5]=6;
+      sf[6]=0; sf[7]=0; sf[8]=0; sf[12]=1; sf[16]=0.5; sf[17]=1; sf[18]=0.5;
+      window.bridge.frame(t); return window.pixels();
+    };
+    const p0 = await grab(${JSON.stringify(urlA)}, ${tA});
+    const p1 = await grab(${JSON.stringify(urlB)}, ${tB});
+    let darker = 0;
+    for (let i = 0; i < p0.length; i += 4) {
+      const g0 = Math.max(p0[i],p0[i+1],p0[i+2]) - Math.min(p0[i],p0[i+1],p0[i+2]) < 25;
+      const g1 = Math.max(p1[i],p1[i+1],p1[i+2]) - Math.min(p1[i],p1[i+1],p1[i+2]) < 25;
+      if (g0 && g1 && p0[i]+p0[i+1]+p0[i+2] < p1[i]+p1[i+1]+p1[i+2] - 30) darker++;
+    }
+    return darker;
+  })()`);
+  const shadowBasic = await shadowDiff('/fx/shadow.glb', 0, '/fx/shadow_far.glb', 0);
+  if (shadowBasic < 100) fail(`directional shadow missing: ${shadowBasic}`);
+  console.log('ok: directional PCF shadow darkens ground', JSON.stringify({ darker: shadowBasic }));
+  const skinShadow0 = await shadowDiff('/fx/shadow_skin.glb', 0, '/fx/shadow_far.glb', 0);
+  const skinShadow1 = await shadowDiff('/fx/shadow_skin.glb', 0.5, '/fx/shadow_far.glb', 0);
+  if (skinShadow0 < 100 || skinShadow1 > 40) fail(`skinned shadow wrong: t0=${skinShadow0} t1=${skinShadow1}`);
+  console.log('ok: shadow follows skinned occluder', JSON.stringify({ t0: skinShadow0, t1: skinShadow1 }));
+  const morphShadow0 = await shadowDiff('/fx/shadow_morph.glb', 0, '/fx/shadow_far.glb', 0);
+  const morphShadow1 = await shadowDiff('/fx/shadow_morph.glb', 0.5, '/fx/shadow_far.glb', 0);
+  if (morphShadow0 < 100 || morphShadow1 > 40) fail(`morphed shadow wrong: t0=${morphShadow0} t1=${morphShadow1}`);
+  console.log('ok: shadow follows morphed occluder', JSON.stringify({ t0: morphShadow0, t1: morphShadow1 }));
+
   // DamagedHelmet: JPEG decode + 5 PBR maps visible.
   await load(`${base}/films/showcase/assets/DamagedHelmet.glb`);
   await setCam(0);
@@ -344,17 +566,22 @@ try {
   if (!/C3D-0040/.test(bad)) fail(`invalid GLB error not clear: ${bad}`);
   console.log('ok: invalid GLB returns clear C3D-0040 error', bad);
 
-  // Zero-JS example page: one canvas tag with data-gltf loads and animates.
+  // Zero-JS example page: one canvas tag with data-gltf + data-env loads and animates.
   await cdp('Page.navigate', { url: `${base}/js/web/examples/gltf.html` });
-  await sleep(900);
-  const page = await evalJS(`(async()=>{ const c=document.querySelector('canvas'), gl=c.getContext('webgl2');
-    const grab=()=>{ const b=new Uint8Array(c.width*c.height*4); gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); return b; };
-    const a=grab(); let non=0; for(let i=0;i<a.length;i+=4){ if(Math.abs(a[i]-20)+Math.abs(a[i+1]-23)+Math.abs(a[i+2]-31)>18) non++; }
-    await new Promise(r=>setTimeout(r,400)); const b=grab(); let diff=0;
+  const page = await evalJS(`(async()=>{ const c=document.querySelector('canvas'); let gl=null, a=null, non=0;
+    for(let i=0;i<80;i++){
+      if(c.width>300){ gl=gl||c.getContext('webgl2'); const b=new Uint8Array(c.width*c.height*4);
+        gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); non=0;
+        for(let j=0;j<b.length;j+=4){ if(Math.abs(b[j]-20)+Math.abs(b[j+1]-23)+Math.abs(b[j+2]-31)>18) non++; }
+        if(non>500 && non<b.length/4){ a=b; break; } }
+      await new Promise(r=>setTimeout(r,100)); }
+    if(!a) return {non, diff:0, err:gl?gl.getError():-1, timeout:true};
+    await new Promise(r=>setTimeout(r,400)); const b=new Uint8Array(c.width*c.height*4);
+    gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,b); let diff=0;
     for(let i=0;i<a.length;i+=4){ if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>16) diff++; }
     return {non, diff, err:gl.getError()}; })()`);
   if (page.non < 500 || page.diff < 50 || page.err) fail(`zero-JS gltf example failed: ${JSON.stringify(page)}`);
-  console.log('ok: zero-JS GLB example animates', JSON.stringify(page));
+  console.log('ok: zero-JS GLB + HDR example animates', JSON.stringify(page));
 
   if (errors.length) fail(`page errors: ${errors.slice(0, 5).join(' | ')}`);
   console.log('ALL GLTF BROWSER CHECKS PASSED');

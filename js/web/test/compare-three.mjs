@@ -23,6 +23,7 @@ const REPO = path.resolve(arg('--repo', '.'));
 const THREE_DIR = path.resolve(arg('--three', ''));
 const LOADER_DIR = path.resolve(arg('--loader-dir', ''));
 const MODEL = arg('--model', 'films/showcase/assets/DamagedHelmet.glb');
+const ENV = arg('--env', '');
 if (!THREE_DIR || !LOADER_DIR || !fs.existsSync(path.join(THREE_DIR, 'three.module.js'))
   || !fs.existsSync(path.join(LOADER_DIR, 'loaders', 'GLTFLoader.js'))) {
   console.error('compare-three: pass --three <three dir> and --loader-dir <three/addons dir>');
@@ -37,15 +38,17 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from '/addons/loaders/GLTFLoader.js';
+import { HDRLoader } from '/addons/loaders/HDRLoader.js';
 import { mount } from '/repo/js/web/index.js';
-const I_MAT_COUNT=8195, DF_MAT_BASE=25600, DF_MAT_STRIDE=24, DU_MAT_TEX_BASE=4096, DU_MAT_TEX_STRIDE=6;
-window.cherryShot = async (url, opts) => {
+const I_MAT_COUNT=8195, DF_MAT_BASE=25600, DF_MAT_STRIDE=64, DU_MAT_TEX_BASE=4096, DU_MAT_TEX_STRIDE=6;
+window.cherryShot = async (url, opts, envUrl) => {
   const c=document.getElementById('cc');
   if (window.cb) window.cb.dispose();
-  window.cb=await mount(c,'/repo/js/web/dist/cherry3d-web.wasm',url); window.cb.pause();
+  window.cb=await mount(c,'/repo/js/web/dist/cherry3d-web.wasm',url,envUrl); window.cb.pause();
   const m=window.cb.exports.memory.buffer,s=window.cb.state;
   const sf=new Float32Array(m,s.sf,12288),df=new Float32Array(m,s.df,131072),du=new Uint32Array(m,s.du,65536);
-  const mats=new Uint32Array(m,s.si,16384)[I_MAT_COUNT];
+  const si=new Uint32Array(m,s.si,16384);
+  const mats=si[I_MAT_COUNT];
   for(let mi=0;mi<mats;mi++){
     const mf=DF_MAT_BASE+mi*DF_MAT_STRIDE,to=DU_MAT_TEX_BASE+mi*DU_MAT_TEX_STRIDE;
     if(!opts.base) du[to]=0;
@@ -56,13 +59,13 @@ window.cherryShot = async (url, opts) => {
   }
   sf[0]=0;sf[1]=0;
   if(!opts.direct){sf[19]=0;sf[20]=0;sf[21]=0;}
-  if(!opts.ambient){sf[13]=0;sf[14]=0;sf[15]=0;}
+  if(!opts.ambient){sf[13]=0;sf[14]=0;sf[15]=0;si[8210]=0;}
   window.cb.frame(0);
   const gl=c.getContext('webgl2'),px=new Uint8Array(c.width*c.height*4);
   gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,px);
   return { png:c.toDataURL('image/png'), params:{yaw:sf[3],pitch:sf[4],dist:sf[5],tx:sf[6],ty:sf[7],tz:sf[8],fov:sf[9],near:sf[10],far:sf[11],amb:[sf[13],sf[14],sf[15]],ldir:[sf[16],sf[17],sf[18]],lcol:[sf[19],sf[20],sf[21]],clear:[sf[22],sf[23],sf[24]]} };
 };
-window.threeShot = async (url, opts, p) => {
+window.threeShot = async (url, opts, p, envUrl) => {
   const c=document.getElementById('tc');
   if(window.tr){window.tr.dispose();window.tr=null;}
   const renderer=new THREE.WebGLRenderer({canvas:c,antialias:false,alpha:false,preserveDrawingBuffer:true});
@@ -73,16 +76,25 @@ window.threeShot = async (url, opts, p) => {
   const cam=new THREE.PerspectiveCamera(p.fov*180/Math.PI,1,p.near,p.far);
   cam.position.set(p.tx+p.dist*cp*Math.sin(p.yaw),p.ty+p.dist*Math.sin(p.pitch),p.tz+p.dist*cp*Math.cos(p.yaw));
   cam.lookAt(p.tx,p.ty,p.tz);
-  if(opts.ambient){
+  if(envUrl && opts.ambient){
+    const hdr=await new HDRLoader().loadAsync(envUrl);
+    const pmrem=new THREE.PMREMGenerator(renderer);
+    const env=pmrem.fromEquirectangular(hdr).texture;
+    scene.environment=env; scene.environmentIntensity=1;
+    hdr.dispose(); pmrem.dispose();
+  }
+  if(opts.ambient && !envUrl){
     const h=new THREE.HemisphereLight();
     h.color.setRGB(p.amb[0]*1.25,p.amb[1]*1.25,p.amb[2]*1.25,THREE.LinearSRGBColorSpace);
     h.groundColor.setRGB(p.amb[0]*0.45,p.amb[1]*0.45,p.amb[2]*0.45,THREE.LinearSRGBColorSpace);
     h.intensity=Math.PI;scene.add(h);
   }
+  let d=null;
   if(opts.direct){
-    const d=new THREE.DirectionalLight();
+    d=new THREE.DirectionalLight();
     d.color.setRGB(p.lcol[0],p.lcol[1],p.lcol[2],THREE.LinearSRGBColorSpace);d.intensity=1;
     d.position.set(p.ldir[0],p.ldir[1],p.ldir[2]).normalize().multiplyScalar(10);scene.add(d);
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   }
   const gltf=await new GLTFLoader().loadAsync(url);
   gltf.scene.traverse(o=>{if(!o.isMesh)return;const m=o.material;
@@ -90,14 +102,28 @@ window.threeShot = async (url, opts, p) => {
     if(!opts.orm){m.roughnessMap=null;m.metalnessMap=null;}
     if(!opts.ao)m.aoMap=null;
     if(!opts.emissive){m.emissiveMap=null;m.emissive.setRGB(0,0,0);}
+    if(d){o.castShadow=true;o.receiveShadow=true;}
     m.needsUpdate=true;});
+  if(d){
+    const ld=new THREE.Vector3(p.ldir[0],p.ldir[1],p.ldir[2]).normalize();
+    const bs=new THREE.Box3().setFromObject(gltf.scene).getBoundingSphere(new THREE.Sphere());
+    const r=bs.radius||1, dist=r*2.5+0.5, ext=r*1.15+0.05;
+    d.position.copy(bs.center).addScaledVector(ld,dist);d.target.position.copy(bs.center);scene.add(d.target);
+    d.castShadow=true;d.shadow.mapSize.set(1024,1024);d.shadow.bias=-0.0015;
+    const sc=d.shadow.camera;sc.left=-ext;sc.right=ext;sc.top=ext;sc.bottom=-ext;
+    sc.near=Math.max(dist-r*1.6,0.01);sc.far=dist+r*1.6+0.1;sc.updateProjectionMatrix();
+  }
+  if(gltf.animations && gltf.animations.length){
+    const mixer=new THREE.AnimationMixer(gltf.scene);
+    mixer.clipAction(gltf.animations[0]).play(); mixer.setTime(0);
+  }
   scene.add(gltf.scene);renderer.render(scene,cam);window.tr=renderer;
   return {png:c.toDataURL('image/png')};
 };
 
-window.compareScenario = async (url, opts) => {
-  const c = await window.cherryShot(url, opts);
-  const t = await window.threeShot(url, opts, c.params);
+window.compareScenario = async (url, opts, envUrl) => {
+  const c = await window.cherryShot(url, opts, envUrl);
+  const t = await window.threeShot(url, opts, c.params, envUrl);
   const cc=document.getElementById('cc'), tc=document.getElementById('tc');
   const read=(canvas)=>{const gl=canvas.getContext('webgl2');const p=new Uint8Array(canvas.width*canvas.height*4);gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;};
   const a=read(cc), b=read(tc);
@@ -161,7 +187,8 @@ try{
   if (outDir) fs.mkdirSync(outDir, { recursive: true });
   const rows=[];
   for(const [name,opts] of scenarios){
-    const r=await evalJS(`window.compareScenario(${JSON.stringify(url)},${JSON.stringify(opts)})`);
+    const envUrl=ENV ? `${base}/repo/${ENV}` : '';
+    const r=await evalJS(`window.compareScenario(${JSON.stringify(url)},${JSON.stringify(opts)},${JSON.stringify(envUrl)})`);
     rows.push({name, ...r.metrics});
     if (outDir) {
       const slug=name.replace(/[^a-z0-9]+/gi,'').toLowerCase();

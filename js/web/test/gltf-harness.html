@@ -4,10 +4,10 @@
 </head><body><canvas id="c" width="512" height="512"></canvas>
 <script type="module">
 import { mount } from '../index.js';
-window.mountGltf = async (url) => {
+window.mountGltf = async (url, envUrl) => {
   const c = document.getElementById('c');
   if (window.bridge) window.bridge.dispose();
-  window.bridge = await mount(c, '../dist/cherry3d-web.wasm', url);
+  window.bridge = await mount(c, '../dist/cherry3d-web.wasm', url, envUrl);
   window.bridge.pause();
   window.gl = c.getContext('webgl2');
   return true;
@@ -16,7 +16,7 @@ window.arrays = () => { const m = window.bridge.exports.memory.buffer, s = windo
   return { sf: new Float32Array(m, s.sf, 12288), si: new Uint32Array(m, s.si, 16384),
            ev: new Uint32Array(m, s.ev, 2048), out: new Uint32Array(m, s.out, 16384),
            df: new Float32Array(m, s.df, 131072), du: new Uint32Array(m, s.du, 65536),
-           db: new Uint8Array(m, s.db, 8388608) }; };
+           db: new Uint8Array(m, s.db, 25165824) }; };
 window.pixels = () => {
   const c = document.getElementById('c'), gl = window.gl;
   const b = new Uint8Array(c.width * c.height * 4);
