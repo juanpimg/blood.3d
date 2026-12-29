@@ -205,16 +205,19 @@ try {
       const o = 192 + i*16;
       sf[o]=1; sf[o+5]=1; sf[o+10]=1; sf[o+12]=(i-50)*0.35; sf[o+15]=1;
     }
-    const run = (imports, n) => {
-      bridge.setImports(imports);
-      for(let i=0;i<10;i++) bridge.frame();
-      const t0 = performance.now();
-      for(let i=0;i<n;i++) bridge.frame();
-      return +((performance.now()-t0)/n).toFixed(4);
-    };
-    const bufferMs = run(false, 400), importsMs = run(true, 400);
+    const samples = {buffer:[], imports:[]};
+    for (let r = 0; r < 6; r++) {
+      for (const imports of [false, true]) {
+        bridge.setImports(imports);
+        for(let i=0;i<20;i++) bridge.frame();
+        const t0 = performance.now();
+        for(let i=0;i<250;i++) bridge.frame();
+        samples[imports ? 'imports' : 'buffer'].push((performance.now()-t0)/250);
+      }
+    }
     bridge.setImports(false);
-    return {draws:si[15], bufferMs, importsMs};
+    const med = xs => { xs.sort((a,b)=>a-b); return +xs[xs.length>>1].toFixed(4); };
+    return {draws:si[15], bufferMs:med(samples.buffer), importsMs:med(samples.imports)};
   })()`);
   console.log('ok: buffer vs imports ms/frame (100 draws)', JSON.stringify(bench));
 
