@@ -6,7 +6,7 @@ y `docs/parity-status.json`. No editar a mano.
 three.js 0.188.0 (tag `r188`, commit `ef8cc6431ec0caea30aa9326dcf5d55d83f77391`).
 Ficheros: `src/` 767 (766 `.js`), `examples/jsm/` 495 (488 `.js`).
 Familias: 330 (P0 71 · P1 92 · P2 109 · P3 58).
-Inventario sha256: `569862a2ec40b53765cd36b360e7db05d2d7fa19889afd8b3446b428e78adc47`.
+Inventario sha256: `8a20241d114a7a3c55f3e4606f9e3ade3e2f27d8e1170f545a792c24a106a398`.
 
 ## P0 (71)
 
