@@ -733,6 +733,50 @@ export function installPbr(host) {
     st.texture = t;
     return 1;
   };
+  // KHR_parallel_shader_compile: el programa del stash (IV/IF) arranca su
+  // compilación al guardar el stash, en paralelo a la decodificación de la
+  // imagen, y gl_draw_stashed solo espera COMPLETION_STATUS_KHR antes de dibujar.
+  const parExt = gl.getExtension('KHR_parallel_shader_compile');
+  const startStashProgram = s => {
+    if (s.iprog || s.ipprog) return;
+    const a = gl.createShader(gl.VERTEX_SHADER), b = gl.createShader(gl.FRAGMENT_SHADER);
+    gl.shaderSource(a, B.IV); gl.compileShader(a);
+    gl.shaderSource(b, B.IF); gl.compileShader(b);
+    const p = gl.createProgram();
+    if (!p) { gl.deleteShader(a); gl.deleteShader(b); return; }
+    gl.attachShader(p, a); gl.attachShader(p, b);
+    const at = ['position', 'normal', 'm_col0', 'm_col1', 'm_col2', 'm_col3'];
+    for (let i = 0; i < 6; i++) gl.bindAttribLocation(p, i, at[i]);
+    gl.bindAttribLocation(p, 7, 'uv');
+    gl.linkProgram(p);
+    s.ipprog = { p, a, b };
+  };
+  const origStash = host.gl_stash_instanced;
+  host.gl_stash_instanced = (x, ...args) => {
+    const h = origStash(x, ...args);
+    const s = S(x);
+    if (s && h) startStashProgram(s);
+    return h;
+  };
+  const origDraw = host.gl_draw_stashed;
+  host.gl_draw_stashed = (x, stash) => {
+    const s = S(x);
+    if (s && !s.iprog && s.ipprog) {
+      const { p, a, b } = s.ipprog;
+      if (parExt) {
+        while (!gl.getProgramParameter(p, parExt.COMPLETION_STATUS_KHR)) {}
+      }
+      const ok = gl.getProgramParameter(p, gl.LINK_STATUS)
+        && gl.getShaderParameter(a, gl.COMPILE_STATUS)
+        && gl.getShaderParameter(b, gl.COMPILE_STATUS);
+      const log = ok ? '' : (gl.getProgramInfoLog(p) || gl.getShaderInfoLog(a)
+        || gl.getShaderInfoLog(b) || 'link failed');
+      gl.deleteShader(a); gl.deleteShader(b); s.ipprog = null;
+      if (!ok) { gl.deleteProgram(p); return fail(s, 'stashed: ' + log); }
+      s.iprog = p;
+    }
+    return origDraw(x, stash);
+  };
   host.gl_pbr_program = x => { const s = init(S(x)); return s ? pbrProg(s) : 0 };
   host.gl_pbr_shadow_program = x => { const s = init(S(x)); return s ? shadowProg(s) : 0 };
   host.gl_pbr_post_program = x => { const s = init(S(x)); return s ? postProg(s) : 0 };

@@ -67,6 +67,9 @@ test "gl-host: JS host upholds the resource lifecycle audit invariants" {
         assert js.contains("s.texShadow.set(handle,")
         assert js.contains("s.bufferByKey.delete(")
         assert js.contains("s.textureByKey.delete(")
+        // Parallel shader compilation of the glTF stash program lives in the bench module.
+        assert bench.contains("KHR_parallel_shader_compile")
+        assert bench.contains("COMPLETION_STATUS_KHR")
         // Timestamp queries live in the bench module, never in the frozen glue.
         assert bench.contains("EXT_disjoint_timer_query_webgl2")
         assert bench.contains("export function attachGpuTimer(gl)")

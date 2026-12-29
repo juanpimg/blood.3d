@@ -55,16 +55,17 @@ export async function createCherryGltf(canvas, wasmBytes, glbBytes, vp) {
   const e = c.e;
   const t1 = performance.now();
   const ptr = allocBytes(e, glbBytes);
-  const pngPtr = e.blood_alloc(65536, 4) >>> 0;
+  const pngCap = Math.max(65536, glbBytes.length);
+  const pngPtr = e.blood_alloc(pngCap, 4) >>> 0;
   const vpPtr = allocFloats(e, vp);
   const metaPtr = e.blood_alloc(16, 4) >>> 0;
   const t2 = performance.now();
-  const stash = e.cherry3d_gltf_load_fast(ptr, glbBytes.length, pngPtr, 65536,
+  const stash = e.cherry3d_gltf_load_fast(ptr, glbBytes.length, pngPtr, pngCap,
     c.session, W, H, vpPtr, 16, metaPtr, 4) >>> 0;
   if (!stash) throw new Error('cherry3d_gltf_load_fast falló: ' + c.host.gl_last_error(c.session));
   const t3 = performance.now();
   const meta = new Uint32Array(e.memory.buffer, metaPtr, 3);
-  const png = new Uint8Array(e.memory.buffer, pngPtr + meta[0], meta[1]).slice();
+  const png = new Uint8Array(e.memory.buffer, pngPtr + meta[0], meta[1]);
   let textured = 0;
   if (meta[2] > 0 && meta[1] > 0) {
     const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
@@ -82,6 +83,9 @@ export async function createCherryGltf(canvas, wasmBytes, glbBytes, vp) {
   const firstFrameMs = performance.now() - t0;
   const phases = {
     instantiate_wasm_ms: +(t1 - t0).toFixed(3),
+    context_ms: +c.contextMs.toFixed(3),
+    wasm_instantiate_ms: +c.wasmMs.toFixed(3),
+    session_ms: +c.sessionMs.toFixed(3),
     copy_glb_ms: +(t2 - t1).toFixed(3),
     decode_and_upload_ms: +(t3 - t2).toFixed(3),
     image_decode_ms: +(t4 - t3).toFixed(3),

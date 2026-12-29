@@ -238,9 +238,8 @@ export function createThreeShadow(canvas, cfg) {
 
 // Carga de un GLB con textura + primer frame: GLTFLoader.parse + batch
 // instanciado con el mismo shader IV/IF y la misma textura del archivo.
-export async function createThreeGltf(canvas, glbBytes, vp) {
+export async function createThreeGltf(canvas, glbBytes, vp, GLTFLoader) {
   const t0 = performance.now();
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const renderer = makeRenderer(canvas);
   const t1 = performance.now();
   const ab = glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength);

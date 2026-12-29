@@ -20,16 +20,34 @@ const log = (s) => { logEl.textContent += s + '\n'; console.log(s); };
 const yieldBrowser = () => new Promise((r) => setTimeout(r, 0));
 
 const wasmCache = new Map();
-async function wasmBytes(url) {
+// Descarga y compila el módulo wasm una vez al arrancar la página, igual que
+// el navegador parsea/compila los módulos ES de three.js antes de las cargas.
+// El tiempo de esta fase fría se publica aparte en module_startup_ms.
+async function wasmModule(url) {
   if (!wasmCache.has(url)) {
-    const t0 = performance.now();
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) throw new Error('fetch ' + url + ': ' + r.status);
-    const b = await r.arrayBuffer();
-    wasmCache.set(url, { bytes: b, fetchMs: performance.now() - t0 });
+    const p = (async () => {
+      const t0 = performance.now();
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('fetch ' + url + ': ' + r.status);
+      let module;
+      if (WebAssembly.compileStreaming) {
+        const t1 = performance.now();
+        module = await WebAssembly.compileStreaming(Promise.resolve(r));
+        const t2 = performance.now();
+        return { module, fetchMs: t1 - t0, compileMs: t2 - t1 };
+      }
+      const b = await r.arrayBuffer();
+      const t1 = performance.now();
+      module = await WebAssembly.compile(b);
+      const t2 = performance.now();
+      return { module, fetchMs: t1 - t0, compileMs: t2 - t1 };
+    })();
+    wasmCache.set(url, p);
   }
-  return wasmCache.get(url).bytes;
+  return wasmCache.get(url);
 }
+let threeGltfLoader = null;
+let threeGltfImportMs = 0;
 
 function makeCanvas(id) {
   const cv = document.createElement('canvas');
@@ -88,11 +106,12 @@ async function instantiatePair(sc, loadIdx, glbPtr) {
   const tCv = makeCanvas('c-three-' + loadIdx);
   let cherry, three, startupCherry, startupThree, firstCherry, firstThree;
   const buildCherry = async () => {
+    const wm = sc.wasm ? (await wasmModule('./' + sc.wasm)).module : null;
     const t0 = performance.now();
-    if (sc.kind === 'many') cherry = await createCherryMany(cCv, await wasmBytes('./web-many.wasm'), sc.cfg);
-    else if (sc.kind === 'instanced') cherry = await createCherryInstanced(cCv, await wasmBytes('./web-instanced.wasm'), sc.cfg);
-    else if (sc.kind === 'shadow') cherry = await createCherryShadow(cCv, await wasmBytes('./web-shadow.wasm'), sc.cfg);
-    else if (sc.kind === 'gltf') cherry = await createCherryGltf(cCv, await wasmBytes('./web-gltf.wasm'), glbPtr, sc.cfg.vp);
+    if (sc.kind === 'many') cherry = await createCherryMany(cCv, wm, sc.cfg);
+    else if (sc.kind === 'instanced') cherry = await createCherryInstanced(cCv, wm, sc.cfg);
+    else if (sc.kind === 'shadow') cherry = await createCherryShadow(cCv, wm, sc.cfg);
+    else if (sc.kind === 'gltf') cherry = await createCherryGltf(cCv, wm, glbPtr, sc.cfg.vp);
     else cherry = createCherryPbr(cCv);
     cherry.frameFixed = cherry.frameFixed || cherry.frame;
     cherry.sync = cherry.sync || (() => syncGl(cherry.gl));
@@ -106,7 +125,7 @@ async function instantiatePair(sc, loadIdx, glbPtr) {
     if (sc.kind === 'many') three = createThreeMany(tCv, sc.cfg);
     else if (sc.kind === 'instanced') three = createThreeInstanced(tCv, sc.cfg);
     else if (sc.kind === 'shadow') three = createThreeShadow(tCv, sc.cfg);
-    else if (sc.kind === 'gltf') three = await createThreeGltf(tCv, glbPtr, sc.cfg.vp);
+    else if (sc.kind === 'gltf') three = await createThreeGltf(tCv, glbPtr, sc.cfg.vp, threeGltfLoader);
     else three = createThreePbr(tCv);
     three.frameFixed = three.frameFixed || three.frame;
     three.sync = three.sync || (() => syncGl(three.gl));
@@ -258,16 +277,31 @@ async function main() {
   })();
   const threeRev = (await import('three')).REVISION;
   const sizes = await (await fetch('./suite-sizes.json')).json();
-  const glbPtr = new Uint8Array(await (await fetch('./grid.glb', { cache: 'no-store' })).arrayBuffer());
+  const glbPtr = new Uint8Array(await (await fetch('./' + (params.get('glb') || 'grid.glb'), { cache: 'no-store' })).arrayBuffer());
+  // Precalienta módulos de ambos motores fuera del cronómetro de cada carga.
+  const onlyList = ONLY ? SCENARIOS.filter((s) => s.id === ONLY || s.id.startsWith(ONLY + '_')) : SCENARIOS;
+  const moduleStartup = { cherry: {}, three: {} };
+  for (const name of [...new Set(onlyList.map((s) => s.wasm).filter(Boolean))]) {
+    const m = await wasmModule('./' + name);
+    moduleStartup.cherry[name] = { fetch_ms: +m.fetchMs.toFixed(3), compile_ms: +m.compileMs.toFixed(3) };
+  }
+  if (onlyList.some((s) => s.kind === 'gltf')) {
+    const t0 = performance.now();
+    threeGltfLoader = (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader;
+    threeGltfImportMs = performance.now() - t0;
+    moduleStartup.three.GLTFLoader = { import_ms: +threeGltfImportMs.toFixed(3) };
+  }
   const result = {
     suite: 'threejs-suite-v1', date: new Date().toISOString(),
     chrome: navigator.userAgent, adapter: adapterInfo, three_revision: threeRev,
     config: { loads: LOADS, rounds: ROUNDS, warmup_ms: WARMUP_MS,
-              resolution: [W, H], sync: 'gl.finish + readPixels(1,1) una vez por lote en ambos' },
+              glb: params.get('glb') || 'grid.glb',
+              resolution: [W, H], sync: 'gl.finish + readPixels(1,1) una vez por lote en ambos',
+              module_startup_ms: moduleStartup },
     sizes_brotli_bytes: sizes,
     scenarios: [],
   };
-  const list = ONLY ? SCENARIOS.filter((s) => s.id === ONLY || s.id.startsWith(ONLY + '_')) : SCENARIOS;
+  const list = onlyList;
   for (const sc of list) {
     log('== ' + sc.id + ' (' + LOADS + ' cargas)');
     const loads = [];

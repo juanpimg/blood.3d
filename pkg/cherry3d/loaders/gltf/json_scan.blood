@@ -130,6 +130,77 @@ fn jc_string(c: Jc) -> Option<(str, Jc)> {
     }
 }
 
+/// Validates and skips one strict JSON string without allocating.
+@inline(never)
+fn jc_skip_string(c: Jc) -> Option<Jc> {
+    if jc_peek(c) != .Some(0x22u8) { return .None }
+    let p = c.p + 1u64
+    loop {
+        if p >= c.b.len() { return .None }
+        let x = c.b[p]
+        if x == 0x22u8 { return .Some(Jc { b: c.b, p: p + 1u64 }) }
+        if x < 0x20u8 { return .None }
+        if x == 0x5Cu8 {
+            p += 1u64
+            if p >= c.b.len() { return .None }
+            let e = c.b[p]
+            if e == 0x22u8 || e == 0x5Cu8 || e == 0x2Fu8 || e == 0x62u8
+                || e == 0x66u8 || e == 0x6Eu8 || e == 0x72u8 || e == 0x74u8 {
+                p += 1u64
+            } else if e == 0x75u8 {
+                p += 1u64
+                let cp0 = jc_hex4(Jc { b: c.b, p })?
+                p += 4u64
+                if cp0 >= 0xD800u32 && cp0 <= 0xDBFFu32 {
+                    if p + 6u64 > c.b.len() { return .None }
+                    if c.b[p] != 0x5Cu8 || c.b[p + 1u64] != 0x75u8 { return .None }
+                    let cp1 = jc_hex4(Jc { b: c.b, p: p + 2u64 })?
+                    if cp1 < 0xDC00u32 || cp1 > 0xDFFFu32 { return .None }
+                    p += 6u64
+                } else if cp0 >= 0xDC00u32 && cp0 <= 0xDFFFu32 {
+                    return .None
+                }
+            } else {
+                return .None
+            }
+        } else {
+            let (_, n) = jc_utf8_scalar(c.b, p)?
+            p += n
+        }
+    }
+}
+
+/// Compares a JSON string key with `key`; fast ASCII path allocates nothing.
+@inline(never)
+fn jc_key_match(c: Jc, key: str) -> Option<(bool, Jc)> {
+    if jc_peek(c) != .Some(0x22u8) { return .None }
+    let start = c.p + 1u64
+    let p = start
+    while p < c.b.len() {
+        let x = c.b[p]
+        if x == 0x22u8 {
+            let n = p - start
+            if n != key.len() { return .Some((false, Jc { b: c.b, p: p + 1u64 })) }
+            let i = 0u64
+            while i < n {
+                if c.b[start + i] != key.byte(i) {
+                    return .Some((false, Jc { b: c.b, p: p + 1u64 }))
+                }
+                i += 1u64
+            }
+            return .Some((true, Jc { b: c.b, p: p + 1u64 }))
+        }
+        if x < 0x20u8 { return .None }
+        if x == 0x5Cu8 || x >= 0x80u8 {
+            // Escaped or non-ASCII key: fall back to the validating decoder.
+            let (k, n) = jc_string(c)?
+            return .Some((k == key, n))
+        }
+        p += 1u64
+    }
+    .None
+}
+
 /// Validates strict RFC 8259 number syntax and returns the offset just past it.
 @inline(never)
 fn jc_num_end(c: Jc) -> Option<u64> {
@@ -481,8 +552,7 @@ fn jc_skip_value(c: Jc, depth: u64) -> Option<Jc> {
             }
         }
     } else if x == 0x22u8 {
-        let (_, n) = jc_string(p)?
-        .Some(n)
+        jc_skip_string(p)
     } else if x == 0x74u8 {
         jc_lit(p, "true")
     } else if x == 0x66u8 {
@@ -512,7 +582,7 @@ fn jc_obj_end(c: Jc) -> Option<Jc> {
     let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
     if jc_peek(p) == .Some(0x7Du8) { return .Some(Jc { b: p.b, p: p.p + 1u64 }) }
     loop {
-        let (_, n) = jc_string(p)?
+        let n = jc_skip_string(p)?
         p = jc_ws(n)
         if jc_peek(p) != .Some(0x3Au8) { return .None }
         p = jc_skip_value(jc_ws(Jc { b: p.b, p: p.p + 1u64 }), 1u64)?
@@ -532,11 +602,11 @@ fn jc_find(c: Jc, key: str) -> Option<Jc> {
     let p = jc_ws(Jc { b: c.b, p: c.p + 1u64 })
     if jc_peek(p) == .Some(0x7Du8) { return .None }
     loop {
-        let (k, n) = jc_string(p)?
+        let (matched, n) = jc_key_match(p, key)?
         p = jc_ws(n)
         if jc_peek(p) != .Some(0x3Au8) { return .None }
         p = jc_ws(Jc { b: p.b, p: p.p + 1u64 })
-        if k == key { return .Some(p) }
+        if matched { return .Some(p) }
         p = jc_skip_value(p, 1u64)?
         p = jc_ws(p)
         if jc_peek(p) != .Some(0x2Cu8) { return .None }

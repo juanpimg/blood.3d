@@ -35,6 +35,11 @@ cp "$HERE"/suite-threejs.html "$HERE"/suite.js "$HERE"/suite-common.js \
    "$HERE"/shaders.js "$HERE"/grid.glb "$HERE"/cherry3d-material-chart.html "$HERE"/material-chart.html \
    "$WORK/"
 python3 "$WORK/suite-pbr-gen.py" "$WORK/suite-pbr-impl.js"
+GLB_NAME=grid.glb
+if [ -n "${SUITE_GLB:-}" ]; then
+    cp "$SUITE_GLB" "$WORK/bench.glb"
+    GLB_NAME=bench.glb
+fi
 
 # 1) Módulos wasm: reutiliza WASM_DIR si se da, si no compila desde el checkout.
 for ex in web-many web-instanced web-shadow web-gltf; do
@@ -62,9 +67,9 @@ for f in build/three.module.min.js build/three.core.js \
 done
 
 # 3) Tamaños brotli (calidad 11) de lo que cada escena necesita descargar.
-node - "$WORK" <<'JS'
+node - "$WORK" "$GLB_NAME" <<'JS'
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const work = process.argv[2];
+const work = process.argv[2], glbName = process.argv[3];
 const brotli = (p) => zlib.brotliCompressSync(fs.readFileSync(path.join(work, p)), {
   params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
 const file = (p) => ({ brotli_bytes: brotli(p), raw_bytes: fs.statSync(path.join(work, p)).size });
@@ -91,7 +96,8 @@ const out = {
     many: threeCore, instanced: threeCore, shadow: threeCore,
     gltf: threeGltf, pbr: threeCore,
   },
-  asset_grid_glb_brotli_bytes: brotli('grid.glb'),
+  asset_glb: glbName,
+  asset_grid_glb_brotli_bytes: brotli(glbName),
 };
 fs.writeFileSync(path.join(work, 'suite-sizes.json'), JSON.stringify(out, null, 2));
 console.log('suite: brotli wasm', Object.fromEntries(Object.entries(wasm).map(([k, v]) => [k, v.brotli_bytes])));
@@ -115,7 +121,7 @@ while time.monotonic() < deadline:
 sys.exit("suite: local server did not start")
 PY
 
-URL="http://127.0.0.1:$PORT/suite-threejs.html?loads=${SUITE_LOADS:-5}&rounds=${SUITE_ROUNDS:-5}"
+URL="http://127.0.0.1:$PORT/suite-threejs.html?loads=${SUITE_LOADS:-5}&rounds=${SUITE_ROUNDS:-5}&warmup=${SUITE_WARMUP:-800}&glb=$GLB_NAME"
 if [ -n "${SUITE_ONLY:-}" ]; then URL="$URL&only=$SUITE_ONLY"; fi
 echo "suite: $URL"
 setsid "$CHROME" --headless=new --no-sandbox --disable-dev-shm-usage \

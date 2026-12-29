@@ -12,6 +12,18 @@ fn decode_doc(s: str) -> Result<RawDoc, GltfError> {
     }
 }
 
+
+test "raw_json: escaped object keys match and skipped strings stay strict" {
+    let ok = "{\"asset\":{\"version\":\"2.0\"},\"no\\u0064es\":[{\"mesh\":0,\"name\":\"ok\"}],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}"
+    let d = decode_doc(ok)?
+    assert d.nodes.len() == 1u64
+    assert (d.nodes[0u64].mesh ?? 9u32) == 0u32
+    let bad_escape = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[],\"unknown\":\"\\q\"}"
+    assert decode_doc(bad_escape) is .Err(_)
+    let bad_surrogate = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[],\"unknown\":\"\\uD83D\"}"
+    assert decode_doc(bad_surrogate) is .Err(_)
+}
+
 test "raw_json: required fields, defaults and optional arrays" {
     let d = decode_doc("{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"accessors\":[],\"bufferViews\":[]}")?
     assert d.asset.version == "2.0"

@@ -875,3 +875,103 @@ sin cambios.
   `GLTFLoader` sigue siendo 0,6–6,1 ms más rápido en la carga fría
   (1,04–1,36× en las dos ejecuciones); no se ha eliminado por completo.
 - Sin cambios en WebGPU, backend nativo ni `js/web` / `examples/web-runtime`.
+
+## Carga glTF: medición equivalente, 20 cargas en frío y GLB grande (2026-12-29)
+
+### Equivalencia de la medida
+
+El arnés anterior no medía lo mismo en ambos motores: cherry3d compilaba
+`web-gltf.wasm` dentro de cada carga (`WebAssembly.instantiate(bytes)`),
+mientras three.js ya tenía parseados/compilados `three.module.min.js` y
+`GLTFLoader.js` al cargar la página; además la primera carga de glTF incluía
+`import('three/addons/loaders/GLTFLoader.js')` dentro del cronómetro. Corregido
+en ambos: `suite.js` descarga y compila el wasm una sola vez con
+`WebAssembly.compileStreaming` antes de las cargas y `instantiateBlood` recibe
+el `WebAssembly.Module`; `GLTFLoader` se importa una vez antes del bucle. La
+carga fría de módulos se publica aparte en `config.module_startup_ms` (wasm
+41 883 B brotli: fetch 7,4–24,3 ms + compile 7,7–14,2 ms; `GLTFLoader` 33,9–71,2
+ms de import). Por carga se mide ahora lo mismo en ambos: contexto WebGL +
+instanciación/creación del renderer, copia del GLB (descarga prefetch fuera del
+cronómetro en ambos), parseo/decodificación, decodificación de imagen, subida
+de buffers/textura, compilación de shaders (dentro del primer draw) y primer
+draw + `gl.finish()` + `readPixels(1,1)`. El GLB se prefetchea antes de las
+cargas para ambos; la compilación de shaders de cherry3d arranca al guardar el
+stash y se espera en el primer draw (en paralelo a `createImageBitmap`).
+
+### Varianza y método
+
+La máquina estuvo compartida con otros agentes (loadavg 1 min entre 28 y 95
+durante las medidas). Cada ejecución hace 20 cargas frías por motor con orden
+alterno (pares: carga par cherry3d primero, impar three.js primero), 5 lotes de
+frames por carga. El rango por carga es enorme (p. ej. 22–416 ms en cherry3d)
+por contención de CPU/GPU y page faults; por eso la comparación fiable es la
+ratio emparejada por carga (mismo estado de la máquina para ambos motores) y no
+la mediana absoluta entre ejecuciones distintas. Raw:
+[`raw-gltf20-before-small.json`](browser/out/threejs-suite/raw-gltf20-before-small.json),
+[`raw-gltf20-after-small.json`](browser/out/threejs-suite/raw-gltf20-after-small.json),
+[`raw-gltf20-before-large.json`](browser/out/threejs-suite/raw-gltf20-before-large.json),
+[`raw-gltf20-after-large.json`](browser/out/threejs-suite/raw-gltf20-after-large.json).
+«Antes» es `93e9b930` (wasm y host sin optimizar) con el arnés ya equivalente;
+«después» es el commit de esta sección.
+
+GLB pequeño = `grid.glb` (15 088 B, 300 nodos, PNG 64²). GLB grande generado
+en `/tmp/opencode/large.glb` (no commiteado): 6 356 272 B, 99 846 vértices,
+589 824 índices u32, PNG 512² de 787 252 B, 300 nodos, misma malla/material que
+la rejilla; ambos motores dan 100 % de píxeles exactos y 1 draw.
+
+### GLB pequeño (mediana [min, max] de 20 cargas, ms)
+
+| Fase | c3d antes | c3d después | r188 antes | r188 después |
+|---|---:|---:|---:|---:|
+| contexto / setup | 14,7 [6,0–38,0] | 29,3 [8,3–67,4] | 26,9 [12,9–98,5] | 59,1 [26,5–153,0] |
+| instancia wasm | 0,1 [0,0–0,3] | 0,1 [0,0–0,3] | — | — |
+| copia GLB | 0,1 [0,0–0,6] | 0,1 [0,0–0,2] | (en parse) | (en parse) |
+| decode + upload / parse | 15,4 [10,7–35,7] | 18,8 [10,6–65,0] | 28,6 [13,5–61,1] | 54,6 [21,4–248,4] |
+| imagen / batch+textura | 6,2 [1,4–29,9] | 11,6 [2,8–224,3] | 0,7 [0,4–7,2] | 0,9 [0,5–19,5] |
+| primer draw + sync | 12,6 [3,3–59,0] | 22,9 [4,4–50,3] | 15,4 [6,7–43,5] | 18,9 [6,8–107,0] |
+| **total carga + 1er frame** | **53,7 [32,9–134,8]** | **97,2 [43,3–416,4]** | **76,2 [36,9–197,8]** | **141,3 [62,6–428,0]** |
+| ratio c/t por carga (mediana) | 0,734 | **0,630** | — | — |
+| frame estacionario c/t (ms) | 0,386 / 0,432 | 0,559 / 0,784 | — | — |
+
+### GLB grande (mediana [min, max] de 20 cargas, ms)
+
+| Fase | c3d antes | c3d después | r188 antes | r188 después |
+|---|---:|---:|---:|---:|
+| contexto / setup | 31,7 [4,1–101,1] | 29,9 [7,4–134,7] | 50,3 [12,6–171,6] | 92,7 [7,7–248,3] |
+| copia GLB | 11,1 [2,9–50,2] | 14,8 [2,9–47,0] | (en parse) | (en parse) |
+| decode + upload / parse | 96,5 [39,8–397,2] | 145,5 [39,1–371,7] | 127,3 [24,8–279,5] | 143,0 [22,3–412,0] |
+| imagen / batch+textura | 28,3 [4,9–64,8] | 43,1 [5,1–187,5] | 2,3 [0,4–11,4] | 1,8 [0,9–29,1] |
+| primer draw + sync | 103,2 [77,0–184,5] | 117,0 [76,4–312,6] | 165,8 [103,2–250,2] | 207,2 [117,7–345,5] |
+| **total carga + 1er frame** | **288,3 [131,2–693,4]** | **362,7 [131,2–850,6]** | **346,5 [141,7–567,8]** | **497,3 [149,0–924,3]** |
+| ratio c/t por carga (mediana) | 0,868 | **0,783** | — | — |
+| frame estacionario c/t (ms) | 92,6 / 113,7 | 94,1 / 118,6 | — | — |
+
+(La carga de la máquina fue ~41–53 en el pequeño «antes» y ~28–59 en el grande
+«antes», y ~92–95 en las medidas «después»; los valores absolutos no son comparables entre ejecuciones, la ratio
+emparejada sí. En una ejecución previa con carga ~48–55 el total pequeño fue
+41,4 vs 65,3 ms y el grande 153,8 vs 188,7 ms.)
+
+### Optimizaciones y qué queda
+
+- `json_scan.blood`: `jc_skip_string` valida/salta cadenas sin asignar y
+  `jc_key_match` compara claves ASCII sin asignar (con fallback validado para
+  escapes/UTF-8); elimina decenas de miles de `str` por GLB.
+- `examples/web-gltf/main.blood`: `frame_of` reserva capacidad exacta, copia
+  índices con `append_copy`, ruta rápida de normales/UV completos y copia el PNG
+  con `std.slice.copy_bytes` en vez de byte a byte.
+- `gl-host-bench.js`: compilación paralela del programa del stash con
+  `KHR_parallel_shader_compile` (arranca en `gl_stash_instanced` y espera en
+  `gl_draw_stashed`), solapada con la decodificación de imagen; `gl-host.js`
+  sigue en 20 477 B (B-JS-GLUE ≤ 20 480 B; el host compartido brotli pasa de
+  23 655 a 24 189 B y `web-gltf.wasm` de 41 134 a 41 883 B).
+- `suite-cherry.js`: sin `.slice()` extra del PNG y buffer de imagen del tamaño
+  del GLB para admitir texturas grandes.
+- **No queda derrota en el total**: cherry3d gana la mediana en las 4
+  ejecuciones (pequeño y grande, antes y después) y la ratio emparejada mejora
+  de 0,734→0,630 (pequeño) y 0,868→0,783 (grande). Sigue perdiendo la fase
+  aislada de decode+upload del GLB grande frente al `parse` de r188 (que no
+  intercala ni sube buffers hasta el primer draw; cherry3d sube en el load y
+  aun así gana el total) y la decodificación de imagen aislada frente al
+  `batch` de r188 (que la hace dentro de `parse`). El frame estacionario sigue
+  ganando 1,12–1,40×. No se pudo remedir en máquina ociosa por la carga
+  externa sostenida (loadavg 40–95).

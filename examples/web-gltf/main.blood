@@ -32,24 +32,39 @@ fn frame_of(g: cherry3d.loaders.gltf.Gltf, vp: [f32]) -> cherry3d.host.web.gl.Gl
     // se construye el stream de 8 floats directamente desde los atributos
     // separados, sin materializar primero un `interleaved()` intermedio.
     let vcount = p.positions.len() / 3u64
+    f.vertices = Vec.with_capacity<f32>(vcount * 8u64)
+    f.indices = Vec.with_capacity<u32>(p.indices.len())
+    f.instances = Vec.with_capacity<f32>(g.draws.len() * 16u64)
     let i = 0u64
-    while i < vcount {
-        let b = i * 3u64
-        f.vertices.push(p.positions[b])
-        f.vertices.push(p.positions[b + 1u64])
-        f.vertices.push(p.positions[b + 2u64])
-        f.vertices.push(normal_at(p, i, 0u64))
-        f.vertices.push(normal_at(p, i, 1u64))
-        f.vertices.push(normal_at(p, i, 2u64))
-        f.vertices.push(uv_at(p, i, 0u64))
-        f.vertices.push(uv_at(p, i, 1u64))
-        i += 1u64
+    if p.normals.len() >= vcount * 3u64 && p.uvs.len() >= vcount * 2u64 {
+        while i < vcount {
+            let b = i * 3u64
+            let u = i * 2u64
+            f.vertices.push(p.positions[b])
+            f.vertices.push(p.positions[b + 1u64])
+            f.vertices.push(p.positions[b + 2u64])
+            f.vertices.push(p.normals[b])
+            f.vertices.push(p.normals[b + 1u64])
+            f.vertices.push(p.normals[b + 2u64])
+            f.vertices.push(p.uvs[u])
+            f.vertices.push(p.uvs[u + 1u64])
+            i += 1u64
+        }
+    } else {
+        while i < vcount {
+            let b = i * 3u64
+            f.vertices.push(p.positions[b])
+            f.vertices.push(p.positions[b + 1u64])
+            f.vertices.push(p.positions[b + 2u64])
+            f.vertices.push(normal_at(p, i, 0u64))
+            f.vertices.push(normal_at(p, i, 1u64))
+            f.vertices.push(normal_at(p, i, 2u64))
+            f.vertices.push(uv_at(p, i, 0u64))
+            f.vertices.push(uv_at(p, i, 1u64))
+            i += 1u64
+        }
     }
-    let k = 0u64
-    while k < p.indices.len() {
-        f.indices.push(p.indices[k])
-        k += 1u64
-    }
+    f.indices.append_copy(p.indices)
     // One instance per draw whose mesh is primitive 0.
     let d = 0u64
     let emitted = 0u32
@@ -188,11 +203,7 @@ pub fn load_fast(bytes: [u8], mut png_out: [u8], session: u32, width: u32, heigh
         let ibuf = cherry3d.host.web.gl.Gl.upload_once(session, 2u32, f.index_id, ibytes.view_of())
         let instbuf = cherry3d.host.web.gl.Gl.upload_once(session, 3u32, f.instance_id, nbytes.view_of())
         if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
-        let i = 0u64
-        while i < imglen {
-            png_out[i] = g.images[0u64].bytes[i]
-            i += 1u64
-        }
+        let _ = std.slice.copy_bytes(mut png_out, g.images[0u64].bytes)
         meta[0u64] = 0u32
         meta[1u64] = imglen.to_u32()
         meta[2u64] = g.images.len().to_u32()

@@ -174,26 +174,37 @@ export function stats(samples) {
            max: +s[s.length - 1].toFixed(4), samples: samples.map((v) => +v.toFixed(4)) };
 }
 
+import { createGlHost } from './gl-host.js';
+
 // Instancia un módulo wasm con el host WebGL2 de cherry3d y sincronización
 // manual: una sincronización por lote, exactamente igual que en three.js.
-export async function instantiateBlood(canvas, wasmBytes) {
+// Acepta un WebAssembly.Module ya compilado (equivalente al parseo/compilación
+// de los módulos ES de three.js, hecha una vez al cargar la página).
+export async function instantiateBlood(canvas, wasm) {
   let instanceRef = null;
-  let host;
-  const { createGlHost } = await import('./gl-host.js');
-  host = createGlHost(canvas, () => instanceRef.exports);
+  const t0 = performance.now();
+  const host = createGlHost(canvas, () => instanceRef.exports);
   if (!host) throw new Error('WebGL2 no disponible para cherry3d');
   const gl = canvas.getContext('webgl2');
   host.gl_end_frame = () => {};
   const sync = () => syncGl(gl);
-  const started = performance.now();
-  const { instance } = await WebAssembly.instantiate(wasmBytes.slice(0), { env: host });
+  const t1 = performance.now();
+  let instance;
+  if (wasm instanceof WebAssembly.Module) {
+    instance = await WebAssembly.instantiate(wasm, { env: host });
+  } else {
+    instance = (await WebAssembly.instantiate(wasm.slice(0), { env: host })).instance;
+  }
+  const t2 = performance.now();
   instanceRef = instance;
   host.setMemory(instance.exports.memory);
   if (instance.exports.__wasm_call_ctors) instance.exports.__wasm_call_ctors();
   const session = host.gl_create_session(W, H);
   if (!session) throw new Error('no se pudo crear la sesión WebGL2');
-  const startupMs = performance.now() - started;
-  return { host, gl, instance, e: instance.exports, session, sync, startupMs };
+  const t3 = performance.now();
+  const startupMs = t3 - t0;
+  return { host, gl, instance, e: instance.exports, session, sync, startupMs,
+           contextMs: t1 - t0, wasmMs: t2 - t1, sessionMs: t3 - t2 };
 }
 
 export function allocFloats(e, arr) {
