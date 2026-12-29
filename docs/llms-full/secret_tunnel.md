@@ -22,7 +22,7 @@ API pública documentada: 1 items en 1 ficheros. Cada firma y su doc comment vie
 ### `pub fn main() -> u8`
 
 "El túnel secreto": a deterministic 4 s vertical 3D short built with the
-cherry.3d scene graph, geometry/material stores and CPU PBR render pass.
+cherry3d scene graph, geometry/material stores and CPU PBR render pass.
 
 Three phases: a cutaway night house with a red figure upstairs, a hinged
 trapdoor opening above a ladder as a blue figure descends, and a chase

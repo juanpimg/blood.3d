@@ -269,9 +269,9 @@ An error of the animation data.
 - `UnsortedTimes`: Times are not strictly increasing.
 - `BadCubicLayout`: A cubic track needs three values per key and a multiple of five inputs.
 
-### `pub fn AnimError.b3d_id(e: AnimError) -> str`
+### `pub fn AnimError.c3d_id(e: AnimError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0046` .. `B3D-0049`.
+Stable diagnostic code of `e`: `C3D-0046` .. `C3D-0049`.
 
 ### `pub struct Clip`
 

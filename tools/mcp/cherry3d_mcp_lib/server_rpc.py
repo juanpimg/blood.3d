@@ -112,7 +112,7 @@ class ServerRpcMixin:
     def resources_list(self) -> dict[str, Any]:
         resources: list[dict[str, Any]] = [
             {"uri": "cherry3d://docs/llms.txt", "name": "llms.txt", "mimeType": "text/plain",
-             "description": "cherry.3d AI index"},
+             "description": "cherry3d AI index"},
         ]
         docs_dir = self.cfg.workspace / "docs" / "llms-full"
         if docs_dir.is_dir():

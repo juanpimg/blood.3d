@@ -10,7 +10,7 @@ La referencia de paridad es three.js **0.188.0** (tag `r188`), pinneada en
 
 ## Diferencias intencionales (`D-01`..`D-09`)
 
-| ID | three.js | cherry.3d | Motivo | Receta de migración | Familias afectadas |
+| ID | three.js | cherry3d | Motivo | Receta de migración | Familias afectadas |
 |---|---|---|---|---|---|
 | D-01 | `Object3D` con herencia y banderas `is*` (`isMesh`, `isLight`…) | `NodeId` + `Node` + `Payload` + stores tipados | Blood no tiene herencia; la composición es nativa | Sustituir `new Mesh(geometry, material)` y los `if (obj.isMesh)` por un alta de nodo con su `kind`/`Payload` en la escena, y discriminar por el payload o el `kind`, nunca por bandera `is*` | M-17, O-01 |
 | D-02 | Mutación in-place (`mesh.position.x = …`, `obj.rotation.y = …`) | `graph.set_local(id, Trs…)` a través del dueño | Préstamos sin setters mágicos: el dueño de la escena controla cuándo cambia el grafo | Leer con `local(id)` solo durante la operación; escribir con `set_local`/`set_trs`; no guardar la referencia al `Trs` entre llamadas ni mutarla después | O-01 |

@@ -94,7 +94,7 @@ pub fn Primitive.interleaved(p: Primitive) -> Vec<f32> {
     out
 }
 
-/// A material as glTF describes it, narrowed to what cherry.3d shades.
+/// A material as glTF describes it, narrowed to what cherry3d shades.
 @derive(Copy, Eq, Show)
 pub struct Material {
     /// Linear base colour.
@@ -374,14 +374,14 @@ pub enum GltfError {
     NoPosition { mesh: u32 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.
-pub fn GltfError.b3d_id(e: GltfError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0040` .. `C3D-0045`.
+pub fn GltfError.c3d_id(e: GltfError) -> str {
     match e {
-        .NotGltf { .. } => "B3D-0040"
-        .BadVersion { .. } => "B3D-0041"
-        .MissingField { .. } => "B3D-0042"
-        .AccessorOutOfRange { .. } => "B3D-0043"
-        .UnsupportedComponent { .. } => "B3D-0044"
-        .NoPosition { .. } => "B3D-0045",
+        .NotGltf { .. } => "C3D-0040"
+        .BadVersion { .. } => "C3D-0041"
+        .MissingField { .. } => "C3D-0042"
+        .AccessorOutOfRange { .. } => "C3D-0043"
+        .UnsupportedComponent { .. } => "C3D-0044"
+        .NoPosition { .. } => "C3D-0045",
     }
 }

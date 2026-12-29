@@ -1,7 +1,7 @@
 # Arquitectura
 
-Resumen de la arquitectura de cherry.3d a partir de §2 del roadmap
-([`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`](superpowers/plans/2026-12-23-cherry-3d-roadmap.md)).
+Resumen de la arquitectura de cherry3d a partir de §2 del roadmap
+([`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md)).
 El roadmap es la especificación: si algo diverge, manda el roadmap.
 
 ## 1. Árbol de módulos

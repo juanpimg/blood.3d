@@ -121,7 +121,7 @@ test "raw_json: strict number syntax and unknown nested values are enforced" {
     }
 }
 
-test "raw_json: decode_json maps parser failure to B3D-0040 at the JSON offset" {
+test "raw_json: decode_json maps parser failure to C3D-0040 at the JSON offset" {
     let json = json_bytes("{not valid")
     let glb: Vec<u8> = Vec.new()
     glb.push(0x67u8); glb.push(0x6Cu8); glb.push(0x54u8); glb.push(0x46u8)
@@ -131,8 +131,8 @@ test "raw_json: decode_json maps parser failure to B3D-0040 at the JSON offset" 
     glb.push(0x4Au8); glb.push(0x53u8); glb.push(0x4Fu8); glb.push(0x4Eu8)
     let i = 0u64
     while i < 8u64 { glb.push(json[i]); i += 1u64 }
-    let got = try { let _ = decode(glb.view_of())?; "" } catch { e => e.b3d_id() }
-    assert got == "B3D-0040"
+    let got = try { let _ = decode(glb.view_of())?; "" } catch { e => e.c3d_id() }
+    assert got == "C3D-0040"
 }
 
 test "raw_json: custom f64 scanner is bit-exact against std.num.parse_f64" {

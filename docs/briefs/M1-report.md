@@ -41,7 +41,7 @@ en la rama `m1-scene-graph`, con TDD por unidad y todas las puertas en verde el
 - `scene.blood`: `Scene` con `Names`, stores laterales, user data por
   `NodeId`, altas con rollback, cierre en orden grafo → payloads → stores y
   auditoría.
-- `error.blood`: `SceneError` con `b3d_id` (`B3D-0005`..`0009`) y `describe`.
+- `error.blood`: `SceneError` con `c3d_id` (`C3D-0005`..`0009`) y `describe`.
 - `wasm_probe.blood`: `cherry3d.scene.wasm_probe.main() -> u8`.
 
 ### E-3 · Tests
@@ -68,7 +68,7 @@ el test de modelo (`verify.spec(...).explore(...).conform(...)`).
 ### E-6 · Documentación
 
 `docs/layouts.md` (`Node` 180 B ≤ 192 y `Trs` 40 B congelados, tabla de 13
-campos con offsets), `docs/errors.md` (B3D-0005..0009), `docs/package-meta.tsv`
+campos con offsets), `docs/errors.md` (C3D-0005..0009), `docs/package-meta.tsv`
 y `docs/packages.md` regenerado, `docs/m1-closure.md`, `docs/parity-status.json`
 (`test_id` en M-17, O-01, O-02, O-03, O-13 y O-15; estado `pending` y
 `example_id` vacío) con el inventario regenerado, `pkg/cherry3d/scene/AGENTS.md`

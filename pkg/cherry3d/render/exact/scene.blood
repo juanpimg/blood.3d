@@ -46,7 +46,7 @@ pub struct ExactCamera {
     pub viewport: [u32; 4]
 }
 
-/// Canonical, deterministic per-frame snapshot (`B3DX` v1, little-endian).
+/// Canonical, deterministic per-frame snapshot (`C3DX` v1, little-endian).
 /// Every field is written in declaration order with no padding. `hdr_q` holds
 /// Q16.16 display-linear RGBA values and `visibility` holds an encoded
 /// `ExactVisibility` plane.
@@ -81,7 +81,7 @@ pub struct ExactScene {
     pub dither: bool
 }
 
-/// Encodes `ExactScene` into the canonical unpadded `B3DX` v1 byte format.
+/// Encodes `ExactScene` into the canonical unpadded `C3DX` v1 byte format.
 pub fn encode_exact_scene(s: view ExactScene) -> Vec<u8> {
     let out = Vec.new<u8>()
     put_u8(mut out, 0x42u8)
@@ -147,7 +147,7 @@ pub fn encode_exact_scene(s: view ExactScene) -> Vec<u8> {
     out
 }
 
-/// Decodes a `B3DX` v1 byte slice into an `ExactScene`.
+/// Decodes a `C3DX` v1 byte slice into an `ExactScene`.
 pub fn decode_exact_scene(bytes: [u8]) -> ExactScene fails { ExactError } {
     let r = reader_new(bytes)
     let _ = check_header(mut r)?
@@ -232,7 +232,7 @@ pub fn decode_exact_scene(bytes: [u8]) -> ExactScene fails { ExactError } {
     }
 }
 
-/// BLAKE3 hash of the canonical `B3DX` encoding of `s`.
+/// BLAKE3 hash of the canonical `C3DX` encoding of `s`.
 pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32] {
     std.hash.blake3(encode_exact_scene(s))
 }

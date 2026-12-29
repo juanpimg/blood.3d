@@ -1,8 +1,8 @@
-# Plan: juego web táctil para testear cherry.3d
+# Plan: juego web táctil para testear cherry3d
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Sustituir `examples/web-game` por un juego jugable en iPhone desde el navegador (WASM + WebGL2, controles táctiles) que ejerce de banco de pruebas de punta a punta de cherry.3d en móvil.
+**Goal:** Sustituir `examples/web-game` por un juego jugable en iPhone desde el navegador (WASM + WebGL2, controles táctiles) que ejerce de banco de pruebas de punta a punta de cherry3d en móvil.
 
 **Architecture:** La lógica determinista del juego vive en Blood (`examples/web-touch/main.blood`, a `dt` fijo y semilla fija) y habla con el navegador mediante el `extern service Gl` de `pkg/cherry3d/host.web/gl`. Un host JS minimalista (`examples/web-touch/host.js`) traduce eventos `pointer*` a un buffer plano de estado, dibuja con `draw_elements_instanced` y presenta el HUD con CSS de safe-area. El juego expone `cherry3d_touch_step`/`cherry3d_touch_draw` y un contador de píxeles iluminados para verificación automatizada.
 

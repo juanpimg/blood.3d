@@ -12,9 +12,9 @@ pub struct Program {
 }
 
 /// Loads a module for any target (the VM-checked subset of `pkg/shader`) with
-/// the cherry.3d prelude available to it.
+/// the cherry3d prelude available to it.
 ///
-/// `pkg/shader` assembles its own prelude ahead of the module, so cherry.3d's
+/// `pkg/shader` assembles its own prelude ahead of the module, so cherry3d's
 /// helpers are prepended to `source` instead: the helpers then sit after
 /// `pkg/shader`'s prelude in the assembled module and can call it.
 pub fn load(id: str, source: str) -> Program fails { shader.Error } {
@@ -23,7 +23,7 @@ pub fn load(id: str, source: str) -> Program fails { shader.Error } {
     Program { sh, values }
 }
 
-/// Loads a module restricted to the GPU-safe subset, with the cherry.3d prelude
+/// Loads a module restricted to the GPU-safe subset, with the cherry3d prelude
 /// available to it.
 pub fn gpu(id: str, source: str) -> Program fails { shader.Error } {
     let sh = shader.gpu_source(id, with_prelude(source))?
@@ -31,7 +31,7 @@ pub fn gpu(id: str, source: str) -> Program fails { shader.Error } {
     Program { sh, values }
 }
 
-/// `source` with the cherry.3d prelude in front of it.
+/// `source` with the cherry3d prelude in front of it.
 fn with_prelude(source: str) -> str {
     let out = std.bytes.Bytes.new()
     out.push_str(PRELUDE)

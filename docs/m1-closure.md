@@ -16,7 +16,7 @@ desviación lleva `Note` no vacía.
 | no-gpu | `tools/ai-gates.sh no-gpu` | verde | pass | goldens, docs, suite y no-mutable-globals |
 | gates | `tools/ai-gates.sh check`, `lint`, `test`, `docs` | una suborden por invocación, verde | pass | |
 | context | `tools/check-context.sh` | `scene/AGENTS.md` ≤ 200 | pass | 129 líneas |
-| b3d | `tools/check-b3d.sh` | B3D-0005..0009 registrados y testeados | pass | 9 códigos |
+| c3d | `tools/check-c3d.sh` | C3D-0005..0009 registrados y testeados | pass | 9 códigos |
 | packages | `tools/gen-packages.sh --check` | sin diff | pass | fila `cherry3d.scene` en `package-meta.tsv` |
 | parity | `tools/parity/check.sh` | partición exacta, filas `pending` | pass | `test_id` en M-17, O-01, O-02, O-03, O-13, O-15; `example_id` vacío |
 | wasm | `tools/ci.sh wasm` | incluye `dist/wasm-scene-probe.wasm` | pass | 13 330 B |

@@ -22,7 +22,7 @@ pub struct HdrImage {
     pub pixels: Vec<f32>
 }
 
-/// Typed error reported by texture decoders (`B3D-0060..0062`).
+/// Typed error reported by texture decoders (`C3D-0060..0062`).
 @derive(Copy, Eq, Show)
 pub enum TextureError {
     /// Missing or invalid format header.
@@ -33,12 +33,12 @@ pub enum TextureError {
     UnsupportedFormat
 }
 
-/// Stable diagnostic code of `e`: `B3D-0060` .. `B3D-0062`.
-pub fn TextureError.b3d_id(e: TextureError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0060` .. `C3D-0062`.
+pub fn TextureError.c3d_id(e: TextureError) -> str {
     match e {
-        .BadHeader { .. } => "B3D-0060"
-        .Truncated { .. } => "B3D-0061"
-        .UnsupportedFormat => "B3D-0062"
+        .BadHeader { .. } => "C3D-0060"
+        .Truncated { .. } => "C3D-0061"
+        .UnsupportedFormat => "C3D-0062"
     }
 }
 

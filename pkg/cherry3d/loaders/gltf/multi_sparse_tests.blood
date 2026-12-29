@@ -74,7 +74,7 @@ test "m17: sparse accessor overrides target vertex position cleanly" {
     assert v[0u64] == 0.0f32
 }
 
-test "m17: sparse accessor with out-of-range index fails with B3D-0043" {
+test "m17: sparse accessor with out-of-range index fails with C3D-0043" {
     let bin: Vec<u8> = Vec.new()
     let i = 0u64
     while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
@@ -84,5 +84,5 @@ test "m17: sparse accessor with out-of-range index fails with B3D-0043" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":4}]}],\"buffers\":[{\"byteLength\":52}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":2},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0],\"sparse\":{\"count\":1,\"indices\":{\"bufferView\":1,\"componentType\":5123},\"values\":{\"bufferView\":2}}}]}"
     let glb = pack_glb(json, bin.view_of())
     let err: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if err is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+    if err is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
 }

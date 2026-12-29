@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.testing
 
-Arnés **test-only** de `cherry.3d`: compatibilidad GPU modelada como metadatos y
+Arnés **test-only** de `cherry3d`: compatibilidad GPU modelada como metadatos y
 smoke tests sobre `Gpu.Sim`. No entra en un bundle de producción, no nombra FFI
 ni `ui`, y no tiene código de producción propio salvo el modelo de
 `gpu_compat.blood`, la descripción de escena de `scene.blood`, el arnés de

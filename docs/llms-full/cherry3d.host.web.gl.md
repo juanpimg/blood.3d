@@ -61,9 +61,9 @@ An error of the WebGL2 host.
 - `BadProgram`: A shader or program failed to compile or link.
 - `BadBuffer`: A buffer upload failed.
 
-### `pub fn GlError.b3d_id(e: GlError) -> str`
+### `pub fn GlError.c3d_id(e: GlError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0037` .. `B3D-0039`.
+Stable diagnostic code of `e`: `C3D-0037` .. `C3D-0039`.
 
 ### `pub struct GlStats`
 

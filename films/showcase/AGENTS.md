@@ -1,6 +1,6 @@
 # AGENTS · showcase («Materia y luz»)
 
-Corto de escaparate PBR del motor realista cherry.3d: **1080×1920 vertical**,
+Corto de escaparate PBR del motor realista cherry3d: **1080×1920 vertical**,
 **30 s a 30 fps (900 frames)**, `quality: final`, `backend: cpu_raster`,
 `post: neutral` (todo el gradado se hace una sola vez en `scene.blood`, sin
 doble ACES), semilla `20261225`. Cinco planos encadenados (`umbral`,

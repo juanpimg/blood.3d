@@ -1,7 +1,7 @@
 # AGENTS · cherry3d.shader
 
 WGSL como dato: descriptores de uniforms con el layout de WGSL, un `Program`
-que delega en `pkg/shader` y el prelude mínimo de cherry.3d. Núcleo puro: solo
+que delega en `pkg/shader` y el prelude mínimo de cherry3d. Núcleo puro: solo
 nombra `std` y `shader`.
 
 ## Mapa de ficheros
@@ -9,7 +9,7 @@ nombra `std` y `shader`.
 | Fichero | Qué contiene |
 |---|---|
 | `uniform.blood` | `UniformKind`, `Uniform`, `UniformsGroup`, `MAX_UNIFORM_BYTES` |
-| `error.blood` | `ShaderError` (B3D-0072..0076) |
+| `error.blood` | `ShaderError` (C3D-0072..0076) |
 | `program.blood` | `Program` sobre `shader.Shader`, con `load`, `gpu`, `set`, `render_cpu` |
 | `prelude.blood` | `PRELUDE`, `PRELUDE_VERSION`, `full_prelude()` |
 
@@ -25,7 +25,7 @@ nombra `std` y `shader`.
   (owned `str`). Falla con `DuplicateName` o `TooLarge`; en ambos casos el grupo
   queda como estaba.
 - **`add_at` es estricto:** rechaza tamaño distinto de `kind.byte_size()`
-  (`InvalidSize`, código `B3D-0072`), offset no alineado (`Misaligned`), solape
+  (`InvalidSize`, código `C3D-0072`), offset no alineado (`Misaligned`), solape
   (`Overlap`), nombre repetido (`DuplicateName`) y paso de `MAX_UNIFORM_BYTES`
   (`TooLarge`), y no muta nada al fallar. Todo el cálculo de rangos es `u64`,
   así que un offset cercano a `u32::MAX` devuelve `TooLarge` sin hacer trap.
@@ -33,7 +33,7 @@ nombra `std` y `shader`.
   byte, así que dos bindings nunca comparten offset.
 - **`Program` no reimplementa el intérprete.** `load`/`gpu` delegan en
   `shader.load_source`/`gpu_source` y `render_cpu` en `render_frame`. El prelude
-  de cherry.3d se antepone al `source`, porque `pkg/shader` ya ensambla el suyo.
+  de cherry3d se antepone al `source`, porque `pkg/shader` ya ensambla el suyo.
 
 ## Layouts
 

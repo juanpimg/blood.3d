@@ -1,4 +1,4 @@
-# Plan · Motor de render realista cherry.3d «x100»
+# Plan · Motor de render realista cherry3d «x100»
 
 Sin calendario ni sprints: **líneas paralelas** con contratos congelados, trenes
 de integración y criterios de aceptación medibles. Cada línea es un ámbito de
@@ -31,7 +31,7 @@ goldens y benchmarks):
 | Paridad/calidad | Sin referencia visual rica | Suite perceptual vs three.js r188 (ΔE < 2, SSIM > 0,97 en material/light chart) + galería de goldens; **corto de escaparate 1080×1920, 30 s** con personaje, IBL, sombras, post, títulos y audio, renderizado por MCP y verificado |
 | MCP/video | `FrameCtx` sin assets; solo CPU; sin post | `FrameCtxV2` con assets/glTF/entorno/post/calidades/backend/spp; edición multi-shot, audio, títulos, EXR/PNG/MP4, render en paralelo y verificación |
 
-**Anti-metas:** no convertir cherry.3d en un editor; no depender de servicios
+**Anti-metas:** no convertir cherry3d en un editor; no depender de servicios
 externos; no sacrificar determinismo (cada modo declara su nivel); no romper la
 frontera núcleo/hosts ni los techos `B-*` sin acta; no inflar wasm sin
 presupuesto.

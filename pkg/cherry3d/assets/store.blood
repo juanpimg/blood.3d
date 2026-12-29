@@ -49,13 +49,13 @@ pub enum AssetError {
     Canceled
 }
 
-/// Stable diagnostic code of `e`: `B3D-0052` .. `B3D-0055`.
-pub fn AssetError.b3d_id(e: AssetError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0052` .. `C3D-0055`.
+pub fn AssetError.c3d_id(e: AssetError) -> str {
     match e {
-        .BudgetExceeded { .. } => "B3D-0052"
-        .OutOfBounds { .. } => "B3D-0053"
-        .NotFound { .. } => "B3D-0054"
-        .Canceled => "B3D-0055"
+        .BudgetExceeded { .. } => "C3D-0052"
+        .OutOfBounds { .. } => "C3D-0053"
+        .NotFound { .. } => "C3D-0054"
+        .Canceled => "C3D-0055"
     }
 }
 

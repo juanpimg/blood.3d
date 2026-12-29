@@ -72,7 +72,7 @@ pub fn parse_zlib_header(bytes: [u8]) -> ZlibHeader fails { FormatError } {
 }
 
 /// Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header.
-/// Compressed Huffman blocks are refused with `B3D-0059` for an external codec.
+/// Compressed Huffman blocks are refused with `C3D-0059` for an external codec.
 pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError } {
     let hdr = parse_zlib_header(bytes)?
     let _ = hdr

@@ -10,7 +10,7 @@ puro: nombra `std`, `math`, `cherry3d.core` y `cherry3d.resource`.
 |---|---|
 | `ids.blood` | `GeometryId`, `GEOMETRY_ID_NONE` |
 
-| `error.blood` | `GeometryError` (B3D-0024..0028) |
+| `error.blood` | `GeometryError` (C3D-0024..0028) |
 | `layout.blood` | `Semantic`, `VertexFormat`, `VertexAttribute`, `VertexLayout` |
 | `geometry.blood` | `Topology`, `IndexFormat`, `Triangle`, `DrawGroup`, `Geometry`, `compute_bounds` |
 | `builders.blood` | `box`, `plane`, `sphere`, `cylinder`, `cone`, `circle`, `ring`, `torus`, `torus_knot`, `capsule`, `polyhedron` |

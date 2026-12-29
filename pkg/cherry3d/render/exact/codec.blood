@@ -1,26 +1,26 @@
 namespace cherry3d.render.exact
 
-/// Error variants of the B3DX binary snapshot format (B3D-0077..0079).
+/// Error variants of the C3DX binary snapshot format (C3D-0077..0079).
 @derive(Copy, Eq, Show)
 pub enum ExactError {
-    /// Magic `B3DX` is absent (B3D-0077).
+    /// Magic `C3DX` is absent (C3D-0077).
     BadMagic
-    /// Unsupported B3DX version (B3D-0078).
+    /// Unsupported C3DX version (C3D-0078).
     BadVersion
-    /// Truncated or malformed payload (B3D-0079).
+    /// Truncated or malformed payload (C3D-0079).
     Truncated
 }
 
-/// Stable B3D diagnostic code of an `ExactError`.
+/// Stable C3D diagnostic code of an `ExactError`.
 pub fn ExactError.describe(e: ExactError) -> str {
     match e {
-        .BadMagic => "B3D-0077"
-        .BadVersion => "B3D-0078"
-        .Truncated => "B3D-0079"
+        .BadMagic => "C3D-0077"
+        .BadVersion => "C3D-0078"
+        .Truncated => "C3D-0079"
     }
 }
 
-/// Little-endian cursor over a B3DX byte slice.
+/// Little-endian cursor over a C3DX byte slice.
 @derive(Copy)
 priv struct Reader {
     priv bytes: [u8]

@@ -1,10 +1,10 @@
-# AGENTS · cherry.3d
+# AGENTS · cherry3d
 
 Contexto raíz para sesiones de IA (y humanos) que trabajan en este repo. Cada
 paquete tiene su propio `AGENTS.md` con API, invariantes y cómo probar; este
 fichero es el mapa y las reglas que valen en todo el workspace.
 
-## Qué es cherry.3d
+## Qué es cherry3d
 
 Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.23, con
 paridad funcional con three.js r188. Corre como wasm en el navegador
@@ -20,7 +20,7 @@ y comparativa por píxeles igualados frente a three.js r188
 
 El **estado vigente** (cifras, Ola 15, C9 v9 y deudas abiertas, separado de las
 actas históricas) está en `docs/state.md`; el roadmap completo (29 hitos) está
-en `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`.
+en `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`.
 
 ## Mapa del repositorio
 
@@ -28,7 +28,7 @@ en `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`.
 AGENTS.md            este fichero (≤ 300 líneas)
 README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
-                     paridad, errores B3D, migration-threejs, llms.txt y llms-full/
+                     paridad, errores C3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
 pkg/cherry3d/         52 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
@@ -167,8 +167,8 @@ Resumen de los Global Constraints del plan; el detalle está en el roadmap.
   Código y nombres en inglés; prosa y documentos en español.
 - **Doc comments:** todo item `pub` lleva `///`; `tools/check-docs.sh` lo
   verifica.
-- **Errores:** códigos `B3D-XXXX` estables, registrados en `docs/errors.md` y
-  documentados; `tools/check-b3d.sh` verifica las dos direcciones.
+- **Errores:** códigos `C3D-XXXX` estables, registrados en `docs/errors.md` y
+  documentados; `tools/check-c3d.sh` verifica las dos direcciones.
 - **TDD, DRY, YAGNI:** cada cambio empieza por el test que falla, incluye solo
   lo que su hito necesita y termina con `blood check`, `blood lint`, sus tests
   y un commit.
@@ -187,7 +187,7 @@ tools/ai-gates.sh no-gpu
 
 Esa suborden ejecuta, en este orden: los goldens PNG software en `--dev`,
 `--release` y `--release --guard` (`blood test pkg/cherry3d/testing -k golden`),
-`tools/check-docs.sh` (registro B3D, doc comments, frescura de las docs
+`tools/check-docs.sh` (registro C3D, doc comments, frescura de las docs
 generadas, presupuestos de contexto y comandos citados), la suite completa
 (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
 compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
@@ -212,7 +212,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 | la API de un paquete con firmas y doc comments | `docs/llms-full/<paquete>.md` |
 | el arranque rápido para una sesión de IA | `docs/agent-quickstart.md` |
 | canon de nombres y estilo de código | `docs/GLOSSARY.md`, `docs/style.md` |
-| una receta paso a paso (feature, loader, test, budget, golden, `B3D`) | `docs/ai-recipes.md` |
+| una receta paso a paso (feature, loader, test, budget, golden, `C3D`) | `docs/ai-recipes.md` |
 | entender el sistema | `docs/architecture.md` |
 | reglas de determinismo | `docs/determinism.md` |
 | medir y presupuestar | `docs/performance.md`, `bench/HARDWARE.md`, `bench/calibration.md` |
@@ -223,7 +223,7 @@ Ambas devuelven 0 cuando todo se cumple o el número del primer check que falla.
 | paridad con three.js | `docs/parity-inventory.md`, `docs/parity-decisions.md` |
 | qué NO tendrá la 1.0 | `docs/parity-gaps.md` |
 | trabajar con soltura | `skills/cherry3d/SKILL.md` |
-| el plan | `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` |
+| el plan | `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` |
 | un paquete concreto | su `AGENTS.md` |
 
 `docs/llms.txt`, `docs/llms-full.txt` y `docs/llms-full/*.md` son generados:
@@ -262,7 +262,7 @@ mismo commit.
 1. Lee el `AGENTS.md` del paquete antes de tocar su código.
 2. Escribe el test que falla primero; demuestra RED y luego GREEN.
 3. Cambia lo mínimo; sin refactors oportunistas ni APIs que nadie usa.
-4. Registra cada error nuevo (`B3D`) en `docs/errors.md` con su test.
+4. Registra cada error nuevo (`C3D`) en `docs/errors.md` con su test.
 5. Actualiza el presupuesto con medición, nunca a ojo.
 6. Antes de terminar: `tools/ai-gates.sh no-gpu` en verde y un commit por
    tarea con el mensaje que manda el plan.

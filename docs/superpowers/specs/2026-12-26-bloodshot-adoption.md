@@ -1,8 +1,8 @@
-# Adopción selectiva de Bloodshot en cherry.3d
+# Adopción selectiva de Bloodshot en cherry3d
 
 **Fecha:** 26 dic 2026
 **Fuente analizada:** `anomalyco/bloodshot` @ `6d06c60` (MIT, Anomaly, 2026)
-**Estado base cherry.3d:** `a0d8d5c` · Blood `0.0.23` · 50 paquetes (`pkg/`+ejemplos,
+**Estado base cherry3d:** `a0d8d5c` · Blood `0.0.23` · 50 paquetes (`pkg/`+ejemplos,
 51.º manifiesto `films/showcase-pt`) · 17 apps · 1466 tests · MCP 46/46 ·
 328/328 paridad three.js r188 (52 huecos) · 51 presupuestos `B-*` ·
 `web-gltf` 40 554 B brotli · C9 v9 en WebGL2/WebGPU (mín. 32,897 dB / 0,9706 y
@@ -10,7 +10,7 @@
 
 ## Objetivo
 
-Adoptar de Bloodshot lo que refuerza los cinco ejes de cherry.3d —**ligereza,
+Adoptar de Bloodshot lo que refuerza los cinco ejes de cherry3d —**ligereza,
 simplicidad, facilidad para agentes IA, fidelidad visual y «mejor que three.js
 r188»**— sin convertir la biblioteca en un estudio de cine completo ni perder
 su ventaja diferencial: **engine 3D portátil, wasm/browser, raster CPU
@@ -26,12 +26,12 @@ adopción es **selectiva, opt-in y medible**.
 
 - Bloodshot es **MIT** (`Copyright (c) 2026 Anomaly`). Podemos copiar código y
   tests **adaptándolos** a `cherry3d.*`, nuestra toolchain 0.0.23 y nuestras
-  convenciones (doc comments `///`, sin globales mutables, errores `B3D`,
+  convenciones (doc comments `///`, sin globales mutables, errores `C3D`,
   inglés en código, prosa en español).
 - Todo fichero con código adaptado lleva cabecera:
   `// Adapted from bloodshot <ruta-original> (MIT, Anomaly, commit 6d06c60)`.
 - `THIRD-PARTY-NOTICES.md` (nuevo) reproduce la licencia MIT de Bloodshot y una
-  tabla `fichero cherry.3d ← fichero bloodshot` para trazabilidad. `tools/check-copy-notices.sh`
+  tabla `fichero cherry3d ← fichero bloodshot` para trazabilidad. `tools/check-copy-notices.sh`
   verifica que toda cabecera `Adapted from bloodshot` tiene su entrada.
 - **No se copia** el `pkg/` fijado de Bloodshot (`pkg/ui`, `audio`, `sfx`,
   `materials`, `color`, `math`, `noise`, `timeline`, `motion`): son paquetes
@@ -78,7 +78,7 @@ generadas al integrarse.
 
 ## No-objetivos
 
-- Convertir cherry.3d en un NLE/estudio completo (editing, tracking óptico,
+- Convertir cherry3d en un NLE/estudio completo (editing, tracking óptico,
   lip-sync, proyecto JSON, simulación de fluidos/tela/fractura/humo/pelo): si se
   hace algo de simulación será un paquete externo opt-in, no el núcleo.
 - Igualar MaterialX o TSL/grafo de nodos (decisiones D-05/D-01 mantenidas).

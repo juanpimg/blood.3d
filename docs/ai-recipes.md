@@ -1,6 +1,6 @@
 # Recetas de tareas
 
-Recetas para una sesión de IA (o un humano con prisa) que trabaja en cherry.3d.
+Recetas para una sesión de IA (o un humano con prisa) que trabaja en cherry3d.
 Cada receta tiene tres partes: **checklist** (qué hacer, en orden), **ejemplo
 canónico** (código real del repo, no inventado) y **validación** (el comando o
 la puerta que demuestra que está bien). Si un comando de esta página no existe,
@@ -12,7 +12,7 @@ tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
 Estado: **M28 · Release 1.0**, 52 paquetes, 1547 tests, 51 presupuestos `B-*`, 78 códigos
-`B3D`, 330/330 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y
+`C3D`, 330/330 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y
 backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 ## Reglas que valen en todas las recetas
@@ -58,7 +58,7 @@ blood --version                        # blood 0.0.23 (#304e45c1, ...)
 blood test pkg/cherry3d/core -k arena   # un paquete, filtro rápido
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK
-tools/check-docs.sh                    # B3D, ///, contexto, docs generadas
+tools/check-docs.sh                    # C3D, ///, contexto, docs generadas
 ```
 
 **Validación**
@@ -81,7 +81,7 @@ tools/ai-gates.sh no-gpu
 3. Implementa lo mínimo en el fichero de producción del paquete. Todo item
    `pub` nuevo lleva doc comment `///` (la puerta `tools/check-docs.sh` lo
    exige) y, si es un tipo con layout público, su test de `std.mem.size_of`.
-4. Si emite un error nuevo, dale un código `B3D` (receta 6).
+4. Si emite un error nuevo, dale un código `C3D` (receta 6).
 5. Si toca un budget o un golden, actualízalo con medición (recetas 4 y 5).
 6. Actualiza el `AGENTS.md` del paquete si la API pública cambia.
 7. Regenera las docs de IA (`tools/gen-docs.sh --write`) y mira el diff: si
@@ -142,7 +142,7 @@ registro y su corpus.
    proveedor del host, y solo `host/*`, `bindings/*`, `loaders.io` y las apps
    pueden nombrar `std.sys`.
 4. Corpus de fixtures versionado + tests: caso válido, cada caso inválido con
-   su código `B3D`, y un test de determinismo (misma entrada → mismo hash de
+   su código `C3D`, y un test de determinismo (misma entrada → mismo hash de
    salida).
 5. Añade la fila del paquete a `docs/package-meta.tsv` y regenera la tabla.
 6. Añade el budget de tamaño si el formato suma al bundle (receta 4).
@@ -183,7 +183,7 @@ tools/ai-gates.sh no-gpu
 2. Usa `assert` para lo que debe cumplirse. Un caso negativo afirma la
    variante concreta del error (`CoreError.InvalidHandle { .. }`), nunca un
    `is_err` genérico.
-3. Si el test fija un layout, usa `std.mem.size_of`. Si fija un código `B3D`,
+3. Si el test fija un layout, usa `std.mem.size_of`. Si fija un código `C3D`,
    regístralo en [`docs/errors.md`](errors.md).
 4. Para propiedades, usa `verify.property(seed:, trials:)` (test-only,
    determinista: semilla y número de trials fijos). Nada de aleatoriedad del
@@ -194,11 +194,11 @@ tools/ai-gates.sh no-gpu
 `pkg/cherry3d/core/error_tests.blood`:
 
 ```blood
-test "error: every code has a stable B3D id" {
-    assert (CoreError.InvalidHandle { index: 3, generation: 7 }).b3d_id() == "B3D-0001"
-    assert (CoreError.NameNotFound { index: 3, owner: 1 }).b3d_id() == "B3D-0002"
-    assert (CoreError.CapacityExceeded { requested: 99 }).b3d_id() == "B3D-0003"
-    assert (CoreError.OutOfMemory { requested: 99 }).b3d_id() == "B3D-0004"
+test "error: every code has a stable C3D id" {
+    assert (CoreError.InvalidHandle { index: 3, generation: 7 }).c3d_id() == "C3D-0001"
+    assert (CoreError.NameNotFound { index: 3, owner: 1 }).c3d_id() == "C3D-0002"
+    assert (CoreError.CapacityExceeded { requested: 99 }).c3d_id() == "C3D-0003"
+    assert (CoreError.OutOfMemory { requested: 99 }).c3d_id() == "C3D-0004"
 }
 
 test "error: POD layout stays small" {
@@ -338,9 +338,9 @@ tools/ai-gates.sh goldens
 
 ---
 
-## 6 · Añadir un código `B3D`
+## 6 · Añadir un código `C3D`
 
-Un código `B3D-XXXX` identifica una **causa**, no un sitio: el mismo código
+Un código `C3D-XXXX` identifica una **causa**, no un sitio: el mismo código
 puede emitirse desde varios paquetes con el mismo significado. No se reutiliza
 ni se renumera.
 
@@ -348,21 +348,21 @@ ni se renumera.
 
 1. Elige el siguiente número libre en [`docs/errors.md`](errors.md).
 2. Añade la variante al enum de error de su paquete, con doc comment `///`.
-3. Mapea la variante al código en la función `b3d_id` del paquete.
+3. Mapea la variante al código en la función `c3d_id` del paquete.
 4. Si el paquete tiene `describe`, escribe el diagnóstico completo con el
-   formato `B3D-000N: <causa> (<campo>=<valor> ...) · suggestion: <hint>`,
+   formato `C3D-000N: <causa> (<campo>=<valor> ...) · suggestion: <hint>`,
    sin asignar más de lo que el `Bytes` del llamador ya posee.
 5. Añade la fila a la tabla de `docs/errors.md` (causa, sugerencia, primer
    hito y test).
 6. Añade el test que afirma el código y el `describe`.
-7. Dos puertas miran esto en las dos direcciones: `tools/check-b3d.sh`
+7. Dos puertas miran esto en las dos direcciones: `tools/check-c3d.sh`
    (emitido ↔ registrado) y `tools/check-docs.sh` (doc comments).
 
-**Ejemplo canónico** — variante, `b3d_id` y `describe` en
+**Ejemplo canónico** — variante, `c3d_id` y `describe` en
 `pkg/cherry3d/core/error.blood`:
 
 ```blood
-/// POD error of the core: small, copyable and mapped to a stable `B3D-XXXX`
+/// POD error of the core: small, copyable and mapped to a stable `C3D-XXXX`
 /// code.
 @derive(Copy, Eq, Show)
 pub enum CoreError {
@@ -371,10 +371,10 @@ pub enum CoreError {
     ...
 }
 
-/// Stable diagnostic code of `e`: `B3D-0001` .. `B3D-0004`.
-pub fn CoreError.b3d_id(e: CoreError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0001` .. `C3D-0004`.
+pub fn CoreError.c3d_id(e: CoreError) -> str {
     match e {
-        .InvalidHandle { .. } => "B3D-0001",
+        .InvalidHandle { .. } => "C3D-0001",
         ...
     }
 }
@@ -383,7 +383,7 @@ pub fn CoreError.b3d_id(e: CoreError) -> str {
 **Validación**
 
 ```sh
-tools/check-b3d.sh
+tools/check-c3d.sh
 blood test pkg/cherry3d/core -k error
 tools/ai-gates.sh docs
 ```

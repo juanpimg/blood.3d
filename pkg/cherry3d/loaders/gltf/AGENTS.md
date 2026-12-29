@@ -43,7 +43,7 @@ sin dependencia de vuelta (ni en `test_deps`).
   `image.decode_into` (`decode_rgba8_image`) y los escribe en `ResourceStore`
   con formato sRGB/lineal según el slot. `import_gltf_with_codecs` acepta
   píxeles KTX2 transcodeados por el host; si la imagen no se decodifica se
-  mantiene el fallback codificado y se emite un diagnóstico (`B3D-0065`).
+  mantiene el fallback codificado y se emite un diagnóstico (`C3D-0065`).
 
 Salida: `Gltf` y `ImportedScene` (escena, geometrías, materiales, `pbr_ext_v2`,
 texturas, `primitives`, `nodes`, `skeletons`, `skin_ids`, `clips`, `cameras`,
@@ -98,7 +98,7 @@ de decodificación) pero no tienen campo en el contrato C2.
 
 ## Reglas
 
-1. Un fichero que no encaja se **rechaza** con `GltfError` y su código `B3D`;
+1. Un fichero que no encaja se **rechaza** con `GltfError` y su código `C3D`;
    nunca se produce una malla silenciosamente incorrecta.
 2. Los rangos se validan contra el BIN (`AccessorOutOfRange`), tanto a nivel de
    `bufferView` como por elemento (`count`/`stride`/`width`).
@@ -148,8 +148,8 @@ blood test pkg/cherry3d/loaders/io
   `specularTexture`, `thicknessTexture`, `iridescenceTexture`) no se enlazan
   a `MapSlot`.
 - `KHR_draco` requiere `bindings.draco`, `EXT_meshopt_compression` requiere
-  códec externo y KTX2 exige píxeles transcodeados por el host (`B3D-0063/64`).
+  códec externo y KTX2 exige píxeles transcodeados por el host (`C3D-0063/64`).
   `KHR_materials_variants` y `EXT_mesh_gpu_instancing` tienen helpers de
   decodificación, pero aún no se integran en `ImportedScene`.
 - `draco.blood`: `parse_draco_header`, `decode_draco_header` y `DracoBinding`;
-  el códec C++ queda fuera del wasm (`B3D-0063`, LD-04).
+  el códec C++ queda fuera del wasm (`C3D-0063`, LD-04).

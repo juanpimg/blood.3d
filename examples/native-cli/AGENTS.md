@@ -1,6 +1,6 @@
 # AGENTS · native-cli
 
-CLI nativa de cherry.3d: despacha `help`, `info`, `catalog`, `params`, `verify`,
+CLI nativa de cherry3d: despacha `help`, `info`, `catalog`, `params`, `verify`,
 `pick`, `measure` y los demás subcomandos de agente, además de `render`/`bench`
 sobre el renderer software canónico.
 
@@ -156,10 +156,10 @@ claves estable; la salida de texto es una línea compacta con `loop_delta`,
 `max_luma`, `high_pct` y `low_pct`. Exit 0 si pasan todos los checks activos,
 1 si falla alguno o falla la decodificación, 2 por error de uso. Diagnósticos
 siempre en stderr. Los tests generan fixtures MKV gray sin pérdida con `ffmpeg`
-en `/tmp/opencode/b3d-cli-qa-tests` (sin Chrome ni GPU).
+en `/tmp/opencode/c3d-cli-qa-tests` (sin Chrome ni GPU).
 
 ```sh
-tools/cherry3d qa /tmp/opencode/b3d-cli-qa-tests/loop3.mkv --json
+tools/cherry3d qa /tmp/opencode/c3d-cli-qa-tests/loop3.mkv --json
 tools/check-perf-log.sh
 sh tools/tests/check_perf_log_test.sh
 ```

@@ -1,6 +1,6 @@
 namespace native_cli
 
-const BE_DIR: str = "/tmp/opencode/b3d-bit-exact-tests"
+const BE_DIR: str = "/tmp/opencode/c3d-bit-exact-tests"
 
 fn be_png(changed: u8) -> Vec<u8> {
     let px = Vec.new<u8>()
@@ -106,8 +106,8 @@ test "bit-exact: usage errors return exit 2 without faking ok" {
         assert r.status == 2u8
         assert r.stdout == ""
         assert r.stderr.contains("usage")
-        let bad = dispatch(["bit-exact", "/tmp/opencode/b3d-bit-exact-tests/a.rgba",
-                            "/tmp/opencode/b3d-bit-exact-tests/b.rgba", "--require", "d3"])
+        let bad = dispatch(["bit-exact", "/tmp/opencode/c3d-bit-exact-tests/a.rgba",
+                            "/tmp/opencode/c3d-bit-exact-tests/b.rgba", "--require", "d3"])
         assert bad.status == 2u8
     }
 }

@@ -257,9 +257,9 @@ test "scene: an out-of-range index is a typed error, not a trap" {
     let r = try { validate_run(short, 0u32, 3u32)? } catch { CpuDrawError.RunOutOfRange { .. } => 0u64, CpuDrawError.IndexOutOfRange { .. } => 0u64, CpuDrawError.ShortVertexStream { .. } => 0u64 }
     assert r == 1u64
     // The three errors have stable codes.
-    assert (CpuDrawError.IndexOutOfRange { index: 5u32, vertex_count: 3u32 }).b3d_id() == "B3D-0029"
-    assert (CpuDrawError.RunOutOfRange { start: 0u32, count: 9u32, index_count: 3u32 }).b3d_id() == "B3D-0030"
-    assert (CpuDrawError.ShortVertexStream { expected: 96u64, found: 32u64 }).b3d_id() == "B3D-0031"
+    assert (CpuDrawError.IndexOutOfRange { index: 5u32, vertex_count: 3u32 }).c3d_id() == "C3D-0029"
+    assert (CpuDrawError.RunOutOfRange { start: 0u32, count: 9u32, index_count: 3u32 }).c3d_id() == "C3D-0030"
+    assert (CpuDrawError.ShortVertexStream { expected: 96u64, found: 32u64 }).c3d_id() == "C3D-0031"
 }
 
 test "scene: a draw item with an out-of-range run is skipped, not trapped" {

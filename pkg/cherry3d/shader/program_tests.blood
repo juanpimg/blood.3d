@@ -46,9 +46,9 @@ struct Params {
   gain: f32,
 }
 fn shade(uv: vec2f, px: vec2f) -> vec4f {
-  let c = b3d_linear_to_srgb(vec3f(uv.x, uv.y, 0.5));
-  let l = b3d_luminance(c) * params.gain;
-  return vec4f(vec3f(b3d_saturate(l)), 1.0);
+  let c = c3d_linear_to_srgb(vec3f(uv.x, uv.y, 0.5));
+  let l = c3d_luminance(c) * params.gain;
+  return vec4f(vec3f(c3d_saturate(l)), 1.0);
 }
 "
     let p = load("prelude", src)?

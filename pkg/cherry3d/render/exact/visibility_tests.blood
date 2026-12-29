@@ -26,7 +26,7 @@ test "visibility: writes tri_id, Q16.16 barycentrics summing to 65536 and depth"
     assert v.tri_id[0u64] == 0xFFFF_FFFFu32
 }
 
-test "visibility: B3DX roundtrip and deterministic hash" {
+test "visibility: C3DX roundtrip and deterministic hash" {
     let v = ExactVisibility.new(2u32, 2u32)
     ExactVisibility.write_pixel(mut v, 1u32, 0u32, 3u32,
         0.1f64, 0.3f64, 0.6f64, 0.5f32)

@@ -20,7 +20,7 @@ struct	cherry3d.animation	Action	pub struct Action	Playback state of one clip in
 fn	cherry3d.animation	Action.advance	pub fn Action.advance(mut a: Action, dt: f32, duration: f32)	Advances `a` by `dt` seconds for a clip of length `duration`.	docs/llms-full/cherry3d.animation.md
 fn	cherry3d.animation	Action.new	pub fn Action.new(clip: ClipId) -> Action	Default looping action playing `clip` at full weight and normal speed.	docs/llms-full/cherry3d.animation.md
 enum	cherry3d.animation	AnimError	pub enum AnimError	An error of the animation data.	docs/llms-full/cherry3d.animation.md
-fn	cherry3d.animation	AnimError.b3d_id	pub fn AnimError.b3d_id(e: AnimError) -> str	Stable diagnostic code of `e`: `B3D-0046` .. `B3D-0049`.	docs/llms-full/cherry3d.animation.md
+fn	cherry3d.animation	AnimError.c3d_id	pub fn AnimError.c3d_id(e: AnimError) -> str	Stable diagnostic code of `e`: `C3D-0046` .. `C3D-0049`.	docs/llms-full/cherry3d.animation.md
 struct	cherry3d.animation	AnimationObjectGroup	pub struct AnimationObjectGroup	Group of target object ids animated together (`AnimationObjectGroup`).	docs/llms-full/cherry3d.animation.md
 fn	cherry3d.animation	AnimationObjectGroup.add	pub fn AnimationObjectGroup.add(mut g: AnimationObjectGroup, id: u32) -> bool	Adds `id` if it is not already present; returns `true` if inserted.	docs/llms-full/cherry3d.animation.md
 fn	cherry3d.animation	AnimationObjectGroup.clear	pub fn AnimationObjectGroup.clear(mut g: AnimationObjectGroup)	Removes every target from the group.	docs/llms-full/cherry3d.animation.md
@@ -158,7 +158,7 @@ fn	cherry3d.animation	to_additive	pub fn to_additive(clip: Clip, ref_time: f32) 
 const	cherry3d.assets	ASSET_NONE	pub const ASSET_NONE: AssetId	The empty `AssetId`.	docs/llms-full/cherry3d.assets.md
 struct	cherry3d.assets	AssetEntry	pub struct AssetEntry	Metadata + bytes stored inside `AssetStore`.	docs/llms-full/cherry3d.assets.md
 enum	cherry3d.assets	AssetError	pub enum AssetError	Typed error of asset loading and cache budgeting.	docs/llms-full/cherry3d.assets.md
-fn	cherry3d.assets	AssetError.b3d_id	pub fn AssetError.b3d_id(e: AssetError) -> str	Stable diagnostic code of `e`: `B3D-0052` .. `B3D-0055`.	docs/llms-full/cherry3d.assets.md
+fn	cherry3d.assets	AssetError.c3d_id	pub fn AssetError.c3d_id(e: AssetError) -> str	Stable diagnostic code of `e`: `C3D-0052` .. `C3D-0055`.	docs/llms-full/cherry3d.assets.md
 struct	cherry3d.assets	AssetId	pub struct AssetId	Generational id of one asset owned by an `AssetStore`.	docs/llms-full/cherry3d.assets.md
 fn	cherry3d.assets	AssetId.is_none	pub fn AssetId.is_none(id: AssetId) -> bool	True when `id` is empty.	docs/llms-full/cherry3d.assets.md
 struct	cherry3d.assets	AssetStore	pub struct AssetStore	Generational asset store with a hard byte budget and LRU eviction.	docs/llms-full/cherry3d.assets.md
@@ -342,9 +342,9 @@ fn	cherry3d.core	Clock.start	pub fn Clock.start(mut c: Clock, now_ns: u64) -> u6
 fn	cherry3d.core	Clock.stop	pub fn Clock.stop(mut c: Clock) -> u64	Stops the clock and returns the elapsed time. A stopped clock keeps its `elapsed_ns` for the next `start`.	docs/llms-full/cherry3d.core.md
 fn	cherry3d.core	Clock.tick	pub fn Clock.tick(mut c: Clock, now_ns: u64) -> u64	Advances the clock to `now_ns` and returns the delta in ns. A stopped clock with `auto_start` starts on this call and returns 0; a stopped clock without it returns 0 and mutates nothing.	docs/llms-full/cherry3d.core.md
 fn	cherry3d.core	Clock.with_auto_start	pub fn Clock.with_auto_start(auto: bool) -> Clock	Stopped clock that starts itself on the first `tick` when `auto` is true.	docs/llms-full/cherry3d.core.md
-enum	cherry3d.core	CoreError	pub enum CoreError	POD error of the core: small, copyable and mapped to a stable `B3D-XXXX` code.	docs/llms-full/cherry3d.core.md
-fn	cherry3d.core	CoreError.b3d_id	pub fn CoreError.b3d_id(e: CoreError) -> str	Stable diagnostic code of `e`: `B3D-0001` .. `B3D-0004`.	docs/llms-full/cherry3d.core.md
-fn	cherry3d.core	CoreError.describe	pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes)	Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into `out`, allocating nothing beyond what the caller's `Bytes` already owns.	docs/llms-full/cherry3d.core.md
+enum	cherry3d.core	CoreError	pub enum CoreError	POD error of the core: small, copyable and mapped to a stable `C3D-XXXX` code.	docs/llms-full/cherry3d.core.md
+fn	cherry3d.core	CoreError.c3d_id	pub fn CoreError.c3d_id(e: CoreError) -> str	Stable diagnostic code of `e`: `C3D-0001` .. `C3D-0004`.	docs/llms-full/cherry3d.core.md
+fn	cherry3d.core	CoreError.describe	pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes)	Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into `out`, allocating nothing beyond what the caller's `Bytes` already owns.	docs/llms-full/cherry3d.core.md
 struct	cherry3d.core	Cylindrical	pub struct Cylindrical	Cylindrical coordinates `(radius, theta, y)` (`Cylindrical`).	docs/llms-full/cherry3d.core.md
 fn	cherry3d.core	Cylindrical.to_cartesian	pub fn Cylindrical.to_cartesian(c: Cylindrical) -> [f32; 3]	Converts cylindrical coordinates to Cartesian `(x, y, z)`.	docs/llms-full/cherry3d.core.md
 const	cherry3d.core	DEG2RAD	pub const DEG2RAD: f32	Radians in one degree, truncated to `f32`: `PI / 180`.	docs/llms-full/cherry3d.core.md
@@ -560,8 +560,8 @@ fn	cherry3d.geometry	Geometry.uv0	pub fn Geometry.uv0(g: Geometry, i: u32) -> Op
 fn	cherry3d.geometry	Geometry.vertex_count	pub fn Geometry.vertex_count(g: Geometry) -> u32	Number of vertices pushed.	docs/llms-full/cherry3d.geometry.md
 fn	cherry3d.geometry	Geometry.vertices	pub fn Geometry.vertices(g: Geometry) -> [u8]	The interleaved vertex bytes, `vertex_count * stride` long.	docs/llms-full/cherry3d.geometry.md
 struct	cherry3d.geometry	GeometryAudit	pub struct GeometryAudit	The audit a `close` reports.	docs/llms-full/cherry3d.geometry.md
-enum	cherry3d.geometry	GeometryError	pub enum GeometryError	Error of building or editing a geometry. Each variant carries a stable `B3D` code and is returned, never trapped.	docs/llms-full/cherry3d.geometry.md
-fn	cherry3d.geometry	GeometryError.b3d_id	pub fn GeometryError.b3d_id(e: GeometryError) -> str	Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.	docs/llms-full/cherry3d.geometry.md
+enum	cherry3d.geometry	GeometryError	pub enum GeometryError	Error of building or editing a geometry. Each variant carries a stable `C3D` code and is returned, never trapped.	docs/llms-full/cherry3d.geometry.md
+fn	cherry3d.geometry	GeometryError.c3d_id	pub fn GeometryError.c3d_id(e: GeometryError) -> str	Stable diagnostic code of `e`: `C3D-0024` .. `C3D-0028`.	docs/llms-full/cherry3d.geometry.md
 struct	cherry3d.geometry	GeometryId	pub struct GeometryId	Handle to a geometry owned by a `GeometryStore`.	docs/llms-full/cherry3d.geometry.md
 fn	cherry3d.geometry	GeometryId.is_none	pub fn GeometryId.is_none(id: GeometryId) -> bool	True when `id` names no geometry.	docs/llms-full/cherry3d.geometry.md
 struct	cherry3d.geometry	GeometryStore	pub struct GeometryStore	Owner of the `Geometry` values of a scene. Every id is generational, so a released id never resolves again; `gc` frees the entries whose `users` is 0 and `close` is the single public teardown.	docs/llms-full/cherry3d.geometry.md
@@ -829,7 +829,7 @@ enum	cherry3d.host.web.gl	GlBufferKind	pub enum GlBufferKind	Which resident buff
 fn	cherry3d.host.web.gl	GlBufferKind.code	pub fn GlBufferKind.code(k: GlBufferKind) -> u32	The `Gl.map_resource` / `Gl.update_buffer` code of `k`.	docs/llms-full/cherry3d.host.web.gl.md
 struct	cherry3d.host.web.gl	GlDraw	pub struct GlDraw	A draw the replay emits: one indexed range with its own model matrix and albedo.	docs/llms-full/cherry3d.host.web.gl.md
 enum	cherry3d.host.web.gl	GlError	pub enum GlError	An error of the WebGL2 host.	docs/llms-full/cherry3d.host.web.gl.md
-fn	cherry3d.host.web.gl	GlError.b3d_id	pub fn GlError.b3d_id(e: GlError) -> str	Stable diagnostic code of `e`: `B3D-0037` .. `B3D-0039`.	docs/llms-full/cherry3d.host.web.gl.md
+fn	cherry3d.host.web.gl	GlError.c3d_id	pub fn GlError.c3d_id(e: GlError) -> str	Stable diagnostic code of `e`: `C3D-0037` .. `C3D-0039`.	docs/llms-full/cherry3d.host.web.gl.md
 struct	cherry3d.host.web.gl	GlFrame	pub struct GlFrame	Everything the replay needs for one frame, produced without a GPU.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	GlFrame.new	pub fn GlFrame.new() -> GlFrame	An empty frame with the project's default lighting.	docs/llms-full/cherry3d.host.web.gl.md
 struct	cherry3d.host.web.gl	GlInstancedFrame	pub struct GlInstancedFrame	A frame drawn as **one** instanced draw call: a shared mesh plus a per-instance `mat4` stream.	docs/llms-full/cherry3d.host.web.gl.md
@@ -975,8 +975,8 @@ fn	cherry3d.host.web.xr	select_xr_fallback	pub fn select_xr_fallback(webxr: bool
 struct	cherry3d.loaders.formats	FbxDoc	pub struct FbxDoc	Parsed binary FBX document.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	FbxNode	pub struct FbxNode	A node in the binary FBX node tree.	docs/llms-full/cherry3d.loaders.formats.md
 enum	cherry3d.loaders.formats	FbxProp	pub enum FbxProp	One property of a binary FBX node.	docs/llms-full/cherry3d.loaders.formats.md
-enum	cherry3d.loaders.formats	FormatError	pub enum FormatError	Typed error reported by secondary mesh loaders (`B3D-0056..0059`).	docs/llms-full/cherry3d.loaders.formats.md
-fn	cherry3d.loaders.formats	FormatError.b3d_id	pub fn FormatError.b3d_id(e: FormatError) -> str	Stable diagnostic code of `e`: `B3D-0056` .. `B3D-0059`.	docs/llms-full/cherry3d.loaders.formats.md
+enum	cherry3d.loaders.formats	FormatError	pub enum FormatError	Typed error reported by secondary mesh loaders (`C3D-0056..0059`).	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	FormatError.c3d_id	pub fn FormatError.c3d_id(e: FormatError) -> str	Stable diagnostic code of `e`: `C3D-0056` .. `C3D-0059`.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	GcodeMove	pub struct GcodeMove	One linear toolpath move parsed from G-code (P3-loader-vox-gcode).	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	LoadedMaterial	pub struct LoadedMaterial	Decoded Wavefront MTL material entry.	docs/llms-full/cherry3d.loaders.formats.md
 struct	cherry3d.loaders.formats	LoadedMesh	pub struct LoadedMesh	Decoded triangle mesh produced by OBJ, PLY, or STL loaders (M21).	docs/llms-full/cherry3d.loaders.formats.md
@@ -992,7 +992,7 @@ fn	cherry3d.loaders.formats	export_draco_container	pub fn export_draco_container
 fn	cherry3d.loaders.formats	export_ply_ascii	pub fn export_ply_ascii(mesh: LoadedMesh) -> str	Exports a `LoadedMesh` as ASCII PLY (`PLYExporter`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	export_stl_ascii	pub fn export_stl_ascii(mesh: LoadedMesh, name: str) -> str	Exports a `LoadedMesh` as ASCII STL (`STLExporter`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	export_stl_binary	pub fn export_stl_binary(mesh: LoadedMesh) -> Vec<u8>	Exports a `LoadedMesh` as binary little-endian STL (`84 + 50 * tris` bytes).	docs/llms-full/cherry3d.loaders.formats.md
-fn	cherry3d.loaders.formats	inflate_stored	pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }	Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header. Compressed Huffman blocks are refused with `B3D-0059` for an external codec.	docs/llms-full/cherry3d.loaders.formats.md
+fn	cherry3d.loaders.formats	inflate_stored	pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }	Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header. Compressed Huffman blocks are refused with `C3D-0059` for an external codec.	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_collada	pub fn parse_collada(text: str) -> LoadedMesh fails { FormatError }	Parses a Collada (`.dae`) mesh: POSITION `float_array` and the first `<triangles>` or `<polylist>` index list (fan-triangulated).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_fbx	pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError }	Parses a binary FBX file (magic `Kaydara FBX Binary \0\x1a\0`).	docs/llms-full/cherry3d.loaders.formats.md
 fn	cherry3d.loaders.formats	parse_gcode	pub fn parse_gcode(text: str) -> Vec<GcodeMove>	Parses `G0`/`G1` moves from ASCII G-code, tracking absolute coordinates.	docs/llms-full/cherry3d.loaders.formats.md
@@ -1011,17 +1011,17 @@ struct	cherry3d.loaders.gltf	AnimChannelData	pub struct AnimChannelData	One deco
 struct	cherry3d.loaders.gltf	AnimClipData	pub struct AnimClipData	One decoded glTF animation clip.	docs/llms-full/cherry3d.loaders.gltf.md
 enum	cherry3d.loaders.gltf	AnimInterp	pub enum AnimInterp	Interpolation mode of one glTF animation channel.	docs/llms-full/cherry3d.loaders.gltf.md
 enum	cherry3d.loaders.gltf	AnimPath	pub enum AnimPath	Property driven by one glTF animation channel.	docs/llms-full/cherry3d.loaders.gltf.md
-struct	cherry3d.loaders.gltf	DracoBinding	pub struct DracoBinding	A Draco encoder/decoder binding the host must supply to decode compressed geometry. The core carries the descriptor; the C++ codec stays out of the wasm bundle (B3D-0063).	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	DracoBinding	pub struct DracoBinding	A Draco encoder/decoder binding the host must supply to decode compressed geometry. The core carries the descriptor; the C++ codec stays out of the wasm bundle (C3D-0063).	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	DracoBinding.default	pub fn DracoBinding.default() -> DracoBinding	The binding an external host must link for Draco geometry.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	DracoBitstreamHeader	pub struct DracoBitstreamHeader	Real Google Draco bitstream header (`DRACO` + version + encoder type/method + `u16` flags + optional LEB128 metadata block).	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	DracoDecoded	pub struct DracoDecoded	Decoded attributes of one Draco primitive, as plain data owned by the host.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	DracoHeader	pub struct DracoHeader	Parseable prefix of a Draco-compressed buffer (`KHR_draco_mesh_compression`).	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	GlbChunks	pub struct GlbChunks	The two halves of a GLB: its JSON chunk and its binary chunk.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	Gltf	pub struct Gltf	The decoded contents of one glTF file.	docs/llms-full/cherry3d.loaders.gltf.md
-enum	cherry3d.loaders.gltf	GltfCompError	pub enum GltfCompError	Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).	docs/llms-full/cherry3d.loaders.gltf.md
-fn	cherry3d.loaders.gltf	GltfCompError.b3d_id	pub fn GltfCompError.b3d_id(e: GltfCompError) -> str	Stable diagnostic code of `e`: `B3D-0063` .. `B3D-0064`.	docs/llms-full/cherry3d.loaders.gltf.md
+enum	cherry3d.loaders.gltf	GltfCompError	pub enum GltfCompError	Typed error reported by glTF compression/extension decoders (`C3D-0063..0064`).	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	GltfCompError.c3d_id	pub fn GltfCompError.c3d_id(e: GltfCompError) -> str	Stable diagnostic code of `e`: `C3D-0063` .. `C3D-0064`.	docs/llms-full/cherry3d.loaders.gltf.md
 enum	cherry3d.loaders.gltf	GltfError	pub enum GltfError	An error of the loader, with the JSON path or byte offset that caused it.	docs/llms-full/cherry3d.loaders.gltf.md
-fn	cherry3d.loaders.gltf	GltfError.b3d_id	pub fn GltfError.b3d_id(e: GltfError) -> str	Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.	docs/llms-full/cherry3d.loaders.gltf.md
+fn	cherry3d.loaders.gltf	GltfError.c3d_id	pub fn GltfError.c3d_id(e: GltfError) -> str	Stable diagnostic code of `e`: `C3D-0040` .. `C3D-0045`.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	ImageBytes	pub struct ImageBytes	The still-encoded bytes of one image.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	ImportOptions	pub struct ImportOptions	Options that govern a glTF scene import. Every field is committed to `ImportedScene.content_hash`, so two imports with different options have different content hashes.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	ImportOptions.default	pub fn ImportOptions.default() -> ImportOptions	Conservative defaults: compute tangents and normals, allocate textures, `scene_owner = 1` and a 64 MiB texture budget.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -1037,7 +1037,7 @@ struct	cherry3d.loaders.gltf	ImportedSkeleton	pub struct ImportedSkeleton	One im
 struct	cherry3d.loaders.gltf	ImportedTexture	pub struct ImportedTexture	One texture allocated in `ImportedScene.textures` for a material map slot.	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	Light	pub struct Light	A light from the file.	docs/llms-full/cherry3d.loaders.gltf.md
 enum	cherry3d.loaders.gltf	LightKind	pub enum LightKind	One `KHR_lights_punctual` light.	docs/llms-full/cherry3d.loaders.gltf.md
-struct	cherry3d.loaders.gltf	Material	pub struct Material	A material as glTF describes it, narrowed to what cherry.3d shades.	docs/llms-full/cherry3d.loaders.gltf.md
+struct	cherry3d.loaders.gltf	Material	pub struct Material	A material as glTF describes it, narrowed to what cherry3d shades.	docs/llms-full/cherry3d.loaders.gltf.md
 fn	cherry3d.loaders.gltf	Material.uv_transform	pub fn Material.uv_transform(m: Material, slot: cherry3d.material.MapSlot) -> UvTransform	UV transform bound to `slot` of `m` (in `MapSlot` order).	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	MaterialVariantEntry	pub struct MaterialVariantEntry	One variant override entry for `KHR_materials_variants` (M19).	docs/llms-full/cherry3d.loaders.gltf.md
 struct	cherry3d.loaders.gltf	MorphTargetData	pub struct MorphTargetData	Position and optional normal deltas for one morph target.	docs/llms-full/cherry3d.loaders.gltf.md
@@ -1163,8 +1163,8 @@ struct	cherry3d.loaders.textures	HdrImage	pub struct HdrImage	Decoded linear flo
 enum	cherry3d.loaders.textures	ImageFormat	pub enum ImageFormat	Recognised image container formats. `Png` and `Jpeg` stay encoded: the host already has a decoder, so the core never carries one in a wasm bundle.	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	Ktx2Header	pub struct Ktx2Header	Parsed KTX2 container header (80-byte base header + level index).	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	Ktx2Level	pub struct Ktx2Level	One mip level descriptor in a KTX2 container.	docs/llms-full/cherry3d.loaders.textures.md
-enum	cherry3d.loaders.textures	LoadError	pub enum LoadError	Error of the texture loading facade (`B3D-0065..0067`).	docs/llms-full/cherry3d.loaders.textures.md
-fn	cherry3d.loaders.textures	LoadError.b3d_id	pub fn LoadError.b3d_id(e: LoadError) -> str	Stable diagnostic code of `e`: `B3D-0065` .. `B3D-0067`.	docs/llms-full/cherry3d.loaders.textures.md
+enum	cherry3d.loaders.textures	LoadError	pub enum LoadError	Error of the texture loading facade (`C3D-0065..0067`).	docs/llms-full/cherry3d.loaders.textures.md
+fn	cherry3d.loaders.textures	LoadError.c3d_id	pub fn LoadError.c3d_id(e: LoadError) -> str	Stable diagnostic code of `e`: `C3D-0065` .. `C3D-0067`.	docs/llms-full/cherry3d.loaders.textures.md
 enum	cherry3d.loaders.textures	LoadedTexture	pub enum LoadedTexture	A uniform texture source: any format a scene can refer to.	docs/llms-full/cherry3d.loaders.textures.md
 fn	cherry3d.loaders.textures	LoadedTexture.descriptor	pub fn LoadedTexture.descriptor(t: LoadedTexture) -> cherry3d.resource.TextureDesc	Storage descriptor for a decoded texture, used to create it in `ResourceStore`.	docs/llms-full/cherry3d.loaders.textures.md
 fn	cherry3d.loaders.textures	LoadedTexture.dimensions	pub fn LoadedTexture.dimensions(t: LoadedTexture) -> (u32, u32)	Dimensions of a loaded texture; `0` for encoded payloads with no header.	docs/llms-full/cherry3d.loaders.textures.md
@@ -1174,8 +1174,8 @@ fn	cherry3d.loaders.textures	ProceduralPbrSet.byte_size	pub fn ProceduralPbrSet.
 fn	cherry3d.loaders.textures	ProceduralPbrSet.new	pub fn ProceduralPbrSet.new() -> ProceduralPbrSet	An empty reusable PBR set.	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	ProceduralSample	pub struct ProceduralSample	One procedural material evaluation at normalized `(u, v)`.	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	Rgba8Image	pub struct Rgba8Image	Decoded 8-bit RGBA image (`width * height * 4` bytes).	docs/llms-full/cherry3d.loaders.textures.md
-enum	cherry3d.loaders.textures	TextureError	pub enum TextureError	Typed error reported by texture decoders (`B3D-0060..0062`).	docs/llms-full/cherry3d.loaders.textures.md
-fn	cherry3d.loaders.textures	TextureError.b3d_id	pub fn TextureError.b3d_id(e: TextureError) -> str	Stable diagnostic code of `e`: `B3D-0060` .. `B3D-0062`.	docs/llms-full/cherry3d.loaders.textures.md
+enum	cherry3d.loaders.textures	TextureError	pub enum TextureError	Typed error reported by texture decoders (`C3D-0060..0062`).	docs/llms-full/cherry3d.loaders.textures.md
+fn	cherry3d.loaders.textures	TextureError.c3d_id	pub fn TextureError.c3d_id(e: TextureError) -> str	Stable diagnostic code of `e`: `C3D-0060` .. `C3D-0062`.	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	TiffHeader	pub struct TiffHeader	Parsed TIFF/UTIF IFD entry (P3-libs-utif / P3-loader-tiff).	docs/llms-full/cherry3d.loaders.textures.md
 enum	cherry3d.loaders.textures	TranscodedKtx2	pub enum TranscodedKtx2	Host-transcoded KTX2 pixels, produced by `bindings.basisu`.	docs/llms-full/cherry3d.loaders.textures.md
 struct	cherry3d.loaders.textures	ZstdFrameInfo	pub struct ZstdFrameInfo	Parsed Zstandard frame header (P3-libs-zstddec). Skipping frames is supported by the host zstd library; the core only validates framing.	docs/llms-full/cherry3d.loaders.textures.md
@@ -1478,9 +1478,9 @@ fn	cherry3d.render	ReadRect.byte_count	pub fn ReadRect.byte_count(r: ReadRect) -
 fn	cherry3d.render	ReadRect.full	pub fn ReadRect.full(target: RenderTarget) -> ReadRect	The whole target as a rectangle.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	ReadRect.new	pub fn ReadRect.new(x: u32, y: u32, width: u32, height: u32) -> Option<ReadRect>	A non-empty rectangle whose right and bottom edges do not overflow `u32`.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	ReadRect.pixel_count	pub fn ReadRect.pixel_count(r: ReadRect) -> u64	Pixels covered by `r`.	docs/llms-full/cherry3d.render.md
-enum	cherry3d.render	RenderError	pub enum RenderError	Failure of the `Renderer` contract: every way a frame, a pass or a readback can be refused. Each variant has a stable `B3D-XXXX` code in `docs/errors.md`.	docs/llms-full/cherry3d.render.md
-fn	cherry3d.render	RenderError.b3d_id	pub fn RenderError.b3d_id(e: RenderError) -> str	Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0023`.	docs/llms-full/cherry3d.render.md
-fn	cherry3d.render	RenderError.describe	pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes)	Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into `out`, allocating nothing beyond what the caller's `Bytes` already owns.	docs/llms-full/cherry3d.render.md
+enum	cherry3d.render	RenderError	pub enum RenderError	Failure of the `Renderer` contract: every way a frame, a pass or a readback can be refused. Each variant has a stable `C3D-XXXX` code in `docs/errors.md`.	docs/llms-full/cherry3d.render.md
+fn	cherry3d.render	RenderError.c3d_id	pub fn RenderError.c3d_id(e: RenderError) -> str	Stable diagnostic code of `e`: `C3D-0010` .. `C3D-0023`.	docs/llms-full/cherry3d.render.md
+fn	cherry3d.render	RenderError.describe	pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes)	Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into `out`, allocating nothing beyond what the caller's `Bytes` already owns.	docs/llms-full/cherry3d.render.md
 struct	cherry3d.render	RenderList	pub struct RenderList	A `std.Vec`-backed draw list with retained scratch: pushing and sorting a frame performs no allocation once the capacity is warm.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	RenderList.clear	pub fn RenderList.clear(mut l: RenderList)	Empties the list, keeping the capacity.	docs/llms-full/cherry3d.render.md
 fn	cherry3d.render	RenderList.get	pub fn RenderList.get(l: RenderList, i: u64) -> Option<DrawItem>	The item at `i`, or `.None` when `i` is out of range.	docs/llms-full/cherry3d.render.md
@@ -1568,7 +1568,7 @@ fn	cherry3d.render.cpu	ColorBuffer.pixels_mut	pub fn ColorBuffer.pixels_mut(mut 
 fn	cherry3d.render.cpu	ColorBuffer.width	pub fn ColorBuffer.width(c: ColorBuffer) -> u32	Width in pixels.	docs/llms-full/cherry3d.render.cpu.md
 enum	cherry3d.render.cpu	CompressedFormat	pub enum CompressedFormat	Compressed block	docs/llms-full/cherry3d.render.cpu.md
 enum	cherry3d.render.cpu	CpuDrawError	pub enum CpuDrawError	Error of reading...	docs/llms-full/cherry3d.render.cpu.md
-fn	cherry3d.render.cpu	CpuDrawError.b3d_id	pub fn CpuDrawError.b3d_id(e: CpuDrawError) -> str	Stable diagnostic...	docs/llms-full/cherry3d.render.cpu.md
+fn	cherry3d.render.cpu	CpuDrawError.c3d_id	pub fn CpuDrawError.c3d_id(e: CpuDrawError) -> str	Stable diagnostic...	docs/llms-full/cherry3d.render.cpu.md
 service	cherry3d.render.cpu	CpuHdrTape	pub service CpuHdrTape	Test-visible state...	docs/llms-full/cherry3d.render.cpu.md
 service	cherry3d.render.cpu	CpuTape	pub service CpuTape	Test-visible...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.cpu	CsmCascade	pub struct CsmCascade	One stabilised...	docs/llms-full/cherry3d.render.cpu.md
@@ -2060,11 +2060,11 @@ fn	cherry3d.render.cpu	wrap_coord	pub fn wrap_coord(u: f32, mode: WrapMode) -> f
 fn	cherry3d.render.cpu	wrap_diffuse	pub fn wrap_diffuse(n_dot_l: f32, wrap: f32) -> f32	Wrapped diffuse...	docs/llms-full/cherry3d.render.cpu.md
 fn	cherry3d.render.cpu	write_pixel	pub fn write_pixel(mut fb: Framebuffer, at: u64, color: [f32; 4], blend: cherry3d.material.Blend)	Writes a linear...	docs/llms-full/cherry3d.render.cpu.md
 struct	cherry3d.render.exact	ExactCamera	pub struct ExactCamera	Camera matrices and viewport in the exact snapshot.	docs/llms-full/cherry3d.render.exact.md
-enum	cherry3d.render.exact	ExactError	pub enum ExactError	Error variants of the B3DX binary snapshot format (B3D-0077..0079).	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	ExactError.describe	pub fn ExactError.describe(e: ExactError) -> str	Stable B3D diagnostic code of an `ExactError`.	docs/llms-full/cherry3d.render.exact.md
+enum	cherry3d.render.exact	ExactError	pub enum ExactError	Error variants of the C3DX binary snapshot format (C3D-0077..0079).	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	ExactError.describe	pub fn ExactError.describe(e: ExactError) -> str	Stable C3D diagnostic code of an `ExactError`.	docs/llms-full/cherry3d.render.exact.md
 struct	cherry3d.render.exact	ExactLight	pub struct ExactLight	Light descriptor in the exact snapshot.	docs/llms-full/cherry3d.render.exact.md
 struct	cherry3d.render.exact	ExactMaterial	pub struct ExactMaterial	PBR material descriptor in the exact snapshot.	docs/llms-full/cherry3d.render.exact.md
-struct	cherry3d.render.exact	ExactScene	pub struct ExactScene	Canonical, deterministic per-frame snapshot (`B3DX` v1, little-endian). Every field is written in declaration order with no padding. `hdr_q` holds Q16.16 display-linear RGBA values and `visibility` holds an encoded `ExactVisibility` plane.	docs/llms-full/cherry3d.render.exact.md
+struct	cherry3d.render.exact	ExactScene	pub struct ExactScene	Canonical, deterministic per-frame snapshot (`C3DX` v1, little-endian). Every field is written in declaration order with no padding. `hdr_q` holds Q16.16 display-linear RGBA values and `visibility` holds an encoded `ExactVisibility` plane.	docs/llms-full/cherry3d.render.exact.md
 struct	cherry3d.render.exact	ExactShadeTable	pub struct ExactShadeTable	Per-triangle Q16.16 shading table matching the visibility `tri_id` order.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	ExactShadeTable.len	pub fn ExactShadeTable.len(t: ExactShadeTable) -> u64	Number of triangles in the table.	docs/llms-full/cherry3d.render.exact.md
 struct	cherry3d.render.exact	ExactVisibility	pub struct ExactVisibility	Per-pixel exact visibility G-buffer in Q16.16 fixed point. `tri_id == 0xFFFF_FFFF` marks background; `bary` holds 3 Q16.16 screen barycentrics per pixel summing to exactly 65536; `depth` is Q16.16 NDC z.	docs/llms-full/cherry3d.render.exact.md
@@ -2074,14 +2074,14 @@ const	cherry3d.render.exact	Q16_F0_DIELECTRIC	pub const Q16_F0_DIELECTRIC: i32	D
 const	cherry3d.render.exact	Q16_INV_PI	pub const Q16_INV_PI: i32	1/pi in Q16.16 (20861).	docs/llms-full/cherry3d.render.exact.md
 const	cherry3d.render.exact	Q16_ONE	pub const Q16_ONE: i32	Q16.16 one (1.0).	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	capture_visibility_from_render	pub fn capture_visibility_from_render(c: view cherry3d.render.cpu.ExactCapture) -> ExactVisibility	Copies the visibility planes captured by the CPU raster into `ExactVisibility`.	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	decode_exact_scene	pub fn decode_exact_scene(bytes: [u8]) -> ExactScene fails { ExactError }	Decodes a `B3DX` v1 byte slice into an `ExactScene`.	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	decode_visibility	pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError }	Decodes a `B3DX` v1 visibility byte slice.	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	encode_exact_scene	pub fn encode_exact_scene(s: view ExactScene) -> Vec<u8>	Encodes `ExactScene` into the canonical unpadded `B3DX` v1 byte format.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	decode_exact_scene	pub fn decode_exact_scene(bytes: [u8]) -> ExactScene fails { ExactError }	Decodes a `C3DX` v1 byte slice into an `ExactScene`.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	decode_visibility	pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError }	Decodes a `C3DX` v1 visibility byte slice.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	encode_exact_scene	pub fn encode_exact_scene(s: view ExactScene) -> Vec<u8>	Encodes `ExactScene` into the canonical unpadded `C3DX` v1 byte format.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	encode_rgba8_plane	pub fn encode_rgba8_plane(hdr_q: [i32], width: u32, height: u32, dither: bool) -> Vec<u8>	Encodes a Q16.16 linear RGBA plane into deterministic RGBA8 bytes. `hdr_q` is row-major RGBA Q16.16 (4 values per pixel). Dithering uses a fixed signed Bayer4 nudge derived from pixel coordinates (no clock/randomness).	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	encode_rgba8_q16	pub fn encode_rgba8_q16(r: i32, g: i32, b: i32, a: i32, dither_q8: i32) -> [u8; 4]	Encode linear RGBA Q16.16 to RGBA8 with optional ordered dither code.	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	encode_visibility	pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8>	Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	encode_visibility	pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8>	Encodes `ExactVisibility` into an unpadded `C3DX` v1 byte slice.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	exact_grain_hash	pub fn exact_grain_hash(x: u32, y: u32, seed: u32) -> u32	Deterministic film-grain hash (wrapping u32) for `(x, y, seed)`.	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	exact_scene_hash	pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]	BLAKE3 hash of the canonical `B3DX` encoding of `s`.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	exact_scene_hash	pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]	BLAKE3 hash of the canonical `C3DX` encoding of `s`.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	exact_shade_lambert	pub fn exact_shade_lambert(vis: ExactVisibility, normals: [i32], colors: [i32], light_dir: [i32; 3], background: [i32; 4], mut out: Vec<i32>)	Shades `vis` with flat Lambert lighting in Q16.16.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	exact_shade_pbr	pub fn exact_shade_pbr(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], background: [i32; 4], mut out: Vec<i32>)	Full Q16.16 PBR shading over the visibility buffer: barycentric normal interpolation + normalize, Cook-Torrance direct lighting (`q16_pbr_direct`) scaled by a per-pixel shadow factor, and SH9 ambient (`q16_sh9_eval`) modulated by the...	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	exact_shade_pbr_ibl	pub fn exact_shade_pbr_ibl(vis: ExactVisibility, normals: [i32], bases: [i32], metallic: [i32], roughness: [i32], uvs: [i32], base_tex: [u8], tex_w: u32, tex_h: u32, shadow: [i32], light_dir: [i32; 3], light_color: [i32; 3], view_dir: [i32; 3], sh9: [i32], ambient: [i32; 3], env_cube: [u8], env_size: u32, brdf_lut: [i32], brdf_size: u32, aos: [i32], emissive: [i32], emissive_strength: i32, background: [i32; 4], mut out: Vec<i32>)	Full exact PBR shading: textured base color, direct PBR scaled by per-pixel shadow, indirect diffuse IBL (`q16_pbr_indirect`), specular IBL (`q16_reflect3` + `q16_ibl_sample` + `q16_brdf_lut_sample` + `q16_ibl_specular`), emissive and...	docs/llms-full/cherry3d.render.exact.md
@@ -2150,7 +2150,7 @@ fn	cherry3d.render.exact	q16_wrap	pub fn q16_wrap(x: i32) -> i32	Wraps a Q16.16 
 fn	cherry3d.render.exact	srgb_encode_lut	pub fn srgb_encode_lut(x: i32) -> u8	Lookup sRGB encode for Q16.16 linear value using 257-entry LUT.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	srgb_encode_q16_u8	pub fn srgb_encode_q16_u8(v: i32) -> u8	Deterministic Q16.16 linear->sRGB encode to 8-bit (0..255), no floats. Input is clamped to [0, 65536]. Uses integer piecewise sRGB.	docs/llms-full/cherry3d.render.exact.md
 fn	cherry3d.render.exact	srgb_encode_q16_u8_dither	pub fn srgb_encode_q16_u8_dither(v: i32, dither_q8: i32) -> u8	Dithered sRGB encode: `dither_q8` is signed Q8 offset (-128..127 maps to -0.5..~0.5 LSB).	docs/llms-full/cherry3d.render.exact.md
-fn	cherry3d.render.exact	visibility_hash	pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32]	BLAKE3 hash of the canonical `B3DX` encoding of `v`.	docs/llms-full/cherry3d.render.exact.md
+fn	cherry3d.render.exact	visibility_hash	pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32]	BLAKE3 hash of the canonical `C3DX` encoding of `v`.	docs/llms-full/cherry3d.render.exact.md
 struct	cherry3d.render.gpu	AttributeEntry	pub struct AttributeEntry	Version tracking entry for uploaded vertex/index attribute buffers (`WebGLAttributes`).	docs/llms-full/cherry3d.render.gpu.md
 struct	cherry3d.render.gpu	AttributeMirror	pub struct AttributeMirror	Pure mirror tracking GPU buffer upload versions to skip redundant uploads (`WebGLAttributes`).	docs/llms-full/cherry3d.render.gpu.md
 fn	cherry3d.render.gpu	AttributeMirror.len	pub fn AttributeMirror.len(m: AttributeMirror) -> u64	Number of tracked attributes.	docs/llms-full/cherry3d.render.gpu.md
@@ -2190,9 +2190,9 @@ fn	cherry3d.render.gpu	GpuCapabilities.webgl2_baseline	pub fn GpuCapabilities.we
 fn	cherry3d.render.gpu	GpuCapabilities.webgpu_baseline	pub fn GpuCapabilities.webgpu_baseline() -> GpuCapabilities	Baseline WebGPU capability profile.	docs/llms-full/cherry3d.render.gpu.md
 enum	cherry3d.render.gpu	GpuCommand	pub enum GpuCommand	Low-level command emitted from a `FrameRecording` for a host backend (WebGL2, WebGPU, native) to replay using Blood-owned resource IDs.	docs/llms-full/cherry3d.render.gpu.md
 struct	cherry3d.render.gpu	GpuPipeline	pub struct GpuPipeline	A live pipeline.	docs/llms-full/cherry3d.render.gpu.md
-enum	cherry3d.render.gpu	GpuRenderError	pub enum GpuRenderError	An error of the GPU backend, mapped to a stable `B3D` code.	docs/llms-full/cherry3d.render.gpu.md
-fn	cherry3d.render.gpu	GpuRenderError.b3d_id	pub fn GpuRenderError.b3d_id(e: GpuRenderError) -> str	Stable diagnostic code of `e`: `B3D-0033` .. `B3D-0036`.	docs/llms-full/cherry3d.render.gpu.md
-fn	cherry3d.render.gpu	GpuRenderError.describe	pub fn GpuRenderError.describe(e: GpuRenderError, mut out: std.bytes.Bytes)	Writes `B3D-000N: <cause> · suggestion: <hint>` into `out`.	docs/llms-full/cherry3d.render.gpu.md
+enum	cherry3d.render.gpu	GpuRenderError	pub enum GpuRenderError	An error of the GPU backend, mapped to a stable `C3D` code.	docs/llms-full/cherry3d.render.gpu.md
+fn	cherry3d.render.gpu	GpuRenderError.c3d_id	pub fn GpuRenderError.c3d_id(e: GpuRenderError) -> str	Stable diagnostic code of `e`: `C3D-0033` .. `C3D-0036`.	docs/llms-full/cherry3d.render.gpu.md
+fn	cherry3d.render.gpu	GpuRenderError.describe	pub fn GpuRenderError.describe(e: GpuRenderError, mut out: std.bytes.Bytes)	Writes `C3D-000N: <cause> · suggestion: <hint>` into `out`.	docs/llms-full/cherry3d.render.gpu.md
 struct	cherry3d.render.gpu	GpuResources	pub struct GpuResources	The GPU mirror of one scene: buffers, textures and pipelines, plus the revision each was built at.	docs/llms-full/cherry3d.render.gpu.md
 fn	cherry3d.render.gpu	GpuResources.add_buffer	pub fn GpuResources.add_buffer(mut r: GpuResources, bytes: u64, kind: BufferKind, ) -> Option<GpuBuffer>	Registers a buffer of `bytes`, refusing anything over the device limit.	docs/llms-full/cherry3d.render.gpu.md
 fn	cherry3d.render.gpu	GpuResources.add_texture	pub fn GpuResources.add_texture(mut r: GpuResources, width: u32, height: u32, mips: u32, ) -> Option<GpuTexture>	Registers a texture, refusing anything over the device limit.	docs/llms-full/cherry3d.render.gpu.md
@@ -2237,7 +2237,7 @@ fn	cherry3d.render.gpu	PassGraph.compile	pub fn PassGraph.compile(g: PassGraph, 
 fn	cherry3d.render.gpu	PassGraph.len	pub fn PassGraph.len(g: PassGraph) -> u64	Number of declared passes.	docs/llms-full/cherry3d.render.gpu.md
 fn	cherry3d.render.gpu	PassGraph.new	pub fn PassGraph.new() -> PassGraph	Empty pass graph.	docs/llms-full/cherry3d.render.gpu.md
 enum	cherry3d.render.gpu	PassGraphError	pub enum PassGraphError	Error raised when compiling a `PassGraph`.	docs/llms-full/cherry3d.render.gpu.md
-fn	cherry3d.render.gpu	PassGraphError.b3d_id	pub fn PassGraphError.b3d_id(e: PassGraphError) -> str	Stable diagnostic code of `e`: `B3D-0051`.	docs/llms-full/cherry3d.render.gpu.md
+fn	cherry3d.render.gpu	PassGraphError.c3d_id	pub fn PassGraphError.c3d_id(e: PassGraphError) -> str	Stable diagnostic code of `e`: `C3D-0051`.	docs/llms-full/cherry3d.render.gpu.md
 enum	cherry3d.render.gpu	PassKind	pub enum PassKind	Logical role of one pass inside a `PassGraph`.	docs/llms-full/cherry3d.render.gpu.md
 struct	cherry3d.render.gpu	Pbr2DrawDesc	pub struct Pbr2DrawDesc	The 32-float (128-byte) per-draw descriptor consumed by `gl_draw_pbr`.	docs/llms-full/cherry3d.render.gpu.md
 fn	cherry3d.render.gpu	Pbr2DrawDesc.floats	pub fn Pbr2DrawDesc.floats(d: Pbr2DrawDesc) -> [f32; 32]	Packs `d` into 32 `f32` matching the GLSL uniform layout exactly.	docs/llms-full/cherry3d.render.gpu.md
@@ -2518,7 +2518,7 @@ fn	cherry3d.render.pt	sample_halton	pub fn sample_halton(index: u64, dimension: 
 fn	cherry3d.render.pt	sample_light_alias	pub fn sample_light_alias(t: PtLightTable, u: f32) -> u32	Samples one source index in `[0, count)` using the deterministic alias table, or `std.u32.MAX` when every weight is zero.	docs/llms-full/cherry3d.render.pt.md
 fn	cherry3d.render.pt	sample_schedule	pub fn sample_schedule(s: cherry3d.core.SampleSchedule, index: u64, dimension: u32) -> f32	Deterministic low-discrepancy sample from a `SampleSchedule`.	docs/llms-full/cherry3d.render.pt.md
 fn	cherry3d.render.pt	sample_sobol	pub fn sample_sobol(index: u64, dimension: u32, seed: u64) -> f32	Scrambled Sobol sample from `cherry3d.core.sample_at`.	docs/llms-full/cherry3d.render.pt.md
-struct	cherry3d.render.pt.gpu	PtGpuParams	pub struct PtGpuParams	Minimal GPU path tracer interface (WebGPU compute). The actual compute shader lives in bench/browser/pt-gpu.wgsl and is executed by the host (host.web.wgpu). This module provides the CPU-side scene upload and result download glue....	docs/llms-full/cherry3d.render.pt.gpu.md
+struct	cherry3d.render.pt.gpu	PtGpuParams	pub struct PtGpuParams	Minimal GPU path tracer interface (WebGPU compute). The actual compute shader lives in bench/browser/pt-gpu.wgsl and is executed by the host (host.web.wgpu). This module provides the CPU-side scene upload and result download glue. cherry3d...	docs/llms-full/cherry3d.render.pt.gpu.md
 fn	cherry3d.render.pt.gpu	PtGpuParams.default	pub fn PtGpuParams.default() -> PtGpuParams	Default parameters for a 256x256 4spp render.	docs/llms-full/cherry3d.render.pt.gpu.md
 const	cherry3d.resource	BUFFER_ID_NONE	pub const BUFFER_ID_NONE: BufferId	The buffer id that names no buffer.	docs/llms-full/cherry3d.resource.md
 struct	cherry3d.resource	Buffer	pub struct Buffer	CPU-side buffer: the bytes plus the bookkeeping the store needs (`users` for lifetime, `revision` for the uploader).	docs/llms-full/cherry3d.resource.md
@@ -2659,7 +2659,7 @@ fn	cherry3d.scene	Camera.set_world	pub fn Camera.set_world(mut c: Camera, world:
 fn	cherry3d.scene	Camera.view	pub fn Camera.view(c: Camera) -> math.Mat4	The world-to-view matrix.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	Camera.view_projection	pub fn Camera.view_projection(c: Camera) -> math.Mat4	`proj * view`: the matrix that takes world space to clip space.	docs/llms-full/cherry3d.scene.md
 enum	cherry3d.scene	CameraError	pub enum CameraError	Error of building or reconfiguring a camera.	docs/llms-full/cherry3d.scene.md
-fn	cherry3d.scene	CameraError.b3d_id	pub fn CameraError.b3d_id(e: CameraError) -> str	Stable diagnostic code of `e`: `B3D-0069`.	docs/llms-full/cherry3d.scene.md
+fn	cherry3d.scene	CameraError.c3d_id	pub fn CameraError.c3d_id(e: CameraError) -> str	Stable diagnostic code of `e`: `C3D-0069`.	docs/llms-full/cherry3d.scene.md
 struct	cherry3d.scene	CameraId	pub struct CameraId	Identifier of a camera owned by a `CameraStore`.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	CameraId.is_none	pub fn CameraId.is_none(id: CameraId) -> bool	True when `id` names no camera.	docs/llms-full/cherry3d.scene.md
 struct	cherry3d.scene	CameraStore	pub struct CameraStore	Owner of the `Camera` values of a scene.	docs/llms-full/cherry3d.scene.md
@@ -2758,7 +2758,7 @@ fn	cherry3d.scene	Light.linear_radiance	pub fn Light.linear_radiance(l: Light) -
 fn	cherry3d.scene	Light.point	pub fn Light.point(color: cherry3d.material.Color, intensity: f32, range: f32) -> Light fails { LightError }	Point light of `intensity` and `range` (`0` = infinite).	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	Light.spot	pub fn Light.spot(color: cherry3d.material.Color, intensity: f32, range: f32, inner_cone: f32, outer_cone: f32) -> Light fails { LightError }	Spot light with a cone of `inner_cone`..`outer_cone`	docs/llms-full/cherry3d.scene.md
 enum	cherry3d.scene	LightError	pub enum LightError	Error of building a light.	docs/llms-full/cherry3d.scene.md
-fn	cherry3d.scene	LightError.b3d_id	pub fn LightError.b3d_id(e: LightError) -> str	Stable diagnostic code of `e`: `B3D-0068`, `B3D-0070`, `B3D-0071`.	docs/llms-full/cherry3d.scene.md
+fn	cherry3d.scene	LightError.c3d_id	pub fn LightError.c3d_id(e: LightError) -> str	Stable diagnostic code of `e`: `C3D-0068`, `C3D-0070`, `C3D-0071`.	docs/llms-full/cherry3d.scene.md
 struct	cherry3d.scene	LightId	pub struct LightId	Identifier of a light owned by a `LightStore`.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	LightId.is_none	pub fn LightId.is_none(id: LightId) -> bool	True when `id` names no light.	docs/llms-full/cherry3d.scene.md
 enum	cherry3d.scene	LightKind	pub enum LightKind	What a light is.	docs/llms-full/cherry3d.scene.md
@@ -2920,8 +2920,8 @@ fn	cherry3d.scene	Scene.update_skins	pub fn Scene.update_skins(mut s: Scene) -> 
 fn	cherry3d.scene	Scene.update_world	pub fn Scene.update_world(mut s: Scene) -> u64	Recomputes the dirty world matrices and returns how many.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	Scene.user_data	pub fn Scene.user_data(s: Scene, id: NodeId) -> Option<view UserData>	Borrows the user data of node `id`.	docs/llms-full/cherry3d.scene.md
 enum	cherry3d.scene	SceneError	pub enum SceneError	Typed error of the scene graph and the scene: a stable...	docs/llms-full/cherry3d.scene.md
-fn	cherry3d.scene	SceneError.b3d_id	pub fn SceneError.b3d_id(e: SceneError) -> str	Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.	docs/llms-full/cherry3d.scene.md
-fn	cherry3d.scene	SceneError.describe	pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes)	Writes `B3D-000N: <cause> (<field>=<value> ...) ·...	docs/llms-full/cherry3d.scene.md
+fn	cherry3d.scene	SceneError.c3d_id	pub fn SceneError.c3d_id(e: SceneError) -> str	Stable diagnostic code of `e`: `C3D-0005` .. `C3D-0009`.	docs/llms-full/cherry3d.scene.md
+fn	cherry3d.scene	SceneError.describe	pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes)	Writes `C3D-000N: <cause> (<field>=<value> ...) ·...	docs/llms-full/cherry3d.scene.md
 struct	cherry3d.scene	SceneGraph	pub struct SceneGraph	Node arena with intrusive sibling lists,	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	SceneGraph.add	pub fn SceneGraph.add(mut g: SceneGraph, parent: NodeId, desc: NodeDesc, payload: Payload) -> NodeId fails { SceneError }	Appends a child to `parent` with `desc` and `payload`.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	SceneGraph.attach	pub fn SceneGraph.attach(mut g: SceneGraph, id: NodeId, parent: NodeId) -> () fails { SceneError }	Attaches `id` under `parent` preserving its world matrix	docs/llms-full/cherry3d.scene.md
@@ -2955,7 +2955,7 @@ fn	cherry3d.scene	Skin.pack_palette	pub fn Skin.pack_palette(skin: Skin, mut out
 fn	cherry3d.scene	Skin.update_palette	pub fn Skin.update_palette(mut skin: Skin, graph: SceneGraph) -> Option<SkinError>	Recomputes `skin.palette` from `graph`,	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	Skin.update_palette_from_world	pub fn Skin.update_palette_from_world(mut skin: Skin, worlds: [math.Mat4]) -> Option<SkinError>	Recomputes `skin.palette` from explicit joint world matrices.	docs/llms-full/cherry3d.scene.md
 enum	cherry3d.scene	SkinError	pub enum SkinError	Typed error reported when validating a skin's joint references.	docs/llms-full/cherry3d.scene.md
-fn	cherry3d.scene	SkinError.b3d_id	pub fn SkinError.b3d_id(e: SkinError) -> str	Stable diagnostic code of `e`: `B3D-0050`.	docs/llms-full/cherry3d.scene.md
+fn	cherry3d.scene	SkinError.c3d_id	pub fn SkinError.c3d_id(e: SkinError) -> str	Stable diagnostic code of `e`: `C3D-0050`.	docs/llms-full/cherry3d.scene.md
 struct	cherry3d.scene	SkinId	pub struct SkinId	Generational id of a skin entry inside one scene's skin store.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	SkinId.generation	pub fn SkinId.generation(id: SkinId) -> u32	Generation of `id`.	docs/llms-full/cherry3d.scene.md
 fn	cherry3d.scene	SkinId.index	pub fn SkinId.index(id: SkinId) -> u32	Logical slot of `id`.	docs/llms-full/cherry3d.scene.md
@@ -3020,7 +3020,7 @@ fn	cherry3d.shader	ComputeDispatch.is_valid	pub fn ComputeDispatch.is_valid(d: C
 fn	cherry3d.shader	ComputeDispatch.total_invocations	pub fn ComputeDispatch.total_invocations(d: ComputeDispatch) -> u64	Total shader invocations executed by `d`.	docs/llms-full/cherry3d.shader.md
 const	cherry3d.shader	MAX_UNIFORM_BYTES	pub const MAX_UNIFORM_BYTES: u32	Maximum size of one uniform buffer (the WebGPU binding limit): 64 KiB.	docs/llms-full/cherry3d.shader.md
 enum	cherry3d.shader	NodeExpr	pub enum NodeExpr	A node in a small shading-expression graph (TSL-style, P2-tsl-display and P2-tsl-lighting). The same tree can be printed to WGSL/GLSL or evaluated directly for deterministic CPU verification.	docs/llms-full/cherry3d.shader.md
-const	cherry3d.shader	PRELUDE	pub const PRELUDE: str	The cherry.3d prelude: saturation, the linear/sRGB transfer pair and Rec.709 luminance. Every function is pure and side-effect free; it is prepended to `pkg/shader`'s own prelude, so both sets of helpers are available.	docs/llms-full/cherry3d.shader.md
+const	cherry3d.shader	PRELUDE	pub const PRELUDE: str	The cherry3d prelude: saturation, the linear/sRGB transfer pair and Rec.709 luminance. Every function is pure and side-effect free; it is prepended to `pkg/shader`'s own prelude, so both sets of helpers are available.	docs/llms-full/cherry3d.shader.md
 const	cherry3d.shader	PRELUDE_VERSION	pub const PRELUDE_VERSION: u32	Version of the prelude. It rises when a helper's signature or semantics change, so a cached programme cannot silently mix versions.	docs/llms-full/cherry3d.shader.md
 struct	cherry3d.shader	Program	pub struct Program	A compiled programme: the `pkg/shader` module and its current parameter values, in schema order.	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	Program.gpu_safe	pub fn Program.gpu_safe(p: Program) -> bool	True when `p` is a GPU-safe module.	docs/llms-full/cherry3d.shader.md
@@ -3030,8 +3030,8 @@ fn	cherry3d.shader	Program.values	pub fn Program.values(p: Program) -> [shader.V
 struct	cherry3d.shader	RawShaderDesc	pub struct RawShaderDesc	Raw custom shader descriptor bypassing built-in uniform injection (raw GLSL without injected prefixes).	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	RawShaderDesc.new	pub fn RawShaderDesc.new(name: str, vertex_src: str, fragment_src: str, move uniforms: UniformsGroup) -> RawShaderDesc	Constructs a `RawShaderDesc` with depth test/write enabled and opaque blending.	docs/llms-full/cherry3d.shader.md
 enum	cherry3d.shader	ShaderChunkId	pub enum ShaderChunkId	Reusable WGSL shader snippet identifier (`ShaderChunk`).	docs/llms-full/cherry3d.shader.md
-enum	cherry3d.shader	ShaderError	pub enum ShaderError	Error of declaring a uniform group. Each variant carries a stable `B3D` code.	docs/llms-full/cherry3d.shader.md
-fn	cherry3d.shader	ShaderError.b3d_id	pub fn ShaderError.b3d_id(e: ShaderError) -> str	Stable diagnostic code of `e`: `B3D-0072` .. `B3D-0076`.	docs/llms-full/cherry3d.shader.md
+enum	cherry3d.shader	ShaderError	pub enum ShaderError	Error of declaring a uniform group. Each variant carries a stable `C3D` code.	docs/llms-full/cherry3d.shader.md
+fn	cherry3d.shader	ShaderError.c3d_id	pub fn ShaderError.c3d_id(e: ShaderError) -> str	Stable diagnostic code of `e`: `C3D-0072` .. `C3D-0076`.	docs/llms-full/cherry3d.shader.md
 struct	cherry3d.shader	ShaderLibEntry	pub struct ShaderLibEntry	Entry descriptor returned by `shader_lib_entry` (`ShaderLib`).	docs/llms-full/cherry3d.shader.md
 enum	cherry3d.shader	ShaderLibId	pub enum ShaderLibId	Built-in shader preset identifier (`ShaderLib`).	docs/llms-full/cherry3d.shader.md
 struct	cherry3d.shader	Token	pub struct Token	One lexed token: kind and byte range in the source.	docs/llms-full/cherry3d.shader.md
@@ -3052,9 +3052,9 @@ fn	cherry3d.shader	UniformsGroup.uniform	pub fn UniformsGroup.uniform(g: Uniform
 fn	cherry3d.shader	build_wgsl_fragment	pub fn build_wgsl_fragment(chunks: [ShaderChunkId], body: str) -> str	Declarative compile-time WGSL fragment assembly (replaces runtime `NodeBuilder` / `WGSLNodeBuilder` per D-05).	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	eval_node	pub fn eval_node(node: NodeExpr, uniforms: [f32]) -> f32	Evaluates a node graph against `uniforms`; out-of-range slots read as zero.	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	full_prelude	pub fn full_prelude() -> str	The prelude of `pkg/shader` followed by `PRELUDE`: the whole set of helpers in scope for a module. `Program.load` only prepends `PRELUDE` because `pkg/shader` already assembles its own; this function is for a caller that builds a module...	docs/llms-full/cherry3d.shader.md
-fn	cherry3d.shader	gpu	pub fn gpu(id: str, source: str) -> Program fails { shader.Error }	Loads a module restricted to the GPU-safe subset, with the cherry.3d prelude available to it.	docs/llms-full/cherry3d.shader.md
+fn	cherry3d.shader	gpu	pub fn gpu(id: str, source: str) -> Program fails { shader.Error }	Loads a module restricted to the GPU-safe subset, with the cherry3d prelude available to it.	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	lex_shader	pub fn lex_shader(text: str) -> Vec<Token>	Tokenises a WGSL-like source string without allocating token text.	docs/llms-full/cherry3d.shader.md
-fn	cherry3d.shader	load	pub fn load(id: str, source: str) -> Program fails { shader.Error }	Loads a module for any target (the VM-checked subset of `pkg/shader`) with the cherry.3d prelude available to it.	docs/llms-full/cherry3d.shader.md
+fn	cherry3d.shader	load	pub fn load(id: str, source: str) -> Program fails { shader.Error }	Loads a module for any target (the VM-checked subset of `pkg/shader`) with the cherry3d prelude available to it.	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	shader_chunk_source	pub fn shader_chunk_source(id: ShaderChunkId) -> str	Returns the static WGSL source snippet for `id` (`ShaderChunk`).	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	shader_lib_entry	pub fn shader_lib_entry(id: ShaderLibId) -> ShaderLibEntry fails { ShaderError }	Looks up built-in shader metadata for `id` (`ShaderLib`).	docs/llms-full/cherry3d.shader.md
 fn	cherry3d.shader	transpile_wgsl	pub fn transpile_wgsl(node: NodeExpr) -> str	Translates a `NodeExpr` tree into a WGSL expression string (P3-transpiler). Uniforms are named `u0`, `u1`, ...; finite constants keep their fractional value via `std.text.show`, while non-finite constants map explicitly to finite WGSL...	docs/llms-full/cherry3d.shader.md
@@ -3386,7 +3386,7 @@ recipe	docs	2 · Añadir un loader	2 · Añadir un loader	El registro de loaders
 recipe	docs	3 · Añadir un test	3 · Añadir un test	1. El test va en el `*_tests.blood` del **paquete dueño** del símbolo, con nombre `test "<área>: qué fija el test"`. 2. Usa `assert` para lo que debe cumplirse. Un caso negativo afirma la variante concreta del error...	docs/ai-recipes.md
 recipe	docs	4 · Añadir un budget	4 · Añadir un budget	Un presupuesto es una cifra **con unidad** y un estado (`provisional` → `calibrado` → `congelado`). Una cifra sin unidad no es un budget.	docs/ai-recipes.md
 recipe	docs	5 · Arreglar un golden	5 · Arreglar un golden	Un golden es una imagen RGBA8 de referencia. El comparador mide **píxeles**, no bytes: `max_delta` es el máximo delta por canal y `affected` cuenta píxeles con algún canal distinto. La regla por defecto es 1 LSB y 0,1 % de píxeles...	docs/ai-recipes.md
-recipe	docs	6 · Añadir un código B3D	6 · Añadir un código B3D	Un código `B3D-XXXX` identifica una **causa**, no un sitio: el mismo código puede emitirse desde varios paquetes con el mismo significado. No se reutiliza ni se renumera.	docs/ai-recipes.md
+recipe	docs	6 · Añadir un código C3D	6 · Añadir un código C3D	Un código `C3D-XXXX` identifica una **causa**, no un sitio: el mismo código puede emitirse desde varios paquetes con el mismo significado. No se reutiliza ni se renumera.	docs/ai-recipes.md
 recipe	docs	7 · Cerrar la tarea	7 · Cerrar la tarea	Si algo de esto falla, **no es un detalle de estilo**: es la puerta que la CI va a correr. Las 8 subórdenes de `tools/ai-gates.sh` (`check lint test goldens size bench docs no-gpu`) están cableadas; ninguna se omite. Los carriles completos...	docs/ai-recipes.md
 recipe	docs	8 · Crear y validar un proyecto de vídeo con MCP	8 · Crear y validar un proyecto de vídeo con MCP	El servidor `python3 tools/mcp/cherry3d_mcp.py` habla MCP sobre stdio con JSON-RPC 2.0 de líneas delimitadas (stdlib, sin `pip`). Config de cliente y contrato v2 en [`docs/mcp.md`](mcp.md); vista resumida en...	docs/ai-recipes.md
 recipe	docs	9 · Renderizar y verificar un vídeo (CPU y GPU)	9 · Renderizar y verificar un vídeo (CPU y GPU)	1. CPU bit-exacto (`cpu_raster` o `cpu_pt`): `render_video` con `format: "mp4"` (o `webm`, `png_sequence`, `exr_sequence`) devuelve `video_path`, `video_sha256`, `manifest_path`, `policy: "bit-exact"`. Para cortos largos usa `render_farm`...	docs/ai-recipes.md
@@ -3425,7 +3425,7 @@ struct	native_cli	QaSelection	pub struct QaSelection	Selection of checks request
 struct	native_cli	RankedEntry	pub struct RankedEntry	A catalog entry ranked against one query.	docs/llms-full/native_cli.md
 struct	native_cli	RecipeInputsJson	pub struct RecipeInputsJson	Stable recipe inputs (no timestamps or absolute paths).	docs/llms-full/native_cli.md
 const	native_cli	TOOLCHAIN	pub const TOOLCHAIN: str	Pinned Blood toolchain of this workspace.	docs/llms-full/native_cli.md
-const	native_cli	VERSION	pub const VERSION: str	Release version of cherry.3d.	docs/llms-full/native_cli.md
+const	native_cli	VERSION	pub const VERSION: str	Release version of cherry3d.	docs/llms-full/native_cli.md
 struct	native_cli	VerifyJson	pub struct VerifyJson	JSON payload of `verify --json`, in declaration order.	docs/llms-full/native_cli.md
 fn	native_cli	check_assets	pub fn check_assets(film_dir: str, declared: [(str, Option<str>)]) -> Result<str, str> needs { std.sys.Fs }	Checks that every declared asset exists, is non-empty and matches its optional SHA-256 digest.	docs/llms-full/native_cli.md
 fn	native_cli	check_flash	pub fn check_flash(means: [f64], fps: f64, delta: f64) -> FlashCheck	Detects flash spikes (an up/down pair in 1 s) and strobes (>2 large changes in 1 s), returning the number of distinct bursts.	docs/llms-full/native_cli.md
@@ -3459,7 +3459,7 @@ fn	pt_showcase	render_showcase_frame	pub fn render_showcase_frame( scene: cherry
 fn	pt_showcase	render_showcase_rgba	pub fn render_showcase_rgba( scene: cherry3d.render.pt.PtScene, w: u32, h: u32, spp: u32, workers: u32, seed: u64, exposure: f32, tonemap: cherry3d.render.Tonemap, cam_eye: [f32; 3], cam_target: [f32; 3], fov_y: f32, aperture: f32, frozen_look: bool, denoise_mode: str, max_bounces: u32, ) -> (Vec<u8>, f64, f64) needs { std.tasks.Tasks }	Renders one deterministic showcase frame into display RGBA8, returning `(rgba8, render_ms, kspp_s)`.	docs/llms-full/pt_showcase.md
 fn	pt_showcase	showcase_denoise_params	pub fn showcase_denoise_params(mode: str) -> cherry3d.render.pt.PtDenoiseParams	Denoise parameters of the showcase by preset name.	docs/llms-full/pt_showcase.md
 fn	scene_render	main	pub fn main() -> u8	Renders a small lit scene into a PNG, entirely in software.	docs/llms-full/scene_render.md
-fn	secret_tunnel	main	pub fn main() -> u8	"El túnel secreto": a deterministic 4 s vertical 3D short built with the cherry.3d scene graph, geometry/material stores and CPU PBR render pass.	docs/llms-full/secret_tunnel.md
+fn	secret_tunnel	main	pub fn main() -> u8	"El túnel secreto": a deterministic 4 s vertical 3D short built with the cherry3d scene graph, geometry/material stores and CPU PBR render pass.	docs/llms-full/secret_tunnel.md
 fn	showcase	main	pub fn main() -> u8	«Materia y luz» · corto vertical 1080x1920, 30 s a 30 fps (900 frames).	docs/llms-full/showcase.md
 fn	showcase_pt	main	pub fn main() -> u8	«Materia y luz · path tracer» · corto vertical 360x640, 2 s a 30 fps.	docs/llms-full/showcase_pt.md
 fn	wasm_smoke	main	pub fn main() -> u8	Smoke entry for `wasm32-unknown-unknown`: exercises `Handle`, `ID_NONE`, `Names` and `Arena`. Returns 0 when all of them behave, or the number of the failing check.	docs/llms-full/wasm_smoke.md
@@ -3473,7 +3473,7 @@ fn	web_many	many	pub fn many(count: u32, cols: u32, session: u32, width: u32, he
 fn	web_probe	add	pub fn add(a: i32, b: i32) -> i32	Adds two numbers: JavaScript calls in, reads the result back.	docs/llms-full/web_probe.md
 fn	web_probe	boot	pub fn boot() -> u8	Exported so the page drives the run and can read the status.	docs/llms-full/web_probe.md
 fn	web_probe	main	pub fn main() -> u8	Runs the bridge both ways and asserts the clock came from JavaScript.	docs/llms-full/web_probe.md
-fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `blood-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
+fn	web_scene	cube_floor	pub fn cube_floor(width: u32, height: u32, session: u32) -> u32	Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.	docs/llms-full/web_scene.md
 fn	web_scene	cube_floor_frame	pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32	One frame of the cached scene: uniforms and draws only, no geometry work.	docs/llms-full/web_scene.md
 fn	web_scene	main	pub fn main() -> u8	Entry point: the page calls the exports, not this, but a package needs one.	docs/llms-full/web_scene.md
 fn	web_scene	replay_tape	pub fn replay_tape(session: u32, instances: u32, two_pipelines: u32) -> u32	Replays a recorded `GpuCommand` tape on WebGL2 with 0-based logical ids.	docs/llms-full/web_scene.md

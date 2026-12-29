@@ -217,7 +217,7 @@ Hardware: Intel Iris Xe (Mesa ES 3.2) y NVIDIA RTX 4060 Laptop, accesibles en
 Chrome 159 headless con `--ignore-gpu-blocklist --use-gl=angle --use-angle=gl
 --enable-unsafe-webgpu --enable-features=Vulkan`. Reproducible con
 `tools/measure-gpu-budgets.sh` y `bench/browser/webgpu-replay.html`.
-Validación: mismos 58 344 píxeles en WebGL2 (cherry.3d y three.js r188) y el
+Validación: mismos 58 344 píxeles en WebGL2 (cherry3d y three.js r188) y el
 mismo `grid.glb`/cámara en el replay WebGPU; la lectura de píxeles del canvas
 WebGPU falla en este driver headless (`mapAsync` → device lost), así que el
 gate de cobertura se toma del render WebGL2 de idénticos buffers.
@@ -313,7 +313,7 @@ Ningún techo existente cambia: **42 → 45 presupuestos** (31 congelados,
 |---|---|---|---|---|
 | `B-ALLOC-LIST` | `.Provisional` | **30 528 B, 8 allocs/iter** (`bench_frame_cpu_submission`) | `blood bench --samples 20 --format=json` → `heap_bytes_per_iter`, `allocs_per_iter` | 40 000 B, 8 allocs |
 | `B-ALLOC-DECODE` | `.Provisional` | **4 copies, 370 allocs, 316 178 B/decode** (`grid.glb`, 15 088 B, ventana 1 MiB) | `blood run cherry3d.bench.main -- --measure-decode` | 8 copies, 800 allocs, 600 000 B |
-| `B-GLUE-LOADER` | `.Provisional` | **1 399 B** (`bench/browser/blood-loader.js`) | `wc -c bench/browser/blood-loader.js` | 2 048 B |
+| `B-GLUE-LOADER` | `.Provisional` | **1 399 B** (`bench/browser/cherry3d-loader.js`) | `wc -c bench/browser/cherry3d-loader.js` | 2 048 B |
 | `B-READBACK` | `.Calibrado` (enforced) | **1 `readPixels` de 1×1 px por frame** en `gl-host.js` y `gl-host-bench.js` | recuento estático de la ruta por frame en `tools/check-budgets.sh` | 1 readback/frame |
 
 `B-ALLOC-DECODE` mide el camino de streaming real (`cherry3d.loaders.io.decode_file`)
@@ -445,7 +445,7 @@ Hardware: NVIDIA RTX 4060 Laptop (Lovelace), Chrome headless con
 `--enable-unsafe-webgpu --enable-features=Vulkan`, 640×360, 30 frames:
 
 ```json
-{"engine":"cherry.3d wasm WebGPU","api":"WebGPU","wasm_bytes":16671,
+{"engine":"cherry3d wasm WebGPU","api":"WebGPU","wasm_bytes":16671,
  "adapter":{"vendor":"nvidia","architecture":"lovelace","features":1,
             "is_fallback_adapter":false},
  "frames":30,"p50_ms":2.8,"p95_ms":3.3,"gpu_p50_ms":0.004,"gpu_p95_ms":0.005,
@@ -580,7 +580,7 @@ abre las dos páginas en Chrome headless con `--ignore-gpu-blocklist --use-gl=an
 | Chrome / GPU | 159.0.8154.112 · `ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)` en ambos lados |
 | Versiones | Blood 0.0.19 · three.js r188 (`THREE.REVISION = 188`, bundle de `ecad852`) |
 | Resolución / fondo | 640×360 · `#0d0f17` = sRGB `[13, 15, 23]` en ambos |
-| Carta (`b3d-mat-v1`) | 12 esferas 6×2, `R=0.48`, `SEG_U=32`, `SEG_V=24`, `DX=DY=1.10`, mismos buffers de vértice/índice en los dos motores |
+| Carta (`c3d-mat-v1`) | 12 esferas 6×2, `R=0.48`, `SEG_U=32`, `SEG_V=24`, `DX=DY=1.10`, mismos buffers de vértice/índice en los dos motores |
 | Cámara | perspectiva `FOV=40°`, posición `(0, 0, 5.5)`, objetivo `(0, 0, 0)` |
 | Luces | 3 direccionales (key 2.4, fill 1.0, rim 1.6) con direcciones/colores idénticos |
 | IBL | HDRI analítico determinista (cara de 64², RGBA8 lineal); PMREM en three.js, cubemap + SH9 + LUT Karis en blood |
@@ -655,7 +655,7 @@ Evidencia visual: `bench/out/material-chart/three.png`, `blood.png`, `diff.png`
 
 ## Resolución de la deuda perceptual · carta de 12 materiales PBR (2026-12-25)
 
-**Resuelta.** Misma carta `b3d-mat-v1`, mismo adaptador `ANGLE (Intel, Mesa
+**Resuelta.** Misma carta `c3d-mat-v1`, mismo adaptador `ANGLE (Intel, Mesa
 Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)`, mismos flags
 `--ignore-gpu-blocklist --use-gl=angle --use-angle=gl --enable-unsafe-webgpu
 --enable-features=Vulkan`, 640×360 y máscara analítica de 55 208 px / 672
@@ -1155,7 +1155,7 @@ cambio); 50 paquetes en `pkg/` + `examples/` más el 51.º manifiesto
 `films/showcase-pt` (17 apps), **1425/1425 tests** (`BLOOD_NO_VERDICT_CACHE=1`),
 19/19 goldens PNG en `--dev`/`--release`/`--release --guard`, `blood lint` 0
 findings, MCP **46/46**, 51 presupuestos `B-*` sin cambios de techo ni de estado
-(31 congelados, 11 calibrados, 9 provisionales), 75 códigos `B3D`,
+(31 congelados, 11 calibrados, 9 provisionales), 75 códigos `C3D`,
 318/318 familias de paridad (69 huecos). Ninguna cifra estimada: lo no medido
 queda declarado pendiente.
 
@@ -1267,7 +1267,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1429/1429 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
 `blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
-huecos), 75 códigos `B3D`. Ninguna cifra estimada: lo no medido queda declarado
+huecos), 75 códigos `C3D`. Ninguna cifra estimada: lo no medido queda declarado
 pendiente. Estado vigente en `docs/state.md`.
 
 ### (a) 7C · muestreo bilineal de cubemap IBL (fix del rectángulo del suelo)
@@ -1447,7 +1447,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1438/1438 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
 `blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
-huecos), 75 códigos `B3D`. Ninguna cifra estimada: lo no medido queda declarado
+huecos), 75 códigos `C3D`. Ninguna cifra estimada: lo no medido queda declarado
 pendiente. Estado vigente en `docs/state.md`.
 
 ### (a) 8A · base exacta CPU-model en GPU (regresión documentada; C9 NO cerrado)
@@ -1575,7 +1575,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1438/1438 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
 `blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
-huecos), 75 códigos `B3D`. Estado vigente en `docs/state.md`.
+huecos), 75 códigos `C3D`. Estado vigente en `docs/state.md`.
 
 ### (a) 9A · decisión de revertir 8A exacto y restaurar el arnés v7 + deltas 8B
 
@@ -1723,7 +1723,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1449/1449 tests** (`BLOOD_NO_VERDICT_CACHE=1`), 19/19 goldens PNG ×3,
 `blood lint` 0 findings, MCP **46/46**, 318/318 familias de paridad (69
-huecos), 75 códigos `B3D`. Estado vigente en `docs/state.md`. **El render final
+huecos), 75 códigos `C3D`. Estado vigente en `docs/state.md`. **El render final
 CPU vigente no cambia:** `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…`
 (9B, acta anterior); ni 10A, 10B ni 10C modifican el render CPU del corto.
 
@@ -1853,7 +1853,7 @@ habían mostrado ruido; no se bajaron suelos ni techos).
 Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1449/1449 tests**, 19/19 goldens PNG ×3, `blood lint` 0 findings, MCP
-**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `B3D`. Estado
+**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `C3D`. Estado
 vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
 `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…` (9B); tampoco el póster PT
 `078cdd64…` ni la demo `1c7b7b36…` (10B).
@@ -1936,7 +1936,7 @@ MCP **46/46**, **51** presupuestos, 318/318 paridad, 12 spikes,
 Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1449/1449 tests**, 19/19 goldens PNG ×3, `blood lint` 0 findings, MCP
-**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `B3D`. Estado
+**46/46**, 318/318 familias de paridad (69 huecos), 75 códigos `C3D`. Estado
 vigente en `docs/state.md`. **El render final CPU vigente no cambia:**
 `video_sha256=ab2a6963…` / `recipe_hash=aaf92982…` (9B); tampoco el póster PT
 `078cdd64…` ni la demo `1c7b7b36…` (10B).
@@ -2022,7 +2022,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1456/1456 tests** (`BLOOD_NO_VERDICT_CACHE=1`, +3 de 13B y +4 de 13C),
 19/19 goldens PNG ×3, `blood lint` 0 findings, MCP **46/46**, 318/318 familias
-de paridad (69 huecos), 75 códigos `B3D`, 50 paquetes, 17 apps. Estado vigente
+de paridad (69 huecos), 75 códigos `C3D`, 50 paquetes, 17 apps. Estado vigente
 en `docs/state.md`.
 
 ### (a) 13B · Acabado visual v9 del showcase (`cpu_raster`)
@@ -2157,7 +2157,7 @@ Toolchain **Blood 0.0.23** pinneada, sin cambios de techo ni de estado en los
 51 presupuestos `B-*` (31 congelados, 11 calibrados, 9 provisionales);
 **1466/1466 tests** (`BLOOD_NO_VERDICT_CACHE=1`, +10 de 14C), 19/19 goldens PNG
 ×3, `blood lint` 0 findings, MCP **46/46**, **328/328** familias de paridad
-(52 huecos), 75 códigos `B3D`, 34 layouts, 50 paquetes, 17 apps. Estado vigente
+(52 huecos), 75 códigos `C3D`, 34 layouts, 50 paquetes, 17 apps. Estado vigente
 en `docs/state.md`; esta acta sustituye la vigencia pendiente del apartado (d)
 del Acta · Ola 13 sin alterar sus mediciones históricas.
 
@@ -2354,7 +2354,7 @@ ni los doc comments; LOC del fichero original → par resultante:
   `sym=3 testpub=24 nones=6`) se comprueban contra la realidad.
 - **Presupuestos y render intactos:** **51** `B-*` (31 congelados, 11
   calibrados, 9 provisionales), sin cambios de techo ni de estado; **34**
-  layouts y **75** códigos `B3D`; **19/19** goldens bit-exactos ×3 y diff de
+  layouts y **75** códigos `C3D`; **19/19** goldens bit-exactos ×3 y diff de
   píxeles 0 en `tools/pictures.sh --check`; corpus y showcase sin cambios.
   Siguen vigentes el render final CPU v9
   `video_sha256=c458aa20…` / `recipe_hash=ccaa6ee8…`, C9 v9 en las 5 anclas

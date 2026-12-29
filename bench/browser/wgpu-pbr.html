@@ -20,7 +20,7 @@ function report(o) {
 try {
   const host = await createWgpuHost(canvas);
   if (!host.ready) {
-    report({ engine: 'cherry.3d WebGPU PBR', api: 'WebGPU', adapter: null,
+    report({ engine: 'cherry3d WebGPU PBR', api: 'WebGPU', adapter: null,
       lit_pixels: 0, gpu_ms: null, gpu_error: host.error || 'no adapter' });
   } else {
     const mem = new ArrayBuffer(W * H * 8 + 65536);
@@ -89,7 +89,7 @@ try {
     }
     const r = host.wgpu_report(sid);
     report({
-      engine: 'cherry.3d WebGPU PBR', api: 'WebGPU',
+      engine: 'cherry3d WebGPU PBR', api: 'WebGPU',
       adapter: r.adapter, adapter_info: r.adapter && r.adapter.description,
       width: W, height: H, frames: FRAMES,
       lit_pixels: litPixels, readback_bytes: got,
@@ -100,7 +100,7 @@ try {
     host.wgpu_destroy_session(sid);
   }
 } catch (err) {
-  report({ engine: 'cherry.3d WebGPU PBR', lit_pixels: 0,
+  report({ engine: 'cherry3d WebGPU PBR', lit_pixels: 0,
     gpu_ms: null, gpu_error: String(err) });
 }
 </script>

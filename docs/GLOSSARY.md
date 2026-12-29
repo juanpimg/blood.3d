@@ -1,6 +1,6 @@
 # Glosario canónico
 
-**Un concepto, una palabra.** Los identificadores de `cherry.3d` usan este
+**Un concepto, una palabra.** Los identificadores de `cherry3d` usan este
 vocabulario; antes de nombrar un tipo, función, campo o subcomando, comprueba
 si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 `tools/check-lexicon.sh`.
@@ -32,7 +32,7 @@ si el concepto ya tiene nombre aquí. El vocabulario se vigila con
 | `Qa` | Comprobación de calidad reproducible sobre un `Take` o `Proof`. | `Validate`, `Check` genérico |
 | `Pick` | Selección de un píxel o valor concreto de un `Frame` para inspección. | `Sample`, `Probe` |
 | `Id` | Identificador opaco con generación (`Handle`, `NodeId`, `ShotId`). | `Key`, `Token` (token es de `cherry3d.render`) |
-| `Result` / `Report` | Valor de retorno con éxito o `B3D-XXXX` / resumen legible de una comprobación. | `Err`, `Problem`, `Status` |
+| `Result` / `Report` | Valor de retorno con éxito o `C3D-XXXX` / resumen legible de una comprobación. | `Err`, `Problem`, `Status` |
 
 ## Reglas de nombre
 

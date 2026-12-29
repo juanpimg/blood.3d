@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Dar a cherry.3d una CLI agente-first (`tools/cherry3d`) con catálogo, params/overrides, pick/measure/verify/qa/proof, y puertas de estructura, lexicon, DAG, copias MIT, goldens aprobables y bitácora de rendimiento, tomando lo mejor de Bloodshot sin perder wasm/ligereza.
+**Goal:** Dar a cherry3d una CLI agente-first (`tools/cherry3d`) con catálogo, params/overrides, pick/measure/verify/qa/proof, y puertas de estructura, lexicon, DAG, copias MIT, goldens aprobables y bitácora de rendimiento, tomando lo mejor de Bloodshot sin perder wasm/ligereza.
 
 **Architecture:** La CLI nativa vive en el ejemplo ya existente `native_cli` (sin paquete nuevo ni cambio de conteos); `tools/cherry3d` es un wrapper fino que ejecuta `blood run --release native_cli.main -- ...` y delega `stills` al puente one-shot del MCP Python (hasta su migración en Fase 3). Los subcomandos puros (catálogo, params, verify, pick, measure, qa, proof) son Blood y se testean sin GPU. Los gates nuevos son scripts shell con autotest y allowlist ratchet; se integran en `tools/ai-gates.sh docs/check`.
 
@@ -16,7 +16,7 @@
 - Base no regresiva: 1466 tests, goldens 19/19 ×3, MCP 46/46, 328/328 paridad, 51 presupuestos, C9 v9, hashes del render CPU v9 `c458aa20…`/`ccaa6ee8…` y `docs/llms.txt` ≤26 KiB.
 - Código adaptado de Bloodshot (`6d06c60`, MIT): cabecera `// Adapted from bloodshot <ruta> (MIT, Anomaly, commit 6d06c60)` + entrada en `THIRD-PARTY-NOTICES.md`; `tools/check-copy-notices.sh` debe pasarlo.
 - `core`/`scene` sin FFI/I/O; `pkg/cherry3d/*` compila para wasm o queda fuera del bundle; nada de globales mutables (`tools/no-mutable-globals.sh`).
-- Todo `pub` con doc comment `///`; errores nuevos `B3D-XXXX` registrados en `docs/errors.md`; naming `bloodshot`-style sin `*_tests_*.blood`, sin `pub` en tests.
+- Todo `pub` con doc comment `///`; errores nuevos `C3D-XXXX` registrados en `docs/errors.md`; naming `bloodshot`-style sin `*_tests_*.blood`, sin `pub` en tests.
 - TDD: test RED → run → implementar → GREEN → commit. Sin capturas durante coding; solo al final ≤1–2 frames y ≤1–2 lecturas de imagen.
 - No bajar techos congelados ni tolerancias/goldens sin acta; no falsear `ok`; no tocar `docs/ai-eval.md` ni `tools/ai-eval.sha256`.
 
@@ -123,7 +123,7 @@
 
 - [ ] **Step 1: Test RED** en `cli_tests.blood`: `params films/showcase --json` devuelve `width=1080,height=1920,fps=30,frame_count=900`; `params films/showcase --json --set ssaa=1 --set samples_spp=4` refleja overrides y film.json intacto (leer bytes antes/después); `--set ssaa=9` → exit 2; `verify films/showcase --json` → `ok=true`; `verify` con `bad_film.json` (fps 0/dimensión negativa) → exit 1 con check `film_schema` false; `verify` con asset inexistente → check `assets` false.
 - [ ] **Step 2: Run** `blood test examples/native-cli -k cli` → FAIL.
-- [ ] **Step 3: Implementar** `project_cli.blood` sobre los decodificadores de `cherry3d.video` (no duplicar la escalera de calidad); errores tipados en salida JSON con `code` estable (`CLI-…` interno o mensaje corto, sin inventar B3D si no es API pública de biblioteca). Documentar en AGENTS.
+- [ ] **Step 3: Implementar** `project_cli.blood` sobre los decodificadores de `cherry3d.video` (no duplicar la escalera de calidad); errores tipados en salida JSON con `code` estable (`CLI-…` interno o mensaje corto, sin inventar C3D si no es API pública de biblioteca). Documentar en AGENTS.
 - [ ] **Step 4: Run** tests + `tools/cherry3d params films/showcase --json` + `tools/cherry3d verify films/showcase --json` + `blood check` → PASS.
 - [ ] **Step 5: Commit** `feat(cli): add film params overrides and CPU preflight verify`.
 
@@ -191,7 +191,7 @@
   - `check-dag.sh`: `tools/layers.tsv` con columnas `package\tlayer` (orden `0 core`, `1 data/loaders`, `2 render`, `3 host`, `4 video/apps`; los paquetes `std`/`.Blood` externos libres); usando `blood map --deps` falla si una arista `pkg → pkg` va de layer menor a mayor; verifica que los 50 paquetes tienen fila y que no hay ciclos.
 - [ ] **Step 1: Tests RED** (shell/temp fixtures): structure falla con fichero 751 LOC y carpeta 26 ficheros, pasa con 750/25, allowlist no puede crecer con línea ya conforme; lexicon falla con `pub fn get_x`, `struct FooOpts`, `pub` en test; dag falla con arista layer 0→2 y pasa con 2→0.
 - [ ] **Step 2: Run** tests y los gates sobre el repo actual → FAIL con la lista real de violaciones (documentar en `tools/*-allowlist.txt` solo las preexistentes justificadas).
-- [ ] **Step 3: Implementar** scripts, `LAYERS`, `GLOSSARY` (canon oficial: `Frame`, `Shot`, `Film`, `Scene`, `Post`, `Grade`, `Proof`, `Take`, `Publish`, `Catalog`, `Measure`, `Qa`, `Pick`, `Descriptor` vs `Spec`, `Options` vs `Config`, `Id`…), `docs/style.md` (sufijos cerrados, aridad <6, sin `let mut`, `///` en pub, errores `B3D`, test naming plural, copias MIT). Integrar los tres en `tools/ai-gates.sh docs` y `tools/check-docs.sh`.
+- [ ] **Step 3: Implementar** scripts, `LAYERS`, `GLOSSARY` (canon oficial: `Frame`, `Shot`, `Film`, `Scene`, `Post`, `Grade`, `Proof`, `Take`, `Publish`, `Catalog`, `Measure`, `Qa`, `Pick`, `Descriptor` vs `Spec`, `Options` vs `Config`, `Id`…), `docs/style.md` (sufijos cerrados, aridad <6, sin `let mut`, `///` en pub, errores `C3D`, test naming plural, copias MIT). Integrar los tres en `tools/ai-gates.sh docs` y `tools/check-docs.sh`.
 - [ ] **Step 4: Splits**: parte los 6 ficheros que excedan 750 con copia literal + tests/goldens/corpus/showcase hash (`1a886cd9…` look v9 ssaa1) intactos; actualiza AGENTS. Tras ellos, allowlist de estructura vacía (o solo excepciones documentadas).
 - [ ] **Step 5: Run** `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`, `blood check`, `BLOOD_NO_VERDICT_CACHE=1 blood test` (1466+), goldens 19/19 ×3, `blood lint` 0, `tools/no-mutable-globals.sh`, `tools/check-docs.sh`, `tools/gen-docs.sh --write` → PASS.
 - [ ] **Step 6: Commit** `chore(gates): add structure, lexicon and DAG checks; split oversized modules`.

@@ -8,9 +8,9 @@
 </head>
 <body>
 <script type="module">
-// Canonical 12-material PBR chart for cherry.3d vs three.js r188.
-// Chart id b3d-mat-v1: the constants below are mirrored verbatim in
-// blood-material-chart.html and bench/compare-material-chart.py.
+// Canonical 12-material PBR chart for cherry3d vs three.js r188.
+// Chart id c3d-mat-v1: the constants below are mirrored verbatim in
+// cherry3d-material-chart.html and bench/compare-material-chart.py.
 import * as THREE from 'three';
 
 const W = 640, H = 360, R = 0.48, SEG_U = 32, SEG_V = 24;
@@ -117,7 +117,7 @@ function marbleMaps(n) {
   }
   return { base, norm };
 }
-// Identical lat-long sphere to blood-material-chart.html.
+// Identical lat-long sphere to cherry3d-material-chart.html.
 function sphereGeometry() {
   const pos = [], nor = [], uv = [], tan = [], idx = [];
   for (let iy = 0; iy <= SEG_V; iy++) {
@@ -241,7 +241,7 @@ try {
   const resp = await fetch('/upload/three.png', {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: png,
   });
-  report({ engine: 'three.js r188', chart: 'b3d-mat-v1', width: W, height: H,
+  report({ engine: 'three.js r188', chart: 'c3d-mat-v1', width: W, height: H,
     adapter, upload_status: resp.status, three_revision: THREE.REVISION,
     tone_mapping: 'ACESFilmicToneMapping', output_color_space: THREE.SRGBColorSpace });
 } catch (err) {

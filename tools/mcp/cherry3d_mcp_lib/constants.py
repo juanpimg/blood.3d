@@ -129,7 +129,7 @@ OVERLAY_KINDS = ("text", "title", "subtitle", "letterbox", "rect", "circle", "im
 BINARY_TEMPLATE_SUFFIXES = frozenset({".glb", ".gltf", ".bin", ".png", ".jpg", ".jpeg", ".wav", ".exr", ".ktx2", ".hdr", ".otf", ".ttf"})
 
 FILM_SCHEMA_DOC = """\
-# cherry.3d film.json schema (v1 + v2)
+# cherry3d film.json schema (v1 + v2)
 
 A video project directory contains `film.json`, `scene.blood` and
 `package.blood`. Format, timeline and (optionally) render settings live in

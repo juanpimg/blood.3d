@@ -359,7 +359,7 @@ The geometry id that names no geometry.
 ### `pub enum GeometryError`
 
 Error of building or editing a geometry. Each variant carries a stable
-`B3D` code and is returned, never trapped.
+`C3D` code and is returned, never trapped.
 
 **Miembros:**
 
@@ -369,9 +369,9 @@ Error of building or editing a geometry. Each variant carries a stable
 - `TopologyMismatch`: Two geometries disagree on topology where the operation needs them to agree.
 - `NotIndexed`: An operation that needs indices was given a non-indexed geometry.
 
-### `pub fn GeometryError.b3d_id(e: GeometryError) -> str`
+### `pub fn GeometryError.c3d_id(e: GeometryError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.
+Stable diagnostic code of `e`: `C3D-0024` .. `C3D-0028`.
 
 ### `pub struct GeometryId`
 

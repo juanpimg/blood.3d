@@ -31,24 +31,24 @@ test "LD-04: parse_draco_header decodes the wire prefix" {
 test "LD-04: decode_draco_header refuses to decode without the external codec" {
     let data = draco_sample()
     let r = try { decode_draco_header(data.view_of(), false)?; "" }
-        catch { e => e.b3d_id() }
-    assert r == "B3D-0063"
+        catch { e => e.c3d_id() }
+    assert r == "C3D-0063"
     // With a linked codec the same header validates.
     let hdr = decode_draco_header(data.view_of(), true)?
     assert hdr.vertex_count == 36u32
 }
 
-test "LD-04: corrupt or truncated Draco prefixes fail with B3D-0064" {
+test "LD-04: corrupt or truncated Draco prefixes fail with C3D-0064" {
     let short = [68u8, 82u8, 65u8, 67u8, 79u8]
-    let r1 = try { parse_draco_header(short)?; "" } catch { e => e.b3d_id() }
-    assert r1 == "B3D-0064"
+    let r1 = try { parse_draco_header(short)?; "" } catch { e => e.c3d_id() }
+    assert r1 == "C3D-0064"
     let bad = draco_sample()
     bad[5u64] = 0u8 // version 0
-    let r2 = try { parse_draco_header(bad.view_of())?; "" } catch { e => e.b3d_id() }
-    assert r2 == "B3D-0064"
+    let r2 = try { parse_draco_header(bad.view_of())?; "" } catch { e => e.c3d_id() }
+    assert r2 == "C3D-0064"
 }
 
-test "audit-1: a 20-byte Draco prefix fails with B3D-0064 instead of trapping" {
+test "audit-1: a 20-byte Draco prefix fails with C3D-0064 instead of trapping" {
     let short = [68u8, 82u8, 65u8, 67u8, 79u8,
                  210u8, 0u8, 0u8, 0u8,
                  0u8, 0u8, 0u8, 0u8,
@@ -56,13 +56,13 @@ test "audit-1: a 20-byte Draco prefix fails with B3D-0064 instead of trapping" {
                  36u8, 0u8, 0u8]
     assert short.len() == 20u64
     let got = try { let _ = parse_draco_header(short)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0064"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0064"
 }
 
 test "LD-04: DracoBinding names the FFI surface the host must provide" {
     let b = DracoBinding.default()
-    assert b.decode_symbol == "b3d_draco_decode_mesh"
-    assert b.free_symbol == "b3d_draco_free_mesh"
+    assert b.decode_symbol == "c3d_draco_decode_mesh"
+    assert b.free_symbol == "c3d_draco_free_mesh"
     assert b.min_version == 200u32
 }

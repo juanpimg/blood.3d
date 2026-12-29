@@ -216,7 +216,7 @@ check("B-SHADER", sum(len(x.encode("utf-8")) for x in shaders) / 1024,
 check("B-VARIANTS", len(shaders), ceil["B-VARIANTS"]["primary"], "variantes")
 
 # B-GLUE-LOADER (provisional, published): byte size of the browser loader glue.
-loader_bytes = os.path.getsize("bench/browser/blood-loader.js")
+loader_bytes = os.path.getsize("bench/browser/cherry3d-loader.js")
 check("B-GLUE-LOADER", loader_bytes, ceil["B-GLUE-LOADER"]["primary"], "B")
 
 for bid, example in [

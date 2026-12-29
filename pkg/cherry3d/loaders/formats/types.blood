@@ -36,7 +36,7 @@ pub struct LoadedMaterial {
     pub opacity: f32
 }
 
-/// Typed error reported by secondary mesh loaders (`B3D-0056..0059`).
+/// Typed error reported by secondary mesh loaders (`C3D-0056..0059`).
 @derive(Copy, Eq, Show)
 pub enum FormatError {
     /// The input header or magic bytes do not match the expected format.
@@ -49,13 +49,13 @@ pub enum FormatError {
     UnsupportedVariant
 }
 
-/// Stable diagnostic code of `e`: `B3D-0056` .. `B3D-0059`.
-pub fn FormatError.b3d_id(e: FormatError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0056` .. `C3D-0059`.
+pub fn FormatError.c3d_id(e: FormatError) -> str {
     match e {
-        .BadHeader { .. } => "B3D-0056"
-        .Truncated { .. } => "B3D-0057"
-        .InvalidData { .. } => "B3D-0058"
-        .UnsupportedVariant => "B3D-0059"
+        .BadHeader { .. } => "C3D-0056"
+        .Truncated { .. } => "C3D-0057"
+        .InvalidData { .. } => "C3D-0058"
+        .UnsupportedVariant => "C3D-0059"
     }
 }
 

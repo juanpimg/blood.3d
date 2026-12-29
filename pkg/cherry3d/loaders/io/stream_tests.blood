@@ -43,7 +43,7 @@ fn pack_glb(json: str, bin: [u8]) -> Vec<u8> {
 /// Writes `bytes` to a temporary file and streams it through `decode_file`.
 fn decode_streamed(bytes: [u8]) -> cherry3d.loaders.gltf.Gltf
 needs { std.sys.Env, std.sys.Fs } fails { cherry3d.loaders.gltf.GltfError, std.sys.IoError } {
-    let td = std.r#test.TempDir.with_prefix("b3d_stream")?
+    let td = std.r#test.TempDir.with_prefix("c3d_stream")?
     let g: cherry3d.loaders.gltf.Gltf = try {
         let path = std.r#test.TempDir.join(td, "test.glb")?
         let owned: Vec<u8> = Vec.with_capacity(bytes.len())
@@ -63,7 +63,7 @@ needs { std.sys.Env, std.sys.Fs } fails { cherry3d.loaders.gltf.GltfError, std.s
 /// `decode_file` (or `NotGltf` when the file decoded successfully).
 fn stream_decode_error(bytes: [u8]) -> cherry3d.loaders.gltf.GltfError
 needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    let td = std.r#test.TempDir.with_prefix("b3d_stream_err")?
+    let td = std.r#test.TempDir.with_prefix("c3d_stream_err")?
     let err: cherry3d.loaders.gltf.GltfError = try {
         let path = std.r#test.TempDir.join(td, "test.glb")?
         let owned: Vec<u8> = Vec.with_capacity(bytes.len())
@@ -87,7 +87,7 @@ test "audit-2: decode_file refuses an image without bufferView (external uri)" {
         let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"images\":[{\"uri\":\"external.png\",\"mimeType\":\"image/png\"}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
         let glb = pack_glb(json, [])
         let err = stream_decode_error(glb.view_of())?
-        assert err.b3d_id() == "B3D-0042"
+        assert err.c3d_id() == "C3D-0042"
     }
 }
 
@@ -295,9 +295,9 @@ test "audit-5: out-of-range node.mesh is refused by decode and decode_file" {
         let glb = pack_glb(json, [])
         let e1: Option<cherry3d.loaders.gltf.GltfError> = try { let _ = cherry3d.loaders.gltf.decode(glb.view_of())?; .None }
             catch { e => .Some(e) }
-        if e1 is .Some(er) { assert er.b3d_id() == "B3D-0043" } else { assert false }
+        if e1 is .Some(er) { assert er.c3d_id() == "C3D-0043" } else { assert false }
         let e2 = stream_decode_error(glb.view_of())?
-        assert e2.b3d_id() == "B3D-0043"
+        assert e2.c3d_id() == "C3D-0043"
     }
 }
 
@@ -307,8 +307,8 @@ test "audit-5: out-of-range node.skin is refused by decode and decode_file" {
         let glb = pack_glb(json, [])
         let e1: Option<cherry3d.loaders.gltf.GltfError> = try { let _ = cherry3d.loaders.gltf.decode(glb.view_of())?; .None }
             catch { e => .Some(e) }
-        if e1 is .Some(er) { assert er.b3d_id() == "B3D-0043" } else { assert false }
+        if e1 is .Some(er) { assert er.c3d_id() == "C3D-0043" } else { assert false }
         let e2 = stream_decode_error(glb.view_of())?
-        assert e2.b3d_id() == "B3D-0043"
+        assert e2.c3d_id() == "C3D-0043"
     }
 }

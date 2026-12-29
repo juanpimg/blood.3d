@@ -27,7 +27,7 @@ fn sample_film() -> FilmSpec
 test "video: sample film.json decodes and validates" {
     provide { std.sys.Host } {
         let f = sample_film()?
-        assert f.title == "cherry.3d MCP minimal sample film (320x180, 24 fps, 1.0 s)"
+        assert f.title == "cherry3d MCP minimal sample film (320x180, 24 fps, 1.0 s)"
         assert f.width == 320u32
         assert f.height == 180u32
         assert f.fps == 24u32

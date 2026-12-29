@@ -24,7 +24,7 @@ cat result.json
 Salida esperada:
 
 ```json
-{"engine":"cherry.3d wasm bridge","boot_status":0,
+{"engine":"cherry3d wasm bridge","boot_status":0,
  "log":["cherry3d: bridge up","cherry3d: clock ok"],
  "js_called_blood":42,"bridge_ok":true}
 ```

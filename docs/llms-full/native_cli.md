@@ -161,7 +161,7 @@ Pinned Blood toolchain of this workspace.
 
 ### `pub const VERSION: str`
 
-Release version of cherry.3d.
+Release version of cherry3d.
 
 ### `pub fn dispatch(argv: [str]) -> CliResponse needs { std.sys.Fs, std.sys.Env, std.sys.Process }`
 

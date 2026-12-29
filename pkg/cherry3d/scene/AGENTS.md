@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.scene
 
-Grafo de escena y modelo de objetos de cherry.3d (M1). Paquete de núcleo puro:
+Grafo de escena y modelo de objetos de cherry3d (M1). Paquete de núcleo puro:
 solo nombra `std`, `math` y `cherry3d.core` (sin FFI, `std.sys` ni `ui`).
 `spikes` y `testing` son test-only; este paquete sí entra en un bundle.
 
@@ -19,7 +19,7 @@ solo nombra `std`, `math` y `cherry3d.core` (sin FFI, `std.sys` ni `ui`).
   `CloseReport`.
 - `scene.blood` — `Scene`, dueña pública: grafo, interner `Names`, stores,
   user data y cierre.
-- `error.blood` — `SceneError`, `b3d_id` y `describe`.
+- `error.blood` — `SceneError`, `c3d_id` y `describe`.
 - `wasm_probe.blood` — `cherry3d.scene.wasm_probe.main`, carril wasm de
   compilación (Q-12).
 - `*_tests.blood` — node, graph, transform, stores, scene, borrow y error.

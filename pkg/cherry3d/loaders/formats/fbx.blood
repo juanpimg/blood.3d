@@ -275,7 +275,7 @@ fn read_array(
 ///
 /// FBX polygons may have more than three corners; they are fan-triangulated.
 /// Compressed FBX arrays and FBX 7.5+ zlib node trees are refused with
-/// `B3D-0059` rather than silently producing an incomplete mesh.
+/// `C3D-0059` rather than silently producing an incomplete mesh.
 pub fn decode_fbx_mesh(bytes: [u8]) -> LoadedMesh fails { FormatError } {
     let doc = parse_fbx(bytes)?
     for node in doc.nodes {

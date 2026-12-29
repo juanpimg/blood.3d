@@ -1,4 +1,4 @@
-# Plan de remediación de auditoría · cherry.3d
+# Plan de remediación de auditoría · cherry3d
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Blood 0.0.19 pinneada (`workspace.blood`), `blood check/test/lint/bench`, `tools/ai-gates.sh`, Chrome 159 headless con GPU real (`--ignore-gpu-blocklist --use-gl=angle --use-angle=gl --enable-unsafe-webgpu --enable-features=Vulkan`) y SwiftShader para el carril de referencia.
 
-**Spec:** `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` y `AGENTS.md`; informes de auditoría en las sesiones `ses_d57ffccfcffesMOzqj5Yj6pO2c` (loaders), `ses_d580007f4ffe4FeDxrOVyDPFAa` (núcleo/CPU), `ses_d57ffe7abffeJD6mgXn9ToenDa` (GPU/hosts) y `ses_d57ffaa20ffe0bcCuekrdfOCeo` (calidad/gates).
+**Spec:** `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` y `AGENTS.md`; informes de auditoría en las sesiones `ses_d57ffccfcffesMOzqj5Yj6pO2c` (loaders), `ses_d580007f4ffe4FeDxrOVyDPFAa` (núcleo/CPU), `ses_d57ffe7abffeJD6mgXn9ToenDa` (GPU/hosts) y `ses_d57ffaa20ffe0bcCuekrdfOCeo` (calidad/gates).
 
 ## Global Constraints
 
@@ -16,7 +16,7 @@
 - Ningún global mutable ni singleton oculto en el núcleo; servicios explícitos (`needs`) y dueños visibles.
 - Determinismo: sin reloj real ni RNG del sistema en lógica, sin FMA ni reasociación; `mathdet` es la única fuente de trascendentes en `cherry3d.core`.
 - Frontera de dependencias: solo `host/*`, `bindings/*`, `loaders.io` y apps nombran FFI, `std.sys` o `ui`.
-- Todo `pub` lleva `///`; todo error nuevo registra código `B3D-XXXX` en `docs/errors.md` con su test.
+- Todo `pub` lleva `///`; todo error nuevo registra código `C3D-XXXX` en `docs/errors.md` con su test.
 - Presupuestos: `provisional` → `calibrado` → `congelado`; cambiar techo o estado exige medición y acta en `bench/calibration.md`.
 - Naming: `snake_case` ficheros/funciones, `UpperCamel` tipos, tests en `*_tests.blood`, prosa en español, código en inglés.
 - TDD: test que falla → implementación mínima → `blood check` + tests del paquete → commit por tarea. **No ejecutar `tools/ai-gates.sh no-gpu` por tarea**; una sola pasada al cerrar el plan.
@@ -46,7 +46,7 @@
 | `pkg/cherry3d/pick/pick.blood`, `index.blood` | Corrección de distancia y fase ancha (ya arreglado; añadir cobertura) |
 | `pkg/cherry3d/host.web/gl/replay.blood`, `bench/browser/gl-host.js` | Unificación de IDs Blood→JS, ejecución de `GpuCommand`, VAOs y ciclo de vida |
 | `bench/browser/webgpu-replay.html`, `bench/browser/measure-gpu-budgets.sh` | Ejecución WebGPU real y medición de las 16 filas GPU-only |
-| `tools/parity/gen.sh`, `tools/check-b3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh` | Gates que verifican cobertura real, códigos B3D disjuntos, techos `.Dura` y conflictos |
+| `tools/parity/gen.sh`, `tools/check-c3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh` | Gates que verifican cobertura real, códigos C3D disjuntos, techos `.Dura` y conflictos |
 | `pkg/cherry3d/animation/runtime.blood`, `clip.blood`, `controls/orbit.blood` | Mezcla por path, wrap extremo, delta de órbita (parcialmente arreglado) |
 
 ---
@@ -58,10 +58,10 @@
 - Test: `pkg/cherry3d/loaders/gltf/hardening_tests.blood`, `glb_tests.blood`
 
 **Interfaces:**
-- Consumes: `RawDoc`, `RawAccessor`, `RawView`, `GltfError` (`B3D-0040..0044`).
+- Consumes: `RawDoc`, `RawAccessor`, `RawView`, `GltfError` (`C3D-0040..0044`).
 - Produces: `read_floats`, `read_indices_of`, `read_joints`, `read_weights` con validación checked y `sparse` en todos los tipos; `decode` rechaza ciclos, longitudes de atributo dispares, `mode != 4`, `material` fuera de rango e índice de textura fuera de rango.
 
-- [ ] **Step 1: Write failing tests** en `hardening_tests.blood`: (a) accessor `sparse` sobre `indices` con `sp.count` desbordado → `B3D-0043`; (b) `RawDoc` con `parents` cíclico → `GltfError`; (c) tres primitivas con `NORMAL` de `count` distinto a `POSITION` → `GltfError`; (d) `sampler.output` fuera de rango → `B3D-0043`; (e) `GLB` con `total` del header distinto al tamaño real o chunks JSON duplicados → `B3D-0040`.
+- [ ] **Step 1: Write failing tests** en `hardening_tests.blood`: (a) accessor `sparse` sobre `indices` con `sp.count` desbordado → `C3D-0043`; (b) `RawDoc` con `parents` cíclico → `GltfError`; (c) tres primitivas con `NORMAL` de `count` distinto a `POSITION` → `GltfError`; (d) `sampler.output` fuera de rango → `C3D-0043`; (e) `GLB` con `total` del header distinto al tamaño real o chunks JSON duplicados → `C3D-0040`.
 - [ ] **Step 2: Run** `blood test pkg/cherry3d/loaders/gltf -k "hardening"` → FAIL.
 - [ ] **Step 3: Implement** validación antes de toda indexación/reserva; aritmética saturada en `wanted`; `byteStride` ∈ `[width, 252]` múltiplo de 4; alineación de `byteOffset`; `min`/`max` obligatorios en `POSITION`; `apply_sparse` para `u8`/`u16`/`u32`; detección de ciclos por `done` incompleto.
 - [ ] **Step 4: Run** `blood test pkg/cherry3d/loaders/gltf` → PASS (0 refused).
@@ -162,7 +162,7 @@
 ### Task 7: Rendimiento y robustez del host GL
 
 **Files:**
-- Modify: `bench/browser/gl-host.js`, `examples/web-scene/main.blood`, `bench/browser/blood-shadow.html`
+- Modify: `bench/browser/gl-host.js`, `examples/web-scene/main.blood`, `bench/browser/cherry3d-shadow.html`
 - Test: `bench/browser/gl-host-tests.html` (crear)
 
 **Interfaces:**
@@ -198,17 +198,17 @@
 ### Task 9: Gates que verifican lo que afirman
 
 **Files:**
-- Modify: `tools/parity/gen.sh`, `tools/check-b3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh`, `docs/release-1.0.md`, `docs/m0-closure.md`, `bench/AGENTS.md`
+- Modify: `tools/parity/gen.sh`, `tools/check-c3d.sh`, `tools/ai-gates.sh`, `tools/check-docs.sh`, `docs/release-1.0.md`, `docs/m0-closure.md`, `bench/AGENTS.md`
 
 **Interfaces:**
 - Consumes: `docs/parity-status.json`, `docs/errors.md`, `bench/budgets.blood`, `size-budget.json`.
-- Produces: `gen.sh --check` verifica que cada `test_id` exista y declare el test que nombra la familia (o rebaja a `pending` los stubs); `check-b3d.sh` exige unicidad de `causa → código` y solo lee cadenas en posición de `b3d_id`/`fail`; `ai-gates.sh bench` ejecuta `blood run cherry3d.bench.main -- --budgets` y bloquea las filas `.Dura` `Calibrado`/`Congelado`; `check-docs.sh` falla si hay marcadores de conflicto Git y valida correspondencia `size-budget.json` ↔ `budgets.blood`.
+- Produces: `gen.sh --check` verifica que cada `test_id` exista y declare el test que nombra la familia (o rebaja a `pending` los stubs); `check-c3d.sh` exige unicidad de `causa → código` y solo lee cadenas en posición de `c3d_id`/`fail`; `ai-gates.sh bench` ejecuta `blood run cherry3d.bench.main -- --budgets` y bloquea las filas `.Dura` `Calibrado`/`Congelado`; `check-docs.sh` falla si hay marcadores de conflicto Git y valida correspondencia `size-budget.json` ↔ `budgets.blood`.
 
-- [ ] **Step 1: Write failing checks**: añadir un `test_id` inexistente a una copia de `parity-status.json` → `gen.sh --check` debe fallar; duplicar un `B3D` en un archivo temporal → `check-b3d.sh` debe fallar; insertar `<<<<<<< HEAD` en un `AGENTS.md` temporal → `check-docs.sh` debe fallar.
+- [ ] **Step 1: Write failing checks**: añadir un `test_id` inexistente a una copia de `parity-status.json` → `gen.sh --check` debe fallar; duplicar un `C3D` en un archivo temporal → `check-c3d.sh` debe fallar; insertar `<<<<<<< HEAD` en un `AGENTS.md` temporal → `check-docs.sh` debe fallar.
 - [ ] **Step 2: Run** los tres comandos sobre las copias → FAIL actualmente.
 - [ ] **Step 3: Implement** las comprobaciones; sincronizar `docs/release-1.0.md` (punto 9 y recuentos), `docs/m0-closure.md` y `bench/AGENTS.md`; rebajar a `pending` o ampliar los `test_id` stubs detectados (`P2-controls-transform`, `P2-animation-ccdik`, `Ct-02..Ct-08`).
 - [ ] **Step 4: Run** `tools/ai-gates.sh check lint docs parity --json` y `tools/parity/check.sh` → PASS.
-- [ ] **Step 5: Commit** `chore: make parity, B3D, budget and conflict gates enforce their claims`.
+- [ ] **Step 5: Commit** `chore: make parity, C3D, budget and conflict gates enforce their claims`.
 
 ---
 

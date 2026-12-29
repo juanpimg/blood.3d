@@ -12,7 +12,7 @@ fn fixture_png(changed: bool) -> Vec<u8> {
 
 /// Writes one scratch PNG under `/tmp/opencode` and returns its path.
 fn write_scratch_png(name: str, bytes: Vec<u8>) -> str needs { std.sys.Fs } {
-    let dir = "/tmp/opencode/b3d-cli-image-tests"
+    let dir = "/tmp/opencode/c3d-cli-image-tests"
     std.sys.Fs.make_dir_all(dir) ?? ()
     let path = "${dir}/${name}"
     std.sys.Fs.write(path, bytes) ?? ()
@@ -26,7 +26,7 @@ test "cli: info --json reports toolchain, workspace, version and commands" {
         assert r.stderr == ""
         let parsed = std.json.decode<InfoJson>(r.stdout) ?? return
         assert parsed.toolchain == "0.0.23"
-        assert parsed.workspace == "cherry.3d"
+        assert parsed.workspace == "cherry3d"
         assert parsed.version == "1.0.0"
         assert parsed.commands.len() == COMMANDS.len()
         let i = 0u64
@@ -42,7 +42,7 @@ test "cli: info plain text stays compact and non-json" {
         let r = dispatch(["info"])
         assert r.status == 0u8
         assert r.stderr == ""
-        assert r.stdout.contains("cherry.3d")
+        assert r.stdout.contains("cherry3d")
         assert !r.stdout.contains("\"toolchain\"")
     }
 }
@@ -502,7 +502,7 @@ test "cli: verify checks optional declared SHA-256 of assets" {
     }
 }
 
-const PROOF_DIR: str = "/tmp/opencode/b3d-cli-proof-tests"
+const PROOF_DIR: str = "/tmp/opencode/c3d-cli-proof-tests"
 
 /// Generates a tiny deterministic 2-frame 16x16 MP4 with ffmpeg when available.
 fn proof_fixture() -> Option<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
@@ -602,7 +602,7 @@ test "cli: proof rejects invalid video and bad --frames" {
     }
 }
 
-const QA_DIR: str = "/tmp/opencode/b3d-cli-qa-tests"
+const QA_DIR: str = "/tmp/opencode/c3d-cli-qa-tests"
 
 /// Encodes a tiny lossless 64x64 gray MKV with exact per-frame luma values.
 fn qa_fixture(name: str, lumas: [u64]) -> Option<str>

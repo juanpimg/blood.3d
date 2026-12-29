@@ -1,4 +1,4 @@
-# Contribuir a cherry.3d
+# Contribuir a cherry3d
 
 Gracias por contribuir. El proyecto busca paridad funcional con three.js r188,
 determinismo bit-exacto y un camino caliente sin asignaciones. Todo cambio
@@ -21,9 +21,9 @@ sigue TDD y se cierra con evidencia medible.
    nadie usa; `blood check <pkg>` y `blood test <pkg>` en verde.
 3. **Convenciones**: ficheros y funciones `snake_case`, tipos `UpperCamel`,
    todo ítem `pub` con `///`, prosa en español y código en inglés.
-4. **Errores**: todo código `B3D-XXXX` nuevo se registra en
+4. **Errores**: todo código `C3D-XXXX` nuevo se registra en
    [`docs/errors.md`](docs/errors.md) con su causa, sugerencia y test. Los
-   códigos no se reutilizan entre enums (`tools/check-b3d.sh`).
+   códigos no se reutilizan entre enums (`tools/check-c3d.sh`).
 5. **Presupuestos**: si un cambio altera un techo o estado `B-*`, acompáñalo
    de medición y fila en [`bench/calibration.md`](bench/calibration.md).
 6. **Commit atómico** por tarea y push a `main` tras sincronizar.

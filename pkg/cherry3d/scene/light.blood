@@ -28,12 +28,12 @@ pub enum LightError {
     InvalidRange
 }
 
-/// Stable diagnostic code of `e`: `B3D-0068`, `B3D-0070`, `B3D-0071`.
-pub fn LightError.b3d_id(e: LightError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0068`, `C3D-0070`, `C3D-0071`.
+pub fn LightError.c3d_id(e: LightError) -> str {
     match e {
-        .InvalidCone => "B3D-0070",
-        .NegativeIntensity => "B3D-0071",
-        .InvalidRange => "B3D-0068",
+        .InvalidCone => "C3D-0070",
+        .NegativeIntensity => "C3D-0071",
+        .InvalidRange => "C3D-0068",
     }
 }
 

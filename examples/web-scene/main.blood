@@ -124,7 +124,7 @@ pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u3
     }
 }
 
-/// Legacy entry point kept for `blood-bench.html`: init once, then draw.
+/// Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.
 @export("cherry3d_gl_cube_floor")
 pub fn cube_floor(width: u32, height: u32, session: u32) -> u32 {
     let scene = scene_init(width, height, session)

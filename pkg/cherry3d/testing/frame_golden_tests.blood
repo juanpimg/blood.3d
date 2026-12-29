@@ -20,13 +20,13 @@ pub fn hex_of(h: [u8; 32]) -> str {
     out.to_str() ?? ""
 }
 
-/// The `B3D` id of a fixture failure, or "" on success.
+/// The `C3D` id of a fixture failure, or "" on success.
 priv fn fixture_error(which: FrameFixture) -> str {
     try {
         let fb = build_fixture(which)?
         let _ = fb
         ""
-    } catch { e => e.b3d_id() }
+    } catch { e => e.c3d_id() }
 }
 
 test "golden: the fixtures build and cover pixels" {

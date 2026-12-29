@@ -170,9 +170,9 @@ Typed error of asset loading and cache budgeting.
 - `NotFound`: The asset id is stale or freed.
 - `Canceled`: An in-flight load was canceled by the caller.
 
-### `pub fn AssetError.b3d_id(e: AssetError) -> str`
+### `pub fn AssetError.c3d_id(e: AssetError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0052` .. `B3D-0055`.
+Stable diagnostic code of `e`: `C3D-0052` .. `C3D-0055`.
 
 ### `pub struct AssetId`
 

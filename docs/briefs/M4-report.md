@@ -1,7 +1,7 @@
 # M4 · Pipeline CPU completo, `RenderList` y escena canónica — informe
 
-Rama `m4-cpu-pipeline`, worktree `/home/jp/Escritorio/Proyectos/cherry.3d-m4`.
-Spec: `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §2.4, §2.5, §4,
+Rama `m4-cpu-pipeline`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-m4`.
+Spec: `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` §2.4, §2.5, §4,
 §5.2 y §6 M4.
 
 ## Estado
@@ -24,9 +24,9 @@ partía de un punto distinto (`m2-render-data` desde `8e4d755`, M0;
 
 Conflictos y cómo se resolvieron:
 
-- **`docs/errors.md`**: M1 reclamó `B3D-0005`..`0009` para `SceneError` y M2 los
+- **`docs/errors.md`**: M1 reclamó `C3D-0005`..`0009` para `SceneError` y M2 los
   reutilizó para `GeometryError`. Se **renumeró `GeometryError` a
-  `B3D-0024`..`0028`** (`pkg/cherry3d/geometry/error.blood` y su `AGENTS.md`),
+  `C3D-0024`..`0028`** (`pkg/cherry3d/geometry/error.blood` y su `AGENTS.md`),
   porque M1 es el dueño anterior y el registro prohíbe reutilizar un código.
 - **`docs/layouts.md`, `docs/packages.md`, `docs/package-meta.tsv`**: se
   fusionaron a mano conservando las filas de ambos hitos; `gen-packages --write`
@@ -243,7 +243,7 @@ rechaza `provide` fuera de `main`/`test` y `needs { std.tasks.Tasks }` en un
   arregló (`pub linear struct` y los paquetes anidados como `render/cpu`). El
   arreglo está en los tools y lo cubre `docs` del gate.
 - **D-6 · `GeometryError` renumerado.** El cherry-pick de M2 traía
-  `B3D-0005..0009`, ya usados por `SceneError`; quedó en `B3D-0024..0028`. Si M2
+  `C3D-0005..0009`, ya usados por `SceneError`; quedó en `C3D-0024..0028`. Si M2
   llega a `main` por otra vía, ese renumerado debe viajar con él.
 
 ## Ficheros nuevos

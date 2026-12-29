@@ -135,7 +135,7 @@ test "scene: instance store keeps matrices and colors per instance" {
     assert report.remaining.is_empty()
 }
 
-test "scene: dead joint error code is B3D-0050" {
+test "scene: dead joint error code is C3D-0050" {
     let e = SkinError.DeadJoint { node: NODE_NONE }
-    assert e.b3d_id() == "B3D-0050"
+    assert e.c3d_id() == "C3D-0050"
 }

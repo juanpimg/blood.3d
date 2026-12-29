@@ -1,7 +1,7 @@
 # AGENTS · cherry3d.debug
 
 
-Helpers de depuración de `cherry.3d` como **datos puros**: geometría de líneas con
+Helpers de depuración de `cherry3d` como **datos puros**: geometría de líneas con
 posición y color, lista para dibujar con cualquier backend. El paquete no toca
 un renderer, no lee el reloj y no tiene estado: todo es una función de sus
 argumentos.

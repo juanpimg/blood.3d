@@ -1,7 +1,7 @@
 namespace cherry3d.render
 
 /// Failure of the `Renderer` contract: every way a frame, a pass or a readback
-/// can be refused. Each variant has a stable `B3D-XXXX` code in
+/// can be refused. Each variant has a stable `C3D-XXXX` code in
 /// `docs/errors.md`.
 @derive(Copy, Eq, Show)
 pub enum RenderError {
@@ -36,30 +36,30 @@ pub enum RenderError {
     TargetDiscarded
 }
 
-/// Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0023`.
-pub fn RenderError.b3d_id(e: RenderError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0010` .. `C3D-0023`.
+pub fn RenderError.c3d_id(e: RenderError) -> str {
     match e {
-        .UnknownFrame { .. } => "B3D-0010",
-        .FramePoisoned => "B3D-0011",
-        .PassOpen => "B3D-0012",
-        .NoPass => "B3D-0013",
-        .InvalidTarget { .. } => "B3D-0014",
-        .UnsupportedTarget { .. } => "B3D-0015",
-        .InvalidViewport { .. } => "B3D-0016",
-        .TargetMismatch { .. } => "B3D-0017",
-        .InvalidClear => "B3D-0018",
-        .NothingToLoad => "B3D-0019",
-        .InvalidReadRect { .. } => "B3D-0020",
-        .DestinationTooSmall { .. } => "B3D-0021",
-        .NotWaited => "B3D-0022",
-        .TargetDiscarded => "B3D-0023",
+        .UnknownFrame { .. } => "C3D-0010",
+        .FramePoisoned => "C3D-0011",
+        .PassOpen => "C3D-0012",
+        .NoPass => "C3D-0013",
+        .InvalidTarget { .. } => "C3D-0014",
+        .UnsupportedTarget { .. } => "C3D-0015",
+        .InvalidViewport { .. } => "C3D-0016",
+        .TargetMismatch { .. } => "C3D-0017",
+        .InvalidClear => "C3D-0018",
+        .NothingToLoad => "C3D-0019",
+        .InvalidReadRect { .. } => "C3D-0020",
+        .DestinationTooSmall { .. } => "C3D-0021",
+        .NotWaited => "C3D-0022",
+        .TargetDiscarded => "C3D-0023",
     }
 }
 
-/// Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+/// Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 /// `out`, allocating nothing beyond what the caller's `Bytes` already owns.
 pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes) {
-    out.push_str(e.b3d_id())
+    out.push_str(e.c3d_id())
     out.push_str(": ")
     match e {
         .UnknownFrame { id } => {
@@ -129,8 +129,8 @@ pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes) {
     out.push_str(match e {
         .UnknownFrame { .. } => "use a token from begin_frame in this scope, or abort it",
         .FramePoisoned => "call Renderer.abort on the poisoned frame",
-        .PassOpen => "B3D-0012",
-        .NoPass => "B3D-0013",
+        .PassOpen => "C3D-0012",
+        .NoPass => "C3D-0013",
         .InvalidTarget { .. } => "use 1..=MAX_TARGET_DIM in both dimensions and samples == 1",
         .UnsupportedTarget { .. } => "use DEFAULT_TARGET (id 0) in M3",
         .InvalidViewport { .. } => "keep the viewport non-empty and inside the target",

@@ -139,11 +139,11 @@ test "anim: mixer clamps when not looping" {
 
 test "anim: validate rejects bad shapes" {
     let empty = Track { path: .Translation, interpolation: .Linear, times: Vec.new(), values: Vec.new(), components: 3u32 }
-    if Track.validate(empty, 0u32) is .Some(e) { assert e.b3d_id() == "B3D-0046" } else { assert false }
+    if Track.validate(empty, 0u32) is .Some(e) { assert e.c3d_id() == "C3D-0046" } else { assert false }
     let bad = Track { path: .Translation, interpolation: .Linear, times: [0.0f32, 1.0f32], values: [1.0f32, 2.0f32, 3.0f32], components: 3u32 }
-    if Track.validate(bad, 1u32) is .Some(e) { assert e.b3d_id() == "B3D-0047" } else { assert false }
+    if Track.validate(bad, 1u32) is .Some(e) { assert e.c3d_id() == "C3D-0047" } else { assert false }
     let unsorted = Track { path: .Translation, interpolation: .Linear, times: [1.0f32, 0.0f32], values: [0.0f32, 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32], components: 3u32 }
-    if Track.validate(unsorted, 2u32) is .Some(e) { assert e.b3d_id() == "B3D-0048" } else { assert false }
+    if Track.validate(unsorted, 2u32) is .Some(e) { assert e.c3d_id() == "C3D-0048" } else { assert false }
 }
 
 test "anim: a clip with five tracks allocates nothing while sampling" {

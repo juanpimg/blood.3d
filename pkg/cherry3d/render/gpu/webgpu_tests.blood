@@ -70,20 +70,20 @@ test "R-03: encode produces a deterministic command tape matching the recording"
     assert binds == 1u64
 }
 
-test "R-03: oversized pass and draw fail with typed B3D codes" {
+test "R-03: oversized pass and draw fail with typed C3D codes" {
     let a = WebGpuAdapter.request(true, false) ?? return
     let rec = sample_recording()
     let big = pass_desc()
     big.width = 16384u32
-    let r1 = try { WebGpuBackend.encode(a, rec, big)?; "" } catch { e => e.b3d_id() }
-    assert r1 == "B3D-0034"
+    let r1 = try { WebGpuBackend.encode(a, rec, big)?; "" } catch { e => e.c3d_id() }
+    assert r1 == "C3D-0034"
     let huge = FrameRecording.new(8u64)
     huge.draws.push(DrawRecord {
         pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
         index_start: 0u32, index_count: 100_000_000u32, instances: 1u32,
     })
-    let r2 = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
-    assert r2 == "B3D-0033"
+    let r2 = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.c3d_id() }
+    assert r2 == "C3D-0033"
 }
 
 test "R-03 regression: index_start is included in the buffer limit check" {
@@ -93,8 +93,8 @@ test "R-03 regression: index_start is included in the buffer limit check" {
         pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
         index_start: 60_000_000u32, index_count: 40_000_000u32, instances: 1u32,
     })
-    let r = try { WebGpuBackend.encode(a, rec, pass_desc())?; "" } catch { e => e.b3d_id() }
-    assert r == "B3D-0033"
+    let r = try { WebGpuBackend.encode(a, rec, pass_desc())?; "" } catch { e => e.c3d_id() }
+    assert r == "C3D-0033"
 }
 
 test "R-03: instance count is bounded by maxBufferSize, not storage buffers" {
@@ -111,15 +111,15 @@ test "R-03: instance count is bounded by maxBufferSize, not storage buffers" {
         pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
         index_start: 0u32, index_count: 3u32, instances: 5_000_000u32,
     })
-    let r = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.b3d_id() }
-    assert r == "B3D-0033"
+    let r = try { WebGpuBackend.encode(a, huge, pass_desc())?; "" } catch { e => e.c3d_id() }
+    assert r == "C3D-0033"
     let zero = FrameRecording.new(4u64)
     zero.draws.push(DrawRecord {
         pipeline: 1u32, vertex_buffer: 1u32, index_buffer: 1u32,
         index_start: 0u32, index_count: 3u32, instances: 0u32,
     })
-    let z = try { WebGpuBackend.encode(a, zero, pass_desc())?; "" } catch { e => e.b3d_id() }
-    assert z == "B3D-0036"
+    let z = try { WebGpuBackend.encode(a, zero, pass_desc())?; "" } catch { e => e.c3d_id() }
+    assert z == "C3D-0036"
 }
 
 test "R-03: encode_into reuses a warmed command tape with zero allocations" {

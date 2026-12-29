@@ -21,7 +21,7 @@ ver `docs/spikes.md`). Toolchain en `~/.blood/bin/blood`, nunca en `PATH` por
 defecto.
 
 **Spec:** roadmap
-`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §1, §2.4 (contrato de
+`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` §1, §2.4 (contrato de
 render y orden), §2.5 (bucle de frame), §5.2 (aritmética fijada, goldens y
 matriz de comparación), §5.4 (protocolo de bench) y §6 M3; más
 `docs/determinism.md`, `docs/layouts.md`, `docs/errors.md` y `docs/gpu-contract.md`.
@@ -110,7 +110,7 @@ Reglas de la matriz que M3 debe respetar:
 - Todo item `pub` lleva doc comment `///`; `AGENTS.md` de paquete ≤ 200 líneas;
   raíz ≤ 300.
 - Todo error emitido se registra en `docs/errors.md` con su test y su
-  `B3D-XXXX`.
+  `C3D-XXXX`.
 - TDD, DRY, YAGNI: test que falla primero, cambio mínimo, sin APIs que nadie
   usa.
 - No se commitea `.blood/` ni `dist/`.
@@ -306,9 +306,9 @@ Ficheros:
 - `pkg/cherry3d/render/frame.blood` (`Frame`, `EncodedFrame`, `Submitted`,
   `FrameDesc`, `PassDesc`, `Renderer`).
 - `pkg/cherry3d/render/stats.blood` (`FrameStats`, `PassStats`).
-- `pkg/cherry3d/render/error.blood` (`RenderError`, `b3d_id`, `describe`).
+- `pkg/cherry3d/render/error.blood` (`RenderError`, `c3d_id`, `describe`).
 - `pkg/cherry3d/render/frame_tests.blood` y `error_tests.blood` (tipos,
-  `size_of`, códigos B3D; la semántica con backend se prueba en `render.cpu`).
+  `size_of`, códigos C3D; la semántica con backend se prueba en `render.cpu`).
 - `pkg/cherry3d/render/AGENTS.md` (≤ 200 líneas).
 
 Frontera: no nombra `render.cpu`, `gpu`, `std.sys` ni `ui`. `Renderer` es un
@@ -367,7 +367,7 @@ No se duplica el rasterizador aquí: `testing` consume el símbolo público de
   `ClearValue` (20 B), `PassDesc` (≤ 64 B), `Vertex` (≤ 32 B), `Fragment`
   (≤ 32 B) y `Framebuffer` (overhead constante medido). Estados `open` hasta
   M8 salvo los tokens, que se congelan en 8 B.
-- `docs/errors.md`: los códigos `B3D` de `RenderError`, con causa, sugerencia,
+- `docs/errors.md`: los códigos `C3D` de `RenderError`, con causa, sugerencia,
   primer hito y test.
 - `docs/packages.md`: regenerado con `tools/gen-packages.sh` (sin diff).
 - `bench/calibration.md`: acta con la medición de M3 (10k triángulos, 640×360,
@@ -701,11 +701,11 @@ pub enum RenderError {
     NotWaited,
     TargetDiscarded,
 }
-pub fn RenderError.b3d_id(e: RenderError) -> str
+pub fn RenderError.c3d_id(e: RenderError) -> str
 pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes)
 ```
 
-Cada variante recibe un `B3D-XXXX` propio y consecutivo desde `B3D-0005`, con
+Cada variante recibe un `C3D-XXXX` propio y consecutivo desde `C3D-0005`, con
 fila en `docs/errors.md` y test que lo afirma. Si un hito posterior añade una
 variante, usa el siguiente código libre; no se reutiliza ninguno.
 
@@ -1257,7 +1257,7 @@ la lógica (el único reloj es `std.perf.now_ns` para las stats).
       `testing` y raíz; todos ≤ 200/300 líneas.
 - [ ] `docs/determinism.md`, `docs/layouts.md`, `docs/errors.md` y
       `docs/packages.md` actualizados; `tools/gen-packages.sh --check` sin diff.
-- [ ] Códigos `B3D` de `RenderError` registrados y con test.
+- [ ] Códigos `C3D` de `RenderError` registrados y con test.
 - [ ] `render.cpu` no entra en el wasm mínimo; gate de tamaño ejecutado.
 - [ ] Sin `std.sys`/`ui`/FFI en `core`, `render` ni `render.cpu`; grep de
       globales mutables verde.
@@ -1304,4 +1304,4 @@ Puertas: 0 allocs (B-ALLOC-HOT), framebuffer w*h*8 + overhead constante, BLAKE3 
 Y 640×360 con 10k triángulos ≤ 33 ms a un hilo; B-SW-640/B-SW-MEM siguen provisionales hasta M5.
 El carril wasm sigue siendo de compilación (Q-12).
 Fuera de alcance: clipping completo, texturas, orden de lista, MSAA y GPU (M4+).
-Cierre: tools/ai-gates.sh no-gpu verde, errores B3D registrados y AGENTS.md por paquete.
+Cierre: tools/ai-gates.sh no-gpu verde, errores C3D registrados y AGENTS.md por paquete.

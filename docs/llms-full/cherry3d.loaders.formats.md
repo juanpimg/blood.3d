@@ -104,7 +104,7 @@ Extracts the first `Geometry` node's vertices and polygon indices into `LoadedMe
 
 FBX polygons may have more than three corners; they are fan-triangulated.
 Compressed FBX arrays and FBX 7.5+ zlib node trees are refused with
-`B3D-0059` rather than silently producing an incomplete mesh.
+`C3D-0059` rather than silently producing an incomplete mesh.
 
 ### `pub fn parse_fbx(bytes: [u8]) -> FbxDoc fails { FormatError }`
 
@@ -189,7 +189,7 @@ A zlib stream header (P3-libs-fflate).
 ### `pub fn inflate_stored(bytes: [u8]) -> Vec<u8> fails { FormatError }`
 
 Copies uncompressed (BTYPE=00) DEFLATE stored blocks after the zlib header.
-Compressed Huffman blocks are refused with `B3D-0059` for an external codec.
+Compressed Huffman blocks are refused with `C3D-0059` for an external codec.
 
 ### `pub fn parse_gcode(text: str) -> Vec<GcodeMove>`
 
@@ -234,7 +234,7 @@ rather than trusting the `"solid"` prefix, which some binary exporters emit.
 
 ### `pub enum FormatError`
 
-Typed error reported by secondary mesh loaders (`B3D-0056..0059`).
+Typed error reported by secondary mesh loaders (`C3D-0056..0059`).
 
 **Miembros:**
 
@@ -243,9 +243,9 @@ Typed error reported by secondary mesh loaders (`B3D-0056..0059`).
 - `InvalidData`: An index or numeric token was invalid or out of range.
 - `UnsupportedVariant`: The input uses a variant or property type not implemented yet.
 
-### `pub fn FormatError.b3d_id(e: FormatError) -> str`
+### `pub fn FormatError.c3d_id(e: FormatError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0056` .. `B3D-0059`.
+Stable diagnostic code of `e`: `C3D-0056` .. `C3D-0059`.
 
 ### `pub struct LoadedMaterial`
 

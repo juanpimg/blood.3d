@@ -37,7 +37,7 @@ pub fn DeformPose.push_weight(mut pose: DeformPose, weight: f32) {
 ///
 /// This is the L9 animation runtime path: `worlds[i]` is the world transform of
 /// `skin.joints[i]` after clip sampling and IK. Returns `SkinError.DeadJoint`
-/// with `B3D-0050` when a world matrix is missing, falling back to the bind
+/// with `C3D-0050` when a world matrix is missing, falling back to the bind
 /// pose as `Skin.update_palette`.
 pub fn Skin.update_palette_from_world(mut skin: Skin, worlds: [math.Mat4])
     -> Option<SkinError> {

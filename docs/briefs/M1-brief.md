@@ -1,7 +1,7 @@
 # M1 · Grafo de escena y modelo de objetos · Brief de hito
 
 **Goal.** Realizar la jerarquía, el transform de mundo, los stores de payload y el
-ciclo de vida de nodos de `cherry.3d` en `pkg/cherry3d/scene`, cerrando los layouts
+ciclo de vida de nodos de `cherry3d` en `pkg/cherry3d/scene`, cerrando los layouts
 v1 de `Node` y `Trs` y dejando el grafo listo para que M2 le enchufe cámaras,
 materiales y geometrías sin reabrir su contrato.
 
@@ -23,7 +23,7 @@ math`), `cherry3d.core` por `.Path`; `verify` solo como `test_deps`. Targets:
 nativo (`linux-x64`) para tests y `wasm32-unknown-unknown` para compilación del
 probe. Sin GPU: todo el hito es CPU/software.
 
-**Spec.** `/home/jp/Escritorio/Proyectos/cherry.3d/docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`
+**Spec.** `/home/jp/Escritorio/Proyectos/cherry3d/docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`
 §1 (principios), §2.3 (dueños y cierre), §2.5 (revisiones), §3.2 (D-01..D-03),
 §4 (`B-FRAME-CPU`, `B-ALLOC-HOT`, `B-TEST-TIME`) y §6 M1.
 
@@ -113,8 +113,8 @@ En M1 cierran `Node` (≤ 192 B) y `Trs` (40 B).
 > **Doc comments:** todo item `pub` lleva `///`; `tools/check-docs.sh` lo
 > verifica.
 
-> **Errores:** códigos `B3D-XXXX` estables, registrados en `docs/errors.md` y
-> documentados; `tools/check-b3d.sh` verifica las dos direcciones.
+> **Errores:** códigos `C3D-XXXX` estables, registrados en `docs/errors.md` y
+> documentados; `tools/check-c3d.sh` verifica las dos direcciones.
 
 > **TDD, DRY, YAGNI:** cada cambio empieza por el test que falla, incluye solo lo
 > que su hito necesita y termina con `blood check`, `blood lint`, sus tests y un
@@ -257,7 +257,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
 - `stores.blood`: `Store<T>`, records `Mesh`, `Camera`, `Light`, `Skin`, `Morph`,
   `Instance`, `UserData`, `StoreAudit`, `CloseReport`.
 - `scene.blood`: `Scene`, nombres, user data y cierre.
-- `error.blood`: `SceneError`, `b3d_id`, `describe`.
+- `error.blood`: `SceneError`, `c3d_id`, `describe`.
 - `wasm_probe.blood`: `namespace cherry3d.scene.wasm_probe`, `pub fn main() -> u8`
   que construye un grafo mínimo y devuelve 0 (solo compilación; Q-12).
 - `AGENTS.md` ≤ 200 líneas; cita D-01 (composición `NodeId`+`Payload`, no
@@ -290,7 +290,7 @@ fija. Un fallo en cualquiera bloquea el cierre.
 
 - `docs/layouts.md`: `Node` y `Trs` con `congelado (M1)`, tabla campo a campo y
   tamaño medido (`Node` 180 B esperado y ≤ 192 de techo; `Trs` 40 B).
-- `docs/errors.md`: los cinco códigos nuevos `B3D-0005`..`B3D-0009`.
+- `docs/errors.md`: los cinco códigos nuevos `C3D-0005`..`C3D-0009`.
 - `docs/package-meta.tsv`: fila
   `cherry3d.scene	núcleo	nativo + wasm	std, math` y `docs/packages.md`
   regenerado con `tools/gen-packages.sh --write`.
@@ -814,7 +814,7 @@ pub enum SceneError {
     RootImmutable
 }
 
-pub fn SceneError.b3d_id(e: SceneError) -> str
+pub fn SceneError.c3d_id(e: SceneError) -> str
 pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes)
 ```
 
@@ -822,13 +822,13 @@ Códigos estables (se registran en `docs/errors.md`):
 
 | Code | Variante | Causa | Sugerencia |
 |---|---|---|---|
-| `B3D-0005` | `NodeNotFound` | El `NodeId` no resuelve (slot libre o generación vieja). | Comprueba el id o usa `Scene.node` antes de mutar. |
-| `B3D-0006` | `ParentNotFound` | El padre de un alta/reparent no resuelve. | Usa un `NodeId` vivo de la misma escena. |
-| `B3D-0007` | `WouldCycle` | El reparent/attach crearía un ciclo. | Elige un padre fuera del subárbol del nodo. |
-| `B3D-0008` | `DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. | Usa escala distinta de 0 y finita. |
-| `B3D-0009` | `RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. | Crea un hijo o cierra la escena con `Scene.close`. |
+| `C3D-0005` | `NodeNotFound` | El `NodeId` no resuelve (slot libre o generación vieja). | Comprueba el id o usa `Scene.node` antes de mutar. |
+| `C3D-0006` | `ParentNotFound` | El padre de un alta/reparent no resuelve. | Usa un `NodeId` vivo de la misma escena. |
+| `C3D-0007` | `WouldCycle` | El reparent/attach crearía un ciclo. | Elige un padre fuera del subárbol del nodo. |
+| `C3D-0008` | `DegenerateTransform` | `attach` no puede descomponer una matriz con escala 0 o no finita. | Usa escala distinta de 0 y finita. |
+| `C3D-0009` | `RootImmutable` | La raíz no se puede detach/reparent/attach/destroy. | Crea un hijo o cierra la escena con `Scene.close`. |
 
-`describe` escribe `B3D-000N: <causa> (<campo>=<valor> ...) · suggestion:
+`describe` escribe `C3D-000N: <causa> (<campo>=<valor> ...) · suggestion:
 <hint>` en `out`, igual que `CoreError.describe`, sin asignar más de lo que el
 `Bytes` del llamador ya posee.
 
@@ -973,8 +973,8 @@ a un local).
 
 | Test | Asserts exactos (resumen) |
 |---|---|
-| `error: every scene code has a stable B3D id` | `assert (SceneError.NodeNotFound { id: NODE_NONE }).b3d_id() == "B3D-0005"`; `assert (SceneError.ParentNotFound { id: NODE_NONE }).b3d_id() == "B3D-0006"`; `assert (SceneError.WouldCycle { node: NODE_NONE, parent: NODE_NONE }).b3d_id() == "B3D-0007"`; `assert (SceneError.DegenerateTransform { node: NODE_NONE }).b3d_id() == "B3D-0008"`; `assert SceneError.RootImmutable.b3d_id() == "B3D-0009"` |
-| `error: describe names the code, the path and the suggestion` | `let out = std.bytes.Bytes.new()`; `let id = NODE_NONE`; `(SceneError.ParentNotFound { id }).describe(mut out)`; `let text = out.to_str() ?? ""`; `text.contains("B3D-0006")`, `text.contains("suggestion:")`, `text.contains("index=")`, `text.contains("generation=")` |
+| `error: every scene code has a stable C3D id` | `assert (SceneError.NodeNotFound { id: NODE_NONE }).c3d_id() == "C3D-0005"`; `assert (SceneError.ParentNotFound { id: NODE_NONE }).c3d_id() == "C3D-0006"`; `assert (SceneError.WouldCycle { node: NODE_NONE, parent: NODE_NONE }).c3d_id() == "C3D-0007"`; `assert (SceneError.DegenerateTransform { node: NODE_NONE }).c3d_id() == "C3D-0008"`; `assert SceneError.RootImmutable.c3d_id() == "C3D-0009"` |
+| `error: describe names the code, the path and the suggestion` | `let out = std.bytes.Bytes.new()`; `let id = NODE_NONE`; `(SceneError.ParentNotFound { id }).describe(mut out)`; `let text = out.to_str() ?? ""`; `text.contains("C3D-0006")`, `text.contains("suggestion:")`, `text.contains("index=")`, `text.contains("generation=")` |
 
 ### 6.8 `arena_tests.blood` (core)
 
@@ -1077,7 +1077,7 @@ El hito está cerrado cuando **todo** esto es cierto y está en el PR:
 - [ ] `tools/ai-gates.sh check`, `tools/ai-gates.sh lint`, `tools/ai-gates.sh
       test` y `tools/ai-gates.sh docs` verdes (una suborden por invocación).
 - [ ] `tools/check-context.sh` verde (scene `AGENTS.md` ≤ 200 líneas).
-- [ ] `tools/check-b3d.sh` verde con B3D-0005..0009 registrados y testeados.
+- [ ] `tools/check-c3d.sh` verde con C3D-0005..0009 registrados y testeados.
 - [ ] `tools/gen-packages.sh --check` verde (meta de scene y packages.md).
 - [ ] `tools/parity/check.sh` verde con los `test_id` nuevos y las filas aún
       `pending` (sin ejemplo hasta M14).

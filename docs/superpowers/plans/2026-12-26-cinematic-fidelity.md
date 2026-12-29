@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Elevar la fidelidad de imagen de cherry.3d con cámara física (DOF y obturador/motion blur deterministas), gradado cinematográfico, placas EXR lineales, materiales OpenPBR/SSS/hair opt-in y, opcionalmente, un backend Metal/RT en macOS — todo opt-in, compatible wasm y sin romper hashes actuales.
+**Goal:** Elevar la fidelidad de imagen de cherry3d con cámara física (DOF y obturador/motion blur deterministas), gradado cinematográfico, placas EXR lineales, materiales OpenPBR/SSS/hair opt-in y, opcionalmente, un backend Metal/RT en macOS — todo opt-in, compatible wasm y sin romper hashes actuales.
 
 **Architecture:** Las capacidades nuevas viven en `pkg/cherry3d/render/post`, `pkg/cherry3d/render/cpu`, `pkg/cherry3d/video` y `pkg/cherry3d/loaders/formats`, con structs `Options`/`Settings` nuevos (sin tocar layouts congelados existentes: `RenderOptionsV2` 64 B, `PostSettings`, `Material` 100 B, `MaterialExtV2` 84 B, `DrawItem` 56 B). La integración en `films/showcase` y el render final se hacen en una tarea final tras aprobar previews; el backend Metal/RT es un servicio nativo opcional macOS que nunca entra en wasm ni en las puertas no-gpu.
 

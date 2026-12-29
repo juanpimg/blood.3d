@@ -23,9 +23,9 @@ test "m19: LEB128/zigzag meshopt deltas, quantization, instancing, variants and 
     assert resolve_material_variant(entries, 5u32, 0u32) == 0u32
 
     let draco_err = try { require_draco_bindings(false)?; "" }
-        catch { e => e.b3d_id() }
-    assert draco_err == "B3D-0063"
-    assert GltfCompError.CorruptStream { offset: 0u64 }.b3d_id() == "B3D-0064"
+        catch { e => e.c3d_id() }
+    assert draco_err == "C3D-0063"
+    assert GltfCompError.CorruptStream { offset: 0u64 }.c3d_id() == "C3D-0064"
 }
 
 test "compression diagnostics: Draco primitives and meshopt views are reported without decoding" {
@@ -39,7 +39,7 @@ test "compression diagnostics: Draco primitives and meshopt views are reported w
     }
     let clean = compression_diagnostics(raw)
     assert clean.len() == 1u64
-    assert clean[0u64].contains("B3D-0063")
+    assert clean[0u64].contains("C3D-0063")
 
     let prim = RawPrimitive {
         attributes: RawAttributes {},
@@ -48,8 +48,8 @@ test "compression diagnostics: Draco primitives and meshopt views are reported w
         }),
     }
     let guard = try { draco_primitive_guard(prim, false)?; "" }
-        catch { e => e.b3d_id() }
-    assert guard == "B3D-0063"
+        catch { e => e.c3d_id() }
+    assert guard == "C3D-0063"
     let linked = draco_primitive_guard(prim, true)?
     assert linked.is_none()
 }

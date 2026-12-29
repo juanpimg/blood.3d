@@ -1,4 +1,4 @@
-# cherry.3d · Plan de implementación por tareas · M0 Fundación
+# cherry3d · Plan de implementación por tareas · M0 Fundación
 
 > **Para agentes:** este plan se ejecuta con `superpowers:subagent-driven-development` (o
 > `superpowers:executing-plans` si no hay subagentes). Cada tarea es autónoma: empieza por un
@@ -24,7 +24,7 @@ GPU que la CI ejecuta; ninguna lógica de la biblioteca vive en la shell.
 (PNG de goldens) · `pkg/gpu` (`Gpu` + `Gpu.Sim`) · Clang 23.1.7 + wasm-ld 23.1.7 ·
 brotli 1.2.1 · python3 (solo validación JSON de tooling).
 
-**Spec:** `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`, §1 (principios), §2
+**Spec:** `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`, §1 (principios), §2
 (arquitectura), §3.7 (manifiesto y puerta de paridad), §4 (presupuestos), §5.7 (AI-readiness) y
 §6 M0 (única responsabilidad de este plan).
 
@@ -69,7 +69,7 @@ Aplican a **todas** las tareas y no se repiten en cada una:
 - **No se inventan APIs de std:** toda firma dudosa se comprueba con `blood guide std` o
   `blood map --sig '<patrón>'` antes de usarla.
 - **AI-readiness operativa:** `AGENTS.md` raíz ≤ 300 líneas y por paquete ≤ 200; errores
-  `B3D-XXXX` estables, registrados y documentados; todo item `pub` lleva doc comment `///`
+  `C3D-XXXX` estables, registrados y documentados; todo item `pub` lleva doc comment `///`
   (`tools/check-docs.sh` lo verifica); `tools/ai-gates.sh` con todas las subórdenes y las no
   implementadas fallando con **exit 2**; docs generadas con check de diff.
 - **Targets de M0:** `linux-x64` nativo y `wasm32-unknown-unknown`. `blood test` de 0.0.19 no
@@ -149,7 +149,7 @@ echo "ok: repo scaffold"
 tools/check-repo.sh
 # esperado: "check-repo: missing workspace.blood" ... exit 1
 ~/.blood/bin/blood check
-# esperado: "error: no Blood workspace or package found in /home/jp/Escritorio/Proyectos/cherry.3d"
+# esperado: "error: no Blood workspace or package found in /home/jp/Escritorio/Proyectos/cherry3d"
 #           exit 2 (no_project)
 ```
 
@@ -164,12 +164,12 @@ tools/check-repo.sh
     ```
 
   - `.gitattributes`: `* text=auto eol=lf`.
-  - `LICENSE`: MIT, `Copyright (c) 2026 cherry.3d contributors`.
+  - `LICENSE`: MIT, `Copyright (c) 2026 cherry3d contributors`.
   - `NOTICE`: dependencias directas previstas (Blood std y paquetes `verify`, `image`,
     `gpu`, todas MIT de Anomaly, servidas desde el toolchain 0.0.19) y la referencia de
     paridad **three.js r188 (MIT, no se distribuye)**. Cada paquete que se vendorice añade su
     texto de licencia aquí en el mismo PR.
-  - `README.md`: qué es cherry.3d, estado (M0), comandos (`blood check`, `blood test`,
+  - `README.md`: qué es cherry3d, estado (M0), comandos (`blood check`, `blood test`,
     `tools/ai-gates.sh <gate>`), mapa del repo y licencia.
   - `CONTRIBUTING.md`: TDD obligatorio, formato de plan por tareas, un commit por tarea, no se
     commitea `.blood/`, no se sube un umbral sin medición, naming en inglés.
@@ -505,7 +505,7 @@ pub enum CoreError {
     CapacityExceeded { requested: u64 }
     OutOfMemory { requested: u64 }
 }
-pub fn CoreError.b3d_id(e: CoreError) -> str
+pub fn CoreError.c3d_id(e: CoreError) -> str
 pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes)
 ```
 
@@ -569,18 +569,18 @@ test "names: resolve rejects an out-of-range index" {
 ```blood
 namespace cherry3d.core
 
-test "error: every code has a stable B3D id" {
-    assert CoreError.InvalidHandle { index: 3, generation: 7 }.b3d_id() == "B3D-0001"
-    assert CoreError.NameNotFound { index: 3, owner: 1 }.b3d_id() == "B3D-0002"
-    assert CoreError.CapacityExceeded { requested: 99 }.b3d_id() == "B3D-0003"
-    assert CoreError.OutOfMemory { requested: 99 }.b3d_id() == "B3D-0004"
+test "error: every code has a stable C3D id" {
+    assert CoreError.InvalidHandle { index: 3, generation: 7 }.c3d_id() == "C3D-0001"
+    assert CoreError.NameNotFound { index: 3, owner: 1 }.c3d_id() == "C3D-0002"
+    assert CoreError.CapacityExceeded { requested: 99 }.c3d_id() == "C3D-0003"
+    assert CoreError.OutOfMemory { requested: 99 }.c3d_id() == "C3D-0004"
 }
 
 test "error: describe names the code, the path and the suggestion" {
     let mut out = std.bytes.Bytes.new()
     CoreError.InvalidHandle { index: 3, generation: 7 }.describe(mut out)
     let text = out.to_str() ?? ""
-    assert text.contains("B3D-0001")
+    assert text.contains("C3D-0001")
     assert text.contains("index=3")
     assert text.contains("generation=7")
     assert text.contains("suggestion:")
@@ -609,8 +609,8 @@ test "error: POD layout stays small" {
     (una copia en `entries`, otra como clave del `Map`). `resolve` exige
     `id.owner == n.owner` y devuelve `entries.get_view(id.index.to_u64())`. No hay `clear`:
     el dueño (la escena) vive y muere con el interner (YAGNI).
-  - `CoreError`: `b3d_id` mapea variante → código estable (`B3D-0001..0004`); `describe`
-    escribe `"B3D-000N: <causa> (index=… generation=…) · suggestion: <sugerencia>"` sin
+  - `CoreError`: `c3d_id` mapea variante → código estable (`C3D-0001..0004`); `describe`
+    escribe `"C3D-000N: <causa> (index=… generation=…) · suggestion: <sugerencia>"` sin
     asignar más que el `Bytes` del llamador.
   - `AGENTS.md` del paquete: API pública, invariantes (generación 0 reservada, ids por
     dueño), sizes y "cómo probar" (`blood test pkg/cherry3d/core`, `blood build --target
@@ -1102,7 +1102,7 @@ test "gpu compat: a write read in a later pass without barrier is rejected" {
     dentro del pass, depth bias, tabla de límites/capabilities, device lost) una fila
     `Necesidad | Firma propuesta | pkg/gpu 0.0.19 (sí/no/parcial, comprobado con blood map) |
     Decisión M0 (doc / stub en Gpu.Compat / upstream ask)` y la firma exacta de las que
-    cherry.3d usa ya. Regla de decisión para M7: upstream aceptado **o** wrapper local
+    cherry3d usa ya. Regla de decisión para M7: upstream aceptado **o** wrapper local
     testeado.
   - `docs/gpu-sim.md`: modelo de `Gpu.Sim` (in-memory determinista, issuer tags, fault
     injection, device loss/recovery, tape de `SimOp`, contadores de handles vivos) y del
@@ -1968,7 +1968,7 @@ tools/size-check.sh --enforce /tmp/opencode/over.wasm
   implementar la tarea, revisado en el PR.
 
   **D-01..D-08** en `docs/parity-decisions.md`, copiados de §3.2 con `ID | three.js |
-  cherry.3d | motivo | receta de migración | familias afectadas`: D-01 Object3D→NodeId (M-17,
+  cherry3d | motivo | receta de migración | familias afectadas`: D-01 Object3D→NodeId (M-17,
   O-01), D-02 mutación→`set_local` (O-01), D-03 EventDispatcher→`Msg` (M-17), D-04 Uniform
   mutable→descriptor+FrameRing (M-20), D-05 grafo runtime+TSL→variantes compile-time (S-01,
   S-02, S-03), D-06 WebGLRenderer→`service Renderer` (R-01), D-07 depth [-1,1]→[0,1] (C-01,
@@ -2022,11 +2022,11 @@ tools/parity/check.sh --status tools/parity/fixtures/bad-tier-count.json
 
 ---
 
-## Task 12 · Artefactos IA: AGENTS.md, SKILL.md, ai-gates, registro B3D y ai-eval
+## Task 12 · Artefactos IA: AGENTS.md, SKILL.md, ai-gates, registro C3D y ai-eval
 
 **Files**
 - Create: `AGENTS.md`, `skills/cherry3d/SKILL.md`, `tools/ai-gates.sh`,
-  `tools/check-docs.sh`, `tools/check-b3d.sh`, `tools/check-context.sh`,
+  `tools/check-docs.sh`, `tools/check-c3d.sh`, `tools/check-context.sh`,
   `tools/check-doc-commands.sh`, `tools/no-mutable-globals.sh`, `docs/errors.md`,
   `docs/ai-eval.md`, `tools/ai-eval.sha256`
 - Modify: nada
@@ -2035,9 +2035,9 @@ tools/parity/check.sh --status tools/parity/fixtures/bad-tier-count.json
 **Interfaces**
 - Consumes: todos los artefactos de las tareas 1–11.
 - Produces: `tools/ai-gates.sh <check|lint|test|goldens|size|bench|docs|no-gpu> [--json]`;
-  `tools/check-docs.sh` (B3D + doc comments + contexto); `tools/check-doc-commands.sh
+  `tools/check-docs.sh` (C3D + doc comments + contexto); `tools/check-doc-commands.sh
   FILE...`; `tools/check-context.sh [--agents FILE]`; `tools/no-mutable-globals.sh
-  [--extra FILE]`; `tools/check-b3d.sh [--extra FILE]`; `docs/errors.md` con el registro.
+  [--extra FILE]`; `tools/check-c3d.sh [--extra FILE]`; `docs/errors.md` con el registro.
 
   Subórdenes en M0: `check`, `lint`, `test`, `goldens`, `size`, `docs` y `no-gpu`
   implementadas; **`bench` no implementada en M0** (exit 2, `not implemented: bench`) porque
@@ -2054,7 +2054,7 @@ tools/ai-gates.sh --help
 ```
 
 - [ ] 2. Implementa:
-  - `AGENTS.md` raíz (≤ 300 líneas): qué es cherry.3d, mapa del repo, comandos exactos
+  - `AGENTS.md` raíz (≤ 300 líneas): qué es cherry3d, mapa del repo, comandos exactos
     (`blood check`, `blood test`, `blood lint`, `blood build --target
     wasm32-unknown-unknown` desde `examples/wasm-smoke`, `tools/ai-gates.sh <gate>`,
     `tools/parity/check.sh`, `tools/deps-check.sh`, `tools/size-check.sh`), convenciones
@@ -2073,16 +2073,16 @@ tools/ai-gates.sh --help
     `bench` → no implementada. Las no implementadas llaman a `not_implemented <gate>` que
     imprime `not implemented: <gate>` en stderr y hace `exit 2`. `--help` imprime las ocho
     en una línea.
-  - `tools/check-docs.sh`: agrega `tools/check-b3d.sh`, el lint de doc comments (cada
+  - `tools/check-docs.sh`: agrega `tools/check-c3d.sh`, el lint de doc comments (cada
     `pub fn|struct|enum|const|trait|service|layer` tiene un `///` inmediatamente antes),
     `tools/check-context.sh` y `tools/check-doc-commands.sh AGENTS.md
     skills/cherry3d/SKILL.md`; imprime `ok: docs gates` si todo pasa.
   - `docs/errors.md`: registro `| Code | Symbol | Cause | Suggestion | First seen | Test |`
-    con `B3D-0001 InvalidHandle`, `B3D-0002 NameNotFound`, `B3D-0003 CapacityExceeded`,
-    `B3D-0004 OutOfMemory` (los cuatro de Task 3) y la regla "todo código emitido está
+    con `C3D-0001 InvalidHandle`, `C3D-0002 NameNotFound`, `C3D-0003 CapacityExceeded`,
+    `C3D-0004 OutOfMemory` (los cuatro de Task 3) y la regla "todo código emitido está
     registrado y documentado".
-  - `tools/check-b3d.sh [--extra FILE]`: extrae `B3D-[0-9]{4}` de los `.blood` y del
-    registro; falla si hay usados sin registrar (`unregistered B3D code: ...`) o registrados
+  - `tools/check-c3d.sh [--extra FILE]`: extrae `C3D-[0-9]{4}` de los `.blood` y del
+    registro; falla si hay usados sin registrar (`unregistered C3D code: ...`) o registrados
     sin uso (`registered but never emitted: ...`).
   - `tools/check-doc-commands.sh FILE...`: extrae code spans que empiezan por `blood ` o
     `tools/`; para `blood <verb>` ejecuta `blood <verb> --help` (exit 0) y para un script
@@ -2111,8 +2111,8 @@ tools/ai-gates.sh bench; echo $?
 # esperado: "not implemented: bench" y 2
 tools/ai-gates.sh no-gpu; echo $?
 # esperado: 0
-tools/check-b3d.sh
-# esperado: "ok: 4 B3D codes registered and emitted"
+tools/check-c3d.sh
+# esperado: "ok: 4 C3D codes registered and emitted"
 tools/check-docs.sh
 # esperado: "ok: docs gates"
 tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md
@@ -2124,9 +2124,9 @@ tools/no-mutable-globals.sh
 sha256sum -c tools/ai-eval.sha256
 # esperado: "docs/ai-eval.md: OK"
 # casos negativos:
-printf 'namespace x\npub fn f() -> str { "B3D-9999" }\n' > /tmp/opencode/b3d_bad.blood
-tools/check-b3d.sh --extra /tmp/opencode/b3d_bad.blood
-# esperado: "unregistered B3D code: B3D-9999", exit 1
+printf 'namespace x\npub fn f() -> str { "C3D-9999" }\n' > /tmp/opencode/c3d_bad.blood
+tools/check-c3d.sh --extra /tmp/opencode/c3d_bad.blood
+# esperado: "unregistered C3D code: C3D-9999", exit 1
 printf '`blood frobnicate`\n' > /tmp/opencode/cmd_bad.md
 tools/check-doc-commands.sh /tmp/opencode/cmd_bad.md
 # esperado: exit != 0 citando blood frobnicate
@@ -2138,7 +2138,7 @@ tools/no-mutable-globals.sh --extra /tmp/opencode/global_bad.blood
 # esperado: exit 1 citando global_bad.blood
 ```
 
-- [ ] 4. Commit: `m0(12): add AGENTS.md, SKILL.md, ai-gates and the B3D registry`
+- [ ] 4. Commit: `m0(12): add AGENTS.md, SKILL.md, ai-gates and the C3D registry`
 
 ---
 
@@ -2235,7 +2235,7 @@ esac
 | arena | `blood test pkg/cherry3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
 | goldens | `blood test pkg/cherry3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
 | bench | `blood test pkg/cherry3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
-| docs | `tools/check-docs.sh` | B3D registrado, doc comments, contexto y comandos citados | pass | |
+| docs | `tools/check-docs.sh` | C3D registrado, doc comments, contexto y comandos citados | pass | |
 | gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench exit 2 | pass | |
 | parity | `tools/parity/check.sh` + fixtures | partición inicial pasa; duplicado/faltante fallan | pass | |
 | spikes | `tools/spikes-check.sh` | 12 verdes o fallback adoptado | pass | |

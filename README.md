@@ -1,4 +1,4 @@
-# cherry.3d
+# cherry3d
 
 [![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1551%20passing-brightgreen)](bench/calibration.md)
@@ -72,7 +72,7 @@ tools/cherry3d qa <video> --json
 Mismo `grid.glb` (300 cubos, textura PNG embebida), misma cámara y **58 344
 píxeles dibujados en ambos motores**, 640×360, 30 frames:
 
-| Backend | cherry.3d | three.js r188 | Draws |
+| Backend | cherry3d | three.js r188 | Draws |
 |---|---:|---:|---:|
 | **Intel Iris Xe (Mesa)** | **0,80 ms** | 1,50 ms | 1 vs 300 |
 | **NVIDIA RTX 4060 (WebGPU)** | **0,10 ms** | — | 1 |
@@ -103,7 +103,7 @@ docs/                roadmap, arquitectura, determinismo, rendimiento, paridad,
 ## Documentación
 
 - [Estado vigente y deudas (Ola 15)](docs/state.md) ·
-  [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md)
+  [Roadmap (29 hitos)](docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md)
 - [Arquitectura](docs/architecture.md) · [Determinismo](docs/determinism.md) · [Rendimiento](docs/performance.md)
 - [Catálogo de API](docs/catalog.tsv) · [Glosario](docs/GLOSSARY.md) · [Estilo](docs/style.md) · [Bitácora de experimentos](bench/perf-log.jsonl)
 - [Paridad con three.js](docs/parity-inventory.md) · [Guía de migración](docs/migration-threejs.md)

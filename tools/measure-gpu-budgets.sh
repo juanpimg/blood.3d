@@ -12,10 +12,10 @@ mkdir -p "$WORK/utils"
 cp bench/browser/*.html bench/browser/*.js bench/browser/grid.glb bench/browser/serve.py "$WORK/"
 # The three.js comparison page only exists in historical commit ecad852. On a
 # shallow checkout that commit is absent, so skip the page with a clear message.
-pages="blood-gltf.html blood-shadow.html blood-many.html blood-instanced.html blood-bench.html webgpu-replay.html"
+pages="cherry3d-gltf.html cherry3d-shadow.html cherry3d-many.html cherry3d-instanced.html cherry3d-bench.html webgpu-replay.html"
 if git cat-file -e 'ecad852^{commit}' 2>/dev/null \
         && git show ecad852:bench/browser/three-gltf.html > "$WORK/three-gltf.html" 2>/dev/null; then
-    pages="blood-gltf.html three-gltf.html blood-shadow.html blood-many.html blood-instanced.html blood-bench.html webgpu-replay.html"
+    pages="cherry3d-gltf.html three-gltf.html cherry3d-shadow.html cherry3d-many.html cherry3d-instanced.html cherry3d-bench.html webgpu-replay.html"
 else
     rm -f "$WORK/three-gltf.html"
     echo "measure-gpu-budgets: skipping three-gltf.html (commit ecad852 unavailable; fetch full history or add the asset to bench/browser/)" >&2

@@ -55,7 +55,7 @@ pub struct Baseline {
     pub hardware: str
     /// Blood toolchain version.
     pub blood: str
-    /// cherry.3d version.
+    /// cherry3d version.
     pub cherry3d: str
     /// Git HEAD of the build that produced the baseline (provenance only).
     pub head: str = ""

@@ -210,7 +210,7 @@ the knot domain.
 
 ### `pub enum CoreError`
 
-POD error of the core: small, copyable and mapped to a stable `B3D-XXXX`
+POD error of the core: small, copyable and mapped to a stable `C3D-XXXX`
 code.
 
 **Miembros:**
@@ -220,13 +220,13 @@ code.
 - `CapacityExceeded`: A store cannot grow to `requested` entries.
 - `OutOfMemory`: Allocating `requested` bytes failed.
 
-### `pub fn CoreError.b3d_id(e: CoreError) -> str`
+### `pub fn CoreError.c3d_id(e: CoreError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0001` .. `B3D-0004`.
+Stable diagnostic code of `e`: `C3D-0001` .. `C3D-0004`.
 
 ### `pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes)`
 
-Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 `out`, allocating nothing beyond what the caller's `Bytes` already owns.
 
 ## `pkg/cherry3d/core/handle.blood`

@@ -157,7 +157,7 @@ test "TGALoader: detect_format and load_image decode uncompressed true-color TGA
         _ => assert false
     }
     // Compressed, colormapped, truncated and zero-sized TGA headers are not TGA
-    // payloads this loader can decode, so they stay unrecognised (B3D-0065).
+    // payloads this loader can decode, so they stay unrecognised (C3D-0065).
     let rle = tga_sample_24()
     rle[2u64] = 10u8
     assert detect_format(rle.view_of()) is .None
@@ -198,16 +198,16 @@ test "LD-02: load_data rejects zero dimensions and mismatched size" {
         _ => assert false
     }
     let z = try_data(0u32, 2u32, px)
-    if z is .Err(e) { assert e.b3d_id() == "B3D-0067" } else { assert false }
+    if z is .Err(e) { assert e.c3d_id() == "C3D-0067" } else { assert false }
     let short = try_data(3u32, 3u32, px)
-    if short is .Err(e) { assert e.b3d_id() == "B3D-0067" } else { assert false }
+    if short is .Err(e) { assert e.c3d_id() == "C3D-0067" } else { assert false }
 }
 
 test "LD-02: load_cube requires six matching faces" {
     let one = LoadedTexture.Rgba8(sample_rgba8(1u32, 1u32, 7u8))
     let five = [one.clone(), one.clone(), one.clone(), one.clone(), one.clone()]
     let f = try_cube(five)
-    if f is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
+    if f is .Err(e) { assert e.c3d_id() == "C3D-0065" } else { assert false }
     let six = [one.clone(), one.clone(), one.clone(), one.clone(), one.clone(), one.clone()]
     match try_cube(six) {
         .Ok(c) => assert c.faces.len() == 6u64
@@ -216,7 +216,7 @@ test "LD-02: load_cube requires six matching faces" {
     let other = LoadedTexture.Hdr(hdr_sample(1u32, 1u32))
     let mixed = [one.clone(), other, one.clone(), one.clone(), one.clone(), one.clone()]
     let m = try_cube(mixed)
-    if m is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
+    if m is .Err(e) { assert e.c3d_id() == "C3D-0065" } else { assert false }
 }
 
 test "LD-02: descriptor maps decoded kinds to storage formats" {
@@ -230,10 +230,10 @@ test "LD-02: descriptor maps decoded kinds to storage formats" {
     assert hd.validate()
 }
 
-test "LD-02: B3D-0065 and B3D-0066 are stable" {
+test "LD-02: C3D-0065 and C3D-0066 are stable" {
     let bad = try_image([1u8, 2u8, 3u8, 4u8])
-    if bad is .Err(e) { assert e.b3d_id() == "B3D-0065" } else { assert false }
-    assert LoadError.InvalidSource { offset: 3u64 }.b3d_id() == "B3D-0065"
-    assert LoadError.Unsupported.b3d_id() == "B3D-0066"
-    assert LoadError.BadDimensions { width: 0u32, height: 0u32 }.b3d_id() == "B3D-0067"
+    if bad is .Err(e) { assert e.c3d_id() == "C3D-0065" } else { assert false }
+    assert LoadError.InvalidSource { offset: 3u64 }.c3d_id() == "C3D-0065"
+    assert LoadError.Unsupported.c3d_id() == "C3D-0066"
+    assert LoadError.BadDimensions { width: 0u32, height: 0u32 }.c3d_id() == "C3D-0067"
 }

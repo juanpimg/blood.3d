@@ -2,11 +2,11 @@
 
 **Goal:** modelar todo lo que se dibuja y todo lo que lo describe antes de escribir render: recursos CPU con presupuesto de memoria y ciclo de vida, geometría indexada con builders y utilidades, un vocabulario único de materiales, cámaras y luces tipadas, y los descriptores de shader que los conectan. M2 termina con los datos completos, deterministas y medibles, sin rasterizar un solo píxel.
 
-**Architecture:** paquetes de núcleo puro bajo `pkg/cherry3d/` (`resource`, `geometry`, `material`, `shader`) más las extensiones de datos de `scene` y `core`. Cada tipo tiene un dueño de *layout* y de *vida* (§2.3): el paquete de dominio define el tipo, la `Scene` posee los stores laterales y `Scene.close()` es el único cierre público. Los ids son `Handle` generacionales de 8 B; nada se libera por su cuenta. `math` y `color` se usan tal cual 0.0.19 los publica; lo que three.js tiene y `math` no, lo posee cherry.3d con dueño explícito.
+**Architecture:** paquetes de núcleo puro bajo `pkg/cherry3d/` (`resource`, `geometry`, `material`, `shader`) más las extensiones de datos de `scene` y `core`. Cada tipo tiene un dueño de *layout* y de *vida* (§2.3): el paquete de dominio define el tipo, la `Scene` posee los stores laterales y `Scene.close()` es el único cierre público. Los ids son `Handle` generacionales de 8 B; nada se libera por su cuenta. `math` y `color` se usan tal cual 0.0.19 los publica; lo que three.js tiene y `math` no, lo posee cherry3d con dueño explícito.
 
 **Tech Stack:** Blood 0.0.19 · `pkg/math` del tag `v0.0.19` (Vec2/3/4, Mat3/4, Quat, EulerRot, Transform, Aabb, Ray) · `pkg/color` del tag `v0.0.19` (Rgb/Rgba, Transfer, ColorSpace, Primaries) · `pkg/shader` para `cherry3d.shader` · `pkg/verify` (property tests) como test-dep · `cherry3d.core` (Handle, StrId, Names, Arena, CoreError).
 
-**Spec:** `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §1, §2.2, §2.3, §3.2 (D-01..D-08), §3.3 (familias P0 de M2), §3.4 (P1 de M2), §4 (presupuestos), §5.2 (determinismo), §5.6 (cierre de hito), §5.7 (AI-readiness) y §6 M2.
+**Spec:** `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` §1, §2.2, §2.3, §3.2 (D-01..D-08), §3.3 (familias P0 de M2), §3.4 (P1 de M2), §4 (presupuestos), §5.2 (determinismo), §5.6 (cierre de hito), §5.7 (AI-readiness) y §6 M2.
 
 > **Modo hito.** Este brief describe un hito completo (qué se entrega, con qué contrato y cómo se verifica), no un plan por tareas. El plan por tareas de M2 se genera a partir de él con superpowers:writing-plans y se ejecuta con subagent-driven-development o executing-plans.
 
@@ -16,10 +16,10 @@
 
 ### 0.1 Lo que M0 dejó cerrado
 
-- `pkg/cherry3d/core`: `Handle { index: u32, generation: u32 }` (8 B), `ID_NONE`, `StrId` (8 B), `Names`, `Arena<T>` (insert/remove/get/with/for_each/for_each_mut/clear), `CoreError` (B3D-0001..0004). Layouts congelados en `docs/layouts.md`.
+- `pkg/cherry3d/core`: `Handle { index: u32, generation: u32 }` (8 B), `ID_NONE`, `StrId` (8 B), `Names`, `Arena<T>` (insert/remove/get/with/for_each/for_each_mut/clear), `CoreError` (C3D-0001..0004). Layouts congelados en `docs/layouts.md`.
 - `pkg/cherry3d/testing`: escena canónica `SceneDesc` (JSON), goldens PNG con tolerancia en LSB y arnés de bench. `pkg/cherry3d/spikes`: 12 features de compilador probadas o con fallback.
 - `bench/` (paquete `cherry3d.bench`) + `bench/budgets.blood`: 42 presupuestos `B-*` provisionales; `B-WASM-BASE` publicado.
-- `tools/ai-gates.sh no-gpu` verde; registro `B3D` en `docs/errors.md`; manifiesto y partición de paridad en `docs/parity-*.json`.
+- `tools/ai-gates.sh no-gpu` verde; registro `C3D` en `docs/errors.md`; manifiesto y partición de paridad en `docs/parity-*.json`.
 
 ### 0.2 Hechos del compilador 0.0.19 que M2 respeta
 
@@ -50,7 +50,7 @@ Verificado leyendo la fuente de los paquetes en la caché del toolchain (tag `v0
 - `Primaries`, `ColorSpace { LinearRec709, LinearSrgb, LinearDisplayP3, LinearRec2020, Aces2065_1, AcesCg }`, `convert_space(rgb, from, to)`, `ColorMatrix`, `white_balance` (`primaries.blood`).
 - `exposure`, `LiftGammaGain`, `Levels`, `Perceptual` (`correction.blood`), `Curve` de corrección y `CubeLut` (no son las curvas de three.js).
 
-**Regla de M2:** se usan los símbolos reales de arriba; lo que no existe no se finge: se implementa en cherry.3d con dueño y test. La tabla de mapeo está en §5.8.
+**Regla de M2:** se usan los símbolos reales de arriba; lo que no existe no se finge: se implementa en cherry3d con dueño y test. La tabla de mapeo está en §5.8.
 
 ---
 
@@ -63,7 +63,7 @@ Verificado leyendo la fuente de los paquetes en la caché del toolchain (tag `v0
 - **Presupuestos:** M2 no crea `B-*` nuevos. `B-WASM-BASE` se vuelve a medir si el conjunto enlazado de `wasm-smoke` cambia y se publica como provisional. Los techos de layout (Material ≤ 112 B, Camera ≤ 256 B, Light ≤ 36 B, Mesh ≤ 64 B, vértice 32 B) son puertas duras de test.
 - **Determinismo:** sin reloj real ni aleatoriedad del sistema en la lógica. `Clock`/`Timer` avanzan solo con el tiempo que les pasa el host. Los builders son deterministas: mismos parámetros → mismos bytes. Nada de iterar un `Map` para producir datos.
 - **Convenciones:** RH, Y-up, column-major, radianes; estado `ZO` por defecto (D-07) con variante `NO` para WebGL2. Nombres de tipos `UpperCamel`, funciones `snake_case`, paquetes `cherry3d.*`, tests `*_tests.blood`.
-- **Documentación:** todo item `pub` lleva `///`; cada error `B3D` emitido se registra en `docs/errors.md` con su test; cada paquete nuevo tiene `AGENTS.md` ≤ 200 líneas.
+- **Documentación:** todo item `pub` lleva `///`; cada error `C3D` emitido se registra en `docs/errors.md` con su test; cada paquete nuevo tiene `AGENTS.md` ≤ 200 líneas.
 - **TDD/DRY/YAGNI:** el plan de tareas empieza cada cambio por el test que falla; nada que M2 no necesite; sin refactors oportunistas.
 - **No se commitea** `.blood/` ni `dist/`.
 
@@ -214,7 +214,7 @@ Ambos se ejecutan con `blood run data_smoke.main` y `blood run geometry_gallery.
 
 ## 5. Firmas exactas
 
-> Convención: los bloques `blood` son el contrato. Los tipos de `math`/`color`/`shader` se citan con su ruta real (`math.Vec3`, `color.Rgb`, `shader.Shader`). Nada que no exista en el paquete real se inventa: lo que falta es tipo de cherry.3d y está marcado como tal.
+> Convención: los bloques `blood` son el contrato. Los tipos de `math`/`color`/`shader` se citan con su ruta real (`math.Vec3`, `color.Rgb`, `shader.Shader`). Nada que no exista en el paquete real se inventa: lo que falta es tipo de cherry3d y está marcado como tal.
 
 ### 5.1 `cherry3d.core` · MathUtils, Clock, Timer, `Arena.with_mut`
 
@@ -820,7 +820,7 @@ pub enum GeometryError {
     AttributeOverflow { max: u8 }
 }
 
-pub fn GeometryError.b3d_id(e: GeometryError) -> str
+pub fn GeometryError.c3d_id(e: GeometryError) -> str
 ```
 
 ### 5.4 `cherry3d.geometry` · math que `math` no trae (adaptadores)
@@ -1315,7 +1315,7 @@ pub enum ShaderError {
     TooLarge { size: u32 }
 }
 
-pub fn ShaderError.b3d_id(e: ShaderError) -> str
+pub fn ShaderError.c3d_id(e: ShaderError) -> str
 ```
 
 ```blood
@@ -1339,14 +1339,14 @@ pub fn Program.render_cpu(p: Program, w: u64, h: u64, time: f32, mut out: Vec<u8
 // pkg/cherry3d/shader/prelude.blood
 namespace cherry3d.shader
 
-/// Prelude mínimo de cherry.3d sobre el de pkg/shader: saturación, transferencia
+/// Prelude mínimo de cherry3d sobre el de pkg/shader: saturación, transferencia
 /// sRGB lineal y luminancia Rec.709. Funciones puras, sin estado.
 pub const PRELUDE_VERSION: u32 = 1
 pub const PRELUDE: str = "
-fn b3d_saturate(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
-fn b3d_srgb_to_linear(c: vec3f) -> vec3f { ... }
-fn b3d_linear_to_srgb(c: vec3f) -> vec3f { ... }
-fn b3d_luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+fn c3d_saturate(x: f32) -> f32 { return clamp(x, 0.0, 1.0); }
+fn c3d_srgb_to_linear(c: vec3f) -> vec3f { ... }
+fn c3d_linear_to_srgb(c: vec3f) -> vec3f { ... }
+fn c3d_luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 "
 ```
 
@@ -1388,7 +1388,7 @@ pub fn Orthographic.validate(o: Orthographic) -> bool
 @derive(Copy, Eq, Show)
 pub enum CameraError { InvalidProjection }
 
-pub fn CameraError.b3d_id(e: CameraError) -> str
+pub fn CameraError.c3d_id(e: CameraError) -> str
 
 /// ≤ 232 B esperados (techo 256 B): Projection (≤32) + 3 Mat4 (192) + revisión/flags (8).
 /// Layout v1 final en M2.
@@ -1454,7 +1454,7 @@ pub enum LightKind { Ambient, Directional, Point, Spot }
 @derive(Copy, Eq, Show)
 pub enum LightError { InvalidCone, NegativeIntensity, InvalidRange }
 
-pub fn LightError.b3d_id(e: LightError) -> str
+pub fn LightError.c3d_id(e: LightError) -> str
 
 /// ≤ 36 B (cierra en M10). color lineal; intensidad en las unidades
 /// documentadas por kind; range 0 = infinito; conos en radianes.
@@ -1573,7 +1573,7 @@ pub struct SceneAudit {
 }
 ```
 
-### 5.8 Tabla de adaptadores math/color (qué es real y qué añade cherry.3d)
+### 5.8 Tabla de adaptadores math/color (qué es real y qué añade cherry3d)
 
 | Familia three.js | ID | Proveedor M2 | Estado |
 |---|---|---|---|
@@ -1611,7 +1611,7 @@ pub struct SceneAudit {
 
 ### 6.2 Por qué el índice canónico es `u32`
 
-- **Un solo camino en CPU.** three.js admite `u16` y `u32`; tener dos caminos duplica builders, utilidades y tests. cherry.3d almacena siempre `u32` en CPU y decide el formato de subida en el borde GPU.
+- **Un solo camino en CPU.** three.js admite `u16` y `u32`; tener dos caminos duplica builders, utilidades y tests. cherry3d almacena siempre `u32` en CPU y decide el formato de subida en el borde GPU.
 - **Sin truncación silenciosa.** Con `u16`, una malla de más de 65 535 vértices desborda o se rechaza. `Geometry` guarda `max_index` y `index_format()` devuelve `U16` solo cuando `max_index < 65536`; si no, `U32`. Un test con esfera de 66 049 vértices lo fija.
 - **La GPU decide.** WebGPU soporta `u32`; WebGL2 lo soporta con extensión y tiene fallback documentado en M11. La conversión a `u16` (si se pide) es una optimización de subida medida, no una decisión del núcleo.
 - **Invariante.** `push_index(i)` exige `i < vertex_count`; un índice inválido es `GeometryError.InvalidIndex`, no un trap.
@@ -1672,7 +1672,7 @@ Por builder:
 
 - Color lineal (nunca sRGB). `intensity >= 0`; `range >= 0` (0 = infinito); `0 <= inner_cone <= outer_cone <= PI/2` para spot.
 - `Ambient` y `Directional` ignoran `range`/conos (se documenta, no se valida en contra).
-- Errores tipados con `B3D`: `InvalidCone`, `NegativeIntensity`, `InvalidRange`.
+- Errores tipados con `C3D`: `InvalidCone`, `NegativeIntensity`, `InvalidRange`.
 - `Light` no cierra layout en M2: queda el techo ≤ 36 B y la tabla provisional; M10 lo cierra o mueve campos a `LightShadowStore`.
 
 ### 6.7 Color
@@ -1990,11 +1990,11 @@ test "camera: projection matches math and round-trips" {
     assert !f.intersects_aabb(math.Aabb.new(math.Vec3.new(-1.0, -1.0, 10.0), math.Vec3.new(1.0, 1.0, 12.0)))
 }
 
-test "camera: invalid projections fail with a B3D code" {
+test "camera: invalid projections fail with a C3D code" {
     let bad: Option<CameraError> = try { Camera.perspective(Perspective { z_near: 10.0, z_far: 1.0 })?; Option.None }
         catch { e => Option.Some(e) }
     assert bad == .Some(CameraError.InvalidProjection)
-    assert CameraError.InvalidProjection.b3d_id() == "B3D-0008"
+    assert CameraError.InvalidProjection.c3d_id() == "C3D-0008"
 }
 ```
 
@@ -2227,10 +2227,10 @@ Los 9 criterios de §5.6, aplicados a M2:
 2. Tests unitarios y properties (T1–T20) verdes; `blood test` completo verde.
 3. Presupuestos: ningún `B-*` cambia de estado; si `B-WASM-BASE` se mide, se publica; techos de layout verdes.
 4. `@budget(max_heap_allocs: 0)` en los wrappers de push y 0 allocs tras warmup; `growths == 0` en todos los builders.
-5. Documentación: `AGENTS.md` de cada paquete ≤ 200 líneas, `AGENTS.md` raíz con los paquetes nuevos en su mapa, doc comments en todo `pub`, `docs/layouts.md` con las tablas de Material/Mesh/Camera/Light/vertex/DrawItem (DrawItem "no en M2"), `docs/errors.md` con B3D-0005..0014 y sus tests, `docs/packages.md` regenerado.
+5. Documentación: `AGENTS.md` de cada paquete ≤ 200 líneas, `AGENTS.md` raíz con los paquetes nuevos en su mapa, doc comments en todo `pub`, `docs/layouts.md` con las tablas de Material/Mesh/Camera/Light/vertex/DrawItem (DrawItem "no en M2"), `docs/errors.md` con C3D-0005..0014 y sus tests, `docs/packages.md` regenerado.
 6. Sin dependencias de host en los paquetes de núcleo (grep de `std.sys`/`ui`/`bindings` en 0).
 7. Partición de paridad verde; las 13 filas P1 del hito con `test_id`/`example_id`; las filas P0 de M2 actualizadas a su estado real.
-8. AI-readiness: cada paquete nuevo tiene su `AGENTS.md`; cada código B3D emitido está registrado y testeado; `tools/ai-gates.sh no-gpu` verde en una máquina sin GPU.
+8. AI-readiness: cada paquete nuevo tiene su `AGENTS.md`; cada código C3D emitido está registrado y testeado; `tools/ai-gates.sh no-gpu` verde en una máquina sin GPU.
 9. Layouts: `Camera` congelada en M2 con su test de `size_of`; `Material`, `Mesh` y `Light` siguen abiertos con su test de techo.
 
 Y además: un commit por tarea con el mensaje que fije el plan; `blood check`, `blood lint` y los tests del paquete verdes antes de cada commit.
@@ -2253,4 +2253,4 @@ Y además: un commit por tarea con el mensaje que fije el plan; `blood check`, `
 
 ## Resumen
 
-M2 modela los datos de render sin render: recursos CPU con presupuesto y ciclo de vida, geometría u32 con builders y utilidades, materiales de un solo enum cerrado, cámaras/luces tipadas y descriptores de shader. Se apoyan en `math` y `color` 0.0.19 tal cual son; lo que three.js tiene y `math` no se implementa en cherry.3d con dueño explícito. Los contratos duros son: `release` no libera hasta `gc`, presupuesto excedido da `Option.None`, cada `MaterialKind` tiene un `ShadingModel`, y los techos de layout (Material ≤112 B, Camera ≤256 B, Light ≤36 B, Mesh ≤64 B, vértice 32 B) se testean con `std.mem.size_of`. Los builders reservan exacto (`growths == 0`), son deterministas y garantizan índices en rango, bounds ajustados y winding CCW. M2 cierra la `Camera` y deja abiertos Material/Mesh/Light hasta M9/M10. La verificación es `tools/ai-gates.sh no-gpu` más el build wasm y el size gate, sin tocar ningún presupuesto `B-*`.
+M2 modela los datos de render sin render: recursos CPU con presupuesto y ciclo de vida, geometría u32 con builders y utilidades, materiales de un solo enum cerrado, cámaras/luces tipadas y descriptores de shader. Se apoyan en `math` y `color` 0.0.19 tal cual son; lo que three.js tiene y `math` no se implementa en cherry3d con dueño explícito. Los contratos duros son: `release` no libera hasta `gc`, presupuesto excedido da `Option.None`, cada `MaterialKind` tiene un `ShadingModel`, y los techos de layout (Material ≤112 B, Camera ≤256 B, Light ≤36 B, Mesh ≤64 B, vértice 32 B) se testean con `std.mem.size_of`. Los builders reservan exacto (`growths == 0`), son deterministas y garantizan índices en rango, bounds ajustados y winding CCW. M2 cierra la `Camera` y deja abiertos Material/Mesh/Light hasta M9/M10. La verificación es `tools/ai-gates.sh no-gpu` más el build wasm y el size gate, sin tocar ningún presupuesto `B-*`.

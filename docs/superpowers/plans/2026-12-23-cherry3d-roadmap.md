@@ -1,4 +1,4 @@
-# cherry.3d · Roadmap por hitos
+# cherry3d · Roadmap por hitos
 
 > **Para agentes:** este roadmap se ejecuta hito a hito con superpowers:subagent-driven-development o superpowers:executing-plans. Cada hito genera su plan por tareas antes de empezar.
 
@@ -28,7 +28,7 @@
 
 ## 1. Visión y principios
 
-**Visión.** cherry.3d es una biblioteca de gráficos 3D en tiempo real escrita en Blood que cubre la misma superficie funcional que three.js (o más), corre en `wasm32-unknown-unknown` dentro del navegador y de forma nativa en `linux-x64`/`macos-arm64`, y demuestra que se puede ser más ligero, más rápido y AI-ready por diseño: sin GC, sin asignaciones en el camino caliente, con variantes de material resueltas en tiempo de compilación y con presupuestos de memoria, tamaño y draw calls que la CI hace cumplir. AI-ready significa que una IA (Claude Code, OpenCode o similar) puede entender el proyecto, usarlo y verificar su trabajo sin contexto humano: `AGENTS.md`, skill propia, documentación generada, errores accionables, ejemplos de un solo comando y gates deterministas sin GPU.
+**Visión.** cherry3d es una biblioteca de gráficos 3D en tiempo real escrita en Blood que cubre la misma superficie funcional que three.js (o más), corre en `wasm32-unknown-unknown` dentro del navegador y de forma nativa en `linux-x64`/`macos-arm64`, y demuestra que se puede ser más ligero, más rápido y AI-ready por diseño: sin GC, sin asignaciones en el camino caliente, con variantes de material resueltas en tiempo de compilación y con presupuestos de memoria, tamaño y draw calls que la CI hace cumplir. AI-ready significa que una IA (Claude Code, OpenCode o similar) puede entender el proyecto, usarlo y verificar su trabajo sin contexto humano: `AGENTS.md`, skill propia, documentación generada, errores accionables, ejemplos de un solo comando y gates deterministas sin GPU.
 
 **Principios de primer nivel.**
 
@@ -42,7 +42,7 @@
 8. **Software primero como especificación.** Cada feature entra primero en el rasterizador CPU de referencia (determinista, golden) y después en GPU con tolerancias explícitas. El software nunca se abandona, pero se enlaza como paquete opcional `render.cpu`, no en el binario mínimo de una app GPU.
 9. **Medir siempre.** Sin números no hay "hecho": cada hito tiene criterio medible y los presupuestos son contrato de CI o de runner de referencia, según su clase.
 10. **Disciplina pre-alpha.** Toolchain pinneada, capa de compatibilidad fina y features del compilador probadas en M0 antes de usarse.
-11. **AI-ready operativo.** Una IA debe poder entender, usar y verificar el proyecto sin contexto humano: `AGENTS.md` raíz y por paquete, `skills/cherry3d/SKILL.md`, documentación generada de los doc comments, errores `B3D-XXXX` con ruta y sugerencia, ejemplos de un comando, verificación determinista sin GPU y gates exactos en `tools/ai-gates.sh` desde el primer hito en que puedan existir.
+11. **AI-ready operativo.** Una IA debe poder entender, usar y verificar el proyecto sin contexto humano: `AGENTS.md` raíz y por paquete, `skills/cherry3d/SKILL.md`, documentación generada de los doc comments, errores `C3D-XXXX` con ruta y sugerencia, ejemplos de un comando, verificación determinista sin GPU y gates exactos en `tools/ai-gates.sh` desde el primer hito en que puedan existir.
 
 ---
 
@@ -210,7 +210,7 @@ Dentro de cada grupo, radix sort estable de 4 pasadas de 16 bits con scratch ret
 
 ### 3.1 Qué significa "paridad o más"
 
-La referencia es **three.js v0.188.0 (tag `r188`)**, fijada en el manifiesto con su commit, sus conteos de ficheros y un hash del inventario generado. Los tiers son una decisión de cherry.3d registrada en `docs/parity-decisions.md` (`D-xx`), no un texto a mano:
+La referencia es **three.js v0.188.0 (tag `r188`)**, fijada en el manifiesto con su commit, sus conteos de ficheros y un hash del inventario generado. Los tiers son una decisión de cherry3d registrada en `docs/parity-decisions.md` (`D-xx`), no un texto a mano:
 
 | Tier | Significado | Familias |
 |---|---|---:|
@@ -233,13 +233,13 @@ Mientras Blood sea pre-alpha la release publicada puede ser 0.x con semver hones
 - Variantes de material en compile-time: cero grafo de nodos en runtime.
 - Un solo código para web (`wasm32`) y escritorio (`linux-x64`, `macos-arm64`).
 - Presupuestos ejecutables en tests: tamaño, memoria, draw calls, ms/frame y allocs.
-- AI-ready: `AGENTS.md`, skill propia, docs generadas de los doc comments, errores `B3D-XXXX`, ejemplos de un comando y verificación sin GPU (§5.7).
+- AI-ready: `AGENTS.md`, skill propia, docs generadas de los doc comments, errores `C3D-XXXX`, ejemplos de un comando y verificación sin GPU (§5.7).
 
 ### 3.2 Diferencias intencionales con three.js
 
 Cada diferencia es una decisión `D-xx` con motivo y receta de migración en `docs/threejs-compat.md`; ninguna se declara "por omisión".
 
-| three.js | cherry.3d | Decisión | Motivo |
+| three.js | cherry3d | Decisión | Motivo |
 |---|---|---|---|
 | `Object3D` con herencia y `isMesh` | `NodeId` + `Node` + `Payload` + stores | D-01 | Blood no tiene herencia; la composición es nativa |
 | Mutación de objetos (`mesh.position.x = …`) | `graph.set_local(id, Trs…)` a través del dueño | D-02 | Préstamos sin setters mágicos |
@@ -556,7 +556,7 @@ La tabla de qué puerta corre dónde (CI normal, runner GPU, lavapipe) forma par
 
 **Un solo protocolo.** Warmup de 60 frames; medir 300; 3 ejecuciones; se reportan p50, p95 y p99. La exigencia de CV < 3 % con 6 ejecuciones se reserva a benchmarks de decisión (los que eligen entre dos diseños). M0 y M26 citan esta sección; no hay un segundo protocolo.
 
-- **Hardware de referencia** documentado en `bench/HARDWARE.md` con modelos exactos de CPU, GPU, RAM, SO y driver, gobernador en `performance`. Cada baseline JSON guarda el hardware y la versión de Blood y de cherry.3d.
+- **Hardware de referencia** documentado en `bench/HARDWARE.md` con modelos exactos de CPU, GPU, RAM, SO y driver, gobernador en `performance`. Cada baseline JSON guarda el hardware y la versión de Blood y de cherry3d.
 - **Entorno wasm** declarado: Chromium headless con versión pinneada, SIMD on, hilos según la decisión `Q-08`, hardware de referencia. El mismo entorno se guarda en cada baseline wasm.
 - **Escenas:** cubo instanciado ×10k, malla de 1M triángulos, escena tipo Sponza en glTF, ciudad procedural, cadena de post a pantalla completa, sombras.
 - **Métricas:** ms/frame, triángulos/s, draw calls/s, píxeles sombreados/s, ms de CPU por subsistema, pico RSS, memoria GPU por recurso, bytes de shader, pipelines, bytes subidos por frame y readbacks.
@@ -587,7 +587,7 @@ La tabla de qué puerta corre dónde (CI normal, runner GPU, lavapipe) forma par
 5. Documentación de API y de diferencias de paridad actualizada; filas del manifiesto en su estado real.
 6. Sin dependencias de host en paquetes del núcleo (grep de `std.sys`/`ui`/`bindings` en CI) y tabla de paquetes sin diff.
 7. Test de partición de paridad verde; si el hito añade cobertura, la cadena ID → test → ejemplo está actualizada.
-8. AI-readiness operativa: `AGENTS.md` del paquete existe desde que el paquete existe, los códigos `B3D` emitidos están registrados y documentados, y `tools/ai-gates.sh` (con `--no-gpu` desde M3) pasa en una máquina sin GPU.
+8. AI-readiness operativa: `AGENTS.md` del paquete existe desde que el paquete existe, los códigos `C3D` emitidos están registrados y documentados, y `tools/ai-gates.sh` (con `--no-gpu` desde M3) pasa en una máquina sin GPU.
 9. Si el hito toca un layout, el test de su dueño se actualiza; ningún layout se congela antes de tener sus campos finales.
 
 ### 5.7 AI-readiness
@@ -600,7 +600,7 @@ No es un extra de documentación: es condición de aceptación con gates operati
 | Contexto local | `AGENTS.md` por paquete | ≤ 200 líneas, con API, invariantes, presupuestos y "cómo probar". | el hito que crea el paquete (M1+) |
 | Skill | `skills/cherry3d/SKILL.md` | Estructura de `skills/blood/SKILL.md`: cuándo usarla, flujo, comandos, recetas, errores comunes. | M0, completa en M24 |
 | Docs legibles por IA | `docs/llms.txt`, `docs/llms-full.txt` y markdown por paquete | Generados de los doc comments con `tools/gen-docs.sh`; la CI regenera y falla si hay diff. | M24 |
-| Errores accionables | Código `B3D-XXXX` | Código estable, ruta (JSON Pointer u offset), causa y sugerencia; registro en M0, doc y test por código. | M0 (registro), M24 (consolidado) |
+| Errores accionables | Código `C3D-XXXX` | Código estable, ruta (JSON Pointer u offset), causa y sugerencia; registro en M0, doc y test por código. | M0 (registro), M24 (consolidado) |
 | Ejemplos canónicos | `examples/INDEX.md` + runner | Cada ejemplo se ejecuta con **un** comando, declara paquetes y golden, y aparece en el índice. | M14 (10 ejemplos), M23 (≥ 100) |
 | Verificación sin GPU | `tools/ai-gates.sh --no-gpu` | Goldens software a PNG, property tests y model checking; corre en una máquina sin GPU. | M3 (existe), M25 (completo) |
 | Puertas exactas | `tools/ai-gates.sh` | `check`, `lint`, `test`, `goldens`, `size`, `bench`, `docs`, `no-gpu`: el mismo script que la CI, salida JSON y exit code distinto de 0 al fallar. | definido en M0; completo en M26 |
@@ -609,7 +609,7 @@ No es un extra de documentación: es condición de aceptación con gates operati
 | Presupuestos de contexto | Los mismos artefactos | Raíz ≤ 300 líneas; paquete ≤ 200; `llms.txt` ≤ 32 KiB; `llms-full` por paquete (índice + un fichero por paquete) ≤ 64 KiB por fichero, índice ≤ 32 KiB. | definido en M0, aplicado en M24 |
 | Evaluación final | `bench/ai_readiness.md` | 6 tareas con rúbrica, casos negativos y control (abajo). | M27 |
 
-**Obligaciones por hito.** M0: script con todas las subórdenes (las no implementadas fallan con exit 2, no se omiten), registro `B3D`, lint de docs, manifiesto de paridad, rúbrica y tareas de evaluación fijadas. M1–M23: `AGENTS.md` del paquete nuevo, códigos registrados, `ai-gates.sh` verde en lo que exista. M3: `--no-gpu` operativo (ya hay golden software). M5: `--no-gpu` cubre goldens, property y model-checking del subconjunto existente (ya es obligatorio en cada cierre desde M3). M7: las puertas GPU se etiquetan `referencia`. M14: playground mínimo y runner de ejemplos. M23: playground completo. M24: `llms.txt`, recetas, docs de errores y primer ensayo en seco de la evaluación. M25: `--no-gpu` completo. M26: todas las puertas y segundo ensayo. M27: evaluación final.
+**Obligaciones por hito.** M0: script con todas las subórdenes (las no implementadas fallan con exit 2, no se omiten), registro `C3D`, lint de docs, manifiesto de paridad, rúbrica y tareas de evaluación fijadas. M1–M23: `AGENTS.md` del paquete nuevo, códigos registrados, `ai-gates.sh` verde en lo que exista. M3: `--no-gpu` operativo (ya hay golden software). M5: `--no-gpu` cubre goldens, property y model-checking del subconjunto existente (ya es obligatorio en cada cierre desde M3). M7: las puertas GPU se etiquetan `referencia`. M14: playground mínimo y runner de ejemplos. M23: playground completo. M24: `llms.txt`, recetas, docs de errores y primer ensayo en seco de la evaluación. M25: `--no-gpu` completo. M26: todas las puertas y segundo ensayo. M27: evaluación final.
 
 **Diseño de la evaluación** (`docs/ai-eval.md`, rúbrica versionada y tareas fijadas en M0, no modificables después de ver resultados):
 
@@ -628,7 +628,7 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 |---|---|---|
 | Paridad | Manifiesto de 318 familias pinneado, partición exacta, estados semánticos, P0 con test y ejemplo, P1 mínimo 60 | M0 (partición), cada hito (fila), M27 |
 | Eficiencia y ligereza | 42 `B-*` con techo y trinquete, ledger de frame, clases de puerta | Según "puerta desde" de cada fila; M26 |
-| AI-readiness | `ai-gates.sh` desde M0, `--no-gpu` desde M3, `AGENTS.md` por paquete, registro `B3D`, 6 tareas de evaluación, presupuestos de contexto | M0, M3, M24, M26, M27 |
+| AI-readiness | `ai-gates.sh` desde M0, `--no-gpu` desde M3, `AGENTS.md` por paquete, registro `C3D`, 6 tareas de evaluación, presupuestos de contexto | M0, M3, M24, M26, M27 |
 
 ---
 
@@ -645,12 +645,12 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 - `pkg/cherry3d/core`: `Handle`, `ID_NONE`, `StrId`, `Names` (interner), `Arena<T: Discard>` (densa: `values`, `logical_of`, `index_of`, `generations`, `free`; `insert`/`remove`/`get`/`with`/`for_each`/`for_each_mut`/`clear`) con la semántica exacta de generaciones documentada: `generations` se indexa por slot lógico, `swap_remove` mueve la generación con el valor y un slot liberado incrementa su generación. Errores POD comunes.
 - `pkg/cherry3d/spikes` (test-only): un test de compilación y ejecución por feature asumida, con su fallback en `docs/spikes.md` si no está soportada: (1) `Option<view T>`; (2) bounds en structs genéricos (`Arena<T: Discard>`); (3) closures con captura pasadas como argumento de visitor; (4) `service`/`layer` con dos implementaciones; (5) tipos lineales dentro de `Vec`/`Option`; (6) `@budget` en wrapper privado de test; (7) `std.simd` en x86-64-v3 y wasm simd128; (8) `std.tasks` en nativo y wasm; (9) tabla de punteros a función; (10) `@derive(std.SoA)`; (11) destructuring de campos para prestar dos stores a la vez; (12) `std.json` sobre un buffer de bytes. **Regla:** ningún hito depende de un spike rojo; si un spike falla, el fallback se adopta en este documento antes de M1.
 - `tools/deps-check.sh`: cada `pkg/*` nombrado en este documento existe en la revisión pinneada (`verify`, `cache`, `zip`, `xml`, `motion`, `timeline`, `materials`, `noise`, `shader`, `gpu`, `image`, `color`, `math`, `ui`, `ui.web`, `log`).
-- `docs/gpu-contract.md` con las firmas exactas que cherry.3d necesita: pass depth-only, vista del aspecto de profundidad, sampler de comparación, MRT, resolve de MSAA, vistas cube/array/3D, `copy_tex_to_tex`, `copy_buf_to_tex`, `write_texture` con padding de fila, load/store ops, layout de pipeline explícito, compute pass + storage buffers, timestamps dentro del pass, depth bias, tabla de límites/capabilities y device lost. `Gpu.Compat` (stub local) y `Gpu.Sim` extendido con metadatos de attachment, ciclo de vida de recursos, uso/barriers y errores inyectables. `docs/gpu-sim.md` con el modelo. Smoke test sobre `Gpu.Sim`: depth-only, 2 MRT, sampler compare, indirect draw y timestamp. Negociación upstream abierta desde M0; regla de decisión: al llegar M7, upstream aceptado o wrapper local testeado.
+- `docs/gpu-contract.md` con las firmas exactas que cherry3d necesita: pass depth-only, vista del aspecto de profundidad, sampler de comparación, MRT, resolve de MSAA, vistas cube/array/3D, `copy_tex_to_tex`, `copy_buf_to_tex`, `write_texture` con padding de fila, load/store ops, layout de pipeline explícito, compute pass + storage buffers, timestamps dentro del pass, depth bias, tabla de límites/capabilities y device lost. `Gpu.Compat` (stub local) y `Gpu.Sim` extendido con metadatos de attachment, ciclo de vida de recursos, uso/barriers y errores inyectables. `docs/gpu-sim.md` con el modelo. Smoke test sobre `Gpu.Sim`: depth-only, 2 MRT, sampler compare, indirect draw y timestamp. Negociación upstream abierta desde M0; regla de decisión: al llegar M7, upstream aceptado o wrapper local testeado.
 - `pkg/cherry3d/testing`: escena canónica en JSON, loader de escenas, plantilla de golden PNG con `pkg/image`, arnés de benchmark (warmup, p50/p95/p99, RSS, bytes de wasm) y comparador de baselines.
 - `bench/budgets.blood` y `size-budget.json` con las 42 filas `B-*` de §4 en estado `provisional`, con clase de puerta, "puerta desde" y chequeo de jerarquía.
 - `docs/parity-manifest.json` pinneado a `r188` con commit, conteos y hash; `docs/parity-inventory.md` generado; `docs/parity-status.json` con las 318 filas en estado inicial; `docs/parity-decisions.md` con los `D-xx`; y el **test de partición** de §3.7 en CI.
 - `docs/architecture.md`, `docs/determinism.md`, `docs/performance.md`, `docs/layouts.md` (esqueleto) y `docs/packages.md` generado desde los `package.blood` con check de diff.
-- `AGENTS.md` raíz, `skills/cherry3d/SKILL.md`, `tools/ai-gates.sh` con **todas** las subórdenes (`check lint test goldens size bench docs no-gpu`; las no implementadas fallan con exit 2 "not implemented"), registro `B3D-XXXX` con lint de "todo código emitido está registrado y documentado", lint de doc comments y presupuestos de contexto.
+- `AGENTS.md` raíz, `skills/cherry3d/SKILL.md`, `tools/ai-gates.sh` con **todas** las subórdenes (`check lint test goldens size bench docs no-gpu`; las no implementadas fallan con exit 2 "not implemented"), registro `C3D-XXXX` con lint de "todo código emitido está registrado y documentado", lint de doc comments y presupuestos de contexto.
 - `docs/ai-eval.md`: rúbrica y las 6 tareas (T1–T6) fijadas y versionadas antes de cualquier resolución.
 - CI en `linux-x64` y `wasm32-unknown-unknown`: `blood check`, `blood test`, `blood lint`, build wasm, gate de tamaño, `bench --compare` y test de partición.
 - `bench/HARDWARE.md` con modelos exactos de CPU, GPU, RAM, SO y driver de la máquina de desarrollo.
@@ -1177,12 +1177,12 @@ Criterio de aprobado: **≥ 5/6 con todas las puertas verdes, T5 resuelta correc
 - `docs/llms.txt`, `docs/llms-full.txt` y markdown por paquete generados de los doc comments con `tools/gen-docs.sh`; CI regenera y falla si hay diff. Los doc comments son la única fuente.
 - `AGENTS.md` por paquete (≤ 200 líneas) completos y `skills/cherry3d/SKILL.md` completa.
 - `docs/ai-recipes.md`: recetas para añadir una feature, un loader, un test, un presupuesto y arreglar un golden; cada una con checklist, ejemplo canónico y validación.
-- API fluida (builders, `with_*`, defaults seguros); errores tipados con contexto (`B3D-XXXX`, JSON Pointer, offset binario, sugerencia); una página de doc y un test por código de error; `dbg` de escena; contadores de recursos; trazas opt-in; mensajes de validación glTF que citan la spec; guía de estilo de API.
+- API fluida (builders, `with_*`, defaults seguros); errores tipados con contexto (`C3D-XXXX`, JSON Pointer, offset binario, sugerencia); una página de doc y un test por código de error; `dbg` de escena; contadores de recursos; trazas opt-in; mensajes de validación glTF que citan la spec; guía de estilo de API.
 - Guía de migración desde three.js con ≥ 30 conceptos, incluida la receta de eventos (D-03) y de uniforms (D-04).
 - **Presupuestos de contexto** verificados en CI: raíz `AGENTS.md` ≤ 300 líneas; paquete ≤ 200; `docs/llms.txt` ≤ 32 KiB; `llms-full` por paquete ≤ 64 KiB por fichero con índice ≤ 32 KiB.
 - Primer ensayo en seco de la evaluación de IA con la rúbrica ya publicada.
 
-**Salida funcional.** 100 % de símbolos `pub` documentados (lint de docs); 0 snippets rotos (se compilan y ejecutan en CI); link checker sin enlaces rotos; cada error de los corpus inválidos incluye ruta, causa y sugerencia; 100 % de los símbolos públicos se resuelven con `blood map --sig`/`blood show --docs`; `llms.txt` regenerado sin diff; cada código `B3D` con doc y test; 0 globales mutables; una receta de `ai-recipes.md` se sigue en CI; la API pública pasa `blood guide naming`; 0 `dbg` en librerías publicadas; los presupuestos de contexto están verdes.
+**Salida funcional.** 100 % de símbolos `pub` documentados (lint de docs); 0 snippets rotos (se compilan y ejecutan en CI); link checker sin enlaces rotos; cada error de los corpus inválidos incluye ruta, causa y sugerencia; 100 % de los símbolos públicos se resuelven con `blood map --sig`/`blood show --docs`; `llms.txt` regenerado sin diff; cada código `C3D` con doc y test; 0 globales mutables; una receta de `ai-recipes.md` se sigue en CI; la API pública pasa `blood guide naming`; 0 `dbg` en librerías publicadas; los presupuestos de contexto están verdes.
 
 **Salida medible.** Tiempo de compilación de un ejemplo mínimo ≤ 10 s (provisional, calibrado y registrado); 0 warnings de docs; regeneración de docs reproducible (`git diff --exit-code`); resultado del ensayo de evaluación registrado (no bloquea aún).
 

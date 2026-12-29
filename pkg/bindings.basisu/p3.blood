@@ -17,9 +17,9 @@ pub struct BasisuBinding {
 /// The binding surface expected from the external transcoder library.
 pub fn BasisuBinding.default() -> BasisuBinding {
     BasisuBinding {
-        init_symbol: "b3d_basisu_init",
-        transcode_symbol: "b3d_basisu_transcode",
-        free_symbol: "b3d_basisu_free",
+        init_symbol: "c3d_basisu_init",
+        transcode_symbol: "c3d_basisu_transcode",
+        free_symbol: "c3d_basisu_free",
         min_version: 2u32,
     }
 }

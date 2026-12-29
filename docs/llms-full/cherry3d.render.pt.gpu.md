@@ -24,7 +24,7 @@ API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vie
 Minimal GPU path tracer interface (WebGPU compute).
 The actual compute shader lives in bench/browser/pt-gpu.wgsl and is executed
 by the host (host.web.wgpu). This module provides the CPU-side scene upload
-and result download glue. cherry.3d differentiates from three.js by having
+and result download glue. cherry3d differentiates from three.js by having
 native path tracing in core (CPU) and now a GPU compute path (WebGPU);
 three.js requires external addons (WebGLPathTracer) for path tracing.
 

@@ -1,4 +1,4 @@
-# Índice de ejemplos · cherry.3d
+# Índice de ejemplos · cherry3d
 
 17 aplicaciones ejecutables del workspace. Lista el catálogo con
 `./examples/run.sh --list`, ejecuta todos los nativos con
@@ -34,7 +34,7 @@
 ## Arnés de comparación y presupuestos
 
 ```sh
-bench/browser/compare-current.sh   # cherry.3d vs three.js r188 en GPU real
+bench/browser/compare-current.sh   # cherry3d vs three.js r188 en GPU real
 tools/measure-gpu-budgets.sh       # mediciones de los presupuestos GPU-only
 tools/measure-budgets.sh           # mediciones de presupuestos CPU y tamaño
 ```

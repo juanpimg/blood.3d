@@ -1,7 +1,7 @@
 namespace cherry3d.geometry
 
 /// Error of building or editing a geometry. Each variant carries a stable
-/// `B3D` code and is returned, never trapped.
+/// `C3D` code and is returned, never trapped.
 @derive(Copy, Eq, Show)
 pub enum GeometryError {
     /// A pushed vertex does not have the layout's stride, or two geometries
@@ -18,14 +18,14 @@ pub enum GeometryError {
     NotIndexed
 }
 
-/// Stable diagnostic code of `e`: `B3D-0024` .. `B3D-0028`.
-pub fn GeometryError.b3d_id(e: GeometryError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0024` .. `C3D-0028`.
+pub fn GeometryError.c3d_id(e: GeometryError) -> str {
     match e {
-        .LayoutMismatch { .. } => "B3D-0024",
-        .InvalidIndex { .. } => "B3D-0025",
-        .AttributeOverflow { .. } => "B3D-0026",
-        .TopologyMismatch { .. } => "B3D-0027",
-        .NotIndexed => "B3D-0028",
+        .LayoutMismatch { .. } => "C3D-0024",
+        .InvalidIndex { .. } => "C3D-0025",
+        .AttributeOverflow { .. } => "C3D-0026",
+        .TopologyMismatch { .. } => "C3D-0027",
+        .NotIndexed => "C3D-0028",
     }
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""cherry3d-mcp: deterministic video MCP server for cherry.3d (v2).
+"""cherry3d-mcp: deterministic video MCP server for cherry3d (v2).
 
 Transport: MCP over stdio using **newline-delimited JSON-RPC 2.0** (one JSON
 object per line on stdin/stdout). Content-Length framed messages are also

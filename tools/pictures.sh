@@ -68,7 +68,7 @@ else
         dir=$parent
     done
     if [ -z "$root" ] || [ ! -f "$root/tools/cherry3d" ]; then
-        echo "pictures: not inside a cherry.3d workspace (no workspace.blood in any parent directory)" >&2
+        echo "pictures: not inside a cherry3d workspace (no workspace.blood in any parent directory)" >&2
         exit 2
     fi
 fi

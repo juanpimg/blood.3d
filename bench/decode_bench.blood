@@ -11,7 +11,7 @@ pub fn measure_stream_decode() -> Result<(u64, u64, u64), std.sys.IoError>
 needs { std.sys.Env, std.sys.Fs } {
     let bytes = try { std.sys.Fs.read("pkg/cherry3d/loaders/gltf/corpus/grid.glb")? }
                 catch { e => return .Err(e) }
-    let td = try { std.r#test.TempDir.with_prefix("b3d_decode_bench")? }
+    let td = try { std.r#test.TempDir.with_prefix("c3d_decode_bench")? }
              catch { e => return .Err(e) }
     let res = try {
         let path = std.r#test.TempDir.join(td, "grid.glb")?

@@ -29,7 +29,7 @@ try {
   const host = await createWgpuHost(canvas);
   if (!host.ready) {
     report({
-      engine: 'cherry.3d wasm WebGPU', api: 'WebGPU',
+      engine: 'cherry3d wasm WebGPU', api: 'WebGPU',
       adapter: null, adapter_info: null, gpu_adapter: null,
       reason: host.error || 'WebGPU adapter unavailable',
       gpu_error: host.error || 'WebGPU adapter unavailable',
@@ -122,7 +122,7 @@ try {
       : (host.error || null);
 
     report({
-      engine: 'cherry.3d wasm WebGPU',
+      engine: 'cherry3d wasm WebGPU',
       api: 'WebGPU',
       wasm_bytes: wasmBytes.byteLength,
       adapter: adapterInfo,

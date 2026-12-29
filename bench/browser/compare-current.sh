@@ -1,5 +1,5 @@
 #!/bin/sh
-# Reproduces the pixel-equal cherry.3d vs three.js r188 glTF comparison without
+# Reproduces the pixel-equal cherry3d vs three.js r188 glTF comparison without
 # vendoring any three.js code into the repository.
 #
 # Run from the workspace root:
@@ -50,10 +50,10 @@ done
 # skip that page with a clear message instead of failing the whole harness.
 # GPU_FLAGS selects the real adapter on Linux; set GPU_FLAGS="--enable-unsafe-swiftshader"
 # to force software.
-pages="blood-gltf.html"
+pages="cherry3d-gltf.html"
 if git cat-file -e 'ecad852^{commit}' 2>/dev/null \
         && git show ecad852:bench/browser/three-gltf.html > "$WORK/three-gltf.html" 2>/dev/null; then
-    pages="blood-gltf.html three-gltf.html"
+    pages="cherry3d-gltf.html three-gltf.html"
 else
     rm -f "$WORK/three-gltf.html"
     echo "compare-current: skipping three-gltf.html (commit ecad852 unavailable; fetch full history or add the asset to bench/browser/)" >&2

@@ -13,7 +13,7 @@ extern service Js {
 
 El linker deja esos símbolos **sin definir** (`--allow-undefined` en
 `common: Link { ld_flags: [...] }`), así que el módulo los importa del host. El
-loader (`bench/browser/blood-loader.js`) es el único lugar que conoce el DOM.
+loader (`bench/browser/cherry3d-loader.js`) es el único lugar que conoce el DOM.
 
 ## Cómo se usa
 
@@ -38,7 +38,7 @@ Los `@export("nombre")` son la otra dirección: JS llama a Blood.
 `bench/browser/bridge.html` ejecuta ida y vuelta y publica el resultado:
 
 ```json
-{"engine":"cherry.3d wasm bridge","boot_status":0,
+{"engine":"cherry3d wasm bridge","boot_status":0,
  "log":["cherry3d: bridge up","cherry3d: clock ok"],
  "js_called_blood":42,"bridge_ok":true}
 ```

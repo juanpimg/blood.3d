@@ -1446,7 +1446,7 @@ Normalized transition blend weight at `time_s` (0 outside transitions).
 
 Validates contiguity, non-overlapping transitions, finite times and track bounds.
 
-Reuses `FilmError` so no new `B3D-*` diagnostic codes are introduced.
+Reuses `FilmError` so no new `C3D-*` diagnostic codes are introduced.
 
 ### `pub struct TimelineSample`
 

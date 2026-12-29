@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.render.gpu
 
-Backend GPU de cherry.3d: el espejo de una escena en el dispositivo y el plan de
+Backend GPU de cherry3d: el espejo de una escena en el dispositivo y el plan de
 comandos de un frame.
 
 ## Por qué está partido así
@@ -32,11 +32,11 @@ CI y que la comparación con three.js se pueda hacer en hardware modesto.
   redundante para WebGL2/WebGPU con IDs de Blood.
 - `pass_graph.blood`: `PassGraph` declarativo con orden topológico determinista
   (validando auto-bucles y conflictos WAW; `PassGraphError.Cycle` =
-  `B3D-0051`), `RenderTargetDesc`, `TonemapKind`
+  `C3D-0051`), `RenderTargetDesc`, `TonemapKind`
   (`Linear`, `Reinhard`, `Aces`, `Neutral`, `Agx`), `bloom_extract`, sRGB y BRDF
   PBR Cook-Torrance (`ndf_ggx`, `geom_smith`, `fresnel_schlick`,
   `pbr_direct_radiance`).
-- `GpuRenderError`: códigos `B3D-0033..0036`.
+- `GpuRenderError`: códigos `C3D-0033..0036`.
 
 ## Invariantes
 

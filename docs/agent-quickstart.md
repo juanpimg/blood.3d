@@ -1,16 +1,16 @@
-# Quickstart de agente · cherry.3d (5 minutos)
+# Quickstart de agente · cherry3d (5 minutos)
 
 Guía operativa para una sesión de IA sin contexto previo. Todo comando aquí
 está verificado contra el estado **M28 · Release 1.0**.
 
-## Qué es cherry.3d, en 5 líneas
+## Qué es cherry3d, en 5 líneas
 
 1. Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
    paridad funcional con three.js r188 (330/330 familias cubiertas, 43 huecos).
 2. Corre nativa en Linux/macOS y compilada a `wasm32-unknown-unknown` para
    navegador; sin GC ni asignaciones en el camino caliente.
 3. 52 paquetes (incluido `films/showcase-pt`), 1547 tests,
-   51 presupuestos `B-*`, 78 códigos `B3D`, 34 layouts, determinismo bit-exacto
+   51 presupuestos `B-*`, 78 códigos `C3D`, 34 layouts, determinismo bit-exacto
    (timestep fijo, semilla fija, sin reloj real ni azar del sistema); estado
    vigente (Ola 15) y deudas en [`state.md`](state.md).
 4. Render CPU (`cpu_raster`, `cpu_pt`) y GPU real (`webgl2`, `webgpu`), con
@@ -65,7 +65,7 @@ Puertas (las mismas que la CI):
 
 ```sh
 tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard + check-docs + test + no-mutable-globals
-tools/check-docs.sh             # B3D, ///, contexto, docs generadas, cifras y comandos
+tools/check-docs.sh             # C3D, ///, contexto, docs generadas, cifras y comandos
 tools/check-context.sh          # presupuestos de líneas/bytes de contexto
 tools/check-doc-commands.sh AGENTS.md skills/cherry3d/SKILL.md docs/llms.txt docs/ai-recipes.md docs/agent-quickstart.md
 tools/parity/check.sh           # 330 familias (71/92/109/58), 43 huecos
@@ -103,7 +103,7 @@ docs no-gpu`) están cableadas. El carril wasm es **solo compilación**:
    `blood test pkg/cherry3d/<paquete> -k <filtro>` y comprueba que falla por la
    razón correcta.
 3. Cambio mínimo (GREEN). Todo item `pub` lleva `///`; layout congelado lleva
-   `std.mem.size_of`; error nuevo lleva código `B3D` registrado en
+   `std.mem.size_of`; error nuevo lleva código `C3D` registrado en
    `docs/errors.md`.
 4. `tools/ai-gates.sh no-gpu` en verde y un commit por tarea.
 
@@ -116,7 +116,7 @@ Reglas duras: sin globales mutables en el núcleo (`tools/no-mutable-globals.sh`
 
 Servidor: `python3 tools/mcp/cherry3d_mcp.py` (Python 3 stdlib, **stdio JSON-RPC
 2.0 en líneas**; ver [`mcp.md`](mcp.md) y el README en tools/mcp). Config de
-cliente: `{"mcpServers": {"cherry3d": {"command": "python3", "args": ["tools/mcp/cherry3d_mcp.py"], "env": {"CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry.3d"}}}}`.
+cliente: `{"mcpServers": {"cherry3d": {"command": "python3", "args": ["tools/mcp/cherry3d_mcp.py"], "env": {"CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry3d"}}}}`.
 
 Herramientas: `engine_info`, `project_create`, `project_validate`,
 `project_assets`, `preview_frame`, `preview_storyboard`, `render_video`,
@@ -126,7 +126,7 @@ Ejemplo mínimo de `film.json` (el de `tools/mcp/sample-film`, verificado):
 
 ```json
 {
-  "title": "cherry.3d MCP minimal sample film (320x180, 24 fps, 1.0 s)",
+  "title": "cherry3d MCP minimal sample film (320x180, 24 fps, 1.0 s)",
   "width": 320,
   "height": 180,
   "fps": 24,
@@ -203,7 +203,7 @@ default=noprint_wrappers=1 <video_path>` (en el ejemplo: `h264`, 320×180,
 Referencia PBR: `films/showcase` (DamagedHelmet/Fox/HDRI, 30 s, 900 frames);
 `python3 films/showcase/generate_assets.py --no-net` verifica los hashes locales
 y `render_farm` renderiza por lotes en streaming. Codecs C++ opcionales:
-`tools/fetch-codecs.sh` (Draco sin enlazar → `B3D-0063`).
+`tools/fetch-codecs.sh` (Draco sin enlazar → `C3D-0063`).
 
 ## Errores comunes y arreglo
 

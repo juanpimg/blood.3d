@@ -3,7 +3,7 @@
 #
 #   tools/check-docs.sh
 #
-# 1. B3D registry: every emitted code is registered and vice versa.
+# 1. C3D registry: every emitted code is registered and vice versa.
 # 2. Doc comments: every `pub fn|struct|enum|const|trait|service|layer` has a
 #    `///` immediately before it (attributes such as @derive may sit between
 #    the doc comment and the item).
@@ -21,7 +21,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-tools/check-b3d.sh
+tools/check-c3d.sh
 
 bad=0
 for f in $(tools/blood-sources.sh); do

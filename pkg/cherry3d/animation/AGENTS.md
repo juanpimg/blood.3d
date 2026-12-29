@@ -10,7 +10,7 @@ Clips, tracks e interpolación. Código puro, sin escena ni render.
 - `Clip` (tracks + duración) con `sample` sobre un `Vec<Sample>`.
 - `Mixer` (simple) y `PoseMixer` (M18b: `ClipId`, `LoopMode` Once/Repeat/PingPong,
   `Action`, `Crossfade`, `EventMarker`, mezcla ponderada y aditiva sin allocs).
-- `AnimError`: códigos `B3D-0046..0049`, uno por forma inválida.
+- `AnimError`: códigos `C3D-0046..0049`, uno por forma inválida.
 
 ## Invariantes
 

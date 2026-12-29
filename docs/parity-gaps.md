@@ -11,7 +11,7 @@
 > huecos de `examples/jsm` y `ProjectorLight`».
 
 Lista honesta de lo que three.js **0.188.0** (tag `r188`, commit
-`ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y cherry.3d **no va a tener en
+`ef8cc6431ec0caea30aa9326dcf5d55d83f77391`) tiene y cherry3d **no va a tener en
 la 1.0**. Cada entrada dice el motivo, qué tier la cubre (si alguno) y qué
 decisión la ampara. Lo que sí entra en 1.0 está en `docs/parity-inventory.md`.
 
@@ -68,7 +68,7 @@ del cierre de 17 ficheros):
 ## Los seis huecos del manifiesto: estado y alcance real
 
 Estos seis no eran decisiones de diseño sino errores de cobertura del acta de
-M0: features presentes en r188 y ya implementadas en cherry.3d sin fila que las
+M0: features presentes en r188 y ya implementadas en cherry3d sin fila que las
 reclamara. Estado vigente, con el alcance escrito sin exagerar:
 
 | Feature de r188 | Fila | Test que la acredita | Alcance real en 1.0 |

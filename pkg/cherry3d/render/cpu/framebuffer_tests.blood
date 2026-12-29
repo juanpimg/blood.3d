@@ -63,21 +63,21 @@ priv fn heap_after_one(previous: u64) -> u64 fails { cherry3d.render.RenderError
 }
 
 test "framebuffer: new rejects invalid targets instead of allocating" {
-    assert new_failure(cherry3d.render.RenderTarget.default(0u32, 16u32)) == "B3D-0014"
-    assert new_failure(cherry3d.render.RenderTarget.default(16u32, 0u32)) == "B3D-0014"
+    assert new_failure(cherry3d.render.RenderTarget.default(0u32, 16u32)) == "C3D-0014"
+    assert new_failure(cherry3d.render.RenderTarget.default(16u32, 0u32)) == "C3D-0014"
     let wide = cherry3d.render.RenderTarget.default(cherry3d.render.MAX_TARGET_DIM + 1u32, 1u32)
-    assert new_failure(wide) == "B3D-0014"
+    assert new_failure(wide) == "C3D-0014"
     let tall = cherry3d.render.RenderTarget.default(1u32, cherry3d.render.MAX_TARGET_DIM + 1u32)
-    assert new_failure(tall) == "B3D-0014"
+    assert new_failure(tall) == "C3D-0014"
     let edge = cherry3d.render.RenderTarget.default(cherry3d.render.MAX_TARGET_DIM, 1u32)
     assert new_failure(edge) == ""
 }
 
 test "framebuffer: from_target rejects an unsupported id and an invalid target" {
     let unsupported = cherry3d.render.RenderTarget { id: 3u32, ..cherry3d.render.RenderTarget.default(8u32, 8u32) }
-    assert target_failure(unsupported) == "B3D-0015"
+    assert target_failure(unsupported) == "C3D-0015"
     let invalid = cherry3d.render.RenderTarget.default(0u32, 8u32)
-    assert target_failure(invalid) == "B3D-0014"
+    assert target_failure(invalid) == "C3D-0014"
     let good = cherry3d.render.RenderTarget.default(8u32, 8u32)
     assert target_failure(good) == ""
     let fb = Framebuffer.from_target(good) ?? return
@@ -86,22 +86,22 @@ test "framebuffer: from_target rejects an unsupported id and an invalid target" 
     assert fb.pixel_bytes() == 8u64 * 8u64 * 8u64
 }
 
-/// The `B3D` id of `Framebuffer.new`'s failure, or "" when it succeeded.
+/// The `C3D` id of `Framebuffer.new`'s failure, or "" when it succeeded.
 priv fn new_failure(t: cherry3d.render.RenderTarget) -> str {
     try {
         let fb = Framebuffer.new(t.width, t.height)?
         let _ = fb
         ""
-    } catch { e => e.b3d_id() }
+    } catch { e => e.c3d_id() }
 }
 
-/// The `B3D` id of `Framebuffer.from_target`'s failure, or "" on success.
+/// The `C3D` id of `Framebuffer.from_target`'s failure, or "" on success.
 priv fn target_failure(t: cherry3d.render.RenderTarget) -> str {
     try {
         let fb = Framebuffer.from_target(t)?
         let _ = fb
         ""
-    } catch { e => e.b3d_id() }
+    } catch { e => e.c3d_id() }
 }
 
 test "framebuffer: clear writes the sRGB color and the depth it was given" {

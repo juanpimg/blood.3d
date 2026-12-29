@@ -107,6 +107,6 @@ test "scene importer: an invalid parent index fails with a typed error without t
         .None
     } catch { e => .Some(e) }
     if err is .Some(e) {
-        assert e.b3d_id() == "B3D-0006"
+        assert e.c3d_id() == "C3D-0006"
     } else { assert false }
 }

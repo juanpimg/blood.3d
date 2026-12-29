@@ -21,7 +21,7 @@ API pública documentada: 5 items en 1 ficheros. Cada firma y su doc comment vie
 
 ### `pub fn cube_floor(width: u32, height: u32, session: u32) -> u32`
 
-Legacy entry point kept for `blood-bench.html`: init once, then draw.
+Legacy entry point kept for `cherry3d-bench.html`: init once, then draw.
 
 ### `pub fn cube_floor_frame(width: u32, height: u32, session: u32, scene: u32) -> u32`
 

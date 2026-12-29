@@ -330,7 +330,7 @@ def milestone():
 
 def render_index(packages, apis):
     lines = [
-        "# cherry.3d · índice para IA",
+        "# cherry3d · índice para IA",
         "",
         HEADER,
         "",
@@ -348,8 +348,8 @@ def render_index(packages, apis):
         "",
         "**%s** (declarado en [`README.md`](../README.md)); estado vigente y "
         "deudas en [`docs/state.md`](state.md); roadmap (29 hitos) en "
-        "[`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`]"
-        "(../docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md); mapa y "
+        "[`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`]"
+        "(../docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md); mapa y "
         "convenciones en [`AGENTS.md`](../AGENTS.md)." % milestone(),
         "",
         "## Paquetes",
@@ -403,7 +403,7 @@ def render_index(packages, apis):
         "```sh",
         "tools/ai-gates.sh <gate>               # check lint test goldens size bench docs no-gpu",
         "tools/ai-gates.sh no-gpu              # la verificación sin GPU",
-        "tools/check-docs.sh                   # errores B3D, doc comments, contexto, docs generadas",
+        "tools/check-docs.sh                   # errores C3D, doc comments, contexto, docs generadas",
         "tools/gen-docs.sh --check             # docs/llms*.txt y llms-full/*.md al día",
         "tools/parity/check.sh                 # paridad contra el manifiesto",
         "tools/deps-check.sh                   # cada pkg/* del roadmap existe",
@@ -420,20 +420,20 @@ def render_index(packages, apis):
         "tools/ai-gates.sh no-gpu",
         "```",
         "",
-        "Goldens PNG software, `tools/check-docs.sh` (B3D, doc comments, "
+        "Goldens PNG software, `tools/check-docs.sh` (C3D, doc comments, "
         "presupuestos, docs generadas), suite completa y "
         "`tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood "
         "test` de 0.0.23 no acepta `--target` y no hay runtime wasm (Q-12).",
         "",
         "## Errores",
         "",
-        "Códigos `B3D-XXXX` estables (causa completa en "
-        "[`docs/errors.md`](errors.md); puerta `tools/check-b3d.sh`):",
+        "Códigos `C3D-XXXX` estables (causa completa en "
+        "[`docs/errors.md`](errors.md); puerta `tools/check-c3d.sh`):",
         "",
         "| Code | Símbolo | Causa |",
         "|---|---|---|",
     ]
-    for code, symbol, cause in b3d_rows():
+    for code, symbol, cause in c3d_rows():
         lines.append("| %s | `%s` | %s |" % (code, symbol, cause))
     lines += [
         "",
@@ -454,13 +454,13 @@ def render_index(packages, apis):
         "| errores y diagnósticos | [`docs/errors.md`](errors.md) |",
         "| evaluar la IA | [`docs/ai-eval.md`](ai-eval.md) |",
         "| paridad con three.js | [`docs/parity-inventory.md`](parity-inventory.md), [`docs/parity-decisions.md`](parity-decisions.md) |",
-        "| el plan | [`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`](superpowers/plans/2026-12-23-cherry-3d-roadmap.md) |",
+        "| el plan | [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md) |",
         "",
     ]
     return "\n".join(lines)
 
 
-def b3d_rows():
+def c3d_rows():
     """The registry table of docs/errors.md, so the index and the registry
     cannot drift. The index keeps a brief cause; docs/errors.md is canonical."""
     registry = ROOT / "docs/errors.md"
@@ -468,7 +468,7 @@ def b3d_rows():
         return []
     rows = []
     for line in registry.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"\|\s*(B3D-\d{4})\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|", line)
+        match = re.match(r"\|\s*(C3D-\d{4})\s*\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|", line)
         if match:
             cause = re.split(r"[.;]", match.group(3), maxsplit=1)[0].strip()
             if len(cause) > 56:
@@ -479,7 +479,7 @@ def b3d_rows():
 
 def render_full_index(packages, apis, sizes):
     lines = [
-        "# cherry.3d · índice de `llms-full/`",
+        "# cherry3d · índice de `llms-full/`",
         "",
         HEADER,
         "",

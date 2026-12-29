@@ -45,7 +45,7 @@ args = sys.argv[1:]
 def opt(name):
     return args[args.index(name) + 1] if name in args else None
 
-_sleep = opt("--sleep") or os.environ.get("B3D_MOCK_SLEEP")
+_sleep = opt("--sleep") or os.environ.get("C3D_MOCK_SLEEP")
 if _sleep:
     time.sleep(float(_sleep))
 out_p, raw_p, stats_p = opt("--out"), opt("--raw"), opt("--stats")
@@ -61,7 +61,7 @@ w = int(opt("--width") or film["width"])
 h = int(opt("--height") or film["height"])
 q = int(round(time_s * 1000.0))
 # v2 settings influence pixels so backend/quality/spp/post changes are observable.
-backend = os.environ.get("B3D_MOCK_BACKEND") or film.get("backend") or "cpu_raster"
+backend = os.environ.get("C3D_MOCK_BACKEND") or film.get("backend") or "cpu_raster"
 quality = film.get("quality") or "draft"
 spp = int(film.get("samples_spp") or 1)
 post = film.get("post") or "neutral"
@@ -104,7 +104,7 @@ if opt("--audio-out"):
 if opt("--manifest-out"):
     lit = sum(1 for k in range(0, len(raw), 4) if max(raw[k:k + 3]) > 8)
     meta = {"backend": backend, "quality": quality, "samples_spp": spp, "post": post,
-            "lit_pixels": lit, "gpu_error": os.environ.get("B3D_MOCK_GPU_ERROR") or None}
+            "lit_pixels": lit, "gpu_error": os.environ.get("C3D_MOCK_GPU_ERROR") or None}
     if backend in ("webgl2", "webgpu"):
         meta["adapter"] = "mock-gpu-adapter"
     Path(opt("--manifest-out")).write_text(json.dumps(meta))
@@ -281,7 +281,7 @@ class ProtocolTests(unittest.TestCase):
 
 class ProjectAndValidationTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="b3d-mcp-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="c3d-mcp-"))
         self.ws, self.env = make_mock_workspace(self.tmp)
         self.c = RpcClient(self.env)
 
@@ -342,7 +342,7 @@ class ProjectAndValidationTests(unittest.TestCase):
 
 class DeterminismTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="b3d-mcp-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="c3d-mcp-"))
         self.ws, self.env = make_mock_workspace(self.tmp)
         self.c = RpcClient(self.env)
         self.proj = self.ws / "films" / "demo"
@@ -439,7 +439,7 @@ class DeterminismTests(unittest.TestCase):
             **self.env,
             "CHERRY3D_MCP_FRAME_TIMEOUT_S": "0.2",
             "CHERRY3D_MCP_COMPILE_TIMEOUT_S": "0.5",
-            "B3D_MOCK_SLEEP": "2",
+            "C3D_MOCK_SLEEP": "2",
         })
         try:
             err = tool_error(c2.tool("preview_frame", {"project": str(self.proj), "frame": 0}))
@@ -554,7 +554,7 @@ def make_v2_project(ws: Path, name: str = "v2demo", **updates) -> Path:
 
 class V2ProtocolTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="b3d-mcp-v2-"))
+        self.tmp = Path(tempfile.mkdtemp(prefix="c3d-mcp-v2-"))
         self.ws, self.env = make_mock_workspace(self.tmp)
         self.c = RpcClient(self.env)
 
@@ -780,7 +780,7 @@ class V2ProtocolTests(unittest.TestCase):
 
     def test_render_farm_parallel_deterministic_resume(self):
         proj = make_v2_project(self.ws, audio=None, audio_out=None, exr=False)
-        env4 = {**self.env, "B3D_MOCK_SLEEP": "0.15"}
+        env4 = {**self.env, "C3D_MOCK_SLEEP": "0.15"}
         c4 = RpcClient(env4)
         try:
             t0 = time.monotonic()
@@ -802,7 +802,7 @@ class V2ProtocolTests(unittest.TestCase):
         self.assertEqual(res["farm"]["reused_frames"], 4)
         self.assertEqual(res["video_sha256"], f4["video_sha256"])
         # Single worker produces byte-identical frames and video (canonical order).
-        c1 = RpcClient({**self.env, "B3D_MOCK_SLEEP": "0.15"})
+        c1 = RpcClient({**self.env, "C3D_MOCK_SLEEP": "0.15"})
         try:
             t0 = time.monotonic()
             f1 = tool_payload(c1.tool("render_farm", {"project": str(proj), "start_frame": 0,
@@ -855,7 +855,7 @@ class V2ProtocolTests(unittest.TestCase):
         # Missing adapter / gpu_error are rejected under gpu-perceptual policy.
         manifest = json.loads(Path(gpu["manifest_path"]).read_text())
         manifest["manifest_v2"]["adapter"] = None
-        env_err = {**self.env, "B3D_MOCK_GPU_ERROR": "GL_INVALID_OPERATION"}
+        env_err = {**self.env, "C3D_MOCK_GPU_ERROR": "GL_INVALID_OPERATION"}
         c_err = RpcClient(env_err)
         try:
             err = tool_error(c_err.tool("verify_artifact", {"manifest": manifest, "project": str(gpu_proj)}))
@@ -990,9 +990,9 @@ class StreamingDiskBudgetTests(unittest.TestCase):
         self.assertEqual(again["video_sha256"], out["video_sha256"])
 
     def test_render_farm_streaming_workers_and_resume(self):
-        env4 = {**self.env, "B3D_MOCK_SLEEP": "0.05"}
+        env4 = {**self.env, "C3D_MOCK_SLEEP": "0.05"}
         c4 = RpcClient(env4)
-        c1 = RpcClient({**self.env, "B3D_MOCK_SLEEP": "0.05"})
+        c1 = RpcClient({**self.env, "C3D_MOCK_SLEEP": "0.05"})
         try:
             f4 = tool_payload(c4.tool("render_farm", {"project": str(self.proj),
                                                       "start_frame": 0, "end_frame": 3,
@@ -1043,10 +1043,10 @@ q = urllib.parse.parse_qs(u.query)
 base = "http://127.0.0.1:" + str(u.port)
 token = q["token"][0]
 backend = q.get("backend", ["webgl2"])[0]
-error = os.environ.get("B3D_STUB_GPU_ERROR") or None
-adapter = os.environ.get("B3D_STUB_ADAPTER") or "stub-gpu-adapter"
-lit = int(os.environ.get("B3D_STUB_LIT", "1"))
-fatal = os.environ.get("B3D_STUB_FATAL")
+error = os.environ.get("C3D_STUB_GPU_ERROR") or None
+adapter = os.environ.get("C3D_STUB_ADAPTER") or "stub-gpu-adapter"
+lit = int(os.environ.get("C3D_STUB_LIT", "1"))
+fatal = os.environ.get("C3D_STUB_FATAL")
 if fatal:
     try:
         urllib.request.urlopen(base + "/bye?token=" + token + "&error=" + urllib.parse.quote(fatal), timeout=5).read()
@@ -1198,7 +1198,7 @@ class GpuBackendTests(unittest.TestCase):
         self.assertTrue(any(m["field"] == "perceptual_tolerance" for m in bad["mismatches"]))
         self.assertLess(bad["metrics"][0]["psnr_db"], 30.0)
         # GPU error is rejected explicitly.
-        c_err = RpcClient({**self.env, "B3D_STUB_GPU_ERROR": "GL_INVALID_OPERATION"})
+        c_err = RpcClient({**self.env, "C3D_STUB_GPU_ERROR": "GL_INVALID_OPERATION"})
         try:
             err = tool_error(c_err.tool("verify_artifact", {"manifest": v["manifest_path"],
                                                             "project": str(self.proj)}))
@@ -1207,7 +1207,7 @@ class GpuBackendTests(unittest.TestCase):
         finally:
             c_err.close()
         # Unlit frames are rejected.
-        c_dark = RpcClient({**self.env, "B3D_STUB_LIT": "0"})
+        c_dark = RpcClient({**self.env, "C3D_STUB_LIT": "0"})
         try:
             err = tool_error(c_dark.tool("verify_artifact", {"manifest": v["manifest_path"],
                                                              "project": str(self.proj)}))
@@ -1274,7 +1274,7 @@ class GpuBackendTests(unittest.TestCase):
         # Simulates webglcontextlost / device.lost / harness I/O failure: the
         # stub reports a fatal error via /bye?error= and the MCP must fail fast
         # with RENDER_ERROR rather than waiting for the 60s frame timeout.
-        c_fatal = RpcClient({**self.env, "B3D_STUB_FATAL": "WEBGL2 context lost"})
+        c_fatal = RpcClient({**self.env, "C3D_STUB_FATAL": "WEBGL2 context lost"})
         try:
             t0 = time.monotonic()
             err = tool_error(c_fatal.tool("preview_frame", {"project": str(self.proj), "frame": 0}))

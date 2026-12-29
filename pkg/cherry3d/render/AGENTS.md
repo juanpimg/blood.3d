@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.render
 
-Contrato de render **backend-agnóstico** de `cherry.3d`: el servicio `Renderer`,
+Contrato de render **backend-agnóstico** de `cherry3d`: el servicio `Renderer`,
 los tokens lineales del frame, los descriptores de target y pass, las
 estadísticas, los errores tipados, el `RenderList`/`DrawItem` y el frustum de
 culling. No conoce ningún backend: no nombra `render.cpu`, `gpu`, `std.sys` ni
@@ -13,7 +13,7 @@ culling. No conoce ningún backend: no nombra `render.cpu`, `gpu`, `std.sys` ni
 - `frame.blood` — `Frame`, `EncodedFrame`, `Submitted` (lineales),
   `FrameDesc`, `PassDesc` y el `service Renderer`.
 - `stats.blood` — `PassStats`, `FrameStats` y su `reset`.
-- `error.blood` — `RenderError`, `b3d_id` y `describe`.
+- `error.blood` — `RenderError`, `c3d_id` y `describe`.
 - `list.blood` — `DrawItem` (56 B), sus claves, el `RenderList` y el radix sort.
 - `frustum.blood` — `Plane`, `Frustum`, `test_aabb`/`test_sphere` y `CullStats`.
 
@@ -43,7 +43,7 @@ culling. No conoce ningún backend: no nombra `render.cpu`, `gpu`, `std.sys` ni
   pipeline_switches, bind_group_binds, encoders, bytes_uploaded,
   command_buffer_bytes, readbacks }`, con `FrameStats.new(capacity)` y
   `FrameStats.reset(s)`.
-- `RenderError` (14 variantes, `B3D-0010`..`B3D-0023`), `b3d_id` y `describe`.
+- `RenderError` (14 variantes, `C3D-0010`..`C3D-0023`), `c3d_id` y `describe`.
 - `DrawItem` (56 B) con `node`, `geometry`, `material` (handles opacos),
   `index_start`/`index_count`, `instance_start`/`instance_count`, `key` y
   `flags`; `DrawItem.pass|render_order|item_flags|has_flag|with_*`,
@@ -130,10 +130,10 @@ nombra ni el uno ni el otro.
 ```sh
 BLOOD="$HOME/.blood/bin/blood"
 
-"$BLOOD" test pkg/cherry3d/render          # tipos, layouts y códigos B3D
+"$BLOOD" test pkg/cherry3d/render          # tipos, layouts y códigos C3D
 "$BLOOD" check                            # typecheck del workspace
 "$BLOOD" lint                             # 0 findings en código propio
-tools/check-docs.sh                       # doc comments y registro B3D
+tools/check-docs.sh                       # doc comments y registro C3D
 ```
 
 La semántica del ciclo (poison, readback, 0 allocs) se prueba en

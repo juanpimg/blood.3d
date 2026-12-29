@@ -1,5 +1,5 @@
 #!/bin/sh
-# cherry3d: agent-first CLI for the cherry.3d workspace.
+# cherry3d: agent-first CLI for the cherry3d workspace.
 #
 #   tools/cherry3d <command> [args...]
 #
@@ -20,7 +20,7 @@ while :; do
     dir=$parent
 done
 if [ -z "$root" ] || [ ! -f "$root/examples/native-cli/package.blood" ]; then
-    echo "cherry3d: not inside a cherry.3d workspace (no workspace.blood in any parent directory)" >&2
+    echo "cherry3d: not inside a cherry3d workspace (no workspace.blood in any parent directory)" >&2
     exit 2
 fi
 cd "$root"

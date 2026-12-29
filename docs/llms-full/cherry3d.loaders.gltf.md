@@ -94,16 +94,16 @@ Little-endian `u32` at `at`.
 
 ### `pub enum GltfCompError`
 
-Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).
+Typed error reported by glTF compression/extension decoders (`C3D-0063..0064`).
 
 **Miembros:**
 
 - `DracoNotLinked`: `KHR_draco_mesh_compression` requires linking `bindings.draco`.
 - `CorruptStream`: Corrupt LEB128 varint or compressed attribute stream.
 
-### `pub fn GltfCompError.b3d_id(e: GltfCompError) -> str`
+### `pub fn GltfCompError.c3d_id(e: GltfCompError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0063` .. `B3D-0064`.
+Stable diagnostic code of `e`: `C3D-0063` .. `C3D-0064`.
 
 ### `pub struct MaterialVariantEntry`
 
@@ -118,8 +118,8 @@ One variant override entry for `KHR_materials_variants` (M19).
 
 Diagnostics for compressed geometry in `raw` whose codec is not linked.
 
-Draco primitives need `bindings.draco` (`B3D-0063`) and meshopt buffer
-views need an external meshopt decoder (`B3D-0064`). No decoding is
+Draco primitives need `bindings.draco` (`C3D-0063`) and meshopt buffer
+views need an external meshopt decoder (`C3D-0064`). No decoding is
 invented here; the scene importer uses these strings to report non-fatal
 diagnostics and skip compressed primitives without trapping.
 
@@ -217,7 +217,7 @@ for a plain external URI, which the pure in-memory loader refuses.
 
 A Draco encoder/decoder binding the host must supply to decode compressed
 geometry. The core carries the descriptor; the C++ codec stays out of the
-wasm bundle (B3D-0063).
+wasm bundle (C3D-0063).
 
 **Miembros:**
 
@@ -275,7 +275,7 @@ Validates a Draco buffer and refuses to decode without an external codec.
 
 A linked host can read the returned header, pass the payload to its own
 `DracoBinding.decode_symbol` and build a `LoadedMesh`; a wasm bundle without
-`bindings.draco` fails with `B3D-0063` instead of silently dropping geometry.
+`bindings.draco` fails with `C3D-0063` instead of silently dropping geometry.
 
 ### `pub fn draco_bitstreams_of(bytes: [u8]) -> Vec<Option<Vec<u8>>> fails { GltfError }`
 
@@ -288,7 +288,7 @@ Typed guard for a primitive declaring `KHR_draco_mesh_compression`.
 
 Returns `.None` when no Draco extension is declared or when `linked` is
 true (a host can then read `DracoHeader` and call `DracoBinding`); fails
-with `GltfCompError.DracoNotLinked` (`B3D-0063`) otherwise instead of
+with `GltfCompError.DracoNotLinked` (`C3D-0063`) otherwise instead of
 inventing a bitstream decode.
 
 ### `pub fn expand_draco_glb(bytes: [u8], meshes: [Option<DracoDecoded>]) -> Vec<u8> fails { GltfError }`
@@ -296,7 +296,7 @@ inventing a bitstream decode.
 Rewrites a Draco-compressed GLB into an equivalent plain GLB using the
 host-decoded primitive attributes in `meshes` (same flat order as
 `draco_bitstreams_of`). Primitives whose entry is `.None` keep their Draco
-extension and emit `B3D-0063` on import.
+extension and emit `C3D-0063` on import.
 
 ### `pub fn parse_draco_bitstream_header(bytes: [u8]) -> DracoBitstreamHeader fails { GltfCompError }`
 
@@ -1157,9 +1157,9 @@ An error of the loader, with the JSON path or byte offset that caused it.
 - `UnsupportedComponent`: A component type the loader does not decode yet.
 - `NoPosition`: A mesh has no `POSITION`.
 
-### `pub fn GltfError.b3d_id(e: GltfError) -> str`
+### `pub fn GltfError.c3d_id(e: GltfError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0040` .. `B3D-0045`.
+Stable diagnostic code of `e`: `C3D-0040` .. `C3D-0045`.
 
 ### `pub struct ImageBytes`
 
@@ -1196,7 +1196,7 @@ One `KHR_lights_punctual` light.
 
 ### `pub struct Material`
 
-A material as glTF describes it, narrowed to what cherry.3d shades.
+A material as glTF describes it, narrowed to what cherry3d shades.
 
 **Miembros:**
 

@@ -62,7 +62,7 @@ Returns the static WGSL source snippet for `id` (`ShaderChunk`).
 
 ### `pub enum ShaderError`
 
-Error of declaring a uniform group. Each variant carries a stable `B3D` code.
+Error of declaring a uniform group. Each variant carries a stable `C3D` code.
 
 **Miembros:**
 
@@ -73,9 +73,9 @@ Error of declaring a uniform group. Each variant carries a stable `B3D` code.
 - `InvalidSize`: A uniform's declared size differs from its WGSL kind's byte size.
 - `InvalidSource`: `pkg/shader` rejected the source.
 
-### `pub fn ShaderError.b3d_id(e: ShaderError) -> str`
+### `pub fn ShaderError.c3d_id(e: ShaderError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0072` .. `B3D-0076`.
+Stable diagnostic code of `e`: `C3D-0072` .. `C3D-0076`.
 
 ## `pkg/cherry3d/shader/lib.blood`
 
@@ -187,15 +187,15 @@ transpiler never traps or emits invalid WGSL.
 
 ### `pub const PRELUDE: str`
 
-The cherry.3d prelude: saturation, the linear/sRGB transfer pair and Rec.709
+The cherry3d prelude: saturation, the linear/sRGB transfer pair and Rec.709
 luminance. Every function is pure and side-effect free; it is prepended to
 `pkg/shader`'s own prelude, so both sets of helpers are available.
 
-- `b3d_saturate` clamps to `[0, 1]`.
-- `b3d_srgb_to_linear` and `b3d_linear_to_srgb` use the exact piecewise sRGB
+- `c3d_saturate` clamps to `[0, 1]`.
+- `c3d_srgb_to_linear` and `c3d_linear_to_srgb` use the exact piecewise sRGB
   curve (0.04045 / 0.0031308 thresholds, 2.4 exponent), not a gamma-2.2
   approximation, so they invert each other.
-- `b3d_luminance` is the Rec.709 luma of a linear color.
+- `c3d_luminance` is the Rec.709 luma of a linear color.
 
 ### `pub const PRELUDE_VERSION: u32`
 
@@ -242,15 +242,15 @@ The current parameter values, in schema order.
 
 ### `pub fn gpu(id: str, source: str) -> Program fails { shader.Error }`
 
-Loads a module restricted to the GPU-safe subset, with the cherry.3d prelude
+Loads a module restricted to the GPU-safe subset, with the cherry3d prelude
 available to it.
 
 ### `pub fn load(id: str, source: str) -> Program fails { shader.Error }`
 
 Loads a module for any target (the VM-checked subset of `pkg/shader`) with
-the cherry.3d prelude available to it.
+the cherry3d prelude available to it.
 
-`pkg/shader` assembles its own prelude ahead of the module, so cherry.3d's
+`pkg/shader` assembles its own prelude ahead of the module, so cherry3d's
 helpers are prepended to `source` instead: the helpers then sit after
 `pkg/shader`'s prelude in the assembled module and can call it.
 

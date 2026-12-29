@@ -12,7 +12,7 @@ blood build --emit cdylib --release --target wasm32-unknown-unknown -o ../../dis
 cd ../../bench/browser && cp ../../dist/web-shadow.wasm .
 python3 serve.py &
 google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
-  --window-size=640,360 --user-data-dir=/tmp/wsh "http://127.0.0.1:8792/blood-shadow.html"
+  --window-size=640,360 --user-data-dir=/tmp/wsh "http://127.0.0.1:8792/cherry3d-shadow.html"
 cat result.json
 ```
 

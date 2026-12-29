@@ -88,7 +88,7 @@ pub struct DrawRecord {
     pub instances: u32
 }
 
-/// An error of the GPU backend, mapped to a stable `B3D` code.
+/// An error of the GPU backend, mapped to a stable `C3D` code.
 @derive(Copy, Eq, Show)
 pub enum GpuRenderError {
     /// A buffer exceeded the device limit.
@@ -101,19 +101,19 @@ pub enum GpuRenderError {
     Device { code: u32 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0033` .. `B3D-0036`.
-pub fn GpuRenderError.b3d_id(e: GpuRenderError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0033` .. `C3D-0036`.
+pub fn GpuRenderError.c3d_id(e: GpuRenderError) -> str {
     match e {
-        .BufferTooLarge { .. } => "B3D-0033",
-        .TextureTooLarge { .. } => "B3D-0034",
-        .TooManyDraws { .. } => "B3D-0035",
-        .Device { .. } => "B3D-0036",
+        .BufferTooLarge { .. } => "C3D-0033",
+        .TextureTooLarge { .. } => "C3D-0034",
+        .TooManyDraws { .. } => "C3D-0035",
+        .Device { .. } => "C3D-0036",
     }
 }
 
-/// Writes `B3D-000N: <cause> · suggestion: <hint>` into `out`.
+/// Writes `C3D-000N: <cause> · suggestion: <hint>` into `out`.
 pub fn GpuRenderError.describe(e: GpuRenderError, mut out: std.bytes.Bytes) {
-    out.push_str(e.b3d_id())
+    out.push_str(e.c3d_id())
     out.push_str(": ")
     match e {
         .BufferTooLarge { bytes, max } => {

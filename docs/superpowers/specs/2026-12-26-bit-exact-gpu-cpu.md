@@ -32,7 +32,7 @@ El modo exacto es **opt-in** (`exact=1` / `--exact`): no cambia el look v9, C9, 
 | Tarea | Resultado |
 |---|---|
 | B0 · Contrato y arnés de diff D1/D2 | `tools/check-bit-exact.sh`, `bench/browser/exact-diff.js`/CLI, métricas por etapa, baseline |
-| B1 · Snapshot exacto de escena + G-buffer CPU | `pkg/cherry3d/render/exact/{scene,visibility}.blood`, formato `B3DX`, hash BLAKE3, MCP sirve snapshot |
+| B1 · Snapshot exacto de escena + G-buffer CPU | `pkg/cherry3d/render/exact/{scene,visibility}.blood`, formato `C3DX`, hash BLAKE3, MCP sirve snapshot |
 | B2 · Matemática y LUTs compartidas | `pkg/cherry3d/render/exact/{math,tables}.blood`, `tools/gen-exact-shaders.sh`, shader probes bit-exactos CPU/GL/WGPU |
 | B3 · Shading/post exacto en CPU | `pkg/cherry3d/render/exact/shade.blood`, render desde G-buffer, tests y comparación C9 vs v9 |
 | B4 · Shading/post exacto en GPU | `bench/browser/exact-shaders.js` generado, `exact-render.js`, modo `exact=1` en WebGL2/WebGPU, D2 en 5 anclas |

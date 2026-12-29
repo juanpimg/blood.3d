@@ -17,7 +17,7 @@ export CHERRY3D_DRACO_CODEC="$CHERRY3D_CODEC_DIR/draco_decoder"   # opcional
 (`sha256 5b84e0e212ccc7b03ace681760a65a66fe2481a5f54df65154cfc8f0cbb87148`)
 y compila `draco_decoder` / `draco_encoder` con cmake. Sin el binario,
 `codec_path()` devuelve `.None` y los tests emiten `SKIP bindings.draco: ...`
-con `B3D-0063` en el importador; nunca fingen decodificación.
+con `C3D-0063` en el importador; nunca fingen decodificación.
 
 ## Flujo desde el host
 

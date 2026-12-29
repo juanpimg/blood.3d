@@ -1,19 +1,19 @@
 # Guía de migración desde three.js
 
-Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry.3d** (Blood 0.0.19). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
+Esta guía mapea los conceptos más habituales de **three.js** a sus equivalentes en **cherry3d** (Blood 0.0.19). Está pensada tanto para humanos como para sesiones de IA que portan escenas, utilidades o flujos de render.
 
-> **Principio general:** cherry.3d sustituye referencias mutables con GC por **handles generacionales** de 8 B (`Handle`, `NodeId`, `AssetId`, …), ownership explícito con `close()` y servicios explícitos sin globales mutables ni singletons ocultos.
+> **Principio general:** cherry3d sustituye referencias mutables con GC por **handles generacionales** de 8 B (`Handle`, `NodeId`, `AssetId`, …), ownership explícito con `close()` y servicios explícitos sin globales mutables ni singletons ocultos.
 
 ## 1. Tabla de equivalencias (35+ conceptos)
 
-| # | three.js | cherry.3d | Paquete / Notas |
+| # | three.js | cherry3d | Paquete / Notas |
 |---|---|---|---|
 | 1 | `Object3D` | `Node` + `NodeId` | `cherry3d.scene`: grafo plano por generaciones (`SceneGraph`). |
 | 2 | `Group` | `Scene.add_group` | `cherry3d.scene`: payload `Payload.Group`. |
 | 3 | `Scene` | `Scene` | `cherry3d.scene`: dueño único de grafo, nombres, stores y `close()`. |
 | 4 | `Mesh` | `Scene.add_mesh` + `Geometry` + `Material` | Datos separados: nodo en `scene`, buffers en `geometry`/`resource`, material en `material`. |
 | 5 | `InstancedMesh` | `Instance` / `Scene.add_instance` | `cherry3d.scene` + `cherry3d.geometry` (`instancing`). |
-| 6 | `SkinnedMesh` / `Skeleton` | `Skin` / `Scene.add_skin` / `update_skins` | `cherry3d.scene`: valida joints generacionalmente (`B3D-0050` si muere un joint). |
+| 6 | `SkinnedMesh` / `Skeleton` | `Skin` / `Scene.add_skin` / `update_skins` | `cherry3d.scene`: valida joints generacionalmente (`C3D-0050` si muere un joint). |
 | 7 | `LOD` | `LodGroup` | `cherry3d.scene`: selección discreta y dithering Bayer 4×4 determinista. |
 | 8 | `Sprite` / `SpriteMaterial` | `Sprite` / `SpriteDesc` | `cherry3d.scene`: datos de billboard sin estado GPU. |
 | 9 | `Points` / partículas | `ParticleSystem` | `cherry3d.scene`: simulación CPU de capacidad fija (0 allocs por `step`). |
@@ -32,7 +32,7 @@ Esta guía mapea los conceptos más habituales de **three.js** a sus equivalente
 | 22 | `WebGLRenderer` (contrato) | `Renderer` + `Frame`/`EncodedFrame`/`Submitted` | `cherry3d.render`: tokens lineales de 8 B para impedir uso fuera de orden. |
 | 23 | Render queue / sorting | `RenderList` + `DrawItem` (56 B) | `cherry3d.render`: claves deterministas opaco/transparente + frustum culling. |
 | 24 | Software fallback | `cherry3d.render.cpu` | Clipping homogéneo, interpolación perspectiva-correcta, texturas, blending y deformación. |
-| 25 | `EffectComposer` / `RenderPass` / `UnrealBloomPass` / `ShaderPass` | `EffectComposer` + `PassGraph` + `HdrBuffer` | `cherry3d.render.post` + `cherry3d.render.gpu`: grafo topológico (`B3D-0051` ante ciclos). |
+| 25 | `EffectComposer` / `RenderPass` / `UnrealBloomPass` / `ShaderPass` | `EffectComposer` + `PassGraph` + `HdrBuffer` | `cherry3d.render.post` + `cherry3d.render.gpu`: grafo topológico (`C3D-0051` ante ciclos). |
 | 26 | `WebGLRenderTarget` | `RenderTargetDesc` + `TargetFormat` | `cherry3d.render.gpu`. |
 | 27 | `Raycaster` | `PickIndex` + `Bvh` | `cherry3d.pick`: Möller–Trumbore y BVH SAH plano iterativo. |
 | 28 | `OrbitControls` / `FirstPersonControls` | `Orbit` / `FirstPerson` | `cherry3d.controls`: estado puro sin DOM ni listeners ocultos. |
@@ -44,24 +44,24 @@ Esta guía mapea los conceptos más habituales de **three.js** a sus equivalente
 | 34 | `OBJLoader` / `MTLLoader` / `PLYLoader` / `STLLoader` | `cherry3d.loaders.formats` | `parse_obj`, `parse_mtl`, `parse_ply` (ASCII/LE), `parse_stl` (ASCII/binario). |
 | 35 | `RGBELoader` / `TGALoader` / `KTX2` / `DDS` / `DataUtils` | `cherry3d.loaders.textures` | `decode_rgbe_hdr`, `decode_tga`, `decode_ppm`, `parse_ktx2_header`, `parse_dds_header`, `f32_to_f16`/`f16_to_f32`. |
 | 36 | `AxesHelper`, `GridHelper`, `BoxHelper`, `ArrowHelper`, `CameraHelper`, `SkeletonHelper`, `PolarGridHelper`, `PlaneHelper` | `cherry3d.debug` | Geometría pura `LineBuilder` (`LINE_STRIDE = 28`), `Stats` e `InspectorSnapshot`. |
-| 37 | `LoadingManager` / caché | `AssetStore` + `SliceSource` | `cherry3d.assets`: LRU con pins, `budget_bytes` y errores `B3D-0052..0055`. |
+| 37 | `LoadingManager` / caché | `AssetStore` + `SliceSource` | `cherry3d.assets`: LRU con pins, `budget_bytes` y errores `C3D-0052..0055`. |
 | 38 | `Clock` / `Timer` / `MathUtils` | `Clock` / `Timer` / `mathdet` / `MathUtils` | `cherry3d.core`: reloj virtual y matemática determinista sin FMA/fast-math. |
 
 ## 2. Decisiones arquitectónicas clave
 
 ### D-03 · Eventos y mensajes en lugar de `EventDispatcher`
 
-En three.js muchos objetos heredan de `EventDispatcher` y registran closures ocultos con `addEventListener`. En cherry.3d **no hay dispatchers globales ni callbacks escondidos en el grafo**:
+En three.js muchos objetos heredan de `EventDispatcher` y registran closures ocultos con `addEventListener`. En cherry3d **no hay dispatchers globales ni callbacks escondidos en el grafo**:
 
 - Los controles (`cherry3d.controls`) y la animación (`cherry3d.animation`) devuelven valores y eventos explícitos (`collect_markers`, `PickHit`, estados actualizados).
-- Las fallas de validación y carga devuelven errores tipados con códigos estables `B3D-XXXX` registrados en [`docs/errors.md`](errors.md), nunca excepciones silenciosas.
+- Las fallas de validación y carga devuelven errores tipados con códigos estables `C3D-XXXX` registrados en [`docs/errors.md`](errors.md), nunca excepciones silenciosas.
 
 ### D-04 · Descriptores de uniforms y `FrameRing` en lugar de `WebGLUniforms`
 
 En lugar de mutar mapas dinámicos por string en cada draw:
 
 - `cherry3d.shader` declara `Uniform` y `UniformsGroup` con layout WGSL estático sobre `pkg/shader`.
-- `cherry3d.render.gpu` graba `GpuCommand` (`BindPipeline`, `BindGeometry`, `DrawIndexed`) eliminando binds redundantes y respetando el presupuesto del ring (`B3D-0035: TooManyDraws`).
+- `cherry3d.render.gpu` graba `GpuCommand` (`BindPipeline`, `BindGeometry`, `DrawIndexed`) eliminando binds redundantes y respetando el presupuesto del ring (`C3D-0035: TooManyDraws`).
 - `cherry3d.host.web` reproduce el stream grabado con `replay_commands` sobre WebGL2.
 
 ## 3. Lista rápida de comprobación al portar una escena

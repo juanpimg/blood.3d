@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.host.web.gl
 
-Backend WebGL2 de cherry.3d: emite comandos reales de GPU desde wasm.
+Backend WebGL2 de cherry3d: emite comandos reales de GPU desde wasm.
 
 ## Piezas
 
@@ -13,7 +13,7 @@ Backend WebGL2 de cherry.3d: emite comandos reales de GPU desde wasm.
 - `update.blood`: `GlBufferKind` (`Array=1`, `Index=2`, `Instance=3`) y los
   helpers `update_buffer`, `update_f32_buffer`, `update_u32_buffer` y
   `update_texture` sobre recursos ya residentes, con `bool` de éxito.
-- `GlError`: códigos `B3D-0037..0039`.
+- `GlError`: códigos `C3D-0037..0039`.
 
 ## Actualización incremental (Lote 3)
 
@@ -43,7 +43,7 @@ versionado implícito por hash del contenido sombra.
 `host.gl_timed_frame(fn)`): usa `EXT_disjoint_timer_query_webgl2`
 (`TIME_ELAPSED_EXT`, `GPU_DISJOINT_EXT`, mediana en ms de las queries
 completadas) y, si la extensión falta, cae a `performance.now() + gl.finish()`.
-Nunca entra en `gl-host.js` para no inflar `B-JS-GLUE`. `blood-gltf.html` y
+Nunca entra en `gl-host.js` para no inflar `B-JS-GLUE`. `cherry3d-gltf.html` y
 `gl-host-tests.html` publican el campo aditivo `gpu_ms` en `report`.
 
 ## Modo por lotes (`GlBatch`)
@@ -77,7 +77,7 @@ que queda es de tamaño y arranque.
 
 ## Medido
 
-`bench/browser/blood-bench.html` contra three.js en el mismo Chrome y el mismo
+`bench/browser/cherry3d-bench.html` contra three.js en el mismo Chrome y el mismo
 driver: **0,20 ms p50 frente a 1,30 ms**. Ver `bench/comparison-threejs.md`,
 incluidas sus salvedades.
 

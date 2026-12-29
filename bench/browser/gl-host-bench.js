@@ -225,7 +225,7 @@ export function glHostAudit() {
 
 // ---- L8a: production GLSL ES 3.00 descriptors and PBR host extension ----
 // Shaders are generated from pkg/cherry3d/host.web/gl/pbr.blood in ./shaders.js;
-// re-exported here for existing harnesses (blood-material-chart.html, showcase-gpu.js).
+// re-exported here for existing harnesses (cherry3d-material-chart.html, showcase-gpu.js).
 import { GLSL_PBR_VS, GLSL_SHADOW_FS, GLSL_PBR_FS, GLSL_POST_VS, GLSL_POST_FS }
   from './shaders.js';
 export { GLSL_PBR_VS, GLSL_SHADOW_FS, GLSL_PBR_FS, GLSL_POST_VS, GLSL_POST_FS };

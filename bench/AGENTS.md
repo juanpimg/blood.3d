@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.bench
 
-Herramienta **nativa** de medición de cherry.3d: el comparador de baselines
+Herramienta **nativa** de medición de cherry3d: el comparador de baselines
 (`cherry3d.bench.main`) y los micro-benchmarks que descubre `blood bench`. No es
 test-only (su CLI usa `std.sys`), pero tampoco entra en un bundle de producción:
 es una herramienta de desarrollo.

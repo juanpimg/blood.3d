@@ -29,7 +29,7 @@ against, with the machine and toolchain versions that produced it.
 - `version`: Schema version of the file.
 - `hardware`: Machine description; two different ones are never compared.
 - `blood`: Blood toolchain version.
-- `cherry3d`: cherry.3d version.
+- `cherry3d`: cherry3d version.
 - `head`: Git HEAD of the build that produced the baseline (provenance only).
 - `entries`: One entry per benchmark.
 

@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.video
 
-Arnés determinista para que un agente de IA produzca vídeos con cherry.3d desde
+Arnés determinista para que un agente de IA produzca vídeos con cherry3d desde
 código Blood. Es la única excepción acotada bajo `pkg/cherry3d/*` que nombra
 `std.sys.Fs` y `std.os.args`: solo E/S del proyecto (assets declarados, PNG,
 RGBA8 crudo y stats); sin reloj real, red ni entorno de negocio.
@@ -125,7 +125,7 @@ son propiedad del llamador:
 - `timeline.blood`: `Transition`, `Track`, `TimelineSample`, `evaluate_timeline`,
   `Timeline.shot_at`/`transition_alpha`, easing (lineal, smoothstep, cúbico y
   Bézier) y sincronización por beat/time. Usa `Shot` y `FilmError` de
-  `film.blood`: no introduce códigos `B3D-*` nuevos.
+  `film.blood`: no introduce códigos `C3D-*` nuevos.
 - `audio.blood`: `AudioBuffer` a `SAMPLE_RATE = 44100`, `synth_tone`,
   `synth_noise` (LCG sembrada de estado explícito), `synth_envelope` (ADSR),
   `mix_audio` (`Clamp`/`Soft`), `audio_from_clips` sobre eventos de `Timeline`,

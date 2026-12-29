@@ -88,13 +88,13 @@ pub enum AnimError {
     BadCubicLayout { track: u32 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0046` .. `B3D-0049`.
-pub fn AnimError.b3d_id(e: AnimError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0046` .. `C3D-0049`.
+pub fn AnimError.c3d_id(e: AnimError) -> str {
     match e {
-        .EmptyTrack { .. } => "B3D-0046"
-        .KeyCountMismatch { .. } => "B3D-0047"
-        .UnsortedTimes { .. } => "B3D-0048"
-        .BadCubicLayout { .. } => "B3D-0049"
+        .EmptyTrack { .. } => "C3D-0046"
+        .KeyCountMismatch { .. } => "C3D-0047"
+        .UnsortedTimes { .. } => "C3D-0048"
+        .BadCubicLayout { .. } => "C3D-0049"
     }
 }
 

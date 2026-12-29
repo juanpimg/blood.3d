@@ -1,17 +1,17 @@
 namespace cherry3d.core
 
-test "error: every code has a stable B3D id" {
-    assert (CoreError.InvalidHandle { index: 3, generation: 7 }).b3d_id() == "B3D-0001"
-    assert (CoreError.NameNotFound { index: 3, owner: 1 }).b3d_id() == "B3D-0002"
-    assert (CoreError.CapacityExceeded { requested: 99 }).b3d_id() == "B3D-0003"
-    assert (CoreError.OutOfMemory { requested: 99 }).b3d_id() == "B3D-0004"
+test "error: every code has a stable C3D id" {
+    assert (CoreError.InvalidHandle { index: 3, generation: 7 }).c3d_id() == "C3D-0001"
+    assert (CoreError.NameNotFound { index: 3, owner: 1 }).c3d_id() == "C3D-0002"
+    assert (CoreError.CapacityExceeded { requested: 99 }).c3d_id() == "C3D-0003"
+    assert (CoreError.OutOfMemory { requested: 99 }).c3d_id() == "C3D-0004"
 }
 
 test "error: describe names the code, the path and the suggestion" {
     let out = std.bytes.Bytes.new()
     (CoreError.InvalidHandle { index: 3, generation: 7 }).describe(mut out)
     let text = out.to_str() ?? ""
-    assert text.contains("B3D-0001")
+    assert text.contains("C3D-0001")
     assert text.contains("index=3")
     assert text.contains("generation=7")
     assert text.contains("suggestion:")

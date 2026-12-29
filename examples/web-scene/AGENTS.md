@@ -17,7 +17,7 @@ blood build --emit cdylib --release --target wasm32-unknown-unknown -o ../../dis
 cd ../../bench/browser && cp ../../dist/web-scene.wasm .
 python3 serve.py &
 google-chrome-stable --headless=new --no-sandbox --enable-unsafe-swiftshader \
-  --window-size=640,360 --user-data-dir=/tmp/ws "http://127.0.0.1:8792/blood-bench.html"
+  --window-size=640,360 --user-data-dir=/tmp/ws "http://127.0.0.1:8792/cherry3d-bench.html"
 cat result.json
 ```
 

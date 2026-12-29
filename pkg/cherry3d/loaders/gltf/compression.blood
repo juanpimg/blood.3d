@@ -1,6 +1,6 @@
 namespace cherry3d.loaders.gltf
 
-/// Typed error reported by glTF compression/extension decoders (`B3D-0063..0064`).
+/// Typed error reported by glTF compression/extension decoders (`C3D-0063..0064`).
 @derive(Copy, Eq, Show)
 pub enum GltfCompError {
     /// `KHR_draco_mesh_compression` requires linking `bindings.draco`.
@@ -9,11 +9,11 @@ pub enum GltfCompError {
     CorruptStream { offset: u64 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0063` .. `B3D-0064`.
-pub fn GltfCompError.b3d_id(e: GltfCompError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0063` .. `C3D-0064`.
+pub fn GltfCompError.c3d_id(e: GltfCompError) -> str {
     match e {
-        .DracoNotLinked => "B3D-0063"
-        .CorruptStream { .. } => "B3D-0064"
+        .DracoNotLinked => "C3D-0063"
+        .CorruptStream { .. } => "C3D-0064"
     }
 }
 
@@ -155,8 +155,8 @@ fn declared(raw: view RawDoc, name: str) -> bool {
 
 /// Diagnostics for compressed geometry in `raw` whose codec is not linked.
 ///
-/// Draco primitives need `bindings.draco` (`B3D-0063`) and meshopt buffer
-/// views need an external meshopt decoder (`B3D-0064`). No decoding is
+/// Draco primitives need `bindings.draco` (`C3D-0063`) and meshopt buffer
+/// views need an external meshopt decoder (`C3D-0064`). No decoding is
 /// invented here; the scene importer uses these strings to report non-fatal
 /// diagnostics and skip compressed primitives without trapping.
 pub fn compression_diagnostics(raw: view RawDoc) -> Vec<str> {
@@ -176,10 +176,10 @@ pub fn compression_diagnostics(raw: view RawDoc) -> Vec<str> {
         }
     }
     if draco_prims > 0u64 || declared(raw, "KHR_draco_mesh_compression") {
-        out.push("B3D-0063: KHR_draco_mesh_compression needs bindings.draco")
+        out.push("C3D-0063: KHR_draco_mesh_compression needs bindings.draco")
     }
     if meshopt_views > 0u64 || declared(raw, "EXT_meshopt_compression") {
-        out.push("B3D-0064: EXT_meshopt_compression needs a meshopt codec")
+        out.push("C3D-0064: EXT_meshopt_compression needs a meshopt codec")
     }
     out
 }

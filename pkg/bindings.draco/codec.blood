@@ -48,8 +48,8 @@ pub fn decode_buffer(bytes: [u8])
     if hdr is .None { fail DracoCodecError.Failed }
     let exe = codec_path() ?? fail DracoCodecError.Unavailable
     let dir = std.sys.Env.var("CHERRY3D_CODEC_DIR") ?? "/tmp/opencode/codecs"
-    let (pid, nonce) = std.sys.Fs.temp_seed("b3d_draco")
-    let tag = "b3d_draco_${hex_of(bytes)}_${pid}_${nonce}"
+    let (pid, nonce) = std.sys.Fs.temp_seed("c3d_draco")
+    let tag = "c3d_draco_${hex_of(bytes)}_${pid}_${nonce}"
     let in_path = std.path.join(dir, "${tag}.drc")
     let out_path = std.path.join(dir, "${tag}.obj")
     std.sys.Fs.make_dir_all(dir) catch { _ => fail DracoCodecError.Failed }

@@ -1,7 +1,7 @@
 # Determinismo y goldens
 
 Política de §5.2 del
-[roadmap](superpowers/plans/2026-12-23-cherry-3d-roadmap.md), completa.
+[roadmap](superpowers/plans/2026-12-23-cherry3d-roadmap.md), completa.
 
 **Aritmética fijada.** `cherry3d.core.mathdet` implementa `exp`, `log`, `pow`,
 `sin` y `cos` con tabla de ULP y las usan el rasterizador y el intérprete de

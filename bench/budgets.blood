@@ -229,7 +229,7 @@ pub const BUDGETS: [Budget; 51] = [
     Budget { id: "B-ALLOC-DECODE", unit: "copies, allocs, bytes/decode",
              primary: 8u64, secondary: 800u64, tertiary: 600000u64,
              gate: .Dura, since: "M28", ordered: true, state: .Provisional },
-    // B-GLUE-LOADER: byte size of `bench/browser/blood-loader.js`.
+    // B-GLUE-LOADER: byte size of `bench/browser/cherry3d-loader.js`.
     Budget { id: "B-GLUE-LOADER", unit: "bytes", primary: 2048u64,
              gate: .Dura, since: "M28", state: .Provisional },
     // Tren 2 · realistic render engine (plan §0/§2 C9, all `.Provisional`).

@@ -16,9 +16,9 @@ pub struct DracoBindingSpec {
 /// The binding surface expected from the external Draco library.
 pub fn DracoBindingSpec.default() -> DracoBindingSpec {
     DracoBindingSpec {
-        decode_symbol: "b3d_draco_decode",
-        encode_symbol: "b3d_draco_encode",
-        free_symbol: "b3d_draco_free",
+        decode_symbol: "c3d_draco_decode",
+        encode_symbol: "c3d_draco_encode",
+        free_symbol: "c3d_draco_free",
         max_version: 210u32,
     }
 }

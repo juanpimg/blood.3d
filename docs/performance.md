@@ -1,7 +1,7 @@
 # Rendimiento y presupuestos
 
 Resumen de §4 y §5.4 del
-[roadmap](superpowers/plans/2026-12-23-cherry-3d-roadmap.md). La tabla completa
+[roadmap](superpowers/plans/2026-12-23-cherry3d-roadmap.md). La tabla completa
 de presupuestos `B-*` vive en el roadmap (§4) y, desde M0, en
 `bench/budgets.blood` (51 filas: 31 congeladas, 11 calibradas y 9
 provisionales — 3 de hot paths de M28 y 6 del Tren 2); los techos de tamaño
@@ -72,7 +72,7 @@ sección; no hay un segundo protocolo.
 
 - **Hardware de referencia** documentado en `bench/HARDWARE.md` con modelos
   exactos de CPU, GPU, RAM, SO y driver, gobernador en `performance`. Cada
-  baseline JSON guarda el hardware y la versión de Blood y de cherry.3d.
+  baseline JSON guarda el hardware y la versión de Blood y de cherry3d.
 - **Entorno wasm** declarado: Chromium headless con versión pinneada, SIMD on,
   hilos según la decisión `Q-08`, hardware de referencia. El mismo entorno se
   guarda en cada baseline wasm.
@@ -95,7 +95,7 @@ sección; no hay un segundo protocolo.
 `blood bench --compare` compara el checksum `ck` del compilador literalmente,
 pero `ck` escala con `ips` (iteraciones por muestra, autocalibradas en cada
 ejecución): dos corridas tranquilas del mismo build producen `ips` distintos y
-fallan con `CHECKSUM_MISMATCH`, no por una regresión. El protocolo de cherry.3d
+fallan con `CHECKSUM_MISMATCH`, no por una regresión. El protocolo de cherry3d
 normaliza antes de comparar:
 
 1. **Normalización** (`tools/bench-baseline.py normalize`, cableada en

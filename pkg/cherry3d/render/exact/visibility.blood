@@ -58,7 +58,7 @@ pub fn ExactVisibility.write_pixel(mut v: ExactVisibility, x: u32, y: u32,
     v.depth[at] = clamp_u32(q16_from_f32(depth))
 }
 
-/// Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.
+/// Encodes `ExactVisibility` into an unpadded `C3DX` v1 byte slice.
 pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8> {
     let out = Vec.new<u8>()
     put_u8(mut out, 0x42u8)
@@ -83,7 +83,7 @@ pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8> {
     out
 }
 
-/// Decodes a `B3DX` v1 visibility byte slice.
+/// Decodes a `C3DX` v1 visibility byte slice.
 pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError } {
     let r = reader_new(bytes)
     let _ = check_header(mut r)?
@@ -104,7 +104,7 @@ pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError } {
     ExactVisibility { width, height, tri_id, bary, depth }
 }
 
-/// BLAKE3 hash of the canonical `B3DX` encoding of `v`.
+/// BLAKE3 hash of the canonical `C3DX` encoding of `v`.
 pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32] {
     std.hash.blake3(encode_visibility(v))
 }

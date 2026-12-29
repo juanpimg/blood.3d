@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.core
 
-Núcleo puro de `cherry.3d`: ids, interner de nombres y errores POD. Solo nombra
+Núcleo puro de `cherry3d`: ids, interner de nombres y errores POD. Solo nombra
 `std` (sin FFI, sin `std.sys`, sin `ui`). Los layouts que publica están
 congelados en M0 y documentados en `docs/layouts.md`.
 
@@ -11,7 +11,7 @@ congelados en M0 y documentados en `docs/layouts.md`.
 - `StrId` (`index: u32`, `owner: u32`) y `Names` con `Names.new(owner)`,
   `Names.intern(mut n, s)`, `Names.resolve(n, id)` y `Names.len(n)`.
 - `CoreError` con las variantes `InvalidHandle`, `NameNotFound`,
-  `CapacityExceeded` y `OutOfMemory`, más `CoreError.b3d_id(e)` y
+  `CapacityExceeded` y `OutOfMemory`, más `CoreError.c3d_id(e)` y
   `CoreError.describe(e, mut out)`.
 - `SLOT_NONE` (`std.u32.MAX`) y `Arena<T: Discard>` con `Arena.new<T>()`,
   `insert(mut a, move value)`, `remove(mut a, h)`, `get(a, h)`,

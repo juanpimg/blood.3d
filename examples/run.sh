@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runner único para ejemplos nativos y wasm32 de cherry.3d (M14/M23).
+# Runner único para ejemplos nativos y wasm32 de cherry3d (M14/M23).
 set -eu
 cd "$(dirname "$0")/.."
 BLOOD="${BLOOD:-$HOME/.blood/bin/blood}"

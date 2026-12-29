@@ -48,7 +48,7 @@ priv fn try_read_pixels(submitted: cherry3d.render.Submitted, mut dst: [u8], rec
     try { .Ok(cherry3d.render.Renderer.read_pixels(submitted, mut dst, rect, .Rgba8Srgb)?) } catch { e => .Err(e) }
 }
 
-/// `begin_frame` on an explicit descriptor, consumed immediately: the `B3D` id
+/// `begin_frame` on an explicit descriptor, consumed immediately: the `C3D` id
 /// of its failure, or "" when it succeeded.
 priv fn begin_code_of(desc: cherry3d.render.FrameDesc) -> str needs { cherry3d.render.Renderer } {
     match try_begin_frame(desc) {
@@ -56,7 +56,7 @@ priv fn begin_code_of(desc: cherry3d.render.FrameDesc) -> str needs { cherry3d.r
             cherry3d.render.Renderer.abort(move frame)
             ""
         }
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
 }
 
@@ -82,14 +82,14 @@ priv fn poison_by_reentry() -> (str, str) needs { cherry3d.render.Renderer } {
     }
     let second = match try_begin_pass(mut frame, pass_clear(8u32, 8u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     let finished = match try_finish(move frame) {
         .Ok(encoded) => {
             cherry3d.render.Renderer.discard(move encoded)
             ""
         }
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     (second, finished)
 }
@@ -122,7 +122,7 @@ priv fn poison_by_end_pass() -> str needs { cherry3d.render.Renderer } {
     }
     let code = match try_end_pass(mut frame) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     cherry3d.render.Renderer.abort(move frame)
     code
@@ -136,7 +136,7 @@ priv fn first_pass_load_code() -> str needs { cherry3d.render.Renderer } {
     }
     let code = match try_begin_pass(mut frame, pass_load(8u32, 8u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     cherry3d.render.Renderer.abort(move frame)
     code
@@ -151,7 +151,7 @@ priv fn bad_pass_code(desc: cherry3d.render.PassDesc) -> str needs { cherry3d.re
     }
     let code = match try_begin_pass(mut frame, desc) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     cherry3d.render.Renderer.abort(move frame)
     code
@@ -195,7 +195,7 @@ priv fn discard_then_read_code() -> str needs { cherry3d.render.Renderer } {
     let dst = Vec.filled(8u64 * 8u64 * 4u64, 0u8)
     let code = match try_read_pixels(submitted, mut dst, full_rect(8u32, 8u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     cherry3d.render.Renderer.present(move submitted)
     code
@@ -233,7 +233,7 @@ priv fn readback_codes() -> (str, str, str, u64) needs { cherry3d.render.Rendere
     let full = Vec.filled(8u64 * 8u64 * 4u64, 0u8)
     let early = match try_read_pixels(submitted, mut full, full_rect(8u32, 8u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     match try_wait(mut submitted) {
         .Ok(_) => (),
@@ -244,12 +244,12 @@ priv fn readback_codes() -> (str, str, str, u64) needs { cherry3d.render.Rendere
     }
     let outside = match try_read_pixels(submitted, mut full, rect_of(6u32, 0u32, 4u32, 4u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     let small = Vec.filled(8u64, 0u8)
     let short = match try_read_pixels(submitted, mut small, rect_of(2u32, 3u32, 4u32, 2u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     let dst = Vec.filled(32u64, 0u8)
     let written = match try_read_pixels(submitted, mut dst, rect_of(2u32, 3u32, 4u32, 2u32)) {
@@ -272,7 +272,7 @@ priv fn stale_token_code() -> str needs { cherry3d.render.Renderer } {
     let forged = cherry3d.render.Frame.from_id(old)
     let code = match try_begin_pass(mut forged, pass_clear(8u32, 8u32)) {
         .Ok(_) => "",
-        .Err(e) => e.b3d_id(),
+        .Err(e) => e.c3d_id(),
     }
     cherry3d.render.Renderer.abort(move forged)
     let unknown = cherry3d.render.Frame.from_id(9_999u64)
@@ -596,8 +596,8 @@ test "frame: two passes are numbered 0 and 1 in order" {
 test "frame: a second begin_pass without end_pass poisons the frame" {
     provide { cherry3d.render.Renderer.Cpu } {
         let (second, finished) = poison_by_reentry()
-        assert second == "B3D-0012"
-        assert finished == "B3D-0011"
+        assert second == "C3D-0012"
+        assert finished == "C3D-0011"
         // `finish` consumed the token even on failure: nothing stays alive.
         assert CpuTape.live_frames() == 0u64
     }
@@ -615,37 +615,37 @@ test "frame: abort closes a poisoned frame and pools its target" {
 
 test "frame: end_pass with no open pass is NoPass and poisons the frame" {
     provide { cherry3d.render.Renderer.Cpu } {
-        assert poison_by_end_pass() == "B3D-0013"
+        assert poison_by_end_pass() == "C3D-0013"
         assert CpuTape.live_frames() == 0u64
     }
 }
 
 test "frame: the first pass of a frame must clear" {
     provide { cherry3d.render.Renderer.Cpu } {
-        assert first_pass_load_code() == "B3D-0019"
+        assert first_pass_load_code() == "C3D-0019"
         assert CpuTape.live_frames() == 0u64
     }
 }
 
 test "frame: StoreOp.Discard makes a later readback fail" {
     provide { cherry3d.render.Renderer.Cpu } {
-        assert discard_then_read_code() == "B3D-0023"
+        assert discard_then_read_code() == "C3D-0023"
         assert CpuTape.live_frames() == 0u64
     }
 }
 
 test "frame: an invalid or unsupported target never grows live_frames" {
     provide { cherry3d.render.Renderer.Cpu } {
-        assert begin_code(0u32, 0u32) == "B3D-0014"
-        assert begin_code(0u32, 8u32) == "B3D-0014"
-        assert begin_code(cherry3d.render.MAX_TARGET_DIM + 1u32, 8u32) == "B3D-0014"
-        assert begin_code(8u32, cherry3d.render.MAX_TARGET_DIM + 1u32) == "B3D-0014"
+        assert begin_code(0u32, 0u32) == "C3D-0014"
+        assert begin_code(0u32, 8u32) == "C3D-0014"
+        assert begin_code(cherry3d.render.MAX_TARGET_DIM + 1u32, 8u32) == "C3D-0014"
+        assert begin_code(8u32, cherry3d.render.MAX_TARGET_DIM + 1u32) == "C3D-0014"
         let unsupported = cherry3d.render.FrameDesc.new(
             cherry3d.render.RenderTarget { id: 1u32, ..cherry3d.render.RenderTarget.default(8u32, 8u32) })
-        assert begin_code_of(unsupported) == "B3D-0015"
+        assert begin_code_of(unsupported) == "C3D-0015"
         let msaa = cherry3d.render.FrameDesc.new(
             cherry3d.render.RenderTarget { samples: 2u32, ..cherry3d.render.RenderTarget.default(8u32, 8u32) })
-        assert begin_code_of(msaa) == "B3D-0014"
+        assert begin_code_of(msaa) == "C3D-0014"
         assert CpuTape.live_frames() == 0u64
         // A valid edge-of-range target is accepted.
         assert begin_code(cherry3d.render.MAX_TARGET_DIM, 1u32) == ""
@@ -655,11 +655,11 @@ test "frame: an invalid or unsupported target never grows live_frames" {
 test "frame: a pass may not disagree with the frame's target, viewport or clear" {
     provide { cherry3d.render.Renderer.Cpu } {
         let other = cherry3d.render.RenderTarget { id: 1u32, ..cherry3d.render.RenderTarget.default(8u32, 8u32) }
-        assert bad_pass_code(cherry3d.render.PassDesc.default(other)) == "B3D-0017"
-        assert bad_pass_code(pass_viewport(8u32, 8u32, 6u32, 0u32, 4u32, 4u32)) == "B3D-0016"
-        assert bad_pass_code(pass_viewport(8u32, 8u32, 0u32, 0u32, 0u32, 4u32)) == "B3D-0016"
-        assert bad_pass_code(pass_clear_depth(8u32, 8u32, 1.5f32)) == "B3D-0018"
-        assert bad_pass_code(pass_clear_depth(8u32, 8u32, -0.5f32)) == "B3D-0018"
+        assert bad_pass_code(cherry3d.render.PassDesc.default(other)) == "C3D-0017"
+        assert bad_pass_code(pass_viewport(8u32, 8u32, 6u32, 0u32, 4u32, 4u32)) == "C3D-0016"
+        assert bad_pass_code(pass_viewport(8u32, 8u32, 0u32, 0u32, 0u32, 4u32)) == "C3D-0016"
+        assert bad_pass_code(pass_clear_depth(8u32, 8u32, 1.5f32)) == "C3D-0018"
+        assert bad_pass_code(pass_clear_depth(8u32, 8u32, -0.5f32)) == "C3D-0018"
         assert CpuTape.live_frames() == 0u64
     }
 }
@@ -667,9 +667,9 @@ test "frame: a pass may not disagree with the frame's target, viewport or clear"
 test "frame: read_pixels needs wait, a fitting rect and a big enough dst" {
     provide { cherry3d.render.Renderer.Cpu } {
         let (early, outside, short, written) = readback_codes()
-        assert early == "B3D-0022"
-        assert outside == "B3D-0020"
-        assert short == "B3D-0021"
+        assert early == "C3D-0022"
+        assert outside == "C3D-0020"
+        assert short == "C3D-0021"
         // The valid readback writes exactly rect.width * rect.height * 4 bytes.
         assert written == 32u64
         assert CpuTape.live_frames() == 0u64
@@ -678,7 +678,7 @@ test "frame: read_pixels needs wait, a fitting rect and a big enough dst" {
 
 test "frame: a stale or forged id is UnknownFrame and abort still consumes it" {
     provide { cherry3d.render.Renderer.Cpu } {
-        assert stale_token_code() == "B3D-0010"
+        assert stale_token_code() == "C3D-0010"
         assert CpuTape.live_frames() == 0u64
     }
 }

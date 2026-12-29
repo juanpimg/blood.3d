@@ -12,11 +12,11 @@ pub enum CpuDrawError {
 }
 
 /// Stable diagnostic...
-pub fn CpuDrawError.b3d_id(e: CpuDrawError) -> str {
+pub fn CpuDrawError.c3d_id(e: CpuDrawError) -> str {
     match e {
-        .IndexOutOfRange { .. } => "B3D-0029"
-        .RunOutOfRange { .. } => "B3D-0030"
-        .ShortVertexStream { .. } => "B3D-0031"
+        .IndexOutOfRange { .. } => "C3D-0029"
+        .RunOutOfRange { .. } => "C3D-0030"
+        .ShortVertexStream { .. } => "C3D-0031"
     }
 }
 

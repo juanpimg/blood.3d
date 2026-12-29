@@ -21,7 +21,7 @@ sin FFI nativa ni `ui`. Único paquete bajo `loaders/*` autorizado a nombrar
 2. Solo se materializan el chunk JSON (≤ `STREAM_MAX_JSON` = 16 MiB) y una
    ventana deslizante de `STREAM_WINDOW` = 1 MiB sobre el chunk BIN (`Win`);
    nunca se carga el BIN completo en memoria.
-3. La validación y los códigos `B3D-*` son idénticos a los de
+3. La validación y los códigos `C3D-*` son idénticos a los de
    `cherry3d.loaders.gltf.decode`: se reutilizan `span_of_len`, `check_stride`,
    `check_span_fit`, `sparse_block_len`, `sparse_index_check` y
    `check_prim_structure`, con los mismos errores `GltfError`.

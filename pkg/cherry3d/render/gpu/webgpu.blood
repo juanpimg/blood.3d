@@ -105,7 +105,7 @@ pub fn WebGpuAdapter.supports_pass(a: WebGpuAdapter, d: WebGpuPassDesc) -> bool 
 /// Encodes a `FrameRecording` into a deterministic WebGPU command tape.
 ///
 /// Validates the pass and every draw against adapter limits before emitting
-/// anything, so an oversized frame fails with a `B3D` code rather than a device
+/// anything, so an oversized frame fails with a `C3D` code rather than a device
 /// error. Index data and the packed mat4 instance stream are bounded by
 /// `maxBufferSize`; `max_storage_buffers` limits shader-stage bindings, not the
 /// number of instances in one draw. The host replays `commands` through its

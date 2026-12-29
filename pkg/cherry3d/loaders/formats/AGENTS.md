@@ -18,10 +18,10 @@ Cargadores secundarios de malla en Blood puro, fuera del core (M21).
   `<triangles>`/`<polylist>` (`<p>` + `<vcount>`, abanico).
 - **FBX** (`parse_fbx`, `decode_fbx_mesh`): binario 7.4 (terminador nulo de
   9 B) y 7.5+ (13 B), footer de ceros, triangulación en abanico con validación
-  de índices y rechazo de arrays comprimidos (`B3D-0059`, LD-09).
+  de índices y rechazo de arrays comprimidos (`C3D-0059`, LD-09).
 - Aritmética checked en los parses ASCII (`u64`/`i64`/`i32`, incluido
   `i64::MIN`): desbordamientos devuelven `.None` → `FormatError`.
-- Errores tipados `FormatError` (`B3D-0056..0059`), nunca traps ante truncamiento.
+- Errores tipados `FormatError` (`C3D-0056..0059`), nunca traps ante truncamiento.
 
 ## Cómo probar
 

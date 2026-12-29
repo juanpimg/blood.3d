@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.render.cpu
 
-Rasterizador software **determinista** de `cherry.3d`: el pipeline CPU completo de
+Rasterizador software **determinista** de `cherry3d`: el pipeline CPU completo de
 M4. Es un paquete **opcional** (fuera del bundle wasm mínimo) y el backend de los
 goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 
@@ -51,7 +51,7 @@ goldens: ninguna cifra de GPU se calibra contra él sin declararlo.
 - `DrawState`, `DrawStats`, `draw_triangle`, `draw_triangle_staged`,
   `draw_triangle_staged_into`, `draw_clip_triangle`, `draw_clip_triangle_into`,
   `draw_line`, `draw_line_into`, `clip_segment`, `draw_point`, `draw_point_into`.
-- `CpuDrawError` (`B3D-0029`..`B3D-0031`), `read_attribute`, `read_vertex`,
+- `CpuDrawError` (`C3D-0029`..`C3D-0031`), `read_attribute`, `read_vertex`,
   `validate_run`, `projected_y_range`, `draw_geometry`, `draw_geometry_into`,
   `draw_line_staged`, `draw_line_staged_into`, `draw_point_staged`,
   `draw_point_staged_into`.

@@ -326,7 +326,7 @@ class GpuHarnessSession:
                 for base in bases:
                     try:
                         base.mkdir(parents=True, exist_ok=True)
-                        self.profile_dir = Path(tempfile.mkdtemp(prefix="b3d-gpu-profile-", dir=base))
+                        self.profile_dir = Path(tempfile.mkdtemp(prefix="c3d-gpu-profile-", dir=base))
                         break
                     except OSError:
                         continue

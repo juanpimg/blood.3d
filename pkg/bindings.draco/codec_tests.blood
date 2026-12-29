@@ -63,8 +63,8 @@ test "codec: draco_decoder decodes the cube fixture into real attributes" {
 test "codec: truncated or invalid Draco bitstream fails with a typed error" {
     let bad = [68u8, 82u8, 65u8, 67u8, 79u8, 2u8, 2u8, 1u8, 1u8, 0u8, 0u8]
     let r = try { let _ = cherry3d.loaders.gltf.parse_draco_bitstream_header(bad)?; "" }
-        catch { e => e.b3d_id() }
-    assert r == "B3D-0064"
+        catch { e => e.c3d_id() }
+    assert r == "C3D-0064"
 }
 
 const DRACO_GLB_JSON: str = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"extensions\":{\"KHR_draco_mesh_compression\":{\"bufferView\":0,\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2}}}}]}],\"accessors\":[{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[-0.5,-0.5,-0.5],\"max\":[0.5,0.5,0.5]},{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\"},{\"componentType\":5126,\"count\":8,\"type\":\"VEC2\"},{\"componentType\":5123,\"count\":36,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":208}],\"buffers\":[{\"byteLength\":208}],\"extensionsUsed\":[\"KHR_draco_mesh_compression\"]}"

@@ -1,6 +1,6 @@
 # Contrato GPU
 
-Qué necesita `cherry.3d` de la capa GPU, qué ofrece hoy `pkg/gpu` 0.0.19 y qué
+Qué necesita `cherry3d` de la capa GPU, qué ofrece hoy `pkg/gpu` 0.0.19 y qué
 hacemos en M0 con cada hueco. La fuente de verdad del "hoy" es el código del
 paquete pinneado (`gpu 0.1.0`, tag `v0.0.19`, commit `2d107f137191`), leído con
 `blood map --sig pkg/gpu` y contrastado compilando en un paquete de sondeo.
@@ -9,7 +9,7 @@ Regla de decisión para M7: cada hueco termina **o** aceptado upstream **o**
 cubierto por un wrapper local testeado (`Gpu.Compat`). Nada entra en render sin
 una de las dos.
 
-## Firmas de `pkg/gpu` 0.0.19 que `cherry.3d` usa ya
+## Firmas de `pkg/gpu` 0.0.19 que `cherry3d` usa ya
 
 Estas son las firmas reales, copiadas de `pkg/gpu/service.blood`,
 `pkg/gpu/handles.blood` y `pkg/gpu/layout.blood`. El smoke de M0

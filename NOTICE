@@ -1,8 +1,8 @@
-cherry.3d
-Copyright (c) 2026 cherry.3d contributors
+cherry3d
+Copyright (c) 2026 cherry3d contributors
 
 Permissive core implementation in Blood 0.0.19 with zero vendored JS engines.
 
 - Conformance reference mapping: three.js r188 (MIT License) tracked as metadata in `docs/parity-status.json`.
 - Khronos glTF 2.0 specification formats & extensions implemented cleanly in native Blood.
-- Browser host glue (`bench/browser/gl-host.js`, `bench/browser/blood-loader.js`) is first-party MIT code driving WebGL2 from Blood WASM exports.
+- Browser host glue (`bench/browser/gl-host.js`, `bench/browser/cherry3d-loader.js`) is first-party MIT code driving WebGL2 from Blood WASM exports.

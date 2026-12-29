@@ -24,10 +24,10 @@ test "l9 scene deform: palette from joint worlds composes inverse bind and track
     let _ = Scene.close(mut s)
 }
 
-test "l9 scene deform: missing joint world reports B3D-0050 and falls back to identity" {
+test "l9 scene deform: missing joint world reports C3D-0050 and falls back to identity" {
     let skin = Skin.new(NODE_NONE, [NODE_NONE], [math.Mat4.IDENTITY])
     let err = Skin.update_palette_from_world(mut skin, [])
-    assert err is .Some(e) && e.b3d_id() == "B3D-0050"
+    assert err is .Some(e) && e.c3d_id() == "C3D-0050"
     assert !skin.valid
     assert skin.errors == 1u64
     assert skin.palette[0u64] == math.Mat4.IDENTITY

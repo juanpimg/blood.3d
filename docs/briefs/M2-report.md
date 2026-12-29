@@ -1,6 +1,6 @@
 # M2 · Informe de entrega — datos de render
 
-**Rama:** `m2-render-data` · **Worktree:** `/home/jp/Escritorio/Proyectos/cherry.3d-m2`
+**Rama:** `m2-render-data` · **Worktree:** `/home/jp/Escritorio/Proyectos/cherry3d-m2`
 **Base:** `8e4d755` (cierre de M0) · **Commits:** 10 (`7470664..1b1aa33`)
 **Estado:** hito completo y verde en local; **integración con `main` pendiente y
 planificada** (§9 de este informe).
@@ -31,7 +31,7 @@ planificada** (§9 de este informe).
 
 ### 1.3 `cherry3d.geometry` (paquete nuevo) — commit `3314e1e`
 
-`GeometryId`, `GeometryError` (B3D-0005..0009), `Semantic`, `VertexFormat`,
+`GeometryId`, `GeometryError` (C3D-0005..0009), `Semantic`, `VertexFormat`,
 `VertexAttribute`, `VertexLayout`, `Topology`, `IndexFormat`, `Triangle`,
 `DrawGroup`, `Geometry`, `compute_bounds`, los **11 builders** (`box`, `plane`,
 `sphere`, `cylinder`, `cone`, `circle`, `ring`, `torus`, `torus_knot`,
@@ -53,7 +53,7 @@ planificada** (§9 de este informe).
 ### 1.5 `cherry3d.shader` (paquete nuevo) — commit `bf1c879`
 
 `UniformKind`/`Uniform`/`UniformsGroup`/`MAX_UNIFORM_BYTES`, `ShaderError`
-(B3D-0010..0014), `Program` sobre `shader.Shader`, `PRELUDE`/`PRELUDE_VERSION`/
+(C3D-0010..0014), `Program` sobre `shader.Shader`, `PRELUDE`/`PRELUDE_VERSION`/
 `full_prelude()`.
 
 ### 1.6 `cherry3d.scene` (alcance M2, sin grafo de nodos) — commit `f6658d3`
@@ -74,7 +74,7 @@ planificada** (§9 de este informe).
 
 `AGENTS.md` por paquete nuevo (resource, geometry, material, shader, scene, y
 los dos ejemplos), `AGENTS.md` raíz actualizado, `docs/layouts.md` con las
-tablas medidas, `docs/errors.md` con B3D-0005..0018, `docs/parity-decisions.md`
+tablas medidas, `docs/errors.md` con C3D-0005..0018, `docs/parity-decisions.md`
 con las correcciones de dueño y `docs/packages.md` regenerado.
 
 ---
@@ -188,7 +188,7 @@ $ blood test pkg/cherry3d/shader
 ok listed=0 picked=12 executed=4 passed=12 failed=0 skipped=0 refused=0
 ```
 
-Fallo real: el prelude de cherry.3d no llegaba al módulo porque `pkg/shader`
+Fallo real: el prelude de cherry3d no llegaba al módulo porque `pkg/shader`
 ensambla **su** prelude y luego el `source`. `load`/`gpu` pasaron a anteponer
 `PRELUDE` al `source`, con lo que los helpers quedan después del prelude de
 `pkg/shader` y pueden llamarlo; el test `the prelude is accepted by the parser`
@@ -276,7 +276,7 @@ ok listed=0 picked=207 executed=48 passed=207 failed=0 skipped=0 refused=0
 $ blood lint pkg examples
 ok: 0 lint findings
 $ tools/ai-gates.sh no-gpu
-… ok: 18 B3D codes registered and emitted
+… ok: 18 C3D codes registered and emitted
 … ok: context budgets / ok: docs gates / ok: no mutable globals in core packages
 $ tools/gen-packages.sh --check      → ok: docs/packages.md is current
 $ tools/parity/check.sh              → ok: parity partition (313 families: 71/87/97/58)
@@ -374,7 +374,7 @@ con su `package.blood`, `AGENTS.md` y 27/14/11/8/27 ficheros respectivamente.
 | 5 | Docs: `AGENTS.md` ≤ 200, root, `layouts`, `errors`, `packages` | ✅ `check-docs` verde |
 | 6 | Sin host en el núcleo | ✅ `no-mutable-globals` verde, sin `std.sys`/`ui` |
 | 7 | Paridad verde, 13 filas P1 + P0 con test/ejemplo | ✅ 42 filas M2 `covered` |
-| 8 | AI-readiness | ✅ cada paquete con su `AGENTS.md`; 18 B3D |
+| 8 | AI-readiness | ✅ cada paquete con su `AGENTS.md`; 18 C3D |
 | 9 | `Camera` congelada; Material/Mesh/Light abiertos con techo | ✅ 228 B / techos testeados |
 
 ---

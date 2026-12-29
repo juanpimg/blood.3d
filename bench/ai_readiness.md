@@ -29,7 +29,7 @@ hoy son las puertas del checkout, registradas abajo.
 | Paridad three.js r188 | `tools/parity/check.sh` | 330/330 familias (71 P0 / 92 P1 / 109 P2 / 58 P3), 43 huecos documentados |
 | Lint y globales | `blood lint`, `tools/no-mutable-globals.sh` | 0 findings; sin globales mutables en el núcleo |
 | Contexto para agentes | `tools/check-context.sh` | OK (`docs/llms.txt` 24 817 B / 32 768 B; generador a 26 KiB) |
-| Documentación y shaders | `tools/check-docs.sh` | 75 códigos `B3D`, 145 comandos, 34 layouts, `shaders.js` sincronizado |
+| Documentación y shaders | `tools/check-docs.sh` | 75 códigos `C3D`, 145 comandos, 34 layouts, `shaders.js` sincronizado |
 | Catálogo y bitácora | `tools/check-docs.sh`, `tools/check-perf-log.sh` | `docs/catalog.tsv` 3358 entradas; `bench/perf-log.jsonl` 1 entrada válida |
 | Disciplina y avisos | `tools/check-structure.sh`, `tools/check-lexicon.sh`, `tools/check-dag.sh`, `tools/check-copy-notices.sh`, `tools/pictures.sh --check` | ≤750 LOC / ≤25 `.blood`, capas 0..4 (50 paquetes, 171 aristas), 0 avisos MIT, 19 goldens sin diff |
 | Puertas AI | `tools/ai-gates.sh no-gpu` | verde (goldens ×3 + `pictures --check`, `check-docs.sh`, suite completa, `no-mutable-globals.sh`) |

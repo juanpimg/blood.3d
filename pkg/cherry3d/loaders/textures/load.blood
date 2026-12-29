@@ -85,7 +85,7 @@ pub struct CubeTexture {
     pub faces: Vec<LoadedTexture>
 }
 
-/// Error of the texture loading facade (`B3D-0065..0067`).
+/// Error of the texture loading facade (`C3D-0065..0067`).
 @derive(Copy, Eq, Show)
 pub enum LoadError {
     /// Unrecognised header, truncated header, or wrong cube face count.
@@ -96,12 +96,12 @@ pub enum LoadError {
     BadDimensions { width: u32, height: u32 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0065` .. `B3D-0067`.
-pub fn LoadError.b3d_id(e: LoadError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0065` .. `C3D-0067`.
+pub fn LoadError.c3d_id(e: LoadError) -> str {
     match e {
-        .InvalidSource { .. } => "B3D-0065"
-        .Unsupported => "B3D-0066"
-        .BadDimensions { .. } => "B3D-0067"
+        .InvalidSource { .. } => "C3D-0065"
+        .Unsupported => "C3D-0066"
+        .BadDimensions { .. } => "C3D-0067"
     }
 }
 

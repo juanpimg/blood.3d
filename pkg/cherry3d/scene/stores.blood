@@ -58,10 +58,10 @@ pub enum SkinError {
     DeadJoint { node: NodeId }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0050`.
-pub fn SkinError.b3d_id(e: SkinError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0050`.
+pub fn SkinError.c3d_id(e: SkinError) -> str {
     match e {
-        .DeadJoint { .. } => "B3D-0050"
+        .DeadJoint { .. } => "C3D-0050"
     }
 }
 

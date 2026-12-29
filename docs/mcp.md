@@ -1,7 +1,7 @@
 # MCP de vídeo · cherry3d-mcp v2
 
-Puerta determinista para que **agentes de IA** usen cherry.3d y creen vídeos por
-su cuenta. cherry.3d sigue siendo solo el motor: el agente escribe el vídeo en
+Puerta determinista para que **agentes de IA** usen cherry3d y creen vídeos por
+su cuenta. cherry3d sigue siendo solo el motor: el agente escribe el vídeo en
 código Blood, pide fotos de prueba, mira el resultado y obtiene un vídeo cuya
 fidelidad se puede comprobar.
 
@@ -22,7 +22,7 @@ Configuración del cliente MCP (stdio, protocolo `2025-03-26`):
     "cherry3d": {
       "command": "python3",
       "args": ["tools/mcp/cherry3d_mcp.py"],
-      "env": { "CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry.3d" }
+      "env": { "CHERRY3D_MCP_WORKSPACE": "/ruta/a/cherry3d" }
     }
   }
 }

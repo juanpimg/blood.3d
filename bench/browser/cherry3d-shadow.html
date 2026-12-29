@@ -6,7 +6,7 @@
 <body>
 <canvas id="c" width="640" height="360"></canvas>
 <script type="module">
-// The many-draws scene on cherry.3d's WebGL2 host: 900 cubes, one uploaded
+// The many-draws scene on cherry3d's WebGL2 host: 900 cubes, one uploaded
 // geometry, per-node matrices. This is where resource management shows up.
 import { createGlHost } from './gl-host.js';
 
@@ -22,7 +22,7 @@ function report(obj) {
 try {
   let instanceRef = null;
   const glHost = createGlHost(canvas, () => instanceRef.exports);
-  const res = await fetch('./web-instanced.wasm');
+  const res = await fetch('./web-shadow.wasm');
   const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), { env: glHost });
   instanceRef = instance;
   glHost.setMemory(instance.exports.memory);
@@ -31,7 +31,15 @@ try {
   const session = glHost.gl_create_session(W, H);
   if (!session) throw new Error('no WebGL2 session');
 
-  const frame = () => instance.exports.cherry3d_gl_instanced(COUNT, COLS, session, W, H) >>> 0;
+  const frame = () => {
+    const r = instance.exports.cherry3d_gl_shadow(COUNT, COLS, session, W, H) >>> 0;
+    if (r === 0) {
+      const gl = canvas.getContext('webgl2');
+      console.log('frame returned 0; gl error', gl.getError(),
+        'depth target', glHost.gl_create_depth_target(session, 1, 1024));
+    }
+    return r;
+  };
 
   for (let i = 0; i < WARMUP; i++) frame();
 
@@ -54,8 +62,8 @@ try {
     if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit_pixels++;
 
   report({
-    engine: 'cherry.3d',
-    scene: 'instanced',
+    engine: 'cherry3d',
+    scene: 'textured-shadowed',
     objects: COUNT,
     api: 'WebGL2',
     width: W, height: H, frames: times.length,

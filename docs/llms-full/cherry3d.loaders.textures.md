@@ -41,7 +41,7 @@ Decoded 8-bit RGBA image (`width * height * 4` bytes).
 
 ### `pub enum TextureError`
 
-Typed error reported by texture decoders (`B3D-0060..0062`).
+Typed error reported by texture decoders (`C3D-0060..0062`).
 
 **Miembros:**
 
@@ -49,9 +49,9 @@ Typed error reported by texture decoders (`B3D-0060..0062`).
 - `Truncated`: Input ended before all declared pixels arrived.
 - `UnsupportedFormat`: Bit depth, encoding, or compression mode is unsupported.
 
-### `pub fn TextureError.b3d_id(e: TextureError) -> str`
+### `pub fn TextureError.c3d_id(e: TextureError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0060` .. `B3D-0062`.
+Stable diagnostic code of `e`: `C3D-0060` .. `C3D-0062`.
 
 ### `pub fn decode_ppm(bytes: [u8]) -> Rgba8Image fails { TextureError }`
 
@@ -239,7 +239,7 @@ already has a decoder, so the core never carries one in a wasm bundle.
 
 ### `pub enum LoadError`
 
-Error of the texture loading facade (`B3D-0065..0067`).
+Error of the texture loading facade (`C3D-0065..0067`).
 
 **Miembros:**
 
@@ -247,9 +247,9 @@ Error of the texture loading facade (`B3D-0065..0067`).
 - `Unsupported`: Container is recognised but not supported by this build.
 - `BadDimensions`: Zero or overflowing dimensions, or payload size mismatch.
 
-### `pub fn LoadError.b3d_id(e: LoadError) -> str`
+### `pub fn LoadError.c3d_id(e: LoadError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0065` .. `B3D-0067`.
+Stable diagnostic code of `e`: `C3D-0065` .. `C3D-0067`.
 
 ### `pub enum LoadedTexture`
 

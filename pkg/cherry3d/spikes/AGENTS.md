@@ -1,6 +1,6 @@
 # AGENTS · cherry3d.spikes
 
-Paquete **test-only** de `cherry.3d`. No entra en ningún bundle de producción:
+Paquete **test-only** de `cherry3d`. No entra en ningún bundle de producción:
 prueba las features del compilador Blood 0.0.19 que M0 asume antes de fijar la
 API de `core` (`Arena`, `Names`, `Handle`). Sus veredictos viven en
 `docs/spikes.md`, en la raíz del repositorio.
@@ -58,4 +58,4 @@ compilación (Q-12).
 
 - `docs/spikes.md` · veredictos, fallbacks y evidencia
 - `docs/architecture.md` · frontera núcleo / hosts / bindings
-- `docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md` §6 M0
+- `docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md` §6 M0

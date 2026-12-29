@@ -6,7 +6,7 @@
 <body>
 <canvas id="c" width="640" height="360"></canvas>
 <script type="module">
-// Replays cherry.3d's own frame on the GPU through WebGL2 and measures it the
+// Replays cherry3d's own frame on the GPU through WebGL2 and measures it the
 // same way the three.js page does: real time, a full pipeline flush, and the
 // same 640x360 cube+floor scene.
 import { createGlHost } from './gl-host.js';
@@ -60,7 +60,7 @@ try {
   for (let i = 0; i < px.length; i += 4)
     if (Math.abs(px[i] - 13) > 6 || Math.abs(px[i + 1] - 15) > 6 || Math.abs(px[i + 2] - 23) > 6) lit_pixels++;
   report({
-    engine: 'cherry.3d',
+    engine: 'cherry3d',
     api: 'WebGL2',
     width: W, height: H, frames: times.length,
     mean_ms: +(sum / times.length).toFixed(3),

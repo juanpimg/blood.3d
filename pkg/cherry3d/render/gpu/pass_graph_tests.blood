@@ -30,7 +30,7 @@ test "m8: pass graph compiles deterministically regardless of declaration order"
     assert oa[3u64].id == 3u32
 }
 
-test "m8: pass graph cycle fails with B3D-0051" {
+test "m8: pass graph cycle fails with C3D-0051" {
     let g = PassGraph.new()
     PassGraph.add(mut g, PassDesc { id: 0u32, kind: .Opaque, input_target: 1i32, output_target: 0i32 })
     PassGraph.add(mut g, PassDesc { id: 1u32, kind: .Post, input_target: 0i32, output_target: 1i32 })
@@ -42,13 +42,13 @@ test "m8: pass graph cycle fails with B3D-0051" {
         e => .Some(e)
     }
     if err is .Some(e) {
-        assert e.b3d_id() == "B3D-0051"
+        assert e.c3d_id() == "C3D-0051"
     } else {
         assert false
     }
 }
 
-test "m8: a pass reading and writing the same target fails with B3D-0051" {
+test "m8: a pass reading and writing the same target fails with C3D-0051" {
     let g = PassGraph.new()
     PassGraph.add(mut g, PassDesc { id: 0u32, kind: .Post, input_target: 1i32, output_target: 1i32 })
     let out: Vec<PassDesc> = Vec.new()
@@ -59,7 +59,7 @@ test "m8: a pass reading and writing the same target fails with B3D-0051" {
         e => .Some(e)
     }
     if err is .Some(e) {
-        assert e.b3d_id() == "B3D-0051"
+        assert e.c3d_id() == "C3D-0051"
     } else {
         assert false
     }

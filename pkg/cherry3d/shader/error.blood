@@ -1,6 +1,6 @@
 namespace cherry3d.shader
 
-/// Error of declaring a uniform group. Each variant carries a stable `B3D` code.
+/// Error of declaring a uniform group. Each variant carries a stable `C3D` code.
 @derive(Copy, Eq, Show)
 pub enum ShaderError {
     /// A uniform's offset is not a multiple of its WGSL alignment.
@@ -17,14 +17,14 @@ pub enum ShaderError {
     InvalidSource { line: u64 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0072` .. `B3D-0076`.
-pub fn ShaderError.b3d_id(e: ShaderError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0072` .. `C3D-0076`.
+pub fn ShaderError.c3d_id(e: ShaderError) -> str {
     match e {
-        .Misaligned { .. } => "B3D-0072",
-        .DuplicateName { .. } => "B3D-0073",
-        .TooLarge { .. } => "B3D-0074",
-        .Overlap { .. } => "B3D-0075",
-        .InvalidSize { .. } => "B3D-0072",
-        .InvalidSource { .. } => "B3D-0076",
+        .Misaligned { .. } => "C3D-0072",
+        .DuplicateName { .. } => "C3D-0073",
+        .TooLarge { .. } => "C3D-0074",
+        .Overlap { .. } => "C3D-0075",
+        .InvalidSize { .. } => "C3D-0072",
+        .InvalidSource { .. } => "C3D-0076",
     }
 }

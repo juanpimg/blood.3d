@@ -65,5 +65,5 @@ test "pbr: a texture source past the image list is refused" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0,\"mode\":4}]}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}}],\"images\":[],\"textures\":[{\"source\":3}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]}]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0042" } else { assert false }
 }

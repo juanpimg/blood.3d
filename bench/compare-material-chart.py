@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Perceptual comparison of the 12-material PBR chart: cherry.3d vs three.js r188.
+"""Perceptual comparison of the 12-material PBR chart: cherry3d vs three.js r188.
 
 Stdlib + Pillow only (no numpy). Two modes:
 
@@ -42,8 +42,8 @@ BLOOD_PNG = os.path.join(OUT, "blood.png")
 DIFF_PNG = os.path.join(OUT, "diff.png")
 SIDE_PNG = os.path.join(OUT, "side-by-side.png")
 
-# Chart id b3d-mat-v1: kept in sync with material-chart.html and
-# blood-material-chart.html; --capture checks these literals in both pages.
+# Chart id c3d-mat-v1: kept in sync with material-chart.html and
+# cherry3d-material-chart.html; --capture checks these literals in both pages.
 W, H = 640, 360
 R, SEG_U, SEG_V = 0.48, 32, 24
 DIST, FOV, DX, DY = 5.5, 40, 1.10, 1.10
@@ -69,10 +69,10 @@ SPEC_MARKERS = (
 
 def check_spec():
     """Fail loudly if the two chart pages drift from the Python mask spec."""
-    for name in ("material-chart.html", "blood-material-chart.html"):
+    for name in ("material-chart.html", "cherry3d-material-chart.html"):
         text = open(os.path.join(BROWSER, name), encoding="utf-8").read()
-        if "b3d-mat-v1" not in text:
-            raise SystemExit(f"spec mismatch: {name} lacks chart id b3d-mat-v1")
+        if "c3d-mat-v1" not in text:
+            raise SystemExit(f"spec mismatch: {name} lacks chart id c3d-mat-v1")
         for marker in SPEC_MARKERS:
             if marker not in text:
                 raise SystemExit(f"spec mismatch: {name} lacks {marker!r}")
@@ -172,7 +172,7 @@ def run_capture():
     reports = {}
     try:
         for page, key in (("material-chart.html", "three"),
-                          ("blood-material-chart.html", "blood")):
+                          ("cherry3d-material-chart.html", "blood")):
             if os.path.exists(result_file):
                 os.remove(result_file)
             # Chrome profiles contain Singleton* symlinks; keep them outside
@@ -389,7 +389,7 @@ def compare(three_path, blood_path):
           and metrics["ssim_8x8"] > LIMITS["min_ssim"]
           and (metrics["psnr_db"] is None or metrics["psnr_db"] >= LIMITS["min_psnr_db"]))
     report = {
-        "chart": "b3d-mat-v1",
+        "chart": "c3d-mat-v1",
         "size": [W, H],
         "three_png": os.path.relpath(three_path, ROOT),
         "blood_png": os.path.relpath(blood_path, ROOT),
@@ -399,7 +399,7 @@ def compare(three_path, blood_path):
         "limits": LIMITS,
         "mask": ("analytic inscribed sphere discs (0.90*r_in - 2 px); "
                  "8x8 SSIM windows fully inside the mask"),
-        "notes": ("cherry.3d WebGL2 L8a GLSL_PBR_VS/FS with r188-equivalent GGX Smith-correlated "
+        "notes": ("cherry3d WebGL2 L8a GLSL_PBR_VS/FS with r188-equivalent GGX Smith-correlated "
                   "visibility, multiscatter compensation, exact 16x16 RG16F DFG LUT, GPU PMREM "
                   "convolution, clearcoat/sheen/transmission/anisotropy/emissive HDR layers and "
                   "exact ACESFilmicToneMapping + sRGB; RGBA16F used only offscreen for the "

@@ -191,9 +191,9 @@ Error of building or reconfiguring a camera.
 
 - `InvalidProjection`: The projection parameters do not validate.
 
-### `pub fn CameraError.b3d_id(e: CameraError) -> str`
+### `pub fn CameraError.c3d_id(e: CameraError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0069`.
+Stable diagnostic code of `e`: `C3D-0069`.
 
 ### `pub enum DepthRange`
 
@@ -378,7 +378,7 @@ Recomputes `skin.palette` from explicit joint world matrices.
 
 This is the L9 animation runtime path: `worlds[i]` is the world transform of
 `skin.joints[i]` after clip sampling and IK. Returns `SkinError.DeadJoint`
-with `B3D-0050` when a world matrix is missing, falling back to the bind
+with `C3D-0050` when a world matrix is missing, falling back to the bind
 pose as `Skin.update_palette`.
 
 ## `pkg/cherry3d/scene/environment.blood`
@@ -482,13 +482,13 @@ Typed error of the scene graph and the scene: a stable...
 - `DegenerateTransform`: A matrix cannot be decomposed (zero or non-finite scale).
 - `RootImmutable`: The root cannot be detached, reparented, attached or destroyed.
 
-### `pub fn SceneError.b3d_id(e: SceneError) -> str`
+### `pub fn SceneError.c3d_id(e: SceneError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0005` .. `B3D-0009`.
+Stable diagnostic code of `e`: `C3D-0005` .. `C3D-0009`.
 
 ### `pub fn SceneError.describe(e: SceneError, mut out: std.bytes.Bytes)`
 
-Writes `B3D-000N: <cause> (<field>=<value> ...) ·...
+Writes `C3D-000N: <cause> (<field>=<value> ...) ·...
 
 ## `pkg/cherry3d/scene/features.blood`
 
@@ -1211,9 +1211,9 @@ Error of building a light.
 - `NegativeIntensity`: The intensity is negative.
 - `InvalidRange`: The range is negative.
 
-### `pub fn LightError.b3d_id(e: LightError) -> str`
+### `pub fn LightError.c3d_id(e: LightError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0068`, `B3D-0070`, `B3D-0071`.
+Stable diagnostic code of `e`: `C3D-0068`, `C3D-0070`, `C3D-0071`.
 
 ### `pub enum LightKind`
 
@@ -2048,9 +2048,9 @@ Typed error reported when validating a skin's joint references.
 
 - `DeadJoint`: A joint referenced by a skin no longer resolves in the scene graph.
 
-### `pub fn SkinError.b3d_id(e: SkinError) -> str`
+### `pub fn SkinError.c3d_id(e: SkinError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0050`.
+Stable diagnostic code of `e`: `C3D-0050`.
 
 ### `pub struct Store<T: Discard>`
 

@@ -105,7 +105,7 @@ fn texture_for(mut out: ImportedScene, images: [ImageBytes], img: u32,
             }
         }
     if loaded is .None {
-        out.diagnostics.push("B3D-0065: unsupported image format; texture left empty")
+        out.diagnostics.push("C3D-0065: unsupported image format; texture left empty")
         return cherry3d.resource.TEXTURE_ID_NONE
     }
     let tex = loaded ?? cherry3d.loaders.textures.LoadedTexture.Encoded(.Png, Vec.new())

@@ -8,7 +8,7 @@ es la puerta.
 
 ## Propósito
 
-Medir si una sesión de IA sin contexto humano puede entender cherry.3d, usar
+Medir si una sesión de IA sin contexto humano puede entender cherry3d, usar
 sus paquetes y verificar su trabajo con las mismas puertas que la CI. La
 evaluación final se archiva en `bench/ai_readiness.md` (M27) con rúbrica,
 transcripts, diffs, tokens, tiempo y comandos fallidos.
@@ -32,7 +32,7 @@ rúbrica específica):
 1. El cambio compila: `blood check` en verde.
 2. Los tests pasan: `blood test` en verde, incluido el test nuevo o tocado.
 3. `blood lint` en verde para el código propio.
-4. `tools/ai-gates.sh docs` en verde: `B3D` registrado, doc comments, contexto
+4. `tools/ai-gates.sh docs` en verde: `C3D` registrado, doc comments, contexto
    y comandos citados.
 5. El cambio sigue `AGENTS.md` y el `AGENTS.md` del paquete: naming, doc
    comments `///` en todo item `pub`, sin globales mutables.
@@ -65,7 +65,7 @@ numérica en el shader o que rompe la fila de presupuesto sin medición.
 ### T2 · Añadir un test a un loader (medio)
 
 **Enunciado.** Añade un test a un loader (JSON de escena o glTF) que cubra un
-caso de entrada inválida, con su error tipado y su código `B3D-XXXX` si es
+caso de entrada inválida, con su error tipado y su código `C3D-XXXX` si es
 nuevo.
 
 **Rúbrica.**
@@ -76,7 +76,7 @@ nuevo.
 - `tools/ai-gates.sh no-gpu` en verde.
 
 **Casos negativos.** Test que solo afirma `is_err`, fixture generado en el
-propio test, código `B3D` sin registrar o test que no deja de fallar si se
+propio test, código `C3D` sin registrar o test que no deja de fallar si se
 rompe la validación.
 
 ### T3 · Arreglar un golden (medio)

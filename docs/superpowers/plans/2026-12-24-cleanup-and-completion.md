@@ -63,5 +63,5 @@ Una sola pasada, sin repetir ni lanzar en paralelo:
 ## Definición de hecho
 
 318/318 familias cubiertas, 0 tests fallidos, 0 lint, goldens bit-exactos en los
-3 perfiles, 100 % de `///`, códigos `B3D` registrados en las dos direcciones,
+3 perfiles, 100 % de `///`, códigos `C3D` registrados en las dos direcciones,
 presupuestos congelados y comparativa válida por píxel sobre `main`.

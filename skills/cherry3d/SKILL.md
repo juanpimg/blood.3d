@@ -1,12 +1,12 @@
 ---
 name: cherry3d
-description: Trabajar en cherry.3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 52 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 52 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
 ---
 
 # cherry3d · skill de agente
 
 Estado vigente: **M28 · Release 1.0**, 52 paquetes (incluido
-`films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `B3D`,
+`films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `C3D`,
 330/330 familias de paridad con three.js r188 (43 huecos), deudas en
 [`docs/state.md`](../../docs/state.md).
 Toolchain **Blood 0.0.23** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
@@ -58,7 +58,7 @@ acepta `--target` y no hay runtime wasm (Q-12).
 1. Test que falla (RED) en `*_tests.blood` del paquete dueño; nombre
    `test "<área>: qué fija el test"`, `assert` de la propiedad y caso negativo.
 2. Cambio mínimo (GREEN). Todo item `pub` lleva `///`; layouts congelados se
-   verifican con `std.mem.size_of`; error nuevo → variante + `b3d_id` + fila en
+   verifican con `std.mem.size_of`; error nuevo → variante + `c3d_id` + fila en
    `docs/errors.md`.
 3. Verificación local:
 
@@ -66,7 +66,7 @@ acepta `--target` y no hay runtime wasm (Q-12).
 blood check
 blood test pkg/cherry3d/<paquete> -k <filtro>
 tools/ai-gates.sh no-gpu        # goldens --dev/--release/--guard, check-docs, test, no-mutable-globals
-tools/check-docs.sh             # B3D, ///, contexto, docs generadas, cifras y comandos
+tools/check-docs.sh             # C3D, ///, contexto, docs generadas, cifras y comandos
 ```
 
 Las 8 subórdenes de `tools/ai-gates.sh` están cableadas (`check lint test goldens
@@ -190,7 +190,7 @@ Assets declarados en `film.json`, confinados al proyecto (sin `..`, sin rutas
 absolutas ni symlinks que escapen); se hashean en `recipe_hash`. Codecs C++
 opcionales para `bindings.draco` y `bindings.basisu`: `tools/fetch-codecs.sh`
 (descarga fijada por SHA-256 a `/tmp/opencode/codecs` o `CHERRY3D_CODEC_DIR`;
-sin enlazar Draco → `B3D-0063`).
+sin enlazar Draco → `C3D-0063`).
 
 ## Reglas duras
 
@@ -239,4 +239,4 @@ sin enlazar Draco → `B3D-0063`).
 `AGENTS.md` · `docs/agent-quickstart.md` · `docs/ai-recipes.md` · `docs/mcp.md` ·
 `docs/errors.md` · `docs/determinism.md` · `docs/gpu-contract.md` ·
 `docs/performance.md` · `docs/parity-inventory.md` · `bench/comparison-threejs.md` ·
-`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`
+`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`

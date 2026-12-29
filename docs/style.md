@@ -1,4 +1,4 @@
-# Guía de estilo de cherry.3d
+# Guía de estilo de cherry3d
 
 Complementa `AGENTS.md` y [`docs/GLOSSARY.md`](GLOSSARY.md). El canon de
 nombres y estructura se comprueba con `tools/check-lexicon.sh`,
@@ -11,7 +11,7 @@ nombres y estructura se comprueba con `tools/check-lexicon.sh`,
 - Sufijos cerrados para tipos nuevos: `Options` (ajustes del llamador),
   `Config` (receta persistida), `Descriptor` (entrada de catálogo), `Spec`
   (contrato inmutable), `Id` (identificador con generación), `Report`
-  (resumen de comprobación), `Error` (fallo tipado `B3D-XXXX`).
+  (resumen de comprobación), `Error` (fallo tipado `C3D-XXXX`).
 - Prohibidos en `pub`: prefijos `get_`, `of_`, `make_`; sufijos `Opts`,
   `Cfg`, `Err`, `Problem`, `Info`, `Bank`; variantes de enum llamadas `None`
   (usa `std.Option` o un nombre de dominio).
@@ -32,8 +32,8 @@ nombres y estructura se comprueba con `tools/check-lexicon.sh`,
   `cherry3d.*` con namespace igual al nombre del paquete, apps en `kebab-case`.
   Código e identificadores en inglés; prosa, doc comments de usuario y
   documentación en español.
-- Errores: códigos `B3D-XXXX` estables, registrados en `docs/errors.md` y
-  cubiertos por un test (`tools/check-b3d.sh`).
+- Errores: códigos `C3D-XXXX` estables, registrados en `docs/errors.md` y
+  cubiertos por un test (`tools/check-c3d.sh`).
 - Determinismo: sin reloj real, aleatoriedad del sistema, fast-math ni
   globales mutables (`tools/no-mutable-globals.sh`).
 

@@ -12,7 +12,7 @@ coherente.
 | arena | `blood test pkg/cherry3d/core -k arena` | property con shrinking y caso de dos handles vivos con swap | pass | |
 | goldens | `blood test pkg/cherry3d/testing -k golden` | 1 LSB acepta, 2 LSB rechaza | pass | |
 | bench | `blood test pkg/cherry3d/testing -k bench` + CLI `--compare` | 5 % de regresión falla | pass | |
-| docs | `tools/check-docs.sh` | B3D registrado, doc comments, contexto y comandos citados | pass | |
+| docs | `tools/check-docs.sh` | C3D registrado, doc comments, contexto y comandos citados | pass | |
 | gates | `tools/ai-gates.sh --help` / `bench` | ocho listadas; bench cableado (-k/--samples + --budgets) | pass | |
 | parity | `tools/parity/check.sh` + fixtures | partición inicial pasa; duplicado/faltante fallan | pass | |
 | spikes | `tools/spikes-check.sh` | 12 verdes o fallback adoptado | pass | 11 verdes y 1 fallback adoptado |

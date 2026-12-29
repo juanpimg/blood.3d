@@ -1,7 +1,7 @@
 # Informe · track AI-documentation (M24, artefactos de IA)
 
 Rama `docs-ai-artifacts`, worktree independiente en
-`/home/jp/Escritorio/Proyectos/cherry.3d-docs`, creada desde `main` y
+`/home/jp/Escritorio/Proyectos/cherry3d-docs`, creada desde `main` y
 **rebasada sobre `a99d95f`** cuando `main` avanzó con M1 (incluido el paquete
 nuevo `cherry3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
 `pkg/**` ni de `examples/**`; solo `tools/`, `docs/` y `AGENTS.md`.
@@ -14,7 +14,7 @@ nuevo `cherry3d.scene`). Trabajo **aditivo**: no se ha tocado ni una línea de
 | `docs/llms.txt` | Índice: qué es el proyecto, paquetes, comandos, errores, dónde leer | generado |
 | `docs/llms-full.txt` | Índice de los ficheros por paquete con sus tamaños | generado |
 | `docs/llms-full/<paquete>.md` | API pública documentada, un fichero por paquete (6, incluido `cherry3d.scene` de M1) | generado |
-| `docs/ai-recipes.md` | 6 recetas + cierre: feature, loader, test, budget, golden, `B3D` | nuevo |
+| `docs/ai-recipes.md` | 6 recetas + cierre: feature, loader, test, budget, golden, `C3D` | nuevo |
 | `tools/check-docs.sh` | Ahora ejecuta `tools/gen-docs.sh --check` y valida que los comandos citados en `docs/llms.txt` y `docs/ai-recipes.md` existan | modificado |
 | `tools/check-context.sh` | Mensaje actualizado: las docs generadas ya existen y `gen-docs` impone presencia y frescura | modificado |
 | `AGENTS.md` | "Dónde leer" apunta a `docs/llms.txt` y `docs/ai-recipes.md`; nueva entrada en la lista de puertas; mapa del repo | modificado |
@@ -167,7 +167,7 @@ es el lugar y este cambio no toca código compilado.
    "Estado" de `docs/llms.txt` se genera leyendo la línea `**M0 · Fundación.**`
    de `README.md`. Si el README cambia de hito, el índice lo sigue en la
    siguiente regeneración en vez de mentir.
-3. **Tabla de errores derivada del registro.** La tabla `B3D` del índice se
+3. **Tabla de errores derivada del registro.** La tabla `C3D` del índice se
    extrae de `docs/errors.md`, así que no puede listar un código que el
    registro no tenga.
 4. **`tools/check-context.sh` sigue avisando (no fallando) si falta

@@ -1,12 +1,12 @@
 # AGENTS · render.exact
 
-Snapshot binario `B3DX` y visibilidad exacta para el modo bit-exact CPU↔GPU (D2).
+Snapshot binario `C3DX` y visibilidad exacta para el modo bit-exact CPU↔GPU (D2).
 
 ## Contrato
 
-- `scene.blood`: `ExactScene`/material/luz/cámara + `encode_exact_scene`/`decode_exact_scene`/`exact_scene_hash`. Formato `B3DX` v1, little-endian, sin padding, longitudes `u64`.
+- `scene.blood`: `ExactScene`/material/luz/cámara + `encode_exact_scene`/`decode_exact_scene`/`exact_scene_hash`. Formato `C3DX` v1, little-endian, sin padding, longitudes `u64`.
 - `visibility.blood`: `ExactVisibility` (`tri_id` u32, `bary` 3×u32 Q16.16 sumando 65536, `depth` u32 Q16.16) + encode/decode/hash.
-- `codec.blood`: cursor LE, helpers Q16.16, `ExactError` (`B3D-0077` bad magic, `B3D-0078` bad version, `B3D-0079` truncado).
+- `codec.blood`: cursor LE, helpers Q16.16, `ExactError` (`C3D-0077` bad magic, `C3D-0078` bad version, `C3D-0079` truncado).
 - `shade.blood`: `exact_shade_lambert` (normal por baricéntricas + Lambert + color sobre `ExactVisibility`), `exact_shade_pbr` (normal + `q16_pbr_direct` escalado por sombra por píxel + ambiente `q16_sh9_eval` modulado por base) `exact_shade_pbr_textured` (interpola UV, muestrea `base_tex` RGBA8 bilineal repeat y modula la base) `exact_shade_pbr_ibl` (directo con sombra + indirecto difuso + especular IBL cubemap/BRDF LUT + emisivo + combine) y `exact_shade_pbr_mapped` (añade tangentes interpoladas, TBN, normal map y ORM).
 - `math.blood` PBR: `q16_rcp`/`q16_div`, `q16_f0`, `q16_fresnel`, `q16_ggx_d`, `q16_smith_g1`, `q16_pbr_direct` (Cook-Torrance + Lambert) y `q16_sh9_eval` (irradiancia SH9 3 canales).
 - `math.blood` post: `q16_sqrt`, `q16_luma`, `q16_film_grain` (hash + roll-off), `q16_vignette` (smoothstep radial), `q16_agx_apply` (LUTs `AGX_CURVE_LUT`/`POW22_LUT` de `tables.blood`).

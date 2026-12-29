@@ -1,6 +1,6 @@
 namespace cherry3d.core
 
-/// POD error of the core: small, copyable and mapped to a stable `B3D-XXXX`
+/// POD error of the core: small, copyable and mapped to a stable `C3D-XXXX`
 /// code.
 @derive(Copy, Eq, Show)
 pub enum CoreError {
@@ -14,20 +14,20 @@ pub enum CoreError {
     OutOfMemory { requested: u64 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0001` .. `B3D-0004`.
-pub fn CoreError.b3d_id(e: CoreError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0001` .. `C3D-0004`.
+pub fn CoreError.c3d_id(e: CoreError) -> str {
     match e {
-        .InvalidHandle { .. } => "B3D-0001",
-        .NameNotFound { .. } => "B3D-0002",
-        .CapacityExceeded { .. } => "B3D-0003",
-        .OutOfMemory { .. } => "B3D-0004",
+        .InvalidHandle { .. } => "C3D-0001",
+        .NameNotFound { .. } => "C3D-0002",
+        .CapacityExceeded { .. } => "C3D-0003",
+        .OutOfMemory { .. } => "C3D-0004",
     }
 }
 
-/// Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+/// Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 /// `out`, allocating nothing beyond what the caller's `Bytes` already owns.
 pub fn CoreError.describe(e: CoreError, mut out: std.bytes.Bytes) {
-    out.push_str(e.b3d_id())
+    out.push_str(e.c3d_id())
     out.push_str(": ")
     match e {
         .InvalidHandle { index, generation } => {

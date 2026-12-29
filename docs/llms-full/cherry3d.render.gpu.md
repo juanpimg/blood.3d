@@ -266,9 +266,9 @@ Error raised when compiling a `PassGraph`.
 
 - `Cycle`: Target dependencies form a cycle and cannot be ordered.
 
-### `pub fn PassGraphError.b3d_id(e: PassGraphError) -> str`
+### `pub fn PassGraphError.c3d_id(e: PassGraphError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0051`.
+Stable diagnostic code of `e`: `C3D-0051`.
 
 ### `pub enum PassKind`
 
@@ -823,7 +823,7 @@ A live pipeline.
 
 ### `pub enum GpuRenderError`
 
-An error of the GPU backend, mapped to a stable `B3D` code.
+An error of the GPU backend, mapped to a stable `C3D` code.
 
 **Miembros:**
 
@@ -832,13 +832,13 @@ An error of the GPU backend, mapped to a stable `B3D` code.
 - `TooManyDraws`: The scene asked for more draw slots than the frame ring holds.
 - `Device`: The underlying device call failed.
 
-### `pub fn GpuRenderError.b3d_id(e: GpuRenderError) -> str`
+### `pub fn GpuRenderError.c3d_id(e: GpuRenderError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0033` .. `B3D-0036`.
+Stable diagnostic code of `e`: `C3D-0033` .. `C3D-0036`.
 
 ### `pub fn GpuRenderError.describe(e: GpuRenderError, mut out: std.bytes.Bytes)`
 
-Writes `B3D-000N: <cause> · suggestion: <hint>` into `out`.
+Writes `C3D-000N: <cause> · suggestion: <hint>` into `out`.
 
 ### `pub struct GpuTexture`
 
@@ -954,7 +954,7 @@ True when `desc` fits the adapter's declared limits.
 Encodes a `FrameRecording` into a deterministic WebGPU command tape.
 
 Validates the pass and every draw against adapter limits before emitting
-anything, so an oversized frame fails with a `B3D` code rather than a device
+anything, so an oversized frame fails with a `C3D` code rather than a device
 error. Index data and the packed mat4 instance stream are bounded by
 `maxBufferSize`; `max_storage_buffers` limits shader-stage bindings, not the
 number of instances in one draw. The host replays `commands` through its

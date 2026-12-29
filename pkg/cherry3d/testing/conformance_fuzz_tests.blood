@@ -38,7 +38,7 @@ test "m25: deterministic seeded fuzz over glTF, PLY and HDR headers produces 0 t
                     for idx in p.indices { assert (idx.to_u64()) < vertices }
                 }
             }
-            .Err(e) => assert e.b3d_id().starts_with("B3D-"),
+            .Err(e) => assert e.c3d_id().starts_with("C3D-"),
         }
         iter += 1u32
     }

@@ -4,7 +4,7 @@ Estado: aprobado por el usuario («Empieza») el 2026-12-24.
 
 ## Intención y por qué
 
-cherry.3d sigue siendo **solo un motor**. Queremos que cualquier agente de IA pueda
+cherry3d sigue siendo **solo un motor**. Queremos que cualquier agente de IA pueda
 crear vídeos usándolo por su cuenta: escribe el vídeo como código, recibe imágenes
 de prueba para mirar lo que ha hecho, obtiene el vídeo final y puede demostrar que
 el resultado es **fiel y predecible**. No se construye una productora ni un servicio
@@ -46,7 +46,7 @@ remoto: se da al agente una forma determinista de hablar con el motor.
    imagen ni manifiesto verificable.
 3. **MCP local + híbrido (elegido)**: `film.json` declara formato/línea de tiempo y
    `scene.blood` da libertad total del motor. El MCP compila, previsualiza,
-   renderiza y verifica. Es lo que el usuario pidió («código mcp cherry.3d (A) con
+   renderiza y verifica. Es lo que el usuario pidió («código mcp cherry3d (A) con
    total libertad creativa, híbrido C»).
 
 ## Arquitectura
@@ -116,7 +116,7 @@ o policy → error, nunca resultado parcial.
   bytes RGBA8 del fotograma se guarda en el manifiesto por cada frame. Previsualizar
   a resolución final garantiza hash idéntico; si `scale != 1`, el manifiesto lo
   declara y no se compara con el fotograma final.
-- `recipe_hash`: SHA-256 sobre JSON canónico de versión cherry.3d, toolchain,
+- `recipe_hash`: SHA-256 sobre JSON canónico de versión cherry3d, toolchain,
   hashes de ficheros del proyecto y assets, `film.json` normalizado, backend,
   resolución, fps, duración y parámetros de ffmpeg. Cache idempotente.
 - Política de determinismo: `cherry3d.video` no expone reloj real/red; el MCP

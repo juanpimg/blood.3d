@@ -1,6 +1,6 @@
 # Informe de M3 · Rasterizador CPU de referencia y contrato `Renderer`
 
-Rama `m3-cpu-raster`, worktree `/home/jp/Escritorio/Proyectos/cherry.3d-m3`,
+Rama `m3-cpu-raster`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-m3`,
 partiendo de `08bc3b3` (los briefs M1–M3 sobre `main`). Ocho commits, 43
 ficheros, +5 259 / −20 líneas.
 
@@ -76,9 +76,9 @@ separado compila y se provee), que es la desviación (a) del brief.
 `ClearValue` = **20 B**; `RenderTarget` = **20 B** (techo 32); `PassDesc` =
 **60 B** (techo 64).
 
-**Códigos B3D:** `B3D-0010`..`B3D-0023`, consecutivos desde donde M1 dejó el
-registro (`B3D-0009`), con fila en `docs/errors.md` y test que afirma cada uno.
-`tools/check-b3d.sh` en verde con 18 códigos registrados y emitidos.
+**Códigos C3D:** `C3D-0010`..`C3D-0023`, consecutivos desde donde M1 dejó el
+registro (`C3D-0009`), con fila en `docs/errors.md` y test que afirma cada uno.
+`tools/check-c3d.sh` en verde con 18 códigos registrados y emitidos.
 
 ---
 
@@ -141,13 +141,13 @@ del estado lineal, el servicio `CpuTape` y la capa
 GREEN: 20 tests de frame.
 
 **Semántica cubierta:** un pass y dos passes con índices 0/1; segundo
-`begin_pass` → `B3D-0012` y `finish` → `B3D-0011` con `live_frames() == 0`;
+`begin_pass` → `C3D-0012` y `finish` → `C3D-0011` con `live_frames() == 0`;
 `abort` sobre envenenado → 0 vivos y 1 target en el pool; `end_pass` sin pass →
-`B3D-0013`; primer pass `Load` → `B3D-0019`; `Discard` y readback →
-`B3D-0023`; target 0×0 / `MAX_TARGET_DIM+1` / `samples = 2` → `B3D-0014`, id 1 →
-`B3D-0015`; otro target en el pass → `B3D-0017`; viewport fuera → `B3D-0016`;
-`clear.depth = 1.5` y `−0.5` → `B3D-0018`; readback sin wait → `B3D-0022`, rect
-fuera → `B3D-0020`, `dst` corto → `B3D-0021`; id forjado → `B3D-0010` con
+`C3D-0013`; primer pass `Load` → `C3D-0019`; `Discard` y readback →
+`C3D-0023`; target 0×0 / `MAX_TARGET_DIM+1` / `samples = 2` → `C3D-0014`, id 1 →
+`C3D-0015`; otro target en el pass → `C3D-0017`; viewport fuera → `C3D-0016`;
+`clear.depth = 1.5` y `−0.5` → `C3D-0018`; readback sin wait → `C3D-0022`, rect
+fuera → `C3D-0020`, `dst` corto → `C3D-0021`; id forjado → `C3D-0010` con
 `abort` que lo consume; dos scopes `provide` empiezan en id 1 sin frames.
 
 **Cero allocs, medido y con contraprueba.** Tras 10 frames de warmup, **100
@@ -322,7 +322,7 @@ cercana.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-cd /home/jp/Escritorio/Proyectos/cherry.3d-m3
+cd /home/jp/Escritorio/Proyectos/cherry3d-m3
 
 blood check && blood test && blood lint
 tools/ai-gates.sh no-gpu

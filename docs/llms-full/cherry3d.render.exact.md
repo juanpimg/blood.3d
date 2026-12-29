@@ -21,17 +21,17 @@ API pública documentada: 92 items en 9 ficheros. Cada firma y su doc comment vi
 
 ### `pub enum ExactError`
 
-Error variants of the B3DX binary snapshot format (B3D-0077..0079).
+Error variants of the C3DX binary snapshot format (C3D-0077..0079).
 
 **Miembros:**
 
-- `BadMagic`: Magic `B3DX` is absent (B3D-0077).
-- `BadVersion`: Unsupported B3DX version (B3D-0078).
-- `Truncated`: Truncated or malformed payload (B3D-0079).
+- `BadMagic`: Magic `C3DX` is absent (C3D-0077).
+- `BadVersion`: Unsupported C3DX version (C3D-0078).
+- `Truncated`: Truncated or malformed payload (C3D-0079).
 
 ### `pub fn ExactError.describe(e: ExactError) -> str`
 
-Stable B3D diagnostic code of an `ExactError`.
+Stable C3D diagnostic code of an `ExactError`.
 
 ### `pub fn q16_from_f32(v: f32) -> i32`
 
@@ -307,7 +307,7 @@ PBR material descriptor in the exact snapshot.
 
 ### `pub struct ExactScene`
 
-Canonical, deterministic per-frame snapshot (`B3DX` v1, little-endian).
+Canonical, deterministic per-frame snapshot (`C3DX` v1, little-endian).
 Every field is written in declaration order with no padding. `hdr_q` holds
 Q16.16 display-linear RGBA values and `visibility` holds an encoded
 `ExactVisibility` plane.
@@ -331,15 +331,15 @@ Q16.16 display-linear RGBA values and `visibility` holds an encoded
 
 ### `pub fn decode_exact_scene(bytes: [u8]) -> ExactScene fails { ExactError }`
 
-Decodes a `B3DX` v1 byte slice into an `ExactScene`.
+Decodes a `C3DX` v1 byte slice into an `ExactScene`.
 
 ### `pub fn encode_exact_scene(s: view ExactScene) -> Vec<u8>`
 
-Encodes `ExactScene` into the canonical unpadded `B3DX` v1 byte format.
+Encodes `ExactScene` into the canonical unpadded `C3DX` v1 byte format.
 
 ### `pub fn exact_scene_hash(s: view ExactScene) -> [u8; 32]`
 
-BLAKE3 hash of the canonical `B3DX` encoding of `s`.
+BLAKE3 hash of the canonical `C3DX` encoding of `s`.
 
 ## `pkg/cherry3d/render/exact/shade.blood`
 
@@ -492,15 +492,15 @@ Copies the visibility planes captured by the CPU raster into `ExactVisibility`.
 
 ### `pub fn decode_visibility(bytes: [u8]) -> ExactVisibility fails { ExactError }`
 
-Decodes a `B3DX` v1 visibility byte slice.
+Decodes a `C3DX` v1 visibility byte slice.
 
 ### `pub fn encode_visibility(v: view ExactVisibility) -> Vec<u8>`
 
-Encodes `ExactVisibility` into an unpadded `B3DX` v1 byte slice.
+Encodes `ExactVisibility` into an unpadded `C3DX` v1 byte slice.
 
 ### `pub fn visibility_hash(v: view ExactVisibility) -> [u8; 32]`
 
-BLAKE3 hash of the canonical `B3DX` encoding of `v`.
+BLAKE3 hash of the canonical `C3DX` encoding of `v`.
 
 ## `pkg/cherry3d/render/exact/wire.blood`
 

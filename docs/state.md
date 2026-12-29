@@ -1,9 +1,9 @@
-# Estado vigente · cherry.3d
+# Estado vigente · cherry3d
 
 > **Estado vigente (26 dic 2026, Ola 15 / M28 · Release 1.0).** Foto actual del
 > checkout para agentes de IA, no acta histórica: las mediciones por ola están
 > en [`bench/calibration.md`](../bench/calibration.md) y el plan (29 hitos) en
-> [`docs/superpowers/plans/2026-12-23-cherry-3d-roadmap.md`](superpowers/plans/2026-12-23-cherry-3d-roadmap.md).
+> [`docs/superpowers/plans/2026-12-23-cherry3d-roadmap.md`](superpowers/plans/2026-12-23-cherry3d-roadmap.md).
 
 ## Base verificable
 
@@ -26,7 +26,7 @@
   `bench/perf-log.jsonl`, `docs/GLOSSARY.md`, `docs/style.md`.
 - **Presupuestos y paridad:** 51 `B-*` (31 congelados, 11 calibrados, 9
   provisionales) sin cambios de techo; 330/330 familias frente a three.js r188
-  (43 huecos documentados en `docs/parity-gaps.md`); 75 códigos `B3D`;
+  (43 huecos documentados en `docs/parity-gaps.md`); 75 códigos `C3D`;
   34 layouts; 50 paquetes, 17 apps; `docs/llms.txt` 24 817 B (techo 26 KiB).
 
 ## Ola 16 (27–28 dic 2026 · verificación GPU + paridad + ratchet)

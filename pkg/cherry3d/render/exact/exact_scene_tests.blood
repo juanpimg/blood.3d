@@ -37,7 +37,7 @@ fn minimal_scene() -> ExactScene {
     }
 }
 
-test "exact scene: B3DX roundtrip preserves every field" {
+test "exact scene: C3DX roundtrip preserves every field" {
     let s = minimal_scene()
     let bytes = encode_exact_scene(s)
     assert bytes.len() >= 4u64
@@ -93,7 +93,7 @@ test "exact scene: bad magic, bad version and truncation are rejected" {
     let r3: u64 = try { let _ = decode_exact_scene(short)?; 0u64 }
         catch { _ => 1u64 }
     assert r3 == 1u64
-    assert ExactError.describe(.BadMagic) == "B3D-0077"
-    assert ExactError.describe(.BadVersion) == "B3D-0078"
-    assert ExactError.describe(.Truncated) == "B3D-0079"
+    assert ExactError.describe(.BadMagic) == "C3D-0077"
+    assert ExactError.describe(.BadVersion) == "C3D-0078"
+    assert ExactError.describe(.Truncated) == "C3D-0079"
 }

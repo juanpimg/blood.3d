@@ -70,9 +70,9 @@ test "bench: a different blood or cherry3d toolchain short-circuits the comparis
     assert tb.len() == 1
     assert tb[0] is .Hardware { .. }
 
-    let new_b3d = baseline("frame", 1000.0, 100u64)
-    new_b3d.cherry3d = "0.2.0"
-    let t3 = Baseline.compare(base, new_b3d, CompareLimits {})
+    let new_c3d = baseline("frame", 1000.0, 100u64)
+    new_c3d.cherry3d = "0.2.0"
+    let t3 = Baseline.compare(base, new_c3d, CompareLimits {})
     assert t3.len() == 1
     assert t3[0] is .Hardware { .. }
 

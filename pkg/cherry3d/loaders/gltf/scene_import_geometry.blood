@@ -272,7 +272,7 @@ fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
     while pi < g.primitives.len() {
         let p = g.primitives[pi]
         if pi < draco.len() && draco[pi] {
-            out.diagnostics.push("B3D-0063: Draco-compressed primitive skipped without bindings")
+            out.diagnostics.push("C3D-0063: Draco-compressed primitive skipped without bindings")
             out.primitives.push(ImportedPrimitive {
                 geometry: cherry3d.geometry.GEOMETRY_ID_NONE,
                 material: cherry3d.material.MATERIAL_ID_NONE,

@@ -93,7 +93,7 @@ Linear HDR CPU backend
 ### `pub enum RenderError`
 
 Failure of the `Renderer` contract: every way a frame, a pass or a readback
-can be refused. Each variant has a stable `B3D-XXXX` code in
+can be refused. Each variant has a stable `C3D-XXXX` code in
 `docs/errors.md`.
 
 **Miembros:**
@@ -113,13 +113,13 @@ can be refused. Each variant has a stable `B3D-XXXX` code in
 - `NotWaited`: `read_pixels` was called before `wait`.
 - `TargetDiscarded`: The frame's contents were discarded by its last pass.
 
-### `pub fn RenderError.b3d_id(e: RenderError) -> str`
+### `pub fn RenderError.c3d_id(e: RenderError) -> str`
 
-Stable diagnostic code of `e`: `B3D-0010` .. `B3D-0023`.
+Stable diagnostic code of `e`: `C3D-0010` .. `C3D-0023`.
 
 ### `pub fn RenderError.describe(e: RenderError, mut out: std.bytes.Bytes)`
 
-Writes `B3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
+Writes `C3D-000N: <cause> (<field>=<value> ...) · suggestion: <hint>` into
 `out`, allocating nothing beyond what the caller's `Bytes` already owns.
 
 ## `pkg/cherry3d/render/frame.blood`

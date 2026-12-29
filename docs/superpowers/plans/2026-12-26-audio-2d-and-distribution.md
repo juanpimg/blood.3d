@@ -88,7 +88,7 @@
 
 **Files:**
 - Create: `pkg/cherry3d/qa/package.blood`, `qa.blood` (`QaSpec`, `QaReport`, `check_flash`, `check_loop`, `check_audio_loudness`, `check_av_sync`, `proof_video`)
-- Modify: `examples/native-cli/qa_cli.blood`/`proof_cli.blood` (delegar en `cherry3d.qa` en vez de lógica local de A7), `tools/mcp/cherry3d_mcp_lib/`? (no obligatorio; CLI usa su propio proof), `docs/errors.md` si hay B3D nuevos, tests
+- Modify: `examples/native-cli/qa_cli.blood`/`proof_cli.blood` (delegar en `cherry3d.qa` en vez de lógica local de A7), `tools/mcp/cherry3d_mcp_lib/`? (no obligatorio; CLI usa su propio proof), `docs/errors.md` si hay C3D nuevos, tests
 - Test: `pkg/cherry3d/qa/qa_tests.blood`, `pkg/cherry3d/qa/av_tests.blood`
 - Docs/AGENTS: `pkg/cherry3d/qa/AGENTS.md`, `docs/mcp.md`/`docs/agent-quickstart.md` (comandos `cherry3d qa/proof`)
 
@@ -98,7 +98,7 @@
 
 - [ ] **Step 1: Test RED**: `check_flash` falla con secuencia sintética 0→1→0→1→0 en <1 s y pasa con cambio suave; `check_loop` detecta delta > umbral; `check_audio_loudness` con tono -14 LUFS pasa target -14±0.5 y falla con -30; `check_av_sync` con WAV 48000 muestras vs vídeo 1 s a 48k pasa, con 47999 falla; `proof_video` de un MP4 fixture 2 frames 16×16 da `frames=2` y hash estable/determinista; reporte JSON coherente.
 - [ ] **Step 2: Run** tests → FAIL.
-- [ ] **Step 3: Implementar** `pkg/cherry3d/qa` y delegación en CLI; si se copian checks de Bloodshot `src/verify/picture`/`audio` (MIT) adaptar con notices; `docs/errors.md` solo si se añaden códigos B3D de API pública.
+- [ ] **Step 3: Implementar** `pkg/cherry3d/qa` y delegación en CLI; si se copian checks de Bloodshot `src/verify/picture`/`audio` (MIT) adaptar con notices; `docs/errors.md` solo si se añaden códigos C3D de API pública.
 - [ ] **Step 4: Run** tests, `blood check`, goldens 19/19 ×3, `tools/ci.sh wasm`, `tools/check-docs.sh` → PASS.
 - [ ] **Step 5: Commit** `feat(qa): audio/video QA checks and decoded-video proof in CLI`.
 

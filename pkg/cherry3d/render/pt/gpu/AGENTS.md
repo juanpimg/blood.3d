@@ -1,6 +1,6 @@
 # AGENTS · render.pt.gpu
 
-GPU path tracer (WebGPU compute) para cherry.3d. Prototipo mínimo.
+GPU path tracer (WebGPU compute) para cherry3d. Prototipo mínimo.
 
 ## Archivos
 

@@ -1,7 +1,7 @@
 # cherry3d-mcp
 
 Servidor MCP local para crear, previsualizar, renderizar y verificar vídeos
-deterministas con `cherry.3d` 0.0.23. **Python 3 stdlib solamente** (sin
+deterministas con `cherry3d` 0.0.23. **Python 3 stdlib solamente** (sin
 `pip`), usa `blood` y `ffmpeg` como procesos locales.
 
 v2 añade calidad/backend/post/spp, assets/glTF, overlays, audio WAV, EXR,
@@ -37,7 +37,7 @@ JSON-RPC.
 
 | Variable | Por defecto | Qué hace |
 |---|---|---|
-| `CHERRY3D_MCP_WORKSPACE` | cwd | Raíz del workspace cherry.3d |
+| `CHERRY3D_MCP_WORKSPACE` | cwd | Raíz del workspace cherry3d |
 | `BLOOD` | `~/.blood/bin/blood` | Binario de toolchain 0.0.23 |
 | `CHERRY3D_MCP_FFMPEG` | `ffmpeg` | Binario de ffmpeg |
 | `CHERRY3D_MCP_ENGINE_VERSION` | `0.1.0` | Versión del motor en el recipe |
@@ -56,7 +56,7 @@ Ejemplo de cliente:
 
 ```json
 {"command": "python3", "args": ["/ruta/tools/mcp/cherry3d_mcp.py"],
- "env": {"CHERRY3D_MCP_WORKSPACE": "/ruta/cherry.3d"}}
+ "env": {"CHERRY3D_MCP_WORKSPACE": "/ruta/cherry3d"}}
 ```
 
 ## Herramientas

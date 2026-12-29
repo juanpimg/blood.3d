@@ -14,8 +14,8 @@ test "P3-loader-tiff and P3-libs-utif: parse a little-endian TIFF header and IFD
     assert h.magic == 42u16
     assert h.ifd_offset == 8u64
     assert h.entry_count == 2u16
-    let r = try { parse_tiff_header([1u8, 2u8, 3u8, 4u8])?; "" } catch { e => e.b3d_id() }
-    assert r == "B3D-0060"
+    let r = try { parse_tiff_header([1u8, 2u8, 3u8, 4u8])?; "" } catch { e => e.c3d_id() }
+    assert r == "C3D-0060"
 }
 
 test "P3-libs-zstddec: validates a single-segment Zstandard frame" {
@@ -24,8 +24,8 @@ test "P3-libs-zstddec: validates a single-segment Zstandard frame" {
     assert info.content_size == 5u64
     assert info.window_size == 32768u64
     assert !info.has_dictionary
-    let bad = try { parse_zstd_frame([0u8; 8])?; "" } catch { e => e.b3d_id() }
-    assert bad == "B3D-0060"
+    let bad = try { parse_zstd_frame([0u8; 8])?; "" } catch { e => e.c3d_id() }
+    assert bad == "C3D-0060"
 }
 
 test "P3-loader-ies: extracts numeric photometric values" {

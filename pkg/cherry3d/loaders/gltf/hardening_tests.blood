@@ -23,8 +23,8 @@ test "hardening: huge accessor count fails with a typed code before allocating" 
     })
     let bin = [0u8; 16]
     let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0043"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0043"
 }
 
 test "hardening: overflowing bufferView offset fails without trapping" {
@@ -40,8 +40,8 @@ test "hardening: overflowing bufferView offset fails without trapping" {
     })
     let bin = [0u8; 16]
     let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0043"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0043"
 }
 
 test "hardening: tiny byteStride is rejected by check_span_fit" {
@@ -57,8 +57,8 @@ test "hardening: tiny byteStride is rejected by check_span_fit" {
     })
     let bin = [0u8; 16]
     let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0043"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0043"
 }
 
 test "hardening: unaligned bufferView offset fails before allocating" {
@@ -73,11 +73,11 @@ test "hardening: unaligned bufferView offset fails before allocating" {
     })
     let bin = [0u8; 32]
     let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0043"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0043"
 }
 
-test "hardening: sparse count past the sparse index view fails with B3D-0043" {
+test "hardening: sparse count past the sparse index view fails with C3D-0043" {
     let doc = empty_doc()
     doc.bufferViews.push(RawView { byteOffset: .None, byteLength: 12u64, byteStride: .None })
     doc.bufferViews.push(RawView { byteOffset: .Some(12u64), byteLength: 2u64, byteStride: .None })
@@ -94,8 +94,8 @@ test "hardening: sparse count past the sparse index view fails with B3D-0043" {
     })
     let bin = [0u8; 32]
     let got = try { let _ = read_floats(doc, 0u32, bin, 3u32)?; "" }
-        catch { e => e.b3d_id() }
-    assert got == "B3D-0043"
+        catch { e => e.c3d_id() }
+    assert got == "C3D-0043"
 }
 
 test "hardening: cyclic node parents fail with GltfError" {
@@ -103,7 +103,7 @@ test "hardening: cyclic node parents fail with GltfError" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"children\":[1]},{\"children\":[0]}],\"meshes\":[],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0040" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0040" } else { assert false }
 }
 
 test "hardening: NORMAL with a different count than POSITION fails" {
@@ -113,23 +113,23 @@ test "hardening: NORMAL with a different count than POSITION fails" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1},\"mode\":4}]}],\"buffers\":[{\"byteLength\":84}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":48}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"}]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
 }
 
-test "hardening: sampler.output past the accessor list fails with B3D-0043" {
+test "hardening: sampler.output past the accessor list fails with C3D-0043" {
     let bin: Vec<u8> = Vec.new()
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"animations\":[{\"samplers\":[{\"input\":0,\"output\":99}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"translation\"}}]}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
 }
 
-test "hardening: sampler.input past the accessor list fails with B3D-0043" {
+test "hardening: sampler.input past the accessor list fails with C3D-0043" {
     let bin: Vec<u8> = Vec.new()
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"animations\":[{\"samplers\":[{\"input\":42,\"output\":0}],\"channels\":[{\"sampler\":0,\"target\":{\"path\":\"translation\"}}]}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
 }
 
 /// Builds a GLB where attribute `key` (accessor 1) has count 2 vs POSITION's 3.
@@ -158,7 +158,7 @@ test "hardening: UV, joints, weights and morph counts must match POSITION" {
             mismatched_attr_glb(key, acc_type, comp)
         }
         let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-        if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+        if got is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
         ci += 1u64
     }
 }
@@ -192,17 +192,17 @@ test "hardening: index >= vertex count is refused" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"mode\":4}]}],\"buffers\":[{\"byteLength\":52}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":40,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[0,0,0]},{\"bufferView\":1,\"componentType\":5125,\"count\":3,\"type\":\"SCALAR\"}]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0043" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0043" } else { assert false }
 }
 
-test "hardening: POSITION without min/max fails with B3D-0042" {
+test "hardening: POSITION without min/max fails with C3D-0042" {
     let bin: Vec<u8> = Vec.new()
     let i = 0u64
     while i < 9u64 { push_f32_le(mut bin, 0.0f32); i += 1u64 }
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"mode\":4}]}],\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}]}"
     let glb = pack_glb(json, bin.view_of())
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0042" } else { assert false }
 }
 
 test "hardening: sparse override applies to indices, joints and weights" {
@@ -239,7 +239,7 @@ test "audit-2: decode refuses an image without bufferView (external uri)" {
     let json = "{\"asset\":{\"version\":\"2.0\"},\"nodes\":[],\"meshes\":[],\"images\":[{\"uri\":\"external.png\",\"mimeType\":\"image/png\"}],\"buffers\":[{\"byteLength\":0}],\"bufferViews\":[],\"accessors\":[]}"
     let glb = pack_glb(json, [])
     let got: Option<GltfError> = try { let _ = decode(glb.view_of())?; .None } catch { e => .Some(e) }
-    if got is .Some(e) { assert e.b3d_id() == "B3D-0042" } else { assert false }
+    if got is .Some(e) { assert e.c3d_id() == "C3D-0042" } else { assert false }
 }
 
 test "hardening: sparse override applies to JOINTS_0 and WEIGHTS_0" {

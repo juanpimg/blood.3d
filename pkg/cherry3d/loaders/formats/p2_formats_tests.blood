@@ -13,8 +13,8 @@ fn tiny_mesh() -> LoadedMesh {
 test "P2-exporter-draco: refuses without a linked codec and writes a header with one" {
     let mesh = tiny_mesh()
     let payload = [9u8, 8u8, 7u8]
-    let bad = try { export_draco_container(mesh, false, payload)?; "" } catch { e => e.b3d_id() }
-    assert bad == "B3D-0059"
+    let bad = try { export_draco_container(mesh, false, payload)?; "" } catch { e => e.c3d_id() }
+    assert bad == "C3D-0059"
     let out = export_draco_container(mesh, true, payload)?
     assert out.len() == 25u64
     assert out[0u64] == 68u8 && out[4u64] == 79u8 // "DRACO"
@@ -35,6 +35,6 @@ test "P2-loader-usd: parses points and face indices from ASCII USDA" {
 
 test "P2-loader-usd: missing brackets fail with a typed code" {
     let broken = "def Mesh \"Bad\" {\n point3f[] points = [0 0 0\n"
-    let r = try { parse_usd_ascii(broken)?; "" } catch { e => e.b3d_id() }
-    assert r == "B3D-0057"
+    let r = try { parse_usd_ascii(broken)?; "" } catch { e => e.c3d_id() }
+    assert r == "C3D-0057"
 }

@@ -21,11 +21,11 @@ test "camera: projection matches math and round-trips" {
     assert !f.intersects_aabb(math.Aabb.new(math.Vec3.new(-1.0, -1.0, 10.0), math.Vec3.new(1.0, 1.0, 12.0)))
 }
 
-test "camera: invalid projections fail with a B3D code" {
+test "camera: invalid projections fail with a C3D code" {
     let bad: Option<CameraError> = try { Camera.perspective(Perspective { z_near: 10.0, z_far: 1.0 })?; Option.None }
         catch { e => Option.Some(e) }
     assert bad == .Some(CameraError.InvalidProjection)
-    assert CameraError.InvalidProjection.b3d_id() == "B3D-0069"
+    assert CameraError.InvalidProjection.c3d_id() == "C3D-0069"
 }
 
 test "camera: orthographic projection matches math" {

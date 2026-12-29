@@ -142,12 +142,12 @@ test "LD-09: decode_fbx_mesh fan-triangulates polygons" {
 
 test "LD-09: bad magic and truncated payload fail with typed codes" {
     let bad = [1u8, 2u8, 3u8, 4u8]
-    let r1 = try { parse_fbx(bad)?; "" } catch { e => e.b3d_id() }
-    assert r1 == "B3D-0056"
+    let r1 = try { parse_fbx(bad)?; "" } catch { e => e.c3d_id() }
+    assert r1 == "C3D-0056"
     let short = fbx_sample()
     let cut = short[0u64..60u64]
-    let r2 = try { decode_fbx_mesh(cut)?; "" } catch { e => e.b3d_id() }
-    assert r2 == "B3D-0057"
+    let r2 = try { decode_fbx_mesh(cut)?; "" } catch { e => e.c3d_id() }
+    assert r2 == "C3D-0057"
 }
 
 test "LD-09: compressed FBX arrays are refused, not silently dropped" {
@@ -167,8 +167,8 @@ test "LD-09: compressed FBX arrays are refused, not silently dropped" {
     }
     assert p + 9u64 < broken.len()
     broken[p + 5u64] = 1u8 // compressed array encoding
-    let r = try { decode_fbx_mesh(broken.view_of())?; "" } catch { e => e.b3d_id() }
-    assert r == "B3D-0059"
+    let r = try { decode_fbx_mesh(broken.view_of())?; "" } catch { e => e.c3d_id() }
+    assert r == "C3D-0059"
 }
 
 test "LD-09: null footer of 25+ bytes terminates the top-level node tree" {
@@ -216,10 +216,10 @@ fn fbx_doc_with_indices(vals: [i32]) -> Vec<u8> {
 
 test "LD-09: i32.MIN and out-of-range polygon indices return typed errors" {
     let min_doc = fbx_doc_with_indices([std.i32.MIN, 1i32, -3i32])
-    let r1 = try { let _ = decode_fbx_mesh(min_doc.view_of())?; "" } catch { e => e.b3d_id() }
-    assert r1 == "B3D-0058"
+    let r1 = try { let _ = decode_fbx_mesh(min_doc.view_of())?; "" } catch { e => e.c3d_id() }
+    assert r1 == "C3D-0058"
     let oor_doc = fbx_doc_with_indices([0i32, 1i32, 99i32, -1i32])
-    let r2 = try { let _ = decode_fbx_mesh(oor_doc.view_of())?; "" } catch { e => e.b3d_id() }
-    assert r2 == "B3D-0058"
+    let r2 = try { let _ = decode_fbx_mesh(oor_doc.view_of())?; "" } catch { e => e.c3d_id() }
+    assert r2 == "C3D-0058"
 }
 

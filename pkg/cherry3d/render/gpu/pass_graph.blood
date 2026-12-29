@@ -103,10 +103,10 @@ pub enum PassGraphError {
     Cycle { remaining: u32 }
 }
 
-/// Stable diagnostic code of `e`: `B3D-0051`.
-pub fn PassGraphError.b3d_id(e: PassGraphError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0051`.
+pub fn PassGraphError.c3d_id(e: PassGraphError) -> str {
     match e {
-        .Cycle { .. } => "B3D-0051"
+        .Cycle { .. } => "C3D-0051"
     }
 }
 

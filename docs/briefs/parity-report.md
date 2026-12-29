@@ -1,6 +1,6 @@
 # Informe · enriquecimiento de la paridad con three.js r188
 
-Rama `parity-subjects`, worktree `/home/jp/Escritorio/Proyectos/cherry.3d-parity`,
+Rama `parity-subjects`, worktree `/home/jp/Escritorio/Proyectos/cherry3d-parity`,
 partiendo de `main` en `8e4d755`.
 
 Objetivo: que la puerta de paridad diga algo. Antes pasaba con sujetos
@@ -199,7 +199,7 @@ tools/parity/check.sh --status tools/parity/fixtures/duplicate.json
 blood check                                 # ok
 blood test                                  # 49/49 passed
 tools/ai-gates.sh no-gpu                    # verde
-tools/check-docs.sh                         # ok (doc comments, B3D, contexto, comandos)
+tools/check-docs.sh                         # ok (doc comments, C3D, contexto, comandos)
 ```
 
 Los cuatro fixtures negativos (`duplicate`, `missing`, `p0-difference`,

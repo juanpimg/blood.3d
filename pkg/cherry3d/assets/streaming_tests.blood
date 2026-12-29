@@ -1,6 +1,6 @@
 namespace cherry3d.assets
 
-test "m15: ChunkedReader reads slices and aborts cleanly with B3D-0055 on cancel" {
+test "m15: ChunkedReader reads slices and aborts cleanly with C3D-0055 on cancel" {
     let tok = CancelToken.new()
     let r = ChunkedReader.new(100u64, 40u64)
     assert r.next_chunk(tok)? == .Some((0u64, 40u64))

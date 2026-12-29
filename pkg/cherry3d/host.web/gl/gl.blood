@@ -121,11 +121,11 @@ pub enum GlError {
     BadBuffer
 }
 
-/// Stable diagnostic code of `e`: `B3D-0037` .. `B3D-0039`.
-pub fn GlError.b3d_id(e: GlError) -> str {
+/// Stable diagnostic code of `e`: `C3D-0037` .. `C3D-0039`.
+pub fn GlError.c3d_id(e: GlError) -> str {
     match e {
-        .NoContext => "B3D-0037",
-        .BadProgram { .. } => "B3D-0038",
-        .BadBuffer => "B3D-0039",
+        .NoContext => "C3D-0037",
+        .BadProgram { .. } => "C3D-0038",
+        .BadBuffer => "C3D-0039",
     }
 }
