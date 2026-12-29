@@ -1,0 +1,645 @@
+namespace web_runtime
+
+// Loads a decoded glTF 2.0 (GLB) document into the persistent slices and
+// prepares GPU-ready interleaved buffers, material tables, hierarchy, skins
+// and animation channels. Browser-only work (PNG/JPEG decoding) is left to the
+// JS bridge, which reads the encoded image ranges copied into `db`.
+
+fn gltf_err_code(e: cherry3d.loaders.gltf.GltfError) -> u32 {
+    match e {
+        .NotGltf { .. } => 40u32,
+        .BadVersion { .. } => 41u32,
+        .MissingField { .. } => 42u32,
+        .AccessorOutOfRange { .. } => 43u32,
+        .UnsupportedComponent { .. } => 44u32,
+        .NoPosition { .. } => 45u32,
+    }
+}
+
+fn gltf_cap(table: u32, wanted: u32, limit: u32) -> u32 {
+    let e = WebGltfError.Capacity { table, wanted, limit }
+    let _ = e.c3d_id()
+    e.code()
+}
+
+fn path_code(p: cherry3d.loaders.gltf.AnimPath) -> u32 {
+    match p {
+        .Translation => 0u32,
+        .Rotation => 1u32,
+        .Scale => 2u32,
+        .Weights => 3u32,
+    }
+}
+
+fn interp_code(i: cherry3d.loaders.gltf.AnimInterp) -> u32 {
+    match i {
+        .Linear => 0u32,
+        .Step => 1u32,
+        .CubicSpline => 2u32,
+    }
+}
+
+fn alpha_mode_code(m: cherry3d.material.AlphaMode) -> f32 {
+    match m {
+        .Opaque => 0.0f32,
+        .Mask => 1.0f32,
+        .Blend => 2.0f32,
+    }
+}
+
+fn tex_ref(image: i32, count: u64) -> u32 {
+    if image < 0i32 { return 0u32 }
+    let u = image.to_u64()
+    if u >= count { return 0u32 }
+    (u + 1u64).to_u32()
+}
+
+/// Copies the PBR shader sources into `db` and records their ranges in `si`.
+pub fn gltf_init_shaders(mut si: [u32], mut db: [u8]) {
+    let vs = cherry3d.host.web.gl.GLSL_WEB_PBR_VS
+    let fs = cherry3d.host.web.gl.GLSL_WEB_PBR_FS
+    let vs_off = 0u64
+    let vs_len = vs.len()
+    let i = 0u64
+    while i < vs_len {
+        db[vs_off + i] = vs.byte(i)
+        i += 1u64
+    }
+    let fs_off = align4(vs_off + vs_len)
+    let fs_len = fs.len()
+    let k = 0u64
+    while k < fs_len {
+        db[fs_off + k] = fs.byte(k)
+        k += 1u64
+    }
+    let sfs = cherry3d.host.web.gl.GLSL_WEB_SHADOW_FS
+    let sfs_off = align4(fs_off + fs_len)
+    let sfs_len = sfs.len()
+    let j = 0u64
+    while j < sfs_len {
+        db[sfs_off + j] = sfs.byte(j)
+        j += 1u64
+    }
+    si[I_GLTF_VS_OFF] = vs_off.to_u32()
+    si[I_GLTF_VS_LEN] = vs_len.to_u32()
+    si[I_GLTF_FS_OFF] = fs_off.to_u32()
+    si[I_GLTF_FS_LEN] = fs_len.to_u32()
+    si[I_SHADOW_FS_OFF] = sfs_off.to_u32()
+    si[I_SHADOW_FS_LEN] = sfs_len.to_u32()
+    let lut = cherry3d.render.cpu.ggx_brdf_lut(16u32, 64u32)
+    let lut_off = align4(sfs_off + sfs_len)
+    let texels = lut.size.to_u64() * lut.size.to_u64()
+    let t = 0u64
+    while t < texels {
+        let at = t * 2u64
+        put_f32_le(mut db, lut_off + t * 16u64, lut.data[at])
+        put_f32_le(mut db, lut_off + t * 16u64 + 4u64, lut.data[at + 1u64])
+        put_f32_le(mut db, lut_off + t * 16u64 + 8u64, 0.0f32)
+        put_f32_le(mut db, lut_off + t * 16u64 + 12u64, 1.0f32)
+        t += 1u64
+    }
+    si[I_ENV_LUT_OFF] = lut_off.to_u32()
+    si[I_ENV_LUT_SIZE] = lut.size
+    si[I_LUT_UPLOADED] = 0u32
+    si[I_GLTF_DB_USED] = align4(lut_off + texels * 16u64).to_u32()
+}
+
+fn wrap_code(v: u32) -> u32 {
+    if v == 33071u32 { 1u32 } else if v == 33648u32 { 2u32 } else { 0u32 }
+}
+
+fn min_code(v: u32) -> u32 {
+    if v == 9728u32 { 1u32 }
+    else if v == 9729u32 { 2u32 }
+    else if v == 9984u32 { 3u32 }
+    else if v == 9985u32 { 4u32 }
+    else if v == 9986u32 { 5u32 }
+    else { 0u32 }
+}
+
+fn raw_mat_tex(raw: cherry3d.loaders.gltf.RawDoc, mi: u64, slot: u64) -> i32 {
+    if raw.materials is .Some(ms) && mi < ms.len() {
+        let m = ms[mi]
+        if slot == 0u64 {
+            if m.pbrMetallicRoughness is .Some(p) && p.baseColorTexture is .Some(t) {
+                return t.index.to_i32()
+            }
+        } else if slot == 1u64 {
+            if m.normalTexture is .Some(t) { return t.index.to_i32() }
+        } else if slot == 2u64 {
+            if m.pbrMetallicRoughness is .Some(p) && p.metallicRoughnessTexture is .Some(t) {
+                return t.index.to_i32()
+            }
+        } else if slot == 3u64 {
+            if m.emissiveTexture is .Some(t) { return t.index.to_i32() }
+        } else if slot == 4u64 {
+            if m.occlusionTexture is .Some(t) { return t.index.to_i32() }
+        } else if m.extensions is .Some(e) && e.KHR_materials_alpha is .Some(t) {
+            return t.index.to_i32()
+        }
+    }
+    -1i32
+}
+
+fn raw_sampler_code(raw: cherry3d.loaders.gltf.RawDoc, mi: u64, slot: u64) -> u32 {
+    let ti = raw_mat_tex(raw, mi, slot)
+    if ti < 0i32 { return 0u32 }
+    if raw.textures is .Some(ts) && ti.to_u64() < ts.len() {
+        let t = ts[ti.to_u64()]
+        if t.sampler is .Some(si) && raw.samplers is .Some(ss) && si.to_u64() < ss.len() {
+            let s = ss[si.to_u64()]
+            let ws = wrap_code(s.wrapS ?? 10497u32)
+            let wt = wrap_code(s.wrapT ?? 10497u32)
+            let mag = if (s.magFilter ?? 9729u32) == 9728u32 { 1u32 } else { 0u32 }
+            let mn = min_code(s.minFilter ?? 9987u32)
+            return ws | (wt << 2u32) | (mag << 4u32) | (mn << 5u32)
+        }
+    }
+    0u32
+}
+
+fn write_default_material(mut df: [f32], mut du: [u32], mat: u32) {
+    let mf = DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE
+    let c = 0u64
+    while c < DF_MAT_STRIDE {
+        df[mf + c] = 0.0f32
+        c += 1u64
+    }
+    df[mf] = 1.0f32; df[mf + 1u64] = 1.0f32
+    df[mf + 2u64] = 1.0f32; df[mf + 3u64] = 1.0f32
+    df[mf + 7u64] = 1.0f32
+    df[mf + 8u64] = 0.0f32; df[mf + 9u64] = 1.0f32
+    df[mf + 10u64] = 1.0f32; df[mf + 11u64] = 1.0f32
+    df[mf + 12u64] = 0.5f32
+    let s = 0u64
+    while s < 6u64 {
+        let xo = mf + 16u64 + s * 4u64
+        df[xo] = 0.0f32; df[xo + 1u64] = 0.0f32
+        df[xo + 2u64] = 1.0f32; df[xo + 3u64] = 1.0f32
+        s += 1u64
+    }
+    let to = DU_MAT_TEX_BASE + mat.to_u64() * DU_MAT_TEX_STRIDE
+    let s2 = 0u64
+    while s2 < DU_MAT_TEX_STRIDE {
+        du[to + s2] = 0u32
+        du[DU_MAT_SAMPLER_BASE + mat.to_u64() * DU_MAT_SAMPLER_STRIDE + s2] = 0u32
+        s2 += 1u64
+    }
+}
+
+fn write_material(mut df: [f32], mut du: [u32], m: cherry3d.loaders.gltf.Material,
+                  mat: u32, img_count: u64) {
+    let mf = DF_MAT_BASE + mat.to_u64() * DF_MAT_STRIDE
+    df[mf] = m.base_color[0u64]
+    df[mf + 1u64] = m.base_color[1u64]
+    df[mf + 2u64] = m.base_color[2u64]
+    df[mf + 3u64] = m.alpha
+    let es = m.emissive_strength
+    df[mf + 4u64] = m.emissive_factor[0u64] * es
+    df[mf + 5u64] = m.emissive_factor[1u64] * es
+    df[mf + 6u64] = m.emissive_factor[2u64] * es
+    df[mf + 7u64] = 1.0f32
+    df[mf + 8u64] = m.metallic
+    df[mf + 9u64] = m.roughness
+    df[mf + 10u64] = m.normal_scale
+    df[mf + 11u64] = m.occlusion_strength
+    df[mf + 12u64] = m.alpha_cutoff
+    df[mf + 13u64] = alpha_mode_code(m.alpha_mode)
+    df[mf + 14u64] = if m.unlit { 1.0f32 } else { 0.0f32 }
+    df[mf + 15u64] = if m.double_sided { 1.0f32 } else { 0.0f32 }
+    let s = 0u64
+    while s < 6u64 {
+        let uv = m.uv_transforms[s]
+        let xo = mf + 16u64 + s * 4u64
+        df[xo] = uv.offset[0u64]
+        df[xo + 1u64] = uv.offset[1u64]
+        df[xo + 2u64] = uv.scale[0u64]
+        df[xo + 3u64] = uv.scale[1u64]
+        let mo = mf + 40u64 + s * 4u64
+        df[mo] = uv.rotation
+        df[mo + 1u64] = uv.uv_set.to_f32()
+        df[mo + 2u64] = 0.0f32
+        df[mo + 3u64] = 0.0f32
+        s += 1u64
+    }
+    let to = DU_MAT_TEX_BASE + mat.to_u64() * DU_MAT_TEX_STRIDE
+    du[to] = tex_ref(m.base_texture, img_count)
+    du[to + 1u64] = tex_ref(m.normal_texture, img_count)
+    du[to + 2u64] = tex_ref(m.metallic_roughness_texture, img_count)
+    du[to + 3u64] = tex_ref(m.emissive_texture, img_count)
+    du[to + 4u64] = tex_ref(m.occlusion_texture, img_count)
+    du[to + 5u64] = tex_ref(m.alpha_texture, img_count)
+}
+
+fn copy_image_range(mut db: [u8], mut cursor: u64, bytes: [u8]) -> (u32, u64, u32) {
+    let off = align4(cursor)
+    let len = bytes.len()
+    if off + len > DB_LEN { return (0u32, cursor, 0u32) }
+    let i = 0u64
+    while i < len {
+        db[off + i] = bytes[i]
+        i += 1u64
+    }
+    (off.to_u32(), off + len, len.to_u32())
+}
+
+/// Loads a GLB into the runtime slices; returns `0` on success or a numeric
+/// C3D code (40..45 from the loader, 80 when a fixed table overflows).
+pub fn gltf_load(mut sf: [f32], mut si: [u32], mut df: [f32], mut du: [u32],
+                 mut db: [u8], bytes: [u8]) -> u32 {
+    if bytes.len() == 0u64 { return 40u32 }
+    if si[I_GLTF_FS_LEN] == 0u32 { gltf_init_shaders(mut si, mut db) }
+    let decoded: Result<cherry3d.loaders.gltf.Gltf, cherry3d.loaders.gltf.GltfError> =
+        try { .Ok(cherry3d.loaders.gltf.decode(bytes)?) }
+        catch { e => .Err(e) }
+    let g = match decoded {
+        .Err(e) => return gltf_err_code(e),
+        .Ok(v) => v,
+    }
+    si[I_GLTF_LOADED] = 0u32
+    si[I_GLTF_PBR_READY] = 0u32
+    si[I_GL_PROGRAM] = u32.MAX
+    si[I_GL_VAO] = u32.MAX
+    si[I_GLTF_NODE_COUNT] = 0u32
+    si[I_GLTF_DRAW_COUNT] = 0u32
+    si[I_GLTF_PRIM_COUNT] = 0u32
+    si[I_GLTF_MAT_COUNT] = 0u32
+    si[I_GLTF_SKIN_COUNT] = 0u32
+    si[I_GLTF_CLIP_COUNT] = 0u32
+    si[I_GLTF_IMAGE_COUNT] = 0u32
+    si[I_GLTF_CLIP] = 0u32
+    let up = 0u64
+    while up < MAX_GLTF_PRIMS.to_u64() {
+        si[I_GLTF_UPLOADED_BASE + up] = 0u32
+        up += 1u64
+    }
+    let cursor = align4(si[I_GLTF_DB_USED].to_u64())
+
+    // Images: copy encoded bytes into db and publish their ranges in si.
+    let img_count = g.images.len()
+    if img_count > MAX_GLTF_IMAGES.to_u64() {
+        return gltf_cap(1u32, img_count.to_u32(), MAX_GLTF_IMAGES)
+    }
+    si[I_GLTF_IMAGE_COUNT] = img_count.to_u32()
+    let ii = 0u64
+    while ii < img_count {
+        let kind = g.images[ii].kind
+        let im_bytes = g.images[ii].bytes.view_of()
+        let (off, next, len) = copy_image_range(mut db, mut cursor, im_bytes)
+        if len == 0u32 && im_bytes.len() > 0u64 {
+            return gltf_cap(2u32, im_bytes.len().to_u32(), DB_LEN.to_u32())
+        }
+        cursor = next
+        let io = I_GLTF_IMG_BASE + ii * I_GLTF_IMG_STRIDE
+        si[io] = kind
+        si[io + 1u64] = off
+        si[io + 2u64] = len
+        si[io + 3u64] = 0u32
+        ii += 1u64
+    }
+
+    // Nodes: parent links, parent-first order and base TRS.
+    let node_count = g.raw.nodes.len()
+    if node_count > MAX_GLTF_NODES.to_u64() {
+        return gltf_cap(3u32, node_count.to_u32(), MAX_GLTF_NODES)
+    }
+    si[I_GLTF_NODE_COUNT] = node_count.to_u32()
+    let ni = 0u64
+    while ni < node_count {
+        du[DU_NODE_PARENT + ni] = u32.MAX
+        du[DU_NODE_MESH + ni] = u32.MAX
+        du[DU_NODE_SKIN + ni] = u32.MAX
+        let base = DF_NODE_BASE + ni * DF_NODE_STRIDE
+        df[base] = 0.0f32; df[base + 1u64] = 0.0f32; df[base + 2u64] = 0.0f32
+        df[base + 3u64] = 0.0f32; df[base + 4u64] = 0.0f32
+        df[base + 5u64] = 0.0f32; df[base + 6u64] = 1.0f32
+        df[base + 7u64] = 1.0f32; df[base + 8u64] = 1.0f32; df[base + 9u64] = 1.0f32
+        ni += 1u64
+    }
+    let pi = 0u64
+    while pi < node_count {
+        if g.raw.nodes[pi].children is .Some(kids) {
+            for k in kids {
+                let ku = k.to_u64()
+                if ku < node_count { du[DU_NODE_PARENT + ku] = pi.to_u32() }
+            }
+        }
+        pi += 1u64
+    }
+    let order = Vec.with_capacity<u64>(node_count)
+    let stack = Vec.with_capacity<u64>(node_count)
+    let ri = 0u64
+    while ri < node_count {
+        if du[DU_NODE_PARENT + ri] == u32.MAX {
+            stack.push(ri)
+            while stack.len() > 0u64 {
+                let sp = stack.len() - 1u64
+                let cur = stack[sp]
+                stack.truncate(sp)
+                order.push(cur)
+                if g.raw.nodes[cur].children is .Some(kids) {
+                    let k = kids.len()
+                    while k > 0u64 {
+                        k -= 1u64
+                        stack.push(kids[k].to_u64())
+                    }
+                }
+            }
+        }
+        ri += 1u64
+    }
+    if order.len() != node_count { return 40u32 }
+    let oi = 0u64
+    while oi < node_count {
+        let cur = order[oi]
+        du[DU_NODE_ORDER + oi] = cur.to_u32()
+        let rn = g.raw.nodes[cur]
+        if rn.mesh is .Some(m) { du[DU_NODE_MESH + cur] = m }
+        if rn.skin is .Some(s) { du[DU_NODE_SKIN + cur] = s }
+        let base = DF_NODE_BASE + cur * DF_NODE_STRIDE
+        if rn.translation is .Some(ts) && ts.len() >= 3u64 {
+            df[base] = ts[0u64]; df[base + 1u64] = ts[1u64]; df[base + 2u64] = ts[2u64]
+        }
+        if rn.rotation is .Some(qs) && qs.len() >= 4u64 {
+            df[base + 3u64] = qs[0u64]; df[base + 4u64] = qs[1u64]
+            df[base + 5u64] = qs[2u64]; df[base + 6u64] = qs[3u64]
+        }
+        if rn.scale is .Some(ss) && ss.len() >= 3u64 {
+            df[base + 7u64] = ss[0u64]; df[base + 8u64] = ss[1u64]; df[base + 9u64] = ss[2u64]
+        }
+        oi += 1u64
+    }
+
+    // Materials.
+    let raw_mats = g.materials.len()
+    if raw_mats > MAX_GLTF_MATERIALS.to_u64() {
+        return gltf_cap(5u32, raw_mats.to_u32(), MAX_GLTF_MATERIALS)
+    }
+    let mat_count = raw_mats
+    let needs_default = false
+    let pri = 0u64
+    while pri < g.primitives.len() {
+        if g.primitives[pri].material < 0i32 { needs_default = true }
+        pri += 1u64
+    }
+    if needs_default {
+        if mat_count >= MAX_GLTF_MATERIALS.to_u64() {
+            return gltf_cap(5u32, (mat_count + 1u64).to_u32(), MAX_GLTF_MATERIALS)
+        }
+        write_default_material(mut df, mut du, mat_count.to_u32())
+        mat_count += 1u64
+    }
+    si[I_GLTF_MAT_COUNT] = mat_count.to_u32()
+    let mi = 0u64
+    while mi < raw_mats {
+        write_material(mut df, mut du, g.materials[mi], mi.to_u32(), img_count)
+        let s = 0u64
+        while s < 6u64 {
+            du[DU_MAT_SAMPLER_BASE + mi * DU_MAT_SAMPLER_STRIDE + s] =
+                raw_sampler_code(g.raw, mi, s)
+            s += 1u64
+        }
+        mi += 1u64
+    }
+
+    // Primitives: interleaved vertex/index staging and local bounds.
+    let prim_count = g.primitives.len()
+    if prim_count > MAX_GLTF_PRIMS.to_u64() {
+        return gltf_cap(6u32, prim_count.to_u32(), MAX_GLTF_PRIMS)
+    }
+    si[I_GLTF_PRIM_COUNT] = prim_count.to_u32()
+    let pr = 0u64
+    while pr < prim_count {
+        let mat_id = if g.primitives[pr].material >= 0i32
+            && g.primitives[pr].material.to_u64() < raw_mats {
+            g.primitives[pr].material.to_u32()
+        } else { raw_mats.to_u32() }
+        let pos = g.primitives[pr].positions.view_of()
+        let mn0 = std.f32.INFINITY; let mn1 = std.f32.INFINITY
+        let mn2 = std.f32.INFINITY; let mx0 = -std.f32.INFINITY
+        let mx1 = -std.f32.INFINITY; let mx2 = -std.f32.INFINITY
+        let pv = pos.len() / 3u64
+        let k = 0u64
+        while k < pv {
+            let b = k * 3u64
+            let x = pos[b]; let y = pos[b + 1u64]; let z = pos[b + 2u64]
+            if x < mn0 { mn0 = x }; if x > mx0 { mx0 = x }
+            if y < mn1 { mn1 = y }; if y > mx1 { mx1 = y }
+            if z < mn2 { mn2 = z }; if z > mx2 { mx2 = z }
+            k += 1u64
+        }
+        let perr = gltf_write_primitive(mut db, mut cursor, g.primitives[pr],
+            pr.to_u32(), mat_id, mut du)
+        if perr != 0u32 { return perr }
+        let po = DU_PRIM_BASE + pr * DU_PRIM_STRIDE
+        du[po + 14u64] = if g.primitives[pr].normals.len() == 0u64 { 1u32 } else { 0u32 }
+        du[po + 8u64] = std.f32.to_bits(mn0)
+        du[po + 9u64] = std.f32.to_bits(mn1)
+        du[po + 10u64] = std.f32.to_bits(mn2)
+        du[po + 11u64] = std.f32.to_bits(mx0)
+        du[po + 12u64] = std.f32.to_bits(mx1)
+        du[po + 13u64] = std.f32.to_bits(mx2)
+        pr += 1u64
+    }
+
+    // Draw instances: one per (node, primitive) pair.
+    let draw_count = 0u32
+    let dn = 0u64
+    while dn < node_count {
+        let mesh_u = du[DU_NODE_MESH + dn]
+        if mesh_u != u32.MAX {
+            if mesh_u.to_u64() >= g.mesh_primitives.len() { return 42u32 }
+            let range = g.mesh_primitives[mesh_u.to_u64()]
+            let skin_u = du[DU_NODE_SKIN + dn]
+            let skin_ok = if skin_u != u32.MAX && skin_u.to_u64() < g.skins.len() {
+                skin_u
+            } else { u32.MAX }
+            let k = 0u32
+            while k < range.1 {
+                if draw_count >= MAX_GLTF_DRAWS {
+                    return gltf_cap(7u32, draw_count + 1u32, MAX_GLTF_DRAWS)
+                }
+                let prim = range.0 + k
+                if prim.to_u64() >= prim_count { return 42u32 }
+                let d = draw_count.to_u64()
+                let doff = DU_DRAW_BASE + d * DU_DRAW_STRIDE
+                du[doff] = dn.to_u32()
+                du[doff + 1u64] = prim
+                du[doff + 2u64] = skin_ok
+                du[doff + 3u64] = du[DU_PRIM_BASE + prim.to_u64() * DU_PRIM_STRIDE]
+                let moff = DF_MORPH_BASE + d * DF_MORPH_STRIDE
+                let c = 0u64
+                while c < DF_MORPH_STRIDE { df[moff + c] = 0.0f32; c += 1u64 }
+                if g.raw.nodes[dn].weights is .Some(ws) {
+                    let c = 0u64
+                    while c < ws.len() && c < DF_MORPH_STRIDE {
+                        df[moff + c] = ws[c]
+                        c += 1u64
+                    }
+                } else if mesh_u.to_u64() < g.mesh_weights.len() {
+                    let ws = g.mesh_weights[mesh_u.to_u64()]
+                    let c = 0u64
+                    while c < ws.len() && c < DF_MORPH_STRIDE {
+                        df[moff + c] = ws[c]
+                        c += 1u64
+                    }
+                }
+                draw_count += 1u32
+                k += 1u32
+            }
+        }
+        dn += 1u64
+    }
+    si[I_GLTF_DRAW_COUNT] = draw_count
+
+    // Skins: joint node indices and inverse bind matrices.
+    let skin_count = g.skins.len()
+    if skin_count > MAX_GLTF_SKINS.to_u64() {
+        return gltf_cap(8u32, skin_count.to_u32(), MAX_GLTF_SKINS)
+    }
+    si[I_GLTF_SKIN_COUNT] = skin_count.to_u32()
+    let sk = 0u64
+    while sk < skin_count {
+        let jc = g.skins[sk].joints.len()
+        if jc > MAX_GLTF_BONES.to_u64() {
+            return gltf_cap(9u32, jc.to_u32(), MAX_GLTF_BONES)
+        }
+        du[DU_SKIN_INFO + sk] = jc.to_u32()
+        let j = 0u64
+        while j < jc {
+            du[DU_SKIN_JOINTS + sk * DU_SKIN_JOINTS_STRIDE + j] = g.skins[sk].joints[j]
+            let ib = if j < g.skins[sk].inverse_bind.len() {
+                g.skins[sk].inverse_bind[j]
+            } else { math.Mat4.IDENTITY }
+            df_set_mat4(mut df, DF_SKIN_INV + (sk * DU_SKIN_JOINTS_STRIDE + j) * 16u64, ib)
+            j += 1u64
+        }
+        sk += 1u64
+    }
+
+    // Animations: copy keys/values into df and metadata into du.
+    let clip_count = g.animations.len()
+    if clip_count > MAX_GLTF_CLIPS.to_u64() {
+        return gltf_cap(10u32, clip_count.to_u32(), MAX_GLTF_CLIPS)
+    }
+    si[I_GLTF_CLIP_COUNT] = clip_count.to_u32()
+    let chan_total = 0u64
+    let anim_cursor = DF_ANIM_BASE
+    let ci = 0u64
+    while ci < clip_count {
+        let dur = g.animations[ci].duration
+        let co = DU_CLIP_BASE + ci * DU_CLIP_STRIDE
+        du[co] = std.f32.to_bits(dur)
+        du[co + 1u64] = chan_total.to_u32()
+        du[co + 2u64] = g.animations[ci].channels.len().to_u32()
+        if chan_total + g.animations[ci].channels.len() > MAX_GLTF_CHANNELS.to_u64() {
+            return gltf_cap(11u32, (chan_total + g.animations[ci].channels.len()).to_u32(),
+                MAX_GLTF_CHANNELS)
+        }
+        let chi = 0u64
+        while chi < g.animations[ci].channels.len() {
+            let tlen = g.animations[ci].channels[chi].times.len()
+            let vlen = g.animations[ci].channels[chi].values.len()
+            if anim_cursor + tlen + vlen > DF_LEN {
+                return gltf_cap(12u32, (anim_cursor + tlen + vlen).to_u32(), DF_LEN.to_u32())
+            }
+            let times_off = anim_cursor
+            let k = 0u64
+            while k < tlen {
+                df[anim_cursor] = g.animations[ci].channels[chi].times[k]
+                anim_cursor += 1u64
+                k += 1u64
+            }
+            let values_off = anim_cursor
+            let k2 = 0u64
+            while k2 < vlen {
+                df[anim_cursor] = g.animations[ci].channels[chi].values[k2]
+                anim_cursor += 1u64
+                k2 += 1u64
+            }
+            let ch = g.animations[ci].channels[chi]
+            let cho = DU_CHAN_BASE + chan_total * DU_CHAN_STRIDE
+            du[cho] = if ch.target_node < 0i32 { u32.MAX } else { ch.target_node.to_u32() }
+            du[cho + 1u64] = path_code(ch.path)
+            du[cho + 2u64] = interp_code(ch.interpolation)
+            du[cho + 3u64] = ch.components
+            du[cho + 4u64] = times_off.to_u32()
+            du[cho + 5u64] = tlen.to_u32()
+            du[cho + 6u64] = values_off.to_u32()
+            du[cho + 7u64] = vlen.to_u32()
+            let wc = if path_code(ch.path) == 3u32 && tlen > 0u64 {
+                let div = tlen * (if interp_code(ch.interpolation) == 2u32 { 3u64 } else { 1u64 })
+                vlen / div
+            } else { 0u64 }
+            du[cho + 8u64] = wc.to_u32()
+            du[cho + 9u64] = 0u32
+            du[cho + 10u64] = 0u32
+            du[cho + 11u64] = 0u32
+            chan_total += 1u64
+            chi += 1u64
+        }
+        ci += 1u64
+    }
+
+    // Base world matrices and scene bounds for automatic camera framing.
+    let oi2 = 0u64
+    while oi2 < node_count {
+        let cur = du[DU_NODE_ORDER + oi2].to_u64()
+        let local = df_trs_mat4(df, DF_NODE_BASE + cur * DF_NODE_STRIDE)
+        let parent = du[DU_NODE_PARENT + cur]
+        let world = if parent == u32.MAX { local }
+            else { math.Mat4.mul(df_get_mat4(df, DF_NODE_WORLD + parent.to_u64() * 16u64), local) }
+        df_set_mat4(mut df, DF_NODE_WORLD + cur * 16u64, world)
+        oi2 += 1u64
+    }
+    let bmin = [std.f32.INFINITY, std.f32.INFINITY, std.f32.INFINITY]
+    let bmax = [-std.f32.INFINITY, -std.f32.INFINITY, -std.f32.INFINITY]
+    let di = 0u64
+    while di < draw_count.to_u64() {
+        let doff = DU_DRAW_BASE + di * DU_DRAW_STRIDE
+        let node = du[doff].to_u64()
+        let prim = du[doff + 1u64].to_u64()
+        let world = df_get_mat4(df, DF_NODE_WORLD + node * 16u64)
+        let po = DU_PRIM_BASE + prim * DU_PRIM_STRIDE
+        let mn = [std.f32.from_bits(du[po + 8u64]), std.f32.from_bits(du[po + 9u64]),
+                  std.f32.from_bits(du[po + 10u64])]
+        let mx = [std.f32.from_bits(du[po + 11u64]), std.f32.from_bits(du[po + 12u64]),
+                  std.f32.from_bits(du[po + 13u64])]
+        let corner = 0u64
+        while corner < 8u64 {
+            let x = if (corner & 1u64) != 0u64 { mx[0u64] } else { mn[0u64] }
+            let y = if (corner & 2u64) != 0u64 { mx[1u64] } else { mn[1u64] }
+            let z = if (corner & 4u64) != 0u64 { mx[2u64] } else { mn[2u64] }
+            let w = math.Mat4.transform_point3(world, math.Vec3.new(x, y, z))
+            if w.x < bmin[0u64] { bmin[0u64] = w.x }; if w.x > bmax[0u64] { bmax[0u64] = w.x }
+            if w.y < bmin[1u64] { bmin[1u64] = w.y }; if w.y > bmax[1u64] { bmax[1u64] = w.y }
+            if w.z < bmin[2u64] { bmin[2u64] = w.z }; if w.z > bmax[2u64] { bmax[2u64] = w.z }
+            corner += 1u64
+        }
+        di += 1u64
+    }
+    if bmax[0u64] >= bmin[0u64] {
+        let cx = (bmin[0u64] + bmax[0u64]) * 0.5f32
+        let cy = (bmin[1u64] + bmax[1u64]) * 0.5f32
+        let cz = (bmin[2u64] + bmax[2u64]) * 0.5f32
+        let ex = bmax[0u64] - bmin[0u64]
+        let ey = bmax[1u64] - bmin[1u64]
+        let ez = bmax[2u64] - bmin[2u64]
+        let radius = 0.5f32 * std.f32.sqrt(ex * ex + ey * ey + ez * ez)
+        sf[F_TARGET_X] = cx; sf[F_TARGET_Y] = cy; sf[F_TARGET_Z] = cz
+        sf[F_CAM_DIST] = if radius * 2.4f32 > 0.5f32 { radius * 2.4f32 } else { 0.5f32 }
+        sf[F_NEAR] = if radius * 0.01f32 > 0.01f32 { radius * 0.01f32 } else { 0.01f32 }
+        sf[F_FAR] = if radius * 100.0f32 > 100.0f32 { radius * 100.0f32 } else { 100.0f32 }
+        sf[F_CAM_YAW] = 0.55f32
+        sf[F_CAM_PITCH] = 0.30f32
+        sf[F_BOUNDS_CX] = cx; sf[F_BOUNDS_CY] = cy; sf[F_BOUNDS_CZ] = cz
+        sf[F_BOUNDS_R] = radius
+    }
+    sf[F_AMB_R] = 0.22f32; sf[F_AMB_G] = 0.23f32; sf[F_AMB_B] = 0.27f32
+    sf[F_LDIR_X] = 0.35f32; sf[F_LDIR_Y] = 0.55f32; sf[F_LDIR_Z] = 0.75f32
+    sf[F_LCOL_R] = 1.5f32; sf[F_LCOL_G] = 1.5f32; sf[F_LCOL_B] = 1.5f32
+    sf[F_CLEAR_R] = 0.08f32; sf[F_CLEAR_G] = 0.09f32; sf[F_CLEAR_B] = 0.12f32
+    si[I_GLTF_DB_USED] = cursor.to_u32()
+    si[I_GLTF_LOADED] = 1u32
+    0u32
+}

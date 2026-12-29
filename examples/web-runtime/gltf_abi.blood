@@ -1,0 +1,263 @@
+namespace web_runtime
+
+// Layout and ABI constants of the GLB runtime. The JS bridge mirrors the
+// lengths and the image table offsets; tests check both sides agree.
+
+/// Length in f32 words of the persistent GLB data slice.
+pub const DF_LEN: u64 = 131072u64
+/// Length in u32 words of the persistent GLB metadata slice.
+pub const DU_LEN: u64 = 65536u64
+/// Length in bytes of the staging slice (shaders, encoded images, geometry).
+pub const DB_LEN: u64 = 25165824u64
+/// Maximum number of glTF nodes supported.
+pub const MAX_GLTF_NODES: u32 = 256u32
+/// Maximum number of glTF primitives supported.
+pub const MAX_GLTF_PRIMS: u32 = 128u32
+/// Maximum number of glTF draw instances supported.
+pub const MAX_GLTF_DRAWS: u32 = 128u32
+/// Maximum number of glTF materials supported.
+pub const MAX_GLTF_MATERIALS: u32 = 64u32
+/// Maximum number of glTF skins supported.
+pub const MAX_GLTF_SKINS: u32 = 8u32
+/// Maximum number of bones per skin supported by the shader.
+pub const MAX_GLTF_BONES: u32 = 64u32
+/// Maximum number of morph targets per primitive supported.
+pub const MAX_GLTF_MORPHS: u32 = 4u32
+/// Maximum number of glTF images supported.
+pub const MAX_GLTF_IMAGES: u32 = 64u32
+/// Maximum number of glTF animation clips supported.
+pub const MAX_GLTF_CLIPS: u32 = 16u32
+/// Maximum number of glTF animation channels supported.
+pub const MAX_GLTF_CHANNELS: u32 = 256u32
+
+/// f32 words per node local/base TRS (translation, rotation, scale).
+pub const DF_NODE_STRIDE: u64 = 10u64
+/// Base of the node bind TRS table in `df`.
+pub const DF_NODE_BASE: u64 = 0u64
+/// Base of the animated node local TRS table in `df`.
+pub const DF_NODE_LOCAL: u64 = 2560u64
+/// Base of the node world matrices in `df`.
+pub const DF_NODE_WORLD: u64 = 5120u64
+/// Base of the skin inverse-bind matrices in `df`.
+pub const DF_SKIN_INV: u64 = 9216u64
+/// Base of the skin palette matrices in `df`.
+pub const DF_SKIN_MAT: u64 = 17408u64
+/// Base of the material parameter table in `df`.
+pub const DF_MAT_BASE: u64 = 25600u64
+/// f32 words per material entry in `df` (params, 6 UV transforms, 6 UV metadata).
+pub const DF_MAT_STRIDE: u64 = 64u64
+/// Base of the default morph weights per draw in `df`.
+pub const DF_MORPH_BASE: u64 = 29696u64
+/// Base of the current morph weights per draw in `df`.
+pub const DF_MORPH_CUR: u64 = 30720u64
+/// f32 words per draw morph weights entry.
+pub const DF_MORPH_STRIDE: u64 = 8u64
+/// Base of the animation times and values in `df`.
+pub const DF_ANIM_BASE: u64 = 31744u64
+
+/// Node parent table (u32, `u32.MAX` for roots) in `du`.
+pub const DU_NODE_PARENT: u64 = 0u64
+/// Node mesh index table (`u32.MAX` for none) in `du`.
+pub const DU_NODE_MESH: u64 = 256u64
+/// Node skin index table (`u32.MAX` for none) in `du`.
+pub const DU_NODE_SKIN: u64 = 512u64
+/// Parent-first node traversal order in `du`.
+pub const DU_NODE_ORDER: u64 = 768u64
+/// Draw instance table in `du`.
+pub const DU_DRAW_BASE: u64 = 1024u64
+/// u32 words per draw instance.
+pub const DU_DRAW_STRIDE: u64 = 8u64
+/// Primitive table in `du`.
+pub const DU_PRIM_BASE: u64 = 2048u64
+/// u32 words per primitive.
+pub const DU_PRIM_STRIDE: u64 = 16u64
+/// Material texture image table (image index + 1, 0 for none) in `du`.
+pub const DU_MAT_TEX_BASE: u64 = 4096u64
+/// u32 words per material texture table entry.
+pub const DU_MAT_TEX_STRIDE: u64 = 6u64
+/// Skin joint node indices in `du`.
+pub const DU_SKIN_JOINTS: u64 = 4480u64
+/// u32 words per skin joint table entry.
+pub const DU_SKIN_JOINTS_STRIDE: u64 = 64u64
+/// Skin joint counts in `du`.
+pub const DU_SKIN_INFO: u64 = 4992u64
+/// Animation clip metadata table in `du`.
+pub const DU_CLIP_BASE: u64 = 5000u64
+/// u32 words per clip entry.
+pub const DU_CLIP_STRIDE: u64 = 4u64
+/// Animation channel metadata table in `du`.
+pub const DU_CHAN_BASE: u64 = 5064u64
+/// u32 words per channel entry.
+pub const DU_CHAN_STRIDE: u64 = 12u64
+/// Per-material packed glTF sampler codes (6 slots) in `du`.
+pub const DU_MAT_SAMPLER_BASE: u64 = 8448u64
+/// u32 words per material sampler table entry.
+pub const DU_MAT_SAMPLER_STRIDE: u64 = 6u64
+
+/// GLB node count in `si`.
+pub const I_GLTF_NODE_COUNT: u64 = 8192u64
+/// GLB draw count in `si`.
+pub const I_GLTF_DRAW_COUNT: u64 = 8193u64
+/// GLB primitive count in `si`.
+pub const I_GLTF_PRIM_COUNT: u64 = 8194u64
+/// GLB material count in `si`.
+pub const I_GLTF_MAT_COUNT: u64 = 8195u64
+/// GLB skin count in `si`.
+pub const I_GLTF_SKIN_COUNT: u64 = 8196u64
+/// GLB clip count in `si`.
+pub const I_GLTF_CLIP_COUNT: u64 = 8197u64
+/// GLB image count in `si`.
+pub const I_GLTF_IMAGE_COUNT: u64 = 8198u64
+/// Flag set to 1 when a GLB scene is loaded.
+pub const I_GLTF_LOADED: u64 = 8199u64
+/// Active animation clip index.
+pub const I_GLTF_CLIP: u64 = 8200u64
+/// Current byte cursor of the staging slice.
+pub const I_GLTF_DB_USED: u64 = 8201u64
+/// Byte offset of the PBR vertex shader source in `db`.
+pub const I_GLTF_VS_OFF: u64 = 8202u64
+/// Byte length of the PBR vertex shader source.
+pub const I_GLTF_VS_LEN: u64 = 8203u64
+/// Byte offset of the PBR fragment shader source in `db`.
+pub const I_GLTF_FS_OFF: u64 = 8204u64
+/// Byte length of the PBR fragment shader source.
+pub const I_GLTF_FS_LEN: u64 = 8205u64
+/// Flag set once the PBR program definition was emitted for this GL context.
+pub const I_GLTF_PBR_READY: u64 = 8206u64
+/// Byte offset of the shadow fragment shader source in `db`.
+pub const I_SHADOW_FS_OFF: u64 = 8207u64
+/// Byte length of the shadow fragment shader source.
+pub const I_SHADOW_FS_LEN: u64 = 8208u64
+/// Per-primitive GPU upload flags in `si`.
+pub const I_GLTF_UPLOADED_BASE: u64 = 8448u64
+/// Per-image metadata table in `si`: kind, db offset, db length, spare.
+pub const I_GLTF_IMG_BASE: u64 = 12288u64
+/// u32 words per image metadata entry.
+pub const I_GLTF_IMG_STRIDE: u64 = 4u64
+/// Flag set to 1 when an HDR environment was prepared.
+pub const I_ENV_READY: u64 = 8210u64
+/// Byte offset of the prefiltered cubemap mip chain in `db`.
+pub const I_ENV_CUBE_OFF: u64 = 8211u64
+/// Edge size of the environment cubemap level 0.
+pub const I_ENV_SIZE: u64 = 8212u64
+/// Number of cubemap mip levels.
+pub const I_ENV_LEVELS: u64 = 8213u64
+/// Byte offset of the BRDF LUT in `db`.
+pub const I_ENV_LUT_OFF: u64 = 8214u64
+/// Edge size of the BRDF LUT.
+pub const I_ENV_LUT_SIZE: u64 = 8215u64
+/// Flag set once the environment cubemap was uploaded for this GL context.
+pub const I_ENV_UPLOADED: u64 = 8216u64
+/// Flag set once the BRDF LUT was uploaded for this GL context.
+pub const I_LUT_UPLOADED: u64 = 8217u64
+/// Flag set once the shadow render target was created for this GL context.
+pub const I_SHADOW_UPLOADED: u64 = 8220u64
+/// Edge size of the directional shadow map.
+pub const SHADOW_SIZE: u32 = 1024u32
+/// f32 state offset: environment intensity multiplier.
+pub const F_ENV_INTENSITY: u64 = 29u64
+/// f32 state offset: scene bounds centre X.
+pub const F_BOUNDS_CX: u64 = 32u64
+/// f32 state offset: scene bounds centre Y.
+pub const F_BOUNDS_CY: u64 = 33u64
+/// f32 state offset: scene bounds centre Z.
+pub const F_BOUNDS_CZ: u64 = 34u64
+/// f32 state offset: scene bounds radius.
+pub const F_BOUNDS_R: u64 = 35u64
+
+/// Command opcode: upload a buffer slice referenced in `db`.
+pub const OP_UPLOAD_REF: u32 = 12u32
+/// Command opcode: define a GL program from two shader sources in `db`.
+pub const OP_PROGRAM_DEF: u32 = 13u32
+/// Command opcode: bind a decoded image to a texture unit.
+pub const OP_TEXTURE_BIND: u32 = 14u32
+/// Command opcode: upload a matrix array referenced in `df`.
+pub const OP_UNIFORM_MAT4_N: u32 = 15u32
+/// Command opcode: upload the prefiltered environment cubemap mip chain.
+pub const OP_ENV_CUBE: u32 = 16u32
+/// Command opcode: upload the environment BRDF LUT.
+pub const OP_ENV_LUT: u32 = 17u32
+/// Command opcode: bind the environment cubemap (0) or LUT (1).
+pub const OP_BIND_ENV: u32 = 18u32
+/// Command opcode: upload a vec4 array referenced in `df`.
+pub const OP_UNIFORM_VEC4_N: u32 = 19u32
+/// Command opcode: create the shadow depth render target.
+pub const OP_SHADOW_INIT: u32 = 20u32
+/// Command opcode: bind the shadow FBO (1) or the default framebuffer (0).
+pub const OP_BIND_SHADOW_FBO: u32 = 21u32
+/// Command opcode: bind the shadow depth texture to a texture unit.
+pub const OP_BIND_SHADOW_TEX: u32 = 22u32
+
+/// Uniform location index of `camera_pos` (vec3).
+pub const U_CAMERA_POS: u32 = 7u32
+/// Uniform location index of `pbr_params` (vec4).
+pub const U_PBR_PARAMS: u32 = 8u32
+/// Uniform location index of `alpha_params` (vec4).
+pub const U_ALPHA_PARAMS: u32 = 9u32
+/// Uniform location index of `emissive` (vec4).
+pub const U_EMISSIVE: u32 = 10u32
+/// Uniform location index of `map_flags` (vec4).
+pub const U_MAP_FLAGS: u32 = 11u32
+/// Uniform location index of `map_flags2` (vec4).
+pub const U_MAP_FLAGS2: u32 = 12u32
+/// Uniform location index of `uv_params` (vec4).
+pub const U_UV_PARAMS: u32 = 13u32
+/// Uniform location index of `morph_weights` (vec4).
+pub const U_MORPH_WEIGHTS: u32 = 14u32
+/// Uniform location index of `skin_flag` (float).
+pub const U_SKIN_FLAG: u32 = 15u32
+/// Uniform location index of `bones[0]` (mat4 array).
+pub const U_BONES: u32 = 22u32
+/// Uniform location index of `ibl_cube` (samplerCube).
+pub const U_IBL_CUBE: u32 = 23u32
+/// Uniform location index of `brdf_lut` (sampler2D).
+pub const U_BRDF_LUT: u32 = 24u32
+/// Uniform location index of `ibl_params` (vec4: use, intensity, maxLod, spare).
+pub const U_IBL_PARAMS: u32 = 25u32
+/// Uniform location index of `uv_xform[0]` (vec4 array).
+pub const U_UV_XFORM: u32 = 26u32
+/// Uniform location index of `uv_meta[0]` (vec4 array).
+pub const U_UV_META: u32 = 27u32
+/// Uniform location index of `light_view_proj` (mat4).
+pub const U_LIGHT_VP: u32 = 28u32
+/// Uniform location index of `shadow_map` (sampler2D).
+pub const U_SHADOW_MAP: u32 = 29u32
+/// Uniform location index of `shadow_params` (vec4).
+pub const U_SHADOW_PARAMS: u32 = 30u32
+
+/// Material texture slot order: base colour.
+pub const SLOT_BASE: u64 = 0u64
+/// Material texture slot order: normal map.
+pub const SLOT_NORMAL: u64 = 1u64
+/// Material texture slot order: metallic-roughness map.
+pub const SLOT_ORM: u64 = 2u64
+/// Material texture slot order: emissive map.
+pub const SLOT_EMISSIVE: u64 = 3u64
+/// Material texture slot order: occlusion map.
+pub const SLOT_AO: u64 = 4u64
+/// Material texture slot order: alpha map.
+pub const SLOT_ALPHA: u64 = 5u64
+
+/// Error of the web GLB runtime.
+@derive(Copy, Eq, Show)
+pub enum WebGltfError {
+    /// The asset exceeds a fixed runtime table.
+    Capacity { table: u32, wanted: u32, limit: u32 }
+}
+
+/// Stable diagnostic code of `e`: `C3D-0080`.
+pub fn WebGltfError.c3d_id(e: WebGltfError) -> str {
+    match e {
+        .Capacity { .. } => "C3D-0080",
+    }
+}
+
+/// Numeric diagnostic code of `e` (`80` for `C3D-0080`).
+pub fn WebGltfError.code(e: WebGltfError) -> u32 {
+    match e {
+        .Capacity { .. } => 80u32,
+    }
+}
+
+/// Aligns `v` up to the next multiple of four.
+pub fn align4(v: u64) -> u64 { (v + 3u64) & (u64.MAX - 3u64) }

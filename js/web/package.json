@@ -1,0 +1,25 @@
+{
+  "name": "@cherry3d/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "examples/cube.html",
+    "examples/gltf.html",
+    "dist/cherry3d-web.wasm"
+  ],
+  "scripts": {
+    "build:wasm": "bash build.sh"
+  }
+}

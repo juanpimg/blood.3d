@@ -30,6 +30,7 @@
 | `web-shadow` | textura + shadow map 1024 | `blood build examples/web-shadow --emit cdylib --release -o dist/web-shadow.wasm` |
 | `web-gltf` | glTF texturizado y export de imagen al host | `blood build examples/web-gltf --emit cdylib --release -o dist/web-gltf.wasm` |
 | `web-wgpu` | servicio `Wgpu` ejecutable desde wasm en adaptador WebGPU real | `blood build examples/web-wgpu --emit cdylib --release -o dist/web-wgpu.wasm` |
+| `web-runtime` | runtime del SDK web (`js/web/`): escena, órbita, picking y comandos GL en Blood | `bash js/web/build.sh` |
 
 ## Arnés de comparación y presupuestos
 

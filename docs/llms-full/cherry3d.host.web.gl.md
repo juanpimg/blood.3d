@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 85 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 88 items en 7 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -534,3 +534,22 @@ Returns `false` if the session or texture is missing or the range is invalid.
 ### `pub fn update_u32_buffer(session: u32, kind: GlBufferKind, id: u32, offset: u32, values: [u32]) -> bool needs { Gl }`
 
 Updates `values` at element offset `offset` (in `u32`) of a resident buffer.
+
+## `pkg/cherry3d/host.web/gl/web_pbr.blood`
+
+### `pub const GLSL_WEB_PBR_FS: str`
+
+GLSL ES 3.00 fragment shader of the web runtime PBR pipeline: metallic-
+roughness GGX, split-sum IBL with prefiltered cubemap mips + BRDF LUT,
+hemisphere fallback, six glTF maps with per-slot UV transforms, alpha modes,
+double-sided normal orientation, em, AO and sRGB output.
+
+### `pub const GLSL_WEB_PBR_VS: str`
+
+GLSL ES 3.00 vertex shader of the web runtime PBR pipeline: morph targets,
+linear-blend skinning, normal matrix, UV0/UV1 and world-space varyings.
+
+### `pub const GLSL_WEB_SHADOW_FS: str`
+
+GLSL ES 3.00 fragment shader of the depth-only shadow pass (the PBR vertex
+shader supplies morph/skinning and positions).
