@@ -11,7 +11,7 @@ fn print(s: str) needs { std.sys.Stdio } {
 
 /// Deterministic hero-shot entry point of the path-traced showcase poster.
 pub fn main() -> u8 {
-    let out_default = "/home/jp/opencode-pt/poster_pt.png"
+    let out_default = "dist/poster_pt.png"
     provide { std.sys.Host } {
         let args = std.os.args()
         let out = if args.len() > 0u64 { args[0u64] } else { out_default }

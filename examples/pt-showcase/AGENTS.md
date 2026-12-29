@@ -17,7 +17,7 @@ OETF sRGB; `frozen` activa la curva histórica display→display solo para A/B),
 `env=stoch` (entorno HDR estocástico con MIS; `analytic` activa SH9/split-sum),
 `denoise=tuned` (5 escalas y presets `v2`/`v3`/`t1`..`t3`/`raw`), `bounces=4`,
 assets en `films/showcase/assets/` y salida en
-`/home/jp/opencode-pt/poster_pt.png` (más copia en
+`dist/poster_pt.png` (más copia en
 `films/showcase/out/poster_pt.png`).
 
 La construcción reutilizable de la escena vive en `scene_setup.blood`

@@ -105,7 +105,7 @@ awk -v max_loc="$MAX_LOC" '
 awk -v max_files="$MAX_FILES" '
     {
         p = $0
-        sub(/\/[^/]*$/, "", p)
+        sub("/[^/]*$", "", p)  # string regex: BSD awk rejects / inside /[^/]/
         if (p == "") p = "."
         count[p]++
     }
