@@ -59,6 +59,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | web_instanced | examples/web-instanced | app | wasm32 | host.web.gl, geometry, render, math | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | — |
 | web_many | examples/web-many | app | wasm32 | host.web.gl, geometry, render, math | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | — |
 | web_probe | examples/web-probe | app | wasm32 | cherry3d.host.web | cherry3d.host.web, cherry3d.core, cherry3d.render, cherry3d.render.cpu, math, image | — |
+| web_runtime | examples/web-runtime | app | wasm32 | geometry, controls, pick, scene, render, math | cherry3d.geometry, cherry3d.controls, cherry3d.pick, cherry3d.scene, cherry3d.render, math | — |
 | web_scene | examples/web-scene | app | wasm32 | host.web.gl, geometry, render.cpu | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.render.gpu, cherry3d.geometry, cherry3d.core, math | — |
 | web_shadow | examples/web-shadow | app | wasm32 | host.web.gl, geometry, render, math | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | — |
 | web_wgpu | examples/web-wgpu | app | wasm32 | host.web.wgpu, render.gpu, math | cherry3d.host.web.wgpu, cherry3d.render.gpu | — |

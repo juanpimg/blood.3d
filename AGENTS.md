@@ -12,7 +12,7 @@ paridad funcional con three.js r188. Corre como wasm en el navegador
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 52 paquetes, 1556 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 53 paquetes, 1564 tests verdes,
 330/330 familias de paridad cubiertas (43 huecos documentados), 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -30,7 +30,7 @@ README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores C3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
-pkg/cherry3d/         52 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/cherry3d/         53 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            17 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
