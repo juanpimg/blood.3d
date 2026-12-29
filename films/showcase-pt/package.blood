@@ -12,6 +12,7 @@ Package {
         Dep { name: "cherry3d.resource", source: .Path { path: "../../pkg/cherry3d/resource" } }
         Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
         Dep { name: "cherry3d.loaders.textures", source: .Path { path: "../../pkg/cherry3d/loaders/textures" } }
+        Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
         Dep { name: "math", source: .Blood }
     ]
 }

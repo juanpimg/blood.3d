@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | host.native, testing, render.cpu |
 | Entry | `native_cli.main` |
-| Deps | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene |
+| Deps | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math |
 | Test deps | — |
 
 Contexto local: [examples/native-cli/AGENTS.md](../../examples/native-cli/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

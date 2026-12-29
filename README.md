@@ -1,18 +1,18 @@
 # cherry3d
 
-[![Blood](https://img.shields.io/badge/Blood-0.0.23-6f42c1)](workspace.blood)
+[![Blood](https://img.shields.io/badge/Blood-0.0.26-6f42c1)](workspace.blood)
 [![Tests](https://img.shields.io/badge/tests-1556%20passing-brightgreen)](bench/calibration.md)
 [![Paridad](https://img.shields.io/badge/parity-330%2F330-brightgreen)](docs/parity-status.json)
 [![Presupuestos](https://img.shields.io/badge/budgets-51%20total%20%2B%209%20provisional-brightgreen)](bench/budgets.blood)
 [![Licencia](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.23**, con
+Biblioteca de gráficos 3D en tiempo real escrita en **Blood 0.0.26**, con
 paridad funcional con three.js r188, diseñada para correr como
 `wasm32-unknown-unknown` en el navegador y de forma nativa en Linux/macOS.
 Sin GC, sin asignaciones en el camino caliente, determinismo bit-exacto y
 presupuestos de memoria, tamaño y draw calls verificados por la CI.
 
-**M28 · Release 1.0.** Estado completo: 52 paquetes, 1556 tests en verde,
+**M28 · Release 1.0.** Estado completo: 53 paquetes, 1556 tests en verde,
 330/330 familias de paridad cubiertas (43 huecos documentados), 51 presupuestos (31 congelados, 11
 calibrados y 9 provisionales de hot paths), 19 goldens PNG bit-exactos en
 `--dev`, `--release` y `--release --guard`.
@@ -20,13 +20,13 @@ calibrados y 9 provisionales de hot paths), 19 goldens PNG bit-exactos en
 ## Inicio rápido
 
 Si aún no tienes Blood, instálalo con el
-[instalador oficial](https://github.com/anomalyco/blood/blob/v0.0.23/tools/install/install.sh)
-(`sh install.sh --version 0.0.23`). Los tests de vídeo necesitan además `ffmpeg`
+[instalador oficial](https://github.com/anomalyco/blood/blob/v0.0.26/tools/install/install.sh)
+(`sh install.sh --version 0.0.26`). Los tests de vídeo necesitan además `ffmpeg`
 y `ffprobe` en `PATH`, y los ejemplos wasm, `wasm-ld` (paquete `lld`).
 
 ```sh
-export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.23, no está en PATH por defecto
-blood toolchain install 0.0.23         # si tienes otra versión de Blood
+export PATH="$HOME/.blood/bin:$PATH"   # Blood 0.0.26, no está en PATH por defecto
+blood toolchain install 0.0.26         # si tienes otra versión de Blood
 blood pkg fetch                        # primera vez: dependencias de package.lock
 blood check && blood test
 tools/ai-gates.sh no-gpu               # verificación completa sin GPU
@@ -89,7 +89,7 @@ píxeles dibujados en ambos motores**, 640×360, 30 frames:
 AGENTS.md            contexto para agentes de IA y humanos (≤ 300 líneas)
 README.md            este fichero
 LICENSE / NOTICE     MIT
-pkg/cherry3d/         52 paquetes: core, scene, geometry, material, shader, render,
+pkg/cherry3d/         53 paquetes: core, scene, geometry, material, shader, render,
                      render.cpu, render.gpu, render.post, loaders, host.web,
                      host.native, animation, assets, controls, debug, pick, ...
 pkg/bindings/        FFI opcional (basisu, draco)

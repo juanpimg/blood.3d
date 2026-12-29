@@ -168,21 +168,20 @@ pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { s
         picked += 1u64
     }
     if out_json {
-        let matches: Vec<CatalogMatchJson> = Vec.new()
-        let j = 0u64
-        while j < top.len() {
-            let e = top[j].entry
+        let count = top.len()
+        let matches: Vec<CatalogMatchJson> = Vec.with_capacity(count)
+        for r in move top {
+            let e = move r.entry
             matches.push(CatalogMatchJson {
-                kind: e.kind,
-                package: e.package,
-                name: e.name,
-                signature: e.signature,
-                summary: e.summary,
-                source: e.source,
+                kind: move e.kind,
+                package: move e.package,
+                name: move e.name,
+                signature: move e.signature,
+                summary: move e.summary,
+                source: move e.source,
             })
-            j += 1u64
         }
-        let payload = CatalogJson { query: query.trim(), matches: matches, count: top.len() }
+        let payload = CatalogJson { query: query.trim(), matches: move matches, count: count }
         let encoded = std.json.encode<CatalogJson>(payload)
         return CatalogResult { status: 0u8, stdout: "${encoded}\n", stderr: "" }
     }

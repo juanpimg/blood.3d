@@ -1,7 +1,6 @@
 Package {
     name: "pt_showcase"
     version: "0.1.0"
-    entry: "pt_showcase.main"
     deps: [
         Dep { name: "cherry3d.core", source: .Path { path: "../../pkg/cherry3d/core" } }
         Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }

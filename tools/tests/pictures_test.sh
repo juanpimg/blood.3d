@@ -190,7 +190,7 @@ mkdir -p "$work/tools/mcp"
 cat > "$work/workspace.blood" <<'EOF'
 Workspace {
     members: ["pkg/**", "examples/*", "bench", "tools/mcp/sample-film"]
-    toolchain: "0.0.23"
+    toolchain: "0.0.26"
 }
 EOF
 cp "$root/package.lock" "$work/package.lock"

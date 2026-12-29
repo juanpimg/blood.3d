@@ -1,15 +1,15 @@
 ---
 name: cherry3d
-description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.23, M28 · Release 1.0, 52 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
+description: Trabajar en cherry3d (biblioteca de gráficos 3D en Blood 0.0.26, M28 · Release 1.0, 53 paquetes, wasm y nativa). Úsala para localizar paquetes y símbolos, escribir código con TDD, añadir tests/budgets/goldens, crear y verificar vídeos con el MCP v2, y verificar con las puertas de CI.
 ---
 
 # cherry3d · skill de agente
 
-Estado vigente: **M28 · Release 1.0**, 52 paquetes (incluido
+Estado vigente: **M28 · Release 1.0**, 53 paquetes (incluido
 `films/showcase-pt`), 1547 tests, 51 presupuestos `B-*`, 78 códigos `C3D`,
 330/330 familias de paridad con three.js r188 (43 huecos), deudas en
 [`docs/state.md`](../../docs/state.md).
-Toolchain **Blood 0.0.23** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
+Toolchain **Blood 0.0.26** pinneada (`workspace.blood`), en `~/.blood/bin/blood`
 (no está en `PATH`). Arranca siempre con `export PATH="$HOME/.blood/bin:$PATH"`.
 
 ## Cuándo usarla
@@ -45,12 +45,12 @@ comments. Guía rápida: `../../docs/agent-quickstart.md`.
 blood map --sig pkg/cherry3d/core          # firmas de un path o glob
 blood show --sig cherry3d.core.Arena       # una firma concreta
 blood show --docs cherry3d.core.Arena      # doc comment y miembros
-blood guide std                           # la std real de 0.0.23
-blood --version                           # blood 0.0.23
+blood guide std                           # la std real de 0.0.26
+blood --version                           # blood 0.0.26
 ```
 
 `blood check` (typecheck + ownership), `blood test`, `blood test pkg/cherry3d/core -k arena`,
-`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.23 no
+`blood lint`. El carril wasm es **solo compilación**: `blood test` de 0.0.26 no
 acepta `--target` y no hay runtime wasm (Q-12).
 
 ## Flujo TDD y puertas

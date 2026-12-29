@@ -215,6 +215,16 @@ def load_apis(packages):
     return by_module, docs
 
 
+_NAMESPACES = {}
+
+
+def namespace_of(path):
+    if path not in _NAMESPACES:
+        match = re.search(r"^\s*namespace\s+([A-Za-z0-9_.]+)", pathlib.Path(path).read_text(encoding="utf-8"), re.M)
+        _NAMESPACES[path] = match.group(1) if match else ""
+    return _NAMESPACES[path]
+
+
 def public_api(package, packages, by_module, docs):
     """Documented `pub` items of one package, as the compiler sees them.
 
@@ -249,12 +259,20 @@ def public_api(package, packages, by_module, docs):
                 "%s: %s has no doc comment the compiler can read (tools/check-docs.sh "
                 "requires one on every `pub` item)" % (package["name"], sig["name"])
             )
+        # 0.0.26 `blood map --sig` qualifies the declared name with its
+        # namespace (`pub fn pkg.mod.fn()`); the per-package pages keep the
+        # historical short declaration so headings stay compact and stable.
+        ns = namespace_of(sig["file"])
+        short = sig["name"]
+        if ns and short.startswith(ns + "."):
+            short = short[len(ns) + 1:]
+        display = sig["sig"].replace(sig["name"], short, 1)
         out.append(
             {
                 "name": sig["name"],
                 "kind": sig["kind"],
                 "file": sig["file"],
-                "sig": sig["sig"],
+                "sig": display,
                 "doc": doc,
                 "members": item.get("member_docs") or [],
             }
@@ -336,7 +354,7 @@ def render_index(packages, apis):
         "",
         "## Qué es",
         "",
-        "Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.23**, con "
+        "Biblioteca de gráficos 3D en tiempo real en **Blood 0.0.26**, con "
         "paridad funcional con three.js (o más); corre en wasm y nativo "
         "Linux/macOS, sin GC ni asignaciones en el camino caliente. Presupuestos "
         "en `bench/budgets.blood` y `size-budget.json`.",
@@ -381,12 +399,12 @@ def render_index(packages, apis):
         "",
         "## Comandos",
         "",
-        "Toolchain pinneada: Blood 0.0.23 (`workspace.blood`). En la máquina "
+        "Toolchain pinneada: Blood 0.0.26 (`workspace.blood`). En la máquina "
         "de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`.",
         "",
         "```sh",
         "export PATH=\"$HOME/.blood/bin:$PATH\"",
-        "blood --version        # blood 0.0.23",
+        "blood --version        # blood 0.0.26",
         "",
         "blood check            # typecheck y ownership de todo el workspace",
         "blood test             # tests de todos los miembros",
@@ -395,7 +413,7 @@ def render_index(packages, apis):
         "",
         "blood map --sig pkg/cherry3d/core         # firmas de un paquete",
         "blood show --docs cherry3d.core.Arena     # el doc comment de un símbolo",
-        "blood guide std                          # la std real de 0.0.23",
+        "blood guide std                          # la std real de 0.0.26",
         "```",
         "",
         "Puertas de calidad (las mismas que la CI):",
@@ -423,7 +441,7 @@ def render_index(packages, apis):
         "Goldens PNG software, `tools/check-docs.sh` (C3D, doc comments, "
         "presupuestos, docs generadas), suite completa y "
         "`tools/no-mutable-globals.sh`. Carril wasm de compilación: `blood "
-        "test` de 0.0.23 no acepta `--target` y no hay runtime wasm (Q-12).",
+        "test` de 0.0.26 no acepta `--target` y no hay runtime wasm (Q-12).",
         "",
         "## Errores",
         "",

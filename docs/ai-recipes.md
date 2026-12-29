@@ -11,7 +11,7 @@ deudas), [`AGENTS.md`](../AGENTS.md) raíz, el `AGENTS.md` del paquete que vas a
 tocar y [`docs/llms.txt`](llms.txt) para saber qué hay. Para una puerta de
 entrada de 5 minutos, [`docs/agent-quickstart.md`](agent-quickstart.md).
 
-Estado: **M28 · Release 1.0**, 52 paquetes, 1547 tests, 51 presupuestos `B-*`, 78 códigos
+Estado: **M28 · Release 1.0**, 53 paquetes, 1547 tests, 51 presupuestos `B-*`, 78 códigos
 `C3D`, 330/330 familias de paridad con three.js r188 (43 huecos), MCP de vídeo v2 y
 backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
@@ -54,7 +54,7 @@ backends `cpu_raster`/`cpu_pt`/`webgl2`/`webgpu`.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version                        # blood 0.0.23 (#304e45c1, ...)
+blood --version                        # blood 0.0.26 (#304e45c1, ...)
 blood test pkg/cherry3d/core -k arena   # un paquete, filtro rápido
 blood run data_smoke.main              # 0 si recursos/geometría/cámara/luz OK
 blood run geometry_gallery.main        # 0 si todos los builders OK

@@ -11,7 +11,7 @@ pub fn main() -> u8 {
     let arena = cherry3d.core.Arena.new<u64>()
     let h = arena.insert(42)
     if arena.get(h) is .Some(v) {
-        if v.to_owned() != 42 { return 3u8 }
+        if v != 42 { return 3u8 }
     } else {
         return 3u8
     }

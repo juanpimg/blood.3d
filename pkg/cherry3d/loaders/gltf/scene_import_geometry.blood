@@ -265,7 +265,7 @@ fn draco_flags(raw: view RawDoc) -> Vec<bool> {
     flags
 }
 
-fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
+fn import_geometries(mut g: Gltf, mut out: ImportedScene, options: ImportOptions)
     -> () fails { GltfError } {
     let draco = draco_flags(g.raw)
     let pi = 0u64
@@ -385,7 +385,8 @@ fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
             morph_targets: p.morph_targets.len().to_u32(),
             skinned: has_joints,
         })
-        out.morph_targets.push(move p.morph_targets)
+        let morphs = std.mem.take(mut g.primitives[pi].morph_targets)
+        out.morph_targets.push(move morphs)
         pi += 1u64
     }
 }

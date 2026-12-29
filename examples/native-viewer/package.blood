@@ -6,5 +6,6 @@ Package {
         Dep { name: "cherry3d.host.native", source: .Path { path: "../../pkg/cherry3d/host.native" } }
         Dep { name: "cherry3d.testing", source: .Path { path: "../../pkg/cherry3d/testing" } }
         Dep { name: "cherry3d.render.cpu", source: .Path { path: "../../pkg/cherry3d/render/cpu" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
     ]
 }

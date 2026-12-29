@@ -8,9 +8,9 @@ y `docs/package-meta.tsv`. No editar a mano.
 | asset_peak | examples/asset-peak | app | nativo | loaders.gltf | cherry3d.loaders.gltf, cherry3d.loaders.io | — |
 | bindings.basisu | pkg/bindings.basisu | bindings | nativo | core | cherry3d.loaders.textures, cherry3d.loaders.gltf | — |
 | bindings.draco | pkg/bindings.draco | bindings | nativo | core | cherry3d.loaders.gltf | — |
-| cherry3d.animation | pkg/cherry3d/animation | núcleo | nativo + wasm | math | math | — |
+| cherry3d.animation | pkg/cherry3d/animation | núcleo | nativo + wasm | math | cherry3d.core, math | — |
 | cherry3d.assets | pkg/cherry3d/assets | núcleo | nativo + wasm | core | cherry3d.core | verify |
-| cherry3d.bench | bench | app | nativo | std | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post | — |
+| cherry3d.bench | bench | app | nativo | std | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post | — |
 | cherry3d.controls | pkg/cherry3d/controls | núcleo | nativo + wasm | math | math | verify |
 | cherry3d.core | pkg/cherry3d/core | núcleo | nativo + wasm | std | — | verify |
 | cherry3d.debug | pkg/cherry3d/debug | núcleo | nativo + wasm | std, math | cherry3d.core, cherry3d.geometry, cherry3d.material, math | verify |
@@ -20,7 +20,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | cherry3d.host.web.audio | pkg/cherry3d/host.web.audio | host | wasm32 | core | cherry3d.core | — |
 | cherry3d.host.web.dom | pkg/cherry3d/host.web.dom | host | wasm32 | core | cherry3d.core | — |
 | cherry3d.host.web.gl | pkg/cherry3d/host.web/gl | host | wasm32 | core, render, math (FFI) | cherry3d.core, cherry3d.render, cherry3d.render.gpu, math | — |
-| cherry3d.host.web.wgpu | pkg/cherry3d/host.web.wgpu | host | wasm32 | render.gpu (FFI) | cherry3d.render.gpu | — |
+| cherry3d.host.web.wgpu | pkg/cherry3d/host.web.wgpu | host | wasm32 | render.gpu (FFI) | cherry3d.render.gpu, cherry3d.render | — |
 | cherry3d.host.web.xr | pkg/cherry3d/host.web.xr | host | wasm32 | core | cherry3d.core | — |
 | cherry3d.loaders.formats | pkg/cherry3d/loaders/formats | núcleo | nativo + wasm | core | cherry3d.core | verify |
 | cherry3d.loaders.gltf | pkg/cherry3d/loaders/gltf | núcleo | nativo + wasm | core, math, std.json | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.loaders.textures, image, math | — |
@@ -29,7 +29,7 @@ y `docs/package-meta.tsv`. No editar a mano.
 | cherry3d.material | pkg/cherry3d/material | núcleo | nativo + wasm | std, color, cherry3d.core, cherry3d.resource | cherry3d.core, cherry3d.resource, color | verify |
 | cherry3d.physics | pkg/cherry3d.physics | núcleo | nativo + wasm | core | — | — |
 | cherry3d.pick | pkg/cherry3d/pick | núcleo | nativo + wasm | std, math, scene | cherry3d.core, cherry3d.scene, math | verify |
-| cherry3d.render | pkg/cherry3d/render | núcleo | nativo + wasm | std | — | — |
+| cherry3d.render | pkg/cherry3d/render | núcleo | nativo + wasm | std | cherry3d.core, math | verify |
 | cherry3d.render.cpu | pkg/cherry3d/render/cpu | núcleo | nativo + wasm | std, math | cherry3d.render, cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, cherry3d.render.post, math | verify |
 | cherry3d.render.exact | pkg/cherry3d/render/exact | núcleo | nativo + wasm | std, math, core, render, render.cpu, geometry, material, scene, resource | math, cherry3d.core, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.material, cherry3d.scene, cherry3d.resource | verify |
 | cherry3d.render.gpu | pkg/cherry3d/render/gpu | núcleo | nativo + wasm | core, render, gpu, math | cherry3d.core, cherry3d.render, gpu, math | — |
@@ -46,14 +46,15 @@ y `docs/package-meta.tsv`. No editar a mano.
 | data_smoke | examples/data-smoke | app | nativo | cherry3d.core, resource, geometry, material | cherry3d.core, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math | — |
 | film_sample | tools/mcp/sample-film | app | nativo + wasm | cherry3d.video, render.cpu | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | — |
 | geometry_gallery | examples/geometry-gallery | app | nativo | cherry3d.core, geometry | cherry3d.core, cherry3d.geometry, math | — |
-| gltf_bench | examples/gltf-bench | app | nativo | loaders.gltf | cherry3d.loaders.gltf | — |
-| native_cli | examples/native-cli | app | nativo | host.native, testing, render.cpu | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene | — |
-| native_viewer | examples/native-viewer | app | nativo | host.native, testing, render.cpu | cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu | — |
-| pt_showcase | examples/pt-showcase | app | nativo | render.pt, video, render.cpu, loaders.gltf | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, cherry3d.video, math | — |
+| gltf_bench | examples/gltf-bench | app | nativo | loaders.gltf | cherry3d.loaders.gltf, cherry3d.pick | — |
+| native_cli | examples/native-cli | app | nativo | host.native, testing, render.cpu | image, cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.video, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.render, cherry3d.render.exact, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.scene, math | — |
+| native_viewer | examples/native-viewer | app | nativo | host.native, testing, render.cpu | cherry3d.host.native, cherry3d.testing, cherry3d.render.cpu, cherry3d.render | — |
+| pt_showcase | examples/pt-showcase | núcleo | nativo | render.pt, video, render.cpu, loaders.gltf | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, cherry3d.video, math | — |
+| pt_showcase_cli | examples/pt-showcase-cli | app | nativo | render.pt, video, render.cpu, loaders.gltf | pt_showcase, cherry3d.render, cherry3d.render.pt, cherry3d.loaders.textures | — |
 | scene_render | examples/scene-render | app | nativo | cherry3d.*, math, image | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, math, image | — |
 | secret_tunnel | films/secret-tunnel | app | nativo + wasm | cherry3d.video, render.cpu, scene | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, math | — |
 | showcase | films/showcase | app | nativo + wasm | video, render.cpu, render.post, loaders.gltf | cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, math | — |
-| showcase_pt | films/showcase-pt | app | nativo | render.pt, video, render.cpu, loaders.gltf | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, math | — |
+| showcase_pt | films/showcase-pt | app | nativo | render.pt, video, render.cpu, loaders.gltf | pt_showcase, cherry3d.video, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.material, cherry3d.resource, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.core, math | — |
 | wasm_smoke | examples/wasm-smoke | app | wasm32 | cherry3d.core | cherry3d.core | — |
 | web_gltf | examples/web-gltf | app | wasm32 | loaders.gltf, host.web.gl, render, math | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.loaders.gltf, cherry3d.core, math | — |
 | web_instanced | examples/web-instanced | app | wasm32 | host.web.gl, geometry, render, math | cherry3d.host.web.gl, cherry3d.render, cherry3d.render.cpu, cherry3d.geometry, cherry3d.core, math | — |

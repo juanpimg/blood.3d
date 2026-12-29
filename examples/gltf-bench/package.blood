@@ -3,5 +3,6 @@ Package {
     version: "0.1.0"
     deps: [
         Dep { name: "cherry3d.loaders.gltf", source: .Path { path: "../../pkg/cherry3d/loaders/gltf" } }
+        Dep { name: "cherry3d.pick", source: .Path { path: "../../pkg/cherry3d/pick" } }
     ]
 }

@@ -9,6 +9,7 @@ examples/gltf-bench	4
 examples/native-cli	4
 examples/native-viewer	4
 examples/pt-showcase	4
+examples/pt-showcase-cli	4
 examples/scene-render	4
 examples/wasm-smoke	4
 examples/web-gltf	4

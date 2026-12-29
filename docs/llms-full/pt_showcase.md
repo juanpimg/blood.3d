@@ -6,22 +6,16 @@
 |---|---|
 | Paquete | `pt_showcase` |
 | Ruta | `examples/pt-showcase` |
-| Capa | app |
+| Capa | núcleo |
 | Target | nativo |
 | Runtime | render.pt, video, render.cpu, loaders.gltf |
-| Entry | `pt_showcase.main` |
+| Entry | — |
 | Deps | cherry3d.core, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.post, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.textures, cherry3d.animation, cherry3d.video, math |
 | Test deps | — |
 
 Contexto local: [examples/pt-showcase/AGENTS.md](../../examples/pt-showcase/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 13 items en 2 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
-
-## `examples/pt-showcase/main.blood`
-
-### `pub fn main() -> u8`
-
-Deterministic hero-shot entry point of the path-traced showcase poster.
+API pública documentada: 12 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/pt-showcase/scene_setup.blood`
 

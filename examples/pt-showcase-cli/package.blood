@@ -1,0 +1,11 @@
+Package {
+    name: "pt_showcase_cli"
+    version: "0.1.0"
+    entry: "pt_showcase_cli.main"
+    deps: [
+        Dep { name: "pt_showcase", source: .Path { path: "../pt-showcase" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../../pkg/cherry3d/render" } }
+        Dep { name: "cherry3d.render.pt", source: .Path { path: "../../pkg/cherry3d/render/pt" } }
+        Dep { name: "cherry3d.loaders.textures", source: .Path { path: "../../pkg/cherry3d/loaders/textures" } }
+    ]
+}

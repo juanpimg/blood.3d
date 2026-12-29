@@ -6,5 +6,6 @@ Package {
     }
     deps: [
         Dep { name: "cherry3d.render.gpu", source: .Path { path: "../render/gpu" } }
+        Dep { name: "cherry3d.render", source: .Path { path: "../render" } }
     ]
 }
