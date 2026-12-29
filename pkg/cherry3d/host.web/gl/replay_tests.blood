@@ -141,6 +141,72 @@ test "replay_commands: validation rejects unmapped resources and missing instanc
     assert validate_tape(instanced, valid_handle) is .Ok
 }
 
+test "replay: VERT_ONE_MAT uploads one per-draw mat4 and lights from world normals" {
+    assert VERT_ONE_MAT.contains("uniform mat4 model_view_proj;")
+    assert !VERT_ONE_MAT.contains("uniform mat4 model;")
+    assert VERT_ONE_MAT.contains("out vec3 v_lit;")
+    assert VERT_ONE_MAT.contains("normalize(normal)")
+    assert VERT_ONE_MAT.contains("normalize(light_dir)")
+    assert VERT_ONE_MAT.contains("model_view_proj * vec4(position, 1.0)")
+    assert FRAG_SRC.contains("in vec3 v_lit;")
+}
+
+test "replay: one-mat draw helper sets mvp once, dedupes color and draws" {
+    provide { std.sys.Host } {
+        let src = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/replay.blood") ?? return
+        assert src.contains("pub fn replay_one_mat_draws(")
+        assert src.contains("pub fn replay_one_mat(")
+        assert VERT_ONE_MAT.contains("uniform vec3 base_color;")
+        let start = src.find("pub fn replay_one_mat_draws(") ?? return
+        let end = std.text.find_from(src, "pub fn bytes_of_str(", start) ?? return
+        let body = src[start..end]
+        assert body.contains("Gl.set_mat4(session, prog, b\"model_view_proj\",")
+        assert body.contains("Gl.set_vec3(session, prog, b\"base_color\",")
+        assert body.contains("Gl.draw_elements(session, d.index_count, d.index_start * 4u32)")
+        // Exactly one mat4 upload in the helper: the per-draw mvp.
+        assert !body.contains("b\"model\"")
+        // Color is only uploaded when it differs from the previous draw.
+        assert body.contains("prev_color[0] != d.color[0]")
+        assert body.contains("prev_color[1] != d.color[1]")
+        assert body.contains("prev_color[2] != d.color[2]")
+        // The cached replay uses the same shader pair and the same draw helper.
+        let cached = src[start..src.len()]
+        assert cached.contains("bytes_of_str(VERT_ONE_MAT)")
+        assert cached.contains("bytes_of_str(FRAG_SRC)")
+        assert cached.contains("replay_one_mat_draws(session, prog, f.draws.view_of())")
+    }
+}
+
+test "replay: web-many cached init/frame keep the same draw list and resource ids" {
+    provide { std.sys.Host } {
+        let src = std.sys.Fs.read_text("examples/web-many/main.blood") ?? return
+        assert src.contains("@export(\"cherry3d_gl_many\")")
+        assert src.contains("@export(\"cherry3d_gl_many_init\")")
+        assert src.contains("@export(\"cherry3d_gl_many_frame\")")
+        let i = src.find("pub fn many_init(") ?? return
+        let f = std.text.find_from(src, "pub fn many_frame(", i) ?? return
+        let init = src[i..f]
+        let frame = src[f..src.len()]
+        assert init.contains("Gl.create_array_buffer(")
+        assert init.contains("Gl.create_index_buffer(")
+        assert init.contains("Gl.create_program(")
+        assert init.contains("VERT_ONE_MAT")
+        assert !frame.contains("Gl.create_array_buffer(")
+        assert !frame.contains("Gl.create_index_buffer(")
+        assert !frame.contains("Gl.create_program(")
+        assert frame.contains("replay_one_mat_draws(")
+        assert frame.contains("Gl.bind_draw(")
+        assert frame.contains("Gl.end_frame(")
+        // `grid_frame` is built from the same geometry and draw-list helpers.
+        assert src.contains("let (vertices, indices) = many_geometry()")
+        assert src.contains("let draws = many_draws(count, cols, step, width, height)")
+        // Logical resource ids match GlFrame.new() so both paths share handles.
+        assert src.contains("const PROGRAM_ID: u32 = 1u32")
+        assert src.contains("const VERTEX_ID: u32 = 1u32")
+        assert src.contains("const INDEX_ID: u32 = 1u32")
+    }
+}
+
 test "replay_commands: end_frame follows the validated replay unconditionally" {
     provide { std.sys.Host } {
         let src = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/replay.blood") ?? return

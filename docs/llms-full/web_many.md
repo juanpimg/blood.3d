@@ -15,7 +15,7 @@
 
 Contexto local: [examples/web-many/AGENTS.md](../../examples/web-many/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-many/main.blood`
 
@@ -26,3 +26,18 @@ Entry point required by the package.
 ### `pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
 
 Renders `count` cubes through the WebGL2 host and returns the draw calls.
+
+### `pub fn many_frame(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
+
+Draws the cached grid: rebuilds the draw list, sets uniforms and draws.
+
+The geometry and program are already resident, so no buffer or shader work
+happens here. Draws are individual `draw_elements` calls with per-draw
+`model_view_proj` and deduplicated `base_color`.
+
+### `pub fn many_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
+
+Uploads the shared cube and the `VERT_ONE_MAT` program once, returning `1`.
+
+Resource ids match `GlFrame.new()` so `cherry3d_gl_many` and
+`cherry3d_gl_many_frame` reuse the same resident handles in a session.

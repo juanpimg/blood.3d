@@ -24,6 +24,17 @@ cat result.json
 Esperado: `draw_calls: 745` (900 menos los culled), p50 ≈ 8,6–9,6 ms en
 SwiftShader. three.js en la misma escena: 750 draws, p50 ≈ 8,4 ms.
 
+## Caché init/frame
+
+Además de `cherry3d_gl_many`, exporta `cherry3d_gl_many_init` (sube cubo y
+programa `VERT_ONE_MAT` una vez) y `cherry3d_gl_many_frame` (reconstruye solo la
+lista de draws, fija uniforms y dibuja). Ambos comparten `VERT_ONE_MAT`: un
+`model_view_proj` por draw y `base_color` solo cuando cambia, con la misma
+iluminación que `VERT_SRC` para modelos de traslación (válido también con
+objetos que se muevan; rotación/escala requieren `VERT_SRC`). En 400 cubos
+(395 draws), Intel Iris Xe / OpenGL ES: 1590 → 1195 llamadas por frame y
+mediana 1,9 → 1,7 ms, píxeles idénticos.
+
 ## Deuda
 
 - Sin texturas ni sombras todavía: la sombra es M5/M10 y las texturas M16.

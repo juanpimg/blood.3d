@@ -10,6 +10,10 @@ Backend WebGL2 de cherry3d: emite comandos reales de GPU desde wasm.
 - `GlFrame` / `GlDraw`: la escena a dibujar como **datos**, construible sin GPU.
 - `replay(session, frame)`: sube buffers, compila el programa, fija uniformes y
   emite los `drawElements`. Devuelve `GlStats { draw_calls, triangles, finished }`.
+- `VERT_ONE_MAT`, `replay_one_mat` y `replay_one_mat_draws`: camino de un
+  `mat4` por draw (`model_view_proj`) y `base_color` deduplicado, bit-exacto
+  frente a `VERT_SRC` para matrices de traslación; para rotación o escala se
+  mantiene `replay` / `VERT_SRC`.
 - `update.blood`: `GlBufferKind` (`Array=1`, `Index=2`, `Instance=3`) y los
   helpers `update_buffer`, `update_f32_buffer`, `update_u32_buffer` y
   `update_texture` sobre recursos ya residentes, con `bool` de éxito.

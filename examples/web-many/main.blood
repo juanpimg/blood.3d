@@ -10,29 +10,43 @@ namespace web_many
 // `GpuResources` mirror is for: `vertex_id` and `index_id` are assigned from
 // the store, not hashed from bytes.
 
-// `count` cubes in a `cols` wide grid, spacing `step`, returned as a frame.
-//
-// `base_y(i)` raises alternate rows by half a cube so the grid is not flat.
-fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.host.web.gl.GlFrame
-    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+const PROGRAM_ID: u32 = 1u32
+const VERTEX_ID: u32 = 1u32
+const INDEX_ID: u32 = 1u32
+const STRIDE: u32 = 24u32
+const CLEAR: [f32; 3] = [0.05f32, 0.06f32, 0.09f32]
+const LIGHT_DIR: [f32; 3] = [0.25f32, 0.45f32, 0.85f32]
+const LIGHT_COLOR: [f32; 3] = [1.0f32, 1.0f32, 1.0f32]
+const AMBIENT: [f32; 3] = [0.10f32, 0.11f32, 0.14f32]
+
+// The shared cube: interleaved `position` + `normal`, and 36 u32 indices.
+fn many_geometry() -> (Vec<f32>, Vec<u32>) {
     let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
-    let f = cherry3d.host.web.gl.GlFrame.new()
-    // One upload: every draw reuses the same vertices and indices.
+    let vertices = Vec.new<f32>()
     let v = 0u64
     let n = cube.vertex_count().to_u64()
     while v < n {
         let p = cube.position(v.to_u32()) ?? math.Vec3.ZERO
         let nr = cube.normal(v.to_u32()) ?? math.Vec3.new(0.0f32, 0.0f32, 1.0f32)
-        f.vertices.push(p.x); f.vertices.push(p.y); f.vertices.push(p.z)
-        f.vertices.push(nr.x); f.vertices.push(nr.y); f.vertices.push(nr.z)
+        vertices.push(p.x); vertices.push(p.y); vertices.push(p.z)
+        vertices.push(nr.x); vertices.push(nr.y); vertices.push(nr.z)
         v += 1u64
     }
     let ix = cube.indices()
+    let indices = Vec.new<u32>()
     let k = 0u64
     while k < ix.len() {
-        f.indices.push(ix[k])
+        indices.push(ix[k])
         k += 1u64
     }
+    (vertices, indices)
+}
+
+// `count` cubes in a `cols` wide grid, with the same frustum cull as the legacy
+// replay. Every draw carries a translation-only model and its `view_proj * model`.
+fn many_draws(count: u32, cols: u32, step: f32, width: u32, height: u32) -> Vec<cherry3d.host.web.gl.GlDraw>
+    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+    let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
     let cam = cherry3d.render.cpu.SceneCamera.perspective(
         0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
         [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
@@ -41,6 +55,7 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cher
     let rows = (count + cols - 1u32) / cols
     let half_w = (cols - 1u32).to_f32() * 0.5f32
     let half_h = (rows - 1u32).to_f32() * 0.5f32
+    let draws = Vec.new<cherry3d.host.web.gl.GlDraw>()
     let i = 0u32
     while i < count {
         let cx = (i % cols).to_f32()
@@ -64,7 +79,7 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cher
             1u32 => [0.20f32, 0.55f32, 0.75f32]
             _u32 => [0.35f32, 0.70f32, 0.30f32]
         }
-        f.draws.push(cherry3d.host.web.gl.GlDraw {
+        draws.push(cherry3d.host.web.gl.GlDraw {
             model,
             mvp: math.Mat4.mul(cam.view_proj, model),
             color,
@@ -73,7 +88,81 @@ fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cher
         })
         i += 1u32
     }
+    draws
+}
+
+// `count` cubes in a `cols` wide grid, returned as a frame.
+//
+// `base_y(i)` raises alternate rows by half a cube so the grid is not flat.
+fn grid_frame(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.host.web.gl.GlFrame
+    requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
+    let (vertices, indices) = many_geometry()
+    let f = cherry3d.host.web.gl.GlFrame.new()
+    // One upload: every draw reuses the same vertices and indices.
+    let v = 0u64
+    while v < vertices.len() {
+        f.vertices.push(vertices[v])
+        v += 1u64
+    }
+    let k = 0u64
+    while k < indices.len() {
+        f.indices.push(indices[k])
+        k += 1u64
+    }
+    let draws = many_draws(count, cols, step, width, height)
+    let i = 0u64
+    while i < draws.len() {
+        f.draws.push(draws[i])
+        i += 1u64
+    }
     f
+}
+
+/// Uploads the shared cube and the `VERT_ONE_MAT` program once, returning `1`.
+///
+/// Resource ids match `GlFrame.new()` so `cherry3d_gl_many` and
+/// `cherry3d_gl_many_frame` reuse the same resident handles in a session.
+@export("cherry3d_gl_many_init")
+pub fn many_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let (vertices, indices) = many_geometry()
+        let vbytes = cherry3d.host.web.gl.floats_bytes(vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(indices.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.create_array_buffer(session, VERTEX_ID, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.create_index_buffer(session, INDEX_ID, ibytes.view_of())
+        let vs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.VERT_ONE_MAT)
+        let fs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.FRAG_SRC)
+        let prog = cherry3d.host.web.gl.Gl.create_program(
+            session, PROGRAM_ID, vs.view_of(), fs.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Draws the cached grid: rebuilds the draw list, sets uniforms and draws.
+///
+/// The geometry and program are already resident, so no buffer or shader work
+/// happens here. Draws are individual `draw_elements` calls with per-draw
+/// `model_view_proj` and deduplicated `base_color`.
+@export("cherry3d_gl_many_frame")
+pub fn many_frame(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let prog = cherry3d.host.web.gl.Gl.map_resource(session, 0u32, PROGRAM_ID)
+        let vbuf = cherry3d.host.web.gl.Gl.map_resource(session, 1u32, VERTEX_ID)
+        let ibuf = cherry3d.host.web.gl.Gl.map_resource(session, 2u32, INDEX_ID)
+        if prog == 0u32 || vbuf == 0u32 || ibuf == 0u32 { return 0u32 }
+        let draws = many_draws(count, cols, 1.6f32, width, height)
+        cherry3d.host.web.gl.Gl.begin_frame(session, CLEAR[0], CLEAR[1], CLEAR[2], 1.0f32)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_dir", LIGHT_DIR)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_color", LIGHT_COLOR)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"ambient", AMBIENT)
+        cherry3d.host.web.gl.Gl.bind_draw(session, prog, vbuf, ibuf, 0u32, STRIDE)
+        let _ = cherry3d.host.web.gl.replay_one_mat_draws(session, prog, draws.view_of())
+        cherry3d.host.web.gl.Gl.end_frame(session)
+        cherry3d.host.web.gl.Gl.draw_calls(session)
+    }
 }
 
 /// Renders `count` cubes through the WebGL2 host and returns the draw calls.
@@ -83,7 +172,7 @@ pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32
         if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
         let f = grid_frame(count, cols, 1.6f32, width, height)
         let stats: Result<cherry3d.host.web.gl.GlStats, cherry3d.host.web.gl.GlError> =
-            try { .Ok(cherry3d.host.web.gl.replay(session, f)?) }
+            try { .Ok(cherry3d.host.web.gl.replay_one_mat(session, f)?) }
             catch { _ => .Err(.BadProgram { program: 0u32 }) }
         if stats is .Ok(s) {
             if !s.finished { return 0u32 }

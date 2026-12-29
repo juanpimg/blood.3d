@@ -15,7 +15,7 @@
 
 Contexto local: [pkg/cherry3d/host.web/gl/AGENTS.md](../../pkg/cherry3d/host.web/gl/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 82 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 85 items en 6 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `pkg/cherry3d/host.web/gl/batch.blood`
 
@@ -416,6 +416,13 @@ An empty instanced frame with the project's default lighting.
 The instanced shader pair: the model matrix comes from four per-instance
 `vec4` attributes, so 900 objects cost one draw call.
 
+### `pub const VERT_ONE_MAT: str`
+
+The single-matrix vertex shader of `replay_one_mat`: the per-draw uniform is
+`model_view_proj` and lighting uses the world-space `normal` directly. This
+is exact for translation-only model matrices (including moving objects),
+where `mat3(model)` is identity; rotated or scaled models need `VERT_SRC`.
+
 ### `pub const VERT_SRC: str`
 
 The shader pair the replay uses, written once as WGSL-compatible GLSL ES
@@ -462,6 +469,21 @@ frame; `end_frame` is then called unconditionally on that open frame.
 ### `pub fn replay_instanced(session: u32, f: GlInstancedFrame) -> GlStats needs { Gl } fails { GlError }`
 
 Replays `f` as a single instanced draw and returns the draw calls it made.
+
+### `pub fn replay_one_mat(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError }`
+
+Uploads a `GlFrame` and replays it with `VERT_ONE_MAT` / `FRAG_SRC`.
+
+Valid for translation-only model matrices (the same lighting as `replay`,
+bit for bit, with one `mat4` instead of two per draw); moving objects are
+supported, rotated or non-uniformly scaled ones need `replay`. Host caches
+make the geometry and program uploads no-ops after the first frame.
+
+### `pub fn replay_one_mat_draws(session: u32, prog: u32, draws: [GlDraw]) -> u32 needs { Gl }`
+
+Emits `draws` on a `VERT_ONE_MAT` program: one `model_view_proj` upload per
+draw, `base_color` only when it changes, and one `draw_elements` per draw.
+Returns the number of `base_color` uploads made.
 
 ### `pub fn u32_bytes(xs: [u32]) -> Vec<u8>`
 

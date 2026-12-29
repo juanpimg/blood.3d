@@ -36,6 +36,28 @@ void main() {
 }
 """
 
+/// The single-matrix vertex shader of `replay_one_mat`: the per-draw uniform is
+/// `model_view_proj` and lighting uses the world-space `normal` directly. This
+/// is exact for translation-only model matrices (including moving objects),
+/// where `mat3(model)` is identity; rotated or scaled models need `VERT_SRC`.
+pub const VERT_ONE_MAT: str = """
+#version 300 es
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+uniform mat4 model_view_proj;
+uniform vec3 base_color;
+uniform vec3 light_dir;
+uniform vec3 light_color;
+uniform vec3 ambient;
+out vec3 v_lit;
+void main() {
+    vec3 n = normalize(normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    v_lit = base_color * (ambient + light_color * ndl);
+    gl_Position = model_view_proj * vec4(position, 1.0);
+}
+"""
+
 /// The instanced shader pair: the model matrix comes from four per-instance
 /// `vec4` attributes, so 900 objects cost one draw call.
 pub const VERT_INSTANCED: str = """
@@ -220,6 +242,67 @@ pub fn replay(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError 
     }
     Gl.end_frame(session)
     GlStats { draw_calls: Gl.draw_calls(session), triangles, finished: true }
+}
+
+/// Emits `draws` on a `VERT_ONE_MAT` program: one `model_view_proj` upload per
+/// draw, `base_color` only when it changes, and one `draw_elements` per draw.
+/// Returns the number of `base_color` uploads made.
+pub fn replay_one_mat_draws(session: u32, prog: u32, draws: [GlDraw]) -> u32 needs { Gl } {
+    let has_color = false
+    let prev_color = [0.0f32, 0.0f32, 0.0f32]
+    let color_uploads = 0u32
+    let i = 0u64
+    while i < draws.len() {
+        let d = draws[i]
+        Gl.set_mat4(session, prog, b"model_view_proj", mat4_floats(d.mvp))
+        if !has_color || prev_color[0] != d.color[0] || prev_color[1] != d.color[1] || prev_color[2] != d.color[2] {
+            Gl.set_vec3(session, prog, b"base_color", d.color)
+            has_color = true
+            prev_color = d.color
+            color_uploads += 1u32
+        }
+        Gl.draw_elements(session, d.index_count, d.index_start * 4u32)
+        i += 1u64
+    }
+    color_uploads
+}
+
+/// Uploads a `GlFrame` and replays it with `VERT_ONE_MAT` / `FRAG_SRC`.
+///
+/// Valid for translation-only model matrices (the same lighting as `replay`,
+/// bit for bit, with one `mat4` instead of two per draw); moving objects are
+/// supported, rotated or non-uniformly scaled ones need `replay`. Host caches
+/// make the geometry and program uploads no-ops after the first frame.
+pub fn replay_one_mat(session: u32, f: GlFrame) -> GlStats needs { Gl } fails { GlError } {
+    if session == 0u32 { fail .NoContext }
+    let stride = 24u32
+    let vbytes = floats_bytes(f.vertices.view_of())
+    let ibytes = u32_bytes(f.indices.view_of())
+    let vbuf = Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+    let ibuf = Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+    if vbuf == 0u32 || ibuf == 0u32 { fail .BadBuffer }
+    let vs = bytes_of_str(VERT_ONE_MAT)
+    let fs = bytes_of_str(FRAG_SRC)
+    let prog = Gl.create_program(session, f.program_id, vs.view_of(), fs.view_of())
+    if prog == 0u32 { fail .BadProgram { program: prog } }
+    Gl.begin_frame(session, f.clear[0], f.clear[1], f.clear[2], 1.0f32)
+    Gl.set_vec3(session, prog, b"light_dir", f.light_dir)
+    Gl.set_vec3(session, prog, b"light_color", f.light_color)
+    Gl.set_vec3(session, prog, b"ambient", f.ambient)
+    Gl.bind_draw(session, prog, vbuf, ibuf, 0u32, stride)
+    let _ = replay_one_mat_draws(session, prog, f.draws.view_of())
+    Gl.end_frame(session)
+    let triangles = 0u32
+    let j = 0u64
+    while j < f.draws.len() {
+        triangles += f.draws[j].index_count / 3u32
+        j += 1u64
+    }
+    GlStats {
+        draw_calls: Gl.draw_calls(session),
+        triangles,
+        finished: true,
+    }
 }
 
 /// The UTF-8 bytes of `s`, for a shader upload.
