@@ -54,7 +54,7 @@ pub fn ColorBuffer.bytes(c: ColorBuffer) -> u64 { c.pixels.len() }
 pub fn ColorBuffer.pixels(c: ColorBuffer) -> [u8] { c.pixels.view_of() }
 
 /// Mutable view of the...
-pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of() }
+pub fn ColorBuffer.pixels_mut(mut c: ColorBuffer) -> [u8] { c.pixels.view_of_mut() }
 
 /// Fills the whole...
 pub fn ColorBuffer.clear(mut c: ColorBuffer, rgba: [f32; 4]) {

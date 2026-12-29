@@ -16,5 +16,6 @@ Package {
         Dep { name: "cherry3d.material", source: .Path { path: "../../pkg/cherry3d/material" } }
         Dep { name: "cherry3d.resource", source: .Path { path: "../../pkg/cherry3d/resource" } }
         Dep { name: "cherry3d.scene", source: .Path { path: "../../pkg/cherry3d/scene" } }
+        Dep { name: "math", source: .Blood }
     ]
 }

@@ -385,7 +385,7 @@ fn import_geometries(g: Gltf, mut out: ImportedScene, options: ImportOptions)
             morph_targets: p.morph_targets.len().to_u32(),
             skinned: has_joints,
         })
-        out.morph_targets.push(move p.morph_targets)
+        out.morph_targets.push(p.morph_targets.clone())
         pi += 1u64
     }
 }

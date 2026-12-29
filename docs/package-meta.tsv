@@ -51,7 +51,8 @@ native_viewer	app	nativo	host.native, testing, render.cpu
 native_cli	app	nativo	host.native, testing, render.cpu
 asset_peak	app	nativo	loaders.gltf
 secret_tunnel	app	nativo + wasm	cherry3d.video, render.cpu, scene
-pt_showcase	app	nativo	render.pt, video, render.cpu, loaders.gltf
+pt_showcase	núcleo	nativo	render.pt, video, render.cpu, loaders.gltf
+pt_showcase_cli	app	nativo	render.pt, video, render.cpu, loaders.gltf
 showcase_pt	app	nativo	render.pt, video, render.cpu, loaders.gltf
 cherry3d.render.exact	núcleo	nativo + wasm	std, math, core, render, render.cpu, geometry, material, scene, resource
 cherry3d.render.pt.gpu	núcleo	nativo + wasm	core, render, render.pt, math

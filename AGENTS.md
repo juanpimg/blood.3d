@@ -6,13 +6,13 @@ fichero es el mapa y las reglas que valen en todo el workspace.
 
 ## Qué es cherry3d
 
-Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.23, con
+Biblioteca de gráficos 3D en tiempo real escrita en **Blood** 0.0.26, con
 paridad funcional con three.js r188. Corre como wasm en el navegador
 (`wasm32-unknown-unknown`) y de forma nativa en Linux/macOS. Sin GC, sin
 asignaciones en el camino caliente, determinismo bit-exacto y 51 presupuestos
 `B-*` con medición y acta en `bench/calibration.md`.
 
-El proyecto está en **M28 · Release 1.0**: 52 paquetes, 1556 tests verdes,
+El proyecto está en **M28 · Release 1.0**: 53 paquetes, 1556 tests verdes,
 330/330 familias de paridad cubiertas (43 huecos documentados), 31 presupuestos congelados, 11
 calibrados y 9 provisionales, backend WebGL2 real desde wasm, servicio Wgpu ejecutable desde wasm y replay WebGPU sobre adaptador real
 y comparativa por píxeles igualados frente a three.js r188
@@ -30,11 +30,11 @@ README.md            portada, inicio rápido y estado
 docs/                roadmap, arquitectura, determinismo, rendimiento, layouts,
                      paridad, errores C3D, migration-threejs, llms.txt y llms-full/
 tools/               puertas deterministas de CI, generadores, arnés de medición y MCP de vídeo (`tools/mcp`)
-pkg/cherry3d/         52 paquetes de la biblioteca (núcleo, render, assets, hosts)
+pkg/cherry3d/         53 paquetes de la biblioteca (núcleo, render, assets, hosts)
 pkg/bindings/        FFI opcional: basisu, draco
 examples/            17 apps nativas y wasm (índice en examples/INDEX.md)
 bench/               presupuestos B-*, baselines, calibración y comparativa web
-workspace.blood      workspace Blood: miembros y toolchain 0.0.23
+workspace.blood      workspace Blood: miembros y toolchain 0.0.26
 package.lock         lock de dependencias (versionado)
 size-budget.json     techos brotli enforceables por tools/size-check.sh
 blood-lint.json      config de lint del workspace
@@ -54,16 +54,16 @@ Paquetes principales y su `AGENTS.md`:
 
 ## Toolchain
 
-Blood **0.0.23**, pinneada en `workspace.blood` (`toolchain: "0.0.23"`). En la
+Blood **0.0.26**, pinneada en `workspace.blood` (`toolchain: "0.0.26"`). En la
 máquina de desarrollo vive en `~/.blood/bin/blood` y no está en `PATH`:
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood --version        # blood 0.0.23
+blood --version        # blood 0.0.26
 ```
 
 En CI (o tras un checkout limpio) se instala con
-`blood toolchain install 0.0.23` y `package.lock` se respeta con
+`blood toolchain install 0.0.26` y `package.lock` se respeta con
 `blood pkg lock`.
 
 ## Comandos exactos
@@ -106,7 +106,7 @@ Puertas de calidad (las mismas que la CI):
 tools/ai-gates.sh <gate>               # gate: check lint test goldens size bench docs no-gpu
 tools/ai-gates.sh no-gpu              # la verificación sin GPU de una sesión de IA
 tools/parity/check.sh                 # partición de paridad contra el manifiesto
-tools/deps-check.sh                  # cada pkg/* del roadmap existe a 0.0.23
+tools/deps-check.sh                  # cada pkg/* del roadmap existe a 0.0.26
 tools/size-check.sh dist/wasm-smoke.wasm   # tamaño brotli contra size-budget.json
 tools/check-repo.sh                   # esqueleto: ficheros raíz, pin y blood check
 tools/gen-packages.sh --check         # docs/packages.md al día (sin diff)
@@ -128,7 +128,7 @@ blood map --sig pkg/cherry3d/core            # firmas de un path o glob
 blood show --sig cherry3d.core.Arena         # una firma concreta (cualificada)
 blood show --docs cherry3d.core.Arena        # su doc comment
 blood show --docs cherry3d.core.CoreError.describe
-blood guide std                            # la std real de 0.0.23
+blood guide std                            # la std real de 0.0.26
 ```
 
 Nunca inventes una API de `std`: compruébala con `blood guide std` o
@@ -138,7 +138,7 @@ Nunca inventes una API de `std`: compruébala con `blood guide std` o
 
 Resumen de los Global Constraints del plan; el detalle está en el roadmap.
 
-- **Toolchain pinneada:** Blood 0.0.23. No actualices la versión ni el lock sin
+- **Toolchain pinneada:** Blood 0.0.26. No actualices la versión ni el lock sin
   un PR que lo explique.
 - **Frontera núcleo/hosts/bindings:** solo `host/*`, `bindings/*`, `loaders.io`,
   `cherry3d.video` (excepción acotada: E/S de assets declarados, PNG/raw/stats del
@@ -191,7 +191,7 @@ Esa suborden ejecuta, en este orden: los goldens PNG software en `--dev`,
 generadas, presupuestos de contexto y comandos citados), la suite completa
 (`blood test`) y `tools/no-mutable-globals.sh`. El carril wasm es de
 compilación (`blood check` + build wasm + size gate), no de ejecución: `blood
-test` de 0.0.23 no acepta `--target` y no hay runtime wasm instalado (decisión
+test` de 0.0.26 no acepta `--target` y no hay runtime wasm instalado (decisión
 abierta Q-12, documentada en `docs/spikes.md`).
 
 Los datos de M2 se verifican además de punta a punta sin GPU:

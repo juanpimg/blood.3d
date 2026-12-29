@@ -10,8 +10,8 @@
 | Target | nativo + wasm |
 | Runtime | std |
 | Entry | — |
-| Deps | — |
-| Test deps | — |
+| Deps | cherry3d.core, math |
+| Test deps | verify |
 
 Contexto local: [pkg/cherry3d/render/AGENTS.md](../../pkg/cherry3d/render/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
@@ -182,17 +182,17 @@ of this contract.
 
 **Miembros:**
 
-- `abort`: Releases the frame and everything it owns. Never fails and is idempotent for an unknown id.
 - `begin_frame`: Starts a frame over `desc.target` and returns its linear token.
 - `begin_pass`: Opens a pass and returns its index (0, 1, ...). Only one pass may be open at a time.
-- `discard`: Releases a finished frame without submitting it.
 - `end_pass`: Closes the open pass and appends its `PassStats`.
 - `finish`: Closes encoding and consumes the frame. Consumes the token even when it fails, so `abort` is the recovery path for a poisoned frame.
-- `present`: Consumes the submitted frame. `present` does not require `wait`.
-- `read_pixels`: Copies `rect` from the target into `dst` and returns the bytes written. Only valid after `wait`.
+- `abort`: Releases the frame and everything it owns. Never fails and is idempotent for an unknown id.
 - `stats`: Copies the frame counters into `out` without allocating when `out.per_pass` has enough capacity.
 - `submit`: Hands the finished frame to the backend and consumes the token, even when it fails.
+- `discard`: Releases a finished frame without submitting it.
 - `wait`: Marks the submitted frame as available for `read_pixels`. Never call this in the frame loop: it is for captures and tests.
+- `read_pixels`: Copies `rect` from the target into `dst` and returns the bytes written. Only valid after `wait`.
+- `present`: Consumes the submitted frame. `present` does not require `wait`.
 
 ### `pub linear struct Submitted`
 

@@ -10,7 +10,7 @@
 | Target | nativo + wasm |
 | Runtime | math |
 | Entry | — |
-| Deps | math |
+| Deps | cherry3d.core, math |
 | Test deps | — |
 
 Contexto local: [pkg/cherry3d/animation/AGENTS.md](../../pkg/cherry3d/animation/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

@@ -10,7 +10,7 @@
 | Target | wasm32 |
 | Runtime | render.gpu (FFI) |
 | Entry | — |
-| Deps | cherry3d.render.gpu |
+| Deps | cherry3d.render.gpu, cherry3d.render |
 | Test deps | — |
 
 Contexto local: [pkg/cherry3d/host.web.wgpu/AGENTS.md](../../pkg/cherry3d/host.web.wgpu/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

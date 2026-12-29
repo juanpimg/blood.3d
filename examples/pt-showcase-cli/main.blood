@@ -1,4 +1,4 @@
-namespace pt_showcase
+namespace pt_showcase_cli
 
 // Deterministic hero-shot entry point of the path-traced showcase poster.
 
@@ -15,11 +15,11 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
         let out = if args.len() > 0u64 { args[0u64] } else { out_default }
-        let w = if args.len() > 1u64 { parse_or(args[1u64], 1080u64).to_u32() } else { 1080u32 }
-        let h = if args.len() > 2u64 { parse_or(args[2u64], 1920u64).to_u32() } else { 1920u32 }
-        let spp = if args.len() > 3u64 { parse_or(args[3u64], 16u64).to_u32() } else { 16u32 }
-        let workers = if args.len() > 4u64 { parse_or(args[4u64], 8u64).to_u32() } else { 8u32 }
-        let seed = if args.len() > 5u64 { parse_or(args[5u64], 20261225u64) } else { 20261225u64 }
+        let w = if args.len() > 1u64 { pt_showcase.parse_or(args[1u64], 1080u64).to_u32() } else { 1080u32 }
+        let h = if args.len() > 2u64 { pt_showcase.parse_or(args[2u64], 1920u64).to_u32() } else { 1920u32 }
+        let spp = if args.len() > 3u64 { pt_showcase.parse_or(args[3u64], 16u64).to_u32() } else { 16u32 }
+        let workers = if args.len() > 4u64 { pt_showcase.parse_or(args[4u64], 8u64).to_u32() } else { 8u32 }
+        let seed = if args.len() > 5u64 { pt_showcase.parse_or(args[5u64], 20261225u64) } else { 20261225u64 }
         let root = if args.len() > 6u64 { args[6u64] }
             else { "films/showcase/assets/" }
         let exp = if args.len() > 7u64 {
@@ -33,32 +33,32 @@ pub fn main() -> u8 {
         let env_mode = if args.len() > 11u64 { args[11u64] } else { "stoch" }
         let stochastic_env = env_mode != "analytic"
         let dmode = if args.len() > 12u64 { args[12u64] } else { "tuned" }
-        let max_bounces = if args.len() > 13u64 { parse_or(args[13u64], 4u64).to_u32() } else { 4u32 }
-        let (imp_helmet, imp_fox, hdr_bytes) = match load_showcase_assets(root) {
+        let max_bounces = if args.len() > 13u64 { pt_showcase.parse_or(args[13u64], 4u64).to_u32() } else { 4u32 }
+        let (imp_helmet, imp_fox, hdr_bytes) = match pt_showcase.load_showcase_assets(root) {
             .Ok(v) => v
             .Err(code) => return code
         }
         let pbr = cherry3d.loaders.textures.ProceduralPbrSet.new()
         cherry3d.loaders.textures.generate_pbr_set(
             cherry3d.loaders.textures.ProceduralKind.Marble, 256u32, seed, mut pbr)
-        let (bindings, ext) = helmet_setup(mut imp_helmet, -0.95f32)
+        let (bindings, ext) = pt_showcase.helmet_setup(mut imp_helmet, -0.95f32)
         let scene = cherry3d.render.pt.pt_scene_from_importer_with_textures(
             imp_helmet.scene, imp_helmet.geometries, imp_helmet.materials,
             imp_helmet.textures, bindings.view_of(), ext.view_of())
         let filter_maps = if args.len() > 9u64 { args[9u64] != "none" } else { true }
         let frozen_look = if args.len() > 10u64 { args[10u64] == "frozen" } else { false }
-        finish_showcase_scene(mut scene, imp_fox, hdr_bytes.view_of(),
+        pt_showcase.finish_showcase_scene(mut scene, imp_fox, hdr_bytes.view_of(),
                               pbr.base_color.view_of(), 0.35f32,
                               [0.62f32, 0.0f32, 1.40f32], 0.0098f32, 0.95f32,
                               filter_maps, stochastic_env)
         cherry3d.render.pt.pt_build_bvh(mut scene)
-        let tex_slots = bound_map_slots(scene)
+        let tex_slots = pt_showcase.bound_map_slots(scene)
         print("scene: tris=${scene.triangles.len()} mats=${scene.materials.len()} area_lights=${scene.area_lights.len()} bound_maps=${tex_slots} filter_maps=${scene.filter_maps} mip_bytes=${scene.mip_bytes.len()}")
 
         let eye = [1.48f32, 2.12f32, 4.95f32]
         let target = [0.00f32, 1.12f32, 0.10f32]
         let (png, hash, ms, kspp) = provide { std.tasks.PoolTasks } {
-            render_showcase_frame(scene, w, h, spp, workers, seed, exp.to_f32(), tonemap,
+            pt_showcase.render_showcase_frame(scene, w, h, spp, workers, seed, exp.to_f32(), tonemap,
                                   eye, target, 0.88f32, 0.018f32, frozen_look, dmode, max_bounces)
         }
         if png.len() == 0u64 { return 6u8 }
@@ -68,11 +68,11 @@ pub fn main() -> u8 {
             let _ = try { std.sys.Fs.write("films/showcase/out/poster_pt.png", png)? }
                 catch { std.sys.IoError { .. } => return 7u8 }
         }
-        let stats = "{\"width\":${w},\"height\":${h},\"spp\":${spp},\"workers\":${workers},\"seed\":${seed},\"exposure\":${exp},\"tonemap\":\"${tm_name}\",\"ms\":${ms},\"kspp_s\":${kspp},\"hash_fnv64\":${hash},\"triangles\":${scene.triangles.len()},\"area_lights\":${scene.area_lights.len()},\"bound_maps\":${tex_slots},\"total_ms\":${ms_since(t_start)}}\n"
+        let stats = "{\"width\":${w},\"height\":${h},\"spp\":${spp},\"workers\":${workers},\"seed\":${seed},\"exposure\":${exp},\"tonemap\":\"${tm_name}\",\"ms\":${ms},\"kspp_s\":${kspp},\"hash_fnv64\":${hash},\"triangles\":${scene.triangles.len()},\"area_lights\":${scene.area_lights.len()},\"bound_maps\":${tex_slots},\"total_ms\":${pt_showcase.ms_since(t_start)}}\n"
         let _ = try { std.sys.Fs.write("${out}.stats.json",
             std.bytes.of_str(stats))? }
             catch { std.sys.IoError { .. } => return 8u8 }
-        print("wrote ${out}: ${w}x${h} ${spp} spp ${workers} workers ${ms} ms ${kspp} kspp/s hash=${hash} total=${ms_since(t_start)} ms")
+        print("wrote ${out}: ${w}x${h} ${spp} spp ${workers} workers ${ms} ms ${kspp} kspp/s hash=${hash} total=${pt_showcase.ms_since(t_start)} ms")
         0u8
     }
 }

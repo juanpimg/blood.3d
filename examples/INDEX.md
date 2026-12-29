@@ -16,7 +16,7 @@
 | `asset-peak` | pico de memoria del loader con streaming por ventanas | `blood run asset_peak.main -- pkg/cherry3d/loaders/gltf/corpus/grid.glb` |
 | `native-viewer` | visor headless nativo con `NativeBackend` | `blood run native_viewer.main -- --out dist/frame.png` |
 | `native-cli` | CLI headless (`info`, `render`, `bench`) | `blood run native_cli.main -- info` |
-| `pt-showcase` | póster hero path-traced 1080×1920 con HDRI, PBR y zorro skinado | `blood run pt_showcase.main` |
+| `pt-showcase` | póster hero path-traced 1080×1920 con HDRI, PBR y zorro skinado | `blood run pt_showcase_cli.main` |
 
 ## Wasm32 / navegador
 

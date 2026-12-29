@@ -7,8 +7,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-blood run pt_showcase.main -- "$tmp/a.png" 180 320 4 4 20261225 films/showcase/assets/ 1.70 aces > "$tmp/a.log"
-blood run pt_showcase.main -- "$tmp/b.png" 180 320 4 4 20261225 films/showcase/assets/ 1.70 aces > "$tmp/b.log"
+blood run pt_showcase_cli.main -- "$tmp/a.png" 180 320 4 4 20261225 films/showcase/assets/ 1.70 aces > "$tmp/a.log"
+blood run pt_showcase_cli.main -- "$tmp/b.png" 180 320 4 4 20261225 films/showcase/assets/ 1.70 aces > "$tmp/b.log"
 
 hash_a=$(sed -n 's/.*hash=\([0-9]*\).*/\1/p' "$tmp/a.log")
 hash_b=$(sed -n 's/.*hash=\([0-9]*\).*/\1/p' "$tmp/b.log")

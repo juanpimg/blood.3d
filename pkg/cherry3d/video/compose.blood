@@ -485,7 +485,8 @@ pub fn render_overlay_stack_fb(
 ) {
     let w = fb.width()
     let h = fb.height()
-    render_overlay_stack(mut fb.color_pixels_mut(), w, h, layers, mut scratch)
+    let pixels = fb.color_pixels_mut()
+    render_overlay_stack(mut pixels, w, h, layers, mut scratch)
 }
 
 /// Integer letterbox bars centering `target_aspect` inside `width x height`.

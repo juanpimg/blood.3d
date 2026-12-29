@@ -431,7 +431,8 @@ pub fn draw_text_fb(
 ) {
     let w = fb.width()
     let h = fb.height()
-    draw_text(mut fb.color_pixels_mut(), w, h, text, x, y, style)
+    let pixels = fb.color_pixels_mut()
+    draw_text(mut pixels, w, h, text, x, y, style)
 }
 
 /// Allocates a transparent RGBA8 bitmap and renders `text` into it.

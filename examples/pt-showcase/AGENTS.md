@@ -7,7 +7,7 @@ Póster hero path-traced del escaparate (`films/showcase`) sin GPU, con
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
-blood run pt_showcase.main -- [out.png] [w] [h] [spp] [workers] [seed] [assets_dir] [exposure] [tonemap] [filter] [look] [env] [denoise] [bounces]
+blood run pt_showcase_cli.main -- [out.png] [w] [h] [spp] [workers] [seed] [assets_dir] [exposure] [tonemap] [filter] [look] [env] [denoise] [bounces]
 ```
 
 Por defecto: `1080x1920`, 16 spp, 8 workers, seed `20261225`, exposición `1.70`,
@@ -20,7 +20,7 @@ assets en `films/showcase/assets/` y salida en
 `dist/poster_pt.png` (más copia en
 `films/showcase/out/poster_pt.png`).
 
-La construcción reutilizable de la escena vive en `scene_setup.blood`
+La construcción reutilizable de la escena vive en este paquete biblioteca (`scene_setup.blood`) y la app de línea de órdenes en `examples/pt-showcase-cli` (`blood run pt_showcase_cli.main`)
 (`load_showcase_assets`, `helmet_setup`, `finish_showcase_scene`,
 `render_showcase_rgba`, `pt_showcase_pipeline`, `frozen_showcase_look`),
 usada también por `films/showcase-pt`. `helmet_setup` toma
@@ -33,7 +33,7 @@ Verificación determinista: `examples/pt-showcase/verify-determinism.sh`.
 Para iterar rápido:
 
 ```sh
-blood run pt_showcase.main -- /home/jp/opencode-pt/iter.png 360 640 4 8
+blood run pt_showcase_cli.main -- /home/jp/opencode-pt/iter.png 360 640 4 8
 ```
 
 ## Escena

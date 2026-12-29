@@ -54,7 +54,8 @@ fn apply_overlays(mut fb: cherry3d.render.cpu.Framebuffer, overlays: [OverlaySpe
     let layers = overlays_to_layers(overlays, t)
     if layers.len() > 0u64 {
         let scratch = OverlayScratch.new(w)
-        render_overlay_stack(mut fb.color_pixels_mut(), w, h,
+        let pixels = fb.color_pixels_mut()
+        render_overlay_stack(mut pixels, w, h,
                              layers.view_of(), mut scratch)
     }
     let i = 0u64
@@ -62,7 +63,8 @@ fn apply_overlays(mut fb: cherry3d.render.cpu.Framebuffer, overlays: [OverlaySpe
         let o = overlays[i]
         if o.text.len() > 0u64 && overlay_active(o, t) {
             let style = TextStyle { scale: o.scale, color: o.rgba, ..TextStyle.default() }
-            draw_text(mut fb.color_pixels_mut(), w, h, o.text, o.x, o.y, style)
+            let pixels = fb.color_pixels_mut()
+            draw_text(mut pixels, w, h, o.text, o.x, o.y, style)
         }
         i += 1u64
     }

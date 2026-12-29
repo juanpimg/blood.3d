@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | std |
 | Entry | `cherry3d.bench.main` |
-| Deps | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post |
+| Deps | cherry3d.core, cherry3d.testing, cherry3d.scene, cherry3d.geometry, cherry3d.material, cherry3d.resource, cherry3d.render, cherry3d.render.cpu, cherry3d.render.pt, cherry3d.loaders.gltf, cherry3d.loaders.io, math, cherry3d.pick, cherry3d.render.post |
 | Test deps | — |
 
 Contexto local: [bench/AGENTS.md](../../bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).

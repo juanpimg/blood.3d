@@ -171,7 +171,7 @@ pub fn search(query: str, limit: u64, out_json: bool) -> CatalogResult needs { s
         let matches: Vec<CatalogMatchJson> = Vec.new()
         let j = 0u64
         while j < top.len() {
-            let e = top[j].entry
+            let e = top[j].entry.clone()
             matches.push(CatalogMatchJson {
                 kind: e.kind,
                 package: e.package,

@@ -10,7 +10,7 @@
 | Target | nativo |
 | Runtime | loaders.gltf |
 | Entry | — |
-| Deps | cherry3d.loaders.gltf |
+| Deps | cherry3d.loaders.gltf, cherry3d.pick |
 | Test deps | — |
 
 Contexto local: [examples/gltf-bench/AGENTS.md](../../examples/gltf-bench/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
