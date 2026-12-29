@@ -341,11 +341,12 @@ Byte stride of the interleaved PBR vertex (position, normal, uv, tangent).
 
 ### `pub const FRAG_INSTANCED: str`
 
-The instanced fragment shader: one albedo for the whole batch.
+The instanced fragment shader: clamps the per-vertex Lambert colour.
 
 ### `pub const FRAG_SRC: str`
 
-The fragment shader: Lambert diffuse plus ambient, sRGB-encoded output.
+The fragment shader: clamps the per-vertex Lambert colour. Flat faces keep
+one normal per face, so this is the same image with a much cheaper fragment.
 
 ### `pub struct GlDraw`
 

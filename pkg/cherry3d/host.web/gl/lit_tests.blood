@@ -3,6 +3,16 @@ namespace cherry3d.host.web.gl
 /// Verifies that the lit vertex shader and the WebGL2 host agree on the
 /// `uv` attribute: 8 floats (32 bytes) per vertex, `uv` at offset 24 and
 /// attribute location 7.
+test "lit: VERT_LIT normalizes light_dir once per vertex for the fragment" {
+    provide { std.sys.Host } {
+        assert VERT_LIT.contains("flat out vec3 v_light_dir;")
+        assert VERT_LIT.contains("v_light_dir = normalize(light_dir);")
+        assert FRAG_LIT.contains("flat in vec3 v_light_dir;")
+        assert FRAG_LIT.contains("dot(n, v_light_dir)")
+        assert !FRAG_LIT.contains("normalize(light_dir)")
+    }
+}
+
 test "lit: VERT_LIT declares uv at location 7 coherently with the host layout" {
     provide { std.sys.Host } {
         let host = std.sys.Fs.read_text("bench/browser/gl-host.js") ?? return

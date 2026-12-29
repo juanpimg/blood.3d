@@ -11,28 +11,28 @@ layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 uniform mat4 model_view_proj;
 uniform mat4 model;
-out vec3 v_normal;
-void main() {
-    v_normal = mat3(model) * normal;
-    gl_Position = model_view_proj * vec4(position, 1.0);
-}
-"""
-
-/// The fragment shader: Lambert diffuse plus ambient, sRGB-encoded output.
-pub const FRAG_SRC: str = """
-#version 300 es
-precision highp float;
-in vec3 v_normal;
 uniform vec3 base_color;
 uniform vec3 light_dir;
 uniform vec3 light_color;
 uniform vec3 ambient;
+out vec3 v_lit;
+void main() {
+    vec3 n = normalize(mat3(model) * normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    v_lit = base_color * (ambient + light_color * ndl);
+    gl_Position = model_view_proj * vec4(position, 1.0);
+}
+"""
+
+/// The fragment shader: clamps the per-vertex Lambert colour. Flat faces keep
+/// one normal per face, so this is the same image with a much cheaper fragment.
+pub const FRAG_SRC: str = """
+#version 300 es
+precision highp float;
+in vec3 v_lit;
 out vec4 out_color;
 void main() {
-    vec3 n = normalize(v_normal);
-    float ndl = max(dot(n, normalize(light_dir)), 0.0);
-    vec3 lit = base_color * (ambient + light_color * ndl);
-    out_color = vec4(clamp(lit, 0.0, 1.0), 1.0);
+    out_color = vec4(clamp(v_lit, 0.0, 1.0), 1.0);
 }
 """
 
@@ -47,28 +47,28 @@ layout(location = 3) in vec4 m_col1;
 layout(location = 4) in vec4 m_col2;
 layout(location = 5) in vec4 m_col3;
 uniform mat4 view_proj;
-out vec3 v_normal;
-void main() {
-    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
-    v_normal = mat3(model) * normal;
-    gl_Position = view_proj * model * vec4(position, 1.0);
-}
-"""
-
-/// The instanced fragment shader: one albedo for the whole batch.
-pub const FRAG_INSTANCED: str = """
-#version 300 es
-precision highp float;
-in vec3 v_normal;
 uniform vec3 base_color;
 uniform vec3 light_dir;
 uniform vec3 light_color;
 uniform vec3 ambient;
+out vec3 v_lit;
+void main() {
+    mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
+    vec3 n = normalize(mat3(model) * normal);
+    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    v_lit = base_color * (ambient + light_color * ndl);
+    gl_Position = view_proj * model * vec4(position, 1.0);
+}
+"""
+
+/// The instanced fragment shader: clamps the per-vertex Lambert colour.
+pub const FRAG_INSTANCED: str = """
+#version 300 es
+precision highp float;
+in vec3 v_lit;
 out vec4 out_color;
 void main() {
-    vec3 n = normalize(v_normal);
-    float ndl = max(dot(n, normalize(light_dir)), 0.0);
-    out_color = vec4(clamp(base_color * (ambient + light_color * ndl), 0.0, 1.0), 1.0);
+    out_color = vec4(clamp(v_lit, 0.0, 1.0), 1.0);
 }
 """
 

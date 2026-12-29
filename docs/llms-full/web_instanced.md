@@ -15,13 +15,24 @@
 
 Contexto local: [examples/web-instanced/AGENTS.md](../../examples/web-instanced/AGENTS.md) · tabla de paquetes: [docs/packages.md](../packages.md).
 
-API pública documentada: 2 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
+API pública documentada: 4 items en 1 ficheros. Cada firma y su doc comment vienen del compilador (`blood map --sig --docs` y `blood show --docs`); los `impl` que genera `@derive` no se listan porque no llevan doc comment propio.
 
 ## `examples/web-instanced/main.blood`
 
 ### `pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
 
 Renders `count` cubes as one instanced draw and returns the draw calls.
+
+### `pub fn instanced_frame(count: u32, session: u32, width: u32, height: u32) -> u32`
+
+Draws the cached instanced batch: uniforms and one draw call, no uploads.
+
+### `pub fn instanced_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32`
+
+Uploads the static instanced batch once and returns `1` on success.
+
+The geometry, the per-instance matrices and the program stay resident in the
+WebGL2 session; `instanced_frame` only updates uniforms and draws.
 
 ### `pub fn main() -> u8`
 

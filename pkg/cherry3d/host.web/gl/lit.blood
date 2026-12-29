@@ -44,13 +44,16 @@ layout(location = 5) in vec4 m_col3;
 layout(location = 7) in vec2 uv;
 uniform mat4 view_proj;
 uniform mat4 light_view_proj;
+uniform vec3 light_dir;
 out vec3 v_normal;
+flat out vec3 v_light_dir;
 out vec2 v_uv;
 out vec4 v_light_pos;
 void main() {
     mat4 model = mat4(m_col0, m_col1, m_col2, m_col3);
     vec4 world = model * vec4(position, 1.0);
     v_normal = mat3(model) * normal;
+    v_light_dir = normalize(light_dir);
     v_uv = uv;
     v_light_pos = light_view_proj * world;
     gl_Position = view_proj * world;
@@ -63,11 +66,11 @@ pub const FRAG_LIT: str = """
 #version 300 es
 precision highp float;
 in vec3 v_normal;
+flat in vec3 v_light_dir;
 in vec2 v_uv;
 in vec4 v_light_pos;
 uniform sampler2D base_map;
 uniform sampler2D shadow_map;
-uniform vec3 light_dir;
 uniform vec3 light_color;
 uniform vec3 ambient;
 uniform vec2 tex_scale;
@@ -96,7 +99,7 @@ float lit(vec4 lp) {
 void main() {
     vec3 albedo = texture(base_map, v_uv * tex_scale).rgb;
     vec3 n = normalize(v_normal);
-    float ndl = max(dot(n, normalize(light_dir)), 0.0);
+    float ndl = max(dot(n, v_light_dir), 0.0);
     float shadow = lit(v_light_pos);
     vec3 c = albedo * (ambient + light_color * ndl * shadow);
     out_color = vec4(clamp(c, 0.0, 1.0), 1.0);

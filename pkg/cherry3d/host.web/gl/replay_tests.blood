@@ -47,6 +47,17 @@ test "replay: pipeline switch without geometry change still emits BindPipeline" 
     assert cmds[4u64] is .DrawIndexed { .. }
 }
 
+test "replay: shaders light in the vertex stage and keep the fragment trivial" {
+    assert VERT_SRC.contains("out vec3 v_lit;")
+    assert VERT_SRC.contains("normalize(light_dir)")
+    assert FRAG_SRC.contains("in vec3 v_lit;")
+    assert !FRAG_SRC.contains("normalize(")
+    assert VERT_INSTANCED.contains("out vec3 v_lit;")
+    assert VERT_INSTANCED.contains("normalize(light_dir)")
+    assert FRAG_INSTANCED.contains("in vec3 v_lit;")
+    assert !FRAG_INSTANCED.contains("normalize(")
+}
+
 test "replay: instanced draws bind the instance stream before drawing" {
     let rec = recording_of([(0u32, 0u32, 300u32), (1u32, 1u32, 1u32)])
     let cmds = tape_of(rec)

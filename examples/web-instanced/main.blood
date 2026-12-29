@@ -7,8 +7,12 @@ namespace web_instanced
 // as four `vec4` attributes with divisor 1, which is what `InstancedMesh` does
 // in three.js.
 
-/// Builds the instanced frame: one mesh plus 900 model matrices, culled.
-fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.host.web.gl.GlInstancedFrame
+/// Builds the instanced frame: one mesh plus `count` model matrices.
+///
+/// `cull` frustum-tests each cube; `init` uploads the static batch once with
+/// `cull = false` so later frames only set uniforms and draw.
+fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32, cull: bool)
+    -> cherry3d.host.web.gl.GlInstancedFrame
     requires count >= 1u32 && cols >= 1u32 && cols <= count && step > 0.0f32 {
     let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
     let f = cherry3d.host.web.gl.GlInstancedFrame.new()
@@ -45,7 +49,7 @@ fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.
         let y = if (cz.to_u32() % 2u32) == 0u32 { 0.4f32 } else { 1.0f32 }
         let mn = math.Vec3.new(x - half, y - half, z - half)
         let mx = math.Vec3.new(x + half, y + half, z + half)
-        if cherry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
+        if !cull || cherry3d.render.Frustum.test_aabb(frustum, [mn.x, mn.y, mn.z], [mx.x, mx.y, mx.z]) {
             // Column-major mat4: translation lives in the last column.
             f.instances.push(1.0f32); f.instances.push(0.0f32)
             f.instances.push(0.0f32); f.instances.push(0.0f32)
@@ -69,12 +73,69 @@ fn batch(count: u32, cols: u32, step: f32, width: u32, height: u32) -> cherry3d.
     f
 }
 
+/// Uploads the static instanced batch once and returns `1` on success.
+///
+/// The geometry, the per-instance matrices and the program stay resident in the
+/// WebGL2 session; `instanced_frame` only updates uniforms and draws.
+@export("cherry3d_gl_instanced_init")
+pub fn instanced_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
+        let f = batch(count, cols, 1.6f32, width, height, false)
+        if f.count == 0u32 { return 0u32 }
+        let vbytes = cherry3d.host.web.gl.floats_bytes(f.vertices.view_of())
+        let ibytes = cherry3d.host.web.gl.u32_bytes(f.indices.view_of())
+        let instbytes = cherry3d.host.web.gl.floats_bytes(f.instances.view_of())
+        let vbuf = cherry3d.host.web.gl.Gl.create_array_buffer(session, f.vertex_id, vbytes.view_of())
+        let ibuf = cherry3d.host.web.gl.Gl.create_index_buffer(session, f.index_id, ibytes.view_of())
+        let instbuf = cherry3d.host.web.gl.Gl.create_instance_buffer(session, f.instance_id, instbytes.view_of())
+        let vs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.VERT_INSTANCED)
+        let fs = cherry3d.host.web.gl.bytes_of_str(cherry3d.host.web.gl.FRAG_INSTANCED)
+        let prog = cherry3d.host.web.gl.Gl.create_program(
+            session, f.program_id, vs.view_of(), fs.view_of())
+        if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 || prog == 0u32 { return 0u32 }
+        1u32
+    }
+}
+
+/// Draws the cached instanced batch: uniforms and one draw call, no uploads.
+@export("cherry3d_gl_instanced_frame")
+pub fn instanced_frame(count: u32, session: u32, width: u32, height: u32) -> u32 {
+    provide { cherry3d.host.web.gl.Gl } {
+        if session == 0u32 || count == 0u32 { return 0u32 }
+        let prog = cherry3d.host.web.gl.Gl.map_resource(session, 0u32, 2u32)
+        let vbuf = cherry3d.host.web.gl.Gl.map_resource(session, 1u32, 2u32)
+        let ibuf = cherry3d.host.web.gl.Gl.map_resource(session, 2u32, 2u32)
+        let instbuf = cherry3d.host.web.gl.Gl.map_resource(session, 3u32, 1u32)
+        if prog == 0u32 || vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 { return 0u32 }
+        let cam = cherry3d.render.cpu.SceneCamera.perspective(
+            0.9f32, width.to_f32() / height.to_f32(), 0.1f32, 200.0f32,
+            [18.0f32, 14.0f32, 22.0f32], [0.0f32, 0.0f32, 0.0f32])
+        let vp = [
+            cam.view_proj.x_axis.x, cam.view_proj.x_axis.y, cam.view_proj.x_axis.z, cam.view_proj.x_axis.w,
+            cam.view_proj.y_axis.x, cam.view_proj.y_axis.y, cam.view_proj.y_axis.z, cam.view_proj.y_axis.w,
+            cam.view_proj.z_axis.x, cam.view_proj.z_axis.y, cam.view_proj.z_axis.z, cam.view_proj.z_axis.w,
+            cam.view_proj.w_axis.x, cam.view_proj.w_axis.y, cam.view_proj.w_axis.z, cam.view_proj.w_axis.w,
+        ]
+        cherry3d.host.web.gl.Gl.begin_frame(session, 0.05f32, 0.06f32, 0.09f32, 1.0f32)
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_dir", [0.25f32, 0.45f32, 0.85f32])
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"light_color", [1.0f32, 1.0f32, 1.0f32])
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"ambient", [0.10f32, 0.11f32, 0.14f32])
+        cherry3d.host.web.gl.Gl.set_vec3(session, prog, b"base_color", [0.72f32, 0.45f32, 0.20f32])
+        cherry3d.host.web.gl.Gl.set_mat4(session, prog, b"view_proj", vp)
+        cherry3d.host.web.gl.Gl.bind_instanced(session, prog, vbuf, ibuf, instbuf, 0u32, 24u32)
+        cherry3d.host.web.gl.Gl.draw_elements_instanced(session, 36u32, 0u32, count)
+        cherry3d.host.web.gl.Gl.end_frame(session)
+        cherry3d.host.web.gl.Gl.draw_calls(session)
+    }
+}
+
 /// Renders `count` cubes as one instanced draw and returns the draw calls.
 @export("cherry3d_gl_instanced")
 pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32 {
     provide { cherry3d.host.web.gl.Gl } {
         if count == 0u32 || cols == 0u32 || cols > count { return 0u32 }
-        let f = batch(count, cols, 1.6f32, width, height)
+        let f = batch(count, cols, 1.6f32, width, height, true)
         if f.count == 0u32 { return 0u32 }
         let stats: Result<cherry3d.host.web.gl.GlStats, cherry3d.host.web.gl.GlError> =
             try { .Ok(cherry3d.host.web.gl.replay_instanced(session, f)?) }

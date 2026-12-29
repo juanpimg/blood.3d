@@ -816,10 +816,10 @@ const	cherry3d.host.web.gl	BATCH_TEXTURES	pub const BATCH_TEXTURES: u32	Textures
 struct	cherry3d.host.web.gl	Batcher	pub struct Batcher	Splits the instance stream into as few draws as its textures allow.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	Batcher.new	pub fn Batcher.new() -> Batcher	An empty batch.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	Batcher.push	pub fn Batcher.push(mut b: Batcher, mut runs: [u32], texture: Option<u32>) -> Option<u32>	Accounts for one more instance and returns the texture slot its shader must sample, or `None` when `runs` is full. `texture` is `None` for untextured instances. Order is preserved, so transparency stays correct.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	FRAG_INSTANCED	pub const FRAG_INSTANCED: str	The instanced fragment shader: one albedo for the whole batch.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	FRAG_INSTANCED	pub const FRAG_INSTANCED: str	The instanced fragment shader: clamps the per-vertex Lambert colour.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert y sombra con PCF de 3x3 y un sesgo constante.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_SHADOW	pub const FRAG_SHADOW: str	El fragment de la pasada de sombra: vacío, la profundidad basta.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	FRAG_SRC	pub const FRAG_SRC: str	The fragment shader: Lambert diffuse plus ambient, sRGB-encoded output.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	FRAG_SRC	pub const FRAG_SRC: str	The fragment shader: clamps the per-vertex Lambert colour. Flat faces keep one normal per face, so this is the same image with a much cheaper fragment.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_PBR_FS	pub const GLSL_PBR_FS: str	GLSL ES 3.00 fragment shader: metallic-roughness GGX with 6 PBR maps, 16 lights in a std140 UBO, CSM with PCF/PCSS, IBL cubemap + SH9 + BRDF LUT, emissive HDR and optional ACES/AgX + gamma output.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_PBR_VS	pub const GLSL_PBR_VS: str	GLSL ES 3.00 vertex shader: instancing, 4-influence LBS skinning, morph deltas via `texelFetch`, tangent frame and 4 CSM light-space positions.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_POST_FS	pub const GLSL_POST_FS: str	HDR post chain: mode 0 bloom bright-pass, mode 1 separable blur, mode 2 FXAA + bloom composite + ACES/AgX + exact sRGB encode.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3467,6 +3467,8 @@ fn	web_gltf	draw	pub fn draw(session: u32, stash: u32) -> u32	Draws the stashed 
 fn	web_gltf	load	pub fn load(bytes: [u8], session: u32, width: u32, height: u32, vp: [f32], mut meta: [u32]) -> u32	Decodes the GLB **once**: uploads its buffers, stashes the batch and writes `[image_offset, image_length, image_count]` into `meta` so the page can hand the encoded PNG straight to the browser without decoding the GLB again.	docs/llms-full/web_gltf.md
 fn	web_gltf	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_gltf.md
 fn	web_instanced	instanced	pub fn instanced(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renders `count` cubes as one instanced draw and returns the draw calls.	docs/llms-full/web_instanced.md
+fn	web_instanced	instanced_frame	pub fn instanced_frame(count: u32, session: u32, width: u32, height: u32) -> u32	Draws the cached instanced batch: uniforms and one draw call, no uploads.	docs/llms-full/web_instanced.md
+fn	web_instanced	instanced_init	pub fn instanced_init(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Uploads the static instanced batch once and returns `1` on success.	docs/llms-full/web_instanced.md
 fn	web_instanced	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_instanced.md
 fn	web_many	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_many.md
 fn	web_many	many	pub fn many(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renders `count` cubes through the WebGL2 host and returns the draw calls.	docs/llms-full/web_many.md
