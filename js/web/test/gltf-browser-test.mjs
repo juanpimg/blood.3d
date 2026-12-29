@@ -310,6 +310,23 @@ try {
   if (cull > 100 || dbl < 10000) fail(`doubleSided/cull wrong: cull=${cull} double=${dbl}`);
   console.log('ok: cull face and doubleSided', JSON.stringify({ cull, dbl }));
 
+  // Animated Fox: texture + two distinct poses.
+  const foxDiff = await diffHash(`${base}/films/showcase/assets/Fox.glb`, 0, 0.5);
+  if (foxDiff.diff < 200) fail(`Fox pose did not change: ${JSON.stringify(foxDiff)}`);
+  const fox = await sample();
+  if (fox.avg[0] < 60 || fox.avg[0] < fox.avg[2]) fail(`Fox texture missing: ${JSON.stringify(fox)}`);
+  console.log('ok: Fox texture + distinct poses', JSON.stringify({ fox: fox.avg, foxDiff }));
+
+  // Skinning: bone translation shifts the triangle.
+  const skinDiff = await diffHash(`${base}/fx/skin.glb`, 0, 0.5);
+  if (skinDiff.diff < 200) fail(`skinning did not deform mesh: ${JSON.stringify(skinDiff)}`);
+  console.log('ok: GPU skinning deforms with bone animation', JSON.stringify(skinDiff));
+
+  // Morph: weight animation raises the top edge.
+  const morphDiff = await diffHash(`${base}/fx/morph.glb`, 0, 0.5);
+  if (morphDiff.diff < 100) fail(`morph did not deform mesh: ${JSON.stringify(morphDiff)}`);
+  console.log('ok: morph target deforms with animated weights', JSON.stringify(morphDiff));
+
   // DamagedHelmet: JPEG decode + 5 PBR maps visible.
   await load(`${base}/films/showcase/assets/DamagedHelmet.glb`);
   await setCam(0);
