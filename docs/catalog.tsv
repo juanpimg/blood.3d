@@ -817,7 +817,7 @@ struct	cherry3d.host.web.gl	Batcher	pub struct Batcher	Splits the instance strea
 fn	cherry3d.host.web.gl	Batcher.new	pub fn Batcher.new() -> Batcher	An empty batch.	docs/llms-full/cherry3d.host.web.gl.md
 fn	cherry3d.host.web.gl	Batcher.push	pub fn Batcher.push(mut b: Batcher, mut runs: [u32], texture: Option<u32>) -> Option<u32>	Accounts for one more instance and returns the texture slot its shader must sample, or `None` when `runs` is full. `texture` is `None` for untextured instances. Order is preserved, so transparency stays correct.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_INSTANCED	pub const FRAG_INSTANCED: str	The instanced fragment shader: clamps the per-vertex Lambert colour.	docs/llms-full/cherry3d.host.web.gl.md
-const	cherry3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert y sombra con PCF de 3x3 y un sesgo constante.	docs/llms-full/cherry3d.host.web.gl.md
+const	cherry3d.host.web.gl	FRAG_LIT	pub const FRAG_LIT: str	El fragment de la pasada principal: textura base, Lambert (1/PI) y sombra con el mismo PCF de 5 taps Vogel sobre `sampler2DShadow` que r188 (`PCFShadowMap`); así el trabajo y la imagen son comparables taps a taps.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_SHADOW	pub const FRAG_SHADOW: str	El fragment de la pasada de sombra: vacío, la profundidad basta.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	FRAG_SRC	pub const FRAG_SRC: str	The fragment shader: clamps the per-vertex Lambert colour. Flat faces keep one normal per face, so this is the same image with a much cheaper fragment.	docs/llms-full/cherry3d.host.web.gl.md
 const	cherry3d.host.web.gl	GLSL_PBR_FS	pub const GLSL_PBR_FS: str	GLSL ES 3.00 fragment shader: metallic-roughness GGX with 6 PBR maps, 16 lights in a std140 UBO, CSM with PCF/PCSS, IBL cubemap + SH9 + BRDF LUT, emissive HDR and optional ACES/AgX + gamma output.	docs/llms-full/cherry3d.host.web.gl.md
@@ -3491,7 +3491,7 @@ fn	web_scene	replay_tape	pub fn replay_tape(session: u32, instances: u32, two_pi
 fn	web_scene	scene_init	pub fn scene_init(width: u32, height: u32, session: u32) -> u32	Uploads geometry, shader and program once; the host caches by logical id.	docs/llms-full/web_scene.md
 fn	web_shadow	main	pub fn main() -> u8	Entry point required by the package.	docs/llms-full/web_shadow.md
 fn	web_shadow	shadowed	pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) -> u32	Renderiza la escena con textura y sombra; devuelve los draw calls.	docs/llms-full/web_shadow.md
-fn	web_shadow	suite_shadow_frame	pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32	Ejecuta las dos pasadas sobre los recursos residentes; devuelve draw calls.	docs/llms-full/web_shadow.md
+fn	web_shadow	suite_shadow_frame	pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32	Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.	docs/llms-full/web_shadow.md
 fn	web_shadow	suite_shadow_init	pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32	Sube malla, instancias, textura, shadow map y los dos programas una vez.	docs/llms-full/web_shadow.md
 fn	web_wgpu	begin_readback	pub fn begin_readback(session: u32) -> u32	Requests an asynchronous readback of the next submitted frame.	docs/llms-full/web_wgpu.md
 fn	web_wgpu	destroy	pub fn destroy(session: u32)	Releases every GPU resource of `session`.	docs/llms-full/web_wgpu.md

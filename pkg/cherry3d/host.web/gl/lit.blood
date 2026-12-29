@@ -60,40 +60,49 @@ void main() {
 }
 """
 
-/// El fragment de la pasada principal: textura base, Lambert y sombra con PCF
-/// de 3x3 y un sesgo constante.
+/// El fragment de la pasada principal: textura base, Lambert (1/PI) y sombra
+/// con el mismo PCF de 5 taps Vogel sobre `sampler2DShadow` que r188
+/// (`PCFShadowMap`); así el trabajo y la imagen son comparables taps a taps.
 pub const FRAG_LIT: str = """
 #version 300 es
 precision highp float;
+precision highp sampler2DShadow;
 in vec3 v_normal;
 flat in vec3 v_light_dir;
 in vec2 v_uv;
 in vec4 v_light_pos;
 uniform sampler2D base_map;
-uniform sampler2D shadow_map;
+uniform sampler2DShadow shadow_map;
 uniform vec3 light_color;
 uniform vec3 ambient;
 uniform vec2 tex_scale;
 uniform float shadow_bias;
 out vec4 out_color;
 
+const float PI2 = 6.283185307179586;
+float interleavedGradientNoise(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+vec2 vogelDiskSample(int i, float phi) {
+    const float goldenAngle = 2.399963229728653;
+    float r = sqrt((float(i) + 0.5) / 5.0);
+    float theta = float(i) * goldenAngle + phi;
+    return vec2(cos(theta), sin(theta)) * r;
+}
+
 float lit(vec4 lp) {
-    vec3 p = lp.xyz / lp.w * 0.5 + 0.5;
+    vec3 p = lp.xyz / lp.w;
+    p.z += shadow_bias;
     if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
-    // Four taps in a rotated pattern, with a fixed four-sample budget
-    // PCFShadowMap: nine taps cost more than the whole rest of the frame.
-    float d = p.z - shadow_bias;
-    vec2 texel = 1.0 / vec2(textureSize(shadow_map, 0));
-    float s0 = texture(shadow_map, p.xy + texel * vec2(-0.5, -0.5)).r;
-    float s1 = texture(shadow_map, p.xy + texel * vec2( 0.5, -0.5)).r;
-    float s2 = texture(shadow_map, p.xy + texel * vec2(-0.5,  0.5)).r;
-    float s3 = texture(shadow_map, p.xy + texel * vec2( 0.5,  0.5)).r;
+    vec2 radius = 1.0 / vec2(textureSize(shadow_map, 0));
+    float phi = interleavedGradientNoise(gl_FragCoord.xy) * PI2;
     float sum = 0.0;
-    sum += (d <= s0) ? 1.0 : 0.0;
-    sum += (d <= s1) ? 1.0 : 0.0;
-    sum += (d <= s2) ? 1.0 : 0.0;
-    sum += (d <= s3) ? 1.0 : 0.0;
-    return sum * 0.25;
+    sum += texture(shadow_map, vec3(p.xy + vogelDiskSample(0, phi) * radius, p.z));
+    sum += texture(shadow_map, vec3(p.xy + vogelDiskSample(1, phi) * radius, p.z));
+    sum += texture(shadow_map, vec3(p.xy + vogelDiskSample(2, phi) * radius, p.z));
+    sum += texture(shadow_map, vec3(p.xy + vogelDiskSample(3, phi) * radius, p.z));
+    sum += texture(shadow_map, vec3(p.xy + vogelDiskSample(4, phi) * radius, p.z));
+    return sum * 0.2;
 }
 
 void main() {
@@ -101,7 +110,7 @@ void main() {
     vec3 n = normalize(v_normal);
     float ndl = max(dot(n, v_light_dir), 0.0);
     float shadow = lit(v_light_pos);
-    vec3 c = albedo * (ambient + light_color * ndl * shadow);
+    vec3 c = albedo * (ambient + light_color * ndl * shadow) * 0.3183098861837907;
     out_color = vec4(clamp(c, 0.0, 1.0), 1.0);
 }
 """
@@ -180,7 +189,7 @@ pub fn LitScene.new() -> LitScene {
         light_color: [1.0f32, 1.0f32, 1.0f32],
         ambient: [0.10f32, 0.11f32, 0.14f32],
         clear: [0.05f32, 0.06f32, 0.09f32],
-        shadow_bias: 0.002f32,
+        shadow_bias: -0.002f32,
         tex_scale: [1.0f32, 1.0f32],
         count: 0u32,
         vertex_id: 3u32,

@@ -34,7 +34,7 @@ export async function createCherryShadow(canvas, wasmBytes, cfg) {
   const c = await instantiateBlood(canvas, wasmBytes);
   const e = c.e;
   const ok = e.cherry3d_suite_shadow_init(cfg.count, cfg.cols, c.session) >>> 0;
-  if (!ok) throw new Error('cherry3d_suite_shadow_init falló');
+  if (!ok) throw new Error('cherry3d_suite_shadow_init falló: ' + c.host.gl_last_error(c.session));
   const vpPtr = allocFloats(e, cfg.vp);
   const lightVpPtr = allocFloats(e, cfg.lightVp);
   const frame = () => {

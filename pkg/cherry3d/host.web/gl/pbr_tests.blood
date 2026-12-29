@@ -105,8 +105,8 @@ test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
         let glTests = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/gl_host_tests.blood") ?? return
         let litTests = std.sys.Fs.read_text("pkg/cherry3d/host.web/gl/lit_tests.blood") ?? return
         let both = "${js}\n${bench}"
-        // Frozen contracts: 31 ABI imports, 5 GLSL literals, JS glue <= 20480 B.
-        assert abi.split("= \"gl_").len() == 32u64
+        // Frozen contracts: 32 ABI imports, 5 GLSL literals, JS glue <= 20480 B.
+        assert abi.split("= \"gl_").len() == 33u64
         assert js.split("#version 300 es").len() == 6u64
         assert js.len() <= 20480u64
         assert glTests.contains("assert js.split(\"#version 300 es\").len() == 6u64")
@@ -155,7 +155,7 @@ test "pbr: JS host exposes production PBR hooks inside B-JS-GLUE" {
         assert bench.contains("from './shaders.js'")
         assert !bench.contains("#version 300 es")
         assert js.contains("throw Error(gl.getProgramInfoLog(p))")
-        assert glTests.contains("return fail(s, msg)")
+        assert glTests.contains("return fail(s,'prog: '+(err&&err.message||err))")
         assert both.contains("fail(s, 'pbr program: ' + e.message)")
         assert both.contains("fail(s, 'hdr: EXT_color_buffer_float missing')")
         // Layout mirror matches Blood constants.

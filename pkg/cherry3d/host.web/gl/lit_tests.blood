@@ -19,7 +19,7 @@ test "lit: VERT_LIT declares uv at location 7 coherently with the host layout" {
         assert host.contains("if (stride >= 32)")
         assert host.contains("gl.enableVertexAttribArray(7)")
         assert host.contains("gl.vertexAttribPointer(7, 2, gl.FLOAT, false, stride, 24)")
-        assert host.contains("gl.bindAttribLocation(prog, 7, 'uv')")
+        assert host.contains("gl.bindAttribLocation(p,7,'uv')")
         assert VERT_LIT.contains("v_uv = uv;")
         assert VERT_LIT.contains("layout(location = 7) in vec2 uv;")
         let scene = LitScene.new()
@@ -27,4 +27,25 @@ test "lit: VERT_LIT declares uv at location 7 coherently with the host layout" {
         assert FRAG_LIT.contains("in vec2 v_uv;")
         assert scene.shadow_size == 1024u32
     }
+}
+
+/// Igualdad de trabajo con three.js r188 PCFShadowMap: 5 taps Vogel sobre
+/// sampler2DShadow, ruido intercalado y BRDF Lambert con 1/PI.
+test "lit: FRAG_LIT iguala los 5 taps Vogel y la escala Lambert de r188" {
+    assert FRAG_LIT.contains("uniform sampler2DShadow shadow_map;")
+    assert FRAG_LIT.contains("interleavedGradientNoise")
+    assert FRAG_LIT.contains("vogelDiskSample")
+    assert FRAG_LIT.contains("0.3183098861837907")
+    assert FRAG_LIT.contains("texture(shadow_map, vec3(")
+    let taps = 0u64
+    let i = 0u64
+    while i < FRAG_LIT.len() - 25u64 {
+        if FRAG_LIT[i..i + 25u64] == "texture(shadow_map, vec3(" {
+            taps += 1u64
+        }
+        i += 1u64
+    }
+    assert taps == 5u64
+    let scene = LitScene.new()
+    assert scene.shadow_bias < 0.0f32
 }

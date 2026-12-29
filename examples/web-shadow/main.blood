@@ -149,16 +149,6 @@ pub fn shadowed(count: u32, cols: u32, session: u32, width: u32, height: u32) ->
 // Dos pasadas instanciadas (depth desde la luz, lit con textura y PCF 4 taps),
 // sin culling: `count` instancias en ambos motores, cámaras desde JS.
 
-fn suite_arr16(vp: [f32]) -> [f32; 16] {
-    let out = [0.0f32; 16]
-    let i = 0u64
-    while i < 16u64 && i < vp.len() {
-        out[i] = vp[i]
-        i += 1u64
-    }
-    out
-}
-
 fn suite_scene(count: u32, cols: u32) -> cherry3d.host.web.gl.LitScene {
     let cube = cherry3d.geometry.box(math.Vec3.new(0.8f32, 0.8f32, 0.8f32), 1u32, 1u32, 1u32)
     let s = cherry3d.host.web.gl.LitScene.new()
@@ -239,41 +229,49 @@ pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32 {
     }
 }
 
-/// Ejecuta las dos pasadas sobre los recursos residentes; devuelve draw calls.
+/// Empaqueta en un bloque de 47 f32 las matrices y luces de las dos pasadas.
+fn suite_shadow_state(vp: [f32], light_vp: [f32]) -> [f32; 47] {
+    let s = cherry3d.host.web.gl.LitScene.new()
+    let out = [0.0f32; 47]
+    let i = 0u64
+    while i < 16u64 && i < light_vp.len() {
+        out[i] = light_vp[i]
+        i += 1u64
+    }
+    let j = 0u64
+    while j < 16u64 && j < vp.len() {
+        out[16u64 + j] = vp[j]
+        j += 1u64
+    }
+    let n = std.f32.sqrt(0.9875f32)
+    out[32u64] = 0.25f32 / n
+    out[33u64] = 0.45f32 / n
+    out[34u64] = 0.85f32 / n
+    out[35u64] = s.light_color[0u64]
+    out[36u64] = s.light_color[1u64]
+    out[37u64] = s.light_color[2u64]
+    out[38u64] = s.ambient[0u64]
+    out[39u64] = s.ambient[1u64]
+    out[40u64] = s.ambient[2u64]
+    out[41u64] = s.tex_scale[0u64]
+    out[42u64] = s.tex_scale[1u64]
+    out[43u64] = s.shadow_bias
+    out[44u64] = s.clear[0u64]
+    out[45u64] = s.clear[1u64]
+    out[46u64] = s.clear[2u64]
+    out
+}
+
+/// Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.
 @export("cherry3d_suite_shadow_frame")
 pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32 {
     provide { cherry3d.host.web.gl.Gl } {
         if session == 0u32 || count == 0u32 { return 0u32 }
         let s = cherry3d.host.web.gl.LitScene.new()
-        let vbuf = cherry3d.host.web.gl.Gl.map_resource(session, 1u32, s.vertex_id)
-        let ibuf = cherry3d.host.web.gl.Gl.map_resource(session, 2u32, s.index_id)
-        let instbuf = cherry3d.host.web.gl.Gl.map_resource(session, 3u32, s.instance_id)
-        let tex = cherry3d.host.web.gl.Gl.map_resource(session, 4u32, s.texture_id)
-        let target = cherry3d.host.web.gl.Gl.map_resource(session, 5u32, s.shadow_id)
-        let shadow_prog = cherry3d.host.web.gl.Gl.map_resource(session, 0u32, s.shadow_program_id)
-        let lit_prog = cherry3d.host.web.gl.Gl.map_resource(session, 0u32, s.lit_program_id)
-        if vbuf == 0u32 || ibuf == 0u32 || instbuf == 0u32 || tex == 0u32 || target == 0u32
-                || shadow_prog == 0u32 || lit_prog == 0u32 { return 0u32 }
-        let index_count = 36u32
-        cherry3d.host.web.gl.Gl.begin_depth_pass(session, target)
-        cherry3d.host.web.gl.Gl.set_mat4(session, shadow_prog, b"light_view_proj", suite_arr16(light_vp))
-        cherry3d.host.web.gl.Gl.bind_instanced(session, shadow_prog, vbuf, ibuf, instbuf, 0u32, 32u32)
-        cherry3d.host.web.gl.Gl.draw_elements_instanced(session, index_count, 0u32, count)
-        cherry3d.host.web.gl.Gl.end_depth_pass(session, target)
-        cherry3d.host.web.gl.Gl.begin_frame(session, s.clear[0u64], s.clear[1u64], s.clear[2u64], 1.0f32)
-        cherry3d.host.web.gl.Gl.set_mat4(session, lit_prog, b"view_proj", suite_arr16(vp))
-        cherry3d.host.web.gl.Gl.set_mat4(session, lit_prog, b"light_view_proj", suite_arr16(light_vp))
-        cherry3d.host.web.gl.Gl.set_vec3(session, lit_prog, b"light_dir", s.light_dir)
-        cherry3d.host.web.gl.Gl.set_vec3(session, lit_prog, b"light_color", s.light_color)
-        cherry3d.host.web.gl.Gl.set_vec3(session, lit_prog, b"ambient", s.ambient)
-        cherry3d.host.web.gl.Gl.set_vec2(session, lit_prog, b"tex_scale", s.tex_scale)
-        cherry3d.host.web.gl.Gl.set_float(session, lit_prog, b"shadow_bias", s.shadow_bias)
-        cherry3d.host.web.gl.Gl.bind_texture(session, lit_prog, b"base_map", tex, 0u32)
-        cherry3d.host.web.gl.Gl.bind_depth_texture(session, lit_prog, b"shadow_map", target)
-        cherry3d.host.web.gl.Gl.bind_instanced(session, lit_prog, vbuf, ibuf, instbuf, 0u32, 32u32)
-        cherry3d.host.web.gl.Gl.draw_elements_instanced(session, index_count, 0u32, count)
-        cherry3d.host.web.gl.Gl.end_frame(session)
-        cherry3d.host.web.gl.Gl.draw_calls(session)
+        let state = suite_shadow_state(vp, light_vp)
+        cherry3d.host.web.gl.Gl.shadow_frame(
+            session, s.shadow_program_id, s.lit_program_id, s.vertex_id, s.index_id,
+            s.instance_id, s.texture_id, s.shadow_id, 36u32, count, state)
     }
 }
 

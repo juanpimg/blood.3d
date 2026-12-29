@@ -29,7 +29,7 @@ Renderiza la escena con textura y sombra; devuelve los draw calls.
 
 ### `pub fn suite_shadow_frame(count: u32, session: u32, vp: [f32], light_vp: [f32]) -> u32`
 
-Ejecuta las dos pasadas sobre los recursos residentes; devuelve draw calls.
+Ejecuta las dos pasadas en un solo cruce wasm→JS; devuelve draw calls.
 
 ### `pub fn suite_shadow_init(count: u32, cols: u32, session: u32) -> u32`
 

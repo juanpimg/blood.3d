@@ -79,8 +79,9 @@ What one WebGL2 frame did, as the benchmark reports it.
 
 ### `pub const FRAG_LIT: str`
 
-El fragment de la pasada principal: textura base, Lambert y sombra con PCF
-de 3x3 y un sesgo constante.
+El fragment de la pasada principal: textura base, Lambert (1/PI) y sombra
+con el mismo PCF de 5 taps Vogel sobre `sampler2DShadow` que r188
+(`PCFShadowMap`); así el trabajo y la imagen son comparables taps a taps.
 
 ### `pub const FRAG_SHADOW: str`
 
